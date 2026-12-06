@@ -1,0 +1,23 @@
+Resolving module name
+Loading Packages
+Visiting Packages [0/3923]Visiting Packages [400/3923]Visiting Packages [730/3923]Visiting Packages [1242/3923]Visiting Packages [2022/3923]Visiting Packages [2830/3923]Visiting Packages [3923/3923]
+Indexing Implementations [0/32104]Indexing Implementations [387/32104]Indexing Implementations [765/32104]Indexing Implementations [1227/32104]Indexing Implementations [1643/32104]Indexing Implementations [2206/32104]Indexing Implementations [2578/32104]Indexing Implementations [2971/32104]Indexing Implementations [3260/32104]Indexing Implementations [3327/32104]Indexing Implementations [3484/32104]Indexing Implementations [3826/32104]Indexing Implementations [4175/32104]Indexing Implementations [4606/32104]Indexing Implementations [4993/32104]Indexing Implementations [5400/32104]Indexing Implementations [5856/32104]Indexing Implementations [6288/32104]Indexing Implementations [6706/32104]Indexing Implementations [7138/32104]Indexing Implementations [7521/32104]Indexing Implementations [7925/32104]Indexing Implementations [8348/32104]Indexing Implementations [8746/32104]Indexing Implementations [9082/32104]Indexing Implementations [9517/32104]Indexing Implementations [9918/32104]Indexing Implementations [10318/32104]Indexing Implementations [10694/32104]Indexing Implementations [11141/32104]Indexing Implementations [11542/32104]Indexing Implementations [11990/32104]Indexing Implementations [12482/32104]Indexing Implementations [12843/32104]Indexing Implementations [13246/32104]Indexing Implementations [13628/32104]Indexing Implementations [13945/32104]Indexing Implementations [14310/32104]Indexing Implementations [14770/32104]Indexing Implementations [15150/32104]Indexing Implementations [15563/32104]Indexing Implementations [18796/32104]Indexing Implementations [23636/32104]Indexing Implementations [28693/32104]Indexing Implementations [31799/32104]Indexing Implementations [32104/32104]
+Visiting Project Files [0/3923]Visiting Project Files [99/3923]Visiting Project Files [187/3923]Visiting Project Files [217/3923]Visiting Project Files [311/3923]Visiting Project Files [338/3923]Visiting Project Files [379/3923]Visiting Project Files [418/3923]Visiting Project Files [471/3923]Visiting Project Files [523/3923]Visiting Project Files [555/3923]Visiting Project Files [616/3923]Visiting Project Files [724/3923]Visiting Project Files [746/3923]Visiting Project Files [752/3923]Visiting Project Files [774/3923]Visiting Project Files [807/3923]Visiting Project Files [909/3923]Visiting Project Files [1082/3923]Visiting Project Files [1220/3923]Visiting Project Files [1264/3923]Visiting Project Files [1413/3923]Visiting Project Files [1605/3923]Visiting Project Files [1856/3923]Visiting Project Files [1999/3923]Visiting Project Files [2135/3923]Visiting Project Files [2295/3923]Visiting Project Files [2444/3923]Visiting Project Files [2516/3923]Visiting Project Files [2623/3923]Visiting Project Files [2728/3923]Visiting Project Files [2764/3923]Visiting Project Files [2788/3923]Visiting Project Files [2799/3923]Visiting Project Files [2976/3923]Visiting Project Files [3145/3923]Visiting Project Files [3342/3923]Visiting Project Files [3426/3923]Visiting Project Files [3444/3923]Visiting Project Files [3731/3923]Visiting Project Files [3923/3923]
+       18.84 real        26.15 user         8.94 sys
+          4836884480  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              891497  page reclaims
+                6419  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+               12738  signals received
+               49367  voluntary context switches
+              465937  involuntary context switches
+        295264684104  instructions retired
+        100964374254  cycles elapsed
+          5420470688  peak memory footprint

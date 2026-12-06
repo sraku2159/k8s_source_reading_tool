@@ -1,0 +1,104 @@
+{
+  "queries": [
+    {
+      "name": "impl-TypedRateLimitingInterface",
+      "kind": "implementation",
+      "file": "staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go",
+      "line": 27,
+      "col": 6,
+      "want": [
+        "staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go:130",
+        "staging/src/k8s.io/dynamic-resource-allocation/internal/workqueue/mockqueue.go:46",
+        "pkg/controller/devicetainteviction/nopqueue.go:27",
+        "pkg/controller/garbagecollector/garbagecollector_test.go:3102",
+        "pkg/controller/job/job_controller_test.go:6888",
+        "staging/src/k8s.io/apiserver/pkg/server/options/encryptionconfig/controller/controller_test.go:346",
+        "staging/src/k8s.io/kube-aggregator/pkg/apiserver/handler_discovery_test.go:1006"
+      ],
+      "note": "generic な interface の実装を、同じパッケージ、別の staging のモジュール、本体、テストのファイルから集める"
+    },
+    {
+      "name": "definition-AddRateLimited",
+      "kind": "definition",
+      "file": "pkg/controller/deployment/deployment_controller.go",
+      "line": 416,
+      "col": 11,
+      "want": [
+        "staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go:31"
+      ],
+      "note": "本体のモジュールから staging のモジュールへのジャンプ"
+    },
+    {
+      "name": "impl-AddRateLimited-method",
+      "kind": "implementation",
+      "file": "staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go",
+      "line": 31,
+      "col": 2,
+      "want": [
+        "staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go:137"
+      ],
+      "note": "interface のメソッドから実装のメソッドへの移動"
+    },
+    {
+      "name": "incomingCalls-syncDeployment",
+      "kind": "incomingCalls",
+      "file": "pkg/controller/deployment/deployment_controller.go",
+      "line": 574,
+      "col": 33,
+      "want": [
+        "pkg/controller/deployment/deployment_controller.go:493",
+        "pkg/controller/deployment/deployment_controller_test.go:227"
+      ],
+      "note": "読む人が知りたいのは syncHandler を経由した processNextWorkItem の中の呼び出し（508行目）。直接の呼び出しはテストの228行目だけ"
+    },
+    {
+      "name": "references-syncDeployment",
+      "kind": "references",
+      "file": "pkg/controller/deployment/deployment_controller.go",
+      "line": 574,
+      "col": 33,
+      "want": [
+        "pkg/controller/deployment/deployment_controller.go:152",
+        "pkg/controller/deployment/deployment_controller_test.go:227"
+      ],
+      "note": "値として渡している箇所（152行目の syncHandler への代入）が出るか"
+    },
+    {
+      "name": "impl-storage.Interface",
+      "kind": "implementation",
+      "file": "staging/src/k8s.io/apiserver/pkg/storage/interfaces.go",
+      "line": 176,
+      "col": 6,
+      "want": [
+        "staging/src/k8s.io/apiserver/pkg/storage/etcd3/store.go:80",
+        "staging/src/k8s.io/apiserver/pkg/storage/cacher/delegator.go:53"
+      ],
+      "note": "別のパッケージにある unexported の型が実装の一覧に出るか"
+    },
+    {
+      "name": "impl-FilterPlugin",
+      "kind": "implementation",
+      "file": "staging/src/k8s.io/kube-scheduler/framework/interface.go",
+      "line": 549,
+      "col": 6,
+      "want": [
+        "pkg/scheduler/framework/plugins/nodename/node_name.go:31",
+        "pkg/scheduler/framework/plugins/nodeaffinity/node_affinity.go:40",
+        "pkg/scheduler/framework/plugins/volumezone/volume_zone.go:43",
+        "pkg/scheduler/framework/plugins/tainttoleration/taint_toleration.go:36",
+        "pkg/scheduler/framework/plugins/nodevolumelimits/csi.go:61",
+        "pkg/scheduler/framework/plugins/volumerestrictions/volume_restrictions.go:39",
+        "pkg/scheduler/framework/plugins/noderesources/fit.go:93",
+        "pkg/scheduler/framework/plugins/dynamicresources/dynamicresources.go:179",
+        "pkg/scheduler/framework/plugins/nodedeclaredfeatures/nodedeclaredfeatures.go:58",
+        "pkg/scheduler/framework/plugins/nodeunschedulable/node_unschedulable.go:35",
+        "pkg/scheduler/framework/plugins/volumebinding/volume_binding.go:74",
+        "pkg/scheduler/framework/plugins/podtopologyspread/plugin.go:60",
+        "pkg/scheduler/framework/plugins/nodeports/node_ports.go:34",
+        "pkg/scheduler/framework/plugins/interpodaffinity/plugin.go:47",
+        "pkg/scheduler/framework/runtime/instrumented_plugins.go:27"
+      ],
+      "note": "staging にある interface の実装を本体の pkg/scheduler から集める。テスト以外で var _ fwk.FilterPlugin を宣言している15個の型"
+    }
+  ]
+}

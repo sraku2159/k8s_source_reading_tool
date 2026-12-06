@@ -1,0 +1,23 @@
+Resolving module name
+Loading Packages
+Visiting Packages [0/3923]Visiting Packages [338/3923]Visiting Packages [538/3923]Visiting Packages [714/3923]Visiting Packages [968/3923]Visiting Packages [1571/3923]Visiting Packages [2567/3923]Visiting Packages [3800/3923]Visiting Packages [3923/3923]
+Indexing Implementations [0/32104]Indexing Implementations [452/32104]Indexing Implementations [783/32104]Indexing Implementations [1190/32104]Indexing Implementations [1637/32104]Indexing Implementations [2070/32104]Indexing Implementations [2431/32104]Indexing Implementations [2826/32104]Indexing Implementations [3257/32104]Indexing Implementations [3675/32104]Indexing Implementations [4082/32104]Indexing Implementations [4450/32104]Indexing Implementations [4844/32104]Indexing Implementations [5253/32104]Indexing Implementations [5647/32104]Indexing Implementations [6064/32104]Indexing Implementations [6418/32104]Indexing Implementations [6804/32104]Indexing Implementations [7270/32104]Indexing Implementations [7615/32104]Indexing Implementations [7987/32104]Indexing Implementations [8417/32104]Indexing Implementations [8865/32104]Indexing Implementations [9258/32104]Indexing Implementations [9687/32104]Indexing Implementations [10069/32104]Indexing Implementations [10292/32104]Indexing Implementations [10412/32104]Indexing Implementations [10691/32104]Indexing Implementations [11036/32104]Indexing Implementations [11382/32104]Indexing Implementations [11724/32104]Indexing Implementations [12099/32104]Indexing Implementations [12461/32104]Indexing Implementations [12821/32104]Indexing Implementations [13265/32104]Indexing Implementations [13743/32104]Indexing Implementations [14144/32104]Indexing Implementations [14529/32104]Indexing Implementations [14944/32104]Indexing Implementations [15340/32104]Indexing Implementations [16150/32104]Indexing Implementations [20834/32104]Indexing Implementations [25833/32104]Indexing Implementations [30589/32104]Indexing Implementations [31962/32104]Indexing Implementations [32104/32104]
+Visiting Project Files [0/3923]Visiting Project Files [109/3923]Visiting Project Files [190/3923]Visiting Project Files [231/3923]Visiting Project Files [320/3923]Visiting Project Files [374/3923]Visiting Project Files [472/3923]Visiting Project Files [538/3923]Visiting Project Files [602/3923]Visiting Project Files [724/3923]Visiting Project Files [752/3923]Visiting Project Files [757/3923]Visiting Project Files [777/3923]Visiting Project Files [807/3923]Visiting Project Files [857/3923]Visiting Project Files [988/3923]Visiting Project Files [1136/3923]Visiting Project Files [1237/3923]Visiting Project Files [1388/3923]Visiting Project Files [1650/3923]Visiting Project Files [1961/3923]Visiting Project Files [2089/3923]Visiting Project Files [2222/3923]Visiting Project Files [2406/3923]Visiting Project Files [2486/3923]Visiting Project Files [2587/3923]Visiting Project Files [2728/3923]Visiting Project Files [2799/3923]Visiting Project Files [3068/3923]Visiting Project Files [3258/3923]Visiting Project Files [3364/3923]Visiting Project Files [3441/3923]Visiting Project Files [3717/3923]Visiting Project Files [3923/3923]
+       80.36 real       513.87 user       108.96 sys
+          5230657536  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+            20533707  page reclaims
+               19112  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+              137613  signals received
+              121258  voluntary context switches
+             2656449  involuntary context switches
+        282748907999  instructions retired
+         92794489943  cycles elapsed
+          5253583168  peak memory footprint

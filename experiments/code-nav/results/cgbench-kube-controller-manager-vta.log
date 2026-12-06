@@ -1,0 +1,5 @@
+graph kube-controller-manager.vta.tsv: edges 772537 load 152ms heap 234MB
+callers of (*k8s.io/kubernetes/pkg/controller/deployment.DeploymentController).syncDeployment: 1 (median 0.000ms)
+  dynamic=true  pkg/controller/deployment/deployment_controller.go:508  (*k8s.io/kubernetes/pkg/controller/deployment.DeploymentController).processNextWorkItem
+callers of (*k8s.io/kubernetes/pkg/controller/deployment.DeploymentController).worker: 1 (median 0.000ms)
+  dynamic=true  staging/src/k8s.io/apimachinery/pkg/util/wait/backoff.go:255  k8s.io/apimachinery/pkg/util/wait.BackoffUntilWithContext$1
