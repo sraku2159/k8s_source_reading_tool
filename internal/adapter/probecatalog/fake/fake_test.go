@@ -1,0 +1,37 @@
+package fake_test
+
+import (
+	"testing"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+func TestContract(t *testing.T) {
+	contract.RunProbeCatalog(t, func(t *testing.T) contract.ProbeCatalogFixture {
+		return contract.ProbeCatalogFixture{
+			Catalog: fake.New(
+				domain.Probe{
+					ID: "kcm-workqueue-add", Component: "kube-controller-manager",
+					Function: "k8s.io/client-go/util/workqueue.(*Typed[go.shape.string]).Add",
+					Detail:   domain.DetailStep, StepKind: "workqueue-add",
+					Extract: []domain.Extraction{{Name: "key", Expr: "item"}},
+				},
+				domain.Probe{
+					ID: "kcm-deployment-sync", Component: "kube-controller-manager",
+					Function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
+					Detail:   domain.DetailFull, StepKind: "controller-sync",
+					Extract: []domain.Extraction{{Name: "key", Expr: "key"}},
+				},
+				domain.Probe{
+					ID: "apiserver-create", Component: "kube-apiserver",
+					Function: "k8s.io/apiserver/pkg/endpoints/handlers.CreateResource",
+					Detail:   domain.DetailStep, StepKind: "apiserver-create",
+				},
+			),
+			Component: "kube-controller-manager",
+			Source:    domain.ResolvedSource{Commit: "c0ffee"},
+		}
+	})
+}

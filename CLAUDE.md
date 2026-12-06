@@ -30,14 +30,21 @@ K8s解読室の執筆者が Kubernetes のソースコードを読むための�
 
 ## 検証
 
-言語とツールを決めたら、この節に実際のコマンドを書き、同じコマンドを CI（`.github/workflows/ci.yml`）で動かす。PR を出す前にすべて実行し、出力を PR の「テスト」に貼る。
+ツールの版はリポジトリの直下の `mise.toml` で決め（Go、Node.js）、コマンドは `mise.toml` のタスクにまとめる。CI（`.github/workflows/ci.yml`）も同じタスクを動かす。PR を出す前にすべて実行し、出力を PR の「テスト」に貼る。
 
-- ビルド: 未定
-- フォーマットと lint: 未定
-- 型の検査: 未定
-- 単体テストと契約テスト: 未定
-- 依存の向きの検査: 未定
-- 受入テスト（区切りごと）: 未定
+- 準備（最初と `ui/package-lock.json` が変わったとき）: `mise install` と `mise run ui:install`（`npm ci`）
+- フォーマットと lint: `mise run lint`（gofmt、`go vet ./...`、ESLint、Prettier）
+- 型の検査: `mise run typecheck`（UI の `tsc`。Go の型の検査はビルドと `go vet` に含む）
+- ビルド: `mise run build`（`go build ./...` と UI の `vite build`）
+- 単体テストと契約テスト: `mise run test`（`go test -race ./...` と UI の `vitest run`）
+- 依存の向きの検査: `mise run deps`（`internal/archtest`。中心のパッケージの import と、拡張点ごとに契約テストと偽の実装がそろっているかを確かめる）
+- 受入テスト（区切りごと）: まだない。区切り1の Issue で足す
+
+パッケージの配置は次のとおり。
+
+- 中心のパッケージ: `internal/core/domain`（型）、`internal/core/port`（拡張点の interface）、`internal/core/contract`（拡張点ごとの契約テスト `Run<interface 名>`）
+- 個々の実装: `internal/adapter/<interface 名を小文字にしたもの>/<実装名>`。偽の実装は `<実装名>` を `fake` にする
+- UI: `ui/`。ルーティングのツリーは `ui/src/routes.tsx`、UI のページの追加の契約テストは `ui/src/testing/routeContract.tsx`
 
 ## GitHub の操作
 

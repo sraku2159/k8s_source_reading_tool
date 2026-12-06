@@ -1,0 +1,212 @@
+package contract
+
+import (
+	"testing"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// TracerFixture は Tracer の契約テストの入力。
+type TracerFixture struct {
+	Tracer port.Tracer
+	// Target は取り付けるプロセス。
+	Target domain.Process
+	// Probe は、Trigger を呼ぶと Target で1回発火する観測する箇所。
+	Probe domain.Probe
+	// Trigger は、Probe の関数を Target で1回実行させる。
+	Trigger func(t *testing.T)
+	// Missing は存在しないプロセス。
+	Missing domain.Process
+}
+
+// RunTracer は Tracer と TraceSession の契約テスト。
+func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
+	t.Run("AttachToMissingProcess", func(t *testing.T) {
+		f := newFixture(t)
+		_, err := f.Tracer.Attach(testContext(t), f.Missing)
+		expectErrorIs(t, err, domain.ErrNotFound, "Attach to a missing process")
+	})
+
+	t.Run("EventForProbe", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		s, err := f.Tracer.Attach(ctx, f.Target)
+		must(t, err, "Attach")
+		t.Cleanup(func() { _ = s.Detach(ctx) })
+		if s.Events() != s.Events() {
+			t.Fatal("Events must return the same channel every time")
+		}
+		must(t, s.SetProbes(ctx, []domain.Probe{f.Probe}), "SetProbes")
+		f.Trigger(t)
+		e := receive(t, s.Events(), WaitTimeout, "event for the probe")
+		if e.Probe != f.Probe.ID {
+			t.Errorf("Probe = %q, want %q", e.Probe, f.Probe.ID)
+		}
+		if e.Component != f.Target.Component {
+			t.Errorf("Component = %q, want %q", e.Component, f.Target.Component)
+		}
+		if e.Function != f.Probe.Function {
+			t.Errorf("Function = %q, want %q", e.Function, f.Probe.Function)
+		}
+		if e.Time.IsZero() {
+			t.Error("Time is zero")
+		}
+		if len(e.Stack) == 0 || e.Stack[0].Function != f.Probe.Function {
+			t.Errorf("Stack must start with the probed function %q, got %+v", f.Probe.Function, e.Stack)
+		}
+		if len(e.Values) > len(e.Stack) {
+			t.Errorf("Values has %d frames, more than Stack (%d)", len(e.Values), len(e.Stack))
+		}
+		for _, x := range f.Probe.Extract {
+			if _, ok := e.Extracted[x.Name]; !ok {
+				t.Errorf("Extracted lacks %q", x.Name)
+			}
+		}
+	})
+
+	t.Run("NoEventWithoutProbes", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		s, err := f.Tracer.Attach(ctx, f.Target)
+		must(t, err, "Attach")
+		t.Cleanup(func() { _ = s.Detach(ctx) })
+		must(t, s.SetProbes(ctx, []domain.Probe{f.Probe}), "SetProbes")
+		must(t, s.SetProbes(ctx, nil), "SetProbes(nil)")
+		f.Trigger(t)
+		expectQuiet(t, s.Events(), "event after removing all probes")
+	})
+
+	t.Run("DetachClosesEvents", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		s, err := f.Tracer.Attach(ctx, f.Target)
+		must(t, err, "Attach")
+		must(t, s.Detach(ctx), "Detach")
+		expectClosed(t, s.Events(), "Events after Detach")
+		must(t, s.Detach(ctx), "second Detach")
+	})
+}
+
+// DebuggerFixture は Debugger の契約テストの入力。
+type DebuggerFixture struct {
+	Debugger port.Debugger
+	Target   domain.Process
+	// Location は、Trigger を呼ぶと Target が1回通る位置。
+	Location domain.Location
+	// Function は Location を含む関数の名前。止まったときのスタックの先頭になる。
+	Function string
+	// Trigger は Target に Location を1回通らせる。止まるのを待たずに戻る。
+	Trigger func(t *testing.T)
+	Missing domain.Process
+}
+
+// RunDebugger は Debugger と DebugSession の契約テスト。
+func RunDebugger(t *testing.T, newFixture func(t *testing.T) DebuggerFixture) {
+	attach := func(t *testing.T) (DebuggerFixture, port.DebugSession) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		s, err := f.Debugger.Attach(ctx, f.Target)
+		must(t, err, "Attach")
+		t.Cleanup(func() { _ = s.Detach(ctx) })
+		if s.Stopped() != s.Stopped() {
+			t.Fatal("Stopped must return the same channel every time")
+		}
+		return f, s
+	}
+
+	t.Run("AttachToMissingProcess", func(t *testing.T) {
+		f := newFixture(t)
+		_, err := f.Debugger.Attach(testContext(t), f.Missing)
+		expectErrorIs(t, err, domain.ErrNotFound, "Attach to a missing process")
+	})
+
+	t.Run("StopInspectContinue", func(t *testing.T) {
+		f, s := attach(t)
+		ctx := testContext(t)
+		bp, err := s.SetBreakpoint(ctx, f.Location)
+		must(t, err, "SetBreakpoint")
+		if bp.ID == "" {
+			t.Fatal("breakpoint ID is empty")
+		}
+		_, _, err = s.Stack(ctx, 1, 0)
+		expectErrorIs(t, err, domain.ErrNotReady, "Stack while running")
+
+		f.Trigger(t)
+		stop := receive(t, s.Stopped(), WaitTimeout, "stop at the breakpoint")
+		if stop.Breakpoint != bp.ID {
+			t.Errorf("stopped at %q, want %q", stop.Breakpoint, bp.ID)
+		}
+		frames, values, err := s.Stack(ctx, stop.Goroutine, 0)
+		must(t, err, "Stack")
+		if len(frames) == 0 || frames[0].Function != f.Function {
+			t.Fatalf("stack must start with %q, got %+v", f.Function, frames)
+		}
+		if len(values) > len(frames) {
+			t.Errorf("values has %d frames, more than the stack (%d)", len(values), len(frames))
+		}
+		limited, _, err := s.Stack(ctx, stop.Goroutine, 1)
+		must(t, err, "Stack with depth 1")
+		if len(limited) != 1 {
+			t.Errorf("Stack with depth 1 returned %d frames", len(limited))
+		}
+		if ref, ok := firstRef(values); ok {
+			v, err := s.LoadValue(ctx, ref)
+			must(t, err, "LoadValue")
+			if v.Ref == ref {
+				t.Errorf("LoadValue(%q) returned the same unopened reference", ref)
+			}
+		}
+		must(t, s.Continue(ctx), "Continue")
+		expectErrorIs(t, s.Continue(ctx), domain.ErrNotReady, "Continue while running")
+	})
+
+	t.Run("LoadUnknownValue", func(t *testing.T) {
+		_, s := attach(t)
+		_, err := s.LoadValue(testContext(t), "kaidoku-contract-unknown-ref")
+		expectErrorIs(t, err, domain.ErrNotFound, "LoadValue with an unknown reference")
+	})
+
+	t.Run("ClearBreakpoint", func(t *testing.T) {
+		f, s := attach(t)
+		ctx := testContext(t)
+		bp, err := s.SetBreakpoint(ctx, f.Location)
+		must(t, err, "SetBreakpoint")
+		must(t, s.ClearBreakpoint(ctx, bp.ID), "ClearBreakpoint")
+		expectErrorIs(t, s.ClearBreakpoint(ctx, bp.ID), domain.ErrNotFound, "ClearBreakpoint twice")
+		f.Trigger(t)
+		expectQuiet(t, s.Stopped(), "stop after clearing the breakpoint")
+	})
+
+	t.Run("DetachClosesStopped", func(t *testing.T) {
+		_, s := attach(t)
+		ctx := testContext(t)
+		must(t, s.Detach(ctx), "Detach")
+		expectClosed(t, s.Stopped(), "Stopped after Detach")
+		must(t, s.Detach(ctx), "second Detach")
+	})
+}
+
+func firstRef(frames []domain.FrameValues) (domain.ValueRef, bool) {
+	var walk func([]domain.Value) (domain.ValueRef, bool)
+	walk = func(vs []domain.Value) (domain.ValueRef, bool) {
+		for _, v := range vs {
+			if v.Ref != "" {
+				return v.Ref, true
+			}
+			if r, ok := walk(v.Children); ok {
+				return r, true
+			}
+		}
+		return "", false
+	}
+	for _, f := range frames {
+		if r, ok := walk(f.Args); ok {
+			return r, true
+		}
+		if r, ok := walk(f.Locals); ok {
+			return r, true
+		}
+	}
+	return "", false
+}

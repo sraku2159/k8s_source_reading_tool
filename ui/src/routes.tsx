@@ -1,0 +1,63 @@
+import { Layout } from "./Layout";
+import { ComponentPage } from "./pages/ComponentPage";
+import { ComponentSettingsPage } from "./pages/ComponentSettingsPage";
+import { OverviewPage } from "./pages/OverviewPage";
+import { Section } from "./pages/Section";
+import { StepPage } from "./pages/StepPage";
+import { TraceListPage } from "./pages/TraceListPage";
+import { TracePage } from "./pages/TracePage";
+import type { PageRoute } from "./routing";
+
+/**
+ * ルーティングのツリー。一覧のページから詳細のページへ下りていく形にする
+ * （全体図、コンポーネント、設定値の順。トレースの一覧、トレース、ステップの順）。
+ * ページを足すときは、ページの部品を pages/ に足し、ここに定義を1つ足す。
+ */
+export const routes: PageRoute[] = [
+  {
+    id: "root",
+    path: "/",
+    Component: Layout,
+    crumb: () => "全体図",
+    children: [
+      { id: "overview", index: true, Component: OverviewPage, crumb: () => "全体図" },
+      {
+        id: "component",
+        path: "components/:component",
+        Component: ComponentPage,
+        crumb: (p) => p.component ?? "",
+        children: [
+          {
+            id: "component-settings",
+            index: true,
+            Component: ComponentSettingsPage,
+            crumb: () => "設定値",
+          },
+        ],
+      },
+      {
+        id: "traces",
+        path: "traces",
+        Component: Section,
+        crumb: () => "トレース",
+        children: [
+          { id: "trace-list", index: true, Component: TraceListPage, crumb: () => "一覧" },
+          {
+            id: "trace",
+            path: ":traceId",
+            Component: TracePage,
+            crumb: (p) => p.traceId ?? "",
+            children: [
+              {
+                id: "step",
+                path: "steps/:stepId",
+                Component: StepPage,
+                crumb: (p) => `ステップ ${p.stepId ?? ""}`,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+];

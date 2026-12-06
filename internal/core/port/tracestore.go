@@ -1,0 +1,25 @@
+package port
+
+import (
+	"context"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+// TraceStore はトレースの保存先（拡張点: トレースの保存先の差し替え）。
+// 保存したトレースは、別のインスタンスで開き直しても同じ内容で読めるようにする。
+type TraceStore interface {
+	// Create は記録の途中のトレースを作り、ID を返す。
+	Create(ctx context.Context, header domain.TraceHeader) (domain.TraceID, error)
+	// AppendStep はステップを末尾に足す。知らない ID には domain.ErrNotFound、
+	// 完了したトレースには domain.ErrTraceFinished を返す。
+	AppendStep(ctx context.Context, id domain.TraceID, step domain.Step, values domain.StepValues) error
+	// Finish はトレースを完了する。2回目には domain.ErrTraceFinished を返す。
+	Finish(ctx context.Context, id domain.TraceID, result domain.TraceResult) error
+	// Get はトレースを返す。記録の途中なら、それまでのステップを返す。値は含めない。
+	Get(ctx context.Context, id domain.TraceID) (domain.Trace, error)
+	// List は条件に合うトレースの要約を、StartedAt の新しいものから順に返す。
+	List(ctx context.Context, filter domain.TraceFilter) ([]domain.TraceSummary, error)
+	// LoadValues はステップの値を返す。知らないトレースやステップには domain.ErrNotFound を返す。
+	LoadValues(ctx context.Context, id domain.TraceID, step domain.StepID) (domain.StepValues, error)
+}

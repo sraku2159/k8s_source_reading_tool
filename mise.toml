@@ -1,0 +1,39 @@
+# 開発と CI のツールの版（docs/decisions/0001-tech-stack.md の「決めたこと」）。
+# 手元でも CI（.github/workflows/ci.yml）でも、このファイルから同じ版を入れる。
+# 版は完全な形（パッチまで）で書き、手元と CI で違う版が入らないようにする。
+min_version = "2026.11.14"
+
+[tools]
+go = "1.27.4"
+node = "26.13.1"
+
+# CLAUDE.md の「検証」のコマンド。CI も同じタスクを動かす。
+
+[tasks."ui:install"]
+description = "UI の依存を package-lock.json のとおりに入れる"
+dir = "ui"
+run = "npm ci"
+
+[tasks.lint]
+description = "フォーマットと lint（gofmt、go vet、ESLint、Prettier）"
+run = [
+  "files=$(git ls-files --cached --others --exclude-standard -- '*.go' ':!:ui/'); unformatted=$(gofmt -l $files); test -z \"$unformatted\" || { echo \"gofmt をかけてください: $unformatted\"; exit 1; }",
+  "go vet ./...",
+  "npm --prefix ui run lint",
+]
+
+[tasks.typecheck]
+description = "型の検査（UI の tsc。Go の型の検査は build と vet に含む）"
+run = "npm --prefix ui run typecheck"
+
+[tasks.build]
+description = "ビルド（Go のすべてのパッケージと UI）"
+run = ["go build ./...", "npm --prefix ui run build"]
+
+[tasks.test]
+description = "単体テストと契約テスト（Go と UI）"
+run = ["go test -race -count=1 ./...", "npm --prefix ui test"]
+
+[tasks.deps]
+description = "依存の向きと、拡張点ごとの契約テストと偽の実装がそろっているかの検査"
+run = "go test -count=1 -v ./internal/archtest/..."

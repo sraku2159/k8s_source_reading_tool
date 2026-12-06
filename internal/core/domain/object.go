@@ -1,0 +1,53 @@
+package domain
+
+// GroupVersionKind はオブジェクトの種類。
+type GroupVersionKind struct {
+	Group   string
+	Version string
+	Kind    string
+}
+
+// APIVersion は YAML の apiVersion に書く値を返す（core グループは version だけ）。
+func (g GroupVersionKind) APIVersion() string {
+	if g.Group == "" {
+		return g.Version
+	}
+	return g.Group + "/" + g.Version
+}
+
+// FieldSchema はフィールドの木。フィールドの説明、フォームの選択肢、テンプレートの元にする。
+type FieldSchema struct {
+	Name        string
+	Type        string
+	Description string
+	Enum        []string
+	Default     string
+	Required    bool
+	Fields      []FieldSchema
+	// Items は配列の要素のスキーマ。配列でなければ nil。
+	Items *FieldSchema
+}
+
+// Operation は送信の操作。
+type Operation string
+
+const (
+	OperationCreate Operation = "create"
+	OperationUpdate Operation = "update"
+	OperationDelete Operation = "delete"
+)
+
+// Object は送信するオブジェクト。Manifest は YAML か JSON。
+type Object struct {
+	GVK       GroupVersionKind
+	Namespace string
+	Name      string
+	Manifest  []byte
+}
+
+// SubmitResult は送信の結果。AuditID は追跡の関連付けに使う。
+type SubmitResult struct {
+	UID             string
+	ResourceVersion string
+	AuditID         string
+}

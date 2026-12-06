@@ -7,7 +7,7 @@ Claude Code チームのコードレビューのやり方（[How the Claude Code
 | 段階 | 誰が | 何をする | 仕組み |
 | --- | --- | --- | --- |
 | PR の前 | 実装したセッション | 検証のコマンドをすべて通し、新しいコンテキストのサブエージェントに diff をレビューさせる。使える環境なら `/code-review` と `/security-review` も実行する | `/cycle`、`diff-reviewer` |
-| 必須のチェック | CI | PR 本文の見出しがすべて埋まっているか。言語が決まったら、ビルド、lint、型、テスト、依存の向きを足す | `pr-body.yml`、`ci.yml`（未作成） |
+| 必須のチェック | CI | PR 本文の見出しがすべて埋まっているか。CLAUDE.md の「検証」のコマンド（lint、型の検査、ビルド、テストと契約テスト、依存の向きの検査）がすべて通るか | `pr-body.yml`、`ci.yml` |
 | コードレビュー | Claude | PR を開いたときに1回レビューする。指摘は Important、Nit、Pre-existing に分けて重大度順に並ぶ | `claude-code-review.yml` |
 | セキュリティレビュー | Claude | バグのレビューとは別に、悪用できる問題だけを見る。サブスクリプションの OAuth トークンで動く | `security-review.yml` |
 | 再レビュー | Claude | `/re-review` のコメントで、前回から後の差分だけをレビューする。最初のレビューを含めて3ラウンドまで | `claude-re-review.yml` |
@@ -40,7 +40,7 @@ Claude Code チームのコードレビューのやり方（[How the Claude Code
 
 - [ ] [Claude GitHub App](https://github.com/apps/claude) をこのリポジトリにインストールする
 - [ ] シークレット `CLAUDE_CODE_OAUTH_TOKEN` を登録する（手元で `claude setup-token` を実行して作る）。3つの Claude のワークフローはどれもこのトークンで動き、利用はサブスクリプションの枠から引かれる
-- [ ] main のブランチ保護: PR を必須にする、必須のチェックに `pr-body` を入れる、会話の解決を必須にする、新しい push で承認を取り消す、force push を禁止する
+- [ ] main のブランチ保護: PR を必須にする、必須のチェックに `pr-body` と `check`（`ci.yml` のジョブ）を入れる、会話の解決を必須にする、新しい push で承認を取り消す、force push を禁止する
 - [ ] Team / Enterprise の Code Review（マネージド）を使う場合は、`claude-code-review.yml` を消して二重のレビューを避ける
 
 ## 人間が見るところ
