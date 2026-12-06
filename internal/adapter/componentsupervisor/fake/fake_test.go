@@ -1,6 +1,7 @@
 package fake_test
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentsupervisor/fake"
@@ -33,6 +34,15 @@ func TestContract(t *testing.T) {
 				},
 				Dir:       t.TempDir(),
 				GoVersion: "1.26.2",
+			},
+			Plan: func(name domain.ComponentName, src domain.BuildSource) domain.BuildPlan {
+				binary := filepath.Join(src.Dir, "_output", "bin", string(name))
+				return domain.BuildPlan{
+					Source:  src,
+					Target:  "cmd/" + string(name),
+					Command: domain.Command{Args: []string{"mise", "exec", "go@" + src.GoVersion, "--", "make", "WHAT=cmd/" + string(name), "DBG=1"}, Dir: src.Dir},
+					Binary:  binary,
+				}
 			},
 			Good: "kube-controller-manager",
 			Settings: domain.Settings{

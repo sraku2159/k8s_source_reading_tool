@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -13,7 +14,12 @@ type ComponentName string
 // （要件の「拡張性の受入条件」）。
 type ComponentDefinition struct {
 	Name ComponentName
-	// BuildTarget は `make WHAT=<BuildTarget> DBG=1` に渡すビルドの対象（例: cmd/kube-apiserver）。
+	// Source は、ビルドに使うソースコードの名前（SourceDefinition.Name）。
+	Source SourceName
+	// Builder は、ビルドの方法（port.Builder）の名前。
+	Builder string
+	// BuildTarget は、ビルドの方法に渡すビルドの対象（例: Kubernetes の make WHAT= に渡す cmd/kube-apiserver）。
+	// 形はビルドの方法ごとに決める。
 	BuildTarget string
 	// Args は起動の引数のひな形。
 	Args []string
@@ -148,6 +154,36 @@ type BuildSource struct {
 	Dir string
 	// GoVersion は、ビルドに使う Go の版（ParseGoVersion で Dir から読んだもの）。参照先ごとに違う。
 	GoVersion string
+}
+
+// BuildPlan は、コンポーネントを1つビルドする計画。ビルドの方法（port.Builder）が作り、
+// ComponentSupervisor が Command を実行して、Binary を起動に使う。
+type BuildPlan struct {
+	// Source はビルドに使うソースコード、Target はビルドの対象（ComponentDefinition.BuildTarget）。
+	Source BuildSource
+	Target string
+	// Command はビルドのコマンド。Command.Dir は Source.Dir にする。Stdin、Stdout、Stderr は空にし、
+	// 実行する側がログにつなぐ。
+	Command Command
+	// Binary は、ビルドでできるバイナリの絶対パス。Source.Dir の中にする。
+	Binary string
+}
+
+// SameBuild は、p と q が同じビルドの結果になる計画かを返す。同じコミット、ディレクトリ、Go の版、対象、
+// コマンド、バイナリで、どちらも作業ツリーを使わないときに true。作業ツリーは中身が変わりうるので、常に false。
+func (p BuildPlan) SameBuild(q BuildPlan) bool {
+	if p.Source.Resolved.WorkTree != "" || q.Source.Resolved.WorkTree != "" {
+		return false
+	}
+	return p.Source.Resolved.Commit != "" &&
+		p.Source.Resolved.Commit == q.Source.Resolved.Commit &&
+		p.Source.Dir == q.Source.Dir &&
+		p.Source.GoVersion == q.Source.GoVersion &&
+		p.Target == q.Target &&
+		slices.Equal(p.Command.Args, q.Command.Args) &&
+		slices.Equal(p.Command.Env, q.Command.Env) &&
+		p.Command.Dir == q.Command.Dir &&
+		p.Binary == q.Binary
 }
 
 // Process は起動したコンポーネントのプロセス。追跡の方式はこれを手がかりに取り付ける。

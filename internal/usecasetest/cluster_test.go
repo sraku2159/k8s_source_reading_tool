@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
@@ -24,7 +25,7 @@ func TestStartReportsUnreadableGoVersion(t *testing.T) {
 			t.Fatalf("remove %s: %v", f, err)
 		}
 	}
-	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: h.workTree, WorkingTree: true}); err == nil {
+	if _, err := h.start(ctx, domain.SourceSpec{Location: h.workTree, WorkingTree: true}); err == nil {
 		t.Fatal("Start succeeded without a Go version")
 	}
 	var failed *usecase.ProgressEvent
@@ -53,7 +54,7 @@ func TestStartLaunchesControlPlaneWithDefaults(t *testing.T) {
 	stopRelay := h.relay(ctx)
 	changes := h.subscribe(ctx)
 
-	src, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"})
+	src, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -135,7 +136,7 @@ func TestStartBuildsFromResolvedCommit(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHarness(t)
 			ctx := testContext(t)
-			src, err := h.cluster.Start(ctx, c.spec)
+			src, err := h.start(ctx, c.spec)
 			if err != nil {
 				t.Fatalf("Start: %v", err)
 			}
@@ -161,12 +162,12 @@ func TestStartBuildsFromResolvedCommit(t *testing.T) {
 func TestStartWithAnotherRefRestartsEveryComponent(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)
-	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}); err != nil {
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}); err != nil {
 		t.Fatalf("Start v1.36.0: %v", err)
 	}
 	h.expectBuiltFrom(commit136, "1.26.2")
 	changes := h.subscribe(ctx)
-	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.37.0"}); err != nil {
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.37.0"}); err != nil {
 		t.Fatalf("Start v1.37.0: %v", err)
 	}
 	h.expectAll(ctx, domain.StateRunning)
@@ -184,12 +185,12 @@ func TestStartWithAnotherRefRestartsEveryComponent(t *testing.T) {
 func TestStartKeepsRunningClusterWhenRefIsUnknown(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)
-	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}); err != nil {
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	changes := h.subscribe(ctx)
 
-	_, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "no-such-branch"})
+	_, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "no-such-branch"})
 	if !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Start with an unknown ref: got %v, want ErrNotFound", err)
 	}
@@ -216,11 +217,11 @@ func TestStartKeepsRunningClusterWhenRefIsUnknown(t *testing.T) {
 func TestStartKeepsRunningClusterWhenBuildFails(t *testing.T) {
 	h := newHarness(t, failBuildOf("kube-scheduler", commit137))
 	ctx := testContext(t)
-	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}); err != nil {
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}); err != nil {
 		t.Fatalf("Start v1.36.0: %v", err)
 	}
 	changes := h.subscribe(ctx)
-	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.37.0"}); err == nil {
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.37.0"}); err == nil {
 		t.Fatal("Start v1.37.0 succeeded although kube-scheduler fails to build")
 	}
 	if got := changes.transitions(); len(got) != 0 {
@@ -255,7 +256,7 @@ func TestStartKeepsRunningClusterWhenBuildFails(t *testing.T) {
 func TestStartStartsNothingWhenBuildFails(t *testing.T) {
 	h := newHarness(t, brokenComponent("kube-scheduler"))
 	ctx := testContext(t)
-	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err == nil {
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err == nil {
 		t.Fatal("Start succeeded although kube-scheduler fails to build")
 	}
 	for _, n := range names() {
@@ -275,7 +276,7 @@ func TestStartStartsNothingWhenBuildFails(t *testing.T) {
 func TestRebuildRestartsOnlyThatComponent(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)
-	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	stopRelay := h.relay(ctx)
@@ -341,7 +342,7 @@ func TestRebuildRestartsOnlyThatComponent(t *testing.T) {
 	if err := h.cluster.Stop(ctx); err != nil {
 		t.Fatalf("Stop: %v", err)
 	}
-	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
 		t.Fatalf("Start again: %v", err)
 	}
 	loaded, err = h.supervisor.LoadedSettings(ctx, kcm)
@@ -360,7 +361,7 @@ func TestRebuildNeedsStartedClusterAndKnownComponent(t *testing.T) {
 	if _, err := h.cluster.Rebuild(ctx, kcm, domain.Settings{}); !errors.Is(err, domain.ErrNotReady) {
 		t.Errorf("Rebuild before Start: got %v, want ErrNotReady", err)
 	}
-	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	if _, err := h.cluster.Rebuild(ctx, "kaidoku-unknown", domain.Settings{}); !errors.Is(err, domain.ErrNotFound) {
@@ -375,15 +376,15 @@ func TestRebuildBuildsLocalEdits(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)
 	spec := domain.SourceSpec{Location: h.workTree, WorkingTree: true}
-	src, err := h.cluster.Start(ctx, spec)
+	src, err := h.start(ctx, spec)
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	if src.Dir != h.workTree || src.Resolved.Commit != commit137 || src.Resolved.Dirty || src.GoVersion != "1.27.1" {
 		t.Errorf("Start returned %+v, want the clean working tree %q at %q with Go 1.27.1", src, h.workTree, commit137)
 	}
-	// 作業ツリーは取り出さない。
-	if _, err := os.Stat(filepath.Join(h.workDir, "source")); !errors.Is(err, fs.ErrNotExist) {
+	// 作業ツリーは取り出さない（etcd は依存に従ったタグを取り出す）。
+	if _, err := os.Stat(filepath.Join(h.workDir, "source", string(catalogfake.SourceKubernetes))); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the working tree was fetched into the work directory: %v", err)
 	}
 
@@ -411,12 +412,15 @@ func TestRebuildBuildsLocalEdits(t *testing.T) {
 	}
 	// ほかのコンポーネントはビルドし直さない。
 	for _, n := range names() {
-		if n == kcm {
+		if n == kcm || n == etcd {
 			continue
 		}
 		if b := h.observed.builds(n); len(b) != 1 || b[0] != string(original) {
 			t.Errorf("%q was built %d times from %q, want once from the original source", n, len(b), b)
 		}
+	}
+	if n := h.observed.buildCount(etcd); n != 1 {
+		t.Errorf("etcd was built %d times, want once", n)
 	}
 	h.expectAll(ctx, domain.StateRunning)
 }
@@ -441,7 +445,7 @@ func TestRebuildFailureKeepsProcessAndSettings(t *testing.T) {
 	h := newHarness(t, failBuildWhenBroken(kcm))
 	ctx := testContext(t)
 	spec := domain.SourceSpec{Location: h.workTree, WorkingTree: true}
-	if _, err := h.cluster.Start(ctx, spec); err != nil {
+	if _, err := h.start(ctx, spec); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	working := domain.Settings{Flags: map[string]string{"concurrent-deployment-syncs": "10"}}
@@ -523,7 +527,7 @@ func TestRebuildFailureKeepsProcessAndSettings(t *testing.T) {
 	if err := h.cluster.Stop(ctx); err != nil {
 		t.Fatalf("Stop: %v", err)
 	}
-	if _, err := h.cluster.Start(ctx, spec); err != nil {
+	if _, err := h.start(ctx, spec); err != nil {
 		t.Fatalf("Start after the fix: %v", err)
 	}
 	loaded, err = h.supervisor.LoadedSettings(ctx, kcm)
@@ -542,7 +546,7 @@ func TestStopResetDataAndStart(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)
 	spec := domain.SourceSpec{Location: upstream, Ref: "master"}
-	if _, err := h.cluster.Start(ctx, spec); err != nil {
+	if _, err := h.start(ctx, spec); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 
@@ -585,7 +589,7 @@ func TestStopResetDataAndStart(t *testing.T) {
 	}
 
 	// 同じコミットで起動し直す（取り出し済みのディレクトリに Fetch し直す）。
-	if _, err := h.cluster.Start(ctx, spec); err != nil {
+	if _, err := h.start(ctx, spec); err != nil {
 		t.Fatalf("Start after ResetData: %v", err)
 	}
 	h.expectAll(ctx, domain.StateRunning)

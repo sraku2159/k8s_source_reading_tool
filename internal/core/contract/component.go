@@ -47,6 +47,19 @@ func RunComponentCatalog(t *testing.T, newFixture func(t *testing.T) ComponentCa
 		_, err := f.Catalog.Get(testContext(t), "kaidoku-contract-unknown")
 		expectErrorIs(t, err, domain.ErrNotFound, "Get with an unknown name")
 	})
+
+	t.Run("SourcesAreValid", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		defs, err := f.Catalog.List(ctx)
+		must(t, err, "List")
+		sources, err := f.Catalog.Sources(ctx)
+		must(t, err, "Sources")
+		if len(sources) == 0 {
+			t.Fatal("Sources returned no definitions")
+		}
+		must(t, domain.ValidateSources(sources, defs), "ValidateSources")
+	})
 }
 
 // ComponentSupervisorFixture は ComponentSupervisor の契約テストの入力。
@@ -57,6 +70,9 @@ type ComponentSupervisorFixture struct {
 	Source domain.BuildSource
 	// BrokenSource は、Good のビルドが失敗するソースコード（例: コンパイルできない変更を入れた作業ツリー）。
 	BrokenSource domain.BuildSource
+	// Plan は、コンポーネントを src からビルドする計画を返す（本物の実装では、そのコンポーネントのビルドの方法の
+	// port.Builder.Plan）。定義のないコンポーネント（Missing）にも、形の整った計画を返す。
+	Plan func(name domain.ComponentName, src domain.BuildSource) domain.BuildPlan
 	// Good はビルドと起動ができるコンポーネント。
 	Good domain.ComponentName
 	// Settings は Good に渡す設定値。デフォルトと違う値にする。起動時に読み込んだ値として返ってくることを確かめる。
@@ -74,7 +90,7 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 	t.Run("UnknownComponent", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
-		err := f.Supervisor.Build(ctx, f.Missing, f.Source, domain.Settings{})
+		err := f.Supervisor.Build(ctx, f.Missing, f.Plan(f.Missing, f.Source), domain.Settings{})
 		expectErrorIs(t, err, domain.ErrNotFound, "Build an unknown component")
 		err = f.Supervisor.ResetData(ctx, f.Missing)
 		expectErrorIs(t, err, domain.ErrNotFound, "ResetData of an unknown component")
@@ -85,7 +101,7 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 	t.Run("ResetData", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
-		must(t, f.Supervisor.Build(ctx, f.Good, f.Source, f.Settings), "Build")
+		must(t, f.Supervisor.Build(ctx, f.Good, f.Plan(f.Good, f.Source), f.Settings), "Build")
 		_, err := f.Supervisor.Start(ctx, f.Good)
 		must(t, err, "Start")
 		t.Cleanup(func() { _ = f.Supervisor.Stop(context.Background(), f.Good) })
@@ -117,13 +133,17 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 		must(t, err, "States")
 
 		// 最初はデフォルトの設定で起動する。止まっているコンポーネントは、ビルドのあいだ building になる。
-		must(t, f.Supervisor.Build(ctx, f.Good, f.Source, domain.Settings{}), "Build")
+		must(t, f.Supervisor.Build(ctx, f.Good, f.Plan(f.Good, f.Source), domain.Settings{}), "Build")
 		expectBuild(t, f.Supervisor, f.Good, domain.BuildSucceeded, false)
 		p, err := f.Supervisor.Start(ctx, f.Good)
 		must(t, err, "Start")
 		t.Cleanup(func() { _ = f.Supervisor.Stop(context.Background(), f.Good) })
 		if p.Component != f.Good || p.PID <= 0 {
 			t.Errorf("Start returned %+v", p)
+		}
+		// 起動するのは、計画でできるバイナリ。
+		if want := f.Plan(f.Good, f.Source).Binary; p.BinaryPath != want {
+			t.Errorf("Start ran %q, want the binary of the build plan %q", p.BinaryPath, want)
 		}
 		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
 		expectBuild(t, f.Supervisor, f.Good, domain.BuildSucceeded, true)
@@ -144,7 +164,7 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 		}
 
 		// Good を f.Settings でビルドし直して再起動するあいだ、Other は動き続ける。
-		must(t, f.Supervisor.Build(ctx, f.Other, f.Source, domain.Settings{}), "Build other")
+		must(t, f.Supervisor.Build(ctx, f.Other, f.Plan(f.Other, f.Source), domain.Settings{}), "Build other")
 		_, err = f.Supervisor.Start(ctx, f.Other)
 		must(t, err, "Start other")
 		t.Cleanup(func() { _ = f.Supervisor.Stop(context.Background(), f.Other) })
@@ -152,7 +172,7 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 		must(t, err, "States during restart")
 
 		// 動いているコンポーネントをビルドしても、プロセスも、プロセスの状態も変えない。
-		must(t, f.Supervisor.Build(ctx, f.Good, f.Source, f.Settings), "rebuild")
+		must(t, f.Supervisor.Build(ctx, f.Good, f.Plan(f.Good, f.Source), f.Settings), "rebuild")
 		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
 		expectBuild(t, f.Supervisor, f.Good, domain.BuildSucceeded, false)
 		p2, err := f.Supervisor.Restart(ctx, f.Good)
@@ -218,7 +238,7 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 	t.Run("BuildFailureWhileRunning", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
-		must(t, f.Supervisor.Build(ctx, f.Good, f.Source, f.Settings), "Build")
+		must(t, f.Supervisor.Build(ctx, f.Good, f.Plan(f.Good, f.Source), f.Settings), "Build")
 		_, err := f.Supervisor.Start(ctx, f.Good)
 		must(t, err, "Start")
 		t.Cleanup(func() { _ = f.Supervisor.Stop(context.Background(), f.Good) })
@@ -227,7 +247,7 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 
 		// 動いているコンポーネントのビルドが失敗しても、前のビルドのプロセスが running のまま動き続ける。
 		before := time.Now()
-		if err := f.Supervisor.Build(ctx, f.Good, f.BrokenSource, domain.Settings{}); err == nil {
+		if err := f.Supervisor.Build(ctx, f.Good, f.Plan(f.Good, f.BrokenSource), domain.Settings{}); err == nil {
 			t.Fatal("Build from the broken source succeeded")
 		}
 		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
@@ -266,7 +286,7 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 
 		// 止まっているときのビルドの失敗は failed になり、Start は前に成功したビルドで起動する。
 		must(t, f.Supervisor.Stop(ctx, f.Good), "Stop")
-		if err := f.Supervisor.Build(ctx, f.Good, f.BrokenSource, domain.Settings{}); err == nil {
+		if err := f.Supervisor.Build(ctx, f.Good, f.Plan(f.Good, f.BrokenSource), domain.Settings{}); err == nil {
 			t.Fatal("Build from the broken source succeeded")
 		}
 		expectState(t, f.Supervisor, f.Good, domain.StateFailed)
@@ -280,7 +300,7 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 		f := newFixture(t)
 		ctx := testContext(t)
 		before := time.Now()
-		if err := f.Supervisor.Build(ctx, f.Broken, f.Source, domain.Settings{}); err == nil {
+		if err := f.Supervisor.Build(ctx, f.Broken, f.Plan(f.Broken, f.Source), domain.Settings{}); err == nil {
 			t.Fatal("Build of the broken component succeeded")
 		}
 		expectState(t, f.Supervisor, f.Broken, domain.StateFailed)

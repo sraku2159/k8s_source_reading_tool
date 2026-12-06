@@ -35,9 +35,9 @@ type component struct {
 	spec  Component
 	state domain.ComponentState
 	build domain.BuildStatus
-	// built は、成功したビルドがあるかどうか。source と settings は、最後に成功したビルドのもので、次の起動で使う。
+	// built は、成功したビルドがあるかどうか。plan と settings は、最後に成功したビルドのもので、次の起動で使う。
 	built    bool
-	source   domain.BuildSource
+	plan     domain.BuildPlan
 	settings domain.Settings
 	// loaded は、動いているプロセスが起動時に読み込んだ設定値。
 	loaded domain.Settings
@@ -121,7 +121,7 @@ func (s *Supervisor) log(c *component, kind domain.LogKind, text string) {
 }
 
 // Build は port.ComponentSupervisor を満たす。
-func (s *Supervisor) Build(_ context.Context, name domain.ComponentName, src domain.BuildSource, settings domain.Settings) error {
+func (s *Supervisor) Build(_ context.Context, name domain.ComponentName, plan domain.BuildPlan, settings domain.Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, err := s.get(name)
@@ -136,9 +136,9 @@ func (s *Supervisor) Build(_ context.Context, name domain.ComponentName, src dom
 	} else {
 		s.setState(c, domain.StateBuilding, "")
 	}
-	s.log(c, domain.LogBuild, fmt.Sprintf("mise install go@%s", src.GoVersion))
-	s.log(c, domain.LogBuild, fmt.Sprintf("cd %s && mise exec go@%s -- make WHAT=cmd/%s DBG=1 # commit %s", src.Dir, src.GoVersion, name, src.Resolved.Commit))
-	if c.spec.fails(src) {
+	// 偽の実装はコマンドを実行せず、ログに書くだけにする。
+	s.log(c, domain.LogBuild, fmt.Sprintf("cd %s && %s # commit %s", plan.Command.Dir, strings.Join(plan.Command.Args, " "), plan.Source.Resolved.Commit))
+	if c.spec.fails(plan.Source) {
 		const reason = "build failed: fake compile error"
 		s.log(c, domain.LogBuild, reason)
 		c.build = domain.BuildStatus{Phase: domain.BuildFailed, Time: time.Now(), Reason: reason}
@@ -150,7 +150,7 @@ func (s *Supervisor) Build(_ context.Context, name domain.ComponentName, src dom
 		return errors.New("fake supervisor: " + reason)
 	}
 	c.built = true
-	c.source = src
+	c.plan = plan
 	c.settings = cloneSettings(settings)
 	c.build = domain.BuildStatus{Phase: domain.BuildSucceeded, Time: time.Now()}
 	if running {
@@ -202,7 +202,7 @@ func (s *Supervisor) LastBuild(_ context.Context, name domain.ComponentName) (do
 }
 
 func (s *Supervisor) process(c *component) domain.Process {
-	return domain.Process{Component: c.spec.Name, PID: c.pid, BinaryPath: "/fake/bin/" + string(c.spec.Name)}
+	return domain.Process{Component: c.spec.Name, PID: c.pid, BinaryPath: c.plan.Binary}
 }
 
 // Stop は port.ComponentSupervisor を満たす。
@@ -261,7 +261,7 @@ func (s *Supervisor) BuiltFrom(name domain.ComponentName) (domain.BuildSource, b
 	if !ok || !c.built {
 		return domain.BuildSource{}, false
 	}
-	return c.source, true
+	return c.plan.Source, true
 }
 
 // DataResets は、ResetData でデータを消した回数を返す。

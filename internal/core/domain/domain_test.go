@@ -326,3 +326,95 @@ func TestParseGoVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestSourceOrderPutsDependencyFirst(t *testing.T) {
+	follow := func(from domain.SourceName) *domain.DependencyRule {
+		return &domain.DependencyRule{From: from, Reader: "r", Name: "n", Location: "https://example.com/repo"}
+	}
+	sources := []domain.SourceDefinition{
+		{Name: "etcd", Follow: follow("kubernetes")},
+		{Name: "kubernetes"},
+		{Name: "standalone", Default: domain.SourceSpec{Location: "https://example.com/standalone", Ref: "main"}},
+	}
+	got, err := domain.SourceOrder(sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []domain.SourceName{"kubernetes", "etcd", "standalone"}; !slices.Equal(got, want) {
+		t.Errorf("domain.SourceOrder = %v, want %v", got, want)
+	}
+
+	for name, bad := range map[string][]domain.SourceDefinition{
+		"empty name":      {{Name: ""}},
+		"path in name":    {{Name: "a/b"}},
+		"dot name":        {{Name: ".."}},
+		"duplicate":       {{Name: "a"}, {Name: "a"}},
+		"undefined from":  {{Name: "a", Follow: follow("missing")}},
+		"cycle":           {{Name: "a", Follow: follow("b")}, {Name: "b", Follow: follow("a")}},
+		"self":            {{Name: "a", Follow: follow("a")}},
+		"incomplete rule": {{Name: "k"}, {Name: "a", Follow: &domain.DependencyRule{From: "k"}}},
+		"default and follow": {{Name: "k"}, {Name: "a", Follow: follow("k"),
+			Default: domain.SourceSpec{Location: "https://example.com/a", Ref: "main"}}},
+	} {
+		if _, err := domain.SourceOrder(bad); err == nil {
+			t.Errorf("domain.SourceOrder accepted %s: %+v", name, bad)
+		}
+	}
+}
+
+func TestValidateSourcesChecksComponents(t *testing.T) {
+	sources := []domain.SourceDefinition{{Name: "kubernetes"}}
+	ok := []domain.ComponentDefinition{{Name: "kube-apiserver", Source: "kubernetes", Builder: "make"}}
+	if err := domain.ValidateSources(sources, ok); err != nil {
+		t.Errorf("domain.ValidateSources rejected a valid catalog: %v", err)
+	}
+	for name, defs := range map[string][]domain.ComponentDefinition{
+		"undefined source": {{Name: "etcd", Source: "etcd", Builder: "etcd"}},
+		"no source":        {{Name: "etcd", Builder: "etcd"}},
+		"no builder":       {{Name: "kube-apiserver", Source: "kubernetes"}},
+	} {
+		if err := domain.ValidateSources(sources, defs); err == nil {
+			t.Errorf("domain.ValidateSources accepted a component with %s", name)
+		}
+	}
+}
+
+func TestDependencyRuleSpec(t *testing.T) {
+	r := domain.DependencyRule{Location: "https://github.com/etcd-io/etcd", RefPrefix: "v"}
+	if got, want := r.Spec("3.6.8"), (domain.SourceSpec{Location: "https://github.com/etcd-io/etcd", Ref: "v3.6.8"}); got != want {
+		t.Errorf("Spec = %+v, want %+v", got, want)
+	}
+}
+
+func TestBuildPlanSameBuild(t *testing.T) {
+	base := domain.BuildPlan{
+		Source: domain.BuildSource{
+			Resolved:  domain.ResolvedSource{Commit: "e368e368"},
+			Dir:       "/work/source/etcd/e368e368",
+			GoVersion: "1.24.13",
+		},
+		Target:  "server",
+		Command: domain.Command{Args: []string{"mise", "exec", "go@1.24.13", "--", "make", "build"}, Dir: "/work/source/etcd/e368e368"},
+		Binary:  "/work/source/etcd/e368e368/bin/etcd",
+	}
+	if !base.SameBuild(base) {
+		t.Error("a plan is not the same build as itself")
+	}
+	for name, change := range map[string]func(*domain.BuildPlan){
+		"commit":     func(p *domain.BuildPlan) { p.Source.Resolved.Commit = "e369e369" },
+		"go version": func(p *domain.BuildPlan) { p.Source.GoVersion = "1.25.4" },
+		"target":     func(p *domain.BuildPlan) { p.Target = "etcdutl" },
+		"args":       func(p *domain.BuildPlan) { p.Command.Args = []string{"go", "build"} },
+		"env":        func(p *domain.BuildPlan) { p.Command.Env = []string{"GOFLAGS=-mod=mod"} },
+		"binary":     func(p *domain.BuildPlan) { p.Binary = "/work/source/etcd/e368e368/bin/etcd2" },
+		"work tree":  func(p *domain.BuildPlan) { p.Source.Resolved.WorkTree = "/home/me/etcd" },
+		"no commit":  func(p *domain.BuildPlan) { p.Source.Resolved.Commit = "" },
+	} {
+		other := base
+		other.Command.Args = slices.Clone(base.Command.Args)
+		change(&other)
+		if base.SameBuild(other) && other.SameBuild(base) {
+			t.Errorf("plans that differ in %s are the same build", name)
+		}
+	}
+}

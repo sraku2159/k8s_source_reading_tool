@@ -281,3 +281,53 @@ func containsPosition(got []domain.Position, want domain.Position) bool {
 	}
 	return false
 }
+
+// DependencyReaderFixture は DependencyReader の契約テストの入力。
+type DependencyReaderFixture struct {
+	Reader port.DependencyReader
+	// Dir は、依存の情報を置いた依存元のソースコードのディレクトリ（絶対パス）。テストごとに新しいものを返す。
+	Dir string
+	// Name は Dir の依存の情報にある名前、Version はその版。
+	Name    string
+	Version string
+	// MissingName は Dir の依存の情報にない名前。
+	MissingName string
+}
+
+// RunDependencyReader は DependencyReader の契約テスト。
+func RunDependencyReader(t *testing.T, newFixture func(t *testing.T) DependencyReaderFixture) {
+	t.Run("Read", func(t *testing.T) {
+		f := newFixture(t)
+		got, err := f.Reader.Read(testContext(t), f.Dir, f.Name)
+		must(t, err, "Read")
+		if got.Name != f.Name || got.Version != f.Version {
+			t.Errorf("Read returned %s %s, want %s %s", got.Name, got.Version, f.Name, f.Version)
+		}
+		file, err := domain.CleanRepoPath(got.File)
+		must(t, err, "the returned file is a path inside the directory")
+		b, err := os.ReadFile(filepath.Join(f.Dir, filepath.FromSlash(file)))
+		must(t, err, "read the returned file")
+		lines := strings.Split(string(b), "\n")
+		if got.Line < 1 || got.Line > len(lines) || !strings.Contains(lines[got.Line-1], f.Version) {
+			t.Errorf("line %d of %s does not contain the version %s", got.Line, file, f.Version)
+		}
+	})
+
+	t.Run("MissingName", func(t *testing.T) {
+		f := newFixture(t)
+		_, err := f.Reader.Read(testContext(t), f.Dir, f.MissingName)
+		expectErrorIs(t, err, domain.ErrNotFound, "Read a missing name")
+	})
+
+	t.Run("NoDependencyInformation", func(t *testing.T) {
+		f := newFixture(t)
+		_, err := f.Reader.Read(testContext(t), t.TempDir(), f.Name)
+		expectErrorIs(t, err, domain.ErrNotFound, "Read from a directory without dependency information")
+	})
+
+	t.Run("RelativeDir", func(t *testing.T) {
+		f := newFixture(t)
+		_, err := f.Reader.Read(testContext(t), "relative/dir", f.Name)
+		expectErrorIs(t, err, domain.ErrInvalidPath, "Read from a relative directory")
+	})
+}

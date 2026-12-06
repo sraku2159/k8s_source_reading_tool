@@ -27,6 +27,18 @@ type SourceRepository interface {
 	LineHistory(ctx context.Context, src domain.ResolvedSource, path string, line int) ([]domain.Commit, error)
 }
 
+// DependencyReader は依存の情報の読み方（拡張点: 参照先の決め方の追加）。Kubernetes の build/dependencies.yaml の
+// 項目、go.mod の require など、依存元のソースコードにある依存の情報から版を読む。
+// 名前（domain.DependencyRule.Reader）で選んで使う。
+type DependencyReader interface {
+	// Read は、dir（依存元のソースコードを取り出したディレクトリか作業ツリー。絶対パス）にある依存の情報から、
+	// name の版を読む。返す File は dir からの相対パスで domain.CleanRepoPath を通り、Line はそのファイルの中で
+	// 版を書いた行（1から数える）で、その行は Version を含む。
+	// 依存の情報のファイルがないとき、name の項目がないときは domain.ErrNotFound を返す。
+	// dir が絶対パスでないときは domain.ErrInvalidPath を返す。
+	Read(ctx context.Context, dir string, name string) (domain.DependencyVersion, error)
+}
+
 // CodeNavigator は、定義へのジャンプと、実装、呼び出し元、参照の一覧を返す。
 // gopls をそのまま使う案と、事前に索引を作る案を同じ interface で比べる。
 type CodeNavigator interface {

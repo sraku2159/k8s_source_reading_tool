@@ -1,0 +1,42 @@
+// Package fake は port.Builder の偽の実装。`go build` でビルドする計画を返す。
+package fake
+
+import (
+	"fmt"
+	"path"
+	"path/filepath"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// Builder は port.Builder の偽の実装。target を、ソースコードのディレクトリからのパッケージのパス
+// （例: cmd/kube-apiserver）として、`mise exec go@<版> -- go build -gcflags=all=-N -l` でビルドする計画を返す。
+// バイナリは <ソースコードのディレクトリ>/_kaidoku/bin/<target の最後の要素> にする。
+type Builder struct{}
+
+var _ port.Builder = Builder{}
+
+// Plan は port.Builder を満たす。
+func (Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, error) {
+	if !filepath.IsAbs(src.Dir) {
+		return domain.BuildPlan{}, fmt.Errorf("fake builder: source directory %q: %w", src.Dir, domain.ErrInvalidPath)
+	}
+	if src.GoVersion == "" {
+		return domain.BuildPlan{}, fmt.Errorf("fake builder: no Go version: %w", domain.ErrInvalidArgument)
+	}
+	pkg, err := domain.CleanRepoPath(target)
+	if err != nil {
+		return domain.BuildPlan{}, fmt.Errorf("fake builder: target %q: %w", target, domain.ErrInvalidArgument)
+	}
+	binary := filepath.Join(src.Dir, "_kaidoku", "bin", path.Base(pkg))
+	return domain.BuildPlan{
+		Source: src,
+		Target: target,
+		Command: domain.Command{
+			Args: []string{"mise", "exec", "go@" + src.GoVersion, "--", "go", "build", "-gcflags=all=-N -l", "-o", binary, "./" + pkg},
+			Dir:  src.Dir,
+		},
+		Binary: binary,
+	}, nil
+}

@@ -17,7 +17,7 @@ type MachineSpec struct {
 
 // Tool は実行環境に入れるツールと版。
 type Tool struct {
-	// Name は mise のツールの指定（例: go、aqua:etcd-io/etcd、go:github.com/go-delve/delve/cmd/dlv）。
+	// Name は mise のツールの指定（例: go、go:github.com/go-delve/delve/cmd/dlv）。
 	Name    string
 	Version string
 }
@@ -46,8 +46,8 @@ type BackendSpec struct {
 	// すでに動いていれば、何もせずに終わる。
 	//
 	// Start は `mise exec --` で始める（例: `mise exec -- kaidoku-dev serve --detach`）。こうすると、
-	// Tools で `mise use --global` した版（etcd、Delve、ツールの導入に使う Go）が、バックエンドとその子プロセス
-	// （ComponentSupervisor が起動する etcd、Delve など）の PATH に載る（https://mise.jdx.dev/cli/exec.html）。
+	// Tools で `mise use --global` した版（Delve、ツールの導入に使う Go）が、バックエンドとその子プロセス
+	// （ComponentSupervisor が起動する Delve など）の PATH に載る（https://mise.jdx.dev/cli/exec.html）。
 	// Validate がこの形を確かめる。
 	Start Command
 	// Port は、バックエンドが UI と API を待ち受けるマシンの中のポート。
@@ -60,14 +60,16 @@ type BackendSpec struct {
 // ソースコードの取得とビルドは、マシンの中のバックエンドが行う（docs/decisions/0002-provisioning-and-cluster.md）。
 type ProvisionDefinition struct {
 	Machine MachineSpec
-	// Tools は、マシン全体で使うツールで、書いた順に入れる。etcd、Delve と、ツールの導入に使う Go を書く。
+	// Tools は、マシン全体で使うツールで、書いた順に入れる。Delve と、ツールの導入に使う Go を書く。
+	// etcd などのコンポーネントは、ツールとして入れず、ソースコードからビルドする（SourceDefinition）。
 	// ツールの導入に使う Go（名前が ToolGo）は、Delve など go バックエンドのツールを入れるためのもので、
-	// それらより前に書く。Kubernetes のビルドに使う Go はこれとは別で、参照先ごとに .go-version から決め
-	// （BuildSource.GoVersion）、ComponentSupervisor がビルドの前に入れる。
+	// それらより前に書く。コンポーネントのビルドに使う Go はこれとは別で、ソースごとに .go-version から決め
+	// （BuildSource.GoVersion）、ビルドの方法（port.Builder）がその版を使うコマンドを組み立てる。
 	Tools   []Tool
 	Backend BackendSpec
-	// Source は、バックエンドが最初にクラスタを起動するときの参照先。
-	Source SourceSpec
+	// Sources は、バックエンドが最初にクラスタを起動するときの、ソースの名前ごとの参照先の指定。
+	// 指定のないソースは、定義の既定（SourceDefinition）に従う。
+	Sources map[SourceName]SourceSpec
 }
 
 // Validate は、定義が用意に使える形かを確かめる。ツールに名前と版があること、go バックエンドのツールより前に

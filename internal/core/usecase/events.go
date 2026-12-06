@@ -21,12 +21,16 @@ const (
 
 	// マシンの中のクラスタの操作（Cluster）の手順。
 	StepResolveSource Step = "resolve-source"
-	StepFetchSource   Step = "fetch-source"
-	StepGoVersion     Step = "go-version"
-	StepBuild         Step = "build"
-	StepStop          Step = "stop"
-	StepResetData     Step = "reset-data"
-	StepStart         Step = "start"
+	// StepReadDependency は、依存に従うソースの参照先を、依存元の依存の情報から読むこと。
+	StepReadDependency Step = "read-dependency"
+	StepFetchSource    Step = "fetch-source"
+	StepGoVersion      Step = "go-version"
+	StepBuild          Step = "build"
+	// StepReuseBuild は、前に成功したビルドと同じ計画なので、ビルドを省いて前の結果を使うこと。
+	StepReuseBuild Step = "reuse-build"
+	StepStop       Step = "stop"
+	StepResetData  Step = "reset-data"
+	StepStart      Step = "start"
 )
 
 // Status は手順の進み具合。

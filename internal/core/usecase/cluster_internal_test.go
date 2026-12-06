@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 // 偽の実装を組み合わせたユースケースのテストは internal/usecasetest にある。
@@ -14,7 +16,7 @@ func TestNewClusterRejectsIncompleteConfig(t *testing.T) {
 	if err == nil {
 		t.Fatal("NewCluster accepted a config without ports")
 	}
-	for _, name := range []string{"Source", "Catalog", "Supervisor", "Events"} {
+	for _, name := range []string{"Source", "Catalog", "Supervisor", "Events", "Builders"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error %q does not name the missing %s", err, name)
 		}
@@ -26,13 +28,16 @@ func TestNewClusterRejectsIncompleteConfig(t *testing.T) {
 
 func TestSourceDirStaysInsideWorkDir(t *testing.T) {
 	c := &Cluster{workDir: "/work"}
-	got, err := c.sourceDir("0123abcd")
-	if err != nil || got != filepath.Join("/work", "source", "0123abcd") {
+	got, err := c.sourceDir("etcd", "0123abcd")
+	if err != nil || got != filepath.Join("/work", "source", "etcd", "0123abcd") {
 		t.Errorf("sourceDir = %q, %v", got, err)
 	}
-	for _, commit := range []string{"", ".", "..", "../etc", "a/b", `a\b`, "a\x00b"} {
-		if got, err := c.sourceDir(commit); err == nil {
-			t.Errorf("sourceDir(%q) = %q, want an error", commit, got)
+	for _, bad := range []string{"", ".", "..", "../etc", "a/b", `a\b`, "a\x00b"} {
+		if got, err := c.sourceDir("etcd", bad); err == nil {
+			t.Errorf("sourceDir(etcd, %q) = %q, want an error", bad, got)
+		}
+		if got, err := c.sourceDir(domain.SourceName(bad), "0123abcd"); err == nil {
+			t.Errorf("sourceDir(%q, 0123abcd) = %q, want an error", bad, got)
 		}
 	}
 }

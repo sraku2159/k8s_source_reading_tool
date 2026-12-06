@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	environmentfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -19,10 +20,10 @@ func provisionDefinition() domain.ProvisionDefinition {
 	return domain.ProvisionDefinition{
 		Machine: domain.MachineSpec{Name: "kaidoku", Distro: "ubuntu", CPUs: 4, MemoryMiB: 8192},
 		// ツールの導入に使う Go を先に入れる。Delve は go バックエンドなので、この Go でビルドして入れる。
-		// Kubernetes のビルドに使う Go は、参照先ごとに ComponentSupervisor が入れるので、ここには書かない。
+		// コンポーネントのビルドに使う Go は、ソースごとにビルドの方法が版を指定して使うので、ここには書かない。
+		// etcd はツールとして入れず、ソースコードからビルドする。
 		Tools: []domain.Tool{
 			{Name: domain.ToolGo, Version: "1.26.2"},
-			{Name: "aqua:etcd-io/etcd", Version: "v3.6.5"},
 			{Name: "go:github.com/go-delve/delve/cmd/dlv", Version: "1.25.2"},
 		},
 		Backend: domain.BackendSpec{
@@ -30,7 +31,8 @@ func provisionDefinition() domain.ProvisionDefinition {
 			Start: domain.Command{Args: []string{"mise", "exec", "--", "kaidoku-dev", "serve", "--detach"}},
 			Port:  backendPort,
 		},
-		Source: domain.SourceSpec{Location: upstream, Ref: "v1.36.0"},
+		// etcd は指定せず、定義の既定（kubernetes の依存の情報に従う）にする。
+		Sources: map[domain.SourceName]domain.SourceSpec{catalogfake.SourceKubernetes: {Location: upstream, Ref: "v1.36.0"}},
 	}
 }
 
@@ -113,7 +115,6 @@ func TestProvisionWithFakeEnvironmentThenStartCluster(t *testing.T) {
 	// ツールはマシン全体で使えるように入れる（mise use --global）。Go は Delve より前に入れる。
 	wantInstall := [][]string{
 		{"mise", "use", "--global", "go@1.26.2"},
-		{"mise", "use", "--global", "aqua:etcd-io/etcd@v3.6.5"},
 		{"mise", "use", "--global", "go:github.com/go-delve/delve/cmd/dlv@1.25.2"},
 	}
 	if len(got) < len(wantInstall) || !slices.EqualFunc(got[:len(wantInstall)], wantInstall, slices.Equal) {
@@ -131,12 +132,17 @@ func TestProvisionWithFakeEnvironmentThenStartCluster(t *testing.T) {
 
 	// マシンの中のバックエンドが、定義の参照先でクラスタを起動する。
 	h := newHarness(t)
-	if _, err := h.cluster.Start(ctx, def.Source); err != nil {
+	if _, err := h.cluster.Start(ctx, def.Sources); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	h.expectAll(ctx, domain.StateRunning)
 	h.expectBuiltFrom(commit136, "1.26.2")
-	wantSteps = []usecase.Step{usecase.StepResolveSource, usecase.StepFetchSource, usecase.StepGoVersion, usecase.StepBuild, usecase.StepStop, usecase.StepStart}
+	h.expectEtcdBuiltFrom(commitEtcd368, "1.24.13")
+	wantSteps = []usecase.Step{
+		usecase.StepResolveSource, usecase.StepFetchSource, usecase.StepGoVersion, // kubernetes
+		usecase.StepReadDependency, usecase.StepResolveSource, usecase.StepFetchSource, usecase.StepGoVersion, // etcd
+		usecase.StepBuild, usecase.StepStop, usecase.StepStart,
+	}
 	if steps := succeededSteps(h.progress()); !slices.Equal(steps, wantSteps) {
 		t.Errorf("succeeded cluster steps = %v, want %v", steps, wantSteps)
 	}
@@ -151,8 +157,8 @@ func TestProvisionStopsWhenToolInstallFails(t *testing.T) {
 	if _, err := p.provisioner.Provision(ctx, provisionDefinition()); err == nil {
 		t.Fatal("Provision succeeded although installing Delve failed")
 	}
-	if n := len(p.env.Commands()); n != 3 {
-		t.Errorf("%d commands ran, want 3 (stop at the failed tool, before starting the backend)", n)
+	if n := len(p.env.Commands()); n != 2 {
+		t.Errorf("%d commands ran, want 2 (stop at the failed tool, before starting the backend)", n)
 	}
 	var failed *usecase.ProgressEvent
 	for _, e := range p.progress() {
