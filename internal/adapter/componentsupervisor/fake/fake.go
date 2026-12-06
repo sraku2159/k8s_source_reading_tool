@@ -28,9 +28,12 @@ type component struct {
 	spec     Component
 	state    domain.ComponentState
 	built    bool
+	source   domain.BuildSource
 	settings domain.Settings
 	pid      int
 	logs     []domain.LogLine
+	// dataResets は ResetData でデータを消した回数。
+	dataResets int
 }
 
 type logSub struct {
@@ -102,7 +105,7 @@ func (s *Supervisor) log(c *component, kind domain.LogKind, text string) {
 }
 
 // Build は port.ComponentSupervisor を満たす。
-func (s *Supervisor) Build(_ context.Context, name domain.ComponentName, settings domain.Settings) error {
+func (s *Supervisor) Build(_ context.Context, name domain.ComponentName, src domain.BuildSource, settings domain.Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, err := s.get(name)
@@ -110,7 +113,7 @@ func (s *Supervisor) Build(_ context.Context, name domain.ComponentName, setting
 		return err
 	}
 	s.setState(c, domain.StateBuilding, "")
-	s.log(c, domain.LogBuild, fmt.Sprintf("make WHAT=cmd/%s DBG=1", name))
+	s.log(c, domain.LogBuild, fmt.Sprintf("cd %s && make WHAT=cmd/%s DBG=1 # commit %s", src.Dir, name, src.Resolved.Commit))
 	if c.spec.BuildFails {
 		s.log(c, domain.LogBuild, "build failed: fake compile error")
 		s.setState(c, domain.StateFailed, "build failed")
@@ -118,6 +121,7 @@ func (s *Supervisor) Build(_ context.Context, name domain.ComponentName, setting
 		return errors.New("fake supervisor: build failed")
 	}
 	c.built = true
+	c.source = src
 	c.settings = cloneSettings(settings)
 	s.setState(c, domain.StateStopped, "")
 	return nil
@@ -183,6 +187,44 @@ func (s *Supervisor) Restart(_ context.Context, name domain.ComponentName) (doma
 		return domain.Process{}, err
 	}
 	return s.start(name)
+}
+
+// ResetData は port.ComponentSupervisor を満たす。偽のコンポーネントはデータを持たないので、消した回数だけを数える。
+func (s *Supervisor) ResetData(_ context.Context, name domain.ComponentName) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.get(name)
+	if err != nil {
+		return err
+	}
+	if c.state == domain.StateRunning {
+		return fmt.Errorf("fake supervisor: %q is running: %w", name, domain.ErrNotReady)
+	}
+	c.dataResets++
+	s.log(c, domain.LogRun, "data removed")
+	return nil
+}
+
+// BuiltFrom は、最後に成功したビルドのソースコードを返す。ビルドしていなければ false を返す。
+func (s *Supervisor) BuiltFrom(name domain.ComponentName) (domain.BuildSource, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.components[name]
+	if !ok || !c.built {
+		return domain.BuildSource{}, false
+	}
+	return c.source, true
+}
+
+// DataResets は、ResetData でデータを消した回数を返す。
+func (s *Supervisor) DataResets(name domain.ComponentName) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.components[name]
+	if !ok {
+		return 0
+	}
+	return c.dataResets
 }
 
 // State は port.ComponentSupervisor を満たす。

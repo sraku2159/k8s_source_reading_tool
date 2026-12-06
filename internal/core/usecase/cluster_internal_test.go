@@ -1,0 +1,47 @@
+package usecase
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// 偽の実装を組み合わせたユースケースのテストは internal/usecasetest にある。
+// ここでは、port の実装に頼らない部分だけを確かめる。
+
+func TestNewClusterRejectsIncompleteConfig(t *testing.T) {
+	_, err := NewCluster(ClusterConfig{WorkDir: "/tmp/kaidoku"})
+	if err == nil {
+		t.Fatal("NewCluster accepted a config without ports")
+	}
+	for _, name := range []string{"Environment", "Source", "Catalog", "Supervisor", "Events"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("error %q does not name the missing %s", err, name)
+		}
+	}
+}
+
+func TestSourceDirStaysInsideWorkDir(t *testing.T) {
+	c := &Cluster{workDir: "/work"}
+	got, err := c.sourceDir("0123abcd")
+	if err != nil || got != filepath.Join("/work", "source", "0123abcd") {
+		t.Errorf("sourceDir = %q, %v", got, err)
+	}
+	for _, commit := range []string{"", ".", "..", "../etc", "a/b", `a\b`, "a\x00b"} {
+		if got, err := c.sourceDir(commit); err == nil {
+			t.Errorf("sourceDir(%q) = %q, want an error", commit, got)
+		}
+	}
+}
+
+func TestTailBufferKeepsTheEnd(t *testing.T) {
+	b := &tailBuffer{limit: 5}
+	for _, s := range []string{"abc", "defg", "h"} {
+		if n, err := b.Write([]byte(s)); n != len(s) || err != nil {
+			t.Fatalf("Write(%q) = %d, %v", s, n, err)
+		}
+	}
+	if got := b.String(); got != "defgh" {
+		t.Errorf("String = %q, want %q", got, "defgh")
+	}
+}

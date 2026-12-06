@@ -8,8 +8,9 @@ import (
 
 // Environment は実行環境（拡張点: 実行環境の追加）。
 // バックエンドは実行環境の Linux マシンの中で動き、Mac には UI のポートだけを出す
-// （docs/decisions/0001-tech-stack.md の「決めたこと」）。ツールの導入とソースコードの取得は、
-// どの実行環境でも同じ domain.ProvisionDefinition を Exec で実行して行う。
+// （docs/decisions/0001-tech-stack.md の「決めたこと」）。ツールの導入は、どの実行環境でも同じ
+// domain.ProvisionDefinition の各ツールの InstallCommand を Exec で実行して行う。ソースコードの取得は
+// SourceRepository が行う（domain.ProvisionDefinition）。
 type Environment interface {
 	// Create はマシンを作って起動する。すでに同じ仕様で動いていれば何もしない。
 	Create(ctx context.Context, spec domain.MachineSpec) error

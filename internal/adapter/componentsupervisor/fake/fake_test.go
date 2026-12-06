@@ -16,6 +16,13 @@ func TestContract(t *testing.T) {
 				fake.Component{Name: "kube-scheduler"},
 				fake.Component{Name: "broken", BuildFails: true},
 			),
+			Source: domain.BuildSource{
+				Resolved: domain.ResolvedSource{
+					Spec:   domain.SourceSpec{Location: "https://github.com/kubernetes/kubernetes", Ref: "v1.36.0"},
+					Commit: "0123456789abcdef0123456789abcdef01234567",
+				},
+				Dir: t.TempDir(),
+			},
 			Good: "kube-controller-manager",
 			Settings: domain.Settings{
 				Flags:        map[string]string{"concurrent-deployment-syncs": "10"},

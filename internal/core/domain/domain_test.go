@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -144,5 +145,39 @@ func TestFeatureStageValid(t *testing.T) {
 	}
 	if domain.FeatureStage("stable").Valid() {
 		t.Error(`"stable" is valid`)
+	}
+}
+
+func TestStartOrder(t *testing.T) {
+	defs := []domain.ComponentDefinition{
+		{Name: "kube-scheduler", DependsOn: []domain.ComponentName{"kube-apiserver"}},
+		{Name: "kube-apiserver", DependsOn: []domain.ComponentName{"etcd"}},
+		{Name: "kube-controller-manager", DependsOn: []domain.ComponentName{"kube-apiserver"}},
+		{Name: "etcd"},
+	}
+	got, err := domain.StartOrder(defs)
+	if err != nil {
+		t.Fatalf("StartOrder: %v", err)
+	}
+	// 依存する先が前に来て、依存のない同士は定義の順に並ぶ。
+	want := []domain.ComponentName{"etcd", "kube-apiserver", "kube-scheduler", "kube-controller-manager"}
+	if !slices.Equal(got, want) {
+		t.Errorf("StartOrder = %v, want %v", got, want)
+	}
+
+	cycle := []domain.ComponentDefinition{
+		{Name: "a", DependsOn: []domain.ComponentName{"b"}},
+		{Name: "b", DependsOn: []domain.ComponentName{"a"}},
+	}
+	if _, err := domain.StartOrder(cycle); err == nil {
+		t.Error("StartOrder accepted a dependency cycle")
+	}
+}
+
+func TestToolInstallCommand(t *testing.T) {
+	got := domain.Tool{Name: "go", Version: "1.25.3"}.InstallCommand()
+	want := []string{"mise", "use", "--global", "go@1.25.3"}
+	if !slices.Equal(got.Args, want) {
+		t.Errorf("InstallCommand().Args = %q, want %q", got.Args, want)
 	}
 }

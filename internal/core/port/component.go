@@ -18,9 +18,10 @@ type ComponentCatalog interface {
 // ComponentSupervisor は、コンポーネント単位のビルドと起動を行う。
 // 1つのコンポーネントをビルドし直して再起動するあいだ、ほかのコンポーネントは動かし続ける。
 type ComponentSupervisor interface {
-	// Build はコンポーネントをビルドし、終わるまで待つ。ビルドに失敗したら状態を domain.StateFailed にして
+	// Build はコンポーネントを src.Dir のソースコードからビルドし、終わるまで待つ。次の Start と Restart は、
+	// このビルドの結果と settings で起動する。ビルドに失敗したら状態を domain.StateFailed にして
 	// エラーを返し、原因をビルドのログに残す。知らない名前には domain.ErrNotFound を返す。
-	Build(ctx context.Context, name domain.ComponentName, settings domain.Settings) error
+	Build(ctx context.Context, name domain.ComponentName, src domain.BuildSource, settings domain.Settings) error
 	// Start は、ビルド済みのコンポーネントを起動し、準備ができるまで待つ。
 	// ビルドしていなければ domain.ErrNotReady を返す。
 	Start(ctx context.Context, name domain.ComponentName) (domain.Process, error)
@@ -28,6 +29,10 @@ type ComponentSupervisor interface {
 	Stop(ctx context.Context, name domain.ComponentName) error
 	// Restart は止めてから起動し直す。
 	Restart(ctx context.Context, name domain.ComponentName) (domain.Process, error)
+	// ResetData は、コンポーネントが保存したデータ（etcd のデータなど）を消し、次の Start で空の状態から
+	// 起動するようにする。ビルドの結果は残す。データを持たないコンポーネントでは何もしない。
+	// 動いているときは domain.ErrNotReady を返す（先に Stop する）。知らない名前には domain.ErrNotFound を返す。
+	ResetData(ctx context.Context, name domain.ComponentName) error
 	// State は今の状態を返す。
 	State(ctx context.Context, name domain.ComponentName) (domain.ComponentState, error)
 	// States は、呼んだあとに起きた状態の変化を流す。ctx が終わると閉じる。

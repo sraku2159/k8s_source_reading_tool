@@ -50,6 +50,8 @@ func RunComponentCatalog(t *testing.T, newFixture func(t *testing.T) ComponentCa
 // ComponentSupervisorFixture は ComponentSupervisor の契約テストの入力。
 type ComponentSupervisorFixture struct {
 	Supervisor port.ComponentSupervisor
+	// Source は、Good、Other、Broken のビルドに使うソースコード。
+	Source domain.BuildSource
 	// Good はビルドと起動ができるコンポーネント。
 	Good domain.ComponentName
 	// Settings は Good に渡す設定値。起動時に読み込んだ値として返ってくることを確かめる。
@@ -66,8 +68,31 @@ type ComponentSupervisorFixture struct {
 func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) ComponentSupervisorFixture) {
 	t.Run("UnknownComponent", func(t *testing.T) {
 		f := newFixture(t)
-		err := f.Supervisor.Build(testContext(t), f.Missing, domain.Settings{})
+		ctx := testContext(t)
+		err := f.Supervisor.Build(ctx, f.Missing, f.Source, domain.Settings{})
 		expectErrorIs(t, err, domain.ErrNotFound, "Build an unknown component")
+		err = f.Supervisor.ResetData(ctx, f.Missing)
+		expectErrorIs(t, err, domain.ErrNotFound, "ResetData of an unknown component")
+	})
+
+	t.Run("ResetData", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		must(t, f.Supervisor.Build(ctx, f.Good, f.Source, f.Settings), "Build")
+		_, err := f.Supervisor.Start(ctx, f.Good)
+		must(t, err, "Start")
+		t.Cleanup(func() { _ = f.Supervisor.Stop(context.Background(), f.Good) })
+
+		err = f.Supervisor.ResetData(ctx, f.Good)
+		expectErrorIs(t, err, domain.ErrNotReady, "ResetData while running")
+		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
+
+		must(t, f.Supervisor.Stop(ctx, f.Good), "Stop")
+		must(t, f.Supervisor.ResetData(ctx, f.Good), "ResetData after Stop")
+		// データを消しても、ビルドし直さずに起動できる。
+		_, err = f.Supervisor.Start(ctx, f.Good)
+		must(t, err, "Start after ResetData")
+		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
 	})
 
 	t.Run("StartBeforeBuild", func(t *testing.T) {
@@ -82,7 +107,7 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 		states, err := f.Supervisor.States(ctx)
 		must(t, err, "States")
 
-		must(t, f.Supervisor.Build(ctx, f.Good, f.Settings), "Build")
+		must(t, f.Supervisor.Build(ctx, f.Good, f.Source, f.Settings), "Build")
 		p, err := f.Supervisor.Start(ctx, f.Good)
 		must(t, err, "Start")
 		t.Cleanup(func() { _ = f.Supervisor.Stop(context.Background(), f.Good) })
@@ -113,14 +138,14 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 		}
 
 		// Good をビルドし直して再起動するあいだ、Other は動き続ける。
-		must(t, f.Supervisor.Build(ctx, f.Other, domain.Settings{}), "Build other")
+		must(t, f.Supervisor.Build(ctx, f.Other, f.Source, domain.Settings{}), "Build other")
 		_, err = f.Supervisor.Start(ctx, f.Other)
 		must(t, err, "Start other")
 		t.Cleanup(func() { _ = f.Supervisor.Stop(context.Background(), f.Other) })
 		during, err := f.Supervisor.States(ctx)
 		must(t, err, "States during restart")
 
-		must(t, f.Supervisor.Build(ctx, f.Good, f.Settings), "rebuild")
+		must(t, f.Supervisor.Build(ctx, f.Good, f.Source, f.Settings), "rebuild")
 		p2, err := f.Supervisor.Restart(ctx, f.Good)
 		must(t, err, "Restart")
 		if p2.Component != f.Good || p2.PID <= 0 {
@@ -151,7 +176,7 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 	t.Run("BuildFailure", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
-		if err := f.Supervisor.Build(ctx, f.Broken, domain.Settings{}); err == nil {
+		if err := f.Supervisor.Build(ctx, f.Broken, f.Source, domain.Settings{}); err == nil {
 			t.Fatal("Build of the broken component succeeded")
 		}
 		expectState(t, f.Supervisor, f.Broken, domain.StateFailed)

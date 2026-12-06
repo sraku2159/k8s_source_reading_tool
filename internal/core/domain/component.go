@@ -110,6 +110,44 @@ func ValidateCatalog(defs []ComponentDefinition) error {
 	return nil
 }
 
+// StartOrder は、定義の集まりを起動する順に並べた名前を返す。DependsOn の先を、依存する側より前に置く。
+// それ以外は定義の順を保つ。止めるときは逆の順にする。定義が ValidateCatalog を通らなければ error を返す。
+func StartOrder(defs []ComponentDefinition) ([]ComponentName, error) {
+	if err := ValidateCatalog(defs); err != nil {
+		return nil, err
+	}
+	byName := make(map[ComponentName]ComponentDefinition, len(defs))
+	for _, d := range defs {
+		byName[d.Name] = d
+	}
+	placed := make(map[ComponentName]bool, len(defs))
+	out := make([]ComponentName, 0, len(defs))
+	var place func(ComponentName)
+	place = func(n ComponentName) {
+		if placed[n] {
+			return
+		}
+		placed[n] = true
+		for _, dep := range byName[n].DependsOn {
+			place(dep)
+		}
+		out = append(out, n)
+	}
+	for _, d := range defs {
+		place(d.Name)
+	}
+	return out, nil
+}
+
+// BuildSource はビルドに使うソースコード。
+type BuildSource struct {
+	// Resolved はビルドする参照先。
+	Resolved ResolvedSource
+	// Dir は、Resolved のファイルを SourceRepository.Fetch で取り出したディレクトリ。
+	// ビルドを行うマシンの中の絶対パス。
+	Dir string
+}
+
 // Process は起動したコンポーネントのプロセス。追跡の方式はこれを手がかりに取り付ける。
 type Process struct {
 	Component  ComponentName

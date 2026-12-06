@@ -10,6 +10,8 @@ const (
 	UIEventLog             UIEventKind = "log"
 	UIEventTraceStep       UIEventKind = "trace-step"
 	UIEventCurrentPosition UIEventKind = "current-position"
+	// UIEventClusterProgress は、実行環境の用意、ソースコードの取得、ビルド、起動などの手順の進み具合。
+	UIEventClusterProgress UIEventKind = "cluster-progress"
 )
 
 // UIEventID は配信の中でのイベントの番号。続きから受け取るときに使う。1から増やす。
