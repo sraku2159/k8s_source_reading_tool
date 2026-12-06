@@ -1,0 +1,165 @@
+// Package fake は port.TraceStore の偽の実装。トレースをメモリに持つ。
+//
+// 保存と読み出しのたびに JSON で写しを作り、呼び出し側と中身を共有しない。
+// そのため、ファイルなどに保存する実装と同じく、時刻のモノトニックな読みは保存されない。
+package fake
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"sync"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+type record struct {
+	seq    int
+	trace  domain.Trace
+	values map[domain.StepID]domain.StepValues
+}
+
+// Backend は保存先。同じ Backend を指す Store どうしは、同じトレースを読み書きする。
+type Backend struct {
+	mu      sync.Mutex
+	nextSeq int
+	traces  map[domain.TraceID]*record
+}
+
+// Store は port.TraceStore の偽の実装。
+type Store struct {
+	backend *Backend
+}
+
+var _ port.TraceStore = (*Store)(nil)
+
+// New は新しい保存先を持つ Store を返す。
+func New() *Store {
+	return &Store{backend: &Backend{traces: map[domain.TraceID]*record{}}}
+}
+
+// Reopen は、同じ保存先を読む新しい Store を返す。
+func (s *Store) Reopen() *Store { return &Store{backend: s.backend} }
+
+func deepCopy[T any](v T) T {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(fmt.Sprintf("fake trace store: marshal: %v", err))
+	}
+	var out T
+	if err := json.Unmarshal(b, &out); err != nil {
+		panic(fmt.Sprintf("fake trace store: unmarshal: %v", err))
+	}
+	return out
+}
+
+func (b *Backend) get(id domain.TraceID) (*record, error) {
+	r, ok := b.traces[id]
+	if !ok {
+		return nil, fmt.Errorf("fake trace store: trace %q: %w", id, domain.ErrNotFound)
+	}
+	return r, nil
+}
+
+// Create は port.TraceStore を満たす。
+func (s *Store) Create(_ context.Context, header domain.TraceHeader) (domain.TraceID, error) {
+	b := s.backend
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.nextSeq++
+	id := domain.TraceID(fmt.Sprintf("trace-%d", b.nextSeq))
+	b.traces[id] = &record{
+		seq:    b.nextSeq,
+		trace:  domain.Trace{ID: id, Header: deepCopy(header)},
+		values: map[domain.StepID]domain.StepValues{},
+	}
+	return id, nil
+}
+
+// AppendStep は port.TraceStore を満たす。
+func (s *Store) AppendStep(_ context.Context, id domain.TraceID, step domain.Step, values domain.StepValues) error {
+	b := s.backend
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	r, err := b.get(id)
+	if err != nil {
+		return err
+	}
+	if r.trace.Result != nil {
+		return fmt.Errorf("fake trace store: trace %q: %w", id, domain.ErrTraceFinished)
+	}
+	r.trace.Steps = append(r.trace.Steps, deepCopy(step))
+	r.values[step.ID] = deepCopy(values)
+	return nil
+}
+
+// Finish は port.TraceStore を満たす。
+func (s *Store) Finish(_ context.Context, id domain.TraceID, result domain.TraceResult) error {
+	b := s.backend
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	r, err := b.get(id)
+	if err != nil {
+		return err
+	}
+	if r.trace.Result != nil {
+		return fmt.Errorf("fake trace store: trace %q: %w", id, domain.ErrTraceFinished)
+	}
+	res := deepCopy(result)
+	r.trace.Result = &res
+	return nil
+}
+
+// Get は port.TraceStore を満たす。
+func (s *Store) Get(_ context.Context, id domain.TraceID) (domain.Trace, error) {
+	b := s.backend
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	r, err := b.get(id)
+	if err != nil {
+		return domain.Trace{}, err
+	}
+	return deepCopy(r.trace), nil
+}
+
+// List は port.TraceStore を満たす。
+func (s *Store) List(_ context.Context, filter domain.TraceFilter) ([]domain.TraceSummary, error) {
+	b := s.backend
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	records := make([]*record, 0, len(b.traces))
+	for _, r := range b.traces {
+		if filter.Matches(r.trace.Summarize()) {
+			records = append(records, r)
+		}
+	}
+	slices.SortFunc(records, func(x, y *record) int {
+		if c := y.trace.Header.StartedAt.Compare(x.trace.Header.StartedAt); c != 0 {
+			return c
+		}
+		return y.seq - x.seq
+	})
+	out := make([]domain.TraceSummary, len(records))
+	for i, r := range records {
+		out[i] = deepCopy(r.trace.Summarize())
+	}
+	return out, nil
+}
+
+// LoadValues は port.TraceStore を満たす。
+func (s *Store) LoadValues(_ context.Context, id domain.TraceID, step domain.StepID) (domain.StepValues, error) {
+	b := s.backend
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	r, err := b.get(id)
+	if err != nil {
+		return domain.StepValues{}, err
+	}
+	v, ok := r.values[step]
+	if !ok {
+		return domain.StepValues{}, fmt.Errorf("fake trace store: step %q of trace %q: %w", step, id, domain.ErrNotFound)
+	}
+	return deepCopy(v), nil
+}

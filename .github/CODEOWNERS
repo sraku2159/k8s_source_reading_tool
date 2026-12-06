@@ -1,6 +1,9 @@
-# 人間の確認が要るパス。中心のパッケージの場所が決まったら、そのパスもここに足す。
+# 人間の確認が要るパス。
 /.github/                 @sraku2159
 /.claude/                 @sraku2159
 /CLAUDE.md                @sraku2159
 /REVIEW.md                @sraku2159
 /docs/requirements.md     @sraku2159
+# 中心のパッケージ（ドメイン、拡張点の interface、契約テスト）と、依存の向きの検査。
+/internal/core/           @sraku2159
+/internal/archtest/       @sraku2159

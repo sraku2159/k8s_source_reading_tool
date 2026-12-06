@@ -8,3 +8,7 @@ CLAUDE.local.md
 
 # 並行作業の worktree
 /wt/
+
+# UI の依存とビルドの出力
+/ui/node_modules/
+/ui/dist/

@@ -1,0 +1,24 @@
+package domain
+
+import "time"
+
+// UIEventKind は UI に配信するイベントの種類。ブラウザのタブごとに1本の接続を張り、種類で分ける。
+type UIEventKind string
+
+const (
+	UIEventComponentState  UIEventKind = "component-state"
+	UIEventLog             UIEventKind = "log"
+	UIEventTraceStep       UIEventKind = "trace-step"
+	UIEventCurrentPosition UIEventKind = "current-position"
+)
+
+// UIEventID は配信の中でのイベントの番号。続きから受け取るときに使う。1から増やす。
+type UIEventID uint64
+
+// UIEvent は UI に配信するイベント。Data は中心のパッケージが encoding/json で作った JSON。
+type UIEvent struct {
+	ID   UIEventID
+	Kind UIEventKind
+	Time time.Time
+	Data []byte
+}

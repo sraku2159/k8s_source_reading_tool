@@ -1,0 +1,40 @@
+package port
+
+import (
+	"context"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+// ComponentCatalog はコンポーネントの定義の集まり（拡張点: コンポーネントの追加）。
+// 試験用のコンポーネントは、定義を1つ足すだけで組み込める形にする。
+type ComponentCatalog interface {
+	// List はすべての定義を返す。返す定義は domain.ValidateCatalog を通る。
+	List(ctx context.Context) ([]domain.ComponentDefinition, error)
+	// Get は名前で定義を引く。知らない名前には domain.ErrNotFound を返す。
+	Get(ctx context.Context, name domain.ComponentName) (domain.ComponentDefinition, error)
+}
+
+// ComponentSupervisor は、コンポーネント単位のビルドと起動を行う。
+// 1つのコンポーネントをビルドし直して再起動するあいだ、ほかのコンポーネントは動かし続ける。
+type ComponentSupervisor interface {
+	// Build はコンポーネントをビルドし、終わるまで待つ。ビルドに失敗したら状態を domain.StateFailed にして
+	// エラーを返し、原因をビルドのログに残す。知らない名前には domain.ErrNotFound を返す。
+	Build(ctx context.Context, name domain.ComponentName, settings domain.Settings) error
+	// Start は、ビルド済みのコンポーネントを起動し、準備ができるまで待つ。
+	// ビルドしていなければ domain.ErrNotReady を返す。
+	Start(ctx context.Context, name domain.ComponentName) (domain.Process, error)
+	// Stop はコンポーネントを止め、止まるまで待つ。止まっていれば何もしない。
+	Stop(ctx context.Context, name domain.ComponentName) error
+	// Restart は止めてから起動し直す。
+	Restart(ctx context.Context, name domain.ComponentName) (domain.Process, error)
+	// State は今の状態を返す。
+	State(ctx context.Context, name domain.ComponentName) (domain.ComponentState, error)
+	// States は、呼んだあとに起きた状態の変化を流す。ctx が終わると閉じる。
+	States(ctx context.Context) (<-chan domain.StateChange, error)
+	// Logs は、それまでのログを流したあと、新しいログを流し続ける。ctx が終わると閉じる。
+	Logs(ctx context.Context, name domain.ComponentName, kind domain.LogKind) (<-chan domain.LogLine, error)
+	// LoadedSettings は、動いているコンポーネントが起動時に読み込んだ設定値を返す。
+	// 動いていなければ domain.ErrNotReady を返す。
+	LoadedSettings(ctx context.Context, name domain.ComponentName) (domain.Settings, error)
+}

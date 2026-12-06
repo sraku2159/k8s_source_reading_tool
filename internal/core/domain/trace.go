@@ -1,0 +1,192 @@
+package domain
+
+import (
+	"fmt"
+	"time"
+)
+
+// CorrelationKeyKind は関連付けのキーの種類。
+type CorrelationKeyKind string
+
+const (
+	KeyResourceVersion CorrelationKeyKind = "resourceVersion"
+	KeyWorkqueueKey    CorrelationKeyKind = "workqueue-key"
+	KeyGoroutine       CorrelationKeyKind = "goroutine"
+	KeyAuditID         CorrelationKeyKind = "audit-id"
+	KeyUID             CorrelationKeyKind = "uid"
+)
+
+// CorrelationKey は関連付けのキー。関連付けの根拠として UI に表示する。
+type CorrelationKey struct {
+	Kind  CorrelationKeyKind
+	Value string
+}
+
+// EventGroup は、1回の処理にまとまったイベントの組。Indices は CorrelationRule.Merges に渡したイベントの添字。
+type EventGroup struct {
+	Indices []int
+	Key     CorrelationKey
+}
+
+// TraceID はトレースの ID。
+type TraceID string
+
+// StepID はトレースの中のステップの ID。
+type StepID string
+
+// SubmittedObject は、トレースのきっかけになった送信。
+type SubmittedObject struct {
+	GVK       GroupVersionKind
+	Namespace string
+	Name      string
+	Operation Operation
+}
+
+// TraceHeader はトレースを作るときに決まる情報。
+type TraceHeader struct {
+	Object   SubmittedObject
+	Source   ResolvedSource
+	Settings map[ComponentName]Settings
+	// StartedAt は送信した時刻。
+	StartedAt time.Time
+}
+
+// Step はトレースのステップ。引数とローカル変数の値は大きくなりうるので StepValues に分けて保存する。
+type Step struct {
+	ID        StepID
+	Probe     ProbeID
+	Component ComponentName
+	Kind      string
+	Function  string
+	Goroutine GoroutineID
+	Time      time.Time
+	Stack     []Frame
+	Keys      []CorrelationKey
+}
+
+// StepValues はステップのスタックの各フレームの値。Step.Stack と同じ順に並べる。
+type StepValues struct {
+	Frames []FrameValues
+}
+
+// Link はステップどうしの関連付け。Basis は根拠になった値で、空にしない。
+type Link struct {
+	From  StepID
+	To    StepID
+	Rule  string
+	Basis []CorrelationKey
+}
+
+// MergeGroup は、workqueue などで1回の処理にまとまったステップの組。
+type MergeGroup struct {
+	Steps []StepID
+	Key   CorrelationKey
+}
+
+// Overhead は追跡の負荷の計測値。
+type Overhead struct {
+	WithTracing    time.Duration
+	WithoutTracing time.Duration
+}
+
+// TraceResult はトレースを完了するときに決まる情報。
+type TraceResult struct {
+	Links        []Link
+	Merges       []MergeGroup
+	Uncorrelated []StepID
+	Overhead     *Overhead
+	FinishedAt   time.Time
+}
+
+// Trace は保存したトレース。Result が nil のトレースは記録の途中。
+type Trace struct {
+	ID     TraceID
+	Header TraceHeader
+	Steps  []Step
+	Result *TraceResult
+}
+
+// TraceSummary はトレースの一覧に出す要約。
+type TraceSummary struct {
+	ID        TraceID
+	Object    SubmittedObject
+	Commit    string
+	StartedAt time.Time
+	// FinishedAt は完了した時刻。記録の途中なら時刻のゼロ値。
+	FinishedAt time.Time
+	StepCount  int
+	Finished   bool
+}
+
+// TraceFilter はトレースの一覧の絞り込み。ゼロ値の項目は絞り込みに使わない。
+type TraceFilter struct {
+	Kind   string
+	Commit string
+	Since  time.Time
+}
+
+// Matches は要約が絞り込みの条件に合うかを返す。
+func (f TraceFilter) Matches(s TraceSummary) bool {
+	if f.Kind != "" && s.Object.GVK.Kind != f.Kind {
+		return false
+	}
+	if f.Commit != "" && s.Commit != f.Commit {
+		return false
+	}
+	if !f.Since.IsZero() && s.StartedAt.Before(f.Since) {
+		return false
+	}
+	return true
+}
+
+// Summarize はトレースの要約を作る。
+func (t Trace) Summarize() TraceSummary {
+	s := TraceSummary{
+		ID:        t.ID,
+		Object:    t.Header.Object,
+		Commit:    t.Header.Source.Commit,
+		StartedAt: t.Header.StartedAt,
+		StepCount: len(t.Steps),
+	}
+	if t.Result != nil {
+		s.Finished = true
+		s.FinishedAt = t.Result.FinishedAt
+	}
+	return s
+}
+
+// Validate は、トレースの関連付けがステップと矛盾しないかを確かめる。
+// 根拠のない関連付け、存在しないステップへの参照、2つ未満のステップのまとまりを誤りとする。
+func (t Trace) Validate() error {
+	if t.Result == nil {
+		return nil
+	}
+	ids := make(map[StepID]bool, len(t.Steps))
+	for _, s := range t.Steps {
+		ids[s.ID] = true
+	}
+	for _, l := range t.Result.Links {
+		if len(l.Basis) == 0 {
+			return fmt.Errorf("link %s -> %s has no basis", l.From, l.To)
+		}
+		if !ids[l.From] || !ids[l.To] {
+			return fmt.Errorf("link %s -> %s refers to an unknown step", l.From, l.To)
+		}
+	}
+	for _, m := range t.Result.Merges {
+		if len(m.Steps) < 2 {
+			return fmt.Errorf("merge group with key %v has fewer than 2 steps", m.Key)
+		}
+		for _, id := range m.Steps {
+			if !ids[id] {
+				return fmt.Errorf("merge group refers to an unknown step %s", id)
+			}
+		}
+	}
+	for _, id := range t.Result.Uncorrelated {
+		if !ids[id] {
+			return fmt.Errorf("uncorrelated list refers to an unknown step %s", id)
+		}
+	}
+	return nil
+}

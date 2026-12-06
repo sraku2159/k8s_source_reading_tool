@@ -1,0 +1,161 @@
+package domain
+
+import (
+	"fmt"
+	"time"
+)
+
+// ComponentName はコンポーネントの名前（例: kube-apiserver）。
+type ComponentName string
+
+// ComponentDefinition は、コンポーネントを1つ組み込むための定義。
+// 試験用のコンポーネントは、この定義を1つ足すだけで全体図、ビルド、起動、追跡までが動く形にする
+// （要件の「拡張性の受入条件」）。
+type ComponentDefinition struct {
+	Name ComponentName
+	// BuildTarget は `make WHAT=<BuildTarget> DBG=1` に渡すビルドの対象（例: cmd/kube-apiserver）。
+	BuildTarget string
+	// Args は起動の引数のひな形。
+	Args []string
+	// DependsOn は、先に起動しておく必要があるコンポーネント。
+	DependsOn []ComponentName
+	// ReadyURL は、準備ができたかを確かめる URL。
+	ReadyURL string
+	// Certificates は、起動に要る証明書。
+	Certificates []CertificateRequest
+	// Connections は、全体図に描くほかのコンポーネントへのつながり。
+	Connections []Connection
+	// ProbeSet は、観測する箇所の定義への参照。
+	ProbeSet string
+}
+
+// CertificateUsage は証明書の用途。
+type CertificateUsage string
+
+const (
+	CertificateServer CertificateUsage = "server"
+	CertificateClient CertificateUsage = "client"
+)
+
+// CertificateRequest は、コンポーネントが要る証明書の内容。
+type CertificateRequest struct {
+	Name          string
+	CommonName    string
+	Organizations []string
+	DNSNames      []string
+	IPAddresses   []string
+	Usage         CertificateUsage
+}
+
+// Connection は全体図のつながり。
+type Connection struct {
+	To    ComponentName
+	Label string
+}
+
+// ValidateCatalog は、コンポーネントの定義の集まりが組み込める形になっているかを確かめる。
+// 名前が空でなく重ならないこと、DependsOn と Connections が定義済みの名前を指すこと、
+// DependsOn に循環がないことを確かめる。
+func ValidateCatalog(defs []ComponentDefinition) error {
+	byName := make(map[ComponentName]ComponentDefinition, len(defs))
+	for _, d := range defs {
+		if d.Name == "" {
+			return fmt.Errorf("component with empty name")
+		}
+		if _, dup := byName[d.Name]; dup {
+			return fmt.Errorf("component %q is defined twice", d.Name)
+		}
+		byName[d.Name] = d
+	}
+	for _, d := range defs {
+		for _, dep := range d.DependsOn {
+			if _, ok := byName[dep]; !ok {
+				return fmt.Errorf("component %q depends on undefined component %q", d.Name, dep)
+			}
+		}
+		for _, c := range d.Connections {
+			if _, ok := byName[c.To]; !ok {
+				return fmt.Errorf("component %q connects to undefined component %q", d.Name, c.To)
+			}
+		}
+	}
+	const (
+		unvisited = iota
+		visiting
+		done
+	)
+	state := make(map[ComponentName]int, len(defs))
+	var visit func(ComponentName) error
+	visit = func(n ComponentName) error {
+		switch state[n] {
+		case visiting:
+			return fmt.Errorf("dependency cycle through component %q", n)
+		case done:
+			return nil
+		}
+		state[n] = visiting
+		for _, dep := range byName[n].DependsOn {
+			if err := visit(dep); err != nil {
+				return err
+			}
+		}
+		state[n] = done
+		return nil
+	}
+	for _, d := range defs {
+		if err := visit(d.Name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Process は起動したコンポーネントのプロセス。追跡の方式はこれを手がかりに取り付ける。
+type Process struct {
+	Component  ComponentName
+	PID        int
+	BinaryPath string
+}
+
+// ComponentState はコンポーネントの状態。全体図に表示する。
+type ComponentState string
+
+const (
+	StateStopped      ComponentState = "stopped"
+	StateBuilding     ComponentState = "building"
+	StateInitializing ComponentState = "initializing"
+	StateRunning      ComponentState = "running"
+	StateShuttingDown ComponentState = "shutting-down"
+	StateFailed       ComponentState = "failed"
+)
+
+// StateChange は状態の変化の通知。
+type StateChange struct {
+	Component ComponentName
+	State     ComponentState
+	Time      time.Time
+	// Reason は失敗したときの理由の要約。詳しい原因はログで示す。
+	Reason string
+}
+
+// Settings はコンポーネントの設定値と feature gate。
+type Settings struct {
+	Flags        map[string]string
+	FeatureGates map[string]bool
+}
+
+// LogKind はログの種類。
+type LogKind string
+
+const (
+	LogBuild LogKind = "build"
+	LogRun   LogKind = "run"
+)
+
+// LogLine はログの1行。
+type LogLine struct {
+	Component ComponentName
+	Kind      LogKind
+	Time      time.Time
+	Text      string
+}

@@ -1,0 +1,207 @@
+package contract
+
+import (
+	"fmt"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// TraceStoreFixture は TraceStore の契約テストの入力。
+type TraceStoreFixture struct {
+	Store port.TraceStore
+	// Reopen は、Store と同じ保存先を読む新しいインスタンスを返す。
+	Reopen func(t *testing.T) port.TraceStore
+}
+
+// RunTraceStore は TraceStore の契約テスト。
+// 要件の「トレースの保存先を偽の実装に差し替えて、トレースを保存してから開き直す」行を確かめる。
+func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture) {
+	t.Run("SaveAndReopen", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		header := sampleHeader("Deployment", "c0ffee", 0)
+		id, err := f.Store.Create(ctx, header)
+		must(t, err, "Create")
+		if id == "" {
+			t.Fatal("Create returned an empty ID")
+		}
+		steps, values := sampleSteps()
+		for i := range steps {
+			must(t, f.Store.AppendStep(ctx, id, steps[i], values[i]), "AppendStep")
+		}
+
+		inProgress, err := f.Store.Get(ctx, id)
+		must(t, err, "Get while recording")
+		want := domain.Trace{ID: id, Header: header, Steps: steps}
+		if !reflect.DeepEqual(inProgress, want) {
+			t.Fatalf("Get while recording = %+v, want %+v", inProgress, want)
+		}
+
+		result := sampleResult(steps)
+		must(t, f.Store.Finish(ctx, id, result), "Finish")
+		want.Result = &result
+
+		for name, s := range map[string]port.TraceStore{"same instance": f.Store, "reopened": f.Reopen(t)} {
+			got, err := s.Get(ctx, id)
+			must(t, err, name+": Get")
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: Get = %+v, want %+v", name, got, want)
+			}
+			for i, st := range steps {
+				v, err := s.LoadValues(ctx, id, st.ID)
+				must(t, err, name+": LoadValues")
+				if !reflect.DeepEqual(v, values[i]) {
+					t.Errorf("%s: LoadValues(%s) = %+v, want %+v", name, st.ID, v, values[i])
+				}
+			}
+			list, err := s.List(ctx, domain.TraceFilter{})
+			must(t, err, name+": List")
+			if len(list) != 1 || !reflect.DeepEqual(list[0], want.Summarize()) {
+				t.Errorf("%s: List = %+v, want [%+v]", name, list, want.Summarize())
+			}
+		}
+	})
+
+	t.Run("Errors", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		steps, values := sampleSteps()
+		const unknown = domain.TraceID("kaidoku-contract-unknown")
+		expectErrorIs(t, f.Store.AppendStep(ctx, unknown, steps[0], values[0]), domain.ErrNotFound, "AppendStep to an unknown trace")
+		expectErrorIs(t, f.Store.Finish(ctx, unknown, domain.TraceResult{}), domain.ErrNotFound, "Finish an unknown trace")
+		_, err := f.Store.Get(ctx, unknown)
+		expectErrorIs(t, err, domain.ErrNotFound, "Get an unknown trace")
+		_, err = f.Store.LoadValues(ctx, unknown, steps[0].ID)
+		expectErrorIs(t, err, domain.ErrNotFound, "LoadValues of an unknown trace")
+
+		id, err := f.Store.Create(ctx, sampleHeader("Deployment", "c0ffee", 0))
+		must(t, err, "Create")
+		must(t, f.Store.AppendStep(ctx, id, steps[0], values[0]), "AppendStep")
+		_, err = f.Store.LoadValues(ctx, id, "kaidoku-contract-unknown-step")
+		expectErrorIs(t, err, domain.ErrNotFound, "LoadValues of an unknown step")
+		must(t, f.Store.Finish(ctx, id, domain.TraceResult{FinishedAt: sampleTime(1)}), "Finish")
+		expectErrorIs(t, f.Store.AppendStep(ctx, id, steps[1], values[1]), domain.ErrTraceFinished, "AppendStep after Finish")
+		expectErrorIs(t, f.Store.Finish(ctx, id, domain.TraceResult{FinishedAt: sampleTime(2)}), domain.ErrTraceFinished, "second Finish")
+	})
+
+	t.Run("ListOrderAndFilter", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		headers := []domain.TraceHeader{
+			sampleHeader("Deployment", "aaa", 0),
+			sampleHeader("ReplicaSet", "aaa", 1),
+			sampleHeader("Deployment", "bbb", 2),
+		}
+		ids := make([]domain.TraceID, len(headers))
+		for i, h := range headers {
+			id, err := f.Store.Create(ctx, h)
+			must(t, err, "Create")
+			ids[i] = id
+		}
+		if ids[0] == ids[1] || ids[1] == ids[2] || ids[0] == ids[2] {
+			t.Fatalf("Create returned duplicated IDs %v", ids)
+		}
+		cases := []struct {
+			filter domain.TraceFilter
+			want   []domain.TraceID
+		}{
+			{domain.TraceFilter{}, []domain.TraceID{ids[2], ids[1], ids[0]}},
+			{domain.TraceFilter{Kind: "Deployment"}, []domain.TraceID{ids[2], ids[0]}},
+			{domain.TraceFilter{Commit: "aaa"}, []domain.TraceID{ids[1], ids[0]}},
+			{domain.TraceFilter{Since: sampleTime(1)}, []domain.TraceID{ids[2], ids[1]}},
+		}
+		for _, c := range cases {
+			list, err := f.Store.List(ctx, c.filter)
+			must(t, err, "List")
+			var got []domain.TraceID
+			for _, s := range list {
+				got = append(got, s.ID)
+				if s.Finished || s.StepCount != 0 {
+					t.Errorf("summary %+v of an empty trace in progress", s)
+				}
+			}
+			if !reflect.DeepEqual(got, c.want) {
+				t.Errorf("List(%+v) = %v, want %v", c.filter, got, c.want)
+			}
+		}
+	})
+}
+
+func sampleTime(minute int) time.Time {
+	return time.Date(2026, 12, 6, 10, minute, 0, 0, time.UTC)
+}
+
+func sampleHeader(kind, commit string, minute int) domain.TraceHeader {
+	return domain.TraceHeader{
+		Object: domain.SubmittedObject{
+			GVK:       domain.GroupVersionKind{Group: "apps", Version: "v1", Kind: kind},
+			Namespace: "default",
+			Name:      fmt.Sprintf("sample-%d", minute),
+			Operation: domain.OperationCreate,
+		},
+		Source: domain.ResolvedSource{
+			Spec:      domain.SourceSpec{Location: "https://github.com/kubernetes/kubernetes", Ref: "v1.36.0"},
+			Commit:    commit,
+			RemoteURL: "https://github.com/kubernetes/kubernetes",
+		},
+		Settings: map[domain.ComponentName]domain.Settings{
+			"kube-controller-manager": {
+				Flags:        map[string]string{"concurrent-deployment-syncs": "5"},
+				FeatureGates: map[string]bool{"SampleGate": true},
+			},
+		},
+		StartedAt: sampleTime(minute),
+	}
+}
+
+func sampleSteps() ([]domain.Step, []domain.StepValues) {
+	steps := []domain.Step{
+		{
+			ID: "s1", Probe: "apiserver-create", Component: "kube-apiserver", Kind: "apiserver-create",
+			Function: "k8s.io/apiserver/pkg/endpoints/handlers.CreateResource", Goroutine: 10, Time: sampleTime(0),
+			Stack: []domain.Frame{{Function: "k8s.io/apiserver/pkg/endpoints/handlers.CreateResource", File: "staging/src/k8s.io/apiserver/pkg/endpoints/handlers/create.go", Line: 52}},
+			Keys:  []domain.CorrelationKey{{Kind: domain.KeyAuditID, Value: "audit-1"}},
+		},
+		{
+			ID: "s2", Probe: "etcd-write", Component: "kube-apiserver", Kind: "etcd-write",
+			Function: "k8s.io/apiserver/pkg/storage/etcd3.(*store).Create", Goroutine: 10, Time: sampleTime(0).Add(time.Millisecond),
+			Stack: []domain.Frame{
+				{Function: "k8s.io/apiserver/pkg/storage/etcd3.(*store).Create", File: "staging/src/k8s.io/apiserver/pkg/storage/etcd3/store.go", Line: 240},
+				{Function: "k8s.io/apiserver/pkg/endpoints/handlers.CreateResource", File: "staging/src/k8s.io/apiserver/pkg/endpoints/handlers/create.go", Line: 52},
+			},
+			Keys: []domain.CorrelationKey{{Kind: domain.KeyAuditID, Value: "audit-1"}, {Kind: domain.KeyResourceVersion, Value: "101"}},
+		},
+		{
+			ID: "s3", Probe: "deployment-sync", Component: "kube-controller-manager", Kind: "controller-sync",
+			Function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment", Goroutine: 77, Time: sampleTime(0).Add(5 * time.Millisecond),
+			Stack: []domain.Frame{{Function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment", File: "pkg/controller/deployment/deployment_controller.go", Line: 590}},
+			Keys:  []domain.CorrelationKey{{Kind: domain.KeyWorkqueueKey, Value: "default/sample-0"}},
+		},
+	}
+	values := []domain.StepValues{
+		{Frames: []domain.FrameValues{{Args: []domain.Value{{Name: "scope", Type: "*handlers.RequestScope", Text: "0xc000123456", Ref: "ref-1"}}}}},
+		{Frames: []domain.FrameValues{
+			{Args: []domain.Value{{Name: "key", Type: "string", Text: `"/registry/deployments/default/sample-0"`}}},
+			{Locals: []domain.Value{{Name: "obj", Type: "runtime.Object", ConcreteType: "*apps.Deployment", Text: "*apps.Deployment{...}", Children: []domain.Value{{Name: "Name", Type: "string", Text: `"sample-0"`}}}}},
+		}},
+		{Frames: []domain.FrameValues{{Args: []domain.Value{{Name: "key", Type: "string", Text: `"default/sample-0"`}}}}},
+	}
+	return steps, values
+}
+
+func sampleResult(steps []domain.Step) domain.TraceResult {
+	return domain.TraceResult{
+		Links: []domain.Link{{
+			From: steps[0].ID, To: steps[1].ID, Rule: "audit-id",
+			Basis: []domain.CorrelationKey{{Kind: domain.KeyAuditID, Value: "audit-1"}},
+		}},
+		Merges:       []domain.MergeGroup{{Steps: []domain.StepID{steps[1].ID, steps[2].ID}, Key: domain.CorrelationKey{Kind: domain.KeyWorkqueueKey, Value: "default/sample-0"}}},
+		Uncorrelated: []domain.StepID{steps[2].ID},
+		Overhead:     &domain.Overhead{WithTracing: 1500 * time.Millisecond, WithoutTracing: 200 * time.Millisecond},
+		FinishedAt:   sampleTime(0).Add(time.Second),
+	}
+}

@@ -1,0 +1,43 @@
+# CLAUDE.md の「検証」と同じコマンド（mise.toml のタスク）を動かす。ブランチ保護で必須のチェックにする。
+# ツールの版は mise.toml から入れるので、手元と同じ版になる。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: mise.toml の版のツールを入れる
+        uses: jdx/mise-action@v5
+
+      - name: UI の依存を入れる
+        run: mise run ui:install
+
+      - name: フォーマットと lint
+        run: mise run lint
+
+      - name: 型の検査
+        run: mise run typecheck
+
+      - name: ビルド
+        run: mise run build
+
+      - name: 単体テストと契約テスト
+        run: mise run test
+
+      - name: 依存の向きの検査
+        run: mise run deps

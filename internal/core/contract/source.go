@@ -1,0 +1,221 @@
+package contract
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// invalidPaths は、どの実装も domain.ErrInvalidPath を返すパス。
+var invalidPaths = []string{"", "/etc/passwd", "../outside", "a/../../outside"}
+
+// SourceRepositoryFixture は SourceRepository の契約テストの入力。
+type SourceRepositoryFixture struct {
+	Repository port.SourceRepository
+	// Spec は解決できる参照先。
+	Spec domain.SourceSpec
+	// MissingSpec は存在しない参照先。
+	MissingSpec domain.SourceSpec
+	// File は Spec に存在するファイル。
+	File string
+	// Line は File の中の、変更の履歴がある行。
+	Line int
+	// MissingFile は Spec に存在しないファイル。
+	MissingFile string
+}
+
+// RunSourceRepository は SourceRepository の契約テスト。
+func RunSourceRepository(t *testing.T, newFixture func(t *testing.T) SourceRepositoryFixture) {
+	resolve := func(t *testing.T) (SourceRepositoryFixture, domain.ResolvedSource) {
+		f := newFixture(t)
+		src, err := f.Repository.Resolve(testContext(t), f.Spec)
+		must(t, err, "Resolve")
+		return f, src
+	}
+
+	t.Run("Resolve", func(t *testing.T) {
+		f, src := resolve(t)
+		if src.Commit == "" {
+			t.Fatal("resolved commit is empty")
+		}
+		if src.Spec != f.Spec {
+			t.Errorf("resolved spec = %+v, want %+v", src.Spec, f.Spec)
+		}
+		again, err := f.Repository.Resolve(testContext(t), f.Spec)
+		must(t, err, "second Resolve")
+		if again.Commit != src.Commit {
+			t.Errorf("Resolve is not stable: %q then %q", src.Commit, again.Commit)
+		}
+		_, err = f.Repository.Resolve(testContext(t), f.MissingSpec)
+		expectErrorIs(t, err, domain.ErrNotFound, "Resolve a missing ref")
+	})
+
+	t.Run("ReadFile", func(t *testing.T) {
+		f, src := resolve(t)
+		ctx := testContext(t)
+		b, err := f.Repository.ReadFile(ctx, src, f.File)
+		must(t, err, "ReadFile")
+		if len(b) == 0 {
+			t.Error("ReadFile returned empty content")
+		}
+		_, err = f.Repository.ReadFile(ctx, src, f.MissingFile)
+		expectErrorIs(t, err, domain.ErrNotFound, "ReadFile of a missing file")
+		for _, p := range invalidPaths {
+			_, err = f.Repository.ReadFile(ctx, src, p)
+			expectErrorIs(t, err, domain.ErrInvalidPath, "ReadFile("+strconv.Quote(p)+")")
+		}
+	})
+
+	t.Run("Permalink", func(t *testing.T) {
+		f, src := resolve(t)
+		link, err := f.Repository.Permalink(src, f.File, f.Line)
+		must(t, err, "Permalink")
+		if !strings.HasPrefix(link, "https://") {
+			t.Errorf("permalink %q is not an https URL", link)
+		}
+		if !strings.Contains(link, src.Commit) {
+			t.Errorf("permalink %q does not contain the commit %q", link, src.Commit)
+		}
+		if !strings.Contains(link, f.File) || !strings.HasSuffix(link, "#L"+strconv.Itoa(f.Line)) {
+			t.Errorf("permalink %q does not point to %s line %d", link, f.File, f.Line)
+		}
+		for _, p := range invalidPaths {
+			_, err = f.Repository.Permalink(src, p, 1)
+			expectErrorIs(t, err, domain.ErrInvalidPath, "Permalink("+strconv.Quote(p)+")")
+		}
+	})
+
+	t.Run("Fetch", func(t *testing.T) {
+		f, src := resolve(t)
+		ctx := testContext(t)
+		dest := t.TempDir()
+		must(t, f.Repository.Fetch(ctx, src, dest), "Fetch")
+		got, err := os.ReadFile(filepath.Join(dest, filepath.FromSlash(f.File)))
+		must(t, err, "read the fetched file")
+		want, err := f.Repository.ReadFile(ctx, src, f.File)
+		must(t, err, "ReadFile")
+		if !bytes.Equal(got, want) {
+			t.Error("fetched file differs from ReadFile")
+		}
+	})
+
+	t.Run("LineHistory", func(t *testing.T) {
+		f, src := resolve(t)
+		ctx := testContext(t)
+		commits, err := f.Repository.LineHistory(ctx, src, f.File, f.Line)
+		must(t, err, "LineHistory")
+		if len(commits) == 0 {
+			t.Fatal("LineHistory returned no commits")
+		}
+		for i, c := range commits {
+			if c.Hash == "" {
+				t.Errorf("commit %d has no hash", i)
+			}
+			if i > 0 && c.Time.After(commits[i-1].Time) {
+				t.Errorf("commits are not ordered newest first at %d", i)
+			}
+		}
+		for _, p := range invalidPaths {
+			_, err = f.Repository.LineHistory(ctx, src, p, 1)
+			expectErrorIs(t, err, domain.ErrInvalidPath, "LineHistory("+strconv.Quote(p)+")")
+		}
+	})
+}
+
+// NavigationKind は CodeNavigator のどの要求かを表す。
+type NavigationKind string
+
+const (
+	NavigateDefinition      NavigationKind = "definition"
+	NavigateImplementations NavigationKind = "implementations"
+	NavigateCallers         NavigationKind = "callers"
+	NavigateReferences      NavigationKind = "references"
+)
+
+// NavigationCase は、ある位置からの要求と、結果に含まれるべき位置。
+type NavigationCase struct {
+	Kind NavigationKind
+	From domain.Position
+	Want []domain.Position
+}
+
+// CodeNavigatorFixture は CodeNavigator の契約テストの入力。
+type CodeNavigatorFixture struct {
+	Navigator port.CodeNavigator
+	// Cases は4種類の要求をそれぞれ1つ以上含める。
+	Cases []NavigationCase
+}
+
+// RunCodeNavigator は CodeNavigator の契約テスト。
+func RunCodeNavigator(t *testing.T, newFixture func(t *testing.T) CodeNavigatorFixture) {
+	t.Run("CasesCoverAllKinds", func(t *testing.T) {
+		f := newFixture(t)
+		seen := map[NavigationKind]bool{}
+		for _, c := range f.Cases {
+			seen[c.Kind] = true
+		}
+		for _, k := range []NavigationKind{NavigateDefinition, NavigateImplementations, NavigateCallers, NavigateReferences} {
+			if !seen[k] {
+				t.Errorf("fixture has no %s case", k)
+			}
+		}
+	})
+
+	t.Run("Results", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		for _, c := range f.Cases {
+			got, err := navigate(f.Navigator, c.Kind)(ctx, c.From)
+			must(t, err, string(c.Kind))
+			for _, p := range got {
+				if _, err := domain.CleanRepoPath(p.File); err != nil || p.Line < 1 {
+					t.Errorf("%s from %+v returned an invalid position %+v", c.Kind, c.From, p)
+				}
+			}
+			for _, w := range c.Want {
+				if !containsPosition(got, w) {
+					t.Errorf("%s from %+v = %+v, want it to contain %+v", c.Kind, c.From, got, w)
+				}
+			}
+		}
+	})
+
+	t.Run("InvalidPath", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		for _, k := range []NavigationKind{NavigateDefinition, NavigateImplementations, NavigateCallers, NavigateReferences} {
+			_, err := navigate(f.Navigator, k)(ctx, domain.Position{File: "../outside.go", Line: 1, Column: 1})
+			expectErrorIs(t, err, domain.ErrInvalidPath, string(k)+" with a path outside the repository")
+		}
+	})
+}
+
+func navigate(n port.CodeNavigator, k NavigationKind) func(context.Context, domain.Position) ([]domain.Position, error) {
+	switch k {
+	case NavigateDefinition:
+		return n.Definition
+	case NavigateImplementations:
+		return n.Implementations
+	case NavigateCallers:
+		return n.Callers
+	default:
+		return n.References
+	}
+}
+
+// containsPosition は、want と同じファイルと行の位置が got にあるかを返す。want の列が 0 なら列を比べない。
+func containsPosition(got []domain.Position, want domain.Position) bool {
+	for _, g := range got {
+		if g.File == want.File && g.Line == want.Line && (want.Column == 0 || g.Column == want.Column) {
+			return true
+		}
+	}
+	return false
+}
