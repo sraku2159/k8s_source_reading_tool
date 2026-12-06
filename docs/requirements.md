@@ -50,7 +50,12 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコード�
 - 各コンポーネントの feature gate を、有効かどうか、参照先でのデフォルト値、段階（alpha、beta、GA）とともに表示します。feature gate も設定値と同じように変更してビルドし直せます。
 - 各コンポーネントのビルドのログと実行のログを、UI で確認できます。
 - クラスタを停止できます。etcd のデータを初期化して、空の状態から起動し直すこともできます。
-- コンポーネントごとに、ソースコードの取得元、参照先、ビルドの方法を持ちます。etcd は etcd のリポジトリのソースコードからビルドします。etcd の参照先を指定しないときは、Kubernetes の参照先の `build/dependencies.yaml` が指定する etcd の版を使います。
+- コンポーネントごとに、ソースコードの取得元、参照先の決め方、ビルドの方法を持ちます。etcd は etcd のリポジトリのソースコードからビルドします。
+- 参照先の決め方は、次の2つから設定で選べます。
+  - 指定: 設定に書いた参照先（ブランチ、タグ、コミット、手元の作業ツリー）を使います。
+  - 依存に従う: 別のコンポーネントのソースコードにある依存の情報から版を読み取り、その版を参照先にします。依存元の参照先を変えると、依存に従うコンポーネントの参照先も変わります。版が変わったコンポーネントだけをビルドし直します。
+- etcd の参照先の決め方の既定は「依存に従う」で、Kubernetes の参照先の `build/dependencies.yaml` の etcd の版（例: 3.6.8）から、etcd のタグ（例: v3.6.8）を参照先にします。
+- 各コンポーネントについて、使っている参照先と、その参照先を選んだ根拠（例: kubernetes v1.36.0 の `build/dependencies.yaml` の etcd の版）を UI で確認できます。「指定」で依存の情報と違う版を使っているときは、その違いを表示します。
 - 各コンポーネントは、そのソースコードが指定する Go の版で、デバッガで追える形（最適化とインライン化を無効にし、デバッグ情報を残す）にビルドします。
 - 実行環境を選ぶと、その環境を自動で用意します。用意する内容（環境の作成、Go やデバッガなどのツールの導入、各コンポーネントのソースコードの取得）は1つの定義にまとめ、どの実行環境でも同じ定義を使い回します。
 - フェーズ1では kubelet を動かさないので、Node を模擬する方法（KWOK など）を使い、kube-scheduler が Pod を Node に割り当てるところまで追跡できるようにします。
@@ -117,8 +122,9 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコード�
 | kube-controller-manager の詳細ページで設定値を1つ変え、ビルドボタンを押す | kube-controller-manager だけがビルドし直されて再起動し、ほかのコンポーネントは動き続ける。詳細ページに、起動時に読み込んだ値として変更後の値が表示される |
 | Deployment を作成したあと、kube-apiserver をビルドし直す | 作成した Deployment が、ビルドし直したあとも残っている |
 | 手元のソースコードにログを出す行を1行追加し、ビルドし直す | 追加したログが出力される |
-| etcd の参照先を指定せずにクラスタを起動する | Kubernetes の参照先の `build/dependencies.yaml` が指定する版の etcd が、etcd のリポジトリのソースコードからビルドされて起動する |
-| 設定で etcd の参照先を別のタグに変えて起動する | その参照先の etcd のソースコードからビルドした etcd が起動する |
+| etcd の参照先の決め方を既定のままにしてクラスタを起動する | Kubernetes の参照先の `build/dependencies.yaml` が指定する版の etcd が、etcd のリポジトリのソースコードからビルドされて起動する。etcd の詳細ページに、参照先とその根拠が表示される |
+| etcd の参照先の決め方を既定のままにして、Kubernetes の参照先を v1.36.0 から v1.37.0 に変えて起動する | etcd の参照先が v1.37.0 の `build/dependencies.yaml` の版に変わる。版が変わったときだけ etcd がビルドし直され、変わらないときは etcd のビルドの結果をそのまま使う |
+| etcd の参照先の決め方を「指定」にし、別のタグを書いて起動する | その参照先の etcd のソースコードからビルドした etcd が起動する。依存の情報と版が違うことが etcd の詳細ページに表示される |
 | 手元の etcd のソースコードにログを出す行を1行追加し、etcd をビルドし直す | 追加したログが出力される |
 | 任意のコンポーネントの設定値の一覧を開く | すべての設定値に、値、デフォルト値、説明が表示される。説明は参照先のソースコードに対応するドキュメントと一致し、日本語で表示される |
 | kube-apiserver の詳細ページで feature gate の一覧を開く | 各 feature gate が有効かどうか、参照先でのデフォルト値、段階が表示される。値を変えてビルドし直すと、変更した値で起動する |
@@ -201,6 +207,7 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコード�
   - 追跡の方式の差し替え（最初はデバッガの Delve、のちに eBPF）
   - コンポーネントの追加（kubelet、拡張 API サーバーなど）
   - 参照先のリポジトリの切り替え（コンポーネントごと）
+  - 参照先の決め方の追加（Kubernetes の `build/dependencies.yaml` の項目、`go.mod` の require など、依存の情報の読み方）
   - ビルドの方法の追加（Kubernetes の `make WHAT=<対象> DBG=1`、etcd のビルドなど、リポジトリごとの方法）
   - 実行環境の追加（OrbStack の Linux マシンのほか、KubeVirt、コンテナ、クラウドの VM など）
   - 観測する箇所と関連付けのルールの追加（kubelet の Pod の処理、scheduler 独自のキュー、拡張 API サーバーへのプロキシなど）
@@ -245,7 +252,8 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコード�
 - [component-base の cli/flag/sectioned.go](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/component-base/cli/flag/sectioned.go?plain=1#L34): 設定値はセクションごとに `NamedFlagSets` にまとめられています。
 - [hack/lib/golang.sh](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L941): `DBG=1` でビルドすると、最適化とインライン化が無効になり、デバッグ情報が残ります。
 - [hack/local-up-cluster.sh](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh): 証明書や kubeconfig の作り方の参考になります。
-- [build/dependencies.yaml](https://github.com/kubernetes/kubernetes/blob/v1.36.0/build/dependencies.yaml?plain=1#L66-L67): Kubernetes が使う etcd の版が書かれています（v1.36.0 では 3.6.8）。
+- [build/dependencies.yaml](https://github.com/kubernetes/kubernetes/blob/v1.36.0/build/dependencies.yaml?plain=1#L66-L80): Kubernetes がサーバーとして動かす etcd の版が書かれています（v1.36.0 では 3.6.8）。同じ項目の `refPaths` で、`hack/lib/etcd.sh` の `ETCD_VERSION=` や kubeadm の `DefaultEtcdVersion` をこの版にそろえています。
+- [go.mod](https://github.com/kubernetes/kubernetes/blob/v1.36.0/go.mod?plain=1#L58): Kubernetes がライブラリとして取り込む etcd の版です（v1.36.0 では `go.etcd.io/etcd/client/v3 v3.6.8`。`go.etcd.io/etcd/server/v3` は L201 に `// indirect` で書かれています）。
 - [etcd の scripts/build-binary.sh](https://github.com/etcd-io/etcd/blob/v3.6.0/scripts/build-binary.sh?plain=1#L85): etcd の配布版のバイナリは `-s -w` でシンボル表とデバッグ情報を外してビルドされています。ソースコードの行を追うには、自分でビルドする必要があります。
 - [etcd の scripts/build_lib.sh](https://github.com/etcd-io/etcd/blob/v3.6.0/scripts/build_lib.sh?plain=1#L32-L36): etcd のビルドは `go build` に `GO_BUILD_FLAGS` を渡せます。`-trimpath` は常に付きます。
 - [etcd の .go-version](https://github.com/etcd-io/etcd/blob/v3.6.0/.go-version): etcd もビルドに使う Go の版を自分のリポジトリで決めています（v3.6.0 では 1.23.9）。
