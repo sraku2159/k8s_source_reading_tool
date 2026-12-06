@@ -1,6 +1,6 @@
 # 0001 技術の選定
 
-- 状態: 相談中
+- 状態: 決定（2026-12-06）
 - 関係する Issue: #1
 
 ## 決めること
@@ -126,7 +126,8 @@
 - 満たす要件: 配信は一方向なので SSE で足りる。EventSource は切れると自動でつなぎ直し、`Last-Event-ID` で続きから受け取れるので、取りこぼしを防げる。1秒以内の配信を満たせる。
 - 実装と保守の手間: 最も少ない。Go なら標準ライブラリの `net/http` だけで書ける。中身を curl やブラウザの開発者ツールで確かめやすい。
 - リスク:
-  - HTTP/1.1 では、ブラウザが同じ origin に張る接続の数に上限（6本）がある。タブごとに1本にまとめて抑える。
+  - HTTP/2 を使わないとき、SSE の同時接続はブラウザとドメインの組み合わせごとに6本まで（[MDN の EventSource](https://developer.mozilla.org/en-US/docs/Web/API/EventSource)）。上限はすべてのタブで共有され、Chrome と Firefox は直さないとしている。HTTP/2 なら同時のストリームの数は交渉で決まる（既定は100）。localhost では TLS なしの HTTP/1.1 になりやすいので、タブごとに1本にまとめ、イベントの種類で分ける。
+  - SSE そのものは非推奨ではない。非推奨になったのは MCP の「HTTP+SSE」トランスポートで、ブラウザの EventSource は Baseline（Widely available）のまま。
   - UI とバックエンドの型の共有は別に用意する（OpenAPI の定義から TypeScript の型を生成する、Go の構造体から TypeScript の型を生成するなど）。
 
 #### WebSocket
@@ -236,7 +237,7 @@ hack/local-up-cluster.sh について分かっていることは次のとおり�
 | --- | --- | --- | --- |
 | コンポーネントのビルドと起動 | `ComponentSupervisor` | `Build(component, settings)`、`Start(component)`、`Stop(component)`、`Restart(component)`、`States()`、`Logs(component, kind)` | 状態（ビルド中、初期化中、起動中、シャットダウン中、失敗）、ビルドのログと実行のログのストリーム、起動時に読み込んだ設定値 |
 | 定義へのジャンプと一覧 | `CodeNavigator` | `Definition(position)`、`Implementations(position)`、`Callers(position)`、`References(position)` | 位置（ファイル、行、列）、位置の一覧。gopls をそのまま使う案と、事前に索引を作る案（[実装の前に確かめること](../requirements.md#実装の前に確かめること)）を同じ interface で比べる |
-| UI への配信 | `EventPublisher` | `Publish(event)` | コンポーネントの状態、ログの行、トレースのステップ、処理の現在位置 |
+| UI への配信 | `EventPublisher` | `Publish(event)`、`Subscribe(filter)` | コンポーネントの状態、ログの行、トレースのステップ、処理の現在位置。中心のパッケージはイベントを出すだけにし、ブラウザへ届ける方式（SSE、のちに WebSocket など）は外側の実装にする。配信の方式ごとに契約テスト（イベントの順序、取りこぼしたときの続きからの受け取り、1秒以内の到達）をそろえる |
 
 ## 相談したい点
 
@@ -258,3 +259,14 @@ hack/local-up-cluster.sh について分かっていることは次のとおり�
 
 ## 決めたこと
 
+2026-12-06 に相談して決めた。下調べの時点での推しをすべて採用し、次の点を加えた。
+
+1. バックエンドの言語は Go にする。
+2. UI は React と TypeScript で作る（Vite、React Router、React Flow、Monaco Editor、monaco-yaml）。ビルドした静的ファイルは Go のバイナリに埋め込む。
+3. 開発と CI のツールの版は [mise](https://mise.jdx.dev/) でそろえる。リポジトリの直下の `mise.toml` に Go と Node.js の版を書き、CI でも同じファイルから入れる。Kubernetes のビルドに使う Go の版は参照先の `go.mod` に合わせる必要があるので、実行環境の用意の定義でも mise を使って参照先ごとに入れる。
+4. 通信は、操作と問い合わせを REST（JSON）、配信を Server-Sent Events にする。SSE はブラウザのタブごとに1本にまとめ、イベントの種類で分ける。配信の方式はあとから WebSocket などに差し替えられるように、中心のパッケージの `EventPublisher` と外側の配信の実装に分け、配信の方式ごとに契約テストをそろえる。
+5. バックエンドは実行環境の Linux マシンの中で動かす。プロセスの管理と Delve の取り付けを同じマシンで行い、Mac には UI のポートだけを出す。`Environment` の役割は、マシンの用意、ツールの導入、ソースコードの取得、バックエンドの起動、UI のポートを Mac から開けるようにすることになる。ほかの実行環境（KubeVirt、クラウドの VM）でも同じ形にする。
+6. ビルドと起動は、自前で各コンポーネントを起動する。ビルドは `make WHAT=cmd/<名前> DBG=1` で行い、起動の引数は `local-up-cluster.sh -d` の出力を出発点にする。
+7. 証明書と kubeconfig は Go の `crypto/x509` で作る。参照先の中身に左右されず、cfssl や openssl を入れなくてよい。
+8. Delve の Go のパッケージ（JSON-RPC のクライアント）に直接依存する。依存するのは追跡の実装のパッケージだけで、中心のパッケージは Delve を知らない。Delve の版は、対象の Go の版に合わせて上げ続ける。
+9. トレースの保存先は、トレースごとのディレクトリと JSON Lines のファイルから始める。`TraceStore` の契約テストを用意し、一覧や検索が遅くなったら SQLite の実装を足す。
