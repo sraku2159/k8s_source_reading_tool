@@ -33,6 +33,9 @@ type Publisher struct {
 	mu     sync.Mutex
 	events []domain.UIEvent // 番号の順。
 	last   domain.UIEventID
+	// generation は、この Publisher（プロセス）の世代。番号は世代ごとに1から数え直すので、
+	// 再起動したあとの番号と取り違えないよう、イベントの id に世代を含める（<世代>-<番号>）。
+	generation string
 	// changed は、イベントが増えるたびに閉じて作り直す。購読者はこれを待つ。
 	changed chan struct{}
 }
@@ -40,7 +43,12 @@ type Publisher struct {
 var _ port.EventPublisher = (*Publisher)(nil)
 
 // New は Publisher を返す。
-func New() *Publisher { return &Publisher{changed: make(chan struct{})} }
+func New() *Publisher {
+	return &Publisher{
+		generation: strconv.FormatInt(time.Now().UnixNano(), 36),
+		changed:    make(chan struct{}),
+	}
+}
 
 // envelope は、SSE の data の欄に流す JSON。UIEvent の Time を運ぶために包む。
 type envelope struct {
@@ -71,8 +79,8 @@ func (p *Publisher) Publish(ctx context.Context, kind domain.UIEventKind, data [
 	return p.last, nil
 }
 
-// after は、番号が after より大きいイベントと、次に待つ印を返す。
-func (p *Publisher) after(after domain.UIEventID) ([]domain.UIEvent, <-chan struct{}) {
+// after は、番号が after より大きいイベントと、次に待つ印と、覚えている最も古い番号（なければ最新の次）を返す。
+func (p *Publisher) after(after domain.UIEventID) ([]domain.UIEvent, <-chan struct{}, domain.UIEventID) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	i, _ := slices.BinarySearchFunc(p.events, after, func(e domain.UIEvent, id domain.UIEventID) int {
@@ -81,7 +89,11 @@ func (p *Publisher) after(after domain.UIEventID) ([]domain.UIEvent, <-chan stru
 		}
 		return 1
 	})
-	return slices.Clone(p.events[i:]), p.changed
+	oldest := p.last + 1
+	if len(p.events) > 0 {
+		oldest = p.events[0].ID
+	}
+	return slices.Clone(p.events[i:]), p.changed, oldest
 }
 
 // Handler は、イベントを text/event-stream で流す。続きは Last-Event-ID のヘッダー（なければ lastEventId の
@@ -101,7 +113,7 @@ func (p *Publisher) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "streaming is not supported", http.StatusInternalServerError)
 		return
 	}
-	cursor, err := lastEventID(r)
+	cursor, resumed, err := p.lastEventID(r)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -118,9 +130,16 @@ func (p *Publisher) serve(w http.ResponseWriter, r *http.Request) {
 	ticker := time.NewTicker(keepAlive)
 	defer ticker.Stop()
 	for {
-		events, changed := p.after(cursor)
+		events, changed, oldest := p.after(cursor)
+		// 続きの番号が、覚えている範囲より古いときは、欠けたことを知らせてから続ける。
+		if (resumed || cursor > 0) && oldest > cursor+1 {
+			if err := p.writeDropped(w, cursor, oldest); err != nil {
+				return
+			}
+			cursor = oldest - 1
+		}
 		for _, e := range events {
-			if err := writeEvent(w, e); err != nil {
+			if err := p.writeEvent(w, e); err != nil {
 				return
 			}
 			cursor = e.ID
@@ -141,27 +160,54 @@ func (p *Publisher) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func lastEventID(r *http.Request) (domain.UIEventID, error) {
+// lastEventID は、続きの番号を返す。<世代>-<番号> が今の世代でなければ（再起動したあとなど）、
+// 番号は別の数え方なので、最初から送る。世代のない <番号> は今の世代として扱う。resumed は、続きの指定があったか。
+func (p *Publisher) lastEventID(r *http.Request) (id domain.UIEventID, resumed bool, err error) {
 	s := r.Header.Get("Last-Event-ID")
 	if s == "" {
 		s = r.URL.Query().Get("lastEventId")
 	}
 	if s == "" {
-		return 0, nil
+		return 0, false, nil
 	}
-	n, err := strconv.ParseUint(s, 10, 64)
+	gen, num, hasGen := strings.Cut(s, "-")
+	if !hasGen {
+		gen, num = p.generation, s
+	}
+	n, err := strconv.ParseUint(num, 10, 64)
 	if err != nil {
-		return 0, fmt.Errorf("invalid Last-Event-ID %q", s)
+		return 0, true, fmt.Errorf("invalid Last-Event-ID %q", s)
 	}
-	return domain.UIEventID(n), nil
+	if gen != p.generation {
+		return 0, true, nil
+	}
+	return domain.UIEventID(n), true, nil
 }
 
-func writeEvent(w http.ResponseWriter, e domain.UIEvent) error {
+func (p *Publisher) writeEvent(w http.ResponseWriter, e domain.UIEvent) error {
 	body, err := json.Marshal(envelope{Time: e.Time, Data: e.Data})
 	if err != nil {
 		return err
 	}
 	// body は json.Marshal が作るので、改行を含まない。
-	_, err = fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", e.ID, e.Kind, body)
+	_, err = fmt.Fprintf(w, "id: %s-%d\nevent: %s\ndata: %s\n\n", p.generation, e.ID, e.Kind, body)
+	return err
+}
+
+// EventsDropped は、続きから送るべきイベントが、覚えている範囲から外れて欠けたことを知らせるイベントの種類。
+// data は {"after": 受け取り済みの番号, "oldest": 覚えている最も古い番号}。id は付けない
+// （EventSource の Last-Event-ID を進めない）。UI は、これを受けたら状態を取り直す。
+const EventsDropped = "events-dropped"
+
+func (p *Publisher) writeDropped(w http.ResponseWriter, after, oldest domain.UIEventID) error {
+	data, err := json.Marshal(map[string]uint64{"after": uint64(after), "oldest": uint64(oldest)})
+	if err != nil {
+		return err
+	}
+	body, err := json.Marshal(envelope{Time: time.Now(), Data: data})
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", EventsDropped, body)
 	return err
 }

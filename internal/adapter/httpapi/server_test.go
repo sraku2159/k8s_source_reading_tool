@@ -179,6 +179,14 @@ func TestStartRejectsBadJSON(t *testing.T) {
 	}
 }
 
+func TestStartRejectsUnknownFields(t *testing.T) {
+	f := newFixture(t)
+	resp := f.do(t, http.MethodPost, "/api/cluster/start", "localhost:"+port, "", `{"pin":{}}`)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400", resp.StatusCode)
+	}
+}
+
 func TestStatus(t *testing.T) {
 	f := newFixture(t)
 	resp := f.do(t, http.MethodGet, "/api/cluster/status", "localhost:"+port, "", "")

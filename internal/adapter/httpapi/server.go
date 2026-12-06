@@ -127,14 +127,11 @@ type startRequest struct {
 
 func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 	var req startRequest
-	if body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20)); err != nil {
-		writeError(w, http.StatusBadRequest, "read body: "+err.Error())
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec.DisallowUnknownFields()                                         // 綴り間違いを黙って無視しない。
+	if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) { // 本文なしは既定の指定
+		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 		return
-	} else if len(strings.TrimSpace(string(body))) > 0 {
-		if err := json.Unmarshal(body, &req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
-			return
-		}
 	}
 	pins := make(map[domain.SourceName]domain.SourceSpec, len(req.Pins))
 	for name, p := range req.Pins {
@@ -201,7 +198,7 @@ func (s *Server) ui(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := s.cfg.UI.Open(name)
 	if err != nil {
-		http.Error(w, "UI is not built: run `mise run build`", http.StatusServiceUnavailable)
+		http.Error(w, "UI is not embedded in this binary: run `mise run build` (it builds the UI before Go), then start the rebuilt binary", http.StatusServiceUnavailable)
 		return
 	}
 	defer f.Close()
