@@ -16,30 +16,27 @@ import (
 // invalidPaths は、どの実装も domain.ErrInvalidPath を返すパス。
 var invalidPaths = []string{"", "/etc/passwd", "../outside", "a/../../outside"}
 
-// SourceRepositoryFixture は SourceRepository の契約テストの入力。
-type SourceRepositoryFixture struct {
-	Repository port.SourceRepository
+// SourceFetcherFixture は SourceFetcher の契約テストの入力。
+type SourceFetcherFixture struct {
+	Fetcher port.SourceFetcher
 	// Spec は解決できる参照先。
 	Spec domain.SourceSpec
 	// MissingSpec は存在しない参照先。
 	MissingSpec domain.SourceSpec
-	// File は Spec に存在するファイル。
-	File string
-	// Line は File の中の、変更の履歴がある行。
-	Line int
-	// MissingFile は Spec に存在しないファイル。
-	MissingFile string
+	// File は Spec に存在するファイル（リポジトリからの相対パス）、Content はその中身。
+	File    string
+	Content []byte
 	// WorkTreeSpec は、作業ツリーを使う参照先（WorkingTree を true にする）。Location は、変更のない作業ツリーにし、
 	// テストごとに新しいものを返す。作業ツリーを扱えない実装（リモートだけを読むものなど）は空にし、
 	// その場合は作業ツリーのテストを飛ばす。
 	WorkTreeSpec domain.SourceSpec
 }
 
-// RunSourceRepository は SourceRepository の契約テスト。
-func RunSourceRepository(t *testing.T, newFixture func(t *testing.T) SourceRepositoryFixture) {
-	resolve := func(t *testing.T) (SourceRepositoryFixture, domain.ResolvedSource) {
+// RunSourceFetcher は SourceFetcher の契約テスト。
+func RunSourceFetcher(t *testing.T, newFixture func(t *testing.T) SourceFetcherFixture) {
+	resolve := func(t *testing.T) (SourceFetcherFixture, domain.ResolvedSource) {
 		f := newFixture(t)
-		src, err := f.Repository.Resolve(testContext(t), f.Spec)
+		src, err := f.Fetcher.Resolve(testContext(t), f.Spec)
 		must(t, err, "Resolve")
 		return f, src
 	}
@@ -52,61 +49,23 @@ func RunSourceRepository(t *testing.T, newFixture func(t *testing.T) SourceRepos
 		if src.Spec != f.Spec {
 			t.Errorf("resolved spec = %+v, want %+v", src.Spec, f.Spec)
 		}
-		again, err := f.Repository.Resolve(testContext(t), f.Spec)
+		again, err := f.Fetcher.Resolve(testContext(t), f.Spec)
 		must(t, err, "second Resolve")
 		if again.Commit != src.Commit {
 			t.Errorf("Resolve is not stable: %q then %q", src.Commit, again.Commit)
 		}
-		_, err = f.Repository.Resolve(testContext(t), f.MissingSpec)
+		_, err = f.Fetcher.Resolve(testContext(t), f.MissingSpec)
 		expectErrorIs(t, err, domain.ErrNotFound, "Resolve a missing ref")
-	})
-
-	t.Run("ReadFile", func(t *testing.T) {
-		f, src := resolve(t)
-		ctx := testContext(t)
-		b, err := f.Repository.ReadFile(ctx, src, f.File)
-		must(t, err, "ReadFile")
-		if len(b) == 0 {
-			t.Error("ReadFile returned empty content")
-		}
-		_, err = f.Repository.ReadFile(ctx, src, f.MissingFile)
-		expectErrorIs(t, err, domain.ErrNotFound, "ReadFile of a missing file")
-		for _, p := range invalidPaths {
-			_, err = f.Repository.ReadFile(ctx, src, p)
-			expectErrorIs(t, err, domain.ErrInvalidPath, "ReadFile("+strconv.Quote(p)+")")
-		}
-	})
-
-	t.Run("Permalink", func(t *testing.T) {
-		f, src := resolve(t)
-		link, err := f.Repository.Permalink(src, f.File, f.Line)
-		must(t, err, "Permalink")
-		if !strings.HasPrefix(link, "https://") {
-			t.Errorf("permalink %q is not an https URL", link)
-		}
-		if !strings.Contains(link, src.Commit) {
-			t.Errorf("permalink %q does not contain the commit %q", link, src.Commit)
-		}
-		if !strings.Contains(link, f.File) || !strings.HasSuffix(link, "#L"+strconv.Itoa(f.Line)) {
-			t.Errorf("permalink %q does not point to %s line %d", link, f.File, f.Line)
-		}
-		for _, p := range invalidPaths {
-			_, err = f.Repository.Permalink(src, p, 1)
-			expectErrorIs(t, err, domain.ErrInvalidPath, "Permalink("+strconv.Quote(p)+")")
-		}
 	})
 
 	t.Run("Fetch", func(t *testing.T) {
 		f, src := resolve(t)
-		ctx := testContext(t)
 		dest := t.TempDir()
-		must(t, f.Repository.Fetch(ctx, src, dest), "Fetch")
+		must(t, f.Fetcher.Fetch(testContext(t), src, dest), "Fetch")
 		got, err := os.ReadFile(filepath.Join(dest, filepath.FromSlash(f.File)))
 		must(t, err, "read the fetched file")
-		want, err := f.Repository.ReadFile(ctx, src, f.File)
-		must(t, err, "ReadFile")
-		if !bytes.Equal(got, want) {
-			t.Error("fetched file differs from ReadFile")
+		if !bytes.Equal(got, f.Content) {
+			t.Error("fetched file differs from the content of the commit")
 		}
 	})
 
@@ -115,23 +74,21 @@ func RunSourceRepository(t *testing.T, newFixture func(t *testing.T) SourceRepos
 		ctx := testContext(t)
 		dest := t.TempDir()
 		path := filepath.Join(dest, filepath.FromSlash(f.File))
-		want, err := f.Repository.ReadFile(ctx, src, f.File)
-		must(t, err, "ReadFile")
-		must(t, f.Repository.Fetch(ctx, src, dest), "Fetch")
+		must(t, f.Fetcher.Fetch(ctx, src, dest), "Fetch")
 
 		// 書き換えられたファイルも、消されたファイルも、同じ src の Fetch し直しでコミットの中身に戻る。
 		must(t, os.WriteFile(path, []byte("kaidoku contract: changed"), 0o644), "change the fetched file")
-		must(t, f.Repository.Fetch(ctx, src, dest), "Fetch into the fetched directory")
+		must(t, f.Fetcher.Fetch(ctx, src, dest), "Fetch into the fetched directory")
 		got, err := os.ReadFile(path)
 		must(t, err, "read the fetched file")
-		if !bytes.Equal(got, want) {
+		if !bytes.Equal(got, f.Content) {
 			t.Error("Fetch did not restore a changed file")
 		}
 		must(t, os.Remove(path), "remove the fetched file")
-		must(t, f.Repository.Fetch(ctx, src, dest), "Fetch after removing a file")
+		must(t, f.Fetcher.Fetch(ctx, src, dest), "Fetch after removing a file")
 		got, err = os.ReadFile(path)
 		must(t, err, "read the restored file")
-		if !bytes.Equal(got, want) {
+		if !bytes.Equal(got, f.Content) {
 			t.Error("Fetch did not restore a removed file")
 		}
 	})
@@ -142,7 +99,7 @@ func RunSourceRepository(t *testing.T, newFixture func(t *testing.T) SourceRepos
 			t.Skip("the implementation does not handle working trees")
 		}
 		ctx := testContext(t)
-		src, err := f.Repository.Resolve(ctx, f.WorkTreeSpec)
+		src, err := f.Fetcher.Resolve(ctx, f.WorkTreeSpec)
 		must(t, err, "Resolve a working tree")
 		if !filepath.IsAbs(src.WorkTree) {
 			t.Errorf("WorkTree = %q, want an absolute path", src.WorkTree)
@@ -155,7 +112,7 @@ func RunSourceRepository(t *testing.T, newFixture func(t *testing.T) SourceRepos
 		}
 
 		must(t, os.WriteFile(filepath.Join(src.WorkTree, "kaidoku-contract-untracked.txt"), []byte("x"), 0o644), "add a file")
-		again, err := f.Repository.Resolve(ctx, f.WorkTreeSpec)
+		again, err := f.Fetcher.Resolve(ctx, f.WorkTreeSpec)
 		must(t, err, "Resolve a changed working tree")
 		if !again.Dirty {
 			t.Error("a working tree with an untracked file resolved as clean")
@@ -164,14 +121,67 @@ func RunSourceRepository(t *testing.T, newFixture func(t *testing.T) SourceRepos
 			t.Errorf("Resolve after the change = %+v, want the same commit and working tree as %+v", again, src)
 		}
 
-		_, err = f.Repository.Resolve(ctx, domain.SourceSpec{Location: t.TempDir(), WorkingTree: true})
+		_, err = f.Fetcher.Resolve(ctx, domain.SourceSpec{Location: t.TempDir(), WorkingTree: true})
 		expectErrorIs(t, err, domain.ErrNotFound, "Resolve a directory that is not a working tree")
+	})
+}
+
+// SourceBrowserFixture は SourceBrowser の契約テストの入力。
+type SourceBrowserFixture struct {
+	Browser port.SourceBrowser
+	// Source は、SourceFetcher.Resolve で解決した参照先（Browser が読めるもの）。
+	Source domain.ResolvedSource
+	// File は Source に存在するファイル、Content は Source のコミットでのその中身。
+	File    string
+	Content []byte
+	// Line は File の中の、変更の履歴がある行。
+	Line int
+	// MissingFile は Source に存在しないファイル。
+	MissingFile string
+}
+
+// RunSourceBrowser は SourceBrowser の契約テスト。
+func RunSourceBrowser(t *testing.T, newFixture func(t *testing.T) SourceBrowserFixture) {
+	t.Run("ReadFile", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		b, err := f.Browser.ReadFile(ctx, f.Source, f.File)
+		must(t, err, "ReadFile")
+		if !bytes.Equal(b, f.Content) {
+			t.Errorf("ReadFile returned %q, want the content of the commit %q", b, f.Content)
+		}
+		_, err = f.Browser.ReadFile(ctx, f.Source, f.MissingFile)
+		expectErrorIs(t, err, domain.ErrNotFound, "ReadFile of a missing file")
+		for _, p := range invalidPaths {
+			_, err = f.Browser.ReadFile(ctx, f.Source, p)
+			expectErrorIs(t, err, domain.ErrInvalidPath, "ReadFile("+strconv.Quote(p)+")")
+		}
+	})
+
+	t.Run("Permalink", func(t *testing.T) {
+		f := newFixture(t)
+		src := f.Source
+		link, err := f.Browser.Permalink(src, f.File, f.Line)
+		must(t, err, "Permalink")
+		if !strings.HasPrefix(link, "https://") {
+			t.Errorf("permalink %q is not an https URL", link)
+		}
+		if !strings.Contains(link, src.Commit) {
+			t.Errorf("permalink %q does not contain the commit %q", link, src.Commit)
+		}
+		if !strings.Contains(link, f.File) || !strings.HasSuffix(link, "#L"+strconv.Itoa(f.Line)) {
+			t.Errorf("permalink %q does not point to %s line %d", link, f.File, f.Line)
+		}
+		for _, p := range invalidPaths {
+			_, err = f.Browser.Permalink(src, p, 1)
+			expectErrorIs(t, err, domain.ErrInvalidPath, "Permalink("+strconv.Quote(p)+")")
+		}
 	})
 
 	t.Run("LineHistory", func(t *testing.T) {
-		f, src := resolve(t)
+		f := newFixture(t)
 		ctx := testContext(t)
-		commits, err := f.Repository.LineHistory(ctx, src, f.File, f.Line)
+		commits, err := f.Browser.LineHistory(ctx, f.Source, f.File, f.Line)
 		must(t, err, "LineHistory")
 		if len(commits) == 0 {
 			t.Fatal("LineHistory returned no commits")
@@ -185,7 +195,7 @@ func RunSourceRepository(t *testing.T, newFixture func(t *testing.T) SourceRepos
 			}
 		}
 		for _, p := range invalidPaths {
-			_, err = f.Repository.LineHistory(ctx, src, p, 1)
+			_, err = f.Browser.LineHistory(ctx, f.Source, p, 1)
 			expectErrorIs(t, err, domain.ErrInvalidPath, "LineHistory("+strconv.Quote(p)+")")
 		}
 	})

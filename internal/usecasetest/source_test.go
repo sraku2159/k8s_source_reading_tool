@@ -8,17 +8,17 @@ import (
 	"strings"
 	"testing"
 
-	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	dependencyfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/dependencyreader/fake"
+	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
 // pins は、kubernetes と etcd の参照先の指定を作る。etcd が空なら指定しない（依存に従う）。
 func pins(kubernetes, etcdSpec domain.SourceSpec) map[domain.SourceName]domain.SourceSpec {
-	p := map[domain.SourceName]domain.SourceSpec{catalogfake.SourceKubernetes: kubernetes}
+	p := map[domain.SourceName]domain.SourceSpec{sourcecatalogfake.SourceKubernetes: kubernetes}
 	if etcdSpec != (domain.SourceSpec{}) {
-		p[catalogfake.SourceEtcd] = etcdSpec
+		p[sourcecatalogfake.SourceEtcd] = etcdSpec
 	}
 	return p
 }
@@ -34,20 +34,20 @@ func TestStartBuildsEtcdFromKubernetesDependency(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 	if got := []domain.SourceName{sources[0].Name, sources[1].Name}; len(sources) != 2 ||
-		!slices.Equal(got, []domain.SourceName{catalogfake.SourceKubernetes, catalogfake.SourceEtcd}) {
+		!slices.Equal(got, []domain.SourceName{sourcecatalogfake.SourceKubernetes, sourcecatalogfake.SourceEtcd}) {
 		t.Fatalf("Start returned sources %+v, want kubernetes then etcd", sources)
 	}
 	h.expectBuiltFrom(commit136, "1.26.2")
 	h.expectEtcdBuiltFrom(commitEtcd368, "1.24.13")
 	h.expectAll(ctx, domain.StateRunning)
 
-	k8s := h.source(sources, catalogfake.SourceKubernetes)
+	k8s := h.source(sources, sourcecatalogfake.SourceKubernetes)
 	if k8s.Rule != domain.SourcePinned || k8s.Dependency != nil {
 		t.Errorf("kubernetes = %+v, want pinned without a dependency", k8s)
 	}
-	got := h.source(sources, catalogfake.SourceEtcd)
+	got := h.source(sources, sourcecatalogfake.SourceEtcd)
 	want := &domain.DependencyEvidence{
-		From:           catalogfake.SourceKubernetes,
+		From:           sourcecatalogfake.SourceKubernetes,
 		FromCommit:     commit136,
 		Version:        domain.DependencyVersion{Name: "etcd", Version: "3.6.8", File: dependencyfake.File, Line: 2},
 		Expected:       domain.SourceSpec{Location: etcdRepo, Ref: "v3.6.8"},
@@ -64,9 +64,9 @@ func TestStartBuildsEtcdFromKubernetesDependency(t *testing.T) {
 	var components []domain.ComponentName
 	for _, v := range view {
 		components = append(components, v.Component)
-		wantSource := catalogfake.SourceKubernetes
+		wantSource := sourcecatalogfake.SourceKubernetes
 		if v.Component == etcd {
-			wantSource = catalogfake.SourceEtcd
+			wantSource = sourcecatalogfake.SourceEtcd
 		}
 		if v.Source.Name != wantSource {
 			t.Errorf("Sources row %q uses source %q, want %q", v.Component, v.Source.Name, wantSource)
@@ -150,7 +150,7 @@ func TestChangingKubernetesRefFollowsEtcd(t *testing.T) {
 		t.Errorf("etcd was built %d times, want twice: the dependency changed", n)
 	}
 	h.expectEtcdBuiltFrom(commitEtcd369, "1.24.13")
-	if d := h.source(sources, catalogfake.SourceEtcd).Dependency; d == nil || d.FromCommit != commit137 || d.Version.Version != "3.6.9" {
+	if d := h.source(sources, sourcecatalogfake.SourceEtcd).Dependency; d == nil || d.FromCommit != commit137 || d.Version.Version != "3.6.9" {
 		t.Errorf("etcd evidence = %+v, want 3.6.9 read from %q", d, commit137)
 	}
 	h.expectAll(ctx, domain.StateRunning)
@@ -168,7 +168,7 @@ func TestPinnedEtcdShowsDifference(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 	h.expectEtcdBuiltFrom(commitEtcd370, "1.25.4")
-	got := h.source(sources, catalogfake.SourceEtcd)
+	got := h.source(sources, sourcecatalogfake.SourceEtcd)
 	if got.Rule != domain.SourcePinned {
 		t.Errorf("etcd rule = %q, want pinned", got.Rule)
 	}
@@ -181,7 +181,7 @@ func TestPinnedEtcdShowsDifference(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Start with the commit of v3.6.8: %v", err)
 	}
-	if d := h.source(sources, catalogfake.SourceEtcd).Dependency; d == nil || d.Differs || d.CheckError != "" {
+	if d := h.source(sources, sourcecatalogfake.SourceEtcd).Dependency; d == nil || d.Differs || d.CheckError != "" {
 		t.Errorf("etcd evidence = %+v, want no difference for the same commit", d)
 	}
 	h.expectAll(ctx, domain.StateRunning)
@@ -219,7 +219,7 @@ func TestPinnedEtcdStartsWithoutDependencyInformation(t *testing.T) {
 		t.Fatalf("Start with a pinned etcd: %v", err)
 	}
 	h.expectEtcdBuiltFrom(commitEtcd369, "1.24.13")
-	if d := h.source(sources, catalogfake.SourceEtcd).Dependency; d == nil || d.Differs || d.CheckError == "" {
+	if d := h.source(sources, sourcecatalogfake.SourceEtcd).Dependency; d == nil || d.Differs || d.CheckError == "" {
 		t.Errorf("etcd evidence = %+v, want the reason why it could not be compared", d)
 	}
 }
@@ -252,7 +252,7 @@ func TestRebuildBuildsLocalEtcdEdits(t *testing.T) {
 	if n := h.observed.buildCount(kcm); n != 1 {
 		t.Errorf("%q was built %d times, want once", kcm, n)
 	}
-	built, _ := h.supervisor.BuiltFrom(etcd)
+	built, _ := h.runtime.BuiltFrom(etcd)
 	if built.Dir != h.etcdWorkTree || !built.Resolved.Dirty {
 		t.Errorf("etcd was built from %+v, want the dirty working tree %q", built, h.etcdWorkTree)
 	}
@@ -295,7 +295,7 @@ func TestRebuildComparesTheWorkingTreeAgain(t *testing.T) {
 	if got := h.view(etcd); got.Build.Resolved.Commit != commitEtcd370 || got.Dependency == nil || !got.Dependency.Differs {
 		t.Errorf("etcd after a failed Rebuild = %+v with evidence %+v, want the v3.7.0 build kept", got.Build.Resolved, got.Dependency)
 	}
-	if got := h.view(kcm); got.Name != catalogfake.SourceKubernetes || got.Build.Resolved.Commit != commit137 {
+	if got := h.view(kcm); got.Name != sourcecatalogfake.SourceKubernetes || got.Build.Resolved.Commit != commit137 {
 		t.Errorf("%q after rebuilding etcd = %+v, want kubernetes at %s", kcm, got.Build.Resolved, commit137)
 	}
 }

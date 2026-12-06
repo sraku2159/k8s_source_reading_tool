@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	environmentfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/fake"
+	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
@@ -32,7 +32,7 @@ func provisionDefinition() domain.ProvisionDefinition {
 			Port:  backendPort,
 		},
 		// etcd は指定せず、定義の既定（kubernetes の依存の情報に従う）にする。
-		Sources: map[domain.SourceName]domain.SourceSpec{catalogfake.SourceKubernetes: {Location: upstream, Ref: "v1.36.0"}},
+		Sources: map[domain.SourceName]domain.SourceSpec{sourcecatalogfake.SourceKubernetes: {Location: upstream, Ref: "v1.36.0"}},
 	}
 }
 

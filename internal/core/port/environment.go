@@ -11,7 +11,7 @@ import (
 // （docs/decisions/0001-tech-stack.md の「決めたこと」）。Environment を使うのは Mac の側の用意
 // （usecase.Provisioner）だけで、どの実行環境でも同じ domain.ProvisionDefinition の各ツールの InstallCommand と
 // バックエンドの起動のコマンドを Exec で実行する。ソースコードの取得は、マシンの中のバックエンドが
-// SourceRepository で行う（docs/decisions/0002-provisioning-and-cluster.md）。
+// SourceFetcher で行う（docs/decisions/0002-provisioning-and-cluster.md）。
 type Environment interface {
 	// Create はマシンを作って起動する。すでに同じ仕様で動いていれば何もしない。
 	Create(ctx context.Context, spec domain.MachineSpec) error

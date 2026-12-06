@@ -10,7 +10,7 @@ import (
 
 func TestContract(t *testing.T) {
 	contract.RunComponentCatalog(t, func(t *testing.T) contract.ComponentCatalogFixture {
-		c, err := fake.New(fake.ControlPlaneSources(), fake.ControlPlane()...)
+		c, err := fake.New(fake.ControlPlane()...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -19,13 +19,8 @@ func TestContract(t *testing.T) {
 }
 
 func TestNewRejectsInvalidCatalog(t *testing.T) {
-	sources := []domain.SourceDefinition{{Name: "src"}}
-	_, err := fake.New(sources, domain.ComponentDefinition{Name: "a", Source: "src", Builder: "b", DependsOn: []domain.ComponentName{"missing"}})
+	_, err := fake.New(domain.ComponentDefinition{Name: "a", Source: "src", Builder: "b", DependsOn: []domain.ComponentName{"missing"}})
 	if err == nil {
 		t.Fatal("New accepted a definition that depends on an undefined component")
-	}
-	_, err = fake.New(sources, domain.ComponentDefinition{Name: "a", Source: "missing", Builder: "b"})
-	if err == nil {
-		t.Fatal("New accepted a definition that uses an undefined source")
 	}
 }

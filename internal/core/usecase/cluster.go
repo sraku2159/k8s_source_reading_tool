@@ -18,9 +18,12 @@ import (
 
 // ClusterConfig は Cluster を組み立てる入力。
 type ClusterConfig struct {
-	Source     port.SourceRepository
-	Catalog    port.ComponentCatalog
-	Supervisor port.ComponentSupervisor
+	Fetcher       port.SourceFetcher
+	Catalog       port.ComponentCatalog
+	SourceCatalog port.SourceCatalog
+	Builds        port.BuildRunner
+	Processes     port.ProcessSupervisor
+	Data          port.DataResetter
 	// Events は、手順の進み具合とコンポーネントの状態の変化を UI に配信する先。
 	Events port.EventPublisher
 	// Builders は、ビルドの方法を名前（domain.ComponentDefinition.Builder）で引くもの。
@@ -44,13 +47,16 @@ type ClusterConfig struct {
 // どの操作も、進み具合の UI への配信に失敗したら、その時点で止めてエラーを返す。止める手順の途中なら、
 // それまでに止めたコンポーネントは止まったままになる。
 type Cluster struct {
-	source     port.SourceRepository
-	catalog    port.ComponentCatalog
-	supervisor port.ComponentSupervisor
-	events     port.EventPublisher
-	builders   map[string]port.Builder
-	readers    map[string]port.DependencyReader
-	workDir    string
+	fetcher       port.SourceFetcher
+	catalog       port.ComponentCatalog
+	sourceCatalog port.SourceCatalog
+	builds        port.BuildRunner
+	processes     port.ProcessSupervisor
+	data          port.DataResetter
+	events        port.EventPublisher
+	builders      map[string]port.Builder
+	readers       map[string]port.DependencyReader
+	workDir       string
 
 	// running は操作を1つずつ行うための印。持っているあいだだけ、下の欄を読み書きする。
 	running chan struct{}
@@ -70,20 +76,22 @@ type Cluster struct {
 // NewCluster は Cluster を返す。入力に欠けがあれば error を返す。
 func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 	var missing []string
-	if cfg.Source == nil {
-		missing = append(missing, "Source")
-	}
-	if cfg.Catalog == nil {
-		missing = append(missing, "Catalog")
-	}
-	if cfg.Supervisor == nil {
-		missing = append(missing, "Supervisor")
-	}
-	if cfg.Events == nil {
-		missing = append(missing, "Events")
-	}
-	if len(cfg.Builders) == 0 {
-		missing = append(missing, "Builders")
+	for _, p := range []struct {
+		name string
+		set  bool
+	}{
+		{"Fetcher", cfg.Fetcher != nil},
+		{"Catalog", cfg.Catalog != nil},
+		{"SourceCatalog", cfg.SourceCatalog != nil},
+		{"Builds", cfg.Builds != nil},
+		{"Processes", cfg.Processes != nil},
+		{"Data", cfg.Data != nil},
+		{"Events", cfg.Events != nil},
+		{"Builders", len(cfg.Builders) > 0},
+	} {
+		if !p.set {
+			missing = append(missing, p.name)
+		}
 	}
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("cluster: missing %s", strings.Join(missing, ", "))
@@ -92,16 +100,19 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		return nil, fmt.Errorf("cluster: WorkDir %q is not an absolute path", cfg.WorkDir)
 	}
 	return &Cluster{
-		source:     cfg.Source,
-		catalog:    cfg.Catalog,
-		supervisor: cfg.Supervisor,
-		events:     cfg.Events,
-		builders:   maps.Clone(cfg.Builders),
-		readers:    maps.Clone(cfg.DependencyReaders),
-		workDir:    filepath.Clean(cfg.WorkDir),
-		running:    make(chan struct{}, 1),
-		plans:      map[domain.ComponentName]domain.BuildPlan{},
-		settings:   map[domain.ComponentName]domain.Settings{},
+		fetcher:       cfg.Fetcher,
+		catalog:       cfg.Catalog,
+		sourceCatalog: cfg.SourceCatalog,
+		builds:        cfg.Builds,
+		processes:     cfg.Processes,
+		data:          cfg.Data,
+		events:        cfg.Events,
+		builders:      maps.Clone(cfg.Builders),
+		readers:       maps.Clone(cfg.DependencyReaders),
+		workDir:       filepath.Clean(cfg.WorkDir),
+		running:       make(chan struct{}, 1),
+		plans:         map[domain.ComponentName]domain.BuildPlan{},
+		settings:      map[domain.ComponentName]domain.Settings{},
 	}, nil
 }
 
@@ -115,7 +126,7 @@ func (c *Cluster) lock(ctx context.Context) (func(), error) {
 	}
 }
 
-// Start は、ソースごとに参照先を決めて SourceRepository でコミットまで解決し、すべてのコンポーネントを
+// Start は、ソースごとに参照先を決めて SourceFetcher でコミットまで解決し、すべてのコンポーネントを
 // ビルドしてから依存の順に起動する。用意したソースを、定義の依存の順（domain.SourceOrder）に返す。
 //
 // pins は、ソースの名前ごとの参照先の指定（決め方が「指定」）。指定のないソースは定義の既定に従う。
@@ -132,8 +143,8 @@ func (c *Cluster) lock(ctx context.Context) (func(), error) {
 //
 // ビルドがすべて済んでから、依存する側から順に Stop を呼んで前のプロセスを止め、依存の順に起動し直す。
 // 参照先の解決、取り出し、依存の情報の読み取り、ビルドのどれかに失敗したら、動いているコンポーネントは止めずに
-// エラーを返す（動いているコンポーネントのビルドは、そのプロセスを止めない: port.ComponentSupervisor.Build）。
-// 存在しない参照先には domain.ErrNotFound を返す（SourceRepository.Resolve のエラーを包む）。
+// エラーを返す（動いているコンポーネントのビルドは、そのプロセスを止めない: port.BuildRunner.Build）。
+// 存在しない参照先には domain.ErrNotFound を返す（SourceFetcher.Resolve のエラーを包む）。
 func (c *Cluster) Start(ctx context.Context, pins map[domain.SourceName]domain.SourceSpec) ([]domain.PreparedSource, error) {
 	unlock, err := c.lock(ctx)
 	if err != nil {
@@ -166,7 +177,7 @@ func (c *Cluster) Start(ctx context.Context, pins map[domain.SourceName]domain.S
 	}
 	for _, name := range order {
 		if err := c.step(ctx, StepStart, string(name), func() error {
-			_, err := c.supervisor.Start(ctx, name)
+			_, err := c.processes.Start(ctx, name)
 			return err
 		}); err != nil {
 			return nil, err
@@ -236,7 +247,7 @@ func (c *Cluster) definitions(ctx context.Context) ([]domain.ComponentName, map[
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("component catalog: %w", err)
 	}
-	sources, err := c.catalog.Sources(ctx)
+	sources, err := c.sourceCatalog.Sources(ctx)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("list sources: %w", err)
 	}
@@ -335,7 +346,7 @@ func (c *Cluster) compareWithDependency(ctx context.Context, f domain.Dependency
 		return e
 	}
 	e.Version, e.Expected = v, f.Spec(v.Version)
-	expected, err := c.source.Resolve(ctx, e.Expected)
+	expected, err := c.fetcher.Resolve(ctx, e.Expected)
 	if err != nil {
 		e.CheckError = fmt.Sprintf("resolve %s: %v", describeSpec(e.Expected), err)
 		return e
@@ -355,13 +366,13 @@ func (c *Cluster) readDependency(ctx context.Context, f domain.DependencyRule, d
 }
 
 // prepare は、ソース name の参照先 spec を解決し、ビルドに使うディレクトリと Go の版を決める。作業ツリーでなければ、
-// ソースとコミットごとのディレクトリに取り出す（取り出し済みでも Fetch し直す。SourceRepository.Fetch は、
+// ソースとコミットごとのディレクトリに取り出す（取り出し済みでも Fetch し直す。SourceFetcher.Fetch は、
 // 前に同じコミットを取り出したディレクトリの中身をそのコミットにそろえる）。
 func (c *Cluster) prepare(ctx context.Context, name domain.SourceName, spec domain.SourceSpec) (domain.BuildSource, error) {
 	var resolved domain.ResolvedSource
 	if err := c.step(ctx, StepResolveSource, string(name)+": "+describeSpec(spec), func() error {
 		var err error
-		resolved, err = c.source.Resolve(ctx, spec)
+		resolved, err = c.fetcher.Resolve(ctx, spec)
 		return err
 	}); err != nil {
 		return domain.BuildSource{}, err
@@ -378,7 +389,7 @@ func (c *Cluster) prepare(ctx context.Context, name domain.SourceName, spec doma
 			return domain.BuildSource{}, err
 		}
 		if err := c.step(ctx, StepFetchSource, string(name)+": "+resolved.Commit, func() error {
-			return c.source.Fetch(ctx, resolved, dir)
+			return c.fetcher.Fetch(ctx, resolved, dir)
 		}); err != nil {
 			return domain.BuildSource{}, err
 		}
@@ -442,7 +453,7 @@ func (c *Cluster) plan(def domain.ComponentDefinition, src domain.BuildSource) (
 }
 
 // buildOrReuse は、def を src からビルドする。前に成功したビルドと同じ計画で、そのビルドがまだ最後のビルドで、
-// 計画のバイナリが残っていれば、ビルドを省いて前のビルドの結果を使う。SourceRepository.Fetch は、取り出し済みの
+// 計画のバイナリが残っていれば、ビルドを省いて前のビルドの結果を使う。SourceFetcher.Fetch は、取り出し済みの
 // ディレクトリの生成物を残すとは限らない（port の doc）ので、バイナリがなければビルドし直す。
 func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefinition, src domain.BuildSource, settings domain.Settings) error {
 	name := def.Name
@@ -451,7 +462,7 @@ func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefiniti
 		return c.step(ctx, StepBuild, string(name), func() error { return err })
 	}
 	if prev, ok := c.plans[name]; ok && prev.SameBuild(plan) && isFile(plan.Binary) {
-		last, err := c.supervisor.LastBuild(ctx, name)
+		last, err := c.builds.LastBuild(ctx, name)
 		if err != nil {
 			return fmt.Errorf("last build of %s: %w", name, err)
 		}
@@ -471,7 +482,7 @@ func isFile(path string) bool {
 // build は計画どおりにビルドし、成功したら計画を覚える。
 func (c *Cluster) build(ctx context.Context, name domain.ComponentName, plan domain.BuildPlan, settings domain.Settings) error {
 	if err := c.step(ctx, StepBuild, string(name), func() error {
-		return c.supervisor.Build(ctx, name, plan, cloneSettings(settings))
+		return c.builds.Build(ctx, name, plan, cloneSettings(settings))
 	}); err != nil {
 		return err
 	}
@@ -522,7 +533,7 @@ func (c *Cluster) Rebuild(ctx context.Context, name domain.ComponentName, settin
 	var p domain.Process
 	err = c.step(ctx, StepStart, string(name), func() error {
 		var err error
-		p, err = c.supervisor.Restart(ctx, name)
+		p, err = c.processes.Restart(ctx, name)
 		return err
 	})
 	return p, err
@@ -536,7 +547,7 @@ func (c *Cluster) reprepare(ctx context.Context, ps domain.PreparedSource) (doma
 		return domain.PreparedSource{}, err
 	}
 	out := domain.PreparedSource{Name: ps.Name, Rule: ps.Rule, Build: src}
-	sources, err := c.catalog.Sources(ctx)
+	sources, err := c.sourceCatalog.Sources(ctx)
 	if err != nil {
 		return domain.PreparedSource{}, fmt.Errorf("list sources: %w", err)
 	}
@@ -564,11 +575,11 @@ func (c *Cluster) Stop(ctx context.Context) error {
 }
 
 // stopAll は、order の逆の順にすべての Stop を呼ぶ。止まっているコンポーネントの Stop は何もしない
-// （port.ComponentSupervisor.Stop）ので、状態を見て飛ばすことはしない。
+// （port.ProcessSupervisor.Stop）ので、状態を見て飛ばすことはしない。
 func (c *Cluster) stopAll(ctx context.Context, order []domain.ComponentName) error {
 	for _, name := range slices.Backward(order) {
 		if err := c.step(ctx, StepStop, string(name), func() error {
-			return c.supervisor.Stop(ctx, name)
+			return c.processes.Stop(ctx, name)
 		}); err != nil {
 			return err
 		}
@@ -592,7 +603,7 @@ func (c *Cluster) ResetData(ctx context.Context) error {
 	}
 	var running []string
 	for _, name := range order {
-		st, err := c.supervisor.State(ctx, name)
+		st, err := c.processes.State(ctx, name)
 		if err != nil {
 			return fmt.Errorf("state of %s: %w", name, err)
 		}
@@ -605,7 +616,7 @@ func (c *Cluster) ResetData(ctx context.Context) error {
 	}
 	for _, name := range order {
 		if err := c.step(ctx, StepResetData, string(name), func() error {
-			return c.supervisor.ResetData(ctx, name)
+			return c.data.ResetData(ctx, name)
 		}); err != nil {
 			return err
 		}

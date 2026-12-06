@@ -150,14 +150,14 @@ type BuildSource struct {
 	// Resolved はビルドする参照先。
 	Resolved ResolvedSource
 	// Dir は、ビルドを行うディレクトリ（ビルドを行うマシンの中の絶対パス）。Resolved のファイルを
-	// SourceRepository.Fetch で取り出したディレクトリか、作業ツリーを使うときは Resolved.WorkTree。
+	// SourceFetcher.Fetch で取り出したディレクトリか、作業ツリーを使うときは Resolved.WorkTree。
 	Dir string
 	// GoVersion は、ビルドに使う Go の版（ParseGoVersion で Dir から読んだもの）。参照先ごとに違う。
 	GoVersion string
 }
 
 // BuildPlan は、コンポーネントを1つビルドする計画。ビルドの方法（port.Builder）が作り、
-// ComponentSupervisor が Command を実行して、Binary を起動に使う。
+// BuildRunner が Command を実行し、ProcessSupervisor が Binary を起動に使う。
 type BuildPlan struct {
 	// Source はビルドに使うソースコード、Target はビルドの対象（ComponentDefinition.BuildTarget）。
 	Source BuildSource

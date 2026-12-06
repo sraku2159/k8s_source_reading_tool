@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
+	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
@@ -63,7 +63,7 @@ func TestStartLaunchesControlPlaneWithDefaults(t *testing.T) {
 	}
 	h.expectAll(ctx, domain.StateRunning)
 	for _, n := range names() {
-		loaded, err := h.supervisor.LoadedSettings(ctx, n)
+		loaded, err := h.runtime.LoadedSettings(ctx, n)
 		if err != nil {
 			t.Fatalf("LoadedSettings(%q): %v", n, err)
 		}
@@ -116,7 +116,7 @@ func TestStartLaunchesControlPlaneWithDefaults(t *testing.T) {
 }
 
 // TestStartBuildsFromResolvedCommit は、要件の「設定で参照先を別のリポジトリ、ブランチ、タグ、コミットに
-// 変えて起動する」行を確かめる。SourceRepository が解決したコミットのファイルを取り出し、その参照先の
+// 変えて起動する」行を確かめる。SourceFetcher が解決したコミットのファイルを取り出し、その参照先の
 // Go の版で、そこからすべてをビルドして起動する。
 func TestStartBuildsFromResolvedCommit(t *testing.T) {
 	cases := []struct {
@@ -213,7 +213,7 @@ func TestStartKeepsRunningClusterWhenRefIsUnknown(t *testing.T) {
 
 // TestStartKeepsRunningClusterWhenBuildFails は、動いているクラスタで、別の参照先のビルドが1つ失敗したとき、
 // どのコンポーネントも前のプロセスのまま動き続け、全体図ではビルドに失敗したものだけが「失敗」になり、
-// そのあとの Stop ですべて止まることを確かめる。ビルドの失敗は、偽の supervisor そのものが起こす。
+// そのあとの Stop ですべて止まることを確かめる。ビルドの失敗は、偽の runtime そのものが起こす。
 func TestStartKeepsRunningClusterWhenBuildFails(t *testing.T) {
 	h := newHarness(t, failBuildOf("kube-scheduler", commit137))
 	ctx := testContext(t)
@@ -260,7 +260,7 @@ func TestStartStartsNothingWhenBuildFails(t *testing.T) {
 		t.Fatal("Start succeeded although kube-scheduler fails to build")
 	}
 	for _, n := range names() {
-		st, err := h.supervisor.State(ctx, n)
+		st, err := h.runtime.State(ctx, n)
 		if err != nil {
 			t.Fatalf("State(%q): %v", n, err)
 		}
@@ -318,7 +318,7 @@ func TestRebuildRestartsOnlyThatComponent(t *testing.T) {
 	h.expectAll(ctx, domain.StateRunning)
 	h.expectBuiltFrom(commit137, "1.27.1")
 
-	loaded, err := h.supervisor.LoadedSettings(ctx, kcm)
+	loaded, err := h.runtime.LoadedSettings(ctx, kcm)
 	if err != nil {
 		t.Fatalf("LoadedSettings: %v", err)
 	}
@@ -329,7 +329,7 @@ func TestRebuildRestartsOnlyThatComponent(t *testing.T) {
 		if n == kcm {
 			continue
 		}
-		loaded, err := h.supervisor.LoadedSettings(ctx, n)
+		loaded, err := h.runtime.LoadedSettings(ctx, n)
 		if err != nil {
 			t.Fatalf("LoadedSettings(%q): %v", n, err)
 		}
@@ -345,7 +345,7 @@ func TestRebuildRestartsOnlyThatComponent(t *testing.T) {
 	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
 		t.Fatalf("Start again: %v", err)
 	}
-	loaded, err = h.supervisor.LoadedSettings(ctx, kcm)
+	loaded, err = h.runtime.LoadedSettings(ctx, kcm)
 	if err != nil {
 		t.Fatalf("LoadedSettings after restart: %v", err)
 	}
@@ -384,7 +384,7 @@ func TestRebuildBuildsLocalEdits(t *testing.T) {
 		t.Errorf("Start returned %+v, want the clean working tree %q at %q with Go 1.27.1", src, h.workTree, commit137)
 	}
 	// 作業ツリーは取り出さない（etcd は依存に従ったタグを取り出す）。
-	if _, err := os.Stat(filepath.Join(h.workDir, "source", string(catalogfake.SourceKubernetes))); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(h.workDir, "source", string(sourcecatalogfake.SourceKubernetes))); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the working tree was fetched into the work directory: %v", err)
 	}
 
@@ -406,7 +406,7 @@ func TestRebuildBuildsLocalEdits(t *testing.T) {
 	if len(kcmBuilds) != 2 || kcmBuilds[1] != edited {
 		t.Errorf("%q was built from %q, want the edited source last", kcm, kcmBuilds)
 	}
-	built, _ := h.supervisor.BuiltFrom(kcm)
+	built, _ := h.runtime.BuiltFrom(kcm)
 	if built.Dir != h.workTree || !built.Resolved.Dirty || built.Resolved.Commit != commit137 {
 		t.Errorf("%q was built from %+v, want the dirty working tree %q at %q", kcm, built, h.workTree, commit137)
 	}
@@ -450,7 +450,7 @@ func startSteps(events []usecase.ProgressEvent) int {
 // 手元のソースコードにビルドが失敗する変更を入れて kube-controller-manager をビルドし直すと、ビルドのあいだ
 // 全体図は「ビルド中」になり、失敗したら「失敗」になる。前のプロセスは止めずに動き続け（再起動しない）、
 // 変えた設定値も覚えない。直してから起動し直すと、前に成功したときの設定値で起動する。
-// ビルドの失敗は、偽の supervisor そのものが起こす。
+// ビルドの失敗は、偽の runtime そのものが起こす。
 func TestRebuildFailureKeepsProcessAndSettings(t *testing.T) {
 	h := newHarness(t, failBuildWhenBroken(kcm))
 	ctx := testContext(t)
@@ -462,7 +462,7 @@ func TestRebuildFailureKeepsProcessAndSettings(t *testing.T) {
 	if _, err := h.cluster.Rebuild(ctx, kcm, working); err != nil {
 		t.Fatalf("Rebuild with %v: %v", working.Flags, err)
 	}
-	before, err := h.supervisor.LoadedSettings(ctx, kcm)
+	before, err := h.runtime.LoadedSettings(ctx, kcm)
 	if err != nil {
 		t.Fatalf("LoadedSettings: %v", err)
 	}
@@ -490,7 +490,7 @@ func TestRebuildFailureKeepsProcessAndSettings(t *testing.T) {
 		t.Errorf("processes changed state after the failed rebuild: %v", got)
 	}
 	h.expectAll(ctx, domain.StateRunning)
-	loaded, err := h.supervisor.LoadedSettings(ctx, kcm)
+	loaded, err := h.runtime.LoadedSettings(ctx, kcm)
 	if err != nil {
 		t.Fatalf("LoadedSettings: %v", err)
 	}
@@ -525,7 +525,7 @@ func TestRebuildFailureKeepsProcessAndSettings(t *testing.T) {
 			t.Errorf("status of %q = %+v, want a running process and the reason of the failure", kcm, s)
 		}
 	}
-	failed, err := h.supervisor.LastBuild(ctx, kcm)
+	failed, err := h.runtime.LastBuild(ctx, kcm)
 	if err != nil || failed.Phase != domain.BuildFailed {
 		t.Errorf("LastBuild = %+v, %v, want a failed build", failed, err)
 	}
@@ -540,7 +540,7 @@ func TestRebuildFailureKeepsProcessAndSettings(t *testing.T) {
 	if _, err := h.start(ctx, spec); err != nil {
 		t.Fatalf("Start after the fix: %v", err)
 	}
-	loaded, err = h.supervisor.LoadedSettings(ctx, kcm)
+	loaded, err = h.runtime.LoadedSettings(ctx, kcm)
 	if err != nil {
 		t.Fatalf("LoadedSettings: %v", err)
 	}
@@ -565,7 +565,7 @@ func TestStopResetDataAndStart(t *testing.T) {
 		t.Errorf("ResetData while running: got %v, want ErrNotReady", err)
 	}
 	for _, n := range names() {
-		if got := h.supervisor.DataResets(n); got != 0 {
+		if got := h.runtime.DataResets(n); got != 0 {
 			t.Errorf("data of %q was reset %d times while running", n, got)
 		}
 	}
@@ -593,7 +593,7 @@ func TestStopResetDataAndStart(t *testing.T) {
 		t.Fatalf("ResetData: %v", err)
 	}
 	for _, n := range names() {
-		if got := h.supervisor.DataResets(n); got != 1 {
+		if got := h.runtime.DataResets(n); got != 1 {
 			t.Errorf("data of %q was reset %d times, want 1", n, got)
 		}
 	}

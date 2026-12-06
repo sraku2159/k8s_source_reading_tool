@@ -125,11 +125,11 @@ func (c *Cluster) Status(ctx context.Context) ([]ComponentStateEvent, error) {
 	now := time.Now()
 	out := make([]ComponentStateEvent, 0, len(order))
 	for _, name := range order {
-		state, err := c.supervisor.State(ctx, name)
+		state, err := c.processes.State(ctx, name)
 		if err != nil {
 			return nil, fmt.Errorf("state of %s: %w", name, err)
 		}
-		build, err := c.supervisor.LastBuild(ctx, name)
+		build, err := c.builds.LastBuild(ctx, name)
 		if err != nil {
 			return nil, fmt.Errorf("last build of %s: %w", name, err)
 		}
@@ -138,15 +138,15 @@ func (c *Cluster) Status(ctx context.Context) ([]ComponentStateEvent, error) {
 	return out, nil
 }
 
-// RelayStates は、ComponentSupervisor の状態の変化を、domain.UIEventComponentState のイベントとして
+// RelayStates は、ProcessSupervisor の状態の変化を、domain.UIEventComponentState のイベントとして
 // UI に配信し始める。プロセスの状態だけでなく、ビルドの状態の変化も、全体図に出す状態（domain.DisplayState）に
 // して流す。購読を済ませてから戻るので、戻ったあとに起きた変化は取りこぼさない。
-// ctx が終わるまで配信を続ける。配信に失敗しても、続く変化の配信は続ける。ctx が終わったら、ComponentSupervisor が
+// ctx が終わるまで配信を続ける。配信に失敗しても、続く変化の配信は続ける。ctx が終わったら、ProcessSupervisor が
 // 購読を閉じるのを待って、返すチャネルに最初の配信のエラー（なければ nil）を1つ送って閉じる。ctx が終わったあとの
 // 配信の失敗は数えない。配信には ctx をそのまま渡すので、Publish が ctx に従って戻る限り、ctx が終わったあと
 // このゴルーチンも待ち続けずに終わる。
 func (c *Cluster) RelayStates(ctx context.Context) (<-chan error, error) {
-	changes, err := c.supervisor.States(ctx)
+	changes, err := c.processes.States(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("subscribe component states: %w", err)
 	}

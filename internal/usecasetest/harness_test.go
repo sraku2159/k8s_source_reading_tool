@@ -15,10 +15,11 @@ import (
 
 	builderfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/fake"
 	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
-	supervisorfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentsupervisor/fake"
+	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
 	dependencyfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/dependencyreader/fake"
 	publisherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/fake"
-	repositoryfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcerepository/fake"
+	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
+	fetcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -33,7 +34,7 @@ const (
 	commitFork = "c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff"
 
 	// etcd のリポジトリ。v1.36.0 とフォークは依存の情報で etcd 3.6.8 を、v1.37.0（master）は 3.6.9 を指す。
-	etcdRepo      = catalogfake.EtcdLocation
+	etcdRepo      = sourcecatalogfake.EtcdLocation
 	commitEtcd368 = "e368e368e368e368e368e368e368e368e368e368"
 	commitEtcd369 = "e369e369e369e369e369e369e369e369e369e369"
 	commitEtcd370 = "e370e370e370e370e370e370e370e370e370e370"
@@ -67,11 +68,11 @@ func names() []domain.ComponentName {
 
 // repositories は、SourceSpec.Location ごとに偽のリポジトリを振り分ける。
 // 偽のリポジトリは1つのリモートと1つの作業ツリーしか知らないので、別のリポジトリへの切り替えをこれで模す。
-type repositories map[string]port.SourceRepository
+type repositories map[string]port.SourceFetcher
 
-var _ port.SourceRepository = repositories(nil)
+var _ port.SourceFetcher = repositories(nil)
 
-func (r repositories) pick(location string) (port.SourceRepository, error) {
+func (r repositories) pick(location string) (port.SourceFetcher, error) {
 	repo, ok := r[location]
 	if !ok {
 		return nil, fmt.Errorf("repository %q: %w", location, domain.ErrNotFound)
@@ -95,30 +96,6 @@ func (r repositories) Fetch(ctx context.Context, src domain.ResolvedSource, dest
 	return repo.Fetch(ctx, src, destination)
 }
 
-func (r repositories) ReadFile(ctx context.Context, src domain.ResolvedSource, path string) ([]byte, error) {
-	repo, err := r.pick(src.Spec.Location)
-	if err != nil {
-		return nil, err
-	}
-	return repo.ReadFile(ctx, src, path)
-}
-
-func (r repositories) Permalink(src domain.ResolvedSource, path string, line int) (string, error) {
-	repo, err := r.pick(src.Spec.Location)
-	if err != nil {
-		return "", err
-	}
-	return repo.Permalink(src, path, line)
-}
-
-func (r repositories) LineHistory(ctx context.Context, src domain.ResolvedSource, path string, line int) ([]domain.Commit, error) {
-	repo, err := r.pick(src.Spec.Location)
-	if err != nil {
-		return nil, err
-	}
-	return repo.LineHistory(ctx, src, path, line)
-}
-
 // newRepositories は、Kubernetes の上流（v1.36.0 と v1.37.0）、フォーク、上流の手元の作業ツリー（workTree）と、
 // etcd のリポジトリ（v3.6.8、v3.6.9、v3.7.0）とその手元の作業ツリー（etcdWorkTree、v3.6.9）を用意する。
 // Kubernetes の上流は Go の版を .go-version に、フォークは go.mod だけに書く。Kubernetes の各参照先は、
@@ -137,13 +114,13 @@ func newRepositories(t *testing.T, workTree, etcdWorkTree string) repositories {
 		}
 		return f
 	}
-	up := repositoryfake.New(upstream, upstream)
+	up := fetcherfake.New(upstream, upstream)
 	up.Commit(domain.Commit{Hash: commit136, Subject: "Release v1.36.0"}, files("v1.36.0", "1.26.2", "3.6.8"), "v1.36.0")
 	up.Commit(domain.Commit{Hash: commit137, Subject: "Release v1.37.0"}, files("v1.37.0", "1.27.1", "3.6.9"), "v1.37.0", "release-1.37", "master")
 	if err := up.CheckoutWorkTree(workTree, "master"); err != nil {
 		t.Fatalf("CheckoutWorkTree: %v", err)
 	}
-	fk := repositoryfake.New(fork, fork)
+	fk := fetcherfake.New(fork, fork)
 	forkFiles := files("v1.37.0-fork", "", "3.6.8")
 	forkFiles["go.mod"] = "module k8s.io/kubernetes\n\ngo 1.27.0\n"
 	fk.Commit(domain.Commit{Hash: commitFork, Subject: "Add a log line"}, forkFiles, "my-branch")
@@ -156,7 +133,7 @@ func newRepositories(t *testing.T, workTree, etcdWorkTree string) repositories {
 			etcdSource:    "package etcdmain\n\nfunc Main() {\n}\n",
 		}
 	}
-	et := repositoryfake.New(etcdRepo, etcdRepo)
+	et := fetcherfake.New(etcdRepo, etcdRepo)
 	et.Commit(domain.Commit{Hash: commitEtcd368, Subject: "Release v3.6.8"}, etcdFiles("v3.6.8", "1.24.13"), "v3.6.8")
 	et.Commit(domain.Commit{Hash: commitEtcd369, Subject: "Release v3.6.9"}, etcdFiles("v3.6.9", "1.24.13"), "v3.6.9", "release-3.6")
 	et.Commit(domain.Commit{Hash: commitEtcd370, Subject: "Release v3.7.0"}, etcdFiles("v3.7.0", "1.25.4"), "v3.7.0", "main")
@@ -166,10 +143,10 @@ func newRepositories(t *testing.T, workTree, etcdWorkTree string) repositories {
 	return repositories{upstream: up, fork: fk, workTree: up, etcdRepo: et, etcdWorkTree: et}
 }
 
-// observedSupervisor は偽の supervisor を包み、ビルドに渡ったソースコードの中身と計画を記録する。
-// ビルドの成否と状態は、包んだ偽の supervisor がそのまま決める。
-type observedSupervisor struct {
-	*supervisorfake.Supervisor
+// observedBuilds は偽の BuildRunner を包み、ビルドに渡ったソースコードの中身と計画を記録する。
+// ビルドの成否と状態は、包んだ偽の BuildRunner がそのまま決める。
+type observedBuilds struct {
+	port.BuildRunner
 
 	mu sync.Mutex
 	// seen は、コンポーネントごとに、ビルドのたびに plan.Source.Dir の sourceFile を読んだ中身。
@@ -178,53 +155,53 @@ type observedSupervisor struct {
 	plans map[domain.ComponentName][]domain.BuildPlan
 }
 
-func (s *observedSupervisor) Build(ctx context.Context, name domain.ComponentName, plan domain.BuildPlan, settings domain.Settings) error {
+func (s *observedBuilds) Build(ctx context.Context, name domain.ComponentName, plan domain.BuildPlan, settings domain.Settings) error {
 	content, err := os.ReadFile(filepath.Join(plan.Source.Dir, filepath.FromSlash(sourceFile(name))))
 	if err != nil {
-		return fmt.Errorf("observed supervisor: read the source: %w", err)
+		return fmt.Errorf("observed builds: read the source: %w", err)
 	}
 	s.mu.Lock()
 	s.seen[name] = append(s.seen[name], string(content))
 	s.plans[name] = append(s.plans[name], plan)
 	s.mu.Unlock()
-	if err := s.Supervisor.Build(ctx, name, plan, settings); err != nil {
+	if err := s.BuildRunner.Build(ctx, name, plan, settings); err != nil {
 		return err
 	}
 	// 本物の実装と同じく、ビルドに成功したら計画のバイナリを置く（Cluster は、残っていればビルドを省く）。
 	if err := os.MkdirAll(filepath.Dir(plan.Binary), 0o755); err != nil {
-		return fmt.Errorf("observed supervisor: %w", err)
+		return fmt.Errorf("observed builds: %w", err)
 	}
 	return os.WriteFile(plan.Binary, []byte("binary of "+name), 0o755)
 }
 
 // planList は、name のビルドに渡った計画を、渡った順に返す。
-func (s *observedSupervisor) planList(name domain.ComponentName) []domain.BuildPlan {
+func (s *observedBuilds) planList(name domain.ComponentName) []domain.BuildPlan {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]domain.BuildPlan(nil), s.plans[name]...)
 }
 
-// buildCount は、name のビルドが Supervisor に渡った回数を返す。
-func (s *observedSupervisor) buildCount(name domain.ComponentName) int {
+// buildCount は、name のビルドが BuildRunner に渡った回数を返す。
+func (s *observedBuilds) buildCount(name domain.ComponentName) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.plans[name])
 }
 
-func (s *observedSupervisor) builds(name domain.ComponentName) []string {
+func (s *observedBuilds) builds(name domain.ComponentName) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.seen[name]...)
 }
 
 type harness struct {
-	t          *testing.T
-	cluster    *usecase.Cluster
-	supervisor *supervisorfake.Supervisor
-	observed   *observedSupervisor
-	events     *publisherfake.Publisher
-	workDir    string
-	workTree   string
+	t        *testing.T
+	cluster  *usecase.Cluster
+	runtime  *runtimefake.Runtime
+	observed *observedBuilds
+	events   *publisherfake.Publisher
+	workDir  string
+	workTree string
 	// etcdWorkTree は、etcd のリポジトリの手元の作業ツリー（v3.6.9）。
 	etcdWorkTree string
 	repos        repositories
@@ -233,7 +210,7 @@ type harness struct {
 // checkoutEtcd は、etcd の手元の作業ツリーを ref に切り替える。
 func (h *harness) checkoutEtcd(ref string) {
 	h.t.Helper()
-	if err := h.repos[etcdRepo].(*repositoryfake.Repository).CheckoutWorkTree(h.etcdWorkTree, ref); err != nil {
+	if err := h.repos[etcdRepo].(*fetcherfake.Repository).CheckoutWorkTree(h.etcdWorkTree, ref); err != nil {
 		h.t.Fatalf("checkout etcd %s: %v", ref, err)
 	}
 }
@@ -241,7 +218,7 @@ func (h *harness) checkoutEtcd(ref string) {
 type setup struct {
 	// broken は、どの参照先でもビルドに失敗させるコンポーネント。
 	broken domain.ComponentName
-	// failWhen は、コンポーネントごとに、偽の supervisor がビルドを失敗させる条件。
+	// failWhen は、コンポーネントごとに、偽の runtime がビルドを失敗させる条件。
 	failWhen map[domain.ComponentName]func(domain.BuildSource) bool
 }
 
@@ -280,31 +257,38 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	for _, o := range opts {
 		o(&s)
 	}
-	catalog, err := catalogfake.New(catalogfake.ControlPlaneSources(), controlPlane...)
+	catalog, err := catalogfake.New(controlPlane...)
 	if err != nil {
 		t.Fatalf("catalog: %v", err)
 	}
-	var components []supervisorfake.Component
+	sources, err := sourcecatalogfake.New(sourcecatalogfake.ControlPlaneSources()...)
+	if err != nil {
+		t.Fatalf("source catalog: %v", err)
+	}
+	var components []runtimefake.Component
 	for _, n := range names() {
-		components = append(components, supervisorfake.Component{Name: n, BuildFails: n == s.broken, FailWhen: s.failWhen[n]})
+		components = append(components, runtimefake.Component{Name: n, BuildFails: n == s.broken, FailWhen: s.failWhen[n]})
 	}
 	h := &harness{
 		t:            t,
-		supervisor:   supervisorfake.New(components...),
+		runtime:      runtimefake.New(components...),
 		events:       publisherfake.New(),
 		workDir:      t.TempDir(),
 		workTree:     t.TempDir(),
 		etcdWorkTree: t.TempDir(),
 	}
-	h.observed = &observedSupervisor{Supervisor: h.supervisor, seen: map[domain.ComponentName][]string{}, plans: map[domain.ComponentName][]domain.BuildPlan{}}
+	h.observed = &observedBuilds{BuildRunner: h.runtime, seen: map[domain.ComponentName][]string{}, plans: map[domain.ComponentName][]domain.BuildPlan{}}
 	h.repos = newRepositories(t, h.workTree, h.etcdWorkTree)
 	h.cluster, err = usecase.NewCluster(usecase.ClusterConfig{
-		Source:            h.repos,
+		Fetcher:           h.repos,
 		Catalog:           catalog,
-		Supervisor:        h.observed,
+		SourceCatalog:     sources,
+		Builds:            h.observed,
+		Processes:         h.runtime,
+		Data:              h.runtime,
 		Events:            h.events,
 		Builders:          map[string]port.Builder{catalogfake.Builder: builderfake.Builder{}},
-		DependencyReaders: map[string]port.DependencyReader{catalogfake.DependencyReader: dependencyfake.Reader{}},
+		DependencyReaders: map[string]port.DependencyReader{sourcecatalogfake.DependencyReader: dependencyfake.Reader{}},
 		WorkDir:           h.workDir,
 	})
 	if err != nil {
@@ -316,11 +300,11 @@ func newHarness(t *testing.T, opts ...option) *harness {
 // start は、kubernetes のソースの参照先に spec を指定して Start を呼び、kubernetes のソースを返す。
 // etcd のソースは定義の既定（依存に従う）にする。
 func (h *harness) start(ctx context.Context, spec domain.SourceSpec) (domain.BuildSource, error) {
-	sources, err := h.cluster.Start(ctx, map[domain.SourceName]domain.SourceSpec{catalogfake.SourceKubernetes: spec})
+	sources, err := h.cluster.Start(ctx, map[domain.SourceName]domain.SourceSpec{sourcecatalogfake.SourceKubernetes: spec})
 	if err != nil {
 		return domain.BuildSource{}, err
 	}
-	return h.source(sources, catalogfake.SourceKubernetes).Build, nil
+	return h.source(sources, sourcecatalogfake.SourceKubernetes).Build, nil
 }
 
 // source は、sources から name のソースを返す。なければテストを止める。
@@ -386,13 +370,13 @@ func (h *harness) subscribe(ctx context.Context) *watch {
 	h.t.Helper()
 	w := &watch{initial: map[domain.ComponentName]domain.ComponentState{}}
 	for _, n := range names() {
-		st, err := h.supervisor.State(ctx, n)
+		st, err := h.runtime.State(ctx, n)
 		if err != nil {
 			h.t.Fatalf("State(%q): %v", n, err)
 		}
 		w.initial[n] = st
 	}
-	ch, err := h.supervisor.States(ctx)
+	ch, err := h.runtime.States(ctx)
 	if err != nil {
 		h.t.Fatalf("States: %v", err)
 	}
@@ -519,7 +503,7 @@ func (h *harness) waitDisplayed(want map[domain.ComponentName]domain.ComponentSt
 func (h *harness) expectAll(ctx context.Context, want domain.ComponentState) {
 	h.t.Helper()
 	for _, n := range names() {
-		got, err := h.supervisor.State(ctx, n)
+		got, err := h.runtime.State(ctx, n)
 		if err != nil {
 			h.t.Fatalf("State(%q): %v", n, err)
 		}
@@ -533,12 +517,12 @@ func (h *harness) expectAll(ctx context.Context, want domain.ComponentState) {
 // <WorkDir>/source/kubernetes/<commit> に取り出したものから goVersion の Go でビルドされたことを確かめる。
 func (h *harness) expectBuiltFrom(commit, goVersion string) {
 	h.t.Helper()
-	wantDir := filepath.Join(h.workDir, "source", string(catalogfake.SourceKubernetes), commit)
+	wantDir := filepath.Join(h.workDir, "source", string(sourcecatalogfake.SourceKubernetes), commit)
 	for _, n := range names() {
 		if n == etcd {
 			continue
 		}
-		src, ok := h.supervisor.BuiltFrom(n)
+		src, ok := h.runtime.BuiltFrom(n)
 		if !ok {
 			h.t.Errorf("%q was not built", n)
 			continue
@@ -554,11 +538,11 @@ func (h *harness) expectBuiltFrom(commit, goVersion string) {
 // goVersion の Go でビルドされたことを確かめる。
 func (h *harness) expectEtcdBuiltFrom(commit, goVersion string) {
 	h.t.Helper()
-	src, ok := h.supervisor.BuiltFrom(etcd)
+	src, ok := h.runtime.BuiltFrom(etcd)
 	if !ok {
 		h.t.Fatal("etcd was not built")
 	}
-	wantDir := filepath.Join(h.workDir, "source", string(catalogfake.SourceEtcd), commit)
+	wantDir := filepath.Join(h.workDir, "source", string(sourcecatalogfake.SourceEtcd), commit)
 	if src.Resolved.Commit != commit || src.Dir != wantDir || src.GoVersion != goVersion {
 		h.t.Errorf("etcd was built from commit %q in %q with Go %q, want %q in %q with Go %q",
 			src.Resolved.Commit, src.Dir, src.GoVersion, commit, wantDir, goVersion)
