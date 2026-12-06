@@ -18,10 +18,10 @@
 | `cmd/evaluate` | 訳文を確かめて集計する。`-compare` で2つの訳文の違いを数え、`-glossary` で別の用語集を使う |
 | `argos/translate.py` | Argos Translate（オフラインの翻訳モデル）で訳す |
 | `prompt/system.md` | `claude -p` に渡す指示文の雛形。`{{GLOSSARY}}` に用語集が入る |
-| `scripts/` | `--help` の取得、Argos の実行、呼び出しごとの記録の集計、用語集の語ごとの訳され方の集計（`term_usage.py`）、一部を訳し直した訳文の全件への差し替え（`merge_translations.py`）、隔離の確かめの出力の整理（`sanitize_probe.py`） |
+| `scripts/` | `--help` の取得、Argos の実行、呼び出しごとの記録の集計、用語集の語ごとの訳され方の集計（`term_usage.py`）、一部を訳し直した訳文の全件への差し替え（`merge_translations.py`）、訳し直す前と後の語の比較（`term_diff.py`）、隔離の確かめの出力の整理（`sanitize_probe.py`） |
 | `results/` | 訳文（`translations.json`）、計測した値（`run.json`）、確かめの集計（`eval.json`）、読んで判定した結果（`review.tsv`） |
 | `results/claude-*/input-reconstructed/` | 訳したときに渡した指示文と入力を、作業の履歴から作り直したもの（訳したときは記録していなかった） |
-| `results/claude-sonnet-glossary44/` | 44 語の用語集で、Sonnet でぶれた4語を含む 21 件（`ids.txt`）だけを訳し直した結果と、全件に差し替えた訳文（`merged-translations.json`）と、その確かめの集計（`merged-eval.json`） |
+| `results/claude-sonnet-glossary44/` | 44 語の用語集で、Sonnet でぶれた4語を含む 21 件（`ids.txt`）だけを訳し直した結果と、全件に差し替えた訳文（`merged-translations.json`）と、その確かめの集計（`merged-eval.json`）、訳し直す前と後の語の比較（`term-diff.jsonl`） |
 | `results/claude-haiku-pilot/` | 最初に2件だけ訳した試し |
 | `results/argos-placeholder/repeats/` | 同じ入力で Argos をくり返し訳した結果と、読んで判定したときの訳文 |
 | `results/isolation/` | `claude -p` の隔離の確かめの出力 |
@@ -71,6 +71,8 @@
    go run ./cmd/evaluate -glossary <37 語の TSV> -set results/claude-haiku/translations.json
    # あとから足した語が、説明文ごとにどう訳されたかを数える
    python3 -I scripts/term_usage.py results/claude-sonnet/translations.json '(?i)\bsigners?\b'
+   # 訳し直す前と後で、説明文ごとにカタカナと漢字の語の集合を比べる
+   python3 -I scripts/term_diff.py results/claude-sonnet/translations.json results/claude-sonnet-glossary44/translations.json results/units.json > results/claude-sonnet-glossary44/term-diff.jsonl
    ```
 
    規則（`verbatim/`）や用語集（`glossary/glossary.tsv`）を変えたら、`go run ./cmd/extract` で `results/units.json` を作り直してから確かめる。

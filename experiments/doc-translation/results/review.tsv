@@ -100,3 +100,9 @@ claude-sonnet-merged	watch	ぶれなし	4 件とも watch
 # 差し替えた全件の mixedWords の候補 22 語は、英語のまま残した説明文をすべて読んだ。どれも値や書式の名前（"legacy"、resource[.group]#size、group/resource#servers）、
 # 固有の名前（Coordinated Leader Election、JSON Web Key Set、JSON Web Token、ID Token、OpenID Connect、OpenID Discovery、Horizontal Pod Autoscaler）、
 # リソースの種類（Service、Secret、Node）、値の一覧の中の語（lease、external、Batch、Node）、ヘッダーの値（Connection: close）で、ぶれではないと判定した。
+# 訳し直す前と後の訳文で、説明文ごとにカタカナと漢字の語の集合を比べた結果（scripts/term_diff.py、results/claude-sonnet-glossary44/term-diff.jsonl。21 件のうち 20 件で違いがあった）。
+# 訳した説明文どうしで訳語が違う形のぶれは、用語集の確かめと mixedWords では見つけられないので、この差を読んで判定した。列: 方法	id	語	判定	内訳
+claude-sonnet-merged	8845c1237244 ほか 2 件	listen	ぶれ	訳し直しで「待ち受けている」が「リッスンしている」に変わった。全件では「リッスン」2 件（8fa49413dfb3、8845c1237244）、「待ち受け」1 件（cdfa10a6ca6d）。1回目の訳は「待ち受け」2 件、「リッスン」1 件で、やはりぶれていた
+claude-sonnet-glossary44	d26002dcc5a1	maintains	ぶれなし	「維持」が「管理」に変わった。maintain を含む説明文はこの 1 件だけなので、説明文どうしのぶれではない。どちらも意味は通る
+claude-sonnet-glossary44	ae3b665da0eb、c444e7e5f9e2、b2e5f389d4bd、5ce23f5fc4a1 ほか 7 件、17dec46baa62、69a635844926、d579be022ee3	（用語集の語）	ぶれなし	増えた語、消えた語は、用語集どおりに訳し直した語（Master、アグリゲーター、リコンサイラー、署名者。Master は英字なので差に出ない）と、その複合語（エンドポイントリコンサイラー、認可情報）
+claude-sonnet-glossary44	ae3b665da0eb、c444e7e5f9e2、46e81c678f7e、f0fc4dda5bfb、9a16616c9c19、17dec46baa62、a7e14206fc44	（言い回し）	ぶれなし	外部向け／外部公開用、指定／使用、前提／想定（is expected that）、失う／降りる、長くする／増やす、際／場合などの言い回しの違い。用語ではない

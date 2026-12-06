@@ -225,7 +225,7 @@ GitHub から website のファイルや履歴を読むには、設定で渡す 
   5. 用語集の外のぶれの候補を挙げて読み、ぶれていた語を用語集に足して数え直した（[実機で使った確かめ](#実機で使った確かめ)）。
   6. Sonnet でぶれた4語（signer、master、reconciler、aggregator）を含む 21 件（3,998 文字）だけを、44 語の用語集を入れた指示文で Sonnet に訳し直し、全件の訳文に差し替えて確かめた（[claude-sonnet-glossary44](../../experiments/doc-translation/results/claude-sonnet-glossary44/run.json)）。Haiku の5語のうち、aggregator と reconciler はこの4語に入る。Haiku は訳し直していない。
 - 入力の違いと再現性:
-  - 原文のまま残す語の規則と用語集は、訳文の誤検出を見ながら途中で直した（点でつないだ識別子を足す、証明書の訳語に「認証局」を足す、大文字の略語に `_` を含める、複数形の s を語に含めない）。用語集は指示文に埋め込むので、keep の一覧だけでなく指示文も実行ごとに違う。確かめと集計は、どの案も最後の規則で行った。
+  - 原文のまま残す語の規則と用語集は、訳文の誤検出を見ながら途中で直した（点でつないだ識別子を足す、証明書の訳語に「認証局」を足す、大文字の略語に `_` を含める、複数形の s を語に含めない）。原文のまま残す語は、説明文ごとに一覧にして入力の `keep` として渡す（以下、keep と書く）。用語集は指示文に埋め込むので、keep の一覧だけでなく指示文も実行ごとに違う。確かめと集計は、どの案も最後の規則で行った。
 
     | 実行 | keep の規則 | 指示文の用語集 | 最後の規則と keep が違う件数 |
     | --- | --- | --- | --- |
@@ -251,10 +251,12 @@ GitHub から website のファイルや履歴を読むには、設定で渡す 
   - Haiku は出力のトークンの 70% を思考に使い、いくつかの呼び出しでは StructuredOutput を出し直していた（ターン数が3や5）。そのため Sonnet より時間がかかった。
   - Sonnet の 21 件の訳し直し:
     - 1回の呼び出しで、やり直しなしで 21 件が返った。
-    - 4語のぶれはなくなった。全件に差し替えると、signer は 9 件とも「署名者」、master は 5 件とも Master、reconciler は 3 件とも「リコンサイラー」、aggregator は 4 件とも「アグリゲーター」になった（残りの master の1件は `master-count` の中の語で誤検出）。用語集に足したほかの3語も、job は 2 件とも Job、watch は 4 件とも watch でぶれていない。
+    - 用語集に足した4語のぶれはなくなった。全件に差し替えると、signer は 9 件とも「署名者」、master は 5 件とも Master、reconciler は 3 件とも「リコンサイラー」、aggregator は 4 件とも「アグリゲーター」になった（残りの master の1件は `master-count` の中の語で誤検出）。用語集に足したほかの3語も、job は 2 件とも Job、watch は 4 件とも watch でぶれていない。
     - apiserver は、訳し直した1件（`--kubernetes-service-node-port`）でも英語のまま残り、用語集の「APIサーバー」に従わなかった。ほかの 19 件も英語のままなので、20 件ともそろっていて、ぶれではない。モデルは指示文の決まり2（コードの識別子は原文のまま）を当てたと見ている（推測）。
     - 原文のまま残す語の崩れ、改行の違いは出なかった。機械的な確かめで問題とされた4件は、`master-count` の中の master、`api-server` の中の server（2件）、上の apiserver で、新しく出た問題はない。
-    - 全件に差し替えた訳文で、用語集の外のぶれの候補は 22 語になり、すべてを読んだ。どれも値や書式の名前（`"legacy"`、`resource[.group]#size`）、固有の名前（Coordinated Leader Election、JSON Web Key Set、OpenID Connect）、リソースの種類（Service、Secret、Node）、ヘッダーの値（`Connection: close`）で、ぶれはなかった（[review.tsv](../../experiments/doc-translation/results/review.tsv) の 5.）。
+    - 全件に差し替えた訳文で、用語集の外のぶれの候補（`mixedWords`）は 22 語になり、すべてを読んだ。どれも値や書式の名前（`"legacy"`、`resource[.group]#size`）、固有の名前（Coordinated Leader Election、JSON Web Key Set、OpenID Connect）、リソースの種類（Service、Secret、Node）、ヘッダーの値（`Connection: close`）で、この確かめで見つかるぶれはなかった（[review.tsv](../../experiments/doc-translation/results/review.tsv) の 5.）。
+    - 一方で、訳した説明文どうしで訳語が違う形のぶれは残った。listen は、全件で「リッスン」2 件（`--bind-address`、`--service-account-signing-endpoint`）、「待ち受け」1 件（`--shutdown-send-retry-after`）に分かれている。`--service-account-signing-endpoint` は1回目の訳では「待ち受けている」で、signer のために訳し直したときに「リッスン」に変わり、多い側が入れ替わった（1回目も「待ち受け」2 件、「リッスン」1 件でぶれていた）。この形のぶれは、用語集の確かめにも `mixedWords` にも `term_usage.py` にも出ない。
+    - 説明文を丸ごと訳し直すと、直したい語のほかの訳もずれる。訳し直す前と後の訳文を、説明文ごとにカタカナと漢字の語の集合で比べた（[term_diff.py](../../experiments/doc-translation/scripts/term_diff.py)、[term-diff.jsonl](../../experiments/doc-translation/results/claude-sonnet-glossary44/term-diff.jsonl)）。21 件のうち 20 件で語が変わり、listen の変化（「待」「受」が消え、「リッスン」が増えた）はこの比較で見つかった。ほかの変化は、用語集どおりに訳し直した語とその複合語（エンドポイントリコンサイラー、認可情報）と、言い回しの違い（指定と使用、前提と想定、維持と管理など）だった。maintains は「維持」から「管理」に変わったが、maintain を含む説明文はこの1件だけなので、説明文どうしのぶれではない（[review.tsv](../../experiments/doc-translation/results/review.tsv) の 5.）。
     - 21 件を読むと、直す必要のあるものはなく、軽微なものが2つあった。`--kubeconfig` の「the master flag」を「Master フラグ」と、用語集の Master をフラグの名前にまで当てたもの（1件）と、括弧を半角の `(` で書いたもの（括弧のある5件すべて。1回目の訳ではこの5件は全角の `（`）である。括弧の書き方は用語ではないが、1回目の全件の訳文でも全角と半角が混ざっており（全角を含むもの 31 件、半角だけのもの 24 件。半角には原文のまま残す語の中の括弧も含む）、表示の見た目がそろわない。
 - 計測した値（282 件を1回訳したとき。時間は claude の出力の `duration_ms` と、プログラムで測った全体の時間。メモリは claude のプロセスの最大の常駐メモリを getrusage で測った。トークン数と費用は claude の出力の `usage` と `total_cost_usd`）:
 
@@ -286,18 +288,32 @@ GitHub から website のファイルや履歴を読むには、設定で渡す 
   | `total_cost_usd`（一覧の単価での見積もり） | $0.063 |
   | 全件に差し替えたときの、原文のまま残す語の崩れ | 0 語 |
   | 全件に差し替えたときの、44 語の用語集で問題なしとされた件数（282 件のうち） | 254 件（問題とされた 28 件のうち 20 件は apiserver を英語のまま残したもの） |
-  | 全件に差し替えたときの、用語集の外でぶれた語 | 0 語 |
+  | 全件に差し替えたときの、`mixedWords` の候補のうちぶれだった語 | 0 語（候補 22 語） |
+  | 全件に差し替えたときの、訳した説明文どうしで訳語が違う語（見つかったもの） | 1 語（listen） |
+  | 訳し直す前と後で、カタカナと漢字の語が変わった件数 | 21 件のうち 20 件 |
 
   - 44 語の用語集で Sonnet の「問題なし」が Haiku より少ないのは、Sonnet が apiserver を 20 件とも英語のまま残し、あとから決めた「APIサーバー」と合わないためで、ぶれではない。
-  - 実験の全体で、`claude -p` に訳させた英語は約 118,000 文字（Haiku と Sonnet の全件、20 件の訳し直し2回、Sonnet の 21 件の訳し直し、試しの2件。試しの2件の記録は [claude-haiku-pilot](../../experiments/doc-translation/results/claude-haiku-pilot/run.json)）で、`total_cost_usd` の合計は約 $0.77 だった（隔離の確かめの短い呼び出しは1回あたり $0.001 未満）。下調べの見積もりの「1つの参照先で約 51,600 文字」を、モデルごとに1回ずつ訳した量に、21 件の訳し直しを足した量になる。
+  - 実験の全体で、`claude -p` に訳させた英語は 119,097 文字で、`total_cost_usd` の合計は約 $0.77 だった（隔離の確かめの短い呼び出しは1回あたり $0.001 未満）。文字数は各実行の `run.json` の `chars` の合計で、内訳は次のとおり。全件の 52,971 文字は、下調べの見積もりの「1つの参照先で約 51,600 文字」に近い。
+    - Haiku と Sonnet の全件: 52,971 文字ずつ、計 105,942 文字
+    - Haiku と Sonnet の 20 件の訳し直し: 4,257 文字ずつ、計 8,514 文字
+    - Sonnet の 21 件の訳し直し: 3,998 文字
+    - 試しの2件: 643 文字（[claude-haiku-pilot](../../experiments/doc-translation/results/claude-haiku-pilot/run.json)）
   - 下調べの見積もり（1つの参照先あたり、Haiku で約 $0.02、Sonnet で約 $0.42）より多いのは、Haiku の思考のトークンと、1回の呼び出しごとに足される文脈と指示文による。指示文は用語集を含めて 2,208 文字で、トークン数は記録していない。試しの2件の入力は合計 3,110 トークンで、そこから2件の説明文と Claude Code が足す分を引くと、指示文は 2,300 トークン前後になる（推定）。
   - v1.37.0 で訳文を使い回せた割合は未実施。v1.37.0 のバイナリがマシンになく、ビルドするにはマシンの中を変える必要があるため。
 - 実装と保守の手間:
   - 規約上の位置づけ: Claude Code の [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) の「Authentication and credential use」に、次の記述がある（2026-12-06 に確認）。
     - "OAuth authentication is intended exclusively for purchasers of Claude Free, Pro, Max, Ultra, Team, and Enterprise subscription plans and is designed to support ordinary use of Claude Code and other native Anthropic applications."
     - "Developers building products or services that interact with Claude's capabilities, including those using the Agent SDK, should use API key authentication through Claude Console or a supported cloud provider."
+    - "Anthropic does not permit third-party developers to offer Claude.ai login into their own applications, or to route requests through Free, Pro, Max, or Ultra plan credentials on behalf of their users. Moreover, developers may not collect, store, or intermediate Claude.ai credentials or session tokens — sign-in to a Claude account must complete through Anthropic's own flow."
+    - "Nor does it prevent an end user from signing in to the unmodified Claude Code binary with their own Claude subscription, including where a platform hosts Claude Code as described under *Can customers offer Claude Code in their products?* above."
 
-    kaidoku-dev がサブスクリプションの OAuth トークンで `claude -p` を呼ぶことが「ordinary use of Claude Code」に当たるのか、「products or services」に当たるのかは、この記述からははっきりしない。採るなら人間の判断が要る。
+    判断の材料は次のとおり。
+    - kaidoku-dev の使い方は、利用者が自分の手元で、自分のサブスクリプションでログインした、手を加えていない Claude Code（`claude -p`）を呼ぶものである。
+      - これは最後の文（end user が自分のサブスクリプションで、手を加えていない Claude Code にログインする）に近い。
+      - kaidoku-dev は、ほかの利用者の代わりに要求を中継したり、認証情報を集めたり保存したりしない。
+    - 一方で、kaidoku-dev が2つ目の文の「products or services」に当たるかは、この記述からははっきりしない。
+
+    そのため、採るなら人間の判断が要る。
   - 認証情報: kaidoku-dev を動かすマシンに Claude Code を入れ、ログインする。画面のない Linux のマシンでは、手元で `claude setup-token` を実行して1年有効の OAuth トークンを作り、`CLAUDE_CODE_OAUTH_TOKEN` として設定から渡す（[Authentication](https://code.claude.com/docs/en/authentication) の「Generate a long-lived token」）。トークンは1年で作り直す必要がある。Linux では、ログインした場合の認証情報は `~/.claude/.credentials.json`（モード 0600）に置かれる（同じページの「Credential management」）。このリポジトリの CI のレビューも同じ `CLAUDE_CODE_OAUTH_TOKEN` で動いている（[review.md](../development/review.md)）。
   - 費用: 従量課金にならないかわりに、サブスクリプションの利用枠を使う。利用枠は対話で使う Claude Code と共有になる。
   - 実行環境への依存: Claude Code の実行ファイル（このマシンで約 384 MB。`ls -L` で測った値で、results/ に記録なし）が要る。呼び出しごとに Claude Code が起動し、約 290 MB のメモリを使う。起動などにかかる時間は、呼び出しが1回だけの 20 件の訳し直しで、全体の時間と `duration_ms` の差が Haiku 448 ms、Sonnet 478 ms だった。全件の実行は呼び出しごとの経過時間を記録していなかったので、この差を出せない。
@@ -379,14 +395,14 @@ GitHub から website のファイルや履歴を読むには、設定で渡す 
 
 | 案 | 要件を満たすか | 全件の時間 | 費用（1つの参照先） | 読んだ 24 件で直す必要があった件数 | 実装と保守の手間 |
 | --- | --- | --- | --- | --- | --- |
-| `claude -p` Sonnet 5.5 | 満たす（ぶれた語を用語集に足して 21 件を訳し直したあと）。1回目は、用語集の外の4語（signer など）でぶれた。訳し直して全件に差し替えると、原文のまま残す語の崩れも用語のぶれもなかった | 85 秒（訳し直しに 26 秒） | 利用枠（一覧の単価で $0.57、訳し直しに $0.06） | 2 件（1回目の signer のぶれ。訳し直しで直った） | Claude Code とログイン（または1年有効のトークン）が要る。CLI の変更への追従。サブスクリプションの OAuth トークンを使ってよいかは、規約上はっきりしない |
+| `claude -p` Sonnet 5.5 | 機械的に見つけられる範囲では満たす（ぶれた語を用語集に足して 21 件を訳し直したあと）。1回目は、用語集の外の4語（signer など）でぶれた。訳し直して全件に差し替えると、原文のまま残す語の崩れはなく、用語集の語と `mixedWords` の候補にもぶれはなかった。訳した説明文どうしで訳語が違うぶれ（listen）は残った | 85 秒（訳し直しに 26 秒） | 利用枠（一覧の単価で $0.57、訳し直しに $0.06） | 2 件（1回目の signer のぶれ。訳し直しで直った） | Claude Code とログイン（または1年有効のトークン）が要る。CLI の変更への追従。サブスクリプションの OAuth トークンを使ってよいかは、規約上はっきりしない |
 | `claude -p` Haiku 5.5 | 今の訳文では満たさない。原文のまま残す語の崩れが1件、用語集の 37 語で1件、用語集の外の5語でぶれた。訳し直しはしていない | 192 秒 | 利用枠（一覧の単価で $0.08） | 2 件（job と apiserver のぶれ） | Sonnet と同じ |
 | Argos Translate（placeholder） | 満たさない。用語集を指定できず、用語の欠けとぶれが 100 件を超え、意味の誤りが多い | 55 秒 | 0 | 19 件 | Python と約 870 MB の依存。用語集を使えない |
 | Messages API（Claude） | 未実施。同じモデルなので、訳の質は `claude -p` と同じ見込み（推測） | 未実施 | 従量課金（Sonnet で約 $0.57 の見込み） | 未実施 | API キーを設定で渡す。従量課金 |
 | DeepL | 未実施 | 未実施 | 下調べの見積もりで約 $1.4 | 未実施 | API キーと用語集の登録 |
 | Google Cloud Translation | 未実施 | 未実施 | 下調べの見積もりで約 $1.2 | 未実施 | プロジェクト、サービスアカウント、Cloud Storage が要る |
 
-1回目の訳では、どの案も要件の「同じ英語の用語を同じ日本語に訳す」を満たさなかった。Sonnet は、ぶれた語を用語集に足して、その語を含む説明文だけを訳し直すと満たした。満たしたかどうかは、機械的な確かめ（原文のまま残す語、44 語の用語集、用語集の外のぶれの候補）と、候補をすべて読んだ判定（判定したのはエージェント）による。訳した説明文どうしで訳語が違うもの（「調整」と「リコンサイラー」のような形）は、用語集にない語では機械的に見つけられないので、この判定にも含まれない。
+1回目の訳では、どの案も要件の「同じ英語の用語を同じ日本語に訳す」を満たさなかった。Sonnet は、ぶれた語を用語集に足して、その語を含む説明文だけを訳し直すと、機械的に見つけられる範囲（44 語の用語集の語と、`mixedWords` の候補をすべて読んだ判定。判定したのはエージェント）では満たした。ただし、訳した説明文どうしで訳語が違う形のぶれは残っている。listen は「リッスン」と「待ち受け」に分かれており、このうち1件は訳し直しで「待ち受け」から「リッスン」に変わった。説明文を丸ごと訳し直すと、直したい語のほかの訳もずれることがある。この形のぶれは、用語集にない語では機械的に見つけられず、訳し直す前と後の比較（[term_diff.py](../../experiments/doc-translation/scripts/term_diff.py)）で見つかったのは訳し直した 21 件の中だけである。そのため、要件を完全に満たしたとは言えない。
 
 ### 選んだ案
 
@@ -398,7 +414,7 @@ LLM（Claude の Sonnet）で訳す方法を選ぶ。
 
 理由は次のとおり。
 
-- 試した中で要件を満たしたのは、用語集を足して訳し直した Sonnet だけだった。指示文と用語集で、原文のまま残す語、Pod などを英語のまま残す決まり、文体をまとめて指定でき、admission のプラグインやコントローラーの長い一覧も崩さずに訳した。用語のぶれは、用語集に入れた語ではほぼ起きず、用語集の外の語で起きた。ぶれた語を用語集に足して訳し直すと、その語のぶれはなくなった。Argos Translate は、用語集を指定できず、Kubernetes の文脈を取り違える誤訳が多く、要件を満たさなかった。
+- 試した中で要件に最も近かったのは、用語集を足して訳し直した Sonnet だった。機械的に見つけられる範囲では満たし、残ったぶれ（listen）は用語集に足せば同じ手順で直せる見込みである（推測）。指示文と用語集で、原文のまま残す語、Pod などを英語のまま残す決まり、文体をまとめて指定でき、admission のプラグインやコントローラーの長い一覧も崩さずに訳した。用語のぶれは、用語集に入れた語ではほぼ起きず、用語集の外の語で起きた。ぶれた語を用語集に足して訳し直すと、その語のぶれはなくなったが、訳し直した説明文の中のほかの語の訳がずれることがあった。Argos Translate は、用語集を指定できず、Kubernetes の文脈を取り違える誤訳が多く、要件を満たさなかった。
 - Sonnet を既定にする。Sonnet は原文のまま残す語の崩れがなく、用語集に入れた語での問題もなく、思考に使うトークンが少ないぶん Haiku より速かった。訳すのは参照先ごとに一度で、訳文を保存して使い回すので、費用（一覧の単価で Haiku の約 7 倍、1つの参照先で約 $0.57）は参照先ごとに1回だけかかる。
 - 翻訳は要件の「周辺情報の取得元」の1つとして interface の外側に置くので、DeepL などを試せるようになったときは、実装を足して差し替えられる。
 
@@ -407,8 +423,9 @@ LLM（Claude の Sonnet）で訳す方法を選ぶ。
 - 訳したあとに、[実機で使った確かめ](#実機で使った確かめ)を全件に行う。
   - 原文のまま残す語の崩れがあれば訳し直し、それでも崩れるものは英語のまま表示して印を付ける。
   - 用語集の確かめは誤検出があるので、訳し直しの条件にはせず、記録に残す。
-- 用語集は、運用の中で育てる必要がある。最初の 37 語では、v1.36.0 の 282 件だけで、Sonnet で4語、Haiku で5語のぶれが出た。参照先やコンポーネントを増やすたびに、用語集にない語が出る。
+- 用語集は、運用の中で育てる必要がある。最初の 37 語では、v1.36.0 の 282 件だけで、Sonnet で4語、Haiku で5語のぶれが出た。参照先やコンポーネントを増やすたびに、用語集にない語が出る。ぶれが見つかるたびに、その語を用語集に足す。listen もその候補である。
 - ぶれの候補を挙げる確かめ（[mixed.go](../../experiments/doc-translation/check/mixed.go)）を本番でも使う。訳したあとに候補を挙げ、人が読んで、ぶれていた語を用語集に足し、その語を含む説明文だけを訳し直す。候補には値や固有の名前が多く混ざる（今回の訳文では 22 〜 32 語）ので、読む手間がかかる。訳した説明文どうしで訳語が違うものはこの確かめで見つけられないので、用語集に足した語は、訳され方の内訳（[term_usage.py](../../experiments/doc-translation/scripts/term_usage.py) と同じ集計）でも確かめる。
+- 訳し直すときは、新しい訳と古い訳を語ごとに比べる確かめ（[term_diff.py](../../experiments/doc-translation/scripts/term_diff.py) と同じもの）を入れる。説明文を丸ごと訳し直すと、直したい語のほかの訳もずれる（今回の listen）。消えた語と増えた語を人が読み、ほかの説明文の訳語と違うものがあれば、用語集に足して訳し直すか、古い訳を残す。
 - モデルは用語集に必ず従うわけではない。訳し直しでも、apiserver は用語集の「APIサーバー」に従わず、英語のまま残った。用語集の確かめは訳したあとにも続ける。apiserver を英語のまま残すか「APIサーバー」にするかは、用語集で決め直す（今の訳文は 20 件とも英語のままでそろっている）。
 - 用語集に入れた語でも、フラグの名前（`master` フラグ）にまで訳語を当てることがある。括弧の全角と半角も呼び出しによって変わったので、表示をそろえるなら指示文で決める。
 - 訳文は呼ぶたびに変わる（Sonnet で 20 件中 19 件）ので、[一度だけ訳して保存する方法](#同じ参照先を一度だけ訳して保存する方法)で表示する訳文を固定する。キーには、英語の説明文、モデル名、指示文と用語集の版を含める。どの指示文と入力で訳したかを、訳文と一緒に残す。
