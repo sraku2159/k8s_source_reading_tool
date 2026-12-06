@@ -1,0 +1,557 @@
+{
+  "root": "/Users/sotanakano/src/kaidoku/kubernetes-v1.37.0",
+  "goplsCache": "/Users/sotanakano/src/kaidoku/cache/gopls-1796555461-1",
+  "settings": {
+    "buildFlags": [
+      "-tags=selinux,notest"
+    ],
+    "env": {
+      "GOOS": "linux"
+    },
+    "verboseWorkDoneProgress": true
+  },
+  "initializeMs": 15,
+  "loadMs": 16417,
+  "diagMs": 26695,
+  "rssAtLoadMB": 359,
+  "rssAtDiagMB": 3886,
+  "rssAfterQueriesMB": 3683,
+  "peakSampledRssMB": 4328,
+  "maxrssMB": 4367,
+  "cacheMB": 240,
+  "publishDiagnostics": 7,
+  "queries": [
+    {
+      "name": "impl-TypedRateLimitingInterface",
+      "kind": "implementation",
+      "firstMs": 1450.743,
+      "restMs": [
+        125.098,
+        19.993,
+        15.423,
+        10.855
+      ],
+      "restMedianMs": 19.993,
+      "restMaxMs": 125.098,
+      "answers": [
+        "pkg/controller/cronjob/cronjob_controllerv2_test.go:1432",
+        "pkg/controller/devicetainteviction/mockqueue_test.go:46",
+        "pkg/controller/devicetainteviction/nopqueue.go:27",
+        "pkg/controller/garbagecollector/garbagecollector_test.go:3102",
+        "pkg/controller/job/job_controller_test.go:6888",
+        "pkg/controller/podautoscaler/horizontal_test.go:7360",
+        "staging/src/k8s.io/apiserver/pkg/server/options/encryptionconfig/controller/controller_test.go:346",
+        "staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go:130",
+        "staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go:24",
+        "staging/src/k8s.io/cloud-provider/controllers/service/controller_test.go:2418",
+        "staging/src/k8s.io/dynamic-resource-allocation/internal/workqueue/mockqueue.go:46",
+        "staging/src/k8s.io/kube-aggregator/pkg/apiserver/handler_discovery_test.go:1006"
+      ],
+      "check": {
+        "got": 12,
+        "found": 7,
+        "want": 7,
+        "extra": [
+          "pkg/controller/cronjob/cronjob_controllerv2_test.go:1432",
+          "pkg/controller/devicetainteviction/mockqueue_test.go:46",
+          "pkg/controller/podautoscaler/horizontal_test.go:7360",
+          "staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go:24",
+          "staging/src/k8s.io/cloud-provider/controllers/service/controller_test.go:2418"
+        ]
+      }
+    },
+    {
+      "name": "definition-AddRateLimited",
+      "kind": "definition",
+      "firstMs": 178.816,
+      "restMs": [
+        0.18,
+        0.132,
+        0.111,
+        0.092
+      ],
+      "restMedianMs": 0.132,
+      "restMaxMs": 0.18,
+      "answers": [
+        "staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go:31"
+      ],
+      "check": {
+        "got": 1,
+        "found": 1,
+        "want": 1
+      }
+    },
+    {
+      "name": "impl-AddRateLimited-method",
+      "kind": "implementation",
+      "firstMs": 114.414,
+      "restMs": [
+        8.468,
+        7.373,
+        7.366,
+        7.451
+      ],
+      "restMedianMs": 7.451,
+      "restMaxMs": 8.468,
+      "answers": [
+        "pkg/controller/devicetainteviction/mockqueue_test.go:230",
+        "pkg/controller/devicetainteviction/nopqueue.go:69",
+        "pkg/controller/garbagecollector/garbagecollector_test.go:3124",
+        "pkg/controller/job/job_controller_test.go:6895",
+        "pkg/controller/podautoscaler/horizontal_test.go:7390",
+        "staging/src/k8s.io/apiserver/pkg/server/options/encryptionconfig/controller/controller_test.go:386",
+        "staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go:137",
+        "staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go:31",
+        "staging/src/k8s.io/dynamic-resource-allocation/internal/workqueue/mockqueue.go:230",
+        "staging/src/k8s.io/kube-aggregator/pkg/apiserver/handler_discovery_test.go:1034"
+      ],
+      "check": {
+        "got": 10,
+        "found": 1,
+        "want": 1,
+        "extra": [
+          "pkg/controller/devicetainteviction/mockqueue_test.go:230",
+          "pkg/controller/devicetainteviction/nopqueue.go:69",
+          "pkg/controller/garbagecollector/garbagecollector_test.go:3124",
+          "pkg/controller/job/job_controller_test.go:6895",
+          "pkg/controller/podautoscaler/horizontal_test.go:7390",
+          "staging/src/k8s.io/apiserver/pkg/server/options/encryptionconfig/controller/controller_test.go:386",
+          "staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go:31",
+          "staging/src/k8s.io/dynamic-resource-allocation/internal/workqueue/mockqueue.go:230",
+          "staging/src/k8s.io/kube-aggregator/pkg/apiserver/handler_discovery_test.go:1034"
+        ]
+      }
+    },
+    {
+      "name": "incomingCalls-syncDeployment",
+      "kind": "incomingCalls",
+      "firstMs": 134.593,
+      "restMs": [
+        0.683,
+        0.573,
+        0.603,
+        0.509
+      ],
+      "restMedianMs": 0.603,
+      "restMaxMs": 0.683,
+      "answers": [
+        "pkg/controller/deployment/deployment_controller.go:152",
+        "pkg/controller/deployment/deployment_controller_test.go:227"
+      ],
+      "callers": [
+        "NewDeploymentController pkg/controller/deployment/deployment_controller.go:104",
+        "run_ pkg/controller/deployment/deployment_controller_test.go:216"
+      ],
+      "check": {
+        "got": 2,
+        "found": 1,
+        "want": 2,
+        "missing": [
+          "pkg/controller/deployment/deployment_controller.go:493"
+        ],
+        "extra": [
+          "pkg/controller/deployment/deployment_controller.go:152"
+        ]
+      }
+    },
+    {
+      "name": "references-syncDeployment",
+      "kind": "references",
+      "firstMs": 64.839,
+      "restMs": [
+        0.431,
+        0.337,
+        0.332,
+        0.337
+      ],
+      "restMedianMs": 0.337,
+      "restMaxMs": 0.431,
+      "answers": [
+        "pkg/controller/deployment/deployment_controller.go:152",
+        "pkg/controller/deployment/deployment_controller_test.go:227"
+      ],
+      "check": {
+        "got": 2,
+        "found": 2,
+        "want": 2
+      }
+    },
+    {
+      "name": "impl-storage.Interface",
+      "kind": "implementation",
+      "firstMs": 109.683,
+      "restMs": [
+        10.007,
+        8.279,
+        7.327,
+        6.624
+      ],
+      "restMedianMs": 8.279,
+      "restMaxMs": 10.007,
+      "answers": [
+        "pkg/registry/core/pod/storage/storage_test.go:149",
+        "staging/src/k8s.io/apiserver/pkg/registry/generic/registry/corrupt_obj_deleter_test.go:40",
+        "staging/src/k8s.io/apiserver/pkg/registry/generic/registry/store_test.go:2282",
+        "staging/src/k8s.io/apiserver/pkg/registry/generic/registry/store_test.go:2914",
+        "staging/src/k8s.io/apiserver/pkg/storage/cacher/cacher_test.go:693",
+        "staging/src/k8s.io/apiserver/pkg/storage/cacher/cacher_whitebox_test.go:2325",
+        "staging/src/k8s.io/apiserver/pkg/storage/cacher/delegator.go:53",
+        "staging/src/k8s.io/apiserver/pkg/storage/cacher/testing/mock.go:141",
+        "staging/src/k8s.io/apiserver/pkg/storage/cacher/testing/mock.go:32",
+        "staging/src/k8s.io/apiserver/pkg/storage/etcd3/corrupt_obj_deleter.go:122",
+        "staging/src/k8s.io/apiserver/pkg/storage/etcd3/store.go:80",
+        "staging/src/k8s.io/apiserver/pkg/storage/etcd3/store_test.go:281",
+        "staging/src/k8s.io/apiserver/pkg/storage/etcd3/store_test.go:296",
+        "staging/src/k8s.io/apiserver/pkg/storage/testing/store_tests.go:3709",
+        "staging/src/k8s.io/apiserver/pkg/storage/testing/store_tests.go:3717",
+        "staging/src/k8s.io/apiserver/pkg/storage/testing/utils.go:277"
+      ],
+      "check": {
+        "got": 16,
+        "found": 2,
+        "want": 2,
+        "extra": [
+          "pkg/registry/core/pod/storage/storage_test.go:149",
+          "staging/src/k8s.io/apiserver/pkg/registry/generic/registry/corrupt_obj_deleter_test.go:40",
+          "staging/src/k8s.io/apiserver/pkg/registry/generic/registry/store_test.go:2282",
+          "staging/src/k8s.io/apiserver/pkg/registry/generic/registry/store_test.go:2914",
+          "staging/src/k8s.io/apiserver/pkg/storage/cacher/cacher_test.go:693",
+          "staging/src/k8s.io/apiserver/pkg/storage/cacher/cacher_whitebox_test.go:2325",
+          "staging/src/k8s.io/apiserver/pkg/storage/cacher/testing/mock.go:141",
+          "staging/src/k8s.io/apiserver/pkg/storage/cacher/testing/mock.go:32",
+          "staging/src/k8s.io/apiserver/pkg/storage/etcd3/corrupt_obj_deleter.go:122",
+          "staging/src/k8s.io/apiserver/pkg/storage/etcd3/store_test.go:281",
+          "staging/src/k8s.io/apiserver/pkg/storage/etcd3/store_test.go:296",
+          "staging/src/k8s.io/apiserver/pkg/storage/testing/store_tests.go:3709",
+          "staging/src/k8s.io/apiserver/pkg/storage/testing/store_tests.go:3717",
+          "staging/src/k8s.io/apiserver/pkg/storage/testing/utils.go:277"
+        ]
+      }
+    },
+    {
+      "name": "impl-FilterPlugin",
+      "kind": "implementation",
+      "firstMs": 203.206,
+      "restMs": [
+        7.581,
+        6.562,
+        6.385,
+        6.483
+      ],
+      "restMedianMs": 6.562,
+      "restMaxMs": 7.581,
+      "answers": [
+        "cmd/kube-scheduler/app/server_test.go:533",
+        "pkg/scheduler/framework/plugins/defaultpreemption/default_preemption_test.go:131",
+        "pkg/scheduler/framework/plugins/defaultpreemption/default_preemption_test.go:171",
+        "pkg/scheduler/framework/plugins/deferredpodscheduling/deferred_pod_scheduling.go:33",
+        "pkg/scheduler/framework/plugins/dynamicresources/dynamicresources.go:179",
+        "pkg/scheduler/framework/plugins/interpodaffinity/plugin.go:47",
+        "pkg/scheduler/framework/plugins/nodeaffinity/node_affinity.go:40",
+        "pkg/scheduler/framework/plugins/nodedeclaredfeatures/nodedeclaredfeatures.go:58",
+        "pkg/scheduler/framework/plugins/nodename/node_name.go:31",
+        "pkg/scheduler/framework/plugins/nodeports/node_ports.go:34",
+        "pkg/scheduler/framework/plugins/noderesources/fit.go:93",
+        "pkg/scheduler/framework/plugins/nodeunschedulable/node_unschedulable.go:35",
+        "pkg/scheduler/framework/plugins/nodevolumelimits/csi.go:61",
+        "pkg/scheduler/framework/plugins/podtopologyspread/plugin.go:60",
+        "pkg/scheduler/framework/plugins/tainttoleration/taint_toleration.go:36",
+        "pkg/scheduler/framework/plugins/volumebinding/volume_binding.go:74",
+        "pkg/scheduler/framework/plugins/volumerestrictions/volume_restrictions.go:39",
+        "pkg/scheduler/framework/plugins/volumezone/volume_zone.go:43",
+        "pkg/scheduler/framework/preemption/podgrouppreemption_test.go:56",
+        "pkg/scheduler/framework/runtime/batch_test.go:106",
+        "pkg/scheduler/framework/runtime/batch_test.go:451",
+        "pkg/scheduler/framework/runtime/framework_test.go:199",
+        "pkg/scheduler/framework/runtime/framework_test.go:897",
+        "pkg/scheduler/framework/runtime/instrumented_plugins.go:27",
+        "pkg/scheduler/schedule_one_podgroup_test.go:2362",
+        "pkg/scheduler/schedule_one_podgroup_test.go:3091",
+        "pkg/scheduler/schedule_one_podgroup_test.go:3289",
+        "pkg/scheduler/schedule_one_podgroup_test.go:4282",
+        "pkg/scheduler/schedule_one_podgroup_test.go:73",
+        "pkg/scheduler/schedule_one_test.go:1503",
+        "pkg/scheduler/schedule_one_test.go:302",
+        "pkg/scheduler/schedule_one_test.go:321",
+        "pkg/scheduler/schedule_one_test.go:349",
+        "pkg/scheduler/schedule_one_test.go:406",
+        "pkg/scheduler/scheduler_test.go:1348",
+        "pkg/scheduler/scheduler_test.go:1358",
+        "pkg/scheduler/scheduler_test.go:1378",
+        "pkg/scheduler/scheduler_test.go:1398",
+        "pkg/scheduler/scheduler_test.go:1416",
+        "pkg/scheduler/scheduler_test.go:1429",
+        "pkg/scheduler/scheduler_test.go:1444",
+        "pkg/scheduler/testing/framework/fake_plugins.go:114",
+        "pkg/scheduler/testing/framework/fake_plugins.go:35",
+        "pkg/scheduler/testing/framework/fake_plugins.go:53",
+        "pkg/scheduler/testing/framework/fake_plugins.go:70",
+        "pkg/scheduler/testing/framework/fake_plugins.go:82",
+        "test/integration/scheduler/batch/batch_test.go:490",
+        "test/integration/scheduler/batch/batch_test.go:506",
+        "test/integration/scheduler/eventhandler/eventhandler_test.go:50",
+        "test/integration/scheduler/plugins/plugins_test.go:135",
+        "test/integration/scheduler/preemption/podgroup/podgrouppreemption_test.go:2548",
+        "test/integration/scheduler/preemption/preemption_test.go:2250",
+        "test/integration/scheduler/preemption/preemption_test.go:2310",
+        "test/integration/scheduler/preemption/preemption_test.go:85",
+        "test/integration/scheduler/prequeueinghint/prequeueinghint_test.go:49",
+        "test/integration/scheduler/queueing/queue_test.go:193"
+      ],
+      "check": {
+        "got": 56,
+        "found": 15,
+        "want": 15,
+        "extra": [
+          "cmd/kube-scheduler/app/server_test.go:533",
+          "pkg/scheduler/framework/plugins/defaultpreemption/default_preemption_test.go:131",
+          "pkg/scheduler/framework/plugins/defaultpreemption/default_preemption_test.go:171",
+          "pkg/scheduler/framework/plugins/deferredpodscheduling/deferred_pod_scheduling.go:33",
+          "pkg/scheduler/framework/preemption/podgrouppreemption_test.go:56",
+          "pkg/scheduler/framework/runtime/batch_test.go:106",
+          "pkg/scheduler/framework/runtime/batch_test.go:451",
+          "pkg/scheduler/framework/runtime/framework_test.go:199",
+          "pkg/scheduler/framework/runtime/framework_test.go:897",
+          "pkg/scheduler/schedule_one_podgroup_test.go:2362",
+          "pkg/scheduler/schedule_one_podgroup_test.go:3091",
+          "pkg/scheduler/schedule_one_podgroup_test.go:3289",
+          "pkg/scheduler/schedule_one_podgroup_test.go:4282",
+          "pkg/scheduler/schedule_one_podgroup_test.go:73",
+          "pkg/scheduler/schedule_one_test.go:1503",
+          "pkg/scheduler/schedule_one_test.go:302",
+          "pkg/scheduler/schedule_one_test.go:321",
+          "pkg/scheduler/schedule_one_test.go:349",
+          "pkg/scheduler/schedule_one_test.go:406",
+          "pkg/scheduler/scheduler_test.go:1348",
+          "pkg/scheduler/scheduler_test.go:1358",
+          "pkg/scheduler/scheduler_test.go:1378",
+          "pkg/scheduler/scheduler_test.go:1398",
+          "pkg/scheduler/scheduler_test.go:1416",
+          "pkg/scheduler/scheduler_test.go:1429",
+          "pkg/scheduler/scheduler_test.go:1444",
+          "pkg/scheduler/testing/framework/fake_plugins.go:114",
+          "pkg/scheduler/testing/framework/fake_plugins.go:35",
+          "pkg/scheduler/testing/framework/fake_plugins.go:53",
+          "pkg/scheduler/testing/framework/fake_plugins.go:70",
+          "pkg/scheduler/testing/framework/fake_plugins.go:82",
+          "test/integration/scheduler/batch/batch_test.go:490",
+          "test/integration/scheduler/batch/batch_test.go:506",
+          "test/integration/scheduler/eventhandler/eventhandler_test.go:50",
+          "test/integration/scheduler/plugins/plugins_test.go:135",
+          "test/integration/scheduler/preemption/podgroup/podgrouppreemption_test.go:2548",
+          "test/integration/scheduler/preemption/preemption_test.go:2250",
+          "test/integration/scheduler/preemption/preemption_test.go:2310",
+          "test/integration/scheduler/preemption/preemption_test.go:85",
+          "test/integration/scheduler/prequeueinghint/prequeueinghint_test.go:49",
+          "test/integration/scheduler/queueing/queue_test.go:193"
+        ]
+      }
+    }
+  ],
+  "progress": [
+    {
+      "atMs": 0,
+      "kind": "begin",
+      "title": "diagnosing initial workspace load",
+      "message": "Calculating diagnostics for initial workspace load..."
+    },
+    {
+      "atMs": 0,
+      "kind": "begin",
+      "title": "Setting up workspace",
+      "message": "Loading packages..."
+    },
+    {
+      "atMs": 16417,
+      "kind": "end",
+      "title": "Setting up workspace",
+      "message": "Finished loading packages."
+    },
+    {
+      "atMs": 16418,
+      "kind": "begin",
+      "title": "Checking telemetry prompt",
+      "message": "Checking if gopls should prompt about telemetry..."
+    },
+    {
+      "atMs": 16418,
+      "kind": "end",
+      "title": "Checking telemetry prompt",
+      "message": "Done."
+    },
+    {
+      "atMs": 26695,
+      "kind": "end",
+      "title": "diagnosing initial workspace load",
+      "message": "Done."
+    },
+    {
+      "atMs": 26706,
+      "kind": "begin",
+      "title": "diagnosing opened files",
+      "message": "Calculating file diagnostics..."
+    },
+    {
+      "atMs": 28318,
+      "kind": "begin",
+      "title": "diagnosing close files",
+      "message": "Calculating file diagnostics..."
+    },
+    {
+      "atMs": 28364,
+      "kind": "begin",
+      "title": "diagnosing opened files",
+      "message": "Calculating file diagnostics..."
+    },
+    {
+      "atMs": 28403,
+      "kind": "end",
+      "title": "diagnosing close files",
+      "message": "Done."
+    },
+    {
+      "atMs": 28497,
+      "kind": "begin",
+      "title": "diagnosing close files",
+      "message": "Calculating file diagnostics..."
+    },
+    {
+      "atMs": 28528,
+      "kind": "end",
+      "title": "diagnosing opened files",
+      "message": "Done."
+    },
+    {
+      "atMs": 28529,
+      "kind": "begin",
+      "title": "diagnosing opened files",
+      "message": "Calculating file diagnostics..."
+    },
+    {
+      "atMs": 28565,
+      "kind": "end",
+      "title": "diagnosing close files",
+      "message": "Done."
+    },
+    {
+      "atMs": 28624,
+      "kind": "end",
+      "title": "diagnosing opened files",
+      "message": "Done."
+    },
+    {
+      "atMs": 28643,
+      "kind": "begin",
+      "title": "diagnosing close files",
+      "message": "Calculating file diagnostics..."
+    },
+    {
+      "atMs": 28679,
+      "kind": "end",
+      "title": "diagnosing opened files",
+      "message": "Done."
+    },
+    {
+      "atMs": 28680,
+      "kind": "begin",
+      "title": "diagnosing opened files",
+      "message": "Calculating file diagnostics..."
+    },
+    {
+      "atMs": 28714,
+      "kind": "end",
+      "title": "diagnosing close files",
+      "message": "Done."
+    },
+    {
+      "atMs": 28780,
+      "kind": "begin",
+      "title": "diagnosing close files",
+      "message": "Calculating file diagnostics..."
+    },
+    {
+      "atMs": 28810,
+      "kind": "end",
+      "title": "diagnosing opened files",
+      "message": "Done."
+    },
+    {
+      "atMs": 28810,
+      "kind": "begin",
+      "title": "diagnosing opened files",
+      "message": "Calculating file diagnostics..."
+    },
+    {
+      "atMs": 28839,
+      "kind": "end",
+      "title": "diagnosing close files",
+      "message": "Done."
+    },
+    {
+      "atMs": 28847,
+      "kind": "begin",
+      "title": "diagnosing close files",
+      "message": "Calculating file diagnostics..."
+    },
+    {
+      "atMs": 28876,
+      "kind": "end",
+      "title": "diagnosing opened files",
+      "message": "Done."
+    },
+    {
+      "atMs": 28876,
+      "kind": "begin",
+      "title": "diagnosing opened files",
+      "message": "Calculating file diagnostics..."
+    },
+    {
+      "atMs": 28907,
+      "kind": "end",
+      "title": "diagnosing close files",
+      "message": "Done."
+    },
+    {
+      "atMs": 28989,
+      "kind": "begin",
+      "title": "diagnosing close files",
+      "message": "Calculating file diagnostics..."
+    },
+    {
+      "atMs": 29024,
+      "kind": "end",
+      "title": "diagnosing opened files",
+      "message": "Done."
+    },
+    {
+      "atMs": 29024,
+      "kind": "begin",
+      "title": "diagnosing opened files",
+      "message": "Calculating file diagnostics..."
+    },
+    {
+      "atMs": 29058,
+      "kind": "end",
+      "title": "diagnosing close files",
+      "message": "Done."
+    },
+    {
+      "atMs": 29220,
+      "kind": "begin",
+      "title": "diagnosing close files",
+      "message": "Calculating file diagnostics..."
+    },
+    {
+      "atMs": 29251,
+      "kind": "end",
+      "title": "diagnosing opened files",
+      "message": "Done."
+    },
+    {
+      "atMs": 29251,
+      "kind": "end",
+      "title": "diagnosing close files",
+      "message": "Done."
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+index 444MB load 1598ms heap 320MB maxrss 520MB | docs 12759 symbols 286179 occurrences 2660629 defsWithEnclosing 277689 implRelationships 183018
+impl-TypedRateLimitingInterface    first    0.002ms median   0.000ms max   0.000ms found 0/7 got 0 missing [staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go:130 staging/src/k8s.io/dynamic-resource-allocation/internal/workqueue/mockqueue.go:46 pkg/controller/devicetainteviction/nopqueue.go:27 pkg/controller/garbagecollector/garbagecollector_test.go:3101 pkg/controller/job/job_controller_test.go:7016 staging/src/k8s.io/apiserver/pkg/server/options/encryptionconfig/controller/controller_test.go:346 staging/src/k8s.io/kube-aggregator/pkg/apiserver/handler_discovery_test.go:1082] 
+definition-AddRateLimited          first    0.005ms median   0.000ms max   0.000ms found 1/1 got 1 missing [] 
+impl-AddRateLimited-method         first    0.000ms median   0.000ms max   0.000ms found 0/1 got 0 missing [staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go:137] 
+incomingCalls-syncDeployment       first    0.002ms median   0.000ms max   0.000ms found 0/2 got 1 missing [pkg/controller/deployment/deployment_controller.go:508 pkg/controller/deployment/deployment_controller_test.go:228] 
+references-syncHandler-field       first    0.000ms median   0.000ms max   0.000ms found 2/2 got 2 missing [] 
+references-syncDeployment          first    0.000ms median   0.000ms max   0.000ms found 1/2 got 1 missing [pkg/controller/deployment/deployment_controller_test.go:228] 
+impl-storage.Interface             first    0.009ms median   0.000ms max   0.000ms found 2/2 got 6 missing [] 
+impl-FilterPlugin                  first    0.022ms median   0.001ms max   0.001ms found 15/15 got 20 missing [] 

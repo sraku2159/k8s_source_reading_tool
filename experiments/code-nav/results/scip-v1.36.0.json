@@ -1,0 +1,182 @@
+{
+  "index": "/Users/sotanakano/src/kaidoku/index/v1.36.0.scip",
+  "indexMB": 628,
+  "loadMs": 2268,
+  "heapInuseAfterGCMB": 441,
+  "maxrssMB": 735,
+  "stats": {
+    "Documents": 15733,
+    "Symbols": 318623,
+    "Occurrences": 4164735,
+    "WithEnclosing": 309436,
+    "Relationships": 185872
+  },
+  "queries": [
+    {
+      "name": "impl-TypedRateLimitingInterface",
+      "kind": "implementation",
+      "symbol": "scip-go gomod k8s.io/client-go v1.36.0 `k8s.io/client-go/util/workqueue`/TypedRateLimitingInterface#",
+      "firstMs": 0.001,
+      "restMedianMs": 0,
+      "restMaxMs": 0,
+      "answers": null,
+      "check": {
+        "got": 0,
+        "found": 0,
+        "want": 7,
+        "missing": [
+          "staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go:130",
+          "staging/src/k8s.io/dynamic-resource-allocation/internal/workqueue/mockqueue.go:46",
+          "pkg/controller/devicetainteviction/nopqueue.go:27",
+          "pkg/controller/garbagecollector/garbagecollector_test.go:3101",
+          "pkg/controller/job/job_controller_test.go:7016",
+          "staging/src/k8s.io/apiserver/pkg/server/options/encryptionconfig/controller/controller_test.go:346",
+          "staging/src/k8s.io/kube-aggregator/pkg/apiserver/handler_discovery_test.go:1082"
+        ]
+      }
+    },
+    {
+      "name": "definition-AddRateLimited",
+      "kind": "definition",
+      "symbol": "scip-go gomod k8s.io/client-go v1.36.0 `k8s.io/client-go/util/workqueue`/TypedRateLimitingInterface#AddRateLimited.",
+      "firstMs": 0.006,
+      "restMedianMs": 0,
+      "restMaxMs": 0,
+      "answers": [
+        "staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go:31"
+      ],
+      "check": {
+        "got": 1,
+        "found": 1,
+        "want": 1
+      }
+    },
+    {
+      "name": "impl-AddRateLimited-method",
+      "kind": "implementation",
+      "symbol": "scip-go gomod k8s.io/client-go v1.36.0 `k8s.io/client-go/util/workqueue`/TypedRateLimitingInterface#AddRateLimited.",
+      "firstMs": 0,
+      "restMedianMs": 0,
+      "restMaxMs": 0,
+      "answers": null,
+      "check": {
+        "got": 0,
+        "found": 0,
+        "want": 1,
+        "missing": [
+          "staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go:137"
+        ]
+      }
+    },
+    {
+      "name": "incomingCalls-syncDeployment",
+      "kind": "incomingCalls",
+      "symbol": "scip-go gomod k8s.io/kubernetes v1.36.0 `k8s.io/kubernetes/pkg/controller/deployment`/DeploymentController#syncDeployment().",
+      "firstMs": 0.002,
+      "restMedianMs": 0,
+      "restMaxMs": 0,
+      "answers": [
+        "pkg/controller/deployment/deployment_controller.go:152",
+        "pkg/controller/deployment/deployment_controller_test.go:228"
+      ],
+      "callers": [
+        "scip-go gomod k8s.io/kubernetes v1.36.0 `k8s.io/kubernetes/pkg/controller/deployment`/NewDeploymentController(). pkg/controller/deployment/deployment_controller.go:152",
+        "scip-go gomod k8s.io/kubernetes v1.36.0 `k8s.io/kubernetes/pkg/controller/deployment`/fixture#run_(). pkg/controller/deployment/deployment_controller_test.go:228"
+      ],
+      "check": {
+        "got": 2,
+        "found": 1,
+        "want": 2,
+        "missing": [
+          "pkg/controller/deployment/deployment_controller.go:508"
+        ],
+        "extra": [
+          "pkg/controller/deployment/deployment_controller.go:152"
+        ]
+      }
+    },
+    {
+      "name": "references-syncHandler-field",
+      "kind": "references",
+      "symbol": "scip-go gomod k8s.io/kubernetes v1.36.0 `k8s.io/kubernetes/pkg/controller/deployment`/DeploymentController#syncHandler.",
+      "firstMs": 0,
+      "restMedianMs": 0,
+      "restMaxMs": 0,
+      "answers": [
+        "pkg/controller/deployment/deployment_controller.go:152",
+        "pkg/controller/deployment/deployment_controller.go:508"
+      ],
+      "check": {
+        "got": 2,
+        "found": 2,
+        "want": 2
+      }
+    },
+    {
+      "name": "references-syncDeployment",
+      "kind": "references",
+      "symbol": "scip-go gomod k8s.io/kubernetes v1.36.0 `k8s.io/kubernetes/pkg/controller/deployment`/DeploymentController#syncDeployment().",
+      "firstMs": 0,
+      "restMedianMs": 0,
+      "restMaxMs": 0,
+      "answers": [
+        "pkg/controller/deployment/deployment_controller.go:152",
+        "pkg/controller/deployment/deployment_controller_test.go:228"
+      ],
+      "check": {
+        "got": 2,
+        "found": 2,
+        "want": 2
+      }
+    },
+    {
+      "name": "impl-storage.Interface",
+      "kind": "implementation",
+      "symbol": "scip-go gomod k8s.io/apiserver v1.36.0 `k8s.io/apiserver/pkg/storage`/Interface#",
+      "firstMs": 0.002,
+      "restMedianMs": 0,
+      "restMaxMs": 0,
+      "answers": null,
+      "check": {
+        "got": 0,
+        "found": 0,
+        "want": 2,
+        "missing": [
+          "staging/src/k8s.io/apiserver/pkg/storage/etcd3/store.go:80",
+          "staging/src/k8s.io/apiserver/pkg/storage/cacher/delegator.go:79"
+        ]
+      }
+    },
+    {
+      "name": "impl-FilterPlugin",
+      "kind": "implementation",
+      "symbol": "scip-go gomod k8s.io/kube-scheduler v1.36.0 `k8s.io/kube-scheduler/framework`/FilterPlugin#",
+      "firstMs": 0.001,
+      "restMedianMs": 0,
+      "restMaxMs": 0,
+      "answers": null,
+      "check": {
+        "got": 0,
+        "found": 0,
+        "want": 15,
+        "missing": [
+          "pkg/scheduler/framework/plugins/nodename/node_name.go:30",
+          "pkg/scheduler/framework/plugins/nodeaffinity/node_affinity.go:39",
+          "pkg/scheduler/framework/plugins/volumezone/volume_zone.go:42",
+          "pkg/scheduler/framework/plugins/tainttoleration/taint_toleration.go:35",
+          "pkg/scheduler/framework/plugins/nodevolumelimits/csi.go:60",
+          "pkg/scheduler/framework/plugins/volumerestrictions/volume_restrictions.go:38",
+          "pkg/scheduler/framework/plugins/noderesources/fit.go:93",
+          "pkg/scheduler/framework/plugins/dynamicresources/dynamicresources.go:164",
+          "pkg/scheduler/framework/plugins/nodedeclaredfeatures/nodedeclaredfeatures.go:57",
+          "pkg/scheduler/framework/plugins/nodeunschedulable/node_unschedulable.go:36",
+          "pkg/scheduler/framework/plugins/volumebinding/volume_binding.go:73",
+          "pkg/scheduler/framework/plugins/podtopologyspread/plugin.go:60",
+          "pkg/scheduler/framework/plugins/nodeports/node_ports.go:33",
+          "pkg/scheduler/framework/plugins/interpodaffinity/plugin.go:47",
+          "pkg/scheduler/framework/runtime/instrumented_plugins.go:27"
+        ]
+      }
+    }
+  ]
+}

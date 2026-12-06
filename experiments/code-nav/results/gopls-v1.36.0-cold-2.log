@@ -1,0 +1,17 @@
+2026/12/06 20:11:54 loaded in 14455ms, rss 424MB
+2026/12/06 20:12:05 diagnosed in 25985ms, rss 4178MB
+2026/12/06 20:12:07 impl-TypedRateLimitingInterface: first 2029ms, median 10ms, found 7/7, got 11 
+2026/12/06 20:12:07 definition-AddRateLimited: first 127ms, median 0ms, found 1/1, got 1 
+2026/12/06 20:12:08 impl-AddRateLimited-method: first 100ms, median 7ms, found 1/1, got 9 
+2026/12/06 20:12:08 incomingCalls-syncDeployment: first 104ms, median 1ms, found 1/2, got 2 
+2026/12/06 20:12:08 references-syncDeployment: first 65ms, median 0ms, found 2/2, got 2 
+2026/12/06 20:12:08 impl-storage.Interface: first 125ms, median 7ms, found 2/2, got 16 
+2026/12/06 20:12:08 impl-FilterPlugin: first 161ms, median 6ms, found 15/15, got 45 
+load 14455ms diag 25985ms | rss load 424MB diag 4178MB end 4068MB peak 4178MB maxrss 4217MB | cache 122MB
+impl-TypedRateLimitingInterface    first   2029.3ms median    10.0ms max    31.8ms found 7/7 got 11 missing [] 
+definition-AddRateLimited          first    126.5ms median     0.1ms max     0.2ms found 1/1 got 1 missing [] 
+impl-AddRateLimited-method         first    100.5ms median     7.0ms max     7.3ms found 1/1 got 9 missing [] 
+incomingCalls-syncDeployment       first    103.8ms median     0.5ms max     0.6ms found 1/2 got 2 missing [pkg/controller/deployment/deployment_controller.go:508] 
+references-syncDeployment          first     65.1ms median     0.5ms max     0.6ms found 2/2 got 2 missing [] 
+impl-storage.Interface             first    125.3ms median     7.2ms max     7.2ms found 2/2 got 16 missing [] 
+impl-FilterPlugin                  first    161.1ms median     6.3ms max     6.7ms found 15/15 got 45 missing [] 

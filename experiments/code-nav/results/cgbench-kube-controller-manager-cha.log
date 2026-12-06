@@ -1,0 +1,27 @@
+graph kube-controller-manager.cha.tsv: edges 3415101 load 736ms heap 1011MB
+callers of (*k8s.io/kubernetes/pkg/controller/deployment.DeploymentController).syncDeployment: 13 (median 0.000ms)
+  dynamic=true  staging/src/k8s.io/apiextensions-apiserver/pkg/controller/finalizer/crd_finalizer.go:303  (*k8s.io/apiextensions-apiserver/pkg/controller/finalizer.CRDFinalizer).processNextWorkItem
+  dynamic=true  pkg/controller/serviceaccount/serviceaccounts_controller.go:181  (*k8s.io/kubernetes/pkg/controller/serviceaccount.ServiceAccountsController).processNextWorkItem
+  dynamic=true  pkg/controller/deployment/deployment_controller.go:508  (*k8s.io/kubernetes/pkg/controller/deployment.DeploymentController).processNextWorkItem
+  dynamic=true  pkg/controller/daemon/daemon_controller.go:405  (*k8s.io/kubernetes/pkg/controller/daemon.DaemonSetsController).processNextWorkItem
+  dynamic=true  pkg/controller/replicaset/replica_set.go:634  (*k8s.io/kubernetes/pkg/controller/replicaset.ReplicaSetController).processNextWorkItem
+  dynamic=true  staging/src/k8s.io/apiextensions-apiserver/pkg/controller/status/naming_controller.go:331  (*k8s.io/apiextensions-apiserver/pkg/controller/status.NamingConditionController).processNextWorkItem
+  dynamic=true  staging/src/k8s.io/apiextensions-apiserver/pkg/controller/establish/establishing_controller.go:114  (*k8s.io/apiextensions-apiserver/pkg/controller/establish.EstablishingController).processNextWorkItem
+  dynamic=true  pkg/controller/certificates/rootcacertpublisher/publisher.go:179  (*k8s.io/kubernetes/pkg/controller/certificates/rootcacertpublisher.Publisher).processNextWorkItem
+  dynamic=true  pkg/controller/clusterroleaggregation/clusterroleaggregation_controller.go:209  (*k8s.io/kubernetes/pkg/controller/clusterroleaggregation.ClusterRoleAggregationController).processNextWorkItem
+  dynamic=true  pkg/controller/job/job_controller.go:743  (*k8s.io/kubernetes/pkg/controller/job.Controller).processNextWorkItem
+  dynamic=true  staging/src/k8s.io/apiextensions-apiserver/pkg/controller/nonstructuralschema/nonstructuralschema_controller.go:229  (*k8s.io/apiextensions-apiserver/pkg/controller/nonstructuralschema.ConditionController).processNextWorkItem
+  dynamic=true  pkg/controller/resourcequota/resource_quota_controller.go:270  (*k8s.io/kubernetes/pkg/controller/resourcequota.Controller).worker$1
+  dynamic=true  staging/src/k8s.io/apiextensions-apiserver/pkg/controller/apiapproval/apiapproval_controller.go:223  (*k8s.io/apiextensions-apiserver/pkg/controller/apiapproval.KubernetesAPIApprovalPolicyConformantConditionController).processNextWorkItem
+callers of (*k8s.io/kubernetes/pkg/controller/deployment.DeploymentController).worker: 11 (median 0.000ms)
+  dynamic=true  staging/src/k8s.io/apiserver/pkg/server/options/encryptionconfig/config.go:850  k8s.io/apiserver/pkg/server/options/encryptionconfig.primeAndProbeKMSv2$3
+  dynamic=true  cmd/kube-controller-manager/app/core.go:746  (*k8s.io/kubernetes/cmd/kube-controller-manager/app.garbageCollectorController).Run
+  dynamic=true  cmd/kube-controller-manager/app/controller_utils.go:37  (k8s.io/kubernetes/cmd/kube-controller-manager/app.runFuncSlice).Run$1
+  dynamic=true  staging/src/k8s.io/client-go/tools/leaderelection/leaderelection.go:220  (*k8s.io/client-go/tools/leaderelection.LeaderElector).Run
+  dynamic=true  vendor/google.golang.org/grpc/internal/grpcsync/callback_serializer.go:90  (*google.golang.org/grpc/internal/grpcsync.CallbackSerializer).run
+  dynamic=true  staging/src/k8s.io/apiserver/pkg/server/options/encryptionconfig/config.go:833  k8s.io/apiserver/pkg/server/options/encryptionconfig.primeAndProbeKMSv2
+  dynamic=true  vendor/github.com/modern-go/concurrent/unbounded_executor.go:75  (*github.com/modern-go/concurrent.UnboundedExecutor).Go$1
+  dynamic=true  staging/src/k8s.io/apimachinery/pkg/util/wait/wait.go:63  (*k8s.io/apimachinery/pkg/util/wait.Group).StartWithContext$1
+  dynamic=true  cmd/kube-controller-manager/app/controller_utils.go:66  (*k8s.io/kubernetes/cmd/kube-controller-manager/app.controllerLoop).Run
+  dynamic=true  staging/src/k8s.io/apimachinery/pkg/util/wait/backoff.go:255  k8s.io/apimachinery/pkg/util/wait.BackoffUntilWithContext$1
+  dynamic=true  /Users/sotanakano/.local/share/mise/installs/go/1.26.11/src/runtime/pprof/runtime.go:57  runtime/pprof.Do

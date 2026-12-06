@@ -1,0 +1,23 @@
+Resolving module name
+Loading Packages
+Visiting Packages [0/3765]Visiting Packages [382/3765]Visiting Packages [694/3765]Visiting Packages [1220/3765]Visiting Packages [2077/3765]Visiting Packages [3129/3765]Visiting Packages [3765/3765]
+Indexing Implementations [0/30622]Indexing Implementations [495/30622]Indexing Implementations [914/30622]Indexing Implementations [1397/30622]Indexing Implementations [1817/30622]Indexing Implementations [2332/30622]Indexing Implementations [2813/30622]Indexing Implementations [3276/30622]Indexing Implementations [3797/30622]Indexing Implementations [4212/30622]Indexing Implementations [4645/30622]Indexing Implementations [5108/30622]Indexing Implementations [5679/30622]Indexing Implementations [6145/30622]Indexing Implementations [6612/30622]Indexing Implementations [6782/30622]Indexing Implementations [6900/30622]Indexing Implementations [7289/30622]Indexing Implementations [7676/30622]Indexing Implementations [8113/30622]Indexing Implementations [8557/30622]Indexing Implementations [9068/30622]Indexing Implementations [9513/30622]Indexing Implementations [10034/30622]Indexing Implementations [10472/30622]Indexing Implementations [10938/30622]Indexing Implementations [11445/30622]Indexing Implementations [11852/30622]Indexing Implementations [12390/30622]Indexing Implementations [12796/30622]Indexing Implementations [13234/30622]Indexing Implementations [13654/30622]Indexing Implementations [14112/30622]Indexing Implementations [14638/30622]Indexing Implementations [15221/30622]Indexing Implementations [20053/30622]Indexing Implementations [24952/30622]Indexing Implementations [30045/30622]Indexing Implementations [30622/30622]
+Visiting Project Files [0/3765]Visiting Project Files [99/3765]Visiting Project Files [194/3765]Visiting Project Files [232/3765]Visiting Project Files [321/3765]Visiting Project Files [341/3765]Visiting Project Files [438/3765]Visiting Project Files [527/3765]Visiting Project Files [565/3765]Visiting Project Files [672/3765]Visiting Project Files [729/3765]Visiting Project Files [753/3765]Visiting Project Files [753/3765]Visiting Project Files [753/3765]Visiting Project Files [760/3765]Visiting Project Files [776/3765]Visiting Project Files [816/3765]Visiting Project Files [988/3765]Visiting Project Files [1145/3765]Visiting Project Files [1230/3765]Visiting Project Files [1440/3765]Visiting Project Files [1701/3765]Visiting Project Files [1945/3765]Visiting Project Files [2082/3765]Visiting Project Files [2268/3765]Visiting Project Files [2399/3765]Visiting Project Files [2479/3765]Visiting Project Files [2667/3765]Visiting Project Files [2720/3765]Visiting Project Files [2896/3765]Visiting Project Files [3123/3765]Visiting Project Files [3213/3765]Visiting Project Files [3292/3765]Visiting Project Files [3320/3765]Visiting Project Files [3650/3765]Visiting Project Files [3711/3765]Visiting Project Files [3765/3765]
+       17.56 real        24.14 user         8.51 sys
+          4670554112  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              705476  page reclaims
+                5660  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                9718  signals received
+               46564  voluntary context switches
+              449383  involuntary context switches
+        273072359359  instructions retired
+         93402140722  cycles elapsed
+          5061038304  peak memory footprint

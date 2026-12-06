@@ -1,0 +1,19 @@
+2026/12/06 20:38:16 loaded in 15551ms, rss 372MB
+2026/12/06 20:38:21 diagnosed in 20518ms, rss 608MB
+2026/12/06 20:38:22 impl-TypedRateLimitingInterface: first 1350ms, median 4ms, found 7/7, got 11 
+2026/12/06 20:38:22 definition-AddRateLimited: first 213ms, median 0ms, found 1/1, got 1 
+2026/12/06 20:38:22 impl-AddRateLimited-method: first 86ms, median 4ms, found 1/1, got 9 
+2026/12/06 20:38:22 incomingCalls-syncDeployment: first 126ms, median 0ms, found 1/2, got 2 
+2026/12/06 20:38:23 references-syncHandler-field: first 61ms, median 0ms, found 2/2, got 2 
+2026/12/06 20:38:23 references-syncDeployment: first 60ms, median 0ms, found 2/2, got 2 
+2026/12/06 20:38:23 impl-storage.Interface: first 100ms, median 4ms, found 2/2, got 16 
+2026/12/06 20:38:23 impl-FilterPlugin: first 133ms, median 4ms, found 15/15, got 45 
+load 15551ms diag 20518ms | rss load 372MB diag 608MB end 702MB peak 702MB maxrss 716MB | cache 240MB
+impl-TypedRateLimitingInterface    first   1350.0ms median     4.2ms max     5.1ms found 7/7 got 11 missing [] 
+definition-AddRateLimited          first    212.6ms median     0.1ms max     0.2ms found 1/1 got 1 missing [] 
+impl-AddRateLimited-method         first     86.1ms median     4.2ms max     4.6ms found 1/1 got 9 missing [] 
+incomingCalls-syncDeployment       first    126.3ms median     0.5ms max     0.5ms found 1/2 got 2 missing [pkg/controller/deployment/deployment_controller.go:508] 
+references-syncHandler-field       first     60.6ms median     0.3ms max     0.3ms found 2/2 got 2 missing [] 
+references-syncDeployment          first     60.0ms median     0.3ms max     0.4ms found 2/2 got 2 missing [] 
+impl-storage.Interface             first     99.7ms median     4.1ms max     5.0ms found 2/2 got 16 missing [] 
+impl-FilterPlugin                  first    132.6ms median     4.0ms max     4.9ms found 15/15 got 45 missing [] 
