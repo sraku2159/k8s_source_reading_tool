@@ -6,9 +6,10 @@
 
 ## 目的
 
-kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコードを読むための道具です。ブラウザからクラスタを起動してデータを送り、そのデータがコンポーネントをまたいでどう処理されたかを追いながら、同じ画面でソースコードを読みます。
+kaidoku-dev は、K8s解読室の執筆者が Kubernetes と、それを構成する etcd などのコンポーネントのソースコードを読むための道具です。ブラウザからクラスタを起動してデータを送り、そのデータがコンポーネントをまたいでどう処理されたかを追いながら、同じ画面でソースコードを読みます。
 
-- 対象の Kubernetes のソースコードは、ローカルリポジトリかリモートリポジトリと、その参照先（ブランチ、タグ、コミット）を設定で指定できるようにします。
+- 読む対象は、クラスタを構成するコンポーネントのソースコードです。Kubernetes のリポジトリにあるコンポーネントに加えて、etcd のように別のリポジトリにあるコンポーネントも、ソースコードからビルドして読みます。
+- ソースコードは、コンポーネントごとに、ローカルリポジトリかリモートリポジトリと、その参照先（ブランチ、タグ、コミット）を設定で指定できるようにします。
 - 実行環境は設定で選べるようにします。
 
 ## マイルストーン
@@ -49,7 +50,14 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコード�
 - 各コンポーネントの feature gate を、有効かどうか、参照先でのデフォルト値、段階（alpha、beta、GA）とともに表示します。feature gate も設定値と同じように変更してビルドし直せます。
 - 各コンポーネントのビルドのログと実行のログを、UI で確認できます。
 - クラスタを停止できます。etcd のデータを初期化して、空の状態から起動し直すこともできます。
-- 実行環境を選ぶと、その環境を自動で用意します。用意する内容（環境の作成、Go や etcd やデバッガなどのツールの導入、ソースコードの取得）は1つの定義にまとめ、どの実行環境でも同じ定義を使い回します。
+- コンポーネントごとに、ソースコードの取得元、参照先の決め方、ビルドの方法を持ちます。etcd は etcd のリポジトリのソースコードからビルドします。
+- 参照先の決め方は、次の2つから設定で選べます。
+  - 指定: 設定に書いた参照先（ブランチ、タグ、コミット、手元の作業ツリー）を使います。
+  - 依存に従う: 別のコンポーネントのソースコードにある依存の情報から版を読み取り、その版を参照先にします。依存元の参照先を変えると、依存に従うコンポーネントの参照先も変わります。版が変わったコンポーネントだけをビルドし直します。
+- etcd の参照先の決め方の既定は「依存に従う」で、Kubernetes の参照先の `build/dependencies.yaml` の etcd の版（例: 3.6.8）から、etcd のタグ（例: v3.6.8）を参照先にします。
+- 各コンポーネントについて、使っている参照先と、その参照先を選んだ根拠（例: kubernetes v1.36.0 の `build/dependencies.yaml` の etcd の版）を UI で確認できます。「指定」で依存の情報と違う版を使っているときは、その違いを表示します。
+- 各コンポーネントは、そのソースコードが指定する Go の版で、デバッガで追える形（最適化とインライン化を無効にし、デバッグ情報を残す）にビルドします。
+- 実行環境を選ぶと、その環境を自動で用意します。用意する内容（環境の作成、Go やデバッガなどのツールの導入、各コンポーネントのソースコードの取得）は1つの定義にまとめ、どの実行環境でも同じ定義を使い回します。
 - フェーズ1では kubelet を動かさないので、Node を模擬する方法（KWOK など）を使い、kube-scheduler が Pod を Node に割り当てるところまで追跡できるようにします。
 
 ### データの送信
@@ -83,7 +91,8 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコード�
 - ブラウザからブレークポイントを設定し、処理をそこで止めて、スタックと値をその場で確認できます。確認したあとは続きを実行できます。
 - ソースコードリーディングが、この道具の中で完結する状態にします。
 - トレースには、送信したデータに関係する処理だけを並べます。
-- コンポーネントをまたいだステップどうしは、resourceVersion、workqueue のキー、goroutine、Audit-ID などの値の一致で関連付けます。各関連付けの根拠になった値を UI で確認できます。
+- etcd の中の処理（kube-apiserver からの書き込みの受信と保存、kube-apiserver への watch の通知）もトレースのステップにします。etcd のステップでも、ほかのコンポーネントのステップと同じものを確認できます。
+- コンポーネントをまたいだステップどうしは、resourceVersion、etcd のキーと revision、workqueue のキー、goroutine、Audit-ID などの値の一致で関連付けます。各関連付けの根拠になった値を UI で確認できます。
 - workqueue で複数のイベントが1回の処理にまとまったときは、まとまったことをトレース上に表示します。
 - 関連付けられなかった処理はトレースの最後に「関連付けられなかった処理」としてまとめて表示します。
 - 送信ごとのトレースを保存し、あとから開けます。
@@ -100,7 +109,7 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコード�
 
 ### 受入条件で使う言葉
 
-- 主要な関数: Kubernetes のリポジトリの中の関数です。標準ライブラリと vendor 配下の関数は折りたたんで表示します。
+- 主要な関数: 各コンポーネントのリポジトリ（Kubernetes、etcd など）の中の関数です。標準ライブラリと vendor 配下の関数は折りたたんで表示します。
 - 同じ形のトレース: コンポーネントとステップの種類の並びが一致するトレースです。ID や時刻は比べません。
 - リアルタイム: 処理が起きてから1秒以内に画面に反映されることです。
 - ドキュメントと一致: 参照先からビルドしたバイナリの `--help` の説明文と一致することです。日本語で表示するときは、その説明文の翻訳と一致することを指します。
@@ -114,6 +123,10 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコード�
 | kube-controller-manager の詳細ページで設定値を1つ変え、ビルドボタンを押す | kube-controller-manager だけがビルドし直されて再起動し、ほかのコンポーネントは動き続ける。詳細ページに、起動時に読み込んだ値として変更後の値が表示される |
 | Deployment を作成したあと、kube-apiserver をビルドし直す | 作成した Deployment が、ビルドし直したあとも残っている |
 | 手元のソースコードにログを出す行を1行追加し、ビルドし直す | 追加したログが出力される |
+| etcd の参照先の決め方を既定のままにしてクラスタを起動する | Kubernetes の参照先の `build/dependencies.yaml` が指定する版の etcd が、etcd のリポジトリのソースコードからビルドされて起動する。etcd の詳細ページに、参照先とその根拠が表示される |
+| etcd の参照先の決め方を既定のままにして、Kubernetes の参照先を v1.36.0 から v1.37.0 に変えて起動する | etcd の参照先が v1.37.0 の `build/dependencies.yaml` の版に変わる。版が変わったときだけ etcd がビルドし直され、変わらないときは etcd のビルドの結果をそのまま使う |
+| etcd の参照先の決め方を「指定」にし、別のタグを書いて起動する | その参照先の etcd のソースコードからビルドした etcd が起動する。依存の情報と版が違うことが etcd の詳細ページに表示される |
+| 手元の etcd のソースコードにログを出す行を1行追加し、etcd をビルドし直す | 追加したログが出力される |
 | 任意のコンポーネントの設定値の一覧を開く | すべての設定値に、値、デフォルト値、説明が表示される。説明は参照先のソースコードに対応するドキュメントと一致し、日本語で表示される |
 | kube-apiserver の詳細ページで feature gate の一覧を開く | 各 feature gate が有効かどうか、参照先でのデフォルト値、段階が表示される。値を変えてビルドし直すと、変更した値で起動する |
 | コンポーネントの詳細ページでログを開く | ビルドのログと実行のログが表示され、実行中は新しいログが追加されていく |
@@ -144,9 +157,10 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコード�
 
 | 手順 | 期待する結果 |
 | --- | --- |
-| replicas: 3 の Deployment を送信する | 次のステップが1つのトレースとして表示される。kubectl から kube-apiserver への POST、etcd への Deployment の書き込み、kube-controller-manager での受信と処理、ReplicaSet の POST と書き込み、Pod の POST と書き込み（3回）、kube-scheduler での受信と binding の POST（3回） |
+| replicas: 3 の Deployment を送信する | 次のステップが1つのトレースとして表示される。kubectl から kube-apiserver への POST、kube-apiserver から etcd への Deployment の書き込み、etcd での受信と保存、etcd から kube-apiserver への watch の通知、kube-controller-manager での受信と処理、ReplicaSet の POST と書き込み、Pod の POST と書き込み（3回）、kube-scheduler での受信と binding の POST（3回）。ReplicaSet、Pod、binding の書き込みでも、etcd での受信と保存、watch の通知が並ぶ |
+| Deployment を送信して、etcd での保存のステップを開く | kube-apiserver からの書き込みのステップと、etcd のキーと revision で関連付けられている。revision は、作成した Deployment の resourceVersion と一致する。etcd のステップでも、スタックトレース、引数とローカル変数、ソースコードを確認できる |
 | 送信の直後に全体図を見る | 処理が通っているコンポーネントとつながりが、順に強調表示される |
-| トレースのステップどうしの関連付けを開く | 各関連付けに、根拠になった値の種類と値（resourceVersion、キー、goroutine、Audit-ID など）が表示される |
+| トレースのステップどうしの関連付けを開く | 各関連付けに、根拠になった値の種類と値（resourceVersion、etcd のキーと revision、workqueue のキー、goroutine、Audit-ID など）が表示される |
 | 送信中に起きるリースの更新などの処理を確認する | トレースには、送信したデータに関係する処理だけが並んでいる |
 | 名前だけを変えた Deployment を5回送信する | 5回とも同じ形のトレースになる |
 | kubectl apply で Deployment を送信する | UI から送信したときと同じ形のトレースが表示される |
@@ -154,6 +168,7 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコード�
 | ステップの中の関数の流れを開く | 主要な関数が表示され、折りたたまれた部分をクリックすると、その中で呼ばれた関数が表示される |
 | syncDeployment を詳しく記録する関数に指定して、Deployment を送信する | スタックのすべてのフレームの引数とローカル変数が見られる。interface の値は具象型（例: `*apps.Deployment`）が表示され、ポインタは指す先の構造体の中身まで開ける |
 | ブラウザから syncDeployment にブレークポイントを設定して、Deployment を送信する | 処理がそこで止まり、スタックと値をその場で確認できる。続きを実行すると残りの処理が進み、トレースが最後まで表示される |
+| ブラウザから etcd の `(*EtcdServer).Txn` にブレークポイントを設定して、Deployment を送信する | 処理が etcd の中で止まり、etcd のソースコード、スタック、値をその場で確認できる。続きを実行すると残りの処理が進む |
 | 偽の追跡方式で、同じキーへの workqueue の追加を2回、取り出しを1回起こす | 2つのイベントが1回の処理にまとまったことが、トレース上に表示される |
 | 観測する箇所を1つ外して、Deployment を送信する | 関連付けられなかった処理が、トレースの最後に「関連付けられなかった処理」として表示される |
 | replicas だけを変えた Deployment を2回送信し、2つのトレースを比較する | 2つのトレースが並んで表示され、違いのあるステップが分かる |
@@ -174,6 +189,7 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコード�
 | 手順 | 期待する結果 |
 | --- | --- |
 | 試験用のコンポーネントを定義だけで追加する | 全体図に表示され、ビルド、起動、追跡までが動く。変更したのは追加した定義だけである |
+| 別のリポジトリにある試験用のコンポーネントを、定義とビルドの方法の実装を足して追加する | 全体図に表示され、そのリポジトリのソースコードからビルド、起動、追跡までが動く。変更したのは追加した定義とビルドの方法の実装だけである |
 | 参照先を v1.36.0 と v1.37.0 にして、それぞれで受入条件を実行する | どちらの参照先でも受入条件が通る |
 | 新しい観測箇所と関連付けのルールを定義だけで追加し、データを送信する | 追加した箇所がトレースにつながる。変更したのは追加した定義だけである |
 | 周辺情報の取得元を偽の実装に差し替えて、ソースコードの行を選ぶ | 偽の取得元が返した PR と KEP が表示される |
@@ -192,14 +208,16 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコード�
 - 次の拡張を、既存のコードの変更を最小限にして入れられる構造にします。
   - 追跡の方式の差し替え（最初はデバッガの Delve、のちに eBPF）
   - コンポーネントの追加（kubelet、拡張 API サーバーなど）
-  - 参照先のリポジトリの切り替え
+  - 参照先のリポジトリの切り替え（コンポーネントごと）
+  - 参照先の決め方の追加（Kubernetes の `build/dependencies.yaml` の項目、`go.mod` の require など、依存の情報の読み方）
+  - ビルドの方法の追加（Kubernetes の `make WHAT=<対象> DBG=1`、etcd のビルドなど、リポジトリごとの方法）
   - 実行環境の追加（OrbStack の Linux マシンのほか、KubeVirt、コンテナ、クラウドの VM など）
   - 観測する箇所と関連付けのルールの追加（kubelet の Pod の処理、scheduler 独自のキュー、拡張 API サーバーへのプロキシなど）
   - オブジェクトの種類の追加（CRD、拡張 API サーバーのリソースなど）
   - 周辺情報の取得元の追加（GitHub の PR と KEP、公式ドキュメント、翻訳など）
   - トレースの保存先の差し替え（ファイル、データベースなど）
   - UI のページの追加
-- 追跡は、ビルドしたバイナリに外からデバッガや eBPF を取り付けて行います。Kubernetes のソースコードは、手元のリポジトリの内容のまま使います。
+- 追跡は、ビルドしたバイナリに外からデバッガや eBPF を取り付けて行います。各コンポーネントのソースコードは、手元のリポジトリの内容のまま使います。
 - 拡張が必要なところごとに、次の3つのテストを用意します。
   - 共通の契約テスト: 実装が満たすべき振る舞いをテストにしておき、どの実装も同じテストを通します。
   - 偽の実装でのテスト: 本物の実装を使わずに、残りの部分が動くことを確かめます。
@@ -220,7 +238,9 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコード�
 | kube-scheduler 独自のキューでの関連付け | キューに出し入れする関数を観測する、スケジューリングの各段階の関数を観測する |
 | 追跡の負荷 | Delve の tracepoint、Delve の eBPF のバックエンド、自作の eBPF |
 | ブレークポイントで止めたときに、リースが切れて落ちないか | leader election を無効にする、リースの期間を延ばす、止めるプロセスを1つに絞る |
-| 定義へのジャンプ、実装と呼び出し元の一覧（Kubernetes のリポジトリ全体が対象） | gopls をそのまま使う、事前に索引を作っておく |
+| kube-apiserver と etcd のあいだの関連付け（書き込みと watch の通知） | etcd のキーと revision で関連付ける、gRPC のメタデータを観測する、etcd の watch の送信の関数を観測する |
+| 定義へのジャンプ、実装と呼び出し元の一覧（各コンポーネントのリポジトリ全体が対象。etcd のリポジトリは複数の Go モジュールに分かれている） | gopls をそのまま使う、事前に索引を作っておく |
+| etcd をデバッガで追える形でビルドする方法 | etcd の `scripts/build.sh` に `GO_BUILD_FLAGS` で `-gcflags=all=-N -l` を渡し、`-trimpath` で変わったパスを Delve の substitute-path で対応づける、`go build` を直接呼ぶ |
 | 英語のドキュメントの翻訳 | LLM、翻訳 API |
 
 ## 参考資料
@@ -235,5 +255,13 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコード�
 - [component-base の cli/flag/sectioned.go](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/component-base/cli/flag/sectioned.go?plain=1#L34): 設定値はセクションごとに `NamedFlagSets` にまとめられています。
 - [hack/lib/golang.sh](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L941): `DBG=1` でビルドすると、最適化とインライン化が無効になり、デバッグ情報が残ります。
 - [hack/local-up-cluster.sh](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh): 証明書や kubeconfig の作り方の参考になります。
+- [apiserver の storage/etcd3/store.go](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/apiserver/pkg/storage/etcd3/store.go?plain=1#L317-L330): オブジェクトの作成は `OptimisticPut` で etcd に書き込み、etcd が返した revision をオブジェクトの resourceVersion にします。`OptimisticPut` は etcd の [client/v3/kubernetes/client.go](https://github.com/etcd-io/etcd/blob/v3.6.0/client/v3/kubernetes/client.go?plain=1#L83-L84) で `Txn` を呼びます。
+- [etcd の server/features/etcd_features.go](https://github.com/etcd-io/etcd/blob/v3.6.0/server/features/etcd_features.go?plain=1#L81): etcd にも feature gate があり、段階（alpha など）とデフォルト値が定義されています。
+- [build/dependencies.yaml](https://github.com/kubernetes/kubernetes/blob/v1.36.0/build/dependencies.yaml?plain=1#L66-L82): Kubernetes がサーバーとして動かす etcd の版が書かれています（v1.36.0 では 3.6.8）。同じ項目の `refPaths` で、`hack/lib/etcd.sh` の `ETCD_VERSION=` や kubeadm の `DefaultEtcdVersion` をこの版にそろえています。
+- [go.mod](https://github.com/kubernetes/kubernetes/blob/v1.36.0/go.mod?plain=1#L58): Kubernetes がライブラリとして取り込む etcd の版です（v1.36.0 では `go.etcd.io/etcd/client/v3 v3.6.8`。`go.etcd.io/etcd/server/v3` は L201 に `// indirect` で書かれています）。
+- [etcd の scripts/build-binary.sh](https://github.com/etcd-io/etcd/blob/v3.6.0/scripts/build-binary.sh?plain=1#L85): etcd の配布版のバイナリは `-s -w` でシンボル表とデバッグ情報を外してビルドされています。ソースコードの行を追うには、自分でビルドする必要があります。
+- [etcd の scripts/build_lib.sh](https://github.com/etcd-io/etcd/blob/v3.6.0/scripts/build_lib.sh?plain=1#L32-L36): etcd のビルドは `go build` に `GO_BUILD_FLAGS` を渡せます。`-trimpath` は常に付きます。
+- [etcd の .go-version](https://github.com/etcd-io/etcd/blob/v3.6.0/.go-version): etcd もビルドに使う Go の版を自分のリポジトリで決めています（v3.6.0 では 1.23.9）。
+- [Delve の substitute-path](https://github.com/go-delve/delve/blob/master/Documentation/cli/substitutepath.md): バイナリに記録されたパスと手元のソースコードのパスが違うときに、対応づける設定です。
 - [Go internal ABI](https://go.dev/src/cmd/compile/abi-internal.md): eBPF に切り替えるときに必要な、引数の渡し方の仕様です。
 - [Distributed Tracing for Cascading Changes of Objects in the Kubernetes Control Plane](https://arxiv.org/abs/2411.01336): コントロールプレーンでのオブジェクトの変更の連鎖を追跡する、同じ問題を扱った論文です。
