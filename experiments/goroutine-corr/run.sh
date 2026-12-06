@@ -121,7 +121,7 @@ main() {
     local args=(-mode "$m" -audit "$RUN/logs/kube-apiserver-audit.log" -sent "$RUN/sent-$m.tsv")
     [ "$m" = none ] || args+=(-events "$RUN/events-$m.jsonl" -links "${m}s1")
     "$BIN/analyze" "${args[@]}" >"$RESULTS/analyze-$m.txt"
-    cp "$RUN/metrics-$m.txt" "$RESULTS/"
+    cp "$RUN/metrics-$m.txt" "$RUN/sent-$m.tsv" "$RESULTS/"
     [ "$m" = none ] || gzip -c "$RUN/events-$m.jsonl" >"$RESULTS/events-$m.jsonl.gz"
   done
   log "results in $RESULTS"

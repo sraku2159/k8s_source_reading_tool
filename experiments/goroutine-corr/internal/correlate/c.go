@@ -1,7 +1,9 @@
 package correlate
 
 import (
+	"slices"
 	"sort"
+	"strconv"
 
 	"kaidoku-dev/experiments/goroutine-corr/internal/audit"
 	"kaidoku-dev/experiments/goroutine-corr/internal/event"
@@ -28,6 +30,12 @@ type CStats struct {
 	// QueueLinks は enqueue から sync への関連付けの数。SameStop はそのうち、enqueue と sync が
 	// Delve の同じ回の停止で観測され、前後が分からなかった数（前後関係だけの規則のとき）。
 	QueueLinks, SameStop int
+	// RVChecked は、ハンドラが受け取ったオブジェクト（Deployment か ReplicaSet）の resourceVersion と、
+	// ハンドラから enqueue、sync とたどった先で sync が lister から読んだ同じオブジェクトの resourceVersion を
+	// 比べた数。RVBackward はそのうち、sync が読んだ版のほうが古かった数。informer のキャッシュは版を戻さないので、
+	// 古ければ関連付けが誤っている。古くないことは必要条件で、関連付けが正しいことの証明ではない。
+	// resourceVersion は API の上では大小を比べない値だが、この実験の etcd3 の実装では整数なので数として比べる。
+	RVChecked, RVBackward int
 }
 
 // COptions は案C の規則の選び方。
@@ -122,6 +130,8 @@ func CorrelateC(evs []event.Event, sent []Sent, opts COptions) ([]Trace, []Trace
 		}
 	}
 	// syncAfterStop は、stop の回より後の回で最初に始まった、キー k の sync を返す。
+	// sync の tracepoint（関数の入口）はロックの外にある。分岐と同じ回に止まった sync は、分岐の行がロックを
+	// 持っているあいだに止まったので、その前に Get した処理であり、除く。
 	syncAfterStop := func(seq, stop int, k string) (event.Event, bool) {
 		return after(seq, func(e event.Event) bool { return isSync(e) && e.Vars["key"] == k && e.Stop > stop })
 	}
@@ -162,7 +172,9 @@ func CorrelateC(evs []event.Event, sent []Sent, opts COptions) ([]Trace, []Trace
 		if f, ok := nextOf(b); ok && f.Point == follow {
 			anchor = f
 		} else {
-			r, ok := after(b.Seq, func(e event.Event) bool { return e.Point == "qRequeue" && e.Vars["item"] == k && e.Stop > b.Stop })
+			// 分岐と Done の積み直しはどちらも queue のロックの中の行なので、同じ回の停止には入らない。
+			// このため、分岐より後に記録された最初の積み直しを、そのまま使える。
+			r, ok := after(b.Seq, func(e event.Event) bool { return e.Point == "qRequeue" && e.Vars["item"] == k })
 			if !ok {
 				return
 			}
@@ -253,6 +265,8 @@ func CorrelateC(evs []event.Event, sent []Sent, opts COptions) ([]Trace, []Trace
 		}
 	}
 
+	checkRV(evs, adj, byseq, isRSKind, &st)
+
 	kind := func(ev event.Event) string {
 		switch ev.Point {
 		case "dcAddDeployment":
@@ -303,6 +317,52 @@ func CorrelateC(evs []event.Event, sent []Sent, opts COptions) ([]Trace, []Trace
 		coal = append(coal, coalesce(evs, adj, seen, s.Name))
 	}
 	return traces, coal, st
+}
+
+// checkRV は、ハンドラ -> enqueue -> sync -> sync が読んだオブジェクト の関連付けの道を、resourceVersion で検査する。
+func checkRV(evs []event.Event, adj map[int][]Link, byseq map[int]event.Event, isRSKind func(event.Event) bool, st *CStats) {
+	rv := func(ev event.Event) (int, bool) {
+		n, err := strconv.Atoi(v(ev, ".ObjectMeta.ResourceVersion"))
+		return n, err == nil
+	}
+	to := func(from int, points ...string) []event.Event {
+		var out []event.Event
+		for _, l := range adj[from] {
+			if e := byseq[l.To]; slices.Contains(points, e.Point) {
+				out = append(out, e)
+			}
+		}
+		return out
+	}
+	for _, h := range evs {
+		var got string
+		switch {
+		case h.Point == "dcAddDeployment" || h.Point == "dcUpdateDeployment":
+			got = "dcSyncGot"
+		case h.Point == "rscAddRS" && isRSKind(h):
+			got = "rscSyncGot"
+		default:
+			continue
+		}
+		hrv, ok := rv(h)
+		if !ok {
+			continue
+		}
+		for _, q := range to(h.Seq, "qAdd") {
+			for _, s := range to(q.Seq, "dcSync", "rscSync") {
+				for _, g := range to(s.Seq, got) {
+					grv, ok := rv(g)
+					if !ok || v(g, ".ObjectMeta.UID") != v(h, ".ObjectMeta.UID") {
+						continue
+					}
+					st.RVChecked++
+					if grv < hrv {
+						st.RVBackward++
+					}
+				}
+			}
+		}
+	}
 }
 
 // coalesce は、トレースに入った sync ごとに、結び付いた enqueue の数を数え、観測した値と比べる。

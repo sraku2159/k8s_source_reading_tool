@@ -9,12 +9,14 @@
 | `lib.sh` | コントロールプレーンの起動と停止、Delve の取り付け。`cluster_up` と `cluster_down` は Issue #2 のブランチ `issue-2-node-sim` の `experiments/node-sim/lib.sh` を写し、Node の模擬を外した |
 | `audit-policy.yaml` | 監査ログの設定。Deployment、ReplicaSet、Pod の作成だけ RequestResponse にし、レスポンスの UID と resourceVersion を残す |
 | `deploy.yaml` | 送信する replicas: 3 の Deployment。`NAME` を送信ごとに置き換える |
-| `tracepoints/a.json`、`b.json`、`c.json` | 案A、案B、案C の tracepoint。位置は Delve の位置の式（関数名か「ファイル:行」）、`vars` は止まったときに評価する式 |
+| `tracepoints/a.json`、`b.json`、`c.json` | 案A、案B、案C の tracepoint。位置は Delve の位置の式（関数名か「ファイル:行」）、`vars` は止まったときに評価する式。「ファイル:行」はマシンのソースの絶対パス（`/home/sotanakano/kubernetes/...`）で書いている |
 | `cmd/tracer` | Delve の headless サーバーに JSON-RPC でつなぎ、tracepoint を置いて、止まるたびに goroutine の ID、親の goroutine の情報、式の値を JSON Lines で書き出す |
 | `cmd/analyze` | tracer の記録と監査ログから、案ごとにトレースを組み立てて数を出す |
 | `internal/correlate` | 案A、案B、案C、案D の関連付けの規則と、その単体テスト（受入条件の行をテストにしたもの） |
 | `run.sh` | 1回の実験。クラスタを起動し、案ごとに Delve を取り付けて Deployment を送り、結果を `results/<実行の名前>/` に書く |
-| `results/` | 実機での結果。`analyze-*.txt` は数、`metrics-*.txt` は時間とメモリ、`events-*.jsonl.gz` は tracer の記録 |
+| `mutate.sh` | 案C の規則に1つずつ変異を入れ、単体テストが落ちることを確かめる。Mac でも動く |
+| `results/` | 実機での結果。`analyze-*.txt` は数、`metrics-*.txt` は時間とメモリ、`events-*.jsonl.gz` は tracer の記録、`sent-*.tsv` は送信の一覧（kubectl の POST のレスポンスの名前、UID、resourceVersion） |
+| `results/explore/` | tracepoint の置き方を決めるための試行の記録。`tracer-*.log` は置いた tracepoint の位置、`*.jsonl.gz` は止まったときの記録 |
 
 `tracepoints/a.json` の `dcEnqueue` の `deployment.ObjectMeta.Name` は、採点用の正解（どの送信のハンドラか）を得るためだけに読みます。案A の関連付けには使いません。
 
@@ -37,9 +39,19 @@ cd <このディレクトリ>
 
 証明書、kubeconfig、監査ログ、etcd のデータは `~/goroutine-corr/runs/<実行の名前>/` に置き、リポジトリには入れません。
 
+`analyze-*.txt` は、マシンがなくても記録から作り直せます。監査ログがないときは `-audit` を省きます（案D、所要時間、Audit-ID、監査ログとの突き合わせは出ません）。
+
+```bash
+gunzip -c results/run4/events-c.jsonl.gz >/tmp/events-c.jsonl
+go run ./cmd/analyze -mode c -events /tmp/events-c.jsonl -sent results/run4/sent-c.tsv -links cs1
+```
+
 ## 気をつけること
 
 - マシンの `kernel.yama.ptrace_scope` が 1 なので、`dlv attach` は sudo で動かします。Delve の headless サーバーは同じ UNIX ユーザーからの接続だけを受けるので、tracer も sudo で動かします。待ち受けは `127.0.0.1:2345` だけです。
 - Delve は取り付けたあと kube-controller-manager を止めたままにし、tracer が tracepoint を置いてから動かします。tracer を SIGINT で止めると、tracepoint を消し、kube-controller-manager を動かしたまま切り離します。
 - `results/run4` と `results/run5` の案B は、ctx のインターフェースの2つの語を読む式（`*(*[2]uint64)(uintptr(&ctx))`）を足す前の `b.json` で測りました。その式を足した `b.json` で測ったのが `results/ctxprobe` です。
 - `results/run3` は、起動したばかりのクラスタで案A だけを試した結果です。最初の送信で ServiceAccount のトークンを取りに行くリクエストが worker の goroutine に入る様子を残しています。
+- `tracepoints/*.json` の「ファイル:行」は、マシンの `~/kubernetes` の絶対パスで書いています。ソースを別の場所に置くときや、別のユーザーで動かすときは、パスを書き換えます。行番号は v1.36.0 のものなので、Kubernetes の版を変えるときは行を確かめ直します。
+- `run.sh` は、クラスタを起動した直後に Delve なし（`none`）を測り、続けて案A、案B、案C の順に測ります。起動したばかりのクラスタで初めて起こる処理（ServiceAccount のトークンの取得など）は `none` の測定に入るので、`none` の所要時間と kube-controller-manager の RSS の増え方は大きく出ることがあります。順序を変えるときは、`./run.sh <名前> a none` のように案を並べます。
+- 案A の `syncDeployment` と `syncReplicaSet` の戻りの tracepoint は、Delve が `ret` 命令と `deferreturn` の呼び出しの両方に置くので、1回の呼び出しで2回止まります。

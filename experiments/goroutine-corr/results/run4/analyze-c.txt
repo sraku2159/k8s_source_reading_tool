@@ -52,6 +52,8 @@ handler_links	105
 handler_mismatch_order_only	0
 queue_links	201
 queue_same_stop	8
+rv_checked	59
+rv_backward	0
 
 # 案C（関数の呼び出しの中の goroutine の ID と、Add の分岐を加える）
 name	covered/6	foreign	steps	coalesce_inferred	coalesce_observed
@@ -71,17 +73,23 @@ handler_links	105
 handler_mismatch_order_only	0
 queue_links	201
 queue_same_stop	8
+rv_checked	59
+rv_backward	0
 rs_post_audit_match	11/11
 pod_post_audit_match	35/35
-shapes	6	most_common	3/11
-shape	2	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=4 dcSyncGot=4 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=2 rscSyncGot=2 wroteAt=5
-shape	1	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=4 dcSyncGot=4 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=3 rscSyncGot=3 wroteAt=6
-shape	2	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=5 dcSyncGot=5 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=4 rscSyncGot=4 wroteAt=7
-shape	1	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=8 dcSyncGot=8 dcUpdateDeployment=7 podCreate=5 qAdd=15 rscAddPod=5 rscAddRS=1 rscSync=3 rscSyncGot=3 wroteAt=8
-shape	3	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=5 dcSyncGot=5 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=3 rscSyncGot=3 wroteAt=6
-shape	2	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=5 dcSyncGot=5 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=2 rscSyncGot=2 wroteAt=5
-kind_shapes	1	most_common	11/11
-kind_shape	11	dcAddDeployment dcAddReplicaSet dcRSCreated dcSync dcSyncGot dcUpdateDeployment podCreate qAdd rscAddPod rscAddRS rscSync rscSyncGot wroteAt
+
+# 名前だけを変えた送信のトレースの形
+shape_seq	variants	10	most_common	1/10
+shape_counts	variants	5	most_common	3/10
+shape_counts_variant	3	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=5 dcSyncGot=5 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=3 rscSyncGot=3 wroteAt=6
+shape_counts_variant	2	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=4 dcSyncGot=4 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=2 rscSyncGot=2 wroteAt=5
+shape_counts_variant	2	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=5 dcSyncGot=5 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=2 rscSyncGot=2 wroteAt=5
+shape_counts_variant	2	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=5 dcSyncGot=5 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=4 rscSyncGot=4 wroteAt=7
+shape_counts_variant	1	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=4 dcSyncGot=4 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=3 rscSyncGot=3 wroteAt=6
+shape_links	variants	1	most_common	10/10
+shape_links_variant	10	dcAddDeployment>dcUpdateDeployment dcAddDeployment>qAdd dcAddReplicaSet>qAdd dcRSCreated>dcAddReplicaSet dcRSCreated>rscAddRS dcSync>dcSyncGot dcSyncGot>dcRSCreated dcUpdateDeployment>dcUpdateDeployment dcUpdateDeployment>qAdd qAdd>dcSync qAdd>rscSync rscAddPod>qAdd rscAddRS>qAdd rscSync>rscSyncGot rscSyncGot>podCreate rscSyncGot>wroteAt wroteAt>rscAddPod
+shape_kinds	variants	1	most_common	10/10
+shape_kinds_variant	10	dcAddDeployment dcAddReplicaSet dcRSCreated dcSync dcSyncGot dcUpdateDeployment podCreate qAdd rscAddPod rscAddRS rscSync rscSyncGot wroteAt
 
 # cs1 の関連付け
 送信（kubectl の POST のレスポンス） -> 2 dcAddDeployment	UID と resourceVersion	a480a9e5-835c-4709-ac90-a4f5bd353b62 1057

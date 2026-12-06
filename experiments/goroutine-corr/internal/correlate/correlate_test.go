@@ -10,13 +10,49 @@ import (
 	"kaidoku-dev/experiments/goroutine-corr/internal/event"
 )
 
+// chosen は記録で選んだ規則（関数の呼び出しの中の goroutine の ID と、Add の中の分岐を使う）。
+var chosen = COptions{GoroutineInCall: true, AddBranch: true}
+
+// op は tracer の記録の1行（seq と stop は並べたときに振る）。
+type op struct {
+	point string
+	gid   int64
+	vars  map[string]string
+}
+
+// chunk は1つの goroutine が続けて行う処理の記録。goroutine の中の順序を保つため、交互に並べるときも分けない。
+type chunk []op
+
 // stream は、tracer の記録の形のイベント列を組み立てる。
 type stream struct {
 	evs []event.Event
 }
 
+// add はイベントを1つ足す。止まった回の番号は seq と同じにする（1回の停止で1つ）。
 func (s *stream) add(point string, gid int64, vars map[string]string) {
 	s.evs = append(s.evs, event.Event{Seq: len(s.evs) + 1, Stop: len(s.evs) + 1, Point: point, GID: gid, Vars: vars})
+}
+
+func (s *stream) addChunk(c chunk) {
+	for _, o := range c {
+		s.add(o.point, o.gid, o.vars)
+	}
+}
+
+// interleave は、送信ごとの chunk の列を、1つずつ交互に並べる。
+func (s *stream) interleave(sends ...[]chunk) {
+	for i := 0; ; i++ {
+		done := true
+		for _, cs := range sends {
+			if i < len(cs) {
+				s.addChunk(cs[i])
+				done = false
+			}
+		}
+		if done {
+			return
+		}
+	}
 }
 
 func objVars(v, ns, name, uid, rv string) map[string]string {
@@ -35,67 +71,157 @@ func with(m map[string]string, kv ...string) map[string]string {
 	return m
 }
 
-// deployC は、案C の tracepoint で replicas: 3 の Deployment を1つ送ったときの記録を足す。
-// base で UID、resourceVersion、goroutine の ID をずらし、送信ごとに別の値にする。
-// 実機の記録（runs/explore/smoke-c.jsonl）の並びを簡単にしたもの。
-func (s *stream) deployC(name string, base int) Sent {
-	dUID := fmt.Sprintf("d-%s", name)
-	rsUID := fmt.Sprintf("rs-%s", name)
+func item(k string) map[string]string { return map[string]string{"item": k} }
+
+// listener の goroutine。実機と同じく、送信のあいだで同じ goroutine を使い回す。
+const listenerD, listenerDRS, listenerRS, listenerPod = 1, 2, 3, 4
+
+// deploySpec は deployC で作る送信1つの記録の作り方。
+type deploySpec struct {
+	name string
+	// base で UID、resourceVersion、worker の goroutine の ID をずらし、送信ごとに別の値にする。
+	base int
+	// rounds は、Deployment の status の更新による enqueue と sync の繰り返しの回数（2以上）。
+	// Deployment controller の sync は rounds+2 回になる。奇数番目の繰り返しでは、同じキーの Add を
+	// もう1つ足し、積まれたものにまとめる（qMerged のあと qTouch）。
+	rounds int
+}
+
+// deployC は、案C の tracepoint で replicas: 3 の Deployment を1つ送ったときの記録を、chunk の列で返す。
+// workqueue の Add の中の4つの分岐をすべて通す。
+//
+//   - 新しく積んだ（qInsert のあと qPushed）: 最初の enqueue と、status の更新の enqueue
+//   - 処理中だった（qInsert だけ）: ReplicaSet の ADDED の enqueue と、1つ目の Pod の ADDED の enqueue
+//   - 処理中で、すでにまとめられていた（qMerged だけ）: 2つ目と3つ目の Pod の ADDED の enqueue
+//   - 積まれたものにまとめた（qMerged のあと qTouch）: 奇数番目の繰り返しの2つ目の enqueue
+//
+// 実機の記録（results/run4/events-c.jsonl.gz）の並びを簡単にしたもの。
+func deployC(sp deploySpec) ([]chunk, Sent) {
+	name, base := sp.name, sp.base
+	dUID, rsUID := "d-"+name, "rs-"+name
 	rsName := name + "-abc"
 	rv := func(n int) string { return strconv.Itoa(base + n) }
 	g := func(n int) int64 { return int64(base + n) }
 	dKey, rsKey := "corr/"+name, "corr/"+rsName
-	const listenerD, listenerRS, listenerDRS, listenerPod = 1, 2, 3, 4
+	workerD, workerRS := g(10), g(20)
+	var cs []chunk
 
-	s.add("dcAddDeployment", listenerD, objVars("d", "corr", name, dUID, rv(1)))
-	s.add("qAdd", listenerD, map[string]string{"item": dKey})
-	s.add("dcSync", g(10), map[string]string{"key": dKey})
-	s.add("dcSyncGot", g(10), objVars("deployment", "corr", name, dUID, rv(1)))
-	s.add("dcRSCreated", g(10), map[string]string{
-		"newRS.ObjectMeta.Namespace": "corr", "newRS.ObjectMeta.Name": rsName,
-		"newRS.ObjectMeta.OwnerReferences[0].UID": dUID,
-		"createdRS.ObjectMeta.UID":                rsUID, "createdRS.ObjectMeta.ResourceVersion": rv(2),
+	// Deployment の ADDED: 新しく積む。
+	cs = append(cs, chunk{
+		{"dcAddDeployment", listenerD, objVars("d", "corr", name, dUID, rv(1))},
+		{"qAdd", listenerD, item(dKey)}, {"qInsert", listenerD, item(dKey)}, {"qPushed", listenerD, item(dKey)},
 	})
-	s.add("dcAddReplicaSet", listenerDRS, with(objVars("rs", "corr", rsName, rsUID, rv(2)), "rs.ObjectMeta.OwnerReferences[0].UID", dUID))
-	s.add("qAdd", listenerDRS, map[string]string{"item": dKey})
-	s.add("rscAddRS", listenerRS, with(objVars("rs", "corr", rsName, rsUID, rv(2)), "rsc.GroupVersionKind.Kind", "ReplicaSet"))
-	s.add("qAdd", listenerRS, map[string]string{"item": rsKey})
-	s.add("rscSync", g(20), map[string]string{"key": rsKey})
-	s.add("rscSyncGot", g(20), objVars("rs", "corr", rsName, rsUID, rv(2)))
+	cs = append(cs, chunk{
+		{"dcSync", workerD, map[string]string{"key": dKey}},
+		{"dcSyncGot", workerD, objVars("deployment", "corr", name, dUID, rv(1))},
+		{"dcRSCreated", workerD, map[string]string{
+			"newRS.ObjectMeta.Namespace": "corr", "newRS.ObjectMeta.Name": rsName,
+			"newRS.ObjectMeta.OwnerReferences[0].UID": dUID,
+			"createdRS.ObjectMeta.UID":                rsUID, "createdRS.ObjectMeta.ResourceVersion": rv(2),
+		}},
+	})
+	// ReplicaSet の ADDED: Deployment controller は1回目の sync の処理中なので、積まずに dirty に入れる。
+	cs = append(cs, chunk{
+		{"dcAddReplicaSet", listenerDRS, with(objVars("rs", "corr", rsName, rsUID, rv(2)), "rs.ObjectMeta.OwnerReferences[0].UID", dUID)},
+		{"qAdd", listenerDRS, item(dKey)}, {"qInsert", listenerDRS, item(dKey)},
+	})
+	cs = append(cs, chunk{
+		{"rscAddRS", listenerRS, with(objVars("rs", "corr", rsName, rsUID, rv(2)), "rsc.GroupVersionKind.Kind", "ReplicaSet")},
+		{"qAdd", listenerRS, item(rsKey)}, {"qInsert", listenerRS, item(rsKey)}, {"qPushed", listenerRS, item(rsKey)},
+	})
+	cs = append(cs, chunk{{"qRequeue", workerD, item(dKey)}}) // 1回目の sync の Done が積み直す
+	cs = append(cs, chunk{
+		{"rscSync", workerRS, map[string]string{"key": rsKey}},
+		{"rscSyncGot", workerRS, objVars("rs", "corr", rsName, rsUID, rv(2))},
+	})
 	for i := 0; i < 3; i++ {
 		child := g(30 + i)
 		podRV := rv(3 + i)
-		s.add("podCreate", child, map[string]string{"namespace": "corr", "pod.ObjectMeta.GenerateName": rsName + "-", "pod.ObjectMeta.OwnerReferences[0].UID": rsUID})
-		s.add("wroteAt", child, map[string]string{"owner.Namespace": "corr", "owner.Name": rsName, "ownerUID": rsUID, "resource.Resource": "pods", "rv": podRV})
-		s.add("rscAddPod", listenerPod, with(objVars("pod", "corr", fmt.Sprintf("%s-p%d", rsName, i), "pod-"+podRV, podRV),
-			"pod.ObjectMeta.OwnerReferences[0].UID", rsUID, "rsc.GroupVersionKind.Kind", "ReplicaSet"))
-		s.add("qAdd", listenerPod, map[string]string{"item": rsKey})
+		cs = append(cs, chunk{
+			{"podCreate", child, map[string]string{"namespace": "corr", "pod.ObjectMeta.GenerateName": rsName + "-", "pod.ObjectMeta.OwnerReferences[0].UID": rsUID}},
+			{"wroteAt", child, map[string]string{"owner.Namespace": "corr", "owner.Name": rsName, "ownerUID": rsUID, "resource.Resource": "pods", "rv": podRV}},
+		})
+		branch := []op{{"qInsert", listenerPod, item(rsKey)}} // ReplicaSet controller は sync の処理中
+		if i > 0 {
+			branch = []op{{"qMerged", listenerPod, item(rsKey)}} // 処理中で、すでに dirty にある
+		}
+		cs = append(cs, append(chunk{
+			{"rscAddPod", listenerPod, with(objVars("pod", "corr", fmt.Sprintf("%s-p%d", rsName, i), "pod-"+podRV, podRV),
+				"pod.ObjectMeta.OwnerReferences[0].UID", rsUID, "rsc.GroupVersionKind.Kind", "ReplicaSet")},
+			{"qAdd", listenerPod, item(rsKey)},
+		}, branch...))
 	}
-	s.add("dcSync", g(10), map[string]string{"key": dKey})
-	s.add("dcSyncGot", g(10), objVars("deployment", "corr", name, dUID, rv(1)))
-	return Sent{Name: name, UID: dUID, RV: rv(1)}
+	cs = append(cs, chunk{
+		{"qRequeue", workerRS, item(rsKey)},
+		{"rscSync", workerRS, map[string]string{"key": rsKey}},
+		{"rscSyncGot", workerRS, objVars("rs", "corr", rsName, rsUID, rv(6))},
+	})
+	cs = append(cs, chunk{
+		{"dcSync", workerD, map[string]string{"key": dKey}},
+		{"dcSyncGot", workerD, objVars("deployment", "corr", name, dUID, rv(1))},
+	})
+	// status の更新による enqueue と sync の繰り返し。
+	cur := 1
+	update := func(branch ...string) chunk {
+		old := cur
+		cur = 10 + cur
+		c := chunk{
+			{"dcUpdateDeployment", listenerD, with(objVars("curD", "corr", name, dUID, rv(cur)), "oldD.ObjectMeta.ResourceVersion", rv(old))},
+			{"qAdd", listenerD, item(dKey)},
+		}
+		for _, b := range branch {
+			c = append(c, op{b, listenerD, item(dKey)})
+		}
+		return c
+	}
+	for r := 0; r < sp.rounds; r++ {
+		cs = append(cs, update("qInsert", "qPushed"))
+		if r%2 == 1 {
+			cs = append(cs, update("qMerged", "qTouch"))
+		}
+		cs = append(cs, chunk{
+			{"dcSync", workerD, map[string]string{"key": dKey}},
+			{"dcSyncGot", workerD, objVars("deployment", "corr", name, dUID, rv(cur))},
+		})
+	}
+	return cs, Sent{Name: name, UID: dUID, RV: rv(1)}
 }
+
+// mergedCount は deployC の記録で、まとめられた enqueue（qMerged）の数。
+func (sp deploySpec) mergedCount() int { return 2 + sp.rounds/2 }
 
 // 受入条件「replicas: 3 の Deployment を送信する」: kube-controller-manager での受信と処理、
 // ReplicaSet の POST、Pod の POST（3回）が1つのトレースにつながる。
 func TestC_ReplicasThreeDeploymentConnectsAllSteps(t *testing.T) {
 	var s stream
-	sent := s.deployC("s1", 100)
-	traces, _, _ := CorrelateC(s.evs, []Sent{sent}, COptions{})
+	cs, sent := deployC(deploySpec{name: "s1", base: 100, rounds: 3})
+	s.interleave(cs)
+	traces, _, _ := CorrelateC(s.evs, []Sent{sent}, chosen)
 	tr := traces[0]
 	if tr.Covered != RequiredTotal {
-		t.Fatalf("covered = %d, want %d (shape %s)", tr.Covered, RequiredTotal, tr.Shape)
+		t.Fatalf("covered = %d, want %d (counts %s)", tr.Covered, RequiredTotal, tr.Counts)
 	}
 	if tr.Foreign != 0 {
 		t.Errorf("foreign = %d, want 0", tr.Foreign)
+	}
+	// Deployment controller の sync は rounds+2 回で、すべてトレースに入る。
+	syncs := 0
+	for _, st := range tr.Steps {
+		if s.evs[st-1].Point == "dcSync" {
+			syncs++
+		}
+	}
+	if syncs != 5 {
+		t.Errorf("Deployment syncs in trace = %d, want 5", syncs)
 	}
 }
 
 // 受入条件「トレースのステップどうしの関連付けを開く」: 各関連付けに、根拠になった値の種類と値が表示される。
 func TestC_EveryLinkHasEvidenceKindAndValue(t *testing.T) {
 	var s stream
-	sent := s.deployC("s1", 100)
-	traces, _, _ := CorrelateC(s.evs, []Sent{sent}, COptions{})
+	cs, sent := deployC(deploySpec{name: "s1", base: 100, rounds: 2})
+	s.interleave(cs)
+	traces, _, _ := CorrelateC(s.evs, []Sent{sent}, chosen)
 	kinds := map[string]bool{}
 	for _, l := range traces[0].Links {
 		if l.Kind == "" || l.Value == "" {
@@ -103,66 +229,275 @@ func TestC_EveryLinkHasEvidenceKindAndValue(t *testing.T) {
 		}
 		kinds[l.Kind] = true
 	}
-	for _, k := range []string{ByUIDRV, ByKey, ByOwnerUID, ByRV} {
+	for _, k := range []string{ByUIDRV, ByKey, ByOwnerUID, ByRV, ByGoroutine + " と " + ByKey} {
 		if !kinds[k] {
 			t.Errorf("no link by %s", k)
 		}
 	}
 }
 
-// 関係のない処理（ほかの名前空間のキー、ほかの送信）がトレースに混ざらない。
+// 受入条件「リースの更新などの関係のない処理が混ざらない」: 2つの送信の記録を交互に並べ、リースの更新と
+// ほかの名前空間のキーの Add を挟んでも、トレースにはその送信のステップだけが入る。
 func TestC_UnrelatedStepsAreExcluded(t *testing.T) {
 	var s stream
-	s.add("qAdd", 9, map[string]string{"item": "kube-system/lease"})
-	a := s.deployC("s1", 100)
-	s.add("qAdd", 9, map[string]string{"item": "kube-node-lease/node-0"})
-	b := s.deployC("s2", 200)
-	traces, _, _ := CorrelateC(s.evs, []Sent{a, b}, COptions{})
+	lease := []chunk{
+		{{"qAdd", 9, item("kube-node-lease/node-0")}, {"qInsert", 9, item("kube-node-lease/node-0")}, {"qPushed", 9, item("kube-node-lease/node-0")}},
+		{{"qAdd", 9, item("*garbagecollector.event {eventType: updateEvent, obj: *v1.Lease}")}, {"qInsert", 9, item("*garbagecollector.event")}},
+	}
+	a, sa := deployC(deploySpec{name: "s1", base: 100, rounds: 3})
+	b, sb := deployC(deploySpec{name: "s2", base: 200, rounds: 2})
+	s.interleave(a, lease, b)
+	traces, _, _ := CorrelateC(s.evs, []Sent{sa, sb}, chosen)
 	for _, tr := range traces {
 		if tr.Foreign != 0 || tr.Covered != RequiredTotal {
 			t.Errorf("%s: covered=%d foreign=%d", tr.Sent.Name, tr.Covered, tr.Foreign)
 		}
-	}
-}
-
-// 名前だけを変えた Deployment を5回送ると、5回とも同じ形のトレースになる。
-func TestC_FiveRenamedSendsHaveSameShape(t *testing.T) {
-	var s stream
-	var sent []Sent
-	for i := 1; i <= 5; i++ {
-		sent = append(sent, s.deployC(fmt.Sprintf("s%d", i), i*100))
-	}
-	traces, _, _ := CorrelateC(s.evs, sent, COptions{})
-	for _, tr := range traces[1:] {
-		if tr.Shape != traces[0].Shape {
-			t.Errorf("%s shape %q != %q", tr.Sent.Name, tr.Shape, traces[0].Shape)
+		for _, st := range tr.Steps {
+			if o := Owner(s.evs[st-1]); o != tr.Sent.Name && o != "?" {
+				t.Errorf("%s: step %d (%s) belongs to %q", tr.Sent.Name, st, s.evs[st-1].Point, o)
+			}
 		}
 	}
 }
 
-// workqueue で複数のイベントが1回の処理にまとまったことを表示できる。
+// 受入条件「名前だけを変えた Deployment を5回送信する」: 実機と同じく、Deployment controller の sync の回数を
+// 送信ごとに 4〜9 回で変えると、受入条件の定義（ステップの種類の並び）では同じ形にならない。
+// 関連付けの両端の種類の対の集合（繰り返しの sync を1つにまとめる定義の案）では同じ形になる。
+func TestC_FiveRenamedSendsWithVaryingSyncs(t *testing.T) {
+	var s stream
+	var sends [][]chunk
+	var sent []Sent
+	for i, syncs := range []int{4, 9, 5, 7, 6} {
+		cs, st := deployC(deploySpec{name: fmt.Sprintf("s%d", i+1), base: (i + 1) * 100, rounds: syncs - 2})
+		sends = append(sends, cs)
+		sent = append(sent, st)
+	}
+	s.interleave(sends...)
+	traces, _, _ := CorrelateC(s.evs, sent, chosen)
+	shapes, links := map[string]bool{}, map[string]bool{}
+	for _, tr := range traces {
+		if tr.Covered != RequiredTotal || tr.Foreign != 0 {
+			t.Errorf("%s: covered=%d foreign=%d", tr.Sent.Name, tr.Covered, tr.Foreign)
+		}
+		shapes[tr.Shape] = true
+		links[tr.LinkShape] = true
+	}
+	if len(shapes) != 5 {
+		t.Errorf("requirement shapes = %d kinds, want 5 (the number of syncs differs)", len(shapes))
+	}
+	if len(links) != 1 {
+		t.Errorf("link shapes = %d kinds, want 1: %v", len(links), links)
+	}
+}
+
+// 受入条件「workqueue で複数のイベントが1回の処理にまとまったことを表示する」: 2つの送信を交互に並べても、
+// 1回の sync に結び付いた enqueue の数から数えたまとまりが、Add の中の分岐の観測（qMerged）と一致する。
 func TestC_CoalescedEnqueuesAreDetected(t *testing.T) {
 	var s stream
-	sent := s.deployC("s1", 100)
-	// 2回目の sync の前に、同じキーの Add をもう1つ足し、Add の中の「すでに積まれている」分岐を通す。
-	n := len(s.evs)
-	last := append([]event.Event(nil), s.evs[n-2:]...)
-	s.evs = s.evs[:n-2]
-	s.add("qAdd", 1, map[string]string{"item": "corr/s1"})
-	s.add("qMerged", 1, map[string]string{"item": "corr/s1"})
-	for _, ev := range last {
-		s.add(ev.Point, ev.GID, ev.Vars)
+	sa := deploySpec{name: "s1", base: 100, rounds: 4}
+	sb := deploySpec{name: "s2", base: 200, rounds: 3}
+	a, senta := deployC(sa)
+	b, sentb := deployC(sb)
+	s.interleave(a, b)
+	_, coal, _ := CorrelateC(s.evs, []Sent{senta, sentb}, chosen)
+	for i, sp := range []deploySpec{sa, sb} {
+		want := sp.mergedCount()
+		if coal[i].Inferred != want || coal[i].Observed != want {
+			t.Errorf("%s: coalesce = %+v, want inferred %d observed %d", sp.name, coal[i], want, want)
+		}
 	}
-	_, coal, _ := CorrelateC(s.evs, []Sent{sent}, COptions{})
-	if coal[0].Inferred != 1 || coal[0].Observed != 1 {
-		t.Fatalf("coalesce = %+v, want inferred 1 observed 1", coal[0])
+}
+
+// Add の中の4つの分岐のそれぞれで、Add の入口に止まってからロックを取るまでに worker が進んだ場面を作る。
+// 前後関係だけの規則は入口の直後の sync（誤り）に結び、選んだ規則は分岐で決まる sync に結ぶ。
+func TestC_AddBranchPicksSync(t *testing.T) {
+	const k = "corr/s1"
+	const sameStop = -1 // 前のイベントと同じ回の停止に入れる印
+	handler := event.Event{Point: "dcAddDeployment", GID: 1, Vars: objVars("d", "corr", "s1", "u", "1")}
+	cases := []struct {
+		name string
+		// evs は handler（seq 1）のあとに続く記録。seq 2 が対象の Add の入口。
+		evs        []event.Event
+		wrong, hit int
+	}{
+		{
+			name: "新しく積んだ",
+			evs: []event.Event{
+				{Point: "qAdd", GID: 1, Vars: item(k)},
+				{Point: "dcSync", GID: 10, Vars: map[string]string{"key": k}}, // 前に積まれた分の sync（Done まで終わる）
+				{Point: "qInsert", GID: 1, Vars: item(k)},
+				{Point: "qPushed", GID: 1, Vars: item(k)},
+				{Point: "dcSync", GID: 10, Vars: map[string]string{"key": k}},
+			},
+			wrong: 3, hit: 6,
+		},
+		{
+			name: "積まれたものにまとめた",
+			evs: []event.Event{
+				{Point: "qAdd", GID: 1, Vars: item(k)},
+				{Point: "dcSync", GID: 10, Vars: map[string]string{"key": k}},
+				{Point: "qAdd", GID: 2, Vars: item(k)}, // ほかの goroutine が先にロックを取って積む
+				{Point: "qInsert", GID: 2, Vars: item(k)},
+				{Point: "qPushed", GID: 2, Vars: item(k)},
+				{Point: "qMerged", GID: 1, Vars: item(k)},
+				{Point: "qTouch", GID: 1, Vars: item(k)},
+				{Point: "dcSync", GID: 10, Vars: map[string]string{"key": k}},
+			},
+			wrong: 3, hit: 9,
+		},
+		{
+			// sync の入口はロックの外なので、Push の行と同じ回に止まることがある。その sync は Push より前に
+			// Get した処理なので、結ばない。
+			name: "新しく積んだ回と同じ回に、前の sync が止まった",
+			evs: []event.Event{
+				{Point: "qAdd", GID: 1, Vars: item(k)},
+				{Point: "qInsert", GID: 1, Vars: item(k)},
+				{Point: "qPushed", GID: 1, Vars: item(k)},
+				{Point: "dcSync", GID: 10, Vars: map[string]string{"key": k}, Stop: sameStop},
+				{Point: "dcSync", GID: 11, Vars: map[string]string{"key": k}},
+			},
+			wrong: 5, hit: 6,
+		},
+		{
+			name: "処理中だった",
+			evs: []event.Event{
+				{Point: "qAdd", GID: 1, Vars: item(k)},
+				{Point: "dcSync", GID: 10, Vars: map[string]string{"key": k}}, // ロックを取る前に始まった sync
+				{Point: "qInsert", GID: 1, Vars: item(k)},
+				{Point: "qRequeue", GID: 10, Vars: item(k)},
+				{Point: "dcSync", GID: 10, Vars: map[string]string{"key": k}},
+			},
+			wrong: 3, hit: 6,
+		},
+		{
+			name: "処理中で、すでにまとめられていた",
+			evs: []event.Event{
+				{Point: "qAdd", GID: 1, Vars: item(k)},
+				{Point: "dcSync", GID: 10, Vars: map[string]string{"key": k}},
+				{Point: "qAdd", GID: 2, Vars: item(k)},
+				{Point: "qInsert", GID: 2, Vars: item(k)},
+				{Point: "qMerged", GID: 1, Vars: item(k)},
+				{Point: "qRequeue", GID: 10, Vars: item(k)},
+				{Point: "dcSync", GID: 10, Vars: map[string]string{"key": k}},
+			},
+			wrong: 3, hit: 8,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			target := func(opts COptions) int {
+				evs := []event.Event{handler}
+				evs[0].Seq, evs[0].Stop = 1, 1
+				for i, e := range c.evs {
+					same := e.Stop == sameStop
+					e.Seq, e.Stop = i+2, i+2
+					if same {
+						e.Stop = evs[len(evs)-1].Stop
+					}
+					evs = append(evs, e)
+				}
+				traces, _, _ := CorrelateC(evs, []Sent{{Name: "s1", UID: "u", RV: "1"}}, opts)
+				for _, l := range traces[0].Links {
+					if l.From == 2 {
+						return l.To
+					}
+				}
+				return 0
+			}
+			if got := target(COptions{}); got != c.wrong {
+				t.Errorf("order only: qAdd -> %d, want %d", got, c.wrong)
+			}
+			if got := target(chosen); got != c.hit {
+				t.Errorf("chosen rule: qAdd -> %d, want %d", got, c.hit)
+			}
+		})
+	}
+}
+
+// Delve の同じ回の停止で enqueue と sync を観測すると、前後関係だけの規則では誤った sync に結び付く。
+// Add の中の分岐（ここでは処理中だった）と Done の積み直しを使うと、正しい sync に結び付く。
+func TestC_SameStopOrderIsResolvedByAddBranch(t *testing.T) {
+	mk := func() []event.Event {
+		return []event.Event{
+			{Seq: 1, Stop: 1, Point: "dcAddDeployment", GID: 5, Vars: objVars("d", "corr", "s1", "u", "1")},
+			{Seq: 2, Stop: 2, Point: "qAdd", GID: 5, Vars: item("corr/s1")},
+			{Seq: 3, Stop: 2, Point: "dcSync", GID: 10, Vars: map[string]string{"key": "corr/s1"}},
+			// ロックを取ったときには処理中だったので、dirty に入れるだけで積まない（qPushed がない）。
+			{Seq: 4, Stop: 3, Point: "qInsert", GID: 5, Vars: item("corr/s1")},
+			{Seq: 5, Stop: 4, Point: "qRequeue", GID: 10, Vars: item("corr/s1")},
+			{Seq: 6, Stop: 5, Point: "dcSync", GID: 10, Vars: map[string]string{"key": "corr/s1"}},
+		}
+	}
+	target := func(opts COptions) int {
+		traces, _, st := CorrelateC(mk(), []Sent{{Name: "s1", UID: "u", RV: "1"}}, opts)
+		if st.SameStop != 1 {
+			t.Errorf("same stop = %d, want 1", st.SameStop)
+		}
+		for _, l := range traces[0].Links {
+			if l.From == 2 {
+				return l.To
+			}
+		}
+		return 0
+	}
+	if got := target(COptions{}); got != 3 {
+		t.Errorf("order only: qAdd -> %d, want 3 (the wrong sync, as observed on the machine)", got)
+	}
+	if got := target(chosen); got != 6 {
+		t.Errorf("chosen rule: qAdd -> %d, want 6", got)
+	}
+}
+
+// ハンドラの enqueue を goroutine の ID で選ぶと、ほかの goroutine の同じキーの Add と取り違えない。
+func TestC_GoroutineInCallPicksHandlersOwnEnqueue(t *testing.T) {
+	evs := []event.Event{
+		{Seq: 1, Stop: 1, Point: "dcAddDeployment", GID: 1, Vars: objVars("d", "corr", "s1", "u", "1")},
+		{Seq: 2, Stop: 2, Point: "qAdd", GID: 2, Vars: item("corr/s1")},
+		{Seq: 3, Stop: 2, Point: "qAdd", GID: 1, Vars: item("corr/s1")},
+	}
+	traces, _, st := CorrelateC(evs, []Sent{{Name: "s1", UID: "u", RV: "1"}}, chosen)
+	if st.HandlerMismatch != 1 {
+		t.Errorf("mismatch = %d, want 1", st.HandlerMismatch)
+	}
+	found := false
+	for _, l := range traces[0].Links {
+		if l.From == 1 {
+			found = true
+			if l.To != 3 {
+				t.Errorf("handler linked to %d, want 3", l.To)
+			}
+		}
+	}
+	if !found {
+		t.Error("handler has no link")
+	}
+}
+
+// ハンドラ -> enqueue -> sync とたどった先で、sync が読んだ版がハンドラの版より古ければ数える。
+func TestC_RVCheckCountsBackwardSync(t *testing.T) {
+	evs := []event.Event{
+		{Seq: 1, Stop: 1, Point: "dcAddDeployment", GID: 1, Vars: objVars("d", "corr", "s1", "u", "5")},
+		{Seq: 2, Stop: 2, Point: "qAdd", GID: 1, Vars: item("corr/s1")},
+		{Seq: 3, Stop: 3, Point: "dcSync", GID: 10, Vars: map[string]string{"key": "corr/s1"}},
+		{Seq: 4, Stop: 4, Point: "dcSyncGot", GID: 10, Vars: objVars("deployment", "corr", "s1", "u", "4")},
+	}
+	_, _, st := CorrelateC(evs, []Sent{{Name: "s1", UID: "u", RV: "5"}}, COptions{})
+	if st.RVChecked != 1 || st.RVBackward != 1 {
+		t.Errorf("stats = %+v, want 1 checked and 1 backward", st)
+	}
+	var s stream
+	cs, sent := deployC(deploySpec{name: "s1", base: 100, rounds: 3})
+	s.interleave(cs)
+	_, _, st = CorrelateC(s.evs, []Sent{sent}, chosen)
+	if st.RVChecked == 0 || st.RVBackward != 0 {
+		t.Errorf("deployC stats = %+v, want some checked and 0 backward", st)
 	}
 }
 
 func TestC_HandlerLinkMismatchIsCounted(t *testing.T) {
 	var s stream
 	s.add("dcAddDeployment", 1, objVars("d", "corr", "s1", "u", "1"))
-	s.add("qAdd", 2, map[string]string{"item": "corr/s1"}) // 別の goroutine の Add が先に来る
+	s.add("qAdd", 2, item("corr/s1")) // 別の goroutine の Add が先に来る
 	_, _, st := CorrelateC(s.evs, []Sent{{Name: "s1", UID: "u", RV: "1"}}, COptions{})
 	if st.HandlerLinks != 1 || st.HandlerMismatch != 1 {
 		t.Fatalf("stats = %+v", st)
@@ -171,6 +506,8 @@ func TestC_HandlerLinkMismatchIsCounted(t *testing.T) {
 
 // 案A: goroutine の ID だけでは workqueue で切れ、要るステップが複数のまとまりに分かれる。
 // 子 goroutine の Pod の作成は parentGoid で ReplicaSet controller の worker に結び付く。
+// 繰り返しの sync のまとまりは要るステップの種類（処理）を含むので Groups に数えるが、要るステップ6つを
+// 集めるのに要るのは、ハンドラ、最初の Deployment controller の sync、ReplicaSet controller の sync の3つ。
 func TestA_SplitsAtWorkqueueAndLinksChildren(t *testing.T) {
 	var s stream
 	p := func(n int64) map[string]string {
@@ -188,12 +525,17 @@ func TestA_SplitsAtWorkqueueAndLinksChildren(t *testing.T) {
 		s.add("restDo", 30+i, with(p(20), "r.verb", "POST", "r.namespace", "corr", "r.resource", "pods"))
 	}
 	s.add("rscSyncEnd", 20, p(5))
+	s.add("dcSync", 11, with(p(5), "key", "corr/s1")) // status の更新による繰り返しの sync
+	s.add("dcSyncEnd", 11, p(5))
 	traces, st := CorrelateA(s.evs, []Sent{{Name: "s1"}})
 	tr := traces[0]
-	if tr.Groups != 3 {
-		t.Errorf("groups = %d, want 3", tr.Groups)
+	if tr.Groups != 4 {
+		t.Errorf("groups = %d, want 4", tr.Groups)
 	}
-	if tr.Covered != 3 { // ReplicaSet の sync と3つの Pod の POST... のうち要るものは Pod の POST の3つ
+	if tr.NeededGroups != 3 {
+		t.Errorf("needed groups = %d, want 3", tr.NeededGroups)
+	}
+	if tr.Covered != 3 { // 1つのまとまりに入った要るステップの最大は、ReplicaSet controller の sync の Pod の POST 3つ
 		t.Errorf("covered = %d, want 3", tr.Covered)
 	}
 	if tr.Foreign != 1 { // ServiceAccount のトークンの GET が sync の中に入る
@@ -260,64 +602,5 @@ func TestOwner(t *testing.T) {
 		if got := Owner(event.Event{Vars: c.vars}); got != c.want {
 			t.Errorf("Owner(%v) = %q, want %q", c.vars, got, c.want)
 		}
-	}
-}
-
-// Delve の同じ回の停止で enqueue と sync を観測すると、前後関係だけの規則では誤った sync に結び付く。
-// Add の中の分岐（ここでは分岐の観測がないので処理中だった）と Done の積み直しを使うと、正しい sync に結び付く。
-func TestC_SameStopOrderIsResolvedByAddBranch(t *testing.T) {
-	mk := func() []event.Event {
-		return []event.Event{
-			{Seq: 1, Stop: 1, Point: "dcAddDeployment", GID: 5, Vars: objVars("d", "corr", "s1", "u", "1")},
-			{Seq: 2, Stop: 2, Point: "qAdd", GID: 5, Vars: map[string]string{"item": "corr/s1"}},
-			{Seq: 3, Stop: 2, Point: "dcSync", GID: 10, Vars: map[string]string{"key": "corr/s1"}},
-			// ロックを取ったときには処理中だったので、dirty に入れるだけで積まない（qPushed がない）。
-			{Seq: 4, Stop: 3, Point: "qInsert", GID: 5, Vars: map[string]string{"item": "corr/s1"}},
-			{Seq: 5, Stop: 4, Point: "qRequeue", GID: 10, Vars: map[string]string{"item": "corr/s1"}},
-			{Seq: 6, Stop: 5, Point: "dcSync", GID: 10, Vars: map[string]string{"key": "corr/s1"}},
-		}
-	}
-	target := func(opts COptions) int {
-		traces, _, st := CorrelateC(mk(), []Sent{{Name: "s1", UID: "u", RV: "1"}}, opts)
-		if st.SameStop != 1 {
-			t.Errorf("same stop = %d, want 1", st.SameStop)
-		}
-		for _, l := range traces[0].Links {
-			if l.From == 2 {
-				return l.To
-			}
-		}
-		return 0
-	}
-	if got := target(COptions{}); got != 3 {
-		t.Errorf("order only: qAdd -> %d, want 3 (the wrong sync, as observed on the machine)", got)
-	}
-	if got := target(COptions{AddBranch: true}); got != 6 {
-		t.Errorf("with Add branch: qAdd -> %d, want 6", got)
-	}
-}
-
-// ハンドラの enqueue を goroutine の ID で選ぶと、ほかの goroutine の同じキーの Add と取り違えない。
-func TestC_GoroutineInCallPicksHandlersOwnEnqueue(t *testing.T) {
-	evs := []event.Event{
-		{Seq: 1, Stop: 1, Point: "dcAddDeployment", GID: 1, Vars: objVars("d", "corr", "s1", "u", "1")},
-		{Seq: 2, Stop: 2, Point: "qAdd", GID: 2, Vars: map[string]string{"item": "corr/s1"}},
-		{Seq: 3, Stop: 2, Point: "qAdd", GID: 1, Vars: map[string]string{"item": "corr/s1"}},
-	}
-	traces, _, st := CorrelateC(evs, []Sent{{Name: "s1", UID: "u", RV: "1"}}, COptions{GoroutineInCall: true})
-	if st.HandlerMismatch != 1 {
-		t.Errorf("mismatch = %d, want 1", st.HandlerMismatch)
-	}
-	found := false
-	for _, l := range traces[0].Links {
-		if l.From == 1 {
-			found = true
-			if l.To != 3 {
-				t.Errorf("handler linked to %d, want 3", l.To)
-			}
-		}
-	}
-	if !found {
-		t.Error("handler has no link")
 	}
 }

@@ -26,26 +26,31 @@ point	rscSync	30
 point	rscSyncEnd	60
 
 # 案A
-name	best_group_covered/6	groups	foreign	steps
-as1	3	7	0	26
-as2	3	8	0	28
-as3	3	8	0	28
-as4	3	8	0	28
-as5	3	6	0	24
-ab3	3	7	0	26
-ab1	3	8	0	28
-ab4	3	8	0	28
-ab2	3	7	0	26
-ab5	3	7	0	26
+name	best_group_covered/6	groups_with_required_kind	groups_needed_for_6	foreign	steps
+as1	3	7	3	0	26
+as2	3	8	3	0	28
+as3	3	8	3	0	28
+as4	3	8	3	0	28
+as5	3	6	3	0	24
+ab3	3	7	3	0	26
+ab1	3	8	3	0	28
+ab4	3	8	3	0	28
+ab2	3	7	3	0	26
+ab5	3	7	3	0	26
 child_pod_creates	30
 parent_matched	30
 parentGoid_readable	576/576
-shapes	3	most_common	5/10
-shape	4	dcAddDeployment=1 dcEnqueue=1 dcSync=5 dcSyncEnd=5 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
-shape	5	dcAddDeployment=1 dcEnqueue=1 dcSync=6 dcSyncEnd=6 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
-shape	1	dcAddDeployment=1 dcEnqueue=1 dcSync=4 dcSyncEnd=4 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
-kind_shapes	1	most_common	10/10
-kind_shape	10	dcAddDeployment dcEnqueue dcSync dcSyncEnd podCreate restDo rscSync rscSyncEnd
+
+# 名前だけを変えた送信のトレースの形
+shape_seq	variants	9	most_common	2/10
+shape_counts	variants	3	most_common	5/10
+shape_counts_variant	5	dcAddDeployment=1 dcEnqueue=1 dcSync=6 dcSyncEnd=6 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
+shape_counts_variant	4	dcAddDeployment=1 dcEnqueue=1 dcSync=5 dcSyncEnd=5 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
+shape_counts_variant	1	dcAddDeployment=1 dcEnqueue=1 dcSync=4 dcSyncEnd=4 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
+shape_links	variants	1	most_common	10/10
+shape_links_variant	10	dcAddDeployment>dcEnqueue dcSync>dcSyncEnd dcSync>restDo rscSync>podCreate rscSync>restDo rscSync>rscSyncEnd
+shape_kinds	variants	1	most_common	10/10
+shape_kinds_variant	10	dcAddDeployment dcEnqueue dcSync dcSyncEnd podCreate restDo rscSync rscSyncEnd
 
 # as1 の関連付け
 3 dcSync -> 17 dcSyncEnd	goroutine	1826

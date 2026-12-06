@@ -3,6 +3,7 @@
 //	analyze -mode c -events events.jsonl -audit kube-apiserver-audit.log -sent sent.tsv [-links 名前]
 //
 // sent.tsv は「名前 UID resourceVersion」をタブで区切った行で、kubectl の POST のレスポンスから作る。
+// -audit を省くと、監査ログを使う集計（案D、所要時間、案B の Audit-ID、案C の監査ログとの突き合わせ）を出さない。
 package main
 
 import (
@@ -11,6 +12,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -32,9 +34,12 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	entries, err := readAudit(*auditPath)
-	if err != nil {
-		log.Fatal(err)
+	var entries []audit.Entry
+	if *auditPath != "" {
+		entries, err = readAudit(*auditPath)
+		if err != nil {
+			log.Fatal(err)
+		}
 	}
 	var evs []event.Event
 	if *eventsPath != "" {
@@ -49,10 +54,12 @@ func main() {
 		}
 	}
 
-	fmt.Printf("# 案D（監査ログ）と所要時間\n")
-	fmt.Printf("name\tRS_POST\tPod_POST\tcovered/6\tlatency_ms\n")
-	for _, t := range correlate.CorrelateD(entries, sent) {
-		fmt.Printf("%s\t%d\t%d\t%d\t%.1f\n", t.Sent.Name, t.RSPosts, t.PodPosts, t.Covered, float64(t.Latency)/float64(time.Millisecond))
+	if *auditPath != "" {
+		fmt.Printf("# 案D（監査ログ）と所要時間\n")
+		fmt.Printf("name\tRS_POST\tPod_POST\tcovered/6\tlatency_ms\n")
+		for _, t := range correlate.CorrelateD(entries, sent) {
+			fmt.Printf("%s\t%d\t%d\t%d\t%.1f\n", t.Sent.Name, t.RSPosts, t.PodPosts, t.Covered, float64(t.Latency)/float64(time.Millisecond))
+		}
 	}
 	if len(evs) > 0 {
 		fmt.Printf("\n# 記録\nevents\t%d\n", len(evs))
@@ -100,15 +107,18 @@ func main() {
 			fmt.Printf("coalesce_disagree\t%d/%d\n", diff, len(traces))
 			fmt.Printf("handler_links\t%d\nhandler_mismatch_order_only\t%d\nqueue_links\t%d\nqueue_same_stop\t%d\n",
 				st.HandlerLinks, st.HandlerMismatch, st.QueueLinks, st.SameStop)
+			fmt.Printf("rv_checked\t%d\nrv_backward\t%d\n", st.RVChecked, st.RVBackward)
 		}
-		m := correlate.MatchPostsToAudit(evs, entries)
-		fmt.Printf("rs_post_audit_match\t%d/%d\npod_post_audit_match\t%d/%d\n", m.RSMatched, m.RSTotal, m.PodMatched, m.PodTotal)
+		if *auditPath != "" {
+			m := correlate.MatchPostsToAudit(evs, entries)
+			fmt.Printf("rs_post_audit_match\t%d/%d\npod_post_audit_match\t%d/%d\n", m.RSMatched, m.RSTotal, m.PodMatched, m.PodTotal)
+		}
 	case "a":
 		var st correlate.AStats
 		traces, st = correlate.CorrelateA(evs, sent)
-		fmt.Printf("\n# 案A\nname\tbest_group_covered/6\tgroups\tforeign\tsteps\n")
+		fmt.Printf("\n# 案A\nname\tbest_group_covered/6\tgroups_with_required_kind\tgroups_needed_for_6\tforeign\tsteps\n")
 		for _, t := range traces {
-			fmt.Printf("%s\t%d\t%d\t%d\t%d\n", t.Sent.Name, t.Covered, t.Groups, t.Foreign, len(t.Steps))
+			fmt.Printf("%s\t%d\t%d\t%d\t%d\t%d\n", t.Sent.Name, t.Covered, t.Groups, t.NeededGroups, t.Foreign, len(t.Steps))
 		}
 		fmt.Printf("child_pod_creates\t%d\nparent_matched\t%d\nparentGoid_readable\t%d/%d\n", st.ChildPOSTs, st.ParentMatched, st.ParentReadable, st.ParentTotal)
 	case "b":
@@ -125,37 +135,9 @@ func main() {
 		fmt.Printf("responses\t%d\ntraceparent\t%d\ncorr_posts\t%d\naudit_id_read\t%d\naudit_id_matched\t%d\n",
 			st.Requests, st.Traceparent, st.Posts, st.AuditIDRead, st.AuditIDMatched)
 	}
+	// 案C では、最後に組み立てた規則（分岐を観測する規則）のトレースの形を比べる。
 	if len(traces) > 0 {
-		shapes := map[string]int{}
-		for _, t := range traces {
-			shapes[t.Shape]++
-		}
-		best := 0
-		for _, n := range shapes {
-			best = max(best, n)
-		}
-		fmt.Printf("shapes\t%d\tmost_common\t%d/%d\n", len(shapes), best, len(traces))
-		for s, n := range shapes {
-			fmt.Printf("shape\t%d\t%s\n", n, s)
-		}
-		// 数を除いた、ステップの種類だけの形。
-		kinds := map[string]int{}
-		for _, t := range traces {
-			var ks []string
-			for _, f := range strings.Fields(t.Shape) {
-				k, _, _ := strings.Cut(f, "=")
-				ks = append(ks, k)
-			}
-			kinds[strings.Join(ks, " ")]++
-		}
-		best = 0
-		for _, n := range kinds {
-			best = max(best, n)
-		}
-		fmt.Printf("kind_shapes\t%d\tmost_common\t%d/%d\n", len(kinds), best, len(traces))
-		for s, n := range kinds {
-			fmt.Printf("kind_shape\t%d\t%s\n", n, s)
-		}
+		printShapes(traces)
 	}
 	if *links != "" {
 		byseq := map[int]event.Event{}
@@ -203,4 +185,64 @@ func readAudit(path string) ([]audit.Entry, error) {
 	}
 	defer f.Close()
 	return audit.ReadAll(f)
+}
+
+// renamed は、名前だけを変えて送った送信（<案>s<n> と <案>b<n>）の名前に一致する。replicas を変えた <案>co1 は外す。
+var renamed = regexp.MustCompile(`^[a-z]+[sb][0-9]+$`)
+
+// printShapes は、名前だけを変えた送信のトレースの形を、4つの定義で比べる。
+//
+//   - shape_seq: 受入条件の定義（ステップの種類の並び。数と順序を含む）
+//   - shape_counts: ステップの種類ごとの数（順序を除く）
+//   - shape_links: 関連付けの両端のステップの種類の対の集合（繰り返しの sync を1つにまとめる定義の案）
+//   - shape_kinds: ステップの種類の集合（数も順序も除く）
+func printShapes(traces []correlate.Trace) {
+	defs := []struct {
+		name string
+		of   func(correlate.Trace) string
+	}{
+		{"shape_seq", func(t correlate.Trace) string { return t.Shape }},
+		{"shape_counts", func(t correlate.Trace) string { return t.Counts }},
+		{"shape_links", func(t correlate.Trace) string { return t.LinkShape }},
+		{"shape_kinds", func(t correlate.Trace) string {
+			var ks []string
+			for _, f := range strings.Fields(t.Counts) {
+				k, _, _ := strings.Cut(f, "=")
+				ks = append(ks, k)
+			}
+			return strings.Join(ks, " ")
+		}},
+	}
+	fmt.Printf("\n# 名前だけを変えた送信のトレースの形\n")
+	for _, d := range defs {
+		count := map[string]int{}
+		n := 0
+		for _, t := range traces {
+			if renamed.MatchString(t.Sent.Name) {
+				count[d.of(t)]++
+				n++
+			}
+		}
+		keys := make([]string, 0, len(count))
+		for k := range count {
+			keys = append(keys, k)
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			if count[keys[i]] != count[keys[j]] {
+				return count[keys[i]] > count[keys[j]]
+			}
+			return keys[i] < keys[j]
+		})
+		best := 0
+		if len(keys) > 0 {
+			best = count[keys[0]]
+		}
+		fmt.Printf("%s\tvariants\t%d\tmost_common\t%d/%d\n", d.name, len(keys), best, n)
+		if d.name == "shape_seq" {
+			continue // 並びは長いので、種類の数だけを出す
+		}
+		for _, k := range keys {
+			fmt.Printf("%s_variant\t%d\t%s\n", d.name, count[k], k)
+		}
+	}
 }

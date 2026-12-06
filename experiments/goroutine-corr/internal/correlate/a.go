@@ -29,7 +29,8 @@ type group struct {
 //   - そのあいだに起こされた子 goroutine（parentGoid が worker の ID）のステップも同じまとまりに入れる。
 //   - ハンドラの goroutine の中の、addDeployment から続く enqueue までを1つのまとまりにする。
 //
-// 送信ごとに、要るステップがいくつのまとまりに分かれたかを Groups に入れる。
+// 送信ごとに、要るステップの種類を含むまとまりの数を Groups に、要るステップ6つを集めるのに要る
+// まとまりの数を NeededGroups に入れる。
 // 送信（kubectl の POST）とまとまりを結ぶ値は goroutine の ID にないので、
 // どのまとまりがどの送信のものかは採点用の正解（Owner）で決める。
 func CorrelateA(evs []event.Event, sent []Sent) ([]Trace, AStats) {
@@ -181,6 +182,12 @@ func CorrelateA(evs []event.Event, sent []Sent) ([]Trace, AStats) {
 	for _, s := range sent {
 		t := Trace{Sent: s, Groups: 0}
 		best := 0
+		// 要るステップを含むまとまりの、種類ごとの数。NeededGroups を数えるのに使う。
+		type part struct {
+			first int
+			got   map[string]int
+		}
+		var parts []part
 		for _, g := range groups {
 			if ownerOfGroup(g) != s.Name {
 				continue
@@ -191,6 +198,17 @@ func CorrelateA(evs []event.Event, sent []Sent) ([]Trace, AStats) {
 				continue
 			}
 			t.Groups++
+			p := part{first: g.steps[0], got: map[string]int{}}
+			for _, st := range g.steps {
+				ev := byseq[st]
+				if o := Owner(ev); o != "?" && o != s.Name {
+					continue // ほかの送信か関係のない処理のステップ（finish で Foreign に数える）
+				}
+				if k := kind(ev); k != "" {
+					p.got[k]++
+				}
+			}
+			parts = append(parts, p)
 			t.Steps = append(t.Steps, g.steps...)
 			t.Foreign += sub.Foreign
 			if sub.Covered > best {
@@ -202,6 +220,20 @@ func CorrelateA(evs []event.Event, sent []Sent) ([]Trace, AStats) {
 					k = ByParentGoid
 				}
 				t.Links = append(t.Links, Link{From: g.steps[0], To: g.steps[i], Kind: k, Value: strconv.FormatInt(byseq[g.steps[0]].GID, 10)})
+			}
+		}
+		sort.Slice(parts, func(i, j int) bool { return parts[i].first < parts[j].first })
+		have := map[string]int{}
+		for _, p := range parts {
+			grew := false
+			for k, n := range p.got {
+				if have[k] < RequiredSteps[k] {
+					have[k] = min(have[k]+n, RequiredSteps[k])
+					grew = true
+				}
+			}
+			if grew {
+				t.NeededGroups++
 			}
 		}
 		foreign := t.Foreign

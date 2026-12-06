@@ -1,10 +1,10 @@
 # 0002 goroutine による関連付けが Deployment と ReplicaSet の controller で成り立つか
 
 - 関係する Issue: #3
-- 状態: 実機で試した（2026-12-06）
+- 状態: 実機で試した（2026-12-06）。どの案も受入条件のすべては満たさなかったので、選択は相談中
 - 試した環境:
   - 下調べ: ソースコードと公式ドキュメントを読んで行った。Kubernetes は v1.36.0（コミット `ecf6dece`）、Go は v1.36.0 の `.go-version` にある 1.26.2、Delve は GitHub の master のドキュメント（2026-12-06 に参照）。
-  - 実機: Mac の OrbStack のマシン `kaidoku-exp`（Ubuntu 26.04.1 LTS、aarch64、11 CPU、メモリ 16 GB、カーネル 7.2.12-orbstack）。Kubernetes v1.36.0（`ecf6decece6a6de25a57aad9ba90b6ce580f6f78`）を `DBG=1` でビルドしたバイナリ、etcd 3.6.8、Go 1.26.2、Delve 1.27.2（`360e7b2181d3da54115aaee4f569954bca95cfe3`、`go install github.com/go-delve/delve/cmd/dlv@latest` で入れた）。コントロールプレーンは `hack/local-up-cluster.sh -O` を `START_MODE=nokubelet,nokubeproxy` で起動した。この起動では kube-controller-manager は `--leader-elect=false` と `--use-service-account-credentials` で動く（[hack/local-up-cluster.sh#L102](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L102)、[#L792-L794](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L792-L794)）。Node は起動していない。Pod の POST までを見るので要らない。
+  - 実機: Mac の OrbStack のマシン `kaidoku-exp`（Ubuntu 26.04.1 LTS、aarch64、11 CPU、メモリ 16 GB、カーネル 7.2.12-orbstack）。Kubernetes v1.36.0（`ecf6decece6a6de25a57aad9ba90b6ce580f6f78`）を `DBG=1` でビルドしたバイナリ、etcd 3.6.8、Go 1.26.2、Delve 1.27.2（`360e7b2181d3da54115aaee4f569954bca95cfe3`。`go install github.com/go-delve/delve/cmd/dlv@latest` で入れ、v1.27.2 に解決された。同じ版を入れ直すときは `@v1.27.2` を指定する）。コントロールプレーンは `hack/local-up-cluster.sh -O` を `START_MODE=nokubelet,nokubeproxy` で起動した。この起動では kube-controller-manager は `--leader-elect=false` と `--use-service-account-credentials` で動く（[hack/local-up-cluster.sh#L102](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L102)、[#L792-L794](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L792-L794)）。Node は起動していない。Pod の POST までを見るので要らない。
   - 試したコードと手順: [experiments/goroutine-corr/](../../experiments/goroutine-corr/README.md)。結果の生の数は `experiments/goroutine-corr/results/` にある。
 
 ## 比べる基準
@@ -88,18 +88,24 @@ goroutine が切り替わらずに続くのは、次のあいだである。
 - 所要時間: kube-apiserver の監査ログから、Deployment の POST を受けた時刻（`requestReceivedTimestamp`）から、その Deployment の3つ目の Pod の POST の応答を返した時刻（`stageTimestamp`）までを測った。監査ログは、Deployment、ReplicaSet、Pod の作成だけを RequestResponse にした。
 - 採点: トレースに入ったステップが正しい送信のものかは、変数に入った名前、キー、名前空間で判定した（送信の名前は、ReplicaSet と Pod の名前の先頭に入る）。名前は関連付けには使わず、採点にだけ使った。
 - 実験の全体（Delve の取り付けから結果の集計まで）は2回行い、値は「1回目 / 2回目」の形で書く（`results/run4`、`results/run5`）。案A は、起動したばかりのクラスタでもう1回試した（`results/run3`）。
+- 測る順序: どちらの実験でも、クラスタを起動した直後に Delve なしの状態を測り、続けて案A、案B、案C の順に測った（[run.sh](../../experiments/goroutine-corr/run.sh) の `MODES`）。順序を入れ替えた測定はしていない。このため、起動したばかりのクラスタで初めて起こる処理（ServiceAccount のトークンの取得など。[下調べと実機で食い違った点](#下調べと実機で食い違った点)）は、Delve なしの測定に入る。Delve なしの所要時間は、この処理の分だけ大きく出て、Delve による遅れを小さく見積もっている見込みである（推測）。kube-controller-manager の RSS の増え方も同じ影響を受ける（[案の比較](#案の比較)の表の下に書く）。
+- 集計し直し: 結果の `analyze-*.txt` は、記録（`events-*.jsonl.gz`）、送信の一覧（`sent-*.tsv`）、マシンに残した監査ログから、レビューのあとで集計し直した。監査ログはリポジトリに入れていないので、`-audit` を省くと監査ログを使わない集計だけを作り直せる。
 
 ### 下調べと実機で食い違った点
 
-最初の2つと最後の1つは、tracepoint の置き方を決めるための試行で観測した。その試行の記録は残していない。ほかは `experiments/goroutine-corr/results/` の記録で確かめられる。
+tracepoint の置き方を決めるための試行の記録は `experiments/goroutine-corr/results/explore/` に置いた（`tracer-*.log` は置いた tracepoint の位置、`*.jsonl.gz` は止まったときの記録）。ほかは `experiments/goroutine-corr/results/` の各実験の記録で確かめられる。
 
-- Delve 1.27.2 は、このバイナリの `interface{}` の引数を読めなかった。`addDeployment` の `obj` を評価すると `error loading module data: read out of bounds` になった。型アサーションの式（`obj.(*"k8s.io/api/apps/v1".Deployment)`）は構文のエラーになった。原因は確かめていない（推測: Go 1.26 のモジュールの情報の形と Delve の読み方の食い違い）。代わりに、ハンドラの型アサーションの次の行に tracepoint を置き、型の付いたローカル変数（`d`、`rs`、`pod`）を読んだ（[deployment_controller.go#L202-L203](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/deployment/deployment_controller.go?plain=1#L202-L203)、[replica_set.go#L388-L389](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/replicaset/replica_set.go?plain=1#L388-L389)、[#L465-L466](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/replicaset/replica_set.go?plain=1#L465-L466)）。
-- workqueue の `Add` は、Delve の関数名 `k8s.io/client-go/util/workqueue.(*Typed[string]).Add` で止まった。下調べで見込んだ `(*Typed[go.shape.string]).Add` に置いた tracepoint は、位置が行0と表示され、一度も止まらなかった。`Add` の中の行に置いた tracepoint は、すべての型の具体化に置かれる。
+- `addDeployment` の入口（Delve が関数名から置いた位置は [deployment_controller.go#L201](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/deployment/deployment_controller.go?plain=1#L201)）で引数の `obj`（`interface{}`）を評価すると、`error loading module data: read out of bounds` になった。型アサーションの式は、`obj.(*"k8s.io/api/apps/v1".Deployment)` が構文のエラー、`obj.(*v1.Deployment)` が型が見つからないというエラーになった（`results/explore/explore2.jsonl.gz`）。一方で、同じバイナリのほかの位置では、インターフェースの値を具象型まで読めた。workqueue の `Add` の `item` に入った garbage collector の要素の `obj: interface {}(*k8s.io/api/apps/v1.Deployment)`（`results/run4/events-c.jsonl.gz`）や、`syncDeployment` の `ctx` の `context.Context(context.backgroundCtx)`（`results/run4/events-b.jsonl.gz`）である。読めなかったのは関数の入口の `obj` だけで、原因は確かめていない。代わりに、ハンドラの型アサーションの次の行に tracepoint を置き、型の付いたローカル変数（`d`、`rs`、`pod`）を読んだ（[deployment_controller.go#L202-L203](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/deployment/deployment_controller.go?plain=1#L202-L203)、[replica_set.go#L388-L389](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/replicaset/replica_set.go?plain=1#L388-L389)、[#L465-L466](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/replicaset/replica_set.go?plain=1#L465-L466)）。関数の入口の `obj` をほかの式や `LoadArgs` の設定で読み直す試行は、クラスタが要るので未実施である。
+- workqueue の `Add` は、Delve の関数名 `k8s.io/client-go/util/workqueue.(*Typed[string]).Add` で止まった（`results/explore/` の `qAddString`。[queue.go#L227](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/queue.go?plain=1#L227) に置かれ、19回止まった）。下調べで見込んだ `(*Typed[go.shape.string]).Add` に置いた tracepoint（`qAddShape`）は、位置が `:0` と表示され、同じ試行で一度も止まらなかった（`results/explore/tracer-explore2.log`、`explore2.jsonl.gz`）。`Add` の中の行に置いた tracepoint は、すべての型の具体化に置かれる。
 - worker の goroutine の最初の関数は `sync.(*WaitGroup).Go.func1` で、`go` 文の位置は Go の標準ライブラリの `waitgroup.go` だった。v1.36.0 の Deployment controller は `wg.Go` で worker を起こすためである（[deployment_controller.go#L193-L197](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/deployment/deployment_controller.go?plain=1#L193-L197)）。listener の goroutine の最初の関数も `wait.(*Group).Start.func1` だった。下調べで見込んだ「`StartLoc` で listener か worker かを見分ける」はできない。`slowStartBatch` の子 goroutine だけは、`go` 文の位置が [replica_set.go#L895](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/replicaset/replica_set.go?plain=1#L895) を指し、見分けられた。
-- `syncDeployment`、`syncReplicaSet`、`createPods` の `ctx` は、Delve の表示で `context.backgroundCtx` だった。インターフェースの2つの語（`*(*[2]uint64)(uintptr(&ctx))`）も、114回の観測ですべて同じ値（データのポインタは実行ファイルの静的な領域を指す）だった。ソースコードでは `Run` が `context.WithCancel` で作った ctx が渡る見込みだった（[controllermanager.go#L374](https://github.com/kubernetes/kubernetes/blob/v1.36.0/cmd/kube-controller-manager/app/controllermanager.go?plain=1#L374)）。食い違いの原因は確かめていない。どちらであっても、ctx がどの処理でも同じ値であることは変わらない。
+- `syncDeployment`、`syncReplicaSet`、`createPods` の `ctx` は、Delve の表示で `context.backgroundCtx` だった。インターフェースの2つの語（`*(*[2]uint64)(uintptr(&ctx))`）も、114回の観測ですべて同じ値（データのポインタは実行ファイルの静的な領域を指す）だった。下調べでは `Run` が `context.WithCancel` で作った ctx が渡ると見込んだ（[controllermanager.go#L374](https://github.com/kubernetes/kubernetes/blob/v1.36.0/cmd/kube-controller-manager/app/controllermanager.go?plain=1#L374)）。ソースコードを読み直すと、`--leader-elect=false` の起動では次のとおり `context.Background()` がそのまま渡る。
+  - `Run` に渡す ctx は `context.Background()` で作る（[controllermanager.go#L147](https://github.com/kubernetes/kubernetes/blob/v1.36.0/cmd/kube-controller-manager/app/controllermanager.go?plain=1#L147)）。feature gate の `ControllerManagerReleaseLeaderElectionLockOnExit` が有効なときだけ、シグナルで終わる ctx に差し替える（[#L159-L161](https://github.com/kubernetes/kubernetes/blob/v1.36.0/cmd/kube-controller-manager/app/controllermanager.go?plain=1#L159-L161)）。この feature gate は v1.36 で Alpha、既定は無効で（[staging/src/k8s.io/controller-manager/pkg/features/kube_features.go#L63-L65](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/controller-manager/pkg/features/kube_features.go?plain=1#L63-L65)）、この実験では feature gate を指定していない。
+  - リーダー選出を使わないときは、`run(ctx, ...)` をそのまま呼んで戻る（[controllermanager.go#L301-L304](https://github.com/kubernetes/kubernetes/blob/v1.36.0/cmd/kube-controller-manager/app/controllermanager.go?plain=1#L301-L304)）。#L374 の `context.WithCancel` は、その後ろのリーダー選出を使う経路にあり、通らない。
+
+  `context.Background()` の値は大きさ0の構造体なので（[Go の context/context.go](https://go.dev/src/context/context.go) の `backgroundCtx`）、インターフェースのデータのポインタが実行ファイルの静的な領域を指すことと合う。リーダー選出を使う起動では #L374 の ctx が渡るが、それも1つの ctx をすべての worker で使い回すので、ctx がどの処理でも同じ値であることは変わらない見込みである（推測。リーダー選出を有効にした実機では確かめていない）。
 - ReplicationController の controller は ReplicaSet controller のコードを使い回す（[replication_controller.go#L49-L58](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/replication/replication_controller.go?plain=1#L49-L58)）。このため `(*ReplicaSetController).addPod` の tracepoint は、Pod 1つにつき2回止まった。埋め込まれた `rsc.GroupVersionKind.Kind`（[replica_set.go#L101](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/replicaset/replica_set.go?plain=1#L101)）を読み、ReplicaSet のものだけを使った。
 - `--use-service-account-credentials` で動く kube-controller-manager は、controller ごとのクライアントが初めてリクエストを送るときに、ServiceAccount の GET とトークンの POST を同じ goroutine で行う（[client_builder_dynamic.go#L201](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/controller-manager/pkg/clientbuilder/client_builder_dynamic.go?plain=1#L201)、[#L248](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/controller-manager/pkg/clientbuilder/client_builder_dynamic.go?plain=1#L248)）。起動したばかりのクラスタでは、最初の送信の `syncDeployment` の worker と、最初の Pod の POST の子 goroutine でこのリクエストが走った。
-- `Add` の中の `return` の行（[queue.go#L246](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/queue.go?plain=1#L246)）に置いた tracepoint は、最初の試行で一度も止まらなかった。同じ試行で Done による積み直しは67回あり、積み直しの前には必ずこの行を通るので、tracepoint の位置がずれたと見ている（推測）。代わりに [queue.go#L244](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/queue.go?plain=1#L244) に置いた。
+- `Add` の中の `return` の行（[queue.go#L246](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/queue.go?plain=1#L246)）に置いた tracepoint（`qDeferred`）は、位置が `:0` と表示され、一度も止まらなかった（`results/explore/tracer-smoke-c.log`）。同じ試行で、`Done` による積み直し（[#L297](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/queue.go?plain=1#L297)）は7回止まった（`results/explore/smoke-c.jsonl.gz`）。ソースコードでは、`Get` が要素を dirty から外し（[#L281](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/queue.go?plain=1#L281)）、処理中の要素への最初の `Add` は #L244 で dirty に入れて #L246 で戻り（2回目からは #L233-L239 で戻る）、`Done` は dirty にある要素だけを積み直す（[#L296-L297](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/queue.go?plain=1#L296-L297)）。このため7回の積み直しの前に、少なくとも7回は #L246 を通ったはずである。止まらなかった原因は確かめていない。代わりに [queue.go#L244](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/queue.go?plain=1#L244) に置いた。
 
 ## 案A: goroutine の ID で関連付ける
 
@@ -152,40 +158,45 @@ goroutine の ID だけでは、受入条件の「replicas: 3 の Deployment を
 
 - goroutine の ID だけで1つにまとまったステップの数と、受入条件のステップの数に対する割合。
 - 子 goroutine の `runtime.curg.parentGoid` が ReplicaSet controller の worker の goroutine の ID と一致した数（期待は3つの Pod の POST のすべて）。
-- `runtime.curg.parentGoid` を Delve の式で読めたか。読めたときの1回の tracepoint の停止時間。
+- `runtime.curg.parentGoid` を Delve の式で読めたか。読めたときの1回の tracepoint の停止時間（停止時間は未実施。[未実施の項目](#未実施の項目)）。
 - listener の `run` と worker の goroutine の ID が、5回の送信のあいだで同じままか（長く生きることの確認）。
 - 追跡を有効にした状態と無効にした状態で、送信から3つ目の Pod の POST までの時間。
 
 ### 案A の結果
 
-試した内容: [tracepoints/a.json](../../experiments/goroutine-corr/tracepoints/a.json) の10個の関数に tracepoint を置いた（`syncDeployment` と `syncReplicaSet` は戻りにも置いたので、アドレスは62個）。どの tracepoint でも `runtime.curg.parentGoid` を読んだ。まとめる規則は次の2つにした（[internal/correlate/a.go](../../experiments/goroutine-corr/internal/correlate/a.go)）。
+試した内容: [tracepoints/a.json](../../experiments/goroutine-corr/tracepoints/a.json) の10個の関数に tracepoint を置いた（`syncDeployment` と `syncReplicaSet` は戻りにも置いたので、アドレスは62個）。どの tracepoint でも `runtime.curg.parentGoid` を読んだ。戻りの位置は Delve の `FunctionReturnLocations` で求めた。この関数は `ret` 命令に加えて `deferreturn` の呼び出しの位置も返す（[Delve v1.27.2 の service/debugger/debugger.go#L450-L455](https://github.com/go-delve/delve/blob/v1.27.2/service/debugger/debugger.go#L450-L455)）ので、1回の呼び出しで戻りの tracepoint が2回止まった（1回目の実験で、`syncDeployment` の入口60回に対して戻り120回、`syncReplicaSet` の入口30回に対して戻り60回）。まとめる規則は、goroutine ごとの最初の戻りで範囲を閉じるので、この重複の影響を受けない。まとめる規則は次の2つにした（[internal/correlate/a.go](../../experiments/goroutine-corr/internal/correlate/a.go)）。
 
 - worker の goroutine の、sync の入口から戻りまでのステップを1つのまとまりにする。その範囲で起こされた子 goroutine（`parentGoid` が worker の ID）のステップも入れる。
 - ハンドラの goroutine の、`addDeployment` と続く `enqueue` を1つのまとまりにする。
 
 結果:
 
-- 要件を満たさない。要るステップ6つ（受信、処理、ReplicaSet の POST、Pod の POST 3つ）は、送信ごとに6〜9のまとまりに分かれた。1つのまとまりに入った要るステップは最大で3つ（ReplicaSet controller の sync と、その子 goroutine の Pod の POST 3つ）だった。受信は handler のまとまり、ReplicaSet の POST は Deployment controller の sync のまとまりに入り、どちらとも goroutine の ID ではつながらない。kubectl の POST とまとまりを結ぶ値もない。
+- 要件を満たさない。要るステップ6つ（受信、処理、ReplicaSet の POST、Pod の POST 3つ）を集めるには、どの送信でも3つのまとまりが要った（ハンドラのまとまり、最初の Deployment controller の sync のまとまり、ReplicaSet controller の sync のまとまり。2回の実験の20回の送信のすべて）。1つのまとまりに入った要るステップは最大で3つ（ReplicaSet controller の sync の子 goroutine の Pod の POST 3つ）だった。受信はハンドラのまとまり、処理と ReplicaSet の POST は最初の Deployment controller の sync のまとまりに入り、どちらとも goroutine の ID ではつながらない。kubectl の POST とまとまりを結ぶ値もない。
+- 要るステップの種類（処理など）を1つでも含むまとまりは、送信ごとに 7〜9 / 6〜8 あった。status の更新のたびに繰り返す Deployment controller の sync が、1回ごとに別のまとまりになるためである。
 - goroutine の ID が効く範囲では正しくまとまった。子 goroutine の Pod の作成30回のすべてで、`parentGoid` が ReplicaSet controller の worker の goroutine の ID と一致した。`runtime.curg.parentGoid` は、すべての tracepoint で読めた。
 - 関係のない処理が混ざることがある。起動したばかりのクラスタでは、最初の送信の Deployment controller の sync と Pod の POST の子 goroutine に、ServiceAccount の GET とトークンの POST が入り、関係のないステップが4つ混ざった（`results/run3`）。2回目以降の送信では混ざらなかった。
-- ステップの種類の並びは、10回の送信のすべてで同じだった。Deployment controller の sync の回数は、送信ごとに4〜7回と変わった。
+- 名前だけを変えた10回の送信は、受入条件の定義（ステップの種類の並び）では同じ形にならなかった。並びが一致した送信は最大で 1/10 / 2/10、順序を除いて種類ごとの数を比べても最大で 5/10 / 5/10 だった。トレースに入った Deployment controller の sync の回数が、送信ごとに4〜7回と変わったためである。数も順序も除いた種類の集合と、関連付けの両端の種類の対の集合は、10回とも一致した（[形の定義の提案](#形の定義の提案)）。
 
 ### 案A で計測した値
 
 | 値 | 1回目 / 2回目 |
 | --- | --- |
 | 要るステップ6つのうち、1つのまとまりに入った最大の数 | 3 / 3（10回の送信のすべてで） |
-| 要るステップが分かれたまとまりの数 | 7〜9 / 6〜8 |
+| 要るステップ6つを集めるのに要ったまとまりの数 | 3 / 3（10回の送信のすべてで） |
+| 要るステップの種類を含むまとまりの数（繰り返しの sync を含む） | 7〜9 / 6〜8 |
+| 名前だけを変えた送信のうち、受入条件の定義で同じ形になった数の最大（並び / 種類ごとの数） | 1/10、5/10 / 2/10、5/10 |
 | 子 goroutine の Pod の作成のうち、`parentGoid` が worker と一致した数 | 30/30 / 30/30 |
 | `runtime.curg.parentGoid` を読めた tracepoint の停止 | 595/595 / 576/576 |
 | 混ざった関係のないステップ（起動したばかりのクラスタの最初の送信） | 4（`results/run3`） |
 | tracepoint を置くのにかかった時間 | 1.02 秒 / 0.66 秒 |
-| Delve を取り付けていたあいだに止まった回数と、記録したイベントの数 | 295回、595 / 295回、576 |
+| Delve を取り付けていたあいだに止まった回数と、記録したイベントの数 | 295回、595 / 295回、576（戻りの重複を含む。下に書く） |
 | 所要時間の中央値（順に送ったとき） | 31.4 ms / 41.1 ms（Delve なしは 18.5 ms / 17.6 ms） |
 | 所要時間の中央値（5つ同時に送ったとき） | 78.0 ms / 91.6 ms（Delve なしは 36.8 ms / 13.6 ms） |
 | Delve（`dlv`）の RSS | 525 MiB / 510 MiB |
 
-Delve を取り付けていたのは約15秒で、そのあいだに10回送信した（順に5つ、同時に5つ）。Delve の取り付けは、どの案でも 0.5 秒以内に終わった（0.5 秒ごとに確かめたので、これより細かくは測っていない）。
+Delve を取り付けていたのは約15秒で、そのあいだに10回送信した（順に5つ、同時に5つ）。Delve の取り付けにかかった時間は、どの案でも 0.505〜0.515 秒だった。取り付けの完了は 0.5 秒ごとに確かめた（[lib.sh](../../experiments/goroutine-corr/lib.sh) の `dlv_attach`）ので、実際の時間はこれより短いことがある。
+
+戻りの tracepoint の重複のため、案A の停止回数、記録したイベントの数、所要時間は、重複がない場合より大きく出ている。重複した戻りのイベントは 90 / 84 だった。戻りのイベントだけを含む停止は 62 / 59 回あり、重複をなくしたときに減る停止はこの数が上限である。重複をなくして測り直すことは、クラスタが要るので未実施である。
 
 ## 案B: ctx をたどる
 
@@ -221,7 +232,7 @@ ctx だけでは、受入条件の関連付けを満たさない見込みであ�
 - 5回の送信を通して観測した `ctx` のポインタの値の種類の数（期待は1種類）。
 - POST のうち、レスポンスの Audit-ID を読めた数と、audit log の `auditID` と一致した数。
 - リクエストのヘッダに `traceparent` があった数（期待は0）。
-- `transformResponse` の tracepoint 1回の停止時間（ヘッダの map を読む分の負荷）。
+- `transformResponse` の tracepoint 1回の停止時間（ヘッダの map を読む分の負荷。未実施）。
 
 ### 案B の結果
 
@@ -315,11 +326,11 @@ goroutine をまたぐたびに、上の表の「越えて使える値」で次�
 - キーと前後関係で結び付けたステップのうち、UID や resourceVersion の照合と食い違った数。
 - まとまりを検出した数と、手順6で起こしたまとまりの数。
 - 5回の送信のトレースの形が一致した数。
-- tracepoint 1回あたりの停止時間（`LoadArgs` の深さごと）。追跡を有効にした状態と無効にした状態で、送信から3つ目の Pod の POST までの時間。
+- tracepoint 1回あたりの停止時間（`LoadArgs` の深さごと。未実施）。追跡を有効にした状態と無効にした状態で、送信から3つ目の Pod の POST までの時間。
 
 ### 案C の結果
 
-試した内容: [tracepoints/c.json](../../experiments/goroutine-corr/tracepoints/c.json) の18個の tracepoint を置いた。関数の入口が5つ（`syncDeployment`、`syncReplicaSet`、`createPods`、`(*RealConsistencyStore).WroteAt`、`(*Typed[string]).Add`）、行が13（ハンドラの型アサーションの次の行が4つ、[deployment_controller.go#L614](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/deployment/deployment_controller.go?plain=1#L614)、[sync.go#L233](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/deployment/sync.go?plain=1#L233)、[replica_set.go#L789](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/replicaset/replica_set.go?plain=1#L789)、workqueue の中が5つ）である。関連付けの規則は2通り試した（[internal/correlate/c.go](../../experiments/goroutine-corr/internal/correlate/c.go)）。
+試した内容: [tracepoints/c.json](../../experiments/goroutine-corr/tracepoints/c.json) の18個の tracepoint を置いた。関数の入口が5つ（`syncDeployment`、`syncReplicaSet`、`createPods`、`(*RealConsistencyStore).WroteAt`、`(*Typed[string]).Add`）、行が13（ハンドラの型アサーションの次の行が5つ、[deployment_controller.go#L614](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/deployment/deployment_controller.go?plain=1#L614)、[sync.go#L233](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/deployment/sync.go?plain=1#L233)、[replica_set.go#L789](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/replicaset/replica_set.go?plain=1#L789)、workqueue の中が5つ）である。関連付けの規則は2通り試した（[internal/correlate/c.go](../../experiments/goroutine-corr/internal/correlate/c.go)）。
 
 - 前後関係だけの規則: UID、resourceVersion、OwnerReferences の UID、キーで結び、goroutine をまたぐ箇所は「そのキーの次の enqueue」「そのキーの次の sync」という前後関係で結ぶ。goroutine の ID は使わない。
 - 分岐を観測する規則: 上に次の2つを加える。
@@ -328,8 +339,9 @@ goroutine をまたぐたびに、上の表の「越えて使える値」で次�
 
 結果:
 
-- 要件を満たした。どちらの規則でも、2回の実験の22回の送信のすべてで、kubectl の POST のレスポンスの UID と resourceVersion から、要るステップ6つ（受信、処理、ReplicaSet の POST、Pod の POST 3つ）が1つのトレースにつながった。
-- 関係のない処理は混ざらなかった。記録したイベントの約3分の1（1601のうち529 / 1597のうち521）は、送信のものと判定されなかったもの（ほかの名前空間のキー、ほかの型の queue の要素など）だったが、どのトレースにも入らなかった。この起動では kube-controller-manager はリースを更新しない（`--leader-elect=false`）ので、リースの更新は記録に現れなかった。
+- 要件の5行のうち4行を満たした。「5回とも同じ形」の行は、受入条件の今の定義では満たさなかった（下に書く）。
+- どちらの規則でも、2回の実験の22回の送信のすべてで、kubectl の POST のレスポンスの UID と resourceVersion から、要るステップ6つ（受信、処理、ReplicaSet の POST、Pod の POST 3つ）が1つのトレースにつながった。
+- 関係のない処理は混ざらなかった。記録したイベントの約3分の1（1601のうち529 / 1597のうち521）は、送信のものと判定されなかったもの（ほかの名前空間のキー、ほかの型の queue の要素など）だったが、どのトレースにも入らなかった。リースの更新も記録に現れた。garbage collector の queue に、Lease の更新のイベントを持つ要素の `Add` の分岐が4つずつ記録された（1回目の seq 369、372、1600、1601、2回目の seq 394、395、1596、1597）。この要素は送信のキー（`corr/<名前>`）と一致しないので、キーで結ぶ規則ではどのトレースにも結ばれず、実際にどのトレースにも入らなかった。kube-controller-manager 自身はリースを更新しない（`--leader-elect=false`）。
 - 各関連付けに、根拠の値の種類（UID と resourceVersion、resourceVersion、OwnerReferences の UID、キー、goroutine）と値が付いた。1つ目の送信 `cs1` の先頭は次のとおり（`results/run4/analyze-c.txt`。左の数字はイベントの番号）。
 
   ```text
@@ -347,11 +359,12 @@ goroutine をまたぐたびに、上の表の「越えて使える値」で次�
   ```
 
 - kube-controller-manager で観測した POST の結果（ReplicaSet の UID と resourceVersion、Pod の resourceVersion）は、監査ログの作成のレスポンスとすべて一致した。kube-controller-manager の POST から、kube-apiserver でのその処理（Audit-ID）へ結べる。
-- ステップの種類は、11回の送信のすべてで同じだった。ステップの数は同じにならなかった。Deployment controller の sync は送信ごとに4〜9回走り（多いのは replicas を変えた `cco1`）、回数は status の更新と enqueue の重なり方で変わる。
+- 名前だけを変えた10回の送信は、受入条件の定義（コンポーネントとステップの種類の並び）では同じ形にならなかった。並びが一致した送信は最大で 1/10 / 1/10、順序を除いて種類ごとの数を比べても最大で 3/10 / 4/10 だった。トレースに入った Deployment controller の sync は送信ごとに4〜5回、ReplicaSet controller の sync は2〜4回で、回数は status の更新と enqueue の重なり方で変わる（replicas を変えた `cco1` を含めると Deployment controller の sync は最大9回）。並びは、Pod の POST の子 goroutine どうしの順序でも変わる。数も順序も除いた種類の集合と、関連付けの両端の種類の対の集合は、10回とも一致した（[形の定義の提案](#形の定義の提案)）。
 - workqueue のまとまりは、前後関係だけの規則では正しく数えられなかった。分岐を観測する規則では正しく数えられた。
   - 前後関係だけの規則では、11回の送信のうち9回（2回の実験とも）で、まとまった enqueue の数が、`Add` の中の「すでに積まれている」分岐（#L236）を通った回数と食い違った。理由は2つあった。1つは、Delve は1回の停止で複数のスレッドの tracepoint を返し、その中の前後は分からないことである。enqueue と sync が同じ回の停止で観測されたのは、enqueue から sync への関連付けの約4%（201のうち8 / 198のうち9）だった。もう1つは、`Add` の入口に止まった時刻と、`Add` が queue のロックを取った時刻が違うことである。入口に止まったあとロックを待つあいだに、ほかの worker の `Get` や `Done` が進む。
-  - 分岐を観測する規則では、まとまった enqueue の数が、11回の送信のすべてで #L236 を通った回数と一致した（2回の実験とも）。replicas を2回続けて変えた送信 `cco1` では、15 と 11 のまとまりを数えた。
+  - 分岐を観測する規則では、まとまった enqueue の数が、11回の送信のすべてで #L236 を通った回数と一致した（2回の実験とも）。replicas を2回続けて変えた送信 `cco1` では、15 と 11 のまとまりを数えた。ただし、この規則は enqueue を sync に結ぶ入力に #L236 の観測を使い、正解にも同じ #L236 の観測を使う。このため、この一致は規則が観測と矛盾しないこと（自己整合）を示すだけで、規則が正しいことの独立した確認にはならない。#L236 と別の観測で正解を作る確認は未実施である（[未実施の項目](#未実施の項目)）。
 - ハンドラから enqueue への関連付けを前後関係だけで選ぶと、別の goroutine の同じキーの `Add` を選んだことが105回のうち0回 / 3回あった。
+- キーと前後関係で結んだ道を、resourceVersion で検査した。ハンドラが受け取った Deployment か ReplicaSet の resourceVersion と、そこから enqueue、sync とたどった先で sync が lister から読んだ同じオブジェクトの resourceVersion を比べ、sync の版のほうが古いものを数えた。informer のキャッシュは版を戻さないので、古ければ関連付けが誤っている。どちらの規則でも 59 / 60 の道のうち 0 だった。古くないことは必要条件で、関連付けが正しいことの証明ではない。UID が違う道は比べていない（この実験では、同じ名前のオブジェクトを消して作り直していない）。
 
 ### 案C で計測した値
 
@@ -359,10 +372,12 @@ goroutine をまたぐたびに、上の表の「越えて使える値」で次�
 | --- | --- |
 | 要るステップ6つが1つのトレースにつながった送信 | 11/11 / 11/11 |
 | トレースに混ざった関係のないステップ | 0 / 0 |
-| ステップの種類が一致した送信 | 11/11 / 11/11 |
+| 名前だけを変えた送信のうち、受入条件の定義で同じ形になった数の最大（並び / 種類ごとの数） | 1/10、3/10 / 1/10、4/10 |
+| 名前だけを変えた送信のうち、種類の集合と、関連付けの両端の種類の対の集合が一致した数 | 10/10 / 10/10 |
 | kube-controller-manager の POST の結果が監査ログと一致した数（ReplicaSet、Pod） | 11/11、35/35 / 11/11、34/34 |
 | まとまった enqueue の数が観測と食い違った送信（前後関係だけの規則） | 9/11 / 9/11 |
-| まとまった enqueue の数が観測と食い違った送信（分岐を観測する規則） | 0/11 / 0/11 |
+| まとまった enqueue の数が観測と食い違った送信（分岐を観測する規則。入力と正解に同じ #L236 を使う自己整合） | 0/11 / 0/11 |
+| ハンドラ、enqueue、sync とたどった道のうち、sync が読んだ版がハンドラの版より古かった数 | 0/59 / 0/60 |
 | enqueue と sync が同じ回の停止で観測された関連付け | 8/201 / 9/198 |
 | ハンドラと別の goroutine の `Add` を選んだ数（前後関係だけの規則） | 0/105 / 3/105 |
 | tracepoint を置くのにかかった時間 | 1.57 秒 / 1.49 秒 |
@@ -406,34 +421,74 @@ goroutine をまたぐたびに、上の表の「越えて使える値」で次�
 
 | 基準 | 案A（goroutine の ID） | 案B（ctx） | 案C（UID、resourceVersion、キー。分岐を観測する規則） | 案D（監査ログ） |
 | --- | --- | --- | --- | --- |
-| 要るステップ6つが1つのトレースにつながるか | つながらない。最大3つ | つながらない。全送信が1つにまとまる | つながる（22/22） | つながらない。4つ（受信と処理が見えない） |
-| 関係のない処理が混ざらないか | トークンの取得が混ざることがある | ほかの送信が混ざる | 混ざらない | 混ざらない |
+| 要るステップ6つが1つのトレースにつながるか | つながらない。3つのまとまりに分かれ、1つのまとまりには最大3つ | つながらない。全送信が1つにまとまる | つながる（22/22） | つながらない。4つ（受信と処理が見えない） |
+| 関係のない処理が混ざらないか | トークンの取得が混ざることがある | ほかの送信が混ざる | 混ざらない（リースの更新の要素も入らなかった） | 混ざらない |
 | 根拠の値の種類と値を表示できるか | goroutine の ID だけ | ctx は区別に使えない。Audit-ID は表示できる | できる | OwnerReferences の UID と Audit-ID |
-| workqueue のまとまりを表示できるか | できない | できない | できる（22/22 で観測と一致） | できない |
-| 順に送ったときの所要時間の中央値（Delve なしは 18.5 / 17.6 ms） | 31.4 / 41.1 ms | 28.9 / 31.2 ms | 66.2 / 59.0 ms | 18.5 / 17.6 ms |
-| 5つ同時に送ったときの所要時間の中央値（Delve なしは 36.8 / 13.6 ms） | 78.0 / 91.6 ms | 68.0 / 55.3 ms | 138.3 / 143.0 ms | 36.8 / 13.6 ms |
+| 名前だけを変えた送信が、受入条件の定義で同じ形になるか | ならない（並び 1/10、2/10） | 送信ごとのトレースにならない | ならない（並び 1/10、1/10。種類ごとの数 3/10、4/10） | 比べていない（受信と処理が見えない） |
+| 関連付けの両端の種類の対の集合で比べたとき（定義の提案） | 10/10、10/10 | 送信ごとのトレースにならない | 10/10、10/10 | 比べていない |
+| workqueue のまとまりを表示できるか | できない | できない | できる。数は #L236 の観測と 22/22 で一致（入力と正解に同じ観測を使う自己整合） | できない |
+| 順に送ったときの所要時間の中央値（Delve なしは 18.5 / 17.6 ms） | 31.4 / 41.1 ms（戻りの重複を含む） | 28.9 / 31.2 ms | 66.2 / 59.0 ms | 18.5 / 17.6 ms |
+| 5つ同時に送ったときの所要時間の中央値（Delve なしは 36.8 / 13.6 ms） | 78.0 / 91.6 ms（戻りの重複を含む） | 68.0 / 55.3 ms | 138.3 / 143.0 ms | 36.8 / 13.6 ms |
 | Delve の RSS | 510〜525 MiB | 496〜513 MiB | 571〜575 MiB | なし |
 | 観測する位置の数 | 関数10（戻りを含めてアドレス62） | 関数4 | 関数5、行13 | なし |
-| Kubernetes のバージョンが変わったときに直す箇所 | 関数名だけ | 関数名だけ | 行の13箇所（行番号が変わるたびに直す）と関数名 | 監査ログの設定だけ |
+| Kubernetes のバージョンが変わったときに直す箇所 | 関数名だけ | 関数名だけ | 行の13箇所（行番号が変わるたびに直す）と関数名。13箇所のうちハンドラの5箇所は、関数の入口の `obj` を読めれば関数名に置き換えられる（未確認） | 監査ログの設定だけ |
 | eBPF に切り替えたときにも使えるか | 使える（Delve の eBPF のバックエンドも goroutine の ID を記録する） | 使えない（ctx が区別に使えない） | 行の tracepoint と、構造体の中の文字列を読む部分の作り直しが要る（推測） | Delve に依らない |
 
-kube-controller-manager の RSS は、どの案でも取り付けの前後で 1〜4 MiB の増え方にとどまった。Delve を取り付けない送信だけでも 9〜11 MiB 増えたので、追跡による増え方とは見分けられなかった。
+Delve なしの所要時間は、どちらの実験でも起動したばかりのクラスタで最初に測った値である（[実機で試した方法](#実機で試した方法)）。
+
+kube-controller-manager の RSS の、取り付けの前後の増え方は次のとおりだった。
+
+- `results/run4` と `results/run5` の案A、案B、案C（Delve なしのあとに測った）: 1.3〜4.1 MiB
+- `results/run3` の案A と `results/ctxprobe` の案B（起動したばかりのクラスタで最初に測った）: 8.1 MiB、9.5 MiB
+- Delve なし（起動したばかりのクラスタで最初に測った）: 11.3 MiB / 9.4 MiB
+
+増え方は、案の違いよりも、起動したばかりのクラスタで最初に測ったかどうかで分かれた。このため、追跡による RSS の増え方は見分けられなかった。
+
+### 実装と保守の手間の評価の前提
+
+上の表の「直す箇所」は、ハンドラの5箇所を行に置いたことを前提にしている。行に置いたのは、`addDeployment` の入口で `obj` を読めなかったためである（[下調べと実機で食い違った点](#下調べと実機で食い違った点)）。同じバイナリのほかの位置ではインターフェースの値を具象型まで読めたので、入口の `obj` を読めない原因が分かれば、ハンドラの5箇所は関数の入口に置けて、行は8箇所に減る見込みである（推測。試していない）。
+
+## 形の定義の提案
+
+受入条件の言葉「同じ形のトレース」は、コンポーネントとステップの種類の並びが一致するトレースと定義している（[受入条件で使う言葉](../requirements.md#受入条件で使う言葉)）。実機では、名前だけを変えた送信でも、status の更新と enqueue の重なり方で sync の回数が変わり、Pod の POST の子 goroutine どうしの順序も変わった。このため、今の定義ではどの案も「5回とも同じ形」を満たさない。
+
+定義を次のように変えることを提案する。要件の変更はこの実験では行わず、別の Issue で判断する。
+
+- 繰り返しの sync を1つにまとめて比べる。実験では、関連付けの両端のステップの種類の対の集合（「ハンドラ→enqueue」「enqueue→sync」「sync→ReplicaSet の POST」など）で比べ、案C の10回の送信が2回の実験とも一致した。
+- 並列に動く子 goroutine どうしの順序は比べない。
+- sync の回数やまとまった enqueue の数は、形とは別に、トレースごとの値として表示する。
 
 ## 選んだ案と理由
 
-案C の「分岐を観測する規則」を関連付けの方法に選ぶ。goroutine の ID（案A）は、1回の関数の呼び出しの中と、子 goroutine を親の worker に結ぶところに組み合わせる。kube-apiserver との往復は、案C の UID と resourceVersion で監査ログに結び、Audit-ID（案B と案D で使った値）を根拠として表示する。
+どの案も、受入条件のすべての行は満たさなかった（「5回とも同じ形」の行を満たす案はなかった）。このため、次の選択と[形の定義の提案](#形の定義の提案)は、比べた結果を添えて相談する。
 
-- 要件を満たすのは案C だけだった。2回の実験の22回の送信のすべてで、kube-controller-manager での受信と処理、ReplicaSet の POST、Pod の POST 3つが、kubectl の POST のレスポンスから1つのトレースにつながり、関係のない処理は混ざらなかった。各関連付けに根拠の値の種類と値が付き、workqueue のまとまりも観測と一致した。
-- 案A は、goroutine の中と、`parentGoid` でたどれる親子のあいだでは正しく働いた（子 goroutine の Pod の作成 60/60）。ただし workqueue と informer の受け渡しで切れるので、要るステップは6〜9のまとまりに分かれた。案C の中でも、ハンドラから enqueue への関連付けを前後関係だけで選ぶと誤ることがあった（105のうち0 / 3）ので、そこには goroutine の ID を使う。
+案C の「分岐を観測する規則」を関連付けの方法の候補にする。この規則は、ハンドラから enqueue への関連付けだけに goroutine の ID（案A）を使う。kube-apiserver との往復は、案C の UID と resourceVersion で監査ログに結び、Audit-ID（案B と案D で使った値）を根拠として表示する。
+
+- 受入条件の5行のうち4行を満たしたのは案C だけだった。2回の実験の22回の送信のすべてで、kube-controller-manager での受信と処理、ReplicaSet の POST、Pod の POST 3つが、kubectl の POST のレスポンスから1つのトレースにつながり、関係のない処理は混ざらなかった。各関連付けに根拠の値の種類と値が付いた。workqueue のまとまりの数は #L236 の観測と一致したが、これは自己整合の確認にとどまる。
+- 残る1行「5回とも同じ形」は、どの案も今の定義では満たさなかった。案C は、[形の定義の提案](#形の定義の提案)の定義なら満たした。
+- 案A は、goroutine の中と、`parentGoid` でたどれる親子のあいだでは正しく働いた（子 goroutine の Pod の作成 60/60）。ただし workqueue と informer の受け渡しで切れるので、要るステップ6つを集めるには3つのまとまりが要った。案C の中でも、ハンドラから enqueue への関連付けを前後関係だけで選ぶと誤ることがあった（105のうち0 / 3）ので、そこには goroutine の ID を使う。
+- 案C は、ReplicaSet controller の sync と Pod の POST の子 goroutine を、OwnerReferences の UID と、次の sync までという前後関係で結んでいる。ここに案A の `parentGoid` を組み合わせれば、子 goroutine を起こした sync の1回を直接決められる見込みである。ただし案C の tracepoint は `parentGoid` を読んでいないので、組み合わせた規則は試していない（[未実施の項目](#未実施の項目)）。
 - 案B の ctx は、観測したすべての処理で同じ値だったので、関連付けには使わない。
 - 案D は Delve を使わずに POST をたどれるが、kube-controller-manager の中の受信と処理が見えないので、それだけでは要件を満たさない。kube-apiserver 側の根拠（Audit-ID）の表示に使う。
-- 前後関係だけの規則は、Delve の1回の停止の中の前後が分からないことと、`Add` の入口とロックを取る時刻のずれのために、workqueue のまとまりを正しく数えられなかった（11回のうち9回で食い違い）。queue のロックの中の行を観測する規則でこれを解消した。
+- 前後関係だけの規則は、Delve の1回の停止の中の前後が分からないことと、`Add` の入口とロックを取る時刻のずれのために、workqueue のまとまりの数が #L236 の観測と食い違った（11回のうち9回）。queue のロックの中の行を観測する規則では食い違わなかった。
 
 要件の「goroutine による関連付け」は、Deployment と ReplicaSet の controller では「goroutine の中と、goroutine の生成元をたどる範囲で成り立つ」。kube-controller-manager の中のステップを1つのトレースにまとめるには、UID、resourceVersion、キーと、workqueue の中の分岐の観測との組み合わせが要る。
 
 選んだ案で引き受けること:
 
 - 追跡で遅くなる。順に送ったときの所要時間の中央値は、Delve なしの 18 ms 前後から 60 ms 前後になった。止まった回数は送信1つあたり約46〜48回だった（ほかの controller の queue の `Add` などで止まった回を含む）。
-- 13箇所の行に tracepoint を置くので、Kubernetes のバージョンを変えるたびに行番号を確かめ直す。
-- `interface{}` の引数を Delve 1.27.2 で読めなかったので、型アサーションの次の行に tracepoint を置いた。Delve を上げたときに読めるようになれば、関数の入口に置き直せる。
+- 13箇所の行に tracepoint を置くので、Kubernetes のバージョンを変えるたびに行番号を確かめ直す。このうちハンドラの5箇所は、`addDeployment` の入口で `obj` を読めなかったために行に置いた。入口の `obj` を読めるようになれば、関数の入口に置き直せる。
 - eBPF に切り替えるときは、行の tracepoint と、`ObjectMeta` の中の文字列を読む部分を作り直す必要がある見込みである（推測。[追跡の負荷の比較](0004-tracing-overhead.md)で確かめる）。
+
+## 未実施の項目
+
+次の項目は、クラスタでの測り直しが要るので、この実験では行っていない。
+
+- `addDeployment` などのハンドラの入口で、`obj` をほかの式や `LoadArgs` の設定で読み直す。読めれば、案C のハンドラの5箇所の行を関数の入口に置き直せる。
+- `(*Typed[go.shape.string]).Add` と [queue.go#L246](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/queue.go?plain=1#L246) の tracepoint が止まらなかった原因を、Delve の `funcs` と位置の表示で確かめる。
+- tracepoint 1回あたりの停止時間と、`LoadArgs` の深さごとの比較（案A、案B、案C の計画にあった値）。
+- 案A の戻りの tracepoint を1つ（`ret` か `deferreturn` のどちらか）にして、停止回数と所要時間を測り直す。
+- Delve なしを測る順序を入れ替える（たとえば案を測ったあとに Delve なしを測る）か、Delve なしの前にクラスタを温める送信を入れて、所要時間と RSS の基準を測り直す。
+- 案C の tracepoint で `runtime.curg.parentGoid` も読み、ReplicaSet controller の sync と Pod の POST の子 goroutine を `parentGoid` で結ぶ規則を組み合わせて試す。
+- workqueue のまとまりの数を、#L236 と別の観測で確かめる。たとえば、`Add` の入口で `q.dirty` と `q.processing` にキーがあるかを読み、ロックを取る前後の食い違いがない場面（送信を1つずつ十分に間を空けて送る）での数と比べる。
+- 受入条件の定義を変えたあとで、名前だけを変えた送信の形を、新しい定義で比べ直す。

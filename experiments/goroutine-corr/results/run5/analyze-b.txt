@@ -38,11 +38,16 @@ traceparent	0
 corr_posts	80
 audit_id_read	80
 audit_id_matched	80
-shapes	3	most_common	6/10
-shape	3	dcSync=5 podCreate=3 rscSync=3
-shape	6	dcSync=6 podCreate=3 rscSync=3
-shape	1	dcSync=7 podCreate=3 rscSync=3
-kind_shapes	1	most_common	10/10
-kind_shape	10	dcSync podCreate rscSync
+
+# 名前だけを変えた送信のトレースの形
+shape_seq	variants	7	most_common	4/10
+shape_counts	variants	3	most_common	6/10
+shape_counts_variant	6	dcSync=6 podCreate=3 rscSync=3
+shape_counts_variant	3	dcSync=5 podCreate=3 rscSync=3
+shape_counts_variant	1	dcSync=7 podCreate=3 rscSync=3
+shape_links	variants	1	most_common	10/10
+shape_links_variant	10	
+shape_kinds	variants	1	most_common	10/10
+shape_kinds_variant	10	dcSync podCreate rscSync
 
 # bs1 の関連付け

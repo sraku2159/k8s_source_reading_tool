@@ -58,10 +58,22 @@ type Trace struct {
 	Covered int
 	// Foreign はトレースに入ったステップのうち、ほかの送信のものか関係のない処理のものの数。
 	Foreign int
-	// Groups は要るステップがいくつのまとまりに分かれたか（案A で使う。1 なら1つにつながった）。
+	// Groups は、要るステップの種類（受信、処理、ReplicaSet の POST、Pod の POST）を1つでも含むまとまりの数
+	// （案A で使う。案B と案C は1）。繰り返しの sync のまとまりも数えるので、要るステップ6つを集めるのに
+	// 要るまとまりの数より大きくなる。
 	Groups int
-	// Shape はトレースの形。ステップの種類と数を並べた文字列。
+	// NeededGroups は、要るステップ6つを集めるのに要るまとまりの数（案A で使う。1 なら1つにつながった）。
+	// まとまりを最初のステップの順に見て、要るステップの数を増やしたものだけを数える。
+	NeededGroups int
+	// Shape は受入条件の言葉「同じ形のトレース」の定義（コンポーネントとステップの種類の並び）に従った形。
+	// トレースに入ったステップの種類を、観測した順に並べる。この実験のステップはすべて
+	// kube-controller-manager のものなので、コンポーネントは並びに入れない。数と順序の両方を比べる。
 	Shape string
+	// Counts はステップの種類ごとの数（順序を除いた形）。数が違えば Shape も違う。
+	Counts string
+	// LinkShape は、関連付けの両端のステップの種類の対の集合（「受信→enqueue」など）。
+	// 繰り返しの sync を1つにまとめて比べる形の定義の案で、要件の定義ではない。
+	LinkShape string
 }
 
 // Owner は、イベントがどの送信のものかを、変数に入った名前とキーから決める（採点用の正解）。
@@ -115,12 +127,13 @@ func v(ev event.Event, suffix string) string {
 	return ""
 }
 
-// finish は、トレースに入ったステップから Covered、Foreign、Shape を数える。
+// finish は、トレースに入ったステップと関連付けから Covered、Foreign、Shape、Counts、LinkShape を数える。
 // kind はイベントを要るステップの種類に写す（要るステップでなければ ""）。
 func finish(t *Trace, evs map[int]event.Event, kind func(event.Event) string) {
 	sort.Ints(t.Steps)
 	got := map[string]int{}
 	shape := map[string]int{}
+	var seq []string
 	for _, s := range t.Steps {
 		ev := evs[s]
 		if o := Owner(ev); o != "?" && o != t.Sent.Name {
@@ -131,7 +144,21 @@ func finish(t *Trace, evs map[int]event.Event, kind func(event.Event) string) {
 			got[k]++
 		}
 		shape[ev.Point]++
+		seq = append(seq, ev.Point)
 	}
+	t.Shape = strings.Join(seq, " ")
+	pairs := map[string]bool{}
+	for _, l := range t.Links {
+		if l.From != 0 {
+			pairs[evs[l.From].Point+">"+evs[l.To].Point] = true
+		}
+	}
+	ps := make([]string, 0, len(pairs))
+	for p := range pairs {
+		ps = append(ps, p)
+	}
+	sort.Strings(ps)
+	t.LinkShape = strings.Join(ps, " ")
 	for k, n := range RequiredSteps {
 		t.Covered += min(got[k], n)
 	}
@@ -149,7 +176,7 @@ func finish(t *Trace, evs map[int]event.Event, kind func(event.Event) string) {
 		b.WriteString("=")
 		b.WriteString(strconv.Itoa(shape[p]))
 	}
-	t.Shape = b.String()
+	t.Counts = b.String()
 }
 
 func index(evs []event.Event) map[int]event.Event {
