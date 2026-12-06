@@ -12,9 +12,9 @@
 | `tracepoints/a.json`、`b.json`、`c.json` | 案A（キューに出し入れする関数）、案B（スケジューリングの各段階の関数）、案C（案B に案A のキューに入れる関数を足したもの）の tracepoint。`vars` は止まったときに評価する式 |
 | `tracepoints/iface.json` | interface の型の引数を Delve で読めるかを確かめた tracepoint（v1.37.0 のキューの関数の引数が interface になるため） |
 | `cmd/tracer` | Delve の headless サーバーに JSON-RPC でつなぎ、tracepoint を置いて、止まるたびに goroutine の ID、goroutine の最初の関数、式の値を JSON Lines で書き出す。Issue #3 の `cmd/tracer` を写したもの |
-| `cmd/analyze` | tracer の記録、kube-scheduler のログから抜き出した行、監査ログから抜き出した列から、Pod ごとのトレースを組み立てて数を出す。形を3つの定義（受入条件の定義、Pod ごとの並びの組、Issue #3 の提案の定義）で数え、関連付けに使わなかった観測（ログの行の数、parentGoid）で確かめる |
+| `cmd/analyze` | tracer の記録、kube-scheduler のログから抜き出した行、監査ログから抜き出した列から、Pod ごとのトレースを組み立てて数を出す。形を受入条件の定義（記録の順と、停止の番号の順に並べ直したもの）、Pod ごとの並びの組、Issue #3 の提案の定義で数え、関連付けに使わなかった観測（ログの行の数）で確かめる |
 | `internal/correlate` | Pod の UID で結ぶ規則（案A、案B、案C）と、ログの namespace/name で結ぶ規則（案D）（`correlate.go`）、形の定義（`shape.go`）、関連付けに使わなかった観測での確認（`checks.go`）と、その単体テスト（受入条件の行をテストにしたもの） |
-| `mutate.sh` | `internal/correlate` の規則と形の定義に1つずつ変異を入れ、単体テストが落ちることを確かめる。Issue #3 の `mutate.sh` にならった |
+| `mutate.sh` | `internal/correlate` の規則と形の定義に1つずつ変異を入れ、単体テストが落ちることを確かめる。Issue #3 の `mutate.sh` にならった。関連付けの根拠の値（`Link.Value`）を Pod の値から作る変異は、関連付けの条件のもとではイベントから読んだ値と同じ値になる等価な変異なので、入れていない |
 | `run.sh` | 1回の実験。クラスタと Node を起動し、案ごとに Delve を取り付けて Deployment を送り、`extract.sh` と `analyze.sh` で集計する |
 | `extract.sh` | 集めた記録から、集計に要る最小の列だけを `results/<実行の名前>/` に書き出す。記録は読むだけで変えない |
 | `analyze.sh` | `results/<実行の名前>/` のファイルだけを読んで集計し、`analyze-*.txt` を書く。Mac でも動く |

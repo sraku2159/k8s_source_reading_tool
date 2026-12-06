@@ -29,9 +29,12 @@ func Kind(s Step) string {
 	return "kube-scheduler/" + s.Label
 }
 
-// position は、tracepoint のステップなら記録の順（Seq）、ログのステップなら行の順を返す。
-func position(s Step) (int, bool) {
+// position は、並べる位置を返す。tracepoint のステップは、byStop が false なら記録の順（Seq）、true なら
+// Delve の停止の番号を返す。ログのステップは行の順を返す。
+func position(s Step, byStop bool) (int, bool) {
 	switch {
+	case s.Event != nil && byStop:
+		return s.Event.Stop, true
 	case s.Event != nil:
 		return s.Event.Seq, true
 	case s.Line != nil:
@@ -43,26 +46,43 @@ func position(s Step) (int, bool) {
 // Sequence は、Deployment 1つの Pod のトレースのステップを観測した順に並べ、ステップの種類と、
 // 各ステップの Pod の番号（並びに初めて現れた順、0から）を返す。
 //
-// tracepoint のステップは記録の順（Seq）、ログのステップは行の順に並べる。監査ログのステップ（Pod の POST と
-// binding の POST）は、Delve とログの時刻と比べられない（tracer の時刻は停止を受け取った時刻で、監査ログの時刻と
-// 前後が逆になった Pod があった）ので、Pod の POST はその Pod の最初のステップの直前に、binding の POST は
-// それを送ったステップ（関連付けの元）の直後に置く。このため、Pod の POST どうしの順序の揺れは並びに入らない。
+// tracepoint のステップは記録の順（Seq）、ログのステップは行の順に並べる。Delve の同じ回の停止で観測した
+// ステップどうしの前後は分からないが、ここでは tracer が記録した順をそのまま使う（その揺れを除いた並びは
+// SequenceByStop）。監査ログのステップ（Pod の POST と binding の POST）は、Delve とログの時刻と比べられない
+// （tracer の時刻は停止を受け取った時刻で、監査ログの時刻と前後が逆になった Pod があった）ので、Pod の POST は
+// その Pod の最初のステップの直前に、binding の POST はそれを送ったステップ（関連付けの元）の直後に置く。
+// このため、Pod の POST どうしの順序の揺れは並びに入らない。
 func Sequence(ts []Trace) (kinds []string, pods []int) {
+	return sequence(ts, false)
+}
+
+// SequenceByStop は Sequence と同じ並びを、tracepoint のステップは Delve の停止の番号の順に並べ、同じ回の停止の
+// 中は種類の名前の順に並べ直して作る。同じ回の停止の中の前後（tracer の記録の順）の揺れを並びから除く。
+// 監査ログのステップは、置く先のステップと同じ停止の前（Pod の POST）か後（binding の POST）に置く。
+func SequenceByStop(ts []Trace) []string {
+	kinds, _ := sequence(ts, true)
+	return kinds
+}
+
+func sequence(ts []Trace, byStop bool) (kinds []string, pods []int) {
 	type item struct {
 		pos, sub, pod int
-		kind          string
+		kind, name    string
 	}
 	var items []item
 	for pi, t := range ts {
 		first := math.MaxInt
 		for _, s := range t.Steps {
-			if p, ok := position(s); ok && p < first {
+			if p, ok := position(s, byStop); ok && p < first {
 				first = p
 			}
 		}
 		for si, s := range t.Steps {
 			it := item{pod: pi, kind: Kind(s)}
-			if p, ok := position(s); ok {
+			if byStop {
+				it.name = it.kind
+			}
+			if p, ok := position(s, byStop); ok {
 				it.pos = p
 			} else if si == 0 {
 				it.pos, it.sub = first, -1
@@ -72,7 +92,7 @@ func Sequence(ts []Trace) (kinds []string, pods []int) {
 					if l.To != si {
 						continue
 					}
-					if p, ok := position(t.Steps[l.From]); ok {
+					if p, ok := position(t.Steps[l.From], byStop); ok {
 						it.pos = p
 					}
 				}
@@ -87,6 +107,9 @@ func Sequence(ts []Trace) (kinds []string, pods []int) {
 		}
 		if a.sub != b.sub {
 			return a.sub < b.sub
+		}
+		if a.name != b.name {
+			return a.name < b.name
 		}
 		return a.pod < b.pod
 	})
@@ -103,24 +126,28 @@ func Sequence(ts []Trace) (kinds []string, pods []int) {
 	return kinds, pods
 }
 
-// attemptKinds は、スケジューリングの試行のたびに繰り返すステップの種類。試行の回数は、Node の状態と、
-// キューに戻ってから取り出されるまでの時刻で変わる。提案の定義では、数を比べずに「1回以上」にまとめる。
-// 実機の再試行の Pod で2回以上現れた種類を挙げた（results/run*/analyze-*.txt の「再試行の Pod」と schedlog-pods.tsv）。
-var attemptKinds = map[string]bool{
-	PointMoveToActive:   true,
-	PointPop:            true,
-	PointUnschedulable:  true,
-	PointUpdate:         true,
-	PointDone:           true,
-	PointScheduleOne:    true,
-	"schedulingCycle":   true,
-	"schedulingFailure": true,
-	MsgAttemptSchedule:  true,
-	"Unable to schedule pod; no fit; waiting":                                    true,
-	"Updating pod condition and nominated node name":                             true,
-	"Pod moved to an internal scheduling queue":                                  true,
-	"No preemption candidate is found; preemption is not helpful for scheduling": true,
-	"Preemption will not help schedule pod on any node":                          true,
+// StopsWithSeveralPods は、Delve の1回の停止で、2つ以上の Pod のステップを観測した停止の数を返す。
+// その停止の中の Pod どうしの前後は、tracer の記録の順でしか決まらない。
+func StopsWithSeveralPods(ts []Trace) int {
+	podsByStop := map[int]map[int]bool{}
+	for pi, t := range ts {
+		for _, s := range t.Steps {
+			if s.Event == nil {
+				continue
+			}
+			if podsByStop[s.Event.Stop] == nil {
+				podsByStop[s.Event.Stop] = map[int]bool{}
+			}
+			podsByStop[s.Event.Stop][pi] = true
+		}
+	}
+	n := 0
+	for _, pods := range podsByStop {
+		if len(pods) >= 2 {
+			n++
+		}
+	}
+	return n
 }
 
 // requiredKinds は、送信で数が決まる要るステップ（Pod ごとに1つ）の種類。受信と、binding の POST を送ったステップは、
@@ -140,10 +167,13 @@ type DeploymentShape struct {
 	// SeqByPod は Seq の種類に Pod の番号（並びに初めて現れた順）を付けたもの。Pod どうしのステップの
 	// 入れ替わりも比べる。
 	SeqByPod string
+	// SeqByStop は、Seq の並びを、同じ回の停止の中は種類の名前の順に並べ直したもの（SequenceByStop）。
+	SeqByStop string
 	// PodSeqs は Pod ごとの並び（Shape）を名前の順に並べた組。Pod どうしの間の順序は比べない（参考。前の版の集計）。
 	PodSeqs string
 	// Counts は Issue #3 で提案した定義を kube-scheduler に合わせた形: Pod ごとに種類ごとの数を数え、
-	// 試行のたびに繰り返す種類（attemptKinds）だけを「1回以上」（+）にまとめ、Pod の数え方の組を並べたもの。
+	// Pod の数え方の組を並べたもの。順序は比べない。名前だけを変えた送信で数が変わった種類はなかったので、
+	// どの種類も数まで比べる（「1回以上」にまとめる種類はない）。
 	Counts string
 	// Complete は、送信で決まる数の Pod のトレースがあり、どれも受信から binding の POST までつながったこと。
 	Complete bool
@@ -173,6 +203,7 @@ func ShapeOf(ts []Trace, replicas int) DeploymentShape {
 	}
 	sh.Seq = strings.Join(kinds, " > ")
 	sh.SeqByPod = strings.Join(byPod, " > ")
+	sh.SeqByStop = strings.Join(SequenceByStop(ts), " > ")
 	var podSeqs []string
 	for _, t := range ts {
 		podSeqs = append(podSeqs, Shape(t))
@@ -207,13 +238,14 @@ func ShapeOf(ts []Trace, replicas int) DeploymentShape {
 	if !sh.Complete {
 		sh.Seq = incompletePrefix + sh.Seq
 		sh.SeqByPod = incompletePrefix + sh.SeqByPod
+		sh.SeqByStop = incompletePrefix + sh.SeqByStop
 		sh.PodSeqs = incompletePrefix + sh.PodSeqs
 		sh.Counts = incompletePrefix + sh.Counts
 	}
 	return sh
 }
 
-// countString は「種類=数」を種類の名前の順に並べる。attemptKinds に入る種類は数の代わりに "+"（1回以上）にする。
+// countString は「種類=数」を種類の名前の順に並べる。
 func countString(m map[string]int) string {
 	names := make([]string, 0, len(m))
 	for k := range m {
@@ -227,11 +259,7 @@ func countString(m map[string]int) string {
 		}
 		b.WriteString(k)
 		b.WriteString("=")
-		if attemptKinds[strings.TrimPrefix(k, "kube-scheduler/")] {
-			b.WriteString("+")
-		} else {
-			b.WriteString(strconv.Itoa(m[k]))
-		}
+		b.WriteString(strconv.Itoa(m[k]))
 	}
 	return b.String()
 }

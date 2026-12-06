@@ -462,9 +462,9 @@ func TestSequencePlacesAuditStepsByLinks(t *testing.T) {
 	}
 }
 
-// 提案の定義: 試行のたびに繰り返す種類は「1回以上」にまとめるので、再試行の回数だけが違う送信は同じ形になる。
-// 再試行のない送信（schedulingFailure がない）と、繰り返しでない種類の数が違う送信は、別の形になる。
-func TestCountsCollapseOnlyAttemptKinds(t *testing.T) {
+// 提案の定義: 順序は比べず、Pod ごとにどの種類も数まで比べる。名前だけを変えた送信で数が変わる種類はなかった
+// ので「1回以上」にまとめる種類はなく、再試行の回数が違う送信と、binderBind の数が違う送信は別の形になる。
+func TestCountsCompareEveryKind(t *testing.T) {
 	shapeOf := func(retries int, extraBind bool) DeploymentShape {
 		pods := deployment("cr1")
 		var r rec
@@ -484,27 +484,74 @@ func TestCountsCollapseOnlyAttemptKinds(t *testing.T) {
 		}
 		return ShapeOf(ByUID(pods, r.evs, bindings(pods)).Traces, 3)
 	}
-	none := shapeOf(0, false)
 	base := shapeOf(1, false)
-	retry := shapeOf(2, false)
-	if retry.Counts != base.Counts {
-		t.Errorf("counts with one more attempt = %q, want %q", retry.Counts, base.Counts)
+	if again := shapeOf(1, false); again.Counts != base.Counts {
+		t.Errorf("counts of the same records = %q, want %q", again.Counts, base.Counts)
 	}
-	if retry.Seq == base.Seq {
-		t.Error("sequence with one more attempt is the same")
+	if !strings.Contains(base.Counts, "kube-scheduler/scheduleOnePod=2") || !strings.Contains(base.Counts, "kube-scheduler/assume=1") {
+		t.Errorf("counts = %q, want scheduleOnePod=2 and assume=1 for the pod with a retry", base.Counts)
 	}
-	if none.Counts == base.Counts {
-		t.Error("counts without a retry are the same as with a retry")
+	for name, sh := range map[string]DeploymentShape{"no retry": shapeOf(0, false), "two retries": shapeOf(2, false), "second binderBind": shapeOf(1, true)} {
+		if sh.Counts == base.Counts {
+			t.Errorf("%s: counts are the same as one retry: %q", name, sh.Counts)
+		}
 	}
-	if !strings.Contains(base.Counts, "kube-scheduler/scheduleOnePod=+") || !strings.Contains(base.Counts, "kube-scheduler/assume=1") {
-		t.Errorf("counts = %q, want scheduleOnePod=+ and assume=1", base.Counts)
-	}
-	twice := shapeOf(1, true)
-	if twice.Counts == base.Counts {
-		t.Error("counts with a second binderBind are the same")
-	}
-	if twice.RequiredExact {
+	if twice := shapeOf(1, true); twice.RequiredExact {
 		t.Error("required steps exact with 4 binderBind for 3 pods")
+	}
+	if base.RequiredExact != true {
+		t.Error("required steps not exact with one retry")
+	}
+}
+
+// 同じ回の Delve の停止で観測した2つの Pod のステップは、tracer の記録の順でしか前後が決まらない。
+// 停止の番号で並べ、同じ停止の中を種類の名前で並べ直した並びでは、その揺れだけが違う送信は同じ形になる。
+// 停止をまたいだ順序が違えば、並べ直しても別の形になる。
+func TestSequenceByStopIgnoresOrderInsideOneStop(t *testing.T) {
+	build := func(dep string, swapInStop, swapAcrossStops bool) DeploymentShape {
+		pods := deployment(dep)
+		var r rec
+		stagePlanRecords(&r, pods, 100)
+		// pods[0] の runBindingCycle と pods[1] の scheduleOnePod を同じ回の停止にする。
+		var i0, i1 int
+		for i, ev := range r.evs {
+			switch {
+			case ev.Point == "runBindingCycle" && Fields(ev).UID == pods[0].UID:
+				i0 = i
+			case ev.Point == "scheduleOnePod" && Fields(ev).UID == pods[1].UID:
+				i1 = i
+			}
+		}
+		if swapAcrossStops {
+			r.evs[i0].Stop, r.evs[i1].Stop = r.evs[i1].Stop, r.evs[i0].Stop
+			r.evs[i0].Seq, r.evs[i1].Seq = r.evs[i1].Seq, r.evs[i0].Seq
+		} else {
+			r.evs[i1].Stop = r.evs[i0].Stop
+			if swapInStop {
+				r.evs[i0].Seq, r.evs[i1].Seq = r.evs[i1].Seq, r.evs[i0].Seq
+			}
+		}
+		return ShapeOf(ByUID(pods, r.evs, bindings(pods)).Traces, 3)
+	}
+	a, b := build("bs1", false, false), build("bs2", true, false)
+	if a.Seq == b.Seq {
+		t.Error("sequences by record order are the same although the order inside a stop differs")
+	}
+	if a.SeqByStop != b.SeqByStop {
+		t.Errorf("sequences by stop differ:\n%s\n%s", a.SeqByStop, b.SeqByStop)
+	}
+	if c := build("bs3", false, true); c.SeqByStop == a.SeqByStop {
+		t.Error("sequences by stop are the same although the order across stops differs")
+	}
+	res := trace(deployment("bs4"), stagePlanRecords, 100)
+	if n := StopsWithSeveralPods(res.Traces); n != 0 {
+		t.Errorf("stops with several pods = %d, want 0", n)
+	}
+	var r rec
+	stagePlanRecords(&r, deployment("bs5"), 100)
+	r.evs[1].Stop = r.evs[0].Stop // 2つの Pod の recvPod を同じ停止にする
+	if n := StopsWithSeveralPods(ByUID(deployment("bs5"), r.evs, nil).Traces); n != 1 {
+		t.Errorf("stops with several pods = %d, want 1", n)
 	}
 }
 
@@ -530,7 +577,7 @@ func TestMissingTraceMakesAnotherShape(t *testing.T) {
 		if sh.Complete || sh.RequiredExact {
 			t.Errorf("%s: complete=%v requiredExact=%v, want false", name, sh.Complete, sh.RequiredExact)
 		}
-		for def, pair := range map[string][2]string{"seq": {sh.Seq, full.Seq}, "byPod": {sh.SeqByPod, full.SeqByPod}, "podSeqs": {sh.PodSeqs, full.PodSeqs}, "counts": {sh.Counts, full.Counts}} {
+		for def, pair := range map[string][2]string{"seq": {sh.Seq, full.Seq}, "byPod": {sh.SeqByPod, full.SeqByPod}, "byStop": {sh.SeqByStop, full.SeqByStop}, "podSeqs": {sh.PodSeqs, full.PodSeqs}, "counts": {sh.Counts, full.Counts}} {
 			if !strings.HasPrefix(pair[0], incompletePrefix) || pair[0] == pair[1] {
 				t.Errorf("%s: %s shape = %q, want an incomplete shape", name, def, pair[0])
 			}

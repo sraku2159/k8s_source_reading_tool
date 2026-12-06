@@ -3,6 +3,10 @@
 # （checks.go）に1つずつ変異を入れ、単体テストが落ちることを確かめる。Issue #3 の
 # experiments/goroutine-corr/mutate.sh にならった。Mac でもマシンの中でも動く。途中で止めても、変えたファイルを元に戻す。
 #
+# 入れていない変異: 関連付けの根拠の値（Link.Value）を、イベントから読んだ値ではなく Pod の値（tr.Pod.UID、
+# tr.Pod.RV）から作る変異は、単体テストでは見分けられない。関連付けの条件（同じ UID で、受信は同じ
+# resourceVersion）のもとでは、どちらも同じ値になる等価な変異だからである。
+#
 #   ./mutate.sh
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -113,10 +117,10 @@ run "並びを観測した順に並べない" "$S" \
 			return a.pos < b.pos
 		}'
 run "監査ログのステップを関連付けの元の直後に置かない" "$S" \
-  '					if p, ok := position(t.Steps[l.From]); ok {
+  '					if p, ok := position(t.Steps[l.From], byStop); ok {
 						it.pos = p
 					}' \
-  '					if p, ok := position(t.Steps[l.From]); ok && len(items) < 0 {
+  '					if p, ok := position(t.Steps[l.From], byStop); ok && len(items) < 0 {
 						it.pos = p
 					}'
 run "そろっていないトレースの形に印を付けない" "$S" \
@@ -127,12 +131,17 @@ run "そろっていないトレースの形に印を付けない" "$S" \
 run "Pod の数を確かめずにそろったとみなす" "$S" \
   'sh.Complete = len(ts) == replicas' \
   'sh.Complete = true'
-run "提案の定義で試行の種類をまとめない" "$S" \
-  'if attemptKinds[strings.TrimPrefix(k, "kube-scheduler/")] {' \
-  'if attemptKinds[k] {'
-run "提案の定義ですべての種類をまとめる" "$S" \
-  'if attemptKinds[strings.TrimPrefix(k, "kube-scheduler/")] {' \
-  'if attemptKinds[strings.TrimPrefix(k, "kube-scheduler/")] || len(k) > 0 {'
+run "提案の定義で数を比べない（種類があるかだけを比べる）" "$S" \
+  'b.WriteString(strconv.Itoa(m[k]))' \
+  'b.WriteString(strconv.Itoa(min(m[k], 1)))'
+run "停止の番号の代わりに記録の順で並べる" "$S" \
+  '	case s.Event != nil && byStop:
+		return s.Event.Stop, true' \
+  '	case s.Event != nil && byStop:
+		return s.Event.Seq, true'
+run "2つの Pod を含む停止を数えない" "$S" \
+  'if len(pods) >= 2 {' \
+  'if len(pods) >= 3 {'
 run "要るステップの数を比べない" "$S" \
   '		if n != replicas {' \
   '		if n != replicas && replicas < 0 {'

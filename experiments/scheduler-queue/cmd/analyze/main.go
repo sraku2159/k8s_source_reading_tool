@@ -161,15 +161,15 @@ func report(mode string, ts []correlate.Trace, unlinkedBindings, replicas int) {
 	fmt.Println("### Deployment ごとのトレースの形")
 	sort.Strings(deps)
 	type tally struct {
-		sends, complete, exact      int
-		seq, byPod, podSeqs, counts map[string][]string
+		sends, complete, exact, multiStops  int
+		seq, byPod, byStop, podSeqs, counts map[string][]string
 	}
 	tallies := map[string]*tally{}
 	for _, dep := range deps {
 		g := group(mode, dep)
 		tl := tallies[g]
 		if tl == nil {
-			tl = &tally{seq: map[string][]string{}, byPod: map[string][]string{}, podSeqs: map[string][]string{}, counts: map[string][]string{}}
+			tl = &tally{seq: map[string][]string{}, byPod: map[string][]string{}, byStop: map[string][]string{}, podSeqs: map[string][]string{}, counts: map[string][]string{}}
 			tallies[g] = tl
 		}
 		sh := correlate.ShapeOf(depTraces[dep], replicas)
@@ -182,6 +182,8 @@ func report(mode string, ts []correlate.Trace, unlinkedBindings, replicas int) {
 		}
 		tl.seq[sh.Seq] = append(tl.seq[sh.Seq], dep)
 		tl.byPod[sh.SeqByPod] = append(tl.byPod[sh.SeqByPod], dep)
+		tl.byStop[sh.SeqByStop] = append(tl.byStop[sh.SeqByStop], dep)
+		tl.multiStops += correlate.StopsWithSeveralPods(depTraces[dep])
 		tl.podSeqs[sh.PodSeqs] = append(tl.podSeqs[sh.PodSeqs], dep)
 		tl.counts[sh.Counts] = append(tl.counts[sh.Counts], dep)
 	}
@@ -190,11 +192,14 @@ func report(mode string, ts []correlate.Trace, unlinkedBindings, replicas int) {
 		if tl == nil {
 			continue
 		}
-		fmt.Printf("%s: 送信 %d、トレースがそろった送信 %d、要るステップの数が送信で決まる数と一致した送信 %d\n", g.label, tl.sends, tl.complete, tl.exact)
+		fmt.Printf("%s: 送信 %d、トレースがそろった送信 %d、要るステップの数が送信で決まる数と一致した送信 %d、2つ以上の Pod のステップを含む Delve の停止 %d\n",
+			g.label, tl.sends, tl.complete, tl.exact, tl.multiStops)
 		fmt.Printf("  形の種類: 受入条件の定義（種類の並び）%d、種類の並び（Pod を区別）%d、Pod ごとの並びの組（Pod の間の順序を比べない）%d、提案の定義（Pod ごとの種類ごとの数）%d\n",
 			len(tl.seq), len(tl.byPod), len(tl.podSeqs), len(tl.counts))
 		fmt.Printf("  同じ形になった送信の数の最大: 受入条件の定義 %d/%d、Pod を区別 %d/%d、Pod ごとの並びの組 %d/%d、提案の定義 %d/%d\n",
 			maxLen(tl.seq), tl.sends, maxLen(tl.byPod), tl.sends, maxLen(tl.podSeqs), tl.sends, maxLen(tl.counts), tl.sends)
+		fmt.Printf("  受入条件の定義の並びを、停止の番号の順に並べ、同じ停止の中を種類の名前の順に並べ直したとき: 形の種類 %d、同じ形になった送信の数の最大 %d/%d\n",
+			len(tl.byStop), maxLen(tl.byStop), tl.sends)
 	}
 	for _, g := range groups[:2] {
 		tl := tallies[g.key]
