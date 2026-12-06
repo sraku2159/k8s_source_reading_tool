@@ -131,8 +131,9 @@ type SourceBrowserFixture struct {
 	Browser port.SourceBrowser
 	// Source は、SourceFetcher.Resolve で解決した参照先（Browser が読めるもの）。
 	Source domain.ResolvedSource
-	// File は Source に存在するファイル。
-	File string
+	// File は Source に存在するファイル、Content は Source のコミットでのその中身。
+	File    string
+	Content []byte
 	// Line は File の中の、変更の履歴がある行。
 	Line int
 	// MissingFile は Source に存在しないファイル。
@@ -146,8 +147,8 @@ func RunSourceBrowser(t *testing.T, newFixture func(t *testing.T) SourceBrowserF
 		ctx := testContext(t)
 		b, err := f.Browser.ReadFile(ctx, f.Source, f.File)
 		must(t, err, "ReadFile")
-		if len(b) == 0 {
-			t.Error("ReadFile returned empty content")
+		if !bytes.Equal(b, f.Content) {
+			t.Errorf("ReadFile returned %q, want the content of the commit %q", b, f.Content)
 		}
 		_, err = f.Browser.ReadFile(ctx, f.Source, f.MissingFile)
 		expectErrorIs(t, err, domain.ErrNotFound, "ReadFile of a missing file")

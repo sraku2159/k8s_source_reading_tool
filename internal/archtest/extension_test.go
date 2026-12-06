@@ -41,6 +41,11 @@ func TestEveryExtensionPointHasContractAndFake(t *testing.T) {
 		t.Fatal("no interfaces found in internal/core/port")
 	}
 	runs := exportedFuncs(t, filepath.Join(root, "internal", "core", "contract"))
+	for name := range jointInterfaces {
+		if !slices.Contains(ifaces, name) {
+			t.Errorf("jointInterfaces has %s, but %s is not in internal/core/port", name, name)
+		}
+	}
 
 	for _, name := range ifaces {
 		if parent, ok := sessionInterfaces[name]; ok {

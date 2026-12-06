@@ -39,6 +39,9 @@ type Builder interface {
 	Plan(src domain.BuildSource, target string) (domain.BuildPlan, error)
 }
 
+// BuildRunner は、コンポーネントのビルドを実行し、最後のビルドの状態を返す。
+// 1つのコンポーネントをビルドし直すあいだ、ほかのコンポーネントは動かし続ける。
+//
 // BuildRunner、ProcessSupervisor、LogSource、DataResetter は、コンポーネント単位のビルドと起動を、責務ごとに
 // 分けたもの。4つは、コンポーネントごとのビルドの結果、プロセス、ログ、データを共有する（ビルドの結果で起動し、
 // ビルドとプロセスの両方がログを書き、動いているあいだはデータを消せない）ので、1つの実装がまとめて満たす。
@@ -49,9 +52,6 @@ type Builder interface {
 // ツールは、バックエンドの PATH から使う。その PATH は、バックエンドを `mise exec --` 越しに起動することで
 // そろえる（domain.BackendSpec.Start）。実装が起動する子プロセスにも、この PATH を引き継ぐ。コンポーネントの
 // ビルドに使う Go は PATH から使わず、ビルドの計画のコマンド（port.Builder が組み立てる）が版を指定して使う。
-
-// BuildRunner は、コンポーネントのビルドを実行し、最後のビルドの状態を返す。
-// 1つのコンポーネントをビルドし直すあいだ、ほかのコンポーネントは動かし続ける。
 type BuildRunner interface {
 	// Build は、計画（port.Builder.Plan が作ったもの）の Command を実行してコンポーネントをビルドし、終わるまで待つ。
 	// Command の出力はビルドのログ（LogSource の domain.LogBuild）にする。次の ProcessSupervisor の Start と Restart は、

@@ -39,6 +39,7 @@ func TestContract(t *testing.T) {
 			Browser:     b,
 			Source:      src,
 			File:        "cmd/main.go",
+			Content:     []byte("package main\n\nfunc main() { run() }\n"),
 			Line:        3,
 			MissingFile: "cmd/missing.go",
 		}
