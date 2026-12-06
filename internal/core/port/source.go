@@ -6,9 +6,9 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// SourceRepository は参照先のリポジトリ（拡張点: 参照先のリポジトリの切り替え）。
-// パスはリポジトリからの相対パスで受け取り、domain.CleanRepoPath を通らないパスには domain.ErrInvalidPath を返す。
-type SourceRepository interface {
+// SourceFetcher は、参照先のソースコードの取得（拡張点: 参照先のリポジトリの切り替え）。
+// 参照先をコミットまで解決し、そのファイルをビルドに使うディレクトリに取り出す。
+type SourceFetcher interface {
 	// Resolve は参照先をコミットまで解決する。存在しない参照先には domain.ErrNotFound を返す。
 	// spec.WorkingTree なら、作業ツリーの HEAD のコミットを Commit に、作業ツリーの絶対パスを WorkTree に入れ、
 	// コミットしていない変更（追跡していないファイルを含む）があれば Dirty を true にする。
@@ -19,6 +19,12 @@ type SourceRepository interface {
 	// なら、成功し、追跡しているファイルの中身を src のコミットにそろえる。追跡していないファイル（ビルドの生成物など）
 	// は残してよい。作業ツリーの参照先（src.WorkTree が空でない）は取り出さずにそのまま使うので、呼ばない。
 	Fetch(ctx context.Context, src domain.ResolvedSource, destination string) error
+}
+
+// SourceBrowser は、参照先のソースコードの閲覧（拡張点: 参照先のリポジトリの切り替え）。SourceFetcher.Resolve で
+// 解決した参照先のファイルの中身、permalink、行の変更の履歴を返す。
+// パスはリポジトリからの相対パスで受け取り、domain.CleanRepoPath を通らないパスには domain.ErrInvalidPath を返す。
+type SourceBrowser interface {
 	// ReadFile は、解決した参照先のファイルの中身を返す。存在しないファイルには domain.ErrNotFound を返す。
 	ReadFile(ctx context.Context, src domain.ResolvedSource, path string) ([]byte, error)
 	// Permalink は、参照先のコミットと行番号を含むリモートのリポジトリの URL を返す。

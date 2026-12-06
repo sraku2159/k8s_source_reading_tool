@@ -18,9 +18,19 @@ var sessionInterfaces = map[string]string{
 	"DebugSession": "Debugger",
 }
 
+// jointInterfaces は、キーの interface を、値の interface と同じ実装がまとめて満たすことを表す。
+// 状態を共有するので、別々に実装しない（port の BuildRunner の doc）。契約テストは interface ごとに置き、
+// 値の interface の偽の実装が、キーの interface の契約テストも通す。
+var jointInterfaces = map[string]string{
+	"BuildRunner":  "ProcessSupervisor",
+	"LogSource":    "ProcessSupervisor",
+	"DataResetter": "ProcessSupervisor",
+}
+
 // TestEveryExtensionPointHasContractAndFake は、CLAUDE.md の「拡張点ごとに、共通の契約テスト、
 // 偽の実装、依存の向きのテストの3つをそろえる」を確かめる。internal/core/port の interface ごとに、
 // internal/core/contract の Run<名前> と、internal/adapter/<小文字の名前>/fake の、Run<名前> を呼ぶテストがあること。
+// jointInterfaces の interface は、まとめて満たす相手の interface の偽の実装に、Run<名前> を呼ぶテストがあること。
 func TestEveryExtensionPointHasContractAndFake(t *testing.T) {
 	root := moduleRoot(t)
 	ifaces := exportedDecls(t, filepath.Join(root, "internal", "core", "port"), func(s *ast.TypeSpec) bool {
@@ -43,7 +53,14 @@ func TestEveryExtensionPointHasContractAndFake(t *testing.T) {
 		if !runs[run] {
 			t.Errorf("%s has no contract test: add contract.%s in internal/core/contract", name, run)
 		}
-		fakeDir := filepath.Join(root, "internal", "adapter", strings.ToLower(name), "fake")
+		owner := name
+		if joint, ok := jointInterfaces[name]; ok {
+			if !slices.Contains(ifaces, joint) {
+				t.Errorf("%s is implemented together with %s, but %s is not in internal/core/port", name, joint, joint)
+			}
+			owner = joint
+		}
+		fakeDir := filepath.Join(root, "internal", "adapter", strings.ToLower(owner), "fake")
 		if !testsCall(t, fakeDir, "contract."+run) {
 			t.Errorf("%s has no fake passing the contract: add a test calling contract.%s in %s", name, run, fakeDir)
 		}

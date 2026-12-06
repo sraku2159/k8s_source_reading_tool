@@ -47,7 +47,7 @@ type BackendSpec struct {
 	//
 	// Start は `mise exec --` で始める（例: `mise exec -- kaidoku-dev serve --detach`）。こうすると、
 	// Tools で `mise use --global` した版（Delve、ツールの導入に使う Go）が、バックエンドとその子プロセス
-	// （ComponentSupervisor が起動する Delve など）の PATH に載る（https://mise.jdx.dev/cli/exec.html）。
+	// （ProcessSupervisor が起動する Delve など）の PATH に載る（https://mise.jdx.dev/cli/exec.html）。
 	// Validate がこの形を確かめる。
 	Start Command
 	// Port は、バックエンドが UI と API を待ち受けるマシンの中のポート。

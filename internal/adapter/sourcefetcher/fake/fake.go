@@ -1,13 +1,14 @@
-// Package fake は port.SourceRepository の偽の実装。コミットの列をメモリに持つ。
+// Package fake は port.SourceFetcher の偽の実装。コミットの列をメモリに持つ。
 // CheckoutWorkTree で、手元の作業ツリーを模したディレクトリを1つ持てる。
+// 同じコミットの列を読む port.SourceBrowser の偽の実装は、internal/adapter/sourcebrowser/fake にある。
 package fake
 
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -20,7 +21,7 @@ type snapshot struct {
 	files  map[string]string
 }
 
-// Repository は port.SourceRepository の偽の実装。
+// Repository は port.SourceFetcher の偽の実装。
 type Repository struct {
 	location  string
 	remoteURL string
@@ -33,7 +34,7 @@ type Repository struct {
 	head     string
 }
 
-var _ port.SourceRepository = (*Repository)(nil)
+var _ port.SourceFetcher = (*Repository)(nil)
 
 // New は、location（SourceSpec.Location）で指定され、permalink に remoteURL を使うリポジトリを返す。
 func New(location, remoteURL string) *Repository {
@@ -44,11 +45,7 @@ func New(location, remoteURL string) *Repository {
 func (r *Repository) Commit(c domain.Commit, files map[string]string, refs ...string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	copied := make(map[string]string, len(files))
-	for k, v := range files {
-		copied[k] = v
-	}
-	r.commits = append(r.commits, snapshot{commit: c, files: copied})
+	r.commits = append(r.commits, snapshot{commit: c, files: maps.Clone(files)})
 	for _, ref := range refs {
 		r.refs[ref] = c.Hash
 	}
@@ -125,7 +122,7 @@ func (r *Repository) dirty() (bool, error) {
 	return changed || seen != len(files), nil
 }
 
-// Resolve は port.SourceRepository を満たす。
+// Resolve は port.SourceFetcher を満たす。
 func (r *Repository) Resolve(_ context.Context, spec domain.SourceSpec) (domain.ResolvedSource, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -152,7 +149,7 @@ func (r *Repository) Resolve(_ context.Context, spec domain.SourceSpec) (domain.
 	return domain.ResolvedSource{Spec: spec, Commit: hash, RemoteURL: r.remoteURL}, nil
 }
 
-// Fetch は port.SourceRepository を満たす。コミットのファイルを上書きで書き出すので、前に取り出したディレクトリにも
+// Fetch は port.SourceFetcher を満たす。コミットのファイルを上書きで書き出すので、前に取り出したディレクトリにも
 // そのまま取り出せる。コミットにないファイルは残す。
 func (r *Repository) Fetch(_ context.Context, src domain.ResolvedSource, destination string) error {
 	if src.WorkTree != "" {
@@ -180,71 +177,24 @@ func writeFiles(destination string, files map[string]string) error {
 	return nil
 }
 
-// ReadFile は port.SourceRepository を満たす。
-func (r *Repository) ReadFile(_ context.Context, src domain.ResolvedSource, path string) ([]byte, error) {
-	p, err := domain.CleanRepoPath(path)
-	if err != nil {
-		return nil, err
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	i, err := r.snapshot(src)
-	if err != nil {
-		return nil, err
-	}
-	content, ok := r.commits[i].files[p]
-	if !ok {
-		return nil, fmt.Errorf("fake repository: file %q: %w", p, domain.ErrNotFound)
-	}
-	return []byte(content), nil
+// Snapshot は、コミットと、そのコミットのファイルの中身（リポジトリからの相対パスから中身へ）。
+type Snapshot struct {
+	Commit domain.Commit
+	Files  map[string]string
 }
 
-// Permalink は port.SourceRepository を満たす。
-func (r *Repository) Permalink(src domain.ResolvedSource, path string, line int) (string, error) {
-	p, err := domain.CleanRepoPath(path)
-	if err != nil {
-		return "", err
-	}
-	return src.RemoteURL + "/blob/" + src.Commit + "/" + p + "#L" + strconv.Itoa(line), nil
-}
-
-// LineHistory は port.SourceRepository を満たす。行の中身が1つ前のコミットと違うコミットを、新しいものから返す。
-func (r *Repository) LineHistory(_ context.Context, src domain.ResolvedSource, path string, line int) ([]domain.Commit, error) {
-	p, err := domain.CleanRepoPath(path)
-	if err != nil {
-		return nil, err
-	}
+// History は、hash のコミットまでの列を、古いものから順に返す。知らないコミットには domain.ErrNotFound を返す。
+// 返す Files は写しなので、書き換えてもリポジトリは変わらない。
+func (r *Repository) History(hash string) ([]Snapshot, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	i, err := r.snapshot(src)
-	if err != nil {
-		return nil, err
+	i := r.index(hash)
+	if i < 0 {
+		return nil, fmt.Errorf("fake repository: commit %q: %w", hash, domain.ErrNotFound)
 	}
-	var out []domain.Commit
-	for j := i; j >= 0; j-- {
-		cur, ok := lineOf(r.commits[j].files, p, line)
-		if !ok {
-			break
-		}
-		prev, prevOK := "", false
-		if j > 0 {
-			prev, prevOK = lineOf(r.commits[j-1].files, p, line)
-		}
-		if !prevOK || prev != cur {
-			out = append(out, r.commits[j].commit)
-		}
+	out := make([]Snapshot, 0, i+1)
+	for _, s := range r.commits[:i+1] {
+		out = append(out, Snapshot{Commit: s.commit, Files: maps.Clone(s.files)})
 	}
 	return out, nil
-}
-
-func lineOf(files map[string]string, path string, line int) (string, bool) {
-	content, ok := files[path]
-	if !ok {
-		return "", false
-	}
-	lines := strings.Split(content, "\n")
-	if line < 1 || line > len(lines) {
-		return "", false
-	}
-	return lines[line-1], true
 }

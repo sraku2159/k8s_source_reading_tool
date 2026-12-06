@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
+	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
@@ -116,7 +116,7 @@ func TestStartLaunchesControlPlaneWithDefaults(t *testing.T) {
 }
 
 // TestStartBuildsFromResolvedCommit は、要件の「設定で参照先を別のリポジトリ、ブランチ、タグ、コミットに
-// 変えて起動する」行を確かめる。SourceRepository が解決したコミットのファイルを取り出し、その参照先の
+// 変えて起動する」行を確かめる。SourceFetcher が解決したコミットのファイルを取り出し、その参照先の
 // Go の版で、そこからすべてをビルドして起動する。
 func TestStartBuildsFromResolvedCommit(t *testing.T) {
 	cases := []struct {
@@ -384,7 +384,7 @@ func TestRebuildBuildsLocalEdits(t *testing.T) {
 		t.Errorf("Start returned %+v, want the clean working tree %q at %q with Go 1.27.1", src, h.workTree, commit137)
 	}
 	// 作業ツリーは取り出さない（etcd は依存に従ったタグを取り出す）。
-	if _, err := os.Stat(filepath.Join(h.workDir, "source", string(catalogfake.SourceKubernetes))); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(h.workDir, "source", string(sourcecatalogfake.SourceKubernetes))); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the working tree was fetched into the work directory: %v", err)
 	}
 

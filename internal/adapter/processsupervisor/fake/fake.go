@@ -1,4 +1,6 @@
-// Package fake は port.ComponentSupervisor の偽の実装。ビルドもプロセスの起動もせず、状態とログだけを動かす。
+// Package fake は port.ProcessSupervisor の偽の実装。状態を共有する port.BuildRunner、port.LogSource、
+// port.DataResetter もあわせて満たす（port の BuildRunner の doc）。ビルドもプロセスの起動もせず、状態とログだけを
+// 動かす。
 package fake
 
 import (
@@ -53,7 +55,7 @@ type logSub struct {
 	ch   chan domain.LogLine
 }
 
-// Supervisor は port.ComponentSupervisor の偽の実装。
+// Supervisor は port.ProcessSupervisor、port.BuildRunner、port.LogSource、port.DataResetter の偽の実装。
 type Supervisor struct {
 	mu         sync.Mutex
 	components map[domain.ComponentName]*component
@@ -62,7 +64,12 @@ type Supervisor struct {
 	logSubs    map[*logSub]struct{}
 }
 
-var _ port.ComponentSupervisor = (*Supervisor)(nil)
+var (
+	_ port.ProcessSupervisor = (*Supervisor)(nil)
+	_ port.BuildRunner       = (*Supervisor)(nil)
+	_ port.LogSource         = (*Supervisor)(nil)
+	_ port.DataResetter      = (*Supervisor)(nil)
+)
 
 // New は components を管理する Supervisor を返す。
 func New(components ...Component) *Supervisor {
@@ -120,7 +127,7 @@ func (s *Supervisor) log(c *component, kind domain.LogKind, text string) {
 	}
 }
 
-// Build は port.ComponentSupervisor を満たす。
+// Build は port.BuildRunner を満たす。
 func (s *Supervisor) Build(_ context.Context, name domain.ComponentName, plan domain.BuildPlan, settings domain.Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -161,7 +168,7 @@ func (s *Supervisor) Build(_ context.Context, name domain.ComponentName, plan do
 	return nil
 }
 
-// Start は port.ComponentSupervisor を満たす。
+// Start は port.ProcessSupervisor を満たす。
 func (s *Supervisor) Start(_ context.Context, name domain.ComponentName) (domain.Process, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -179,7 +186,7 @@ func (s *Supervisor) start(name domain.ComponentName) (domain.Process, error) {
 	if c.state == domain.StateRunning {
 		return s.process(c), nil
 	}
-	// initializing を流す前に立てる（port の LastBuild の doc）。
+	// initializing を流す前に立てる（port.BuildRunner の LastBuild の doc）。
 	c.build.StartedAfter = true
 	s.setState(c, domain.StateInitializing, "")
 	s.nextPID++
@@ -190,7 +197,7 @@ func (s *Supervisor) start(name domain.ComponentName) (domain.Process, error) {
 	return s.process(c), nil
 }
 
-// LastBuild は port.ComponentSupervisor を満たす。
+// LastBuild は port.BuildRunner を満たす。
 func (s *Supervisor) LastBuild(_ context.Context, name domain.ComponentName) (domain.BuildStatus, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -205,7 +212,7 @@ func (s *Supervisor) process(c *component) domain.Process {
 	return domain.Process{Component: c.spec.Name, PID: c.pid, BinaryPath: c.plan.Binary}
 }
 
-// Stop は port.ComponentSupervisor を満たす。
+// Stop は port.ProcessSupervisor を満たす。
 func (s *Supervisor) Stop(_ context.Context, name domain.ComponentName) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -227,7 +234,7 @@ func (s *Supervisor) stop(name domain.ComponentName) error {
 	return nil
 }
 
-// Restart は port.ComponentSupervisor を満たす。
+// Restart は port.ProcessSupervisor を満たす。
 func (s *Supervisor) Restart(_ context.Context, name domain.ComponentName) (domain.Process, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -237,7 +244,7 @@ func (s *Supervisor) Restart(_ context.Context, name domain.ComponentName) (doma
 	return s.start(name)
 }
 
-// ResetData は port.ComponentSupervisor を満たす。偽のコンポーネントはデータを持たないので、消した回数だけを数える。
+// ResetData は port.DataResetter を満たす。偽のコンポーネントはデータを持たないので、消した回数だけを数える。
 func (s *Supervisor) ResetData(_ context.Context, name domain.ComponentName) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -275,7 +282,7 @@ func (s *Supervisor) DataResets(name domain.ComponentName) int {
 	return c.dataResets
 }
 
-// State は port.ComponentSupervisor を満たす。
+// State は port.ProcessSupervisor を満たす。
 func (s *Supervisor) State(_ context.Context, name domain.ComponentName) (domain.ComponentState, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -286,7 +293,7 @@ func (s *Supervisor) State(_ context.Context, name domain.ComponentName) (domain
 	return c.state, nil
 }
 
-// States は port.ComponentSupervisor を満たす。
+// States は port.ProcessSupervisor を満たす。
 func (s *Supervisor) States(ctx context.Context) (<-chan domain.StateChange, error) {
 	ch := make(chan domain.StateChange, bufferSize)
 	s.mu.Lock()
@@ -302,7 +309,7 @@ func (s *Supervisor) States(ctx context.Context) (<-chan domain.StateChange, err
 	return ch, nil
 }
 
-// Logs は port.ComponentSupervisor を満たす。
+// Logs は port.LogSource を満たす。
 func (s *Supervisor) Logs(ctx context.Context, name domain.ComponentName, kind domain.LogKind) (<-chan domain.LogLine, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -327,7 +334,7 @@ func (s *Supervisor) Logs(ctx context.Context, name domain.ComponentName, kind d
 	return sub.ch, nil
 }
 
-// LoadedSettings は port.ComponentSupervisor を満たす。
+// LoadedSettings は port.ProcessSupervisor を満たす。
 func (s *Supervisor) LoadedSettings(_ context.Context, name domain.ComponentName) (domain.Settings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

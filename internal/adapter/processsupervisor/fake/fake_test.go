@@ -1,0 +1,65 @@
+package fake_test
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/processsupervisor/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+// newFixture は、BuildRunner、ProcessSupervisor、LogSource、DataResetter のどれにも同じ Supervisor を入れた入力を返す。
+func newFixture(t *testing.T) contract.ComponentRuntimeFixture {
+	const brokenCommit = "badbadbadbadbadbadbadbadbadbadbadbadbad0"
+	failOnBrokenCommit := func(src domain.BuildSource) bool { return src.Resolved.Commit == brokenCommit }
+	s := fake.New(
+		fake.Component{Name: "kube-controller-manager", FailWhen: failOnBrokenCommit},
+		fake.Component{Name: "kube-scheduler"},
+		fake.Component{Name: "broken", BuildFails: true},
+	)
+	return contract.ComponentRuntimeFixture{
+		Builds:    s,
+		Processes: s,
+		Logs:      s,
+		Data:      s,
+		Source: domain.BuildSource{
+			Resolved: domain.ResolvedSource{
+				Spec:   domain.SourceSpec{Location: "https://github.com/kubernetes/kubernetes", Ref: "v1.36.0"},
+				Commit: "0123456789abcdef0123456789abcdef01234567",
+			},
+			Dir:       t.TempDir(),
+			GoVersion: "1.26.2",
+		},
+		BrokenSource: domain.BuildSource{
+			Resolved: domain.ResolvedSource{
+				Spec:   domain.SourceSpec{Location: "https://github.com/kubernetes/kubernetes", Ref: "broken"},
+				Commit: brokenCommit,
+			},
+			Dir:       t.TempDir(),
+			GoVersion: "1.26.2",
+		},
+		Plan: func(name domain.ComponentName, src domain.BuildSource) domain.BuildPlan {
+			binary := filepath.Join(src.Dir, "_output", "bin", string(name))
+			return domain.BuildPlan{
+				Source:  src,
+				Target:  "cmd/" + string(name),
+				Command: domain.Command{Args: []string{"mise", "exec", "go@" + src.GoVersion, "--", "make", "WHAT=cmd/" + string(name), "DBG=1"}, Dir: src.Dir},
+				Binary:  binary,
+			}
+		},
+		Good: "kube-controller-manager",
+		Settings: domain.Settings{
+			Flags:        map[string]string{"concurrent-deployment-syncs": "10"},
+			FeatureGates: map[string]bool{"SampleGate": true},
+		},
+		Other:   "kube-scheduler",
+		Broken:  "broken",
+		Missing: "kaidoku-missing",
+	}
+}
+
+func TestBuildRunnerContract(t *testing.T)       { contract.RunBuildRunner(t, newFixture) }
+func TestProcessSupervisorContract(t *testing.T) { contract.RunProcessSupervisor(t, newFixture) }
+func TestLogSourceContract(t *testing.T)         { contract.RunLogSource(t, newFixture) }
+func TestDataResetterContract(t *testing.T)      { contract.RunDataResetter(t, newFixture) }
