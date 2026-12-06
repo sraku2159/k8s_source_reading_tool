@@ -252,7 +252,7 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコード�
 - [component-base の cli/flag/sectioned.go](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/component-base/cli/flag/sectioned.go?plain=1#L34): 設定値はセクションごとに `NamedFlagSets` にまとめられています。
 - [hack/lib/golang.sh](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L941): `DBG=1` でビルドすると、最適化とインライン化が無効になり、デバッグ情報が残ります。
 - [hack/local-up-cluster.sh](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh): 証明書や kubeconfig の作り方の参考になります。
-- [build/dependencies.yaml](https://github.com/kubernetes/kubernetes/blob/v1.36.0/build/dependencies.yaml?plain=1#L66-L80): Kubernetes がサーバーとして動かす etcd の版が書かれています（v1.36.0 では 3.6.8）。同じ項目の `refPaths` で、`hack/lib/etcd.sh` の `ETCD_VERSION=` や kubeadm の `DefaultEtcdVersion` をこの版にそろえています。
+- [build/dependencies.yaml](https://github.com/kubernetes/kubernetes/blob/v1.36.0/build/dependencies.yaml?plain=1#L66-L82): Kubernetes がサーバーとして動かす etcd の版が書かれています（v1.36.0 では 3.6.8）。同じ項目の `refPaths` で、`hack/lib/etcd.sh` の `ETCD_VERSION=` や kubeadm の `DefaultEtcdVersion` をこの版にそろえています。
 - [go.mod](https://github.com/kubernetes/kubernetes/blob/v1.36.0/go.mod?plain=1#L58): Kubernetes がライブラリとして取り込む etcd の版です（v1.36.0 では `go.etcd.io/etcd/client/v3 v3.6.8`。`go.etcd.io/etcd/server/v3` は L201 に `// indirect` で書かれています）。
 - [etcd の scripts/build-binary.sh](https://github.com/etcd-io/etcd/blob/v3.6.0/scripts/build-binary.sh?plain=1#L85): etcd の配布版のバイナリは `-s -w` でシンボル表とデバッグ情報を外してビルドされています。ソースコードの行を追うには、自分でビルドする必要があります。
 - [etcd の scripts/build_lib.sh](https://github.com/etcd-io/etcd/blob/v3.6.0/scripts/build_lib.sh?plain=1#L32-L36): etcd のビルドは `go build` に `GO_BUILD_FLAGS` を渡せます。`-trimpath` は常に付きます。
