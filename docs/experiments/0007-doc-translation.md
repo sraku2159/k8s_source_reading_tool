@@ -1,7 +1,7 @@
 # 0007 英語のドキュメントの翻訳
 
 - 関係する Issue: #8
-- 状態: 実機で試した。Claude Code の非対話モード（`claude -p`）と、オフラインの翻訳モデル（Argos Translate）で、v1.36.0 の説明文をすべて訳した。用語のぶれが見つかった Sonnet の 21 件は、用語集を足して訳し直した。Claude の Messages API、DeepL、Google Cloud Translation は API キーがないので未実施で、キーなしで確かめられることだけを確かめた。
+- 状態: 実機で試した。Claude Code の非対話モード（`claude -p`）と、オフラインの翻訳モデル（Argos Translate）で、v1.36.0 の説明文をすべて訳した。用語のぶれが見つかった Sonnet の 21 件は、用語集を足して訳し直した。Claude の Messages API、DeepL、Google Cloud Translation は API キーがないので未実施で、キーなしで確かめられることだけを確かめた。どの案も要件を完全には満たさなかったので、[選んだ案](#選んだ案)の論点について相談中。
 - 試した環境: 下調べはソースの読解と公式のドキュメントで行った（2026-12-06）。Kubernetes の参照先は v1.36.0（コミット `ecf6decece6a6de25a57aad9ba90b6ce580f6f78`）。kubernetes/website は main（コミット `ee8a16e`）と、v1.36 のドキュメントのサイト（v1-36.docs.kubernetes.io）を見た。
   - 実機での試行（2026-12-06）: `--help` は OrbStack のマシン `kaidoku-exp`（Ubuntu、arm64）にある、v1.36.0 からビルドしたバイナリから取った。翻訳と計測は Mac（Apple M4 Pro、12 コア、メモリ 24 GB、macOS 27.2）で行った。
   - `claude -p`: Claude Code 2.1.332、Max プランのサブスクリプションのログイン。モデルは `claude-haiku-5-5`（`--model haiku`）と `claude-sonnet-5-5`（`--model sonnet`）。effort は既定のまま。
@@ -308,9 +308,9 @@ GitHub から website のファイルや履歴を読むには、設定で渡す 
     - "Nor does it prevent an end user from signing in to the unmodified Claude Code binary with their own Claude subscription, including where a platform hosts Claude Code as described under *Can customers offer Claude Code in their products?* above."
 
     判断の材料は次のとおり。
-    - kaidoku-dev の使い方は、利用者が自分の手元で、自分のサブスクリプションでログインした、手を加えていない Claude Code（`claude -p`）を呼ぶものである。
-      - これは最後の文（end user が自分のサブスクリプションで、手を加えていない Claude Code にログインする）に近い。
-      - kaidoku-dev は、ほかの利用者の代わりに要求を中継したり、認証情報を集めたり保存したりしない。
+    - kaidoku-dev は、利用者が自分の手元で、手を加えていない Claude Code（`claude -p`）を呼ぶ。ほかの利用者の代わりに要求を中継することはない。認証情報の渡し方で、判断の材料が2つに分かれる。
+      - 利用者がマシンの上で Claude Code にログインし、kaidoku-dev はその Claude Code をそのまま呼ぶ場合: kaidoku-dev は認証情報に触れない。最後の文（end user が自分のサブスクリプションで、手を加えていない Claude Code にログインする）に近い。
+      - 画面のない Linux のマシンで、`claude setup-token` で作ったトークンを kaidoku-dev の設定から読み、子プロセスの `claude` に `CLAUDE_CODE_OAUTH_TOKEN` として渡す場合（下の「認証情報」）: kaidoku-dev がサブスクリプションのトークンを保存し、受け渡す。3つ目の文の "collect, store, or intermediate Claude.ai credentials or session tokens" に当たるかが論点になる。
     - 一方で、kaidoku-dev が2つ目の文の「products or services」に当たるかは、この記述からははっきりしない。
 
     そのため、採るなら人間の判断が要る。
@@ -402,11 +402,16 @@ GitHub から website のファイルや履歴を読むには、設定で渡す 
 | DeepL | 未実施 | 未実施 | 下調べの見積もりで約 $1.4 | 未実施 | API キーと用語集の登録 |
 | Google Cloud Translation | 未実施 | 未実施 | 下調べの見積もりで約 $1.2 | 未実施 | プロジェクト、サービスアカウント、Cloud Storage が要る |
 
-1回目の訳では、どの案も要件の「同じ英語の用語を同じ日本語に訳す」を満たさなかった。Sonnet は、ぶれた語を用語集に足して、その語を含む説明文だけを訳し直すと、機械的に見つけられる範囲（44 語の用語集の語と、`mixedWords` の候補をすべて読んだ判定。判定したのはエージェント）では満たした。ただし、訳した説明文どうしで訳語が違う形のぶれは残っている。listen は「リッスン」と「待ち受け」に分かれており、このうち1件は訳し直しで「待ち受け」から「リッスン」に変わった。説明文を丸ごと訳し直すと、直したい語のほかの訳もずれることがある。この形のぶれは、用語集にない語では機械的に見つけられず、訳し直す前と後の比較（[term_diff.py](../../experiments/doc-translation/scripts/term_diff.py)）で見つかったのは訳し直した 21 件の中だけである。そのため、要件を完全に満たしたとは言えない。
+1回目の訳では、どの案も要件の「同じ英語の用語を同じ日本語に訳す」を満たさなかった。Haiku の訳文にも、Sonnet の1回目と同じ listen のぶれ（`cdfa10a6ca6d` が「待ち受け」、`8fa49413dfb3` と `8845c1237244` が「リッスン」）があり、どちらのモデルでもこの形のぶれは `mixedWords` の確かめをすり抜けた。Sonnet は、ぶれた語を用語集に足して、その語を含む説明文だけを訳し直すと、機械的に見つけられる範囲（44 語の用語集の語と、`mixedWords` の候補をすべて読んだ判定。判定したのはエージェント）では満たした。ただし、訳した説明文どうしで訳語が違う形のぶれは残っている。listen は「リッスン」と「待ち受け」に分かれており、このうち1件は訳し直しで「待ち受け」から「リッスン」に変わった。説明文を丸ごと訳し直すと、直したい語のほかの訳もずれることがある。この形のぶれは、用語集にない語では機械的に見つけられず、訳し直す前と後の比較（[term_diff.py](../../experiments/doc-translation/scripts/term_diff.py)）で見つかったのは訳し直した 21 件の中だけである。そのため、要件を完全に満たしたとは言えない。
 
 ### 選んだ案
 
-LLM（Claude の Sonnet）で訳す方法を選ぶ。
+どの案も要件を完全には満たさなかったので、[docs/experiments/README.md](README.md) の決まりに従い、次の論点を相談する。候補は、LLM（Claude の Sonnet）で訳す方法である。
+
+- 訳した説明文どうしで訳語が違う形のぶれ（listen）が残り、機械的には見つけきれないことを受け入れて、Sonnet で進めてよいか。進めない場合は、listen を用語集に足して3件を訳し直し、全件を読んで確かめてから結論する。
+- 本番で `claude -p` を使うか、API キーの Messages API にするか（下の2つ目と、[規約上の位置づけ](#案-claude-code-の非対話モードclaude--p)の論点）。
+
+候補で進める場合は、次のようにする。
 
 - 本番の実装（#37）は、Claude Code のドキュメントが製品やサービスに案内している、API キーでの Messages API を既定の候補にする。モデルは設定で変えられるようにする。
 - サブスクリプションの OAuth トークンで kaidoku-dev から `claude -p` を呼ぶ方法は、[規約上の位置づけ](#案-claude-code-の非対話モードclaude--p)のとおり、[Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) の記述からははっきりしない。採るなら人間の判断が要る。

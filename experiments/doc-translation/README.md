@@ -77,6 +77,18 @@
 
    規則（`verbatim/`）や用語集（`glossary/glossary.tsv`）を変えたら、`go run ./cmd/extract` で `results/units.json` を作り直してから確かめる。
 
+## テスト
+
+すべてこのディレクトリで実行します。
+
+```sh
+gofmt -l .
+go vet ./...
+go test ./...
+python3 -I -m unittest discover -s argos
+python3 -I -m unittest discover -s scripts
+```
+
 ## claude -p の隔離
 
 `--bare` はサブスクリプションのログインを読まないので使えません（[Run Claude Code programmatically](https://code.claude.com/docs/en/headless) の「Start faster with bare mode」）。代わりに次のようにして、利用者の設定、CLAUDE.md、hooks、MCP、ツールが訳文に入らないようにします。フラグの意味は [CLI reference](https://code.claude.com/docs/en/cli-reference)、環境変数は [Environment variables](https://code.claude.com/docs/en/env-vars) によります。
