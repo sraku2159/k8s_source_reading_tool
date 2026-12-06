@@ -1,0 +1,48 @@
+# 案D（監査ログ）と所要時間
+name	RS_POST	Pod_POST	covered/6	latency_ms
+bs1	1	3	4	31.1
+bs2	1	3	4	42.9
+bs3	1	3	4	31.2
+bs4	1	3	4	35.7
+bs5	1	3	4	26.7
+bb4	1	3	4	55.3
+bb1	1	3	4	47.1
+bb3	1	3	4	43.2
+bb5	1	3	4	60.9
+bb2	1	3	4	58.8
+
+# 記録
+events	258
+related_events	118
+point	dcSync	58
+point	podCreate	30
+point	rscSync	30
+point	transformResponse	140
+
+# 案B
+name	covered	foreign	steps
+bs1	4	107	118
+bs2	4	106	118
+bs3	4	106	118
+bs4	4	107	118
+bs5	4	106	118
+bb4	4	106	118
+bb1	4	106	118
+bb3	4	106	118
+bb5	4	105	118
+bb2	4	107	118
+ctx_values	1
+ctx	118	context.Context(context.backgroundCtx) {emptyCtx: context.emptyCtx {}}
+responses	140
+traceparent	0
+corr_posts	80
+audit_id_read	80
+audit_id_matched	80
+shapes	3	most_common	6/10
+shape	3	dcSync=5 podCreate=3 rscSync=3
+shape	6	dcSync=6 podCreate=3 rscSync=3
+shape	1	dcSync=7 podCreate=3 rscSync=3
+kind_shapes	1	most_common	10/10
+kind_shape	10	dcSync podCreate rscSync
+
+# bs1 の関連付け

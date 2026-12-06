@@ -1,0 +1,83 @@
+[
+ {
+  "name": "dcAddDeployment",
+  "loc": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).addDeployment",
+  "vars": [
+   "runtime.curg.parentGoid"
+  ]
+ },
+ {
+  "name": "dcEnqueue",
+  "loc": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).enqueue",
+  "vars": [
+   "deployment.ObjectMeta.Namespace",
+   "deployment.ObjectMeta.Name",
+   "runtime.curg.parentGoid"
+  ]
+ },
+ {
+  "name": "dcSync",
+  "loc": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
+  "vars": [
+   "key",
+   "runtime.curg.parentGoid"
+  ]
+ },
+ {
+  "name": "dcSyncEnd",
+  "loc": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
+  "return": true,
+  "vars": [
+   "runtime.curg.parentGoid"
+  ]
+ },
+ {
+  "name": "rscAddRS",
+  "loc": "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).addRS",
+  "vars": [
+   "runtime.curg.parentGoid"
+  ]
+ },
+ {
+  "name": "rscAddPod",
+  "loc": "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).addPod",
+  "vars": [
+   "runtime.curg.parentGoid"
+  ]
+ },
+ {
+  "name": "rscSync",
+  "loc": "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).syncReplicaSet",
+  "vars": [
+   "key",
+   "runtime.curg.parentGoid"
+  ]
+ },
+ {
+  "name": "rscSyncEnd",
+  "loc": "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).syncReplicaSet",
+  "return": true,
+  "vars": [
+   "runtime.curg.parentGoid"
+  ]
+ },
+ {
+  "name": "podCreate",
+  "loc": "k8s.io/kubernetes/pkg/controller.RealPodControl.createPods",
+  "vars": [
+   "runtime.curg.parentGoid"
+  ]
+ },
+ {
+  "name": "restDo",
+  "loc": "k8s.io/client-go/rest.(*Request).Do",
+  "vars": [
+   "r.verb",
+   "r.namespace",
+   "r.resource",
+   "r.resourceName",
+   "r.subresource",
+   "runtime.curg.parentGoid"
+  ]
+ }
+]

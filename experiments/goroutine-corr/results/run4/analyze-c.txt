@@ -1,0 +1,131 @@
+# 案D（監査ログ）と所要時間
+name	RS_POST	Pod_POST	covered/6	latency_ms
+cs1	1	3	4	66.2
+cs2	1	3	4	52.6
+cs3	1	3	4	67.7
+cs4	1	3	4	53.2
+cs5	1	3	4	66.7
+cb1	1	3	4	96.3
+cb5	1	3	4	138.3
+cb3	1	3	4	164.6
+cb2	1	3	4	122.2
+cb4	1	3	4	181.8
+cco1	1	5	4	425.2
+
+# 記録
+events	1601
+related_events	1072
+point	dcAddDeployment	11
+point	dcAddReplicaSet	11
+point	dcRSCreated	11
+point	dcSync	82
+point	dcSyncGot	82
+point	dcUpdateDeployment	37
+point	podCreate	35
+point	qAdd	204
+point	qInsert	395
+point	qMerged	69
+point	qPushed	331
+point	qRequeue	64
+point	qTouch	5
+point	rscAddPod	70
+point	rscAddRS	11
+point	rscSync	50
+point	rscSyncGot	49
+point	wroteAt	84
+
+# 案C（UID、resourceVersion、キーと前後関係だけ）
+name	covered/6	foreign	steps	coalesce_inferred	coalesce_observed
+cs1	6	0	39	8	6
+cs2	6	0	39	8	7
+cs3	6	0	39	8	7
+cs4	6	0	39	8	7
+cs5	6	0	39	7	7
+cb1	6	0	44	5	4
+cb5	6	0	47	3	3
+cb3	6	0	44	5	4
+cb2	6	0	44	6	4
+cb4	6	0	41	7	5
+cco1	6	0	64	16	15
+coalesce_disagree	9/11
+handler_links	105
+handler_mismatch_order_only	0
+queue_links	201
+queue_same_stop	8
+
+# 案C（関数の呼び出しの中の goroutine の ID と、Add の分岐を加える）
+name	covered/6	foreign	steps	coalesce_inferred	coalesce_observed
+cs1	6	0	44	6	6
+cs2	6	0	41	7	7
+cs3	6	0	39	7	7
+cs4	6	0	42	7	7
+cs5	6	0	39	7	7
+cb1	6	0	47	4	4
+cb5	6	0	44	3	3
+cb3	6	0	44	4	4
+cb2	6	0	47	4	4
+cb4	6	0	41	5	5
+cco1	6	0	66	15	15
+coalesce_disagree	0/11
+handler_links	105
+handler_mismatch_order_only	0
+queue_links	201
+queue_same_stop	8
+rs_post_audit_match	11/11
+pod_post_audit_match	35/35
+shapes	6	most_common	3/11
+shape	2	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=4 dcSyncGot=4 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=2 rscSyncGot=2 wroteAt=5
+shape	1	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=4 dcSyncGot=4 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=3 rscSyncGot=3 wroteAt=6
+shape	2	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=5 dcSyncGot=5 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=4 rscSyncGot=4 wroteAt=7
+shape	1	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=8 dcSyncGot=8 dcUpdateDeployment=7 podCreate=5 qAdd=15 rscAddPod=5 rscAddRS=1 rscSync=3 rscSyncGot=3 wroteAt=8
+shape	3	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=5 dcSyncGot=5 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=3 rscSyncGot=3 wroteAt=6
+shape	2	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=5 dcSyncGot=5 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=2 rscSyncGot=2 wroteAt=5
+kind_shapes	1	most_common	11/11
+kind_shape	11	dcAddDeployment dcAddReplicaSet dcRSCreated dcSync dcSyncGot dcUpdateDeployment podCreate qAdd rscAddPod rscAddRS rscSync rscSyncGot wroteAt
+
+# cs1 の関連付け
+送信（kubectl の POST のレスポンス） -> 2 dcAddDeployment	UID と resourceVersion	a480a9e5-835c-4709-ac90-a4f5bd353b62 1057
+2 dcAddDeployment -> 4 qAdd	goroutine と キー	corr/cs1
+2 dcAddDeployment -> 20 dcUpdateDeployment	resourceVersion	1057
+4 qAdd -> 7 dcSync	キー	corr/cs1
+20 dcUpdateDeployment -> 24 qAdd	goroutine と キー	corr/cs1
+20 dcUpdateDeployment -> 34 dcUpdateDeployment	resourceVersion	1059
+7 dcSync -> 8 dcSyncGot	キー	corr/cs1
+24 qAdd -> 37 dcSync	キー	corr/cs1
+34 dcUpdateDeployment -> 36 qAdd	goroutine と キー	corr/cs1
+34 dcUpdateDeployment -> 127 dcUpdateDeployment	resourceVersion	1061
+8 dcSyncGot -> 15 dcRSCreated	OwnerReferences の UID	a480a9e5-835c-4709-ac90-a4f5bd353b62
+37 dcSync -> 39 dcSyncGot	キー	corr/cs1
+36 qAdd -> 41 dcSync	キー	corr/cs1
+127 dcUpdateDeployment -> 130 qAdd	goroutine と キー	corr/cs1
+15 dcRSCreated -> 9 dcAddReplicaSet	UID と resourceVersion	101ecd92-3cfd-4de5-93f1-08d18038bfdd 1058
+15 dcRSCreated -> 12 rscAddRS	UID と resourceVersion	101ecd92-3cfd-4de5-93f1-08d18038bfdd 1058
+41 dcSync -> 43 dcSyncGot	キー	corr/cs1
+130 qAdd -> 133 dcSync	キー	corr/cs1
+9 dcAddReplicaSet -> 10 qAdd	goroutine と キー	corr/cs1
+12 rscAddRS -> 14 qAdd	goroutine と キー	corr/cs1-5f94597848
+133 dcSync -> 134 dcSyncGot	キー	corr/cs1
+10 qAdd -> 23 dcSync	キー	corr/cs1
+14 qAdd -> 25 rscSync	キー	corr/cs1-5f94597848
+23 dcSync -> 26 dcSyncGot	キー	corr/cs1
+25 rscSync -> 28 rscSyncGot	キー	corr/cs1-5f94597848
+28 rscSyncGot -> 30 podCreate	OwnerReferences の UID	101ecd92-3cfd-4de5-93f1-08d18038bfdd
+28 rscSyncGot -> 42 wroteAt	OwnerReferences の UID	101ecd92-3cfd-4de5-93f1-08d18038bfdd
+28 rscSyncGot -> 46 podCreate	OwnerReferences の UID	101ecd92-3cfd-4de5-93f1-08d18038bfdd
+28 rscSyncGot -> 49 podCreate	OwnerReferences の UID	101ecd92-3cfd-4de5-93f1-08d18038bfdd
+28 rscSyncGot -> 61 wroteAt	OwnerReferences の UID	101ecd92-3cfd-4de5-93f1-08d18038bfdd
+28 rscSyncGot -> 67 wroteAt	OwnerReferences の UID	101ecd92-3cfd-4de5-93f1-08d18038bfdd
+28 rscSyncGot -> 85 wroteAt	OwnerReferences の UID	101ecd92-3cfd-4de5-93f1-08d18038bfdd
+42 wroteAt -> 54 rscAddPod	resourceVersion	1062
+61 wroteAt -> 80 rscAddPod	resourceVersion	1065
+67 wroteAt -> 94 rscAddPod	resourceVersion	1067
+54 rscAddPod -> 57 qAdd	goroutine と キー	corr/cs1-5f94597848
+80 rscAddPod -> 84 qAdd	goroutine と キー	corr/cs1-5f94597848
+94 rscAddPod -> 98 qAdd	goroutine と キー	corr/cs1-5f94597848
+57 qAdd -> 100 rscSync	キー	corr/cs1-5f94597848
+84 qAdd -> 100 rscSync	キー	corr/cs1-5f94597848
+98 qAdd -> 117 rscSync	キー	corr/cs1-5f94597848
+100 rscSync -> 104 rscSyncGot	キー	corr/cs1-5f94597848
+117 rscSync -> 119 rscSyncGot	キー	corr/cs1-5f94597848
+104 rscSyncGot -> 109 wroteAt	OwnerReferences の UID	101ecd92-3cfd-4de5-93f1-08d18038bfdd
+119 rscSyncGot -> 122 wroteAt	OwnerReferences の UID	101ecd92-3cfd-4de5-93f1-08d18038bfdd

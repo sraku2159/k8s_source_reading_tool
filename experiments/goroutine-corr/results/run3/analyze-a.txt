@@ -1,0 +1,74 @@
+# 案D（監査ログ）と所要時間
+name	RS_POST	Pod_POST	covered/6	latency_ms
+as1	1	3	4	76.4
+as2	1	3	4	43.7
+as3	1	3	4	45.0
+as4	1	3	4	49.6
+as5	1	3	4	42.9
+ab1	1	3	4	103.0
+ab2	1	3	4	80.3
+ab3	1	3	4	105.7
+ab4	1	3	4	120.2
+ab5	1	3	4	109.4
+
+# 記録
+events	591
+related_events	219
+point	dcAddDeployment	10
+point	dcEnqueue	70
+point	dcSync	59
+point	dcSyncEnd	118
+point	podCreate	30
+point	restDo	144
+point	rscAddPod	60
+point	rscAddRS	10
+point	rscSync	30
+point	rscSyncEnd	60
+
+# 案A
+name	best_group_covered/6	groups	foreign	steps
+as1	3	8	4	32
+as2	3	8	0	28
+as3	3	8	0	28
+as4	3	8	0	28
+as5	3	7	0	26
+ab1	3	9	0	30
+ab2	3	8	0	28
+ab3	3	8	0	28
+ab4	3	8	0	28
+ab5	3	7	0	26
+child_pod_creates	30
+parent_matched	30
+parentGoid_readable	591/591
+shapes	3	most_common	7/10
+shape	7	dcAddDeployment=1 dcEnqueue=1 dcSync=6 dcSyncEnd=6 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
+shape	2	dcAddDeployment=1 dcEnqueue=1 dcSync=5 dcSyncEnd=5 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
+shape	1	dcAddDeployment=1 dcEnqueue=1 dcSync=7 dcSyncEnd=7 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
+kind_shapes	1	most_common	10/10
+kind_shape	10	dcAddDeployment dcEnqueue dcSync dcSyncEnd podCreate restDo rscSync rscSyncEnd
+
+# as1 の関連付け
+3 dcSync -> 17 dcSyncEnd	goroutine	1703
+3 dcSync -> 4 restDo	goroutine	1703
+3 dcSync -> 5 restDo	goroutine	1703
+3 dcSync -> 6 restDo	goroutine	1703
+3 dcSync -> 7 restDo	goroutine	1703
+3 dcSync -> 14 restDo	goroutine	1703
+11 rscSync -> 43 rscSyncEnd	goroutine	2159
+11 rscSync -> 12 podCreate	親の goroutine	2159
+11 rscSync -> 15 restDo	親の goroutine	2159
+11 rscSync -> 16 restDo	親の goroutine	2159
+11 rscSync -> 19 restDo	親の goroutine	2159
+11 rscSync -> 26 podCreate	親の goroutine	2159
+11 rscSync -> 29 restDo	親の goroutine	2159
+11 rscSync -> 30 podCreate	親の goroutine	2159
+11 rscSync -> 34 restDo	親の goroutine	2159
+11 rscSync -> 41 restDo	goroutine	2159
+20 dcSync -> 23 dcSyncEnd	goroutine	1703
+20 dcSync -> 21 restDo	goroutine	1703
+25 dcSync -> 28 dcSyncEnd	goroutine	1703
+44 dcSync -> 47 dcSyncEnd	goroutine	1702
+52 dcSync -> 59 dcSyncEnd	goroutine	1700
+52 dcSync -> 55 restDo	goroutine	1700
+61 dcSync -> 62 dcSyncEnd	goroutine	1700
+1 dcAddDeployment -> 2 dcEnqueue	goroutine	1244

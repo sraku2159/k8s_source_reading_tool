@@ -1,0 +1,19 @@
+# 送信する Deployment。NAME は送信のたびに置き換える。名前空間は corr にする。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: NAME
+  namespace: corr
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: NAME
+  template:
+    metadata:
+      labels:
+        app: NAME
+    spec:
+      containers:
+      - name: c
+        image: registry.k8s.io/pause:3.10
