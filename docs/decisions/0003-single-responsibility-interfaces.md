@@ -84,4 +84,4 @@
   - #25（git）: `internal/adapter/sourcefetcher/git/`。閲覧（`SourceBrowser`）も git で読むなら、同じ型で満たすか、`internal/adapter/sourcebrowser/git/` に置くかを #25 で決める。
   - #27（コンポーネントの定義）: `internal/adapter/componentcatalog/builtin/` と `internal/adapter/sourcecatalog/builtin/`。
   - #28（プロセスの管理）: `internal/adapter/componentruntime/process/`。`port.ComponentRuntime` を満たし、`RunBuildRunner`、`RunProcessSupervisor`、`RunLogSource`、`RunDataResetter` を通す。
-- ほかの interface で責務が混ざっている候補（`Environment`、`TraceStore`）は、#56 で相談する。
+- ほかの interface で責務が混ざっている候補（`Environment`、`TraceStore`）は、#56 で相談した。1つの責務の定義を [0004](0004-single-responsibility.md) で決め、2つとも分けないことにした。
