@@ -1,0 +1,13 @@
+condition none-1
+kind none
+mode -
+funcs 0
+clk_tck 100
+warmup 3
+n 30
+idle_s 60
+started 2026-12-06T13:54:42.283045Z
+lease_log_lines_kube-controller-manager 0
+lease_log_lines_kube-scheduler 0
+lease kept
+finished 2026-12-06T13:56:32.775087Z

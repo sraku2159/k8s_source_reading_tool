@@ -1,0 +1,9 @@
+2026/12/06 22:58:50 kube-apiserver: breakpoints=21 probe-mismatch-with-delve=0 setup=1.118906021s
+2026/12/06 22:58:50 kube-controller-manager: k8s.io/client-go/util/workqueue.(*Typed[go.shape.string]).Add: delve error, sites 0xa73a50 (location "k8s.io/client-go/util/workqueue.(*Typed[go.shape.string]).Add" not found)
+2026/12/06 22:58:50 kube-controller-manager: k8s.io/client-go/util/workqueue.(*Typed[go.shape.string]).Get: delve error, sites 0xa73580 (location "k8s.io/client-go/util/workqueue.(*Typed[go.shape.string]).Get" not found)
+2026/12/06 22:58:50 kube-controller-manager: breakpoints=39 probe-mismatch-with-delve=2 setup=55.967397ms
+2026/12/06 22:58:50 kube-scheduler: breakpoints=16 probe-mismatch-with-delve=0 setup=34.293983ms
+2026/12/06 22:58:50 ready mode=shallow setup=1.209327945s
+2026/12/06 23:00:33 kube-apiserver: stopped hits=1786
+2026/12/06 23:00:33 kube-controller-manager: stopped hits=2322
+2026/12/06 23:00:33 kube-scheduler: stopped hits=594

@@ -1,0 +1,13 @@
+# 観測する関数の根（10個）。docs/experiments/0004-tracing-overhead.md の「観測する関数の数」の 10 の関数。
+# プロセスの名前<TAB>関数の名前（pclntab の名前）。workqueue の Add と Get は、kube-controller-manager の
+# Deployment と ReplicaSet の controller が使う string の型の引数のインスタンス（go.shape.string）。
+kube-apiserver	k8s.io/apiserver/pkg/registry/generic/registry.(*Store).Create
+kube-apiserver	k8s.io/apiserver/pkg/storage/etcd3.(*store).Create
+kube-apiserver	k8s.io/kubernetes/pkg/registry/core/pod/storage.(*BindingREST).Create
+kube-controller-manager	k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment
+kube-controller-manager	k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).syncReplicaSet
+kube-controller-manager	k8s.io/client-go/util/workqueue.(*Typed[go.shape.string]).Add
+kube-controller-manager	k8s.io/client-go/util/workqueue.(*Typed[go.shape.string]).Get
+kube-scheduler	k8s.io/kubernetes/pkg/scheduler.(*Scheduler).ScheduleOne
+kube-scheduler	k8s.io/kubernetes/pkg/scheduler.(*Scheduler).bind
+kube-scheduler	k8s.io/kubernetes/pkg/scheduler/framework/plugins/defaultbinder.DefaultBinder.Bind

@@ -1,0 +1,15 @@
+condition c-args-10
+kind c
+mode args
+funcs 10
+clk_tck 100
+warmup 3
+n 30
+idle_s 60
+started 2026-12-06T14:00:40.476306Z
+tracer_ready_s .518493514
+lease_log_lines_kube-controller-manager 0
+lease_log_lines_kube-scheduler 0
+lease kept
+finished 2026-12-06T14:02:35.279127Z
+events_bytes 505648

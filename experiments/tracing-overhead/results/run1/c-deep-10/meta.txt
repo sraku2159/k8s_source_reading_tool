@@ -1,0 +1,15 @@
+condition c-deep-10
+kind c
+mode deep
+funcs 10
+clk_tck 100
+warmup 3
+n 30
+idle_s 60
+started 2026-12-06T14:19:43.320067Z
+tracer_ready_s 1.530403747
+lease_log_lines_kube-controller-manager 0
+lease_log_lines_kube-scheduler 0
+lease kept
+finished 2026-12-06T14:21:37.802377Z
+events_bytes 3879232

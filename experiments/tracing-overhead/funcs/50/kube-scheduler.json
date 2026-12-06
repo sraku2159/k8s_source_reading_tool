@@ -1,0 +1,196 @@
+{
+ "process": "kube-scheduler",
+ "binary": "/home/sotanakano/kubernetes/_output/local/bin/linux/arm64/kube-scheduler",
+ "goidOffset": 152,
+ "funcs": [
+  {
+   "name": "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).ScheduleOne",
+   "file": "/home/sotanakano/kubernetes/pkg/scheduler/schedule_one.go",
+   "entry": 41563904,
+   "end": 41564928,
+   "probe": 41563920,
+   "rets": [
+    41564140,
+    41564236,
+    41564696,
+    41564832,
+    41564892
+   ],
+   "depth": 0
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).bind",
+   "file": "/home/sotanakano/kubernetes/pkg/scheduler/schedule_one.go",
+   "entry": 41610848,
+   "end": 41611584,
+   "probe": 41610864,
+   "rets": [
+    41611424,
+    41611500,
+    41611520
+   ],
+   "depth": 0
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/scheduler/framework/plugins/defaultbinder.DefaultBinder.Bind",
+   "file": "/home/sotanakano/kubernetes/pkg/scheduler/framework/plugins/defaultbinder/default_binder.go",
+   "entry": 41099344,
+   "end": 41101088,
+   "probe": 41099360,
+   "rets": [
+    41100088,
+    41100188,
+    41100208,
+    41101000,
+    41101020
+   ],
+   "depth": 0
+  },
+  {
+   "name": "k8s.io/apimachinery/pkg/util/runtime.HandleErrorWithLogger",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/apimachinery/pkg/util/runtime/runtime.go",
+   "entry": 8958704,
+   "end": 8958912,
+   "probe": 8958716,
+   "rets": [
+    8958844
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).podGroupInfoForPod",
+   "file": "/home/sotanakano/kubernetes/pkg/scheduler/schedule_one_podgroup.go",
+   "entry": 41627296,
+   "end": 41630176,
+   "probe": 41627312,
+   "rets": [
+    41627856,
+    41630144
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).frameworkForPod",
+   "file": "/home/sotanakano/kubernetes/pkg/scheduler/schedule_one.go",
+   "entry": 41581632,
+   "end": 41582096,
+   "probe": 41581648,
+   "rets": [
+    41581856,
+    41582068
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kube-scheduler/framework.AsStatus",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/kube-scheduler/framework/interface.go",
+   "entry": 39083184,
+   "end": 39083456,
+   "probe": 39083196,
+   "rets": [
+    39083408,
+    39083428
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).scheduleOnePodGroup",
+   "file": "/home/sotanakano/kubernetes/pkg/scheduler/schedule_one_podgroup.go",
+   "entry": 41623728,
+   "end": 41625248,
+   "probe": 41623744,
+   "rets": [
+    41624360,
+    41624748,
+    41625040,
+    41625208
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).scheduleOnePod",
+   "file": "/home/sotanakano/kubernetes/pkg/scheduler/schedule_one.go",
+   "entry": 41564928,
+   "end": 41567680,
+   "probe": 41564944,
+   "rets": [
+    41565920,
+    41566028,
+    41567548,
+    41567624,
+    41567640
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).extendersBinding",
+   "file": "/home/sotanakano/kubernetes/pkg/scheduler/schedule_one.go",
+   "entry": 41611760,
+   "end": 41613152,
+   "probe": 41611776,
+   "rets": [
+    41613056,
+    41613092
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/apimachinery/pkg/util/runtime.handleError",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/apimachinery/pkg/util/runtime/runtime.go",
+   "entry": 8958912,
+   "end": 8959200,
+   "probe": 8958928,
+   "rets": [
+    8959132
+   ],
+   "depth": 2
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).frameworkForPodGroup",
+   "file": "/home/sotanakano/kubernetes/pkg/scheduler/schedule_one_podgroup.go",
+   "entry": 41625248,
+   "end": 41626240,
+   "probe": 41625264,
+   "rets": [
+    41625856,
+    41626008,
+    41626204
+   ],
+   "depth": 2
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).skipPodGroupPodSchedule",
+   "file": "/home/sotanakano/kubernetes/pkg/scheduler/schedule_one_podgroup.go",
+   "entry": 41626240,
+   "end": 41627296,
+   "probe": 41626256,
+   "rets": [
+    41626988
+   ],
+   "depth": 2
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/scheduler/framework.NewCycleState",
+   "file": "/home/sotanakano/kubernetes/pkg/scheduler/framework/cycle_state.go",
+   "entry": 39497472,
+   "end": 39497632,
+   "probe": 39497484,
+   "rets": [
+    39497608
+   ],
+   "depth": 2
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).podGroupCycle",
+   "file": "/home/sotanakano/kubernetes/pkg/scheduler/schedule_one_podgroup.go",
+   "entry": 41631520,
+   "end": 41632608,
+   "probe": 41631536,
+   "rets": [
+    41632124,
+    41632556
+   ],
+   "depth": 2
+  }
+ ]
+}

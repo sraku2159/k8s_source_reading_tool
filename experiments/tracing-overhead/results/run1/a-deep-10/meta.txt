@@ -1,0 +1,16 @@
+condition a-deep-10
+kind a
+mode deep
+funcs 10
+clk_tck 100
+warmup 3
+n 30
+idle_s 60
+started 2026-12-06T14:02:41.669254Z
+dlv_attach_s .274029496
+tracer_ready_s 1.807109763
+lease_log_lines_kube-controller-manager 2
+lease_log_lines_kube-scheduler 0
+lease lost( kube-controller-manager=gone kube-scheduler=alive)
+finished 2026-12-06T14:19:35.254284Z
+events_bytes 3424645355

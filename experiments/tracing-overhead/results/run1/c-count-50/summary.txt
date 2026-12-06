@@ -1,0 +1,35 @@
+# results/run1/c-count-50
+meta clk_tck 100
+meta condition c-count-50
+meta finished 2026-12-06T14:23:39.331042Z
+meta funcs 50
+meta idle_s 60
+meta kind c
+meta lease kept
+meta lease_log_lines_kube-controller-manager 0
+meta lease_log_lines_kube-scheduler 0
+meta mode count
+meta n 30
+meta started 2026-12-06T14:21:45.310983Z
+meta tracer_ready_s .521866492
+meta warmup 3
+sends measured=30 complete=30 timeouts=0
+duration_ms median=23.3 p95=34.0 min=17.5 max=34.5
+duration_ms each=20.7,27.6,23.6,27.8,18.9,28.2,17.5,20.0,33.3,20.2,23.6,21.9,22.0,33.6,22.7,30.4,23.0,34.0,23.7,24.4,34.5,21.7,21.6,21.5,26.4,24.7,22.8,19.3,23.9,18.0
+hits per_send=1712
+hits kube-apiserver measure=42246 per_send=1408
+hits kube-controller-manager measure=7850 per_send=262
+hits kube-scheduler measure=1260 per_send=42
+hits idle_per_sec=93.1
+ebpf measure lost=0
+ebpf measure received=0
+ebpf measure bpf_run_cnt=51356
+ebpf measure bpf_run_time_ns=2065573
+ebpf measure bpf_recursion_misses=0
+ebpf measure ns_per_run=40
+proc etcd cpu_idle_pct=1.0 cpu_measure_pct=1.4 rss_mb=52 hwm_mb=52
+proc kube-apiserver cpu_idle_pct=2.9 cpu_measure_pct=5.5 rss_mb=299 hwm_mb=299
+proc kube-controller-manager cpu_idle_pct=1.7 cpu_measure_pct=1.6 rss_mb=137 hwm_mb=137
+proc kube-scheduler cpu_idle_pct=0.2 cpu_measure_pct=0.5 rss_mb=76 hwm_mb=76
+proc ebpftrace cpu_idle_pct=0.0 cpu_measure_pct=0.0 rss_mb=49 hwm_mb=88
+

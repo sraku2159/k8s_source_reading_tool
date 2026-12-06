@@ -1,0 +1,2 @@
+2026/12/06 23:21:55 ready mode=count probes=232 setup=97.338349ms
+2026/12/06 23:23:38 stopped hits=62628 received=0 written=0 lost=0

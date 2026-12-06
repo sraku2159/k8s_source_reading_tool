@@ -1,0 +1,2 @@
+I1206 23:09:34.056276   24387 leaderelection.go:304] "Failed to renew lease" lock="kube-system/kube-controller-manager" err="context deadline exceeded"
+E1206 23:09:34.056853   24387 controllermanager.go:413] "leaderelection lost/stopped"

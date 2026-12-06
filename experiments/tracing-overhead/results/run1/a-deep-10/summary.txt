@@ -1,0 +1,32 @@
+# results/run1/a-deep-10
+meta clk_tck 100
+meta condition a-deep-10
+meta dlv_attach_s .274029496
+meta events_bytes 3424645355
+meta finished 2026-12-06T14:19:35.254284Z
+meta funcs 10
+meta idle_s 60
+meta kind a
+meta lease lost( kube-controller-manager=gone kube-scheduler=alive)
+meta lease_log_lines_kube-controller-manager 2
+meta lease_log_lines_kube-scheduler 0
+meta mode deep
+meta n 30
+meta started 2026-12-06T14:02:41.669254Z
+meta tracer_ready_s 1.807109763
+meta warmup 3
+sends measured=14 complete=13 timeouts=1
+duration_ms median=19629.7 p95=23495.5 min=16479.2 max=23495.5
+duration_ms each=19629.7,16479.2,21141.1,17122.4,22565.5,19199.5,17701.7,23495.5,20063.0,21561.3,19089.8,23320.4,17162.4,incomplete(0)
+hits per_send=143
+hits kube-apiserver measure=711 per_send=51
+hits kube-controller-manager measure=1056 per_send=75
+hits kube-scheduler measure=235 per_send=17
+hits idle_per_sec=0.3
+proc etcd cpu_idle_pct=0.9 cpu_measure_pct=0.8 rss_mb=42 hwm_mb=51
+proc kube-apiserver cpu_idle_pct=3.0 cpu_measure_pct=2.3 rss_mb=226 hwm_mb=298
+proc kube-scheduler cpu_idle_pct=0.2 cpu_measure_pct=0.3 rss_mb=34 hwm_mb=74
+proc dlv-kube-apiserver cpu_idle_pct=1.1 cpu_measure_pct=12.5 rss_mb=419 hwm_mb=1050
+proc dlv-kube-scheduler cpu_idle_pct=0.0 cpu_measure_pct=9.6 rss_mb=306 hwm_mb=1046
+proc dlvtrace cpu_idle_pct=2.0 cpu_measure_pct=45.2 rss_mb=162 hwm_mb=907
+

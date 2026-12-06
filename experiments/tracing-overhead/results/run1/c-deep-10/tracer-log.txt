@@ -1,0 +1,2 @@
+2026/12/06 23:19:55 ready mode=deep probes=76 setup=1.248518949s
+2026/12/06 23:21:37 stopped hits=4948 received=4948 written=4948 lost=0

@@ -1,0 +1,16 @@
+condition a-shallow-50
+kind a
+mode shallow
+funcs 50
+clk_tck 100
+warmup 3
+n 30
+idle_s 60
+started 2026-12-06T14:23:46.237106Z
+dlv_attach_s .268019044
+tracer_ready_s 2.301542375
+lease_log_lines_kube-controller-manager 0
+lease_log_lines_kube-scheduler 0
+lease kept
+finished 2026-12-06T14:26:29.166291Z
+events_bytes 210876094

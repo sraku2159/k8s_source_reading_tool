@@ -1,0 +1,14 @@
+condition c-count-50
+kind c
+mode count
+funcs 50
+clk_tck 100
+warmup 3
+n 30
+idle_s 60
+started 2026-12-06T14:21:45.310983Z
+tracer_ready_s .521866492
+lease_log_lines_kube-controller-manager 0
+lease_log_lines_kube-scheduler 0
+lease kept
+finished 2026-12-06T14:23:39.331042Z

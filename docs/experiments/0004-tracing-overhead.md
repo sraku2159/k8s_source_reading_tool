@@ -1,8 +1,9 @@
 # 0004 追跡の負荷
 
 - 関係する Issue: #5
-- 状態: 下調べ済み（実機での試行待ち）
-- 試した環境: 未実施。実機で試すときは、[計測の前に記録すること](#計測の前に記録すること)の項目をここに書く。
+- 状態: 途中（2026-12-06 に中断）。試し終えた条件、途中の条件、未着手の条件は[実機での試行の進み具合](#実機での試行の進み具合)に書く。結論（選んだ案）はまだ書かない。
+- 試した環境: Mac16,8（Apple M4 Pro）、macOS 27.2（26B123）、OrbStack 2.2.5。Linux マシン `kaidoku-exp` は Ubuntu 26.04.1 LTS、`aarch64`、カーネル 7.2.12-orbstack、11 CPU、メモリ 16GB（MemTotal 16424480 kB）。BTF あり、`CONFIG_UPROBES`、`CONFIG_UPROBE_EVENTS`、`CONFIG_BPF_EVENTS`、`CONFIG_DEBUG_INFO_BTF` はすべて `y`、`ptrace_scope` は 1、`CLK_TCK` は 100。Go 1.26.2、Delve 1.27.2（`CGO_ENABLED=1`）、Kubernetes v1.36.0（ecf6decece6a6de25a57aad9ba90b6ce580f6f78）を `DBG=1` でビルドしたバイナリ、bpftool 7.7.0、bpftrace 0.25.0（マシンの中の値は [results/run1/env.txt](../../experiments/tracing-overhead/results/run1/env.txt)。Mac の機種と版は Mac の側で確かめた値で、results/ に記録なし）
+- 試したコードと手順: [experiments/tracing-overhead/](../../experiments/tracing-overhead/README.md)
 - 下調べに使った資料: Delve v1.27.2（2026-09-08 のリリース）のソース、Kubernetes v1.36.0 のソース、Go internal ABI、各案の出典としてこの文書に載せたリンク
 
 要件の「[実装の前に確かめること](../requirements.md#実装の前に確かめること)」の「追跡の負荷」を確かめる。追跡を有効にしたときに、送信から最後のステップ（kube-scheduler による binding の POST）までの時間がどれだけ延びるかを測り、追跡の方式を選ぶ。結果は受入条件の「追跡を有効にした状態と無効にした状態で、同じデータを送信する」の閾値を決める材料にもなる（[データの追跡とソースコードリーディングの受入条件](../requirements.md#データの追跡とソースコードリーディングの受入条件)）。
@@ -131,6 +132,86 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
 | 案B | 10 / 50 / 200 | 未実施 | 未実施 | 未実施 | 未実施 | 未実施 | 未実施 |
 | 案C | 10 / 50 / 200 | 未実施 | 未実施 | 未実施 | 未実施 | 未実施 | 未実施 |
 
+この表は計画の形として残す。実機で測った値は[実機で測った値（途中）](#実機で測った値途中)に書く。
+
+## 実機での試行の進み具合
+
+2026-12-06 に、[実機で試した測り方](#実機で試した測り方)で `./run-all.sh run1` を始め、利用者の判断で途中で止めた。止めたときに動いていた条件（a-shallow-50）は最後まで測り終えてから止めた。
+
+| 条件 | 状態 | 記録 |
+| --- | --- | --- |
+| 追跡なし（none-1） | 済み | `results/run1/none-1/` |
+| 追跡なし（none-2、none-3。順序の影響を見るための2回目と3回目） | 未着手 | なし |
+| 案A shallow（引数だけ）10 | 済み | `results/run1/a-shallow-10/` |
+| 案A shallow 50 | 済み | `results/run1/a-shallow-50/` |
+| 案A shallow 200 | 未着手（試しの実行だけ。下の「試しの実行」） | なし |
+| 案A deep（引数、ローカル変数、ポインタの先、スタック20）10 | 済み（14回目の送信の途中で kube-controller-manager がリースを失って終了し、打ち切り） | `results/run1/a-deep-10/` |
+| 案A deep 50、200 | 未着手 | なし |
+| 案B | 済み（arm64 では使えない） | `results/run1/b-ebpf/` |
+| 案C count（数えるだけ）10、50 | 済み | `results/run1/c-count-10/`、`results/run1/c-count-50/` |
+| 案C count 200 | 未着手 | なし |
+| 案C args（goroutine の ID、R0〜R7、R30）10 | 済み | `results/run1/c-args-10/` |
+| 案C args 50、200 | 未着手 | なし |
+| 案C deep（args に加えて R0〜R3 の指す先128バイトずつ、スタック20）10 | 済み | `results/run1/c-deep-10/` |
+| 案C deep 50、200 | 未着手 | なし |
+| 1回の命中あたりの負荷の小さいプログラムでの計測（`micro.sh`） | 未着手（コードだけ書いた。実機で動かしていない） | なし |
+| 案A と案C を同じプロセスに同時に取り付けたときの影響 | 未着手 | なし |
+
+`results/run1/` の下の「試しの実行」（`pilot`）の記録は、コードを直す前のものなので消した（results/ に記録なし）。試しの実行で見たことのうち、この文書に書くものは「results/ に記録なし」と付ける。
+
+## 実機で試した測り方
+
+[共通の測り方](#共通の測り方)のとおりにしたうえで、次のように決めた。下調べの手順と違うところは、理由も書く。
+
+- クラスタ: `hack/local-up-cluster.sh -O` を `START_MODE=nokubelet,nokubeproxy`、`API_BIND_ADDR=127.0.0.1` で起動する。リースを失うかを見るため、`LEADER_ELECT=true` にして kube-controller-manager と kube-scheduler の leader election を有効にする（local-up-cluster.sh の既定は false）。Node は Issue #2 の selfsim で1つ用意し、Ready になってから送信を始める。
+- 条件ごとに etcd のデータを消してクラスタを起動し直し、追跡を取り付け、送信しないで60秒待ち、慣らしとして3回、計測として30回送る。慣らしは、起動直後のクラスタで初めて起こる処理を計測から外す役も兼ねる。Pod は1つの条件で99個で、selfsim の Node の上限（110）に届かない。送信は1つずつ順に送り、Deployment と Pod は消さない（ReplicaSet が Pod を作り直すことはない）。
+- 1回の送信は、監査ログに3つの Pod の binding がそろってから1秒待って次を送る。そろったかは監査ログのファイルを読んで確かめ、kube-apiserver に問い合わせない（問い合わせ自体が追跡される関数を通るため）。
+- 1回が10分を超えたら打ち切り、その条件の残りの送信も送らない。計測の30回の合計が30分を超えたときも残りを送らない。どちらも `sent.txt` と `meta.txt` に残す。
+- 順序の影響を見るため、追跡なしを最初、途中、最後の3回測り、案A と案C を交互に並べる計画にした（`run-all.sh`）。中断したので、追跡なしは最初の1回（none-1）だけで、順序の影響はまだ見られていない。
+- 外れ値は除かない。中央値、95パーセンタイル（`ceil(0.95 × N)` 番目）、最小、最大を書く。
+- 観測する関数: 10 は下調べの10個の関数（[funcs/roots.tsv](../../experiments/tracing-overhead/funcs/roots.tsv)）。workqueue の `Add` と `Get` は、Deployment と ReplicaSet の controller が使う `(*Typed[go.shape.string])` のインスタンスにした。50 と 200 は、根の関数から `bl` の命令の呼び先を幅優先でたどり、Kubernetes のリポジトリの中（vendor を除く）の関数を、根の数の比（kube-apiserver 3、kube-controller-manager 4、kube-scheduler 3）で選んだ（`cmd/sites`）。interface のメソッドや関数の値の呼び出し（`blr`）の呼び先は含まない。一覧は [funcs/](../../experiments/tracing-overhead/funcs/) に残し、すべての案で同じものを使う。追跡を置く位置の数（入口と ret の合計）は、10 で76、50 で232、200 で672。
+- 追跡を置く位置: 入口は DWARF の行の表で `prologue_end` が付いた最初の PC（Delve の `FirstPCAfterPrologue` と同じ規則）、戻りは関数の中の `ret` の命令。案A と案C は同じアドレスに取り付けるので、命中回数を案のあいだで比べられる。Delve の `FunctionReturnLocations` と違い、`runtime.deferreturn` の呼び出しには置かないので、defer のある関数でも1回の呼び出しで戻りの命中は1回になる。
+- 案A は `dlv trace` のコマンドでなく、実装に近い JSON-RPC のクライアント（`cmd/dlvtrace`）で測った。`dlv attach` はプロセスを止めたまま取り付け、3つのプロセスの tracepoint を置き終えてから一緒に動かす。
+- 命中回数は、追跡の側が数えた値を、待ちと計測の始めと終わりに記録して差を取る。案A は Delve が止めたスレッドの数、案C は BPF のプログラムが位置ごとに数えた値。計測のあいだの命中回数を30で割った値を「1回の送信の命中回数」とする。送信と関係なく呼ばれる分（リースの更新など）も含む。
+- 1回の命中あたりの増えは、(その条件の時間の中央値 − none-1 の時間の中央値) ÷ 1回の送信の命中回数。送信の時間は数十 ms で揺れるので、案C のように増えが揺れより小さいときは、この値は意味を持たない（負の値にもなる）。案C の1回の命中あたりの値は、BPF のプログラムの実行時間（`bpf_stats_enabled` の `run_time_ns ÷ run_cnt`）を書く。これには uprobe の割り込みと命令の実行し直しの時間は含まない。両方を含む値を測るため、小さいプログラムでの計測（`micro.sh`）を用意したが、未着手。
+
+## 実機で測った値（途中）
+
+送信から binding の POST までの時間（ms）。値は `go run ./cmd/analyze table -baseline results/run1/none-1 results/run1/<条件>`（[experiments/tracing-overhead/](../../experiments/tracing-overhead/README.md)）で、各条件の `results/run1/<条件>/` の `audit.tsv`、`sent.txt`、`proc.txt`、`snapshots.tsv` から作り直せる。CPU は計測のあいだの平均（1つの CPU を100%とする）、メモリは計測の終わりの VmHWM。追跡の側は、案A では3つの `dlv` と `dlvtrace` の合計、案C では `ebpftrace`。
+
+| 条件 | 関数の数 | 完了した送信 | 中央値 | 95パーセンタイル | 最小〜最大 | 命中回数（1回の送信） | 1回の命中あたりの増え (µs) | CPU %（apiserver / kcm / scheduler / 追跡の側） | VmHWM MB（apiserver / kcm / scheduler / 追跡の側） | リース | もとのファイル |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 追跡なし（none-1） | 0 | 30 / 30 | 26.1 | 38.8 | 17.9〜52.9 | - | - | 5 / 2 / 0 / - | 330 / 140 / 76 / - | 失わない | `results/run1/none-1/` |
+| 案C count | 10 | 30 / 30 | 23.6 | 28.6 | 18.3〜30.7 | 147 | 揺れより小さい | 5 / 2 / 1 / 0 | 286 / 140 / 76 / 88 | 失わない | `results/run1/c-count-10/` |
+| 案C args | 10 | 30 / 30 | 26.8 | 38.8 | 17.5〜38.8 | 147 | 揺れより小さい | 6 / 2 / 1 / 0 | 302 / 137 / 76 / 178 | 失わない | `results/run1/c-args-10/` |
+| 案C deep | 10 | 30 / 30 | 21.4 | 30.3 | 17.1〜34.4 | 149 | 揺れより小さい | 5 / 2 / 0 / 0 | 304 / 137 / 75 / 968 | 失わない | `results/run1/c-deep-10/` |
+| 案C count | 50 | 30 / 30 | 23.3 | 34.0 | 17.5〜34.5 | 1712 | 揺れより小さい | 5 / 2 / 0 / 0 | 299 / 137 / 76 / 88 | 失わない | `results/run1/c-count-50/` |
+| 案A shallow | 10 | 30 / 30 | 118.3 | 178.1 | 86.1〜223.7 | 142 | 650 | 6 / 2 / 1 / 21 | 301 / 139 / 75 / 1670 | 失わない | `results/run1/a-shallow-10/` |
+| 案A shallow | 50 | 30 / 30 | 1586.7 | 1973.0 | 1109.3〜2153.5 | 1780 | 877 | 6 / 2 / 0 / 103 | 297 / 133 / 75 / 1784 | 失わない | `results/run1/a-shallow-50/` |
+| 案A deep | 10 | 13 / 14 | 19629.7 | 23495.5 | 16479.2〜23495.5 | 143 | 137088 | 2 / - / 0 / 67 | 298 / - / 74 / 3003 | kube-controller-manager が失って終了 | `results/run1/a-deep-10/` |
+
+各条件の補足（値はすべて上の「もとのファイル」の `summary.txt` から）。
+
+- 命中回数の内訳（1回の送信あたり。kube-apiserver / kube-controller-manager / kube-scheduler）: 10 の関数では案A、案C とも 51〜54 / 70〜77 / 17〜18。50 の関数では案C count が 1408 / 262 / 42、案A shallow が 1519 / 219 / 42。送信していない60秒のあいだの命中は、10 の関数で毎秒0.3回、50 の関数で毎秒89〜93回。50 の関数の命中の大半は kube-apiserver の関数で、送信と関係のないリクエスト（リースの更新など）でも呼ばれる関数を含むため（推測。関数ごとの命中回数は results/ に記録なし）。
+- 案C の BPF のプログラムの1回の実行時間（`run_time_ns ÷ run_cnt`）: count 10 で126 ns、count 50 で40 ns、args 10 で3297 ns、deep 10 で3976 ns。ring buffer で失った記録は、どの条件も0。
+- 案C の `ebpftrace` の VmHWM は、count と args で88〜178 MB、deep で968 MB。deep ではスタックの PC を関数の名前に変えるために3つのバイナリの pclntab と DWARF を読み込むため。
+- 案A の取り付け: `dlv attach` の3つが待ち受けを始めるまで0.27秒、tracepoint を置き終えるまで（取り付けの始めから）1.8〜2.3秒（`meta.txt` の `dlv_attach_s`、`tracer_ready_s`）。そのあいだ3つのプロセスは止まっている。
+- 案A deep 10 では、kube-controller-manager が 23:09:34（JST）にリースの更新の PUT が5秒の期限を超えて失敗し、`leaderelection lost/stopped` で終了した（`results/run1/a-deep-10/lease-lines.txt`）。それまでの13回の送信は16〜23秒かかった。14回目は binding がそろわず、10分で打ち切った。`dlvtrace` の記録（`events.jsonl`）は約7分で3.4 GB になった（`meta.txt` の `events_bytes`）。
+- 案A shallow 50 の `dlvtrace` の CPU は103%（3つの `dlv` を含む合計）。
+
+### 値を読めているかの確かめ
+
+`syncDeployment` の入口で読んだ `key` の引数とスタックを、案A deep と案C deep で比べた（`validate.jsonl.gz`）。
+
+- `key`: 案C deep は `to/trace-overhead-w1`〜`w3` と `to/trace-overhead-01`〜`30` の33個を読んだ。案A deep は打ち切りまでの16個を読み、その16個は案C deep の33個に含まれる（`gzcat <条件>/validate.jsonl.gz | jq -r 'select(.return==false)|.key' | sort -u` の比較）。
+- スタック: 2つ目と3つ目のフレームは、案A deep の100件、案C deep の220件のすべてで `syncDeployment-fm`、`processNextWorkItem` だった。案C は、カーネルがフレームポインタをたどったスタックの先頭（命中した位置）の次に、リンクレジスタ R30 を入れて組み立てている。追跡を置く位置（`prologue_end`）は、arm64 ではスタックの検査の直後で、その関数のフレームの記録を積む前にある（`syncDeployment` を `go tool objdump` で見た。results/ に記録なし）。R30 を入れない試しの実行では、すぐ上の呼び出し元（`syncDeployment-fm`）が抜けた（results/ に記録なし）。
+
+### 実機で分かったそのほかのこと
+
+- Delve v1.27.2 で、TraceReturn のブレークポイントにいるスレッドがあるときに halt を送ると、Delve の中で nil の参照が起き、halt の応答がエラーになる（[service/debugger/debugger.go#L1279](https://github.com/go-delve/delve/blob/v1.27.2/service/debugger/debugger.go#L1279)。halt のときは `withBreakpointInfo` が false で `BreakpointInfo` が nil のまま参照される）。止める要求そのものは先に出ている。また、止まったスレッドがすべて tracepoint にいると、rpc2 のクライアントは continue を送り直す（[service/rpc2/client.go#L138-L149](https://github.com/go-delve/delve/blob/v1.27.2/service/rpc2/client.go#L138)）。試しの実行で `dlvtrace` が終わらなくなったので、ループが抜けるまで halt を繰り返すように直した（results/ に記録なし）。
+- Delve の `FindLocation` に generics のインスタンスの名前（`workqueue.(*Typed[go.shape.string]).Add`）を渡すと「not found」になった。そのほかの関数では、Delve が関数の名前から選ぶ入口の位置と、`cmd/sites` が求めた位置は一致した（`tracer-log.txt` の `probe-mismatch-with-delve` と `delve error` の行。10 と 50 の関数のどちらでも、一致しなかったのは workqueue の `Add` と `Get` の2つで、どちらも名前で引けなかったもの）。200 の関数の試しの実行では、kube-apiserver で2つ、kube-controller-manager で5つが一致しなかったが、内容は確かめていない（results/ に記録なし）。
+- 試しの実行で、案A shallow 200 は1回の送信に約13秒かかった（results/ に記録なし）。
+
 ## 公開されている参考値
 
 この実験で測った値ではない。測る環境、プログラム、版が違うので、桁の目安として使う。
@@ -185,9 +266,9 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
 ### 案A の計測
 
 - 共通の値に加えて、`dlv` のプロセスごとの CPU とメモリ、取り付けにかかった時間、`LoadConfig` の設定ごとの差を測る。
-- 試した内容: 未実施
-- 結果: 未実施
-- 計測した値: 未実施
+- 状態: 途中。shallow 10、shallow 50、deep 10 は済み。shallow 200、deep 50、deep 200 は未着手。手順2の `dlv trace` のコマンドでの計測は行わず、手順3の JSON-RPC の形（`cmd/dlvtrace`）だけで測った。
+- 試した内容: 3つのプロセスにそれぞれ `dlv attach --headless` で取り付け、`cmd/dlvtrace` で入口に Tracepoint、ret の命令に TraceReturn を置いた。shallow は `Goroutine: true` と `dlv trace -v 0` と同じ `LoadArgs`（`MaxStringLen: 64`、`MaxStructFields: 3`）。deep は `Goroutine: true`、`Stacktrace: 20`、`dlv trace -v 4` と同じ `LoadArgs` と `LoadLocals`（`FollowPointers: true`、`MaxVariableRecurse: 3`、`MaxStringLen: 256`、`MaxArrayValues: 100`、`MaxStructFields: -1`）。
+- 結果と計測した値: [実機で測った値（途中）](#実機で測った値途中)の案A の行。deep 10 では kube-controller-manager がリースを失って終了した。
 
 ## 案B: Delve の eBPF のバックエンド
 
@@ -230,9 +311,10 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
 ### 案B の計測
 
 - 共通の値に加えて、取り付けられた関数の数と、エラーになった関数とその内容を記録する。
-- 試した内容: 未実施
-- 結果: 未実施
-- 計測した値: 未実施
+- 状態: 済み（手順1だけ。`aarch64` だったので手順2と3は行わない）。
+- 試した内容: `b-check.sh` でクラスタを起動し、kube-scheduler に `sudo dlv trace --pid <pid> --ebpf '^k8s.io/kubernetes/pkg/scheduler.\(\*Scheduler\).ScheduleOne$'` を取り付けた。`dlv` は `CGO_ENABLED=1`、`GOARCH=arm64` でビルドされている。
+- 結果: `unable to set tracepoint on function k8s.io/kubernetes/pkg/scheduler.(*Scheduler).ScheduleOne: "eBPF is not supported"`、`no breakpoints set` で終了した（終了コード1）。取り付けられた関数は0（[results/run1/b-ebpf/dlv-trace-ebpf.txt](../../experiments/tracing-overhead/results/run1/b-ebpf/dlv-trace-ebpf.txt)）。下調べの見込み（eBPF のバックエンドのビルドの条件が `linux && amd64 && cgo`）と合う。この記録は、`b-check.sh` の前の版（`--ebpf` なしでも取り付けて出力の先頭を残していた）で作り、その部分を消したもの。
+- 計測した値: なし（取り付けられないため）
 
 ## 案C: 自作の eBPF（uprobe）
 
@@ -285,13 +367,16 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
 ### 案C の計測
 
 - 共通の値に加えて、`bpftool prog show` の `run_time_ns` と `run_cnt`、ローダーのプロセスの CPU とメモリ、ring buffer で失われた件数を記録する。
-- 試した内容: 未実施
-- 結果: 未実施
-- 計測した値: 未実施
+- 状態: 途中。手順1は済み（[試した環境](#0004-追跡の負荷)のとおり、BTF と uprobe と BPF の設定がある）。手順2の bpftrace は使わず、試作の count のモードで代えた。手順3の試作（`cmd/ebpftrace`）は済み。手順4は count 10、count 50、args 10、deep 10 が済み、args 50、deep 50、count 200、args 200、deep 200 は未着手。手順5は `syncDeployment` の `key` とスタックで確かめた（[値を読めているかの確かめ](#値を読めているかの確かめ)）。
+- 試した内容: `cmd/ebpftrace` は、cilium/ebpf v0.22.0 で、`funcs/` の位置ごとに uprobe を1つずつ置く（`PID` で絞り、位置の番号を attach cookie で渡す）。BPF のプログラムは cilium/ebpf の asm で書いた（clang を使わない）。位置の番号は Delve の `pkg/proc` でなく、標準ライブラリの `debug/elf`、`debug/gosym`、`debug/dwarf` と `golang.org/x/arch/arm64/arm64asm` で求めた（`internal/sites`）。モードは3つ。
+  - count: 位置ごとの per-CPU の配列に命中回数を足すだけ。
+  - args: count に加えて、時刻、位置の番号、pid と tid、goroutine の ID（R28 の g に `runtime.g.goid` のオフセット152を足して `bpf_probe_read_user`）、R0〜R7、R30 の104バイトを ring buffer（64 MB）に書く。
+  - deep: args に加えて、R0〜R3 の指す先を128バイトずつと、`bpf_get_stack`（`BPF_F_USER_STACK`）で20フレームを書く（784バイト）。ユーザー空間では、`syncDeployment` の入口だけ `key`（R3 と R4）を組み立て、スタックの PC を関数の名前に変える。
+- 結果と計測した値: [実機で測った値（途中）](#実機で測った値途中)の案C の行。10 と 50 の関数では、送信の時間の中央値は追跡なしと同じ程度（21〜27 ms。追跡なしは26.1 ms）で、増えは送信ごとの揺れ（追跡なしの最小〜最大は17.9〜52.9 ms）より小さかった。
 
 ## 選んだ案と理由
 
-まだ実機で試していないので、ここには下調べの時点での見立てを書く。実機で測ったあとに書き直す。
+試行が途中なので、まだ選んでいない。下の箇条書きは下調べの時点での見立てで、実機の結果では書き直していない。
 
 - 案A を最初に試し、フェーズ1の追跡の方式の第一候補にする。arm64 で動き、要件の取れる情報（スタック、引数、ローカル変数、ポインタの先、interface の具象型）をすべて満たせる唯一の案で、ブレークポイントと詳しい記録にも同じ仕組みを使える。負荷は命中ごとの停止で決まるので、観測する関数を送信したデータが通る主な関数に絞り、`LoadConfig` を浅くした設定で、閾値を決められる値になるかを測る。
 - 案B は、arm64 の OrbStack では使えない（ビルドの条件が linux/amd64 で、BPF のプログラムも x86 を前提にしている）。amd64 で動かせても、観測できる関数の数（map の大きさ42）、値の大きさ（48バイト）、スタックが取れないことが要件に足りない。arm64 ではエラーになることだけを確かめて記録する。

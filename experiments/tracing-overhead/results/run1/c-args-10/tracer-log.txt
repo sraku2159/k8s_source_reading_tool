@@ -1,0 +1,2 @@
+2026/12/06 23:00:52 ready mode=args probes=76 setup=111.865796ms
+2026/12/06 23:02:35 stopped hits=4862 received=4862 written=4862 lost=0

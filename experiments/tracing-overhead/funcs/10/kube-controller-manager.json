@@ -1,0 +1,82 @@
+{
+ "process": "kube-controller-manager",
+ "binary": "/home/sotanakano/kubernetes/_output/local/bin/linux/arm64/kube-controller-manager",
+ "goidOffset": 152,
+ "funcs": [
+  {
+   "name": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
+   "file": "/home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go",
+   "entry": 32422160,
+   "end": 32426608,
+   "probe": 32422176,
+   "rets": [
+    32422668,
+    32424040,
+    32424092,
+    32424620,
+    32424800,
+    32424936,
+    32425028,
+    32425096,
+    32425188,
+    32425280,
+    32425404,
+    32425488,
+    32425804,
+    32426224,
+    32426456,
+    32426480
+   ],
+   "depth": 0
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).syncReplicaSet",
+   "file": "/home/sotanakano/kubernetes/pkg/controller/replicaset/replica_set.go",
+   "entry": 32502064,
+   "end": 32506352,
+   "probe": 32502080,
+   "rets": [
+    32502660,
+    32503040,
+    32503736,
+    32503788,
+    32504356,
+    32504600,
+    32504840,
+    32505688,
+    32505936,
+    32506276,
+    32506300
+   ],
+   "depth": 0
+  },
+  {
+   "name": "k8s.io/client-go/util/workqueue.(*Typed[go.shape.string]).Add",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go",
+   "entry": 10959424,
+   "end": 10960160,
+   "probe": 10959440,
+   "rets": [
+    10959636,
+    10959816,
+    10960032,
+    10960104,
+    10960120
+   ],
+   "depth": 0
+  },
+  {
+   "name": "k8s.io/client-go/util/workqueue.(*Typed[go.shape.string]).Get",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go",
+   "entry": 10958192,
+   "end": 10958992,
+   "probe": 10958208,
+   "rets": [
+    10958408,
+    10958644,
+    10958968
+   ],
+   "depth": 0
+  }
+ ]
+}

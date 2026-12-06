@@ -1,0 +1,300 @@
+{
+ "process": "kube-controller-manager",
+ "binary": "/home/sotanakano/kubernetes/_output/local/bin/linux/arm64/kube-controller-manager",
+ "goidOffset": 152,
+ "funcs": [
+  {
+   "name": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
+   "file": "/home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go",
+   "entry": 32422160,
+   "end": 32426608,
+   "probe": 32422176,
+   "rets": [
+    32422668,
+    32424040,
+    32424092,
+    32424620,
+    32424800,
+    32424936,
+    32425028,
+    32425096,
+    32425188,
+    32425280,
+    32425404,
+    32425488,
+    32425804,
+    32426224,
+    32426456,
+    32426480
+   ],
+   "depth": 0
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).syncReplicaSet",
+   "file": "/home/sotanakano/kubernetes/pkg/controller/replicaset/replica_set.go",
+   "entry": 32502064,
+   "end": 32506352,
+   "probe": 32502080,
+   "rets": [
+    32502660,
+    32503040,
+    32503736,
+    32503788,
+    32504356,
+    32504600,
+    32504840,
+    32505688,
+    32505936,
+    32506276,
+    32506300
+   ],
+   "depth": 0
+  },
+  {
+   "name": "k8s.io/client-go/util/workqueue.(*Typed[go.shape.string]).Add",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go",
+   "entry": 10959424,
+   "end": 10960160,
+   "probe": 10959440,
+   "rets": [
+    10959636,
+    10959816,
+    10960032,
+    10960104,
+    10960120
+   ],
+   "depth": 0
+  },
+  {
+   "name": "k8s.io/client-go/util/workqueue.(*Typed[go.shape.string]).Get",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go",
+   "entry": 10958192,
+   "end": 10958992,
+   "probe": 10958208,
+   "rets": [
+    10958408,
+    10958644,
+    10958968
+   ],
+   "depth": 0
+  },
+  {
+   "name": "k8s.io/client-go/tools/cache.SplitMetaNamespaceKey",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/client-go/tools/cache/store.go",
+   "entry": 11420128,
+   "end": 11420720,
+   "probe": 11420144,
+   "rets": [
+    11420328,
+    11420448,
+    11420668
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/apimachinery/pkg/api/errors.IsNotFound",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/apimachinery/pkg/api/errors/errors.go",
+   "entry": 10581344,
+   "end": 10581872,
+   "probe": 10581356,
+   "rets": [
+    10581652,
+    10581780,
+    10581800
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/api/apps/v1.(*Deployment).DeepCopy",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/api/apps/v1/zz_generated.deepcopy.go",
+   "entry": 16409888,
+   "end": 16410032,
+   "probe": 16409900,
+   "rets": [
+    16409984,
+    16410004
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).getReplicaSetsForDeployment",
+   "file": "/home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go",
+   "entry": 32419120,
+   "end": 32420480,
+   "probe": 32419136,
+   "rets": [
+    32419464,
+    32420020,
+    32420440
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).getPodMapForDeployment",
+   "file": "/home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go",
+   "entry": 32421552,
+   "end": 32422160,
+   "probe": 32421568,
+   "rets": [
+    32421944,
+    32422116
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncStatusOnly",
+   "file": "/home/sotanakano/kubernetes/pkg/controller/deployment/sync.go",
+   "entry": 32451616,
+   "end": 32452128,
+   "probe": 32451632,
+   "rets": [
+    32451888,
+    32452080
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).checkPausedConditions",
+   "file": "/home/sotanakano/kubernetes/pkg/controller/deployment/sync.go",
+   "entry": 32452864,
+   "end": 32454832,
+   "probe": 32452880,
+   "rets": [
+    32453180,
+    32454668,
+    32454696,
+    32454724
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).sync",
+   "file": "/home/sotanakano/kubernetes/pkg/controller/deployment/sync.go",
+   "entry": 32452128,
+   "end": 32452864,
+   "probe": 32452144,
+   "rets": [
+    32452400,
+    32452472,
+    32452612,
+    32452812
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/controller/deployment.getRollbackTo",
+   "file": "/home/sotanakano/kubernetes/pkg/controller/deployment/rollback.go",
+   "entry": 32443200,
+   "end": 32443488,
+   "probe": 32443216,
+   "rets": [
+    32443316,
+    32443416,
+    32443456
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).rollback",
+   "file": "/home/sotanakano/kubernetes/pkg/controller/deployment/rollback.go",
+   "entry": 32438112,
+   "end": 32440496,
+   "probe": 32438128,
+   "rets": [
+    32438408,
+    32438700,
+    32440336,
+    32440440
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).isScalingEvent",
+   "file": "/home/sotanakano/kubernetes/pkg/controller/deployment/sync.go",
+   "entry": 32470112,
+   "end": 32470864,
+   "probe": 32470128,
+   "rets": [
+    32470396,
+    32470744,
+    32470804
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).rolloutRecreate",
+   "file": "/home/sotanakano/kubernetes/pkg/controller/deployment/recreate.go",
+   "entry": 32434528,
+   "end": 32435920,
+   "probe": 32434544,
+   "rets": [
+    32434804,
+    32435068,
+    32435144,
+    32435244,
+    32435468,
+    32435692,
+    32435796,
+    32435868
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).rolloutRolling",
+   "file": "/home/sotanakano/kubernetes/pkg/controller/deployment/rolling.go",
+   "entry": 32443840,
+   "end": 32444896,
+   "probe": 32443856,
+   "rets": [
+    32444112,
+    32444352,
+    32444428,
+    32444592,
+    32444668,
+    32444772,
+    32444844
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/component-base/metrics.(*CounterVec).WithLabelValues",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/component-base/metrics/counter.go",
+   "entry": 7784320,
+   "end": 7784784,
+   "probe": 7784336,
+   "rets": [
+    7784700,
+    7784740
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/controller.(*UIDTrackingControllerExpectations).DeleteExpectations",
+   "file": "/home/sotanakano/kubernetes/pkg/controller/controller_utils.go",
+   "entry": 32193664,
+   "end": 32194624,
+   "probe": 32193680,
+   "rets": [
+    32194560,
+    32194576
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/apimachinery/pkg/apis/meta/v1.LabelSelectorAsSelector",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/helpers.go",
+   "entry": 9982672,
+   "end": 9985840,
+   "probe": 9982688,
+   "rets": [
+    9982856,
+    9983088,
+    9983412,
+    9985112,
+    9985600,
+    9985708
+   ],
+   "depth": 1
+  }
+ ]
+}

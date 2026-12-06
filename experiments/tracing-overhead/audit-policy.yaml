@@ -1,0 +1,14 @@
+# 記録するのは Deployment の作成と binding の作成だけにし、監査ログ自体の負荷をどの条件でも同じにする
+# （docs/experiments/0004-tracing-overhead.md の「クラスタと送るデータ」）。
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: ["RequestReceived"]
+rules:
+- level: Metadata
+  verbs: ["create"]
+  resources:
+  - group: "apps"
+    resources: ["deployments"]
+  - group: ""
+    resources: ["pods/binding"]
+- level: None

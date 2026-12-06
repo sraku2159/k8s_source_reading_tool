@@ -1,0 +1,9 @@
+# uname -m: aarch64
+# go version -m dlv:
+	build	CGO_ENABLED=1
+	build	GOARCH=arm64
+	build	GOOS=linux
+# sudo dlv trace --pid <kube-scheduler> --ebpf '^k8s.io/kubernetes/pkg/scheduler.\(\*Scheduler\).ScheduleOne$'（20秒で止める）
+unable to set tracepoint on function k8s.io/kubernetes/pkg/scheduler.(*Scheduler).ScheduleOne: "eBPF is not supported"
+no breakpoints set
+exit status 1

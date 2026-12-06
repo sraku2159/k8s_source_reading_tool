@@ -1,0 +1,207 @@
+{
+ "process": "kube-apiserver",
+ "binary": "/home/sotanakano/kubernetes/_output/local/bin/linux/arm64/kube-apiserver",
+ "goidOffset": 152,
+ "funcs": [
+  {
+   "name": "k8s.io/apiserver/pkg/registry/generic/registry.(*Store).Create",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/apiserver/pkg/registry/generic/registry/store.go",
+   "entry": 44410256,
+   "end": 44410768,
+   "probe": 44410272,
+   "rets": [
+    44410568,
+    44410716
+   ],
+   "depth": 0
+  },
+  {
+   "name": "k8s.io/apiserver/pkg/storage/etcd3.(*store).Create",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/apiserver/pkg/storage/etcd3/store.go",
+   "entry": 38447856,
+   "end": 38453856,
+   "probe": 38447872,
+   "rets": [
+    38448088,
+    38449756,
+    38450020,
+    38450856,
+    38451284,
+    38451936,
+    38452644,
+    38453392,
+    38453704,
+    38453768,
+    38453792
+   ],
+   "depth": 0
+  },
+  {
+   "name": "k8s.io/kubernetes/pkg/registry/core/pod/storage.(*BindingREST).Create",
+   "file": "/home/sotanakano/kubernetes/pkg/registry/core/pod/storage/storage.go",
+   "entry": 54134304,
+   "end": 54135664,
+   "probe": 54134320,
+   "rets": [
+    54134688,
+    54134824,
+    54135280,
+    54135360,
+    54135604
+   ],
+   "depth": 0
+  },
+  {
+   "name": "k8s.io/apiserver/pkg/registry/generic/registry.needsNameGeneration",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/apiserver/pkg/registry/generic/registry/store.go",
+   "entry": 44410768,
+   "end": 44411152,
+   "probe": 44410784,
+   "rets": [
+    44411104,
+    44411128
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/apiserver/pkg/registry/generic/registry.(*Store).createWithGenerateNameRetry",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/apiserver/pkg/registry/generic/registry/store.go",
+   "entry": 44411152,
+   "end": 44411584,
+   "probe": 44411168,
+   "rets": [
+    44411488,
+    44411536
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/apiserver/pkg/registry/generic/registry.(*Store).create",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/apiserver/pkg/registry/generic/registry/store.go",
+   "entry": 44411584,
+   "end": 44414784,
+   "probe": 44411600,
+   "rets": [
+    44411884,
+    44412352,
+    44412476,
+    44412604,
+    44412772,
+    44412976,
+    44413180,
+    44413360,
+    44413788,
+    44414020,
+    44414396,
+    44414468,
+    44414700
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/apiserver/pkg/storage/etcd3.(*store).prepareKey",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/apiserver/pkg/storage/etcd3/store.go",
+   "entry": 38483888,
+   "end": 38484368,
+   "probe": 38483904,
+   "rets": [
+    38484132,
+    38484316
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/apiserver/pkg/audit.GetAuditIDTruncated",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/apiserver/pkg/audit/context.go",
+   "entry": 32858720,
+   "end": 32858976,
+   "probe": 32858732,
+   "rets": [
+    32858904,
+    32858932
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/apiserver/pkg/storage/etcd3.getTypeName",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/apiserver/pkg/storage/etcd3/store.go",
+   "entry": 38484736,
+   "end": 38484864,
+   "probe": 38484748,
+   "rets": [
+    38484836
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/component-base/tracing.Start",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/component-base/tracing/tracing.go",
+   "entry": 35503152,
+   "end": 35503984,
+   "probe": 35503168,
+   "rets": [
+    35503924
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/component-base/tracing.(*Span).AddEvent",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/component-base/tracing/tracing.go",
+   "entry": 35503984,
+   "end": 35504416,
+   "probe": 35504000,
+   "rets": [
+    35504372
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/apimachinery/pkg/runtime.Encode",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/apimachinery/pkg/runtime/codec.go",
+   "entry": 9200912,
+   "end": 9201280,
+   "probe": 9200928,
+   "rets": [
+    9201164,
+    9201236
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/apiserver/pkg/storage/etcd3.(*leaseManager).GetLease",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/apiserver/pkg/storage/etcd3/lease_manager.go",
+   "entry": 38433232,
+   "end": 38434288,
+   "probe": 38433248,
+   "rets": [
+    38433800,
+    38433992,
+    38434216,
+    38434244
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/apiserver/pkg/storage.NewInternalError",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/apiserver/pkg/storage/errors.go",
+   "entry": 35785504,
+   "end": 35785664,
+   "probe": 35785516,
+   "rets": [
+    35785636
+   ],
+   "depth": 1
+  },
+  {
+   "name": "k8s.io/apiserver/pkg/storage/etcd3/metrics.RecordEtcdRequest",
+   "file": "/home/sotanakano/kubernetes/staging/src/k8s.io/apiserver/pkg/storage/etcd3/metrics/metrics.go",
+   "entry": 38083296,
+   "end": 38084064,
+   "probe": 38083312,
+   "rets": [
+    38084000
+   ],
+   "depth": 1
+  }
+ ]
+}
