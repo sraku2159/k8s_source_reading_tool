@@ -58,7 +58,15 @@ func (fx fixture) resolve(t *testing.T, spec domain.SourceSpec) domain.ResolvedS
 	return src
 }
 
-func TestContract(t *testing.T) {
+func TestContract(t *testing.T) { runContract(t) }
+
+// git の safe.bareRepository=explicit（bare のリポジトリを --git-dir なしで開かない設定）でも動く。
+func TestContractWithExplicitBareRepository(t *testing.T) {
+	gitrepotest.RequireExplicitBareRepository(t)
+	runContract(t)
+}
+
+func runContract(t *testing.T) {
 	contract.RunSourceBrowser(t, func(t *testing.T) contract.SourceBrowserFixture {
 		fx := newFixture(t)
 		return contract.SourceBrowserFixture{

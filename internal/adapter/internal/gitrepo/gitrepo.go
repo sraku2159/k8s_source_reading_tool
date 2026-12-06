@@ -59,7 +59,13 @@ func Git(ctx context.Context, dir string, args ...string) ([]byte, error) {
 }
 
 // Command は、Git と同じ環境で git を実行する exec.Cmd を返す（出力を流して読みたいとき用）。
+// dir が bare のリポジトリ（クローンの置き場所）なら、--git-dir で明示して開く。git の
+// safe.bareRepository=explicit の設定では、作業ディレクトリから bare のリポジトリを見つけて開くことが
+// 拒まれるため。
 func Command(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	if isBare(dir) {
+		args = append([]string{"--git-dir=" + dir}, args...)
+	}
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
@@ -68,6 +74,22 @@ func Command(ctx context.Context, dir string, args ...string) *exec.Cmd {
 		"LC_ALL=C",
 	)
 	return cmd
+}
+
+// isBare は、dir が bare のリポジトリ（HEAD と objects を直下に持ち、.git を持たない）かを返す。
+func isBare(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+		return false
+	}
+	head, err := os.Stat(filepath.Join(dir, "HEAD"))
+	if err != nil || !head.Mode().IsRegular() {
+		return false
+	}
+	objects, err := os.Stat(filepath.Join(dir, "objects"))
+	return err == nil && objects.IsDir()
 }
 
 // Error は git の失敗。

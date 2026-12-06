@@ -48,7 +48,15 @@ func newFetcher(t *testing.T) *git.Fetcher {
 	return f
 }
 
-func TestContract(t *testing.T) {
+func TestContract(t *testing.T) { runContract(t) }
+
+// git の safe.bareRepository=explicit（bare のリポジトリを --git-dir なしで開かない設定）でも動く。
+func TestContractWithExplicitBareRepository(t *testing.T) {
+	gitrepotest.RequireExplicitBareRepository(t)
+	runContract(t)
+}
+
+func runContract(t *testing.T) {
 	contract.RunSourceFetcher(t, func(t *testing.T) contract.SourceFetcherFixture {
 		r := newSmallRepo(t)
 		work := gitrepotest.New(t)
