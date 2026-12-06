@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 )
 
@@ -26,8 +27,10 @@ const ToolGo = "go"
 
 // InstallCommand は、ツールを実行環境に入れるコマンドを返す。ツールの版は mise でそろえる
 // （docs/decisions/0001-tech-stack.md の「決めたこと」）。`mise use --global` は、足りない版を入れたうえで、
-// マシン全体の mise の設定にその版を書く（https://mise.jdx.dev/cli/use.html）。設定に書くので、ツールは PATH に載り、
-// マシンの中のバックエンドは版を知らなくても定義の版を使える。また、mise の go バックエンド（go:...）は、
+// マシン全体の mise の設定にその版を書く（https://mise.jdx.dev/cli/use.html）。設定に書くだけでは PATH に載らない。
+// ツールを PATH に載せるのは、`mise activate`、shims のディレクトリを PATH に入れること、`mise exec` のどれかである
+// （https://mise.jdx.dev/dev-tools/shims.html）。この定義では、BackendSpec.Start を `mise exec --` 越しにして、
+// バックエンドとその子プロセスが全体の設定の版を PATH で使えるようにする。また、mise の go バックエンド（go:...）は、
 // 設定にある Go でツールをビルドする（https://mise.jdx.dev/dev-tools/backends/go.html）。
 // 実行環境には、Environment.Create のあとで mise が使える状態になっている必要がある。
 func (t Tool) InstallCommand() Command {
@@ -41,6 +44,11 @@ func (t Tool) usesGoBackend() bool { return strings.HasPrefix(t.Name, "go:") }
 type BackendSpec struct {
 	// Start は、バックエンドを後ろで動かし始め、待ち受けを始めてから終わるコマンド。
 	// すでに動いていれば、何もせずに終わる。
+	//
+	// Start は `mise exec --` で始める（例: `mise exec -- kaidoku-dev serve --detach`）。こうすると、
+	// Tools で `mise use --global` した版（etcd、Delve、ツールの導入に使う Go）が、バックエンドとその子プロセス
+	// （ComponentSupervisor が起動する etcd、Delve など）の PATH に載る（https://mise.jdx.dev/cli/exec.html）。
+	// Validate がこの形を確かめる。
 	Start Command
 	// Port は、バックエンドが UI と API を待ち受けるマシンの中のポート。
 	Port int
@@ -63,7 +71,7 @@ type ProvisionDefinition struct {
 }
 
 // Validate は、定義が用意に使える形かを確かめる。ツールに名前と版があること、go バックエンドのツールより前に
-// ツールの導入に使う Go があること、バックエンドの起動のコマンドとポートがあることを確かめる。
+// ツールの導入に使う Go があること、バックエンドの起動のコマンドが `mise exec --` で始まり、ポートがあることを確かめる。
 func (d ProvisionDefinition) Validate() error {
 	hasGo := false
 	for _, t := range d.Tools {
@@ -80,7 +88,19 @@ func (d ProvisionDefinition) Validate() error {
 	if len(d.Backend.Start.Args) == 0 || d.Backend.Port <= 0 {
 		return fmt.Errorf("backend needs a start command and a port, got %+v", d.Backend)
 	}
+	if !d.Backend.Start.runsThroughMiseExec() {
+		return fmt.Errorf("backend start command %q must begin with %q so that the tools are on PATH", d.Backend.Start.Args, "mise exec --")
+	}
 	return nil
+}
+
+// runsThroughMiseExec は、コマンドが `mise exec [オプション] -- <コマンド>` の形かを返す。
+func (c Command) runsThroughMiseExec() bool {
+	if len(c.Args) < 2 || c.Args[0] != "mise" || c.Args[1] != "exec" {
+		return false
+	}
+	i := slices.Index(c.Args, "--")
+	return i >= 2 && i+1 < len(c.Args)
 }
 
 // EnvironmentState は実行環境の状態。

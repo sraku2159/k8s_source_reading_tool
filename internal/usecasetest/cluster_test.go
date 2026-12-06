@@ -278,6 +278,7 @@ func TestRebuildRestartsOnlyThatComponent(t *testing.T) {
 	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
+	stopRelay := h.relay(ctx)
 	changes := h.subscribe(ctx)
 	settings := domain.Settings{Flags: map[string]string{"concurrent-deployment-syncs": "10"}}
 
@@ -287,6 +288,20 @@ func TestRebuildRestartsOnlyThatComponent(t *testing.T) {
 	}
 	if p.Component != kcm || p.PID <= 0 {
 		t.Errorf("Rebuild returned %+v", p)
+	}
+
+	// 要件の「クラスタの起動からビルドし直しまでを全体図で見る」行のうち、ビルドし直しの部分。UI に配信する
+	// 全体図の状態は、ビルド中のあと、前のプロセスが動いている起動中に戻り、シャットダウン中、停止、初期化中、
+	// 起動中と変わる。ほかのコンポーネントの状態は配信しない（変わらない）。
+	h.waitShown(kcm, domain.StateBuilding, domain.StateRunning,
+		domain.StateShuttingDown, domain.StateStopped, domain.StateInitializing, domain.StateRunning)
+	if err := stopRelay(); err != nil {
+		t.Fatalf("relay: %v", err)
+	}
+	for _, e := range h.componentStates() {
+		if e.Component != string(kcm) {
+			t.Errorf("%q was delivered while %q was rebuilt: %+v", e.Component, kcm, e)
+		}
 	}
 
 	raw := changes.drain()

@@ -247,6 +247,19 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 		// Restart は、前に成功したビルドと、そのときの設定値で起動する。
 		_, err = f.Supervisor.Restart(ctx, f.Good)
 		must(t, err, "Restart after the failed build")
+		// initializing を流す前に StartedAfter を立てるので、全体図は失敗から initializing、running と変わる。
+		expectChange(t, changes, f.Good, func(c domain.StateChange) bool {
+			if c.State == domain.StateShuttingDown && c.Build.StartedAfter {
+				t.Errorf("shutting-down change %+v already has StartedAfter", c)
+			}
+			if c.State != domain.StateInitializing {
+				return false
+			}
+			if !c.Build.StartedAfter || c.Build.Phase != domain.BuildFailed {
+				t.Errorf("initializing change %+v, want the failed build with StartedAfter", c)
+			}
+			return true
+		}, "initializing after the failed build")
 		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
 		expectLoaded(t, f.Supervisor, f.Good, f.Settings)
 		expectBuild(t, f.Supervisor, f.Good, domain.BuildFailed, true)

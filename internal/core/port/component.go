@@ -17,6 +17,12 @@ type ComponentCatalog interface {
 
 // ComponentSupervisor は、コンポーネント単位のビルドと起動を行う。
 // 1つのコンポーネントをビルドし直して再起動するあいだ、ほかのコンポーネントは動かし続ける。
+//
+// ComponentSupervisor はマシンの中のバックエンドのプロセスで動く。etcd、Delve など、実行環境の用意の定義で
+// `mise use --global` したツールは、バックエンドの PATH から使う。その PATH は、バックエンドを
+// `mise exec --` 越しに起動することでそろえる（domain.BackendSpec.Start）。ComponentSupervisor が起動する
+// 子プロセスにも、この PATH を引き継ぐ。Kubernetes のビルドに使う Go だけは PATH から使わず、Build が
+// src.GoVersion を指定して使う。
 type ComponentSupervisor interface {
 	// Build はコンポーネントを src.Dir のソースコードから src.GoVersion の Go でビルドし、終わるまで待つ。
 	// src.GoVersion の Go がマシンにまだなければ、ビルドの前に Build が入れる（例: `mise install go@<版>` のあと
@@ -41,8 +47,12 @@ type ComponentSupervisor interface {
 	// Restart は止めてから、最後に成功したビルドで起動し直す。成功したビルドが一度もなければ domain.ErrNotReady を返す。
 	Restart(ctx context.Context, name domain.ComponentName) (domain.Process, error)
 	// LastBuild は、最後のビルドの状態を返す。ビルドしていなければ Phase が domain.BuildNone のものを返す。
-	// Start か Restart で起動したら、そのときの最後のビルドの StartedAfter を true にする。
 	// 知らない名前には domain.ErrNotFound を返す。
+	//
+	// Start と Restart は、起動を始めるとき、initializing の状態の変化を流す前に、最後のビルドの StartedAfter を
+	// true にする。そのため、States に流れる initializing の domain.StateChange には StartedAfter が true で載り、
+	// ビルドの失敗のあとに前のビルドで起動し直すと、全体図は initializing、running と変わる
+	// （domain.DisplayState）。Restart が先に流す shutting-down と stopped には、まだ false で載る。
 	LastBuild(ctx context.Context, name domain.ComponentName) (domain.BuildStatus, error)
 	// ResetData は、コンポーネントが保存したデータ（etcd のデータなど）を消し、次の Start で空の状態から
 	// 起動するようにする。ビルドの結果は残す。データを持たないコンポーネントでは何もしない。

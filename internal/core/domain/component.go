@@ -192,13 +192,22 @@ type BuildStatus struct {
 	StartedAfter bool
 }
 
-// DisplayState は、全体図に出す状態を返す（要件の「クラスタの状態の俯瞰の受入条件」）。
-// ビルド中なら StateBuilding、最後のビルドが失敗し、そのあとまだ起動し直していなければ StateFailed、
-// それ以外はプロセスの状態をそのまま返す。
+// DisplayState は、全体図に出す状態を返す（要件の「クラスタの状態の俯瞰の受入条件」）。次の順に決める。
+//
+//  1. ビルド中なら StateBuilding。
+//  2. プロセスが止まりつつあれば StateShuttingDown。ビルドの失敗より先に返す。要件は、全体図で
+//     シャットダウン中に変わる様子を表示することを求めており、ビルドの失敗のあとに前のビルドで起動し直すときも
+//     （Restart、Cluster の Stop）、プロセスを止めていることを示すためである。止めている短いあいだだけなので、
+//     失敗の表示は次の StateStopped で戻る。
+//  3. 最後のビルドが失敗し、そのあとまだ起動し直していなければ（StartedAfter が false）StateFailed。
+//     止まったコンポーネント（StateStopped）でも、最後のビルドが失敗していれば StateFailed になる。
+//  4. それ以外はプロセスの状態をそのまま返す。
 func DisplayState(state ComponentState, build BuildStatus) ComponentState {
 	switch {
 	case build.Phase == BuildRunning:
 		return StateBuilding
+	case state == StateShuttingDown:
+		return StateShuttingDown
 	case build.Phase == BuildFailed && !build.StartedAfter:
 		return StateFailed
 	default:

@@ -183,7 +183,7 @@ func TestToolInstallCommand(t *testing.T) {
 }
 
 func TestProvisionDefinitionValidate(t *testing.T) {
-	backend := domain.BackendSpec{Start: domain.Command{Args: []string{"kaidoku-dev", "serve"}}, Port: 8080}
+	backend := domain.BackendSpec{Start: domain.Command{Args: []string{"mise", "exec", "--", "kaidoku-dev", "serve"}}, Port: 8080}
 	goTool := domain.Tool{Name: "go", Version: "1.26.2"}
 	dlv := domain.Tool{Name: "go:github.com/go-delve/delve/cmd/dlv", Version: "1.25.2"}
 	etcd := domain.Tool{Name: "aqua:etcd-io/etcd", Version: "v3.6.5"}
@@ -209,6 +209,24 @@ func TestProvisionDefinitionValidate(t *testing.T) {
 	if err := (domain.ProvisionDefinition{Tools: []domain.Tool{goTool}}).Validate(); err == nil {
 		t.Error("Validate accepted a definition without a backend")
 	}
+	// バックエンドは `mise exec --` 越しに起動し、全体の設定の版を PATH に載せる。
+	starts := []struct {
+		args []string
+		ok   bool
+	}{
+		{[]string{"mise", "exec", "--", "kaidoku-dev", "serve"}, true},
+		{[]string{"mise", "exec", "--cd", "/srv", "--", "kaidoku-dev", "serve"}, true},
+		{[]string{"kaidoku-dev", "serve"}, false},
+		{[]string{"mise", "exec", "kaidoku-dev"}, false},
+		{[]string{"mise", "exec", "--"}, false},
+		{[]string{"mise", "run", "--", "kaidoku-dev"}, false},
+	}
+	for _, c := range starts {
+		def := domain.ProvisionDefinition{Tools: []domain.Tool{goTool}, Backend: domain.BackendSpec{Start: domain.Command{Args: c.args}, Port: 8080}}
+		if err := def.Validate(); (err == nil) != c.ok {
+			t.Errorf("Validate with start %q = %v, want ok=%v", c.args, err, c.ok)
+		}
+	}
 }
 
 func TestDisplayState(t *testing.T) {
@@ -230,7 +248,11 @@ func TestDisplayState(t *testing.T) {
 		{"initializing", domain.StateInitializing, succeeded, domain.StateInitializing},
 		{"build of a running component failed", domain.StateRunning, failed, domain.StateFailed},
 		{"build of a stopped component failed", domain.StateFailed, failed, domain.StateFailed},
+		{"shutting down after the failure", domain.StateShuttingDown, failed, domain.StateShuttingDown},
+		{"stopped after the failure", domain.StateStopped, failed, domain.StateFailed},
+		{"initializing with the previous build after the failure", domain.StateInitializing, restartedAfterFailure, domain.StateInitializing},
 		{"restarted with the previous build after the failure", domain.StateRunning, restartedAfterFailure, domain.StateRunning},
+		{"building while shutting down", domain.StateShuttingDown, building, domain.StateBuilding},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

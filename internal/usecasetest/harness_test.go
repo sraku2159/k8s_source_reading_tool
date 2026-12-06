@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -350,6 +351,37 @@ func (h *harness) lastDisplayed() map[string]string {
 		last[e.Component] = e.State
 	}
 	return last
+}
+
+// shownAs は、UI に配信した name の全体図の状態を、続けて同じものをまとめて、配信した順に返す。
+func (h *harness) shownAs(name domain.ComponentName) []string {
+	var shown []string
+	for _, e := range h.componentStates() {
+		if e.Component == string(name) && (len(shown) == 0 || shown[len(shown)-1] != e.State) {
+			shown = append(shown, e.State)
+		}
+	}
+	return shown
+}
+
+// waitShown は、UI に配信した name の全体図の状態の並び（shownAs）が want になるまで待つ。
+func (h *harness) waitShown(name domain.ComponentName, want ...domain.ComponentState) {
+	h.t.Helper()
+	w := make([]string, len(want))
+	for i, s := range want {
+		w[i] = string(s)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		got := h.shownAs(name)
+		if slices.Equal(got, w) {
+			return
+		}
+		if len(got) > len(w) || time.Now().After(deadline) {
+			h.t.Fatalf("%q was shown as %v, want %v", name, got, w)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // waitDisplayed は、UI に配信した全体図の状態の、コンポーネントごとの最後のものが want になるまで待つ。

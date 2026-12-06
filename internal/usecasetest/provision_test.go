@@ -26,7 +26,8 @@ func provisionDefinition() domain.ProvisionDefinition {
 			{Name: "go:github.com/go-delve/delve/cmd/dlv", Version: "1.25.2"},
 		},
 		Backend: domain.BackendSpec{
-			Start: domain.Command{Args: []string{"kaidoku-dev", "serve", "--detach"}},
+			// mise exec 越しに起動し、Tools で入れた版をバックエンドとその子プロセスの PATH に載せる。
+			Start: domain.Command{Args: []string{"mise", "exec", "--", "kaidoku-dev", "serve", "--detach"}},
 			Port:  backendPort,
 		},
 		Source: domain.SourceSpec{Location: upstream, Ref: "v1.36.0"},

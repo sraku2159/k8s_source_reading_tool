@@ -17,7 +17,7 @@
 - 要件の「[クラスタの起動と設定](../requirements.md#クラスタの起動と設定)」は次のものを求める。
   - 参照先（リポジトリ、ブランチ、タグ、コミット）を変えて起動する。
   - 手元のソースコードを書き換えたときも、同じようにビルドし直して動かす。
-  - 実行環境を選ぶと、1つの定義から自動で用意する。用意する内容には、Go や etcd やデバッガなどのツールの導入を含む。
+  - 実行環境を選ぶと、1つの定義から自動で用意する。用意する内容には、環境の作成、Go や etcd やデバッガなどのツールの導入、ソースコードの取得を含む。
   - 実行環境を偽の実装に差し替えて、環境の用意とクラスタの起動の手順をテストする。
 - 要件の「[クラスタの状態の俯瞰の受入条件](../requirements.md#クラスタの状態の俯瞰の受入条件)」は次のものを求める。
   - 全体図で、各コンポーネントの状態が、ビルド中、初期化中、起動中、シャットダウン中と変わる様子をリアルタイムで表示する。
@@ -32,7 +32,8 @@
   - 行の後ろに `//` のコメントを書ける。
 - mise のコマンドの振る舞い
   - `mise install` は指定した版を入れるだけで、設定は変えない（[mise install](https://mise.jdx.dev/cli/install.html)）。入れただけでは、PATH には載らない。
-  - `mise use --global` は、版を入れたうえで全体の設定に書く。どのディレクトリからでもその版を使える（[mise use](https://mise.jdx.dev/cli/use.html)）。
+  - `mise use --global` は、版を入れたうえで全体の設定に書く（[mise use](https://mise.jdx.dev/cli/use.html)）。どのディレクトリからでもその版を使えるのは、mise がツールを PATH に載せているときに限る。
+  - mise がツールを PATH に載せる方法は、`mise activate`、shims のディレクトリを PATH に入れること、`mise exec` のどれかである（[Shims](https://mise.jdx.dev/dev-tools/shims.html)）。設定に書くだけでは PATH に載らない。この記録では、バックエンドを `mise exec --` 越しに起動して（`BackendSpec.Start`、`ProvisionDefinition.Validate` が確かめる）、バックエンドとその子プロセス（ComponentSupervisor が起動する etcd、Delve）が全体の設定の版を PATH で使えるようにする。
   - `mise exec <ツール>@<版> -- <コマンド>` は、足りない版を先に入れてから実行する（[mise exec](https://mise.jdx.dev/cli/exec.html)）。
   - go バックエンドのツール（`go:github.com/go-delve/delve/cmd/dlv` など）は、`go install` でビルドして入れる。そのとき、設定にある Go を使う（[Go Backend](https://mise.jdx.dev/dev-tools/backends/go.html)）。そのため、Delve を入れる前に Go を入れる必要がある。
 
@@ -95,7 +96,9 @@
   - 作業ツリーの指定（`SourceSpec.WorkingTree`）では、取り出さずに作業ツリーをそのまま `BuildSource.Dir` にする。
     - 解決したコミットは作業ツリーの HEAD とし、コミットしていない変更があれば `Dirty` を立てる。
     - `Rebuild` は解決し直してからビルドするので、手元の変更がビルドに入る。
-- 要件を満たすか: 参照先の変更は `Cluster.Start` だけで済む。手元のソースコードの書き換えも、そのままビルドに入る。
+- 要件を満たすか:
+  - 参照先の変更は `Cluster.Start` だけで済む。手元のソースコードの書き換えも、そのままビルドに入る。
+  - 要件の「用意する内容（… ソースコードの取得）は1つの定義にまとめ」と、受入条件の「ツールの導入とソースコードの取得が済んだうえでクラスタが起動する」は、次の形で満たす。定義には、取り出す参照先として `ProvisionDefinition.Source` が残る。マシンの中のバックエンドは、その参照先で `Cluster.Start` を呼び、`Cluster.Start` がビルドと起動の前に SourceRepository で取り出す。取得を行う場所は Mac の側からマシンの中へ移るが、1つの定義から、利用者の手を介さずに取り出す点は変わらない。
 - 実装と保守の手間: SourceRepository の実装が、取り出し済みのディレクトリと作業ツリーを扱う。契約テストで確かめる。
 
 ### Go の導入と版
@@ -178,7 +181,7 @@ Go は2つの用途で使う。1つは、Delve など go バックエンドの�
 - 5の「`Environment` の役割は、マシンの用意、ツールの導入、ソースコードの取得、バックエンドの起動、UI のポートを Mac から開けるようにすることになる」から「ソースコードの取得」を外す。ソースコードの取得は、マシンの中のバックエンドが `SourceRepository` で行う。
 - 3の全体を、次の文に置き換える。
 
-  > 3. 開発と CI のツールの版は [mise](https://mise.jdx.dev/) でそろえる。リポジトリの直下の `mise.toml` に Go と Node.js の版を書き、CI でも同じファイルから入れる。実行環境のマシンでも mise を使い、Go を2つの用途で入れる。ツールの導入に使う Go は、実行環境の用意の定義に Delve など go バックエンドのツールより前に書き、ほかのツールと同じく `mise use --global` で入れる。Kubernetes のビルドに使う Go は、参照先の `.go-version`（なければ `go.mod` の `go` と `toolchain` の行のうち新しい版）に合わせ、ComponentSupervisor がビルドの前に `mise install go@<版>` で入れて、`mise exec go@<版>` でビルドする。
+  > 3. 開発と CI のツールの版は [mise](https://mise.jdx.dev/) でそろえる。リポジトリの直下の `mise.toml` に Go と Node.js の版を書き、CI でも同じファイルから入れる。実行環境のマシンでも mise を使い、Go を2つの用途で入れる。ツールの導入に使う Go は、実行環境の用意の定義に Delve など go バックエンドのツールより前に書き、ほかのツールと同じく `mise use --global` で入れる。バックエンドは `mise exec --` 越しに起動し、バックエンドとその子プロセスは、こうして入れた版を PATH で使う。Kubernetes のビルドに使う Go は、参照先の `.go-version`（なければ `go.mod` の `go` と `toolchain` の行のうち新しい版）に合わせ、ComponentSupervisor がビルドの前に `mise install go@<版>` で入れて、`mise exec go@<版>` でビルドする。
 
 ## 決めたこと
 

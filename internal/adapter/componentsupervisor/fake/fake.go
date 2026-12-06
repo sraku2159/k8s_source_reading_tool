@@ -179,11 +179,12 @@ func (s *Supervisor) start(name domain.ComponentName) (domain.Process, error) {
 	if c.state == domain.StateRunning {
 		return s.process(c), nil
 	}
+	// initializing を流す前に立てる（port の LastBuild の doc）。
+	c.build.StartedAfter = true
 	s.setState(c, domain.StateInitializing, "")
 	s.nextPID++
 	c.pid = s.nextPID
 	c.loaded = cloneSettings(c.settings)
-	c.build.StartedAfter = true
 	s.log(c, domain.LogRun, "started with "+formatFlags(c.loaded.Flags))
 	s.setState(c, domain.StateRunning, "")
 	return s.process(c), nil
