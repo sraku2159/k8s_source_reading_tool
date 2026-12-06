@@ -1,0 +1,158 @@
+{
+  "index": 0,
+  "items": 21,
+  "chars": 3998,
+  "inputSHA256": "db9bc27e6a5fe04423ba2f68eaae850e8ffe4ad2038eddaf1005fdc60a091017",
+  "attempts": 1,
+  "wallMs": 26080,
+  "result": {
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 25504,
+    "duration_api_ms": 25193,
+    "num_turns": 2,
+    "total_cost_usd": 0.06260049999999999,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 4646,
+      "cache_read_input_tokens": 525,
+      "output_tokens": 4396,
+      "output_tokens_details": {
+        "thinking_tokens": 2084
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 4646,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 4396,
+          "cache_read_input_tokens": 525,
+          "cache_creation_input_tokens": 4646,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 4646
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-sonnet-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 4396,
+        "cacheReadInputTokens": 525,
+        "cacheCreationInputTokens": 4646,
+        "webSearchRequests": 0,
+        "costUSD": 0.06260049999999999,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 2084,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 4646,
+        "canonicalModel": "claude-sonnet-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "structured_output": {
+      "translations": [
+        {
+          "id": "ae3b665da0eb",
+          "ja": "このMasterの外部公開用URL(例: Swagger API ドキュメントや OpenID Discovery)を生成するときに使用するホスト名です。"
+        },
+        {
+          "id": "c444e7e5f9e2",
+          "ja": "アグリゲーターは、リダイレクトレスポンスをクライアントへ転送することを拒否します。"
+        },
+        {
+          "id": "d4ecd65100b0",
+          "ja": "アグリゲーターがリクエストをクラスターのIPではなく、エンドポイントのIPにルーティングするようにします。"
+        },
+        {
+          "id": "46e81c678f7e",
+          "ja": "エンドポイントリコンサイラー(master-count、lease、none)を使用します。master-count は非推奨であり、将来のバージョンで削除されます。"
+        },
+        {
+          "id": "d26002dcc5a1",
+          "ja": "0以外の場合、Kubernetes Master サービス(apiserver が作成・管理します)は NodePort タイプとなり、この値をポート番号として使用します。0の場合、Kubernetes Master サービスは ClusterIP タイプになります。"
+        },
+        {
+          "id": "f0fc4dda5bfb",
+          "ja": "リクエスト中に外部を呼び出す必要がある場合に、アグリゲーターまたは kube-apiserver の身元を証明するために使用するクライアント証明書です。これには、ユーザーの api-server へのリクエストのプロキシや、Webhook アドミッションプラグインの呼び出しが含まれます。この証明書には、--requestheader-client-ca-file フラグで指定した CA による署名が含まれていることが想定されています。その CA は、kube-system Namespace の 'extension-apiserver-authentication' ConfigMap で公開されています。kube-aggregator からの呼び出しを受けるコンポーネントは、その CA を使用して、相互 TLS 検証の自身側の処理を行う必要があります。"
+        },
+        {
+          "id": "9a16616c9c19",
+          "ja": "リクエスト中に外部を呼び出す必要がある場合に、アグリゲーターまたは kube-apiserver の身元を証明するために使用するクライアント証明書の秘密鍵です。これには、ユーザーの api-server へのリクエストのプロキシや、Webhook アドミッションプラグインの呼び出しが含まれます。"
+        },
+        {
+          "id": "8845c1237244",
+          "ja": "外部 JWT 署名者がリッスンしているソケットへのパスです。このフラグは --service-account-signing-key-file および --service-account-key-file と同時に指定できません。フィーチャーゲート(ExternalServiceAccountTokenSigner)を有効にする必要があります。"
+        },
+        {
+          "id": "17dec46baa62",
+          "ja": "リーダーを降りる前に、現在リーダーを務めている Master がリーダーシップスロットの更新を試みる間隔です。リース期間より短くする必要があります。リーダー選出が有効な場合にのみ適用されます。"
+        },
+        {
+          "id": "a7e14206fc44",
+          "ja": "ボリュームのアタッチ・デタッチ間のリコンサイラーの同期待機時間です。この期間は1秒より大きくする必要があります。デフォルトからこの値を増やすと、ボリュームと Pod の不一致が生じる可能性があります。"
+        },
+        {
+          "id": "b2e5f389d4bd",
+          "ja": "ボリュームのアタッチ・デタッチのリコンサイラーによる同期を無効にします。これを無効にすると、ボリュームと Pod の不一致が生じる可能性があります。慎重に使用してください。"
+        },
+        {
+          "id": "5ce23f5fc4a1",
+          "ja": "kubernetes.io/kube-apiserver-client 署名者の証明書を発行するために使用する、PEM エンコードされた X509 CA 証明書を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+        },
+        {
+          "id": "8b93464645e4",
+          "ja": "kubernetes.io/kube-apiserver-client 署名者の証明書に署名するために使用する、PEM エンコードされた RSA または ECDSA の秘密鍵を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+        },
+        {
+          "id": "a9c53859a64f",
+          "ja": "kubernetes.io/kube-apiserver-client-kubelet 署名者の証明書を発行するために使用する、PEM エンコードされた X509 CA 証明書を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+        },
+        {
+          "id": "3b5d63d5c893",
+          "ja": "kubernetes.io/kube-apiserver-client-kubelet 署名者の証明書に署名するために使用する、PEM エンコードされた RSA または ECDSA の秘密鍵を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+        },
+        {
+          "id": "092103452a0f",
+          "ja": "kubernetes.io/kubelet-serving 署名者の証明書を発行するために使用する、PEM エンコードされた X509 CA 証明書を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+        },
+        {
+          "id": "41c9117c9260",
+          "ja": "kubernetes.io/kubelet-serving 署名者の証明書に署名するために使用する、PEM エンコードされた RSA または ECDSA の秘密鍵を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+        },
+        {
+          "id": "f5acad9908d6",
+          "ja": "kubernetes.io/legacy-unknown 署名者の証明書を発行するために使用する、PEM エンコードされた X509 CA 証明書を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+        },
+        {
+          "id": "b79e7099a00d",
+          "ja": "kubernetes.io/legacy-unknown 署名者の証明書に署名するために使用する、PEM エンコードされた RSA または ECDSA の秘密鍵を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+        },
+        {
+          "id": "69a635844926",
+          "ja": "認可情報と Master の場所の情報を含む kubeconfig ファイルへのパスです(Master の場所は Master フラグで上書きできます)。"
+        },
+        {
+          "id": "d579be022ee3",
+          "ja": "DEPRECATED: 認可情報と Master の場所の情報を含む kubeconfig ファイルへのパスです。--config で設定ファイルを指定した場合、このパラメーターは無視されます。"
+        }
+      ]
+    },
+    "result": "{\"translations\":[{\"id\":\"ae3b665da0eb\",\"ja\":\"このMasterの外部公開用URL(例: Swagger API ドキュメントや OpenID Discovery)を生成するときに使用するホスト名です。\"},{\"id\":\"c444e7e5f9e2\",\"ja\":\"アグリゲーターは、リダイレクトレスポンスをクライアントへ転送することを拒否します。\"},{\"id\":\"d4ecd65100b0\",\"ja\":\"アグリゲーターがリクエストをクラスターのIPではなく、エンドポイントのIPにルーティングするようにします。\"},{\"id\":\"46e81c678f7e\",\"ja\":\"エンドポイントリコンサイラー(master-count、lease、none)を使用します。master-count は非推奨であり、将来のバージョンで削除されます。\"},{\"id\":\"d26002dcc5a1\",\"ja\":\"0以外の場合、Kubernetes Master サービス(apiserver が作成・管理します)は NodePort タイプとなり、この値をポート番号として使用…",
+    "maxRSSBytes": 247365632
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "method": "claude -p --model sonnet",
+  "units": 21,
+  "translated": 21,
+  "notReturned": 0,
+  "okItems": 17,
+  "itemsWithMissingTokens": 0,
+  "missingTokens": 0,
+  "itemsWithMissingTerms": 4,
+  "itemsWithVariants": 0,
+  "itemsWithLineMismatch": 0,
+  "itemsWithNoJapanese": 0,
+  "tokensInSource": 67,
+  "results": [
+    {
+      "id": "46e81c678f7e",
+      "missingTerms": [
+        "(?i)\\bmaster\\b"
+      ]
+    },
+    {
+      "id": "d26002dcc5a1",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "f0fc4dda5bfb",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ]
+    },
+    {
+      "id": "9a16616c9c19",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ]
+    }
+  ],
+  "mixedWords": [
+    {
+      "word": "lease",
+      "kept": [
+        "46e81c678f7e"
+      ],
+      "translated": [
+        "17dec46baa62"
+      ]
+    }
+  ]
+}

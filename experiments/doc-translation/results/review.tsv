@@ -80,3 +80,23 @@ claude-sonnet	watch	ぶれなし	4 件とも watch
 #
 # 4. 2回目の訳（rerun20）で機械的な確かめが問題としたものの分類（訳したときの 37 語の用語集で確かめた結果）
 claude-sonnet-rerun20	85388bb277de	kube-controller-manager --concurrent-rc-syncs	誤検出	replication controllers をリソースの種類の名前 ReplicationController にした（指示文の決まり2）
+#
+# 5. 用語集を 44 語にして Sonnet で 21 件を訳し直した結果（results/claude-sonnet-glossary44/）。21 件はすべて読んだ。
+#    機械的な確かめ（eval.json）で問題とされた 4 件の分類と、軽微なもの。列: 方法	id	フラグ	判定	理由
+claude-sonnet-glossary44	46e81c678f7e	kube-apiserver --endpoint-reconciler-type	誤検出	master は値の名前 master-count の中の語で、英語のまま残すのが正しい
+claude-sonnet-glossary44	d26002dcc5a1	kube-apiserver --kubernetes-service-node-port	誤検出	apiserver を英語のまま残した。全件の 20 件とも英語のままでそろっており、ぶれではない（用語集の「APIサーバー」には従っていない）
+claude-sonnet-glossary44	f0fc4dda5bfb	kube-apiserver --proxy-client-cert-file	誤検出	server は api-server の中の語で、英語のまま残すのが正しい
+claude-sonnet-glossary44	9a16616c9c19	kube-apiserver --proxy-client-key-file	誤検出	server は api-server の中の語で、英語のまま残すのが正しい
+claude-sonnet-glossary44	69a635844926	kube-controller-manager --kubeconfig	軽微	「the master flag」を「Master フラグ」とした。フラグの名前は --master なので、英語の master のままがよい
+claude-sonnet-glossary44	ae3b665da0eb ほか 4 件	（括弧のある 5 件）	軽微	括弧を半角の ( で書いた。1回目の訳ではこの 5 件は全角だった。全件の訳文でも全角と半角が混ざっている
+# 差し替えた全件（merged-translations.json）での、あとから用語集に足した 7 語の訳され方（scripts/term_usage.py）。列: 方法	語	判定	内訳
+claude-sonnet-merged	signer	ぶれなし	9 件とも「署名者」
+claude-sonnet-merged	master	ぶれなし	5 件とも Master。残りの 1 件（46e81c678f7e）は master-count の中の語
+claude-sonnet-merged	reconciler	ぶれなし	3 件とも「リコンサイラー」
+claude-sonnet-merged	aggregator	ぶれなし	4 件とも「アグリゲーター」
+claude-sonnet-merged	apiserver	ぶれなし	20 件とも英語のまま（用語集の「APIサーバー」には従っていない）
+claude-sonnet-merged	job	ぶれなし	2 件とも Job
+claude-sonnet-merged	watch	ぶれなし	4 件とも watch
+# 差し替えた全件の mixedWords の候補 22 語は、英語のまま残した説明文をすべて読んだ。どれも値や書式の名前（"legacy"、resource[.group]#size、group/resource#servers）、
+# 固有の名前（Coordinated Leader Election、JSON Web Key Set、JSON Web Token、ID Token、OpenID Connect、OpenID Discovery、Horizontal Pod Autoscaler）、
+# リソースの種類（Service、Secret、Node）、値の一覧の中の語（lease、external、Batch、Node）、ヘッダーの値（Connection: close）で、ぶれではないと判定した。
