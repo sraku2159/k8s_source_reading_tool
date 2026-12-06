@@ -1,0 +1,251 @@
+package git_test
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/gitrepotest"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/git"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+const (
+	v1Main = "package main\n\nfunc main() {}\n"
+	v2Main = "package main\n\nfunc main() { run() }\n"
+	v3Main = "package main\n\nfunc main() { run(); stop() }\n"
+)
+
+// smallRepo は、3つのコミットを持つ小さなリポジトリ。feature ブランチは1つ目、v1.36.0 は2つ目、
+// v1.37.0 と main は3つ目を指す。
+type smallRepo struct {
+	*gitrepotest.Repo
+	c1, c2, c3 string
+}
+
+func newSmallRepo(t *testing.T) smallRepo {
+	t.Helper()
+	r := gitrepotest.New(t)
+	s := smallRepo{Repo: r}
+	s.c1 = r.Commit("add main", map[string]string{"cmd/main.go": v1Main})
+	r.Git("branch", "feature")
+	s.c2 = r.Commit("change main", map[string]string{"cmd/main.go": v2Main, "README.md": "hello\n"})
+	r.Git("tag", "v1.36.0")
+	s.c3 = r.Commit("change main again", map[string]string{"cmd/main.go": v3Main})
+	r.Git("tag", "-a", "-m", "release", "v1.37.0")
+	return s
+}
+
+func newFetcher(t *testing.T) *git.Fetcher {
+	t.Helper()
+	f, err := git.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestContract(t *testing.T) {
+	contract.RunSourceFetcher(t, func(t *testing.T) contract.SourceFetcherFixture {
+		r := newSmallRepo(t)
+		work := gitrepotest.New(t)
+		work.Commit("init", map[string]string{"a.txt": "a\n"})
+		return contract.SourceFetcherFixture{
+			Fetcher:      newFetcher(t),
+			Spec:         domain.SourceSpec{Location: r.Dir, Ref: "v1.36.0"},
+			MissingSpec:  domain.SourceSpec{Location: r.Dir, Ref: "v0.0.0-missing"},
+			File:         "cmd/main.go",
+			Content:      []byte(v2Main),
+			WorkTreeSpec: domain.SourceSpec{Location: work.Dir, WorkingTree: true},
+		}
+	})
+}
+
+// タグ、注釈付きタグ、ブランチ、コミットのハッシュのどれで指定しても、同じコミットに解決できる。
+func TestResolveReachesTheSameCommitByTagBranchAndHash(t *testing.T) {
+	r := newSmallRepo(t)
+	f := newFetcher(t)
+	for _, tc := range []struct{ ref, want string }{
+		{"v1.36.0", r.c2},
+		{"v1.37.0", r.c3}, // 注釈付きタグはタグのオブジェクトではなくコミットに解決する。
+		{"feature", r.c1},
+		{"main", r.c3},
+		{r.c2, r.c2},
+		{"refs/tags/v1.36.0", r.c2},
+	} {
+		src, err := f.Resolve(t.Context(), domain.SourceSpec{Location: r.Dir, Ref: tc.ref})
+		if err != nil {
+			t.Fatalf("Resolve(%q): %v", tc.ref, err)
+		}
+		if src.Commit != tc.want {
+			t.Errorf("Resolve(%q) = %s, want %s", tc.ref, src.Commit, tc.want)
+		}
+		if src.RemoteURL != "https://github.com/example/small" {
+			t.Errorf("Resolve(%q).RemoteURL = %q", tc.ref, src.RemoteURL)
+		}
+	}
+}
+
+// 参照先を v1.36.0 と v1.37.0 に変えると、それぞれのコミットの中身が取り出される。
+func TestFetchDifferentTagsIntoDifferentDirectories(t *testing.T) {
+	r := newSmallRepo(t)
+	f := newFetcher(t)
+	for ref, want := range map[string]string{"v1.36.0": v2Main, "v1.37.0": v3Main} {
+		src, err := f.Resolve(t.Context(), domain.SourceSpec{Location: r.Dir, Ref: ref})
+		if err != nil {
+			t.Fatal(err)
+		}
+		dest := filepath.Join(t.TempDir(), "source", "kubernetes", src.Commit)
+		if err := f.Fetch(t.Context(), src, dest); err != nil {
+			t.Fatalf("Fetch(%s): %v", ref, err)
+		}
+		got, err := os.ReadFile(filepath.Join(dest, "cmd", "main.go"))
+		if err != nil || string(got) != want {
+			t.Errorf("Fetch(%s): main.go = %q, %v; want %q", ref, got, err, want)
+		}
+		if _, err := os.Stat(filepath.Join(dest, ".git")); err == nil {
+			t.Errorf("Fetch(%s) left a .git directory", ref)
+		}
+	}
+}
+
+// 取り出したあとにリモートが進んでも、同じ src は同じ中身を取り出す。新しい Resolve は新しいコミットになる。
+func TestResolveSeesNewCommitsAndFetchKeepsOldOnes(t *testing.T) {
+	r := newSmallRepo(t)
+	f := newFetcher(t)
+	spec := domain.SourceSpec{Location: r.Dir, Ref: "main"}
+	old, err := f.Resolve(t.Context(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c4 := r.Commit("more", map[string]string{"new.txt": "new\n"})
+	next, err := f.Resolve(t.Context(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if old.Commit != r.c3 || next.Commit != c4 {
+		t.Fatalf("commits = %s, %s; want %s, %s", old.Commit, next.Commit, r.c3, c4)
+	}
+	dest := t.TempDir()
+	if err := f.Fetch(t.Context(), old, dest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "new.txt")); err == nil {
+		t.Error("the old commit contains a file added later")
+	}
+}
+
+func TestFetchKeepsUntrackedFilesAndRestoresTrackedOnes(t *testing.T) {
+	r := newSmallRepo(t)
+	f := newFetcher(t)
+	src, err := f.Resolve(t.Context(), domain.SourceSpec{Location: r.Dir, Ref: "v1.36.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest := t.TempDir()
+	if err := f.Fetch(t.Context(), src, dest); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dest, "_output"), []byte("build"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dest, "README.md"), []byte("x"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Fetch(t.Context(), src, dest); err != nil {
+		t.Fatalf("second Fetch: %v", err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dest, "_output")); err != nil || string(b) != "build" {
+		t.Errorf("untracked file = %q, %v; want it kept", b, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dest, "README.md")); string(b) != "hello\n" {
+		t.Errorf("README.md = %q, want it restored", b)
+	}
+}
+
+// 取り出し先の中のシンボリックリンクを通って、取り出し先の外に書かない。
+func TestFetchDoesNotWriteThroughASymbolicLink(t *testing.T) {
+	r := newSmallRepo(t)
+	f := newFetcher(t)
+	src, err := f.Resolve(t.Context(), domain.SourceSpec{Location: r.Dir, Ref: "v1.36.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest, outside := t.TempDir(), t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dest, "cmd")); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Fetch(t.Context(), src, dest); !errors.Is(err, domain.ErrInvalidPath) {
+		t.Errorf("Fetch through a symbolic link: got %v, want ErrInvalidPath", err)
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Errorf("Fetch wrote %d entries outside the destination", len(entries))
+	}
+}
+
+func TestFetchRefusesAWorkingTree(t *testing.T) {
+	r := newSmallRepo(t)
+	f := newFetcher(t)
+	src, err := f.Resolve(t.Context(), domain.SourceSpec{Location: r.Dir, WorkingTree: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src.WorkTree == "" || src.Commit != r.c3 || src.Dirty {
+		t.Fatalf("working tree resolved as %+v", src)
+	}
+	if err := f.Fetch(t.Context(), src, t.TempDir()); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("Fetch of a working tree: got %v, want ErrInvalidArgument", err)
+	}
+}
+
+func TestWorkTreeDirtyWhenTrackedFileChanged(t *testing.T) {
+	r := newSmallRepo(t)
+	if err := os.WriteFile(filepath.Join(r.Dir, "README.md"), []byte("edited\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	src, err := newFetcher(t).Resolve(t.Context(), domain.SourceSpec{Location: r.Dir, WorkingTree: true})
+	if err != nil || !src.Dirty {
+		t.Errorf("Resolve = %+v, %v; want Dirty", src, err)
+	}
+}
+
+// 外から渡る参照先と Location は、git のオプションとして解釈されない。
+func TestArgumentsThatLookLikeOptionsAreRejected(t *testing.T) {
+	r := newSmallRepo(t)
+	f := newFetcher(t)
+	marker := filepath.Join(t.TempDir(), "marker")
+	for _, spec := range []domain.SourceSpec{
+		{Location: r.Dir, Ref: "--upload-pack=touch " + marker},
+		{Location: r.Dir, Ref: "-h"},
+		{Location: "--upload-pack=touch " + marker, Ref: "main"},
+		{Location: "-x", WorkingTree: true},
+		{Location: r.Dir},
+	} {
+		if _, err := f.Resolve(t.Context(), spec); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("Resolve(%+v): got %v, want ErrInvalidArgument", spec, err)
+		}
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("an option in a ref or location was run by git")
+	}
+}
+
+// ext:: など許可しないプロトコルの Location は、コマンドを動かさずに失敗する。
+func TestDisallowedProtocolDoesNotRunACommand(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "marker")
+	_, err := newFetcher(t).Resolve(t.Context(), domain.SourceSpec{Location: "ext::sh -c 'touch " + marker + "'", Ref: "main"})
+	if err == nil {
+		t.Error("Resolve of an ext:: location succeeded")
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("an ext:: location ran a command")
+	}
+}
+
+func TestNewRequiresAnAbsoluteCacheDir(t *testing.T) {
+	if _, err := git.New("relative"); !errors.Is(err, domain.ErrInvalidPath) {
+		t.Errorf("New(relative) = %v, want ErrInvalidPath", err)
+	}
+}

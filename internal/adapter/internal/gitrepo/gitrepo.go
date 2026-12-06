@@ -1,0 +1,145 @@
+// Package gitrepo は、git の CLI を使う参照先の実装（internal/adapter/sourcefetcher/git と
+// internal/adapter/sourcebrowser/git）が共有する、git の呼び出しとクローンの置き場所の決め方。
+// 2つの実装は契約の上で状態を共有しない（docs/decisions/0004-single-responsibility.md）。ここにあるのは
+// 実装の都合で同じにしているだけの部分で、公開する契約ではない。
+package gitrepo
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+
+// IsCommitHash は、s が完全な形のコミットのハッシュ（SHA-1 か SHA-256）かを返す。
+func IsCommitHash(s string) bool { return fullCommit.MatchString(s) }
+
+// CheckArg は、外部から渡る文字列を git の引数や URL に使う前に確かめる。空のもの、オプションに見える
+// （- で始まる）もの、制御文字を含むものは domain.ErrInvalidArgument を返す。
+func CheckArg(what, s string) error {
+	if s == "" {
+		return fmt.Errorf("%w: %s is empty", domain.ErrInvalidArgument, what)
+	}
+	if strings.HasPrefix(s, "-") {
+		return fmt.Errorf("%w: %s %q starts with -", domain.ErrInvalidArgument, what, s)
+	}
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("%w: %s %q has a control character", domain.ErrInvalidArgument, what, s)
+		}
+	}
+	return nil
+}
+
+// Git は、dir で git を実行して標準出力を返す。args の先頭が git のサブコマンド。対話の入力は求めず、
+// 使うプロトコルは file、http、https、ssh、git に限る（ext:: などで任意のコマンドを動かさない）。
+// 失敗したときの error は、標準エラー出力を含む。
+func Git(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	cmd := Command(ctx, dir, args...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, &Error{Args: args, Err: err, Stderr: strings.TrimSpace(stderr.String())}
+	}
+	return stdout.Bytes(), nil
+}
+
+// Command は、Git と同じ環境で git を実行する exec.Cmd を返す（出力を流して読みたいとき用）。
+func Command(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"GIT_TERMINAL_PROMPT=0",
+		"GIT_ALLOW_PROTOCOL=file:http:https:ssh:git",
+		"LC_ALL=C",
+	)
+	return cmd
+}
+
+// Error は git の失敗。
+type Error struct {
+	Args   []string
+	Err    error
+	Stderr string
+}
+
+func (e *Error) Error() string {
+	return fmt.Sprintf("git %s: %v: %s", strings.Join(e.Args, " "), e.Err, e.Stderr)
+}
+
+func (e *Error) Unwrap() error { return e.Err }
+
+// IsGitError は、err が git の失敗かを返す。
+func IsGitError(err error) bool {
+	var ge *Error
+	return errors.As(err, &ge)
+}
+
+// CachePath は、location のリポジトリのクローン（bare）を置くディレクトリを返す。
+func CachePath(cacheDir, location string) string {
+	sum := sha256.Sum256([]byte(location))
+	return filepath.Join(cacheDir, "repos", hex.EncodeToString(sum[:8])+".git")
+}
+
+// RepoDir は、src を読む git のディレクトリを返す。作業ツリーならその作業ツリー、それ以外は CachePath。
+func RepoDir(cacheDir string, src domain.ResolvedSource) string {
+	if src.WorkTree != "" {
+		return src.WorkTree
+	}
+	return CachePath(cacheDir, src.Spec.Location)
+}
+
+var scpLike = regexp.MustCompile(`^(?:[A-Za-z0-9._-]+@)?([A-Za-z0-9.-]+):([A-Za-z0-9_.~][^\s:]*)$`)
+
+// WebURL は、リモートの URL を、permalink に使う https の URL にする。ssh:// や git@host:path の形は
+// https にそろえ、末尾の .git と / を取る。https にできないもの（ローカルのパスなど）は空を返す。
+func WebURL(remote string) string {
+	remote = strings.TrimSpace(remote)
+	var host, path string
+	if i := strings.Index(remote, "://"); i > 0 {
+		switch remote[:i] {
+		case "https", "http", "ssh", "git":
+		default:
+			return ""
+		}
+		rest := remote[i+3:]
+		slash := strings.Index(rest, "/")
+		if slash < 0 {
+			return ""
+		}
+		host, path = rest[:slash], rest[slash+1:]
+		if at := strings.LastIndex(host, "@"); at >= 0 {
+			host = host[at+1:]
+		}
+		if remote[:i] == "ssh" || remote[:i] == "git" {
+			if c := strings.LastIndex(host, ":"); c >= 0 {
+				host = host[:c]
+			}
+		}
+	} else {
+		m := scpLike.FindStringSubmatch(remote)
+		if m == nil || filepath.IsAbs(remote) {
+			return ""
+		}
+		host, path = m[1], m[2]
+	}
+	path = strings.TrimSuffix(strings.Trim(path, "/"), ".git")
+	if host == "" || path == "" {
+		return ""
+	}
+	return "https://" + host + "/" + path
+}
