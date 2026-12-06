@@ -9,7 +9,7 @@ Claude Code チームのコードレビューのやり方（[How the Claude Code
 | PR の前 | 実装したセッション | 検証のコマンドをすべて通し、新しいコンテキストのサブエージェントに diff をレビューさせる。使える環境なら `/code-review` と `/security-review` も実行する | `/cycle`、`diff-reviewer` |
 | 必須のチェック | CI | PR 本文の見出しがすべて埋まっているか。言語が決まったら、ビルド、lint、型、テスト、依存の向きを足す | `pr-body.yml`、`ci.yml`（未作成） |
 | コードレビュー | Claude | PR を開いたときに1回レビューする。指摘は Important、Nit、Pre-existing に分けて重大度順に並ぶ | `claude-code-review.yml` |
-| セキュリティレビュー | Claude | バグのレビューとは別に、悪用できる問題だけを見る。サブスクリプションの OAuth トークンで動く | `security-review.yml` |
+| セキュリティレビュー | Claude | バグのレビューとは別に、悪用できる問題だけを見る。サブスクリプションの OAuth トークンで動く | `claude-code-review.yml` の security ジョブ（コードレビューのあとに走る） |
 | 再レビュー | Claude | `/re-review` のコメントで、前回から後の差分だけをレビューする。最初のレビューを含めて3ラウンドまで | `claude-re-review.yml` |
 | 承認とマージ | 人間 | 方向とスコープ、リスクの高いパス、証拠（テストの出力、スクリーンショット）を確かめてマージする | CODEOWNERS、ブランチ保護 |
 

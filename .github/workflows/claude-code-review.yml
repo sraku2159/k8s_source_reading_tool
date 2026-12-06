@@ -1,5 +1,8 @@
 # PR を開いたとき、ready にしたとき、開き直したときに、Claude がコードレビューを1回行う。
+# 続けて、セキュリティだけを見るレビューを行う（security ジョブ）。
 # 再レビューは claude-re-review.yml（PR に /re-review とコメント）で行う。
+# 公式の claude-code-security-review Action は API キー（従量課金）だけに対応しているので、
+# セキュリティレビューもサブスクリプションの OAuth トークンで動く claude-code-action で行う。
 # Team / Enterprise の Code Review（マネージド）を使う場合は、二重にならないようこのファイルを消す。
 name: Claude Code Review
 
@@ -46,3 +49,40 @@ jobs:
           claude_args: |
             --append-system-prompt-file ${{ runner.temp }}/review-rules.md
             --allowedTools "mcp__github_inline_comment__create_inline_comment"
+
+  # /code-review プラグインは Claude のコメントがすでにある PR を飛ばすので、
+  # セキュリティレビューはコードレビューが終わってから走らせる。
+  security:
+    needs: review
+    if: always() && github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            ${{ github.repository }} の PR #${{ github.event.pull_request.number }} を、セキュリティの観点だけでレビューしてください。
+
+            1. `gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files` で変更されたファイルを確かめ、変更された箇所とその前後を読む。
+            2. 次のような、悪用できる問題だけを探す: localhost 以外で待ち受ける、認証のない API、コマンドやパスへの外部入力の注入、
+               認証情報をログ・トレース・エラーメッセージに出す、認証情報のコミット、安全でない一時ファイル、
+               信頼できない YAML やトレースのファイルの読み込みで任意のコードが動く、GitHub Actions のワークフローへの外部入力の注入。
+            3. 指摘ごとに、根拠になる `ファイル:行` と、どう悪用できるかを書く。悪用の筋道を示せないものは出さない。
+               スタイル、一般的な堅牢性、セキュリティに関係しない不具合は出さない。
+            4. 指摘はインラインコメントで投稿する。最後に `gh api -X POST repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments -f body=...`
+               で、件数から書き始めるサマリーを投稿する。指摘がなければ「セキュリティの指摘なし」と書く。
+          claude_args: |
+            --max-turns 30
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Read,Grep,Glob,Bash(gh api:*)"
