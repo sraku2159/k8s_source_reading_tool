@@ -1,0 +1,61 @@
+案 b
+送信した Deployment: 11、Pod: 33、binding の POST（応答 201）: 33
+Deployment の POST の受信から3つ目の binding の POST の応答まで（順に送った5回）: 中央値 53.8 ms（57.8 ms 52.7 ms 53.8 ms 81.4 ms 42.8 ms）
+Deployment の POST の受信から3つ目の binding の POST の応答まで（同時に送った5回）: 中央値 168.7 ms（208.3 ms 168.7 ms 114.1 ms 194.1 ms 145.5 ms）
+Pod の POST の応答から binding の POST の受信まで（順に送った5回、Pod 15）: 中央値 23.3 ms、最小 15.2 ms、最大 48.6 ms
+Pod の POST の応答から binding の POST の受信まで（同時に送った5回、Pod 15）: 中央値 134.4 ms、最小 51.7 ms、最大 168.5 ms
+
+## Pod の UID で結ぶ
+tracepoint のイベント: 276、送信した Pod の UID を持たないもの: 0
+tracepoint ごとのイベント: assume=33 binderBind=33 bindingCycle=33 recvPod=33 runBindingCycle=33 schedBind=33 scheduleOnePod=37 schedulingCycle=37 schedulingFailure=4
+受信から binding の POST までがつながった Pod（順に送った5回）: 15/15
+受信から binding の POST までがつながった Pod（同時に送った5回）: 15/15
+受信から binding の POST までがつながった Pod（再試行の1回）: 3/3
+誤って関連付けたステップ（名前が Pod と違う）: 0
+関連付けられなかった binding の POST: 0
+根拠の種類ごとの関連付けの数: UID=144 UID と goroutine=99 UID と resourceVersion=33 UID（Binding の metadata.uid）=33
+前後のステップが同じ回の停止で観測された関連付け: 0
+1つの Pod あたりのステップ（tracepoint の到達かログの行）（順に送った5回）: 中央値 8、最小 8、最大 8
+1つの Pod あたりのステップ（tracepoint の到達かログの行）（同時に送った5回）: 中央値 8、最小 8、最大 8
+1つの Pod あたりのステップ（tracepoint の到達かログの行）（再試行の1回）: 中央値 11、最小 11、最大 14
+Deployment ごとのトレースの形の種類（順に送った5回）: 1
+Deployment ごとのトレースの形の種類（同時に送った5回）: 1
+Deployment ごとのトレースの形の種類（再試行の1回）: 1
+形（順に送った5回）:
+  Pod の POST > recvPod > scheduleOnePod > schedulingCycle > assume > runBindingCycle > bindingCycle > schedBind > binderBind > binding の POST
+  Pod の POST > recvPod > scheduleOnePod > schedulingCycle > assume > runBindingCycle > bindingCycle > schedBind > binderBind > binding の POST
+  Pod の POST > recvPod > scheduleOnePod > schedulingCycle > assume > runBindingCycle > bindingCycle > schedBind > binderBind > binding の POST
+形（同時に送った5回）:
+  Pod の POST > recvPod > scheduleOnePod > schedulingCycle > assume > runBindingCycle > bindingCycle > schedBind > binderBind > binding の POST
+  Pod の POST > recvPod > scheduleOnePod > schedulingCycle > assume > runBindingCycle > bindingCycle > schedBind > binderBind > binding の POST
+  Pod の POST > recvPod > scheduleOnePod > schedulingCycle > assume > runBindingCycle > bindingCycle > schedBind > binderBind > binding の POST
+tracepoint ごとの goroutine の ID の種類: assume=1 binderBind=33 bindingCycle=33 recvPod=1 runBindingCycle=33 schedBind=33 scheduleOnePod=1 schedulingCycle=1 schedulingFailure=1
+binding cycle のステップが1つの goroutine にそろった Pod: 33/33、binding cycle の goroutine の ID の種類: 33
+tracepoint ごとの goroutine を起こした go 文と最初の関数:
+  assume pkg/scheduler/scheduler.go:560 k8s.io/apimachinery/pkg/util/wait.UntilWithContext: 33
+  binderBind pkg/scheduler/schedule_one.go:147 k8s.io/kubernetes/pkg/scheduler.(*Scheduler).runBindingCycle: 33
+  bindingCycle pkg/scheduler/schedule_one.go:147 k8s.io/kubernetes/pkg/scheduler.(*Scheduler).runBindingCycle: 33
+  recvPod staging/src/k8s.io/apimachinery/pkg/util/wait/wait.go:70 k8s.io/apimachinery/pkg/util/wait.(*Group).Start.func1: 33
+  runBindingCycle pkg/scheduler/schedule_one.go:147 k8s.io/kubernetes/pkg/scheduler.(*Scheduler).runBindingCycle: 33
+  schedBind pkg/scheduler/schedule_one.go:147 k8s.io/kubernetes/pkg/scheduler.(*Scheduler).runBindingCycle: 33
+  scheduleOnePod pkg/scheduler/scheduler.go:560 k8s.io/apimachinery/pkg/util/wait.UntilWithContext: 37
+  schedulingCycle pkg/scheduler/scheduler.go:560 k8s.io/apimachinery/pkg/util/wait.UntilWithContext: 37
+  schedulingFailure pkg/scheduler/scheduler.go:560 k8s.io/apimachinery/pkg/util/wait.UntilWithContext: 4
+再試行の Pod:
+  br1-666b769d-96hjq つながった=true 観測した resourceVersion=1403,1412,1424 Attempts の最大=3 取り出しごとの置き換わり=[0 0 0]
+    Pod の POST > recvPod > scheduleOnePod > schedulingCycle > schedulingFailure > scheduleOnePod > schedulingCycle > schedulingFailure > scheduleOnePod > schedulingCycle > assume > runBindingCycle > bindingCycle > schedBind > binderBind > binding の POST
+  br1-666b769d-6mb6z つながった=true 観測した resourceVersion=1408,1419 Attempts の最大=2 取り出しごとの置き換わり=[0 0]
+    Pod の POST > recvPod > scheduleOnePod > schedulingCycle > schedulingFailure > scheduleOnePod > schedulingCycle > assume > runBindingCycle > bindingCycle > schedBind > binderBind > binding の POST
+  br1-666b769d-v8rmz つながった=true 観測した resourceVersion=1407,1417 Attempts の最大=2 取り出しごとの置き換わり=[0 0]
+    Pod の POST > recvPod > scheduleOnePod > schedulingCycle > schedulingFailure > scheduleOnePod > schedulingCycle > assume > runBindingCycle > bindingCycle > schedBind > binderBind > binding の POST
+
+例: bs1 の Pod bs1-84c6d5cb75-s7wxc（UID c849310a-20fe-4b5f-8440-c78073e81c6b）
+  Pod の POST -> 1 recvPod(g458)  UID と resourceVersion  c849310a-20fe-4b5f-8440-c78073e81c6b 1196
+  1 recvPod(g458) -> 2 scheduleOnePod(g581)  UID  c849310a-20fe-4b5f-8440-c78073e81c6b
+  2 scheduleOnePod(g581) -> 4 schedulingCycle(g581)  UID  c849310a-20fe-4b5f-8440-c78073e81c6b
+  4 schedulingCycle(g581) -> 6 assume(g581)  UID  c849310a-20fe-4b5f-8440-c78073e81c6b
+  6 assume(g581) -> 9 runBindingCycle(g1035)  UID  c849310a-20fe-4b5f-8440-c78073e81c6b
+  9 runBindingCycle(g1035) -> 11 bindingCycle(g1035)  UID と goroutine  c849310a-20fe-4b5f-8440-c78073e81c6b 1035
+  11 bindingCycle(g1035) -> 13 schedBind(g1035)  UID と goroutine  c849310a-20fe-4b5f-8440-c78073e81c6b 1035
+  13 schedBind(g1035) -> 15 binderBind(g1035)  UID と goroutine  c849310a-20fe-4b5f-8440-c78073e81c6b 1035
+  15 binderBind(g1035) -> binding の POST  UID（Binding の metadata.uid）  c849310a-20fe-4b5f-8440-c78073e81c6b

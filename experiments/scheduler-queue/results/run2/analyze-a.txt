@@ -1,0 +1,57 @@
+案 a
+送信した Deployment: 11、Pod: 33、binding の POST（応答 201）: 33
+Deployment の POST の受信から3つ目の binding の POST の応答まで（順に送った5回）: 中央値 58.1 ms（173.1 ms 34.6 ms 58.1 ms 64.4 ms 46.7 ms）
+Deployment の POST の受信から3つ目の binding の POST の応答まで（同時に送った5回）: 中央値 156.9 ms（156.4 ms 156.9 ms 182.0 ms 179.1 ms 148.8 ms）
+Pod の POST の応答から binding の POST の受信まで（順に送った5回、Pod 15）: 中央値 21.9 ms、最小 10.6 ms、最大 101.7 ms
+Pod の POST の応答から binding の POST の受信まで（同時に送った5回、Pod 15）: 中央値 99.4 ms、最小 50.0 ms、最大 116.9 ms
+
+## Pod の UID で結ぶ
+tracepoint のイベント: 181、送信した Pod の UID を持たないもの: 0
+tracepoint ごとのイベント: binderBind=33 qDone=37 qMoveToActive=33 qPop=37 qUnschedulable=4 qUpdate=4 recvPod=33
+受信から binding の POST までがつながった Pod（順に送った5回）: 15/15
+受信から binding の POST までがつながった Pod（同時に送った5回）: 15/15
+受信から binding の POST までがつながった Pod（再試行の1回）: 3/3
+誤って関連付けたステップ（名前が Pod と違う）: 0
+関連付けられなかった binding の POST: 0
+根拠の種類ごとの関連付けの数: UID=74 UID と QueuedPodInfo のポインタ=37 UID と goroutine=33 UID と resourceVersion=37 UID（Binding の metadata.uid）=33
+前後のステップが同じ回の停止で観測された関連付け: 0
+1つの Pod あたりのステップ（tracepoint の到達かログの行）（順に送った5回）: 中央値 5、最小 5、最大 5
+1つの Pod あたりのステップ（tracepoint の到達かログの行）（同時に送った5回）: 中央値 5、最小 5、最大 5
+1つの Pod あたりのステップ（tracepoint の到達かログの行）（再試行の1回）: 中央値 9、最小 9、最大 13
+Deployment ごとのトレースの形の種類（順に送った5回）: 1
+Deployment ごとのトレースの形の種類（同時に送った5回）: 1
+Deployment ごとのトレースの形の種類（再試行の1回）: 1
+形（順に送った5回）:
+  Pod の POST > recvPod > qMoveToActive > qPop > qDone > binderBind > binding の POST
+  Pod の POST > recvPod > qMoveToActive > qPop > qDone > binderBind > binding の POST
+  Pod の POST > recvPod > qMoveToActive > qPop > qDone > binderBind > binding の POST
+形（同時に送った5回）:
+  Pod の POST > recvPod > qMoveToActive > qPop > qDone > binderBind > binding の POST
+  Pod の POST > recvPod > qMoveToActive > qPop > qDone > binderBind > binding の POST
+  Pod の POST > recvPod > qMoveToActive > qPop > qDone > binderBind > binding の POST
+tracepoint ごとの goroutine の ID の種類: binderBind=33 qDone=34 qMoveToActive=1 qPop=1 qUnschedulable=1 qUpdate=1 recvPod=1
+binding cycle のステップが1つの goroutine にそろった Pod: 33/33、binding cycle の goroutine の ID の種類: 33
+tracepoint ごとの goroutine を起こした go 文と最初の関数:
+  binderBind pkg/scheduler/schedule_one.go:147 k8s.io/kubernetes/pkg/scheduler.(*Scheduler).runBindingCycle: 33
+  qDone pkg/scheduler/schedule_one.go:147 k8s.io/kubernetes/pkg/scheduler.(*Scheduler).runBindingCycle: 33
+  qDone pkg/scheduler/scheduler.go:560 k8s.io/apimachinery/pkg/util/wait.UntilWithContext: 4
+  qMoveToActive staging/src/k8s.io/apimachinery/pkg/util/wait/wait.go:70 k8s.io/apimachinery/pkg/util/wait.(*Group).Start.func1: 33
+  qPop pkg/scheduler/scheduler.go:560 k8s.io/apimachinery/pkg/util/wait.UntilWithContext: 37
+  qUnschedulable pkg/scheduler/scheduler.go:560 k8s.io/apimachinery/pkg/util/wait.UntilWithContext: 4
+  qUpdate staging/src/k8s.io/apimachinery/pkg/util/wait/wait.go:70 k8s.io/apimachinery/pkg/util/wait.(*Group).Start.func1: 4
+  recvPod staging/src/k8s.io/apimachinery/pkg/util/wait/wait.go:70 k8s.io/apimachinery/pkg/util/wait.(*Group).Start.func1: 33
+再試行の Pod:
+  ar1-77c7c5fcbc-7fl8x つながった=true 観測した resourceVersion=942,955,963 Attempts の最大=2 取り出しごとの置き換わり=[0 1 1]
+    Pod の POST > recvPod > qMoveToActive > qPop > qUnschedulable > qDone > qUpdate > qPop > qUnschedulable > qDone > qUpdate > qPop > qDone > binderBind > binding の POST
+  ar1-77c7c5fcbc-l5vds つながった=true 観測した resourceVersion=945,957 Attempts の最大=1 取り出しごとの置き換わり=[0 1]
+    Pod の POST > recvPod > qMoveToActive > qPop > qUnschedulable > qDone > qUpdate > qPop > qDone > binderBind > binding の POST
+  ar1-77c7c5fcbc-8zr68 つながった=true 観測した resourceVersion=947,959 Attempts の最大=1 取り出しごとの置き換わり=[0 1]
+    Pod の POST > recvPod > qMoveToActive > qPop > qUnschedulable > qDone > qUpdate > qPop > qDone > binderBind > binding の POST
+
+例: as1 の Pod as1-6c8c59fb46-dj9q2（UID 118d1343-09d2-4dc3-b3ec-70a7bf668b3f）
+  Pod の POST -> 1 recvPod(g458)  UID と resourceVersion  118d1343-09d2-4dc3-b3ec-70a7bf668b3f 735
+  1 recvPod(g458) -> 2 qMoveToActive(g458)  UID  118d1343-09d2-4dc3-b3ec-70a7bf668b3f
+  2 qMoveToActive(g458) -> 3 qPop(g581)  UID と QueuedPodInfo のポインタ  118d1343-09d2-4dc3-b3ec-70a7bf668b3f 115594133435728
+  3 qPop(g581) -> 8 qDone(g850)  UID  118d1343-09d2-4dc3-b3ec-70a7bf668b3f
+  8 qDone(g850) -> 10 binderBind(g850)  UID と goroutine  118d1343-09d2-4dc3-b3ec-70a7bf668b3f 850
+  10 binderBind(g850) -> binding の POST  UID（Binding の metadata.uid）  118d1343-09d2-4dc3-b3ec-70a7bf668b3f

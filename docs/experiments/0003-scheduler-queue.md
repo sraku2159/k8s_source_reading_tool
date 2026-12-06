@@ -1,8 +1,14 @@
 # 0003 kube-scheduler 独自のキューでの関連付け
 
 - 関係する Issue: #4
-- 状態: 下調べ済み（実機での試行待ち）
-- 試した環境: 未実施。予定は OrbStack の Linux マシン、Kubernetes v1.36.0（`DBG=1` でビルドした kube-scheduler）、Delve（バージョンは試すときに記録する）
+- 状態: 実機で試した（2026-12-06）
+- 試した環境:
+  - マシン: Mac の OrbStack のマシン `kaidoku-exp`（Ubuntu 26.04.1 LTS、aarch64、11 CPU、メモリ 16 GB、カーネル 7.2.12-orbstack）。Issue #2 で用意したものを使い回した。
+  - Kubernetes: v1.36.0（`ecf6decece6a6de25a57aad9ba90b6ce580f6f78`）を `DBG=1` でビルドしたバイナリ、etcd 3.6.8、Go 1.26.2。コントロールプレーンは `hack/local-up-cluster.sh -O` を `START_MODE=nokubelet,nokubeproxy`、`API_BIND_ADDR=127.0.0.1` で起動した。kube-scheduler は local-up-cluster.sh の既定のとおり leader election なし、`--v=3` で動く（[local-up-cluster.sh#L102](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L102)、[#L1120-L1121](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L1120-L1121)）。
+  - Node の模擬: Issue #2 の「Node と Lease を自前で更新する」案の selfsim（[experiments/node-sim/selfsim](../../experiments/node-sim/selfsim/main.go)）。Node は Deployment を送る前に作り、Ready になってから送った。
+  - Delve: 1.27.2（`360e7b2181d3da54115aaee4f569954bca95cfe3`。Issue #3 が `~/go/bin/dlv` に入れたもの）。
+  - v1.37.0 との比べ: v1.36.0 と v1.37.0 のタグの `pkg/scheduler` のファイルを GitHub から取り、観測する関数の宣言を比べた。v1.37.0 のバイナリは作っていない。
+  - 試したコードと手順: [experiments/scheduler-queue/](../../experiments/scheduler-queue/README.md)。結果の数は `experiments/scheduler-queue/results/` にある。
 
 要件の「[実装の前に確かめること](../requirements.md#実装の前に確かめること)」のうち、kube-scheduler 独自のキュー（SchedulingQueue）での関連付けを扱う。対象は「[データの追跡とソースコードリーディングの受入条件](../requirements.md#データの追跡とソースコードリーディングの受入条件)」の replicas: 3 の Deployment を送信する行のうち、「kube-scheduler での受信と binding の POST（3回）」の部分である。
 
@@ -79,6 +85,33 @@ binding の POST のあと、ノードが決まった Pod の更新が informer 
 - binding cycle の goroutine は `GoStatementLoc` が schedule_one.go の147行目を指すはずなので、binding cycle の goroutine であることを位置で確かめられる。`StartLoc` はコンパイラが作る包み関数を指すかもしれない（推測。実機で確かめる）。
 - `Variables` には `pInfo.PodInfo.Pod.ObjectMeta.UID` のようにフィールドをたどる式を書く。埋め込みフィールドを省いた `pInfo.Pod.UID` の形で読めるかは実機で確かめる。
 
+## 実機で試した方法
+
+4つの案に共通する方法を書く。
+
+- 追跡: `dlv attach <kube-scheduler の PID> --headless --listen=127.0.0.1:2345 --api-version=2 --accept-multiclient` で取り付け、Issue #3 の tracer（Delve の `service/rpc2` を使う JSON-RPC のクライアント）を写したもので tracepoint を置いた。tracepoint には `Goroutine: true` を付け、引数の値は `Variables` の式で読んだ。止まるたびに、止まった回の番号、goroutine の ID、goroutine の最初の関数、`go` 文の位置、式の値を JSON Lines に書いた。
+- 送信: 案ごとに、replicas: 3 の Deployment を5つ1つずつ順に送り（前の送信の3つの Pod に Node が割り当てられてから2秒待つ）、続けて5つを同時に送った。最後に Node を cordon してから1つ送り、3つの Pod が PodScheduled=False になってから uncordon した（再試行）。案ごとに、前の案の Deployment、ReplicaSet、Pod を消してから始めた。Delve を取り付けない状態（以下「追跡なし」）でも同じように送り、所要時間の基準と案D に使った。
+- 関連付けの規則（案A、案B、案C で共通）: 監査ログの Pod の POST のレスポンスの UID と resourceVersion を起点にし、引数から読んだ Pod の UID が同じステップを記録の順に並べた。前後のステップで UID のほかに一致する値（resourceVersion、QueuedPodInfo のポインタ、goroutine の ID）があれば根拠に添えた。binding の POST は、監査ログの Binding の `metadata.uid` が Pod の UID と一致し、かつ同じトレースに `DefaultBinder.Bind` のステップがあるときに結んだ（[internal/correlate](../../experiments/scheduler-queue/internal/correlate/correlate.go)）。
+- 採点: ステップが正しい Pod のものかは、引数から読んだ Pod の名前で判定した。名前は関連付けには使わず、採点にだけ使った。
+- 所要時間: 監査ログの時刻（マイクロ秒まで）で、次の2つを測った。
+  - 送信から3つ目の binding の POST まで: Deployment の POST を受けた時刻（`requestReceivedTimestamp`）から、その Deployment の Pod の binding の POST の応答を返した時刻（`stageTimestamp`）の最も遅いものまで。
+  - kube-scheduler の中の時間: Pod ごとに、kube-controller-manager の Pod の POST の応答を返した時刻から、その Pod の binding の POST を受けた時刻まで。watch の配送と kube-scheduler の処理を含み、kube-apiserver が binding の POST にかけた時間を含まない。watch は応答を返す前に届くことがあるので、追跡なしでは負の値（最小 -1.1 ms）も出た。1 ms より細かい差は読まない。
+- メモリ: kube-scheduler と Delve（`dlv`）の RSS を `ps` で測った。
+- 実験の全体（クラスタの起動から集計まで）は2回行い、値は「1回目 / 2回目」の形で書く（`results/run1`、`results/run2`）。
+
+### 下調べと実機で食い違った点
+
+- binding cycle の goroutine の最初の関数（Delve の `StartLoc`）は、コンパイラが作る包み関数ではなく `(*Scheduler).runBindingCycle` そのものだった。`go` 文の位置は schedule_one.go の147行目だった（`results/run1/analyze-b.txt` の「tracepoint ごとの goroutine を起こした go 文と最初の関数」）。`go` 文の行は v1.37.0 で141行目に移る（[v1.37.0 schedule_one.go#L141](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/schedule_one.go?plain=1#L141)）ので、binding cycle の goroutine は行ではなく最初の関数で見分けることにした。
+- `DefaultBinder.Bind` は値レシーバーの関数 `defaultbinder.DefaultBinder.Bind` で止まった（default_binder.go の51行目。2回の実験の各案で33/33）。
+- `pInfo.PodInfo.Pod.ObjectMeta.UID` のように埋め込みフィールドの名前を書く式と、`uintptr(pInfo)` でポインタの値を読む式は、すべての停止で読めた。
+- 下調べでは、Pod をスケジューリングできない状態を「Node がない状態で送る」で作る予定だった。Node は Deployment より先に用意したいので、Node を cordon して作った。
+- 再試行で resourceVersion が変わったのは、kube-scheduler 自身が `handleSchedulingFailure` で PodScheduled=False の condition を書き込んだ更新が informer で戻ってきたためである（[schedule_one.go#L1290](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/schedule_one.go?plain=1#L1290)）。この更新は unschedulablePods にいる Pod に `(*PriorityQueue).Update` で入り、次の取り出しにまとまった。
+- 再試行の Pod が activeQ を経ずに backoffQ から直接取り出されると、`moveToActiveQ` を通らずに `unlockedMovePodToInFlight` に届いた（SchedulerPopFromBackoffQ、[active_queue.go#L336](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/backend/queue/active_queue.go?plain=1#L336)）。2回目の実験の3つの再試行の Pod はすべてこれで（`qUnschedulable > qDone > qUpdate > qPop`）、1回目の実験の3つは `moveToActiveQ` を通った（`results/run*/analyze-a.txt` の「再試行の Pod」）。backoffQ に入るところは、どの案でも観測していない。
+- 最初の実行では、実験の手順の誤りで3つの問題が起きた。どれも直してから、`results/` の2回を取り直した。
+  - 前の案の Pod を残したまま次の案を始めたため、4つ目の案で selfsim の Node の Pod の上限（110、[selfsim/main.go#L79](../../experiments/node-sim/selfsim/main.go#L79)）に達し、Pod が「Too many pods」でスケジューリングできなくなった。
+  - 前の案の Pod を消すときに、ReplicaSet を残したまま Pod を強制的に消したため、ReplicaSet controller が Pod を作り直し、次の案の記録に混ざった。Deployment と ReplicaSet を orphan で先に消すようにした。
+  - 5つを同時に送るときに、送信の一覧のファイルへ5つの kubectl が同時に書き、行が混ざった。送信ごとのファイルに書いてから一覧にまとめるようにした。
+
 ## 案A: キューに出し入れする関数を観測する
 
 ### 案A の仕組み
@@ -126,11 +159,46 @@ PriorityQueue に Pod を入れる関数と取り出す関数に tracepoint を�
 
 ### 案A の結果
 
-未実施
+試した内容: [tracepoints/a.json](../../experiments/scheduler-queue/tracepoints/a.json) の7つの関数に tracepoint を置いた。上の表のとおりで、`Add` は置かず、受信は `addPodToSchedulingQueue` で観測した。
+
+結果:
+
+- 要件を満たした。2回の実験の33個の Pod（順に送った15、同時に送った15、再試行の3）のすべてで、Pod の POST から、受信、キューへの出し入れ、binding cycle、binding の POST までが1本につながった。名前が Pod と違うステップと、送信した Pod の UID を持たないイベントは、どちらも0だった（`results/run1/analyze-a.txt`、`results/run2/analyze-a.txt`）。
+- 根拠の値は、受信が「UID と resourceVersion」（kube-controller-manager の Pod の POST のレスポンスと一致）、取り出しが「UID と QueuedPodInfo のポインタ」（入れたときの `uintptr(pInfo)` と一致）、binding cycle の中が「UID と goroutine」、binding の POST が「UID（Binding の metadata.uid）」だった。1つ目の送信の例は次のとおり（`results/run2/analyze-a.txt`。左の数字はイベントの番号、g の後ろは goroutine の ID。ほかの Pod のイベントが間に入るので番号は飛ぶ）。
+
+  ```text
+  Pod の POST -> 1 recvPod(g458)                UID と resourceVersion           118d1343-09d2-4dc3-b3ec-70a7bf668b3f 735
+  1 recvPod(g458) -> 2 qMoveToActive(g458)      UID                              118d1343-09d2-4dc3-b3ec-70a7bf668b3f
+  2 qMoveToActive(g458) -> 3 qPop(g581)         UID と QueuedPodInfo のポインタ  118d1343-09d2-4dc3-b3ec-70a7bf668b3f 115594133435728
+  3 qPop(g581) -> 8 qDone(g850)                 UID                              118d1343-09d2-4dc3-b3ec-70a7bf668b3f
+  8 qDone(g850) -> 10 binderBind(g850)          UID と goroutine                 118d1343-09d2-4dc3-b3ec-70a7bf668b3f 850
+  10 binderBind(g850) -> binding の POST        UID（Binding の metadata.uid）   118d1343-09d2-4dc3-b3ec-70a7bf668b3f
+  ```
+
+- 名前だけを変えた5回の送信は、順に送ったときも同時に送ったときも、それぞれ1種類の形（`Pod の POST > recvPod > qMoveToActive > qPop > qDone > binderBind > binding の POST` が3つ）になった。
+- 再試行では、同じ UID のまま resourceVersion が1〜2回変わり、`Attempts` が増えても1本につながった（6つの Pod のすべてで）。取り出しごとに、キューにいる間の更新（`qUpdate`）が1つずつまとまったことを数えられた（`results/run*/analyze-a.txt` の「再試行の Pod」の「取り出しごとの置き換わり=[0 1]」など）。
+- scheduling cycle の中（ノードの選択と assume）はステップに並ばない。`qPop` と `qDone` の間がそれにあたる。
+- v1.37.0 では、7つの関数のうち3つが変わる（[v1.37.0 で観測する関数](#v1370-で観測する関数)）。
 
 ### 案A で計測した値
 
-未実施
+| 値 | 1回目 / 2回目 |
+| --- | --- |
+| 受信から binding の POST までがつながった Pod | 33/33 / 33/33 |
+| 誤って関連付けたステップ、送信した Pod の UID を持たないイベント | 0、0 / 0、0 |
+| 1つの Pod あたりの tracepoint の到達回数（順、同時） | 5 / 5（すべての Pod で同じ） |
+| 1つの Pod あたりの tracepoint の到達回数（再試行） | 10 / 9〜13 |
+| Deployment ごとのトレースの形の種類（順の5回、同時の5回） | 1、1 / 1、1 |
+| tracepoint を置くのにかかった時間 | 0.49 秒 / 0.66 秒 |
+| Delve を取り付けていたあいだに止まった回数と、記録したイベントの数 | 148回、180 / 143回、181 |
+| kube-scheduler の中の時間の中央値（順に送った15の Pod） | 23.5 ms / 21.9 ms（追跡なしは 1.7 ms / 1.1 ms） |
+| kube-scheduler の中の時間の中央値（同時に送った15の Pod） | 175.1 ms / 99.4 ms（追跡なしは 19.4 ms / 5.3 ms） |
+| 送信から3つ目の binding の POST までの中央値（順の5回） | 54.9 ms / 58.1 ms（追跡なしは 31.1 ms / 36.0 ms） |
+| 送信から3つ目の binding の POST までの中央値（同時の5回） | 269.9 ms / 156.9 ms（追跡なしは 851.0 ms / 51.5 ms） |
+| Delve（`dlv`）の RSS | 393 MiB / 353 MiB |
+| kube-scheduler の RSS（取り付ける前 → 送信のあと） | 76.8 → 78.2 MiB / 77.4 → 78.6 MiB |
+
+値は `results/run1/`、`results/run2/` の `analyze-a.txt`、`analyze-none.txt`、`metrics-a.txt`、`metrics-none.txt` から読んだ。追跡なしの1回目の同時に送ったときの 851.0 ms は、kube-apiserver が binding の POST の応答に約 340 ms かかったためで（コミットしていない監査ログで、`noneb1` の binding の POST の受信が 11.907 秒、応答が 12.249 秒）、kube-scheduler の中の時間（19.4 ms）には表れていない。kube-scheduler の RSS は、追跡なしでも同じ程度（74.1 → 76.7 MiB / 72.8 → 77.0 MiB）増えたので、Delve による増え方は測れる大きさではなかった。
 
 ## 案B: スケジューリングの各段階の関数を観測する
 
@@ -176,19 +244,158 @@ scheduling cycle と binding cycle の各段階の関数に tracepoint を置く
 
 ### 案B の結果
 
-未実施
+試した内容: [tracepoints/b.json](../../experiments/scheduler-queue/tracepoints/b.json) の9つの関数に tracepoint を置いた。
+
+結果:
+
+- 要件を満たした。2回の実験の33個の Pod のすべてで、受信から binding の POST までが1本につながった。名前が Pod と違うステップと、送信した Pod の UID を持たないイベントは、どちらも0だった（`results/run*/analyze-b.txt`）。
+- 根拠の値は、受信が「UID と resourceVersion」、ScheduleOne の goroutine の中（`scheduleOnePod`、`schedulingCycle`、`assume`）と binding cycle の goroutine への移り（`assume` → `runBindingCycle`）が「UID」、binding cycle の中（`runBindingCycle` → `bindingCycle` → `bind` → `DefaultBinder.Bind`）が「UID と goroutine」、binding の POST が「UID（Binding の metadata.uid）」だった。
+- binding cycle の goroutine は Pod ごとに別で（goroutine の ID は33種類）、どの Pod でも binding cycle のステップが1つの goroutine にそろった（33/33）。同時に送った15の Pod の binding cycle が並行に動いても、ほかの Pod のステップは混ざらなかった。binding cycle の goroutine の `runtime.curg.parentGoid` は、すべて ScheduleOne の goroutine の ID と一致した（2回の実験の132/132。`results/run*/events-b.jsonl.gz` から数えた）。
+- ScheduleOne の goroutine、informer のハンドラの goroutine は、どちらも全 Pod で1つだった（`analyze-b.txt` の「tracepoint ごとの goroutine の ID の種類」で `scheduleOnePod=1`、`recvPod=1`）。goroutine の ID では Pod を区別できず、UID が要る。
+- 名前だけを変えた5回の送信は、順に送ったときも同時に送ったときも、それぞれ1種類の形（`Pod の POST > recvPod > scheduleOnePod > schedulingCycle > assume > runBindingCycle > bindingCycle > schedBind > binderBind > binding の POST`）になった。2つ目以降の Pod でも並びは1つ目と同じだった。OpportunisticBatching で `schedulePod` の中が変わっても、それより外側の関数の並びは変わらなかった。
+- 再試行では、`schedulingFailure` を挟んで `scheduleOnePod` が2〜3回並び、1本につながった。キューにいる間の更新は観測していないので、取り出しにまとまった更新の数は分からない（「取り出しごとの置き換わり=[0 0]」）。
+- v1.37.0 では、9つの関数のどれも、名前と引数が変わらない（[v1.37.0 で観測する関数](#v1370-で観測する関数)）。
 
 ### 案B で計測した値
 
-未実施
+| 値 | 1回目 / 2回目 |
+| --- | --- |
+| 受信から binding の POST までがつながった Pod | 33/33 / 33/33 |
+| 誤って関連付けたステップ、送信した Pod の UID を持たないイベント | 0、0 / 0、0 |
+| 1つの Pod あたりの tracepoint の到達回数（順、同時） | 8 / 8（すべての Pod で同じ） |
+| 1つの Pod あたりの tracepoint の到達回数（再試行） | 11〜14 / 11〜14 |
+| Deployment ごとのトレースの形の種類（順の5回、同時の5回） | 1、1 / 1、1 |
+| binding cycle のステップが1つの goroutine にそろった Pod | 33/33 / 33/33 |
+| tracepoint を置くのにかかった時間 | 0.52 秒 / 0.68 秒 |
+| Delve を取り付けていたあいだに止まった回数と、記録したイベントの数 | 197回、276 / 196回、276 |
+| kube-scheduler の中の時間の中央値（順に送った15の Pod） | 25.7 ms / 23.3 ms（追跡なしは 1.7 ms / 1.1 ms） |
+| kube-scheduler の中の時間の中央値（同時に送った15の Pod） | 85.6 ms / 134.4 ms（追跡なしは 19.4 ms / 5.3 ms） |
+| 送信から3つ目の binding の POST までの中央値（順の5回） | 57.4 ms / 53.8 ms（追跡なしは 31.1 ms / 36.0 ms） |
+| 送信から3つ目の binding の POST までの中央値（同時の5回） | 115.6 ms / 168.7 ms（追跡なしは 851.0 ms / 51.5 ms） |
+| Delve（`dlv`）の RSS | 405 MiB / 397 MiB |
+| kube-scheduler の RSS（取り付ける前 → 送信のあと） | 78.9 → 79.4 MiB / 78.9 → 79.6 MiB |
+
+値は `results/run1/`、`results/run2/` の `analyze-b.txt`、`metrics-b.txt`、`analyze-none.txt` から読んだ。
+
+## 案C: 案B にキューに入れる関数を足す
+
+### 案C の仕組み
+
+下調べの「選んだ案と理由」で第一候補にした組み合わせを試した。案B の9つの関数に、案A の `moveToActiveQ`、`Update`、`AddUnschedulableIfNotPresent` を足す（[tracepoints/c.json](../../experiments/scheduler-queue/tracepoints/c.json)。12の関数）。関連付けの規則は案A、案B と同じである。キューの中の動き（activeQ に入った、unschedulablePods に戻った、キューにいる間に中身が置き換わった）を、スケジューリングの各段階と同じトレースに並べられるかを確かめる。
+
+### 案C の結果
+
+- 要件を満たした。2回の実験の33個の Pod のすべてで1本につながり、誤って関連付けたステップと、送信した Pod の UID を持たないイベントは0だった（`results/run*/analyze-c.txt`）。binding cycle のステップは33/33で1つの goroutine にそろった。
+- 名前だけを変えた5回の送信は、それぞれ1種類の形（案B の形の `recvPod` の後ろに `qMoveToActive` が入ったもの）になった。
+- 再試行では、`schedulingFailure > qUnschedulable > qUpdate > scheduleOnePod` の並びで、unschedulablePods に戻ったことと、戻っている間の更新が次の取り出しにまとまったこと（「取り出しごとの置き換わり=[0 1 1]」など）を、スケジューリングの段階と同じトレースに並べられた。
+- v1.37.0 では、12の関数のうち2つ（`moveToActiveQ`、`AddUnschedulableIfNotPresent`）が変わる。
+
+### 案C で計測した値
+
+| 値 | 1回目 / 2回目 |
+| --- | --- |
+| 受信から binding の POST までがつながった Pod | 33/33 / 33/33 |
+| 誤って関連付けたステップ、送信した Pod の UID を持たないイベント | 0、0 / 0、0 |
+| 1つの Pod あたりの tracepoint の到達回数（順、同時） | 9 / 9（すべての Pod で同じ） |
+| 1つの Pod あたりの tracepoint の到達回数（再試行） | 14〜19 / 14 |
+| Deployment ごとのトレースの形の種類（順の5回、同時の5回） | 1、1 / 1、1 |
+| tracepoint を置くのにかかった時間 | 0.77 秒 / 0.86 秒 |
+| Delve を取り付けていたあいだに止まった回数と、記録したイベントの数 | 213回、317 / 226回、317 |
+| kube-scheduler の中の時間の中央値（順に送った15の Pod） | 30.3 ms / 31.9 ms（追跡なしは 1.7 ms / 1.1 ms） |
+| kube-scheduler の中の時間の中央値（同時に送った15の Pod） | 221.8 ms / 248.6 ms（追跡なしは 19.4 ms / 5.3 ms） |
+| 送信から3つ目の binding の POST までの中央値（順の5回） | 61.7 ms / 62.1 ms（追跡なしは 31.1 ms / 36.0 ms） |
+| 送信から3つ目の binding の POST までの中央値（同時の5回） | 249.6 ms / 352.4 ms（追跡なしは 851.0 ms / 51.5 ms） |
+| Delve（`dlv`）の RSS | 399 MiB / 404 MiB |
+| kube-scheduler の RSS（取り付ける前 → 送信のあと） | 79.4 → 79.1 MiB / 79.6 → 78.4 MiB |
+
+値は `results/run1/`、`results/run2/` の `analyze-c.txt`、`metrics-c.txt`、`analyze-none.txt` から読んだ。
+
+## 案D: kube-scheduler のログの namespace/name で関連付ける
+
+### 案D の仕組み
+
+追跡の負荷がない比べの基準として、Delve を使わない方法を試した。kube-scheduler は `--v=3` で、Pod の受信、スケジューリングの開始、bind の開始、bind の成功を `pod="namespace/name"` 付きでログに出す（[eventhandlers.go#L214](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/eventhandlers.go?plain=1#L214)、[schedule_one.go#L123](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/schedule_one.go?plain=1#L123)、[default_binder.go#L69](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/framework/plugins/defaultbinder/default_binder.go?plain=1#L69)、[schedule_one.go#L481](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/schedule_one.go?plain=1#L481)）。監査ログの Pod の POST と binding の POST を、ログの行と namespace/name で結ぶ。追跡なしの回の kube-scheduler のログを使った。
+
+### 案D の結果
+
+- 受信から binding の POST までは、2回の実験の33個の Pod のすべてでつながった（`results/run*/analyze-none.txt`）。名前で結ぶので、根拠の値は namespace/name だけで、UID も resourceVersion も示せない。
+- 名前だけを変えた5回の送信で、同じ形にならなかった。順に送った5回で4種類 / 5種類、同時に送った5回で3種類 / 3種類の形になった。binding cycle の goroutine が出す「Successfully bound pod to node」と、informer のハンドラの goroutine が出す「Add event for scheduled pod」の行の順が、送信ごとに入れ替わったためである（`results/run1/schedlog-pods.tsv`）。
+- ログに出るのは kube-scheduler が書いたメッセージだけで、関数の引数、スタック、goroutine は分からない。要件の「スタックトレースが表示され、そのステップの関数の引数とローカル変数が見られる」行は満たせない。
+- 追跡の負荷はない。時間は上の「追跡なし」の値そのものである。
+
+### 案D で計測した値
+
+| 値 | 1回目 / 2回目 |
+| --- | --- |
+| 受信から binding の POST までがつながった Pod | 33/33 / 33/33 |
+| 1つの Pod あたりのログの行（順、同時） | 7 / 7 |
+| Deployment ごとのトレースの形の種類（順の5回、同時の5回） | 4、3 / 5、3 |
+| 送信から3つ目の binding の POST までの中央値（順の5回、同時の5回） | 31.1 ms、851.0 ms / 36.0 ms、51.5 ms |
+
+## v1.37.0 で観測する関数
+
+v1.36.0 と v1.37.0 のタグのソースで、各案が観測する関数の宣言を比べた（スクリプトで宣言の行を抜き出し、文字列で比べた）。
+
+| 関数 | 案 | 公開か | v1.36.0 | v1.37.0 |
+| --- | --- | --- | --- | --- |
+| `(*Scheduler).addPodToSchedulingQueue(pod)` | A、B、C | 非公開 | [eventhandlers.go#L210](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/eventhandlers.go?plain=1#L210) | 同じ（[#L238](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/eventhandlers.go?plain=1#L238)） |
+| `(*PriorityQueue).moveToActiveQ` | A、C | 非公開 | 引数 `pInfo *framework.QueuedPodInfo`（[scheduling_queue.go#L672](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/backend/queue/scheduling_queue.go?plain=1#L672)） | 引数が `entity framework.QueuedEntityInfo`（interface）に変わり、`strategy` が増える（[#L811](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/backend/queue/scheduling_queue.go?plain=1#L811)、[types.go#L538](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/framework/types.go?plain=1#L538)） |
+| `(*PriorityQueue).Update(ctx, oldPod, newPod)` | A、C | 公開 | [scheduling_queue.go#L1094](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/backend/queue/scheduling_queue.go?plain=1#L1094) | 同じ（[#L1353](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/backend/queue/scheduling_queue.go?plain=1#L1353)） |
+| `(*activeQueue).unlockedMovePodToInFlight(pInfo)` | A | 非公開 | [active_queue.go#L281](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/backend/queue/active_queue.go?plain=1#L281) | なくなり、`unlockedMoveEntityToInFlight(logger, entity framework.QueuedEntityInfo)` になる（[active_queue.go#L268](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/backend/queue/active_queue.go?plain=1#L268)） |
+| `(*PriorityQueue).AddUnschedulableIfNotPresent` | A、C | 公開 | [scheduling_queue.go#L905](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/backend/queue/scheduling_queue.go?plain=1#L905) | `AddUnschedulablePodIfNotPresent` に名前が変わる。引数は同じ（[#L1073](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/backend/queue/scheduling_queue.go?plain=1#L1073)） |
+| `(*PriorityQueue).Done(pod types.UID)` | A | 公開 | [scheduling_queue.go#L1051](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/backend/queue/scheduling_queue.go?plain=1#L1051) | 同じ（[#L1341](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/backend/queue/scheduling_queue.go?plain=1#L1341)） |
+| `DefaultBinder.Bind(ctx, state, p, nodeName)` | A、B、C | 公開 | [default_binder.go#L51](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/framework/plugins/defaultbinder/default_binder.go?plain=1#L51) | 同じ（[#L52](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/framework/plugins/defaultbinder/default_binder.go?plain=1#L52)） |
+| `(*Scheduler).scheduleOnePod(ctx, podInfo)` | B、C | 非公開 | [schedule_one.go#L99](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/schedule_one.go?plain=1#L99) | 同じ（[#L93](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/schedule_one.go?plain=1#L93)） |
+| `(*Scheduler).schedulingCycle` | B、C | 非公開 | [schedule_one.go#L175](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/schedule_one.go?plain=1#L175) | 同じ（[#L169](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/schedule_one.go?plain=1#L169)） |
+| `(*Scheduler).assume(logger, state, assumedPodInfo, host)` | B、C | 非公開 | [schedule_one.go#L1108](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/schedule_one.go?plain=1#L1108) | 同じ（[#L1060](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/schedule_one.go?plain=1#L1060)） |
+| `(*Scheduler).handleSchedulingFailure` | B、C | 非公開 | [schedule_one.go#L1200](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/schedule_one.go?plain=1#L1200) | 同じ（[#L1152](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/schedule_one.go?plain=1#L1152)） |
+| `(*Scheduler).runBindingCycle` | B、C | 非公開 | [schedule_one.go#L151](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/schedule_one.go?plain=1#L151) | 同じ（[#L145](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/schedule_one.go?plain=1#L145)） |
+| `(*Scheduler).bindingCycle` | B、C | 非公開 | [schedule_one.go#L397](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/schedule_one.go?plain=1#L397) | 同じ（[#L399](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/schedule_one.go?plain=1#L399)） |
+| `(*Scheduler).bind(ctx, schedFramework, assumed, targetNode, state)` | B、C | 非公開 | [schedule_one.go#L1148](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/schedule_one.go?plain=1#L1148) | 同じ（[#L1100](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/schedule_one.go?plain=1#L1100)） |
+
+まとめると、v1.37.0 で変わる関数は案A で7つのうち3つ、案B で9つのうち0、案C で12のうち2つである。
+
+関数の宣言のほかに、すべての案で次の1か所が変わる。`QueuedPodInfo` の `Attempts` は、v1.36.0 では `QueuedPodInfo` のフィールドで（[types.go#L562](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/framework/types.go?plain=1#L562)）、v1.37.0 では埋め込みの `QueueingParams` に移る（[types.go#L698](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/framework/types.go?plain=1#L698)、[#L574](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/scheduler/framework/types.go?plain=1#L574)）。`pInfo.Attempts` の式が v1.37.0 でもそのまま読めるかは確かめていない。Pod の UID を読む式（`<引数>.PodInfo.Pod.ObjectMeta.UID`）は、`PodInfo` の埋め込みが変わらないので、案B の関数ではそのまま使える見込みである。
+
+v1.37.0 で案A、案C のキューの関数を使うには、interface の引数 `entity` から Pod を読む必要がある。v1.36.0 のバイナリで、interface の引数を Delve 1.27.2 で読めるかを試した（[tracepoints/iface.json](../../experiments/scheduler-queue/tracepoints/iface.json)。式ごとの値と回数は `results/probe-iface/values.tsv`）。
+
+- メソッドを持つ interface（`runBindingCycle` の `schedFramework framework.Framework`、`state fwk.CycleState`）は、33回のすべてで値と具象型を読めた。interface を通したフィールドの式 `schedFramework.profileName` も、33回のすべてで `default-scheduler` を返した。ただし Delve は式の名前を `data.profileName` として返したので、tracer は式の名前ではなく置いた順で値を結び付ける必要がある。
+- 空の interface（`addPod` の `obj interface{}`）は、33回のうち31回で `error loading module data: read out of bounds` になり、2回だけ読めた（Issue #3 と同じ現象）。
+- 型アサーションの式は、`obj.(*"k8s.io/api/core/v1".Pod)` が構文のエラー、`obj.(*v1.Pod)` が「no type entry found」で、どちらも読めなかった。
+
+このことから、v1.37.0 の `entity` は、interface を通したフィールドの式（`entity.PodInfo.Pod.ObjectMeta.UID`）で読める見込みがある（推測。v1.37.0 のバイナリでは試していない）。`entity` の具象型が Pod のグループ（`QueuedPodGroupInfo`）のときはこの式が使えない。
 
 ## 選んだ案と理由
 
-下調べの時点での見立てとして、案B を軸にし、受信と再試行の箇所に案A の関数（`moveToActiveQ`、`Update`、`AddUnschedulableIfNotPresent`）を足す組み合わせを第一候補にする。実機で試して計測した値で最終的に選ぶ。
+案B（スケジューリングの各段階の関数）を、kube-scheduler の観測する関数の既定にする。キューの中の動きを見たいときは、案C で足した3つの関数（`moveToActiveQ`、`Update`、`AddUnschedulableIfNotPresent`）を、参照先のバージョンごとの追加の定義として足す。関連付けの規則はどの案でも同じで、Pod の UID で結び、受信では resourceVersion、binding cycle の中では goroutine の ID を根拠に添える。
 
-- どちらの案も、関連付けの値には Pod の UID を使う。UID は受信から binding の POST まで変わらず、どの goroutine でも引数から読める。resourceVersion は kube-controller-manager の Pod の POST と結ぶ値として、受信のステップで記録する。
-- 案B の関数は、binding cycle の goroutine の中まで Pod を引数に受け取るので、binding の POST まで UID で直接つながる。トレースのステップが scheduling cycle と binding cycle の区切りに合い、記事でソースを読む順にも合う。
-- 案A だけでは binding の POST に届かず、終わりの点として `DefaultBinder.Bind` を足す必要がある。取り出しの観測が非公開の `unlockedMovePodToInFlight` に頼るので、参照先のバージョンが変わったときの保守の手間が増える見込みである。
-- 一方で、キューの中での更新のまとまりと再試行は案A の入れる側の関数でしか見えない。要件の「workqueue で複数のイベントが1回の処理にまとまったとき」の表示を kube-scheduler でも同じように出すため、入れる側の関数は加える。
-- goroutine の ID は、binding cycle の goroutine の中で同じ Pod の処理をまとめるのに使い、Pod ごとの関連付けの根拠には UID を使う。
-- tracepoint の数は組み合わせると1つの Pod あたり10前後になる。Delve の tracepoint は到達のたびにプロセスを止めるので、追跡の負荷（要件の「[実装の前に確かめること](../requirements.md#実装の前に確かめること)」の項目）の計測で数を減らす必要が出たら、`schedulingCycle` と `bindingCycle` を外し、`scheduleOnePod`、`assume`、`runBindingCycle`、`DefaultBinder.Bind` を残す。
+比べた結果は次のとおり（値は2回の実験の中央値の範囲。詳しくは各案の「計測した値」）。
+
+| 基準 | 案A（キュー） | 案B（各段階） | 案C（B にキューを足す） | 案D（ログ） |
+| --- | --- | --- | --- | --- |
+| 受信から binding の POST まで1本につながった Pod | 33/33 | 33/33 | 33/33 | 33/33 |
+| 根拠の値 | UID、resourceVersion、ポインタ、goroutine | UID、resourceVersion、goroutine | UID、resourceVersion、goroutine | namespace/name |
+| 名前だけを変えた5回で同じ形 | 満たす | 満たす | 満たす | 満たさない（3〜5種類） |
+| 関数の引数とスタックを見られる | 見られる | 見られる | 見られる | 見られない |
+| ステップに並ぶもの | キューの出し入れ。scheduling cycle の中は並ばない | scheduling cycle と binding cycle の段階。キューの中は並ばない | 両方 | kube-scheduler のログのメッセージ |
+| 1つの Pod あたりの tracepoint の到達回数 | 5 | 8 | 9 | 0 |
+| kube-scheduler の中の時間（順に送ったとき） | 21.9〜23.5 ms | 23.3〜25.7 ms | 30.3〜31.9 ms | 1.1〜1.7 ms |
+| kube-scheduler の中の時間（同時に15の Pod） | 99.4〜175.1 ms | 85.6〜134.4 ms | 221.8〜248.6 ms | 5.3〜19.4 ms |
+| Delve の RSS | 353〜393 MiB | 397〜405 MiB | 399〜404 MiB | なし |
+| 観測する関数の数 | 7 | 9 | 12 | 0 |
+| v1.37.0 で変わる関数 | 3（2つは interface の引数になる） | 0 | 2 | なし（ログのメッセージは比べていない） |
+
+理由:
+
+- 要件を満たすか: 案A、案B、案C は、受信から binding の POST までを33/33でつなぎ、名前だけを変えた送信で同じ形になり、関係のない処理が混ざらなかった。案D は名前でしか結べず、形がそろわず、引数とスタックを見られないので、要件を満たさない。
+- 計測した値: 案A、案B、案C の差は、Delve の停止の回数の差である。順に送ったときの kube-scheduler の中の時間は案A と案B でほぼ同じ（差は 2 ms 以内）で、案C はそれより 5〜10 ms 長い。追跡なしと比べると、どの案でも Pod 1つあたり約 20〜30 ms 増える。同時に送ったときは2回の実験の間のばらつきが大きく、案A と案B の順は入れ替わったが、案C はどちらの回でも最も長かった。Delve の RSS はどの案も約 400 MiB で、案による差は小さい。
+- 実装と保守の手間: 案B の関数は v1.37.0 でも名前と引数が変わらない。案A は3つの関数が変わり、そのうち2つは Pod を interface の引数で受けるので、式の書き方も変わる（[v1.37.0 で観測する関数](#v1370-で観測する関数)）。要件の「参照先を v1.36.0 と v1.37.0 にして、それぞれで受入条件を実行する」行を満たすには、案B を既定にするのが手間が少ない。
+- 案B のステップは、kube-scheduler の scheduling cycle と binding cycle の区切りに合い、ソースを読む順にも合う。
+- キューの中の動き（unschedulablePods に戻ったこと、キューにいる間の更新が次の取り出しにまとまったこと）は、案A と案C の関数でしか見えない。要件の受入条件には kube-scheduler のキューのまとまりを表示する行はない（workqueue のまとまりの行は、偽の追跡方式で確かめる）。そこで既定には入れず、要件の「新しい観測箇所と関連付けのルールを定義だけで追加」の形で、バージョンごとの定義として足せるようにする。
+- Issue #3 の結論（UID、resourceVersion、キーで関連付け、goroutine の ID は1回の呼び出しの中と子 goroutine の結び付けに使う）は、kube-scheduler でもそのまま成り立った。Pod の区別には UID が要り（ScheduleOne の goroutine と informer のハンドラの goroutine は全 Pod で1つ）、goroutine の ID は binding cycle の goroutine の中のステップをまとめるのと、`parentGoid` で ScheduleOne の goroutine の子であることを示すのに使える（132/132で一致）。
+
+残る点:
+
+- 追跡の負荷（要件の「[実装の前に確かめること](../requirements.md#実装の前に確かめること)」の項目）の計測で tracepoint の数を減らす必要が出たら、案B から `schedulingCycle` と `bindingCycle` を外す（それぞれ `scheduleOnePod`、`runBindingCycle` と同じ goroutine で直後に呼ばれ、新しい根拠の値を加えない）。
+- v1.37.0 のバイナリでの確認（`Attempts` の式、interface の引数を通したフィールドの式）は、参照先に v1.37.0 を加えるときに行う。
+- tracer は、Delve が返す式の名前ではなく、置いた式の順で値を結び付けるように直す（interface を通したフィールドの式で名前が変わるため）。

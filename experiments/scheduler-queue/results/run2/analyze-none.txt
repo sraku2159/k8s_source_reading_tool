@@ -1,0 +1,64 @@
+案 none
+送信した Deployment: 11、Pod: 33、binding の POST（応答 201）: 33
+Deployment の POST の受信から3つ目の binding の POST の応答まで（順に送った5回）: 中央値 36.0 ms（39.0 ms 22.9 ms 36.0 ms 35.4 ms 40.2 ms）
+Deployment の POST の受信から3つ目の binding の POST の応答まで（同時に送った5回）: 中央値 51.5 ms（54.3 ms 49.5 ms 51.5 ms 55.5 ms 48.4 ms）
+Pod の POST の応答から binding の POST の受信まで（順に送った5回、Pod 15）: 中央値 1.1 ms、最小 -1.1 ms、最大 4.6 ms
+Pod の POST の応答から binding の POST の受信まで（同時に送った5回、Pod 15）: 中央値 5.3 ms、最小 1.3 ms、最大 10.9 ms
+
+## 案D: kube-scheduler のログの pod="namespace/name" で結ぶ
+ログの行（pod= を持つもの）: 987、送信した Pod のもの以外: 732
+受信から binding の POST までがつながった Pod（順に送った5回）: 15/15
+受信から binding の POST までがつながった Pod（同時に送った5回）: 15/15
+受信から binding の POST までがつながった Pod（再試行の1回）: 3/3
+誤って関連付けたステップ（名前が Pod と違う）: 0
+関連付けられなかった binding の POST: 0
+根拠の種類ごとの関連付けの数: namespace/name=288
+前後のステップが同じ回の停止で観測された関連付け: 0
+1つの Pod あたりのステップ（tracepoint の到達かログの行）（順に送った5回）: 中央値 7、最小 7、最大 7
+1つの Pod あたりのステップ（tracepoint の到達かログの行）（同時に送った5回）: 中央値 7、最小 7、最大 7
+1つの Pod あたりのステップ（tracepoint の到達かログの行）（再試行の1回）: 中央値 13、最小 13、最大 19
+Deployment ごとのトレースの形の種類（順に送った5回）: 5
+Deployment ごとのトレースの形の種類（同時に送った5回）: 3
+Deployment ごとのトレースの形の種類（再試行の1回）: 1
+形（順に送った5回）:
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Add event for scheduled pod > Delete event for unscheduled pod > Successfully bound pod to node > Delete event for scheduled pod
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Add event for scheduled pod > Delete event for unscheduled pod > Successfully bound pod to node > Delete event for scheduled pod
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Successfully bound pod to node > Add event for scheduled pod > Delete event for unscheduled pod > Delete event for scheduled pod
+形（順に送った5回）:
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Add event for scheduled pod > Delete event for unscheduled pod > Successfully bound pod to node > Delete event for scheduled pod
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Add event for scheduled pod > Successfully bound pod to node > Delete event for unscheduled pod > Delete event for scheduled pod
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Successfully bound pod to node > Add event for scheduled pod > Delete event for unscheduled pod > Delete event for scheduled pod
+形（順に送った5回）:
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Add event for scheduled pod > Delete event for unscheduled pod > Successfully bound pod to node > Delete event for scheduled pod
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Successfully bound pod to node > Add event for scheduled pod > Delete event for unscheduled pod > Delete event for scheduled pod
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Successfully bound pod to node > Add event for scheduled pod > Delete event for unscheduled pod > Delete event for scheduled pod
+形（順に送った5回）:
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Add event for scheduled pod > Delete event for unscheduled pod > Successfully bound pod to node > Delete event for scheduled pod
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Add event for scheduled pod > Delete event for unscheduled pod > Successfully bound pod to node > Delete event for scheduled pod
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Add event for scheduled pod > Delete event for unscheduled pod > Successfully bound pod to node > Delete event for scheduled pod
+形（順に送った5回）:
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Successfully bound pod to node > Add event for scheduled pod > Delete event for unscheduled pod > Delete event for scheduled pod
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Successfully bound pod to node > Add event for scheduled pod > Delete event for unscheduled pod > Delete event for scheduled pod
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Successfully bound pod to node > Add event for scheduled pod > Delete event for unscheduled pod > Delete event for scheduled pod
+形（同時に送った5回）:
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Add event for scheduled pod > Delete event for unscheduled pod > Successfully bound pod to node > Delete event for scheduled pod
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Add event for scheduled pod > Delete event for unscheduled pod > Successfully bound pod to node > Delete event for scheduled pod
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Successfully bound pod to node > Add event for scheduled pod > Delete event for unscheduled pod > Delete event for scheduled pod
+形（同時に送った5回）:
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Add event for scheduled pod > Delete event for unscheduled pod > Successfully bound pod to node > Delete event for scheduled pod
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Successfully bound pod to node > Add event for scheduled pod > Delete event for unscheduled pod > Delete event for scheduled pod
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Successfully bound pod to node > Add event for scheduled pod > Delete event for unscheduled pod > Delete event for scheduled pod
+形（同時に送った5回）:
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Successfully bound pod to node > Add event for scheduled pod > Delete event for unscheduled pod > Delete event for scheduled pod
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Successfully bound pod to node > Add event for scheduled pod > Delete event for unscheduled pod > Delete event for scheduled pod
+  Pod の POST > Add event for unscheduled pod > Attempting to schedule pod > Attempting to bind pod to node > binding の POST > Successfully bound pod to node > Add event for scheduled pod > Delete event for unscheduled pod > Delete event for scheduled pod
+
+例: nones1 の Pod nones1-858858555-9rmk4（UID f8588881-5060-43b5-a293-f2fab25119c9）
+  Pod の POST -> L286 eventhandlers.go:214 "Add event for unscheduled pod"  namespace/name  sq/nones1-858858555-9rmk4
+  L286 eventhandlers.go:214 "Add event for unscheduled pod" -> L287 schedule_one.go:123 "Attempting to schedule pod"  namespace/name  sq/nones1-858858555-9rmk4
+  L287 schedule_one.go:123 "Attempting to schedule pod" -> L288 default_binder.go:69 "Attempting to bind pod to node"  namespace/name  sq/nones1-858858555-9rmk4
+  L288 default_binder.go:69 "Attempting to bind pod to node" -> binding の POST  namespace/name  sq/nones1-858858555-9rmk4
+  binding の POST -> L295 eventhandlers.go:374 "Add event for scheduled pod"  namespace/name  sq/nones1-858858555-9rmk4
+  L295 eventhandlers.go:374 "Add event for scheduled pod" -> L296 eventhandlers.go:335 "Delete event for unscheduled pod"  namespace/name  sq/nones1-858858555-9rmk4
+  L296 eventhandlers.go:335 "Delete event for unscheduled pod" -> L297 schedule_one.go:481 "Successfully bound pod to node"  namespace/name  sq/nones1-858858555-9rmk4
+  L297 schedule_one.go:481 "Successfully bound pod to node" -> L527 eventhandlers.go:443 "Delete event for scheduled pod"  namespace/name  sq/nones1-858858555-9rmk4

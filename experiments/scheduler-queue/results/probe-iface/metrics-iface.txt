@@ -1,0 +1,10 @@
+sched_rss_kb_before 75572
+dlv_attach_s .510638662
+2026/12/06 22:16:56 ready tracepoints=2 setup=299.767775ms
+phase_start 2026-12-06T13:16:56.797338Z
+uncordon 2026-12-06T13:17:13.526994Z
+phase_end 2026-12-06T13:17:16.979275Z
+sched_rss_kb_traced 79648
+dlv_rss_kb 474200
+2026/12/06 22:17:17 events=66 stops=55 elapsed=20.408875164s
+sched_rss_kb_after 79648
