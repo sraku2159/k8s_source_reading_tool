@@ -108,7 +108,8 @@ phase() {
     t0="$(date +%s.%N)"
     dlv_attach "$sched"
     echo "dlv_attach_s $(echo "$(date +%s.%N) - $t0" | bc)" >>"$metrics"
-    # Delve は同じユーザーからの接続だけを受けるので、root で動く dlv に合わせて tracer も root で動かす。
+    # Delve は同じユーザーからの接続だけを受けるので（lib.sh の dlv_attach の根拠を参照）、
+    # root で動く dlv に合わせて tracer も root で動かす。
     # ログはこのユーザーで書けばよいので、リダイレクトに sudo は要らない。
     # shellcheck disable=SC2024
     sudo "$BIN/tracer" -addr "$DLV_ADDR" -config "$SCRIPT_DIR/tracepoints/$m.json" \

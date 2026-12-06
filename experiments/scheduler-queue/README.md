@@ -46,7 +46,7 @@ Node（`sim-node-0`）は、Deployment を送る前に selfsim で作り、Ready
 
 ## 気をつけること
 
-- マシンの `kernel.yama.ptrace_scope` が 1 なので、`dlv attach` は sudo で動かします。Delve の headless サーバーは同じ UNIX ユーザーからの接続だけを受けるので、tracer も sudo で動かします。待ち受けは `127.0.0.1:2345` だけです。
+- マシンの `kernel.yama.ptrace_scope` が 1 なので、`dlv attach` は sudo で動かします。Delve の headless サーバーは、ループバックの TCP では同じ UNIX ユーザーからの接続だけを受けるので（`--only-same-user`、[sameuser_linux.go#L110-L131](https://github.com/go-delve/delve/blob/v1.27.2/service/internal/sameuser/sameuser_linux.go#L110-L131)）、tracer も sudo で動かします。待ち受けは `127.0.0.1:2345` だけです。この確かめは Unix ソケットとループバックでない待ち受けでは働かないので、`DLV_ADDR` は `127.0.0.1:<port>` に限っています。
 - Delve は取り付けたあと kube-scheduler を止めたままにし、tracer が tracepoint を置いてから動かします。tracer を SIGINT で止めると、tracepoint を消し、kube-scheduler を動かしたまま切り離します。
 - kube-scheduler は local-up-cluster.sh の既定のとおり leader election なしで動くので、Delve で止めてもリースは切れません。
 - 監査ログの時刻（マイクロ秒まで）と比べる時刻は、`date -u +%Y-%m-%dT%H:%M:%S.%6NZ` の1回の取得から作って記録します。

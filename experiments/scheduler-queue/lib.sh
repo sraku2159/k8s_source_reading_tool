@@ -102,10 +102,22 @@ rss_kb() { ps -o rss= -p "$1" 2>/dev/null | tr -d ' ' || echo 0; }
 # マシンの ptrace_scope が 1 なので、子でないプロセスに取り付けるには sudo が要る。
 dlv_attach() {
   local pid="$1"
+  # 待ち受けはループバックの TCP に限る。Delve は Linux では、ループバックの TCP の接続元の UID を
+  # /proc/net/tcp で調べ、Delve を起動したユーザー（ここでは root）と違えば接続を閉じる。
+  # ループバックでない待ち受けと Unix ソケットでは、この確かめが働かない。
+  # --only-same-user は既定で true だが、既定が変わっても守られるように明示する。
+  # 根拠（Delve v1.27.2）:
+  #   https://github.com/go-delve/delve/blob/v1.27.2/service/internal/sameuser/sameuser_linux.go#L110-L131
+  #   https://github.com/go-delve/delve/blob/v1.27.2/service/rpccommon/server.go#L149-L153
+  #   https://github.com/go-delve/delve/blob/v1.27.2/cmd/dlv/cmds/commands.go#L163
+  case "$DLV_ADDR" in
+    127.0.0.1:*) ;;
+    *) log "DLV_ADDR must be 127.0.0.1:<port>: $DLV_ADDR"; return 1 ;;
+  esac
   # ログはこのユーザーで書けばよいので、リダイレクトに sudo は要らない。
   # shellcheck disable=SC2024
   sudo "$DLV" attach "$pid" --headless --listen="$DLV_ADDR" --api-version=2 \
-    --accept-multiclient >"$RUN/logs/dlv.log" 2>&1 &
+    --accept-multiclient --only-same-user=true >"$RUN/logs/dlv.log" 2>&1 &
   for _ in $(seq 1 120); do
     grep -q "API server listening" "$RUN/logs/dlv.log" 2>/dev/null && return 0
     sleep 0.5
