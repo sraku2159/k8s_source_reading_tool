@@ -1,0 +1,243 @@
+// Command kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコードを読むための道具のバックエンド。
+// UI と API を localhost だけで待ち受け、実装の登録（registry.go）から選んだ実装を組み合わせる。
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sort"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/sse"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi/web"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, os.Args[1:], os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "kaidoku-dev:", err)
+		os.Exit(1)
+	}
+}
+
+// options は、起動のときの設定。
+type options struct {
+	listen  string
+	workDir string
+	use     map[string]string
+}
+
+func parseOptions(args []string, stderr io.Writer) (options, error) {
+	opts := options{use: map[string]string{}}
+	fs := flag.NewFlagSet("kaidoku-dev", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.StringVar(&opts.listen, "listen", "127.0.0.1:8080", "UI と API を待ち受けるアドレス（localhost のみ）")
+	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（既定はユーザーのキャッシュのディレクトリの下）")
+	fs.Func("use", "使う実装を <拡張点>=<実装名> で指定する（複数回指定できる）", func(s string) error {
+		point, name, ok := strings.Cut(s, "=")
+		if !ok || point == "" || name == "" {
+			return fmt.Errorf("want <point>=<name>, got %q", s)
+		}
+		names, known := registries.names[point]
+		if !known {
+			return fmt.Errorf("unknown extension point %q (known: %s)", point, strings.Join(pointNames(), ", "))
+		}
+		if !contains(names(), name) {
+			return fmt.Errorf("%s: no implementation named %q (registered: %s)", point, name, strings.Join(names(), ", "))
+		}
+		opts.use[point] = name
+		return nil
+	})
+	if err := fs.Parse(args); err != nil {
+		return options{}, err
+	}
+	if opts.workDir == "" {
+		cache, err := os.UserCacheDir()
+		if err != nil {
+			return options{}, fmt.Errorf("find a work directory: %w (use -workdir)", err)
+		}
+		opts.workDir = filepath.Join(cache, "kaidoku-dev")
+	}
+	abs, err := filepath.Abs(opts.workDir)
+	if err != nil {
+		return options{}, err
+	}
+	opts.workDir = abs
+	return opts, nil
+}
+
+func pointNames() []string {
+	var out []string
+	for p := range registries.names {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+// listenLoopback は、localhost のアドレスだけを待ち受ける。
+func listenLoopback(addr string) (net.Listener, error) {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, fmt.Errorf("listen address %q: %w", addr, err)
+	}
+	if host != "localhost" {
+		if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+			return nil, fmt.Errorf("listen address %q: UI and API listen on localhost only", addr)
+		}
+	}
+	return net.Listen("tcp", addr)
+}
+
+// app は、組み立てた UI と API のサーバー。
+type app struct {
+	server  *http.Server
+	api     *httpapi.Server
+	relay   <-chan error
+	address string
+}
+
+// newApp は、登録された実装から選んで組み立てる。ctx は、起動、停止などの操作と配信の寿命。
+func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger) (*app, error) {
+	env := Env{WorkDir: opts.workDir}
+	if err := os.MkdirAll(env.WorkDir, 0o755); err != nil {
+		return nil, fmt.Errorf("create work directory: %w", err)
+	}
+	fetcher, err := sourceFetchers.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
+	catalog, err := componentCatalogs.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
+	sources, err := sourceCatalogs.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
+	runtime, err := componentRuntimes.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
+	builderSet, err := builders.All(env)
+	if err != nil {
+		return nil, err
+	}
+	readerSet, err := dependencyReaders.All(env)
+	if err != nil {
+		return nil, err
+	}
+
+	events := sse.New()
+	cluster, err := usecase.NewCluster(usecase.ClusterConfig{
+		Fetcher:           fetcher,
+		Catalog:           catalog,
+		SourceCatalog:     sources,
+		Builds:            runtime,
+		Processes:         runtime,
+		Data:              runtime,
+		Events:            events,
+		Builders:          builderSet,
+		DependencyReaders: readerSet,
+		WorkDir:           env.WorkDir,
+	})
+	if err != nil {
+		return nil, err
+	}
+	relay, err := cluster.RelayStates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	_, port, err := net.SplitHostPort(ln.Addr().String())
+	if err != nil {
+		return nil, err
+	}
+	api, err := httpapi.New(httpapi.Config{
+		Cluster:   cluster,
+		Events:    events.Handler(),
+		Publisher: events,
+		UI:        web.UI(),
+		Port:      port,
+		Context:   ctx,
+		Logger:    log,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &app{
+		server: &http.Server{
+			Handler:           api.Handler(),
+			ReadHeaderTimeout: 10 * time.Second,
+			// SSE の接続は、サーバーを止めるときに終わらせる。
+			BaseContext: func(net.Listener) context.Context { return ctx },
+		},
+		api:     api,
+		relay:   relay,
+		address: ln.Addr().String(),
+	}, nil
+}
+
+// run は、ctx が終わるまで UI と API を配信する。
+func run(ctx context.Context, args []string, stdout io.Writer) error {
+	opts, err := parseOptions(args, os.Stderr)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	ln, err := listenLoopback(opts.listen)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	a, err := newApp(ctx, opts, ln, log)
+	if err != nil {
+		ln.Close()
+		return err
+	}
+	fmt.Fprintf(stdout, "UI と API: http://%s/\n", a.address)
+
+	errc := make(chan error, 1)
+	go func() { errc <- a.server.Serve(ln) }()
+	select {
+	case err := <-errc:
+		cancel()
+		a.api.Wait()
+		return err
+	case <-ctx.Done():
+	}
+	shutdownCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	err = a.server.Shutdown(shutdownCtx)
+	a.api.Wait()
+	if relayErr := <-a.relay; relayErr != nil {
+		log.Error("relay component states", "err", relayErr)
+	}
+	return err
+}

@@ -1,0 +1,145 @@
+package main
+
+import (
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// 実装の登録の定義（composition root）。
+//
+// 拡張点（port の interface）ごとに registry を1つ持つ。実装は、実装のパッケージと、登録を書いた
+// register_<拡張点>_<実装名>.go を1つ足すだけで組み込める。登録は各ファイルの init の中で行うので、
+// ほかの実装の登録や、このファイルを書き換えなくてよい（ほかの Issue の登録と git の衝突が起きない）。
+//
+//	// register_sourcefetcher_git.go
+//	func init() {
+//		sourceFetchers.Register("git", func(env Env) (port.SourceFetcher, error) { return gitfetcher.New(env.WorkDir) })
+//	}
+//
+// どの実装を使うかは、起動のときの `-use <拡張点>=<実装名>` で決める。指定がなければ、偽の実装（"fake"）以外の
+// 実装が1つだけ登録されていればそれを、1つもなければ偽の実装を使う。偽の実装以外が2つ以上あるときは、指定を求める。
+// 拡張点を新しく足すときは、ここに registry を1つ足し、組み立ての run にその拡張点を渡す。
+
+// Fake は偽の実装の登録名。
+const Fake = "fake"
+
+// Env は、実装を作るときに渡す、起動の設定。認証情報はここ（設定）から渡し、リポジトリの外に置く。
+type Env struct {
+	// WorkDir は、バックエンドが作業に使うディレクトリ（絶対パス）。
+	WorkDir string
+}
+
+// registry は、1つの拡張点の実装の登録。
+type registry[T any] struct {
+	point     string
+	mu        sync.Mutex
+	factories map[string]func(Env) (T, error)
+}
+
+// registries は、すべての拡張点の名前から、登録されている実装の名前を引く。-use の検査に使う。
+var registries = struct {
+	sync.Mutex
+	names map[string]func() []string
+}{names: map[string]func() []string{}}
+
+func newRegistry[T any](point string) *registry[T] {
+	r := &registry[T]{point: point, factories: map[string]func(Env) (T, error){}}
+	registries.Lock()
+	defer registries.Unlock()
+	registries.names[point] = r.Names
+	return r
+}
+
+// Register は実装を登録する。名前が重なったら、組み込みの間違いなので panic する。
+func (r *registry[T]) Register(name string, factory func(Env) (T, error)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, dup := r.factories[name]; dup {
+		panic(fmt.Sprintf("%s: implementation %q is registered twice", r.point, name))
+	}
+	r.factories[name] = factory
+}
+
+// Names は、登録された実装の名前を並べて返す。
+func (r *registry[T]) Names() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	names := make([]string, 0, len(r.factories))
+	for n := range r.factories {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// Select は、use で指定された、なければ既定の実装を作って返す。
+func (r *registry[T]) Select(env Env, use map[string]string) (T, error) {
+	var zero T
+	name, ok := use[r.point]
+	if !ok {
+		var err error
+		if name, err = r.defaultName(); err != nil {
+			return zero, err
+		}
+	}
+	r.mu.Lock()
+	factory, ok := r.factories[name]
+	r.mu.Unlock()
+	if !ok {
+		return zero, fmt.Errorf("%s: no implementation named %q (registered: %s)", r.point, name, strings.Join(r.Names(), ", "))
+	}
+	v, err := factory(env)
+	if err != nil {
+		return zero, fmt.Errorf("%s: create %q: %w", r.point, name, err)
+	}
+	return v, nil
+}
+
+func (r *registry[T]) defaultName() (string, error) {
+	names := r.Names()
+	others := slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == Fake })
+	switch {
+	case len(others) == 1:
+		return others[0], nil
+	case len(others) == 0 && len(names) == 1:
+		return Fake, nil
+	case len(names) == 0:
+		return "", fmt.Errorf("%s: no implementation is registered", r.point)
+	default:
+		return "", fmt.Errorf("%s: several implementations are registered (%s): choose one with -use %s=<name>", r.point, strings.Join(names, ", "), r.point)
+	}
+}
+
+// All は、登録されたすべての実装を名前で引ける形で返す。名前で選ぶ拡張点（ビルドの方法、依存の情報の読み方）に使う。
+func (r *registry[T]) All(env Env) (map[string]T, error) {
+	out := map[string]T{}
+	for _, name := range r.Names() {
+		r.mu.Lock()
+		factory := r.factories[name]
+		r.mu.Unlock()
+		v, err := factory(env)
+		if err != nil {
+			return nil, fmt.Errorf("%s: create %q: %w", r.point, name, err)
+		}
+		out[name] = v
+	}
+	return out, nil
+}
+
+// 拡張点ごとの登録。実装は register_<拡張点>_<実装名>.go の init で足す。
+// 名前は、internal/adapter/<名前> のディレクトリの名前に合わせる。
+var (
+	sourceFetchers    = newRegistry[port.SourceFetcher]("sourcefetcher")
+	componentCatalogs = newRegistry[port.ComponentCatalog]("componentcatalog")
+	sourceCatalogs    = newRegistry[port.SourceCatalog]("sourcecatalog")
+	// componentRuntimes は集約（port.ComponentRuntime）。ビルド、プロセス、データの初期化は同じ状態を共有するので、
+	// 1つの実装で受ける。
+	componentRuntimes = newRegistry[port.ComponentRuntime]("componentruntime")
+	builders          = newRegistry[port.Builder]("builder")
+	dependencyReaders = newRegistry[port.DependencyReader]("dependencyreader")
+)
