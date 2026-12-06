@@ -2,6 +2,7 @@
 name: issue-implementer
 description: 着手を宣言済みの Issue を1つ受け取り、分離した worktree で、テスト、実装、検証、push までを行う。/parallel から並行に起動する。
 isolation: worktree
+model: sonnet
 background: true
 ---
 

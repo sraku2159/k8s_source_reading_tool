@@ -67,7 +67,7 @@ CLAUDE.md の「検証」のコマンドをすべて実行し、すべて通す�
 
 ## 7. 自己レビュー
 
-`diff-reviewer` サブエージェントに、Issue 番号と `git diff origin/main...HEAD` の対象を渡す。Important の指摘は直し、手順 6 からやり直す。`/code-review` と `/security-review` が使える環境なら、それも実行する。
+`diff-reviewer` サブエージェントに、Issue 番号と `git diff origin/main...HEAD` の対象を渡す。自己レビューは PR ごとに1回だけにする。Important の指摘は直して手順 6 の検証をやり直すが、`diff-reviewer` はもう一度動かさない。直したことの確かめは GitHub のレビューに任せる。`/code-review` と `/security-review` は PR を出すと GitHub で動くので、手元では実行しない。
 
 ## 8. PR を出す
 
@@ -81,7 +81,7 @@ EOF
 )"
 ```
 
-レビューはすぐには終わらないので、待たずに手順 1 に戻って次の Issue に移ってよい。
+レビューはすぐには終わらないので、待たずに次の Issue に移ってよい。次の Issue は、新しいセッションか `/clear` のあとで手順 1 から始める（会話が長いほど、1回の応答で送るトークンが増える）。
 
 ## 9. レビューに対応する
 

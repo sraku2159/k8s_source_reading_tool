@@ -6,7 +6,7 @@ Claude Code チームのコードレビューのやり方（[How the Claude Code
 
 | 段階 | 誰が | 何をする | 仕組み |
 | --- | --- | --- | --- |
-| PR の前 | 実装したセッション | 検証のコマンドをすべて通し、新しいコンテキストのサブエージェントに diff をレビューさせる。使える環境なら `/code-review` と `/security-review` も実行する | `/cycle`、`diff-reviewer` |
+| PR の前 | 実装したセッション | 検証のコマンドをすべて通し、新しいコンテキストのサブエージェントに diff を1回だけレビューさせる。`/code-review` と `/security-review` は GitHub で動くので、手元では実行しない | `/cycle`、`diff-reviewer` |
 | 必須のチェック | CI | PR 本文の見出しがすべて埋まっているか。CLAUDE.md の「検証」のコマンド（lint、型の検査、ビルド、テストと契約テスト、依存の向きの検査）がすべて通るか | `pr-body.yml`、`ci.yml` |
 | コードレビュー | Claude | PR を開いたときに1回レビューする。指摘は Important、Nit、Pre-existing に分けて重大度順に並ぶ | `claude-code-review.yml` |
 | セキュリティレビュー | Claude | バグのレビューとは別に、悪用できる問題だけを見る。サブスクリプションの OAuth トークンで動く | `security-review.yml` |
