@@ -1,0 +1,50 @@
+# Delve Debugger Version: 1.27.2  / /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-out/v3.7.0/A-shim/etcd / substitute-path=substitute
+Type 'help' for list of commands.
+Breakpoint txn set at 0x1188776 for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.7.0/server/etcdserver/v3_server.go:325
+> [txn] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.7.0/server/etcdserver/v3_server.go:325 (hits goroutine(144):1 total:1) (PC: 0x1188776)
+   320:			return nil, err
+   321:		}
+   322:		return resp.(*pb.DeleteRangeResponse), nil
+   323:	}
+   324:	
+=> 325:	func (s *EtcdServer) Txn(ctx context.Context, r *pb.TxnRequest) (*pb.TxnResponse, error) {
+   326:		readOnly := txn.IsTxnReadonly(r)
+   327:	
+   328:		var span trace.Span
+   329:		ctx, span = traceutil.Tracer.Start(ctx, "txn", trace.WithAttributes(
+   330:			attribute.String("compare_first_key", firstCompareKey(r.GetCompare())),
+"--- inline-0. Txn で止まった。ここで、Txn が呼ぶ小さな関数 raftRequest にブレークポイントを足す"
+Breakpoint txn cleared at 0x1188776 for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.7.0/server/etcdserver/v3_server.go:325
+Breakpoint rr set at 0x11932f6 for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).raftRequest() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.7.0/server/etcdserver/v3_server.go:1012
+> [rr] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).raftRequest() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.7.0/server/etcdserver/v3_server.go:1012 (hits goroutine(144):1 total:1) (PC: 0x11932f6)
+  1007:			return nil, err
+  1008:		}
+  1009:		return resp.(*pb.AuthRoleDeleteResponse), nil
+  1010:	}
+  1011:	
+=>1012:	func (s *EtcdServer) raftRequest(ctx context.Context, r *pb.InternalRaftRequest) (proto.Message, error) {
+  1013:		result, err := s.processInternalRaftRequestOnce(ctx, r)
+  1014:		if err != nil {
+  1015:			trace.SpanFromContext(ctx).RecordError(err)
+  1016:			return nil, err
+  1017:		}
+"--- inline-1. raftRequest で止まった（止まらなければ、このあとの出力はない）"
+0  0x00000000011932f6 in go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).raftRequest
+   at /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.7.0/server/etcdserver/v3_server.go:1012
+1  0x0000000001189bf8 in go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn
+   at /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.7.0/server/etcdserver/v3_server.go:375
+2  0x00000000013112c5 in go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.(*kvServer).Txn
+   at /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.7.0/server/etcdserver/api/v3rpc/key.go:130
+3  0x000000000131b8c2 in go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.(*quotaKVServer).Txn
+   at /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.7.0/server/etcdserver/api/v3rpc/quota.go:71
+(truncated)
+s = ("*go.etcd.io/etcd/server/v3/etcdserver.EtcdServer")(0x28e3f81f7508)
+ctx = context.Context(*context.valueCtx) 0xbeef000000000108
+r = ("*go.etcd.io/etcd/api/v3/etcdserverpb.InternalRaftRequest")(0x28e3f872c280)
+~r0 = (unreadable could not resolve interface type)
+~r1 = (unreadable could not resolve interface type)
+There are breakpoints set, do you wish to quit and continue without clearing breakpoints? [Y/n] dlv rc=0
+--- etcd のログの終わり（3行）
+{"level":"info","ts":"2026-12-06T18:21:24.110168Z","caller":"schema/migration.go:65","msg":"updated storage version","new-storage-version":"3.6.0"}
+{"level":"info","ts":"2026-12-06T18:21:24.110192Z","caller":"schema/migration.go:65","msg":"updated storage version","new-storage-version":"3.7.0"}
+{"level":"info","ts":"2026-12-06T18:21:24.112477Z","caller":"embed/serve.go:220","msg":"serving client traffic insecurely; this is strongly discouraged!","traffic":"grpc+http","address":"127.0.0.1:200

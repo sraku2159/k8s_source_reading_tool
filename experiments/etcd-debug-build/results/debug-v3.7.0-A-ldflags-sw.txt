@@ -1,0 +1,9 @@
+# Delve Debugger Version: 1.27.2  / /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-out/v3.7.0/A-ldflags-sw/etcd / substitute-path=なし
+Type 'help' for list of commands.
+/tmp/tmp.DWKTKGItjP/cmds.txt:1: location "(*EtcdServer).Txn" not found
+/tmp/tmp.DWKTKGItjP/cmds.txt:2: could not find file go.etcd.io/etcd/server/v3/etcdserver/v3_server.go, binary is stripped
+dlv rc=124
+--- etcd のログの終わり（3行）
+{"level":"info","ts":"2026-12-06T18:19:05.684128Z","caller":"schema/migration.go:65","msg":"updated storage version","new-storage-version":"3.6.0"}
+{"level":"info","ts":"2026-12-06T18:19:05.684176Z","caller":"schema/migration.go:65","msg":"updated storage version","new-storage-version":"3.7.0"}
+{"level":"info","ts":"2026-12-06T18:19:05.687969Z","caller":"embed/serve.go:220","msg":"serving client traffic insecurely; this is strongly discouraged!","traffic":"grpc+http","address":"127.0.0.1:211

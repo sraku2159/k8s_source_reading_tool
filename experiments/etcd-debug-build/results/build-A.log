@@ -1,0 +1,10 @@
+Running etcd_build
+[0;94m% 'rm' '-f' '../etcd-out/v3.7.0/A/etcd'
+[0m[0;94m% (cd server && 'env' 'CGO_ENABLED=0' 'GO_BUILD_FLAGS=-gcflags=all=-N -l' 'GOOS=linux' 'GOARCH=amd64' 'go' 'build' '-gcflags=all=-N' '-l' '-trimpath' '-installsuffix=cgo' '-ldflags=-X=go.etcd.io/etcd/api/v3/version.GitSHA=4d71f7c' '-gcflags=' '-o=../../etcd-out/v3.7.0/A/etcd' '.')
+[0m[0mstderr: [95mflag provided but not defined: -l[0m
+[0mstderr: [95musage: go build [-o output] [build flags] [packages][0m
+[0mstderr: [95mRun 'go help build' for details.[0m
+[1m[0;31mFAIL: (code:2):
+  % (cd server && 'env' 'CGO_ENABLED=0' 'GO_BUILD_FLAGS=-gcflags=all=-N -l' 'GOOS=linux' 'GOARCH=amd64' 'go' 'build' '-gcflags=all=-N' '-l' '-trimpath' '-installsuffix=cgo' '-ldflags=-X=go.etcd.io/etcd/api/v3/version.GitSHA=4d71f7c' '-gcflags=' '-o=../../etcd-out/v3.7.0/A/etcd' '.')
+[0m[1m[0;31mFAIL: etcd_build (GOARCH=amd64)
+[0m

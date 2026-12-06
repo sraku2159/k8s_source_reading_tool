@@ -1,0 +1,107 @@
+# Delve Debugger Version: 1.25.2  / /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-out/v3.6.8/default/etcd / substitute-path=なし
+Type 'help' for list of commands.
+Breakpoint txn set at 0xd618d6 for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:161
+Breakpoint txnret set at 0xd61f7d for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:200
+> [txn] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:161 (hits goroutine(139):1 total:1) (PC: 0xd618d6)
+Warning: debugging optimized function
+"--- 1. 入口で止まった。スタック"
+0  0x0000000000d618d6 in go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn
+   at go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:161
+1  0x0000000000e80877 in go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.(*kvServer).Txn
+   at go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc/key.go:95
+2  0x0000000000e8662b in go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.(*quotaKVServer).Txn
+   at go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc/quota.go:71
+3  0x0000000000ae588b in go.etcd.io/etcd/api/v3/etcdserverpb._KV_Txn_Handler.func1
+   at go.etcd.io/etcd/api/v3@v3.6.8/etcdserverpb/rpc.pb.go:6809
+4  0x0000000000e7c7f5 in go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.Server.(*ServerMetrics).UnaryServerInterceptor.UnaryServerInterceptor.func11
+   at github.com/grpc-ecosystem/go-grpc-middleware/v2@v2.1.0/interceptors/server.go:22
+5  0x00000000009c7c68 in google.golang.org/grpc.getChainUnaryHandler.func1.getChainUnaryHandler.1
+   at google.golang.org/grpc@v1.71.1/server.go:1217
+6  0x0000000000e7cb31 in go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.Server.newUnaryInterceptor.func4
+   at go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc/interceptor.go:74
+7  0x00000000009c7b73 in google.golang.org/grpc.getChainUnaryHandler.func1
+   at google.golang.org/grpc@v1.71.1/server.go:1217
+8  0x0000000000e7cc95 in go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.Server.newLogUnaryInterceptor.func3
+   at go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc/interceptor.go:81
+(truncated)
+"--- 2. 引数"
+s = ("*go.etcd.io/etcd/server/v3/etcdserver.EtcdServer")(0xc0000c5c08)
+ctx = context.Context(*context.valueCtx) 0xbeef000000000108
+r = ("*go.etcd.io/etcd/api/v3/etcdserverpb.TxnRequest")(0xc0003bcc40)
+(~r0) = (unreadable empty OP stack)
+~r0 = (unreadable empty OP stack)
+(~r1) = (unreadable empty OP stack)
+~r1 = (unreadable empty OP stack)
+"--- 3. 引数 r（*pb.TxnRequest）の中身"
+go.etcd.io/etcd/api/v3/etcdserverpb.TxnRequest {
+	Compare: []*go.etcd.io/etcd/api/v3/etcdserverpb.Compare len: 1, cap: 1, [
+		*(*"go.etcd.io/etcd/api/v3/etcdserverpb.Compare")(0xc0003bccb0),
+	],
+	Success: []*go.etcd.io/etcd/api/v3/etcdserverpb.RequestOp len: 1, cap: 1, [
+		*(*"go.etcd.io/etcd/api/v3/etcdserverpb.RequestOp")(0xc000263800),
+	],
+	Failure: []*go.etcd.io/etcd/api/v3/etcdserverpb.RequestOp len: 1, cap: 1, [
+		*(*"go.etcd.io/etcd/api/v3/etcdserverpb.RequestOp")(0xc000263830),
+	],
+	XXX_NoUnkeyedLiteral: struct {} {},
+	XXX_unrecognized: []uint8 len: 0, cap: 0, nil,
+	XXX_sizecache: 0,}
+"--- 4. ソースコードの行（=> が止まった行）"
+> [txn] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:161 (hits goroutine(139):1 total:1) (PC: 0xd618d6)
+Warning: debugging optimized function
+/tmp/tmp.JSqvRm4YJD/cmds.txt:11: open go.etcd.io/etcd/server/v3/etcdserver/v3_server.go: no such file or directory
+"--- 5. 次の行へ進む（next 2回）"
+> go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:162 (PC: 0xd61924)
+Warning: debugging optimized function
+> go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:195 (PC: 0xd61ec5)
+Warning: debugging optimized function
+"--- 6. 呼び出し元のフレーム 1 のソースコード"
+Goroutine 139 frame 1 at go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc/key.go:95 (PC: 0xe80877)
+/tmp/tmp.JSqvRm4YJD/cmds.txt:16: open go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc/key.go: no such file or directory
+"--- 6b. フレーム 3（etcd の api モジュール）のソースコード"
+Goroutine 139 frame 3 at go.etcd.io/etcd/api/v3@v3.6.8/etcdserverpb/rpc.pb.go:6809 (PC: 0xae588b)
+/tmp/tmp.JSqvRm4YJD/cmds.txt:18: open go.etcd.io/etcd/api/v3@v3.6.8/etcdserverpb/rpc.pb.go: no such file or directory
+"--- 6c. フレーム 5（モジュールキャッシュの依存。grpc の server.go）のソースコード"
+Goroutine 139 frame 5 at google.golang.org/grpc@v1.71.1/server.go:1217 (PC: 0x9c7c68)
+/tmp/tmp.JSqvRm4YJD/cmds.txt:20: open google.golang.org/grpc@v1.71.1/server.go: no such file or directory
+"--- 7. 2つ目のブレークポイントまで進める"
+> [txnret] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:200 (hits goroutine(139):1 total:1) (PC: 0xd61f7d)
+Warning: debugging optimized function
+"--- 8. ローカル変数と引数"
+.autotmp_37 = go.etcd.io/etcd/pkg/v3/traceutil.StartTimeKey {}
+resp = github.com/gogo/protobuf/proto.Message(*go.etcd.io/etcd/api/v3/etcdserverpb.TxnResponse) 0xbeef000000000108
+err = error nil
+s = ("*go.etcd.io/etcd/server/v3/etcdserver.EtcdServer")(0xc0000c5c08)
+ctx = context.Context(*context.valueCtx) nil
+r = ("*go.etcd.io/etcd/api/v3/etcdserverpb.TxnRequest")(0xc0003bcc40)
+(~r0) = (unreadable empty OP stack)
+~r0 = (unreadable empty OP stack)
+(~r1) = (unreadable empty OP stack)
+~r1 = (unreadable empty OP stack)
+"--- 9. ローカル変数 err と resp"
+error nil
+github.com/gogo/protobuf/proto.Message(*go.etcd.io/etcd/api/v3/etcdserverpb.TxnResponse) *{
+	Header: *go.etcd.io/etcd/api/v3/etcdserverpb.ResponseHeader {
+		ClusterId: 0,
+		MemberId: 0,
+		Revision: 2,
+		RaftTerm: 0,
+		XXX_NoUnkeyedLiteral: struct {} {},
+		XXX_unrecognized: []uint8 len: 0, cap: 0, nil,
+		XXX_sizecache: 0,},
+	Succeeded: true,
+	Responses: []*go.etcd.io/etcd/api/v3/etcdserverpb.ResponseOp len: 1, cap: 1, [
+		*(*"go.etcd.io/etcd/api/v3/etcdserverpb.ResponseOp")(0xc00056db90),
+	],
+	XXX_NoUnkeyedLiteral: struct {} {},
+	XXX_unrecognized: []uint8 len: 0, cap: 0, nil,
+	XXX_sizecache: 0,}
+"--- 10. ソースコードの行"
+> [txnret] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:200 (hits goroutine(139):1 total:1) (PC: 0xd61f7d)
+Warning: debugging optimized function
+/tmp/tmp.JSqvRm4YJD/cmds.txt:30: open go.etcd.io/etcd/server/v3/etcdserver/v3_server.go: no such file or directory
+There are breakpoints set, do you wish to quit and continue without clearing breakpoints? [Y/n] dlv rc=0
+--- etcd のログの終わり（3行）
+{"level":"info","ts":"2026-12-06T18:08:28.395217Z","caller":"embed/serve.go:220","msg":"serving client traffic insecurely; this is strongly discouraged!","traffic":"grpc+http","address":"127.0.0.1:270
+{"level":"info","ts":"2026-12-06T18:08:28.395406Z","caller":"etcdmain/main.go:44","msg":"notifying init daemon"}
+{"level":"info","ts":"2026-12-06T18:08:28.395419Z","caller":"etcdmain/main.go:50","msg":"successfully notified init daemon"}
