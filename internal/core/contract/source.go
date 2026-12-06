@@ -29,6 +29,10 @@ type SourceRepositoryFixture struct {
 	Line int
 	// MissingFile は Spec に存在しないファイル。
 	MissingFile string
+	// WorkTreeSpec は、作業ツリーを使う参照先（WorkingTree を true にする）。Location は、変更のない作業ツリーにし、
+	// テストごとに新しいものを返す。作業ツリーを扱えない実装（リモートだけを読むものなど）は空にし、
+	// その場合は作業ツリーのテストを飛ばす。
+	WorkTreeSpec domain.SourceSpec
 }
 
 // RunSourceRepository は SourceRepository の契約テスト。
@@ -104,6 +108,64 @@ func RunSourceRepository(t *testing.T, newFixture func(t *testing.T) SourceRepos
 		if !bytes.Equal(got, want) {
 			t.Error("fetched file differs from ReadFile")
 		}
+	})
+
+	t.Run("FetchAgain", func(t *testing.T) {
+		f, src := resolve(t)
+		ctx := testContext(t)
+		dest := t.TempDir()
+		path := filepath.Join(dest, filepath.FromSlash(f.File))
+		want, err := f.Repository.ReadFile(ctx, src, f.File)
+		must(t, err, "ReadFile")
+		must(t, f.Repository.Fetch(ctx, src, dest), "Fetch")
+
+		// 書き換えられたファイルも、消されたファイルも、同じ src の Fetch し直しでコミットの中身に戻る。
+		must(t, os.WriteFile(path, []byte("kaidoku contract: changed"), 0o644), "change the fetched file")
+		must(t, f.Repository.Fetch(ctx, src, dest), "Fetch into the fetched directory")
+		got, err := os.ReadFile(path)
+		must(t, err, "read the fetched file")
+		if !bytes.Equal(got, want) {
+			t.Error("Fetch did not restore a changed file")
+		}
+		must(t, os.Remove(path), "remove the fetched file")
+		must(t, f.Repository.Fetch(ctx, src, dest), "Fetch after removing a file")
+		got, err = os.ReadFile(path)
+		must(t, err, "read the restored file")
+		if !bytes.Equal(got, want) {
+			t.Error("Fetch did not restore a removed file")
+		}
+	})
+
+	t.Run("WorkTree", func(t *testing.T) {
+		f := newFixture(t)
+		if f.WorkTreeSpec.Location == "" {
+			t.Skip("the implementation does not handle working trees")
+		}
+		ctx := testContext(t)
+		src, err := f.Repository.Resolve(ctx, f.WorkTreeSpec)
+		must(t, err, "Resolve a working tree")
+		if !filepath.IsAbs(src.WorkTree) {
+			t.Errorf("WorkTree = %q, want an absolute path", src.WorkTree)
+		}
+		if src.Commit == "" {
+			t.Error("resolved working tree has no HEAD commit")
+		}
+		if src.Dirty {
+			t.Error("a clean working tree resolved as dirty")
+		}
+
+		must(t, os.WriteFile(filepath.Join(src.WorkTree, "kaidoku-contract-untracked.txt"), []byte("x"), 0o644), "add a file")
+		again, err := f.Repository.Resolve(ctx, f.WorkTreeSpec)
+		must(t, err, "Resolve a changed working tree")
+		if !again.Dirty {
+			t.Error("a working tree with an untracked file resolved as clean")
+		}
+		if again.Commit != src.Commit || again.WorkTree != src.WorkTree {
+			t.Errorf("Resolve after the change = %+v, want the same commit and working tree as %+v", again, src)
+		}
+
+		_, err = f.Repository.Resolve(ctx, domain.SourceSpec{Location: t.TempDir(), WorkingTree: true})
+		expectErrorIs(t, err, domain.ErrNotFound, "Resolve a directory that is not a working tree")
 	})
 
 	t.Run("LineHistory", func(t *testing.T) {
@@ -218,4 +280,54 @@ func containsPosition(got []domain.Position, want domain.Position) bool {
 		}
 	}
 	return false
+}
+
+// DependencyReaderFixture は DependencyReader の契約テストの入力。
+type DependencyReaderFixture struct {
+	Reader port.DependencyReader
+	// Dir は、依存の情報を置いた依存元のソースコードのディレクトリ（絶対パス）。テストごとに新しいものを返す。
+	Dir string
+	// Name は Dir の依存の情報にある名前、Version はその版。
+	Name    string
+	Version string
+	// MissingName は Dir の依存の情報にない名前。
+	MissingName string
+}
+
+// RunDependencyReader は DependencyReader の契約テスト。
+func RunDependencyReader(t *testing.T, newFixture func(t *testing.T) DependencyReaderFixture) {
+	t.Run("Read", func(t *testing.T) {
+		f := newFixture(t)
+		got, err := f.Reader.Read(testContext(t), f.Dir, f.Name)
+		must(t, err, "Read")
+		if got.Name != f.Name || got.Version != f.Version {
+			t.Errorf("Read returned %s %s, want %s %s", got.Name, got.Version, f.Name, f.Version)
+		}
+		file, err := domain.CleanRepoPath(got.File)
+		must(t, err, "the returned file is a path inside the directory")
+		b, err := os.ReadFile(filepath.Join(f.Dir, filepath.FromSlash(file)))
+		must(t, err, "read the returned file")
+		lines := strings.Split(string(b), "\n")
+		if got.Line < 1 || got.Line > len(lines) || !strings.Contains(lines[got.Line-1], f.Version) {
+			t.Errorf("line %d of %s does not contain the version %s", got.Line, file, f.Version)
+		}
+	})
+
+	t.Run("MissingName", func(t *testing.T) {
+		f := newFixture(t)
+		_, err := f.Reader.Read(testContext(t), f.Dir, f.MissingName)
+		expectErrorIs(t, err, domain.ErrNotFound, "Read a missing name")
+	})
+
+	t.Run("NoDependencyInformation", func(t *testing.T) {
+		f := newFixture(t)
+		_, err := f.Reader.Read(testContext(t), t.TempDir(), f.Name)
+		expectErrorIs(t, err, domain.ErrNotFound, "Read from a directory without dependency information")
+	})
+
+	t.Run("RelativeDir", func(t *testing.T) {
+		f := newFixture(t)
+		_, err := f.Reader.Read(testContext(t), "relative/dir", f.Name)
+		expectErrorIs(t, err, domain.ErrInvalidPath, "Read from a relative directory")
+	})
 }

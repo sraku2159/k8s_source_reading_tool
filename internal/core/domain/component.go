@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -13,7 +14,12 @@ type ComponentName string
 // （要件の「拡張性の受入条件」）。
 type ComponentDefinition struct {
 	Name ComponentName
-	// BuildTarget は `make WHAT=<BuildTarget> DBG=1` に渡すビルドの対象（例: cmd/kube-apiserver）。
+	// Source は、ビルドに使うソースコードの名前（SourceDefinition.Name）。
+	Source SourceName
+	// Builder は、ビルドの方法（port.Builder）の名前。
+	Builder string
+	// BuildTarget は、ビルドの方法に渡すビルドの対象（例: Kubernetes の make WHAT= に渡す cmd/kube-apiserver）。
+	// 形はビルドの方法ごとに決める。
 	BuildTarget string
 	// Args は起動の引数のひな形。
 	Args []string
@@ -110,6 +116,76 @@ func ValidateCatalog(defs []ComponentDefinition) error {
 	return nil
 }
 
+// StartOrder は、定義の集まりを起動する順に並べた名前を返す。DependsOn の先を、依存する側より前に置く。
+// それ以外は定義の順を保つ。止めるときは逆の順にする。定義が ValidateCatalog を通らなければ error を返す。
+func StartOrder(defs []ComponentDefinition) ([]ComponentName, error) {
+	if err := ValidateCatalog(defs); err != nil {
+		return nil, err
+	}
+	byName := make(map[ComponentName]ComponentDefinition, len(defs))
+	for _, d := range defs {
+		byName[d.Name] = d
+	}
+	placed := make(map[ComponentName]bool, len(defs))
+	out := make([]ComponentName, 0, len(defs))
+	var place func(ComponentName)
+	place = func(n ComponentName) {
+		if placed[n] {
+			return
+		}
+		placed[n] = true
+		for _, dep := range byName[n].DependsOn {
+			place(dep)
+		}
+		out = append(out, n)
+	}
+	for _, d := range defs {
+		place(d.Name)
+	}
+	return out, nil
+}
+
+// BuildSource はビルドに使うソースコード。
+type BuildSource struct {
+	// Resolved はビルドする参照先。
+	Resolved ResolvedSource
+	// Dir は、ビルドを行うディレクトリ（ビルドを行うマシンの中の絶対パス）。Resolved のファイルを
+	// SourceRepository.Fetch で取り出したディレクトリか、作業ツリーを使うときは Resolved.WorkTree。
+	Dir string
+	// GoVersion は、ビルドに使う Go の版（ParseGoVersion で Dir から読んだもの）。参照先ごとに違う。
+	GoVersion string
+}
+
+// BuildPlan は、コンポーネントを1つビルドする計画。ビルドの方法（port.Builder）が作り、
+// ComponentSupervisor が Command を実行して、Binary を起動に使う。
+type BuildPlan struct {
+	// Source はビルドに使うソースコード、Target はビルドの対象（ComponentDefinition.BuildTarget）。
+	Source BuildSource
+	Target string
+	// Command はビルドのコマンド。Command.Dir は Source.Dir にする。Stdin、Stdout、Stderr は空にし、
+	// 実行する側がログにつなぐ。
+	Command Command
+	// Binary は、ビルドでできるバイナリの絶対パス。Source.Dir の中にする。
+	Binary string
+}
+
+// SameBuild は、p と q が同じビルドの結果になる計画かを返す。同じコミット、ディレクトリ、Go の版、対象、
+// コマンド、バイナリで、どちらも作業ツリーを使わないときに true。作業ツリーは中身が変わりうるので、常に false。
+func (p BuildPlan) SameBuild(q BuildPlan) bool {
+	if p.Source.Resolved.WorkTree != "" || q.Source.Resolved.WorkTree != "" {
+		return false
+	}
+	return p.Source.Resolved.Commit != "" &&
+		p.Source.Resolved.Commit == q.Source.Resolved.Commit &&
+		p.Source.Dir == q.Source.Dir &&
+		p.Source.GoVersion == q.Source.GoVersion &&
+		p.Target == q.Target &&
+		slices.Equal(p.Command.Args, q.Command.Args) &&
+		slices.Equal(p.Command.Env, q.Command.Env) &&
+		p.Command.Dir == q.Command.Dir &&
+		p.Binary == q.Binary
+}
+
 // Process は起動したコンポーネントのプロセス。追跡の方式はこれを手がかりに取り付ける。
 type Process struct {
 	Component  ComponentName
@@ -117,7 +193,8 @@ type Process struct {
 	BinaryPath string
 }
 
-// ComponentState はコンポーネントの状態。全体図に表示する。
+// ComponentState はコンポーネントのプロセスの状態。全体図には DisplayState で、最後のビルドの状態と
+// 合わせたものを表示する。
 type ComponentState string
 
 const (
@@ -129,11 +206,59 @@ const (
 	StateFailed       ComponentState = "failed"
 )
 
-// StateChange は状態の変化の通知。
+// BuildPhase は、コンポーネントの最後のビルドの段階。
+type BuildPhase string
+
+const (
+	BuildNone      BuildPhase = "none"
+	BuildRunning   BuildPhase = "building"
+	BuildSucceeded BuildPhase = "succeeded"
+	BuildFailed    BuildPhase = "failed"
+)
+
+// BuildStatus は、コンポーネントの最後のビルドの状態。プロセスの状態（ComponentState）とは別に持つ。
+// 動いているコンポーネントをビルドし直すあいだ、プロセスは running のままで、ビルドの状態だけが変わる。
+type BuildStatus struct {
+	Phase BuildPhase
+	// Time は、ビルド中なら始めた時刻、終わっていれば終えた時刻。BuildNone では空。
+	Time time.Time
+	// Reason は、失敗したときの原因の要約。詳しい原因はビルドのログで示す。
+	Reason string
+	// StartedAfter は、このビルドが終わったあとに、コンポーネントを起動した（Start か Restart）かどうか。
+	StartedAfter bool
+}
+
+// DisplayState は、全体図に出す状態を返す（要件の「クラスタの状態の俯瞰の受入条件」）。次の順に決める。
+//
+//  1. ビルド中なら StateBuilding。
+//  2. プロセスが止まりつつあれば StateShuttingDown。ビルドの失敗より先に返す。要件は、全体図で
+//     シャットダウン中に変わる様子を表示することを求めており、ビルドの失敗のあとに前のビルドで起動し直すときも
+//     （Restart、Cluster の Stop）、プロセスを止めていることを示すためである。止めている短いあいだだけなので、
+//     失敗の表示は次の StateStopped で戻る。
+//  3. 最後のビルドが失敗し、そのあとまだ起動し直していなければ（StartedAfter が false）StateFailed。
+//     止まったコンポーネント（StateStopped）でも、最後のビルドが失敗していれば StateFailed になる。
+//  4. それ以外はプロセスの状態をそのまま返す。
+func DisplayState(state ComponentState, build BuildStatus) ComponentState {
+	switch {
+	case build.Phase == BuildRunning:
+		return StateBuilding
+	case state == StateShuttingDown:
+		return StateShuttingDown
+	case build.Phase == BuildFailed && !build.StartedAfter:
+		return StateFailed
+	default:
+		return state
+	}
+}
+
+// StateChange は状態の変化の通知。プロセスの状態か、最後のビルドの状態のどちらかが変わったときに流す。
 type StateChange struct {
 	Component ComponentName
-	State     ComponentState
-	Time      time.Time
+	// State は、変化した時点のプロセスの状態。ビルドの状態だけが変わったときは、前と同じ値になる。
+	State ComponentState
+	// Build は、変化した時点の最後のビルドの状態。
+	Build BuildStatus
+	Time  time.Time
 	// Reason は失敗したときの理由の要約。詳しい原因はログで示す。
 	Reason string
 }

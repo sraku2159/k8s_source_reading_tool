@@ -27,13 +27,19 @@ func newRepository() *fake.Repository {
 
 func TestContract(t *testing.T) {
 	contract.RunSourceRepository(t, func(t *testing.T) contract.SourceRepositoryFixture {
+		r := newRepository()
+		workTree := t.TempDir()
+		if err := r.CheckoutWorkTree(workTree, "v1.36.0"); err != nil {
+			t.Fatalf("CheckoutWorkTree: %v", err)
+		}
 		return contract.SourceRepositoryFixture{
-			Repository:  newRepository(),
-			Spec:        domain.SourceSpec{Location: location, Ref: "v1.36.0"},
-			MissingSpec: domain.SourceSpec{Location: location, Ref: "v0.0.0-missing"},
-			File:        "cmd/main.go",
-			Line:        3,
-			MissingFile: "cmd/missing.go",
+			Repository:   r,
+			Spec:         domain.SourceSpec{Location: location, Ref: "v1.36.0"},
+			MissingSpec:  domain.SourceSpec{Location: location, Ref: "v0.0.0-missing"},
+			File:         "cmd/main.go",
+			Line:         3,
+			MissingFile:  "cmd/missing.go",
+			WorkTreeSpec: domain.SourceSpec{Location: workTree, WorkingTree: true},
 		}
 	})
 }

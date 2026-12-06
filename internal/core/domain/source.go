@@ -11,17 +11,166 @@ import (
 type SourceSpec struct {
 	// Location はローカルのリポジトリのパスか、リモートのリポジトリの URL。
 	Location string
-	// Ref はブランチ、タグ、コミットのどれか。
+	// Ref はブランチ、タグ、コミットのどれか。WorkingTree のときは使わない。
 	Ref string
+	// WorkingTree が true なら、Location の手元のリポジトリの作業ツリーを、コミットしていない変更も含めて
+	// そのまま使う（要件の「手元のソースコードを書き換えたときも、同じようにビルドし直して動かせます」）。
+	// Location はバックエンドが動くマシンから読めるパスにする。
+	WorkingTree bool
 }
 
 // ResolvedSource は、参照先をコミットまで解決したもの。
 type ResolvedSource struct {
 	Spec SourceSpec
-	// Commit はコミットのハッシュ（完全な形）。
+	// Commit はコミットのハッシュ（完全な形）。作業ツリーのときは、その HEAD のコミット。
 	Commit string
 	// RemoteURL は permalink に使うリモートのリポジトリの URL。
 	RemoteURL string
+	// WorkTree は、作業ツリーを使うとき（Spec.WorkingTree）の、作業ツリーの絶対パス。それ以外は空。
+	// 空でなければ、ファイルは取り出さずにこのディレクトリをそのままビルドに使う。
+	WorkTree string
+	// Dirty は、解決した時点で作業ツリーにコミットしていない変更（追跡していないファイルを含む）が
+	// あったかどうか。true のとき、ビルドしたソースコードの行番号は Commit の permalink とずれうる。
+	Dirty bool
+}
+
+// ParseGoVersion は、参照先のビルドに使う Go の版を返す。Kubernetes は版をリポジトリの直下の .go-version に書き、
+// ビルドはその版を使う（https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L527）。
+// goVersionFile（.go-version の中身）が空なら、goMod（go.mod の中身）の go と toolchain の行を読み、Go の仕様
+// （https://go.dev/doc/toolchain 、https://go.dev/ref/mod#go-mod-file-toolchain）に合わせて次のように決める。
+//   - 行の末尾の // コメントは無視する。
+//   - toolchain の名前 go<V> と go<V>-<suffix> からは、V の部分を取る。toolchain default は、ないものとして go の行に戻す。
+//   - go と toolchain の両方があれば、Go の版の順序（CompareGoVersions）で新しいほうを使う。
+//
+// どこからも版が取れないとき、版の形でないときは error を返す。返す版は、mise や GOTOOLCHAIN にそのまま渡せる形になる。
+func ParseGoVersion(goVersionFile, goMod []byte) (string, error) {
+	if v := strings.TrimSpace(string(goVersionFile)); v != "" {
+		if _, err := parseGoVersion(v); err != nil {
+			return "", fmt.Errorf(".go-version: %w", err)
+		}
+		return v, nil
+	}
+	var goLine, toolchain string
+	for line := range strings.SplitSeq(string(goMod), "\n") {
+		if i := strings.Index(line, "//"); i >= 0 {
+			line = line[:i]
+		}
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
+			continue
+		}
+		switch fields[0] {
+		case "go":
+			goLine = fields[1]
+		case "toolchain":
+			if fields[1] == "default" {
+				toolchain = ""
+				continue
+			}
+			name, ok := strings.CutPrefix(fields[1], "go")
+			if !ok {
+				return "", fmt.Errorf("go.mod: invalid toolchain name %q", fields[1])
+			}
+			toolchain, _, _ = strings.Cut(name, "-")
+		}
+	}
+	var newest string
+	for _, v := range []string{goLine, toolchain} {
+		if v == "" {
+			continue
+		}
+		if _, err := parseGoVersion(v); err != nil {
+			return "", fmt.Errorf("go.mod: %w", err)
+		}
+		if newest == "" || CompareGoVersions(v, newest) > 0 {
+			newest = v
+		}
+	}
+	if newest == "" {
+		return "", fmt.Errorf("no Go version in .go-version or go.mod")
+	}
+	return newest, nil
+}
+
+// goVersion は、版を比べるために分けたもの。kind は、言語の版（1.N）、beta、rc、リリース（1.N.P）の順に大きい。
+type goVersion struct {
+	major, minor, kind, num int
+}
+
+const (
+	goLanguage = iota
+	goBeta
+	goRC
+	goRelease
+)
+
+// parseGoVersion は、1.N、1.N.P、1.NrcR、1.NbetaR の形の版を分ける。
+// Go 1.21 より前は、最初のリリースが 1.N なので、1.N を 1.N.0 と同じリリースとして扱う（https://go.dev/doc/toolchain）。
+func parseGoVersion(v string) (goVersion, error) {
+	invalid := fmt.Errorf("invalid Go version %q", v)
+	number := func(s string) (int, bool) {
+		if s == "" || strings.TrimLeft(s, "0123456789") != "" || len(s) > 9 {
+			return 0, false
+		}
+		n := 0
+		for _, r := range s {
+			n = n*10 + int(r-'0')
+		}
+		return n, true
+	}
+	majorText, rest, ok := strings.Cut(v, ".")
+	major, okMajor := number(majorText)
+	if !ok || !okMajor {
+		return goVersion{}, invalid
+	}
+	end := strings.IndexFunc(rest, func(r rune) bool { return r < '0' || r > '9' })
+	if end < 0 {
+		end = len(rest)
+	}
+	minor, okMinor := number(rest[:end])
+	if !okMinor {
+		return goVersion{}, invalid
+	}
+	gv := goVersion{major: major, minor: minor}
+	suffix := rest[end:]
+	var numText string
+	switch {
+	case suffix == "":
+		gv.kind = goLanguage
+		if major == 1 && minor < 21 {
+			gv.kind = goRelease
+		}
+		return gv, nil
+	case strings.HasPrefix(suffix, "."):
+		gv.kind, numText = goRelease, suffix[1:]
+	case strings.HasPrefix(suffix, "rc"):
+		gv.kind, numText = goRC, suffix[2:]
+	case strings.HasPrefix(suffix, "beta"):
+		gv.kind, numText = goBeta, suffix[4:]
+	default:
+		return goVersion{}, invalid
+	}
+	if gv.num, ok = number(numText); !ok {
+		return goVersion{}, invalid
+	}
+	return gv, nil
+}
+
+// CompareGoVersions は、Go の版の順序（https://go.dev/doc/toolchain の「Go versions」）で a と b を比べ、
+// a が古ければ負、同じなら 0、新しければ正を返す。例: 1.21 < 1.21rc1 < 1.21.0 < 1.21.1、1.20rc1 < 1.20 < 1.20.1。
+// どちらかが版の形でなければ、文字列として比べる。
+func CompareGoVersions(a, b string) int {
+	va, errA := parseGoVersion(a)
+	vb, errB := parseGoVersion(b)
+	if errA != nil || errB != nil {
+		return strings.Compare(a, b)
+	}
+	for _, d := range []int{va.major - vb.major, va.minor - vb.minor, va.kind - vb.kind, va.num - vb.num} {
+		if d != 0 {
+			return d
+		}
+	}
+	return 0
 }
 
 // Commit はコミットの要約。

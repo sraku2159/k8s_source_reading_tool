@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -144,5 +145,276 @@ func TestFeatureStageValid(t *testing.T) {
 	}
 	if domain.FeatureStage("stable").Valid() {
 		t.Error(`"stable" is valid`)
+	}
+}
+
+func TestStartOrder(t *testing.T) {
+	defs := []domain.ComponentDefinition{
+		{Name: "kube-scheduler", DependsOn: []domain.ComponentName{"kube-apiserver"}},
+		{Name: "kube-apiserver", DependsOn: []domain.ComponentName{"etcd"}},
+		{Name: "kube-controller-manager", DependsOn: []domain.ComponentName{"kube-apiserver"}},
+		{Name: "etcd"},
+	}
+	got, err := domain.StartOrder(defs)
+	if err != nil {
+		t.Fatalf("StartOrder: %v", err)
+	}
+	// 依存する先が前に来て、依存のない同士は定義の順に並ぶ。
+	want := []domain.ComponentName{"etcd", "kube-apiserver", "kube-scheduler", "kube-controller-manager"}
+	if !slices.Equal(got, want) {
+		t.Errorf("StartOrder = %v, want %v", got, want)
+	}
+
+	cycle := []domain.ComponentDefinition{
+		{Name: "a", DependsOn: []domain.ComponentName{"b"}},
+		{Name: "b", DependsOn: []domain.ComponentName{"a"}},
+	}
+	if _, err := domain.StartOrder(cycle); err == nil {
+		t.Error("StartOrder accepted a dependency cycle")
+	}
+}
+
+func TestToolInstallCommand(t *testing.T) {
+	got := domain.Tool{Name: "aqua:etcd-io/etcd", Version: "v3.6.5"}.InstallCommand()
+	want := []string{"mise", "use", "--global", "aqua:etcd-io/etcd@v3.6.5"}
+	if !slices.Equal(got.Args, want) {
+		t.Errorf("InstallCommand().Args = %q, want %q", got.Args, want)
+	}
+}
+
+func TestProvisionDefinitionValidate(t *testing.T) {
+	backend := domain.BackendSpec{Start: domain.Command{Args: []string{"mise", "exec", "--", "kaidoku-dev", "serve"}}, Port: 8080}
+	goTool := domain.Tool{Name: "go", Version: "1.26.2"}
+	dlv := domain.Tool{Name: "go:github.com/go-delve/delve/cmd/dlv", Version: "1.25.2"}
+	etcd := domain.Tool{Name: "aqua:etcd-io/etcd", Version: "v3.6.5"}
+	cases := []struct {
+		name  string
+		tools []domain.Tool
+		ok    bool
+	}{
+		{"go before delve", []domain.Tool{goTool, etcd, dlv}, true},
+		{"no go backend tool", []domain.Tool{etcd}, true},
+		{"delve before go", []domain.Tool{dlv, goTool}, false},
+		{"delve without go", []domain.Tool{etcd, dlv}, false},
+		{"tool without version", []domain.Tool{{Name: "go"}}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := domain.ProvisionDefinition{Tools: c.tools, Backend: backend}.Validate()
+			if (err == nil) != c.ok {
+				t.Errorf("Validate = %v, want ok=%v", err, c.ok)
+			}
+		})
+	}
+	if err := (domain.ProvisionDefinition{Tools: []domain.Tool{goTool}}).Validate(); err == nil {
+		t.Error("Validate accepted a definition without a backend")
+	}
+	// バックエンドは `mise exec --` 越しに起動し、全体の設定の版を PATH に載せる。
+	starts := []struct {
+		args []string
+		ok   bool
+	}{
+		{[]string{"mise", "exec", "--", "kaidoku-dev", "serve"}, true},
+		{[]string{"mise", "exec", "--cd", "/srv", "--", "kaidoku-dev", "serve"}, true},
+		{[]string{"kaidoku-dev", "serve"}, false},
+		{[]string{"mise", "exec", "kaidoku-dev"}, false},
+		{[]string{"mise", "exec", "--"}, false},
+		{[]string{"mise", "run", "--", "kaidoku-dev"}, false},
+	}
+	for _, c := range starts {
+		def := domain.ProvisionDefinition{Tools: []domain.Tool{goTool}, Backend: domain.BackendSpec{Start: domain.Command{Args: c.args}, Port: 8080}}
+		if err := def.Validate(); (err == nil) != c.ok {
+			t.Errorf("Validate with start %q = %v, want ok=%v", c.args, err, c.ok)
+		}
+	}
+}
+
+func TestDisplayState(t *testing.T) {
+	building := domain.BuildStatus{Phase: domain.BuildRunning}
+	succeeded := domain.BuildStatus{Phase: domain.BuildSucceeded}
+	failed := domain.BuildStatus{Phase: domain.BuildFailed, Reason: "compile error"}
+	restartedAfterFailure := domain.BuildStatus{Phase: domain.BuildFailed, Reason: "compile error", StartedAfter: true}
+	cases := []struct {
+		name  string
+		state domain.ComponentState
+		build domain.BuildStatus
+		want  domain.ComponentState
+	}{
+		{"never built", domain.StateStopped, domain.BuildStatus{Phase: domain.BuildNone}, domain.StateStopped},
+		{"building a stopped component", domain.StateBuilding, building, domain.StateBuilding},
+		{"building a running component", domain.StateRunning, building, domain.StateBuilding},
+		{"running after a successful build", domain.StateRunning, succeeded, domain.StateRunning},
+		{"restarting after a successful build", domain.StateShuttingDown, succeeded, domain.StateShuttingDown},
+		{"initializing", domain.StateInitializing, succeeded, domain.StateInitializing},
+		{"build of a running component failed", domain.StateRunning, failed, domain.StateFailed},
+		{"build of a stopped component failed", domain.StateFailed, failed, domain.StateFailed},
+		{"shutting down after the failure", domain.StateShuttingDown, failed, domain.StateShuttingDown},
+		{"stopped after the failure", domain.StateStopped, failed, domain.StateFailed},
+		{"initializing with the previous build after the failure", domain.StateInitializing, restartedAfterFailure, domain.StateInitializing},
+		{"restarted with the previous build after the failure", domain.StateRunning, restartedAfterFailure, domain.StateRunning},
+		{"building while shutting down", domain.StateShuttingDown, building, domain.StateBuilding},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := domain.DisplayState(c.state, c.build); got != c.want {
+				t.Errorf("DisplayState(%q, %+v) = %q, want %q", c.state, c.build, got, c.want)
+			}
+		})
+	}
+}
+
+func TestCompareGoVersions(t *testing.T) {
+	// https://go.dev/doc/toolchain の「Go versions」の例の順。
+	ordered := [][]string{
+		{"1.20rc1", "1.20rc2", "1.20", "1.20.1"},
+		{"1.21", "1.21rc1", "1.21rc2", "1.21.0", "1.21.1", "1.21.2"},
+		{"1.21.9", "1.22"},
+		{"1.22beta1", "1.22rc1"},
+	}
+	for _, seq := range ordered {
+		for i := 0; i+1 < len(seq); i++ {
+			if got := domain.CompareGoVersions(seq[i], seq[i+1]); got >= 0 {
+				t.Errorf("CompareGoVersions(%q, %q) = %d, want negative", seq[i], seq[i+1], got)
+			}
+			if got := domain.CompareGoVersions(seq[i+1], seq[i]); got <= 0 {
+				t.Errorf("CompareGoVersions(%q, %q) = %d, want positive", seq[i+1], seq[i], got)
+			}
+		}
+	}
+	if got := domain.CompareGoVersions("1.26.2", "1.26.2"); got != 0 {
+		t.Errorf("CompareGoVersions of equal versions = %d", got)
+	}
+}
+
+func TestParseGoVersion(t *testing.T) {
+	goMod := "module k8s.io/kubernetes\n\ngo 1.26.0\n"
+	cases := []struct {
+		name        string
+		goVersion   string
+		goMod       string
+		want        string
+		shouldError bool
+	}{
+		{name: ".go-version wins", goVersion: "1.26.2\n", goMod: goMod, want: "1.26.2"},
+		{name: "go.mod go line", goMod: goMod, want: "1.26.0"},
+		{name: "go.mod toolchain line", goMod: goMod + "\ntoolchain go1.26.3\n", want: "1.26.3"},
+		{name: "toolchain with a suffix", goMod: goMod + "toolchain go1.26.3-custom\n", want: "1.26.3"},
+		{name: "toolchain default falls back to go", goMod: goMod + "toolchain default\n", want: "1.26.0"},
+		{name: "newer go line wins over older toolchain", goMod: "go 1.26.1\ntoolchain go1.26.0\n", want: "1.26.1"},
+		{name: "release wins over language version", goMod: "go 1.26\ntoolchain go1.26rc1\n", want: "1.26rc1"},
+		{name: "trailing comments", goMod: "go 1.25.0 // minimum\ntoolchain go1.26.2 // preferred\n", want: "1.26.2"},
+		{name: "commented out line", goMod: "go 1.25.0\n// toolchain go1.27.0\n", want: "1.25.0"},
+		{name: "release candidate", goVersion: "1.27rc1", want: "1.27rc1"},
+		{name: "nothing", goMod: "module x\n", shouldError: true},
+		{name: "toolchain without go prefix", goMod: "go 1.26.0\ntoolchain 1.26.3\n", shouldError: true},
+		{name: "option injection", goVersion: "--help", shouldError: true},
+		{name: "spaces", goVersion: "1.26 && rm", shouldError: true},
+		{name: "unknown suffix", goVersion: "1.26alpha1", shouldError: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := domain.ParseGoVersion([]byte(c.goVersion), []byte(c.goMod))
+			if c.shouldError {
+				if err == nil {
+					t.Errorf("ParseGoVersion = %q, want an error", got)
+				}
+				return
+			}
+			if err != nil || got != c.want {
+				t.Errorf("ParseGoVersion = %q, %v, want %q", got, err, c.want)
+			}
+		})
+	}
+}
+
+func TestSourceOrderPutsDependencyFirst(t *testing.T) {
+	follow := func(from domain.SourceName) *domain.DependencyRule {
+		return &domain.DependencyRule{From: from, Reader: "r", Name: "n", Location: "https://example.com/repo"}
+	}
+	sources := []domain.SourceDefinition{
+		{Name: "etcd", Follow: follow("kubernetes")},
+		{Name: "kubernetes"},
+		{Name: "standalone", Default: domain.SourceSpec{Location: "https://example.com/standalone", Ref: "main"}},
+	}
+	got, err := domain.SourceOrder(sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []domain.SourceName{"kubernetes", "etcd", "standalone"}; !slices.Equal(got, want) {
+		t.Errorf("domain.SourceOrder = %v, want %v", got, want)
+	}
+
+	for name, bad := range map[string][]domain.SourceDefinition{
+		"empty name":      {{Name: ""}},
+		"path in name":    {{Name: "a/b"}},
+		"dot name":        {{Name: ".."}},
+		"duplicate":       {{Name: "a"}, {Name: "a"}},
+		"undefined from":  {{Name: "a", Follow: follow("missing")}},
+		"cycle":           {{Name: "a", Follow: follow("b")}, {Name: "b", Follow: follow("a")}},
+		"self":            {{Name: "a", Follow: follow("a")}},
+		"incomplete rule": {{Name: "k"}, {Name: "a", Follow: &domain.DependencyRule{From: "k"}}},
+		"default and follow": {{Name: "k"}, {Name: "a", Follow: follow("k"),
+			Default: domain.SourceSpec{Location: "https://example.com/a", Ref: "main"}}},
+	} {
+		if _, err := domain.SourceOrder(bad); err == nil {
+			t.Errorf("domain.SourceOrder accepted %s: %+v", name, bad)
+		}
+	}
+}
+
+func TestValidateSourcesChecksComponents(t *testing.T) {
+	sources := []domain.SourceDefinition{{Name: "kubernetes"}}
+	ok := []domain.ComponentDefinition{{Name: "kube-apiserver", Source: "kubernetes", Builder: "make"}}
+	if err := domain.ValidateSources(sources, ok); err != nil {
+		t.Errorf("domain.ValidateSources rejected a valid catalog: %v", err)
+	}
+	for name, defs := range map[string][]domain.ComponentDefinition{
+		"undefined source": {{Name: "etcd", Source: "etcd", Builder: "etcd"}},
+		"no source":        {{Name: "etcd", Builder: "etcd"}},
+		"no builder":       {{Name: "kube-apiserver", Source: "kubernetes"}},
+	} {
+		if err := domain.ValidateSources(sources, defs); err == nil {
+			t.Errorf("domain.ValidateSources accepted a component with %s", name)
+		}
+	}
+}
+
+func TestDependencyRuleSpec(t *testing.T) {
+	r := domain.DependencyRule{Location: "https://github.com/etcd-io/etcd", RefPrefix: "v"}
+	if got, want := r.Spec("3.6.8"), (domain.SourceSpec{Location: "https://github.com/etcd-io/etcd", Ref: "v3.6.8"}); got != want {
+		t.Errorf("Spec = %+v, want %+v", got, want)
+	}
+}
+
+func TestBuildPlanSameBuild(t *testing.T) {
+	base := domain.BuildPlan{
+		Source: domain.BuildSource{
+			Resolved:  domain.ResolvedSource{Commit: "e368e368"},
+			Dir:       "/work/source/etcd/e368e368",
+			GoVersion: "1.24.13",
+		},
+		Target:  "server",
+		Command: domain.Command{Args: []string{"mise", "exec", "go@1.24.13", "--", "make", "build"}, Dir: "/work/source/etcd/e368e368"},
+		Binary:  "/work/source/etcd/e368e368/bin/etcd",
+	}
+	if !base.SameBuild(base) {
+		t.Error("a plan is not the same build as itself")
+	}
+	for name, change := range map[string]func(*domain.BuildPlan){
+		"commit":     func(p *domain.BuildPlan) { p.Source.Resolved.Commit = "e369e369" },
+		"go version": func(p *domain.BuildPlan) { p.Source.GoVersion = "1.25.4" },
+		"target":     func(p *domain.BuildPlan) { p.Target = "etcdutl" },
+		"args":       func(p *domain.BuildPlan) { p.Command.Args = []string{"go", "build"} },
+		"env":        func(p *domain.BuildPlan) { p.Command.Env = []string{"GOFLAGS=-mod=mod"} },
+		"binary":     func(p *domain.BuildPlan) { p.Binary = "/work/source/etcd/e368e368/bin/etcd2" },
+		"work tree":  func(p *domain.BuildPlan) { p.Source.Resolved.WorkTree = "/home/me/etcd" },
+		"no commit":  func(p *domain.BuildPlan) { p.Source.Resolved.Commit = "" },
+	} {
+		other := base
+		other.Command.Args = slices.Clone(base.Command.Args)
+		change(&other)
+		if base.SameBuild(other) && other.SameBuild(base) {
+			t.Errorf("plans that differ in %s are the same build", name)
+		}
 	}
 }
