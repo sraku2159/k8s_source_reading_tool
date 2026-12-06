@@ -1,10 +1,15 @@
 # 0001 Node の模擬
 
 - 関係する Issue: #2
-- 状態: 下調べ済み（実機での試行待ち）
-- 試した環境: 未実施。試す予定の環境は OrbStack の Linux マシンで、etcd、kube-apiserver、kube-controller-manager、kube-scheduler を Kubernetes v1.36.0（コミット `ecf6decece6a6de25a57aad9ba90b6ce580f6f78`）のソースからビルドして起動する。KWOK は v0.8.0（コミット `156033d7df7ea0e09cea82b715fe566ea68aeeb4`）のソースとドキュメントを読んだ。
+- 状態: 実機で試した
+- 試した環境:
+  - マシン: OrbStack の Linux マシン `kaidoku-exp`（Ubuntu 26.04.1 LTS、arm64、11 CPU、メモリ 15GiB）。Mac は 12 コア、24GB。
+  - Kubernetes: v1.36.0（コミット `ecf6decece6a6de25a57aad9ba90b6ce580f6f78`）。`.go-version` の Go 1.26.2 を mise で入れ、`make WHAT=cmd/<名前> DBG=1` で kube-apiserver、kube-controller-manager、kube-scheduler、kubectl、kubelet をビルドした。etcd は `hack/install-etcd.sh` が入れる v3.6.8。
+  - コントロールプレーンは `hack/local-up-cluster.sh -O` を `START_MODE=nokubelet,nokubeproxy`、`API_BIND_ADDR=127.0.0.1` で起動した。leader election は local-up-cluster.sh のデフォルトのとおり無効（`LEADER_ELECT=false`）。監査ログは local-up-cluster.sh のデフォルトのとおり、すべてのリクエストを Metadata の水準で記録した。
+  - KWOK: v0.8.0（リリースのバイナリ `kwok-linux-arm64`。コミット `156033d7df7ea0e09cea82b715fe566ea68aeeb4`）。containerd: 2.2.2（Ubuntu のパッケージ）。CNI のプラグイン: v1.9.1（local-up-cluster.sh が入れる）。
+  - 試したスクリプトと手順: [experiments/node-sim/](../../experiments/node-sim/README.md)
 
-フェーズ1では kubelet を動かさないので、kube-scheduler が Pod を Node に割り当てる（binding の POST）ところまで追跡できるように、Node を模擬する方法を選ぶ。このドキュメントは、ソースと公式ドキュメントを読んで分かったことと、実機で試す手順をまとめたものである。実機での結果と計測した値は、試したあとに書き足す。
+フェーズ1では kubelet を動かさないので、kube-scheduler が Pod を Node に割り当てる（binding の POST）ところまで追跡できるように、Node を模擬する方法を選ぶ。このドキュメントは、ソースと公式ドキュメントを読んで分かったこと、実機で試す手順、実機で試した結果をまとめたものである。
 
 ## 比べる基準
 
@@ -51,7 +56,7 @@ Node の作成時には `status` も受け付ける（[strategy.go](https://gith
 node lifecycle controller は `--node-monitor-period`（デフォルト5秒、[cloud-provider の defaults.go](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/cloud-provider/config/v1alpha1/defaults.go?plain=1#L60)、[実行の間隔](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/nodelifecycle/node_lifecycle_controller.go?plain=1#L494)）ごとに `monitorNodeHealth` を実行し、各 Node の最後の生存確認の時刻を調べる（[tryUpdateNodeHealth](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/nodelifecycle/node_lifecycle_controller.go?plain=1#L813)）。
 
 - 生存確認の時刻は、Ready の condition の `lastHeartbeatTime` が変わったときと、`kube-node-lease` 名前空間にある Node と同じ名前の Lease の `renewTime` が進んだときに更新する（[Lease を見る箇所](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/nodelifecycle/node_lifecycle_controller.go?plain=1#L915)）。ソースのコメントにあるとおり、Node の status を一度も送らなくても、Lease を更新し続ければ Node は正常と見なされる（[コメント](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/nodelifecycle/node_lifecycle_controller.go?plain=1#L912)）。
-- Ready の condition がある Node は `--node-monitor-grace-period`（デフォルト50秒）、Ready の condition がない Node は `--node-startup-grace-period`（デフォルト60秒）を猶予にする（[猶予の選び方](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/nodelifecycle/node_lifecycle_controller.go?plain=1#L832)、[デフォルト値](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/nodelifecycle/config/v1alpha1/defaults.go?plain=1#L46)）。
+- Ready の condition がある Node は `--node-monitor-grace-period`（デフォルト50秒）、Ready の condition がない Node は `--node-startup-grace-period`（デフォルト60秒）を猶予にする（[50秒の側の分岐](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/nodelifecycle/node_lifecycle_controller.go?plain=1#L845)、[60秒の側の分岐](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/nodelifecycle/node_lifecycle_controller.go?plain=1#L832)、[デフォルト値](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/nodelifecycle/config/v1alpha1/defaults.go?plain=1#L46)）。
 - 猶予を過ぎると Ready、MemoryPressure、DiskPressure、PIDPressure の condition を Unknown にして status を更新する（[猶予の判定](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/nodelifecycle/node_lifecycle_controller.go?plain=1#L921)）。この更新で `unreachable:NoSchedule` が付き、新しい Pod は割り当てられなくなる。
 
 退去については次のように動く。
@@ -119,15 +124,11 @@ OrbStack の Linux マシンで、コントロールプレーンを起動し、�
    curl -fL -o node-heartbeat-with-lease.yaml "https://raw.githubusercontent.com/kubernetes-sigs/kwok/${KWOK_VERSION}/kustomize/stage/node/heartbeat-with-lease/node-heartbeat-with-lease.yaml"
    ```
 
-2. 設定ファイルを2種類作る。Node の Stage だけのものと、fast の Stage をすべて含むものである。
+2. 設定ファイルを2種類作る。Node の Stage だけのものと、fast の Stage をすべて含むものである。設定ファイルには Stage だけを並べる（先頭に KwokConfiguration を置いたときに起動に失敗したことは、[KWOK を試した結果](#kwok-を試した結果)に書く）。
 
    ```bash
-   header='apiVersion: config.kwok.x-k8s.io/v1alpha1
-   kind: KwokConfiguration
-   options: {}
-   ---'
-   { echo "$header"; cat node-initialize.yaml; echo '---'; cat node-heartbeat-with-lease.yaml; } > kwok-node-only.yaml
-   { echo "$header"; cat stage-fast.yaml; } > kwok-fast.yaml
+   { cat node-initialize.yaml; echo '---'; cat node-heartbeat-with-lease.yaml; } > kwok-node-only.yaml
+   cp stage-fast.yaml kwok-fast.yaml
    ```
 
 3. 先に Node の模擬の効き目を見る Pod を作っておく（[共通の計測](#共通の計測)の Node の準備にかかる時間を参照）。
@@ -174,11 +175,27 @@ OrbStack の Linux マシンで、コントロールプレーンを起動し、�
 
 ### KWOK を試した結果
 
-未実施。
+Node の Stage だけを渡す形（以下 node-only）で5回、fast の Stage をすべて渡す形（以下 fast）で1回試した。どちらもコントロールプレーンを新しい etcd のデータで起動し直してから行い、node-only の5回目と fast の1回は Deployment の送信と10分間の放置まで行った。
+
+- 下調べの手順どおりに設定ファイルの先頭に `kind: KwokConfiguration` と `options: {}` を置くと、KWOK は「No pod stages found」の警告のあと、「failed to init node lease controller: failed to create node leases controller: node leases parallelism must be greater than 0」で終了した。Node は作られたが誰も status を書かないので、作成の 61.2 秒後に kube-controller-manager が Ready を Unknown（「Kubelet never posted node status.」）にし、`unreachable:NoSchedule` が付いて probe の Pod は割り当てられなかった（[node-writes.tsv](../../experiments/node-sim/results/kwok-node-header-fail/node-writes.tsv)、[kcm-node-health.log](../../experiments/node-sim/results/kwok-node-header-fail/kcm-node-health.log)、[kwok.log](../../experiments/node-sim/results/kwok-node-header-fail/kwok.log)）。KwokConfiguration を省いて Stage だけを並べると起動した。KWOK は設定ファイルに KwokConfiguration がないときだけデフォルト値（Lease を更新する並列数の4など）を入れる（[vars.go の GetKwokConfiguration](https://github.com/kubernetes-sigs/kwok/blob/v0.8.0/pkg/config/vars.go?plain=1#L111)、[デフォルト値](https://github.com/kubernetes-sigs/kwok/blob/v0.8.0/pkg/apis/config/v1alpha1/zz_generated.defaults.go?plain=1#L63)）。設定ファイルの KwokConfiguration にデフォルト値を入れる処理は読んだ範囲では見つからなかった（推測）。
+- Stage を設定ファイルで渡すと、node-only では「No pod stages found」の警告を出して起動を続けた。下調べで確かめるとしていた、`kwok` コマンドが Stage を組み込んでいないことは、この警告と、渡さなかった Pod の Stage が動かないことで確かめられた。
+- binding の POST まで進んだ。node-only でも fast でも、probe の Pod、Deployment の3つの Pod、10分後に足した4つ目の Pod が `sim-node-0` に割り当てられた。
+- Node の作成のあと、KWOK が Node の status を1〜3回 PATCH し（`node-initialize`）、kube-controller-manager が not-ready の taint を外した。node-only の5回と fast の1回で、作成から kube-controller-manager の最後の PATCH までは 0.14〜0.94 秒だった。0.94 秒かかった回では、kube-scheduler が taint の外れる前の Node で probe の Pod をもう一度試して失敗し、binding がそのぶん遅れた。
+- 10分間の放置のあとも、taint は空、Ready は True、Pod は3つのまま残り、NodeNotReady のイベントと kube-controller-manager の「Node is unresponsive」などのログは0件だった。
+- 送信から4つ目の Pod の割り当てまで（約10分20秒）に KWOK が出した書き込みは、次のとおりだった。
+  - node-only: Lease の Update 61件と、Node の status の PATCH 1件（`node-heartbeat-with-lease`）。送信したデータの Pod への書き込みは0件で、Pod は binding のあと Pending のまま残った。下調べでの推測のとおりだった。
+  - fast: node-only の分に加えて、送信したデータの Pod の status の PATCH が4件（`pod-ready`。各 Pod の binding の 0.004〜0.007 秒後。[simulator-pod-writes.tsv](../../experiments/node-sim/results/kwok-fast-full/simulator-pod-writes.tsv)、[send-and-bindings.tsv](../../experiments/node-sim/results/kwok-fast-full/send-and-bindings.tsv)）。Pod は Running になり、podIP が入った。これを受けて kube-controller-manager の ReplicaSet の status の更新が4件から6件に、Deployment の status の更新が9件から10件に増えた。受入条件が並べるステップは binding までなので、これらは余分なステップになる。
+- fast では、送信の前に kubectl で probe の Pod を削除すると、KWOK が `pod-delete` の Stage で Pod を消した（DELETE 2件。送信の前なので、上の件数には含めない）。node-only と自前で更新する案では、Node に割り当てられた Pod を削除すると、kubelet がいないので `deletionTimestamp` が付いたまま残る。送信したデータを消す操作は受入条件にないが、作り直すときは強制削除（`--grace-period=0 --force`）が要る。
 
 ### KWOK で計測した値
 
-未実施。
+| 値 | node-only | fast | 測り方 |
+| --- | --- | --- | --- |
+| Node の準備にかかる時間 | 中央値 1.28 秒（0.96〜1.68 秒、5回）。kubectl wait で測ると中央値 1.41 秒 | 1.83 秒（1回）。kubectl wait で測ると 1.94 秒 | 監査ログの Node の POST から probe の binding の POST まで（[readiness.tsv](../../experiments/node-sim/results/readiness.tsv)）。KWOK は先に起動しておいた。多くは kube-scheduler の待ち（[Node の準備にかかる時間の内訳](#node-の準備にかかる時間の内訳)） |
+| メモリ（RSS） | 送信の前 49.7 MiB、10分後 27.0 MiB | 送信の前 51.6 MiB、10分後 28.8 MiB | `ps -o rss=` |
+| 模擬の処理の書き込み | Lease の Update 61件、Node の status の PATCH 1件 | node-only の分と、Pod の status の PATCH 4件 | 送信から4つ目の Pod の割り当てまでの監査ログを userAgent（`kwok/v0.8.0`）で数えた（`results/<案>-full/audit-summary.txt`） |
+| 用意にかかった時間 | バイナリと Stage の定義の取得に41秒 | 同じ | `10-prepare-cases.sh` |
+| 設定の量 | Stage の定義145行（取得したものをつなぐだけ） | 292行（`stage-fast.yaml` のまま） | `wc -l` |
 
 ## Node と Lease を自前で更新する案
 
@@ -276,11 +293,23 @@ OrbStack の Linux マシンで、コントロールプレーンを起動し、�
 
 ### 自前で更新して試した結果
 
-未実施。
+試行ではシェルのループの代わりに、kaidoku-dev に組み込むときと同じ形の試作 [selfsim](../../experiments/node-sim/selfsim/main.go)（client-go、userAgent は `kaidoku-node-sim`）を書いて動かした。Ready の condition と allocatable を持った Node を1回の POST で作り、Lease を作って10秒ごとに Update で `renewTime` を進める。コントロールプレーンを新しい etcd のデータで起動し直して5回試し、5回目は Deployment の送信と10分間の放置まで行った。
+
+- binding の POST まで進んだ。先に作った probe の Pod も、Deployment の3つの Pod も、10分後に足した4つ目の Pod も `sim-node-0` に割り当てられた。
+- Node の作成から 0.2 秒以内に、kube-controller-manager が Node を3〜4回 PATCH し、not-ready の taint が外れた（PATCH には ttl-controller の annotation も含まれる。監査ログの Metadata の水準では中身を区別できない）。KWOK の場合と違い、Node の status を書き込むのは作成の1回だけである。
+- 10分間の放置のあとも、taint は空、Ready は True、Pod は3つのまま残り、NodeNotReady のイベントと kube-controller-manager の「Node is unresponsive」などのログは0件だった。Lease の更新だけで、node lifecycle controller は Node を正常と見なし続けた。下調べで一番の不確かな点としていたこの前提は、実機で成り立った。
+- 送信から4つ目の Pod の割り当てまで（約10分20秒）に selfsim が出したリクエストは、Lease の Update の62件だけだった。送信したデータの Pod、ReplicaSet、Deployment への書き込みは、kubectl、kube-controller-manager、kube-scheduler からのものだけで、受入条件に並ぶステップと、kube-controller-manager による Deployment と ReplicaSet の status の更新、Event の作成だった。Pod は binding のあと Pending のまま残った。
+- 追加で、selfsim を止めて Lease の更新を止めた。50.5 秒後に Ready が Unknown になり、`node.kubernetes.io/unreachable:NoSchedule` が付いた。kube-controller-manager のログに「Node is unresponsive. Adding it to the Taint queue」と「Controller detected that all Nodes are not-Ready. Entering master disruption mode」が出て、NoExecute の taint は付かなかった。下調べでソースから読んだ動き（猶予の50秒、Node が1台のときの full disruption）のとおりだった。
 
 ### 自前で更新して計測した値
 
-未実施。
+| 値 | 結果 | 測り方 |
+| --- | --- | --- |
+| Node の準備にかかる時間 | 中央値 1.65 秒（1.00〜1.84 秒、5回）。kubectl wait で測ると中央値 1.72 秒 | 監査ログの Node の POST から probe の binding の POST まで（[readiness.tsv](../../experiments/node-sim/results/readiness.tsv)）。内訳は監査ログで、Node の POST から kube-controller-manager の最後の PATCH までが 0.02〜0.19 秒、残りは kube-scheduler の待ち（[Node の準備にかかる時間の内訳](#node-の準備にかかる時間の内訳)） |
+| メモリ（RSS） | 送信の前 37.4 MiB、10分後 35.4 MiB | `ps -o rss=`。selfsim は client-go を使った単独のプロセス。kaidoku-dev に組み込むと client-go は共有になるので、増える分はこれより小さい見込み（推測） |
+| 模擬の処理のリクエスト | 送信から約10分20秒で Lease の Update 62件。Node への書き込みは0件 | 監査ログを userAgent で数えた（[experiments/node-sim/summarize.sh](../../experiments/node-sim/summarize.sh)） |
+| Lease の更新を止めてから Ready が Unknown になるまで | 50.5 秒 | selfsim を止めてから、1秒ごとに Ready の condition を読んだ |
+| 書いたコードの量 | Go で146行（コメントと空行を含む）。依存は client-go だけ | `selfsim/main.go` |
 
 ## kubelet を動かす案
 
@@ -362,15 +391,34 @@ OrbStack の Linux マシンで、コントロールプレーンを起動し、�
 
 ### kubelet を動かして試した結果
 
-未実施。
+手順を少し変え、kubelet の起動は `hack/local-up-cluster.sh -O` を `START_MODE=kubeletonly` で実行して行った。kubelet の証明書と kubeconfig の作成、CNI のプラグインの取得と ptp の設定、kubelet の設定ファイルの作成、kubelet のサービング証明書の CSR の承認を、このスクリプトがまとめて行う。kubelet は `sudo` で root として動く。待ち受けは local-up-cluster.sh のデフォルトのとおり `127.0.0.1` である。containerd は Ubuntu のパッケージ（2.2.2）を入れ、`containerd config default` の設定のまま使った。コントロールプレーンを起動し直して5回試し、最後の回は Deployment の送信と10分間の放置まで行った。
+
+- OrbStack の Linux マシンで kubelet と containerd は動き、Node は Ready になった。kubelet は Node を Ready が False の状態で登録し、約1秒後に Ready を True に書き換え、kube-controller-manager が not-ready の taint を外した。
+- binding の POST まで進んだ。probe の Pod、Deployment の3つの Pod、4つ目の Pod が `sim-node-0` に割り当てられた。10分間の放置のあとも taint は空、Ready は True、Pod は3つのまま残り、NodeNotReady のイベントと kube-controller-manager の「Node is unresponsive」などのログは0件だった。
+- 最初の full の回では、Pod が ContainerCreating のまま止まった。CNI の ptp のプラグインが「failed to locate iptables: exec: "iptables": executable file not found in $PATH」で失敗し、サンドボックスを作れなかった。OrbStack の Ubuntu のマシンには iptables が入っていない。割り当てまでは進むが、kubelet がサンドボックスの作成を繰り返し、送信から10分間に Event の作成30件と PATCH 51件が加わった。iptables を入れて full の回をやり直すと、Pod は Running になった（以下の値はやり直した回のもの）。
+- 送信から4つ目の Pod の割り当てまで（約10分20秒）に kubelet が出した書き込みは、Lease の Update 60件、Node の status の PATCH 2件、送信したデータの Pod の status の PATCH 10件、Event の作成9件（Pod ごとに3件。監査ログの Metadata の水準では理由が見えないが、イメージの取得、コンテナの作成、起動の Event と推測する）、ServiceAccount のトークンの作成3件だった。Pod の status の PATCH は、各 Pod の binding の 0.010〜0.015 秒後に1回と、1.7〜2.2 秒後に2回だった（[simulator-pod-writes.tsv](../../experiments/node-sim/results/kubelet-full/simulator-pod-writes.tsv)、[send-and-bindings.tsv](../../experiments/node-sim/results/kubelet-full/send-and-bindings.tsv)）。これを受けて kube-controller-manager の ReplicaSet と Deployment の status の更新も、自前で更新する案の4件と8件から、7件と12件に増えた。受入条件が並べるステップは binding までなので、これらはフェーズ1のトレースでは余分なステップになる。
+- 最初に kubelet を起動したときは、CNI のプラグインの取得を含めて、Node の準備に 40.7 秒（kubectl wait で測った値）かかった。これはスクリプトの試し打ちの回で、その実行のディレクトリは run-all.sh の前に消したので、コミットしていない出力から読んだ値である。2回目からはプラグインが `/opt/cni/bin` に残るので、次の表の値になった。
 
 ### kubelet を動かして計測した値
 
-未実施。
+| 値 | 結果 | 測り方 |
+| --- | --- | --- |
+| Node の準備にかかる時間 | 中央値 1.07 秒（0.95〜1.43 秒、5回）。kubelet の最初のリクエストからは中央値 1.18 秒（1.07〜1.62 秒）。kubectl wait で測ると中央値 2.47 秒。CNI のプラグインの取得を含む初回は 40.7 秒（コミットしていない出力から読んだ値） | 監査ログの Node の POST（kubelet の登録）から probe の binding の POST まで（[readiness.tsv](../../experiments/node-sim/results/readiness.tsv)）。Ready が False で登録してから True にするまでの約1秒を含む |
+| メモリ（RSS） | kubelet、containerd、containerd-shim の合計で、送信の前 130.9 MiB、10分後 118.1 MiB | `ps -o rss=` の合計。送信の前の値は、probe の Pod を消した10秒後に読んだ |
+| 模擬の処理の書き込み | Lease の Update 60件、Node の status の PATCH 2件、Pod の status の PATCH 10件、Event の作成9件、ServiceAccount のトークンの作成3件 | 送信から4つ目の Pod の割り当てまでの監査ログを userAgent（`kubelet/v1.36.0`）で数えた |
+| 用意にかかった時間 | kubelet のビルド20秒、containerd の導入20秒。CNI のプラグインの取得は初回の 40.7 秒に含まれる（取得だけの時間は測っていない） | [build-times.txt](../../experiments/node-sim/results/build-times.txt)、[prepare-times.txt](../../experiments/node-sim/results/prepare-times.txt) |
+| この案だけで要る準備 | containerd、iptables、CNI のプラグインと設定、root での実行、kubelet の証明書と CSR の承認、pause のイメージの取得（ネットワークが要る） | 試した手順から数えた |
+
+## kubemark の hollow node を使う案（足した案）
+
+参照先には、kubelet のコードを偽のコンテナランタイムで動かす kubemark の hollow node がある（[cmd/kubemark/app/hollow_node.go の kubelet の morph](https://github.com/kubernetes/kubernetes/blob/v1.36.0/cmd/kubemark/app/hollow_node.go?plain=1#L202)）。containerd と CNI が要らず、参照先のソースからビルドできるので、kubelet を動かす案の手間を減らせる案として足した。ソースを読んだところで、次の理由から実機では試さなかった。
+
+- hollow kubelet は待ち受けのアドレスを `0.0.0.0` に固定している（[hollow_kubelet.go](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/kubemark/hollow_kubelet.go?plain=1#L170)）。フラグで変えられるのはポートだけで、localhost だけで待ち受けるという決まりを、コードを変えずに守れない。
+- 中身は本物の kubelet の同期の処理なので、binding のあとに Pod の status を書き換える（推測。偽のランタイムが Pod を起動したことにする）。トレースへの混ざり方は kubelet を動かす案と同じ側に入り、フェーズ1にとっての利点は KWOK の fast の Stage と変わらない。
 
 ## 共通の計測
 
-3つの案で同じ手順を使う。
+すべての案で同じ手順を使う。
 
 ### 監査ログの用意
 
@@ -452,14 +500,46 @@ jq -r --arg from "$T_SEND" '
 
 このうち、Node の模擬の処理が出したもの（KWOK、Lease の更新のループ、kubelet）を分けて記録する。特に、送信した Deployment の Pod（`sim-check-` で始まる名前）への書き込みが模擬の処理から出ているかを見る。この書き込みがトレースに関連付けられる余分なステップになる。
 
+実機では、上の `jq` を秒の精度の `T_SEND` で使うと、送信と同じ秒のリクエスト（最初の3回の binding を含む）が落ちた。`"…:43Z"` と `"…:43.401212Z"` を文字列で比べると、`.` が `Z` より小さいためである。記録した値は [summarize.sh](../../experiments/node-sim/summarize.sh) で数え直したものである。kubelet を動かす案のやり直しの回は、run-case.sh を直してマイクロ秒で記録した `T_SEND` と `T_END` で区切った。それより前の回は秒の精度しかないので、監査ログの kubectl の Deployment の POST から、4つ目の Pod の割り当てを確かめたあとの kubectl の Node の GET の直前までで区切った。送信の前の probe の削除と、`T_END` のあとの片付けは含まない。
+
+### Node の準備にかかる時間の内訳
+
+Node の準備にかかる時間は、案ごとの値の表では、監査ログの Node の POST から probe の binding の POST までで示す（[readiness.tsv](../../experiments/node-sim/results/readiness.tsv)）。`kubectl wait` で測った値は、kubectl の起動と wait の監視の遅れと、kubelet を動かす案では local-up-cluster.sh が kubelet の証明書の CSR を承認し終えるまでの待ちを含むので、参考として添える。初めは run-case.sh が result.txt に書いた `t0` から binding までで示していたが、`t0` の文字列を計算に使う値と別に `date` で取っていたため、kwok-fast-full の回では Node の POST より 0.665 秒後の時刻が記録されていた（原因は特定していない）。run-case.sh は同じ値から文字列を作るように直した。
+
+KWOK と自前で更新する案では、Node の準備にかかる時間（0.96〜1.84 秒）のうち、Node の作成から taint が外れるまでは 0.02〜0.94 秒で、残りは kube-scheduler の待ちだった。
+
+- probe の Pod は Node より先に作るので、一度割り当てに失敗する。失敗した Pod は、Node のイベントでキューに戻されたあとも、Pod ごとの待ち（初期値1秒、[defaults.go](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/apis/config/v1/defaults.go?plain=1#L161)）が終わるまで backoffQ に残る。backoffQ から activeQ への移し替えは1秒の区切りにそろえて行う（[Run](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/backend/queue/scheduling_queue.go?plain=1#L437)、[区切りの長さ](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/backend/queue/backoff_queue.go?plain=1#L38)）。実機でも、probe の binding の `requestReceivedTimestamp` は11回中10回が秒の区切りの直後（`.002`〜`.010` 秒）だった。
+- このため、この時間は Node の模擬の方式の差よりも kube-scheduler の待ちで決まる。Node を Deployment より先に用意すれば（[準備の順序](#準備の順序)）、この待ちはトレースに入らない。実機でも、Deployment の POST から3つ目の binding の POST までは、KWOK の node-only で 0.095 秒、fast で 0.024 秒、自前で更新する案で 0.031 秒、kubelet を動かす案で 0.029 秒だった（`results/<案>-full/send-and-bindings.tsv` の `requestReceivedTimestamp`）。
+- kubelet を動かす案では、kubelet が Node を Ready が False で登録してから True にするまでの約1秒が加わる。その間に kube-scheduler の待ちが終わっていることがあり、5回中3回は、kube-controller-manager が taint を外した 0.004〜0.006 秒後に binding した。
+
 ## 選んだ案と理由
 
-下調べの時点での見立てを書く。実機で試したあとに、計測した値をもとに選び直す。
+Node と Lease を自前で更新する案を選ぶ。kaidoku-dev の中に、[selfsim](../../experiments/node-sim/selfsim/main.go) と同じ処理（Ready の condition と allocatable を持った Node の作成、Lease の作成と10秒ごとの更新）を client-go で実装する。KWOK を Node の Stage だけで使う案は、要件と計測した値ではほぼ同じだが、保守の手間で次点とする。kubelet を動かす案はフェーズ2に回す。kubemark の hollow node は使わない。
 
-見立てでは、Node と Lease を自前で更新する案を第一の候補にし、KWOK を Node の Stage だけで使う案を第二の候補にする。kubelet を動かす案はフェーズ2に回す。
+### 比べた結果
 
-- 自前で更新する案は、ソースで確かめた条件を直接満たし、模擬の処理の書き込み先が Node と Lease に限られるので、トレースが binding で終わる見込みが一番高い。追加のツールもなしで済む。
-- KWOK を Node の Stage だけで使う案も、要件を満たす見込みは同じくらい高い。模擬の処理を自分で書かずに済む一方、バイナリの取得とバージョンの固定、Stage の設定ファイルの管理が増える。公式ドキュメントとソースで、Stage を渡さなかったときの動きが食い違っている点も実機で確かめる必要がある。fast の Stage をそのまま使うと、binding のあとに Pod の status の書き込みがトレースに混ざる。
-- kubelet を動かす案は、要件を満たせる見込みはあるが、containerd と CNI の導入、root での実行、Pod の起動に伴う多くの書き込みがフェーズ1には余分である。
+| 基準 | 自前で更新する | KWOK（node-only） | KWOK（fast） | kubelet を動かす |
+| --- | --- | --- | --- | --- |
+| binding の POST まで進む | 進む | 進む | 進む | 進む（iptables が要る） |
+| 10分後も Ready、taint なし、4つ目も割り当て | 満たす | 満たす | 満たす | 満たす |
+| 送信したデータの Pod への模擬の処理の書き込み | 0件 | 0件 | status の PATCH 4件 | status の PATCH 10件、Event 9件 |
+| 模擬の処理の書き込み（送信から約10分20秒） | Lease の Update 62件 | Lease の Update 61件、Node の status の PATCH 1件 | node-only の分と Pod の status の PATCH 4件 | Lease 60件、Node の status 2件、Pod と Event など22件 |
+| Node の準備にかかる時間（中央値） | 1.65 秒 | 1.28 秒 | 1.83 秒（1回） | 1.07 秒（初回 40.7 秒） |
+| メモリ（RSS、10分後） | 35.4 MiB（単独のプロセス） | 27.0 MiB | 28.8 MiB | 118.1 MiB（kubelet、containerd、shim） |
+| 導入するもの | なし（client-go は kaidoku-dev の依存） | KWOK のバイナリと Stage の定義 | 同じ | containerd、iptables、CNI、root、証明書 |
+| 書くもの | Go で146行 | 設定145行（取得したものをつなぐ） | 設定292行 | 起動の手順（local-up-cluster.sh の kubelet の部分） |
 
-実機で確かめるべき一番の不確かな点は、Lease の更新だけで、10分を超えて Node が割り当て可能なまま保たれるかである。具体的には、node lifecycle controller が Lease の `renewTime` の更新を生存確認として扱って Ready を True のまま保ち、taint が空のまま4つ目の Pod も割り当てられることを確かめる。これは自前で更新する案と KWOK を Node の Stage だけで使う案の両方の前提になる。
+### 理由
+
+- 要件: 自前で更新する案と KWOK の node-only は、どちらも3つの点（binding まで進む、10分後も割り当て可能、模擬の処理が送信したデータの Pod に書き込まない）を満たした。KWOK の fast と kubelet を動かす案は、binding のあとに送信したデータの Pod の status を書き換え、ReplicaSet と Deployment の status の更新も増やす。受入条件のトレースが binding で終わらなくなるので、フェーズ1には合わない。
+- 計測した値: Node の準備にかかる時間は、どの案も 1〜2 秒で、差は kube-scheduler の待ち（1秒の区切り）の中に収まる。Node は Deployment より先に用意するので、送信のトレースには影響しない。模擬の処理の書き込みの件数は、自前で更新する案（62件）と KWOK の node-only（62件）で同じである。違いは種類で、自前で更新する案は Lease の Update だけ、KWOK の node-only はこれに加えて Node の status の PATCH が10〜20分に1回入る。トレースから除く書き込みの種類が1つで済むのは、自前で更新する案である。メモリは KWOK が少し小さいが、selfsim は単独のプロセスとして測った値で、kaidoku-dev に組み込めば client-go を共有する。
+- 実装と保守の手間: 自前で更新する案は、追加のツールがなく、書く量は Go で150行ほどである。KWOK は、バイナリの取得と版の固定、Stage の定義の管理に加え、試行で、設定ファイルの先頭に KwokConfiguration を置くと起動に失敗し、Node が初期化されないまま、作成の 61.2 秒後に Unknown になった。Stage を組み込んでいない点も含め、公式ドキュメントとソースの動きの違いを版ごとに確かめる必要がある。参照先の版を上げるときに KWOK の版との組み合わせも確かめる必要がある。自前で更新する案の保守では、参照先の版を上げるときに [Kubernetes v1.36.0 のソースで確かめたこと](#kubernetes-v1360-のソースで確かめたこと)の各箇所（node lifecycle controller の Lease の扱い、TaintNodesByCondition、kube-scheduler の Filter）を読み直す。KWOK を使っても、同じ仕組みに頼る点は変わらない。
+- 下調べで一番の不確かな点としていた「Lease の更新だけで、10分を超えて Node が割り当て可能なまま保たれるか」は、自前で更新する案と KWOK の node-only の両方で成り立った。Lease の更新を止めると 50.5 秒で Ready が Unknown になり、新しい Pod の割り当てが止まるので、実装では更新の失敗をログに出し、UI にも出せるようにする。
+
+### 実装と後の実験への申し送り
+
+- Node を Deployment より先に用意し、Node と Lease の作成はクラスタの起動の一部にする（[準備の順序](#準備の順序)）。etcd のデータを初期化したときも作り直す。
+- kubelet がいないので、Node に割り当てられた Pod を削除すると `deletionTimestamp` が付いたまま残る。送信したデータを消して作り直す操作を足すときは、強制削除が要る。
+- local-up-cluster.sh のデフォルトでは leader election が無効（`LEADER_ELECT=false`）で、kube-controller-manager と kube-scheduler の Lease の更新は起きない。kube-apiserver の Lease（`apiserver-…`）の更新は10秒ごとに起きる。リースの実験（#6）では、この起動の引数を前提にするかを決める。
+- kube-scheduler は、割り当てに失敗した Pod を1秒の区切りで戻す。キューの実験（#4）で、Node を後から用意すると、トレースに失敗と再試行が入ることを確かめられる。
+- 実験用のマシン `kaidoku-exp` には iptables を入れた。kubelet を動かすフェーズ2の準備では、iptables を実行環境の用意に含める。

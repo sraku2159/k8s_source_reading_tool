@@ -1,0 +1,6 @@
+2026-12-06T11:49:17.073095Z	kube-scheduler/v1.36.0	create	pods	binding	probe	201
+2026-12-06T11:49:29.562504Z	kubectl/v1.36.0	create	deployments	-	sim-check	201
+2026-12-06T11:49:29.586036Z	kube-scheduler/v1.36.0	create	pods	binding	sim-check-769f864d48-z2f69	201
+2026-12-06T11:49:29.592058Z	kube-scheduler/v1.36.0	create	pods	binding	sim-check-769f864d48-r6zch	201
+2026-12-06T11:49:29.592070Z	kube-scheduler/v1.36.0	create	pods	binding	sim-check-769f864d48-rf7vw	201
+2026-12-06T11:59:50.063148Z	kube-scheduler/v1.36.0	create	pods	binding	sim-check-769f864d48-7qzpt	201

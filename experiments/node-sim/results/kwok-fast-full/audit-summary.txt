@@ -1,0 +1,44 @@
+## 対象の時間: 2026-12-06T11:37:11.257752Z 〜 2026-12-06T11:47:31.996615Z（監査ログの Deployment の POST から、scale のあとの最初の kubectl の Node の GET の直前まで）
+
+## 書き込み（create、update、patch、delete）の件数: userAgent、動詞、リソース、サブリソース
+     61 kwok	update	leases	-
+     61 kube-apiserver	update	leases	-
+     10 kube-controller-manager	update	deployments	status
+      6 kube-controller-manager	update	replicasets	status
+      6 kube-controller-manager	create	events	-
+      4 kwok	patch	pods	status
+      4 kube-scheduler	create	pods	binding
+      4 kube-scheduler	create	events	-
+      4 kube-controller-manager	create	pods	-
+      2 kube-controller-manager	create	serviceaccounts	token
+      1 kwok	patch	nodes	status
+      1 kubectl	patch	deployments	scale
+      1 kubectl	create	deployments	-
+      1 kube-controller-manager	update	replicasets	-
+      1 kube-controller-manager	create	replicasets	-
+
+## 送信したデータ（sim-check）に関係する書き込み: userAgent、動詞、リソース、サブリソース
+     10 kube-controller-manager	update	deployments	status
+      6 kube-controller-manager	update	replicasets	status
+      6 kube-controller-manager	create	events	-
+      4 kwok	patch	pods	status
+      4 kube-scheduler	create	pods	binding
+      4 kube-scheduler	create	events	-
+      4 kube-controller-manager	create	pods	-
+      1 kubectl	patch	deployments	scale
+      1 kubectl	create	deployments	-
+      1 kube-controller-manager	update	replicasets	-
+      1 kube-controller-manager	create	replicasets	-
+
+## Node と Lease（sim-node-0）へのリクエスト: userAgent、動詞、リソース、サブリソース
+     61 kwok	update	leases	-
+      1 kwok	watch	nodes	-
+      1 kwok	watch	leases	-
+      1 kwok	patch	nodes	status
+      1 kubectl	get	nodes	-
+
+## binding の POST（kube-scheduler）
+2026-12-06T11:37:11.275593Z	sim-check-769f864d48-6nq5s	201
+2026-12-06T11:37:11.281696Z	sim-check-769f864d48-94cqv	201
+2026-12-06T11:37:11.282090Z	sim-check-769f864d48-spfck	201
+2026-12-06T11:47:31.880268Z	sim-check-769f864d48-wqbvp	201

@@ -1,0 +1,4 @@
+cluster_up_seconds=18.544274178
+t0=2026-12-06T11:12:16.222596Z
+node_ready_seconds=1.802862324
+node_state_after_probe: taints= ready=True

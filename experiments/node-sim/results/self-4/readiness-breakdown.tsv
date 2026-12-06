@@ -1,0 +1,6 @@
+2026-12-06T11:25:08.374090Z	kaidoku-node-sim	create	nodes	-	201
+2026-12-06T11:25:08.380476Z	kaidoku-node-sim	create	leases	-	201
+2026-12-06T11:25:08.390100Z	kube-controller-manager/v1.36.0	patch	nodes	-	200
+2026-12-06T11:25:08.394258Z	kube-controller-manager/v1.36.0	patch	nodes	-	200
+2026-12-06T11:25:08.389205Z	kube-controller-manager/v1.36.0	patch	nodes	-	200
+2026-12-06T11:25:10.003491Z	kube-scheduler/v1.36.0	create	pods	binding	201

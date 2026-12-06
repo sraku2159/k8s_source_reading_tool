@@ -1,0 +1,18 @@
+cluster_up_seconds=8.845222522
+t0=2026-12-06T11:25:24.268831Z
+node_ready_seconds=1.753061416
+node_state_after_probe: taints= ready=True
+rss_kb_before_send sim=38264 etcd=48760 kube-apiserver=298688 kube-controller-manager=125684 kube-scheduler=77084 
+t_send=2026-12-06T11:25:27Z
+assigned_after_send=3
+node_state_after_soak: taints= ready=True
+pods_after_soak=3
+nodenotready_events=0
+kcm_unhealthy_logs=0
+rss_kb_after_soak sim=36280 etcd=41244 kube-apiserver=245568 kube-controller-manager=76432 kube-scheduler=33516 
+assigned_after_scale=4
+t_end=2026-12-06T11:35:48Z
+lease_stopped_at=2026-12-06T11:35:49Z
+ready_unknown_after_seconds=50.479524003
+node_state_after_lease_stop: taints=[{"effect":"NoSchedule","key":"node.kubernetes.io/unreachable","timeAdded":"2026-12-06T11:36:38Z"}] ready=Unknown
+kcm_disruption_logs=1

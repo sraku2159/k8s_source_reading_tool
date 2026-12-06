@@ -1,0 +1,5 @@
+cluster_up_seconds=10.366571792
+t0=2026-12-06T11:47:46.445824Z
+node_ready_seconds=2.523098919
+node_state_after_probe: taints= ready=True
+kubelet_first_request=2026-12-06T11:47:46.872231Z

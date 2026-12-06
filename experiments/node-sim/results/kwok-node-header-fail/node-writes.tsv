@@ -1,0 +1,7 @@
+2026-12-06T11:04:29.304812Z	kubectl/v1.36.0	create	-	201
+2026-12-06T11:04:29.314605Z	kube-controller-manager/v1.36.0	patch	-	200
+2026-12-06T11:04:29.315083Z	kube-controller-manager/v1.36.0	patch	-	409
+2026-12-06T11:04:29.467160Z	kube-controller-manager/v1.36.0	patch	-	200
+2026-12-06T11:04:29.471104Z	kube-controller-manager/v1.36.0	patch	-	200
+2026-12-06T11:05:30.498030Z	kube-controller-manager/v1.36.0	update	status	200
+2026-12-06T11:05:30.513420Z	kube-controller-manager/v1.36.0	patch	-	200

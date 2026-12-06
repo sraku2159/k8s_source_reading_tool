@@ -1,0 +1,15 @@
+cluster_up_seconds=8.928422731
+t0=2026-12-06T11:49:15.824488Z
+node_ready_seconds=2.467797248
+node_state_after_probe: taints= ready=True
+kubelet_first_request=2026-12-06T11:49:15.992303Z
+rss_kb_before_send sim=135780 etcd=49368 kube-apiserver=291636 kube-controller-manager=127404 kube-scheduler=77228 
+t_send=2026-12-06T11:49:29Z
+assigned_after_send=3
+node_state_after_soak: taints= ready=True
+pods_after_soak=3
+nodenotready_events=0
+kcm_unhealthy_logs=0
+rss_kb_after_soak sim=97744 etcd=43180 kube-apiserver=235548 kube-controller-manager=77308 kube-scheduler=33164 
+assigned_after_scale=4
+t_end=2026-12-06T11:59:50Z

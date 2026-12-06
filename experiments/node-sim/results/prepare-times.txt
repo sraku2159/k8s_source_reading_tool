@@ -1,0 +1,3 @@
+kwok_prepare_seconds=41
+selfsim_build_seconds=39
+containerd_prepare_seconds=20

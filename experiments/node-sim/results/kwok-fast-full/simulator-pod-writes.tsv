@@ -1,0 +1,7 @@
+2026-12-06T11:37:10.016833Z	kwok/v0.8.0	patch	status	probe	200
+2026-12-06T11:37:11.169521Z	kwok/v0.8.0	delete	-	probe	200
+2026-12-06T11:37:11.173777Z	kwok/v0.8.0	delete	-	probe	200
+2026-12-06T11:37:11.282895Z	kwok/v0.8.0	patch	status	sim-check-769f864d48-6nq5s	200
+2026-12-06T11:37:11.285382Z	kwok/v0.8.0	patch	status	sim-check-769f864d48-94cqv	200
+2026-12-06T11:37:11.286850Z	kwok/v0.8.0	patch	status	sim-check-769f864d48-spfck	200
+2026-12-06T11:47:31.883788Z	kwok/v0.8.0	patch	status	sim-check-769f864d48-wqbvp	200

@@ -1,0 +1,6 @@
+I1206 20:36:38.994082   53709 node_lifecycle_controller.go:787] "Node is unresponsive. Adding it to the Taint queue" node="sim-node-0" timeStamp="2026-12-06 20:36:38.994063368 +0900 JST m=+680.228135986"
+I1206 20:36:38.997913   53709 controller_utils.go:186] "Recording status change event message for node" status="NodeNotReady" node="sim-node-0"
+I1206 20:36:38.998206   53709 node_lifecycle_controller.go:1021] "Controller detected that all Nodes are not-Ready. Entering master disruption mode"
+I1206 20:36:38.998946   53709 event.go:389] "Event occurred" logger="node-lifecycle-controller" object="sim-node-0" fieldPath="" kind="Node" apiVersion="v1" type="Normal" reason="NodeNotReady" message="Node sim-node-0 status is now: NodeNotReady"
+I1206 20:36:44.007211   53709 node_lifecycle_controller.go:787] "Node is unresponsive. Adding it to the Taint queue" node="sim-node-0" timeStamp="2026-12-06 20:36:44.007163359 +0900 JST m=+685.241235977"
+I1206 20:36:49.008627   53709 node_lifecycle_controller.go:787] "Node is unresponsive. Adding it to the Taint queue" node="sim-node-0" timeStamp="2026-12-06 20:36:49.008603662 +0900 JST m=+690.242676363"
