@@ -48,7 +48,7 @@ shape_counts_variant	5	dcAddDeployment=1 dcEnqueue=1 dcSync=6 dcSyncEnd=6 podCre
 shape_counts_variant	4	dcAddDeployment=1 dcEnqueue=1 dcSync=5 dcSyncEnd=5 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
 shape_counts_variant	1	dcAddDeployment=1 dcEnqueue=1 dcSync=4 dcSyncEnd=4 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
 shape_norm	variants	1	most_common	10/10
-shape_norm_variant	10	dcAddDeployment=1 dcEnqueue=+ dcSync=+ dcSyncEnd=+ podCreate=3 restDo[POST pods]=3 restDo[POST replicasets]=1 restDo[PUT deployments/status]=+ restDo[PUT replicasets/status]=+ rscSync=+ rscSyncEnd=+
+shape_norm_variant	10	dcAddDeployment=1 dcEnqueue=1 dcSync=+ dcSyncEnd=+ podCreate=3 restDo[POST pods]=3 restDo[POST replicasets]=1 restDo[PUT deployments/status]=+ restDo[PUT replicasets/status]=+ rscSync=+ rscSyncEnd=+
 shape_norm_seq	variants	9	most_common	2/10
 shape_kinds	variants	1	most_common	10/10
 shape_kinds_variant	10	dcAddDeployment dcEnqueue dcSync dcSyncEnd podCreate restDo rscSync rscSyncEnd

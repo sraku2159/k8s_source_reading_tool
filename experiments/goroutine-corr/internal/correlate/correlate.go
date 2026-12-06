@@ -135,20 +135,19 @@ func v(ev event.Event, suffix string) string {
 
 // repeatKinds は、提案する形の定義（NormShape）で、数を比べずに「1回以上」にまとめるステップの種類。
 // Deployment controller と ReplicaSet controller の sync の繰り返し（sync の入口と戻り、sync が読んだ
-// オブジェクト、sync の中の status の更新と、その更新を受けた Deployment のハンドラ）と、workqueue の
-// 中の処理（enqueue と Add の分岐）である。これ以外の種類（受信、ReplicaSet と Pod のハンドラ、
-// ReplicaSet と Pod の POST など、送信で数が決まるもの）は数を比べる。
+// オブジェクト、sync の中の status の更新）と、workqueue の Add の中の分岐である。
+//
+// これ以外の種類は数を比べる。受信、ハンドラ（Deployment の更新を受けた dcUpdateDeployment を含む）、
+// enqueue（qAdd、dcEnqueue）、ReplicaSet と Pod の POST である。ハンドラと enqueue の数は、受け取った
+// 変更の数で決まり、workqueue でまとまっても変わらない。実機でも、名前だけを変えた送信のあいだで
+// 変わらなかった。数を比べれば、利用者の spec の変更（scale など）の回数の違いを形の違いとして見分けられる。
 var repeatKinds = map[string]bool{
 	"dcSync": true, "dcSyncGot": true, "dcSyncEnd": true,
 	"rscSync": true, "rscSyncGot": true, "rscSyncEnd": true,
 	"wroteAt[replicasets]":           true, // syncReplicaSet の status の更新のあとの WroteAt
 	"restDo[PUT deployments/status]": true,
 	"restDo[PUT replicasets/status]": true,
-	// sync が書いた Deployment の status の更新を受けたハンドラ。利用者の spec の変更（scale など）も
-	// 同じ種類になるので、まとめるとその回数も比べなくなる。
-	"dcUpdateDeployment": true,
-	"dcEnqueue":          true,
-	"qAdd":               true, "qMerged": true, "qTouch": true, "qInsert": true, "qPushed": true, "qRequeue": true,
+	"qMerged":                        true, "qTouch": true, "qInsert": true, "qPushed": true, "qRequeue": true,
 }
 
 // StepLabel は、形を比べるときのステップの種類の名前。WroteAt と REST のリクエストは、資源と動詞で分ける。

@@ -81,11 +81,15 @@ type deploySpec struct {
 	name string
 	// base で UID、resourceVersion、worker の goroutine の ID をずらし、送信ごとに別の値にする。
 	base int
-	// rounds は、Deployment の status の更新による enqueue と sync の繰り返しの回数（2以上）。
-	// Deployment controller の sync は rounds+2 回になる。奇数番目の繰り返しでは、同じキーの Add を
-	// もう1つ足し、積まれたものにまとめる（qMerged のあと qTouch）。
-	rounds int
+	// syncs は Deployment controller の sync の回数（4〜9）。実機と同じく、Deployment の status の更新の
+	// 数（statusUpdates）は送信によらず同じにし、そのうちいくつが積まれたものにまとまる（qMerged の
+	// あと qTouch）かで sync の回数を変える。
+	syncs int
 }
+
+// statusUpdates は deployC の Deployment の status の更新の数。sync は、最初の2回と、まとまらなかった
+// 更新ごとに1回走るので、まとまる更新の数は statusUpdates+2-syncs になる。
+const statusUpdates = 7
 
 // deployC は、案C の tracepoint で replicas: 3 の Deployment を1つ送ったときの記録を、chunk の列で返す。
 // workqueue の Add の中の4つの分岐をすべて通す。
@@ -174,27 +178,40 @@ func deployC(sp deploySpec) ([]chunk, Sent) {
 		}
 		return c
 	}
-	for r := 0; r < sp.rounds; r++ {
-		cs = append(cs, update("qInsert", "qPushed"))
-		if r%2 == 1 {
-			cs = append(cs, update("qMerged", "qTouch"))
-		}
-		cs = append(cs, chunk{
+	sync := func() chunk {
+		return chunk{
 			{"dcSync", workerD, map[string]string{"key": dKey}},
 			{"dcSyncGot", workerD, objVars("deployment", "corr", name, dUID, rv(cur))},
-		})
+		}
 	}
+	merges := sp.mergedUpdates()
+	for r := 0; r < statusUpdates; r++ {
+		if r > 0 && merges > 0 {
+			cs = append(cs, update("qMerged", "qTouch")) // 前の更新の要素がまだ積まれている
+			merges--
+			continue
+		}
+		if r > 0 {
+			cs = append(cs, sync())
+		}
+		cs = append(cs, update("qInsert", "qPushed"))
+	}
+	cs = append(cs, sync())
 	return cs, Sent{Name: name, UID: dUID, RV: rv(1)}
 }
 
-// mergedCount は deployC の記録で、まとめられた enqueue（qMerged）の数。
-func (sp deploySpec) mergedCount() int { return 2 + sp.rounds/2 }
+// mergedUpdates は、status の更新のうち、積まれたものにまとまる数。
+func (sp deploySpec) mergedUpdates() int { return statusUpdates + 2 - sp.syncs }
+
+// mergedCount は deployC の記録で、まとめられた enqueue（qMerged）の数。Pod の ADDED の2つと、
+// status の更新のうちまとまったもの。
+func (sp deploySpec) mergedCount() int { return 2 + sp.mergedUpdates() }
 
 // 受入条件「replicas: 3 の Deployment を送信する」: kube-controller-manager での受信と処理、
 // ReplicaSet の POST、Pod の POST（3回）が1つのトレースにつながる。
 func TestC_ReplicasThreeDeploymentConnectsAllSteps(t *testing.T) {
 	var s stream
-	cs, sent := deployC(deploySpec{name: "s1", base: 100, rounds: 3})
+	cs, sent := deployC(deploySpec{name: "s1", base: 100, syncs: 5})
 	s.interleave(cs)
 	traces, _, _ := CorrelateC(s.evs, []Sent{sent}, chosen)
 	tr := traces[0]
@@ -204,7 +221,7 @@ func TestC_ReplicasThreeDeploymentConnectsAllSteps(t *testing.T) {
 	if tr.Foreign != 0 {
 		t.Errorf("foreign = %d, want 0", tr.Foreign)
 	}
-	// Deployment controller の sync は rounds+2 回で、すべてトレースに入る。
+	// Deployment controller の sync は spec の syncs 回で、すべてトレースに入る。
 	syncs := 0
 	for _, st := range tr.Steps {
 		if s.evs[st-1].Point == "dcSync" {
@@ -219,7 +236,7 @@ func TestC_ReplicasThreeDeploymentConnectsAllSteps(t *testing.T) {
 // 受入条件「トレースのステップどうしの関連付けを開く」: 各関連付けに、根拠になった値の種類と値が表示される。
 func TestC_EveryLinkHasEvidenceKindAndValue(t *testing.T) {
 	var s stream
-	cs, sent := deployC(deploySpec{name: "s1", base: 100, rounds: 2})
+	cs, sent := deployC(deploySpec{name: "s1", base: 100, syncs: 4})
 	s.interleave(cs)
 	traces, _, _ := CorrelateC(s.evs, []Sent{sent}, chosen)
 	kinds := map[string]bool{}
@@ -244,8 +261,8 @@ func TestC_UnrelatedStepsAreExcluded(t *testing.T) {
 		{{"qAdd", 9, item("kube-node-lease/node-0")}, {"qInsert", 9, item("kube-node-lease/node-0")}, {"qPushed", 9, item("kube-node-lease/node-0")}},
 		{{"qAdd", 9, item("*garbagecollector.event {eventType: updateEvent, obj: *v1.Lease}")}, {"qInsert", 9, item("*garbagecollector.event")}},
 	}
-	a, sa := deployC(deploySpec{name: "s1", base: 100, rounds: 3})
-	b, sb := deployC(deploySpec{name: "s2", base: 200, rounds: 2})
+	a, sa := deployC(deploySpec{name: "s1", base: 100, syncs: 5})
+	b, sb := deployC(deploySpec{name: "s2", base: 200, syncs: 4})
 	s.interleave(a, lease, b)
 	traces, _, _ := CorrelateC(s.evs, []Sent{sa, sb}, chosen)
 	for _, tr := range traces {
@@ -268,7 +285,7 @@ func TestC_FiveRenamedSendsWithVaryingSyncs(t *testing.T) {
 	var sends [][]chunk
 	var sent []Sent
 	for i, syncs := range []int{4, 9, 5, 7, 6} {
-		cs, st := deployC(deploySpec{name: fmt.Sprintf("s%d", i+1), base: (i + 1) * 100, rounds: syncs - 2})
+		cs, st := deployC(deploySpec{name: fmt.Sprintf("s%d", i+1), base: (i + 1) * 100, syncs: syncs})
 		sends = append(sends, cs)
 		sent = append(sent, st)
 	}
@@ -310,7 +327,7 @@ func without(cs []chunk, drop func(op) bool) []chunk {
 // 提案する定義は、欠けたトレースを見分ける。Pod の POST が1つ足りないトレースと、ReplicaSet の POST が
 // ないトレースは、欠けていないトレースと形が変わる。
 func TestC_NormShapeDetectsBrokenTraces(t *testing.T) {
-	spec := deploySpec{name: "s1", base: 100, rounds: 3}
+	spec := deploySpec{name: "s1", base: 100, syncs: 5}
 	full, sent := deployC(spec)
 	normOf := func(cs []chunk) Trace {
 		var s stream
@@ -338,8 +355,9 @@ func TestC_NormShapeDetectsBrokenTraces(t *testing.T) {
 	}
 }
 
-// RequiredExact は、ほかの送信のステップが混ざって要るステップが多すぎるトレースも見分ける。
-func TestRequiredExactCountsAllSteps(t *testing.T) {
+// miniTrace は、受信、処理、ReplicaSet の POST と、pods に並べた送信の Pod の POST からなるトレースを、
+// finish で数える。
+func miniTrace(pods ...string) Trace {
 	kind := func(ev event.Event) string {
 		switch ev.Point {
 		case "recv":
@@ -353,25 +371,81 @@ func TestRequiredExactCountsAllSteps(t *testing.T) {
 		}
 		return ""
 	}
-	mk := func(pods ...string) Trace {
-		evs := map[int]event.Event{
-			1: {Seq: 1, Point: "recv", Vars: map[string]string{"key": "corr/s1"}},
-			2: {Seq: 2, Point: "sync", Vars: map[string]string{"key": "corr/s1"}},
-			3: {Seq: 3, Point: "rs", Vars: map[string]string{"key": "corr/s1"}},
-		}
-		tr := Trace{Sent: Sent{Name: "s1"}, Steps: []int{1, 2, 3}}
-		for i, owner := range pods {
-			evs[10+i] = event.Event{Seq: 10 + i, Point: "pod", Vars: map[string]string{"key": "corr/" + owner}}
-			tr.Steps = append(tr.Steps, 10+i)
-		}
-		finish(&tr, evs, kind)
-		return tr
+	evs := map[int]event.Event{
+		1: {Seq: 1, Point: "recv", Vars: map[string]string{"key": "corr/s1"}},
+		2: {Seq: 2, Point: "sync", Vars: map[string]string{"key": "corr/s1"}},
+		3: {Seq: 3, Point: "rs", Vars: map[string]string{"key": "corr/s1"}},
 	}
-	if tr := mk("s1", "s1", "s1"); !tr.RequiredExact || tr.Covered != RequiredTotal {
+	tr := Trace{Sent: Sent{Name: "s1"}, Steps: []int{1, 2, 3}}
+	for i, owner := range pods {
+		evs[10+i] = event.Event{Seq: 10 + i, Point: "pod", Vars: map[string]string{"key": "corr/" + owner}}
+		tr.Steps = append(tr.Steps, 10+i)
+	}
+	finish(&tr, evs, kind)
+	return tr
+}
+
+// RequiredExact は、ほかの送信のステップが混ざって要るステップが多すぎるトレースも見分ける。
+func TestRequiredExactCountsAllSteps(t *testing.T) {
+	if tr := miniTrace("s1", "s1", "s1"); !tr.RequiredExact || tr.Covered != RequiredTotal {
 		t.Errorf("own steps only: exact=%v covered=%d", tr.RequiredExact, tr.Covered)
 	}
-	if tr := mk("s1", "s1", "s1", "s2"); tr.RequiredExact || tr.Covered != RequiredTotal || tr.Foreign != 1 {
+	if tr := miniTrace("s1", "s1", "s1", "s2"); tr.RequiredExact || tr.Covered != RequiredTotal || tr.Foreign != 1 {
 		t.Errorf("with a foreign Pod POST: exact=%v covered=%d foreign=%d", tr.RequiredExact, tr.Covered, tr.Foreign)
+	}
+}
+
+// 提案する定義は、送信で数が決まるステップ（Pod の作成と POST、Deployment の更新のハンドラ、enqueue）の
+// 数を比べ、sync の繰り返しの数は比べない。
+func TestNormShapeCountsOnlyNonRepeatedKinds(t *testing.T) {
+	norm := func(points map[string]int) string {
+		evs := map[int]event.Event{}
+		tr := Trace{Sent: Sent{Name: "s1"}}
+		seq := 0
+		for p, n := range points {
+			for range n {
+				seq++
+				ev := event.Event{Seq: seq, Point: p, Vars: map[string]string{"key": "corr/s1"}}
+				if p == "wroteAt" {
+					ev.Vars["resource.Resource"] = "pods"
+				}
+				evs[seq] = ev
+				tr.Steps = append(tr.Steps, seq)
+			}
+		}
+		finish(&tr, evs, func(event.Event) string { return "" })
+		return tr.NormShape
+	}
+	base := map[string]int{"podCreate": 3, "wroteAt": 3, "rscAddPod": 3, "dcUpdateDeployment": 3, "qAdd": 9, "dcSync": 4}
+	changed := func(k string, n int) map[string]int {
+		m := map[string]int{}
+		for p, c := range base {
+			m[p] = c
+		}
+		m[k] = n
+		return m
+	}
+	want := norm(base)
+	for _, k := range []string{"podCreate", "wroteAt", "rscAddPod", "dcUpdateDeployment", "qAdd"} {
+		if got := norm(changed(k, base[k]+1)); got == want {
+			t.Errorf("%s: count change not reflected in norm shape %s", k, got)
+		}
+	}
+	if got := norm(changed("dcSync", 9)); got != want {
+		t.Errorf("dcSync: repeat count changed the norm shape: %s != %s", got, want)
+	}
+}
+
+// 形は画面に出るトレースの形なので、ほかの送信のステップも数える。ほかの送信のステップが混ざった
+// トレースは、混ざっていないトレースと形が変わる。
+func TestShapeIncludesForeignSteps(t *testing.T) {
+	clean := miniTrace("s1", "s1", "s1")
+	mixed := miniTrace("s1", "s1", "s1", "s2")
+	if mixed.NormShape == clean.NormShape {
+		t.Errorf("norm shape unchanged by a foreign step: %s", mixed.NormShape)
+	}
+	if mixed.Counts == clean.Counts || mixed.Shape == clean.Shape {
+		t.Errorf("requirement shape unchanged by a foreign step: %s", mixed.Counts)
 	}
 }
 
@@ -411,8 +485,8 @@ func TestC_CountedCoalesceIsIndependentOfRule(t *testing.T) {
 // 1回の sync に結び付いた enqueue の数から数えたまとまりが、Add の中の分岐の観測（qMerged）と一致する。
 func TestC_CoalescedEnqueuesAreDetected(t *testing.T) {
 	var s stream
-	sa := deploySpec{name: "s1", base: 100, rounds: 4}
-	sb := deploySpec{name: "s2", base: 200, rounds: 3}
+	sa := deploySpec{name: "s1", base: 100, syncs: 6}
+	sb := deploySpec{name: "s2", base: 200, syncs: 5}
 	a, senta := deployC(sa)
 	b, sentb := deployC(sb)
 	s.interleave(a, b)
@@ -603,7 +677,7 @@ func TestC_RVCheckCountsBackwardSync(t *testing.T) {
 		t.Errorf("stats = %+v, want 1 checked and 1 backward", st)
 	}
 	var s stream
-	cs, sent := deployC(deploySpec{name: "s1", base: 100, rounds: 3})
+	cs, sent := deployC(deploySpec{name: "s1", base: 100, syncs: 5})
 	s.interleave(cs)
 	_, _, st = CorrelateC(s.evs, []Sent{sent}, chosen)
 	if st.RVChecked == 0 || st.RVBackward != 0 {

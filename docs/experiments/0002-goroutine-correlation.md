@@ -243,6 +243,7 @@ ctx だけでは、受入条件の関連付けを満たさない見込みであ�
 
 - ctx だけでは要件を満たさない。観測した ctx はすべて同じ値だった（[下調べと実機で食い違った点](#下調べと実機で食い違った点)）。ctx でまとめると、10回の送信のすべてが1つのトレースに入り、送信ごとのトレースに、ほかの送信のステップが105〜110混ざった。
 - 送信ごとのトレースは、10回とも同じ1つのトレース（全送信の sync と Pod の作成）になった。このため、受入条件の定義でも提案の定義でも、形は 10/10 で一致した。一方で、トレースに入った Pod の作成は30で、送信で決まる数（3）と一致した送信は 0/10 だった。形の一致だけでは、全送信が混ざったトレースを見分けられない。
+- ただし、この 0/10 は混ざり方を測った値ではない。案B の tracepoint は受信と ReplicaSet の POST を観測せず、規則も sync と Pod の作成の2種類しか要るステップに数えない（[internal/correlate/b.go#L60-L67](../../experiments/goroutine-corr/internal/correlate/b.go#L60-L67)）。このため、混ざっていなくても受信と ReplicaSet の POST が 0 で、一致する送信は構造上いつも 0 になる。混ざったことの根拠は、トレースに入った Pod の作成が30だったことと、ほかの送信の Pod の POST が混ざったトレースを一致しないと数える単体テスト（`TestRequiredExactCountsAllSteps`）である。
 - kube-controller-manager のリクエストに `Traceparent` のヘッダはなかった（140回ほどのレスポンスのすべて）。
 - レスポンスの Audit-ID は、送信用の名前空間への POST（ReplicaSet、Pod、Event）80回のすべてで読め、80回のすべてが監査ログの `auditID`、動詞、パスと一致した。kube-controller-manager の POST と、kube-apiserver でのその処理を、Audit-ID で結べる。
 - ServiceAccount のトークンの取得は `context.TODO()` の ctx で行う（[client_builder_dynamic.go#L201](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/controller-manager/pkg/clientbuilder/client_builder_dynamic.go?plain=1#L201)）。`transformResponse` で見た ctx のうち24回は `context.todoCtx` だった（`results/ctxprobe`）。
@@ -262,7 +263,7 @@ ctx だけでは、受入条件の関連付けを満たさない見込みであ�
 | 所要時間の中央値（5つ同時に送ったとき） | 68.0 ms / 55.3 ms（Delve なしは 36.8 ms / 13.6 ms） |
 | Delve（`dlv`）の RSS | 513 MiB / 496 MiB |
 | 名前だけを変えた送信のうち、同じ形になった数の最大（受入条件の定義 / 提案の定義） | 10/10、10/10 / 10/10、10/10（全送信が同じ1つのトレースのため） |
-| 要るステップの数が送信で決まる数と一致した送信 | 0/10 / 0/10 |
+| 要るステップの数が送信で決まる数と一致した送信 | 0/10 / 0/10（受信と ReplicaSet の POST を観測しないので、構造上いつも 0。混ざった根拠は Pod の作成が30） |
 
 ## 案C: オブジェクトの UID と resourceVersion（と workqueue のキー）で関連付ける
 
@@ -434,7 +435,7 @@ goroutine をまたぐたびに、上の表の「越えて使える値」で次�
 | 根拠の値の種類と値を表示できるか | goroutine の ID だけ | ctx は区別に使えない。Audit-ID は表示できる | できる | OwnerReferences の UID と Audit-ID |
 | 名前だけを変えた送信が、受入条件の定義で同じ形になるか | ならない（並び 1/10、2/10） | なる（10/10。全送信が同じ1つのトレース） | ならない（並び 1/10、1/10。種類ごとの数 3/10、4/10） | 比べていない（受信と処理が見えない） |
 | 提案の定義で同じ形になるか | なる（10/10、10/10。トレースはつながっていない） | なる（10/10、10/10。全送信が同じ1つのトレース） | なる（10/10、10/10） | 比べていない |
-| 要るステップの数が送信で決まる数と一致するか | 一致（10/10、10/10。採点用の正解で集めたまとまり） | 一致しない（0/10。Pod の作成が30） | 一致（10/10、10/10） | 比べていない |
+| 要るステップの数が送信で決まる数と一致するか | 一致（10/10、10/10。採点用の正解で集めたまとまり） | 一致しない（0/10。受信と ReplicaSet の POST を観測しないので構造上いつも 0。混ざった根拠は Pod の作成が30） | 一致（10/10、10/10） | 比べていない |
 | workqueue のまとまりを表示できるか | できない | できない | できる。数は #L236 の観測と、`Add` と sync の入口の数から数えた値の両方と 22/22 で一致 | できない |
 | 順に送ったときの所要時間の中央値（Delve なしは 18.5 / 17.6 ms） | 31.4 / 41.1 ms（戻りの重複を含む） | 28.9 / 31.2 ms | 66.2 / 59.0 ms | 18.5 / 17.6 ms |
 | 5つ同時に送ったときの所要時間の中央値（Delve なしは 36.8 / 13.6 ms） | 78.0 / 91.6 ms（戻りの重複を含む） | 68.0 / 55.3 ms | 138.3 / 143.0 ms | 36.8 / 13.6 ms |
@@ -464,7 +465,8 @@ kube-controller-manager の RSS の、取り付けの前後の増え方は次の
 定義を次のように変えることを提案する。要件の変更はこの実験では行わず、別の Issue で判断する。
 
 - ステップの種類ごとの数を比べる。受信、ReplicaSet と Pod のハンドラ、ReplicaSet の POST、Pod の POST 3つなど、送信で数が決まるものは数まで一致させる。
-- Deployment controller と ReplicaSet controller の sync の繰り返しと、workqueue の中の処理だけは、数を比べずに「1回以上」にまとめる。sync の繰り返しには、sync の入口と戻り、sync が読んだオブジェクト、sync の中の status の更新と、その更新を受けた Deployment のハンドラを含める（[internal/correlate/correlate.go](../../experiments/goroutine-corr/internal/correlate/correlate.go) の `repeatKinds`）。status の更新を受けたハンドラは、利用者の spec の変更（scale など）と同じ種類なので、まとめるとその回数も比べなくなる。
+- Deployment controller と ReplicaSet controller の sync の繰り返しと、workqueue の中の処理だけは、数を比べずに「1回以上」にまとめる。sync の繰り返しには、sync の入口と戻り、sync が読んだオブジェクト、sync の中の status の更新を含める。workqueue の中の処理は、Add の中の分岐（まとめる、積む、積み直す）である（[internal/correlate/correlate.go](../../experiments/goroutine-corr/internal/correlate/correlate.go) の `repeatKinds`）。
+- Deployment の更新を受けたハンドラ（`dcUpdateDeployment`）と enqueue（`qAdd`、案A の `dcEnqueue`）は、まとめずに数を比べる。実機では、これらの数は名前だけを変えた送信のあいだで変わらなかった。案C の名前を変えた20回の送信（2回分）では、どれも `dcUpdateDeployment` が3、`qAdd` が9だった。案A の30回の送信（`results/run3` を含む3回分）では、どれも `dcEnqueue` が1だった。workqueue でまとまって変わるのは sync の回数で、ハンドラと enqueue の数は受け取った変更の数で決まるためである。まとめないことで、利用者の spec の変更（scale など）の回数の違いを形の違いとして見分けられる。前回の集計ではこの3つもまとめていたが、まとめなくても結果（案C と案B は 10/10、案A は 10/10 と `results/run3` の 9/10）は変わらなかったので、まとめない方を提案する。
 - 並びではなく、種類ごとの数の集合で比べる。上のまとめ方をしたうえで種類を観測した順に並べると、案C の10回の送信は10通りに分かれた（1/10 / 1/10。案A は 4/10 / 2/10）。子 goroutine どうしの順序に加えて、ハンドラと worker の goroutine のあいだの順序も揺れるためである。
 - 形とは別に、要るステップの数が送信で決まる数と一致するかを確かめる。全送信が混ざったトレースは、形が互いに一致しても、この確認で見分けられる。
 - sync の回数やまとまった enqueue の数は、形とは別に、トレースごとの値として表示する。
@@ -473,9 +475,9 @@ kube-controller-manager の RSS の、取り付けの前後の増え方は次の
 
 - 案C: 10/10 / 10/10 で一致し、要るステップの数も 10/10 / 10/10 で一致した。
 - 案A: 10/10 / 10/10 で一致した。トークンの取得が混ざった `results/run3` の最初の送信だけは形が変わった（9/10）。ただし、案A の送信ごとのトレースは採点用の正解で集めたまとまりで、つながってはいない。
-- 案B: 10/10 / 10/10 で一致したが、要るステップの数は 0/10 / 0/10 で一致しなかった。
+- 案B: 10/10 / 10/10 で一致したが、要るステップの数は 0/10 / 0/10 で一致しなかった。この 0/10 は、案B が受信と ReplicaSet の POST を観測しないために構造上いつも 0 になる値で、混ざり方を測ったものではない（[案B の結果](#案b-の結果)の注）。混ざったことの根拠は、Pod の作成が30だったことである。
 
-形の一致だけでは、案を見分けられなかった。案A と案C はどちらも一致し、案B も一致した。案を見分けたのは、「1つのトレースにつながる」の行（案A は3つのまとまりに分かれる）と、要るステップの数の確認（案B は一致しない）である。単体テストでは、この定義が、Pod の POST が1つ足りないトレースと ReplicaSet の POST がないトレースを、欠けていないトレースと別の形にすることを確かめた（`TestC_NormShapeDetectsBrokenTraces`）。sync の回数だけが違うトレースは同じ形にすることも確かめた（`TestC_FiveRenamedSendsWithVaryingSyncs`）。前回の提案（関連付けの両端の種類の対の集合）は、繰り返しをすべてまとめるので、欠けたトレースも同じ形にしてしまい、取り下げた。
+形の一致だけでは、案を見分けられなかった。案A と案C はどちらも一致し、案B も一致した。案を見分けたのは、「1つのトレースにつながる」の行（案A は3つのまとまりに分かれる）と、要るステップの数の確認（案B は一致しない）である。単体テストでは、この定義が、Pod の POST が1つ足りないトレースと ReplicaSet の POST がないトレースを、欠けていないトレースと別の形にすることを確かめた（`TestC_NormShapeDetectsBrokenTraces`）。sync の回数だけが違うトレースは同じ形にすることも確かめた（`TestC_FiveRenamedSendsWithVaryingSyncs`。偽の記録でも、実機と同じく Deployment の更新のハンドラと enqueue の数は送信によらず同じにし、まとまる数で sync の回数を4〜9回に変えた）。Pod の作成、Pod のハンドラ、Deployment の更新のハンドラ、enqueue の数が変わると形が変わり、sync の回数が変わっても形が変わらないこと（`TestNormShapeCountsOnlyNonRepeatedKinds`）と、ほかの送信のステップが混ざると形が変わること（`TestShapeIncludesForeignSteps`）も確かめた。前回の提案（関連付けの両端の種類の対の集合）は、繰り返しをすべてまとめるので、欠けたトレースも同じ形にしてしまい、取り下げた。
 
 ## 選んだ案と理由
 

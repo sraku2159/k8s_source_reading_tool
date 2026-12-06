@@ -91,7 +91,7 @@ shape_counts_variant	2	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=
 shape_counts_variant	1	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=4 dcSyncGot=4 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=2 rscSyncGot=2 wroteAt=5
 shape_counts_variant	1	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=5 dcSyncGot=5 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=3 rscSyncGot=3 wroteAt=6
 shape_norm	variants	1	most_common	10/10
-shape_norm_variant	10	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=+ dcSyncGot=+ dcUpdateDeployment=+ podCreate=3 qAdd=+ rscAddPod=3 rscAddRS=1 rscSync=+ rscSyncGot=+ wroteAt[pods]=3 wroteAt[replicasets]=+
+shape_norm_variant	10	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=+ dcSyncGot=+ dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=+ rscSyncGot=+ wroteAt[pods]=3 wroteAt[replicasets]=+
 shape_norm_seq	variants	10	most_common	1/10
 shape_kinds	variants	1	most_common	10/10
 shape_kinds_variant	10	dcAddDeployment dcAddReplicaSet dcRSCreated dcSync dcSyncGot dcUpdateDeployment podCreate qAdd rscAddPod rscAddRS rscSync rscSyncGot wroteAt

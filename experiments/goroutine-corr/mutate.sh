@@ -81,18 +81,27 @@ run "形の定義で数を比べない（すべての種類をまとめる）" "
   '		if collapse[p] {' \
   '		if collapse != nil {'
 run "形の定義で Pod の POST の繰り返しもまとめる" "$S" \
-  '	"dcEnqueue":          true,' \
-  '	"dcEnqueue":          true, "podCreate": true, "wroteAt[pods]": true, "rscAddPod": true,'
+  '	"rscSync": true, "rscSyncGot": true, "rscSyncEnd": true,' \
+  '	"rscSync": true, "rscSyncGot": true, "rscSyncEnd": true, "podCreate": true, "wroteAt[pods]": true, "rscAddPod": true,'
+run "形の定義で更新のハンドラと enqueue もまとめる" "$S" \
+  '	"rscSync": true, "rscSyncGot": true, "rscSyncEnd": true,' \
+  '	"rscSync": true, "rscSyncGot": true, "rscSyncEnd": true, "dcUpdateDeployment": true, "qAdd": true, "dcEnqueue": true,'
 run "形の定義で sync の繰り返しをまとめない" "$S" \
   '		if collapse[p] {' \
   '		if collapse[p] && len(p) < 0 {'
-run "形と RequiredExact にほかの送信のステップを入れない" "$S" \
+run "RequiredExact にほかの送信のステップを入れない" "$S" \
   '		if k != "" {
 			all[k]++
 		}' \
   '		if k != "" && (Owner(ev) == "?" || Owner(ev) == t.Sent.Name) {
 			all[k]++
 		}'
+run "形にほかの送信のステップを入れない" "$S" \
+  '		counts[ev.Point]++' \
+  '		if o := Owner(ev); o != "?" && o != t.Sent.Name {
+			continue
+		}
+		counts[ev.Point]++'
 
 restore
 go test -count=1 ./internal/correlate/ >/dev/null
