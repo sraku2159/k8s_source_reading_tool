@@ -176,9 +176,91 @@ func TestStartOrder(t *testing.T) {
 
 func TestToolInstallCommand(t *testing.T) {
 	got := domain.Tool{Name: "aqua:etcd-io/etcd", Version: "v3.6.5"}.InstallCommand()
-	want := []string{"mise", "install", "aqua:etcd-io/etcd@v3.6.5"}
+	want := []string{"mise", "use", "--global", "aqua:etcd-io/etcd@v3.6.5"}
 	if !slices.Equal(got.Args, want) {
 		t.Errorf("InstallCommand().Args = %q, want %q", got.Args, want)
+	}
+}
+
+func TestProvisionDefinitionValidate(t *testing.T) {
+	backend := domain.BackendSpec{Start: domain.Command{Args: []string{"kaidoku-dev", "serve"}}, Port: 8080}
+	goTool := domain.Tool{Name: "go", Version: "1.26.2"}
+	dlv := domain.Tool{Name: "go:github.com/go-delve/delve/cmd/dlv", Version: "1.25.2"}
+	etcd := domain.Tool{Name: "aqua:etcd-io/etcd", Version: "v3.6.5"}
+	cases := []struct {
+		name  string
+		tools []domain.Tool
+		ok    bool
+	}{
+		{"go before delve", []domain.Tool{goTool, etcd, dlv}, true},
+		{"no go backend tool", []domain.Tool{etcd}, true},
+		{"delve before go", []domain.Tool{dlv, goTool}, false},
+		{"delve without go", []domain.Tool{etcd, dlv}, false},
+		{"tool without version", []domain.Tool{{Name: "go"}}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := domain.ProvisionDefinition{Tools: c.tools, Backend: backend}.Validate()
+			if (err == nil) != c.ok {
+				t.Errorf("Validate = %v, want ok=%v", err, c.ok)
+			}
+		})
+	}
+	if err := (domain.ProvisionDefinition{Tools: []domain.Tool{goTool}}).Validate(); err == nil {
+		t.Error("Validate accepted a definition without a backend")
+	}
+}
+
+func TestDisplayState(t *testing.T) {
+	building := domain.BuildStatus{Phase: domain.BuildRunning}
+	succeeded := domain.BuildStatus{Phase: domain.BuildSucceeded}
+	failed := domain.BuildStatus{Phase: domain.BuildFailed, Reason: "compile error"}
+	restartedAfterFailure := domain.BuildStatus{Phase: domain.BuildFailed, Reason: "compile error", StartedAfter: true}
+	cases := []struct {
+		name  string
+		state domain.ComponentState
+		build domain.BuildStatus
+		want  domain.ComponentState
+	}{
+		{"never built", domain.StateStopped, domain.BuildStatus{Phase: domain.BuildNone}, domain.StateStopped},
+		{"building a stopped component", domain.StateBuilding, building, domain.StateBuilding},
+		{"building a running component", domain.StateRunning, building, domain.StateBuilding},
+		{"running after a successful build", domain.StateRunning, succeeded, domain.StateRunning},
+		{"restarting after a successful build", domain.StateShuttingDown, succeeded, domain.StateShuttingDown},
+		{"initializing", domain.StateInitializing, succeeded, domain.StateInitializing},
+		{"build of a running component failed", domain.StateRunning, failed, domain.StateFailed},
+		{"build of a stopped component failed", domain.StateFailed, failed, domain.StateFailed},
+		{"restarted with the previous build after the failure", domain.StateRunning, restartedAfterFailure, domain.StateRunning},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := domain.DisplayState(c.state, c.build); got != c.want {
+				t.Errorf("DisplayState(%q, %+v) = %q, want %q", c.state, c.build, got, c.want)
+			}
+		})
+	}
+}
+
+func TestCompareGoVersions(t *testing.T) {
+	// https://go.dev/doc/toolchain の「Go versions」の例の順。
+	ordered := [][]string{
+		{"1.20rc1", "1.20rc2", "1.20", "1.20.1"},
+		{"1.21", "1.21rc1", "1.21rc2", "1.21.0", "1.21.1", "1.21.2"},
+		{"1.21.9", "1.22"},
+		{"1.22beta1", "1.22rc1"},
+	}
+	for _, seq := range ordered {
+		for i := 0; i+1 < len(seq); i++ {
+			if got := domain.CompareGoVersions(seq[i], seq[i+1]); got >= 0 {
+				t.Errorf("CompareGoVersions(%q, %q) = %d, want negative", seq[i], seq[i+1], got)
+			}
+			if got := domain.CompareGoVersions(seq[i+1], seq[i]); got <= 0 {
+				t.Errorf("CompareGoVersions(%q, %q) = %d, want positive", seq[i+1], seq[i], got)
+			}
+		}
+	}
+	if got := domain.CompareGoVersions("1.26.2", "1.26.2"); got != 0 {
+		t.Errorf("CompareGoVersions of equal versions = %d", got)
 	}
 }
 
@@ -194,10 +276,18 @@ func TestParseGoVersion(t *testing.T) {
 		{name: ".go-version wins", goVersion: "1.26.2\n", goMod: goMod, want: "1.26.2"},
 		{name: "go.mod go line", goMod: goMod, want: "1.26.0"},
 		{name: "go.mod toolchain line", goMod: goMod + "\ntoolchain go1.26.3\n", want: "1.26.3"},
+		{name: "toolchain with a suffix", goMod: goMod + "toolchain go1.26.3-custom\n", want: "1.26.3"},
+		{name: "toolchain default falls back to go", goMod: goMod + "toolchain default\n", want: "1.26.0"},
+		{name: "newer go line wins over older toolchain", goMod: "go 1.26.1\ntoolchain go1.26.0\n", want: "1.26.1"},
+		{name: "release wins over language version", goMod: "go 1.26\ntoolchain go1.26rc1\n", want: "1.26rc1"},
+		{name: "trailing comments", goMod: "go 1.25.0 // minimum\ntoolchain go1.26.2 // preferred\n", want: "1.26.2"},
+		{name: "commented out line", goMod: "go 1.25.0\n// toolchain go1.27.0\n", want: "1.25.0"},
 		{name: "release candidate", goVersion: "1.27rc1", want: "1.27rc1"},
 		{name: "nothing", goMod: "module x\n", shouldError: true},
+		{name: "toolchain without go prefix", goMod: "go 1.26.0\ntoolchain 1.26.3\n", shouldError: true},
 		{name: "option injection", goVersion: "--help", shouldError: true},
 		{name: "spaces", goVersion: "1.26 && rm", shouldError: true},
+		{name: "unknown suffix", goVersion: "1.26alpha1", shouldError: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

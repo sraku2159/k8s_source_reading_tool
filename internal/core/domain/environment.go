@@ -1,6 +1,10 @@
 package domain
 
-import "io"
+import (
+	"fmt"
+	"io"
+	"strings"
+)
 
 // MachineSpec は実行環境に作るマシンの仕様。
 type MachineSpec struct {
@@ -12,19 +16,26 @@ type MachineSpec struct {
 
 // Tool は実行環境に入れるツールと版。
 type Tool struct {
-	// Name は mise のツールの指定（例: go、aqua:etcd-io/etcd）。
+	// Name は mise のツールの指定（例: go、aqua:etcd-io/etcd、go:github.com/go-delve/delve/cmd/dlv）。
 	Name    string
 	Version string
 }
 
+// ToolGo は、mise で Go そのものを指すツールの名前。
+const ToolGo = "go"
+
 // InstallCommand は、ツールを実行環境に入れるコマンドを返す。ツールの版は mise でそろえる
-// （docs/decisions/0001-tech-stack.md の「決めたこと」）。`mise install` は指定した版を入れるだけで、
-// mise の設定は変えない（https://mise.jdx.dev/cli/install.html）。そのため、参照先ごとに違う版を並べて置ける。
-// 使う側は `mise exec <Name>@<Version> -- ...` のように版を指定して実行する。
+// （docs/decisions/0001-tech-stack.md の「決めたこと」）。`mise use --global` は、足りない版を入れたうえで、
+// マシン全体の mise の設定にその版を書く（https://mise.jdx.dev/cli/use.html）。設定に書くので、ツールは PATH に載り、
+// マシンの中のバックエンドは版を知らなくても定義の版を使える。また、mise の go バックエンド（go:...）は、
+// 設定にある Go でツールをビルドする（https://mise.jdx.dev/dev-tools/backends/go.html）。
 // 実行環境には、Environment.Create のあとで mise が使える状態になっている必要がある。
 func (t Tool) InstallCommand() Command {
-	return Command{Args: []string{"mise", "install", t.Name + "@" + t.Version}}
+	return Command{Args: []string{"mise", "use", "--global", t.Name + "@" + t.Version}}
 }
+
+// usesGoBackend は、ツールが mise の go バックエンドで入れるもの（Go でビルドするもの）かを返す。
+func (t Tool) usesGoBackend() bool { return strings.HasPrefix(t.Name, "go:") }
 
 // BackendSpec は、実行環境のマシンの中でバックエンドを動かす方法。
 type BackendSpec struct {
@@ -41,12 +52,35 @@ type BackendSpec struct {
 // ソースコードの取得とビルドは、マシンの中のバックエンドが行う（docs/decisions/0002-provisioning-and-cluster.md）。
 type ProvisionDefinition struct {
 	Machine MachineSpec
-	// Tools は、参照先によらず定義の版を使うツール（etcd、Delve など）。Kubernetes のビルドに使う Go は
-	// 参照先ごとに版が違うので、ここには書かず、ビルドするときに参照先の .go-version から決める。
+	// Tools は、マシン全体で使うツールで、書いた順に入れる。etcd、Delve と、ツールの導入に使う Go を書く。
+	// ツールの導入に使う Go（名前が ToolGo）は、Delve など go バックエンドのツールを入れるためのもので、
+	// それらより前に書く。Kubernetes のビルドに使う Go はこれとは別で、参照先ごとに .go-version から決め
+	// （BuildSource.GoVersion）、ComponentSupervisor がビルドの前に入れる。
 	Tools   []Tool
 	Backend BackendSpec
 	// Source は、バックエンドが最初にクラスタを起動するときの参照先。
 	Source SourceSpec
+}
+
+// Validate は、定義が用意に使える形かを確かめる。ツールに名前と版があること、go バックエンドのツールより前に
+// ツールの導入に使う Go があること、バックエンドの起動のコマンドとポートがあることを確かめる。
+func (d ProvisionDefinition) Validate() error {
+	hasGo := false
+	for _, t := range d.Tools {
+		if t.Name == "" || t.Version == "" {
+			return fmt.Errorf("tool %+v needs both a name and a version", t)
+		}
+		if t.usesGoBackend() && !hasGo {
+			return fmt.Errorf("tool %q is built with Go: put %q before it in Tools", t.Name, ToolGo)
+		}
+		if t.Name == ToolGo {
+			hasGo = true
+		}
+	}
+	if len(d.Backend.Start.Args) == 0 || d.Backend.Port <= 0 {
+		return fmt.Errorf("backend needs a start command and a port, got %+v", d.Backend)
+	}
+	return nil
 }
 
 // EnvironmentState は実行環境の状態。

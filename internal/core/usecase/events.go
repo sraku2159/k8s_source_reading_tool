@@ -22,6 +22,7 @@ const (
 	// マシンの中のクラスタの操作（Cluster）の手順。
 	StepResolveSource Step = "resolve-source"
 	StepFetchSource   Step = "fetch-source"
+	StepGoVersion     Step = "go-version"
 	StepBuild         Step = "build"
 	StepStop          Step = "stop"
 	StepResetData     Step = "reset-data"
@@ -48,12 +49,31 @@ type ProgressEvent struct {
 	Error string `json:"error,omitempty"`
 }
 
-// ComponentStateEvent は、domain.UIEventComponentState のイベントの Data。全体図の状態の表示に使う。
+// ComponentStateEvent は、domain.UIEventComponentState のイベントの Data で、Cluster.Status が返す1行。
+// 全体図の状態の表示に使う。
 type ComponentStateEvent struct {
-	Component string    `json:"component"`
-	State     string    `json:"state"`
-	Time      time.Time `json:"time"`
-	Reason    string    `json:"reason,omitempty"`
+	Component string `json:"component"`
+	// State は全体図に出す状態（domain.DisplayState）。ビルド中、ビルドの失敗も、ここに出る。
+	State string `json:"state"`
+	// Process はプロセスの状態、Build は最後のビルドの段階。詳細ページでの表示に使う。
+	Process string `json:"process"`
+	Build   string `json:"build"`
+	// BuildError は、最後のビルドが失敗したときの原因の要約。詳しい原因はビルドのログで示す。
+	BuildError string    `json:"buildError,omitempty"`
+	Time       time.Time `json:"time"`
+	Reason     string    `json:"reason,omitempty"`
+}
+
+func componentStateEvent(name domain.ComponentName, state domain.ComponentState, build domain.BuildStatus, at time.Time, reason string) ComponentStateEvent {
+	return ComponentStateEvent{
+		Component:  string(name),
+		State:      string(domain.DisplayState(state, build)),
+		Process:    string(state),
+		Build:      string(build.Phase),
+		BuildError: build.Reason,
+		Time:       at,
+		Reason:     reason,
+	}
 }
 
 // runStep は、手順の始まりと終わりを report に渡しながら fn を実行する。fn の失敗は、手順と対象を添えて
@@ -91,8 +111,32 @@ func (c *Cluster) step(ctx context.Context, s Step, target string, fn func() err
 	}, s, target, fn)
 }
 
+// Status は、すべてのコンポーネントの今の状態を、起動の順に返す。全体図のページを開いたとき（開き直したとき）に、
+// RelayStates の配信を待たずに今の表示を出すために使う。操作の途中でも待たずに答える。
+func (c *Cluster) Status(ctx context.Context) ([]ComponentStateEvent, error) {
+	order, err := c.startOrder(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	out := make([]ComponentStateEvent, 0, len(order))
+	for _, name := range order {
+		state, err := c.supervisor.State(ctx, name)
+		if err != nil {
+			return nil, fmt.Errorf("state of %s: %w", name, err)
+		}
+		build, err := c.supervisor.LastBuild(ctx, name)
+		if err != nil {
+			return nil, fmt.Errorf("last build of %s: %w", name, err)
+		}
+		out = append(out, componentStateEvent(name, state, build, now, ""))
+	}
+	return out, nil
+}
+
 // RelayStates は、ComponentSupervisor の状態の変化を、domain.UIEventComponentState のイベントとして
-// UI に配信し始める。購読を済ませてから戻るので、戻ったあとに起きた変化は取りこぼさない。
+// UI に配信し始める。プロセスの状態だけでなく、ビルドの状態の変化も、全体図に出す状態（domain.DisplayState）に
+// して流す。購読を済ませてから戻るので、戻ったあとに起きた変化は取りこぼさない。
 // ctx が終わるまで配信を続ける。配信に失敗しても、続く変化の配信は続ける。ctx が終わったら、ComponentSupervisor が
 // 購読を閉じるのを待って、返すチャネルに最初の配信のエラー（なければ nil）を1つ送って閉じる。ctx が終わったあとの
 // 配信の失敗は数えない。配信には ctx をそのまま渡すので、Publish が ctx に従って戻る限り、ctx が終わったあと
@@ -107,12 +151,8 @@ func (c *Cluster) RelayStates(ctx context.Context) (<-chan error, error) {
 		defer close(done)
 		var first error
 		for change := range changes {
-			err := c.publish(ctx, domain.UIEventComponentState, ComponentStateEvent{
-				Component: string(change.Component),
-				State:     string(change.State),
-				Time:      change.Time,
-				Reason:    change.Reason,
-			})
+			err := c.publish(ctx, domain.UIEventComponentState,
+				componentStateEvent(change.Component, change.State, change.Build, change.Time, change.Reason))
 			if err != nil && first == nil && ctx.Err() == nil {
 				first = err
 			}

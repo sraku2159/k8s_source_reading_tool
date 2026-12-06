@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -54,10 +55,11 @@ type ComponentSupervisorFixture struct {
 	// Source は、Good、Other、Broken のビルドに使うソースコード。Dir と GoVersion は、本物の実装がそのまま
 	// ビルドに使えるものにする。
 	Source domain.BuildSource
+	// BrokenSource は、Good のビルドが失敗するソースコード（例: コンパイルできない変更を入れた作業ツリー）。
+	BrokenSource domain.BuildSource
 	// Good はビルドと起動ができるコンポーネント。
 	Good domain.ComponentName
-	// Settings は Good に渡す設定値。デフォルトと違う値にする。Good をデフォルトの設定で起動したあと、
-	// この値でビルドし直して再起動し、起動時に読み込んだ値として返ってくることを確かめる。
+	// Settings は Good に渡す設定値。デフォルトと違う値にする。起動時に読み込んだ値として返ってくることを確かめる。
 	Settings domain.Settings
 	// Other は Good と並べて動かすコンポーネント。Good をビルドし直して再起動するあいだも、動き続けることを確かめる。
 	Other domain.ComponentName
@@ -76,6 +78,8 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 		expectErrorIs(t, err, domain.ErrNotFound, "Build an unknown component")
 		err = f.Supervisor.ResetData(ctx, f.Missing)
 		expectErrorIs(t, err, domain.ErrNotFound, "ResetData of an unknown component")
+		_, err = f.Supervisor.LastBuild(ctx, f.Missing)
+		expectErrorIs(t, err, domain.ErrNotFound, "LastBuild of an unknown component")
 	})
 
 	t.Run("ResetData", func(t *testing.T) {
@@ -100,7 +104,9 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 
 	t.Run("StartBeforeBuild", func(t *testing.T) {
 		f := newFixture(t)
-		_, err := f.Supervisor.Start(testContext(t), f.Good)
+		ctx := testContext(t)
+		expectBuild(t, f.Supervisor, f.Good, domain.BuildNone, false)
+		_, err := f.Supervisor.Start(ctx, f.Good)
 		expectErrorIs(t, err, domain.ErrNotReady, "Start before Build")
 	})
 
@@ -110,8 +116,9 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 		states, err := f.Supervisor.States(ctx)
 		must(t, err, "States")
 
-		// 最初はデフォルトの設定で起動する。
+		// 最初はデフォルトの設定で起動する。止まっているコンポーネントは、ビルドのあいだ building になる。
 		must(t, f.Supervisor.Build(ctx, f.Good, f.Source, domain.Settings{}), "Build")
+		expectBuild(t, f.Supervisor, f.Good, domain.BuildSucceeded, false)
 		p, err := f.Supervisor.Start(ctx, f.Good)
 		must(t, err, "Start")
 		t.Cleanup(func() { _ = f.Supervisor.Stop(context.Background(), f.Good) })
@@ -119,7 +126,15 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 			t.Errorf("Start returned %+v", p)
 		}
 		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
-		expectStates(t, states, f.Good, domain.StateBuilding, domain.StateInitializing, domain.StateRunning)
+		expectBuild(t, f.Supervisor, f.Good, domain.BuildSucceeded, true)
+		// ビルドのあいだの LastBuild は、そのとき流れた状態の変化で確かめる。
+		expectChange(t, states, f.Good, func(c domain.StateChange) bool {
+			return c.State == domain.StateBuilding && c.Build.Phase == domain.BuildRunning
+		}, "building with the build running")
+		expectChange(t, states, f.Good, func(c domain.StateChange) bool {
+			return c.Build.Phase == domain.BuildSucceeded
+		}, "build succeeded")
+		expectStates(t, states, f.Good, domain.StateInitializing, domain.StateRunning)
 
 		logs, err := f.Supervisor.Logs(ctx, f.Good, domain.LogRun)
 		must(t, err, "Logs")
@@ -136,9 +151,10 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 		during, err := f.Supervisor.States(ctx)
 		must(t, err, "States during restart")
 
-		// 動いているコンポーネントをビルドしても、プロセスも状態も変えない。
+		// 動いているコンポーネントをビルドしても、プロセスも、プロセスの状態も変えない。
 		must(t, f.Supervisor.Build(ctx, f.Good, f.Source, f.Settings), "rebuild")
 		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
+		expectBuild(t, f.Supervisor, f.Good, domain.BuildSucceeded, false)
 		p2, err := f.Supervisor.Restart(ctx, f.Good)
 		must(t, err, "Restart")
 		if p2.Component != f.Good || p2.PID <= 0 {
@@ -146,38 +162,39 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 		}
 		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
 		expectState(t, f.Supervisor, f.Other, domain.StateRunning)
+		expectBuild(t, f.Supervisor, f.Good, domain.BuildSucceeded, true)
 
-		// ビルドのあいだに Good の状態は変わらず、Restart で前のプロセスを止めてから起動し直す。
-		var good []domain.ComponentState
-		for len(good) == 0 || good[len(good)-1] != domain.StateRunning {
+		// ビルドのあいだ、Good のプロセスの状態は running のままで、ビルドの状態だけが building、succeeded と変わる。
+		// そのあと Restart で、前のプロセスを止めてから起動し直す。
+		var states2 []domain.ComponentState
+		var builds []domain.BuildPhase
+		prev := domain.StateRunning
+		for len(states2) == 0 || states2[len(states2)-1] != domain.StateRunning {
 			c := receive(t, during, WaitTimeout, "state change during rebuild and restart")
 			if c.Component == f.Other {
 				t.Errorf("other component changed state while %q was rebuilt and restarted: %+v", f.Good, c)
 			}
-			if c.Component == f.Good {
-				good = append(good, c.State)
+			if c.Component != f.Good {
+				continue
+			}
+			if len(builds) == 0 || builds[len(builds)-1] != c.Build.Phase {
+				builds = append(builds, c.Build.Phase)
+			}
+			if c.State != prev {
+				states2 = append(states2, c.State)
+				prev = c.State
 			}
 		}
-		if good[0] != domain.StateShuttingDown {
-			t.Errorf("%q went through %v during rebuild and restart, want shutting-down first", f.Good, good)
+		wantStates := []domain.ComponentState{domain.StateShuttingDown, domain.StateStopped, domain.StateInitializing, domain.StateRunning}
+		if !slices.Equal(states2, wantStates) {
+			t.Errorf("%q went through %v during rebuild and restart, want %v", f.Good, states2, wantStates)
 		}
-		if !slices.Contains(good, domain.StateInitializing) {
-			t.Errorf("%q went through %v during restart, want initializing", f.Good, good)
+		if !slices.Equal(builds, []domain.BuildPhase{domain.BuildRunning, domain.BuildSucceeded}) {
+			t.Errorf("build of %q went through %v, want building then succeeded", f.Good, builds)
 		}
 
 		// 再起動したプロセスは、ビルドし直したときの設定値を読み込んでいる。
-		loaded, err := f.Supervisor.LoadedSettings(ctx, f.Good)
-		must(t, err, "LoadedSettings")
-		for name, want := range f.Settings.Flags {
-			if got := loaded.Flags[name]; got != want {
-				t.Errorf("loaded flag %s = %q, want %q", name, got, want)
-			}
-		}
-		for name, want := range f.Settings.FeatureGates {
-			if got, ok := loaded.FeatureGates[name]; !ok || got != want {
-				t.Errorf("loaded feature gate %s = %v (present %v), want %v", name, got, ok, want)
-			}
-		}
+		expectLoaded(t, f.Supervisor, f.Good, f.Settings)
 
 		must(t, f.Supervisor.Stop(ctx, f.Good), "Stop")
 		expectState(t, f.Supervisor, f.Good, domain.StateStopped)
@@ -198,17 +215,125 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 		must(t, f.Supervisor.Stop(ctx, f.Good), "second Stop")
 	})
 
+	t.Run("BuildFailureWhileRunning", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		must(t, f.Supervisor.Build(ctx, f.Good, f.Source, f.Settings), "Build")
+		_, err := f.Supervisor.Start(ctx, f.Good)
+		must(t, err, "Start")
+		t.Cleanup(func() { _ = f.Supervisor.Stop(context.Background(), f.Good) })
+		changes, err := f.Supervisor.States(ctx)
+		must(t, err, "States")
+
+		// 動いているコンポーネントのビルドが失敗しても、前のビルドのプロセスが running のまま動き続ける。
+		before := time.Now()
+		if err := f.Supervisor.Build(ctx, f.Good, f.BrokenSource, domain.Settings{}); err == nil {
+			t.Fatal("Build from the broken source succeeded")
+		}
+		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
+		failed := expectBuild(t, f.Supervisor, f.Good, domain.BuildFailed, false)
+		if failed.Reason == "" || failed.Time.IsZero() {
+			t.Errorf("failed build %+v has no reason or time", failed)
+		}
+		expectLoaded(t, f.Supervisor, f.Good, f.Settings)
+		expectChange(t, changes, f.Good, func(c domain.StateChange) bool {
+			if c.State != domain.StateRunning {
+				t.Errorf("process state changed to %q during the failed build", c.State)
+			}
+			return c.Build.Phase == domain.BuildFailed
+		}, "build failed while running")
+		expectBuildLogSince(t, f.Supervisor, f.Good, before)
+
+		// Restart は、前に成功したビルドと、そのときの設定値で起動する。
+		_, err = f.Supervisor.Restart(ctx, f.Good)
+		must(t, err, "Restart after the failed build")
+		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
+		expectLoaded(t, f.Supervisor, f.Good, f.Settings)
+		expectBuild(t, f.Supervisor, f.Good, domain.BuildFailed, true)
+
+		// 止まっているときのビルドの失敗は failed になり、Start は前に成功したビルドで起動する。
+		must(t, f.Supervisor.Stop(ctx, f.Good), "Stop")
+		if err := f.Supervisor.Build(ctx, f.Good, f.BrokenSource, domain.Settings{}); err == nil {
+			t.Fatal("Build from the broken source succeeded")
+		}
+		expectState(t, f.Supervisor, f.Good, domain.StateFailed)
+		_, err = f.Supervisor.Start(ctx, f.Good)
+		must(t, err, "Start after the failed build")
+		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
+		expectLoaded(t, f.Supervisor, f.Good, f.Settings)
+	})
+
 	t.Run("BuildFailure", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
+		before := time.Now()
 		if err := f.Supervisor.Build(ctx, f.Broken, f.Source, domain.Settings{}); err == nil {
 			t.Fatal("Build of the broken component succeeded")
 		}
 		expectState(t, f.Supervisor, f.Broken, domain.StateFailed)
-		logs, err := f.Supervisor.Logs(ctx, f.Broken, domain.LogBuild)
-		must(t, err, "Logs")
-		receive(t, logs, WaitTimeout, "build log line of the failed build")
+		expectBuild(t, f.Supervisor, f.Broken, domain.BuildFailed, false)
+		expectBuildLogSince(t, f.Supervisor, f.Broken, before)
+		// 成功したビルドが一度もなければ、起動できない。
+		_, err := f.Supervisor.Start(ctx, f.Broken)
+		expectErrorIs(t, err, domain.ErrNotReady, "Start without a successful build")
 	})
+}
+
+// expectBuild は、LastBuild の段階と StartedAfter を確かめ、LastBuild を返す。
+func expectBuild(t *testing.T, s port.ComponentSupervisor, name domain.ComponentName, phase domain.BuildPhase, startedAfter bool) domain.BuildStatus {
+	t.Helper()
+	got, err := s.LastBuild(testContext(t), name)
+	must(t, err, "LastBuild")
+	if got.Phase != phase || got.StartedAfter != startedAfter {
+		t.Errorf("LastBuild(%q) = %+v, want phase %q and StartedAfter %v", name, got, phase, startedAfter)
+	}
+	if phase != domain.BuildNone && got.Time.IsZero() {
+		t.Errorf("LastBuild(%q) = %+v has no time", name, got)
+	}
+	return got
+}
+
+func expectLoaded(t *testing.T, s port.ComponentSupervisor, name domain.ComponentName, want domain.Settings) {
+	t.Helper()
+	loaded, err := s.LoadedSettings(testContext(t), name)
+	must(t, err, "LoadedSettings")
+	for flag, w := range want.Flags {
+		if got := loaded.Flags[flag]; got != w {
+			t.Errorf("loaded flag %s = %q, want %q", flag, got, w)
+		}
+	}
+	for gate, w := range want.FeatureGates {
+		if got, ok := loaded.FeatureGates[gate]; !ok || got != w {
+			t.Errorf("loaded feature gate %s = %v (present %v), want %v", gate, got, ok, w)
+		}
+	}
+}
+
+// expectChange は、name の変化のうち match に合うものが届くまで待つ。
+func expectChange(t *testing.T, ch <-chan domain.StateChange, name domain.ComponentName, match func(domain.StateChange) bool, what string) {
+	t.Helper()
+	for {
+		c := receive(t, ch, WaitTimeout, what)
+		if c.Time.IsZero() {
+			t.Errorf("state change %+v has no time", c)
+		}
+		if c.Component == name && match(c) {
+			return
+		}
+	}
+}
+
+// expectBuildLogSince は、since よりあとのビルドのログが残っていることを確かめる。
+func expectBuildLogSince(t *testing.T, s port.ComponentSupervisor, name domain.ComponentName, since time.Time) {
+	t.Helper()
+	logs, err := s.Logs(testContext(t), name, domain.LogBuild)
+	must(t, err, "Logs")
+	for {
+		line := receive(t, logs, WaitTimeout, "build log line of the failed build")
+		if !line.Time.Before(since) {
+			return
+		}
+	}
 }
 
 func expectState(t *testing.T, s port.ComponentSupervisor, name domain.ComponentName, want domain.ComponentState) {

@@ -9,11 +9,37 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
+
+// TestStartReportsUnreadableGoVersion は、参照先の Go の版が読めないとき、go-version の手順の失敗を UI に配信し、
+// 何もビルドしないことを確かめる。
+func TestStartReportsUnreadableGoVersion(t *testing.T) {
+	h := newHarness(t)
+	ctx := testContext(t)
+	for _, f := range []string{".go-version", "go.mod"} {
+		if err := os.Remove(filepath.Join(h.workTree, f)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("remove %s: %v", f, err)
+		}
+	}
+	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: h.workTree, WorkingTree: true}); err == nil {
+		t.Fatal("Start succeeded without a Go version")
+	}
+	var failed *usecase.ProgressEvent
+	for _, e := range h.progress() {
+		if e.Status == usecase.StatusFailed {
+			failed = &e
+		}
+		if e.Step == usecase.StepBuild {
+			t.Errorf("a build step ran without a Go version: %+v", e)
+		}
+	}
+	if failed == nil || failed.Step != usecase.StepGoVersion || failed.Target != h.workTree || failed.Error == "" {
+		t.Errorf("failed progress = %+v, want a failed go-version step for %q with the reason", failed, h.workTree)
+	}
+}
 
 // restarted は、前のプロセスを止めてから起動し直したときの状態の並び。
 var restarted = []domain.ComponentState{domain.StateShuttingDown, domain.StateStopped, domain.StateInitializing, domain.StateRunning}
@@ -47,7 +73,7 @@ func TestStartLaunchesControlPlaneWithDefaults(t *testing.T) {
 
 	// 依存する先が「起動中」になってから、依存する側を起動する。
 	runningAt := map[domain.ComponentName]int{}
-	for i, c := range drain(changes) {
+	for i, c := range changes.drain() {
 		if c.State == domain.StateRunning {
 			runningAt[c.Component] = i
 		}
@@ -60,30 +86,31 @@ func TestStartLaunchesControlPlaneWithDefaults(t *testing.T) {
 		}
 	}
 
-	// 全体図に「起動中」を出すための状態の変化が、UI に配信される。
-	last := map[string]string{}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		for _, e := range h.componentStates() {
-			if e.Time.IsZero() {
-				t.Fatalf("component state event %+v has no time", e)
-			}
-			last[e.Component] = e.State
-		}
-		all := true
-		for _, n := range names() {
-			all = all && last[string(n)] == string(domain.StateRunning)
-		}
-		if all {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("last states delivered to the UI = %v, want running for all components", last)
-		}
-		time.Sleep(10 * time.Millisecond)
+	// 全体図に「起動中」を出すための状態の変化が、UI に配信される。ページを開き直したときの問い合わせも同じ。
+	allRunning := map[domain.ComponentName]domain.ComponentState{}
+	for _, n := range names() {
+		allRunning[n] = domain.StateRunning
 	}
+	h.waitDisplayed(allRunning)
+	h.expectStatus(ctx, nil)
 	if err := stopRelay(); err != nil {
 		t.Fatalf("relay: %v", err)
+	}
+	// 止まっていたコンポーネントは、全体図で building、initializing、running の順に変わる。
+	shown := map[string][]string{}
+	for _, e := range h.componentStates() {
+		if e.Time.IsZero() {
+			t.Errorf("component state event %+v has no time", e)
+		}
+		if s := shown[e.Component]; len(s) == 0 || s[len(s)-1] != e.State {
+			shown[e.Component] = append(s, e.State)
+		}
+	}
+	for _, n := range names() {
+		want := []string{"building", "stopped", "initializing", "running"}
+		if !slices.Equal(shown[string(n)], want) {
+			t.Errorf("%q was shown as %v, want %v", n, shown[string(n)], want)
+		}
 	}
 }
 
@@ -144,7 +171,7 @@ func TestStartWithAnotherRefRestartsEveryComponent(t *testing.T) {
 	}
 	h.expectAll(ctx, domain.StateRunning)
 	h.expectBuiltFrom(commit137, "1.27.1")
-	got := statesOf(drain(changes))
+	got := changes.transitions()
 	for _, n := range names() {
 		if !slices.Equal(got[n], restarted) {
 			t.Errorf("%q went through %v, want %v", n, got[n], restarted)
@@ -166,7 +193,7 @@ func TestStartKeepsRunningClusterWhenRefIsUnknown(t *testing.T) {
 	if !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Start with an unknown ref: got %v, want ErrNotFound", err)
 	}
-	if got := drain(changes); len(got) != 0 {
+	if got := changes.drain(); len(got) != 0 {
 		t.Errorf("components changed state after a failed resolve: %+v", got)
 	}
 	h.expectAll(ctx, domain.StateRunning)
@@ -184,7 +211,8 @@ func TestStartKeepsRunningClusterWhenRefIsUnknown(t *testing.T) {
 }
 
 // TestStartKeepsRunningClusterWhenBuildFails は、動いているクラスタで、別の参照先のビルドが1つ失敗したとき、
-// どのコンポーネントも前のプロセスのまま「起動中」で動き続け、そのあとの Stop ですべて止まることを確かめる。
+// どのコンポーネントも前のプロセスのまま動き続け、全体図ではビルドに失敗したものだけが「失敗」になり、
+// そのあとの Stop ですべて止まることを確かめる。ビルドの失敗は、偽の supervisor そのものが起こす。
 func TestStartKeepsRunningClusterWhenBuildFails(t *testing.T) {
 	h := newHarness(t, failBuildOf("kube-scheduler", commit137))
 	ctx := testContext(t)
@@ -195,10 +223,16 @@ func TestStartKeepsRunningClusterWhenBuildFails(t *testing.T) {
 	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.37.0"}); err == nil {
 		t.Fatal("Start v1.37.0 succeeded although kube-scheduler fails to build")
 	}
-	if got := drain(changes); len(got) != 0 {
-		t.Errorf("components changed state after a failed build: %+v", got)
+	if got := changes.transitions(); len(got) != 0 {
+		t.Errorf("processes changed state after a failed build: %v", got)
 	}
 	h.expectAll(ctx, domain.StateRunning)
+	status := h.expectStatus(ctx, map[domain.ComponentName]domain.ComponentState{"kube-scheduler": domain.StateFailed})
+	for _, s := range status {
+		if s.Component == "kube-scheduler" && (s.Process != string(domain.StateRunning) || s.Build != string(domain.BuildFailed) || s.BuildError == "") {
+			t.Errorf("status of kube-scheduler = %+v, want a running process with a failed build and its error", s)
+		}
+	}
 	if err := h.cluster.ResetData(ctx); !errors.Is(err, domain.ErrNotReady) {
 		t.Errorf("ResetData of the running cluster: got %v, want ErrNotReady", err)
 	}
@@ -207,7 +241,7 @@ func TestStartKeepsRunningClusterWhenBuildFails(t *testing.T) {
 		t.Fatalf("Stop: %v", err)
 	}
 	h.expectAll(ctx, domain.StateStopped)
-	got := statesOf(drain(changes))
+	got := changes.transitions()
 	for _, n := range names() {
 		want := []domain.ComponentState{domain.StateShuttingDown, domain.StateStopped}
 		if !slices.Equal(got[n], want) {
@@ -255,12 +289,13 @@ func TestRebuildRestartsOnlyThatComponent(t *testing.T) {
 		t.Errorf("Rebuild returned %+v", p)
 	}
 
-	got := statesOf(drain(changes))
-	for n, states := range got {
-		if n != kcm {
-			t.Errorf("%q changed state while %q was rebuilt: %v", n, kcm, states)
+	raw := changes.drain()
+	for _, c := range raw {
+		if c.Component != kcm {
+			t.Errorf("%q changed state while %q was rebuilt: %+v", c.Component, kcm, c)
 		}
 	}
+	got := changes.transitionsIn(raw)
 	if !slices.Equal(got[kcm], restarted) {
 		t.Errorf("%q went through %v, want %v", kcm, got[kcm], restarted)
 	}
@@ -371,6 +406,121 @@ func TestRebuildBuildsLocalEdits(t *testing.T) {
 	h.expectAll(ctx, domain.StateRunning)
 }
 
+// startSteps は、始めた start の手順（起動と再起動）の数を返す。
+func startSteps(events []usecase.ProgressEvent) int {
+	n := 0
+	for _, e := range events {
+		if e.Step == usecase.StepStart && e.Status == usecase.StatusStarted {
+			n++
+		}
+	}
+	return n
+}
+
+// TestRebuildFailureKeepsProcessAndSettings は、要件の「ビルドが失敗する変更を入れてビルドする」行を確かめる。
+// 手元のソースコードにビルドが失敗する変更を入れて kube-controller-manager をビルドし直すと、ビルドのあいだ
+// 全体図は「ビルド中」になり、失敗したら「失敗」になる。前のプロセスは止めずに動き続け（再起動しない）、
+// 変えた設定値も覚えない。直してから起動し直すと、前に成功したときの設定値で起動する。
+// ビルドの失敗は、偽の supervisor そのものが起こす。
+func TestRebuildFailureKeepsProcessAndSettings(t *testing.T) {
+	h := newHarness(t, failBuildWhenBroken(kcm))
+	ctx := testContext(t)
+	spec := domain.SourceSpec{Location: h.workTree, WorkingTree: true}
+	if _, err := h.cluster.Start(ctx, spec); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	working := domain.Settings{Flags: map[string]string{"concurrent-deployment-syncs": "10"}}
+	if _, err := h.cluster.Rebuild(ctx, kcm, working); err != nil {
+		t.Fatalf("Rebuild with %v: %v", working.Flags, err)
+	}
+	before, err := h.supervisor.LoadedSettings(ctx, kcm)
+	if err != nil {
+		t.Fatalf("LoadedSettings: %v", err)
+	}
+
+	path := filepath.Join(h.workTree, filepath.FromSlash(kcmSource))
+	original, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read the working tree: %v", err)
+	}
+	broken := strings.Replace(string(original), "func Run() {\n", "func Run() {\n\t"+brokenMarker+"\n", 1)
+	if err := os.WriteFile(path, []byte(broken), 0o644); err != nil {
+		t.Fatalf("break the working tree: %v", err)
+	}
+
+	stopRelay := h.relay(ctx)
+	changes := h.subscribe(ctx)
+	startsBefore := startSteps(h.progress())
+	ignored := domain.Settings{Flags: map[string]string{"concurrent-deployment-syncs": "99"}}
+	if _, err := h.cluster.Rebuild(ctx, kcm, ignored); err == nil {
+		t.Fatal("Rebuild succeeded although the source does not compile")
+	}
+
+	// プロセスは止めず、状態も変えない。
+	if got := changes.transitions(); len(got) != 0 {
+		t.Errorf("processes changed state after the failed rebuild: %v", got)
+	}
+	h.expectAll(ctx, domain.StateRunning)
+	loaded, err := h.supervisor.LoadedSettings(ctx, kcm)
+	if err != nil {
+		t.Fatalf("LoadedSettings: %v", err)
+	}
+	if !maps.Equal(loaded.Flags, before.Flags) {
+		t.Errorf("loaded flags = %v after the failed rebuild, want %v", loaded.Flags, before.Flags)
+	}
+	if got := startSteps(h.progress()); got != startsBefore {
+		t.Errorf("the failed rebuild ran %d start steps, want none", got-startsBefore)
+	}
+
+	// 全体図は、ビルド中、失敗の順に変わる。ページを開き直しても失敗のまま。
+	h.waitDisplayed(map[domain.ComponentName]domain.ComponentState{kcm: domain.StateFailed})
+	if err := stopRelay(); err != nil {
+		t.Fatalf("relay: %v", err)
+	}
+	var shown []string
+	for _, e := range h.componentStates() {
+		if e.Component != string(kcm) {
+			t.Errorf("%q was delivered while %q was rebuilt: %+v", e.Component, kcm, e)
+			continue
+		}
+		if len(shown) == 0 || shown[len(shown)-1] != e.State {
+			shown = append(shown, e.State)
+		}
+	}
+	if want := []string{"building", "failed"}; !slices.Equal(shown, want) {
+		t.Errorf("%q was shown as %v, want %v", kcm, shown, want)
+	}
+	status := h.expectStatus(ctx, map[domain.ComponentName]domain.ComponentState{kcm: domain.StateFailed})
+	for _, s := range status {
+		if s.Component == string(kcm) && (s.Process != string(domain.StateRunning) || s.BuildError == "") {
+			t.Errorf("status of %q = %+v, want a running process and the reason of the failure", kcm, s)
+		}
+	}
+	failed, err := h.supervisor.LastBuild(ctx, kcm)
+	if err != nil || failed.Phase != domain.BuildFailed {
+		t.Errorf("LastBuild = %+v, %v, want a failed build", failed, err)
+	}
+
+	// 直して起動し直すと、前に成功したときの設定値（working）で起動し、全体図も起動中に戻る。
+	if err := os.WriteFile(path, original, 0o644); err != nil {
+		t.Fatalf("fix the working tree: %v", err)
+	}
+	if err := h.cluster.Stop(ctx); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	if _, err := h.cluster.Start(ctx, spec); err != nil {
+		t.Fatalf("Start after the fix: %v", err)
+	}
+	loaded, err = h.supervisor.LoadedSettings(ctx, kcm)
+	if err != nil {
+		t.Fatalf("LoadedSettings: %v", err)
+	}
+	if !maps.Equal(loaded.Flags, working.Flags) {
+		t.Errorf("loaded flags = %v after Start, want the settings of the last successful rebuild %v", loaded.Flags, working.Flags)
+	}
+	h.expectStatus(ctx, nil)
+}
+
 // TestStopResetDataAndStart は、要件の「クラスタを停止し、etcd のデータを初期化してから起動する」行を確かめる。
 // 止めるときは依存する側から止め、データはすべて止まってから消し、そのあと空の状態から起動する。
 func TestStopResetDataAndStart(t *testing.T) {
@@ -397,7 +547,7 @@ func TestStopResetDataAndStart(t *testing.T) {
 	}
 	h.expectAll(ctx, domain.StateStopped)
 	stoppedAt := map[domain.ComponentName]int{}
-	for i, c := range drain(changes) {
+	for i, c := range changes.drain() {
 		if c.State == domain.StateStopped {
 			stoppedAt[c.Component] = i
 		}

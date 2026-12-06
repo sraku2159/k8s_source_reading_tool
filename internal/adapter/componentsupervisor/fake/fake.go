@@ -20,15 +20,23 @@ const bufferSize = 1024
 // Component は偽のコンポーネントの振る舞い。
 type Component struct {
 	Name domain.ComponentName
-	// BuildFails が true なら、ビルドが失敗する。
+	// BuildFails が true なら、どのソースコードでもビルドが失敗する。
 	BuildFails bool
+	// FailWhen が true を返すソースコードでは、ビルドが失敗する。テストが、特定のコミットや、特定の中身の
+	// 作業ツリーでのビルドを失敗させるのに使う。ロックを持った状態で呼ぶので、Supervisor を呼ばない。
+	FailWhen func(src domain.BuildSource) bool
+}
+
+func (c Component) fails(src domain.BuildSource) bool {
+	return c.BuildFails || c.FailWhen != nil && c.FailWhen(src)
 }
 
 type component struct {
 	spec  Component
 	state domain.ComponentState
-	built bool
-	// source と settings は、最後に成功したビルドのもの。次の起動で使う。
+	build domain.BuildStatus
+	// built は、成功したビルドがあるかどうか。source と settings は、最後に成功したビルドのもので、次の起動で使う。
+	built    bool
 	source   domain.BuildSource
 	settings domain.Settings
 	// loaded は、動いているプロセスが起動時に読み込んだ設定値。
@@ -65,7 +73,7 @@ func New(components ...Component) *Supervisor {
 		logSubs:    map[*logSub]struct{}{},
 	}
 	for _, c := range components {
-		s.components[c.Name] = &component{spec: c, state: domain.StateStopped}
+		s.components[c.Name] = &component{spec: c, state: domain.StateStopped, build: domain.BuildStatus{Phase: domain.BuildNone}}
 	}
 	return s
 }
@@ -78,10 +86,9 @@ func (s *Supervisor) get(name domain.ComponentName) (*component, error) {
 	return c, nil
 }
 
-// setState は s.mu を持った状態で呼ぶ。
-func (s *Supervisor) setState(c *component, st domain.ComponentState, reason string) {
-	c.state = st
-	change := domain.StateChange{Component: c.spec.Name, State: st, Time: time.Now(), Reason: reason}
+// notify は、コンポーネントの今のプロセスの状態とビルドの状態を流す。s.mu を持った状態で呼ぶ。
+func (s *Supervisor) notify(c *component, reason string) {
+	change := domain.StateChange{Component: c.spec.Name, State: c.state, Build: c.build, Time: time.Now(), Reason: reason}
 	for ch := range s.stateSubs {
 		select {
 		case ch <- change:
@@ -89,6 +96,12 @@ func (s *Supervisor) setState(c *component, st domain.ComponentState, reason str
 			panic("fake supervisor: state buffer is full; read States() in the test")
 		}
 	}
+}
+
+// setState は s.mu を持った状態で呼ぶ。
+func (s *Supervisor) setState(c *component, st domain.ComponentState, reason string) {
+	c.state = st
+	s.notify(c, reason)
 }
 
 // log は s.mu を持った状態で呼ぶ。
@@ -115,24 +128,34 @@ func (s *Supervisor) Build(_ context.Context, name domain.ComponentName, src dom
 	if err != nil {
 		return err
 	}
-	// 動いているコンポーネントは、ビルドのあいだも前のビルドで動き続けるので、状態を変えない。
+	// 動いているコンポーネントは、ビルドのあいだも前のビルドで動き続けるので、プロセスの状態を変えない。
 	running := c.state == domain.StateRunning
-	if !running {
+	c.build = domain.BuildStatus{Phase: domain.BuildRunning, Time: time.Now()}
+	if running {
+		s.notify(c, "")
+	} else {
 		s.setState(c, domain.StateBuilding, "")
 	}
+	s.log(c, domain.LogBuild, fmt.Sprintf("mise install go@%s", src.GoVersion))
 	s.log(c, domain.LogBuild, fmt.Sprintf("cd %s && mise exec go@%s -- make WHAT=cmd/%s DBG=1 # commit %s", src.Dir, src.GoVersion, name, src.Resolved.Commit))
-	if c.spec.BuildFails {
-		s.log(c, domain.LogBuild, "build failed: fake compile error")
-		if !running {
-			s.setState(c, domain.StateFailed, "build failed")
-			c.built = false
+	if c.spec.fails(src) {
+		const reason = "build failed: fake compile error"
+		s.log(c, domain.LogBuild, reason)
+		c.build = domain.BuildStatus{Phase: domain.BuildFailed, Time: time.Now(), Reason: reason}
+		if running {
+			s.notify(c, reason)
+		} else {
+			s.setState(c, domain.StateFailed, reason)
 		}
-		return errors.New("fake supervisor: build failed")
+		return errors.New("fake supervisor: " + reason)
 	}
 	c.built = true
 	c.source = src
 	c.settings = cloneSettings(settings)
-	if !running {
+	c.build = domain.BuildStatus{Phase: domain.BuildSucceeded, Time: time.Now()}
+	if running {
+		s.notify(c, "")
+	} else {
 		s.setState(c, domain.StateStopped, "")
 	}
 	return nil
@@ -151,7 +174,7 @@ func (s *Supervisor) start(name domain.ComponentName) (domain.Process, error) {
 		return domain.Process{}, err
 	}
 	if !c.built {
-		return domain.Process{}, fmt.Errorf("fake supervisor: %q is not built: %w", name, domain.ErrNotReady)
+		return domain.Process{}, fmt.Errorf("fake supervisor: %q has no successful build: %w", name, domain.ErrNotReady)
 	}
 	if c.state == domain.StateRunning {
 		return s.process(c), nil
@@ -160,9 +183,21 @@ func (s *Supervisor) start(name domain.ComponentName) (domain.Process, error) {
 	s.nextPID++
 	c.pid = s.nextPID
 	c.loaded = cloneSettings(c.settings)
+	c.build.StartedAfter = true
 	s.log(c, domain.LogRun, "started with "+formatFlags(c.loaded.Flags))
 	s.setState(c, domain.StateRunning, "")
 	return s.process(c), nil
+}
+
+// LastBuild は port.ComponentSupervisor を満たす。
+func (s *Supervisor) LastBuild(_ context.Context, name domain.ComponentName) (domain.BuildStatus, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.get(name)
+	if err != nil {
+		return domain.BuildStatus{}, err
+	}
+	return c.build, nil
 }
 
 func (s *Supervisor) process(c *component) domain.Process {

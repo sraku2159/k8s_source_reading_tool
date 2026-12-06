@@ -42,17 +42,14 @@ func NewProvisioner(cfg ProvisionerConfig) (*Provisioner, error) {
 	return &Provisioner{env: cfg.Environment, report: report}, nil
 }
 
-// Provision は、def のマシンを作り、ツールを順に入れ、バックエンドを起動して、UI を開くアドレス（host:port）を返す。
-// どれかの手順に失敗したら、そこで止める。すでに同じ仕様のマシンがあり、ツールが入り、バックエンドが動いていれば、
-// 何も変えずに成功する（Environment.Create、`mise install`、def.Backend.Start が、どれも済んでいれば何もしないため）。
+// Provision は、def のマシンを作り、ツールを定義の順に入れ、バックエンドを起動して、UI を開くアドレス（host:port）を返す。
+// 定義が domain.ProvisionDefinition.Validate を通らなければ、何もせずに error を返す（ツールの導入に使う Go が、
+// Delve など go バックエンドのツールより前にあることも、ここで確かめる）。どれかの手順に失敗したら、そこで止める。
+// すでに同じ仕様のマシンがあり、ツールが入り、バックエンドが動いていれば、何も変えずに成功する
+// （Environment.Create、`mise use --global`、def.Backend.Start が、どれも済んでいれば何もしないため）。
 func (p *Provisioner) Provision(ctx context.Context, def domain.ProvisionDefinition) (string, error) {
-	for _, tool := range def.Tools {
-		if tool.Name == "" || tool.Version == "" {
-			return "", fmt.Errorf("provision: tool %+v needs both a name and a version", tool)
-		}
-	}
-	if len(def.Backend.Start.Args) == 0 || def.Backend.Port <= 0 {
-		return "", fmt.Errorf("provision: backend needs a start command and a port, got %+v", def.Backend)
+	if err := def.Validate(); err != nil {
+		return "", fmt.Errorf("provision: %w", err)
 	}
 	report := func(e ProgressEvent) error { p.report(e); return nil }
 

@@ -164,9 +164,13 @@ func (c *Cluster) prepare(ctx context.Context, spec domain.SourceSpec) (domain.B
 			return domain.BuildSource{}, err
 		}
 	}
-	goVersion, err := readGoVersion(dir)
-	if err != nil {
-		return domain.BuildSource{}, fmt.Errorf("go version of %s: %w", describeSpec(spec), err)
+	var goVersion string
+	if err := c.step(ctx, StepGoVersion, dir, func() error {
+		var err error
+		goVersion, err = readGoVersion(dir)
+		return err
+	}); err != nil {
+		return domain.BuildSource{}, err
 	}
 	return domain.BuildSource{Resolved: resolved, Dir: dir, GoVersion: goVersion}, nil
 }

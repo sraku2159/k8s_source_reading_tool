@@ -1,30 +1,40 @@
 # 0002 実行環境の用意とクラスタの操作の分け方
 
-- 状態: 提案（PR で人間が確認する）
+- 状態: 相談中
 - 関係する Issue: #22
 
 ## 決めること
 
 1. 実行環境の用意（Mac の側）と、クラスタの操作（マシンの中）を、ユースケースとしてどう分けるか
 2. ソースコードの取得を、どこで何が行うか
-3. 参照先ごとに違う Go の版を、どう選んでビルドに使うか
+3. Go をどう入れ、参照先ごとに違う Go の版をどう選んでビルドに使うか
+4. ビルドの状態（ビルド中、失敗）を、全体図にどう出すか
 
 ## 前提と制約
 
 - バックエンドは実行環境の Linux マシンの中で動かし、Mac には UI のポートだけを出す。Environment の役割は、マシンの用意、ツールの導入、ソースコードの取得、バックエンドの起動、UI のポートを Mac から開けるようにすることとした（[0001 の「決めたこと」の5](0001-tech-stack.md#決めたこと)）。
 - Kubernetes のビルドに使う Go の版は参照先に合わせる必要があり、実行環境の用意の定義でも mise を使って参照先ごとに入れるとした（[0001 の「決めたこと」の3](0001-tech-stack.md#決めたこと)）。
-- 要件の「[クラスタの起動と設定](../requirements.md#クラスタの起動と設定)」は次の4つを求める。
+- 要件の「[クラスタの起動と設定](../requirements.md#クラスタの起動と設定)」は次のものを求める。
   - 参照先（リポジトリ、ブランチ、タグ、コミット）を変えて起動する。
   - 手元のソースコードを書き換えたときも、同じようにビルドし直して動かす。
-  - 実行環境を選ぶと、1つの定義から自動で用意する。
+  - 実行環境を選ぶと、1つの定義から自動で用意する。用意する内容には、Go や etcd やデバッガなどのツールの導入を含む。
   - 実行環境を偽の実装に差し替えて、環境の用意とクラスタの起動の手順をテストする。
+- 要件の「[クラスタの状態の俯瞰の受入条件](../requirements.md#クラスタの状態の俯瞰の受入条件)」は次のものを求める。
+  - 全体図で、各コンポーネントの状態が、ビルド中、初期化中、起動中、シャットダウン中と変わる様子をリアルタイムで表示する。
+  - ビルドが失敗する変更を入れてビルドすると、そのコンポーネントを「失敗」と表示し、失敗の原因（ビルドのログ）を詳細ページで確認できる。
 - 手元のリポジトリの内容をそのまま使う（`CLAUDE.md` の「構造の決まり」）。
 - Kubernetes は、ビルドに使う Go の版をリポジトリの直下の `.go-version` に書く。v1.36.0 では [1.26.2](https://github.com/kubernetes/kubernetes/blob/v1.36.0/.go-version?plain=1#L1) で、`go.mod` の `go` の行は [1.26.0](https://github.com/kubernetes/kubernetes/blob/v1.36.0/go.mod?plain=1#L9) になっている。
 - ビルドのスクリプトは、`GO_VERSION` の既定値を `.go-version` から読み（[hack/lib/golang.sh](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L527)）、`GOTOOLCHAIN=go<版>` にする（[hack/lib/golang.sh](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L553)）。
+- `go.mod` の `go` と `toolchain` の行の意味は、Go の仕様で決まっている（[Go Toolchains](https://go.dev/doc/toolchain)、[go.mod reference](https://go.dev/ref/mod)）。
+  - 版は 1.21 < 1.21rc1 < 1.21rc2 < 1.21.0 < 1.21.1 の順に並ぶ。1.20 以前では 1.20rc1 < 1.20 < 1.20.1 になる。
+  - `toolchain default` は、既定の toolchain を使うという意味で、版を指定しない。
+  - 標準でない toolchain の名前は `go<版>-<接尾辞>` の形で、版の部分で比べる。
+  - 行の後ろに `//` のコメントを書ける。
 - mise のコマンドの振る舞い
-  - `mise install` は指定した版を入れるだけで、設定は変えない（[mise install](https://mise.jdx.dev/cli/install.html)）。
-  - `mise use --global` は、版を入れたうえで全体の設定に書く（[mise use](https://mise.jdx.dev/cli/use.html)）。
+  - `mise install` は指定した版を入れるだけで、設定は変えない（[mise install](https://mise.jdx.dev/cli/install.html)）。入れただけでは、PATH には載らない。
+  - `mise use --global` は、版を入れたうえで全体の設定に書く。どのディレクトリからでもその版を使える（[mise use](https://mise.jdx.dev/cli/use.html)）。
   - `mise exec <ツール>@<版> -- <コマンド>` は、足りない版を先に入れてから実行する（[mise exec](https://mise.jdx.dev/cli/exec.html)）。
+  - go バックエンドのツール（`go:github.com/go-delve/delve/cmd/dlv` など）は、`go install` でビルドして入れる。そのとき、設定にある Go を使う（[Go Backend](https://mise.jdx.dev/dev-tools/backends/go.html)）。そのため、Delve を入れる前に Go を入れる必要がある。
 
 ## 案
 
@@ -44,7 +54,7 @@
 - 内容:
   - `Provisioner` は Environment だけを使い、Mac の側で次の手順を行う。
     - マシンを作る（`Environment.Create`）。
-    - 定義のツールを入れる（`Tool.InstallCommand` を `Exec`）。
+    - 定義のツールを順に入れる（`Tool.InstallCommand` を `Exec`）。
     - バックエンドを起動する（`BackendSpec.Start` を `Exec`）。
     - UI を開くアドレスを返す（`Environment.Address`）。
   - この時点では UI のバックエンドがまだ動いていないので、`Provisioner` は進み具合を呼び出し側の関数（`Report`）に渡す。
@@ -88,25 +98,34 @@
 - 要件を満たすか: 参照先の変更は `Cluster.Start` だけで済む。手元のソースコードの書き換えも、そのままビルドに入る。
 - 実装と保守の手間: SourceRepository の実装が、取り出し済みのディレクトリと作業ツリーを扱う。契約テストで確かめる。
 
-### Go の版
+### Go の導入と版
 
-#### 案A: ProvisionDefinition の Tools に Go を書き、`mise use --global` で入れる
+Go は2つの用途で使う。1つは、Delve など go バックエンドのツールをビルドして入れること（ツールの導入に使う Go）。もう1つは、参照先の Kubernetes をビルドすること（ビルドに使う Go）。前者はマシンを用意するときに1つあればよく、後者は参照先ごとに版が変わる。
 
-- 内容: マシンを用意するときに、Go の版を1つ決めて入れる。
-- 要件を満たすか: 版が1つに固定され、参照先を変えても変わらない。[0001 の3](0001-tech-stack.md#決めたこと) と合わない。
+#### 案A: ProvisionDefinition の Tools に Go を1つ書き、両方に使う
+
+- 内容: マシンを用意するときに、Go の版を1つ決めて `mise use --global` で入れ、ツールの導入にも Kubernetes のビルドにも使う。
+- 要件を満たすか: Kubernetes のビルドに使う版が1つに固定され、参照先を変えても変わらない。[0001 の3](0001-tech-stack.md#決めたこと) と合わない。
 - 実装と保守の手間: 小さい。
 
-#### 案B: 参照先の .go-version から版を決め、BuildSource に載せて、その版でビルドする
+#### 案B: ツールの導入に使う Go と、ビルドに使う Go を分ける
 
 - 内容:
-  - `Cluster` が、取り出したディレクトリ（または作業ツリー）の `.go-version` を読む。なければ `go.mod` の `toolchain` か `go` の行を読む（`domain.ParseGoVersion`）。
-  - 読んだ版を `BuildSource.GoVersion` に入れる。
-  - ComponentSupervisor は、その版でビルドする（例: `mise exec go@<版> -- make WHAT=cmd/<名前> DBG=1`）。
-  - 定義のツールは `mise install` で入れ、設定を変えない。
+  - ツールの導入に使う Go:
+    - `ProvisionDefinition.Tools` に、Delve など go バックエンドのツールより前に書く（`domain.ToolGo`）。
+    - `Provisioner` が、ほかのツールと同じく `mise use --global <名前>@<版>` で入れる。全体の設定に書くので、そのあとの go バックエンドのツールの導入で、この Go が使われる。
+    - 順番は `ProvisionDefinition.Validate` が確かめ、合わない定義ではマシンを作る前に断る。
+  - ビルドに使う Go:
+    - `Cluster` が、取り出したディレクトリ（または作業ツリー）の `.go-version` を読む。なければ `go.mod` の `go` と `toolchain` の行のうち新しい版を使う（`domain.ParseGoVersion`。版の比べ方と `toolchain default` の扱いは Go の仕様に合わせる）。
+    - 読んだ版を `BuildSource.GoVersion` に入れる。版が読めなければ、`go-version` の手順の失敗として UI に知らせ、ビルドしない。
+    - ComponentSupervisor が、その版の Go がマシンになければ `mise install go@<版>` で入れ、`mise exec go@<版> -- make WHAT=cmd/<名前> DBG=1` でビルドする（port の doc で決める）。全体の設定は変えないので、ツールの導入に使う Go とぶつからない。
 - 要件を満たすか:
+  - 要件の「Go … などのツールの導入」は、2つの Go をあわせて満たす。ツールの導入に使う Go は用意の定義から、ビルドに使う Go は参照先から入れ、どちらも利用者が手で入れる必要はない。
   - 参照先ごとに版が変わる。
   - 版がビルドの記録に残るので、UI に出せ、Delve の版を Go に合わせるときにも使える（[0001 の8](0001-tech-stack.md#決めたこと)）。
-- 実装と保守の手間: `.go-version` と `go.mod` を読む処理と、版の形の検査が要る。
+- 実装と保守の手間:
+  - `.go-version` と `go.mod` を読む処理と、版の形の検査と比べ方が要る（表のテストで確かめる）。
+  - Go が2か所から入るので、どちらがどの用途かを定義と port の doc に書いておく必要がある。
 
 #### 案C: Kubernetes のビルドの仕組みに任せる
 
@@ -117,20 +136,49 @@
   - `.go-version` を持たない古い参照先は扱えない。
 - 実装と保守の手間: 追加の仕組みがいらない。案B と組み合わせることもできる（ComponentSupervisor が `GO_VERSION` を渡すなど）。
 
+### ビルドの状態の表示
+
+動いているコンポーネントをビルドし直すとき、ビルドのあいだも前のビルドのプロセスを動かし続け、成功したら `Restart` で新しいビルドに切り替える。ビルドが失敗したら、前のプロセスをそのまま動かす。
+
+#### 案A: プロセスの状態だけを流す
+
+- 内容: `ComponentState`（building、stopped、initializing、running、shutting-down、failed）だけを流し、全体図にそのまま出す。
+- 要件を満たすか:
+  - 動いているコンポーネントのビルド中と、ビルドの失敗を出せない。プロセスは running のままだからである。
+  - 失敗を出すためにプロセスの状態を failed にすると、動いているプロセスと状態が合わなくなる。
+- 実装と保守の手間: 小さい。
+
+#### 案B: ビルドの状態を別に持ち、全体図の状態を2つから決める
+
+- 内容:
+  - `domain.BuildStatus` に、最後のビルドの段階（none、building、succeeded、failed）と、時刻、失敗の原因の要約、そのビルドのあとに起動したか（`StartedAfter`）を持つ。
+  - `ComponentSupervisor.LastBuild` で今のビルドの状態を返し、`States` で流す `StateChange` に、プロセスの状態とビルドの状態の両方を載せる。ビルドの状態だけが変わったときも流す。
+  - 全体図の状態は `domain.DisplayState(プロセスの状態, ビルドの状態)` で決める。
+    - ビルド中なら「ビルド中」。
+    - 最後のビルドが失敗し、そのあと成功したビルドで起動し直していなければ「失敗」。
+    - それ以外はプロセスの状態。
+  - `Cluster.RelayStates` が全体図の状態にして UI に配信し、`Cluster.Status` が今の状態を返す（ページを開き直したとき用）。配信する値には、プロセスの状態、ビルドの段階、失敗の原因の要約も含める。
+- 要件を満たすか:
+  - 「ビルド中、初期化中、起動中、シャットダウン中と変わる様子」は、`RelayStates` が流す全体図の状態で表示できる。動いているコンポーネントのビルドし直しでも、building のあと、`Restart` で shutting-down、stopped、initializing、running と変わる。
+  - 「そのコンポーネントが『失敗』と表示され」は、`DisplayState` が失敗を返すことで満たす。プロセスが前のビルドで動き続けていても、詳細ページではプロセスの状態とビルドの失敗を分けて出せる。
+  - 「失敗の原因（ビルドのログ）を詳細ページで確認できる」は、`ComponentSupervisor.Logs` のビルドのログで示す。配信する値の失敗の原因の要約は、詳細ページの見出しに使う。詳細ページそのものは UI の Issue で作る。
+- 実装と保守の手間: port に `LastBuild` が増え、`StateChange` の意味が広がる。契約テストで、ビルド中、成功、失敗の後の `LastBuild` を確かめる。
+
 ## 推す案
 
 ここに書くのは #22 の実装での推しで、決定ではない。
 
 1. ユースケースの分け方は案B（Mac の側の `Provisioner` と、マシンの中の `Cluster`）にする。
 2. ソースコードの取得は案B（マシンの中のバックエンドが SourceRepository で行う）にする。
-3. Go の版は案B（参照先の `.go-version` から決めて `BuildSource.GoVersion` に載せる）にする。
+3. Go は案B（ツールの導入に使う Go を用意の定義から、ビルドに使う Go を参照先の `.go-version` から入れる）にする。
+4. ビルドの状態の表示は案B（`BuildStatus` と `DisplayState`）にする。
 
 採用すると、[0001 の「決めたこと」](0001-tech-stack.md#決めたこと) のうち次の2か所を置き換える。0001 の本文は書き換えない。
 
 - 5の「`Environment` の役割は、マシンの用意、ツールの導入、ソースコードの取得、バックエンドの起動、UI のポートを Mac から開けるようにすることになる」から「ソースコードの取得」を外す。ソースコードの取得は、マシンの中のバックエンドが `SourceRepository` で行う。
-- 3の「実行環境の用意の定義でも mise を使って参照先ごとに入れる」は、次の形に置き換える。
-  - 用意の定義には Go を書かない。
-  - 参照先の `.go-version` から決めた版を、ビルドのときに `mise exec` などで使う。
+- 3の全体を、次の文に置き換える。
+
+  > 3. 開発と CI のツールの版は [mise](https://mise.jdx.dev/) でそろえる。リポジトリの直下の `mise.toml` に Go と Node.js の版を書き、CI でも同じファイルから入れる。実行環境のマシンでも mise を使い、Go を2つの用途で入れる。ツールの導入に使う Go は、実行環境の用意の定義に Delve など go バックエンドのツールより前に書き、ほかのツールと同じく `mise use --global` で入れる。Kubernetes のビルドに使う Go は、参照先の `.go-version`（なければ `go.mod` の `go` と `toolchain` の行のうち新しい版）に合わせ、ComponentSupervisor がビルドの前に `mise install go@<版>` で入れて、`mise exec go@<版>` でビルドする。
 
 ## 決めたこと
 

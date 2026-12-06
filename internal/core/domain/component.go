@@ -157,7 +157,8 @@ type Process struct {
 	BinaryPath string
 }
 
-// ComponentState はコンポーネントの状態。全体図に表示する。
+// ComponentState はコンポーネントのプロセスの状態。全体図には DisplayState で、最後のビルドの状態と
+// 合わせたものを表示する。
 type ComponentState string
 
 const (
@@ -169,11 +170,50 @@ const (
 	StateFailed       ComponentState = "failed"
 )
 
-// StateChange は状態の変化の通知。
+// BuildPhase は、コンポーネントの最後のビルドの段階。
+type BuildPhase string
+
+const (
+	BuildNone      BuildPhase = "none"
+	BuildRunning   BuildPhase = "building"
+	BuildSucceeded BuildPhase = "succeeded"
+	BuildFailed    BuildPhase = "failed"
+)
+
+// BuildStatus は、コンポーネントの最後のビルドの状態。プロセスの状態（ComponentState）とは別に持つ。
+// 動いているコンポーネントをビルドし直すあいだ、プロセスは running のままで、ビルドの状態だけが変わる。
+type BuildStatus struct {
+	Phase BuildPhase
+	// Time は、ビルド中なら始めた時刻、終わっていれば終えた時刻。BuildNone では空。
+	Time time.Time
+	// Reason は、失敗したときの原因の要約。詳しい原因はビルドのログで示す。
+	Reason string
+	// StartedAfter は、このビルドが終わったあとに、コンポーネントを起動した（Start か Restart）かどうか。
+	StartedAfter bool
+}
+
+// DisplayState は、全体図に出す状態を返す（要件の「クラスタの状態の俯瞰の受入条件」）。
+// ビルド中なら StateBuilding、最後のビルドが失敗し、そのあとまだ起動し直していなければ StateFailed、
+// それ以外はプロセスの状態をそのまま返す。
+func DisplayState(state ComponentState, build BuildStatus) ComponentState {
+	switch {
+	case build.Phase == BuildRunning:
+		return StateBuilding
+	case build.Phase == BuildFailed && !build.StartedAfter:
+		return StateFailed
+	default:
+		return state
+	}
+}
+
+// StateChange は状態の変化の通知。プロセスの状態か、最後のビルドの状態のどちらかが変わったときに流す。
 type StateChange struct {
 	Component ComponentName
-	State     ComponentState
-	Time      time.Time
+	// State は、変化した時点のプロセスの状態。ビルドの状態だけが変わったときは、前と同じ値になる。
+	State ComponentState
+	// Build は、変化した時点の最後のビルドの状態。
+	Build BuildStatus
+	Time  time.Time
 	// Reason は失敗したときの理由の要約。詳しい原因はログで示す。
 	Reason string
 }

@@ -18,7 +18,10 @@ const backendPort = 8080
 func provisionDefinition() domain.ProvisionDefinition {
 	return domain.ProvisionDefinition{
 		Machine: domain.MachineSpec{Name: "kaidoku", Distro: "ubuntu", CPUs: 4, MemoryMiB: 8192},
+		// ツールの導入に使う Go を先に入れる。Delve は go バックエンドなので、この Go でビルドして入れる。
+		// Kubernetes のビルドに使う Go は、参照先ごとに ComponentSupervisor が入れるので、ここには書かない。
 		Tools: []domain.Tool{
+			{Name: domain.ToolGo, Version: "1.26.2"},
 			{Name: "aqua:etcd-io/etcd", Version: "v3.6.5"},
 			{Name: "go:github.com/go-delve/delve/cmd/dlv", Version: "1.25.2"},
 		},
@@ -106,6 +109,15 @@ func TestProvisionWithFakeEnvironmentThenStartCluster(t *testing.T) {
 	if !slices.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("commands run in the environment = %q, want %q", got, want)
 	}
+	// ツールはマシン全体で使えるように入れる（mise use --global）。Go は Delve より前に入れる。
+	wantInstall := [][]string{
+		{"mise", "use", "--global", "go@1.26.2"},
+		{"mise", "use", "--global", "aqua:etcd-io/etcd@v3.6.5"},
+		{"mise", "use", "--global", "go:github.com/go-delve/delve/cmd/dlv@1.25.2"},
+	}
+	if len(got) < len(wantInstall) || !slices.EqualFunc(got[:len(wantInstall)], wantInstall, slices.Equal) {
+		t.Errorf("install commands = %q, want %q", got, wantInstall)
+	}
 	for _, e := range p.progress() {
 		if e.Status == usecase.StatusFailed {
 			t.Errorf("unexpected failure: %+v", e)
@@ -123,7 +135,7 @@ func TestProvisionWithFakeEnvironmentThenStartCluster(t *testing.T) {
 	}
 	h.expectAll(ctx, domain.StateRunning)
 	h.expectBuiltFrom(commit136, "1.26.2")
-	wantSteps = []usecase.Step{usecase.StepResolveSource, usecase.StepFetchSource, usecase.StepBuild, usecase.StepStop, usecase.StepStart}
+	wantSteps = []usecase.Step{usecase.StepResolveSource, usecase.StepFetchSource, usecase.StepGoVersion, usecase.StepBuild, usecase.StepStop, usecase.StepStart}
 	if steps := succeededSteps(h.progress()); !slices.Equal(steps, wantSteps) {
 		t.Errorf("succeeded cluster steps = %v, want %v", steps, wantSteps)
 	}
@@ -138,8 +150,8 @@ func TestProvisionStopsWhenToolInstallFails(t *testing.T) {
 	if _, err := p.provisioner.Provision(ctx, provisionDefinition()); err == nil {
 		t.Fatal("Provision succeeded although installing Delve failed")
 	}
-	if n := len(p.env.Commands()); n != 2 {
-		t.Errorf("%d commands ran, want 2 (stop at the failed tool, before starting the backend)", n)
+	if n := len(p.env.Commands()); n != 3 {
+		t.Errorf("%d commands ran, want 3 (stop at the failed tool, before starting the backend)", n)
 	}
 	var failed *usecase.ProgressEvent
 	for _, e := range p.progress() {
@@ -153,5 +165,34 @@ func TestProvisionStopsWhenToolInstallFails(t *testing.T) {
 	if failed == nil || failed.Step != usecase.StepInstallTool ||
 		failed.Target != "go:github.com/go-delve/delve/cmd/dlv@1.25.2" || !strings.Contains(failed.Error, "mise ERROR") {
 		t.Errorf("failed progress = %+v, want a failed install-tool of Delve with the command output", failed)
+	}
+}
+
+// TestProvisionRejectsGoToolBeforeGo は、go バックエンドのツール（Delve）を、ツールの導入に使う Go より前に
+// 入れる定義を、マシンを作る前に断ることを確かめる。Go がまだないと、Delve をビルドして入れられないため。
+func TestProvisionRejectsGoToolBeforeGo(t *testing.T) {
+	for name, tools := range map[string][]domain.Tool{
+		"delve before go": {
+			{Name: "go:github.com/go-delve/delve/cmd/dlv", Version: "1.25.2"},
+			{Name: domain.ToolGo, Version: "1.26.2"},
+		},
+		"delve without go": {
+			{Name: "go:github.com/go-delve/delve/cmd/dlv", Version: "1.25.2"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newProvisioning(t, "")
+			def := provisionDefinition()
+			def.Tools = tools
+			if _, err := p.provisioner.Provision(testContext(t), def); err == nil {
+				t.Fatal("Provision accepted a go backend tool before Go")
+			}
+			if n := len(p.env.Commands()); n != 0 {
+				t.Errorf("%d commands ran, want none", n)
+			}
+			if len(p.progress()) != 0 {
+				t.Errorf("progress was reported for a rejected definition: %+v", p.progress())
+			}
+		})
 	}
 }

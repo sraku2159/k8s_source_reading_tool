@@ -3,10 +3,11 @@ package usecasetest_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -127,10 +128,9 @@ func newRepositories(t *testing.T, workTree string) repositories {
 }
 
 // observedSupervisor は偽の supervisor を包み、ビルドに渡ったソースコードの中身を記録する。
-// failOn に書いたコンポーネントは、そのコミットでのビルドを失敗させる（偽の supervisor の状態は変えない）。
+// ビルドの成否と状態は、包んだ偽の supervisor がそのまま決める。
 type observedSupervisor struct {
 	*supervisorfake.Supervisor
-	failOn map[domain.ComponentName]string
 
 	mu sync.Mutex
 	// seen は、コンポーネントごとに、ビルドのたびに src.Dir の kcmSource を読んだ中身。
@@ -138,9 +138,6 @@ type observedSupervisor struct {
 }
 
 func (s *observedSupervisor) Build(ctx context.Context, name domain.ComponentName, src domain.BuildSource, settings domain.Settings) error {
-	if commit, ok := s.failOn[name]; ok && commit == src.Resolved.Commit {
-		return errors.New("observed supervisor: build failed")
-	}
 	content, err := os.ReadFile(filepath.Join(src.Dir, filepath.FromSlash(kcmSource)))
 	if err != nil {
 		return fmt.Errorf("observed supervisor: read the source: %w", err)
@@ -170,16 +167,37 @@ type harness struct {
 type setup struct {
 	// broken は、どの参照先でもビルドに失敗させるコンポーネント。
 	broken domain.ComponentName
-	// failOn は、コンポーネントごとに、ビルドに失敗させるコミット。
-	failOn map[domain.ComponentName]string
+	// failWhen は、コンポーネントごとに、偽の supervisor がビルドを失敗させる条件。
+	failWhen map[domain.ComponentName]func(domain.BuildSource) bool
 }
 
 type option func(*setup)
 
 func brokenComponent(name domain.ComponentName) option { return func(s *setup) { s.broken = name } }
 
+// failBuildOf は、name の commit からのビルドを失敗させる。
 func failBuildOf(name domain.ComponentName, commit string) option {
-	return func(s *setup) { s.failOn = map[domain.ComponentName]string{name: commit} }
+	return failBuildWhen(name, func(src domain.BuildSource) bool { return src.Resolved.Commit == commit })
+}
+
+func failBuildWhen(name domain.ComponentName, fails func(domain.BuildSource) bool) option {
+	return func(s *setup) {
+		if s.failWhen == nil {
+			s.failWhen = map[domain.ComponentName]func(domain.BuildSource) bool{}
+		}
+		s.failWhen[name] = fails
+	}
+}
+
+// brokenMarker は、ビルドが失敗する変更を模した文字列。failBuildWhenBroken を付けたコンポーネントは、
+// ソースコードの kcmSource がこれを含むとき、ビルドに失敗する。
+const brokenMarker = "kaidoku: this does not compile"
+
+func failBuildWhenBroken(name domain.ComponentName) option {
+	return failBuildWhen(name, func(src domain.BuildSource) bool {
+		b, err := os.ReadFile(filepath.Join(src.Dir, filepath.FromSlash(kcmSource)))
+		return err == nil && strings.Contains(string(b), brokenMarker)
+	})
 }
 
 func newHarness(t *testing.T, opts ...option) *harness {
@@ -194,7 +212,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	}
 	var components []supervisorfake.Component
 	for _, n := range names() {
-		components = append(components, supervisorfake.Component{Name: n, BuildFails: n == s.broken})
+		components = append(components, supervisorfake.Component{Name: n, BuildFails: n == s.broken, FailWhen: s.failWhen[n]})
 	}
 	h := &harness{
 		t:          t,
@@ -203,7 +221,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		workDir:    t.TempDir(),
 		workTree:   t.TempDir(),
 	}
-	h.observed = &observedSupervisor{Supervisor: h.supervisor, failOn: s.failOn, seen: map[domain.ComponentName][]string{}}
+	h.observed = &observedSupervisor{Supervisor: h.supervisor, seen: map[domain.ComponentName][]string{}}
 	h.cluster, err = usecase.NewCluster(usecase.ClusterConfig{
 		Source:     newRepositories(t, h.workTree),
 		Catalog:    catalog,
@@ -244,23 +262,38 @@ func (h *harness) relay(ctx context.Context) func() error {
 	}
 }
 
-// subscribe は、これから起きる状態の変化を受け取るチャネルを返す。
-func (h *harness) subscribe(ctx context.Context) <-chan domain.StateChange {
+// watch は、購読を始めた時点のプロセスの状態と、そのあとの変化。
+type watch struct {
+	ch      <-chan domain.StateChange
+	initial map[domain.ComponentName]domain.ComponentState
+}
+
+// subscribe は、これから起きる状態の変化の購読を始める。
+func (h *harness) subscribe(ctx context.Context) *watch {
 	h.t.Helper()
+	w := &watch{initial: map[domain.ComponentName]domain.ComponentState{}}
+	for _, n := range names() {
+		st, err := h.supervisor.State(ctx, n)
+		if err != nil {
+			h.t.Fatalf("State(%q): %v", n, err)
+		}
+		w.initial[n] = st
+	}
 	ch, err := h.supervisor.States(ctx)
 	if err != nil {
 		h.t.Fatalf("States: %v", err)
 	}
-	return ch
+	w.ch = ch
+	return w
 }
 
-// drain は、チャネルにたまっている状態の変化をすべて取り出す。偽の実装は状態を同期で流すので、
+// drain は、たまっている状態の変化をすべて取り出す。偽の実装は状態を同期で流すので、
 // 操作が戻った時点で、その操作による変化はすべてたまっている。
-func drain(ch <-chan domain.StateChange) []domain.StateChange {
+func (w *watch) drain() []domain.StateChange {
 	var out []domain.StateChange
 	for {
 		select {
-		case c := <-ch:
+		case c := <-w.ch:
 			out = append(out, c)
 		default:
 			return out
@@ -268,13 +301,75 @@ func drain(ch <-chan domain.StateChange) []domain.StateChange {
 	}
 }
 
-// statesOf は、変化の列から、コンポーネントごとの状態の並びを取り出す。
-func statesOf(changes []domain.StateChange) map[domain.ComponentName][]domain.ComponentState {
+// transitions は、たまっている変化から、コンポーネントごとのプロセスの状態の移り変わりを取り出す。
+// ビルドの状態だけが変わった変化（プロセスの状態が前と同じもの）は含めない。
+func (w *watch) transitions() map[domain.ComponentName][]domain.ComponentState {
+	return w.transitionsIn(w.drain())
+}
+
+// transitionsIn は、購読を始めてからの変化 changes から、transitions と同じものを取り出す。
+func (w *watch) transitionsIn(changes []domain.StateChange) map[domain.ComponentName][]domain.ComponentState {
 	out := map[domain.ComponentName][]domain.ComponentState{}
+	prev := maps.Clone(w.initial)
 	for _, c := range changes {
-		out[c.Component] = append(out[c.Component], c.State)
+		if c.State != prev[c.Component] {
+			out[c.Component] = append(out[c.Component], c.State)
+			prev[c.Component] = c.State
+		}
 	}
 	return out
+}
+
+// expectStatus は、Cluster.Status が返す全体図の状態を確かめる。want にないコンポーネントは running を期待する。
+func (h *harness) expectStatus(ctx context.Context, want map[domain.ComponentName]domain.ComponentState) []usecase.ComponentStateEvent {
+	h.t.Helper()
+	status, err := h.cluster.Status(ctx)
+	if err != nil {
+		h.t.Fatalf("Status: %v", err)
+	}
+	if len(status) != len(names()) {
+		h.t.Fatalf("Status returned %d components, want %d", len(status), len(names()))
+	}
+	for i, s := range status {
+		n := names()[i]
+		w, ok := want[n]
+		if !ok {
+			w = domain.StateRunning
+		}
+		if s.Component != string(n) || s.State != string(w) {
+			h.t.Errorf("Status[%d] = %+v, want %q to be %q", i, s, n, w)
+		}
+	}
+	return status
+}
+
+// lastDisplayed は、UI に配信した全体図の状態のうち、コンポーネントごとの最後のものを返す。
+func (h *harness) lastDisplayed() map[string]string {
+	last := map[string]string{}
+	for _, e := range h.componentStates() {
+		last[e.Component] = e.State
+	}
+	return last
+}
+
+// waitDisplayed は、UI に配信した全体図の状態の、コンポーネントごとの最後のものが want になるまで待つ。
+func (h *harness) waitDisplayed(want map[domain.ComponentName]domain.ComponentState) {
+	h.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		last := h.lastDisplayed()
+		ok := true
+		for n, w := range want {
+			ok = ok && last[string(n)] == string(w)
+		}
+		if ok {
+			return
+		}
+		if time.Now().After(deadline) {
+			h.t.Fatalf("last states delivered to the UI = %v, want %v", last, want)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func (h *harness) expectAll(ctx context.Context, want domain.ComponentState) {
