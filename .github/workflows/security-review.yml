@@ -1,11 +1,11 @@
 # バグのレビューとは別に、セキュリティだけを見るレビューを行う。
-# この Action は API キー（ANTHROPIC_API_KEY）だけに対応している。シークレットがなければ何もせずに終わる。
-# 公式の README のとおり、プロンプトインジェクションへの対策はされていないので、信頼できる PR にだけ使う。
+# 公式の claude-code-security-review Action は API キー（従量課金）だけに対応しているので、
+# サブスクリプションの OAuth トークンで動く claude-code-action に、セキュリティだけを見る指示を渡して代わりにしている。
 name: Security Review
 
 on:
   pull_request:
-    types: [opened, synchronize, ready_for_review, reopened]
+    types: [opened, ready_for_review, reopened]
 
 concurrency:
   group: security-review-${{ github.event.pull_request.number }}
@@ -19,21 +19,29 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    env:
-      HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+      issues: read
+      id-token: write
     steps:
-      - name: シークレットがないことを知らせる
-        if: env.HAS_KEY != 'true'
-        run: echo "::notice::ANTHROPIC_API_KEY がないので、セキュリティレビューを飛ばしました。"
-
       - uses: actions/checkout@v6
-        if: env.HAS_KEY == 'true'
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 2
+          fetch-depth: 1
 
-      - uses: anthropics/claude-code-security-review@main
-        if: env.HAS_KEY == 'true'
+      - uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ github.token }}
         with:
-          comment-pr: true
-          claude-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            ${{ github.repository }} の PR #${{ github.event.pull_request.number }} を、セキュリティの観点だけでレビューしてください。
+
+            1. `gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files` で変更されたファイルを確かめ、変更された箇所とその前後を読む。
+            2. 次のような、悪用できる問題だけを探す: localhost 以外で待ち受ける、認証のない API、コマンドやパスへの外部入力の注入、
+               認証情報をログ・トレース・エラーメッセージに出す、認証情報のコミット、安全でない一時ファイル、
+               信頼できない YAML やトレースのファイルの読み込みで任意のコードが動く、GitHub Actions のワークフローへの外部入力の注入。
+            3. 指摘ごとに、根拠になる `ファイル:行` と、どう悪用できるかを書く。悪用の筋道を示せないものは出さない。
+               スタイル、一般的な堅牢性、セキュリティに関係しない不具合は出さない。
+            4. 指摘はインラインコメントで投稿する。最後に `gh api -X POST repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments -f body=...`
+               で、件数から書き始めるサマリーを投稿する。指摘がなければ「セキュリティの指摘なし」と書く。
+          claude_args: |
+            --max-turns 30
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Read,Grep,Glob,Bash(gh api:*)"

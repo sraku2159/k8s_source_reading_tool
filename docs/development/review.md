@@ -9,9 +9,15 @@ Claude Code チームのコードレビューのやり方（[How the Claude Code
 | PR の前 | 実装したセッション | 検証のコマンドをすべて通し、新しいコンテキストのサブエージェントに diff をレビューさせる。使える環境なら `/code-review` と `/security-review` も実行する | `/cycle`、`diff-reviewer` |
 | 必須のチェック | CI | PR 本文の見出しがすべて埋まっているか。言語が決まったら、ビルド、lint、型、テスト、依存の向きを足す | `pr-body.yml`、`ci.yml`（未作成） |
 | コードレビュー | Claude | PR を開いたときに1回レビューする。指摘は Important、Nit、Pre-existing に分けて重大度順に並ぶ | `claude-code-review.yml` |
-| セキュリティレビュー | Claude | バグのレビューとは別に、セキュリティだけを見る | `security-review.yml` |
+| セキュリティレビュー | Claude | バグのレビューとは別に、悪用できる問題だけを見る。サブスクリプションの OAuth トークンで動く | `security-review.yml` |
 | 再レビュー | Claude | `/re-review` のコメントで、前回から後の差分だけをレビューする。最初のレビューを含めて3ラウンドまで | `claude-re-review.yml` |
 | 承認とマージ | 人間 | 方向とスコープ、リスクの高いパス、証拠（テストの出力、スクリーンショット）を確かめてマージする | CODEOWNERS、ブランチ保護 |
+
+## 費用
+
+- Claude の利用: どのワークフローも `CLAUDE_CODE_OAUTH_TOKEN`（サブスクリプション）で動くので、API の従量課金にはならない。そのかわり、サブスクリプションの利用枠を使う。API キーに切り替えると従量課金になる。
+- 公式の `anthropics/claude-code-security-review` Action は API キーだけに対応しているので使っていない。セキュリティレビューは claude-code-action にセキュリティだけを見る指示を渡して行う。
+- GitHub Actions の実行時間: private リポジトリでは、プランに含まれる枠（Free プランは月 12 ドル分）を使う。支払い方法を登録していなければ、枠を使い切った時点で止まり、課金はされない。
 
 ## レビューの指示の置き場所
 
@@ -33,8 +39,7 @@ Claude Code チームのコードレビューのやり方（[How the Claude Code
 ## 初期設定（人間が行う）
 
 - [ ] [Claude GitHub App](https://github.com/apps/claude) をこのリポジトリにインストールする
-- [ ] シークレット `CLAUDE_CODE_OAUTH_TOKEN` を登録する（手元で `claude setup-token` を実行して作る）。API キーを使う場合は、ワークフローの `claude_code_oauth_token` の行を `anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}` に替える
-- [ ] セキュリティレビューを使う場合は、シークレット `ANTHROPIC_API_KEY` を登録する（この Action は API キーだけに対応）
+- [ ] シークレット `CLAUDE_CODE_OAUTH_TOKEN` を登録する（手元で `claude setup-token` を実行して作る）。3つの Claude のワークフローはどれもこのトークンで動き、利用はサブスクリプションの枠から引かれる
 - [ ] main のブランチ保護: PR を必須にする、必須のチェックに `pr-body` を入れる、会話の解決を必須にする、新しい push で承認を取り消す、force push を禁止する
 - [ ] Team / Enterprise の Code Review（マネージド）を使う場合は、`claude-code-review.yml` を消して二重のレビューを避ける
 
