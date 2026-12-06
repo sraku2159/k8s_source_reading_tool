@@ -23,6 +23,8 @@ git clone --depth 1 --branch v3.7.0 https://github.com/etcd-io/etcd.git $KAIDOKU
 ./rebuild-check.sh B-trimpath A-shim   # ログを1行足してビルドし直し、その行が動く etcd に入ることと、ビルドし直しの時間を確かめる（ETCD_VERSION で版を選ぶ）
 ```
 
+0008 の値を作り直す順序は、`ETCD_VERSION=v3.6.8 ./time-builds.sh 3`、`./run-all.sh`、`ETCD_VERSION=v3.6.8 ./rebuild-check.sh B-trimpath A-shim`、`ETCD_VERSION=v3.7.0 ./rebuild-check.sh B-trimpath A-gcflags`、`ETCD_VERSION=v3.6.8 ./build-variants.sh B-trimpath && ETCD_VERSION=v3.6.8 ./mutation-check.sh B-trimpath`。`rebuild-check.sh` は案のバイナリをログ入りのソースでビルドし直すので、そのあとに通常の確認をするときは `build-variants.sh` でビルドし直す。`BUILD_TSV=<ファイル>` で、ビルドの時間の追記先を変えられる（`/dev/null` で記録しない）。
+
 個別に動かすときは、`ETCD_VERSION=v3.7.0 ./build-variants.sh B A-gcflags` のように版と案を渡す。ビルドは毎回ビルドキャッシュを空にする（`go clean -cache`）ので、ほかの重い作業と同時に動かさない。
 
 ## ファイル
@@ -36,6 +38,8 @@ git clone --depth 1 --branch v3.7.0 https://github.com/etcd-io/etcd.git $KAIDOKU
 | `summarize-debug.sh` | `results/debug-*.txt` から確かめる項目の表 `results/debug-summary.tsv` を作る |
 | `run-verify-all.sh` | 案ごとに `verify-debug.sh` を動かして表を作る |
 | `run-all.sh` | すべてを順に動かす |
+| `time-builds.sh` | ビルドの時間を案ごとに3回測る（`results/build-times-repeat.tsv`）。build.sh の案は3つのバイナリ、案B と plain は etcd だけをビルドするので、同じ種類同士で比べる |
+| `mutation-check.sh` | 手元のソースの先頭に5行足して行をずらし、同じバイナリで確認を動かす。行のずれを `src`、`frame1`、`frame3` が検出できる（NG になる）ことの確かめ |
 | `rebuild-check.sh` | ログを1行足してビルドし直し、その行が出力に出ることと、足した行を含むソースで Delve の確認が通ることを確かめる |
 
 ## 結果の見方

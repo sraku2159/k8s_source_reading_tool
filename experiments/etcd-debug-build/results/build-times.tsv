@@ -1,42 +1,74 @@
-# 2026-12-06T18:04:13Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
-v3.6.8	default	ok	26.5 s	38345825 bytes
-v3.6.8	plain	ok	21.6 s	38345825 bytes
-v3.6.8	A	失敗	0.6 s	なし bytes
-v3.6.8	A-gcflags	ok	27.9 s	38345825 bytes
-v3.6.8	A-N-only	ok	27.8 s	51380144 bytes
-v3.6.8	A-shim	ok	21.6 s	41819454 bytes
-v3.6.8	A-toolexec	ok	22.6 s	41819342 bytes
-v3.6.8	A-trimpath-off	ok	26.7 s	51380144 bytes
-v3.6.8	A-ldflags-sw	ok	22.5 s	32583864 bytes
-v3.6.8	B	ok	17.0 s	41937800 bytes
-v3.6.8	B-trimpath	ok	17.3 s	41819454 bytes
-v3.6.8	B-root	ok	17.6 s	51884 bytes
-# 2026-12-06T18:12:23Z go version go1.26.5 linux/amd64 etcd=v3.7.0 nproc=4
-v3.7.0	default	ok	36.7 s	35738178 bytes
-v3.7.0	plain	ok	27.3 s	35738178 bytes
-v3.7.0	A	失敗	0.9 s	なし bytes
-v3.7.0	A-gcflags	ok	29.0 s	39049193 bytes
-v3.7.0	A-N-only	ok	36.0 s	48075775 bytes
-v3.7.0	A-shim	ok	29.0 s	39049409 bytes
-v3.7.0	A-toolexec	ok	30.7 s	39049233 bytes
-v3.7.0	A-trimpath-off	ok	36.7 s	48075775 bytes
-v3.7.0	A-ldflags-sw	ok	22.8 s	30306466 bytes
-v3.7.0	B	ok	18.7 s	39171467 bytes
-v3.7.0	B-trimpath	ok	19.5 s	39049193 bytes
-v3.7.0	B-root	ok	20.1 s	54584 bytes
-# 2026-12-06T18:21:51Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
-v3.6.8	B-trimpath	ok	18.0 s	41819454 bytes
-# 2026-12-06T18:22:10Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
-v3.6.8	B-trimpath(ログ1行を足してビルドし直し)	ok	2.4 s	41819326 bytes
-# 2026-12-06T18:22:30Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
-v3.6.8	A-shim	ok	23.2 s	41819454 bytes
-# 2026-12-06T18:22:53Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
-v3.6.8	A-shim(ログ1行を足してビルドし直し)	ok	5.7 s	41819326 bytes
-# 2026-12-06T18:23:17Z go version go1.26.5 linux/amd64 etcd=v3.7.0 nproc=4
-v3.7.0	B-trimpath	ok	19.6 s	39049193 bytes
-# 2026-12-06T18:23:37Z go version go1.26.5 linux/amd64 etcd=v3.7.0 nproc=4
-v3.7.0	B-trimpath(ログ1行を足してビルドし直し)	ok	2.7 s	39048969 bytes
-# 2026-12-06T18:23:57Z go version go1.26.5 linux/amd64 etcd=v3.7.0 nproc=4
-v3.7.0	A-gcflags	ok	31.7 s	39049193 bytes
-# 2026-12-06T18:24:29Z go version go1.26.5 linux/amd64 etcd=v3.7.0 nproc=4
-v3.7.0	A-gcflags(ログ1行を足してビルドし直し)	ok	6.1 s	39048969 bytes
+# 2026-12-06T18:32:03Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	default#1	ok	28.0 s	38345825 bytes
+# 2026-12-06T18:32:33Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	A-shim#1	ok	21.5 s	41819454 bytes
+# 2026-12-06T18:32:54Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	B-trimpath#1	ok	18.7 s	41819454 bytes
+# 2026-12-06T18:33:13Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	plain#1	ok	24.3 s	38345825 bytes
+# 2026-12-06T18:33:37Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	B#1	ok	17.5 s	41937800 bytes
+# 2026-12-06T18:33:55Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	default#2	ok	26.3 s	38345825 bytes
+# 2026-12-06T18:34:22Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	A-shim#2	ok	22.8 s	41819454 bytes
+# 2026-12-06T18:34:45Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	B-trimpath#2	ok	16.5 s	41819454 bytes
+# 2026-12-06T18:35:01Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	plain#2	ok	21.7 s	38345825 bytes
+# 2026-12-06T18:35:23Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	B#2	ok	17.8 s	41937800 bytes
+# 2026-12-06T18:35:41Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	default#3	ok	28.1 s	38345825 bytes
+# 2026-12-06T18:36:09Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	A-shim#3	ok	25.2 s	41819454 bytes
+# 2026-12-06T18:36:34Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	B-trimpath#3	ok	18.0 s	41819454 bytes
+# 2026-12-06T18:36:53Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	plain#3	ok	23.8 s	38345825 bytes
+# 2026-12-06T18:37:16Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	B#3	ok	18.4 s	41937800 bytes
+# 2026-12-06T18:37:35Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	default	ok	30.0 s	38345825 bytes
+v3.6.8	plain	ok	23.2 s	38345825 bytes
+v3.6.8	A	失敗	0.8 s	なし bytes
+v3.6.8	A-gcflags	ok	30.4 s	38345825 bytes
+v3.6.8	A-N-only	ok	29.7 s	51380144 bytes
+v3.6.8	A-shim	ok	23.9 s	41819454 bytes
+v3.6.8	A-toolexec	ok	24.1 s	41819342 bytes
+v3.6.8	A-trimpath-off	ok	28.8 s	51380144 bytes
+v3.6.8	A-ldflags-sw	ok	21.1 s	32583864 bytes
+v3.6.8	B	ok	17.5 s	41937800 bytes
+v3.6.8	B-trimpath	ok	17.2 s	41819454 bytes
+v3.6.8	B-root	ok	18.0 s	51884 bytes
+# 2026-12-06T18:46:00Z go version go1.26.5 linux/amd64 etcd=v3.7.0 nproc=4
+v3.7.0	default	ok	34.9 s	35738178 bytes
+v3.7.0	plain	ok	23.5 s	35738178 bytes
+v3.7.0	A	失敗	1.4 s	なし bytes
+v3.7.0	A-gcflags	ok	28.6 s	39049193 bytes
+v3.7.0	A-N-only	ok	35.2 s	48075775 bytes
+v3.7.0	A-shim	ok	29.3 s	39049409 bytes
+v3.7.0	A-toolexec	ok	30.6 s	39049233 bytes
+v3.7.0	A-trimpath-off	ok	35.2 s	48075775 bytes
+v3.7.0	A-ldflags-sw	ok	22.4 s	30306466 bytes
+v3.7.0	B	ok	17.2 s	39171467 bytes
+v3.7.0	B-trimpath	ok	17.2 s	39049193 bytes
+v3.7.0	B-root	ok	18.2 s	54584 bytes
+# 2026-12-06T18:54:55Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	B-trimpath	ok	18.4 s	41819454 bytes
+# 2026-12-06T18:55:14Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	B-trimpath(ログ1行を足してビルドし直し)	ok	2.2 s	41819326 bytes
+# 2026-12-06T18:55:34Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	A-shim	ok	21.0 s	41819454 bytes
+# 2026-12-06T18:55:55Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	A-shim(ログ1行を足してビルドし直し)	ok	5.0 s	41819326 bytes
+# 2026-12-06T18:56:17Z go version go1.26.5 linux/amd64 etcd=v3.7.0 nproc=4
+v3.7.0	B-trimpath	ok	17.5 s	39049193 bytes
+# 2026-12-06T18:56:35Z go version go1.26.5 linux/amd64 etcd=v3.7.0 nproc=4
+v3.7.0	B-trimpath(ログ1行を足してビルドし直し)	ok	2.6 s	39048969 bytes
+# 2026-12-06T18:56:55Z go version go1.26.5 linux/amd64 etcd=v3.7.0 nproc=4
+v3.7.0	A-gcflags	ok	29.4 s	39049193 bytes
+# 2026-12-06T18:57:25Z go version go1.26.5 linux/amd64 etcd=v3.7.0 nproc=4
+v3.7.0	A-gcflags(ログ1行を足してビルドし直し)	ok	5.7 s	39048969 bytes
+# 2026-12-06T18:57:48Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	B-trimpath	ok	17.7 s	41819454 bytes

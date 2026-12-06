@@ -6,6 +6,7 @@
 #   substitute: Delve に substitute-path を渡す（-trimpath を付けたビルド用）
 # 環境変数: DLV（Delve のバイナリ）、CTL（etcdctl のバイナリ）、MODE（inline にすると、小さな関数 (*EtcdServer).raftRequest
 #   にブレークポイントを置き、インライン化されても止まるかを確かめる。出力は results/inline-<案>.txt）。
+# 最後にブレークポイントをすべて外して続きを実行し、止まっていた etcdctl txn が応答を受け取ることも確かめる。
 # 出力は results/debug-<案>[-substitute].txt に残す（色の制御文字は除く）。
 set -uo pipefail
 cd "$(dirname "$0")"
@@ -66,6 +67,7 @@ continue
 print "--- inline-1. raftRequest で止まった（止まらなければ、このあとの出力はない）"
 stack 3
 args
+clearall
 exit -c
 EOF
   else
@@ -103,6 +105,7 @@ print err
 print resp
 print "--- 10. ソースコードの行"
 list
+clearall
 exit -c
 EOF
   fi
@@ -123,12 +126,19 @@ sleep 3
   sleep 8
   printf 'mod("/kaidoku/k") = "0"\n\nput /kaidoku/k v1\n\nget /kaidoku/k\n\n' |
     timeout 60 "$ctl" --endpoints="http://127.0.0.1:$cport" txn >"$work/txn.log" 2>&1
+  echo "etcdctl rc=$?" >>"$work/txn.log"
 ) &
+clientpid=$!
 
+echo "# $("$DLV" version | head -2 | tr '\n' ' ') / $bin / substitute-path=${subst:-なし}" >"$work/session.txt"
+printf 'n\n' | timeout 90 "$DLV" connect "127.0.0.1:$port" --init "$work/cmds.txt" >>"$work/session.txt" 2>&1
+echo "dlv rc=$?" >>"$work/session.txt"
+# ブレークポイントを外して続きを実行したあと、止まっていた etcdctl txn が応答を受け取るか（クライアントの終わりを待つ）
+wait "$clientpid"
 {
-  echo "# $("$DLV" version | head -2 | tr '\n' ' ') / $bin / substitute-path=${subst:-なし}"
-  printf 'y\ny\n' | timeout 90 "$DLV" connect "127.0.0.1:$port" --init "$work/cmds.txt" 2>&1
-  echo "dlv rc=$?"
+  cat "$work/session.txt"
+  echo '"--- 11. 続きを実行したあとの etcdctl txn の応答"'
+  cat "$work/txn.log"
   echo "--- etcd のログの終わり（3行）"
   tail -n 3 "$work/server.log" | cut -c1-200
 } | sed 's/\x1b\[[0-9;]*m//g' >"$out"

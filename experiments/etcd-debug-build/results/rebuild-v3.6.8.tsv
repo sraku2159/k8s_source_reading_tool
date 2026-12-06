@@ -1,6 +1,6 @@
-v3.6.8	B-trimpath(ログ1行を足してビルドし直し)	ok	2.4 s	41819326 bytes
+v3.6.8	B-trimpath(ログ1行を足してビルドし直し)	ok	2.2 s	41819326 bytes
 v3.6.8	B-trimpath	追加したログ行が出力に入った
-{"level":"info","ts":"2026-12-06T18:22:18.103496Z","caller":"etcdserver/v3_server.go:162","msg":"kaidoku-experiment: Txn called"}
-v3.6.8	A-shim(ログ1行を足してビルドし直し)	ok	5.7 s	41819326 bytes
+{"level":"info","ts":"2026-12-06T19:30:03.458600Z","caller":"etcdserver/v3_server.go:162","msg":"kaidoku-experiment: Txn called"}
+v3.6.8	A-shim(ログ1行を足してビルドし直し)	ok	4.6 s	41819326 bytes
 v3.6.8	A-shim	追加したログ行が出力に入った
-{"level":"info","ts":"2026-12-06T18:23:04.650532Z","caller":"etcdserver/v3_server.go:162","msg":"kaidoku-experiment: Txn called"}
+{"level":"info","ts":"2026-12-06T19:30:46.046964Z","caller":"etcdserver/v3_server.go:162","msg":"kaidoku-experiment: Txn called"}

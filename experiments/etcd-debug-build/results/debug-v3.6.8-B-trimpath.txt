@@ -2,7 +2,7 @@
 Type 'help' for list of commands.
 Breakpoint txn set at 0x1324af6 for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:161
 Breakpoint txnret set at 0x132552e for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:200
-> [txn] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:161 (hits goroutine(195):1 total:1) (PC: 0x1324af6)
+> [txn] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:161 (hits goroutine(165):1 total:1) (PC: 0x1324af6)
 "--- 1. 入口で止まった。スタック"
 0  0x0000000001324af6 in go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn
    at go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:161
@@ -24,49 +24,49 @@ Breakpoint txnret set at 0x132552e for go.etcd.io/etcd/server/v3/etcdserver.(*Et
    at go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc/interceptor.go:81
 (truncated)
 "--- 2. 引数"
-s = ("*go.etcd.io/etcd/server/v3/etcdserver.EtcdServer")(0xc00030ea08)
+s = ("*go.etcd.io/etcd/server/v3/etcdserver.EtcdServer")(0xc000489508)
 ctx = context.Context(*context.valueCtx) 0xbeef000000000108
-r = ("*go.etcd.io/etcd/api/v3/etcdserverpb.TxnRequest")(0xc0000cf730)
+r = ("*go.etcd.io/etcd/api/v3/etcdserverpb.TxnRequest")(0xc000327180)
 ~r0 = ("*go.etcd.io/etcd/api/v3/etcdserverpb.TxnResponse")(0x1)
 ~r1 = (unreadable could not resolve interface type)
 "--- 3. 引数 r（*pb.TxnRequest）の中身"
 go.etcd.io/etcd/api/v3/etcdserverpb.TxnRequest {
 	Compare: []*go.etcd.io/etcd/api/v3/etcdserverpb.Compare len: 1, cap: 1, [
-		*(*"go.etcd.io/etcd/api/v3/etcdserverpb.Compare")(0xc0000cf7a0),
+		*(*"go.etcd.io/etcd/api/v3/etcdserverpb.Compare")(0xc0000fcee0),
 	],
 	Success: []*go.etcd.io/etcd/api/v3/etcdserverpb.RequestOp len: 1, cap: 1, [
-		*(*"go.etcd.io/etcd/api/v3/etcdserverpb.RequestOp")(0xc000385950),
+		*(*"go.etcd.io/etcd/api/v3/etcdserverpb.RequestOp")(0xc000392480),
 	],
 	Failure: []*go.etcd.io/etcd/api/v3/etcdserverpb.RequestOp len: 1, cap: 1, [
-		*(*"go.etcd.io/etcd/api/v3/etcdserverpb.RequestOp")(0xc000385980),
+		*(*"go.etcd.io/etcd/api/v3/etcdserverpb.RequestOp")(0xc0003924b0),
 	],
 	XXX_NoUnkeyedLiteral: struct {} {},
 	XXX_unrecognized: []uint8 len: 0, cap: 0, nil,
 	XXX_sizecache: 0,}
 "--- 4. ソースコードの行（=> が止まった行）"
-> [txn] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:161 (hits goroutine(195):1 total:1) (PC: 0x1324af6)
-/tmp/tmp.Hdc84dcQSC/cmds.txt:11: open go.etcd.io/etcd/server/v3/etcdserver/v3_server.go: no such file or directory
+> [txn] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:161 (hits goroutine(165):1 total:1) (PC: 0x1324af6)
+/tmp/tmp.ZNZSmlcyBr/cmds.txt:11: open go.etcd.io/etcd/server/v3/etcdserver/v3_server.go: no such file or directory
 "--- 5. 次の行へ進む（next 2回）"
 > go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:162 (PC: 0x1324b32)
 > go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:195 (PC: 0x13252f2)
 "--- 6. 呼び出し元のフレーム 1 のソースコード"
-Goroutine 195 frame 1 at go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc/key.go:95 (PC: 0x14e59e5)
-/tmp/tmp.Hdc84dcQSC/cmds.txt:16: open go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc/key.go: no such file or directory
+Goroutine 165 frame 1 at go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc/key.go:95 (PC: 0x14e59e5)
+/tmp/tmp.ZNZSmlcyBr/cmds.txt:16: open go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc/key.go: no such file or directory
 "--- 6b. フレーム 3（etcd の api モジュール）のソースコード"
-Goroutine 195 frame 3 at go.etcd.io/etcd/api/v3@v3.6.8/etcdserverpb/rpc.pb.go:6809 (PC: 0xf2dab1)
-/tmp/tmp.Hdc84dcQSC/cmds.txt:18: open go.etcd.io/etcd/api/v3@v3.6.8/etcdserverpb/rpc.pb.go: no such file or directory
+Goroutine 165 frame 3 at go.etcd.io/etcd/api/v3@v3.6.8/etcdserverpb/rpc.pb.go:6809 (PC: 0xf2dab1)
+/tmp/tmp.ZNZSmlcyBr/cmds.txt:18: open go.etcd.io/etcd/api/v3@v3.6.8/etcdserverpb/rpc.pb.go: no such file or directory
 "--- 6c. フレーム 5（モジュールキャッシュの依存。grpc の server.go）のソースコード"
-Goroutine 195 frame 5 at google.golang.org/grpc@v1.71.1/server.go:1217 (PC: 0xd39e7a)
-/tmp/tmp.Hdc84dcQSC/cmds.txt:20: open google.golang.org/grpc@v1.71.1/server.go: no such file or directory
+Goroutine 165 frame 5 at google.golang.org/grpc@v1.71.1/server.go:1217 (PC: 0xd39e7a)
+/tmp/tmp.ZNZSmlcyBr/cmds.txt:20: open google.golang.org/grpc@v1.71.1/server.go: no such file or directory
 "--- 7. 2つ目のブレークポイントまで進める"
-> [txnret] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:200 (hits goroutine(195):1 total:1) (PC: 0x132552e)
+> [txnret] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:200 (hits goroutine(165):1 total:1) (PC: 0x132552e)
 "--- 8. ローカル変数と引数"
 .autotmp_23 = go.etcd.io/etcd/pkg/v3/traceutil.StartTimeKey {}
 err = error nil
-resp = github.com/gogo/protobuf/proto.Message(*go.etcd.io/etcd/api/v3/etcdserverpb.TxnResponse) 0xc000986018
-s = ("*go.etcd.io/etcd/server/v3/etcdserver.EtcdServer")(0xc00030ea08)
-ctx = context.Context(*context.valueCtx) 0xc000986378
-r = ("*go.etcd.io/etcd/api/v3/etcdserverpb.TxnRequest")(0xc0000cf730)
+resp = github.com/gogo/protobuf/proto.Message(*go.etcd.io/etcd/api/v3/etcdserverpb.TxnResponse) 0xc00042a018
+s = ("*go.etcd.io/etcd/server/v3/etcdserver.EtcdServer")(0xc000489508)
+ctx = context.Context(*context.valueCtx) 0xc00042a378
+r = ("*go.etcd.io/etcd/api/v3/etcdserverpb.TxnRequest")(0xc000327180)
 ~r0 = *go.etcd.io/etcd/api/v3/etcdserverpb.TxnResponse nil
 ~r1 = error nil
 "--- 9. ローカル変数 err と resp"
@@ -82,16 +82,23 @@ github.com/gogo/protobuf/proto.Message(*go.etcd.io/etcd/api/v3/etcdserverpb.TxnR
 		XXX_sizecache: 0,},
 	Succeeded: true,
 	Responses: []*go.etcd.io/etcd/api/v3/etcdserverpb.ResponseOp len: 1, cap: 1, [
-		*(*"go.etcd.io/etcd/api/v3/etcdserverpb.ResponseOp")(0xc000385c80),
+		*(*"go.etcd.io/etcd/api/v3/etcdserverpb.ResponseOp")(0xc00068c390),
 	],
 	XXX_NoUnkeyedLiteral: struct {} {},
 	XXX_unrecognized: []uint8 len: 0, cap: 0, nil,
 	XXX_sizecache: 0,}
 "--- 10. ソースコードの行"
-> [txnret] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:200 (hits goroutine(195):1 total:1) (PC: 0x132552e)
-/tmp/tmp.Hdc84dcQSC/cmds.txt:30: open go.etcd.io/etcd/server/v3/etcdserver/v3_server.go: no such file or directory
-There are breakpoints set, do you wish to quit and continue without clearing breakpoints? [Y/n] dlv rc=0
+> [txnret] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:200 (hits goroutine(165):1 total:1) (PC: 0x132552e)
+/tmp/tmp.ZNZSmlcyBr/cmds.txt:30: open go.etcd.io/etcd/server/v3/etcdserver/v3_server.go: no such file or directory
+Breakpoint txn cleared at 0x1324af6 for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:161
+Breakpoint txnret cleared at 0x132552e for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:200
+dlv rc=0
+"--- 11. 続きを実行したあとの etcdctl txn の応答"
+SUCCESS
+
+OK
+etcdctl rc=0
 --- etcd のログの終わり（3行）
-{"level":"info","ts":"2026-12-06T18:11:42.499452Z","caller":"etcdmain/main.go:44","msg":"notifying init daemon"}
-{"level":"info","ts":"2026-12-06T18:11:42.499481Z","caller":"etcdmain/main.go:50","msg":"successfully notified init daemon"}
-{"level":"info","ts":"2026-12-06T18:11:42.501265Z","caller":"embed/serve.go:220","msg":"serving client traffic insecurely; this is strongly discouraged!","traffic":"grpc+http","address":"127.0.0.1:260
+{"level":"info","ts":"2026-12-06T19:25:00.316555Z","caller":"etcdmain/main.go:50","msg":"successfully notified init daemon"}
+{"level":"info","ts":"2026-12-06T19:25:00.316874Z","caller":"v3rpc/health.go:63","msg":"grpc service status changed","service":"","status":"SERVING"}
+{"level":"info","ts":"2026-12-06T19:25:00.318425Z","caller":"embed/serve.go:220","msg":"serving client traffic insecurely; this is strongly discouraged!","traffic":"grpc+http","address":"127.0.0.1:296

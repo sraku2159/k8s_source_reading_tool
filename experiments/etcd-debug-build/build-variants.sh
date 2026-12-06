@@ -80,7 +80,7 @@ build_one() {
   esac
 }
 
-echo "# $(date -u +%FT%TZ) $(go version) etcd=$ETCD_VERSION nproc=$(nproc)" >>"$RES/build-times.tsv"
+echo "# $(date -u +%FT%TZ) $(go version) etcd=$ETCD_VERSION nproc=$(nproc)" >>"${BUILD_TSV:-$RES/build-times.tsv}"
 for v in "${variants[@]}"; do
   # A-ldflags-sw は shim の go（-N -l 入り）を使うので、shim を先に作っておく
   [ "$v" = A-ldflags-sw ] && make_shims
@@ -89,5 +89,5 @@ for v in "${variants[@]}"; do
   if build_one "$v" >"$RES/build-$v.log" 2>&1; then status=ok; else status=失敗; fi
   end=$(date +%s.%N)
   size=$(stat -c %s "$ETCD_OUT/$v/etcd" 2>/dev/null || echo なし)
-  printf '%s\t%s\t%s\t%.1f s\t%s bytes\n' "$ETCD_VERSION" "$v${LABEL_SUFFIX:-}" "$status" "$(echo "$end - $start" | bc)" "$size" | tee -a "$RES/build-times.tsv"
+  printf '%s\t%s\t%s\t%.1f s\t%s bytes\n' "$ETCD_VERSION" "$v${LABEL_SUFFIX:-}" "$status" "$(echo "$end - $start" | bc)" "$size" | tee -a "${BUILD_TSV:-$RES/build-times.tsv}"
 done
