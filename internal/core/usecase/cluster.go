@@ -2,12 +2,14 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -15,10 +17,9 @@ import (
 
 // ClusterConfig は Cluster を組み立てる入力。
 type ClusterConfig struct {
-	Environment port.Environment
-	Source      port.SourceRepository
-	Catalog     port.ComponentCatalog
-	Supervisor  port.ComponentSupervisor
+	Source     port.SourceRepository
+	Catalog    port.ComponentCatalog
+	Supervisor port.ComponentSupervisor
 	// Events は、手順の進み具合とコンポーネントの状態の変化を UI に配信する先。
 	Events port.EventPublisher
 	// WorkDir は、参照先のファイルを取り出すディレクトリの親（絶対パス）。
@@ -26,10 +27,14 @@ type ClusterConfig struct {
 	WorkDir string
 }
 
-// Cluster は、実行環境の用意、ソースコードの取得、コンポーネントのビルドと起動をつなぐユースケース
-// （要件の「クラスタの起動と設定」）。操作は1つずつ順に行い、同時に呼ばれたら前の操作が終わるまで待つ。
+// Cluster は、実行環境のマシンの中のバックエンドで、ソースコードの取得、コンポーネントのビルドと起動、
+// 停止、データの初期化を行うユースケース（要件の「クラスタの起動と設定」）。マシンの用意は Mac の側の
+// Provisioner が行い、Cluster は Environment を使わない（docs/decisions/0002-provisioning-and-cluster.md）。
+// 操作は1つずつ順に行い、同時に呼ばれたら前の操作が終わるまで待つ。
+//
+// どの操作も、進み具合の UI への配信に失敗したら、その時点で止めてエラーを返す。止める手順の途中なら、
+// それまでに止めたコンポーネントは止まったままになる。
 type Cluster struct {
-	env        port.Environment
 	source     port.SourceRepository
 	catalog    port.ComponentCatalog
 	supervisor port.ComponentSupervisor
@@ -47,9 +52,6 @@ type Cluster struct {
 // NewCluster は Cluster を返す。入力に欠けがあれば error を返す。
 func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 	var missing []string
-	if cfg.Environment == nil {
-		missing = append(missing, "Environment")
-	}
 	if cfg.Source == nil {
 		missing = append(missing, "Source")
 	}
@@ -69,7 +71,6 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		return nil, fmt.Errorf("cluster: WorkDir %q is not an absolute path", cfg.WorkDir)
 	}
 	return &Cluster{
-		env:        cfg.Environment,
 		source:     cfg.Source,
 		catalog:    cfg.Catalog,
 		supervisor: cfg.Supervisor,
@@ -90,65 +91,14 @@ func (c *Cluster) lock(ctx context.Context) (func(), error) {
 	}
 }
 
-// Up は、def の実行環境を用意し（Provision）、def.Source の参照先でクラスタを起動する（Start）。
-// 要件の「実行環境に OrbStack を選び、クラスタを起動する」の流れにあたる。
-func (c *Cluster) Up(ctx context.Context, def domain.ProvisionDefinition) (domain.BuildSource, error) {
-	if err := c.Provision(ctx, def); err != nil {
-		return domain.BuildSource{}, err
-	}
-	return c.Start(ctx, def.Source)
-}
-
-// Provision は、実行環境にマシンを作り、def のツールを順に入れる。ツールの導入に失敗したら、そこで止める。
-// すでに同じ仕様のマシンがあり、ツールも入っていれば、何も変えずに成功する（Environment.Create と
-// `mise use` がどちらも、済んでいれば何もしないため）。
-func (c *Cluster) Provision(ctx context.Context, def domain.ProvisionDefinition) error {
-	unlock, err := c.lock(ctx)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-
-	for _, tool := range def.Tools {
-		if tool.Name == "" || tool.Version == "" {
-			return fmt.Errorf("provision: tool %+v needs both a name and a version", tool)
-		}
-	}
-	if err := c.step(ctx, StepCreateMachine, def.Machine.Name, func() error {
-		return c.env.Create(ctx, def.Machine)
-	}); err != nil {
-		return err
-	}
-	for _, tool := range def.Tools {
-		if err := c.step(ctx, StepInstallTool, tool.Name+"@"+tool.Version, func() error {
-			return c.exec(ctx, tool.InstallCommand())
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// exec は実行環境の中でコマンドを実行する。0 以外の終了コードは、出力の末尾を添えて error にする。
-func (c *Cluster) exec(ctx context.Context, cmd domain.Command) error {
-	out := &tailBuffer{limit: 2048}
-	cmd.Stdout, cmd.Stderr = out, out
-	code, err := c.env.Exec(ctx, cmd)
-	if err != nil {
-		return err
-	}
-	if code != 0 {
-		return fmt.Errorf("%s exited with code %d: %s", strings.Join(cmd.Args, " "), code, strings.TrimSpace(out.String()))
-	}
-	return nil
-}
-
-// Start は、spec を SourceRepository でコミットまで解決し、そのコミットのファイルを取り出して、
-// すべてのコンポーネントをビルドしてから、依存の順に起動する。動いているコンポーネントは、ビルドが
-// すべて済んでから、依存する側から順に止めて起動し直す。設定値は、コンポーネントごとに最後に
-// Rebuild で渡したもの（なければデフォルト）を使う。
+// Start は、spec を SourceRepository でコミットまで解決し、そのソースコードで、すべてのコンポーネントを
+// ビルドしてから依存の順に起動する。ソースコードは、作業ツリーの指定（spec.WorkingTree）なら作業ツリーを
+// そのまま使い、それ以外はコミットのファイルを取り出して使う。Go の版は、そのソースコードの .go-version
+// （なければ go.mod）から決める。設定値は、コンポーネントごとに最後に Rebuild で渡したもの（なければデフォルト）。
 //
-// 参照先の解決、取り出し、ビルドのどれかに失敗したら、動いているコンポーネントは止めずにエラーを返す。
+// ビルドがすべて済んでから、依存する側から順に Stop を呼んで前のプロセスを止め、依存の順に起動し直す。
+// 参照先の解決、取り出し、ビルドのどれかに失敗したら、動いているコンポーネントは止めずにエラーを返す
+// （動いているコンポーネントのビルドは、そのプロセスを止めない: port.ComponentSupervisor.Build）。
 // 存在しない参照先には domain.ErrNotFound を返す（SourceRepository.Resolve のエラーを包む）。
 func (c *Cluster) Start(ctx context.Context, spec domain.SourceSpec) (domain.BuildSource, error) {
 	unlock, err := c.lock(ctx)
@@ -161,7 +111,7 @@ func (c *Cluster) Start(ctx context.Context, spec domain.SourceSpec) (domain.Bui
 	if err != nil {
 		return domain.BuildSource{}, err
 	}
-	src, err := c.fetch(ctx, spec)
+	src, err := c.prepare(ctx, spec)
 	if err != nil {
 		return domain.BuildSource{}, err
 	}
@@ -185,26 +135,67 @@ func (c *Cluster) Start(ctx context.Context, spec domain.SourceSpec) (domain.Bui
 	return src, nil
 }
 
-// fetch は参照先を解決し、コミットごとのディレクトリに取り出す。
-func (c *Cluster) fetch(ctx context.Context, spec domain.SourceSpec) (domain.BuildSource, error) {
+// prepare は、参照先を解決し、ビルドに使うディレクトリと Go の版を決める。作業ツリーでなければ、
+// コミットごとのディレクトリに取り出す（取り出し済みでも Fetch し直す。SourceRepository.Fetch は、
+// 前に同じコミットを取り出したディレクトリの中身をそのコミットにそろえる）。
+func (c *Cluster) prepare(ctx context.Context, spec domain.SourceSpec) (domain.BuildSource, error) {
 	var resolved domain.ResolvedSource
-	if err := c.step(ctx, StepResolveSource, spec.Location+"@"+spec.Ref, func() error {
+	if err := c.step(ctx, StepResolveSource, describeSpec(spec), func() error {
 		var err error
 		resolved, err = c.source.Resolve(ctx, spec)
 		return err
 	}); err != nil {
 		return domain.BuildSource{}, err
 	}
-	dir, err := c.sourceDir(resolved.Commit)
+	var dir string
+	if resolved.WorkTree != "" {
+		if !filepath.IsAbs(resolved.WorkTree) {
+			return domain.BuildSource{}, fmt.Errorf("source repository resolved a working tree with a relative path %q", resolved.WorkTree)
+		}
+		dir = filepath.Clean(resolved.WorkTree)
+	} else {
+		var err error
+		if dir, err = c.sourceDir(resolved.Commit); err != nil {
+			return domain.BuildSource{}, err
+		}
+		if err := c.step(ctx, StepFetchSource, resolved.Commit, func() error {
+			return c.source.Fetch(ctx, resolved, dir)
+		}); err != nil {
+			return domain.BuildSource{}, err
+		}
+	}
+	goVersion, err := readGoVersion(dir)
 	if err != nil {
-		return domain.BuildSource{}, err
+		return domain.BuildSource{}, fmt.Errorf("go version of %s: %w", describeSpec(spec), err)
 	}
-	if err := c.step(ctx, StepFetchSource, resolved.Commit, func() error {
-		return c.source.Fetch(ctx, resolved, dir)
-	}); err != nil {
-		return domain.BuildSource{}, err
+	return domain.BuildSource{Resolved: resolved, Dir: dir, GoVersion: goVersion}, nil
+}
+
+func describeSpec(spec domain.SourceSpec) string {
+	if spec.WorkingTree {
+		return spec.Location + " (working tree)"
 	}
-	return domain.BuildSource{Resolved: resolved, Dir: dir}, nil
+	return spec.Location + "@" + spec.Ref
+}
+
+// readGoVersion は、dir の .go-version と go.mod から、ビルドに使う Go の版を読む（domain.ParseGoVersion）。
+func readGoVersion(dir string) (string, error) {
+	read := func(name string) ([]byte, error) {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return b, err
+	}
+	goVersionFile, err := read(".go-version")
+	if err != nil {
+		return "", err
+	}
+	goMod, err := read("go.mod")
+	if err != nil {
+		return "", err
+	}
+	return domain.ParseGoVersion(goVersionFile, goMod)
 }
 
 // sourceDir は、コミットのファイルを取り出すディレクトリを返す。コミットが1つのディレクトリの名前に
@@ -222,10 +213,12 @@ func (c *Cluster) build(ctx context.Context, name domain.ComponentName, src doma
 	})
 }
 
-// Rebuild は、1つのコンポーネントだけを、最後に Start でビルドしたソースコードと settings でビルドし直して
-// 再起動する。ほかのコンポーネントには触らない。settings は、以降の Start でもこのコンポーネントに使う。
-// まだ Start でビルドしていなければ domain.ErrNotReady、知らない名前には domain.ErrNotFound を返す。
-// ビルドに失敗したら再起動せず、settings も覚えない。
+// Rebuild は、1つのコンポーネントだけを settings でビルドし直して再起動する。ほかのコンポーネントには触らない。
+// ソースコードは、最後に Start で使った参照先のもの。作業ツリーなら、解決し直して今の作業ツリーの中身で
+// ビルドする（手元の変更を取り込む）。それ以外は、Start で取り出したコミットのまま。
+// settings は、以降の Start でもこのコンポーネントに使う。まだ Start でビルドしていなければ domain.ErrNotReady、
+// 知らない名前には domain.ErrNotFound を返す。ビルドに失敗したら再起動せず（前のプロセスは動き続ける）、
+// settings も覚えない。
 func (c *Cluster) Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error) {
 	unlock, err := c.lock(ctx)
 	if err != nil {
@@ -239,7 +232,13 @@ func (c *Cluster) Rebuild(ctx context.Context, name domain.ComponentName, settin
 	if _, err := c.catalog.Get(ctx, name); err != nil {
 		return domain.Process{}, fmt.Errorf("rebuild %s: %w", name, err)
 	}
-	if err := c.build(ctx, name, *c.built, settings); err != nil {
+	src := *c.built
+	if src.Resolved.WorkTree != "" {
+		if src, err = c.prepare(ctx, src.Resolved.Spec); err != nil {
+			return domain.Process{}, err
+		}
+	}
+	if err := c.build(ctx, name, src, settings); err != nil {
 		return domain.Process{}, err
 	}
 	c.settings[name] = cloneSettings(settings)
@@ -267,16 +266,10 @@ func (c *Cluster) Stop(ctx context.Context) error {
 	return c.stopAll(ctx, order)
 }
 
-// stopAll は order の逆の順に止める。止まっているコンポーネントは飛ばし、進み具合も配信しない。
+// stopAll は、order の逆の順にすべての Stop を呼ぶ。止まっているコンポーネントの Stop は何もしない
+// （port.ComponentSupervisor.Stop）ので、状態を見て飛ばすことはしない。
 func (c *Cluster) stopAll(ctx context.Context, order []domain.ComponentName) error {
 	for _, name := range slices.Backward(order) {
-		st, err := c.supervisor.State(ctx, name)
-		if err != nil {
-			return fmt.Errorf("state of %s: %w", name, err)
-		}
-		if st == domain.StateStopped {
-			continue
-		}
 		if err := c.step(ctx, StepStop, string(name), func() error {
 			return c.supervisor.Stop(ctx, name)
 		}); err != nil {
@@ -337,28 +330,4 @@ func (c *Cluster) startOrder(ctx context.Context) ([]domain.ComponentName, error
 
 func cloneSettings(s domain.Settings) domain.Settings {
 	return domain.Settings{Flags: maps.Clone(s.Flags), FeatureGates: maps.Clone(s.FeatureGates)}
-}
-
-// tailBuffer は、書かれた内容のうち末尾の limit バイトだけを残す。
-// 実行環境のコマンドは別の goroutine から書くことがあるので、ロックで守る。
-type tailBuffer struct {
-	mu    sync.Mutex
-	limit int
-	buf   []byte
-}
-
-func (b *tailBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.buf = append(b.buf, p...)
-	if over := len(b.buf) - b.limit; over > 0 {
-		b.buf = slices.Delete(b.buf, 0, over)
-	}
-	return len(p), nil
-}
-
-func (b *tailBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return string(b.buf)
 }

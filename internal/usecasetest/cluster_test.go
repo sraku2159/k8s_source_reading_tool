@@ -2,15 +2,21 @@ package usecasetest_test
 
 import (
 	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
+
+// restarted は、前のプロセスを止めてから起動し直したときの状態の並び。
+var restarted = []domain.ComponentState{domain.StateShuttingDown, domain.StateStopped, domain.StateInitializing, domain.StateRunning}
 
 // TestStartLaunchesControlPlaneWithDefaults は、要件の「UI でクラスタの起動ボタンを押す」行を、
 // 偽の実装で確かめる。4つのコンポーネントがデフォルトの設定で、依存の順に起動し、UI に「起動中」が届く。
@@ -55,37 +61,48 @@ func TestStartLaunchesControlPlaneWithDefaults(t *testing.T) {
 	}
 
 	// 全体図に「起動中」を出すための状態の変化が、UI に配信される。
+	last := map[string]string{}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		for _, e := range h.componentStates() {
+			if e.Time.IsZero() {
+				t.Fatalf("component state event %+v has no time", e)
+			}
+			last[e.Component] = e.State
+		}
+		all := true
+		for _, n := range names() {
+			all = all && last[string(n)] == string(domain.StateRunning)
+		}
+		if all {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("last states delivered to the UI = %v, want running for all components", last)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	if err := stopRelay(); err != nil {
 		t.Fatalf("relay: %v", err)
-	}
-	last := map[string]string{}
-	for _, e := range h.componentStates() {
-		if e.Time.IsZero() {
-			t.Errorf("component state event %+v has no time", e)
-		}
-		last[e.Component] = e.State
-	}
-	for _, n := range names() {
-		if last[string(n)] != string(domain.StateRunning) {
-			t.Errorf("last state of %q delivered to the UI = %q, want running", n, last[string(n)])
-		}
 	}
 }
 
 // TestStartBuildsFromResolvedCommit は、要件の「設定で参照先を別のリポジトリ、ブランチ、タグ、コミットに
-// 変えて起動する」行を確かめる。SourceRepository が解決したコミットのファイルを取り出し、そこからすべてを
-// ビルドして起動する。
+// 変えて起動する」行を確かめる。SourceRepository が解決したコミットのファイルを取り出し、その参照先の
+// Go の版で、そこからすべてをビルドして起動する。
 func TestStartBuildsFromResolvedCommit(t *testing.T) {
 	cases := []struct {
-		name    string
-		spec    domain.SourceSpec
-		commit  string
-		version string
+		name      string
+		spec      domain.SourceSpec
+		commit    string
+		version   string
+		goVersion string
 	}{
-		{"tag", domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}, commit136, "v1.36.0"},
-		{"branch", domain.SourceSpec{Location: upstream, Ref: "release-1.37"}, commit137, "v1.37.0"},
-		{"commit", domain.SourceSpec{Location: upstream, Ref: commit136}, commit136, "v1.36.0"},
-		{"another repository", domain.SourceSpec{Location: fork, Ref: "my-branch"}, commitFork, "v1.37.0-fork"},
+		{"tag", domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}, commit136, "v1.36.0", "1.26.2"},
+		{"branch", domain.SourceSpec{Location: upstream, Ref: "release-1.37"}, commit137, "v1.37.0", "1.27.1"},
+		{"commit", domain.SourceSpec{Location: upstream, Ref: commit136}, commit136, "v1.36.0", "1.26.2"},
+		// フォークは .go-version を持たないので、go.mod の版を使う。
+		{"another repository", domain.SourceSpec{Location: fork, Ref: "my-branch"}, commitFork, "v1.37.0-fork", "1.27.0"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -95,11 +112,11 @@ func TestStartBuildsFromResolvedCommit(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Start: %v", err)
 			}
-			if src.Resolved.Commit != c.commit || src.Resolved.Spec != c.spec {
-				t.Errorf("Start returned %+v, want commit %q of %+v", src.Resolved, c.commit, c.spec)
+			if src.Resolved.Commit != c.commit || src.Resolved.Spec != c.spec || src.GoVersion != c.goVersion {
+				t.Errorf("Start returned %+v, want commit %q of %+v with Go %q", src, c.commit, c.spec, c.goVersion)
 			}
 			h.expectAll(ctx, domain.StateRunning)
-			h.expectBuiltFrom(c.commit)
+			h.expectBuiltFrom(c.commit, c.goVersion)
 			// ビルドしたディレクトリには、そのコミットのファイルが取り出されている。
 			got, err := os.ReadFile(filepath.Join(src.Dir, "VERSION"))
 			if err != nil {
@@ -112,20 +129,27 @@ func TestStartBuildsFromResolvedCommit(t *testing.T) {
 	}
 }
 
-// TestStartWithAnotherRefRebuildsRunningCluster は、動いているクラスタの参照先を変えて起動し直すと、
-// すべてのコンポーネントが新しいコミットからビルドし直されて動くことを確かめる。
-func TestStartWithAnotherRefRebuildsRunningCluster(t *testing.T) {
+// TestStartWithAnotherRefRestartsEveryComponent は、動いているクラスタの参照先を変えて起動し直すと、
+// すべてのコンポーネントが新しいコミットからビルドし直され、前のプロセスを止めてから起動し直すことを確かめる。
+func TestStartWithAnotherRefRestartsEveryComponent(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)
 	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}); err != nil {
 		t.Fatalf("Start v1.36.0: %v", err)
 	}
-	h.expectBuiltFrom(commit136)
+	h.expectBuiltFrom(commit136, "1.26.2")
+	changes := h.subscribe(ctx)
 	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.37.0"}); err != nil {
 		t.Fatalf("Start v1.37.0: %v", err)
 	}
 	h.expectAll(ctx, domain.StateRunning)
-	h.expectBuiltFrom(commit137)
+	h.expectBuiltFrom(commit137, "1.27.1")
+	got := statesOf(drain(changes))
+	for _, n := range names() {
+		if !slices.Equal(got[n], restarted) {
+			t.Errorf("%q went through %v, want %v", n, got[n], restarted)
+		}
+	}
 }
 
 // TestStartKeepsRunningClusterWhenRefIsUnknown は、存在しない参照先では何もビルドせず、
@@ -146,7 +170,7 @@ func TestStartKeepsRunningClusterWhenRefIsUnknown(t *testing.T) {
 		t.Errorf("components changed state after a failed resolve: %+v", got)
 	}
 	h.expectAll(ctx, domain.StateRunning)
-	h.expectBuiltFrom(commit136)
+	h.expectBuiltFrom(commit136, "1.26.2")
 
 	failed := false
 	for _, p := range h.progress() {
@@ -159,7 +183,41 @@ func TestStartKeepsRunningClusterWhenRefIsUnknown(t *testing.T) {
 	}
 }
 
-// TestStartStartsNothingWhenBuildFails は、ビルドに失敗したら、どのコンポーネントも起動しないことを確かめる。
+// TestStartKeepsRunningClusterWhenBuildFails は、動いているクラスタで、別の参照先のビルドが1つ失敗したとき、
+// どのコンポーネントも前のプロセスのまま「起動中」で動き続け、そのあとの Stop ですべて止まることを確かめる。
+func TestStartKeepsRunningClusterWhenBuildFails(t *testing.T) {
+	h := newHarness(t, failBuildOf("kube-scheduler", commit137))
+	ctx := testContext(t)
+	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}); err != nil {
+		t.Fatalf("Start v1.36.0: %v", err)
+	}
+	changes := h.subscribe(ctx)
+	if _, err := h.cluster.Start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.37.0"}); err == nil {
+		t.Fatal("Start v1.37.0 succeeded although kube-scheduler fails to build")
+	}
+	if got := drain(changes); len(got) != 0 {
+		t.Errorf("components changed state after a failed build: %+v", got)
+	}
+	h.expectAll(ctx, domain.StateRunning)
+	if err := h.cluster.ResetData(ctx); !errors.Is(err, domain.ErrNotReady) {
+		t.Errorf("ResetData of the running cluster: got %v, want ErrNotReady", err)
+	}
+
+	if err := h.cluster.Stop(ctx); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	h.expectAll(ctx, domain.StateStopped)
+	got := statesOf(drain(changes))
+	for _, n := range names() {
+		want := []domain.ComponentState{domain.StateShuttingDown, domain.StateStopped}
+		if !slices.Equal(got[n], want) {
+			t.Errorf("%q went through %v on Stop, want %v", n, got[n], want)
+		}
+	}
+}
+
+// TestStartStartsNothingWhenBuildFails は、止まっているクラスタでビルドに失敗したら、どのコンポーネントも
+// 起動しないことを確かめる。
 func TestStartStartsNothingWhenBuildFails(t *testing.T) {
 	h := newHarness(t, brokenComponent("kube-scheduler"))
 	ctx := testContext(t)
@@ -178,8 +236,8 @@ func TestStartStartsNothingWhenBuildFails(t *testing.T) {
 }
 
 // TestRebuildRestartsOnlyThatComponent は、要件の「kube-controller-manager の詳細ページで設定値を1つ変え、
-// ビルドボタンを押す」行を確かめる。kube-controller-manager だけがビルドし直されて再起動し、
-// ほかのコンポーネントは状態を変えずに動き続け、起動時に読み込んだ値が変更後の値になる。
+// ビルドボタンを押す」行を確かめる。kube-controller-manager だけがビルドし直され、前のプロセスを止めてから
+// 再起動し、ほかのコンポーネントは状態を変えずに動き続け、起動時に読み込んだ値が変更後の値になる。
 func TestRebuildRestartsOnlyThatComponent(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)
@@ -197,19 +255,17 @@ func TestRebuildRestartsOnlyThatComponent(t *testing.T) {
 		t.Errorf("Rebuild returned %+v", p)
 	}
 
-	var kcmStates []domain.ComponentState
-	for _, c := range drain(changes) {
-		if c.Component != kcm {
-			t.Errorf("%q changed state while %q was rebuilt: %+v", c.Component, kcm, c)
-			continue
+	got := statesOf(drain(changes))
+	for n, states := range got {
+		if n != kcm {
+			t.Errorf("%q changed state while %q was rebuilt: %v", n, kcm, states)
 		}
-		kcmStates = append(kcmStates, c.State)
 	}
-	if len(kcmStates) == 0 || kcmStates[0] != domain.StateBuilding || kcmStates[len(kcmStates)-1] != domain.StateRunning {
-		t.Errorf("%q went through %v, want building first and running last", kcm, kcmStates)
+	if !slices.Equal(got[kcm], restarted) {
+		t.Errorf("%q went through %v, want %v", kcm, got[kcm], restarted)
 	}
 	h.expectAll(ctx, domain.StateRunning)
-	h.expectBuiltFrom(commit137)
+	h.expectBuiltFrom(commit137, "1.27.1")
 
 	loaded, err := h.supervisor.LoadedSettings(ctx, kcm)
 	if err != nil {
@@ -262,6 +318,59 @@ func TestRebuildNeedsStartedClusterAndKnownComponent(t *testing.T) {
 	}
 }
 
+// TestRebuildBuildsLocalEdits は、要件の「手元のソースコードにログを出す行を1行追加し、ビルドし直す」行を、
+// 偽の実装で確かめる。作業ツリーを指定して起動すると、作業ツリーをそのままビルドに使い、手元で書き換えた
+// 中身が、ビルドし直したコンポーネントのビルドに渡る。追加したログが出力されることは、本物の実装での受入テストで確かめる。
+func TestRebuildBuildsLocalEdits(t *testing.T) {
+	h := newHarness(t)
+	ctx := testContext(t)
+	spec := domain.SourceSpec{Location: h.workTree, WorkingTree: true}
+	src, err := h.cluster.Start(ctx, spec)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if src.Dir != h.workTree || src.Resolved.Commit != commit137 || src.Resolved.Dirty || src.GoVersion != "1.27.1" {
+		t.Errorf("Start returned %+v, want the clean working tree %q at %q with Go 1.27.1", src, h.workTree, commit137)
+	}
+	// 作業ツリーは取り出さない。
+	if _, err := os.Stat(filepath.Join(h.workDir, "source")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the working tree was fetched into the work directory: %v", err)
+	}
+
+	path := filepath.Join(h.workTree, filepath.FromSlash(kcmSource))
+	const logLine = `	klog.InfoS("kaidoku: syncing deployment")`
+	original, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read the working tree: %v", err)
+	}
+	edited := strings.Replace(string(original), "func Run() {\n", "func Run() {\n"+logLine+"\n", 1)
+	if err := os.WriteFile(path, []byte(edited), 0o644); err != nil {
+		t.Fatalf("edit the working tree: %v", err)
+	}
+
+	if _, err := h.cluster.Rebuild(ctx, kcm, domain.Settings{}); err != nil {
+		t.Fatalf("Rebuild: %v", err)
+	}
+	kcmBuilds := h.observed.builds(kcm)
+	if len(kcmBuilds) != 2 || kcmBuilds[1] != edited {
+		t.Errorf("%q was built from %q, want the edited source last", kcm, kcmBuilds)
+	}
+	built, _ := h.supervisor.BuiltFrom(kcm)
+	if built.Dir != h.workTree || !built.Resolved.Dirty || built.Resolved.Commit != commit137 {
+		t.Errorf("%q was built from %+v, want the dirty working tree %q at %q", kcm, built, h.workTree, commit137)
+	}
+	// ほかのコンポーネントはビルドし直さない。
+	for _, n := range names() {
+		if n == kcm {
+			continue
+		}
+		if b := h.observed.builds(n); len(b) != 1 || b[0] != string(original) {
+			t.Errorf("%q was built %d times from %q, want once from the original source", n, len(b), b)
+		}
+	}
+	h.expectAll(ctx, domain.StateRunning)
+}
+
 // TestStopResetDataAndStart は、要件の「クラスタを停止し、etcd のデータを初期化してから起動する」行を確かめる。
 // 止めるときは依存する側から止め、データはすべて止まってから消し、そのあと空の状態から起動する。
 func TestStopResetDataAndStart(t *testing.T) {
@@ -310,102 +419,9 @@ func TestStopResetDataAndStart(t *testing.T) {
 		}
 	}
 
+	// 同じコミットで起動し直す（取り出し済みのディレクトリに Fetch し直す）。
 	if _, err := h.cluster.Start(ctx, spec); err != nil {
 		t.Fatalf("Start after ResetData: %v", err)
 	}
 	h.expectAll(ctx, domain.StateRunning)
-}
-
-// TestUpWithFakeEnvironment は、要件の「実行環境を偽の実装に差し替えて、テストを動かす」行を確かめる。
-// 偽の実行環境にマシンを作り、定義のツールを入れ、参照先を取り出してから、クラスタを起動する。
-func TestUpWithFakeEnvironment(t *testing.T) {
-	h := newHarness(t)
-	ctx := testContext(t)
-	def := provisionDefinition()
-
-	src, err := h.cluster.Up(ctx, def)
-	if err != nil {
-		t.Fatalf("Up: %v", err)
-	}
-	if st, err := h.env.Status(ctx); err != nil || st != domain.EnvironmentRunning {
-		t.Errorf("environment status = %q, %v, want running", st, err)
-	}
-	var got [][]string
-	for _, c := range h.env.Commands() {
-		got = append(got, c.Args)
-	}
-	var want [][]string
-	for _, tool := range def.Tools {
-		want = append(want, tool.InstallCommand().Args)
-	}
-	if !slices.EqualFunc(got, want, slices.Equal) {
-		t.Errorf("commands run in the environment = %q, want %q", got, want)
-	}
-	if src.Resolved.Commit != commit136 {
-		t.Errorf("Up built commit %q, want %q", src.Resolved.Commit, commit136)
-	}
-	h.expectAll(ctx, domain.StateRunning)
-	h.expectBuiltFrom(commit136)
-
-	// 手順の進み具合が、マシンの作成、ツールの導入、参照先の解決と取得、ビルド、起動の順に UI に届く。
-	order := []usecase.Step{
-		usecase.StepCreateMachine, usecase.StepInstallTool, usecase.StepResolveSource,
-		usecase.StepFetchSource, usecase.StepBuild, usecase.StepStart,
-	}
-	var steps []usecase.Step
-	for _, p := range h.progress() {
-		if p.Status == usecase.StatusFailed {
-			t.Errorf("unexpected failure: %+v", p)
-		}
-		if p.Status == usecase.StatusSucceeded && (len(steps) == 0 || steps[len(steps)-1] != p.Step) {
-			steps = append(steps, p.Step)
-		}
-	}
-	if !slices.Equal(steps, order) {
-		t.Errorf("succeeded steps = %v, want %v", steps, order)
-	}
-}
-
-// TestUpStopsWhenToolInstallFails は、ツールの導入に失敗したら、そこで止めて失敗を UI に届け、
-// ビルドも起動もしないことを確かめる。
-func TestUpStopsWhenToolInstallFails(t *testing.T) {
-	h := newHarness(t, failTool("aqua:etcd-io/etcd"))
-	ctx := testContext(t)
-	def := provisionDefinition()
-
-	if _, err := h.cluster.Up(ctx, def); err == nil {
-		t.Fatal("Up succeeded although installing etcd failed")
-	}
-	if n := len(h.env.Commands()); n != 2 {
-		t.Errorf("%d commands ran, want 2 (stop at the failed tool)", n)
-	}
-	for _, n := range names() {
-		if _, built := h.supervisor.BuiltFrom(n); built {
-			t.Errorf("%q was built although provisioning failed", n)
-		}
-	}
-	var failed *usecase.ProgressEvent
-	for _, p := range h.progress() {
-		if p.Step == usecase.StepResolveSource {
-			t.Errorf("source was resolved although provisioning failed: %+v", p)
-		}
-		if p.Status == usecase.StatusFailed {
-			failed = &p
-		}
-	}
-	if failed == nil || failed.Step != usecase.StepInstallTool || failed.Target != "aqua:etcd-io/etcd@v3.6.5" || failed.Error == "" {
-		t.Errorf("failed progress = %+v, want a failed install-tool of etcd with the error", failed)
-	}
-}
-
-func provisionDefinition() domain.ProvisionDefinition {
-	return domain.ProvisionDefinition{
-		Machine: domain.MachineSpec{Name: "kaidoku", Distro: "ubuntu", CPUs: 4, MemoryMiB: 8192},
-		Tools: []domain.Tool{
-			{Name: "go", Version: "1.25.3"},
-			{Name: "aqua:etcd-io/etcd", Version: "v3.6.5"},
-			{Name: "go:github.com/go-delve/delve/cmd/dlv", Version: "1.25.2"},
-		},
-		Source: domain.SourceSpec{Location: upstream, Ref: "v1.36.0"},
-	}
 }

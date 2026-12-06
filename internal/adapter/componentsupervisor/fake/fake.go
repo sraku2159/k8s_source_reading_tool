@@ -25,13 +25,16 @@ type Component struct {
 }
 
 type component struct {
-	spec     Component
-	state    domain.ComponentState
-	built    bool
+	spec  Component
+	state domain.ComponentState
+	built bool
+	// source と settings は、最後に成功したビルドのもの。次の起動で使う。
 	source   domain.BuildSource
 	settings domain.Settings
-	pid      int
-	logs     []domain.LogLine
+	// loaded は、動いているプロセスが起動時に読み込んだ設定値。
+	loaded domain.Settings
+	pid    int
+	logs   []domain.LogLine
 	// dataResets は ResetData でデータを消した回数。
 	dataResets int
 }
@@ -112,18 +115,26 @@ func (s *Supervisor) Build(_ context.Context, name domain.ComponentName, src dom
 	if err != nil {
 		return err
 	}
-	s.setState(c, domain.StateBuilding, "")
-	s.log(c, domain.LogBuild, fmt.Sprintf("cd %s && make WHAT=cmd/%s DBG=1 # commit %s", src.Dir, name, src.Resolved.Commit))
+	// 動いているコンポーネントは、ビルドのあいだも前のビルドで動き続けるので、状態を変えない。
+	running := c.state == domain.StateRunning
+	if !running {
+		s.setState(c, domain.StateBuilding, "")
+	}
+	s.log(c, domain.LogBuild, fmt.Sprintf("cd %s && mise exec go@%s -- make WHAT=cmd/%s DBG=1 # commit %s", src.Dir, src.GoVersion, name, src.Resolved.Commit))
 	if c.spec.BuildFails {
 		s.log(c, domain.LogBuild, "build failed: fake compile error")
-		s.setState(c, domain.StateFailed, "build failed")
-		c.built = false
+		if !running {
+			s.setState(c, domain.StateFailed, "build failed")
+			c.built = false
+		}
 		return errors.New("fake supervisor: build failed")
 	}
 	c.built = true
 	c.source = src
 	c.settings = cloneSettings(settings)
-	s.setState(c, domain.StateStopped, "")
+	if !running {
+		s.setState(c, domain.StateStopped, "")
+	}
 	return nil
 }
 
@@ -148,7 +159,8 @@ func (s *Supervisor) start(name domain.ComponentName) (domain.Process, error) {
 	s.setState(c, domain.StateInitializing, "")
 	s.nextPID++
 	c.pid = s.nextPID
-	s.log(c, domain.LogRun, "started with "+formatFlags(c.settings.Flags))
+	c.loaded = cloneSettings(c.settings)
+	s.log(c, domain.LogRun, "started with "+formatFlags(c.loaded.Flags))
 	s.setState(c, domain.StateRunning, "")
 	return s.process(c), nil
 }
@@ -290,7 +302,7 @@ func (s *Supervisor) LoadedSettings(_ context.Context, name domain.ComponentName
 	if c.state != domain.StateRunning {
 		return domain.Settings{}, fmt.Errorf("fake supervisor: %q is not running: %w", name, domain.ErrNotReady)
 	}
-	return cloneSettings(c.settings), nil
+	return cloneSettings(c.loaded), nil
 }
 
 func cloneSettings(s domain.Settings) domain.Settings {

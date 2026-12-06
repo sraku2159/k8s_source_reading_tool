@@ -143,9 +143,11 @@ func StartOrder(defs []ComponentDefinition) ([]ComponentName, error) {
 type BuildSource struct {
 	// Resolved はビルドする参照先。
 	Resolved ResolvedSource
-	// Dir は、Resolved のファイルを SourceRepository.Fetch で取り出したディレクトリ。
-	// ビルドを行うマシンの中の絶対パス。
+	// Dir は、ビルドを行うディレクトリ（ビルドを行うマシンの中の絶対パス）。Resolved のファイルを
+	// SourceRepository.Fetch で取り出したディレクトリか、作業ツリーを使うときは Resolved.WorkTree。
 	Dir string
+	// GoVersion は、ビルドに使う Go の版（ParseGoVersion で Dir から読んだもの）。参照先ごとに違う。
+	GoVersion string
 }
 
 // Process は起動したコンポーネントのプロセス。追跡の方式はこれを手がかりに取り付ける。

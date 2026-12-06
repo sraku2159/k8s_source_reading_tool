@@ -175,9 +175,42 @@ func TestStartOrder(t *testing.T) {
 }
 
 func TestToolInstallCommand(t *testing.T) {
-	got := domain.Tool{Name: "go", Version: "1.25.3"}.InstallCommand()
-	want := []string{"mise", "use", "--global", "go@1.25.3"}
+	got := domain.Tool{Name: "aqua:etcd-io/etcd", Version: "v3.6.5"}.InstallCommand()
+	want := []string{"mise", "install", "aqua:etcd-io/etcd@v3.6.5"}
 	if !slices.Equal(got.Args, want) {
 		t.Errorf("InstallCommand().Args = %q, want %q", got.Args, want)
+	}
+}
+
+func TestParseGoVersion(t *testing.T) {
+	goMod := "module k8s.io/kubernetes\n\ngo 1.26.0\n"
+	cases := []struct {
+		name        string
+		goVersion   string
+		goMod       string
+		want        string
+		shouldError bool
+	}{
+		{name: ".go-version wins", goVersion: "1.26.2\n", goMod: goMod, want: "1.26.2"},
+		{name: "go.mod go line", goMod: goMod, want: "1.26.0"},
+		{name: "go.mod toolchain line", goMod: goMod + "\ntoolchain go1.26.3\n", want: "1.26.3"},
+		{name: "release candidate", goVersion: "1.27rc1", want: "1.27rc1"},
+		{name: "nothing", goMod: "module x\n", shouldError: true},
+		{name: "option injection", goVersion: "--help", shouldError: true},
+		{name: "spaces", goVersion: "1.26 && rm", shouldError: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := domain.ParseGoVersion([]byte(c.goVersion), []byte(c.goMod))
+			if c.shouldError {
+				if err == nil {
+					t.Errorf("ParseGoVersion = %q, want an error", got)
+				}
+				return
+			}
+			if err != nil || got != c.want {
+				t.Errorf("ParseGoVersion = %q, %v, want %q", got, err, c.want)
+			}
+		})
 	}
 }

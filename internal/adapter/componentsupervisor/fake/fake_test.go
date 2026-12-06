@@ -21,7 +21,8 @@ func TestContract(t *testing.T) {
 					Spec:   domain.SourceSpec{Location: "https://github.com/kubernetes/kubernetes", Ref: "v1.36.0"},
 					Commit: "0123456789abcdef0123456789abcdef01234567",
 				},
-				Dir: t.TempDir(),
+				Dir:       t.TempDir(),
+				GoVersion: "1.26.2",
 			},
 			Good: "kube-controller-manager",
 			Settings: domain.Settings{

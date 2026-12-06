@@ -10,8 +10,14 @@ import (
 // パスはリポジトリからの相対パスで受け取り、domain.CleanRepoPath を通らないパスには domain.ErrInvalidPath を返す。
 type SourceRepository interface {
 	// Resolve は参照先をコミットまで解決する。存在しない参照先には domain.ErrNotFound を返す。
+	// spec.WorkingTree なら、作業ツリーの HEAD のコミットを Commit に、作業ツリーの絶対パスを WorkTree に入れ、
+	// コミットしていない変更（追跡していないファイルを含む）があれば Dirty を true にする。
+	// 作業ツリーのない Location には domain.ErrNotFound を返す。
 	Resolve(ctx context.Context, spec domain.SourceSpec) (domain.ResolvedSource, error)
-	// Fetch は、解決した参照先のファイルを destination のディレクトリに取り出す。
+	// Fetch は、解決した参照先のファイルを destination のディレクトリに取り出す。destination が存在しないか空なら
+	// そこに取り出す。前に同じ src を取り出したディレクトリ（途中で失敗したものや、中身を書き換えられたものを含む）
+	// なら、成功し、追跡しているファイルの中身を src のコミットにそろえる。追跡していないファイル（ビルドの生成物など）
+	// は残してよい。作業ツリーの参照先（src.WorkTree が空でない）は取り出さずにそのまま使うので、呼ばない。
 	Fetch(ctx context.Context, src domain.ResolvedSource, destination string) error
 	// ReadFile は、解決した参照先のファイルの中身を返す。存在しないファイルには domain.ErrNotFound を返す。
 	ReadFile(ctx context.Context, src domain.ResolvedSource, path string) ([]byte, error)

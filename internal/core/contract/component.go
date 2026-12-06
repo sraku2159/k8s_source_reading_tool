@@ -3,6 +3,7 @@ package contract
 import (
 	"context"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -50,11 +51,13 @@ func RunComponentCatalog(t *testing.T, newFixture func(t *testing.T) ComponentCa
 // ComponentSupervisorFixture は ComponentSupervisor の契約テストの入力。
 type ComponentSupervisorFixture struct {
 	Supervisor port.ComponentSupervisor
-	// Source は、Good、Other、Broken のビルドに使うソースコード。
+	// Source は、Good、Other、Broken のビルドに使うソースコード。Dir と GoVersion は、本物の実装がそのまま
+	// ビルドに使えるものにする。
 	Source domain.BuildSource
 	// Good はビルドと起動ができるコンポーネント。
 	Good domain.ComponentName
-	// Settings は Good に渡す設定値。起動時に読み込んだ値として返ってくることを確かめる。
+	// Settings は Good に渡す設定値。デフォルトと違う値にする。Good をデフォルトの設定で起動したあと、
+	// この値でビルドし直して再起動し、起動時に読み込んだ値として返ってくることを確かめる。
 	Settings domain.Settings
 	// Other は Good と並べて動かすコンポーネント。Good をビルドし直して再起動するあいだも、動き続けることを確かめる。
 	Other domain.ComponentName
@@ -107,7 +110,8 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 		states, err := f.Supervisor.States(ctx)
 		must(t, err, "States")
 
-		must(t, f.Supervisor.Build(ctx, f.Good, f.Source, f.Settings), "Build")
+		// 最初はデフォルトの設定で起動する。
+		must(t, f.Supervisor.Build(ctx, f.Good, f.Source, domain.Settings{}), "Build")
 		p, err := f.Supervisor.Start(ctx, f.Good)
 		must(t, err, "Start")
 		t.Cleanup(func() { _ = f.Supervisor.Stop(context.Background(), f.Good) })
@@ -117,6 +121,51 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
 		expectStates(t, states, f.Good, domain.StateBuilding, domain.StateInitializing, domain.StateRunning)
 
+		logs, err := f.Supervisor.Logs(ctx, f.Good, domain.LogRun)
+		must(t, err, "Logs")
+		line := receive(t, logs, WaitTimeout, "run log line")
+		if line.Component != f.Good || line.Kind != domain.LogRun {
+			t.Errorf("log line %+v belongs to another component or kind", line)
+		}
+
+		// Good を f.Settings でビルドし直して再起動するあいだ、Other は動き続ける。
+		must(t, f.Supervisor.Build(ctx, f.Other, f.Source, domain.Settings{}), "Build other")
+		_, err = f.Supervisor.Start(ctx, f.Other)
+		must(t, err, "Start other")
+		t.Cleanup(func() { _ = f.Supervisor.Stop(context.Background(), f.Other) })
+		during, err := f.Supervisor.States(ctx)
+		must(t, err, "States during restart")
+
+		// 動いているコンポーネントをビルドしても、プロセスも状態も変えない。
+		must(t, f.Supervisor.Build(ctx, f.Good, f.Source, f.Settings), "rebuild")
+		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
+		p2, err := f.Supervisor.Restart(ctx, f.Good)
+		must(t, err, "Restart")
+		if p2.Component != f.Good || p2.PID <= 0 {
+			t.Errorf("Restart returned %+v", p2)
+		}
+		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
+		expectState(t, f.Supervisor, f.Other, domain.StateRunning)
+
+		// ビルドのあいだに Good の状態は変わらず、Restart で前のプロセスを止めてから起動し直す。
+		var good []domain.ComponentState
+		for len(good) == 0 || good[len(good)-1] != domain.StateRunning {
+			c := receive(t, during, WaitTimeout, "state change during rebuild and restart")
+			if c.Component == f.Other {
+				t.Errorf("other component changed state while %q was rebuilt and restarted: %+v", f.Good, c)
+			}
+			if c.Component == f.Good {
+				good = append(good, c.State)
+			}
+		}
+		if good[0] != domain.StateShuttingDown {
+			t.Errorf("%q went through %v during rebuild and restart, want shutting-down first", f.Good, good)
+		}
+		if !slices.Contains(good, domain.StateInitializing) {
+			t.Errorf("%q went through %v during restart, want initializing", f.Good, good)
+		}
+
+		// 再起動したプロセスは、ビルドし直したときの設定値を読み込んでいる。
 		loaded, err := f.Supervisor.LoadedSettings(ctx, f.Good)
 		must(t, err, "LoadedSettings")
 		for name, want := range f.Settings.Flags {
@@ -130,38 +179,14 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 			}
 		}
 
-		logs, err := f.Supervisor.Logs(ctx, f.Good, domain.LogRun)
-		must(t, err, "Logs")
-		line := receive(t, logs, WaitTimeout, "run log line")
-		if line.Component != f.Good || line.Kind != domain.LogRun {
-			t.Errorf("log line %+v belongs to another component or kind", line)
-		}
-
-		// Good をビルドし直して再起動するあいだ、Other は動き続ける。
-		must(t, f.Supervisor.Build(ctx, f.Other, f.Source, domain.Settings{}), "Build other")
-		_, err = f.Supervisor.Start(ctx, f.Other)
-		must(t, err, "Start other")
-		t.Cleanup(func() { _ = f.Supervisor.Stop(context.Background(), f.Other) })
-		during, err := f.Supervisor.States(ctx)
-		must(t, err, "States during restart")
-
-		must(t, f.Supervisor.Build(ctx, f.Good, f.Source, f.Settings), "rebuild")
-		p2, err := f.Supervisor.Restart(ctx, f.Good)
-		must(t, err, "Restart")
-		if p2.Component != f.Good || p2.PID <= 0 {
-			t.Errorf("Restart returned %+v", p2)
-		}
-		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
-		expectState(t, f.Supervisor, f.Other, domain.StateRunning)
-
 		must(t, f.Supervisor.Stop(ctx, f.Good), "Stop")
 		expectState(t, f.Supervisor, f.Good, domain.StateStopped)
 		// 状態の変化は順に届くので、Good が止まるまでに Other の変化が届いていなければ、
 		// Other はビルドし直しと再起動のあいだ止まっていない。
 		for {
-			c := receive(t, during, WaitTimeout, "state change during restart")
+			c := receive(t, during, WaitTimeout, "state change during stop")
 			if c.Component == f.Other {
-				t.Errorf("other component changed state while %q was rebuilt and restarted: %+v", f.Good, c)
+				t.Errorf("other component changed state while %q was stopped: %+v", f.Good, c)
 			}
 			if c.Component == f.Good && c.State == domain.StateStopped {
 				break

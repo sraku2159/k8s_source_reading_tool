@@ -18,9 +18,14 @@ type ComponentCatalog interface {
 // ComponentSupervisor は、コンポーネント単位のビルドと起動を行う。
 // 1つのコンポーネントをビルドし直して再起動するあいだ、ほかのコンポーネントは動かし続ける。
 type ComponentSupervisor interface {
-	// Build はコンポーネントを src.Dir のソースコードからビルドし、終わるまで待つ。次の Start と Restart は、
-	// このビルドの結果と settings で起動する。ビルドに失敗したら状態を domain.StateFailed にして
-	// エラーを返し、原因をビルドのログに残す。知らない名前には domain.ErrNotFound を返す。
+	// Build はコンポーネントを src.Dir のソースコードから src.GoVersion の Go でビルドし、終わるまで待つ。
+	// 次の Start と Restart は、このビルドの結果と settings で起動する。知らない名前には domain.ErrNotFound を返す。
+	// 失敗したらエラーを返し、原因をビルドのログに残す。
+	//
+	// 動いていないコンポーネントは、ビルドのあいだ domain.StateBuilding にし、成功したら domain.StateStopped、
+	// 失敗したら domain.StateFailed にする。動いているコンポーネントは、成功しても失敗しても、プロセスを止めず、
+	// 状態も domain.StateRunning のまま変えない（動いているのは前のビルドで、LoadedSettings も前の値を返す）。
+	// 新しいビルドは Restart で使い始める。そのときの状態は shutting-down、stopped、initializing、running と変わる。
 	Build(ctx context.Context, name domain.ComponentName, src domain.BuildSource, settings domain.Settings) error
 	// Start は、ビルド済みのコンポーネントを起動し、準備ができるまで待つ。
 	// ビルドしていなければ domain.ErrNotReady を返す。

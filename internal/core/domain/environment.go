@@ -18,20 +18,34 @@ type Tool struct {
 }
 
 // InstallCommand は、ツールを実行環境に入れるコマンドを返す。ツールの版は mise でそろえる
-// （docs/decisions/0001-tech-stack.md の「決めたこと」）。`mise use --global` は、足りない版を入れたうえで、
-// マシン全体の mise の設定にその版を書く（https://mise.jdx.dev/cli/use.html）。
+// （docs/decisions/0001-tech-stack.md の「決めたこと」）。`mise install` は指定した版を入れるだけで、
+// mise の設定は変えない（https://mise.jdx.dev/cli/install.html）。そのため、参照先ごとに違う版を並べて置ける。
+// 使う側は `mise exec <Name>@<Version> -- ...` のように版を指定して実行する。
 // 実行環境には、Environment.Create のあとで mise が使える状態になっている必要がある。
 func (t Tool) InstallCommand() Command {
-	return Command{Args: []string{"mise", "use", "--global", t.Name + "@" + t.Version}}
+	return Command{Args: []string{"mise", "install", t.Name + "@" + t.Version}}
+}
+
+// BackendSpec は、実行環境のマシンの中でバックエンドを動かす方法。
+type BackendSpec struct {
+	// Start は、バックエンドを後ろで動かし始め、待ち受けを始めてから終わるコマンド。
+	// すでに動いていれば、何もせずに終わる。
+	Start Command
+	// Port は、バックエンドが UI と API を待ち受けるマシンの中のポート。
+	Port int
 }
 
 // ProvisionDefinition は実行環境の用意の定義。どの実行環境でも同じ定義を使い回す
-// （要件の「クラスタの起動と設定」）。ツールの導入は、各 Tool の InstallCommand を Environment.Exec で実行して行う。
-// ソースコードの取得は、Source を SourceRepository で解決したコミットを、SourceRepository.Fetch で取り出して行う。
+// （要件の「クラスタの起動と設定」）。Mac の側で、マシンの作成、ツールの導入（各 Tool の InstallCommand を
+// Environment.Exec で実行する）、バックエンドの起動、UI のポートを開けることまでを行う。
+// ソースコードの取得とビルドは、マシンの中のバックエンドが行う（docs/decisions/0002-provisioning-and-cluster.md）。
 type ProvisionDefinition struct {
 	Machine MachineSpec
+	// Tools は、参照先によらず定義の版を使うツール（etcd、Delve など）。Kubernetes のビルドに使う Go は
+	// 参照先ごとに版が違うので、ここには書かず、ビルドするときに参照先の .go-version から決める。
 	Tools   []Tool
-	// Source は最初に起動するときの参照先。
+	Backend BackendSpec
+	// Source は、バックエンドが最初にクラスタを起動するときの参照先。
 	Source SourceSpec
 }
 
