@@ -14,11 +14,12 @@
 | --- | --- |
 | `00-setup-machine.sh` | パッケージと mise を入れ、Kubernetes v1.36.0 のソースを `~/kubernetes` に取得し、`.go-version` の Go で `make WHAT=cmd/<名前> DBG=1` を実行する |
 | `10-prepare-cases.sh` | KWOK のバイナリと Stage の定義、selfsim のビルド、containerd と iptables の導入を行う |
-| `lib.sh` | 共通の変数と関数。コントロールプレーンの起動（`hack/local-up-cluster.sh` を `START_MODE=nokubelet,nokubeproxy` で実行）と停止、監査ログの集計 |
+| `lib.sh` | 共通の変数と関数。コントロールプレーンの起動（`hack/local-up-cluster.sh` を `START_MODE=nokubelet,nokubeproxy` で実行）と停止 |
 | `run-case.sh` | 1つの案を1回試す。Node の準備の時間を測り、`full` を付けたときは Deployment の送信から集計まで行う |
 | `run-all.sh` | すべての案を順に試す |
 | `summarize.sh` | full の回の監査ログを、模擬の処理と送信したデータに分けて集計する |
-| `results/` | 2026-12-06 に試した結果（`result.txt`、`readiness-breakdown.tsv`、`audit-summary.txt` など）。証明書とログは含めない |
+| `extract-evidence.sh` | 記録に書いた値の裏付け（Node の準備にかかる時間、送信と binding の時刻、模擬の処理の Pod への書き込み、kube-controller-manager のログの抜き出し）を `results/` に書き出す |
+| `results/` | 2026-12-06 に試した結果。`result.txt`、`readiness-breakdown.tsv`、`audit-summary.txt`（summarize.sh の出力）、`readiness.tsv`、`send-and-bindings.tsv`、`simulator-pod-writes.tsv`、`build-times.txt` など。証明書と、ログの全体は含めない |
 | `selfsim/` | Node と Lease を自前で更新する案の試作（client-go） |
 
 ## 実行
@@ -41,7 +42,7 @@ orb -m "$M" -w "$W" bash -c "setsid nohup bash $D/run-all.sh > ~/node-sim/run-al
 
 - `result.txt`: Node の準備にかかった時間、Node の taint と Ready、Pod の数、RSS など
 - `readiness-breakdown.tsv`: Node の作成から probe の Pod の binding までの書き込み（監査ログ）
-- `audit-summary.txt`: 送信から4つ目の Pod の割り当てまでの API リクエストの件数（userAgent、動詞、リソース、サブリソース、名前ごと）。`bash summarize.sh <案>-full` で書き込みだけを集計し直せる
+- `audit-summary.txt`: `summarize.sh` の出力。送信から4つ目の Pod の割り当てまでの書き込みの件数（userAgent、動詞、リソース、サブリソースごと）、送信したデータに関係する書き込み、Node と Lease へのリクエスト、binding の POST の時刻。`bash summarize.sh <案>-full` で集計し直せる
 - `logs/`: 各コンポーネントのログと監査ログ
 
 終わったら `orb stop kaidoku-exp` でマシンを止める。

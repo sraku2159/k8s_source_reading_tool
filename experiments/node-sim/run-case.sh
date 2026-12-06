@@ -158,7 +158,9 @@ for _ in $(seq 1 30); do
 done
 
 T0=$(now_ns)
-record "t0=$(date -u +%Y-%m-%dT%H:%M:%S.%6NZ)"
+# t0 の文字列は、計算に使う T0 と同じ値から作る（別々に date を呼ぶと、kwok-fast-full の
+# 回で Node の POST より後の時刻が記録された）。
+record "t0=$(date -u -d "@$T0" +%Y-%m-%dT%H:%M:%S.%6NZ)"
 provide_node
 kc wait --for=jsonpath='{.spec.nodeName}'="$NODE_NAME" pod/probe --timeout=300s >/dev/null
 T1=$(now_ns)
@@ -231,7 +233,7 @@ record "assigned_after_scale=$n"
 
 T_END=$(date -u +%Y-%m-%dT%H:%M:%S.%6NZ)
 record "t_end=$T_END"
-audit_summary "$T_SEND" >"$RUN/audit-summary.txt"
+bash "$SCRIPT_DIR/summarize.sh" "$CASE-$TRIAL" >"$RUN/audit-summary.txt"
 kc get node "$NODE_NAME" -o yaml >"$RUN/node.yaml"
 
 # 自前で更新する案だけ、Lease の更新を止めたときの動きも確かめる。

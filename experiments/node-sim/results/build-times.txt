@@ -1,0 +1,7 @@
+# 00-setup-machine.sh の出力から抜き出した、make WHAT=cmd/<名前> DBG=1 の時間
+# （2026-12-06、kaidoku-exp。上から順に1つずつビルドした。出力の全体はコミットしていない）
+build kube-apiserver: 25 s
+build kube-controller-manager: 10 s
+build kube-scheduler: 3 s
+build kubectl: 4 s
+build kubelet: 20 s

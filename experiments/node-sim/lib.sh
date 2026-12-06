@@ -73,14 +73,4 @@ cluster_down() {
   sleep 1
 }
 
-# 監査ログから、送信の時刻以降のリクエストを userAgent、動詞、リソース、
-# サブリソース、名前ごとに数える。
-audit_summary() {
-  local from="$1"
-  jq -r --arg from "$from" '
-    select(.stage == "ResponseComplete" and .requestReceivedTimestamp >= $from)
-    | [(.userAgent | split(" ")[0]), .verb, .objectRef.resource, (.objectRef.subresource // "-"), (.objectRef.name // "-")]
-    | @tsv' "$RUN/logs/kube-apiserver-audit.log" | sort | uniq -c | sort -rn
-}
-
 rss_kb() { ps -o rss= -p "$1" 2>/dev/null | tr -d ' ' || echo 0; }

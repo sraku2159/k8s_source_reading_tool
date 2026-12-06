@@ -1,4 +1,4 @@
-## 対象の時間: 2026-12-06T12:00:55.896315Z 〜 2026-12-06T12:11:16.536023Z
+## 対象の時間: 2026-12-06T12:00:55.896315Z 〜 2026-12-06T12:11:16.536023Z（result.txt の t_send と t_end（マイクロ秒））
 
 ## 書き込み（create、update、patch、delete）の件数: userAgent、動詞、リソース、サブリソース
      61 kube-apiserver	update	leases	-

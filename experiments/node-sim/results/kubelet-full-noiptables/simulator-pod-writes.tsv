@@ -1,0 +1,11 @@
+2026-12-06T11:49:17.083127Z	kubelet/v1.36.0	patch	status	probe	200
+2026-12-06T11:49:20.005293Z	kubelet/v1.36.0	patch	status	probe	200
+2026-12-06T11:49:21.012525Z	kubelet/v1.36.0	patch	status	probe	200
+2026-12-06T11:49:21.026908Z	kubelet/v1.36.0	delete	-	probe	200
+2026-12-06T11:49:29.596514Z	kubelet/v1.36.0	patch	status	sim-check-769f864d48-z2f69	200
+2026-12-06T11:49:29.605315Z	kubelet/v1.36.0	patch	status	sim-check-769f864d48-rf7vw	200
+2026-12-06T11:49:29.610177Z	kubelet/v1.36.0	patch	status	sim-check-769f864d48-r6zch	200
+2026-12-06T11:59:50.072816Z	kubelet/v1.36.0	patch	status	sim-check-769f864d48-7qzpt	200
+2026-12-06T11:59:50.241534Z	kubelet/v1.36.0	patch	status	sim-check-769f864d48-z2f69	200
+2026-12-06T11:59:50.247912Z	kubelet/v1.36.0	patch	status	sim-check-769f864d48-r6zch	200
+2026-12-06T11:59:50.280028Z	kubelet/v1.36.0	patch	status	sim-check-769f864d48-7qzpt	200
