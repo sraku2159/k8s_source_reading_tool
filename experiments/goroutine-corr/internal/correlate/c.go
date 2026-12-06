@@ -32,9 +32,12 @@ type CStats struct {
 	QueueLinks, SameStop int
 	// RVChecked は、ハンドラが受け取ったオブジェクト（Deployment か ReplicaSet）の resourceVersion と、
 	// ハンドラから enqueue、sync とたどった先で sync が lister から読んだ同じオブジェクトの resourceVersion を
-	// 比べた数。RVBackward はそのうち、sync が読んだ版のほうが古かった数。informer のキャッシュは版を戻さないので、
-	// 古ければ関連付けが誤っている。古くないことは必要条件で、関連付けが正しいことの証明ではない。
-	// resourceVersion は API の上では大小を比べない値だが、この実験の etcd3 の実装では整数なので数として比べる。
+	// 比べた数。RVBackward はそのうち、sync が読んだ版のほうが古かった数。
+	//
+	// この検査は、仕組みの上で誤った関連付けを見つけられない。informer はキャッシュを更新してから
+	// ハンドラに知らせる（client-go/tools/cache/controller.go の v1.36.0 の L639-L649）。関連付けは
+	// ハンドラより後に始まった sync にしか結ばないので、誤った sync に結んでも、その sync が読む版は
+	// ハンドラの版より古くならない。RVBackward は常に 0 になる。記録には、こうなることを確かめた値として残す。
 	RVChecked, RVBackward int
 }
 
@@ -54,6 +57,11 @@ type TraceCoalesce struct {
 	Inferred int
 	// Observed は、workqueue の Add の中の「すでに積まれている」分岐を直接観測した数（正解）。
 	Observed int
+	// Counted は、Add の分岐を使わずに、キーごとの「Add の入口の数 - sync の入口の数」を足した数。
+	// Add は dirty に入れる（#L244）かまとめる（#L236）かのどちらかで、dirty に入れた要素は Get で
+	// ちょうど1回 sync されるので、記録の期間に Add と sync が収まっていれば、まとめた数に等しい。
+	// 関連付けの規則と #L236 の観測のどちらにも依らない、独立の数である。
+	Counted int
 }
 
 // CorrelateC は案C（オブジェクトの UID、resourceVersion、workqueue のキーと前後関係）でトレースを組み立てる。
@@ -389,6 +397,14 @@ func coalesce(evs []event.Event, adj map[int][]Link, seen map[int]bool, name str
 	for _, n := range incoming {
 		if n > 1 {
 			c.Inferred += n - 1
+		}
+	}
+	for _, e := range evs {
+		switch {
+		case e.Point == "qAdd" && keys[e.Vars["item"]]:
+			c.Counted++
+		case (e.Point == "dcSync" || e.Point == "rscSync") && keys[e.Vars["key"]]:
+			c.Counted--
 		}
 	}
 	for _, e := range evs {

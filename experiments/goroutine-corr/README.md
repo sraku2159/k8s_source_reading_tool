@@ -14,7 +14,7 @@
 | `cmd/analyze` | tracer の記録と監査ログから、案ごとにトレースを組み立てて数を出す |
 | `internal/correlate` | 案A、案B、案C、案D の関連付けの規則と、その単体テスト（受入条件の行をテストにしたもの） |
 | `run.sh` | 1回の実験。クラスタを起動し、案ごとに Delve を取り付けて Deployment を送り、結果を `results/<実行の名前>/` に書く |
-| `mutate.sh` | 案C の規則に1つずつ変異を入れ、単体テストが落ちることを確かめる。Mac でも動く |
+| `mutate.sh` | 案C の規則と、提案する形の定義に1つずつ変異を入れ、単体テストが落ちることを確かめる。Mac でも動く。途中で止めてもファイルを元に戻し、変異を入れられないときはエラーで止まる |
 | `results/` | 実機での結果。`analyze-*.txt` は数、`metrics-*.txt` は時間とメモリ、`events-*.jsonl.gz` は tracer の記録、`sent-*.tsv` は送信の一覧（kubectl の POST のレスポンスの名前、UID、resourceVersion） |
 | `results/explore/` | tracepoint の置き方を決めるための試行の記録。`tracer-*.log` は置いた tracepoint の位置、`*.jsonl.gz` は止まったときの記録 |
 

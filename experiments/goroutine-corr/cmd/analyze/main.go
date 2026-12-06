@@ -96,15 +96,26 @@ func main() {
 			var coal []correlate.TraceCoalesce
 			var st correlate.CStats
 			traces, coal, st = correlate.CorrelateC(evs, sent, va.opts)
-			fmt.Printf("\n# %s\nname\tcovered/6\tforeign\tsteps\tcoalesce_inferred\tcoalesce_observed\n", va.title)
-			diff := 0
+			fmt.Printf("\n# %s\nname\tcovered/6\tforeign\tsteps\tcoalesce_inferred\tcoalesce_observed\tcoalesce_counted\n", va.title)
+			diff, diffCounted, obsCounted := 0, 0, 0
 			for i, t := range traces {
-				fmt.Printf("%s\t%d\t%d\t%d\t%d\t%d\n", t.Sent.Name, t.Covered, t.Foreign, len(t.Steps), coal[i].Inferred, coal[i].Observed)
-				if coal[i].Inferred != coal[i].Observed {
+				c := coal[i]
+				fmt.Printf("%s\t%d\t%d\t%d\t%d\t%d\t%d\n", t.Sent.Name, t.Covered, t.Foreign, len(t.Steps), c.Inferred, c.Observed, c.Counted)
+				if c.Inferred != c.Observed {
 					diff++
 				}
+				if c.Inferred != c.Counted {
+					diffCounted++
+				}
+				if c.Observed != c.Counted {
+					obsCounted++
+				}
 			}
+			// coalesce_disagree は推定と #L236 の観測（自己整合）、coalesce_disagree_counted は推定と、
+			// Add と sync の入口の数から数えた独立の値、observed_vs_counted は #L236 の観測と独立の値の食い違い。
 			fmt.Printf("coalesce_disagree\t%d/%d\n", diff, len(traces))
+			fmt.Printf("coalesce_disagree_counted\t%d/%d\n", diffCounted, len(traces))
+			fmt.Printf("observed_vs_counted\t%d/%d\n", obsCounted, len(traces))
 			fmt.Printf("handler_links\t%d\nhandler_mismatch_order_only\t%d\nqueue_links\t%d\nqueue_same_stop\t%d\n",
 				st.HandlerLinks, st.HandlerMismatch, st.QueueLinks, st.SameStop)
 			fmt.Printf("rv_checked\t%d\nrv_backward\t%d\n", st.RVChecked, st.RVBackward)
@@ -190,12 +201,17 @@ func readAudit(path string) ([]audit.Entry, error) {
 // renamed は、名前だけを変えて送った送信（<案>s<n> と <案>b<n>）の名前に一致する。replicas を変えた <案>co1 は外す。
 var renamed = regexp.MustCompile(`^[a-z]+[sb][0-9]+$`)
 
-// printShapes は、名前だけを変えた送信のトレースの形を、4つの定義で比べる。
+// printShapes は、名前だけを変えた送信のトレースの形を、5つの定義で比べる。
 //
 //   - shape_seq: 受入条件の定義（ステップの種類の並び。数と順序を含む）
 //   - shape_counts: ステップの種類ごとの数（順序を除く）
-//   - shape_links: 関連付けの両端のステップの種類の対の集合（繰り返しの sync を1つにまとめる定義の案）
+//   - shape_norm: 提案する定義。種類ごとの数を比べ、sync の繰り返しと workqueue の中の処理だけを
+//     「1回以上」にまとめる（Trace.NormShape）
+//   - shape_norm_seq: shape_norm の種類を観測した順に並べたもの（並びで比べるかを決めるため）
 //   - shape_kinds: ステップの種類の集合（数も順序も除く）
+//
+// 形はトレースに入ったすべてのステップで数える。続けて、要るステップの数が送信で決まる数と一致した
+// 送信の数（required_exact）を出す。
 func printShapes(traces []correlate.Trace) {
 	defs := []struct {
 		name string
@@ -203,7 +219,8 @@ func printShapes(traces []correlate.Trace) {
 	}{
 		{"shape_seq", func(t correlate.Trace) string { return t.Shape }},
 		{"shape_counts", func(t correlate.Trace) string { return t.Counts }},
-		{"shape_links", func(t correlate.Trace) string { return t.LinkShape }},
+		{"shape_norm", func(t correlate.Trace) string { return t.NormShape }},
+		{"shape_norm_seq", func(t correlate.Trace) string { return t.NormSeq }},
 		{"shape_kinds", func(t correlate.Trace) string {
 			var ks []string
 			for _, f := range strings.Fields(t.Counts) {
@@ -238,11 +255,21 @@ func printShapes(traces []correlate.Trace) {
 			best = count[keys[0]]
 		}
 		fmt.Printf("%s\tvariants\t%d\tmost_common\t%d/%d\n", d.name, len(keys), best, n)
-		if d.name == "shape_seq" {
+		if d.name == "shape_seq" || d.name == "shape_norm_seq" {
 			continue // 並びは長いので、種類の数だけを出す
 		}
 		for _, k := range keys {
 			fmt.Printf("%s_variant\t%d\t%s\n", d.name, count[k], k)
 		}
 	}
+	exact, n := 0, 0
+	for _, t := range traces {
+		if renamed.MatchString(t.Sent.Name) {
+			n++
+			if t.RequiredExact {
+				exact++
+			}
+		}
+	}
+	fmt.Printf("required_exact\t%d/%d\n", exact, n)
 }

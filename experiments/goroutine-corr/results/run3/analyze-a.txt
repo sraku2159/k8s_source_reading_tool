@@ -43,14 +43,18 @@ parentGoid_readable	591/591
 
 # 名前だけを変えた送信のトレースの形
 shape_seq	variants	10	most_common	1/10
-shape_counts	variants	3	most_common	7/10
-shape_counts_variant	7	dcAddDeployment=1 dcEnqueue=1 dcSync=6 dcSyncEnd=6 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
+shape_counts	variants	4	most_common	6/10
+shape_counts_variant	6	dcAddDeployment=1 dcEnqueue=1 dcSync=6 dcSyncEnd=6 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
 shape_counts_variant	2	dcAddDeployment=1 dcEnqueue=1 dcSync=5 dcSyncEnd=5 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
+shape_counts_variant	1	dcAddDeployment=1 dcEnqueue=1 dcSync=6 dcSyncEnd=6 podCreate=3 restDo=13 rscSync=1 rscSyncEnd=1
 shape_counts_variant	1	dcAddDeployment=1 dcEnqueue=1 dcSync=7 dcSyncEnd=7 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
-shape_links	variants	1	most_common	10/10
-shape_links_variant	10	dcAddDeployment>dcEnqueue dcSync>dcSyncEnd dcSync>restDo rscSync>podCreate rscSync>restDo rscSync>rscSyncEnd
+shape_norm	variants	2	most_common	9/10
+shape_norm_variant	9	dcAddDeployment=1 dcEnqueue=+ dcSync=+ dcSyncEnd=+ podCreate=3 restDo[POST pods]=3 restDo[POST replicasets]=1 restDo[PUT deployments/status]=+ restDo[PUT replicasets/status]=+ rscSync=+ rscSyncEnd=+
+shape_norm_variant	1	dcAddDeployment=1 dcEnqueue=+ dcSync=+ dcSyncEnd=+ podCreate=3 restDo[GET serviceaccounts]=2 restDo[POST pods]=3 restDo[POST replicasets]=1 restDo[POST serviceaccounts/token]=2 restDo[PUT deployments/status]=+ restDo[PUT replicasets/status]=+ rscSync=+ rscSyncEnd=+
+shape_norm_seq	variants	6	most_common	4/10
 shape_kinds	variants	1	most_common	10/10
 shape_kinds_variant	10	dcAddDeployment dcEnqueue dcSync dcSyncEnd podCreate restDo rscSync rscSyncEnd
+required_exact	10/10
 
 # as1 の関連付け
 3 dcSync -> 17 dcSyncEnd	goroutine	1703

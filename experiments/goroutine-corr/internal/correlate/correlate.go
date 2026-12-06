@@ -65,15 +65,21 @@ type Trace struct {
 	// NeededGroups は、要るステップ6つを集めるのに要るまとまりの数（案A で使う。1 なら1つにつながった）。
 	// まとまりを最初のステップの順に見て、要るステップの数を増やしたものだけを数える。
 	NeededGroups int
+	// RequiredExact は、トレースに入った要るステップの数が、送信で決まる数（受信 1、処理 1以上、
+	// ReplicaSet の POST 1、Pod の POST 3）とちょうど一致したか。ほかの送信のステップも数える。
+	RequiredExact bool
 	// Shape は受入条件の言葉「同じ形のトレース」の定義（コンポーネントとステップの種類の並び）に従った形。
 	// トレースに入ったステップの種類を、観測した順に並べる。この実験のステップはすべて
 	// kube-controller-manager のものなので、コンポーネントは並びに入れない。数と順序の両方を比べる。
 	Shape string
 	// Counts はステップの種類ごとの数（順序を除いた形）。数が違えば Shape も違う。
 	Counts string
-	// LinkShape は、関連付けの両端のステップの種類の対の集合（「受信→enqueue」など）。
-	// 繰り返しの sync を1つにまとめて比べる形の定義の案で、要件の定義ではない。
-	LinkShape string
+	// NormShape は提案する形の定義で、要件の定義ではない。ステップの種類（StepLabel）ごとの数を比べ、
+	// sync の繰り返しと workqueue の中の処理（repeatKinds）だけは数を比べずに「1回以上」にまとめる。
+	NormShape string
+	// NormSeq は NormShape の種類を観測した順に並べたもの（repeatKinds は最初の1回だけ）。並びで比べるか
+	// 集合で比べるかを決めるために数える。
+	NormSeq string
 }
 
 // Owner は、イベントがどの送信のものかを、変数に入った名前とキーから決める（採点用の正解）。
@@ -127,43 +133,83 @@ func v(ev event.Event, suffix string) string {
 	return ""
 }
 
-// finish は、トレースに入ったステップと関連付けから Covered、Foreign、Shape、Counts、LinkShape を数える。
+// repeatKinds は、提案する形の定義（NormShape）で、数を比べずに「1回以上」にまとめるステップの種類。
+// Deployment controller と ReplicaSet controller の sync の繰り返し（sync の入口と戻り、sync が読んだ
+// オブジェクト、sync の中の status の更新と、その更新を受けた Deployment のハンドラ）と、workqueue の
+// 中の処理（enqueue と Add の分岐）である。これ以外の種類（受信、ReplicaSet と Pod のハンドラ、
+// ReplicaSet と Pod の POST など、送信で数が決まるもの）は数を比べる。
+var repeatKinds = map[string]bool{
+	"dcSync": true, "dcSyncGot": true, "dcSyncEnd": true,
+	"rscSync": true, "rscSyncGot": true, "rscSyncEnd": true,
+	"wroteAt[replicasets]":           true, // syncReplicaSet の status の更新のあとの WroteAt
+	"restDo[PUT deployments/status]": true,
+	"restDo[PUT replicasets/status]": true,
+	// sync が書いた Deployment の status の更新を受けたハンドラ。利用者の spec の変更（scale など）も
+	// 同じ種類になるので、まとめるとその回数も比べなくなる。
+	"dcUpdateDeployment": true,
+	"dcEnqueue":          true,
+	"qAdd":               true, "qMerged": true, "qTouch": true, "qInsert": true, "qPushed": true, "qRequeue": true,
+}
+
+// StepLabel は、形を比べるときのステップの種類の名前。WroteAt と REST のリクエストは、資源と動詞で分ける。
+func StepLabel(ev event.Event) string {
+	switch ev.Point {
+	case "wroteAt":
+		return "wroteAt[" + ev.Vars["resource.Resource"] + "]"
+	case "restDo":
+		r := ev.Vars["r.resource"]
+		if sub := ev.Vars["r.subresource"]; sub != "" {
+			r += "/" + sub
+		}
+		return "restDo[" + ev.Vars["r.verb"] + " " + r + "]"
+	}
+	return ev.Point
+}
+
+// finish は、トレースに入ったステップと関連付けから Covered、Foreign、RequiredExact と形を数える。
 // kind はイベントを要るステップの種類に写す（要るステップでなければ ""）。
+// Covered はその送信のステップだけを数え、形と RequiredExact はトレースに入ったすべてのステップ
+// （ほかの送信のステップを含む）で数える。形は、画面に出るトレースの形だからである。
 func finish(t *Trace, evs map[int]event.Event, kind func(event.Event) string) {
 	sort.Ints(t.Steps)
-	got := map[string]int{}
-	shape := map[string]int{}
-	var seq []string
+	own := map[string]int{}
+	all := map[string]int{}
+	counts := map[string]int{}
+	norm := map[string]int{}
+	var seq, normSeq []string
 	for _, s := range t.Steps {
 		ev := evs[s]
+		k := kind(ev)
+		if k != "" {
+			all[k]++
+		}
 		if o := Owner(ev); o != "?" && o != t.Sent.Name {
 			t.Foreign++
-			continue
+		} else if k != "" {
+			own[k]++
 		}
-		if k := kind(ev); k != "" {
-			got[k]++
-		}
-		shape[ev.Point]++
+		counts[ev.Point]++
 		seq = append(seq, ev.Point)
-	}
-	t.Shape = strings.Join(seq, " ")
-	pairs := map[string]bool{}
-	for _, l := range t.Links {
-		if l.From != 0 {
-			pairs[evs[l.From].Point+">"+evs[l.To].Point] = true
+		l := StepLabel(ev)
+		norm[l]++
+		if !repeatKinds[l] || norm[l] == 1 {
+			normSeq = append(normSeq, l)
 		}
 	}
-	ps := make([]string, 0, len(pairs))
-	for p := range pairs {
-		ps = append(ps, p)
-	}
-	sort.Strings(ps)
-	t.LinkShape = strings.Join(ps, " ")
 	for k, n := range RequiredSteps {
-		t.Covered += min(got[k], n)
+		t.Covered += min(own[k], n)
 	}
-	names := make([]string, 0, len(shape))
-	for p := range shape {
+	t.RequiredExact = all[StepReceive] == 1 && all[StepSync] >= 1 && all[StepRSPost] == 1 && all[StepPodPost] == 3
+	t.Shape = strings.Join(seq, " ")
+	t.Counts = countString(counts, nil)
+	t.NormShape = countString(norm, repeatKinds)
+	t.NormSeq = strings.Join(normSeq, " ")
+}
+
+// countString は「種類=数」を種類の名前の順に並べる。collapse に入る種類は数の代わりに "+"（1回以上）にする。
+func countString(m map[string]int, collapse map[string]bool) string {
+	names := make([]string, 0, len(m))
+	for p := range m {
 		names = append(names, p)
 	}
 	sort.Strings(names)
@@ -174,9 +220,13 @@ func finish(t *Trace, evs map[int]event.Event, kind func(event.Event) string) {
 		}
 		b.WriteString(p)
 		b.WriteString("=")
-		b.WriteString(strconv.Itoa(shape[p]))
+		if collapse[p] {
+			b.WriteString("+")
+		} else {
+			b.WriteString(strconv.Itoa(m[p]))
+		}
 	}
-	t.Counts = b.String()
+	return b.String()
 }
 
 func index(evs []event.Event) map[int]event.Event {

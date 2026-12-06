@@ -40,16 +40,14 @@ audit_id_read	80
 audit_id_matched	80
 
 # 名前だけを変えた送信のトレースの形
-shape_seq	variants	7	most_common	3/10
-shape_counts	variants	5	most_common	6/10
-shape_counts_variant	6	dcSync=5 podCreate=3 rscSync=3
-shape_counts_variant	1	dcSync=4 podCreate=3 rscSync=3
-shape_counts_variant	1	dcSync=5 podCreate=3 rscSync=5
-shape_counts_variant	1	dcSync=6 podCreate=3 rscSync=3
-shape_counts_variant	1	dcSync=7 podCreate=3 rscSync=3
-shape_links	variants	1	most_common	10/10
-shape_links_variant	10	
+shape_seq	variants	1	most_common	10/10
+shape_counts	variants	1	most_common	10/10
+shape_counts_variant	10	dcSync=52 podCreate=30 rscSync=32
+shape_norm	variants	1	most_common	10/10
+shape_norm_variant	10	dcSync=+ podCreate=30 rscSync=+
+shape_norm_seq	variants	1	most_common	10/10
 shape_kinds	variants	1	most_common	10/10
 shape_kinds_variant	10	dcSync podCreate rscSync
+required_exact	0/10
 
 # bs1 の関連付け

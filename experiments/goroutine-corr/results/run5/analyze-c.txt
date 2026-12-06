@@ -35,19 +35,21 @@ point	rscSyncGot	58
 point	wroteAt	92
 
 # 案C（UID、resourceVersion、キーと前後関係だけ）
-name	covered/6	foreign	steps	coalesce_inferred	coalesce_observed
-cs1	6	0	42	7	7
-cs2	6	0	39	7	6
-cs3	6	0	39	8	8
-cs4	6	0	39	9	6
-cs5	6	0	39	9	8
-cb3	6	0	39	8	7
-cb2	6	0	47	4	3
-cb1	6	0	45	5	2
-cb5	6	0	42	6	5
-cb4	6	0	45	5	2
-cco1	6	0	61	14	11
+name	covered/6	foreign	steps	coalesce_inferred	coalesce_observed	coalesce_counted
+cs1	6	0	42	7	7	7
+cs2	6	0	39	7	6	6
+cs3	6	0	39	8	8	8
+cs4	6	0	39	9	6	6
+cs5	6	0	39	9	8	8
+cb3	6	0	39	8	7	7
+cb2	6	0	47	4	3	3
+cb1	6	0	45	5	2	2
+cb5	6	0	42	6	5	5
+cb4	6	0	45	5	2	2
+cco1	6	0	61	14	11	11
 coalesce_disagree	9/11
+coalesce_disagree_counted	9/11
+observed_vs_counted	0/11
 handler_links	105
 handler_mismatch_order_only	3
 queue_links	198
@@ -56,19 +58,21 @@ rv_checked	60
 rv_backward	0
 
 # 案C（関数の呼び出しの中の goroutine の ID と、Add の分岐を加える）
-name	covered/6	foreign	steps	coalesce_inferred	coalesce_observed
-cs1	6	0	47	7	7
-cs2	6	0	41	6	6
-cs3	6	0	42	8	8
-cs4	6	0	39	6	6
-cs5	6	0	44	8	8
-cb3	6	0	41	7	7
-cb2	6	0	47	3	3
-cb1	6	0	47	2	2
-cb5	6	0	42	5	5
-cb4	6	0	47	2	2
-cco1	6	0	66	11	11
+name	covered/6	foreign	steps	coalesce_inferred	coalesce_observed	coalesce_counted
+cs1	6	0	47	7	7	7
+cs2	6	0	41	6	6	6
+cs3	6	0	42	8	8	8
+cs4	6	0	39	6	6	6
+cs5	6	0	44	8	8	8
+cb3	6	0	41	7	7	7
+cb2	6	0	47	3	3	3
+cb1	6	0	47	2	2	2
+cb5	6	0	42	5	5	5
+cb4	6	0	47	2	2	2
+cco1	6	0	66	11	11	11
 coalesce_disagree	0/11
+coalesce_disagree_counted	0/11
+observed_vs_counted	0/11
 handler_links	105
 handler_mismatch_order_only	3
 queue_links	198
@@ -86,10 +90,12 @@ shape_counts_variant	2	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=
 shape_counts_variant	2	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=5 dcSyncGot=5 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=2 rscSyncGot=2 wroteAt=5
 shape_counts_variant	1	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=4 dcSyncGot=4 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=2 rscSyncGot=2 wroteAt=5
 shape_counts_variant	1	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=5 dcSyncGot=5 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=3 rscSyncGot=3 wroteAt=6
-shape_links	variants	1	most_common	10/10
-shape_links_variant	10	dcAddDeployment>dcUpdateDeployment dcAddDeployment>qAdd dcAddReplicaSet>qAdd dcRSCreated>dcAddReplicaSet dcRSCreated>rscAddRS dcSync>dcSyncGot dcSyncGot>dcRSCreated dcUpdateDeployment>dcUpdateDeployment dcUpdateDeployment>qAdd qAdd>dcSync qAdd>rscSync rscAddPod>qAdd rscAddRS>qAdd rscSync>rscSyncGot rscSyncGot>podCreate rscSyncGot>wroteAt wroteAt>rscAddPod
+shape_norm	variants	1	most_common	10/10
+shape_norm_variant	10	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=+ dcSyncGot=+ dcUpdateDeployment=+ podCreate=3 qAdd=+ rscAddPod=3 rscAddRS=1 rscSync=+ rscSyncGot=+ wroteAt[pods]=3 wroteAt[replicasets]=+
+shape_norm_seq	variants	10	most_common	1/10
 shape_kinds	variants	1	most_common	10/10
 shape_kinds_variant	10	dcAddDeployment dcAddReplicaSet dcRSCreated dcSync dcSyncGot dcUpdateDeployment podCreate qAdd rscAddPod rscAddRS rscSync rscSyncGot wroteAt
+required_exact	10/10
 
 # cs1 の関連付け
 送信（kubectl の POST のレスポンス） -> 1 dcAddDeployment	UID と resourceVersion	eb540a18-17f8-4e69-a80b-5e2f423e0550 1057

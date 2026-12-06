@@ -262,7 +262,7 @@ func TestC_UnrelatedStepsAreExcluded(t *testing.T) {
 
 // 受入条件「名前だけを変えた Deployment を5回送信する」: 実機と同じく、Deployment controller の sync の回数を
 // 送信ごとに 4〜9 回で変えると、受入条件の定義（ステップの種類の並び）では同じ形にならない。
-// 関連付けの両端の種類の対の集合（繰り返しの sync を1つにまとめる定義の案）では同じ形になる。
+// 提案する定義（NormShape。sync の繰り返しと workqueue の中の処理だけを1回以上にまとめる）では同じ形になる。
 func TestC_FiveRenamedSendsWithVaryingSyncs(t *testing.T) {
 	var s stream
 	var sends [][]chunk
@@ -274,19 +274,136 @@ func TestC_FiveRenamedSendsWithVaryingSyncs(t *testing.T) {
 	}
 	s.interleave(sends...)
 	traces, _, _ := CorrelateC(s.evs, sent, chosen)
-	shapes, links := map[string]bool{}, map[string]bool{}
+	shapes, norms := map[string]bool{}, map[string]bool{}
 	for _, tr := range traces {
-		if tr.Covered != RequiredTotal || tr.Foreign != 0 {
-			t.Errorf("%s: covered=%d foreign=%d", tr.Sent.Name, tr.Covered, tr.Foreign)
+		if tr.Covered != RequiredTotal || tr.Foreign != 0 || !tr.RequiredExact {
+			t.Errorf("%s: covered=%d foreign=%d exact=%v", tr.Sent.Name, tr.Covered, tr.Foreign, tr.RequiredExact)
 		}
 		shapes[tr.Shape] = true
-		links[tr.LinkShape] = true
+		norms[tr.NormShape] = true
 	}
 	if len(shapes) != 5 {
 		t.Errorf("requirement shapes = %d kinds, want 5 (the number of syncs differs)", len(shapes))
 	}
-	if len(links) != 1 {
-		t.Errorf("link shapes = %d kinds, want 1: %v", len(links), links)
+	if len(norms) != 1 {
+		t.Errorf("norm shapes = %d kinds, want 1: %v", len(norms), norms)
+	}
+}
+
+// without は、chunk の列から drop に当たる記録を除く。
+func without(cs []chunk, drop func(op) bool) []chunk {
+	var out []chunk
+	for _, c := range cs {
+		var nc chunk
+		for _, o := range c {
+			if !drop(o) {
+				nc = append(nc, o)
+			}
+		}
+		if len(nc) > 0 {
+			out = append(out, nc)
+		}
+	}
+	return out
+}
+
+// 提案する定義は、欠けたトレースを見分ける。Pod の POST が1つ足りないトレースと、ReplicaSet の POST が
+// ないトレースは、欠けていないトレースと形が変わる。
+func TestC_NormShapeDetectsBrokenTraces(t *testing.T) {
+	spec := deploySpec{name: "s1", base: 100, rounds: 3}
+	full, sent := deployC(spec)
+	normOf := func(cs []chunk) Trace {
+		var s stream
+		s.interleave(cs)
+		traces, _, _ := CorrelateC(s.evs, []Sent{sent}, chosen)
+		return traces[0]
+	}
+	want := normOf(full)
+	if !want.RequiredExact {
+		t.Fatalf("full trace: required exact = false (%s)", want.NormShape)
+	}
+	thirdPod := int64(spec.base + 32) // deployC の3つ目の Pod の子 goroutine
+	cases := map[string][]chunk{
+		"Pod の POST が1つ足りない":    without(full, func(o op) bool { return o.gid == thirdPod }),
+		"ReplicaSet の POST がない": without(full, func(o op) bool { return o.point == "dcRSCreated" }),
+	}
+	for name, cs := range cases {
+		got := normOf(cs)
+		if got.NormShape == want.NormShape {
+			t.Errorf("%s: norm shape unchanged: %s", name, got.NormShape)
+		}
+		if got.RequiredExact {
+			t.Errorf("%s: required exact = true", name)
+		}
+	}
+}
+
+// RequiredExact は、ほかの送信のステップが混ざって要るステップが多すぎるトレースも見分ける。
+func TestRequiredExactCountsAllSteps(t *testing.T) {
+	kind := func(ev event.Event) string {
+		switch ev.Point {
+		case "recv":
+			return StepReceive
+		case "sync":
+			return StepSync
+		case "rs":
+			return StepRSPost
+		case "pod":
+			return StepPodPost
+		}
+		return ""
+	}
+	mk := func(pods ...string) Trace {
+		evs := map[int]event.Event{
+			1: {Seq: 1, Point: "recv", Vars: map[string]string{"key": "corr/s1"}},
+			2: {Seq: 2, Point: "sync", Vars: map[string]string{"key": "corr/s1"}},
+			3: {Seq: 3, Point: "rs", Vars: map[string]string{"key": "corr/s1"}},
+		}
+		tr := Trace{Sent: Sent{Name: "s1"}, Steps: []int{1, 2, 3}}
+		for i, owner := range pods {
+			evs[10+i] = event.Event{Seq: 10 + i, Point: "pod", Vars: map[string]string{"key": "corr/" + owner}}
+			tr.Steps = append(tr.Steps, 10+i)
+		}
+		finish(&tr, evs, kind)
+		return tr
+	}
+	if tr := mk("s1", "s1", "s1"); !tr.RequiredExact || tr.Covered != RequiredTotal {
+		t.Errorf("own steps only: exact=%v covered=%d", tr.RequiredExact, tr.Covered)
+	}
+	if tr := mk("s1", "s1", "s1", "s2"); tr.RequiredExact || tr.Covered != RequiredTotal || tr.Foreign != 1 {
+		t.Errorf("with a foreign Pod POST: exact=%v covered=%d foreign=%d", tr.RequiredExact, tr.Covered, tr.Foreign)
+	}
+}
+
+// coalesce の Counted は、Add と sync の入口の数だけから数え、関連付けの規則に依らない。前後関係だけの
+// 規則が誤った sync に結んだ場面では、推定（Inferred）と食い違う。
+func TestC_CountedCoalesceIsIndependentOfRule(t *testing.T) {
+	const k = "corr/s1"
+	mk := func() []event.Event {
+		evs := []event.Event{
+			{Point: "dcAddDeployment", GID: 1, Vars: objVars("d", "corr", "s1", "u", "1")},
+			{Point: "qAdd", GID: 2, Vars: item(k)}, // 先に積まれる、ほかのハンドラの Add
+			{Point: "qInsert", GID: 2, Vars: item(k)},
+			{Point: "qPushed", GID: 2, Vars: item(k)},
+			{Point: "qAdd", GID: 1, Vars: item(k)},                        // 対象の Add の入口
+			{Point: "dcSync", GID: 10, Vars: map[string]string{"key": k}}, // ロックを取る前に、先に積まれた分の sync が始まる
+			{Point: "qInsert", GID: 1, Vars: item(k)},                     // 処理中なので積まない
+			{Point: "qRequeue", GID: 10, Vars: item(k)},
+			{Point: "dcSync", GID: 10, Vars: map[string]string{"key": k}},
+		}
+		for i := range evs {
+			evs[i].Seq, evs[i].Stop = i+1, i+1
+		}
+		return evs
+	}
+	sent := []Sent{{Name: "s1", UID: "u", RV: "1"}}
+	_, coal, _ := CorrelateC(mk(), sent, COptions{})
+	if c := coal[0]; c.Counted != 0 || c.Observed != 0 || c.Inferred != 1 {
+		t.Errorf("order only: %+v, want counted 0 observed 0 inferred 1", c)
+	}
+	_, coal, _ = CorrelateC(mk(), sent, chosen)
+	if c := coal[0]; c.Counted != 0 || c.Inferred != 0 {
+		t.Errorf("chosen rule: %+v, want counted 0 inferred 0", c)
 	}
 }
 
@@ -302,8 +419,8 @@ func TestC_CoalescedEnqueuesAreDetected(t *testing.T) {
 	_, coal, _ := CorrelateC(s.evs, []Sent{senta, sentb}, chosen)
 	for i, sp := range []deploySpec{sa, sb} {
 		want := sp.mergedCount()
-		if coal[i].Inferred != want || coal[i].Observed != want {
-			t.Errorf("%s: coalesce = %+v, want inferred %d observed %d", sp.name, coal[i], want, want)
+		if coal[i].Inferred != want || coal[i].Observed != want || coal[i].Counted != want {
+			t.Errorf("%s: coalesce = %+v, want inferred, observed and counted %d", sp.name, coal[i], want)
 		}
 	}
 }

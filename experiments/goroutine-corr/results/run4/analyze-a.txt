@@ -48,10 +48,12 @@ shape_counts_variant	5	dcAddDeployment=1 dcEnqueue=1 dcSync=6 dcSyncEnd=6 podCre
 shape_counts_variant	2	dcAddDeployment=1 dcEnqueue=1 dcSync=5 dcSyncEnd=5 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
 shape_counts_variant	2	dcAddDeployment=1 dcEnqueue=1 dcSync=7 dcSyncEnd=7 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
 shape_counts_variant	1	dcAddDeployment=1 dcEnqueue=1 dcSync=6 dcSyncEnd=6 podCreate=3 restDo=10 rscSync=1 rscSyncEnd=1
-shape_links	variants	1	most_common	10/10
-shape_links_variant	10	dcAddDeployment>dcEnqueue dcSync>dcSyncEnd dcSync>restDo rscSync>podCreate rscSync>restDo rscSync>rscSyncEnd
+shape_norm	variants	1	most_common	10/10
+shape_norm_variant	10	dcAddDeployment=1 dcEnqueue=+ dcSync=+ dcSyncEnd=+ podCreate=3 restDo[POST pods]=3 restDo[POST replicasets]=1 restDo[PUT deployments/status]=+ restDo[PUT replicasets/status]=+ rscSync=+ rscSyncEnd=+
+shape_norm_seq	variants	7	most_common	4/10
 shape_kinds	variants	1	most_common	10/10
 shape_kinds_variant	10	dcAddDeployment dcEnqueue dcSync dcSyncEnd podCreate restDo rscSync rscSyncEnd
+required_exact	10/10
 
 # as1 の関連付け
 3 dcSync -> 14 dcSyncEnd	goroutine	2125
