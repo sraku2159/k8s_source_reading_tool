@@ -1,0 +1,55 @@
+# kaidoku-dev
+
+K8s解読室の執筆者が Kubernetes のソースコードを読むための道具です。ブラウザからクラスタを起動してデータを送り、コンポーネントをまたいだ処理を追いながら、同じ画面でソースコードを読みます。
+
+## 最初に読むもの
+
+- 要件、受入条件、実装方針: `docs/requirements.md`。作業を始める前に、担当する部分に関係する節を読む。ここに書いた機能を実装の対象にする。
+- 作業の回し方と並行作業の決まり: `docs/development/workflow.md`
+- レビューの流れ: `docs/development/review.md`
+- 設計の判断の記録: `docs/decisions/`。案の比較の記録: `docs/experiments/`
+
+## 作業の単位
+
+- 作業は GitHub の Issue 1つを単位にする。1つの Issue に1つのブランチ、1つの worktree、1つの PR を対応させる。
+- Issue を選んでから PR がマージされるまでの手順は `/cycle` スキルに従う。並行して進められる Issue をまとめて片付けるときは `/parallel` スキルに従う。
+- フェーズ1の区切りの受入条件は、要件の「マイルストーン」の順に確かめる。実装は interface と契約テストを境にして並行に進め、次の区切りの実装を先に始めてもよい（`docs/development/workflow.md`）。
+- 判断が分かれる設計は、`docs/decisions/` に案と理由を書き、Issue に `needs-decision` ラベルを付けて相談する。相談の答えを待つあいだは、ほかの `ready` の Issue を進める。
+- 試してみるまで分からない点は、案を複数試し、`docs/experiments/` に記録してから選ぶ。1つの案がうまくいかなくても残りの案を試す。
+- 要件と合わない実装が必要になったら、実装を進める前に `docs/requirements.md` の変更を PR で提案する。
+
+## 構造の決まり
+
+- 中心のパッケージ（ドメインとユースケース）が import するのは、標準ライブラリと中心のパッケージだけにする。Delve、eBPF、OrbStack、GitHub などの個々の実装は外側のパッケージに置き、中心のパッケージが定義した interface を満たす形にする。
+- 拡張点（要件の「実装方針」に挙げた拡張）ごとに、共通の契約テスト、偽の実装、依存の向きのテストの3つをそろえる。拡張点を新しく足すときも3つをそろえる。
+- 中心のパッケージの interface を変える PR と、個々の実装を足す PR は分ける。interface の PR を先にマージする。
+- 新しい実装は、実装のパッケージと登録の定義だけを足して組み込める形にする。
+- UI は1ページに1つの責務を持たせ、ルーティングはツリー構造にする。
+- Kubernetes のソースコードは手元のリポジトリの内容のまま使い、追跡はビルドしたバイナリに外から取り付ける。
+- UI と API は localhost だけで待ち受ける。認証情報は設定から渡し、リポジトリの外に置く。
+
+## 検証
+
+言語とツールを決めたら、この節に実際のコマンドを書き、同じコマンドを CI（`.github/workflows/ci.yml`）で動かす。PR を出す前にすべて実行し、出力を PR の「テスト」に貼る。
+
+- ビルド: 未定
+- フォーマットと lint: 未定
+- 型の検査: 未定
+- 単体テストと契約テスト: 未定
+- 依存の向きの検査: 未定
+- 受入テスト（区切りごと）: 未定
+
+## GitHub の操作
+
+- このリポジトリのセッションでは GitHub の GraphQL が使えない。`gh issue list` や `gh pr create` の代わりに、REST の `gh api repos/sraku2159/k8s_source_reading_tool/...` を使う。
+- PR は `gh api repos/sraku2159/k8s_source_reading_tool/pulls -f title=... -f head=... -f base=main -f body=...` で作る。本文は `.github/pull_request_template.md` の見出しをすべて埋める。
+
+## レビューへの対応
+
+- Claude のレビューの指摘は、直すか、理由を書いてスレッドを解決する。
+- 直したら PR に `/re-review` とコメントして再レビューを頼む。再レビューは最初のレビューを含めて3ラウンドまで。3ラウンドで収まらないときは、直し続けずにアプローチを見直し、Issue に `needs-decision` を付けて相談する。
+- 同じ種類の指摘が繰り返し出るときは、lint のルール、テスト、この CLAUDE.md、`REVIEW.md` のどれかに決まりを足して、元から防ぐ。
+
+## 人間の承認が要る変更
+
+`.github/`、`.claude/`、`CLAUDE.md`、`REVIEW.md`、`docs/requirements.md` の変更と、中心のパッケージの interface の変更は、人間が確認してからマージする（`.github/CODEOWNERS`）。

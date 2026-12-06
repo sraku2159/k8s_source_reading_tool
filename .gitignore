@@ -1,0 +1,10 @@
+# 個人の Claude Code の設定
+CLAUDE.local.md
+.claude/settings.local.json
+
+# 認証情報
+.env
+.env.*
+
+# 並行作業の worktree
+/wt/

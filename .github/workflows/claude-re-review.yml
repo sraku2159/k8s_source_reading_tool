@@ -1,0 +1,92 @@
+# PR に /re-review とコメントすると、前回のレビューから後の差分だけを再レビューする。
+# 最初のレビューを含めて3ラウンドまで。上限に達したら、アプローチの見直しを求めるコメントを出して止める。
+# issue_comment のワークフローは常にデフォルトブランチの定義で動くので、PR からこの決まりは変えられない。
+name: Claude Re-review
+
+on:
+  issue_comment:
+    types: [created]
+
+concurrency:
+  group: claude-review-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  re-review:
+    if: github.event.issue.pull_request && startsWith(github.event.comment.body, '/re-review')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.issue.number }}
+      REPO: ${{ github.repository }}
+      MAX_ROUNDS: 3
+    steps:
+      - name: ラウンドを数える
+        id: round
+        run: |
+          done_rounds=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '[.[] | select(.body | contains("<!-- claude-re-review -->"))] | length' \
+            | awk '{s+=$1} END {print s+0}')
+          # 最初の自動レビューを1ラウンド目として数える
+          round=$((done_rounds + 2))
+          echo "round=$round" >> "$GITHUB_OUTPUT"
+          if [ "$round" -gt "$MAX_ROUNDS" ]; then
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="再レビューは ${MAX_ROUNDS} ラウンドまでです。指摘を直し続けるのではなく、アプローチを見直してください。見直した案を Issue に書き、needs-decision を付けて相談してください。"
+            echo "over=true" >> "$GITHUB_OUTPUT"
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="<!-- claude-re-review -->
+          再レビュー（ラウンド ${round}/${MAX_ROUNDS}）を始めます。"
+            echo "over=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: PR の情報を取り出す
+        if: steps.round.outputs.over == 'false'
+        id: pr
+        run: |
+          echo "base=$(gh api "repos/$REPO/pulls/$PR" --jq .base.ref)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v6
+        if: steps.round.outputs.over == 'false'
+        with:
+          ref: refs/pull/${{ github.event.issue.number }}/head
+          fetch-depth: 0
+
+      - name: ベースブランチの REVIEW.md を取り出す
+        if: steps.round.outputs.over == 'false'
+        env:
+          BASE_REF: ${{ steps.pr.outputs.base }}
+        run: |
+          rules="$RUNNER_TEMP/review-rules.md"
+          printf '%s\n\n' '以下は、このリポジトリのレビューの指示（ベースブランチの REVIEW.md）です。指摘の選び方、重大度、報告の形はこれに従ってください。' > "$rules"
+          git fetch --depth=1 origin "$BASE_REF"
+          git show FETCH_HEAD:REVIEW.md >> "$rules" || echo 'REVIEW.md はまだありません。' >> "$rules"
+
+      - uses: anthropics/claude-code-action@v1
+        if: steps.round.outputs.over == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            これは ${{ github.repository }} の PR #${{ github.event.issue.number }} の再レビュー（ラウンド ${{ steps.round.outputs.round }}/3）です。
+
+            1. `gh api repos/${{ github.repository }}/pulls/${{ github.event.issue.number }}/comments` と
+               `gh api repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/comments` で、
+               これまでのレビューの指摘、作者の返答、各指摘の commit_id を読む。
+            2. これまでの指摘が付いた commit のうち最も新しいものから HEAD までの差分（`git diff <commit>..HEAD`）だけを見る。
+            3. これまでの指摘が直ったかを確かめる。直っていない指摘は、サマリーに「未解決」として並べる。
+            4. 新しい指摘は、手順 2 の差分の中からだけ探す。すでに出た指摘と、作者が意図的だと答えた指摘は繰り返さない。
+            5. 同じ種類の問題が複数の箇所にあるときは、種類として1つにまとめ、該当する箇所を並べる。
+            6. 新しい指摘はインラインコメントで投稿する。
+            7. 最後に `gh api -X POST repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/comments -f body=...` でサマリーを投稿する。
+               サマリーは指摘の件数から書き始め、指摘がなければ「指摘なし」と書く。
+          claude_args: |
+            --append-system-prompt-file ${{ runner.temp }}/review-rules.md
+            --max-turns 40
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Read,Grep,Glob,Bash(gh api:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"

@@ -1,0 +1,41 @@
+# PR 本文のテンプレートの見出しがすべて埋まっているかを確かめる。ブランチ保護で必須のチェックにする。
+name: PR Body
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  pr-body:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 見出しが埋まっているかを確かめる
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+
+          required = ["概要", "対応する受入条件", "テスト", "リスク", "取り消し方法"]
+          body = re.sub(r"<!--.*?-->", "", os.environ.get("BODY") or "", flags=re.S)
+
+          sections, current = {}, None
+          for line in body.splitlines():
+              m = re.match(r"^##\s+(.+?)\s*$", line)
+              if m:
+                  current = m.group(1)
+                  sections[current] = []
+              elif current is not None:
+                  sections[current].append(line)
+
+          missing = [h for h in required if not "".join(sections.get(h, [])).strip()]
+          if missing:
+              print("PR 本文で、次の見出しが無いか空です: " + "、".join(missing))
+              print(".github/pull_request_template.md の見出しをすべて埋めてください。")
+              sys.exit(1)
+          print("PR 本文の見出しはすべて埋まっています。")
+          PY
