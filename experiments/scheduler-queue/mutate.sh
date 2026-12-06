@@ -139,6 +139,12 @@ run "停止の番号の代わりに記録の順で並べる" "$S" \
 		return s.Event.Stop, true' \
   '	case s.Event != nil && byStop:
 		return s.Event.Seq, true'
+run "同じ停止の中を種類の名前の順に並べない" "$S" \
+  '		if a.name != b.name {
+			return a.name < b.name
+		}
+' \
+  ''
 run "2つの Pod を含む停止を数えない" "$S" \
   'if len(pods) >= 2 {' \
   'if len(pods) >= 3 {'

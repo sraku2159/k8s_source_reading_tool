@@ -66,6 +66,8 @@ tracepoint ごとの goroutine を起こした go 文と最初の関数:
 
 ### 関連付けに使わなかった観測での確認
 Pod ごとの試行と binding の POST を送った数が、ログ（名前でまとめたもの）と一致した Pod: 33/33
+
+### 参考の値（関連付けの確認ではない）
 binding cycle のステップの parentGoid が、その Pod をスケジューリングした goroutine の ID と一致: 132/132
 UID を使わずに数えた binding cycle の goroutine: 33、送信した Pod の binding の POST: 33
 再試行の Pod:

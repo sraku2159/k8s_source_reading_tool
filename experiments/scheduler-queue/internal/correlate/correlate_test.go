@@ -504,6 +504,38 @@ func TestCountsCompareEveryKind(t *testing.T) {
 	}
 }
 
+// 同じ停止の中は、Pod のトレースの並び（Pod の POST の順で決まる ts の順）ではなく、種類の名前の順に並べる。
+// ts の順だけを入れ替えても、停止の番号で並べ直した並びは同じになる。
+func TestSequenceByStopOrdersInsideOneStopByKind(t *testing.T) {
+	pods := deployment("bs6")
+	var r rec
+	stagePlanRecords(&r, pods, 100)
+	// pods[0] の runBindingCycle と pods[1] の scheduleOnePod を同じ回の停止にする。
+	var stop int
+	for i, ev := range r.evs {
+		if ev.Point == "runBindingCycle" && Fields(ev).UID == pods[0].UID {
+			stop = r.evs[i].Stop
+		}
+	}
+	for i, ev := range r.evs {
+		if ev.Point == "scheduleOnePod" && Fields(ev).UID == pods[1].UID {
+			r.evs[i].Stop = stop
+		}
+	}
+	ts := ByUID(pods, r.evs, bindings(pods)).Traces
+	reversed := slices.Clone(ts)
+	slices.Reverse(reversed)
+	a, b := SequenceByStop(ts), SequenceByStop(reversed)
+	if !slices.Equal(a, b) {
+		t.Errorf("sequence by stop depends on the order of the traces:\n%v\n%v", a, b)
+	}
+	// 同じ停止の2つは、種類の名前の順（runBindingCycle、scheduleOnePod）に並ぶ。
+	i := slices.Index(a, "kube-scheduler/runBindingCycle")
+	if i < 0 || i+1 >= len(a) || a[i+1] != "kube-scheduler/scheduleOnePod" {
+		t.Errorf("steps in one stop are not ordered by kind: %v", a)
+	}
+}
+
 // 同じ回の Delve の停止で観測した2つの Pod のステップは、tracer の記録の順でしか前後が決まらない。
 // 停止の番号で並べ、同じ停止の中を種類の名前で並べ直した並びでは、その揺れだけが違う送信は同じ形になる。
 // 停止をまたいだ順序が違えば、並べ直しても別の形になる。

@@ -255,7 +255,7 @@ scheduling cycle と binding cycle の各段階の関数に tracepoint を置く
 
 - 2回の実験の33個の Pod のすべてで、受信から binding の POST までが1本につながった（`results/run*/analyze-b.txt`）。Pod ごとの試行と binding の POST を送った数は、33/33 で kube-scheduler のログと一致した。名前が Pod と違うステップと、送信した Pod の UID を持たないイベントは、どちらも0だった（仕組みの上で0になる値）。
 - 根拠の値は、受信が「UID と resourceVersion」、ScheduleOne の goroutine の中（`scheduleOnePod`、`schedulingCycle`、`assume`）と binding cycle の goroutine への移り（`assume` → `runBindingCycle`）が「UID」、binding cycle の中（`runBindingCycle` → `bindingCycle` → `bind` → `DefaultBinder.Bind`）が「UID と goroutine」、binding の POST が「UID（Binding の metadata.uid）」だった。
-- binding cycle の goroutine は Pod ごとに別で（goroutine の ID は33種類）、どの Pod でも binding cycle のステップが1つの goroutine にそろった（33/33）。同時に送った15の Pod の binding cycle が並行に動いても、ほかの Pod のステップは混ざらなかった。binding cycle のステップの `runtime.curg.parentGoid` は、すべてその Pod をスケジューリングした ScheduleOne の goroutine の ID と一致した（各回 132/132。`results/run*/analyze-b.txt` の「関連付けに使わなかった観測での確認」）。ScheduleOne の goroutine は全 Pod で1つなので、この一致は Pod を区別しない。binding cycle の goroutine が ScheduleOne の goroutine から起きたことを示す。
+- binding cycle の goroutine は Pod ごとに別で（goroutine の ID は33種類）、どの Pod でも binding cycle のステップが1つの goroutine にそろった（33/33）。同時に送った15の Pod の binding cycle が並行に動いても、ほかの Pod のステップは混ざらなかった。binding cycle のステップの `runtime.curg.parentGoid` は、すべてその Pod をスケジューリングした ScheduleOne の goroutine の ID と一致した（各回 132/132。`results/run*/analyze-b.txt` の「参考の値（関連付けの確認ではない）」）。ScheduleOne の goroutine は全 Pod で1つなので、この一致は Pod を区別しない。binding cycle の goroutine が ScheduleOne の goroutine から起きたことを示す。
 - ScheduleOne の goroutine、informer のハンドラの goroutine は、どちらも全 Pod で1つだった（`analyze-b.txt` の「tracepoint ごとの goroutine の ID の種類」で `scheduleOnePod=1`、`recvPod=1`）。goroutine の ID では Pod を区別できず、UID が要る。
 - 名前だけを変えた5回の送信は、受入条件の定義では同じ形にならなかった（同じ形になった送信は最大で 1/5、1/5 / 1/5、1/5）。Pod ごとの並び（`Pod の POST > recvPod > scheduleOnePod > schedulingCycle > assume > runBindingCycle > bindingCycle > schedBind > binderBind > binding の POST`）は、2つ目以降の Pod でも1つ目と同じだった。OpportunisticBatching で `schedulePod` の中が変わっても、それより外側の関数の並びは変わらなかった。違ったのは、ある Pod の binding cycle と次の Pod の scheduling cycle の順序である（[名前だけを変えた送信の形](#名前だけを変えた送信の形)）。
 - 再試行では、`schedulingFailure` を挟んで `scheduleOnePod` が2〜3回並び、1本につながった。キューにいる間の更新は観測していないので、取り出しにまとまった更新の数は分からない（「取り出しごとの置き換わり=[0 0]」）。
@@ -352,7 +352,7 @@ scheduling cycle と binding cycle の各段階の関数に tracepoint を置く
 - 受入条件の定義: Deployment 1つのステップの種類（kube-apiserver か kube-scheduler かと、ステップの名前）を観測した順に並べ、並びが一致するかを比べる。tracepoint のステップは tracer の記録の順、ログのステップはログの行の順に並べる。監査ログのステップは、Delve とログの時刻と比べられない（tracer の時刻は停止を受け取った時刻で、案C の2回目の1つの Pod では、Pod の POST の応答の時刻が最初の tracepoint の時刻より後だった。`results/run2/audit-min.jsonl.gz` と `events-c.jsonl.gz` の時刻を比べた）ので、Pod の POST はその Pod の最初のステップの直前に、binding の POST はそれを送ったステップの直後に置いた。このため、Pod の POST どうしの順序の揺れはこの並びに入らない。Pod の番号（初めて現れた順）を付けて比べても、種類の数は変わらなかった。
 - Pod ごとの並びの組（参考）: Pod ごとの並びを3つ集め、Pod どうしの間の順序は比べない。この記録の前の版はこの定義で数えていた。
 - 提案の定義: Issue #3 が提案した定義（[#3 の提案](https://github.com/sraku2159/k8s_source_reading_tool/pull/40)、[Issue #3](https://github.com/sraku2159/k8s_source_reading_tool/issues/3)。要るステップの種類ごとの数で比べ、名前だけを変えた送信で数が揺れる処理だけを「1回以上」にまとめ、要るステップの数が送信で決まる数と一致するかを組み合わせる）を kube-scheduler に合わせたもの。kube-scheduler のステップはどれも1つの Pod のものなので、数は Deployment 全体ではなく Pod ごとに数え、3つの Pod の数え方の組を比べる。Pod ごとに数えるので、1つの Pod だけステップが欠けた送信も別の形になる。名前だけを変えた送信（順の5回と同時の5回）では、どの Pod でも、どの種類も数が変わらなかった（案A〜C の1つの Pod あたりの tracepoint の到達回数はすべての Pod で同じで、案D のメッセージごとの行の数もすべての送信で同じだった）。#3 の方針（名前だけを変えた送信で数が変わらない種類はまとめない）に従い、「1回以上」にまとめる種類は置かず、どの種類も数まで比べる。要るステップ（Pod の POST、受信、binding の POST を送ったステップ、binding の POST）は、それぞれ送信で決まる数（3）とちょうど一致するかを別に確かめる。
-- スケジューリングの再試行: 試行の回数は Node の状態と、キューに戻ってから取り出されるまでの時刻で変わるので、提案の定義では形の違いとして現れる。Node を cordon した再試行の送信では、3つの Pod の試行の回数が2〜3回と Pod ごとに違った（`results/run*/analyze-*.txt` の「再試行の Pod」）。名前だけを変えた送信どうしでは、再試行は起きなかった。
+- スケジューリングの再試行: 試行の回数は Node の状態と、キューに戻ってから取り出されるまでの時刻で変わるので、提案の定義では形の違いとして現れる。Node を cordon した再試行の送信では、3つの Pod の試行の回数が Pod ごとに違った回がある（3回、2回、2回。1回目の案A だけは3つとも2回だった。`results/run*/analyze-*.txt` の「再試行の Pod」と、案D は `results/run*/schedlog-pods.tsv` の「Attempting to schedule pod」の行）。名前だけを変えた送信どうしでは、再試行は起きなかった。
 
 結果は次のとおり（同じ形になった送信の数の最大。`results/run*/analyze-*.txt` の「Deployment ごとのトレースの形」）。どの案でも、2回の実験の22の送信（順、同時、再試行）のすべてでトレースがそろい、要るステップの数が送信で決まる数と一致した。
 
@@ -368,7 +368,7 @@ scheduling cycle と binding cycle の各段階の関数に tracepoint を置く
 
 このため、受入条件の今の定義では、どの案も「名前だけを変えた Deployment を5回送信する」の行を満たさない。Issue #3 も Deployment と ReplicaSet の controller で同じ結論になり、定義の変更を提案している。この記録でも、提案の定義（Pod ごとに数える変更を加えたもの）で、案A〜D のすべてが 5/5 になった。提案の定義と Pod ごとの並びの組の両方で 5/5 になったのは案A〜C で、案D はログの行の順が Pod ごとに入れ替わるので、Pod ごとの並びの組ではそろわなかった。要件の変更はこの実験では行わず、別の Issue で判断する。
 
-単体テストでは、受入条件の定義が、Pod どうしの順序だけが違う送信を別の形にし（`TestFiveSendsWithOneDifferentOrder`）、提案の定義が、再試行の回数が違う送信と binderBind の数が違う送信を別の形にする（`TestCountsCompareEveryKind`）こと、停止の番号で並べ直した並びが、同じ停止の中の順序だけが違う送信を同じ形に、停止をまたいだ順序が違う送信を別の形にする（`TestSequenceByStopIgnoresOrderInsideOneStop`）ことを確かめた。Pod のトレースが足りない送信、受信の tracepoint がない送信、tracepoint のイベントがない送信は、どの定義でも、そろった送信と別の形になる（`TestMissingTraceMakesAnotherShape`）。
+単体テストでは、受入条件の定義が、Pod どうしの順序だけが違う送信を別の形にし（`TestFiveSendsWithOneDifferentOrder`）、提案の定義が、再試行の回数が違う送信と binderBind の数が違う送信を別の形にする（`TestCountsCompareEveryKind`）こと、停止の番号で並べ直した並びが、同じ停止の中の順序だけが違う送信を同じ形に、停止をまたいだ順序が違う送信を別の形にする（`TestSequenceByStopIgnoresOrderInsideOneStop`）こと、同じ停止の中を Pod のトレースの並びではなく種類の名前の順に並べる（`TestSequenceByStopOrdersInsideOneStopByKind`）ことを確かめた。Pod のトレースが足りない送信、受信の tracepoint がない送信、tracepoint のイベントがない送信は、どの定義でも、そろった送信と別の形になる（`TestMissingTraceMakesAnotherShape`）。
 
 ## 関連付けに使わなかった観測での確認
 
@@ -384,9 +384,9 @@ scheduling cycle と binding cycle の各段階の関数に tracepoint を置く
 | Pod ごとのスケジューリングの試行（`scheduleOnePod`、なければ `qPop`）と binding の POST を送った数（`binderBind`）が、kube-scheduler のログの名前でまとめた「Attempting to schedule pod」「Attempting to bind pod to node」の行の数と一致した Pod | 33/33 / 33/33 | 33/33 / 33/33 | 33/33 / 33/33 |
 | binding cycle のステップが1つの goroutine にそろった Pod（goroutine の ID は関連付けに使ったが、Pod のまとめには使っていない。ほかの Pod の binding cycle のステップが入れば、その Pod の goroutine が2つになる） | 33/33 / 33/33 | 33/33 / 33/33 | 33/33 / 33/33 |
 
-ログとの比べは、UID でまとめた tracepoint の数と、名前でまとめたログの行の数を比べる。UID の読み違いでステップがほかの Pod に入れば、両方の Pod で数が食い違う。再試行の Pod は試行の回数が Pod ごとに違う（2〜3回）ので、この比べで見分けられる。ただし、同じ数のステップが2つの Pod の間で入れ替わった場合は見つけられない。単体テストでは、ステップがほかの Pod に入ると両方の Pod で数が食い違うこと（`TestCompareWithLogFindsStepsOnAnotherPod`）を確かめた。
+ログとの比べは、UID でまとめた tracepoint の数と、名前でまとめたログの行の数を比べる。UID の読み違いでステップがほかの Pod に入れば、両方の Pod で数が食い違う。再試行の Pod は試行の回数が Pod ごとに違う回がある（3回、2回、2回）ので、その回では、試行のステップがほかの Pod に入ったことをこの比べで見分けられる。1回目の案A は3つの Pod がどれも2回だったので、この比べでは見分けられない。ただし、同じ数のステップが2つの Pod の間で入れ替わった場合は見つけられない。単体テストでは、ステップがほかの Pod に入ると両方の Pod で数が食い違うこと（`TestCompareWithLogFindsStepsOnAnotherPod`）を確かめた。
 
-次の2つは、関連付けの誤りを見つけられないので、関連付けの確認ではない参考の値として書く。
+次の2つは、関連付けの誤りを見つけられないので、関連付けの確認ではない参考の値として書く（`results/run*/analyze-{a,b,c}.txt` の「参考の値（関連付けの確認ではない）」）。
 
 - UID を使わずに数えた binding cycle の goroutine（最初の関数が `runBindingCycle`）の数と、送信した Pod の binding の POST の数: 案A〜C のすべてで 33、33 / 33、33。binding cycle が Pod ごとに1つの goroutine で動いたことを示すが、どのステップをどの Pod に結んだかには関わらない。
 - binding cycle のステップの `parentGoid` が、その Pod をスケジューリングした goroutine の ID と一致した数: 案A 66/66 / 66/66、案B と案C 132/132 / 132/132。ScheduleOne の goroutine は全 Pod で1つなので、ステップをほかの Pod に結んでも一致する。binding cycle の goroutine が ScheduleOne の goroutine から起きたことを示す。

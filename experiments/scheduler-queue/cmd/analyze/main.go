@@ -246,6 +246,9 @@ func independent(evs []event.Event, ts []correlate.Trace, lines []schedlog.Line,
 		fmt.Printf("（食い違い: %s）", strings.Join(c.Mismatched, " "))
 	}
 	fmt.Println()
+	// 次の2つは、ステップをほかの Pod に結んでも変わらないので、関連付けの確認ではない。
+	fmt.Println()
+	fmt.Println("### 参考の値（関連付けの確認ではない）")
 	m, n := correlate.ParentCheck(ts)
 	fmt.Printf("binding cycle のステップの parentGoid が、その Pod をスケジューリングした goroutine の ID と一致: %d/%d\n", m, n)
 	fmt.Printf("UID を使わずに数えた binding cycle の goroutine: %d、送信した Pod の binding の POST: %d\n",
