@@ -61,9 +61,10 @@ type Cluster struct {
 	// settings は、コンポーネントごとに最後にビルドに使った設定値。ないものはデフォルトの設定にする。
 	settings map[domain.ComponentName]domain.Settings
 
-	// view は Sources が返すもので、操作の途中でも待たずに読めるよう、viewMu で守る。
+	// view は Sources が返すもの（コンポーネントごとに、最後に成功したビルドのソース）。起動の順に並べる。
+	// 操作の途中でも待たずに読めるよう、viewMu で守る。
 	viewMu sync.Mutex
-	view   []domain.PreparedSource
+	view   []ComponentSource
 }
 
 // NewCluster は Cluster を返す。入力に欠けがあれば error を返す。
@@ -155,7 +156,11 @@ func (c *Cluster) Start(ctx context.Context, pins map[domain.SourceName]domain.S
 		}
 	}
 	c.built = prepared
-	c.setView(list)
+	view := make([]ComponentSource, 0, len(order))
+	for _, name := range order {
+		view = append(view, ComponentSource{Component: name, Source: prepared[defs[name].Source]})
+	}
+	c.setView(view)
 	if err := c.stopAll(ctx, order); err != nil {
 		return nil, err
 	}
@@ -167,22 +172,57 @@ func (c *Cluster) Start(ctx context.Context, pins map[domain.SourceName]domain.S
 			return nil, err
 		}
 	}
-	return list, nil
+	return clonePrepared(list), nil
 }
 
-// Sources は、最後にすべてのコンポーネントのビルドに成功した Start（と、そのあとの Rebuild）で用意したソースを、
-// 定義の依存の順に返す。使っている参照先と、その根拠を UI に示すのに使う。まだ用意していなければ空を返す。
-// 操作の途中でも待たずに答える。
-func (c *Cluster) Sources() []domain.PreparedSource {
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	return slices.Clone(c.view)
+// ComponentSource は、コンポーネントと、その最後に成功したビルドのソース（Cluster.Sources の1行）。
+type ComponentSource struct {
+	Component domain.ComponentName
+	Source    domain.PreparedSource
 }
 
-func (c *Cluster) setView(list []domain.PreparedSource) {
+// Sources は、コンポーネントごとに、最後に成功したビルドのソース（使っている参照先と、その根拠）を起動の順に返す
+// （要件の「各コンポーネントについて、使っている参照先と、その参照先を選んだ根拠を UI で確認できます」）。
+// すべてのコンポーネントのビルドに成功した Start で全体を置き換え、そのあとの Rebuild はビルドに成功したときに
+// そのコンポーネントの行だけを置き換える。まだ Start が成功していなければ空を返す。操作の途中でも待たずに答える。
+func (c *Cluster) Sources() []ComponentSource {
 	c.viewMu.Lock()
 	defer c.viewMu.Unlock()
-	c.view = slices.Clone(list)
+	out := make([]ComponentSource, len(c.view))
+	for i, v := range c.view {
+		out[i] = ComponentSource{Component: v.Component, Source: clonePrepared([]domain.PreparedSource{v.Source})[0]}
+	}
+	return out
+}
+
+func (c *Cluster) setView(view []ComponentSource) {
+	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
+	c.view = view
+}
+
+// setComponentView は、Sources が返すもののうち、name の行を ps にする。
+func (c *Cluster) setComponentView(name domain.ComponentName, ps domain.PreparedSource) {
+	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
+	for i := range c.view {
+		if c.view[i].Component == name {
+			c.view[i].Source = ps
+		}
+	}
+}
+
+// clonePrepared は、list を、指す先の DependencyEvidence まで写して返す。返したものを呼び出し側が書き換えても、
+// Cluster が持つものは変わらない。
+func clonePrepared(list []domain.PreparedSource) []domain.PreparedSource {
+	out := slices.Clone(list)
+	for i := range out {
+		if d := out[i].Dependency; d != nil {
+			copied := *d
+			out[i].Dependency = &copied
+		}
+	}
+	return out
 }
 
 // definitions は、起動の順、名前ごとのコンポーネントの定義、ソースの定義を返す。定義が組み込める形でなければ
@@ -253,46 +293,56 @@ func (c *Cluster) prepareSource(ctx context.Context, def domain.SourceDefinition
 		return domain.PreparedSource{}, fmt.Errorf("source %q has no reference: specify one: %w", def.Name, domain.ErrInvalidArgument)
 	}
 
-	var evidence *domain.DependencyEvidence
-	if f := def.Follow; f != nil {
+	var followed *domain.DependencyEvidence
+	if f := def.Follow; f != nil && rule == domain.SourceFollowed {
 		from := prepared[f.From]
-		evidence = &domain.DependencyEvidence{From: f.From, FromCommit: from.Build.Resolved.Commit}
-		read := func() error {
+		followed = &domain.DependencyEvidence{From: f.From, FromCommit: from.Build.Resolved.Commit}
+		target := fmt.Sprintf("%s: %s of %s", def.Name, f.Name, f.From)
+		if err := c.step(ctx, StepReadDependency, target, func() error {
 			v, err := c.readDependency(ctx, *f, from.Build.Dir)
-			evidence.Version, evidence.Expected = v, f.Spec(v.Version)
-			return err
-		}
-		if rule == domain.SourceFollowed {
-			target := fmt.Sprintf("%s: %s of %s", def.Name, f.Name, f.From)
-			if err := c.step(ctx, StepReadDependency, target, read); err != nil {
-				return domain.PreparedSource{}, err
+			if err != nil {
+				return err
 			}
-			spec = evidence.Expected
-		} else if err := read(); err != nil {
-			// 指定したソースでは、依存の情報は比べるためだけに読むので、読めなくても続ける。
-			evidence.CheckError = err.Error()
+			followed.Version, followed.Expected = v, f.Spec(v.Version)
+			return nil
+		}); err != nil {
+			return domain.PreparedSource{}, err
 		}
+		spec = followed.Expected
 	}
 
 	src, err := c.prepare(ctx, def.Name, spec)
 	if err != nil {
 		return domain.PreparedSource{}, err
 	}
-	if evidence != nil {
-		switch {
-		case rule == domain.SourceFollowed:
-			evidence.ExpectedCommit = src.Resolved.Commit
-		case evidence.CheckError == "":
-			expected, err := c.source.Resolve(ctx, evidence.Expected)
-			if err != nil {
-				evidence.CheckError = fmt.Sprintf("resolve %s: %v", describeSpec(evidence.Expected), err)
-				break
-			}
-			evidence.ExpectedCommit = expected.Commit
-			evidence.Differs = expected.Commit != src.Resolved.Commit
-		}
+	ps := domain.PreparedSource{Name: def.Name, Rule: rule, Build: src, Dependency: followed}
+	if followed != nil {
+		followed.ExpectedCommit = src.Resolved.Commit
+	} else if f := def.Follow; f != nil {
+		ps.Dependency = c.compareWithDependency(ctx, *f, prepared[f.From], src)
 	}
-	return domain.PreparedSource{Name: def.Name, Rule: rule, Build: src, Dependency: evidence}, nil
+	return ps, nil
+}
+
+// compareWithDependency は、指定した参照先でビルドするソース src を、依存の規則 f に従ったときの参照先と比べる。
+// 依存の情報は比べるためだけに読むので、読めなかったときや、従ったときの参照先を解決できなかったときも、
+// 失敗にはせず、理由を CheckError に書いて返す。そのとき Differs は false にする。
+func (c *Cluster) compareWithDependency(ctx context.Context, f domain.DependencyRule, from domain.PreparedSource, src domain.BuildSource) *domain.DependencyEvidence {
+	e := &domain.DependencyEvidence{From: f.From, FromCommit: from.Build.Resolved.Commit}
+	v, err := c.readDependency(ctx, f, from.Build.Dir)
+	if err != nil {
+		e.CheckError = err.Error()
+		return e
+	}
+	e.Version, e.Expected = v, f.Spec(v.Version)
+	expected, err := c.source.Resolve(ctx, e.Expected)
+	if err != nil {
+		e.CheckError = fmt.Sprintf("resolve %s: %v", describeSpec(e.Expected), err)
+		return e
+	}
+	e.ExpectedCommit = expected.Commit
+	e.Differs = expected.Commit != src.Resolved.Commit
+	return e
 }
 
 // readDependency は、依存元のソースコード dir から、規則 f の名前の版を読む。
@@ -391,15 +441,16 @@ func (c *Cluster) plan(def domain.ComponentDefinition, src domain.BuildSource) (
 	return b.Plan(src, def.BuildTarget)
 }
 
-// buildOrReuse は、def を src からビルドする。前に成功したビルドと同じ計画で、そのビルドがまだ最後のビルドなら、
-// ビルドを省いて前のビルドの結果を使う。
+// buildOrReuse は、def を src からビルドする。前に成功したビルドと同じ計画で、そのビルドがまだ最後のビルドで、
+// 計画のバイナリが残っていれば、ビルドを省いて前のビルドの結果を使う。SourceRepository.Fetch は、取り出し済みの
+// ディレクトリの生成物を残すとは限らない（port の doc）ので、バイナリがなければビルドし直す。
 func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefinition, src domain.BuildSource, settings domain.Settings) error {
 	name := def.Name
 	plan, err := c.plan(def, src)
 	if err != nil {
 		return c.step(ctx, StepBuild, string(name), func() error { return err })
 	}
-	if prev, ok := c.plans[name]; ok && prev.SameBuild(plan) {
+	if prev, ok := c.plans[name]; ok && prev.SameBuild(plan) && isFile(plan.Binary) {
 		last, err := c.supervisor.LastBuild(ctx, name)
 		if err != nil {
 			return fmt.Errorf("last build of %s: %w", name, err)
@@ -409,6 +460,12 @@ func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefiniti
 		}
 	}
 	return c.build(ctx, name, plan, settings)
+}
+
+// isFile は、path に通常のファイルがあるかを返す。
+func isFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // build は計画どおりにビルドし、成功したら計画を覚える。
@@ -424,10 +481,11 @@ func (c *Cluster) build(ctx context.Context, name domain.ComponentName, plan dom
 
 // Rebuild は、1つのコンポーネントだけを settings でビルドし直して再起動する。ほかのコンポーネントには触らない。
 // ソースコードは、最後に Start で用意した、そのコンポーネントのソースのもの。作業ツリーなら、解決し直して
-// 今の作業ツリーの中身でビルドする（手元の変更を取り込む）。それ以外は、Start で取り出したコミットのまま。
+// 今の作業ツリーの中身でビルドする（手元の変更を取り込む）。そのとき、定義に依存の規則があれば、依存の情報との
+// 比較もやり直す。それ以外は、Start で取り出したコミットのまま。
 // settings は、以降の Start でもこのコンポーネントに使う。まだ Start でビルドしていなければ domain.ErrNotReady、
 // 知らない名前には domain.ErrNotFound を返す。ビルドに失敗したら再起動せず（前のプロセスは動き続ける）、
-// settings も覚えない。
+// settings も、解決し直したソースも覚えない（Sources も前のまま）。
 func (c *Cluster) Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error) {
 	unlock, err := c.lock(ctx)
 	if err != nil {
@@ -447,11 +505,9 @@ func (c *Cluster) Rebuild(ctx context.Context, name domain.ComponentName, settin
 		return domain.Process{}, fmt.Errorf("rebuild %s: source %q was not prepared by the last start: %w", name, def.Source, domain.ErrNotReady)
 	}
 	if ps.Build.Resolved.WorkTree != "" {
-		if ps.Build, err = c.prepare(ctx, def.Source, ps.Build.Resolved.Spec); err != nil {
+		if ps, err = c.reprepare(ctx, ps); err != nil {
 			return domain.Process{}, err
 		}
-		c.built[def.Source] = ps
-		c.replaceView(ps)
 	}
 	plan, err := c.plan(def, ps.Build)
 	if err != nil {
@@ -460,6 +516,8 @@ func (c *Cluster) Rebuild(ctx context.Context, name domain.ComponentName, settin
 	if err := c.build(ctx, name, plan, settings); err != nil {
 		return domain.Process{}, err
 	}
+	c.built[def.Source] = ps
+	c.setComponentView(name, ps)
 	c.settings[name] = cloneSettings(settings)
 	var p domain.Process
 	err = c.step(ctx, StepStart, string(name), func() error {
@@ -470,15 +528,24 @@ func (c *Cluster) Rebuild(ctx context.Context, name domain.ComponentName, settin
 	return p, err
 }
 
-// replaceView は、Sources が返すもののうち、ps と同じ名前のものを置き換える。
-func (c *Cluster) replaceView(ps domain.PreparedSource) {
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	for i := range c.view {
-		if c.view[i].Name == ps.Name {
-			c.view[i] = ps
+// reprepare は、作業ツリーのソース ps を解決し直し、定義に依存の規則があれば、依存元（最後に Start で用意したもの）の
+// 依存の情報と比べ直したものを返す。作業ツリーは「指定」でしか使わないので、依存に従って決め直すことはない。
+func (c *Cluster) reprepare(ctx context.Context, ps domain.PreparedSource) (domain.PreparedSource, error) {
+	src, err := c.prepare(ctx, ps.Name, ps.Build.Resolved.Spec)
+	if err != nil {
+		return domain.PreparedSource{}, err
+	}
+	out := domain.PreparedSource{Name: ps.Name, Rule: ps.Rule, Build: src}
+	sources, err := c.catalog.Sources(ctx)
+	if err != nil {
+		return domain.PreparedSource{}, fmt.Errorf("list sources: %w", err)
+	}
+	for _, def := range sources {
+		if def.Name == ps.Name && def.Follow != nil {
+			out.Dependency = c.compareWithDependency(ctx, *def.Follow, c.built[def.Follow.From], src)
 		}
 	}
+	return out, nil
 }
 
 // Stop は、すべてのコンポーネントを、依存する側から順に止める。ビルドの結果と設定値は残す。

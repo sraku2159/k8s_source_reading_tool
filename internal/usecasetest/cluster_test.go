@@ -422,6 +422,16 @@ func TestRebuildBuildsLocalEdits(t *testing.T) {
 	if n := h.observed.buildCount(etcd); n != 1 {
 		t.Errorf("etcd was built %d times, want once", n)
 	}
+	// Sources は、ビルドし直したコンポーネントの行だけを、手元の変更を含む状態にする。同じソースを使う
+	// ほかのコンポーネントは、まだ変更の前のビルドで動いている。
+	for _, n := range names() {
+		if n == etcd {
+			continue
+		}
+		if got := h.view(n).Build.Resolved.Dirty; got != (n == kcm) {
+			t.Errorf("Sources row %q is dirty = %v, want %v", n, got, n == kcm)
+		}
+	}
 	h.expectAll(ctx, domain.StateRunning)
 }
 

@@ -59,9 +59,33 @@ func TestStartBuildsEtcdFromKubernetesDependency(t *testing.T) {
 	if got.Build.Resolved.Spec != want.Expected {
 		t.Errorf("etcd was resolved from %+v, want %+v", got.Build.Resolved.Spec, want.Expected)
 	}
-	// UI は、操作を待たずに同じものを読める。
-	if view := h.cluster.Sources(); len(view) != 2 || *h.source(view, catalogfake.SourceEtcd).Dependency != *want {
-		t.Errorf("Sources = %+v, want the sources returned by Start", view)
+	// UI は、操作を待たずに同じものを、コンポーネントごとに起動の順で読める。
+	view := h.cluster.Sources()
+	var components []domain.ComponentName
+	for _, v := range view {
+		components = append(components, v.Component)
+		wantSource := catalogfake.SourceKubernetes
+		if v.Component == etcd {
+			wantSource = catalogfake.SourceEtcd
+		}
+		if v.Source.Name != wantSource {
+			t.Errorf("Sources row %q uses source %q, want %q", v.Component, v.Source.Name, wantSource)
+		}
+	}
+	if !slices.Equal(components, names()) {
+		t.Errorf("Sources rows = %v, want %v", components, names())
+	}
+	if d := h.view(etcd).Dependency; d == nil || *d != *want {
+		t.Errorf("Sources returned etcd evidence %+v, want %+v", d, want)
+	}
+	// 返したものを書き換えても、Cluster が持つものは変わらない。
+	for i := range view {
+		if d := view[i].Source.Dependency; d != nil {
+			d.Differs = true
+		}
+	}
+	if h.view(etcd).Dependency.Differs {
+		t.Error("changing the result of Sources changed the cluster's view")
 	}
 	var read []usecase.ProgressEvent
 	for _, e := range h.progress() {
@@ -233,9 +257,70 @@ func TestRebuildBuildsLocalEtcdEdits(t *testing.T) {
 		t.Errorf("etcd was built from %+v, want the dirty working tree %q", built, h.etcdWorkTree)
 	}
 	// UI に示すソースも、ビルドし直した作業ツリーの状態になる。依存の情報（v1.37.0 の 3.6.9）とは同じコミット。
-	got := h.source(h.cluster.Sources(), catalogfake.SourceEtcd)
-	if !got.Build.Resolved.Dirty || got.Dependency == nil || got.Dependency.Differs {
+	got := h.view(etcd)
+	if !got.Build.Resolved.Dirty || got.Dependency == nil || got.Dependency.Differs || got.Dependency.CheckError != "" {
 		t.Errorf("Sources returned etcd %+v with evidence %+v, want the dirty working tree at the same commit as 3.6.9", got, got.Dependency)
+	}
+	h.expectAll(ctx, domain.StateRunning)
+}
+
+// TestRebuildComparesTheWorkingTreeAgain は、作業ツリーの etcd を、依存の情報と違う版に切り替えてからビルドし直すと、
+// Sources の比較もやり直すことを確かめる。ビルドに失敗したら、Sources は前のビルドのまま変えない。
+func TestRebuildComparesTheWorkingTreeAgain(t *testing.T) {
+	h := newHarness(t, failBuildOf(etcd, commitEtcd368))
+	ctx := testContext(t)
+	etcdSpec := domain.SourceSpec{Location: h.etcdWorkTree, WorkingTree: true}
+	if _, err := h.cluster.Start(ctx, pins(domain.SourceSpec{Location: upstream, Ref: "v1.37.0"}, etcdSpec)); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if d := h.view(etcd).Dependency; d == nil || d.Differs {
+		t.Fatalf("etcd evidence after Start = %+v, want no difference from 3.6.9", d)
+	}
+
+	h.checkoutEtcd("v3.7.0")
+	if _, err := h.cluster.Rebuild(ctx, etcd, domain.Settings{}); err != nil {
+		t.Fatalf("Rebuild etcd at v3.7.0: %v", err)
+	}
+	got := h.view(etcd)
+	if got.Build.Resolved.Commit != commitEtcd370 || got.Dependency == nil || !got.Dependency.Differs ||
+		got.Dependency.ExpectedCommit != commitEtcd369 || got.Dependency.FromCommit != commit137 {
+		t.Errorf("etcd after Rebuild = %+v with evidence %+v, want %s differing from 3.6.9 (%s)", got.Build.Resolved, got.Dependency, commitEtcd370, commitEtcd369)
+	}
+
+	// v3.6.8 からのビルドは失敗させる。Sources は v3.7.0 のまま。
+	h.checkoutEtcd("v3.6.8")
+	if _, err := h.cluster.Rebuild(ctx, etcd, domain.Settings{}); err == nil {
+		t.Fatal("Rebuild etcd at v3.6.8 succeeded, want the build to fail")
+	}
+	if got := h.view(etcd); got.Build.Resolved.Commit != commitEtcd370 || got.Dependency == nil || !got.Dependency.Differs {
+		t.Errorf("etcd after a failed Rebuild = %+v with evidence %+v, want the v3.7.0 build kept", got.Build.Resolved, got.Dependency)
+	}
+	if got := h.view(kcm); got.Name != catalogfake.SourceKubernetes || got.Build.Resolved.Commit != commit137 {
+		t.Errorf("%q after rebuilding etcd = %+v, want kubernetes at %s", kcm, got.Build.Resolved, commit137)
+	}
+}
+
+// TestStartRebuildsWhenTheBinaryIsGone は、前と同じ計画でも、計画のバイナリが残っていなければビルドし直すことを確かめる。
+// ソースの取り出しが、取り出し済みのディレクトリの生成物を消しても、起動できる。
+func TestStartRebuildsWhenTheBinaryIsGone(t *testing.T) {
+	h := newHarness(t)
+	ctx := testContext(t)
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}); err != nil {
+		t.Fatalf("Start v1.36.0: %v", err)
+	}
+	plans := h.observed.planList(etcd)
+	if len(plans) != 1 {
+		t.Fatalf("etcd plans = %+v, want one", plans)
+	}
+	if err := os.Remove(plans[0].Binary); err != nil {
+		t.Fatalf("remove the etcd binary: %v", err)
+	}
+	// フォークも etcd 3.6.8 を指すので、計画は同じ。
+	if _, err := h.start(ctx, domain.SourceSpec{Location: fork, Ref: "my-branch"}); err != nil {
+		t.Fatalf("Start the fork: %v", err)
+	}
+	if n := h.observed.buildCount(etcd); n != 2 {
+		t.Errorf("etcd was built %d times, want twice: the binary was gone", n)
 	}
 	h.expectAll(ctx, domain.StateRunning)
 }

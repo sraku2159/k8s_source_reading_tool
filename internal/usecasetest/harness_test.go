@@ -187,7 +187,21 @@ func (s *observedSupervisor) Build(ctx context.Context, name domain.ComponentNam
 	s.seen[name] = append(s.seen[name], string(content))
 	s.plans[name] = append(s.plans[name], plan)
 	s.mu.Unlock()
-	return s.Supervisor.Build(ctx, name, plan, settings)
+	if err := s.Supervisor.Build(ctx, name, plan, settings); err != nil {
+		return err
+	}
+	// 本物の実装と同じく、ビルドに成功したら計画のバイナリを置く（Cluster は、残っていればビルドを省く）。
+	if err := os.MkdirAll(filepath.Dir(plan.Binary), 0o755); err != nil {
+		return fmt.Errorf("observed supervisor: %w", err)
+	}
+	return os.WriteFile(plan.Binary, []byte("binary of "+name), 0o755)
+}
+
+// planList は、name のビルドに渡った計画を、渡った順に返す。
+func (s *observedSupervisor) planList(name domain.ComponentName) []domain.BuildPlan {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]domain.BuildPlan(nil), s.plans[name]...)
 }
 
 // buildCount は、name のビルドが Supervisor に渡った回数を返す。
@@ -213,6 +227,15 @@ type harness struct {
 	workTree   string
 	// etcdWorkTree は、etcd のリポジトリの手元の作業ツリー（v3.6.9）。
 	etcdWorkTree string
+	repos        repositories
+}
+
+// checkoutEtcd は、etcd の手元の作業ツリーを ref に切り替える。
+func (h *harness) checkoutEtcd(ref string) {
+	h.t.Helper()
+	if err := h.repos[etcdRepo].(*repositoryfake.Repository).CheckoutWorkTree(h.etcdWorkTree, ref); err != nil {
+		h.t.Fatalf("checkout etcd %s: %v", ref, err)
+	}
 }
 
 type setup struct {
@@ -274,8 +297,9 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		etcdWorkTree: t.TempDir(),
 	}
 	h.observed = &observedSupervisor{Supervisor: h.supervisor, seen: map[domain.ComponentName][]string{}, plans: map[domain.ComponentName][]domain.BuildPlan{}}
+	h.repos = newRepositories(t, h.workTree, h.etcdWorkTree)
 	h.cluster, err = usecase.NewCluster(usecase.ClusterConfig{
-		Source:            newRepositories(t, h.workTree, h.etcdWorkTree),
+		Source:            h.repos,
 		Catalog:           catalog,
 		Supervisor:        h.observed,
 		Events:            h.events,
@@ -308,6 +332,19 @@ func (h *harness) source(sources []domain.PreparedSource, name domain.SourceName
 		}
 	}
 	h.t.Fatalf("source %q was not prepared: %+v", name, sources)
+	return domain.PreparedSource{}
+}
+
+// view は、Cluster.Sources から、コンポーネント name の行のソースを返す。なければテストを止める。
+func (h *harness) view(name domain.ComponentName) domain.PreparedSource {
+	h.t.Helper()
+	view := h.cluster.Sources()
+	for _, v := range view {
+		if v.Component == name {
+			return v.Source
+		}
+	}
+	h.t.Fatalf("Sources has no row for %q: %+v", name, view)
 	return domain.PreparedSource{}
 }
 
