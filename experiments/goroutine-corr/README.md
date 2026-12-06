@@ -48,7 +48,7 @@ go run ./cmd/analyze -mode c -events /tmp/events-c.jsonl -sent results/run4/sent
 
 ## 気をつけること
 
-- マシンの `kernel.yama.ptrace_scope` が 1 なので、`dlv attach` は sudo で動かします。Delve の headless サーバーは同じ UNIX ユーザーからの接続だけを受けるので、tracer も sudo で動かします。待ち受けは `127.0.0.1:2345` だけです。
+- マシンの `kernel.yama.ptrace_scope` が 1 なので、`dlv attach` は sudo で動かします。Delve の headless サーバーは、ループバックの TCP では同じ UNIX ユーザーからの接続だけを受けるので（`--only-same-user`、[sameuser_linux.go#L110-L131](https://github.com/go-delve/delve/blob/v1.27.2/service/internal/sameuser/sameuser_linux.go#L110-L131)）、tracer も sudo で動かします。待ち受けは `127.0.0.1:2345` だけです。この確かめは Unix ソケットとループバックでない待ち受けでは働かないので、`DLV_ADDR` は `127.0.0.1:<port>` に限っています。
 - Delve は取り付けたあと kube-controller-manager を止めたままにし、tracer が tracepoint を置いてから動かします。tracer を SIGINT で止めると、tracepoint を消し、kube-controller-manager を動かしたまま切り離します。
 - `results/run4` と `results/run5` の案B は、ctx のインターフェースの2つの語を読む式（`*(*[2]uint64)(uintptr(&ctx))`）を足す前の `b.json` で測りました。その式を足した `b.json` で測ったのが `results/ctxprobe` です。
 - `results/run3` は、起動したばかりのクラスタで案A だけを試した結果です。最初の送信で ServiceAccount のトークンを取りに行くリクエストが worker の goroutine に入る様子を残しています。
