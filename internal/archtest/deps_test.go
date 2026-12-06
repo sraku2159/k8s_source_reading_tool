@@ -63,6 +63,7 @@ func TestViolationsDetectsForbiddenImports(t *testing.T) {
 	want := []string{
 		m + "/internal/core/domain imports " + m + "/internal/adapter/tracer/delve",
 		m + "/internal/core/domain imports github.com/go-delve/delve/service/rpc2",
+		m + "/internal/core/domain (test) imports " + m + "/internal/adapter/tracer/fake",
 		m + "/internal/core/domain (test) imports " + m + "/internal/adapter/tracer/delve",
 		m + "/internal/core/domain (test) imports " + m + "/internal/adapter/fake",
 		m + "/internal/core imports " + m + "/internal/adapter/tracer/fake",

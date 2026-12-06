@@ -84,7 +84,7 @@ type CorrelationRuleFixture struct {
 	Rule port.CorrelationRule
 	// Linked は関連付くイベントの組。
 	Linked []EventPair
-	// Unlinked は関連付かないイベントの組。
+	// Unlinked は関連付かないイベントの組。1件以上を入れる。
 	Unlinked []EventPair
 	// MergeEvents は Merges に渡すイベント。
 	MergeEvents []domain.Event
@@ -129,6 +129,10 @@ func RunCorrelationRule(t *testing.T, newFixture func(t *testing.T) CorrelationR
 
 	t.Run("Unlinked", func(t *testing.T) {
 		f := newFixture(t)
+		// 共通のキーを持つ組をすべて結ぶルールを通さないよう、関連付かない組も1件以上を求める。
+		if len(f.Unlinked) == 0 {
+			t.Fatal("fixture has no unlinked pairs")
+		}
 		for i, p := range f.Unlinked {
 			if basis, ok := f.Rule.Link(p.From, p.To); ok || len(basis) != 0 {
 				t.Errorf("pair %d: got (%+v, %v), want no link", i, basis, ok)

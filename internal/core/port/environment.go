@@ -21,5 +21,6 @@ type Environment interface {
 	// コマンドを起動できなかったときは error を返す。マシンがなければ domain.ErrNotReady を返す。
 	Exec(ctx context.Context, cmd domain.Command) (exitCode int, err error)
 	// Address は、マシンの中で待ち受けるポートを Mac のブラウザから開くアドレス（host:port）を返す。
+	// ホストはループバック（localhost、127.0.0.1、::1）にする。
 	Address(ctx context.Context, port int) (string, error)
 }

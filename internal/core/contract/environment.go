@@ -84,8 +84,13 @@ func RunEnvironment(t *testing.T, newFixture func(t *testing.T) EnvironmentFixtu
 	t.Run("Address", func(t *testing.T) {
 		addr, err := env.Address(ctx, 8080)
 		must(t, err, "Address")
-		if _, _, err := net.SplitHostPort(addr); err != nil {
-			t.Errorf("Address = %q is not host:port: %v", addr, err)
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			t.Fatalf("Address = %q is not host:port: %v", addr, err)
+		}
+		// UI と API は localhost だけで待ち受ける（CLAUDE.md の「構造の決まり」）。
+		if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+			t.Errorf("Address = %q is not a loopback address", addr)
 		}
 	})
 

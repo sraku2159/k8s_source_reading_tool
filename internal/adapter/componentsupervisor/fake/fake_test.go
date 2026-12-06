@@ -13,6 +13,7 @@ func TestContract(t *testing.T) {
 		return contract.ComponentSupervisorFixture{
 			Supervisor: fake.New(
 				fake.Component{Name: "kube-controller-manager"},
+				fake.Component{Name: "kube-scheduler"},
 				fake.Component{Name: "broken", BuildFails: true},
 			),
 			Good: "kube-controller-manager",
@@ -20,6 +21,7 @@ func TestContract(t *testing.T) {
 				Flags:        map[string]string{"concurrent-deployment-syncs": "10"},
 				FeatureGates: map[string]bool{"SampleGate": true},
 			},
+			Other:   "kube-scheduler",
 			Broken:  "broken",
 			Missing: "kaidoku-missing",
 		}

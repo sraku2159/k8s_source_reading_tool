@@ -1,8 +1,7 @@
 // Package archtest は、CLAUDE.md の「構造の決まり」をテストで検査する。
 //
 //   - 依存の向き: 中心のパッケージ（internal/core 配下）が import するのは、標準ライブラリと
-//     中心のパッケージだけにする。テストのファイルに限って、偽の実装（internal/adapter/<名前>/fake）も
-//     import してよい（偽の実装で残りの部分が動くことを確かめるため）。
+//     中心のパッケージだけにする。テストのファイルも同じ決まりに従う。
 //   - 拡張点ごとの3つのテスト: internal/core/port の interface ごとに、契約テストと偽の実装がそろっている。
 package archtest
 
@@ -35,16 +34,6 @@ func (r Rules) IsCore(importPath string) bool {
 	return importPath == p || strings.HasPrefix(importPath, p+"/")
 }
 
-// IsFake は、パッケージが偽の実装（internal/adapter/<名前>/fake）かを返す。
-func (r Rules) IsFake(importPath string) bool {
-	rest, ok := strings.CutPrefix(importPath, r.Module+"/internal/adapter/")
-	if !ok {
-		return false
-	}
-	name, sub, ok := strings.Cut(rest, "/")
-	return ok && name != "" && sub == "fake"
-}
-
 // Violations は、中心のパッケージから許されない import を返す。中心でないパッケージは調べない。
 func (r Rules) Violations(pkgs []Package) []string {
 	var out []string
@@ -58,7 +47,7 @@ func (r Rules) Violations(pkgs []Package) []string {
 			}
 		}
 		for _, imp := range append(append([]string(nil), p.TestImports...), p.XTestImports...) {
-			if !r.IsStandard(imp) && !r.IsCore(imp) && !r.IsFake(imp) {
+			if !r.IsStandard(imp) && !r.IsCore(imp) {
 				out = append(out, fmt.Sprintf("%s (test) imports %s", p.ImportPath, imp))
 			}
 		}

@@ -54,6 +54,8 @@ type ComponentSupervisorFixture struct {
 	Good domain.ComponentName
 	// Settings は Good に渡す設定値。起動時に読み込んだ値として返ってくることを確かめる。
 	Settings domain.Settings
+	// Other は Good と並べて動かすコンポーネント。Good をビルドし直して再起動するあいだも、動き続けることを確かめる。
+	Other domain.ComponentName
 	// Broken はビルドが失敗するコンポーネント。
 	Broken domain.ComponentName
 	// Missing は定義のないコンポーネント。
@@ -110,15 +112,36 @@ func RunComponentSupervisor(t *testing.T, newFixture func(t *testing.T) Componen
 			t.Errorf("log line %+v belongs to another component or kind", line)
 		}
 
+		// Good をビルドし直して再起動するあいだ、Other は動き続ける。
+		must(t, f.Supervisor.Build(ctx, f.Other, domain.Settings{}), "Build other")
+		_, err = f.Supervisor.Start(ctx, f.Other)
+		must(t, err, "Start other")
+		t.Cleanup(func() { _ = f.Supervisor.Stop(context.Background(), f.Other) })
+		during, err := f.Supervisor.States(ctx)
+		must(t, err, "States during restart")
+
+		must(t, f.Supervisor.Build(ctx, f.Good, f.Settings), "rebuild")
 		p2, err := f.Supervisor.Restart(ctx, f.Good)
 		must(t, err, "Restart")
 		if p2.Component != f.Good || p2.PID <= 0 {
 			t.Errorf("Restart returned %+v", p2)
 		}
 		expectState(t, f.Supervisor, f.Good, domain.StateRunning)
+		expectState(t, f.Supervisor, f.Other, domain.StateRunning)
 
 		must(t, f.Supervisor.Stop(ctx, f.Good), "Stop")
 		expectState(t, f.Supervisor, f.Good, domain.StateStopped)
+		// 状態の変化は順に届くので、Good が止まるまでに Other の変化が届いていなければ、
+		// Other はビルドし直しと再起動のあいだ止まっていない。
+		for {
+			c := receive(t, during, WaitTimeout, "state change during restart")
+			if c.Component == f.Other {
+				t.Errorf("other component changed state while %q was rebuilt and restarted: %+v", f.Good, c)
+			}
+			if c.Component == f.Good && c.State == domain.StateStopped {
+				break
+			}
+		}
 		expectStates(t, states, f.Good, domain.StateShuttingDown, domain.StateStopped)
 		_, err = f.Supervisor.LoadedSettings(ctx, f.Good)
 		expectErrorIs(t, err, domain.ErrNotReady, "LoadedSettings after Stop")
