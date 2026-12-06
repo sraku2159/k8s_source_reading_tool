@@ -25,7 +25,10 @@ K8s解読室の執筆者が Kubernetes のソースコードを読むための�
 
 - 中心のパッケージ（ドメインとユースケース）が import するのは、標準ライブラリと中心のパッケージだけにする。Delve、eBPF、OrbStack、GitHub などの個々の実装は外側のパッケージに置き、中心のパッケージが定義した interface を満たす形にする。
 - 拡張点（要件の「実装方針」に挙げた拡張）ごとに、共通の契約テスト、偽の実装、依存の向きのテストの3つをそろえる。拡張点を新しく足すときも3つをそろえる。
-- 1つの interface には1つの責務だけを持たせる。責務が2つになりそうなら、interface を分ける。拡張性を保つために、小さな interface が数多く増えることはよしとする。
+- 1つの interface には1つの責務だけを持たせる。1つの責務とは、同じ状態（保持するデータ、プロセス、マシン、保存先など）を共有し、同じライフタイムを持つメソッドの集まりを指す（`docs/decisions/0004-single-responsibility.md`）。
+  - 状態を共有するメソッドは、一部だけを別の実装に差し替えられないので、1つの interface にまとめる。
+  - 状態を共有しないメソッドは、別々に差し替えられるので、interface を分ける。小さな interface が数多く増えることはよしとする。
+  - 1つの責務の中でも、使う側が一部だけに依存したいときは、interface を分けてから埋め込みで集約してよい（例: `port.ComponentRuntime`）。実装、偽の実装、契約テストの入力は集約に1つにし、置き場所は集約の名前で決める。
 - 中心のパッケージの interface を変える PR と、個々の実装を足す PR は分ける。interface の PR を先にマージする。
 - 新しい実装は、実装のパッケージと登録の定義だけを足して組み込める形にする。
 - UI は1ページに1つの責務を持たせ、ルーティングはツリー構造にする。
@@ -47,7 +50,7 @@ K8s解読室の執筆者が Kubernetes のソースコードを読むための�
 パッケージの配置は次のとおり。
 
 - 中心のパッケージ: `internal/core/domain`（型）、`internal/core/port`（拡張点の interface）、`internal/core/contract`（拡張点ごとの契約テスト `Run<interface 名>`）、`internal/core/usecase`（port を組み合わせて要件の機能を実現するユースケース）
-- 個々の実装: `internal/adapter/<interface 名を小文字にしたもの>/<実装名>`。偽の実装は `<実装名>` を `fake` にする
+- 個々の実装: `internal/adapter/<interface 名を小文字にしたもの>/<実装名>`。偽の実装は `<実装名>` を `fake` にする。集約の interface では、集約の名前を使う
 - 偽の実装を組み合わせたユースケースのテスト: `internal/usecasetest`。中心のパッケージはテストのファイルも中心の外を import できないので（`internal/archtest`）、偽の実装を使うテストは中心の外のここに置く
 - UI: `ui/`。ルーティングのツリーは `ui/src/routes.tsx`、UI のページの追加の契約テストは `ui/src/testing/routeContract.tsx`
 
