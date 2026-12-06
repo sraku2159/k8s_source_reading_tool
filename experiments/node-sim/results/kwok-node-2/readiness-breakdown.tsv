@@ -1,0 +1,10 @@
+2026-12-06T11:12:37.043300Z	kubectl/v1.36.0	create	nodes	-	201
+2026-12-06T11:12:37.048540Z	kwok/v0.8.0	create	leases	-	201
+2026-12-06T11:12:37.054833Z	kube-controller-manager/v1.36.0	patch	nodes	-	200
+2026-12-06T11:12:37.057578Z	kube-controller-manager/v1.36.0	patch	nodes	-	409
+2026-12-06T11:12:37.053180Z	kwok/v0.8.0	patch	nodes	status	200
+2026-12-06T11:12:37.059515Z	kwok/v0.8.0	patch	nodes	status	200
+2026-12-06T11:12:37.261923Z	kube-controller-manager/v1.36.0	patch	nodes	-	200
+2026-12-06T11:12:37.266257Z	kube-controller-manager/v1.36.0	patch	nodes	-	200
+2026-12-06T11:12:37.270213Z	kube-controller-manager/v1.36.0	patch	nodes	-	200
+2026-12-06T11:12:38.005325Z	kube-scheduler/v1.36.0	create	pods	binding	201

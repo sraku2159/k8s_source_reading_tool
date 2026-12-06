@@ -1,0 +1,4 @@
+NAME                         READY   STATUS    RESTARTS   AGE   IP         NODE         NOMINATED NODE   READINESS GATES
+sim-check-769f864d48-6nq5s   1/1     Running   0          0s    10.0.0.1   sim-node-0   <none>           <none>
+sim-check-769f864d48-94cqv   1/1     Running   0          0s    10.0.0.2   sim-node-0   <none>           <none>
+sim-check-769f864d48-spfck   1/1     Running   0          0s    10.0.0.3   sim-node-0   <none>           <none>

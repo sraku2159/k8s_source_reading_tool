@@ -1,0 +1,7 @@
+2026-12-06T11:48:54.192961Z	kubelet/v1.36.0	create	nodes	-	201
+2026-12-06T11:48:54.201270Z	kubelet/v1.36.0	patch	nodes	status	200
+2026-12-06T11:48:54.203291Z	kube-controller-manager/v1.36.0	patch	nodes	-	200
+2026-12-06T11:48:54.287287Z	kubelet/v1.36.0	create	leases	-	201
+2026-12-06T11:48:55.133312Z	kubelet/v1.36.0	patch	nodes	status	200
+2026-12-06T11:48:55.142756Z	kube-controller-manager/v1.36.0	patch	nodes	-	200
+2026-12-06T11:48:55.146564Z	kube-scheduler/v1.36.0	create	pods	binding	201
