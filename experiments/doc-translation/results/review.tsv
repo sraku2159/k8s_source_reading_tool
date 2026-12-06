@@ -1,0 +1,56 @@
+# 訳文を読んで判定した結果。判定したのは人ではなく、この実験を行ったエージェント（Claude）である。
+# 列: 方法	id	フラグ	判定	理由
+# 判定: 要修正（意味の誤り、語の崩れ、決めた訳語と違う）、軽微（直さなくても意味は通る）、誤検出（機械的な確かめが誤って問題とした）
+#
+# 1. 機械的な確かめで問題とされたものの分類（claude-haiku と claude-sonnet は全件、argos は分類していない）
+claude-haiku	965367f52576	kube-apiserver --runtime-config	要修正	key=value を「キーと値」と訳した（値の書式を原文のまま残していない）
+claude-haiku	543c16cb474d	kube-apiserver --etcd-compaction-interval	要修正	名詞の request を「要求」と訳した（用語集はリクエスト）
+claude-haiku	c49d4401d318	kube-apiserver --etcd-db-metric-poll-interval	誤検出	「問い合わせる間隔」と言い換えた。意味は合っている
+claude-haiku	fb51252c75b0	kube-apiserver --http2-max-streams-per-connection	誤検出	主語の server を省いた。日本語として意味は通る
+claude-haiku	4366009f4c58	kube-apiserver --tls-sni-cert-key	誤検出	動詞の requested を「要求された」と訳した
+claude-haiku	8614829ae2e1	kube-apiserver --oidc-issuer-url	誤検出	JSON Web Token は固有の名前として英語のまま残した
+claude-haiku	f0fc4dda5bfb	kube-apiserver --proxy-client-cert-file	誤検出	api-server を英語のまま残した
+claude-haiku	9a16616c9c19	kube-apiserver --proxy-client-key-file	誤検出	api-server を英語のまま残した
+claude-haiku	76039669175d	kube-controller-manager --configure-cloud-routes	誤検出	allocate-node-cidrs（設定の名前）の node を訳さなかった
+claude-haiku	dd3fdb72d3aa	kube-controller-manager --cluster-signing-duration	誤検出	動詞の request を「要求できます」と訳した
+claude-sonnet	4366009f4c58	kube-apiserver --tls-sni-cert-key	誤検出	動詞の requested を「要求された」と訳した
+claude-sonnet	8614829ae2e1	kube-apiserver --oidc-issuer-url	誤検出	JSON Web Token は固有の名前として英語のまま残した
+claude-sonnet	88029f06b5d5	kube-apiserver --oidc-required-claim	誤検出	ID Token は固有の名前として英語のまま残した
+claude-sonnet	f0fc4dda5bfb	kube-apiserver --proxy-client-cert-file	誤検出	api-server を英語のまま残した
+claude-sonnet	9a16616c9c19	kube-apiserver --proxy-client-key-file	誤検出	api-server を英語のまま残した
+claude-sonnet	76039669175d	kube-controller-manager --configure-cloud-routes	誤検出	allocate-node-cidrs の node を訳さなかった
+claude-sonnet	dd3fdb72d3aa	kube-controller-manager --cluster-signing-duration	誤検出	動詞の request を「要求できます」と訳した
+claude-sonnet	c51818026ee7	kube-controller-manager --pvclaimbinder-sync-period	誤検出	persistent volume claim を用語集の見出し語「永続ボリューム要求」と訳した
+#
+# 2. 読んで確かめた 24 件（results/review-sample-ids.txt の 20 件と results/review-longest-ids.txt の 5 件。1 件が重なる）
+# claude-haiku: 要修正 0 件、軽微 2 件
+claude-haiku	bf41f75411a9	kube-controller-manager --concurrent-service-syncs	軽微	文末の句点がない
+claude-haiku	6ba5caee73fa	kube-controller-manager --concurrent-job-syncs	軽微	同じ文の中で job と「ジョブ」が混ざる
+# claude-sonnet: 要修正 0 件、軽微 2 件
+claude-sonnet	3b5d63d5c893	kube-controller-manager --cluster-signing-kubelet-client-key-file	軽微	signer を英語のまま残した
+claude-sonnet	092103452a0f	kube-controller-manager --cluster-signing-kubelet-serving-cert-file	軽微	signer を英語のまま残した
+# argos-placeholder: 要修正 19 件、軽微または問題なし 5 件
+argos-placeholder	f75ec91c11b6	kube-controller-manager --authentication-skip-lookup	要修正	authentication-kubeconfig を「認証-kubeconfig」に崩した
+argos-placeholder	80072c3421d7	kube-apiserver --audit-log-path	要修正	standard out を「標準外」と訳した
+argos-placeholder	8438e1c846f6	kube-apiserver --requestheader-uid-headers	要修正	request headers を「ヘッダーリクエスト」と訳した
+argos-placeholder	54be67736d84	kube-apiserver --encryption-provider-config-automatic-reload	要修正	healthz を「ヘルツ」と訳し、to true を落とした
+argos-placeholder	b2c388ee59d6	kube-apiserver --permit-address-sharing	要修正	「待つのを避ける」を「待っていない」と訳し、意味が変わった
+argos-placeholder	441a6d618fb9	kube-apiserver --authorization-config	要修正	Authorization を「正規化」と訳した
+argos-placeholder	3b5d63d5c893	kube-controller-manager --cluster-signing-kubelet-client-key-file	要修正	private key を「専用キー」と訳した
+argos-placeholder	cdfa10a6ca6d	kube-apiserver --shutdown-send-retry-after	要修正	in flight を「飛行中」と訳し、文の意味が崩れた
+argos-placeholder	cf5023572bc1	kube-controller-manager --concurrent-namespace-syncs	要修正	namespace を「名前空間」と訳した（用語集は Namespace）
+argos-placeholder	6ba5caee73fa	kube-controller-manager --concurrent-job-syncs	要修正	responsive jobs を「レスポンシブな仕事」と訳した
+argos-placeholder	41144eb50721	kube-controller-manager --cluster-signing-cert-file	要修正	no more specific の意味を落とした
+argos-placeholder	2593c4b9c9dc	kube-controller-manager --pv-recycler-pod-template-filepath-hostpath	要修正	persistent volume を「持続的な容積」、template を「型」と訳した
+argos-placeholder	092103452a0f	kube-controller-manager --cluster-signing-kubelet-serving-cert-file	要修正	signer を「マーカー」と訳した
+argos-placeholder	0a3a1e21b5a5	kube-apiserver --secure-port	要修正	authorization を「認証」と訳し、switched off を「切り替え」と訳した
+argos-placeholder	742151f8cfc7	kube-controller-manager --controllers	要修正	'foo' と '-foo' の説明の意味が崩れた
+argos-placeholder	5d293f100d52	kube-apiserver --disable-admission-plugins	要修正	「無効にすべき」の意味を落とした
+argos-placeholder	924e5273f861	kube-apiserver --enable-admission-plugins	要修正	「加えて有効にすべき」の意味を落とした
+argos-placeholder	f216a90e4b8c	kube-apiserver --admission-control	要修正	admission を「入学」、mutating と validating を誤訳した
+argos-placeholder	7029eacf54e7	kube-apiserver --tls-cipher-suites	要修正	値の区切りの「, 」を「、」に変えた
+argos-placeholder	bf41f75411a9	kube-controller-manager --concurrent-service-syncs	軽微	「より大きい数 = …」と原文の記号のまま訳した
+argos-placeholder	d00524b17e3a	kube-apiserver --audit-webhook-config-file	問題なし
+argos-placeholder	fa09a8fbe6a9	kube-apiserver --log-flush-frequency	軽微	「秒数の最大」で文が切れる
+argos-placeholder	85388bb277de	kube-controller-manager --concurrent-rc-syncs	軽微	「より大きい数 = …」と原文の記号のまま訳した
+argos-placeholder	3b09e59987ef	kube-controller-manager --flex-volume-plugin-dir	問題なし

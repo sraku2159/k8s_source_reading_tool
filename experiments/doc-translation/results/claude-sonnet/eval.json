@@ -1,0 +1,70 @@
+{
+  "method": "claude -p --model sonnet",
+  "units": 282,
+  "translated": 282,
+  "notReturned": 0,
+  "okItems": 274,
+  "itemsWithMissingTokens": 0,
+  "missingTokens": 0,
+  "itemsWithMissingTerms": 6,
+  "itemsWithVariants": 3,
+  "variantCounts": {
+    "要求": 3
+  },
+  "itemsWithLineMismatch": 0,
+  "itemsWithNoJapanese": 0,
+  "tokensInSource": 581,
+  "results": [
+    {
+      "id": "4366009f4c58",
+      "variants": [
+        "要求"
+      ]
+    },
+    {
+      "id": "8614829ae2e1",
+      "missingTerms": [
+        "(?i)\\btokens?\\b"
+      ]
+    },
+    {
+      "id": "88029f06b5d5",
+      "missingTerms": [
+        "(?i)\\btokens?\\b"
+      ]
+    },
+    {
+      "id": "f0fc4dda5bfb",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ]
+    },
+    {
+      "id": "9a16616c9c19",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ]
+    },
+    {
+      "id": "76039669175d",
+      "missingTerms": [
+        "(?i)\\bnodes?\\b"
+      ]
+    },
+    {
+      "id": "dd3fdb72d3aa",
+      "missingTerms": [
+        "(?i)\\brequests?\\b"
+      ],
+      "variants": [
+        "要求"
+      ]
+    },
+    {
+      "id": "c51818026ee7",
+      "variants": [
+        "要求"
+      ]
+    }
+  ]
+}

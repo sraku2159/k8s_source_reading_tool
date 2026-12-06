@@ -1,0 +1,85 @@
+{
+  "method": "claude -p --model haiku",
+  "units": 282,
+  "translated": 282,
+  "notReturned": 0,
+  "okItems": 272,
+  "itemsWithMissingTokens": 1,
+  "missingTokens": 1,
+  "itemsWithMissingTerms": 8,
+  "itemsWithVariants": 3,
+  "variantCounts": {
+    "要求": 3
+  },
+  "itemsWithLineMismatch": 0,
+  "itemsWithNoJapanese": 0,
+  "tokensInSource": 581,
+  "results": [
+    {
+      "id": "543c16cb474d",
+      "missingTerms": [
+        "(?i)\\brequests?\\b"
+      ],
+      "variants": [
+        "要求"
+      ]
+    },
+    {
+      "id": "c49d4401d318",
+      "missingTerms": [
+        "(?i)\\brequests?\\b"
+      ]
+    },
+    {
+      "id": "fb51252c75b0",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ]
+    },
+    {
+      "id": "4366009f4c58",
+      "variants": [
+        "要求"
+      ]
+    },
+    {
+      "id": "8614829ae2e1",
+      "missingTerms": [
+        "(?i)\\btokens?\\b"
+      ]
+    },
+    {
+      "id": "965367f52576",
+      "missingTokens": [
+        "key=value"
+      ]
+    },
+    {
+      "id": "f0fc4dda5bfb",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ]
+    },
+    {
+      "id": "9a16616c9c19",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ]
+    },
+    {
+      "id": "76039669175d",
+      "missingTerms": [
+        "(?i)\\bnodes?\\b"
+      ]
+    },
+    {
+      "id": "dd3fdb72d3aa",
+      "missingTerms": [
+        "(?i)\\brequests?\\b"
+      ],
+      "variants": [
+        "要求"
+      ]
+    }
+  ]
+}

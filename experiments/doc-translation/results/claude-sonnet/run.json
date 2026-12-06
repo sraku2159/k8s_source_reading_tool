@@ -1,0 +1,19 @@
+{
+  "model": "sonnet",
+  "claudeVersion": "2.1.332 (Claude Code)",
+  "units": 282,
+  "chars": 52971,
+  "batches": 12,
+  "calls": 12,
+  "failedBatches": 0,
+  "concurrency": 3,
+  "wallMs": 85231,
+  "sumDurationMs": 226921,
+  "sumDurationApiMs": 223119,
+  "totalCostUSD": 0.5670883999999999,
+  "inputTokens": 24,
+  "cacheCreationInputTokens": 45639,
+  "cacheReadInputTokens": 19044,
+  "outputTokens": 38258,
+  "maxRSSBytes": 286638080
+}

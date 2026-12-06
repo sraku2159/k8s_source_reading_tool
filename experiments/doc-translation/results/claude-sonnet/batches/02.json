@@ -1,0 +1,172 @@
+{
+  "index": 2,
+  "items": 25,
+  "chars": 4593,
+  "attempts": 1,
+  "result": {
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 20169,
+    "duration_api_ms": 19948,
+    "num_turns": 2,
+    "total_cost_usd": 0.049017599999999995,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 3393,
+      "cache_read_input_tokens": 2116,
+      "output_tokens": 3523,
+      "output_tokens_details": {
+        "thinking_tokens": 528
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 3393,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 3523,
+          "cache_read_input_tokens": 2116,
+          "cache_creation_input_tokens": 3393,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 3393
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-sonnet-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 3523,
+        "cacheReadInputTokens": 2116,
+        "cacheCreationInputTokens": 3393,
+        "webSearchRequests": 0,
+        "costUSD": 0.049017599999999995,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 528,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 3393,
+        "canonicalModel": "claude-sonnet-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "structured_output": {
+      "translations": [
+        {
+          "id": "7029eacf54e7",
+          "ja": "サーバーで使用する暗号スイートのカンマ区切りのリストです。省略した場合は、Go のデフォルトの暗号スイートが使用されます。\n推奨される値: TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256。\n安全でない値: TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_ECDSA_WITH_RC4_128_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_RSA_WITH_RC4_128_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA256, TLS_RSA_WITH_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_256_GCM_SHA384, TLS_RSA_WITH_RC4_128_SHA。"
+        },
+        {
+          "id": "fb26142bd832",
+          "ja": "サーバーで許可する鍵交換メカニズムとして、Go の crypto/tls の CurveID の数値をカンマ区切りで指定したリストです。サポートされる値は使用する Go のバージョンによって異なります。Go のバージョンごとにサポートされる値については https://pkg.go.dev/crypto/tls#CurveID を参照してください。リストの順序は無視され、鍵交換メカニズムは Go が内部の優先順位に従ってこのリストから選択します。省略した場合は、Go のデフォルトのカーブが使用されます。"
+        },
+        {
+          "id": "4ed0e98d0dc0",
+          "ja": "サポートする最小の TLS バージョンです。指定可能な値: VersionTLS10, VersionTLS11, VersionTLS12, VersionTLS13"
+        },
+        {
+          "id": "e55e7e77a271",
+          "ja": "--tls-cert-file に対応する、デフォルトの x509 秘密鍵を含むファイルです。"
+        },
+        {
+          "id": "4366009f4c58",
+          "ja": "x509 証明書と秘密鍵のファイルパスのペアです。必要に応じて、完全修飾ドメイン名（先頭にワイルドカードのセグメントを付けることもできます）のドメインパターンのリストを後ろに付けられます。ドメインパターンには IP アドレスも指定できますが、IP アドレスを使用できるのは、apiserver がクライアントから要求された IP アドレスを認識できる場合に限ります。ドメインパターンを指定しない場合は、証明書の名前が抽出されます。ワイルドカードを含まない一致はワイルドカードを含む一致より優先され、明示的なドメインパターンは抽出された名前より優先されます。複数の鍵と証明書のペアを指定するには、--tls-sni-cert-key を複数回使用します。例: \"example.crt,example.key\" または \"foo.crt,foo.key:*.foo.com,foo.com\"。"
+        },
+        {
+          "id": "6de5ea8205dd",
+          "ja": "イベントをバッチ処理して書き込む前に保存しておくバッファーのサイズです。バッチモードでのみ使用されます。"
+        },
+        {
+          "id": "38971b8193e4",
+          "ja": "バッチの最大サイズです。バッチモードでのみ使用されます。"
+        },
+        {
+          "id": "3e9c7d391bc5",
+          "ja": "最大サイズに達していないバッチを強制的に書き込むまでの待機時間です。バッチモードでのみ使用されます。"
+        },
+        {
+          "id": "9a3bee54c881",
+          "ja": "ThrottleQPS がまだ使用されていない場合に、同時に送信されるリクエストの最大数です。バッチモードでのみ使用されます。"
+        },
+        {
+          "id": "72b200fefcd3",
+          "ja": "バッチのスロットリングを有効にするかどうかです。バッチモードでのみ使用されます。"
+        },
+        {
+          "id": "7ed244df2881",
+          "ja": "1秒あたりのバッチ数の平均の最大値です。バッチモードでのみ使用されます。"
+        },
+        {
+          "id": "4bafa7ce18f5",
+          "ja": "設定すると、ローテーションされたログファイルが gzip で圧縮されます。"
+        },
+        {
+          "id": "f3dcb48faa04",
+          "ja": "保存される監査の形式です。\"legacy\" は各イベントを1行のテキスト形式で出力することを示します。\"json\" は構造化された JSON 形式を示します。既知の形式は legacy,json です。"
+        },
+        {
+          "id": "64aedce99d87",
+          "ja": "ファイル名にエンコードされたタイムスタンプに基づいて、古い監査ログファイルを保持する最大日数です。0 を設定すると、古い監査ログファイルは経過日数に基づいて削除されません。"
+        },
+        {
+          "id": "009e23548a5f",
+          "ja": "保持する古い監査ログファイルの最大数です。0 を設定すると、ファイル数に制限がなくなります。"
+        },
+        {
+          "id": "e152485b90af",
+          "ja": "監査ログファイルがローテーションされるまでの最大サイズ（メガバイト単位）です。0 に設定するとローテーションが無効になります（非推奨ではありませんが、推奨されません）。"
+        },
+        {
+          "id": "5e4400c13046",
+          "ja": "監査イベントの送信方式です。Blocking はイベントの送信がサーバーのレスポンスをブロックすることを示します。Batch はバックエンドがイベントをバッファリングし、非同期で書き込むようにします。既知のモードは batch,blocking,blocking-strict です。"
+        },
+        {
+          "id": "80072c3421d7",
+          "ja": "設定すると、apiserver に届くすべてのリクエストがこのファイルに記録されます。'-' は標準出力を意味します。"
+        },
+        {
+          "id": "1f859559d7dc",
+          "ja": "イベントおよびバッチの切り詰めを有効にするかどうかです。"
+        },
+        {
+          "id": "c06791554ab8",
+          "ja": "基盤となるバックエンドに送信されるバッチの最大サイズです。実際のシリアライズ後のサイズは、数百バイト大きくなることがあります。バッチがこの上限を超えた場合は、より小さい複数のバッチに分割されます。"
+        },
+        {
+          "id": "d3bcc566b44e",
+          "ja": "基盤となるバックエンドに送信される監査イベントの最大サイズです。イベントのサイズがこの値を超えた場合は、まずリクエストとレスポンスが削除され、それでもサイズが十分に小さくならないときは、イベントが破棄されます。"
+        },
+        {
+          "id": "279f04fd9d06",
+          "ja": "ログに書き込まれる監査イベントのシリアライズに使用される API グループとバージョンです。"
+        },
+        {
+          "id": "b47302df7edf",
+          "ja": "監査ポリシーの設定を定義するファイルのパスです。"
+        },
+        {
+          "id": "d00524b17e3a",
+          "ja": "監査 Webhook の設定を定義する、kubeconfig 形式のファイルのパスです。"
+        },
+        {
+          "id": "cced1f6a0e95",
+          "ja": "最初に失敗したリクエストを再試行するまでの待機時間です。"
+        }
+      ]
+    },
+    "result": "{\"translations\":[{\"id\":\"7029eacf54e7\",\"ja\":\"サーバーで使用する暗号スイートのカンマ区切りのリストです。省略した場合は、Go のデフォルトの暗号スイートが使用されます。\\n推奨される値: TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128…",
+    "maxRSSBytes": 281624576
+  }
+}

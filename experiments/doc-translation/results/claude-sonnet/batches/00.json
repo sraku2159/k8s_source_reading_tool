@@ -1,0 +1,160 @@
+{
+  "index": 0,
+  "items": 22,
+  "chars": 5960,
+  "attempts": 1,
+  "result": {
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 21881,
+    "duration_api_ms": 21658,
+    "num_turns": 2,
+    "total_cost_usd": 0.049579599999999995,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 3516,
+      "cache_read_input_tokens": 2116,
+      "output_tokens": 3530,
+      "output_tokens_details": {
+        "thinking_tokens": 479
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 3516,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 3530,
+          "cache_read_input_tokens": 2116,
+          "cache_creation_input_tokens": 3516,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 3516
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-sonnet-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 3530,
+        "cacheReadInputTokens": 2116,
+        "cacheCreationInputTokens": 3516,
+        "webSearchRequests": 0,
+        "costUSD": 0.049579599999999995,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 479,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 3516,
+        "canonicalModel": "claude-sonnet-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "structured_output": {
+      "translations": [
+        {
+          "id": "f7f1d0f9f615",
+          "ja": "apiserver をクラスターのメンバーに通知する際に使用する IP アドレスです。このアドレスはクラスターの他の部分から到達可能でなければなりません。空の場合は --bind-address が使用されます。--bind-address も未指定の場合は、ホストのデフォルトのインターフェースが使用されます。"
+        },
+        {
+          "id": "7206862b172d",
+          "ja": "CORS で許可するオリジンのリストです。カンマ区切りで指定します。許可するオリジンには、サブドメインのマッチングに対応するため正規表現を使用できます。このリストが空の場合、CORS は有効になりません。各表現がホスト名全体にマッチするよう、先頭は '^' で固定するか '//' プレフィックスを含め、末尾は '$' で固定するか ':' のポート区切りサフィックスを含めてください。有効な表現の例は '//example\\.com(:|$)' と '^https://example\\.com(:|$)' です。"
+        },
+        {
+          "id": "79e368b0a03a",
+          "ja": "各コンポーネントが機能（API、機能など）をエミュレートするバージョンです。\n設定すると、コンポーネントは基盤となるバイナリのバージョンの代わりに、このバージョンの動作をエミュレートします。\nバージョンの形式は major.minor のみで、例: '--emulated-version=wardle=1.2,kube=1.31' のように指定します。\n選択肢: kube=1.33..1.36(default:1.36)\nコンポーネントを指定しない場合、\"kube\" がデフォルトになります。"
+        },
+        {
+          "id": "c976887f7e98",
+          "ja": "true の場合、エミュレーションバージョンにおいてデフォルトまたは --runtime-config によって有効化されている beta 以降の API について、エミュレーションバージョンより後に導入された、より優先度や安定性の高い将来のバージョンも自動的に有効化されます。エミュレーションバージョンがバイナリのバージョンより低い場合にのみ true に設定できます。"
+        },
+        {
+          "id": "ae3b665da0eb",
+          "ja": "このマスターの外部向け URL（例: Swagger API Docs や OpenID Discovery）を生成する際に使用するホスト名です。"
+        },
+        {
+          "id": "d2f281d4d764",
+          "ja": "各コンポーネントのアルファ版/実験的機能のフィーチャーゲートを component:key=value の形式で指定する、カンマ区切りのリストです。\nコンポーネントを指定しない場合、\"kube\" がデフォルトになります。このフラグは繰り返し指定できます。例: --feature-gates 'wardle:featureA=true,wardle:featureB=false' --feature-gates 'kube:featureC=true' 選択肢は次のとおりです:"
+        },
+        {
+          "id": "8b9ae54393e9",
+          "ja": "HTTP/2 クライアントが単一の apiserver に固定されてしまうのを防ぐため、接続をランダムに閉じます (GOAWAY)。クライアントの他の処理中のリクエストには影響せず、クライアントは再接続します。その際、ロードバランサーを再び経由することで、おそらく別の apiserver に接続されます。この引数は、GOAWAY を送信するリクエストの割合を設定します。apiserver が 1 台のみのクラスターや、ロードバランサーを使用しないクラスターでは、有効にしてはいけません。最小値は 0 (オフ)、最大値は .02 (1/50 のリクエスト) です。.001 (1/1000) が推奨される開始値です。"
+        },
+        {
+          "id": "c7a762d095de",
+          "ja": "apiserver が起動シーケンスを完了して稼働状態になるまでにかかる最大時間を表すオプションです。apiserver の起動時刻からこの時間が経過するまでの間、/livez は未完了の post-start フックが正常に完了するものとみなし、true を返します。"
+        },
+        {
+          "id": "ded11105fae3",
+          "ja": "--enable-priority-and-fairness が true の場合、このフラグと --max-requests-inflight の合計がサーバーの同時実行数の上限（正の値である必要があります）になります。それ以外の場合、このフラグは処理中の変更を伴うリクエストの最大数を制限し、0 を指定すると制限が完全に無効になります。"
+        },
+        {
+          "id": "fb5fdf165be1",
+          "ja": "--enable-priority-and-fairness が true の場合、このフラグと --max-mutating-requests-inflight の合計がサーバーの同時実行数の上限（正の値である必要があります）になります。それ以外の場合、このフラグは処理中の変更を伴わないリクエストの最大数を制限し、0 を指定すると制限が完全に無効になります。"
+        },
+        {
+          "id": "b0a24591c2b6",
+          "ja": "サーバーが互換性を保つべきコントロールプレーンコンポーネントの最小バージョンです。\nエミュレーションバージョン以下でなければなりません。バージョンの形式は major.minor のみで、例: '--min-compatibility-version=wardle=1.2,kube=1.31' のように指定します。\n選択肢: kube=1.33..1.36(default:1.35)\nコンポーネントを指定しない場合、\"kube\" がデフォルトになります。"
+        },
+        {
+          "id": "429f549d0ff1",
+          "ja": "ハンドラーがリクエストをタイムアウトさせるまでに開いたままにしなければならない最小秒数を示す、オプションのフィールドです。現在は watch リクエストのハンドラーでのみ有効で、負荷を分散させるために、この値より大きいランダムな値を接続のタイムアウトとして選びます。"
+        },
+        {
+          "id": "a2c8d9f5f590",
+          "ja": "ハンドラーがリクエストをタイムアウトさせるまでに開いたままにしなければならない時間を示す、オプションのフィールドです。これはリクエストのデフォルトのタイムアウトですが、特定の種類のリクエストについては --min-request-timeout などのフラグで上書きされる場合があります。"
+        },
+        {
+          "id": "4430c95c1f30",
+          "ja": "true の場合、--runtime-config フラグで有効化された group/version で識別される API は、エミュレーションバージョンより後に導入されたものであってもインストールされます。false の場合、--runtime-config フラグで有効化された group/version で識別される API のいずれかがエミュレーションバージョンより後に導入されたものであると、サーバーは起動に失敗します。エミュレーションバージョンがバイナリのバージョンより低い場合にのみ true に設定できます。"
+        },
+        {
+          "id": "f68a87ced273",
+          "ja": "終了を遅らせる時間です。この間、サーバーは通常どおりリクエストを処理し続けます。エンドポイント /healthz と /livez は成功を返しますが、/readyz はただちに失敗を返します。正常終了（グレースフルターミネーション）はこの遅延が経過した後に始まります。これを使って、ロードバランサーがこのサーバーへのトラフィック送信を停止できるようにできます。"
+        },
+        {
+          "id": "cdfa10a6ca6d",
+          "ja": "true の場合、HTTP サーバーは処理中の長時間実行ではないリクエストがすべてドレインされるまで待ち受けを続けます。この間、受信したすべてのリクエストはステータスコード 429 と 'Retry-After' レスポンスヘッダー付きで拒否されます。加えて、アイドル状態の TCP 接続を切断するために、'Connection: close' レスポンスヘッダーが設定されます。"
+        },
+        {
+          "id": "232d0f57f68f",
+          "ja": "設定すると、サーバーの正常なシャットダウン期間中に、apiserver がアクティブな watch リクエストのドレインを待つ猶予期間の最大値を表します。"
+        },
+        {
+          "id": "ae260105e05b",
+          "ja": "apiserver を ready と宣言するまでにストレージの初期化を待つ最大時間です。デフォルトは 1m です。"
+        },
+        {
+          "id": "a086ee05343d",
+          "ja": "HSTS のディレクティブのリストです。カンマ区切りで指定します。このリストが空の場合、HSTS ディレクティブは追加されません。例: 'max-age=31536000,includeSubDomains,preload'"
+        },
+        {
+          "id": "20b986d51b18",
+          "ja": "DeleteCollection の呼び出しのために起動されるワーカーの数です。これは Namespace のクリーンアップを高速化するために使用されます。"
+        },
+        {
+          "id": "a9b6ef7ae921",
+          "ja": "汎用のガベージコレクターを有効にします。kube-controller-manager の対応するフラグと同期されていなければなりません。"
+        },
+        {
+          "id": "940123fa3ee1",
+          "ja": "etcd にシークレットを保存する際に使用する暗号化プロバイダーの設定を含むファイルです。"
+        }
+      ]
+    },
+    "result": "{\"translations\":[{\"id\":\"f7f1d0f9f615\",\"ja\":\"apiserver をクラスターのメンバーに通知する際に使用する IP アドレスです。このアドレスはクラスターの他の部分から到達可能でなければなりません。空の場合は --bind-address が使用されます。--bind-address も未指定の場合は、ホストのデフォルトのインターフェースが使用されます。\"},{\"id\":\"7206862b172d\",\"ja\":\"CORS で許可するオリジンのリストです。カンマ区切りで指定します。許可するオリジンには、サブドメインのマッチングに対応するため正規表現を使用できます。このリストが空の場合、CORS は有効になりません。各表現がホスト名全体にマッチするよう、先頭は '^' で固定するか '//' プレフィックスを含め、末尾は '$' で固定するか ':' のポート区切りサフィックスを含めてください。有効な表現の例は '//example\\\\.com(:|$)' と '^https://example\\\\.com(:|$)' です。\"},{\"id\":\"…",
+    "maxRSSBytes": 280133632
+  }
+}

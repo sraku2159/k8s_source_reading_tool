@@ -1,0 +1,1133 @@
+{
+  "method": "claude -p --model sonnet",
+  "items": [
+    {
+      "id": "f7f1d0f9f615",
+      "ja": "apiserver をクラスターのメンバーに通知する際に使用する IP アドレスです。このアドレスはクラスターの他の部分から到達可能でなければなりません。空の場合は --bind-address が使用されます。--bind-address も未指定の場合は、ホストのデフォルトのインターフェースが使用されます。"
+    },
+    {
+      "id": "7206862b172d",
+      "ja": "CORS で許可するオリジンのリストです。カンマ区切りで指定します。許可するオリジンには、サブドメインのマッチングに対応するため正規表現を使用できます。このリストが空の場合、CORS は有効になりません。各表現がホスト名全体にマッチするよう、先頭は '^' で固定するか '//' プレフィックスを含め、末尾は '$' で固定するか ':' のポート区切りサフィックスを含めてください。有効な表現の例は '//example\\.com(:|$)' と '^https://example\\.com(:|$)' です。"
+    },
+    {
+      "id": "79e368b0a03a",
+      "ja": "各コンポーネントが機能（API、機能など）をエミュレートするバージョンです。\n設定すると、コンポーネントは基盤となるバイナリのバージョンの代わりに、このバージョンの動作をエミュレートします。\nバージョンの形式は major.minor のみで、例: '--emulated-version=wardle=1.2,kube=1.31' のように指定します。\n選択肢: kube=1.33..1.36(default:1.36)\nコンポーネントを指定しない場合、\"kube\" がデフォルトになります。"
+    },
+    {
+      "id": "c976887f7e98",
+      "ja": "true の場合、エミュレーションバージョンにおいてデフォルトまたは --runtime-config によって有効化されている beta 以降の API について、エミュレーションバージョンより後に導入された、より優先度や安定性の高い将来のバージョンも自動的に有効化されます。エミュレーションバージョンがバイナリのバージョンより低い場合にのみ true に設定できます。"
+    },
+    {
+      "id": "ae3b665da0eb",
+      "ja": "このマスターの外部向け URL（例: Swagger API Docs や OpenID Discovery）を生成する際に使用するホスト名です。"
+    },
+    {
+      "id": "d2f281d4d764",
+      "ja": "各コンポーネントのアルファ版/実験的機能のフィーチャーゲートを component:key=value の形式で指定する、カンマ区切りのリストです。\nコンポーネントを指定しない場合、\"kube\" がデフォルトになります。このフラグは繰り返し指定できます。例: --feature-gates 'wardle:featureA=true,wardle:featureB=false' --feature-gates 'kube:featureC=true' 選択肢は次のとおりです:"
+    },
+    {
+      "id": "8b9ae54393e9",
+      "ja": "HTTP/2 クライアントが単一の apiserver に固定されてしまうのを防ぐため、接続をランダムに閉じます (GOAWAY)。クライアントの他の処理中のリクエストには影響せず、クライアントは再接続します。その際、ロードバランサーを再び経由することで、おそらく別の apiserver に接続されます。この引数は、GOAWAY を送信するリクエストの割合を設定します。apiserver が 1 台のみのクラスターや、ロードバランサーを使用しないクラスターでは、有効にしてはいけません。最小値は 0 (オフ)、最大値は .02 (1/50 のリクエスト) です。.001 (1/1000) が推奨される開始値です。"
+    },
+    {
+      "id": "c7a762d095de",
+      "ja": "apiserver が起動シーケンスを完了して稼働状態になるまでにかかる最大時間を表すオプションです。apiserver の起動時刻からこの時間が経過するまでの間、/livez は未完了の post-start フックが正常に完了するものとみなし、true を返します。"
+    },
+    {
+      "id": "ded11105fae3",
+      "ja": "--enable-priority-and-fairness が true の場合、このフラグと --max-requests-inflight の合計がサーバーの同時実行数の上限（正の値である必要があります）になります。それ以外の場合、このフラグは処理中の変更を伴うリクエストの最大数を制限し、0 を指定すると制限が完全に無効になります。"
+    },
+    {
+      "id": "fb5fdf165be1",
+      "ja": "--enable-priority-and-fairness が true の場合、このフラグと --max-mutating-requests-inflight の合計がサーバーの同時実行数の上限（正の値である必要があります）になります。それ以外の場合、このフラグは処理中の変更を伴わないリクエストの最大数を制限し、0 を指定すると制限が完全に無効になります。"
+    },
+    {
+      "id": "b0a24591c2b6",
+      "ja": "サーバーが互換性を保つべきコントロールプレーンコンポーネントの最小バージョンです。\nエミュレーションバージョン以下でなければなりません。バージョンの形式は major.minor のみで、例: '--min-compatibility-version=wardle=1.2,kube=1.31' のように指定します。\n選択肢: kube=1.33..1.36(default:1.35)\nコンポーネントを指定しない場合、\"kube\" がデフォルトになります。"
+    },
+    {
+      "id": "429f549d0ff1",
+      "ja": "ハンドラーがリクエストをタイムアウトさせるまでに開いたままにしなければならない最小秒数を示す、オプションのフィールドです。現在は watch リクエストのハンドラーでのみ有効で、負荷を分散させるために、この値より大きいランダムな値を接続のタイムアウトとして選びます。"
+    },
+    {
+      "id": "a2c8d9f5f590",
+      "ja": "ハンドラーがリクエストをタイムアウトさせるまでに開いたままにしなければならない時間を示す、オプションのフィールドです。これはリクエストのデフォルトのタイムアウトですが、特定の種類のリクエストについては --min-request-timeout などのフラグで上書きされる場合があります。"
+    },
+    {
+      "id": "4430c95c1f30",
+      "ja": "true の場合、--runtime-config フラグで有効化された group/version で識別される API は、エミュレーションバージョンより後に導入されたものであってもインストールされます。false の場合、--runtime-config フラグで有効化された group/version で識別される API のいずれかがエミュレーションバージョンより後に導入されたものであると、サーバーは起動に失敗します。エミュレーションバージョンがバイナリのバージョンより低い場合にのみ true に設定できます。"
+    },
+    {
+      "id": "f68a87ced273",
+      "ja": "終了を遅らせる時間です。この間、サーバーは通常どおりリクエストを処理し続けます。エンドポイント /healthz と /livez は成功を返しますが、/readyz はただちに失敗を返します。正常終了（グレースフルターミネーション）はこの遅延が経過した後に始まります。これを使って、ロードバランサーがこのサーバーへのトラフィック送信を停止できるようにできます。"
+    },
+    {
+      "id": "cdfa10a6ca6d",
+      "ja": "true の場合、HTTP サーバーは処理中の長時間実行ではないリクエストがすべてドレインされるまで待ち受けを続けます。この間、受信したすべてのリクエストはステータスコード 429 と 'Retry-After' レスポンスヘッダー付きで拒否されます。加えて、アイドル状態の TCP 接続を切断するために、'Connection: close' レスポンスヘッダーが設定されます。"
+    },
+    {
+      "id": "232d0f57f68f",
+      "ja": "設定すると、サーバーの正常なシャットダウン期間中に、apiserver がアクティブな watch リクエストのドレインを待つ猶予期間の最大値を表します。"
+    },
+    {
+      "id": "ae260105e05b",
+      "ja": "apiserver を ready と宣言するまでにストレージの初期化を待つ最大時間です。デフォルトは 1m です。"
+    },
+    {
+      "id": "a086ee05343d",
+      "ja": "HSTS のディレクティブのリストです。カンマ区切りで指定します。このリストが空の場合、HSTS ディレクティブは追加されません。例: 'max-age=31536000,includeSubDomains,preload'"
+    },
+    {
+      "id": "20b986d51b18",
+      "ja": "DeleteCollection の呼び出しのために起動されるワーカーの数です。これは Namespace のクリーンアップを高速化するために使用されます。"
+    },
+    {
+      "id": "a9b6ef7ae921",
+      "ja": "汎用のガベージコレクターを有効にします。kube-controller-manager の対応するフラグと同期されていなければなりません。"
+    },
+    {
+      "id": "940123fa3ee1",
+      "ja": "etcd にシークレットを保存する際に使用する暗号化プロバイダーの設定を含むファイルです。"
+    },
+    {
+      "id": "54be67736d84",
+      "ja": "--encryption-provider-config で設定されたファイルの内容がディスク上で変更された場合に、自動的に再読み込みするかどうかを決定します。これを true に設定すると、API サーバーの healthz エンドポイントを介して個々の KMS プラグインを一意に識別する機能が無効になります。"
+    },
+    {
+      "id": "51485b182565",
+      "ja": "etcd 通信を保護するために使用する SSL 認証局ファイルです。"
+    },
+    {
+      "id": "99ab34e2d0d0",
+      "ja": "etcd 通信を保護するために使用する SSL 証明書ファイルです。"
+    },
+    {
+      "id": "543c16cb474d",
+      "ja": "コンパクションリクエストの間隔です。0 の場合、apiserver からのコンパクションリクエストは無効になります。"
+    },
+    {
+      "id": "d34b11108b7d",
+      "ja": "リソースの種類ごとの数を etcd にポーリングする頻度です。0 を指定するとメトリクスの収集が無効になります。"
+    },
+    {
+      "id": "c49d4401d318",
+      "ja": "etcd にポーリングしてメトリクスを更新するリクエストの間隔です。0 を指定するとメトリクスの収集が無効になります。"
+    },
+    {
+      "id": "7980e632f2a1",
+      "ja": "etcd のヘルスチェック時に使用するタイムアウトです。"
+    },
+    {
+      "id": "af58d59ccb38",
+      "ja": "etcd 通信を保護するために使用する SSL 秘密鍵ファイルです。"
+    },
+    {
+      "id": "ca4c0f242e8b",
+      "ja": "etcd 内のすべてのリソースパスの先頭に付加するプレフィックスです。"
+    },
+    {
+      "id": "63d85639f04b",
+      "ja": "etcd の準備状態を確認する際に使用するタイムアウトです。"
+    },
+    {
+      "id": "9b5bd6249b9c",
+      "ja": "接続先の etcd サーバーのリストです (scheme://ip:port)。カンマ区切りで指定します。"
+    },
+    {
+      "id": "3617f66fb341",
+      "ja": "リソースごとの etcd サーバーのオーバーライドです。カンマ区切りで指定します。個々のオーバーライドの形式は group/resource#servers で、servers は URLs をセミコロン区切りで指定します。これは、このサーバーのバイナリにコンパイルされているリソースにのみ適用されることに注意してください。例: \"/pods#http://etcd4:2379;http://etcd5:2379,/events#http://etcd6:2379\""
+    },
+    {
+      "id": "e725fc945583",
+      "ja": "各リースを再利用する秒単位の時間です。値を小さくすると、同じリースを再利用するオブジェクトが多くなりすぎるのを避けられる可能性があります。ただし、値が小さすぎるとストレージ層でパフォーマンス上の問題が発生する可能性があります。"
+    },
+    {
+      "id": "d6caa41c2487",
+      "ja": "永続化に使用するストレージバックエンドです。選択肢: 'etcd3' (デフォルト)。"
+    },
+    {
+      "id": "ce42a9be6691",
+      "ja": "ストレージにオブジェクトを保存する際に使用するメディアタイプです。一部のリソースやストレージバックエンドは特定のメディアタイプのみをサポートしており、この設定を無視する場合があります。サポートされるメディアタイプ: [application/json, application/yaml, application/vnd.kubernetes.protobuf]"
+    },
+    {
+      "id": "ab892e9dd075",
+      "ja": "apiserver で Watch キャッシュを有効にします。"
+    },
+    {
+      "id": "c3ab85d3e008",
+      "ja": "一部のリソース (Pod、ノードなど) に対する Watch キャッシュのサイズ設定です。カンマ区切りで指定します。個々の設定の形式は resource[.group]#size で、resource は小文字の複数形 (バージョンなし)、group は apiVersion が v1 のリソース (レガシーコア API) では省略し、それ以外では含めます。size は数値です。このオプションは、apiserver に組み込まれているリソースに対してのみ意味があり、CRDs で定義されたリソースや外部サーバーからアグリゲートされたリソースには意味がありません。また、watch-cache が有効な場合にのみ参照されます。ここで指定する意味のあるサイズ設定はゼロのみで、対象リソースの Watch キャッシュを無効にすることを意味します。ゼロ以外の値はすべて同等で、そのリソースの Watch キャッシュを無効にしないことを意味します。"
+    },
+    {
+      "id": "8fa49413dfb3",
+      "ja": "--secure-port のポートでリッスンする IP アドレスです。関連付けられたインターフェースは、クラスターの他の部分や CLI/Web クライアントから到達可能である必要があります。空の場合、または指定なしのアドレス (0.0.0.0 または ::) の場合は、すべてのインターフェースと IP アドレスファミリーが使用されます。"
+    },
+    {
+      "id": "183c1596fa1f",
+      "ja": "TLS 証明書が配置されているディレクトリです。--tls-cert-file と --tls-private-key-file が指定されている場合、このフラグは無視されます。"
+    },
+    {
+      "id": "53d696ac36fb",
+      "ja": "true の場合、HTTP2 の提供が無効になります [default=false]。"
+    },
+    {
+      "id": "fb51252c75b0",
+      "ja": "HTTP/2 接続におけるストリーム数の上限として、サーバーがクライアントに与える値です。0 を指定すると golang のデフォルトを使用します。"
+    },
+    {
+      "id": "b2c388ee59d6",
+      "ja": "true の場合、ポートのバインド時に SO_REUSEADDR が使用されます。これにより、0.0.0.0 のようなワイルドカードの IPs と特定の IPs に並行してバインドでき、カーネルが TIME_WAIT 状態のソケットを解放するのを待つ必要がなくなります。[default=false]"
+    },
+    {
+      "id": "7e5ef845f41e",
+      "ja": "true の場合、ポートのバインド時に SO_REUSEPORT が使用され、複数のインスタンスが同じアドレスとポートにバインドできるようになります。[default=false]"
+    },
+    {
+      "id": "0a3a1e21b5a5",
+      "ja": "認証と認可を伴う HTTPS を提供するポートです。0 で無効にすることはできません。"
+    },
+    {
+      "id": "3c809d2f10c3",
+      "ja": "HTTPS 用のデフォルトの x509 証明書を含むファイルです (CA 証明書がある場合は、サーバー証明書の後ろに連結します)。HTTPS の提供が有効で、--tls-cert-file と --tls-private-key-file が指定されていない場合、パブリックアドレス用の自己署名証明書と鍵が生成され、--cert-dir で指定されたディレクトリに保存されます。"
+    },
+    {
+      "id": "7029eacf54e7",
+      "ja": "サーバーで使用する暗号スイートのカンマ区切りのリストです。省略した場合は、Go のデフォルトの暗号スイートが使用されます。\n推奨される値: TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256。\n安全でない値: TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_ECDSA_WITH_RC4_128_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_RSA_WITH_RC4_128_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA256, TLS_RSA_WITH_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_256_GCM_SHA384, TLS_RSA_WITH_RC4_128_SHA。"
+    },
+    {
+      "id": "fb26142bd832",
+      "ja": "サーバーで許可する鍵交換メカニズムとして、Go の crypto/tls の CurveID の数値をカンマ区切りで指定したリストです。サポートされる値は使用する Go のバージョンによって異なります。Go のバージョンごとにサポートされる値については https://pkg.go.dev/crypto/tls#CurveID を参照してください。リストの順序は無視され、鍵交換メカニズムは Go が内部の優先順位に従ってこのリストから選択します。省略した場合は、Go のデフォルトのカーブが使用されます。"
+    },
+    {
+      "id": "4ed0e98d0dc0",
+      "ja": "サポートする最小の TLS バージョンです。指定可能な値: VersionTLS10, VersionTLS11, VersionTLS12, VersionTLS13"
+    },
+    {
+      "id": "e55e7e77a271",
+      "ja": "--tls-cert-file に対応する、デフォルトの x509 秘密鍵を含むファイルです。"
+    },
+    {
+      "id": "4366009f4c58",
+      "ja": "x509 証明書と秘密鍵のファイルパスのペアです。必要に応じて、完全修飾ドメイン名（先頭にワイルドカードのセグメントを付けることもできます）のドメインパターンのリストを後ろに付けられます。ドメインパターンには IP アドレスも指定できますが、IP アドレスを使用できるのは、apiserver がクライアントから要求された IP アドレスを認識できる場合に限ります。ドメインパターンを指定しない場合は、証明書の名前が抽出されます。ワイルドカードを含まない一致はワイルドカードを含む一致より優先され、明示的なドメインパターンは抽出された名前より優先されます。複数の鍵と証明書のペアを指定するには、--tls-sni-cert-key を複数回使用します。例: \"example.crt,example.key\" または \"foo.crt,foo.key:*.foo.com,foo.com\"。"
+    },
+    {
+      "id": "6de5ea8205dd",
+      "ja": "イベントをバッチ処理して書き込む前に保存しておくバッファーのサイズです。バッチモードでのみ使用されます。"
+    },
+    {
+      "id": "38971b8193e4",
+      "ja": "バッチの最大サイズです。バッチモードでのみ使用されます。"
+    },
+    {
+      "id": "3e9c7d391bc5",
+      "ja": "最大サイズに達していないバッチを強制的に書き込むまでの待機時間です。バッチモードでのみ使用されます。"
+    },
+    {
+      "id": "9a3bee54c881",
+      "ja": "ThrottleQPS がまだ使用されていない場合に、同時に送信されるリクエストの最大数です。バッチモードでのみ使用されます。"
+    },
+    {
+      "id": "72b200fefcd3",
+      "ja": "バッチのスロットリングを有効にするかどうかです。バッチモードでのみ使用されます。"
+    },
+    {
+      "id": "7ed244df2881",
+      "ja": "1秒あたりのバッチ数の平均の最大値です。バッチモードでのみ使用されます。"
+    },
+    {
+      "id": "4bafa7ce18f5",
+      "ja": "設定すると、ローテーションされたログファイルが gzip で圧縮されます。"
+    },
+    {
+      "id": "f3dcb48faa04",
+      "ja": "保存される監査の形式です。\"legacy\" は各イベントを1行のテキスト形式で出力することを示します。\"json\" は構造化された JSON 形式を示します。既知の形式は legacy,json です。"
+    },
+    {
+      "id": "64aedce99d87",
+      "ja": "ファイル名にエンコードされたタイムスタンプに基づいて、古い監査ログファイルを保持する最大日数です。0 を設定すると、古い監査ログファイルは経過日数に基づいて削除されません。"
+    },
+    {
+      "id": "009e23548a5f",
+      "ja": "保持する古い監査ログファイルの最大数です。0 を設定すると、ファイル数に制限がなくなります。"
+    },
+    {
+      "id": "e152485b90af",
+      "ja": "監査ログファイルがローテーションされるまでの最大サイズ（メガバイト単位）です。0 に設定するとローテーションが無効になります（非推奨ではありませんが、推奨されません）。"
+    },
+    {
+      "id": "5e4400c13046",
+      "ja": "監査イベントの送信方式です。Blocking はイベントの送信がサーバーのレスポンスをブロックすることを示します。Batch はバックエンドがイベントをバッファリングし、非同期で書き込むようにします。既知のモードは batch,blocking,blocking-strict です。"
+    },
+    {
+      "id": "80072c3421d7",
+      "ja": "設定すると、apiserver に届くすべてのリクエストがこのファイルに記録されます。'-' は標準出力を意味します。"
+    },
+    {
+      "id": "1f859559d7dc",
+      "ja": "イベントおよびバッチの切り詰めを有効にするかどうかです。"
+    },
+    {
+      "id": "c06791554ab8",
+      "ja": "基盤となるバックエンドに送信されるバッチの最大サイズです。実際のシリアライズ後のサイズは、数百バイト大きくなることがあります。バッチがこの上限を超えた場合は、より小さい複数のバッチに分割されます。"
+    },
+    {
+      "id": "d3bcc566b44e",
+      "ja": "基盤となるバックエンドに送信される監査イベントの最大サイズです。イベントのサイズがこの値を超えた場合は、まずリクエストとレスポンスが削除され、それでもサイズが十分に小さくならないときは、イベントが破棄されます。"
+    },
+    {
+      "id": "279f04fd9d06",
+      "ja": "ログに書き込まれる監査イベントのシリアライズに使用される API グループとバージョンです。"
+    },
+    {
+      "id": "b47302df7edf",
+      "ja": "監査ポリシーの設定を定義するファイルのパスです。"
+    },
+    {
+      "id": "d00524b17e3a",
+      "ja": "監査 Webhook の設定を定義する、kubeconfig 形式のファイルのパスです。"
+    },
+    {
+      "id": "cced1f6a0e95",
+      "ja": "最初に失敗したリクエストを再試行するまでの待機時間です。"
+    },
+    {
+      "id": "388bdc24ee82",
+      "ja": "Webhook に書き込まれる監査イベントのシリアライズに使用する API グループとバージョンです。"
+    },
+    {
+      "id": "d56312784902",
+      "ja": "プロファイリングが有効な場合に、ブロックプロファイリングを有効にします。"
+    },
+    {
+      "id": "5d92065d986a",
+      "ja": "指定したパスの、保護されていない（authn/authz なしの）UNIXドメインソケットをプロファイリングに使用します。"
+    },
+    {
+      "id": "32543458df01",
+      "ja": "true の場合、max-in-flight ハンドラーを、優先度と公平性によってキューイングおよびディスパッチを行う拡張版のハンドラーに置き換えます。"
+    },
+    {
+      "id": "522686d68d5c",
+      "ja": "Webインターフェース host:port/debug/pprof/ 経由のプロファイリングを有効にします。"
+    },
+    {
+      "id": "ed8b8cf678b6",
+      "ja": "API サーバーのセキュアポートへの匿名リクエストを有効にします。他の認証方式で拒否されなかったリクエストは、匿名リクエストとして扱われます。匿名リクエストのユーザー名は system:anonymous、グループ名は system:unauthenticated になります。"
+    },
+    {
+      "id": "cc8e32c5e0da",
+      "ja": "API の識別子です。サービスアカウントトークン認証機能は、API に対して使用されるトークンが、これらのオーディエンスの少なくとも1つにバインドされていることを検証します。--service-account-issuer フラグが設定されていて、このフラグが設定されていない場合、このフィールドのデフォルトは、発行者の URL のみを含む1要素のリストになります。"
+    },
+    {
+      "id": "e903756aa61b",
+      "ja": "JWT トークン認証機能または匿名認証機能を構成するための認証設定ファイルです。StructuredAuthenticationConfiguration フィーチャーゲートが必要です。ファイルで JWT トークン認証機能を構成する場合、このフラグは --oidc-* フラグと同時に指定できません。ファイルで匿名認証機能を構成する場合、このフラグは --anonymous-auth と同時に指定できません。"
+    },
+    {
+      "id": "97b52413ebd8",
+      "ja": "Webhook トークン認証機能からのレスポンスをキャッシュする期間です。"
+    },
+    {
+      "id": "d7efd7263157",
+      "ja": "トークン認証用の Webhook 設定を kubeconfig 形式で記述したファイルです。API サーバーはリモートサービスに問い合わせて、Bearer トークンの認証を判断します。"
+    },
+    {
+      "id": "b90bdf360097",
+      "ja": "Webhook に送信し、Webhook から返されることを期待する、authentication.k8s.io の TokenReview の API バージョンです。"
+    },
+    {
+      "id": "6ea4cd33f9d4",
+      "ja": "設定すると、client-ca-file 内のいずれかの認証局によって署名されたクライアント証明書を提示するすべてのリクエストは、そのクライアント証明書の CommonName に対応するアイデンティティで認証されます。"
+    },
+    {
+      "id": "63972164a3d8",
+      "ja": "有効にすると、'kube-system' Namespace 内の 'bootstrap.kubernetes.io/token' タイプの Secret を TLS ブートストラップ認証に使用できるようになります。"
+    },
+    {
+      "id": "154c410c305f",
+      "ja": "設定すると、OpenID サーバーの証明書は oidc-ca-file 内のいずれかの認証局によって検証されます。設定しない場合は、ホストのルート CA セットが使用されます。"
+    },
+    {
+      "id": "edc914e8f083",
+      "ja": "OpenID Connect クライアントのクライアント ID です。oidc-issuer-url を設定する場合は必ず設定する必要があります。"
+    },
+    {
+      "id": "9a71b3c12687",
+      "ja": "指定すると、ユーザーグループを指定するためのカスタム OpenID Connect クレームの名前になります。クレームの値は、文字列または文字列の配列であることが期待されます。このフラグは実験的なものです。詳細は認証のドキュメントを参照してください。"
+    },
+    {
+      "id": "885242cad04a",
+      "ja": "指定すると、他の認証方式との競合を防ぐため、すべてのグループにこの値が接頭辞として付与されます。"
+    },
+    {
+      "id": "8614829ae2e1",
+      "ja": "OpenID 発行者の URL です。HTTPS スキームのみが受け付けられます。設定すると、OIDC JSON Web Token (JWT) の検証に使用されます。"
+    },
+    {
+      "id": "88029f06b5d5",
+      "ja": "ID Token 内で必須となるクレームを表す key=value のペアです。設定すると、そのクレームが ID Token 内に存在し、値が一致することが検証されます。複数のクレームを指定するには、このフラグを繰り返し指定します。"
+    },
+    {
+      "id": "40d68617e982",
+      "ja": "許可する JOSE 非対称署名アルゴリズムのカンマ区切りのリストです。JWTs がサポートする 'alg' ヘッダーの値は RS256, RS384, RS512, ES256, ES384, ES512, PS256, PS384, PS512 です。値は RFC 7518 https://tools.ietf.org/html/rfc7518#section-3.1 で定義されています。"
+    },
+    {
+      "id": "a84183aedda4",
+      "ja": "ユーザー名として使用する OpenID クレームです。デフォルト('sub')以外のクレームは、一意性と不変性が保証されない点に注意してください。このフラグは実験的なものです。詳細は認証のドキュメントを参照してください。"
+    },
+    {
+      "id": "c1d48d9d50ff",
+      "ja": "指定すると、すべてのユーザー名にこの値が接頭辞として付与されます。指定しない場合、'email' 以外のユーザー名クレームには、競合を避けるため発行者の URL が接頭辞として付与されます。接頭辞の付与をすべてスキップするには、値に '-' を指定します。"
+    },
+    {
+      "id": "03ff6ca84d0a",
+      "ja": "--requestheader-username-headers で指定されたヘッダーでユーザー名を提供することを許可する、クライアント証明書のコモンネームのリストです。空の場合、--requestheader-client-ca-file 内の認証局によって検証されたクライアント証明書であれば、すべて許可されます。"
+    },
+    {
+      "id": "7f7e81f5c049",
+      "ja": "--requestheader-username-headers で指定されたヘッダー内のユーザー名を信頼する前に、受信リクエストのクライアント証明書を検証するために使用するルート証明書バンドルです。警告: 一般に、受信リクエストに対する認可がすでに行われていることに依存しないでください。"
+    },
+    {
+      "id": "a8d32f05718f",
+      "ja": "検査するリクエストヘッダーの接頭辞のリストです。X-Remote-Extra- を推奨します。"
+    },
+    {
+      "id": "eb6fa31b5f39",
+      "ja": "グループを調べるリクエストヘッダーのリストです。X-Remote-Group の使用が推奨されます。"
+    },
+    {
+      "id": "8438e1c846f6",
+      "ja": "UIDs を調べるリクエストヘッダーのリストです。X-Remote-Uid の使用が推奨されます。RemoteRequestHeaderUID 機能を有効にする必要があります。"
+    },
+    {
+      "id": "4fb7a2b269e0",
+      "ja": "ユーザー名を調べるリクエストヘッダーのリストです。X-Remote-User が一般的です。"
+    },
+    {
+      "id": "a6208b8f3d5e",
+      "ja": "トークン生成時に、プロジェクテッドサービスアカウントの有効期限の延長を有効にします。これは、レガシートークンからバウンドサービスアカウントトークン機能への安全な移行に役立ちます。このフラグを有効にすると、アドミッションによって注入されるトークンの有効期限が最大 1 年まで延長され、移行中の予期しない障害を防ぎます。この場合、service-account-max-token-expiration の値は無視されます。"
+    },
+    {
+      "id": "69cb54c52f0a",
+      "ja": "サービスアカウントトークンの発行者の識別子です。発行者は、発行するトークンの \"iss\" クレームでこの識別子を表明します。この値は文字列または URI です。このオプションが OpenID Discovery 1.0 仕様に従った有効な URI でない場合、フィーチャーゲートが true に設定されていても、ServiceAccountIssuerDiscovery 機能は無効のままになります。この値は OpenID 仕様 https://openid.net/specs/openid-connect-discovery-1_0.html に準拠することを強く推奨します。実際には、service-account-issuer は https の URL である必要があります。また、この URL は {service-account-issuer}/.well-known/openid-configuration で OpenID Discovery ドキュメントを提供できることも強く推奨します。このフラグを複数回指定した場合、最初の値がトークンの生成に使用され、すべての値がどの発行者を受け入れるかの判断に使用されます。"
+    },
+    {
+      "id": "0fb947e21db5",
+      "ja": "/.well-known/openid-configuration で提供されるディスカバリードキュメント内の JSON Web Key Set の URI を上書きします。このフラグは、ディスカバリードキュメントとキーセットを、(自動検出された、または external-hostname で上書きされた) API サーバーの外部 URL とは別の URL から利用者に提供する場合に便利です。"
+    },
+    {
+      "id": "054e9e54dbff",
+      "ja": "ServiceAccount トークンの検証に使用する、PEM エンコードされた x509 RSA または ECDSA の秘密鍵または公開鍵を含むファイルです。指定したファイルには複数のキーを含めることができ、このフラグは異なるファイルを指定して複数回指定できます。指定しない場合は --tls-private-key-file が使用されます。--service-account-signing-key-file を指定する場合は、必ず指定する必要があります。"
+    },
+    {
+      "id": "47fce7b09a30",
+      "ja": "true の場合、認証の一環として、ServiceAccount トークンが etcd に存在することを検証します。"
+    },
+    {
+      "id": "86aeac4cadd7",
+      "ja": "サービスアカウントトークン発行者が作成するトークンの最大有効期間です。この値より長い有効期間を指定した、それ以外は有効な TokenRequest がリクエストされた場合、この値の有効期間でトークンが発行されます。"
+    },
+    {
+      "id": "8d65de37a04b",
+      "ja": "設定すると、トークン認証によって API サーバーのセキュアポートを保護するために使用されるファイルです。"
+    },
+    {
+      "id": "441a6d618fb9",
+      "ja": "認可チェーンを構成するための認可設定ファイルです。このフラグは、他の --authorization-mode フラグおよび --authorization-webhook-* フラグとは同時に指定できません。"
+    },
+    {
+      "id": "70ec9a3a77ad",
+      "ja": "セキュアポートで認可を行うプラグインの順序付きリストです。--authorization-config を使用しない場合、デフォルトは AlwaysAllow です。次の値をカンマ区切りで指定します: AlwaysAllow,AlwaysDeny,ABAC,Webhook,RBAC,Node。"
+    },
+    {
+      "id": "591acf703605",
+      "ja": "セキュアポートで --authorization-mode=ABAC とともに使用する、1行ごとに JSON 形式で記述された認可ポリシーのファイルです。"
+    },
+    {
+      "id": "f934288408db",
+      "ja": "Webhook 認可機構からの 'authorized' レスポンスをキャッシュする期間です。"
+    },
+    {
+      "id": "4215cd3ca044",
+      "ja": "Webhook 認可機構からの 'unauthorized' レスポンスをキャッシュする期間です。"
+    },
+    {
+      "id": "d75ed2e9fcd0",
+      "ja": "--authorization-mode=Webhook とともに使用する、kubeconfig 形式の Webhook 設定ファイルです。API サーバーは、API サーバーのセキュアポートへのアクセスを判断するために、リモートサービスに問い合わせます。"
+    },
+    {
+      "id": "db1b33bed2c1",
+      "ja": "Webhook に送信し、Webhook から返されることを期待する authorization.k8s.io SubjectAccessReview の API バージョンです。"
+    },
+    {
+      "id": "965367f52576",
+      "ja": "組み込みの API を有効または無効にする key=value ペアのセットです。サポートされるオプションは次のとおりです。\nv1=true|false: コア API グループ用です。\n\u003cgroup\u003e/\u003cversion\u003e=true|false: 特定の API グループとバージョン用です (例: apps/v1=true)。\napi/all=true|false: すべての API バージョンを制御します。\napi/ga=true|false: v[0-9]+ の形式のすべての API バージョンを制御します。\napi/beta=true|false: v[0-9]+beta[0-9]+ の形式のすべての API バージョンを制御します。\napi/alpha=true|false: v[0-9]+alpha[0-9]+ の形式のすべての API バージョンを制御します。\napi/legacy は非推奨であり、将来のバージョンで削除されます。"
+    },
+    {
+      "id": "a74de00d2930",
+      "ja": "apiserver の egress セレクター設定を含むファイルです。"
+    },
+    {
+      "id": "f216a90e4b8c",
+      "ja": "アドミッションは 2 つのフェーズに分かれています。最初のフェーズでは、ミューテーションを行うアドミッションプラグインのみが実行されます。2 番目のフェーズでは、バリデーションを行うアドミッションプラグインのみが実行されます。以下のリストの名前は、バリデーションプラグイン、ミューテーションプラグイン、またはその両方を表す場合があります。このフラグにプラグインを渡す順序は関係ありません。次の値をカンマ区切りで指定します: AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook。"
+    },
+    {
+      "id": "9f0f8457dd64",
+      "ja": "アドミッションコントロールの設定ファイルです。"
+    },
+    {
+      "id": "8a91df735903",
+      "ja": "notReady:NoExecute の toleration の tolerationSeconds を示します。この toleration を持たないすべての Pod に、デフォルトで追加されます。"
+    },
+    {
+      "id": "0d8326592760",
+      "ja": "unreachable:NoExecute の toleration の tolerationSeconds を示します。この toleration を持たないすべての Pod に、デフォルトで追加されます。"
+    },
+    {
+      "id": "5d293f100d52",
+      "ja": "デフォルトで有効なプラグインのリスト (NamespaceLifecycle, LimitRanger, ServiceAccount, TaintNodesByCondition, PodSecurity, Priority, DefaultTolerationSeconds, DefaultStorageClass, StorageObjectInUseProtection, PodGroupProtection, PersistentVolumeClaimResize, RuntimeClass, CertificateApproval, CertificateSigning, ClusterTrustBundleAttest, CertificateSubjectRestriction, DefaultIngressClass, PodTopologyLabels, PodGroupWorkloadExists, NodeDeclaredFeatureValidator, JobValidation, PodResizeValidator, MutatingAdmissionPolicy, MutatingAdmissionWebhook, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook, ResourceQuota) に含まれていても、無効にするアドミッションプラグインです。アドミッションプラグインのカンマ区切りのリストです: AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook。このフラグ内のプラグインの順序は関係ありません。"
+    },
+    {
+      "id": "924e5273f861",
+      "ja": "デフォルトで有効なプラグイン (NamespaceLifecycle, LimitRanger, ServiceAccount, TaintNodesByCondition, PodSecurity, Priority, DefaultTolerationSeconds, DefaultStorageClass, StorageObjectInUseProtection, PodGroupProtection, PersistentVolumeClaimResize, RuntimeClass, CertificateApproval, CertificateSigning, ClusterTrustBundleAttest, CertificateSubjectRestriction, DefaultIngressClass, PodTopologyLabels, PodGroupWorkloadExists, NodeDeclaredFeatureValidator, JobValidation, PodResizeValidator, MutatingAdmissionPolicy, MutatingAdmissionWebhook, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook, ResourceQuota) に加えて有効にするアドミッションプラグインです。アドミッションプラグインのカンマ区切りのリストです: AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook。このフラグ内のプラグインの順序は関係ありません。"
+    },
+    {
+      "id": "5d5c9d3cb7bf",
+      "ja": "メトリクスラベルから、そのラベルの許可値リストへのマップです。キーの形式は \u003cMetricName\u003e,\u003cLabelName\u003e です。値の形式は \u003callowed_value\u003e,\u003callowed_value\u003e... です。例: metric1,label1='v1,v2,v3', metric1,label2='v1,v2,v3' metric2,label1='v1,v2,v3'。"
+    },
+    {
+      "id": "47731a5a7ade",
+      "ja": "許可リストのマッピングを含むマニフェストファイルへのパスです。ファイルの形式はフラグ --allow-metric-labels と同じで、次のようになります。\nallowListMapping:\n  \"metric1,label1\": \"value11,value12\"\n  \"metric2,label2\": \"\"\nなお、フラグ --allow-metric-labels はマニフェストファイルより優先されます。"
+    },
+    {
+      "id": "61e058cb7e01",
+      "ja": "このフラグは、問題のあるメトリクスのための回避手段です。無効にするには、完全修飾のメトリクス名を指定する必要があります。注意: メトリクスの無効化は、非表示メトリクスの表示よりも優先されます。"
+    },
+    {
+      "id": "70c5d837a204",
+      "ja": "非表示メトリクスを表示したい、直前のバージョンです。意味を持つのは直前のマイナーバージョンのみで、それ以外の値は許可されません。形式は \u003cmajor\u003e.\u003cminor\u003e です。例: '1.16'。この形式の目的は、次のリリースでさらに多くのメトリクスが非表示になる場合に気付く機会を確保し、その次のリリースでメトリクスが完全に削除されたときに驚くことがないようにすることです。"
+    },
+    {
+      "id": "fa09a8fbe6a9",
+      "ja": "ログのフラッシュ間隔の最大秒数です。"
+    },
+    {
+      "id": "7c7bbd6b6feb",
+      "ja": "[Alpha] 出力ストリームを分割する JSON 形式では、パフォーマンス向上のため、情報メッセージをしばらくバッファリングできます。デフォルト値のゼロバイトでは、バッファリングは無効になります。サイズは、バイト数 (512)、1000 の倍数 (1K)、1024 の倍数 (2Ki)、またはそれらのべき乗 (3M, 4G, 5Mi, 6Gi) で指定できます。これを使用するには、LoggingAlphaOptions フィーチャーゲートを有効にしてください。"
+    },
+    {
+      "id": "42bd5f0c231d",
+      "ja": "[Alpha] JSON 形式で、エラーメッセージを stderr に、情報メッセージを stdout に書き込みます。デフォルトでは、単一のストリームを stdout に書き込みます。これを使用するには、LoggingAlphaOptions フィーチャーゲートを有効にしてください。"
+    },
+    {
+      "id": "7e8940b3fd85",
+      "ja": "[Alpha] 出力ストリームを分割するテキスト形式では、パフォーマンス向上のため、情報メッセージをしばらくバッファリングできます。デフォルト値のゼロバイトでは、バッファリングは無効になります。サイズは、バイト数 (512)、1000 の倍数 (1K)、1024 の倍数 (2Ki)、またはそれらのべき乗 (3M, 4G, 5Mi, 6Gi) で指定できます。これを使用するには、LoggingAlphaOptions フィーチャーゲートを有効にしてください。"
+    },
+    {
+      "id": "b8d241e3520e",
+      "ja": "[Alpha] テキスト形式で、エラーメッセージを stderr に、情報メッセージを stdout に書き込みます。デフォルトでは、単一のストリームを stdout に書き込みます。これを使用するには、LoggingAlphaOptions フィーチャーゲートを有効にしてください。"
+    },
+    {
+      "id": "f7978b99a07c",
+      "ja": "ログのフォーマットを設定します。使用できるフォーマット: \"json\" (LoggingBetaOptions によって制御されます)、\"text\"。"
+    },
+    {
+      "id": "3e41fcb58c68",
+      "ja": "ログレベルの詳細度を表す数値です。"
+    },
+    {
+      "id": "df0f7dea6f09",
+      "ja": "ファイルでフィルタリングするログ出力のための pattern=N 形式の設定のカンマ区切りリストです (テキストログ形式でのみ機能します)。"
+    },
+    {
+      "id": "e8f72b2c2a60",
+      "ja": "apiserver のトレーシング設定を記述したファイルです。"
+    },
+    {
+      "id": "c444e7e5f9e2",
+      "ja": "Aggregator が、リダイレクトのレスポンスをクライアントに返す転送を拒否します。"
+    },
+    {
+      "id": "a25cb09ff867",
+      "ja": "true の場合、特権コンテナを許可します。[default=false]"
+    },
+    {
+      "id": "ae43f5870bed",
+      "ja": "Coordinated Leader Election（協調的リーダー選出）に使用するリースの期間です。"
+    },
+    {
+      "id": "9b6927928161",
+      "ja": "協調的リーダー選出のリースを更新する期限です。"
+    },
+    {
+      "id": "8274069bc56a",
+      "ja": "協調的リーダー選出のリースの更新を再試行する間隔です。"
+    },
+    {
+      "id": "d4ecd65100b0",
+      "ja": "アグリゲーターが、クラスター IP ではなくエンドポイント IP にリクエストをルーティングするようにします。"
+    },
+    {
+      "id": "2d03a4d9a362",
+      "ja": "true の場合、apiserver のログ用に /logs ハンドラーをインストールします。"
+    },
+    {
+      "id": "46e81c678f7e",
+      "ja": "エンドポイントのリコンサイラー（master-count、lease、none）を指定します。master-count は非推奨であり、将来のバージョンで削除されます。"
+    },
+    {
+      "id": "841d18d6300a",
+      "ja": "イベントを保持する期間です。"
+    },
+    {
+      "id": "706e8be4c578",
+      "ja": "認証局の証明書ファイルへのパスです。"
+    },
+    {
+      "id": "2689af95c65b",
+      "ja": "TLS 用のクライアント証明書ファイルへのパスです。"
+    },
+    {
+      "id": "68c9d474036b",
+      "ja": "TLS 用のクライアント鍵ファイルへのパスです。"
+    },
+    {
+      "id": "2d74b39b74eb",
+      "ja": "kubelet への接続に使用する、優先する NodeAddressTypes の一覧です。"
+    },
+    {
+      "id": "844d29666061",
+      "ja": "kubelet の操作のタイムアウトです。"
+    },
+    {
+      "id": "d26002dcc5a1",
+      "ja": "0 以外の場合、Kubernetes master サービス（apiserver が作成・維持します）のタイプは NodePort になり、この値がポートとして使用されます。0 の場合、Kubernetes master サービスのタイプは ClusterIP になります。"
+    },
+    {
+      "id": "ff3158f2509d",
+      "ja": "0 以外の場合、各ユーザー接続をこのバイト/秒の値に制限します。現在は、長時間実行されるリクエストにのみ適用されます。"
+    },
+    {
+      "id": "51458ad351d2",
+      "ja": "設定されていて、かつ UnknownVersionInteroperabilityProxy フィーチャーゲートが有効な場合、kube-apiservers 間のバージョンスキューが原因でピアがリクエストを処理できないときに、ピアの kube-apiservers がこの kube-apiserver へリクエストをプロキシするために、この IP を使用します。このフラグは、高可用性のために複数の kube-apiservers を構成したクラスターでのみ使用されます。"
+    },
+    {
+      "id": "91187ba02f43",
+      "ja": "設定されていて、かつ UnknownVersionInteroperabilityProxy フィーチャーゲートが有効な場合、kube-apiservers 間のバージョンスキューが原因でピアがリクエストを処理できないときに、ピアの kube-apiservers がこの kube-apiserver へリクエストをプロキシするために、このポートを使用します。このフラグは、高可用性のために複数の kube-apiservers を構成したクラスターでのみ使用されます。"
+    },
+    {
+      "id": "18623adb5450",
+      "ja": "設定されていて、かつ UnknownVersionInteroperabilityProxy フィーチャーゲートが有効な場合、ピアの kube-apiservers のサービング証明書を検証するためにこのファイルを使用します。このフラグは、高可用性のために複数の kube-apiservers を構成したクラスターでのみ使用されます。"
+    },
+    {
+      "id": "f0fc4dda5bfb",
+      "ja": "アグリゲーターまたは kube-apiserver がリクエスト中に外部を呼び出す必要があるときに、その身元を証明するために使用するクライアント証明書です。これには、ユーザーの api-server へのリクエストのプロキシや、Webhook アドミッションプラグインの呼び出しが含まれます。この証明書には、--requestheader-client-ca-file フラグで指定した CA による署名が含まれていることが前提です。その CA は、kube-system Namespace の 'extension-apiserver-authentication' configmap で公開されています。kube-aggregator からの呼び出しを受けるコンポーネントは、その CA を使用して相互 TLS 検証の自身側の処理を行う必要があります。"
+    },
+    {
+      "id": "9a16616c9c19",
+      "ja": "アグリゲーターまたは kube-apiserver がリクエスト中に外部を呼び出す必要があるときに、その身元を証明するために使用するクライアント証明書の秘密鍵です。これには、ユーザーの api-server へのリクエストのプロキシや、Webhook アドミッションプラグインの呼び出しが含まれます。"
+    },
+    {
+      "id": "8845c1237244",
+      "ja": "外部 JWT 署名者が待ち受けているソケットへのパスです。このフラグは --service-account-signing-key-file および --service-account-key-file と同時に指定できません。フィーチャーゲート（ExternalServiceAccountTokenSigner）を有効にする必要があります。"
+    },
+    {
+      "id": "cffa387d8059",
+      "ja": "サービスアカウントトークンの発行者の現在の秘密鍵を含むファイルへのパスです。発行者は、この秘密鍵で発行する ID トークンに署名します。"
+    },
+    {
+      "id": "a1b274bc4b66",
+      "ja": "サービスのクラスター IPs を割り当てる CIDR 表記の IP 範囲です。これは、ノードまたは Pod に割り当てられた IP 範囲と重複してはいけません。デュアルスタックの CIDRs は最大 2 つまで指定できます。"
+    },
+    {
+      "id": "54d5e4a959cc",
+      "ja": "NodePort で公開されるサービス用に予約するポート範囲です。これは、ノード上のエフェメラルポート範囲と重複してはいけません。例: '30000-32767'。範囲の両端を含みます。"
+    },
+    {
+      "id": "168f2958bfbe",
+      "ja": "kube-apiserver のヘルプ"
+    },
+    {
+      "id": "edf8b9a209f3",
+      "ja": "--version、--version=raw はバージョン情報を表示して終了します。--version=vX.Y.Z... は報告されるバージョンを設定します。"
+    },
+    {
+      "id": "f8dc4d715a6d",
+      "ja": "コントローラーのリーダー移行を有効にするかどうかです。"
+    },
+    {
+      "id": "4c5908022ac6",
+      "ja": "コントローラーのリーダー移行用の設定ファイルのパスです。空の場合は、コントローラーマネージャーのデフォルト設定を反映した値を使用します。設定ファイルの種類は LeaderMigrationConfiguration、グループは controllermanager.config.k8s.io、バージョンは v1alpha1 である必要があります。"
+    },
+    {
+      "id": "92ef9568868b",
+      "ja": "Pod 用の CIDRs を割り当て、クラウドプロバイダーに設定するかどうかです。--cluster-cidr が必要です。"
+    },
+    {
+      "id": "357e01e3c3b6",
+      "ja": "使用する CIDR アロケーターの種類です。"
+    },
+    {
+      "id": "e2883ec8edc5",
+      "ja": "クラウドプロバイダーの設定ファイルのパスです。空文字列の場合は設定ファイルを使用しません。"
+    },
+    {
+      "id": "4ee2795c505a",
+      "ja": "クラウドサービスのプロバイダーです。空文字列の場合はプロバイダーを使用しません。"
+    },
+    {
+      "id": "5d0b02c82e11",
+      "ja": "クラスター内の Pod 用の CIDR 範囲です。--allocate-node-cidrs=true の場合にのみ使用されます。false の場合、このオプションは無視されます。"
+    },
+    {
+      "id": "0b4ef11da8bd",
+      "ja": "クラスターのインスタンスプレフィックスです。"
+    },
+    {
+      "id": "76039669175d",
+      "ja": "allocate-node-cidrs によって割り当てられた CIDRs をクラウドプロバイダーに設定するかどうかです。"
+    },
+    {
+      "id": "c37a06bd704a",
+      "ja": "実行ファイルを終了する前に、コントローラーがシャットダウンするのを待つ時間です。"
+    },
+    {
+      "id": "3469ccd0ffbb",
+      "ja": "コントローラーマネージャーを起動する間隔です。"
+    },
+    {
+      "id": "742151f8cfc7",
+      "ja": "有効にするコントローラーのリストです。'*' はデフォルトで有効なすべてのコントローラーを有効にし、'foo' は 'foo' という名前のコントローラーを有効にし、'-foo' は 'foo' という名前のコントローラーを無効にします。\nすべてのコントローラー: bootstrap-signer-controller, certificatesigningrequest-approving-controller, certificatesigningrequest-cleaner-controller, certificatesigningrequest-signing-controller, cloud-node-lifecycle-controller, clusterrole-aggregation-controller, cronjob-controller, daemonset-controller, deployment-controller, device-taint-eviction-controller, disruption-controller, endpoints-controller, endpointslice-controller, endpointslice-mirroring-controller, ephemeral-volume-controller, garbage-collector-controller, horizontal-pod-autoscaler-controller, job-controller, kube-apiserver-serving-clustertrustbundle-publisher-controller, legacy-serviceaccount-token-cleaner-controller, namespace-controller, node-ipam-controller, node-lifecycle-controller, node-route-controller, persistentvolume-attach-detach-controller, persistentvolume-binder-controller, persistentvolume-expander-controller, persistentvolume-protection-controller, persistentvolumeclaim-protection-controller, pod-garbage-collector-controller, podcertificaterequest-cleaner-controller, podgroup-protection-controller, replicaset-controller, replicationcontroller-controller, resourceclaim-controller, resourcepoolstatusrequest-controller, resourcequota-controller, root-ca-certificate-publisher-controller, selinux-warning-controller, service-cidr-controller, service-lb-controller, serviceaccount-controller, serviceaccount-token-controller, statefulset-controller, storage-version-migrator-controller, storageversion-garbage-collector-controller, taint-eviction-controller, token-cleaner-controller, ttl-after-finished-controller, ttl-controller, validatingadmissionpolicy-status-controller, volumeattributesclass-protection-controller\nデフォルトで無効なコントローラー: bootstrap-signer-controller, selinux-warning-controller, token-cleaner-controller"
+    },
+    {
+      "id": "3da4f46d2f09",
+      "ja": "クラウドプロバイダーが external に設定されている場合に使用するプラグインです。空にできます。cloud-provider が external の場合にのみ設定してください。現在は、node-ipam-controller, persistentvolume-binder-controller, persistentvolume-expander-controller、attach-detach-controller がツリー内クラウドプロバイダーで動作できるようにするために使用されます。"
+    },
+    {
+      "id": "c8026fc8e368",
+      "ja": "Kubernetes の apiserver と通信する際に使用するバーストです。"
+    },
+    {
+      "id": "e4d2f8541e00",
+      "ja": "apiserver に送信するリクエストのコンテンツタイプです。"
+    },
+    {
+      "id": "3f511ddbc423",
+      "ja": "Kubernetes の apiserver と通信する際に使用する QPS です。"
+    },
+    {
+      "id": "69e8392f09cd",
+      "ja": "リーダー選出クライアントを開始し、メインループを実行する前にリーダーシップを獲得します。高可用性のためにレプリケートされたコンポーネントを実行する場合に有効にします。"
+    },
+    {
+      "id": "0c12f7253f97",
+      "ja": "リーダー以外の候補が、リーダーシップの更新を確認してから、リーダーが存在するものの更新されていないリーダースロットのリーダーシップの獲得を試みるまでに待機する時間です。これは実質的に、リーダーが停止してから別の候補に置き換えられるまでの最大時間です。リーダー選出が有効な場合にのみ適用されます。"
+    },
+    {
+      "id": "17dec46baa62",
+      "ja": "リーダーシップを失う前に、現在のマスターがリーダーシップスロットの更新を試みる間隔です。リース期間より短くする必要があります。リーダー選出が有効な場合にのみ適用されます。"
+    },
+    {
+      "id": "0a46c39209a3",
+      "ja": "リーダー選出中のロックに使用するリソースオブジェクトの種類です。サポートされるオプションは 'leases' です。"
+    },
+    {
+      "id": "d90712508386",
+      "ja": "リーダー選出中のロックに使用するリソースオブジェクトの名前です。"
+    },
+    {
+      "id": "8867756bc6f3",
+      "ja": "リーダー選出中のロックに使用するリソースオブジェクトの Namespace です。"
+    },
+    {
+      "id": "092783576f18",
+      "ja": "クライアントがリーダーシップの獲得と更新を試みる間に待機する時間です。リーダー選出が有効な場合にのみ適用されます。"
+    },
+    {
+      "id": "e1bfcc7cba08",
+      "ja": "リフレクターの再同期期間は、MinResyncPeriod から 2*MinResyncPeriod の間でランダムになります。"
+    },
+    {
+      "id": "54f08f6b649e",
+      "ja": "cloud-node-lifecycle-controller で NodeStatus を同期する間隔です。"
+    },
+    {
+      "id": "049814c9ec6f",
+      "ja": "クラウドプロバイダーが Node 向けに作成したルートを調整する間隔です。"
+    },
+    {
+      "id": "65589617a8fb",
+      "ja": "true の場合、各コントローラーに個別のサービスアカウントの認証情報を使用します。"
+    },
+    {
+      "id": "bf41f75411a9",
+      "ja": "同時に同期を許可するサービスの数です。数を大きくするとサービス管理の応答性が高まりますが、CPU（およびネットワーク）の負荷が増えます。"
+    },
+    {
+      "id": "8c45b6e43053",
+      "ja": "認証と認可を伴う HTTPS を提供するポートです。0 の場合、HTTPS をまったく提供しません。"
+    },
+    {
+      "id": "836e0e430ef8",
+      "ja": "tokenreviews.authentication.k8s.io を作成するのに十分な権限を持つ、'core' Kubernetes サーバーを指す kubeconfig ファイルです。これは省略可能です。空の場合、すべてのトークンリクエストは匿名とみなされ、クラスター内でクライアント CA は検索されません。"
+    },
+    {
+      "id": "f75ec91c11b6",
+      "ja": "false の場合、authentication-kubeconfig を使用して、不足している認証の設定をクラスターから検索します。"
+    },
+    {
+      "id": "448cd5629ff7",
+      "ja": "true の場合、不足している認証の設定をクラスターから検索できなくても致命的な失敗とはみなされません。その結果、すべてのリクエストを匿名として扱う認証になる場合があるので注意してください。"
+    },
+    {
+      "id": "8476039f1ed3",
+      "ja": "認可をスキップする HTTP パスの一覧です。つまり、これらのパスは 'core' Kubernetes サーバーに問い合わせることなく認可されます。"
+    },
+    {
+      "id": "aef0666464e2",
+      "ja": "subjectaccessreviews.authorization.k8s.io を作成するのに十分な権限を持つ、'core' Kubernetes サーバーを指す kubeconfig ファイルです。これは省略可能です。空の場合、認可でスキップされないすべてのリクエストは拒否されます。"
+    },
+    {
+      "id": "a7e14206fc44",
+      "ja": "ボリュームのアタッチとデタッチの間で、reconciler が同期を待機する時間です。この期間は 1 秒より長くする必要があります。この値をデフォルトより大きくすると、ボリュームと Pod の不一致が生じる可能性があります。"
+    },
+    {
+      "id": "b2e5f389d4bd",
+      "ja": "ボリュームのアタッチ/デタッチ reconciler の同期を無効にします。無効にすると、ボリュームと Pod の不一致が生じる可能性があります。慎重に使用してください。"
+    },
+    {
+      "id": "26b18c799887",
+      "ja": "最大アンマウント時間とノードのステータスに基づいてボリュームを強制的にデタッチすることを抑止します。このフラグを true に設定した場合、ノード障害からの復旧にはノードの非正常シャットダウン機能を使用する必要があります。https://k8s.io/docs/storage-disable-force-detach-on-timeout/ を参照してください。"
+    },
+    {
+      "id": "41144eb50721",
+      "ja": "クラスタースコープの証明書の発行に使用する、PEM エンコードされた X509 CA 証明書を含むファイル名です。指定した場合、より限定的な --cluster-signing-* フラグは指定できません。"
+    },
+    {
+      "id": "dd3fdb72d3aa",
+      "ja": "署名済み証明書に付与される有効期間の最大値です。個々の CSRs は spec.expirationSeconds を設定することで、より短い証明書を要求できます。"
+    },
+    {
+      "id": "24ccafe6e98c",
+      "ja": "クラスタースコープの証明書の署名に使用する、PEM エンコードされた RSA または ECDSA の秘密鍵を含むファイル名です。指定した場合、より限定的な --cluster-signing-* フラグは指定できません。"
+    },
+    {
+      "id": "5ce23f5fc4a1",
+      "ja": "kubernetes.io/kube-apiserver-client signer の証明書の発行に使用する、PEM エンコードされた X509 CA 証明書を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+    },
+    {
+      "id": "8b93464645e4",
+      "ja": "kubernetes.io/kube-apiserver-client signer の証明書の署名に使用する、PEM エンコードされた RSA または ECDSA の秘密鍵を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+    },
+    {
+      "id": "a9c53859a64f",
+      "ja": "kubernetes.io/kube-apiserver-client-kubelet signer の証明書の発行に使用する、PEM エンコードされた X509 CA 証明書を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+    },
+    {
+      "id": "3b5d63d5c893",
+      "ja": "kubernetes.io/kube-apiserver-client-kubelet signer の証明書の署名に使用する、PEM エンコードされた RSA または ECDSA の秘密鍵を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+    },
+    {
+      "id": "092103452a0f",
+      "ja": "kubernetes.io/kubelet-serving signer の証明書の発行に使用する、PEM エンコードされた X509 CA 証明書を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+    },
+    {
+      "id": "41c9117c9260",
+      "ja": "kubernetes.io/kubelet-serving signer の証明書の署名に使用する、PEM エンコードされた RSA または ECDSA の秘密鍵を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+    },
+    {
+      "id": "f5acad9908d6",
+      "ja": "kubernetes.io/legacy-unknown signer の証明書の発行に使用する、PEM エンコードされた X509 CA 証明書を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+    },
+    {
+      "id": "b79e7099a00d",
+      "ja": "kubernetes.io/legacy-unknown signer の証明書の署名に使用する、PEM エンコードされた RSA または ECDSA の秘密鍵を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+    },
+    {
+      "id": "63e57a8858ac",
+      "ja": "同時に同期を許可する Deployment オブジェクトの数です。数を大きくすると Deployment の応答性が高まりますが、CPU（およびネットワーク）の負荷が増えます。"
+    },
+    {
+      "id": "a1ed40d68e20",
+      "ja": "同時に実行できる操作（Pod の退避、DeviceTaintRule のステータス更新）の数です。数を大きくすると応答性は上がりますが、CPU（およびネットワーク）の負荷が増えます。"
+    },
+    {
+      "id": "1e68b1e86153",
+      "ja": "同時に実行できる操作（ResourceClaims の作成または削除）の数です。数を大きくすると応答性は上がりますが、CPU（およびネットワーク）の負荷が増えます。"
+    },
+    {
+      "id": "ac127339bb37",
+      "ja": "同時に同期できる statefulset オブジェクトの数です。数を大きくすると statefulset の応答性は上がりますが、CPU（およびネットワーク）の負荷が増えます。"
+    },
+    {
+      "id": "7d29abe97746",
+      "ja": "同時に同期できる daemonset オブジェクトの数です。数を大きくすると daemonset の応答性は上がりますが、CPU（およびネットワーク）の負荷が増えます。"
+    },
+    {
+      "id": "3bb5e3d50777",
+      "ja": "同時に実行されるエンドポイント同期操作の数です。数を大きくするとエンドポイントの更新は速くなりますが、CPU（およびネットワーク）の負荷が増えます。"
+    },
+    {
+      "id": "dc5d6f38227b",
+      "ja": "エンドポイント更新のバッチ処理期間の長さです。Pod の変更の処理はこの時間だけ遅延され、今後発生しうる更新とまとめられることで、エンドポイント更新の全体数が減ります。数を大きくするとエンドポイントのプログラミングのレイテンシーは高くなりますが、生成されるエンドポイントのリビジョン数は少なくなります。"
+    },
+    {
+      "id": "348e3b6ef10c",
+      "ja": "同時に実行されるサービスのエンドポイント同期操作の数です。数を大きくするとエンドポイントスライスの更新は速くなりますが、CPU（およびネットワーク）の負荷が増えます。デフォルトは 5 です。"
+    },
+    {
+      "id": "98be0cd9835f",
+      "ja": "エンドポイントスライス更新のバッチ処理期間の長さです。Pod の変更の処理はこの時間だけ遅延され、今後発生しうる更新とまとめられることで、エンドポイント更新の全体数が減ります。数を大きくするとエンドポイントのプログラミングのレイテンシーは高くなりますが、生成されるエンドポイントのリビジョン数は少なくなります。"
+    },
+    {
+      "id": "89294bdb6082",
+      "ja": "EndpointSlice に追加されるエンドポイントの最大数です。スライスあたりのエンドポイントが多いほど、エンドポイントスライスの数は減りますが、リソースは大きくなります。デフォルトは 100 です。"
+    },
+    {
+      "id": "71b501545008",
+      "ja": "endpointslice-mirroring-controller によって同時に実行されるサービスのエンドポイント同期操作の数です。数を大きくするとエンドポイントスライスの更新は速くなりますが、CPU（およびネットワーク）の負荷が増えます。デフォルトは 5 です。"
+    },
+    {
+      "id": "18c248dce4b0",
+      "ja": "endpointslice-mirroring-controller における EndpointSlice 更新のバッチ処理期間の長さです。EndpointSlice の変更の処理はこの時間だけ遅延され、今後発生しうる更新とまとめられることで、EndpointSlice 更新の全体数が減ります。数を大きくするとエンドポイントのプログラミングのレイテンシーは高くなりますが、生成されるエンドポイントのリビジョン数は少なくなります。"
+    },
+    {
+      "id": "eeb96258b485",
+      "ja": "endpointslice-mirroring-controller によって EndpointSlice に追加されるエンドポイントの最大数です。スライスあたりのエンドポイントが多いほど、エンドポイントスライスの数は減りますが、リソースは大きくなります。デフォルトは 100 です。"
+    },
+    {
+      "id": "583ff78bdf95",
+      "ja": "同時に実行されるエフェメラルボリューム同期操作の数です。数を大きくするとエフェメラルボリュームの更新は速くなりますが、CPU（およびネットワーク）の負荷が増えます。"
+    },
+    {
+      "id": "c2e140dd5fbe",
+      "ja": "同時に同期できるガベージコレクターのワーカーの数です。"
+    },
+    {
+      "id": "74665aa820f4",
+      "ja": "汎用のガベージコレクターを有効にします。kube-apiserver の対応するフラグと同期させる必要があります。"
+    },
+    {
+      "id": "db64e3c69cbb",
+      "ja": "同時に同期できる Horizontal Pod Autoscaler オブジェクトの数です。数を大きくると Horizontal Pod Autoscaler オブジェクトの処理の応答性は上がりますが、CPU（およびネットワーク）の負荷が増えます。"
+    },
+    {
+      "id": "754e72b0d30f",
+      "ja": "Pod の開始後、CPU サンプルがスキップされる可能性がある期間です。"
+    },
+    {
+      "id": "cf70a6bc721f",
+      "ja": "オートスケーラーが過去にさかのぼって参照する期間です。この期間中に出した推奨値を下回るスケールダウンは行いません。"
+    },
+    {
+      "id": "07f1674f647f",
+      "ja": "Pod の開始後、レディネスの変化が初期レディネスとして扱われる期間です。"
+    },
+    {
+      "id": "16af68b6d0fc",
+      "ja": "Horizontal Pod Autoscaler で Pod 数を同期する間隔です。"
+    },
+    {
+      "id": "b2e5d662ca85",
+      "ja": "Horizontal Pod Autoscaler がスケーリングを検討するために必要な、望ましいメトリクスと実際のメトリクスの比率の（1.0 からの）最小変化量です。"
+    },
+    {
+      "id": "6ba5caee73fa",
+      "ja": "同時に同期できる Job オブジェクトの数です。数を大きくすると Job の応答性は上がりますが、CPU（およびネットワーク）の負荷が増えます。"
+    },
+    {
+      "id": "e3bd0d0bc168",
+      "ja": "同時に同期できる CronJob オブジェクトの数です。数を大きくすると Job の応答性は上がりますが、CPU（およびネットワーク）の負荷が増えます。"
+    },
+    {
+      "id": "dcb662f97050",
+      "ja": "レガシーなサービスアカウントのトークンが最後に使用されてから、削除可能になるまでの期間です。"
+    },
+    {
+      "id": "cf5023572bc1",
+      "ja": "同時に同期できる Namespace オブジェクトの数です。数を大きくすると Namespace の終了処理の応答性は上がりますが、CPU（およびネットワーク）の負荷が増えます。"
+    },
+    {
+      "id": "3a3ff2f62db2",
+      "ja": "Namespace のライフサイクルの更新を同期する間隔です。"
+    },
+    {
+      "id": "820fd3e227b3",
+      "ja": "クラスター内のノードの cidr のマスクサイズです。デフォルトは IPv4 では 24、IPv6 では 64 です。"
+    },
+    {
+      "id": "af75eea2944c",
+      "ja": "デュアルスタッククラスターにおける IPv4 ノードの cidr のマスクサイズです。デフォルトは 24 です。"
+    },
+    {
+      "id": "3a37a69b6266",
+      "ja": "デュアルスタッククラスターにおける IPv6 ノードの cidr のマスクサイズです。デフォルトは 64 です。"
+    },
+    {
+      "id": "f0eb042c1f4c",
+      "ja": "クラスター内の Service の CIDR 範囲です。--allocate-node-cidrs=true の場合のみ使用されます。false の場合、このオプションは無視されます。"
+    },
+    {
+      "id": "6e4a3cbb06b8",
+      "ja": "node-lifecycle-controller が退避ロジックの目的でクラスターを大規模とみなすノード数です。このサイズ以下のクラスターでは、--secondary-node-eviction-rate は暗黙的に 0 で上書きされます。注意: ノードが複数のゾーンにある場合、このしきい値は各ゾーンのノード数のしきい値として扱われ、ゾーンごとに独立してノードの退避レートが決定されます。"
+    },
+    {
+      "id": "48031e3ca0f9",
+      "ja": "ゾーンが正常な場合(正常/異常の定義は --unhealthy-zone-threshold を参照)に、ノード障害時に Pod が削除される、1 秒あたりのノード数です。マルチゾーンではないクラスターでは、ゾーンはクラスター全体を指します。"
+    },
+    {
+      "id": "b5df6107d904",
+      "ja": "実行中のノードが応答しない状態を、異常とマークするまでに許容する時間です。kubelet の nodeStatusUpdateFrequency の N 倍以上でなければなりません。ここで N は、kubelet がノードのステータスを送信する際に許容されるリトライ回数です。この値は、HTTP2_PING_TIMEOUT_SECONDS と HTTP2_READ_IDLE_TIMEOUT_SECONDS の合計よりも大きくする必要があります。"
+    },
+    {
+      "id": "c6dd63e3e8a4",
+      "ja": "起動中のノードが応答しない状態を、異常とマークするまでに許容する時間です。"
+    },
+    {
+      "id": "6e2d7c1e5fdb",
+      "ja": "ゾーンが異常な場合(正常/異常の定義は --unhealthy-zone-threshold を参照)に、ノード障害時に Pod が削除される、1 秒あたりのノード数です。マルチゾーンではないクラスターでは、ゾーンはクラスター全体を指します。クラスターのサイズが --large-cluster-size-threshold より小さい場合、この値は暗黙的に 0 で上書きされます。"
+    },
+    {
+      "id": "57135a41e37c",
+      "ja": "ゾーンを異常とみなすために必要な、ゾーン内で Ready ではないノードの割合です(最小 3)。"
+    },
+    {
+      "id": "ceb133462141",
+      "ja": "対応している環境で動的プロビジョニングを有効にします。"
+    },
+    {
+      "id": "c4dfd36121da",
+      "ja": "クラウドプロバイダーなしで実行する場合に、HostPath の PV プロビジョニングを有効にします。これにより、プロビジョニング機能のテストや開発が可能になります。HostPath プロビジョニングはいかなる形でもサポートされず、マルチノードクラスターでは動作しません。テストや開発以外の目的には使用しないでください。"
+    },
+    {
+      "id": "3b09e59987ef",
+      "ja": "flex ボリュームプラグインが、追加のサードパーティ製ボリュームプラグインを検索するディレクトリのフルパスです。"
+    },
+    {
+      "id": "1b71c1be1118",
+      "ja": "NFS のスクラバー Pod の ActiveDeadlineSeconds に、Gi あたりで加算される時間の増分です。"
+    },
+    {
+      "id": "722b17276776",
+      "ja": "HostPath のリサイクラー Pod に使用する ActiveDeadlineSeconds の最小値です。これは開発とテスト専用であり、マルチノードクラスターでは動作しません。"
+    },
+    {
+      "id": "8cf323a0c933",
+      "ja": "NFS のリサイクラー Pod に使用する ActiveDeadlineSeconds の最小値です。"
+    },
+    {
+      "id": "2593c4b9c9dc",
+      "ja": "HostPath の永続ボリュームのリサイクルでテンプレートとして使用する Pod 定義のファイルパスです。これは開発とテスト専用であり、マルチノードクラスターでは動作しません。"
+    },
+    {
+      "id": "69080e47a755",
+      "ja": "NFS の永続ボリュームのリサイクルでテンプレートとして使用する Pod 定義のファイルパスです。"
+    },
+    {
+      "id": "efd5bba3d82b",
+      "ja": "HostPath のスクラバー Pod の ActiveDeadlineSeconds に、Gi あたりで加算される時間の増分です。これは開発とテスト専用であり、マルチノードクラスターでは動作しません。"
+    },
+    {
+      "id": "c51818026ee7",
+      "ja": "永続ボリュームと永続ボリューム要求を同期する間隔です。"
+    },
+    {
+      "id": "16b4bed3fb68",
+      "ja": "終了した Pod のガベージコレクターが終了済み Pod の削除を開始するまでに、存在できる終了済み Pod の数です。\u003c= 0 の場合、終了した Pod のガベージコレクターは無効になります。"
+    },
+    {
+      "id": "1dada52efd5b",
+      "ja": "同時に同期できるレプリカセットの数です。数値が大きいほどレプリカ管理の応答性は高くなりますが、CPU(およびネットワーク)の負荷も増えます。"
+    },
+    {
+      "id": "85388bb277de",
+      "ja": "同時に同期できるレプリケーションコントローラーの数です。数値が大きいほどレプリカ管理の応答性は高くなりますが、CPU(およびネットワーク)の負荷も増えます。"
+    },
+    {
+      "id": "8400e5e6cc7e",
+      "ja": "同時に同期できるリソースクォータの数です。数値が大きいほどクォータ管理の応答性は高くなりますが、CPU(およびネットワーク)の負荷も増えます。"
+    },
+    {
+      "id": "c66e24ab4ba1",
+      "ja": "システム内のクォータ使用状況を同期する間隔です。"
+    },
+    {
+      "id": "bd80bdecfca3",
+      "ja": "同時に同期できるサービスアカウントのトークンオブジェクトの数です。数を大きくするとトークンの生成の応答性が高まりますが、CPU（およびネットワーク）の負荷が増えます。"
+    },
+    {
+      "id": "5a51b599c0d0",
+      "ja": "設定すると、このルート認証局がサービスアカウントのトークンの Secret に含められます。有効な PEM エンコードの CA バンドルである必要があります。"
+    },
+    {
+      "id": "e529ca66cb39",
+      "ja": "設定すると、レガシーな Secret ベースのトークンを有効にします。サービスアカウントのトークンへの署名に使用する、PEM エンコードされた RSA または ECDSA の秘密鍵を含むファイル名です。"
+    },
+    {
+      "id": "4abf1c30e382",
+      "ja": "同時に同期できる ttl-after-finished-controller ワーカーの数です。"
+    },
+    {
+      "id": "69544d3b7bbf",
+      "ja": "同時に同期できる ValidatingAdmissionPolicyStatusController ワーカーの数です。"
+    },
+    {
+      "id": "69a635844926",
+      "ja": "認可およびマスターの場所の情報を含む kubeconfig ファイルへのパスです（マスターの場所は master フラグで上書きできます）。"
+    },
+    {
+      "id": "805e88470c84",
+      "ja": "Kubernetes API サーバーのアドレスです（kubeconfig 内の値を上書きします）。"
+    },
+    {
+      "id": "17bbdd581155",
+      "ja": "kube-controller-manager のヘルプ"
+    },
+    {
+      "id": "de5752dd3426",
+      "ja": "設定ファイルへのパスです。"
+    },
+    {
+      "id": "cb0d8283295e",
+      "ja": "Kubernetes API サーバーのアドレスです（kubeconfig 内の値を上書きします）。"
+    },
+    {
+      "id": "49de6958685c",
+      "ja": "設定すると、設定値をこのファイルに書き込んで終了します。"
+    },
+    {
+      "id": "57ec3383ff3c",
+      "ja": "DEPRECATED: プロファイリングが有効な場合に、ブロックプロファイリングを有効にします。--config で設定ファイルが指定されている場合、このパラメーターは無視されます。"
+    },
+    {
+      "id": "cd095a909606",
+      "ja": "DEPRECATED: Kubernetes apiserver との通信時に使用するバースト値です。--config で設定ファイルが指定されている場合、このパラメーターは無視されます。"
+    },
+    {
+      "id": "2d3e80e21183",
+      "ja": "DEPRECATED: apiserver に送信するリクエストのコンテンツタイプです。--config で設定ファイルが指定されている場合、このパラメーターは無視されます。"
+    },
+    {
+      "id": "06a98436a8c6",
+      "ja": "DEPRECATED: Kubernetes apiserver との通信時に使用する QPS です。--config で設定ファイルが指定されている場合、このパラメーターは無視されます。"
+    },
+    {
+      "id": "d579be022ee3",
+      "ja": "DEPRECATED: 認可およびマスターの場所の情報を含む kubeconfig ファイルへのパスです。--config で設定ファイルが指定されている場合、このパラメーターは無視されます。"
+    },
+    {
+      "id": "7cc0b1fc210c",
+      "ja": "DEPRECATED: Pod が unschedulablePods に留まれる最大時間です。Pod が unschedulablePods に留まる時間がこの値を超えると、Pod は unschedulablePods から backoffQ または activeQ に移動されます。このフラグは非推奨であり、将来のバージョンで削除されます。"
+    },
+    {
+      "id": "2117cc21a90e",
+      "ja": "DEPRECATED: Web インターフェイス host:port/debug/pprof/ 経由のプロファイリングを有効にします。--config で設定ファイルが指定されている場合、このパラメーターは無視されます。"
+    },
+    {
+      "id": "13212daf256a",
+      "ja": "component:key=value 形式のペアをカンマ区切りにしたリストで、各コンポーネントのアルファ/実験的機能のフィーチャーゲートを記述します。\nコンポーネントを指定しない場合、デフォルトは \"kube\" です。このフラグは繰り返し指定できます。例: --feature-gates 'wardle:featureA=true,wardle:featureB=false' --feature-gates 'kube:featureC=true' 指定できるオプションは次のとおりです:"
+    },
+    {
+      "id": "7d45504dfc67",
+      "ja": "kube-scheduler のヘルプ"
+    }
+  ]
+}

@@ -1,9 +1,13 @@
 # 0007 英語のドキュメントの翻訳
 
 - 関係する Issue: #8
-- 状態: 下調べ済み（実機での試行待ち）
-- 試した環境: 下調べはソースの読解と公式のドキュメントで行った（2026-12-06）。Kubernetes の参照先は v1.36.0（コミット `ecf6dece`）。kubernetes/website は main（コミット `ee8a16e`）と、v1.36 のドキュメントのサイト（v1-36.docs.kubernetes.io）を見た。ビルド、翻訳の API の呼び出し、時間の計測はまだ行っていない。実機で試すときに、マシン、OS、使ったモデルやプランをここに書く。
-- 下調べに使った資料: Kubernetes v1.36.0 のソース、kubernetes/website の生成済みリファレンスと日本語のページ、Claude、DeepL、Google Cloud Translation の公式のドキュメントと料金のページ（各案の出典としてこの文書に載せたリンク）
+- 状態: 実機で試した。Claude Code の非対話モード（`claude -p`）と、オフラインの翻訳モデル（Argos Translate）で、v1.36.0 の説明文をすべて訳した。Claude の Messages API、DeepL、Google Cloud Translation は API キーがないので未実施で、キーなしで確かめられることだけを確かめた。
+- 試した環境: 下調べはソースの読解と公式のドキュメントで行った（2026-12-06）。Kubernetes の参照先は v1.36.0（コミット `ecf6decece6a6de25a57aad9ba90b6ce580f6f78`）。kubernetes/website は main（コミット `ee8a16e`）と、v1.36 のドキュメントのサイト（v1-36.docs.kubernetes.io）を見た。
+  - 実機での試行（2026-12-06）: `--help` は OrbStack のマシン `kaidoku-exp`（Ubuntu、arm64）にある、v1.36.0 からビルドしたバイナリから取った。翻訳と計測は Mac（Apple M4 Pro、12 コア、メモリ 24 GB、macOS 27.2）で行った。
+  - `claude -p`: Claude Code 2.1.332、Max プランのサブスクリプションのログイン。モデルは `claude-haiku-5-5`（`--model haiku`）と `claude-sonnet-5-5`（`--model sonnet`）。effort は既定のまま。
+  - Argos Translate 1.11.0（CTranslate2 4.9.2）、英日のモデル translate-en_ja 1.1、Python 3.12、CPU で実行。
+  - 試したコードと手順は [experiments/doc-translation](../../experiments/doc-translation/README.md) に置いた（Go 1.27.4 の独立したモジュール）。
+- 下調べに使った資料: Kubernetes v1.36.0 のソース、kubernetes/website の生成済みリファレンスと日本語のページ、Claude、DeepL、Google Cloud Translation の公式のドキュメントと料金のページ、Claude Code の公式のドキュメント（各案の出典としてこの文書に載せたリンク）
 
 ## 確かめること
 
@@ -26,7 +30,10 @@
 - `--help` は `cmd.Long` と使い方の行を出したあと、セクションごとに `<名前> flags:` の見出しとフラグの一覧を出す（[sectioned.go#L95](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/component-base/cli/flag/sectioned.go?plain=1#L95)、[sectioned.go#L63](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/component-base/cli/flag/sectioned.go?plain=1#L63)）。
 - 出力先が端末でないとき、`TerminalSize` はエラーと幅 0 を返す（[term.go#L29](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/component-base/term/term.go?plain=1#L29)）。幅が 0 なら pflag は折り返さず、説明文の中の改行のあとに字下げだけを入れる（[pflag の flag.go#L656](https://github.com/kubernetes/kubernetes/blob/v1.36.0/vendor/github.com/spf13/pflag/flag.go?plain=1#L656)）。パイプやファイルに出した `--help` は、端末の幅に左右されずに毎回同じ形になる。
 - 1つのフラグの行は pflag の `FlagUsagesWrapped` が作る（[flag.go#L705](https://github.com/kubernetes/kubernetes/blob/v1.36.0/vendor/github.com/spf13/pflag/flag.go?plain=1#L705)）。行の形は `      --名前 型 説明 (default 値) (DEPRECATED: 理由)` で、デフォルト値がゼロ値でないときだけ `(default …)` を付け足し（[flag.go#L752](https://github.com/kubernetes/kubernetes/blob/v1.36.0/vendor/github.com/spf13/pflag/flag.go?plain=1#L752)）、`Deprecated` があれば `(DEPRECATED: …)` を付け足す（[flag.go#L759](https://github.com/kubernetes/kubernetes/blob/v1.36.0/vendor/github.com/spf13/pflag/flag.go?plain=1#L759)）。説明文の中にバッククォートで囲んだ語があれば、`UnquoteUsage` がバッククォートを外し、その語を型の名前の位置に出す（[flag.go#L592](https://github.com/kubernetes/kubernetes/blob/v1.36.0/vendor/github.com/spf13/pflag/flag.go?plain=1#L592)）。
-- `Hidden` のフラグは一覧から外れる（[flag.go#L712](https://github.com/kubernetes/kubernetes/blob/v1.36.0/vendor/github.com/spf13/pflag/flag.go?plain=1#L712)）。`MarkDeprecated` は `Hidden` も立てる（[flag.go#L432](https://github.com/kubernetes/kubernetes/blob/v1.36.0/vendor/github.com/spf13/pflag/flag.go?plain=1#L432)）。kube-apiserver の `--admission-control` などは `MarkDeprecated` されている（[admission.go#L83](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/kubeapiserver/options/admission.go?plain=1#L83)、[options.go#L134](https://github.com/kubernetes/kubernetes/blob/v1.36.0/cmd/kube-apiserver/app/options/options.go?plain=1#L134)）。この種類のフラグは `--help` の一覧から外れるため、「ドキュメントと一致」の基準になる説明文を `--help` から取れない。設定値の一覧でどう扱うか（一覧から外すか、ソースの説明を英語のまま出すか）は、実装の前に決める必要がある。
+- `Hidden` のフラグは一覧から外れる（[flag.go#L712](https://github.com/kubernetes/kubernetes/blob/v1.36.0/vendor/github.com/spf13/pflag/flag.go?plain=1#L712)）。`MarkDeprecated` は `Hidden` も立てる（[flag.go#L432](https://github.com/kubernetes/kubernetes/blob/v1.36.0/vendor/github.com/spf13/pflag/flag.go?plain=1#L432)）。
+  - 下調べでは、`MarkDeprecated` された kube-apiserver の `--admission-control` も一覧から外れると見ていたが、実機の `--help` には `(DEPRECATED: …)` 付きで出た。`MarkDeprecated` の直後に `Hidden = false` に戻しているためである（[admission.go#L83-L84](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/kubeapiserver/options/admission.go?plain=1#L83-L84)）。v1.36.0 の3つのコンポーネントで、`(DEPRECATED: …)` 付きで出たのは kube-apiserver の `--admission-control` と `--enable-logs-handler` の2つだった。
+  - kube-scheduler の `Deprecated flags:` のセクションのフラグ（`--kubeconfig` など）は、pflag の非推奨ではなく、説明文の先頭に `DEPRECATED:` と書かれているだけで、一覧に出る。
+  - `Hidden` のまま一覧から外れるフラグ（kube-apiserver の `--kubelet-port` など。[options.go#L134](https://github.com/kubernetes/kubernetes/blob/v1.36.0/cmd/kube-apiserver/app/options/options.go?plain=1#L134)。実機の `--help` にも出なかった）は、「ドキュメントと一致」の基準になる説明文を `--help` から取れない。設定値の一覧でどう扱うか（一覧から外すか、ソースの説明を英語のまま出すか）は、実装の前に決める必要がある。
 - kubernetes/website の英語のリファレンス（`content/en/docs/reference/command-line-tools-reference/kube-apiserver.md` など）は、[reference-docs](https://github.com/kubernetes-sigs/reference-docs/) の生成器がソースから作ったもので、ページの先頭にそう書かれている。この生成器は `--admission-control` も載せるので、`--help` とは載せるフラグの範囲が違う。
 
 ### 設定値の数と説明文の量
@@ -54,7 +61,7 @@ grep -rhoE --include='*.go' --exclude='*_test.go' \
 - grep の数は目安にとどまる。`fmt.Sprintf` や定数で組み立てる名前（audit の `audit-%s-*`、`oidcIssuerURLFlag` などの定数）を拾えず、共通のディレクトリにあってそのコンポーネントが使わない option のフラグを拾い過ぎるため。正確な数は、ビルドしたバイナリの `--help` を解析して数える。
 - 説明文の量は、3つのコンポーネントの合計で約 71,000 文字。共通のフラグ（TLS、認証、ログなど）を重ねて数えないと、異なる説明文は 279 件、約 51,600 文字になる。
 - `--feature-gates` の説明は、末尾の `Options are:` 以降に feature gate の一覧（約 11,000 文字）を含む。この一覧は機械的に作られた `名前=true|false (段階 - default=値)` の並びなので、訳す対象から外して上の数にも含めていない。
-- v1.36.0 の数は、v1.37 相当の main の数とは少し違うはずで（推測）、実機で `--help` から数え直す。
+- v1.36.0 の数は、実機の `--help` から数え直した。結果は[実機の --help から取り出した説明文](#実機の---help-から取り出した説明文)に書く。
 
 ### feature gate の説明の出どころ
 
@@ -76,10 +83,26 @@ grep -rhoE --include='*.go' --exclude='*_test.go' \
   - 出力をパイプかファイルに向けて、折り返しのない形にする（[term.go#L29](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/component-base/term/term.go?plain=1#L29)）。
   - `<名前> flags:` の行でセクションを切り替える。
   - 2文字または6文字の空白に続けて `-x, --名前` または `--名前` で始まる行を、新しいフラグの始まりとする。それより深く字下げされた行は、直前のフラグの説明文の続き（説明文の中の改行）として連結する。
-  - 末尾の `(DEPRECATED: …)` と `(default …)` は pflag が付け足したものなので、末尾から順に外して、デフォルト値の欄に移す。説明文そのものが `(default …)` で終わるフラグがないかは、実機の出力で確かめる。
-  - kubernetes/website の生成済みリファレンスでは、説明文の中に `(default:1.36)` のような書き方が1件ずつある（`--emulated-version` の周辺）。末尾の `(default …)` と形が違うので区別できる見込み。
+  - 末尾の `(DEPRECATED: …)` と `(default …)` は pflag が付け足したものなので、末尾から順に外して、デフォルト値の欄に移す。実機の出力で、外したデフォルト値 177 件に空白や括弧を含むものはなく、説明文の途中に残った `(default` は `(default:1.36)` の形の6件（3つのコンポーネントの `--emulated-version` と `--min-compatibility-version`）だけだった。
+  - 説明文の開始の列は、セクションの中で最も長い「名前と型」の長さに3を足した位置になり、説明文の中の改行のあとも同じ列まで字下げされる（[flag.go#L770](https://github.com/kubernetes/kubernetes/blob/v1.36.0/vendor/github.com/spf13/pflag/flag.go?plain=1#L770)）。字下げの深さで判定するより、この列で切るほうが、説明文の中の空行や行頭の空白を崩さない。実装は [helpparse](../../experiments/doc-translation/helpparse/helpparse.go)。
 - ソースから取り出す。説明文の多くは実行時に連結や `fmt.Sprintf` で作られるので、Go の構文木から文字列を取り出しても `--help` と一致しない。そのため、この方法は候補から外す。
 - 参照先のコマンド（`app.NewAPIServerCommand()` など）を呼び出し、`cmd.Flags().VisitAll` で `Usage`、`DefValue`、`Deprecated`、`Hidden` を JSON に出す小さな Go のプログラムを、Kubernetes のリポジトリの外に置いてビルドする。解析の誤りがなく、`Hidden` のフラグの説明も取れる。代わりに、参照先ごとにこのプログラムを Kubernetes の go.mod に合わせてビルドする手間がかかる。`--help` の解析で困ったときの予備の案にする。
+
+## 実機の --help から取り出した説明文
+
+[説明文の取り出し方](#説明文の取り出し方)の決まりで、v1.36.0 の3つのコンポーネントの `--help` を解析した。出力は [testdata/help](../../experiments/doc-translation/testdata/help/) に保存し、[scripts/fetch-help.sh](../../experiments/doc-translation/scripts/fetch-help.sh) で取り直すと同じ内容になることを確かめた。
+
+| コンポーネント | フラグ数 | `(DEPRECATED: …)` 付き | 説明文の文字数 |
+| --- | --- | --- | --- |
+| kube-apiserver | 172 | 2 | 44,881 |
+| kube-controller-manager | 148 | 0 | 36,034 |
+| kube-scheduler | 62 | 0 | 21,728 |
+
+- フラグ数は、下調べで数えた生成済みリファレンス（v1.37 相当の main）の 170、146、60 に、それぞれ 2 を足した数になった。`--help` には `-h, --help` と `--version` の2つの `Global flags` が加わるので、数は合う。
+- 説明文が空のフラグはなかった。
+- 同じ説明文を1つにまとめると、382 個のフラグが 282 件の「訳す単位」になった。約 26% の重なりがある。
+- `--feature-gates` の説明文の末尾の一覧（`Options are:` の改行から後ろ）を訳す対象から外し、原文のままつなぎ直す。外した一覧は 19,539 文字で、訳す文字数は 282 件で 52,971 文字になった。下調べの見積もり（279 件、約 51,600 文字）とほぼ同じ。
+- 訳す 282 件から、原文のまま残す語を 581 個取り出した。規則は [verbatim.go](../../experiments/doc-translation/verbatim/verbatim.go) にあり、`--` で始まるフラグ名、URL、パス、引用符で囲んだ値、`key=value` や `host:port` の形の値、点でつないだ識別子（`authentication.k8s.io`）、単位付きの値（`1m0s`）、数、大文字の略語（`TLS`、`SO_REUSEADDR`）、CamelCase の識別子、識別子のカンマ区切りの一覧（admission のプラグインやコントローラーの一覧）を拾う。説明文を訳さずにそのまま確かめにかけると、取り出した語はすべて残っていると判定される（[check_test.go](../../experiments/doc-translation/check/check_test.go) の `TestIdentityOnRealHelp`）。
 
 ## 日本語のドキュメントが参照先と同じバージョンかの判定
 
@@ -108,11 +131,25 @@ GitHub から website のファイルや履歴を読むには、設定で渡す 
 - 英語と日本語の用語の対応表（用語集）をリポジトリに置く。最初の版は kubernetes.io の日本語の[標準化用語集](https://kubernetes.io/ja/docs/reference/glossary/)から作り、Pod、Node などカタカナにせず英語のまま残す語も決める。
 - 訳したあと、用語集の英語の語を含む説明文の訳に、決めた日本語が入っているかを確かめる。別の訳語（例: 「フィーチャーゲート」と「機能ゲート」）が混ざっていないかも、訳文の全体を数えて確かめる。
 
+### 実機で使った確かめ
+
+上の2つを、どの案の訳文にも同じように機械的に行った（[check.go](../../experiments/doc-translation/check/check.go)、[cmd/evaluate](../../experiments/doc-translation/cmd/evaluate/main.go)）。1件ごとに次の5つを確かめ、1つでも当たれば「問題あり」とする。
+
+- 原文のまま残す語の崩れ: 取り出した語が、原文と同じ回数だけ訳文に現れない。
+- 決めた訳語の欠け: 原文に用語集の英語の語があるのに、訳文に決めた訳語がない。原文のまま残す語の中の語（`node-ipam-controller` の node など）は数えない。
+- 使わない訳語: 訳文に、用語集で使わないと決めた訳語（「機能ゲート」「クラスタ」など）がある。
+- 改行の数が原文と違う。
+- 訳文に日本語の文字がない。
+
+用語集は [glossary.tsv](../../experiments/doc-translation/glossary/glossary.tsv) で、kubernetes.io の日本語の[用語集](https://kubernetes.io/ja/docs/reference/glossary/)の見出し語（クラスター、コントローラー、フィーチャーゲート、Namespace、Pod、ノード、証明書など）に合わせた 37 語。見出し語にない語（leader election、deprecated、default、request など）は、この実験で訳語を決めた。
+
+機械的な確かめは厳しめに作ったので、誤って問題とするもの（誤検出）がある。動詞の request を「要求する」と訳したもの、JSON Web Token のような固有の名前を英語のまま残したもの、`allocate-node-cidrs` のような設定の名前を訳さなかったものなどである。Claude の2つの訳文では、問題ありとされたものを全件読んで分類した（[review.tsv](../../experiments/doc-translation/results/review.tsv)）。
+
 ### 同じ参照先を一度だけ訳して保存する方法
 
 - 訳文は、英語の説明文、翻訳の方法（サービス名とモデル名）、用語集の版、指示文の版をまとめたもののハッシュ値をキーにして保存する。
 - 参照先ごとに「フラグ名から英語の説明文のハッシュ値への対応」を保存する。表示するときは、参照先の `--help` から取った説明文のハッシュ値で訳文を引く。これで「日本語ではその翻訳と一致」を、ハッシュ値の一致として確かめられる。
-- 英語の説明文が同じなら、コンポーネントや参照先が違っても同じ訳文を使い回す。3つのコンポーネントの 376 件のうち、異なる説明文は 279 件なので、最初の参照先でも約3割を節約できる。次の版の参照先では、変わった説明文だけを訳す。
+- 英語の説明文が同じなら、コンポーネントや参照先が違っても同じ訳文を使い回す。3つのコンポーネントの 376 件のうち、異なる説明文は 279 件なので、最初の参照先でも約3割を節約できる（v1.36.0 の実機の `--help` では、382 件のうち 282 件）。次の版の参照先では、変わった説明文だけを訳す。
 - 保存先は、トレースの保存先と同じく差し替えられる形にし、最初はファイルにする。翻訳のサービスは「周辺情報の取得元」の1つとして interface の外側に置き、契約テストと偽の実装をそろえる（[実装方針](../requirements.md#実装方針)）。
 
 ## 案: LLM の API（Claude）
@@ -133,9 +170,104 @@ GitHub から website のファイルや履歴を読むには、設定で渡す 
   5. 訳さずに残す語と用語の確かめ、2回訳したときの違い、人の目での確認を行う。
   6. 参照先を v1.37.0 に変えて同じことを行い、保存した訳文を使い回せた割合を記録する。
 - 計測する値: 全件を訳すまでの時間、リクエストの数、API の応答の `usage` の入力と出力のトークン数と、そこから計算した費用、訳さずに残す語が崩れた件数、用語のぶれの件数、2回訳して違いの出た件数、人の目での評価（20 件と長い5件のうち、直す必要があった件数）、v1.37.0 で訳文を使い回せた割合。
-- 試した内容: 未実施
-- 結果: 未実施
-- 計測した値: 未実施
+- 試した内容: API キーがないので、Messages API そのものは未実施。同じモデル（Haiku 5.5、Sonnet 5.5）を、次の[案: Claude Code の非対話モード（claude -p）](#案-claude-code-の非対話モードclaude--p)で呼んで訳した。指示文、用語集、入力の形、出力の JSON の形は、この案でもそのまま使える。
+- 結果: 訳の質は次の案の結果と同じと見てよい（推測）。違うのは、呼び出しの仕組み（structured outputs を `output_config.format` で指定する）、Claude Code が足す文脈（下の案で約 650 トークン）がないこと、従量課金になることである。
+- 計測した値: 未実施。費用は、次の案の `total_cost_usd`（Claude Code が一覧の単価で計算した見積もり）が、この案で払う額の目安になる。Sonnet で 1つの参照先あたり約 $0.57、Haiku で約 $0.08。
+
+## 案: Claude Code の非対話モード（claude -p）
+
+- 仕組み: Claude Code を非対話モード（`claude -p`）で呼び、指示文で既定のシステムプロンプトを置き換え、`--output-format json --json-schema` で `{"translations": [{"id", "ja"}]}` の形の JSON を `structured_output` に受け取る（[Run Claude Code programmatically](https://code.claude.com/docs/en/headless) の「Get structured output」）。認証はサブスクリプションのログインで、API キーは要らない。説明文は英語の文字数で 6,000 文字か 25 件ごとにまとめ、1回の呼び出しに渡した。12 回の呼び出しを、同時に3つずつ動かした。実装は [claudecli.go](../../experiments/doc-translation/claudecli/claudecli.go) と [cmd/claudetranslate](../../experiments/doc-translation/cmd/claudetranslate/main.go)、指示文は [prompt/system.md](../../experiments/doc-translation/prompt/system.md)。
+- 隔離: `--bare` はサブスクリプションのログインを読まない（同じページの「Start faster with bare mode」に "In bare mode, Claude Code never reads OAuth credentials or the system keychain" とある）ので使えない。代わりに、利用者の設定、CLAUDE.md、hooks、MCP、ツールが訳文に入らないよう、次のようにした。フラグの意味は [CLI reference](https://code.claude.com/docs/en/cli-reference)、環境変数は [Environment variables](https://code.claude.com/docs/en/env-vars) による。
+
+  | 手段 | 防ぐもの |
+  | --- | --- |
+  | リポジトリの外の空の一時ディレクトリで動かす | 作業ディレクトリの CLAUDE.md と `.claude/` |
+  | 環境変数 `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` | user、project、auto memory の CLAUDE.md |
+  | 環境変数 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` | auto memory |
+  | `--setting-sources ""` | user、project、local の設定ファイル。利用者の設定にある `language` や hooks、プラグインの有効化が入らない |
+  | `--settings '{"disableAllHooks":true,"syncClaudeAiPlugins":false,"syncClaudeAiSkills":false}'` | hooks と、claude.ai から同期するプラグインとスキル |
+  | `--system-prompt-file` | 既定のシステムプロンプト（翻訳の指示文に置き換える） |
+  | `--tools ""` | 組み込みのツール。`--json-schema` が使う StructuredOutput ツールだけが残る |
+  | `--strict-mcp-config`（`--mcp-config` は渡さない） | MCP サーバー |
+  | `--disable-slash-commands`、`--no-session-persistence` | スキルとコマンド、セッションの保存 |
+
+- 隔離の確かめ方:
+  - `--output-format stream-json --verbose` の最初の `system/init` のイベントで、`tools` が `["StructuredOutput"]`、`mcp_servers`、`skills`、`slash_commands` が空であることを確かめた。プラグインは、Claude Code に組み込みの4つ（`cc-plugin-*`）だけが残った（利用者が入れた 14 個は読まれなかった）。
+  - 同じ短い指示（"Say hello in one short sentence."）で、入力のトークン数（`input_tokens`、`cache_creation_input_tokens`、`cache_read_input_tokens` の合計）と返事を比べた。
+
+    | 設定 | 入力のトークン数 | 返事 |
+    | --- | --- | --- |
+    | `--setting-sources user`、CLAUDE.md を止めない | 1,498 | 日本語 |
+    | `--setting-sources user`、`CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` | 804 | 日本語 |
+    | `--setting-sources ""`、CLAUDE.md を止めない | 655 | 英語 |
+    | `--setting-sources ""`、`CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`（採用） | 655 | 英語 |
+
+    `~/.claude/CLAUDE.md` を読むと約 700 トークン増え、利用者の設定（`language`）を読むと、英語で聞いても日本語で答えた。採用した設定では、どちらも入らなかった。`--setting-sources ""` だけでも CLAUDE.md は読まれなかったが、念のため環境変数も残した。
+  - 採用した設定で、モデルに「呼べるツールと、システムプロンプトのほかに受け取った文脈」を尋ねると、ツールはなく、文脈は作業ディレクトリや OS などの環境の情報と、利用者のアカウントの情報だけだと答えた。この約 650 トークンは Claude Code が足すもので、フラグでは外せなかった。訳文に影響する内容ではない。
+  - `--disallowedTools "*"` も試したが、StructuredOutput ツールまで外れ、`structured_output` が返らなかった（モデルは結果を文章で返した）。そのため使わない。
+- 試した内容:
+  1. 282 件（52,971 文字）を Haiku と Sonnet でそれぞれ1回ずつ訳した。
+  2. ランダムに選んだ 20 件（[review-sample-ids.txt](../../experiments/doc-translation/results/review-sample-ids.txt)）を、それぞれのモデルでもう1回訳し、1回目と比べた。
+  3. 全件に[実機で使った確かめ](#実機で使った確かめ)を行い、問題ありとされたものを全件読んで分類した。
+  4. 20 件と、長い順の5件（1件が重なり、計 24 件）を読んで、直す必要があるかを判定した。判定したのは人ではなく、この実験を行ったエージェント（Claude）である。
+  - 原文のまま残す語の規則と用語集は、訳文の誤検出を見ながら途中で直した（点でつないだ識別子を足す、証明書の訳語に「認証局」を足す、大文字の略語に `_` を含める、複数形の s を語に含めない）。訳すときに指示文の keep として渡した一覧は、Haiku は直す前、Sonnet は最初の2つを直したあとのもので、確かめと集計はどの案も最後の規則で行った。
+- 結果:
+  - どちらのモデルも、12 回の呼び出しがすべて1回で成功し、282 件の訳文が id の過不足なく返った。
+  - Haiku: 機械的な確かめで 10 件が問題ありとされ、読んで分類すると、本当に直す必要があったのは2件だった（`--runtime-config` の `key=value` を「キーと値」と訳した、`--etcd-compaction-interval` の名詞の request を「要求」と訳した）。残りの8件は誤検出だった。読んで確かめた 24 件では、直す必要のあるものは0件、軽微なもの（文末の句点がない、job と「ジョブ」が混ざる）が2件だった。
+  - Sonnet: 機械的な確かめで8件が問題ありとされ、すべて誤検出だった。読んで確かめた 24 件では、直す必要のあるものは0件、軽微なもの（signer を英語のまま残した）が2件だった。admission のプラグインの一覧、コントローラーの一覧、TLS の暗号スイートの一覧などの長い説明文も、一覧を崩さずに訳した。
+  - 2回訳すと、20 件のうち Haiku は 18 件、Sonnet は 19 件で訳文が変わった（言い回しの違い）。2回目の訳文も、機械的な確かめでは Haiku が 20 件すべて、Sonnet が 19 件（残りの1件は誤検出）問題なしだった。訳文は呼ぶたびに変わるので、[一度だけ訳して保存する方法](#同じ参照先を一度だけ訳して保存する方法)で、表示する訳文を固定する必要がある。
+  - Haiku は出力のトークンの 70% を思考に使い、いくつかの呼び出しでは StructuredOutput を出し直していた（ターン数が3や5）。そのため Sonnet より時間がかかった。
+- 計測した値（282 件を1回訳したとき。時間は claude の出力の `duration_ms` と、プログラムで測った全体の時間。メモリは claude のプロセスの最大の常駐メモリを getrusage で測った。トークン数と費用は claude の出力の `usage` と `total_cost_usd`）:
+
+  | 項目 | Haiku 5.5 | Sonnet 5.5 |
+  | --- | --- | --- |
+  | 全件を訳すまでの時間（同時に3つ） | 192 秒 | 85 秒 |
+  | 呼び出しの時間の合計（1つずつ動かした場合の目安） | 475 秒 | 227 秒 |
+  | 呼び出しの数 | 12 | 12 |
+  | 入力のトークン数（キャッシュの書き込み＋読み出し＋そのほか） | 148,448 | 64,707 |
+  | 出力のトークン数（うち思考） | 134,244（93,501） | 38,258（7,789） |
+  | `total_cost_usd`（一覧の単価での見積もり。サブスクリプションなので課金はされない） | $0.083 | $0.567 |
+  | claude のプロセスの最大の常駐メモリ | 292 MB | 287 MB |
+  | 原文のまま残す語の崩れ（581 語のうち） | 1 語（1件） | 0 語 |
+  | 機械的な確かめで問題ありとされた件数／そのうち本当に直す必要があったもの | 10 件／2件 | 8 件／0 件 |
+  | 使わない訳語が出た件数（「要求」のみ。うち誤検出） | 3 件（2件） | 3 件（3件） |
+  | 2回訳して訳文が変わった件数（20 件のうち） | 18 件 | 19 件 |
+  | 読んで確かめた 24 件のうち、直す必要があった件数 | 0 件（軽微 2 件） | 0 件（軽微 2 件） |
+
+  - 実験の全体で、`claude -p` に訳させた英語は約 114,000 文字（Haiku と Sonnet の全件、20 件の訳し直し2回、試しの2件）で、`total_cost_usd` の合計は約 $0.71 だった（隔離の確かめの短い呼び出しは1回あたり $0.001 未満）。下調べの見積もりの「1つの参照先で約 51,600 文字」を、モデルごとに1回ずつ訳した量になる。下調べの見積もり（1つの参照先あたり、Haiku で約 $0.02、Sonnet で約 $0.42）より多いのは、Haiku の思考のトークンと、1回の呼び出しごとに足される約 650 トークンと指示文（用語集を含めて約 2,400 トークン）による。
+  - v1.37.0 で訳文を使い回せた割合は未実施。v1.37.0 のバイナリがマシンになく、ビルドするにはマシンの中を変える必要があるため。
+- 実装と保守の手間:
+  - 認証情報: kaidoku-dev を動かすマシンに Claude Code を入れ、ログインする。画面のない Linux のマシンでは、手元で `claude setup-token` を実行して1年有効の OAuth トークンを作り、`CLAUDE_CODE_OAUTH_TOKEN` として設定から渡す（[Authentication](https://code.claude.com/docs/en/authentication) の「Generate a long-lived token」）。トークンは1年で作り直す必要がある。Linux では、ログインした場合の認証情報は `~/.claude/.credentials.json`（モード 0600）に置かれる（同じページの「Credential management」）。このリポジトリの CI のレビューも同じ `CLAUDE_CODE_OAUTH_TOKEN` で動いている（[review.md](../development/review.md)）。
+  - 費用: 従量課金にならないかわりに、サブスクリプションの利用枠を使う。利用枠は対話で使う Claude Code と共有になる。
+  - 実行環境への依存: Claude Code の実行ファイル（このマシンで約 384 MB）が要る。呼び出しごとに Claude Code が起動するので、1回あたり約1秒の起動の時間（全体の時間と `duration_ms` の差）と約 290 MB のメモリを使う。
+  - 追従: CLI のフラグや挙動は版ごとに変わる。たとえば `--bare` は将来 `-p` の既定になると書かれている（headless のページの注記）。`--disallowedTools "*"` と `--json-schema` の組み合わせのように、フラグの組み合わせで動かなくなることもある。隔離のフラグと構造化した出力が使えることを、契約テストで確かめる必要がある。
+  - 用語集と指示文: リポジトリの TSV とテンプレートに置き、版をキャッシュのキーに含める。誤検出を減らすため、用語集の決まり（動詞の request、固有の名前）を育てる手間がかかる。
+
+## 案: Argos Translate（オフラインの翻訳モデル）
+
+- 仕組み: [Argos Translate](https://github.com/argosopentech/argos-translate) は、OpenNMT で学習したモデルを CTranslate2 で動かすオフラインの翻訳ライブラリである。API キーもネットワークも要らない（モデルの取得を除く）。英日のモデル（translate-en_ja 1.1、約 120 MB）は、公式のパッケージの一覧（[argospm-index](https://github.com/argosopentech/argospm-index) の `index.json`）から取った。用語集や、訳さない部分を指定する仕組みはない。実装は [argos/translate.py](../../experiments/doc-translation/argos/translate.py)。
+- 試した内容: 282 件を、改行の数を保つため行ごとに訳した。次の2つのやり方を比べた。
+  - raw: 説明文をそのまま渡す。
+  - placeholder: 原文のまま残す語を `X0X` のような記号に置き換えてから訳し、訳したあとに戻す。記号の形は、`X0X`、`__0__`、`<x0>`、`ZXQ0` を短い文で試し、`__0__` 以外は写されたので、`X0X` を選んだ。
+- 結果:
+  - placeholder のほうが原文のまま残す語を守れた（崩れは 581 語のうち raw で 101 語、placeholder で2語）。ただし、最初の実装では、数の語（`0`）が先に入れた記号（`X0X`）の中の数字まで置き換え、記号を壊した。置き換えを1回の走査にして直した（[test_translate.py](../../experiments/doc-translation/argos/test_translate.py)）。
+  - 用語集を指定できないので、決めた訳語の欠けが 77 件、使わない訳語（名前空間、ポッド、機能ゲート、リーダー選挙など）が 53 件に出た。
+  - 意味の誤りが多い。読んで確かめた 24 件のうち 19 件で直す必要があった。admission を「入学」、healthz を「ヘルツ」、standard out を「標準外」、in flight を「飛行中」と訳すなど、Kubernetes の文脈を取り違える。「〜を避ける」を「〜していない」と訳して意味が逆になったものもある。
+  - 同じ入力を2回訳しても、282 件のうち8件で訳文が変わった（CPU の複数のスレッドで動かしたためと見ている。推測）。
+- 計測した値（282 件を1回訳したとき。時間とメモリは `/usr/bin/time -l` と getrusage で測った）:
+
+  | 項目 | raw | placeholder |
+  | --- | --- | --- |
+  | 全件を訳すまでの時間（モデルの読み込みを除く） | 70 秒 | 55 秒 |
+  | モデルの読み込み | 1.4 秒 | 1.8 秒 |
+  | 最大の常駐メモリ | 649 MB | 611 MB |
+  | 原文のまま残す語の崩れ（581 語のうち） | 101 語（49 件） | 2 語（2件） |
+  | 機械的な確かめで問題なしとされた件数（282 件のうち） | 166 件 | 199 件 |
+  | 決めた訳語の欠け／使わない訳語が出た件数 | 80 件／50 件 | 77 件／53 件 |
+  | 読んで確かめた 24 件のうち、直す必要があった件数 | 未実施 | 19 件 |
+  | 費用 | 0（電気代のみ） | 0（電気代のみ） |
+
+- 実装と保守の手間: Python の仮想環境が要り、依存に PyTorch、stanza、spaCy が入って約 870 MB になった（モデルを除く）。Go のプログラムからは別のプロセスとして呼ぶことになる。モデルの更新は少なく、追従の手間は小さい。一方で、訳の質を上げる手段（用語集、指示）がない。
 
 ## 案: DeepL API
 
@@ -150,9 +282,12 @@ GitHub から website のファイルや履歴を読むには、設定で渡す 
   - 単価: 公式の料金ページは本文から単価を読み取れなかった（2026-12-06）。第三者のまとめ（[SimpleLocalize の比較記事](https://simplelocalize.io/blog/posts/ai-machine-translation-cost-comparison/)、2026 年 6 月時点）では、Growth の超過分を 100 万文字あたり $27.50 としている。この単価なら 1つの参照先で約 $1.42。試す前に公式の料金ページで確かめる。
 - 実機で試す手順: LLM の案の手順 1 から 3 を共通に使う。訳さずに残す語を `<x>` で囲む前処理を作り、用語集を登録し、異なる説明文をすべて訳す。タグを外して原文の語と照合し、v1.37.0 でも同じことを行う。
 - 計測する値: 全件を訳すまでの時間、リクエストの数、`billed_characters` の合計と費用、訳さずに残す語が崩れた件数、用語のぶれの件数、人の目での評価、v1.37.0 で使い回せた割合。
-- 試した内容: 未実施
-- 結果: 未実施
-- 計測した値: 未実施
+- 試した内容: API キーがないので未実施。キーなしで、公式のドキュメントで次のことを確かめた（2026-12-06）。
+  - 用語集は、タイ語を除く DeepL が扱うすべての言語で作れる（[Glossaries](https://developers.deepl.com/docs/api-reference/glossaries) の "Currently you can create glossaries with any of the languages DeepL supports (with the exception of Thai)"）。英日の組も作れる。新しく作るなら、編集でき、1つの用語集に複数の言語の組を持てる v3 のエンドポイント（`POST /v3/glossaries`）が勧められている。1つの用語集は 10 MiB まで、1語は 1,024 バイトまで、1つのアカウントで 1,000 個まで。
+  - `ignore_tags` に指定したタグの中は訳さずにそのまま返す（[XML handling](https://developers.deepl.com/docs/xml-and-html-handling/xml)）。Argos Translate の placeholder のやり方で、記号に置き換えて守ると語の崩れが 101 語から2語に減ったので、タグで囲む方法も語を守るのに効くと見ている（推測）。
+  - DeepL API Free のサポートのページは、取得しようとすると 403 が返り、この日は読めなかった。プランの量と単価は、下調べのときの値（上の「費用の見積もり」）のまま。
+- 結果: 未実施。要件の「同じ英語の用語を同じ日本語に訳す」は用語集で、「原文のまま残す」はタグで満たせる見込み。「Pod は英語のまま」「です・ます調」のような決まりは、用語集に1語ずつ足すか `custom_instructions` で指定する必要があり、訳の質は試すまで分からない。
+- 計測した値: 未実施。
 
 ## 案: Google Cloud Translation
 
@@ -167,17 +302,40 @@ GitHub から website のファイルや履歴を読むには、設定で渡す 
   - 計算: NMT は無料の範囲に収まり、無料分を使い切っていれば 0.061 × $20 ≒ $1.22。Translation LLM は 0.061 × $10 + 0.061 × $10 ≒ $1.22。
 - 実機で試す手順: LLM の案の手順 1 から 3 を共通に使う。Google Cloud のプロジェクト、サービスアカウント、Cloud Storage のバケットを用意し、用語集を登録する。NMT と Translation LLM のそれぞれで異なる説明文をすべて訳し、タグを外して照合する。v1.37.0 でも同じことを行う。
 - 計測する値: 全件を訳すまでの時間、リクエストの数、課金された文字数と費用、訳さずに残す語が崩れた件数、用語のぶれの件数、人の目での評価、v1.37.0 で使い回せた割合、準備にかかった手順の数。
-- 試した内容: 未実施
-- 結果: 未実施
-- 計測した値: 未実施
+- 試した内容: API キー（サービスアカウント）がないので未実施。キーなしで、公式のドキュメントで次のことを確かめた（2026-12-06、[Create and use glossaries](https://docs.cloud.google.com/translate/docs/advanced/glossary)）。
+  - 用語集のファイルは Cloud Storage のバケットに置き、`gs://` の URI で登録する。サービスアカウントにそのバケットを読む権限が要る。
+  - 一方向の用語集は TSV、CSV、TMX で作れる。ファイルは全体で 10,485,760 バイトまで、1語は 1,024 バイト未満。
+  - NMT、カスタマイズした NMT、Translation LLM のどれでも用語集を使える。文脈に合わせて用語集を当てる機能は Translation LLM だけにある。
+- 結果: 未実施。用語集と訳さないタグの仕組みはそろっているが、Google Cloud のプロジェクト、課金の設定、サービスアカウント、Cloud Storage のバケットの用意が要り、この文書の案の中で準備の手間が最も大きい。
+- 計測した値: 未実施。
 
 ## 選んだ案と理由
 
-下調べの時点での見立てを書く。実機で試した結果で決め直す。
+### 比べた結果
 
-- 説明文は `--help` の出力を解析して取り出す。受入条件の基準そのものなので、英語の説明は作りで一致する。
-- 日本語のコンポーネントのリファレンスは v1.36 にも main にもないので、当面はすべて訳す。日本語のファイルが現れたときに備えて、[判定](#日本語のドキュメントが参照先と同じバージョンかの判定)の手順は実装しておく。
-- 費用はどの案も 1つの参照先で数ドル以下で、決め手にならない。説明文を英語の文のハッシュ値で保存して使い回すので、2つ目以降の参照先はさらに小さくなる。
-- 第一候補は LLM の API（Claude）と見ている。訳さずに残す語、英語のまま残す語、文体の決まりを1つの指示文で扱え、JSON の形で受け取れるため。Haiku 5.5 で質が足りるかを最初に確かめ、足りなければ Sonnet 5.5 にする。
-- DeepL はタグで語を確実に守れる点が強く、LLM の訳と人の目で並べて比べる相手にする。Google Cloud Translation は準備の手間が大きいので、3番目に試す。
-- README の決まりどおり、1つの案がうまくいっても残りの案も試し、計測した値を並べてから選ぶ。
+282 件（52,971 文字）を1回訳したときの値。Messages API、DeepL、Google Cloud Translation は API キーがないので未実施。
+
+| 案 | 要件を満たすか | 全件の時間 | 費用（1つの参照先） | 読んだ 24 件で直す必要があった件数 | 実装と保守の手間 |
+| --- | --- | --- | --- | --- | --- |
+| `claude -p` Sonnet 5.5 | 満たす。本当に直す必要のある問題は0件 | 85 秒 | 利用枠（一覧の単価で $0.57） | 0 件 | Claude Code とログイン（または1年有効のトークン）が要る。CLI の変更への追従 |
+| `claude -p` Haiku 5.5 | 確かめと訳し直しを足せば満たす。直す必要のある問題が2件で、どちらも機械的な確かめで見つかった | 192 秒 | 利用枠（一覧の単価で $0.08） | 0 件 | Sonnet と同じ |
+| Argos Translate（placeholder） | 満たさない。用語の欠けとぶれが 100 件を超え、意味の誤りが多い | 55 秒 | 0 | 19 件 | Python と約 870 MB の依存。用語集を使えない |
+| Messages API（Claude） | 未実施。訳の質は `claude -p` と同じ見込み | 未実施 | 従量課金（Sonnet で約 $0.57 の見込み） | 未実施 | API キーを設定で渡す。従量課金 |
+| DeepL | 未実施 | 未実施 | 下調べの見積もりで約 $1.4 | 未実施 | API キーと用語集の登録 |
+| Google Cloud Translation | 未実施 | 未実施 | 下調べの見積もりで約 $1.2 | 未実施 | プロジェクト、サービスアカウント、Cloud Storage が要る |
+
+### 選んだ案
+
+LLM で訳す方法を選ぶ。最初の実装は `claude -p` で Sonnet を使い、モデルは設定で変えられるようにする。理由は次のとおり。
+
+- 要件を満たした案は、試した中では `claude -p` の2つのモデルだけだった。指示文と用語集で、原文のまま残す語、Pod などを英語のまま残す決まり、文体をまとめて指定でき、admission のプラグインやコントローラーの長い一覧も崩さずに訳した。Argos Translate は、用語集を指定できず、Kubernetes の文脈を取り違える誤訳が多く、要件を満たさなかった。
+- Sonnet を既定にする。Haiku でも、機械的な確かめで問題を見つけて訳し直せば要件を満たせるが、Sonnet は直す必要のある問題がなく、思考に使うトークンが少ないぶん Haiku より速かった。訳すのは参照先ごとに一度で、訳文を保存して使い回すので、利用枠の消費（一覧の単価で約 7 倍）は1つの参照先あたり 1 回だけになる。
+- API キーがない今の環境で動き、このリポジトリの CI と同じ `CLAUDE_CODE_OAUTH_TOKEN` の仕組みで認証できる。翻訳は要件の「周辺情報の取得元」の1つとして interface の外側に置くので、API キーが用意できたときは、Messages API や DeepL の実装を足して差し替えられる。
+
+### 実装するときに必要なこと
+
+- 訳したあとに、[実機で使った確かめ](#実機で使った確かめ)を全件に行い、原文のまま残す語の崩れがあれば訳し直し、それでも崩れるものは英語のまま表示して印を付ける。用語の確かめは誤検出があるので、訳し直しの条件にはせず、記録に残す。
+- 訳文は呼ぶたびに変わる（20 件中 19 件）ので、[一度だけ訳して保存する方法](#同じ参照先を一度だけ訳して保存する方法)で表示する訳文を固定する。キーには、英語の説明文、モデル名、Claude Code の版、指示文と用語集の版を含める。
+- `claude -p` の呼び出しは、[案: Claude Code の非対話モード（claude -p）](#案-claude-code-の非対話モードclaude--p)の隔離のフラグと環境変数で行い、隔離できていること（`system/init` の `tools` が StructuredOutput だけであること）と、`structured_output` が返ることを契約テストで確かめる。
+- `Hidden` で `--help` に出ないフラグの扱いは、まだ決めていない。
+- v1.37.0 で訳文を使い回せる割合は、v1.37.0 のバイナリを用意できたときに測る。

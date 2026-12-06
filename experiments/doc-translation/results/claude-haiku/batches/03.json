@@ -1,0 +1,172 @@
+{
+  "index": 3,
+  "items": 25,
+  "chars": 4180,
+  "attempts": 1,
+  "result": {
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 35167,
+    "duration_api_ms": 34837,
+    "num_turns": 2,
+    "total_cost_usd": 0.0056159999999999995,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 2921,
+      "cache_read_input_tokens": 2110,
+      "output_tokens": 10021,
+      "output_tokens_details": {
+        "thinking_tokens": 7632
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 2921,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 10021,
+          "cache_read_input_tokens": 2110,
+          "cache_creation_input_tokens": 2921,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 2921
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-haiku-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 10021,
+        "cacheReadInputTokens": 2110,
+        "cacheCreationInputTokens": 2921,
+        "webSearchRequests": 0,
+        "costUSD": 0.0056159999999999995,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 7632,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 2921,
+        "canonicalModel": "claude-haiku-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "structured_output": {
+      "translations": [
+        {
+          "id": "388bdc24ee82",
+          "ja": "Webhook に書き込まれる監査イベントのシリアライズに使用される API グループとバージョンです。"
+        },
+        {
+          "id": "d56312784902",
+          "ja": "プロファイリングが有効な場合、ブロックプロファイリングを有効にします。"
+        },
+        {
+          "id": "5d92065d986a",
+          "ja": "指定したパスで、保護されていない（認証・認可なし）Unix ドメインソケットをプロファイリングに使用します。"
+        },
+        {
+          "id": "32543458df01",
+          "ja": "true の場合、max-in-flight ハンドラーを、優先度と公平性を考慮してキューイングおよびディスパッチを行う拡張ハンドラーに置き換えます。"
+        },
+        {
+          "id": "522686d68d5c",
+          "ja": "Web インターフェース経由でプロファイリングを有効にします（host:port/debug/pprof/）。"
+        },
+        {
+          "id": "ed8b8cf678b6",
+          "ja": "API サーバーのセキュアポートへの匿名リクエストを有効にします。他の認証方式で拒否されなかったリクエストは、匿名リクエストとして扱われます。匿名リクエストのユーザー名は system:anonymous、グループ名は system:unauthenticated です。"
+        },
+        {
+          "id": "cc8e32c5e0da",
+          "ja": "API の識別子です。サービスアカウントトークンの認証器は、API に対して使用されるトークンが、これらのオーディエンスのうち少なくとも 1 つに紐付けられていることを検証します。--service-account-issuer フラグが設定されていて、このフラグが設定されていない場合、このフィールドのデフォルトは、発行者 URL を含む要素が 1 つのリストになります。"
+        },
+        {
+          "id": "e903756aa61b",
+          "ja": "JWT トークン認証器または匿名認証器を設定するための認証設定ファイルです。フィーチャーゲート StructuredAuthenticationConfiguration が必要です。ファイルで JWT トークン認証器を設定する場合、このフラグは --oidc-* フラグと同時に使用できません。ファイルで匿名認証器を設定する場合、このフラグは --anonymous-auth と同時に使用できません。"
+        },
+        {
+          "id": "97b52413ebd8",
+          "ja": "Webhook トークン認証器からのレスポンスをキャッシュする期間です。"
+        },
+        {
+          "id": "d7efd7263157",
+          "ja": "トークン認証用の Webhook 設定を kubeconfig 形式で記述したファイルです。API サーバーは、リモートサービスに問い合わせて、Bearer トークンの認証を判定します。"
+        },
+        {
+          "id": "b90bdf360097",
+          "ja": "Webhook に送信し、Webhook から受け取る authentication.k8s.io の TokenReview の API バージョンです。"
+        },
+        {
+          "id": "6ea4cd33f9d4",
+          "ja": "設定されている場合、client-ca-file 内のいずれかの認証局によって署名されたクライアント証明書を提示するすべてのリクエストは、そのクライアント証明書の CommonName に対応する ID で認証されます。"
+        },
+        {
+          "id": "63972164a3d8",
+          "ja": "有効にすると、'kube-system' Namespace 内の 'bootstrap.kubernetes.io/token' 型の Secret を TLS ブートストラップ認証に使用できるようになります。"
+        },
+        {
+          "id": "154c410c305f",
+          "ja": "設定されている場合、OpenID サーバーの証明書は oidc-ca-file 内のいずれかの認証局によって検証されます。設定されていない場合は、ホストのルート CA セットが使用されます。"
+        },
+        {
+          "id": "edc914e8f083",
+          "ja": "OpenID Connect クライアントのクライアント ID です。oidc-issuer-url が設定されている場合は、必ず設定する必要があります。"
+        },
+        {
+          "id": "9a71b3c12687",
+          "ja": "指定されている場合、ユーザーグループを指定するためのカスタム OpenID Connect クレームの名前です。クレームの値は文字列または文字列の配列である必要があります。このフラグは実験的機能です。詳細は認証のドキュメントを参照してください。"
+        },
+        {
+          "id": "885242cad04a",
+          "ja": "指定されている場合、他の認証ストラテジーとの競合を防ぐため、すべてのグループ名の先頭にこの値をプレフィックスとして付加します。"
+        },
+        {
+          "id": "8614829ae2e1",
+          "ja": "OpenID 発行者の URL です。HTTPS スキームのみ受け付けます。設定されている場合、OIDC JSON Web Token (JWT) の検証に使用されます。"
+        },
+        {
+          "id": "88029f06b5d5",
+          "ja": "ID トークン内の必須クレームを記述する key=value のペアです。設定されている場合、ID トークン内にそのクレームが一致する値で存在することを検証します。このフラグを繰り返し指定すると、複数のクレームを指定できます。"
+        },
+        {
+          "id": "40d68617e982",
+          "ja": "許可される JOSE 非対称署名アルゴリズムのカンマ区切りリストです。サポートされている 'alg' ヘッダーの値を持つ JWTs は、RS256, RS384, RS512, ES256, ES384, ES512, PS256, PS384, PS512 です。値は RFC 7518 https://tools.ietf.org/html/rfc7518#section-3.1 で定義されています。"
+        },
+        {
+          "id": "a84183aedda4",
+          "ja": "ユーザー名として使用する OpenID クレームです。デフォルト（'sub'）以外のクレームは、一意性と不変性が保証されないことに注意してください。このフラグは実験的機能です。詳細は認証のドキュメントを参照してください。"
+        },
+        {
+          "id": "c1d48d9d50ff",
+          "ja": "指定されている場合、すべてのユーザー名の先頭にこの値が付加されます。指定されていない場合、'email' 以外のユーザー名クレームには、競合を避けるために発行者 URL が付加されます。プレフィックスの付加をスキップするには、値 '-' を指定してください。"
+        },
+        {
+          "id": "03ff6ca84d0a",
+          "ja": "--requestheader-username-headers で指定されたヘッダーでユーザー名を提供することを許可するクライアント証明書の Common Name のリストです。空の場合、--requestheader-client-ca-file 内の認証局によって検証されたすべてのクライアント証明書が許可されます。"
+        },
+        {
+          "id": "7f7e81f5c049",
+          "ja": "--requestheader-username-headers で指定されたヘッダーのユーザー名を信頼する前に、受信リクエストのクライアント証明書を検証するために使用するルート証明書バンドルです。警告: 一般的に、受信リクエストに対して認可がすでに完了していることに依存しないでください。"
+        },
+        {
+          "id": "a8d32f05718f",
+          "ja": "検査するリクエストヘッダーのプレフィックスのリストです。X-Remote-Extra- が推奨されています。"
+        }
+      ]
+    },
+    "result": "{\"translations\":[{\"id\":\"388bdc24ee82\",\"ja\":\"Webhook に書き込まれる監査イベントのシリアライズに使用される API グループとバージョンです。\"},{\"id\":\"d56312784902\",\"ja\":\"プロファイリングが有効な場合、ブロックプロファイリングを有効にします。\"},{\"id\":\"5d92065d986a\",\"ja\":\"指定したパスで、保護されていない（認証・認可なし）Unix ドメインソケットをプロファイリングに使用します。\"},{\"id\":\"32543458df01\",\"ja\":\"true の場合、max-in-flight ハンドラーを、優先度と公平性を考慮してキューイングおよびディスパッチを行う拡張ハンドラーに置き換えます。\"},{\"id\":\"522686d68d5c\",\"ja\":\"Web インターフェース経由でプロファイリングを有効にします（host:port/debug/pprof/）。\"},{\"id\":\"ed8b8cf678b6\",\"ja\":\"API サーバーのセキュアポートへの匿名リクエストを有効にします。他の…",
+    "maxRSSBytes": 286801920
+  }
+}

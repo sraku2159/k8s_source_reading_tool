@@ -1,0 +1,974 @@
+{
+  "method": "argos-translate en_ja raw",
+  "units": 282,
+  "translated": 282,
+  "notReturned": 0,
+  "okItems": 166,
+  "itemsWithMissingTokens": 49,
+  "missingTokens": 101,
+  "itemsWithMissingTerms": 80,
+  "itemsWithVariants": 50,
+  "variantCounts": {
+    "エビクション": 1,
+    "クラスタ!ー": 1,
+    "コントローラ!ー": 3,
+    "サーバ!ー": 9,
+    "プライベートキー": 2,
+    "ポッド": 5,
+    "メトリック!ス": 5,
+    "リーダー選挙": 7,
+    "名前空間": 6,
+    "機能ゲート": 9,
+    "要求": 3
+  },
+  "itemsWithLineMismatch": 0,
+  "itemsWithNoJapanese": 0,
+  "tokensInSource": 581,
+  "results": [
+    {
+      "id": "7206862b172d",
+      "missingTokens": [
+        "'//'"
+      ]
+    },
+    {
+      "id": "79e368b0a03a",
+      "missingTokens": [
+        "major.minor",
+        "'--emulated-version=wardle=1.2,kube=1.31'",
+        "default:1.36"
+      ]
+    },
+    {
+      "id": "d2f281d4d764",
+      "missingTokens": [
+        "component:key=value",
+        "\"kube\""
+      ],
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ]
+    },
+    {
+      "id": "8b9ae54393e9",
+      "missingTerms": [
+        "(?i)\\bclusters?\\b"
+      ],
+      "variants": [
+        "クラスタ!ー"
+      ]
+    },
+    {
+      "id": "ded11105fae3",
+      "missingTokens": [
+        "--max-requests-inflight"
+      ]
+    },
+    {
+      "id": "b0a24591c2b6",
+      "missingTokens": [
+        "major.minor",
+        "'--min-compatibility-version=wardle=1.2,kube=1.31'",
+        "default:1.35"
+      ],
+      "missingTerms": [
+        "(?i)\\bcontrol plane\\b"
+      ]
+    },
+    {
+      "id": "f68a87ced273",
+      "variants": [
+        "サーバ!ー"
+      ]
+    },
+    {
+      "id": "cdfa10a6ca6d",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ]
+    },
+    {
+      "id": "20b986d51b18",
+      "missingTerms": [
+        "(?i)\\bnamespaces?\\b",
+        "(?i)\\bworkers?\\b"
+      ],
+      "variants": [
+        "名前空間"
+      ]
+    },
+    {
+      "id": "a9b6ef7ae921",
+      "missingTerms": [
+        "(?i)\\bgarbage collect(or|ion)\\b"
+      ]
+    },
+    {
+      "id": "54be67736d84",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ],
+      "variants": [
+        "サーバ!ー"
+      ]
+    },
+    {
+      "id": "d34b11108b7d",
+      "missingTerms": [
+        "(?i)\\bmetrics?\\b"
+      ],
+      "variants": [
+        "メトリック!ス"
+      ]
+    },
+    {
+      "id": "c49d4401d318",
+      "missingTerms": [
+        "(?i)\\bmetrics?\\b"
+      ],
+      "variants": [
+        "メトリック!ス"
+      ]
+    },
+    {
+      "id": "fb51252c75b0",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ],
+      "variants": [
+        "サーバ!ー"
+      ]
+    },
+    {
+      "id": "b2c388ee59d6",
+      "missingTokens": [
+        "SO_REUSEADDR",
+        "TIME_WAIT",
+        "default=false"
+      ]
+    },
+    {
+      "id": "7e5ef845f41e",
+      "missingTokens": [
+        "SO_REUSEPORT",
+        "default=false"
+      ]
+    },
+    {
+      "id": "0a3a1e21b5a5",
+      "missingTerms": [
+        "(?i)\\bauthorization\\b"
+      ]
+    },
+    {
+      "id": "7029eacf54e7",
+      "missingTokens": [
+        "TLS_AES_128_GCM_SHA256",
+        "TLS_AES_256_GCM_SHA384",
+        "TLS_CHACHA20_POLY1305_SHA256",
+        "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA",
+        "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+        "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA",
+        "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+        "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305",
+        "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256",
+        "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+        "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+        "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA",
+        "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+        "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305",
+        "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256",
+        "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256",
+        "TLS_ECDHE_ECDSA_WITH_RC4_128_SHA",
+        "TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA",
+        "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256",
+        "TLS_ECDHE_RSA_WITH_RC4_128_SHA",
+        "TLS_RSA_WITH_3DES_EDE_CBC_SHA",
+        "TLS_RSA_WITH_AES_128_CBC_SHA",
+        "TLS_RSA_WITH_AES_128_CBC_SHA256",
+        "TLS_RSA_WITH_AES_128_GCM_SHA256",
+        "TLS_RSA_WITH_AES_256_CBC_SHA",
+        "TLS_RSA_WITH_AES_256_GCM_SHA384",
+        "TLS_RSA_WITH_RC4_128_SHA"
+      ]
+    },
+    {
+      "id": "4ed0e98d0dc0",
+      "missingTokens": [
+        "VersionTLS10, VersionTLS11, VersionTLS12, VersionTLS13"
+      ]
+    },
+    {
+      "id": "e55e7e77a271",
+      "missingTerms": [
+        "(?i)\\bprivate key\\b"
+      ],
+      "variants": [
+        "プライベートキー"
+      ]
+    },
+    {
+      "id": "4366009f4c58",
+      "variants": [
+        "要求"
+      ]
+    },
+    {
+      "id": "f3dcb48faa04",
+      "missingTokens": [
+        "\"legacy\""
+      ]
+    },
+    {
+      "id": "d3bcc566b44e",
+      "missingTerms": [
+        "(?i)\\baudit\\b"
+      ]
+    },
+    {
+      "id": "388bdc24ee82",
+      "missingTerms": [
+        "(?i)\\bwebhooks?\\b"
+      ]
+    },
+    {
+      "id": "522686d68d5c",
+      "missingTokens": [
+        "host:port/debug/pprof/"
+      ]
+    },
+    {
+      "id": "ed8b8cf678b6",
+      "missingTokens": [
+        "system:anonymous",
+        "system:unauthenticated"
+      ]
+    },
+    {
+      "id": "e903756aa61b",
+      "missingTokens": [
+        "StructuredAuthenticationConfiguration"
+      ],
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "要求"
+      ]
+    },
+    {
+      "id": "d7efd7263157",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ],
+      "variants": [
+        "サーバ!ー"
+      ]
+    },
+    {
+      "id": "b90bdf360097",
+      "missingTokens": [
+        "authentication.k8s.io"
+      ],
+      "missingTerms": [
+        "(?i)\\bwebhooks?\\b"
+      ]
+    },
+    {
+      "id": "63972164a3d8",
+      "missingTerms": [
+        "(?i)\\bnamespaces?\\b"
+      ],
+      "variants": [
+        "名前空間"
+      ]
+    },
+    {
+      "id": "154c410c305f",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ],
+      "variants": [
+        "サーバ!ー"
+      ]
+    },
+    {
+      "id": "40d68617e982",
+      "missingTokens": [
+        "RS256, RS384, RS512, ES256, ES384, ES512, PS256, PS384, PS512"
+      ]
+    },
+    {
+      "id": "03ff6ca84d0a",
+      "missingTokens": [
+        "--requestheader-client-ca-file"
+      ]
+    },
+    {
+      "id": "7f7e81f5c049",
+      "missingTokens": [
+        "--requestheader-username-headers"
+      ],
+      "missingTerms": [
+        "(?i)\\bauthorization\\b"
+      ]
+    },
+    {
+      "id": "a6208b8f3d5e",
+      "missingTerms": [
+        "(?i)\\badmission\\b"
+      ]
+    },
+    {
+      "id": "69cb54c52f0a",
+      "missingTokens": [
+        "\"iss\"",
+        "ServiceAccountIssuerDiscovery",
+        "https://openid.net/specs/openid-connect-discovery-1_0.html"
+      ],
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "0fb947e21db5",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ],
+      "variants": [
+        "サーバ!ー"
+      ]
+    },
+    {
+      "id": "054e9e54dbff",
+      "missingTokens": [
+        "ServiceAccount"
+      ]
+    },
+    {
+      "id": "86aeac4cadd7",
+      "missingTokens": [
+        "TokenRequest"
+      ]
+    },
+    {
+      "id": "441a6d618fb9",
+      "missingTerms": [
+        "(?i)\\bauthorization\\b"
+      ]
+    },
+    {
+      "id": "70ec9a3a77ad",
+      "missingTokens": [
+        "AlwaysAllow"
+      ],
+      "missingTerms": [
+        "(?i)\\bauthorization\\b"
+      ]
+    },
+    {
+      "id": "4215cd3ca044",
+      "missingTerms": [
+        "(?i)\\bwebhooks?\\b"
+      ]
+    },
+    {
+      "id": "d75ed2e9fcd0",
+      "missingTerms": [
+        "(?i)\\bwebhooks?\\b",
+        "(?i)\\bservers?\\b"
+      ],
+      "variants": [
+        "サーバ!ー"
+      ]
+    },
+    {
+      "id": "db1b33bed2c1",
+      "missingTokens": [
+        "authorization.k8s.io"
+      ],
+      "missingTerms": [
+        "(?i)\\bwebhooks?\\b"
+      ]
+    },
+    {
+      "id": "965367f52576",
+      "missingTokens": [
+        "v1=true|false",
+        "\u003cgroup\u003e/\u003cversion\u003e=true|false",
+        "apps/v1=true"
+      ]
+    },
+    {
+      "id": "f216a90e4b8c",
+      "missingTokens": [
+        "AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook"
+      ],
+      "missingTerms": [
+        "(?i)\\badmission\\b"
+      ]
+    },
+    {
+      "id": "9f0f8457dd64",
+      "missingTerms": [
+        "(?i)\\badmission\\b"
+      ]
+    },
+    {
+      "id": "8a91df735903",
+      "missingTokens": [
+        "tolerationSeconds",
+        "notReady:NoExecute"
+      ]
+    },
+    {
+      "id": "0d8326592760",
+      "missingTokens": [
+        "tolerationSeconds",
+        "unreachable:NoExecute"
+      ]
+    },
+    {
+      "id": "5d293f100d52",
+      "missingTokens": [
+        "NamespaceLifecycle, LimitRanger, ServiceAccount, TaintNodesByCondition, PodSecurity, Priority, DefaultTolerationSeconds, DefaultStorageClass, StorageObjectInUseProtection, PodGroupProtection, PersistentVolumeClaimResize, RuntimeClass, CertificateApproval, CertificateSigning, ClusterTrustBundleAttest, CertificateSubjectRestriction, DefaultIngressClass, PodTopologyLabels, PodGroupWorkloadExists, NodeDeclaredFeatureValidator, JobValidation, PodResizeValidator, MutatingAdmissionPolicy, MutatingAdmissionWebhook, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook, ResourceQuota",
+        "AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook"
+      ],
+      "missingTerms": [
+        "(?i)\\badmission\\b"
+      ]
+    },
+    {
+      "id": "924e5273f861",
+      "missingTokens": [
+        "NamespaceLifecycle, LimitRanger, ServiceAccount, TaintNodesByCondition, PodSecurity, Priority, DefaultTolerationSeconds, DefaultStorageClass, StorageObjectInUseProtection, PodGroupProtection, PersistentVolumeClaimResize, RuntimeClass, CertificateApproval, CertificateSigning, ClusterTrustBundleAttest, CertificateSubjectRestriction, DefaultIngressClass, PodTopologyLabels, PodGroupWorkloadExists, NodeDeclaredFeatureValidator, JobValidation, PodResizeValidator, MutatingAdmissionPolicy, MutatingAdmissionWebhook, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook, ResourceQuota",
+        "AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook"
+      ],
+      "missingTerms": [
+        "(?i)\\badmission\\b"
+      ]
+    },
+    {
+      "id": "5d5c9d3cb7bf",
+      "missingTerms": [
+        "(?i)\\bmetrics?\\b"
+      ],
+      "variants": [
+        "メトリック!ス"
+      ]
+    },
+    {
+      "id": "61e058cb7e01",
+      "variants": [
+        "メトリック!ス"
+      ]
+    },
+    {
+      "id": "70c5d837a204",
+      "variants": [
+        "メトリック!ス"
+      ]
+    },
+    {
+      "id": "7c7bbd6b6feb",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "42bd5f0c231d",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "7e8940b3fd85",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "b8d241e3520e",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "df0f7dea6f09",
+      "missingTokens": [
+        "pattern=N"
+      ]
+    },
+    {
+      "id": "a25cb09ff867",
+      "missingTokens": [
+        "default=false"
+      ]
+    },
+    {
+      "id": "ae43f5870bed",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ],
+      "variants": [
+        "リーダー選挙"
+      ]
+    },
+    {
+      "id": "9b6927928161",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ],
+      "variants": [
+        "リーダー選挙"
+      ]
+    },
+    {
+      "id": "8274069bc56a",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ],
+      "variants": [
+        "リーダー選挙"
+      ]
+    },
+    {
+      "id": "d26002dcc5a1",
+      "missingTokens": [
+        "ClusterIP"
+      ]
+    },
+    {
+      "id": "51458ad351d2",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "91187ba02f43",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "18623adb5450",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "f0fc4dda5bfb",
+      "missingTokens": [
+        "--requestheader-client-ca-file"
+      ],
+      "missingTerms": [
+        "(?i)\\bnamespaces?\\b",
+        "(?i)\\bservers?\\b"
+      ],
+      "variants": [
+        "名前空間"
+      ]
+    },
+    {
+      "id": "9a16616c9c19",
+      "missingTerms": [
+        "(?i)\\bservers?\\b",
+        "(?i)\\bprivate key\\b"
+      ],
+      "variants": [
+        "プライベートキー"
+      ]
+    },
+    {
+      "id": "8845c1237244",
+      "missingTokens": [
+        "ExternalServiceAccountTokenSigner"
+      ],
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "4c5908022ac6",
+      "missingTokens": [
+        "LeaderMigrationConfiguration",
+        "controllermanager.config.k8s.io"
+      ]
+    },
+    {
+      "id": "76039669175d",
+      "missingTerms": [
+        "(?i)\\bnodes?\\b"
+      ]
+    },
+    {
+      "id": "c37a06bd704a",
+      "missingTerms": [
+        "(?i)\\bcontrollers?\\b"
+      ],
+      "variants": [
+        "コントローラ!ー"
+      ]
+    },
+    {
+      "id": "3469ccd0ffbb",
+      "missingTerms": [
+        "(?i)\\bcontrollers?\\b"
+      ],
+      "variants": [
+        "コントローラ!ー"
+      ]
+    },
+    {
+      "id": "742151f8cfc7",
+      "missingTokens": [
+        "'foo'",
+        "'-foo'",
+        "bootstrap-signer-controller, certificatesigningrequest-approving-controller, certificatesigningrequest-cleaner-controller, certificatesigningrequest-signing-controller, cloud-node-lifecycle-controller, clusterrole-aggregation-controller, cronjob-controller, daemonset-controller, deployment-controller, device-taint-eviction-controller, disruption-controller, endpoints-controller, endpointslice-controller, endpointslice-mirroring-controller, ephemeral-volume-controller, garbage-collector-controller, horizontal-pod-autoscaler-controller, job-controller, kube-apiserver-serving-clustertrustbundle-publisher-controller, legacy-serviceaccount-token-cleaner-controller, namespace-controller, node-ipam-controller, node-lifecycle-controller, node-route-controller, persistentvolume-attach-detach-controller, persistentvolume-binder-controller, persistentvolume-expander-controller, persistentvolume-protection-controller, persistentvolumeclaim-protection-controller, pod-garbage-collector-controller, podcertificaterequest-cleaner-controller, podgroup-protection-controller, replicaset-controller, replicationcontroller-controller, resourceclaim-controller, resourcepoolstatusrequest-controller, resourcequota-controller, root-ca-certificate-publisher-controller, selinux-warning-controller, service-cidr-controller, service-lb-controller, serviceaccount-controller, serviceaccount-token-controller, statefulset-controller, storage-version-migrator-controller, storageversion-garbage-collector-controller, taint-eviction-controller, token-cleaner-controller, ttl-after-finished-controller, ttl-controller, validatingadmissionpolicy-status-controller, volumeattributesclass-protection-controller",
+        "bootstrap-signer-controller, selinux-warning-controller, token-cleaner-controller"
+      ]
+    },
+    {
+      "id": "3da4f46d2f09",
+      "missingTokens": [
+        "node-ipam-controller, persistentvolume-binder-controller, persistentvolume-expander-controller",
+        "attach-detach-controller"
+      ]
+    },
+    {
+      "id": "69e8392f09cd",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ]
+    },
+    {
+      "id": "0c12f7253f97",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ],
+      "variants": [
+        "リーダー選挙"
+      ]
+    },
+    {
+      "id": "17dec46baa62",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ],
+      "variants": [
+        "リーダー選挙"
+      ]
+    },
+    {
+      "id": "0a46c39209a3",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ]
+    },
+    {
+      "id": "d90712508386",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ]
+    },
+    {
+      "id": "8867756bc6f3",
+      "missingTerms": [
+        "(?i)\\bleader election\\b",
+        "(?i)\\bnamespaces?\\b"
+      ],
+      "variants": [
+        "リーダー選挙",
+        "名前空間"
+      ]
+    },
+    {
+      "id": "092783576f18",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ],
+      "variants": [
+        "リーダー選挙"
+      ]
+    },
+    {
+      "id": "54f08f6b649e",
+      "missingTokens": [
+        "cloud-node-lifecycle-controller"
+      ]
+    },
+    {
+      "id": "8c45b6e43053",
+      "missingTerms": [
+        "(?i)\\bauthorization\\b"
+      ]
+    },
+    {
+      "id": "836e0e430ef8",
+      "missingTokens": [
+        "tokenreviews.authentication.k8s.io"
+      ],
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ],
+      "variants": [
+        "サーバ!ー"
+      ]
+    },
+    {
+      "id": "aef0666464e2",
+      "missingTokens": [
+        "subjectaccessreviews.authorization.k8s.io"
+      ],
+      "missingTerms": [
+        "(?i)\\bauthorization\\b"
+      ]
+    },
+    {
+      "id": "dd3fdb72d3aa",
+      "missingTokens": [
+        "spec.expirationSeconds"
+      ],
+      "missingTerms": [
+        "(?i)\\brequests?\\b"
+      ],
+      "variants": [
+        "要求"
+      ]
+    },
+    {
+      "id": "24ccafe6e98c",
+      "missingTerms": [
+        "(?i)\\bclusters?\\b"
+      ]
+    },
+    {
+      "id": "1e68b1e86153",
+      "missingTokens": [
+        "ResourceClaims"
+      ]
+    },
+    {
+      "id": "71b501545008",
+      "missingTokens": [
+        "endpointslice-mirroring-controller"
+      ]
+    },
+    {
+      "id": "18c248dce4b0",
+      "missingTokens": [
+        "EndpointSlice",
+        "endpointslice-mirroring-controller"
+      ]
+    },
+    {
+      "id": "eeb96258b485",
+      "missingTokens": [
+        "EndpointSlice"
+      ]
+    },
+    {
+      "id": "c2e140dd5fbe",
+      "missingTerms": [
+        "(?i)\\bgarbage collect(or|ion)\\b",
+        "(?i)\\bworkers?\\b"
+      ]
+    },
+    {
+      "id": "74665aa820f4",
+      "missingTerms": [
+        "(?i)\\bgarbage collect(or|ion)\\b"
+      ]
+    },
+    {
+      "id": "db64e3c69cbb",
+      "missingTerms": [
+        "(?i)\\bpods?\\b"
+      ],
+      "variants": [
+        "ポッド"
+      ]
+    },
+    {
+      "id": "16af68b6d0fc",
+      "missingTerms": [
+        "(?i)\\bpods?\\b"
+      ],
+      "variants": [
+        "ポッド"
+      ]
+    },
+    {
+      "id": "b2e5d662ca85",
+      "missingTerms": [
+        "(?i)\\bpods?\\b",
+        "(?i)\\bmetrics?\\b"
+      ],
+      "variants": [
+        "ポッド"
+      ]
+    },
+    {
+      "id": "cf5023572bc1",
+      "missingTerms": [
+        "(?i)\\bnamespaces?\\b"
+      ],
+      "variants": [
+        "名前空間"
+      ]
+    },
+    {
+      "id": "3a3ff2f62db2",
+      "missingTerms": [
+        "(?i)\\bnamespaces?\\b"
+      ],
+      "variants": [
+        "名前空間"
+      ]
+    },
+    {
+      "id": "6e4a3cbb06b8",
+      "missingTerms": [
+        "(?i)\\bevict(ion|ed|s)?\\b"
+      ],
+      "variants": [
+        "エビクション"
+      ]
+    },
+    {
+      "id": "48031e3ca0f9",
+      "missingTokens": [
+        "--unhealthy-zone-threshold"
+      ]
+    },
+    {
+      "id": "b5df6107d904",
+      "missingTokens": [
+        "HTTP2_PING_TIMEOUT_SECONDS",
+        "HTTP2_READ_IDLE_TIMEOUT_SECONDS"
+      ]
+    },
+    {
+      "id": "1b71c1be1118",
+      "missingTerms": [
+        "(?i)\\bpods?\\b"
+      ],
+      "variants": [
+        "ポッド"
+      ]
+    },
+    {
+      "id": "722b17276776",
+      "missingTerms": [
+        "(?i)\\bpods?\\b"
+      ]
+    },
+    {
+      "id": "8cf323a0c933",
+      "missingTerms": [
+        "(?i)\\bpods?\\b"
+      ]
+    },
+    {
+      "id": "69080e47a755",
+      "missingTerms": [
+        "(?i)\\bvolumes?\\b"
+      ]
+    },
+    {
+      "id": "efd5bba3d82b",
+      "missingTerms": [
+        "(?i)\\bpods?\\b"
+      ],
+      "variants": [
+        "ポッド"
+      ]
+    },
+    {
+      "id": "85388bb277de",
+      "missingTerms": [
+        "(?i)\\bcontrollers?\\b"
+      ],
+      "variants": [
+        "コントローラ!ー"
+      ]
+    },
+    {
+      "id": "4abf1c30e382",
+      "missingTerms": [
+        "(?i)\\bworkers?\\b"
+      ]
+    },
+    {
+      "id": "69544d3b7bbf",
+      "missingTerms": [
+        "(?i)\\bworkers?\\b"
+      ]
+    },
+    {
+      "id": "69a635844926",
+      "missingTerms": [
+        "(?i)\\bauthorization\\b"
+      ]
+    },
+    {
+      "id": "805e88470c84",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ],
+      "variants": [
+        "サーバ!ー"
+      ]
+    },
+    {
+      "id": "7cc0b1fc210c",
+      "missingTokens": [
+        "unschedulablePods",
+        "activeQ"
+      ]
+    },
+    {
+      "id": "2117cc21a90e",
+      "missingTokens": [
+        "host:port/debug/pprof/"
+      ]
+    },
+    {
+      "id": "13212daf256a",
+      "missingTokens": [
+        "component:key=value",
+        "\"kube\""
+      ],
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ]
+    }
+  ]
+}

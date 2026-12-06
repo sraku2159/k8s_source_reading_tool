@@ -1,0 +1,683 @@
+{
+  "method": "argos-translate en_ja placeholder",
+  "units": 282,
+  "translated": 282,
+  "notReturned": 0,
+  "okItems": 199,
+  "itemsWithMissingTokens": 2,
+  "missingTokens": 2,
+  "itemsWithMissingTerms": 77,
+  "itemsWithVariants": 53,
+  "variantCounts": {
+    "エビクション": 1,
+    "クラスタ!ー": 2,
+    "コントローラ!ー": 4,
+    "サーバ!ー": 3,
+    "プライベートキー": 4,
+    "ポッド": 7,
+    "メトリック!ス": 5,
+    "リーダー選挙": 7,
+    "名前空間": 6,
+    "機能ゲート": 12,
+    "要求": 3
+  },
+  "itemsWithLineMismatch": 0,
+  "itemsWithNoJapanese": 0,
+  "tokensInSource": 581,
+  "results": [
+    {
+      "id": "d2f281d4d764",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "8b9ae54393e9",
+      "missingTerms": [
+        "(?i)\\bclusters?\\b"
+      ],
+      "variants": [
+        "クラスタ!ー"
+      ]
+    },
+    {
+      "id": "b0a24591c2b6",
+      "missingTerms": [
+        "(?i)\\bcontrol plane\\b"
+      ]
+    },
+    {
+      "id": "f68a87ced273",
+      "variants": [
+        "サーバ!ー"
+      ]
+    },
+    {
+      "id": "cdfa10a6ca6d",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ]
+    },
+    {
+      "id": "20b986d51b18",
+      "missingTerms": [
+        "(?i)\\bnamespaces?\\b",
+        "(?i)\\bworkers?\\b"
+      ],
+      "variants": [
+        "名前空間"
+      ]
+    },
+    {
+      "id": "a9b6ef7ae921",
+      "missingTerms": [
+        "(?i)\\bgarbage collect(or|ion)\\b"
+      ]
+    },
+    {
+      "id": "d34b11108b7d",
+      "missingTerms": [
+        "(?i)\\bmetrics?\\b"
+      ],
+      "variants": [
+        "メトリック!ス"
+      ]
+    },
+    {
+      "id": "c49d4401d318",
+      "missingTerms": [
+        "(?i)\\bmetrics?\\b"
+      ],
+      "variants": [
+        "メトリック!ス"
+      ]
+    },
+    {
+      "id": "fb51252c75b0",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ],
+      "variants": [
+        "サーバ!ー"
+      ]
+    },
+    {
+      "id": "0a3a1e21b5a5",
+      "missingTerms": [
+        "(?i)\\bauthorization\\b"
+      ]
+    },
+    {
+      "id": "e55e7e77a271",
+      "missingTerms": [
+        "(?i)\\bprivate key\\b"
+      ],
+      "variants": [
+        "プライベートキー"
+      ]
+    },
+    {
+      "id": "4366009f4c58",
+      "variants": [
+        "要求"
+      ]
+    },
+    {
+      "id": "d3bcc566b44e",
+      "missingTerms": [
+        "(?i)\\baudit\\b"
+      ]
+    },
+    {
+      "id": "e903756aa61b",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "63972164a3d8",
+      "missingTerms": [
+        "(?i)\\bnamespaces?\\b"
+      ],
+      "variants": [
+        "名前空間"
+      ]
+    },
+    {
+      "id": "a84183aedda4",
+      "variants": [
+        "要求"
+      ]
+    },
+    {
+      "id": "7f7e81f5c049",
+      "missingTerms": [
+        "(?i)\\bauthorization\\b"
+      ]
+    },
+    {
+      "id": "a6208b8f3d5e",
+      "missingTokens": [
+        "1"
+      ],
+      "missingTerms": [
+        "(?i)\\badmission\\b"
+      ]
+    },
+    {
+      "id": "69cb54c52f0a",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "0fb947e21db5",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ],
+      "variants": [
+        "サーバ!ー"
+      ]
+    },
+    {
+      "id": "441a6d618fb9",
+      "missingTerms": [
+        "(?i)\\bauthorization\\b"
+      ]
+    },
+    {
+      "id": "70ec9a3a77ad",
+      "missingTerms": [
+        "(?i)\\bauthorization\\b"
+      ]
+    },
+    {
+      "id": "f934288408db",
+      "missingTerms": [
+        "(?i)\\bwebhooks?\\b"
+      ]
+    },
+    {
+      "id": "4215cd3ca044",
+      "missingTerms": [
+        "(?i)\\bwebhooks?\\b"
+      ]
+    },
+    {
+      "id": "d75ed2e9fcd0",
+      "missingTerms": [
+        "(?i)\\bwebhooks?\\b"
+      ]
+    },
+    {
+      "id": "f216a90e4b8c",
+      "missingTerms": [
+        "(?i)\\badmission\\b"
+      ]
+    },
+    {
+      "id": "9f0f8457dd64",
+      "missingTerms": [
+        "(?i)\\badmission\\b"
+      ]
+    },
+    {
+      "id": "5d293f100d52",
+      "missingTerms": [
+        "(?i)\\badmission\\b"
+      ]
+    },
+    {
+      "id": "924e5273f861",
+      "missingTerms": [
+        "(?i)\\badmission\\b"
+      ]
+    },
+    {
+      "id": "5d5c9d3cb7bf",
+      "missingTerms": [
+        "(?i)\\bmetrics?\\b"
+      ],
+      "variants": [
+        "メトリック!ス"
+      ]
+    },
+    {
+      "id": "61e058cb7e01",
+      "variants": [
+        "メトリック!ス"
+      ]
+    },
+    {
+      "id": "70c5d837a204",
+      "variants": [
+        "メトリック!ス"
+      ]
+    },
+    {
+      "id": "7c7bbd6b6feb",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "42bd5f0c231d",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "7e8940b3fd85",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "b8d241e3520e",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "ae43f5870bed",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ],
+      "variants": [
+        "リーダー選挙"
+      ]
+    },
+    {
+      "id": "9b6927928161",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ],
+      "variants": [
+        "リーダー選挙"
+      ]
+    },
+    {
+      "id": "8274069bc56a",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ],
+      "variants": [
+        "リーダー選挙"
+      ]
+    },
+    {
+      "id": "51458ad351d2",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "91187ba02f43",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "18623adb5450",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "f0fc4dda5bfb",
+      "missingTerms": [
+        "(?i)\\bnamespaces?\\b",
+        "(?i)\\bservers?\\b"
+      ],
+      "variants": [
+        "名前空間"
+      ]
+    },
+    {
+      "id": "9a16616c9c19",
+      "missingTerms": [
+        "(?i)\\bservers?\\b",
+        "(?i)\\bprivate key\\b"
+      ],
+      "variants": [
+        "プライベートキー"
+      ]
+    },
+    {
+      "id": "8845c1237244",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    },
+    {
+      "id": "76039669175d",
+      "missingTerms": [
+        "(?i)\\bnodes?\\b"
+      ]
+    },
+    {
+      "id": "c37a06bd704a",
+      "missingTerms": [
+        "(?i)\\bcontrollers?\\b"
+      ],
+      "variants": [
+        "コントローラ!ー"
+      ]
+    },
+    {
+      "id": "3469ccd0ffbb",
+      "missingTerms": [
+        "(?i)\\bcontrollers?\\b"
+      ],
+      "variants": [
+        "コントローラ!ー"
+      ]
+    },
+    {
+      "id": "742151f8cfc7",
+      "missingTokens": [
+        "'foo'"
+      ],
+      "variants": [
+        "コントローラ!ー"
+      ]
+    },
+    {
+      "id": "69e8392f09cd",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ]
+    },
+    {
+      "id": "0c12f7253f97",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ],
+      "variants": [
+        "リーダー選挙"
+      ]
+    },
+    {
+      "id": "17dec46baa62",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ],
+      "variants": [
+        "リーダー選挙"
+      ]
+    },
+    {
+      "id": "0a46c39209a3",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ]
+    },
+    {
+      "id": "d90712508386",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ]
+    },
+    {
+      "id": "8867756bc6f3",
+      "missingTerms": [
+        "(?i)\\bleader election\\b",
+        "(?i)\\bnamespaces?\\b"
+      ],
+      "variants": [
+        "リーダー選挙",
+        "名前空間"
+      ]
+    },
+    {
+      "id": "092783576f18",
+      "missingTerms": [
+        "(?i)\\bleader election\\b"
+      ],
+      "variants": [
+        "リーダー選挙"
+      ]
+    },
+    {
+      "id": "8c45b6e43053",
+      "missingTerms": [
+        "(?i)\\bauthorization\\b"
+      ]
+    },
+    {
+      "id": "aef0666464e2",
+      "missingTerms": [
+        "(?i)\\bauthorization\\b"
+      ]
+    },
+    {
+      "id": "dd3fdb72d3aa",
+      "missingTerms": [
+        "(?i)\\brequests?\\b"
+      ],
+      "variants": [
+        "要求"
+      ]
+    },
+    {
+      "id": "24ccafe6e98c",
+      "missingTerms": [
+        "(?i)\\bprivate key\\b"
+      ],
+      "variants": [
+        "プライベートキー"
+      ]
+    },
+    {
+      "id": "8b93464645e4",
+      "missingTerms": [
+        "(?i)\\bcertificates?\\b",
+        "(?i)\\bprivate key\\b"
+      ]
+    },
+    {
+      "id": "3b5d63d5c893",
+      "missingTerms": [
+        "(?i)\\bcertificates?\\b",
+        "(?i)\\bprivate key\\b"
+      ]
+    },
+    {
+      "id": "41c9117c9260",
+      "missingTerms": [
+        "(?i)\\bprivate key\\b"
+      ],
+      "variants": [
+        "プライベートキー"
+      ]
+    },
+    {
+      "id": "c2e140dd5fbe",
+      "missingTerms": [
+        "(?i)\\bgarbage collect(or|ion)\\b",
+        "(?i)\\bworkers?\\b"
+      ]
+    },
+    {
+      "id": "74665aa820f4",
+      "missingTerms": [
+        "(?i)\\bgarbage collect(or|ion)\\b"
+      ]
+    },
+    {
+      "id": "db64e3c69cbb",
+      "missingTerms": [
+        "(?i)\\bpods?\\b"
+      ],
+      "variants": [
+        "ポッド"
+      ]
+    },
+    {
+      "id": "16af68b6d0fc",
+      "missingTerms": [
+        "(?i)\\bpods?\\b"
+      ],
+      "variants": [
+        "ポッド"
+      ]
+    },
+    {
+      "id": "b2e5d662ca85",
+      "missingTerms": [
+        "(?i)\\bpods?\\b",
+        "(?i)\\bmetrics?\\b"
+      ],
+      "variants": [
+        "ポッド"
+      ]
+    },
+    {
+      "id": "cf5023572bc1",
+      "missingTerms": [
+        "(?i)\\bnamespaces?\\b"
+      ],
+      "variants": [
+        "名前空間"
+      ]
+    },
+    {
+      "id": "3a3ff2f62db2",
+      "missingTerms": [
+        "(?i)\\bnamespaces?\\b"
+      ],
+      "variants": [
+        "名前空間"
+      ]
+    },
+    {
+      "id": "6e4a3cbb06b8",
+      "missingTerms": [
+        "(?i)\\bevict(ion|ed|s)?\\b"
+      ],
+      "variants": [
+        "エビクション"
+      ]
+    },
+    {
+      "id": "c4dfd36121da",
+      "missingTerms": [
+        "(?i)\\bclusters?\\b"
+      ],
+      "variants": [
+        "クラスタ!ー"
+      ]
+    },
+    {
+      "id": "1b71c1be1118",
+      "missingTerms": [
+        "(?i)\\bpods?\\b"
+      ],
+      "variants": [
+        "ポッド"
+      ]
+    },
+    {
+      "id": "722b17276776",
+      "missingTerms": [
+        "(?i)\\bpods?\\b"
+      ],
+      "variants": [
+        "ポッド"
+      ]
+    },
+    {
+      "id": "8cf323a0c933",
+      "missingTerms": [
+        "(?i)\\bpods?\\b"
+      ],
+      "variants": [
+        "ポッド"
+      ]
+    },
+    {
+      "id": "2593c4b9c9dc",
+      "missingTerms": [
+        "(?i)\\bvolumes?\\b"
+      ]
+    },
+    {
+      "id": "69080e47a755",
+      "missingTerms": [
+        "(?i)\\bvolumes?\\b"
+      ]
+    },
+    {
+      "id": "efd5bba3d82b",
+      "missingTerms": [
+        "(?i)\\bpods?\\b"
+      ],
+      "variants": [
+        "ポッド"
+      ]
+    },
+    {
+      "id": "85388bb277de",
+      "missingTerms": [
+        "(?i)\\bcontrollers?\\b"
+      ],
+      "variants": [
+        "コントローラ!ー"
+      ]
+    },
+    {
+      "id": "69a635844926",
+      "missingTerms": [
+        "(?i)\\bauthorization\\b"
+      ]
+    },
+    {
+      "id": "d579be022ee3",
+      "missingTerms": [
+        "(?i)\\bauthorization\\b"
+      ]
+    },
+    {
+      "id": "13212daf256a",
+      "missingTerms": [
+        "(?i)\\bfeature[- ]gates?\\b"
+      ],
+      "variants": [
+        "機能ゲート"
+      ]
+    }
+  ]
+}

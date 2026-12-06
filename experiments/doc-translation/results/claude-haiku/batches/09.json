@@ -1,0 +1,172 @@
+{
+  "index": 9,
+  "items": 25,
+  "chars": 4073,
+  "attempts": 1,
+  "result": {
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 30072,
+    "duration_api_ms": 29887,
+    "num_turns": 2,
+    "total_cost_usd": 0.004866299999999999,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 2705,
+      "cache_read_input_tokens": 2110,
+      "output_tokens": 8608,
+      "output_tokens_details": {
+        "thinking_tokens": 6267
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 2705,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 8608,
+          "cache_read_input_tokens": 2110,
+          "cache_creation_input_tokens": 2705,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 2705
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-haiku-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 8608,
+        "cacheReadInputTokens": 2110,
+        "cacheCreationInputTokens": 2705,
+        "webSearchRequests": 0,
+        "costUSD": 0.004866299999999999,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 6267,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 2705,
+        "canonicalModel": "claude-haiku-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "structured_output": {
+      "translations": [
+        {
+          "id": "a1ed40d68e20",
+          "ja": "同時に実行できる操作（Pod の退避、DeviceTaintRule ステータスの更新）の数です。数が大きいほど応答性が高くなりますが、CPU（およびネットワーク）の負荷が増えます。"
+        },
+        {
+          "id": "1e68b1e86153",
+          "ja": "同時に実行できる操作（ResourceClaims の作成または削除）の数です。数が大きいほど応答性が高くなりますが、CPU（およびネットワーク）の負荷が増えます。"
+        },
+        {
+          "id": "ac127339bb37",
+          "ja": "同時に同期できる statefulset オブジェクトの数です。数が大きいほど statefulset の応答性が高くなりますが、CPU（およびネットワーク）の負荷が増えます。"
+        },
+        {
+          "id": "7d29abe97746",
+          "ja": "同時に同期できる daemonset オブジェクトの数です。数が大きいほど daemonset の応答性が高くなりますが、CPU（およびネットワーク）の負荷が増えます。"
+        },
+        {
+          "id": "3bb5e3d50777",
+          "ja": "同時に実行されるエンドポイントの同期処理の数です。数が大きいほどエンドポイントの更新が速くなりますが、CPU（およびネットワーク）の負荷が増えます。"
+        },
+        {
+          "id": "dc5d6f38227b",
+          "ja": "エンドポイント更新のバッチ処理期間の長さです。Pod の変更の処理は、今後発生する可能性のある更新とまとめて、エンドポイント更新の総数を減らすために、この期間だけ遅延されます。値が大きいほどエンドポイントのプログラミング遅延が大きくなりますが、生成されるエンドポイントのリビジョン数は少なくなります。"
+        },
+        {
+          "id": "348e3b6ef10c",
+          "ja": "同時に実行される Service のエンドポイントスライスの同期処理の数です。数が大きいほど EndpointSlice の更新が速くなりますが、CPU（およびネットワーク）の負荷が増えます。デフォルトは 5 です。"
+        },
+        {
+          "id": "98be0cd9835f",
+          "ja": "EndpointSlice の更新のバッチ処理期間の長さです。Pod の変更の処理は、今後発生する可能性のある更新とまとめて、エンドポイント更新の総数を減らすために、この期間だけ遅延されます。値が大きいほどエンドポイントのプログラミング遅延が大きくなりますが、生成されるエンドポイントのリビジョン数は少なくなります。"
+        },
+        {
+          "id": "89294bdb6082",
+          "ja": "EndpointSlice に追加されるエンドポイントの最大数です。スライスあたりのエンドポイント数が多いほど、スライスの数は減りますが、リソースは大きくなります。デフォルトは 100 です。"
+        },
+        {
+          "id": "71b501545008",
+          "ja": "endpointslice-mirroring-controller が同時に実行する Service のエンドポイントの同期処理の数です。数が大きいほど EndpointSlice の更新が速くなりますが、CPU（およびネットワーク）の負荷が増えます。デフォルトは 5 です。"
+        },
+        {
+          "id": "18c248dce4b0",
+          "ja": "endpointslice-mirroring-controller 向けの EndpointSlice の更新のバッチ処理期間の長さです。EndpointSlice の変更の処理は、今後発生する可能性のある更新とまとめるために、この期間だけ遅延されます。これにより、EndpointSlice の更新の総数が減ります。値が大きいほどエンドポイントのプログラミング遅延が大きくなりますが、生成されるエンドポイントのリビジョン数は少なくなります。"
+        },
+        {
+          "id": "eeb96258b485",
+          "ja": "endpointslice-mirroring-controller が EndpointSlice に追加するエンドポイントの最大数です。スライスあたりのエンドポイント数が多いほど、スライスの数は減りますが、リソースは大きくなります。デフォルトは 100 です。"
+        },
+        {
+          "id": "583ff78bdf95",
+          "ja": "同時に実行される一時ボリュームの同期処理の数です。数が大きいほど一時ボリュームの更新が速くなりますが、CPU（およびネットワーク）の負荷が増えます。"
+        },
+        {
+          "id": "c2e140dd5fbe",
+          "ja": "同時に同期できるガベージコレクターのワーカーの数です。"
+        },
+        {
+          "id": "74665aa820f4",
+          "ja": "汎用のガベージコレクターを有効にします。対応する kube-apiserver のフラグと必ず同期させる必要があります。"
+        },
+        {
+          "id": "db64e3c69cbb",
+          "ja": "同時に同期できる Horizontal Pod Autoscaler オブジェクトの数です。数が大きいほど Horizontal Pod Autoscaler オブジェクトの処理の応答性が高くなりますが、CPU（およびネットワーク）の負荷が増えます。"
+        },
+        {
+          "id": "754e72b0d30f",
+          "ja": "Pod の起動後、CPU サンプルがスキップされる可能性がある期間です。"
+        },
+        {
+          "id": "cf70a6bc721f",
+          "ja": "オートスケーラーが、この期間中に行った推奨値を下回ってスケールダウンしないよう、過去にさかのぼって確認する期間です。"
+        },
+        {
+          "id": "07f1674f647f",
+          "ja": "Pod の起動後、Readiness の変化を初期 Readiness として扱う期間です。"
+        },
+        {
+          "id": "16af68b6d0fc",
+          "ja": "Horizontal Pod Autoscaler の Pod 数を同期する期間です。"
+        },
+        {
+          "id": "b2e5d662ca85",
+          "ja": "Horizontal Pod Autoscaler がスケーリングを検討する際に必要となる、希望値と実際値のメトリクス比率における 1.0 からの最小変化量です。"
+        },
+        {
+          "id": "6ba5caee73fa",
+          "ja": "同時に同期できる job オブジェクトの数です。数が大きいほどジョブの応答性が高くなりますが、CPU（およびネットワーク）の負荷が増えます。"
+        },
+        {
+          "id": "e3bd0d0bc168",
+          "ja": "同時に同期できる cron job オブジェクトの数です。数が大きいほどジョブの応答性が高くなりますが、CPU（およびネットワーク）の負荷が増えます。"
+        },
+        {
+          "id": "dcb662f97050",
+          "ja": "レガシーのサービスアカウントトークンが最後に使用されてから、削除可能になるまでの期間です。"
+        },
+        {
+          "id": "cf5023572bc1",
+          "ja": "同時に同期できる Namespace オブジェクトの数です。数が大きいほど Namespace の終了処理の応答性が高くなりますが、CPU（およびネットワーク）の負荷が増えます。"
+        }
+      ]
+    },
+    "result": "{\"translations\":[{\"id\":\"a1ed40d68e20\",\"ja\":\"同時に実行できる操作（Pod の退避、DeviceTaintRule ステータスの更新）の数です。数が大きいほど応答性が高くなりますが、CPU（およびネットワーク）の負荷が増えます。\"},{\"id\":\"1e68b1e86153\",\"ja\":\"同時に実行できる操作（ResourceClaims の作成または削除）の数です。数が大きいほど応答性が高くなりますが、CPU（およびネットワーク）の負荷が増えます。\"},{\"id\":\"ac127339bb37\",\"ja\":\"同時に同期できる statefulset オブジェクトの数です。数が大きいほど statefulset の応答性が高くなりますが、CPU（およびネットワーク）の負荷が増えます。\"},{\"id\":\"7d29abe97746\",\"ja\":\"同時に同期できる daemonset オブジェクトの数です。数が大きいほど daemonset の応答性が高くなりますが、CPU（およびネットワーク）の負荷が増えます。\"},{\"id\":\"3bb5e3d5077…",
+    "maxRSSBytes": 251215872
+  }
+}

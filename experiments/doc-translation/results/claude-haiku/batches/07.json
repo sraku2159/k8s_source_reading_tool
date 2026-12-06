@@ -1,0 +1,172 @@
+{
+  "index": 7,
+  "items": 25,
+  "chars": 4679,
+  "attempts": 1,
+  "result": {
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 28255,
+    "duration_api_ms": 28044,
+    "num_turns": 2,
+    "total_cost_usd": 0.004883099999999999,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 3674,
+      "cache_read_input_tokens": 2110,
+      "output_tokens": 8254,
+      "output_tokens_details": {
+        "thinking_tokens": 5733
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 3674,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 8254,
+          "cache_read_input_tokens": 2110,
+          "cache_creation_input_tokens": 3674,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 3674
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-haiku-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 8254,
+        "cacheReadInputTokens": 2110,
+        "cacheCreationInputTokens": 3674,
+        "webSearchRequests": 0,
+        "costUSD": 0.004883099999999999,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 5733,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 3674,
+        "canonicalModel": "claude-haiku-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "structured_output": {
+      "translations": [
+        {
+          "id": "edf8b9a209f3",
+          "ja": "--version、--version=raw はバージョン情報を表示して終了します。--version=vX.Y.Z... は報告されるバージョンを設定します。"
+        },
+        {
+          "id": "f8dc4d715a6d",
+          "ja": "コントローラーのリーダー移行を有効にするかどうか。"
+        },
+        {
+          "id": "4c5908022ac6",
+          "ja": "コントローラーのリーダー移行の設定ファイルのパス。空の場合は、コントローラーマネージャーのデフォルト構成を反映した値を使用します。設定ファイルの種類は LeaderMigrationConfiguration、グループは controllermanager.config.k8s.io、バージョンは v1alpha1 にしてください。"
+        },
+        {
+          "id": "92ef9568868b",
+          "ja": "Pod の CIDRs を割り当てて、クラウドプロバイダーに設定するかどうか。--cluster-cidr の指定が必要です。"
+        },
+        {
+          "id": "357e01e3c3b6",
+          "ja": "使用する CIDR アロケーターの種類。"
+        },
+        {
+          "id": "e2883ec8edc5",
+          "ja": "クラウドプロバイダーの設定ファイルのパス。設定ファイルを使用しない場合は空文字列。"
+        },
+        {
+          "id": "4ee2795c505a",
+          "ja": "クラウドサービスのプロバイダー。プロバイダーを使用しない場合は空文字列。"
+        },
+        {
+          "id": "5d0b02c82e11",
+          "ja": "クラスター内の Pod 用の CIDR 範囲。--allocate-node-cidrs=true の場合にのみ使用されます。false の場合、このオプションは無視されます。"
+        },
+        {
+          "id": "0b4ef11da8bd",
+          "ja": "クラスターのインスタンスプレフィックス。"
+        },
+        {
+          "id": "76039669175d",
+          "ja": "allocate-node-cidrs により割り当てられた CIDRs を、クラウドプロバイダーに設定するかどうか。"
+        },
+        {
+          "id": "c37a06bd704a",
+          "ja": "実行ファイルを終了する前に、コントローラーが停止するまで待機する時間。"
+        },
+        {
+          "id": "3469ccd0ffbb",
+          "ja": "コントローラーマネージャーを起動する間隔。"
+        },
+        {
+          "id": "742151f8cfc7",
+          "ja": "有効にするコントローラーのリスト。'*' はデフォルトで有効なすべてのコントローラーを有効にし、'foo' は 'foo' という名前のコントローラーを有効にし、'-foo' は 'foo' という名前のコントローラーを無効にします。\nすべてのコントローラー: bootstrap-signer-controller, certificatesigningrequest-approving-controller, certificatesigningrequest-cleaner-controller, certificatesigningrequest-signing-controller, cloud-node-lifecycle-controller, clusterrole-aggregation-controller, cronjob-controller, daemonset-controller, deployment-controller, device-taint-eviction-controller, disruption-controller, endpoints-controller, endpointslice-controller, endpointslice-mirroring-controller, ephemeral-volume-controller, garbage-collector-controller, horizontal-pod-autoscaler-controller, job-controller, kube-apiserver-serving-clustertrustbundle-publisher-controller, legacy-serviceaccount-token-cleaner-controller, namespace-controller, node-ipam-controller, node-lifecycle-controller, node-route-controller, persistentvolume-attach-detach-controller, persistentvolume-binder-controller, persistentvolume-expander-controller, persistentvolume-protection-controller, persistentvolumeclaim-protection-controller, pod-garbage-collector-controller, podcertificaterequest-cleaner-controller, podgroup-protection-controller, replicaset-controller, replicationcontroller-controller, resourceclaim-controller, resourcepoolstatusrequest-controller, resourcequota-controller, root-ca-certificate-publisher-controller, selinux-warning-controller, service-cidr-controller, service-lb-controller, serviceaccount-controller, serviceaccount-token-controller, statefulset-controller, storage-version-migrator-controller, storageversion-garbage-collector-controller, taint-eviction-controller, token-cleaner-controller, ttl-after-finished-controller, ttl-controller, validatingadmissionpolicy-status-controller, volumeattributesclass-protection-controller\nデフォルトで無効なコントローラー: bootstrap-signer-controller, selinux-warning-controller, token-cleaner-controller"
+        },
+        {
+          "id": "3da4f46d2f09",
+          "ja": "クラウドプロバイダーが external に設定されている場合に使用するプラグイン。空にできますが、cloud-provider が external の場合にのみ設定してください。現在は、node-ipam-controller, persistentvolume-binder-controller, persistentvolume-expander-controller および attach-detach-controller が、インツリーのクラウドプロバイダーで動作するようにするために使用されています。"
+        },
+        {
+          "id": "c8026fc8e368",
+          "ja": "Kubernetes API サーバーと通信する際に使用するバースト数。"
+        },
+        {
+          "id": "e4d2f8541e00",
+          "ja": "API サーバーに送信されるリクエストのコンテンツタイプ。"
+        },
+        {
+          "id": "3f511ddbc423",
+          "ja": "Kubernetes API サーバーと通信する際に使用する QPS。"
+        },
+        {
+          "id": "69e8392f09cd",
+          "ja": "メインループを実行する前に、リーダー選出クライアントを開始してリーダーシップを取得します。高可用性のためにレプリケートされたコンポーネントを実行する場合は、これを有効にしてください。"
+        },
+        {
+          "id": "0c12f7253f97",
+          "ja": "非リーダーの候補者が、リーダーシップの更新を確認したのち、リーダーを務めているものの更新されていないリーダー枠のリーダーシップを取得しようとするまでに待機する期間。これは実質的に、別の候補者に置き換えられる前にリーダーが停止できる最大期間です。これはリーダー選出が有効な場合にのみ適用されます。"
+        },
+        {
+          "id": "17dec46baa62",
+          "ja": "現在のマスターが、リーダーを務めなくなる前にリーダー枠を更新しようと試みる間隔。これはリース期間より短くなければなりません。これはリーダー選出が有効な場合にのみ適用されます。"
+        },
+        {
+          "id": "0a46c39209a3",
+          "ja": "リーダー選出中のロックに使用されるリソースオブジェクトの種類。サポートされているオプションは 'leases' です。"
+        },
+        {
+          "id": "d90712508386",
+          "ja": "リーダー選出中のロックに使用されるリソースオブジェクトの名前。"
+        },
+        {
+          "id": "8867756bc6f3",
+          "ja": "リーダー選出中のロックに使用されるリソースオブジェクトの Namespace。"
+        },
+        {
+          "id": "092783576f18",
+          "ja": "クライアントがリーダーシップの取得と更新を試みる間に待機すべき期間。これはリーダー選出が有効な場合にのみ適用されます。"
+        },
+        {
+          "id": "e1bfcc7cba08",
+          "ja": "リフレクターにおける再同期期間は、MinResyncPeriod から 2*MinResyncPeriod の間でランダムになります。"
+        }
+      ]
+    },
+    "result": "{\"translations\":[{\"id\":\"edf8b9a209f3\",\"ja\":\"--version、--version=raw はバージョン情報を表示して終了します。--version=vX.Y.Z... は報告されるバージョンを設定します。\"},{\"id\":\"f8dc4d715a6d\",\"ja\":\"コントローラーのリーダー移行を有効にするかどうか。\"},{\"id\":\"4c5908022ac6\",\"ja\":\"コントローラーのリーダー移行の設定ファイルのパス。空の場合は、コントローラーマネージャーのデフォルト構成を反映した値を使用します。設定ファイルの種類は LeaderMigrationConfiguration、グループは controllermanager.config.k8s.io、バージョンは v1alpha1 にしてください。\"},{\"id\":\"92ef9568868b\",\"ja\":\"Pod の CIDRs を割り当てて、クラウドプロバイダーに設定するかどうか。--cluster-cidr の指定が必要です。\"},{\"id\":\"357e01e3c3b6\",\"ja\":\"…",
+    "maxRSSBytes": 278364160
+  }
+}
