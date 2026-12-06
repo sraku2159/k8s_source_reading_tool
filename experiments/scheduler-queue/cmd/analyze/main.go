@@ -1,13 +1,16 @@
 // analyze は、tracer の記録（案A、案B、案C）か kube-scheduler のログ（案D）と、kube-apiserver の監査ログから、
 // 送信した Deployment の Pod ごとのトレースを組み立てて数を出す。
 //
-//	analyze -mode a -audit audit.log -sent sent-a.tsv -schedlog kube-scheduler.log -events events-a.jsonl
+//	analyze -mode a -audit audit-min.jsonl.gz -sent sent-a.tsv -schedlog schedlog-pods.tsv -events events-a.jsonl.gz
 //
 // -mode none では tracer の記録を使わず、案D（ログ）の関連付けと所要時間だけを出す。
+// 名前が .gz で終わるファイルは gzip として読む。-schedlog は、名前が .tsv で終われば extract.sh が抜き出した TSV、
+// そうでなければ kube-scheduler のログそのものとして読む。
 package main
 
 import (
 	"bufio"
+	"compress/gzip"
 	"flag"
 	"fmt"
 	"io"
@@ -31,7 +34,8 @@ func main() {
 	auditPath := flag.String("audit", "", "kube-apiserver の監査ログ")
 	sentPath := flag.String("sent", "", "送信した Deployment の一覧（名前、UID、resourceVersion の TSV）")
 	eventsPath := flag.String("events", "", "tracer の記録（JSON Lines）")
-	schedlogPath := flag.String("schedlog", "", "kube-scheduler のログ")
+	schedlogPath := flag.String("schedlog", "", "kube-scheduler のログか、抜き出した TSV")
+	replicas := flag.Int("replicas", 3, "送信した Deployment の replicas（送信で決まる Pod の数）")
 	flag.Parse()
 
 	entries := must(readFile(*auditPath, audit.ReadAll))
@@ -62,13 +66,18 @@ func main() {
 	timings(entries, *mode, sends, podsByDep)
 	podTimings(*mode, pods, ours)
 
+	readLog := schedlog.ReadAll
+	if strings.HasSuffix(*schedlogPath, ".tsv") {
+		readLog = schedlog.ReadTSV
+	}
+	lines := must(readFile(*schedlogPath, readLog))
+
 	if *mode == "none" {
-		lines := must(readFile(*schedlogPath, schedlog.ReadAll))
 		res := correlate.ByName(pods, lines, ours)
 		fmt.Println()
 		fmt.Println("## 案D: kube-scheduler のログの pod=\"namespace/name\" で結ぶ")
 		fmt.Printf("ログの行（pod= を持つもの）: %d、送信した Pod のもの以外: %d\n", len(lines), res.Unrelated)
-		report(*mode, res.Traces, len(res.UnlinkedBindings))
+		report(*mode, res.Traces, len(res.UnlinkedBindings), *replicas)
 		example(res.Traces, *mode+"s1")
 		return
 	}
@@ -83,8 +92,9 @@ func main() {
 		counts[ev.Point]++
 	}
 	fmt.Printf("tracepoint ごとのイベント: %s\n", mapString(counts))
-	report(*mode, res.Traces, len(res.UnlinkedBindings))
+	report(*mode, res.Traces, len(res.UnlinkedBindings), *replicas)
 	goroutines(evs, res.Traces)
+	independent(evs, res.Traces, lines, len(ours))
 	retries(*mode, res.Traces)
 	example(res.Traces, *mode+"s1")
 }
@@ -100,13 +110,13 @@ func group(mode, dep string) string {
 
 var groups = []struct{ key, label string }{{"s", "順に送った5回"}, {"b", "同時に送った5回"}, {"r", "再試行の1回"}}
 
-func report(mode string, ts []correlate.Trace, unlinkedBindings int) {
+func report(mode string, ts []correlate.Trace, unlinkedBindings, replicas int) {
 	complete := map[string]int{}
 	total := map[string]int{}
 	hits := map[string][]int{}
-	mis, sameStop := 0, 0
+	nameMismatch, sameStop := 0, 0
 	kinds := map[string]int{}
-	shapes := map[string]map[string]bool{}
+	var deps []string
 	depTraces := map[string][]correlate.Trace{}
 	for _, t := range ts {
 		g := group(mode, t.Pod.Deployment)
@@ -121,24 +131,20 @@ func report(mode string, ts []correlate.Trace, unlinkedBindings int) {
 			}
 		}
 		hits[g] = append(hits[g], n)
-		mis += t.Misattributed
+		nameMismatch += t.NameMismatch
 		sameStop += t.SameStopLinks
 		for _, l := range t.Links {
 			kinds[l.Kind]++
 		}
-		depTraces[t.Pod.Deployment] = append(depTraces[t.Pod.Deployment], t)
-	}
-	for dep, dts := range depTraces {
-		g := group(mode, dep)
-		if shapes[g] == nil {
-			shapes[g] = map[string]bool{}
+		if _, ok := depTraces[t.Pod.Deployment]; !ok {
+			deps = append(deps, t.Pod.Deployment)
 		}
-		shapes[g][correlate.DeploymentShape(dts)] = true
+		depTraces[t.Pod.Deployment] = append(depTraces[t.Pod.Deployment], t)
 	}
 	for _, g := range groups {
 		fmt.Printf("受信から binding の POST までがつながった Pod（%s）: %d/%d\n", g.label, complete[g.key], total[g.key])
 	}
-	fmt.Printf("誤って関連付けたステップ（名前が Pod と違う）: %d\n", mis)
+	fmt.Printf("UID と同じ式の前置きで読んだ名前が Pod と違うステップ（Delve の読み取りの整合）: %d\n", nameMismatch)
 	fmt.Printf("関連付けられなかった binding の POST: %d\n", unlinkedBindings)
 	fmt.Printf("根拠の種類ごとの関連付けの数: %s\n", mapString(kinds))
 	fmt.Printf("前後のステップが同じ回の停止で観測された関連付け: %d\n", sameStop)
@@ -150,16 +156,95 @@ func report(mode string, ts []correlate.Trace, unlinkedBindings int) {
 		sort.Ints(h)
 		fmt.Printf("1つの Pod あたりのステップ（tracepoint の到達かログの行）（%s）: 中央値 %d、最小 %d、最大 %d\n", g.label, h[len(h)/2], h[0], h[len(h)-1])
 	}
-	for _, g := range groups {
-		if len(shapes[g.key]) > 0 {
-			fmt.Printf("Deployment ごとのトレースの形の種類（%s）: %d\n", g.label, len(shapes[g.key]))
+
+	fmt.Println()
+	fmt.Println("### Deployment ごとのトレースの形")
+	sort.Strings(deps)
+	type tally struct {
+		sends, complete, exact      int
+		seq, byPod, podSeqs, counts map[string][]string
+	}
+	tallies := map[string]*tally{}
+	for _, dep := range deps {
+		g := group(mode, dep)
+		tl := tallies[g]
+		if tl == nil {
+			tl = &tally{seq: map[string][]string{}, byPod: map[string][]string{}, podSeqs: map[string][]string{}, counts: map[string][]string{}}
+			tallies[g] = tl
 		}
+		sh := correlate.ShapeOf(depTraces[dep], replicas)
+		tl.sends++
+		if sh.Complete {
+			tl.complete++
+		}
+		if sh.RequiredExact {
+			tl.exact++
+		}
+		tl.seq[sh.Seq] = append(tl.seq[sh.Seq], dep)
+		tl.byPod[sh.SeqByPod] = append(tl.byPod[sh.SeqByPod], dep)
+		tl.podSeqs[sh.PodSeqs] = append(tl.podSeqs[sh.PodSeqs], dep)
+		tl.counts[sh.Counts] = append(tl.counts[sh.Counts], dep)
+	}
+	for _, g := range groups {
+		tl := tallies[g.key]
+		if tl == nil {
+			continue
+		}
+		fmt.Printf("%s: 送信 %d、トレースがそろった送信 %d、要るステップの数が送信で決まる数と一致した送信 %d\n", g.label, tl.sends, tl.complete, tl.exact)
+		fmt.Printf("  形の種類: 受入条件の定義（種類の並び）%d、種類の並び（Pod を区別）%d、Pod ごとの並びの組（Pod の間の順序を比べない）%d、提案の定義（Pod ごとの種類ごとの数）%d\n",
+			len(tl.seq), len(tl.byPod), len(tl.podSeqs), len(tl.counts))
+		fmt.Printf("  同じ形になった送信の数の最大: 受入条件の定義 %d/%d、Pod を区別 %d/%d、Pod ごとの並びの組 %d/%d、提案の定義 %d/%d\n",
+			maxLen(tl.seq), tl.sends, maxLen(tl.byPod), tl.sends, maxLen(tl.podSeqs), tl.sends, maxLen(tl.counts), tl.sends)
 	}
 	for _, g := range groups[:2] {
-		for s := range shapes[g.key] {
-			fmt.Printf("形（%s）:\n  %s\n", g.label, strings.ReplaceAll(s, "\n", "\n  "))
+		tl := tallies[g.key]
+		if tl == nil {
+			continue
+		}
+		fmt.Printf("受入条件の定義の形（%s）:\n", g.label)
+		for _, k := range sortedShapes(tl.seq) {
+			fmt.Printf("  %s: %s\n", strings.Join(tl.seq[k], ","), k)
+		}
+		fmt.Printf("提案の定義の形（%s）:\n", g.label)
+		for _, k := range sortedShapes(tl.counts) {
+			fmt.Printf("  %s: %s\n", strings.Join(tl.counts[k], ","), k)
 		}
 	}
+}
+
+func maxLen(m map[string][]string) int {
+	n := 0
+	for _, v := range m {
+		n = max(n, len(v))
+	}
+	return n
+}
+
+// sortedShapes は形を、その形になった最初の送信の名前の順に並べる。
+func sortedShapes(m map[string][]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool { return m[keys[i]][0] < m[keys[j]][0] })
+	return keys
+}
+
+// independent は、関連付けに使わなかった観測で関連付けを確かめる。
+func independent(evs []event.Event, ts []correlate.Trace, lines []schedlog.Line, bindings int) {
+	fmt.Println()
+	fmt.Println("### 関連付けに使わなかった観測での確認")
+	c := correlate.CompareWithLog(ts, lines)
+	fmt.Printf("Pod ごとの試行と binding の POST を送った数が、ログ（名前でまとめたもの）と一致した Pod: %d/%d",
+		c.Checked-len(c.Mismatched), c.Checked)
+	if len(c.Mismatched) > 0 {
+		fmt.Printf("（食い違い: %s）", strings.Join(c.Mismatched, " "))
+	}
+	fmt.Println()
+	m, n := correlate.ParentCheck(ts)
+	fmt.Printf("binding cycle のステップの parentGoid が、その Pod をスケジューリングした goroutine の ID と一致: %d/%d\n", m, n)
+	fmt.Printf("UID を使わずに数えた binding cycle の goroutine: %d、送信した Pod の binding の POST: %d\n",
+		correlate.BindingCycleGoroutines(evs), bindings)
 }
 
 // goroutines は、どの goroutine がどのステップを動かしたかを数える。
@@ -336,7 +421,15 @@ func readFile[T any](path string, read func(io.Reader) (T, error)) (T, error) {
 		return zero, err
 	}
 	defer f.Close()
-	return read(f)
+	if !strings.HasSuffix(path, ".gz") {
+		return read(f)
+	}
+	z, err := gzip.NewReader(f)
+	if err != nil {
+		return zero, err
+	}
+	defer z.Close()
+	return read(z)
 }
 
 func must[T any](v T, err error) T {

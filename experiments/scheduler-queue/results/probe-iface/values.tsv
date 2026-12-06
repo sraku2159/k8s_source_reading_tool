@@ -1,9 +1,9 @@
-     33 addPod	obj.(*"k8s.io/api/core/v1".Pod).ObjectMeta.UID	unreadable: eval error: 1:7: expected type, found "k8s.io/api/core/v1"
-      2 addPod	obj	readable: interface {}(*k8s.io/api/core/v1.Pod) *{TypeMeta: k8s.io/apimachinery/pkg/apis/meta/v1.Typ
-     31 addPod	obj	unreadable: error loading module data: error loading module data: read out of bounds
-     33 addPod	obj.(*v1.Pod).ObjectMeta.UID	unreadable: eval error: no type entry found, use 'types' for a list of valid types
-     33 runBindingCycle	data.profileName	readable: default-scheduler
-     33 runBindingCycle	schedFramework.(*"k8s.io/kubernetes/pkg/scheduler/framework/runtime".frameworkImpl).profileName	unreadable: eval error: 1:18: expected type, found "k8s.io/kubernetes/pkg/scheduler/framework/runtime"
-     33 runBindingCycle	schedFramework	readable: k8s.io/kubernetes/pkg/scheduler/framework.Framework(*k8s.io/kubernetes/pkg/scheduler/frame
-     33 runBindingCycle	schedFramework.(*runtime.frameworkImpl).profileName	unreadable: eval error: no type entry found, use 'types' for a list of valid types
-     33 runBindingCycle	state	readable: k8s.io/kube-scheduler/framework.CycleState(*k8s.io/kubernetes/pkg/scheduler/framework.Cycl
+   2 addPod	obj	readable, type interface {}(*k8s.io/api/core/v1.Pod)
+  31 addPod	obj	unreadable: error loading module data: error loading module data: read out of bounds
+  33 addPod	obj.(*"k8s.io/api/core/v1".Pod).ObjectMeta.UID	unreadable: eval error: 1:7: expected type, found "k8s.io/api/core/v1"
+  33 addPod	obj.(*v1.Pod).ObjectMeta.UID	unreadable: eval error: no type entry found, use 'types' for a list of valid types
+  33 runBindingCycle	data.profileName	readable, value default-scheduler
+  33 runBindingCycle	schedFramework	readable, type k8s.io/kubernetes/pkg/scheduler/framework.Framework(*k8s.io/kubernetes/pkg/scheduler/framework/runtime.frameworkImpl)
+  33 runBindingCycle	schedFramework.(*"k8s.io/kubernetes/pkg/scheduler/framework/runtime".frameworkImpl).profileName	unreadable: eval error: 1:18: expected type, found "k8s.io/kubernetes/pkg/scheduler/framework/runtime"
+  33 runBindingCycle	schedFramework.(*runtime.frameworkImpl).profileName	unreadable: eval error: no type entry found, use 'types' for a list of valid types
+  33 runBindingCycle	state	readable, type k8s.io/kube-scheduler/framework.CycleState(*k8s.io/kubernetes/pkg/scheduler/framework.CycleState)

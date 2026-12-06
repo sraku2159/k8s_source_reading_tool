@@ -47,8 +47,9 @@ const (
 
 // kube-scheduler のログのメッセージ（案D）。
 const (
-	MsgAddUnscheduled = "Add event for unscheduled pod"
-	MsgAttemptBind    = "Attempting to bind pod to node"
+	MsgAddUnscheduled  = "Add event for unscheduled pod"
+	MsgAttemptSchedule = "Attempting to schedule pod"
+	MsgAttemptBind     = "Attempting to bind pod to node"
 )
 
 // bindingCycleStart は binding cycle の goroutine の最初の関数。v1.36.0 では schedule_one.go#L147 の go 文で起き、
@@ -77,7 +78,8 @@ type Step struct {
 type Link struct {
 	From, To int
 	Kind     string
-	Value    string
+	// Value は根拠の値。関連付けの先のステップのイベントか監査ログから読んだ値を入れる（Pod の値の写しではない）。
+	Value string
 }
 
 // Trace は Pod 1つのトレース。
@@ -87,8 +89,9 @@ type Trace struct {
 	Links []Link
 	// Complete は、Pod の POST から受信、binding の POST を送ったステップ、binding の POST までがそろってつながったこと。
 	Complete bool
-	// Misattributed は、名前（採点にだけ使う）が Pod と違うステップの数。
-	Misattributed int
+	// NameMismatch は、UID と同じ式の前置きで読んだ名前が Pod の名前と違うステップの数。名前は UID と同じ
+	// オブジェクトから読むので、関連付けの誤りではなく、Delve の読み取りの整合を確かめる値である。
+	NameMismatch int
 	// UpdatesMerged は取り出し（qPop か scheduleOnePod）ごとに、キューにいる間に中身が置き換わった（qUpdate）回数。
 	UpdatesMerged []int
 	// SameStopLinks は、前後のステップが Delve の同じ回の停止で観測された関連付けの数（その2つの前後は分からない）。
@@ -99,6 +102,7 @@ type Trace struct {
 type Result struct {
 	Traces []Trace
 	// Unrelated は、送信した Pod の UID を持たないイベント（ほかの Pod、UID を読めなかったもの）。
+	// UID を持つイベントは UID のトレースにしか入らないので、トレースに入った関係のない処理の数ではない。
 	Unrelated []event.Event
 	// UnlinkedBindings は、どのトレースにもつながらなかった binding の POST。
 	UnlinkedBindings []audit.Entry
@@ -268,7 +272,7 @@ func ByUID(pods []Pod, evs []event.Event, bindings []audit.Entry) Result {
 		if hasBinding && sender >= 0 {
 			bb := b
 			tr.Steps = append(tr.Steps, Step{Label: LabelBindingPOST, Audit: &bb})
-			tr.Links = append(tr.Links, Link{From: sender, To: len(tr.Steps) - 1, Kind: KindBindingUID, Value: tr.Pod.UID})
+			tr.Links = append(tr.Links, Link{From: sender, To: len(tr.Steps) - 1, Kind: KindBindingUID, Value: b.ReqUID})
 		} else if hasBinding {
 			res.UnlinkedBindings = append(res.UnlinkedBindings, b)
 		}
@@ -294,16 +298,16 @@ func linkEvents(tr *Trace) {
 		ev := tr.Steps[i].Event
 		f := Fields(*ev)
 		prev := tr.Steps[i-1].Event
-		l := Link{From: i - 1, To: i, Kind: KindUID, Value: tr.Pod.UID}
+		l := Link{From: i - 1, To: i, Kind: KindUID, Value: f.UID}
 		switch {
 		case i == 1 && ev.Point == PointRecv && f.RV == tr.Pod.RV:
-			l.Kind, l.Value = KindUIDRV, tr.Pod.UID+" "+f.RV
+			l.Kind, l.Value = KindUIDRV, f.UID+" "+f.RV
 		case ev.Point == PointUpdate && f.OldRV != "" && f.OldRV == lastRV:
-			l.Kind, l.Value = KindUIDRV, tr.Pod.UID+" "+f.OldRV
+			l.Kind, l.Value = KindUIDRV, f.UID+" "+f.OldRV
 		case ev.Point == PointPop && f.Pointer != "" && f.Pointer == lastPtr:
-			l.Kind, l.Value = KindUIDPointer, tr.Pod.UID+" "+f.Pointer
+			l.Kind, l.Value = KindUIDPointer, f.UID+" "+f.Pointer
 		case prev != nil && inBindingCycle(ev) && inBindingCycle(prev) && prev.GID == ev.GID:
-			l.Kind, l.Value = KindUIDGoroutine, tr.Pod.UID+" "+strconv.FormatInt(ev.GID, 10)
+			l.Kind, l.Value = KindUIDGoroutine, f.UID+" "+strconv.FormatInt(ev.GID, 10)
 		}
 		if prev != nil && prev.Stop == ev.Stop {
 			tr.SameStopLinks++
@@ -311,7 +315,7 @@ func linkEvents(tr *Trace) {
 		tr.Links = append(tr.Links, l)
 
 		if f.Name != "" && f.Name != tr.Pod.Name {
-			tr.Misattributed++
+			tr.NameMismatch++
 		}
 		if f.RV != "" {
 			lastRV = f.RV
@@ -335,25 +339,6 @@ func linkEvents(tr *Trace) {
 			inFlight = false
 		}
 	}
-}
-
-// Shape はトレースのステップの名前の並び。
-func Shape(tr Trace) string {
-	var parts []string
-	for _, s := range tr.Steps {
-		parts = append(parts, s.Label)
-	}
-	return strings.Join(parts, " > ")
-}
-
-// DeploymentShape は、Deployment 1つの Pod のトレースの形を、順序によらない形にまとめる。
-func DeploymentShape(ts []Trace) string {
-	var shapes []string
-	for _, t := range ts {
-		shapes = append(shapes, Shape(t))
-	}
-	sort.Strings(shapes)
-	return strings.Join(shapes, "\n")
 }
 
 // GoroutineSummary は binding cycle の goroutine の使われ方。

@@ -5,6 +5,21 @@ import (
 	"testing"
 )
 
+func TestReadTSV(t *testing.T) {
+	in := "1206 21:57:25.238685\teventhandlers.go:214\tAdd event for unscheduled pod\tsq/a-1\n" +
+		"1206 21:57:25.256691\tschedule_one.go:481\tSuccessfully bound pod to node\tsq/a-1\n"
+	lines, err := ReadTSV(strings.NewReader(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lines) != 2 || lines[1].No != 2 || lines[1].Source != "schedule_one.go:481" || lines[1].Pod != "sq/a-1" {
+		t.Errorf("lines = %+v", lines)
+	}
+	if _, err := ReadTSV(strings.NewReader("only\tthree\tcolumns\n")); err == nil {
+		t.Error("want an error for a line without 4 columns")
+	}
+}
+
 // 行の形は、実機の kube-scheduler（--v=3）のログに合わせた。
 func TestReadAllKeepsLinesWithPod(t *testing.T) {
 	in := strings.Join([]string{

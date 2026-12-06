@@ -172,6 +172,7 @@ main() {
   done
   cluster_down
   [ "${SKIP_ANALYZE:-0}" = 1 ] && { log "records in $RUN"; return 0; }
+  "$SCRIPT_DIR/extract.sh" "$RUN" "$SCRIPT_DIR/results/$NAME" "${MODES[@]}"
   "$SCRIPT_DIR/analyze.sh" "$NAME" "${MODES[@]}"
 }
 
