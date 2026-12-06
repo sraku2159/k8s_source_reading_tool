@@ -4,12 +4,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/experiments/doc-translation/glossary"
 	"github.com/sraku2159/k8s_source_reading_tool/experiments/doc-translation/helpparse"
 	"github.com/sraku2159/k8s_source_reading_tool/experiments/doc-translation/units"
+	"github.com/sraku2159/k8s_source_reading_tool/experiments/doc-translation/verbatim"
 )
 
 func testGlossary(t *testing.T) glossary.Glossary {
@@ -80,9 +82,8 @@ func TestSummarize(t *testing.T) {
 	}
 }
 
-// 実際の説明文を訳さずにそのまま返したとき、原文のまま残す語はすべて残っていると判定されること
-// （確かめの規則が、原文そのものを崩れと誤らないこと）。
-func TestIdentityOnRealHelp(t *testing.T) {
+func realUnits(t *testing.T) []units.Unit {
+	t.Helper()
 	var comps []units.ComponentFlags
 	for _, c := range []string{"kube-apiserver", "kube-controller-manager", "kube-scheduler"} {
 		f, err := os.Open(filepath.Join("..", "testdata", "help", c+".txt"))
@@ -96,14 +97,39 @@ func TestIdentityOnRealHelp(t *testing.T) {
 		}
 		comps = append(comps, units.ComponentFlags{Component: c, Flags: flags})
 	}
+	return units.Build(comps)
+}
+
+// TestIdentityOnRealHelp は、訳文が原文と同じなら、語の崩れと改行の違いを報告しないことを確かめる。
+// 誤検出がないことの確かめで、見逃しがないことは TestDropEachTokenOnRealHelp で確かめる。
+func TestIdentityOnRealHelp(t *testing.T) {
 	g, err := glossary.Default()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, u := range units.Build(comps) {
+	for _, u := range realUnits(t) {
 		r := Item(u, u.Text, g)
 		if len(r.MissingTokens) > 0 || r.LineMismatch {
 			t.Errorf("%s: identity translation reported %+v", u.Flags[0], r)
 		}
+	}
+}
+
+// TestDropEachTokenOnRealHelp は、v1.36.0 のすべての説明文で、原文のまま残す語を1つずつ消した訳文を作り、
+// 消した語が必ず崩れとして報告されることを確かめる。
+func TestDropEachTokenOnRealHelp(t *testing.T) {
+	n := 0
+	for _, u := range realUnits(t) {
+		for _, sp := range verbatim.Spans(u.Text) {
+			tok := u.Text[sp[0]:sp[1]]
+			dst := u.Text[:sp[0]] + "（消した）" + u.Text[sp[1]:]
+			if !slices.Contains(verbatim.Missing(u.Text, dst), tok) {
+				t.Errorf("%s: dropping %q was not reported", u.Flags[0], tok)
+			}
+			n++
+		}
+	}
+	if n < 500 {
+		t.Errorf("only %d tokens were tried", n)
 	}
 }

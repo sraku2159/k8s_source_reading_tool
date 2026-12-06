@@ -1,10 +1,16 @@
 // claudetranslate は、訳す単位を Claude Code の非対話モード（claude -p）で訳し、訳文と計測した値を書き出す。
 //
 //	go run ./cmd/claudetranslate -model haiku -out results/claude-haiku
+//
+// 訳文と計測した値のほかに、claude に渡した指示文（system-prompt.md）と、呼び出しごとの入力（batches/NN.input.json）を
+// 書き出す。規則や用語集を変えたあとでも、どの入力で訳したかを確かめられるようにするため。
+// -dry-run を付けると、claude を呼ばずに、この2つだけを書き出す。
 package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -30,17 +36,22 @@ type usage struct {
 }
 
 type batchRecord struct {
-	Index    int              `json:"index"`
-	Items    int              `json:"items"`
-	Chars    int              `json:"chars"`
-	Attempts int              `json:"attempts"`
-	Error    string           `json:"error,omitempty"`
-	Result   claudecli.Result `json:"result"`
+	Index       int    `json:"index"`
+	Items       int    `json:"items"`
+	Chars       int    `json:"chars"`
+	InputSHA256 string `json:"inputSHA256"` // batches/NN.input.json の内容のハッシュ値
+	Attempts    int    `json:"attempts"`
+	// WallMs は claude のプロセスを起動してから終わるまでの時間（最後の呼び出しの分）。duration_ms との差が起動などにかかった時間になる。
+	WallMs int64            `json:"wallMs"`
+	Error  string           `json:"error,omitempty"`
+	Result claudecli.Result `json:"result"`
 }
 
 type runRecord struct {
 	Model                    string  `json:"model"`
 	ClaudeVersion            string  `json:"claudeVersion"`
+	SystemPromptSHA256       string  `json:"systemPromptSHA256"` // system-prompt.md の内容のハッシュ値
+	UnitsSHA256              string  `json:"unitsSHA256"`        // -units に渡したファイルのハッシュ値
 	Units                    int     `json:"units"`
 	Chars                    int     `json:"chars"`
 	Batches                  int     `json:"batches"`
@@ -68,6 +79,7 @@ func main() {
 	concurrency := flag.Int("concurrency", 3, "同時に動かす claude の数")
 	idsFile := flag.String("ids", "", "訳す Unit の ID を1行に1つ書いたファイル（空ならすべて）")
 	claudePath := flag.String("claude", "claude", "claude のパス")
+	dryRun := flag.Bool("dry-run", false, "claude を呼ばず、指示文と呼び出しごとの入力だけを書き出す")
 	flag.Parse()
 	if *outDir == "" {
 		log.Fatal("-out is required")
@@ -75,6 +87,10 @@ func main() {
 
 	var us []units.Unit
 	if err := units.ReadJSON(*unitsPath, &us); err != nil {
+		log.Fatal(err)
+	}
+	unitsBytes, err := os.ReadFile(*unitsPath)
+	if err != nil {
 		log.Fatal(err)
 	}
 	if *idsFile != "" {
@@ -103,6 +119,32 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	system := claudecli.SystemPrompt(string(tmpl), g)
+	if err := os.MkdirAll(filepath.Join(*outDir, "batches"), 0o755); err != nil {
+		log.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(*outDir, "system-prompt.md"), []byte(system), 0o644); err != nil {
+		log.Fatal(err)
+	}
+	batches := units.Batches(us, *maxChars, *maxItems)
+	inputs := make([]claudecli.Input, len(batches))
+	inputHashes := make([]string, len(batches))
+	for i, b := range batches {
+		inputs[i] = claudecli.NewInput(b)
+		p := filepath.Join(*outDir, "batches", fmt.Sprintf("%02d.input.json", i))
+		if err := units.WriteJSON(p, inputs[i]); err != nil {
+			log.Fatal(err)
+		}
+		inputHashes[i], err = fileSHA256(p)
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
+	if *dryRun {
+		fmt.Printf("wrote system-prompt.md (sha256 %s) and %d inputs\n", sha256Hex([]byte(system)), len(batches))
+		return
+	}
+
 	// claude はリポジトリの外の空のディレクトリで動かす。作業ディレクトリの CLAUDE.md や .claude/ を読ませないため。
 	workDir, err := os.MkdirTemp("", "doc-translation-claude-")
 	if err != nil {
@@ -110,17 +152,13 @@ func main() {
 	}
 	defer os.RemoveAll(workDir)
 	promptFile := filepath.Join(workDir, "..", filepath.Base(workDir)+"-system.md")
-	if err := os.WriteFile(promptFile, []byte(claudecli.SystemPrompt(string(tmpl), g)), 0o600); err != nil {
+	if err := os.WriteFile(promptFile, []byte(system), 0o600); err != nil {
 		log.Fatal(err)
 	}
 	defer os.Remove(promptFile)
 
 	version, _ := exec.Command(*claudePath, "--version").Output()
-	if err := os.MkdirAll(filepath.Join(*outDir, "batches"), 0o755); err != nil {
-		log.Fatal(err)
-	}
 
-	batches := units.Batches(us, *maxChars, *maxItems)
 	records := make([]batchRecord, len(batches))
 	translations := make([][]units.Translation, len(batches))
 	sem := make(chan struct{}, *concurrency)
@@ -132,13 +170,15 @@ func main() {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			in := claudecli.NewInput(b)
-			rec := batchRecord{Index: i, Items: len(b), Chars: units.Chars(b)}
+			in := inputs[i]
+			rec := batchRecord{Index: i, Items: len(b), Chars: units.Chars(b), InputSHA256: inputHashes[i]}
 			// 失敗したら1回だけやり直す。
 			for attempt := 1; attempt <= 2; attempt++ {
 				rec.Attempts = attempt
 				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+				callStart := time.Now()
 				r, raw, err := claudecli.Run(ctx, *claudePath, workDir, *model, promptFile, in)
+				rec.WallMs = time.Since(callStart).Milliseconds()
 				cancel()
 				rec.Result = r
 				if err == nil && r.StructuredOutput != nil {
@@ -160,7 +200,9 @@ func main() {
 	wall := time.Since(start)
 
 	run := runRecord{
-		Model: *model, ClaudeVersion: strings.TrimSpace(string(version)), Units: len(us), Chars: units.Chars(us),
+		Model: *model, ClaudeVersion: strings.TrimSpace(string(version)),
+		SystemPromptSHA256: sha256Hex([]byte(system)), UnitsSHA256: sha256Hex(unitsBytes),
+		Units: len(us), Chars: units.Chars(us),
 		Batches: len(batches), Concurrency: *concurrency, WallMs: wall.Milliseconds(),
 	}
 	set := units.TranslationSet{Method: "claude -p --model " + *model}
@@ -198,6 +240,19 @@ func main() {
 		log.Fatal(err)
 	}
 	fmt.Printf("%+v\n", run)
+}
+
+func sha256Hex(b []byte) string {
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
+
+func fileSHA256(p string) (string, error) {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return "", err
+	}
+	return sha256Hex(b), nil
 }
 
 func truncate(s string, n int) string {

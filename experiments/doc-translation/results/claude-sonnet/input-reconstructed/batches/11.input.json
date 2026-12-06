@@ -1,0 +1,164 @@
+{
+  "items": [
+    {
+      "id": "c66e24ab4ba1",
+      "text": "The period for syncing quota usage status in the system",
+      "keep": []
+    },
+    {
+      "id": "bd80bdecfca3",
+      "text": "The number of service account token objects that are allowed to sync concurrently. Larger number = more responsive token generation, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "5a51b599c0d0",
+      "text": "If set, this root certificate authority will be included in service account's token secret. This must be a valid PEM-encoded CA bundle.",
+      "keep": [
+        "PEM",
+        "CA"
+      ]
+    },
+    {
+      "id": "e529ca66cb39",
+      "text": "Enables legacy secret-based tokens when set. Filename containing a PEM-encoded private RSA or ECDSA key used to sign service account tokens.",
+      "keep": [
+        "PEM",
+        "RSA",
+        "ECDSA"
+      ]
+    },
+    {
+      "id": "4abf1c30e382",
+      "text": "The number of ttl-after-finished-controller workers that are allowed to sync concurrently.",
+      "keep": [
+        "ttl-after-finished-controller"
+      ]
+    },
+    {
+      "id": "69544d3b7bbf",
+      "text": "The number of ValidatingAdmissionPolicyStatusController workers that are allowed to sync concurrently.",
+      "keep": [
+        "ValidatingAdmissionPolicyStatusController"
+      ]
+    },
+    {
+      "id": "69a635844926",
+      "text": "Path to kubeconfig file with authorization and master location information (the master location can be overridden by the master flag).",
+      "keep": []
+    },
+    {
+      "id": "805e88470c84",
+      "text": "The address of the Kubernetes API server (overrides any value in kubeconfig).",
+      "keep": [
+        "API"
+      ]
+    },
+    {
+      "id": "17bbdd581155",
+      "text": "help for kube-controller-manager",
+      "keep": [
+        "kube-controller-manager"
+      ]
+    },
+    {
+      "id": "de5752dd3426",
+      "text": "The path to the configuration file.",
+      "keep": []
+    },
+    {
+      "id": "cb0d8283295e",
+      "text": "The address of the Kubernetes API server (overrides any value in kubeconfig)",
+      "keep": [
+        "API"
+      ]
+    },
+    {
+      "id": "49de6958685c",
+      "text": "If set, write the configuration values to this file and exit.",
+      "keep": []
+    },
+    {
+      "id": "57ec3383ff3c",
+      "text": "DEPRECATED: enable block profiling, if profiling is enabled. This parameter is ignored if a config file is specified in --config.",
+      "keep": [
+        "DEPRECATED",
+        "--config"
+      ]
+    },
+    {
+      "id": "cd095a909606",
+      "text": "DEPRECATED: burst to use while talking with kubernetes apiserver. This parameter is ignored if a config file is specified in --config.",
+      "keep": [
+        "DEPRECATED",
+        "--config"
+      ]
+    },
+    {
+      "id": "2d3e80e21183",
+      "text": "DEPRECATED: content type of requests sent to apiserver. This parameter is ignored if a config file is specified in --config.",
+      "keep": [
+        "DEPRECATED",
+        "--config"
+      ]
+    },
+    {
+      "id": "06a98436a8c6",
+      "text": "DEPRECATED: QPS to use while talking with kubernetes apiserver. This parameter is ignored if a config file is specified in --config.",
+      "keep": [
+        "DEPRECATED",
+        "QPS",
+        "--config"
+      ]
+    },
+    {
+      "id": "d579be022ee3",
+      "text": "DEPRECATED: path to kubeconfig file with authorization and master location information. This parameter is ignored if a config file is specified in --config.",
+      "keep": [
+        "DEPRECATED",
+        "--config"
+      ]
+    },
+    {
+      "id": "7cc0b1fc210c",
+      "text": "DEPRECATED: the maximum time a pod can stay in unschedulablePods. If a pod stays in unschedulablePods for longer than this value, the pod will be moved from unschedulablePods to backoffQ or activeQ. This flag is deprecated and will be removed in a future version.",
+      "keep": [
+        "DEPRECATED",
+        "unschedulablePods",
+        "unschedulablePods",
+        "unschedulablePods",
+        "backoffQ",
+        "activeQ"
+      ]
+    },
+    {
+      "id": "2117cc21a90e",
+      "text": "DEPRECATED: enable profiling via web interface host:port/debug/pprof/. This parameter is ignored if a config file is specified in --config.",
+      "keep": [
+        "DEPRECATED",
+        "host:port/debug/pprof/",
+        "--config"
+      ]
+    },
+    {
+      "id": "13212daf256a",
+      "text": "Comma-separated list of component:key=value pairs that describe feature gates for alpha/experimental features of different components.\nIf the component is not specified, defaults to \"kube\". This flag can be repeatedly invoked. For example: --feature-gates 'wardle:featureA=true,wardle:featureB=false' --feature-gates 'kube:featureC=true'Options are:",
+      "keep": [
+        "component:key=value",
+        "\"kube\"",
+        "--feature-gates",
+        "'wardle:featureA=true,wardle:featureB=false'",
+        "--feature-gates",
+        "'kube:featureC=true'"
+      ]
+    },
+    {
+      "id": "7d45504dfc67",
+      "text": "help for kube-scheduler",
+      "keep": [
+        "kube-scheduler"
+      ]
+    }
+  ]
+}

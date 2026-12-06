@@ -1,0 +1,33 @@
+{
+  "init": {
+    "claude_code_version": "2.1.332",
+    "model": "claude-haiku-5-5",
+    "tools": [],
+    "mcp_servers": [],
+    "skills": [],
+    "slash_commands": [],
+    "output_style": "default",
+    "pluginsCount": 4,
+    "builtInPlugins": [
+      "cc-plugin-agents-md",
+      "cc-plugin-telemetry",
+      "cc-plugin-privacy",
+      "cc-plugin-plugin-authoring"
+    ],
+    "agentsCount": 6
+  },
+  "result": {
+    "subtype": "success",
+    "num_turns": 1,
+    "total_cost_usd": 0.0004505,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 714,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 615,
+      "inputTotal": 716
+    },
+    "result": "1. **Tools/functions:** None. No callable tools were provided in this session.\n2. **Context blocks besides the system prompt:** A user account block (private, so I won't repeat its contents), and an environment block (working directory, platform, shell, OS, model info, and file-handling guidance).\n3. **Current date:** 2026-12-06, per the date given in my instructions.",
+    "structured_output": null
+  }
+}

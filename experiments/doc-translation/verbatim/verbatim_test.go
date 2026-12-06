@@ -105,6 +105,28 @@ func TestTokens(t *testing.T) {
 	}
 }
 
+func TestMissingCountsWholeTokens(t *testing.T) {
+	cases := []struct {
+		src, dst string
+		want     []string
+	}{
+		// 部分文字列で数えると、"10" の中の "1" や "--foo-bar" の中の "--foo" で見逃す。
+		{"Use 1 or 10 workers.", "10 個のワーカーを使います。", []string{"1"}},
+		{"Set --foo or --foo-bar.", "--foo-bar を設定します。", []string{"--foo"}},
+		{"Uses TLS 1.2.", "TLS 1.2 を使います。", nil},
+		// 訳文では日本語の文字と隣り合っても語として取り出す。
+		{"Probes /livez and /readyz.", "/livez と、/readyz を調べます。", nil},
+		{"See https://example.com/a.html for details.", "詳しくは https://example.com/a.html。", nil},
+		// 大文字の略語の複数形の s は落としてよい。
+		{"Two APIs.", "2つの API です。", nil},
+	}
+	for _, c := range cases {
+		if got := Missing(c.src, c.dst); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("Missing(%q, %q) = %q, want %q", c.src, c.dst, got, c.want)
+		}
+	}
+}
+
 func TestMissing(t *testing.T) {
 	src := "Use --foo or --foo with 'bar' and 10s."
 	if m := Missing(src, "--foo または --foo を 'bar' と 10s で使います。"); len(m) != 0 {

@@ -1,0 +1,192 @@
+{
+  "items": [
+    {
+      "id": "a25cb09ff867",
+      "text": "If true, allow privileged containers. [default=false]",
+      "keep": [
+        "default=false"
+      ]
+    },
+    {
+      "id": "ae43f5870bed",
+      "text": "The duration of the lease used for Coordinated Leader Election.",
+      "keep": []
+    },
+    {
+      "id": "9b6927928161",
+      "text": "The deadline for renewing a coordinated leader election lease.",
+      "keep": []
+    },
+    {
+      "id": "8274069bc56a",
+      "text": "The period for retrying to renew a coordinated leader election lease.",
+      "keep": []
+    },
+    {
+      "id": "d4ecd65100b0",
+      "text": "Turns on aggregator routing requests to endpoints IP rather than cluster IP.",
+      "keep": [
+        "IP",
+        "IP"
+      ]
+    },
+    {
+      "id": "2d03a4d9a362",
+      "text": "If true, install a /logs handler for the apiserver logs.",
+      "keep": [
+        "/logs"
+      ]
+    },
+    {
+      "id": "46e81c678f7e",
+      "text": "Use an endpoint reconciler (master-count, lease, none) master-count is deprecated, and will be removed in a future version.",
+      "keep": []
+    },
+    {
+      "id": "841d18d6300a",
+      "text": "Amount of time to retain events.",
+      "keep": []
+    },
+    {
+      "id": "706e8be4c578",
+      "text": "Path to a cert file for the certificate authority.",
+      "keep": []
+    },
+    {
+      "id": "2689af95c65b",
+      "text": "Path to a client cert file for TLS.",
+      "keep": [
+        "TLS"
+      ]
+    },
+    {
+      "id": "68c9d474036b",
+      "text": "Path to a client key file for TLS.",
+      "keep": [
+        "TLS"
+      ]
+    },
+    {
+      "id": "2d74b39b74eb",
+      "text": "List of the preferred NodeAddressTypes to use for kubelet connections.",
+      "keep": [
+        "NodeAddressTypes"
+      ]
+    },
+    {
+      "id": "844d29666061",
+      "text": "Timeout for kubelet operations.",
+      "keep": []
+    },
+    {
+      "id": "d26002dcc5a1",
+      "text": "If non-zero, the Kubernetes master service (which apiserver creates/maintains) will be of type NodePort, using this as the value of the port. If zero, the Kubernetes master service will be of type ClusterIP.",
+      "keep": [
+        "NodePort",
+        "ClusterIP"
+      ]
+    },
+    {
+      "id": "ff3158f2509d",
+      "text": "If non-zero, throttle each user connection to this number of bytes/sec. Currently only applies to long-running requests.",
+      "keep": []
+    },
+    {
+      "id": "51458ad351d2",
+      "text": "If set and the UnknownVersionInteroperabilityProxy feature gate is enabled, this IP will be used by peer kube-apiservers to proxy requests to this kube-apiserver when the request cannot be handled by the peer due to version skew between the kube-apiservers. This flag is only used in clusters configured with multiple kube-apiservers for high availability. ",
+      "keep": [
+        "UnknownVersionInteroperabilityProxy",
+        "IP",
+        "kube-apiservers",
+        "kube-apiserver",
+        "kube-apiservers",
+        "kube-apiservers"
+      ]
+    },
+    {
+      "id": "91187ba02f43",
+      "text": "If set and the UnknownVersionInteroperabilityProxy feature gate is enabled, this port will be used by peer kube-apiservers to proxy requests to this kube-apiserver when the request cannot be handled by the peer due to version skew between the kube-apiservers. This flag is only used in clusters configured with multiple kube-apiservers for high availability. ",
+      "keep": [
+        "UnknownVersionInteroperabilityProxy",
+        "kube-apiservers",
+        "kube-apiserver",
+        "kube-apiservers",
+        "kube-apiservers"
+      ]
+    },
+    {
+      "id": "18623adb5450",
+      "text": "If set and the UnknownVersionInteroperabilityProxy feature gate is enabled, this file will be used to verify serving certificates of peer kube-apiservers. This flag is only used in clusters configured with multiple kube-apiservers for high availability.",
+      "keep": [
+        "UnknownVersionInteroperabilityProxy",
+        "kube-apiservers",
+        "kube-apiservers"
+      ]
+    },
+    {
+      "id": "f0fc4dda5bfb",
+      "text": "Client certificate used to prove the identity of the aggregator or kube-apiserver when it must call out during a request. This includes proxying requests to a user api-server and calling out to webhook admission plugins. It is expected that this cert includes a signature from the CA in the --requestheader-client-ca-file flag. That CA is published in the 'extension-apiserver-authentication' configmap in the kube-system namespace. Components receiving calls from kube-aggregator should use that CA to perform their half of the mutual TLS verification.",
+      "keep": [
+        "kube-apiserver",
+        "CA",
+        "--requestheader-client-ca-file",
+        "CA",
+        "'extension-apiserver-authentication'",
+        "kube-system",
+        "kube-aggregator",
+        "CA",
+        "TLS"
+      ]
+    },
+    {
+      "id": "9a16616c9c19",
+      "text": "Private key for the client certificate used to prove the identity of the aggregator or kube-apiserver when it must call out during a request. This includes proxying requests to a user api-server and calling out to webhook admission plugins.",
+      "keep": [
+        "kube-apiserver"
+      ]
+    },
+    {
+      "id": "8845c1237244",
+      "text": "Path to socket where a external JWT signer is listening. This flag is mutually exclusive with --service-account-signing-key-file and --service-account-key-file. Requires enabling feature gate (ExternalServiceAccountTokenSigner)",
+      "keep": [
+        "JWT",
+        "--service-account-signing-key-file",
+        "--service-account-key-file",
+        "ExternalServiceAccountTokenSigner"
+      ]
+    },
+    {
+      "id": "cffa387d8059",
+      "text": "Path to the file that contains the current private key of the service account token issuer. The issuer will sign issued ID tokens with this private key.",
+      "keep": [
+        "ID"
+      ]
+    },
+    {
+      "id": "a1b274bc4b66",
+      "text": "A CIDR notation IP range from which to assign service cluster IPs. This must not overlap with any IP ranges assigned to nodes or pods. Max of two dual-stack CIDRs is allowed.",
+      "keep": [
+        "CIDR",
+        "IP",
+        "IPs",
+        "IP",
+        "CIDRs"
+      ]
+    },
+    {
+      "id": "54d5e4a959cc",
+      "text": "A port range to reserve for services with NodePort visibility.  This must not overlap with the ephemeral port range on nodes.  Example: '30000-32767'. Inclusive at both ends of the range.",
+      "keep": [
+        "NodePort",
+        "'30000-32767'"
+      ]
+    },
+    {
+      "id": "168f2958bfbe",
+      "text": "help for kube-apiserver",
+      "keep": [
+        "kube-apiserver"
+      ]
+    }
+  ]
+}

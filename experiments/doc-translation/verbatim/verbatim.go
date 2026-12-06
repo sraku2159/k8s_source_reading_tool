@@ -28,11 +28,12 @@ type rule struct {
 }
 
 var rules = []rule{
-	{"url", regexp.MustCompile(`https?://[^\s'"<>]+`), 0},
+	// 訳文にも同じ規則を当てるので、URL とパスは日本語の文字と隣り合っても切れるようにする（原文は ASCII だけ）。
+	{"url", regexp.MustCompile(`https?://[^\s'"<>\x{80}-\x{10FFFF}]+`), 0},
 	{"single-quoted", regexp.MustCompile(`(?:^|[^A-Za-z0-9])('[^'\s]+')`), 1},
 	{"double-quoted", regexp.MustCompile(`"[^"\n]{1,80}"`), 0},
 	{"flag", regexp.MustCompile(`(?:^|[^A-Za-z0-9-])(--[a-z0-9][a-z0-9.-]*[a-z0-9](?:=[^\s,;)]+)?)`), 1},
-	{"path", regexp.MustCompile(`(?:^|[\s(\[,='"])((?:~|\.{1,2})?/[A-Za-z0-9_.\-/*{}$<>]+)`), 1},
+	{"path", regexp.MustCompile(`(?:^|[\s(\[,='"\x{80}-\x{10FFFF}])((?:~|\.{1,2})?/[A-Za-z0-9_.\-/*{}$<>]+)`), 1},
 	{"code", regexp.MustCompile(`[A-Za-z0-9_.\-/<>*]+(?:[=:][A-Za-z0-9_.\-/<>*,|]+)+`), 0},
 	{"list", regexp.MustCompile(`(?:[A-Z][A-Za-z0-9]*|[a-z0-9]+(?:-[a-z0-9]+)+)(?:, (?:[A-Z][A-Za-z0-9]*|[a-z0-9]+(?:-[a-z0-9]+)+)){2,}`), 0},
 	{"kebab-name", regexp.MustCompile(`\b(?:kube-[a-z0-9]+(?:-[a-z0-9]+)*|[a-z0-9]+(?:-[a-z0-9]+)*-(?:controller|plugin|signer))\b`), 0},
@@ -56,6 +57,15 @@ var notDotted = map[string]bool{"e.g": true, "i.e": true}
 
 // Tokens は原文のまま残す語を、現れた順に返す。重なる候補は、先に始まるもの、同じ位置なら長いものを選ぶ。
 func Tokens(s string) []string {
+	var out []string
+	for _, sp := range Spans(s) {
+		out = append(out, s[sp[0]:sp[1]])
+	}
+	return out
+}
+
+// Spans は Tokens が返す語の、s の中での位置（バイトの始まりと終わり）を返す。
+func Spans(s string) [][2]int {
 	var spans []span
 	for _, r := range rules {
 		for _, m := range r.re.FindAllStringSubmatchIndex(s, -1) {
@@ -81,13 +91,13 @@ func Tokens(s string) []string {
 		}
 		return spans[i].end > spans[j].end
 	})
-	var out []string
+	var out [][2]int
 	last := -1
 	for _, sp := range spans {
 		if sp.start < last {
 			continue
 		}
-		out = append(out, s[sp.start:sp.end])
+		out = append(out, [2]int{sp.start, sp.end})
 		last = sp.end
 	}
 	return out
@@ -109,20 +119,24 @@ func trimTrailing(s string, start, end int) int {
 	return end
 }
 
-// Missing は、原文の語のうち、訳文に原文と同じ回数だけ現れないものを、原文に現れた順に返す。
+// Missing は、原文の語のうち、訳文から同じ規則で取り出した語の中に、原文と同じ回数以上現れないものを、原文に現れた順に返す。
+// 訳文も Tokens で語に区切るので、より長い語の一部（"10" の中の "1"、"--foo-bar" の中の "--foo"）は数えない。
 func Missing(src, dst string) []string {
-	toks := Tokens(src)
-	count := map[string]int{}
+	want := map[string]int{}
 	var order []string
-	for _, t := range toks {
-		if count[t] == 0 {
+	for _, t := range Tokens(src) {
+		if want[t] == 0 {
 			order = append(order, t)
 		}
-		count[t]++
+		want[t]++
+	}
+	got := map[string]int{}
+	for _, t := range Tokens(dst) {
+		got[t]++
 	}
 	var out []string
 	for _, t := range order {
-		if strings.Count(dst, t) < count[t] {
+		if got[t] < want[t] {
 			out = append(out, t)
 		}
 	}

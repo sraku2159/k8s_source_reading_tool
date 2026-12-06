@@ -1,0 +1,217 @@
+{
+  "items": [
+    {
+      "id": "54f08f6b649e",
+      "text": "The period for syncing NodeStatus in cloud-node-lifecycle-controller.",
+      "keep": [
+        "NodeStatus",
+        "cloud-node-lifecycle-controller"
+      ]
+    },
+    {
+      "id": "049814c9ec6f",
+      "text": "The period for reconciling routes created for Nodes by cloud provider.",
+      "keep": []
+    },
+    {
+      "id": "65589617a8fb",
+      "text": "If true, use individual service account credentials for each controller.",
+      "keep": []
+    },
+    {
+      "id": "bf41f75411a9",
+      "text": "The number of services that are allowed to sync concurrently. Larger number = more responsive service management, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "8c45b6e43053",
+      "text": "The port on which to serve HTTPS with authentication and authorization. If 0, don't serve HTTPS at all.",
+      "keep": [
+        "HTTPS",
+        "0",
+        "HTTPS"
+      ]
+    },
+    {
+      "id": "836e0e430ef8",
+      "text": "kubeconfig file pointing at the 'core' kubernetes server with enough rights to create tokenreviews.authentication.k8s.io. This is optional. If empty, all token requests are considered to be anonymous and no client CA is looked up in the cluster.",
+      "keep": [
+        "'core'",
+        "tokenreviews.authentication.k8s.io",
+        "CA"
+      ]
+    },
+    {
+      "id": "f75ec91c11b6",
+      "text": "If false, the authentication-kubeconfig will be used to lookup missing authentication configuration from the cluster.",
+      "keep": []
+    },
+    {
+      "id": "448cd5629ff7",
+      "text": "If true, failures to look up missing authentication configuration from the cluster are not considered fatal. Note that this can result in authentication that treats all requests as anonymous.",
+      "keep": []
+    },
+    {
+      "id": "8476039f1ed3",
+      "text": "A list of HTTP paths to skip during authorization, i.e. these are authorized without contacting the 'core' kubernetes server.",
+      "keep": [
+        "HTTP",
+        "'core'"
+      ]
+    },
+    {
+      "id": "aef0666464e2",
+      "text": "kubeconfig file pointing at the 'core' kubernetes server with enough rights to create subjectaccessreviews.authorization.k8s.io. This is optional. If empty, all requests not skipped by authorization are forbidden.",
+      "keep": [
+        "'core'",
+        "subjectaccessreviews.authorization.k8s.io"
+      ]
+    },
+    {
+      "id": "a7e14206fc44",
+      "text": "The reconciler sync wait time between volume attach detach. This duration must be larger than one second, and increasing this value from the default may allow for volumes to be mismatched with pods.",
+      "keep": []
+    },
+    {
+      "id": "b2e5f389d4bd",
+      "text": "Disable volume attach detach reconciler sync. Disabling this may cause volumes to be mismatched with pods. Use wisely.",
+      "keep": []
+    },
+    {
+      "id": "26b18c799887",
+      "text": "Prevent force detaching volumes based on maximum unmount time and node status. If this flag is set to true, the non-graceful node shutdown feature must be used to recover from node failure. See https://k8s.io/docs/storage-disable-force-detach-on-timeout/.",
+      "keep": [
+        "https://k8s.io/docs/storage-disable-force-detach-on-timeout/"
+      ]
+    },
+    {
+      "id": "41144eb50721",
+      "text": "Filename containing a PEM-encoded X509 CA certificate used to issue cluster-scoped certificates.  If specified, no more specific --cluster-signing-* flag may be specified.",
+      "keep": [
+        "PEM",
+        "X509",
+        "CA",
+        "--cluster-signing"
+      ]
+    },
+    {
+      "id": "dd3fdb72d3aa",
+      "text": "The max length of duration signed certificates will be given.  Individual CSRs may request shorter certs by setting spec.expirationSeconds.",
+      "keep": [
+        "CSRs",
+        "spec.expirationSeconds"
+      ]
+    },
+    {
+      "id": "24ccafe6e98c",
+      "text": "Filename containing a PEM-encoded RSA or ECDSA private key used to sign cluster-scoped certificates.  If specified, no more specific --cluster-signing-* flag may be specified.",
+      "keep": [
+        "PEM",
+        "RSA",
+        "ECDSA",
+        "--cluster-signing"
+      ]
+    },
+    {
+      "id": "5ce23f5fc4a1",
+      "text": "Filename containing a PEM-encoded X509 CA certificate used to issue certificates for the kubernetes.io/kube-apiserver-client signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+      "keep": [
+        "PEM",
+        "X509",
+        "CA",
+        "kubernetes.io",
+        "kube-apiserver-client",
+        "--cluster-signing"
+      ]
+    },
+    {
+      "id": "8b93464645e4",
+      "text": "Filename containing a PEM-encoded RSA or ECDSA private key used to sign certificates for the kubernetes.io/kube-apiserver-client signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+      "keep": [
+        "PEM",
+        "RSA",
+        "ECDSA",
+        "kubernetes.io",
+        "kube-apiserver-client",
+        "--cluster-signing"
+      ]
+    },
+    {
+      "id": "a9c53859a64f",
+      "text": "Filename containing a PEM-encoded X509 CA certificate used to issue certificates for the kubernetes.io/kube-apiserver-client-kubelet signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+      "keep": [
+        "PEM",
+        "X509",
+        "CA",
+        "kubernetes.io",
+        "kube-apiserver-client-kubelet",
+        "--cluster-signing"
+      ]
+    },
+    {
+      "id": "3b5d63d5c893",
+      "text": "Filename containing a PEM-encoded RSA or ECDSA private key used to sign certificates for the kubernetes.io/kube-apiserver-client-kubelet signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+      "keep": [
+        "PEM",
+        "RSA",
+        "ECDSA",
+        "kubernetes.io",
+        "kube-apiserver-client-kubelet",
+        "--cluster-signing"
+      ]
+    },
+    {
+      "id": "092103452a0f",
+      "text": "Filename containing a PEM-encoded X509 CA certificate used to issue certificates for the kubernetes.io/kubelet-serving signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+      "keep": [
+        "PEM",
+        "X509",
+        "CA",
+        "kubernetes.io",
+        "--cluster-signing"
+      ]
+    },
+    {
+      "id": "41c9117c9260",
+      "text": "Filename containing a PEM-encoded RSA or ECDSA private key used to sign certificates for the kubernetes.io/kubelet-serving signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+      "keep": [
+        "PEM",
+        "RSA",
+        "ECDSA",
+        "kubernetes.io",
+        "--cluster-signing"
+      ]
+    },
+    {
+      "id": "f5acad9908d6",
+      "text": "Filename containing a PEM-encoded X509 CA certificate used to issue certificates for the kubernetes.io/legacy-unknown signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+      "keep": [
+        "PEM",
+        "X509",
+        "CA",
+        "kubernetes.io",
+        "--cluster-signing"
+      ]
+    },
+    {
+      "id": "b79e7099a00d",
+      "text": "Filename containing a PEM-encoded RSA or ECDSA private key used to sign certificates for the kubernetes.io/legacy-unknown signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+      "keep": [
+        "PEM",
+        "RSA",
+        "ECDSA",
+        "kubernetes.io",
+        "--cluster-signing"
+      ]
+    },
+    {
+      "id": "63e57a8858ac",
+      "text": "The number of deployment objects that are allowed to sync concurrently. Larger number = more responsive deployments, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    }
+  ]
+}

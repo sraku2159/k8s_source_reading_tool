@@ -1,0 +1,166 @@
+{
+  "items": [
+    {
+      "id": "edf8b9a209f3",
+      "text": "--version, --version=raw prints version information and quits; --version=vX.Y.Z... sets the reported version",
+      "keep": [
+        "--version",
+        "--version=raw",
+        "--version=vX.Y.Z"
+      ]
+    },
+    {
+      "id": "f8dc4d715a6d",
+      "text": "Whether to enable controller leader migration.",
+      "keep": []
+    },
+    {
+      "id": "4c5908022ac6",
+      "text": "Path to the config file for controller leader migration, or empty to use the value that reflects default configuration of the controller manager. The config file should be of type LeaderMigrationConfiguration, group controllermanager.config.k8s.io, version v1alpha1.",
+      "keep": [
+        "LeaderMigrationConfiguration",
+        "k8s",
+        "v1alpha1"
+      ]
+    },
+    {
+      "id": "92ef9568868b",
+      "text": "Should CIDRs for Pods be allocated and set on the cloud provider. Requires --cluster-cidr.",
+      "keep": [
+        "CIDRs",
+        "--cluster-cidr"
+      ]
+    },
+    {
+      "id": "357e01e3c3b6",
+      "text": "Type of CIDR allocator to use",
+      "keep": [
+        "CIDR"
+      ]
+    },
+    {
+      "id": "e2883ec8edc5",
+      "text": "The path to the cloud provider configuration file. Empty string for no configuration file.",
+      "keep": []
+    },
+    {
+      "id": "4ee2795c505a",
+      "text": "The provider for cloud services. Empty string for no provider.",
+      "keep": []
+    },
+    {
+      "id": "5d0b02c82e11",
+      "text": "CIDR Range for Pods in cluster. Only used when --allocate-node-cidrs=true; if false, this option will be ignored.",
+      "keep": [
+        "CIDR",
+        "--allocate-node-cidrs=true"
+      ]
+    },
+    {
+      "id": "0b4ef11da8bd",
+      "text": "The instance prefix for the cluster.",
+      "keep": []
+    },
+    {
+      "id": "76039669175d",
+      "text": "Should CIDRs allocated by allocate-node-cidrs be configured on the cloud provider.",
+      "keep": [
+        "CIDRs"
+      ]
+    },
+    {
+      "id": "c37a06bd704a",
+      "text": "Time to wait for the controllers to shut down before terminating the executable",
+      "keep": []
+    },
+    {
+      "id": "3469ccd0ffbb",
+      "text": "Interval between starting controller managers.",
+      "keep": []
+    },
+    {
+      "id": "742151f8cfc7",
+      "text": "A list of controllers to enable. '*' enables all on-by-default controllers, 'foo' enables the controller named 'foo', '-foo' disables the controller named 'foo'.\nAll controllers: bootstrap-signer-controller, certificatesigningrequest-approving-controller, certificatesigningrequest-cleaner-controller, certificatesigningrequest-signing-controller, cloud-node-lifecycle-controller, clusterrole-aggregation-controller, cronjob-controller, daemonset-controller, deployment-controller, device-taint-eviction-controller, disruption-controller, endpoints-controller, endpointslice-controller, endpointslice-mirroring-controller, ephemeral-volume-controller, garbage-collector-controller, horizontal-pod-autoscaler-controller, job-controller, kube-apiserver-serving-clustertrustbundle-publisher-controller, legacy-serviceaccount-token-cleaner-controller, namespace-controller, node-ipam-controller, node-lifecycle-controller, node-route-controller, persistentvolume-attach-detach-controller, persistentvolume-binder-controller, persistentvolume-expander-controller, persistentvolume-protection-controller, persistentvolumeclaim-protection-controller, pod-garbage-collector-controller, podcertificaterequest-cleaner-controller, podgroup-protection-controller, replicaset-controller, replicationcontroller-controller, resourceclaim-controller, resourcepoolstatusrequest-controller, resourcequota-controller, root-ca-certificate-publisher-controller, selinux-warning-controller, service-cidr-controller, service-lb-controller, serviceaccount-controller, serviceaccount-token-controller, statefulset-controller, storage-version-migrator-controller, storageversion-garbage-collector-controller, taint-eviction-controller, token-cleaner-controller, ttl-after-finished-controller, ttl-controller, validatingadmissionpolicy-status-controller, volumeattributesclass-protection-controller\nDisabled-by-default controllers: bootstrap-signer-controller, selinux-warning-controller, token-cleaner-controller",
+      "keep": [
+        "'*'",
+        "'foo'",
+        "'foo'",
+        "'-foo'",
+        "'foo'",
+        "bootstrap-signer-controller, certificatesigningrequest-approving-controller, certificatesigningrequest-cleaner-controller, certificatesigningrequest-signing-controller, cloud-node-lifecycle-controller, clusterrole-aggregation-controller, cronjob-controller, daemonset-controller, deployment-controller, device-taint-eviction-controller, disruption-controller, endpoints-controller, endpointslice-controller, endpointslice-mirroring-controller, ephemeral-volume-controller, garbage-collector-controller, horizontal-pod-autoscaler-controller, job-controller, kube-apiserver-serving-clustertrustbundle-publisher-controller, legacy-serviceaccount-token-cleaner-controller, namespace-controller, node-ipam-controller, node-lifecycle-controller, node-route-controller, persistentvolume-attach-detach-controller, persistentvolume-binder-controller, persistentvolume-expander-controller, persistentvolume-protection-controller, persistentvolumeclaim-protection-controller, pod-garbage-collector-controller, podcertificaterequest-cleaner-controller, podgroup-protection-controller, replicaset-controller, replicationcontroller-controller, resourceclaim-controller, resourcepoolstatusrequest-controller, resourcequota-controller, root-ca-certificate-publisher-controller, selinux-warning-controller, service-cidr-controller, service-lb-controller, serviceaccount-controller, serviceaccount-token-controller, statefulset-controller, storage-version-migrator-controller, storageversion-garbage-collector-controller, taint-eviction-controller, token-cleaner-controller, ttl-after-finished-controller, ttl-controller, validatingadmissionpolicy-status-controller, volumeattributesclass-protection-controller",
+        "bootstrap-signer-controller, selinux-warning-controller, token-cleaner-controller"
+      ]
+    },
+    {
+      "id": "3da4f46d2f09",
+      "text": "The plugin to use when cloud provider is set to external. Can be empty, should only be set when cloud-provider is external. Currently used to allow node-ipam-controller, persistentvolume-binder-controller, persistentvolume-expander-controller and attach-detach-controller to work for in tree cloud providers.",
+      "keep": [
+        "node-ipam-controller, persistentvolume-binder-controller, persistentvolume-expander-controller",
+        "attach-detach-controller"
+      ]
+    },
+    {
+      "id": "c8026fc8e368",
+      "text": "Burst to use while talking with kubernetes apiserver.",
+      "keep": []
+    },
+    {
+      "id": "e4d2f8541e00",
+      "text": "Content type of requests sent to apiserver.",
+      "keep": []
+    },
+    {
+      "id": "3f511ddbc423",
+      "text": "QPS to use while talking with kubernetes apiserver.",
+      "keep": [
+        "QPS"
+      ]
+    },
+    {
+      "id": "69e8392f09cd",
+      "text": "Start a leader election client and gain leadership before executing the main loop. Enable this when running replicated components for high availability.",
+      "keep": []
+    },
+    {
+      "id": "0c12f7253f97",
+      "text": "The duration that non-leader candidates will wait after observing a leadership renewal until attempting to acquire leadership of a led but unrenewed leader slot. This is effectively the maximum duration that a leader can be stopped before it is replaced by another candidate. This is only applicable if leader election is enabled.",
+      "keep": []
+    },
+    {
+      "id": "17dec46baa62",
+      "text": "The interval between attempts by the acting master to renew a leadership slot before it stops leading. This must be less than the lease duration. This is only applicable if leader election is enabled.",
+      "keep": []
+    },
+    {
+      "id": "0a46c39209a3",
+      "text": "The type of resource object that is used for locking during leader election. Supported options are 'leases'.",
+      "keep": [
+        "'leases'"
+      ]
+    },
+    {
+      "id": "d90712508386",
+      "text": "The name of resource object that is used for locking during leader election.",
+      "keep": []
+    },
+    {
+      "id": "8867756bc6f3",
+      "text": "The namespace of resource object that is used for locking during leader election.",
+      "keep": []
+    },
+    {
+      "id": "092783576f18",
+      "text": "The duration the clients should wait between attempting acquisition and renewal of a leadership. This is only applicable if leader election is enabled.",
+      "keep": []
+    },
+    {
+      "id": "e1bfcc7cba08",
+      "text": "The resync period in reflectors will be random between MinResyncPeriod and 2*MinResyncPeriod.",
+      "keep": [
+        "MinResyncPeriod",
+        "2",
+        "MinResyncPeriod"
+      ]
+    }
+  ]
+}

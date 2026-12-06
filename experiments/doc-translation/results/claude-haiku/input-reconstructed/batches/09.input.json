@@ -1,0 +1,176 @@
+{
+  "items": [
+    {
+      "id": "a1ed40d68e20",
+      "text": "The number of operations (evicting pods, updating DeviceTaintRule status) allowed to run concurrently. Greater number = more responsive, but more CPU (and network) load",
+      "keep": [
+        "DeviceTaintRule",
+        "CPU"
+      ]
+    },
+    {
+      "id": "1e68b1e86153",
+      "text": "The number of operations (creating or deleting ResourceClaims) allowed to run concurrently. Larger number = more responsive, but more CPU (and network) load",
+      "keep": [
+        "ResourceClaims",
+        "CPU"
+      ]
+    },
+    {
+      "id": "ac127339bb37",
+      "text": "The number of statefulset objects that are allowed to sync concurrently. Larger number = more responsive statefulsets, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "7d29abe97746",
+      "text": "The number of daemonset objects that are allowed to sync concurrently. Larger number = more responsive daemonsets, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "3bb5e3d50777",
+      "text": "The number of endpoint syncing operations that will be done concurrently. Larger number = faster endpoint updating, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "dc5d6f38227b",
+      "text": "The length of endpoint updates batching period. Processing of pod changes will be delayed by this duration to join them with potential upcoming updates and reduce the overall number of endpoints updates. Larger number = higher endpoint programming latency, but lower number of endpoints revision generated",
+      "keep": []
+    },
+    {
+      "id": "348e3b6ef10c",
+      "text": "The number of service endpoint syncing operations that will be done concurrently. Larger number = faster endpoint slice updating, but more CPU (and network) load. Defaults to 5.",
+      "keep": [
+        "CPU",
+        "5"
+      ]
+    },
+    {
+      "id": "98be0cd9835f",
+      "text": "The length of endpoint slice updates batching period. Processing of pod changes will be delayed by this duration to join them with potential upcoming updates and reduce the overall number of endpoints updates. Larger number = higher endpoint programming latency, but lower number of endpoints revision generated",
+      "keep": []
+    },
+    {
+      "id": "89294bdb6082",
+      "text": "The maximum number of endpoints that will be added to an EndpointSlice. More endpoints per slice will result in less endpoint slices, but larger resources. Defaults to 100.",
+      "keep": [
+        "EndpointSlice",
+        "100"
+      ]
+    },
+    {
+      "id": "71b501545008",
+      "text": "The number of service endpoint syncing operations that will be done concurrently by the endpointslice-mirroring-controller. Larger number = faster endpoint slice updating, but more CPU (and network) load. Defaults to 5.",
+      "keep": [
+        "endpointslice-mirroring-controller",
+        "CPU",
+        "5"
+      ]
+    },
+    {
+      "id": "18c248dce4b0",
+      "text": "The length of EndpointSlice updates batching period for endpointslice-mirroring-controller. Processing of EndpointSlice changes will be delayed by this duration to join them with potential upcoming updates and reduce the overall number of EndpointSlice updates. Larger number = higher endpoint programming latency, but lower number of endpoints revision generated",
+      "keep": [
+        "EndpointSlice",
+        "endpointslice-mirroring-controller",
+        "EndpointSlice",
+        "EndpointSlice"
+      ]
+    },
+    {
+      "id": "eeb96258b485",
+      "text": "The maximum number of endpoints that will be added to an EndpointSlice by the endpointslice-mirroring-controller. More endpoints per slice will result in less endpoint slices, but larger resources. Defaults to 100.",
+      "keep": [
+        "EndpointSlice",
+        "endpointslice-mirroring-controller",
+        "100"
+      ]
+    },
+    {
+      "id": "583ff78bdf95",
+      "text": "The number of ephemeral volume syncing operations that will be done concurrently. Larger number = faster ephemeral volume updating, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "c2e140dd5fbe",
+      "text": "The number of garbage collector workers that are allowed to sync concurrently.",
+      "keep": []
+    },
+    {
+      "id": "74665aa820f4",
+      "text": "Enables the generic garbage collector. MUST be synced with the corresponding flag of the kube-apiserver.",
+      "keep": [
+        "kube-apiserver"
+      ]
+    },
+    {
+      "id": "db64e3c69cbb",
+      "text": "The number of horizontal pod autoscaler objects that are allowed to sync concurrently. Larger number = more responsive horizontal pod autoscaler objects processing, but more CPU (and network) load.",
+      "keep": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "754e72b0d30f",
+      "text": "The period after pod start when CPU samples might be skipped.",
+      "keep": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "cf70a6bc721f",
+      "text": "The period for which autoscaler will look backwards and not scale down below any recommendation it made during that period.",
+      "keep": []
+    },
+    {
+      "id": "07f1674f647f",
+      "text": "The period after pod start during which readiness changes will be treated as initial readiness.",
+      "keep": []
+    },
+    {
+      "id": "16af68b6d0fc",
+      "text": "The period for syncing the number of pods in horizontal pod autoscaler.",
+      "keep": []
+    },
+    {
+      "id": "b2e5d662ca85",
+      "text": "The minimum change (from 1.0) in the desired-to-actual metrics ratio for the horizontal pod autoscaler to consider scaling.",
+      "keep": [
+        "1.0"
+      ]
+    },
+    {
+      "id": "6ba5caee73fa",
+      "text": "The number of job objects that are allowed to sync concurrently. Larger number = more responsive jobs, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "e3bd0d0bc168",
+      "text": "The number of cron job objects that are allowed to sync concurrently. Larger number = more responsive jobs, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "dcb662f97050",
+      "text": "The period of time since the last usage of an legacy service account token before it can be deleted.",
+      "keep": []
+    },
+    {
+      "id": "cf5023572bc1",
+      "text": "The number of namespace objects that are allowed to sync concurrently. Larger number = more responsive namespace termination, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    }
+  ]
+}

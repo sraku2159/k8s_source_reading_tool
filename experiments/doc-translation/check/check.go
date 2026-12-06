@@ -14,7 +14,7 @@ import (
 // Result は1つの訳文の確かめの結果である。
 type Result struct {
 	ID            string   `json:"id"`
-	MissingTokens []string `json:"missingTokens,omitempty"` // 原文と同じ回数だけ残っていない語
+	MissingTokens []string `json:"missingTokens,omitempty"` // 訳文から取り出した語の中に、原文の回数以上残っていない語
 	MissingTerms  []string `json:"missingTerms,omitempty"`  // 決めた訳語が使われていない用語
 	Variants      []string `json:"variants,omitempty"`      // 使わない訳語
 	LineMismatch  bool     `json:"lineMismatch,omitempty"`  // 改行の数が原文と違う
@@ -30,11 +30,21 @@ func (r Result) OK() bool {
 func Item(u units.Unit, ja string, g glossary.Glossary) Result {
 	r := Result{ID: u.ID}
 	r.MissingTokens = verbatim.Missing(u.Text, ja)
+	src, dst := removeKeep(u, ja)
+	r.MissingTerms = g.MissingTerms(src, dst)
+	r.Variants = g.Variants(dst)
+	r.LineMismatch = strings.Count(u.Text, "\n") != strings.Count(ja, "\n")
+	r.NoJapanese = hasEnglishWords(src) && !hasJapanese(ja)
+	return r
+}
+
+// removeKeep は原文と訳文から、原文のまま残す語を除く。用語の確かめで、語の中の英語（node-ipam-controller の node）を数えないため。
+func removeKeep(u units.Unit, ja string) (src, dst string) {
 	keep := u.Keep
 	if keep == nil {
 		keep = verbatim.Tokens(u.Text)
 	}
-	src, dst := u.Text, ja
+	src, dst = u.Text, ja
 	// 長い語から順に除く。短い語が長い語の一部になっているとき（"24" と "--node-cidr-mask-size=24" など）に備える。
 	sorted := append([]string(nil), keep...)
 	sort.Slice(sorted, func(i, j int) bool { return len(sorted[i]) > len(sorted[j]) })
@@ -42,11 +52,7 @@ func Item(u units.Unit, ja string, g glossary.Glossary) Result {
 		src = strings.ReplaceAll(src, k, " ")
 		dst = strings.ReplaceAll(dst, k, " ")
 	}
-	r.MissingTerms = g.MissingTerms(src, dst)
-	r.Variants = g.Variants(dst)
-	r.LineMismatch = strings.Count(u.Text, "\n") != strings.Count(ja, "\n")
-	r.NoJapanese = hasEnglishWords(src) && !hasJapanese(ja)
-	return r
+	return src, dst
 }
 
 func hasJapanese(s string) bool {
@@ -85,6 +91,9 @@ type Summary struct {
 	ItemsWithNoJapanese    int            `json:"itemsWithNoJapanese"`
 	TokensInSource         int            `json:"tokensInSource"`
 	Results                []Result       `json:"results"`
+	// MixedWords は、用語集にない語も含めて、英語のまま残した説明文と訳した説明文が混ざっている語である。
+	// 機械的な確かめの OK には含めない（候補を挙げるだけで、読んで判断する）。
+	MixedWords []MixedWord `json:"mixedWords,omitempty"`
 }
 
 // Summarize はすべての訳文を確かめて集計する。
@@ -129,5 +138,6 @@ func Summarize(us []units.Unit, set units.TranslationSet, g glossary.Glossary) S
 			s.Results = append(s.Results, r)
 		}
 	}
+	s.MixedWords = MixedWords(us, ja)
 	return s
 }
