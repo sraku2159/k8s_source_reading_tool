@@ -27,14 +27,23 @@ const Target = "server"
 // gitSHAVariable は、etcd が version の表示に使う変数（scripts/build_lib.sh が -X で設定するもの）。
 const gitSHAVariable = "go.etcd.io/etcd/api/v3/version.GitSHA"
 
+// shortSHALen は、GitSHA に使うコミットの先頭の文字数。etcd の scripts/build_lib.sh は
+// `git rev-parse --short HEAD`（既定で7文字。重なりがあれば長くなる）を使う。ここでは Resolved の
+// コミットだけで決まるように、常に先頭の7文字にする。
+const shortSHALen = 7
+
 // Builder は port.Builder の実装。
 //
 // 計画のコマンドは次の形で、src.Dir で実行する。
 //
-//	mise exec go@<版> -- go build -C server -gcflags=all=-N -l -ldflags=-X=<GitSHA>=<コミット> -o <Binary> .
+//	mise exec go@<版> -- go build -C server -gcflags=all=-N -l -ldflags=-X=<GitSHA>=<コミットの先頭7文字> -o <Binary> .
 //
 // 環境変数に CGO_ENABLED=0 を足す。-ldflags に -s、-w は付けない（記号表とデバッグ情報を残す）。
 // バイナリは <src.Dir>/_kaidoku/bin/etcd にする。
+//
+// 注意: port.Builder はバイナリを src.Dir の中に置く決まりなので、etcd のリポジトリの作業ツリーに
+// 未追跡のディレクトリ _kaidoku/ ができ、`git status` に出る（go は _ で始まるディレクトリを無視するので、
+// ビルドの結果には影響しない）。.git/info/exclude に足す処理はこの実装では持たない。
 type Builder struct{}
 
 var _ port.Builder = Builder{}
@@ -57,6 +66,7 @@ func (Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, er
 		"-gcflags=all=-N -l",
 	}
 	if c := src.Resolved.Commit; c != "" {
+		c = c[:min(len(c), shortSHALen)]
 		args = append(args, "-ldflags=-X="+gitSHAVariable+"="+c)
 	}
 	args = append(args, "-o", binary, ".")

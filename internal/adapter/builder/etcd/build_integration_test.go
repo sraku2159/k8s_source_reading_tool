@@ -50,6 +50,9 @@ func TestBuildMatchesPlan(t *testing.T) {
 			_ = os.RemoveAll(filepath.Dir(plan.Binary))
 			run(t, plan.Command.Dir, plan.Command.Env, args...)
 
+			if rel, err := filepath.Rel(dir, plan.Binary); err != nil || strings.HasPrefix(rel, "..") {
+				t.Errorf("binary %s is not inside the source directory %s", plan.Binary, dir)
+			}
 			if _, err := os.Stat(plan.Binary); err != nil {
 				t.Fatalf("the plan says the binary is at %s, but: %v", plan.Binary, err)
 			}
@@ -61,8 +64,23 @@ func TestBuildMatchesPlan(t *testing.T) {
 			if f.Section(".debug_info") == nil {
 				t.Error("the binary has no DWARF debug info")
 			}
-			if _, err := f.Symbols(); err != nil {
-				t.Errorf("the binary has no symbol table: %v", err)
+			syms, err := f.Symbols()
+			if err != nil {
+				t.Fatalf("the binary has no symbol table: %v", err)
+			}
+			names := map[string]bool{}
+			for _, s := range syms {
+				names[s.Name] = true
+			}
+			const server = "go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer)."
+			// Txn は etcd のサーバのモジュールの関数。ルートの dummy.go のバイナリにはない。
+			if !names[server+"Txn"] {
+				t.Errorf("the binary has no symbol %sTxn; is it the server module?", server)
+			}
+			// raftRequest は、最適化ありのビルド（v3.6.8）ではインライン化される小さな関数。
+			// -N -l なら独立した記号として残る。
+			if !names[server+"raftRequest"] {
+				t.Errorf("the binary has no symbol %sraftRequest; was it built with inlining enabled?", server)
 			}
 			out := run(t, dir, []string{"GOTOOLCHAIN=go" + goVersion}, "go", "version", "-m", plan.Binary)
 			if !strings.Contains(out, "go"+goVersion) {
@@ -70,6 +88,9 @@ func TestBuildMatchesPlan(t *testing.T) {
 			}
 			if !strings.Contains(out, `-gcflags="all=-N -l"`) {
 				t.Errorf("binary build info has no -N -l:\n%s", out)
+			}
+			if want := "-ldflags=-X=go.etcd.io/etcd/api/v3/version.GitSHA=" + commit[:7]; !strings.Contains(out, want+"\n") {
+				t.Errorf("build info has no %q:\n%s", want, out)
 			}
 			if strings.Contains(out, "-trimpath=true") {
 				t.Errorf("binary was built with -trimpath:\n%s", out)

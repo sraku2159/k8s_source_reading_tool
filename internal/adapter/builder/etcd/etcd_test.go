@@ -44,7 +44,7 @@ func TestPlanCommand(t *testing.T) {
 		"mise", "exec", "go@1.24.13", "--",
 		"go", "build", "-C", "server",
 		"-gcflags=all=-N -l",
-		"-ldflags=-X=go.etcd.io/etcd/api/v3/version.GitSHA=" + commit,
+		"-ldflags=-X=go.etcd.io/etcd/api/v3/version.GitSHA=" + commit[:7],
 		"-o", binary, ".",
 	}
 	if !slices.Equal(p.Command.Args, want) {
