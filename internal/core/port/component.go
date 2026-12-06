@@ -42,16 +42,7 @@ type Builder interface {
 // BuildRunner は、コンポーネントのビルドを実行し、最後のビルドの状態を返す。
 // 1つのコンポーネントをビルドし直すあいだ、ほかのコンポーネントは動かし続ける。
 //
-// BuildRunner、ProcessSupervisor、LogSource、DataResetter は、コンポーネント単位のビルドと起動を、責務ごとに
-// 分けたもの。4つは、コンポーネントごとのビルドの結果、プロセス、ログ、データを共有する（ビルドの結果で起動し、
-// ビルドとプロセスの両方がログを書き、動いているあいだはデータを消せない）ので、1つの実装がまとめて満たす。
-// 契約テストも、同じ入力（contract.ComponentRuntimeFixture）で4つを確かめる。利用する側は、使う責務の
-// interface だけを受け取る。
-//
-// 実装はマシンの中のバックエンドのプロセスで動く。Delve など、実行環境の用意の定義で `mise use --global` した
-// ツールは、バックエンドの PATH から使う。その PATH は、バックエンドを `mise exec --` 越しに起動することで
-// そろえる（domain.BackendSpec.Start）。実装が起動する子プロセスにも、この PATH を引き継ぐ。コンポーネントの
-// ビルドに使う Go は PATH から使わず、ビルドの計画のコマンド（port.Builder が組み立てる）が版を指定して使う。
+// BuildRunner の実装は、ProcessSupervisor、LogSource、DataResetter とあわせて ComponentRuntime を満たす。
 type BuildRunner interface {
 	// Build は、計画（port.Builder.Plan が作ったもの）の Command を実行してコンポーネントをビルドし、終わるまで待つ。
 	// Command の出力はビルドのログ（LogSource の domain.LogBuild）にする。次の ProcessSupervisor の Start と Restart は、
@@ -112,4 +103,22 @@ type DataResetter interface {
 	// 起動するようにする。ビルドの結果は残す。データを持たないコンポーネントでは何もしない。
 	// 動いているときは domain.ErrNotReady を返す（先に Stop する）。知らない名前には domain.ErrNotFound を返す。
 	ResetData(ctx context.Context, name domain.ComponentName) error
+}
+
+// ComponentRuntime は、コンポーネント単位のビルドと起動の実装（拡張点: プロセスの管理の方法の差し替え）。
+// ビルドの実行、プロセスの管理、ログ、データの初期化の4つの責務を、それぞれの interface に分けて埋め込む。
+// 4つは、コンポーネントごとのビルドの結果、プロセス、ログ、データを共有する（ビルドの結果で起動し、ビルドと
+// プロセスの両方がログを書き、動いているあいだはデータを消せない）ので、1つの実装がまとめて満たす。
+// 利用する側は、使う責務の interface だけを受け取り、組み立てる側が同じ ComponentRuntime を渡す。
+// 契約テストは、埋め込んだ interface ごとの Run<名前> を、同じ ComponentRuntime で動かす。
+//
+// 実装はマシンの中のバックエンドのプロセスで動く。Delve など、実行環境の用意の定義で `mise use --global` した
+// ツールは、バックエンドの PATH から使う。その PATH は、バックエンドを `mise exec --` 越しに起動することで
+// そろえる（domain.BackendSpec.Start）。実装が起動する子プロセスにも、この PATH を引き継ぐ。コンポーネントの
+// ビルドに使う Go は PATH から使わず、ビルドの計画のコマンド（port.Builder が組み立てる）が版を指定して使う。
+type ComponentRuntime interface {
+	BuildRunner
+	ProcessSupervisor
+	LogSource
+	DataResetter
 }

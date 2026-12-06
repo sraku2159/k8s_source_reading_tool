@@ -15,9 +15,9 @@ import (
 
 	builderfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/fake"
 	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
+	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
 	dependencyfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/dependencyreader/fake"
 	publisherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/fake"
-	supervisorfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/processsupervisor/fake"
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	fetcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -195,13 +195,13 @@ func (s *observedBuilds) builds(name domain.ComponentName) []string {
 }
 
 type harness struct {
-	t          *testing.T
-	cluster    *usecase.Cluster
-	supervisor *supervisorfake.Supervisor
-	observed   *observedBuilds
-	events     *publisherfake.Publisher
-	workDir    string
-	workTree   string
+	t        *testing.T
+	cluster  *usecase.Cluster
+	runtime  *runtimefake.Runtime
+	observed *observedBuilds
+	events   *publisherfake.Publisher
+	workDir  string
+	workTree string
 	// etcdWorkTree は、etcd のリポジトリの手元の作業ツリー（v3.6.9）。
 	etcdWorkTree string
 	repos        repositories
@@ -218,7 +218,7 @@ func (h *harness) checkoutEtcd(ref string) {
 type setup struct {
 	// broken は、どの参照先でもビルドに失敗させるコンポーネント。
 	broken domain.ComponentName
-	// failWhen は、コンポーネントごとに、偽の supervisor がビルドを失敗させる条件。
+	// failWhen は、コンポーネントごとに、偽の runtime がビルドを失敗させる条件。
 	failWhen map[domain.ComponentName]func(domain.BuildSource) bool
 }
 
@@ -265,27 +265,27 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	if err != nil {
 		t.Fatalf("source catalog: %v", err)
 	}
-	var components []supervisorfake.Component
+	var components []runtimefake.Component
 	for _, n := range names() {
-		components = append(components, supervisorfake.Component{Name: n, BuildFails: n == s.broken, FailWhen: s.failWhen[n]})
+		components = append(components, runtimefake.Component{Name: n, BuildFails: n == s.broken, FailWhen: s.failWhen[n]})
 	}
 	h := &harness{
 		t:            t,
-		supervisor:   supervisorfake.New(components...),
+		runtime:      runtimefake.New(components...),
 		events:       publisherfake.New(),
 		workDir:      t.TempDir(),
 		workTree:     t.TempDir(),
 		etcdWorkTree: t.TempDir(),
 	}
-	h.observed = &observedBuilds{BuildRunner: h.supervisor, seen: map[domain.ComponentName][]string{}, plans: map[domain.ComponentName][]domain.BuildPlan{}}
+	h.observed = &observedBuilds{BuildRunner: h.runtime, seen: map[domain.ComponentName][]string{}, plans: map[domain.ComponentName][]domain.BuildPlan{}}
 	h.repos = newRepositories(t, h.workTree, h.etcdWorkTree)
 	h.cluster, err = usecase.NewCluster(usecase.ClusterConfig{
 		Fetcher:           h.repos,
 		Catalog:           catalog,
 		SourceCatalog:     sources,
 		Builds:            h.observed,
-		Processes:         h.supervisor,
-		Data:              h.supervisor,
+		Processes:         h.runtime,
+		Data:              h.runtime,
 		Events:            h.events,
 		Builders:          map[string]port.Builder{catalogfake.Builder: builderfake.Builder{}},
 		DependencyReaders: map[string]port.DependencyReader{sourcecatalogfake.DependencyReader: dependencyfake.Reader{}},
@@ -370,13 +370,13 @@ func (h *harness) subscribe(ctx context.Context) *watch {
 	h.t.Helper()
 	w := &watch{initial: map[domain.ComponentName]domain.ComponentState{}}
 	for _, n := range names() {
-		st, err := h.supervisor.State(ctx, n)
+		st, err := h.runtime.State(ctx, n)
 		if err != nil {
 			h.t.Fatalf("State(%q): %v", n, err)
 		}
 		w.initial[n] = st
 	}
-	ch, err := h.supervisor.States(ctx)
+	ch, err := h.runtime.States(ctx)
 	if err != nil {
 		h.t.Fatalf("States: %v", err)
 	}
@@ -503,7 +503,7 @@ func (h *harness) waitDisplayed(want map[domain.ComponentName]domain.ComponentSt
 func (h *harness) expectAll(ctx context.Context, want domain.ComponentState) {
 	h.t.Helper()
 	for _, n := range names() {
-		got, err := h.supervisor.State(ctx, n)
+		got, err := h.runtime.State(ctx, n)
 		if err != nil {
 			h.t.Fatalf("State(%q): %v", n, err)
 		}
@@ -522,7 +522,7 @@ func (h *harness) expectBuiltFrom(commit, goVersion string) {
 		if n == etcd {
 			continue
 		}
-		src, ok := h.supervisor.BuiltFrom(n)
+		src, ok := h.runtime.BuiltFrom(n)
 		if !ok {
 			h.t.Errorf("%q was not built", n)
 			continue
@@ -538,7 +538,7 @@ func (h *harness) expectBuiltFrom(commit, goVersion string) {
 // goVersion の Go でビルドされたことを確かめる。
 func (h *harness) expectEtcdBuiltFrom(commit, goVersion string) {
 	h.t.Helper()
-	src, ok := h.supervisor.BuiltFrom(etcd)
+	src, ok := h.runtime.BuiltFrom(etcd)
 	if !ok {
 		h.t.Fatal("etcd was not built")
 	}

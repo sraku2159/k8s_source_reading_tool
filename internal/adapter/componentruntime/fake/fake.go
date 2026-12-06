@@ -1,6 +1,4 @@
-// Package fake は port.ProcessSupervisor の偽の実装。状態を共有する port.BuildRunner、port.LogSource、
-// port.DataResetter もあわせて満たす（port の BuildRunner の doc）。ビルドもプロセスの起動もせず、状態とログだけを
-// 動かす。
+// Package fake は port.ComponentRuntime の偽の実装。ビルドもプロセスの起動もせず、状態とログだけを動かす。
 package fake
 
 import (
@@ -25,7 +23,7 @@ type Component struct {
 	// BuildFails が true なら、どのソースコードでもビルドが失敗する。
 	BuildFails bool
 	// FailWhen が true を返すソースコードでは、ビルドが失敗する。テストが、特定のコミットや、特定の中身の
-	// 作業ツリーでのビルドを失敗させるのに使う。ロックを持った状態で呼ぶので、Supervisor を呼ばない。
+	// 作業ツリーでのビルドを失敗させるのに使う。ロックを持った状態で呼ぶので、Runtime を呼ばない。
 	FailWhen func(src domain.BuildSource) bool
 }
 
@@ -55,8 +53,8 @@ type logSub struct {
 	ch   chan domain.LogLine
 }
 
-// Supervisor は port.ProcessSupervisor、port.BuildRunner、port.LogSource、port.DataResetter の偽の実装。
-type Supervisor struct {
+// Runtime は port.ComponentRuntime の偽の実装。
+type Runtime struct {
 	mu         sync.Mutex
 	components map[domain.ComponentName]*component
 	nextPID    int
@@ -64,16 +62,11 @@ type Supervisor struct {
 	logSubs    map[*logSub]struct{}
 }
 
-var (
-	_ port.ProcessSupervisor = (*Supervisor)(nil)
-	_ port.BuildRunner       = (*Supervisor)(nil)
-	_ port.LogSource         = (*Supervisor)(nil)
-	_ port.DataResetter      = (*Supervisor)(nil)
-)
+var _ port.ComponentRuntime = (*Runtime)(nil)
 
-// New は components を管理する Supervisor を返す。
-func New(components ...Component) *Supervisor {
-	s := &Supervisor{
+// New は components を管理する Runtime を返す。
+func New(components ...Component) *Runtime {
+	s := &Runtime{
 		components: map[domain.ComponentName]*component{},
 		nextPID:    1000,
 		stateSubs:  map[chan domain.StateChange]struct{}{},
@@ -85,34 +78,34 @@ func New(components ...Component) *Supervisor {
 	return s
 }
 
-func (s *Supervisor) get(name domain.ComponentName) (*component, error) {
+func (s *Runtime) get(name domain.ComponentName) (*component, error) {
 	c, ok := s.components[name]
 	if !ok {
-		return nil, fmt.Errorf("fake supervisor: component %q: %w", name, domain.ErrNotFound)
+		return nil, fmt.Errorf("fake runtime: component %q: %w", name, domain.ErrNotFound)
 	}
 	return c, nil
 }
 
 // notify は、コンポーネントの今のプロセスの状態とビルドの状態を流す。s.mu を持った状態で呼ぶ。
-func (s *Supervisor) notify(c *component, reason string) {
+func (s *Runtime) notify(c *component, reason string) {
 	change := domain.StateChange{Component: c.spec.Name, State: c.state, Build: c.build, Time: time.Now(), Reason: reason}
 	for ch := range s.stateSubs {
 		select {
 		case ch <- change:
 		default:
-			panic("fake supervisor: state buffer is full; read States() in the test")
+			panic("fake runtime: state buffer is full; read States() in the test")
 		}
 	}
 }
 
 // setState は s.mu を持った状態で呼ぶ。
-func (s *Supervisor) setState(c *component, st domain.ComponentState, reason string) {
+func (s *Runtime) setState(c *component, st domain.ComponentState, reason string) {
 	c.state = st
 	s.notify(c, reason)
 }
 
 // log は s.mu を持った状態で呼ぶ。
-func (s *Supervisor) log(c *component, kind domain.LogKind, text string) {
+func (s *Runtime) log(c *component, kind domain.LogKind, text string) {
 	line := domain.LogLine{Component: c.spec.Name, Kind: kind, Time: time.Now(), Text: text}
 	c.logs = append(c.logs, line)
 	for sub := range s.logSubs {
@@ -122,13 +115,13 @@ func (s *Supervisor) log(c *component, kind domain.LogKind, text string) {
 		select {
 		case sub.ch <- line:
 		default:
-			panic("fake supervisor: log buffer is full; read Logs() in the test")
+			panic("fake runtime: log buffer is full; read Logs() in the test")
 		}
 	}
 }
 
 // Build は port.BuildRunner を満たす。
-func (s *Supervisor) Build(_ context.Context, name domain.ComponentName, plan domain.BuildPlan, settings domain.Settings) error {
+func (s *Runtime) Build(_ context.Context, name domain.ComponentName, plan domain.BuildPlan, settings domain.Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, err := s.get(name)
@@ -154,7 +147,7 @@ func (s *Supervisor) Build(_ context.Context, name domain.ComponentName, plan do
 		} else {
 			s.setState(c, domain.StateFailed, reason)
 		}
-		return errors.New("fake supervisor: " + reason)
+		return errors.New("fake runtime: " + reason)
 	}
 	c.built = true
 	c.plan = plan
@@ -169,19 +162,19 @@ func (s *Supervisor) Build(_ context.Context, name domain.ComponentName, plan do
 }
 
 // Start は port.ProcessSupervisor を満たす。
-func (s *Supervisor) Start(_ context.Context, name domain.ComponentName) (domain.Process, error) {
+func (s *Runtime) Start(_ context.Context, name domain.ComponentName) (domain.Process, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.start(name)
 }
 
-func (s *Supervisor) start(name domain.ComponentName) (domain.Process, error) {
+func (s *Runtime) start(name domain.ComponentName) (domain.Process, error) {
 	c, err := s.get(name)
 	if err != nil {
 		return domain.Process{}, err
 	}
 	if !c.built {
-		return domain.Process{}, fmt.Errorf("fake supervisor: %q has no successful build: %w", name, domain.ErrNotReady)
+		return domain.Process{}, fmt.Errorf("fake runtime: %q has no successful build: %w", name, domain.ErrNotReady)
 	}
 	if c.state == domain.StateRunning {
 		return s.process(c), nil
@@ -198,7 +191,7 @@ func (s *Supervisor) start(name domain.ComponentName) (domain.Process, error) {
 }
 
 // LastBuild は port.BuildRunner を満たす。
-func (s *Supervisor) LastBuild(_ context.Context, name domain.ComponentName) (domain.BuildStatus, error) {
+func (s *Runtime) LastBuild(_ context.Context, name domain.ComponentName) (domain.BuildStatus, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, err := s.get(name)
@@ -208,18 +201,18 @@ func (s *Supervisor) LastBuild(_ context.Context, name domain.ComponentName) (do
 	return c.build, nil
 }
 
-func (s *Supervisor) process(c *component) domain.Process {
+func (s *Runtime) process(c *component) domain.Process {
 	return domain.Process{Component: c.spec.Name, PID: c.pid, BinaryPath: c.plan.Binary}
 }
 
 // Stop は port.ProcessSupervisor を満たす。
-func (s *Supervisor) Stop(_ context.Context, name domain.ComponentName) error {
+func (s *Runtime) Stop(_ context.Context, name domain.ComponentName) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.stop(name)
 }
 
-func (s *Supervisor) stop(name domain.ComponentName) error {
+func (s *Runtime) stop(name domain.ComponentName) error {
 	c, err := s.get(name)
 	if err != nil {
 		return err
@@ -235,7 +228,7 @@ func (s *Supervisor) stop(name domain.ComponentName) error {
 }
 
 // Restart は port.ProcessSupervisor を満たす。
-func (s *Supervisor) Restart(_ context.Context, name domain.ComponentName) (domain.Process, error) {
+func (s *Runtime) Restart(_ context.Context, name domain.ComponentName) (domain.Process, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.stop(name); err != nil {
@@ -245,7 +238,7 @@ func (s *Supervisor) Restart(_ context.Context, name domain.ComponentName) (doma
 }
 
 // ResetData は port.DataResetter を満たす。偽のコンポーネントはデータを持たないので、消した回数だけを数える。
-func (s *Supervisor) ResetData(_ context.Context, name domain.ComponentName) error {
+func (s *Runtime) ResetData(_ context.Context, name domain.ComponentName) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, err := s.get(name)
@@ -253,7 +246,7 @@ func (s *Supervisor) ResetData(_ context.Context, name domain.ComponentName) err
 		return err
 	}
 	if c.state == domain.StateRunning {
-		return fmt.Errorf("fake supervisor: %q is running: %w", name, domain.ErrNotReady)
+		return fmt.Errorf("fake runtime: %q is running: %w", name, domain.ErrNotReady)
 	}
 	c.dataResets++
 	s.log(c, domain.LogRun, "data removed")
@@ -261,7 +254,7 @@ func (s *Supervisor) ResetData(_ context.Context, name domain.ComponentName) err
 }
 
 // BuiltFrom は、最後に成功したビルドのソースコードを返す。ビルドしていなければ false を返す。
-func (s *Supervisor) BuiltFrom(name domain.ComponentName) (domain.BuildSource, bool) {
+func (s *Runtime) BuiltFrom(name domain.ComponentName) (domain.BuildSource, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, ok := s.components[name]
@@ -272,7 +265,7 @@ func (s *Supervisor) BuiltFrom(name domain.ComponentName) (domain.BuildSource, b
 }
 
 // DataResets は、ResetData でデータを消した回数を返す。
-func (s *Supervisor) DataResets(name domain.ComponentName) int {
+func (s *Runtime) DataResets(name domain.ComponentName) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, ok := s.components[name]
@@ -283,7 +276,7 @@ func (s *Supervisor) DataResets(name domain.ComponentName) int {
 }
 
 // State は port.ProcessSupervisor を満たす。
-func (s *Supervisor) State(_ context.Context, name domain.ComponentName) (domain.ComponentState, error) {
+func (s *Runtime) State(_ context.Context, name domain.ComponentName) (domain.ComponentState, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, err := s.get(name)
@@ -294,7 +287,7 @@ func (s *Supervisor) State(_ context.Context, name domain.ComponentName) (domain
 }
 
 // States は port.ProcessSupervisor を満たす。
-func (s *Supervisor) States(ctx context.Context) (<-chan domain.StateChange, error) {
+func (s *Runtime) States(ctx context.Context) (<-chan domain.StateChange, error) {
 	ch := make(chan domain.StateChange, bufferSize)
 	s.mu.Lock()
 	s.stateSubs[ch] = struct{}{}
@@ -310,7 +303,7 @@ func (s *Supervisor) States(ctx context.Context) (<-chan domain.StateChange, err
 }
 
 // Logs は port.LogSource を満たす。
-func (s *Supervisor) Logs(ctx context.Context, name domain.ComponentName, kind domain.LogKind) (<-chan domain.LogLine, error) {
+func (s *Runtime) Logs(ctx context.Context, name domain.ComponentName, kind domain.LogKind) (<-chan domain.LogLine, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, err := s.get(name)
@@ -335,7 +328,7 @@ func (s *Supervisor) Logs(ctx context.Context, name domain.ComponentName, kind d
 }
 
 // LoadedSettings は port.ProcessSupervisor を満たす。
-func (s *Supervisor) LoadedSettings(_ context.Context, name domain.ComponentName) (domain.Settings, error) {
+func (s *Runtime) LoadedSettings(_ context.Context, name domain.ComponentName) (domain.Settings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, err := s.get(name)
@@ -343,7 +336,7 @@ func (s *Supervisor) LoadedSettings(_ context.Context, name domain.ComponentName
 		return domain.Settings{}, err
 	}
 	if c.state != domain.StateRunning {
-		return domain.Settings{}, fmt.Errorf("fake supervisor: %q is not running: %w", name, domain.ErrNotReady)
+		return domain.Settings{}, fmt.Errorf("fake runtime: %q is not running: %w", name, domain.ErrNotReady)
 	}
 	return cloneSettings(c.loaded), nil
 }

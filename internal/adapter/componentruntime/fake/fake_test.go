@@ -4,25 +4,21 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/processsupervisor/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// newFixture は、BuildRunner、ProcessSupervisor、LogSource、DataResetter のどれにも同じ Supervisor を入れた入力を返す。
 func newFixture(t *testing.T) contract.ComponentRuntimeFixture {
 	const brokenCommit = "badbadbadbadbadbadbadbadbadbadbadbadbad0"
 	failOnBrokenCommit := func(src domain.BuildSource) bool { return src.Resolved.Commit == brokenCommit }
-	s := fake.New(
+	r := fake.New(
 		fake.Component{Name: "kube-controller-manager", FailWhen: failOnBrokenCommit},
 		fake.Component{Name: "kube-scheduler"},
 		fake.Component{Name: "broken", BuildFails: true},
 	)
 	return contract.ComponentRuntimeFixture{
-		Builds:    s,
-		Processes: s,
-		Logs:      s,
-		Data:      s,
+		Runtime: r,
 		Source: domain.BuildSource{
 			Resolved: domain.ResolvedSource{
 				Spec:   domain.SourceSpec{Location: "https://github.com/kubernetes/kubernetes", Ref: "v1.36.0"},

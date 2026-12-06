@@ -6,7 +6,7 @@
 ## 決めること
 
 1. `port.ComponentSupervisor`、`port.ComponentCatalog`、`port.SourceRepository` を、どの責務ごとの interface に分け、どう名付けるか
-2. 分けた interface どうしが実行中の状態を共有するとき、実装、偽の実装、契約テストをどう置くか
+2. 分けた interface どうしが実行中の状態を共有するとき、実装、偽の実装、契約テストをどう置くか。どの interface を、埋め込みで集約するか
 
 ## 前提と制約
 
@@ -48,26 +48,40 @@
 - 要件を満たすか: `Build` がプロセスの状態を変え、`Start` がビルドの状態を変えるので、2つの実装が互いに依存する。ロックも2つの型にまたがる。
 - 実装と保守の手間: 大きい。分けた型の間の口が、元の interface とほぼ同じ大きさになる。
 
-#### 案B: 1つの実装が4つの interface をまとめて満たす
+#### 案B: 1つの実装が4つを満たし、対応を archtest の表に書く
 
 - 内容:
-  - 本物の実装も偽の実装も、1つの型が `BuildRunner`、`ProcessSupervisor`、`LogSource`、`DataResetter` を満たす。置き場所は `ProcessSupervisor` のもの（偽の実装は `internal/adapter/processsupervisor/fake`）にする。
-  - 契約テストは interface ごとに `RunBuildRunner`、`RunProcessSupervisor`、`RunLogSource`、`RunDataResetter` を置く。入力は共通の `contract.ComponentRuntimeFixture` にし、4つの欄に同じ実装を入れる。
-  - `internal/archtest` に、まとめて満たす interface の対応（`jointInterfaces`）を置く。キーの interface の契約テストを、値の interface の偽の実装が呼んでいることを確かめる。
-  - 使う側は、使う責務の interface だけを受け取る。組み立てるときに、同じ値を各欄に渡す。
+  - 本物の実装も偽の実装も、1つの型が `BuildRunner`、`ProcessSupervisor`、`LogSource`、`DataResetter` を満たす。置き場所は `ProcessSupervisor` のものにする。
+  - `internal/archtest` に、まとめて満たす interface の対応の表を置き、`ProcessSupervisor` の偽の実装が4つの契約テストを呼んでいることを確かめる。
+- 要件を満たすか: 使う側から見た責務は1つずつに分かれる。
+- 実装と保守の手間:
+  - 4つを1つの実装で満たすことが port には現れず、archtest の表にだけ書かれる。interface を足したり名前を変えたりしたときに、表を手で直す必要がある。
+  - 契約テストの入力に4つの欄があり、別々の実装を入れても通ってしまう。
+
+#### 案C: 4つを埋め込んだ集約の interface を置く
+
+- 内容:
+  - 4つを埋め込んだだけの `port.ComponentRuntime` を置く。本物の実装も偽の実装も `ComponentRuntime` を満たし、置き場所は `internal/adapter/componentruntime/<実装名>` にする（偽の実装は `internal/adapter/componentruntime/fake`）。
+  - 集約の interface は、自分の契約テストを持たない。契約テストは埋め込んだ interface ごとに `RunBuildRunner`、`RunProcessSupervisor`、`RunLogSource`、`RunDataResetter` を置き、入力は共通の `contract.ComponentRuntimeFixture` にする。入力の欄は `Runtime port.ComponentRuntime` の1つだけにし、4つを同じ実装で確かめる。
+  - `internal/archtest` は、port の interface のうち、ほかの interface を埋め込んだだけのものを集約と読み取る。集約の偽の実装が、埋め込んだ interface の `Run<名前>` をすべて呼んでいることを確かめる。集約に埋め込まれた interface は、集約の偽の実装が `Run<名前>` を呼んでいれば、自分の偽の実装を持たなくてよい。
+  - 使う側は、使う責務の interface だけを受け取る。組み立てるときに、同じ `ComponentRuntime` を各欄に渡す。
 - 要件を満たすか:
   - 使う側から見た責務は1つずつに分かれる。`usecase.Cluster` は `LogSource` を受け取らない。
+  - 4つを1つの実装で満たすことが、port の型として表れ、コンパイラが確かめる。
   - 状態を共有する振る舞いは、今の契約テストの検査をそのまま4つに分けて確かめる。
-- 実装と保守の手間: 小さい。偽の実装は型の名前と doc を変えるだけで済む。偽の実装の置き場所が `<interface 名を小文字にしたもの>/fake` の形にならない interface が3つでき、archtest の対応で補う。
+- 実装と保守の手間: 小さい。対応の表を手で直す必要がない。拡張点の名前（`internal/adapter` の下のディレクトリ）は、集約の名前になる。
 
-取得と閲覧（`SourceFetcher` と `SourceBrowser`）は実行中の状態を共有しないので、案Aの形で別々に置く。閲覧の偽の実装（`internal/adapter/sourcebrowser/fake`）は、取得の偽の実装が持つコミットの列を `History` で読む。
+### 集約するかどうか
+
+- 取得と閲覧（`SourceFetcher` と `SourceBrowser`）は、実行中の状態を共有しない。閲覧は取得が返した `ResolvedSource` を受け取るだけなので、別々の実装（たとえば、取得は git、閲覧は GitHub の API）にできる。両方を使う利用者もいないので、集約しない。閲覧の偽の実装（`internal/adapter/sourcebrowser/fake`）は、取得の偽の実装が持つコミットの列を `History` で読む。
+- `ComponentCatalog` と `SourceCatalog` も、定義を返すだけで実行中の状態を共有しない。両方を使う利用者は `usecase.Cluster` だけで、別々に受け取れば足りるので、集約しない。
 
 ## 決めたこと
 
 - 分け方と名前は「[分け方と名前](#分け方と名前)」の表のとおりにする。
-- 状態を共有する4つは案B にする。取得と閲覧は別々の実装にする。
+- 状態を共有する4つは案C（集約の interface `ComponentRuntime`）にする。取得と閲覧、コンポーネントとソースの定義は集約しない（「[集約するかどうか](#集約するかどうか)」）。
 - 本物の実装の Issue の触る範囲を、次のように読み替える。
   - #25（git）: `internal/adapter/sourcefetcher/git/`。閲覧（`SourceBrowser`）も git で読むなら、同じ型で満たすか、`internal/adapter/sourcebrowser/git/` に置くかを #25 で決める。
   - #27（コンポーネントの定義）: `internal/adapter/componentcatalog/builtin/` と `internal/adapter/sourcecatalog/builtin/`。
-  - #28（プロセスの管理）: `internal/adapter/processsupervisor/process/`。1つの型で4つの interface を満たし、`RunBuildRunner`、`RunProcessSupervisor`、`RunLogSource`、`RunDataResetter` を通す。
+  - #28（プロセスの管理）: `internal/adapter/componentruntime/process/`。`port.ComponentRuntime` を満たし、`RunBuildRunner`、`RunProcessSupervisor`、`RunLogSource`、`RunDataResetter` を通す。
 - ほかの interface で責務が混ざっている候補（`Environment`、`TraceStore`）は、#56 で相談する。

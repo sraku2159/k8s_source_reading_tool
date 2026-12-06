@@ -70,13 +70,10 @@ func RunSourceCatalog(t *testing.T, newFixture func(t *testing.T) SourceCatalogF
 	})
 }
 
-// ComponentRuntimeFixture は、BuildRunner、ProcessSupervisor、LogSource、DataResetter の契約テストの入力。
-// 4つは状態を共有するので、同じ実装を入れる（port の BuildRunner の doc）。
+// ComponentRuntimeFixture は、port.ComponentRuntime に埋め込んだ BuildRunner、ProcessSupervisor、LogSource、
+// DataResetter の契約テストの入力。4つは状態を共有するので、1つの ComponentRuntime で確かめる。
 type ComponentRuntimeFixture struct {
-	Builds    port.BuildRunner
-	Processes port.ProcessSupervisor
-	Logs      port.LogSource
-	Data      port.DataResetter
+	Runtime port.ComponentRuntime
 	// Source は、Good、Other、Broken のビルドに使うソースコード。Dir と GoVersion は、本物の実装がそのまま
 	// ビルドに使えるものにする。
 	Source domain.BuildSource
@@ -102,23 +99,23 @@ func RunBuildRunner(t *testing.T, newFixture func(t *testing.T) ComponentRuntime
 	t.Run("UnknownComponent", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
-		err := f.Builds.Build(ctx, f.Missing, f.Plan(f.Missing, f.Source), domain.Settings{})
+		err := f.Runtime.Build(ctx, f.Missing, f.Plan(f.Missing, f.Source), domain.Settings{})
 		expectErrorIs(t, err, domain.ErrNotFound, "Build an unknown component")
-		_, err = f.Builds.LastBuild(ctx, f.Missing)
+		_, err = f.Runtime.LastBuild(ctx, f.Missing)
 		expectErrorIs(t, err, domain.ErrNotFound, "LastBuild of an unknown component")
 	})
 
 	t.Run("BuildStopped", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
-		expectBuild(t, f.Builds, f.Good, domain.BuildNone, false)
-		states, err := f.Processes.States(ctx)
+		expectBuild(t, f.Runtime, f.Good, domain.BuildNone, false)
+		states, err := f.Runtime.States(ctx)
 		must(t, err, "States")
 
 		// 止まっているコンポーネントは、ビルドのあいだ building になり、成功したら stopped になる。
-		must(t, f.Builds.Build(ctx, f.Good, f.Plan(f.Good, f.Source), domain.Settings{}), "Build")
-		expectBuild(t, f.Builds, f.Good, domain.BuildSucceeded, false)
-		expectState(t, f.Processes, f.Good, domain.StateStopped)
+		must(t, f.Runtime.Build(ctx, f.Good, f.Plan(f.Good, f.Source), domain.Settings{}), "Build")
+		expectBuild(t, f.Runtime, f.Good, domain.BuildSucceeded, false)
+		expectState(t, f.Runtime, f.Good, domain.StateStopped)
 		// ビルドのあいだの LastBuild は、そのとき流れた状態の変化で確かめる。
 		expectChange(t, states, f.Good, func(c domain.StateChange) bool {
 			return c.State == domain.StateBuilding && c.Build.Phase == domain.BuildRunning
@@ -128,29 +125,29 @@ func RunBuildRunner(t *testing.T, newFixture func(t *testing.T) ComponentRuntime
 		}, "build succeeded")
 
 		// 起動すると、最後のビルドのあとに起動したことが StartedAfter に残る。
-		_, err = f.Processes.Start(ctx, f.Good)
+		_, err = f.Runtime.Start(ctx, f.Good)
 		must(t, err, "Start")
-		t.Cleanup(func() { _ = f.Processes.Stop(context.Background(), f.Good) })
-		expectBuild(t, f.Builds, f.Good, domain.BuildSucceeded, true)
+		t.Cleanup(func() { _ = f.Runtime.Stop(context.Background(), f.Good) })
+		expectBuild(t, f.Runtime, f.Good, domain.BuildSucceeded, true)
 	})
 
 	t.Run("BuildWhileRunning", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
 		for _, name := range []domain.ComponentName{f.Good, f.Other} {
-			must(t, f.Builds.Build(ctx, name, f.Plan(name, f.Source), domain.Settings{}), "Build "+string(name))
-			_, err := f.Processes.Start(ctx, name)
+			must(t, f.Runtime.Build(ctx, name, f.Plan(name, f.Source), domain.Settings{}), "Build "+string(name))
+			_, err := f.Runtime.Start(ctx, name)
 			must(t, err, "Start "+string(name))
-			t.Cleanup(func() { _ = f.Processes.Stop(context.Background(), name) })
+			t.Cleanup(func() { _ = f.Runtime.Stop(context.Background(), name) })
 		}
-		changes, err := f.Processes.States(ctx)
+		changes, err := f.Runtime.States(ctx)
 		must(t, err, "States")
 
 		// 動いているコンポーネントをビルドしても、プロセスも、プロセスの状態も変えない。
-		must(t, f.Builds.Build(ctx, f.Good, f.Plan(f.Good, f.Source), f.Settings), "rebuild")
-		expectState(t, f.Processes, f.Good, domain.StateRunning)
-		expectState(t, f.Processes, f.Other, domain.StateRunning)
-		expectBuild(t, f.Builds, f.Good, domain.BuildSucceeded, false)
+		must(t, f.Runtime.Build(ctx, f.Good, f.Plan(f.Good, f.Source), f.Settings), "rebuild")
+		expectState(t, f.Runtime, f.Good, domain.StateRunning)
+		expectState(t, f.Runtime, f.Other, domain.StateRunning)
+		expectBuild(t, f.Runtime, f.Good, domain.BuildSucceeded, false)
 
 		// ビルドのあいだ、Good のプロセスの状態は running のままで、ビルドの状態だけが building、succeeded と変わる。
 		// Other の状態は変わらない。
@@ -173,43 +170,43 @@ func RunBuildRunner(t *testing.T, newFixture func(t *testing.T) ComponentRuntime
 		}
 
 		// 新しいビルドは Restart で使い始め、ビルドし直したときの設定値で起動する。
-		_, err = f.Processes.Restart(ctx, f.Good)
+		_, err = f.Runtime.Restart(ctx, f.Good)
 		must(t, err, "Restart")
-		expectBuild(t, f.Builds, f.Good, domain.BuildSucceeded, true)
-		expectLoaded(t, f.Processes, f.Good, f.Settings)
+		expectBuild(t, f.Runtime, f.Good, domain.BuildSucceeded, true)
+		expectLoaded(t, f.Runtime, f.Good, f.Settings)
 	})
 
 	t.Run("BuildFailureWhileRunning", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
-		must(t, f.Builds.Build(ctx, f.Good, f.Plan(f.Good, f.Source), f.Settings), "Build")
-		_, err := f.Processes.Start(ctx, f.Good)
+		must(t, f.Runtime.Build(ctx, f.Good, f.Plan(f.Good, f.Source), f.Settings), "Build")
+		_, err := f.Runtime.Start(ctx, f.Good)
 		must(t, err, "Start")
-		t.Cleanup(func() { _ = f.Processes.Stop(context.Background(), f.Good) })
-		changes, err := f.Processes.States(ctx)
+		t.Cleanup(func() { _ = f.Runtime.Stop(context.Background(), f.Good) })
+		changes, err := f.Runtime.States(ctx)
 		must(t, err, "States")
 
 		// 動いているコンポーネントのビルドが失敗しても、前のビルドのプロセスが running のまま動き続ける。
 		before := time.Now()
-		if err := f.Builds.Build(ctx, f.Good, f.Plan(f.Good, f.BrokenSource), domain.Settings{}); err == nil {
+		if err := f.Runtime.Build(ctx, f.Good, f.Plan(f.Good, f.BrokenSource), domain.Settings{}); err == nil {
 			t.Fatal("Build from the broken source succeeded")
 		}
-		expectState(t, f.Processes, f.Good, domain.StateRunning)
-		failed := expectBuild(t, f.Builds, f.Good, domain.BuildFailed, false)
+		expectState(t, f.Runtime, f.Good, domain.StateRunning)
+		failed := expectBuild(t, f.Runtime, f.Good, domain.BuildFailed, false)
 		if failed.Reason == "" || failed.Time.IsZero() {
 			t.Errorf("failed build %+v has no reason or time", failed)
 		}
-		expectLoaded(t, f.Processes, f.Good, f.Settings)
+		expectLoaded(t, f.Runtime, f.Good, f.Settings)
 		expectChange(t, changes, f.Good, func(c domain.StateChange) bool {
 			if c.State != domain.StateRunning {
 				t.Errorf("process state changed to %q during the failed build", c.State)
 			}
 			return c.Build.Phase == domain.BuildFailed
 		}, "build failed while running")
-		expectBuildLogSince(t, f.Logs, f.Good, before)
+		expectBuildLogSince(t, f.Runtime, f.Good, before)
 
 		// Restart は、前に成功したビルドと、そのときの設定値で起動する。
-		_, err = f.Processes.Restart(ctx, f.Good)
+		_, err = f.Runtime.Restart(ctx, f.Good)
 		must(t, err, "Restart after the failed build")
 		// initializing を流す前に StartedAfter を立てるので、全体図は失敗から initializing、running と変わる。
 		expectChange(t, changes, f.Good, func(c domain.StateChange) bool {
@@ -224,34 +221,34 @@ func RunBuildRunner(t *testing.T, newFixture func(t *testing.T) ComponentRuntime
 			}
 			return true
 		}, "initializing after the failed build")
-		expectState(t, f.Processes, f.Good, domain.StateRunning)
-		expectLoaded(t, f.Processes, f.Good, f.Settings)
-		expectBuild(t, f.Builds, f.Good, domain.BuildFailed, true)
+		expectState(t, f.Runtime, f.Good, domain.StateRunning)
+		expectLoaded(t, f.Runtime, f.Good, f.Settings)
+		expectBuild(t, f.Runtime, f.Good, domain.BuildFailed, true)
 
 		// 止まっているときのビルドの失敗は failed になり、Start は前に成功したビルドで起動する。
-		must(t, f.Processes.Stop(ctx, f.Good), "Stop")
-		if err := f.Builds.Build(ctx, f.Good, f.Plan(f.Good, f.BrokenSource), domain.Settings{}); err == nil {
+		must(t, f.Runtime.Stop(ctx, f.Good), "Stop")
+		if err := f.Runtime.Build(ctx, f.Good, f.Plan(f.Good, f.BrokenSource), domain.Settings{}); err == nil {
 			t.Fatal("Build from the broken source succeeded")
 		}
-		expectState(t, f.Processes, f.Good, domain.StateFailed)
-		_, err = f.Processes.Start(ctx, f.Good)
+		expectState(t, f.Runtime, f.Good, domain.StateFailed)
+		_, err = f.Runtime.Start(ctx, f.Good)
 		must(t, err, "Start after the failed build")
-		expectState(t, f.Processes, f.Good, domain.StateRunning)
-		expectLoaded(t, f.Processes, f.Good, f.Settings)
+		expectState(t, f.Runtime, f.Good, domain.StateRunning)
+		expectLoaded(t, f.Runtime, f.Good, f.Settings)
 	})
 
 	t.Run("BuildFailure", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
 		before := time.Now()
-		if err := f.Builds.Build(ctx, f.Broken, f.Plan(f.Broken, f.Source), domain.Settings{}); err == nil {
+		if err := f.Runtime.Build(ctx, f.Broken, f.Plan(f.Broken, f.Source), domain.Settings{}); err == nil {
 			t.Fatal("Build of the broken component succeeded")
 		}
-		expectState(t, f.Processes, f.Broken, domain.StateFailed)
-		expectBuild(t, f.Builds, f.Broken, domain.BuildFailed, false)
-		expectBuildLogSince(t, f.Logs, f.Broken, before)
+		expectState(t, f.Runtime, f.Broken, domain.StateFailed)
+		expectBuild(t, f.Runtime, f.Broken, domain.BuildFailed, false)
+		expectBuildLogSince(t, f.Runtime, f.Broken, before)
 		// 成功したビルドが一度もなければ、起動できない。
-		_, err := f.Processes.Start(ctx, f.Broken)
+		_, err := f.Runtime.Start(ctx, f.Broken)
 		expectErrorIs(t, err, domain.ErrNotReady, "Start without a successful build")
 	})
 }
@@ -261,9 +258,9 @@ func RunProcessSupervisor(t *testing.T, newFixture func(t *testing.T) ComponentR
 	t.Run("StartBeforeBuild", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
-		_, err := f.Processes.Start(ctx, f.Good)
+		_, err := f.Runtime.Start(ctx, f.Good)
 		expectErrorIs(t, err, domain.ErrNotReady, "Start before Build")
-		_, err = f.Processes.Restart(ctx, f.Good)
+		_, err = f.Runtime.Restart(ctx, f.Good)
 		expectErrorIs(t, err, domain.ErrNotReady, "Restart before Build")
 	})
 
@@ -271,12 +268,12 @@ func RunProcessSupervisor(t *testing.T, newFixture func(t *testing.T) ComponentR
 		f := newFixture(t)
 		ctx := testContext(t)
 		// 最初はデフォルトの設定でビルドして起動する。
-		must(t, f.Builds.Build(ctx, f.Good, f.Plan(f.Good, f.Source), domain.Settings{}), "Build")
-		states, err := f.Processes.States(ctx)
+		must(t, f.Runtime.Build(ctx, f.Good, f.Plan(f.Good, f.Source), domain.Settings{}), "Build")
+		states, err := f.Runtime.States(ctx)
 		must(t, err, "States")
-		p, err := f.Processes.Start(ctx, f.Good)
+		p, err := f.Runtime.Start(ctx, f.Good)
 		must(t, err, "Start")
-		t.Cleanup(func() { _ = f.Processes.Stop(context.Background(), f.Good) })
+		t.Cleanup(func() { _ = f.Runtime.Stop(context.Background(), f.Good) })
 		if p.Component != f.Good || p.PID <= 0 {
 			t.Errorf("Start returned %+v", p)
 		}
@@ -284,24 +281,24 @@ func RunProcessSupervisor(t *testing.T, newFixture func(t *testing.T) ComponentR
 		if want := f.Plan(f.Good, f.Source).Binary; p.BinaryPath != want {
 			t.Errorf("Start ran %q, want the binary of the build plan %q", p.BinaryPath, want)
 		}
-		expectState(t, f.Processes, f.Good, domain.StateRunning)
+		expectState(t, f.Runtime, f.Good, domain.StateRunning)
 		expectStates(t, states, f.Good, domain.StateInitializing, domain.StateRunning)
 
 		// Good を f.Settings でビルドし直して再起動するあいだ、Other は動き続ける。
-		must(t, f.Builds.Build(ctx, f.Other, f.Plan(f.Other, f.Source), domain.Settings{}), "Build other")
-		_, err = f.Processes.Start(ctx, f.Other)
+		must(t, f.Runtime.Build(ctx, f.Other, f.Plan(f.Other, f.Source), domain.Settings{}), "Build other")
+		_, err = f.Runtime.Start(ctx, f.Other)
 		must(t, err, "Start other")
-		t.Cleanup(func() { _ = f.Processes.Stop(context.Background(), f.Other) })
-		must(t, f.Builds.Build(ctx, f.Good, f.Plan(f.Good, f.Source), f.Settings), "rebuild")
-		during, err := f.Processes.States(ctx)
+		t.Cleanup(func() { _ = f.Runtime.Stop(context.Background(), f.Other) })
+		must(t, f.Runtime.Build(ctx, f.Good, f.Plan(f.Good, f.Source), f.Settings), "rebuild")
+		during, err := f.Runtime.States(ctx)
 		must(t, err, "States during restart")
-		p2, err := f.Processes.Restart(ctx, f.Good)
+		p2, err := f.Runtime.Restart(ctx, f.Good)
 		must(t, err, "Restart")
 		if p2.Component != f.Good || p2.PID <= 0 {
 			t.Errorf("Restart returned %+v", p2)
 		}
-		expectState(t, f.Processes, f.Good, domain.StateRunning)
-		expectState(t, f.Processes, f.Other, domain.StateRunning)
+		expectState(t, f.Runtime, f.Good, domain.StateRunning)
+		expectState(t, f.Runtime, f.Other, domain.StateRunning)
 
 		// Restart は、前のプロセスを止めてから起動し直す。
 		var states2 []domain.ComponentState
@@ -325,10 +322,10 @@ func RunProcessSupervisor(t *testing.T, newFixture func(t *testing.T) ComponentR
 		}
 
 		// 再起動したプロセスは、ビルドし直したときの設定値を読み込んでいる。
-		expectLoaded(t, f.Processes, f.Good, f.Settings)
+		expectLoaded(t, f.Runtime, f.Good, f.Settings)
 
-		must(t, f.Processes.Stop(ctx, f.Good), "Stop")
-		expectState(t, f.Processes, f.Good, domain.StateStopped)
+		must(t, f.Runtime.Stop(ctx, f.Good), "Stop")
+		expectState(t, f.Runtime, f.Good, domain.StateStopped)
 		// 状態の変化は順に届くので、Good が止まるまでに Other の変化が届いていなければ、
 		// Other は再起動と停止のあいだ止まっていない。
 		for {
@@ -341,9 +338,9 @@ func RunProcessSupervisor(t *testing.T, newFixture func(t *testing.T) ComponentR
 			}
 		}
 		expectStates(t, states, f.Good, domain.StateShuttingDown, domain.StateStopped)
-		_, err = f.Processes.LoadedSettings(ctx, f.Good)
+		_, err = f.Runtime.LoadedSettings(ctx, f.Good)
 		expectErrorIs(t, err, domain.ErrNotReady, "LoadedSettings after Stop")
-		must(t, f.Processes.Stop(ctx, f.Good), "second Stop")
+		must(t, f.Runtime.Stop(ctx, f.Good), "second Stop")
 	})
 }
 
@@ -352,12 +349,12 @@ func RunLogSource(t *testing.T, newFixture func(t *testing.T) ComponentRuntimeFi
 	t.Run("RunLog", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
-		must(t, f.Builds.Build(ctx, f.Good, f.Plan(f.Good, f.Source), domain.Settings{}), "Build")
-		_, err := f.Processes.Start(ctx, f.Good)
+		must(t, f.Runtime.Build(ctx, f.Good, f.Plan(f.Good, f.Source), domain.Settings{}), "Build")
+		_, err := f.Runtime.Start(ctx, f.Good)
 		must(t, err, "Start")
-		t.Cleanup(func() { _ = f.Processes.Stop(context.Background(), f.Good) })
+		t.Cleanup(func() { _ = f.Runtime.Stop(context.Background(), f.Good) })
 
-		logs, err := f.Logs.Logs(ctx, f.Good, domain.LogRun)
+		logs, err := f.Runtime.Logs(ctx, f.Good, domain.LogRun)
 		must(t, err, "Logs")
 		line := receive(t, logs, WaitTimeout, "run log line")
 		if line.Component != f.Good || line.Kind != domain.LogRun {
@@ -368,7 +365,7 @@ func RunLogSource(t *testing.T, newFixture func(t *testing.T) ComponentRuntimeFi
 	t.Run("ClosesWhenContextEnds", func(t *testing.T) {
 		f := newFixture(t)
 		ctx, cancel := context.WithCancel(testContext(t))
-		logs, err := f.Logs.Logs(ctx, f.Good, domain.LogBuild)
+		logs, err := f.Runtime.Logs(ctx, f.Good, domain.LogBuild)
 		must(t, err, "Logs")
 		cancel()
 		expectClosed(t, logs, "Logs after the context ended")
@@ -379,28 +376,28 @@ func RunLogSource(t *testing.T, newFixture func(t *testing.T) ComponentRuntimeFi
 func RunDataResetter(t *testing.T, newFixture func(t *testing.T) ComponentRuntimeFixture) {
 	t.Run("UnknownComponent", func(t *testing.T) {
 		f := newFixture(t)
-		err := f.Data.ResetData(testContext(t), f.Missing)
+		err := f.Runtime.ResetData(testContext(t), f.Missing)
 		expectErrorIs(t, err, domain.ErrNotFound, "ResetData of an unknown component")
 	})
 
 	t.Run("ResetData", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
-		must(t, f.Builds.Build(ctx, f.Good, f.Plan(f.Good, f.Source), f.Settings), "Build")
-		_, err := f.Processes.Start(ctx, f.Good)
+		must(t, f.Runtime.Build(ctx, f.Good, f.Plan(f.Good, f.Source), f.Settings), "Build")
+		_, err := f.Runtime.Start(ctx, f.Good)
 		must(t, err, "Start")
-		t.Cleanup(func() { _ = f.Processes.Stop(context.Background(), f.Good) })
+		t.Cleanup(func() { _ = f.Runtime.Stop(context.Background(), f.Good) })
 
-		err = f.Data.ResetData(ctx, f.Good)
+		err = f.Runtime.ResetData(ctx, f.Good)
 		expectErrorIs(t, err, domain.ErrNotReady, "ResetData while running")
-		expectState(t, f.Processes, f.Good, domain.StateRunning)
+		expectState(t, f.Runtime, f.Good, domain.StateRunning)
 
-		must(t, f.Processes.Stop(ctx, f.Good), "Stop")
-		must(t, f.Data.ResetData(ctx, f.Good), "ResetData after Stop")
+		must(t, f.Runtime.Stop(ctx, f.Good), "Stop")
+		must(t, f.Runtime.ResetData(ctx, f.Good), "ResetData after Stop")
 		// データを消しても、ビルドし直さずに起動できる。
-		_, err = f.Processes.Start(ctx, f.Good)
+		_, err = f.Runtime.Start(ctx, f.Good)
 		must(t, err, "Start after ResetData")
-		expectState(t, f.Processes, f.Good, domain.StateRunning)
+		expectState(t, f.Runtime, f.Good, domain.StateRunning)
 	})
 }
 

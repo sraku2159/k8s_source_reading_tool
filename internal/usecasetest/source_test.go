@@ -252,7 +252,7 @@ func TestRebuildBuildsLocalEtcdEdits(t *testing.T) {
 	if n := h.observed.buildCount(kcm); n != 1 {
 		t.Errorf("%q was built %d times, want once", kcm, n)
 	}
-	built, _ := h.supervisor.BuiltFrom(etcd)
+	built, _ := h.runtime.BuiltFrom(etcd)
 	if built.Dir != h.etcdWorkTree || !built.Resolved.Dirty {
 		t.Errorf("etcd was built from %+v, want the dirty working tree %q", built, h.etcdWorkTree)
 	}
