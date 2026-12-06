@@ -1,9 +1,9 @@
 {
   "index": "/Users/sotanakano/src/kaidoku/index/v1.37.0-skip-tests.scip",
   "indexMB": 471,
-  "loadMs": 1644,
-  "heapInuseAfterGCMB": 339,
-  "maxrssMB": 566,
+  "loadMs": 1707,
+  "heapInuseAfterGCMB": 337,
+  "maxrssMB": 557,
   "stats": {
     "Documents": 13242,
     "Symbols": 300613,
@@ -16,7 +16,7 @@
       "name": "impl-TypedRateLimitingInterface",
       "kind": "implementation",
       "symbol": "scip-go gomod k8s.io/client-go v1.37.0 `k8s.io/client-go/util/workqueue`/TypedRateLimitingInterface#",
-      "firstMs": 0.001,
+      "firstMs": 0.002,
       "restMedianMs": 0,
       "restMaxMs": 0,
       "answers": null,
@@ -39,7 +39,7 @@
       "name": "definition-AddRateLimited",
       "kind": "definition",
       "symbol": "scip-go gomod k8s.io/client-go v1.37.0 `k8s.io/client-go/util/workqueue`/TypedRateLimitingInterface#AddRateLimited.",
-      "firstMs": 0.005,
+      "firstMs": 0.006,
       "restMedianMs": 0,
       "restMaxMs": 0,
       "answers": [
@@ -95,6 +95,23 @@
       }
     },
     {
+      "name": "references-syncHandler-field",
+      "kind": "references",
+      "symbol": "scip-go gomod k8s.io/kubernetes v1.37.0 `k8s.io/kubernetes/pkg/controller/deployment`/DeploymentController#syncHandler.",
+      "firstMs": 0,
+      "restMedianMs": 0,
+      "restMaxMs": 0,
+      "answers": [
+        "pkg/controller/deployment/deployment_controller.go:152",
+        "pkg/controller/deployment/deployment_controller.go:493"
+      ],
+      "check": {
+        "got": 2,
+        "found": 2,
+        "want": 2
+      }
+    },
+    {
       "name": "references-syncDeployment",
       "kind": "references",
       "symbol": "scip-go gomod k8s.io/kubernetes v1.37.0 `k8s.io/kubernetes/pkg/controller/deployment`/DeploymentController#syncDeployment().",
@@ -117,7 +134,7 @@
       "name": "impl-storage.Interface",
       "kind": "implementation",
       "symbol": "scip-go gomod k8s.io/apiserver v1.37.0 `k8s.io/apiserver/pkg/storage`/Interface#",
-      "firstMs": 0.005,
+      "firstMs": 0.008,
       "restMedianMs": 0,
       "restMaxMs": 0,
       "answers": [
@@ -144,7 +161,7 @@
       "name": "impl-FilterPlugin",
       "kind": "implementation",
       "symbol": "scip-go gomod k8s.io/kube-scheduler v1.37.0 `k8s.io/kube-scheduler/framework`/FilterPlugin#",
-      "firstMs": 0.012,
+      "firstMs": 0.013,
       "restMedianMs": 0.001,
       "restMaxMs": 0.001,
       "answers": [

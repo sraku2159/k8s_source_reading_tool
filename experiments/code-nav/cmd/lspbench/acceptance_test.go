@@ -40,6 +40,18 @@ func TestGoplsAnswersAcceptanceQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defs, err := query.Load(queries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]query.Query{}
+	for _, d := range defs {
+		byName[d.Name] = d
+	}
+	answers := map[string][]string{}
+	for _, q := range res.Queries {
+		answers[q.Name] = q.Answers
+	}
 	for _, q := range res.Queries {
 		if q.Error != "" {
 			t.Errorf("%s: %s", q.Name, q.Error)
@@ -52,13 +64,15 @@ func TestGoplsAnswersAcceptanceQueries(t *testing.T) {
 				t.Errorf("%s: missing %v", q.Name, q.Check.Missing)
 			}
 		case query.KindIncomingCalls:
-			// 呼び出し元の一覧が表示できる。syncHandler を経由した processNextWorkItem は
-			// gopls では出ない（0006 の記録）ので、出ないものはログに残すだけにする。
-			if q.Check.Found == 0 {
-				t.Errorf("%s: no expected caller found, got %v", q.Name, q.Answers)
+			// 呼び出し元の一覧から、期待する呼び出し元にたどり着ける。syncHandler を経由した
+			// processNextWorkItem は gopls の incomingCalls には出ないので、答えに出る代入の行（via）から
+			// syncHandler の References（followUp）をたどって着けることを確かめる（0006 の記録）。
+			ok, why := query.Reachable(byName[q.Name], q.Answers, answers)
+			if !ok {
+				t.Errorf("%s: %s", q.Name, why)
 			}
 			if len(q.Check.Missing) > 0 {
-				t.Logf("%s: not found (known gap of gopls, see 0006): %v", q.Name, q.Check.Missing)
+				t.Logf("%s: %v is reached through %v and %s", q.Name, q.Check.Missing, byName[q.Name].Via, byName[q.Name].FollowUp)
 			}
 		}
 	}

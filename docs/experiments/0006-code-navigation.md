@@ -168,45 +168,51 @@ gopls implementation staging/src/k8s.io/kube-scheduler/framework/interface.go:54
 
 - 手順の「LSP のクライアント」は Go で書いた（[experiments/code-nav/cmd/lspbench](../../experiments/code-nav/cmd/lspbench/main.go)）。gopls を `gopls serve` で起動して stdio でつなぎ、設定には `build.env` の `GOOS=linux`、`build.buildFlags` の `-tags=selinux,notest`、`verboseWorkDoneProgress: true` を渡した。
 - 読み込みの終わりは、`$/progress` の「Setting up workspace」の終わり（`go list` でワークスペースを読み終えたところ）とした。gopls はそのあとワークスペースの全パッケージを型検査して診断を出し、その終わりを「diagnosing initial workspace load」の `$/progress` で知らせる（[gopls の general.go](https://github.com/golang/tools/blob/gopls/v0.24.0/gopls/internal/server/general.go#L413)）。この終わりも記録した。
-- 問い合わせは [試すときに使う問い合わせ](#試すときに使う問い合わせ)の5つを7つに分けて投げた。AddRateLimited は「定義へのジャンプ」と「interface のメソッドから実装への移動」に、syncDeployment は「incomingCalls」と「References」に分けた。問い合わせと期待する答えは [queries.json](../../experiments/code-nav/queries.json) に置いた。各問い合わせの前に `textDocument/didOpen` でファイルを開き、5回ずつ送った。
-- メモリは、gopls のプロセスの RSS を `ps` で 0.5秒ごとに読み、終了時の rusage の最大 RSS（maxrss）も取った。キャッシュの大きさは `du` で測った。
-- 次の7つの条件で測った（[run-all.sh](../../experiments/code-nav/run-all.sh)）。キャッシュなし（2回）、キャッシュあり、キャッシュありで診断の終わりを待たずに問い合わせる、`directoryFilters` で `test` を外してキャッシュなし、v1.36.0 で作ったキャッシュのまま v1.37.0 を開く、v1.36.0 と v1.37.0 の作業ツリーで gopls を2つ同時に動かす。
+- 問い合わせは [試すときに使う問い合わせ](#試すときに使う問い合わせ)の5つを8つに分けて投げた。AddRateLimited は「定義へのジャンプ」と「interface のメソッドから実装への移動」に、syncDeployment は「incomingCalls」と「References」に分けた。さらに、incomingCalls に出ない processNextWorkItem に読む人がたどり着けるかを確かめるため、`syncHandler` のフィールド（[76行目](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/deployment/deployment_controller.go?plain=1#L76)、`deployment_controller.go:76:2`）の References を足した。問い合わせと期待する答えは [queries.json](../../experiments/code-nav/queries.json) に置いた。各問い合わせの前に `textDocument/didOpen` でファイルを開き、5回ずつ送った。
+- メモリは、gopls のプロセスの RSS を `ps` で 0.5秒ごとに読み、終了時の rusage の最大 RSS（maxrss）も取った。どちらも gopls のプロセスだけの値で、gopls が読み込みのために起動する `go list` の子のプロセスのメモリは入っていない。キャッシュの大きさは `du` で測った。
+- 次の条件で測った（[run-all.sh](../../experiments/code-nav/run-all.sh)）。キャッシュなし（2回）、キャッシュあり、キャッシュありで診断の終わりを待たずに問い合わせる、`directoryFilters` で `test` を外してキャッシュなし、v1.36.0 で作ったキャッシュのまま v1.37.0 を開く、v1.36.0 と v1.37.0 の作業ツリーで gopls を2つ同時に動かす。あとから、ロードアベレージが 2〜5 に下がった時間に、キャッシュありの v1.36.0 と v1.37.0、診断を待たない v1.36.0 をもう1回ずつ測った（syncHandler の問い合わせはこの回から入っている）。
 - v1.37.0 の問い合わせは、v1.36.0 の問い合わせと期待する答えの行を、同じ文字列の行に置き換えて作った（[remapq](../../experiments/code-nav/cmd/remapq/main.go)）。syncDeployment は 589行目から574行目に、kube-aggregator のテストの型は 1082行目から1006行目に動いていた。
 
 ### gopls の結果
 
-7つの問い合わせの答えを、期待する答えと比べた。v1.36.0 と v1.37.0 で同じ結果だった。
+8つの問い合わせの答えを、期待する答えと比べた。期待する答えのうち出たものは、v1.36.0 と v1.37.0 で同じだった。答えの数は v1.37.0 で増えた（TypedRateLimitingInterface の実装が 11 から 12、AddRateLimited の実装が 9 から 10、FilterPlugin の実装が 45 から 56）。次の表の答えの数は v1.36.0 の値である。
 
-| 問い合わせ | 期待する答えのうち出たもの | 答えの数 | 結果 |
+| 問い合わせ | 期待する答えのうち出たもの | 答えの数（v1.36.0） | 結果 |
 | --- | --- | --- | --- |
 | TypedRateLimitingInterface の実装 | 7/7 | 11 | 満たす。余分な4つ（cronjob のテストの fakeQueue、devicetainteviction の Mock、cloud-provider のテストの spyWorkQueue、同じパッケージの `RateLimitingInterface`）は、どれも本当に満たす型で、grep で作った期待する答えから漏れていたもの |
 | AddRateLimited の定義へのジャンプ | 1/1 | 1 | 満たす。本体から staging の interface のメソッドへ移れた |
 | AddRateLimited の実装への移動 | 1/1 | 9 | 満たす。rateLimitingType の AddRateLimited と、上の実装の型の AddRateLimited が出た |
 | syncDeployment の incomingCalls | 1/2 | 2 | テストの228行目と、NewDeploymentController の152行目（`dc.syncHandler = dc.syncDeployment`）が出た。processNextWorkItem の508行目は出ない |
 | syncDeployment の References | 2/2 | 2 | 満たす。152行目の代入とテストの228行目 |
+| syncHandler のフィールドの References | 2/2 | 2 | 満たす。152行目の代入と、processNextWorkItem の中の508行目 `dc.syncHandler(ctx, key)`（v1.37.0 では493行目） |
 | storage.Interface の実装 | 2/2 | 16 | 満たす。別のパッケージの unexported の etcd3 の store も出た。残りの14個はテストの偽の実装と、etcd3 の corruptObjectDeleter などの本当の実装 |
 | FilterPlugin の実装 | 15/15 | 45 | 満たす。残りの30個はテストと `pkg/scheduler/testing` の偽の実装。`test` を外すと38個 |
 
-- incomingCalls は、gopls v0.24.0 では参照（References）を囲む関数ごとにまとめたものである（[call_hierarchy.go の64〜72行目](https://github.com/golang/tools/blob/gopls/v0.24.0/gopls/internal/golang/call_hierarchy.go#L64-L72)）。このため、下調べで「テストの呼び出しだけ」と見込んだのと違い、関数を値として代入している152行目も呼び出し元として出た。読む人は152行目から `syncHandler` フィールドの References をたどれば、508行目の `dc.syncHandler(ctx, key)` に着く。processNextWorkItem を1回で出すことはできない。
+- incomingCalls は、gopls v0.24.0 では参照（References）を囲む関数ごとにまとめたものである（[call_hierarchy.go の64〜72行目](https://github.com/golang/tools/blob/gopls/v0.24.0/gopls/internal/golang/call_hierarchy.go#L64-L72)）。このため、下調べで「テストの呼び出しだけ」と見込んだのと違い、関数を値として代入している152行目も呼び出し元として出た。152行目の代入の左辺の `syncHandler` フィールドの References を問い合わせると、508行目の `dc.syncHandler(ctx, key)` が出た（v1.36.0 と v1.37.0 の両方で確かめた。[gopls-v1.36.0-warm-2.json](../../experiments/code-nav/results/gopls-v1.36.0-warm-2.json)、[gopls-v1.37.0-warm.json](../../experiments/code-nav/results/gopls-v1.37.0-warm.json)）。読む人は incomingCalls から2回たどれば processNextWorkItem に着く。1回で出すことはできない。
 - 答えの行は LSP の0始まりの行に1を足したもので、期待する答え（grep で確かめた行）とすべて一致した。permalink の行番号の要件を満たす。
-- この突き合わせは、受入条件の「コンポーネントのソースコードを一覧から開く」と「スタックトレースのフレームを選ぶ」の行を確かめるテスト（[acceptance_test.go](../../experiments/code-nav/cmd/lspbench/acceptance_test.go) の `TestGoplsAnswersAcceptanceQueries`）にした。v1.36.0 と v1.37.0 の両方で通った。
+- この突き合わせは、受入条件の「コンポーネントのソースコードを一覧から開く」と「スタックトレースのフレームを選ぶ」の行を確かめるテスト（[acceptance_test.go](../../experiments/code-nav/cmd/lspbench/acceptance_test.go) の `TestGoplsAnswersAcceptanceQueries`）にした。呼び出し元の一覧は、incomingCalls の答えに152行目の代入が出て、そこからの `syncHandler` の References で508行目に着くことまで確かめる。v1.36.0 と v1.37.0 の両方で通った。
 - staging と本体のあいだのジャンプと実装の一覧は、go.work のワークスペースのまま、設定なしで動いた。
 - 試していないこと: 標準ライブラリと `vendor/` へのジャンプ（permalink の変換が要る場面）は、問い合わせに入れていない。
 
 ### gopls の計測した値
 
-時間は ms、メモリは MB。キャッシュは計測を終えたあとの `GOPLSCACHE` の `du`（ファイルの中身の合計は約 122MB で、小さなファイルが多いので `du` は約 2.5倍になる）。「読み込み」は `initialized` から Setting up workspace の終わりまで、「診断」は全体の診断の終わりまで。「1回目」は最初の問い合わせ（TypedRateLimitingInterface の実装）の応答時間。
+時間は ms、メモリは MB（gopls のプロセスだけの値）。「読み込み」は `initialized` から Setting up workspace の終わりまで、「診断」は全体の診断の終わりまで。「1回目」は最初の問い合わせ（TypedRateLimitingInterface の実装）の応答時間。「キャッシュ（前）」は計測を始める前の `GOPLSCACHE` の `du`（各回の `results/<名前>.env.txt` の cache の before）。ロードアベレージは計測を始める前の1分の値。
 
-| 条件 | 読み込み | 診断 | 1回目 | RSS（読み込み時） | RSS（診断後） | 最大 RSS | キャッシュ（du） | ロードアベレージ |
+| 条件 | 読み込み | 診断 | 1回目 | RSS（読み込み時） | RSS（診断後） | 最大 RSS | キャッシュ（前） | ロードアベレージ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| キャッシュなし（1回目） | 17,444 | 29,365 | 2,559 | 367 | 4,125 | 4,283 | 302 | 11.5 |
-| キャッシュなし（2回目） | 14,455 | 25,985 | 2,029 | 424 | 4,178 | 4,217 | 301 | 14.8 |
+| キャッシュなし（1回目） | 17,444 | 29,365 | 2,559 | 367 | 4,125 | 4,283 | 0 | 11.5 |
+| キャッシュなし（2回目） | 14,455 | 25,985 | 2,029 | 424 | 4,178 | 4,217 | 0 | 14.8 |
 | キャッシュあり | 14,905 | 19,986 | 1,344 | 338 | 601 | 926 | 301 | 24.9 |
 | キャッシュあり、診断を待たない | 13,889 | － | 2,859 | 341 | － | 933 | 302 | 23.2 |
-| `test` を外す、キャッシュなし | 13,636 | 21,674 | 1,673 | 353 | 3,859 | 4,179 | 277 | 20.4 |
-| v1.36.0 のキャッシュで v1.37.0 を開く | 16,417 | 26,695 | 1,451 | 359 | 3,886 | 4,367 | 586（v1.36.0 と合わせて） | 21.5 |
+| `test` を外す、キャッシュなし | 13,636 | 21,674 | 1,673 | 353 | 3,859 | 4,179 | 0 | 20.4 |
+| v1.36.0 のキャッシュで v1.37.0 を開く | 16,417 | 26,695 | 1,451 | 359 | 3,886 | 4,367 | 303 | 21.5 |
 | 2つ同時（v1.36.0、キャッシュあり） | 21,806 | 30,339 | 4,654 | 362 | 393 | 709 | 586 | 22.9 |
 | 2つ同時（v1.37.0、キャッシュあり） | 27,795 | 32,977 | 1,712 | 371 | 548 | 859 | 586 | 22.9 |
+| キャッシュあり（v1.36.0、低い負荷） | 15,551 | 20,518 | 1,350 | 372 | 608 | 716 | 595 | 2.4 |
+| キャッシュあり（v1.37.0、低い負荷） | 15,327 | 20,381 | 1,352 | 434 | 660 | 854 | 595 | 3.3 |
+| キャッシュあり、診断を待たない（v1.36.0、低い負荷） | 15,070 | － | 2,036 | 375 | － | 797 | 595 | 4.9 |
+
+計測のあとのキャッシュの `du` は、次の回の「前」の値と、計測のあとで測った値（[gopls-cache-du.txt](../../experiments/code-nav/results/gopls-cache-du.txt)）から分かる。v1.36.0 の1つの参照先で 277〜303MB、v1.36.0 と v1.37.0 の2つで 586MB だった。ファイルの中身の合計（lspbench の `cacheMB`）は1つで約 122MB、2つで約 240MB で、小さなファイルが多いので `du` は約 2.5倍になる。
 
 2回目以降の問い合わせの応答時間（5回のうち2〜5回目の中央値、ms）は、キャッシュの有無によらず次の範囲だった。1回目の問い合わせは、TypedRateLimitingInterface を除いて 50〜240ms。
 
@@ -217,11 +223,16 @@ gopls implementation staging/src/k8s.io/kube-scheduler/framework/interface.go:54
 | incomingCalls | 0.5〜0.6 |
 | 実装の一覧（4つ） | 4〜34 |
 
-- キャッシュがないと、最大 RSS は 4.2〜4.4GB になり、問い合わせのあとも RSS は約 4GB のままだった。キャッシュがあると、最大 RSS は約 0.9GB に収まる。
-- 起動してから最初の実装の一覧が返るまでは、キャッシュありで約 16〜21秒、キャッシュなしで約 28〜32秒かかる。ほとんどは読み込み（`go list` によるワークスペースの読み込み、約 14〜17秒）である。診断の終わりを待たずに問い合わせても、実装の一覧は全パッケージの索引を待つので、早くならなかった。
-- `directoryFilters` で `test` を外しても、時間とメモリはほとんど変わらなかった。
+- キャッシュがないと、最大 RSS は 4.2〜4.4GB になり、問い合わせのあとも RSS は約 4GB のままだった。キャッシュがあると、最大 RSS は 0.7〜0.9GB に収まる。どちらも gopls のプロセスだけの値で、読み込みのときに動く `go list` の分は別にかかる。
+- 起動してから最初の実装の一覧が返るまでの時間は、全体の診断の終わりを待つかどうかで変わった。
+  - 待つと、診断の終わりと1回目の応答の合計になる。キャッシュありで 19,986 + 1,344 ≒ 21.3秒（低い負荷で 20,518 + 1,350 ≒ 21.9秒）、キャッシュなしで約 28〜32秒。
+  - 待たずに読み込みの直後に問い合わせると、1回目の応答は 2.0〜2.9秒に延びるが、最初の答えまでは早くなる。キャッシュありで 13,889 + 2,859 ≒ 16.7秒（低い負荷で 15,070 + 2,036 ≒ 17.1秒）。
+  - 待たない回では、「diagnosing initial workspace load」が読み込みの終わりの 53〜62ms あとに終わっていた（[gopls-v1.36.0-warm-nowait-2.json](../../experiments/code-nav/results/gopls-v1.36.0-warm-nowait-2.json) の progress）。`didOpen` でファイルを開いたことで新しい状態になり、全体の診断が打ち切られたように見える（推測）。
+  - どちらでも、残りの大部分は読み込み（`go list` によるワークスペースの読み込み、約 14〜17秒）である。読み込みの時間は、ロードアベレージが 2〜5 の回でも 15秒前後で、負荷による差は小さかった。
+- `directoryFilters` で `test` を外した回は、キャッシュなしの2回（診断の終わりまで 26.0〜29.4秒）より短い 21.7秒で終わった。最大 RSS はほとんど変わらなかった。各条件1回ずつで、負荷のばらつきもあるので、`test` を外した効果があるかはこの値からは判断できない。
 - v1.36.0 で作ったキャッシュは v1.37.0 にほとんど効かなかった。v1.37.0 を開いたときの時間とメモリはキャッシュなしと同じで、キャッシュは約 2倍に増えた。下位のパッケージ（apimachinery など）が変わると、それに依存するパッケージのキャッシュのキーがすべて変わるためと考えている（推測）。下調べの「変わっていないパッケージはキャッシュを使い回せる見込み」は、参照先がマイナーバージョンほど離れていると成り立たない。
 - 2つの参照先を同時に開くと、それぞれの最大 RSS は 0.7〜0.9GB で、合計 約 1.6GB だった。読み込みは CPU を取り合って 22〜28秒に延びた。
+- 下調べで「キャッシュの上限の既定値 1GB では2つの参照先分が収まらない見込み。`maxFileCacheBytes` を上げて測る」としていた点は、上げずに済んだ。gopls はキャッシュの上限をファイルの中身の大きさで数える（上限の既定値は [filecache.go の324行目](https://github.com/golang/tools/blob/gopls/v0.24.0/gopls/internal/filecache/filecache.go#L324)、`du` がそれより大きくなりうることは同じファイルの16〜18行目のコメントにある）。2つの参照先でファイルの中身の合計は約 240MB で、1GB の中に収まった。3つ以上の参照先を残すと、上限を超えた分は古いものから消される。
 
 ## SCIP の索引を事前に作る案
 
@@ -284,6 +295,7 @@ scip expt-convert index.scip      # SQLite で引く場合（出力先のフラ�
 | AddRateLimited の実装への移動 | 0/1 | 0/1 |
 | syncDeployment の呼び出し元 | 1/2（gopls の incomingCalls と同じ2つ） | 0/2（152行目の代入だけ） |
 | syncDeployment の References | 2/2 | 1/2（テストの228行目が出ない） |
+| syncHandler のフィールドの References | 2/2 | 2/2 |
 | storage.Interface の実装 | 0/2 | 2/2（答えは6つ） |
 | FilterPlugin の実装 | 0/15 | 15/15（答えは20） |
 
@@ -309,9 +321,9 @@ scip expt-convert index.scip      # SQLite で引く場合（出力先のフラ�
 
 | 索引 | 読み込み（ms） | 読み込み後のヒープ（MB） | 最大 RSS（MB） | ドキュメント | シンボル | 出現 |
 | --- | --- | --- | --- | --- | --- | --- |
-| v1.36.0、テストを含む | 2,241 | 442 | 739 | 15,733 | 318,623 | 4,164,735 |
-| v1.36.0、テストを外す | 1,564 | 320 | 518 | 12,759 | 286,179 | 2,660,629 |
-| v1.37.0、テストを外す | 1,644 | 339 | 566 | 13,242 | 300,613 | 2,808,894 |
+| v1.36.0、テストを含む | 2,268 | 441 | 735 | 15,733 | 318,623 | 4,164,735 |
+| v1.36.0、テストを外す | 1,598 | 320 | 520 | 12,759 | 286,179 | 2,660,629 |
+| v1.37.0、テストを外す | 1,707 | 337 | 557 | 13,242 | 300,613 | 2,808,894 |
 
 問い合わせの応答時間は、どれも 0.02ms 以下だった（ハッシュ表を引くだけなので）。
 
@@ -427,13 +439,13 @@ syncDeployment の呼び出し元（kube-controller-manager）。
 | --- | --- | --- | --- |
 | 定義へのジャンプ | 満たす | 満たす | 対象の外 |
 | interface の実装の一覧 | 満たす。generic、別のモジュール、unexported、テストの型も出る | 満たさない。generic な interface の実装が出ない。テストを含めるとパッケージをまたぐ実装も出ない | 対象の外 |
-| 呼び出し元の一覧 | 静的な呼び出しと、関数を値として渡している箇所が出る。syncHandler を経由した processNextWorkItem は出ない | gopls と同じ範囲。テストを外すとテストからの呼び出しが落ちる | syncHandler を経由した processNextWorkItem が出る。scheduler のプラグインの呼び出しを取りこぼす |
+| 呼び出し元の一覧 | 静的な呼び出しと、関数を値として渡している箇所が出る。syncHandler を経由した processNextWorkItem は出ないが、代入の行から syncHandler の References をたどると着く（両方の参照先で確かめた） | gopls と同じ範囲。テストを外すとテストからの呼び出しが落ちる | syncHandler を経由した processNextWorkItem が出る。scheduler のプラグインの呼び出しを取りこぼす |
 | staging と本体の行き来 | go.work のまま動く | `work` を渡せば動く | main パッケージから届く範囲で動く |
 | 参照先の切り替え | 作業ツリーごとに gopls を動かす。行は参照先のソースと一致する | 参照先ごとに索引を作る | 参照先とコンポーネントごとに作る |
-| 最初の答えまで | キャッシュなし 約 28〜32秒、あり 約 16〜21秒 | 索引を作るのに 18〜27秒（負荷が高いと 80〜142秒）、読み込みに 1.6〜2.2秒 | コンポーネントごとに 14〜23秒 |
-| メモリ | 最大 4.2〜4.4GB（キャッシュなし）、0.9GB（あり） | 作るときに最大 RSS 4.5〜5.2GB、読み込んだあと 0.5〜0.7GB | 作るときに 3.5〜4.5GB、読み込んだあと 0.15〜0.25GB |
+| 最初の答えまで | キャッシュなし 約 28〜32秒、あり 約 17秒（診断を待たない）〜22秒（待つ） | 索引を作るのに 18〜27秒（負荷が高いと 80〜142秒）、読み込みに 1.6〜2.2秒 | コンポーネントごとに 14〜23秒 |
+| メモリ（gopls のプロセスだけ） | 最大 4.2〜4.4GB（キャッシュなし）、0.7〜0.9GB（あり） | 作るときに最大 RSS 4.5〜5.2GB、読み込んだあと 0.5〜0.7GB | 作るときに 3.5〜4.5GB、読み込んだあと 0.15〜0.25GB |
 | 2回目以降の応答 | 0.1〜34ms | 0.02ms 以下 | 0.001ms 以下 |
-| ディスク | キャッシュ 約 300MB（参照先ごと） | 索引 445〜629MB（参照先ごと） | 104〜167MB（参照先、コンポーネントごと） |
+| ディスク | キャッシュ 約 280〜300MB（参照先ごと、`du`） | 索引 445〜629MB（参照先ごと） | 104〜167MB（参照先、コンポーネントごと） |
 | kaidoku-dev 側で書くもの | LSP のクライアント（JSON-RPC の枠、進み具合の通知、設定の要求への答え）。実験では接続の部分が約 190行、問い合わせと計測を含めて約 660行 | 索引を作る処理、索引の読み込みと問い合わせ、位置からシンボルを引く処理。実験では索引の部分が約 240行。generic の実装を出すには scip-go を直す必要がある | SSA の関数名と位置の対応づけ、事前の計算の管理 |
 | ツールの保守 | Go の公式。Go の版に合わせて上げ続ける | scip-code の v0.2.x。generic とテストの変種の問題がある | x/tools の公式。VTA のパッケージは試験的な段階 |
 
@@ -441,13 +453,13 @@ syncDeployment の呼び出し元（kube-controller-manager）。
 
 gopls をそのまま使う案を選ぶ。
 
-- 要件の4点のうち、定義へのジャンプ、実装の一覧、staging と本体の行き来、参照先の切り替えを満たし、呼び出し元の一覧も表示できる。7つの問い合わせの答えは、期待する答えをすべて含み（processNextWorkItem を除く）、余分に出たものもすべて本当の実装だった。行は参照先のソースと一致した。
+- 要件の4点のうち、定義へのジャンプ、実装の一覧、staging と本体の行き来、参照先の切り替えを満たし、呼び出し元の一覧も表示できる。8つの問い合わせの答えは、期待する答えをすべて含み（incomingCalls の processNextWorkItem を除く）、余分に出たものもすべて本当の実装だった。行は参照先のソースと一致した。
 - SCIP は、generic な interface の実装が出ないので要件を満たさない。workqueue の interface は controller のほとんどが使う。応答と読み込みの速さは gopls より優れているが、索引を作るときのメモリは gopls と同じ程度で、kaidoku-dev 側で書くものが多い。
-- 呼び出し元の一覧は、gopls の incomingCalls をそのまま出す。gopls v0.24.0 の incomingCalls は関数を値として渡している箇所（`dc.syncHandler = dc.syncDeployment`）も出すので、読む人はそこから `syncHandler` の References をたどって processNextWorkItem に着ける。callgraph の vta は、syncHandler の形では正しい1件を返したが、scheduler のプラグインの呼び出しを取りこぼし、参照先とコンポーネントごとの事前の計算（14〜23秒、3.5〜4.5GB）が要るので、今は足さない。2回たどる手間が読む人の妨げになると分かったら、vta の結果を「動的な呼び出しの候補」として incomingCalls の横に足す。
+- 呼び出し元の一覧は、gopls の incomingCalls をそのまま出す。gopls v0.24.0 の incomingCalls は関数を値として渡している箇所（`dc.syncHandler = dc.syncDeployment`）も出すので、読む人はそこから `syncHandler` の References をたどって processNextWorkItem に着ける（`deployment_controller.go:76:2` の References で 152行目と508行目が出ることを、v1.36.0 と v1.37.0 で確かめ、受入テストにも入れた）。callgraph の vta は、syncHandler の形では正しい1件を返したが、scheduler のプラグインの呼び出しを取りこぼし、参照先とコンポーネントごとの事前の計算（14〜23秒、3.5〜4.5GB）が要るので、今は足さない。2回たどる手間が読む人の妨げになると分かったら、vta の結果を「動的な呼び出しの候補」として incomingCalls の横に足す。
 - 参照先の切り替えは、参照先ごとに `git worktree` で作業ツリーを分け、gopls を参照先ごとに1つ動かす。v1.36.0 で作ったキャッシュは v1.37.0 にほとんど効かなかったので、checkout し直して起動し直す方式に利点はない。2つの参照先を同時に開くと、キャッシュがあれば合計 約 1.6GB で動く。キャッシュ（`GOPLSCACHE`）はマシン全体で共有する。
 - 実装で気をつけること。
-  - 参照先を初めて開くときは、gopls の最大 RSS が 4.2〜4.4GB になり、そのあとも約 4GB のままになる。キャッシュがあれば 0.9GB で済むので、参照先を取得したとき（`Environment` がソースコードを取得したとき）に一度 gopls を動かしてキャッシュを作り、止めてから使う形にすると、使うときのメモリを抑えられる見込み（推測。キャッシュありの値から見積もった）。
-  - 起動してから最初の実装の一覧が返るまでに 16〜32秒かかる。UI では読み込み中であることを表示する。読み込みの終わりは `verboseWorkDoneProgress` を有効にした `$/progress` で分かる。
+  - 参照先を初めて開くときは、gopls の最大 RSS が 4.2〜4.4GB になり、そのあとも約 4GB のままになる。キャッシュがあれば 0.7〜0.9GB で済むので、参照先を取得したとき（`Environment` がソースコードを取得したとき）に一度 gopls を動かしてキャッシュを作り、止めてから使う形にすると、使うときのメモリを抑えられる見込み（推測。キャッシュありの値から見積もった）。
+  - 問い合わせは、全体の診断の終わりを待たずに、読み込みの終わり（`$/progress` の Setting up workspace の終わり）のあとすぐに受け付ける。待つより最初の答えが約 4〜5秒早い（キャッシュありで約 17秒と約 22秒）。読み込みの終わりまで（約 14〜17秒）は、UI で読み込み中であることを表示する。読み込みのあとの最初の実装の一覧は 2〜3秒かかるので、その間も応答を待っていることを表示する。
   - gopls には `build.env` で `GOOS=linux`、`build.buildFlags` で `-tags=selinux,notest` を渡す。gopls は PATH の go コマンドで読み込むので、参照先が求める Go（v1.36.0 と v1.37.0 は 1.26）を PATH に置き、`GOROOT` もその Go にそろえる。今回、mise が設定した `GOROOT`（1.27.4）が残っていて、go コマンドが 1.26.11 なのに標準ライブラリを 1.27.4 から読み、callgraph が失敗した。この回の値はすべて捨てて測り直した。
   - gopls v0.24.0 はビルドに Go 1.27 以上を求める。gopls のビルドに使う Go と、Kubernetes を読み込む Go は別に用意する。
 - 残っている確認は次のとおり。

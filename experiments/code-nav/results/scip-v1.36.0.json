@@ -1,9 +1,9 @@
 {
   "index": "/Users/sotanakano/src/kaidoku/index/v1.36.0.scip",
   "indexMB": 628,
-  "loadMs": 2241,
-  "heapInuseAfterGCMB": 442,
-  "maxrssMB": 739,
+  "loadMs": 2268,
+  "heapInuseAfterGCMB": 441,
+  "maxrssMB": 735,
   "stats": {
     "Documents": 15733,
     "Symbols": 318623,
@@ -16,7 +16,7 @@
       "name": "impl-TypedRateLimitingInterface",
       "kind": "implementation",
       "symbol": "scip-go gomod k8s.io/client-go v1.36.0 `k8s.io/client-go/util/workqueue`/TypedRateLimitingInterface#",
-      "firstMs": 0.002,
+      "firstMs": 0.001,
       "restMedianMs": 0,
       "restMaxMs": 0,
       "answers": null,
@@ -39,7 +39,7 @@
       "name": "definition-AddRateLimited",
       "kind": "definition",
       "symbol": "scip-go gomod k8s.io/client-go v1.36.0 `k8s.io/client-go/util/workqueue`/TypedRateLimitingInterface#AddRateLimited.",
-      "firstMs": 0.005,
+      "firstMs": 0.006,
       "restMedianMs": 0,
       "restMaxMs": 0,
       "answers": [
@@ -96,6 +96,23 @@
       }
     },
     {
+      "name": "references-syncHandler-field",
+      "kind": "references",
+      "symbol": "scip-go gomod k8s.io/kubernetes v1.36.0 `k8s.io/kubernetes/pkg/controller/deployment`/DeploymentController#syncHandler.",
+      "firstMs": 0,
+      "restMedianMs": 0,
+      "restMaxMs": 0,
+      "answers": [
+        "pkg/controller/deployment/deployment_controller.go:152",
+        "pkg/controller/deployment/deployment_controller.go:508"
+      ],
+      "check": {
+        "got": 2,
+        "found": 2,
+        "want": 2
+      }
+    },
+    {
       "name": "references-syncDeployment",
       "kind": "references",
       "symbol": "scip-go gomod k8s.io/kubernetes v1.36.0 `k8s.io/kubernetes/pkg/controller/deployment`/DeploymentController#syncDeployment().",
@@ -116,7 +133,7 @@
       "name": "impl-storage.Interface",
       "kind": "implementation",
       "symbol": "scip-go gomod k8s.io/apiserver v1.36.0 `k8s.io/apiserver/pkg/storage`/Interface#",
-      "firstMs": 0.001,
+      "firstMs": 0.002,
       "restMedianMs": 0,
       "restMaxMs": 0,
       "answers": null,

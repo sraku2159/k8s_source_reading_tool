@@ -28,6 +28,38 @@ type Query struct {
 	// Want は期待する答えの位置（"パス:行"）。読む人が知りたい位置を並べる。
 	Want []string `json:"want"`
 	Note string   `json:"note,omitempty"`
+	// Via と FollowUp は、この問い合わせでは出ない期待する答えに、読む人がたどり着く道筋を書く。
+	// Via はこの問い合わせの答えに含まれるべき位置（たどる起点）、FollowUp はそこから先を答える
+	// 問い合わせの名前で、FollowUp の答えが出ない期待する答えを含めば、たどり着けるとみなす。
+	Via      []string `json:"via,omitempty"`
+	FollowUp string   `json:"followUp,omitempty"`
+}
+
+// Reachable は、q の答えで出なかった期待する答えに、Via と FollowUp でたどり着けるかを返す。
+// たどり着けないときは、その理由を返す。
+func Reachable(q Query, answers []string, results map[string][]string) (bool, string) {
+	r := q.Compare(answers)
+	if len(r.Missing) == 0 {
+		return true, ""
+	}
+	if q.FollowUp == "" {
+		return false, fmt.Sprintf("missing %v and no followUp", r.Missing)
+	}
+	for _, v := range q.Via {
+		if !slices.Contains(answers, v) {
+			return false, fmt.Sprintf("via %s is not in the answers", v)
+		}
+	}
+	next, ok := results[q.FollowUp]
+	if !ok {
+		return false, fmt.Sprintf("followUp %q has no result", q.FollowUp)
+	}
+	for _, m := range r.Missing {
+		if !slices.Contains(next, m) {
+			return false, fmt.Sprintf("%s is not reached by %s", m, q.FollowUp)
+		}
+	}
+	return true, ""
 }
 
 // Load は問い合わせのファイルを読む。

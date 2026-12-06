@@ -22,6 +22,28 @@ func TestCompareReportsMissingAndExtra(t *testing.T) {
 	}
 }
 
+func TestReachableFollowsViaToFollowUp(t *testing.T) {
+	q := Query{Name: "callers", Want: []string{"c.go:508", "t.go:228"}, Via: []string{"c.go:152"}, FollowUp: "field-refs"}
+	answers := []string{"c.go:152", "t.go:228"}
+	cases := []struct {
+		name    string
+		answers []string
+		results map[string][]string
+		want    bool
+	}{
+		{"reached through the follow-up", answers, map[string][]string{"field-refs": {"c.go:152", "c.go:508"}}, true},
+		{"follow-up does not reach", answers, map[string][]string{"field-refs": {"c.go:152"}}, false},
+		{"via is not in the answers", []string{"t.go:228"}, map[string][]string{"field-refs": {"c.go:508"}}, false},
+		{"follow-up has no result", answers, map[string][]string{}, false},
+		{"all found without following", []string{"c.go:508", "t.go:228"}, nil, true},
+	}
+	for _, c := range cases {
+		if got, why := Reachable(q, c.answers, c.results); got != c.want {
+			t.Errorf("%s: got %v (%s)", c.name, got, why)
+		}
+	}
+}
+
 func TestLocRelativizesPathsUnderRoot(t *testing.T) {
 	if got := Loc("/k/pkg/a.go", "/k", 9); got != "pkg/a.go:10" {
 		t.Errorf("got %q", got)

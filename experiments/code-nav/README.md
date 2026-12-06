@@ -26,6 +26,8 @@ KAIDOKU_K8S=~/src/kaidoku/kubernetes-v1.37.0 KAIDOKU_QUERIES="$PWD/queries-v1.37
   ./with-env.sh go test -C "$PWD" ./cmd/lspbench -run Acceptance -v
 ```
 
+`with-env.sh` は Kubernetes の作業ツリーに移ってからコマンドを動かすので、`-C` でこのディレクトリに戻しています。`go` コマンドは `-C` を最初のフラグに置いたときだけ受け付けます（`go test -count=1 -C ...` は失敗します）。`-C` は `go test` のすぐあとに置いてください。
+
 計測は1つずつ行います。gopls、scip-go、callgraph を同時に動かすと CPU とメモリを取り合い、値が変わるためです。
 
 ## ファイル

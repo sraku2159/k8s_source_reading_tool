@@ -45,10 +45,26 @@
       "file": "pkg/controller/deployment/deployment_controller.go",
       "line": 589,
       "col": 33,
-      "note": "読む人が知りたいのは syncHandler を経由した processNextWorkItem の中の呼び出し（508行目）。直接の呼び出しはテストの228行目だけ",
+      "note": "読む人が知りたいのは syncHandler を経由した processNextWorkItem の中の呼び出し（508行目）。直接の呼び出しはテストの228行目だけ。508行目が出ないときは、152行目の代入から syncHandler の References をたどって着けるかを確かめる",
       "want": [
         "pkg/controller/deployment/deployment_controller.go:508",
         "pkg/controller/deployment/deployment_controller_test.go:228"
+      ],
+      "via": [
+        "pkg/controller/deployment/deployment_controller.go:152"
+      ],
+      "followUp": "references-syncHandler-field"
+    },
+    {
+      "name": "references-syncHandler-field",
+      "kind": "references",
+      "file": "pkg/controller/deployment/deployment_controller.go",
+      "line": 76,
+      "col": 2,
+      "note": "152行目の代入の左辺（syncHandler のフィールド）の References。508行目の dc.syncHandler(ctx, key) に着けるか",
+      "want": [
+        "pkg/controller/deployment/deployment_controller.go:152",
+        "pkg/controller/deployment/deployment_controller.go:508"
       ]
     },
     {

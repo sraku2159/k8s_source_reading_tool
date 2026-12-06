@@ -46,20 +46,31 @@ func Remap(qs []Query, oldRoot, newRoot string) ([]Query, error) {
 			return nil, fmt.Errorf("%s: %w", q.Name, err)
 		}
 		q.Line = n
-		want := make([]string, 0, len(q.Want))
-		for _, w := range q.Want {
-			i := strings.LastIndex(w, ":")
-			l, err := strconv.Atoi(w[i+1:])
-			if err != nil {
-				return nil, fmt.Errorf("%s: bad location %q", q.Name, w)
+		mapLocs := func(locs []string) ([]string, error) {
+			if locs == nil {
+				return nil, nil
 			}
-			n, err := mapLine(w[:i], l)
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", q.Name, err)
+			out := make([]string, 0, len(locs))
+			for _, w := range locs {
+				i := strings.LastIndex(w, ":")
+				l, err := strconv.Atoi(w[i+1:])
+				if err != nil {
+					return nil, fmt.Errorf("%s: bad location %q", q.Name, w)
+				}
+				n, err := mapLine(w[:i], l)
+				if err != nil {
+					return nil, fmt.Errorf("%s: %w", q.Name, err)
+				}
+				out = append(out, fmt.Sprintf("%s:%d", w[:i], n))
 			}
-			want = append(want, fmt.Sprintf("%s:%d", w[:i], n))
+			return out, nil
 		}
-		q.Want = want
+		if q.Want, err = mapLocs(q.Want); err != nil {
+			return nil, err
+		}
+		if q.Via, err = mapLocs(q.Via); err != nil {
+			return nil, err
+		}
 		out = append(out, q)
 	}
 	return out, nil

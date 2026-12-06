@@ -24,3 +24,4 @@ log="$here/results/$name.env.txt"
 lspbench -gopls "$(command -v gopls)" -root "$K8S" -queries "${QUERIES:-$here/queries.json}" \
   -cache "$cache" -out "$here/results/$name.json" "$@" 2>&1 | tee "$here/results/$name.log"
 echo "load after: $(uptime | sed 's/.*load averages*: //')" | tee -a "$log"
+echo "cache after: $(du -sm "$cache" | cut -f1)MB" | tee -a "$log"

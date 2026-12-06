@@ -1,9 +1,9 @@
 {
   "index": "/Users/sotanakano/src/kaidoku/index/v1.36.0-skip-tests.scip",
   "indexMB": 444,
-  "loadMs": 1564,
+  "loadMs": 1598,
   "heapInuseAfterGCMB": 320,
-  "maxrssMB": 518,
+  "maxrssMB": 520,
   "stats": {
     "Documents": 12759,
     "Symbols": 286179,
@@ -16,7 +16,7 @@
       "name": "impl-TypedRateLimitingInterface",
       "kind": "implementation",
       "symbol": "scip-go gomod k8s.io/client-go v1.36.0 `k8s.io/client-go/util/workqueue`/TypedRateLimitingInterface#",
-      "firstMs": 0.001,
+      "firstMs": 0.002,
       "restMedianMs": 0,
       "restMaxMs": 0,
       "answers": null,
@@ -95,6 +95,23 @@
       }
     },
     {
+      "name": "references-syncHandler-field",
+      "kind": "references",
+      "symbol": "scip-go gomod k8s.io/kubernetes v1.36.0 `k8s.io/kubernetes/pkg/controller/deployment`/DeploymentController#syncHandler.",
+      "firstMs": 0,
+      "restMedianMs": 0,
+      "restMaxMs": 0,
+      "answers": [
+        "pkg/controller/deployment/deployment_controller.go:152",
+        "pkg/controller/deployment/deployment_controller.go:508"
+      ],
+      "check": {
+        "got": 2,
+        "found": 2,
+        "want": 2
+      }
+    },
+    {
       "name": "references-syncDeployment",
       "kind": "references",
       "symbol": "scip-go gomod k8s.io/kubernetes v1.36.0 `k8s.io/kubernetes/pkg/controller/deployment`/DeploymentController#syncDeployment().",
@@ -117,7 +134,7 @@
       "name": "impl-storage.Interface",
       "kind": "implementation",
       "symbol": "scip-go gomod k8s.io/apiserver v1.36.0 `k8s.io/apiserver/pkg/storage`/Interface#",
-      "firstMs": 0.004,
+      "firstMs": 0.009,
       "restMedianMs": 0,
       "restMaxMs": 0,
       "answers": [
@@ -144,7 +161,7 @@
       "name": "impl-FilterPlugin",
       "kind": "implementation",
       "symbol": "scip-go gomod k8s.io/kube-scheduler v1.36.0 `k8s.io/kube-scheduler/framework`/FilterPlugin#",
-      "firstMs": 0.011,
+      "firstMs": 0.022,
       "restMedianMs": 0.001,
       "restMaxMs": 0.001,
       "answers": [
