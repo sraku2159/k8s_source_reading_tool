@@ -78,7 +78,28 @@ type Error struct {
 }
 
 func (e *Error) Error() string {
-	return fmt.Sprintf("git %s: %v: %s", strings.Join(e.Args, " "), e.Err, e.Stderr)
+	return MaskURLs(fmt.Sprintf("git %s: %v: %s", strings.Join(e.Args, " "), e.Err, e.Stderr))
+}
+
+var userInfo = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[^/@\s]+@`)
+
+// MaskURLs は、s の中の URL のユーザー情報（https://user:token@host の user:token）を *** にする。
+// 認証情報を含みうる Location や git の出力を、エラーやログに出す前に通す。
+func MaskURLs(s string) string { return userInfo.ReplaceAllString(s, "${1}***@") }
+
+// IsMissingRepository は、err が git の失敗で、その原因が、リポジトリが存在しないことかを返す。
+// 接続できない、認証に失敗したなどの、存在するかどうか分からない失敗は false。
+func IsMissingRepository(err error) bool {
+	var ge *Error
+	if !errors.As(err, &ge) {
+		return false
+	}
+	for _, m := range []string{"does not appear to be a git repository", "repository not found", "does not exist"} {
+		if strings.Contains(strings.ToLower(ge.Stderr), m) {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Error) Unwrap() error { return e.Err }

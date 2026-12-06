@@ -96,14 +96,18 @@ func syncClone(ctx context.Context, location, dir, ref string) error {
 			return err
 		}
 	}
+	if err := writeAttributes(dir); err != nil {
+		return err
+	}
 	// location は「--」のあとに置き、オプションとして解釈されないようにする。
 	_, err := gitrepo.Git(ctx, dir, "fetch", "--quiet", "--force", "--no-write-fetch-head", "--",
 		location, "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
 	if err != nil {
-		if gitrepo.IsGitError(err) {
-			return fmt.Errorf("git source fetcher: fetch %q: %w: %w", location, domain.ErrNotFound, err)
+		// err は URL のユーザー情報をマスクして文面にする。location は直接出さない。
+		if gitrepo.IsMissingRepository(err) {
+			return fmt.Errorf("git source fetcher: repository %s does not exist: %w: %w", gitrepo.MaskURLs(location), domain.ErrNotFound, err)
 		}
-		return err
+		return fmt.Errorf("git source fetcher: fetch %s: %w", gitrepo.MaskURLs(location), err)
 	}
 	if _, err := revParse(ctx, dir, ref); err != nil && gitrepo.IsCommitHash(ref) {
 		// ブランチにもタグにも届かないコミット。取り込めなければ、あとの rev-parse が ErrNotFound を返す。
@@ -125,7 +129,7 @@ func revParse(ctx context.Context, dir, ref string) (string, error) {
 
 func resolveWorkTree(ctx context.Context, spec domain.SourceSpec) (domain.ResolvedSource, error) {
 	notFound := func(why string) error {
-		return fmt.Errorf("git source fetcher: %q is not a working tree (%s): %w", spec.Location, why, domain.ErrNotFound)
+		return fmt.Errorf("git source fetcher: %q is not a working tree (%s): %w", gitrepo.MaskURLs(spec.Location), why, domain.ErrNotFound)
 	}
 	abs, err := filepath.Abs(spec.Location)
 	if err != nil || !isDir(abs) {
@@ -165,6 +169,16 @@ func resolveWorkTree(ctx context.Context, spec domain.SourceSpec) (domain.Resolv
 	}, nil
 }
 
+// writeAttributes は、git archive が .gitattributes の export-ignore と export-subst を解釈しないよう、
+// クローンの info/attributes（.gitattributes より優先する）に書く。取り出すファイルを、閲覧が返すコミットの
+// 中身（cat-file blob）と同じにするため。
+func writeAttributes(dir string) error {
+	if err := os.MkdirAll(filepath.Join(dir, "info"), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "info", "attributes"), []byte("* -export-ignore -export-subst\n"), 0o644)
+}
+
 func isDir(p string) bool {
 	fi, err := os.Stat(p)
 	return err == nil && fi.IsDir()
@@ -191,6 +205,9 @@ func (f *Fetcher) Fetch(ctx context.Context, src domain.ResolvedSource, destinat
 		return err
 	}
 	if err := os.MkdirAll(destination, 0o755); err != nil {
+		return err
+	}
+	if err := writeAttributes(dir); err != nil {
 		return err
 	}
 	cmd := gitrepo.Command(ctx, dir, "archive", "--format=tar", src.Commit)

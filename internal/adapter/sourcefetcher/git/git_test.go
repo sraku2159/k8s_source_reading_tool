@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/gitrepotest"
@@ -247,5 +248,63 @@ func TestDisallowedProtocolDoesNotRunACommand(t *testing.T) {
 func TestNewRequiresAnAbsoluteCacheDir(t *testing.T) {
 	if _, err := git.New("relative"); !errors.Is(err, domain.ErrInvalidPath) {
 		t.Errorf("New(relative) = %v, want ErrInvalidPath", err)
+	}
+}
+
+// export-ignore と export-subst の属性があっても、取り出したファイルはコミットの中身そのままになる。
+func TestFetchIgnoresExportAttributes(t *testing.T) {
+	r := gitrepotest.New(t)
+	r.Commit("attrs", map[string]string{
+		".gitattributes": "ignored.txt export-ignore\nsubst.txt export-subst\n",
+		"ignored.txt":    "kept\n",
+		"subst.txt":      "$Format:%H$\n",
+	})
+	f := newFetcher(t)
+	src, err := f.Resolve(t.Context(), domain.SourceSpec{Location: r.Dir, Ref: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ { // 2回目は、すでにあるクローンと取り出し先でも同じ。
+		dest := filepath.Join(t.TempDir(), "out")
+		if err := f.Fetch(t.Context(), src, dest); err != nil {
+			t.Fatal(err)
+		}
+		for name, want := range map[string]string{"ignored.txt": "kept\n", "subst.txt": "$Format:%H$\n"} {
+			got, err := os.ReadFile(filepath.Join(dest, name))
+			if err != nil || string(got) != want {
+				t.Errorf("%s = %q, %v; want %q (the content of the commit)", name, got, err, want)
+			}
+		}
+	}
+}
+
+// 認証情報を含む Location は、エラーの文面に出ない。
+func TestErrorsDoNotContainCredentials(t *testing.T) {
+	f := newFetcher(t)
+	for _, loc := range []string{
+		"file:///nonexistent/repo-for-test", // 失敗する git の出力に URL が入る形
+		"https://user:s3cr3t@127.0.0.1:1/o/r.git",
+		"ssh://deploy:s3cr3t@127.0.0.1:1/o/r.git",
+	} {
+		_, err := f.Resolve(t.Context(), domain.SourceSpec{Location: loc, Ref: "main"})
+		if err == nil {
+			t.Fatalf("Resolve(%q) succeeded", loc)
+		}
+		if strings.Contains(err.Error(), "s3cr3t") {
+			t.Errorf("Resolve(%q) error leaks the credential: %v", loc, err)
+		}
+	}
+}
+
+// 存在しないリポジトリは ErrNotFound、到達できないものは ErrNotFound にしない。
+func TestMissingRepositoryIsNotFoundButUnreachableIsNot(t *testing.T) {
+	f := newFetcher(t)
+	_, err := f.Resolve(t.Context(), domain.SourceSpec{Location: filepath.Join(t.TempDir(), "none"), Ref: "main"})
+	if !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("missing local repository: got %v, want ErrNotFound", err)
+	}
+	_, err = f.Resolve(t.Context(), domain.SourceSpec{Location: "https://127.0.0.1:1/o/r.git", Ref: "main"})
+	if err == nil || errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("unreachable repository: got %v, want an error other than ErrNotFound", err)
 	}
 }
