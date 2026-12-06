@@ -25,6 +25,26 @@ const Name = "kubernetes"
 // 作る（https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L670-L673）。
 // 計画を実行するマシンとコンポーネントを起動するマシンは同じなので、os と arch を含まない側のパスを使う。
 // 場所が make の出力と一致することは、build tag `k8sbuild` のテストで v1.36.0 と v1.37.0 を使って確かめる。
+//
+// 前提と、確かめた制約（`internal/adapter/builder/kubernetes/acceptance_k8sbuild_test.go` を参照）:
+//
+//   - _output/bin はビルドのたびに `rm -f` して `ln -s` で作り直される
+//     （https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L672-L673）。
+//     リンク先は、make を実行したマシンの os と arch の _output/local/bin/<os>/<arch>（クロスコンパイルはしない）。
+//     そのため、ビルドのあいだは Binary を起動しない前提にする（リンクが一瞬ない）。
+//   - 環境変数 KUBE_OUTPUT_SUBPATH が設定されている（空でも）と、make は _output/bin を作らない
+//     （https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L669 は `${KUBE_OUTPUT_SUBPATH+x}` で
+//     「設定されているか」を見る）。Command.Env では値を足せるが外せないので、`KUBE_OUTPUT_SUBPATH=` を足しても直らない。
+//     そのため、計画を実行する側が KUBE_OUTPUT_SUBPATH を設定しない前提にする。
+//   - 実行中のバイナリはビルドで更新されない。make は go install のあと、_output/local/bin/<os>/<arch> の
+//     同名のバイナリに `cp -p` で上書きする
+//     （https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L679-L682）。コピー先が
+//     実行中だと ETXTBSY で失敗し、make は終了コード 0 のまま、Binary は古いままになる。v1.36.0 で、実行中の
+//     kube-apiserver があるときに計画のコマンドを再実行して確かめた（出力に "cp: cannot create regular file
+//     ...: Text file busy"、終了コード 0、mtime とハッシュは変わらない）。Binary を先に消すと、実行中のプロセスは
+//     そのまま動き、新しいバイナリが置かれる（同じ実験で確かめた）。動かし続けたままのビルドし直し
+//     （port.BuildRunner）は、この制約を含めて ComponentSupervisor の実装（#28）と決める。Plan は、
+//     同じ入力に同じ計画を返す契約があり、ここでは対処を入れない。
 type Builder struct{}
 
 var _ port.Builder = Builder{}
