@@ -1,7 +1,7 @@
 # 0003 kube-scheduler 独自のキューでの関連付け
 
 - 関係する Issue: #4
-- 状態: 実機で試した（2026-12-06）。名前だけを変えた送信が同じ形になるかは、受入条件の今の定義ではどの案も満たさなかったので、選択は相談中（[名前だけを変えた送信の形](#名前だけを変えた送信の形)）
+- 状態: 実機で試した（2026-12-06）。名前だけを変えた送信が同じ形になるかは、受入条件の今の定義ではどの案も満たさなかったので相談し、案B に決めた（2026-12-07）。「同じ形」の定義は、Issue #3 の提案をもとに要件を変える（#65、PR #66。[名前だけを変えた送信の形](#名前だけを変えた送信の形)）
 - 試した環境:
   - マシン: Mac の OrbStack のマシン `kaidoku-exp`（Ubuntu 26.04.1 LTS、aarch64、11 CPU、メモリ 16 GB、カーネル 7.2.12-orbstack）。Issue #2 で用意したものを使い回した。
   - Kubernetes: v1.36.0（`ecf6decece6a6de25a57aad9ba90b6ce580f6f78`）を `DBG=1` でビルドしたバイナリ、etcd 3.6.8、Go 1.26.2。コントロールプレーンは `hack/local-up-cluster.sh -O` を `START_MODE=nokubelet,nokubeproxy`、`API_BIND_ADDR=127.0.0.1` で起動した。kube-scheduler は local-up-cluster.sh の既定のとおり leader election なし、`--v=3` で動く（[local-up-cluster.sh#L102](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L102)、[#L1120-L1121](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L1120-L1121)）。
@@ -431,9 +431,9 @@ v1.37.0 で案A、案C のキューの関数を使うには、interface の引�
 
 ## 選んだ案と理由
 
-どの案も、受入条件の「名前だけを変えた Deployment を5回送信する」の行を、今の定義では満たさなかった（[名前だけを変えた送信の形](#名前だけを変えた送信の形)）。原因は kube-scheduler が Pod を並行に処理することで、どの案の観測でも同じである。このため、次の選択は、形の定義の変更（Issue #3 の提案に、Pod ごとに数える変更を加えたもの）と合わせて相談する。
+どの案も、受入条件の「名前だけを変えた Deployment を5回送信する」の行を、今の定義では満たさなかった（[名前だけを変えた送信の形](#名前だけを変えた送信の形)）。原因は kube-scheduler が Pod を並行に処理することで、どの案の観測でも同じである。このため、次の選択を、形の定義の変更（Issue #3 の提案に、Pod ごとに数える変更を加えたもの）と合わせて相談した。相談の結果、案B に決めた（2026-12-07）。形の定義は、Issue #3 の提案をもとに要件を変える（#65、PR #66）。要件の定義はステップの順序を比べないので、Pod どうしの順序の入れ替わりはこの定義で吸収される。
 
-案B（スケジューリングの各段階の関数）を、kube-scheduler の観測する関数の既定の候補にする。キューの中の動きを見たいときは、案C で足した3つの関数（`moveToActiveQ`、`Update`、`AddUnschedulableIfNotPresent`）を、参照先のバージョンごとの追加の定義として足す。関連付けの規則はどの案でも同じで、Pod の UID で結び、受信では resourceVersion、binding cycle の中では goroutine の ID を根拠に添える。
+案B（スケジューリングの各段階の関数）を、kube-scheduler の観測する関数の既定にする。キューの中の動きを見たいときは、案C で足した3つの関数（`moveToActiveQ`、`Update`、`AddUnschedulableIfNotPresent`）を、参照先のバージョンごとの追加の定義として足す。関連付けの規則はどの案でも同じで、Pod の UID で結び、受信では resourceVersion、binding cycle の中では goroutine の ID を根拠に添える。
 
 比べた結果は次のとおり（値は2回の実験の中央値の範囲。詳しくは各案の「計測した値」）。
 
