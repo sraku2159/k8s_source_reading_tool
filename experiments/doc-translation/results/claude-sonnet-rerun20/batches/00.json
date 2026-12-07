@@ -1,0 +1,152 @@
+{
+  "index": 0,
+  "items": 20,
+  "chars": 4257,
+  "attempts": 1,
+  "result": {
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 23854,
+    "duration_api_ms": 23559,
+    "num_turns": 2,
+    "total_cost_usd": 0.0536256,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 3315,
+      "cache_read_input_tokens": 2116,
+      "output_tokens": 4015,
+      "output_tokens_details": {
+        "thinking_tokens": 1627
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 3315,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 4015,
+          "cache_read_input_tokens": 2116,
+          "cache_creation_input_tokens": 3315,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 3315
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-sonnet-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 4015,
+        "cacheReadInputTokens": 2116,
+        "cacheCreationInputTokens": 3315,
+        "webSearchRequests": 0,
+        "costUSD": 0.0536256,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 1627,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 3315,
+        "canonicalModel": "claude-sonnet-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "structured_output": {
+      "translations": [
+        {
+          "id": "cdfa10a6ca6d",
+          "ja": "true の場合、HTTP サーバーは、実行中の長時間実行ではないリクエストがすべて処理されるまでリッスンを続けます。この間、すべての受信リクエストはステータスコード 429 と 'Retry-After' レスポンスヘッダー付きで拒否されます。さらに、アイドル時に TCP 接続を切断するため、'Connection: close' レスポンスヘッダーが設定されます。"
+        },
+        {
+          "id": "54be67736d84",
+          "ja": "--encryption-provider-config で指定されたファイルを、ディスク上の内容が変更された場合に自動的に再読み込みするかどうかを決定します。これを true に設定すると、API サーバーの healthz エンドポイント経由で個々の KMS プラグインを一意に識別する機能が無効になります。"
+        },
+        {
+          "id": "b2c388ee59d6",
+          "ja": "true の場合、ポートのバインド時に SO_REUSEADDR が使用されます。これにより、0.0.0.0 のようなワイルドカードの IPs と特定の IPs に並行してバインドでき、カーネルが TIME_WAIT 状態のソケットを解放するのを待つ必要もなくなります。[default=false]"
+        },
+        {
+          "id": "0a3a1e21b5a5",
+          "ja": "認証と認可を伴う HTTPS を提供するポートです。0 を指定して無効にすることはできません。"
+        },
+        {
+          "id": "80072c3421d7",
+          "ja": "設定すると、apiserver に届くすべてのリクエストがこのファイルにログ出力されます。'-' は標準出力を意味します。"
+        },
+        {
+          "id": "d00524b17e3a",
+          "ja": "監査 Webhook の設定を定義する kubeconfig 形式のファイルへのパスです。"
+        },
+        {
+          "id": "441a6d618fb9",
+          "ja": "認可チェーンを構成するための認可設定を記述したファイルです。このフラグは、他の --authorization-mode フラグおよび --authorization-webhook フラグ群（--authorization-webhook-*）と同時に指定できません。"
+        },
+        {
+          "id": "8438e1c846f6",
+          "ja": "UIDs を調べるリクエストヘッダーの一覧です。X-Remote-Uid が推奨されます。RemoteRequestHeaderUID 機能を有効にする必要があります。"
+        },
+        {
+          "id": "f216a90e4b8c",
+          "ja": "アドミッションは 2 つのフェーズに分かれています。最初のフェーズでは、変更を行うアドミッションプラグインのみが実行されます。2 番目のフェーズでは、検証を行うアドミッションプラグインのみが実行されます。以下のリストの名前は、検証プラグイン、変更プラグイン、またはその両方を表す場合があります。このフラグに渡すプラグインの順序は関係ありません。次のものをカンマ区切りで指定します: AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook。"
+        },
+        {
+          "id": "fa09a8fbe6a9",
+          "ja": "ログのフラッシュ間隔の最大秒数"
+        },
+        {
+          "id": "bf41f75411a9",
+          "ja": "同時に同期できる Service の数です。数値を大きくするとサービス管理の応答性が高まりますが、CPU（およびネットワーク）の負荷が増えます。"
+        },
+        {
+          "id": "f75ec91c11b6",
+          "ja": "false の場合、authentication-kubeconfig を使用して、クラスターから不足している認証設定を検索します。"
+        },
+        {
+          "id": "41144eb50721",
+          "ja": "クラスタースコープの証明書の発行に使用する、PEM エンコードされた X509 CA 証明書を含むファイル名です。指定した場合、より限定的な --cluster-signing-* フラグは指定できません。"
+        },
+        {
+          "id": "3b5d63d5c893",
+          "ja": "kubernetes.io/kube-apiserver-client-kubelet 署名者の証明書への署名に使用する、PEM エンコードされた RSA または ECDSA 秘密鍵を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+        },
+        {
+          "id": "092103452a0f",
+          "ja": "kubernetes.io/kubelet-serving 署名者の証明書の発行に使用する、PEM エンコードされた X509 CA 証明書を含むファイル名です。指定した場合、--cluster-signing-{cert,key}-file は設定できません。"
+        },
+        {
+          "id": "6ba5caee73fa",
+          "ja": "同時に同期できる Job オブジェクトの数です。数値を大きくすると Job の応答性が高まりますが、CPU（およびネットワーク）の負荷が増えます。"
+        },
+        {
+          "id": "cf5023572bc1",
+          "ja": "同時に同期できる Namespace オブジェクトの数です。数値を大きくすると Namespace の終了処理の応答性が高まりますが、CPU（およびネットワーク）の負荷が増えます。"
+        },
+        {
+          "id": "3b09e59987ef",
+          "ja": "Flex ボリュームプラグインが追加のサードパーティ製ボリュームプラグインを検索するディレクトリのフルパスです。"
+        },
+        {
+          "id": "2593c4b9c9dc",
+          "ja": "HostPath の永続ボリュームをリサイクルする際にテンプレートとして使用する Pod 定義のファイルパスです。これは開発およびテスト専用であり、マルチノードのクラスターでは動作しません。"
+        },
+        {
+          "id": "85388bb277de",
+          "ja": "同時に同期できる ReplicationController の数です。数値を大きくするとレプリカ管理の応答性が高まりますが、CPU（およびネットワーク）の負荷が増えます。"
+        }
+      ]
+    },
+    "result": "{\"translations\":[{\"id\":\"cdfa10a6ca6d\",\"ja\":\"true の場合、HTTP サーバーは、実行中の長時間実行ではないリクエストがすべて処理されるまでリッスンを続けます。この間、すべての受信リクエストはステータスコード 429 と 'Retry-After' レスポンスヘッダー付きで拒否されます。さらに、アイドル時に TCP 接続を切断するため、'Connection: close' レスポンスヘッダーが設定されます。\"},{\"id\":\"54be67736d84\",\"ja\":\"--encryption-provider-config で指定されたファイルを、ディスク上の内容が変更された場合に自動的に再読み込みするかどうかを決定します。これを true に設定すると、API サーバーの healthz エンドポイント経由で個々の KMS プラグインを一意に識別する機能が無効になります。\"},{\"id\":\"b2c388ee59d6\",\"ja\":\"true の場合、ポートのバインド時に SO_REUSEADDR が使用されます。これにより、0.0.0.0 …",
+    "maxRSSBytes": 286392320
+  }
+}

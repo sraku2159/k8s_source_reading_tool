@@ -1,0 +1,3423 @@
+[
+  {
+    "id": "f7f1d0f9f615",
+    "text": "The IP address on which to advertise the apiserver to members of the cluster. This address must be reachable by the rest of the cluster. If blank, the --bind-address will be used. If --bind-address is unspecified, the host's default interface will be used.",
+    "tail": "",
+    "keep": [
+      "IP",
+      "--bind-address",
+      "--bind-address"
+    ],
+    "flags": [
+      "kube-apiserver --advertise-address"
+    ]
+  },
+  {
+    "id": "7206862b172d",
+    "text": "List of allowed origins for CORS, comma separated. An allowed origin can be a regular expression to support subdomain matching. If this list is empty CORS will not be enabled. Please ensure each expression matches the entire hostname by anchoring to the start with '^' or including the '//' prefix, and by anchoring to the end with '$' or including the ':' port separator suffix. Examples of valid expressions are '//example\\.com(:|$)' and '^https://example\\.com(:|$)'",
+    "tail": "",
+    "keep": [
+      "CORS",
+      "CORS",
+      "'^'",
+      "'//'",
+      "'$'",
+      "':'",
+      "'//example\\.com(:|$)'",
+      "'^https://example\\.com(:|$)'"
+    ],
+    "flags": [
+      "kube-apiserver --cors-allowed-origins"
+    ]
+  },
+  {
+    "id": "79e368b0a03a",
+    "text": "The versions different components emulate their capabilities (APIs, features, ...) of.\nIf set, the component will emulate the behavior of this version instead of the underlying binary version.\nVersion format could only be major.minor, for example: '--emulated-version=wardle=1.2,kube=1.31'.\nOptions are: kube=1.33..1.36(default:1.36)\nIf the component is not specified, defaults to \"kube\"",
+    "tail": "",
+    "keep": [
+      "API",
+      "major.minor",
+      "'--emulated-version=wardle=1.2,kube=1.31'",
+      "kube=1.33..1.36",
+      "default:1.36",
+      "\"kube\""
+    ],
+    "flags": [
+      "kube-apiserver --emulated-version",
+      "kube-controller-manager --emulated-version",
+      "kube-scheduler --emulated-version"
+    ]
+  },
+  {
+    "id": "c976887f7e98",
+    "text": "If true, for any beta+ APIs enabled by default or by --runtime-config at the emulation version, their future versions with higher priority/stability will be auto enabled even if they introduced after the emulation version. Can only be set to true if the emulation version is lower than the binary version.",
+    "tail": "",
+    "keep": [
+      "API",
+      "--runtime-config"
+    ],
+    "flags": [
+      "kube-apiserver --emulation-forward-compatible"
+    ]
+  },
+  {
+    "id": "ae3b665da0eb",
+    "text": "The hostname to use when generating externalized URLs for this master (e.g. Swagger API Docs or OpenID Discovery).",
+    "tail": "",
+    "keep": [
+      "URL",
+      "API",
+      "OpenID"
+    ],
+    "flags": [
+      "kube-apiserver --external-hostname"
+    ]
+  },
+  {
+    "id": "d2f281d4d764",
+    "text": "Comma-separated list of component:key=value pairs that describe feature gates for alpha/experimental features of different components.\nIf the component is not specified, defaults to \"kube\". This flag can be repeatedly invoked. For example: --feature-gates 'wardle:featureA=true,wardle:featureB=false' --feature-gates 'kube:featureC=true'Options are:",
+    "tail": "\nkube:APIResponseCompression=true|false (BETA - default=true)\nkube:APIServerIdentity=true|false (BETA - default=true)\nkube:APIServingWithRoutine=true|false (ALPHA - default=false)\nkube:AllAlpha=true|false (ALPHA - default=false)\nkube:AllBeta=true|false (BETA - default=false)\nkube:AllowParsingUserUIDFromCertAuth=true|false (BETA - default=true)\nkube:AllowUnsafeMalformedObjectDeletion=true|false (ALPHA - default=false)\nkube:AtomicFIFO=true|false (BETA - default=true)\nkube:AuthorizePodWebsocketUpgradeCreatePermission=true|false (BETA - default=true)\nkube:CBORServingAndStorage=true|false (ALPHA - default=false)\nkube:CPUManagerPolicyAlphaOptions=true|false (ALPHA - default=false)\nkube:CPUManagerPolicyBetaOptions=true|false (BETA - default=true)\nkube:CRDObservedGenerationTracking=true|false (BETA - default=true)\nkube:CRIListStreaming=true|false (ALPHA - default=false)\nkube:CSIVolumeHealth=true|false (ALPHA - default=false)\nkube:ClearingNominatedNodeNameAfterBinding=true|false (BETA - default=true)\nkube:ClientsAllowCARotation=true|false (BETA - default=true)\nkube:ClientsAllowCBOR=true|false (ALPHA - default=false)\nkube:ClientsAllowTLSCacheGC=true|false (BETA - default=true)\nkube:ClientsPreferCBOR=true|false (ALPHA - default=false)\nkube:CloudControllerManagerWatchBasedRoutesReconciliation=true|false (ALPHA - default=false)\nkube:CloudControllerManagerWebhook=true|false (ALPHA - default=false)\nkube:ClusterTrustBundle=true|false (BETA - default=false)\nkube:ClusterTrustBundleProjection=true|false (BETA - default=false)\nkube:ComponentFlagz=true|false (BETA - default=true)\nkube:ComponentStatusz=true|false (BETA - default=true)\nkube:ConcurrentWatchObjectDecode=true|false (BETA - default=false)\nkube:ConstrainedImpersonation=true|false (BETA - default=true)\nkube:ContainerCheckpoint=true|false (BETA - default=true)\nkube:ContainerRestartRules=true|false (BETA - default=true)\nkube:ContainerStopSignals=true|false (ALPHA - default=false)\nkube:ContextualLogging=true|false (BETA - default=true)\nkube:ControllerManagerReleaseLeaderElectionLockOnExit=true|false (ALPHA - default=false)\nkube:CoordinatedLeaderElection=true|false (BETA - default=false)\nkube:CrossNamespaceVolumeDataSource=true|false (ALPHA - default=false)\nkube:DRAConsumableCapacity=true|false (BETA - default=true)\nkube:DRADeviceBindingConditions=true|false (BETA - default=true)\nkube:DRADeviceTaintRules=true|false (BETA - default=false)\nkube:DRADeviceTaints=true|false (BETA - default=true)\nkube:DRAExtendedResource=true|false (BETA - default=true)\nkube:DRAListTypeAttributes=true|false (ALPHA - default=false)\nkube:DRANodeAllocatableResources=true|false (ALPHA - default=false)\nkube:DRAPartitionableDevices=true|false (BETA - default=true)\nkube:DRAResourceClaimDeviceStatus=true|false (BETA - default=true)\nkube:DRAResourceClaimGranularStatusAuthorization=true|false (BETA - default=true)\nkube:DRAResourcePoolStatus=true|false (ALPHA - default=false)\nkube:DRASchedulerFilterTimeout=true|false (BETA - default=true)\nkube:DRAWorkloadResourceClaims=true|false (ALPHA - default=false)\nkube:DeclarativeValidationBeta=true|false (BETA - default=true)\nkube:DeploymentReplicaSetTerminatingReplicas=true|false (BETA - default=true)\nkube:DetectCacheInconsistency=true|false (BETA - default=true)\nkube:EnvFiles=true|false (BETA - default=true)\nkube:EventedPLEG=true|false (ALPHA - default=false)\nkube:ExtendWebSocketsToKubelet=true|false (BETA - default=true)\nkube:GangScheduling=true|false (ALPHA - default=false)\nkube:GenericWorkload=true|false (ALPHA - default=false)\nkube:GracefulNodeShutdown=true|false (BETA - default=true)\nkube:GracefulNodeShutdownBasedOnPodPriority=true|false (BETA - default=true)\nkube:HPAConfigurableTolerance=true|false (BETA - default=true)\nkube:HPAScaleToZero=true|false (ALPHA - default=false)\nkube:HostnameOverride=true|false (BETA - default=true)\nkube:ImageVolumeWithDigest=true|false (ALPHA - default=false)\nkube:InOrderInformersBatchProcess=true|false (BETA - default=true)\nkube:InPlacePodLevelResourcesVerticalScaling=true|false (BETA - default=true)\nkube:InPlacePodVerticalScalingExclusiveCPUs=true|false (ALPHA - default=false)\nkube:InPlacePodVerticalScalingExclusiveMemory=true|false (ALPHA - default=false)\nkube:InPlacePodVerticalScalingInitContainers=true|false (BETA - default=true)\nkube:KubeletCrashLoopBackOffMax=true|false (BETA - default=true)\nkube:KubeletEnsureSecretPulledImages=true|false (BETA - default=true)\nkube:KubeletInUserNamespace=true|false (ALPHA - default=false)\nkube:KubeletSeparateDiskGC=true|false (BETA - default=true)\nkube:KubeletServiceAccountTokenForCredentialProviders=true|false (BETA - default=true)\nkube:ListFromCacheSnapshot=true|false (BETA - default=true)\nkube:LocalStorageCapacityIsolationFSQuotaMonitoring=true|false (BETA - default=false)\nkube:LoggingAlphaOptions=true|false (ALPHA - default=false)\nkube:LoggingBetaOptions=true|false (BETA - default=true)\nkube:ManifestBasedAdmissionControlConfig=true|false (ALPHA - default=false)\nkube:MatchLabelKeysInPodTopologySpread=true|false (BETA - default=true)\nkube:MatchLabelKeysInPodTopologySpreadSelectorMerge=true|false (BETA - default=true)\nkube:MaxUnavailableStatefulSet=true|false (BETA - default=false)\nkube:MemoryQoS=true|false (ALPHA - default=false)\nkube:MutablePVNodeAffinity=true|false (ALPHA - default=false)\nkube:MutablePodResourcesForSuspendedJobs=true|false (BETA - default=true)\nkube:MutableSchedulingDirectivesForSuspendedJobs=true|false (BETA - default=true)\nkube:NativeHistograms=true|false (ALPHA - default=false)\nkube:NodeDeclaredFeatures=true|false (BETA - default=true)\nkube:NominatedNodeNameForExpectation=true|false (BETA - default=true)\nkube:OpenAPIEnums=true|false (BETA - default=true)\nkube:OpportunisticBatching=true|false (BETA - default=true)\nkube:PLEGOnDemandRelist=true|false (BETA - default=true)\nkube:PersistentVolumeClaimUnusedSinceTime=true|false (ALPHA - default=false)\nkube:PodAndContainerStatsFromCRI=true|false (ALPHA - default=false)\nkube:PodCertificateRequest=true|false (BETA - default=false)\nkube:PodDeletionCost=true|false (BETA - default=true)\nkube:PodLevelResourceManagers=true|false (ALPHA - default=false)\nkube:PodLevelResources=true|false (BETA - default=true)\nkube:PodLogsQuerySplitStreams=true|false (ALPHA - default=false)\nkube:PodReadyToStartContainersCondition=true|false (BETA - default=true)\nkube:PodTopologyLabelsAdmission=true|false (BETA - default=true)\nkube:PodsAPI=true|false (ALPHA - default=false)\nkube:PortForwardWebsockets=true|false (BETA - default=true)\nkube:PreventStaticPodAPIReferences=true|false (BETA - default=true)\nkube:QOSReserved=true|false (ALPHA - default=false)\nkube:ReduceDefaultCrashLoopBackOffDecay=true|false (ALPHA - default=false)\nkube:RelaxedServiceNameValidation=true|false (BETA - default=true)\nkube:ReloadKubeletClientCAFile=true|false (BETA - default=true)\nkube:ReloadKubeletServerCertificateFile=true|false (BETA - default=true)\nkube:RemoteRequestHeaderUID=true|false (BETA - default=true)\nkube:ResourceHealthStatus=true|false (BETA - default=true)\nkube:ResourceHealthStatusMessage=true|false (BETA - default=true)\nkube:RestartAllContainersOnContainerExits=true|false (BETA - default=true)\nkube:RotateKubeletServerCertificate=true|false (BETA - default=true)\nkube:RuntimeClassInImageCriApi=true|false (ALPHA - default=false)\nkube:SELinuxMount=true|false (BETA - default=false)\nkube:SchedulerAsyncAPICalls=true|false (BETA - default=false)\nkube:SchedulerAsyncPreemption=true|false (BETA - default=true)\nkube:SchedulerPopFromBackoffQ=true|false (BETA - default=true)\nkube:ServiceAccountNodeAudienceRestriction=true|false (BETA - default=true)\nkube:ShardedListAndWatch=true|false (ALPHA - default=false)\nkube:SizeBasedListCostEstimate=true|false (BETA - default=true)\nkube:StaleControllerConsistencyDaemonSet=true|false (BETA - default=true)\nkube:StaleControllerConsistencyJob=true|false (BETA - default=true)\nkube:StaleControllerConsistencyReplicaSet=true|false (BETA - default=true)\nkube:StaleControllerConsistencyStatefulSet=true|false (BETA - default=true)\nkube:StatefulSetSemanticRevisionComparison=true|false (BETA - default=true)\nkube:StorageCapacityScoring=true|false (ALPHA - default=false)\nkube:StorageVersionAPI=true|false (ALPHA - default=false)\nkube:StorageVersionHash=true|false (BETA - default=true)\nkube:StorageVersionMigrator=true|false (BETA - default=false)\nkube:StrictIPCIDRValidation=true|false (BETA - default=true)\nkube:StructuredAuthenticationConfigurationEgressSelector=true|false (BETA - default=true)\nkube:StructuredAuthenticationConfigurationJWKSMetrics=true|false (BETA - default=true)\nkube:TaintTolerationComparisonOperators=true|false (ALPHA - default=false)\nkube:TokenRequestServiceAccountUIDValidation=true|false (BETA - default=true)\nkube:TopologyAwareWorkloadScheduling=true|false (ALPHA - default=false)\nkube:TopologyManagerPolicyAlphaOptions=true|false (ALPHA - default=false)\nkube:TopologyManagerPolicyBetaOptions=true|false (BETA - default=true)\nkube:TranslateStreamCloseWebsocketRequests=true|false (BETA - default=true)\nkube:UnauthenticatedHTTP2DOSMitigation=true|false (BETA - default=true)\nkube:UnknownVersionInteroperabilityProxy=true|false (BETA - default=true)\nkube:UnlockWhileProcessingFIFO=true|false (BETA - default=true)\nkube:UserNamespacesHostNetworkSupport=true|false (ALPHA - default=false)\nkube:VolumeLimitScaling=true|false (ALPHA - default=false)\nkube:WatchCacheInitializationPostStartHook=true|false (BETA - default=true)\nkube:WatchList=true|false (BETA - default=true)\nkube:WatchListClient=true|false (BETA - default=true)\nkube:WindowsCPUAndMemoryAffinity=true|false (ALPHA - default=false)\nkube:WindowsGracefulNodeShutdown=true|false (BETA - default=true)\nkube:WorkloadAwarePreemption=true|false (ALPHA - default=false)\nkube:WorkloadWithJob=true|false (ALPHA - default=false)",
+    "keep": [
+      "component:key=value",
+      "\"kube\"",
+      "--feature-gates",
+      "'wardle:featureA=true,wardle:featureB=false'",
+      "--feature-gates",
+      "'kube:featureC=true'"
+    ],
+    "flags": [
+      "kube-apiserver --feature-gates",
+      "kube-controller-manager --feature-gates"
+    ]
+  },
+  {
+    "id": "8b9ae54393e9",
+    "text": "To prevent HTTP/2 clients from getting stuck on a single apiserver, randomly close a connection (GOAWAY). The client's other in-flight requests won't be affected, and the client will reconnect, likely landing on a different apiserver after going through the load balancer again. This argument sets the fraction of requests that will be sent a GOAWAY. Clusters with single apiservers, or which don't use a load balancer, should NOT enable this. Min is 0 (off), Max is .02 (1/50 requests); .001 (1/1000) is a recommended starting point.",
+    "tail": "",
+    "keep": [
+      "HTTP",
+      "2",
+      "GOAWAY",
+      "GOAWAY",
+      "0",
+      "02",
+      "1",
+      "50",
+      "001",
+      "1",
+      "1000"
+    ],
+    "flags": [
+      "kube-apiserver --goaway-chance"
+    ]
+  },
+  {
+    "id": "c7a762d095de",
+    "text": "This option represents the maximum amount of time it should take for apiserver to complete its startup sequence and become live. From apiserver's start time to when this amount of time has elapsed, /livez will assume that unfinished post-start hooks will complete successfully and therefore return true.",
+    "tail": "",
+    "keep": [
+      "/livez"
+    ],
+    "flags": [
+      "kube-apiserver --livez-grace-period"
+    ]
+  },
+  {
+    "id": "ded11105fae3",
+    "text": "This and --max-requests-inflight are summed to determine the server's total concurrency limit (which must be positive) if --enable-priority-and-fairness is true. Otherwise, this flag limits the maximum number of mutating requests in flight, or a zero value disables the limit completely.",
+    "tail": "",
+    "keep": [
+      "--max-requests-inflight",
+      "--enable-priority-and-fairness"
+    ],
+    "flags": [
+      "kube-apiserver --max-mutating-requests-inflight"
+    ]
+  },
+  {
+    "id": "fb5fdf165be1",
+    "text": "This and --max-mutating-requests-inflight are summed to determine the server's total concurrency limit (which must be positive) if --enable-priority-and-fairness is true. Otherwise, this flag limits the maximum number of non-mutating requests in flight, or a zero value disables the limit completely.",
+    "tail": "",
+    "keep": [
+      "--max-mutating-requests-inflight",
+      "--enable-priority-and-fairness"
+    ],
+    "flags": [
+      "kube-apiserver --max-requests-inflight"
+    ]
+  },
+  {
+    "id": "b0a24591c2b6",
+    "text": "The min version of control plane components the server should be compatible with.\nMust be less or equal to the emulated-version. Version format could only be major.minor, for example: '--min-compatibility-version=wardle=1.2,kube=1.31'.\nOptions are: kube=1.33..1.36(default:1.35)\nIf the component is not specified, defaults to \"kube\"",
+    "tail": "",
+    "keep": [
+      "major.minor",
+      "'--min-compatibility-version=wardle=1.2,kube=1.31'",
+      "kube=1.33..1.36",
+      "default:1.35",
+      "\"kube\""
+    ],
+    "flags": [
+      "kube-apiserver --min-compatibility-version",
+      "kube-controller-manager --min-compatibility-version",
+      "kube-scheduler --min-compatibility-version"
+    ]
+  },
+  {
+    "id": "429f549d0ff1",
+    "text": "An optional field indicating the minimum number of seconds a handler must keep a request open before timing it out. Currently only honored by the watch request handler, which picks a randomized value above this number as the connection timeout, to spread out load.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --min-request-timeout"
+    ]
+  },
+  {
+    "id": "a2c8d9f5f590",
+    "text": "An optional field indicating the duration a handler must keep a request open before timing it out. This is the default request timeout for requests but may be overridden by flags such as --min-request-timeout for specific types of requests.",
+    "tail": "",
+    "keep": [
+      "--min-request-timeout"
+    ],
+    "flags": [
+      "kube-apiserver --request-timeout"
+    ]
+  },
+  {
+    "id": "4430c95c1f30",
+    "text": "If true, APIs identified by group/version that are enabled in the --runtime-config flag will be installed even if it is introduced after the emulation version. If false, server would fail to start if any APIs identified by group/version that are enabled in the --runtime-config flag are introduced after the emulation version. Can only be set to true if the emulation version is lower than the binary version.",
+    "tail": "",
+    "keep": [
+      "API",
+      "--runtime-config",
+      "API",
+      "--runtime-config"
+    ],
+    "flags": [
+      "kube-apiserver --runtime-config-emulation-forward-compatible"
+    ]
+  },
+  {
+    "id": "f68a87ced273",
+    "text": "Time to delay the termination. During that time the server keeps serving requests normally. The endpoints /healthz and /livez will return success, but /readyz immediately returns failure. Graceful termination starts after this delay has elapsed. This can be used to allow load balancer to stop sending traffic to this server.",
+    "tail": "",
+    "keep": [
+      "/healthz",
+      "/livez",
+      "/readyz"
+    ],
+    "flags": [
+      "kube-apiserver --shutdown-delay-duration"
+    ]
+  },
+  {
+    "id": "cdfa10a6ca6d",
+    "text": "If true the HTTP Server will continue listening until all non long running request(s) in flight have been drained, during this window all incoming requests will be rejected with a status code 429 and a 'Retry-After' response header, in addition 'Connection: close' response header is set in order to tear down the TCP connection when idle.",
+    "tail": "",
+    "keep": [
+      "HTTP",
+      "429",
+      "'Retry-After'",
+      "TCP"
+    ],
+    "flags": [
+      "kube-apiserver --shutdown-send-retry-after"
+    ]
+  },
+  {
+    "id": "232d0f57f68f",
+    "text": "This option, if set, represents the maximum amount of grace period the apiserver will wait for active watch request(s) to drain during the graceful server shutdown window.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --shutdown-watch-termination-grace-period"
+    ]
+  },
+  {
+    "id": "ae260105e05b",
+    "text": "Maximum amount of time to wait for storage initialization before declaring apiserver ready. Defaults to 1m.",
+    "tail": "",
+    "keep": [
+      "1m"
+    ],
+    "flags": [
+      "kube-apiserver --storage-initialization-timeout"
+    ]
+  },
+  {
+    "id": "a086ee05343d",
+    "text": "List of directives for HSTS, comma separated. If this list is empty, then HSTS directives will not be added. Example: 'max-age=31536000,includeSubDomains,preload'",
+    "tail": "",
+    "keep": [
+      "HSTS",
+      "HSTS",
+      "'max-age=31536000,includeSubDomains,preload'"
+    ],
+    "flags": [
+      "kube-apiserver --strict-transport-security-directives"
+    ]
+  },
+  {
+    "id": "20b986d51b18",
+    "text": "Number of workers spawned for DeleteCollection call. These are used to speed up namespace cleanup.",
+    "tail": "",
+    "keep": [
+      "DeleteCollection"
+    ],
+    "flags": [
+      "kube-apiserver --delete-collection-workers"
+    ]
+  },
+  {
+    "id": "a9b6ef7ae921",
+    "text": "Enables the generic garbage collector. MUST be synced with the corresponding flag of the kube-controller-manager.",
+    "tail": "",
+    "keep": [
+      "kube-controller-manager"
+    ],
+    "flags": [
+      "kube-apiserver --enable-garbage-collector"
+    ]
+  },
+  {
+    "id": "940123fa3ee1",
+    "text": "The file containing configuration for encryption providers to be used for storing secrets in etcd",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --encryption-provider-config"
+    ]
+  },
+  {
+    "id": "54be67736d84",
+    "text": "Determines if the file set by --encryption-provider-config should be automatically reloaded if the disk contents change. Setting this to true disables the ability to uniquely identify distinct KMS plugins via the API server healthz endpoints.",
+    "tail": "",
+    "keep": [
+      "--encryption-provider-config",
+      "KMS",
+      "API"
+    ],
+    "flags": [
+      "kube-apiserver --encryption-provider-config-automatic-reload"
+    ]
+  },
+  {
+    "id": "51485b182565",
+    "text": "SSL Certificate Authority file used to secure etcd communication.",
+    "tail": "",
+    "keep": [
+      "SSL"
+    ],
+    "flags": [
+      "kube-apiserver --etcd-cafile"
+    ]
+  },
+  {
+    "id": "99ab34e2d0d0",
+    "text": "SSL certification file used to secure etcd communication.",
+    "tail": "",
+    "keep": [
+      "SSL"
+    ],
+    "flags": [
+      "kube-apiserver --etcd-certfile"
+    ]
+  },
+  {
+    "id": "543c16cb474d",
+    "text": "The interval of compaction requests. If 0, the compaction request from apiserver is disabled.",
+    "tail": "",
+    "keep": [
+      "0"
+    ],
+    "flags": [
+      "kube-apiserver --etcd-compaction-interval"
+    ]
+  },
+  {
+    "id": "d34b11108b7d",
+    "text": "Frequency of polling etcd for number of resources per type. 0 disables the metric collection.",
+    "tail": "",
+    "keep": [
+      "0"
+    ],
+    "flags": [
+      "kube-apiserver --etcd-count-metric-poll-period"
+    ]
+  },
+  {
+    "id": "c49d4401d318",
+    "text": "The interval of requests to poll etcd and update metric. 0 disables the metric collection",
+    "tail": "",
+    "keep": [
+      "0"
+    ],
+    "flags": [
+      "kube-apiserver --etcd-db-metric-poll-interval"
+    ]
+  },
+  {
+    "id": "7980e632f2a1",
+    "text": "The timeout to use when checking etcd health.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --etcd-healthcheck-timeout"
+    ]
+  },
+  {
+    "id": "af58d59ccb38",
+    "text": "SSL key file used to secure etcd communication.",
+    "tail": "",
+    "keep": [
+      "SSL"
+    ],
+    "flags": [
+      "kube-apiserver --etcd-keyfile"
+    ]
+  },
+  {
+    "id": "ca4c0f242e8b",
+    "text": "The prefix to prepend to all resource paths in etcd.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --etcd-prefix"
+    ]
+  },
+  {
+    "id": "63d85639f04b",
+    "text": "The timeout to use when checking etcd readiness",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --etcd-readycheck-timeout"
+    ]
+  },
+  {
+    "id": "9b5bd6249b9c",
+    "text": "List of etcd servers to connect with (scheme://ip:port), comma separated.",
+    "tail": "",
+    "keep": [
+      "scheme://ip:port"
+    ],
+    "flags": [
+      "kube-apiserver --etcd-servers"
+    ]
+  },
+  {
+    "id": "3617f66fb341",
+    "text": "Per-resource etcd servers overrides, comma separated. The individual override format: group/resource#servers, where servers are URLs, semicolon separated. Note that this applies only to resources compiled into this server binary. e.g. \"/pods#http://etcd4:2379;http://etcd5:2379,/events#http://etcd6:2379\"",
+    "tail": "",
+    "keep": [
+      "URL",
+      "\"/pods#http://etcd4:2379;http://etcd5:2379,/events#http://etcd6:2379\""
+    ],
+    "flags": [
+      "kube-apiserver --etcd-servers-overrides"
+    ]
+  },
+  {
+    "id": "e725fc945583",
+    "text": "The time in seconds that each lease is reused. A lower value could avoid large number of objects reusing the same lease. Notice that a too small value may cause performance problems at storage layer.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --lease-reuse-duration-seconds"
+    ]
+  },
+  {
+    "id": "d6caa41c2487",
+    "text": "The storage backend for persistence. Options: 'etcd3' (default).",
+    "tail": "",
+    "keep": [
+      "'etcd3'"
+    ],
+    "flags": [
+      "kube-apiserver --storage-backend"
+    ]
+  },
+  {
+    "id": "ce42a9be6691",
+    "text": "The media type to use to store objects in storage. Some resources or storage backends may only support a specific media type and will ignore this setting. Supported media types: [application/json, application/yaml, application/vnd.kubernetes.protobuf]",
+    "tail": "",
+    "keep": [
+      "vnd.kubernetes.protobuf"
+    ],
+    "flags": [
+      "kube-apiserver --storage-media-type"
+    ]
+  },
+  {
+    "id": "ab892e9dd075",
+    "text": "Enable watch caching in the apiserver",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --watch-cache"
+    ]
+  },
+  {
+    "id": "c3ab85d3e008",
+    "text": "Watch cache size settings for some resources (pods, nodes, etc.), comma separated. The individual setting format: resource[.group]#size, where resource is lowercase plural (no version), group is omitted for resources of apiVersion v1 (the legacy core API) and included for others, and size is a number. This option is only meaningful for resources built into the apiserver, not ones defined by CRDs or aggregated from external servers, and is only consulted if the watch-cache is enabled. The only meaningful size setting to supply here is zero, which means to disable watch caching for the associated resource; all non-zero values are equivalent and mean to not disable watch caching for that resource",
+    "tail": "",
+    "keep": [
+      "apiVersion",
+      "v1",
+      "API",
+      "CRD"
+    ],
+    "flags": [
+      "kube-apiserver --watch-cache-sizes"
+    ]
+  },
+  {
+    "id": "8fa49413dfb3",
+    "text": "The IP address on which to listen for the --secure-port port. The associated interface(s) must be reachable by the rest of the cluster, and by CLI/web clients. If blank or an unspecified address (0.0.0.0 or ::), all interfaces and IP address families will be used.",
+    "tail": "",
+    "keep": [
+      "IP",
+      "--secure-port",
+      "CLI",
+      "0.0.0.0",
+      "IP"
+    ],
+    "flags": [
+      "kube-apiserver --bind-address",
+      "kube-controller-manager --bind-address",
+      "kube-scheduler --bind-address"
+    ]
+  },
+  {
+    "id": "183c1596fa1f",
+    "text": "The directory where the TLS certs are located. If --tls-cert-file and --tls-private-key-file are provided, this flag will be ignored.",
+    "tail": "",
+    "keep": [
+      "TLS",
+      "--tls-cert-file",
+      "--tls-private-key-file"
+    ],
+    "flags": [
+      "kube-apiserver --cert-dir",
+      "kube-controller-manager --cert-dir",
+      "kube-scheduler --cert-dir"
+    ]
+  },
+  {
+    "id": "53d696ac36fb",
+    "text": "If true, HTTP2 serving will be disabled [default=false]",
+    "tail": "",
+    "keep": [
+      "HTTP2",
+      "default=false"
+    ],
+    "flags": [
+      "kube-apiserver --disable-http2-serving",
+      "kube-controller-manager --disable-http2-serving",
+      "kube-scheduler --disable-http2-serving"
+    ]
+  },
+  {
+    "id": "fb51252c75b0",
+    "text": "The limit that the server gives to clients for the maximum number of streams in an HTTP/2 connection. Zero means to use golang's default.",
+    "tail": "",
+    "keep": [
+      "HTTP",
+      "2"
+    ],
+    "flags": [
+      "kube-apiserver --http2-max-streams-per-connection",
+      "kube-controller-manager --http2-max-streams-per-connection",
+      "kube-scheduler --http2-max-streams-per-connection"
+    ]
+  },
+  {
+    "id": "b2c388ee59d6",
+    "text": "If true, SO_REUSEADDR will be used when binding the port. This allows binding to wildcard IPs like 0.0.0.0 and specific IPs in parallel, and it avoids waiting for the kernel to release sockets in TIME_WAIT state. [default=false]",
+    "tail": "",
+    "keep": [
+      "SO_REUSEADDR",
+      "IP",
+      "0.0.0.0",
+      "IP",
+      "TIME_WAIT",
+      "default=false"
+    ],
+    "flags": [
+      "kube-apiserver --permit-address-sharing",
+      "kube-controller-manager --permit-address-sharing",
+      "kube-scheduler --permit-address-sharing"
+    ]
+  },
+  {
+    "id": "7e5ef845f41e",
+    "text": "If true, SO_REUSEPORT will be used when binding the port, which allows more than one instance to bind on the same address and port. [default=false]",
+    "tail": "",
+    "keep": [
+      "SO_REUSEPORT",
+      "default=false"
+    ],
+    "flags": [
+      "kube-apiserver --permit-port-sharing",
+      "kube-controller-manager --permit-port-sharing",
+      "kube-scheduler --permit-port-sharing"
+    ]
+  },
+  {
+    "id": "0a3a1e21b5a5",
+    "text": "The port on which to serve HTTPS with authentication and authorization. It cannot be switched off with 0.",
+    "tail": "",
+    "keep": [
+      "HTTPS",
+      "0"
+    ],
+    "flags": [
+      "kube-apiserver --secure-port"
+    ]
+  },
+  {
+    "id": "3c809d2f10c3",
+    "text": "File containing the default x509 Certificate for HTTPS. (CA cert, if any, concatenated after server cert). If HTTPS serving is enabled, and --tls-cert-file and --tls-private-key-file are not provided, a self-signed certificate and key are generated for the public address and saved to the directory specified by --cert-dir.",
+    "tail": "",
+    "keep": [
+      "x509",
+      "HTTPS",
+      "CA",
+      "HTTPS",
+      "--tls-cert-file",
+      "--tls-private-key-file",
+      "--cert-dir"
+    ],
+    "flags": [
+      "kube-apiserver --tls-cert-file",
+      "kube-controller-manager --tls-cert-file",
+      "kube-scheduler --tls-cert-file"
+    ]
+  },
+  {
+    "id": "7029eacf54e7",
+    "text": "Comma-separated list of cipher suites for the server. If omitted, the default Go cipher suites will be used. \nPreferred values: TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256. \nInsecure values: TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_ECDSA_WITH_RC4_128_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_RSA_WITH_RC4_128_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA256, TLS_RSA_WITH_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_256_GCM_SHA384, TLS_RSA_WITH_RC4_128_SHA.",
+    "tail": "",
+    "keep": [
+      "TLS_AES_128_GCM_SHA256",
+      "TLS_AES_256_GCM_SHA384",
+      "TLS_CHACHA20_POLY1305_SHA256",
+      "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA",
+      "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+      "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA",
+      "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+      "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305",
+      "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256",
+      "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+      "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+      "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA",
+      "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+      "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305",
+      "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256",
+      "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256",
+      "TLS_ECDHE_ECDSA_WITH_RC4_128_SHA",
+      "TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA",
+      "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256",
+      "TLS_ECDHE_RSA_WITH_RC4_128_SHA",
+      "TLS_RSA_WITH_3DES_EDE_CBC_SHA",
+      "TLS_RSA_WITH_AES_128_CBC_SHA",
+      "TLS_RSA_WITH_AES_128_CBC_SHA256",
+      "TLS_RSA_WITH_AES_128_GCM_SHA256",
+      "TLS_RSA_WITH_AES_256_CBC_SHA",
+      "TLS_RSA_WITH_AES_256_GCM_SHA384",
+      "TLS_RSA_WITH_RC4_128_SHA"
+    ],
+    "flags": [
+      "kube-apiserver --tls-cipher-suites",
+      "kube-controller-manager --tls-cipher-suites",
+      "kube-scheduler --tls-cipher-suites"
+    ]
+  },
+  {
+    "id": "fb26142bd832",
+    "text": "Comma-separated list of numeric Go crypto/tls CurveID values, as the allowed key exchange mechanisms for the server. The supported values depend on the Go version used. See https://pkg.go.dev/crypto/tls#CurveID for values supported for each Go version. The order of the list is ignored, and key exchange mechanisms are chosen by Go from this list using an internal preference order. If omitted, the default Go curves will be used.",
+    "tail": "",
+    "keep": [
+      "CurveID",
+      "https://pkg.go.dev/crypto/tls#CurveID"
+    ],
+    "flags": [
+      "kube-apiserver --tls-curve-preferences",
+      "kube-controller-manager --tls-curve-preferences",
+      "kube-scheduler --tls-curve-preferences"
+    ]
+  },
+  {
+    "id": "4ed0e98d0dc0",
+    "text": "Minimum TLS version supported. Possible values: VersionTLS10, VersionTLS11, VersionTLS12, VersionTLS13",
+    "tail": "",
+    "keep": [
+      "TLS",
+      "VersionTLS10, VersionTLS11, VersionTLS12, VersionTLS13"
+    ],
+    "flags": [
+      "kube-apiserver --tls-min-version",
+      "kube-controller-manager --tls-min-version",
+      "kube-scheduler --tls-min-version"
+    ]
+  },
+  {
+    "id": "e55e7e77a271",
+    "text": "File containing the default x509 private key matching --tls-cert-file.",
+    "tail": "",
+    "keep": [
+      "x509",
+      "--tls-cert-file"
+    ],
+    "flags": [
+      "kube-apiserver --tls-private-key-file",
+      "kube-controller-manager --tls-private-key-file",
+      "kube-scheduler --tls-private-key-file"
+    ]
+  },
+  {
+    "id": "4366009f4c58",
+    "text": "A pair of x509 certificate and private key file paths, optionally suffixed with a list of domain patterns which are fully qualified domain names, possibly with prefixed wildcard segments. The domain patterns also allow IP addresses, but IPs should only be used if the apiserver has visibility to the IP address requested by a client. If no domain patterns are provided, the names of the certificate are extracted. Non-wildcard matches trump over wildcard matches, explicit domain patterns trump over extracted names. For multiple key/certificate pairs, use the --tls-sni-cert-key multiple times. Examples: \"example.crt,example.key\" or \"foo.crt,foo.key:*.foo.com,foo.com\".",
+    "tail": "",
+    "keep": [
+      "x509",
+      "IP",
+      "IP",
+      "IP",
+      "--tls-sni-cert-key",
+      "\"example.crt,example.key\"",
+      "\"foo.crt,foo.key:*.foo.com,foo.com\""
+    ],
+    "flags": [
+      "kube-apiserver --tls-sni-cert-key",
+      "kube-controller-manager --tls-sni-cert-key",
+      "kube-scheduler --tls-sni-cert-key"
+    ]
+  },
+  {
+    "id": "6de5ea8205dd",
+    "text": "The size of the buffer to store events before batching and writing. Only used in batch mode.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --audit-log-batch-buffer-size",
+      "kube-apiserver --audit-webhook-batch-buffer-size"
+    ]
+  },
+  {
+    "id": "38971b8193e4",
+    "text": "The maximum size of a batch. Only used in batch mode.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --audit-log-batch-max-size",
+      "kube-apiserver --audit-webhook-batch-max-size"
+    ]
+  },
+  {
+    "id": "3e9c7d391bc5",
+    "text": "The amount of time to wait before force writing the batch that hadn't reached the max size. Only used in batch mode.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --audit-log-batch-max-wait",
+      "kube-apiserver --audit-webhook-batch-max-wait"
+    ]
+  },
+  {
+    "id": "9a3bee54c881",
+    "text": "Maximum number of requests sent at the same moment if ThrottleQPS was not utilized before. Only used in batch mode.",
+    "tail": "",
+    "keep": [
+      "ThrottleQPS"
+    ],
+    "flags": [
+      "kube-apiserver --audit-log-batch-throttle-burst",
+      "kube-apiserver --audit-webhook-batch-throttle-burst"
+    ]
+  },
+  {
+    "id": "72b200fefcd3",
+    "text": "Whether batching throttling is enabled. Only used in batch mode.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --audit-log-batch-throttle-enable",
+      "kube-apiserver --audit-webhook-batch-throttle-enable"
+    ]
+  },
+  {
+    "id": "7ed244df2881",
+    "text": "Maximum average number of batches per second. Only used in batch mode.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --audit-log-batch-throttle-qps",
+      "kube-apiserver --audit-webhook-batch-throttle-qps"
+    ]
+  },
+  {
+    "id": "4bafa7ce18f5",
+    "text": "If set, the rotated log files will be compressed using gzip.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --audit-log-compress"
+    ]
+  },
+  {
+    "id": "f3dcb48faa04",
+    "text": "Format of saved audits. \"legacy\" indicates 1-line text format for each event. \"json\" indicates structured json format. Known formats are legacy,json.",
+    "tail": "",
+    "keep": [
+      "\"legacy\"",
+      "1",
+      "\"json\""
+    ],
+    "flags": [
+      "kube-apiserver --audit-log-format"
+    ]
+  },
+  {
+    "id": "64aedce99d87",
+    "text": "The maximum number of days to retain old audit log files based on the timestamp encoded in their filename. Setting a value of 0 means old audit log files are not removed based on age.",
+    "tail": "",
+    "keep": [
+      "0"
+    ],
+    "flags": [
+      "kube-apiserver --audit-log-maxage"
+    ]
+  },
+  {
+    "id": "009e23548a5f",
+    "text": "The maximum number of old audit log files to retain. Setting a value of 0 will mean there's no restriction on the number of files.",
+    "tail": "",
+    "keep": [
+      "0"
+    ],
+    "flags": [
+      "kube-apiserver --audit-log-maxbackup"
+    ]
+  },
+  {
+    "id": "e152485b90af",
+    "text": "The maximum size in megabytes of the audit log file before it gets rotated. Setting to 0 disables rotation (not recommended).",
+    "tail": "",
+    "keep": [
+      "0"
+    ],
+    "flags": [
+      "kube-apiserver --audit-log-maxsize"
+    ]
+  },
+  {
+    "id": "5e4400c13046",
+    "text": "Strategy for sending audit events. Blocking indicates sending events should block server responses. Batch causes the backend to buffer and write events asynchronously. Known modes are batch,blocking,blocking-strict.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --audit-log-mode",
+      "kube-apiserver --audit-webhook-mode"
+    ]
+  },
+  {
+    "id": "80072c3421d7",
+    "text": "If set, all requests coming to the apiserver will be logged to this file.  '-' means standard out.",
+    "tail": "",
+    "keep": [
+      "'-'"
+    ],
+    "flags": [
+      "kube-apiserver --audit-log-path"
+    ]
+  },
+  {
+    "id": "1f859559d7dc",
+    "text": "Whether event and batch truncating is enabled.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --audit-log-truncate-enabled",
+      "kube-apiserver --audit-webhook-truncate-enabled"
+    ]
+  },
+  {
+    "id": "c06791554ab8",
+    "text": "Maximum size of the batch sent to the underlying backend. Actual serialized size can be several hundreds of bytes greater. If a batch exceeds this limit, it is split into several batches of smaller size.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --audit-log-truncate-max-batch-size",
+      "kube-apiserver --audit-webhook-truncate-max-batch-size"
+    ]
+  },
+  {
+    "id": "d3bcc566b44e",
+    "text": "Maximum size of the audit event sent to the underlying backend. If the size of an event is greater than this number, first request and response are removed, and if this doesn't reduce the size enough, event is discarded.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --audit-log-truncate-max-event-size",
+      "kube-apiserver --audit-webhook-truncate-max-event-size"
+    ]
+  },
+  {
+    "id": "279f04fd9d06",
+    "text": "API group and version used for serializing audit events written to log.",
+    "tail": "",
+    "keep": [
+      "API"
+    ],
+    "flags": [
+      "kube-apiserver --audit-log-version"
+    ]
+  },
+  {
+    "id": "b47302df7edf",
+    "text": "Path to the file that defines the audit policy configuration.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --audit-policy-file"
+    ]
+  },
+  {
+    "id": "d00524b17e3a",
+    "text": "Path to a kubeconfig formatted file that defines the audit webhook configuration.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --audit-webhook-config-file"
+    ]
+  },
+  {
+    "id": "cced1f6a0e95",
+    "text": "The amount of time to wait before retrying the first failed request.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --audit-webhook-initial-backoff"
+    ]
+  },
+  {
+    "id": "388bdc24ee82",
+    "text": "API group and version used for serializing audit events written to webhook.",
+    "tail": "",
+    "keep": [
+      "API"
+    ],
+    "flags": [
+      "kube-apiserver --audit-webhook-version"
+    ]
+  },
+  {
+    "id": "d56312784902",
+    "text": "Enable block profiling, if profiling is enabled",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --contention-profiling",
+      "kube-controller-manager --contention-profiling"
+    ]
+  },
+  {
+    "id": "5d92065d986a",
+    "text": "Use an unprotected (no authn/authz) unix-domain socket for profiling with the given path",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --debug-socket-path"
+    ]
+  },
+  {
+    "id": "32543458df01",
+    "text": "If true, replace the max-in-flight handler with an enhanced one that queues and dispatches with priority and fairness",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --enable-priority-and-fairness"
+    ]
+  },
+  {
+    "id": "522686d68d5c",
+    "text": "Enable profiling via web interface host:port/debug/pprof/",
+    "tail": "",
+    "keep": [
+      "host:port/debug/pprof/"
+    ],
+    "flags": [
+      "kube-apiserver --profiling",
+      "kube-controller-manager --profiling"
+    ]
+  },
+  {
+    "id": "ed8b8cf678b6",
+    "text": "Enables anonymous requests to the secure port of the API server. Requests that are not rejected by another authentication method are treated as anonymous requests. Anonymous requests have a username of system:anonymous, and a group name of system:unauthenticated.",
+    "tail": "",
+    "keep": [
+      "API",
+      "system:anonymous",
+      "system:unauthenticated"
+    ],
+    "flags": [
+      "kube-apiserver --anonymous-auth"
+    ]
+  },
+  {
+    "id": "cc8e32c5e0da",
+    "text": "Identifiers of the API. The service account token authenticator will validate that tokens used against the API are bound to at least one of these audiences. If the --service-account-issuer flag is configured and this flag is not, this field defaults to a single element list containing the issuer URL.",
+    "tail": "",
+    "keep": [
+      "API",
+      "API",
+      "--service-account-issuer",
+      "URL"
+    ],
+    "flags": [
+      "kube-apiserver --api-audiences"
+    ]
+  },
+  {
+    "id": "e903756aa61b",
+    "text": "File with Authentication Configuration to configure the JWT Token authenticator or the anonymous authenticator. Requires the StructuredAuthenticationConfiguration feature gate. This flag is mutually exclusive with the --oidc-* flags if the file configures the JWT Token authenticator. This flag is mutually exclusive with --anonymous-auth if the file configures the Anonymous authenticator.",
+    "tail": "",
+    "keep": [
+      "JWT",
+      "StructuredAuthenticationConfiguration",
+      "--oidc",
+      "JWT",
+      "--anonymous-auth"
+    ],
+    "flags": [
+      "kube-apiserver --authentication-config"
+    ]
+  },
+  {
+    "id": "97b52413ebd8",
+    "text": "The duration to cache responses from the webhook token authenticator.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --authentication-token-webhook-cache-ttl",
+      "kube-controller-manager --authentication-token-webhook-cache-ttl",
+      "kube-scheduler --authentication-token-webhook-cache-ttl"
+    ]
+  },
+  {
+    "id": "d7efd7263157",
+    "text": "File with webhook configuration for token authentication in kubeconfig format. The API server will query the remote service to determine authentication for bearer tokens.",
+    "tail": "",
+    "keep": [
+      "API"
+    ],
+    "flags": [
+      "kube-apiserver --authentication-token-webhook-config-file"
+    ]
+  },
+  {
+    "id": "b90bdf360097",
+    "text": "The API version of the authentication.k8s.io TokenReview to send to and expect from the webhook.",
+    "tail": "",
+    "keep": [
+      "API",
+      "authentication.k8s.io",
+      "TokenReview"
+    ],
+    "flags": [
+      "kube-apiserver --authentication-token-webhook-version"
+    ]
+  },
+  {
+    "id": "6ea4cd33f9d4",
+    "text": "If set, any request presenting a client certificate signed by one of the authorities in the client-ca-file is authenticated with an identity corresponding to the CommonName of the client certificate.",
+    "tail": "",
+    "keep": [
+      "CommonName"
+    ],
+    "flags": [
+      "kube-apiserver --client-ca-file",
+      "kube-controller-manager --client-ca-file",
+      "kube-scheduler --client-ca-file"
+    ]
+  },
+  {
+    "id": "63972164a3d8",
+    "text": "Enable to allow secrets of type 'bootstrap.kubernetes.io/token' in the 'kube-system' namespace to be used for TLS bootstrapping authentication.",
+    "tail": "",
+    "keep": [
+      "'bootstrap.kubernetes.io/token'",
+      "'kube-system'",
+      "TLS"
+    ],
+    "flags": [
+      "kube-apiserver --enable-bootstrap-token-auth"
+    ]
+  },
+  {
+    "id": "154c410c305f",
+    "text": "If set, the OpenID server's certificate will be verified by one of the authorities in the oidc-ca-file, otherwise the host's root CA set will be used.",
+    "tail": "",
+    "keep": [
+      "OpenID",
+      "CA"
+    ],
+    "flags": [
+      "kube-apiserver --oidc-ca-file"
+    ]
+  },
+  {
+    "id": "edc914e8f083",
+    "text": "The client ID for the OpenID Connect client, must be set if oidc-issuer-url is set.",
+    "tail": "",
+    "keep": [
+      "ID",
+      "OpenID"
+    ],
+    "flags": [
+      "kube-apiserver --oidc-client-id"
+    ]
+  },
+  {
+    "id": "9a71b3c12687",
+    "text": "If provided, the name of a custom OpenID Connect claim for specifying user groups. The claim value is expected to be a string or array of strings. This flag is experimental, please see the authentication documentation for further details.",
+    "tail": "",
+    "keep": [
+      "OpenID"
+    ],
+    "flags": [
+      "kube-apiserver --oidc-groups-claim"
+    ]
+  },
+  {
+    "id": "885242cad04a",
+    "text": "If provided, all groups will be prefixed with this value to prevent conflicts with other authentication strategies.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --oidc-groups-prefix"
+    ]
+  },
+  {
+    "id": "8614829ae2e1",
+    "text": "The URL of the OpenID issuer, only HTTPS scheme will be accepted. If set, it will be used to verify the OIDC JSON Web Token (JWT).",
+    "tail": "",
+    "keep": [
+      "URL",
+      "OpenID",
+      "HTTPS",
+      "OIDC",
+      "JSON",
+      "JWT"
+    ],
+    "flags": [
+      "kube-apiserver --oidc-issuer-url"
+    ]
+  },
+  {
+    "id": "88029f06b5d5",
+    "text": "A key=value pair that describes a required claim in the ID Token. If set, the claim is verified to be present in the ID Token with a matching value. Repeat this flag to specify multiple claims.",
+    "tail": "",
+    "keep": [
+      "key=value",
+      "ID",
+      "ID"
+    ],
+    "flags": [
+      "kube-apiserver --oidc-required-claim"
+    ]
+  },
+  {
+    "id": "40d68617e982",
+    "text": "Comma-separated list of allowed JOSE asymmetric signing algorithms. JWTs with a supported 'alg' header values are: RS256, RS384, RS512, ES256, ES384, ES512, PS256, PS384, PS512. Values are defined by RFC 7518 https://tools.ietf.org/html/rfc7518#section-3.1.",
+    "tail": "",
+    "keep": [
+      "JOSE",
+      "JWT",
+      "'alg'",
+      "RS256, RS384, RS512, ES256, ES384, ES512, PS256, PS384, PS512",
+      "RFC",
+      "7518",
+      "https://tools.ietf.org/html/rfc7518#section-3.1"
+    ],
+    "flags": [
+      "kube-apiserver --oidc-signing-algs"
+    ]
+  },
+  {
+    "id": "a84183aedda4",
+    "text": "The OpenID claim to use as the user name. Note that claims other than the default ('sub') is not guaranteed to be unique and immutable. This flag is experimental, please see the authentication documentation for further details.",
+    "tail": "",
+    "keep": [
+      "OpenID",
+      "'sub'"
+    ],
+    "flags": [
+      "kube-apiserver --oidc-username-claim"
+    ]
+  },
+  {
+    "id": "c1d48d9d50ff",
+    "text": "If provided, all usernames will be prefixed with this value. If not provided, username claims other than 'email' are prefixed by the issuer URL to avoid clashes. To skip any prefixing, provide the value '-'.",
+    "tail": "",
+    "keep": [
+      "'email'",
+      "URL",
+      "'-'"
+    ],
+    "flags": [
+      "kube-apiserver --oidc-username-prefix"
+    ]
+  },
+  {
+    "id": "03ff6ca84d0a",
+    "text": "List of client certificate common names to allow to provide usernames in headers specified by --requestheader-username-headers. If empty, any client certificate validated by the authorities in --requestheader-client-ca-file is allowed.",
+    "tail": "",
+    "keep": [
+      "--requestheader-username-headers",
+      "--requestheader-client-ca-file"
+    ],
+    "flags": [
+      "kube-apiserver --requestheader-allowed-names",
+      "kube-controller-manager --requestheader-allowed-names",
+      "kube-scheduler --requestheader-allowed-names"
+    ]
+  },
+  {
+    "id": "7f7e81f5c049",
+    "text": "Root certificate bundle to use to verify client certificates on incoming requests before trusting usernames in headers specified by --requestheader-username-headers. WARNING: generally do not depend on authorization being already done for incoming requests.",
+    "tail": "",
+    "keep": [
+      "--requestheader-username-headers"
+    ],
+    "flags": [
+      "kube-apiserver --requestheader-client-ca-file",
+      "kube-controller-manager --requestheader-client-ca-file",
+      "kube-scheduler --requestheader-client-ca-file"
+    ]
+  },
+  {
+    "id": "a8d32f05718f",
+    "text": "List of request header prefixes to inspect. X-Remote-Extra- is suggested.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --requestheader-extra-headers-prefix",
+      "kube-controller-manager --requestheader-extra-headers-prefix",
+      "kube-scheduler --requestheader-extra-headers-prefix"
+    ]
+  },
+  {
+    "id": "eb6fa31b5f39",
+    "text": "List of request headers to inspect for groups. X-Remote-Group is suggested.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --requestheader-group-headers",
+      "kube-controller-manager --requestheader-group-headers",
+      "kube-scheduler --requestheader-group-headers"
+    ]
+  },
+  {
+    "id": "8438e1c846f6",
+    "text": "List of request headers to inspect for UIDs. X-Remote-Uid is suggested. Requires the RemoteRequestHeaderUID feature to be enabled.",
+    "tail": "",
+    "keep": [
+      "UID",
+      "RemoteRequestHeaderUID"
+    ],
+    "flags": [
+      "kube-apiserver --requestheader-uid-headers",
+      "kube-controller-manager --requestheader-uid-headers",
+      "kube-scheduler --requestheader-uid-headers"
+    ]
+  },
+  {
+    "id": "4fb7a2b269e0",
+    "text": "List of request headers to inspect for usernames. X-Remote-User is common.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --requestheader-username-headers",
+      "kube-controller-manager --requestheader-username-headers",
+      "kube-scheduler --requestheader-username-headers"
+    ]
+  },
+  {
+    "id": "a6208b8f3d5e",
+    "text": "Turns on projected service account expiration extension during token generation, which helps safe transition from legacy token to bound service account token feature. If this flag is enabled, admission injected tokens would be extended up to 1 year to prevent unexpected failure during transition, ignoring value of service-account-max-token-expiration.",
+    "tail": "",
+    "keep": [
+      "1"
+    ],
+    "flags": [
+      "kube-apiserver --service-account-extend-token-expiration"
+    ]
+  },
+  {
+    "id": "69cb54c52f0a",
+    "text": "Identifier of the service account token issuer. The issuer will assert this identifier in \"iss\" claim of issued tokens. This value is a string or URI. If this option is not a valid URI per the OpenID Discovery 1.0 spec, the ServiceAccountIssuerDiscovery feature will remain disabled, even if the feature gate is set to true. It is highly recommended that this value comply with the OpenID spec: https://openid.net/specs/openid-connect-discovery-1_0.html. In practice, this means that service-account-issuer must be an https URL. It is also highly recommended that this URL be capable of serving OpenID discovery documents at {service-account-issuer}/.well-known/openid-configuration. When this flag is specified multiple times, the first is used to generate tokens and all are used to determine which issuers are accepted.",
+    "tail": "",
+    "keep": [
+      "\"iss\"",
+      "URI",
+      "URI",
+      "OpenID",
+      "1.0",
+      "ServiceAccountIssuerDiscovery",
+      "OpenID",
+      "https://openid.net/specs/openid-connect-discovery-1_0.html",
+      "URL",
+      "URL",
+      "OpenID"
+    ],
+    "flags": [
+      "kube-apiserver --service-account-issuer"
+    ]
+  },
+  {
+    "id": "0fb947e21db5",
+    "text": "Overrides the URI for the JSON Web Key Set in the discovery doc served at /.well-known/openid-configuration. This flag is useful if the discovery doc and key set are served to relying parties from a URL other than the API server's external (as auto-detected or overridden with external-hostname).",
+    "tail": "",
+    "keep": [
+      "URI",
+      "JSON",
+      "/.well-known/openid-configuration",
+      "URL",
+      "API"
+    ],
+    "flags": [
+      "kube-apiserver --service-account-jwks-uri"
+    ]
+  },
+  {
+    "id": "054e9e54dbff",
+    "text": "File containing PEM-encoded x509 RSA or ECDSA private or public keys, used to verify ServiceAccount tokens. The specified file can contain multiple keys, and the flag can be specified multiple times with different files. If unspecified, --tls-private-key-file is used. Must be specified when --service-account-signing-key-file is provided",
+    "tail": "",
+    "keep": [
+      "PEM",
+      "x509",
+      "RSA",
+      "ECDSA",
+      "ServiceAccount",
+      "--tls-private-key-file",
+      "--service-account-signing-key-file"
+    ],
+    "flags": [
+      "kube-apiserver --service-account-key-file"
+    ]
+  },
+  {
+    "id": "47fce7b09a30",
+    "text": "If true, validate ServiceAccount tokens exist in etcd as part of authentication.",
+    "tail": "",
+    "keep": [
+      "ServiceAccount"
+    ],
+    "flags": [
+      "kube-apiserver --service-account-lookup"
+    ]
+  },
+  {
+    "id": "86aeac4cadd7",
+    "text": "The maximum validity duration of a token created by the service account token issuer. If an otherwise valid TokenRequest with a validity duration larger than this value is requested, a token will be issued with a validity duration of this value.",
+    "tail": "",
+    "keep": [
+      "TokenRequest"
+    ],
+    "flags": [
+      "kube-apiserver --service-account-max-token-expiration"
+    ]
+  },
+  {
+    "id": "8d65de37a04b",
+    "text": "If set, the file that will be used to secure the secure port of the API server via token authentication.",
+    "tail": "",
+    "keep": [
+      "API"
+    ],
+    "flags": [
+      "kube-apiserver --token-auth-file"
+    ]
+  },
+  {
+    "id": "441a6d618fb9",
+    "text": "File with Authorization Configuration to configure the authorizer chain. This flag is mutually exclusive with the other --authorization-mode and --authorization-webhook-* flags.",
+    "tail": "",
+    "keep": [
+      "--authorization-mode",
+      "--authorization-webhook"
+    ],
+    "flags": [
+      "kube-apiserver --authorization-config"
+    ]
+  },
+  {
+    "id": "70ec9a3a77ad",
+    "text": "Ordered list of plug-ins to do authorization on secure port. Defaults to AlwaysAllow if --authorization-config is not used. Comma-delimited list of: AlwaysAllow,AlwaysDeny,ABAC,Webhook,RBAC,Node.",
+    "tail": "",
+    "keep": [
+      "AlwaysAllow",
+      "--authorization-config",
+      "AlwaysAllow",
+      "AlwaysDeny",
+      "ABAC",
+      "RBAC"
+    ],
+    "flags": [
+      "kube-apiserver --authorization-mode"
+    ]
+  },
+  {
+    "id": "591acf703605",
+    "text": "File with authorization policy in json line by line format, used with --authorization-mode=ABAC, on the secure port.",
+    "tail": "",
+    "keep": [
+      "--authorization-mode=ABAC"
+    ],
+    "flags": [
+      "kube-apiserver --authorization-policy-file"
+    ]
+  },
+  {
+    "id": "f934288408db",
+    "text": "The duration to cache 'authorized' responses from the webhook authorizer.",
+    "tail": "",
+    "keep": [
+      "'authorized'"
+    ],
+    "flags": [
+      "kube-apiserver --authorization-webhook-cache-authorized-ttl",
+      "kube-controller-manager --authorization-webhook-cache-authorized-ttl",
+      "kube-scheduler --authorization-webhook-cache-authorized-ttl"
+    ]
+  },
+  {
+    "id": "4215cd3ca044",
+    "text": "The duration to cache 'unauthorized' responses from the webhook authorizer.",
+    "tail": "",
+    "keep": [
+      "'unauthorized'"
+    ],
+    "flags": [
+      "kube-apiserver --authorization-webhook-cache-unauthorized-ttl",
+      "kube-controller-manager --authorization-webhook-cache-unauthorized-ttl",
+      "kube-scheduler --authorization-webhook-cache-unauthorized-ttl"
+    ]
+  },
+  {
+    "id": "d75ed2e9fcd0",
+    "text": "File with webhook configuration in kubeconfig format, used with --authorization-mode=Webhook. The API server will query the remote service to determine access on the API server's secure port.",
+    "tail": "",
+    "keep": [
+      "--authorization-mode=Webhook",
+      "API",
+      "API"
+    ],
+    "flags": [
+      "kube-apiserver --authorization-webhook-config-file"
+    ]
+  },
+  {
+    "id": "db1b33bed2c1",
+    "text": "The API version of the authorization.k8s.io SubjectAccessReview to send to and expect from the webhook.",
+    "tail": "",
+    "keep": [
+      "API",
+      "authorization.k8s.io",
+      "SubjectAccessReview"
+    ],
+    "flags": [
+      "kube-apiserver --authorization-webhook-version"
+    ]
+  },
+  {
+    "id": "965367f52576",
+    "text": "A set of key=value pairs that enable or disable built-in APIs. Supported options are:\nv1=true|false for the core API group\n\u003cgroup\u003e/\u003cversion\u003e=true|false for a specific API group and version (e.g. apps/v1=true)\napi/all=true|false controls all API versions\napi/ga=true|false controls all API versions of the form v[0-9]+\napi/beta=true|false controls all API versions of the form v[0-9]+beta[0-9]+\napi/alpha=true|false controls all API versions of the form v[0-9]+alpha[0-9]+\napi/legacy is deprecated, and will be removed in a future version",
+    "tail": "",
+    "keep": [
+      "key=value",
+      "API",
+      "v1=true|false",
+      "API",
+      "\u003cgroup\u003e/\u003cversion\u003e=true|false",
+      "API",
+      "apps/v1=true",
+      "api/all=true|false",
+      "API",
+      "api/ga=true|false",
+      "API",
+      "0-9",
+      "api/beta=true|false",
+      "API",
+      "0-9",
+      "0-9",
+      "api/alpha=true|false",
+      "API",
+      "0-9",
+      "0-9"
+    ],
+    "flags": [
+      "kube-apiserver --runtime-config"
+    ]
+  },
+  {
+    "id": "a74de00d2930",
+    "text": "File with apiserver egress selector configuration.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --egress-selector-config-file"
+    ]
+  },
+  {
+    "id": "f216a90e4b8c",
+    "text": "Admission is divided into two phases. In the first phase, only mutating admission plugins run. In the second phase, only validating admission plugins run. The names in the below list may represent a validating plugin, a mutating plugin, or both. The order of plugins in which they are passed to this flag does not matter. Comma-delimited list of: AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook.",
+    "tail": "",
+    "keep": [
+      "AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook"
+    ],
+    "flags": [
+      "kube-apiserver --admission-control"
+    ]
+  },
+  {
+    "id": "9f0f8457dd64",
+    "text": "File with admission control configuration.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --admission-control-config-file"
+    ]
+  },
+  {
+    "id": "8a91df735903",
+    "text": "Indicates the tolerationSeconds of the toleration for notReady:NoExecute that is added by default to every pod that does not already have such a toleration.",
+    "tail": "",
+    "keep": [
+      "tolerationSeconds",
+      "notReady:NoExecute"
+    ],
+    "flags": [
+      "kube-apiserver --default-not-ready-toleration-seconds"
+    ]
+  },
+  {
+    "id": "0d8326592760",
+    "text": "Indicates the tolerationSeconds of the toleration for unreachable:NoExecute that is added by default to every pod that does not already have such a toleration.",
+    "tail": "",
+    "keep": [
+      "tolerationSeconds",
+      "unreachable:NoExecute"
+    ],
+    "flags": [
+      "kube-apiserver --default-unreachable-toleration-seconds"
+    ]
+  },
+  {
+    "id": "5d293f100d52",
+    "text": "admission plugins that should be disabled although they are in the default enabled plugins list (NamespaceLifecycle, LimitRanger, ServiceAccount, TaintNodesByCondition, PodSecurity, Priority, DefaultTolerationSeconds, DefaultStorageClass, StorageObjectInUseProtection, PodGroupProtection, PersistentVolumeClaimResize, RuntimeClass, CertificateApproval, CertificateSigning, ClusterTrustBundleAttest, CertificateSubjectRestriction, DefaultIngressClass, PodTopologyLabels, PodGroupWorkloadExists, NodeDeclaredFeatureValidator, JobValidation, PodResizeValidator, MutatingAdmissionPolicy, MutatingAdmissionWebhook, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook, ResourceQuota). Comma-delimited list of admission plugins: AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook. The order of plugins in this flag does not matter.",
+    "tail": "",
+    "keep": [
+      "NamespaceLifecycle, LimitRanger, ServiceAccount, TaintNodesByCondition, PodSecurity, Priority, DefaultTolerationSeconds, DefaultStorageClass, StorageObjectInUseProtection, PodGroupProtection, PersistentVolumeClaimResize, RuntimeClass, CertificateApproval, CertificateSigning, ClusterTrustBundleAttest, CertificateSubjectRestriction, DefaultIngressClass, PodTopologyLabels, PodGroupWorkloadExists, NodeDeclaredFeatureValidator, JobValidation, PodResizeValidator, MutatingAdmissionPolicy, MutatingAdmissionWebhook, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook, ResourceQuota",
+      "AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook"
+    ],
+    "flags": [
+      "kube-apiserver --disable-admission-plugins"
+    ]
+  },
+  {
+    "id": "924e5273f861",
+    "text": "admission plugins that should be enabled in addition to default enabled ones (NamespaceLifecycle, LimitRanger, ServiceAccount, TaintNodesByCondition, PodSecurity, Priority, DefaultTolerationSeconds, DefaultStorageClass, StorageObjectInUseProtection, PodGroupProtection, PersistentVolumeClaimResize, RuntimeClass, CertificateApproval, CertificateSigning, ClusterTrustBundleAttest, CertificateSubjectRestriction, DefaultIngressClass, PodTopologyLabels, PodGroupWorkloadExists, NodeDeclaredFeatureValidator, JobValidation, PodResizeValidator, MutatingAdmissionPolicy, MutatingAdmissionWebhook, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook, ResourceQuota). Comma-delimited list of admission plugins: AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook. The order of plugins in this flag does not matter.",
+    "tail": "",
+    "keep": [
+      "NamespaceLifecycle, LimitRanger, ServiceAccount, TaintNodesByCondition, PodSecurity, Priority, DefaultTolerationSeconds, DefaultStorageClass, StorageObjectInUseProtection, PodGroupProtection, PersistentVolumeClaimResize, RuntimeClass, CertificateApproval, CertificateSigning, ClusterTrustBundleAttest, CertificateSubjectRestriction, DefaultIngressClass, PodTopologyLabels, PodGroupWorkloadExists, NodeDeclaredFeatureValidator, JobValidation, PodResizeValidator, MutatingAdmissionPolicy, MutatingAdmissionWebhook, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook, ResourceQuota",
+      "AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook"
+    ],
+    "flags": [
+      "kube-apiserver --enable-admission-plugins"
+    ]
+  },
+  {
+    "id": "5d5c9d3cb7bf",
+    "text": "The map from metric-label to value allow-list of this label. The key's format is \u003cMetricName\u003e,\u003cLabelName\u003e. The value's format is \u003callowed_value\u003e,\u003callowed_value\u003e...e.g. metric1,label1='v1,v2,v3', metric1,label2='v1,v2,v3' metric2,label1='v1,v2,v3'.",
+    "tail": "",
+    "keep": [
+      "MetricName",
+      "LabelName",
+      "metric1",
+      "label1",
+      "'v1,v2,v3'",
+      "metric1",
+      "label2",
+      "'v1,v2,v3'",
+      "metric2",
+      "label1",
+      "'v1,v2,v3'"
+    ],
+    "flags": [
+      "kube-apiserver --allow-metric-labels",
+      "kube-controller-manager --allow-metric-labels",
+      "kube-scheduler --allow-metric-labels"
+    ]
+  },
+  {
+    "id": "47731a5a7ade",
+    "text": "The path to the manifest file that contains the allow-list mapping. The format of the file is the same as the flag --allow-metric-labels, i.e., \nallowListMapping:\n  \"metric1,label1\": \"value11,value12\"\n  \"metric2,label2\": \"\"\nNote that the flag --allow-metric-labels will override the manifest file.",
+    "tail": "",
+    "keep": [
+      "--allow-metric-labels",
+      "allowListMapping",
+      "\"metric1,label1\"",
+      "\"value11,value12\"",
+      "\"metric2,label2\"",
+      "--allow-metric-labels"
+    ],
+    "flags": [
+      "kube-apiserver --allow-metric-labels-manifest",
+      "kube-controller-manager --allow-metric-labels-manifest",
+      "kube-scheduler --allow-metric-labels-manifest"
+    ]
+  },
+  {
+    "id": "61e058cb7e01",
+    "text": "This flag provides an escape hatch for misbehaving metrics. You must provide the fully qualified metric name in order to disable it. Disclaimer: disabling metrics is higher in precedence than showing hidden metrics.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --disabled-metrics",
+      "kube-controller-manager --disabled-metrics",
+      "kube-scheduler --disabled-metrics"
+    ]
+  },
+  {
+    "id": "70c5d837a204",
+    "text": "The previous version for which you want to show hidden metrics. Only the previous minor version is meaningful, other values will not be allowed. The format is \u003cmajor\u003e.\u003cminor\u003e, e.g.: '1.16'. The purpose of this format is make sure you have the opportunity to notice if the next release hides additional metrics, rather than being surprised when they are permanently removed in the release after that.",
+    "tail": "",
+    "keep": [
+      "'1.16'"
+    ],
+    "flags": [
+      "kube-apiserver --show-hidden-metrics-for-version",
+      "kube-controller-manager --show-hidden-metrics-for-version",
+      "kube-scheduler --show-hidden-metrics-for-version"
+    ]
+  },
+  {
+    "id": "fa09a8fbe6a9",
+    "text": "Maximum number of seconds between log flushes",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --log-flush-frequency",
+      "kube-controller-manager --log-flush-frequency",
+      "kube-scheduler --log-flush-frequency"
+    ]
+  },
+  {
+    "id": "7c7bbd6b6feb",
+    "text": "[Alpha] In JSON format with split output streams, the info messages can be buffered for a while to increase performance. The default value of zero bytes disables buffering. The size can be specified as number of bytes (512), multiples of 1000 (1K), multiples of 1024 (2Ki), or powers of those (3M, 4G, 5Mi, 6Gi). Enable the LoggingAlphaOptions feature gate to use this.",
+    "tail": "",
+    "keep": [
+      "JSON",
+      "512",
+      "1000",
+      "1K",
+      "1024",
+      "2Ki",
+      "3M",
+      "4G",
+      "5Mi",
+      "6Gi",
+      "LoggingAlphaOptions"
+    ],
+    "flags": [
+      "kube-apiserver --log-json-info-buffer-size",
+      "kube-controller-manager --log-json-info-buffer-size",
+      "kube-scheduler --log-json-info-buffer-size"
+    ]
+  },
+  {
+    "id": "42bd5f0c231d",
+    "text": "[Alpha] In JSON format, write error messages to stderr and info messages to stdout. The default is to write a single stream to stdout. Enable the LoggingAlphaOptions feature gate to use this.",
+    "tail": "",
+    "keep": [
+      "JSON",
+      "LoggingAlphaOptions"
+    ],
+    "flags": [
+      "kube-apiserver --log-json-split-stream",
+      "kube-controller-manager --log-json-split-stream",
+      "kube-scheduler --log-json-split-stream"
+    ]
+  },
+  {
+    "id": "7e8940b3fd85",
+    "text": "[Alpha] In text format with split output streams, the info messages can be buffered for a while to increase performance. The default value of zero bytes disables buffering. The size can be specified as number of bytes (512), multiples of 1000 (1K), multiples of 1024 (2Ki), or powers of those (3M, 4G, 5Mi, 6Gi). Enable the LoggingAlphaOptions feature gate to use this.",
+    "tail": "",
+    "keep": [
+      "512",
+      "1000",
+      "1K",
+      "1024",
+      "2Ki",
+      "3M",
+      "4G",
+      "5Mi",
+      "6Gi",
+      "LoggingAlphaOptions"
+    ],
+    "flags": [
+      "kube-apiserver --log-text-info-buffer-size",
+      "kube-controller-manager --log-text-info-buffer-size",
+      "kube-scheduler --log-text-info-buffer-size"
+    ]
+  },
+  {
+    "id": "b8d241e3520e",
+    "text": "[Alpha] In text format, write error messages to stderr and info messages to stdout. The default is to write a single stream to stdout. Enable the LoggingAlphaOptions feature gate to use this.",
+    "tail": "",
+    "keep": [
+      "LoggingAlphaOptions"
+    ],
+    "flags": [
+      "kube-apiserver --log-text-split-stream",
+      "kube-controller-manager --log-text-split-stream",
+      "kube-scheduler --log-text-split-stream"
+    ]
+  },
+  {
+    "id": "f7978b99a07c",
+    "text": "Sets the log format. Permitted formats: \"json\" (gated by LoggingBetaOptions), \"text\".",
+    "tail": "",
+    "keep": [
+      "\"json\"",
+      "LoggingBetaOptions",
+      "\"text\""
+    ],
+    "flags": [
+      "kube-apiserver --logging-format",
+      "kube-controller-manager --logging-format",
+      "kube-scheduler --logging-format"
+    ]
+  },
+  {
+    "id": "3e41fcb58c68",
+    "text": "number for the log level verbosity",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --v",
+      "kube-controller-manager --v",
+      "kube-scheduler --v"
+    ]
+  },
+  {
+    "id": "df0f7dea6f09",
+    "text": "comma-separated list of pattern=N settings for file-filtered logging (only works for text log format)",
+    "tail": "",
+    "keep": [
+      "pattern=N"
+    ],
+    "flags": [
+      "kube-apiserver --vmodule",
+      "kube-controller-manager --vmodule",
+      "kube-scheduler --vmodule"
+    ]
+  },
+  {
+    "id": "e8f72b2c2a60",
+    "text": "File with apiserver tracing configuration.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --tracing-config-file"
+    ]
+  },
+  {
+    "id": "c444e7e5f9e2",
+    "text": "Aggregator reject forwarding redirect response back to client.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --aggregator-reject-forwarding-redirect"
+    ]
+  },
+  {
+    "id": "a25cb09ff867",
+    "text": "If true, allow privileged containers. [default=false]",
+    "tail": "",
+    "keep": [
+      "default=false"
+    ],
+    "flags": [
+      "kube-apiserver --allow-privileged"
+    ]
+  },
+  {
+    "id": "ae43f5870bed",
+    "text": "The duration of the lease used for Coordinated Leader Election.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --coordinated-leadership-lease-duration"
+    ]
+  },
+  {
+    "id": "9b6927928161",
+    "text": "The deadline for renewing a coordinated leader election lease.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --coordinated-leadership-renew-deadline"
+    ]
+  },
+  {
+    "id": "8274069bc56a",
+    "text": "The period for retrying to renew a coordinated leader election lease.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --coordinated-leadership-retry-period"
+    ]
+  },
+  {
+    "id": "d4ecd65100b0",
+    "text": "Turns on aggregator routing requests to endpoints IP rather than cluster IP.",
+    "tail": "",
+    "keep": [
+      "IP",
+      "IP"
+    ],
+    "flags": [
+      "kube-apiserver --enable-aggregator-routing"
+    ]
+  },
+  {
+    "id": "2d03a4d9a362",
+    "text": "If true, install a /logs handler for the apiserver logs.",
+    "tail": "",
+    "keep": [
+      "/logs"
+    ],
+    "flags": [
+      "kube-apiserver --enable-logs-handler"
+    ]
+  },
+  {
+    "id": "46e81c678f7e",
+    "text": "Use an endpoint reconciler (master-count, lease, none) master-count is deprecated, and will be removed in a future version.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --endpoint-reconciler-type"
+    ]
+  },
+  {
+    "id": "841d18d6300a",
+    "text": "Amount of time to retain events.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --event-ttl"
+    ]
+  },
+  {
+    "id": "706e8be4c578",
+    "text": "Path to a cert file for the certificate authority.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --kubelet-certificate-authority"
+    ]
+  },
+  {
+    "id": "2689af95c65b",
+    "text": "Path to a client cert file for TLS.",
+    "tail": "",
+    "keep": [
+      "TLS"
+    ],
+    "flags": [
+      "kube-apiserver --kubelet-client-certificate"
+    ]
+  },
+  {
+    "id": "68c9d474036b",
+    "text": "Path to a client key file for TLS.",
+    "tail": "",
+    "keep": [
+      "TLS"
+    ],
+    "flags": [
+      "kube-apiserver --kubelet-client-key"
+    ]
+  },
+  {
+    "id": "2d74b39b74eb",
+    "text": "List of the preferred NodeAddressTypes to use for kubelet connections.",
+    "tail": "",
+    "keep": [
+      "NodeAddressTypes"
+    ],
+    "flags": [
+      "kube-apiserver --kubelet-preferred-address-types"
+    ]
+  },
+  {
+    "id": "844d29666061",
+    "text": "Timeout for kubelet operations.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --kubelet-timeout"
+    ]
+  },
+  {
+    "id": "d26002dcc5a1",
+    "text": "If non-zero, the Kubernetes master service (which apiserver creates/maintains) will be of type NodePort, using this as the value of the port. If zero, the Kubernetes master service will be of type ClusterIP.",
+    "tail": "",
+    "keep": [
+      "NodePort",
+      "ClusterIP"
+    ],
+    "flags": [
+      "kube-apiserver --kubernetes-service-node-port"
+    ]
+  },
+  {
+    "id": "ff3158f2509d",
+    "text": "If non-zero, throttle each user connection to this number of bytes/sec. Currently only applies to long-running requests.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-apiserver --max-connection-bytes-per-sec"
+    ]
+  },
+  {
+    "id": "51458ad351d2",
+    "text": "If set and the UnknownVersionInteroperabilityProxy feature gate is enabled, this IP will be used by peer kube-apiservers to proxy requests to this kube-apiserver when the request cannot be handled by the peer due to version skew between the kube-apiservers. This flag is only used in clusters configured with multiple kube-apiservers for high availability. ",
+    "tail": "",
+    "keep": [
+      "UnknownVersionInteroperabilityProxy",
+      "IP",
+      "kube-apiservers",
+      "kube-apiserver",
+      "kube-apiservers",
+      "kube-apiservers"
+    ],
+    "flags": [
+      "kube-apiserver --peer-advertise-ip"
+    ]
+  },
+  {
+    "id": "91187ba02f43",
+    "text": "If set and the UnknownVersionInteroperabilityProxy feature gate is enabled, this port will be used by peer kube-apiservers to proxy requests to this kube-apiserver when the request cannot be handled by the peer due to version skew between the kube-apiservers. This flag is only used in clusters configured with multiple kube-apiservers for high availability. ",
+    "tail": "",
+    "keep": [
+      "UnknownVersionInteroperabilityProxy",
+      "kube-apiservers",
+      "kube-apiserver",
+      "kube-apiservers",
+      "kube-apiservers"
+    ],
+    "flags": [
+      "kube-apiserver --peer-advertise-port"
+    ]
+  },
+  {
+    "id": "18623adb5450",
+    "text": "If set and the UnknownVersionInteroperabilityProxy feature gate is enabled, this file will be used to verify serving certificates of peer kube-apiservers. This flag is only used in clusters configured with multiple kube-apiservers for high availability.",
+    "tail": "",
+    "keep": [
+      "UnknownVersionInteroperabilityProxy",
+      "kube-apiservers",
+      "kube-apiservers"
+    ],
+    "flags": [
+      "kube-apiserver --peer-ca-file"
+    ]
+  },
+  {
+    "id": "f0fc4dda5bfb",
+    "text": "Client certificate used to prove the identity of the aggregator or kube-apiserver when it must call out during a request. This includes proxying requests to a user api-server and calling out to webhook admission plugins. It is expected that this cert includes a signature from the CA in the --requestheader-client-ca-file flag. That CA is published in the 'extension-apiserver-authentication' configmap in the kube-system namespace. Components receiving calls from kube-aggregator should use that CA to perform their half of the mutual TLS verification.",
+    "tail": "",
+    "keep": [
+      "kube-apiserver",
+      "CA",
+      "--requestheader-client-ca-file",
+      "CA",
+      "'extension-apiserver-authentication'",
+      "kube-system",
+      "kube-aggregator",
+      "CA",
+      "TLS"
+    ],
+    "flags": [
+      "kube-apiserver --proxy-client-cert-file"
+    ]
+  },
+  {
+    "id": "9a16616c9c19",
+    "text": "Private key for the client certificate used to prove the identity of the aggregator or kube-apiserver when it must call out during a request. This includes proxying requests to a user api-server and calling out to webhook admission plugins.",
+    "tail": "",
+    "keep": [
+      "kube-apiserver"
+    ],
+    "flags": [
+      "kube-apiserver --proxy-client-key-file"
+    ]
+  },
+  {
+    "id": "8845c1237244",
+    "text": "Path to socket where a external JWT signer is listening. This flag is mutually exclusive with --service-account-signing-key-file and --service-account-key-file. Requires enabling feature gate (ExternalServiceAccountTokenSigner)",
+    "tail": "",
+    "keep": [
+      "JWT",
+      "--service-account-signing-key-file",
+      "--service-account-key-file",
+      "ExternalServiceAccountTokenSigner"
+    ],
+    "flags": [
+      "kube-apiserver --service-account-signing-endpoint"
+    ]
+  },
+  {
+    "id": "cffa387d8059",
+    "text": "Path to the file that contains the current private key of the service account token issuer. The issuer will sign issued ID tokens with this private key.",
+    "tail": "",
+    "keep": [
+      "ID"
+    ],
+    "flags": [
+      "kube-apiserver --service-account-signing-key-file"
+    ]
+  },
+  {
+    "id": "a1b274bc4b66",
+    "text": "A CIDR notation IP range from which to assign service cluster IPs. This must not overlap with any IP ranges assigned to nodes or pods. Max of two dual-stack CIDRs is allowed.",
+    "tail": "",
+    "keep": [
+      "CIDR",
+      "IP",
+      "IP",
+      "IP",
+      "CIDR"
+    ],
+    "flags": [
+      "kube-apiserver --service-cluster-ip-range"
+    ]
+  },
+  {
+    "id": "54d5e4a959cc",
+    "text": "A port range to reserve for services with NodePort visibility.  This must not overlap with the ephemeral port range on nodes.  Example: '30000-32767'. Inclusive at both ends of the range.",
+    "tail": "",
+    "keep": [
+      "NodePort",
+      "'30000-32767'"
+    ],
+    "flags": [
+      "kube-apiserver --service-node-port-range"
+    ]
+  },
+  {
+    "id": "168f2958bfbe",
+    "text": "help for kube-apiserver",
+    "tail": "",
+    "keep": [
+      "kube-apiserver"
+    ],
+    "flags": [
+      "kube-apiserver --help"
+    ]
+  },
+  {
+    "id": "edf8b9a209f3",
+    "text": "--version, --version=raw prints version information and quits; --version=vX.Y.Z... sets the reported version",
+    "tail": "",
+    "keep": [
+      "--version",
+      "--version=raw",
+      "--version=vX.Y.Z"
+    ],
+    "flags": [
+      "kube-apiserver --version",
+      "kube-controller-manager --version",
+      "kube-scheduler --version"
+    ]
+  },
+  {
+    "id": "f8dc4d715a6d",
+    "text": "Whether to enable controller leader migration.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --enable-leader-migration"
+    ]
+  },
+  {
+    "id": "4c5908022ac6",
+    "text": "Path to the config file for controller leader migration, or empty to use the value that reflects default configuration of the controller manager. The config file should be of type LeaderMigrationConfiguration, group controllermanager.config.k8s.io, version v1alpha1.",
+    "tail": "",
+    "keep": [
+      "LeaderMigrationConfiguration",
+      "controllermanager.config.k8s.io",
+      "v1alpha1"
+    ],
+    "flags": [
+      "kube-controller-manager --leader-migration-config"
+    ]
+  },
+  {
+    "id": "92ef9568868b",
+    "text": "Should CIDRs for Pods be allocated and set on the cloud provider. Requires --cluster-cidr.",
+    "tail": "",
+    "keep": [
+      "CIDR",
+      "--cluster-cidr"
+    ],
+    "flags": [
+      "kube-controller-manager --allocate-node-cidrs"
+    ]
+  },
+  {
+    "id": "357e01e3c3b6",
+    "text": "Type of CIDR allocator to use",
+    "tail": "",
+    "keep": [
+      "CIDR"
+    ],
+    "flags": [
+      "kube-controller-manager --cidr-allocator-type"
+    ]
+  },
+  {
+    "id": "e2883ec8edc5",
+    "text": "The path to the cloud provider configuration file. Empty string for no configuration file.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --cloud-config"
+    ]
+  },
+  {
+    "id": "4ee2795c505a",
+    "text": "The provider for cloud services. Empty string for no provider.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --cloud-provider"
+    ]
+  },
+  {
+    "id": "5d0b02c82e11",
+    "text": "CIDR Range for Pods in cluster. Only used when --allocate-node-cidrs=true; if false, this option will be ignored.",
+    "tail": "",
+    "keep": [
+      "CIDR",
+      "--allocate-node-cidrs=true"
+    ],
+    "flags": [
+      "kube-controller-manager --cluster-cidr"
+    ]
+  },
+  {
+    "id": "0b4ef11da8bd",
+    "text": "The instance prefix for the cluster.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --cluster-name"
+    ]
+  },
+  {
+    "id": "76039669175d",
+    "text": "Should CIDRs allocated by allocate-node-cidrs be configured on the cloud provider.",
+    "tail": "",
+    "keep": [
+      "CIDR"
+    ],
+    "flags": [
+      "kube-controller-manager --configure-cloud-routes"
+    ]
+  },
+  {
+    "id": "c37a06bd704a",
+    "text": "Time to wait for the controllers to shut down before terminating the executable",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --controller-shutdown-timeout"
+    ]
+  },
+  {
+    "id": "3469ccd0ffbb",
+    "text": "Interval between starting controller managers.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --controller-start-interval"
+    ]
+  },
+  {
+    "id": "742151f8cfc7",
+    "text": "A list of controllers to enable. '*' enables all on-by-default controllers, 'foo' enables the controller named 'foo', '-foo' disables the controller named 'foo'.\nAll controllers: bootstrap-signer-controller, certificatesigningrequest-approving-controller, certificatesigningrequest-cleaner-controller, certificatesigningrequest-signing-controller, cloud-node-lifecycle-controller, clusterrole-aggregation-controller, cronjob-controller, daemonset-controller, deployment-controller, device-taint-eviction-controller, disruption-controller, endpoints-controller, endpointslice-controller, endpointslice-mirroring-controller, ephemeral-volume-controller, garbage-collector-controller, horizontal-pod-autoscaler-controller, job-controller, kube-apiserver-serving-clustertrustbundle-publisher-controller, legacy-serviceaccount-token-cleaner-controller, namespace-controller, node-ipam-controller, node-lifecycle-controller, node-route-controller, persistentvolume-attach-detach-controller, persistentvolume-binder-controller, persistentvolume-expander-controller, persistentvolume-protection-controller, persistentvolumeclaim-protection-controller, pod-garbage-collector-controller, podcertificaterequest-cleaner-controller, podgroup-protection-controller, replicaset-controller, replicationcontroller-controller, resourceclaim-controller, resourcepoolstatusrequest-controller, resourcequota-controller, root-ca-certificate-publisher-controller, selinux-warning-controller, service-cidr-controller, service-lb-controller, serviceaccount-controller, serviceaccount-token-controller, statefulset-controller, storage-version-migrator-controller, storageversion-garbage-collector-controller, taint-eviction-controller, token-cleaner-controller, ttl-after-finished-controller, ttl-controller, validatingadmissionpolicy-status-controller, volumeattributesclass-protection-controller\nDisabled-by-default controllers: bootstrap-signer-controller, selinux-warning-controller, token-cleaner-controller",
+    "tail": "",
+    "keep": [
+      "'*'",
+      "'foo'",
+      "'foo'",
+      "'-foo'",
+      "'foo'",
+      "bootstrap-signer-controller, certificatesigningrequest-approving-controller, certificatesigningrequest-cleaner-controller, certificatesigningrequest-signing-controller, cloud-node-lifecycle-controller, clusterrole-aggregation-controller, cronjob-controller, daemonset-controller, deployment-controller, device-taint-eviction-controller, disruption-controller, endpoints-controller, endpointslice-controller, endpointslice-mirroring-controller, ephemeral-volume-controller, garbage-collector-controller, horizontal-pod-autoscaler-controller, job-controller, kube-apiserver-serving-clustertrustbundle-publisher-controller, legacy-serviceaccount-token-cleaner-controller, namespace-controller, node-ipam-controller, node-lifecycle-controller, node-route-controller, persistentvolume-attach-detach-controller, persistentvolume-binder-controller, persistentvolume-expander-controller, persistentvolume-protection-controller, persistentvolumeclaim-protection-controller, pod-garbage-collector-controller, podcertificaterequest-cleaner-controller, podgroup-protection-controller, replicaset-controller, replicationcontroller-controller, resourceclaim-controller, resourcepoolstatusrequest-controller, resourcequota-controller, root-ca-certificate-publisher-controller, selinux-warning-controller, service-cidr-controller, service-lb-controller, serviceaccount-controller, serviceaccount-token-controller, statefulset-controller, storage-version-migrator-controller, storageversion-garbage-collector-controller, taint-eviction-controller, token-cleaner-controller, ttl-after-finished-controller, ttl-controller, validatingadmissionpolicy-status-controller, volumeattributesclass-protection-controller",
+      "bootstrap-signer-controller, selinux-warning-controller, token-cleaner-controller"
+    ],
+    "flags": [
+      "kube-controller-manager --controllers"
+    ]
+  },
+  {
+    "id": "3da4f46d2f09",
+    "text": "The plugin to use when cloud provider is set to external. Can be empty, should only be set when cloud-provider is external. Currently used to allow node-ipam-controller, persistentvolume-binder-controller, persistentvolume-expander-controller and attach-detach-controller to work for in tree cloud providers.",
+    "tail": "",
+    "keep": [
+      "node-ipam-controller, persistentvolume-binder-controller, persistentvolume-expander-controller",
+      "attach-detach-controller"
+    ],
+    "flags": [
+      "kube-controller-manager --external-cloud-volume-plugin"
+    ]
+  },
+  {
+    "id": "c8026fc8e368",
+    "text": "Burst to use while talking with kubernetes apiserver.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --kube-api-burst"
+    ]
+  },
+  {
+    "id": "e4d2f8541e00",
+    "text": "Content type of requests sent to apiserver.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --kube-api-content-type"
+    ]
+  },
+  {
+    "id": "3f511ddbc423",
+    "text": "QPS to use while talking with kubernetes apiserver.",
+    "tail": "",
+    "keep": [
+      "QPS"
+    ],
+    "flags": [
+      "kube-controller-manager --kube-api-qps"
+    ]
+  },
+  {
+    "id": "69e8392f09cd",
+    "text": "Start a leader election client and gain leadership before executing the main loop. Enable this when running replicated components for high availability.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --leader-elect",
+      "kube-scheduler --leader-elect"
+    ]
+  },
+  {
+    "id": "0c12f7253f97",
+    "text": "The duration that non-leader candidates will wait after observing a leadership renewal until attempting to acquire leadership of a led but unrenewed leader slot. This is effectively the maximum duration that a leader can be stopped before it is replaced by another candidate. This is only applicable if leader election is enabled.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --leader-elect-lease-duration",
+      "kube-scheduler --leader-elect-lease-duration"
+    ]
+  },
+  {
+    "id": "17dec46baa62",
+    "text": "The interval between attempts by the acting master to renew a leadership slot before it stops leading. This must be less than the lease duration. This is only applicable if leader election is enabled.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --leader-elect-renew-deadline",
+      "kube-scheduler --leader-elect-renew-deadline"
+    ]
+  },
+  {
+    "id": "0a46c39209a3",
+    "text": "The type of resource object that is used for locking during leader election. Supported options are 'leases'.",
+    "tail": "",
+    "keep": [
+      "'leases'"
+    ],
+    "flags": [
+      "kube-controller-manager --leader-elect-resource-lock",
+      "kube-scheduler --leader-elect-resource-lock"
+    ]
+  },
+  {
+    "id": "d90712508386",
+    "text": "The name of resource object that is used for locking during leader election.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --leader-elect-resource-name",
+      "kube-scheduler --leader-elect-resource-name"
+    ]
+  },
+  {
+    "id": "8867756bc6f3",
+    "text": "The namespace of resource object that is used for locking during leader election.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --leader-elect-resource-namespace",
+      "kube-scheduler --leader-elect-resource-namespace"
+    ]
+  },
+  {
+    "id": "092783576f18",
+    "text": "The duration the clients should wait between attempting acquisition and renewal of a leadership. This is only applicable if leader election is enabled.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --leader-elect-retry-period",
+      "kube-scheduler --leader-elect-retry-period"
+    ]
+  },
+  {
+    "id": "e1bfcc7cba08",
+    "text": "The resync period in reflectors will be random between MinResyncPeriod and 2*MinResyncPeriod.",
+    "tail": "",
+    "keep": [
+      "MinResyncPeriod",
+      "2",
+      "MinResyncPeriod"
+    ],
+    "flags": [
+      "kube-controller-manager --min-resync-period"
+    ]
+  },
+  {
+    "id": "54f08f6b649e",
+    "text": "The period for syncing NodeStatus in cloud-node-lifecycle-controller.",
+    "tail": "",
+    "keep": [
+      "NodeStatus",
+      "cloud-node-lifecycle-controller"
+    ],
+    "flags": [
+      "kube-controller-manager --node-monitor-period"
+    ]
+  },
+  {
+    "id": "049814c9ec6f",
+    "text": "The period for reconciling routes created for Nodes by cloud provider.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --route-reconciliation-period"
+    ]
+  },
+  {
+    "id": "65589617a8fb",
+    "text": "If true, use individual service account credentials for each controller.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --use-service-account-credentials"
+    ]
+  },
+  {
+    "id": "bf41f75411a9",
+    "text": "The number of services that are allowed to sync concurrently. Larger number = more responsive service management, but more CPU (and network) load",
+    "tail": "",
+    "keep": [
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-service-syncs"
+    ]
+  },
+  {
+    "id": "8c45b6e43053",
+    "text": "The port on which to serve HTTPS with authentication and authorization. If 0, don't serve HTTPS at all.",
+    "tail": "",
+    "keep": [
+      "HTTPS",
+      "0",
+      "HTTPS"
+    ],
+    "flags": [
+      "kube-controller-manager --secure-port",
+      "kube-scheduler --secure-port"
+    ]
+  },
+  {
+    "id": "836e0e430ef8",
+    "text": "kubeconfig file pointing at the 'core' kubernetes server with enough rights to create tokenreviews.authentication.k8s.io. This is optional. If empty, all token requests are considered to be anonymous and no client CA is looked up in the cluster.",
+    "tail": "",
+    "keep": [
+      "'core'",
+      "tokenreviews.authentication.k8s.io",
+      "CA"
+    ],
+    "flags": [
+      "kube-controller-manager --authentication-kubeconfig",
+      "kube-scheduler --authentication-kubeconfig"
+    ]
+  },
+  {
+    "id": "f75ec91c11b6",
+    "text": "If false, the authentication-kubeconfig will be used to lookup missing authentication configuration from the cluster.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --authentication-skip-lookup",
+      "kube-scheduler --authentication-skip-lookup"
+    ]
+  },
+  {
+    "id": "448cd5629ff7",
+    "text": "If true, failures to look up missing authentication configuration from the cluster are not considered fatal. Note that this can result in authentication that treats all requests as anonymous.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --authentication-tolerate-lookup-failure",
+      "kube-scheduler --authentication-tolerate-lookup-failure"
+    ]
+  },
+  {
+    "id": "8476039f1ed3",
+    "text": "A list of HTTP paths to skip during authorization, i.e. these are authorized without contacting the 'core' kubernetes server.",
+    "tail": "",
+    "keep": [
+      "HTTP",
+      "'core'"
+    ],
+    "flags": [
+      "kube-controller-manager --authorization-always-allow-paths",
+      "kube-scheduler --authorization-always-allow-paths"
+    ]
+  },
+  {
+    "id": "aef0666464e2",
+    "text": "kubeconfig file pointing at the 'core' kubernetes server with enough rights to create subjectaccessreviews.authorization.k8s.io. This is optional. If empty, all requests not skipped by authorization are forbidden.",
+    "tail": "",
+    "keep": [
+      "'core'",
+      "subjectaccessreviews.authorization.k8s.io"
+    ],
+    "flags": [
+      "kube-controller-manager --authorization-kubeconfig",
+      "kube-scheduler --authorization-kubeconfig"
+    ]
+  },
+  {
+    "id": "a7e14206fc44",
+    "text": "The reconciler sync wait time between volume attach detach. This duration must be larger than one second, and increasing this value from the default may allow for volumes to be mismatched with pods.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --attach-detach-reconcile-sync-period"
+    ]
+  },
+  {
+    "id": "b2e5f389d4bd",
+    "text": "Disable volume attach detach reconciler sync. Disabling this may cause volumes to be mismatched with pods. Use wisely.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --disable-attach-detach-reconcile-sync"
+    ]
+  },
+  {
+    "id": "26b18c799887",
+    "text": "Prevent force detaching volumes based on maximum unmount time and node status. If this flag is set to true, the non-graceful node shutdown feature must be used to recover from node failure. See https://k8s.io/docs/storage-disable-force-detach-on-timeout/.",
+    "tail": "",
+    "keep": [
+      "https://k8s.io/docs/storage-disable-force-detach-on-timeout/"
+    ],
+    "flags": [
+      "kube-controller-manager --disable-force-detach-on-timeout"
+    ]
+  },
+  {
+    "id": "41144eb50721",
+    "text": "Filename containing a PEM-encoded X509 CA certificate used to issue cluster-scoped certificates.  If specified, no more specific --cluster-signing-* flag may be specified.",
+    "tail": "",
+    "keep": [
+      "PEM",
+      "X509",
+      "CA",
+      "--cluster-signing"
+    ],
+    "flags": [
+      "kube-controller-manager --cluster-signing-cert-file"
+    ]
+  },
+  {
+    "id": "dd3fdb72d3aa",
+    "text": "The max length of duration signed certificates will be given.  Individual CSRs may request shorter certs by setting spec.expirationSeconds.",
+    "tail": "",
+    "keep": [
+      "CSR",
+      "spec.expirationSeconds"
+    ],
+    "flags": [
+      "kube-controller-manager --cluster-signing-duration"
+    ]
+  },
+  {
+    "id": "24ccafe6e98c",
+    "text": "Filename containing a PEM-encoded RSA or ECDSA private key used to sign cluster-scoped certificates.  If specified, no more specific --cluster-signing-* flag may be specified.",
+    "tail": "",
+    "keep": [
+      "PEM",
+      "RSA",
+      "ECDSA",
+      "--cluster-signing"
+    ],
+    "flags": [
+      "kube-controller-manager --cluster-signing-key-file"
+    ]
+  },
+  {
+    "id": "5ce23f5fc4a1",
+    "text": "Filename containing a PEM-encoded X509 CA certificate used to issue certificates for the kubernetes.io/kube-apiserver-client signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+    "tail": "",
+    "keep": [
+      "PEM",
+      "X509",
+      "CA",
+      "kubernetes.io",
+      "kube-apiserver-client",
+      "--cluster-signing"
+    ],
+    "flags": [
+      "kube-controller-manager --cluster-signing-kube-apiserver-client-cert-file"
+    ]
+  },
+  {
+    "id": "8b93464645e4",
+    "text": "Filename containing a PEM-encoded RSA or ECDSA private key used to sign certificates for the kubernetes.io/kube-apiserver-client signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+    "tail": "",
+    "keep": [
+      "PEM",
+      "RSA",
+      "ECDSA",
+      "kubernetes.io",
+      "kube-apiserver-client",
+      "--cluster-signing"
+    ],
+    "flags": [
+      "kube-controller-manager --cluster-signing-kube-apiserver-client-key-file"
+    ]
+  },
+  {
+    "id": "a9c53859a64f",
+    "text": "Filename containing a PEM-encoded X509 CA certificate used to issue certificates for the kubernetes.io/kube-apiserver-client-kubelet signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+    "tail": "",
+    "keep": [
+      "PEM",
+      "X509",
+      "CA",
+      "kubernetes.io",
+      "kube-apiserver-client-kubelet",
+      "--cluster-signing"
+    ],
+    "flags": [
+      "kube-controller-manager --cluster-signing-kubelet-client-cert-file"
+    ]
+  },
+  {
+    "id": "3b5d63d5c893",
+    "text": "Filename containing a PEM-encoded RSA or ECDSA private key used to sign certificates for the kubernetes.io/kube-apiserver-client-kubelet signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+    "tail": "",
+    "keep": [
+      "PEM",
+      "RSA",
+      "ECDSA",
+      "kubernetes.io",
+      "kube-apiserver-client-kubelet",
+      "--cluster-signing"
+    ],
+    "flags": [
+      "kube-controller-manager --cluster-signing-kubelet-client-key-file"
+    ]
+  },
+  {
+    "id": "092103452a0f",
+    "text": "Filename containing a PEM-encoded X509 CA certificate used to issue certificates for the kubernetes.io/kubelet-serving signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+    "tail": "",
+    "keep": [
+      "PEM",
+      "X509",
+      "CA",
+      "kubernetes.io",
+      "--cluster-signing"
+    ],
+    "flags": [
+      "kube-controller-manager --cluster-signing-kubelet-serving-cert-file"
+    ]
+  },
+  {
+    "id": "41c9117c9260",
+    "text": "Filename containing a PEM-encoded RSA or ECDSA private key used to sign certificates for the kubernetes.io/kubelet-serving signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+    "tail": "",
+    "keep": [
+      "PEM",
+      "RSA",
+      "ECDSA",
+      "kubernetes.io",
+      "--cluster-signing"
+    ],
+    "flags": [
+      "kube-controller-manager --cluster-signing-kubelet-serving-key-file"
+    ]
+  },
+  {
+    "id": "f5acad9908d6",
+    "text": "Filename containing a PEM-encoded X509 CA certificate used to issue certificates for the kubernetes.io/legacy-unknown signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+    "tail": "",
+    "keep": [
+      "PEM",
+      "X509",
+      "CA",
+      "kubernetes.io",
+      "--cluster-signing"
+    ],
+    "flags": [
+      "kube-controller-manager --cluster-signing-legacy-unknown-cert-file"
+    ]
+  },
+  {
+    "id": "b79e7099a00d",
+    "text": "Filename containing a PEM-encoded RSA or ECDSA private key used to sign certificates for the kubernetes.io/legacy-unknown signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+    "tail": "",
+    "keep": [
+      "PEM",
+      "RSA",
+      "ECDSA",
+      "kubernetes.io",
+      "--cluster-signing"
+    ],
+    "flags": [
+      "kube-controller-manager --cluster-signing-legacy-unknown-key-file"
+    ]
+  },
+  {
+    "id": "63e57a8858ac",
+    "text": "The number of deployment objects that are allowed to sync concurrently. Larger number = more responsive deployments, but more CPU (and network) load",
+    "tail": "",
+    "keep": [
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-deployment-syncs"
+    ]
+  },
+  {
+    "id": "a1ed40d68e20",
+    "text": "The number of operations (evicting pods, updating DeviceTaintRule status) allowed to run concurrently. Greater number = more responsive, but more CPU (and network) load",
+    "tail": "",
+    "keep": [
+      "DeviceTaintRule",
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-device-taint-eviction-syncs"
+    ]
+  },
+  {
+    "id": "1e68b1e86153",
+    "text": "The number of operations (creating or deleting ResourceClaims) allowed to run concurrently. Larger number = more responsive, but more CPU (and network) load",
+    "tail": "",
+    "keep": [
+      "ResourceClaims",
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-resourceclaim-syncs"
+    ]
+  },
+  {
+    "id": "ac127339bb37",
+    "text": "The number of statefulset objects that are allowed to sync concurrently. Larger number = more responsive statefulsets, but more CPU (and network) load",
+    "tail": "",
+    "keep": [
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-statefulset-syncs"
+    ]
+  },
+  {
+    "id": "7d29abe97746",
+    "text": "The number of daemonset objects that are allowed to sync concurrently. Larger number = more responsive daemonsets, but more CPU (and network) load",
+    "tail": "",
+    "keep": [
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-daemonset-syncs"
+    ]
+  },
+  {
+    "id": "3bb5e3d50777",
+    "text": "The number of endpoint syncing operations that will be done concurrently. Larger number = faster endpoint updating, but more CPU (and network) load",
+    "tail": "",
+    "keep": [
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-endpoint-syncs"
+    ]
+  },
+  {
+    "id": "dc5d6f38227b",
+    "text": "The length of endpoint updates batching period. Processing of pod changes will be delayed by this duration to join them with potential upcoming updates and reduce the overall number of endpoints updates. Larger number = higher endpoint programming latency, but lower number of endpoints revision generated",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --endpoint-updates-batch-period"
+    ]
+  },
+  {
+    "id": "348e3b6ef10c",
+    "text": "The number of service endpoint syncing operations that will be done concurrently. Larger number = faster endpoint slice updating, but more CPU (and network) load. Defaults to 5.",
+    "tail": "",
+    "keep": [
+      "CPU",
+      "5"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-service-endpoint-syncs"
+    ]
+  },
+  {
+    "id": "98be0cd9835f",
+    "text": "The length of endpoint slice updates batching period. Processing of pod changes will be delayed by this duration to join them with potential upcoming updates and reduce the overall number of endpoints updates. Larger number = higher endpoint programming latency, but lower number of endpoints revision generated",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --endpointslice-updates-batch-period"
+    ]
+  },
+  {
+    "id": "89294bdb6082",
+    "text": "The maximum number of endpoints that will be added to an EndpointSlice. More endpoints per slice will result in less endpoint slices, but larger resources. Defaults to 100.",
+    "tail": "",
+    "keep": [
+      "EndpointSlice",
+      "100"
+    ],
+    "flags": [
+      "kube-controller-manager --max-endpoints-per-slice"
+    ]
+  },
+  {
+    "id": "71b501545008",
+    "text": "The number of service endpoint syncing operations that will be done concurrently by the endpointslice-mirroring-controller. Larger number = faster endpoint slice updating, but more CPU (and network) load. Defaults to 5.",
+    "tail": "",
+    "keep": [
+      "endpointslice-mirroring-controller",
+      "CPU",
+      "5"
+    ],
+    "flags": [
+      "kube-controller-manager --mirroring-concurrent-service-endpoint-syncs"
+    ]
+  },
+  {
+    "id": "18c248dce4b0",
+    "text": "The length of EndpointSlice updates batching period for endpointslice-mirroring-controller. Processing of EndpointSlice changes will be delayed by this duration to join them with potential upcoming updates and reduce the overall number of EndpointSlice updates. Larger number = higher endpoint programming latency, but lower number of endpoints revision generated",
+    "tail": "",
+    "keep": [
+      "EndpointSlice",
+      "endpointslice-mirroring-controller",
+      "EndpointSlice",
+      "EndpointSlice"
+    ],
+    "flags": [
+      "kube-controller-manager --mirroring-endpointslice-updates-batch-period"
+    ]
+  },
+  {
+    "id": "eeb96258b485",
+    "text": "The maximum number of endpoints that will be added to an EndpointSlice by the endpointslice-mirroring-controller. More endpoints per slice will result in less endpoint slices, but larger resources. Defaults to 100.",
+    "tail": "",
+    "keep": [
+      "EndpointSlice",
+      "endpointslice-mirroring-controller",
+      "100"
+    ],
+    "flags": [
+      "kube-controller-manager --mirroring-max-endpoints-per-subset"
+    ]
+  },
+  {
+    "id": "583ff78bdf95",
+    "text": "The number of ephemeral volume syncing operations that will be done concurrently. Larger number = faster ephemeral volume updating, but more CPU (and network) load",
+    "tail": "",
+    "keep": [
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-ephemeralvolume-syncs"
+    ]
+  },
+  {
+    "id": "c2e140dd5fbe",
+    "text": "The number of garbage collector workers that are allowed to sync concurrently.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --concurrent-gc-syncs"
+    ]
+  },
+  {
+    "id": "74665aa820f4",
+    "text": "Enables the generic garbage collector. MUST be synced with the corresponding flag of the kube-apiserver.",
+    "tail": "",
+    "keep": [
+      "kube-apiserver"
+    ],
+    "flags": [
+      "kube-controller-manager --enable-garbage-collector"
+    ]
+  },
+  {
+    "id": "db64e3c69cbb",
+    "text": "The number of horizontal pod autoscaler objects that are allowed to sync concurrently. Larger number = more responsive horizontal pod autoscaler objects processing, but more CPU (and network) load.",
+    "tail": "",
+    "keep": [
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-horizontal-pod-autoscaler-syncs"
+    ]
+  },
+  {
+    "id": "754e72b0d30f",
+    "text": "The period after pod start when CPU samples might be skipped.",
+    "tail": "",
+    "keep": [
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --horizontal-pod-autoscaler-cpu-initialization-period"
+    ]
+  },
+  {
+    "id": "cf70a6bc721f",
+    "text": "The period for which autoscaler will look backwards and not scale down below any recommendation it made during that period.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --horizontal-pod-autoscaler-downscale-stabilization"
+    ]
+  },
+  {
+    "id": "07f1674f647f",
+    "text": "The period after pod start during which readiness changes will be treated as initial readiness.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --horizontal-pod-autoscaler-initial-readiness-delay"
+    ]
+  },
+  {
+    "id": "16af68b6d0fc",
+    "text": "The period for syncing the number of pods in horizontal pod autoscaler.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --horizontal-pod-autoscaler-sync-period"
+    ]
+  },
+  {
+    "id": "b2e5d662ca85",
+    "text": "The minimum change (from 1.0) in the desired-to-actual metrics ratio for the horizontal pod autoscaler to consider scaling.",
+    "tail": "",
+    "keep": [
+      "1.0"
+    ],
+    "flags": [
+      "kube-controller-manager --horizontal-pod-autoscaler-tolerance"
+    ]
+  },
+  {
+    "id": "6ba5caee73fa",
+    "text": "The number of job objects that are allowed to sync concurrently. Larger number = more responsive jobs, but more CPU (and network) load",
+    "tail": "",
+    "keep": [
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-job-syncs"
+    ]
+  },
+  {
+    "id": "e3bd0d0bc168",
+    "text": "The number of cron job objects that are allowed to sync concurrently. Larger number = more responsive jobs, but more CPU (and network) load",
+    "tail": "",
+    "keep": [
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-cron-job-syncs"
+    ]
+  },
+  {
+    "id": "dcb662f97050",
+    "text": "The period of time since the last usage of an legacy service account token before it can be deleted.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --legacy-service-account-token-clean-up-period"
+    ]
+  },
+  {
+    "id": "cf5023572bc1",
+    "text": "The number of namespace objects that are allowed to sync concurrently. Larger number = more responsive namespace termination, but more CPU (and network) load",
+    "tail": "",
+    "keep": [
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-namespace-syncs"
+    ]
+  },
+  {
+    "id": "3a3ff2f62db2",
+    "text": "The period for syncing namespace life-cycle updates",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --namespace-sync-period"
+    ]
+  },
+  {
+    "id": "820fd3e227b3",
+    "text": "Mask size for node cidr in cluster. Default is 24 for IPv4 and 64 for IPv6.",
+    "tail": "",
+    "keep": [
+      "24",
+      "IPv4",
+      "64",
+      "IPv6"
+    ],
+    "flags": [
+      "kube-controller-manager --node-cidr-mask-size"
+    ]
+  },
+  {
+    "id": "af75eea2944c",
+    "text": "Mask size for IPv4 node cidr in dual-stack cluster. Default is 24.",
+    "tail": "",
+    "keep": [
+      "IPv4",
+      "24"
+    ],
+    "flags": [
+      "kube-controller-manager --node-cidr-mask-size-ipv4"
+    ]
+  },
+  {
+    "id": "3a37a69b6266",
+    "text": "Mask size for IPv6 node cidr in dual-stack cluster. Default is 64.",
+    "tail": "",
+    "keep": [
+      "IPv6",
+      "64"
+    ],
+    "flags": [
+      "kube-controller-manager --node-cidr-mask-size-ipv6"
+    ]
+  },
+  {
+    "id": "f0eb042c1f4c",
+    "text": "CIDR Range for Services in cluster. Only used when --allocate-node-cidrs=true; if false, this option will be ignored.",
+    "tail": "",
+    "keep": [
+      "CIDR",
+      "--allocate-node-cidrs=true"
+    ],
+    "flags": [
+      "kube-controller-manager --service-cluster-ip-range"
+    ]
+  },
+  {
+    "id": "6e4a3cbb06b8",
+    "text": "Number of nodes from which node-lifecycle-controller treats the cluster as large for the eviction logic purposes. --secondary-node-eviction-rate is implicitly overridden to 0 for clusters this size or smaller. Notice: If nodes reside in multiple zones, this threshold will be considered as zone node size threshold for each zone to determine node eviction rate independently.",
+    "tail": "",
+    "keep": [
+      "node-lifecycle-controller",
+      "--secondary-node-eviction-rate",
+      "0"
+    ],
+    "flags": [
+      "kube-controller-manager --large-cluster-size-threshold"
+    ]
+  },
+  {
+    "id": "48031e3ca0f9",
+    "text": "Number of nodes per second on which pods are deleted in case of node failure when a zone is healthy (see --unhealthy-zone-threshold for definition of healthy/unhealthy). Zone refers to entire cluster in non-multizone clusters.",
+    "tail": "",
+    "keep": [
+      "--unhealthy-zone-threshold"
+    ],
+    "flags": [
+      "kube-controller-manager --node-eviction-rate"
+    ]
+  },
+  {
+    "id": "b5df6107d904",
+    "text": "Amount of time which we allow running Node to be unresponsive before marking it unhealthy. Must be N times more than kubelet's nodeStatusUpdateFrequency, where N means number of retries allowed for kubelet to post node status. This value should also be greater than the sum of HTTP2_PING_TIMEOUT_SECONDS and HTTP2_READ_IDLE_TIMEOUT_SECONDS",
+    "tail": "",
+    "keep": [
+      "nodeStatusUpdateFrequency",
+      "HTTP2_PING_TIMEOUT_SECONDS",
+      "HTTP2_READ_IDLE_TIMEOUT_SECONDS"
+    ],
+    "flags": [
+      "kube-controller-manager --node-monitor-grace-period"
+    ]
+  },
+  {
+    "id": "c6dd63e3e8a4",
+    "text": "Amount of time which we allow starting Node to be unresponsive before marking it unhealthy.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --node-startup-grace-period"
+    ]
+  },
+  {
+    "id": "6e2d7c1e5fdb",
+    "text": "Number of nodes per second on which pods are deleted in case of node failure when a zone is unhealthy (see --unhealthy-zone-threshold for definition of healthy/unhealthy). Zone refers to entire cluster in non-multizone clusters. This value is implicitly overridden to 0 if the cluster size is smaller than --large-cluster-size-threshold.",
+    "tail": "",
+    "keep": [
+      "--unhealthy-zone-threshold",
+      "0",
+      "--large-cluster-size-threshold"
+    ],
+    "flags": [
+      "kube-controller-manager --secondary-node-eviction-rate"
+    ]
+  },
+  {
+    "id": "57135a41e37c",
+    "text": "Fraction of Nodes in a zone which needs to be not Ready (minimum 3) for zone to be treated as unhealthy. ",
+    "tail": "",
+    "keep": [
+      "3"
+    ],
+    "flags": [
+      "kube-controller-manager --unhealthy-zone-threshold"
+    ]
+  },
+  {
+    "id": "ceb133462141",
+    "text": "Enable dynamic provisioning for environments that support it.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --enable-dynamic-provisioning"
+    ]
+  },
+  {
+    "id": "c4dfd36121da",
+    "text": "Enable HostPath PV provisioning when running without a cloud provider. This allows testing and development of provisioning features.  HostPath provisioning is not supported in any way, won't work in a multi-node cluster, and should not be used for anything other than testing or development.",
+    "tail": "",
+    "keep": [
+      "HostPath",
+      "PV",
+      "HostPath"
+    ],
+    "flags": [
+      "kube-controller-manager --enable-hostpath-provisioner"
+    ]
+  },
+  {
+    "id": "3b09e59987ef",
+    "text": "Full path of the directory in which the flex volume plugin should search for additional third party volume plugins.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --flex-volume-plugin-dir"
+    ]
+  },
+  {
+    "id": "1b71c1be1118",
+    "text": "the increment of time added per Gi to ActiveDeadlineSeconds for an NFS scrubber pod",
+    "tail": "",
+    "keep": [
+      "ActiveDeadlineSeconds",
+      "NFS"
+    ],
+    "flags": [
+      "kube-controller-manager --pv-recycler-increment-timeout-nfs"
+    ]
+  },
+  {
+    "id": "722b17276776",
+    "text": "The minimum ActiveDeadlineSeconds to use for a HostPath Recycler pod.  This is for development and testing only and will not work in a multi-node cluster.",
+    "tail": "",
+    "keep": [
+      "ActiveDeadlineSeconds",
+      "HostPath"
+    ],
+    "flags": [
+      "kube-controller-manager --pv-recycler-minimum-timeout-hostpath"
+    ]
+  },
+  {
+    "id": "8cf323a0c933",
+    "text": "The minimum ActiveDeadlineSeconds to use for an NFS Recycler pod",
+    "tail": "",
+    "keep": [
+      "ActiveDeadlineSeconds",
+      "NFS"
+    ],
+    "flags": [
+      "kube-controller-manager --pv-recycler-minimum-timeout-nfs"
+    ]
+  },
+  {
+    "id": "2593c4b9c9dc",
+    "text": "The file path to a pod definition used as a template for HostPath persistent volume recycling. This is for development and testing only and will not work in a multi-node cluster.",
+    "tail": "",
+    "keep": [
+      "HostPath"
+    ],
+    "flags": [
+      "kube-controller-manager --pv-recycler-pod-template-filepath-hostpath"
+    ]
+  },
+  {
+    "id": "69080e47a755",
+    "text": "The file path to a pod definition used as a template for NFS persistent volume recycling",
+    "tail": "",
+    "keep": [
+      "NFS"
+    ],
+    "flags": [
+      "kube-controller-manager --pv-recycler-pod-template-filepath-nfs"
+    ]
+  },
+  {
+    "id": "efd5bba3d82b",
+    "text": "the increment of time added per Gi to ActiveDeadlineSeconds for a HostPath scrubber pod.  This is for development and testing only and will not work in a multi-node cluster.",
+    "tail": "",
+    "keep": [
+      "ActiveDeadlineSeconds",
+      "HostPath"
+    ],
+    "flags": [
+      "kube-controller-manager --pv-recycler-timeout-increment-hostpath"
+    ]
+  },
+  {
+    "id": "c51818026ee7",
+    "text": "The period for syncing persistent volumes and persistent volume claims",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --pvclaimbinder-sync-period"
+    ]
+  },
+  {
+    "id": "16b4bed3fb68",
+    "text": "Number of terminated pods that can exist before the terminated pod garbage collector starts deleting terminated pods. If \u003c= 0, the terminated pod garbage collector is disabled.",
+    "tail": "",
+    "keep": [
+      "0"
+    ],
+    "flags": [
+      "kube-controller-manager --terminated-pod-gc-threshold"
+    ]
+  },
+  {
+    "id": "1dada52efd5b",
+    "text": "The number of replica sets that are allowed to sync concurrently. Larger number = more responsive replica management, but more CPU (and network) load",
+    "tail": "",
+    "keep": [
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-replicaset-syncs"
+    ]
+  },
+  {
+    "id": "85388bb277de",
+    "text": "The number of replication controllers that are allowed to sync concurrently. Larger number = more responsive replica management, but more CPU (and network) load",
+    "tail": "",
+    "keep": [
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-rc-syncs"
+    ]
+  },
+  {
+    "id": "8400e5e6cc7e",
+    "text": "The number of resource quotas that are allowed to sync concurrently. Larger number = more responsive quota management, but more CPU (and network) load",
+    "tail": "",
+    "keep": [
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-resource-quota-syncs"
+    ]
+  },
+  {
+    "id": "c66e24ab4ba1",
+    "text": "The period for syncing quota usage status in the system",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --resource-quota-sync-period"
+    ]
+  },
+  {
+    "id": "bd80bdecfca3",
+    "text": "The number of service account token objects that are allowed to sync concurrently. Larger number = more responsive token generation, but more CPU (and network) load",
+    "tail": "",
+    "keep": [
+      "CPU"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-serviceaccount-token-syncs"
+    ]
+  },
+  {
+    "id": "5a51b599c0d0",
+    "text": "If set, this root certificate authority will be included in service account's token secret. This must be a valid PEM-encoded CA bundle.",
+    "tail": "",
+    "keep": [
+      "PEM",
+      "CA"
+    ],
+    "flags": [
+      "kube-controller-manager --root-ca-file"
+    ]
+  },
+  {
+    "id": "e529ca66cb39",
+    "text": "Enables legacy secret-based tokens when set. Filename containing a PEM-encoded private RSA or ECDSA key used to sign service account tokens.",
+    "tail": "",
+    "keep": [
+      "PEM",
+      "RSA",
+      "ECDSA"
+    ],
+    "flags": [
+      "kube-controller-manager --service-account-private-key-file"
+    ]
+  },
+  {
+    "id": "4abf1c30e382",
+    "text": "The number of ttl-after-finished-controller workers that are allowed to sync concurrently.",
+    "tail": "",
+    "keep": [
+      "ttl-after-finished-controller"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-ttl-after-finished-syncs"
+    ]
+  },
+  {
+    "id": "69544d3b7bbf",
+    "text": "The number of ValidatingAdmissionPolicyStatusController workers that are allowed to sync concurrently.",
+    "tail": "",
+    "keep": [
+      "ValidatingAdmissionPolicyStatusController"
+    ],
+    "flags": [
+      "kube-controller-manager --concurrent-validating-admission-policy-status-syncs"
+    ]
+  },
+  {
+    "id": "69a635844926",
+    "text": "Path to kubeconfig file with authorization and master location information (the master location can be overridden by the master flag).",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-controller-manager --kubeconfig"
+    ]
+  },
+  {
+    "id": "805e88470c84",
+    "text": "The address of the Kubernetes API server (overrides any value in kubeconfig).",
+    "tail": "",
+    "keep": [
+      "API"
+    ],
+    "flags": [
+      "kube-controller-manager --master"
+    ]
+  },
+  {
+    "id": "17bbdd581155",
+    "text": "help for kube-controller-manager",
+    "tail": "",
+    "keep": [
+      "kube-controller-manager"
+    ],
+    "flags": [
+      "kube-controller-manager --help"
+    ]
+  },
+  {
+    "id": "de5752dd3426",
+    "text": "The path to the configuration file.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-scheduler --config"
+    ]
+  },
+  {
+    "id": "cb0d8283295e",
+    "text": "The address of the Kubernetes API server (overrides any value in kubeconfig)",
+    "tail": "",
+    "keep": [
+      "API"
+    ],
+    "flags": [
+      "kube-scheduler --master"
+    ]
+  },
+  {
+    "id": "49de6958685c",
+    "text": "If set, write the configuration values to this file and exit.",
+    "tail": "",
+    "keep": null,
+    "flags": [
+      "kube-scheduler --write-config-to"
+    ]
+  },
+  {
+    "id": "57ec3383ff3c",
+    "text": "DEPRECATED: enable block profiling, if profiling is enabled. This parameter is ignored if a config file is specified in --config.",
+    "tail": "",
+    "keep": [
+      "DEPRECATED",
+      "--config"
+    ],
+    "flags": [
+      "kube-scheduler --contention-profiling"
+    ]
+  },
+  {
+    "id": "cd095a909606",
+    "text": "DEPRECATED: burst to use while talking with kubernetes apiserver. This parameter is ignored if a config file is specified in --config.",
+    "tail": "",
+    "keep": [
+      "DEPRECATED",
+      "--config"
+    ],
+    "flags": [
+      "kube-scheduler --kube-api-burst"
+    ]
+  },
+  {
+    "id": "2d3e80e21183",
+    "text": "DEPRECATED: content type of requests sent to apiserver. This parameter is ignored if a config file is specified in --config.",
+    "tail": "",
+    "keep": [
+      "DEPRECATED",
+      "--config"
+    ],
+    "flags": [
+      "kube-scheduler --kube-api-content-type"
+    ]
+  },
+  {
+    "id": "06a98436a8c6",
+    "text": "DEPRECATED: QPS to use while talking with kubernetes apiserver. This parameter is ignored if a config file is specified in --config.",
+    "tail": "",
+    "keep": [
+      "DEPRECATED",
+      "QPS",
+      "--config"
+    ],
+    "flags": [
+      "kube-scheduler --kube-api-qps"
+    ]
+  },
+  {
+    "id": "d579be022ee3",
+    "text": "DEPRECATED: path to kubeconfig file with authorization and master location information. This parameter is ignored if a config file is specified in --config.",
+    "tail": "",
+    "keep": [
+      "DEPRECATED",
+      "--config"
+    ],
+    "flags": [
+      "kube-scheduler --kubeconfig"
+    ]
+  },
+  {
+    "id": "7cc0b1fc210c",
+    "text": "DEPRECATED: the maximum time a pod can stay in unschedulablePods. If a pod stays in unschedulablePods for longer than this value, the pod will be moved from unschedulablePods to backoffQ or activeQ. This flag is deprecated and will be removed in a future version.",
+    "tail": "",
+    "keep": [
+      "DEPRECATED",
+      "unschedulablePods",
+      "unschedulablePods",
+      "unschedulablePods",
+      "backoffQ",
+      "activeQ"
+    ],
+    "flags": [
+      "kube-scheduler --pod-max-in-unschedulable-pods-duration"
+    ]
+  },
+  {
+    "id": "2117cc21a90e",
+    "text": "DEPRECATED: enable profiling via web interface host:port/debug/pprof/. This parameter is ignored if a config file is specified in --config.",
+    "tail": "",
+    "keep": [
+      "DEPRECATED",
+      "host:port/debug/pprof/",
+      "--config"
+    ],
+    "flags": [
+      "kube-scheduler --profiling"
+    ]
+  },
+  {
+    "id": "13212daf256a",
+    "text": "Comma-separated list of component:key=value pairs that describe feature gates for alpha/experimental features of different components.\nIf the component is not specified, defaults to \"kube\". This flag can be repeatedly invoked. For example: --feature-gates 'wardle:featureA=true,wardle:featureB=false' --feature-gates 'kube:featureC=true'Options are:",
+    "tail": "\nkube:APIResponseCompression=true|false (BETA - default=true)\nkube:APIServerIdentity=true|false (BETA - default=true)\nkube:APIServingWithRoutine=true|false (ALPHA - default=false)\nkube:AllAlpha=true|false (ALPHA - default=false)\nkube:AllBeta=true|false (BETA - default=false)\nkube:AllowParsingUserUIDFromCertAuth=true|false (BETA - default=true)\nkube:AllowUnsafeMalformedObjectDeletion=true|false (ALPHA - default=false)\nkube:AtomicFIFO=true|false (BETA - default=true)\nkube:AuthorizePodWebsocketUpgradeCreatePermission=true|false (BETA - default=true)\nkube:CBORServingAndStorage=true|false (ALPHA - default=false)\nkube:CPUManagerPolicyAlphaOptions=true|false (ALPHA - default=false)\nkube:CPUManagerPolicyBetaOptions=true|false (BETA - default=true)\nkube:CRDObservedGenerationTracking=true|false (BETA - default=true)\nkube:CRIListStreaming=true|false (ALPHA - default=false)\nkube:CSIVolumeHealth=true|false (ALPHA - default=false)\nkube:ClearingNominatedNodeNameAfterBinding=true|false (BETA - default=true)\nkube:ClientsAllowCARotation=true|false (BETA - default=true)\nkube:ClientsAllowCBOR=true|false (ALPHA - default=false)\nkube:ClientsAllowTLSCacheGC=true|false (BETA - default=true)\nkube:ClientsPreferCBOR=true|false (ALPHA - default=false)\nkube:CloudControllerManagerWatchBasedRoutesReconciliation=true|false (ALPHA - default=false)\nkube:CloudControllerManagerWebhook=true|false (ALPHA - default=false)\nkube:ClusterTrustBundle=true|false (BETA - default=false)\nkube:ClusterTrustBundleProjection=true|false (BETA - default=false)\nkube:ComponentFlagz=true|false (BETA - default=true)\nkube:ComponentStatusz=true|false (BETA - default=true)\nkube:ConcurrentWatchObjectDecode=true|false (BETA - default=false)\nkube:ConstrainedImpersonation=true|false (BETA - default=true)\nkube:ContainerCheckpoint=true|false (BETA - default=true)\nkube:ContainerRestartRules=true|false (BETA - default=true)\nkube:ContainerStopSignals=true|false (ALPHA - default=false)\nkube:ContextualLogging=true|false (BETA - default=true)\nkube:CoordinatedLeaderElection=true|false (BETA - default=false)\nkube:CrossNamespaceVolumeDataSource=true|false (ALPHA - default=false)\nkube:DRAConsumableCapacity=true|false (BETA - default=true)\nkube:DRADeviceBindingConditions=true|false (BETA - default=true)\nkube:DRADeviceTaintRules=true|false (BETA - default=false)\nkube:DRADeviceTaints=true|false (BETA - default=true)\nkube:DRAExtendedResource=true|false (BETA - default=true)\nkube:DRAListTypeAttributes=true|false (ALPHA - default=false)\nkube:DRANodeAllocatableResources=true|false (ALPHA - default=false)\nkube:DRAPartitionableDevices=true|false (BETA - default=true)\nkube:DRAResourceClaimDeviceStatus=true|false (BETA - default=true)\nkube:DRAResourceClaimGranularStatusAuthorization=true|false (BETA - default=true)\nkube:DRAResourcePoolStatus=true|false (ALPHA - default=false)\nkube:DRASchedulerFilterTimeout=true|false (BETA - default=true)\nkube:DRAWorkloadResourceClaims=true|false (ALPHA - default=false)\nkube:DeclarativeValidationBeta=true|false (BETA - default=true)\nkube:DeploymentReplicaSetTerminatingReplicas=true|false (BETA - default=true)\nkube:DetectCacheInconsistency=true|false (BETA - default=true)\nkube:EnvFiles=true|false (BETA - default=true)\nkube:EventedPLEG=true|false (ALPHA - default=false)\nkube:ExtendWebSocketsToKubelet=true|false (BETA - default=true)\nkube:GangScheduling=true|false (ALPHA - default=false)\nkube:GenericWorkload=true|false (ALPHA - default=false)\nkube:GracefulNodeShutdown=true|false (BETA - default=true)\nkube:GracefulNodeShutdownBasedOnPodPriority=true|false (BETA - default=true)\nkube:HPAConfigurableTolerance=true|false (BETA - default=true)\nkube:HPAScaleToZero=true|false (ALPHA - default=false)\nkube:HostnameOverride=true|false (BETA - default=true)\nkube:ImageVolumeWithDigest=true|false (ALPHA - default=false)\nkube:InOrderInformersBatchProcess=true|false (BETA - default=true)\nkube:InPlacePodLevelResourcesVerticalScaling=true|false (BETA - default=true)\nkube:InPlacePodVerticalScalingExclusiveCPUs=true|false (ALPHA - default=false)\nkube:InPlacePodVerticalScalingExclusiveMemory=true|false (ALPHA - default=false)\nkube:InPlacePodVerticalScalingInitContainers=true|false (BETA - default=true)\nkube:KubeletCrashLoopBackOffMax=true|false (BETA - default=true)\nkube:KubeletEnsureSecretPulledImages=true|false (BETA - default=true)\nkube:KubeletInUserNamespace=true|false (ALPHA - default=false)\nkube:KubeletSeparateDiskGC=true|false (BETA - default=true)\nkube:KubeletServiceAccountTokenForCredentialProviders=true|false (BETA - default=true)\nkube:ListFromCacheSnapshot=true|false (BETA - default=true)\nkube:LocalStorageCapacityIsolationFSQuotaMonitoring=true|false (BETA - default=false)\nkube:LoggingAlphaOptions=true|false (ALPHA - default=false)\nkube:LoggingBetaOptions=true|false (BETA - default=true)\nkube:ManifestBasedAdmissionControlConfig=true|false (ALPHA - default=false)\nkube:MatchLabelKeysInPodTopologySpread=true|false (BETA - default=true)\nkube:MatchLabelKeysInPodTopologySpreadSelectorMerge=true|false (BETA - default=true)\nkube:MaxUnavailableStatefulSet=true|false (BETA - default=false)\nkube:MemoryQoS=true|false (ALPHA - default=false)\nkube:MutablePVNodeAffinity=true|false (ALPHA - default=false)\nkube:MutablePodResourcesForSuspendedJobs=true|false (BETA - default=true)\nkube:MutableSchedulingDirectivesForSuspendedJobs=true|false (BETA - default=true)\nkube:NativeHistograms=true|false (ALPHA - default=false)\nkube:NodeDeclaredFeatures=true|false (BETA - default=true)\nkube:NominatedNodeNameForExpectation=true|false (BETA - default=true)\nkube:OpenAPIEnums=true|false (BETA - default=true)\nkube:OpportunisticBatching=true|false (BETA - default=true)\nkube:PLEGOnDemandRelist=true|false (BETA - default=true)\nkube:PersistentVolumeClaimUnusedSinceTime=true|false (ALPHA - default=false)\nkube:PodAndContainerStatsFromCRI=true|false (ALPHA - default=false)\nkube:PodCertificateRequest=true|false (BETA - default=false)\nkube:PodDeletionCost=true|false (BETA - default=true)\nkube:PodLevelResourceManagers=true|false (ALPHA - default=false)\nkube:PodLevelResources=true|false (BETA - default=true)\nkube:PodLogsQuerySplitStreams=true|false (ALPHA - default=false)\nkube:PodReadyToStartContainersCondition=true|false (BETA - default=true)\nkube:PodTopologyLabelsAdmission=true|false (BETA - default=true)\nkube:PodsAPI=true|false (ALPHA - default=false)\nkube:PortForwardWebsockets=true|false (BETA - default=true)\nkube:PreventStaticPodAPIReferences=true|false (BETA - default=true)\nkube:QOSReserved=true|false (ALPHA - default=false)\nkube:ReduceDefaultCrashLoopBackOffDecay=true|false (ALPHA - default=false)\nkube:RelaxedServiceNameValidation=true|false (BETA - default=true)\nkube:ReloadKubeletClientCAFile=true|false (BETA - default=true)\nkube:ReloadKubeletServerCertificateFile=true|false (BETA - default=true)\nkube:RemoteRequestHeaderUID=true|false (BETA - default=true)\nkube:ResourceHealthStatus=true|false (BETA - default=true)\nkube:ResourceHealthStatusMessage=true|false (BETA - default=true)\nkube:RestartAllContainersOnContainerExits=true|false (BETA - default=true)\nkube:RotateKubeletServerCertificate=true|false (BETA - default=true)\nkube:RuntimeClassInImageCriApi=true|false (ALPHA - default=false)\nkube:SELinuxMount=true|false (BETA - default=false)\nkube:SchedulerAsyncAPICalls=true|false (BETA - default=false)\nkube:SchedulerAsyncPreemption=true|false (BETA - default=true)\nkube:SchedulerPopFromBackoffQ=true|false (BETA - default=true)\nkube:ServiceAccountNodeAudienceRestriction=true|false (BETA - default=true)\nkube:ShardedListAndWatch=true|false (ALPHA - default=false)\nkube:SizeBasedListCostEstimate=true|false (BETA - default=true)\nkube:StaleControllerConsistencyDaemonSet=true|false (BETA - default=true)\nkube:StaleControllerConsistencyJob=true|false (BETA - default=true)\nkube:StaleControllerConsistencyReplicaSet=true|false (BETA - default=true)\nkube:StaleControllerConsistencyStatefulSet=true|false (BETA - default=true)\nkube:StatefulSetSemanticRevisionComparison=true|false (BETA - default=true)\nkube:StorageCapacityScoring=true|false (ALPHA - default=false)\nkube:StorageVersionAPI=true|false (ALPHA - default=false)\nkube:StorageVersionHash=true|false (BETA - default=true)\nkube:StorageVersionMigrator=true|false (BETA - default=false)\nkube:StrictIPCIDRValidation=true|false (BETA - default=true)\nkube:StructuredAuthenticationConfigurationEgressSelector=true|false (BETA - default=true)\nkube:StructuredAuthenticationConfigurationJWKSMetrics=true|false (BETA - default=true)\nkube:TaintTolerationComparisonOperators=true|false (ALPHA - default=false)\nkube:TokenRequestServiceAccountUIDValidation=true|false (BETA - default=true)\nkube:TopologyAwareWorkloadScheduling=true|false (ALPHA - default=false)\nkube:TopologyManagerPolicyAlphaOptions=true|false (ALPHA - default=false)\nkube:TopologyManagerPolicyBetaOptions=true|false (BETA - default=true)\nkube:TranslateStreamCloseWebsocketRequests=true|false (BETA - default=true)\nkube:UnauthenticatedHTTP2DOSMitigation=true|false (BETA - default=true)\nkube:UnknownVersionInteroperabilityProxy=true|false (BETA - default=true)\nkube:UnlockWhileProcessingFIFO=true|false (BETA - default=true)\nkube:UserNamespacesHostNetworkSupport=true|false (ALPHA - default=false)\nkube:VolumeLimitScaling=true|false (ALPHA - default=false)\nkube:WatchCacheInitializationPostStartHook=true|false (BETA - default=true)\nkube:WatchList=true|false (BETA - default=true)\nkube:WatchListClient=true|false (BETA - default=true)\nkube:WindowsCPUAndMemoryAffinity=true|false (ALPHA - default=false)\nkube:WindowsGracefulNodeShutdown=true|false (BETA - default=true)\nkube:WorkloadAwarePreemption=true|false (ALPHA - default=false)\nkube:WorkloadWithJob=true|false (ALPHA - default=false)",
+    "keep": [
+      "component:key=value",
+      "\"kube\"",
+      "--feature-gates",
+      "'wardle:featureA=true,wardle:featureB=false'",
+      "--feature-gates",
+      "'kube:featureC=true'"
+    ],
+    "flags": [
+      "kube-scheduler --feature-gates"
+    ]
+  },
+  {
+    "id": "7d45504dfc67",
+    "text": "help for kube-scheduler",
+    "tail": "",
+    "keep": [
+      "kube-scheduler"
+    ],
+    "flags": [
+      "kube-scheduler --help"
+    ]
+  }
+]

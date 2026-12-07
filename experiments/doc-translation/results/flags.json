@@ -1,0 +1,2612 @@
+[
+  {
+    "component": "kube-apiserver",
+    "flags": [
+      {
+        "section": "Generic",
+        "name": "advertise-address",
+        "type": "ip",
+        "usage": "The IP address on which to advertise the apiserver to members of the cluster. This address must be reachable by the rest of the cluster. If blank, the --bind-address will be used. If --bind-address is unspecified, the host's default interface will be used."
+      },
+      {
+        "section": "Generic",
+        "name": "cors-allowed-origins",
+        "type": "strings",
+        "usage": "List of allowed origins for CORS, comma separated. An allowed origin can be a regular expression to support subdomain matching. If this list is empty CORS will not be enabled. Please ensure each expression matches the entire hostname by anchoring to the start with '^' or including the '//' prefix, and by anchoring to the end with '$' or including the ':' port separator suffix. Examples of valid expressions are '//example\\.com(:|$)' and '^https://example\\.com(:|$)'"
+      },
+      {
+        "section": "Generic",
+        "name": "emulated-version",
+        "type": "strings",
+        "usage": "The versions different components emulate their capabilities (APIs, features, ...) of.\nIf set, the component will emulate the behavior of this version instead of the underlying binary version.\nVersion format could only be major.minor, for example: '--emulated-version=wardle=1.2,kube=1.31'.\nOptions are: kube=1.33..1.36(default:1.36)\nIf the component is not specified, defaults to \"kube\""
+      },
+      {
+        "section": "Generic",
+        "name": "emulation-forward-compatible",
+        "usage": "If true, for any beta+ APIs enabled by default or by --runtime-config at the emulation version, their future versions with higher priority/stability will be auto enabled even if they introduced after the emulation version. Can only be set to true if the emulation version is lower than the binary version."
+      },
+      {
+        "section": "Generic",
+        "name": "external-hostname",
+        "type": "string",
+        "usage": "The hostname to use when generating externalized URLs for this master (e.g. Swagger API Docs or OpenID Discovery)."
+      },
+      {
+        "section": "Generic",
+        "name": "feature-gates",
+        "type": "colonSeparatedMultimapStringString",
+        "usage": "Comma-separated list of component:key=value pairs that describe feature gates for alpha/experimental features of different components.\nIf the component is not specified, defaults to \"kube\". This flag can be repeatedly invoked. For example: --feature-gates 'wardle:featureA=true,wardle:featureB=false' --feature-gates 'kube:featureC=true'Options are:\nkube:APIResponseCompression=true|false (BETA - default=true)\nkube:APIServerIdentity=true|false (BETA - default=true)\nkube:APIServingWithRoutine=true|false (ALPHA - default=false)\nkube:AllAlpha=true|false (ALPHA - default=false)\nkube:AllBeta=true|false (BETA - default=false)\nkube:AllowParsingUserUIDFromCertAuth=true|false (BETA - default=true)\nkube:AllowUnsafeMalformedObjectDeletion=true|false (ALPHA - default=false)\nkube:AtomicFIFO=true|false (BETA - default=true)\nkube:AuthorizePodWebsocketUpgradeCreatePermission=true|false (BETA - default=true)\nkube:CBORServingAndStorage=true|false (ALPHA - default=false)\nkube:CPUManagerPolicyAlphaOptions=true|false (ALPHA - default=false)\nkube:CPUManagerPolicyBetaOptions=true|false (BETA - default=true)\nkube:CRDObservedGenerationTracking=true|false (BETA - default=true)\nkube:CRIListStreaming=true|false (ALPHA - default=false)\nkube:CSIVolumeHealth=true|false (ALPHA - default=false)\nkube:ClearingNominatedNodeNameAfterBinding=true|false (BETA - default=true)\nkube:ClientsAllowCARotation=true|false (BETA - default=true)\nkube:ClientsAllowCBOR=true|false (ALPHA - default=false)\nkube:ClientsAllowTLSCacheGC=true|false (BETA - default=true)\nkube:ClientsPreferCBOR=true|false (ALPHA - default=false)\nkube:CloudControllerManagerWatchBasedRoutesReconciliation=true|false (ALPHA - default=false)\nkube:CloudControllerManagerWebhook=true|false (ALPHA - default=false)\nkube:ClusterTrustBundle=true|false (BETA - default=false)\nkube:ClusterTrustBundleProjection=true|false (BETA - default=false)\nkube:ComponentFlagz=true|false (BETA - default=true)\nkube:ComponentStatusz=true|false (BETA - default=true)\nkube:ConcurrentWatchObjectDecode=true|false (BETA - default=false)\nkube:ConstrainedImpersonation=true|false (BETA - default=true)\nkube:ContainerCheckpoint=true|false (BETA - default=true)\nkube:ContainerRestartRules=true|false (BETA - default=true)\nkube:ContainerStopSignals=true|false (ALPHA - default=false)\nkube:ContextualLogging=true|false (BETA - default=true)\nkube:ControllerManagerReleaseLeaderElectionLockOnExit=true|false (ALPHA - default=false)\nkube:CoordinatedLeaderElection=true|false (BETA - default=false)\nkube:CrossNamespaceVolumeDataSource=true|false (ALPHA - default=false)\nkube:DRAConsumableCapacity=true|false (BETA - default=true)\nkube:DRADeviceBindingConditions=true|false (BETA - default=true)\nkube:DRADeviceTaintRules=true|false (BETA - default=false)\nkube:DRADeviceTaints=true|false (BETA - default=true)\nkube:DRAExtendedResource=true|false (BETA - default=true)\nkube:DRAListTypeAttributes=true|false (ALPHA - default=false)\nkube:DRANodeAllocatableResources=true|false (ALPHA - default=false)\nkube:DRAPartitionableDevices=true|false (BETA - default=true)\nkube:DRAResourceClaimDeviceStatus=true|false (BETA - default=true)\nkube:DRAResourceClaimGranularStatusAuthorization=true|false (BETA - default=true)\nkube:DRAResourcePoolStatus=true|false (ALPHA - default=false)\nkube:DRASchedulerFilterTimeout=true|false (BETA - default=true)\nkube:DRAWorkloadResourceClaims=true|false (ALPHA - default=false)\nkube:DeclarativeValidationBeta=true|false (BETA - default=true)\nkube:DeploymentReplicaSetTerminatingReplicas=true|false (BETA - default=true)\nkube:DetectCacheInconsistency=true|false (BETA - default=true)\nkube:EnvFiles=true|false (BETA - default=true)\nkube:EventedPLEG=true|false (ALPHA - default=false)\nkube:ExtendWebSocketsToKubelet=true|false (BETA - default=true)\nkube:GangScheduling=true|false (ALPHA - default=false)\nkube:GenericWorkload=true|false (ALPHA - default=false)\nkube:GracefulNodeShutdown=true|false (BETA - default=true)\nkube:GracefulNodeShutdownBasedOnPodPriority=true|false (BETA - default=true)\nkube:HPAConfigurableTolerance=true|false (BETA - default=true)\nkube:HPAScaleToZero=true|false (ALPHA - default=false)\nkube:HostnameOverride=true|false (BETA - default=true)\nkube:ImageVolumeWithDigest=true|false (ALPHA - default=false)\nkube:InOrderInformersBatchProcess=true|false (BETA - default=true)\nkube:InPlacePodLevelResourcesVerticalScaling=true|false (BETA - default=true)\nkube:InPlacePodVerticalScalingExclusiveCPUs=true|false (ALPHA - default=false)\nkube:InPlacePodVerticalScalingExclusiveMemory=true|false (ALPHA - default=false)\nkube:InPlacePodVerticalScalingInitContainers=true|false (BETA - default=true)\nkube:KubeletCrashLoopBackOffMax=true|false (BETA - default=true)\nkube:KubeletEnsureSecretPulledImages=true|false (BETA - default=true)\nkube:KubeletInUserNamespace=true|false (ALPHA - default=false)\nkube:KubeletSeparateDiskGC=true|false (BETA - default=true)\nkube:KubeletServiceAccountTokenForCredentialProviders=true|false (BETA - default=true)\nkube:ListFromCacheSnapshot=true|false (BETA - default=true)\nkube:LocalStorageCapacityIsolationFSQuotaMonitoring=true|false (BETA - default=false)\nkube:LoggingAlphaOptions=true|false (ALPHA - default=false)\nkube:LoggingBetaOptions=true|false (BETA - default=true)\nkube:ManifestBasedAdmissionControlConfig=true|false (ALPHA - default=false)\nkube:MatchLabelKeysInPodTopologySpread=true|false (BETA - default=true)\nkube:MatchLabelKeysInPodTopologySpreadSelectorMerge=true|false (BETA - default=true)\nkube:MaxUnavailableStatefulSet=true|false (BETA - default=false)\nkube:MemoryQoS=true|false (ALPHA - default=false)\nkube:MutablePVNodeAffinity=true|false (ALPHA - default=false)\nkube:MutablePodResourcesForSuspendedJobs=true|false (BETA - default=true)\nkube:MutableSchedulingDirectivesForSuspendedJobs=true|false (BETA - default=true)\nkube:NativeHistograms=true|false (ALPHA - default=false)\nkube:NodeDeclaredFeatures=true|false (BETA - default=true)\nkube:NominatedNodeNameForExpectation=true|false (BETA - default=true)\nkube:OpenAPIEnums=true|false (BETA - default=true)\nkube:OpportunisticBatching=true|false (BETA - default=true)\nkube:PLEGOnDemandRelist=true|false (BETA - default=true)\nkube:PersistentVolumeClaimUnusedSinceTime=true|false (ALPHA - default=false)\nkube:PodAndContainerStatsFromCRI=true|false (ALPHA - default=false)\nkube:PodCertificateRequest=true|false (BETA - default=false)\nkube:PodDeletionCost=true|false (BETA - default=true)\nkube:PodLevelResourceManagers=true|false (ALPHA - default=false)\nkube:PodLevelResources=true|false (BETA - default=true)\nkube:PodLogsQuerySplitStreams=true|false (ALPHA - default=false)\nkube:PodReadyToStartContainersCondition=true|false (BETA - default=true)\nkube:PodTopologyLabelsAdmission=true|false (BETA - default=true)\nkube:PodsAPI=true|false (ALPHA - default=false)\nkube:PortForwardWebsockets=true|false (BETA - default=true)\nkube:PreventStaticPodAPIReferences=true|false (BETA - default=true)\nkube:QOSReserved=true|false (ALPHA - default=false)\nkube:ReduceDefaultCrashLoopBackOffDecay=true|false (ALPHA - default=false)\nkube:RelaxedServiceNameValidation=true|false (BETA - default=true)\nkube:ReloadKubeletClientCAFile=true|false (BETA - default=true)\nkube:ReloadKubeletServerCertificateFile=true|false (BETA - default=true)\nkube:RemoteRequestHeaderUID=true|false (BETA - default=true)\nkube:ResourceHealthStatus=true|false (BETA - default=true)\nkube:ResourceHealthStatusMessage=true|false (BETA - default=true)\nkube:RestartAllContainersOnContainerExits=true|false (BETA - default=true)\nkube:RotateKubeletServerCertificate=true|false (BETA - default=true)\nkube:RuntimeClassInImageCriApi=true|false (ALPHA - default=false)\nkube:SELinuxMount=true|false (BETA - default=false)\nkube:SchedulerAsyncAPICalls=true|false (BETA - default=false)\nkube:SchedulerAsyncPreemption=true|false (BETA - default=true)\nkube:SchedulerPopFromBackoffQ=true|false (BETA - default=true)\nkube:ServiceAccountNodeAudienceRestriction=true|false (BETA - default=true)\nkube:ShardedListAndWatch=true|false (ALPHA - default=false)\nkube:SizeBasedListCostEstimate=true|false (BETA - default=true)\nkube:StaleControllerConsistencyDaemonSet=true|false (BETA - default=true)\nkube:StaleControllerConsistencyJob=true|false (BETA - default=true)\nkube:StaleControllerConsistencyReplicaSet=true|false (BETA - default=true)\nkube:StaleControllerConsistencyStatefulSet=true|false (BETA - default=true)\nkube:StatefulSetSemanticRevisionComparison=true|false (BETA - default=true)\nkube:StorageCapacityScoring=true|false (ALPHA - default=false)\nkube:StorageVersionAPI=true|false (ALPHA - default=false)\nkube:StorageVersionHash=true|false (BETA - default=true)\nkube:StorageVersionMigrator=true|false (BETA - default=false)\nkube:StrictIPCIDRValidation=true|false (BETA - default=true)\nkube:StructuredAuthenticationConfigurationEgressSelector=true|false (BETA - default=true)\nkube:StructuredAuthenticationConfigurationJWKSMetrics=true|false (BETA - default=true)\nkube:TaintTolerationComparisonOperators=true|false (ALPHA - default=false)\nkube:TokenRequestServiceAccountUIDValidation=true|false (BETA - default=true)\nkube:TopologyAwareWorkloadScheduling=true|false (ALPHA - default=false)\nkube:TopologyManagerPolicyAlphaOptions=true|false (ALPHA - default=false)\nkube:TopologyManagerPolicyBetaOptions=true|false (BETA - default=true)\nkube:TranslateStreamCloseWebsocketRequests=true|false (BETA - default=true)\nkube:UnauthenticatedHTTP2DOSMitigation=true|false (BETA - default=true)\nkube:UnknownVersionInteroperabilityProxy=true|false (BETA - default=true)\nkube:UnlockWhileProcessingFIFO=true|false (BETA - default=true)\nkube:UserNamespacesHostNetworkSupport=true|false (ALPHA - default=false)\nkube:VolumeLimitScaling=true|false (ALPHA - default=false)\nkube:WatchCacheInitializationPostStartHook=true|false (BETA - default=true)\nkube:WatchList=true|false (BETA - default=true)\nkube:WatchListClient=true|false (BETA - default=true)\nkube:WindowsCPUAndMemoryAffinity=true|false (ALPHA - default=false)\nkube:WindowsGracefulNodeShutdown=true|false (BETA - default=true)\nkube:WorkloadAwarePreemption=true|false (ALPHA - default=false)\nkube:WorkloadWithJob=true|false (ALPHA - default=false)"
+      },
+      {
+        "section": "Generic",
+        "name": "goaway-chance",
+        "type": "float",
+        "usage": "To prevent HTTP/2 clients from getting stuck on a single apiserver, randomly close a connection (GOAWAY). The client's other in-flight requests won't be affected, and the client will reconnect, likely landing on a different apiserver after going through the load balancer again. This argument sets the fraction of requests that will be sent a GOAWAY. Clusters with single apiservers, or which don't use a load balancer, should NOT enable this. Min is 0 (off), Max is .02 (1/50 requests); .001 (1/1000) is a recommended starting point."
+      },
+      {
+        "section": "Generic",
+        "name": "livez-grace-period",
+        "type": "duration",
+        "usage": "This option represents the maximum amount of time it should take for apiserver to complete its startup sequence and become live. From apiserver's start time to when this amount of time has elapsed, /livez will assume that unfinished post-start hooks will complete successfully and therefore return true."
+      },
+      {
+        "section": "Generic",
+        "name": "max-mutating-requests-inflight",
+        "type": "int",
+        "usage": "This and --max-requests-inflight are summed to determine the server's total concurrency limit (which must be positive) if --enable-priority-and-fairness is true. Otherwise, this flag limits the maximum number of mutating requests in flight, or a zero value disables the limit completely.",
+        "default": "200",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "max-requests-inflight",
+        "type": "int",
+        "usage": "This and --max-mutating-requests-inflight are summed to determine the server's total concurrency limit (which must be positive) if --enable-priority-and-fairness is true. Otherwise, this flag limits the maximum number of non-mutating requests in flight, or a zero value disables the limit completely.",
+        "default": "400",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "min-compatibility-version",
+        "type": "strings",
+        "usage": "The min version of control plane components the server should be compatible with.\nMust be less or equal to the emulated-version. Version format could only be major.minor, for example: '--min-compatibility-version=wardle=1.2,kube=1.31'.\nOptions are: kube=1.33..1.36(default:1.35)\nIf the component is not specified, defaults to \"kube\""
+      },
+      {
+        "section": "Generic",
+        "name": "min-request-timeout",
+        "type": "int",
+        "usage": "An optional field indicating the minimum number of seconds a handler must keep a request open before timing it out. Currently only honored by the watch request handler, which picks a randomized value above this number as the connection timeout, to spread out load.",
+        "default": "1800",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "request-timeout",
+        "type": "duration",
+        "usage": "An optional field indicating the duration a handler must keep a request open before timing it out. This is the default request timeout for requests but may be overridden by flags such as --min-request-timeout for specific types of requests.",
+        "default": "1m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "runtime-config-emulation-forward-compatible",
+        "usage": "If true, APIs identified by group/version that are enabled in the --runtime-config flag will be installed even if it is introduced after the emulation version. If false, server would fail to start if any APIs identified by group/version that are enabled in the --runtime-config flag are introduced after the emulation version. Can only be set to true if the emulation version is lower than the binary version."
+      },
+      {
+        "section": "Generic",
+        "name": "shutdown-delay-duration",
+        "type": "duration",
+        "usage": "Time to delay the termination. During that time the server keeps serving requests normally. The endpoints /healthz and /livez will return success, but /readyz immediately returns failure. Graceful termination starts after this delay has elapsed. This can be used to allow load balancer to stop sending traffic to this server."
+      },
+      {
+        "section": "Generic",
+        "name": "shutdown-send-retry-after",
+        "usage": "If true the HTTP Server will continue listening until all non long running request(s) in flight have been drained, during this window all incoming requests will be rejected with a status code 429 and a 'Retry-After' response header, in addition 'Connection: close' response header is set in order to tear down the TCP connection when idle."
+      },
+      {
+        "section": "Generic",
+        "name": "shutdown-watch-termination-grace-period",
+        "type": "duration",
+        "usage": "This option, if set, represents the maximum amount of grace period the apiserver will wait for active watch request(s) to drain during the graceful server shutdown window."
+      },
+      {
+        "section": "Generic",
+        "name": "storage-initialization-timeout",
+        "type": "duration",
+        "usage": "Maximum amount of time to wait for storage initialization before declaring apiserver ready. Defaults to 1m.",
+        "default": "1m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "strict-transport-security-directives",
+        "type": "strings",
+        "usage": "List of directives for HSTS, comma separated. If this list is empty, then HSTS directives will not be added. Example: 'max-age=31536000,includeSubDomains,preload'"
+      },
+      {
+        "section": "Etcd",
+        "name": "delete-collection-workers",
+        "type": "int",
+        "usage": "Number of workers spawned for DeleteCollection call. These are used to speed up namespace cleanup.",
+        "default": "1",
+        "hasDefault": true
+      },
+      {
+        "section": "Etcd",
+        "name": "enable-garbage-collector",
+        "usage": "Enables the generic garbage collector. MUST be synced with the corresponding flag of the kube-controller-manager.",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Etcd",
+        "name": "encryption-provider-config",
+        "type": "string",
+        "usage": "The file containing configuration for encryption providers to be used for storing secrets in etcd"
+      },
+      {
+        "section": "Etcd",
+        "name": "encryption-provider-config-automatic-reload",
+        "usage": "Determines if the file set by --encryption-provider-config should be automatically reloaded if the disk contents change. Setting this to true disables the ability to uniquely identify distinct KMS plugins via the API server healthz endpoints."
+      },
+      {
+        "section": "Etcd",
+        "name": "etcd-cafile",
+        "type": "string",
+        "usage": "SSL Certificate Authority file used to secure etcd communication."
+      },
+      {
+        "section": "Etcd",
+        "name": "etcd-certfile",
+        "type": "string",
+        "usage": "SSL certification file used to secure etcd communication."
+      },
+      {
+        "section": "Etcd",
+        "name": "etcd-compaction-interval",
+        "type": "duration",
+        "usage": "The interval of compaction requests. If 0, the compaction request from apiserver is disabled.",
+        "default": "5m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Etcd",
+        "name": "etcd-count-metric-poll-period",
+        "type": "duration",
+        "usage": "Frequency of polling etcd for number of resources per type. 0 disables the metric collection.",
+        "default": "1m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Etcd",
+        "name": "etcd-db-metric-poll-interval",
+        "type": "duration",
+        "usage": "The interval of requests to poll etcd and update metric. 0 disables the metric collection",
+        "default": "30s",
+        "hasDefault": true
+      },
+      {
+        "section": "Etcd",
+        "name": "etcd-healthcheck-timeout",
+        "type": "duration",
+        "usage": "The timeout to use when checking etcd health.",
+        "default": "2s",
+        "hasDefault": true
+      },
+      {
+        "section": "Etcd",
+        "name": "etcd-keyfile",
+        "type": "string",
+        "usage": "SSL key file used to secure etcd communication."
+      },
+      {
+        "section": "Etcd",
+        "name": "etcd-prefix",
+        "type": "string",
+        "usage": "The prefix to prepend to all resource paths in etcd.",
+        "default": "\"/registry\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Etcd",
+        "name": "etcd-readycheck-timeout",
+        "type": "duration",
+        "usage": "The timeout to use when checking etcd readiness",
+        "default": "2s",
+        "hasDefault": true
+      },
+      {
+        "section": "Etcd",
+        "name": "etcd-servers",
+        "type": "strings",
+        "usage": "List of etcd servers to connect with (scheme://ip:port), comma separated."
+      },
+      {
+        "section": "Etcd",
+        "name": "etcd-servers-overrides",
+        "type": "strings",
+        "usage": "Per-resource etcd servers overrides, comma separated. The individual override format: group/resource#servers, where servers are URLs, semicolon separated. Note that this applies only to resources compiled into this server binary. e.g. \"/pods#http://etcd4:2379;http://etcd5:2379,/events#http://etcd6:2379\""
+      },
+      {
+        "section": "Etcd",
+        "name": "lease-reuse-duration-seconds",
+        "type": "int",
+        "usage": "The time in seconds that each lease is reused. A lower value could avoid large number of objects reusing the same lease. Notice that a too small value may cause performance problems at storage layer.",
+        "default": "60",
+        "hasDefault": true
+      },
+      {
+        "section": "Etcd",
+        "name": "storage-backend",
+        "type": "string",
+        "usage": "The storage backend for persistence. Options: 'etcd3' (default)."
+      },
+      {
+        "section": "Etcd",
+        "name": "storage-media-type",
+        "type": "string",
+        "usage": "The media type to use to store objects in storage. Some resources or storage backends may only support a specific media type and will ignore this setting. Supported media types: [application/json, application/yaml, application/vnd.kubernetes.protobuf]",
+        "default": "\"application/vnd.kubernetes.protobuf\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Etcd",
+        "name": "watch-cache",
+        "usage": "Enable watch caching in the apiserver",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Etcd",
+        "name": "watch-cache-sizes",
+        "type": "strings",
+        "usage": "Watch cache size settings for some resources (pods, nodes, etc.), comma separated. The individual setting format: resource[.group]#size, where resource is lowercase plural (no version), group is omitted for resources of apiVersion v1 (the legacy core API) and included for others, and size is a number. This option is only meaningful for resources built into the apiserver, not ones defined by CRDs or aggregated from external servers, and is only consulted if the watch-cache is enabled. The only meaningful size setting to supply here is zero, which means to disable watch caching for the associated resource; all non-zero values are equivalent and mean to not disable watch caching for that resource"
+      },
+      {
+        "section": "Secure serving",
+        "name": "bind-address",
+        "type": "ip",
+        "usage": "The IP address on which to listen for the --secure-port port. The associated interface(s) must be reachable by the rest of the cluster, and by CLI/web clients. If blank or an unspecified address (0.0.0.0 or ::), all interfaces and IP address families will be used.",
+        "default": "0.0.0.0",
+        "hasDefault": true
+      },
+      {
+        "section": "Secure serving",
+        "name": "cert-dir",
+        "type": "string",
+        "usage": "The directory where the TLS certs are located. If --tls-cert-file and --tls-private-key-file are provided, this flag will be ignored.",
+        "default": "\"/var/run/kubernetes\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Secure serving",
+        "name": "disable-http2-serving",
+        "usage": "If true, HTTP2 serving will be disabled [default=false]"
+      },
+      {
+        "section": "Secure serving",
+        "name": "http2-max-streams-per-connection",
+        "type": "int",
+        "usage": "The limit that the server gives to clients for the maximum number of streams in an HTTP/2 connection. Zero means to use golang's default."
+      },
+      {
+        "section": "Secure serving",
+        "name": "permit-address-sharing",
+        "usage": "If true, SO_REUSEADDR will be used when binding the port. This allows binding to wildcard IPs like 0.0.0.0 and specific IPs in parallel, and it avoids waiting for the kernel to release sockets in TIME_WAIT state. [default=false]"
+      },
+      {
+        "section": "Secure serving",
+        "name": "permit-port-sharing",
+        "usage": "If true, SO_REUSEPORT will be used when binding the port, which allows more than one instance to bind on the same address and port. [default=false]"
+      },
+      {
+        "section": "Secure serving",
+        "name": "secure-port",
+        "type": "int",
+        "usage": "The port on which to serve HTTPS with authentication and authorization. It cannot be switched off with 0.",
+        "default": "6443",
+        "hasDefault": true
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-cert-file",
+        "type": "string",
+        "usage": "File containing the default x509 Certificate for HTTPS. (CA cert, if any, concatenated after server cert). If HTTPS serving is enabled, and --tls-cert-file and --tls-private-key-file are not provided, a self-signed certificate and key are generated for the public address and saved to the directory specified by --cert-dir."
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-cipher-suites",
+        "type": "strings",
+        "usage": "Comma-separated list of cipher suites for the server. If omitted, the default Go cipher suites will be used. \nPreferred values: TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256. \nInsecure values: TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_ECDSA_WITH_RC4_128_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_RSA_WITH_RC4_128_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA256, TLS_RSA_WITH_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_256_GCM_SHA384, TLS_RSA_WITH_RC4_128_SHA."
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-curve-preferences",
+        "type": "int32Slice",
+        "usage": "Comma-separated list of numeric Go crypto/tls CurveID values, as the allowed key exchange mechanisms for the server. The supported values depend on the Go version used. See https://pkg.go.dev/crypto/tls#CurveID for values supported for each Go version. The order of the list is ignored, and key exchange mechanisms are chosen by Go from this list using an internal preference order. If omitted, the default Go curves will be used.",
+        "default": "[]",
+        "hasDefault": true
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-min-version",
+        "type": "string",
+        "usage": "Minimum TLS version supported. Possible values: VersionTLS10, VersionTLS11, VersionTLS12, VersionTLS13"
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-private-key-file",
+        "type": "string",
+        "usage": "File containing the default x509 private key matching --tls-cert-file."
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-sni-cert-key",
+        "type": "namedCertKey",
+        "usage": "A pair of x509 certificate and private key file paths, optionally suffixed with a list of domain patterns which are fully qualified domain names, possibly with prefixed wildcard segments. The domain patterns also allow IP addresses, but IPs should only be used if the apiserver has visibility to the IP address requested by a client. If no domain patterns are provided, the names of the certificate are extracted. Non-wildcard matches trump over wildcard matches, explicit domain patterns trump over extracted names. For multiple key/certificate pairs, use the --tls-sni-cert-key multiple times. Examples: \"example.crt,example.key\" or \"foo.crt,foo.key:*.foo.com,foo.com\".",
+        "default": "[]",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-batch-buffer-size",
+        "type": "int",
+        "usage": "The size of the buffer to store events before batching and writing. Only used in batch mode.",
+        "default": "10000",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-batch-max-size",
+        "type": "int",
+        "usage": "The maximum size of a batch. Only used in batch mode.",
+        "default": "1",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-batch-max-wait",
+        "type": "duration",
+        "usage": "The amount of time to wait before force writing the batch that hadn't reached the max size. Only used in batch mode."
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-batch-throttle-burst",
+        "type": "int",
+        "usage": "Maximum number of requests sent at the same moment if ThrottleQPS was not utilized before. Only used in batch mode."
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-batch-throttle-enable",
+        "usage": "Whether batching throttling is enabled. Only used in batch mode."
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-batch-throttle-qps",
+        "type": "float32",
+        "usage": "Maximum average number of batches per second. Only used in batch mode."
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-compress",
+        "usage": "If set, the rotated log files will be compressed using gzip."
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-format",
+        "type": "string",
+        "usage": "Format of saved audits. \"legacy\" indicates 1-line text format for each event. \"json\" indicates structured json format. Known formats are legacy,json.",
+        "default": "\"json\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-maxage",
+        "type": "int",
+        "usage": "The maximum number of days to retain old audit log files based on the timestamp encoded in their filename. Setting a value of 0 means old audit log files are not removed based on age.",
+        "default": "366",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-maxbackup",
+        "type": "int",
+        "usage": "The maximum number of old audit log files to retain. Setting a value of 0 will mean there's no restriction on the number of files.",
+        "default": "100",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-maxsize",
+        "type": "int",
+        "usage": "The maximum size in megabytes of the audit log file before it gets rotated. Setting to 0 disables rotation (not recommended).",
+        "default": "100",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-mode",
+        "type": "string",
+        "usage": "Strategy for sending audit events. Blocking indicates sending events should block server responses. Batch causes the backend to buffer and write events asynchronously. Known modes are batch,blocking,blocking-strict.",
+        "default": "\"blocking\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-path",
+        "type": "string",
+        "usage": "If set, all requests coming to the apiserver will be logged to this file.  '-' means standard out."
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-truncate-enabled",
+        "usage": "Whether event and batch truncating is enabled."
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-truncate-max-batch-size",
+        "type": "int",
+        "usage": "Maximum size of the batch sent to the underlying backend. Actual serialized size can be several hundreds of bytes greater. If a batch exceeds this limit, it is split into several batches of smaller size.",
+        "default": "10485760",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-truncate-max-event-size",
+        "type": "int",
+        "usage": "Maximum size of the audit event sent to the underlying backend. If the size of an event is greater than this number, first request and response are removed, and if this doesn't reduce the size enough, event is discarded.",
+        "default": "102400",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-log-version",
+        "type": "string",
+        "usage": "API group and version used for serializing audit events written to log.",
+        "default": "\"audit.k8s.io/v1\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-policy-file",
+        "type": "string",
+        "usage": "Path to the file that defines the audit policy configuration."
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-webhook-batch-buffer-size",
+        "type": "int",
+        "usage": "The size of the buffer to store events before batching and writing. Only used in batch mode.",
+        "default": "10000",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-webhook-batch-max-size",
+        "type": "int",
+        "usage": "The maximum size of a batch. Only used in batch mode.",
+        "default": "400",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-webhook-batch-max-wait",
+        "type": "duration",
+        "usage": "The amount of time to wait before force writing the batch that hadn't reached the max size. Only used in batch mode.",
+        "default": "30s",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-webhook-batch-throttle-burst",
+        "type": "int",
+        "usage": "Maximum number of requests sent at the same moment if ThrottleQPS was not utilized before. Only used in batch mode.",
+        "default": "15",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-webhook-batch-throttle-enable",
+        "usage": "Whether batching throttling is enabled. Only used in batch mode.",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-webhook-batch-throttle-qps",
+        "type": "float32",
+        "usage": "Maximum average number of batches per second. Only used in batch mode.",
+        "default": "10",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-webhook-config-file",
+        "type": "string",
+        "usage": "Path to a kubeconfig formatted file that defines the audit webhook configuration."
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-webhook-initial-backoff",
+        "type": "duration",
+        "usage": "The amount of time to wait before retrying the first failed request.",
+        "default": "10s",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-webhook-mode",
+        "type": "string",
+        "usage": "Strategy for sending audit events. Blocking indicates sending events should block server responses. Batch causes the backend to buffer and write events asynchronously. Known modes are batch,blocking,blocking-strict.",
+        "default": "\"batch\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-webhook-truncate-enabled",
+        "usage": "Whether event and batch truncating is enabled."
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-webhook-truncate-max-batch-size",
+        "type": "int",
+        "usage": "Maximum size of the batch sent to the underlying backend. Actual serialized size can be several hundreds of bytes greater. If a batch exceeds this limit, it is split into several batches of smaller size.",
+        "default": "10485760",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-webhook-truncate-max-event-size",
+        "type": "int",
+        "usage": "Maximum size of the audit event sent to the underlying backend. If the size of an event is greater than this number, first request and response are removed, and if this doesn't reduce the size enough, event is discarded.",
+        "default": "102400",
+        "hasDefault": true
+      },
+      {
+        "section": "Auditing",
+        "name": "audit-webhook-version",
+        "type": "string",
+        "usage": "API group and version used for serializing audit events written to webhook.",
+        "default": "\"audit.k8s.io/v1\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Features",
+        "name": "contention-profiling",
+        "usage": "Enable block profiling, if profiling is enabled"
+      },
+      {
+        "section": "Features",
+        "name": "debug-socket-path",
+        "type": "string",
+        "usage": "Use an unprotected (no authn/authz) unix-domain socket for profiling with the given path"
+      },
+      {
+        "section": "Features",
+        "name": "enable-priority-and-fairness",
+        "usage": "If true, replace the max-in-flight handler with an enhanced one that queues and dispatches with priority and fairness",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Features",
+        "name": "profiling",
+        "usage": "Enable profiling via web interface host:port/debug/pprof/",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "anonymous-auth",
+        "usage": "Enables anonymous requests to the secure port of the API server. Requests that are not rejected by another authentication method are treated as anonymous requests. Anonymous requests have a username of system:anonymous, and a group name of system:unauthenticated.",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "api-audiences",
+        "type": "strings",
+        "usage": "Identifiers of the API. The service account token authenticator will validate that tokens used against the API are bound to at least one of these audiences. If the --service-account-issuer flag is configured and this flag is not, this field defaults to a single element list containing the issuer URL."
+      },
+      {
+        "section": "Authentication",
+        "name": "authentication-config",
+        "type": "string",
+        "usage": "File with Authentication Configuration to configure the JWT Token authenticator or the anonymous authenticator. Requires the StructuredAuthenticationConfiguration feature gate. This flag is mutually exclusive with the --oidc-* flags if the file configures the JWT Token authenticator. This flag is mutually exclusive with --anonymous-auth if the file configures the Anonymous authenticator."
+      },
+      {
+        "section": "Authentication",
+        "name": "authentication-token-webhook-cache-ttl",
+        "type": "duration",
+        "usage": "The duration to cache responses from the webhook token authenticator.",
+        "default": "2m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "authentication-token-webhook-config-file",
+        "type": "string",
+        "usage": "File with webhook configuration for token authentication in kubeconfig format. The API server will query the remote service to determine authentication for bearer tokens."
+      },
+      {
+        "section": "Authentication",
+        "name": "authentication-token-webhook-version",
+        "type": "string",
+        "usage": "The API version of the authentication.k8s.io TokenReview to send to and expect from the webhook.",
+        "default": "\"v1beta1\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "client-ca-file",
+        "type": "string",
+        "usage": "If set, any request presenting a client certificate signed by one of the authorities in the client-ca-file is authenticated with an identity corresponding to the CommonName of the client certificate."
+      },
+      {
+        "section": "Authentication",
+        "name": "enable-bootstrap-token-auth",
+        "usage": "Enable to allow secrets of type 'bootstrap.kubernetes.io/token' in the 'kube-system' namespace to be used for TLS bootstrapping authentication."
+      },
+      {
+        "section": "Authentication",
+        "name": "oidc-ca-file",
+        "type": "string",
+        "usage": "If set, the OpenID server's certificate will be verified by one of the authorities in the oidc-ca-file, otherwise the host's root CA set will be used."
+      },
+      {
+        "section": "Authentication",
+        "name": "oidc-client-id",
+        "type": "string",
+        "usage": "The client ID for the OpenID Connect client, must be set if oidc-issuer-url is set."
+      },
+      {
+        "section": "Authentication",
+        "name": "oidc-groups-claim",
+        "type": "string",
+        "usage": "If provided, the name of a custom OpenID Connect claim for specifying user groups. The claim value is expected to be a string or array of strings. This flag is experimental, please see the authentication documentation for further details."
+      },
+      {
+        "section": "Authentication",
+        "name": "oidc-groups-prefix",
+        "type": "string",
+        "usage": "If provided, all groups will be prefixed with this value to prevent conflicts with other authentication strategies."
+      },
+      {
+        "section": "Authentication",
+        "name": "oidc-issuer-url",
+        "type": "string",
+        "usage": "The URL of the OpenID issuer, only HTTPS scheme will be accepted. If set, it will be used to verify the OIDC JSON Web Token (JWT)."
+      },
+      {
+        "section": "Authentication",
+        "name": "oidc-required-claim",
+        "type": "mapStringString",
+        "usage": "A key=value pair that describes a required claim in the ID Token. If set, the claim is verified to be present in the ID Token with a matching value. Repeat this flag to specify multiple claims."
+      },
+      {
+        "section": "Authentication",
+        "name": "oidc-signing-algs",
+        "type": "strings",
+        "usage": "Comma-separated list of allowed JOSE asymmetric signing algorithms. JWTs with a supported 'alg' header values are: RS256, RS384, RS512, ES256, ES384, ES512, PS256, PS384, PS512. Values are defined by RFC 7518 https://tools.ietf.org/html/rfc7518#section-3.1.",
+        "default": "[RS256]",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "oidc-username-claim",
+        "type": "string",
+        "usage": "The OpenID claim to use as the user name. Note that claims other than the default ('sub') is not guaranteed to be unique and immutable. This flag is experimental, please see the authentication documentation for further details.",
+        "default": "\"sub\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "oidc-username-prefix",
+        "type": "string",
+        "usage": "If provided, all usernames will be prefixed with this value. If not provided, username claims other than 'email' are prefixed by the issuer URL to avoid clashes. To skip any prefixing, provide the value '-'."
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-allowed-names",
+        "type": "strings",
+        "usage": "List of client certificate common names to allow to provide usernames in headers specified by --requestheader-username-headers. If empty, any client certificate validated by the authorities in --requestheader-client-ca-file is allowed."
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-client-ca-file",
+        "type": "string",
+        "usage": "Root certificate bundle to use to verify client certificates on incoming requests before trusting usernames in headers specified by --requestheader-username-headers. WARNING: generally do not depend on authorization being already done for incoming requests."
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-extra-headers-prefix",
+        "type": "strings",
+        "usage": "List of request header prefixes to inspect. X-Remote-Extra- is suggested."
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-group-headers",
+        "type": "strings",
+        "usage": "List of request headers to inspect for groups. X-Remote-Group is suggested."
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-uid-headers",
+        "type": "strings",
+        "usage": "List of request headers to inspect for UIDs. X-Remote-Uid is suggested. Requires the RemoteRequestHeaderUID feature to be enabled."
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-username-headers",
+        "type": "strings",
+        "usage": "List of request headers to inspect for usernames. X-Remote-User is common."
+      },
+      {
+        "section": "Authentication",
+        "name": "service-account-extend-token-expiration",
+        "usage": "Turns on projected service account expiration extension during token generation, which helps safe transition from legacy token to bound service account token feature. If this flag is enabled, admission injected tokens would be extended up to 1 year to prevent unexpected failure during transition, ignoring value of service-account-max-token-expiration.",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "service-account-issuer",
+        "type": "stringArray",
+        "usage": "Identifier of the service account token issuer. The issuer will assert this identifier in \"iss\" claim of issued tokens. This value is a string or URI. If this option is not a valid URI per the OpenID Discovery 1.0 spec, the ServiceAccountIssuerDiscovery feature will remain disabled, even if the feature gate is set to true. It is highly recommended that this value comply with the OpenID spec: https://openid.net/specs/openid-connect-discovery-1_0.html. In practice, this means that service-account-issuer must be an https URL. It is also highly recommended that this URL be capable of serving OpenID discovery documents at {service-account-issuer}/.well-known/openid-configuration. When this flag is specified multiple times, the first is used to generate tokens and all are used to determine which issuers are accepted."
+      },
+      {
+        "section": "Authentication",
+        "name": "service-account-jwks-uri",
+        "type": "string",
+        "usage": "Overrides the URI for the JSON Web Key Set in the discovery doc served at /.well-known/openid-configuration. This flag is useful if the discovery doc and key set are served to relying parties from a URL other than the API server's external (as auto-detected or overridden with external-hostname)."
+      },
+      {
+        "section": "Authentication",
+        "name": "service-account-key-file",
+        "type": "stringArray",
+        "usage": "File containing PEM-encoded x509 RSA or ECDSA private or public keys, used to verify ServiceAccount tokens. The specified file can contain multiple keys, and the flag can be specified multiple times with different files. If unspecified, --tls-private-key-file is used. Must be specified when --service-account-signing-key-file is provided"
+      },
+      {
+        "section": "Authentication",
+        "name": "service-account-lookup",
+        "usage": "If true, validate ServiceAccount tokens exist in etcd as part of authentication.",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "service-account-max-token-expiration",
+        "type": "duration",
+        "usage": "The maximum validity duration of a token created by the service account token issuer. If an otherwise valid TokenRequest with a validity duration larger than this value is requested, a token will be issued with a validity duration of this value."
+      },
+      {
+        "section": "Authentication",
+        "name": "token-auth-file",
+        "type": "string",
+        "usage": "If set, the file that will be used to secure the secure port of the API server via token authentication."
+      },
+      {
+        "section": "Authorization",
+        "name": "authorization-config",
+        "type": "string",
+        "usage": "File with Authorization Configuration to configure the authorizer chain. This flag is mutually exclusive with the other --authorization-mode and --authorization-webhook-* flags."
+      },
+      {
+        "section": "Authorization",
+        "name": "authorization-mode",
+        "type": "strings",
+        "usage": "Ordered list of plug-ins to do authorization on secure port. Defaults to AlwaysAllow if --authorization-config is not used. Comma-delimited list of: AlwaysAllow,AlwaysDeny,ABAC,Webhook,RBAC,Node."
+      },
+      {
+        "section": "Authorization",
+        "name": "authorization-policy-file",
+        "type": "string",
+        "usage": "File with authorization policy in json line by line format, used with --authorization-mode=ABAC, on the secure port."
+      },
+      {
+        "section": "Authorization",
+        "name": "authorization-webhook-cache-authorized-ttl",
+        "type": "duration",
+        "usage": "The duration to cache 'authorized' responses from the webhook authorizer.",
+        "default": "5m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Authorization",
+        "name": "authorization-webhook-cache-unauthorized-ttl",
+        "type": "duration",
+        "usage": "The duration to cache 'unauthorized' responses from the webhook authorizer.",
+        "default": "30s",
+        "hasDefault": true
+      },
+      {
+        "section": "Authorization",
+        "name": "authorization-webhook-config-file",
+        "type": "string",
+        "usage": "File with webhook configuration in kubeconfig format, used with --authorization-mode=Webhook. The API server will query the remote service to determine access on the API server's secure port."
+      },
+      {
+        "section": "Authorization",
+        "name": "authorization-webhook-version",
+        "type": "string",
+        "usage": "The API version of the authorization.k8s.io SubjectAccessReview to send to and expect from the webhook.",
+        "default": "\"v1beta1\"",
+        "hasDefault": true
+      },
+      {
+        "section": "API enablement",
+        "name": "runtime-config",
+        "type": "mapStringString",
+        "usage": "A set of key=value pairs that enable or disable built-in APIs. Supported options are:\nv1=true|false for the core API group\n\u003cgroup\u003e/\u003cversion\u003e=true|false for a specific API group and version (e.g. apps/v1=true)\napi/all=true|false controls all API versions\napi/ga=true|false controls all API versions of the form v[0-9]+\napi/beta=true|false controls all API versions of the form v[0-9]+beta[0-9]+\napi/alpha=true|false controls all API versions of the form v[0-9]+alpha[0-9]+\napi/legacy is deprecated, and will be removed in a future version"
+      },
+      {
+        "section": "Egress selector",
+        "name": "egress-selector-config-file",
+        "type": "string",
+        "usage": "File with apiserver egress selector configuration."
+      },
+      {
+        "section": "Admission",
+        "name": "admission-control",
+        "type": "strings",
+        "usage": "Admission is divided into two phases. In the first phase, only mutating admission plugins run. In the second phase, only validating admission plugins run. The names in the below list may represent a validating plugin, a mutating plugin, or both. The order of plugins in which they are passed to this flag does not matter. Comma-delimited list of: AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook.",
+        "deprecated": "Use --enable-admission-plugins or --disable-admission-plugins instead. Will be removed in a future version."
+      },
+      {
+        "section": "Admission",
+        "name": "admission-control-config-file",
+        "type": "string",
+        "usage": "File with admission control configuration."
+      },
+      {
+        "section": "Admission",
+        "name": "default-not-ready-toleration-seconds",
+        "type": "int",
+        "usage": "Indicates the tolerationSeconds of the toleration for notReady:NoExecute that is added by default to every pod that does not already have such a toleration.",
+        "default": "300",
+        "hasDefault": true
+      },
+      {
+        "section": "Admission",
+        "name": "default-unreachable-toleration-seconds",
+        "type": "int",
+        "usage": "Indicates the tolerationSeconds of the toleration for unreachable:NoExecute that is added by default to every pod that does not already have such a toleration.",
+        "default": "300",
+        "hasDefault": true
+      },
+      {
+        "section": "Admission",
+        "name": "disable-admission-plugins",
+        "type": "strings",
+        "usage": "admission plugins that should be disabled although they are in the default enabled plugins list (NamespaceLifecycle, LimitRanger, ServiceAccount, TaintNodesByCondition, PodSecurity, Priority, DefaultTolerationSeconds, DefaultStorageClass, StorageObjectInUseProtection, PodGroupProtection, PersistentVolumeClaimResize, RuntimeClass, CertificateApproval, CertificateSigning, ClusterTrustBundleAttest, CertificateSubjectRestriction, DefaultIngressClass, PodTopologyLabels, PodGroupWorkloadExists, NodeDeclaredFeatureValidator, JobValidation, PodResizeValidator, MutatingAdmissionPolicy, MutatingAdmissionWebhook, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook, ResourceQuota). Comma-delimited list of admission plugins: AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook. The order of plugins in this flag does not matter."
+      },
+      {
+        "section": "Admission",
+        "name": "enable-admission-plugins",
+        "type": "strings",
+        "usage": "admission plugins that should be enabled in addition to default enabled ones (NamespaceLifecycle, LimitRanger, ServiceAccount, TaintNodesByCondition, PodSecurity, Priority, DefaultTolerationSeconds, DefaultStorageClass, StorageObjectInUseProtection, PodGroupProtection, PersistentVolumeClaimResize, RuntimeClass, CertificateApproval, CertificateSigning, ClusterTrustBundleAttest, CertificateSubjectRestriction, DefaultIngressClass, PodTopologyLabels, PodGroupWorkloadExists, NodeDeclaredFeatureValidator, JobValidation, PodResizeValidator, MutatingAdmissionPolicy, MutatingAdmissionWebhook, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook, ResourceQuota). Comma-delimited list of admission plugins: AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook. The order of plugins in this flag does not matter."
+      },
+      {
+        "section": "Metrics",
+        "name": "allow-metric-labels",
+        "type": "stringToString",
+        "usage": "The map from metric-label to value allow-list of this label. The key's format is \u003cMetricName\u003e,\u003cLabelName\u003e. The value's format is \u003callowed_value\u003e,\u003callowed_value\u003e...e.g. metric1,label1='v1,v2,v3', metric1,label2='v1,v2,v3' metric2,label1='v1,v2,v3'.",
+        "default": "[]",
+        "hasDefault": true
+      },
+      {
+        "section": "Metrics",
+        "name": "allow-metric-labels-manifest",
+        "type": "string",
+        "usage": "The path to the manifest file that contains the allow-list mapping. The format of the file is the same as the flag --allow-metric-labels, i.e., \nallowListMapping:\n  \"metric1,label1\": \"value11,value12\"\n  \"metric2,label2\": \"\"\nNote that the flag --allow-metric-labels will override the manifest file."
+      },
+      {
+        "section": "Metrics",
+        "name": "disabled-metrics",
+        "type": "strings",
+        "usage": "This flag provides an escape hatch for misbehaving metrics. You must provide the fully qualified metric name in order to disable it. Disclaimer: disabling metrics is higher in precedence than showing hidden metrics."
+      },
+      {
+        "section": "Metrics",
+        "name": "show-hidden-metrics-for-version",
+        "type": "string",
+        "usage": "The previous version for which you want to show hidden metrics. Only the previous minor version is meaningful, other values will not be allowed. The format is \u003cmajor\u003e.\u003cminor\u003e, e.g.: '1.16'. The purpose of this format is make sure you have the opportunity to notice if the next release hides additional metrics, rather than being surprised when they are permanently removed in the release after that."
+      },
+      {
+        "section": "Logs",
+        "name": "log-flush-frequency",
+        "type": "duration",
+        "usage": "Maximum number of seconds between log flushes",
+        "default": "5s",
+        "hasDefault": true
+      },
+      {
+        "section": "Logs",
+        "name": "log-json-info-buffer-size",
+        "type": "quantity",
+        "usage": "[Alpha] In JSON format with split output streams, the info messages can be buffered for a while to increase performance. The default value of zero bytes disables buffering. The size can be specified as number of bytes (512), multiples of 1000 (1K), multiples of 1024 (2Ki), or powers of those (3M, 4G, 5Mi, 6Gi). Enable the LoggingAlphaOptions feature gate to use this."
+      },
+      {
+        "section": "Logs",
+        "name": "log-json-split-stream",
+        "usage": "[Alpha] In JSON format, write error messages to stderr and info messages to stdout. The default is to write a single stream to stdout. Enable the LoggingAlphaOptions feature gate to use this."
+      },
+      {
+        "section": "Logs",
+        "name": "log-text-info-buffer-size",
+        "type": "quantity",
+        "usage": "[Alpha] In text format with split output streams, the info messages can be buffered for a while to increase performance. The default value of zero bytes disables buffering. The size can be specified as number of bytes (512), multiples of 1000 (1K), multiples of 1024 (2Ki), or powers of those (3M, 4G, 5Mi, 6Gi). Enable the LoggingAlphaOptions feature gate to use this."
+      },
+      {
+        "section": "Logs",
+        "name": "log-text-split-stream",
+        "usage": "[Alpha] In text format, write error messages to stderr and info messages to stdout. The default is to write a single stream to stdout. Enable the LoggingAlphaOptions feature gate to use this."
+      },
+      {
+        "section": "Logs",
+        "name": "logging-format",
+        "type": "string",
+        "usage": "Sets the log format. Permitted formats: \"json\" (gated by LoggingBetaOptions), \"text\".",
+        "default": "\"text\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Logs",
+        "name": "v",
+        "shorthand": "v",
+        "type": "Level",
+        "usage": "number for the log level verbosity"
+      },
+      {
+        "section": "Logs",
+        "name": "vmodule",
+        "type": "pattern=N,...",
+        "usage": "comma-separated list of pattern=N settings for file-filtered logging (only works for text log format)"
+      },
+      {
+        "section": "Traces",
+        "name": "tracing-config-file",
+        "type": "string",
+        "usage": "File with apiserver tracing configuration."
+      },
+      {
+        "section": "Misc",
+        "name": "aggregator-reject-forwarding-redirect",
+        "usage": "Aggregator reject forwarding redirect response back to client.",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Misc",
+        "name": "allow-privileged",
+        "usage": "If true, allow privileged containers. [default=false]"
+      },
+      {
+        "section": "Misc",
+        "name": "coordinated-leadership-lease-duration",
+        "type": "duration",
+        "usage": "The duration of the lease used for Coordinated Leader Election.",
+        "default": "15s",
+        "hasDefault": true
+      },
+      {
+        "section": "Misc",
+        "name": "coordinated-leadership-renew-deadline",
+        "type": "duration",
+        "usage": "The deadline for renewing a coordinated leader election lease.",
+        "default": "10s",
+        "hasDefault": true
+      },
+      {
+        "section": "Misc",
+        "name": "coordinated-leadership-retry-period",
+        "type": "duration",
+        "usage": "The period for retrying to renew a coordinated leader election lease.",
+        "default": "2s",
+        "hasDefault": true
+      },
+      {
+        "section": "Misc",
+        "name": "enable-aggregator-routing",
+        "usage": "Turns on aggregator routing requests to endpoints IP rather than cluster IP."
+      },
+      {
+        "section": "Misc",
+        "name": "enable-logs-handler",
+        "usage": "If true, install a /logs handler for the apiserver logs.",
+        "deprecated": "Log handler functionality is deprecated"
+      },
+      {
+        "section": "Misc",
+        "name": "endpoint-reconciler-type",
+        "type": "string",
+        "usage": "Use an endpoint reconciler (master-count, lease, none) master-count is deprecated, and will be removed in a future version.",
+        "default": "\"lease\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Misc",
+        "name": "event-ttl",
+        "type": "duration",
+        "usage": "Amount of time to retain events.",
+        "default": "1h0m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Misc",
+        "name": "kubelet-certificate-authority",
+        "type": "string",
+        "usage": "Path to a cert file for the certificate authority."
+      },
+      {
+        "section": "Misc",
+        "name": "kubelet-client-certificate",
+        "type": "string",
+        "usage": "Path to a client cert file for TLS."
+      },
+      {
+        "section": "Misc",
+        "name": "kubelet-client-key",
+        "type": "string",
+        "usage": "Path to a client key file for TLS."
+      },
+      {
+        "section": "Misc",
+        "name": "kubelet-preferred-address-types",
+        "type": "strings",
+        "usage": "List of the preferred NodeAddressTypes to use for kubelet connections.",
+        "default": "[Hostname,InternalDNS,InternalIP,ExternalDNS,ExternalIP]",
+        "hasDefault": true
+      },
+      {
+        "section": "Misc",
+        "name": "kubelet-timeout",
+        "type": "duration",
+        "usage": "Timeout for kubelet operations.",
+        "default": "5s",
+        "hasDefault": true
+      },
+      {
+        "section": "Misc",
+        "name": "kubernetes-service-node-port",
+        "type": "int",
+        "usage": "If non-zero, the Kubernetes master service (which apiserver creates/maintains) will be of type NodePort, using this as the value of the port. If zero, the Kubernetes master service will be of type ClusterIP."
+      },
+      {
+        "section": "Misc",
+        "name": "max-connection-bytes-per-sec",
+        "type": "int",
+        "usage": "If non-zero, throttle each user connection to this number of bytes/sec. Currently only applies to long-running requests."
+      },
+      {
+        "section": "Misc",
+        "name": "peer-advertise-ip",
+        "type": "string",
+        "usage": "If set and the UnknownVersionInteroperabilityProxy feature gate is enabled, this IP will be used by peer kube-apiservers to proxy requests to this kube-apiserver when the request cannot be handled by the peer due to version skew between the kube-apiservers. This flag is only used in clusters configured with multiple kube-apiservers for high availability. "
+      },
+      {
+        "section": "Misc",
+        "name": "peer-advertise-port",
+        "type": "string",
+        "usage": "If set and the UnknownVersionInteroperabilityProxy feature gate is enabled, this port will be used by peer kube-apiservers to proxy requests to this kube-apiserver when the request cannot be handled by the peer due to version skew between the kube-apiservers. This flag is only used in clusters configured with multiple kube-apiservers for high availability. "
+      },
+      {
+        "section": "Misc",
+        "name": "peer-ca-file",
+        "type": "string",
+        "usage": "If set and the UnknownVersionInteroperabilityProxy feature gate is enabled, this file will be used to verify serving certificates of peer kube-apiservers. This flag is only used in clusters configured with multiple kube-apiservers for high availability."
+      },
+      {
+        "section": "Misc",
+        "name": "proxy-client-cert-file",
+        "type": "string",
+        "usage": "Client certificate used to prove the identity of the aggregator or kube-apiserver when it must call out during a request. This includes proxying requests to a user api-server and calling out to webhook admission plugins. It is expected that this cert includes a signature from the CA in the --requestheader-client-ca-file flag. That CA is published in the 'extension-apiserver-authentication' configmap in the kube-system namespace. Components receiving calls from kube-aggregator should use that CA to perform their half of the mutual TLS verification."
+      },
+      {
+        "section": "Misc",
+        "name": "proxy-client-key-file",
+        "type": "string",
+        "usage": "Private key for the client certificate used to prove the identity of the aggregator or kube-apiserver when it must call out during a request. This includes proxying requests to a user api-server and calling out to webhook admission plugins."
+      },
+      {
+        "section": "Misc",
+        "name": "service-account-signing-endpoint",
+        "type": "string",
+        "usage": "Path to socket where a external JWT signer is listening. This flag is mutually exclusive with --service-account-signing-key-file and --service-account-key-file. Requires enabling feature gate (ExternalServiceAccountTokenSigner)"
+      },
+      {
+        "section": "Misc",
+        "name": "service-account-signing-key-file",
+        "type": "string",
+        "usage": "Path to the file that contains the current private key of the service account token issuer. The issuer will sign issued ID tokens with this private key."
+      },
+      {
+        "section": "Misc",
+        "name": "service-cluster-ip-range",
+        "type": "string",
+        "usage": "A CIDR notation IP range from which to assign service cluster IPs. This must not overlap with any IP ranges assigned to nodes or pods. Max of two dual-stack CIDRs is allowed."
+      },
+      {
+        "section": "Misc",
+        "name": "service-node-port-range",
+        "type": "portRange",
+        "usage": "A port range to reserve for services with NodePort visibility.  This must not overlap with the ephemeral port range on nodes.  Example: '30000-32767'. Inclusive at both ends of the range.",
+        "default": "30000-32767",
+        "hasDefault": true
+      },
+      {
+        "section": "Global",
+        "name": "help",
+        "shorthand": "h",
+        "usage": "help for kube-apiserver"
+      },
+      {
+        "section": "Global",
+        "name": "version",
+        "type": "version[=true]",
+        "usage": "--version, --version=raw prints version information and quits; --version=vX.Y.Z... sets the reported version"
+      }
+    ]
+  },
+  {
+    "component": "kube-controller-manager",
+    "flags": [
+      {
+        "section": "Debugging",
+        "name": "contention-profiling",
+        "usage": "Enable block profiling, if profiling is enabled"
+      },
+      {
+        "section": "Debugging",
+        "name": "profiling",
+        "usage": "Enable profiling via web interface host:port/debug/pprof/",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Leader-migration",
+        "name": "enable-leader-migration",
+        "usage": "Whether to enable controller leader migration."
+      },
+      {
+        "section": "Leader-migration",
+        "name": "leader-migration-config",
+        "type": "string",
+        "usage": "Path to the config file for controller leader migration, or empty to use the value that reflects default configuration of the controller manager. The config file should be of type LeaderMigrationConfiguration, group controllermanager.config.k8s.io, version v1alpha1."
+      },
+      {
+        "section": "Generic",
+        "name": "allocate-node-cidrs",
+        "usage": "Should CIDRs for Pods be allocated and set on the cloud provider. Requires --cluster-cidr."
+      },
+      {
+        "section": "Generic",
+        "name": "cidr-allocator-type",
+        "type": "string",
+        "usage": "Type of CIDR allocator to use",
+        "default": "\"RangeAllocator\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "cloud-config",
+        "type": "string",
+        "usage": "The path to the cloud provider configuration file. Empty string for no configuration file."
+      },
+      {
+        "section": "Generic",
+        "name": "cloud-provider",
+        "type": "string",
+        "usage": "The provider for cloud services. Empty string for no provider."
+      },
+      {
+        "section": "Generic",
+        "name": "cluster-cidr",
+        "type": "string",
+        "usage": "CIDR Range for Pods in cluster. Only used when --allocate-node-cidrs=true; if false, this option will be ignored."
+      },
+      {
+        "section": "Generic",
+        "name": "cluster-name",
+        "type": "string",
+        "usage": "The instance prefix for the cluster.",
+        "default": "\"kubernetes\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "configure-cloud-routes",
+        "usage": "Should CIDRs allocated by allocate-node-cidrs be configured on the cloud provider.",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "controller-shutdown-timeout",
+        "type": "duration",
+        "usage": "Time to wait for the controllers to shut down before terminating the executable",
+        "default": "10s",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "controller-start-interval",
+        "type": "duration",
+        "usage": "Interval between starting controller managers."
+      },
+      {
+        "section": "Generic",
+        "name": "controllers",
+        "type": "strings",
+        "usage": "A list of controllers to enable. '*' enables all on-by-default controllers, 'foo' enables the controller named 'foo', '-foo' disables the controller named 'foo'.\nAll controllers: bootstrap-signer-controller, certificatesigningrequest-approving-controller, certificatesigningrequest-cleaner-controller, certificatesigningrequest-signing-controller, cloud-node-lifecycle-controller, clusterrole-aggregation-controller, cronjob-controller, daemonset-controller, deployment-controller, device-taint-eviction-controller, disruption-controller, endpoints-controller, endpointslice-controller, endpointslice-mirroring-controller, ephemeral-volume-controller, garbage-collector-controller, horizontal-pod-autoscaler-controller, job-controller, kube-apiserver-serving-clustertrustbundle-publisher-controller, legacy-serviceaccount-token-cleaner-controller, namespace-controller, node-ipam-controller, node-lifecycle-controller, node-route-controller, persistentvolume-attach-detach-controller, persistentvolume-binder-controller, persistentvolume-expander-controller, persistentvolume-protection-controller, persistentvolumeclaim-protection-controller, pod-garbage-collector-controller, podcertificaterequest-cleaner-controller, podgroup-protection-controller, replicaset-controller, replicationcontroller-controller, resourceclaim-controller, resourcepoolstatusrequest-controller, resourcequota-controller, root-ca-certificate-publisher-controller, selinux-warning-controller, service-cidr-controller, service-lb-controller, serviceaccount-controller, serviceaccount-token-controller, statefulset-controller, storage-version-migrator-controller, storageversion-garbage-collector-controller, taint-eviction-controller, token-cleaner-controller, ttl-after-finished-controller, ttl-controller, validatingadmissionpolicy-status-controller, volumeattributesclass-protection-controller\nDisabled-by-default controllers: bootstrap-signer-controller, selinux-warning-controller, token-cleaner-controller",
+        "default": "[*]",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "emulated-version",
+        "type": "strings",
+        "usage": "The versions different components emulate their capabilities (APIs, features, ...) of.\nIf set, the component will emulate the behavior of this version instead of the underlying binary version.\nVersion format could only be major.minor, for example: '--emulated-version=wardle=1.2,kube=1.31'.\nOptions are: kube=1.33..1.36(default:1.36)\nIf the component is not specified, defaults to \"kube\""
+      },
+      {
+        "section": "Generic",
+        "name": "external-cloud-volume-plugin",
+        "type": "string",
+        "usage": "The plugin to use when cloud provider is set to external. Can be empty, should only be set when cloud-provider is external. Currently used to allow node-ipam-controller, persistentvolume-binder-controller, persistentvolume-expander-controller and attach-detach-controller to work for in tree cloud providers."
+      },
+      {
+        "section": "Generic",
+        "name": "feature-gates",
+        "type": "colonSeparatedMultimapStringString",
+        "usage": "Comma-separated list of component:key=value pairs that describe feature gates for alpha/experimental features of different components.\nIf the component is not specified, defaults to \"kube\". This flag can be repeatedly invoked. For example: --feature-gates 'wardle:featureA=true,wardle:featureB=false' --feature-gates 'kube:featureC=true'Options are:\nkube:APIResponseCompression=true|false (BETA - default=true)\nkube:APIServerIdentity=true|false (BETA - default=true)\nkube:APIServingWithRoutine=true|false (ALPHA - default=false)\nkube:AllAlpha=true|false (ALPHA - default=false)\nkube:AllBeta=true|false (BETA - default=false)\nkube:AllowParsingUserUIDFromCertAuth=true|false (BETA - default=true)\nkube:AllowUnsafeMalformedObjectDeletion=true|false (ALPHA - default=false)\nkube:AtomicFIFO=true|false (BETA - default=true)\nkube:AuthorizePodWebsocketUpgradeCreatePermission=true|false (BETA - default=true)\nkube:CBORServingAndStorage=true|false (ALPHA - default=false)\nkube:CPUManagerPolicyAlphaOptions=true|false (ALPHA - default=false)\nkube:CPUManagerPolicyBetaOptions=true|false (BETA - default=true)\nkube:CRDObservedGenerationTracking=true|false (BETA - default=true)\nkube:CRIListStreaming=true|false (ALPHA - default=false)\nkube:CSIVolumeHealth=true|false (ALPHA - default=false)\nkube:ClearingNominatedNodeNameAfterBinding=true|false (BETA - default=true)\nkube:ClientsAllowCARotation=true|false (BETA - default=true)\nkube:ClientsAllowCBOR=true|false (ALPHA - default=false)\nkube:ClientsAllowTLSCacheGC=true|false (BETA - default=true)\nkube:ClientsPreferCBOR=true|false (ALPHA - default=false)\nkube:CloudControllerManagerWatchBasedRoutesReconciliation=true|false (ALPHA - default=false)\nkube:CloudControllerManagerWebhook=true|false (ALPHA - default=false)\nkube:ClusterTrustBundle=true|false (BETA - default=false)\nkube:ClusterTrustBundleProjection=true|false (BETA - default=false)\nkube:ComponentFlagz=true|false (BETA - default=true)\nkube:ComponentStatusz=true|false (BETA - default=true)\nkube:ConcurrentWatchObjectDecode=true|false (BETA - default=false)\nkube:ConstrainedImpersonation=true|false (BETA - default=true)\nkube:ContainerCheckpoint=true|false (BETA - default=true)\nkube:ContainerRestartRules=true|false (BETA - default=true)\nkube:ContainerStopSignals=true|false (ALPHA - default=false)\nkube:ContextualLogging=true|false (BETA - default=true)\nkube:ControllerManagerReleaseLeaderElectionLockOnExit=true|false (ALPHA - default=false)\nkube:CoordinatedLeaderElection=true|false (BETA - default=false)\nkube:CrossNamespaceVolumeDataSource=true|false (ALPHA - default=false)\nkube:DRAConsumableCapacity=true|false (BETA - default=true)\nkube:DRADeviceBindingConditions=true|false (BETA - default=true)\nkube:DRADeviceTaintRules=true|false (BETA - default=false)\nkube:DRADeviceTaints=true|false (BETA - default=true)\nkube:DRAExtendedResource=true|false (BETA - default=true)\nkube:DRAListTypeAttributes=true|false (ALPHA - default=false)\nkube:DRANodeAllocatableResources=true|false (ALPHA - default=false)\nkube:DRAPartitionableDevices=true|false (BETA - default=true)\nkube:DRAResourceClaimDeviceStatus=true|false (BETA - default=true)\nkube:DRAResourceClaimGranularStatusAuthorization=true|false (BETA - default=true)\nkube:DRAResourcePoolStatus=true|false (ALPHA - default=false)\nkube:DRASchedulerFilterTimeout=true|false (BETA - default=true)\nkube:DRAWorkloadResourceClaims=true|false (ALPHA - default=false)\nkube:DeclarativeValidationBeta=true|false (BETA - default=true)\nkube:DeploymentReplicaSetTerminatingReplicas=true|false (BETA - default=true)\nkube:DetectCacheInconsistency=true|false (BETA - default=true)\nkube:EnvFiles=true|false (BETA - default=true)\nkube:EventedPLEG=true|false (ALPHA - default=false)\nkube:ExtendWebSocketsToKubelet=true|false (BETA - default=true)\nkube:GangScheduling=true|false (ALPHA - default=false)\nkube:GenericWorkload=true|false (ALPHA - default=false)\nkube:GracefulNodeShutdown=true|false (BETA - default=true)\nkube:GracefulNodeShutdownBasedOnPodPriority=true|false (BETA - default=true)\nkube:HPAConfigurableTolerance=true|false (BETA - default=true)\nkube:HPAScaleToZero=true|false (ALPHA - default=false)\nkube:HostnameOverride=true|false (BETA - default=true)\nkube:ImageVolumeWithDigest=true|false (ALPHA - default=false)\nkube:InOrderInformersBatchProcess=true|false (BETA - default=true)\nkube:InPlacePodLevelResourcesVerticalScaling=true|false (BETA - default=true)\nkube:InPlacePodVerticalScalingExclusiveCPUs=true|false (ALPHA - default=false)\nkube:InPlacePodVerticalScalingExclusiveMemory=true|false (ALPHA - default=false)\nkube:InPlacePodVerticalScalingInitContainers=true|false (BETA - default=true)\nkube:KubeletCrashLoopBackOffMax=true|false (BETA - default=true)\nkube:KubeletEnsureSecretPulledImages=true|false (BETA - default=true)\nkube:KubeletInUserNamespace=true|false (ALPHA - default=false)\nkube:KubeletSeparateDiskGC=true|false (BETA - default=true)\nkube:KubeletServiceAccountTokenForCredentialProviders=true|false (BETA - default=true)\nkube:ListFromCacheSnapshot=true|false (BETA - default=true)\nkube:LocalStorageCapacityIsolationFSQuotaMonitoring=true|false (BETA - default=false)\nkube:LoggingAlphaOptions=true|false (ALPHA - default=false)\nkube:LoggingBetaOptions=true|false (BETA - default=true)\nkube:ManifestBasedAdmissionControlConfig=true|false (ALPHA - default=false)\nkube:MatchLabelKeysInPodTopologySpread=true|false (BETA - default=true)\nkube:MatchLabelKeysInPodTopologySpreadSelectorMerge=true|false (BETA - default=true)\nkube:MaxUnavailableStatefulSet=true|false (BETA - default=false)\nkube:MemoryQoS=true|false (ALPHA - default=false)\nkube:MutablePVNodeAffinity=true|false (ALPHA - default=false)\nkube:MutablePodResourcesForSuspendedJobs=true|false (BETA - default=true)\nkube:MutableSchedulingDirectivesForSuspendedJobs=true|false (BETA - default=true)\nkube:NativeHistograms=true|false (ALPHA - default=false)\nkube:NodeDeclaredFeatures=true|false (BETA - default=true)\nkube:NominatedNodeNameForExpectation=true|false (BETA - default=true)\nkube:OpenAPIEnums=true|false (BETA - default=true)\nkube:OpportunisticBatching=true|false (BETA - default=true)\nkube:PLEGOnDemandRelist=true|false (BETA - default=true)\nkube:PersistentVolumeClaimUnusedSinceTime=true|false (ALPHA - default=false)\nkube:PodAndContainerStatsFromCRI=true|false (ALPHA - default=false)\nkube:PodCertificateRequest=true|false (BETA - default=false)\nkube:PodDeletionCost=true|false (BETA - default=true)\nkube:PodLevelResourceManagers=true|false (ALPHA - default=false)\nkube:PodLevelResources=true|false (BETA - default=true)\nkube:PodLogsQuerySplitStreams=true|false (ALPHA - default=false)\nkube:PodReadyToStartContainersCondition=true|false (BETA - default=true)\nkube:PodTopologyLabelsAdmission=true|false (BETA - default=true)\nkube:PodsAPI=true|false (ALPHA - default=false)\nkube:PortForwardWebsockets=true|false (BETA - default=true)\nkube:PreventStaticPodAPIReferences=true|false (BETA - default=true)\nkube:QOSReserved=true|false (ALPHA - default=false)\nkube:ReduceDefaultCrashLoopBackOffDecay=true|false (ALPHA - default=false)\nkube:RelaxedServiceNameValidation=true|false (BETA - default=true)\nkube:ReloadKubeletClientCAFile=true|false (BETA - default=true)\nkube:ReloadKubeletServerCertificateFile=true|false (BETA - default=true)\nkube:RemoteRequestHeaderUID=true|false (BETA - default=true)\nkube:ResourceHealthStatus=true|false (BETA - default=true)\nkube:ResourceHealthStatusMessage=true|false (BETA - default=true)\nkube:RestartAllContainersOnContainerExits=true|false (BETA - default=true)\nkube:RotateKubeletServerCertificate=true|false (BETA - default=true)\nkube:RuntimeClassInImageCriApi=true|false (ALPHA - default=false)\nkube:SELinuxMount=true|false (BETA - default=false)\nkube:SchedulerAsyncAPICalls=true|false (BETA - default=false)\nkube:SchedulerAsyncPreemption=true|false (BETA - default=true)\nkube:SchedulerPopFromBackoffQ=true|false (BETA - default=true)\nkube:ServiceAccountNodeAudienceRestriction=true|false (BETA - default=true)\nkube:ShardedListAndWatch=true|false (ALPHA - default=false)\nkube:SizeBasedListCostEstimate=true|false (BETA - default=true)\nkube:StaleControllerConsistencyDaemonSet=true|false (BETA - default=true)\nkube:StaleControllerConsistencyJob=true|false (BETA - default=true)\nkube:StaleControllerConsistencyReplicaSet=true|false (BETA - default=true)\nkube:StaleControllerConsistencyStatefulSet=true|false (BETA - default=true)\nkube:StatefulSetSemanticRevisionComparison=true|false (BETA - default=true)\nkube:StorageCapacityScoring=true|false (ALPHA - default=false)\nkube:StorageVersionAPI=true|false (ALPHA - default=false)\nkube:StorageVersionHash=true|false (BETA - default=true)\nkube:StorageVersionMigrator=true|false (BETA - default=false)\nkube:StrictIPCIDRValidation=true|false (BETA - default=true)\nkube:StructuredAuthenticationConfigurationEgressSelector=true|false (BETA - default=true)\nkube:StructuredAuthenticationConfigurationJWKSMetrics=true|false (BETA - default=true)\nkube:TaintTolerationComparisonOperators=true|false (ALPHA - default=false)\nkube:TokenRequestServiceAccountUIDValidation=true|false (BETA - default=true)\nkube:TopologyAwareWorkloadScheduling=true|false (ALPHA - default=false)\nkube:TopologyManagerPolicyAlphaOptions=true|false (ALPHA - default=false)\nkube:TopologyManagerPolicyBetaOptions=true|false (BETA - default=true)\nkube:TranslateStreamCloseWebsocketRequests=true|false (BETA - default=true)\nkube:UnauthenticatedHTTP2DOSMitigation=true|false (BETA - default=true)\nkube:UnknownVersionInteroperabilityProxy=true|false (BETA - default=true)\nkube:UnlockWhileProcessingFIFO=true|false (BETA - default=true)\nkube:UserNamespacesHostNetworkSupport=true|false (ALPHA - default=false)\nkube:VolumeLimitScaling=true|false (ALPHA - default=false)\nkube:WatchCacheInitializationPostStartHook=true|false (BETA - default=true)\nkube:WatchList=true|false (BETA - default=true)\nkube:WatchListClient=true|false (BETA - default=true)\nkube:WindowsCPUAndMemoryAffinity=true|false (ALPHA - default=false)\nkube:WindowsGracefulNodeShutdown=true|false (BETA - default=true)\nkube:WorkloadAwarePreemption=true|false (ALPHA - default=false)\nkube:WorkloadWithJob=true|false (ALPHA - default=false)"
+      },
+      {
+        "section": "Generic",
+        "name": "kube-api-burst",
+        "type": "int32",
+        "usage": "Burst to use while talking with kubernetes apiserver.",
+        "default": "30",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "kube-api-content-type",
+        "type": "string",
+        "usage": "Content type of requests sent to apiserver.",
+        "default": "\"application/vnd.kubernetes.protobuf\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "kube-api-qps",
+        "type": "float32",
+        "usage": "QPS to use while talking with kubernetes apiserver.",
+        "default": "20",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "leader-elect",
+        "usage": "Start a leader election client and gain leadership before executing the main loop. Enable this when running replicated components for high availability.",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "leader-elect-lease-duration",
+        "type": "duration",
+        "usage": "The duration that non-leader candidates will wait after observing a leadership renewal until attempting to acquire leadership of a led but unrenewed leader slot. This is effectively the maximum duration that a leader can be stopped before it is replaced by another candidate. This is only applicable if leader election is enabled.",
+        "default": "15s",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "leader-elect-renew-deadline",
+        "type": "duration",
+        "usage": "The interval between attempts by the acting master to renew a leadership slot before it stops leading. This must be less than the lease duration. This is only applicable if leader election is enabled.",
+        "default": "10s",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "leader-elect-resource-lock",
+        "type": "string",
+        "usage": "The type of resource object that is used for locking during leader election. Supported options are 'leases'.",
+        "default": "\"leases\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "leader-elect-resource-name",
+        "type": "string",
+        "usage": "The name of resource object that is used for locking during leader election.",
+        "default": "\"kube-controller-manager\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "leader-elect-resource-namespace",
+        "type": "string",
+        "usage": "The namespace of resource object that is used for locking during leader election.",
+        "default": "\"kube-system\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "leader-elect-retry-period",
+        "type": "duration",
+        "usage": "The duration the clients should wait between attempting acquisition and renewal of a leadership. This is only applicable if leader election is enabled.",
+        "default": "2s",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "min-compatibility-version",
+        "type": "strings",
+        "usage": "The min version of control plane components the server should be compatible with.\nMust be less or equal to the emulated-version. Version format could only be major.minor, for example: '--min-compatibility-version=wardle=1.2,kube=1.31'.\nOptions are: kube=1.33..1.36(default:1.35)\nIf the component is not specified, defaults to \"kube\""
+      },
+      {
+        "section": "Generic",
+        "name": "min-resync-period",
+        "type": "duration",
+        "usage": "The resync period in reflectors will be random between MinResyncPeriod and 2*MinResyncPeriod.",
+        "default": "12h0m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "node-monitor-period",
+        "type": "duration",
+        "usage": "The period for syncing NodeStatus in cloud-node-lifecycle-controller.",
+        "default": "5s",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "route-reconciliation-period",
+        "type": "duration",
+        "usage": "The period for reconciling routes created for Nodes by cloud provider.",
+        "default": "10s",
+        "hasDefault": true
+      },
+      {
+        "section": "Generic",
+        "name": "use-service-account-credentials",
+        "usage": "If true, use individual service account credentials for each controller."
+      },
+      {
+        "section": "Service-lb-controller",
+        "name": "concurrent-service-syncs",
+        "type": "int32",
+        "usage": "The number of services that are allowed to sync concurrently. Larger number = more responsive service management, but more CPU (and network) load",
+        "default": "1",
+        "hasDefault": true
+      },
+      {
+        "section": "Secure serving",
+        "name": "bind-address",
+        "type": "ip",
+        "usage": "The IP address on which to listen for the --secure-port port. The associated interface(s) must be reachable by the rest of the cluster, and by CLI/web clients. If blank or an unspecified address (0.0.0.0 or ::), all interfaces and IP address families will be used.",
+        "default": "0.0.0.0",
+        "hasDefault": true
+      },
+      {
+        "section": "Secure serving",
+        "name": "cert-dir",
+        "type": "string",
+        "usage": "The directory where the TLS certs are located. If --tls-cert-file and --tls-private-key-file are provided, this flag will be ignored."
+      },
+      {
+        "section": "Secure serving",
+        "name": "disable-http2-serving",
+        "usage": "If true, HTTP2 serving will be disabled [default=false]"
+      },
+      {
+        "section": "Secure serving",
+        "name": "http2-max-streams-per-connection",
+        "type": "int",
+        "usage": "The limit that the server gives to clients for the maximum number of streams in an HTTP/2 connection. Zero means to use golang's default."
+      },
+      {
+        "section": "Secure serving",
+        "name": "permit-address-sharing",
+        "usage": "If true, SO_REUSEADDR will be used when binding the port. This allows binding to wildcard IPs like 0.0.0.0 and specific IPs in parallel, and it avoids waiting for the kernel to release sockets in TIME_WAIT state. [default=false]"
+      },
+      {
+        "section": "Secure serving",
+        "name": "permit-port-sharing",
+        "usage": "If true, SO_REUSEPORT will be used when binding the port, which allows more than one instance to bind on the same address and port. [default=false]"
+      },
+      {
+        "section": "Secure serving",
+        "name": "secure-port",
+        "type": "int",
+        "usage": "The port on which to serve HTTPS with authentication and authorization. If 0, don't serve HTTPS at all.",
+        "default": "10257",
+        "hasDefault": true
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-cert-file",
+        "type": "string",
+        "usage": "File containing the default x509 Certificate for HTTPS. (CA cert, if any, concatenated after server cert). If HTTPS serving is enabled, and --tls-cert-file and --tls-private-key-file are not provided, a self-signed certificate and key are generated for the public address and saved to the directory specified by --cert-dir."
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-cipher-suites",
+        "type": "strings",
+        "usage": "Comma-separated list of cipher suites for the server. If omitted, the default Go cipher suites will be used. \nPreferred values: TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256. \nInsecure values: TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_ECDSA_WITH_RC4_128_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_RSA_WITH_RC4_128_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA256, TLS_RSA_WITH_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_256_GCM_SHA384, TLS_RSA_WITH_RC4_128_SHA."
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-curve-preferences",
+        "type": "int32Slice",
+        "usage": "Comma-separated list of numeric Go crypto/tls CurveID values, as the allowed key exchange mechanisms for the server. The supported values depend on the Go version used. See https://pkg.go.dev/crypto/tls#CurveID for values supported for each Go version. The order of the list is ignored, and key exchange mechanisms are chosen by Go from this list using an internal preference order. If omitted, the default Go curves will be used.",
+        "default": "[]",
+        "hasDefault": true
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-min-version",
+        "type": "string",
+        "usage": "Minimum TLS version supported. Possible values: VersionTLS10, VersionTLS11, VersionTLS12, VersionTLS13"
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-private-key-file",
+        "type": "string",
+        "usage": "File containing the default x509 private key matching --tls-cert-file."
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-sni-cert-key",
+        "type": "namedCertKey",
+        "usage": "A pair of x509 certificate and private key file paths, optionally suffixed with a list of domain patterns which are fully qualified domain names, possibly with prefixed wildcard segments. The domain patterns also allow IP addresses, but IPs should only be used if the apiserver has visibility to the IP address requested by a client. If no domain patterns are provided, the names of the certificate are extracted. Non-wildcard matches trump over wildcard matches, explicit domain patterns trump over extracted names. For multiple key/certificate pairs, use the --tls-sni-cert-key multiple times. Examples: \"example.crt,example.key\" or \"foo.crt,foo.key:*.foo.com,foo.com\".",
+        "default": "[]",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "authentication-kubeconfig",
+        "type": "string",
+        "usage": "kubeconfig file pointing at the 'core' kubernetes server with enough rights to create tokenreviews.authentication.k8s.io. This is optional. If empty, all token requests are considered to be anonymous and no client CA is looked up in the cluster."
+      },
+      {
+        "section": "Authentication",
+        "name": "authentication-skip-lookup",
+        "usage": "If false, the authentication-kubeconfig will be used to lookup missing authentication configuration from the cluster."
+      },
+      {
+        "section": "Authentication",
+        "name": "authentication-token-webhook-cache-ttl",
+        "type": "duration",
+        "usage": "The duration to cache responses from the webhook token authenticator.",
+        "default": "10s",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "authentication-tolerate-lookup-failure",
+        "usage": "If true, failures to look up missing authentication configuration from the cluster are not considered fatal. Note that this can result in authentication that treats all requests as anonymous."
+      },
+      {
+        "section": "Authentication",
+        "name": "client-ca-file",
+        "type": "string",
+        "usage": "If set, any request presenting a client certificate signed by one of the authorities in the client-ca-file is authenticated with an identity corresponding to the CommonName of the client certificate."
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-allowed-names",
+        "type": "strings",
+        "usage": "List of client certificate common names to allow to provide usernames in headers specified by --requestheader-username-headers. If empty, any client certificate validated by the authorities in --requestheader-client-ca-file is allowed."
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-client-ca-file",
+        "type": "string",
+        "usage": "Root certificate bundle to use to verify client certificates on incoming requests before trusting usernames in headers specified by --requestheader-username-headers. WARNING: generally do not depend on authorization being already done for incoming requests."
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-extra-headers-prefix",
+        "type": "strings",
+        "usage": "List of request header prefixes to inspect. X-Remote-Extra- is suggested.",
+        "default": "[x-remote-extra-]",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-group-headers",
+        "type": "strings",
+        "usage": "List of request headers to inspect for groups. X-Remote-Group is suggested.",
+        "default": "[x-remote-group]",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-uid-headers",
+        "type": "strings",
+        "usage": "List of request headers to inspect for UIDs. X-Remote-Uid is suggested. Requires the RemoteRequestHeaderUID feature to be enabled."
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-username-headers",
+        "type": "strings",
+        "usage": "List of request headers to inspect for usernames. X-Remote-User is common.",
+        "default": "[x-remote-user]",
+        "hasDefault": true
+      },
+      {
+        "section": "Authorization",
+        "name": "authorization-always-allow-paths",
+        "type": "strings",
+        "usage": "A list of HTTP paths to skip during authorization, i.e. these are authorized without contacting the 'core' kubernetes server.",
+        "default": "[/healthz,/readyz,/livez]",
+        "hasDefault": true
+      },
+      {
+        "section": "Authorization",
+        "name": "authorization-kubeconfig",
+        "type": "string",
+        "usage": "kubeconfig file pointing at the 'core' kubernetes server with enough rights to create subjectaccessreviews.authorization.k8s.io. This is optional. If empty, all requests not skipped by authorization are forbidden."
+      },
+      {
+        "section": "Authorization",
+        "name": "authorization-webhook-cache-authorized-ttl",
+        "type": "duration",
+        "usage": "The duration to cache 'authorized' responses from the webhook authorizer.",
+        "default": "10s",
+        "hasDefault": true
+      },
+      {
+        "section": "Authorization",
+        "name": "authorization-webhook-cache-unauthorized-ttl",
+        "type": "duration",
+        "usage": "The duration to cache 'unauthorized' responses from the webhook authorizer.",
+        "default": "10s",
+        "hasDefault": true
+      },
+      {
+        "section": "Persistentvolume-attach-detach-controller",
+        "name": "attach-detach-reconcile-sync-period",
+        "type": "duration",
+        "usage": "The reconciler sync wait time between volume attach detach. This duration must be larger than one second, and increasing this value from the default may allow for volumes to be mismatched with pods.",
+        "default": "1m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Persistentvolume-attach-detach-controller",
+        "name": "disable-attach-detach-reconcile-sync",
+        "usage": "Disable volume attach detach reconciler sync. Disabling this may cause volumes to be mismatched with pods. Use wisely."
+      },
+      {
+        "section": "Persistentvolume-attach-detach-controller",
+        "name": "disable-force-detach-on-timeout",
+        "usage": "Prevent force detaching volumes based on maximum unmount time and node status. If this flag is set to true, the non-graceful node shutdown feature must be used to recover from node failure. See https://k8s.io/docs/storage-disable-force-detach-on-timeout/."
+      },
+      {
+        "section": "Certificatesigningrequest-signing-controller",
+        "name": "cluster-signing-cert-file",
+        "type": "string",
+        "usage": "Filename containing a PEM-encoded X509 CA certificate used to issue cluster-scoped certificates.  If specified, no more specific --cluster-signing-* flag may be specified."
+      },
+      {
+        "section": "Certificatesigningrequest-signing-controller",
+        "name": "cluster-signing-duration",
+        "type": "duration",
+        "usage": "The max length of duration signed certificates will be given.  Individual CSRs may request shorter certs by setting spec.expirationSeconds.",
+        "default": "8760h0m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Certificatesigningrequest-signing-controller",
+        "name": "cluster-signing-key-file",
+        "type": "string",
+        "usage": "Filename containing a PEM-encoded RSA or ECDSA private key used to sign cluster-scoped certificates.  If specified, no more specific --cluster-signing-* flag may be specified."
+      },
+      {
+        "section": "Certificatesigningrequest-signing-controller",
+        "name": "cluster-signing-kube-apiserver-client-cert-file",
+        "type": "string",
+        "usage": "Filename containing a PEM-encoded X509 CA certificate used to issue certificates for the kubernetes.io/kube-apiserver-client signer.  If specified, --cluster-signing-{cert,key}-file must not be set."
+      },
+      {
+        "section": "Certificatesigningrequest-signing-controller",
+        "name": "cluster-signing-kube-apiserver-client-key-file",
+        "type": "string",
+        "usage": "Filename containing a PEM-encoded RSA or ECDSA private key used to sign certificates for the kubernetes.io/kube-apiserver-client signer.  If specified, --cluster-signing-{cert,key}-file must not be set."
+      },
+      {
+        "section": "Certificatesigningrequest-signing-controller",
+        "name": "cluster-signing-kubelet-client-cert-file",
+        "type": "string",
+        "usage": "Filename containing a PEM-encoded X509 CA certificate used to issue certificates for the kubernetes.io/kube-apiserver-client-kubelet signer.  If specified, --cluster-signing-{cert,key}-file must not be set."
+      },
+      {
+        "section": "Certificatesigningrequest-signing-controller",
+        "name": "cluster-signing-kubelet-client-key-file",
+        "type": "string",
+        "usage": "Filename containing a PEM-encoded RSA or ECDSA private key used to sign certificates for the kubernetes.io/kube-apiserver-client-kubelet signer.  If specified, --cluster-signing-{cert,key}-file must not be set."
+      },
+      {
+        "section": "Certificatesigningrequest-signing-controller",
+        "name": "cluster-signing-kubelet-serving-cert-file",
+        "type": "string",
+        "usage": "Filename containing a PEM-encoded X509 CA certificate used to issue certificates for the kubernetes.io/kubelet-serving signer.  If specified, --cluster-signing-{cert,key}-file must not be set."
+      },
+      {
+        "section": "Certificatesigningrequest-signing-controller",
+        "name": "cluster-signing-kubelet-serving-key-file",
+        "type": "string",
+        "usage": "Filename containing a PEM-encoded RSA or ECDSA private key used to sign certificates for the kubernetes.io/kubelet-serving signer.  If specified, --cluster-signing-{cert,key}-file must not be set."
+      },
+      {
+        "section": "Certificatesigningrequest-signing-controller",
+        "name": "cluster-signing-legacy-unknown-cert-file",
+        "type": "string",
+        "usage": "Filename containing a PEM-encoded X509 CA certificate used to issue certificates for the kubernetes.io/legacy-unknown signer.  If specified, --cluster-signing-{cert,key}-file must not be set."
+      },
+      {
+        "section": "Certificatesigningrequest-signing-controller",
+        "name": "cluster-signing-legacy-unknown-key-file",
+        "type": "string",
+        "usage": "Filename containing a PEM-encoded RSA or ECDSA private key used to sign certificates for the kubernetes.io/legacy-unknown signer.  If specified, --cluster-signing-{cert,key}-file must not be set."
+      },
+      {
+        "section": "Deployment-controller",
+        "name": "concurrent-deployment-syncs",
+        "type": "int32",
+        "usage": "The number of deployment objects that are allowed to sync concurrently. Larger number = more responsive deployments, but more CPU (and network) load",
+        "default": "5",
+        "hasDefault": true
+      },
+      {
+        "section": "Device-taint-eviction-controller",
+        "name": "concurrent-device-taint-eviction-syncs",
+        "type": "int32",
+        "usage": "The number of operations (evicting pods, updating DeviceTaintRule status) allowed to run concurrently. Greater number = more responsive, but more CPU (and network) load",
+        "default": "8",
+        "hasDefault": true
+      },
+      {
+        "section": "Resourceclaim-controller",
+        "name": "concurrent-resourceclaim-syncs",
+        "type": "int32",
+        "usage": "The number of operations (creating or deleting ResourceClaims) allowed to run concurrently. Larger number = more responsive, but more CPU (and network) load",
+        "default": "50",
+        "hasDefault": true
+      },
+      {
+        "section": "Statefulset-controller",
+        "name": "concurrent-statefulset-syncs",
+        "type": "int32",
+        "usage": "The number of statefulset objects that are allowed to sync concurrently. Larger number = more responsive statefulsets, but more CPU (and network) load",
+        "default": "5",
+        "hasDefault": true
+      },
+      {
+        "section": "Daemonset-controller",
+        "name": "concurrent-daemonset-syncs",
+        "type": "int32",
+        "usage": "The number of daemonset objects that are allowed to sync concurrently. Larger number = more responsive daemonsets, but more CPU (and network) load",
+        "default": "2",
+        "hasDefault": true
+      },
+      {
+        "section": "Endpoints-controller",
+        "name": "concurrent-endpoint-syncs",
+        "type": "int32",
+        "usage": "The number of endpoint syncing operations that will be done concurrently. Larger number = faster endpoint updating, but more CPU (and network) load",
+        "default": "5",
+        "hasDefault": true
+      },
+      {
+        "section": "Endpoints-controller",
+        "name": "endpoint-updates-batch-period",
+        "type": "duration",
+        "usage": "The length of endpoint updates batching period. Processing of pod changes will be delayed by this duration to join them with potential upcoming updates and reduce the overall number of endpoints updates. Larger number = higher endpoint programming latency, but lower number of endpoints revision generated"
+      },
+      {
+        "section": "Endpointslice-controller",
+        "name": "concurrent-service-endpoint-syncs",
+        "type": "int32",
+        "usage": "The number of service endpoint syncing operations that will be done concurrently. Larger number = faster endpoint slice updating, but more CPU (and network) load. Defaults to 5.",
+        "default": "5",
+        "hasDefault": true
+      },
+      {
+        "section": "Endpointslice-controller",
+        "name": "endpointslice-updates-batch-period",
+        "type": "duration",
+        "usage": "The length of endpoint slice updates batching period. Processing of pod changes will be delayed by this duration to join them with potential upcoming updates and reduce the overall number of endpoints updates. Larger number = higher endpoint programming latency, but lower number of endpoints revision generated"
+      },
+      {
+        "section": "Endpointslice-controller",
+        "name": "max-endpoints-per-slice",
+        "type": "int32",
+        "usage": "The maximum number of endpoints that will be added to an EndpointSlice. More endpoints per slice will result in less endpoint slices, but larger resources. Defaults to 100.",
+        "default": "100",
+        "hasDefault": true
+      },
+      {
+        "section": "Endpointslice-mirroring-controller",
+        "name": "mirroring-concurrent-service-endpoint-syncs",
+        "type": "int32",
+        "usage": "The number of service endpoint syncing operations that will be done concurrently by the endpointslice-mirroring-controller. Larger number = faster endpoint slice updating, but more CPU (and network) load. Defaults to 5.",
+        "default": "5",
+        "hasDefault": true
+      },
+      {
+        "section": "Endpointslice-mirroring-controller",
+        "name": "mirroring-endpointslice-updates-batch-period",
+        "type": "duration",
+        "usage": "The length of EndpointSlice updates batching period for endpointslice-mirroring-controller. Processing of EndpointSlice changes will be delayed by this duration to join them with potential upcoming updates and reduce the overall number of EndpointSlice updates. Larger number = higher endpoint programming latency, but lower number of endpoints revision generated"
+      },
+      {
+        "section": "Endpointslice-mirroring-controller",
+        "name": "mirroring-max-endpoints-per-subset",
+        "type": "int32",
+        "usage": "The maximum number of endpoints that will be added to an EndpointSlice by the endpointslice-mirroring-controller. More endpoints per slice will result in less endpoint slices, but larger resources. Defaults to 100.",
+        "default": "1000",
+        "hasDefault": true
+      },
+      {
+        "section": "Ephemeral-volume-controller",
+        "name": "concurrent-ephemeralvolume-syncs",
+        "type": "int32",
+        "usage": "The number of ephemeral volume syncing operations that will be done concurrently. Larger number = faster ephemeral volume updating, but more CPU (and network) load",
+        "default": "5",
+        "hasDefault": true
+      },
+      {
+        "section": "Garbage-collector-controller",
+        "name": "concurrent-gc-syncs",
+        "type": "int32",
+        "usage": "The number of garbage collector workers that are allowed to sync concurrently.",
+        "default": "20",
+        "hasDefault": true
+      },
+      {
+        "section": "Garbage-collector-controller",
+        "name": "enable-garbage-collector",
+        "usage": "Enables the generic garbage collector. MUST be synced with the corresponding flag of the kube-apiserver.",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Horizontal-pod-autoscaler-controller",
+        "name": "concurrent-horizontal-pod-autoscaler-syncs",
+        "type": "int32",
+        "usage": "The number of horizontal pod autoscaler objects that are allowed to sync concurrently. Larger number = more responsive horizontal pod autoscaler objects processing, but more CPU (and network) load.",
+        "default": "5",
+        "hasDefault": true
+      },
+      {
+        "section": "Horizontal-pod-autoscaler-controller",
+        "name": "horizontal-pod-autoscaler-cpu-initialization-period",
+        "type": "duration",
+        "usage": "The period after pod start when CPU samples might be skipped.",
+        "default": "5m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Horizontal-pod-autoscaler-controller",
+        "name": "horizontal-pod-autoscaler-downscale-stabilization",
+        "type": "duration",
+        "usage": "The period for which autoscaler will look backwards and not scale down below any recommendation it made during that period.",
+        "default": "5m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Horizontal-pod-autoscaler-controller",
+        "name": "horizontal-pod-autoscaler-initial-readiness-delay",
+        "type": "duration",
+        "usage": "The period after pod start during which readiness changes will be treated as initial readiness.",
+        "default": "30s",
+        "hasDefault": true
+      },
+      {
+        "section": "Horizontal-pod-autoscaler-controller",
+        "name": "horizontal-pod-autoscaler-sync-period",
+        "type": "duration",
+        "usage": "The period for syncing the number of pods in horizontal pod autoscaler.",
+        "default": "15s",
+        "hasDefault": true
+      },
+      {
+        "section": "Horizontal-pod-autoscaler-controller",
+        "name": "horizontal-pod-autoscaler-tolerance",
+        "type": "float",
+        "usage": "The minimum change (from 1.0) in the desired-to-actual metrics ratio for the horizontal pod autoscaler to consider scaling.",
+        "default": "0.1",
+        "hasDefault": true
+      },
+      {
+        "section": "Job-controller",
+        "name": "concurrent-job-syncs",
+        "type": "int32",
+        "usage": "The number of job objects that are allowed to sync concurrently. Larger number = more responsive jobs, but more CPU (and network) load",
+        "default": "5",
+        "hasDefault": true
+      },
+      {
+        "section": "Cronjob-controller",
+        "name": "concurrent-cron-job-syncs",
+        "type": "int32",
+        "usage": "The number of cron job objects that are allowed to sync concurrently. Larger number = more responsive jobs, but more CPU (and network) load",
+        "default": "5",
+        "hasDefault": true
+      },
+      {
+        "section": "Legacy-serviceaccount-token-cleaner-controller",
+        "name": "legacy-service-account-token-clean-up-period",
+        "type": "duration",
+        "usage": "The period of time since the last usage of an legacy service account token before it can be deleted.",
+        "default": "8760h0m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Namespace-controller",
+        "name": "concurrent-namespace-syncs",
+        "type": "int32",
+        "usage": "The number of namespace objects that are allowed to sync concurrently. Larger number = more responsive namespace termination, but more CPU (and network) load",
+        "default": "10",
+        "hasDefault": true
+      },
+      {
+        "section": "Namespace-controller",
+        "name": "namespace-sync-period",
+        "type": "duration",
+        "usage": "The period for syncing namespace life-cycle updates",
+        "default": "5m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Node-ipam-controller",
+        "name": "node-cidr-mask-size",
+        "type": "int32",
+        "usage": "Mask size for node cidr in cluster. Default is 24 for IPv4 and 64 for IPv6."
+      },
+      {
+        "section": "Node-ipam-controller",
+        "name": "node-cidr-mask-size-ipv4",
+        "type": "int32",
+        "usage": "Mask size for IPv4 node cidr in dual-stack cluster. Default is 24."
+      },
+      {
+        "section": "Node-ipam-controller",
+        "name": "node-cidr-mask-size-ipv6",
+        "type": "int32",
+        "usage": "Mask size for IPv6 node cidr in dual-stack cluster. Default is 64."
+      },
+      {
+        "section": "Node-ipam-controller",
+        "name": "service-cluster-ip-range",
+        "type": "string",
+        "usage": "CIDR Range for Services in cluster. Only used when --allocate-node-cidrs=true; if false, this option will be ignored."
+      },
+      {
+        "section": "Node-lifecycle-controller",
+        "name": "large-cluster-size-threshold",
+        "type": "int32",
+        "usage": "Number of nodes from which node-lifecycle-controller treats the cluster as large for the eviction logic purposes. --secondary-node-eviction-rate is implicitly overridden to 0 for clusters this size or smaller. Notice: If nodes reside in multiple zones, this threshold will be considered as zone node size threshold for each zone to determine node eviction rate independently.",
+        "default": "50",
+        "hasDefault": true
+      },
+      {
+        "section": "Node-lifecycle-controller",
+        "name": "node-eviction-rate",
+        "type": "float32",
+        "usage": "Number of nodes per second on which pods are deleted in case of node failure when a zone is healthy (see --unhealthy-zone-threshold for definition of healthy/unhealthy). Zone refers to entire cluster in non-multizone clusters.",
+        "default": "0.1",
+        "hasDefault": true
+      },
+      {
+        "section": "Node-lifecycle-controller",
+        "name": "node-monitor-grace-period",
+        "type": "duration",
+        "usage": "Amount of time which we allow running Node to be unresponsive before marking it unhealthy. Must be N times more than kubelet's nodeStatusUpdateFrequency, where N means number of retries allowed for kubelet to post node status. This value should also be greater than the sum of HTTP2_PING_TIMEOUT_SECONDS and HTTP2_READ_IDLE_TIMEOUT_SECONDS",
+        "default": "50s",
+        "hasDefault": true
+      },
+      {
+        "section": "Node-lifecycle-controller",
+        "name": "node-startup-grace-period",
+        "type": "duration",
+        "usage": "Amount of time which we allow starting Node to be unresponsive before marking it unhealthy.",
+        "default": "1m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Node-lifecycle-controller",
+        "name": "secondary-node-eviction-rate",
+        "type": "float32",
+        "usage": "Number of nodes per second on which pods are deleted in case of node failure when a zone is unhealthy (see --unhealthy-zone-threshold for definition of healthy/unhealthy). Zone refers to entire cluster in non-multizone clusters. This value is implicitly overridden to 0 if the cluster size is smaller than --large-cluster-size-threshold.",
+        "default": "0.01",
+        "hasDefault": true
+      },
+      {
+        "section": "Node-lifecycle-controller",
+        "name": "unhealthy-zone-threshold",
+        "type": "float32",
+        "usage": "Fraction of Nodes in a zone which needs to be not Ready (minimum 3) for zone to be treated as unhealthy. ",
+        "default": "0.55",
+        "hasDefault": true
+      },
+      {
+        "section": "Persistentvolume-binder-controller",
+        "name": "enable-dynamic-provisioning",
+        "usage": "Enable dynamic provisioning for environments that support it.",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Persistentvolume-binder-controller",
+        "name": "enable-hostpath-provisioner",
+        "usage": "Enable HostPath PV provisioning when running without a cloud provider. This allows testing and development of provisioning features.  HostPath provisioning is not supported in any way, won't work in a multi-node cluster, and should not be used for anything other than testing or development."
+      },
+      {
+        "section": "Persistentvolume-binder-controller",
+        "name": "flex-volume-plugin-dir",
+        "type": "string",
+        "usage": "Full path of the directory in which the flex volume plugin should search for additional third party volume plugins.",
+        "default": "\"/usr/libexec/kubernetes/kubelet-plugins/volume/exec/\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Persistentvolume-binder-controller",
+        "name": "pv-recycler-increment-timeout-nfs",
+        "type": "int32",
+        "usage": "the increment of time added per Gi to ActiveDeadlineSeconds for an NFS scrubber pod",
+        "default": "30",
+        "hasDefault": true
+      },
+      {
+        "section": "Persistentvolume-binder-controller",
+        "name": "pv-recycler-minimum-timeout-hostpath",
+        "type": "int32",
+        "usage": "The minimum ActiveDeadlineSeconds to use for a HostPath Recycler pod.  This is for development and testing only and will not work in a multi-node cluster.",
+        "default": "60",
+        "hasDefault": true
+      },
+      {
+        "section": "Persistentvolume-binder-controller",
+        "name": "pv-recycler-minimum-timeout-nfs",
+        "type": "int32",
+        "usage": "The minimum ActiveDeadlineSeconds to use for an NFS Recycler pod",
+        "default": "300",
+        "hasDefault": true
+      },
+      {
+        "section": "Persistentvolume-binder-controller",
+        "name": "pv-recycler-pod-template-filepath-hostpath",
+        "type": "string",
+        "usage": "The file path to a pod definition used as a template for HostPath persistent volume recycling. This is for development and testing only and will not work in a multi-node cluster."
+      },
+      {
+        "section": "Persistentvolume-binder-controller",
+        "name": "pv-recycler-pod-template-filepath-nfs",
+        "type": "string",
+        "usage": "The file path to a pod definition used as a template for NFS persistent volume recycling"
+      },
+      {
+        "section": "Persistentvolume-binder-controller",
+        "name": "pv-recycler-timeout-increment-hostpath",
+        "type": "int32",
+        "usage": "the increment of time added per Gi to ActiveDeadlineSeconds for a HostPath scrubber pod.  This is for development and testing only and will not work in a multi-node cluster.",
+        "default": "30",
+        "hasDefault": true
+      },
+      {
+        "section": "Persistentvolume-binder-controller",
+        "name": "pvclaimbinder-sync-period",
+        "type": "duration",
+        "usage": "The period for syncing persistent volumes and persistent volume claims",
+        "default": "15s",
+        "hasDefault": true
+      },
+      {
+        "section": "Pod-garbage-collector-controller",
+        "name": "terminated-pod-gc-threshold",
+        "type": "int32",
+        "usage": "Number of terminated pods that can exist before the terminated pod garbage collector starts deleting terminated pods. If \u003c= 0, the terminated pod garbage collector is disabled.",
+        "default": "12500",
+        "hasDefault": true
+      },
+      {
+        "section": "Replicaset-controller",
+        "name": "concurrent-replicaset-syncs",
+        "type": "int32",
+        "usage": "The number of replica sets that are allowed to sync concurrently. Larger number = more responsive replica management, but more CPU (and network) load",
+        "default": "5",
+        "hasDefault": true
+      },
+      {
+        "section": "Replicationcontroller-controller",
+        "name": "concurrent-rc-syncs",
+        "type": "int32",
+        "usage": "The number of replication controllers that are allowed to sync concurrently. Larger number = more responsive replica management, but more CPU (and network) load",
+        "default": "5",
+        "hasDefault": true
+      },
+      {
+        "section": "Resourcequota-controller",
+        "name": "concurrent-resource-quota-syncs",
+        "type": "int32",
+        "usage": "The number of resource quotas that are allowed to sync concurrently. Larger number = more responsive quota management, but more CPU (and network) load",
+        "default": "5",
+        "hasDefault": true
+      },
+      {
+        "section": "Resourcequota-controller",
+        "name": "resource-quota-sync-period",
+        "type": "duration",
+        "usage": "The period for syncing quota usage status in the system",
+        "default": "5m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Serviceaccount-controller",
+        "name": "concurrent-serviceaccount-token-syncs",
+        "type": "int32",
+        "usage": "The number of service account token objects that are allowed to sync concurrently. Larger number = more responsive token generation, but more CPU (and network) load",
+        "default": "5",
+        "hasDefault": true
+      },
+      {
+        "section": "Serviceaccount-controller",
+        "name": "root-ca-file",
+        "type": "string",
+        "usage": "If set, this root certificate authority will be included in service account's token secret. This must be a valid PEM-encoded CA bundle."
+      },
+      {
+        "section": "Serviceaccount-controller",
+        "name": "service-account-private-key-file",
+        "type": "string",
+        "usage": "Enables legacy secret-based tokens when set. Filename containing a PEM-encoded private RSA or ECDSA key used to sign service account tokens."
+      },
+      {
+        "section": "Ttl-after-finished-controller",
+        "name": "concurrent-ttl-after-finished-syncs",
+        "type": "int32",
+        "usage": "The number of ttl-after-finished-controller workers that are allowed to sync concurrently.",
+        "default": "5",
+        "hasDefault": true
+      },
+      {
+        "section": "Validatingadmissionpolicy-status-controller",
+        "name": "concurrent-validating-admission-policy-status-syncs",
+        "type": "int32",
+        "usage": "The number of ValidatingAdmissionPolicyStatusController workers that are allowed to sync concurrently.",
+        "default": "5",
+        "hasDefault": true
+      },
+      {
+        "section": "Metrics",
+        "name": "allow-metric-labels",
+        "type": "stringToString",
+        "usage": "The map from metric-label to value allow-list of this label. The key's format is \u003cMetricName\u003e,\u003cLabelName\u003e. The value's format is \u003callowed_value\u003e,\u003callowed_value\u003e...e.g. metric1,label1='v1,v2,v3', metric1,label2='v1,v2,v3' metric2,label1='v1,v2,v3'.",
+        "default": "[]",
+        "hasDefault": true
+      },
+      {
+        "section": "Metrics",
+        "name": "allow-metric-labels-manifest",
+        "type": "string",
+        "usage": "The path to the manifest file that contains the allow-list mapping. The format of the file is the same as the flag --allow-metric-labels, i.e., \nallowListMapping:\n  \"metric1,label1\": \"value11,value12\"\n  \"metric2,label2\": \"\"\nNote that the flag --allow-metric-labels will override the manifest file."
+      },
+      {
+        "section": "Metrics",
+        "name": "disabled-metrics",
+        "type": "strings",
+        "usage": "This flag provides an escape hatch for misbehaving metrics. You must provide the fully qualified metric name in order to disable it. Disclaimer: disabling metrics is higher in precedence than showing hidden metrics."
+      },
+      {
+        "section": "Metrics",
+        "name": "show-hidden-metrics-for-version",
+        "type": "string",
+        "usage": "The previous version for which you want to show hidden metrics. Only the previous minor version is meaningful, other values will not be allowed. The format is \u003cmajor\u003e.\u003cminor\u003e, e.g.: '1.16'. The purpose of this format is make sure you have the opportunity to notice if the next release hides additional metrics, rather than being surprised when they are permanently removed in the release after that."
+      },
+      {
+        "section": "Logs",
+        "name": "log-flush-frequency",
+        "type": "duration",
+        "usage": "Maximum number of seconds between log flushes",
+        "default": "5s",
+        "hasDefault": true
+      },
+      {
+        "section": "Logs",
+        "name": "log-json-info-buffer-size",
+        "type": "quantity",
+        "usage": "[Alpha] In JSON format with split output streams, the info messages can be buffered for a while to increase performance. The default value of zero bytes disables buffering. The size can be specified as number of bytes (512), multiples of 1000 (1K), multiples of 1024 (2Ki), or powers of those (3M, 4G, 5Mi, 6Gi). Enable the LoggingAlphaOptions feature gate to use this."
+      },
+      {
+        "section": "Logs",
+        "name": "log-json-split-stream",
+        "usage": "[Alpha] In JSON format, write error messages to stderr and info messages to stdout. The default is to write a single stream to stdout. Enable the LoggingAlphaOptions feature gate to use this."
+      },
+      {
+        "section": "Logs",
+        "name": "log-text-info-buffer-size",
+        "type": "quantity",
+        "usage": "[Alpha] In text format with split output streams, the info messages can be buffered for a while to increase performance. The default value of zero bytes disables buffering. The size can be specified as number of bytes (512), multiples of 1000 (1K), multiples of 1024 (2Ki), or powers of those (3M, 4G, 5Mi, 6Gi). Enable the LoggingAlphaOptions feature gate to use this."
+      },
+      {
+        "section": "Logs",
+        "name": "log-text-split-stream",
+        "usage": "[Alpha] In text format, write error messages to stderr and info messages to stdout. The default is to write a single stream to stdout. Enable the LoggingAlphaOptions feature gate to use this."
+      },
+      {
+        "section": "Logs",
+        "name": "logging-format",
+        "type": "string",
+        "usage": "Sets the log format. Permitted formats: \"json\" (gated by LoggingBetaOptions), \"text\".",
+        "default": "\"text\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Logs",
+        "name": "v",
+        "shorthand": "v",
+        "type": "Level",
+        "usage": "number for the log level verbosity"
+      },
+      {
+        "section": "Logs",
+        "name": "vmodule",
+        "type": "pattern=N,...",
+        "usage": "comma-separated list of pattern=N settings for file-filtered logging (only works for text log format)"
+      },
+      {
+        "section": "Misc",
+        "name": "kubeconfig",
+        "type": "string",
+        "usage": "Path to kubeconfig file with authorization and master location information (the master location can be overridden by the master flag)."
+      },
+      {
+        "section": "Misc",
+        "name": "master",
+        "type": "string",
+        "usage": "The address of the Kubernetes API server (overrides any value in kubeconfig)."
+      },
+      {
+        "section": "Global",
+        "name": "help",
+        "shorthand": "h",
+        "usage": "help for kube-controller-manager"
+      },
+      {
+        "section": "Global",
+        "name": "version",
+        "type": "version[=true]",
+        "usage": "--version, --version=raw prints version information and quits; --version=vX.Y.Z... sets the reported version"
+      }
+    ]
+  },
+  {
+    "component": "kube-scheduler",
+    "flags": [
+      {
+        "section": "Misc",
+        "name": "config",
+        "type": "string",
+        "usage": "The path to the configuration file."
+      },
+      {
+        "section": "Misc",
+        "name": "master",
+        "type": "string",
+        "usage": "The address of the Kubernetes API server (overrides any value in kubeconfig)"
+      },
+      {
+        "section": "Misc",
+        "name": "write-config-to",
+        "type": "string",
+        "usage": "If set, write the configuration values to this file and exit."
+      },
+      {
+        "section": "Secure serving",
+        "name": "bind-address",
+        "type": "ip",
+        "usage": "The IP address on which to listen for the --secure-port port. The associated interface(s) must be reachable by the rest of the cluster, and by CLI/web clients. If blank or an unspecified address (0.0.0.0 or ::), all interfaces and IP address families will be used.",
+        "default": "0.0.0.0",
+        "hasDefault": true
+      },
+      {
+        "section": "Secure serving",
+        "name": "cert-dir",
+        "type": "string",
+        "usage": "The directory where the TLS certs are located. If --tls-cert-file and --tls-private-key-file are provided, this flag will be ignored."
+      },
+      {
+        "section": "Secure serving",
+        "name": "disable-http2-serving",
+        "usage": "If true, HTTP2 serving will be disabled [default=false]"
+      },
+      {
+        "section": "Secure serving",
+        "name": "http2-max-streams-per-connection",
+        "type": "int",
+        "usage": "The limit that the server gives to clients for the maximum number of streams in an HTTP/2 connection. Zero means to use golang's default."
+      },
+      {
+        "section": "Secure serving",
+        "name": "permit-address-sharing",
+        "usage": "If true, SO_REUSEADDR will be used when binding the port. This allows binding to wildcard IPs like 0.0.0.0 and specific IPs in parallel, and it avoids waiting for the kernel to release sockets in TIME_WAIT state. [default=false]"
+      },
+      {
+        "section": "Secure serving",
+        "name": "permit-port-sharing",
+        "usage": "If true, SO_REUSEPORT will be used when binding the port, which allows more than one instance to bind on the same address and port. [default=false]"
+      },
+      {
+        "section": "Secure serving",
+        "name": "secure-port",
+        "type": "int",
+        "usage": "The port on which to serve HTTPS with authentication and authorization. If 0, don't serve HTTPS at all.",
+        "default": "10259",
+        "hasDefault": true
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-cert-file",
+        "type": "string",
+        "usage": "File containing the default x509 Certificate for HTTPS. (CA cert, if any, concatenated after server cert). If HTTPS serving is enabled, and --tls-cert-file and --tls-private-key-file are not provided, a self-signed certificate and key are generated for the public address and saved to the directory specified by --cert-dir."
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-cipher-suites",
+        "type": "strings",
+        "usage": "Comma-separated list of cipher suites for the server. If omitted, the default Go cipher suites will be used. \nPreferred values: TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256. \nInsecure values: TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_ECDSA_WITH_RC4_128_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_RSA_WITH_RC4_128_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA256, TLS_RSA_WITH_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_256_GCM_SHA384, TLS_RSA_WITH_RC4_128_SHA."
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-curve-preferences",
+        "type": "int32Slice",
+        "usage": "Comma-separated list of numeric Go crypto/tls CurveID values, as the allowed key exchange mechanisms for the server. The supported values depend on the Go version used. See https://pkg.go.dev/crypto/tls#CurveID for values supported for each Go version. The order of the list is ignored, and key exchange mechanisms are chosen by Go from this list using an internal preference order. If omitted, the default Go curves will be used.",
+        "default": "[]",
+        "hasDefault": true
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-min-version",
+        "type": "string",
+        "usage": "Minimum TLS version supported. Possible values: VersionTLS10, VersionTLS11, VersionTLS12, VersionTLS13"
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-private-key-file",
+        "type": "string",
+        "usage": "File containing the default x509 private key matching --tls-cert-file."
+      },
+      {
+        "section": "Secure serving",
+        "name": "tls-sni-cert-key",
+        "type": "namedCertKey",
+        "usage": "A pair of x509 certificate and private key file paths, optionally suffixed with a list of domain patterns which are fully qualified domain names, possibly with prefixed wildcard segments. The domain patterns also allow IP addresses, but IPs should only be used if the apiserver has visibility to the IP address requested by a client. If no domain patterns are provided, the names of the certificate are extracted. Non-wildcard matches trump over wildcard matches, explicit domain patterns trump over extracted names. For multiple key/certificate pairs, use the --tls-sni-cert-key multiple times. Examples: \"example.crt,example.key\" or \"foo.crt,foo.key:*.foo.com,foo.com\".",
+        "default": "[]",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "authentication-kubeconfig",
+        "type": "string",
+        "usage": "kubeconfig file pointing at the 'core' kubernetes server with enough rights to create tokenreviews.authentication.k8s.io. This is optional. If empty, all token requests are considered to be anonymous and no client CA is looked up in the cluster."
+      },
+      {
+        "section": "Authentication",
+        "name": "authentication-skip-lookup",
+        "usage": "If false, the authentication-kubeconfig will be used to lookup missing authentication configuration from the cluster."
+      },
+      {
+        "section": "Authentication",
+        "name": "authentication-token-webhook-cache-ttl",
+        "type": "duration",
+        "usage": "The duration to cache responses from the webhook token authenticator.",
+        "default": "10s",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "authentication-tolerate-lookup-failure",
+        "usage": "If true, failures to look up missing authentication configuration from the cluster are not considered fatal. Note that this can result in authentication that treats all requests as anonymous.",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "client-ca-file",
+        "type": "string",
+        "usage": "If set, any request presenting a client certificate signed by one of the authorities in the client-ca-file is authenticated with an identity corresponding to the CommonName of the client certificate."
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-allowed-names",
+        "type": "strings",
+        "usage": "List of client certificate common names to allow to provide usernames in headers specified by --requestheader-username-headers. If empty, any client certificate validated by the authorities in --requestheader-client-ca-file is allowed."
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-client-ca-file",
+        "type": "string",
+        "usage": "Root certificate bundle to use to verify client certificates on incoming requests before trusting usernames in headers specified by --requestheader-username-headers. WARNING: generally do not depend on authorization being already done for incoming requests."
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-extra-headers-prefix",
+        "type": "strings",
+        "usage": "List of request header prefixes to inspect. X-Remote-Extra- is suggested.",
+        "default": "[x-remote-extra-]",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-group-headers",
+        "type": "strings",
+        "usage": "List of request headers to inspect for groups. X-Remote-Group is suggested.",
+        "default": "[x-remote-group]",
+        "hasDefault": true
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-uid-headers",
+        "type": "strings",
+        "usage": "List of request headers to inspect for UIDs. X-Remote-Uid is suggested. Requires the RemoteRequestHeaderUID feature to be enabled."
+      },
+      {
+        "section": "Authentication",
+        "name": "requestheader-username-headers",
+        "type": "strings",
+        "usage": "List of request headers to inspect for usernames. X-Remote-User is common.",
+        "default": "[x-remote-user]",
+        "hasDefault": true
+      },
+      {
+        "section": "Authorization",
+        "name": "authorization-always-allow-paths",
+        "type": "strings",
+        "usage": "A list of HTTP paths to skip during authorization, i.e. these are authorized without contacting the 'core' kubernetes server.",
+        "default": "[/healthz,/readyz,/livez]",
+        "hasDefault": true
+      },
+      {
+        "section": "Authorization",
+        "name": "authorization-kubeconfig",
+        "type": "string",
+        "usage": "kubeconfig file pointing at the 'core' kubernetes server with enough rights to create subjectaccessreviews.authorization.k8s.io. This is optional. If empty, all requests not skipped by authorization are forbidden."
+      },
+      {
+        "section": "Authorization",
+        "name": "authorization-webhook-cache-authorized-ttl",
+        "type": "duration",
+        "usage": "The duration to cache 'authorized' responses from the webhook authorizer.",
+        "default": "10s",
+        "hasDefault": true
+      },
+      {
+        "section": "Authorization",
+        "name": "authorization-webhook-cache-unauthorized-ttl",
+        "type": "duration",
+        "usage": "The duration to cache 'unauthorized' responses from the webhook authorizer.",
+        "default": "10s",
+        "hasDefault": true
+      },
+      {
+        "section": "Deprecated",
+        "name": "contention-profiling",
+        "usage": "DEPRECATED: enable block profiling, if profiling is enabled. This parameter is ignored if a config file is specified in --config.",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Deprecated",
+        "name": "kube-api-burst",
+        "type": "int32",
+        "usage": "DEPRECATED: burst to use while talking with kubernetes apiserver. This parameter is ignored if a config file is specified in --config.",
+        "default": "100",
+        "hasDefault": true
+      },
+      {
+        "section": "Deprecated",
+        "name": "kube-api-content-type",
+        "type": "string",
+        "usage": "DEPRECATED: content type of requests sent to apiserver. This parameter is ignored if a config file is specified in --config.",
+        "default": "\"application/vnd.kubernetes.protobuf\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Deprecated",
+        "name": "kube-api-qps",
+        "type": "float32",
+        "usage": "DEPRECATED: QPS to use while talking with kubernetes apiserver. This parameter is ignored if a config file is specified in --config.",
+        "default": "50",
+        "hasDefault": true
+      },
+      {
+        "section": "Deprecated",
+        "name": "kubeconfig",
+        "type": "string",
+        "usage": "DEPRECATED: path to kubeconfig file with authorization and master location information. This parameter is ignored if a config file is specified in --config."
+      },
+      {
+        "section": "Deprecated",
+        "name": "pod-max-in-unschedulable-pods-duration",
+        "type": "duration",
+        "usage": "DEPRECATED: the maximum time a pod can stay in unschedulablePods. If a pod stays in unschedulablePods for longer than this value, the pod will be moved from unschedulablePods to backoffQ or activeQ. This flag is deprecated and will be removed in a future version.",
+        "default": "5m0s",
+        "hasDefault": true
+      },
+      {
+        "section": "Deprecated",
+        "name": "profiling",
+        "usage": "DEPRECATED: enable profiling via web interface host:port/debug/pprof/. This parameter is ignored if a config file is specified in --config.",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Leader election",
+        "name": "leader-elect",
+        "usage": "Start a leader election client and gain leadership before executing the main loop. Enable this when running replicated components for high availability.",
+        "default": "true",
+        "hasDefault": true
+      },
+      {
+        "section": "Leader election",
+        "name": "leader-elect-lease-duration",
+        "type": "duration",
+        "usage": "The duration that non-leader candidates will wait after observing a leadership renewal until attempting to acquire leadership of a led but unrenewed leader slot. This is effectively the maximum duration that a leader can be stopped before it is replaced by another candidate. This is only applicable if leader election is enabled.",
+        "default": "15s",
+        "hasDefault": true
+      },
+      {
+        "section": "Leader election",
+        "name": "leader-elect-renew-deadline",
+        "type": "duration",
+        "usage": "The interval between attempts by the acting master to renew a leadership slot before it stops leading. This must be less than the lease duration. This is only applicable if leader election is enabled.",
+        "default": "10s",
+        "hasDefault": true
+      },
+      {
+        "section": "Leader election",
+        "name": "leader-elect-resource-lock",
+        "type": "string",
+        "usage": "The type of resource object that is used for locking during leader election. Supported options are 'leases'.",
+        "default": "\"leases\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Leader election",
+        "name": "leader-elect-resource-name",
+        "type": "string",
+        "usage": "The name of resource object that is used for locking during leader election.",
+        "default": "\"kube-scheduler\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Leader election",
+        "name": "leader-elect-resource-namespace",
+        "type": "string",
+        "usage": "The namespace of resource object that is used for locking during leader election.",
+        "default": "\"kube-system\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Leader election",
+        "name": "leader-elect-retry-period",
+        "type": "duration",
+        "usage": "The duration the clients should wait between attempting acquisition and renewal of a leadership. This is only applicable if leader election is enabled.",
+        "default": "2s",
+        "hasDefault": true
+      },
+      {
+        "section": "Feature gate",
+        "name": "emulated-version",
+        "type": "strings",
+        "usage": "The versions different components emulate their capabilities (APIs, features, ...) of.\nIf set, the component will emulate the behavior of this version instead of the underlying binary version.\nVersion format could only be major.minor, for example: '--emulated-version=wardle=1.2,kube=1.31'.\nOptions are: kube=1.33..1.36(default:1.36)\nIf the component is not specified, defaults to \"kube\""
+      },
+      {
+        "section": "Feature gate",
+        "name": "feature-gates",
+        "type": "colonSeparatedMultimapStringString",
+        "usage": "Comma-separated list of component:key=value pairs that describe feature gates for alpha/experimental features of different components.\nIf the component is not specified, defaults to \"kube\". This flag can be repeatedly invoked. For example: --feature-gates 'wardle:featureA=true,wardle:featureB=false' --feature-gates 'kube:featureC=true'Options are:\nkube:APIResponseCompression=true|false (BETA - default=true)\nkube:APIServerIdentity=true|false (BETA - default=true)\nkube:APIServingWithRoutine=true|false (ALPHA - default=false)\nkube:AllAlpha=true|false (ALPHA - default=false)\nkube:AllBeta=true|false (BETA - default=false)\nkube:AllowParsingUserUIDFromCertAuth=true|false (BETA - default=true)\nkube:AllowUnsafeMalformedObjectDeletion=true|false (ALPHA - default=false)\nkube:AtomicFIFO=true|false (BETA - default=true)\nkube:AuthorizePodWebsocketUpgradeCreatePermission=true|false (BETA - default=true)\nkube:CBORServingAndStorage=true|false (ALPHA - default=false)\nkube:CPUManagerPolicyAlphaOptions=true|false (ALPHA - default=false)\nkube:CPUManagerPolicyBetaOptions=true|false (BETA - default=true)\nkube:CRDObservedGenerationTracking=true|false (BETA - default=true)\nkube:CRIListStreaming=true|false (ALPHA - default=false)\nkube:CSIVolumeHealth=true|false (ALPHA - default=false)\nkube:ClearingNominatedNodeNameAfterBinding=true|false (BETA - default=true)\nkube:ClientsAllowCARotation=true|false (BETA - default=true)\nkube:ClientsAllowCBOR=true|false (ALPHA - default=false)\nkube:ClientsAllowTLSCacheGC=true|false (BETA - default=true)\nkube:ClientsPreferCBOR=true|false (ALPHA - default=false)\nkube:CloudControllerManagerWatchBasedRoutesReconciliation=true|false (ALPHA - default=false)\nkube:CloudControllerManagerWebhook=true|false (ALPHA - default=false)\nkube:ClusterTrustBundle=true|false (BETA - default=false)\nkube:ClusterTrustBundleProjection=true|false (BETA - default=false)\nkube:ComponentFlagz=true|false (BETA - default=true)\nkube:ComponentStatusz=true|false (BETA - default=true)\nkube:ConcurrentWatchObjectDecode=true|false (BETA - default=false)\nkube:ConstrainedImpersonation=true|false (BETA - default=true)\nkube:ContainerCheckpoint=true|false (BETA - default=true)\nkube:ContainerRestartRules=true|false (BETA - default=true)\nkube:ContainerStopSignals=true|false (ALPHA - default=false)\nkube:ContextualLogging=true|false (BETA - default=true)\nkube:CoordinatedLeaderElection=true|false (BETA - default=false)\nkube:CrossNamespaceVolumeDataSource=true|false (ALPHA - default=false)\nkube:DRAConsumableCapacity=true|false (BETA - default=true)\nkube:DRADeviceBindingConditions=true|false (BETA - default=true)\nkube:DRADeviceTaintRules=true|false (BETA - default=false)\nkube:DRADeviceTaints=true|false (BETA - default=true)\nkube:DRAExtendedResource=true|false (BETA - default=true)\nkube:DRAListTypeAttributes=true|false (ALPHA - default=false)\nkube:DRANodeAllocatableResources=true|false (ALPHA - default=false)\nkube:DRAPartitionableDevices=true|false (BETA - default=true)\nkube:DRAResourceClaimDeviceStatus=true|false (BETA - default=true)\nkube:DRAResourceClaimGranularStatusAuthorization=true|false (BETA - default=true)\nkube:DRAResourcePoolStatus=true|false (ALPHA - default=false)\nkube:DRASchedulerFilterTimeout=true|false (BETA - default=true)\nkube:DRAWorkloadResourceClaims=true|false (ALPHA - default=false)\nkube:DeclarativeValidationBeta=true|false (BETA - default=true)\nkube:DeploymentReplicaSetTerminatingReplicas=true|false (BETA - default=true)\nkube:DetectCacheInconsistency=true|false (BETA - default=true)\nkube:EnvFiles=true|false (BETA - default=true)\nkube:EventedPLEG=true|false (ALPHA - default=false)\nkube:ExtendWebSocketsToKubelet=true|false (BETA - default=true)\nkube:GangScheduling=true|false (ALPHA - default=false)\nkube:GenericWorkload=true|false (ALPHA - default=false)\nkube:GracefulNodeShutdown=true|false (BETA - default=true)\nkube:GracefulNodeShutdownBasedOnPodPriority=true|false (BETA - default=true)\nkube:HPAConfigurableTolerance=true|false (BETA - default=true)\nkube:HPAScaleToZero=true|false (ALPHA - default=false)\nkube:HostnameOverride=true|false (BETA - default=true)\nkube:ImageVolumeWithDigest=true|false (ALPHA - default=false)\nkube:InOrderInformersBatchProcess=true|false (BETA - default=true)\nkube:InPlacePodLevelResourcesVerticalScaling=true|false (BETA - default=true)\nkube:InPlacePodVerticalScalingExclusiveCPUs=true|false (ALPHA - default=false)\nkube:InPlacePodVerticalScalingExclusiveMemory=true|false (ALPHA - default=false)\nkube:InPlacePodVerticalScalingInitContainers=true|false (BETA - default=true)\nkube:KubeletCrashLoopBackOffMax=true|false (BETA - default=true)\nkube:KubeletEnsureSecretPulledImages=true|false (BETA - default=true)\nkube:KubeletInUserNamespace=true|false (ALPHA - default=false)\nkube:KubeletSeparateDiskGC=true|false (BETA - default=true)\nkube:KubeletServiceAccountTokenForCredentialProviders=true|false (BETA - default=true)\nkube:ListFromCacheSnapshot=true|false (BETA - default=true)\nkube:LocalStorageCapacityIsolationFSQuotaMonitoring=true|false (BETA - default=false)\nkube:LoggingAlphaOptions=true|false (ALPHA - default=false)\nkube:LoggingBetaOptions=true|false (BETA - default=true)\nkube:ManifestBasedAdmissionControlConfig=true|false (ALPHA - default=false)\nkube:MatchLabelKeysInPodTopologySpread=true|false (BETA - default=true)\nkube:MatchLabelKeysInPodTopologySpreadSelectorMerge=true|false (BETA - default=true)\nkube:MaxUnavailableStatefulSet=true|false (BETA - default=false)\nkube:MemoryQoS=true|false (ALPHA - default=false)\nkube:MutablePVNodeAffinity=true|false (ALPHA - default=false)\nkube:MutablePodResourcesForSuspendedJobs=true|false (BETA - default=true)\nkube:MutableSchedulingDirectivesForSuspendedJobs=true|false (BETA - default=true)\nkube:NativeHistograms=true|false (ALPHA - default=false)\nkube:NodeDeclaredFeatures=true|false (BETA - default=true)\nkube:NominatedNodeNameForExpectation=true|false (BETA - default=true)\nkube:OpenAPIEnums=true|false (BETA - default=true)\nkube:OpportunisticBatching=true|false (BETA - default=true)\nkube:PLEGOnDemandRelist=true|false (BETA - default=true)\nkube:PersistentVolumeClaimUnusedSinceTime=true|false (ALPHA - default=false)\nkube:PodAndContainerStatsFromCRI=true|false (ALPHA - default=false)\nkube:PodCertificateRequest=true|false (BETA - default=false)\nkube:PodDeletionCost=true|false (BETA - default=true)\nkube:PodLevelResourceManagers=true|false (ALPHA - default=false)\nkube:PodLevelResources=true|false (BETA - default=true)\nkube:PodLogsQuerySplitStreams=true|false (ALPHA - default=false)\nkube:PodReadyToStartContainersCondition=true|false (BETA - default=true)\nkube:PodTopologyLabelsAdmission=true|false (BETA - default=true)\nkube:PodsAPI=true|false (ALPHA - default=false)\nkube:PortForwardWebsockets=true|false (BETA - default=true)\nkube:PreventStaticPodAPIReferences=true|false (BETA - default=true)\nkube:QOSReserved=true|false (ALPHA - default=false)\nkube:ReduceDefaultCrashLoopBackOffDecay=true|false (ALPHA - default=false)\nkube:RelaxedServiceNameValidation=true|false (BETA - default=true)\nkube:ReloadKubeletClientCAFile=true|false (BETA - default=true)\nkube:ReloadKubeletServerCertificateFile=true|false (BETA - default=true)\nkube:RemoteRequestHeaderUID=true|false (BETA - default=true)\nkube:ResourceHealthStatus=true|false (BETA - default=true)\nkube:ResourceHealthStatusMessage=true|false (BETA - default=true)\nkube:RestartAllContainersOnContainerExits=true|false (BETA - default=true)\nkube:RotateKubeletServerCertificate=true|false (BETA - default=true)\nkube:RuntimeClassInImageCriApi=true|false (ALPHA - default=false)\nkube:SELinuxMount=true|false (BETA - default=false)\nkube:SchedulerAsyncAPICalls=true|false (BETA - default=false)\nkube:SchedulerAsyncPreemption=true|false (BETA - default=true)\nkube:SchedulerPopFromBackoffQ=true|false (BETA - default=true)\nkube:ServiceAccountNodeAudienceRestriction=true|false (BETA - default=true)\nkube:ShardedListAndWatch=true|false (ALPHA - default=false)\nkube:SizeBasedListCostEstimate=true|false (BETA - default=true)\nkube:StaleControllerConsistencyDaemonSet=true|false (BETA - default=true)\nkube:StaleControllerConsistencyJob=true|false (BETA - default=true)\nkube:StaleControllerConsistencyReplicaSet=true|false (BETA - default=true)\nkube:StaleControllerConsistencyStatefulSet=true|false (BETA - default=true)\nkube:StatefulSetSemanticRevisionComparison=true|false (BETA - default=true)\nkube:StorageCapacityScoring=true|false (ALPHA - default=false)\nkube:StorageVersionAPI=true|false (ALPHA - default=false)\nkube:StorageVersionHash=true|false (BETA - default=true)\nkube:StorageVersionMigrator=true|false (BETA - default=false)\nkube:StrictIPCIDRValidation=true|false (BETA - default=true)\nkube:StructuredAuthenticationConfigurationEgressSelector=true|false (BETA - default=true)\nkube:StructuredAuthenticationConfigurationJWKSMetrics=true|false (BETA - default=true)\nkube:TaintTolerationComparisonOperators=true|false (ALPHA - default=false)\nkube:TokenRequestServiceAccountUIDValidation=true|false (BETA - default=true)\nkube:TopologyAwareWorkloadScheduling=true|false (ALPHA - default=false)\nkube:TopologyManagerPolicyAlphaOptions=true|false (ALPHA - default=false)\nkube:TopologyManagerPolicyBetaOptions=true|false (BETA - default=true)\nkube:TranslateStreamCloseWebsocketRequests=true|false (BETA - default=true)\nkube:UnauthenticatedHTTP2DOSMitigation=true|false (BETA - default=true)\nkube:UnknownVersionInteroperabilityProxy=true|false (BETA - default=true)\nkube:UnlockWhileProcessingFIFO=true|false (BETA - default=true)\nkube:UserNamespacesHostNetworkSupport=true|false (ALPHA - default=false)\nkube:VolumeLimitScaling=true|false (ALPHA - default=false)\nkube:WatchCacheInitializationPostStartHook=true|false (BETA - default=true)\nkube:WatchList=true|false (BETA - default=true)\nkube:WatchListClient=true|false (BETA - default=true)\nkube:WindowsCPUAndMemoryAffinity=true|false (ALPHA - default=false)\nkube:WindowsGracefulNodeShutdown=true|false (BETA - default=true)\nkube:WorkloadAwarePreemption=true|false (ALPHA - default=false)\nkube:WorkloadWithJob=true|false (ALPHA - default=false)"
+      },
+      {
+        "section": "Feature gate",
+        "name": "min-compatibility-version",
+        "type": "strings",
+        "usage": "The min version of control plane components the server should be compatible with.\nMust be less or equal to the emulated-version. Version format could only be major.minor, for example: '--min-compatibility-version=wardle=1.2,kube=1.31'.\nOptions are: kube=1.33..1.36(default:1.35)\nIf the component is not specified, defaults to \"kube\""
+      },
+      {
+        "section": "Metrics",
+        "name": "allow-metric-labels",
+        "type": "stringToString",
+        "usage": "The map from metric-label to value allow-list of this label. The key's format is \u003cMetricName\u003e,\u003cLabelName\u003e. The value's format is \u003callowed_value\u003e,\u003callowed_value\u003e...e.g. metric1,label1='v1,v2,v3', metric1,label2='v1,v2,v3' metric2,label1='v1,v2,v3'.",
+        "default": "[]",
+        "hasDefault": true
+      },
+      {
+        "section": "Metrics",
+        "name": "allow-metric-labels-manifest",
+        "type": "string",
+        "usage": "The path to the manifest file that contains the allow-list mapping. The format of the file is the same as the flag --allow-metric-labels, i.e., \nallowListMapping:\n  \"metric1,label1\": \"value11,value12\"\n  \"metric2,label2\": \"\"\nNote that the flag --allow-metric-labels will override the manifest file."
+      },
+      {
+        "section": "Metrics",
+        "name": "disabled-metrics",
+        "type": "strings",
+        "usage": "This flag provides an escape hatch for misbehaving metrics. You must provide the fully qualified metric name in order to disable it. Disclaimer: disabling metrics is higher in precedence than showing hidden metrics."
+      },
+      {
+        "section": "Metrics",
+        "name": "show-hidden-metrics-for-version",
+        "type": "string",
+        "usage": "The previous version for which you want to show hidden metrics. Only the previous minor version is meaningful, other values will not be allowed. The format is \u003cmajor\u003e.\u003cminor\u003e, e.g.: '1.16'. The purpose of this format is make sure you have the opportunity to notice if the next release hides additional metrics, rather than being surprised when they are permanently removed in the release after that."
+      },
+      {
+        "section": "Logs",
+        "name": "log-flush-frequency",
+        "type": "duration",
+        "usage": "Maximum number of seconds between log flushes",
+        "default": "5s",
+        "hasDefault": true
+      },
+      {
+        "section": "Logs",
+        "name": "log-json-info-buffer-size",
+        "type": "quantity",
+        "usage": "[Alpha] In JSON format with split output streams, the info messages can be buffered for a while to increase performance. The default value of zero bytes disables buffering. The size can be specified as number of bytes (512), multiples of 1000 (1K), multiples of 1024 (2Ki), or powers of those (3M, 4G, 5Mi, 6Gi). Enable the LoggingAlphaOptions feature gate to use this."
+      },
+      {
+        "section": "Logs",
+        "name": "log-json-split-stream",
+        "usage": "[Alpha] In JSON format, write error messages to stderr and info messages to stdout. The default is to write a single stream to stdout. Enable the LoggingAlphaOptions feature gate to use this."
+      },
+      {
+        "section": "Logs",
+        "name": "log-text-info-buffer-size",
+        "type": "quantity",
+        "usage": "[Alpha] In text format with split output streams, the info messages can be buffered for a while to increase performance. The default value of zero bytes disables buffering. The size can be specified as number of bytes (512), multiples of 1000 (1K), multiples of 1024 (2Ki), or powers of those (3M, 4G, 5Mi, 6Gi). Enable the LoggingAlphaOptions feature gate to use this."
+      },
+      {
+        "section": "Logs",
+        "name": "log-text-split-stream",
+        "usage": "[Alpha] In text format, write error messages to stderr and info messages to stdout. The default is to write a single stream to stdout. Enable the LoggingAlphaOptions feature gate to use this."
+      },
+      {
+        "section": "Logs",
+        "name": "logging-format",
+        "type": "string",
+        "usage": "Sets the log format. Permitted formats: \"json\" (gated by LoggingBetaOptions), \"text\".",
+        "default": "\"text\"",
+        "hasDefault": true
+      },
+      {
+        "section": "Logs",
+        "name": "v",
+        "shorthand": "v",
+        "type": "Level",
+        "usage": "number for the log level verbosity"
+      },
+      {
+        "section": "Logs",
+        "name": "vmodule",
+        "type": "pattern=N,...",
+        "usage": "comma-separated list of pattern=N settings for file-filtered logging (only works for text log format)"
+      },
+      {
+        "section": "Global",
+        "name": "help",
+        "shorthand": "h",
+        "usage": "help for kube-scheduler"
+      },
+      {
+        "section": "Global",
+        "name": "version",
+        "type": "version[=true]",
+        "usage": "--version, --version=raw prints version information and quits; --version=vX.Y.Z... sets the reported version"
+      }
+    ]
+  }
+]

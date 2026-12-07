@@ -1,0 +1,80 @@
+{
+  "index": 0,
+  "items": 2,
+  "chars": 643,
+  "attempts": 1,
+  "result": {
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 9043,
+    "duration_api_ms": 8844,
+    "num_turns": 2,
+    "total_cost_usd": 0.00154455,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 2583,
+      "cache_read_input_tokens": 525,
+      "output_tokens": 2045,
+      "output_tokens_details": {
+        "thinking_tokens": 1643
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 2583,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 2045,
+          "cache_read_input_tokens": 525,
+          "cache_creation_input_tokens": 2583,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 2583
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-haiku-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 2045,
+        "cacheReadInputTokens": 525,
+        "cacheCreationInputTokens": 2583,
+        "webSearchRequests": 0,
+        "costUSD": 0.00154455,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 1643,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 2583,
+        "canonicalModel": "claude-haiku-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "structured_output": {
+      "translations": [
+        {
+          "id": "f7f1d0f9f615",
+          "ja": "クラスターのメンバーに対して apiserver を通知する（アドバタイズする）際に使用する IP アドレスです。このアドレスは、クラスターの他のメンバーから到達可能である必要があります。空の場合は --bind-address が使用されます。--bind-address が指定されていない場合は、ホストのデフォルトのインターフェースが使用されます。"
+        },
+        {
+          "id": "79e368b0a03a",
+          "ja": "各コンポーネントがエミュレートする機能（APIs、機能、...）のバージョンです。\n設定されている場合、コンポーネントは、基になるバイナリのバージョンではなく、このバージョンの動作をエミュレートします。\nバージョンの形式は major.minor のみです。例: '--emulated-version=wardle=1.2,kube=1.31'。\n指定可能な値: kube=1.33..1.36(default:1.36)\nコンポーネントが指定されていない場合、デフォルトは \"kube\" です。"
+        }
+      ]
+    },
+    "result": "{\"translations\":[{\"id\":\"f7f1d0f9f615\",\"ja\":\"クラスターのメンバーに対して apiserver を通知する（アドバタイズする）際に使用する IP アドレスです。このアドレスは、クラスターの他のメンバーから到達可能である必要があります。空の場合は --bind-address が使用されます。--bind-address が指定されていない場合は、ホストのデフォルトのインターフェースが使用されます。\"},{\"id\":\"79e368b0a03a\",\"ja\":\"各コンポーネントがエミュレートする機能（APIs、機能、...）のバージョンです。\\n設定されている場合、コンポーネントは、基になるバイナリのバージョンではなく、このバージョンの動作をエミュレートします。\\nバージョンの形式は major.minor のみです。例: '--emulated-version=wardle=1.2,kube=1.31'。\\n指定可能な値: kube=1.33..1.36(default:1.36)\\nコンポーネントが指定されていない場合、デフォルトは \\\"kube…",
+    "maxRSSBytes": 244514816
+  }
+}

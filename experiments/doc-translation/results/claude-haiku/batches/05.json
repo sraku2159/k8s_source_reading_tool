@@ -1,0 +1,136 @@
+{
+  "index": 5,
+  "items": 16,
+  "chars": 5950,
+  "attempts": 1,
+  "result": {
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 33280,
+    "duration_api_ms": 33076,
+    "num_turns": 2,
+    "total_cost_usd": 0.0058993,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 5365,
+      "cache_read_input_tokens": 2110,
+      "output_tokens": 9610,
+      "output_tokens_details": {
+        "thinking_tokens": 6332
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 5365,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 9610,
+          "cache_read_input_tokens": 2110,
+          "cache_creation_input_tokens": 5365,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 5365
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-haiku-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 9610,
+        "cacheReadInputTokens": 2110,
+        "cacheCreationInputTokens": 5365,
+        "webSearchRequests": 0,
+        "costUSD": 0.0058993,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 6332,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 5365,
+        "canonicalModel": "claude-haiku-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "structured_output": {
+      "translations": [
+        {
+          "id": "5d293f100d52",
+          "ja": "デフォルトで有効になっているプラグインのリストに含まれているものの、無効にすべきアドミッションプラグインです（NamespaceLifecycle, LimitRanger, ServiceAccount, TaintNodesByCondition, PodSecurity, Priority, DefaultTolerationSeconds, DefaultStorageClass, StorageObjectInUseProtection, PodGroupProtection, PersistentVolumeClaimResize, RuntimeClass, CertificateApproval, CertificateSigning, ClusterTrustBundleAttest, CertificateSubjectRestriction, DefaultIngressClass, PodTopologyLabels, PodGroupWorkloadExists, NodeDeclaredFeatureValidator, JobValidation, PodResizeValidator, MutatingAdmissionPolicy, MutatingAdmissionWebhook, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook, ResourceQuota）。アドミッションプラグインのカンマ区切りリスト: AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook。このフラグ内のプラグインの順序は問いません。"
+        },
+        {
+          "id": "924e5273f861",
+          "ja": "デフォルトで有効なものに加えて有効にすべきアドミッションプラグインです（NamespaceLifecycle, LimitRanger, ServiceAccount, TaintNodesByCondition, PodSecurity, Priority, DefaultTolerationSeconds, DefaultStorageClass, StorageObjectInUseProtection, PodGroupProtection, PersistentVolumeClaimResize, RuntimeClass, CertificateApproval, CertificateSigning, ClusterTrustBundleAttest, CertificateSubjectRestriction, DefaultIngressClass, PodTopologyLabels, PodGroupWorkloadExists, NodeDeclaredFeatureValidator, JobValidation, PodResizeValidator, MutatingAdmissionPolicy, MutatingAdmissionWebhook, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook, ResourceQuota）。アドミッションプラグインのカンマ区切りリスト: AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook。このフラグ内のプラグインの順序は問いません。"
+        },
+        {
+          "id": "5d5c9d3cb7bf",
+          "ja": "メトリクスラベルから、このラベルの値の許可リストへのマップです。キーの形式は \u003cMetricName\u003e,\u003cLabelName\u003e です。値の形式は \u003callowed_value\u003e,\u003callowed_value\u003e... です（例: metric1,label1='v1,v2,v3', metric1,label2='v1,v2,v3' metric2,label1='v1,v2,v3'）。"
+        },
+        {
+          "id": "47731a5a7ade",
+          "ja": "許可リストのマッピングを含むマニフェストファイルのパスです。このファイルの形式は --allow-metric-labels フラグと同じです。すなわち、\nallowListMapping:\n  \"metric1,label1\": \"value11,value12\"\n  \"metric2,label2\": \"\"\n注意: --allow-metric-labels フラグは、マニフェストファイルより優先されます。"
+        },
+        {
+          "id": "61e058cb7e01",
+          "ja": "このフラグは、誤動作するメトリクスを無効化するための回避策を提供します。無効化するには、完全修飾メトリクス名を指定する必要があります。注意: メトリクスの無効化は、非表示メトリクスの表示より優先されます。"
+        },
+        {
+          "id": "70c5d837a204",
+          "ja": "非表示のメトリクスを表示したい前のバージョンです。意味を持つのは直前のマイナーバージョンのみで、他の値は許可されません。形式は \u003cmajor\u003e.\u003cminor\u003e です（例: '1.16'）。この形式の目的は、次のリリースで追加のメトリクスが非表示になったことに気づく機会を確保することで、その次のリリースで完全に削除されて驚くことがないようにすることです。"
+        },
+        {
+          "id": "fa09a8fbe6a9",
+          "ja": "ログのフラッシュ間隔の最大秒数です。"
+        },
+        {
+          "id": "7c7bbd6b6feb",
+          "ja": "[Alpha] 出力ストリームを分割する JSON 形式では、情報メッセージのパフォーマンス向上のため、一定期間バッファリングされることがあります。デフォルト値の 0 バイトではバッファリングは無効になります。サイズは、バイト数（512）、1000 の倍数（1K）、1024 の倍数（2Ki）、またはそれらの累乗（3M、4G、5Mi、6Gi）で指定できます。これを使用するには、LoggingAlphaOptions フィーチャーゲートを有効にしてください。"
+        },
+        {
+          "id": "42bd5f0c231d",
+          "ja": "[Alpha] JSON 形式では、エラーメッセージは stderr に、情報メッセージは stdout に書き込みます。デフォルトでは、単一のストリームを stdout に書き込みます。これを使用するには、LoggingAlphaOptions フィーチャーゲートを有効にしてください。"
+        },
+        {
+          "id": "7e8940b3fd85",
+          "ja": "[Alpha] 出力ストリームを分割するテキスト形式では、情報メッセージのパフォーマンス向上のため、一定期間バッファリングされることがあります。デフォルト値の 0 バイトではバッファリングは無効になります。サイズは、バイト数（512）、1000 の倍数（1K）、1024 の倍数（2Ki）、またはそれらの累乗（3M、4G、5Mi、6Gi）で指定できます。これを使用するには、LoggingAlphaOptions フィーチャーゲートを有効にしてください。"
+        },
+        {
+          "id": "b8d241e3520e",
+          "ja": "[Alpha] テキスト形式では、エラーメッセージは stderr に、情報メッセージは stdout に書き込みます。デフォルトでは、単一のストリームを stdout に書き込みます。これを使用するには、LoggingAlphaOptions フィーチャーゲートを有効にしてください。"
+        },
+        {
+          "id": "f7978b99a07c",
+          "ja": "ログ形式を設定します。許可される形式: \"json\"（LoggingBetaOptions によって制御）、\"text\"。"
+        },
+        {
+          "id": "3e41fcb58c68",
+          "ja": "ログレベルの詳細度を指定する数値です。"
+        },
+        {
+          "id": "df0f7dea6f09",
+          "ja": "ファイルフィルタリングされたログ用の pattern=N 設定のカンマ区切りリストです（テキストのログ形式でのみ動作します）。"
+        },
+        {
+          "id": "e8f72b2c2a60",
+          "ja": "apiserver のトレーシング設定を記述したファイルです。"
+        },
+        {
+          "id": "c444e7e5f9e2",
+          "ja": "Aggregator は、リダイレクトレスポンスをクライアントへ転送することを拒否します。"
+        }
+      ]
+    },
+    "result": "{\"translations\":[{\"id\":\"5d293f100d52\",\"ja\":\"デフォルトで有効になっているプラグインのリストに含まれているものの、無効にすべきアドミッションプラグインです（NamespaceLifecycle, LimitRanger, ServiceAccount, TaintNodesByCondition, PodSecurity, Priority, DefaultTolerationSeconds, DefaultStorageClass, StorageObjectInUseProtection, PodGroupProtection, PersistentVolumeClaimResize, RuntimeClass, CertificateApproval, CertificateSigning, ClusterTrustBundleAttest, CertificateSubjectRestriction, DefaultIngressClass, PodTopologyLabels, PodGroupWorkloadExists, Node…",
+    "maxRSSBytes": 249102336
+  }
+}

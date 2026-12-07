@@ -1,0 +1,19 @@
+{
+  "model": "haiku",
+  "claudeVersion": "2.1.332 (Claude Code)",
+  "units": 2,
+  "chars": 643,
+  "batches": 1,
+  "calls": 1,
+  "failedBatches": 0,
+  "concurrency": 3,
+  "wallMs": 9715,
+  "sumDurationMs": 9043,
+  "sumDurationApiMs": 8844,
+  "totalCostUSD": 0.00154455,
+  "inputTokens": 2,
+  "cacheCreationInputTokens": 2583,
+  "cacheReadInputTokens": 525,
+  "outputTokens": 2045,
+  "maxRSSBytes": 244514816
+}

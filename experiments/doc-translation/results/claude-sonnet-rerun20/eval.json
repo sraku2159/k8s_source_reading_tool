@@ -1,0 +1,28 @@
+{
+  "method": "claude -p --model sonnet",
+  "units": 20,
+  "translated": 20,
+  "notReturned": 0,
+  "okItems": 18,
+  "itemsWithMissingTokens": 0,
+  "missingTokens": 0,
+  "itemsWithMissingTerms": 2,
+  "itemsWithVariants": 0,
+  "itemsWithLineMismatch": 0,
+  "itemsWithNoJapanese": 0,
+  "tokensInSource": 41,
+  "results": [
+    {
+      "id": "80072c3421d7",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "85388bb277de",
+      "missingTerms": [
+        "(?i)\\bcontrollers?\\b"
+      ]
+    }
+  ]
+}

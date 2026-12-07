@@ -1,0 +1,209 @@
+{
+  "items": [
+    {
+      "id": "eb6fa31b5f39",
+      "text": "List of request headers to inspect for groups. X-Remote-Group is suggested.",
+      "keep": []
+    },
+    {
+      "id": "8438e1c846f6",
+      "text": "List of request headers to inspect for UIDs. X-Remote-Uid is suggested. Requires the RemoteRequestHeaderUID feature to be enabled.",
+      "keep": [
+        "UIDs",
+        "RemoteRequestHeaderUID"
+      ]
+    },
+    {
+      "id": "4fb7a2b269e0",
+      "text": "List of request headers to inspect for usernames. X-Remote-User is common.",
+      "keep": []
+    },
+    {
+      "id": "a6208b8f3d5e",
+      "text": "Turns on projected service account expiration extension during token generation, which helps safe transition from legacy token to bound service account token feature. If this flag is enabled, admission injected tokens would be extended up to 1 year to prevent unexpected failure during transition, ignoring value of service-account-max-token-expiration.",
+      "keep": [
+        "1"
+      ]
+    },
+    {
+      "id": "69cb54c52f0a",
+      "text": "Identifier of the service account token issuer. The issuer will assert this identifier in \"iss\" claim of issued tokens. This value is a string or URI. If this option is not a valid URI per the OpenID Discovery 1.0 spec, the ServiceAccountIssuerDiscovery feature will remain disabled, even if the feature gate is set to true. It is highly recommended that this value comply with the OpenID spec: https://openid.net/specs/openid-connect-discovery-1_0.html. In practice, this means that service-account-issuer must be an https URL. It is also highly recommended that this URL be capable of serving OpenID discovery documents at {service-account-issuer}/.well-known/openid-configuration. When this flag is specified multiple times, the first is used to generate tokens and all are used to determine which issuers are accepted.",
+      "keep": [
+        "\"iss\"",
+        "URI",
+        "URI",
+        "OpenID",
+        "1.0",
+        "ServiceAccountIssuerDiscovery",
+        "OpenID",
+        "https://openid.net/specs/openid-connect-discovery-1_0.html",
+        "URL",
+        "URL",
+        "OpenID"
+      ]
+    },
+    {
+      "id": "0fb947e21db5",
+      "text": "Overrides the URI for the JSON Web Key Set in the discovery doc served at /.well-known/openid-configuration. This flag is useful if the discovery doc and key set are served to relying parties from a URL other than the API server's external (as auto-detected or overridden with external-hostname).",
+      "keep": [
+        "URI",
+        "JSON",
+        "/.well-known/openid-configuration",
+        "URL",
+        "API"
+      ]
+    },
+    {
+      "id": "054e9e54dbff",
+      "text": "File containing PEM-encoded x509 RSA or ECDSA private or public keys, used to verify ServiceAccount tokens. The specified file can contain multiple keys, and the flag can be specified multiple times with different files. If unspecified, --tls-private-key-file is used. Must be specified when --service-account-signing-key-file is provided",
+      "keep": [
+        "PEM",
+        "x509",
+        "RSA",
+        "ECDSA",
+        "ServiceAccount",
+        "--tls-private-key-file",
+        "--service-account-signing-key-file"
+      ]
+    },
+    {
+      "id": "47fce7b09a30",
+      "text": "If true, validate ServiceAccount tokens exist in etcd as part of authentication.",
+      "keep": [
+        "ServiceAccount"
+      ]
+    },
+    {
+      "id": "86aeac4cadd7",
+      "text": "The maximum validity duration of a token created by the service account token issuer. If an otherwise valid TokenRequest with a validity duration larger than this value is requested, a token will be issued with a validity duration of this value.",
+      "keep": [
+        "TokenRequest"
+      ]
+    },
+    {
+      "id": "8d65de37a04b",
+      "text": "If set, the file that will be used to secure the secure port of the API server via token authentication.",
+      "keep": [
+        "API"
+      ]
+    },
+    {
+      "id": "441a6d618fb9",
+      "text": "File with Authorization Configuration to configure the authorizer chain. This flag is mutually exclusive with the other --authorization-mode and --authorization-webhook-* flags.",
+      "keep": [
+        "--authorization-mode",
+        "--authorization-webhook"
+      ]
+    },
+    {
+      "id": "70ec9a3a77ad",
+      "text": "Ordered list of plug-ins to do authorization on secure port. Defaults to AlwaysAllow if --authorization-config is not used. Comma-delimited list of: AlwaysAllow,AlwaysDeny,ABAC,Webhook,RBAC,Node.",
+      "keep": [
+        "AlwaysAllow",
+        "--authorization-config",
+        "AlwaysAllow",
+        "AlwaysDeny",
+        "ABAC",
+        "RBAC"
+      ]
+    },
+    {
+      "id": "591acf703605",
+      "text": "File with authorization policy in json line by line format, used with --authorization-mode=ABAC, on the secure port.",
+      "keep": [
+        "--authorization-mode=ABAC"
+      ]
+    },
+    {
+      "id": "f934288408db",
+      "text": "The duration to cache 'authorized' responses from the webhook authorizer.",
+      "keep": [
+        "'authorized'"
+      ]
+    },
+    {
+      "id": "4215cd3ca044",
+      "text": "The duration to cache 'unauthorized' responses from the webhook authorizer.",
+      "keep": [
+        "'unauthorized'"
+      ]
+    },
+    {
+      "id": "d75ed2e9fcd0",
+      "text": "File with webhook configuration in kubeconfig format, used with --authorization-mode=Webhook. The API server will query the remote service to determine access on the API server's secure port.",
+      "keep": [
+        "--authorization-mode=Webhook",
+        "API",
+        "API"
+      ]
+    },
+    {
+      "id": "db1b33bed2c1",
+      "text": "The API version of the authorization.k8s.io SubjectAccessReview to send to and expect from the webhook.",
+      "keep": [
+        "API",
+        "authorization.k8s.io",
+        "SubjectAccessReview"
+      ]
+    },
+    {
+      "id": "965367f52576",
+      "text": "A set of key=value pairs that enable or disable built-in APIs. Supported options are:\nv1=true|false for the core API group\n\u003cgroup\u003e/\u003cversion\u003e=true|false for a specific API group and version (e.g. apps/v1=true)\napi/all=true|false controls all API versions\napi/ga=true|false controls all API versions of the form v[0-9]+\napi/beta=true|false controls all API versions of the form v[0-9]+beta[0-9]+\napi/alpha=true|false controls all API versions of the form v[0-9]+alpha[0-9]+\napi/legacy is deprecated, and will be removed in a future version",
+      "keep": [
+        "key=value",
+        "APIs",
+        "v1=true|false",
+        "API",
+        "\u003cgroup\u003e/\u003cversion\u003e=true|false",
+        "API",
+        "apps/v1=true",
+        "api/all=true|false",
+        "API",
+        "api/ga=true|false",
+        "API",
+        "0-9",
+        "api/beta=true|false",
+        "API",
+        "0-9",
+        "0-9",
+        "api/alpha=true|false",
+        "API",
+        "0-9",
+        "0-9"
+      ]
+    },
+    {
+      "id": "a74de00d2930",
+      "text": "File with apiserver egress selector configuration.",
+      "keep": []
+    },
+    {
+      "id": "f216a90e4b8c",
+      "text": "Admission is divided into two phases. In the first phase, only mutating admission plugins run. In the second phase, only validating admission plugins run. The names in the below list may represent a validating plugin, a mutating plugin, or both. The order of plugins in which they are passed to this flag does not matter. Comma-delimited list of: AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook.",
+      "keep": [
+        "AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook"
+      ]
+    },
+    {
+      "id": "9f0f8457dd64",
+      "text": "File with admission control configuration.",
+      "keep": []
+    },
+    {
+      "id": "8a91df735903",
+      "text": "Indicates the tolerationSeconds of the toleration for notReady:NoExecute that is added by default to every pod that does not already have such a toleration.",
+      "keep": [
+        "tolerationSeconds",
+        "notReady:NoExecute"
+      ]
+    },
+    {
+      "id": "0d8326592760",
+      "text": "Indicates the tolerationSeconds of the toleration for unreachable:NoExecute that is added by default to every pod that does not already have such a toleration.",
+      "keep": [
+        "tolerationSeconds",
+        "unreachable:NoExecute"
+      ]
+    }
+  ]
+}

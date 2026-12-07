@@ -1,0 +1,164 @@
+{
+  "index": 4,
+  "items": 23,
+  "chars": 5624,
+  "attempts": 1,
+  "result": {
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 52013,
+    "duration_api_ms": 51754,
+    "num_turns": 2,
+    "total_cost_usd": 0.0079706,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 4139,
+      "cache_read_input_tokens": 2110,
+      "output_tokens": 14243,
+      "output_tokens_details": {
+        "thinking_tokens": 11167
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 4139,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 14243,
+          "cache_read_input_tokens": 2110,
+          "cache_creation_input_tokens": 4139,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 4139
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-haiku-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 14243,
+        "cacheReadInputTokens": 2110,
+        "cacheCreationInputTokens": 4139,
+        "webSearchRequests": 0,
+        "costUSD": 0.0079706,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 11167,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 4139,
+        "canonicalModel": "claude-haiku-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "structured_output": {
+      "translations": [
+        {
+          "id": "eb6fa31b5f39",
+          "ja": "グループを確認するリクエストヘッダーのリストです。X-Remote-Group が推奨されます。"
+        },
+        {
+          "id": "8438e1c846f6",
+          "ja": "UIDs を確認するリクエストヘッダーのリストです。X-Remote-Uid が推奨されます。有効にするには RemoteRequestHeaderUID 機能を有効にする必要があります。"
+        },
+        {
+          "id": "4fb7a2b269e0",
+          "ja": "ユーザー名を確認するリクエストヘッダーのリストです。X-Remote-User が一般的です。"
+        },
+        {
+          "id": "a6208b8f3d5e",
+          "ja": "トークン生成時にプロジェクテッドサービスアカウントの有効期限延長を有効にします。これは、レガシートークンからバウンドサービスアカウントトークン機能への安全な移行に役立ちます。このフラグが有効な場合、移行中の予期しない失敗を防ぐため、アドミッションによって注入されたトークンは最大 1 year まで延長され、service-account-max-token-expiration の値は無視されます。"
+        },
+        {
+          "id": "69cb54c52f0a",
+          "ja": "サービスアカウントトークン発行者の識別子です。発行者は、発行されたトークンの \"iss\" クレームにこの識別子を設定します。この値は文字列または URI である必要があります。このオプションが OpenID Discovery 1.0 仕様に従った有効な URI でない場合、フィーチャーゲートが true に設定されていても、ServiceAccountIssuerDiscovery 機能は無効のままになります。この値は OpenID 仕様に準拠することを強く推奨します: https://openid.net/specs/openid-connect-discovery-1_0.html。実際には、service-account-issuer は https URL である必要があることを意味します。また、この URL が {service-account-issuer}/.well-known/openid-configuration で OpenID Discovery ドキュメントを提供できることも強く推奨します。このフラグが複数回指定された場合、最初の値がトークンの生成に使われ、すべての値が受け入れる発行者の判定に使われます。"
+        },
+        {
+          "id": "0fb947e21db5",
+          "ja": "/.well-known/openid-configuration で提供されるディスカバリドキュメント内の JSON Web Key Set の URI を上書きします。このフラグは、ディスカバリドキュメントと鍵セットが、API サーバーの外部ホスト（自動検出されたもの、または external-hostname で上書きされたもの）とは異なる URL から依拠当事者に提供される場合に有用です。"
+        },
+        {
+          "id": "054e9e54dbff",
+          "ja": "ServiceAccount トークンの検証に使用される、PEM エンコードされた x509 RSA または ECDSA の秘密鍵または公開鍵を含むファイルです。指定されたファイルには複数の鍵を含めることができ、このフラグは異なるファイルを指定して複数回指定できます。指定しない場合は --tls-private-key-file が使用されます。--service-account-signing-key-file が指定されている場合は、このフラグを指定する必要があります。"
+        },
+        {
+          "id": "47fce7b09a30",
+          "ja": "true の場合、認証の一部として、ServiceAccount トークンが etcd に存在することを検証します。"
+        },
+        {
+          "id": "86aeac4cadd7",
+          "ja": "サービスアカウントトークン発行者によって作成されるトークンの最大有効期間です。それ以外は有効な TokenRequest で、有効期間がこの値より長いものがリクエストされた場合、この値の有効期間を持つトークンが発行されます。"
+        },
+        {
+          "id": "8d65de37a04b",
+          "ja": "設定されている場合、トークン認証によって API サーバーのセキュアポートを保護するために使用されるファイルです。"
+        },
+        {
+          "id": "441a6d618fb9",
+          "ja": "認可の構成（Authorization Configuration）を含むファイルです。オーソライザーチェーンを構成します。このフラグは、他の --authorization-mode および --authorization-webhook-* フラグと相互に排他的です。"
+        },
+        {
+          "id": "70ec9a3a77ad",
+          "ja": "セキュアポートで認可を実行するプラグインの順序付きリストです。--authorization-config が使用されていない場合、デフォルトは AlwaysAllow です。カンマ区切りのリスト: AlwaysAllow,AlwaysDeny,ABAC,Webhook,RBAC,Node。"
+        },
+        {
+          "id": "591acf703605",
+          "ja": "セキュアポートで、--authorization-mode=ABAC と併用される、JSON の 1 行ごとの形式の認可ポリシーを含むファイルです。"
+        },
+        {
+          "id": "f934288408db",
+          "ja": "Webhook オーソライザーから返された 'authorized' レスポンスをキャッシュする期間です。"
+        },
+        {
+          "id": "4215cd3ca044",
+          "ja": "Webhook オーソライザーから返された 'unauthorized' レスポンスをキャッシュする期間です。"
+        },
+        {
+          "id": "d75ed2e9fcd0",
+          "ja": "kubeconfig 形式の Webhook 設定を含むファイルです。--authorization-mode=Webhook と併用されます。API サーバーは、リモートサービスに問い合わせて、API サーバーのセキュアポートへのアクセスを判断します。"
+        },
+        {
+          "id": "db1b33bed2c1",
+          "ja": "Webhook に送信し、Webhook から受け取る authorization.k8s.io の SubjectAccessReview の API バージョンです。"
+        },
+        {
+          "id": "965367f52576",
+          "ja": "組み込みの APIs を有効または無効にするキーと値のペアのセットです。サポートされているオプションは次のとおりです:\nコア API グループ用の v1=true|false\n特定の API グループおよびバージョン（例: apps/v1=true）に対する \u003cgroup\u003e/\u003cversion\u003e=true|false\napi/all=true|false は、すべての API バージョンを制御します\napi/ga=true|false は、v[0-9]+ の形式のすべての API バージョンを制御します\napi/beta=true|false は、v[0-9]+beta[0-9]+ の形式のすべての API バージョンを制御します\napi/alpha=true|false は、v[0-9]+alpha[0-9]+ の形式のすべての API バージョンを制御します\napi/legacy は非推奨であり、将来のバージョンで削除されます。"
+        },
+        {
+          "id": "a74de00d2930",
+          "ja": "apiserver の egress セレクター構成を含むファイルです。"
+        },
+        {
+          "id": "f216a90e4b8c",
+          "ja": "アドミッションは 2 つのフェーズに分かれています。第 1 フェーズでは、ミューテーティングのアドミッションプラグインのみが実行されます。第 2 フェーズでは、バリデーティングのアドミッションプラグインのみが実行されます。以下のリストの名前は、バリデーティングプラグイン、ミューテーティングプラグイン、またはその両方を表す場合があります。このフラグに渡すプラグインの順序は関係ありません。カンマ区切りのリスト: AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook。"
+        },
+        {
+          "id": "9f0f8457dd64",
+          "ja": "アドミッション制御の構成を含むファイルです。"
+        },
+        {
+          "id": "8a91df735903",
+          "ja": "そのような toleration を持たないすべての Pod に、デフォルトで追加される notReady:NoExecute 向け toleration の tolerationSeconds を示します。"
+        },
+        {
+          "id": "0d8326592760",
+          "ja": "そのような toleration を持たないすべての Pod に、デフォルトで追加される unreachable:NoExecute 向け toleration の tolerationSeconds を示します。"
+        }
+      ]
+    },
+    "result": "{\"translations\":[{\"id\":\"eb6fa31b5f39\",\"ja\":\"グループを確認するリクエストヘッダーのリストです。X-Remote-Group が推奨されます。\"},{\"id\":\"8438e1c846f6\",\"ja\":\"UIDs を確認するリクエストヘッダーのリストです。X-Remote-Uid が推奨されます。有効にするには RemoteRequestHeaderUID 機能を有効にする必要があります。\"},{\"id\":\"4fb7a2b269e0\",\"ja\":\"ユーザー名を確認するリクエストヘッダーのリストです。X-Remote-User が一般的です。\"},{\"id\":\"a6208b8f3d5e\",\"ja\":\"トークン生成時にプロジェクテッドサービスアカウントの有効期限延長を有効にします。これは、レガシートークンからバウンドサービスアカウントトークン機能への安全な移行に役立ちます。このフラグが有効な場合、移行中の予期しない失敗を防ぐため、アドミッションによって注入されたトークンは最大 1 year まで延長され、service-account-max-tok…",
+    "maxRSSBytes": 278151168
+  }
+}

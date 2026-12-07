@@ -1,0 +1,199 @@
+{
+  "items": [
+    {
+      "id": "388bdc24ee82",
+      "text": "API group and version used for serializing audit events written to webhook.",
+      "keep": [
+        "API"
+      ]
+    },
+    {
+      "id": "d56312784902",
+      "text": "Enable block profiling, if profiling is enabled",
+      "keep": []
+    },
+    {
+      "id": "5d92065d986a",
+      "text": "Use an unprotected (no authn/authz) unix-domain socket for profiling with the given path",
+      "keep": []
+    },
+    {
+      "id": "32543458df01",
+      "text": "If true, replace the max-in-flight handler with an enhanced one that queues and dispatches with priority and fairness",
+      "keep": []
+    },
+    {
+      "id": "522686d68d5c",
+      "text": "Enable profiling via web interface host:port/debug/pprof/",
+      "keep": [
+        "host:port/debug/pprof/"
+      ]
+    },
+    {
+      "id": "ed8b8cf678b6",
+      "text": "Enables anonymous requests to the secure port of the API server. Requests that are not rejected by another authentication method are treated as anonymous requests. Anonymous requests have a username of system:anonymous, and a group name of system:unauthenticated.",
+      "keep": [
+        "API",
+        "system:anonymous",
+        "system:unauthenticated"
+      ]
+    },
+    {
+      "id": "cc8e32c5e0da",
+      "text": "Identifiers of the API. The service account token authenticator will validate that tokens used against the API are bound to at least one of these audiences. If the --service-account-issuer flag is configured and this flag is not, this field defaults to a single element list containing the issuer URL.",
+      "keep": [
+        "API",
+        "API",
+        "--service-account-issuer",
+        "URL"
+      ]
+    },
+    {
+      "id": "e903756aa61b",
+      "text": "File with Authentication Configuration to configure the JWT Token authenticator or the anonymous authenticator. Requires the StructuredAuthenticationConfiguration feature gate. This flag is mutually exclusive with the --oidc-* flags if the file configures the JWT Token authenticator. This flag is mutually exclusive with --anonymous-auth if the file configures the Anonymous authenticator.",
+      "keep": [
+        "JWT",
+        "StructuredAuthenticationConfiguration",
+        "--oidc",
+        "JWT",
+        "--anonymous-auth"
+      ]
+    },
+    {
+      "id": "97b52413ebd8",
+      "text": "The duration to cache responses from the webhook token authenticator.",
+      "keep": []
+    },
+    {
+      "id": "d7efd7263157",
+      "text": "File with webhook configuration for token authentication in kubeconfig format. The API server will query the remote service to determine authentication for bearer tokens.",
+      "keep": [
+        "API"
+      ]
+    },
+    {
+      "id": "b90bdf360097",
+      "text": "The API version of the authentication.k8s.io TokenReview to send to and expect from the webhook.",
+      "keep": [
+        "API",
+        "k8s",
+        "TokenReview"
+      ]
+    },
+    {
+      "id": "6ea4cd33f9d4",
+      "text": "If set, any request presenting a client certificate signed by one of the authorities in the client-ca-file is authenticated with an identity corresponding to the CommonName of the client certificate.",
+      "keep": [
+        "CommonName"
+      ]
+    },
+    {
+      "id": "63972164a3d8",
+      "text": "Enable to allow secrets of type 'bootstrap.kubernetes.io/token' in the 'kube-system' namespace to be used for TLS bootstrapping authentication.",
+      "keep": [
+        "'bootstrap.kubernetes.io/token'",
+        "'kube-system'",
+        "TLS"
+      ]
+    },
+    {
+      "id": "154c410c305f",
+      "text": "If set, the OpenID server's certificate will be verified by one of the authorities in the oidc-ca-file, otherwise the host's root CA set will be used.",
+      "keep": [
+        "OpenID",
+        "CA"
+      ]
+    },
+    {
+      "id": "edc914e8f083",
+      "text": "The client ID for the OpenID Connect client, must be set if oidc-issuer-url is set.",
+      "keep": [
+        "ID",
+        "OpenID"
+      ]
+    },
+    {
+      "id": "9a71b3c12687",
+      "text": "If provided, the name of a custom OpenID Connect claim for specifying user groups. The claim value is expected to be a string or array of strings. This flag is experimental, please see the authentication documentation for further details.",
+      "keep": [
+        "OpenID"
+      ]
+    },
+    {
+      "id": "885242cad04a",
+      "text": "If provided, all groups will be prefixed with this value to prevent conflicts with other authentication strategies.",
+      "keep": []
+    },
+    {
+      "id": "8614829ae2e1",
+      "text": "The URL of the OpenID issuer, only HTTPS scheme will be accepted. If set, it will be used to verify the OIDC JSON Web Token (JWT).",
+      "keep": [
+        "URL",
+        "OpenID",
+        "HTTPS",
+        "OIDC",
+        "JSON",
+        "JWT"
+      ]
+    },
+    {
+      "id": "88029f06b5d5",
+      "text": "A key=value pair that describes a required claim in the ID Token. If set, the claim is verified to be present in the ID Token with a matching value. Repeat this flag to specify multiple claims.",
+      "keep": [
+        "key=value",
+        "ID",
+        "ID"
+      ]
+    },
+    {
+      "id": "40d68617e982",
+      "text": "Comma-separated list of allowed JOSE asymmetric signing algorithms. JWTs with a supported 'alg' header values are: RS256, RS384, RS512, ES256, ES384, ES512, PS256, PS384, PS512. Values are defined by RFC 7518 https://tools.ietf.org/html/rfc7518#section-3.1.",
+      "keep": [
+        "JOSE",
+        "JWTs",
+        "'alg'",
+        "RS256, RS384, RS512, ES256, ES384, ES512, PS256, PS384, PS512",
+        "RFC",
+        "7518",
+        "https://tools.ietf.org/html/rfc7518#section-3.1"
+      ]
+    },
+    {
+      "id": "a84183aedda4",
+      "text": "The OpenID claim to use as the user name. Note that claims other than the default ('sub') is not guaranteed to be unique and immutable. This flag is experimental, please see the authentication documentation for further details.",
+      "keep": [
+        "OpenID",
+        "'sub'"
+      ]
+    },
+    {
+      "id": "c1d48d9d50ff",
+      "text": "If provided, all usernames will be prefixed with this value. If not provided, username claims other than 'email' are prefixed by the issuer URL to avoid clashes. To skip any prefixing, provide the value '-'.",
+      "keep": [
+        "'email'",
+        "URL",
+        "'-'"
+      ]
+    },
+    {
+      "id": "03ff6ca84d0a",
+      "text": "List of client certificate common names to allow to provide usernames in headers specified by --requestheader-username-headers. If empty, any client certificate validated by the authorities in --requestheader-client-ca-file is allowed.",
+      "keep": [
+        "--requestheader-username-headers",
+        "--requestheader-client-ca-file"
+      ]
+    },
+    {
+      "id": "7f7e81f5c049",
+      "text": "Root certificate bundle to use to verify client certificates on incoming requests before trusting usernames in headers specified by --requestheader-username-headers. WARNING: generally do not depend on authorization being already done for incoming requests.",
+      "keep": [
+        "--requestheader-username-headers"
+      ]
+    },
+    {
+      "id": "a8d32f05718f",
+      "text": "List of request header prefixes to inspect. X-Remote-Extra- is suggested.",
+      "keep": []
+    }
+  ]
+}
