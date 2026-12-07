@@ -1,0 +1,87 @@
+[
+ {
+  "name": "recvPod",
+  "loc": "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).addPodToSchedulingQueue",
+  "vars": [
+   "pod.ObjectMeta.UID",
+   "pod.ObjectMeta.Namespace",
+   "pod.ObjectMeta.Name",
+   "pod.ObjectMeta.ResourceVersion",
+   "runtime.curg.parentGoid"
+  ]
+ },
+ {
+  "name": "qMoveToActive",
+  "loc": "k8s.io/kubernetes/pkg/scheduler/backend/queue.(*PriorityQueue).moveToActiveQ",
+  "vars": [
+   "pInfo.PodInfo.Pod.ObjectMeta.UID",
+   "pInfo.PodInfo.Pod.ObjectMeta.Namespace",
+   "pInfo.PodInfo.Pod.ObjectMeta.Name",
+   "pInfo.PodInfo.Pod.ObjectMeta.ResourceVersion",
+   "pInfo.Attempts",
+   "uintptr(pInfo)",
+   "event",
+   "movesFromBackoffQ",
+   "runtime.curg.parentGoid"
+  ]
+ },
+ {
+  "name": "qUpdate",
+  "loc": "k8s.io/kubernetes/pkg/scheduler/backend/queue.(*PriorityQueue).Update",
+  "vars": [
+   "newPod.ObjectMeta.UID",
+   "newPod.ObjectMeta.Namespace",
+   "newPod.ObjectMeta.Name",
+   "oldPod.ObjectMeta.ResourceVersion",
+   "newPod.ObjectMeta.ResourceVersion",
+   "runtime.curg.parentGoid"
+  ]
+ },
+ {
+  "name": "qPop",
+  "loc": "k8s.io/kubernetes/pkg/scheduler/backend/queue.(*activeQueue).unlockedMovePodToInFlight",
+  "vars": [
+   "pInfo.PodInfo.Pod.ObjectMeta.UID",
+   "pInfo.PodInfo.Pod.ObjectMeta.Namespace",
+   "pInfo.PodInfo.Pod.ObjectMeta.Name",
+   "pInfo.PodInfo.Pod.ObjectMeta.ResourceVersion",
+   "pInfo.Attempts",
+   "uintptr(pInfo)",
+   "runtime.curg.parentGoid"
+  ]
+ },
+ {
+  "name": "qUnschedulable",
+  "loc": "k8s.io/kubernetes/pkg/scheduler/backend/queue.(*PriorityQueue).AddUnschedulableIfNotPresent",
+  "vars": [
+   "pInfo.PodInfo.Pod.ObjectMeta.UID",
+   "pInfo.PodInfo.Pod.ObjectMeta.Namespace",
+   "pInfo.PodInfo.Pod.ObjectMeta.Name",
+   "pInfo.PodInfo.Pod.ObjectMeta.ResourceVersion",
+   "pInfo.Attempts",
+   "uintptr(pInfo)",
+   "podSchedulingCycle",
+   "runtime.curg.parentGoid"
+  ]
+ },
+ {
+  "name": "qDone",
+  "loc": "k8s.io/kubernetes/pkg/scheduler/backend/queue.(*PriorityQueue).Done",
+  "vars": [
+   "pod",
+   "runtime.curg.parentGoid"
+  ]
+ },
+ {
+  "name": "binderBind",
+  "loc": "k8s.io/kubernetes/pkg/scheduler/framework/plugins/defaultbinder.DefaultBinder.Bind",
+  "vars": [
+   "p.ObjectMeta.UID",
+   "p.ObjectMeta.Namespace",
+   "p.ObjectMeta.Name",
+   "p.ObjectMeta.ResourceVersion",
+   "nodeName",
+   "runtime.curg.parentGoid"
+  ]
+ }
+]

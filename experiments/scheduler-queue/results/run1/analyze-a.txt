@@ -1,0 +1,82 @@
+案 a
+送信した Deployment: 11、Pod: 33、binding の POST（応答 201）: 33
+Deployment の POST の受信から3つ目の binding の POST の応答まで（順に送った5回）: 中央値 54.9 ms（63.0 ms 51.3 ms 53.4 ms 54.9 ms 65.8 ms）
+Deployment の POST の受信から3つ目の binding の POST の応答まで（同時に送った5回）: 中央値 269.9 ms（221.1 ms 254.3 ms 269.9 ms 280.3 ms 277.7 ms）
+Pod の POST の応答から binding の POST の受信まで（順に送った5回、Pod 15）: 中央値 23.5 ms、最小 15.5 ms、最大 34.5 ms
+Pod の POST の応答から binding の POST の受信まで（同時に送った5回、Pod 15）: 中央値 175.1 ms、最小 27.1 ms、最大 241.8 ms
+
+## Pod の UID で結ぶ
+tracepoint のイベント: 180、送信した Pod の UID を持たないもの: 0
+tracepoint ごとのイベント: binderBind=33 qDone=36 qMoveToActive=36 qPop=36 qUnschedulable=3 qUpdate=3 recvPod=33
+受信から binding の POST までがつながった Pod（順に送った5回）: 15/15
+受信から binding の POST までがつながった Pod（同時に送った5回）: 15/15
+受信から binding の POST までがつながった Pod（再試行の1回）: 3/3
+UID と同じ式の前置きで読んだ名前が Pod と違うステップ（Delve の読み取りの整合）: 0
+関連付けられなかった binding の POST: 0
+根拠の種類ごとの関連付けの数: UID=75 UID と QueuedPodInfo のポインタ=36 UID と goroutine=33 UID と resourceVersion=36 UID（Binding の metadata.uid）=33
+前後のステップが同じ回の停止で観測された関連付け: 0
+1つの Pod あたりのステップ（tracepoint の到達かログの行）（順に送った5回）: 中央値 5、最小 5、最大 5
+1つの Pod あたりのステップ（tracepoint の到達かログの行）（同時に送った5回）: 中央値 5、最小 5、最大 5
+1つの Pod あたりのステップ（tracepoint の到達かログの行）（再試行の1回）: 中央値 10、最小 10、最大 10
+
+### Deployment ごとのトレースの形
+順に送った5回: 送信 5、トレースがそろった送信 5、要るステップの数が送信で決まる数と一致した送信 5、2つ以上の Pod のステップを含む Delve の停止 9
+  形の種類: 受入条件の定義（種類の並び）5、種類の並び（Pod を区別）5、Pod ごとの並びの組（Pod の間の順序を比べない）1、提案の定義（Pod ごとの種類ごとの数）1
+  同じ形になった送信の数の最大: 受入条件の定義 1/5、Pod を区別 1/5、Pod ごとの並びの組 5/5、提案の定義 5/5
+  受入条件の定義の並びを、停止の番号の順に並べ、同じ停止の中を種類の名前の順に並べ直したとき: 形の種類 5、同じ形になった送信の数の最大 1/5
+同時に送った5回: 送信 5、トレースがそろった送信 5、要るステップの数が送信で決まる数と一致した送信 5、2つ以上の Pod のステップを含む Delve の停止 4
+  形の種類: 受入条件の定義（種類の並び）4、種類の並び（Pod を区別）4、Pod ごとの並びの組（Pod の間の順序を比べない）1、提案の定義（Pod ごとの種類ごとの数）1
+  同じ形になった送信の数の最大: 受入条件の定義 2/5、Pod を区別 2/5、Pod ごとの並びの組 5/5、提案の定義 5/5
+  受入条件の定義の並びを、停止の番号の順に並べ、同じ停止の中を種類の名前の順に並べ直したとき: 形の種類 5、同じ形になった送信の数の最大 1/5
+再試行の1回: 送信 1、トレースがそろった送信 1、要るステップの数が送信で決まる数と一致した送信 1、2つ以上の Pod のステップを含む Delve の停止 0
+  形の種類: 受入条件の定義（種類の並び）1、種類の並び（Pod を区別）1、Pod ごとの並びの組（Pod の間の順序を比べない）1、提案の定義（Pod ごとの種類ごとの数）1
+  同じ形になった送信の数の最大: 受入条件の定義 1/1、Pod を区別 1/1、Pod ごとの並びの組 1/1、提案の定義 1/1
+  受入条件の定義の並びを、停止の番号の順に並べ、同じ停止の中を種類の名前の順に並べ直したとき: 形の種類 1、同じ形になった送信の数の最大 1/1
+受入条件の定義の形（順に送った5回）:
+  as1: kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-scheduler/qMoveToActive > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/qMoveToActive > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-scheduler/binderBind > kube-apiserver/binding の POST
+  as2: kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-scheduler/qPop > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qDone > kube-scheduler/qPop > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-scheduler/qMoveToActive > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST
+  as3: kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-scheduler/qPop > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-scheduler/qMoveToActive > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-scheduler/binderBind > kube-apiserver/binding の POST
+  as4: kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qPop > kube-scheduler/qMoveToActive > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-scheduler/binderBind > kube-apiserver/binding の POST
+  as5: kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-scheduler/qPop > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qDone > kube-scheduler/qMoveToActive > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST
+提案の定義の形（順に送った5回）:
+  as1,as2,as3,as4,as5: kube-apiserver/Pod の POST=1 kube-apiserver/binding の POST=1 kube-scheduler/binderBind=1 kube-scheduler/qDone=1 kube-scheduler/qMoveToActive=1 kube-scheduler/qPop=1 kube-scheduler/recvPod=1 | kube-apiserver/Pod の POST=1 kube-apiserver/binding の POST=1 kube-scheduler/binderBind=1 kube-scheduler/qDone=1 kube-scheduler/qMoveToActive=1 kube-scheduler/qPop=1 kube-scheduler/recvPod=1 | kube-apiserver/Pod の POST=1 kube-apiserver/binding の POST=1 kube-scheduler/binderBind=1 kube-scheduler/qDone=1 kube-scheduler/qMoveToActive=1 kube-scheduler/qPop=1 kube-scheduler/recvPod=1
+受入条件の定義の形（同時に送った5回）:
+  ab1: kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-scheduler/qPop > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-scheduler/qPop > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qDone > kube-scheduler/qMoveToActive > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST
+  ab2,ab3: kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-scheduler/qPop > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST
+  ab4: kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST
+  ab5: kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qMoveToActive > kube-apiserver/Pod の POST > kube-scheduler/recvPod > kube-scheduler/qPop > kube-scheduler/qMoveToActive > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST > kube-scheduler/qPop > kube-scheduler/qDone > kube-scheduler/binderBind > kube-apiserver/binding の POST
+提案の定義の形（同時に送った5回）:
+  ab1,ab2,ab3,ab4,ab5: kube-apiserver/Pod の POST=1 kube-apiserver/binding の POST=1 kube-scheduler/binderBind=1 kube-scheduler/qDone=1 kube-scheduler/qMoveToActive=1 kube-scheduler/qPop=1 kube-scheduler/recvPod=1 | kube-apiserver/Pod の POST=1 kube-apiserver/binding の POST=1 kube-scheduler/binderBind=1 kube-scheduler/qDone=1 kube-scheduler/qMoveToActive=1 kube-scheduler/qPop=1 kube-scheduler/recvPod=1 | kube-apiserver/Pod の POST=1 kube-apiserver/binding の POST=1 kube-scheduler/binderBind=1 kube-scheduler/qDone=1 kube-scheduler/qMoveToActive=1 kube-scheduler/qPop=1 kube-scheduler/recvPod=1
+tracepoint ごとの goroutine の ID の種類: binderBind=33 qDone=34 qMoveToActive=2 qPop=1 qUnschedulable=1 qUpdate=1 recvPod=1
+binding cycle のステップが1つの goroutine にそろった Pod: 33/33、binding cycle の goroutine の ID の種類: 33
+tracepoint ごとの goroutine を起こした go 文と最初の関数:
+  binderBind pkg/scheduler/schedule_one.go:147 k8s.io/kubernetes/pkg/scheduler.(*Scheduler).runBindingCycle: 33
+  qDone pkg/scheduler/schedule_one.go:147 k8s.io/kubernetes/pkg/scheduler.(*Scheduler).runBindingCycle: 33
+  qDone pkg/scheduler/scheduler.go:560 k8s.io/apimachinery/pkg/util/wait.UntilWithContext: 3
+  qMoveToActive staging/src/k8s.io/apimachinery/pkg/util/wait/wait.go:70 k8s.io/apimachinery/pkg/util/wait.(*Group).Start.func1: 36
+  qPop pkg/scheduler/scheduler.go:560 k8s.io/apimachinery/pkg/util/wait.UntilWithContext: 36
+  qUnschedulable pkg/scheduler/scheduler.go:560 k8s.io/apimachinery/pkg/util/wait.UntilWithContext: 3
+  qUpdate staging/src/k8s.io/apimachinery/pkg/util/wait/wait.go:70 k8s.io/apimachinery/pkg/util/wait.(*Group).Start.func1: 3
+  recvPod staging/src/k8s.io/apimachinery/pkg/util/wait/wait.go:70 k8s.io/apimachinery/pkg/util/wait.(*Group).Start.func1: 33
+
+### 関連付けに使わなかった観測での確認
+Pod ごとの試行と binding の POST を送った数が、ログ（名前でまとめたもの）と一致した Pod: 33/33
+
+### 参考の値（関連付けの確認ではない）
+binding cycle のステップの parentGoid が、その Pod をスケジューリングした goroutine の ID と一致: 66/66
+UID を使わずに数えた binding cycle の goroutine: 33、送信した Pod の binding の POST: 33
+再試行の Pod:
+  ar1-77c7c5fcbc-vrm9l つながった=true 観測した resourceVersion=938,948 Attempts の最大=1 取り出しごとの置き換わり=[0 1]
+    Pod の POST > recvPod > qMoveToActive > qPop > qUnschedulable > qDone > qUpdate > qMoveToActive > qPop > qDone > binderBind > binding の POST
+  ar1-77c7c5fcbc-tpjwg つながった=true 観測した resourceVersion=940,951 Attempts の最大=1 取り出しごとの置き換わり=[0 1]
+    Pod の POST > recvPod > qMoveToActive > qPop > qUnschedulable > qDone > qUpdate > qMoveToActive > qPop > qDone > binderBind > binding の POST
+  ar1-77c7c5fcbc-fj7b5 つながった=true 観測した resourceVersion=943,953 Attempts の最大=1 取り出しごとの置き換わり=[0 1]
+    Pod の POST > recvPod > qMoveToActive > qPop > qUnschedulable > qDone > qUpdate > qMoveToActive > qPop > qDone > binderBind > binding の POST
+
+例: as1 の Pod as1-6c8c59fb46-bkdrl（UID 08d9ad32-005e-4eb8-8a31-8db890952dc7）
+  Pod の POST -> 1 recvPod(g466)  UID と resourceVersion  08d9ad32-005e-4eb8-8a31-8db890952dc7 729
+  1 recvPod(g466) -> 2 qMoveToActive(g466)  UID  08d9ad32-005e-4eb8-8a31-8db890952dc7
+  2 qMoveToActive(g466) -> 4 qPop(g569)  UID と QueuedPodInfo のポインタ  08d9ad32-005e-4eb8-8a31-8db890952dc7 5211867651296
+  4 qPop(g569) -> 5 qDone(g820)  UID  08d9ad32-005e-4eb8-8a31-8db890952dc7
+  5 qDone(g820) -> 6 binderBind(g820)  UID と goroutine  08d9ad32-005e-4eb8-8a31-8db890952dc7 820
+  6 binderBind(g820) -> binding の POST  UID（Binding の metadata.uid）  08d9ad32-005e-4eb8-8a31-8db890952dc7
