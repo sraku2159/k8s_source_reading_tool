@@ -1,7 +1,7 @@
 # 0002 goroutine による関連付けが Deployment と ReplicaSet の controller で成り立つか
 
 - 関係する Issue: #3
-- 状態: 実機で試した（2026-12-06）。どの案も受入条件のすべては満たさなかったので、選択は相談中
+- 状態: 実機で試した（2026-12-06）。どの案も受入条件のすべては満たさなかったので相談し、案C に決めた（2026-12-07）。「同じ形」の定義は、[形の定義の提案](#形の定義の提案)をもとに要件を変える（#65、PR #66）
 - 試した環境:
   - 下調べ: ソースコードと公式ドキュメントを読んで行った。Kubernetes は v1.36.0（コミット `ecf6dece`）、Go は v1.36.0 の `.go-version` にある 1.26.2、Delve は GitHub の master のドキュメント（2026-12-06 に参照）。
   - 実機: Mac の OrbStack のマシン `kaidoku-exp`（Ubuntu 26.04.1 LTS、aarch64、11 CPU、メモリ 16 GB、カーネル 7.2.12-orbstack）。Kubernetes v1.36.0（`ecf6decece6a6de25a57aad9ba90b6ce580f6f78`）を `DBG=1` でビルドしたバイナリ、etcd 3.6.8、Go 1.26.2、Delve 1.27.2（`360e7b2181d3da54115aaee4f569954bca95cfe3`。`go install github.com/go-delve/delve/cmd/dlv@latest` で入れ、v1.27.2 に解決された。同じ版を入れ直すときは `@v1.27.2` を指定する）。コントロールプレーンは `hack/local-up-cluster.sh -O` を `START_MODE=nokubelet,nokubeproxy` で起動した。この起動では kube-controller-manager は `--leader-elect=false` と `--use-service-account-credentials` で動く（[hack/local-up-cluster.sh#L102](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L102)、[#L792-L794](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L792-L794)）。Node は起動していない。Pod の POST までを見るので要らない。
@@ -481,9 +481,9 @@ kube-controller-manager の RSS の、取り付けの前後の増え方は次の
 
 ## 選んだ案と理由
 
-どの案も、受入条件のすべての行は満たさなかった（「5回とも同じ形」の行は、案A と案C が満たさず、案B は全送信が混ざった同じトレースになったために満たしただけだった）。このため、次の選択と[形の定義の提案](#形の定義の提案)は、比べた結果を添えて相談する。
+どの案も、受入条件のすべての行は満たさなかった（「5回とも同じ形」の行は、案A と案C が満たさず、案B は全送信が混ざった同じトレースになったために満たしただけだった）。このため、次の選択と[形の定義の提案](#形の定義の提案)を、比べた結果を添えて相談した。相談の結果、案C に決めた（2026-12-07）。形の定義は、提案をもとに要件を変える（#65、PR #66）。要件の定義では、sync の繰り返しと workqueue の中の処理だけを「1回以上」にまとめ、送信で数が決まるステップがそろっていることを確かめる。
 
-案C の「分岐を観測する規則」を関連付けの方法の候補にする。この規則は、ハンドラから enqueue への関連付けだけに goroutine の ID（案A）を使う。kube-apiserver との往復は、案C の UID と resourceVersion で監査ログに結び、Audit-ID（案B と案D で使った値）を根拠として表示する。
+案C の「分岐を観測する規則」を関連付けの方法にする。この規則は、ハンドラから enqueue への関連付けだけに goroutine の ID（案A）を使う。kube-apiserver との往復は、案C の UID と resourceVersion で監査ログに結び、Audit-ID（案B と案D で使った値）を根拠として表示する。
 
 - 受入条件の5行のうち4行を満たしたのは案C だけだった。2回の実験の22回の送信のすべてで、kube-controller-manager での受信と処理、ReplicaSet の POST、Pod の POST 3つが、kubectl の POST のレスポンスから1つのトレースにつながり、関係のない処理は混ざらなかった。各関連付けに根拠の値の種類と値が付いた。workqueue のまとまりの数は、#L236 の観測とも、`Add` と sync の入口の数から数えた値とも一致した。
 - 残る1行「5回とも同じ形」は、案A と案C は今の定義では満たさなかった。案B は満たしたが、全送信が1つに混ざったトレースが同じだったためである。[形の定義の提案](#形の定義の提案)の定義では、案A、案B、案C のすべてが満たした。この行だけでは案を見分けられないので、要るステップの数の確認と組み合わせることを提案する。その組み合わせを満たしたのは案A と案C で、案A は1つのトレースにつながらない。
