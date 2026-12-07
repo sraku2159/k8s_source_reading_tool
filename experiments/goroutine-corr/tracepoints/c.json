@@ -1,0 +1,165 @@
+[
+ {
+  "name": "dcAddDeployment",
+  "loc": "/home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go:203",
+  "vars": [
+   "d.ObjectMeta.Namespace",
+   "d.ObjectMeta.Name",
+   "d.ObjectMeta.UID",
+   "d.ObjectMeta.ResourceVersion"
+  ]
+ },
+ {
+  "name": "dcUpdateDeployment",
+  "loc": "/home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go:210",
+  "vars": [
+   "curD.ObjectMeta.Namespace",
+   "curD.ObjectMeta.Name",
+   "curD.ObjectMeta.UID",
+   "curD.ObjectMeta.ResourceVersion",
+   "oldD.ObjectMeta.ResourceVersion"
+  ]
+ },
+ {
+  "name": "dcAddReplicaSet",
+  "loc": "/home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go:236",
+  "vars": [
+   "rs.ObjectMeta.Namespace",
+   "rs.ObjectMeta.Name",
+   "rs.ObjectMeta.UID",
+   "rs.ObjectMeta.ResourceVersion",
+   "rs.ObjectMeta.OwnerReferences[0].UID"
+  ]
+ },
+ {
+  "name": "qAdd",
+  "loc": "k8s.io/client-go/util/workqueue.(*Typed[string]).Add",
+  "vars": [
+   "item"
+  ]
+ },
+ {
+  "name": "qMerged",
+  "loc": "/home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go:236",
+  "vars": [
+   "item"
+  ]
+ },
+ {
+  "name": "qTouch",
+  "loc": "/home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go:237",
+  "vars": [
+   "item"
+  ]
+ },
+ {
+  "name": "qInsert",
+  "loc": "/home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go:244",
+  "vars": [
+   "item"
+  ]
+ },
+ {
+  "name": "qPushed",
+  "loc": "/home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go:249",
+  "vars": [
+   "item"
+  ]
+ },
+ {
+  "name": "qRequeue",
+  "loc": "/home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go:297",
+  "vars": [
+   "item"
+  ]
+ },
+ {
+  "name": "dcSync",
+  "loc": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
+  "vars": [
+   "key"
+  ]
+ },
+ {
+  "name": "dcSyncGot",
+  "loc": "/home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go:614",
+  "vars": [
+   "deployment.ObjectMeta.Namespace",
+   "deployment.ObjectMeta.Name",
+   "deployment.ObjectMeta.UID",
+   "deployment.ObjectMeta.ResourceVersion"
+  ]
+ },
+ {
+  "name": "dcRSCreated",
+  "loc": "/home/sotanakano/kubernetes/pkg/controller/deployment/sync.go:233",
+  "vars": [
+   "newRS.ObjectMeta.Namespace",
+   "newRS.ObjectMeta.Name",
+   "newRS.ObjectMeta.OwnerReferences[0].UID",
+   "createdRS.ObjectMeta.UID",
+   "createdRS.ObjectMeta.ResourceVersion"
+  ]
+ },
+ {
+  "name": "rscAddRS",
+  "loc": "/home/sotanakano/kubernetes/pkg/controller/replicaset/replica_set.go:389",
+  "vars": [
+   "rs.ObjectMeta.Namespace",
+   "rs.ObjectMeta.Name",
+   "rs.ObjectMeta.UID",
+   "rs.ObjectMeta.ResourceVersion",
+   "rs.ObjectMeta.OwnerReferences[0].UID",
+   "rsc.GroupVersionKind.Kind"
+  ]
+ },
+ {
+  "name": "rscAddPod",
+  "loc": "/home/sotanakano/kubernetes/pkg/controller/replicaset/replica_set.go:466",
+  "vars": [
+   "pod.ObjectMeta.Namespace",
+   "pod.ObjectMeta.Name",
+   "pod.ObjectMeta.UID",
+   "pod.ObjectMeta.ResourceVersion",
+   "pod.ObjectMeta.OwnerReferences[0].UID",
+   "rsc.GroupVersionKind.Kind"
+  ]
+ },
+ {
+  "name": "rscSync",
+  "loc": "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).syncReplicaSet",
+  "vars": [
+   "key"
+  ]
+ },
+ {
+  "name": "rscSyncGot",
+  "loc": "/home/sotanakano/kubernetes/pkg/controller/replicaset/replica_set.go:789",
+  "vars": [
+   "rs.ObjectMeta.Namespace",
+   "rs.ObjectMeta.Name",
+   "rs.ObjectMeta.UID",
+   "rs.ObjectMeta.ResourceVersion"
+  ]
+ },
+ {
+  "name": "podCreate",
+  "loc": "k8s.io/kubernetes/pkg/controller.RealPodControl.createPods",
+  "vars": [
+   "namespace",
+   "pod.ObjectMeta.GenerateName",
+   "pod.ObjectMeta.OwnerReferences[0].UID"
+  ]
+ },
+ {
+  "name": "wroteAt",
+  "loc": "k8s.io/kubernetes/pkg/controller/util/consistency.(*RealConsistencyStore).WroteAt",
+  "vars": [
+   "owner.Namespace",
+   "owner.Name",
+   "ownerUID",
+   "resource.Resource",
+   "rv"
+  ]
+ }
+]

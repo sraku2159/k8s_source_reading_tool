@@ -1,0 +1,79 @@
+# 案D（監査ログ）と所要時間
+name	RS_POST	Pod_POST	covered/6	latency_ms
+as1	1	3	4	52.5
+as2	1	3	4	29.1
+as3	1	3	4	30.1
+as4	1	3	4	34.8
+as5	1	3	4	31.4
+ab5	1	3	4	63.6
+ab2	1	3	4	71.5
+ab1	1	3	4	96.4
+ab4	1	3	4	90.2
+ab3	1	3	4	78.0
+
+# 記録
+events	595
+related_events	221
+point	dcAddDeployment	10
+point	dcEnqueue	70
+point	dcSync	60
+point	dcSyncEnd	120
+point	podCreate	30
+point	restDo	145
+point	rscAddPod	60
+point	rscAddRS	10
+point	rscSync	30
+point	rscSyncEnd	60
+
+# 案A
+name	best_group_covered/6	groups_with_required_kind	groups_needed_for_6	foreign	steps
+as1	3	9	3	0	30
+as2	3	8	3	0	28
+as3	3	7	3	0	26
+as4	3	8	3	0	28
+as5	3	8	3	0	28
+ab5	3	8	3	0	29
+ab2	3	8	3	0	28
+ab1	3	8	3	0	28
+ab4	3	9	3	0	30
+ab3	3	7	3	0	26
+child_pod_creates	30
+parent_matched	30
+parentGoid_readable	595/595
+
+# 名前だけを変えた送信のトレースの形
+shape_seq	variants	10	most_common	1/10
+shape_counts	variants	4	most_common	5/10
+shape_counts_variant	5	dcAddDeployment=1 dcEnqueue=1 dcSync=6 dcSyncEnd=6 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
+shape_counts_variant	2	dcAddDeployment=1 dcEnqueue=1 dcSync=5 dcSyncEnd=5 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
+shape_counts_variant	2	dcAddDeployment=1 dcEnqueue=1 dcSync=7 dcSyncEnd=7 podCreate=3 restDo=9 rscSync=1 rscSyncEnd=1
+shape_counts_variant	1	dcAddDeployment=1 dcEnqueue=1 dcSync=6 dcSyncEnd=6 podCreate=3 restDo=10 rscSync=1 rscSyncEnd=1
+shape_norm	variants	1	most_common	10/10
+shape_norm_variant	10	dcAddDeployment=1 dcEnqueue=1 dcSync=+ dcSyncEnd=+ podCreate=3 restDo[POST pods]=3 restDo[POST replicasets]=1 restDo[PUT deployments/status]=+ restDo[PUT replicasets/status]=+ rscSync=+ rscSyncEnd=+
+shape_norm_seq	variants	7	most_common	4/10
+shape_kinds	variants	1	most_common	10/10
+shape_kinds_variant	10	dcAddDeployment dcEnqueue dcSync dcSyncEnd podCreate restDo rscSync rscSyncEnd
+required_exact	10/10
+
+# as1 の関連付け
+3 dcSync -> 14 dcSyncEnd	goroutine	2125
+3 dcSync -> 4 restDo	goroutine	2125
+3 dcSync -> 5 restDo	goroutine	2125
+3 dcSync -> 10 restDo	goroutine	2125
+7 rscSync -> 43 rscSyncEnd	goroutine	1408
+7 rscSync -> 11 podCreate	親の goroutine	1408
+7 rscSync -> 13 restDo	親の goroutine	1408
+7 rscSync -> 16 podCreate	親の goroutine	1408
+7 rscSync -> 20 podCreate	親の goroutine	1408
+7 rscSync -> 21 restDo	親の goroutine	1408
+7 rscSync -> 23 restDo	親の goroutine	1408
+7 rscSync -> 27 restDo	goroutine	1408
+18 dcSync -> 32 dcSyncEnd	goroutine	2125
+18 dcSync -> 24 restDo	goroutine	2125
+34 dcSync -> 35 dcSyncEnd	goroutine	2125
+37 dcSync -> 38 dcSyncEnd	goroutine	2125
+42 dcSync -> 44 dcSyncEnd	goroutine	2126
+50 dcSync -> 58 dcSyncEnd	goroutine	2123
+50 dcSync -> 52 restDo	goroutine	2123
+60 dcSync -> 61 dcSyncEnd	goroutine	2123
+1 dcAddDeployment -> 2 dcEnqueue	goroutine	928

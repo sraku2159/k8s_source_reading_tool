@@ -1,0 +1,12 @@
+# 案D（監査ログ）と所要時間
+name	RS_POST	Pod_POST	covered/6	latency_ms
+nones1	1	3	4	53.3
+nones2	1	3	4	18.5
+nones3	1	3	4	17.2
+nones4	1	3	4	14.3
+nones5	1	3	4	19.7
+noneb1	1	3	4	34.1
+noneb3	1	3	4	36.8
+noneb4	1	3	4	33.4
+noneb5	1	3	4	37.2
+noneb2	1	3	4	53.0

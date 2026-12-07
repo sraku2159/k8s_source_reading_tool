@@ -1,0 +1,14 @@
+# Deployment、ReplicaSet、Pod の作成はレスポンスの UID と resourceVersion を残すため RequestResponse にする。
+# それ以外は local-up-cluster.sh の既定と同じ Metadata にする。
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: ["RequestReceived"]
+rules:
+- level: RequestResponse
+  verbs: ["create"]
+  resources:
+  - group: "apps"
+    resources: ["deployments", "replicasets"]
+  - group: ""
+    resources: ["pods"]
+- level: Metadata
