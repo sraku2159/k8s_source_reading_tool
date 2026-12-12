@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -165,6 +166,12 @@ func (s *session) plan(p domain.Probe) ([]planned, error) {
 		file, err := s.resolveFile(p)
 		if err != nil {
 			return nil, err
+		}
+		// 型引数のある関数は、本体のコードが形（shape）ごとの関数にあり、型ごとの関数はそれを呼ぶだけ。
+		if shape, ok := shapeName(p.Function); ok {
+			if sf, err := s.bin.Funcs(shape); err == nil {
+				fs = append(fs, sf...)
+			}
 		}
 		for _, f := range fs {
 			addr, err := s.bin.LineAddr(f, file, p.Line)
@@ -506,4 +513,30 @@ func (s *session) flushLost(force bool) bool {
 		}
 	}
 	return true
+}
+
+// shapeName は、型引数のある関数の名前（pkg.(*Typed[string]).Add）を、Go のコンパイラが本体を置く形の関数の名前
+// （pkg.(*Typed[go.shape.string]).Add）に直す。同じ形の型（type X string など）を引数にした呼び出しも同じ関数を
+// 通るので、行の観測はそれらでも出る（Delve も同じ）。形を名前だけで決められるのは、型引数が言語に組み込みの型と
+// ポインタのときだけ。それ以外の型引数を含むときは false を返す。
+func shapeName(name string) (string, bool) {
+	open := strings.IndexByte(name, '[')
+	end := strings.LastIndexByte(name, ']')
+	if open < 0 || end < open {
+		return "", false
+	}
+	args := strings.Split(name[open+1:end], ",")
+	for i, a := range args {
+		if !strings.HasPrefix(a, "*") && !predeclared[a] {
+			return "", false
+		}
+		args[i] = "go.shape." + a
+	}
+	return name[:open+1] + strings.Join(args, ",") + name[end:], true
+}
+
+var predeclared = map[string]bool{
+	"bool": true, "string": true, "int": true, "int8": true, "int16": true, "int32": true, "int64": true,
+	"uint": true, "uint8": true, "uint16": true, "uint32": true, "uint64": true, "uintptr": true,
+	"float32": true, "float64": true, "complex64": true, "complex128": true, "byte": true, "rune": true,
 }

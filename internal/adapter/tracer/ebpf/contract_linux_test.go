@@ -310,6 +310,38 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 		t.Fatal("no event for main.ownerName")
 	}
 
+	// Kubernetes でよく出る形: 名前のある文字列の型（types.UID と同じ）、ヒープに移した変数（DWARF の名前が &tag）、
+	// 型引数のある関数の中の行（本体は形の関数にある）。後の2つは -N -l のビルドで確かめる。
+	shapes := []domain.Probe{{ID: "named-string", Component: "target", Function: "main.handle", Detail: domain.DetailStep,
+		Extract: []domain.Extraction{{Name: "id", Expr: "r.Meta.Owner.ID"}, {Name: "tags", Expr: "len(r.Tags)"}}}}
+	if !b.Optimized {
+		shapes = append(shapes,
+			domain.Probe{ID: "escaped", Component: "target", Function: "main.handle", Detail: domain.DetailStep,
+				File: targetFile, Line: testtarget.Line(t, "// probe:escape"),
+				Extract: []domain.Extraction{{Name: "tag", Expr: "tag"}}},
+			domain.Probe{ID: "generic-line", Component: "target", Function: "main.(*queue[string]).add", Detail: domain.DetailStep,
+				File: targetFile, Line: testtarget.Line(t, "// probe:generic"),
+				Extract: []domain.Extraction{{Name: "item", Expr: "item"}}})
+	}
+	if err := s.SetProbes(ctx, shapes); err != nil {
+		t.Fatal(err)
+	}
+	tg.send(t, "shape")
+	want := map[domain.ProbeID][2]string{"named-string": {"id", "id-shape"}, "escaped": {"tag", "id-shape"}, "generic-line": {"item", "shape"}}
+	for range shapes {
+		select {
+		case e := <-s.Events():
+			if e.Probe == "named-string" && e.Extracted["tags"] != "2" {
+				t.Errorf("named slice: Extracted = %v, want tags=2", e.Extracted)
+			}
+			if w := want[e.Probe]; e.Extracted[w[0]] != w[1] {
+				t.Errorf("probe %q Extracted = %v, want %s=%s", e.Probe, e.Extracted, w[0], w[1])
+			}
+		case <-time.After(contract.WaitTimeout):
+			t.Fatalf("missing events for %v", shapes)
+		}
+	}
+
 	// 入口では名前のある戻り値を読めない。
 	bad := probe()
 	bad.Extract = []domain.Extraction{{Name: "total", Expr: "total"}}
