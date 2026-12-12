@@ -22,8 +22,17 @@ type Call struct {
 	// Stack は観測した関数のフレームから順に並べる。空なら Function だけのフレームを1つ作る。
 	Stack  []domain.Frame
 	Values []domain.FrameValues
-	// Extracted は Probe.Extract の名前から値。Extract にない名前は無視する。
+	// Extracted は Probe.Extract の名前から値。Extract にない名前は無視する。入口、行、戻りで同じ値を使う。
 	Extracted map[string]string
+	// Lines は、この実行で通った関数の中の行を通った順に並べる。行を観測する Probe は、File と Line が合う行を
+	// 通るたびに発火する。
+	Lines []Line
+}
+
+// Line は関数の中の行。File はリポジトリからの相対パス。
+type Line struct {
+	File string
+	Line int
 }
 
 // Tracer は port.Tracer の偽の実装。
@@ -58,11 +67,12 @@ func (t *Tracer) Attach(_ context.Context, p domain.Process) (port.TraceSession,
 	return s, nil
 }
 
-// Run は、プロセス p で call の関数が実行されたことにし、合う観測する箇所ごとにイベントを出す。
+// Run は、プロセス p で call の関数が1回実行されたことにし、合う観測する箇所ごとにイベントを出す。
+// 入口、call.Lines の行を通った順、戻りの順に出し、イベントごとに時刻を読む（戻りの時刻は戻りを観測した時刻）。
 func (t *Tracer) Run(p domain.Process, call Call) {
 	t.mu.Lock()
 	sessions := append([]*session(nil), t.sessions...)
-	now := t.now()
+	now := t.now
 	t.mu.Unlock()
 	for _, s := range sessions {
 		s.observe(p, call, now)
@@ -84,6 +94,11 @@ func (s *session) SetProbes(_ context.Context, probes []domain.Probe) error {
 	defer s.mu.Unlock()
 	if s.closed {
 		return fmt.Errorf("fake tracer: session is detached: %w", domain.ErrNotReady)
+	}
+	for _, p := range probes {
+		if err := p.ValidatePoint(); err != nil {
+			return fmt.Errorf("fake tracer: %w", err)
+		}
 	}
 	s.probes = append([]domain.Probe(nil), probes...)
 	return nil
@@ -125,42 +140,61 @@ func (s *session) flushLost(force bool) bool {
 	return true
 }
 
-func (s *session) observe(p domain.Process, call Call, now time.Time) {
+func (s *session) observe(p domain.Process, call Call, now func() time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || p.PID != s.process.PID {
 		return
 	}
-	for _, probe := range s.probes {
-		if probe.Component != s.process.Component || probe.Function != call.Function {
-			continue
+	stack := call.Stack
+	if len(stack) == 0 {
+		stack = []domain.Frame{{Function: call.Function}}
+	}
+	fire := func(match func(domain.Probe) bool, stack []domain.Frame) {
+		for _, probe := range s.probes {
+			if probe.Component != s.process.Component || probe.Function != call.Function || !match(probe) {
+				continue
+			}
+			s.send(s.event(probe, call, stack, now()))
 		}
-		stack := call.Stack
-		if len(stack) == 0 {
-			stack = []domain.Frame{{Function: call.Function}}
-		}
-		extracted := map[string]string{}
-		for _, x := range probe.Extract {
-			extracted[x.Name] = call.Extracted[x.Name]
-		}
-		e := domain.Event{
-			Probe:     probe.ID,
-			Component: s.process.Component,
-			Function:  call.Function,
-			Goroutine: call.Goroutine,
-			Time:      now,
-			Stack:     stack,
-			Values:    call.Values,
-			Extracted: extracted,
-		}
-		if !s.flushLost(false) {
-			s.lost++
-			continue
-		}
-		select {
-		case s.events <- e:
-		default:
-			s.lost++
-		}
+	}
+	fire(func(pr domain.Probe) bool { return pr.Point() == domain.ProbeEntry }, stack)
+	for _, l := range call.Lines {
+		// 行のイベントは、先頭のフレームの位置をその行にする。
+		at := append([]domain.Frame{{Function: stack[0].Function, File: l.File, Line: l.Line}}, stack[1:]...)
+		fire(func(pr domain.Probe) bool {
+			return pr.Point() == domain.ProbeLine && pr.File == l.File && pr.Line == l.Line
+		}, at)
+	}
+	fire(func(pr domain.Probe) bool { return pr.Point() == domain.ProbeReturn }, stack)
+}
+
+func (s *session) event(probe domain.Probe, call Call, stack []domain.Frame, at time.Time) domain.Event {
+	extracted := map[string]string{}
+	for _, x := range probe.Extract {
+		extracted[x.Name] = call.Extracted[x.Name]
+	}
+	return domain.Event{
+		Probe:     probe.ID,
+		Component: s.process.Component,
+		Function:  call.Function,
+		Goroutine: call.Goroutine,
+		Time:      at,
+		Stack:     stack,
+		Values:    call.Values,
+		Extracted: extracted,
+	}
+}
+
+// send はイベントを流す。溢れたら捨てて数える。s.mu を持って呼ぶ。
+func (s *session) send(e domain.Event) {
+	if !s.flushLost(false) {
+		s.lost++
+		return
+	}
+	select {
+	case s.events <- e:
+	default:
+		s.lost++
 	}
 }

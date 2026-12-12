@@ -453,3 +453,37 @@ func TestBuildPlanSameBuild(t *testing.T) {
 		}
 	}
 }
+
+func TestProbePoint(t *testing.T) {
+	cases := []struct {
+		name  string
+		probe domain.Probe
+		point domain.ProbePoint
+		ok    bool
+	}{
+		{"entry", domain.Probe{}, domain.ProbeEntry, true},
+		{"line", domain.Probe{File: "pkg/a/a.go", Line: 10}, domain.ProbeLine, true},
+		{"return", domain.Probe{Return: true}, domain.ProbeReturn, true},
+		{"line and return", domain.Probe{File: "pkg/a/a.go", Line: 10, Return: true}, domain.ProbeLine, false},
+		{"file without line", domain.Probe{File: "pkg/a/a.go"}, domain.ProbeLine, false},
+		{"line without file", domain.Probe{Line: 10}, domain.ProbeLine, false},
+		{"negative line", domain.Probe{File: "pkg/a/a.go", Line: -1}, domain.ProbeLine, false},
+		{"absolute file", domain.Probe{File: "/src/pkg/a/a.go", Line: 10}, domain.ProbeLine, false},
+		{"unclean file", domain.Probe{File: "pkg/../pkg/a/a.go", Line: 10}, domain.ProbeLine, false},
+		{"file outside", domain.Probe{File: "../a.go", Line: 10}, domain.ProbeLine, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := c.probe.ValidatePoint()
+			if (err == nil) != c.ok {
+				t.Fatalf("ValidatePoint() = %v, want ok %v", err, c.ok)
+			}
+			if err != nil && !errors.Is(err, domain.ErrInvalidArgument) {
+				t.Errorf("ValidatePoint() = %v, want ErrInvalidArgument", err)
+			}
+			if c.ok && c.probe.Point() != c.point {
+				t.Errorf("Point() = %q, want %q", c.probe.Point(), c.point)
+			}
+		})
+	}
+}

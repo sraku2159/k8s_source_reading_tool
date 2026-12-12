@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // GoroutineID は goroutine の ID。
 type GoroutineID int64
@@ -50,18 +53,71 @@ const (
 type ProbeID string
 
 // Probe は観測する箇所の定義。定義はデータとして持ち、足すときは定義だけを足す。
+// 関数の入口、関数の中の行、関数の戻りのどれか1つを観測する（Point）。File、Line、Return がどれも空なら入口。
 type Probe struct {
 	ID        ProbeID
 	Component ComponentName
 	// Function は関数のシンボル（例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）。
+	// 行や戻りを観測するときも、その行や戻りを含む関数のシンボルにする。イベントの Function とスタックの先頭に使う。
 	Function string
-	Detail   DetailLevel
-	// Condition は、観測する条件の式。空なら常に観測する。
+	// File と Line は、関数の中の行を観測するときの位置。File はリポジトリからの相対パス（Frame.File と同じ決まり）、
+	// Line は1から数える。2つはそろえて指定する。
+	File string
+	Line int
+	// Return が true なら、関数の戻りを観測する。行と同時には指定しない。同じ関数の入口と戻りを観測するときは、
+	// 別の ID の Probe にする（関連付けのルールは観測する箇所の組ごとに前後を決める）。
+	Return bool
+	Detail DetailLevel
+	// Condition は、観測する条件の式。空なら常に観測する。式は観測する位置で評価する（Extract と同じ）。
 	Condition string
-	// Extract は、関連付けのために取り出す値の式。
+	// Extract は、関連付けのために取り出す値の式。入口では引数、行ではその行で見える引数とローカル変数、
+	// 戻りでは引数と名前のある戻り値を読める。名前のない戻り値は式で書けないことがある（Delve の ~r0）。
 	Extract []Extraction
 	// StepKind はトレースに出すステップの種類（例: apiserver-create、etcd-write）。
 	StepKind string
+}
+
+// ProbePoint は、観測する箇所が関数のどこを観測するか。
+type ProbePoint string
+
+const (
+	// ProbeEntry は関数の入口。
+	ProbeEntry ProbePoint = "entry"
+	// ProbeLine は関数の中の行。その行を実行する直前に観測する。
+	ProbeLine ProbePoint = "line"
+	// ProbeReturn は関数の戻り。
+	ProbeReturn ProbePoint = "return"
+)
+
+// Point は、観測する箇所が関数のどこを観測するかを返す。ValidatePoint を通らない定義では意味を持たない。
+func (p Probe) Point() ProbePoint {
+	switch {
+	case p.File != "" || p.Line != 0:
+		return ProbeLine
+	case p.Return:
+		return ProbeReturn
+	default:
+		return ProbeEntry
+	}
+}
+
+// ValidatePoint は、観測する位置の決まりを確かめる。File と Line がそろっていないとき、File が
+// CleanRepoPath を通らないか整えた形でないとき、Line が1より小さいとき、行と戻りを同時に指すときに、
+// ErrInvalidArgument を包んだ誤りを返す。
+func (p Probe) ValidatePoint() error {
+	if p.File == "" && p.Line == 0 {
+		return nil
+	}
+	if p.File == "" || p.Line < 1 {
+		return fmt.Errorf("probe %q: file %q and line %d must be set together, with line from 1: %w", p.ID, p.File, p.Line, ErrInvalidArgument)
+	}
+	if c, err := CleanRepoPath(p.File); err != nil || c != p.File {
+		return fmt.Errorf("probe %q: file %q must be a clean path relative to the repository: %w", p.ID, p.File, ErrInvalidArgument)
+	}
+	if p.Return {
+		return fmt.Errorf("probe %q: a probe observes either a line or the return, not both: %w", p.ID, ErrInvalidArgument)
+	}
+	return nil
 }
 
 // Extraction は、取り出す値の名前と式。

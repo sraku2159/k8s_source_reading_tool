@@ -108,6 +108,15 @@ func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) error {
 	if s.detached {
 		return fmt.Errorf("delve: session is detached: %w", domain.ErrNotReady)
 	}
+	// 行と戻りの観測は #88 で対応する。それまでは関数の入口に置き違えないよう、誤りにする（port.TraceSession.SetProbes）。
+	for _, p := range probes {
+		if err := p.ValidatePoint(); err != nil {
+			return fmt.Errorf("delve: %w", err)
+		}
+		if p.Point() != domain.ProbeEntry {
+			return fmt.Errorf("delve: probe %q observes the %s of %s, which is not supported yet: %w", p.ID, p.Point(), p.Function, domain.ErrInvalidArgument)
+		}
+	}
 	o := &op{probes: slices.Clone(probes), done: make(chan struct{})}
 	s.ops <- o // mu で1つずつにしていて、残った op は下で取り下げるので、空いている
 	err := s.srv.haltUntil(ctx, nil, o.done, s.done)

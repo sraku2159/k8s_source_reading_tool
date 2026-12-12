@@ -13,6 +13,7 @@ func TestContract(t *testing.T) {
 		target := domain.Process{Component: "kube-controller-manager", PID: 100, BinaryPath: "/bin/kube-controller-manager"}
 		tracer := fake.New(target)
 		const fn = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment"
+		const syncFile = "pkg/controller/deployment/deployment_controller.go"
 		return contract.TracerFixture{
 			Tracer: tracer,
 			Target: target,
@@ -21,8 +22,22 @@ func TestContract(t *testing.T) {
 				Detail: domain.DetailStep, StepKind: "controller-sync",
 				Extract: []domain.Extraction{{Name: "key", Expr: "key"}},
 			},
+			LineProbe: &domain.Probe{
+				ID: "deployment-sync-line", Component: target.Component, Function: fn,
+				File: syncFile, Line: 590, Detail: domain.DetailStep, StepKind: "controller-sync-line",
+				Extract: []domain.Extraction{{Name: "key", Expr: "key"}},
+			},
+			ReturnProbe: &domain.Probe{
+				ID: "deployment-sync-return", Component: target.Component, Function: fn,
+				Return: true, Detail: domain.DetailStep, StepKind: "controller-sync-done",
+				Extract: []domain.Extraction{{Name: "err", Expr: "err"}},
+			},
 			Trigger: func(*testing.T) {
-				tracer.Run(target, fake.Call{Function: fn, Goroutine: 7, Extracted: map[string]string{"key": "default/web"}})
+				tracer.Run(target, fake.Call{
+					Function: fn, Goroutine: 7,
+					Extracted: map[string]string{"key": "default/web", "err": "nil"},
+					Lines:     []fake.Line{{File: syncFile, Line: 580}, {File: syncFile, Line: 590}},
+				})
 			},
 			Missing: domain.Process{Component: "kube-controller-manager", PID: 999},
 			Overflow: func(*testing.T) int {

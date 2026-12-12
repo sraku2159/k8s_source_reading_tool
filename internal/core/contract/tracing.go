@@ -13,8 +13,13 @@ type TracerFixture struct {
 	Tracer port.Tracer
 	// Target は取り付けるプロセス。
 	Target domain.Process
-	// Probe は、Trigger を呼ぶと Target で1回発火する観測する箇所。
+	// Probe は、Trigger を呼ぶと Target で1回発火する観測する箇所。関数の入口を観測する。
 	Probe domain.Probe
+	// LineProbe は、Probe と同じ関数の中の行を観測する箇所。Trigger の1回の実行で1回だけ通る行にする。
+	// ID は Probe と別にする。nil なら行の確かめを飛ばす。
+	LineProbe *domain.Probe
+	// ReturnProbe は、Probe と同じ関数の戻りを観測する箇所。ID は Probe と別にする。nil なら戻りの確かめを飛ばす。
+	ReturnProbe *domain.Probe
 	// Trigger は、Probe の関数を Target で1回実行させる。
 	Trigger func(t *testing.T)
 	// Missing は存在しないプロセス。
@@ -66,6 +71,80 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 			if _, ok := e.Extracted[x.Name]; !ok {
 				t.Errorf("Extracted lacks %q", x.Name)
 			}
+		}
+	})
+
+	t.Run("SetProbesRejectsInvalidPoint", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		s, err := f.Tracer.Attach(ctx, f.Target)
+		must(t, err, "Attach")
+		t.Cleanup(func() { _ = s.Detach(ctx) })
+		invalid := map[string]func(p *domain.Probe){
+			"line and return":   func(p *domain.Probe) { p.File, p.Line, p.Return = "main.go", 10, true },
+			"line without file": func(p *domain.Probe) { p.Line = 10 },
+			"file without line": func(p *domain.Probe) { p.File = "main.go" },
+			"absolute file":     func(p *domain.Probe) { p.File, p.Line = "/src/main.go", 10 },
+		}
+		for name, mutate := range invalid {
+			p := f.Probe
+			mutate(&p)
+			expectErrorIs(t, s.SetProbes(ctx, []domain.Probe{p}), domain.ErrInvalidArgument, "SetProbes with "+name)
+		}
+	})
+
+	t.Run("EventsForLineAndReturn", func(t *testing.T) {
+		f := newFixture(t)
+		if f.LineProbe == nil && f.ReturnProbe == nil {
+			t.Skip("the fixture has no line or return probe")
+		}
+		if f.Probe.Point() != domain.ProbeEntry {
+			t.Fatalf("fixture Probe must observe the function entry, got %q", f.Probe.Point())
+		}
+		probes := []domain.Probe{f.Probe}
+		for _, x := range []struct {
+			p    *domain.Probe
+			want domain.ProbePoint
+		}{{f.LineProbe, domain.ProbeLine}, {f.ReturnProbe, domain.ProbeReturn}} {
+			if x.p == nil {
+				continue
+			}
+			if x.p.Point() != x.want || x.p.ValidatePoint() != nil || x.p.Function != f.Probe.Function || x.p.ID == f.Probe.ID {
+				t.Fatalf("fixture probe %q must be a valid %s probe on %q with its own ID", x.p.ID, x.want, f.Probe.Function)
+			}
+			probes = append(probes, *x.p)
+		}
+		ctx := testContext(t)
+		s, err := f.Tracer.Attach(ctx, f.Target)
+		must(t, err, "Attach")
+		t.Cleanup(func() { _ = s.Detach(ctx) })
+		must(t, s.SetProbes(ctx, probes), "SetProbes")
+		f.Trigger(t)
+		// 同じ goroutine の1回の実行なので、入口、行、戻りの順に届き、時刻も戻らない。
+		var prev domain.Event
+		for i, want := range probes {
+			e := receive(t, s.Events(), WaitTimeout, "event for probe "+string(want.ID))
+			if e.Probe != want.ID {
+				t.Fatalf("event %d is for %q, want %q (entry, line, return in order)", i, e.Probe, want.ID)
+			}
+			if e.Function != want.Function || len(e.Stack) == 0 || e.Stack[0].Function != want.Function {
+				t.Errorf("event for %q: Function %q and Stack %+v must name %q", want.ID, e.Function, e.Stack, want.Function)
+			}
+			if want.Point() == domain.ProbeLine && (e.Stack[0].File != want.File || e.Stack[0].Line != want.Line) {
+				t.Errorf("event for line probe %q: top frame at %s:%d, want %s:%d", want.ID, e.Stack[0].File, e.Stack[0].Line, want.File, want.Line)
+			}
+			if e.Time.IsZero() || (i > 0 && e.Time.Before(prev.Time)) {
+				t.Errorf("event for %q: Time %v must not be zero or before the previous event (%v)", want.ID, e.Time, prev.Time)
+			}
+			if i > 0 && e.Goroutine != prev.Goroutine {
+				t.Errorf("event for %q: goroutine %d, want %d as the entry", want.ID, e.Goroutine, prev.Goroutine)
+			}
+			for _, x := range want.Extract {
+				if _, ok := e.Extracted[x.Name]; !ok {
+					t.Errorf("event for %q: Extracted lacks %q", want.ID, x.Name)
+				}
+			}
+			prev = e
 		}
 	})
 

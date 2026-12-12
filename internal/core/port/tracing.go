@@ -18,8 +18,17 @@ type Tracer interface {
 // TraceSession は、1つのプロセスに取り付けた追跡。契約テストは RunTracer に含む。
 type TraceSession interface {
 	// SetProbes は観測する箇所を置き換える。空にすると観測をやめる。
+	// domain.Probe.ValidatePoint を満たさない定義を含むときは、domain.ErrInvalidArgument を返す。
+	// 実装が観測できない位置（たとえば行や戻りに未対応）の定義も domain.ErrInvalidArgument にし、入口などの
+	// 別の位置に置き換えて観測しない。誤りを返したときに残る観測する箇所は決めない（もう一度 SetProbes で置き換える）。
 	SetProbes(ctx context.Context, probes []domain.Probe) error
 	// Events は観測イベントのチャネルを返す。何度呼んでも同じチャネルを返し、Detach で閉じる。
+	// イベントの Function は Probe.Function、Stack の先頭は観測した関数のフレームにする。観測する位置ごとに:
+	//   - 入口: 関数を呼んだときに出す。
+	//   - 行: その行を実行する直前に出す。Stack の先頭のフレームの File と Line は Probe の File と Line にする。
+	//   - 戻り: 関数から戻るときに出す。Time は戻りを観測した時刻にする（入口の時刻を使い回さない）。
+	//     Extract では名前のある戻り値を読める。
+	// 同じ goroutine で起きたイベントは、起きた順にチャネルに流し（入口、行、戻りの順）、Time を前のイベントより前にしない。
 	// 読み手が遅れて溜めきれないときは、黙って捨てない。捨てた位置に domain.Event.Lost のイベントを流す。
 	// 流すのは次のイベントの前か、Detach でチャネルを閉じる前のどちらか早いほう。
 	Events() <-chan domain.Event
