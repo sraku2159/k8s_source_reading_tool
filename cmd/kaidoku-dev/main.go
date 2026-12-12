@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -22,6 +23,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/sse"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi/web"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
@@ -118,14 +121,36 @@ type app struct {
 	api     *httpapi.Server
 	relay   <-chan error
 	address string
+	// closers は、終えるときに Close で後始末する実装（子プロセスを動かす ComponentRuntime など）。
+	closers []io.Closer
+}
+
+// Close は、選んだ実装のうち io.Closer を満たすものを、作ったのと逆の順に閉じる。
+func (a *app) Close() error {
+	return closeAll(a.closers)
+}
+
+func closeAll(closers []io.Closer) error {
+	var errs []error
+	for _, c := range slices.Backward(closers) {
+		errs = append(errs, c.Close())
+	}
+	return errors.Join(errs...)
 }
 
 // newApp は、登録された実装から選んで組み立てる。ctx は、起動、停止などの操作と配信の寿命。
-func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger) (*app, error) {
+// 選んだ実装が io.Closer を満たせば、app の Close で閉じる。
+func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger) (_ *app, err error) {
 	env := Env{WorkDir: opts.workDir}
 	if err := os.MkdirAll(env.WorkDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create work directory: %w", err)
 	}
+	var closers []io.Closer
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, closeAll(closers))
+		}
+	}()
 	fetcher, err := sourceFetchers.Select(env, opts.use)
 	if err != nil {
 		return nil, err
@@ -134,6 +159,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	env.Catalog = catalog
 	sources, err := sourceCatalogs.Select(env, opts.use)
 	if err != nil {
 		return nil, err
@@ -142,12 +168,18 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	if c, ok := runtime.(io.Closer); ok {
+		closers = append(closers, c)
+	}
 	builderSet, err := builders.All(env)
 	if err != nil {
 		return nil, err
 	}
 	readerSet, err := dependencyReaders.All(env)
 	if err != nil {
+		return nil, err
+	}
+	if err := validateDefinitions(ctx, catalog, sources, builderSet, readerSet); err != nil {
 		return nil, err
 	}
 
@@ -197,7 +229,39 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		api:     api,
 		relay:   relay,
 		address: ln.Addr().String(),
+		closers: closers,
 	}, nil
+}
+
+// validateDefinitions は、選んだコンポーネントの定義とソースの定義の組み合わせを、起動のボタンを押す前に確かめる。
+// domain.ValidateSources に加えて、定義が名前で指すビルドの方法と依存の情報の読み方が登録されていることを確かめる。
+func validateDefinitions(ctx context.Context, catalog port.ComponentCatalog, sources port.SourceCatalog,
+	builderSet map[string]port.Builder, readerSet map[string]port.DependencyReader) error {
+	defs, err := catalog.List(ctx)
+	if err != nil {
+		return fmt.Errorf("list components: %w", err)
+	}
+	srcs, err := sources.Sources(ctx)
+	if err != nil {
+		return fmt.Errorf("list sources: %w", err)
+	}
+	if err := domain.ValidateSources(srcs, defs); err != nil {
+		return err
+	}
+	for _, d := range defs {
+		if _, ok := builderSet[d.Builder]; !ok {
+			return fmt.Errorf("component %q: builder %q is not registered", d.Name, d.Builder)
+		}
+	}
+	for _, s := range srcs {
+		if s.Follow == nil {
+			continue
+		}
+		if _, ok := readerSet[s.Follow.Reader]; !ok {
+			return fmt.Errorf("source %q: dependency reader %q is not registered", s.Name, s.Follow.Reader)
+		}
+	}
+	return nil
 }
 
 // run は、ctx が終わるまで UI と API を配信する。
@@ -221,6 +285,12 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 		ln.Close()
 		return err
 	}
+	// 子プロセスは、配信と操作が終わってから止める。
+	defer func() {
+		if closeErr := a.Close(); closeErr != nil {
+			log.Error("close", "err", closeErr)
+		}
+	}()
 	fmt.Fprintf(stdout, "UI と API: http://%s/\n", a.address)
 
 	errc := make(chan error, 1)
