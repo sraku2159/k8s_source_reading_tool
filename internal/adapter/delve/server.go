@@ -38,6 +38,9 @@ type Config struct {
 	SocketParent string
 	// StartTimeout は、dlv が待ち受けを始めるまで待つ時間。既定は 2 分（mise exec が初めて版を入れる時間を見込む）。
 	StartTimeout time.Duration
+	// EventBuffer は、Tracer の1つの取り付けで溜めるイベントの数。既定は 4096。
+	// 溢れた分は捨て、その数を domain.Event.Lost のイベントで知らせる。
+	EventBuffer int
 }
 
 func (c Config) withDefaults() Config {
@@ -49,6 +52,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.StartTimeout <= 0 {
 		c.StartTimeout = 2 * time.Minute
+	}
+	if c.EventBuffer <= 0 {
+		c.EventBuffer = defaultEventBuffer
 	}
 	return c
 }

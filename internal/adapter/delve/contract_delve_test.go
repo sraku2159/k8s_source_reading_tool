@@ -152,6 +152,10 @@ type launches struct {
 }
 
 func newTracer(t *testing.T, socketParent string, l *launches) *delve.Tracer {
+	return newTracerBuffer(t, socketParent, l, 0)
+}
+
+func newTracerBuffer(t *testing.T, socketParent string, l *launches, buffer int) *delve.Tracer {
 	dlv := dlvPath(t)
 	return delve.NewTracer(delve.Config{
 		Launcher: func(version string) []string {
@@ -162,6 +166,7 @@ func newTracer(t *testing.T, socketParent string, l *launches) *delve.Tracer {
 		},
 		SocketParent: socketParent,
 		StartTimeout: time.Minute,
+		EventBuffer:  buffer,
 	})
 }
 
@@ -175,12 +180,20 @@ func probe() domain.Probe {
 func TestContract(t *testing.T) {
 	contract.RunTracer(t, func(t *testing.T) contract.TracerFixture {
 		tg := startTarget(t)
+		const buffer = 4
 		return contract.TracerFixture{
-			Tracer:  newTracer(t, t.TempDir(), &launches{}),
+			Tracer:  newTracerBuffer(t, t.TempDir(), &launches{}, buffer),
 			Target:  tg.process,
 			Probe:   probe(),
 			Trigger: func(t *testing.T) { tg.send(t, "web") },
 			Missing: domain.Process{Component: "target", PID: math.MaxInt32},
+			Overflow: func(t *testing.T) int {
+				const n = buffer + 6
+				for range n {
+					tg.send(t, "web")
+				}
+				return n
+			},
 		}
 	})
 }
