@@ -1,0 +1,55 @@
+{
+ "profile": "bpf_perfmon_unconfined",
+ "flags": [
+  "--cap-add",
+  "BPF",
+  "--cap-add",
+  "PERFMON",
+  "--security-opt",
+  "seccomp=unconfined"
+ ],
+ "component_pid_in_box": 12,
+ "ebpf": {
+  "arch": "amd64",
+  "env": {
+   "btf_vmlinux": "yes",
+   "cap_eff": "000000c0a80425fb",
+   "kernel": "6.18.44-fc-v1607",
+   "perf_event_paranoid": "2",
+   "seccomp": "0",
+   "tracefs_mounted": "false",
+   "unprivileged_bpf_disabled": "2",
+   "uprobe_pmu_type": "8",
+   "yama_ptrace_scope": "error: no such file or directory"
+  },
+  "failed_step": "attach",
+  "error": "creating perf_uprobe PMU: token /opt/kaidoku/bin/spin:0xb6660: opening perf event: permission denied",
+  "hits": 0,
+  "target_pid_in_box": 12,
+  "ok": false
+ },
+ "delve_attach": {
+  "ok": true,
+  "exit": 0,
+  "state_after": "S",
+  "out_tail": ""
+ },
+ "gcore": {
+  "ok": true,
+  "exit": 0,
+  "dur_s": 0.202,
+  "state_after": "S",
+  "out_tail": ""
+ },
+ "dlv_core_open": {
+  "ok": true,
+  "out_tail": ""
+ },
+ "dlv_dump": {
+  "ok": true,
+  "dur_s": 0.341,
+  "state_after": "S",
+  "out_tail": ""
+ },
+ "alive_after_all": "S"
+}

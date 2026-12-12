@@ -1,0 +1,1 @@
+{"arch":"amd64","env":{"attach_path":"tracefs","btf_vmlinux":"yes","cap_eff":"000001fffedfffff","kernel":"6.18.44-fc-v1607","perf_event_paranoid":"2","seccomp":"0","tracefs_mounted":"true","unprivileged_bpf_disabled":"2","uprobe_pmu_type":"8","yama_ptrace_scope":"error: no such file or directory"},"hits":98,"kernel_tgid":8488,"target_pid_in_box":8488}

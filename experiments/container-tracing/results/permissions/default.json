@@ -1,0 +1,49 @@
+{
+ "profile": "default",
+ "flags": [],
+ "component_pid_in_box": 12,
+ "ebpf": {
+  "arch": "amd64",
+  "env": {
+   "btf_vmlinux": "yes",
+   "cap_eff": "00000000a80425fb",
+   "kernel": "6.18.44-fc-v1607",
+   "perf_event_paranoid": "2",
+   "remove_memlock": "failed to set memlock rlimit: operation not permitted",
+   "seccomp": "2",
+   "tracefs_mounted": "false",
+   "unprivileged_bpf_disabled": "2",
+   "uprobe_pmu_type": "8",
+   "yama_ptrace_scope": "error: no such file or directory"
+  },
+  "failed_step": "map_create",
+  "error": "creating map: map create: operation not permitted (MEMLOCK may be too low, consider rlimit.RemoveMemlock)",
+  "hits": 0,
+  "target_pid_in_box": 12,
+  "ok": false
+ },
+ "delve_attach": {
+  "ok": true,
+  "exit": 0,
+  "state_after": "S",
+  "out_tail": ""
+ },
+ "gcore": {
+  "ok": true,
+  "exit": 0,
+  "dur_s": 0.203,
+  "state_after": "S",
+  "out_tail": ""
+ },
+ "dlv_core_open": {
+  "ok": true,
+  "out_tail": ""
+ },
+ "dlv_dump": {
+  "ok": true,
+  "dur_s": 0.348,
+  "state_after": "S",
+  "out_tail": ""
+ },
+ "alive_after_all": "S"
+}

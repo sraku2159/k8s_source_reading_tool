@@ -1,0 +1,12 @@
+(dlv) Showing /go/pkg/mod/go.etcd.io/bbolt@v1.4.3/db.go:743 (PC: 0xd85176)
+   738:	// needed, you might want to set DB.InitialMmapSize to a large enough value
+   739:	// to avoid potential blocking of write transaction.
+   740:	//
+   741:	// IMPORTANT: You must close read-only transactions after you are finished or
+   742:	// else the database will not reclaim old pages.
+   743:	func (db *DB) Begin(writable bool) (t *Tx, err error) {
+   744:		if lg := db.Logger(); lg != discardLogger {
+   745:			lg.Debugf("Starting a new transaction [writable: %t]", writable)
+   746:			defer func() {
+   747:				if err != nil {
+   748:					lg.Errorf("Starting a new transaction [writable: %t] failed: %v", writable, err)

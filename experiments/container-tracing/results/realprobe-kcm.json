@@ -1,0 +1,26 @@
+{
+ "perf_uprobe_pmu": {
+  "failed_step": "attach",
+  "error": "creating perf_uprobe PMU: token /opt/kaidoku/bin/kube-controller-manager:0x24d6140: opening perf event: permission denied",
+  "hits": 0,
+  "kernel_tgid": null,
+  "pid_in_box": 12,
+  "trace_s": [
+   0.127,
+   0.12,
+   0.124
+  ]
+ },
+ "tracefs": {
+  "failed_step": null,
+  "error": null,
+  "hits": 19,
+  "kernel_tgid": 1482,
+  "pid_in_box": 12,
+  "trace_s": [
+   0.124,
+   0.138,
+   0.122
+  ]
+ }
+}

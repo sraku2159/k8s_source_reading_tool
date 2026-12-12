@@ -1,0 +1,12 @@
+(dlv) (dlv) Showing /usr/local/go/src/runtime/proc.go:445 (PC: 0x497f0e)
+   440:	//
+   441:	// Do not remove or change the type signature.
+   442:	// See go.dev/issue/67401.
+   443:	//
+   444:	//go:linkname gopark
+   445:	func gopark(unlockf func(*g, unsafe.Pointer) bool, lock unsafe.Pointer, reason waitReason, traceReason traceBlockReason, traceskip int) {
+   446:		if reason != waitReasonSleep {
+   447:			checkTimeouts() // timeouts may expire while two goroutines keep the scheduler busy
+   448:		}
+   449:		mp := acquirem()
+   450:		gp := mp.curg
