@@ -122,6 +122,10 @@ func TestDefinitionsAreValid(t *testing.T) {
 		{Name: "x", Kind: domain.KeyGoroutine},
 		{Name: "x", Kind: domain.KeyGoroutine, Edges: []builtin.Edge{{From: builtin.Endpoint{Probe: "a", Fields: []string{"k"}}, To: builtin.Endpoint{Probe: "b"}}}},
 		{Name: "x", Kind: domain.KeyGoroutine, Merge: &builtin.Merge{Add: []builtin.Endpoint{{Probe: "a", Fields: []string{"k"}}}}},
+		{Name: "x", Kind: domain.KeyGoroutine, Edges: []builtin.Edge{{From: builtin.Endpoint{Probe: "a", Fields: []string{"k"}}, To: builtin.Endpoint{Probe: "b", Fields: []string{"k"}}, Latest: true}}},
+		{Name: "x", Kind: domain.KeyGoroutine, Ordered: true, Edges: []builtin.Edge{{From: builtin.Endpoint{Probe: "a", Fields: []string{"k"}}, To: builtin.Endpoint{Probe: "b", Fields: []string{"k"}}, Latest: true, Next: true}}},
+		{Name: "x", Kind: domain.KeyGoroutine, Edges: []builtin.Edge{{From: builtin.Endpoint{Probe: "a", Fields: []string{"k"}}, To: builtin.Endpoint{Probe: "b", Fields: []string{"k"}}, Via: &builtin.Via{Field: "o", Match: "u"}}}},
+		{Name: "x", Kind: domain.KeyGoroutine, Edges: []builtin.Edge{{From: builtin.Endpoint{Probe: "a", Fields: []string{"k"}}, To: builtin.Endpoint{Probe: "b", Fields: []string{"k"}}, Via: &builtin.Via{Field: "o", Match: "u", Lookup: []builtin.Endpoint{{Probe: "c", Fields: []string{"k"}}}}}}},
 	} {
 		if _, err := builtin.New(bad); err == nil {
 			t.Errorf("New(%+v) accepted an invalid definition", bad)
@@ -391,6 +395,130 @@ func TestContract(t *testing.T) {
 				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 1, "key", "default/web"),
 				ev(kcm, builtin.ProbeKCMDeploymentSync, 2, 2, "key", "default/web"),
 				ev(kcm, builtin.ProbeKCMDeploymentSync, 2, 3, "key", "default/web"),
+			},
+			WantSelected: [][2]int{{0, 1}},
+		},
+		"workqueue-branch": {
+			Linked: []contract.EventPair{
+				{From: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 1, "key", "default/web"), To: ev(kcm, builtin.ProbeKCMWorkqueueInsert, 1, 2, "key", "default/web")},
+				{From: ev(kcm, builtin.ProbeKCMWorkqueueRequeue, 2, 1, "key", "default/web"), To: ev(kcm, builtin.ProbeKCMReplicaSetSync, 3, 2, "key", "default/web")},
+			},
+			Unlinked: []contract.EventPair{
+				{From: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 1, "key", "default/web"), To: ev(kcm, builtin.ProbeKCMWorkqueueInsert, 1, 2, "key", "default/db")},
+				{From: ev(kcm, builtin.ProbeKCMWorkqueuePush, 1, 2, "key", "default/web"), To: ev(kcm, builtin.ProbeKCMDeploymentSync, 3, 1, "key", "default/web")},
+				{From: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 1, "key", "default/web"), To: ev(kcm, builtin.ProbeKCMDeploymentSync, 3, 2, "key", "default/web")},
+			},
+			// まとめて Touch した追加は積み直しに結ばず、処理中で Touch しなかった追加は積み直しに結ぶ。分岐の行は同じ
+			// goroutine の次の行だけに結ぶ。
+			SelectEvents: []domain.Event{
+				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 1, "key", "default/web"),
+				ev(kcm, builtin.ProbeKCMWorkqueueMerged, 1, 2, "key", "default/web"),
+				ev(kcm, builtin.ProbeKCMWorkqueueTouch, 1, 3, "key", "default/web"),
+				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 2, 4, "key", "default/web"),
+				ev(kcm, builtin.ProbeKCMWorkqueueMerged, 2, 5, "key", "default/web"),
+				ev(kcm, builtin.ProbeKCMWorkqueueRequeue, 3, 6, "key", "default/web"),
+			},
+			WantSelected: [][2]int{{0, 1}, {1, 2}, {3, 4}, {4, 5}},
+		},
+		"kcm-handler-key": {
+			Linked: []contract.EventPair{
+				{From: ev(kcm, builtin.ProbeKCMDeploymentAddEvent, 1, 1, "namespace", "default", "name", "web"), To: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 2, "key", "default/web")},
+			},
+			Unlinked: []contract.EventPair{
+				{From: ev(kcm, builtin.ProbeKCMDeploymentAddEvent, 1, 1, "namespace", "default", "name", "web"), To: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 2, "key", "default/db")},
+				{From: ev(kcm, builtin.ProbeKCMDeploymentAddEvent, 1, 1, "namespace", "default", "name", "web"), To: ev(scheduler, builtin.ProbeKCMWorkqueueAdd, 1, 2, "key", "default/web")},
+			},
+			// 同じキーの Add でも、同じ goroutine の次のイベントでなければ結ばない。
+			// 別のコンポーネントの同じ goroutine の ID のイベントは、次のイベントに数えない。
+			SelectEvents: []domain.Event{
+				ev(kcm, builtin.ProbeKCMDeploymentAddEvent, 1, 1, "namespace", "default", "name", "web"),
+				ev(scheduler, builtin.ProbeSchedulerOne, 1, 2, "uid", "u"),
+				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 2, 3, "key", "default/web"),
+				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 4, "key", "default/web"),
+				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 5, "key", "default/web"),
+			},
+			WantSelected: [][2]int{{0, 3}},
+		},
+		"kcm-handler-goroutine": {
+			Linked: []contract.EventPair{
+				{From: ev(kcm, builtin.ProbeKCMDeploymentRSAddEvent, 1, 1, "ownerUID", "d1"), To: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 2, "key", "default/web")},
+			},
+			Unlinked: []contract.EventPair{
+				{From: ev(kcm, builtin.ProbeKCMDeploymentRSAddEvent, 1, 1, "ownerUID", "d1"), To: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 2, 2, "key", "default/web")},
+			},
+			// 持ち主のキーは、記録の中の持ち主のイベントから引く。持ち主のキーと違う Add には結ばない。
+			SelectEvents: []domain.Event{
+				ev(kcm, builtin.ProbeKCMDeploymentSyncGot, 5, 1, "uid", "d1", "namespace", "default", "name", "web"),
+				ev(kcm, builtin.ProbeKCMDeploymentRSAddEvent, 1, 2, "ownerUID", "d1"),
+				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 3, "key", "default/web"),
+				ev(kcm, builtin.ProbeKCMDeploymentRSAddEvent, 1, 4, "ownerUID", "d1"),
+				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 5, "key", "default/db"),
+				// 持ち主のイベントは同じコンポーネントのものだけを使う。
+				ev(scheduler, builtin.ProbeKCMDeploymentSyncGot, 5, 6, "uid", "d2", "namespace", "default", "name", "db"),
+				ev(kcm, builtin.ProbeKCMDeploymentRSAddEvent, 1, 7, "ownerUID", "d2"),
+				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 8, "key", "default/db"),
+			},
+			WantSelected: [][2]int{{1, 2}},
+		},
+		"kcm-sync-object": {
+			Linked: []contract.EventPair{
+				{From: ev(kcm, builtin.ProbeKCMReplicaSetSync, 1, 1, "key", "default/web-abc"), To: ev(kcm, builtin.ProbeKCMReplicaSetSyncGot, 1, 2, "namespace", "default", "name", "web-abc")},
+			},
+			Unlinked: []contract.EventPair{
+				{From: ev(kcm, builtin.ProbeKCMReplicaSetSync, 1, 1, "key", "default/web-abc"), To: ev(kcm, builtin.ProbeKCMDeploymentSyncGot, 1, 2, "namespace", "default", "name", "web-abc")},
+			},
+			// キャッシュになかった sync（行を通らない）は、同じ goroutine の後の sync の行に結ばない。
+			SelectEvents: []domain.Event{
+				ev(kcm, builtin.ProbeKCMDeploymentSync, 1, 1, "key", "default/web"),
+				ev(kcm, builtin.ProbeKCMDeploymentSync, 1, 2, "key", "default/web"),
+				ev(kcm, builtin.ProbeKCMDeploymentSyncGot, 1, 3, "namespace", "default", "name", "web"),
+			},
+			WantSelected: [][2]int{{1, 2}},
+		},
+		"kcm-owner-uid": {
+			Linked: []contract.EventPair{
+				{From: ev(kcm, builtin.ProbeKCMReplicaSetSyncGot, 1, 1, "uid", "r1"), To: ev(kcm, builtin.ProbeKCMWroteAt, 2, 2, "ownerUID", "r1", "resource", "pods")},
+			},
+			Unlinked: []contract.EventPair{
+				{From: ev(kcm, builtin.ProbeKCMReplicaSetSyncGot, 1, 1, "uid", "r1"), To: ev(kcm, builtin.ProbeKCMWroteAt, 2, 2, "ownerUID", "r1", "resource", "replicasets")},
+				{From: ev(kcm, builtin.ProbeKCMDeploymentSyncGot, 1, 2, "uid", "d1"), To: ev(kcm, builtin.ProbeKCMReplicaSetCreated, 1, 1, "ownerUID", "d1")},
+			},
+			// 作成は、その前で最も近い同じオブジェクトの sync に結ぶ。1回の sync の作成がいくつあってもすべて結ぶ。
+			SelectEvents: []domain.Event{
+				ev(kcm, builtin.ProbeKCMReplicaSetSyncGot, 1, 1, "uid", "r1"),
+				ev(kcm, builtin.ProbeKCMCreatePods, 2, 2, "ownerUID", "r1"),
+				ev(kcm, builtin.ProbeKCMCreatePods, 3, 3, "ownerUID", "r1"),
+				ev(kcm, builtin.ProbeKCMReplicaSetSyncGot, 1, 4, "uid", "r1"),
+				ev(kcm, builtin.ProbeKCMCreatePods, 2, 5, "ownerUID", "r1"),
+			},
+			WantSelected: [][2]int{{0, 1}, {0, 2}, {3, 4}},
+		},
+		"kcm-created-object": {
+			Linked: []contract.EventPair{
+				// 作成の応答の行より先に、handler が通知を受け取ることがある。
+				{From: ev(kcm, builtin.ProbeKCMReplicaSetCreated, 1, 2, "uid", "r1", "resourceVersion", "101"), To: ev(kcm, builtin.ProbeKCMReplicaSetAddEvent, 2, 1, "uid", "r1", "resourceVersion", "101")},
+			},
+			Unlinked: []contract.EventPair{
+				{From: ev(kcm, builtin.ProbeKCMReplicaSetCreated, 1, 1, "uid", "r1", "resourceVersion", "101"), To: ev(kcm, builtin.ProbeKCMReplicaSetAddEvent, 2, 2, "uid", "r1", "resourceVersion", "102")},
+			},
+			SelectEvents: []domain.Event{
+				ev(kcm, builtin.ProbeKCMReplicaSetCreated, 1, 1, "uid", "r1", "resourceVersion", "101"),
+				ev(kcm, builtin.ProbeKCMDeploymentRSAddEvent, 2, 2, "uid", "r1", "resourceVersion", "101"),
+				ev(kcm, builtin.ProbeKCMReplicaSetAddEvent, 3, 3, "uid", "r1", "resourceVersion", "101"),
+			},
+			WantSelected: [][2]int{{0, 1}, {0, 2}},
+		},
+		"kcm-pod-written": {
+			Linked: []contract.EventPair{
+				{From: ev(kcm, builtin.ProbeKCMWroteAt, 1, 1, "ownerUID", "r1", "resource", "pods", "resourceVersion", "103"), To: ev(kcm, builtin.ProbeKCMReplicaSetPodAddEvent, 2, 2, "ownerUID", "r1", "resourceVersion", "103")},
+			},
+			Unlinked: []contract.EventPair{
+				{From: ev(kcm, builtin.ProbeKCMWroteAt, 1, 1, "ownerUID", "r1", "resource", "pods", "resourceVersion", "103"), To: ev(kcm, builtin.ProbeKCMReplicaSetPodAddEvent, 2, 2, "ownerUID", "r2", "resourceVersion", "103")},
+				{From: ev(kcm, builtin.ProbeKCMWroteAt, 1, 1, "ownerUID", "r1", "resource", "replicasets", "resourceVersion", "103"), To: ev(kcm, builtin.ProbeKCMReplicaSetPodAddEvent, 2, 2, "ownerUID", "r1", "resourceVersion", "103")},
+			},
+			SelectEvents: []domain.Event{
+				ev(kcm, builtin.ProbeKCMWroteAt, 1, 1, "ownerUID", "r1", "resource", "pods", "resourceVersion", "103"),
+				ev(kcm, builtin.ProbeKCMReplicaSetPodAddEvent, 2, 2, "ownerUID", "r1", "resourceVersion", "103"),
 			},
 			WantSelected: [][2]int{{0, 1}},
 		},
