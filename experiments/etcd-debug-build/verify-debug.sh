@@ -20,6 +20,8 @@ tag="$variant${subst:+-$subst}${TAG_SUFFIX:-}"
 mode="${MODE:-txn}"
 out="$PWD/results/${mode/txn/debug}-$ETCD_VERSION-$tag.txt"
 work=$(mktemp -d)
+chmod 700 "$work"
+dlvsock="$work/dlv.sock"
 port=$((20000 + RANDOM % 10000))
 cport=$((port + 1))
 pport=$((port + 2))
@@ -113,7 +115,10 @@ EOF
 
 mkdir -p "$work/data"
 chmod 700 "$work/data"
-"$DLV" exec "$bin" --headless --listen="127.0.0.1:$port" --api-version=2 --accept-multiclient -- \
+# Delve は認証なしで待ち受けるので、TCP ではなく Unix ドメインソケットにする。ソケットは mktemp -d が作った
+# 権限 700 の作業ディレクトリに置き、ほかのユーザーがつなげないようにする（docs/decisions/0005）。
+# --accept-multiclient は、最後の exit -c で etcd を動かしてから切断するのに要る。
+"$DLV" exec "$bin" --headless --listen="unix:$dlvsock" --api-version=2 --accept-multiclient -- \
   --data-dir "$work/data" \
   --listen-client-urls "http://127.0.0.1:$cport" --advertise-client-urls "http://127.0.0.1:$cport" \
   --listen-peer-urls "http://127.0.0.1:$pport" --initial-advertise-peer-urls "http://127.0.0.1:$pport" \
@@ -131,7 +136,7 @@ sleep 3
 clientpid=$!
 
 echo "# $("$DLV" version | head -2 | tr '\n' ' ') / $bin / substitute-path=${subst:-なし}" >"$work/session.txt"
-printf 'n\n' | timeout 90 "$DLV" connect "127.0.0.1:$port" --init "$work/cmds.txt" >>"$work/session.txt" 2>&1
+printf 'n\n' | timeout 90 "$DLV" connect "unix:$dlvsock" --init "$work/cmds.txt" >>"$work/session.txt" 2>&1
 echo "dlv rc=$?" >>"$work/session.txt"
 # ブレークポイントを外して続きを実行したあと、止まっていた etcdctl txn が応答を受け取るか（クライアントの終わりを待つ）
 wait "$clientpid"
