@@ -1,0 +1,242 @@
+//go:build linux
+
+package uprobe_test
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cilium/ebpf"
+	"golang.org/x/sys/unix"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/testtarget"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe"
+)
+
+func TestMain(m *testing.M) { testtarget.Main(m) }
+
+// load は eBPF のプログラムを読み込む。権限がない（root でも CAP_BPF でもない）ときはテストを飛ばす。
+// 検証器が断ったときなど、ほかの誤りでは失敗にする。
+func load(t *testing.T) *uprobe.Objects {
+	t.Helper()
+	o, err := uprobe.Load()
+	var verr *ebpf.VerifierError
+	if errors.As(err, &verr) {
+		t.Fatalf("the verifier rejected the program: %+v", verr)
+	}
+	if errors.Is(err, unix.EPERM) || errors.Is(err, unix.EACCES) {
+		t.Skipf("eBPF needs root or CAP_BPF and CAP_PERFMON: %v", err)
+	}
+	if err != nil {
+		t.Fatalf("%+v", err)
+	}
+	t.Cleanup(func() { o.Close() })
+	return o
+}
+
+type probe struct {
+	addr    uint64
+	flags   uint32
+	vars    []binfo.Var
+	cond    string
+	extract []string
+	match   bool
+	want    []string
+}
+
+func TestRecordsMatchExpressions(t *testing.T) {
+	line := testtarget.MarkerLine(t)
+	for _, b := range testtarget.Builds() {
+		for _, how := range []uprobe.Method{uprobe.PMU, uprobe.Tracefs} {
+			name := b.String() + "/pmu"
+			if how == uprobe.Tracefs {
+				name = b.String() + "/tracefs"
+			}
+			t.Run(name, func(t *testing.T) { run(t, b, how, line) })
+		}
+	}
+}
+
+func run(t *testing.T, b testtarget.Build, how uprobe.Method, line int) {
+	o := load(t)
+	path := testtarget.Binary(t, b)
+	bin, err := binfo.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bin.Close()
+	fs, err := bin.Funcs("main.handle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := fs[0]
+	entry, err := bin.Vars(f, f.Entry, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probes := []probe{{
+		addr: f.Entry, flags: uprobe.FlagReturnAddress, vars: entry,
+		extract: []string{"r.Name", "r.Meta.Owner.Name", "string(r.Items[r.Index].Key)", "r.Body.(*main.owner).Name", "r.Delta", "runtime.curg.goid"},
+		match:   true, want: []string{"a", "owner-a", "k-a", "a", "-2", "1"},
+	}, {
+		addr: f.Entry, flags: uprobe.FlagReturnAddress, vars: entry, cond: "r.Err != nil",
+	}}
+	if !b.Optimized {
+		var file string
+		for _, s := range bin.SourceFiles("main.go") {
+			if strings.HasSuffix(s, "testdata/target/main.go") {
+				file = s
+			}
+		}
+		addr, err := bin.LineAddr(f, file, line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		vs, err := bin.Vars(f, addr, line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		probes = append(probes, probe{addr: addr, vars: vs, extract: []string{"doubled"}, match: true, want: []string{"6"}})
+	}
+	rets, err := bin.Rets(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range rets {
+		vs, err := bin.Vars(f, a, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "13"
+		if b.Optimized {
+			want = ""
+		}
+		probes = append(probes, probe{addr: a, flags: uprobe.FlagReturnAddress, vars: vs, extract: []string{"total"}, match: true, want: []string{want}})
+	}
+
+	cmd := exec.Command(path)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill() //nolint:errcheck
+	progs := make([]*expr.Program, len(probes))
+	dup := map[uint64]int{}
+	for i, p := range probes {
+		if progs[i], err = expr.Compile(bin, p.vars, p.cond, p.extract); err != nil {
+			t.Fatal(err)
+		}
+		if err := o.Set(p.addr, dup[p.addr], uint32(i), p.flags, progs[i]); err != nil {
+			t.Fatal(err)
+		}
+		if dup[p.addr]++; dup[p.addr] > 1 {
+			continue
+		}
+		off, err := bin.FileOffset(p.addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l, err := o.Attach(path, off, cmd.Process.Pid, how)
+		if err != nil {
+			t.Fatalf("Attach(%#x): %v", p.addr, err)
+		}
+		defer l.Close()
+	}
+	stdin.Write([]byte("a\n")) //nolint:errcheck
+	stdin.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+
+	seen := map[int]bool{}
+	o.SetDeadline(time.Now().Add(2 * time.Second))
+	for {
+		r, err := o.Read()
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := int(r.Probe)
+		if i >= len(probes) || r.IP != probes[i].addr || int(r.PID) != cmd.Process.Pid {
+			t.Fatalf("record %+v does not match a probe", r)
+		}
+		seen[i] = true
+		p := probes[i]
+		match, got := progs[i].Eval(r.Frame, 0)
+		if match != p.match || (match && strings.Join(got, "|") != strings.Join(p.want, "|")) {
+			t.Errorf("probe %d at %#x: Eval = %v %q, want %v %q", i, p.addr, match, got, p.match, p.want)
+		}
+		if len(r.Stack) == 0 || r.Stack[0] != p.addr {
+			t.Errorf("probe %d: stack %#x does not start at %#x", i, r.Stack, p.addr)
+		}
+		if p.flags&uprobe.FlagReturnAddress != 0 {
+			if fr, ok := bin.PCToFrame(r.RetAddr - 1); !ok || fr.Function != "main.main" {
+				t.Errorf("probe %d: return address %#x is in %+v, want main.main", i, r.RetAddr, fr)
+			}
+		}
+	}
+	for i, p := range probes[:len(probes)-len(rets)] {
+		if !seen[i] {
+			t.Errorf("no record for probe %d at %#x", i, p.addr)
+		}
+	}
+	returned := false
+	for i := len(probes) - len(rets); i < len(probes); i++ {
+		returned = returned || seen[i]
+	}
+	if !returned {
+		t.Error("no record at a return of main.handle")
+	}
+	if n, err := o.Lost(); err != nil || n != 0 {
+		t.Errorf("Lost = %d, %v", n, err)
+	}
+}
+
+func TestCleanTracefs(t *testing.T) {
+	const events = "/sys/kernel/tracing/uprobe_events"
+	f, err := os.OpenFile(events, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Skipf("tracefs is not writable here: %v", err)
+	}
+	defer f.Close()
+	path := testtarget.Binary(t, testtarget.Build{})
+	bin, err := binfo.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bin.Close()
+	fs, err := bin.Funcs("main.handle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	off, err := bin.FileOffset(fs[0].Entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// もういないプロセス（PID の上限に近い番号）が残した uprobe を作る。
+	if _, err := fmt.Fprintf(f, "p:kaidoku_4194303/p1 %s:0x%x\n", path, off); err != nil {
+		t.Skipf("cannot add a uprobe in tracefs: %v", err)
+	}
+	if err := uprobe.CleanTracefs(); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "kaidoku_4194303") {
+		t.Errorf("CleanTracefs left %q", b)
+	}
+}

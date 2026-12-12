@@ -13,6 +13,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/testtarget"
 )
 
 // ptraceOExitKill は PTRACE_O_EXITKILL（syscall パッケージにない）。
@@ -120,8 +121,8 @@ type probe struct {
 }
 
 func TestEvalOnLiveProcess(t *testing.T) {
-	line := markerLine(t)
-	for _, b := range builds() {
+	line := testtarget.MarkerLine(t)
+	for _, b := range testtarget.Builds() {
 		t.Run(b.String(), func(t *testing.T) {
 			bin := open(t, b)
 			f := handle(t, bin)
@@ -142,7 +143,7 @@ func TestEvalOnLiveProcess(t *testing.T) {
 			}, probe{
 				addr: f.Entry, vars: entryVars(t, bin, f), cond: "r.Err != nil || r.Replicas < 3",
 			})
-			if !b.optimized { // 最適化したビルドでは、行の位置とローカル変数が残るとは限らない
+			if !b.Optimized { // 最適化したビルドでは、行の位置とローカル変数が残るとは限らない
 				var file string
 				for _, s := range bin.SourceFiles("main.go") {
 					if strings.HasSuffix(s, "testdata/target/main.go") {
@@ -182,7 +183,7 @@ func TestEvalOnLiveProcess(t *testing.T) {
 				}
 				// 最適化したビルドでは、戻る番地で名前のある戻り値に場所がない（読めない値になる）。
 				want := "13"
-				if b.optimized {
+				if b.Optimized {
 					want = ""
 				}
 				probes = append(probes, probe{addr: a, vars: vs, extract: []string{"total"}, match: true, want: []string{want}})
@@ -201,7 +202,7 @@ func TestEvalOnLiveProcess(t *testing.T) {
 				progs[p.addr] = append(progs[p.addr], prog)
 			}
 			hits := map[uint64]bool{}
-			stopAt(t, targetBinary(t, b), "a\n", addrs, func(addr uint64, regs []uint64, mem expr.Memory) {
+			stopAt(t, testtarget.Binary(t, b), "a\n", addrs, func(addr uint64, regs []uint64, mem expr.Memory) {
 				hits[addr] = true
 				for i, p := range probes {
 					if p.addr != addr {

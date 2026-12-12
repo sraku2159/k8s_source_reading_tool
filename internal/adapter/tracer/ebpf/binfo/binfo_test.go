@@ -1,85 +1,19 @@
 package binfo_test
 
 import (
-	"bufio"
 	"errors"
-	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/testtarget"
 )
 
-// 対象は testdata/target を、テストを動かしている Go（と KAIDOKU_BINFO_GO_VERSIONS に挙げた版）でビルドする。
-// 例: KAIDOKU_BINFO_GO_VERSIONS=go1.24.13,go1.26.2 go test ./internal/adapter/tracer/ebpf/binfo/
-// （Go の版の自動取得を使うので、初回はネットワークが要る）。
+func TestMain(m *testing.M) { testtarget.Main(m) }
 
-type build struct {
-	toolchain string // 空ならテストを動かしている Go
-	optimized bool
-}
-
-var (
-	buildMu  sync.Mutex
-	built    = map[build]string{}
-	buildDir string
-)
-
-func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "kaidoku-binfo-")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	buildDir = dir
-	code := m.Run()
-	os.RemoveAll(dir)
-	os.Exit(code)
-}
-
-// targetBinary は testdata/target をビルドしたバイナリを返す。同じ組み合わせは1回だけビルドする。
-func targetBinary(t *testing.T, b build) string {
+func open(t *testing.T, b testtarget.Build) *binfo.Binary {
 	t.Helper()
-	buildMu.Lock()
-	defer buildMu.Unlock()
-	if p, ok := built[b]; ok {
-		return p
-	}
-	out := filepath.Join(buildDir, fmt.Sprintf("target-%s-%v", b.toolchain, b.optimized))
-	args := []string{"build", "-o", out}
-	if !b.optimized {
-		args = append(args, "-gcflags=all=-N -l")
-	}
-	cmd := exec.Command("go", append(args, ".")...)
-	cmd.Dir = "testdata/target"
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "CGO_ENABLED=0")
-	if b.toolchain != "" {
-		cmd.Env = append(cmd.Env, "GOTOOLCHAIN="+b.toolchain)
-	}
-	if o, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build target (%+v): %v\n%s", b, err, o)
-	}
-	built[b] = out
-	return out
-}
-
-func toolchains() []string {
-	out := []string{""}
-	for _, v := range strings.Split(os.Getenv("KAIDOKU_BINFO_GO_VERSIONS"), ",") {
-		if v = strings.TrimSpace(v); v != "" {
-			out = append(out, v)
-		}
-	}
-	return out
-}
-
-func open(t *testing.T, b build) *binfo.Binary {
-	t.Helper()
-	bin, err := binfo.Open(targetBinary(t, b))
+	bin, err := binfo.Open(testtarget.Binary(t, b))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,24 +33,6 @@ func one(t *testing.T, bin *binfo.Binary, name string) *binfo.Func {
 	return fs[0]
 }
 
-// markerLine は testdata/target/main.go の「probe:line」の行。
-func markerLine(t *testing.T) int {
-	t.Helper()
-	f, err := os.Open("testdata/target/main.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for n := 1; sc.Scan(); n++ {
-		if strings.Contains(sc.Text(), "// probe:line") {
-			return n
-		}
-	}
-	t.Fatal("no probe:line marker")
-	return 0
-}
-
 func varsByName(vs []binfo.Var) map[string]binfo.Var {
 	m := map[string]binfo.Var{}
 	for _, v := range vs {
@@ -126,9 +42,9 @@ func varsByName(vs []binfo.Var) map[string]binfo.Var {
 }
 
 func TestFunctionsAndReturns(t *testing.T) {
-	for _, tc := range toolchains() {
+	for _, tc := range testtarget.Toolchains() {
 		t.Run("go="+tc, func(t *testing.T) {
-			bin := open(t, build{toolchain: tc})
+			bin := open(t, testtarget.Build{Toolchain: tc})
 			if bin.Arch != binfo.AMD64 && bin.Arch != binfo.ARM64 {
 				t.Fatalf("Arch = %q", bin.Arch)
 			}
@@ -161,7 +77,7 @@ func TestFunctionsAndReturns(t *testing.T) {
 }
 
 func TestGenericFunction(t *testing.T) {
-	bin := open(t, build{})
+	bin := open(t, testtarget.Build{})
 	for _, name := range []string{"main.(*queue[...]).add", "main.(*queue[string]).add", "main.(*queue[go.shape.string]).add"} {
 		f := one(t, bin, name)
 		if !strings.HasPrefix(f.Name, "main.(*queue[") {
@@ -178,13 +94,13 @@ func TestGenericFunction(t *testing.T) {
 }
 
 func TestInlinedSites(t *testing.T) {
-	nl := open(t, build{})
+	nl := open(t, testtarget.Build{})
 	if sites := nl.InlinedSites("main.label"); len(sites) != 0 {
 		t.Errorf("-N -l build: InlinedSites(main.label) = %#x, want none", sites)
 	}
 	one(t, nl, "main.label")
 
-	opt := open(t, build{optimized: true})
+	opt := open(t, testtarget.Build{Optimized: true})
 	sites := opt.InlinedSites("main.label")
 	if len(sites) == 0 {
 		t.Fatal("optimized build: main.label must be inlined somewhere")
@@ -205,10 +121,10 @@ func TestInlinedSites(t *testing.T) {
 }
 
 func TestLineAndVariables(t *testing.T) {
-	line := markerLine(t)
-	for _, tc := range toolchains() {
+	line := testtarget.MarkerLine(t)
+	for _, tc := range testtarget.Toolchains() {
 		t.Run("go="+tc, func(t *testing.T) {
-			bin := open(t, build{toolchain: tc})
+			bin := open(t, testtarget.Build{Toolchain: tc})
 			f := one(t, bin, "main.handle")
 			files := bin.SourceFiles("main.go")
 			var file string
@@ -282,9 +198,9 @@ func mustVars(t *testing.T, bin *binfo.Binary, f *binfo.Func, pc uint64, line in
 }
 
 func TestTypes(t *testing.T) {
-	for _, tc := range toolchains() {
+	for _, tc := range testtarget.Toolchains() {
 		t.Run("go="+tc, func(t *testing.T) {
-			bin := open(t, build{toolchain: tc})
+			bin := open(t, testtarget.Build{Toolchain: tc})
 			addr, typ, err := bin.RuntimeType("*main.owner")
 			if err != nil {
 				t.Fatal(err)
