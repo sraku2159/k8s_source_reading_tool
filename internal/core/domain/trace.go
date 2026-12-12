@@ -28,6 +28,13 @@ type EventGroup struct {
 	Key     CorrelationKey
 }
 
+// EventLink は、イベントどうしの関連付け。From と To は CorrelationRule.Select に渡したイベントの添字。
+// Basis は CorrelationRule.Link が返した根拠。
+type EventLink struct {
+	From, To int
+	Basis    []CorrelationKey
+}
+
 // TraceID はトレースの ID。
 type TraceID string
 

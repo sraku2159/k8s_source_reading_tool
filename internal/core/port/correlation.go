@@ -27,10 +27,12 @@ type CorrelationRule interface {
 	Link(from, to domain.Event) (basis []domain.CorrelationKey, ok bool)
 	// Merges は、1回の処理にまとまったイベントの組を返す。各組は2つ以上のイベントを含み、組どうしは重ならない。
 	Merges(events []domain.Event) []domain.EventGroup
-	// Ordered は、このルールの関連付けが同じプロセスの中の処理の前後を表すかを返す。true のルールは、to の時刻が
-	// from の時刻より前の組を結ばない。トレースを記録するユースケースは、true のルールの関連付けのうち from と to が
-	// 同じコンポーネントのものを、from と to の観測する箇所の組ごとに、from より後で最も近い to の1件だけに絞る
-	// （workqueue の追加は直後の sync の1回に結び、後の sync には結ばない）。false のルールの関連付けは、
-	// すべて残す（etcd の watch の通知のように、1つの書き込みが複数の受信を起こす）。
-	Ordered() bool
+	// Select は、Link で結べた候補（links）から、残す関連付けを選ぶ。記録全体を見て決める規則（同じプロセスの中で
+	// 直後の処理だけに結ぶ、同じ goroutine の次のイベントだけに結ぶ、ほかの観測がないときだけ結ぶ、など）はここで表す。
+	//   - events は観測した順に並んだ、ルールに渡すイベント（Merges と同じ。捨てたイベントの知らせを除く）。
+	//   - links は、events のうち Keys が共通するイベントの組を Link で判定し、結べたものすべて。From、To は events の
+	//     添字で、From、To の順に並ぶ。
+	//   - 返すのは links の部分集合。要素の From、To、Basis を変えない。すべて残すなら links をそのまま返す。
+	//     同じプロセスの中の前後を表すルールは domain.NearestInComponent で絞れる。
+	Select(events []domain.Event, links []domain.EventLink) []domain.EventLink
 }

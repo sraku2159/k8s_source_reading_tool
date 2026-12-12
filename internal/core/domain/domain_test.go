@@ -487,3 +487,34 @@ func TestProbePoint(t *testing.T) {
 		})
 	}
 }
+
+func TestNearestInComponent(t *testing.T) {
+	at := func(sec int64, c domain.ComponentName, p domain.ProbeID) domain.Event {
+		return domain.Event{Component: c, Probe: p, Time: time.Unix(sec, 0)}
+	}
+	events := []domain.Event{
+		at(1, "kcm", "add"),     // 0
+		at(3, "kcm", "sync"),    // 1
+		at(2, "kcm", "sync"),    // 2: 並びでは後でも、時刻が近い
+		at(2, "kcm", "other"),   // 3: 別の観測する箇所は別に絞る
+		at(5, "apiserver", "r"), // 4
+		at(6, "apiserver", "r"), // 5
+	}
+	basis := []domain.CorrelationKey{{Kind: "k", Value: "v"}}
+	links := []domain.EventLink{
+		{From: 0, To: 1, Basis: basis},
+		{From: 0, To: 2, Basis: basis},
+		{From: 0, To: 3, Basis: basis},
+		{From: 0, To: 4, Basis: basis}, // コンポーネントをまたぐものはすべて残す
+		{From: 0, To: 5, Basis: basis},
+		{From: 0, To: 9, Basis: basis}, // 範囲の外は捨てる
+	}
+	var got [][2]int
+	for _, l := range domain.NearestInComponent(events, links) {
+		got = append(got, [2]int{l.From, l.To})
+	}
+	want := [][2]int{{0, 2}, {0, 3}, {0, 4}, {0, 5}}
+	if !slices.Equal(got, want) {
+		t.Errorf("NearestInComponent = %v, want %v", got, want)
+	}
+}
