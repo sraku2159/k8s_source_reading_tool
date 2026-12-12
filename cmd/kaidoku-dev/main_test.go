@@ -18,7 +18,7 @@ import (
 	correlationbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetes"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/github"
+	gitlineinfo "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/git"
 	probebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/builtin"
 	sourcebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -276,17 +276,21 @@ func TestProbeCatalogRegistry(t *testing.T) {
 	}
 }
 
-// 周辺情報の取得元は、偽の実装と GitHub が登録され、指定がなければ GitHub を選ぶ（作るだけでは通信しない）。
+// 周辺情報の取得元は、偽の実装と git が登録され、指定がなければ git を選ぶ（作るだけでは git も通信も動かさない）。
+// トークンがあってもなくても作れる。
 func TestLineInfoSourceRegistry(t *testing.T) {
-	if got := lineInfoSources.Names(); !slices.Equal(got, []string{Fake, github.Name}) {
-		t.Errorf("lineInfoSources = %v, want [fake github]", got)
+	if got := lineInfoSources.Names(); !slices.Equal(got, []string{Fake, gitlineinfo.Name}) {
+		t.Errorf("lineInfoSources = %v, want [fake git]", got)
 	}
-	s, err := lineInfoSources.Select(Env{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := s.(*github.Source); !ok {
-		t.Errorf("default line info source is %T, want *github.Source", s)
+	for _, token := range []string{"", "ghp_kaidokuTestTokenDoNotLeak"} {
+		t.Setenv(GitHubTokenEnv, token)
+		s, err := lineInfoSources.Select(Env{WorkDir: t.TempDir()}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := s.(*gitlineinfo.Source); !ok {
+			t.Errorf("default line info source is %T, want *git.Source", s)
+		}
 	}
 	if _, err := lineInfoSources.Select(Env{}, map[string]string{"lineinfosource": Fake}); err != nil {
 		t.Errorf("-use lineinfosource=fake: %v", err)

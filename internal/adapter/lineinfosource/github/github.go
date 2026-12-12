@@ -5,6 +5,8 @@
 //     REST の API には blame がない。blame は最後の変更だけを返すので、行の変更の履歴は1件（最後に変更した PR）になる。
 //   - PR は、そのコミットの associatedPullRequests のうち、同じリポジトリにマージされたもの
 //     （https://docs.github.com/en/graphql/reference/objects#commit）。
+//   - 行の変更の履歴（さかのぼった PR）は git から読む実装（lineinfosource/git）が返す。この型の PullRequests は、
+//     その実装が、履歴の PR の本文に書かれた KEP を添えるのに使う。
 //   - KEP は、PR の本文（HTML のコメントを除く）にある kubernetes/enhancements の issue、kep.k8s.io、keps/ の下の
 //     ディレクトリへのリンクから番号を取る。KEP の番号は、KEP を追う enhancements の issue の番号と同じ
 //     （https://github.com/kubernetes/enhancements/blob/master/keps/README.md）。題名はその issue から引く。
@@ -43,6 +45,8 @@ const (
 	maxResponseBytes = 32 << 20
 	// maxPullRequests は、1つのコミットについて引く PR の数。
 	maxPullRequests = 5
+	// MaxPullRequests は、PullRequests が1回に引く PR の数の上限。1回の問い合わせに収める。
+	MaxPullRequests = 30
 	// maxKEPs は、1つの行について題名を引く KEP の数の上限。本文に並ぶリンクが多すぎるときに問い合わせを抑える。
 	maxKEPs = 20
 	// maxKEPNumber は、KEP の番号として受け取る上限。GraphQL の Int（32 ビット）に収め、長い数字の並びを番号と取り違えない。
@@ -122,10 +126,74 @@ func (s *Source) ForLine(ctx context.Context, src domain.ResolvedSource, path st
 	if err != nil {
 		return domain.LineInfo{}, err
 	}
+	prs, err := s.mergedPullRequests(ctx, owner, repo, r.Commit.AssociatedPullRequests.Nodes)
+	if err != nil {
+		return domain.LineInfo{}, err
+	}
+	return domain.LineInfo{PullRequests: prs}, nil
+}
+
+// PullRequests は、owner/repo（remote は GitHub のリポジトリの URL）の PR を番号で引き、マージ済みのものを、
+// 本文に書かれた KEP を添えて番号から引ける表で返す。存在しない番号とマージされていない PR は表に入れない。
+// 行の変更の履歴を git から読む実装（lineinfosource/git）が、PR の本文の KEP を添えるのに使う。
+// numbers は先頭の MaxPullRequests 件だけを引く。
+func (s *Source) PullRequests(ctx context.Context, remote string, numbers []int) (map[int]domain.PullRequest, error) {
+	owner, repo, err := parseRepo(remote)
+	if err != nil {
+		return nil, err
+	}
+	if s.token == "" {
+		return nil, ErrNoToken
+	}
+	var uniq []int
+	for _, n := range numbers {
+		if n > 0 && n < maxKEPNumber && !slices.Contains(uniq, n) {
+			uniq = append(uniq, n)
+		}
+	}
+	if len(uniq) > MaxPullRequests {
+		uniq = uniq[:MaxPullRequests]
+	}
+	out := map[int]domain.PullRequest{}
+	if len(uniq) == 0 {
+		return out, nil
+	}
+	var b strings.Builder
+	b.WriteString(`query($owner: String!, $repo: String!) { repository(owner: $owner, name: $repo) {`)
+	for _, n := range uniq {
+		fmt.Fprintf(&b, " p%d: pullRequest(number: %d) { number title url state mergedAt body }", n, n)
+	}
+	b.WriteString(" } }")
+	var data struct {
+		Repository map[string]*prNode
+	}
+	// 番号の PR がなければ（issue の番号など）、その別名だけが null になり、NOT_FOUND のエラーが付く。
+	if err := s.query(ctx, b.String(), map[string]any{"owner": owner, "repo": repo}, &data, true); err != nil {
+		return nil, err
+	}
+	var nodes []prNode
+	for _, n := range uniq {
+		if v := data.Repository["p"+strconv.Itoa(n)]; v != nil && v.Number == n {
+			nodes = append(nodes, *v)
+		}
+	}
+	prs, err := s.mergedPullRequests(ctx, owner, repo, nodes)
+	if err != nil {
+		return nil, err
+	}
+	for _, pr := range prs {
+		out[pr.Number] = pr
+	}
+	return out, nil
+}
+
+// mergedPullRequests は、GraphQL の PR のうち owner/repo にマージされたものを、本文に書かれた KEP（題名付き）を
+// 添えて、並びを保って返す。
+func (s *Source) mergedPullRequests(ctx context.Context, owner, repo string, nodes []prNode) ([]domain.PullRequest, error) {
 	prefix := strings.ToLower(fmt.Sprintf("https://github.com/%s/%s/pull/", owner, repo))
 	var prs []domain.PullRequest
 	var kepNumbers []int
-	for _, n := range r.Commit.AssociatedPullRequests.Nodes {
+	for _, n := range nodes {
 		if n.State != "MERGED" || n.MergedAt == nil || n.Number <= 0 || !strings.HasPrefix(strings.ToLower(n.URL), prefix) {
 			continue
 		}
@@ -141,7 +209,7 @@ func (s *Source) ForLine(ctx context.Context, src domain.ResolvedSource, path st
 	if len(kepNumbers) > 0 {
 		titles, err := s.kepTitles(ctx, kepNumbers)
 		if err != nil {
-			return domain.LineInfo{}, err
+			return nil, err
 		}
 		for i := range prs {
 			for j := range prs[i].KEPs {
@@ -149,7 +217,7 @@ func (s *Source) ForLine(ctx context.Context, src domain.ResolvedSource, path st
 			}
 		}
 	}
-	return domain.LineInfo{PullRequests: prs}, nil
+	return prs, nil
 }
 
 // parseRepo は、リモートの URL から GitHub のオーナーとリポジトリを取る。
@@ -189,20 +257,23 @@ const blameQuery = `query($owner: String!, $repo: String!, $commit: String!, $pa
   }
 }`
 
+// prNode は GraphQL の PullRequest のうち読む部分。
+type prNode struct {
+	Number   int
+	Title    string
+	URL      string
+	State    string
+	MergedAt *time.Time
+	Body     string
+}
+
 type blameRange struct {
 	StartingLine int
 	EndingLine   int
 	Commit       struct {
 		OID                    string
 		AssociatedPullRequests struct {
-			Nodes []struct {
-				Number   int
-				Title    string
-				URL      string
-				State    string
-				MergedAt *time.Time
-				Body     string
-			}
+			Nodes []prNode
 		}
 	}
 }
