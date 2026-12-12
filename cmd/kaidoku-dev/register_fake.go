@@ -6,11 +6,13 @@ import (
 	builderfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/fake"
 	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
+	correlationrulefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/fake"
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
 	dependencyfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/dependencyreader/fake"
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	sourcefetcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/fake"
 	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
@@ -43,4 +45,9 @@ func init() {
 	})
 	tracers.Register(Fake, func(Env) (port.Tracer, error) { return tracerfake.New(), nil })
 	debuggers.Register(Fake, func(Env) (port.Debugger, error) { return debuggerfake.New(), nil })
+	correlationRules.Register(Fake, func(Env) ([]port.CorrelationRule, error) {
+		return []port.CorrelationRule{correlationrulefake.Rule{
+			RuleName: "workqueue-key", Kind: domain.KeyWorkqueueKey, Field: "key", MergeProbe: "workqueue-add",
+		}}, nil
+	})
 }
