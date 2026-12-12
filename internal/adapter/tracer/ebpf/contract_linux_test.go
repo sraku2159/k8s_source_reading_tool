@@ -228,6 +228,12 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	if want := "13"; !b.Optimized && exit.Extracted["total"] != want {
 		t.Errorf("return Extracted[total] = %q, want %s", exit.Extracted["total"], want)
 	}
+	// 入口と戻りでは戻り番地を足すが、カーネルが足したときに同じ段が2つ並ばない。
+	for _, e := range events {
+		if len(e.Stack) < 3 || e.Stack[2].Function != "runtime.main" {
+			t.Errorf("event %q: stack must be handle, main.main, runtime.main, got %+v", e.Probe, e.Stack)
+		}
+	}
 	for _, e := range events {
 		// このリポジトリの中なので、パスはリポジトリのルートからの相対パスになる。
 		if len(e.Stack) < 2 || e.Stack[1].Function != "main.main" || !strings.HasPrefix(e.Stack[1].File, "internal/adapter/tracer/ebpf/testtarget/") {

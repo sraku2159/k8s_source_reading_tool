@@ -63,6 +63,9 @@ type session struct {
 type site struct {
 	probe domain.Probe
 	prog  *expr.Program
+	// pushAt は、付けた番地の命令が push %rbp（amd64）なら true。そこでは、Linux の perf の修正（cfa7f3d2c526、
+	// 古い版にも取り込まれている）があれば、カーネルがスタックに戻り番地を足すので、二重に足さない。
+	pushAt bool
 }
 
 // planned は、置く前の site。addr はバイナリの番地。
@@ -193,6 +196,7 @@ func (s *session) plan(p domain.Probe) ([]planned, error) {
 			if err := add(f, addr, 0, uprobe.FlagReturnAddress, true); err != nil {
 				return nil, err
 			}
+			out[len(out)-1].site.pushAt = s.bin.PushesFramePointer(f, addr)
 		}
 	}
 	return out, nil
@@ -393,7 +397,7 @@ func (s *session) event(rec uprobe.Record) (domain.Event, bool) {
 		Component: s.process.Component,
 		Function:  p.Function,
 		Time:      time.Unix(0, int64(rec.Time)+s.clock),
-		Stack:     s.stack(rec, p),
+		Stack:     s.stack(rec, st),
 	}
 	if g, ok := st.prog.Goroutine(rec.Frame); ok {
 		e.Goroutine = domain.GoroutineID(g)
@@ -409,12 +413,15 @@ func (s *session) event(rec uprobe.Record) (domain.Event, bool) {
 
 // stack は記録のスタックを関数とソースの位置に直す。入口と戻りでは、フレームポインタをたどったスタックに
 // 呼び出し元が抜けるので、スタックポインタから読んだ戻り番地を2段目に足す。
-func (s *session) stack(rec uprobe.Record, p domain.Probe) []domain.Frame {
+func (s *session) stack(rec uprobe.Record, st site) []domain.Frame {
+	p := st.probe
 	pcs := rec.Stack
 	if len(pcs) == 0 {
 		pcs = []uint64{rec.IP}
 	}
-	if rec.RetAddr != 0 {
+	// カーネルがもう戻り番地を2段目に入れたなら足さない（入口で、同じ呼び出しの行から直接の再帰をしているときは、
+	// 修正のないカーネルでも同じ番地が並ぶので1段少なく見える）。
+	if rec.RetAddr != 0 && !(st.pushAt && len(pcs) > 1 && pcs[1] == rec.RetAddr) {
 		pcs = append([]uint64{pcs[0], rec.RetAddr}, pcs[1:]...)
 	}
 	frames := make([]domain.Frame, 0, len(pcs))
