@@ -30,7 +30,8 @@ import (
 )
 
 // componentSource は、テストのコンポーネントのプログラム。--listen で待ち受け、/ready で準備ができたことを、
-// /args で受け取った引数を返す。--data-dir があれば、その中に marker を書く。
+// /args で受け取った引数を返す。--data-dir があれば、その中に marker を書く。--tls-cert-file と
+// --tls-private-key-file があれば https で待ち受ける。
 const componentSource = `package main
 
 import (
@@ -47,8 +48,14 @@ import (
 )
 
 func main() {
-	var listen, data string
+	var listen, data, certFile, keyFile string
 	for _, a := range os.Args[1:] {
+		if v, ok := strings.CutPrefix(a, "--tls-cert-file="); ok {
+			certFile = v
+		}
+		if v, ok := strings.CutPrefix(a, "--tls-private-key-file="); ok {
+			keyFile = v
+		}
 		if v, ok := strings.CutPrefix(a, "--listen="); ok {
 			listen = v
 		}
@@ -76,7 +83,11 @@ func main() {
 	http.HandleFunc("/ready", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") })
 	http.HandleFunc("/args", func(w http.ResponseWriter, _ *http.Request) { json.NewEncoder(w).Encode(os.Args[1:]) })
 	fmt.Println("version", version, "listening on", listen)
-	if err := http.ListenAndServe(listen, nil); err != nil {
+	serve := func() error { return http.ListenAndServe(listen, nil) }
+	if certFile != "" {
+		serve = func() error { return http.ListenAndServeTLS(listen, certFile, keyFile, nil) }
+	}
+	if err := serve(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
