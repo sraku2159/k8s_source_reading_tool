@@ -9,7 +9,7 @@ Claude Code チームのコードレビューのやり方（[How the Claude Code
 | PR の前 | 実装したセッション | 検証のコマンドをすべて通し、新しいコンテキストのサブエージェントに diff を1回だけレビューさせる。`/code-review` と `/security-review` は GitHub で動くので、手元では実行しない | `/cycle`、`diff-reviewer` |
 | 必須のチェック | CI | PR 本文の見出しがすべて埋まっているか。CLAUDE.md の「検証」のコマンド（lint、型の検査、ビルド、テストと契約テスト、依存の向きの検査）がすべて通るか | `pr-body.yml`、`ci.yml` |
 | コードレビュー | Claude | PR を開いたときに1回レビューする。指摘は Important、Nit、Pre-existing に分けて重大度順に並ぶ | `claude-code-review.yml` |
-| セキュリティレビュー | Claude | バグのレビューとは別に、悪用できる問題だけを見る。Anthropic の公式の security-review プロンプトを、ベースブランチの版のスキルで動かす（レビューされる PR 自身がレビューの指示を変えられないようにするため。ワークフローや CLAUDE.md は PR の版が読まれる）。指摘ごとにサブタスクで偽陽性を除き、確信度の高いものだけを投稿する。サブスクリプションの OAuth トークンで動く | `security-review.yml`、`.claude/skills/pr-security-review` |
+| セキュリティレビュー | Claude | バグのレビューとは別に、悪用できる問題だけを見る。Anthropic の公式の security-review プロンプトを、ベースブランチの版のスキルで動かす（レビューされる PR 自身がレビューの指示を変えられないようにするため。ワークフローや CLAUDE.md は PR の版が読まれる）。指摘ごとにサブタスクで偽陽性を除き、確信度の高いものだけを報告する。報告は、Claude ではなくワークフローのステップが PR のコメントに投稿する。サブスクリプションの OAuth トークンで動く | `security-review.yml`、`.claude/skills/pr-security-review` |
 | 再レビュー | Claude | `/re-review` のコメントで、前回から後の差分だけをレビューする。最初のレビューを含めて3ラウンドまで | `claude-re-review.yml` |
 | 承認とマージ | 人間 | 方向とスコープ、リスクの高いパス、証拠（テストの出力、スクリーンショット）を確かめてマージする | CODEOWNERS、ブランチ保護 |
 

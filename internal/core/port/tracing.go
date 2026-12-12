@@ -20,6 +20,8 @@ type TraceSession interface {
 	// SetProbes は観測する箇所を置き換える。空にすると観測をやめる。
 	SetProbes(ctx context.Context, probes []domain.Probe) error
 	// Events は観測イベントのチャネルを返す。何度呼んでも同じチャネルを返し、Detach で閉じる。
+	// 読み手が遅れて溜めきれないときは、黙って捨てない。捨てた位置に domain.Event.Lost のイベントを流す。
+	// 流すのは次のイベントの前か、Detach でチャネルを閉じる前のどちらか早いほう。
 	Events() <-chan domain.Event
 	// Detach は取り付けを外し、プロセスを動かし続ける。2回目以降は何もしない。
 	Detach(ctx context.Context) error
