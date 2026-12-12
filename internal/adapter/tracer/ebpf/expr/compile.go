@@ -22,6 +22,7 @@ type Program struct {
 
 	cond    *node // nil なら常に観測する
 	extract []*node
+	goid    *node // 今の goroutine の ID（runtime.curg.goid）。g の型が分からなければ nil
 }
 
 // Compile は、条件と取り出す式を、番地で見える変数 vars（宣言の順。同じ名前は後のものが内側）で翻訳する。
@@ -60,6 +61,10 @@ func Compile(b *binfo.Binary, vars []binfo.Var, condition string, extract []stri
 			return nil, invalid("extraction %q is not a string, an integer or a boolean", x)
 		}
 		c.p.extract = append(c.p.extract, n)
+	}
+	// イベントの goroutine の ID も、同じ手順で読む。読めない対象でも観測はできるので、誤りにしない。
+	if n, err := c.compile("runtime.curg.goid"); err == nil && n.vt == vInt {
+		c.p.goid = n
 	}
 	return c.p, nil
 }

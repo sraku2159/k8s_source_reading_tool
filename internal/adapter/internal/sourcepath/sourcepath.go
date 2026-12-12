@@ -1,0 +1,59 @@
+// Package sourcepath は、追跡の実装（Delve、eBPF）が、デバッグ情報のソースの絶対パスとリポジトリからの相対パス
+// （domain.Frame.File の決まり）を行き来するための関数を持つ。
+package sourcepath
+
+import (
+	"debug/buildinfo"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Root は、main.main のファイルの絶対パスから、デバッグ情報のパスを相対パスに直すときのルートを推し量る。
+// ビルドは手元のリポジトリで行うので（docs/experiments/0008 の案B）、デバッグ情報のパスはそのリポジトリの絶対パスになる。
+// main.main のディレクトリから上にたどって .git のあるディレクトリをルートにする。etcd のように main のモジュールが
+// リポジトリの下のディレクトリにあっても、ほかのモジュール（etcd の api など）のファイルを同じルートから表せる。
+// .git が見つからなければ、ビルドの情報のパッケージのパスとモジュールのパスの差から、モジュールのルートにする。
+// パスが絶対パスでなければ（-trimpath のビルド）、空を返し、パスを直さない。
+func Root(mainFile string, info *buildinfo.BuildInfo) string {
+	if !filepath.IsAbs(mainFile) {
+		return ""
+	}
+	dir := filepath.Dir(mainFile)
+	for d := dir; ; d = filepath.Dir(d) {
+		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
+			return d
+		}
+		if filepath.Dir(d) == d {
+			break
+		}
+	}
+	if info != nil && info.Main.Path != "" {
+		if sub, ok := strings.CutPrefix(info.Path, info.Main.Path); ok && strings.HasPrefix(sub, "/") {
+			if trimmed, ok := strings.CutSuffix(dir, filepath.FromSlash(sub)); ok {
+				return trimmed
+			}
+		}
+	}
+	return dir
+}
+
+// Rel は、root の下のファイルを root からの相対パスにする。root の外（Go のモジュールキャッシュ、
+// GOROOT など）のファイルは、そのまま返す。
+func Rel(root, file string) string {
+	if root == "" {
+		return file
+	}
+	if rel, ok := strings.CutPrefix(file, root+string(filepath.Separator)); ok {
+		return filepath.ToSlash(rel)
+	}
+	return file
+}
+
+// Abs は Rel の逆。root からの相対パスを、デバッグ情報の絶対パスに戻す。
+func Abs(root, file string) string {
+	if root == "" || filepath.IsAbs(file) {
+		return file
+	}
+	return filepath.Join(root, filepath.FromSlash(file))
+}

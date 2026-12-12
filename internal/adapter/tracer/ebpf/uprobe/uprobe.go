@@ -36,6 +36,9 @@ const (
 	recordHead = 8*3 + 4*2 + 8*2 + 8*nstack + 8*nslots + 8*(nslots/64)
 )
 
+// MaxPerAddress は、1つの番地に置ける観測の数（Set の idx の上限）。
+const MaxPerAddress = maxDup
+
 // FlagReturnAddress は、呼び出し元への戻り番地（x86 はスタックポインタの指す語、arm64 はリンクレジスタ）を読む（関数の
 // 入口と RET の番地で使う。フレームポインタをたどるスタックでは、そこで呼び出し元が抜けるため）。
 const FlagReturnAddress = 1
@@ -148,7 +151,9 @@ type Record struct {
 // を包んだ誤りを返す。
 func (o *Objects) SetDeadline(t time.Time) { o.reader.SetDeadline(t) }
 
-// Read は次の記録を待って返す。Close のあとは ringbuf.ErrClosed を包んだ誤りを返す。
+// Read は次の記録を待って返す。Close のあとは ringbuf.ErrClosed を包んだ誤りを返す。カーネルのプログラムは
+// 読み手を起こさない（BPF_RB_NO_WAKEUP）ので、SetDeadline で期限を決めて呼ぶ。期限が来たときに溜まった記録が
+// あればそれを返し、なければ os.ErrDeadlineExceeded を包んだ誤りを返す。期限がないと、記録が来ても戻らないことがある。
 func (o *Objects) Read() (Record, error) {
 	raw, err := o.reader.Read()
 	if err != nil {

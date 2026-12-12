@@ -18,6 +18,7 @@ import (
 	"github.com/go-delve/delve/service/api"
 	"github.com/go-delve/delve/service/rpc2"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcepath"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -199,7 +200,7 @@ func (s *server) sourceRoot() string {
 	if err != nil || len(locs) == 0 {
 		return ""
 	}
-	return sourceRoot(locs[0].File, s.info)
+	return sourcepath.Root(locs[0].File, s.info)
 }
 
 // resume は対象を動かし、止まるか終わるまで待って、そのときの状態を返す。

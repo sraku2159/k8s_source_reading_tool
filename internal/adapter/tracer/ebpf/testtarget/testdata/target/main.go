@@ -47,8 +47,8 @@ func label(o *owner) string { return "owner=" + o.Name }
 //
 //go:noinline
 func handle(r *request) (total int) {
-	doubled := r.Replicas * 2
-	total = doubled // probe:line
+	doubled := r.Replicas * 2 // probe:first
+	total = doubled           // probe:line
 	if label(r.Meta.Owner) == "" {
 		return 0
 	}

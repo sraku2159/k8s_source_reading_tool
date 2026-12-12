@@ -20,6 +20,7 @@ import (
 
 	"github.com/go-delve/delve/service/api"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcepath"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -318,7 +319,7 @@ func (s *session) place(p domain.Probe) error {
 		// Delve は文のない行を次の文の行に寄せることがある。違う行や違う関数に置いたら、観測する箇所を誤らないよう外す。
 		if bp.File != file || bp.Line != p.Line || !sameFunction(bp.FunctionName, p.Function) {
 			return fmt.Errorf("delve: probe %q on %s:%d resolved to %s at %s:%d, not in %s: %w",
-				p.ID, p.File, p.Line, bp.FunctionName, relativePath(s.root, bp.File), bp.Line, p.Function, domain.ErrInvalidArgument)
+				p.ID, p.File, p.Line, bp.FunctionName, sourcepath.Rel(s.root, bp.File), bp.Line, p.Function, domain.ErrInvalidArgument)
 		}
 	case domain.ProbeReturn:
 		addrs, err := s.srv.client.FunctionReturnLocations(p.Function)
@@ -362,7 +363,7 @@ func (s *session) resolveFile(p domain.Probe) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("delve: list the sources for probe %q: %w", p.ID, err)
 	}
-	want := absolutePath(s.root, file)
+	want := sourcepath.Abs(s.root, file)
 	var matches []string
 	for _, src := range sources {
 		if src == want {
