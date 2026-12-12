@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -39,6 +41,9 @@ type component struct {
 	built    bool
 	plan     domain.BuildPlan
 	settings domain.Settings
+	// binary は、最後に成功したビルドの Binary を起動用に複製した先（偽の実装では、複製せずパスだけを決める）。
+	// ビルドごとに違うパスにする。
+	binary string
 	// loaded は、動いているプロセスが起動時に読み込んだ設定値。
 	loaded domain.Settings
 	pid    int
@@ -58,6 +63,7 @@ type Runtime struct {
 	mu         sync.Mutex
 	components map[domain.ComponentName]*component
 	nextPID    int
+	builds     int
 	stateSubs  map[chan domain.StateChange]struct{}
 	logSubs    map[*logSub]struct{}
 }
@@ -151,6 +157,8 @@ func (s *Runtime) Build(_ context.Context, name domain.ComponentName, plan domai
 	}
 	c.built = true
 	c.plan = plan
+	s.builds++
+	c.binary = filepath.Join("/kaidoku-fake/builds", string(name), strconv.Itoa(s.builds), filepath.Base(plan.Binary))
 	c.settings = cloneSettings(settings)
 	c.build = domain.BuildStatus{Phase: domain.BuildSucceeded, Time: time.Now()}
 	if running {
@@ -202,7 +210,7 @@ func (s *Runtime) LastBuild(_ context.Context, name domain.ComponentName) (domai
 }
 
 func (s *Runtime) process(c *component) domain.Process {
-	return domain.Process{Component: c.spec.Name, PID: c.pid, BinaryPath: c.plan.Binary}
+	return domain.Process{Component: c.spec.Name, PID: c.pid, BinaryPath: c.binary}
 }
 
 // Stop は port.ProcessSupervisor を満たす。

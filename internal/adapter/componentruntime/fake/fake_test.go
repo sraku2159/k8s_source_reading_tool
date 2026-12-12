@@ -17,16 +17,23 @@ func newFixture(t *testing.T) contract.ComponentRuntimeFixture {
 		fake.Component{Name: "kube-scheduler"},
 		fake.Component{Name: "broken", BuildFails: true},
 	)
-	return contract.ComponentRuntimeFixture{
-		Runtime: r,
-		Source: domain.BuildSource{
-			Resolved: domain.ResolvedSource{
-				Spec:   domain.SourceSpec{Location: "https://github.com/kubernetes/kubernetes", Ref: "v1.36.0"},
-				Commit: "0123456789abcdef0123456789abcdef01234567",
-			},
-			Dir:       t.TempDir(),
-			GoVersion: "1.26.2",
+	source := domain.BuildSource{
+		Resolved: domain.ResolvedSource{
+			Spec:   domain.SourceSpec{Location: "https://github.com/kubernetes/kubernetes", Ref: "v1.36.0"},
+			Commit: "0123456789abcdef0123456789abcdef01234567",
 		},
+		Dir:       t.TempDir(),
+		GoVersion: "1.26.2",
+	}
+	// 同じ作業ディレクトリの中身を変えたもの。計画の Binary は Source と同じになる。
+	newSource := source
+	newSource.Resolved.Commit = "89abcdef0123456789abcdef0123456789abcdef"
+	return contract.ComponentRuntimeFixture{
+		Runtime:   r,
+		Source:    source,
+		NewSource: newSource,
+		// 偽の実装は、ビルドごとに違う複製のパスで起動する。
+		RunningBinary: func(_ *testing.T, p domain.Process) string { return p.BinaryPath },
 		BrokenSource: domain.BuildSource{
 			Resolved: domain.ResolvedSource{
 				Spec:   domain.SourceSpec{Location: "https://github.com/kubernetes/kubernetes", Ref: "broken"},

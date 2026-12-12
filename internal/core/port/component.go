@@ -45,8 +45,13 @@ type Builder interface {
 // BuildRunner の実装は、ProcessSupervisor、LogSource、DataResetter とあわせて ComponentRuntime を満たす。
 type BuildRunner interface {
 	// Build は、計画（port.Builder.Plan が作ったもの）の Command を実行してコンポーネントをビルドし、終わるまで待つ。
-	// Command の出力はビルドのログ（LogSource の domain.LogBuild）にする。次の ProcessSupervisor の Start と Restart は、
-	// 計画の Binary を起動する。知らない名前には domain.ErrNotFound を返す。
+	// Command の出力はビルドのログ（LogSource の domain.LogBuild）にする。知らない名前には domain.ErrNotFound を返す。
+	//
+	// 成功したら、計画の Binary を、実装が持つ置き場（コンポーネントとビルドごとの場所）に複製する。次の
+	// ProcessSupervisor の Start と Restart は、計画の Binary ではなく、この複製を起動する。ビルドの出力先と
+	// 動いているファイルを分け、動いている最中にビルドし直しても出力の上書きが失敗しないようにするため
+	// （docs/decisions/0005-rebuild-tool-versions-delve.md の「決めたこと」の1）。前に成功したビルドの複製は、
+	// 次に成功したビルドの複製ができるまで残す。
 	//
 	// 成功したら、次の Start と Restart は、このビルドの結果と settings で起動する。失敗したらエラーを返し、
 	// 原因をビルドのログに残す。失敗したビルドは使わず、次の Start と Restart は、前に成功したビルドの結果と、
@@ -74,7 +79,8 @@ type BuildRunner interface {
 // 1つのコンポーネントを再起動するあいだ、ほかのコンポーネントは動かし続ける。
 type ProcessSupervisor interface {
 	// Start は、最後に成功したビルド（BuildRunner.Build）でコンポーネントを起動し、準備ができるまで待つ。
-	// 成功したビルドが一度もなければ domain.ErrNotReady を返す。
+	// 起動するのは、そのビルドで BuildRunner.Build が複製したバイナリで、返す domain.Process の BinaryPath はその
+	// 複製の絶対パスにする。成功したビルドが一度もなければ domain.ErrNotReady を返す。
 	Start(ctx context.Context, name domain.ComponentName) (domain.Process, error)
 	// Stop はコンポーネントを止め、止まるまで待つ。止まっていれば何もしない。
 	Stop(ctx context.Context, name domain.ComponentName) error
