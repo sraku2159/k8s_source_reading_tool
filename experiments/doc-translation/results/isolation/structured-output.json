@@ -1,0 +1,42 @@
+{
+  "init": {
+    "claude_code_version": "2.1.332",
+    "model": "claude-haiku-5-5",
+    "tools": [
+      "StructuredOutput"
+    ],
+    "mcp_servers": [],
+    "skills": [],
+    "slash_commands": [],
+    "output_style": "default",
+    "pluginsCount": 4,
+    "builtInPlugins": [
+      "cc-plugin-agents-md",
+      "cc-plugin-telemetry",
+      "cc-plugin-privacy",
+      "cc-plugin-plugin-authoring"
+    ],
+    "agentsCount": 6
+  },
+  "result": {
+    "subtype": "success",
+    "num_turns": 2,
+    "total_cost_usd": 0.00010444000000000001,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1274,
+      "output_tokens": 183,
+      "inputTotal": 1276
+    },
+    "result": "{\"translations\":[{\"id\":\"x1\",\"ja\":\"true の場合、--profiling を指定してプロファイリングを有効にします。デフォルトは 10s です。\"}]}",
+    "structured_output": {
+      "translations": [
+        {
+          "id": "x1",
+          "ja": "true の場合、--profiling を指定してプロファイリングを有効にします。デフォルトは 10s です。"
+        }
+      ]
+    }
+  }
+}

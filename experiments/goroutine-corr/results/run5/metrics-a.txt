@@ -1,0 +1,7 @@
+kcm_rss_kb_before 134388
+dlv_attach_s .509110992
+2026/12/06 21:42:15 ready tracepoints=62 setup=663.60864ms
+kcm_rss_kb_traced 138600
+dlv_rss_kb 522548
+2026/12/06 21:42:30 events=576 stops=295 elapsed=14.862769281s
+kcm_rss_kb_after 138600

@@ -1,0 +1,162 @@
+{
+  "items": [
+    {
+      "id": "7029eacf54e7",
+      "text": "Comma-separated list of cipher suites for the server. If omitted, the default Go cipher suites will be used. \nPreferred values: TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256. \nInsecure values: TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_ECDSA_WITH_RC4_128_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_RSA_WITH_RC4_128_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA256, TLS_RSA_WITH_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_256_GCM_SHA384, TLS_RSA_WITH_RC4_128_SHA.",
+      "keep": []
+    },
+    {
+      "id": "fb26142bd832",
+      "text": "Comma-separated list of numeric Go crypto/tls CurveID values, as the allowed key exchange mechanisms for the server. The supported values depend on the Go version used. See https://pkg.go.dev/crypto/tls#CurveID for values supported for each Go version. The order of the list is ignored, and key exchange mechanisms are chosen by Go from this list using an internal preference order. If omitted, the default Go curves will be used.",
+      "keep": [
+        "CurveID",
+        "https://pkg.go.dev/crypto/tls#CurveID"
+      ]
+    },
+    {
+      "id": "4ed0e98d0dc0",
+      "text": "Minimum TLS version supported. Possible values: VersionTLS10, VersionTLS11, VersionTLS12, VersionTLS13",
+      "keep": [
+        "TLS",
+        "VersionTLS10, VersionTLS11, VersionTLS12, VersionTLS13"
+      ]
+    },
+    {
+      "id": "e55e7e77a271",
+      "text": "File containing the default x509 private key matching --tls-cert-file.",
+      "keep": [
+        "x509",
+        "--tls-cert-file"
+      ]
+    },
+    {
+      "id": "4366009f4c58",
+      "text": "A pair of x509 certificate and private key file paths, optionally suffixed with a list of domain patterns which are fully qualified domain names, possibly with prefixed wildcard segments. The domain patterns also allow IP addresses, but IPs should only be used if the apiserver has visibility to the IP address requested by a client. If no domain patterns are provided, the names of the certificate are extracted. Non-wildcard matches trump over wildcard matches, explicit domain patterns trump over extracted names. For multiple key/certificate pairs, use the --tls-sni-cert-key multiple times. Examples: \"example.crt,example.key\" or \"foo.crt,foo.key:*.foo.com,foo.com\".",
+      "keep": [
+        "x509",
+        "IP",
+        "IPs",
+        "IP",
+        "--tls-sni-cert-key",
+        "\"example.crt,example.key\"",
+        "\"foo.crt,foo.key:*.foo.com,foo.com\""
+      ]
+    },
+    {
+      "id": "6de5ea8205dd",
+      "text": "The size of the buffer to store events before batching and writing. Only used in batch mode.",
+      "keep": []
+    },
+    {
+      "id": "38971b8193e4",
+      "text": "The maximum size of a batch. Only used in batch mode.",
+      "keep": []
+    },
+    {
+      "id": "3e9c7d391bc5",
+      "text": "The amount of time to wait before force writing the batch that hadn't reached the max size. Only used in batch mode.",
+      "keep": []
+    },
+    {
+      "id": "9a3bee54c881",
+      "text": "Maximum number of requests sent at the same moment if ThrottleQPS was not utilized before. Only used in batch mode.",
+      "keep": [
+        "ThrottleQPS"
+      ]
+    },
+    {
+      "id": "72b200fefcd3",
+      "text": "Whether batching throttling is enabled. Only used in batch mode.",
+      "keep": []
+    },
+    {
+      "id": "7ed244df2881",
+      "text": "Maximum average number of batches per second. Only used in batch mode.",
+      "keep": []
+    },
+    {
+      "id": "4bafa7ce18f5",
+      "text": "If set, the rotated log files will be compressed using gzip.",
+      "keep": []
+    },
+    {
+      "id": "f3dcb48faa04",
+      "text": "Format of saved audits. \"legacy\" indicates 1-line text format for each event. \"json\" indicates structured json format. Known formats are legacy,json.",
+      "keep": [
+        "\"legacy\"",
+        "1",
+        "\"json\""
+      ]
+    },
+    {
+      "id": "64aedce99d87",
+      "text": "The maximum number of days to retain old audit log files based on the timestamp encoded in their filename. Setting a value of 0 means old audit log files are not removed based on age.",
+      "keep": [
+        "0"
+      ]
+    },
+    {
+      "id": "009e23548a5f",
+      "text": "The maximum number of old audit log files to retain. Setting a value of 0 will mean there's no restriction on the number of files.",
+      "keep": [
+        "0"
+      ]
+    },
+    {
+      "id": "e152485b90af",
+      "text": "The maximum size in megabytes of the audit log file before it gets rotated. Setting to 0 disables rotation (not recommended).",
+      "keep": [
+        "0"
+      ]
+    },
+    {
+      "id": "5e4400c13046",
+      "text": "Strategy for sending audit events. Blocking indicates sending events should block server responses. Batch causes the backend to buffer and write events asynchronously. Known modes are batch,blocking,blocking-strict.",
+      "keep": []
+    },
+    {
+      "id": "80072c3421d7",
+      "text": "If set, all requests coming to the apiserver will be logged to this file.  '-' means standard out.",
+      "keep": [
+        "'-'"
+      ]
+    },
+    {
+      "id": "1f859559d7dc",
+      "text": "Whether event and batch truncating is enabled.",
+      "keep": []
+    },
+    {
+      "id": "c06791554ab8",
+      "text": "Maximum size of the batch sent to the underlying backend. Actual serialized size can be several hundreds of bytes greater. If a batch exceeds this limit, it is split into several batches of smaller size.",
+      "keep": []
+    },
+    {
+      "id": "d3bcc566b44e",
+      "text": "Maximum size of the audit event sent to the underlying backend. If the size of an event is greater than this number, first request and response are removed, and if this doesn't reduce the size enough, event is discarded.",
+      "keep": []
+    },
+    {
+      "id": "279f04fd9d06",
+      "text": "API group and version used for serializing audit events written to log.",
+      "keep": [
+        "API"
+      ]
+    },
+    {
+      "id": "b47302df7edf",
+      "text": "Path to the file that defines the audit policy configuration.",
+      "keep": []
+    },
+    {
+      "id": "d00524b17e3a",
+      "text": "Path to a kubeconfig formatted file that defines the audit webhook configuration.",
+      "keep": []
+    },
+    {
+      "id": "cced1f6a0e95",
+      "text": "The amount of time to wait before retrying the first failed request.",
+      "keep": []
+    }
+  ]
+}

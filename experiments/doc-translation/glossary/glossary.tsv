@@ -1,0 +1,51 @@
+# 用語集。1行に1語。タブで3列に分ける。
+# 1列目: 英語の語（Go の正規表現）。原文のまま残す語を除いた原文に当てる。
+# 2列目: 決めた訳語。| で区切ったどれか1つが訳文にあればよい。
+# 3列目: 使わない訳語（用語のぶれ）。| で区切る。「X!Y」は、後ろに Y が続かない X を指す。
+# 訳語は kubernetes.io の日本語の用語集（https://kubernetes.io/ja/docs/reference/glossary/）の見出し語に合わせ、
+# 用語集にない語（leader election、deprecated、default など）はこの実験で決めた。
+# 最後の7語は、訳文を見て用語のぶれが見つかったので、最初の訳のあとに足した（docs/experiments/0007-doc-translation.md を見る）。
+(?i)\bfeature[- ]gates?\b	フィーチャーゲート	機能ゲート|機能フラグ|フィーチャゲート
+(?i)\badmission\b	アドミッション	受付|入場|許可制御
+(?i)\bcontrollers?\b	コントローラー	コントローラ!ー
+(?i)\bclusters?\b	クラスター	クラスタ!ー
+(?i)\bleader election\b	リーダー選出	リーダー選挙|リーダーエレクション|リーダ選出
+(?i)\bnamespaces?\b	Namespace	名前空間|ネームスペース
+(?i)\bpods?\b	Pod	ポッド
+(?i)\bnodes?\b	ノード|Node	
+(?i)\bservice ?accounts?\b	サービスアカウント|ServiceAccount	サービス・アカウント
+(?i)\bwebhooks?\b	Webhook	ウェブフック|Webフック
+(?i)\bauthentication\b	認証	
+(?i)\bauthorization\b	認可	権限付与
+(?i)\bcertificates?\b	証明書|認証局	
+(?i)\baudit\b	監査	
+(?i)\bcontainers?\b	コンテナ	コンテナー
+(?i)\bcontrol plane\b	コントロールプレーン	制御プレーン|コントロールプレイン
+(?i)\bdeprecated\b	非推奨	廃止予定|推奨されない
+(?i)\bservers?\b	サーバー	サーバ!ー
+(?i)\bprox(y|ies)\b	プロキシ	プロキシー
+(?i)\bselectors?\b	セレクター	セレクタ!ー
+(?i)\btaints?\b	Taint	テイント
+(?i)\bevict(ion|ed|s)?\b	退避	追い出し|エビクション|立ち退き
+(?i)\bpreemption\b	プリエンプション	横取り
+(?i)\bgarbage collect(or|ion)\b	ガベージコレクション|ガベージコレクター	ガーベジ|ガーベッジ
+(?i)\bmetrics?\b	メトリクス	メトリック!ス|指標
+(?i)\bdefault\b	デフォルト	既定
+(?i)\bprofiling\b	プロファイリング	
+(?i)\bkubeconfig\b	kubeconfig	
+(?i)\bendpoints?\b	エンドポイント	
+(?i)\btokens?\b	トークン	
+(?i)\bprivate key\b	秘密鍵	プライベートキー|秘密キー
+(?i)\bvolumes?\b	ボリューム	
+(?i)\blabels?\b	ラベル	
+(?i)\bannotations?\b	アノテーション	注釈
+(?i)\bworkers?\b	ワーカー	ワーカ!ー
+(?i)\bscheduler\b	スケジューラー	スケジューラ!ー
+(?i)\brequests?\b	リクエスト	要求
+(?i)\bsigners?\b	署名者	
+(?i)\bjobs?\b	Job	ジョブ
+(?i)\bapiserver\b	APIサーバー|API サーバー	
+(?i)\bmaster\b	Master	マスター
+(?i)\breconcilers?\b	リコンサイラー	
+(?i)\baggregator\b	アグリゲーター	
+(?i)\bwatch\b	Watch|watch	ウォッチ

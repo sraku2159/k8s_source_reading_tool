@@ -1,0 +1,17 @@
+2026/12/06 21:23:34 tracepoint dcAddDeployment id=1 /home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go:203
+2026/12/06 21:23:34 tracepoint dcUpdateDeployment id=2 /home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go:210
+2026/12/06 21:23:34 tracepoint dcAddReplicaSet id=3 /home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go:236
+2026/12/06 21:23:34 tracepoint qAdd id=4 /home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go:227
+2026/12/06 21:23:34 tracepoint qMerged id=5 /home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go:236
+2026/12/06 21:23:34 tracepoint qDeferred id=6 :0
+2026/12/06 21:23:34 tracepoint qRequeue id=7 /home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go:297
+2026/12/06 21:23:34 tracepoint dcSync id=8 /home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go:589
+2026/12/06 21:23:34 tracepoint dcSyncGot id=9 /home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go:614
+2026/12/06 21:23:34 tracepoint dcRSCreated id=10 /home/sotanakano/kubernetes/pkg/controller/deployment/sync.go:233
+2026/12/06 21:23:34 tracepoint rscAddRS id=11 /home/sotanakano/kubernetes/pkg/controller/replicaset/replica_set.go:389
+2026/12/06 21:23:34 tracepoint rscAddPod id=12 /home/sotanakano/kubernetes/pkg/controller/replicaset/replica_set.go:466
+2026/12/06 21:23:34 tracepoint rscSync id=13 /home/sotanakano/kubernetes/pkg/controller/replicaset/replica_set.go:755
+2026/12/06 21:23:34 tracepoint rscSyncGot id=14 /home/sotanakano/kubernetes/pkg/controller/replicaset/replica_set.go:789
+2026/12/06 21:23:34 tracepoint podCreate id=15 /home/sotanakano/kubernetes/pkg/controller/controller_utils.go:592
+2026/12/06 21:23:34 tracepoint wroteAt id=16 /home/sotanakano/kubernetes/pkg/controller/util/consistency/consistency.go:105
+2026/12/06 21:23:43 events=72 stops=41 elapsed=8.786376211s

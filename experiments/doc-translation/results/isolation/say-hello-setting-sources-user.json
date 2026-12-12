@@ -1,0 +1,33 @@
+{
+  "init": {
+    "claude_code_version": "2.1.332",
+    "model": "claude-haiku-5-5",
+    "tools": [],
+    "mcp_servers": [],
+    "skills": [],
+    "slash_commands": [],
+    "output_style": "default",
+    "pluginsCount": 14,
+    "builtInPlugins": [
+      "cc-plugin-agents-md",
+      "cc-plugin-telemetry",
+      "cc-plugin-privacy",
+      "cc-plugin-plugin-authoring"
+    ],
+    "agentsCount": 29
+  },
+  "result": {
+    "subtype": "success",
+    "num_turns": 1,
+    "total_cost_usd": 0.0002076,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 802,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 94,
+      "inputTotal": 804
+    },
+    "result": "こんにちは！",
+    "structured_output": null
+  }
+}

@@ -1,0 +1,198 @@
+# Delve Debugger Version: 1.25.2  / /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-out/v3.6.8/A-shim/etcd / substitute-path=substitute
+Type 'help' for list of commands.
+Breakpoint txn set at 0x1324af6 for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:161
+Breakpoint txnret set at 0x132552e for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:200
+> [txn] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:161 (hits goroutine(156):1 total:1) (PC: 0x1324af6)
+   156:			return nil, err
+   157:		}
+   158:		return resp.(*pb.DeleteRangeResponse), nil
+   159:	}
+   160:	
+=> 161:	func (s *EtcdServer) Txn(ctx context.Context, r *pb.TxnRequest) (*pb.TxnResponse, error) {
+   162:		if txn.IsTxnReadonly(r) {
+   163:			trace := traceutil.New("transaction",
+   164:				s.Logger(),
+   165:				traceutil.Field{Key: "read_only", Value: true},
+   166:			)
+"--- 1. 入口で止まった。スタック"
+0  0x0000000001324af6 in go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn
+   at /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:161
+1  0x00000000014e59e5 in go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.(*kvServer).Txn
+   at /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/api/v3rpc/key.go:95
+2  0x00000000014ef7e2 in go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.(*quotaKVServer).Txn
+   at /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/api/v3rpc/quota.go:71
+3  0x0000000000f2dab1 in go.etcd.io/etcd/api/v3/etcdserverpb._KV_Txn_Handler.func1
+   at /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/api/etcdserverpb/rpc.pb.go:6809
+4  0x00000000014cbf68 in github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors.UnaryServerInterceptor.func1
+   at /root/go/pkg/mod/github.com/grpc-ecosystem/go-grpc-middleware/v2@v2.1.0/interceptors/server.go:22
+5  0x0000000000d39e7a in google.golang.org/grpc.getChainUnaryHandler.func1
+   at /root/go/pkg/mod/google.golang.org/grpc@v1.71.1/server.go:1217
+6  0x00000000014e10de in go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.newUnaryInterceptor.func1
+   at /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/api/v3rpc/interceptor.go:74
+7  0x0000000000d39e7a in google.golang.org/grpc.getChainUnaryHandler.func1
+   at /root/go/pkg/mod/google.golang.org/grpc@v1.71.1/server.go:1217
+8  0x00000000014e137e in go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.newLogUnaryInterceptor.func1
+   at /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/api/v3rpc/interceptor.go:81
+(truncated)
+"--- 2. 引数"
+s = ("*go.etcd.io/etcd/server/v3/etcdserver.EtcdServer")(0xc0003ca308)
+ctx = context.Context(*context.valueCtx) 0xbeef000000000108
+r = ("*go.etcd.io/etcd/api/v3/etcdserverpb.TxnRequest")(0xc0003a8a80)
+~r0 = ("*go.etcd.io/etcd/api/v3/etcdserverpb.TxnResponse")(0x1)
+~r1 = (unreadable could not resolve interface type)
+"--- 3. 引数 r（*pb.TxnRequest）の中身"
+go.etcd.io/etcd/api/v3/etcdserverpb.TxnRequest {
+	Compare: []*go.etcd.io/etcd/api/v3/etcdserverpb.Compare len: 1, cap: 1, [
+		*(*"go.etcd.io/etcd/api/v3/etcdserverpb.Compare")(0xc000135570),
+	],
+	Success: []*go.etcd.io/etcd/api/v3/etcdserverpb.RequestOp len: 1, cap: 1, [
+		*(*"go.etcd.io/etcd/api/v3/etcdserverpb.RequestOp")(0xc0002b4990),
+	],
+	Failure: []*go.etcd.io/etcd/api/v3/etcdserverpb.RequestOp len: 1, cap: 1, [
+		*(*"go.etcd.io/etcd/api/v3/etcdserverpb.RequestOp")(0xc0002b49c0),
+	],
+	XXX_NoUnkeyedLiteral: struct {} {},
+	XXX_unrecognized: []uint8 len: 0, cap: 0, nil,
+	XXX_sizecache: 0,}
+"--- 4. ソースコードの行（=> が止まった行）"
+> [txn] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:161 (hits goroutine(156):1 total:1) (PC: 0x1324af6)
+   156:			return nil, err
+   157:		}
+   158:		return resp.(*pb.DeleteRangeResponse), nil
+   159:	}
+   160:	
+=> 161:	func (s *EtcdServer) Txn(ctx context.Context, r *pb.TxnRequest) (*pb.TxnResponse, error) {
+   162:		if txn.IsTxnReadonly(r) {
+   163:			trace := traceutil.New("transaction",
+   164:				s.Logger(),
+   165:				traceutil.Field{Key: "read_only", Value: true},
+   166:			)
+"--- 5. 次の行へ進む（next 2回）"
+> go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:162 (PC: 0x1324b32)
+   157:		}
+   158:		return resp.(*pb.DeleteRangeResponse), nil
+   159:	}
+   160:	
+   161:	func (s *EtcdServer) Txn(ctx context.Context, r *pb.TxnRequest) (*pb.TxnResponse, error) {
+=> 162:		if txn.IsTxnReadonly(r) {
+   163:			trace := traceutil.New("transaction",
+   164:				s.Logger(),
+   165:				traceutil.Field{Key: "read_only", Value: true},
+   166:			)
+   167:			ctx = context.WithValue(ctx, traceutil.TraceKey{}, trace)
+> go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:195 (PC: 0x13252f2)
+   190:				return nil, serr
+   191:			}
+   192:			return resp, err
+   193:		}
+   194:	
+=> 195:		ctx = context.WithValue(ctx, traceutil.StartTimeKey{}, time.Now())
+   196:		resp, err := s.raftRequest(ctx, pb.InternalRaftRequest{Txn: r})
+   197:		if err != nil {
+   198:			return nil, err
+   199:		}
+   200:		return resp.(*pb.TxnResponse), nil
+"--- 6. 呼び出し元のフレーム 1 のソースコード"
+Goroutine 156 frame 1 at go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc/key.go:95 (PC: 0x14e59e5)
+    90:		}
+    91:		if _, _, err := checkIntervals(r.Failure); err != nil {
+    92:			return nil, err
+    93:		}
+    94:	
+=>  95:		resp, err := s.kv.Txn(ctx, r)
+    96:		if err != nil {
+    97:			return nil, togRPCError(err)
+    98:		}
+    99:	
+   100:		s.hdr.fill(resp.Header)
+"--- 6b. フレーム 3（etcd の api モジュール）のソースコード"
+Goroutine 156 frame 3 at go.etcd.io/etcd/api/v3@v3.6.8/etcdserverpb/rpc.pb.go:6809 (PC: 0xf2dab1)
+  6804:		info := &grpc.UnaryServerInfo{
+  6805:			Server:     srv,
+  6806:			FullMethod: "/etcdserverpb.KV/Txn",
+  6807:		}
+  6808:		handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+=>6809:			return srv.(KVServer).Txn(ctx, req.(*TxnRequest))
+  6810:		}
+  6811:		return interceptor(ctx, in, info, handler)
+  6812:	}
+  6813:	
+  6814:	func _KV_Compact_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+"--- 6c. フレーム 5（モジュールキャッシュの依存。grpc の server.go）のソースコード"
+Goroutine 156 frame 5 at google.golang.org/grpc@v1.71.1/server.go:1217 (PC: 0xd39e7a)
+  1212:	func getChainUnaryHandler(interceptors []UnaryServerInterceptor, curr int, info *UnaryServerInfo, finalHandler UnaryHandler) UnaryHandler {
+  1213:		if curr == len(interceptors)-1 {
+  1214:			return finalHandler
+  1215:		}
+  1216:		return func(ctx context.Context, req any) (any, error) {
+=>1217:			return interceptors[curr+1](ctx, req, info, getChainUnaryHandler(interceptors, curr+1, info, finalHandler))
+  1218:		}
+  1219:	}
+  1220:	
+  1221:	func (s *Server) processUnaryRPC(ctx context.Context, stream *transport.ServerStream, info *serviceInfo, md *MethodDesc, trInfo *traceInfo) (err error) {
+  1222:		shs := s.opts.statsHandlers
+"--- 7. 2つ目のブレークポイントまで進める"
+> [txnret] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:200 (hits goroutine(156):1 total:1) (PC: 0x132552e)
+   195:		ctx = context.WithValue(ctx, traceutil.StartTimeKey{}, time.Now())
+   196:		resp, err := s.raftRequest(ctx, pb.InternalRaftRequest{Txn: r})
+   197:		if err != nil {
+   198:			return nil, err
+   199:		}
+=> 200:		return resp.(*pb.TxnResponse), nil
+   201:	}
+   202:	
+   203:	func (s *EtcdServer) Compact(ctx context.Context, r *pb.CompactionRequest) (*pb.CompactionResponse, error) {
+   204:		startTime := time.Now()
+   205:		result, err := s.processInternalRaftRequestOnce(ctx, pb.InternalRaftRequest{Compaction: r})
+"--- 8. ローカル変数と引数"
+.autotmp_23 = go.etcd.io/etcd/pkg/v3/traceutil.StartTimeKey {}
+err = error nil
+resp = github.com/gogo/protobuf/proto.Message(*go.etcd.io/etcd/api/v3/etcdserverpb.TxnResponse) 0xc000512018
+s = ("*go.etcd.io/etcd/server/v3/etcdserver.EtcdServer")(0xc0003ca308)
+ctx = context.Context(*context.valueCtx) 0xc000512378
+r = ("*go.etcd.io/etcd/api/v3/etcdserverpb.TxnRequest")(0xc0003a8a80)
+~r0 = *go.etcd.io/etcd/api/v3/etcdserverpb.TxnResponse nil
+~r1 = error nil
+"--- 9. ローカル変数 err と resp"
+error nil
+github.com/gogo/protobuf/proto.Message(*go.etcd.io/etcd/api/v3/etcdserverpb.TxnResponse) *{
+	Header: *go.etcd.io/etcd/api/v3/etcdserverpb.ResponseHeader {
+		ClusterId: 0,
+		MemberId: 0,
+		Revision: 2,
+		RaftTerm: 0,
+		XXX_NoUnkeyedLiteral: struct {} {},
+		XXX_unrecognized: []uint8 len: 0, cap: 0, nil,
+		XXX_sizecache: 0,},
+	Succeeded: true,
+	Responses: []*go.etcd.io/etcd/api/v3/etcdserverpb.ResponseOp len: 1, cap: 1, [
+		*(*"go.etcd.io/etcd/api/v3/etcdserverpb.ResponseOp")(0xc000606ba0),
+	],
+	XXX_NoUnkeyedLiteral: struct {} {},
+	XXX_unrecognized: []uint8 len: 0, cap: 0, nil,
+	XXX_sizecache: 0,}
+"--- 10. ソースコードの行"
+> [txnret] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:200 (hits goroutine(156):1 total:1) (PC: 0x132552e)
+   195:		ctx = context.WithValue(ctx, traceutil.StartTimeKey{}, time.Now())
+   196:		resp, err := s.raftRequest(ctx, pb.InternalRaftRequest{Txn: r})
+   197:		if err != nil {
+   198:			return nil, err
+   199:		}
+=> 200:		return resp.(*pb.TxnResponse), nil
+   201:	}
+   202:	
+   203:	func (s *EtcdServer) Compact(ctx context.Context, r *pb.CompactionRequest) (*pb.CompactionResponse, error) {
+   204:		startTime := time.Now()
+   205:		result, err := s.processInternalRaftRequestOnce(ctx, pb.InternalRaftRequest{Compaction: r})
+Breakpoint txnret cleared at 0x132552e for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:200
+Breakpoint txn cleared at 0x1324af6 for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:161
+dlv rc=0
+"--- 11. 続きを実行したあとの etcdctl txn の応答"
+SUCCESS
+
+OK
+etcdctl rc=0
+--- etcd のログの終わり（3行）
+{"level":"info","ts":"2026-12-06T19:22:41.858622Z","caller":"v3rpc/health.go:63","msg":"grpc service status changed","service":"","status":"SERVING"}
+{"level":"info","ts":"2026-12-06T19:22:41.858722Z","caller":"schema/migration.go:65","msg":"updated storage version","new-storage-version":"3.6.0"}
+{"level":"info","ts":"2026-12-06T19:22:41.860630Z","caller":"embed/serve.go:220","msg":"serving client traffic insecurely; this is strongly discouraged!","traffic":"grpc+http","address":"127.0.0.1:208

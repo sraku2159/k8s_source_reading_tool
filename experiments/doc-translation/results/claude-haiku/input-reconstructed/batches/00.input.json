@@ -1,0 +1,198 @@
+{
+  "items": [
+    {
+      "id": "f7f1d0f9f615",
+      "text": "The IP address on which to advertise the apiserver to members of the cluster. This address must be reachable by the rest of the cluster. If blank, the --bind-address will be used. If --bind-address is unspecified, the host's default interface will be used.",
+      "keep": [
+        "IP",
+        "--bind-address",
+        "--bind-address"
+      ]
+    },
+    {
+      "id": "7206862b172d",
+      "text": "List of allowed origins for CORS, comma separated. An allowed origin can be a regular expression to support subdomain matching. If this list is empty CORS will not be enabled. Please ensure each expression matches the entire hostname by anchoring to the start with '^' or including the '//' prefix, and by anchoring to the end with '$' or including the ':' port separator suffix. Examples of valid expressions are '//example\\.com(:|$)' and '^https://example\\.com(:|$)'",
+      "keep": [
+        "CORS",
+        "CORS",
+        "'^'",
+        "'//'",
+        "'$'",
+        "':'",
+        "'//example\\.com(:|$)'",
+        "'^https://example\\.com(:|$)'"
+      ]
+    },
+    {
+      "id": "79e368b0a03a",
+      "text": "The versions different components emulate their capabilities (APIs, features, ...) of.\nIf set, the component will emulate the behavior of this version instead of the underlying binary version.\nVersion format could only be major.minor, for example: '--emulated-version=wardle=1.2,kube=1.31'.\nOptions are: kube=1.33..1.36(default:1.36)\nIf the component is not specified, defaults to \"kube\"",
+      "keep": [
+        "APIs",
+        "'--emulated-version=wardle=1.2,kube=1.31'",
+        "kube=1.33..1.36",
+        "default:1.36",
+        "\"kube\""
+      ]
+    },
+    {
+      "id": "c976887f7e98",
+      "text": "If true, for any beta+ APIs enabled by default or by --runtime-config at the emulation version, their future versions with higher priority/stability will be auto enabled even if they introduced after the emulation version. Can only be set to true if the emulation version is lower than the binary version.",
+      "keep": [
+        "APIs",
+        "--runtime-config"
+      ]
+    },
+    {
+      "id": "ae3b665da0eb",
+      "text": "The hostname to use when generating externalized URLs for this master (e.g. Swagger API Docs or OpenID Discovery).",
+      "keep": [
+        "URLs",
+        "API",
+        "OpenID"
+      ]
+    },
+    {
+      "id": "d2f281d4d764",
+      "text": "Comma-separated list of component:key=value pairs that describe feature gates for alpha/experimental features of different components.\nIf the component is not specified, defaults to \"kube\". This flag can be repeatedly invoked. For example: --feature-gates 'wardle:featureA=true,wardle:featureB=false' --feature-gates 'kube:featureC=true'Options are:",
+      "keep": [
+        "component:key=value",
+        "\"kube\"",
+        "--feature-gates",
+        "'wardle:featureA=true,wardle:featureB=false'",
+        "--feature-gates",
+        "'kube:featureC=true'"
+      ]
+    },
+    {
+      "id": "8b9ae54393e9",
+      "text": "To prevent HTTP/2 clients from getting stuck on a single apiserver, randomly close a connection (GOAWAY). The client's other in-flight requests won't be affected, and the client will reconnect, likely landing on a different apiserver after going through the load balancer again. This argument sets the fraction of requests that will be sent a GOAWAY. Clusters with single apiservers, or which don't use a load balancer, should NOT enable this. Min is 0 (off), Max is .02 (1/50 requests); .001 (1/1000) is a recommended starting point.",
+      "keep": [
+        "HTTP",
+        "2",
+        "GOAWAY",
+        "GOAWAY",
+        "0",
+        "02",
+        "1",
+        "50",
+        "001",
+        "1",
+        "1000"
+      ]
+    },
+    {
+      "id": "c7a762d095de",
+      "text": "This option represents the maximum amount of time it should take for apiserver to complete its startup sequence and become live. From apiserver's start time to when this amount of time has elapsed, /livez will assume that unfinished post-start hooks will complete successfully and therefore return true.",
+      "keep": [
+        "/livez"
+      ]
+    },
+    {
+      "id": "ded11105fae3",
+      "text": "This and --max-requests-inflight are summed to determine the server's total concurrency limit (which must be positive) if --enable-priority-and-fairness is true. Otherwise, this flag limits the maximum number of mutating requests in flight, or a zero value disables the limit completely.",
+      "keep": [
+        "--max-requests-inflight",
+        "--enable-priority-and-fairness"
+      ]
+    },
+    {
+      "id": "fb5fdf165be1",
+      "text": "This and --max-mutating-requests-inflight are summed to determine the server's total concurrency limit (which must be positive) if --enable-priority-and-fairness is true. Otherwise, this flag limits the maximum number of non-mutating requests in flight, or a zero value disables the limit completely.",
+      "keep": [
+        "--max-mutating-requests-inflight",
+        "--enable-priority-and-fairness"
+      ]
+    },
+    {
+      "id": "b0a24591c2b6",
+      "text": "The min version of control plane components the server should be compatible with.\nMust be less or equal to the emulated-version. Version format could only be major.minor, for example: '--min-compatibility-version=wardle=1.2,kube=1.31'.\nOptions are: kube=1.33..1.36(default:1.35)\nIf the component is not specified, defaults to \"kube\"",
+      "keep": [
+        "'--min-compatibility-version=wardle=1.2,kube=1.31'",
+        "kube=1.33..1.36",
+        "default:1.35",
+        "\"kube\""
+      ]
+    },
+    {
+      "id": "429f549d0ff1",
+      "text": "An optional field indicating the minimum number of seconds a handler must keep a request open before timing it out. Currently only honored by the watch request handler, which picks a randomized value above this number as the connection timeout, to spread out load.",
+      "keep": []
+    },
+    {
+      "id": "a2c8d9f5f590",
+      "text": "An optional field indicating the duration a handler must keep a request open before timing it out. This is the default request timeout for requests but may be overridden by flags such as --min-request-timeout for specific types of requests.",
+      "keep": [
+        "--min-request-timeout"
+      ]
+    },
+    {
+      "id": "4430c95c1f30",
+      "text": "If true, APIs identified by group/version that are enabled in the --runtime-config flag will be installed even if it is introduced after the emulation version. If false, server would fail to start if any APIs identified by group/version that are enabled in the --runtime-config flag are introduced after the emulation version. Can only be set to true if the emulation version is lower than the binary version.",
+      "keep": [
+        "APIs",
+        "--runtime-config",
+        "APIs",
+        "--runtime-config"
+      ]
+    },
+    {
+      "id": "f68a87ced273",
+      "text": "Time to delay the termination. During that time the server keeps serving requests normally. The endpoints /healthz and /livez will return success, but /readyz immediately returns failure. Graceful termination starts after this delay has elapsed. This can be used to allow load balancer to stop sending traffic to this server.",
+      "keep": [
+        "/healthz",
+        "/livez",
+        "/readyz"
+      ]
+    },
+    {
+      "id": "cdfa10a6ca6d",
+      "text": "If true the HTTP Server will continue listening until all non long running request(s) in flight have been drained, during this window all incoming requests will be rejected with a status code 429 and a 'Retry-After' response header, in addition 'Connection: close' response header is set in order to tear down the TCP connection when idle.",
+      "keep": [
+        "HTTP",
+        "429",
+        "'Retry-After'",
+        "TCP"
+      ]
+    },
+    {
+      "id": "232d0f57f68f",
+      "text": "This option, if set, represents the maximum amount of grace period the apiserver will wait for active watch request(s) to drain during the graceful server shutdown window.",
+      "keep": []
+    },
+    {
+      "id": "ae260105e05b",
+      "text": "Maximum amount of time to wait for storage initialization before declaring apiserver ready. Defaults to 1m.",
+      "keep": [
+        "1m"
+      ]
+    },
+    {
+      "id": "a086ee05343d",
+      "text": "List of directives for HSTS, comma separated. If this list is empty, then HSTS directives will not be added. Example: 'max-age=31536000,includeSubDomains,preload'",
+      "keep": [
+        "HSTS",
+        "HSTS",
+        "'max-age=31536000,includeSubDomains,preload'"
+      ]
+    },
+    {
+      "id": "20b986d51b18",
+      "text": "Number of workers spawned for DeleteCollection call. These are used to speed up namespace cleanup.",
+      "keep": [
+        "DeleteCollection"
+      ]
+    },
+    {
+      "id": "a9b6ef7ae921",
+      "text": "Enables the generic garbage collector. MUST be synced with the corresponding flag of the kube-controller-manager.",
+      "keep": [
+        "kube-controller-manager"
+      ]
+    },
+    {
+      "id": "940123fa3ee1",
+      "text": "The file containing configuration for encryption providers to be used for storing secrets in etcd",
+      "keep": []
+    }
+  ]
+}

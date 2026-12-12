@@ -1,0 +1,172 @@
+{
+  "index": 10,
+  "items": 25,
+  "chars": 3760,
+  "attempts": 1,
+  "result": {
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 16609,
+    "duration_api_ms": 16372,
+    "num_turns": 2,
+    "total_cost_usd": 0.0385756,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 2780,
+      "cache_read_input_tokens": 2116,
+      "output_tokens": 2724,
+      "output_tokens_details": {
+        "thinking_tokens": 469
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 2780,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 2724,
+          "cache_read_input_tokens": 2116,
+          "cache_creation_input_tokens": 2780,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 2780
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-sonnet-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 2724,
+        "cacheReadInputTokens": 2116,
+        "cacheCreationInputTokens": 2780,
+        "webSearchRequests": 0,
+        "costUSD": 0.0385756,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 469,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 2780,
+        "canonicalModel": "claude-sonnet-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "structured_output": {
+      "translations": [
+        {
+          "id": "3a3ff2f62db2",
+          "ja": "Namespace のライフサイクルの更新を同期する間隔です。"
+        },
+        {
+          "id": "820fd3e227b3",
+          "ja": "クラスター内のノードの cidr のマスクサイズです。デフォルトは IPv4 では 24、IPv6 では 64 です。"
+        },
+        {
+          "id": "af75eea2944c",
+          "ja": "デュアルスタッククラスターにおける IPv4 ノードの cidr のマスクサイズです。デフォルトは 24 です。"
+        },
+        {
+          "id": "3a37a69b6266",
+          "ja": "デュアルスタッククラスターにおける IPv6 ノードの cidr のマスクサイズです。デフォルトは 64 です。"
+        },
+        {
+          "id": "f0eb042c1f4c",
+          "ja": "クラスター内の Service の CIDR 範囲です。--allocate-node-cidrs=true の場合のみ使用されます。false の場合、このオプションは無視されます。"
+        },
+        {
+          "id": "6e4a3cbb06b8",
+          "ja": "node-lifecycle-controller が退避ロジックの目的でクラスターを大規模とみなすノード数です。このサイズ以下のクラスターでは、--secondary-node-eviction-rate は暗黙的に 0 で上書きされます。注意: ノードが複数のゾーンにある場合、このしきい値は各ゾーンのノード数のしきい値として扱われ、ゾーンごとに独立してノードの退避レートが決定されます。"
+        },
+        {
+          "id": "48031e3ca0f9",
+          "ja": "ゾーンが正常な場合(正常/異常の定義は --unhealthy-zone-threshold を参照)に、ノード障害時に Pod が削除される、1 秒あたりのノード数です。マルチゾーンではないクラスターでは、ゾーンはクラスター全体を指します。"
+        },
+        {
+          "id": "b5df6107d904",
+          "ja": "実行中のノードが応答しない状態を、異常とマークするまでに許容する時間です。kubelet の nodeStatusUpdateFrequency の N 倍以上でなければなりません。ここで N は、kubelet がノードのステータスを送信する際に許容されるリトライ回数です。この値は、HTTP2_PING_TIMEOUT_SECONDS と HTTP2_READ_IDLE_TIMEOUT_SECONDS の合計よりも大きくする必要があります。"
+        },
+        {
+          "id": "c6dd63e3e8a4",
+          "ja": "起動中のノードが応答しない状態を、異常とマークするまでに許容する時間です。"
+        },
+        {
+          "id": "6e2d7c1e5fdb",
+          "ja": "ゾーンが異常な場合(正常/異常の定義は --unhealthy-zone-threshold を参照)に、ノード障害時に Pod が削除される、1 秒あたりのノード数です。マルチゾーンではないクラスターでは、ゾーンはクラスター全体を指します。クラスターのサイズが --large-cluster-size-threshold より小さい場合、この値は暗黙的に 0 で上書きされます。"
+        },
+        {
+          "id": "57135a41e37c",
+          "ja": "ゾーンを異常とみなすために必要な、ゾーン内で Ready ではないノードの割合です(最小 3)。"
+        },
+        {
+          "id": "ceb133462141",
+          "ja": "対応している環境で動的プロビジョニングを有効にします。"
+        },
+        {
+          "id": "c4dfd36121da",
+          "ja": "クラウドプロバイダーなしで実行する場合に、HostPath の PV プロビジョニングを有効にします。これにより、プロビジョニング機能のテストや開発が可能になります。HostPath プロビジョニングはいかなる形でもサポートされず、マルチノードクラスターでは動作しません。テストや開発以外の目的には使用しないでください。"
+        },
+        {
+          "id": "3b09e59987ef",
+          "ja": "flex ボリュームプラグインが、追加のサードパーティ製ボリュームプラグインを検索するディレクトリのフルパスです。"
+        },
+        {
+          "id": "1b71c1be1118",
+          "ja": "NFS のスクラバー Pod の ActiveDeadlineSeconds に、Gi あたりで加算される時間の増分です。"
+        },
+        {
+          "id": "722b17276776",
+          "ja": "HostPath のリサイクラー Pod に使用する ActiveDeadlineSeconds の最小値です。これは開発とテスト専用であり、マルチノードクラスターでは動作しません。"
+        },
+        {
+          "id": "8cf323a0c933",
+          "ja": "NFS のリサイクラー Pod に使用する ActiveDeadlineSeconds の最小値です。"
+        },
+        {
+          "id": "2593c4b9c9dc",
+          "ja": "HostPath の永続ボリュームのリサイクルでテンプレートとして使用する Pod 定義のファイルパスです。これは開発とテスト専用であり、マルチノードクラスターでは動作しません。"
+        },
+        {
+          "id": "69080e47a755",
+          "ja": "NFS の永続ボリュームのリサイクルでテンプレートとして使用する Pod 定義のファイルパスです。"
+        },
+        {
+          "id": "efd5bba3d82b",
+          "ja": "HostPath のスクラバー Pod の ActiveDeadlineSeconds に、Gi あたりで加算される時間の増分です。これは開発とテスト専用であり、マルチノードクラスターでは動作しません。"
+        },
+        {
+          "id": "c51818026ee7",
+          "ja": "永続ボリュームと永続ボリューム要求を同期する間隔です。"
+        },
+        {
+          "id": "16b4bed3fb68",
+          "ja": "終了した Pod のガベージコレクターが終了済み Pod の削除を開始するまでに、存在できる終了済み Pod の数です。\u003c= 0 の場合、終了した Pod のガベージコレクターは無効になります。"
+        },
+        {
+          "id": "1dada52efd5b",
+          "ja": "同時に同期できるレプリカセットの数です。数値が大きいほどレプリカ管理の応答性は高くなりますが、CPU(およびネットワーク)の負荷も増えます。"
+        },
+        {
+          "id": "85388bb277de",
+          "ja": "同時に同期できるレプリケーションコントローラーの数です。数値が大きいほどレプリカ管理の応答性は高くなりますが、CPU(およびネットワーク)の負荷も増えます。"
+        },
+        {
+          "id": "8400e5e6cc7e",
+          "ja": "同時に同期できるリソースクォータの数です。数値が大きいほどクォータ管理の応答性は高くなりますが、CPU(およびネットワーク)の負荷も増えます。"
+        }
+      ]
+    },
+    "result": "{\"translations\":[{\"id\":\"3a3ff2f62db2\",\"ja\":\"Namespace のライフサイクルの更新を同期する間隔です。\"},{\"id\":\"820fd3e227b3\",\"ja\":\"クラスター内のノードの cidr のマスクサイズです。デフォルトは IPv4 では 24、IPv6 では 64 です。\"},{\"id\":\"af75eea2944c\",\"ja\":\"デュアルスタッククラスターにおける IPv4 ノードの cidr のマスクサイズです。デフォルトは 24 です。\"},{\"id\":\"3a37a69b6266\",\"ja\":\"デュアルスタッククラスターにおける IPv6 ノードの cidr のマスクサイズです。デフォルトは 64 です。\"},{\"id\":\"f0eb042c1f4c\",\"ja\":\"クラスター内の Service の CIDR 範囲です。--allocate-node-cidrs=true の場合のみ使用されます。false の場合、このオプションは無視されます。\"},{\"id\":\"6e4a3cbb06b8\",\"ja\":\"node-lifecyc…",
+    "maxRSSBytes": 280297472
+  }
+}

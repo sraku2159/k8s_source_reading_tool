@@ -1,0 +1,15 @@
+v3.6.8	default#1	ok	28.0 s	38345825 bytes
+v3.6.8	A-shim#1	ok	21.5 s	41819454 bytes
+v3.6.8	B-trimpath#1	ok	18.7 s	41819454 bytes
+v3.6.8	plain#1	ok	24.3 s	38345825 bytes
+v3.6.8	B#1	ok	17.5 s	41937800 bytes
+v3.6.8	default#2	ok	26.3 s	38345825 bytes
+v3.6.8	A-shim#2	ok	22.8 s	41819454 bytes
+v3.6.8	B-trimpath#2	ok	16.5 s	41819454 bytes
+v3.6.8	plain#2	ok	21.7 s	38345825 bytes
+v3.6.8	B#2	ok	17.8 s	41937800 bytes
+v3.6.8	default#3	ok	28.1 s	38345825 bytes
+v3.6.8	A-shim#3	ok	25.2 s	41819454 bytes
+v3.6.8	B-trimpath#3	ok	18.0 s	41819454 bytes
+v3.6.8	plain#3	ok	23.8 s	38345825 bytes
+v3.6.8	B#3	ok	18.4 s	41937800 bytes

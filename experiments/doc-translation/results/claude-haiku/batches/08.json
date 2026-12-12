@@ -1,0 +1,172 @@
+{
+  "index": 8,
+  "items": 25,
+  "chars": 4144,
+  "attempts": 1,
+  "result": {
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 62691,
+    "duration_api_ms": 62329,
+    "num_turns": 5,
+    "total_cost_usd": 0.014956230000000001,
+    "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 26002,
+      "cache_read_input_tokens": 45353,
+      "output_tokens": 18603,
+      "output_tokens_details": {
+        "thinking_tokens": 8859
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 26002,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 5085,
+          "cache_read_input_tokens": 22408,
+          "cache_creation_input_tokens": 5704,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 5704
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-haiku-5-5": {
+        "inputTokens": 8,
+        "outputTokens": 18603,
+        "cacheReadInputTokens": 45353,
+        "cacheCreationInputTokens": 26002,
+        "webSearchRequests": 0,
+        "costUSD": 0.014956230000000001,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 8859,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 26002,
+        "canonicalModel": "claude-haiku-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "structured_output": {
+      "translations": [
+        {
+          "id": "54f08f6b649e",
+          "ja": "cloud-node-lifecycle-controller で NodeStatus を同期する間隔です。"
+        },
+        {
+          "id": "049814c9ec6f",
+          "ja": "クラウドプロバイダーによって Node 用に作成されたルートを調整（reconcile）する間隔です。"
+        },
+        {
+          "id": "65589617a8fb",
+          "ja": "true の場合、各コントローラーに個別のサービスアカウントの認証情報を使用します。"
+        },
+        {
+          "id": "bf41f75411a9",
+          "ja": "同時に同期できるサービスの数です。数値が大きいほどサービス管理の応答性が高まりますが、CPU（およびネットワーク）の負荷も増加します"
+        },
+        {
+          "id": "8c45b6e43053",
+          "ja": "認証および認可を伴う HTTPS を提供するポートです。0 の場合、HTTPS はまったく提供しません。"
+        },
+        {
+          "id": "836e0e430ef8",
+          "ja": "'core' Kubernetes サーバーに対して tokenreviews.authentication.k8s.io を作成するのに十分な権限を持つ kubeconfig ファイルです。省略可能です。空の場合、すべてのトークンリクエストは匿名として扱われ、クラスターからクライアント CA は参照されません。"
+        },
+        {
+          "id": "f75ec91c11b6",
+          "ja": "false の場合、authentication-kubeconfig を使用して、クラスターから不足している認証設定を参照します。"
+        },
+        {
+          "id": "448cd5629ff7",
+          "ja": "true の場合、クラスターからの不足している認証設定の参照失敗は致命的とは見なされません。これにより、すべてのリクエストを匿名として扱う認証になる可能性があることに注意してください。"
+        },
+        {
+          "id": "8476039f1ed3",
+          "ja": "認可中にスキップする HTTP パスのリストです。つまり、これらは 'core' Kubernetes サーバーに問い合わせることなく認可されます。"
+        },
+        {
+          "id": "aef0666464e2",
+          "ja": "'core' Kubernetes サーバーを指す kubeconfig ファイルで、subjectaccessreviews.authorization.k8s.io を作成するのに十分な権限を持つものです。省略可能です。空の場合、認可でスキップされなかったすべてのリクエストは禁止されます。"
+        },
+        {
+          "id": "a7e14206fc44",
+          "ja": "ボリュームのアタッチ・デタッチ調整の同期待機時間です。この期間は1秒より長い必要があります。デフォルトからこの値を増やすと、ボリュームが Pod と一致しなくなる可能性があります。"
+        },
+        {
+          "id": "b2e5f389d4bd",
+          "ja": "ボリュームのアタッチ・デタッチ調整の同期を無効にします。無効にすると、ボリュームが Pod と一致しなくなる可能性があります。慎重に使用してください。"
+        },
+        {
+          "id": "26b18c799887",
+          "ja": "最大アンマウント時間とノードのステータスに基づくボリュームの強制デタッチを防ぎます。このフラグを true に設定した場合、ノード障害から回復するには、非グレースフルなノードシャットダウン機能を使用する必要があります。詳細は https://k8s.io/docs/storage-disable-force-detach-on-timeout/ を参照してください。"
+        },
+        {
+          "id": "41144eb50721",
+          "ja": "クラスタースコープの証明書を発行するために使用される、PEM エンコードされた X509 CA 証明書を含むファイル名です。指定する場合、より具体的な --cluster-signing-* フラグは指定できません。"
+        },
+        {
+          "id": "dd3fdb72d3aa",
+          "ja": "署名された証明書に付与される期間の最大長です。個々の CSRs は spec.expirationSeconds を設定することで、より短い証明書を要求できます。"
+        },
+        {
+          "id": "24ccafe6e98c",
+          "ja": "クラスタースコープの証明書に署名するために使用される、PEM エンコードされた RSA または ECDSA 秘密鍵を含むファイル名です。指定する場合、より具体的な --cluster-signing-* フラグは指定できません。"
+        },
+        {
+          "id": "5ce23f5fc4a1",
+          "ja": "kubernetes.io/kube-apiserver-client 署名者の証明書を発行するために使用される、PEM エンコードされた X509 CA 証明書を含むファイル名です。指定する場合、--cluster-signing-{cert,key}-file は設定してはいけません。"
+        },
+        {
+          "id": "8b93464645e4",
+          "ja": "kubernetes.io/kube-apiserver-client 署名者の証明書に署名するために使用される、PEM エンコードされた RSA または ECDSA 秘密鍵を含むファイル名です。指定する場合、--cluster-signing-{cert,key}-file は設定してはいけません。"
+        },
+        {
+          "id": "a9c53859a64f",
+          "ja": "kubernetes.io/kube-apiserver-client-kubelet 署名者の証明書を発行するために使用される、PEM エンコードされた X509 CA 証明書を含むファイル名です。指定する場合、--cluster-signing-{cert,key}-file は設定してはいけません。"
+        },
+        {
+          "id": "3b5d63d5c893",
+          "ja": "kubernetes.io/kube-apiserver-client-kubelet 署名者の証明書に署名するために使用される、PEM エンコードされた RSA または ECDSA 秘密鍵を含むファイル名です。指定する場合、--cluster-signing-{cert,key}-file は設定してはいけません。"
+        },
+        {
+          "id": "092103452a0f",
+          "ja": "kubernetes.io/kubelet-serving 署名者の証明書を発行するために使用される、PEM エンコードされた X509 CA 証明書を含むファイル名です。指定する場合、--cluster-signing-{cert,key}-file は設定してはいけません。"
+        },
+        {
+          "id": "41c9117c9260",
+          "ja": "kubernetes.io/kubelet-serving 署名者の証明書に署名するために使用される、PEM エンコードされた RSA または ECDSA 秘密鍵を含むファイル名です。指定する場合、--cluster-signing-{cert,key}-file は設定してはいけません。"
+        },
+        {
+          "id": "f5acad9908d6",
+          "ja": "kubernetes.io/legacy-unknown 署名者の証明書を発行するために使用される、PEM エンコードされた X509 CA 証明書を含むファイル名です。指定する場合、--cluster-signing-{cert,key}-file は設定してはいけません。"
+        },
+        {
+          "id": "b79e7099a00d",
+          "ja": "kubernetes.io/legacy-unknown 署名者の証明書に署名するために使用される、PEM エンコードされた RSA または ECDSA 秘密鍵を含むファイル名です。指定する場合、--cluster-signing-{cert,key}-file は設定してはいけません。"
+        },
+        {
+          "id": "63e57a8858ac",
+          "ja": "同時に同期できる Deployment オブジェクトの数です。数値が大きいほど Deployment の応答性が高まりますが、CPU（およびネットワーク）の負荷も増加します"
+        }
+      ]
+    },
+    "result": "{\"translations\":[{\"id\":\"54f08f6b649e\",\"ja\":\"cloud-node-lifecycle-controller で NodeStatus を同期する間隔です。\"},{\"id\":\"049814c9ec6f\",\"ja\":\"クラウドプロバイダーによって Node 用に作成されたルートを調整（reconcile）する間隔です。\"},{\"id\":\"65589617a8fb\",\"ja\":\"true の場合、各コントローラーに個別のサービスアカウントの認証情報を使用します。\"},{\"id\":\"bf41f75411a9\",\"ja\":\"同時に同期できるサービスの数です。数値が大きいほどサービス管理の応答性が高まりますが、CPU（およびネットワーク）の負荷も増加します\"},{\"id\":\"8c45b6e43053\",\"ja\":\"認証および認可を伴う HTTPS を提供するポートです。0 の場合、HTTPS はまったく提供しません。\"},{\"id\":\"836e0e430ef8\",\"ja\":\"'core' Kubernetes サーバーに対して tokenreviews.…",
+    "maxRSSBytes": 286408704
+  }
+}

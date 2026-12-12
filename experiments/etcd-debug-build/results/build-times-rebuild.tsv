@@ -1,0 +1,16 @@
+# 2026-12-06T19:29:40Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	B-trimpath	ok	15.4 s	41819454 bytes
+# 2026-12-06T19:29:56Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	B-trimpath(ログ1行を足してビルドし直し)	ok	2.2 s	41819326 bytes
+# 2026-12-06T19:30:15Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	A-shim	ok	20.5 s	41819454 bytes
+# 2026-12-06T19:30:36Z go version go1.24.13 linux/amd64 etcd=v3.6.8 nproc=4
+v3.6.8	A-shim(ログ1行を足してビルドし直し)	ok	4.6 s	41819326 bytes
+# 2026-12-06T19:30:58Z go version go1.26.5 linux/amd64 etcd=v3.7.0 nproc=4
+v3.7.0	B-trimpath	ok	16.4 s	39049193 bytes
+# 2026-12-06T19:31:15Z go version go1.26.5 linux/amd64 etcd=v3.7.0 nproc=4
+v3.7.0	B-trimpath(ログ1行を足してビルドし直し)	ok	2.1 s	39048969 bytes
+# 2026-12-06T19:31:34Z go version go1.26.5 linux/amd64 etcd=v3.7.0 nproc=4
+v3.7.0	A-gcflags	ok	29.6 s	39049193 bytes
+# 2026-12-06T19:32:04Z go version go1.26.5 linux/amd64 etcd=v3.7.0 nproc=4
+v3.7.0	A-gcflags(ログ1行を足してビルドし直し)	ok	5.8 s	39048969 bytes

@@ -1,0 +1,185 @@
+{
+  "items": [
+    {
+      "id": "3a3ff2f62db2",
+      "text": "The period for syncing namespace life-cycle updates",
+      "keep": []
+    },
+    {
+      "id": "820fd3e227b3",
+      "text": "Mask size for node cidr in cluster. Default is 24 for IPv4 and 64 for IPv6.",
+      "keep": [
+        "24",
+        "IPv4",
+        "64",
+        "IPv6"
+      ]
+    },
+    {
+      "id": "af75eea2944c",
+      "text": "Mask size for IPv4 node cidr in dual-stack cluster. Default is 24.",
+      "keep": [
+        "IPv4",
+        "24"
+      ]
+    },
+    {
+      "id": "3a37a69b6266",
+      "text": "Mask size for IPv6 node cidr in dual-stack cluster. Default is 64.",
+      "keep": [
+        "IPv6",
+        "64"
+      ]
+    },
+    {
+      "id": "f0eb042c1f4c",
+      "text": "CIDR Range for Services in cluster. Only used when --allocate-node-cidrs=true; if false, this option will be ignored.",
+      "keep": [
+        "CIDR",
+        "--allocate-node-cidrs=true"
+      ]
+    },
+    {
+      "id": "6e4a3cbb06b8",
+      "text": "Number of nodes from which node-lifecycle-controller treats the cluster as large for the eviction logic purposes. --secondary-node-eviction-rate is implicitly overridden to 0 for clusters this size or smaller. Notice: If nodes reside in multiple zones, this threshold will be considered as zone node size threshold for each zone to determine node eviction rate independently.",
+      "keep": [
+        "node-lifecycle-controller",
+        "--secondary-node-eviction-rate",
+        "0"
+      ]
+    },
+    {
+      "id": "48031e3ca0f9",
+      "text": "Number of nodes per second on which pods are deleted in case of node failure when a zone is healthy (see --unhealthy-zone-threshold for definition of healthy/unhealthy). Zone refers to entire cluster in non-multizone clusters.",
+      "keep": [
+        "--unhealthy-zone-threshold"
+      ]
+    },
+    {
+      "id": "b5df6107d904",
+      "text": "Amount of time which we allow running Node to be unresponsive before marking it unhealthy. Must be N times more than kubelet's nodeStatusUpdateFrequency, where N means number of retries allowed for kubelet to post node status. This value should also be greater than the sum of HTTP2_PING_TIMEOUT_SECONDS and HTTP2_READ_IDLE_TIMEOUT_SECONDS",
+      "keep": [
+        "nodeStatusUpdateFrequency"
+      ]
+    },
+    {
+      "id": "c6dd63e3e8a4",
+      "text": "Amount of time which we allow starting Node to be unresponsive before marking it unhealthy.",
+      "keep": []
+    },
+    {
+      "id": "6e2d7c1e5fdb",
+      "text": "Number of nodes per second on which pods are deleted in case of node failure when a zone is unhealthy (see --unhealthy-zone-threshold for definition of healthy/unhealthy). Zone refers to entire cluster in non-multizone clusters. This value is implicitly overridden to 0 if the cluster size is smaller than --large-cluster-size-threshold.",
+      "keep": [
+        "--unhealthy-zone-threshold",
+        "0",
+        "--large-cluster-size-threshold"
+      ]
+    },
+    {
+      "id": "57135a41e37c",
+      "text": "Fraction of Nodes in a zone which needs to be not Ready (minimum 3) for zone to be treated as unhealthy. ",
+      "keep": [
+        "3"
+      ]
+    },
+    {
+      "id": "ceb133462141",
+      "text": "Enable dynamic provisioning for environments that support it.",
+      "keep": []
+    },
+    {
+      "id": "c4dfd36121da",
+      "text": "Enable HostPath PV provisioning when running without a cloud provider. This allows testing and development of provisioning features.  HostPath provisioning is not supported in any way, won't work in a multi-node cluster, and should not be used for anything other than testing or development.",
+      "keep": [
+        "HostPath",
+        "PV",
+        "HostPath"
+      ]
+    },
+    {
+      "id": "3b09e59987ef",
+      "text": "Full path of the directory in which the flex volume plugin should search for additional third party volume plugins.",
+      "keep": []
+    },
+    {
+      "id": "1b71c1be1118",
+      "text": "the increment of time added per Gi to ActiveDeadlineSeconds for an NFS scrubber pod",
+      "keep": [
+        "ActiveDeadlineSeconds",
+        "NFS"
+      ]
+    },
+    {
+      "id": "722b17276776",
+      "text": "The minimum ActiveDeadlineSeconds to use for a HostPath Recycler pod.  This is for development and testing only and will not work in a multi-node cluster.",
+      "keep": [
+        "ActiveDeadlineSeconds",
+        "HostPath"
+      ]
+    },
+    {
+      "id": "8cf323a0c933",
+      "text": "The minimum ActiveDeadlineSeconds to use for an NFS Recycler pod",
+      "keep": [
+        "ActiveDeadlineSeconds",
+        "NFS"
+      ]
+    },
+    {
+      "id": "2593c4b9c9dc",
+      "text": "The file path to a pod definition used as a template for HostPath persistent volume recycling. This is for development and testing only and will not work in a multi-node cluster.",
+      "keep": [
+        "HostPath"
+      ]
+    },
+    {
+      "id": "69080e47a755",
+      "text": "The file path to a pod definition used as a template for NFS persistent volume recycling",
+      "keep": [
+        "NFS"
+      ]
+    },
+    {
+      "id": "efd5bba3d82b",
+      "text": "the increment of time added per Gi to ActiveDeadlineSeconds for a HostPath scrubber pod.  This is for development and testing only and will not work in a multi-node cluster.",
+      "keep": [
+        "ActiveDeadlineSeconds",
+        "HostPath"
+      ]
+    },
+    {
+      "id": "c51818026ee7",
+      "text": "The period for syncing persistent volumes and persistent volume claims",
+      "keep": []
+    },
+    {
+      "id": "16b4bed3fb68",
+      "text": "Number of terminated pods that can exist before the terminated pod garbage collector starts deleting terminated pods. If \u003c= 0, the terminated pod garbage collector is disabled.",
+      "keep": [
+        "0"
+      ]
+    },
+    {
+      "id": "1dada52efd5b",
+      "text": "The number of replica sets that are allowed to sync concurrently. Larger number = more responsive replica management, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "85388bb277de",
+      "text": "The number of replication controllers that are allowed to sync concurrently. Larger number = more responsive replica management, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "8400e5e6cc7e",
+      "text": "The number of resource quotas that are allowed to sync concurrently. Larger number = more responsive quota management, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    }
+  ]
+}

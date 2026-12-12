@@ -1,0 +1,159 @@
+{
+  "items": [
+    {
+      "id": "cdfa10a6ca6d",
+      "text": "If true the HTTP Server will continue listening until all non long running request(s) in flight have been drained, during this window all incoming requests will be rejected with a status code 429 and a 'Retry-After' response header, in addition 'Connection: close' response header is set in order to tear down the TCP connection when idle.",
+      "keep": [
+        "HTTP",
+        "429",
+        "'Retry-After'",
+        "TCP"
+      ]
+    },
+    {
+      "id": "54be67736d84",
+      "text": "Determines if the file set by --encryption-provider-config should be automatically reloaded if the disk contents change. Setting this to true disables the ability to uniquely identify distinct KMS plugins via the API server healthz endpoints.",
+      "keep": [
+        "--encryption-provider-config",
+        "KMS",
+        "API"
+      ]
+    },
+    {
+      "id": "b2c388ee59d6",
+      "text": "If true, SO_REUSEADDR will be used when binding the port. This allows binding to wildcard IPs like 0.0.0.0 and specific IPs in parallel, and it avoids waiting for the kernel to release sockets in TIME_WAIT state. [default=false]",
+      "keep": [
+        "IPs",
+        "0.0.0.0",
+        "IPs",
+        "default=false"
+      ]
+    },
+    {
+      "id": "0a3a1e21b5a5",
+      "text": "The port on which to serve HTTPS with authentication and authorization. It cannot be switched off with 0.",
+      "keep": [
+        "HTTPS",
+        "0"
+      ]
+    },
+    {
+      "id": "80072c3421d7",
+      "text": "If set, all requests coming to the apiserver will be logged to this file.  '-' means standard out.",
+      "keep": [
+        "'-'"
+      ]
+    },
+    {
+      "id": "d00524b17e3a",
+      "text": "Path to a kubeconfig formatted file that defines the audit webhook configuration.",
+      "keep": []
+    },
+    {
+      "id": "8438e1c846f6",
+      "text": "List of request headers to inspect for UIDs. X-Remote-Uid is suggested. Requires the RemoteRequestHeaderUID feature to be enabled.",
+      "keep": [
+        "UIDs",
+        "RemoteRequestHeaderUID"
+      ]
+    },
+    {
+      "id": "441a6d618fb9",
+      "text": "File with Authorization Configuration to configure the authorizer chain. This flag is mutually exclusive with the other --authorization-mode and --authorization-webhook-* flags.",
+      "keep": [
+        "--authorization-mode",
+        "--authorization-webhook"
+      ]
+    },
+    {
+      "id": "f216a90e4b8c",
+      "text": "Admission is divided into two phases. In the first phase, only mutating admission plugins run. In the second phase, only validating admission plugins run. The names in the below list may represent a validating plugin, a mutating plugin, or both. The order of plugins in which they are passed to this flag does not matter. Comma-delimited list of: AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook.",
+      "keep": [
+        "AlwaysAdmit, AlwaysDeny, AlwaysPullImages, CertificateApproval, CertificateSigning, CertificateSubjectRestriction, ClusterTrustBundleAttest, DefaultIngressClass, DefaultStorageClass, DefaultTolerationSeconds, DenyServiceExternalIPs, EventRateLimit, ExtendedResourceToleration, ImagePolicyWebhook, JobValidation, LimitPodHardAntiAffinityTopology, LimitRanger, MutatingAdmissionPolicy, MutatingAdmissionWebhook, NamespaceAutoProvision, NamespaceExists, NamespaceLifecycle, NodeDeclaredFeatureValidator, NodeRestriction, OwnerReferencesPermissionEnforcement, PersistentVolumeClaimResize, PodGroupProtection, PodGroupWorkloadExists, PodNodeSelector, PodResizeValidator, PodSecurity, PodTolerationRestriction, PodTopologyLabels, Priority, ResourceQuota, RuntimeClass, ServiceAccount, StorageObjectInUseProtection, TaintNodesByCondition, ValidatingAdmissionPolicy, ValidatingAdmissionWebhook"
+      ]
+    },
+    {
+      "id": "fa09a8fbe6a9",
+      "text": "Maximum number of seconds between log flushes",
+      "keep": []
+    },
+    {
+      "id": "bf41f75411a9",
+      "text": "The number of services that are allowed to sync concurrently. Larger number = more responsive service management, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "f75ec91c11b6",
+      "text": "If false, the authentication-kubeconfig will be used to lookup missing authentication configuration from the cluster.",
+      "keep": []
+    },
+    {
+      "id": "41144eb50721",
+      "text": "Filename containing a PEM-encoded X509 CA certificate used to issue cluster-scoped certificates.  If specified, no more specific --cluster-signing-* flag may be specified.",
+      "keep": [
+        "PEM",
+        "X509",
+        "CA",
+        "--cluster-signing"
+      ]
+    },
+    {
+      "id": "3b5d63d5c893",
+      "text": "Filename containing a PEM-encoded RSA or ECDSA private key used to sign certificates for the kubernetes.io/kube-apiserver-client-kubelet signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+      "keep": [
+        "PEM",
+        "RSA",
+        "ECDSA",
+        "kubernetes.io",
+        "kube-apiserver-client-kubelet",
+        "--cluster-signing"
+      ]
+    },
+    {
+      "id": "092103452a0f",
+      "text": "Filename containing a PEM-encoded X509 CA certificate used to issue certificates for the kubernetes.io/kubelet-serving signer.  If specified, --cluster-signing-{cert,key}-file must not be set.",
+      "keep": [
+        "PEM",
+        "X509",
+        "CA",
+        "kubernetes.io",
+        "--cluster-signing"
+      ]
+    },
+    {
+      "id": "6ba5caee73fa",
+      "text": "The number of job objects that are allowed to sync concurrently. Larger number = more responsive jobs, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "cf5023572bc1",
+      "text": "The number of namespace objects that are allowed to sync concurrently. Larger number = more responsive namespace termination, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "3b09e59987ef",
+      "text": "Full path of the directory in which the flex volume plugin should search for additional third party volume plugins.",
+      "keep": []
+    },
+    {
+      "id": "2593c4b9c9dc",
+      "text": "The file path to a pod definition used as a template for HostPath persistent volume recycling. This is for development and testing only and will not work in a multi-node cluster.",
+      "keep": [
+        "HostPath"
+      ]
+    },
+    {
+      "id": "85388bb277de",
+      "text": "The number of replication controllers that are allowed to sync concurrently. Larger number = more responsive replica management, but more CPU (and network) load",
+      "keep": [
+        "CPU"
+      ]
+    }
+  ]
+}

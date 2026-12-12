@@ -1,0 +1,20 @@
+# Deployment、ReplicaSet、Pod の作成はレスポンスの UID と resourceVersion を残すため RequestResponse にする。
+# binding の POST はリクエストの Binding（metadata.uid に Pod の UID が入る）を残すため Request にする。
+# それ以外は local-up-cluster.sh の既定と同じ Metadata にする。
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: ["RequestReceived"]
+rules:
+- level: RequestResponse
+  verbs: ["create"]
+  resources:
+  - group: "apps"
+    resources: ["deployments", "replicasets"]
+  - group: ""
+    resources: ["pods"]
+- level: Request
+  verbs: ["create"]
+  resources:
+  - group: ""
+    resources: ["pods/binding"]
+- level: Metadata

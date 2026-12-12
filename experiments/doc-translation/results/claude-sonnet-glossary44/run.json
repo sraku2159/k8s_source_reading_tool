@@ -1,0 +1,21 @@
+{
+  "model": "sonnet",
+  "claudeVersion": "2.1.332 (Claude Code)",
+  "systemPromptSHA256": "a9509de9b4e6fd7462329af0320444143564d2e1821b42bc57281267a2b2d4d3",
+  "unitsSHA256": "2f0ca9fee1d0fcc3d064f4000a61e64d2b5700d2ff227830651d6f5410fb8d40",
+  "units": 21,
+  "chars": 3998,
+  "batches": 1,
+  "calls": 1,
+  "failedBatches": 0,
+  "concurrency": 3,
+  "wallMs": 26080,
+  "sumDurationMs": 25504,
+  "sumDurationApiMs": 25193,
+  "totalCostUSD": 0.06260049999999999,
+  "inputTokens": 2,
+  "cacheCreationInputTokens": 4646,
+  "cacheReadInputTokens": 525,
+  "outputTokens": 4396,
+  "maxRSSBytes": 247365632
+}

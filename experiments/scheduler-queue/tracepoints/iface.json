@@ -1,0 +1,23 @@
+[
+ {
+  "name": "addPod",
+  "loc": "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).addPod",
+  "vars": [
+   "obj",
+   "obj.(*\"k8s.io/api/core/v1\".Pod).ObjectMeta.UID",
+   "obj.(*v1.Pod).ObjectMeta.UID"
+  ]
+ },
+ {
+  "name": "runBindingCycle",
+  "loc": "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).runBindingCycle",
+  "vars": [
+   "assumedPodInfo.PodInfo.Pod.ObjectMeta.UID",
+   "schedFramework",
+   "schedFramework.(*\"k8s.io/kubernetes/pkg/scheduler/framework/runtime\".frameworkImpl).profileName",
+   "schedFramework.(*runtime.frameworkImpl).profileName",
+   "schedFramework.profileName",
+   "state"
+  ]
+ }
+]

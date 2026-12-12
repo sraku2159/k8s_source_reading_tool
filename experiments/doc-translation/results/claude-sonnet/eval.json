@@ -1,0 +1,750 @@
+{
+  "method": "claude -p --model sonnet",
+  "units": 282,
+  "translated": 282,
+  "notReturned": 0,
+  "okItems": 239,
+  "itemsWithMissingTokens": 0,
+  "missingTokens": 0,
+  "itemsWithMissingTerms": 42,
+  "itemsWithVariants": 7,
+  "variantCounts": {
+    "マスター": 4,
+    "要求": 3
+  },
+  "itemsWithLineMismatch": 0,
+  "itemsWithNoJapanese": 0,
+  "tokensInSource": 581,
+  "results": [
+    {
+      "id": "f7f1d0f9f615",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "ae3b665da0eb",
+      "missingTerms": [
+        "(?i)\\bmaster\\b"
+      ],
+      "variants": [
+        "マスター"
+      ]
+    },
+    {
+      "id": "8b9ae54393e9",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "c7a762d095de",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "232d0f57f68f",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "ae260105e05b",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "543c16cb474d",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "ab892e9dd075",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "c3ab85d3e008",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "4366009f4c58",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ],
+      "variants": [
+        "要求"
+      ]
+    },
+    {
+      "id": "80072c3421d7",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "8614829ae2e1",
+      "missingTerms": [
+        "(?i)\\btokens?\\b"
+      ]
+    },
+    {
+      "id": "88029f06b5d5",
+      "missingTerms": [
+        "(?i)\\btokens?\\b"
+      ]
+    },
+    {
+      "id": "a74de00d2930",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "e8f72b2c2a60",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "c444e7e5f9e2",
+      "missingTerms": [
+        "(?i)\\baggregator\\b"
+      ]
+    },
+    {
+      "id": "2d03a4d9a362",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "46e81c678f7e",
+      "missingTerms": [
+        "(?i)\\bmaster\\b"
+      ]
+    },
+    {
+      "id": "d26002dcc5a1",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b",
+        "(?i)\\bmaster\\b"
+      ]
+    },
+    {
+      "id": "f0fc4dda5bfb",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ]
+    },
+    {
+      "id": "9a16616c9c19",
+      "missingTerms": [
+        "(?i)\\bservers?\\b"
+      ]
+    },
+    {
+      "id": "76039669175d",
+      "missingTerms": [
+        "(?i)\\bnodes?\\b"
+      ]
+    },
+    {
+      "id": "c8026fc8e368",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "e4d2f8541e00",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "3f511ddbc423",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "17dec46baa62",
+      "missingTerms": [
+        "(?i)\\bmaster\\b"
+      ],
+      "variants": [
+        "マスター"
+      ]
+    },
+    {
+      "id": "a7e14206fc44",
+      "missingTerms": [
+        "(?i)\\breconcilers?\\b"
+      ]
+    },
+    {
+      "id": "b2e5f389d4bd",
+      "missingTerms": [
+        "(?i)\\breconcilers?\\b"
+      ]
+    },
+    {
+      "id": "dd3fdb72d3aa",
+      "missingTerms": [
+        "(?i)\\brequests?\\b"
+      ],
+      "variants": [
+        "要求"
+      ]
+    },
+    {
+      "id": "5ce23f5fc4a1",
+      "missingTerms": [
+        "(?i)\\bsigners?\\b"
+      ]
+    },
+    {
+      "id": "8b93464645e4",
+      "missingTerms": [
+        "(?i)\\bsigners?\\b"
+      ]
+    },
+    {
+      "id": "a9c53859a64f",
+      "missingTerms": [
+        "(?i)\\bsigners?\\b"
+      ]
+    },
+    {
+      "id": "3b5d63d5c893",
+      "missingTerms": [
+        "(?i)\\bsigners?\\b"
+      ]
+    },
+    {
+      "id": "092103452a0f",
+      "missingTerms": [
+        "(?i)\\bsigners?\\b"
+      ]
+    },
+    {
+      "id": "41c9117c9260",
+      "missingTerms": [
+        "(?i)\\bsigners?\\b"
+      ]
+    },
+    {
+      "id": "f5acad9908d6",
+      "missingTerms": [
+        "(?i)\\bsigners?\\b"
+      ]
+    },
+    {
+      "id": "b79e7099a00d",
+      "missingTerms": [
+        "(?i)\\bsigners?\\b"
+      ]
+    },
+    {
+      "id": "c51818026ee7",
+      "variants": [
+        "要求"
+      ]
+    },
+    {
+      "id": "69a635844926",
+      "missingTerms": [
+        "(?i)\\bmaster\\b"
+      ],
+      "variants": [
+        "マスター"
+      ]
+    },
+    {
+      "id": "cd095a909606",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "2d3e80e21183",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "06a98436a8c6",
+      "missingTerms": [
+        "(?i)\\bapiserver\\b"
+      ]
+    },
+    {
+      "id": "d579be022ee3",
+      "missingTerms": [
+        "(?i)\\bmaster\\b"
+      ],
+      "variants": [
+        "マスター"
+      ]
+    }
+  ],
+  "mixedWords": [
+    {
+      "word": "master",
+      "kept": [
+        "d26002dcc5a1",
+        "69a635844926"
+      ],
+      "translated": [
+        "ae3b665da0eb",
+        "17dec46baa62",
+        "d579be022ee3"
+      ]
+    },
+    {
+      "word": "node",
+      "kept": [
+        "70ec9a3a77ad",
+        "049814c9ec6f"
+      ],
+      "translated": [
+        "c3ab85d3e008",
+        "a1b274bc4b66",
+        "54d5e4a959cc",
+        "26b18c799887",
+        "820fd3e227b3",
+        "af75eea2944c",
+        "3a37a69b6266",
+        "6e4a3cbb06b8",
+        "48031e3ca0f9",
+        "b5df6107d904",
+        "c6dd63e3e8a4",
+        "6e2d7c1e5fdb",
+        "57135a41e37c"
+      ]
+    },
+    {
+      "word": "token",
+      "kept": [
+        "8614829ae2e1",
+        "88029f06b5d5"
+      ],
+      "translated": [
+        "cc8e32c5e0da",
+        "e903756aa61b",
+        "97b52413ebd8",
+        "d7efd7263157",
+        "a6208b8f3d5e",
+        "69cb54c52f0a",
+        "054e9e54dbff",
+        "47fce7b09a30",
+        "86aeac4cadd7",
+        "8d65de37a04b",
+        "cffa387d8059",
+        "836e0e430ef8",
+        "dcb662f97050",
+        "bd80bdecfca3",
+        "5a51b599c0d0",
+        "e529ca66cb39"
+      ]
+    },
+    {
+      "word": "aggregator",
+      "kept": [
+        "c444e7e5f9e2"
+      ],
+      "translated": [
+        "d4ecd65100b0",
+        "f0fc4dda5bfb",
+        "9a16616c9c19"
+      ]
+    },
+    {
+      "word": "autoscaler",
+      "kept": [
+        "db64e3c69cbb",
+        "16af68b6d0fc",
+        "b2e5d662ca85"
+      ],
+      "translated": [
+        "cf70a6bc721f"
+      ]
+    },
+    {
+      "word": "batch",
+      "kept": [
+        "5e4400c13046"
+      ],
+      "translated": [
+        "6de5ea8205dd",
+        "38971b8193e4",
+        "3e9c7d391bc5",
+        "9a3bee54c881",
+        "72b200fefcd3",
+        "7ed244df2881",
+        "1f859559d7dc",
+        "c06791554ab8"
+      ]
+    },
+    {
+      "word": "close",
+      "kept": [
+        "cdfa10a6ca6d"
+      ],
+      "translated": [
+        "8b9ae54393e9"
+      ]
+    },
+    {
+      "word": "connect",
+      "kept": [
+        "edc914e8f083",
+        "9a71b3c12687"
+      ],
+      "translated": [
+        "9b5bd6249b9c"
+      ]
+    },
+    {
+      "word": "connection",
+      "kept": [
+        "cdfa10a6ca6d"
+      ],
+      "translated": [
+        "8b9ae54393e9",
+        "429f549d0ff1",
+        "fb51252c75b0",
+        "2d74b39b74eb",
+        "ff3158f2509d"
+      ]
+    },
+    {
+      "word": "coordinated",
+      "kept": [
+        "ae43f5870bed"
+      ],
+      "translated": [
+        "9b6927928161",
+        "8274069bc56a"
+      ]
+    },
+    {
+      "word": "discovery",
+      "kept": [
+        "ae3b665da0eb",
+        "69cb54c52f0a"
+      ],
+      "translated": [
+        "0fb947e21db5"
+      ]
+    },
+    {
+      "word": "doc",
+      "kept": [
+        "ae3b665da0eb"
+      ],
+      "translated": [
+        "0fb947e21db5"
+      ]
+    },
+    {
+      "word": "election",
+      "kept": [
+        "ae43f5870bed"
+      ],
+      "translated": [
+        "9b6927928161",
+        "8274069bc56a",
+        "69e8392f09cd",
+        "0c12f7253f97",
+        "17dec46baa62",
+        "0a46c39209a3",
+        "d90712508386",
+        "8867756bc6f3",
+        "092783576f18"
+      ]
+    },
+    {
+      "word": "external",
+      "kept": [
+        "3da4f46d2f09"
+      ],
+      "translated": [
+        "c3ab85d3e008",
+        "0fb947e21db5",
+        "8845c1237244"
+      ]
+    },
+    {
+      "word": "group",
+      "kept": [
+        "c3ab85d3e008"
+      ],
+      "translated": [
+        "279f04fd9d06",
+        "388bdc24ee82",
+        "ed8b8cf678b6",
+        "9a71b3c12687",
+        "885242cad04a",
+        "eb6fa31b5f39",
+        "965367f52576",
+        "4c5908022ac6"
+      ]
+    },
+    {
+      "word": "key",
+      "kept": [
+        "0fb947e21db5"
+      ],
+      "translated": [
+        "af58d59ccb38",
+        "3c809d2f10c3",
+        "fb26142bd832",
+        "e55e7e77a271",
+        "4366009f4c58",
+        "054e9e54dbff",
+        "5d5c9d3cb7bf",
+        "68c9d474036b",
+        "9a16616c9c19",
+        "cffa387d8059",
+        "24ccafe6e98c",
+        "8b93464645e4",
+        "3b5d63d5c893",
+        "41c9117c9260",
+        "b79e7099a00d",
+        "e529ca66cb39"
+      ]
+    },
+    {
+      "word": "leader",
+      "kept": [
+        "ae43f5870bed"
+      ],
+      "translated": [
+        "9b6927928161",
+        "8274069bc56a",
+        "f8dc4d715a6d",
+        "4c5908022ac6",
+        "69e8392f09cd",
+        "0c12f7253f97",
+        "17dec46baa62",
+        "0a46c39209a3",
+        "d90712508386",
+        "8867756bc6f3",
+        "092783576f18"
+      ]
+    },
+    {
+      "word": "lease",
+      "kept": [
+        "46e81c678f7e"
+      ],
+      "translated": [
+        "e725fc945583",
+        "ae43f5870bed",
+        "9b6927928161",
+        "8274069bc56a",
+        "17dec46baa62"
+      ]
+    },
+    {
+      "word": "legacy",
+      "kept": [
+        "f3dcb48faa04"
+      ],
+      "translated": [
+        "c3ab85d3e008",
+        "a6208b8f3d5e",
+        "dcb662f97050",
+        "e529ca66cb39"
+      ]
+    },
+    {
+      "word": "reconciler",
+      "kept": [
+        "a7e14206fc44",
+        "b2e5f389d4bd"
+      ],
+      "translated": [
+        "46e81c678f7e"
+      ]
+    },
+    {
+      "word": "resource",
+      "kept": [
+        "c3ab85d3e008"
+      ],
+      "translated": [
+        "d34b11108b7d",
+        "ca4c0f242e8b",
+        "3617f66fb341",
+        "ce42a9be6691",
+        "0a46c39209a3",
+        "d90712508386",
+        "8867756bc6f3",
+        "89294bdb6082",
+        "eeb96258b485",
+        "8400e5e6cc7e"
+      ]
+    },
+    {
+      "word": "secret",
+      "kept": [
+        "63972164a3d8",
+        "5a51b599c0d0"
+      ],
+      "translated": [
+        "940123fa3ee1"
+      ]
+    },
+    {
+      "word": "server",
+      "kept": [
+        "3617f66fb341"
+      ],
+      "translated": [
+        "ded11105fae3",
+        "fb5fdf165be1",
+        "b0a24591c2b6",
+        "4430c95c1f30",
+        "f68a87ced273",
+        "cdfa10a6ca6d",
+        "232d0f57f68f",
+        "54be67736d84",
+        "9b5bd6249b9c",
+        "c3ab85d3e008",
+        "fb51252c75b0",
+        "3c809d2f10c3",
+        "7029eacf54e7",
+        "fb26142bd832",
+        "5e4400c13046",
+        "ed8b8cf678b6",
+        "d7efd7263157",
+        "154c410c305f",
+        "0fb947e21db5",
+        "8d65de37a04b",
+        "d75ed2e9fcd0",
+        "836e0e430ef8",
+        "8476039f1ed3",
+        "aef0666464e2",
+        "805e88470c84",
+        "cb0d8283295e"
+      ]
+    },
+    {
+      "word": "service",
+      "kept": [
+        "f0eb042c1f4c"
+      ],
+      "translated": [
+        "cc8e32c5e0da",
+        "d7efd7263157",
+        "a6208b8f3d5e",
+        "69cb54c52f0a",
+        "86aeac4cadd7",
+        "d75ed2e9fcd0",
+        "d26002dcc5a1",
+        "cffa387d8059",
+        "a1b274bc4b66",
+        "54d5e4a959cc",
+        "4ee2795c505a",
+        "65589617a8fb",
+        "bf41f75411a9",
+        "348e3b6ef10c",
+        "71b501545008",
+        "dcb662f97050",
+        "bd80bdecfca3",
+        "5a51b599c0d0",
+        "e529ca66cb39"
+      ]
+    },
+    {
+      "word": "set",
+      "kept": [
+        "0fb947e21db5"
+      ],
+      "translated": [
+        "79e368b0a03a",
+        "c976887f7e98",
+        "8b9ae54393e9",
+        "4430c95c1f30",
+        "cdfa10a6ca6d",
+        "232d0f57f68f",
+        "54be67736d84",
+        "4bafa7ce18f5",
+        "80072c3421d7",
+        "6ea4cd33f9d4",
+        "154c410c305f",
+        "edc914e8f083",
+        "8614829ae2e1",
+        "88029f06b5d5",
+        "69cb54c52f0a",
+        "8d65de37a04b",
+        "965367f52576",
+        "f7978b99a07c",
+        "51458ad351d2",
+        "91187ba02f43",
+        "18623adb5450",
+        "edf8b9a209f3",
+        "92ef9568868b",
+        "3da4f46d2f09",
+        "26b18c799887",
+        "5ce23f5fc4a1",
+        "8b93464645e4",
+        "a9c53859a64f",
+        "3b5d63d5c893",
+        "092103452a0f",
+        "41c9117c9260",
+        "f5acad9908d6",
+        "b79e7099a00d",
+        "1dada52efd5b",
+        "5a51b599c0d0",
+        "e529ca66cb39",
+        "49de6958685c"
+      ]
+    },
+    {
+      "word": "signer",
+      "kept": [
+        "5ce23f5fc4a1",
+        "8b93464645e4",
+        "a9c53859a64f",
+        "3b5d63d5c893",
+        "092103452a0f",
+        "41c9117c9260",
+        "f5acad9908d6",
+        "b79e7099a00d"
+      ],
+      "translated": [
+        "8845c1237244"
+      ]
+    },
+    {
+      "word": "size",
+      "kept": [
+        "c3ab85d3e008"
+      ],
+      "translated": [
+        "6de5ea8205dd",
+        "38971b8193e4",
+        "3e9c7d391bc5",
+        "e152485b90af",
+        "c06791554ab8",
+        "d3bcc566b44e",
+        "7c7bbd6b6feb",
+        "7e8940b3fd85",
+        "820fd3e227b3",
+        "af75eea2944c",
+        "3a37a69b6266",
+        "6e4a3cbb06b8",
+        "6e2d7c1e5fdb"
+      ]
+    }
+  ]
+}

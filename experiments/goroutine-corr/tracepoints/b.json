@@ -1,0 +1,41 @@
+[
+ {
+  "name": "dcSync",
+  "loc": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
+  "vars": [
+   "key",
+   "ctx",
+   "*(*[2]uint64)(uintptr(&ctx))"
+  ]
+ },
+ {
+  "name": "rscSync",
+  "loc": "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).syncReplicaSet",
+  "vars": [
+   "key",
+   "ctx",
+   "*(*[2]uint64)(uintptr(&ctx))"
+  ]
+ },
+ {
+  "name": "podCreate",
+  "loc": "k8s.io/kubernetes/pkg/controller.RealPodControl.createPods",
+  "vars": [
+   "namespace",
+   "pod.ObjectMeta.GenerateName",
+   "ctx",
+   "*(*[2]uint64)(uintptr(&ctx))"
+  ]
+ },
+ {
+  "name": "transformResponse",
+  "loc": "k8s.io/client-go/rest.(*Request).transformResponse",
+  "vars": [
+   "req.Method",
+   "req.URL.Path",
+   "resp.Header[\"Audit-Id\"]",
+   "req.Header[\"Traceparent\"]",
+   "ctx"
+  ]
+ }
+]

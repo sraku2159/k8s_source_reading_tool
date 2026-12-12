@@ -1,0 +1,9 @@
+Running etcd_build
+[0;94m% 'rm' '-f' '../etcd-out/v3.6.8/A-shim/etcd'
+[0m[0;94m% (cd server && 'env' 'CGO_ENABLED=0' 'GO_BUILD_FLAGS=' 'GOOS=linux' 'GOARCH=amd64' 'go' 'build' '-trimpath' '-installsuffix=cgo' '-ldflags=-X=go.etcd.io/etcd/api/v3/version.GitSHA=4e814e2' '-o=../../etcd-out/v3.6.8/A-shim/etcd' '.')
+[0m[0;94m% 'rm' '-f' '../etcd-out/v3.6.8/A-shim/etcdutl'
+[0m[0;94m% (cd etcdutl && 'env' 'GO_BUILD_FLAGS=' 'CGO_ENABLED=0' 'GO_BUILD_FLAGS=' 'GOOS=linux' 'GOARCH=amd64' 'go' 'build' '-trimpath' '-installsuffix=cgo' '-ldflags=-X=go.etcd.io/etcd/api/v3/version.GitSHA=4e814e2' '-o=../../etcd-out/v3.6.8/A-shim/etcdutl' '.')
+[0m[0;94m% 'rm' '-f' '../etcd-out/v3.6.8/A-shim/etcdctl'
+[0m[0;94m% (cd etcdctl && 'env' 'GO_BUILD_FLAGS=' 'CGO_ENABLED=0' 'GO_BUILD_FLAGS=' 'GOOS=linux' 'GOARCH=amd64' 'go' 'build' '-trimpath' '-installsuffix=cgo' '-ldflags=-X=go.etcd.io/etcd/api/v3/version.GitSHA=4e814e2' '-o=../../etcd-out/v3.6.8/A-shim/etcdctl' '.')
+[0m[0;32mSUCCESS: etcd_build (GOARCH=amd64)
+[0m

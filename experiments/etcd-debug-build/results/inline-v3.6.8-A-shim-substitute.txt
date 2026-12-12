@@ -1,0 +1,56 @@
+# Delve Debugger Version: 1.25.2  / /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-out/v3.6.8/A-shim/etcd / substitute-path=substitute
+Type 'help' for list of commands.
+Breakpoint txn set at 0x1324af6 for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:161
+> [txn] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:161 (hits goroutine(140):1 total:1) (PC: 0x1324af6)
+   156:			return nil, err
+   157:		}
+   158:		return resp.(*pb.DeleteRangeResponse), nil
+   159:	}
+   160:	
+=> 161:	func (s *EtcdServer) Txn(ctx context.Context, r *pb.TxnRequest) (*pb.TxnResponse, error) {
+   162:		if txn.IsTxnReadonly(r) {
+   163:			trace := traceutil.New("transaction",
+   164:				s.Logger(),
+   165:				traceutil.Field{Key: "read_only", Value: true},
+   166:			)
+"--- inline-0. Txn で止まった。ここで、Txn が呼ぶ小さな関数 raftRequest にブレークポイントを足す"
+Breakpoint txn cleared at 0x1324af6 for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:161
+Breakpoint rr set at 0x132ca56 for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).raftRequest() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:710
+> [rr] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).raftRequest() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:710 (hits goroutine(140):1 total:1) (PC: 0x132ca56)
+   705:			result.Trace.LogIfLong(traceThreshold)
+   706:		}
+   707:		return result.Resp, nil
+   708:	}
+   709:	
+=> 710:	func (s *EtcdServer) raftRequest(ctx context.Context, r pb.InternalRaftRequest) (proto.Message, error) {
+   711:		return s.raftRequestOnce(ctx, r)
+   712:	}
+   713:	
+   714:	// doSerialize handles the auth logic, with permissions checked by "chk", for a serialized request "get". Returns a non-nil error on authentication failure.
+   715:	func (s *EtcdServer) doSerialize(ctx context.Context, chk func(*auth.AuthInfo) error, get func()) error {
+"--- inline-1. raftRequest で止まった（止まらなければ、このあとの出力はない）"
+0  0x000000000132ca56 in go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).raftRequest
+   at /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:710
+1  0x0000000001325425 in go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn
+   at /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:196
+2  0x00000000014e59e5 in go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.(*kvServer).Txn
+   at /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/api/v3rpc/key.go:95
+3  0x00000000014ef7e2 in go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.(*quotaKVServer).Txn
+   at /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/api/v3rpc/quota.go:71
+(truncated)
+s = ("*go.etcd.io/etcd/server/v3/etcdserver.EtcdServer")(0xc0003d8308)
+ctx = context.Context(*context.valueCtx) 0xbeef000000000108
+r = go.etcd.io/etcd/api/v3/etcdserverpb.InternalRaftRequest {Header: *go.etcd.io/etcd/api/v3/etcdserverpb.RequestHeader nil, ID: 0, V2: *go.etcd.io/etcd/api/v3/etcdserverpb.Request nil,...+33 more}
+~r0 = (unreadable could not resolve interface type)
+~r1 = (unreadable could not resolve interface type)
+Breakpoint rr cleared at 0x132ca56 for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).raftRequest() /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-v3.6.8/server/etcdserver/v3_server.go:710
+dlv rc=0
+"--- 11. 続きを実行したあとの etcdctl txn の応答"
+SUCCESS
+
+OK
+etcdctl rc=0
+--- etcd のログの終わり（3行）
+{"level":"info","ts":"2026-12-06T19:25:33.573713Z","caller":"etcdmain/main.go:50","msg":"successfully notified init daemon"}
+{"level":"info","ts":"2026-12-06T19:25:33.573744Z","caller":"v3rpc/health.go:63","msg":"grpc service status changed","service":"","status":"SERVING"}
+{"level":"info","ts":"2026-12-06T19:25:33.575235Z","caller":"embed/serve.go:220","msg":"serving client traffic insecurely; this is strongly discouraged!","traffic":"grpc+http","address":"127.0.0.1:275

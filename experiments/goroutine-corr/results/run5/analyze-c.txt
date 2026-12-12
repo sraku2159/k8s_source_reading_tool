@@ -1,0 +1,147 @@
+# 案D（監査ログ）と所要時間
+name	RS_POST	Pod_POST	covered/6	latency_ms
+cs1	1	3	4	59.0
+cs2	1	3	4	67.3
+cs3	1	3	4	56.7
+cs4	1	3	4	51.6
+cs5	1	3	4	73.8
+cb3	1	3	4	79.0
+cb2	1	3	4	143.0
+cb1	1	3	4	110.2
+cb5	1	3	4	143.3
+cb4	1	3	4	153.6
+cco1	1	4	4	330.9
+
+# 記録
+events	1597
+related_events	1076
+point	dcAddDeployment	11
+point	dcAddReplicaSet	11
+point	dcRSCreated	11
+point	dcSync	75
+point	dcSyncGot	75
+point	dcUpdateDeployment	38
+point	podCreate	34
+point	qAdd	201
+point	qInsert	392
+point	qMerged	65
+point	qPushed	318
+point	qRequeue	74
+point	qTouch	5
+point	rscAddPod	68
+point	rscAddRS	11
+point	rscSync	58
+point	rscSyncGot	58
+point	wroteAt	92
+
+# 案C（UID、resourceVersion、キーと前後関係だけ）
+name	covered/6	foreign	steps	coalesce_inferred	coalesce_observed	coalesce_counted
+cs1	6	0	42	7	7	7
+cs2	6	0	39	7	6	6
+cs3	6	0	39	8	8	8
+cs4	6	0	39	9	6	6
+cs5	6	0	39	9	8	8
+cb3	6	0	39	8	7	7
+cb2	6	0	47	4	3	3
+cb1	6	0	45	5	2	2
+cb5	6	0	42	6	5	5
+cb4	6	0	45	5	2	2
+cco1	6	0	61	14	11	11
+coalesce_disagree	9/11
+coalesce_disagree_counted	9/11
+observed_vs_counted	0/11
+handler_links	105
+handler_mismatch_order_only	3
+queue_links	198
+queue_same_stop	9
+rv_checked	60
+rv_backward	0
+
+# 案C（関数の呼び出しの中の goroutine の ID と、Add の分岐を加える）
+name	covered/6	foreign	steps	coalesce_inferred	coalesce_observed	coalesce_counted
+cs1	6	0	47	7	7	7
+cs2	6	0	41	6	6	6
+cs3	6	0	42	8	8	8
+cs4	6	0	39	6	6	6
+cs5	6	0	44	8	8	8
+cb3	6	0	41	7	7	7
+cb2	6	0	47	3	3	3
+cb1	6	0	47	2	2	2
+cb5	6	0	42	5	5	5
+cb4	6	0	47	2	2	2
+cco1	6	0	66	11	11	11
+coalesce_disagree	0/11
+coalesce_disagree_counted	0/11
+observed_vs_counted	0/11
+handler_links	105
+handler_mismatch_order_only	3
+queue_links	198
+queue_same_stop	9
+rv_checked	60
+rv_backward	0
+rs_post_audit_match	11/11
+pod_post_audit_match	34/34
+
+# 名前だけを変えた送信のトレースの形
+shape_seq	variants	10	most_common	1/10
+shape_counts	variants	5	most_common	4/10
+shape_counts_variant	4	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=5 dcSyncGot=5 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=4 rscSyncGot=4 wroteAt=7
+shape_counts_variant	2	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=4 dcSyncGot=4 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=3 rscSyncGot=3 wroteAt=6
+shape_counts_variant	2	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=5 dcSyncGot=5 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=2 rscSyncGot=2 wroteAt=5
+shape_counts_variant	1	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=4 dcSyncGot=4 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=2 rscSyncGot=2 wroteAt=5
+shape_counts_variant	1	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=5 dcSyncGot=5 dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=3 rscSyncGot=3 wroteAt=6
+shape_norm	variants	1	most_common	10/10
+shape_norm_variant	10	dcAddDeployment=1 dcAddReplicaSet=1 dcRSCreated=1 dcSync=+ dcSyncGot=+ dcUpdateDeployment=3 podCreate=3 qAdd=9 rscAddPod=3 rscAddRS=1 rscSync=+ rscSyncGot=+ wroteAt[pods]=3 wroteAt[replicasets]=+
+shape_norm_seq	variants	10	most_common	1/10
+shape_kinds	variants	1	most_common	10/10
+shape_kinds_variant	10	dcAddDeployment dcAddReplicaSet dcRSCreated dcSync dcSyncGot dcUpdateDeployment podCreate qAdd rscAddPod rscAddRS rscSync rscSyncGot wroteAt
+required_exact	10/10
+
+# cs1 の関連付け
+送信（kubectl の POST のレスポンス） -> 1 dcAddDeployment	UID と resourceVersion	eb540a18-17f8-4e69-a80b-5e2f423e0550 1057
+1 dcAddDeployment -> 4 qAdd	goroutine と キー	corr/cs1
+1 dcAddDeployment -> 31 dcUpdateDeployment	resourceVersion	1057
+4 qAdd -> 7 dcSync	キー	corr/cs1
+31 dcUpdateDeployment -> 37 qAdd	goroutine と キー	corr/cs1
+31 dcUpdateDeployment -> 62 dcUpdateDeployment	resourceVersion	1060
+7 dcSync -> 8 dcSyncGot	キー	corr/cs1
+37 qAdd -> 83 dcSync	キー	corr/cs1
+62 dcUpdateDeployment -> 65 qAdd	goroutine と キー	corr/cs1
+62 dcUpdateDeployment -> 124 dcUpdateDeployment	resourceVersion	1073
+8 dcSyncGot -> 13 dcRSCreated	OwnerReferences の UID	eb540a18-17f8-4e69-a80b-5e2f423e0550
+83 dcSync -> 86 dcSyncGot	キー	corr/cs1
+65 qAdd -> 106 dcSync	キー	corr/cs1
+124 dcUpdateDeployment -> 128 qAdd	goroutine と キー	corr/cs1
+13 dcRSCreated -> 9 rscAddRS	UID と resourceVersion	958d100a-d0a9-43e5-93df-21fd260012a8 1058
+13 dcRSCreated -> 14 dcAddReplicaSet	UID と resourceVersion	958d100a-d0a9-43e5-93df-21fd260012a8 1058
+106 dcSync -> 109 dcSyncGot	キー	corr/cs1
+128 qAdd -> 131 dcSync	キー	corr/cs1
+9 rscAddRS -> 10 qAdd	goroutine と キー	corr/cs1-5f94597848
+14 dcAddReplicaSet -> 17 qAdd	goroutine と キー	corr/cs1
+131 dcSync -> 132 dcSyncGot	キー	corr/cs1
+10 qAdd -> 19 rscSync	キー	corr/cs1-5f94597848
+17 qAdd -> 44 dcSync	キー	corr/cs1
+19 rscSync -> 20 rscSyncGot	キー	corr/cs1-5f94597848
+44 dcSync -> 48 dcSyncGot	キー	corr/cs1
+20 rscSyncGot -> 21 podCreate	OwnerReferences の UID	958d100a-d0a9-43e5-93df-21fd260012a8
+20 rscSyncGot -> 40 wroteAt	OwnerReferences の UID	958d100a-d0a9-43e5-93df-21fd260012a8
+20 rscSyncGot -> 42 podCreate	OwnerReferences の UID	958d100a-d0a9-43e5-93df-21fd260012a8
+20 rscSyncGot -> 45 podCreate	OwnerReferences の UID	958d100a-d0a9-43e5-93df-21fd260012a8
+20 rscSyncGot -> 53 wroteAt	OwnerReferences の UID	958d100a-d0a9-43e5-93df-21fd260012a8
+20 rscSyncGot -> 55 wroteAt	OwnerReferences の UID	958d100a-d0a9-43e5-93df-21fd260012a8
+20 rscSyncGot -> 64 wroteAt	OwnerReferences の UID	958d100a-d0a9-43e5-93df-21fd260012a8
+40 wroteAt -> 28 rscAddPod	resourceVersion	1061
+53 wroteAt -> 59 rscAddPod	resourceVersion	1065
+55 wroteAt -> 93 rscAddPod	resourceVersion	1066
+28 rscAddPod -> 33 qAdd	goroutine と キー	corr/cs1-5f94597848
+59 rscAddPod -> 75 qAdd	goroutine と キー	corr/cs1-5f94597848
+93 rscAddPod -> 98 qAdd	goroutine と キー	corr/cs1-5f94597848
+33 qAdd -> 70 rscSync	キー	corr/cs1-5f94597848
+75 qAdd -> 102 rscSync	キー	corr/cs1-5f94597848
+98 qAdd -> 115 rscSync	キー	corr/cs1-5f94597848
+70 rscSync -> 82 rscSyncGot	キー	corr/cs1-5f94597848
+102 rscSync -> 105 rscSyncGot	キー	corr/cs1-5f94597848
+115 rscSync -> 117 rscSyncGot	キー	corr/cs1-5f94597848
+82 rscSyncGot -> 94 wroteAt	OwnerReferences の UID	958d100a-d0a9-43e5-93df-21fd260012a8
+105 rscSyncGot -> 112 wroteAt	OwnerReferences の UID	958d100a-d0a9-43e5-93df-21fd260012a8
+117 rscSyncGot -> 120 wroteAt	OwnerReferences の UID	958d100a-d0a9-43e5-93df-21fd260012a8

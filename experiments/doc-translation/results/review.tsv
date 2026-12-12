@@ -1,0 +1,108 @@
+# 訳文を読んで判定した結果。判定したのは人ではなく、この実験を行ったエージェント（Claude）である。
+# 列: 方法	id	フラグ	判定	理由
+# 判定: 要修正（意味の誤り、語の崩れ、決めた訳語と違う）、軽微（直さなくても意味は通る）、誤検出（機械的な確かめが誤って問題とした）
+#
+# 1. 機械的な確かめで問題とされたものの分類（claude-haiku と claude-sonnet は全件、argos は分類していない）。
+#    訳したときに指示文に入れた用語集の 37 語で確かめた結果である。あとから足した 7 語の結果は 3. に書く。
+claude-haiku	965367f52576	kube-apiserver --runtime-config	要修正	key=value を「キーと値」と訳した（値の書式を原文のまま残していない）
+claude-haiku	543c16cb474d	kube-apiserver --etcd-compaction-interval	要修正	名詞の request を「要求」と訳した（用語集はリクエスト）
+claude-haiku	c49d4401d318	kube-apiserver --etcd-db-metric-poll-interval	誤検出	「問い合わせる間隔」と言い換えた。意味は合っている
+claude-haiku	fb51252c75b0	kube-apiserver --http2-max-streams-per-connection	誤検出	主語の server を省いた。日本語として意味は通る
+claude-haiku	4366009f4c58	kube-apiserver --tls-sni-cert-key	誤検出	動詞の requested を「要求された」と訳した
+claude-haiku	8614829ae2e1	kube-apiserver --oidc-issuer-url	誤検出	JSON Web Token は固有の名前として英語のまま残した
+claude-haiku	f0fc4dda5bfb	kube-apiserver --proxy-client-cert-file	誤検出	api-server を英語のまま残した
+claude-haiku	9a16616c9c19	kube-apiserver --proxy-client-key-file	誤検出	api-server を英語のまま残した
+claude-haiku	76039669175d	kube-controller-manager --configure-cloud-routes	誤検出	allocate-node-cidrs（設定の名前）の node を訳さなかった
+claude-haiku	dd3fdb72d3aa	kube-controller-manager --cluster-signing-duration	誤検出	動詞の request を「要求できます」と訳した
+claude-sonnet	4366009f4c58	kube-apiserver --tls-sni-cert-key	誤検出	動詞の requested を「要求された」と訳した
+claude-sonnet	8614829ae2e1	kube-apiserver --oidc-issuer-url	誤検出	JSON Web Token は固有の名前として英語のまま残した
+claude-sonnet	88029f06b5d5	kube-apiserver --oidc-required-claim	誤検出	ID Token は固有の名前として英語のまま残した
+claude-sonnet	f0fc4dda5bfb	kube-apiserver --proxy-client-cert-file	誤検出	api-server を英語のまま残した
+claude-sonnet	9a16616c9c19	kube-apiserver --proxy-client-key-file	誤検出	api-server を英語のまま残した
+claude-sonnet	76039669175d	kube-controller-manager --configure-cloud-routes	誤検出	allocate-node-cidrs の node を訳さなかった
+claude-sonnet	dd3fdb72d3aa	kube-controller-manager --cluster-signing-duration	誤検出	動詞の request を「要求できます」と訳した
+claude-sonnet	c51818026ee7	kube-controller-manager --pvclaimbinder-sync-period	誤検出	persistent volume claim を用語集の見出し語「永続ボリューム要求」と訳した
+#
+# 2. 読んで確かめた 24 件（results/review-sample-ids.txt の 20 件と results/review-longest-ids.txt の 5 件。1 件が重なる）
+# 3. の用語のぶれを見つけたあとに判定を見直した（最初の判定は、haiku が要修正 0 件・軽微 2 件、sonnet が要修正 0 件・軽微 2 件だった）。
+# claude-haiku: 要修正 2 件、軽微 1 件
+claude-haiku	bf41f75411a9	kube-controller-manager --concurrent-service-syncs	軽微	文末の句点がない
+claude-haiku	6ba5caee73fa	kube-controller-manager --concurrent-job-syncs	要修正	用語のぶれ。同じ説明文の中で job と「ジョブ」が混ざる
+claude-haiku	80072c3421d7	kube-apiserver --audit-log-path	要修正	用語のぶれ。apiserver を英語のまま残した（ほかの 6 件では「API サーバー」と訳した）
+# claude-sonnet: 要修正 2 件、軽微 0 件
+claude-sonnet	3b5d63d5c893	kube-controller-manager --cluster-signing-kubelet-client-key-file	要修正	用語のぶれ。signer を英語のまま残した（ほかの 1 件では「署名者」と訳した）
+claude-sonnet	092103452a0f	kube-controller-manager --cluster-signing-kubelet-serving-cert-file	要修正	用語のぶれ。signer を英語のまま残した（ほかの 1 件では「署名者」と訳した）
+# argos-placeholder: 要修正 19 件、軽微または問題なし 5 件。読んだのは確定版の前の実行の出力（argos-placeholder/repeats/reviewed-translations.json）で、24 件のうち確定版と違うのは 8438e1c846f6 と b2c388ee59d6 の2件（どちらの版も要修正）
+argos-placeholder	f75ec91c11b6	kube-controller-manager --authentication-skip-lookup	要修正	authentication-kubeconfig を「認証-kubeconfig」に崩した
+argos-placeholder	80072c3421d7	kube-apiserver --audit-log-path	要修正	standard out を「標準外」と訳した
+argos-placeholder	8438e1c846f6	kube-apiserver --requestheader-uid-headers	要修正	request headers を「ヘッダーリクエスト」と訳した
+argos-placeholder	54be67736d84	kube-apiserver --encryption-provider-config-automatic-reload	要修正	healthz を「ヘルツ」と訳し、to true を落とした
+argos-placeholder	b2c388ee59d6	kube-apiserver --permit-address-sharing	要修正	「待つのを避ける」を「待っていない」と訳し、意味が変わった
+argos-placeholder	441a6d618fb9	kube-apiserver --authorization-config	要修正	Authorization を「正規化」と訳した
+argos-placeholder	3b5d63d5c893	kube-controller-manager --cluster-signing-kubelet-client-key-file	要修正	private key を「専用キー」と訳した
+argos-placeholder	cdfa10a6ca6d	kube-apiserver --shutdown-send-retry-after	要修正	in flight を「飛行中」と訳し、文の意味が崩れた
+argos-placeholder	cf5023572bc1	kube-controller-manager --concurrent-namespace-syncs	要修正	namespace を「名前空間」と訳した（用語集は Namespace）
+argos-placeholder	6ba5caee73fa	kube-controller-manager --concurrent-job-syncs	要修正	responsive jobs を「レスポンシブな仕事」と訳した
+argos-placeholder	41144eb50721	kube-controller-manager --cluster-signing-cert-file	要修正	no more specific の意味を落とした
+argos-placeholder	2593c4b9c9dc	kube-controller-manager --pv-recycler-pod-template-filepath-hostpath	要修正	persistent volume を「持続的な容積」、template を「型」と訳した
+argos-placeholder	092103452a0f	kube-controller-manager --cluster-signing-kubelet-serving-cert-file	要修正	signer を「マーカー」と訳した
+argos-placeholder	0a3a1e21b5a5	kube-apiserver --secure-port	要修正	authorization を「認証」と訳し、switched off を「切り替え」と訳した
+argos-placeholder	742151f8cfc7	kube-controller-manager --controllers	要修正	'foo' と '-foo' の説明の意味が崩れた
+argos-placeholder	5d293f100d52	kube-apiserver --disable-admission-plugins	要修正	「無効にすべき」の意味を落とした
+argos-placeholder	924e5273f861	kube-apiserver --enable-admission-plugins	要修正	「加えて有効にすべき」の意味を落とした
+argos-placeholder	f216a90e4b8c	kube-apiserver --admission-control	要修正	admission を「入学」、mutating と validating を誤訳した
+argos-placeholder	7029eacf54e7	kube-apiserver --tls-cipher-suites	要修正	値の区切りの「, 」を「、」に変えた
+argos-placeholder	bf41f75411a9	kube-controller-manager --concurrent-service-syncs	軽微	「より大きい数 = …」と原文の記号のまま訳した
+argos-placeholder	d00524b17e3a	kube-apiserver --audit-webhook-config-file	問題なし
+argos-placeholder	fa09a8fbe6a9	kube-apiserver --log-flush-frequency	軽微	「秒数の最大」で文が切れる
+argos-placeholder	85388bb277de	kube-controller-manager --concurrent-rc-syncs	軽微	「より大きい数 = …」と原文の記号のまま訳した
+argos-placeholder	3b09e59987ef	kube-controller-manager --flex-volume-plugin-dir	問題なし
+#
+# 3. 用語のぶれ（用語集の外の語）。check の mixedWords（英語のまま残した説明文と訳した説明文が混ざる語）と、
+#    あとから用語集に足した 7 語の訳され方（scripts/term_usage.py）を読んで判定した。列: 方法	語	判定	内訳
+claude-haiku	apiserver	ぶれ	英語のまま 14 件、「API サーバー」6 件
+claude-haiku	aggregator	ぶれ	英語のまま 3 件、「アグリゲーター」1 件
+claude-haiku	reconciler	ぶれ	「リコンサイラー」1 件、「調整」2 件
+claude-haiku	watch	ぶれ	英語のまま 3 件、「ウォッチ」1 件
+claude-haiku	job	ぶれ	2 件とも同じ説明文の中で job と「ジョブ」が混ざる
+claude-haiku	signer	ぶれなし	9 件とも「署名者」
+claude-haiku	master	ぶれなし	5 件とも「マスター」（用語集の見出し語 Master とは違う。残りの 1 件は master-count の中の語で誤検出）
+claude-sonnet	signer	ぶれ	英語のまま 8 件、「署名者」1 件
+claude-sonnet	master	ぶれ	「マスター」4 件、英語のまま 1 件（残りの 1 件は master-count の中の語で誤検出）
+claude-sonnet	reconciler	ぶれ	英語のまま 2 件、「リコンサイラー」1 件
+claude-sonnet	aggregator	ぶれ	「アグリゲーター」3 件、英語のまま 1 件
+claude-sonnet	apiserver	ぶれなし	20 件とも英語のまま（用語集で決めた「APIサーバー」とは違う）
+claude-sonnet	job	ぶれなし	2 件とも Job
+claude-sonnet	watch	ぶれなし	4 件とも watch
+# mixedWords のほかの候補（OpenID Connect、JSON Web Token、Horizontal Pod Autoscaler などの固有の名前、Service、Secret、Node などのリソースの種類、
+# 名詞の Service と「サービスアカウント」の service のように意味の違うもの）は、英語のまま残す決まりや意味の違いによるもので、ぶれではないと判定した。
+# 英語のまま残した説明文が1件だけの候補は、すべては読んでいない。
+#
+# 4. 2回目の訳（rerun20）で機械的な確かめが問題としたものの分類（訳したときの 37 語の用語集で確かめた結果）
+claude-sonnet-rerun20	85388bb277de	kube-controller-manager --concurrent-rc-syncs	誤検出	replication controllers をリソースの種類の名前 ReplicationController にした（指示文の決まり2）
+#
+# 5. 用語集を 44 語にして Sonnet で 21 件を訳し直した結果（results/claude-sonnet-glossary44/）。21 件はすべて読んだ。
+#    機械的な確かめ（eval.json）で問題とされた 4 件の分類と、軽微なもの。列: 方法	id	フラグ	判定	理由
+claude-sonnet-glossary44	46e81c678f7e	kube-apiserver --endpoint-reconciler-type	誤検出	master は値の名前 master-count の中の語で、英語のまま残すのが正しい
+claude-sonnet-glossary44	d26002dcc5a1	kube-apiserver --kubernetes-service-node-port	誤検出	apiserver を英語のまま残した。全件の 20 件とも英語のままでそろっており、ぶれではない（用語集の「APIサーバー」には従っていない）
+claude-sonnet-glossary44	f0fc4dda5bfb	kube-apiserver --proxy-client-cert-file	誤検出	server は api-server の中の語で、英語のまま残すのが正しい
+claude-sonnet-glossary44	9a16616c9c19	kube-apiserver --proxy-client-key-file	誤検出	server は api-server の中の語で、英語のまま残すのが正しい
+claude-sonnet-glossary44	69a635844926	kube-controller-manager --kubeconfig	軽微	「the master flag」を「Master フラグ」とした。フラグの名前は --master なので、英語の master のままがよい
+claude-sonnet-glossary44	ae3b665da0eb ほか 4 件	（括弧のある 5 件）	軽微	括弧を半角の ( で書いた。1回目の訳ではこの 5 件は全角だった。全件の訳文でも全角と半角が混ざっている
+# 差し替えた全件（merged-translations.json）での、あとから用語集に足した 7 語の訳され方（scripts/term_usage.py）。列: 方法	語	判定	内訳
+claude-sonnet-merged	signer	ぶれなし	9 件とも「署名者」
+claude-sonnet-merged	master	ぶれなし	5 件とも Master。残りの 1 件（46e81c678f7e）は master-count の中の語
+claude-sonnet-merged	reconciler	ぶれなし	3 件とも「リコンサイラー」
+claude-sonnet-merged	aggregator	ぶれなし	4 件とも「アグリゲーター」
+claude-sonnet-merged	apiserver	ぶれなし	20 件とも英語のまま（用語集の「APIサーバー」には従っていない）
+claude-sonnet-merged	job	ぶれなし	2 件とも Job
+claude-sonnet-merged	watch	ぶれなし	4 件とも watch
+# 差し替えた全件の mixedWords の候補 22 語は、英語のまま残した説明文をすべて読んだ。どれも値や書式の名前（"legacy"、resource[.group]#size、group/resource#servers）、
+# 固有の名前（Coordinated Leader Election、JSON Web Key Set、JSON Web Token、ID Token、OpenID Connect、OpenID Discovery、Horizontal Pod Autoscaler）、
+# リソースの種類（Service、Secret、Node）、値の一覧の中の語（lease、external、Batch、Node）、ヘッダーの値（Connection: close）で、ぶれではないと判定した。
+# 訳し直す前と後の訳文で、説明文ごとにカタカナと漢字の語の集合を比べた結果（scripts/term_diff.py、results/claude-sonnet-glossary44/term-diff.jsonl。21 件のうち 20 件で違いがあった）。
+# 訳した説明文どうしで訳語が違う形のぶれは、用語集の確かめと mixedWords では見つけられないので、この差を読んで判定した。列: 方法	id	語	判定	内訳
+claude-sonnet-merged	8845c1237244 ほか 2 件	listen	ぶれ	訳し直しで「待ち受けている」が「リッスンしている」に変わった。全件では「リッスン」2 件（8fa49413dfb3、8845c1237244）、「待ち受け」1 件（cdfa10a6ca6d）。1回目の訳は「待ち受け」2 件、「リッスン」1 件で、やはりぶれていた
+claude-sonnet-glossary44	d26002dcc5a1	maintains	ぶれなし	「維持」が「管理」に変わった。maintain を含む説明文はこの 1 件だけなので、説明文どうしのぶれではない。どちらも意味は通る
+claude-sonnet-glossary44	ae3b665da0eb、c444e7e5f9e2、b2e5f389d4bd、5ce23f5fc4a1 ほか 7 件、17dec46baa62、69a635844926、d579be022ee3	（用語集の語）	ぶれなし	増えた語、消えた語は、用語集どおりに訳し直した語（Master、アグリゲーター、リコンサイラー、署名者。Master は英字なので差に出ない）と、その複合語（エンドポイントリコンサイラー、認可情報）
+claude-sonnet-glossary44	ae3b665da0eb、c444e7e5f9e2、46e81c678f7e、f0fc4dda5bfb、9a16616c9c19、17dec46baa62、a7e14206fc44	（言い回し）	ぶれなし	外部向け／外部公開用、指定／使用、前提／想定（is expected that）、失う／降りる、長くする／増やす、際／場合などの言い回しの違い。用語ではない

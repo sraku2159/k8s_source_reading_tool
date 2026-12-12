@@ -1,0 +1,156 @@
+{
+  "index": 11,
+  "items": 21,
+  "chars": 2550,
+  "attempts": 1,
+  "result": {
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 18620,
+    "duration_api_ms": 18234,
+    "num_turns": 2,
+    "total_cost_usd": 0.047578,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 4346,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 3019,
+      "output_tokens_details": {
+        "thinking_tokens": 1410
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 4346,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 3019,
+          "cache_read_input_tokens": 0,
+          "cache_creation_input_tokens": 4346,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 4346
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-sonnet-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 3019,
+        "cacheReadInputTokens": 0,
+        "cacheCreationInputTokens": 4346,
+        "webSearchRequests": 0,
+        "costUSD": 0.047578,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 1410,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 4346,
+        "canonicalModel": "claude-sonnet-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "structured_output": {
+      "translations": [
+        {
+          "id": "c66e24ab4ba1",
+          "ja": "システム内のクォータ使用状況を同期する間隔です。"
+        },
+        {
+          "id": "bd80bdecfca3",
+          "ja": "同時に同期できるサービスアカウントのトークンオブジェクトの数です。数を大きくするとトークンの生成の応答性が高まりますが、CPU（およびネットワーク）の負荷が増えます。"
+        },
+        {
+          "id": "5a51b599c0d0",
+          "ja": "設定すると、このルート認証局がサービスアカウントのトークンの Secret に含められます。有効な PEM エンコードの CA バンドルである必要があります。"
+        },
+        {
+          "id": "e529ca66cb39",
+          "ja": "設定すると、レガシーな Secret ベースのトークンを有効にします。サービスアカウントのトークンへの署名に使用する、PEM エンコードされた RSA または ECDSA の秘密鍵を含むファイル名です。"
+        },
+        {
+          "id": "4abf1c30e382",
+          "ja": "同時に同期できる ttl-after-finished-controller ワーカーの数です。"
+        },
+        {
+          "id": "69544d3b7bbf",
+          "ja": "同時に同期できる ValidatingAdmissionPolicyStatusController ワーカーの数です。"
+        },
+        {
+          "id": "69a635844926",
+          "ja": "認可およびマスターの場所の情報を含む kubeconfig ファイルへのパスです（マスターの場所は master フラグで上書きできます）。"
+        },
+        {
+          "id": "805e88470c84",
+          "ja": "Kubernetes API サーバーのアドレスです（kubeconfig 内の値を上書きします）。"
+        },
+        {
+          "id": "17bbdd581155",
+          "ja": "kube-controller-manager のヘルプ"
+        },
+        {
+          "id": "de5752dd3426",
+          "ja": "設定ファイルへのパスです。"
+        },
+        {
+          "id": "cb0d8283295e",
+          "ja": "Kubernetes API サーバーのアドレスです（kubeconfig 内の値を上書きします）。"
+        },
+        {
+          "id": "49de6958685c",
+          "ja": "設定すると、設定値をこのファイルに書き込んで終了します。"
+        },
+        {
+          "id": "57ec3383ff3c",
+          "ja": "DEPRECATED: プロファイリングが有効な場合に、ブロックプロファイリングを有効にします。--config で設定ファイルが指定されている場合、このパラメーターは無視されます。"
+        },
+        {
+          "id": "cd095a909606",
+          "ja": "DEPRECATED: Kubernetes apiserver との通信時に使用するバースト値です。--config で設定ファイルが指定されている場合、このパラメーターは無視されます。"
+        },
+        {
+          "id": "2d3e80e21183",
+          "ja": "DEPRECATED: apiserver に送信するリクエストのコンテンツタイプです。--config で設定ファイルが指定されている場合、このパラメーターは無視されます。"
+        },
+        {
+          "id": "06a98436a8c6",
+          "ja": "DEPRECATED: Kubernetes apiserver との通信時に使用する QPS です。--config で設定ファイルが指定されている場合、このパラメーターは無視されます。"
+        },
+        {
+          "id": "d579be022ee3",
+          "ja": "DEPRECATED: 認可およびマスターの場所の情報を含む kubeconfig ファイルへのパスです。--config で設定ファイルが指定されている場合、このパラメーターは無視されます。"
+        },
+        {
+          "id": "7cc0b1fc210c",
+          "ja": "DEPRECATED: Pod が unschedulablePods に留まれる最大時間です。Pod が unschedulablePods に留まる時間がこの値を超えると、Pod は unschedulablePods から backoffQ または activeQ に移動されます。このフラグは非推奨であり、将来のバージョンで削除されます。"
+        },
+        {
+          "id": "2117cc21a90e",
+          "ja": "DEPRECATED: Web インターフェイス host:port/debug/pprof/ 経由のプロファイリングを有効にします。--config で設定ファイルが指定されている場合、このパラメーターは無視されます。"
+        },
+        {
+          "id": "13212daf256a",
+          "ja": "component:key=value 形式のペアをカンマ区切りにしたリストで、各コンポーネントのアルファ/実験的機能のフィーチャーゲートを記述します。\nコンポーネントを指定しない場合、デフォルトは \"kube\" です。このフラグは繰り返し指定できます。例: --feature-gates 'wardle:featureA=true,wardle:featureB=false' --feature-gates 'kube:featureC=true' 指定できるオプションは次のとおりです:"
+        },
+        {
+          "id": "7d45504dfc67",
+          "ja": "kube-scheduler のヘルプ"
+        }
+      ]
+    },
+    "result": "{\"translations\":[{\"id\":\"c66e24ab4ba1\",\"ja\":\"システム内のクォータ使用状況を同期する間隔です。\"},{\"id\":\"bd80bdecfca3\",\"ja\":\"同時に同期できるサービスアカウントのトークンオブジェクトの数です。数を大きくするとトークンの生成の応答性が高まりますが、CPU（およびネットワーク）の負荷が増えます。\"},{\"id\":\"5a51b599c0d0\",\"ja\":\"設定すると、このルート認証局がサービスアカウントのトークンの Secret に含められます。有効な PEM エンコードの CA バンドルである必要があります。\"},{\"id\":\"e529ca66cb39\",\"ja\":\"設定すると、レガシーな Secret ベースのトークンを有効にします。サービスアカウントのトークンへの署名に使用する、PEM エンコードされた RSA または ECDSA の秘密鍵を含むファイル名です。\"},{\"id\":\"4abf1c30e382\",\"ja\":\"同時に同期できる ttl-after-finished-controller ワーカーの数です。\"…",
+    "maxRSSBytes": 250986496
+  }
+}

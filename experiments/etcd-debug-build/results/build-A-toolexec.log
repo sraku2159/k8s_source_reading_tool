@@ -1,0 +1,9 @@
+Running etcd_build
+[0;94m% 'rm' '-f' '../etcd-out/v3.7.0/A-toolexec/etcd'
+[0m[0;94m% (cd server && 'env' 'CGO_ENABLED=0' 'GO_BUILD_FLAGS=-toolexec=/tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-out/v3.7.0/shim/toolexec.sh' 'GOOS=linux' 'GOARCH=amd64' 'go' 'build' '-toolexec=/tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-out/v3.7.0/shim/toolexec.sh' '-trimpath' '-installsuffix=cgo' '-ldflags=-X=go.etcd.io/etcd/api/v3/version.GitSHA=4d71f7c' '-gcflags=' '-o=../../etcd-out/v3.7.0/A-toolexec/etcd' '.')
+[0m[0;94m% 'rm' '-f' '../etcd-out/v3.7.0/A-toolexec/etcdutl'
+[0m[0;94m% (cd etcdutl && 'env' 'GO_BUILD_FLAGS=-toolexec=/tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-out/v3.7.0/shim/toolexec.sh' 'CGO_ENABLED=0' 'GO_BUILD_FLAGS=-toolexec=/tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-out/v3.7.0/shim/toolexec.sh' 'GOOS=linux' 'GOARCH=amd64' 'go' 'build' '-toolexec=/tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-out/v3.7.0/shim/toolexec.sh' '-trimpath' '-installsuffix=cgo' '-ldflags=-X=go.etcd.io/etcd/api/v3/version.GitSHA=4d71f7c' '-gcflags=' '-o=../../etcd-out/v3.7.0/A-toolexec/etcdutl' '.')
+[0m[0;94m% 'rm' '-f' '../etcd-out/v3.7.0/A-toolexec/etcdctl'
+[0m[0;94m% (cd etcdctl && 'env' 'GO_BUILD_FLAGS=-toolexec=/tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-out/v3.7.0/shim/toolexec.sh' 'CGO_ENABLED=0' 'GO_BUILD_FLAGS=-toolexec=/tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-out/v3.7.0/shim/toolexec.sh' 'GOOS=linux' 'GOARCH=amd64' 'go' 'build' '-toolexec=/tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-out/v3.7.0/shim/toolexec.sh' '-trimpath' '-installsuffix=cgo' '-ldflags=-X=go.etcd.io/etcd/api/v3/version.GitSHA=4d71f7c' '-gcflags=' '-o=../../etcd-out/v3.7.0/A-toolexec/etcdctl' '.')
+[0m[0;32mSUCCESS: etcd_build (GOARCH=amd64)
+[0m

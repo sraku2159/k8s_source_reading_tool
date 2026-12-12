@@ -1,0 +1,52 @@
+# Delve Debugger Version: 1.25.2  / /tmp/claude-0/s/366411636054/scratchpad/kaidoku/etcd-out/v3.6.8/A-ldflags-sw/etcd / substitute-path=なし
+Type 'help' for list of commands.
+Breakpoint txn set at 0x1324ae0 for go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:161
+/tmp/tmp.1EoApA1XwZ/cmds.txt:2: could not find file go.etcd.io/etcd/server/v3/etcdserver/v3_server.go, binary is stripped
+> [txn] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:161 (hits total:1) (PC: 0x1324ae0)
+"--- 1. 入口で止まった。スタック"
+0  0x0000000001324ae0 in go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn
+   at go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:161
+1  0x00000000014ef7e2 in go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.(*quotaKVServer).Txn
+   at :0
+2  0x0000000000f2dab1 in go.etcd.io/etcd/api/v3/etcdserverpb._KV_Txn_Handler.func1
+   at :0
+3  0x00000000014cbf68 in github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors.UnaryServerInterceptor.func1
+   at :0
+4  0x0000000000d39e7a in google.golang.org/grpc.getChainUnaryHandler.func1
+   at :0
+5  0x00000000014e10de in go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.newUnaryInterceptor.func1
+   at :0
+6  0x0000000000d39e7a in google.golang.org/grpc.getChainUnaryHandler.func1
+   at :0
+7  0x00000000014e137e in go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.newLogUnaryInterceptor.func1
+   at :0
+8  0x0000000000d39ad5 in google.golang.org/grpc.chainUnaryInterceptors.func1
+   at :0
+(truncated)
+"--- 2. 引数"
+/tmp/tmp.1EoApA1XwZ/cmds.txt:7: unable to find locals: no debug information present in binary
+"--- 3. 引数 r（*pb.TxnRequest）の中身"
+/tmp/tmp.1EoApA1XwZ/cmds.txt:9: could not find symbol value for r
+"--- 4. ソースコードの行（=> が止まった行）"
+> [txn] go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:161 (hits total:1) (PC: 0x1324ae0)
+/tmp/tmp.1EoApA1XwZ/cmds.txt:11: open go.etcd.io/etcd/server/v3/etcdserver/v3_server.go: no such file or directory
+"--- 5. 次の行へ進む（next 2回）"
+> go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:162 (PC: 0x1324b32)
+> go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn() go.etcd.io/etcd/server/v3/etcdserver/v3_server.go:195 (PC: 0x13252f2)
+"--- 6. 呼び出し元のフレーム 1 のソースコード"
+Goroutine -1 frame 1 at :0 (PC: 0x14e59e5)
+"--- 6b. フレーム 3（etcd の api モジュール）のソースコード"
+Goroutine -1 frame 3 at :0 (PC: 0xf2dab1)
+"--- 6c. フレーム 5（モジュールキャッシュの依存。grpc の server.go）のソースコード"
+Goroutine -1 frame 5 at :0 (PC: 0xd39e7a)
+"--- 7. 2つ目のブレークポイントまで進める"
+dlv rc=124
+"--- 11. 続きを実行したあとの etcdctl txn の応答"
+SUCCESS
+
+OK
+etcdctl rc=0
+--- etcd のログの終わり（3行）
+{"level":"info","ts":"2026-12-06T19:23:15.850443Z","caller":"embed/serve.go:220","msg":"serving client traffic insecurely; this is strongly discouraged!","traffic":"grpc+http","address":"127.0.0.1:217
+{"level":"info","ts":"2026-12-06T19:23:15.850925Z","caller":"etcdmain/main.go:44","msg":"notifying init daemon"}
+{"level":"info","ts":"2026-12-06T19:23:15.850943Z","caller":"etcdmain/main.go:50","msg":"successfully notified init daemon"}

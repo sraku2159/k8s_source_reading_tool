@@ -1,0 +1,172 @@
+{
+  "index": 6,
+  "items": 25,
+  "chars": 3606,
+  "attempts": 1,
+  "result": {
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 19236,
+    "duration_api_ms": 19047,
+    "num_turns": 2,
+    "total_cost_usd": 0.041233599999999995,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 2737,
+      "cache_read_input_tokens": 2116,
+      "output_tokens": 3007,
+      "output_tokens_details": {
+        "thinking_tokens": 844
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 2737,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 3007,
+          "cache_read_input_tokens": 2116,
+          "cache_creation_input_tokens": 2737,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 2737
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-sonnet-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 3007,
+        "cacheReadInputTokens": 2116,
+        "cacheCreationInputTokens": 2737,
+        "webSearchRequests": 0,
+        "costUSD": 0.041233599999999995,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 844,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 2737,
+        "canonicalModel": "claude-sonnet-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "structured_output": {
+      "translations": [
+        {
+          "id": "a25cb09ff867",
+          "ja": "true の場合、特権コンテナを許可します。[default=false]"
+        },
+        {
+          "id": "ae43f5870bed",
+          "ja": "Coordinated Leader Election（協調的リーダー選出）に使用するリースの期間です。"
+        },
+        {
+          "id": "9b6927928161",
+          "ja": "協調的リーダー選出のリースを更新する期限です。"
+        },
+        {
+          "id": "8274069bc56a",
+          "ja": "協調的リーダー選出のリースの更新を再試行する間隔です。"
+        },
+        {
+          "id": "d4ecd65100b0",
+          "ja": "アグリゲーターが、クラスター IP ではなくエンドポイント IP にリクエストをルーティングするようにします。"
+        },
+        {
+          "id": "2d03a4d9a362",
+          "ja": "true の場合、apiserver のログ用に /logs ハンドラーをインストールします。"
+        },
+        {
+          "id": "46e81c678f7e",
+          "ja": "エンドポイントのリコンサイラー（master-count、lease、none）を指定します。master-count は非推奨であり、将来のバージョンで削除されます。"
+        },
+        {
+          "id": "841d18d6300a",
+          "ja": "イベントを保持する期間です。"
+        },
+        {
+          "id": "706e8be4c578",
+          "ja": "認証局の証明書ファイルへのパスです。"
+        },
+        {
+          "id": "2689af95c65b",
+          "ja": "TLS 用のクライアント証明書ファイルへのパスです。"
+        },
+        {
+          "id": "68c9d474036b",
+          "ja": "TLS 用のクライアント鍵ファイルへのパスです。"
+        },
+        {
+          "id": "2d74b39b74eb",
+          "ja": "kubelet への接続に使用する、優先する NodeAddressTypes の一覧です。"
+        },
+        {
+          "id": "844d29666061",
+          "ja": "kubelet の操作のタイムアウトです。"
+        },
+        {
+          "id": "d26002dcc5a1",
+          "ja": "0 以外の場合、Kubernetes master サービス（apiserver が作成・維持します）のタイプは NodePort になり、この値がポートとして使用されます。0 の場合、Kubernetes master サービスのタイプは ClusterIP になります。"
+        },
+        {
+          "id": "ff3158f2509d",
+          "ja": "0 以外の場合、各ユーザー接続をこのバイト/秒の値に制限します。現在は、長時間実行されるリクエストにのみ適用されます。"
+        },
+        {
+          "id": "51458ad351d2",
+          "ja": "設定されていて、かつ UnknownVersionInteroperabilityProxy フィーチャーゲートが有効な場合、kube-apiservers 間のバージョンスキューが原因でピアがリクエストを処理できないときに、ピアの kube-apiservers がこの kube-apiserver へリクエストをプロキシするために、この IP を使用します。このフラグは、高可用性のために複数の kube-apiservers を構成したクラスターでのみ使用されます。"
+        },
+        {
+          "id": "91187ba02f43",
+          "ja": "設定されていて、かつ UnknownVersionInteroperabilityProxy フィーチャーゲートが有効な場合、kube-apiservers 間のバージョンスキューが原因でピアがリクエストを処理できないときに、ピアの kube-apiservers がこの kube-apiserver へリクエストをプロキシするために、このポートを使用します。このフラグは、高可用性のために複数の kube-apiservers を構成したクラスターでのみ使用されます。"
+        },
+        {
+          "id": "18623adb5450",
+          "ja": "設定されていて、かつ UnknownVersionInteroperabilityProxy フィーチャーゲートが有効な場合、ピアの kube-apiservers のサービング証明書を検証するためにこのファイルを使用します。このフラグは、高可用性のために複数の kube-apiservers を構成したクラスターでのみ使用されます。"
+        },
+        {
+          "id": "f0fc4dda5bfb",
+          "ja": "アグリゲーターまたは kube-apiserver がリクエスト中に外部を呼び出す必要があるときに、その身元を証明するために使用するクライアント証明書です。これには、ユーザーの api-server へのリクエストのプロキシや、Webhook アドミッションプラグインの呼び出しが含まれます。この証明書には、--requestheader-client-ca-file フラグで指定した CA による署名が含まれていることが前提です。その CA は、kube-system Namespace の 'extension-apiserver-authentication' configmap で公開されています。kube-aggregator からの呼び出しを受けるコンポーネントは、その CA を使用して相互 TLS 検証の自身側の処理を行う必要があります。"
+        },
+        {
+          "id": "9a16616c9c19",
+          "ja": "アグリゲーターまたは kube-apiserver がリクエスト中に外部を呼び出す必要があるときに、その身元を証明するために使用するクライアント証明書の秘密鍵です。これには、ユーザーの api-server へのリクエストのプロキシや、Webhook アドミッションプラグインの呼び出しが含まれます。"
+        },
+        {
+          "id": "8845c1237244",
+          "ja": "外部 JWT 署名者が待ち受けているソケットへのパスです。このフラグは --service-account-signing-key-file および --service-account-key-file と同時に指定できません。フィーチャーゲート（ExternalServiceAccountTokenSigner）を有効にする必要があります。"
+        },
+        {
+          "id": "cffa387d8059",
+          "ja": "サービスアカウントトークンの発行者の現在の秘密鍵を含むファイルへのパスです。発行者は、この秘密鍵で発行する ID トークンに署名します。"
+        },
+        {
+          "id": "a1b274bc4b66",
+          "ja": "サービスのクラスター IPs を割り当てる CIDR 表記の IP 範囲です。これは、ノードまたは Pod に割り当てられた IP 範囲と重複してはいけません。デュアルスタックの CIDRs は最大 2 つまで指定できます。"
+        },
+        {
+          "id": "54d5e4a959cc",
+          "ja": "NodePort で公開されるサービス用に予約するポート範囲です。これは、ノード上のエフェメラルポート範囲と重複してはいけません。例: '30000-32767'。範囲の両端を含みます。"
+        },
+        {
+          "id": "168f2958bfbe",
+          "ja": "kube-apiserver のヘルプ"
+        }
+      ]
+    },
+    "result": "{\"translations\":[{\"id\":\"a25cb09ff867\",\"ja\":\"true の場合、特権コンテナを許可します。[default=false]\"},{\"id\":\"ae43f5870bed\",\"ja\":\"Coordinated Leader Election（協調的リーダー選出）に使用するリースの期間です。\"},{\"id\":\"9b6927928161\",\"ja\":\"協調的リーダー選出のリースを更新する期限です。\"},{\"id\":\"8274069bc56a\",\"ja\":\"協調的リーダー選出のリースの更新を再試行する間隔です。\"},{\"id\":\"d4ecd65100b0\",\"ja\":\"アグリゲーターが、クラスター IP ではなくエンドポイント IP にリクエストをルーティングするようにします。\"},{\"id\":\"2d03a4d9a362\",\"ja\":\"true の場合、apiserver のログ用に /logs ハンドラーをインストールします。\"},{\"id\":\"46e81c678f7e\",\"ja\":\"エンドポイントのリコンサイラー（master-count、lease、…",
+    "maxRSSBytes": 254951424
+  }
+}
