@@ -4,7 +4,6 @@ import (
 	"reflect"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -95,6 +94,12 @@ type CorrelationRuleFixture struct {
 	MergeEvents []domain.Event
 	// WantMerges は MergeEvents から得られるべき組の添字。組の中も組どうしも昇順に並べる。
 	WantMerges [][]int
+	// SelectEvents は Select に渡すイベント（観測した順）。候補は、契約テストが SelectEvents のすべての組を Link で
+	// 判定して作る。
+	SelectEvents []domain.Event
+	// WantSelected は、Select が残すべき関連付けの {From, To}（SelectEvents の添字）。From、To の順に並べる。
+	// 候補より少ないものを1件以上含むよう、候補のうち残さないものを SelectEvents に入れる（すべて残すルールを除く）。
+	WantSelected [][2]int
 }
 
 // RunCorrelationRule は CorrelationRule の契約テスト。
@@ -132,18 +137,46 @@ func RunCorrelationRule(t *testing.T, newFixture func(t *testing.T) CorrelationR
 		}
 	})
 
-	t.Run("Ordered", func(t *testing.T) {
+	t.Run("Select", func(t *testing.T) {
 		f := newFixture(t)
-		if !f.Rule.Ordered() {
-			t.Skip("rule is not ordered")
+		if len(f.SelectEvents) == 0 {
+			t.Fatal("fixture has no select events")
 		}
-		// 前後を表すルールは、to の時刻を from より前にした組を結ばない。
-		for i, p := range f.Linked {
-			to := p.To
-			to.Time = p.From.Time.Add(-time.Second)
-			if basis, ok := f.Rule.Link(p.From, to); ok || len(basis) != 0 {
-				t.Errorf("pair %d: linked although to is before from", i)
+		var candidates []domain.EventLink
+		for a := range f.SelectEvents {
+			for b := range f.SelectEvents {
+				if a == b {
+					continue
+				}
+				if basis, ok := f.Rule.Link(f.SelectEvents[a], f.SelectEvents[b]); ok && len(basis) > 0 {
+					candidates = append(candidates, domain.EventLink{From: a, To: b, Basis: basis})
+				}
 			}
+		}
+		selected := f.Rule.Select(f.SelectEvents, slices.Clone(candidates))
+		// 候補の部分集合を返し、要素を変えない。
+		var got [][2]int
+		for _, l := range selected {
+			i := slices.IndexFunc(candidates, func(c domain.EventLink) bool { return c.From == l.From && c.To == l.To })
+			if i < 0 {
+				t.Errorf("Select returned %+v, which is not a candidate", l)
+				continue
+			}
+			if !reflect.DeepEqual(l.Basis, candidates[i].Basis) {
+				t.Errorf("Select changed the basis of %d->%d: %+v, want %+v", l.From, l.To, l.Basis, candidates[i].Basis)
+			}
+			if slices.Contains(got, [2]int{l.From, l.To}) {
+				t.Errorf("Select returned %d->%d twice", l.From, l.To)
+			}
+			got = append(got, [2]int{l.From, l.To})
+		}
+		slices.SortFunc(got, func(x, y [2]int) int { return slices.Compare(x[:], y[:]) })
+		if !reflect.DeepEqual(got, f.WantSelected) && !(len(got) == 0 && len(f.WantSelected) == 0) {
+			t.Errorf("Select = %v, want %v (candidates %d)", got, f.WantSelected, len(candidates))
+		}
+		again := f.Rule.Select(f.SelectEvents, slices.Clone(candidates))
+		if !reflect.DeepEqual(selected, again) {
+			t.Error("Select is not deterministic")
 		}
 	})
 

@@ -56,7 +56,8 @@ type Definition struct {
 	// SameComponent が true なら、キーの値の頭にコンポーネントの名前を付ける。goroutine の ID のように、
 	// プロセスの中だけで決まる値に使う。値が同じでも、別のコンポーネントのイベントとは結ばない。
 	SameComponent bool
-	// Ordered が true なら、From のイベントの時刻が To のイベントの時刻より後のときは結ばない。同じプロセスの中の
+	// Ordered が true なら、From のイベントの時刻が To のイベントの時刻より後のときは結ばず、Select で同じ
+	// コンポーネントの関連付けを、from と to の観測する箇所の組ごとに from の後で最も近い to の1件に絞る。同じプロセスの中の
 	// 前後にだけ使う（プロセスどうしでは、観測の時刻が処理の順を表さないため。例: kube-apiserver の書き込みの戻りは、
 	// etcd の保存より後に観測される）。
 	Ordered bool
@@ -108,8 +109,14 @@ func New(def Definition) (Rule, error) {
 // Name は port.CorrelationRule を満たす。
 func (r Rule) Name() string { return r.def.Name }
 
-// Ordered は port.CorrelationRule を満たす。定義の Ordered を返す。
-func (r Rule) Ordered() bool { return r.def.Ordered }
+// Select は port.CorrelationRule を満たす。Ordered の定義では、同じコンポーネントの関連付けを、from と to の観測する
+// 箇所の組ごとに from の後で最も近い to の1件に絞る（domain.NearestInComponent）。そうでなければすべて残す。
+func (r Rule) Select(events []domain.Event, links []domain.EventLink) []domain.EventLink {
+	if r.def.Ordered {
+		return domain.NearestInComponent(events, links)
+	}
+	return links
+}
 
 // Definition はルールの定義を返す。
 func (r Rule) Definition() Definition { return r.def }

@@ -48,11 +48,13 @@ type link struct {
 	rule     string
 }
 
-// apply は、トレースのユースケースと同じように、すべてのルールですべての順序付きの組を判定する。
+// apply は、トレースのユースケースと同じように、ルールごとにすべての順序付きの組を Link で判定して候補を作り、
+// Select で絞る。
 func apply(t *testing.T, rules []port.CorrelationRule, events []domain.Event) []link {
 	t.Helper()
 	var out []link
 	for _, r := range rules {
+		var candidates []domain.EventLink
 		for i := range events {
 			for j := range events {
 				if i == j {
@@ -62,9 +64,12 @@ func apply(t *testing.T, rules []port.CorrelationRule, events []domain.Event) []
 					if len(basis) == 0 {
 						t.Errorf("%s linked %d -> %d without basis", r.Name(), i, j)
 					}
-					out = append(out, link{i, j, r.Name()})
+					candidates = append(candidates, domain.EventLink{From: i, To: j, Basis: basis})
 				}
 			}
+		}
+		for _, l := range r.Select(events, candidates) {
+			out = append(out, link{l.From, l.To, r.Name()})
 		}
 	}
 	return out
@@ -341,6 +346,13 @@ func TestContract(t *testing.T) {
 				{From: ev(etcd, builtin.ProbeEtcdMVCCPut, 2, 1, "key", "/k", "revision", "5"), To: ev(etcd, builtin.ProbeEtcdWatchNotify, 3, 2, "key", "/k", "revision", "6")},
 				{From: lost, To: lost},
 			},
+			// 1つの保存を2つの watch が通知する。前後を表さないルールなので、すべて残す。
+			SelectEvents: []domain.Event{
+				ev(etcd, builtin.ProbeEtcdMVCCPut, 2, 1, "key", "/k", "revision", "5"),
+				ev(etcd, builtin.ProbeEtcdWatchNotify, 3, 2, "key", "/k", "revision", "5"),
+				ev(etcd, builtin.ProbeEtcdWatchNotify, 4, 3, "key", "/k", "revision", "5"),
+			},
+			WantSelected: [][2]int{{0, 1}, {0, 2}},
 		},
 		"etcd-txn-goroutine": {
 			Linked: []contract.EventPair{
@@ -350,6 +362,14 @@ func TestContract(t *testing.T) {
 				{From: ev(etcd, builtin.ProbeEtcdTxnRecv, 7, 1, "key", "/k"), To: ev(etcd, builtin.ProbeEtcdTxnDone, 8, 2, "key", "/k", "revision", "5", "succeeded", "true")},
 				{From: ev(etcd, builtin.ProbeEtcdTxnRecv, 7, 3, "key", "/k"), To: ev(etcd, builtin.ProbeEtcdTxnDone, 7, 2, "key", "/k", "revision", "5", "succeeded", "true")},
 			},
+			// 同じ goroutine が同じキーの Txn を続けて受ける。入口は、後の最も近い戻りの行だけに結ぶ。
+			SelectEvents: []domain.Event{
+				ev(etcd, builtin.ProbeEtcdTxnRecv, 7, 1, "key", "/k"),
+				ev(etcd, builtin.ProbeEtcdTxnDone, 7, 2, "key", "/k", "revision", "5", "succeeded", "true"),
+				ev(etcd, builtin.ProbeEtcdTxnRecv, 7, 3, "key", "/k"),
+				ev(etcd, builtin.ProbeEtcdTxnDone, 7, 4, "key", "/k", "revision", "6", "succeeded", "true"),
+			},
+			WantSelected: [][2]int{{0, 1}, {2, 3}},
 		},
 		"workqueue-key": {
 			Linked: []contract.EventPair{
@@ -367,6 +387,12 @@ func TestContract(t *testing.T) {
 				ev(kcm, builtin.ProbeKCMDeploymentSync, 2, 5, "key", "default/web"),
 			},
 			WantMerges: [][]int{{0, 1}},
+			SelectEvents: []domain.Event{
+				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 1, "key", "default/web"),
+				ev(kcm, builtin.ProbeKCMDeploymentSync, 2, 2, "key", "default/web"),
+				ev(kcm, builtin.ProbeKCMDeploymentSync, 2, 3, "key", "default/web"),
+			},
+			WantSelected: [][2]int{{0, 1}},
 		},
 		"scheduler-pod-uid": {
 			Linked: []contract.EventPair{
@@ -376,6 +402,12 @@ func TestContract(t *testing.T) {
 				{From: ev(scheduler, builtin.ProbeSchedulingCycle, 1, 1, "uid", "u"), To: ev(scheduler, builtin.ProbeSchedulerAssume, 1, 2, "uid", "v")},
 				{From: ev(scheduler, builtin.ProbeSchedulingCycle, 1, 1, "uid", "u"), To: ev(kcm, builtin.ProbeSchedulerAssume, 1, 2, "uid", "u")},
 			},
+			SelectEvents: []domain.Event{
+				ev(scheduler, builtin.ProbeSchedulerQueueAdd, 1, 1, "uid", "u"),
+				ev(scheduler, builtin.ProbeSchedulerOne, 1, 2, "uid", "u"),
+				ev(scheduler, builtin.ProbeSchedulerOne, 1, 3, "uid", "u"),
+			},
+			WantSelected: [][2]int{{0, 1}},
 		},
 		"scheduler-goroutine": {
 			Linked: []contract.EventPair{
@@ -385,6 +417,12 @@ func TestContract(t *testing.T) {
 				{From: ev(scheduler, builtin.ProbeSchedulerOne, 50, 1, "uid", "v"), To: ev(scheduler, builtin.ProbeRunBindingCycle, 900, 2, "uid", "u", "parentGoroutine", "50")},
 				{From: ev(scheduler, builtin.ProbeRunBindingCycle, 900, 1, "uid", "u"), To: ev(scheduler, builtin.ProbeBindingCycle, 901, 2, "uid", "u")},
 			},
+			SelectEvents: []domain.Event{
+				ev(scheduler, builtin.ProbeRunBindingCycle, 900, 1, "uid", "u"),
+				ev(scheduler, builtin.ProbeBindingCycle, 900, 2, "uid", "u"),
+				ev(scheduler, builtin.ProbeBindingCycle, 900, 3, "uid", "u"),
+			},
+			WantSelected: [][2]int{{0, 1}},
 		},
 		"resource-version": {
 			Linked: []contract.EventPair{
@@ -393,6 +431,12 @@ func TestContract(t *testing.T) {
 			Unlinked: []contract.EventPair{
 				{From: ev(apiserver, builtin.ProbeAPIServerEtcdWatchRecv, 1, 1, "key", "/registry/pods/default/p", "revision", "13"), To: ev(scheduler, builtin.ProbeSchedulerQueueAdd, 2, 2, "uid", "u", "resourceVersion", "14")},
 			},
+			SelectEvents: []domain.Event{
+				ev(apiserver, builtin.ProbeAPIServerEtcdWatchRecv, 1, 1, "key", "/registry/pods/default/p", "revision", "13"),
+				ev(scheduler, builtin.ProbeSchedulerQueueAdd, 2, 2, "uid", "u", "resourceVersion", "13"),
+				ev(scheduler, builtin.ProbeSchedulerQueueAdd, 3, 3, "uid", "u", "resourceVersion", "13"),
+			},
+			WantSelected: [][2]int{{0, 1}, {0, 2}},
 		},
 	}
 	for name, r := range byName {

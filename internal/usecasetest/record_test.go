@@ -265,6 +265,15 @@ func (w lostWatcher) Merges(events []domain.Event) []domain.EventGroup {
 	return w.CorrelationRule.Merges(events)
 }
 
+func (w lostWatcher) Select(events []domain.Event, links []domain.EventLink) []domain.EventLink {
+	for _, e := range events {
+		if e.Lost > 0 {
+			w.lost.Add(1)
+		}
+	}
+	return w.CorrelationRule.Select(events, links)
+}
+
 // 追跡の方式が捨てたイベントは、ルールに渡さず、その位置に「関連付けられなかった処理」として残る
 // （#80 の決め、REVIEW.md の「取りこぼしたイベントを関連付けられなかった処理に出さずに捨てる」）。
 func TestRecordKeepsLostEventsAsUncorrelated(t *testing.T) {
@@ -375,6 +384,44 @@ func TestRecordNarrowsOnlyOrderedLinksInOneComponent(t *testing.T) {
 				t.Errorf("links by kinds = %v", count)
 			}
 		})
+	}
+}
+
+// selectLiar は、Select で候補にない組と、根拠を書き換えた組を返す。
+type selectLiar struct{ port.CorrelationRule }
+
+func (w selectLiar) Select(events []domain.Event, links []domain.EventLink) []domain.EventLink {
+	out := []domain.EventLink{{From: 1, To: 0, Basis: []domain.CorrelationKey{{Kind: "x", Value: "made-up"}}}}
+	for _, l := range links {
+		out = append(out, domain.EventLink{From: l.From, To: l.To, Basis: []domain.CorrelationKey{{Kind: "x", Value: "changed"}}}, l)
+	}
+	return out
+}
+
+// Select が候補にない組を返しても、記録は候補のとおりの関連付けだけを使い、根拠も候補のものにする。
+func TestRecordUsesOnlyCandidatesFromSelect(t *testing.T) {
+	ctx := context.Background()
+	proc := domain.Process{Component: etcd, PID: 300}
+	probes := []domain.Probe{
+		{ID: "put", Component: etcd, Function: "put", Detail: domain.DetailStep, StepKind: "etcd-put", Extract: []domain.Extraction{{Name: "k", Expr: "k"}}},
+		{ID: "notify", Component: etcd, Function: "notify", Detail: domain.DetailStep, StepKind: "etcd-notify", Extract: []domain.Extraction{{Name: "k", Expr: "k"}}},
+	}
+	tracer := tracerfake.New(proc)
+	rule := selectLiar{rulefake.Rule{RuleName: "key", Kind: "etcd-key-revision", Field: "k", InOrder: true}}
+	rec := newRecorder(t, usecase.RecorderConfig{Tracer: tracer, Probes: probefake.New(probes...), Rules: []port.CorrelationRule{rule}, Store: storefake.New()})
+	recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: proc}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracer.Run(proc, tracerfake.Call{Function: "put", Goroutine: 1, Extracted: map[string]string{"k": "/a@5"}})
+	tracer.Run(proc, tracerfake.Call{Function: "notify", Goroutine: 2, Extracted: map[string]string{"k": "/a@5"}})
+	tr, err := recording.Stop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []domain.CorrelationKey{{Kind: "etcd-key-revision", Value: "/a@5"}}
+	if len(tr.Result.Links) != 1 || tr.Result.Links[0].From != tr.Steps[0].ID || tr.Result.Links[0].To != tr.Steps[1].ID || !slices.Equal(tr.Result.Links[0].Basis, want) {
+		t.Errorf("links = %+v, want only %s -> %s with basis %v", tr.Result.Links, tr.Steps[0].ID, tr.Steps[1].ID, want)
 	}
 }
 

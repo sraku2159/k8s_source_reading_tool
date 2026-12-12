@@ -2,6 +2,7 @@ package fake_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
@@ -13,6 +14,11 @@ func event(probe domain.ProbeID, key string) domain.Event {
 	if key != "" {
 		e.Extracted = map[string]string{"key": key}
 	}
+	return e
+}
+
+func timed(e domain.Event, sec int64) domain.Event {
+	e.Time = time.Unix(sec, 0)
 	return e
 }
 
@@ -44,6 +50,16 @@ func runContract(t *testing.T, inOrder bool) {
 				event("add", "default/cache"),
 			},
 			WantMerges: [][]int{{0, 2}, {1, 4}},
+			// 追加の後の同じキーの取り出しが2回ある。前後を表すときは、近い1回だけに結ぶ。
+			SelectEvents: []domain.Event{
+				timed(event("add", "default/web"), 1),
+				timed(event("get", "default/web"), 2),
+				timed(event("get", "default/web"), 3),
+			},
+			WantSelected: map[bool][][2]int{
+				false: {{0, 1}, {0, 2}, {1, 0}, {1, 2}, {2, 0}, {2, 1}},
+				true:  {{0, 1}, {1, 2}},
+			}[inOrder],
 		}
 	})
 }
