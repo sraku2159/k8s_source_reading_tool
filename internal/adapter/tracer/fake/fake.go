@@ -115,8 +115,9 @@ func (s *session) flushLost(force bool) bool {
 				return false
 			}
 			select {
-			case <-s.events:
-				s.lost++
+			case old := <-s.events:
+				// 先に送った Lost のイベントを取り出したなら、その数ごと数え直す。
+				s.lost += max(old.Lost, 1)
 			default:
 			}
 		}
