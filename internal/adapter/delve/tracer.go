@@ -123,6 +123,10 @@ func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) error {
 		if err := p.ValidatePoint(); err != nil {
 			return fmt.Errorf("delve: %w", err)
 		}
+		// 式は Delve にそのまま渡すので、文法の外の式（関数の呼び出しなど）を Delve に評価させない。
+		if err := p.ValidateExprs(); err != nil {
+			return fmt.Errorf("delve: %w", err)
+		}
 	}
 	o := &op{probes: slices.Clone(probes), done: make(chan struct{})}
 	s.ops <- o // mu で1つずつにしていて、残った op は下で取り下げるので、空いている

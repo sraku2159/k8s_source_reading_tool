@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -85,6 +86,32 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 			"line without file": func(p *domain.Probe) { p.Line = 10 },
 			"file without line": func(p *domain.Probe) { p.File = "main.go" },
 			"absolute file":     func(p *domain.Probe) { p.File, p.Line = "/src/main.go", 10 },
+		}
+		for name, mutate := range invalid {
+			p := f.Probe
+			mutate(&p)
+			expectErrorIs(t, s.SetProbes(ctx, []domain.Probe{p}), domain.ErrInvalidArgument, "SetProbes with "+name)
+		}
+	})
+
+	t.Run("SetProbesRejectsInvalidExpr", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		s, err := f.Tracer.Attach(ctx, f.Target)
+		must(t, err, "Attach")
+		t.Cleanup(func() { _ = s.Detach(ctx) })
+		// 観測の式の文法（docs/decisions/0008-probe-expressions.md）の外の式は、構文だけで断る。
+		invalid := map[string]func(p *domain.Probe){
+			"call in condition":    func(p *domain.Probe) { p.Condition = "f(x) == 1" },
+			"assignment-like":      func(p *domain.Probe) { p.Condition = "x = 1" },
+			"map index by string":  func(p *domain.Probe) { p.Extract = []domain.Extraction{{Name: "v", Expr: `m["k"]`}} },
+			"slice expression":     func(p *domain.Probe) { p.Extract = []domain.Extraction{{Name: "v", Expr: "s[1:2]"}} },
+			"address of":           func(p *domain.Probe) { p.Extract = []domain.Extraction{{Name: "v", Expr: "&x"}} },
+			"comparison as value":  func(p *domain.Probe) { p.Extract = []domain.Extraction{{Name: "v", Expr: "x == 1"}} },
+			"empty extraction":     func(p *domain.Probe) { p.Extract = []domain.Extraction{{Name: "v", Expr: ""}} },
+			"too many extractions": func(p *domain.Probe) { p.Extract = manyExtractions(domain.MaxExtractions + 1) },
+			"method call":          func(p *domain.Probe) { p.Extract = []domain.Extraction{{Name: "v", Expr: "x.String()"}} },
+			"multiplication":       func(p *domain.Probe) { p.Extract = []domain.Extraction{{Name: "v", Expr: "x * 2"}} },
 		}
 		for name, mutate := range invalid {
 			p := f.Probe
@@ -347,4 +374,13 @@ func firstRef(frames []domain.FrameValues) (domain.ValueRef, bool) {
 		}
 	}
 	return "", false
+}
+
+// manyExtractions は、n 個の取り出す式を作る。
+func manyExtractions(n int) []domain.Extraction {
+	out := make([]domain.Extraction, n)
+	for i := range out {
+		out[i] = domain.Extraction{Name: fmt.Sprintf("v%d", i), Expr: "x"}
+	}
+	return out
 }

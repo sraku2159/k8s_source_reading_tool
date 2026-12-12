@@ -21,7 +21,10 @@ type Tracer interface {
 // TraceSession は、1つのプロセスに取り付けた追跡。契約テストは RunTracer に含む。
 type TraceSession interface {
 	// SetProbes は観測する箇所を置き換える。空にすると観測をやめる。
-	// domain.Probe.ValidatePoint を満たさない定義を含むときは、domain.ErrInvalidArgument を返す。
+	// domain.Probe.ValidatePoint か domain.Probe.ValidateExprs を満たさない定義を含むときは、domain.ErrInvalidArgument を返す。
+	// 式の名前がその位置で見えない、型に合わない（string() を []byte 以外に使う、map に添字を付けるなど）、取り出す式の
+	// 結果が文字列、整数、真偽値のどれでもない定義も、実装が分かる範囲で domain.ErrInvalidArgument にする
+	// （docs/decisions/0008-probe-expressions.md の「検査の分担」）。観測している最中に読めなかった値は、誤りにせず空にする。
 	// 実装が観測できない位置（たとえば行や戻りに未対応）の定義も domain.ErrInvalidArgument にし、入口などの
 	// 別の位置に置き換えて観測しない。誤りを返したときに残る観測する箇所は決めない（もう一度 SetProbes で置き換える）。
 	SetProbes(ctx context.Context, probes []domain.Probe) error
