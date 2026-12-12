@@ -91,6 +91,16 @@ func (b *Binary) EntryAfterStackCheck(f *Func) (uint64, error) {
 	return f.Entry, nil
 }
 
+// PushesFramePointer は、関数 f の番地 addr の命令が push %rbp（amd64 の 0x55）なら true を返す。
+// Linux の perf は、そこで発火した uprobe のスタックに、スタックの上の戻り番地を足す。
+func (b *Binary) PushesFramePointer(f *Func, addr uint64) bool {
+	if b.Arch != AMD64 || addr < f.Entry || addr >= f.End {
+		return false
+	}
+	code, err := b.code(f)
+	return err == nil && code[addr-f.Entry] == 0x55
+}
+
 // code は関数の本体の機械語を返す。
 func (b *Binary) code(f *Func) ([]byte, error) {
 	for _, s := range b.f.Sections {
