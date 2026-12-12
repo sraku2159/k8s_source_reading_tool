@@ -2,6 +2,7 @@ package contract
 
 import (
 	"context"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -79,6 +80,12 @@ type ComponentRuntimeFixture struct {
 	Source domain.BuildSource
 	// BrokenSource は、Good のビルドが失敗するソースコード（例: コンパイルできない変更を入れた作業ツリー）。
 	BrokenSource domain.BuildSource
+	// NewSource は、Source と中身の違う Good のバイナリができるソースコード。Source と同じ Dir（同じ計画の
+	// Binary）でもよい。手元のソースコードを1行変えてビルドし直す場合にあたる。
+	NewSource domain.BuildSource
+	// RunningBinary は、動いているプロセス p のバイナリを見分ける値を返す（本物の実装では、/proc/<PID>/exe の
+	// 中身のハッシュ）。中身の違うバイナリには違う値を返す。
+	RunningBinary func(t *testing.T, p domain.Process) string
 	// Plan は、コンポーネントを src からビルドする計画を返す（本物の実装では、そのコンポーネントのビルドの方法の
 	// port.Builder.Plan）。定義のないコンポーネント（Missing）にも、形の整った計画を返す。
 	Plan func(name domain.ComponentName, src domain.BuildSource) domain.BuildPlan
@@ -134,17 +141,22 @@ func RunBuildRunner(t *testing.T, newFixture func(t *testing.T) ComponentRuntime
 	t.Run("BuildWhileRunning", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
+		var before domain.Process
 		for _, name := range []domain.ComponentName{f.Good, f.Other} {
 			must(t, f.Runtime.Build(ctx, name, f.Plan(name, f.Source), domain.Settings{}), "Build "+string(name))
-			_, err := f.Runtime.Start(ctx, name)
+			p, err := f.Runtime.Start(ctx, name)
 			must(t, err, "Start "+string(name))
 			t.Cleanup(func() { _ = f.Runtime.Stop(context.Background(), name) })
+			if name == f.Good {
+				before = p
+			}
 		}
+		oldBinary := f.RunningBinary(t, before)
 		changes, err := f.Runtime.States(ctx)
 		must(t, err, "States")
 
-		// 動いているコンポーネントをビルドしても、プロセスも、プロセスの状態も変えない。
-		must(t, f.Runtime.Build(ctx, f.Good, f.Plan(f.Good, f.Source), f.Settings), "rebuild")
+		// 動いているコンポーネントを中身の違うソースコードでビルドしても、プロセスも、プロセスの状態も変えない。
+		must(t, f.Runtime.Build(ctx, f.Good, f.Plan(f.Good, f.NewSource), f.Settings), "rebuild")
 		expectState(t, f.Runtime, f.Good, domain.StateRunning)
 		expectState(t, f.Runtime, f.Other, domain.StateRunning)
 		expectBuild(t, f.Runtime, f.Good, domain.BuildSucceeded, false)
@@ -169,11 +181,19 @@ func RunBuildRunner(t *testing.T, newFixture func(t *testing.T) ComponentRuntime
 			t.Errorf("build of %q went through %v, want building then succeeded", f.Good, builds)
 		}
 
-		// 新しいビルドは Restart で使い始め、ビルドし直したときの設定値で起動する。
-		_, err = f.Runtime.Restart(ctx, f.Good)
+		// 新しいビルドは Restart で使い始め、ビルドし直したときのバイナリと設定値で起動する。動いているあいだの
+		// ビルドで出力の上書きが失敗し、古いバイナリが起動し直すことはない（0005 の「決めたこと」の1）。
+		after, err := f.Runtime.Restart(ctx, f.Good)
 		must(t, err, "Restart")
 		expectBuild(t, f.Runtime, f.Good, domain.BuildSucceeded, true)
 		expectLoaded(t, f.Runtime, f.Good, f.Settings)
+		if f.RunningBinary(t, after) == oldBinary {
+			t.Errorf("Restart after rebuilding %q from the new source still runs the old binary (%q)", f.Good, after.BinaryPath)
+		}
+		// 計画の Binary ではなく、起動用に複製したものを起動する。
+		if after.BinaryPath == f.Plan(f.Good, f.NewSource).Binary {
+			t.Errorf("Restart ran the binary of the build plan %q, want the copy made for starting it", after.BinaryPath)
+		}
 	})
 
 	t.Run("BuildFailureWhileRunning", func(t *testing.T) {
@@ -277,9 +297,12 @@ func RunProcessSupervisor(t *testing.T, newFixture func(t *testing.T) ComponentR
 		if p.Component != f.Good || p.PID <= 0 {
 			t.Errorf("Start returned %+v", p)
 		}
-		// 起動するのは、計画でできるバイナリ。
-		if want := f.Plan(f.Good, f.Source).Binary; p.BinaryPath != want {
-			t.Errorf("Start ran %q, want the binary of the build plan %q", p.BinaryPath, want)
+		// 起動するのは、計画でできるバイナリを起動用に複製したもの（0005 の「決めたこと」の1）。
+		if p.BinaryPath == "" || !filepath.IsAbs(p.BinaryPath) {
+			t.Errorf("Start returned binary path %q, want an absolute path", p.BinaryPath)
+		}
+		if p.BinaryPath == f.Plan(f.Good, f.Source).Binary {
+			t.Errorf("Start ran the binary of the build plan %q, want the copy made for starting it", p.BinaryPath)
 		}
 		expectState(t, f.Runtime, f.Good, domain.StateRunning)
 		expectStates(t, states, f.Good, domain.StateInitializing, domain.StateRunning)
