@@ -144,4 +144,6 @@ var (
 	dependencyReaders = newRegistry[port.DependencyReader]("dependencyreader")
 	// traceStores は、組み立ての run でまだ使わない。トレースを記録するユースケースを足すときに渡す。
 	traceStores = newRegistry[port.TraceStore]("tracestore")
+	// featureGateSources は、組み立ての run でまだ使わない。feature gate の一覧を返すユースケースを足すときに渡す。
+	featureGateSources = newRegistry[port.FeatureGateSource]("featuregatesource")
 )
