@@ -147,7 +147,7 @@ func (s *session) plan(p domain.Probe) ([]planned, error) {
 			}
 			vars = kept
 		}
-		prog, err := expr.Compile(s.bin, vars, p.Condition, exprs)
+		prog, err := expr.CompileWithValues(s.bin, vars, p.Condition, exprs)
 		if err != nil {
 			return fmt.Errorf("ebpf: probe %q: %w", p.ID, err)
 		}
@@ -426,6 +426,10 @@ func (s *session) event(rec uprobe.Record) (domain.Event, bool) {
 		Function:  p.Function,
 		Time:      time.Unix(0, int64(rec.Time)+s.clock),
 		Stack:     s.stack(rec, st),
+	}
+	// 値は観測した関数のフレームだけ（0009 の案A）。DetailFull でも呼び出し元のフレームの値は記録しない。
+	if v := st.prog.Values(rec.Frame, s.bias); v != nil {
+		e.Values = []domain.FrameValues{*v}
 	}
 	if g, ok := st.prog.Goroutine(rec.Frame); ok {
 		e.Goroutine = domain.GoroutineID(g)

@@ -1,0 +1,586 @@
+package expr
+
+import (
+	"debug/dwarf"
+	"encoding/binary"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+// フレームの値（docs/decisions/0009-ebpf-frame-values.md の案A）。観測した関数のフレームの変数ごとに、変数そのものの
+// バイトと、1段先（ポインタの先、文字列とスライスの中身、interface の中の値）のバイトを、それぞれ MaxBytes まで
+// カーネルで写す。ユーザー空間で DWARF の型に沿ってほどき、domain.Value の木にする。
+
+const (
+	// maxElems は、スライスと配列で値にする要素の数。Delve の Tracer の MaxArrayValues と同じ。
+	maxElems = 16
+	// maxDepth は、子を開く深さ（変数 → フィールド → その中のフィールド）。その先は Text だけにする。
+	maxDepth = 3
+	// sliceBound は、スライスの中身のバイト数（長さ×要素の大きさ）を OpIndex で掛け算するときの、長さの上限。
+	sliceBound = 1 << 40
+
+	reasonNoLocation = "no location at this address (optimized away)"
+	reasonBudget     = "too many values to read at this address"
+	reasonMemory     = "could not read memory"
+	reasonTruncated  = "beyond the first 512 bytes recorded"
+)
+
+type framePlan struct {
+	bin  *binfo.Binary
+	vars []varPlan
+}
+
+// varPlan は1つの変数を読む手順の結果の場所。reason が空でなければ読めない値。
+type varPlan struct {
+	name   string
+	t      dwarf.Type
+	param  bool
+	reason string
+	parts  []vpart
+	follow bool    // 1段先を写す手順がある
+	target leafRef // 1段先のバイト（文字列の番号）
+	typ    leafRef // interface の中身の型の記述子の番地
+	elem   leafRef // interface の中身がポインタの形の型のとき、その先のバイト（文字列の番号）
+}
+
+// vpart は変数そのものの一部。mem なら写した文字列の番号、そうでなければレジスタの値を置いた場所。
+type vpart struct {
+	mem  bool
+	idx  uint8
+	size int64
+}
+
+// frameValues は、vars の値を読む手順を足す。上限に収まらない変数は、その変数の命令を取り消して読めない値にする。
+func (c *compiler) frameValues(vars []binfo.Var) {
+	fp := &framePlan{bin: c.b}
+	saved := c.reads
+	for _, v := range vars {
+		if hidden(v.Name) {
+			continue
+		}
+		vp := varPlan{name: v.Name, t: v.Type, param: v.Param}
+		if v.LocErr != nil {
+			vp.reason = reasonNoLocation
+		} else {
+			nOps, nSlots, nStrings, nKeys := len(c.p.Ops), c.p.NumSlots, c.p.NumStrings, len(c.keys)
+			if err := c.planValue(&vp, v); err != nil {
+				for _, k := range c.keys[nKeys:] {
+					delete(c.memo, k)
+				}
+				c.p.Ops, c.p.NumSlots, c.p.NumStrings, c.keys = c.p.Ops[:nOps], nSlots, nStrings, c.keys[:nKeys]
+				vp = varPlan{name: vp.name, t: vp.t, param: v.Param, reason: reasonBudget}
+			}
+		}
+		fp.vars = append(fp.vars, vp)
+	}
+	c.reads = saved
+	c.p.frame = fp
+}
+
+// hidden は、コンパイラが足した変数か。Delve と同じものを見せない
+// （https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/eval.go#L466）。
+func hidden(name string) bool {
+	return name == ".dict" || name == ".closureptr" || strings.HasPrefix(name, "#yield") || strings.HasPrefix(name, "&#yield")
+}
+
+func (c *compiler) planValue(vp *varPlan, v binfo.Var) error {
+	c.reads = 0
+	x, err := c.load(v)
+	if err != nil {
+		return err
+	}
+	// ヒープに移した変数（"&名前"）は、Delve と同じく名前の変数として中身を見せる。
+	if strings.HasPrefix(v.Name, "&") && kindOf(v.Type) == kPtr {
+		if x, err = c.deref(x); err != nil {
+			return err
+		}
+		vp.name, vp.t = v.Name[1:], x.t
+	}
+	if x.none {
+		vp.reason = reasonNoLocation
+		return nil
+	}
+	for _, p := range x.parts {
+		if !p.mem {
+			vp.parts = append(vp.parts, vpart{idx: p.slot, size: min(p.size, 8)})
+			continue
+		}
+		n, err := c.emit(Op{Code: OpConst, Imm: min(p.size, MaxBytes)})
+		if err != nil {
+			return err
+		}
+		s, err := c.emit(Op{Code: OpBytes, A: p.slot, B: n})
+		if err != nil {
+			return err
+		}
+		vp.parts = append(vp.parts, vpart{mem: true, idx: s, size: p.size})
+	}
+	c.reads = 0
+	return c.planFollow(vp, x)
+}
+
+// planFollow は1段先を写す手順を足す。写した長さが MaxBytes を超えるときは、MaxBytes で切る。
+func (c *compiler) planFollow(vp *varPlan, x val) error {
+	var addr, size leafRef
+	var err error
+	switch kindOf(x.t) {
+	case kPtr:
+		elem := binfo.Underlying(x.t).(*dwarf.PtrType).Type
+		if elem == nil || elem.Size() <= 0 {
+			return nil
+		}
+		if addr, err = c.word(x, 0, 8); err != nil {
+			return err
+		}
+		size.slot, err = c.emit(Op{Code: OpConst, Imm: min(elem.Size(), MaxBytes)})
+	case kString:
+		if addr, err = c.word(x, 0, 8); err == nil {
+			size, err = c.word(x, 8, 8)
+		}
+	case kSlice:
+		es := elemOf(x.t).Size()
+		if es <= 0 {
+			return nil
+		}
+		var n leafRef
+		if addr, err = c.word(x, 0, 8); err == nil {
+			n, err = c.word(x, 8, 8)
+		}
+		if err != nil || n.none {
+			return err
+		}
+		// 長さ×要素の大きさを、OpIndex（0 + 長さ×要素の大きさ）で計算する。
+		var zero, bound uint8
+		if zero, err = c.emit(Op{Code: OpConst}); err == nil {
+			bound, err = c.emit(Op{Code: OpConst, Imm: sliceBound})
+		}
+		if err == nil {
+			size.slot, err = c.emit(Op{Code: OpIndex, A: zero, B: n.slot, C: bound, Imm: es})
+		}
+	case kIface, kEface:
+		return c.planIface(vp, x)
+	default:
+		return nil
+	}
+	if err != nil || addr.none || size.none {
+		return err
+	}
+	s, err := c.emit(Op{Code: OpBytes, A: addr.slot, B: size.slot, Size: 1})
+	vp.follow, vp.target = true, leafRef{slot: s}
+	return err
+}
+
+// planIface は interface の中身を写す。中身の型は記述子の番地で記録し、ユーザー空間で型にする。中身の欄が値を
+// 指す型なら、型の記述子の大きさだけ写す。ポインタの形の型（中身の欄が値そのもの）のために、ポインタの先も
+// 指す先の型の大きさだけ写す（どちらの型かは記録してから分かるので、両方を写す）。
+func (c *compiler) planIface(vp *varPlan, x val) error {
+	typ, err := c.word(x, 0, 8)
+	if err == nil && kindOf(x.t) == kIface && !typ.none {
+		var off int64
+		if off, err = c.itabTypeOffset(); err == nil {
+			typ.slot, err = c.emit(Op{Code: OpLoad, A: typ.slot, Size: 8, Imm: off})
+		}
+	}
+	if err != nil || typ.none {
+		return err
+	}
+	data, err := c.word(x, 8, 8)
+	if err != nil || data.none {
+		return err
+	}
+	vp.typ = typ
+	sizeOff, ok := c.runtimeField([2]string{"internal/abi.Type", "Size_"}, [2]string{"runtime._type", "size"})
+	if !ok {
+		return nil
+	}
+	size, err := c.emit(Op{Code: OpLoad, A: typ.slot, Size: 8, Imm: sizeOff})
+	if err != nil {
+		return err
+	}
+	s, err := c.emit(Op{Code: OpBytes, A: data.slot, B: size, Size: 1})
+	if err != nil {
+		return err
+	}
+	vp.follow, vp.target = true, leafRef{slot: s}
+	elemOff, ok := c.runtimeField([2]string{"internal/abi.PtrType", "Elem"}, [2]string{"runtime.ptrtype", "elem"})
+	if !ok {
+		return nil
+	}
+	c.reads = 0
+	// 中身がポインタでない型でも読むが、そのときの結果は使わない（読めなければ読めない値になるだけ）。
+	elem, err := c.emit(Op{Code: OpLoad, A: typ.slot, Size: 8, Imm: elemOff})
+	if err != nil {
+		return err
+	}
+	esize, err := c.emit(Op{Code: OpLoad, A: elem, Size: 8, Imm: sizeOff})
+	if err != nil {
+		return err
+	}
+	e, err := c.emit(Op{Code: OpBytes, A: data.slot, B: esize, Size: 1})
+	vp.elem = leafRef{slot: e}
+	return err
+}
+
+// runtimeField は、Go の版で名前が変わった runtime の型のフィールドの位置を、新しい名前から順に探す。
+func (c *compiler) runtimeField(names ...[2]string) (int64, bool) {
+	for _, n := range names {
+		if t, err := c.b.Type(n[0]); err == nil {
+			if f, err := binfo.FieldOf(t, n[1]); err == nil {
+				return f.Offset, true
+			}
+		}
+	}
+	return 0, false
+}
+
+// Values は、読む手順の結果 f から、観測した関数のフレームの値を作る。CompileWithValues で作っていなければ nil。
+// bias は Eval と同じ。
+func (p *Program) Values(f Frame, bias uint64) *domain.FrameValues {
+	if p.frame == nil {
+		return nil
+	}
+	out := &domain.FrameValues{}
+	for i := range p.frame.vars {
+		vp := &p.frame.vars[i]
+		v := p.frame.value(vp, f, bias)
+		if vp.param {
+			out.Args = append(out.Args, v)
+		} else {
+			out.Locals = append(out.Locals, v)
+		}
+	}
+	return out
+}
+
+func (fp *framePlan) value(vp *varPlan, f Frame, bias uint64) domain.Value {
+	if vp.reason != "" {
+		return domain.Value{Name: vp.name, Type: typeName(vp.t), Unreadable: vp.reason}
+	}
+	var buf []byte
+	for _, p := range vp.parts {
+		if !p.mem {
+			s := slot(f, p.idx)
+			if !s.OK {
+				return domain.Value{Name: vp.name, Type: typeName(vp.t), Unreadable: reasonMemory}
+			}
+			var w [8]byte
+			binary.LittleEndian.PutUint64(w[:], s.V)
+			buf = append(buf, w[:p.size]...)
+			continue
+		}
+		b := str(f, p.idx)
+		if b == nil {
+			return domain.Value{Name: vp.name, Type: typeName(vp.t), Unreadable: reasonMemory}
+		}
+		buf = append(buf, b...)
+		if int64(len(b)) < p.size {
+			break // 切ったところから先の部分は、位置がずれるので使わない
+		}
+	}
+	d := decoder{bin: fp.bin, bias: bias}
+	var tg *followed
+	if vp.follow {
+		tg = &followed{bytes: str(f, vp.target.slot), elem: str(f, vp.elem.slot)}
+		if !vp.typ.none {
+			if s := slot(f, vp.typ.slot); s.OK {
+				tg.typ, tg.typOK = s.V, true
+			}
+		}
+	}
+	return d.value(vp.name, vp.t, buf, 0, tg)
+}
+
+func str(f Frame, i uint8) []byte {
+	if int(i) >= len(f.Strings) {
+		return nil
+	}
+	return f.Strings[i]
+}
+
+// followed は、変数そのものから1段先を写した結果。nil のバイトは読めなかった。
+type followed struct {
+	bytes []byte
+	elem  []byte // interface の中身がポインタの形の型のときの、その先
+	typ   uint64 // interface の中身の型の記述子の番地
+	typOK bool
+}
+
+type decoder struct {
+	bin  *binfo.Binary
+	bias uint64
+}
+
+// value は、型 t の値のバイト b（先頭から切れていることがある）を値にする。tg は変数そのもののときだけ渡す。
+func (d decoder) value(name string, t dwarf.Type, b []byte, depth int, tg *followed) domain.Value {
+	out := domain.Value{Name: name, Type: typeName(t)}
+	k := kindOf(t)
+	size := t.Size()
+	if int64(len(b)) < size && (k != kStruct && k != kArray || len(b) == 0) {
+		out.Unreadable = reasonTruncated
+		return out
+	}
+	switch k {
+	case kInt:
+		out.Text = strconv.FormatInt(signed(b, size), 10)
+	case kUint:
+		out.Text = strconv.FormatUint(le(b, size), 10)
+	case kBool:
+		out.Text = strconv.FormatBool(b[0] != 0)
+	case kPtr:
+		d.pointer(&out, t, le(b, 8), depth, tg)
+	case kString:
+		d.str(&out, le(b[8:], 8), tg)
+	case kSlice:
+		d.slice(&out, t, b, depth, tg)
+	case kIface, kEface:
+		d.iface(&out, k, b, depth, tg)
+	case kStruct:
+		d.structure(&out, t, b, depth)
+	case kArray:
+		d.array(&out, t, b, depth)
+	default:
+		other(&out, t, b, size)
+	}
+	return out
+}
+
+func (d decoder) pointer(out *domain.Value, t dwarf.Type, p uint64, depth int, tg *followed) {
+	switch {
+	case p == 0:
+		out.Text = "nil"
+		return
+	case tg == nil:
+		out.Text = fmt.Sprintf("(%s)(%#x)", out.Type, p)
+		return
+	}
+	elem := binfo.Underlying(t).(*dwarf.PtrType).Type
+	child := domain.Value{Type: typeName(elem), Unreadable: reasonMemory}
+	if tg.bytes != nil {
+		child = d.value("", elem, tg.bytes, depth+1, nil)
+	}
+	out.Children = []domain.Value{child}
+	out.Text = "*" + text(child)
+}
+
+func (d decoder) str(out *domain.Value, n uint64, tg *followed) {
+	switch {
+	case n == 0:
+		out.Text = `""`
+	case tg == nil:
+		out.Text = fmt.Sprintf("(string len %d, not read)", n)
+	case tg.bytes == nil:
+		out.Unreadable = reasonMemory
+	default:
+		out.Text = quote(tg.bytes, n)
+	}
+}
+
+// quote は Delve と同じ形で文字列を書く。写しきれなかった分は "...+N more" とする。
+func quote(b []byte, n uint64) string {
+	q := strconv.Quote(string(b))
+	if rest := n - uint64(len(b)); rest > 0 {
+		q = fmt.Sprintf("%s...+%d more\"", q[:len(q)-1], rest)
+	}
+	return q
+}
+
+func (d decoder) slice(out *domain.Value, t dwarf.Type, b []byte, depth int, tg *followed) {
+	p, n, capacity := le(b, 8), le(b[8:], 8), le(b[16:], 8)
+	head := fmt.Sprintf("%s len: %d, cap: %d", out.Type, n, capacity)
+	switch {
+	case p == 0:
+		out.Text = head + ", nil"
+		return
+	case tg == nil:
+		out.Text = head + ", (not read)"
+		return
+	case tg.bytes == nil && n > 0:
+		out.Text = head + ", (" + reasonMemory + ")"
+		return
+	}
+	out.Children = d.elems(elemOf(t), tg.bytes, n, depth)
+	out.Text = head + ", " + list(out.Children, n)
+}
+
+func (d decoder) array(out *domain.Value, t dwarf.Type, b []byte, depth int) {
+	n := uint64(binfo.Underlying(t).(*dwarf.ArrayType).Count)
+	out.Children = d.elems(elemOf(t), b, n, depth)
+	out.Text = list(out.Children, n)
+}
+
+// elems は、b に並んだ要素を、maxElems 個までと写した範囲まで値にする（子は maxDepth まで）。
+func (d decoder) elems(elem dwarf.Type, b []byte, n uint64, depth int) []domain.Value {
+	es := elem.Size()
+	if es <= 0 || depth+1 >= maxDepth {
+		return nil
+	}
+	var out []domain.Value
+	for i := uint64(0); i < n && i < maxElems; i++ {
+		lo := int64(i) * es
+		if lo >= int64(len(b)) {
+			out = append(out, domain.Value{Type: typeName(elem), Unreadable: reasonTruncated})
+			continue
+		}
+		out = append(out, d.value("", elem, b[lo:min(lo+es, int64(len(b)))], depth+1, nil))
+	}
+	return out
+}
+
+func list(children []domain.Value, n uint64) string {
+	parts := make([]string, len(children))
+	for i, c := range children {
+		parts[i] = text(c)
+	}
+	s := "[" + strings.Join(parts, ",")
+	if rest := n - uint64(len(children)); rest > 0 {
+		if len(children) > 0 {
+			s += ","
+		}
+		s += fmt.Sprintf("...+%d more", rest)
+	}
+	return s + "]"
+}
+
+func (d decoder) structure(out *domain.Value, t dwarf.Type, b []byte, depth int) {
+	st := binfo.Underlying(t).(*dwarf.StructType)
+	if depth+1 >= maxDepth {
+		out.Text = out.Type + " {...}"
+		return
+	}
+	parts := make([]string, 0, len(st.Field))
+	for _, f := range st.Field {
+		var c domain.Value
+		if f.ByteOffset >= int64(len(b)) {
+			c = domain.Value{Name: f.Name, Type: typeName(f.Type), Unreadable: reasonTruncated}
+		} else {
+			c = d.value(f.Name, f.Type, b[f.ByteOffset:min(f.ByteOffset+f.Type.Size(), int64(len(b)))], depth+1, nil)
+		}
+		out.Children = append(out.Children, c)
+		parts = append(parts, f.Name+": "+text(c))
+	}
+	out.Text = out.Type + " {" + strings.Join(parts, ", ") + "}"
+}
+
+// iface は interface の値。中身の型は、変数そのものなら記録した記述子の番地から、中の値なら空の interface の
+// 型の欄から引く（空でない interface の中の値は、型の欄が itab なので引かない）。
+func (d decoder) iface(out *domain.Value, k kind, b []byte, depth int, tg *followed) {
+	word0, data := le(b, 8), le(b[8:], 8)
+	if word0 == 0 {
+		out.Text = "nil"
+		return
+	}
+	typ, ok := word0, k == kEface
+	if tg != nil {
+		typ, ok = tg.typ, tg.typOK
+	}
+	var ct dwarf.Type
+	if ok {
+		ct, ok = d.bin.TypeAt(typ - d.bias)
+	}
+	switch {
+	case !ok && tg == nil:
+		out.Text = out.Type + " (not read)"
+		return
+	case !ok:
+		out.Text = fmt.Sprintf("%s(unknown type %#x)", out.Type, typ)
+		return
+	}
+	out.ConcreteType = typeName(ct)
+	if tg == nil {
+		out.Text = fmt.Sprintf("%s(%s) (not read)", out.Type, out.ConcreteType)
+		return
+	}
+	// 中身は interface の包みの中なので、深さを増やさない。
+	var child domain.Value
+	switch {
+	case kindOf(ct) == kPtr:
+		// 中身の欄がポインタそのもの。その先は elem に写してある。
+		child = d.value("", ct, binary.LittleEndian.AppendUint64(nil, data), depth, &followed{bytes: tg.elem})
+	case direct(ct):
+		child = d.value("", ct, binary.LittleEndian.AppendUint64(nil, data), depth, nil)
+	case tg.bytes == nil:
+		child = domain.Value{Type: out.ConcreteType, Unreadable: reasonMemory}
+	default:
+		child = d.value("", ct, tg.bytes, depth, nil)
+	}
+	out.Children = []domain.Value{child}
+	out.Text = fmt.Sprintf("%s(%s) %s", out.Type, out.ConcreteType, text(child))
+}
+
+// other は、浮動小数点数、複素数、map、chan、func の値。map と chan は中を開かず番地だけを書く。
+func other(out *domain.Value, t dwarf.Type, b []byte, size int64) {
+	switch u := binfo.Underlying(t).(type) {
+	case *dwarf.FloatType:
+		if size == 4 {
+			out.Text = strconv.FormatFloat(float64(math.Float32frombits(uint32(le(b, 4)))), 'g', -1, 32)
+		} else {
+			out.Text = strconv.FormatFloat(math.Float64frombits(le(b, 8)), 'g', -1, 64)
+		}
+	case *dwarf.ComplexType:
+		half := size / 2
+		bits := int(half * 8)
+		re, im := le(b, half), le(b[half:], half)
+		if half == 4 {
+			out.Text = strconv.FormatComplex(complex(float64(math.Float32frombits(uint32(re))), float64(math.Float32frombits(uint32(im)))), 'g', -1, 2*bits)
+		} else {
+			out.Text = strconv.FormatComplex(complex(math.Float64frombits(re), math.Float64frombits(im)), 'g', -1, 2*bits)
+		}
+	default:
+		if size == 8 {
+			if p := le(b, 8); p == 0 {
+				out.Text = "nil"
+			} else {
+				out.Text = fmt.Sprintf("%s %#x", out.Type, p)
+			}
+			return
+		}
+		out.Unreadable = fmt.Sprintf("values of %T are not supported", u)
+	}
+}
+
+func text(v domain.Value) string {
+	if v.Unreadable != "" {
+		return "(unreadable " + v.Unreadable + ")"
+	}
+	return v.Text
+}
+
+// typeName は Go の書き方の型の名前（DWARF の名前。Delve の値の Type と同じ）。
+func typeName(t dwarf.Type) string {
+	if t == nil {
+		return ""
+	}
+	// 型引数のある関数の引数の型は、".param5" のような名前の typedef になる。その先の型の名前にする。
+	for td, ok := t.(*dwarf.TypedefType); ok && strings.HasPrefix(td.Name, "."); td, ok = t.(*dwarf.TypedefType) {
+		t = td.Type
+	}
+	if st, ok := t.(*dwarf.StructType); ok && st.StructName != "" {
+		return st.StructName
+	}
+	if n := t.Common().Name; n != "" {
+		return n
+	}
+	return t.String()
+}
+
+func le(b []byte, size int64) uint64 {
+	var w [8]byte
+	copy(w[:], b[:min(size, 8, int64(len(b)))])
+	return binary.LittleEndian.Uint64(w[:])
+}
+
+func signed(b []byte, size int64) int64 {
+	x := le(b, size)
+	if size < 8 {
+		bits := uint(size * 8)
+		if x&(1<<(bits-1)) != 0 {
+			x |= ^uint64(0) << bits
+		}
+	}
+	return int64(x)
+}

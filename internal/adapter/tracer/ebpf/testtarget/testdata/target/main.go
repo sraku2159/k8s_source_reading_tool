@@ -91,6 +91,14 @@ func handle(r *request) (total int) {
 	return total
 }
 
+// describe は interface の引数を持つ（フレームの値で、interface の中身の型と値を読むのを確かめる）。body は
+// ポインタの形の型（中身の欄がポインタそのもの）、st は値を指す型の中身を入れて呼ぶ。
+//
+//go:noinline
+func describe(body any, err error, st any) string {
+	return fmt.Sprint(body != nil, err != nil, st)
+}
+
 func main() {
 	if len(os.Args) > 1 {
 		fmt.Println(labelFunc(&owner{Name: os.Args[1]}))
@@ -109,6 +117,7 @@ func main() {
 		if n == "err" {
 			r.Err = errors.New("failed")
 		}
+		_ = describe(r.Body, r.Err, r.status)
 		fmt.Println("handled", r.Name, handle(r))
 	}
 }
