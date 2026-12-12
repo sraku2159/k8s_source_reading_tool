@@ -34,7 +34,10 @@ jobs:
           fetch-depth: 0
 
       # スキルは origin/HEAD との差分を取る。CI の checkout には origin/HEAD がないので、PR のベースブランチを指させる。
-      # スキルの指示は PR の変更からではなく、ベースブランチの版を使う（REVIEW.md と同じ考え方）。
+      # レビューされる PR 自身がレビューの指示を変えられないよう、スキルはベースブランチの版を使う（REVIEW.md と同じ考え方）。
+      # ベースブランチの版にするのは SKILL.md だけで、ワークフロー、CLAUDE.md、.claude/ のほかのファイルは PR の版が読まれる。
+      # 同じリポジトリに push できる人からの悪意のある変更は、これでは防げない（ワークフロー自体を書き換えられる）。
+      # フォークからの PR には secrets が渡らないので、このジョブは動かない。
       # 作業ツリーの .claude/skills を書き換えると PR の差分が見えなくなるので、ユーザーのスキルの置き場所に別の名前で置く。
       - name: origin/HEAD とベースブランチのスキルを用意する
         env:
@@ -60,6 +63,7 @@ jobs:
           cat > "$RUNNER_TEMP/post-instructions.md" <<EOF
           このセッションは GitHub Actions で ${REPO} の PR #${PR_NUMBER} をレビューしている。
           スキルの手順で報告をまとめたら、最後の返答の前に、報告を次のとおり PR に投稿する。
+          スキルの「最後の返答は報告だけにする」という指示は最後の返答の形の決まりで、投稿はそれより前に必ず行う。
 
           1. 報告に残った指摘ごとに、mcp__github_inline_comment__create_inline_comment でインラインコメントを投稿する。
              本文は報告の形（見出し、Severity、Description、Exploit Scenario、Recommendation）のまま書く。
