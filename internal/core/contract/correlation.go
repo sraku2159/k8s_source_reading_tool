@@ -42,6 +42,10 @@ func RunProbeCatalog(t *testing.T, newFixture func(t *testing.T) ProbeCatalogFix
 			if err := p.ValidatePoint(); err != nil {
 				t.Errorf("probe %q has an invalid point: %v", p.ID, err)
 			}
+			// 式は観測の式の文法に収まる（docs/decisions/0008-probe-expressions.md）。
+			if err := p.ValidateExprs(); err != nil {
+				t.Errorf("probe %q has an invalid expression: %v", p.ID, err)
+			}
 			if p.Detail != domain.DetailStep && p.Detail != domain.DetailFull {
 				t.Errorf("probe %q has unknown detail %q", p.ID, p.Detail)
 			}

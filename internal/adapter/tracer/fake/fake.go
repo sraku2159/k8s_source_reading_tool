@@ -99,6 +99,9 @@ func (s *session) SetProbes(_ context.Context, probes []domain.Probe) error {
 		if err := p.ValidatePoint(); err != nil {
 			return fmt.Errorf("fake tracer: %w", err)
 		}
+		if err := p.ValidateExprs(); err != nil {
+			return fmt.Errorf("fake tracer: %w", err)
+		}
 	}
 	s.probes = append([]domain.Probe(nil), probes...)
 	return nil

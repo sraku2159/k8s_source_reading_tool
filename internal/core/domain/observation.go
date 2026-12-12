@@ -69,9 +69,14 @@ type Probe struct {
 	Return bool
 	Detail DetailLevel
 	// Condition は、観測する条件の式。空なら常に観測する。式は観測する位置で評価する（Extract と同じ）。
+	// Condition と Extract の式は、観測の式の文法（docs/decisions/0008-probe-expressions.md の「文法」）で書く。
+	// 文法は Delve の式の小さな部分集合で、変数、フィールド、定数と変数の添字、len()、string()、.(型)、
+	// runtime.curg、比較、整数の + と -、&& と || だけを書ける。map の添字、関数とメソッドの呼び出し、スライスの
+	// 切り出し、& と * は書けない。構文は ValidateExprs で確かめる。この文法の式は、Delve でも同じ意味になる。
 	Condition string
 	// Extract は、関連付けのために取り出す値の式。入口では引数、行ではその行で見える引数とローカル変数、
-	// 戻りでは引数と名前のある戻り値を読める。名前のない戻り値は式で書けないことがある（Delve の ~r0）。
+	// 戻りでは引数と名前のある戻り値を読める。名前のない戻り値（Delve の表示の ~r0）は書けない。
+	// 結果は文字列、整数、真偽値のどれかになる式にする（構造体、スライス、ポインタそのものは取り出さない）。
 	Extract []Extraction
 	// StepKind はトレースに出すステップの種類（例: apiserver-create、etcd-write）。
 	StepKind string
@@ -144,7 +149,9 @@ type Event struct {
 	Stack []Frame
 	// Values は Stack の先頭から順にフレームの値を並べたもの。Stack より短くてよい。
 	Values []FrameValues
-	// Extracted は Probe.Extract で取り出した値（名前から値）。
+	// Extracted は Probe.Extract で取り出した値（名前から値）。追跡の方式によらず、文字列は引用符を付けずにそのまま
+	// （string() の結果も同じ）、整数は10進、真偽値は true か false にする。読めない値は空にする
+	// （docs/decisions/0008-probe-expressions.md の「取り出した値の文字列」）。
 	Extracted map[string]string
 	// Lost が 0 より大きいとき、このイベントは観測の代わりに、この位置で捨てたイベントの数を表す。
 	// 読み手が遅れて、追跡の方式が溜めきれなかったときに出す。Component と Time だけを持ち、ほかは空にする。

@@ -11,7 +11,7 @@ import (
 // ProbeCatalog は観測する箇所の定義の集まり。
 type ProbeCatalog interface {
 	// ProbesFor は、参照先でのコンポーネントの観測する箇所を返す。定義がなければ空を返す。
-	// 返す定義は domain.Probe.ValidatePoint を満たす。行は参照先の版で変わるので、行を観測する定義は
+	// 返す定義は domain.Probe.ValidatePoint と domain.Probe.ValidateExprs を満たす。行は参照先の版で変わるので、行を観測する定義は
 	// 参照先の版ごとに選び、知らない版では行を推測しない（その定義を返さない）。
 	ProbesFor(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]domain.Probe, error)
 }
