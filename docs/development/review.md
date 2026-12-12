@@ -9,14 +9,14 @@ Claude Code チームのコードレビューのやり方（[How the Claude Code
 | PR の前 | 実装したセッション | 検証のコマンドをすべて通し、新しいコンテキストのサブエージェントに diff を1回だけレビューさせる。`/code-review` と `/security-review` は GitHub で動くので、手元では実行しない | `/cycle`、`diff-reviewer` |
 | 必須のチェック | CI | PR 本文の見出しがすべて埋まっているか。CLAUDE.md の「検証」のコマンド（lint、型の検査、ビルド、テストと契約テスト、依存の向きの検査）がすべて通るか | `pr-body.yml`、`ci.yml` |
 | コードレビュー | Claude | PR を開いたときに1回レビューする。指摘は Important、Nit、Pre-existing に分けて重大度順に並ぶ | `claude-code-review.yml` |
-| セキュリティレビュー | Claude | バグのレビューとは別に、悪用できる問題だけを見る。サブスクリプションの OAuth トークンで動く | `security-review.yml` |
+| セキュリティレビュー | Claude | バグのレビューとは別に、悪用できる問題だけを見る。Anthropic の公式の security-review プロンプトを、ベースブランチの版のスキルで動かす。指摘ごとにサブタスクで偽陽性を除き、確信度の高いものだけを投稿する。サブスクリプションの OAuth トークンで動く | `security-review.yml`、`.claude/skills/pr-security-review` |
 | 再レビュー | Claude | `/re-review` のコメントで、前回から後の差分だけをレビューする。最初のレビューを含めて3ラウンドまで | `claude-re-review.yml` |
 | 承認とマージ | 人間 | 方向とスコープ、リスクの高いパス、証拠（テストの出力、スクリーンショット）を確かめてマージする | CODEOWNERS、ブランチ保護 |
 
 ## 費用
 
 - Claude の利用: どのワークフローも `CLAUDE_CODE_OAUTH_TOKEN`（サブスクリプション）で動くので、API の従量課金にはならない。そのかわり、サブスクリプションの利用枠を使う。API キーに切り替えると従量課金になる。
-- 公式の `anthropics/claude-code-security-review` Action は API キーだけに対応しているので使っていない。セキュリティレビューは claude-code-action にセキュリティだけを見る指示を渡して行う。
+- 公式の `anthropics/claude-code-security-review` Action と claude-security プラグインの Action は API キーだけに対応しているので使っていない。公式の Action と同じリポジトリにある security-review プロンプトをスキルとして取り込み、claude-code-action から呼ぶ。取り込んだ版と更新のしかたは `.claude/skills/pr-security-review/README.md` に書く。
 - GitHub Actions の実行時間: private リポジトリでは、プランに含まれる枠（Free プランは月 12 ドル分）を使う。支払い方法を登録していなければ、枠を使い切った時点で止まり、課金はされない。
 
 ## レビューの指示の置き場所

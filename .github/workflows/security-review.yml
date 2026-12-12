@@ -1,6 +1,7 @@
 # バグのレビューとは別に、セキュリティだけを見るレビューを行う。
-# 公式の claude-code-security-review Action は API キー（従量課金）だけに対応しているので、
-# サブスクリプションの OAuth トークンで動く claude-code-action に、セキュリティだけを見る指示を渡して代わりにしている。
+# 公式の claude-code-security-review Action と claude-security プラグインの Action は API キー（従量課金）だけに対応しているので、
+# 公式の security-review プロンプトをスキル（.claude/skills/pr-security-review）として置き、
+# サブスクリプションの OAuth トークンで動く claude-code-action から呼ぶ。
 name: Security Review
 
 on:
@@ -27,27 +28,56 @@ jobs:
       issues: read
       id-token: write
     steps:
+      # スキルは PR とベースブランチの merge-base からの差分を読むので、履歴をすべて取る。
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 1
+          fetch-depth: 0
+
+      # スキルは origin/HEAD との差分を取る。CI の checkout には origin/HEAD がないので、PR のベースブランチを指させる。
+      # スキルの指示は PR の変更からではなく、ベースブランチの版を使う（REVIEW.md と同じ考え方）。
+      # 作業ツリーの .claude/skills を書き換えると PR の差分が見えなくなるので、ユーザーのスキルの置き場所に別の名前で置く。
+      - name: origin/HEAD とベースブランチのスキルを用意する
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+          git remote set-head origin "$BASE_REF"
+          skill_dir="$HOME/.claude/skills/base-security-review"
+          mkdir -p "$skill_dir"
+          if git show "origin/${BASE_REF}:.claude/skills/pr-security-review/SKILL.md" > "$skill_dir/SKILL.md"; then
+            echo "ベースブランチのスキルを使います。"
+          else
+            # ベースブランチにまだスキルがない（スキルを足す PR 自身）ときだけ、PR の版を使う。
+            echo "::warning::ベースブランチにスキルがないので、PR の版を使います。"
+            cp .claude/skills/pr-security-review/SKILL.md "$skill_dir/SKILL.md"
+          fi
+
+      - name: 結果の投稿の指示を用意する
+        env:
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          cat > "$RUNNER_TEMP/post-instructions.md" <<EOF
+          このセッションは GitHub Actions で ${REPO} の PR #${PR_NUMBER} をレビューしている。
+          スキルの手順で報告をまとめたら、最後の返答の前に、報告を次のとおり PR に投稿する。
+
+          1. 報告に残った指摘ごとに、mcp__github_inline_comment__create_inline_comment でインラインコメントを投稿する。
+             本文は報告の形（見出し、Severity、Description、Exploit Scenario、Recommendation）のまま書く。
+          2. gh api -X POST repos/${REPO}/issues/${PR_NUMBER}/comments -f body=... で、件数から書き始めるサマリーを投稿する。
+             指摘がなければ「セキュリティの指摘なし」と書く。
+
+          このリポジトリの前提（docs/requirements.md と CLAUDE.md）: UI と API は localhost だけで待ち受ける。
+          認証情報は設定から渡し、リポジトリの外に置く。トレースのファイルや YAML は、外から持ち込まれたものを読むことがある。
+          EOF
 
       - uses: anthropics/claude-code-action@v1
         env:
           GH_TOKEN: ${{ github.token }}
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          prompt: |
-            ${{ github.repository }} の PR #${{ github.event.pull_request.number }} を、セキュリティの観点だけでレビューしてください。
-
-            1. `gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files` で変更されたファイルを確かめ、変更された箇所とその前後を読む。
-            2. 次のような、悪用できる問題だけを探す: localhost 以外で待ち受ける、認証のない API、コマンドやパスへの外部入力の注入、
-               認証情報をログ・トレース・エラーメッセージに出す、認証情報のコミット、安全でない一時ファイル、
-               信頼できない YAML やトレースのファイルの読み込みで任意のコードが動く、GitHub Actions のワークフローへの外部入力の注入。
-            3. 指摘ごとに、根拠になる `ファイル:行` と、どう悪用できるかを書く。悪用の筋道を示せないものは出さない。
-               スタイル、一般的な堅牢性、セキュリティに関係しない不具合は出さない。
-            4. 指摘はインラインコメントで投稿する。最後に `gh api -X POST repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments -f body=...`
-               で、件数から書き始めるサマリーを投稿する。指摘がなければ「セキュリティの指摘なし」と書く。
+          prompt: "/base-security-review"
           claude_args: |
             --model sonnet
-            --max-turns 30
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Read,Grep,Glob,Bash(gh api:*)"
+            --max-turns 50
+            --append-system-prompt-file ${{ runner.temp }}/post-instructions.md
+            --allowedTools "Agent,Read,Grep,Glob,Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*),Bash(git remote show:*),Bash(gh api:*),mcp__github_inline_comment__create_inline_comment"
