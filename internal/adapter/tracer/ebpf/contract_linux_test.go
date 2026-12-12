@@ -264,6 +264,52 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 		t.Fatal("no event for the matching call")
 	}
 
+	// 最適化したビルドでは label が handle に埋め込まれる。埋め込まれた箇所でも1回だけ発火し、2段目は
+	// 呼び出し側の handle の呼び出しの行になる（-N -l では本体の入口で、2段目は戻り番地から同じ行になる）。
+	inl := domain.Probe{ID: "label", Component: "target", Function: "main.label", Detail: domain.DetailStep,
+		Extract: []domain.Extraction{{Name: "owner", Expr: "o.Name"}}}
+	if err := s.SetProbes(ctx, []domain.Probe{inl}); err != nil {
+		t.Fatal(err)
+	}
+	tg.send(t, "inl")
+	select {
+	case e := <-s.Events():
+		if e.Extracted["owner"] != "owner-inl" {
+			t.Errorf("inlined probe Extracted = %v, want owner=owner-inl", e.Extracted)
+		}
+		callLine := testtarget.Line(t, "// probe:call")
+		if len(e.Stack) < 3 || e.Stack[0].Function != "main.label" || e.Stack[1].Function != "main.handle" ||
+			e.Stack[1].Line != callLine || !strings.HasSuffix(e.Stack[1].File, "testdata/target/main.go") ||
+			e.Stack[2].Function != "main.main" {
+			t.Errorf("inlined probe stack = %+v, want main.label, main.handle at main.go:%d, main.main", e.Stack, callLine)
+		}
+	case <-time.After(contract.WaitTimeout):
+		t.Fatal("no event for main.label")
+	}
+	select {
+	case e := <-s.Events():
+		t.Errorf("main.label fired twice for one call: %+v", e)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	// ownerName は label の中に埋め込まれ、その label が handle に埋め込まれる。スタックは内側から順に並ぶ。
+	nestedProbe := domain.Probe{ID: "owner-name", Component: "target", Function: "main.ownerName", Detail: domain.DetailStep}
+	if err := s.SetProbes(ctx, []domain.Probe{nestedProbe}); err != nil {
+		t.Fatal(err)
+	}
+	tg.send(t, "nested")
+	select {
+	case e := <-s.Events():
+		nestedLine, callLine := testtarget.Line(t, "// probe:nested"), testtarget.Line(t, "// probe:call")
+		if len(e.Stack) < 4 || e.Stack[0].Function != "main.ownerName" ||
+			e.Stack[1].Function != "main.label" || e.Stack[1].Line != nestedLine ||
+			e.Stack[2].Function != "main.handle" || e.Stack[2].Line != callLine || e.Stack[3].Function != "main.main" {
+			t.Errorf("nested inlined stack = %+v, want main.ownerName, main.label:%d, main.handle:%d, main.main", e.Stack, nestedLine, callLine)
+		}
+	case <-time.After(contract.WaitTimeout):
+		t.Fatal("no event for main.ownerName")
+	}
+
 	// 入口では名前のある戻り値を読めない。
 	bad := probe()
 	bad.Extract = []domain.Extraction{{Name: "total", Expr: "total"}}
