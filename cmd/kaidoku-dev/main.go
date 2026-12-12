@@ -122,7 +122,7 @@ type app struct {
 
 // newApp は、登録された実装から選んで組み立てる。ctx は、起動、停止などの操作と配信の寿命。
 func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger) (*app, error) {
-	env := Env{WorkDir: opts.workDir}
+	env := Env{WorkDir: opts.workDir, Use: opts.use}
 	if err := os.MkdirAll(env.WorkDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create work directory: %w", err)
 	}

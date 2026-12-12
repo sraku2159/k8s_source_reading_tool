@@ -32,6 +32,9 @@ const Fake = "fake"
 type Env struct {
 	// WorkDir は、バックエンドが作業に使うディレクトリ（絶対パス）。
 	WorkDir string
+	// Use は、起動のときの -use の指定（拡張点の名前から実装の名前）。ほかの拡張点の実装を組み合わせて作る実装が、
+	// 同じ実装を選ぶのに使う。
+	Use map[string]string
 }
 
 // registry は、1つの拡張点の実装の登録。
@@ -144,6 +147,8 @@ var (
 	dependencyReaders = newRegistry[port.DependencyReader]("dependencyreader")
 	// traceStores は、組み立ての run でまだ使わない。トレースを記録するユースケースを足すときに渡す。
 	traceStores = newRegistry[port.TraceStore]("tracestore")
-	// featureGateSources は、組み立ての run でまだ使わない。feature gate の一覧を返すユースケースを足すときに渡す。
+	// featureGateSources と flagDocSources は、組み立ての run でまだ使わない。feature gate と設定値の一覧を
+	// 返すユースケースを足すときに渡す。
 	featureGateSources = newRegistry[port.FeatureGateSource]("featuregatesource")
+	flagDocSources     = newRegistry[port.FlagDocSource]("flagdocsource")
 )
