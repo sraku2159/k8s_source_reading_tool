@@ -1,36 +1,50 @@
 package usecasetest_test
 
 import (
-	"context"
-	"io"
+	"errors"
+	"maps"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 
 	environmentfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/fake"
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
-const backendPort = 8080
-
-func provisionDefinition() domain.ProvisionDefinition {
-	return domain.ProvisionDefinition{
-		Machine: domain.MachineSpec{Name: "kaidoku", Distro: "ubuntu", CPUs: 4, MemoryMiB: 8192},
-		// ツールの導入に使う Go を先に入れる。Delve は go バックエンドなので、この Go でビルドして入れる。
-		// コンポーネントのビルドに使う Go は、ソースごとにビルドの方法が版を指定して使うので、ここには書かない。
-		// etcd はツールとして入れず、ソースコードからビルドする。
-		Tools: []domain.Tool{
-			{Name: domain.ToolGo, Version: "1.26.2"},
-			{Name: "go:github.com/go-delve/delve/cmd/dlv", Version: "1.25.2"},
+// runtimeDefinition は、フェーズ1の組み合わせ（単一のトポロジー、コンポーネントごとのコンテナ）の定義を返す。
+// バックエンドとビルドもコンテナに置き、ビルドの出力を共有の置き場で渡す。etcd だけは、提供者を混ぜる構成を
+// 確かめるために vmProvider を指定できる（空なら同じ提供者）。
+func runtimeDefinition(vmProvider string) domain.RuntimeDefinition {
+	container := func(name string, w domain.Workload, perms ...domain.Permission) domain.Box {
+		return domain.Box{
+			Name: name, Kind: domain.BoxContainer, Provider: "containers", Image: "kaidoku-dev:dev",
+			Workloads: []domain.Workload{w}, Permissions: perms,
+			Mounts: []domain.Mount{{Volume: "build-output", Path: "/var/lib/kaidoku/build"}},
+		}
+	}
+	etcd := container("etcd-0", domain.ComponentWorkload("etcd", 0), domain.PermissionEBPF, domain.PermissionPtrace)
+	if vmProvider != "" {
+		etcd = domain.Box{
+			Name: "etcd-0", Kind: domain.BoxMachine, Provider: vmProvider, OS: "ubuntu:noble",
+			Workloads: etcd.Workloads, Permissions: etcd.Permissions,
+		}
+	}
+	return domain.RuntimeDefinition{
+		Name:     "kaidoku",
+		Topology: domain.Topology{Replicas: map[domain.ComponentName]int{"etcd": 1, "kube-apiserver": 1}},
+		Placement: []domain.Box{
+			etcd,
+			container("kube-apiserver-0", domain.ComponentWorkload("kube-apiserver", 0), domain.PermissionEBPF, domain.PermissionPtrace),
+			container("backend", domain.Workload{Kind: domain.WorkloadBackend}),
+			container("build", domain.Workload{Kind: domain.WorkloadBuild}),
 		},
-		Backend: domain.BackendSpec{
-			// mise exec 越しに起動し、Tools で入れた版をバックエンドとその子プロセスの PATH に載せる。
-			Start: domain.Command{Args: []string{"mise", "exec", "--", "kaidoku-dev", "serve", "--detach"}},
-			Port:  backendPort,
-		},
+		Volumes:   []domain.Volume{{Name: "build-output"}},
+		Network:   "kaidoku",
+		AgentPort: 7070,
+		UIPort:    8080,
 		// etcd は指定せず、定義の既定（kubernetes の依存の情報に従う）にする。
 		Sources: map[domain.SourceName]domain.SourceSpec{sourcecatalogfake.SourceKubernetes: {Location: upstream, Ref: "v1.36.0"}},
 	}
@@ -38,7 +52,6 @@ func provisionDefinition() domain.ProvisionDefinition {
 
 type provisioning struct {
 	provisioner *usecase.Provisioner
-	env         *environmentfake.Environment
 
 	mu     sync.Mutex
 	events []usecase.ProgressEvent
@@ -50,26 +63,13 @@ func (p *provisioning) progress() []usecase.ProgressEvent {
 	return slices.Clone(p.events)
 }
 
-// newProvisioning は、偽の実行環境を使う Provisioner を返す。偽の実行環境のコマンドは、このプロセスのマシンでは
-// 実行せず、終了コードだけを返す。failTool で始まるツールの導入は失敗させる。
-func newProvisioning(t *testing.T, failTool string) *provisioning {
+// newProvisioning は、envs の提供者を使う Provisioner を返す。
+func newProvisioning(t *testing.T, envs map[string]port.Environment) *provisioning {
 	t.Helper()
-	runner := func(_ context.Context, cmd domain.Command) (int, error) {
-		if cmd.Stdout != nil {
-			_, _ = io.WriteString(cmd.Stdout, "running "+strings.Join(cmd.Args, " ")+"\n")
-		}
-		if failTool != "" && len(cmd.Args) > 0 && strings.HasPrefix(cmd.Args[len(cmd.Args)-1], failTool+"@") {
-			if cmd.Stderr != nil {
-				_, _ = io.WriteString(cmd.Stderr, "mise ERROR failed to install "+failTool+"\n")
-			}
-			return 1, nil
-		}
-		return 0, nil
-	}
-	p := &provisioning{env: environmentfake.New(runner)}
+	p := &provisioning{}
 	var err error
 	p.provisioner, err = usecase.NewProvisioner(usecase.ProvisionerConfig{
-		Environment: p.env,
+		Environments: envs,
 		Report: func(e usecase.ProgressEvent) {
 			p.mu.Lock()
 			defer p.mu.Unlock()
@@ -83,54 +83,35 @@ func newProvisioning(t *testing.T, failTool string) *provisioning {
 }
 
 // TestProvisionWithFakeEnvironmentThenStartCluster は、要件の「実行環境を偽の実装に差し替えて、テストを動かす」行を
-// 確かめる。Mac の側で、偽の実行環境にマシンを作り、定義のツールを入れ、バックエンドを起動して UI のアドレスを得る。
-// そのあと、マシンの中のバックエンドにあたる Cluster が、定義の参照先でクラスタを起動する。
+// 確かめる。Mac の側で、偽の箱の提供者にコンポーネントごとの箱を作り、エージェントのつなぎ先と UI のアドレスを得る。
+// そのあと、バックエンドにあたる Cluster が、定義の参照先でクラスタを起動する。
 func TestProvisionWithFakeEnvironmentThenStartCluster(t *testing.T) {
-	p := newProvisioning(t, "")
+	env := environmentfake.New()
+	p := newProvisioning(t, map[string]port.Environment{"containers": env})
 	ctx := testContext(t)
-	def := provisionDefinition()
+	def := runtimeDefinition("")
 
-	addr, err := p.provisioner.Provision(ctx, def)
+	ep, err := p.provisioner.Provision(ctx, def)
 	if err != nil {
 		t.Fatalf("Provision: %v", err)
 	}
-	if addr != "127.0.0.1:8080" {
-		t.Errorf("UI address = %q, want 127.0.0.1:8080", addr)
+	if ep.UI != "127.0.0.1:8080" {
+		t.Errorf("UI address = %q, want 127.0.0.1:8080", ep.UI)
 	}
-	if st, err := p.env.Status(ctx); err != nil || st != domain.EnvironmentRunning {
-		t.Errorf("environment status = %q, %v, want running", st, err)
+	want := map[string]string{
+		"etcd-0": "etcd-0:7070", "kube-apiserver-0": "kube-apiserver-0:7070", "backend": "backend:7070", "build": "build:7070",
 	}
-	var got [][]string
-	for _, c := range p.env.Commands() {
-		got = append(got, c.Args)
+	if !maps.Equal(ep.Agents, want) {
+		t.Errorf("agent endpoints = %v, want %v", ep.Agents, want)
 	}
-	var want [][]string
-	for _, tool := range def.Tools {
-		want = append(want, tool.InstallCommand().Args)
+	if got := env.Boxes(); !slices.Equal(got, slices.Sorted(maps.Keys(want))) {
+		t.Errorf("boxes = %q", got)
 	}
-	want = append(want, def.Backend.Start.Args)
-	if !slices.EqualFunc(got, want, slices.Equal) {
-		t.Errorf("commands run in the environment = %q, want %q", got, want)
-	}
-	// ツールはマシン全体で使えるように入れる（mise use --global）。Go は Delve より前に入れる。
-	wantInstall := [][]string{
-		{"mise", "use", "--global", "go@1.26.2"},
-		{"mise", "use", "--global", "go:github.com/go-delve/delve/cmd/dlv@1.25.2"},
-	}
-	if len(got) < len(wantInstall) || !slices.EqualFunc(got[:len(wantInstall)], wantInstall, slices.Equal) {
-		t.Errorf("install commands = %q, want %q", got, wantInstall)
-	}
-	for _, e := range p.progress() {
-		if e.Status == usecase.StatusFailed {
-			t.Errorf("unexpected failure: %+v", e)
-		}
-	}
-	wantSteps := []usecase.Step{usecase.StepCreateMachine, usecase.StepInstallTool, usecase.StepStartBackend, usecase.StepExposeUI}
-	if steps := succeededSteps(p.progress()); !slices.Equal(steps, wantSteps) {
-		t.Errorf("succeeded steps = %v, want %v", steps, wantSteps)
+	if got := steps(p.progress(), usecase.StatusSucceeded); !slices.Equal(got, []string{"create-boxes containers: etcd-0,kube-apiserver-0,backend,build"}) {
+		t.Errorf("succeeded steps = %q", got)
 	}
 
-	// マシンの中のバックエンドが、定義の参照先でクラスタを起動する。
+	// バックエンドが、定義の参照先でクラスタを起動する。
 	h := newHarness(t)
 	if _, err := h.cluster.Start(ctx, def.Sources); err != nil {
 		t.Fatalf("Start: %v", err)
@@ -138,68 +119,99 @@ func TestProvisionWithFakeEnvironmentThenStartCluster(t *testing.T) {
 	h.expectAll(ctx, domain.StateRunning)
 	h.expectBuiltFrom(commit136, "1.26.2")
 	h.expectEtcdBuiltFrom(commitEtcd368, "1.24.13")
-	wantSteps = []usecase.Step{
-		usecase.StepResolveSource, usecase.StepFetchSource, usecase.StepGoVersion, // kubernetes
-		usecase.StepReadDependency, usecase.StepResolveSource, usecase.StepFetchSource, usecase.StepGoVersion, // etcd
-		usecase.StepBuild, usecase.StepStop, usecase.StepStart,
+
+	// 作った箱を削除し、同じ定義から作り直す（要件の「作ったコンテナと保存したデータを削除し、同じ定義から作り直す」）。
+	if err := p.provisioner.Destroy(ctx, def); err != nil {
+		t.Fatalf("Destroy: %v", err)
 	}
-	if steps := succeededSteps(h.progress()); !slices.Equal(steps, wantSteps) {
-		t.Errorf("succeeded cluster steps = %v, want %v", steps, wantSteps)
+	if got := env.Boxes(); len(got) != 0 {
+		t.Errorf("boxes after Destroy = %q, want none", got)
+	}
+	again, err := p.provisioner.Provision(ctx, def)
+	if err != nil {
+		t.Fatalf("Provision after Destroy: %v", err)
+	}
+	if !maps.Equal(again.Agents, ep.Agents) || again.UI != ep.UI {
+		t.Errorf("Provision after Destroy = %+v, want the same endpoints %+v", again, ep)
 	}
 }
 
-// TestProvisionStopsWhenToolInstallFails は、ツールの導入に失敗したら、そこで止めて失敗を知らせ、
-// バックエンドを起動しないことを確かめる。
-func TestProvisionStopsWhenToolInstallFails(t *testing.T) {
-	p := newProvisioning(t, "go:github.com/go-delve/delve/cmd/dlv")
-	ctx := testContext(t)
-
-	if _, err := p.provisioner.Provision(ctx, provisionDefinition()); err == nil {
-		t.Fatal("Provision succeeded although installing Delve failed")
+// 1つの構成で複数の提供者を使える。箱は提供者ごとに渡り、つなぎ先はまとめて返る。
+func TestProvisionWithMixedProviders(t *testing.T) {
+	containers, machines := environmentfake.New(), environmentfake.New()
+	p := newProvisioning(t, map[string]port.Environment{"containers": containers, "machines": machines})
+	ep, err := p.provisioner.Provision(testContext(t), runtimeDefinition("machines"))
+	if err != nil {
+		t.Fatalf("Provision: %v", err)
 	}
-	if n := len(p.env.Commands()); n != 2 {
-		t.Errorf("%d commands ran, want 2 (stop at the failed tool, before starting the backend)", n)
+	if got := machines.Boxes(); !slices.Equal(got, []string{"etcd-0"}) {
+		t.Errorf("machine boxes = %q, want [etcd-0]", got)
 	}
-	var failed *usecase.ProgressEvent
-	for _, e := range p.progress() {
-		if e.Step == usecase.StepStartBackend {
-			t.Errorf("the backend was started although provisioning failed: %+v", e)
-		}
-		if e.Status == usecase.StatusFailed {
-			failed = &e
-		}
+	if got := containers.Boxes(); !slices.Equal(got, []string{"backend", "build", "kube-apiserver-0"}) {
+		t.Errorf("container boxes = %q", got)
 	}
-	if failed == nil || failed.Step != usecase.StepInstallTool ||
-		failed.Target != "go:github.com/go-delve/delve/cmd/dlv@1.25.2" || !strings.Contains(failed.Error, "mise ERROR") {
-		t.Errorf("failed progress = %+v, want a failed install-tool of Delve with the command output", failed)
+	if len(ep.Agents) != 4 || ep.UI != "127.0.0.1:8080" {
+		t.Errorf("endpoints = %+v, want 4 agents and the UI", ep)
+	}
+	wantSteps := []string{
+		"create-boxes containers: kube-apiserver-0,backend,build",
+		"create-boxes machines: etcd-0",
+	}
+	if got := steps(p.progress(), usecase.StatusSucceeded); !slices.Equal(got, wantSteps) {
+		t.Errorf("succeeded steps = %q, want %q", got, wantSteps)
 	}
 }
 
-// TestProvisionRejectsGoToolBeforeGo は、go バックエンドのツール（Delve）を、ツールの導入に使う Go より前に
-// 入れる定義を、マシンを作る前に断ることを確かめる。Go がまだないと、Delve をビルドして入れられないため。
-func TestProvisionRejectsGoToolBeforeGo(t *testing.T) {
-	for name, tools := range map[string][]domain.Tool{
-		"delve before go": {
-			{Name: "go:github.com/go-delve/delve/cmd/dlv", Version: "1.25.2"},
-			{Name: domain.ToolGo, Version: "1.26.2"},
-		},
-		"delve without go": {
-			{Name: "go:github.com/go-delve/delve/cmd/dlv", Version: "1.25.2"},
-		},
+// 定義が受け付けられないか、組み立てていない提供者の箱があれば、何も作らない。
+func TestProvisionRejectsBeforeCreating(t *testing.T) {
+	for name, def := range map[string]domain.RuntimeDefinition{
+		"multiple instances": func() domain.RuntimeDefinition {
+			d := runtimeDefinition("")
+			d.Topology.Replicas["etcd"] = 3
+			return d
+		}(),
+		"unknown provider": runtimeDefinition("machines"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			p := newProvisioning(t, "")
-			def := provisionDefinition()
-			def.Tools = tools
-			if _, err := p.provisioner.Provision(testContext(t), def); err == nil {
-				t.Fatal("Provision accepted a go backend tool before Go")
+			env := environmentfake.New()
+			p := newProvisioning(t, map[string]port.Environment{"containers": env})
+			if _, err := p.provisioner.Provision(testContext(t), def); !errors.Is(err, domain.ErrInvalidArgument) {
+				t.Fatalf("Provision = %v, want domain.ErrInvalidArgument", err)
 			}
-			if n := len(p.env.Commands()); n != 0 {
-				t.Errorf("%d commands ran, want none", n)
+			if got := env.Boxes(); len(got) != 0 {
+				t.Errorf("boxes = %q, want none", got)
 			}
 			if len(p.progress()) != 0 {
 				t.Errorf("progress was reported for a rejected definition: %+v", p.progress())
 			}
 		})
 	}
+}
+
+// 提供者が失敗したら、そこで止めて失敗を知らせ、残りの提供者の箱を作らない。
+func TestProvisionStopsWhenProviderFails(t *testing.T) {
+	containers, machines := environmentfake.New(), environmentfake.New()
+	containers.FailCreate(errors.New("image not found"))
+	p := newProvisioning(t, map[string]port.Environment{"containers": containers, "machines": machines})
+	if _, err := p.provisioner.Provision(testContext(t), runtimeDefinition("machines")); err == nil {
+		t.Fatal("Provision succeeded although the container provider failed")
+	}
+	if got := machines.Boxes(); len(got) != 0 {
+		t.Errorf("machine boxes = %q, want none after the first provider failed", got)
+	}
+	failed := steps(p.progress(), usecase.StatusFailed)
+	if !slices.Equal(failed, []string{"create-boxes containers: kube-apiserver-0,backend,build"}) {
+		t.Errorf("failed steps = %q", failed)
+	}
+}
+
+// steps は、status の進み具合を「手順 対象」の形で返す。
+func steps(events []usecase.ProgressEvent, status usecase.Status) []string {
+	var out []string
+	for _, e := range events {
+		if e.Status == status {
+			out = append(out, string(e.Step)+" "+e.Target)
+		}
+	}
+	return out
 }

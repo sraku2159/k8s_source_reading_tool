@@ -1,120 +1,355 @@
 package domain
 
 import (
+	"cmp"
 	"fmt"
 	"io"
+	"maps"
+	"path"
 	"slices"
+	"strconv"
 	"strings"
 )
 
-// MachineSpec は実行環境に作るマシンの仕様。
-type MachineSpec struct {
-	Name      string
-	Distro    string
+// 構成の定義（docs/decisions/0006-runtime-topology.md の「決めたこと」の1と4）。構成を、トポロジー（何台）、
+// 配置（どの種類の箱にどうまとめるか）、箱の提供者（箱を作る実行環境の実装）の3つの層で書く。構成の正はこの定義で、
+// docker compose などの特定のツールのファイルは、箱の提供者の実装が定義から作る生成物にする。
+
+// MaxReplicas は、フェーズ1で受け付けるコンポーネントごとのインスタンスの数（単一のトポロジー、要件の「フェーズ1」）。
+// 型は台数を持てる形にしてあり、複数台を受け付けるときにこの値と、名前、証明書、etcd のメンバーの扱いを変える。
+const MaxReplicas = 1
+
+// WorkloadKind は、箱に置くものの種類。
+type WorkloadKind string
+
+const (
+	// WorkloadComponent はコンポーネント（etcd、kube-apiserver など）の1つのインスタンス。
+	WorkloadComponent WorkloadKind = "component"
+	// WorkloadBackend はバックエンド（UI と API を持ち、エージェントとだけ話す）。構成に1つだけ置く。
+	WorkloadBackend WorkloadKind = "backend"
+	// WorkloadBuild はビルド（ソースからコンポーネントをビルドし、共有の置き場にバイナリを置く）。構成に1つだけ置く。
+	WorkloadBuild WorkloadKind = "build"
+)
+
+// Workload は箱に置くものの1つ。箱の中では、その箱のエージェントが起動、停止、追跡の取り付けを行う。
+type Workload struct {
+	Kind WorkloadKind
+	// Component と Index は、Kind が WorkloadComponent のときのコンポーネントの名前とインスタンスの番号（0 から）。
+	Component ComponentName
+	Index     int
+}
+
+// ComponentWorkload は、コンポーネントの index 番目のインスタンスを返す。
+func ComponentWorkload(name ComponentName, index int) Workload {
+	return Workload{Kind: WorkloadComponent, Component: name, Index: index}
+}
+
+// String は、構成の中で Workload を区別する名前（例: etcd-0、backend、build）を返す。
+func (w Workload) String() string {
+	if w.Kind == WorkloadComponent {
+		return string(w.Component) + "-" + strconv.Itoa(w.Index)
+	}
+	return string(w.Kind)
+}
+
+// Topology は、どのコンポーネントを何台動かすか。
+type Topology struct {
+	// Replicas は、コンポーネントごとのインスタンスの数。
+	Replicas map[ComponentName]int
+}
+
+// Workloads は、トポロジーが置くものを、コンポーネントの名前と番号の順、バックエンド、ビルドの順に返す。
+func (t Topology) Workloads() []Workload {
+	var out []Workload
+	for _, name := range slices.Sorted(maps.Keys(t.Replicas)) {
+		for i := range t.Replicas[name] {
+			out = append(out, ComponentWorkload(name, i))
+		}
+	}
+	return append(out, Workload{Kind: WorkloadBackend}, Workload{Kind: WorkloadBuild})
+}
+
+// BoxKind は箱の種類。
+type BoxKind string
+
+const (
+	// BoxContainer はコンテナ。置けるものは1つで、エージェントがコンテナの PID 1 になる。
+	BoxContainer BoxKind = "container"
+	// BoxMachine は VM などのマシン。置けるものは1つ以上で、エージェントはマシンの中のプロセスになる。
+	BoxMachine BoxKind = "machine"
+)
+
+// Permission は、箱の中のエージェントが追跡の取り付けに使う権限。用途で書き、Linux の権限（capability、
+// seccomp、マウント）への読み替えは箱の提供者の実装が行う（docs/decisions/0007-ebpf-main-tracing.md）。
+type Permission string
+
+const (
+	// PermissionEBPF は eBPF（uprobe）で記録する権限。BPF と perf の権限（CAP_BPF、CAP_PERFMON など）と
+	// tracefs を含む。
+	PermissionEBPF Permission = "ebpf"
+	// PermissionPtrace は、Delve のブレークポイントとコアダンプのためにプロセスに取り付ける権限
+	// （CAP_SYS_PTRACE と、それを妨げない seccomp の設定など）。
+	PermissionPtrace Permission = "ptrace"
+)
+
+// Mount は、共有の置き場を箱の中のパスに置くこと。
+type Mount struct {
+	// Volume は RuntimeDefinition.Volumes の名前。
+	Volume string
+	// Path は箱の中の絶対パス。
+	Path     string
+	ReadOnly bool
+}
+
+// Box は配置の箱の1つ。
+type Box struct {
+	// Name は構成の中で一意な名前。内側のネットワークでのホスト名になる（英小文字、数字、- で、始まりと終わりは
+	// 英小文字か数字、63文字まで）。
+	Name string
+	Kind BoxKind
+	// Provider は、この箱を作る箱の提供者（実行環境の実装）の名前。1つの構成で複数の提供者を使える。
+	Provider string
+	// Image は、Kind が BoxContainer のときのイメージ。エージェントと、置くものに要るものを含める。
+	Image string
+	// OS は、Kind が BoxMachine のときの OS の版（<ディストリビューション>:<版>、例: ubuntu:noble）。
+	// 版を固定する（docs/decisions/0005-rebuild-tool-versions-delve.md の「決めたこと」の4）。
+	OS string
+	// CPUs と MemoryMiB は箱の上限。0 なら提供者の既定。
 	CPUs      int
 	MemoryMiB int
+	// Workloads は、この箱に置くもの。
+	Workloads   []Workload
+	Mounts      []Mount
+	Permissions []Permission
 }
 
-// Tool は実行環境に入れるツールと版。
-type Tool struct {
-	// Name は mise のツールの指定（例: go、go:github.com/go-delve/delve/cmd/dlv）。
-	Name    string
-	Version string
+// Holds は、箱に w が置かれているかを返す。
+func (b Box) Holds(w Workload) bool { return slices.Contains(b.Workloads, w) }
+
+// Volume は共有の置き場（ビルドの出力、ソースなど）。
+type Volume struct {
+	Name string
 }
 
-// ToolGo は、mise で Go そのものを指すツールの名前。
-const ToolGo = "go"
-
-// InstallCommand は、ツールを実行環境に入れるコマンドを返す。ツールの版は mise でそろえる
-// （docs/decisions/0001-tech-stack.md の「決めたこと」）。`mise use --global` は、足りない版を入れたうえで、
-// マシン全体の mise の設定にその版を書く（https://mise.jdx.dev/cli/use.html）。設定に書くだけでは PATH に載らない。
-// ツールを PATH に載せるのは、`mise activate`、shims のディレクトリを PATH に入れること、`mise exec` のどれかである
-// （https://mise.jdx.dev/dev-tools/shims.html）。この定義では、BackendSpec.Start を `mise exec --` 越しにして、
-// バックエンドとその子プロセスが全体の設定の版を PATH で使えるようにする。また、mise の go バックエンド（go:...）は、
-// 設定にある Go でツールをビルドする（https://mise.jdx.dev/dev-tools/backends/go.html）。
-// 実行環境には、Environment.Create のあとで mise が使える状態になっている必要がある。
-func (t Tool) InstallCommand() Command {
-	return Command{Args: []string{"mise", "use", "--global", t.Name + "@" + t.Version}}
-}
-
-// usesGoBackend は、ツールが mise の go バックエンドで入れるもの（Go でビルドするもの）かを返す。
-func (t Tool) usesGoBackend() bool { return strings.HasPrefix(t.Name, "go:") }
-
-// BackendSpec は、実行環境のマシンの中でバックエンドを動かす方法。
-type BackendSpec struct {
-	// Start は、バックエンドを後ろで動かし始め、待ち受けを始めてから終わるコマンド。
-	// すでに動いていれば、何もせずに終わる。
-	//
-	// Start は `mise exec --` で始める（例: `mise exec -- kaidoku-dev serve --detach`）。こうすると、
-	// Tools で `mise use --global` した版（Delve、ツールの導入に使う Go）が、バックエンドとその子プロセス
-	// （ProcessSupervisor が起動する Delve など）の PATH に載る（https://mise.jdx.dev/cli/exec.html）。
-	// Validate がこの形を確かめる。
-	Start Command
-	// Port は、バックエンドが UI と API を待ち受けるマシンの中のポート。
-	Port int
-}
-
-// ProvisionDefinition は実行環境の用意の定義。どの実行環境でも同じ定義を使い回す
-// （要件の「クラスタの起動と設定」）。Mac の側で、マシンの作成、ツールの導入（各 Tool の InstallCommand を
-// Environment.Exec で実行する）、バックエンドの起動、UI のポートを開けることまでを行う。
-// ソースコードの取得とビルドは、マシンの中のバックエンドが行う（docs/decisions/0002-provisioning-and-cluster.md）。
-type ProvisionDefinition struct {
-	Machine MachineSpec
-	// Tools は、マシン全体で使うツールで、書いた順に入れる。Delve と、ツールの導入に使う Go を書く。
-	// etcd などのコンポーネントは、ツールとして入れず、ソースコードからビルドする（SourceDefinition）。
-	// ツールの導入に使う Go（名前が ToolGo）は、Delve など go バックエンドのツールを入れるためのもので、
-	// それらより前に書く。コンポーネントのビルドに使う Go はこれとは別で、ソースごとに .go-version から決め
-	// （BuildSource.GoVersion）、ビルドの方法（port.Builder）がその版を使うコマンドを組み立てる。
-	Tools   []Tool
-	Backend BackendSpec
+// RuntimeDefinition は構成の定義。どの実行環境でも同じ定義の形を使い回す（要件の「クラスタの起動と設定」）。
+// Mac の側の起動のコマンドが、箱の提供者ごとに箱を作り、エージェントへのつなぎ先と UI のアドレスを得る
+// （usecase.Provisioner）。ソースコードの取得、ビルド、起動は、バックエンドがエージェント越しに行う。
+type RuntimeDefinition struct {
+	// Name は構成の名前。提供者は、作る箱、共有の置き場、ネットワークの名前をこれで区切り、同じ Mac の
+	// ほかの構成と混ぜない。
+	Name      string
+	Topology  Topology
+	Placement []Box
+	Volumes   []Volume
+	// Network は内側のネットワークの名前。すべての箱がつながり、箱の名前で引ける。外には出さない。
+	Network string
+	// AgentPort は、各箱のエージェントが内側のネットワークで待ち受けるポート。
+	AgentPort int
+	// UIPort は、バックエンドが UI と API を待ち受ける箱の中のポート。外に出すポートはこれだけで、
+	// バックエンドの箱の提供者が Mac の localhost だけに出す（CLAUDE.md の「構造の決まり」）。
+	UIPort int
 	// Sources は、バックエンドが最初にクラスタを起動するときの、ソースの名前ごとの参照先の指定。
 	// 指定のないソースは、定義の既定（SourceDefinition）に従う。
 	Sources map[SourceName]SourceSpec
 }
 
-// Validate は、定義が用意に使える形かを確かめる。ツールに名前と版があること、go バックエンドのツールより前に
-// ツールの導入に使う Go があること、バックエンドの起動のコマンドが `mise exec --` で始まり、ポートがあることを確かめる。
-func (d ProvisionDefinition) Validate() error {
-	hasGo := false
-	for _, t := range d.Tools {
-		if t.Name == "" || t.Version == "" {
-			return fmt.Errorf("tool %+v needs both a name and a version", t)
-		}
-		if t.usesGoBackend() && !hasGo {
-			return fmt.Errorf("tool %q is built with Go: put %q before it in Tools", t.Name, ToolGo)
-		}
-		if t.Name == ToolGo {
-			hasGo = true
-		}
-	}
-	if len(d.Backend.Start.Args) == 0 || d.Backend.Port <= 0 {
-		return fmt.Errorf("backend needs a start command and a port, got %+v", d.Backend)
-	}
-	if !d.Backend.Start.runsThroughMiseExec() {
-		return fmt.Errorf("backend start command %q must begin with %q so that the tools are on PATH", d.Backend.Start.Args, "mise exec --")
+// Validate は、定義が箱を作るのに使える形かを確かめる。受け付けない定義には ErrInvalidArgument を包んで返す。
+// トポロジーが置くものすべてがちょうど1つの箱に置かれていること、フェーズ1では各コンポーネントが MaxReplicas 台で
+// あることを含む。
+func (d RuntimeDefinition) Validate() error {
+	if err := d.validate(); err != nil {
+		return fmt.Errorf("runtime definition: %w: %w", err, ErrInvalidArgument)
 	}
 	return nil
 }
 
-// runsThroughMiseExec は、コマンドが `mise exec [オプション] -- <コマンド>` の形かを返す。
-func (c Command) runsThroughMiseExec() bool {
-	if len(c.Args) < 2 || c.Args[0] != "mise" || c.Args[1] != "exec" {
-		return false
+func (d RuntimeDefinition) validate() error {
+	if !isLabel(d.Name) || !isLabel(d.Network) {
+		return fmt.Errorf("name %q and network %q must be lowercase DNS labels", d.Name, d.Network)
 	}
-	i := slices.Index(c.Args, "--")
-	return i >= 2 && i+1 < len(c.Args)
+	if !validPort(d.AgentPort) || !validPort(d.UIPort) {
+		return fmt.Errorf("agent port %d and UI port %d must be between 1 and 65535", d.AgentPort, d.UIPort)
+	}
+	if len(d.Topology.Replicas) == 0 {
+		return fmt.Errorf("topology has no components")
+	}
+	for name, n := range d.Topology.Replicas {
+		if name == "" || n < 1 {
+			return fmt.Errorf("topology needs a component name and at least one instance, got %q: %d", name, n)
+		}
+		if n > MaxReplicas {
+			return fmt.Errorf("component %q has %d instances, but only %d is supported for now", name, n, MaxReplicas)
+		}
+	}
+	// volumes は、共有の置き場の名前から、それを使う提供者へ（まだ使われていなければ空）。
+	volumes := map[string]string{}
+	for _, v := range d.Volumes {
+		if !isLabel(v.Name) {
+			return fmt.Errorf("volume name %q must be a lowercase DNS label", v.Name)
+		}
+		if _, dup := volumes[v.Name]; dup {
+			return fmt.Errorf("volume %q is defined twice", v.Name)
+		}
+		volumes[v.Name] = ""
+	}
+	workloads := d.Topology.Workloads()
+	placed := map[Workload]string{}
+	boxes := map[string]bool{}
+	for _, b := range d.Placement {
+		if err := b.validate(); err != nil {
+			return fmt.Errorf("box %q: %w", b.Name, err)
+		}
+		if boxes[b.Name] {
+			return fmt.Errorf("box %q is defined twice", b.Name)
+		}
+		boxes[b.Name] = true
+		for _, w := range b.Workloads {
+			if !slices.Contains(workloads, w) {
+				return fmt.Errorf("box %q holds %s, which is not in the topology", b.Name, w)
+			}
+			if other, dup := placed[w]; dup {
+				return fmt.Errorf("%s is placed in both %q and %q", w, other, b.Name)
+			}
+			placed[w] = b.Name
+		}
+		for _, m := range b.Mounts {
+			p, ok := volumes[m.Volume]
+			switch {
+			case !ok:
+				return fmt.Errorf("box %q mounts unknown volume %q", b.Name, m.Volume)
+			case p != "" && p != b.Provider:
+				// 共有の置き場は1つの提供者の中で作る。提供者をまたいで共有する形は、要るときに決める。
+				return fmt.Errorf("volume %q is mounted by boxes of providers %q and %q", m.Volume, p, b.Provider)
+			}
+			volumes[m.Volume] = b.Provider
+		}
+	}
+	for _, w := range workloads {
+		if _, ok := placed[w]; !ok {
+			return fmt.Errorf("%s is not placed in any box", w)
+		}
+	}
+	return nil
 }
 
-// EnvironmentState は実行環境の状態。
-type EnvironmentState string
+func (b Box) validate() error {
+	if !isLabel(b.Name) {
+		return fmt.Errorf("name must be a lowercase DNS label")
+	}
+	if b.Provider == "" {
+		return fmt.Errorf("no provider")
+	}
+	if b.CPUs < 0 || b.MemoryMiB < 0 {
+		return fmt.Errorf("negative limits: cpus %d, memory %d MiB", b.CPUs, b.MemoryMiB)
+	}
+	switch b.Kind {
+	case BoxContainer:
+		if b.Image == "" || b.OS != "" {
+			return fmt.Errorf("a container needs an image and no OS")
+		}
+		if len(b.Workloads) != 1 {
+			return fmt.Errorf("a container holds exactly one workload, got %d", len(b.Workloads))
+		}
+	case BoxMachine:
+		distro, version, ok := strings.Cut(b.OS, ":")
+		if !ok || distro == "" || version == "" || b.Image != "" {
+			return fmt.Errorf("a machine needs an OS as <distro>:<version> and no image, got OS %q", b.OS)
+		}
+		if len(b.Workloads) == 0 {
+			return fmt.Errorf("a machine holds at least one workload")
+		}
+	default:
+		return fmt.Errorf("unknown kind %q", b.Kind)
+	}
+	for _, m := range b.Mounts {
+		if !path.IsAbs(m.Path) || path.Clean(m.Path) != m.Path {
+			return fmt.Errorf("mount path %q must be a clean absolute path", m.Path)
+		}
+	}
+	for _, p := range b.Permissions {
+		if p != PermissionEBPF && p != PermissionPtrace {
+			return fmt.Errorf("unknown permission %q", p)
+		}
+	}
+	return nil
+}
+
+// BoxSet は、1つの箱の提供者に渡す、その提供者が作る箱の組と、それらが使う共有の置き場とネットワーク。
+type BoxSet struct {
+	// Name、Network、AgentPort は RuntimeDefinition のもの。
+	Name      string
+	Provider  string
+	Network   string
+	AgentPort int
+	// UIPort は、この組にバックエンドの箱があるときだけ RuntimeDefinition.UIPort で、ないときは 0。
+	UIPort  int
+	Boxes   []Box
+	Volumes []Volume
+}
+
+// BoxSets は、定義の箱を提供者ごとの組に分け、提供者の名前の順に返す。組の中の箱は定義の順のまま。
+// 定義が Validate を通ることを前提にする。
+func (d RuntimeDefinition) BoxSets() []BoxSet {
+	byProvider := map[string]*BoxSet{}
+	for _, b := range d.Placement {
+		s, ok := byProvider[b.Provider]
+		if !ok {
+			s = &BoxSet{Name: d.Name, Provider: b.Provider, Network: d.Network, AgentPort: d.AgentPort}
+			byProvider[b.Provider] = s
+		}
+		s.Boxes = append(s.Boxes, b)
+		if b.Holds(Workload{Kind: WorkloadBackend}) {
+			s.UIPort = d.UIPort
+		}
+		for _, m := range b.Mounts {
+			if !slices.ContainsFunc(s.Volumes, func(v Volume) bool { return v.Name == m.Volume }) {
+				s.Volumes = append(s.Volumes, Volume{Name: m.Volume})
+			}
+		}
+	}
+	out := make([]BoxSet, 0, len(byProvider))
+	for _, s := range byProvider {
+		out = append(out, *s)
+	}
+	slices.SortFunc(out, func(a, b BoxSet) int { return cmp.Compare(a.Provider, b.Provider) })
+	return out
+}
+
+// Endpoints は、作った箱へのつなぎ先。
+type Endpoints struct {
+	// Agents は、箱の名前から、その箱のエージェントへのつなぎ先（host:port）。バックエンドの箱から内側の
+	// ネットワークで届くアドレスにする。
+	Agents map[string]string
+	// UI は、Mac のブラウザから UI を開くアドレス（host:port）。ホストはループバックにする。
+	// 組にバックエンドの箱がなければ空。
+	UI string
+}
+
+// BoxState は箱の状態。
+type BoxState string
 
 const (
-	EnvironmentNotCreated EnvironmentState = "not-created"
-	EnvironmentRunning    EnvironmentState = "running"
-	EnvironmentStopped    EnvironmentState = "stopped"
+	BoxNotCreated BoxState = "not-created"
+	BoxRunning    BoxState = "running"
+	BoxStopped    BoxState = "stopped"
 )
 
-// Command は実行環境の中で実行するコマンド。
+// isLabel は、s が DNS のラベル（RFC 1123）として使える英小文字の名前かを返す。
+func isLabel(s string) bool {
+	if s == "" || len(s) > 63 || s[0] == '-' || s[len(s)-1] == '-' {
+		return false
+	}
+	for _, r := range s {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+func validPort(p int) bool { return p > 0 && p <= 65535 }
+
+// Command は、ビルドの計画などで実行するコマンド。
 type Command struct {
 	Args []string
 	// Env は "名前=値" の形で足す環境変数。

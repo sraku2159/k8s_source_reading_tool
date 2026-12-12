@@ -13,11 +13,9 @@ import (
 type Step string
 
 const (
-	// Mac の側の用意（Provisioner）の手順。
-	StepCreateMachine Step = "create-machine"
-	StepInstallTool   Step = "install-tool"
-	StepStartBackend  Step = "start-backend"
-	StepExposeUI      Step = "expose-ui"
+	// Mac の側の用意（Provisioner）の手順。対象は、箱の提供者の名前と箱の名前。
+	StepCreateBoxes  Step = "create-boxes"
+	StepDestroyBoxes Step = "destroy-boxes"
 
 	// マシンの中のクラスタの操作（Cluster）の手順。
 	StepResolveSource Step = "resolve-source"
@@ -46,7 +44,7 @@ const (
 // domain.UIEventClusterProgress のイベントの Data として UI に配信する。
 type ProgressEvent struct {
 	Step Step `json:"step"`
-	// Target は手順の対象（マシンの名前、ツールと版、参照先、コミット、コンポーネントの名前など）。
+	// Target は手順の対象（箱の提供者と箱の名前、参照先、コミット、コンポーネントの名前など）。
 	Target string `json:"target,omitempty"`
 	Status Status `json:"status"`
 	// Error は失敗したときの理由。

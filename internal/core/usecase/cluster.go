@@ -36,9 +36,9 @@ type ClusterConfig struct {
 	WorkDir string
 }
 
-// Cluster は、実行環境のマシンの中のバックエンドで、ソースコードの取得、コンポーネントのビルドと起動、
-// 停止、データの初期化を行うユースケース（要件の「クラスタの起動と設定」）。マシンの用意は Mac の側の
-// Provisioner が行い、Cluster は Environment を使わない（docs/decisions/0002-provisioning-and-cluster.md）。
+// Cluster は、バックエンドで、ソースコードの取得、コンポーネントのビルドと起動、停止、データの初期化を行う
+// ユースケース（要件の「クラスタの起動と設定」）。箱の用意は Mac の側の Provisioner が行い、Cluster は
+// Environment を使わない（docs/decisions/0006-runtime-topology.md の「決めたこと」の3）。
 // 操作は1つずつ順に行い、同時に呼ばれたら前の操作が終わるまで待つ。
 //
 // コンポーネントは、それぞれ定義の Source が指すソース（kubernetes、etcd など）からビルドする。ソースの参照先は、
