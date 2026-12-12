@@ -151,4 +151,8 @@ var (
 	// 返すユースケースを足すときに渡す。
 	featureGateSources = newRegistry[port.FeatureGateSource]("featuregatesource")
 	flagDocSources     = newRegistry[port.FlagDocSource]("flagdocsource")
+
+	// tracers は、まだどのユースケースも使わない（トレースのユースケースの Issue で run に渡す）。
+	// 本物の実装（delve）は internal/adapter/delve にあり、Debugger と同じパッケージで dlv との接続を共有する。
+	tracers = newRegistry[port.Tracer]("tracer")
 )

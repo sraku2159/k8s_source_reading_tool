@@ -1,0 +1,12 @@
+package main
+
+import (
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// 追跡の方式: Delve の tracepoint。dlv は Attach のときに、対象の Go の版に合う版を mise exec で動かす
+// （docs/decisions/0005）。作るだけでは dlv を動かさない。
+func init() {
+	tracers.Register("delve", func(Env) (port.Tracer, error) { return delve.NewTracer(delve.Config{}), nil })
+}
