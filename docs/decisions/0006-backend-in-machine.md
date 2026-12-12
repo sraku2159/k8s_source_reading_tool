@@ -19,6 +19,8 @@
 - OrbStack のマシンからは、Mac のファイルが Mac と同じパス（例: `/Users/foo`）で見える（[File sharing](https://docs.orbstack.dev/machines/file-sharing)）。`orb push -m <マシン> <ファイル> <宛先>` で Mac のファイルをマシンに写せる（[File transfer](https://docs.orbstack.dev/machines/commands#file-transfer)）。どちらも OrbStack に固有で、ほかの実行環境にはない。
 - リポジトリは private で、マシンの中から GitHub の clone をするには認証情報が要る。
 - Apple Silicon の Mac も OrbStack の Linux マシンも arm64 で同じ（[0006 の実験](../experiments/0006-code-navigation.md)）。マシンを amd64 で作る場合は GOARCH をそろえる必要がある。
+- 実行環境として、要件はコンテナも拡張の一覧に挙げる（[実装方針](../requirements.md#実装方針)）。いま決まっていて #26 で実装した実行環境は OrbStack の Linux マシン（VM）で、受入条件もそれを名指しする（[0001 の「決めたこと」の5](0001-tech-stack.md#決めたこと)）。2026-12-12 に本人から「コンテナで動かす予定ではある」と聞いた。
+- コンテナの中で Delve を使うには、Delve の FAQ は Docker に `--security-opt=seccomp:unconfined` を渡すとしている（[Delve FAQ](https://github.com/go-delve/delve/blob/master/Documentation/faq.md)）。コンテナの実行環境では、権限の設定が用意の定義の一部になる。
 - Mac の側で動く起動のコマンドと、マシンの中のバックエンドは、同じリポジトリの同じバイナリの別のサブコマンドとして持つ想定（下の「どちらの案でも同じ部分」）。
 
 ## 案
@@ -57,6 +59,21 @@
 - 要件を満たすか: リポジトリが private なので、いまは認証なしに取れない。開発中のコミットを試せない。
 - 実装と保守の手間: リリースの仕組み（CI の変更、`.github/` は人間の承認が要る）が要る。いまは採らず、配布を考えるときに案A の写す手順の取得元を足す形で検討できる。
 
+### 案D: コンテナのイメージの中でビルドする（コンテナの実行環境のとき）
+
+- 内容: マルチステージの Dockerfile で、ビルド用の段（Go と Node.js）で UI とバックエンドをビルドし、実行用の段にはバイナリと mise と git、make などの土台だけを入れる。用意はイメージのビルドと起動になる。
+- 要件を満たすか:
+  - コンテナの実行環境では自然な形で、案B の欠点（実行するマシンに Node.js が残る、用意のたびにビルドする）はイメージの層のキャッシュで小さくなる。
+  - ただし、いまの `port.Environment` と `ProvisionDefinition`（マシンを作り、mise でツールを入れ、`BackendSpec.Start` を Exec する）とは形が違う。イメージに焼くものと Provisioner が入れるものの線引きが要る。
+  - OrbStack の Linux マシンにはそのまま使えない。
+- 実装と保守の手間: Dockerfile とイメージのビルドの手順が増える。コンテナの実行環境を足す Issue で扱う。
+
+### コンテナで動かす場合の比べ方
+
+- 案A は、Linux 用のバイナリをコンテナにも同じ手順で置ける（`docker exec -i` に標準入力で渡す。イメージに COPY してもよい）。OrbStack の Linux マシンとコンテナの両方に効く。
+- 案B は、コンテナでは案D の形にしたほうがよい。
+- 案D は、コンテナを主な実行環境にするなら有力だが、OrbStack の Linux マシンには使えない。
+
 ### どちらの案でも同じ部分（相談の対象ではなく、実装で決める）
 
 - サブコマンド: `kaidoku-dev up`（Mac。実行環境を選び、Provisioner で用意して UI のアドレスを出す）と `kaidoku-dev serve`（マシンの中。いまの起動の処理）に分ける。引数なしは今と同じ `serve` にする。
@@ -65,7 +82,7 @@
 
 ## 下調べの時点での推し
 
-案A。どの実行環境でも `Exec` だけで同じ手順になり、マシンに Node.js やソースや認証情報を持ち込まずに済む。Mac の起動のコマンドとマシンのバックエンドの版もずれない。増える手間は、Mac で Linux 用のバイナリを作る mise のタスクが1つだけである。
+案A。コンテナで動かす予定があっても変わらない。どの実行環境でも `Exec` だけで同じ手順になり、マシンに Node.js やソースや認証情報を持ち込まずに済む。Mac の起動のコマンドとマシンのバックエンドの版もずれない。増える手間は、Mac で Linux 用のバイナリを作る mise のタスクが1つだけである。コンテナを主な実行環境にするときは、案A のバイナリを COPY するか案D のマルチステージにするかを、コンテナの実行環境を足す Issue で選べばよい。
 
 ## 決めたこと
 
