@@ -22,13 +22,33 @@ type Program struct {
 
 	cond    *node // nil なら常に観測する
 	extract []*node
-	goid    *node // 今の goroutine の ID（runtime.curg.goid）。g の型が分からなければ nil
+	goid    *node      // 今の goroutine の ID（runtime.curg.goid）。g の型が分からなければ nil
+	frame   *framePlan // 観測した関数のフレームの値（0009）。CompileWithValues で作ったときだけ
 }
 
 // Compile は、条件と取り出す式を、番地で見える変数 vars（宣言の順。同じ名前は後のものが内側）で翻訳する。
 // 文法の外の式、見えない名前、ないフィールド、型に合わない演算、上限を超える式は domain.ErrInvalidArgument を
 // 包んだ誤りで断る。変数がその番地で場所を持たないときは断らず、その値を読めない値にする。
 func Compile(b *binfo.Binary, vars []binfo.Var, condition string, extract []string) (*Program, error) {
+	c, err := compileExprs(b, vars, condition, extract)
+	if err != nil {
+		return nil, err
+	}
+	return c.p, nil
+}
+
+// CompileWithValues は Compile に加えて、vars の値をイベントに記録する手順も作る（Values で読む）。値の手順は、
+// 条件と取り出す式の残りの上限の中で作り、収まらない変数は読めない値にする（値のために断ることはない）。
+func CompileWithValues(b *binfo.Binary, vars []binfo.Var, condition string, extract []string) (*Program, error) {
+	c, err := compileExprs(b, vars, condition, extract)
+	if err != nil {
+		return nil, err
+	}
+	c.frameValues(vars)
+	return c.p, nil
+}
+
+func compileExprs(b *binfo.Binary, vars []binfo.Var, condition string, extract []string) (*compiler, error) {
 	if len(extract) > domain.MaxExtractions {
 		return nil, invalid("%d extractions, more than %d", len(extract), domain.MaxExtractions)
 	}
@@ -66,7 +86,7 @@ func Compile(b *binfo.Binary, vars []binfo.Var, condition string, extract []stri
 	if n, err := c.compile("runtime.curg.goid"); err == nil && n.vt == vInt {
 		c.p.goid = n
 	}
-	return c.p, nil
+	return c, nil
 }
 
 func invalid(format string, args ...any) error {
@@ -78,6 +98,7 @@ type compiler struct {
 	vars  map[string]binfo.Var
 	p     *Program
 	memo  map[Op]uint8 // 同じ命令は1度だけ実行する（Dst を 0 にした命令から、置いた場所へ）
+	keys  []Op         // memo に足した順の鍵（取り消すとき用）
 	reads int          // 今の道筋のメモリの読み出しの回数
 }
 
@@ -110,6 +131,7 @@ func (c *compiler) emit(o Op) (uint8, error) {
 	}
 	c.p.Ops = append(c.p.Ops, o)
 	c.memo[key] = o.Dst
+	c.keys = append(c.keys, key)
 	return o.Dst, nil
 }
 

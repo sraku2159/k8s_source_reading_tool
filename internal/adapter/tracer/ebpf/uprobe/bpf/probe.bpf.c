@@ -72,7 +72,8 @@ static __attribute__((always_inline)) void copy_regs(struct pt_regs *c, __u64 *r
 // expr の上限と同じ値（expr.MaxOps、MaxSlots、MaxStrings、MaxBytes）。
 #define MAX_OPS 256
 #define MAX_SLOTS 256
-#define MAX_STRINGS 16
+// scratch は PERCPU_ARRAY の値で、1つの値は 32KB まで（カーネルの PCPU_MIN_UNIT_SIZE）。48 なら約 27KB に収まる。
+#define MAX_STRINGS 48
 #define MAX_BYTES 512
 #define MAX_DUP 4 // 同じ番地の観測の数
 #define NSTACK 64
@@ -205,13 +206,19 @@ static long step(__u32 i, struct run *x)
 			set(r, o->dst, r->slots[o->a] + r->slots[o->b] * o->imm);
 		break;
 	case OP_BYTES: {
-		struct str *d = &r->strs[o->dst & (MAX_STRINGS - 1)];
+		__u32 i = o->dst;
+		if (i >= MAX_STRINGS)
+			break;
+		struct str *d = &r->strs[i];
 		d->len = -1;
 		if (!ok(r, o->a) || !ok(r, o->b))
 			break;
 		__u64 n = r->slots[o->b];
-		if (n > MAX_BYTES)
-			break;
+		if (n > MAX_BYTES) {
+			if (o->size != 1) // size 1 は、超えたら MAX_BYTES で切る（値を記録するとき）
+				break;
+			n = MAX_BYTES;
+		}
 		asm volatile("if %[n] <= 512 goto +1; %[n] = 0" : [n] "+r"(n));
 		if (bpf_probe_read_user(d->data, n, (void *)r->slots[o->a]) == 0)
 			d->len = n;

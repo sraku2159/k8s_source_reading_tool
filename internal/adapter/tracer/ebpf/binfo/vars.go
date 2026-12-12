@@ -160,7 +160,7 @@ func (b *Binary) variable(e *dwarf.Entry, f *Func, pc uint64, line int) (Var, bo
 			return Var{}, false, nil
 		}
 	}
-	t, err := b.dw.Type(off)
+	t, err := b.typeOf(off)
 	if err != nil {
 		return Var{}, false, fmt.Errorf("type of %s in %s: %w", name, f.Name, err)
 	}
