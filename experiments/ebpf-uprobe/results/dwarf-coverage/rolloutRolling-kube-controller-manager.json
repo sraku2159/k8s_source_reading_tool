@@ -1,0 +1,71 @@
+{
+ "low": "0x28dd060",
+ "high": "0x28dd6a5",
+ "entry_regs": {
+  "dc": "DW_OP_reg0 RAX",
+  "ctx": "DW_OP_reg3 RBX, DW_OP_piece 0x8, DW_OP_reg2 RCX, DW_OP_piece 0x8",
+  "d": "DW_OP_reg5 RDI",
+  "rsList": "DW_OP_reg4 RSI, DW_OP_piece 0x8, DW_OP_reg8 R8, DW_OP_piece 0x8, DW_OP_reg9 R9, DW_OP_piece 0x8",
+  "~r0": "DW_OP_fbreg -256"
+ },
+ "coverage": {
+  "entry": {
+   "pc": "0x28dd060",
+   "described": 11,
+   "total": 11
+  },
+  "mid": {
+   "pc": "0x28dd382",
+   "described": 11,
+   "total": 11
+  },
+  "ret0": {
+   "pc": "0x28dd22b",
+   "described": 11,
+   "total": 11
+  },
+  "ret1": {
+   "pc": "0x28dd360",
+   "described": 11,
+   "total": 11
+  },
+  "ret2": {
+   "pc": "0x28dd3d1",
+   "described": 11,
+   "total": 11
+  },
+  "ret3": {
+   "pc": "0x28dd4e4",
+   "described": 11,
+   "total": 11
+  },
+  "ret4": {
+   "pc": "0x28dd555",
+   "described": 11,
+   "total": 11
+  },
+  "ret5": {
+   "pc": "0x28dd5e6",
+   "described": 11,
+   "total": 11
+  },
+  "ret6": {
+   "pc": "0x28dd652",
+   "described": 11,
+   "total": 11
+  }
+ },
+ "return_values_at_ret": {
+  "~r0": [
+   "DW_OP_fbreg -256",
+   "DW_OP_fbreg -256",
+   "DW_OP_fbreg -256",
+   "DW_OP_fbreg -256",
+   "DW_OP_fbreg -256",
+   "DW_OP_fbreg -256",
+   "DW_OP_fbreg -256"
+  ]
+ },
+ "vars": 12,
+ "inlined_vars": 0
+}

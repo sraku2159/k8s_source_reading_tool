@@ -18,6 +18,7 @@ package delve_test
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -177,16 +178,58 @@ func probe() domain.Probe {
 	}
 }
 
+// targetFile は testdata/target/main.go のリポジトリからの相対パス。
+const targetFile = "internal/adapter/delve/testdata/target/main.go"
+
+// lineMarker は、testdata/target/main.go の handle の中で、行の観測を置く行に付けた印。
+const lineMarker = "// probe:line"
+
+// markedLine は、testdata/target/main.go で marker を含む最初の行の番号を返す。
+func markedLine(t *testing.T, marker string) int {
+	t.Helper()
+	data, err := os.ReadFile("testdata/target/main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, l := range strings.Split(string(data), "\n") {
+		if strings.Contains(l, marker) {
+			return i + 1
+		}
+	}
+	t.Fatalf("testdata/target/main.go has no line with %q", marker)
+	return 0
+}
+
+// lineProbe は、handle の中の1回だけ通る行（lineMarker の行）を観測する。
+func lineProbe(t *testing.T) domain.Probe {
+	return domain.Probe{
+		ID: "handle-line", Component: "target", Function: probeFunction, Detail: domain.DetailStep,
+		File: targetFile, Line: markedLine(t, lineMarker),
+		Extract: []domain.Extraction{{Name: "doubled", Expr: "doubled"}},
+	}
+}
+
+// returnProbe は handle の戻りを観測し、名前のある戻り値 total を読む。
+func returnProbe() domain.Probe {
+	return domain.Probe{
+		ID: "handle-return", Component: "target", Function: probeFunction, Detail: domain.DetailStep, Return: true,
+		Extract: []domain.Extraction{{Name: "total", Expr: "total"}},
+	}
+}
+
 func TestContract(t *testing.T) {
 	contract.RunTracer(t, func(t *testing.T) contract.TracerFixture {
 		tg := startTarget(t)
 		const buffer = 4
+		line, ret := lineProbe(t), returnProbe()
 		return contract.TracerFixture{
-			Tracer:  newTracerBuffer(t, t.TempDir(), &launches{}, buffer),
-			Target:  tg.process,
-			Probe:   probe(),
-			Trigger: func(t *testing.T) { tg.send(t, "web") },
-			Missing: domain.Process{Component: "target", PID: math.MaxInt32},
+			Tracer:      newTracerBuffer(t, t.TempDir(), &launches{}, buffer),
+			Target:      tg.process,
+			Probe:       probe(),
+			LineProbe:   &line,
+			ReturnProbe: &ret,
+			Trigger:     func(t *testing.T) { tg.send(t, "web") },
+			Missing:     domain.Process{Component: "target", PID: math.MaxInt32},
 			Overflow: func(t *testing.T) int {
 				const n = buffer + 6
 				for range n {
@@ -262,6 +305,102 @@ func TestDelveSession(t *testing.T) {
 	}
 	if rest, _ := filepath.Glob(filepath.Join(parent, "*")); len(rest) != 0 {
 		t.Errorf("socket directory is left after Detach: %v", rest)
+	}
+}
+
+// 行と戻りの観測の中身（行で見えるローカル変数、名前のある戻り値）と、置けない位置を誤りにすること。
+// 誤りのあとも、観測する箇所を置き直せば観測を続けられる。
+func TestDelveLineAndReturn(t *testing.T) {
+	tg := startTarget(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	s, err := newTracer(t, t.TempDir(), &launches{}).Attach(ctx, tg.process)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Detach(ctx) }()
+
+	line, ret := lineProbe(t), returnProbe()
+	if err := s.SetProbes(ctx, []domain.Probe{line, ret}); err != nil {
+		t.Fatal(err)
+	}
+	if got := tg.send(t, "web-1"); got != "handled web-1 6" {
+		t.Errorf("target answered %q while traced", got)
+	}
+	le := receiveEvent(t, s.Events())
+	if le.Probe != line.ID || le.Extracted["doubled"] != "6" || le.Stack[0].Line != line.Line {
+		t.Errorf("line event = %s at line %d with %v, want %s at line %d with doubled 6", le.Probe, le.Stack[0].Line, le.Extracted, line.ID, line.Line)
+	}
+	re := receiveEvent(t, s.Events())
+	if re.Probe != ret.ID || re.Extracted["total"] != "6" || re.Stack[0].Function != probeFunction {
+		t.Errorf("return event = %s in %s with %v, want %s in %s with total 6", re.Probe, re.Stack[0].Function, re.Extracted, ret.ID, probeFunction)
+	}
+	if v := findValue(re.Values[0].Args, "total"); v == nil || v.Text != "6" {
+		t.Errorf("return event must carry the named result total = 6 in the arguments, got %+v", re.Values[0].Args)
+	}
+
+	// リポジトリのルートの外のパスに置いたとき（ほかのモジュールのファイル）を、末尾で決まるパスで代わりに確かめる。
+	suffix := line
+	suffix.File = "testdata/target/main.go"
+	if err := s.SetProbes(ctx, []domain.Probe{suffix}); err != nil {
+		t.Fatalf("SetProbes with a path that only its suffix matches: %v", err)
+	}
+	tg.send(t, "web-2")
+	if e := receiveEvent(t, s.Events()); e.Stack[0].File != suffix.File || e.Stack[0].Line != suffix.Line {
+		t.Errorf("line event by suffix at %s:%d, want %s:%d", e.Stack[0].File, e.Stack[0].Line, suffix.File, suffix.Line)
+	}
+
+	invalid := map[string]func(p *domain.Probe){
+		"file not in the binary": func(p *domain.Probe) { p.File = "nope/main.go" },
+		"line without a statement": func(p *domain.Probe) {
+			p.Line = markedLine(t, "// handle は名前のある戻り値")
+		},
+		"line in another function": func(p *domain.Probe) { p.Line = markedLine(t, "fmt.Println") },
+		"return of a missing function": func(p *domain.Probe) {
+			p.File, p.Line, p.Return, p.Function = "", 0, true, "main.nope"
+		},
+		"entry of a missing function": func(p *domain.Probe) { p.File, p.Line, p.Function = "", 0, "main.nope" },
+	}
+	for name, mutate := range invalid {
+		p := line
+		mutate(&p)
+		if err := s.SetProbes(ctx, []domain.Probe{p}); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("SetProbes with %s = %v, want ErrInvalidArgument", name, err)
+		}
+	}
+	if err := s.SetProbes(ctx, []domain.Probe{line}); err != nil {
+		t.Fatal(err)
+	}
+	tg.send(t, "web-3")
+	if e := receiveEvent(t, s.Events()); e.Probe != line.ID {
+		t.Errorf("event after the errors is for %q, want %q", e.Probe, line.ID)
+	}
+	expectNoEvent(t, s.Events())
+}
+
+func receiveEvent(t *testing.T, events <-chan domain.Event) domain.Event {
+	t.Helper()
+	select {
+	case e, ok := <-events:
+		if !ok {
+			t.Fatal("Events was closed")
+		}
+		if len(e.Stack) == 0 || len(e.Values) == 0 {
+			t.Fatalf("event %q has no stack or values: %+v", e.Probe, e)
+		}
+		return e
+	case <-time.After(contract.WaitTimeout):
+		t.Fatal("no event")
+		return domain.Event{}
+	}
+}
+
+func expectNoEvent(t *testing.T, events <-chan domain.Event) {
+	t.Helper()
+	select {
+	case e := <-events:
+		t.Errorf("unexpected event %+v", e)
+	case <-time.After(200 * time.Millisecond):
 	}
 }
 

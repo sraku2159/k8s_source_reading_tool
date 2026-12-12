@@ -1,0 +1,5 @@
+{"cond":"none","trace_s":" 0.22 0.22 0.23 0.23 0.22","kcm_cpu_ticks_25s":40}
+{"cond":"deployment-pkg","trace_s":" 0.23 0.22 0.22 0.22 0.23","kcm_cpu_ticks_25s":43}
+{"cond":"client-go-cache","trace_s":" 0.22 0.23 0.22 0.22 0.22","kcm_cpu_ticks_25s":117}
+{"cond":"apimachinery-runtime","trace_s":" 0.22 0.23 0.22 0.23 0.22","kcm_cpu_ticks_25s":108}
+{"cond":"controller-all","trace_s":" 0.23 0.23 0.22 0.23 0.22","kcm_cpu_ticks_25s":0}

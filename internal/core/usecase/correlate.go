@@ -12,9 +12,8 @@ import (
 // ステップを計算する。ids[i] は events[i] のステップの ID。
 //
 //   - 捨てたイベントの知らせ（domain.Event.Lost）はルールに渡さず、関連付けられなかったステップにする。
-//   - 関連付けは、ルールごとに同じキーを持つイベントの組だけを Link で判定する（Link の根拠は両方のキーに含まれる）。
-//   - Ordered のルールでは、from と to が同じコンポーネントの関連付けを、from と to の観測する箇所の組ごとに、
-//     from より後で最も近い to の1件に絞る（port.CorrelationRule.Ordered）。
+//   - 関連付けの候補は、ルールごとに同じキーを持つイベントの組だけを Link で判定して作る（Link の根拠は両方のキーに
+//     含まれる）。候補をルールの Select に渡し、返ったもののうち候補にあるものだけを関連付けにする。
 //   - まとまりは、ルールごとに Merges で求める。
 //   - 関連付けにもまとまりにも入らないステップを、関連付けられなかったステップにする。
 func correlate(rules []port.CorrelationRule, events []domain.Event, ids []domain.StepID) domain.TraceResult {
@@ -32,9 +31,10 @@ func correlate(rules []port.CorrelationRule, events []domain.Event, ids []domain
 	var result domain.TraceResult
 	correlated := make([]bool, len(events))
 	for _, rule := range rules {
-		for _, l := range linksOf(rule, events, observed) {
-			result.Links = append(result.Links, domain.Link{From: ids[l.from], To: ids[l.to], Rule: rule.Name(), Basis: l.basis})
-			correlated[l.from], correlated[l.to] = true, true
+		for _, l := range linksOf(rule, observedEvents) {
+			from, to := observed[l.From], observed[l.To]
+			result.Links = append(result.Links, domain.Link{From: ids[from], To: ids[to], Rule: rule.Name(), Basis: l.Basis})
+			correlated[from], correlated[to] = true, true
 		}
 		for _, g := range rule.Merges(observedEvents) {
 			var steps []domain.StepID
@@ -63,19 +63,39 @@ func correlate(rules []port.CorrelationRule, events []domain.Event, ids []domain
 	return result
 }
 
-type link struct {
-	from, to int
-	basis    []domain.CorrelationKey
+// linksOf は、1つのルールでの関連付けを、From、To の順に返す。添字は events のもの。
+func linksOf(rule port.CorrelationRule, events []domain.Event) []domain.EventLink {
+	candidates := candidatesOf(rule, events)
+	type pair struct{ from, to int }
+	byPair := make(map[pair]domain.EventLink, len(candidates))
+	for _, c := range candidates {
+		byPair[pair{c.From, c.To}] = c
+	}
+	// Select が候補にない組や、根拠を変えた組を返しても、候補のとおりに使う。
+	seen := map[pair]bool{}
+	var out []domain.EventLink
+	for _, l := range rule.Select(events, slices.Clone(candidates)) {
+		p := pair{l.From, l.To}
+		c, ok := byPair[p]
+		if !ok || seen[p] {
+			continue
+		}
+		seen[p] = true
+		out = append(out, c)
+	}
+	slices.SortFunc(out, func(x, y domain.EventLink) int {
+		return cmp.Or(cmp.Compare(x.From, y.From), cmp.Compare(x.To, y.To))
+	})
+	return out
 }
 
-// linksOf は、1つのルールでの関連付けを、from、to の添字の順に返す。同じキーを持つイベントの組をすべて判定するので、
-// 1つのキーを k 件のイベントが持つと Link を k×(k-1) 回呼ぶ。
-func linksOf(rule port.CorrelationRule, events []domain.Event, observed []int) []link {
-	// 同じキーを持つイベントの組だけが候補になる。
+// candidatesOf は、同じキーを持つイベントの組を Link で判定し、結べた組を From、To の順に返す。1つのキーを k 件の
+// イベントが持つと Link を k×(k-1) 回呼ぶ。
+func candidatesOf(rule port.CorrelationRule, events []domain.Event) []domain.EventLink {
 	byKey := map[domain.CorrelationKey][]int{}
 	var keyOrder []domain.CorrelationKey
-	for _, i := range observed {
-		for _, k := range rule.Keys(events[i]) {
+	for i, e := range events {
+		for _, k := range rule.Keys(e) {
 			if _, ok := byKey[k]; !ok {
 				keyOrder = append(keyOrder, k)
 			}
@@ -86,7 +106,7 @@ func linksOf(rule port.CorrelationRule, events []domain.Event, observed []int) [
 	}
 	type pair struct{ from, to int }
 	tried := map[pair]bool{}
-	var out []link
+	var out []domain.EventLink
 	for _, k := range keyOrder {
 		members := byKey[k]
 		for _, a := range members {
@@ -97,60 +117,13 @@ func linksOf(rule port.CorrelationRule, events []domain.Event, observed []int) [
 				}
 				tried[p] = true
 				if basis, ok := rule.Link(events[a], events[b]); ok && len(basis) > 0 {
-					out = append(out, link{from: a, to: b, basis: basis})
+					out = append(out, domain.EventLink{From: a, To: b, Basis: basis})
 				}
 			}
 		}
 	}
-	if rule.Ordered() {
-		out = nearest(out, events)
-	}
-	slices.SortFunc(out, func(x, y link) int {
-		return cmp.Or(cmp.Compare(x.from, y.from), cmp.Compare(x.to, y.to))
+	slices.SortFunc(out, func(x, y domain.EventLink) int {
+		return cmp.Or(cmp.Compare(x.From, y.From), cmp.Compare(x.To, y.To))
 	})
 	return out
-}
-
-// nearest は、同じコンポーネントの中の関連付けを、from と to の観測する箇所の組ごとに、from より後で最も近い to の
-// 1件に絞る。時刻が同じなら、記録した順で from の後にあるもの、その中で近いものを採る。コンポーネントをまたぐ
-// 関連付けは、すべて残す。
-func nearest(links []link, events []domain.Event) []link {
-	type group struct {
-		from    int
-		toProbe domain.ProbeID
-	}
-	best := map[group]int{} // links の添字
-	var out []link
-	closer := func(from, x, y int) bool { // x が y より from に近いか
-		tx, ty := events[x].Time, events[y].Time
-		if !tx.Equal(ty) {
-			return tx.Before(ty)
-		}
-		ax, ay := x > from, y > from
-		if ax != ay {
-			return ax
-		}
-		return absInt(x-from) < absInt(y-from)
-	}
-	for i, l := range links {
-		if events[l.from].Component != events[l.to].Component {
-			out = append(out, l)
-			continue
-		}
-		g := group{l.from, events[l.to].Probe}
-		if j, ok := best[g]; !ok || closer(l.from, l.to, links[j].to) {
-			best[g] = i
-		}
-	}
-	for _, i := range best {
-		out = append(out, links[i])
-	}
-	return out
-}
-
-func absInt(x int) int {
-	if x < 0 {
-		return -x
-	}
-	return x
 }

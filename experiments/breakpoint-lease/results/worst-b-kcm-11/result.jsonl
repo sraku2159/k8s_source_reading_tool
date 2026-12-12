@@ -1,0 +1,1 @@
+{"scenario": "worst", "hold": 11.0, "renew_phase": "in-request", "node_ready": "True", "taints": [], "alive": true, "exit": null, "exit_after_resume_s": null, "trace_after_s": 0.23, "role": "kcm", "cond": "worst-b"}
