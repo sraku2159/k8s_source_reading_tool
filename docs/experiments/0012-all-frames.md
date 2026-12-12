@@ -154,7 +154,7 @@ bench の `cost`（`root` の1回の呼び出しで `leaf` に1回当たる）�
 ## 確かめていないこと
 
 - 最適化した通常ビルドで読めた値が正しいか（数を数えただけ）。
-- Mac（OrbStack、Apple Silicon）。arm64 ではフレームのたどり方が違う。
+- Mac（OrbStack、Apple Silicon）。arm64 では、入口での戻り先の置き場所（LR のレジスタ）とレジスタの番号が違う。引数のレジスタとフレームのたどり方を確かめる手順は [mac-check](../../experiments/mac-check/README.md) の手順 5。
 - etcd と kube-apiserver。
 - Delve で、スタックが移ったあとのポインタの引数が同じ古い値に見えるか。
 - 64KB を超えるスタック。今回の kube-controller-manager では最大 11696 バイトだった。

@@ -3,7 +3,7 @@
 // 段階: 環境（BTF、tracefs、uprobe の PMU、権限）→ map を作る → プログラムを読み込む → 記号を引く → 付ける → 当たった回数。
 // 当たったときの bpf_get_current_pid_tgid（カーネルの最上位の PID の名前空間の値）も出し、箱の中の PID と比べる。
 //
-// 使い方: probecheck -bin <対象のバイナリ> -sym <記号> [-pid N] [-dur 3s]
+// 使い方: probecheck -bin <対象のバイナリ> -sym <記号> [-pid N] [-dur 3s] [-regs]
 package main
 
 import (
@@ -31,6 +31,7 @@ type result struct {
 	KernelTGID      uint64            `json:"kernel_tgid,omitempty"`
 	TargetPIDInBox  int               `json:"target_pid_in_box,omitempty"`
 	PIDNamespaceGap bool              `json:"pid_differs_from_box,omitempty"`
+	Regs            *regsOut          `json:"regs,omitempty"`
 }
 
 func readFirst(path string) string {
@@ -83,6 +84,8 @@ func main() {
 	pid := flag.Int("pid", 0, "このプロセスだけに付ける（0 ならすべて）")
 	dur := flag.Duration("dur", 3*time.Second, "数える時間")
 	tracefs := flag.String("tracefs", "", "空でなければ、perf の uprobe の PMU を使わず、この tracefs の uprobe_events で付ける")
+	regs := flag.Bool("regs", false, "最初の引数、その指す先の item.Gen（-genoff）、フレームポインタでたどった戻り先も記録する（#122）")
+	genOff := flag.Int("genoff", 16, "-regs で、最初の引数の指す先から読む8バイトの位置（spin の item.Gen は 16）")
 	flag.Parse()
 
 	r := result{Arch: runtime.GOARCH, Env: env(), TargetPIDInBox: *pid}
@@ -104,6 +107,7 @@ func main() {
 	defer m.Close()
 
 	insns := asm.Instructions{
+		asm.Mov.Reg(asm.R9, asm.R1), // r9 = ctx（-regs で使う）
 		asm.FnGetCurrentPidTgid.Call(),
 		asm.Mov.Reg(asm.R6, asm.R0), // r6 = pid_tgid
 		// 0 番を引いて 1 足す
@@ -125,9 +129,21 @@ func main() {
 		asm.Add.Imm(asm.R3, -16),
 		asm.Mov.Imm(asm.R4, 0),
 		asm.FnMapUpdateElem.Call(),
-		asm.Mov.Imm(asm.R0, 0).WithSymbol("out"),
-		asm.Return(),
 	}
+	var rm *ebpf.Map
+	if *regs {
+		o, err := regsOffsets()
+		if err != nil {
+			fail("regs", err)
+		}
+		rm, err = ebpf.NewMap(&ebpf.MapSpec{Type: ebpf.Array, KeySize: 4, ValueSize: 8 * regsWords, MaxEntries: 1})
+		if err != nil {
+			fail("map_create", err)
+		}
+		defer rm.Close()
+		insns = append(insns, regsInsns(rm, o, int32(*genOff))...)
+	}
+	insns = append(insns, asm.Mov.Imm(asm.R0, 0).WithSymbol("out"), asm.Return())
 	prog, err := ebpf.NewProgram(&ebpf.ProgramSpec{Type: ebpf.Kprobe, License: "GPL", Instructions: insns})
 	if err != nil {
 		fail("prog_load", err)
@@ -164,6 +180,13 @@ func main() {
 	r.KernelTGID = pt >> 32
 	if *pid != 0 && hits > 0 {
 		r.PIDNamespaceGap = int(r.KernelTGID) != *pid
+	}
+	if rm != nil && hits > 0 {
+		rg, err := readRegs(rm, *bin)
+		if err != nil {
+			r.Step, r.Err = "regs_read", err.Error()
+		}
+		r.Regs = rg
 	}
 	out(r)
 }
