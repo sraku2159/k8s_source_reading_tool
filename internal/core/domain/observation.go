@@ -90,6 +90,10 @@ type Event struct {
 	Values []FrameValues
 	// Extracted は Probe.Extract で取り出した値（名前から値）。
 	Extracted map[string]string
+	// Lost が 0 より大きいとき、このイベントは観測の代わりに、この位置で捨てたイベントの数を表す。
+	// 読み手が遅れて、追跡の方式が溜めきれなかったときに出す。Component と Time だけを持ち、ほかは空にする。
+	// 受け取った側は、ここに抜けがあることをトレースに残す（関連付けられなかった処理として扱う）。
+	Lost int
 }
 
 // BreakpointID はブレークポイントの ID。
