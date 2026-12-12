@@ -30,7 +30,7 @@ func TestDetachKeepsEarlierLost(t *testing.T) {
 	for range buffer {
 		<-s.Events()
 	}
-	run(5) // 先頭に Lost: 3 が入り、3 件溜まり、2 件捨てる
+	run(buffer + 1) // 先頭に Lost: 3 が入り、残りで満杯になり、2 件捨てる
 	if err := s.Detach(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestDetachKeepsEarlierLost(t *testing.T) {
 			observed++
 		}
 	}
-	if want := buffer + 8; observed+lost != want {
+	if want := 2*buffer + 4; observed+lost != want {
 		t.Errorf("observed %d + lost %d = %d, want %d", observed, lost, observed+lost, want)
 	}
 }
