@@ -1,0 +1,2 @@
+{"trial": 0, "hold": 60.0, "stop_after_send": 0.12, "held_s": 60.0, "renew_phase": "sleeping", "trace_done_s": 0.22, "alive": true, "exit": null, "exit_after_resume_s": null, "node_ready": "True", "taints": [], "role": "kcm", "cond": "trials-c-nodefix"}
+{"trial": 1, "hold": 300.0, "stop_after_send": 0.01, "held_s": 300.0, "renew_phase": "sleeping", "trace_done_s": 3.77, "alive": true, "exit": null, "exit_after_resume_s": null, "node_ready": "True", "taints": [], "role": "kcm", "cond": "trials-c-nodefix"}

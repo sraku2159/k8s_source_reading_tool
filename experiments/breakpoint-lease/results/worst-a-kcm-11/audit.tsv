@@ -1,0 +1,5 @@
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	get	system:apiserver	2026-12-12T08:17:47.753436Z	2026-12-12T08:17:47.755390Z	404
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	create	system:apiserver	2026-12-12T08:17:47.756890Z	2026-12-12T08:17:47.859950Z	201
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	update	system:apiserver	2026-12-12T08:17:58.202765Z	2026-12-12T08:17:58.206241Z	200
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	update	system:apiserver	2026-12-12T08:18:08.466918Z	2026-12-12T08:18:08.471050Z	200
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	update	system:apiserver	2026-12-12T08:18:18.789494Z	2026-12-12T08:18:18.792622Z	200

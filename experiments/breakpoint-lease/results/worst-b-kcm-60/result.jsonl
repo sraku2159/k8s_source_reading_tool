@@ -1,0 +1,1 @@
+{"scenario": "worst", "hold": 60.0, "renew_phase": "in-request", "node_ready": "Unknown", "taints": ["node.kubernetes.io/unreachable:NoSchedule"], "alive": true, "exit": null, "exit_after_resume_s": null, "trace_after_s": null, "role": "kcm", "cond": "worst-b"}

@@ -1,8 +1,8 @@
 # 0005 ブレークポイントで止めたときのリース
 
 - 関係する Issue: #6
-- 状態: 下調べ済み（実機での試行待ち）
-- 試した環境: 未実施。下調べは、Kubernetes v1.36.0 のソース（コミット `ecf6decece6a6de25a57aad9ba90b6ce580f6f78`）と、Delve の公式リポジトリのドキュメント（master）を読んで行った。
+- 状態: 実機で試した（2026-12-12）。相談して、案C を既定にし、案B を設定で選べるようにすることに決めた（2026-12-12、[実機で試したあとに選んだ案](#実機で試したあとに選んだ案)）。案A は外した
+- 試した環境: 実機の試行は、クラウドの作業環境の Linux コンテナ（Ubuntu 24.04）で、Kubernetes v1.36.0 と etcd v3.6.8 を `-N -l` でビルドし、Delve v1.27.2 で行った（[実機で試した結果](#実機で試した結果)）。下調べは、Kubernetes v1.36.0 のソース（コミット `ecf6decece6a6de25a57aad9ba90b6ce580f6f78`）と、Delve の公式リポジトリのドキュメント（master）を読んで行った。
 
 要件の「[ブレークポイントで止めたときに、リースが切れて落ちないか](../requirements.md#実装の前に確かめること)」を確かめる。対象の受入条件は「[データの追跡とソースコードリーディングの受入条件](../requirements.md#データの追跡とソースコードリーディングの受入条件)」の「ブラウザから syncDeployment にブレークポイントを設定して、Deployment を送信する」の行で、止めている時間にかかわらず、続きを実行するとトレースが最後まで表示されることを求めている。
 
@@ -116,8 +116,8 @@ etcd は動き続ける。推測: kube-apiserver から etcd への watch は、
   6. `pgrep -f kube-controller-manager` で生きているか、`kubectl get rs,pods -o wide` で Pod が Node に割り当てられたか、`kubectl get node -o jsonpath='{.items[*].spec.taints}'` で taint が付いていないかを確かめる。kube-apiserver のログで `Forcing .* watcher close due to unresponsiveness` を数える（kube-apiserver は `--v=1` 以上で起動しておく）。
   7. kube-apiserver を Delve の下で起動し、`halt` で300秒止めてから `continue` し、kube-controller-manager と kube-scheduler が生き残るか、そのあとに送った Deployment のトレースが最後まで出るかを確かめる。
 - 計測する値: 止めていられる時間（止めた長さごとに、プロセスが生き残ったか）、続きを実行してからトレースの最後のステップ（binding の POST の3回目）までの時間、止めなかったときと同じ形のトレースになったか、Node の状態と taint の変化、watch が閉じられた件数。
-- 結果: 未実施
-- 計測した値: 未実施
+- 結果: 更新の途中で止める失敗がなくなり、kube-apiserver を120秒止めても kube-controller-manager と kube-scheduler は生き残った。Node が Unknown になる問題は残る（[実機で試した結果](#実機で試した結果)）。
+- 計測した値: [実機で試した結果](#実機で試した結果)の表。
 
 ## 案B: リースの期間を延ばす
 
@@ -135,8 +135,8 @@ etcd は動き続ける。推測: kube-apiserver から etcd への watch は、
   4. 最悪の場合を狙って起こす: `break k8s.io/client-go/tools/leaderelection.(*LeaderElector).tryAcquireOrRenew` で更新の途中で止め、renew deadline より短い時間（60秒）と長い時間（3100秒）で止めてから `clearall` と `continue` を実行し、プロセスが生き残るかを確かめる。
   5. kube-controller-manager を SIGTERM で止めて起動し直し、controller が動き出すまでの時間を測る。Lease を `kubectl -n kube-system delete lease kube-controller-manager` で消してから起動し直した場合と比べる。
 - 計測する値: 止めていられる時間、更新の途中で止めたときに生き残る時間の上限、続きを実行してからトレースの最後のステップまでの時間、トレースの形、起動し直してから controller が動き出すまでの時間。
-- 結果: 未実施
-- 計測した値: 未実施
+- 結果: renew deadline より短ければ、更新の途中で止めても、kube-apiserver を120秒止めても生き残った。起動し直すと、Lease を消さないかぎり120秒以上待った（[実機で試した結果](#実機で試した結果)）。
+- 計測した値: [実機で試した結果](#実機で試した結果)の表。
 
 ## 案C: 止めるプロセスを1つに絞る
 
@@ -153,12 +153,101 @@ etcd は動き続ける。推測: kube-apiserver から etcd への watch は、
   4. kube-scheduler でも `break k8s.io/kubernetes/pkg/scheduler.(*Scheduler).ScheduleOne` などで同じことを行う。
   5. 比べるために、kube-apiserver を `halt` で止め、kube-controller-manager と kube-scheduler が終わるまでの時間を測る。
 - 計測する値: 止めた長さごとの、プロセスが生き残った回数、トレースが最後まで出た回数、kube-apiserver を止めてから kube-controller-manager と kube-scheduler が終わるまでの時間。
-- 結果: 未実施
-- 計測した値: 未実施
+- 結果: 処理の途中で止めた57回（最長900秒）では1回も終わらなかったが、更新の途中で11秒止めると確実に終わった。kube-apiserver を止めると約12〜17秒でほかが終わった（[実機で試した結果](#実機で試した結果)）。
+- 計測した値: [実機で試した結果](#実機で試した結果)の表。
 
 ## 案と別に要る対策
 
 どの案でも、kube-controller-manager を50秒より長く止めたときと、kube-apiserver を50秒より長く止めたときの、Node の状態の変化は残る（推測、[kube-controller-manager を止めたとき](#kube-controller-manager-を止めたとき)の表）。Node が `Unknown` になると NoSchedule の taint が付き、kube-scheduler が Pod を割り当てなくなって、トレースの形が変わる。KWOK が Node の状態を `Ready` に戻すかどうかは、[Node の模擬](../requirements.md#実装の前に確かめること)の実験で確かめる。戻らない場合は、`--node-monitor-grace-period` を止めていたい時間より長くすることを、案Aや案Bと合わせて試す。
+
+## 実機で試した結果
+
+2026-12-12 に、下の環境で [案A](#案a-leader-election-を無効にする)、[案B](#案b-リースの期間を延ばす)、[案C](#案c-止めるプロセスを1つに絞る) の手順を試した。手順、スクリプト、データは [experiments/breakpoint-lease/](../../experiments/breakpoint-lease/) にある。表の値は `python3 summarize.py` で `results/` から作り直せる。
+
+- 環境: クラウドの作業環境の Linux コンテナ（Ubuntu 24.04、カーネル 6.18、Intel Xeon 2.30GHz 4コア、メモリ 15GiB）。
+- 版: Kubernetes v1.36.0（`ecf6dece`）の kube-apiserver、kube-controller-manager、kube-scheduler と、etcd v3.6.8（`4e814e2`）。どれも `-gcflags='all=-N -l'` でビルドした。Delve v1.27.2。
+- Node: 0001 で選んだ、Node と Lease を自前で更新する案（[selfsim](../../experiments/node-sim/selfsim/)、Lease を10秒ごとに更新）で1台模擬した。
+
+### 手順から変えたこと
+
+- 止める長さと回数を縮めた。案C の手順の「15秒〜3600秒を10回ずつ」は10時間以上かかる。プロセスが終わるかどうかは、止めた時点でリースの更新の goroutine がどこにいたかで決まり、renew deadline（10秒）を超えれば長さによらない（[続きを実行したときのリースの更新](#続きを実行したときのリースの更新)）。そこで、10秒を少し超える12秒で回数を重ね、長い停止（60秒、300秒、900秒）は少ない回数にした。さらに、止めるたびに、リースの更新の goroutine のスタックを Delve で読み、更新の最中だったかを記録した。
+- Node は KWOK ではなく selfsim で模擬した（0001 の結論）。
+- kube-scheduler は `ScheduleOne` ではなく `(*Scheduler).schedulingCycle` で止めた。`ScheduleOne` は、待ちの列から Pod を取り出す前に入口を通るので、送った Deployment の Pod の処理の途中で止めるには `schedulingCycle` のほうが確か。
+- kube-apiserver は Delve ではなく SIGSTOP で止めた。0009 で、動いている kube-apiserver を Delve で止めるのに5分以上かかった。kube-controller-manager と kube-scheduler から見ると、すべてのスレッドが止まり、TCP の接続はカーネルが受け付けたまま、という点で Delve で止めたときと変わらない。
+- Delve の操作は `dlv connect` ではなく、JSON-RPC のクライアント（`dlvdrive.py`）で行った。kubectl の代わりに API を直接呼んだ。
+
+### 結果
+
+#### リースの更新の途中で止めた場合（最悪の場合）
+
+`tryAcquireOrRenew` に、リースを取ったあとの更新（`renew`）の中で当たったところで止め、続きを実行した。
+
+| 設定 | 止めたプロセス | 止めた秒数 | 結果 | 続きを実行したあと |
+| --- | --- | --- | --- | --- |
+| 既定（案C） | kube-controller-manager | 11 | 続きを実行した 0.01 秒後に終了コード1で終わった | - |
+| 既定（案C） | kube-scheduler | 11 | 続きを実行した 0.01 秒後に終了コード1で終わった | - |
+| 案B | kube-controller-manager | 11 | 生き残った | Deployment のトレースが 0.23 秒で最後まで出た |
+| 案B | kube-controller-manager | 60 | 生き残った | Node が Unknown になり、トレースは180秒待っても最後まで出なかった（[Node の状態の変化](#node-の状態の変化)） |
+| 案A | kube-controller-manager | - | 30秒待っても `tryAcquireOrRenew` に当たらなかった（更新そのものがない） | - |
+
+既定の設定では、下調べの見込みどおり、更新の途中で renew deadline より長く止めると、続きを実行した直後にプロセスが終わる。`results/worst-*/` に記録がある。
+
+#### 案C: 処理の途中で止めた場合（既定の設定）
+
+| 止めたプロセスと場所 | 止めた秒数 | 回数 | 生き残った | トレースが最後まで出た | 続きを実行してからトレースの最後まで（中央値） | 止めたあと Node が Unknown | 止めた時点のリースの更新 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| kube-controller-manager、syncDeployment | 12 | 40 | 40 | 40 | 0.22 秒 | 0 | 40回とも次の更新を待っていた |
+| 同上 | 60 | 3 | 3 | 2 | 0.22 秒 | 2 | 3回とも同じ |
+| 同上 | 300 | 1 | 1 | 1 | 0.22 秒 | 0 | 同じ |
+| 同上 | 900 | 1 | 1 | 1 | 1.66 秒 | 0 | 同じ |
+| kube-scheduler、schedulingCycle | 12 | 10 | 10 | 10 | 0.22 秒 | 0 | 10回とも同じ |
+| 同上 | 60 | 2 | 2 | 2 | 0.22 秒 | 0 | 2回とも同じ |
+
+- 57回のうち、プロセスが終わった回はない。止めた時点で、リースの更新の goroutine はいつも次の更新を待っていた（`renew_phase` が `sleeping`）。
+- 更新の途中に当たる割合: 監査ログで、kube-system の Lease の更新のリクエストは、kube-controller-manager が平均 3.47 ミリ秒（650件、99パーセンタイル 6.06 ミリ秒）、kube-scheduler が平均 3.37 ミリ秒（1675件、99パーセンタイル 5.69 ミリ秒）だった（`summarize.py` の出力）。2秒ごとの更新なので、サーバーの側の時間だけで 0.17% になる。クライアントの側の処理の時間が加わるので、実際の割合はこれより大きい。推測: 1%未満。57回で0回という結果は、95%の信頼区間の上限で約5%（3÷57）までしか言えない。
+- 900秒止めたときの 1.66 秒は、ほかより長い。推測: 止めているあいだに kube-apiserver が watch を閉じ（5〜10分）、続きを実行したあとに張り直したため。
+- 計測の都合で1回やり直した: kubelet がいないので、消した Deployment の割り当て済みの Pod が猶予つきの削除のまま残り、36回目で Node の上限（110個）に届いて Pod が割り当てられなかった。Pod をすぐに消すように直し、その回は数えずにやり直した。
+
+#### kube-apiserver を止めた場合
+
+kube-controller-manager と kube-scheduler は Delve なしで動かし、kube-apiserver を SIGSTOP で止めた。
+
+| 設定 | 止めた秒数 | kube-controller-manager | kube-scheduler | 続きを実行したあと |
+| --- | --- | --- | --- | --- |
+| 既定（案C） | 60 | 11.5 秒で終わった | 16.7 秒で終わった | - |
+| 案A | 120 | 生き残った | 生き残った | Node が Unknown になり、トレースは最後まで出なかった |
+| 案B | 120 | 生き残った | 生き残った | 同じ |
+
+既定の設定で終わるまでの時間は、下調べの見込み（約10〜12秒）とほぼ合った。kube-scheduler が遅いのは、止めた時点の更新の時刻の違いによる（推測）。
+
+#### 案B で kube-controller-manager を起動し直した場合
+
+kube-controller-manager を SIGTERM で終わらせてすぐ起動し直すと、新しいプロセスは120秒待っても Lease を取れず、controller が動き出さなかった。古い Lease の期限（3600秒）が切れるのを待つためで、下調べの見込みどおりである。Lease を消してから起動し直すと、1秒で取った。案B では、起動し直す前に道具が Lease を消す処理が要る。
+
+### Node の状態の変化
+
+下調べで推測としていた Node の状態の変化は、実機で起きた。
+
+- kube-controller-manager を60秒止めると、記録した4回中3回（syncDeployment で3回中2回、`tryAcquireOrRenew` で1回）、続きを実行した直後に node lifecycle controller が Node を Unknown にし、`node.kubernetes.io/unreachable` の NoSchedule の taint を付けた。300秒と900秒の各1回では起きなかった。記録のほかに、`tryAcquireOrRenew` で60秒止めた2回（どちらも Unknown になった）と、kube-controller-manager を SIGSTOP で60秒止めた1回（Ready のままだった）がある（results/ に記録なし）。起きるかどうかは止めた長さではなく、続きを実行した直後に informer が Node の Lease の更新を反映するのと、`monitorNodeHealth` が動くのと、どちらが先かで決まる（推測）。
+- kube-apiserver を120秒止めたときは、案A でも案B でも Node が Unknown になった。
+- selfsim は Lease しか更新しないので、Node は Ready に戻らず、taint も残る。続けて送った Deployment の Pod は割り当てられない（`Unschedulable`）。kubelet は Node の状態を10秒ごとに計算し、API の値と違えば status を書き換えるので、本物の Node なら Ready に戻る。
+
+対策として、Node の Ready が True でなくなったら、kubelet と同じく Node の status で Ready=True を書き戻す処理（`node-status.sh`、5秒ごとに確かめる）を足して試した。
+
+| 止めたもの | 止めた秒数 | Node | 続きを実行してからトレースの最後まで |
+| --- | --- | --- | --- |
+| kube-controller-manager、syncDeployment（既定の設定） | 60 | Ready のまま（Unknown にならなかった） | 0.22 秒 |
+| 同上 | 300 | 続きを実行した直後に Unknown になり、書き戻して Ready に戻った | 3.77 秒 |
+| kube-apiserver（案A） | 120 | 同じく Unknown になり、書き戻して Ready に戻った | 0.23 秒（Ready に戻ってから送った） |
+
+Ready に戻ると、node lifecycle controller が taint を外し、Pod が割り当てられた。この対策は、コントロールプレーンの設定を変えない。Node の模擬の実装（0001 の自前で更新する案）に、Lease の更新に加えて、Ready を書き戻す処理を足す（`node-status.sh` は確かめのための簡単なもので、実装では kubelet と同じく Node の状態を計算して、違えば status を書き換える）。
+
+### 実機で試したあとの見立て
+
+- 案C だけ（既定の設定）: 処理の途中で止めた57回（最長900秒）では、プロセスは1回も終わらなかった。ただし、リースの更新の途中で renew deadline（10秒）より長く止めると、kube-controller-manager も kube-scheduler も確実に終わる（2回中2回）。その割合は推測で1%未満だが、なくならない。kube-apiserver を止めると、約12〜17秒でほかが終わるので、kube-apiserver はブレークポイントの対象にできない。受入条件の「止めている時間にかかわらず、続きを実行するとトレースが最後まで表示される」は、まれに満たさない。
+- 案A: リースの更新そのものがなくなり、更新の途中で止める失敗も、kube-apiserver を止めたときの終了（120秒で確かめた）もなくなった。起動し直しの待ちもない。要件の「最初はデフォルトの設定で起動します」から外れる。
+- 案B: renew deadline（3000秒）より短ければ、更新の途中で止めても、kube-apiserver を止めても生き残った。ただし、起動し直すと Lease を消さないかぎり待つ（120秒以上、最大3600秒）。止めていられる時間にも上限がある。要件の「最初はデフォルトの設定で起動します」から外れる。
+- Node の状態の変化: どの案でも、50秒より長く止めると Node が Unknown になって戻らない回がある。案A、B、C の違いではなく、Node の模擬の側の問題で、Ready を書き戻す処理で解ける。この処理は既定の設定を変えない。
 
 ## 選んだ案と理由
 
@@ -169,3 +258,20 @@ etcd は動き続ける。推測: kube-apiserver から etcd への watch は、
 - 案Cに組み合わせる案としては、案Aを第一の候補と見ている。プロセスが終わる道そのものがなくなり、ビルドし直しと再起動の手順にも影響しない。案Bは leader election の処理を既定どおり追えるが、kube-controller-manager を起動し直すたびに Lease を消す処理が要り、止めていられる時間にも上限が残る。
 - 案Aも案Bも、要件の「最初はデフォルトの設定で起動します」から外れる。実機で案Cだけの失敗の割合を測り、案Aを選ぶなら、leader election を無効にすることを要件に書く変更を PR で提案し、相談してから進める。
 - 50秒より長く止めたときの Node の状態の変化は、どの案でも残るので、[案と別に要る対策](#案と別に要る対策)として実機で確かめる。
+
+### 実機で試したあとに選んだ案
+
+相談して、次のように決めた（2026-12-12）。
+
+- **案C を既定にする:** leader election を含めて、既定の設定のまま起動する。リースの更新の途中に当たって、プロセスがリーダーを失って終わったとき（推測で1%未満）は、エージェントが終わった理由（リーダーを失ったことを示すログと終了コード1）を見分けて、そのプロセスを起動し直し、トレースに「ここでリーダーを失って終わり、起動し直した」と印を残す。
+- **案B を設定で選べるようにする:** 長く止めたい人のために、リースの期間を延ばす設定（`--leader-elect-lease-duration` ほか）を、コンポーネントの設定値として選べるようにする。要件の「各コンポーネントの設定値を UI で変更」の範囲で、既定の設定は変えない。この設定で起動し直すときは、起動する前にエージェントが古い Lease を消す。
+- **案A は外す:** leader election を切らないと動かない、というのは要件として厳しい。複数台の構成ではリーダー選出が本来の意味を持ち、止めているあいだに別の1台がリーダーを引き継ぐのも本物の挙動として見せたい。そのため、leader election があることを前提にする。
+- **Node の模擬に Ready を書き戻す処理を足す:** どの案でも要る（[Node の状態の変化](#node-の状態の変化)）。
+
+この決め方で残ること:
+
+- 案C の既定では、kube-apiserver をブレークポイントの対象にすると、約12〜17秒でほかが終わる。この場合も、上と同じく見分けて起動し直す。起動し直したあとに、送った Deployment の処理が最後まで進むか、トレースがどう見えるかは確かめていない（推測: kube-controller-manager は起動し直すと informer で全体を読み直し、処理を続ける）。
+- 受入条件の「止めている時間にかかわらず、続きを実行するとトレースが最後まで表示される」は、まれに起動し直しの印が入る形になる。要件の文言は変えない。
+- 止めずに記録する eBPF の方式（#96）が入れば、この問題自体がなくなる。#96 は前倒しで小さな実験から始める。eBPF を本命にするなら要件の変更になる（要件では、フェーズ2で追跡の速度が足りない場合に切り替える）。
+
+実装に渡すこと: リーダーを失って終わったプロセスの見分けと起動し直しとトレースへの印、案B の設定と Lease の削除、Node の模擬の Ready の書き戻し。

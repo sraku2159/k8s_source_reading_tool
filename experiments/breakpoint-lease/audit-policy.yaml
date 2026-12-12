@@ -1,0 +1,16 @@
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: ["RequestReceived"]
+rules:
+  # リースの更新の時間（kube-system の Lease）と、Pod の binding の時刻だけを残す
+  - level: Metadata
+    resources:
+      - group: coordination.k8s.io
+        resources: ["leases"]
+    namespaces: ["kube-system"]
+    verbs: ["get", "update", "create"]
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["pods/binding"]
+  - level: None

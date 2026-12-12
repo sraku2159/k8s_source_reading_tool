@@ -1,0 +1,1 @@
+{"scenario": "worst", "hold": 11.0, "renew_phase": "in-request", "alive": false, "exit": 1, "exit_after_resume_s": 0.01, "role": "kcm", "cond": "worst-c"}

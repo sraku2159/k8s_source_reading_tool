@@ -1,0 +1,16 @@
+I1212 08:18:31.245655   25817 flags.go:64] FLAG: --leader-elect="true"
+I1212 08:18:31.245657   25817 flags.go:64] FLAG: --leader-elect-lease-duration="15s"
+I1212 08:18:31.245659   25817 flags.go:64] FLAG: --leader-elect-renew-deadline="10s"
+I1212 08:18:31.245661   25817 flags.go:64] FLAG: --leader-elect-resource-lock="leases"
+I1212 08:18:31.245663   25817 flags.go:64] FLAG: --leader-elect-resource-name="kube-scheduler"
+I1212 08:18:31.245666   25817 flags.go:64] FLAG: --leader-elect-resource-namespace="kube-system"
+I1212 08:18:31.245668   25817 flags.go:64] FLAG: --leader-elect-retry-period="2s"
+	leaderElection:
+	  leaderElect: true
+I1212 08:18:31.760562   25817 leaderelection.go:258] "Attempting to acquire leader lease..." lock="kube-system/kube-scheduler"
+I1212 08:18:31.765287   25817 leaderelection.go:272] "Successfully acquired lease" lock="kube-system/kube-scheduler"
+I1212 08:19:02.834080   25817 leaderelection.go:454] "Failed to update lease optimistically, falling back to slow path" lock="kube-system/kube-scheduler" err="Put \"https://127.0.0.1:6443/apis/coordination.k8s.io/v1/namespaces/kube-system/leases/kube-scheduler?timeout=5s\": context deadline exceeded"
+E1212 08:19:07.833912   25817 leaderelection.go:461] "Error retrieving lease lock" err="Get \"https://127.0.0.1:6443/apis/coordination.k8s.io/v1/namespaces/kube-system/leases/kube-scheduler?timeout=5s\": context deadline exceeded" lock="kube-system/kube-scheduler"
+I1212 08:19:07.833971   25817 leaderelection.go:304] "Failed to renew lease" lock="kube-system/kube-scheduler" err="context deadline exceeded"
+E1212 08:19:12.834571   25817 leaderelection.go:323] "error retrieving resource lock" err="Get \"https://127.0.0.1:6443/apis/coordination.k8s.io/v1/namespaces/kube-system/leases/kube-scheduler?timeout=5s\": context deadline exceeded" lock="kube-system/kube-scheduler"
+E1212 08:19:12.835071   25817 server.go:328] "Leaderelection lost"
