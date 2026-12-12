@@ -237,17 +237,43 @@ func (a *Agent) ResetData(ctx context.Context, name domain.ComponentName) error 
 
 // attachable は、取り付けてよいプロセスを、エージェントが起動したときの値で返す。呼び出し側が渡した BinaryPath は使わない。
 // 取り付けの相手（eBPF の uprobe を張るファイル、Delve に渡すファイル）を、通信の向こうから指せないようにするため。
-func (a *Agent) attachable(p domain.Process) (domain.Process, error) {
+// 起動したプロセスが自分で終わっていたら（状態が動いているものでなければ）忘れて断る。終わったプロセスの PID が
+// 別のプロセスに使い回されたとき、そのプロセスに取り付けないため。
+func (a *Agent) attachable(ctx context.Context, p domain.Process) (domain.Process, error) {
 	if err := a.check(p.Component); err != nil {
 		return domain.Process{}, err
 	}
+	started, ok := a.startedProcess(p)
+	if !ok {
+		return domain.Process{}, fmt.Errorf("agent: process %d of %s was not started by this agent: %w", p.PID, p.Component, domain.ErrNotFound)
+	}
+	state, err := a.cfg.Runtime.State(ctx, p.Component)
+	if err != nil {
+		return domain.Process{}, err
+	}
+	if state != domain.StateRunning && state != domain.StateInitializing {
+		a.mu.Lock()
+		if cur, ok := a.started[p.Component]; ok && cur.PID == started.PID {
+			delete(a.started, p.Component)
+		}
+		a.mu.Unlock()
+		return domain.Process{}, fmt.Errorf("agent: process %d of %s is %s: %w", p.PID, p.Component, state, domain.ErrNotFound)
+	}
+	// 状態を見ているあいだに起動し直していたら、新しいプロセスは呼び出し側の指したものではない。
+	if _, ok := a.startedProcess(p); !ok {
+		return domain.Process{}, fmt.Errorf("agent: process %d of %s was restarted: %w", p.PID, p.Component, domain.ErrNotFound)
+	}
+	return started, nil
+}
+
+func (a *Agent) startedProcess(p domain.Process) (domain.Process, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	started, ok := a.started[p.Component]
 	if !ok || started.PID != p.PID {
-		return domain.Process{}, fmt.Errorf("agent: process %d of %s was not started by this agent: %w", p.PID, p.Component, domain.ErrNotFound)
+		return domain.Process{}, false
 	}
-	return started, nil
+	return started, true
 }
 
 // AttachTrace は API を満たす。
@@ -255,7 +281,7 @@ func (a *Agent) AttachTrace(ctx context.Context, p domain.Process) (TraceID, err
 	if a.cfg.Tracer == nil {
 		return "", fmt.Errorf("agent: no tracer in this box: %w", domain.ErrNotReady)
 	}
-	p, err := a.attachable(p)
+	p, err := a.attachable(ctx, p)
 	if err != nil {
 		return "", err
 	}
@@ -315,7 +341,7 @@ func (a *Agent) AttachDebug(ctx context.Context, p domain.Process) (DebugID, err
 	if a.cfg.Debugger == nil {
 		return "", fmt.Errorf("agent: no debugger in this box: %w", domain.ErrNotReady)
 	}
-	p, err := a.attachable(p)
+	p, err := a.attachable(ctx, p)
 	if err != nil {
 		return "", err
 	}
