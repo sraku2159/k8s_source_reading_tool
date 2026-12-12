@@ -1,0 +1,14 @@
+# 0004 の測り方にならい、送信の始まり（Deployment の作成）と終わり（binding の作成）、
+# 途中の書き込み（ReplicaSet、Pod の作成）だけを Metadata で記録する。
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: ["RequestReceived"]
+rules:
+- level: Metadata
+  verbs: ["create"]
+  resources:
+  - group: "apps"
+    resources: ["deployments", "replicasets"]
+  - group: ""
+    resources: ["pods", "pods/binding"]
+- level: None

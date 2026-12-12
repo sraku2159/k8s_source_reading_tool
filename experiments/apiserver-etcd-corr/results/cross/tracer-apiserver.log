@@ -1,0 +1,7 @@
+2026/12/12 07:25:50 tracepoint asGrpcHeader id=1 /home/claude/exp48/src/k8s/vendor/google.golang.org/grpc/internal/transport/http2_client.go:615
+2026/12/12 07:25:50 tracepoint asPutRet0 id=2 /home/claude/exp48/src/k8s/vendor/go.etcd.io/etcd/client/v3/kubernetes/client.go:96
+2026/12/12 07:25:50 tracepoint asPutRet1 id=3 /home/claude/exp48/src/k8s/vendor/go.etcd.io/etcd/client/v3/kubernetes/client.go:102
+2026/12/12 07:25:50 tracepoint asPutRet2 id=4 /home/claude/exp48/src/k8s/vendor/go.etcd.io/etcd/client/v3/kubernetes/client.go:106
+2026/12/12 07:25:50 tracepoint asWatchRecv id=5 /home/claude/exp48/src/k8s/staging/src/k8s.io/apiserver/pkg/storage/etcd3/event.go:58
+2026/12/12 07:25:50 ready tracepoints=5 setup=1.55666605s
+2026/12/12 07:27:09 events=1332 stops=1235 elapsed=1m18.662657613s
