@@ -161,6 +161,8 @@ var (
 	// debuggers は、まだどのユースケースも使わない（ブレークポイントのユースケースの Issue で run に渡す）。
 	// 本物の実装（delve）は tracers の delve と同じパッケージにある。
 	debuggers = newRegistry[port.Debugger]("debugger")
+	// probeCatalogs は、まだどのユースケースも使わない（トレースを記録するユースケースの Issue で run に渡す）。
+	probeCatalogs = newRegistry[port.ProbeCatalog]("probecatalog")
 	// lineInfoSources は、まだどのユースケースも使わない（ソースコードの行の周辺情報を返すユースケースの Issue で
 	// run に渡す）。
 	lineInfoSources = newRegistry[port.LineInfoSource]("lineinfosource")
