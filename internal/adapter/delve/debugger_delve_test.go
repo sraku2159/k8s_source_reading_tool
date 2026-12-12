@@ -18,8 +18,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// handleBodyLine は testdata/target/main.go の handle の最初の文（total := r.Replicas * 2）の行。
-const handleBodyLine = 27
+// handleBodyLine は testdata/target/main.go の handle の最初の文（doubled := r.Replicas * 2）の行。
+const handleBodyLine = 29
 
 // write は name を1行送り、handle の結果を待たずに戻る。
 func (tg *target) write(t *testing.T, name string) {

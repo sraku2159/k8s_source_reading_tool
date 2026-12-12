@@ -9,8 +9,12 @@ package delve
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/rpc"
+	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,7 +61,7 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 		ops:     make(chan *op, 1),
 		stop:    make(chan struct{}),
 		done:    make(chan struct{}),
-		probes:  map[int]domain.Probe{},
+		probes:  map[int]placed{},
 	}
 	s.root = srv.sourceRoot()
 	go s.run()
@@ -95,8 +99,15 @@ type session struct {
 	runErr       error
 	targetExited bool
 
-	// probes は Delve のブレークポイントの ID から観測する箇所を引く。run の goroutine だけが触る。
-	probes map[int]domain.Probe
+	// probes は Delve のブレークポイントの ID から置いた観測する箇所を引く。run の goroutine だけが触る。
+	// 戻りの観測は戻りの番地ごとにブレークポイントを置くので、複数の ID が同じ観測する箇所を指す。
+	probes map[int]placed
+}
+
+// placed は、置いた観測する箇所。file は行の観測で置いたデバッグ情報のパス（resolveFile）。
+type placed struct {
+	probe domain.Probe
+	file  string
 }
 
 // SetProbes は port.TraceSession を満たす。ほかのコンポーネントの観測する箇所は無視する。
@@ -108,13 +119,9 @@ func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) error {
 	if s.detached {
 		return fmt.Errorf("delve: session is detached: %w", domain.ErrNotReady)
 	}
-	// 行と戻りの観測は #88 で対応する。それまでは関数の入口に置き違えないよう、誤りにする（port.TraceSession.SetProbes）。
 	for _, p := range probes {
 		if err := p.ValidatePoint(); err != nil {
 			return fmt.Errorf("delve: %w", err)
-		}
-		if p.Point() != domain.ProbeEntry {
-			return fmt.Errorf("delve: probe %q observes the %s of %s, which is not supported yet: %w", p.ID, p.Point(), p.Function, domain.ErrInvalidArgument)
 		}
 	}
 	o := &op{probes: slices.Clone(probes), done: make(chan struct{})}
@@ -206,8 +213,8 @@ func (s *session) run() {
 			if th.Breakpoint == nil || th.BreakpointInfo == nil {
 				continue
 			}
-			if probe, ok := s.probes[th.Breakpoint.ID]; ok {
-				s.emit(s.event(th, probe, now))
+			if pl, ok := s.probes[th.Breakpoint.ID]; ok {
+				s.emit(s.event(th, pl, now))
 			}
 		}
 	}
@@ -266,33 +273,147 @@ func (s *session) apply(probes []domain.Probe) error {
 		if p.Component != s.process.Component {
 			continue
 		}
-		exprs := make([]string, len(p.Extract))
-		for i, x := range p.Extract {
-			exprs[i] = x.Expr
-		}
-		cfg := loadConfig
-		bp, err := s.srv.client.CreateBreakpoint(&api.Breakpoint{
-			FunctionName: p.Function,
-			Cond:         p.Condition,
-			Tracepoint:   true,
-			Goroutine:    true,
-			Stacktrace:   stackDepth,
-			Variables:    exprs,
-			LoadArgs:     &cfg,
-			LoadLocals:   &cfg,
-		})
-		if err != nil {
+		if err := s.place(p); err != nil {
 			_ = s.apply(nil)
-			return fmt.Errorf("delve: set probe %q on %s: %w", p.ID, p.Function, err)
+			return err
 		}
-		s.probes[bp.ID] = p
 	}
 	return nil
 }
 
+// place は p の tracepoint を置く。入口は関数の名前で、行はファイルと行で置く。戻りは関数の戻りの番地ごとに
+// TraceReturn のブレークポイントを置く（dlv の trace コマンドと同じ置き方）。観測できない位置は
+// domain.ErrInvalidArgument を包んだ誤りにする（port.TraceSession.SetProbes）。
+func (s *session) place(p domain.Probe) error {
+	exprs := make([]string, len(p.Extract))
+	for i, x := range p.Extract {
+		exprs[i] = x.Expr
+	}
+	cfg := loadConfig
+	req := api.Breakpoint{
+		Cond:       p.Condition,
+		Tracepoint: true,
+		Goroutine:  true,
+		Stacktrace: stackDepth,
+		Variables:  exprs,
+		LoadArgs:   &cfg,
+		LoadLocals: &cfg,
+	}
+	switch p.Point() {
+	case domain.ProbeLine:
+		file, err := s.resolveFile(p)
+		if err != nil {
+			return err
+		}
+		req.File, req.Line = file, p.Line
+		bp, err := s.srv.client.CreateBreakpoint(&req)
+		if err != nil {
+			return fmt.Errorf("delve: set probe %q on %s:%d: %w", p.ID, p.File, p.Line, locationError(err))
+		}
+		s.probes[bp.ID] = placed{probe: p, file: file}
+		// Delve は文のない行を次の文の行に寄せることがある。違う行や違う関数に置いたら、観測する箇所を誤らないよう外す。
+		if bp.File != file || bp.Line != p.Line || !sameFunction(bp.FunctionName, p.Function) {
+			return fmt.Errorf("delve: probe %q on %s:%d resolved to %s at %s:%d, not in %s: %w",
+				p.ID, p.File, p.Line, bp.FunctionName, relativePath(s.root, bp.File), bp.Line, p.Function, domain.ErrInvalidArgument)
+		}
+	case domain.ProbeReturn:
+		addrs, err := s.srv.client.FunctionReturnLocations(p.Function)
+		if err != nil {
+			return fmt.Errorf("delve: find the returns of %s for probe %q: %w", p.Function, p.ID, locationError(err))
+		}
+		if len(addrs) == 0 {
+			return fmt.Errorf("delve: %s has no return for probe %q: %w", p.Function, p.ID, domain.ErrInvalidArgument)
+		}
+		req.Tracepoint, req.TraceReturn = false, true
+		for _, addr := range addrs {
+			r := req
+			r.Addr = addr
+			bp, err := s.srv.client.CreateBreakpoint(&r)
+			if err != nil {
+				return fmt.Errorf("delve: set probe %q on a return of %s: %w", p.ID, p.Function, locationError(err))
+			}
+			s.probes[bp.ID] = placed{probe: p}
+		}
+	default:
+		req.FunctionName = p.Function
+		bp, err := s.srv.client.CreateBreakpoint(&req)
+		if err != nil {
+			return fmt.Errorf("delve: set probe %q on %s: %w", p.ID, p.Function, locationError(err))
+		}
+		s.probes[bp.ID] = placed{probe: p}
+	}
+	return nil
+}
+
+// resolveFile は、行の観測の File（リポジトリからの相対パス）を、対象のデバッグ情報にあるソースのパスに直す。
+// Delve には、対象のデバッグ情報にあるパスだけを渡し、定義の文字列をそのまま渡さない。ルートの下の絶対パスが
+// あればそれを、なければ末尾が File と一致するパスが1つだけのときにそれを使う。-trimpath なしでビルドした etcd の
+// ように、ほかのモジュールのファイルがルートの外の絶対パスになっていても、末尾で決まる。
+func (s *session) resolveFile(p domain.Probe) (string, error) {
+	file, err := domain.CleanRepoPath(p.File)
+	if err != nil || file != p.File {
+		return "", fmt.Errorf("delve: probe %q: file %q must be a clean path relative to the repository: %w", p.ID, p.File, domain.ErrInvalidArgument)
+	}
+	sources, err := s.srv.client.ListSources(regexp.QuoteMeta(file) + "$")
+	if err != nil {
+		return "", fmt.Errorf("delve: list the sources for probe %q: %w", p.ID, err)
+	}
+	want := absolutePath(s.root, file)
+	var matches []string
+	for _, src := range sources {
+		if src == want {
+			return src, nil
+		}
+		if src == file || strings.HasSuffix(src, "/"+file) {
+			matches = append(matches, src)
+		}
+	}
+	switch len(matches) {
+	case 1:
+		return matches[0], nil
+	case 0:
+		return "", fmt.Errorf("delve: probe %q: %s is not in the debug information of process %d: %w", p.ID, file, s.process.PID, domain.ErrInvalidArgument)
+	default:
+		return "", fmt.Errorf("delve: probe %q: %s matches %d sources %v: %w", p.ID, file, len(matches), matches, domain.ErrInvalidArgument)
+	}
+}
+
+// sameFunction は、Delve が置いた位置の関数 got（型引数を除いた名前。空なら Delve が返さなかった）が、
+// 定義の関数 want と同じかを返す。
+func sameFunction(got, want string) bool {
+	if got == "" || got == want {
+		return true
+	}
+	// 総称関数の定義は pkg.(*T[...]).F のように型引数を書くことがある。Delve は型引数を除いた名前を返す。
+	var b strings.Builder
+	depth := 0
+	for _, r := range want {
+		switch {
+		case r == '[':
+			depth++
+		case r == ']' && depth > 0:
+			depth--
+		case depth == 0:
+			b.WriteRune(r)
+		}
+	}
+	return depth == 0 && got == b.String()
+}
+
+// locationError は、ブレークポイントを置けなかった誤りを分ける。dlv が返した誤り（関数や行が見つからない、
+// 条件の式が書けないなど）は定義の誤りとして domain.ErrInvalidArgument も包む。接続の誤りはそのまま返す。
+func locationError(err error) error {
+	var se rpc.ServerError
+	if errors.As(err, &se) {
+		return fmt.Errorf("%w (%w)", err, domain.ErrInvalidArgument)
+	}
+	return err
+}
+
 // event は、tracepoint で止まったスレッドからイベントを作る。DetailFull のときは、Continue し直す前に、
 // スタックのすべてのフレームの引数とローカル変数を読む。
-func (s *session) event(th *api.Thread, p domain.Probe, now time.Time) domain.Event {
+func (s *session) event(th *api.Thread, pl placed, now time.Time) domain.Event {
+	p := pl.probe
 	info := th.BreakpointInfo
 	e := domain.Event{
 		Probe:     p.ID,
@@ -305,6 +426,11 @@ func (s *session) event(th *api.Thread, p domain.Probe, now time.Time) domain.Ev
 	}
 	if info.Goroutine != nil {
 		e.Goroutine = domain.GoroutineID(info.Goroutine.ID)
+	}
+	// 行の観測では、置いたファイルの先頭のフレームを定義の File で表す。ルートの外のパスに置いたときも、
+	// 行のイベントの Stack[0].File は Probe.File と同じにする（port.TraceSession.Events）。
+	if pl.file != "" && len(info.Stacktrace) > 0 && info.Stacktrace[0].File == pl.file && len(e.Stack) > 0 {
+		e.Stack[0].File = p.File
 	}
 	if p.Detail == domain.DetailFull {
 		cfg := loadConfig
