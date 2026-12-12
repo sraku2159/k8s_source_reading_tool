@@ -108,6 +108,9 @@ func New(def Definition) (Rule, error) {
 // Name は port.CorrelationRule を満たす。
 func (r Rule) Name() string { return r.def.Name }
 
+// Ordered は port.CorrelationRule を満たす。定義の Ordered を返す。
+func (r Rule) Ordered() bool { return r.def.Ordered }
+
 // Definition はルールの定義を返す。
 func (r Rule) Definition() Definition { return r.def }
 

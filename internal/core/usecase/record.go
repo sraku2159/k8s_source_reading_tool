@@ -1,0 +1,263 @@
+package usecase
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// RecorderConfig は Recorder を組み立てる入力。
+type RecorderConfig struct {
+	Tracer port.Tracer
+	Probes port.ProbeCatalog
+	// Rules は関連付けのルール。順に試し、Link の順もこの順にする。
+	Rules []port.CorrelationRule
+	Store port.TraceStore
+	// Now はトレースを完了する時刻を返す。nil なら time.Now。
+	Now func() time.Time
+}
+
+// Recorder は、追跡の方式から届いたイベントを、観測する箇所の定義と関連付けのルールでトレースのステップに
+// まとめ、トレースの保存先に書くユースケース（要件の「データの追跡とソースコードリーディング」）。
+// 1回の記録は Start で始めて Recording.Stop で終える。記録どうしは独立している。
+type Recorder struct {
+	tracer port.Tracer
+	probes port.ProbeCatalog
+	rules  []port.CorrelationRule
+	store  port.TraceStore
+	now    func() time.Time
+}
+
+// NewRecorder は Recorder を返す。入力に欠けがあれば error を返す。
+func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
+	var missing []string
+	for _, p := range []struct {
+		name string
+		set  bool
+	}{
+		{"Tracer", cfg.Tracer != nil},
+		{"Probes", cfg.Probes != nil},
+		{"Store", cfg.Store != nil},
+	} {
+		if !p.set {
+			missing = append(missing, p.name)
+		}
+	}
+	if slices.Contains(cfg.Rules, nil) {
+		missing = append(missing, "Rules (nil rule)")
+	}
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("recorder: missing %s", strings.Join(missing, ", "))
+	}
+	now := cfg.Now
+	if now == nil {
+		now = time.Now
+	}
+	return &Recorder{
+		tracer: cfg.Tracer,
+		probes: cfg.Probes,
+		rules:  slices.Clone(cfg.Rules),
+		store:  cfg.Store,
+		now:    now,
+	}, nil
+}
+
+// Target は、追跡するプロセスと、その観測する箇所を引くソースの参照先。
+type Target struct {
+	Process domain.Process
+	Source  domain.ResolvedSource
+}
+
+// Recording は記録の途中のトレース。Recorder.Start が返す。
+type Recording struct {
+	r        *Recorder
+	id       domain.TraceID
+	sessions []port.TraceSession
+
+	// done は、すべてのセッションのイベントを読み終えて、書き手が終わったら閉じる。
+	done chan struct{}
+	// 下の欄は書き手だけが書く。done が閉じたあとは誰でも読める。
+	events   []domain.Event
+	steps    []domain.StepID
+	writeErr error
+
+	stopOnce sync.Once
+	trace    domain.Trace
+	stopErr  error
+}
+
+// ID は記録しているトレースの ID。
+func (rec *Recording) ID() domain.TraceID { return rec.id }
+
+// Start は、targets のプロセスごとに観測する箇所を引いて追跡を取り付け、header でトレースを作って記録を始める。
+// 届いたイベントは、届いた順にステップとしてすぐにトレースの保存先に足す（記録の途中でも TraceStore.Get で読める）。
+// 捨てたイベントの知らせ（domain.Event.Lost）も、その位置にステップとして足す。
+//
+// 観測する箇所の定義がないプロセスには取り付けない。どのプロセスにも定義がなければ domain.ErrInvalidArgument を返す。
+// 定義の取得、取り付け、観測する箇所の設定、トレースの作成のどれかに失敗したら、取り付けたものを外し、
+// トレースを作らずにエラーを返す（トレースの作成が最後なので、作りかけのトレースは残らない）。
+// ctx は準備のあいだだけ使う。記録は Stop を呼ぶまで続ける（ステップの保存には ctx の値だけを引き継ぐ）。
+func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets []Target) (*Recording, error) {
+	kinds := map[probeRef]string{}
+	type plan struct {
+		target Target
+		probes []domain.Probe
+	}
+	var plans []plan
+	for _, t := range targets {
+		probes, err := r.probes.ProbesFor(ctx, t.Process.Component, t.Source)
+		if err != nil {
+			return nil, fmt.Errorf("probes for %s: %w", t.Process.Component, err)
+		}
+		if len(probes) == 0 {
+			continue
+		}
+		for _, p := range probes {
+			kinds[probeRef{t.Process.Component, p.ID}] = p.StepKind
+		}
+		plans = append(plans, plan{t, probes})
+	}
+	if len(plans) == 0 {
+		return nil, fmt.Errorf("record trace: no probes for any target: %w", domain.ErrInvalidArgument)
+	}
+
+	var sessions []port.TraceSession
+	fail := func(err error) (*Recording, error) {
+		for _, s := range sessions {
+			if derr := s.Detach(context.WithoutCancel(ctx)); derr != nil {
+				err = fmt.Errorf("%w (and detach: %w)", err, derr)
+			}
+		}
+		return nil, err
+	}
+	for _, p := range plans {
+		s, err := r.tracer.Attach(ctx, p.target.Process)
+		if err != nil {
+			return fail(fmt.Errorf("attach to %s (pid %d): %w", p.target.Process.Component, p.target.Process.PID, err))
+		}
+		sessions = append(sessions, s)
+		if err := s.SetProbes(ctx, p.probes); err != nil {
+			return fail(fmt.Errorf("set probes for %s: %w", p.target.Process.Component, err))
+		}
+	}
+	id, err := r.store.Create(ctx, header)
+	if err != nil {
+		return fail(fmt.Errorf("create trace: %w", err))
+	}
+
+	rec := &Recording{r: r, id: id, sessions: sessions, done: make(chan struct{})}
+	in := make(chan domain.Event)
+	var readers sync.WaitGroup
+	for _, s := range sessions {
+		readers.Add(1)
+		go func() {
+			defer readers.Done()
+			for e := range s.Events() {
+				in <- e
+			}
+		}()
+	}
+	go func() {
+		readers.Wait()
+		close(in)
+	}()
+	go rec.write(context.WithoutCancel(ctx), in, kinds)
+	return rec, nil
+}
+
+// probeRef は、コンポーネントの中の観測する箇所。観測する箇所の ID はコンポーネントの中でだけ一意。
+type probeRef struct {
+	component domain.ComponentName
+	probe     domain.ProbeID
+}
+
+// write は、届いたイベントをステップにして保存先に足す。保存に失敗したら、以降は保存せずにイベントを読み捨てる
+// （追跡の方式を詰まらせない）。失敗は Stop が返す。
+func (rec *Recording) write(ctx context.Context, in <-chan domain.Event, kinds map[probeRef]string) {
+	defer close(rec.done)
+	for e := range in {
+		if rec.writeErr != nil {
+			continue
+		}
+		id := domain.StepID("s" + strconv.Itoa(len(rec.steps)+1))
+		step, values := rec.r.step(id, e, kinds)
+		if err := rec.r.store.AppendStep(ctx, rec.id, step, values); err != nil {
+			rec.writeErr = fmt.Errorf("append step %s: %w", id, err)
+			continue
+		}
+		rec.events = append(rec.events, e)
+		rec.steps = append(rec.steps, id)
+	}
+}
+
+// step はイベントからステップを作る。捨てたイベントの知らせは、関連付けのルールに渡さない。
+func (r *Recorder) step(id domain.StepID, e domain.Event, kinds map[probeRef]string) (domain.Step, domain.StepValues) {
+	if e.Lost > 0 {
+		return domain.Step{ID: id, Component: e.Component, Time: e.Time, Lost: e.Lost}, domain.StepValues{}
+	}
+	var keys []domain.CorrelationKey
+	for _, rule := range r.rules {
+		for _, k := range rule.Keys(e) {
+			if !slices.Contains(keys, k) {
+				keys = append(keys, k)
+			}
+		}
+	}
+	return domain.Step{
+		ID:        id,
+		Probe:     e.Probe,
+		Component: e.Component,
+		Kind:      kinds[probeRef{e.Component, e.Probe}],
+		Function:  e.Function,
+		Goroutine: e.Goroutine,
+		Time:      e.Time,
+		Stack:     slices.Clone(e.Stack),
+		Keys:      keys,
+	}, domain.StepValues{Frames: slices.Clone(e.Values)}
+}
+
+// Stop は、すべての取り付けを外して残りのイベントを読み終え、ステップどうしの関連付けとまとまりを計算して
+// トレースを完了し、完了したトレースを返す。2回目以降は1回目と同じ結果を返す。
+//
+// ステップの保存に失敗していたら、トレースを完了せずにそのエラーを返す（保存できなかったステップを含まない関連付けで
+// 完了すると、取りこぼしを隠すことになる）。取り外しに失敗しても、残りのセッションは外し、イベントを読み終えて
+// トレースを完了してから、取り外しのエラーを返す。
+func (rec *Recording) Stop(ctx context.Context) (domain.Trace, error) {
+	rec.stopOnce.Do(func() { rec.trace, rec.stopErr = rec.stop(ctx) })
+	return rec.trace, rec.stopErr
+}
+
+func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
+	var detachErr error
+	for _, s := range rec.sessions {
+		if err := s.Detach(ctx); err != nil {
+			detachErr = errors.Join(detachErr, fmt.Errorf("detach: %w", err))
+		}
+	}
+	select {
+	case <-rec.done:
+	case <-ctx.Done():
+		return domain.Trace{}, errors.Join(detachErr, ctx.Err())
+	}
+	if rec.writeErr != nil {
+		return domain.Trace{}, errors.Join(detachErr, rec.writeErr)
+	}
+	result := correlate(rec.r.rules, rec.events, rec.steps)
+	result.FinishedAt = rec.r.now()
+	if err := rec.r.store.Finish(ctx, rec.id, result); err != nil {
+		return domain.Trace{}, errors.Join(detachErr, fmt.Errorf("finish trace %s: %w", rec.id, err))
+	}
+	t, err := rec.r.store.Get(ctx, rec.id)
+	if err != nil {
+		return domain.Trace{}, errors.Join(detachErr, fmt.Errorf("get trace %s: %w", rec.id, err))
+	}
+	return t, detachErr
+}

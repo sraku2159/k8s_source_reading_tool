@@ -62,6 +62,9 @@ type Step struct {
 	Time      time.Time
 	Stack     []Frame
 	Keys      []CorrelationKey
+	// Lost が 0 より大きいとき、このステップは観測の代わりに、この位置で追跡の方式が捨てたイベントの数を表す
+	// （Event.Lost）。ID、Component、Time だけを持つ。関連付けにもまとまりにも入れず、TraceResult.Uncorrelated に入れる。
+	Lost int
 }
 
 // StepValues はステップのスタックの各フレームの値。Step.Stack と同じ順に並べる。
@@ -157,13 +160,18 @@ func (t Trace) Summarize() TraceSummary {
 
 // Validate は、トレースの関連付けがステップと矛盾しないかを確かめる。
 // 根拠のない関連付け、存在しないステップへの参照、2つ未満のステップのまとまりを誤りとする。
+// 捨てたイベントのステップ（Step.Lost）を関連付けやまとまりに入れること、Uncorrelated に入れないことも誤りとする。
 func (t Trace) Validate() error {
 	if t.Result == nil {
 		return nil
 	}
 	ids := make(map[StepID]bool, len(t.Steps))
+	lost := map[StepID]bool{}
 	for _, s := range t.Steps {
 		ids[s.ID] = true
+		if s.Lost > 0 {
+			lost[s.ID] = true
+		}
 	}
 	for _, l := range t.Result.Links {
 		if len(l.Basis) == 0 {
@@ -171,6 +179,9 @@ func (t Trace) Validate() error {
 		}
 		if !ids[l.From] || !ids[l.To] {
 			return fmt.Errorf("link %s -> %s refers to an unknown step", l.From, l.To)
+		}
+		if lost[l.From] || lost[l.To] {
+			return fmt.Errorf("link %s -> %s refers to a lost step", l.From, l.To)
 		}
 	}
 	for _, m := range t.Result.Merges {
@@ -181,11 +192,20 @@ func (t Trace) Validate() error {
 			if !ids[id] {
 				return fmt.Errorf("merge group refers to an unknown step %s", id)
 			}
+			if lost[id] {
+				return fmt.Errorf("merge group refers to a lost step %s", id)
+			}
 		}
 	}
 	for _, id := range t.Result.Uncorrelated {
 		if !ids[id] {
 			return fmt.Errorf("uncorrelated list refers to an unknown step %s", id)
+		}
+		delete(lost, id)
+	}
+	for _, s := range t.Steps {
+		if lost[s.ID] {
+			return fmt.Errorf("lost step %s is not in the uncorrelated list", s.ID)
 		}
 	}
 	return nil

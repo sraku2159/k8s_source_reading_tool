@@ -17,9 +17,17 @@ func event(probe domain.ProbeID, key string) domain.Event {
 }
 
 func TestContract(t *testing.T) {
+	for _, inOrder := range []bool{false, true} {
+		t.Run(map[bool]string{false: "Unordered", true: "Ordered"}[inOrder], func(t *testing.T) {
+			runContract(t, inOrder)
+		})
+	}
+}
+
+func runContract(t *testing.T, inOrder bool) {
 	contract.RunCorrelationRule(t, func(t *testing.T) contract.CorrelationRuleFixture {
 		return contract.CorrelationRuleFixture{
-			Rule: fake.Rule{RuleName: "workqueue-key", Kind: domain.KeyWorkqueueKey, Field: "key", MergeProbe: "add"},
+			Rule: fake.Rule{RuleName: "workqueue-key", Kind: domain.KeyWorkqueueKey, Field: "key", MergeProbe: "add", InOrder: inOrder},
 			Linked: []contract.EventPair{
 				{From: event("add", "default/web"), To: event("get", "default/web")},
 			},
