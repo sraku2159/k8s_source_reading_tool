@@ -161,4 +161,7 @@ var (
 	// debuggers は、まだどのユースケースも使わない（ブレークポイントのユースケースの Issue で run に渡す）。
 	// 本物の実装（delve）は tracers の delve と同じパッケージにある。
 	debuggers = newRegistry[port.Debugger]("debugger")
+	// environments は、まだどのユースケースも使わない（Mac の側の用意（usecase.Provisioner）を起動のコマンドに
+	// 組み込むときに渡す）。本物の実装は orbstack。
+	environments = newRegistry[port.Environment]("environment")
 )

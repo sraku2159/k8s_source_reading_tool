@@ -15,6 +15,7 @@ import (
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/orbstack"
 	sourcebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -234,5 +235,23 @@ func TestDebuggerRegistry(t *testing.T) {
 	}
 	if _, err := debuggers.Select(Env{}, map[string]string{"debugger": Fake}); err != nil {
 		t.Errorf("-use debugger=fake: %v", err)
+	}
+}
+
+// 実行環境は、偽の実装と OrbStack が登録され、指定がなければ OrbStack を選ぶ（作るだけでは orb を動かさない）。
+// 受入条件の「実行環境を偽の実装に差し替えて、テストを動かす」の差し替えは -use environment=fake で行う。
+func TestEnvironmentRegistry(t *testing.T) {
+	if got := environments.Names(); !slices.Equal(got, []string{Fake, orbstack.Name}) {
+		t.Errorf("environments = %v, want [fake orbstack]", got)
+	}
+	e, err := environments.Select(Env{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := e.(*orbstack.Environment); !ok {
+		t.Errorf("default environment is %T, want *orbstack.Environment", e)
+	}
+	if _, err := environments.Select(Env{}, map[string]string{"environment": Fake}); err != nil {
+		t.Errorf("-use environment=fake: %v", err)
 	}
 }
