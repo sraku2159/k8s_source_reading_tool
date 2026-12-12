@@ -32,6 +32,9 @@ const Fake = "fake"
 type Env struct {
 	// WorkDir は、バックエンドが作業に使うディレクトリ（絶対パス）。
 	WorkDir string
+	// Catalog は、選んだ port.ComponentCatalog。componentcatalog より後に作る拡張点（componentruntime）に渡す。
+	// それより前に作る拡張点では nil。
+	Catalog port.ComponentCatalog
 }
 
 // registry は、1つの拡張点の実装の登録。

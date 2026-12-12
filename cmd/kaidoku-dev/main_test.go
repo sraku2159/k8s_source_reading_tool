@@ -11,6 +11,9 @@ import (
 	"testing"
 	"time"
 
+	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
+	sourcebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
@@ -20,6 +23,16 @@ type testWriter struct{ t *testing.T }
 func (w testWriter) Write(p []byte) (int, error) {
 	w.t.Log(strings.TrimSpace(string(p)))
 	return len(p), nil
+}
+
+// useFakes は、選んで使う拡張点をすべて偽の実装にする -use。
+func useFakes() map[string]string {
+	return map[string]string{
+		"sourcefetcher":    Fake,
+		"componentcatalog": Fake,
+		"sourcecatalog":    Fake,
+		"componentruntime": Fake,
+	}
 }
 
 func startApp(t *testing.T, use map[string]string) string {
@@ -39,13 +52,49 @@ func startApp(t *testing.T, use map[string]string) string {
 		a.server.Close()
 		a.api.Wait()
 		<-a.relay
+		if err := a.Close(); err != nil {
+			t.Error(err)
+		}
 	})
 	return "http://" + a.address
 }
 
 // 偽の実装だけでも組み立てられ、UI と API が答える。
 func TestAppWithFakes(t *testing.T) {
-	base := startApp(t, nil)
+	expectControlPlane(t, startApp(t, useFakes()))
+}
+
+// 指定がなければ本物の実装（git、builtin の定義、子プロセス）を組み立てる。組み立てるだけでは、ソースの取得も
+// ビルドもしない。
+func TestAppWithRealImplementationsByDefault(t *testing.T) {
+	for point, want := range map[string]string{
+		"sourcefetcher":    "git",
+		"componentcatalog": componentbuiltin.Name,
+		"sourcecatalog":    sourcebuiltin.Name,
+		"componentruntime": process.Name,
+	} {
+		if got, err := registryDefault(point); err != nil || got != want {
+			t.Errorf("default %s = %q, %v; want %q", point, got, err, want)
+		}
+	}
+	expectControlPlane(t, startApp(t, nil))
+}
+
+func registryDefault(point string) (string, error) {
+	switch point {
+	case "sourcefetcher":
+		return sourceFetchers.defaultName()
+	case "componentcatalog":
+		return componentCatalogs.defaultName()
+	case "sourcecatalog":
+		return sourceCatalogs.defaultName()
+	default:
+		return componentRuntimes.defaultName()
+	}
+}
+
+func expectControlPlane(t *testing.T, base string) {
+	t.Helper()
 	resp, err := http.Get(base + "/api/cluster/status")
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +113,7 @@ func TestAppWithFakes(t *testing.T) {
 
 // 起動ボタン（POST /api/cluster/start）の結果は、cluster-progress のイベントで同じ接続に届く。
 func TestStartReportsProgressOverSSE(t *testing.T) {
-	base := startApp(t, nil)
+	base := startApp(t, useFakes())
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/events", nil)

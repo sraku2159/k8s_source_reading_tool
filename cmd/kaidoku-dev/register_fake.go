@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+
 	builderfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/fake"
 	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
@@ -22,9 +24,13 @@ func init() {
 	sourceCatalogs.Register(Fake, func(Env) (port.SourceCatalog, error) {
 		return sourcecatalogfake.New(sourcecatalogfake.ControlPlaneSources()...)
 	})
-	componentRuntimes.Register(Fake, func(Env) (port.ComponentRuntime, error) {
+	componentRuntimes.Register(Fake, func(env Env) (port.ComponentRuntime, error) {
+		defs, err := env.Catalog.List(context.Background())
+		if err != nil {
+			return nil, err
+		}
 		var components []runtimefake.Component
-		for _, d := range catalogfake.ControlPlane() {
+		for _, d := range defs {
 			components = append(components, runtimefake.Component{Name: d.Name})
 		}
 		return runtimefake.New(components...), nil
