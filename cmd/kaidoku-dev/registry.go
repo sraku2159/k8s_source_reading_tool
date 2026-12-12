@@ -164,4 +164,9 @@ var (
 	// lineInfoSources は、まだどのユースケースも使わない（ソースコードの行の周辺情報を返すユースケースの Issue で
 	// run に渡す）。
 	lineInfoSources = newRegistry[port.LineInfoSource]("lineinfosource")
+
+	// objectTypeSources と objectSubmitters は、まだどのユースケースも使わない（データの送信のユースケースの Issue で
+	// run に渡す）。本物の実装（kubernetes）は internal/adapter/kubernetes にあり、2つで同じ kubeconfig を読む。
+	objectTypeSources = newRegistry[port.ObjectTypeSource]("objecttypesource")
+	objectSubmitters  = newRegistry[port.ObjectSubmitter]("objectsubmitter")
 )
