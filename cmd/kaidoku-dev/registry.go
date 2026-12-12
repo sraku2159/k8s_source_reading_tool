@@ -144,4 +144,7 @@ var (
 	dependencyReaders = newRegistry[port.DependencyReader]("dependencyreader")
 	// traceStores は、組み立ての run でまだ使わない。トレースを記録するユースケースを足すときに渡す。
 	traceStores = newRegistry[port.TraceStore]("tracestore")
+	// tracers は、まだどのユースケースも使わない（トレースのユースケースの Issue で run に渡す）。
+	// 本物の実装（delve）は internal/adapter/delve にあり、Debugger と同じパッケージで dlv との接続を共有する。
+	tracers = newRegistry[port.Tracer]("tracer")
 )
