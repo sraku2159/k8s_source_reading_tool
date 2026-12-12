@@ -1,14 +1,12 @@
-// Package fake は port.Environment の偽の実装。マシンは作らず、状態だけを持つ。
-// コマンドは Runner が実行する。Runner を指定しなければ、このプロセスと同じマシンで os/exec で実行する。
+// Package fake は port.Environment（箱の提供者）の偽の実装。箱は作らず、作った箱の定義と状態だけを持つ。
 package fake
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
-	"os"
-	"os/exec"
+	"reflect"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -16,104 +14,86 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Runner はコマンドを実行して終了コードを返す。
-type Runner func(ctx context.Context, cmd domain.Command) (int, error)
-
-// Environment は port.Environment の偽の実装。
+// Environment は port.Environment の偽の実装。コンテナとマシンのどちらの箱も作ったことにする。
+// エージェントのつなぎ先は <箱の名前>:<AgentPort>、UI は 127.0.0.1:<UIPort> にする。
 type Environment struct {
-	runner Runner
-
-	mu       sync.Mutex
-	spec     *domain.MachineSpec
-	commands []domain.Command
+	mu        sync.Mutex
+	boxes     map[string]domain.Box
+	createErr error
 }
 
 var _ port.Environment = (*Environment)(nil)
 
-// New は Environment を返す。runner が nil なら LocalRunner を使う。
-func New(runner Runner) *Environment {
-	if runner == nil {
-		runner = LocalRunner
-	}
-	return &Environment{runner: runner}
+// New は Environment を返す。
+func New() *Environment {
+	return &Environment{boxes: map[string]domain.Box{}}
 }
 
-// LocalRunner は、このプロセスと同じマシンでコマンドを実行する。
-func LocalRunner(ctx context.Context, c domain.Command) (int, error) {
-	if len(c.Args) == 0 {
-		return 0, errors.New("fake environment: empty command")
-	}
-	cmd := exec.CommandContext(ctx, c.Args[0], c.Args[1:]...)
-	cmd.Env = append(os.Environ(), c.Env...)
-	cmd.Dir = c.Dir
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = c.Stdin, c.Stdout, c.Stderr
-	err := cmd.Run()
-	var ee *exec.ExitError
-	if errors.As(err, &ee) {
-		return ee.ExitCode(), nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	return 0, nil
-}
-
-// Commands は、これまでに Exec に渡されたコマンドを返す。
-func (e *Environment) Commands() []domain.Command {
+// FailCreate は、これからの Create が何も作らずに err を返すようにする。nil なら元に戻す。
+func (e *Environment) FailCreate(err error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return append([]domain.Command(nil), e.commands...)
+	e.createErr = err
+}
+
+// Boxes は、作った箱の名前を名前の順に返す。
+func (e *Environment) Boxes() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var out []string
+	for name := range e.boxes {
+		out = append(out, name)
+	}
+	slices.Sort(out)
+	return out
 }
 
 // Create は port.Environment を満たす。
-func (e *Environment) Create(_ context.Context, spec domain.MachineSpec) error {
+func (e *Environment) Create(_ context.Context, set domain.BoxSet) (domain.Endpoints, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.spec != nil && *e.spec != spec {
-		return fmt.Errorf("fake environment: machine %q already exists with another spec: %w", e.spec.Name, domain.ErrAlreadyExists)
+	if e.createErr != nil {
+		return domain.Endpoints{}, e.createErr
 	}
-	e.spec = &spec
-	return nil
+	for _, b := range set.Boxes {
+		if b.Kind != domain.BoxContainer && b.Kind != domain.BoxMachine {
+			return domain.Endpoints{}, fmt.Errorf("fake environment: box %q has unknown kind %q: %w", b.Name, b.Kind, domain.ErrInvalidArgument)
+		}
+		if old, ok := e.boxes[b.Name]; ok && !reflect.DeepEqual(old, b) {
+			return domain.Endpoints{}, fmt.Errorf("fake environment: box %q already exists with another definition: %w", b.Name, domain.ErrAlreadyExists)
+		}
+	}
+	ep := domain.Endpoints{Agents: map[string]string{}}
+	for _, b := range set.Boxes {
+		e.boxes[b.Name] = b
+		ep.Agents[b.Name] = net.JoinHostPort(b.Name, strconv.Itoa(set.AgentPort))
+	}
+	if set.UIPort != 0 {
+		ep.UI = net.JoinHostPort("127.0.0.1", strconv.Itoa(set.UIPort))
+	}
+	return ep, nil
 }
 
 // Destroy は port.Environment を満たす。
-func (e *Environment) Destroy(context.Context) error {
+func (e *Environment) Destroy(_ context.Context, set domain.BoxSet) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.spec = nil
+	for _, b := range set.Boxes {
+		delete(e.boxes, b.Name)
+	}
 	return nil
 }
 
 // Status は port.Environment を満たす。
-func (e *Environment) Status(context.Context) (domain.EnvironmentState, error) {
+func (e *Environment) Status(_ context.Context, set domain.BoxSet) (map[string]domain.BoxState, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.spec == nil {
-		return domain.EnvironmentNotCreated, nil
+	out := map[string]domain.BoxState{}
+	for _, b := range set.Boxes {
+		out[b.Name] = domain.BoxNotCreated
+		if _, ok := e.boxes[b.Name]; ok {
+			out[b.Name] = domain.BoxRunning
+		}
 	}
-	return domain.EnvironmentRunning, nil
-}
-
-// Exec は port.Environment を満たす。
-func (e *Environment) Exec(ctx context.Context, cmd domain.Command) (int, error) {
-	e.mu.Lock()
-	created := e.spec != nil
-	if created {
-		e.commands = append(e.commands, cmd)
-	}
-	e.mu.Unlock()
-	if !created {
-		return 0, fmt.Errorf("fake environment: machine is not created: %w", domain.ErrNotReady)
-	}
-	return e.runner(ctx, cmd)
-}
-
-// Address は port.Environment を満たす。偽のマシンのポートは localhost でそのまま開ける。
-func (e *Environment) Address(_ context.Context, port int) (string, error) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.spec == nil {
-		return "", fmt.Errorf("fake environment: machine is not created: %w", domain.ErrNotReady)
-	}
-	return net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), nil
+	return out, nil
 }

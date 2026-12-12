@@ -2,12 +2,11 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"io"
+	"maps"
 	"slices"
-	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -15,113 +14,114 @@ import (
 
 // ProvisionerConfig は Provisioner を組み立てる入力。
 type ProvisionerConfig struct {
-	Environment port.Environment
+	// Environments は、箱の提供者の名前（domain.Box.Provider）から、その実装へ。
+	Environments map[string]port.Environment
 	// Report は、手順の進み具合を受け取る。Mac の側では UI のバックエンドがまだ動いていないので、
 	// 呼び出し側（起動用のコマンドなど）が端末に出すなどして示す。nil なら何もしない。
 	Report func(ProgressEvent)
 }
 
-// Provisioner は、Mac の側で実行環境を用意するユースケース（要件の「実行環境を選ぶと、その環境を自動で用意します」）。
-// マシンを作り、ツールを入れ、マシンの中でバックエンドを起動し、UI を Mac のブラウザから開けるアドレスを返す。
-// ソースコードの取得、ビルド、起動は、マシンの中のバックエンドが Cluster で行う
-// （docs/decisions/0002-provisioning-and-cluster.md）。
+// Provisioner は、Mac の側で構成の箱を用意するユースケース（要件の「実行環境を選ぶと、その環境を自動で用意します」）。
+// 構成の定義の箱を提供者ごとに作り、各箱のエージェントへのつなぎ先と、UI を Mac のブラウザから開けるアドレスを返す。
+// ソースコードの取得、ビルド、起動は、バックエンドがエージェント越しに行う
+// （docs/decisions/0006-runtime-topology.md の「決めたこと」の3）。
 type Provisioner struct {
-	env    port.Environment
+	envs   map[string]port.Environment
 	report func(ProgressEvent)
 }
 
-// NewProvisioner は Provisioner を返す。Environment がなければ error を返す。
+// NewProvisioner は Provisioner を返す。箱の提供者が1つもないか、nil の提供者があれば error を返す。
 func NewProvisioner(cfg ProvisionerConfig) (*Provisioner, error) {
-	if cfg.Environment == nil {
-		return nil, fmt.Errorf("provisioner: missing Environment")
+	if len(cfg.Environments) == 0 {
+		return nil, fmt.Errorf("provisioner: missing Environments")
+	}
+	for name, env := range cfg.Environments {
+		if env == nil {
+			return nil, fmt.Errorf("provisioner: Environments[%q] is nil", name)
+		}
 	}
 	report := cfg.Report
 	if report == nil {
 		report = func(ProgressEvent) {}
 	}
-	return &Provisioner{env: cfg.Environment, report: report}, nil
+	return &Provisioner{envs: maps.Clone(cfg.Environments), report: report}, nil
 }
 
-// Provision は、def のマシンを作り、ツールを定義の順に入れ、バックエンドを起動して、UI を開くアドレス（host:port）を返す。
-// 定義が domain.ProvisionDefinition.Validate を通らなければ、何もせずに error を返す（ツールの導入に使う Go が、
-// Delve など go バックエンドのツールより前にあることも、ここで確かめる）。どれかの手順に失敗したら、そこで止める。
-// すでに同じ仕様のマシンがあり、ツールが入り、バックエンドが動いていれば、何も変えずに成功する
-// （Environment.Create、`mise use --global`、def.Backend.Start が、どれも済んでいれば何もしないため）。
-func (p *Provisioner) Provision(ctx context.Context, def domain.ProvisionDefinition) (string, error) {
-	if err := def.Validate(); err != nil {
-		return "", fmt.Errorf("provision: %w", err)
+// Provision は、def の箱を提供者ごとに（提供者の名前の順に）作り、すべての箱のエージェントへのつなぎ先と UI の
+// アドレスを返す。定義が domain.RuntimeDefinition.Validate を通らないか、組み立てていない提供者の箱があれば、
+// 何も作らずに error を返す。どれかの提供者が失敗したら、そこで止める（作った箱は残すので、Destroy で消す）。
+// すでに同じ定義の箱があれば、作り直さずに成功する（port.Environment.Create）。
+func (p *Provisioner) Provision(ctx context.Context, def domain.RuntimeDefinition) (domain.Endpoints, error) {
+	sets, err := p.boxSets(def)
+	if err != nil {
+		return domain.Endpoints{}, err
 	}
 	report := func(e ProgressEvent) error { p.report(e); return nil }
-
-	if err := runStep(report, StepCreateMachine, def.Machine.Name, func() error {
-		return p.env.Create(ctx, def.Machine)
-	}); err != nil {
-		return "", err
-	}
-	for _, tool := range def.Tools {
-		if err := runStep(report, StepInstallTool, tool.Name+"@"+tool.Version, func() error {
-			return p.exec(ctx, tool.InstallCommand())
+	out := domain.Endpoints{Agents: map[string]string{}}
+	for _, set := range sets {
+		if err := runStep(report, StepCreateBoxes, setTarget(set), func() error {
+			ep, err := p.envs[set.Provider].Create(ctx, set)
+			if err != nil {
+				return err
+			}
+			for _, b := range set.Boxes {
+				addr, ok := ep.Agents[b.Name]
+				if !ok || addr == "" {
+					return fmt.Errorf("provider %q returned no agent endpoint for box %q", set.Provider, b.Name)
+				}
+				out.Agents[b.Name] = addr
+			}
+			if set.UIPort != 0 {
+				if ep.UI == "" {
+					return fmt.Errorf("provider %q returned no UI address", set.Provider)
+				}
+				out.UI = ep.UI
+			}
+			return nil
 		}); err != nil {
-			return "", err
+			return domain.Endpoints{}, err
 		}
 	}
-	if err := runStep(report, StepStartBackend, strings.Join(def.Backend.Start.Args, " "), func() error {
-		return p.exec(ctx, def.Backend.Start)
-	}); err != nil {
-		return "", err
-	}
-	var addr string
-	err := runStep(report, StepExposeUI, strconv.Itoa(def.Backend.Port), func() error {
-		var err error
-		addr, err = p.env.Address(ctx, def.Backend.Port)
-		return err
-	})
-	return addr, err
+	return out, nil
 }
 
-// exec は実行環境の中でコマンドを実行する。0 以外の終了コードは、出力の末尾を添えて error にする。
-// cmd に Stdout や Stderr があれば、そちらにも書く。
-func (p *Provisioner) exec(ctx context.Context, cmd domain.Command) error {
-	out := &tailBuffer{limit: 2048}
-	cmd.Stdout = teeWriter(cmd.Stdout, out)
-	cmd.Stderr = teeWriter(cmd.Stderr, out)
-	code, err := p.env.Exec(ctx, cmd)
+// Destroy は、def の箱と共有の置き場とネットワークを提供者ごとに削除する。ある提供者が失敗しても残りの提供者の
+// 削除を続け、失敗をまとめて返す。定義が Validate を通らないか、組み立てていない提供者の箱があれば、何も消さない。
+func (p *Provisioner) Destroy(ctx context.Context, def domain.RuntimeDefinition) error {
+	sets, err := p.boxSets(def)
 	if err != nil {
 		return err
 	}
-	if code != 0 {
-		return fmt.Errorf("%s exited with code %d: %s", strings.Join(cmd.Args, " "), code, strings.TrimSpace(out.String()))
+	report := func(e ProgressEvent) error { p.report(e); return nil }
+	var errs []error
+	for _, set := range sets {
+		errs = append(errs, runStep(report, StepDestroyBoxes, setTarget(set), func() error {
+			return p.envs[set.Provider].Destroy(ctx, set)
+		}))
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
-func teeWriter(w io.Writer, tail *tailBuffer) io.Writer {
-	if w == nil {
-		return tail
+// boxSets は、def を確かめ、提供者ごとの箱の組を返す。
+func (p *Provisioner) boxSets(def domain.RuntimeDefinition) ([]domain.BoxSet, error) {
+	if err := def.Validate(); err != nil {
+		return nil, fmt.Errorf("provision: %w", err)
 	}
-	return io.MultiWriter(tail, w)
-}
-
-// tailBuffer は、書かれた内容のうち末尾の limit バイトだけを残す。
-// 実行環境のコマンドは別の goroutine から書くことがあるので、ロックで守る。
-type tailBuffer struct {
-	mu    sync.Mutex
-	limit int
-	buf   []byte
-}
-
-func (b *tailBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.buf = append(b.buf, p...)
-	if over := len(b.buf) - b.limit; over > 0 {
-		b.buf = slices.Delete(b.buf, 0, over)
+	sets := def.BoxSets()
+	for _, set := range sets {
+		if _, ok := p.envs[set.Provider]; !ok {
+			return nil, fmt.Errorf("provision: box provider %q is not configured (have %q): %w",
+				set.Provider, slices.Sorted(maps.Keys(p.envs)), domain.ErrInvalidArgument)
+		}
 	}
-	return len(p), nil
+	return sets, nil
 }
 
-func (b *tailBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return string(b.buf)
+// setTarget は、進み具合に出す組の名前（提供者: 箱,...）を返す。
+func setTarget(set domain.BoxSet) string {
+	names := make([]string, len(set.Boxes))
+	for i, b := range set.Boxes {
+		names[i] = b.Name
+	}
+	return set.Provider + ": " + strings.Join(names, ",")
 }

@@ -1,5 +1,9 @@
-// Package orbstack は port.Environment の OrbStack の実装。Mac の orb コマンドで Linux マシンを作り、
-// その中でコマンドを実行する（docs/decisions/0001-tech-stack.md の「決めたこと」の5）。
+// Package orbstack は port.Environment（箱の提供者）の OrbStack の実装。Mac の orb コマンドで Linux マシンを作り、
+// その中でコマンドを実行する。
+//
+// いまは、構成のすべてを1つのマシンに置く配置（docs/decisions/0006-runtime-topology.md の「全部 VM」）の箱を1つだけ
+// 受け付け、マシンを作るところまでを行う。箱の中のエージェントはまだ起動しない。「全部 VM」の提供者としての作り直し
+// （エージェントの起動、共有の置き場）は、あとの Issue で行う（0006 の「決めたこと」の5）。
 //
 // 使う orb のコマンド（OrbStack 2.2.5 の `orb <コマンド> --help` と https://docs.orbstack.dev/machines/ で確かめた）:
 //   - `orb create [--cpus N] [--memory MiB] DISTRO:VERSION NAME`: 版を指定してマシンを作る
@@ -11,7 +15,7 @@
 //     最初の COMMAND より後ろの引数は、orb のフラグとして読まずにそのまま渡す。
 //   - マシンの中で待ち受けたポートは、Mac の localhost の同じポートで開ける（https://docs.orbstack.dev/machines/network）。
 //
-// OS の版は MachineSpec.Distro で固定する（docs/decisions/0005 の「決めたこと」の4）。Mac の側の OrbStack は、
+// OS の版は MachineSpec.Distro（箱の OS）で固定する（docs/decisions/0005 の「決めたこと」の4）。Mac の側の OrbStack は、
 // 最小の版（MinVersion）を確かめるだけにする。マシンの土台（OS のパッケージと mise）は Create が setup.sh で入れる。
 package orbstack
 
@@ -53,9 +57,18 @@ var setupID = func() string {
 	return hex.EncodeToString(sum[:8])
 }()
 
+// MachineSpec は作るマシンの仕様。
+type MachineSpec struct {
+	Name string
+	// Distro は <ディストリビューション>:<版>（例: ubuntu:noble）。
+	Distro    string
+	CPUs      int
+	MemoryMiB int
+}
+
 // Config は Environment の設定。
 type Config struct {
-	// Machine は、作って使うマシンの名前。空なら DefaultMachine。Create に渡す MachineSpec.Name と同じにする。
+	// Machine は、作って使うマシンの名前。空なら DefaultMachine。箱の名前（MachineSpec.Name）と同じにする。
 	Machine string
 	// Orb は orb コマンドのパス。空なら PATH の orb。
 	Orb string
@@ -102,10 +115,67 @@ type machineRecord struct {
 	State string `json:"state"`
 }
 
-// Create は port.Environment を満たす。マシンがなければ作り、止まっていれば起動し、土台（setup.sh）を入れる。
+// Create は port.Environment を満たす。set は、設定のマシンと同じ名前の、マシンの箱1つで、バックエンドを含む
+// （UIPort がある）ものにする。共有の置き場はまだ作れない。ほかの形の組には domain.ErrInvalidArgument を返す。
+// エージェントのつなぎ先は、同じマシンの中のバックエンドから届く 127.0.0.1:<AgentPort> にする。
+func (e *Environment) Create(ctx context.Context, set domain.BoxSet) (domain.Endpoints, error) {
+	box, err := e.box(set)
+	if err != nil {
+		return domain.Endpoints{}, err
+	}
+	if set.UIPort == 0 || len(set.Volumes) > 0 {
+		return domain.Endpoints{}, fmt.Errorf("orbstack: the machine must hold the backend and use no volumes for now: %w", domain.ErrInvalidArgument)
+	}
+	if err := e.CreateMachine(ctx, MachineSpec{Name: box.Name, Distro: box.OS, CPUs: box.CPUs, MemoryMiB: box.MemoryMiB}); err != nil {
+		return domain.Endpoints{}, err
+	}
+	ui, err := e.Address(ctx, set.UIPort)
+	if err != nil {
+		return domain.Endpoints{}, err
+	}
+	agent := net.JoinHostPort("127.0.0.1", strconv.Itoa(set.AgentPort))
+	return domain.Endpoints{Agents: map[string]string{box.Name: agent}, UI: ui}, nil
+}
+
+// box は、set がこの実装で作れる形（設定のマシンと同じ名前の、マシンの箱1つ）なら、その箱を返す。
+func (e *Environment) box(set domain.BoxSet) (domain.Box, error) {
+	if len(set.Boxes) != 1 || set.Boxes[0].Kind != domain.BoxMachine || set.Boxes[0].Name != e.machine {
+		return domain.Box{}, fmt.Errorf("orbstack: want exactly one machine box named %q: %w", e.machine, domain.ErrInvalidArgument)
+	}
+	return set.Boxes[0], nil
+}
+
+// Destroy は port.Environment を満たす。set の箱のうち、設定のマシンを削除する。
+func (e *Environment) Destroy(ctx context.Context, set domain.BoxSet) error {
+	for _, b := range set.Boxes {
+		if b.Name == e.machine {
+			return e.DestroyMachine(ctx)
+		}
+	}
+	return nil
+}
+
+// Status は port.Environment を満たす。設定のマシンと違う名前の箱は、作っていないとみなす。
+func (e *Environment) Status(ctx context.Context, set domain.BoxSet) (map[string]domain.BoxState, error) {
+	out := map[string]domain.BoxState{}
+	for _, b := range set.Boxes {
+		out[b.Name] = domain.BoxNotCreated
+		if b.Name != e.machine {
+			continue
+		}
+		st, err := e.MachineStatus(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out[b.Name] = st
+	}
+	return out, nil
+}
+
+// CreateMachine は、マシンがなければ作り、止まっていれば起動し、土台（setup.sh）を入れる。
 // spec.Distro は `ubuntu:noble` のように版まで書く。同じ名前のマシンが別の仕様（ディストリビューション、版、
 // CPU とメモリの上限）であれば、domain.ErrAlreadyExists を返す。
-func (e *Environment) Create(ctx context.Context, spec domain.MachineSpec) error {
+func (e *Environment) CreateMachine(ctx context.Context, spec MachineSpec) error {
 	if spec.Name != e.machine {
 		return fmt.Errorf("orbstack: spec.Name %q differs from the configured machine %q", spec.Name, e.machine)
 	}
@@ -143,7 +213,7 @@ func (e *Environment) Create(ctx context.Context, spec domain.MachineSpec) error
 
 // sameSpec は、あるマシンが spec のとおりかを返す。版は、orb が記録するコードネーム（noble）と、
 // 番号（24.04）のどちらで書いてもよい。
-func sameSpec(rec machineRecord, spec domain.MachineSpec, distro, version string) bool {
+func sameSpec(rec machineRecord, spec MachineSpec, distro, version string) bool {
 	if rec.Image.Distro != distro || (rec.Image.Version != version && rec.OSRelease.VersionID != version) {
 		return false
 	}
@@ -165,8 +235,8 @@ func (e *Environment) setup(ctx context.Context) error {
 	return nil
 }
 
-// Destroy は port.Environment を満たす。
-func (e *Environment) Destroy(ctx context.Context) error {
+// DestroyMachine はマシンを削除する。存在しなければ何もしない。
+func (e *Environment) DestroyMachine(ctx context.Context) error {
 	rec, err := e.find(ctx)
 	if err != nil || rec == nil {
 		return err
@@ -175,22 +245,23 @@ func (e *Environment) Destroy(ctx context.Context) error {
 	return err
 }
 
-// Status は port.Environment を満たす。動いている（running）以外の状態は、止まっているとみなす。
-func (e *Environment) Status(ctx context.Context) (domain.EnvironmentState, error) {
+// MachineStatus はマシンの状態を返す。動いている（running）以外の状態は、止まっているとみなす。
+func (e *Environment) MachineStatus(ctx context.Context) (domain.BoxState, error) {
 	rec, err := e.find(ctx)
 	switch {
 	case err != nil:
 		return "", err
 	case rec == nil:
-		return domain.EnvironmentNotCreated, nil
+		return domain.BoxNotCreated, nil
 	case rec.State == "running":
-		return domain.EnvironmentRunning, nil
+		return domain.BoxRunning, nil
 	default:
-		return domain.EnvironmentStopped, nil
+		return domain.BoxStopped, nil
 	}
 }
 
-// Exec は port.Environment を満たす。マシンが動いていなければ domain.ErrNotReady を返す。
+// Exec はマシンの中でコマンドを実行し、終わるまで待って終了コードを返す。マシンが動いていなければ
+// domain.ErrNotReady を返す。
 // コマンドは `orb run -m <マシン> -w <Dir> env -- <Env>... <Args>...` で実行する。env を挟むのは、
 // 環境変数を渡すためと、Args[0] が orb のフラグに見えても orb に読ませないためである。
 // Dir が空なら、マシンの中のユーザーのホームで実行する（`sh -c 'cd && exec env -- "$@"'` を挟む）。orb の既定の
@@ -206,11 +277,11 @@ func (e *Environment) Exec(ctx context.Context, c domain.Command) (int, error) {
 			return 0, fmt.Errorf("orbstack: environment variable %q is not NAME=VALUE", kv)
 		}
 	}
-	st, err := e.Status(ctx)
+	st, err := e.MachineStatus(ctx)
 	if err != nil {
 		return 0, err
 	}
-	if st != domain.EnvironmentRunning {
+	if st != domain.BoxRunning {
 		return 0, fmt.Errorf("orbstack: machine %q is %s: %w", e.machine, st, domain.ErrNotReady)
 	}
 	args := []string{"run", "-m", e.machine}
@@ -236,7 +307,7 @@ func (e *Environment) Exec(ctx context.Context, c domain.Command) (int, error) {
 // homeWrapper は、ユーザーのホームに移ってから、残りの引数（<Env>... <Args>...）を env で実行するシェルのコマンド。
 const homeWrapper = `cd && exec env -- "$@"`
 
-// Address は port.Environment を満たす。OrbStack は、マシンの中で待ち受けたポートを Mac の localhost の
+// Address は、マシンの中で待ち受けるポートを Mac のブラウザから開くアドレスを返す。OrbStack は、マシンの中で待ち受けたポートを Mac の localhost の
 // 同じポートに転送する（https://docs.orbstack.dev/machines/network）。
 func (e *Environment) Address(ctx context.Context, port int) (string, error) {
 	rec, err := e.find(ctx)

@@ -1,6 +1,7 @@
 package orbstack_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -47,7 +48,7 @@ func TestMain(m *testing.M) {
 
 const machine = "kaidoku-test"
 
-var spec = domain.MachineSpec{Name: machine, Distro: "ubuntu:noble", CPUs: 2, MemoryMiB: 4096}
+var spec = orbstack.MachineSpec{Name: machine, Distro: "ubuntu:noble", CPUs: 2, MemoryMiB: 4096}
 
 // newFakeOrb は偽の orb を用意し、その状態のディレクトリと Environment を返す。
 func newFakeOrb(t *testing.T, version string) (string, *orbstack.Environment) {
@@ -67,11 +68,77 @@ func setState(t *testing.T, state, version string, cpus, mem int) {
 	}
 }
 
+// boxSet は、マシン name に構成のすべてを置く組を返す。
+func boxSet(name, os string) domain.BoxSet {
+	workloads := domain.Topology{Replicas: map[domain.ComponentName]int{"etcd": 1}}.Workloads()
+	return domain.BoxSet{
+		Name: "kaidoku", Provider: orbstack.Name, Network: "kaidoku", AgentPort: 7070, UIPort: 8080,
+		Boxes: []domain.Box{{Name: name, Kind: domain.BoxMachine, Provider: orbstack.Name, OS: os, CPUs: 2, MemoryMiB: 4096, Workloads: workloads}},
+	}
+}
+
 func TestContract(t *testing.T) {
 	contract.RunEnvironment(t, func(t *testing.T) contract.EnvironmentFixture {
 		_, env := newFakeOrb(t, "2.2.5")
-		return contract.EnvironmentFixture{Environment: env, Spec: spec}
+		return contract.EnvironmentFixture{Environment: env, Set: boxSet(machine, "ubuntu:noble"), Changed: boxSet(machine, "ubuntu:jammy")}
 	})
+}
+
+// マシンの箱1つで、バックエンドを含み、共有の置き場を使わない組だけを受け付ける（全部 VM の提供者としての作り直しは
+// あとの Issue）。エージェントのつなぎ先は同じマシンの中のループバックにする。
+func TestCreateAcceptsOneMachineWithTheBackend(t *testing.T) {
+	_, env := newFakeOrb(t, "2.2.5")
+	ctx := context.Background()
+	ep, err := env.Create(ctx, boxSet(machine, "ubuntu:noble"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ep.Agents[machine] != "127.0.0.1:7070" || ep.UI != "127.0.0.1:8080" {
+		t.Errorf("Create = %+v", ep)
+	}
+	twoBoxes := boxSet(machine, "ubuntu:noble")
+	twoBoxes.Boxes = append(twoBoxes.Boxes, boxSet("other", "ubuntu:noble").Boxes...)
+	noBackend := boxSet(machine, "ubuntu:noble")
+	noBackend.UIPort = 0
+	withVolume := boxSet(machine, "ubuntu:noble")
+	withVolume.Volumes = []domain.Volume{{Name: "build-output"}}
+	for name, set := range map[string]domain.BoxSet{
+		"other name": boxSet("other", "ubuntu:noble"), "two boxes": twoBoxes, "no backend": noBackend, "volume": withVolume,
+	} {
+		if _, err := env.Create(ctx, set); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("Create with %s = %v, want ErrInvalidArgument", name, err)
+		}
+	}
+}
+
+// マシンの中のコマンドは、出力、終了コード、環境変数、作業ディレクトリ、標準入力をそのまま扱う。
+func TestExecOutputAndInput(t *testing.T) {
+	_, env := newFakeOrb(t, "2.2.5")
+	ctx := context.Background()
+	if _, err := env.Exec(ctx, domain.Command{Args: []string{"true"}}); !errors.Is(err, domain.ErrNotReady) {
+		t.Errorf("Exec before CreateMachine = %v, want ErrNotReady", err)
+	}
+	if err := env.CreateMachine(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	code, err := env.Exec(ctx, domain.Command{
+		Args: []string{"sh", "-c", "printf hello; printf oops >&2; exit 3"}, Stdout: &out, Stderr: &errOut,
+	})
+	if err != nil || code != 3 || out.String() != "hello" || errOut.String() != "oops" {
+		t.Errorf("Exec = (%d, %v, %q, %q), want (3, nil, \"hello\", \"oops\")", code, err, out.String(), errOut.String())
+	}
+	out.Reset()
+	code, err = env.Exec(ctx, domain.Command{
+		Args: []string{"sh", "-c", `printf '%s|%s|' "$KAIDOKU_TEST" "$(pwd)"; cat`},
+		Env:  []string{"KAIDOKU_TEST=1"}, Dir: "/", Stdin: strings.NewReader("input"), Stdout: &out,
+	})
+	if err != nil || code != 0 || out.String() != "1|/|input" {
+		t.Errorf("Exec = (%d, %v, %q), want (0, nil, \"1|/|input\")", code, err, out.String())
+	}
+	if code, err := env.Exec(ctx, domain.Command{Args: []string{"kaidoku-test-no-such-command"}}); err == nil && code == 0 {
+		t.Error("Exec of a missing command reported success")
+	}
 }
 
 // マシンを作るときに、版つきのディストリビューション、CPU とメモリの上限を orb create に渡し、土台を root で入れる。
@@ -80,7 +147,7 @@ func TestCreatePassesSpecAndSetsUp(t *testing.T) {
 	dir, env := newFakeOrb(t, "2.2.5")
 	ctx := context.Background()
 	for range 2 {
-		if err := env.Create(ctx, spec); err != nil {
+		if err := env.CreateMachine(ctx, spec); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -97,7 +164,7 @@ func TestCreatePassesSpecAndSetsUp(t *testing.T) {
 		t.Errorf("setup run = %q", setups[0])
 	}
 	setState(t, "stopped", "noble", 2, 4096)
-	if err := env.Create(ctx, spec); err != nil {
+	if err := env.CreateMachine(ctx, spec); err != nil {
 		t.Fatal(err)
 	}
 	if starts := filterCalls(readCalls(t, dir), "start"); len(starts) != 1 || !slices.Equal(starts[0], []string{"start", machine}) {
@@ -109,16 +176,16 @@ func TestCreatePassesSpecAndSetsUp(t *testing.T) {
 func TestCreateRejectsUnpinnedOrOtherMachine(t *testing.T) {
 	_, env := newFakeOrb(t, "2.2.5")
 	ctx := context.Background()
-	for _, s := range []domain.MachineSpec{
+	for _, s := range []orbstack.MachineSpec{
 		{Name: machine, Distro: "ubuntu"},
 		{Name: machine, Distro: "ubuntu:"},
 		{Name: "other", Distro: "ubuntu:noble"},
 	} {
-		if err := env.Create(ctx, s); err == nil {
+		if err := env.CreateMachine(ctx, s); err == nil {
 			t.Errorf("Create(%+v) succeeded", s)
 		}
 	}
-	if st, err := env.Status(ctx); err != nil || st != domain.EnvironmentNotCreated {
+	if st, err := env.MachineStatus(ctx); err != nil || st != domain.BoxNotCreated {
 		t.Errorf("Status = %q, %v; want not-created", st, err)
 	}
 }
@@ -128,17 +195,17 @@ func TestCreateWithAnotherSpec(t *testing.T) {
 	_, env := newFakeOrb(t, "2.2.5")
 	ctx := context.Background()
 	setState(t, "running", "noble", 2, 4096)
-	for _, s := range []domain.MachineSpec{
+	for _, s := range []orbstack.MachineSpec{
 		{Name: machine, Distro: "ubuntu:jammy", CPUs: 2, MemoryMiB: 4096},
 		{Name: machine, Distro: "debian:noble", CPUs: 2, MemoryMiB: 4096},
 		{Name: machine, Distro: "ubuntu:noble", CPUs: 4, MemoryMiB: 4096},
 		{Name: machine, Distro: "ubuntu:noble", CPUs: 2, MemoryMiB: 8192},
 	} {
-		if err := env.Create(ctx, s); !errors.Is(err, domain.ErrAlreadyExists) {
+		if err := env.CreateMachine(ctx, s); !errors.Is(err, domain.ErrAlreadyExists) {
 			t.Errorf("Create(%+v) = %v, want ErrAlreadyExists", s, err)
 		}
 	}
-	if err := env.Create(ctx, domain.MachineSpec{Name: machine, Distro: "ubuntu:24.04", CPUs: 2, MemoryMiB: 4096}); err != nil {
+	if err := env.CreateMachine(ctx, orbstack.MachineSpec{Name: machine, Distro: "ubuntu:24.04", CPUs: 2, MemoryMiB: 4096}); err != nil {
 		t.Errorf("Create with the version number: %v", err)
 	}
 }
@@ -156,7 +223,7 @@ func TestExecOnStoppedMachine(t *testing.T) {
 func TestExecPassesFlagLikeArgs(t *testing.T) {
 	dir, env := newFakeOrb(t, "2.2.5")
 	ctx := context.Background()
-	if err := env.Create(ctx, spec); err != nil {
+	if err := env.CreateMachine(ctx, spec); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := env.Exec(ctx, domain.Command{Args: []string{"echo", "-m", "x"}, Env: []string{"A=1"}, Dir: "/"}); err != nil {
@@ -173,7 +240,7 @@ func TestExecPassesFlagLikeArgs(t *testing.T) {
 func TestExecWithoutDirRunsInHome(t *testing.T) {
 	dir, env := newFakeOrb(t, "2.2.5")
 	ctx := context.Background()
-	if err := env.Create(ctx, spec); err != nil {
+	if err := env.CreateMachine(ctx, spec); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := env.Exec(ctx, domain.Command{Args: []string{"true"}, Env: []string{"A=1"}}); err != nil {
@@ -191,7 +258,7 @@ func TestRejectsOldOrbStack(t *testing.T) {
 	for version, ok := range map[string]bool{"2.1.9": false, "1.9.0": false, "2.2.0": true, "3.0.0": true} {
 		t.Run(version, func(t *testing.T) {
 			_, env := newFakeOrb(t, version)
-			_, err := env.Status(context.Background())
+			_, err := env.MachineStatus(context.Background())
 			if ok != (err == nil) {
 				t.Errorf("Status with OrbStack %s = %v, want ok=%v", version, err, ok)
 			}
@@ -206,11 +273,11 @@ func TestRejectsOldOrbStack(t *testing.T) {
 func TestVersionCheckIsRetriedAfterFailure(t *testing.T) {
 	_, env := newFakeOrb(t, "broken")
 	ctx := context.Background()
-	if _, err := env.Status(ctx); err == nil {
+	if _, err := env.MachineStatus(ctx); err == nil {
 		t.Fatal("Status with an unreadable version succeeded")
 	}
 	t.Setenv("KAIDOKU_FAKE_ORB_VERSION", "2.2.5")
-	if st, err := env.Status(ctx); err != nil || st != domain.EnvironmentNotCreated {
+	if st, err := env.MachineStatus(ctx); err != nil || st != domain.BoxNotCreated {
 		t.Errorf("Status after OrbStack recovered = %q, %v; want not-created", st, err)
 	}
 }
@@ -219,7 +286,7 @@ func TestVersionCheckIsRetriedAfterFailure(t *testing.T) {
 func TestExecRejectsMalformedEnv(t *testing.T) {
 	_, env := newFakeOrb(t, "2.2.5")
 	ctx := context.Background()
-	if err := env.Create(ctx, spec); err != nil {
+	if err := env.CreateMachine(ctx, spec); err != nil {
 		t.Fatal(err)
 	}
 	for _, kv := range []string{"FOO", "=1"} {

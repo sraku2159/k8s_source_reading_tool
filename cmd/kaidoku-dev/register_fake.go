@@ -51,7 +51,7 @@ func init() {
 	})
 	tracers.Register(Fake, func(Env) (port.Tracer, error) { return tracerfake.New(), nil })
 	debuggers.Register(Fake, func(Env) (port.Debugger, error) { return debuggerfake.New(), nil })
-	environments.Register(Fake, func(Env) (port.Environment, error) { return environmentfake.New(nil), nil })
+	environments.Register(Fake, func(Env) (port.Environment, error) { return environmentfake.New(), nil })
 	correlationRules.Register(Fake, func(Env) ([]port.CorrelationRule, error) {
 		return []port.CorrelationRule{correlationrulefake.Rule{
 			RuleName: "workqueue-key", Kind: domain.KeyWorkqueueKey, Field: "key", MergeProbe: "workqueue-add",

@@ -6,8 +6,11 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 拡張点: 追跡の方式の差し替え（最初は Delve、のちに eBPF）。
-// eBPF は止める機能を持たないので Tracer だけを実装し、Delve は Tracer と Debugger の両方を実装する。
+// 拡張点: 追跡の方式の差し替え。主な方式は止めずに記録する eBPF で、Delve は止めて見るときに使う
+// （docs/decisions/0007-ebpf-main-tracing.md）。eBPF は止める機能を持たないので Tracer だけを実装し、Delve は
+// Tracer と Debugger の両方を実装する。取り付けるのは、プロセスを置いた箱のエージェントで、domain.Process の PID は
+// その箱の中の PID になる。バックエンドでは、エージェントの API を呼ぶ実装を使う
+// （docs/decisions/0006-runtime-topology.md の「決めたこと」の2と6）。
 
 // Tracer は、プロセスを止めずに観測する追跡の方式。
 type Tracer interface {

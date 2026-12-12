@@ -22,7 +22,7 @@ func TestNewClusterRejectsIncompleteConfig(t *testing.T) {
 		}
 	}
 	if _, err := NewProvisioner(ProvisionerConfig{}); err == nil {
-		t.Error("NewProvisioner accepted a config without Environment")
+		t.Error("NewProvisioner accepted a config without Environments")
 	}
 }
 
@@ -39,17 +39,5 @@ func TestSourceDirStaysInsideWorkDir(t *testing.T) {
 		if got, err := c.sourceDir(domain.SourceName(bad), "0123abcd"); err == nil {
 			t.Errorf("sourceDir(%q, 0123abcd) = %q, want an error", bad, got)
 		}
-	}
-}
-
-func TestTailBufferKeepsTheEnd(t *testing.T) {
-	b := &tailBuffer{limit: 5}
-	for _, s := range []string{"abc", "defg", "h"} {
-		if n, err := b.Write([]byte(s)); n != len(s) || err != nil {
-			t.Fatalf("Write(%q) = %d, %v", s, n, err)
-		}
-	}
-	if got := b.String(); got != "defgh" {
-		t.Errorf("String = %q, want %q", got, "defgh")
 	}
 }

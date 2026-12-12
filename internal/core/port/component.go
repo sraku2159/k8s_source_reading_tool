@@ -118,10 +118,11 @@ type DataResetter interface {
 // 利用する側は、使う責務の interface だけを受け取り、組み立てる側が同じ ComponentRuntime を渡す。
 // 契約テストは、埋め込んだ interface ごとの Run<名前> を、同じ ComponentRuntime で動かす。
 //
-// 実装はマシンの中のバックエンドのプロセスで動く。Delve など、実行環境の用意の定義で `mise use --global` した
-// ツールは、バックエンドの PATH から使う。その PATH は、バックエンドを `mise exec --` 越しに起動することで
-// そろえる（domain.BackendSpec.Start）。実装が起動する子プロセスにも、この PATH を引き継ぐ。コンポーネントの
-// ビルドに使う Go は PATH から使わず、ビルドの計画のコマンド（port.Builder が組み立てる）が版を指定して使う。
+// 実装は、コンポーネントの名前で操作し、どの種類の箱（コンテナ、マシン）に置いたかを知らない
+// （docs/decisions/0006-runtime-topology.md の「決めたこと」の6）。バックエンドでは、各箱のエージェントの API を
+// 呼ぶ実装を使い、箱の中のエージェントでは、プロセスを子として起動する実装を使う。実装が使うツール（Delve など）は
+// 箱のイメージ（マシンでは用意したもの）に含める。コンポーネントのビルドに使う Go は PATH から使わず、ビルドの
+// 計画のコマンド（port.Builder が組み立てる）が版を指定して使う。
 type ComponentRuntime interface {
 	BuildRunner
 	ProcessSupervisor

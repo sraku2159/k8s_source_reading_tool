@@ -189,8 +189,10 @@ func (p BuildPlan) SameBuild(q BuildPlan) bool {
 // Process は起動したコンポーネントのプロセス。追跡の方式はこれを手がかりに取り付ける。
 type Process struct {
 	Component ComponentName
-	PID       int
-	// BinaryPath は、起動したバイナリの絶対パス。ビルドの計画の Binary ではなく、ビルドが成功したときに
+	// PID は、そのコンポーネントを置いた箱の中の PID（箱のエージェントから見た PID）。バックエンドのプロセスから
+	// 見た PID ではない（docs/decisions/0006-runtime-topology.md）。追跡の取り付けは箱のエージェントが行う。
+	PID int
+	// BinaryPath は、起動したバイナリの、箱の中の絶対パス。ビルドの計画の Binary ではなく、ビルドが成功したときに
 	// port.BuildRunner の実装が起動用に複製したもの（中身は計画の Binary と同じ）。
 	BinaryPath string
 }

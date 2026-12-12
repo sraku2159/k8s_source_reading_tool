@@ -209,61 +209,6 @@ func TestStartOrder(t *testing.T) {
 	}
 }
 
-func TestToolInstallCommand(t *testing.T) {
-	got := domain.Tool{Name: "aqua:etcd-io/etcd", Version: "v3.6.5"}.InstallCommand()
-	want := []string{"mise", "use", "--global", "aqua:etcd-io/etcd@v3.6.5"}
-	if !slices.Equal(got.Args, want) {
-		t.Errorf("InstallCommand().Args = %q, want %q", got.Args, want)
-	}
-}
-
-func TestProvisionDefinitionValidate(t *testing.T) {
-	backend := domain.BackendSpec{Start: domain.Command{Args: []string{"mise", "exec", "--", "kaidoku-dev", "serve"}}, Port: 8080}
-	goTool := domain.Tool{Name: "go", Version: "1.26.2"}
-	dlv := domain.Tool{Name: "go:github.com/go-delve/delve/cmd/dlv", Version: "1.25.2"}
-	etcd := domain.Tool{Name: "aqua:etcd-io/etcd", Version: "v3.6.5"}
-	cases := []struct {
-		name  string
-		tools []domain.Tool
-		ok    bool
-	}{
-		{"go before delve", []domain.Tool{goTool, etcd, dlv}, true},
-		{"no go backend tool", []domain.Tool{etcd}, true},
-		{"delve before go", []domain.Tool{dlv, goTool}, false},
-		{"delve without go", []domain.Tool{etcd, dlv}, false},
-		{"tool without version", []domain.Tool{{Name: "go"}}, false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			err := domain.ProvisionDefinition{Tools: c.tools, Backend: backend}.Validate()
-			if (err == nil) != c.ok {
-				t.Errorf("Validate = %v, want ok=%v", err, c.ok)
-			}
-		})
-	}
-	if err := (domain.ProvisionDefinition{Tools: []domain.Tool{goTool}}).Validate(); err == nil {
-		t.Error("Validate accepted a definition without a backend")
-	}
-	// バックエンドは `mise exec --` 越しに起動し、全体の設定の版を PATH に載せる。
-	starts := []struct {
-		args []string
-		ok   bool
-	}{
-		{[]string{"mise", "exec", "--", "kaidoku-dev", "serve"}, true},
-		{[]string{"mise", "exec", "--cd", "/srv", "--", "kaidoku-dev", "serve"}, true},
-		{[]string{"kaidoku-dev", "serve"}, false},
-		{[]string{"mise", "exec", "kaidoku-dev"}, false},
-		{[]string{"mise", "exec", "--"}, false},
-		{[]string{"mise", "run", "--", "kaidoku-dev"}, false},
-	}
-	for _, c := range starts {
-		def := domain.ProvisionDefinition{Tools: []domain.Tool{goTool}, Backend: domain.BackendSpec{Start: domain.Command{Args: c.args}, Port: 8080}}
-		if err := def.Validate(); (err == nil) != c.ok {
-			t.Errorf("Validate with start %q = %v, want ok=%v", c.args, err, c.ok)
-		}
-	}
-}
-
 func TestDisplayState(t *testing.T) {
 	building := domain.BuildStatus{Phase: domain.BuildRunning}
 	succeeded := domain.BuildStatus{Phase: domain.BuildSucceeded}
