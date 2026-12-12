@@ -1,0 +1,209 @@
+package delve
+
+import (
+	"context"
+	"debug/buildinfo"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/go-delve/delve/service/rpc2"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+// Launcher は、Delve の版を受け取り、その版の dlv を動かすコマンドのうち dlv の引数より前を返す。
+type Launcher func(version string) []string
+
+// MiseLauncher は、mise の go バックエンドで入れた版の dlv を動かす（docs/decisions/0005 の「決めたこと」の2）。
+// mise exec は、版が入っていなければ入れてから動かす（https://mise.jdx.dev/cli/exec.html）。
+func MiseLauncher(version string) []string {
+	return []string{"mise", "exec", "go:github.com/go-delve/delve/cmd/dlv@" + version, "--", "dlv"}
+}
+
+// Config は Delve の起動の設定。ゼロ値の項目には既定値を使う。
+type Config struct {
+	// Launcher の既定は MiseLauncher。テストは、手元の dlv のパスを返す関数を渡す。
+	Launcher Launcher
+	// SocketParent は、ソケットを置くディレクトリを作る場所。既定は os.TempDir()。
+	// Unix ドメインソケットのパスは 108 バイトほどまでなので、短いパスにする。
+	SocketParent string
+	// StartTimeout は、dlv が待ち受けを始めるまで待つ時間。既定は 2 分（mise exec が初めて版を入れる時間を見込む）。
+	StartTimeout time.Duration
+}
+
+func (c Config) withDefaults() Config {
+	if c.Launcher == nil {
+		c.Launcher = MiseLauncher
+	}
+	if c.SocketParent == "" {
+		c.SocketParent = os.TempDir()
+	}
+	if c.StartTimeout <= 0 {
+		c.StartTimeout = 2 * time.Minute
+	}
+	return c
+}
+
+// server は、1つのプロセスに取り付けた dlv のヘッドレスサーバーと、そこへの1本の接続。
+// Tracer と Debugger（#30）が共有する。
+//
+// dlv は、権限 700 のディレクトリの下の Unix ドメインソケットで待ち受け（docs/decisions/0005 の「決めたこと」の6）、
+// --accept-multiclient を付けない。こうすると dlv は最初の1本の接続だけを受け付け、その接続が切れたら
+// 対象を止めずに取り外して終わる（attach で取り付けた対象は kill しない）。このプロセスが落ちても対象は動き続ける。
+type server struct {
+	client *rpc2.RPCClient
+	conn   net.Conn
+	cmd    *exec.Cmd
+	dir    string
+	info   *buildinfo.BuildInfo
+	// exited は dlv が終わると閉じる。
+	exited chan struct{}
+	output *tail
+
+	closeOnce sync.Once
+	closeErr  error
+}
+
+// startServer は p に dlv を取り付け、接続する。
+func startServer(ctx context.Context, cfg Config, p domain.Process) (*server, error) {
+	cfg = cfg.withDefaults()
+	if p.PID <= 0 {
+		return nil, fmt.Errorf("delve: pid %d: %w", p.PID, domain.ErrInvalidArgument)
+	}
+	if err := syscall.Kill(p.PID, 0); errors.Is(err, syscall.ESRCH) {
+		return nil, fmt.Errorf("delve: process %d (%s): %w", p.PID, p.Component, domain.ErrNotFound)
+	}
+	info, err := readBuildInfo(p.PID, p.BinaryPath)
+	if err != nil {
+		return nil, fmt.Errorf("delve: read the Go version of process %d: %w", p.PID, err)
+	}
+	version, err := DelveVersionFor(info.GoVersion)
+	if err != nil {
+		return nil, fmt.Errorf("delve: process %d: %w", p.PID, err)
+	}
+	dir, err := os.MkdirTemp(cfg.SocketParent, "kaidoku-dlv-")
+	if err != nil {
+		return nil, err
+	}
+	// MkdirTemp は 0700 で作るが、umask などに頼らないよう明示する。
+	if err := os.Chmod(dir, 0o700); err != nil {
+		_ = os.RemoveAll(dir)
+		return nil, err
+	}
+	sock := filepath.Join(dir, "dlv.sock")
+	argv := append(cfg.Launcher(version),
+		"attach", strconv.Itoa(p.PID), "--headless", "--api-version=2", "--listen=unix:"+sock)
+	s := &server{dir: dir, info: info, exited: make(chan struct{}), output: &tail{max: 4096}}
+	s.cmd = exec.Command(argv[0], argv[1:]...)
+	s.cmd.Stdout, s.cmd.Stderr = s.output, s.output
+	// 端末の Ctrl-C などが dlv に直接届かないようにし、取り外しはこちらの Detach で行う。
+	s.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := s.cmd.Start(); err != nil {
+		_ = os.RemoveAll(dir)
+		return nil, fmt.Errorf("delve: start %s: %w", strings.Join(argv, " "), err)
+	}
+	go func() {
+		_ = s.cmd.Wait()
+		close(s.exited)
+	}()
+	conn, err := s.dial(ctx, sock, cfg.StartTimeout)
+	if err != nil {
+		s.kill()
+		return nil, fmt.Errorf("delve: attach to process %d with Delve %s: %w (dlv output: %s)", p.PID, version, err, s.output)
+	}
+	s.conn = conn
+	s.client = rpc2.NewClientFromConn(conn)
+	return s, nil
+}
+
+// dial は、dlv が待ち受けを始めるまで接続を試す。最初に成功した接続をそのまま使う
+// （--accept-multiclient なしの dlv は、最初の接続が切れると終わるため）。
+func (s *server) dial(ctx context.Context, sock string, timeout time.Duration) (net.Conn, error) {
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if conn, err := net.Dial("unix", sock); err == nil {
+			return conn, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-deadline.C:
+			return nil, errors.New("dlv did not start listening in time")
+		case <-s.exited:
+			return nil, errors.New("dlv exited")
+		case <-tick.C:
+		}
+	}
+}
+
+// close は、対象を動かしたまま取り外し、dlv の終わりを待ってソケットのディレクトリを消す。
+// Delve の Detach はブレークポイントをすべて外してから取り外す。ctx が終わっても dlv が終わらなければ、
+// 接続を閉じ（dlv は取り外して終わる）、それでも終わらなければ dlv を kill する。2回目以降は1回目の結果を返す。
+func (s *server) close(ctx context.Context) error {
+	s.closeOnce.Do(func() {
+		done := make(chan error, 1)
+		go func() { done <- s.client.Detach(false) }()
+		select {
+		case s.closeErr = <-done:
+		case <-ctx.Done():
+			s.closeErr = ctx.Err()
+		case <-s.exited:
+		}
+		_ = s.conn.Close()
+		select {
+		case <-s.exited:
+		case <-time.After(10 * time.Second):
+			s.kill()
+		}
+		if err := os.RemoveAll(s.dir); err != nil && s.closeErr == nil {
+			s.closeErr = err
+		}
+		if s.closeErr != nil {
+			s.closeErr = fmt.Errorf("delve: detach: %w (dlv output: %s)", s.closeErr, s.output)
+		}
+	})
+	return s.closeErr
+}
+
+// kill は dlv を止めて、ソケットのディレクトリを消す。取り付けが済んでいない、または取り外しが進まないときだけ使う。
+// mise exec が dlv を子として動かしても残らないよう、プロセスグループごと止める。
+func (s *server) kill() {
+	_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
+	<-s.exited
+	_ = os.RemoveAll(s.dir)
+}
+
+// tail は、dlv の出力の最後の max バイトを持つ。エラーの説明に使う。
+type tail struct {
+	mu  sync.Mutex
+	max int
+	buf []byte
+}
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.buf = append(t.buf, p...)
+	if over := len(t.buf) - t.max; over > 0 {
+		t.buf = t.buf[over:]
+	}
+	return len(p), nil
+}
+
+func (t *tail) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return strings.TrimSpace(string(t.buf))
+}

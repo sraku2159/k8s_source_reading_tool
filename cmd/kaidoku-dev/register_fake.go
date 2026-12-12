@@ -7,6 +7,7 @@ import (
 	dependencyfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/dependencyreader/fake"
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	sourcefetcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/fake"
+	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
@@ -33,4 +34,5 @@ func init() {
 	dependencyReaders.Register(sourcecatalogfake.DependencyReader, func(Env) (port.DependencyReader, error) {
 		return dependencyfake.Reader{}, nil
 	})
+	tracers.Register(Fake, func(Env) (port.Tracer, error) { return tracerfake.New(), nil })
 }
