@@ -7,9 +7,9 @@
 // 追跡の取り付けはエージェントの中にセッションとして持ち、ID で指す。ネットワークを越えて、取り付けたものを指すため。
 // 追跡のイベントとブレークポイントで止まった通知は、取り付けた Tracer、Debugger のチャネルをそのまま流す。読み手が
 // 遅れたときに捨てた数（domain.Event.Lost）は Tracer が数えるので、エージェントと通信は捨てずに、読み手の速さに
-// 合わせて流す（docs/decisions/0010-agent-api.md の「イベントの流し方」）。
+// 合わせて流す。
 //
-// 通信の方式と相手の確かめ方は 0010 で決める。この package は通信を持たない。
+// 通信の方式と相手の確かめ方は、判断の記録 0010（#127 で相談中）で決める。この package は通信を持たない。
 package agent
 
 import (
@@ -236,16 +236,19 @@ func (a *Agent) ResetData(ctx context.Context, name domain.ComponentName) error 
 }
 
 // attachable は、p がエージェントの起動したプロセスかを確かめる。
-func (a *Agent) attachable(p domain.Process) error {
+// attachable は、取り付けてよいプロセスを、エージェントが起動したときの値で返す。呼び出し側が渡した BinaryPath は使わない。
+// 取り付けの相手（eBPF の uprobe を張るファイル、Delve に渡すファイル）を、通信の向こうから指せないようにするため。
+func (a *Agent) attachable(p domain.Process) (domain.Process, error) {
 	if err := a.check(p.Component); err != nil {
-		return err
+		return domain.Process{}, err
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if started, ok := a.started[p.Component]; !ok || started.PID != p.PID {
-		return fmt.Errorf("agent: process %d of %s was not started by this agent: %w", p.PID, p.Component, domain.ErrNotFound)
+	started, ok := a.started[p.Component]
+	if !ok || started.PID != p.PID {
+		return domain.Process{}, fmt.Errorf("agent: process %d of %s was not started by this agent: %w", p.PID, p.Component, domain.ErrNotFound)
 	}
-	return nil
+	return started, nil
 }
 
 // AttachTrace は API を満たす。
@@ -253,7 +256,8 @@ func (a *Agent) AttachTrace(ctx context.Context, p domain.Process) (TraceID, err
 	if a.cfg.Tracer == nil {
 		return "", fmt.Errorf("agent: no tracer in this box: %w", domain.ErrNotReady)
 	}
-	if err := a.attachable(p); err != nil {
+	p, err := a.attachable(p)
+	if err != nil {
 		return "", err
 	}
 	s, err := a.cfg.Tracer.Attach(ctx, p)
@@ -312,7 +316,8 @@ func (a *Agent) AttachDebug(ctx context.Context, p domain.Process) (DebugID, err
 	if a.cfg.Debugger == nil {
 		return "", fmt.Errorf("agent: no debugger in this box: %w", domain.ErrNotReady)
 	}
-	if err := a.attachable(p); err != nil {
+	p, err := a.attachable(p)
+	if err != nil {
 		return "", err
 	}
 	s, err := a.cfg.Debugger.Attach(ctx, p)

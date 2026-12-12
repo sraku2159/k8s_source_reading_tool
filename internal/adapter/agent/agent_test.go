@@ -12,6 +12,7 @@ import (
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
 	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
 func TestNewRejectsInvalidConfig(t *testing.T) {
@@ -189,5 +190,34 @@ func TestCloseDetachesEverything(t *testing.T) {
 	}
 	if _, err := a.TraceEvents(ctx, tid); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("TraceEvents after Close: %v, want ErrNotFound", err)
+	}
+}
+
+// recordingTracer は、Attach に渡されたプロセスを覚える。
+type recordingTracer struct {
+	*tracerfake.Tracer
+	got domain.Process
+}
+
+func (r *recordingTracer) Attach(ctx context.Context, p domain.Process) (port.TraceSession, error) {
+	r.got = p
+	return r.Tracer.Attach(ctx, p)
+}
+
+func TestAttachUsesTheBinaryTheAgentStarted(t *testing.T) {
+	tracer := &recordingTracer{Tracer: tracerfake.New(agenttest.Process)}
+	a, p := agenttest.Start(t, tracer, nil)
+	if p.BinaryPath == "" {
+		t.Fatal("started process has no BinaryPath")
+	}
+
+	// 呼び出し側が別のファイルを指しても、エージェントが起動したときのファイルに取り付ける。
+	other := p
+	other.BinaryPath = "/etc/passwd"
+	if _, err := a.AttachTrace(t.Context(), other); err != nil {
+		t.Fatal(err)
+	}
+	if tracer.got.BinaryPath != p.BinaryPath {
+		t.Errorf("Tracer got BinaryPath %q, want %q", tracer.got.BinaryPath, p.BinaryPath)
 	}
 }
