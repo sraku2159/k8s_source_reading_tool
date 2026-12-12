@@ -2,6 +2,8 @@ package process
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -66,7 +68,8 @@ func isLoopback(host string) bool {
 }
 
 // readyCheck は、ReadyURL に 2xx が返るかを確かめる関数を返す。ReadyURL が空なら nil を返す。
-func readyCheck(raw string) (func(context.Context) bool, error) {
+// roots が nil でなければ、https の証明書を roots で確かめる（nil ならシステムの CA）。
+func readyCheck(raw string, roots *x509.CertPool) (func(context.Context) bool, error) {
 	if raw == "" {
 		return nil, nil
 	}
@@ -75,7 +78,8 @@ func readyCheck(raw string) (func(context.Context) bool, error) {
 		return nil, fmt.Errorf("ready URL %q must be http or https on localhost: %w", raw, domain.ErrInvalidArgument)
 	}
 	// localhost でも、環境変数のプロキシを通さない。
-	client := &http.Client{Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}, Timeout: readyRequestLimit}
+	transport := &http.Transport{Proxy: nil, DisableKeepAlives: true, TLSClientConfig: &tls.Config{RootCAs: roots}}
+	client := &http.Client{Transport: transport, Timeout: readyRequestLimit}
 	return func(ctx context.Context) bool {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 		if err != nil {

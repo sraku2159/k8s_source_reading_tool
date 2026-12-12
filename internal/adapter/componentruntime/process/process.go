@@ -32,9 +32,9 @@
 // # 準備の確認と停止
 //
 // Start は、定義の ReadyURL に 2xx が返るまで待ってから返る。ReadyURL は http か https で、localhost の
-// アドレスに限る。https の証明書は、今はシステムの CA で確かめる（CertificateIssuer の CA を信頼するのは、
-// 証明書の書き出しを実装するときに足す）。ReadyURL が空なら、プロセスを起動できた時点で準備ができたとみなす。
-// 待つ上限は Config.ReadyTimeout。
+// アドレスに限る。https の証明書は、Config.Certificates が RootCAProvider を満たし（X509Issuer は満たす）、
+// その CA がすでにあればその CA で、そうでなければシステムの CA で確かめる。ReadyURL が空なら、プロセスを
+// 起動できた時点で準備ができたとみなす。待つ上限は Config.ReadyTimeout。
 //
 // 子プロセスは自分のプロセスグループで動かす。Stop は、プロセスグループに SIGTERM を送り、Config.StopTimeout の
 // あいだに終わらなければ SIGKILL を送る。プロセスが自分で終わったときは、状態を domain.StateFailed にする。
@@ -43,6 +43,32 @@
 //
 // 定義の DependsOn のコンポーネントがこの Runtime で動いていなければ、Start は domain.ErrNotReady を返す。
 // 定義の Certificates があるときは、起動の前に Config.Certificates に証明書を書き出させる。
+//
+// # 証明書
+//
+// X509Issuer は、crypto/x509 で証明書を作る CertificateIssuer（0001 の「決めたこと」の7）。鍵はすべて
+// ECDSA P-256。{{certs}} のディレクトリ（0700）に次のファイルを書く。ファイルはすべて 0600 にする。
+//
+//	ca.crt, ca.key                 自己署名の CA（10年。残りが1年を切ったら作り直す）
+//	<Name>.crt, <Name>.key         定義の Certificates の1つずつ（CA が署名する。1年。残りが30日を切ったら作り直す）
+//	<Name>.kubeconfig              Usage が client の証明書だけ
+//
+// <Name> は domain.CertificateRequest.Name で、英数字、'.'、'_'、'-' だけを使い、"ca" は使えない。ディレクトリは
+// すべてのコンポーネントで共通なので、同じ Name はどのコンポーネントから頼んでも同じファイルを指す。
+// 定義からは --tls-cert-file={{certs}}/kube-apiserver.crt や --kubeconfig={{certs}}/admin.kubeconfig の形で指す。
+//
+// Usage が server の証明書の ExtKeyUsage は ServerAuth、client は ClientAuth で、KeyUsage は
+// DigitalSignature。Kubernetes のクライアントの証明書では、CommonName がユーザー名、Organizations がグループになる。
+//
+// Issue は、手元の証明書が今の CA の署名で、CommonName、Organizations、DNSNames、IPAddresses、Usage が要求と
+// 同じで、期限が近くなければ書き直さない。CA を作り直すと、ほかの証明書と kubeconfig は、次にそれを頼む
+// Issue で作り直される。
+//
+// kubeconfig の形は Kubernetes の hack/lib/util.sh の write_client_kubeconfig に合わせる。クラスタ、ユーザー、
+// コンテキストを1つずつ持ち、クラスタとコンテキストの名前は kaidoku-dev、ユーザーの名前は <Name>。
+// クラスタの certificate-authority-data に ca.crt の中身を埋め込み、ユーザーの client-certificate と
+// client-key は <Name>.crt と <Name>.key の絶対パスで指す。server は X509IssuerConfig.APIServerURL で
+// 渡し、空なら DefaultAPIServerURL（https://localhost:6443。local-up-cluster.sh の既定）にする。
 //
 // # ログと状態の変化
 //
@@ -53,9 +79,11 @@ package process
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -250,7 +278,11 @@ func (r *Runtime) start(ctx context.Context, c *component) (domain.Process, erro
 			return domain.Process{}, fmt.Errorf("process runtime: issue certificates for %q: %w", name, err)
 		}
 	}
-	ready, err := readyCheck(c.def.ReadyURL)
+	roots, err := r.readyRoots(c.def.ReadyURL)
+	if err != nil {
+		return domain.Process{}, fmt.Errorf("process runtime: %q: %w", name, err)
+	}
+	ready, err := readyCheck(c.def.ReadyURL, roots)
 	if err != nil {
 		return domain.Process{}, fmt.Errorf("process runtime: %q: %w", name, err)
 	}
@@ -285,6 +317,23 @@ func (r *Runtime) start(ctx context.Context, c *component) (domain.Process, erro
 	}
 	r.setState(c, domain.StateRunning, "")
 	return processOf(name, p), nil
+}
+
+// readyRoots は、https の ReadyURL を確かめる CA を返す。Config.Certificates が RootCAProvider を満たし、
+// CA がすでにあればその CA を、そうでなければ nil（システムの CA）を返す。
+func (r *Runtime) readyRoots(readyURL string) (*x509.CertPool, error) {
+	p, ok := r.cfg.Certificates.(RootCAProvider)
+	if u, err := url.Parse(readyURL); !ok || err != nil || u.Scheme != "https" {
+		return nil, nil
+	}
+	roots, err := p.RootCAs(r.certsDir())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("CA for the ready URL: %w", err)
+	}
+	return roots, nil
 }
 
 func processOf(name domain.ComponentName, p *proc) domain.Process {
