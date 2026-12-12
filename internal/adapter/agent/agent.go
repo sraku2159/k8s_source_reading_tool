@@ -235,7 +235,6 @@ func (a *Agent) ResetData(ctx context.Context, name domain.ComponentName) error 
 	return a.cfg.Runtime.ResetData(ctx, name)
 }
 
-// attachable は、p がエージェントの起動したプロセスかを確かめる。
 // attachable は、取り付けてよいプロセスを、エージェントが起動したときの値で返す。呼び出し側が渡した BinaryPath は使わない。
 // 取り付けの相手（eBPF の uprobe を張るファイル、Delve に渡すファイル）を、通信の向こうから指せないようにするため。
 func (a *Agent) attachable(p domain.Process) (domain.Process, error) {

@@ -204,9 +204,21 @@ func (r *recordingTracer) Attach(ctx context.Context, p domain.Process) (port.Tr
 	return r.Tracer.Attach(ctx, p)
 }
 
+// recordingDebugger は、Attach に渡されたプロセスを覚える。
+type recordingDebugger struct {
+	*debuggerfake.Debugger
+	got domain.Process
+}
+
+func (r *recordingDebugger) Attach(ctx context.Context, p domain.Process) (port.DebugSession, error) {
+	r.got = p
+	return r.Debugger.Attach(ctx, p)
+}
+
 func TestAttachUsesTheBinaryTheAgentStarted(t *testing.T) {
 	tracer := &recordingTracer{Tracer: tracerfake.New(agenttest.Process)}
-	a, p := agenttest.Start(t, tracer, nil)
+	debugger := &recordingDebugger{Debugger: debuggerfake.New(agenttest.Process)}
+	a, p := agenttest.Start(t, tracer, debugger)
 	if p.BinaryPath == "" {
 		t.Fatal("started process has no BinaryPath")
 	}
@@ -219,5 +231,11 @@ func TestAttachUsesTheBinaryTheAgentStarted(t *testing.T) {
 	}
 	if tracer.got.BinaryPath != p.BinaryPath {
 		t.Errorf("Tracer got BinaryPath %q, want %q", tracer.got.BinaryPath, p.BinaryPath)
+	}
+	if _, err := a.AttachDebug(t.Context(), other); err != nil {
+		t.Fatal(err)
+	}
+	if debugger.got.BinaryPath != p.BinaryPath {
+		t.Errorf("Debugger got BinaryPath %q, want %q", debugger.got.BinaryPath, p.BinaryPath)
 	}
 }
