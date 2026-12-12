@@ -48,6 +48,11 @@ func newFetcher(t *testing.T) *git.Fetcher {
 	return f
 }
 
+func TestMain(m *testing.M) {
+	gitrepotest.IsolateGlobalConfig()
+	os.Exit(m.Run())
+}
+
 func TestContract(t *testing.T) { runContract(t) }
 
 // git の safe.bareRepository=explicit（bare のリポジトリを --git-dir なしで開かない設定）でも動く。
@@ -94,6 +99,25 @@ func TestResolveReachesTheSameCommitByTagBranchAndHash(t *testing.T) {
 		if src.RemoteURL != "https://github.com/example/small" {
 			t.Errorf("Resolve(%q).RemoteURL = %q", tc.ref, src.RemoteURL)
 		}
+	}
+}
+
+// 取得のためのクローンは、執筆者の git の全体設定に左右されない（docs/decisions/0005 の「決めたこと」の5）。
+// ここでは、参照先を存在しない場所に書き換える設定（url.<base>.insteadOf）を global に置いても、取得できることを
+// 確かめる。
+func TestFetchIgnoresGlobalGitConfig(t *testing.T) {
+	r := newSmallRepo(t)
+	f := newFetcher(t)
+	gitrepotest.UseGlobalConfig(t, "[url \""+filepath.Join(t.TempDir(), "missing")+"\"]\n\tinsteadOf = "+r.Dir+"\n")
+	src, err := f.Resolve(t.Context(), domain.SourceSpec{Location: r.Dir, Ref: "v1.36.0"})
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if src.Commit != r.c2 {
+		t.Errorf("Resolve(v1.36.0) = %s, want %s", src.Commit, r.c2)
+	}
+	if err := f.Fetch(t.Context(), src, t.TempDir()); err != nil {
+		t.Fatalf("Fetch: %v", err)
 	}
 }
 

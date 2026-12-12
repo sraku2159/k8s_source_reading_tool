@@ -58,6 +58,11 @@ func (fx fixture) resolve(t *testing.T, spec domain.SourceSpec) domain.ResolvedS
 	return src
 }
 
+func TestMain(m *testing.M) {
+	gitrepotest.IsolateGlobalConfig()
+	os.Exit(m.Run())
+}
+
 func TestContract(t *testing.T) { runContract(t) }
 
 // git の safe.bareRepository=explicit（bare のリポジトリを --git-dir なしで開かない設定）でも動く。

@@ -92,7 +92,7 @@ func syncClone(ctx context.Context, location, dir, ref string) error {
 		if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 			return err
 		}
-		if _, err := gitrepo.Git(ctx, "", "init", "--bare", "--quiet", "--", dir); err != nil {
+		if err := gitrepo.InitBare(ctx, dir); err != nil {
 			return err
 		}
 	}

@@ -83,3 +83,21 @@ func (r *Repo) Commit(subject string, files map[string]string) string {
 	r.Git("commit", "--quiet", "-m", subject)
 	return r.Git("rev-parse", "HEAD")
 }
+
+// IsolateGlobalConfig は、テストのプロセスから git の全体設定（global と system）を外す。TestMain で
+// 呼ぶ（docs/decisions/0005-rebuild-tool-versions-delve.md の「決めたこと」の5。手元の設定でテストの
+// 結果が変わらないようにする）。
+func IsolateGlobalConfig() {
+	os.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	os.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+}
+
+// UseGlobalConfig は、このテストのあいだ、content を git の global の設定にする。
+func UseGlobalConfig(t *testing.T, content string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", path)
+}

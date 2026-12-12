@@ -44,9 +44,21 @@ func CheckArg(what, s string) error {
 
 // Git は、dir で git を実行して標準出力を返す。args の先頭が git のサブコマンド。対話の入力は求めず、
 // 使うプロトコルは file、http、https、ssh、git に限る（ext:: などで任意のコマンドを動かさない）。
-// 失敗したときの error は、標準エラー出力を含む。
+// dir が bare のリポジトリ（取得の実装が作ったクローン）なら、git の全体設定（global と system）を外す
+// （docs/decisions/0005-rebuild-tool-versions-delve.md の「決めたこと」の5）。執筆者の作業ツリーは、執筆者の
+// 設定のまま読む。失敗したときの error は、標準エラー出力を含む。
 func Git(ctx context.Context, dir string, args ...string) ([]byte, error) {
-	cmd := Command(ctx, dir, args...)
+	return run(ctx, Command(ctx, dir, args...), args)
+}
+
+// InitBare は、path に取得のためのクローン（bare のリポジトリ）を作る。Git と同じく、全体設定は外す。
+func InitBare(ctx context.Context, path string) error {
+	args := []string{"init", "--bare", "--quiet", "--", path}
+	_, err := run(ctx, command(ctx, "", true, args...), args)
+	return err
+}
+
+func run(ctx context.Context, cmd *exec.Cmd, args []string) ([]byte, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -58,14 +70,22 @@ func Git(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	return stdout.Bytes(), nil
 }
 
-// Command は、Git と同じ環境で git を実行する exec.Cmd を返す（出力を流して読みたいとき用）。
+// Command は、Git と同じ環境で git を実行する exec.Cmd を返す（出力を流して読みたいとき用）。bare の
+// リポジトリでは、Git と同じく全体設定を外す。
 // dir が bare のリポジトリ（クローンの置き場所）なら、--git-dir で明示して開く。git の
 // safe.bareRepository=explicit の設定では、作業ディレクトリから bare のリポジトリを見つけて開くことが
 // 拒まれるため。
 func Command(ctx context.Context, dir string, args ...string) *exec.Cmd {
-	if isBare(dir) {
+	bare := isBare(dir)
+	if bare {
 		args = append([]string{"--git-dir=" + dir}, args...)
 	}
+	return command(ctx, dir, bare, args...)
+}
+
+// command は、isolated のとき git の全体設定（global と system）を外して git を実行する exec.Cmd を返す。
+// GIT_CONFIG_COUNT などの環境変数で渡した設定は、外したあとも効く。
+func command(ctx context.Context, dir string, isolated bool, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
@@ -73,6 +93,9 @@ func Command(ctx context.Context, dir string, args ...string) *exec.Cmd {
 		"GIT_ALLOW_PROTOCOL=file:http:https:ssh:git",
 		"LC_ALL=C",
 	)
+	if isolated {
+		cmd.Env = append(cmd.Env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+	}
 	return cmd
 }
 
