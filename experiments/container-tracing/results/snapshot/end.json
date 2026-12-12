@@ -1,0 +1,1 @@
+{"states": {"etcd": "S", "apiserver": "S", "kcm": "S", "sched": "S", "selfsim": "S"}, "lease": {"kube-controller-manager": ["kcm_ffba75c2-1383-4da5-9d32-5547512ede92", 0], "kube-scheduler": ["sched_0ed71bf4-c119-456b-9ac4-5f402378f23e", 0]}}

@@ -1,0 +1,4 @@
+1127 /go/pkg/mod
+1099 /usr/local/go
+358 /src/etcd
+6 その他（./ など）

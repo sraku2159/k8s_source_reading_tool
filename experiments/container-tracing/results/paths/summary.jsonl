@@ -1,0 +1,7 @@
+{"case":"kcm-src-same","source_shown":"yes","error":""}
+{"case":"kcm-src-missing","source_shown":"no","error":"open /src/k8s/pkg/controller/deployment/deployment_controller.go: no such file or directory"}
+{"case":"kcm-src-moved","source_shown":"yes","error":""}
+{"case":"kcm-goroot-missing","source_shown":"no","error":"open /usr/local/go/src/runtime/proc.go: no such file or directory"}
+{"case":"kcm-goroot-versioned","source_shown":"yes","error":""}
+{"case":"etcd-modcache-missing","source_shown":"no","error":"open /go/pkg/mod/go.etcd.io/bbolt@v1.4.3/db.go: no such file or directory"}
+{"case":"etcd-modcache-same","source_shown":"yes","error":""}

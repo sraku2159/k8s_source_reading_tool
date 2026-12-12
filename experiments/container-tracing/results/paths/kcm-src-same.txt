@@ -1,0 +1,12 @@
+(dlv) Showing /src/k8s/pkg/controller/deployment/deployment_controller.go:589 (PC: 0x28d6156)
+   584:		return podMap, nil
+   585:	}
+   586:	
+   587:	// syncDeployment will sync the deployment with the given key.
+   588:	// This function is not meant to be invoked concurrently with the same key.
+   589:	func (dc *DeploymentController) syncDeployment(ctx context.Context, key string) error {
+   590:		logger := klog.FromContext(ctx)
+   591:		namespace, name, err := cache.SplitMetaNamespaceKey(key)
+   592:		if err != nil {
+   593:			logger.Error(err, "Failed to split meta namespace cache key", "cacheKey", key)
+   594:			return err
