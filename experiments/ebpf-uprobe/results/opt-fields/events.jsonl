@@ -1,0 +1,13 @@
+{"g":"1fc368b750e0","image":"registry.k8s.io/pause:3.10","kind":"enter","name":"optf-1","replicas":3,"rs0":"\u003c読めない段 0\u003e","rs0kind":"\u003c読めない段 0\u003e","ts_ns":1841223093172}
+{"g":"1fc368b750e0","image":"registry.k8s.io/pause:3.10","kind":"enter","name":"optf-1","replicas":3,"rs0":"optf-1-5dffc76bb","rs0kind":"Deployment","ts_ns":1841233328561}
+{"g":"1fc368b752c0","image":"registry.k8s.io/pause:3.10","kind":"enter","name":"optf-1","replicas":3,"rs0":"optf-1-5dffc76bb","rs0kind":"Deployment","ts_ns":1841238512496}
+{"g":"1fc368b752c0","image":"registry.k8s.io/pause:3.10","kind":"enter","name":"optf-1","replicas":3,"rs0":"optf-1-5dffc76bb","rs0kind":"Deployment","ts_ns":1841238715261}
+{"g":"1fc368b750e0","image":"registry.k8s.io/pause:3.10","kind":"enter","name":"optf-1","replicas":3,"rs0":"optf-1-5dffc76bb","rs0kind":"Deployment","ts_ns":1841239669401}
+{"g":"1fc368b74f00","image":"registry.k8s.io/pause:3.10","kind":"enter","name":"optf-1","replicas":3,"rs0":"optf-1-5dffc76bb","rs0kind":"Deployment","ts_ns":1841244600089}
+{"g":"1fc368b74f00","image":"registry.k8s.io/pause:3.10","kind":"enter","name":"optf-1","replicas":3,"rs0":"optf-1-5dffc76bb","rs0kind":"Deployment","ts_ns":1841247465442}
+{"g":"1fc368b752c0","image":"registry.k8s.io/pause:3.10","kind":"enter","name":"optf-2","replicas":3,"rs0":"\u003c読めない段 0\u003e","rs0kind":"\u003c読めない段 0\u003e","ts_ns":1844520264813}
+{"g":"1fc368b752c0","image":"registry.k8s.io/pause:3.10","kind":"enter","name":"optf-2","replicas":3,"rs0":"optf-2-669545d9dc","rs0kind":"Deployment","ts_ns":1844532466553}
+{"g":"1fc368b752c0","image":"registry.k8s.io/pause:3.10","kind":"enter","name":"optf-2","replicas":3,"rs0":"optf-2-669545d9dc","rs0kind":"Deployment","ts_ns":1844536925132}
+{"g":"1fc368b754a0","image":"registry.k8s.io/pause:3.10","kind":"enter","name":"optf-2","replicas":3,"rs0":"optf-2-669545d9dc","rs0kind":"Deployment","ts_ns":1844537517346}
+{"g":"1fc3681bd2c0","image":"registry.k8s.io/pause:3.10","kind":"enter","name":"optf-2","replicas":3,"rs0":"optf-2-669545d9dc","rs0kind":"Deployment","ts_ns":1844540117366}
+{"g":"1fc3681bd2c0","image":"registry.k8s.io/pause:3.10","kind":"enter","name":"optf-2","replicas":3,"rs0":"optf-2-669545d9dc","rs0kind":"Deployment","ts_ns":1844543029734}

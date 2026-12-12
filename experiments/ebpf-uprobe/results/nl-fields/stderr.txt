@@ -1,0 +1,7 @@
+field name: {Reg:3 N:1 Kind:0 Size:0 Off:[32 0 0 0]}
+field rv: {Reg:3 N:1 Kind:0 Size:0 Off:[112 0 0 0]}
+field gen: {Reg:3 N:1 Kind:1 Size:8 Off:[128 0 0 0]}
+field replicas: {Reg:3 N:2 Kind:1 Size:4 Off:[264 0 0 0]}
+field image: {Reg:3 N:2 Kind:0 Size:0 Off:[560 16 0 0]}
+field observed: {Reg:3 N:1 Kind:1 Size:8 Off:[1136 0 0 0]}
+attached 1 probes in 111.179412ms

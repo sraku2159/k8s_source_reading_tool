@@ -1,0 +1,27 @@
+{
+ "low": "0x495360",
+ "high": "0x49536d",
+ "entry_regs": {
+  "n": "DW_OP_reg0 RAX",
+  "s": "DW_OP_reg3 RBX, DW_OP_piece 0x8, DW_OP_reg2 RCX, DW_OP_piece 0x8",
+  "it": "DW_OP_reg5 RDI",
+  "~r0": null
+ },
+ "coverage": {
+  "entry": {
+   "pc": "0x495360",
+   "described": 3,
+   "total": 3
+  },
+  "mid": {
+   "pc": "0x495366",
+   "described": 3,
+   "total": 3
+  }
+ },
+ "return_values_at_ret": {
+  "~r0": []
+ },
+ "vars": 4,
+ "inlined_vars": 0
+}

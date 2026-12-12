@@ -1,0 +1,72 @@
+{
+ "low": "0x1c31040",
+ "high": "0x1c31531",
+ "entry_regs": {
+  "dc": "DW_OP_reg0 RAX",
+  "ctx": "DW_OP_reg3 RBX, DW_OP_piece 0x8, DW_OP_reg2 RCX, DW_OP_piece 0x8",
+  "d": "DW_OP_reg5 RDI",
+  "rsList": "DW_OP_reg4 RSI, DW_OP_piece 0x8, DW_OP_reg8 R8, DW_OP_piece 0x8, DW_OP_reg9 R9, DW_OP_piece 0x8",
+  "~r0": null,
+  "null": "DW_OP_reg5 RDI"
+ },
+ "coverage": {
+  "entry": {
+   "pc": "0x1c31040",
+   "described": 5,
+   "total": 17
+  },
+  "mid": {
+   "pc": "0x1c312b8",
+   "described": 10,
+   "total": 17
+  },
+  "ret0": {
+   "pc": "0x1c31207",
+   "described": 9,
+   "total": 17
+  },
+  "ret1": {
+   "pc": "0x1c31216",
+   "described": 10,
+   "total": 17
+  },
+  "ret2": {
+   "pc": "0x1c31225",
+   "described": 8,
+   "total": 17
+  },
+  "ret3": {
+   "pc": "0x1c31442",
+   "described": 10,
+   "total": 17
+  },
+  "ret4": {
+   "pc": "0x1c31485",
+   "described": 9,
+   "total": 17
+  },
+  "ret5": {
+   "pc": "0x1c314d0",
+   "described": 9,
+   "total": 17
+  },
+  "ret6": {
+   "pc": "0x1c314e0",
+   "described": 10,
+   "total": 17
+  }
+ },
+ "return_values_at_ret": {
+  "~r0": [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ]
+ },
+ "vars": 18,
+ "inlined_vars": 0
+}

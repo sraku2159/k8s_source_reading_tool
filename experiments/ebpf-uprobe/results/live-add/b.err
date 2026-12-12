@@ -1,0 +1,6 @@
+field d_name: {Reg:3 N:1 Kind:0 Size:0 Off:[32 0 0 0]}
+field d_rv: {Reg:3 N:1 Kind:0 Size:0 Off:[112 0 0 0]}
+field rs0_name: {Reg:4 N:2 Kind:0 Size:0 Off:[0 32 0 0]}
+field rs0_replicas: {Reg:4 N:3 Kind:1 Size:4 Off:[0 264 0 0]}
+field rs0_ready: {Reg:4 N:2 Kind:1 Size:4 Off:[0 1096 0 0]}
+attached 1 probes in 88.933142ms

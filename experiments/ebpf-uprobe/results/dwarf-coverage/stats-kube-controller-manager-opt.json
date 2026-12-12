@@ -1,0 +1,14 @@
+{
+ "version": 9,
+ "#functions": 144344,
+ "#inlined functions": 174705,
+ "#source variables": 1011510,
+ "#params": 573473,
+ "#local vars": 213341,
+ "sum_all_variables(#bytes in parent scope)": 343125428,
+ "sum_all_variables(#bytes in parent scope covered by DW_AT_location)": 258789089,
+ "sum_all_params(#bytes in parent scope)": 154972636,
+ "sum_all_params(#bytes in parent scope covered by DW_AT_location)": 136234686,
+ "sum_all_local_vars(#bytes in parent scope)": 188152792,
+ "sum_all_local_vars(#bytes in parent scope covered by DW_AT_location)": 122554403
+}
