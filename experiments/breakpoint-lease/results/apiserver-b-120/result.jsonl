@@ -1,0 +1,1 @@
+{"scenario":"apiserver","cfg":"b","hold":120,"kcm_exit_after_s":"","sched_exit_after_s":"","kcm_alive":"yes","sched_alive":"yes","trace_done_s":null,"node":{"node_ready":"Unknown","taints":["node.kubernetes.io/unreachable"]}}

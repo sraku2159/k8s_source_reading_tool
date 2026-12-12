@@ -1,0 +1,44 @@
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	get	system:apiserver	2026-12-12T08:17:02.231346Z	2026-12-12T08:17:02.232359Z	404
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	create	system:apiserver	2026-12-12T08:17:02.233469Z	2026-12-12T08:17:02.286785Z	404
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	get	system:apiserver	2026-12-12T08:17:02.487678Z	2026-12-12T08:17:02.488682Z	404
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	create	system:apiserver	2026-12-12T08:17:02.489347Z	2026-12-12T08:17:02.491466Z	201
+leases		kube-system	kube-scheduler	get	admin	2026-12-12T08:17:05.851489Z	2026-12-12T08:17:05.853098Z	404
+leases		kube-system	kube-scheduler	create	admin	2026-12-12T08:17:05.854159Z	2026-12-12T08:17:05.856408Z	201
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:05.857398Z	2026-12-12T08:17:05.859743Z	200
+leases		kube-system	kube-controller-manager	get	admin	2026-12-12T08:17:07.184116Z	2026-12-12T08:17:07.185568Z	404
+leases		kube-system	kube-controller-manager	create	admin	2026-12-12T08:17:07.186322Z	2026-12-12T08:17:07.188770Z	201
+leases		kube-system	kube-controller-manager	update	admin	2026-12-12T08:17:07.193907Z	2026-12-12T08:17:07.196257Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:07.861045Z	2026-12-12T08:17:07.863865Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:09.865573Z	2026-12-12T08:17:09.869002Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:11.870665Z	2026-12-12T08:17:11.873769Z	200
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	update	system:apiserver	2026-12-12T08:17:12.776901Z	2026-12-12T08:17:12.780409Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:13.875192Z	2026-12-12T08:17:13.878391Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:15.880076Z	2026-12-12T08:17:15.883279Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:17.884850Z	2026-12-12T08:17:17.888220Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:19.889947Z	2026-12-12T08:17:19.893458Z	200
+leases		kube-system	kube-controller-manager	update	admin	2026-12-12T08:17:20.204496Z	2026-12-12T08:17:20.208005Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:21.895777Z	2026-12-12T08:17:21.899728Z	200
+leases		kube-system	kube-controller-manager	update	admin	2026-12-12T08:17:22.209647Z	2026-12-12T08:17:22.213316Z	200
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	update	system:apiserver	2026-12-12T08:17:22.941345Z	2026-12-12T08:17:22.944780Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:23.901764Z	2026-12-12T08:17:23.905079Z	200
+leases		kube-system	kube-controller-manager	update	admin	2026-12-12T08:17:24.215348Z	2026-12-12T08:17:24.219113Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:25.907008Z	2026-12-12T08:17:25.910578Z	200
+leases		kube-system	kube-controller-manager	update	admin	2026-12-12T08:17:26.221400Z	2026-12-12T08:17:26.224567Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:27.912881Z	2026-12-12T08:17:27.916304Z	200
+leases		kube-system	kube-controller-manager	update	admin	2026-12-12T08:17:28.226222Z	2026-12-12T08:17:28.229562Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:29.918398Z	2026-12-12T08:17:29.921923Z	200
+leases		kube-system	kube-controller-manager	update	admin	2026-12-12T08:17:30.230971Z	2026-12-12T08:17:30.234743Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:31.924334Z	2026-12-12T08:17:31.928346Z	200
+leases		kube-system	kube-controller-manager	update	admin	2026-12-12T08:17:32.236894Z	2026-12-12T08:17:32.240966Z	200
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	update	system:apiserver	2026-12-12T08:17:33.180874Z	2026-12-12T08:17:33.184763Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:33.930298Z	2026-12-12T08:17:33.933602Z	200
+leases		kube-system	kube-controller-manager	update	admin	2026-12-12T08:17:34.243138Z	2026-12-12T08:17:34.246204Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:35.935338Z	2026-12-12T08:17:35.938756Z	200
+leases		kube-system	kube-controller-manager	update	admin	2026-12-12T08:17:36.248257Z	2026-12-12T08:17:36.251890Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:37.941365Z	2026-12-12T08:17:37.945263Z	200
+leases		kube-system	kube-controller-manager	update	admin	2026-12-12T08:17:38.253399Z	2026-12-12T08:17:38.256494Z	200
+leases		kube-system	kube-scheduler	update	admin	2026-12-12T08:17:39.947468Z	2026-12-12T08:17:39.950738Z	200
+leases		kube-system	kube-controller-manager	update	admin	2026-12-12T08:17:40.258294Z	2026-12-12T08:17:40.260725Z	200
+pods	binding	default	w1797063460-65c75f6747-555nh	create	admin	2026-12-12T08:17:40.258326Z	2026-12-12T08:17:40.261472Z	201
+pods	binding	default	w1797063460-65c75f6747-8dns7	create	admin	2026-12-12T08:17:40.255416Z	2026-12-12T08:17:40.261606Z	201
+pods	binding	default	w1797063460-65c75f6747-5brsw	create	admin	2026-12-12T08:17:40.264101Z	2026-12-12T08:17:40.269706Z	201

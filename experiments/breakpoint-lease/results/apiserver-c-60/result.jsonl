@@ -1,0 +1,1 @@
+{"scenario":"apiserver","cfg":"c","hold":60,"kcm_exit_after_s":"11.532934022","sched_exit_after_s":"16.662502721","kcm_alive":"no","sched_alive":"no","trace_done_s":null,"node":{"node_ready":"True","taints":[]}}

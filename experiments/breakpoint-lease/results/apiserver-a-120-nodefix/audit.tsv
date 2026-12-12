@@ -1,0 +1,11 @@
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	get	system:apiserver	2026-12-12T09:36:03.847185Z	2026-12-12T09:36:03.848416Z	404
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	create	system:apiserver	2026-12-12T09:36:03.849441Z	2026-12-12T09:36:03.905281Z	404
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	get	system:apiserver	2026-12-12T09:36:04.106797Z	2026-12-12T09:36:04.108168Z	404
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	create	system:apiserver	2026-12-12T09:36:04.108892Z	2026-12-12T09:36:04.111233Z	201
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	update	system:apiserver	2026-12-12T09:36:14.203380Z	2026-12-12T09:36:14.206492Z	200
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	update	system:apiserver	2026-12-12T09:36:24.444882Z	2026-12-12T09:36:24.447969Z	200
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	update	system:apiserver	2026-12-12T09:38:31.957324Z	2026-12-12T09:38:32.169540Z	200
+leases		kube-system	apiserver-wlv32tlttr4jl3gtroqexyxapa	update	system:apiserver	2026-12-12T09:38:42.733075Z	2026-12-12T09:38:42.736055Z	200
+pods	binding	default	chk1797068331-5c9f58c94-cnknm	create	admin	2026-12-12T09:38:51.986524Z	2026-12-12T09:38:51.988485Z	201
+pods	binding	default	chk1797068331-5c9f58c94-crgnv	create	admin	2026-12-12T09:38:51.991410Z	2026-12-12T09:38:51.993563Z	201
+pods	binding	default	chk1797068331-5c9f58c94-7fw5k	create	admin	2026-12-12T09:38:51.991299Z	2026-12-12T09:38:51.993920Z	201

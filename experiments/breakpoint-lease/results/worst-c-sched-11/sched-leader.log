@@ -1,0 +1,17 @@
+I1212 07:59:45.061319   24191 flags.go:64] FLAG: --leader-elect="true"
+I1212 07:59:45.061321   24191 flags.go:64] FLAG: --leader-elect-lease-duration="15s"
+I1212 07:59:45.061323   24191 flags.go:64] FLAG: --leader-elect-renew-deadline="10s"
+I1212 07:59:45.061324   24191 flags.go:64] FLAG: --leader-elect-resource-lock="leases"
+I1212 07:59:45.061326   24191 flags.go:64] FLAG: --leader-elect-resource-name="kube-scheduler"
+I1212 07:59:45.061328   24191 flags.go:64] FLAG: --leader-elect-resource-namespace="kube-system"
+I1212 07:59:45.061330   24191 flags.go:64] FLAG: --leader-elect-retry-period="2s"
+	leaderElection:
+	  leaderElect: true
+I1212 07:59:45.512413   24191 leaderelection.go:258] "Attempting to acquire leader lease..." lock="kube-system/kube-scheduler"
+I1212 07:59:45.528132   24191 leaderelection.go:272] "Successfully acquired lease" lock="kube-system/kube-scheduler"
+I1212 07:59:58.544556   24191 leaderelection.go:454] "Failed to update lease optimistically, falling back to slow path" lock="kube-system/kube-scheduler" err="client rate limiter Wait returned an error: rate: Wait(n=1) would exceed context deadline"
+E1212 07:59:58.544662   24191 leaderelection.go:461] "Error retrieving lease lock" err="client rate limiter Wait returned an error: rate: Wait(n=1) would exceed context deadline" lock="kube-system/kube-scheduler"
+I1212 07:59:58.544761   24191 leaderelection.go:454] "Failed to update lease optimistically, falling back to slow path" lock="kube-system/kube-scheduler" err="client rate limiter Wait returned an error: rate: Wait(n=1) would exceed context deadline"
+E1212 07:59:58.544800   24191 leaderelection.go:461] "Error retrieving lease lock" err="client rate limiter Wait returned an error: rate: Wait(n=1) would exceed context deadline" lock="kube-system/kube-scheduler"
+I1212 07:59:58.544820   24191 leaderelection.go:304] "Failed to renew lease" lock="kube-system/kube-scheduler" err="context deadline exceeded"
+E1212 07:59:58.554282   24191 server.go:328] "Leaderelection lost"

@@ -1,0 +1,11 @@
+I1212 07:59:17.823712   24035 flags.go:64] FLAG: --leader-elect="true"
+I1212 07:59:17.823715   24035 flags.go:64] FLAG: --leader-elect-lease-duration="15s"
+I1212 07:59:17.823717   24035 flags.go:64] FLAG: --leader-elect-renew-deadline="10s"
+I1212 07:59:17.823719   24035 flags.go:64] FLAG: --leader-elect-resource-lock="leases"
+I1212 07:59:17.823721   24035 flags.go:64] FLAG: --leader-elect-resource-name="kube-scheduler"
+I1212 07:59:17.823723   24035 flags.go:64] FLAG: --leader-elect-resource-namespace="kube-system"
+I1212 07:59:17.823725   24035 flags.go:64] FLAG: --leader-elect-retry-period="2s"
+	leaderElection:
+	  leaderElect: true
+I1212 07:59:18.130763   24035 leaderelection.go:258] "Attempting to acquire leader lease..." lock="kube-system/kube-scheduler"
+I1212 07:59:18.135091   24035 leaderelection.go:272] "Successfully acquired lease" lock="kube-system/kube-scheduler"
