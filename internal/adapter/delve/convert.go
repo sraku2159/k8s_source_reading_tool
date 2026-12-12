@@ -39,6 +39,9 @@ func convertValues(vs []api.Variable, ref refFunc) []domain.Value {
 // convertValue は Delve の値を domain.Value にする。中身は LoadConfig で読んだ深さまで。
 // ref が nil でなければ、読みきれなかった値に Ref を付ける。Tracer はあとから開く手段を持たないので nil を渡す。
 func convertValue(v *api.Variable, ref refFunc) domain.Value {
+	if v.Unreadable != "" {
+		return domain.Value{Name: v.Name, Type: v.Type, Unreadable: v.Unreadable}
+	}
 	out := domain.Value{Name: v.Name, Type: v.Type, Text: v.SinglelineString(), Children: convertValues(v.Children, ref)}
 	if v.Kind == reflect.Interface && len(v.Children) == 1 {
 		out.ConcreteType = v.Children[0].Type

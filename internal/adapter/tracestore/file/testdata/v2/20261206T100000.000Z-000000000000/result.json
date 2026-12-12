@@ -1,0 +1,22 @@
+{
+  "Links": [
+    {
+      "From": "s1",
+      "To": "s2",
+      "Rule": "audit-id",
+      "Basis": [
+        {
+          "Kind": "audit-id",
+          "Value": "audit-1"
+        }
+      ]
+    }
+  ],
+  "Merges": null,
+  "Uncorrelated": null,
+  "Overhead": {
+    "WithTracing": 1500000000,
+    "WithoutTracing": 200000000
+  },
+  "FinishedAt": "2026-12-06T10:00:01Z"
+}

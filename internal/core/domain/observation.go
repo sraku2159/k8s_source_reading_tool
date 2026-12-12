@@ -31,6 +31,10 @@ type Value struct {
 	Children []Value
 	// Ref は、まだ開いていない中身があるときの参照。開ききっていれば空。
 	Ref ValueRef
+	// Unreadable は、値を読めなかったときの理由（例: デバッグ情報に場所がない、メモリを読めなかった）。読めたときは空。
+	// 空でなければ、Text、Children、Ref は空にする。名前と型は分かる範囲で埋める
+	// （docs/decisions/0007-ebpf-main-tracing.md の「中心のパッケージへの影響」）。
+	Unreadable string
 }
 
 // FrameValues は1つのフレームの引数とローカル変数。

@@ -22,6 +22,8 @@
 //     すべてのステップがそろった状態を返す。
 //
 // 形式を変えるときは formatVersion を上げる。知らない版のトレースは、読まずにエラーを返す。
+// 読める古い版は readableVersions に並べる。版 2 は版 3 から domain.Value.Unreadable を除いた形なので、そのまま
+// 読む（すべての値を読めた値として読む）。書くのはいつも formatVersion。
 // 中身の JSON は domain の型を encoding/json でそのまま書くので、domain のフィールドの名前を変えると
 // 形式も変わる（testdata/golden の比較のテストで気づけるようにしてある）。
 package file
@@ -47,7 +49,7 @@ import (
 
 const (
 	formatName    = "kaidoku-dev/trace"
-	formatVersion = 2
+	formatVersion = 3
 
 	metaFile   = "meta.json"
 	stepsFile  = "steps.jsonl"
@@ -178,14 +180,17 @@ func (s *Store) readMeta(id domain.TraceID) (meta, error) {
 	if !found {
 		return meta{}, fmt.Errorf("file trace store: trace %q: %w", id, domain.ErrNotFound)
 	}
-	if m.Format != formatName || m.Version != formatVersion {
-		return meta{}, fmt.Errorf("file trace store: trace %q: unsupported format %q version %d (want %q version %d)", id, m.Format, m.Version, formatName, formatVersion)
+	if m.Format != formatName || !slices.Contains(readableVersions, m.Version) {
+		return meta{}, fmt.Errorf("file trace store: trace %q: unsupported format %q version %d (want %q version %v)", id, m.Format, m.Version, formatName, readableVersions)
 	}
 	if m.ID != id {
 		return meta{}, fmt.Errorf("file trace store: trace %q: meta.json names trace %q", id, m.ID)
 	}
 	return m, nil
 }
+
+// readableVersions は、読める形式の版。版を上げるときは、古い版を読めるならここに残し、読めないなら除く。
+var readableVersions = []int{2, formatVersion}
 
 func (s *Store) finished(id domain.TraceID) (bool, error) {
 	_, err := os.Stat(filepath.Join(s.dir(id), resultFile))

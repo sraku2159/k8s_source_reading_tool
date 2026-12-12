@@ -188,7 +188,11 @@ func sampleSteps() ([]domain.Step, []domain.StepValues) {
 			{Args: []domain.Value{{Name: "key", Type: "string", Text: `"/registry/deployments/default/sample-0"`}}},
 			{Locals: []domain.Value{{Name: "obj", Type: "runtime.Object", ConcreteType: "*apps.Deployment", Text: "*apps.Deployment{...}", Children: []domain.Value{{Name: "Name", Type: "string", Text: `"sample-0"`}}}}},
 		}},
-		{Frames: []domain.FrameValues{{Args: []domain.Value{{Name: "key", Type: "string", Text: `"default/sample-0"`}}}}},
+		{Frames: []domain.FrameValues{{Args: []domain.Value{
+			{Name: "key", Type: "string", Text: `"default/sample-0"`},
+			// 読めなかった値も、印と理由を保存して読み出せる。
+			{Name: "dc", Type: "*deployment.DeploymentController", Unreadable: "no location in the debug information"},
+		}}}},
 	}
 	return steps, values
 }
