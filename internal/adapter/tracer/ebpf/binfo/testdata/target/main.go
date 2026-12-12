@@ -25,6 +25,9 @@ type request struct {
 	status   code
 	Body     any
 	Err      error
+	Index    int
+	Ready    bool
+	Delta    int8
 }
 
 type meta struct{ Owner *owner }
@@ -67,6 +70,7 @@ func main() {
 		r := &request{
 			Name: n, Replicas: 3, Meta: &meta{Owner: &owner{Name: "owner-" + n}},
 			Items: []*item{{Key: []byte("k-" + n), Rev: 7}}, status: 2, Body: &owner{Name: n},
+			Ready: true, Delta: -2,
 		}
 		if n == "err" {
 			r.Err = errors.New("failed")

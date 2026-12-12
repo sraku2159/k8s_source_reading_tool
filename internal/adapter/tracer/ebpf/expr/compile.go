@@ -1,0 +1,647 @@
+package expr
+
+import (
+	"debug/dwarf"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"strconv"
+	"strings"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+// Program は、1つの観測する箇所の式を、1つの観測する番地のために翻訳したもの。Ops をカーネルで実行し、
+// その結果（Frame）を Eval でユーザー空間で評価する。
+type Program struct {
+	Ops        []Op
+	NumSlots   int
+	NumStrings int
+
+	cond    *node // nil なら常に観測する
+	extract []*node
+}
+
+// Compile は、条件と取り出す式を、番地で見える変数 vars（宣言の順。同じ名前は後のものが内側）で翻訳する。
+// 文法の外の式、見えない名前、ないフィールド、型に合わない演算、上限を超える式は domain.ErrInvalidArgument を
+// 包んだ誤りで断る。変数がその番地で場所を持たないときは断らず、その値を読めない値にする。
+func Compile(b *binfo.Binary, vars []binfo.Var, condition string, extract []string) (*Program, error) {
+	if len(extract) > domain.MaxExtractions {
+		return nil, invalid("%d extractions, more than %d", len(extract), domain.MaxExtractions)
+	}
+	c := &compiler{b: b, vars: map[string]binfo.Var{}, p: &Program{}, memo: map[Op]uint8{}}
+	for _, v := range vars {
+		c.vars[v.Name] = v
+	}
+	if condition != "" {
+		if err := domain.ValidateCondition(condition); err != nil {
+			return nil, err
+		}
+		n, err := c.compile(condition)
+		if err != nil {
+			return nil, fmt.Errorf("condition %q: %w", condition, err)
+		}
+		if n.vt != vBool {
+			return nil, invalid("condition %q is not a boolean", condition)
+		}
+		c.p.cond = n
+	}
+	for _, x := range extract {
+		if err := domain.ValidateExtraction(x); err != nil {
+			return nil, err
+		}
+		n, err := c.compile(x)
+		if err != nil {
+			return nil, fmt.Errorf("extraction %q: %w", x, err)
+		}
+		if n.vt != vInt && n.vt != vBool && n.vt != vString {
+			return nil, invalid("extraction %q is not a string, an integer or a boolean", x)
+		}
+		c.p.extract = append(c.p.extract, n)
+	}
+	return c.p, nil
+}
+
+func invalid(format string, args ...any) error {
+	return fmt.Errorf(format+": %w", append(args, domain.ErrInvalidArgument)...)
+}
+
+type compiler struct {
+	b     *binfo.Binary
+	vars  map[string]binfo.Var
+	p     *Program
+	memo  map[Op]uint8 // 同じ命令は1度だけ実行する（Dst を 0 にした命令から、置いた場所へ）
+	reads int          // 今の道筋のメモリの読み出しの回数
+}
+
+// emit は命令を足し、結果を置いた場所（OpBytes なら文字列の番号）を返す。
+func (c *compiler) emit(o Op) (uint8, error) {
+	if o.Code == OpLoad || o.Code == OpBytes {
+		if c.reads++; c.reads > MaxReadsPerPath {
+			return 0, invalid("a path reads memory more than %d times", MaxReadsPerPath)
+		}
+	}
+	if d, ok := c.memo[o]; ok {
+		return d, nil
+	}
+	if len(c.p.Ops) >= MaxOps {
+		return 0, invalid("more than %d read steps", MaxOps)
+	}
+	key := o
+	if o.Code == OpBytes {
+		if c.p.NumStrings >= MaxStrings {
+			return 0, invalid("more than %d strings", MaxStrings)
+		}
+		o.Dst = uint8(c.p.NumStrings)
+		c.p.NumStrings++
+	} else {
+		if c.p.NumSlots >= MaxSlots {
+			return 0, invalid("more than %d values", MaxSlots)
+		}
+		o.Dst = uint8(c.p.NumSlots)
+		c.p.NumSlots++
+	}
+	c.p.Ops = append(c.p.Ops, o)
+	c.memo[key] = o.Dst
+	return o.Dst, nil
+}
+
+func (c *compiler) compile(src string) (*node, error) {
+	e, err := parser.ParseExpr(src)
+	if err != nil {
+		return nil, invalid("%v", err)
+	}
+	return c.expr(e)
+}
+
+// expr は、文法の条件、比較、値、項を、評価の木に直す（文法に収まることは domain が確かめてある）。
+func (c *compiler) expr(e ast.Expr) (*node, error) {
+	switch e := e.(type) {
+	case *ast.ParenExpr:
+		return c.expr(e.X)
+	case *ast.BinaryExpr:
+		l, err := c.expr(e.X)
+		if err != nil {
+			return nil, err
+		}
+		r, err := c.expr(e.Y)
+		if err != nil {
+			return nil, err
+		}
+		vt, err := resultType(e.Op, l.vt, r.vt)
+		if err != nil {
+			return nil, err
+		}
+		return &node{op: e.Op, l: l, r: r, vt: vt}, nil
+	case *ast.BasicLit:
+		return literal(e)
+	case *ast.Ident:
+		switch e.Name {
+		case "true", "false":
+			return konst(vBool, value{ok: true, b: e.Name == "true"}), nil
+		case "nil":
+			return konst(vNil, value{ok: true}), nil
+		}
+	case *ast.CallExpr:
+		return c.term(func() (*node, error) { return c.call(e) })
+	}
+	return c.term(func() (*node, error) {
+		v, err := c.step(e)
+		if err != nil {
+			return nil, err
+		}
+		return c.leaf(v)
+	})
+}
+
+// term は、道筋1本（とその値を読むところ）を翻訳する。メモリの読み出しは道筋ごとに数える。
+func (c *compiler) term(f func() (*node, error)) (*node, error) {
+	saved := c.reads
+	c.reads = 0
+	defer func() { c.reads = saved }()
+	return f()
+}
+
+// resultType は二項演算の型を確かめ、結果の型を返す。
+func resultType(op token.Token, l, r vtype) (vtype, error) {
+	switch op {
+	case token.LAND, token.LOR:
+		if l == vBool && r == vBool {
+			return vBool, nil
+		}
+	case token.ADD, token.SUB:
+		if l == vInt && r == vInt {
+			return vInt, nil
+		}
+	case token.EQL, token.NEQ:
+		if (l == r && l != vNil && l != vNilable) || (l == vNil && r == vNilable) || (l == vNilable && r == vNil) {
+			return vBool, nil
+		}
+	case token.LSS, token.LEQ, token.GTR, token.GEQ:
+		if l == r && (l == vInt || l == vString) {
+			return vBool, nil
+		}
+	}
+	return 0, invalid("%s cannot be applied to %s and %s", op, l, r)
+}
+
+func konst(t vtype, v value) *node { return &node{vt: t, konst: true, k: v} }
+
+func literal(e *ast.BasicLit) (*node, error) {
+	switch e.Kind {
+	case token.INT:
+		if i, err := strconv.ParseInt(e.Value, 0, 64); err == nil {
+			return konst(vInt, value{ok: true, i: i}), nil
+		}
+		if u, err := strconv.ParseUint(e.Value, 0, 64); err == nil {
+			return konst(vInt, value{ok: true, i: int64(u), unsigned: true}), nil
+		}
+	case token.STRING:
+		if s, err := strconv.Unquote(e.Value); err == nil {
+			return konst(vString, value{ok: true, s: s}), nil
+		}
+	}
+	return nil, invalid("bad literal %s", e.Value)
+}
+
+// call は len() と string()。
+func (c *compiler) call(e *ast.CallExpr) (*node, error) {
+	name := e.Fun.(*ast.Ident).Name
+	v, err := c.step(e.Args[0])
+	if err != nil {
+		return nil, err
+	}
+	switch k := kindOf(v.t); {
+	case name == "len" && (k == kSlice || k == kString):
+		n, err := c.word(v, 8, 8)
+		return &node{vt: vInt, leaf: n, size: 8, signed: true, guards: v.guards}, err
+	case name == "len" && k == kArray:
+		return konst(vInt, value{ok: true, i: binfo.Underlying(v.t).(*dwarf.ArrayType).Count}), nil
+	case name == "string" && k == kSlice && isByte(elemOf(v.t)):
+		s, err := c.bytes(v)
+		return &node{vt: vString, leaf: s, guards: v.guards}, err
+	}
+	return nil, invalid("%s() cannot be applied to %s", name, v.t)
+}
+
+// leaf は道筋の値を、評価の木の葉に直す。
+func (c *compiler) leaf(v val) (*node, error) {
+	n := &node{guards: v.guards}
+	var err error
+	switch kindOf(v.t) {
+	case kInt, kUint:
+		n.vt, n.size, n.signed = vInt, v.t.Size(), kindOf(v.t) == kInt
+		n.leaf, err = c.word(v, 0, n.size)
+	case kBool:
+		n.vt, n.size = vBool, 1
+		n.leaf, err = c.word(v, 0, 1)
+	case kString:
+		n.vt = vString
+		n.leaf, err = c.bytes(v)
+	case kPtr, kSlice, kIface, kEface:
+		n.vt, n.size = vNilable, 8
+		n.leaf, err = c.word(v, 0, 8)
+	default:
+		return nil, invalid("%s cannot be used as a value", v.t)
+	}
+	return n, err
+}
+
+// part は値の一部。mem なら番地 Slot[slot]+off のメモリ、そうでなければ Slot[slot] にある値そのもの。
+type part struct {
+	mem  bool
+	slot uint8
+	off  int64
+	size int64
+}
+
+// val は、道筋をたどった途中の値の場所と型。none が真なら、その番地では読めない値。
+type val struct {
+	t      dwarf.Type
+	parts  []part
+	none   bool
+	guards []guard
+}
+
+// guard は、interface の中身の型の確かめ。Slot[slot] が型の記述子の番地 want でなければ読めない値にする。
+type guard struct {
+	slot uint8
+	want uint64
+}
+
+// leafRef は葉が使う、読む手順の結果の場所。none なら、その番地では読めない値。
+type leafRef struct {
+	slot uint8
+	none bool
+}
+
+// word は値の off バイト目から size バイトの数を読み、置いた場所を返す。
+func (c *compiler) word(v val, off, size int64) (leafRef, error) {
+	s := c.sub(v, off, size, nil)
+	if s.none || len(s.parts) != 1 {
+		return leafRef{none: true}, nil
+	}
+	p := s.parts[0]
+	if !p.mem {
+		return leafRef{slot: p.slot}, nil
+	}
+	d, err := c.emit(Op{Code: OpLoad, A: p.slot, Size: uint8(size), Imm: p.off})
+	return leafRef{slot: d}, err
+}
+
+// bytes は文字列か []byte の中身を写し、文字列の番号を返す。
+func (c *compiler) bytes(v val) (leafRef, error) {
+	ptr, err := c.word(v, 0, 8)
+	if err != nil {
+		return ptr, err
+	}
+	n, err := c.word(v, 8, 8)
+	if err != nil || ptr.none || n.none {
+		return leafRef{none: true}, err
+	}
+	d, err := c.emit(Op{Code: OpBytes, A: ptr.slot, B: n.slot})
+	return leafRef{slot: d}, err
+}
+
+// sub は、値の off バイト目から size バイトを、型 t の値として切り出す。
+func (c *compiler) sub(v val, off, size int64, t dwarf.Type) val {
+	out := val{t: t, none: v.none, guards: v.guards}
+	if v.none {
+		return out
+	}
+	pos, covered := int64(0), int64(0)
+	for _, p := range v.parts {
+		end := pos + p.size
+		if lo, hi := max(off, pos), min(off+size, end); lo < hi {
+			switch {
+			case p.mem:
+				out.parts = append(out.parts, part{mem: true, slot: p.slot, off: p.off + lo - pos, size: hi - lo})
+			case lo == pos:
+				out.parts = append(out.parts, part{slot: p.slot, size: hi - lo})
+			default: // レジスタの途中から始まる値（Go のコンパイラは出さない）
+				out.none = true
+			}
+			covered += hi - lo
+		}
+		pos = end
+	}
+	if covered != size {
+		out.none = true
+	}
+	return out
+}
+
+// deref はポインタの値をたどる。
+func (c *compiler) deref(v val) (val, error) {
+	elem := binfo.Underlying(v.t).(*dwarf.PtrType).Type
+	if elem == nil || elem.Size() <= 0 {
+		return val{}, invalid("cannot follow %s", v.t)
+	}
+	p, err := c.word(v, 0, 8)
+	return val{t: elem, parts: []part{{mem: true, slot: p.slot, size: elem.Size()}}, none: p.none, guards: v.guards}, err
+}
+
+// step は 道筋 = 始まり { "." 名前 | "[" 添字 "]" | ".(" 型 ")" } をたどる。
+func (c *compiler) step(e ast.Expr) (val, error) {
+	switch e := e.(type) {
+	case *ast.ParenExpr:
+		return c.step(e.X)
+	case *ast.Ident:
+		return c.variable(e.Name)
+	case *ast.SelectorExpr:
+		if x, ok := e.X.(*ast.Ident); ok && x.Name == "runtime" && e.Sel.Name == "curg" {
+			if _, shadowed := c.vars["runtime"]; !shadowed {
+				return c.curg()
+			}
+		}
+		v, err := c.step(e.X)
+		if err != nil {
+			return v, err
+		}
+		return c.field(v, e.Sel.Name)
+	case *ast.IndexExpr:
+		v, err := c.step(e.X)
+		if err != nil {
+			return v, err
+		}
+		return c.index(v, e.Index)
+	case *ast.TypeAssertExpr:
+		v, err := c.step(e.X)
+		if err != nil {
+			return v, err
+		}
+		return c.assert(v, typeString(e.Type))
+	}
+	return val{}, invalid("unsupported path %T", e)
+}
+
+func (c *compiler) variable(name string) (val, error) {
+	v, ok := c.vars[name]
+	if !ok {
+		return val{}, invalid("no variable %s is visible here", name)
+	}
+	out := val{t: v.Type}
+	if v.LocErr != nil {
+		out.none = true
+		return out, nil
+	}
+	for _, p := range v.Loc.Pieces {
+		size := int64(p.Size)
+		if size == 0 {
+			size = v.Type.Size()
+		}
+		code := OpAddr
+		if p.InReg {
+			code = OpReg
+		}
+		d, err := c.emit(Op{Code: code, A: uint8(p.Reg), Imm: p.Offset})
+		if err != nil {
+			return out, err
+		}
+		out.parts = append(out.parts, part{mem: !p.InReg, slot: d, size: size})
+	}
+	return out, nil
+}
+
+// curg は今の goroutine（runtime.g へのポインタ）。Go の ABIInternal の関数では、g はいつも決まったレジスタにある。
+func (c *compiler) curg() (val, error) {
+	g, err := c.b.Type("runtime.g")
+	if err != nil {
+		return val{}, invalid("runtime.curg: %v", err)
+	}
+	d, err := c.emit(Op{Code: OpReg, A: uint8(c.b.Arch.GReg())})
+	t := &dwarf.PtrType{CommonType: dwarf.CommonType{ByteSize: 8, Name: "*runtime.g"}, Type: g}
+	return val{t: t, parts: []part{{slot: d, size: 8}}}, err
+}
+
+func (c *compiler) field(v val, name string) (val, error) {
+	if kindOf(v.t) == kPtr {
+		var err error
+		if v, err = c.deref(v); err != nil {
+			return v, err
+		}
+	}
+	if kindOf(v.t) != kStruct {
+		return val{}, invalid("%s has no field %s", v.t, name)
+	}
+	f, err := binfo.FieldOf(v.t, name)
+	if err != nil {
+		return val{}, invalid("%v", err)
+	}
+	return c.sub(v, f.Offset, f.Type.Size(), f.Type), nil
+}
+
+func (c *compiler) index(v val, ix ast.Expr) (val, error) {
+	i, err := c.indexValue(ix)
+	if err != nil {
+		return val{}, err
+	}
+	var base, n leafRef
+	var off int64
+	elem := elemOf(v.t)
+	switch kindOf(v.t) {
+	case kSlice, kString:
+		if base, err = c.word(v, 0, 8); err == nil {
+			n, err = c.word(v, 8, 8)
+		}
+	case kArray:
+		s := c.sub(v, 0, v.t.Size(), v.t)
+		if s.none || len(s.parts) != 1 || !s.parts[0].mem {
+			base.none = true
+		} else {
+			base.slot, off = s.parts[0].slot, s.parts[0].off
+		}
+		var d uint8
+		d, err = c.emit(Op{Code: OpConst, Imm: binfo.Underlying(v.t).(*dwarf.ArrayType).Count})
+		n.slot = d
+	default:
+		return val{}, invalid("%s cannot be indexed", v.t)
+	}
+	if err != nil {
+		return val{}, err
+	}
+	out := val{t: elem, none: base.none || n.none || i.leaf.none, guards: append(v.guards, i.guards...)}
+	if out.none {
+		return out, nil
+	}
+	d, err := c.emit(Op{Code: OpIndex, A: base.slot, B: i.leaf.slot, C: n.slot, Imm: elem.Size()})
+	out.parts = []part{{mem: true, slot: d, off: off, size: elem.Size()}}
+	return out, err
+}
+
+// indexValue は添字（整数の定数か、整数の道筋）。
+func (c *compiler) indexValue(ix ast.Expr) (*node, error) {
+	if l, ok := ix.(*ast.BasicLit); ok {
+		i, err := strconv.ParseInt(l.Value, 0, 64)
+		if err != nil || i < 0 {
+			return nil, invalid("bad index %s", l.Value)
+		}
+		d, err := c.emit(Op{Code: OpConst, Imm: i})
+		return &node{vt: vInt, leaf: leafRef{slot: d}}, err
+	}
+	return c.term(func() (*node, error) {
+		v, err := c.step(ix)
+		if err != nil {
+			return nil, err
+		}
+		if k := kindOf(v.t); k != kInt && k != kUint {
+			return nil, invalid("index %s is not an integer", v.t)
+		}
+		if v.t.Size() != 8 {
+			return nil, invalid("index of type %s: only 8-byte integers are supported", v.t)
+		}
+		return c.leaf(v)
+	})
+}
+
+// assert は .(型)。interface の中身を型 name として読み、型が合うかの確かめを guards に足す。
+func (c *compiler) assert(v val, name string) (val, error) {
+	want, t, err := c.b.RuntimeType(name)
+	if err != nil {
+		return val{}, invalid("type %s: %v", name, err)
+	}
+	var typ leafRef
+	switch kindOf(v.t) {
+	case kEface:
+		typ, err = c.word(v, 0, 8)
+	case kIface:
+		var tab leafRef
+		var off int64
+		if tab, err = c.word(v, 0, 8); err == nil {
+			off, err = c.itabTypeOffset()
+		}
+		if err == nil && !tab.none {
+			var d uint8
+			d, err = c.emit(Op{Code: OpLoad, A: tab.slot, Size: 8, Imm: off})
+			typ = leafRef{slot: d}
+		} else {
+			typ.none = true
+		}
+	default:
+		return val{}, invalid("%s is not an interface", v.t)
+	}
+	if err != nil {
+		return val{}, err
+	}
+	data, err := c.word(v, 8, 8)
+	out := val{t: t, none: typ.none || data.none, guards: append(append([]guard{}, v.guards...), guard{slot: typ.slot, want: want})}
+	if direct(t) {
+		out.parts = []part{{slot: data.slot, size: 8}}
+	} else {
+		out.parts = []part{{mem: true, slot: data.slot, size: t.Size()}}
+	}
+	return out, err
+}
+
+// itabTypeOffset は、itab の中の、中身の型の記述子へのポインタの位置（Go 1.22 から internal/abi.ITab の Type）。
+func (c *compiler) itabTypeOffset() (int64, error) {
+	for _, name := range [][2]string{{"internal/abi.ITab", "Type"}, {"runtime.itab", "_type"}} {
+		if t, err := c.b.Type(name[0]); err == nil {
+			if f, err := binfo.FieldOf(t, name[1]); err == nil {
+				return f.Offset, nil
+			}
+		}
+	}
+	return 0, invalid("this binary has no itab type")
+}
+
+func typeString(e ast.Expr) string {
+	switch e := e.(type) {
+	case *ast.StarExpr:
+		return "*" + typeString(e.X)
+	case *ast.SelectorExpr:
+		return typeString(e.X) + "." + e.Sel.Name
+	case *ast.Ident:
+		return e.Name
+	}
+	return fmt.Sprintf("%T", e)
+}
+
+// kind は Go の値の種類。DWARF では文字列、スライス、interface も構造体として出るので、名前で見分ける。
+type kind int
+
+const (
+	kOther kind = iota
+	kInt
+	kUint
+	kBool
+	kString
+	kSlice
+	kPtr
+	kIface
+	kEface
+	kStruct
+	kArray
+)
+
+func kindOf(t dwarf.Type) kind {
+	for td, ok := t.(*dwarf.TypedefType); ok; td, ok = t.(*dwarf.TypedefType) {
+		if n := td.Name; strings.HasPrefix(n, "map[") || strings.HasPrefix(n, "chan ") || strings.HasPrefix(n, "func(") {
+			return kOther
+		}
+		t = td.Type
+	}
+	switch u := t.(type) {
+	case *dwarf.IntType:
+		return kInt
+	case *dwarf.UintType:
+		return kUint
+	case *dwarf.BoolType:
+		return kBool
+	case *dwarf.PtrType:
+		return kPtr
+	case *dwarf.ArrayType:
+		return kArray
+	case *dwarf.StructType:
+		// 型引数のある関数の引数は、形（shape）の型で出る（例: go.shape.string）。形が同じなので同じに読む。
+		switch name := strings.TrimPrefix(u.StructName, "go.shape."); {
+		case name == "string":
+			return kString
+		case strings.HasPrefix(name, "[]"):
+			return kSlice
+		case name == "runtime.iface":
+			return kIface
+		case name == "runtime.eface":
+			return kEface
+		}
+		return kStruct
+	}
+	return kOther
+}
+
+// elemOf は、スライス、配列、文字列の要素の型。
+func elemOf(t dwarf.Type) dwarf.Type {
+	switch u := binfo.Underlying(t).(type) {
+	case *dwarf.ArrayType:
+		return u.Type
+	case *dwarf.StructType:
+		if kindOf(t) == kString {
+			return &dwarf.UintType{BasicType: dwarf.BasicType{CommonType: dwarf.CommonType{ByteSize: 1, Name: "uint8"}}}
+		}
+		if f, err := binfo.FieldOf(u, "array"); err == nil {
+			if p, ok := f.Type.(*dwarf.PtrType); ok {
+				return p.Type
+			}
+		}
+	}
+	return nil
+}
+
+func isByte(t dwarf.Type) bool {
+	return t != nil && kindOf(t) == kUint && t.Size() == 1
+}
+
+// direct は、interface の中身の欄に値そのものを置く型か（Go の runtime の isdirectiface と同じ: ポインタの形の型）。
+func direct(t dwarf.Type) bool {
+	switch u := binfo.Underlying(t).(type) {
+	case *dwarf.PtrType:
+		return true
+	case *dwarf.StructType:
+		return kindOf(t) == kStruct && len(u.Field) == 1 && direct(u.Field[0].Type)
+	case *dwarf.ArrayType:
+		return u.Count == 1 && direct(u.Type)
+	}
+	return false
+}
