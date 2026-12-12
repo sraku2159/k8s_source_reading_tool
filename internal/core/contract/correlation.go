@@ -39,6 +39,10 @@ func RunProbeCatalog(t *testing.T, newFixture func(t *testing.T) ProbeCatalogFix
 			if p.Function == "" || p.StepKind == "" {
 				t.Errorf("probe %q has no function or step kind", p.ID)
 			}
+			// 行は File と Line がそろい、行と戻りを同時に指さない。
+			if err := p.ValidatePoint(); err != nil {
+				t.Errorf("probe %q has an invalid point: %v", p.ID, err)
+			}
 			if p.Detail != domain.DetailStep && p.Detail != domain.DetailFull {
 				t.Errorf("probe %q has unknown detail %q", p.ID, p.Detail)
 			}

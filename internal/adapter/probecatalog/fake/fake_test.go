@@ -25,6 +25,17 @@ func TestContract(t *testing.T) {
 					Extract: []domain.Extraction{{Name: "key", Expr: "key"}},
 				},
 				domain.Probe{
+					ID: "kcm-deployment-sync-line", Component: "kube-controller-manager",
+					Function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
+					File:     "pkg/controller/deployment/deployment_controller.go", Line: 590,
+					Detail: domain.DetailStep, StepKind: "controller-sync-line",
+				},
+				domain.Probe{
+					ID: "kcm-deployment-sync-return", Component: "kube-controller-manager",
+					Function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
+					Return:   true, Detail: domain.DetailStep, StepKind: "controller-sync-done",
+				},
+				domain.Probe{
 					ID: "apiserver-create", Component: "kube-apiserver",
 					Function: "k8s.io/apiserver/pkg/endpoints/handlers.CreateResource",
 					Detail:   domain.DetailStep, StepKind: "apiserver-create",
