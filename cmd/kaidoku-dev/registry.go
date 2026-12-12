@@ -161,4 +161,7 @@ var (
 	// debuggers は、まだどのユースケースも使わない（ブレークポイントのユースケースの Issue で run に渡す）。
 	// 本物の実装（delve）は tracers の delve と同じパッケージにある。
 	debuggers = newRegistry[port.Debugger]("debugger")
+	// codeNavigators は、参照先の作業ツリーごとに port.CodeNavigator を作る（codenavigator.go）。まだどのユースケースも
+	// 使わない（ソースコードの閲覧のユースケースの Issue で run に渡す）。
+	codeNavigators = newRegistry[codeNavigatorFactory]("codenavigator")
 )

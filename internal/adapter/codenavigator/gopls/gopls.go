@@ -1,0 +1,590 @@
+// Package gopls は port.CodeNavigator の本物の実装。gopls を外部のプロセスとして LSP（stdio）でつなぎ、
+// 定義へのジャンプ、実装、呼び出し元、参照の一覧を返す（docs/experiments/0006-code-navigation.md の「選んだ案と理由」）。
+//
+// 1つの Navigator は1つの作業ツリー（参照先）を受け持ち、gopls を1つ動かす。参照先ごとに作業ツリーを分け、
+// Navigator も参照先ごとに作る。gopls はライブラリとして取り込まず、実行ファイルを動かす（go.mod を変えない）。
+//
+// 0006 で決めた扱い:
+//   - gopls には build.env の GOOS（既定 linux）と build.buildFlags のビルドタグ（既定 selinux,notest）を渡す。
+//     kaidoku-dev が動かすバイナリと同じ条件でソースを読むため。
+//   - 問い合わせは、全体の診断の終わりを待たず、読み込みの終わり（$/progress の「Setting up workspace」の終わり）の
+//     あとに受け付ける。
+//   - gopls は PATH の go コマンドでソースを読み込むので、参照先が求める Go を PATH に置き、GOROOT もその Go に
+//     そろえる。Config.Env で渡す。gopls のキャッシュの場所（GOPLSCACHE）も Config.Env で渡す。
+//
+// 結果のうち、作業ツリーの外のもの（標準ライブラリ、module cache の中など）は返さない。domain.Position は
+// リポジトリからの相対パスで、ほかのリポジトリを指せないため。Kubernetes の外部の依存は作業ツリーの vendor/ に
+// 解決されるので、作業ツリーの中として返る。
+package gopls
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// Name は登録名。
+const Name = "gopls"
+
+// loadProgressTitle は、gopls がワークスペースの読み込み（go list）を知らせる $/progress の題。
+const loadProgressTitle = "Setting up workspace"
+
+// Config は Navigator の設定。
+type Config struct {
+	// Root は、gopls で読む作業ツリー（参照先）のディレクトリ。go.work か go.mod を含む。
+	Root string
+	// Gopls は gopls の実行ファイル。空なら PATH の gopls。
+	Gopls string
+	// Env は gopls のプロセスに足す環境変数（"KEY=VALUE"）。今のプロセスの環境変数に足す。
+	// 参照先が求める Go を置いた PATH、GOROOT、GOPLSCACHE などを渡す。
+	Env []string
+	// GOOS は gopls の build.env の GOOS。空なら linux。
+	GOOS string
+	// BuildTags は gopls の build.buildFlags に渡すビルドタグ。nil なら selinux,notest（Kubernetes のビルドと同じ）。
+	BuildTags []string
+	// Stderr は gopls の標準エラー出力の行き先。nil なら捨てる。
+	Stderr io.Writer
+}
+
+// Navigator は port.CodeNavigator の gopls による実装。gopls は最初の問い合わせか Start で起動し、Close で止める。
+// gopls が落ちたら、次の問い合わせで起動し直す。
+type Navigator struct {
+	cfg  Config
+	root string // シンボリックリンクを解いた Root の絶対パス
+
+	mu   sync.Mutex
+	sess *session
+}
+
+var _ port.CodeNavigator = (*Navigator)(nil)
+
+// New は Navigator を作る。gopls はまだ起動しない。
+func New(cfg Config) (*Navigator, error) {
+	if cfg.Root == "" {
+		return nil, errors.New("gopls: Root is empty")
+	}
+	root, err := filepath.Abs(cfg.Root)
+	if err != nil {
+		return nil, fmt.Errorf("gopls: %w", err)
+	}
+	if root, err = filepath.EvalSymlinks(root); err != nil {
+		return nil, fmt.Errorf("gopls: root: %w", err)
+	}
+	if cfg.Gopls == "" {
+		cfg.Gopls = "gopls"
+	}
+	if cfg.GOOS == "" {
+		cfg.GOOS = "linux"
+	}
+	if cfg.BuildTags == nil {
+		cfg.BuildTags = []string{"selinux", "notest"}
+	}
+	return &Navigator{cfg: cfg, root: root}, nil
+}
+
+// Start は gopls を起動し、ワークスペースの読み込みが終わるまで待つ。参照先を取得したときに呼んで
+// gopls のキャッシュを先に作っておくと、使うときの読み込みが速く、メモリも少ない（0006）。
+func (n *Navigator) Start(ctx context.Context) error {
+	_, err := n.ready(ctx)
+	return err
+}
+
+// Close は gopls を止める。止めたあとも、次の問い合わせで起動し直す。
+func (n *Navigator) Close() error {
+	n.mu.Lock()
+	s := n.sess
+	n.sess = nil
+	n.mu.Unlock()
+	if s == nil {
+		return nil
+	}
+	return s.shutdown()
+}
+
+// Definition は port.CodeNavigator を満たす。
+func (n *Navigator) Definition(ctx context.Context, pos domain.Position) ([]domain.Position, error) {
+	return n.locations(ctx, "textDocument/definition", pos, nil)
+}
+
+// Implementations は port.CodeNavigator を満たす。interface からは実装の型を、interface のメソッドからは
+// 実装のメソッドを返す。
+func (n *Navigator) Implementations(ctx context.Context, pos domain.Position) ([]domain.Position, error) {
+	return n.locations(ctx, "textDocument/implementation", pos, nil)
+}
+
+// References は port.CodeNavigator を満たす。宣言の位置も含める。
+func (n *Navigator) References(ctx context.Context, pos domain.Position) ([]domain.Position, error) {
+	return n.locations(ctx, "textDocument/references", pos, map[string]any{"context": map[string]any{"includeDeclaration": true}})
+}
+
+// Callers は port.CodeNavigator を満たす。gopls の呼び出しの階層（callHierarchy/incomingCalls）で、
+// 呼び出している箇所の位置を返す。gopls は関数を値として渡している箇所（dc.syncHandler = dc.syncDeployment）も
+// 呼び出し元として返す（0006）。
+func (n *Navigator) Callers(ctx context.Context, pos domain.Position) ([]domain.Position, error) {
+	s, doc, err := n.prepare(ctx, pos)
+	if err != nil {
+		return nil, err
+	}
+	var items []json.RawMessage
+	if err := s.conn.call(ctx, "textDocument/prepareCallHierarchy", doc, &items); err != nil {
+		return nil, err
+	}
+	var out []domain.Position
+	for _, item := range items {
+		var calls []struct {
+			From struct {
+				URI string `json:"uri"`
+			} `json:"from"`
+			FromRanges []lspRange `json:"fromRanges"`
+		}
+		if err := s.conn.call(ctx, "callHierarchy/incomingCalls", map[string]any{"item": item}, &calls); err != nil {
+			return nil, err
+		}
+		for _, c := range calls {
+			for _, r := range c.FromRanges {
+				if p, ok := s.toPosition(n.root, c.From.URI, r.Start); ok {
+					out = append(out, p)
+				}
+			}
+		}
+	}
+	return sortPositions(out), nil
+}
+
+// locations は Location か Location の配列を返す要求を送り、作業ツリーの中の位置を返す。
+func (n *Navigator) locations(ctx context.Context, method string, pos domain.Position, extra map[string]any) ([]domain.Position, error) {
+	s, params, err := n.prepare(ctx, pos)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range extra {
+		params[k] = v
+	}
+	var raw json.RawMessage
+	if err := s.conn.call(ctx, method, params, &raw); err != nil {
+		return nil, err
+	}
+	locs, err := decodeLocations(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", method, err)
+	}
+	var out []domain.Position
+	for _, l := range locs {
+		if p, ok := s.toPosition(n.root, l.URI, l.Range.Start); ok {
+			out = append(out, p)
+		}
+	}
+	return sortPositions(out), nil
+}
+
+// prepare はパスを検査し、gopls を用意してファイルを開き、TextDocumentPositionParams を作る。
+func (n *Navigator) prepare(ctx context.Context, pos domain.Position) (*session, map[string]any, error) {
+	file, err := domain.CleanRepoPath(pos.File)
+	if err != nil {
+		return nil, nil, err
+	}
+	if pos.Line < 1 || pos.Column < 1 {
+		return nil, nil, fmt.Errorf("gopls: position %s:%d:%d: line and column start at 1", file, pos.Line, pos.Column)
+	}
+	abs := filepath.Join(n.root, filepath.FromSlash(file))
+	// 作業ツリーの中のシンボリックリンクで外のファイルを読まない。
+	if real, err := filepath.EvalSymlinks(abs); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil, fmt.Errorf("%w: %s", domain.ErrNotFound, file)
+		}
+		return nil, nil, err
+	} else if _, ok := relInside(n.root, real); !ok {
+		return nil, nil, fmt.Errorf("%w: %s points outside the repository", domain.ErrInvalidPath, file)
+	}
+	s, err := n.ready(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	uri, text, err := s.open(abs)
+	if err != nil {
+		return nil, nil, err
+	}
+	lp, err := s.toLSP(text, pos.Line, pos.Column)
+	if err != nil {
+		return nil, nil, fmt.Errorf("gopls: %s:%d:%d: %w", file, pos.Line, pos.Column, err)
+	}
+	return s, map[string]any{"textDocument": map[string]any{"uri": uri}, "position": lp}, nil
+}
+
+// ready は動いている gopls を返す。なければ起動し、読み込みの終わりまで待つ。
+func (n *Navigator) ready(ctx context.Context) (*session, error) {
+	n.mu.Lock()
+	s := n.sess
+	if s == nil || s.dead() {
+		if s != nil {
+			go func() { _ = s.shutdown() }()
+		}
+		var err error
+		if s, err = startSession(n.cfg, n.root); err != nil {
+			n.mu.Unlock()
+			return nil, err
+		}
+		n.sess = s
+	}
+	n.mu.Unlock()
+	if err := s.waitLoaded(ctx); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// session は動いている1つの gopls。
+type session struct {
+	cmd      *exec.Cmd
+	conn     *conn
+	encoding string // gopls と決めた位置の数え方（utf-8 か utf-16）
+	loaded   chan struct{}
+	initDone chan struct{} // initialize が終わると閉じる。encoding はこれが閉じたあとに読む
+	initErr  error         // loaded が閉じたあとに読む
+	exited   chan struct{}
+
+	mu     sync.Mutex
+	opened map[string]string // 開いたファイルの URI から中身
+	cache  map[string]string // 結果の位置の変換に読んだファイルの中身（utf-16 のときだけ）
+}
+
+func startSession(cfg Config, root string) (*session, error) {
+	cmd := exec.Command(cfg.Gopls, "serve")
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), cfg.Env...)
+	cmd.Stderr = cfg.Stderr
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("gopls: start %s: %w", cfg.Gopls, err)
+	}
+	s := &session{
+		cmd:      cmd,
+		loaded:   make(chan struct{}),
+		initDone: make(chan struct{}),
+		exited:   make(chan struct{}),
+		opened:   map[string]string{},
+		cache:    map[string]string{},
+	}
+	settings := map[string]any{
+		"env":        map[string]string{"GOOS": cfg.GOOS},
+		"buildFlags": []string{"-tags=" + strings.Join(cfg.BuildTags, ",")},
+	}
+	var (
+		pmu      sync.Mutex
+		titles   = map[string]string{}
+		loadOnce sync.Once
+	)
+	s.conn = newConn(stdout, stdin, handlers{
+		notify: func(method string, params json.RawMessage) {
+			if method == "window/showMessage" || method == "window/logMessage" {
+				logError(cfg.Stderr, params)
+				return
+			}
+			if method != "$/progress" {
+				return
+			}
+			var p struct {
+				Token any `json:"token"`
+				Value struct {
+					Kind  string `json:"kind"`
+					Title string `json:"title"`
+				} `json:"value"`
+			}
+			if json.Unmarshal(params, &p) != nil {
+				return
+			}
+			tok := fmt.Sprint(p.Token)
+			pmu.Lock()
+			if p.Value.Kind == "begin" {
+				titles[tok] = p.Value.Title
+			}
+			title := titles[tok]
+			pmu.Unlock()
+			if p.Value.Kind == "end" && title == loadProgressTitle {
+				loadOnce.Do(func() { close(s.loaded) })
+			}
+		},
+		request: func(method string, params json.RawMessage) (any, error) {
+			if method == "workspace/configuration" {
+				var p struct {
+					Items []json.RawMessage `json:"items"`
+				}
+				_ = json.Unmarshal(params, &p)
+				out := make([]any, len(p.Items))
+				for i := range out {
+					out[i] = settings
+				}
+				return out, nil
+			}
+			return nil, nil // window/workDoneProgress/create など
+		},
+	})
+	go func() {
+		_ = cmd.Wait()
+		close(s.exited)
+	}()
+	go s.initialize(root, settings, func(err error) {
+		s.initErr = err
+		loadOnce.Do(func() { close(s.loaded) })
+	})
+	return s, nil
+}
+
+// initialize は initialize と initialized を送る。失敗したら fail を呼ぶ。読み込みの終わりは $/progress で知る。
+func (s *session) initialize(root string, settings map[string]any, fail func(error)) {
+	defer close(s.initDone)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	go func() {
+		select {
+		case <-s.exited:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	params := map[string]any{
+		"processId":             os.Getpid(),
+		"rootUri":               fileURI(root),
+		"workspaceFolders":      []map[string]string{{"uri": fileURI(root), "name": filepath.Base(root)}},
+		"initializationOptions": settings,
+		"capabilities": map[string]any{
+			"general":   map[string]any{"positionEncodings": []string{"utf-8", "utf-16"}},
+			"window":    map[string]any{"workDoneProgress": true},
+			"workspace": map[string]any{"configuration": true, "workspaceFolders": true},
+			"textDocument": map[string]any{
+				"definition":     map[string]any{"linkSupport": false},
+				"implementation": map[string]any{"linkSupport": false},
+				"references":     map[string]any{},
+				"callHierarchy":  map[string]any{},
+			},
+		},
+	}
+	var res struct {
+		Capabilities struct {
+			PositionEncoding string `json:"positionEncoding"`
+		} `json:"capabilities"`
+	}
+	if err := s.conn.call(ctx, "initialize", params, &res); err != nil {
+		fail(fmt.Errorf("gopls: %w", err))
+		return
+	}
+	switch res.Capabilities.PositionEncoding {
+	case "utf-8":
+		s.encoding = "utf-8"
+	case "", "utf-16":
+		s.encoding = "utf-16" // LSP の既定
+	default:
+		fail(fmt.Errorf("gopls: unsupported position encoding %q", res.Capabilities.PositionEncoding))
+		return
+	}
+	if err := s.conn.notify("initialized", map[string]any{}); err != nil {
+		fail(fmt.Errorf("gopls: initialized: %w", err))
+	}
+}
+
+// logError は、gopls が window/showMessage と window/logMessage で知らせたエラー（読み込みの失敗など）を w に書く。
+// gopls は読み込みに失敗しても「Setting up workspace」を終わらせ、問い合わせに "no package metadata" を返すので、
+// 原因はここに出る。
+func logError(w io.Writer, params json.RawMessage) {
+	if w == nil {
+		return
+	}
+	var m struct {
+		Type    int    `json:"type"`
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(params, &m) == nil && m.Type == 1 { // 1: Error
+		fmt.Fprintf(w, "gopls: %s\n", m.Message)
+	}
+}
+
+// waitLoaded は、ワークスペースの読み込みが終わるか、gopls が落ちるか、ctx が終わるまで待つ。
+func (s *session) waitLoaded(ctx context.Context) error {
+	select {
+	case <-s.loaded:
+		if s.initErr != nil {
+			return s.initErr
+		}
+		<-s.initDone
+		select {
+		case <-s.exited:
+			return errors.New("gopls: the process exited")
+		default:
+			return nil
+		}
+	case <-s.exited:
+		return errors.New("gopls: the process exited before loading the workspace")
+	case <-ctx.Done():
+		return fmt.Errorf("gopls: waiting for the workspace to load: %w", ctx.Err())
+	}
+}
+
+func (s *session) dead() bool {
+	select {
+	case <-s.exited:
+		return true
+	case <-s.conn.closed:
+		return true
+	default:
+		return false
+	}
+}
+
+// open はファイルを gopls に開いたことを伝え、URI と中身を返す。開いたファイルは開いたままにする。
+func (s *session) open(abs string) (string, string, error) {
+	uri := fileURI(abs)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if text, ok := s.opened[uri]; ok {
+		return uri, text, nil
+	}
+	b, err := os.ReadFile(abs)
+	if err != nil {
+		return "", "", err
+	}
+	text := string(b)
+	if err := s.conn.notify("textDocument/didOpen", map[string]any{
+		"textDocument": map[string]any{"uri": uri, "languageId": "go", "version": 1, "text": text},
+	}); err != nil {
+		return "", "", fmt.Errorf("gopls: didOpen: %w", err)
+	}
+	s.opened[uri] = text
+	return uri, text, nil
+}
+
+// toLSP は1から数える行とバイトの列を、LSP の位置にする。
+// ファイルにない行や列にはエラーを返す。
+func (s *session) toLSP(text string, line, column int) (lspPosition, error) {
+	ch, err := byteColumnToUTF16(text, line, column)
+	if err != nil {
+		return lspPosition{}, err
+	}
+	if s.encoding == "utf-8" {
+		ch = column - 1
+	}
+	return lspPosition{Line: line - 1, Character: ch}, nil
+}
+
+// toPosition は LSP の位置を domain.Position にする。作業ツリーの外のものは ok を false にする。
+func (s *session) toPosition(root, uri string, lp lspPosition) (domain.Position, bool) {
+	abs, err := uriPath(uri)
+	if err != nil {
+		return domain.Position{}, false
+	}
+	rel, ok := relInside(root, abs)
+	if !ok {
+		return domain.Position{}, false
+	}
+	col := lp.Character + 1
+	if s.encoding == "utf-16" {
+		text, err := s.text(abs)
+		if err != nil {
+			return domain.Position{}, false
+		}
+		if col, err = utf16ToByteColumn(text, lp.Line+1, lp.Character); err != nil {
+			return domain.Position{}, false
+		}
+	}
+	return domain.Position{File: rel, Line: lp.Line + 1, Column: col}, true
+}
+
+func (s *session) text(abs string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if t, ok := s.opened[fileURI(abs)]; ok {
+		return t, nil
+	}
+	if t, ok := s.cache[abs]; ok {
+		return t, nil
+	}
+	b, err := os.ReadFile(abs)
+	if err != nil {
+		return "", err
+	}
+	s.cache[abs] = string(b)
+	return string(b), nil
+}
+
+// shutdown は shutdown と exit を送り、gopls が終わるのを少し待ってから止める。
+func (s *session) shutdown() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = s.conn.call(ctx, "shutdown", nil, nil)
+	_ = s.conn.notify("exit", nil)
+	_ = s.conn.close()
+	select {
+	case <-s.exited:
+		return nil
+	case <-time.After(5 * time.Second):
+		_ = s.cmd.Process.Kill()
+		<-s.exited
+		return nil
+	}
+}
+
+type lspPosition struct {
+	Line      int `json:"line"`
+	Character int `json:"character"`
+}
+
+type lspRange struct {
+	Start lspPosition `json:"start"`
+	End   lspPosition `json:"end"`
+}
+
+type lspLocation struct {
+	URI   string   `json:"uri"`
+	Range lspRange `json:"range"`
+}
+
+// decodeLocations は、Location、Location の配列、null のどれかを読む。
+func decodeLocations(raw json.RawMessage) ([]lspLocation, error) {
+	t := strings.TrimSpace(string(raw))
+	switch {
+	case t == "" || t == "null":
+		return nil, nil
+	case strings.HasPrefix(t, "["):
+		var locs []lspLocation
+		err := json.Unmarshal(raw, &locs)
+		return locs, err
+	default:
+		var l lspLocation
+		if err := json.Unmarshal(raw, &l); err != nil {
+			return nil, err
+		}
+		return []lspLocation{l}, nil
+	}
+}
+
+// sortPositions は位置を並べ、重なりを除く。
+func sortPositions(ps []domain.Position) []domain.Position {
+	slices.SortFunc(ps, func(a, b domain.Position) int {
+		if c := strings.Compare(a.File, b.File); c != 0 {
+			return c
+		}
+		if a.Line != b.Line {
+			return a.Line - b.Line
+		}
+		return a.Column - b.Column
+	})
+	return slices.Compact(ps)
+}

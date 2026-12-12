@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/codenavigator/gopls"
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
@@ -234,5 +235,30 @@ func TestDebuggerRegistry(t *testing.T) {
 	}
 	if _, err := debuggers.Select(Env{}, map[string]string{"debugger": Fake}); err != nil {
 		t.Errorf("-use debugger=fake: %v", err)
+	}
+}
+
+// 定義へのジャンプは、偽の実装と gopls が登録され、指定がなければ gopls を選ぶ（作るだけでは gopls を動かさない）。
+func TestCodeNavigatorRegistry(t *testing.T) {
+	if got := codeNavigators.Names(); !slices.Equal(got, []string{Fake, "gopls"}) {
+		t.Errorf("codeNavigators = %v, want [fake gopls]", got)
+	}
+	newNavigator, err := codeNavigators.Select(Env{WorkDir: t.TempDir()}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := newNavigator(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := n.(*gopls.Navigator); !ok {
+		t.Errorf("default code navigator is %T, want *gopls.Navigator", n)
+	}
+	newFake, err := codeNavigators.Select(Env{}, map[string]string{"codenavigator": Fake})
+	if err != nil {
+		t.Fatalf("-use codenavigator=fake: %v", err)
+	}
+	if _, err := newFake(""); err != nil {
+		t.Errorf("fake code navigator: %v", err)
 	}
 }

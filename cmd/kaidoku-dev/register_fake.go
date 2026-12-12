@@ -4,6 +4,7 @@ import (
 	"context"
 
 	builderfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/fake"
+	codenavigatorfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/codenavigator/fake"
 	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
@@ -43,4 +44,7 @@ func init() {
 	})
 	tracers.Register(Fake, func(Env) (port.Tracer, error) { return tracerfake.New(), nil })
 	debuggers.Register(Fake, func(Env) (port.Debugger, error) { return debuggerfake.New(), nil })
+	codeNavigators.Register(Fake, func(Env) (codeNavigatorFactory, error) {
+		return func(string) (port.CodeNavigator, error) { return codenavigatorfake.New(), nil }, nil
+	})
 }
