@@ -11,4 +11,7 @@ CLAUDE.local.md
 
 # UI の依存とビルドの出力
 /ui/node_modules/
-/ui/dist/
+
+# UI のビルドの出力（go:embed する。.gitkeep だけ置いて、ビルド前でも go build が通るようにする）
+/internal/adapter/httpapi/web/dist/*
+!/internal/adapter/httpapi/web/dist/.gitkeep

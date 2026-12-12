@@ -1,0 +1,153 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// testWriter は、ログをテストのログに流す。
+type testWriter struct{ t *testing.T }
+
+func (w testWriter) Write(p []byte) (int, error) {
+	w.t.Log(strings.TrimSpace(string(p)))
+	return len(p), nil
+}
+
+func startApp(t *testing.T, use map[string]string) string {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	ln, err := listenLoopback("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := newApp(ctx, options{workDir: t.TempDir(), use: use}, ln, slog.New(slog.NewTextHandler(testWriter{t}, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	go a.server.Serve(ln)
+	t.Cleanup(func() {
+		cancel()
+		a.server.Close()
+		a.api.Wait()
+		<-a.relay
+	})
+	return "http://" + a.address
+}
+
+// 偽の実装だけでも組み立てられ、UI と API が答える。
+func TestAppWithFakes(t *testing.T) {
+	base := startApp(t, nil)
+	resp, err := http.Get(base + "/api/cluster/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var got struct {
+		Components []struct{ Component, State string }
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Components) != 4 {
+		t.Fatalf("components = %+v, want the 4 control plane components", got.Components)
+	}
+}
+
+// 起動ボタン（POST /api/cluster/start）の結果は、cluster-progress のイベントで同じ接続に届く。
+func TestStartReportsProgressOverSSE(t *testing.T) {
+	base := startApp(t, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/events", nil)
+	stream, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Body.Close()
+
+	resp, err := http.Post(base+"/api/cluster/start", "application/json", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("start: status = %d, want 202", resp.StatusCode)
+	}
+	sc := bufio.NewScanner(stream.Body)
+	for sc.Scan() {
+		if sc.Text() == "event: cluster-progress" {
+			return
+		}
+	}
+	t.Fatalf("no cluster-progress event: %v", sc.Err())
+}
+
+func TestListensOnLocalhostOnly(t *testing.T) {
+	for _, addr := range []string{"0.0.0.0:0", ":0", "192.0.2.1:0", "example.com:80"} {
+		if ln, err := listenLoopback(addr); err == nil {
+			ln.Close()
+			t.Errorf("listenLoopback(%q) succeeded", addr)
+		}
+	}
+	for _, addr := range []string{"127.0.0.1:0", "localhost:0"} {
+		ln, err := listenLoopback(addr)
+		if err != nil {
+			t.Errorf("listenLoopback(%q): %v", addr, err)
+			continue
+		}
+		ln.Close()
+	}
+}
+
+// 実装を足す形のテスト: 登録だけで選べ、偽の実装以外が1つならそれが既定になる。
+func TestRegistrySelection(t *testing.T) {
+	r := newRegistry[port.Builder]("selection-test")
+	env := Env{}
+	if _, err := r.Select(env, nil); err == nil {
+		t.Error("Select succeeded with nothing registered")
+	}
+	r.Register(Fake, func(Env) (port.Builder, error) { return nil, nil })
+	if _, err := r.defaultName(); err != nil {
+		t.Errorf("only the fake: %v", err)
+	}
+	r.Register("a", func(Env) (port.Builder, error) { return nil, nil })
+	if n, err := r.defaultName(); err != nil || n != "a" {
+		t.Errorf("fake and one real = %q, %v; want a", n, err)
+	}
+	r.Register("b", func(Env) (port.Builder, error) { return nil, nil })
+	if _, err := r.defaultName(); err == nil {
+		t.Error("two real implementations without -use were accepted")
+	}
+	if _, err := r.Select(env, map[string]string{"selection-test": "b"}); err != nil {
+		t.Errorf("explicit choice: %v", err)
+	}
+	if _, err := r.Select(env, map[string]string{"selection-test": "zzz"}); err == nil {
+		t.Error("unknown name was accepted")
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("duplicate registration did not panic")
+		}
+	}()
+	r.Register("a", func(Env) (port.Builder, error) { return nil, nil })
+}
+
+func TestUseFlag(t *testing.T) {
+	if _, err := parseOptions([]string{"-use", "sourcefetcher=fake", "-workdir", t.TempDir()}, io.Discard); err != nil {
+		t.Errorf("valid -use: %v", err)
+	}
+	for _, bad := range []string{"nothing", "nosuchpoint=fake", "sourcefetcher=nosuch"} {
+		if _, err := parseOptions([]string{"-use", bad}, io.Discard); err == nil {
+			t.Errorf("-use %q was accepted", bad)
+		}
+	}
+}

@@ -27,8 +27,8 @@ description = "型の検査（UI の tsc。Go の型の検査は build と vet �
 run = "npm --prefix ui run typecheck"
 
 [tasks.build]
-description = "ビルド（Go のすべてのパッケージと UI）"
-run = ["go build ./...", "npm --prefix ui run build"]
+description = "ビルド（UI、Go のすべてのパッケージの順。UI の出力を go:embed するので、UI を先にする）"
+run = ["npm --prefix ui run build", "go build ./..."]
 
 [tasks.test]
 description = "単体テストと契約テスト（Go と UI）"

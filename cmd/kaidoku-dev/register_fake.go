@@ -1,0 +1,36 @@
+package main
+
+import (
+	builderfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/fake"
+	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
+	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
+	dependencyfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/dependencyreader/fake"
+	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
+	sourcefetcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// 偽の実装の登録。本物の実装がまだない拡張点でも、UI と API が動くようにする。
+// 本物の実装の登録は、実装ごとに register_<拡張点>_<実装名>.go に書く（registry.go）。
+func init() {
+	sourceFetchers.Register(Fake, func(env Env) (port.SourceFetcher, error) {
+		return sourcefetcherfake.New("fake", "https://example.invalid/fake"), nil
+	})
+	componentCatalogs.Register(Fake, func(Env) (port.ComponentCatalog, error) {
+		return catalogfake.New(catalogfake.ControlPlane()...)
+	})
+	sourceCatalogs.Register(Fake, func(Env) (port.SourceCatalog, error) {
+		return sourcecatalogfake.New(sourcecatalogfake.ControlPlaneSources()...)
+	})
+	componentRuntimes.Register(Fake, func(Env) (port.ComponentRuntime, error) {
+		var components []runtimefake.Component
+		for _, d := range catalogfake.ControlPlane() {
+			components = append(components, runtimefake.Component{Name: d.Name})
+		}
+		return runtimefake.New(components...), nil
+	})
+	builders.Register(catalogfake.Builder, func(Env) (port.Builder, error) { return builderfake.Builder{}, nil })
+	dependencyReaders.Register(sourcecatalogfake.DependencyReader, func(Env) (port.DependencyReader, error) {
+		return dependencyfake.Reader{}, nil
+	})
+}
