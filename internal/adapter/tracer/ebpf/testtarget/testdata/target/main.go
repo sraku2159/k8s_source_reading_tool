@@ -28,30 +28,60 @@ type request struct {
 	Index    int
 	Ready    bool
 	Delta    int8
+	Tags     labels
 }
 
 type meta struct{ Owner *owner }
 
-type owner struct{ Name string }
+// ownerID は名前のある文字列の型（Kubernetes の types.UID と同じ形）。DWARF では名前が ownerID の構造体になる。
+type ownerID string
+
+// labels は名前のあるスライスの型。DWARF では名前が labels の構造体になる。
+type labels []string
+
+type owner struct {
+	Name string
+	ID   ownerID
+}
 
 // queue は型引数のある型。add の item を式で読む（0008 の「確かめていないこと」の3）。
 type queue[T comparable] struct{ items []T }
 
-func (q *queue[T]) add(item T) { q.items = append(q.items, item) }
+// add の本体は、形（shape）ごとの関数 main.(*queue[go.shape.string]).add に置かれる（-N -l のビルド）。
+func (q *queue[T]) add(item T) {
+	q.items = append(q.items, item) // probe:generic
+}
+
+// kept は keep に渡した値を残し、渡した変数をヒープに移させる。
+var kept *ownerID
+
+//go:noinline
+func keep(p *ownerID) { kept = p }
 
 // label は最適化したビルドで handle に埋め込まれる（インライン化された関数の呼び出し側の番地を確かめる）。
-func label(o *owner) string { return "owner=" + o.Name }
+func label(o *owner) string {
+	return "owner=" + ownerName(o) // probe:nested
+}
+
+// ownerName は label に埋め込まれ、その label が handle に埋め込まれる（入れ子の埋め込みを確かめる）。
+func ownerName(o *owner) string { return o.Name }
+
+// labelFunc は label を関数の値として持ち、最適化したビルドでも label の埋め込まれていない本体を残す
+// （埋め込まれた箇所と本体の両方を確かめる）。
+var labelFunc = label
 
 // handle は名前のある戻り値 total を持つ。行の観測は 2 つめの文（probe:line）に置く。最適化したビルドでも
 // main に埋め込まれないようにする。
 //
 //go:noinline
 func handle(r *request) (total int) {
-	doubled := r.Replicas * 2 // probe:first
-	total = doubled           // probe:line
-	if label(r.Meta.Owner) == "" {
+	doubled := r.Replicas * 2      // probe:first
+	total = doubled                // probe:line
+	if label(r.Meta.Owner) == "" { // probe:call
 		return 0
 	}
+	tag := r.Meta.Owner.ID // tag は keep に渡すのでヒープに移り、-N -l では DWARF の名前が &tag になる
+	keep(&tag)             // probe:escape
 	for i := range r.Items {
 		total += int(r.Items[i].Rev)
 	}
@@ -62,15 +92,19 @@ func handle(r *request) (total int) {
 }
 
 func main() {
+	if len(os.Args) > 1 {
+		fmt.Println(labelFunc(&owner{Name: os.Args[1]}))
+		return
+	}
 	q := &queue[string]{}
 	sc := bufio.NewScanner(os.Stdin)
 	for sc.Scan() {
 		n := sc.Text()
 		q.add(n)
 		r := &request{
-			Name: n, Replicas: 3, Meta: &meta{Owner: &owner{Name: "owner-" + n}},
+			Name: n, Replicas: 3, Meta: &meta{Owner: &owner{Name: "owner-" + n, ID: ownerID("id-" + n)}},
 			Items: []*item{{Key: []byte("k-" + n), Rev: 7}}, status: 2, Body: &owner{Name: n},
-			Ready: true, Delta: -2,
+			Ready: true, Delta: -2, Tags: labels{"a", "b"},
 		}
 		if n == "err" {
 			r.Err = errors.New("failed")

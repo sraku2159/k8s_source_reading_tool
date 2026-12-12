@@ -1,0 +1,38 @@
+{
+  "format": "kaidoku-dev/trace",
+  "version": 2,
+  "id": "20261206T100000.000Z-000000000000",
+  "createdAt": "2026-12-06T10:00:00Z",
+  "header": {
+    "Object": {
+      "GVK": {
+        "Group": "apps",
+        "Version": "v1",
+        "Kind": "Deployment"
+      },
+      "Namespace": "default",
+      "Name": "sample",
+      "Operation": "create"
+    },
+    "Source": {
+      "Spec": {
+        "Location": "https://github.com/kubernetes/kubernetes",
+        "Ref": "v1.36.0",
+        "WorkingTree": false
+      },
+      "Commit": "c0ffee",
+      "RemoteURL": "https://github.com/kubernetes/kubernetes",
+      "WorkTree": "",
+      "Dirty": false
+    },
+    "Settings": {
+      "kube-controller-manager": {
+        "Flags": {
+          "concurrent-deployment-syncs": "5"
+        },
+        "FeatureGates": null
+      }
+    },
+    "StartedAt": "2026-12-06T10:00:00Z"
+  }
+}

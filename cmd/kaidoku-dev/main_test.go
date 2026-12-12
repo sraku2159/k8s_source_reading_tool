@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -209,17 +210,28 @@ func TestUseFlag(t *testing.T) {
 	}
 }
 
-// 追跡の方式は、偽の実装と Delve が登録され、指定がなければ Delve を選ぶ（作るだけでは dlv を動かさない）。
+// 追跡の方式は、偽の実装と Delve と（Linux では）eBPF が登録される。作るだけでは dlv も eBPF も動かさない。
+// Linux では本物の実装が2つになるので、指定がなければ選べない（-use tracer=<名前> を求める）。
 func TestTracerRegistry(t *testing.T) {
-	if got := tracers.Names(); !slices.Equal(got, []string{"delve", Fake}) {
-		t.Errorf("tracers = %v, want [delve fake]", got)
+	want := []string{"delve", Fake}
+	if runtime.GOOS == "linux" {
+		want = []string{"delve", "ebpf", Fake}
+	}
+	if got := tracers.Names(); !slices.Equal(got, want) {
+		t.Errorf("tracers = %v, want %v", got, want)
 	}
 	tr, err := tracers.Select(Env{}, nil)
+	if runtime.GOOS == "linux" {
+		if err == nil {
+			t.Errorf("default tracer is %T, want an error asking for -use tracer=<name>", tr)
+		}
+		tr, err = tracers.Select(Env{}, map[string]string{"tracer": "delve"})
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := tr.(*delve.Tracer); !ok {
-		t.Errorf("default tracer is %T, want *delve.Tracer", tr)
+		t.Errorf("tracer is %T, want *delve.Tracer", tr)
 	}
 	if _, err := tracers.Select(Env{}, map[string]string{"tracer": Fake}); err != nil {
 		t.Errorf("-use tracer=fake: %v", err)

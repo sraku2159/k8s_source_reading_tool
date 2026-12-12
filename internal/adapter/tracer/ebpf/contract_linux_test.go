@@ -1,0 +1,358 @@
+//go:build linux
+
+// eBPF の Tracer の契約テスト。root か、eBPF を読み込めるケーパビリティが要る。読み込めない環境（CI など）では
+// 飛ばす。対象は testtarget のプログラムで、テストを動かしている Go と KAIDOKU_BINFO_GO_VERSIONS の版の、
+// -N -l と最適化したビルドのそれぞれで確かめる。
+//
+//	sudo -E env "PATH=$PATH" KAIDOKU_BINFO_GO_VERSIONS=go1.24.13,go1.26.2 go test -count=1 -v ./internal/adapter/tracer/ebpf/
+package ebpf_test
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cilium/ebpf"
+	"golang.org/x/sys/unix"
+
+	tracer "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/testtarget"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+func TestMain(m *testing.M) { testtarget.Main(m) }
+
+const (
+	probeFunction = "main.handle"
+	// targetFile は testtarget/testdata/target/main.go のリポジトリからの相対パス。
+	targetFile = "internal/adapter/tracer/ebpf/testtarget/testdata/target/main.go"
+)
+
+// requireEBPF は、eBPF を読み込めない環境ではテストを飛ばす。検証器が断ったときは失敗にする。
+func requireEBPF(t *testing.T) {
+	t.Helper()
+	o, err := uprobe.Load()
+	var verr *ebpf.VerifierError
+	if errors.As(err, &verr) {
+		t.Fatalf("the verifier rejected the program: %+v", verr)
+	}
+	if errors.Is(err, unix.EPERM) || errors.Is(err, unix.EACCES) {
+		t.Skipf("eBPF needs root or CAP_BPF and CAP_PERFMON: %v", err)
+	}
+	if err != nil {
+		t.Fatalf("%+v", err)
+	}
+	o.Close()
+}
+
+// target は、標準入力の1行ごとに handle を1回呼ぶプロセス。
+type target struct {
+	process domain.Process
+	stdin   io.WriteCloser
+	lines   chan string
+}
+
+func startTarget(t *testing.T, b testtarget.Build) *target {
+	t.Helper()
+	bin := testtarget.Binary(t, b)
+	cmd := exec.Command(bin)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	tg := &target{
+		process: domain.Process{Component: "target", PID: cmd.Process.Pid, BinaryPath: bin},
+		stdin:   stdin,
+		lines:   make(chan string, 1024),
+	}
+	go func() {
+		sc := bufio.NewScanner(stdout)
+		for sc.Scan() {
+			tg.lines <- sc.Text()
+		}
+		close(tg.lines)
+	}()
+	return tg
+}
+
+// send は name を1行送り、handle が返した結果の行を待つ。
+func (tg *target) send(t *testing.T, name string) string {
+	t.Helper()
+	if _, err := fmt.Fprintln(tg.stdin, name); err != nil {
+		t.Fatalf("write to target: %v", err)
+	}
+	select {
+	case line, ok := <-tg.lines:
+		if !ok {
+			t.Fatal("target exited")
+		}
+		return line
+	case <-time.After(contract.WaitTimeout):
+		t.Fatalf("target did not answer %q", name)
+		return ""
+	}
+}
+
+func probe() domain.Probe {
+	return domain.Probe{
+		ID: "handle", Component: "target", Function: probeFunction, Detail: domain.DetailStep,
+		Extract: []domain.Extraction{{Name: "name", Expr: "r.Name"}},
+	}
+}
+
+// lineProbe は handle の中の1回だけ通る行を観測する。最適化したビルドでは2つめの文に機械語がないので、
+// 最初の文にする。
+func lineProbe(t *testing.T, b testtarget.Build) domain.Probe {
+	p := domain.Probe{
+		ID: "handle-line", Component: "target", Function: probeFunction, Detail: domain.DetailStep,
+		File: targetFile, Line: testtarget.MarkerLine(t),
+		Extract: []domain.Extraction{{Name: "doubled", Expr: "doubled"}},
+	}
+	if b.Optimized {
+		p.Line = testtarget.FirstLine(t)
+		p.Extract = []domain.Extraction{{Name: "replicas", Expr: "r.Replicas"}}
+	}
+	return p
+}
+
+func returnProbe() domain.Probe {
+	return domain.Probe{
+		ID: "handle-return", Component: "target", Function: probeFunction, Detail: domain.DetailStep, Return: true,
+		Extract: []domain.Extraction{{Name: "total", Expr: "total"}},
+	}
+}
+
+func TestContract(t *testing.T) {
+	requireEBPF(t)
+	for _, b := range testtarget.Builds() {
+		t.Run(b.String(), func(t *testing.T) {
+			contract.RunTracer(t, func(t *testing.T) contract.TracerFixture {
+				tg := startTarget(t, b)
+				const buffer = 4
+				line, ret := lineProbe(t, b), returnProbe()
+				return contract.TracerFixture{
+					Tracer:      tracer.NewTracer(tracer.Config{EventBuffer: buffer}),
+					Target:      tg.process,
+					Probe:       probe(),
+					LineProbe:   &line,
+					ReturnProbe: &ret,
+					Trigger:     func(t *testing.T) { tg.send(t, "web") },
+					Missing:     domain.Process{Component: "target", PID: math.MaxInt32},
+					Overflow: func(t *testing.T) int {
+						const n = buffer + 6
+						for range n {
+							tg.send(t, "web")
+						}
+						// 記録は ring buffer を見に行く間隔だけ遅れて届くので、読み手がイベントにし終えるまで待つ
+						// （待たないと、契約テストが読み始めるのと競い、溢れないことがある）。
+						time.Sleep(200 * time.Millisecond)
+						return n
+					},
+				}
+			})
+		})
+	}
+}
+
+// 契約に加えて、イベントの中身（取り出した値、相対パスのスタック、goroutine）、取り外したあとも対象が動き続けること、
+// 付け方（PMU と tracefs）の両方で同じに動くことを確かめる。
+func TestSession(t *testing.T) {
+	requireEBPF(t)
+	for _, b := range testtarget.Builds() {
+		for _, how := range []uprobe.Method{uprobe.PMU, uprobe.Tracefs} {
+			name := b.String() + "/pmu"
+			if how == uprobe.Tracefs {
+				name = b.String() + "/tracefs"
+			}
+			t.Run(name, func(t *testing.T) { session(t, b, how) })
+		}
+	}
+}
+
+func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
+	tg := startTarget(t, b)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	s, err := tracer.NewTracer(tracer.Config{Method: how}).Attach(ctx, tg.process)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ret := returnProbe()
+	ret.Extract = append(ret.Extract, domain.Extraction{Name: "replicas", Expr: "r.Replicas"})
+	if err := s.SetProbes(ctx, []domain.Probe{probe(), lineProbe(t, b), ret}); err != nil {
+		t.Fatal(err)
+	}
+	if got := tg.send(t, "web-1"); got != "handled web-1 13" {
+		t.Errorf("target answered %q while traced", got)
+	}
+	var events []domain.Event
+	for range 3 {
+		select {
+		case e := <-s.Events():
+			events = append(events, e)
+		case <-time.After(contract.WaitTimeout):
+			t.Fatalf("got %d events, want 3", len(events))
+		}
+	}
+	entry, line, exit := events[0], events[1], events[2]
+	if entry.Extracted["name"] != "web-1" {
+		t.Errorf("entry Extracted[name] = %q, want web-1", entry.Extracted["name"])
+	}
+	if got, want := line.Extracted["doubled"]+line.Extracted["replicas"], map[bool]string{false: "6", true: "3"}[b.Optimized]; got != want {
+		t.Errorf("line Extracted = %v, want %s", line.Extracted, want)
+	}
+	if exit.Extracted["replicas"] != "3" {
+		t.Errorf("return Extracted[replicas] = %q, want 3", exit.Extracted["replicas"])
+	}
+	// 最適化したビルドでは、戻る番地で名前のある戻り値に場所がなく、読めない値（空）になる。
+	if want := "13"; !b.Optimized && exit.Extracted["total"] != want {
+		t.Errorf("return Extracted[total] = %q, want %s", exit.Extracted["total"], want)
+	}
+	// 入口と戻りでは戻り番地を足すが、カーネルが足したときに同じ段が2つ並ばない。
+	for _, e := range events {
+		if len(e.Stack) < 3 || e.Stack[2].Function != "runtime.main" {
+			t.Errorf("event %q: stack must be handle, main.main, runtime.main, got %+v", e.Probe, e.Stack)
+		}
+	}
+	for _, e := range events {
+		// このリポジトリの中なので、パスはリポジトリのルートからの相対パスになる。
+		if len(e.Stack) < 2 || e.Stack[1].Function != "main.main" || !strings.HasPrefix(e.Stack[1].File, "internal/adapter/tracer/ebpf/testtarget/") {
+			t.Errorf("event %q: stack must have main.main in the repository-relative main.go below handle, got %+v", e.Probe, e.Stack)
+		}
+		if e.Goroutine == 0 || e.Goroutine != entry.Goroutine {
+			t.Errorf("event %q: goroutine %d, want the entry's %d (not 0)", e.Probe, e.Goroutine, entry.Goroutine)
+		}
+		if d := time.Since(e.Time); d < 0 || d > time.Minute {
+			t.Errorf("event %q: Time %v is not around now", e.Probe, e.Time)
+		}
+	}
+
+	// 条件を満たさない呼び出しはイベントにしない。
+	cond := probe()
+	cond.Condition = `r.Name == "match"`
+	if err := s.SetProbes(ctx, []domain.Probe{cond}); err != nil {
+		t.Fatal(err)
+	}
+	tg.send(t, "other")
+	tg.send(t, "match")
+	select {
+	case e := <-s.Events():
+		if e.Extracted["name"] != "match" {
+			t.Errorf("conditional probe fired for %q", e.Extracted["name"])
+		}
+	case <-time.After(contract.WaitTimeout):
+		t.Fatal("no event for the matching call")
+	}
+
+	// 最適化したビルドでは label が handle に埋め込まれる。埋め込まれた箇所でも1回だけ発火し、2段目は
+	// 呼び出し側の handle の呼び出しの行になる（-N -l では本体の入口で、2段目は戻り番地から同じ行になる）。
+	inl := domain.Probe{ID: "label", Component: "target", Function: "main.label", Detail: domain.DetailStep,
+		Extract: []domain.Extraction{{Name: "owner", Expr: "o.Name"}}}
+	if err := s.SetProbes(ctx, []domain.Probe{inl}); err != nil {
+		t.Fatal(err)
+	}
+	tg.send(t, "inl")
+	select {
+	case e := <-s.Events():
+		if e.Extracted["owner"] != "owner-inl" {
+			t.Errorf("inlined probe Extracted = %v, want owner=owner-inl", e.Extracted)
+		}
+		callLine := testtarget.Line(t, "// probe:call")
+		if len(e.Stack) < 3 || e.Stack[0].Function != "main.label" || e.Stack[1].Function != "main.handle" ||
+			e.Stack[1].Line != callLine || !strings.HasSuffix(e.Stack[1].File, "testdata/target/main.go") ||
+			e.Stack[2].Function != "main.main" {
+			t.Errorf("inlined probe stack = %+v, want main.label, main.handle at main.go:%d, main.main", e.Stack, callLine)
+		}
+	case <-time.After(contract.WaitTimeout):
+		t.Fatal("no event for main.label")
+	}
+	select {
+	case e := <-s.Events():
+		t.Errorf("main.label fired twice for one call: %+v", e)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	// ownerName は label の中に埋め込まれ、その label が handle に埋め込まれる。スタックは内側から順に並ぶ。
+	nestedProbe := domain.Probe{ID: "owner-name", Component: "target", Function: "main.ownerName", Detail: domain.DetailStep}
+	if err := s.SetProbes(ctx, []domain.Probe{nestedProbe}); err != nil {
+		t.Fatal(err)
+	}
+	tg.send(t, "nested")
+	select {
+	case e := <-s.Events():
+		nestedLine, callLine := testtarget.Line(t, "// probe:nested"), testtarget.Line(t, "// probe:call")
+		if len(e.Stack) < 4 || e.Stack[0].Function != "main.ownerName" ||
+			e.Stack[1].Function != "main.label" || e.Stack[1].Line != nestedLine ||
+			e.Stack[2].Function != "main.handle" || e.Stack[2].Line != callLine || e.Stack[3].Function != "main.main" {
+			t.Errorf("nested inlined stack = %+v, want main.ownerName, main.label:%d, main.handle:%d, main.main", e.Stack, nestedLine, callLine)
+		}
+	case <-time.After(contract.WaitTimeout):
+		t.Fatal("no event for main.ownerName")
+	}
+
+	// Kubernetes でよく出る形: 名前のある文字列の型（types.UID と同じ）、ヒープに移した変数（DWARF の名前が &tag）、
+	// 型引数のある関数の中の行（本体は形の関数にある）。後の2つは -N -l のビルドで確かめる。
+	shapes := []domain.Probe{{ID: "named-string", Component: "target", Function: "main.handle", Detail: domain.DetailStep,
+		Extract: []domain.Extraction{{Name: "id", Expr: "r.Meta.Owner.ID"}, {Name: "tags", Expr: "len(r.Tags)"}}}}
+	if !b.Optimized {
+		shapes = append(shapes,
+			domain.Probe{ID: "escaped", Component: "target", Function: "main.handle", Detail: domain.DetailStep,
+				File: targetFile, Line: testtarget.Line(t, "// probe:escape"),
+				Extract: []domain.Extraction{{Name: "tag", Expr: "tag"}}},
+			domain.Probe{ID: "generic-line", Component: "target", Function: "main.(*queue[string]).add", Detail: domain.DetailStep,
+				File: targetFile, Line: testtarget.Line(t, "// probe:generic"),
+				Extract: []domain.Extraction{{Name: "item", Expr: "item"}}})
+	}
+	if err := s.SetProbes(ctx, shapes); err != nil {
+		t.Fatal(err)
+	}
+	tg.send(t, "shape")
+	want := map[domain.ProbeID][2]string{"named-string": {"id", "id-shape"}, "escaped": {"tag", "id-shape"}, "generic-line": {"item", "shape"}}
+	for range shapes {
+		select {
+		case e := <-s.Events():
+			if e.Probe == "named-string" && e.Extracted["tags"] != "2" {
+				t.Errorf("named slice: Extracted = %v, want tags=2", e.Extracted)
+			}
+			if w := want[e.Probe]; e.Extracted[w[0]] != w[1] {
+				t.Errorf("probe %q Extracted = %v, want %s=%s", e.Probe, e.Extracted, w[0], w[1])
+			}
+		case <-time.After(contract.WaitTimeout):
+			t.Fatalf("missing events for %v", shapes)
+		}
+	}
+
+	// 入口では名前のある戻り値を読めない。
+	bad := probe()
+	bad.Extract = []domain.Extraction{{Name: "total", Expr: "total"}}
+	if err := s.SetProbes(ctx, []domain.Probe{bad}); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("SetProbes reading a named result at the entry: %v, want ErrInvalidArgument", err)
+	}
+
+	if err := s.Detach(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := tg.send(t, "after"); got != "handled after 13" {
+		t.Errorf("target answered %q after Detach", got)
+	}
+}

@@ -91,6 +91,16 @@ func (b *Binary) EntryAfterStackCheck(f *Func) (uint64, error) {
 	return f.Entry, nil
 }
 
+// PushesFramePointer は、関数 f の番地 addr の命令が push %rbp（amd64 の 0x55）なら true を返す。
+// Linux の perf は、そこで発火した uprobe のスタックに、スタックの上の戻り番地を足す。
+func (b *Binary) PushesFramePointer(f *Func, addr uint64) bool {
+	if b.Arch != AMD64 || addr < f.Entry || addr >= f.End {
+		return false
+	}
+	code, err := b.code(f)
+	return err == nil && code[addr-f.Entry] == 0x55
+}
+
 // code は関数の本体の機械語を返す。
 func (b *Binary) code(f *Func) ([]byte, error) {
 	for _, s := range b.f.Sections {
@@ -129,22 +139,33 @@ func (b *Binary) LineAddr(f *Func, file string, line int) (uint64, error) {
 	if err != nil || lr == nil {
 		return 0, fmt.Errorf("line table of %s: %w", f.Name, ErrNotFound)
 	}
-	var best uint64
-	found := false
+	// 文の始まり（is_stmt）の番地を選ぶ。その行に文の始まりの印がひとつもないとき（Go 1.24 の -N -l の、型引数のある
+	// 関数の本体など）は、印のない番地のうち最初のものを使う（Delve も印のある番地がなければ印のない番地を使う）。
+	var best, plain uint64
+	found, foundPlain := false, false
 	var le dwarf.LineEntry
 	for {
 		if err := lr.Next(&le); err != nil {
 			break
 		}
-		if le.EndSequence || !le.IsStmt || le.Line != line || le.File == nil || le.File.Name != file {
+		if le.EndSequence || le.Line != line || le.File == nil || le.File.Name != file {
 			continue
 		}
 		if le.Address < f.Entry || le.Address >= f.End {
 			continue
 		}
+		if !le.IsStmt {
+			if !foundPlain || le.Address < plain {
+				plain, foundPlain = le.Address, true
+			}
+			continue
+		}
 		if !found || le.Address < best {
 			best, found = le.Address, true
 		}
+	}
+	if !found && foundPlain {
+		return plain, nil
 	}
 	if !found {
 		return 0, fmt.Errorf("%s:%d in %s: %w", file, line, f.Name, ErrNotFound)
