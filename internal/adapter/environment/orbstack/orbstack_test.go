@@ -169,6 +169,23 @@ func TestExecPassesFlagLikeArgs(t *testing.T) {
 	}
 }
 
+// Dir がなければ、Mac の作業ディレクトリではなく、マシンの中のユーザーのホームで実行する。
+func TestExecWithoutDirRunsInHome(t *testing.T) {
+	dir, env := newFakeOrb(t, "2.2.5")
+	ctx := context.Background()
+	if err := env.Create(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.Exec(ctx, domain.Command{Args: []string{"true"}, Env: []string{"A=1"}}); err != nil {
+		t.Fatal(err)
+	}
+	runs := filterCalls(readCalls(t, dir), "run")
+	want := []string{"run", "-m", machine, "-w", "/", "sh", "-c", `cd && exec env -- "$@"`, "sh", "A=1", "true"}
+	if got := runs[len(runs)-1]; !slices.Equal(got, want) {
+		t.Errorf("run = %q, want %q", got, want)
+	}
+}
+
 // Mac の OrbStack は最小の版だけを確かめる（docs/decisions/0005 の「決めたこと」の4）。
 func TestRejectsOldOrbStack(t *testing.T) {
 	for version, ok := range map[string]bool{"2.1.9": false, "1.9.0": false, "2.2.0": true, "3.0.0": true} {
@@ -182,6 +199,33 @@ func TestRejectsOldOrbStack(t *testing.T) {
 				t.Errorf("error = %v, want the minimum version", err)
 			}
 		})
+	}
+}
+
+// 版の確かめに失敗しても覚え続けず、次の呼び出しで確かめ直す。
+func TestVersionCheckIsRetriedAfterFailure(t *testing.T) {
+	_, env := newFakeOrb(t, "broken")
+	ctx := context.Background()
+	if _, err := env.Status(ctx); err == nil {
+		t.Fatal("Status with an unreadable version succeeded")
+	}
+	t.Setenv("KAIDOKU_FAKE_ORB_VERSION", "2.2.5")
+	if st, err := env.Status(ctx); err != nil || st != domain.EnvironmentNotCreated {
+		t.Errorf("Status after OrbStack recovered = %q, %v; want not-created", st, err)
+	}
+}
+
+// NAME=VALUE でない環境変数は、env がコマンドとして実行しないよう、orb を呼ぶ前に断る。
+func TestExecRejectsMalformedEnv(t *testing.T) {
+	_, env := newFakeOrb(t, "2.2.5")
+	ctx := context.Background()
+	if err := env.Create(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	for _, kv := range []string{"FOO", "=1"} {
+		if _, err := env.Exec(ctx, domain.Command{Args: []string{"true"}, Env: []string{kv}}); err == nil {
+			t.Errorf("Exec with Env %q succeeded", kv)
+		}
 	}
 }
 

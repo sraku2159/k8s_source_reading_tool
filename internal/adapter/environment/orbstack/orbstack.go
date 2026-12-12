@@ -66,8 +66,10 @@ type Environment struct {
 	machine string
 	orb     string
 
-	versionOnce sync.Once
-	versionErr  error
+	// versionMu は versionChecked を守る。版の確かめは、成功するまで呼ばれるたびにやり直す
+	// （OrbStack の起動中の一時的な失敗や、呼び出し側の ctx のキャンセルを覚え続けないため）。
+	versionMu      sync.Mutex
+	versionChecked bool
 }
 
 var _ port.Environment = (*Environment)(nil)
@@ -189,12 +191,20 @@ func (e *Environment) Status(ctx context.Context) (domain.EnvironmentState, erro
 }
 
 // Exec は port.Environment を満たす。マシンが動いていなければ domain.ErrNotReady を返す。
-// コマンドは `orb run -m <マシン> [-w <Dir>] env -- <Env>... <Args>...` で実行する。env を挟むのは、
+// コマンドは `orb run -m <マシン> -w <Dir> env -- <Env>... <Args>...` で実行する。env を挟むのは、
 // 環境変数を渡すためと、Args[0] が orb のフラグに見えても orb に読ませないためである。
-// Dir が空なら、作業ディレクトリは orb の既定（Mac の作業ディレクトリと同じパスがマシンにあればそこ）になる。
+// Dir が空なら、マシンの中のユーザーのホームで実行する（`sh -c 'cd && exec env -- "$@"'` を挟む）。orb の既定の
+// 作業ディレクトリは Mac の作業ディレクトリと同じパスで、マシンからは Mac の /Users が見えるので、そのままでは
+// Mac のファイルがマシンの中のコマンドに効いてしまう（例: mise が親のディレクトリの .config/mise/config.toml を読む）。
 func (e *Environment) Exec(ctx context.Context, c domain.Command) (int, error) {
 	if len(c.Args) == 0 {
 		return 0, errors.New("orbstack: empty command")
+	}
+	for _, kv := range c.Env {
+		// env は "=" のない引数をコマンドとして実行してしまうので、ここで断る。
+		if name, _, ok := strings.Cut(kv, "="); !ok || name == "" {
+			return 0, fmt.Errorf("orbstack: environment variable %q is not NAME=VALUE", kv)
+		}
 	}
 	st, err := e.Status(ctx)
 	if err != nil {
@@ -205,9 +215,10 @@ func (e *Environment) Exec(ctx context.Context, c domain.Command) (int, error) {
 	}
 	args := []string{"run", "-m", e.machine}
 	if c.Dir != "" {
-		args = append(args, "-w", c.Dir)
+		args = append(args, "-w", c.Dir, "env", "--")
+	} else {
+		args = append(args, "-w", "/", "sh", "-c", homeWrapper, "sh")
 	}
-	args = append(args, "env", "--")
 	args = append(append(args, c.Env...), c.Args...)
 	cmd := exec.CommandContext(ctx, e.orb, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = c.Stdin, c.Stdout, c.Stderr
@@ -221,6 +232,9 @@ func (e *Environment) Exec(ctx context.Context, c domain.Command) (int, error) {
 	}
 	return 0, nil
 }
+
+// homeWrapper は、ユーザーのホームに移ってから、残りの引数（<Env>... <Args>...）を env で実行するシェルのコマンド。
+const homeWrapper = `cd && exec env -- "$@"`
 
 // Address は port.Environment を満たす。OrbStack は、マシンの中で待ち受けたポートを Mac の localhost の
 // 同じポートに転送する（https://docs.orbstack.dev/machines/network）。
@@ -255,11 +269,24 @@ func (e *Environment) find(ctx context.Context) (*machineRecord, error) {
 
 // orbOutput は orb を実行して標準出力を返す。初めて呼ばれたときに、OrbStack の版を確かめる。
 func (e *Environment) orbOutput(ctx context.Context, args ...string) ([]byte, error) {
-	e.versionOnce.Do(func() { e.versionErr = e.checkVersion(ctx) })
-	if e.versionErr != nil {
-		return nil, e.versionErr
+	if err := e.ensureVersion(ctx); err != nil {
+		return nil, err
 	}
 	return e.run(ctx, args...)
+}
+
+// ensureVersion は、まだ確かめていなければ OrbStack の版を確かめる。成功したときだけ覚える。
+func (e *Environment) ensureVersion(ctx context.Context) error {
+	e.versionMu.Lock()
+	defer e.versionMu.Unlock()
+	if e.versionChecked {
+		return nil
+	}
+	if err := e.checkVersion(ctx); err != nil {
+		return err
+	}
+	e.versionChecked = true
+	return nil
 }
 
 func (e *Environment) run(ctx context.Context, args ...string) ([]byte, error) {
@@ -324,7 +351,8 @@ func parseVersion(out string) ([3]int, error) {
 func tail(s string, n int) string {
 	s = strings.TrimSpace(s)
 	if len(s) > n {
-		return "…" + s[len(s)-n:]
+		// バイト数で切るので、UTF-8 の途中で切れた先頭の文字は落とす。
+		return "…" + strings.ToValidUTF8(s[len(s)-n:], "")
 	}
 	return s
 }

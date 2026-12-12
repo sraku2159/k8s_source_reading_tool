@@ -7,9 +7,14 @@
 # スクリプトを変えると ID が変わり、もう一度実行する。
 #
 # 入れるものは、どのツールの版にもよらない土台だけにする。
-# - OS のパッケージ: ソースの取得（git）、コンポーネントのビルド（make、gcc、rsync、jq など。Kubernetes の
-#   hack/ のスクリプトが使う）、mise の取得（curl、ca-certificates）。版は OS の版で決まる
-#   （docs/decisions/0005 の「決めたこと」の4。MachineSpec.Distro に OS の版を書く）。
+# - OS のパッケージ: ソースの取得（git）、Kubernetes のビルド（make）、mise の取得（curl、ca-certificates）。
+#   版は OS の版で決まる（docs/decisions/0005 の「決めたこと」の4。MachineSpec.Distro に OS の版を書く）。
+#   C コンパイラ（gcc）は入れない。Kubernetes の make はコントロールプレーンのバイナリを CGO_ENABLED=0 でビルドし
+#   （v1.36.0 の hack/lib/golang.sh の KUBE_STATIC_BINARIES と kube::golang::build_binaries_for_platform）、
+#   etcd も CGO_ENABLED=0 でビルドする（docs/experiments/0008-etcd-debug-build.md）。それ以外の Go のビルド
+#   （mise の go バックエンドでの Delve の導入など）も、C コンパイラがなければ go が cgo を使わずにビルドする
+#   （https://go.dev/doc/go1.20#cgo）。入れるものを増やすと Create が遅くなり、契約テストの時間の上限（2分）に
+#   近づくので、要るものだけにする。
 # - mise: domain.Tool.InstallCommand と BackendSpec.Start が使う。版とチェックサムをここで固定し、
 #   GitHub のリリースから取って sha256 を確かめてから /usr/local/bin に置く（マシンのどのユーザーの PATH にも載る）。
 # Go や Delve などのツールは入れない。用意の定義（domain.ProvisionDefinition）の Tools を、Provisioner が mise で入れる。
@@ -24,7 +29,7 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
-	ca-certificates curl git build-essential rsync jq bc procps >/dev/null
+	ca-certificates curl git make >/dev/null
 
 # mise の版と、リリースの SHASUMS256.txt にあるチェックサム（https://github.com/jdx/mise/releases/tag/v2026.12.6）。
 mise_version=2026.12.6
