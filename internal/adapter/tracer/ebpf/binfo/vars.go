@@ -1,0 +1,284 @@
+package binfo
+
+import (
+	"bytes"
+	"debug/dwarf"
+	"errors"
+	"fmt"
+
+	"github.com/go-delve/delve/pkg/dwarf/frame"
+	"github.com/go-delve/delve/pkg/dwarf/godwarf"
+	"github.com/go-delve/delve/pkg/dwarf/leb128"
+)
+
+// ErrNoLocation は、変数がその番地で場所を持たないこと（最適化で消えた、名前のない戻り値など）を表す。
+var ErrNoLocation = errors.New("binfo: the variable has no location here")
+
+// Var は、ある番地で見える引数かローカル変数。
+type Var struct {
+	Name string
+	Type dwarf.Type
+	// Param は引数（名前のある戻り値を含む）なら true。Return は名前のある戻り値なら true。
+	Param, Return bool
+	// Loc はその番地での場所。LocErr が nil でないときは使わない（場所がないときは ErrNoLocation を包む）。
+	Loc    Location
+	LocErr error
+}
+
+// Location は値の場所。値が1か所にあるときは Pieces が1つで Size は 0。文字列やスライスのように
+// レジスタに分けて置かれたときは、Pieces を並べた順につなぐ。
+type Location struct {
+	Pieces []Piece
+}
+
+// Piece は値の一部の場所。InReg なら Reg のレジスタの値そのもの、そうでなければ Reg のレジスタの値に Offset を
+// 足した番地のメモリ。Reg は DWARF のレジスタの番号（amd64: 0 RAX, 1 RDX, 2 RCX, 3 RBX, 4 RSI, 5 RDI, 6 RBP,
+// 7 RSP, 8〜15 R8〜R15。arm64: 0〜30 X0〜X30, 31 SP）。Size はこの部分のバイト数（0 なら値の全部）。
+type Piece struct {
+	InReg  bool
+	Reg    int
+	Offset int64
+	Size   int
+}
+
+// spReg は、アーキテクチャのスタックポインタの DWARF の番号。
+func (a Arch) spReg() int {
+	if a == ARM64 {
+		return 31
+	}
+	return 7
+}
+
+// Vars は、関数 f の番地 pc で見える引数とローカル変数を、宣言の順に返す。line が 0 より大きいときは、
+// その行より後で宣言したローカル変数を除く（Delve と同じく、まだ値の入っていない変数を見せない）。
+func (b *Binary) Vars(f *Func, pc uint64, line int) ([]Var, error) {
+	if pc < f.Entry || pc >= f.End {
+		return nil, fmt.Errorf("address %#x is outside %s", pc, f.Name)
+	}
+	r := b.dw.Reader()
+	r.Seek(f.offset)
+	fn, err := r.Next()
+	if err != nil || fn == nil || !fn.Children {
+		return nil, err
+	}
+	var out []Var
+	if err := b.collect(r, f, pc, line, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// collect は、r の今の位置からの子（同じ深さの項目）を読み、見える変数を out に足す。字句のブロックは、pc を
+// 含むときだけ中に入る。
+func (b *Binary) collect(r *dwarf.Reader, f *Func, pc uint64, line int, out *[]Var) error {
+	for {
+		e, err := r.Next()
+		if err != nil {
+			return err
+		}
+		if e == nil || e.Tag == 0 {
+			return nil
+		}
+		switch e.Tag {
+		case dwarf.TagFormalParameter, dwarf.TagVariable:
+			v, ok, err := b.variable(e, f, pc, line)
+			if err != nil {
+				return err
+			}
+			if ok {
+				*out = append(*out, v)
+			}
+		case dwarf.TagLexDwarfBlock:
+			if b.blockContains(e, pc) {
+				if err := b.collect(r, f, pc, line, out); err != nil {
+					return err
+				}
+				continue
+			}
+		}
+		if e.Children {
+			r.SkipChildren()
+		}
+	}
+}
+
+func (b *Binary) blockContains(e *dwarf.Entry, pc uint64) bool {
+	ranges, err := b.dw.Ranges(e)
+	if err != nil {
+		return false
+	}
+	for _, rg := range ranges {
+		if pc >= rg[0] && pc < rg[1] {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *Binary) variable(e *dwarf.Entry, f *Func, pc uint64, line int) (Var, bool, error) {
+	name, _ := e.Val(dwarf.AttrName).(string)
+	off, ok := e.Val(dwarf.AttrType).(dwarf.Offset)
+	if name == "" || !ok {
+		return Var{}, false, nil
+	}
+	v := Var{Name: name, Param: e.Tag == dwarf.TagFormalParameter}
+	if isRet, ok := e.Val(dwarf.AttrVarParam).(bool); ok && isRet {
+		v.Return = true
+	}
+	if !v.Param && line > 0 {
+		if decl, ok := e.Val(dwarf.AttrDeclLine).(int64); ok && int(decl) > line {
+			return Var{}, false, nil
+		}
+	}
+	t, err := b.dw.Type(off)
+	if err != nil {
+		return Var{}, false, fmt.Errorf("type of %s in %s: %w", name, f.Name, err)
+	}
+	v.Type = t
+	v.Loc, v.LocErr = b.location(e, f, pc)
+	return v, true, nil
+}
+
+// location は、変数の項目の DW_AT_location を、番地 pc での場所に直す。
+func (b *Binary) location(e *dwarf.Entry, f *Func, pc uint64) (Location, error) {
+	var expr []byte
+	switch v := e.Val(dwarf.AttrLocation).(type) {
+	case []byte:
+		expr = v
+	case int64:
+		entry, err := b.findLoclist(int(v), f.cu, pc)
+		if err != nil {
+			return Location{}, err
+		}
+		if entry == nil {
+			return Location{}, ErrNoLocation
+		}
+		expr = entry
+	default:
+		return Location{}, ErrNoLocation
+	}
+	return b.decode(expr, pc)
+}
+
+func (b *Binary) findLoclist(off int, cu *unit, pc uint64) ([]byte, error) {
+	var da *godwarf.DebugAddr
+	if b.debugAddr != nil {
+		da = b.debugAddr.GetSubsection(cu.addrBase)
+	}
+	switch {
+	case cu.version >= 5 && b.loc5 != nil:
+		e, err := b.loc5.Find(off, 0, cu.lowPC, pc, da)
+		if err != nil || e == nil {
+			return nil, err
+		}
+		return e.Instr, nil
+	case b.loc2 != nil:
+		e, err := b.loc2.Find(off, 0, cu.lowPC, pc, da)
+		if err != nil || e == nil {
+			return nil, err
+		}
+		return e.Instr, nil
+	}
+	return nil, ErrNoLocation
+}
+
+// DWARF の式の演算子のうち、Go のコンパイラが変数の場所に出すもの。
+const (
+	opAddr         = 0x03
+	opConsts       = 0x11
+	opPlus         = 0x22
+	opPlusUconst   = 0x23
+	opReg0         = 0x50
+	opReg31        = 0x6f
+	opBreg0        = 0x70
+	opBreg31       = 0x8f
+	opRegx         = 0x90
+	opFbreg        = 0x91
+	opPiece        = 0x93
+	opCallFrameCFA = 0x9c
+)
+
+// decode は場所の式を Pieces に直す。Go のコンパイラが出す形（レジスタ、フレームの基準からの位置、
+// レジスタからの位置、それらを DW_OP_piece でつないだもの）だけを読み、ほかは ErrNoLocation にする。
+// フレームの基準は、Go では常に DW_OP_call_frame_cfa なので、pc での CFA に直す。
+func (b *Binary) decode(expr []byte, pc uint64) (Location, error) {
+	buf := bytes.NewBuffer(expr)
+	var loc Location
+	var cur *Piece
+	for buf.Len() > 0 {
+		op, _ := buf.ReadByte()
+		switch {
+		case op >= opReg0 && op <= opReg31:
+			cur = &Piece{InReg: true, Reg: int(op - opReg0)}
+		case op == opRegx:
+			n, _ := leb128.DecodeUnsigned(buf)
+			cur = &Piece{InReg: true, Reg: int(n)}
+		case op >= opBreg0 && op <= opBreg31:
+			n, _ := leb128.DecodeSigned(buf)
+			cur = &Piece{Reg: int(op - opBreg0), Offset: n}
+		case op == opFbreg || op == opCallFrameCFA:
+			var n int64
+			if op == opFbreg {
+				n, _ = leb128.DecodeSigned(buf)
+			}
+			reg, off, err := b.CFA(pc)
+			if err != nil {
+				return Location{}, err
+			}
+			cur = &Piece{Reg: reg, Offset: off + n}
+		case op == opConsts:
+			n, _ := leb128.DecodeSigned(buf)
+			if buf.Len() == 0 || buf.Next(1)[0] != opPlus || cur == nil || cur.InReg {
+				return Location{}, fmt.Errorf("unsupported location expression %x: %w", expr, ErrNoLocation)
+			}
+			cur.Offset += n
+		case op == opPlusUconst:
+			n, _ := leb128.DecodeUnsigned(buf)
+			if cur == nil || cur.InReg {
+				return Location{}, fmt.Errorf("unsupported location expression %x: %w", expr, ErrNoLocation)
+			}
+			cur.Offset += int64(n)
+		case op == opPiece:
+			n, _ := leb128.DecodeUnsigned(buf)
+			if cur == nil {
+				// 場所のない部分（最適化で消えた一部）。値の全体を読めないので、場所がないとする。
+				return Location{}, ErrNoLocation
+			}
+			cur.Size = int(n)
+			loc.Pieces = append(loc.Pieces, *cur)
+			cur = nil
+		default:
+			return Location{}, fmt.Errorf("unsupported location expression %x (op %#x): %w", expr, op, ErrNoLocation)
+		}
+	}
+	if cur != nil {
+		if len(loc.Pieces) > 0 {
+			return Location{}, fmt.Errorf("location expression %x mixes pieces: %w", expr, ErrNoLocation)
+		}
+		loc.Pieces = append(loc.Pieces, *cur)
+	}
+	if len(loc.Pieces) == 0 {
+		return Location{}, ErrNoLocation
+	}
+	return loc, nil
+}
+
+// CFA は、番地 pc でのフレームの基準（CFA）を、レジスタの値と足す数で返す（CFA = reg の値 + off）。
+// 呼び出し側のフレームの情報（.debug_frame）から引く。関数の入口では CFA は呼び出しの直後のスタックポインタ。
+func (b *Binary) CFA(pc uint64) (reg int, off int64, err error) {
+	if b.frames == nil {
+		return 0, 0, fmt.Errorf("no .debug_frame: %w", ErrNoLocation)
+	}
+	fde, err := b.frames.FDEForPC(pc)
+	if err != nil {
+		return 0, 0, fmt.Errorf("frame of %#x: %w", pc, ErrNoLocation)
+	}
+	ctx, err := fde.EstablishFrame(pc)
+	if err != nil {
+		return 0, 0, fmt.Errorf("frame of %#x: %v: %w", pc, err, ErrNoLocation)
+	}
+	if ctx.CFA.Rule != frame.RuleCFA {
+		return 0, 0, fmt.Errorf("frame of %#x: unsupported CFA rule %v: %w", pc, ctx.CFA.Rule, ErrNoLocation)
+	}
+	return int(ctx.CFA.Reg), ctx.CFA.Offset, nil
+}

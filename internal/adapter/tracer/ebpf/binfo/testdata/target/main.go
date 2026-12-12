@@ -1,0 +1,76 @@
+// Command target は、eBPF の Tracer の位置の読み取り（binfo）と契約テストで使う小さなプログラム。標準入力の1行ごとに
+// handle を1回呼び、結果を標準出力に1行書く。テストは -gcflags=all=-N -l と、最適化したビルドの両方を作る。
+// 判断の記録 0008 の「確かめていないこと」に挙げた形（小文字のフィールド、型引数のある型、interface の中身）を含める。
+package main
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"os"
+)
+
+type code int
+
+type item struct {
+	Key []byte
+	Rev int64
+}
+
+type request struct {
+	Name     string
+	Replicas int
+	Meta     *meta
+	Items    []*item
+	status   code
+	Body     any
+	Err      error
+}
+
+type meta struct{ Owner *owner }
+
+type owner struct{ Name string }
+
+// queue は型引数のある型。add の item を式で読む（0008 の「確かめていないこと」の3）。
+type queue[T comparable] struct{ items []T }
+
+func (q *queue[T]) add(item T) { q.items = append(q.items, item) }
+
+// label は最適化したビルドで handle に埋め込まれる（インライン化された関数の呼び出し側の番地を確かめる）。
+func label(o *owner) string { return "owner=" + o.Name }
+
+// handle は名前のある戻り値 total を持つ。行の観測は 2 つめの文（probe:line）に置く。最適化したビルドでも
+// main に埋め込まれないようにする。
+//
+//go:noinline
+func handle(r *request) (total int) {
+	doubled := r.Replicas * 2
+	total = doubled // probe:line
+	if label(r.Meta.Owner) == "" {
+		return 0
+	}
+	for i := range r.Items {
+		total += int(r.Items[i].Rev)
+	}
+	if r.Err != nil {
+		return -1
+	}
+	return total
+}
+
+func main() {
+	q := &queue[string]{}
+	sc := bufio.NewScanner(os.Stdin)
+	for sc.Scan() {
+		n := sc.Text()
+		q.add(n)
+		r := &request{
+			Name: n, Replicas: 3, Meta: &meta{Owner: &owner{Name: "owner-" + n}},
+			Items: []*item{{Key: []byte("k-" + n), Rev: 7}}, status: 2, Body: &owner{Name: n},
+		}
+		if n == "err" {
+			r.Err = errors.New("failed")
+		}
+		fmt.Println("handled", r.Name, handle(r))
+	}
+}

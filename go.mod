@@ -4,6 +4,7 @@ go 1.27.4
 
 require (
 	github.com/go-delve/delve v1.27.2
+	golang.org/x/arch v0.28.0
 	k8s.io/apimachinery v0.36.8
 	k8s.io/client-go v0.36.8
 	sigs.k8s.io/yaml v1.6.0
@@ -31,7 +32,6 @@ require (
 	github.com/x448/float16 v0.8.4 // indirect
 	go.yaml.in/yaml/v2 v2.4.3 // indirect
 	go.yaml.in/yaml/v3 v3.0.4 // indirect
-	golang.org/x/arch v0.28.0 // indirect
 	golang.org/x/net v0.62.0 // indirect
 	golang.org/x/oauth2 v0.34.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
