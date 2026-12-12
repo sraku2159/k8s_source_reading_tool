@@ -385,8 +385,21 @@ func (c *compiler) step(e ast.Expr) (val, error) {
 func (c *compiler) variable(name string) (val, error) {
 	v, ok := c.vars[name]
 	if !ok {
+		// ヒープに移した変数は、DWARF では "&名前" という、中身を指すポインタの変数になる（Delve も同じ名前で探す）。
+		if h, ok := c.vars["&"+name]; ok && kindOf(h.Type) == kPtr {
+			p, err := c.load(h)
+			if err != nil {
+				return p, err
+			}
+			return c.deref(p)
+		}
 		return val{}, invalid("no variable %s is visible here", name)
 	}
+	return c.load(v)
+}
+
+// load は、変数の場所から値を読む命令を出す。
+func (c *compiler) load(v binfo.Var) (val, error) {
 	out := val{t: v.Type}
 	if v.LocErr != nil {
 		out.none = true
@@ -611,9 +624,30 @@ func kindOf(t dwarf.Type) kind {
 		case name == "runtime.eface":
 			return kEface
 		}
-		return kStruct
+		return shapeKind(u)
 	}
 	return kOther
+}
+
+// shapeKind は、名前で分からない構造体の種類を、欄の並びで決める。名前のある文字列やスライスの型
+// （type UID string、type Names []string など）は、DWARF では名前がその型の名前の構造体になり、欄の並びだけが
+// string や []T と同じになる（Go のコンパイラは DW_AT_go_kind を付けるが、debug/dwarf の型からは見えない）。
+func shapeKind(u *dwarf.StructType) kind {
+	names := make([]string, len(u.Field))
+	for i, f := range u.Field {
+		names[i] = f.Name
+	}
+	switch strings.Join(names, ",") {
+	case "str,len":
+		if p, ok := u.Field[0].Type.(*dwarf.PtrType); ok && isByte(p.Type) {
+			return kString
+		}
+	case "array,len,cap":
+		if _, ok := u.Field[0].Type.(*dwarf.PtrType); ok {
+			return kSlice
+		}
+	}
+	return kStruct
 }
 
 // elemOf は、スライス、配列、文字列の要素の型。
