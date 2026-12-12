@@ -1,6 +1,5 @@
-// Package uprobe は、観測する番地に付ける eBPF のプログラム（bpf/probe.bpf.c）を読み込み、観測ごとの読む手順
-// （expr.Program）を置き、uprobe を付け、ring buffer から観測の記録を読む。プログラムは観測を実行時の番地で
-// 引くので、1つの Objects は1つのプロセス（1つのセッション）に使う。
+//go:build linux
+
 package uprobe
 
 import (
