@@ -21,19 +21,46 @@ import (
 // FieldGoroutine は、取り出した値の代わりに domain.Event.Goroutine を使うことを表す、Endpoint.Fields の名前。
 const FieldGoroutine = "$goroutine"
 
-// valueSep は、Endpoint.Fields が2つ以上のときに、値をつなぐ区切り（例: etcd のキーと revision の `/registry/a@12`）。
+// valueSep は、Endpoint.Fields が2つ以上のときに、値をつなぐ既定の区切り（例: etcd のキーと revision の `/registry/a@12`）。
 const valueSep = "@"
 
 // Endpoint は、関連付けの片方の端。Probe のイベントから Fields の値を取り出して、キーの値にする。
 type Endpoint struct {
 	Probe domain.ProbeID
-	// Fields は、キーの値を作る Extracted の名前。2つ以上なら valueSep でつなぐ。どれかが空なら、キーを作らない。
+	// Fields は、キーの値を作る Extracted の名前。2つ以上なら Sep でつなぐ。どれかが空なら、キーを作らない。
 	Fields []string
+	// Sep は、Fields の値をつなぐ区切り。空なら valueSep。workqueue のキー（`namespace/name`）と比べるときは "/" にする。
+	Sep string
 }
 
 // Edge は、From の端のイベントから To の端のイベントへの関連付け。両端の値が一致したときに結ぶ。
+// Next、UnlessNext、UnlessObserved、Latest は、記録全体を見て結ぶかを決める（Select）。
 type Edge struct {
 	From, To Endpoint
+	// Next が true なら、To が From と同じコンポーネントの同じ goroutine で、From の次に観測したイベントのときだけ結ぶ
+	// （1回の関数の呼び出しの中の、続けて通る2つの箇所）。goroutine の ID がないイベントからは結ばない。
+	Next bool
+	// UnlessNext は、From と同じコンポーネントの同じ goroutine で、From の次に観測したイベントがこの観測する箇所なら
+	// 結ばない（workqueue の Add の中の分岐で、続きの行を通ったときは積み直しに結ばない）。
+	UnlessNext []domain.ProbeID
+	// UnlessObserved は、記録にこの観測する箇所のイベントが1つでもあれば結ばない（細かい箇所を観測していないときだけ
+	// 使う、粗い規則）。
+	UnlessObserved []domain.ProbeID
+	// Latest が true なら、Ordered の定義で、from ごとに後で最も近い to に絞る代わりに、to ごとに前で最も近い from に
+	// 絞る（1回の sync の中の作成を、その sync に結ぶ。sync の後の作成がいくつあっても、すべて結ぶ）。
+	Latest bool
+	// Via があれば、その決まりでも確かめる。
+	Via *Via
+}
+
+// Via は、From が持つ値を、記録の中のほかのイベントを通して To の値と比べる決まり（持ち主の UID から、持ち主の
+// workqueue のキーを引く）。From の Field の値を Match に持つ、Lookup の端のイベントのどれかから作った値が、To の
+// 端の値と一致すれば結ぶ。そのようなイベントが記録になければ結ばない。
+type Via struct {
+	Field  string
+	Match  string
+	Lookup []Endpoint
+	To     Endpoint
 }
 
 // Merge は、1回の処理にまとまるイベントの決まり（workqueue のように、同じキーの追加が1回の取り出しにまとまる）。
@@ -59,7 +86,7 @@ type Definition struct {
 	// Ordered が true なら、From のイベントの時刻が To のイベントの時刻より後のときは結ばず、Select で同じ
 	// コンポーネントの関連付けを、from と to の観測する箇所の組ごとに from の後で最も近い to の1件に絞る。同じプロセスの中の
 	// 前後にだけ使う（プロセスどうしでは、観測の時刻が処理の順を表さないため。例: kube-apiserver の書き込みの戻りは、
-	// etcd の保存より後に観測される）。
+	// etcd の保存より後に観測される）。Edge.Next と Edge.Latest の Edge は、それぞれの決まりで絞る。
 	Ordered bool
 	Merge   *Merge
 }
@@ -92,6 +119,22 @@ func New(def Definition) (Rule, error) {
 		if err := check(e.To); err != nil {
 			return Rule{}, err
 		}
+		if e.Latest && !def.Ordered {
+			return Rule{}, fmt.Errorf("correlation rule %q: latest needs an ordered definition", def.Name)
+		}
+		if e.Next && e.Latest {
+			return Rule{}, fmt.Errorf("correlation rule %q: an edge cannot be both next and latest", def.Name)
+		}
+		if v := e.Via; v != nil {
+			if v.Field == "" || v.Match == "" || len(v.Lookup) == 0 {
+				return Rule{}, fmt.Errorf("correlation rule %q: via needs a field, a match and lookup endpoints", def.Name)
+			}
+			for _, l := range append(slices.Clone(v.Lookup), v.To) {
+				if err := check(l); err != nil {
+					return Rule{}, err
+				}
+			}
+		}
 	}
 	if m := def.Merge; m != nil {
 		if len(m.Add) == 0 || len(m.Drain) == 0 {
@@ -109,13 +152,154 @@ func New(def Definition) (Rule, error) {
 // Name は port.CorrelationRule を満たす。
 func (r Rule) Name() string { return r.def.Name }
 
-// Select は port.CorrelationRule を満たす。Ordered の定義では、同じコンポーネントの関連付けを、from と to の観測する
-// 箇所の組ごとに from の後で最も近い to の1件に絞る（domain.NearestInComponent）。そうでなければすべて残す。
+// Select は port.CorrelationRule を満たす。関連付けごとに、両端の値が一致した Edge の決まり（Next、UnlessNext、
+// UnlessObserved）で残すかを決め、どれか1つの Edge で残れば残す。そのうえで Ordered の定義では、同じコンポーネントの
+// 関連付けを、Next の Edge のものはそのまま、Latest の Edge のものは to ごとに前で最も近い from に、それ以外は from と
+// to の観測する箇所の組ごとに from の後で最も近い to の1件に絞る（domain.NearestInComponent）。
 func (r Rule) Select(events []domain.Event, links []domain.EventLink) []domain.EventLink {
-	if r.def.Ordered {
-		return domain.NearestInComponent(events, links)
+	inRange := func(i int) bool { return i >= 0 && i < len(events) }
+	observed := map[domain.ProbeID]bool{}
+	for _, e := range events {
+		observed[e.Probe] = true
 	}
-	return links
+	next := nextOnGoroutine(events)
+	var exact, nearest, latest []domain.EventLink
+	for _, l := range links {
+		if !inRange(l.From) || !inRange(l.To) {
+			continue
+		}
+		from, to := events[l.From], events[l.To]
+		var asNext, asLatest, asNearest bool
+		for _, edge := range r.def.Edges {
+			if v := r.value(from, edge.From); v == "" || v != r.value(to, edge.To) {
+				continue
+			}
+			if slices.ContainsFunc(edge.UnlessObserved, func(p domain.ProbeID) bool { return observed[p] }) {
+				continue
+			}
+			n, ok := next[l.From]
+			if ok && slices.Contains(edge.UnlessNext, events[n].Probe) {
+				continue
+			}
+			if edge.Via != nil && !r.via(events, from, to, *edge.Via) {
+				continue
+			}
+			switch {
+			case edge.Next:
+				asNext = asNext || (ok && n == l.To)
+			case edge.Latest:
+				asLatest = true
+			default:
+				asNearest = true
+			}
+		}
+		switch {
+		case asNext:
+			exact = append(exact, l)
+		case !r.def.Ordered && (asLatest || asNearest):
+			exact = append(exact, l)
+		default:
+			if asLatest {
+				latest = append(latest, l)
+			}
+			if asNearest {
+				nearest = append(nearest, l)
+			}
+		}
+	}
+	keep := map[[2]int]bool{}
+	for _, l := range slices.Concat(exact, domain.NearestInComponent(events, nearest), latestInComponent(events, latest)) {
+		keep[[2]int{l.From, l.To}] = true
+	}
+	out := make([]domain.EventLink, 0, len(keep))
+	for _, l := range links {
+		if k := [2]int{l.From, l.To}; keep[k] {
+			out = append(out, l)
+			delete(keep, k)
+		}
+	}
+	return out
+}
+
+// via は、Via の決まりで from と to が合うかを返す。
+func (r Rule) via(events []domain.Event, from, to domain.Event, v Via) bool {
+	want := from.Extracted[v.Field]
+	got := r.value(to, v.To)
+	if want == "" || got == "" {
+		return false
+	}
+	for _, e := range events {
+		// SameComponent の定義では、引いた値の頭にイベントのコンポーネントが付くので、別のコンポーネントのイベントの値は
+		// To の値と一致しない。
+		if e.Extracted[v.Match] != want {
+			continue
+		}
+		for _, l := range v.Lookup {
+			if r.value(e, l) == got {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// nextOnGoroutine は、イベントの添字から、同じコンポーネントの同じ goroutine で次に観測したイベントの添字への表を作る。
+// goroutine の ID がないイベントは入れない。
+func nextOnGoroutine(events []domain.Event) map[int]int {
+	type g struct {
+		c  domain.ComponentName
+		id domain.GoroutineID
+	}
+	last := map[g]int{}
+	next := map[int]int{}
+	for i, e := range events {
+		if e.Goroutine <= 0 {
+			continue
+		}
+		k := g{e.Component, e.Goroutine}
+		if j, ok := last[k]; ok {
+			next[j] = i
+		}
+		last[k] = i
+	}
+	return next
+}
+
+// latestInComponent は、関連付けのうち from と to が同じコンポーネントのものを、to と from の観測する箇所の組ごとに、
+// to より前で最も近い from の1件に絞る。コンポーネントをまたぐ関連付けは、すべて残す。時刻が同じなら、並びで to の
+// 前にあるもの、その中で近いものを採る（domain.NearestInComponent の向きを逆にしたもの）。
+func latestInComponent(events []domain.Event, links []domain.EventLink) []domain.EventLink {
+	type group struct {
+		to        int
+		fromProbe domain.ProbeID
+	}
+	closer := func(to, x, y int) bool { // x が y より to に近いか
+		tx, ty := events[x].Time, events[y].Time
+		if !tx.Equal(ty) {
+			return tx.After(ty)
+		}
+		bx, by := x < to, y < to
+		if bx != by {
+			return bx
+		}
+		return max(x-to, to-x) < max(y-to, to-y)
+	}
+	best := map[group]int{}
+	var out []domain.EventLink
+	for i, l := range links {
+		if events[l.From].Component != events[l.To].Component {
+			out = append(out, l)
+			continue
+		}
+		g := group{l.To, events[l.From].Probe}
+		if j, ok := best[g]; !ok || closer(l.To, l.From, links[j].From) {
+			best[g] = i
+		}
+	}
+	for _, i := range best {
+		out = append(out, links[i])
+	}
+	return out
 }
 
 // Definition はルールの定義を返す。
@@ -146,7 +330,11 @@ func (r Rule) value(e domain.Event, ep Endpoint) string {
 		}
 		parts = append(parts, v)
 	}
-	v := strings.Join(parts, valueSep)
+	sep := ep.Sep
+	if sep == "" {
+		sep = valueSep
+	}
+	v := strings.Join(parts, sep)
 	if r.def.SameComponent {
 		v = string(e.Component) + "/" + v
 	}
