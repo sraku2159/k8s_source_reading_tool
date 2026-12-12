@@ -101,13 +101,20 @@ struct key {
 	__u32 pad;
 };
 
-struct str {
-	__s32 len; // 読めなかったら -1
-	__u32 pad;
-	char data[MAX_BYTES];
+// 写した文字列1つの見出し。後ろに len バイトの中身が続き、次の見出しは 8 バイトの境目から始まる。
+struct strhdr {
+	__u16 idx; // 文字列の番号（op の dst）
+	__u16 pad;
+	__s32 len;
 };
 
-// ring buffer に送る1件。strs は使う数（prog.nstrings）だけ送る。
+// strs の大きさ。すべての文字列を MAX_BYTES 写しても収まる。
+#define STR_AREA (MAX_STRINGS * (sizeof(struct strhdr) + MAX_BYTES))
+// 次の文字列を書き始めてよい位置の上限（そこから見出しと MAX_BYTES が収まる）。
+#define STR_LAST (STR_AREA - sizeof(struct strhdr) - MAX_BYTES)
+
+// ring buffer に送る1件。strs は写せた文字列だけを詰めて並べ、使った used バイトだけ送る（読めなかった文字列は
+// 並べない）。
 struct record {
 	__u64 ts;       // CLOCK_MONOTONIC のナノ秒
 	__u64 pid_tgid; // ホストの名前空間の値
@@ -119,7 +126,8 @@ struct record {
 	__u64 stack[NSTACK];
 	__u64 slots[MAX_SLOTS];
 	__u64 ok[MAX_SLOTS / 64];
-	struct str strs[MAX_STRINGS];
+	__u64 used; // strs に書いたバイト数
+	char strs[STR_AREA];
 };
 
 struct scratch {
@@ -206,11 +214,6 @@ static long step(__u32 i, struct run *x)
 			set(r, o->dst, r->slots[o->a] + r->slots[o->b] * o->imm);
 		break;
 	case OP_BYTES: {
-		__u32 i = o->dst;
-		if (i >= MAX_STRINGS)
-			break;
-		struct str *d = &r->strs[i];
-		d->len = -1;
 		if (!ok(r, o->a) || !ok(r, o->b))
 			break;
 		__u64 n = r->slots[o->b];
@@ -220,8 +223,16 @@ static long step(__u32 i, struct run *x)
 			n = MAX_BYTES;
 		}
 		asm volatile("if %[n] <= 512 goto +1; %[n] = 0" : [n] "+r"(n));
-		if (bpf_probe_read_user(d->data, n, (void *)r->slots[o->a]) == 0)
-			d->len = n;
+		__u64 off = r->used;
+		if (off > STR_LAST)
+			break;
+		asm volatile("if %[off] <= %[last] goto +1; %[off] = 0" : [off] "+r"(off) : [last] "i"(STR_LAST));
+		struct strhdr *h = (void *)&r->strs[off];
+		if (bpf_probe_read_user(&r->strs[off + sizeof(*h)], n, (void *)r->slots[o->a]) != 0)
+			break;
+		h->idx = o->dst;
+		h->len = n;
+		r->used = off + sizeof(*h) + ((n + 7) & ~7ULL);
 		break;
 	}
 	}
@@ -256,12 +267,13 @@ SEC("uprobe") int probe(struct pt_regs *ctx)
 		if (i == 0) // 同じ番地の観測は同じスタックを使う
 			r->nstack = bpf_get_stack(ctx, r->stack, sizeof(r->stack), BPF_F_USER_STACK);
 		r->ok[0] = r->ok[1] = r->ok[2] = r->ok[3] = 0;
+		r->used = 0;
 		struct run x = {.p = p, .s = s};
 		bpf_loop(MAX_OPS, step, &x, 0);
-		__u32 n = p->nstrings;
-		if (n > MAX_STRINGS)
-			n = MAX_STRINGS;
-		__u64 size = __builtin_offsetof(struct record, strs) + (__u64)n * sizeof(struct str);
+		__u64 used = r->used;
+		if (used > STR_AREA)
+			used = STR_AREA;
+		__u64 size = __builtin_offsetof(struct record, strs) + used;
 		// 読み手を起こさない。読み手は決まった間隔で見に行く（起こすと1回あたり約 9 マイクロ秒増える。実験 0012）。
 		if (bpf_ringbuf_output(&events, r, size, BPF_RB_NO_WAKEUP) < 0) {
 			__u64 *l = bpf_map_lookup_elem(&lost, &zero);
