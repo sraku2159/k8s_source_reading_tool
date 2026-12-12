@@ -11,6 +11,7 @@ import (
 	lineinfofake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/fake"
 	objectsubmitterfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/fake"
 	objecttypesourcefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/fake"
+	probecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	sourcefetcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/fake"
 	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
@@ -46,6 +47,7 @@ func init() {
 	})
 	tracers.Register(Fake, func(Env) (port.Tracer, error) { return tracerfake.New(), nil })
 	debuggers.Register(Fake, func(Env) (port.Debugger, error) { return debuggerfake.New(), nil })
+	probeCatalogs.Register(Fake, func(Env) (port.ProbeCatalog, error) { return probecatalogfake.New(), nil })
 	lineInfoSources.Register(Fake, func(Env) (port.LineInfoSource, error) { return lineinfofake.New(), nil })
 	objectTypeSources.Register(Fake, func(Env) (port.ObjectTypeSource, error) { return objecttypesourcefake.New(), nil })
 	objectSubmitters.Register(Fake, func(Env) (port.ObjectSubmitter, error) { return objectsubmitterfake.New(), nil })

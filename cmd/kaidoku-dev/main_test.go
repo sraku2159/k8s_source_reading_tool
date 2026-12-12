@@ -17,6 +17,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetes"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/github"
+	probebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/builtin"
 	sourcebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -236,6 +237,23 @@ func TestDebuggerRegistry(t *testing.T) {
 	}
 	if _, err := debuggers.Select(Env{}, map[string]string{"debugger": Fake}); err != nil {
 		t.Errorf("-use debugger=fake: %v", err)
+	}
+}
+
+// 観測する箇所の定義は、偽の実装と組み込みの定義が登録され、指定がなければ組み込みの定義を選ぶ。
+func TestProbeCatalogRegistry(t *testing.T) {
+	if got := probeCatalogs.Names(); !slices.Equal(got, []string{probebuiltin.Name, Fake}) {
+		t.Errorf("probe catalogs = %v, want [%s %s]", got, probebuiltin.Name, Fake)
+	}
+	c, err := probeCatalogs.Select(Env{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.(*probebuiltin.Catalog); !ok {
+		t.Errorf("default probe catalog is %T, want *probebuiltin.Catalog", c)
+	}
+	if _, err := probeCatalogs.Select(Env{}, map[string]string{"probecatalog": Fake}); err != nil {
+		t.Errorf("-use probecatalog=fake: %v", err)
 	}
 }
 
