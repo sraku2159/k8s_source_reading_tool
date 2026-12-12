@@ -47,6 +47,50 @@ func (b *Binary) Rets(f *Func) ([]uint64, error) {
 	return rets, nil
 }
 
+// EntryAfterStackCheck は、関数の入口の観測を置く番地を返す。Go の関数の多くは、入口でスタックの残りを確かめ、
+// 足りなければ runtime.morestack を呼んでから入口に飛び戻る。入口そのものに uprobe を付けると、スタックを
+// 伸ばした呼び出しで2回発火するので、確かめの条件分岐の次の命令に付ける。そこはまだフレームを作る前で、引数は
+// 入口と同じレジスタにあり、戻り番地も入口と同じ場所にある。確かめのない関数（NOSPLIT など）は入口を返す。
+func (b *Binary) EntryAfterStackCheck(f *Func) (uint64, error) {
+	code, err := b.code(f)
+	if err != nil {
+		return 0, err
+	}
+	// 確かめは最初の数命令（大きなフレームでは比べる値を作る命令が1つ増える）にある。
+	const window = 6
+	inFunc := func(target, pc uint64) bool { return target > pc && target < f.End }
+	switch b.Arch {
+	case ARM64:
+		for i := 0; i+4 <= len(code) && i < 4*window; i += 4 {
+			w := binary.LittleEndian.Uint32(code[i:])
+			if w&0xff000010 != 0x54000000 { // B.cond
+				continue
+			}
+			pc := f.Entry + uint64(i)
+			imm := int64(int32(w<<8) >> 13) // imm19 を符号付きで取り出す
+			if inFunc(uint64(int64(pc)+imm*4), pc) {
+				return pc + 4, nil
+			}
+		}
+	default:
+		for i, n := 0, 0; i < len(code) && n < window; n++ {
+			inst, err := x86asm.Decode(code[i:], 64)
+			if err != nil {
+				break
+			}
+			pc := f.Entry + uint64(i)
+			i += inst.Len
+			if inst.Op != x86asm.JBE && inst.Op != x86asm.JB {
+				continue
+			}
+			if rel, ok := inst.Args[0].(x86asm.Rel); ok && inFunc(uint64(int64(pc)+int64(inst.Len)+int64(rel)), pc) {
+				return f.Entry + uint64(i), nil
+			}
+		}
+	}
+	return f.Entry, nil
+}
+
 // code は関数の本体の機械語を返す。
 func (b *Binary) code(f *Func) ([]byte, error) {
 	for _, s := range b.f.Sections {

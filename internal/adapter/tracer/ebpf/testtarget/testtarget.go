@@ -102,8 +102,14 @@ func Builds() []Build {
 	return out
 }
 
-// MarkerLine は testdata/target/main.go の「probe:line」の行。
-func MarkerLine(t testing.TB) int {
+// MarkerLine は testdata/target/main.go の「probe:line」の行（handle の2つめの文。-N -l のビルドだけに機械語がある）。
+func MarkerLine(t testing.TB) int { return Line(t, "// probe:line") }
+
+// FirstLine は testdata/target/main.go の「probe:first」の行（handle の最初の文。最適化したビルドにも機械語がある）。
+func FirstLine(t testing.TB) int { return Line(t, "// probe:first") }
+
+// Line は testdata/target/main.go で marker を含む最初の行の番号。
+func Line(t testing.TB, marker string) int {
 	t.Helper()
 	f, err := os.Open(filepath.Join(Source(), "main.go"))
 	if err != nil {
@@ -112,10 +118,10 @@ func MarkerLine(t testing.TB) int {
 	defer f.Close()
 	sc := bufio.NewScanner(f)
 	for n := 1; sc.Scan(); n++ {
-		if strings.Contains(sc.Text(), "// probe:line") {
+		if strings.Contains(sc.Text(), marker) {
 			return n
 		}
 	}
-	t.Fatal("no probe:line marker")
+	t.Fatalf("no %q marker", marker)
 	return 0
 }

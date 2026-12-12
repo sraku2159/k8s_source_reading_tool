@@ -61,6 +61,15 @@ func (p *Program) Eval(f Frame, bias uint64) (match bool, extracted []string) {
 	return true, extracted
 }
 
+// Goroutine は、観測した goroutine の ID を返す。読めなければ ok が false。
+func (p *Program) Goroutine(f Frame) (id int64, ok bool) {
+	if p.goid == nil {
+		return 0, false
+	}
+	v := p.goid.eval(f, 0)
+	return v.i, v.ok
+}
+
 func format(t vtype, v value) string {
 	switch {
 	case !v.ok:

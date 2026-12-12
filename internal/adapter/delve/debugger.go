@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-delve/delve/service/api"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcepath"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -121,7 +122,7 @@ func (s *debugSession) SetBreakpoint(ctx context.Context, loc domain.Location) (
 	switch {
 	case loc.Function != "":
 	case loc.File != "" && loc.Line > 0:
-		req.File, req.Line = absolutePath(s.root, loc.File), loc.Line
+		req.File, req.Line = sourcepath.Abs(s.root, loc.File), loc.Line
 	default:
 		return domain.Breakpoint{}, fmt.Errorf("delve: breakpoint location %+v: %w", loc, domain.ErrInvalidArgument)
 	}

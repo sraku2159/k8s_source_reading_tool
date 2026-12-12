@@ -76,6 +76,27 @@ func TestFunctionsAndReturns(t *testing.T) {
 	}
 }
 
+// 入口の観測は、スタックの確かめ（amd64: CMPQ SP, 16(R14) の4バイトと JBE の6バイト）の次に置く。
+func TestEntryAfterStackCheck(t *testing.T) {
+	for _, b := range testtarget.Builds() {
+		t.Run(b.String(), func(t *testing.T) {
+			bin := open(t, b)
+			f := one(t, bin, "main.handle")
+			got, err := bin.EntryAfterStackCheck(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := f.Entry + 10
+			if bin.Arch == binfo.ARM64 {
+				want = f.Entry + 12 // MOVD 16(R28), R16; CMP R16, RSP; BLS
+			}
+			if got != want {
+				t.Errorf("EntryAfterStackCheck(%s) = %#x, want %#x (entry %#x)", f.Name, got, want, f.Entry)
+			}
+		})
+	}
+}
+
 func TestGenericFunction(t *testing.T) {
 	bin := open(t, testtarget.Build{})
 	for _, name := range []string{"main.(*queue[...]).add", "main.(*queue[string]).add", "main.(*queue[go.shape.string]).add"} {

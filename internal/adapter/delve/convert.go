@@ -1,71 +1,19 @@
 package delve
 
 import (
-	"debug/buildinfo"
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
-	"strings"
 
 	"github.com/go-delve/delve/service/api"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcepath"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
-
-// sourceRoot は、main.main のファイルの絶対パスから、デバッグ情報のパスを相対パスに直すときのルートを推し量る。
-// ビルドは手元のリポジトリで行うので（docs/experiments/0008 の案B）、デバッグ情報のパスはそのリポジトリの絶対パスになる。
-// main.main のディレクトリから上にたどって .git のあるディレクトリをルートにする。etcd のように main のモジュールが
-// リポジトリの下のディレクトリにあっても、ほかのモジュール（etcd の api など）のファイルを同じルートから表せる。
-// .git が見つからなければ、ビルドの情報のパッケージのパスとモジュールのパスの差から、モジュールのルートにする。
-// パスが絶対パスでなければ（-trimpath のビルド）、空を返し、パスを直さない。
-func sourceRoot(mainFile string, info *buildinfo.BuildInfo) string {
-	if !filepath.IsAbs(mainFile) {
-		return ""
-	}
-	dir := filepath.Dir(mainFile)
-	for d := dir; ; d = filepath.Dir(d) {
-		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
-			return d
-		}
-		if filepath.Dir(d) == d {
-			break
-		}
-	}
-	if info != nil && info.Main.Path != "" {
-		if sub, ok := strings.CutPrefix(info.Path, info.Main.Path); ok && strings.HasPrefix(sub, "/") {
-			if trimmed, ok := strings.CutSuffix(dir, filepath.FromSlash(sub)); ok {
-				return trimmed
-			}
-		}
-	}
-	return dir
-}
-
-// relativePath は、root の下のファイルを root からの相対パスにする。root の外（Go のモジュールキャッシュ、
-// GOROOT など）のファイルは、そのまま返す。
-func relativePath(root, file string) string {
-	if root == "" {
-		return file
-	}
-	if rel, ok := strings.CutPrefix(file, root+string(filepath.Separator)); ok {
-		return filepath.ToSlash(rel)
-	}
-	return file
-}
-
-// absolutePath は relativePath の逆。root からの相対パスを、デバッグ情報の絶対パスに戻す。
-func absolutePath(root, file string) string {
-	if root == "" || filepath.IsAbs(file) {
-		return file
-	}
-	return filepath.Join(root, filepath.FromSlash(file))
-}
 
 func convertFrames(root string, frames []api.Stackframe) []domain.Frame {
 	out := make([]domain.Frame, 0, len(frames))
 	for _, f := range frames {
-		fr := domain.Frame{File: relativePath(root, f.File), Line: f.Line}
+		fr := domain.Frame{File: sourcepath.Rel(root, f.File), Line: f.Line}
 		if f.Function != nil {
 			fr.Function = f.Function.Name()
 		}

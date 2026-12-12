@@ -29,6 +29,7 @@ static __u64 (*bpf_ktime_get_ns)(void) = (void *)5;
 static __u64 (*bpf_get_current_pid_tgid)(void) = (void *)14;
 static long (*bpf_get_stack)(void *ctx, void *buf, __u32 size, __u64 flags) = (void *)67;
 static long (*bpf_probe_read_user)(void *dst, __u32 size, const void *src) = (void *)112;
+#define BPF_RB_NO_WAKEUP 1
 static long (*bpf_ringbuf_output)(void *rb, void *data, __u64 size, __u64 flags) = (void *)130;
 static long (*bpf_loop)(__u32 nr_loops, void *callback_fn, void *callback_ctx, __u64 flags) = (void *)181;
 
@@ -254,7 +255,8 @@ SEC("uprobe") int probe(struct pt_regs *ctx)
 		if (n > MAX_STRINGS)
 			n = MAX_STRINGS;
 		__u64 size = __builtin_offsetof(struct record, strs) + (__u64)n * sizeof(struct str);
-		if (bpf_ringbuf_output(&events, r, size, 0) < 0) {
+		// 読み手を起こさない。読み手は決まった間隔で見に行く（起こすと1回あたり約 9 マイクロ秒増える。実験 0012）。
+		if (bpf_ringbuf_output(&events, r, size, BPF_RB_NO_WAKEUP) < 0) {
 			__u64 *l = bpf_map_lookup_elem(&lost, &zero);
 			if (l)
 				__sync_fetch_and_add(l, 1);
