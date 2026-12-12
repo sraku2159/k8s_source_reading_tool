@@ -23,8 +23,11 @@ type owner struct {
 	Name string
 }
 
-func handle(r *request) int {
-	total := r.Replicas * 2
+// handle は名前のある戻り値を持ち、Tracer の戻りの観測で total を式で読む。行の観測は 2 つめの文に置く
+// （関数の入口と同じ番地にならない行。contract_delve_test.go の lineMarker）。
+func handle(r *request) (total int) {
+	doubled := r.Replicas * 2
+	total = doubled // probe:line
 	return total
 }
 
