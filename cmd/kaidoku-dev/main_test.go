@@ -16,6 +16,9 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/orbstack"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetes"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/github"
+	probebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/builtin"
 	sourcebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -235,6 +238,72 @@ func TestDebuggerRegistry(t *testing.T) {
 	}
 	if _, err := debuggers.Select(Env{}, map[string]string{"debugger": Fake}); err != nil {
 		t.Errorf("-use debugger=fake: %v", err)
+	}
+}
+
+// 観測する箇所の定義は、偽の実装と組み込みの定義が登録され、指定がなければ組み込みの定義を選ぶ。
+func TestProbeCatalogRegistry(t *testing.T) {
+	if got := probeCatalogs.Names(); !slices.Equal(got, []string{probebuiltin.Name, Fake}) {
+		t.Errorf("probe catalogs = %v, want [%s %s]", got, probebuiltin.Name, Fake)
+	}
+	c, err := probeCatalogs.Select(Env{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.(*probebuiltin.Catalog); !ok {
+		t.Errorf("default probe catalog is %T, want *probebuiltin.Catalog", c)
+	}
+	if _, err := probeCatalogs.Select(Env{}, map[string]string{"probecatalog": Fake}); err != nil {
+		t.Errorf("-use probecatalog=fake: %v", err)
+	}
+}
+
+// 周辺情報の取得元は、偽の実装と GitHub が登録され、指定がなければ GitHub を選ぶ（作るだけでは通信しない）。
+func TestLineInfoSourceRegistry(t *testing.T) {
+	if got := lineInfoSources.Names(); !slices.Equal(got, []string{Fake, github.Name}) {
+		t.Errorf("lineInfoSources = %v, want [fake github]", got)
+	}
+	s, err := lineInfoSources.Select(Env{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.(*github.Source); !ok {
+		t.Errorf("default line info source is %T, want *github.Source", s)
+	}
+	if _, err := lineInfoSources.Select(Env{}, map[string]string{"lineinfosource": Fake}); err != nil {
+		t.Errorf("-use lineinfosource=fake: %v", err)
+	}
+}
+
+// オブジェクトの種類と送信は、偽の実装と client-go が登録され、指定がなければ client-go を選ぶ
+// （作るだけではクラスタに接続しない）。
+func TestObjectRegistries(t *testing.T) {
+	if got := objectTypeSources.Names(); !slices.Equal(got, []string{Fake, kubernetes.Name}) {
+		t.Errorf("objectTypeSources = %v, want [fake kubernetes]", got)
+	}
+	if got := objectSubmitters.Names(); !slices.Equal(got, []string{Fake, kubernetes.Name}) {
+		t.Errorf("objectSubmitters = %v, want [fake kubernetes]", got)
+	}
+	env := Env{WorkDir: t.TempDir()}
+	src, err := objectTypeSources.Select(env, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := src.(*kubernetes.TypeSource); !ok {
+		t.Errorf("default object type source is %T, want *kubernetes.TypeSource", src)
+	}
+	sub, err := objectSubmitters.Select(env, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := sub.(*kubernetes.Submitter); !ok {
+		t.Errorf("default object submitter is %T, want *kubernetes.Submitter", sub)
+	}
+	if _, err := objectTypeSources.Select(env, map[string]string{"objecttypesource": Fake}); err != nil {
+		t.Errorf("-use objecttypesource=fake: %v", err)
+	}
+	if _, err := objectSubmitters.Select(env, map[string]string{"objectsubmitter": Fake}); err != nil {
+		t.Errorf("-use objectsubmitter=fake: %v", err)
 	}
 }
 

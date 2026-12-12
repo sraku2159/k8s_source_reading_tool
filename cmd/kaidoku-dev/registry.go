@@ -164,4 +164,14 @@ var (
 	// environments は、まだどのユースケースも使わない（Mac の側の用意（usecase.Provisioner）を起動のコマンドに
 	// 組み込むときに渡す）。本物の実装は orbstack。
 	environments = newRegistry[port.Environment]("environment")
+	// probeCatalogs は、まだどのユースケースも使わない（トレースを記録するユースケースの Issue で run に渡す）。
+	probeCatalogs = newRegistry[port.ProbeCatalog]("probecatalog")
+	// lineInfoSources は、まだどのユースケースも使わない（ソースコードの行の周辺情報を返すユースケースの Issue で
+	// run に渡す）。
+	lineInfoSources = newRegistry[port.LineInfoSource]("lineinfosource")
+
+	// objectTypeSources と objectSubmitters は、まだどのユースケースも使わない（データの送信のユースケースの Issue で
+	// run に渡す）。本物の実装（kubernetes）は internal/adapter/kubernetes にあり、2つで同じ kubeconfig を読む。
+	objectTypeSources = newRegistry[port.ObjectTypeSource]("objecttypesource")
+	objectSubmitters  = newRegistry[port.ObjectSubmitter]("objectsubmitter")
 )
