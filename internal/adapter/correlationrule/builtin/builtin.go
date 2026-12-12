@@ -80,8 +80,10 @@ func Definitions() []Definition {
 			},
 		},
 		// 0009: etcd の受信の入口では revision が決まらないので、同じ goroutine の書き込みの戻りの行に結ぶ。
-		// gRPC のサーバーは既定では unary の呼び出しごとに goroutine を起こすので、キーと goroutine の組で相手が決まる見込み
-		// （推測。実機では確かめていない）。同じ goroutine が同じキーの Txn を続けて受けると、両方の戻りの行に結ぶ。
+		// etcd v3.6.8 が使う grpc-go v1.71.1 のサーバーは、numServerWorkers が 0 なら stream（unary の呼び出しも1つの
+		// stream）ごとに go f() でハンドラーを動かす（grpc-go v1.71.1 server.go:1035、server.go:1038、server.go:1046）。
+		// etcd は NumStreamWorkers を指定しない（etcd v3.6.8 server/etcdserver/api/v3rpc/grpc.go:44-78）。
+		// ソースから読んだだけで、実機では確かめていない（#97）。同じ goroutine が同じキーの Txn を続けて受けると、両方の戻りの行に結ぶ。
 		{
 			Name:          "etcd-txn-goroutine",
 			Kind:          domain.KeyGoroutine,
@@ -133,8 +135,12 @@ func Definitions() []Definition {
 				chain(gid, ProbeRunBindingCycle, ProbeBindingCycle, ProbeSchedulerBind, ProbeSchedulerBinderBind)...,
 			),
 		},
-		// 0002 と 0003: informer が受け取ったオブジェクトの resourceVersion は、kube-apiserver が etcd の watch で
-		// 受けた revision と一致する。revision は書き込みごとに1つなので、値だけで相手が決まる。
+		// 0002 と 0003: kube-apiserver は etcd の watch のイベントの ModRevision を rev にし（Kubernetes v1.36.0
+		// staging/src/k8s.io/apiserver/pkg/storage/etcd3/event.go:67）、オブジェクトを decode するときに
+		// resourceVersion をその rev にする（同 watcher.go:712、watcher.go:771）。観測箇所 apiserver-etcd-watch-recv の
+		// revision は e.Kv.ModRevision なので、この2つは同じ値になる。そこから cacher を経て informer がオブジェクトを
+		// そのまま受け取る、という部分はソースを追っておらず、実機でも確かめていない（0003 では「見込み」、#97 で確かめる）。
+		// revision は書き込みごとに1つなので、一致すれば値だけで相手が決まる。
 		{
 			Name: "resource-version",
 			Kind: domain.KeyResourceVersion,
