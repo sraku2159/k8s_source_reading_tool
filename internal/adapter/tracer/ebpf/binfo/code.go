@@ -1,0 +1,118 @@
+package binfo
+
+import (
+	"debug/dwarf"
+	"encoding/binary"
+	"fmt"
+	"strings"
+
+	"golang.org/x/arch/x86/x86asm"
+)
+
+// arm64Ret は arm64 の `RET`（`RET X30`）の命令の語。Go のアセンブラは関数の戻りをこの形で出す。
+const arm64Ret = 0xd65f03c0
+
+// Rets は、関数の本体の RET 命令の番地を返す。戻りは uretprobe ではなく RET の番地ごとに uprobe を付けて観測する
+// （uretprobe は Go のプロセスを落とした。docs/experiments/0010-ebpf-uprobe.md）。panic などで RET を通らずに
+// 抜けたときは、どの番地にも当たらない。
+func (b *Binary) Rets(f *Func) ([]uint64, error) {
+	code, err := b.code(f)
+	if err != nil {
+		return nil, err
+	}
+	var rets []uint64
+	switch b.Arch {
+	case ARM64:
+		for i := 0; i+4 <= len(code); i += 4 {
+			if binary.LittleEndian.Uint32(code[i:]) == arm64Ret {
+				rets = append(rets, f.Entry+uint64(i))
+			}
+		}
+	default:
+		for i := 0; i < len(code); {
+			inst, err := x86asm.Decode(code[i:], 64)
+			if err != nil {
+				// 読めない命令（関数の後ろの詰め物など）は1バイトずつ進めず、そこで終える。Go は関数の中にデータを置かない。
+				break
+			}
+			if inst.Op == x86asm.RET {
+				rets = append(rets, f.Entry+uint64(i))
+			}
+			i += inst.Len
+		}
+	}
+	if len(rets) == 0 {
+		return nil, fmt.Errorf("function %s has no RET instruction: %w", f.Name, ErrNotFound)
+	}
+	return rets, nil
+}
+
+// code は関数の本体の機械語を返す。
+func (b *Binary) code(f *Func) ([]byte, error) {
+	for _, s := range b.f.Sections {
+		if f.Entry >= s.Addr && f.End <= s.Addr+s.Size && s.Type != 0 {
+			data, err := s.Data()
+			if err != nil {
+				return nil, fmt.Errorf("read %s: %w", s.Name, err)
+			}
+			return data[f.Entry-s.Addr : f.End-s.Addr], nil
+		}
+	}
+	return nil, fmt.Errorf("code of %s at %#x: %w", f.Name, f.Entry, ErrNotFound)
+}
+
+// SourceFiles は、行の表に出てくるソースのファイルの絶対パスのうち、末尾が suffix（リポジトリからの相対パス）に
+// 合うものを返す。suffix に一致するか、"/"+suffix で終わるパスを返す。
+func (b *Binary) SourceFiles(suffix string) []string {
+	var out []string
+	for f := range b.files {
+		if f == suffix || strings.HasSuffix(f, "/"+suffix) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// LineAddr は、関数 f の中で、ファイル file（デバッグ情報の絶対パス）の行 line を実行する最初の番地を返す。
+// 行の表で文の始まり（is_stmt）の印がある番地のうち、いちばん小さいものを選ぶ（Delve と同じ）。
+// 関数の入口と同じ番地になるときもそのまま返す（入口と行を同じ番地に付けてよいかは呼ぶ側が決める）。
+func (b *Binary) LineAddr(f *Func, file string, line int) (uint64, error) {
+	cu, err := b.unitEntry(f)
+	if err != nil {
+		return 0, err
+	}
+	lr, err := b.dw.LineReader(cu)
+	if err != nil || lr == nil {
+		return 0, fmt.Errorf("line table of %s: %w", f.Name, ErrNotFound)
+	}
+	var best uint64
+	found := false
+	var le dwarf.LineEntry
+	for {
+		if err := lr.Next(&le); err != nil {
+			break
+		}
+		if le.EndSequence || !le.IsStmt || le.Line != line || le.File == nil || le.File.Name != file {
+			continue
+		}
+		if le.Address < f.Entry || le.Address >= f.End {
+			continue
+		}
+		if !found || le.Address < best {
+			best, found = le.Address, true
+		}
+	}
+	if !found {
+		return 0, fmt.Errorf("%s:%d in %s: %w", file, line, f.Name, ErrNotFound)
+	}
+	return best, nil
+}
+
+// unitEntry は関数を含むコンパイル単位の項目を返す。
+func (b *Binary) unitEntry(f *Func) (*dwarf.Entry, error) {
+	cu, err := b.dw.Reader().SeekPC(f.Entry)
+	if err != nil {
+		return nil, fmt.Errorf("compile unit of %s: %w", f.Name, ErrNotFound)
+	}
+	return cu, nil
+}

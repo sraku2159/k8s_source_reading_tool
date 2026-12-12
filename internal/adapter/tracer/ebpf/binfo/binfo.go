@@ -1,0 +1,377 @@
+// Package binfo は、Go のプログラムのバイナリ（ELF）のデバッグ情報から、eBPF の uprobe を付ける番地と、値を読む場所を
+// 引く。観測する箇所の定義にはレジスタも場所も書かず、毎回そのバイナリの DWARF と Go の版から引く
+// （docs/decisions/0007-ebpf-main-tracing.md、Issue #118）。プロセスには触らず、ファイルだけを読む。
+//
+// 番地はどれもバイナリの中の仮想番地（リンクしたときの番地）で返す。PIE のように読み込んだ位置がずれるときの
+// 足し引きは、取り付ける側が行う。
+package binfo
+
+import (
+	"debug/buildinfo"
+	"debug/dwarf"
+	"debug/elf"
+	"debug/gosym"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/go-delve/delve/pkg/dwarf/frame"
+	"github.com/go-delve/delve/pkg/dwarf/godwarf"
+	"github.com/go-delve/delve/pkg/dwarf/loclist"
+)
+
+// ErrNotFound は、関数、行、型などがバイナリのデバッグ情報にないことを表す。
+var ErrNotFound = errors.New("binfo: not found")
+
+// Arch は対象のバイナリのアーキテクチャ。
+type Arch string
+
+const (
+	AMD64 Arch = "amd64"
+	ARM64 Arch = "arm64"
+)
+
+// GReg は、今の goroutine（runtime.g）を指すレジスタの DWARF の番号。Go の ABIInternal では、amd64 は R14、
+// arm64 は R28。
+func (a Arch) GReg() int {
+	if a == ARM64 {
+		return 28
+	}
+	return 14
+}
+
+// Binary は1つのバイナリのデバッグ情報。並行に読んでよい（Open のあとは書き換えない）。
+type Binary struct {
+	Arch Arch
+	// GoVersion は、バイナリをビルドした Go の版（例: go1.26.2）。分からなければ空。
+	GoVersion string
+
+	f         *elf.File
+	dw        *dwarf.Data
+	frames    frame.FrameDescriptionEntries
+	loc2      *loclist.Dwarf2Reader
+	loc5      *loclist.Dwarf5Reader
+	debugAddr *godwarf.DebugAddrSection
+	pcln      *gosym.Table
+	typesBase uint64
+
+	funcs   map[string][]*Func  // DWARF の名前から、本体（埋め込まれていない関数）
+	inlined map[string][]uint64 // 埋め込まれた関数の名前から、呼び出し側に埋め込まれた番地
+	types   map[string]dwarf.Offset
+	files   map[string]bool // 行の表に出てくるファイルの絶対パス
+}
+
+// Func は、本体を持つ関数（埋め込まれていない関数）。
+type Func struct {
+	// Name は DWARF の名前。型引数のある関数では、型引数を shape で書いた名前（例: main.(*queue[go.shape.string]).add）。
+	Name string
+	// Entry は関数の入口の番地、End はその次の番地。
+	Entry, End uint64
+
+	offset dwarf.Offset
+	cu     *unit
+}
+
+// unit はコンパイル単位。location list の基準の番地を持つ。
+type unit struct {
+	version  int
+	lowPC    uint64
+	addrBase uint64
+}
+
+// Open はバイナリを開いてデバッグ情報を読む。DWARF のないバイナリ（-ldflags=-w など）は誤りにする。
+func Open(path string) (*Binary, error) {
+	f, err := elf.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("binfo: open %s: %w", path, err)
+	}
+	b := &Binary{f: f, funcs: map[string][]*Func{}, inlined: map[string][]uint64{}, types: map[string]dwarf.Offset{}, files: map[string]bool{}}
+	if err := b.load(path); err != nil {
+		f.Close()
+		return nil, fmt.Errorf("binfo: %s: %w", path, err)
+	}
+	return b, nil
+}
+
+// Close はバイナリを閉じる。
+func (b *Binary) Close() error { return b.f.Close() }
+
+func (b *Binary) load(path string) error {
+	switch b.f.Machine {
+	case elf.EM_X86_64:
+		b.Arch = AMD64
+	case elf.EM_AARCH64:
+		b.Arch = ARM64
+	default:
+		return fmt.Errorf("unsupported machine %s", b.f.Machine)
+	}
+	if info, err := buildinfo.ReadFile(path); err == nil {
+		b.GoVersion = info.GoVersion
+	}
+	dw, err := b.f.DWARF()
+	if err != nil {
+		return fmt.Errorf("no DWARF (build without -ldflags=-w): %w", err)
+	}
+	b.dw = dw
+	if data := b.section(".debug_frame"); data != nil {
+		if b.frames, err = frame.Parse(data, binary.LittleEndian, 0, 8, 0); err != nil {
+			return fmt.Errorf("parse .debug_frame: %w", err)
+		}
+	}
+	if data := b.section(".debug_loc"); data != nil {
+		b.loc2 = loclist.NewDwarf2Reader(data, 8)
+	}
+	if data := b.section(".debug_loclists"); data != nil {
+		b.loc5 = loclist.NewDwarf5Reader(data)
+	}
+	if data := b.section(".debug_addr"); data != nil {
+		b.debugAddr = godwarf.ParseAddr(data)
+	}
+	if err := b.loadPCLine(); err != nil {
+		return err
+	}
+	if err := b.index(); err != nil {
+		return err
+	}
+	if syms, err := b.f.Symbols(); err == nil {
+		for _, s := range syms {
+			if s.Name == "runtime.types" {
+				b.typesBase = s.Value
+			}
+		}
+	}
+	return nil
+}
+
+// section は ELF の節の中身を返す（圧縮された DWARF の節は展開する）。ない節は nil。
+func (b *Binary) section(name string) []byte {
+	s := b.f.Section(name)
+	if s == nil {
+		return nil
+	}
+	data, err := s.Data()
+	if err != nil {
+		return nil
+	}
+	return data
+}
+
+func (b *Binary) loadPCLine() error {
+	pcln := b.section(".gopclntab")
+	text := b.f.Section(".text")
+	if pcln == nil || text == nil {
+		return errors.New("no .gopclntab or .text")
+	}
+	t, err := gosym.NewTable(nil, gosym.NewLineTable(pcln, text.Addr))
+	if err != nil {
+		return fmt.Errorf("read .gopclntab: %w", err)
+	}
+	b.pcln = t
+	return nil
+}
+
+// index は DWARF を1回だけ読み、関数、埋め込まれた関数の番地、名前のある型、ファイルを表にする。
+func (b *Binary) index() error {
+	abstract := map[dwarf.Offset]string{}
+	sites := map[dwarf.Offset][]uint64{}
+	r := b.dw.Reader()
+	var cu *unit
+	var depth int
+	for {
+		e, err := r.Next()
+		if err != nil {
+			return fmt.Errorf("read DWARF: %w", err)
+		}
+		if e == nil {
+			break
+		}
+		if e.Tag == 0 {
+			depth--
+			continue
+		}
+		switch e.Tag {
+		case dwarf.TagCompileUnit:
+			cu = &unit{}
+			if v, ok := e.Val(dwarf.AttrLowpc).(uint64); ok {
+				cu.lowPC = v
+			}
+			if v, ok := e.Val(dwarf.AttrAddrBase).(int64); ok {
+				cu.addrBase = uint64(v)
+			}
+			cu.version = b.unitVersion()
+			if lr, err := b.dw.LineReader(e); err == nil && lr != nil {
+				for _, file := range lr.Files() {
+					if file != nil {
+						b.files[file.Name] = true
+					}
+				}
+			}
+			if e.Children {
+				depth = 1
+			}
+			continue
+		case dwarf.TagSubprogram:
+			name, _ := e.Val(dwarf.AttrName).(string)
+			if _, isAbstract := e.Val(dwarf.AttrInline).(int64); isAbstract {
+				abstract[e.Offset] = name
+				break
+			}
+			low, lok := e.Val(dwarf.AttrLowpc).(uint64)
+			if !lok || name == "" {
+				break
+			}
+			high := highPC(e, low)
+			b.funcs[name] = append(b.funcs[name], &Func{Name: name, Entry: low, End: high, offset: e.Offset, cu: cu})
+		case dwarf.TagInlinedSubroutine:
+			origin, ok := e.Val(dwarf.AttrAbstractOrigin).(dwarf.Offset)
+			if !ok {
+				break
+			}
+			if pc, ok := b.siteStart(e); ok {
+				sites[origin] = append(sites[origin], pc)
+			}
+		case dwarf.TagStructType, dwarf.TagPointerType, dwarf.TagTypedef, dwarf.TagBaseType, dwarf.TagInterfaceType:
+			if name, ok := e.Val(dwarf.AttrName).(string); ok && depth == 1 {
+				if _, dup := b.types[name]; !dup || e.Tag != dwarf.TagTypedef {
+					b.types[name] = e.Offset
+				}
+			}
+		}
+		if e.Children {
+			depth++
+		}
+	}
+	for origin, pcs := range sites {
+		if name := abstract[origin]; name != "" {
+			b.inlined[name] = append(b.inlined[name], pcs...)
+		}
+	}
+	for _, pcs := range b.inlined {
+		sort.Slice(pcs, func(i, j int) bool { return pcs[i] < pcs[j] })
+	}
+	return nil
+}
+
+// unitVersion は、いま読んでいるコンパイル単位の DWARF の版を返す。std の debug/dwarf は版を公開しないので、
+// .debug_loclists があれば 5、なければ 4 とみなす（Go は1つのバイナリで版を混ぜない）。
+func (b *Binary) unitVersion() int {
+	if b.loc5 != nil {
+		return 5
+	}
+	return 4
+}
+
+func highPC(e *dwarf.Entry, low uint64) uint64 {
+	switch v := e.Val(dwarf.AttrHighpc).(type) {
+	case uint64:
+		return v
+	case int64:
+		return low + uint64(v)
+	}
+	return low
+}
+
+// siteStart は、埋め込まれた関数の本体の最初の番地を返す。DW_AT_entry_pc があればそれ、なければ範囲のいちばん小さい番地。
+func (b *Binary) siteStart(e *dwarf.Entry) (uint64, bool) {
+	if v, ok := e.Val(dwarf.AttrEntrypc).(uint64); ok {
+		return v, true
+	}
+	if v, ok := e.Val(dwarf.AttrLowpc).(uint64); ok {
+		return v, true
+	}
+	ranges, err := b.dw.Ranges(e)
+	if err != nil || len(ranges) == 0 {
+		return 0, false
+	}
+	min := ranges[0][0]
+	for _, rg := range ranges[1:] {
+		if rg[0] < min {
+			min = rg[0]
+		}
+	}
+	return min, true
+}
+
+// Funcs は、関数のシンボルの名前に当たる本体を返す。name に型引数を書いた総称関数（例: pkg.(*T[...]).F や
+// pkg.(*T[string]).F）は、型引数を除いた名前が同じ本体をすべて返す（shape ごとに本体が分かれるため）。
+// 本体がないとき（すべて埋め込まれたときを含む）は ErrNotFound を包んだ誤りを返す。
+func (b *Binary) Funcs(name string) ([]*Func, error) {
+	if fs := b.funcs[name]; len(fs) > 0 {
+		return fs, nil
+	}
+	want := StripTypeArgs(name)
+	var out []*Func
+	for n, fs := range b.funcs {
+		if strings.Contains(n, "[") && StripTypeArgs(n) == want {
+			out = append(out, fs...)
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("function %s: %w", name, ErrNotFound)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Entry < out[j].Entry })
+	return out, nil
+}
+
+// InlinedSites は、関数が呼び出し側に埋め込まれた番地（埋め込まれた本体の最初の番地）を返す。-N -l のビルドでは、
+// ふつう空になる。型引数のある関数は Funcs と同じく型引数を除いた名前で引く。
+func (b *Binary) InlinedSites(name string) []uint64 {
+	if pcs := b.inlined[name]; len(pcs) > 0 {
+		return append([]uint64(nil), pcs...)
+	}
+	want := StripTypeArgs(name)
+	var out []uint64
+	for n, pcs := range b.inlined {
+		if StripTypeArgs(n) == want {
+			out = append(out, pcs...)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
+}
+
+// StripTypeArgs は、関数のシンボルの名前から角括弧で囲んだ型引数を除く（pkg.(*T[go.shape.string]).F → pkg.(*T).F）。
+func StripTypeArgs(name string) string {
+	var sb strings.Builder
+	depth := 0
+	for _, r := range name {
+		switch {
+		case r == '[':
+			depth++
+		case r == ']' && depth > 0:
+			depth--
+		case depth == 0:
+			sb.WriteRune(r)
+		}
+	}
+	return sb.String()
+}
+
+// FileOffset は、仮想番地を、バイナリのファイルの中の位置に直す（uprobe は位置で付ける）。
+func (b *Binary) FileOffset(addr uint64) (uint64, error) {
+	for _, p := range b.f.Progs {
+		if p.Type == elf.PT_LOAD && p.Flags&elf.PF_X != 0 && addr >= p.Vaddr && addr < p.Vaddr+p.Memsz {
+			return addr - p.Vaddr + p.Off, nil
+		}
+	}
+	return 0, fmt.Errorf("address %#x is not in an executable segment: %w", addr, ErrNotFound)
+}
+
+// Frame は、番地をソースの関数と行に直したもの。
+type Frame struct {
+	Function string
+	// File はデバッグ情報のままの絶対パス。
+	File string
+	Line int
+}
+
+// PCToFrame は番地を関数と行に直す。分からなければ ok が false。
+func (b *Binary) PCToFrame(pc uint64) (Frame, bool) {
+	file, line, fn := b.pcln.PCToLine(pc)
+	if fn == nil {
+		return Frame{}, false
+	}
+	return Frame{Function: fn.Name, File: file, Line: line}, true
+}
