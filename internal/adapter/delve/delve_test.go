@@ -56,6 +56,10 @@ func TestAttachRejectsMissingProcess(t *testing.T) {
 	if !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("pid 0: %v, want ErrInvalidArgument", err)
 	}
+	d := NewDebugger(Config{Launcher: func(string) []string { t.Fatal("dlv must not start"); return nil }})
+	if _, err := d.Attach(context.Background(), domain.Process{Component: "x", PID: math.MaxInt32}); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Debugger, missing process: %v, want ErrNotFound", err)
+	}
 }
 
 // dlv が待ち受けないまま終わる、または待ち受けを始めないときに、dlv を止めてソケットのディレクトリを消す。
@@ -149,7 +153,7 @@ func TestConvertValue(t *testing.T) {
 			{Type: "apps.Deployment", Kind: reflect.Struct},
 		}}},
 	}
-	v := convertValue(&iface)
+	v := convertValue(&iface, nil)
 	if v.Name != "obj" || v.Type != "runtime.Object" || v.ConcreteType != "*apps.Deployment" || len(v.Children) != 1 || v.Text == "" {
 		t.Errorf("interface value = %+v", v)
 	}
@@ -182,5 +186,54 @@ func TestConvertFrames(t *testing.T) {
 	}
 	if !reflect.DeepEqual(frames, want) {
 		t.Errorf("frames = %+v, want %+v", frames, want)
+	}
+}
+
+// 読みきれなかった値には、Delve の Client HowTo の式で続きを読む参照を付ける。
+func TestLoadMoreExpr(t *testing.T) {
+	field := api.Variable{Name: "Name", Type: "string", Kind: reflect.String, Value: "web", Len: 3}
+	for _, c := range []struct {
+		name string
+		v    api.Variable
+		want string
+	}{
+		{"struct beyond the depth", api.Variable{Type: "main.owner", Kind: reflect.Struct, Addr: 0xc000010000, Len: 1}, `*(*"main.owner")(0xc000010000)`},
+		{"only the address", api.Variable{Type: "main.owner", Kind: reflect.Struct, Addr: 0x10, OnlyAddr: true}, `*(*"main.owner")(0x10)`},
+		{"long slice", api.Variable{Type: "[]int", Kind: reflect.Slice, Addr: 0x20, Len: 3, Children: []api.Variable{{}, {}}}, `(*(*"[]int")(0x20))[2:]`},
+		{"long map", api.Variable{Type: "map[string]int", Kind: reflect.Map, Addr: 0x30, Len: 2, Children: []api.Variable{{}, {}}}, `(*(*"map[string]int")(0x30))[1:]`},
+		{"loaded struct", api.Variable{Type: "main.owner", Kind: reflect.Struct, Addr: 0x40, Len: 1, Children: []api.Variable{field}}, ""},
+		{"no address", api.Variable{Type: "main.owner", Kind: reflect.Struct, Len: 1}, ""},
+		{"unreadable", api.Variable{Type: "main.owner", Kind: reflect.Struct, Addr: 0x50, Len: 1, Unreadable: "x"}, ""},
+	} {
+		got, ok := loadMoreExpr(&c.v)
+		if got != c.want || ok != (c.want != "") {
+			t.Errorf("%s: loadMoreExpr = %q, %v; want %q", c.name, got, ok, c.want)
+		}
+	}
+
+	ptr := api.Variable{Name: "o", Type: "*main.owner", Kind: reflect.Ptr, Addr: 0x60, Children: []api.Variable{
+		{Type: "main.owner", Kind: reflect.Struct, Addr: 0x70, Len: 1},
+	}}
+	var exprs []string
+	v := convertValue(&ptr, func(_ *api.Variable, expr string) domain.ValueRef {
+		exprs = append(exprs, expr)
+		return "ref"
+	})
+	if v.Ref != "" || v.Children[0].Ref != "ref" || !slices.Equal(exprs, []string{`*(*"main.owner")(0x70)`}) {
+		t.Errorf("the unloaded pointee must carry the reference, got %+v with %q", v, exprs)
+	}
+}
+
+func TestAbsolutePath(t *testing.T) {
+	for file, want := range map[string]string{
+		"pkg/a.go":      "/src/kubernetes/pkg/a.go",
+		"/go/pkg/mod/x": "/go/pkg/mod/x",
+	} {
+		if got := absolutePath("/src/kubernetes", file); got != want {
+			t.Errorf("absolutePath(%q) = %q, want %q", file, got, want)
+		}
+	}
+	if got := absolutePath("", "pkg/a.go"); got != "pkg/a.go" {
+		t.Errorf("empty root: %q", got)
 	}
 }

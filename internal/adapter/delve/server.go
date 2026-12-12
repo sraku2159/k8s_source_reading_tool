@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/go-delve/delve/service/api"
 	"github.com/go-delve/delve/service/rpc2"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -60,7 +61,7 @@ func (c Config) withDefaults() Config {
 }
 
 // server は、1つのプロセスに取り付けた dlv のヘッドレスサーバーと、そこへの1本の接続。
-// Tracer と Debugger（#30）が共有する。
+// Tracer と Debugger が共有する。
 //
 // dlv は、権限 700 のディレクトリの下の Unix ドメインソケットで待ち受け（docs/decisions/0005 の「決めたこと」の6）、
 // --accept-multiclient を付けない。こうすると dlv は最初の1本の接続だけを受け付け、その接続が切れたら
@@ -189,6 +190,48 @@ func (s *server) kill() {
 	_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
 	<-s.exited
 	_ = os.RemoveAll(s.dir)
+}
+
+// sourceRoot は、デバッグ情報のパスを相対パスに直すときのルートを返す（convert.go の sourceRoot）。
+// main.main が見つからなければ空を返し、パスを直さない。
+func (s *server) sourceRoot() string {
+	locs, _, err := s.client.FindLocation(api.EvalScope{GoroutineID: -1}, "main.main", false, nil)
+	if err != nil || len(locs) == 0 {
+		return ""
+	}
+	return sourceRoot(locs[0].File, s.info)
+}
+
+// resume は対象を動かし、止まるか終わるまで待って、そのときの状態を返す。
+func (s *server) resume() (*api.DebuggerState, error) {
+	var out rpc2.CommandOut
+	if err := s.client.CallAPI("Command", &api.DebuggerCommand{Name: api.Continue}, &out); err != nil {
+		return nil, err
+	}
+	return &out.State, nil
+}
+
+// haltUntil は、a か b が閉じるまで Halt を送り、resume を戻させる。Halt は対象が止まるまで戻らない。
+// Halt が resume の合間に届くと Delve は次の resume の始めにそれを捨てるので、効くまで送り直す。
+// 効かずに止まった resume は、呼んだ側がそのまま resume し直す。
+// skip が true を返すあいだは送らない。Debugger はブレークポイントで止めているあいだ Halt を送らない。
+// Linux の Delve の Halt は対象に SIGTRAP を送る（pkg/proc/native/proc_linux.go の requestManualStop）ので、止まっている対象に送ると
+// SIGTRAP が残り、次の resume を待たずに取り外すと対象に届いて落とすため。
+func (s *server) haltUntil(ctx context.Context, skip func() bool, a, b <-chan struct{}) error {
+	for {
+		if skip == nil || !skip() {
+			_, _ = s.client.Halt()
+		}
+		select {
+		case <-a:
+			return nil
+		case <-b:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(haltRetry):
+		}
+	}
 }
 
 // tail は、dlv の出力の最後の max バイトを持つ。エラーの説明に使う。

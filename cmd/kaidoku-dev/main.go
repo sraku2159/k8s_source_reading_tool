@@ -141,7 +141,7 @@ func closeAll(closers []io.Closer) error {
 // newApp は、登録された実装から選んで組み立てる。ctx は、起動、停止などの操作と配信の寿命。
 // 選んだ実装が io.Closer を満たせば、app の Close で閉じる。
 func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger) (_ *app, err error) {
-	env := Env{WorkDir: opts.workDir}
+	env := Env{WorkDir: opts.workDir, Use: opts.use}
 	if err := os.MkdirAll(env.WorkDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create work directory: %w", err)
 	}
