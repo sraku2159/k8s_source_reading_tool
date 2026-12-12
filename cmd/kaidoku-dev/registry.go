@@ -161,6 +161,9 @@ var (
 	// debuggers は、まだどのユースケースも使わない（ブレークポイントのユースケースの Issue で run に渡す）。
 	// 本物の実装（delve）は tracers の delve と同じパッケージにある。
 	debuggers = newRegistry[port.Debugger]("debugger")
+	// environments は、まだどのユースケースも使わない（Mac の側の用意（usecase.Provisioner）を起動のコマンドに
+	// 組み込むときに渡す）。本物の実装は orbstack。
+	environments = newRegistry[port.Environment]("environment")
 	// correlationRules は、関連付けのルールの組。ルールは1つずつが port.CorrelationRule で、トレースはすべてのルールで
 	// 関連付けるので、組を1つの実装として選ぶ。まだどのユースケースも使わない（トレースを記録するユースケースで run に渡す）。
 	correlationRules = newRegistry[[]port.CorrelationRule]("correlationrule")
