@@ -1,0 +1,5 @@
+2026/12/12 07:16:49 tracepoint etcdUnaryMD id=1 /home/claude/exp48/src/etcd/server/etcdserver/api/v3rpc/interceptor.go:57
+2026/12/12 07:16:49 tracepoint etcdStreamMD id=2 /home/claude/exp48/src/etcd/server/etcdserver/api/v3rpc/interceptor.go:228
+2026/12/12 07:16:49 tracepoint etcdTxnRecv id=3 /home/claude/exp48/src/etcd/server/etcdserver/v3_server.go:161
+2026/12/12 07:16:49 ready tracepoints=3 setup=105.490585ms
+2026/12/12 07:18:04 events=966 stops=893 elapsed=1m14.525360502s

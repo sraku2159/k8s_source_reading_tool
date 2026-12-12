@@ -1,0 +1,6 @@
+2026/12/12 07:30:11 tracepoint asPutRet0 id=1 /home/claude/exp48/src/k8s/vendor/go.etcd.io/etcd/client/v3/kubernetes/client.go:96
+2026/12/12 07:30:11 tracepoint asPutRet1 id=2 /home/claude/exp48/src/k8s/vendor/go.etcd.io/etcd/client/v3/kubernetes/client.go:102
+2026/12/12 07:30:11 tracepoint asPutRet2 id=3 /home/claude/exp48/src/k8s/vendor/go.etcd.io/etcd/client/v3/kubernetes/client.go:106
+2026/12/12 07:30:11 tracepoint asWatchRecv id=4 /home/claude/exp48/src/k8s/staging/src/k8s.io/apiserver/pkg/storage/etcd3/event.go:58
+2026/12/12 07:30:11 ready tracepoints=4 setup=1.611976883s
+2026/12/12 07:31:24 events=718 stops=586 elapsed=1m13.680230982s

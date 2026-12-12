@@ -1,0 +1,4 @@
+[
+ {"name":"asPut","loc":"go.etcd.io/etcd/client/v3/kubernetes.Client.OptimisticPut","return":true,"vars":["key","expectedRevision","resp.Revision","resp.Succeeded","err"]},
+ {"name":"asWatchRecv","loc":"k8s.io/apiserver/pkg/storage/etcd3.parseEvent","vars":["string(e.Kv.Key)","e.Kv.ModRevision","e.Type"]}
+]

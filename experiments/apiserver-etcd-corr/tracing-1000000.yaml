@@ -1,0 +1,6 @@
+# 案B で kube-apiserver の tracing を有効にする設定。送り先は誰も待ち受けていない 127.0.0.1 のポートにする
+# （span の送信は失敗するが、etcd への gRPC のメタデータへの伝播は送り先と関係なく起きるかを見る）。
+apiVersion: apiserver.config.k8s.io/v1
+kind: TracingConfiguration
+endpoint: 127.0.0.1:4317
+samplingRatePerMillion: 1000000

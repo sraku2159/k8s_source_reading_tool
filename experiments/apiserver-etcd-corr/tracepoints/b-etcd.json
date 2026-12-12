@@ -1,0 +1,5 @@
+[
+ {"name":"etcdUnaryMD","loc":"etcdserver/api/v3rpc/interceptor.go:57","vars":["info.FullMethod","md"]},
+ {"name":"etcdStreamMD","loc":"etcdserver/api/v3rpc/interceptor.go:228","vars":["info.FullMethod","md"]},
+ {"name":"etcdTxnRecv","loc":"go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn","vars":["string(r.Compare[0].Key)","len(r.Success)"]}
+]

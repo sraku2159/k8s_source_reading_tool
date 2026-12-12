@@ -1,0 +1,9 @@
+killed: keyrev: revision を比べない
+killed: keyrev: キーを比べない
+killed: keyrev: 失敗した Txn も関連付ける
+killed: keyrev: watch の通知と受信をつながない
+killed: steps: Txn の応答の revision を受信に付けない
+killed: steps: Send の2つ目以降のイベントを捨てる
+killed: steps: sendLoop のイベントの revision を読まない
+killed: traceparent: goroutine の最初の Txn のヘッダーを使う
+restored: tests pass

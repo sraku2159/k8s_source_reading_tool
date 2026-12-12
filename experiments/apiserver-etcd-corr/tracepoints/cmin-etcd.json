@@ -1,0 +1,36 @@
+[
+ {
+  "name": "etcdTxnRecv",
+  "loc": "go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn",
+  "vars": [
+   "string(r.Compare[0].Key)",
+   "len(r.Success)"
+  ]
+ },
+ {
+  "name": "etcdTxnResp",
+  "loc": "etcdserver/v3_server.go:200",
+  "vars": [
+   "resp.(*etcdserverpb.TxnResponse).Header.Revision",
+   "resp.(*etcdserverpb.TxnResponse).Succeeded"
+  ]
+ },
+ {
+  "name": "etcdPut",
+  "loc": "go.etcd.io/etcd/server/v3/storage/mvcc.(*storeTxnWrite).put",
+  "vars": [
+   "string(key)",
+   "tw.beginRev+1"
+  ]
+ },
+ {
+  "name": "etcdWatchSend",
+  "loc": "go.etcd.io/etcd/api/v3/etcdserverpb.(*watchWatchServer).Send",
+  "vars": [
+   "m.WatchId",
+   "len(m.Events)",
+   "string(m.Events[0].Kv.Key)",
+   "m.Events[0].Kv.ModRevision"
+  ]
+ }
+]

@@ -1,0 +1,248 @@
+## 時間、CPU、メモリ、取り付けの時間
+none	N=30	median_ms=24.6	p95_ms=31.8	min_ms=20.9	max_ms=44.0
+none	cpu	apiserver	idle	1.4%	VmHWM_MB=285
+none	cpu	apiserver	seq	112.7%	VmHWM_MB=309
+none	cpu	etcd	idle	0.6%	VmHWM_MB=45
+none	cpu	etcd	seq	35.2%	VmHWM_MB=50
+none-tc0	N=30	median_ms=25.1	p95_ms=27.9	min_ms=20.9	max_ms=39.9
+none-tc0	cpu	apiserver	idle	1.2%	VmHWM_MB=270
+none-tc0	cpu	apiserver	seq	110.6%	VmHWM_MB=277
+none-tc0	cpu	etcd	idle	0.6%	VmHWM_MB=45
+none-tc0	cpu	etcd	seq	36.8%	VmHWM_MB=50
+a	N=30	median_ms=227.3	p95_ms=260.5	min_ms=194.8	max_ms=275.0
+a	cpu	apiserver	idle	1.5%	VmHWM_MB=276
+a	cpu	apiserver	seq	20.4%	VmHWM_MB=280
+a	cpu	etcd	idle	0.7%	VmHWM_MB=46
+a	cpu	etcd	seq	10.5%	VmHWM_MB=51
+a	cpu	dlv-40001	idle	0.2%	VmHWM_MB=461
+a	cpu	dlv-40001	seq	35.2%	VmHWM_MB=481
+a	cpu	dlv-40002	idle	0.8%	VmHWM_MB=114
+a	cpu	dlv-40002	seq	73.3%	VmHWM_MB=124
+a	attach_seconds 2.565309844
+b	N=30	median_ms=216.9	p95_ms=275.2	min_ms=191.2	max_ms=294.2
+b	cpu	apiserver	idle	1.4%	VmHWM_MB=273
+b	cpu	apiserver	seq	20.0%	VmHWM_MB=274
+b	cpu	etcd	idle	0.7%	VmHWM_MB=45
+b	cpu	etcd	seq	8.9%	VmHWM_MB=51
+b	cpu	dlv-40001	idle	0.8%	VmHWM_MB=452
+b	cpu	dlv-40001	seq	40.8%	VmHWM_MB=482
+b	cpu	dlv-40002	idle	1.3%	VmHWM_MB=120
+b	cpu	dlv-40002	seq	54.7%	VmHWM_MB=123
+b	attach_seconds 2.558620427
+c	N=30	median_ms=329.7	p95_ms=379.5	min_ms=285.6	max_ms=392.4
+c	cpu	apiserver	idle	1.4%	VmHWM_MB=284
+c	cpu	apiserver	seq	16.1%	VmHWM_MB=292
+c	cpu	etcd	idle	0.7%	VmHWM_MB=46
+c	cpu	etcd	seq	7.6%	VmHWM_MB=53
+c	cpu	dlv-40001	idle	0.2%	VmHWM_MB=432
+c	cpu	dlv-40001	seq	20.6%	VmHWM_MB=514
+c	cpu	dlv-40002	idle	1.5%	VmHWM_MB=111
+c	cpu	dlv-40002	seq	79.2%	VmHWM_MB=126
+c	attach_seconds 2.046198532
+cmin	N=30	median_ms=250.4	p95_ms=272.1	min_ms=204.9	max_ms=279.6
+cmin	cpu	apiserver	idle	1.4%	VmHWM_MB=273
+cmin	cpu	apiserver	seq	18.2%	VmHWM_MB=280
+cmin	cpu	etcd	idle	0.6%	VmHWM_MB=47
+cmin	cpu	etcd	seq	9.0%	VmHWM_MB=51
+cmin	cpu	dlv-40001	idle	0.2%	VmHWM_MB=453
+cmin	cpu	dlv-40001	seq	28.6%	VmHWM_MB=465
+cmin	cpu	dlv-40002	idle	1.0%	VmHWM_MB=115
+cmin	cpu	dlv-40002	seq	74.6%	VmHWM_MB=123
+cmin	attach_seconds 2.554427821
+cloop	N=30	median_ms=228.0	p95_ms=273.7	min_ms=177.7	max_ms=280.4
+cloop	cpu	apiserver	idle	1.3%	VmHWM_MB=284
+cloop	cpu	apiserver	seq	20.9%	VmHWM_MB=289
+cloop	cpu	etcd	idle	0.6%	VmHWM_MB=46
+cloop	cpu	etcd	seq	9.8%	VmHWM_MB=52
+cloop	cpu	dlv-40001	idle	0.2%	VmHWM_MB=452
+cloop	cpu	dlv-40001	seq	32.4%	VmHWM_MB=475
+cloop	cpu	dlv-40002	idle	0.6%	VmHWM_MB=103
+cloop	cpu	dlv-40002	seq	67.9%	VmHWM_MB=121
+cloop	attach_seconds 2.054592990
+
+## 命中回数（待っているあいだは1分あたり、測った送信は1回の送信あたり）
+a	hits	apiserver/asPut	idle_per_min=18.0	per_round=8.1
+a	hits	apiserver/asWatchRecv	idle_per_min=6.0	per_round=8.0
+a	hits	etcd/etcdNotify	idle_per_min=18.0	per_round=8.1
+a	hits	etcd/etcdPut	idle_per_min=18.0	per_round=8.1
+a	hits	etcd/etcdTxnRecv	idle_per_min=18.0	per_round=8.1
+a	hits	etcd/etcdTxnResp	idle_per_min=18.0	per_round=8.1
+b	hits	apiserver/asGrpcHeader	idle_per_min=77.9	per_round=11.8
+b	hits	apiserver/asPut	idle_per_min=18.0	per_round=8.1
+b	hits	etcd/etcdTxnRecv	idle_per_min=18.0	per_round=8.1
+b	hits	etcd/etcdUnaryMD	idle_per_min=77.9	per_round=11.8
+c	hits	apiserver/asPut	idle_per_min=18.0	per_round=8.1
+c	hits	apiserver/asWatchRecv	idle_per_min=6.0	per_round=8.0
+c	hits	etcd/etcdPut	idle_per_min=18.0	per_round=8.1
+c	hits	etcd/etcdTxnRecv	idle_per_min=18.0	per_round=8.1
+c	hits	etcd/etcdTxnResp	idle_per_min=18.0	per_round=8.1
+c	hits	etcd/etcdWatchSend	idle_per_min=25.0	per_round=8.8
+cmin	hits	apiserver/asPut	idle_per_min=18.0	per_round=8.1
+cmin	hits	apiserver/asWatchRecv	idle_per_min=6.0	per_round=8.0
+cmin	hits	etcd/etcdPut	idle_per_min=18.0	per_round=8.1
+cmin	hits	etcd/etcdTxnRecv	idle_per_min=18.0	per_round=8.1
+cmin	hits	etcd/etcdTxnResp	idle_per_min=18.0	per_round=8.1
+cmin	hits	etcd/etcdWatchSend	idle_per_min=25.0	per_round=8.7
+cloop	hits	apiserver/asPut	idle_per_min=18.0	per_round=8.1
+cloop	hits	apiserver/asWatchRecv	idle_per_min=6.0	per_round=8.0
+cloop	hits	etcd/etcdPut	idle_per_min=18.0	per_round=8.1
+cloop	hits	etcd/etcdTxnRecv	idle_per_min=18.0	per_round=8.1
+cloop	hits	etcd/etcdTxnResp	idle_per_min=18.0	per_round=8.1
+cloop	hits	etcd/etcdWatchEvent	idle_per_min=6.0	per_round=8.0
+
+## 書き込みごとのつながり
+# a rule=keyrev sent=seq (ok/none/bad)
+kind	N	apiserver step	write->etcd recv	write->etcd save	etcd watch->apiserver recv
+deployment	30	30	30/0/0	30/0/0	30/0/0
+replicaset	30	30	30/0/0	30/0/0	30/0/0
+pod	90	90	90/0/0	90/0/0	90/0/0
+binding	90	90	90/0/0	90/0/0	90/0/0
+# a rule=keyrev sent=par (ok/none/bad)
+kind	N	apiserver step	write->etcd recv	write->etcd save	etcd watch->apiserver recv
+deployment	10	10	10/0/0	10/0/0	10/0/0
+replicaset	10	10	10/0/0	10/0/0	10/0/0
+pod	30	30	30/0/0	30/0/0	30/0/0
+binding	30	30	30/0/0	30/0/0	30/0/0
+# unrelated steps (key not sent): apiserver-watch-recv=7 apiserver-write=21 etcd-recv=21 etcd-save=21 etcd-watch=21
+# links between sent and unrelated steps: 0
+# example link: apiserver-write apiserver/1/0 -> etcd-recv etcd/1/716 = /registry/leases/kube-system/apiserver-wlv32tlttr4jl3gtroqexyxap@69
+# example link: apiserver-write apiserver/1/0 -> etcd-save etcd/2/717 = /registry/leases/kube-system/apiserver-wlv32tlttr4jl3gtroqexyxap@69
+# example link: apiserver-write apiserver/10/9 -> etcd-recv etcd/25/734 = /registry/leases/kube-system/apiserver-wlv32tlttr4jl3gtroqexyxap@75
+# c rule=keyrev sent=seq (ok/none/bad)
+kind	N	apiserver step	write->etcd recv	write->etcd save	etcd watch->apiserver recv
+deployment	30	30	30/0/0	30/0/0	30/0/0
+replicaset	30	30	30/0/0	30/0/0	30/0/0
+pod	90	90	90/0/0	90/0/0	90/0/0
+binding	90	90	90/0/0	90/0/0	90/0/0
+# c rule=keyrev sent=par (ok/none/bad)
+kind	N	apiserver step	write->etcd recv	write->etcd save	etcd watch->apiserver recv
+deployment	10	10	10/0/0	10/0/0	10/0/0
+replicaset	10	10	10/0/0	10/0/0	10/0/0
+pod	30	30	30/0/0	30/0/0	30/0/0
+binding	30	30	30/0/0	30/0/0	30/0/0
+# unrelated steps (key not sent): apiserver-watch-recv=8 apiserver-write=24 etcd-recv=24 etcd-save=24 etcd-watch=8
+# links between sent and unrelated steps: 0
+# example link: apiserver-write apiserver/100/99 -> etcd-recv etcd/233/873 = /registry/pods/default/d-2-rs-0@124
+# example link: apiserver-write apiserver/100/99 -> etcd-save etcd/234/874 = /registry/pods/default/d-2-rs-0@124
+# example link: apiserver-write apiserver/101/100 -> etcd-recv etcd/237/876 = /registry/pods/default/d-2-rs-1@125
+# cmin rule=keyrev sent=seq (ok/none/bad)
+kind	N	apiserver step	write->etcd recv	write->etcd save	etcd watch->apiserver recv
+deployment	30	30	30/0/0	30/0/0	30/0/0
+replicaset	30	30	30/0/0	30/0/0	30/0/0
+pod	90	90	90/0/0	90/0/0	90/0/0
+binding	90	90	90/0/0	90/0/0	90/0/0
+# cmin rule=keyrev sent=par (ok/none/bad)
+kind	N	apiserver step	write->etcd recv	write->etcd save	etcd watch->apiserver recv
+deployment	10	10	10/0/0	10/0/0	10/0/0
+replicaset	10	10	10/0/0	10/0/0	10/0/0
+pod	30	30	30/0/0	30/0/0	30/0/0
+binding	30	30	30/0/0	30/0/0	30/0/0
+# unrelated steps (key not sent): apiserver-watch-recv=7 apiserver-write=23 etcd-recv=23 etcd-save=23 etcd-watch=7
+# links between sent and unrelated steps: 0
+# example link: apiserver-write apiserver/1/0 -> etcd-recv etcd/1/718 = /registry/leases/kube-system/apiserver-wlv32tlttr4jl3gtroqexyxap@69
+# example link: apiserver-write apiserver/1/0 -> etcd-save etcd/2/719 = /registry/leases/kube-system/apiserver-wlv32tlttr4jl3gtroqexyxap@69
+# example link: apiserver-write apiserver/10/9 -> etcd-recv etcd/24/734 = /registry/masterleases/127.0.0.1@76
+# cloop rule=keyrev sent=seq (ok/none/bad)
+kind	N	apiserver step	write->etcd recv	write->etcd save	etcd watch->apiserver recv
+deployment	30	30	30/0/0	30/0/0	30/0/0
+replicaset	30	30	30/0/0	30/0/0	30/0/0
+pod	90	90	90/0/0	90/0/0	90/0/0
+binding	90	90	90/0/0	90/0/0	90/0/0
+# cloop rule=keyrev sent=par (ok/none/bad)
+kind	N	apiserver step	write->etcd recv	write->etcd save	etcd watch->apiserver recv
+deployment	10	10	10/0/0	10/0/0	10/0/0
+replicaset	10	10	10/0/0	10/0/0	10/0/0
+pod	30	30	30/0/0	30/0/0	30/0/0
+binding	30	30	30/0/0	30/0/0	30/0/0
+# unrelated steps (key not sent): apiserver-watch-recv=7 apiserver-write=21 etcd-recv=21 etcd-save=21 etcd-watch=7
+# links between sent and unrelated steps: 0
+# example link: apiserver-write apiserver/10/9 -> etcd-recv etcd/21/730 = /registry/leases/kube-system/apiserver-wlv32tlttr4jl3gtroqexyxap@75
+# example link: apiserver-write apiserver/10/9 -> etcd-save etcd/22/731 = /registry/leases/kube-system/apiserver-wlv32tlttr4jl3gtroqexyxap@75
+# example link: apiserver-write apiserver/101/100 -> etcd-recv etcd/213/872 = /registry/pods/default/d-2-rs-1@125
+# b rule=traceparent sent=seq (ok/none/bad)
+kind	N	apiserver step	write->etcd recv	write->etcd save	etcd watch->apiserver recv
+deployment	30	30	30/0/0	0/30/0	0/30/0
+replicaset	30	30	30/0/0	0/30/0	0/30/0
+pod	90	90	90/0/0	0/90/0	0/90/0
+binding	90	90	90/0/0	0/90/0	0/90/0
+# b rule=traceparent sent=par (ok/none/bad)
+kind	N	apiserver step	write->etcd recv	write->etcd save	etcd watch->apiserver recv
+deployment	10	10	10/0/0	0/10/0	0/10/0
+replicaset	10	10	10/0/0	0/10/0	0/10/0
+pod	30	30	30/0/0	0/30/0	0/30/0
+binding	30	30	30/0/0	0/30/0	0/30/0
+# unrelated steps (key not sent): apiserver-write=23 etcd-recv=23
+# links between sent and unrelated steps: 0
+# example link: apiserver-write apiserver/10/9 -> etcd-recv etcd/10/975 = 00-b0c2093b0112ba91e3519450d02f7237-73e912d8ed99148f-00
+# example link: apiserver-write apiserver/100/99 -> etcd-recv etcd/100/1065 = 00-049fe4e8e8f80135a82deace590a38c6-72220ebeed3833f3-00
+# example link: apiserver-write apiserver/103/102 -> etcd-recv etcd/103/1068 = 00-32dab01cd34fd7388754c8b6971d68a1-bf1166b7c40f76e4-00
+# b-off rule=traceparent sent=seq (ok/none/bad)
+kind	N	apiserver step	write->etcd recv	write->etcd save	etcd watch->apiserver recv
+deployment	30	30	0/30/0	0/30/0	0/30/0
+replicaset	30	30	0/30/0	0/30/0	0/30/0
+pod	90	90	0/90/0	0/90/0	0/90/0
+binding	90	90	0/90/0	0/90/0	0/90/0
+# b-off rule=traceparent sent=par (ok/none/bad)
+kind	N	apiserver step	write->etcd recv	write->etcd save	etcd watch->apiserver recv
+deployment	10	10	0/10/0	0/10/0	0/10/0
+replicaset	10	10	0/10/0	0/10/0	0/10/0
+pod	30	30	0/30/0	0/30/0	0/30/0
+binding	30	30	0/30/0	0/30/0	0/30/0
+# unrelated steps (key not sent): apiserver-write=24 etcd-recv=24
+# links between sent and unrelated steps: 0
+# cross cross-check apiserver-write -> etcd-recv
+writes	agree	differ	only-keyrev	only-traceparent
+368	368	0	0	0
+# cross: 一致しなかったものの内訳
+
+## watch の関連付けを、キーと revision 以外の観測で確かめる
+# a watch links by goroutine pair
+deployments	etcd-goroutine=104	apiserver-goroutine=1881	links=43
+leases	etcd-goroutine=104	apiserver-goroutine=1128	links=7
+pods	etcd-goroutine=104	apiserver-goroutine=813	links=258
+replicasets	etcd-goroutine=104	apiserver-goroutine=1952	links=43
+etcd-step-before-apiserver-step=351	not-before=0
+# c watch links by goroutine pair
+deployments	etcd-goroutine=785	apiserver-goroutine=1875	links=43
+leases	etcd-goroutine=506	apiserver-goroutine=1055	links=8
+pods	etcd-goroutine=418	apiserver-goroutine=882	links=258
+replicasets	etcd-goroutine=795	apiserver-goroutine=1952	links=43
+etcd-step-before-apiserver-step=352	not-before=0
+# cmin watch links by goroutine pair
+deployments	etcd-goroutine=729	apiserver-goroutine=1802	links=43
+leases	etcd-goroutine=503	apiserver-goroutine=1113	links=7
+pods	etcd-goroutine=423	apiserver-goroutine=853	links=258
+replicasets	etcd-goroutine=834	apiserver-goroutine=1974	links=43
+etcd-step-before-apiserver-step=351	not-before=0
+# cloop watch links by goroutine pair
+deployments	etcd-goroutine=818	apiserver-goroutine=1852	links=43
+leases	etcd-goroutine=546	apiserver-goroutine=1156	links=7
+pods	etcd-goroutine=449	apiserver-goroutine=876	links=258
+replicasets	etcd-goroutine=846	apiserver-goroutine=1957	links=43
+etcd-step-before-apiserver-step=351	not-before=0
+
+## 案B（設定なし）: etcd が受けたメタデータのキーごとの、値の種類の数
+":authority": values=1 seen=590
+"client-api-version": values=1 seen=590
+"content-type": values=1 seen=590
+"grpc-accept-encoding": values=1 seen=590
+"user-agent": values=1 seen=590
+
+## watch のストリームのメタデータ（cross）: ストリームを開いた回数と、watch の通知の数
+stream-md 
+stream-md-with-traceparent 0
+etcd-notify 368
+
+## 案C: イベントを含む Send の WatchId と、送った goroutine（gRPC のストリームごとの sendLoop）
+watchId=0 goroutine=418 resource=pods sends=258
+watchId=0 goroutine=506 resource=leases sends=8
+watchId=0 goroutine=785 resource=deployments sends=43
+watchId=0 goroutine=795 resource=replicasets sends=43
+sends-by-events      61 0     352 1 
+
+## 案B の変形（設定なし、クライアントが traceparent を付ける）
+http codes: 201 201 
+apiserver headers with the client trace id:       1 /etcdserverpb.KV/Txn 
+etcd md with the client trace id:       1 /etcdserverpb.KV/Txn 
+distinct traceparents with that trace id at etcd: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01 
+etcd md with any traceparent: 1

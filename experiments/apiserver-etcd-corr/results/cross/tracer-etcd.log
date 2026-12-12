@@ -1,0 +1,8 @@
+2026/12/12 07:25:49 tracepoint etcdUnaryMD id=1 /home/claude/exp48/src/etcd/server/etcdserver/api/v3rpc/interceptor.go:57
+2026/12/12 07:25:49 tracepoint etcdStreamMD id=2 /home/claude/exp48/src/etcd/server/etcdserver/api/v3rpc/interceptor.go:228
+2026/12/12 07:25:49 tracepoint etcdTxnRecv id=3 /home/claude/exp48/src/etcd/server/etcdserver/v3_server.go:161
+2026/12/12 07:25:49 tracepoint etcdTxnResp id=4 /home/claude/exp48/src/etcd/server/etcdserver/v3_server.go:200
+2026/12/12 07:25:49 tracepoint etcdPut id=5 /home/claude/exp48/src/etcd/server/storage/mvcc/kvstore_txn.go:196
+2026/12/12 07:25:49 tracepoint etcdNotify id=6 /home/claude/exp48/src/etcd/server/storage/mvcc/watchable_store.go:493
+2026/12/12 07:25:49 ready tracepoints=6 setup=67.012815ms
+2026/12/12 07:27:09 events=2084 stops=1902 elapsed=1m20.153787194s

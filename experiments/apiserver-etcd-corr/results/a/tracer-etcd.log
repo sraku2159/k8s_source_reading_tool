@@ -1,0 +1,6 @@
+2026/12/12 07:15:24 tracepoint etcdTxnRecv id=1 /home/claude/exp48/src/etcd/server/etcdserver/v3_server.go:161
+2026/12/12 07:15:24 tracepoint etcdTxnResp id=2 /home/claude/exp48/src/etcd/server/etcdserver/v3_server.go:200
+2026/12/12 07:15:24 tracepoint etcdPut id=3 /home/claude/exp48/src/etcd/server/storage/mvcc/kvstore_txn.go:196
+2026/12/12 07:15:24 tracepoint etcdNotify id=4 /home/claude/exp48/src/etcd/server/storage/mvcc/watchable_store.go:493
+2026/12/12 07:15:24 ready tracepoints=4 setup=156.74441ms
+2026/12/12 07:16:38 events=1460 stops=1348 elapsed=1m14.007879591s

@@ -1,0 +1,23 @@
+[
+ {
+  "name": "asGrpcHeader",
+  "loc": "google.golang.org/grpc/internal/transport/http2_client.go:615",
+  "vars": [
+   "callHdr.Method",
+   "md",
+   "added"
+  ]
+ },
+ {
+  "name": "asPut",
+  "loc": "go.etcd.io/etcd/client/v3/kubernetes.Client.OptimisticPut",
+  "return": true,
+  "vars": [
+   "key",
+   "expectedRevision",
+   "resp.Revision",
+   "resp.Succeeded",
+   "err"
+  ]
+ }
+]
