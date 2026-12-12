@@ -16,6 +16,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
 	correlationbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetes"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/github"
 	probebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/builtin"
 	sourcebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/builtin"
@@ -288,5 +289,37 @@ func TestLineInfoSourceRegistry(t *testing.T) {
 	}
 	if _, err := lineInfoSources.Select(Env{}, map[string]string{"lineinfosource": Fake}); err != nil {
 		t.Errorf("-use lineinfosource=fake: %v", err)
+	}
+}
+
+// オブジェクトの種類と送信は、偽の実装と client-go が登録され、指定がなければ client-go を選ぶ
+// （作るだけではクラスタに接続しない）。
+func TestObjectRegistries(t *testing.T) {
+	if got := objectTypeSources.Names(); !slices.Equal(got, []string{Fake, kubernetes.Name}) {
+		t.Errorf("objectTypeSources = %v, want [fake kubernetes]", got)
+	}
+	if got := objectSubmitters.Names(); !slices.Equal(got, []string{Fake, kubernetes.Name}) {
+		t.Errorf("objectSubmitters = %v, want [fake kubernetes]", got)
+	}
+	env := Env{WorkDir: t.TempDir()}
+	src, err := objectTypeSources.Select(env, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := src.(*kubernetes.TypeSource); !ok {
+		t.Errorf("default object type source is %T, want *kubernetes.TypeSource", src)
+	}
+	sub, err := objectSubmitters.Select(env, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := sub.(*kubernetes.Submitter); !ok {
+		t.Errorf("default object submitter is %T, want *kubernetes.Submitter", sub)
+	}
+	if _, err := objectTypeSources.Select(env, map[string]string{"objecttypesource": Fake}); err != nil {
+		t.Errorf("-use objecttypesource=fake: %v", err)
+	}
+	if _, err := objectSubmitters.Select(env, map[string]string{"objectsubmitter": Fake}); err != nil {
+		t.Errorf("-use objectsubmitter=fake: %v", err)
 	}
 }
