@@ -4,6 +4,7 @@ import (
 	"context"
 
 	builderfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/fake"
+	codenavigatorfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/codenavigator/fake"
 	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
 	correlationrulefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/fake"
@@ -58,4 +59,7 @@ func init() {
 	lineInfoSources.Register(Fake, func(Env) (port.LineInfoSource, error) { return lineinfofake.New(), nil })
 	objectTypeSources.Register(Fake, func(Env) (port.ObjectTypeSource, error) { return objecttypesourcefake.New(), nil })
 	objectSubmitters.Register(Fake, func(Env) (port.ObjectSubmitter, error) { return objectsubmitterfake.New(), nil })
+	codeNavigators.Register(Fake, func(Env) (codeNavigatorFactory, error) {
+		return func(string) (port.CodeNavigator, error) { return codenavigatorfake.New(), nil }, nil
+	})
 }
