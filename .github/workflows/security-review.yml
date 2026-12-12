@@ -50,7 +50,9 @@ jobs:
           if git show "origin/${BASE_REF}:.claude/skills/pr-security-review/SKILL.md" > "$skill_dir/SKILL.md"; then
             echo "ベースブランチのスキルを使います。"
           else
-            # ベースブランチにまだスキルがない（スキルを足す PR 自身）ときだけ、PR の版を使う。
+            # ベースブランチにスキルがない（スキルのない古いブランチへの PR など）ときだけ、PR の版を使う。
+            # スキルを足す PR 自身は、ワークフローも変えているので、claude-code-action の検証
+            # （ワークフローがデフォルトブランチの版と同じであること）で Claude の処理が飛ばされる。
             echo "::warning::ベースブランチにスキルがないので、PR の版を使います。"
             cp .claude/skills/pr-security-review/SKILL.md "$skill_dir/SKILL.md"
           fi
