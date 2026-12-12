@@ -1,6 +1,7 @@
 # バグのレビューとは別に、セキュリティだけを見るレビューを行う。
-# 公式の claude-code-security-review Action は API キー（従量課金）だけに対応しているので、
-# サブスクリプションの OAuth トークンで動く claude-code-action に、セキュリティだけを見る指示を渡して代わりにしている。
+# 公式の claude-code-security-review Action と claude-security プラグインの Action は API キー（従量課金）だけに対応しているので、
+# 公式の security-review プロンプトをスキル（.claude/skills/pr-security-review）として置き、
+# サブスクリプションの OAuth トークンで動く claude-code-action から呼ぶ。
 name: Security Review
 
 on:
@@ -27,27 +28,85 @@ jobs:
       issues: read
       id-token: write
     steps:
+      # スキルは PR とベースブランチの merge-base からの差分を読むので、履歴をすべて取る。
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 1
+          fetch-depth: 0
 
-      - uses: anthropics/claude-code-action@v1
+      # スキルは origin/HEAD との差分を取る。CI の checkout には origin/HEAD がないので、PR のベースブランチを指させる。
+      # レビューされる PR 自身がレビューの指示を変えられないよう、スキルはベースブランチの版を使う（REVIEW.md と同じ考え方）。
+      # ベースブランチの版にするのは SKILL.md だけで、ワークフロー、CLAUDE.md、.claude/ のほかのファイルは PR の版が読まれる。
+      # 同じリポジトリに push できる人からの悪意のある変更は、これでは防げない（ワークフロー自体を書き換えられる）。
+      # フォークからの PR には secrets が渡らないので、このジョブは動かない。
+      # 作業ツリーの .claude/skills を書き換えると PR の差分が見えなくなるので、ユーザーのスキルの置き場所に別の名前で置く。
+      - name: origin/HEAD とベースブランチのスキルを用意する
         env:
-          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+          git remote set-head origin "$BASE_REF"
+          skill_dir="$HOME/.claude/skills/base-security-review"
+          mkdir -p "$skill_dir"
+          if git show "origin/${BASE_REF}:.claude/skills/pr-security-review/SKILL.md" > "$skill_dir/SKILL.md"; then
+            echo "ベースブランチのスキルを使います。"
+          else
+            # ベースブランチにスキルがない（スキルのない古いブランチへの PR など）ときだけ、PR の版を使う。
+            # スキルを足す PR 自身は、ワークフローも変えているので、claude-code-action の検証
+            # （ワークフローがデフォルトブランチの版と同じであること）で Claude の処理が飛ばされる。
+            echo "::warning::ベースブランチにスキルがないので、PR の版を使います。"
+            cp .claude/skills/pr-security-review/SKILL.md "$skill_dir/SKILL.md"
+          fi
+
+      # 公式のプロンプトに足す指示。SKILL.md は取り込み元と同じに保つので、ここで渡す。
+      - name: レビューの追加の指示を用意する
+        run: |
+          cat > "$RUNNER_TEMP/review-instructions.md" <<'EOF'
+          このセッションは GitHub Actions で PR をセキュリティの観点でレビューしている。
+
+          - スキルの START ANALYSIS の手順 1（サブタスクで脆弱性を探す）は、変更が小さく見えても省略せずに実行する。
+            手順 2（偽陽性を除くサブタスク）は、手順 1 が報告した指摘ごとに必ず実行する。
+          - 最後の返答（報告）は、ワークフローがそのまま PR のコメントに投稿する。報告は日本語で書き、指摘がなければ「セキュリティの指摘なし」から書き始める。
+
+          このリポジトリの前提（docs/requirements.md と CLAUDE.md）: UI と API は localhost だけで待ち受ける。
+          認証情報は設定から渡し、リポジトリの外に置く。トレースのファイルや YAML は、外から持ち込まれたものを読むことがある。
+          EOF
+
+      # Claude には PR に書き込むツールを渡さない。報告の投稿は次のステップで行う。
+      # claude-code-action は最初の result メッセージで実行を打ち切る。サブタスクがバックグラウンドで動くと、
+      # 「サブタスクを待っている」という result で終わってしまうので、バックグラウンドの実行を止める。
+      - id: claude
+        uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          prompt: |
-            ${{ github.repository }} の PR #${{ github.event.pull_request.number }} を、セキュリティの観点だけでレビューしてください。
-
-            1. `gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files` で変更されたファイルを確かめ、変更された箇所とその前後を読む。
-            2. 次のような、悪用できる問題だけを探す: localhost 以外で待ち受ける、認証のない API、コマンドやパスへの外部入力の注入、
-               認証情報をログ・トレース・エラーメッセージに出す、認証情報のコミット、安全でない一時ファイル、
-               信頼できない YAML やトレースのファイルの読み込みで任意のコードが動く、GitHub Actions のワークフローへの外部入力の注入。
-            3. 指摘ごとに、根拠になる `ファイル:行` と、どう悪用できるかを書く。悪用の筋道を示せないものは出さない。
-               スタイル、一般的な堅牢性、セキュリティに関係しない不具合は出さない。
-            4. 指摘はインラインコメントで投稿する。最後に `gh api -X POST repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments -f body=...`
-               で、件数から書き始めるサマリーを投稿する。指摘がなければ「セキュリティの指摘なし」と書く。
+          settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
+          prompt: "/base-security-review"
           claude_args: |
             --model sonnet
-            --max-turns 30
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Read,Grep,Glob,Bash(gh api:*)"
+            --max-turns 50
+            --append-system-prompt-file ${{ runner.temp }}/review-instructions.md
+            --allowedTools "Agent,Read,Grep,Glob,Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*),Bash(git remote show:*)"
+
+      # execution_file は SDK のメッセージの JSON の配列。最後の result メッセージの result が報告になる。
+      # エラーで終わった result（is_error）は報告として投稿しない。
+      # claude-code-action がワークフローの検証で処理を飛ばしたときは execution_file が空なので、投稿しない。
+      - name: 報告を PR に投稿する
+        if: steps.claude.outputs.execution_file != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          result="$RUNNER_TEMP/security-result.md"
+          jq -r '[.[] | select(.type == "result")] | last | select(.is_error | not) | .result // empty' "$EXECUTION_FILE" > "$result"
+          if [ ! -s "$result" ]; then
+            echo "::error::実行結果から報告を取り出せませんでした。"
+            exit 1
+          fi
+          report="$RUNNER_TEMP/security-report.md"
+          {
+            printf '## セキュリティレビュー\n\n'
+            cat "$result"
+            printf '\n\n---\nAnthropic の公式の security-review プロンプト（`.claude/skills/pr-security-review`）によるレビューです。\n'
+          } > "$report"
+          gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -F "body=@${report}" --jq .html_url
