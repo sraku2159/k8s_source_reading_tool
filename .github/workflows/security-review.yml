@@ -87,6 +87,7 @@ jobs:
             --allowedTools "Agent,Read,Grep,Glob,Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*),Bash(git remote show:*)"
 
       # execution_file は SDK のメッセージの JSON の配列。最後の result メッセージの result が報告になる。
+      # エラーで終わった result（is_error）は報告として投稿しない。
       # claude-code-action がワークフローの検証で処理を飛ばしたときは execution_file が空なので、投稿しない。
       - name: 報告を PR に投稿する
         if: steps.claude.outputs.execution_file != ''
@@ -97,7 +98,7 @@ jobs:
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
         run: |
           result="$RUNNER_TEMP/security-result.md"
-          jq -r '[.[] | select(.type == "result")] | last | .result // empty' "$EXECUTION_FILE" > "$result"
+          jq -r '[.[] | select(.type == "result")] | last | select(.is_error | not) | .result // empty' "$EXECUTION_FILE" > "$result"
           if [ ! -s "$result" ]; then
             echo "::error::実行結果から報告を取り出せませんでした。"
             exit 1
