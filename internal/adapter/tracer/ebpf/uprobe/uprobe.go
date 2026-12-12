@@ -27,13 +27,15 @@ var (
 
 // bpf/probe.bpf.c と同じ値。
 const (
-	maxDup  = 4
-	nstack  = 64
-	maxOps  = 256
-	nslots  = 256
-	strSize = 8 + expr.MaxBytes
-	// recordHead は record の strs より前の大きさ。
-	recordHead = 8*3 + 4*2 + 8*2 + 8*nstack + 8*nslots + 8*(nslots/64)
+	maxDup = 4
+	nstack = 64
+	maxOps = 256
+	nslots = 256
+	strHdr = 8 // struct strhdr
+	// recordHead は record の strs より前の大きさ（used まで）。
+	recordHead = 8*3 + 4*2 + 8*2 + 8*nstack + 8*nslots + 8*(nslots/64) + 8
+	// strArea は record の strs の大きさ。
+	strArea = expr.MaxStrings * (strHdr + expr.MaxBytes)
 )
 
 // MaxPerAddress は、1つの番地に置ける観測の数（Set の idx の上限）。
@@ -163,7 +165,7 @@ func (o *Objects) Read() (Record, error) {
 }
 
 func decode(b []byte) (Record, error) {
-	if len(b) < recordHead || (len(b)-recordHead)%strSize != 0 {
+	if len(b) < recordHead || len(b)-recordHead > strArea {
 		return Record{}, fmt.Errorf("uprobe: bad record size %d", len(b))
 	}
 	le := binary.LittleEndian
@@ -181,13 +183,22 @@ func decode(b []byte) (Record, error) {
 	for i := range r.Frame.Slots {
 		r.Frame.Slots[i] = expr.Slot{V: u64(slots + 8*i), OK: u64(okBits+8*(i/64))>>(i%64)&1 == 1}
 	}
-	for off := recordHead; off < len(b); off += strSize {
-		n := int32(le.Uint32(b[off:]))
-		if n < 0 || n > expr.MaxBytes {
-			r.Frame.Strings = append(r.Frame.Strings, nil)
-			continue
+	// 写せた文字列だけが、見出し（番号と長さ）と中身の順に 8 バイトの境目で詰めて並ぶ。並ばない番号は読めなかった。
+	if used := u64(recordHead - 8); used != uint64(len(b)-recordHead) {
+		return Record{}, fmt.Errorf("uprobe: record says %d bytes of strings, got %d", used, len(b)-recordHead)
+	}
+	r.Frame.Strings = make([][]byte, expr.MaxStrings)
+	for off := recordHead; off < len(b); {
+		if len(b)-off < strHdr {
+			return Record{}, fmt.Errorf("uprobe: truncated string header at %d", off)
 		}
-		r.Frame.Strings = append(r.Frame.Strings, append([]byte{}, b[off+8:off+8+int(n)]...))
+		idx, n := int(le.Uint16(b[off:])), int(int32(le.Uint32(b[off+4:])))
+		end := off + strHdr + n
+		if idx >= expr.MaxStrings || n < 0 || n > expr.MaxBytes || end > len(b) {
+			return Record{}, fmt.Errorf("uprobe: bad string %d of %d bytes at %d", idx, n, off)
+		}
+		r.Frame.Strings[idx] = append([]byte{}, b[off+strHdr:end]...)
+		off = off + strHdr + (n+7)&^7
 	}
 	return r, nil
 }
