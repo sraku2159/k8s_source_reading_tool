@@ -1,0 +1,6 @@
+{"g":"281155e40960","gen":1,"image":"registry.k8s.io/pause:3.10","kind":"enter","name":"chk1797078357","observed":0,"replicas":3,"rv":"432","ts_ns":270900317850}
+{"g":"281155e40960","gen":1,"image":"registry.k8s.io/pause:3.10","kind":"enter","name":"chk1797078357","observed":0,"replicas":3,"rv":"435","ts_ns":270913040787}
+{"g":"281155e40960","gen":1,"image":"registry.k8s.io/pause:3.10","kind":"enter","name":"chk1797078357","observed":1,"replicas":3,"rv":"440","ts_ns":270919047569}
+{"g":"281155e40780","gen":1,"image":"registry.k8s.io/pause:3.10","kind":"enter","name":"chk1797078357","observed":1,"replicas":3,"rv":"440","ts_ns":270924130287}
+{"g":"281155e405a0","gen":1,"image":"registry.k8s.io/pause:3.10","kind":"enter","name":"chk1797078357","observed":1,"replicas":3,"rv":"440","ts_ns":270928668340}
+{"g":"281155e405a0","gen":1,"image":"registry.k8s.io/pause:3.10","kind":"enter","name":"chk1797078357","observed":1,"replicas":3,"rv":"451","ts_ns":270932639815}

@@ -1,0 +1,6 @@
+rr version 5.7.0 
+pmu: breakpoint msr software tracepoint uprobe 
+model name	: Intel(R) Xeon(R) Processor @ 2.30GHz
+[FATAL ./src/PerfCounters_x86.h:125:compute_cpu_microarch()] Intel CPU type 0xa06d0 unknown
+[FATAL ./src/PerfCounters.cc:431:get_cpu_microarchs()] Forced uarch Intel Sapphire Rapids isn't known.
+[FATAL ./src/PerfCounters.cc:316:start_counter()] Unable to open performance counter with 'perf_event_open'; are hardware perf events available? See https://github.com/rr-debugger/rr/wiki/Will-rr-work-on-my-system

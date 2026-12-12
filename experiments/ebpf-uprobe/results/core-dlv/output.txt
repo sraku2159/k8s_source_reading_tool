@@ -1,0 +1,40 @@
+Type 'help' for list of commands.
+(dlv)   Goroutine 475 - User: /home/claude/exp6/src/k8s/pkg/controller/deployment/deployment_controller.go:198 k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).Run (0x1c28145) [chan
+[1 goroutines]
+(dlv) dc = ("*k8s.io/kubernetes/pkg/controller/deployment.DeploymentController")(0x1fc367693080)
+ctx = context.Context(*context.cancelCtx) 0xbeef000000000008
+workers = 5
+(dlv) k8s.io/client-go/util/workqueue.TypedInterface[string](*k8s.io/client-go/util/workqueue.Typed[string]) *{
+	queue: k8s.io/client-go/util/workqueue.Queue[string](*k8s.io/client-go/util/workqueue.queue[string]) *[],
+	dirty: k8s.io/apimachinery/pkg/util/sets.Set[string] [],
+	processing: k8s.io/apimachinery/pkg/util/sets.Set[string] [],
+	cond: *sync.Cond {
+		noCopy: sync.noCopy {},
+		L: sync.Locker(*sync.Mutex) ...,
+		notify: (*sync.notifyList)(0x1fc367c72f90),
+		checker: 34924120190896,},
+	shuttingDown: false,
+	drain: false,
+	metrics: k8s.io/client-go/util/workqueue.queueMetrics[string](*k8s.io/client-go/util/workqueue.defaultQueueMetrics[string]) *{
+		clock: k8s.io/utils/clock.Clock(k8s.io/utils/clock.RealClock) *(*"k8s.io/utils/clock.Clock")(0x1fc367888b80),
+		depth: k8s.io/client-go/util/workqueue.GaugeMetric(*github.com/prometheus/client_golang/prometheus.gauge) ...,
+		adds: k8s.io/client-go/util/workqueue.CounterMetric(*github.com/prometheus/client_golang/prometheus.counter) ...,
+		latency: k8s.io/client-go/util/workqueue.HistogramMetric(*github.com/prometheus/client_golang/prometheus.histogram) ...,
+		workDuration: k8s.io/client-go/util/workqueue.HistogramMetric(*github.com/prometheus/client_golang/prometheus.histogram) ...,
+		addTimes: map[string]time.Time [],
+		processingStartTimes: map[string]time.Time [],
+		unfinishedWorkSeconds: k8s.io/client-go/util/workqueue.SettableGaugeMetric(*github.com/prometheus/client_golang/prometheus.gauge) ...,
+		longestRunningProcessor: k8s.io/client-go/util/workqueue.SettableGaugeMetric(*github.com/prometheus/client_golang/prometheus.gauge) ...,},
+	unfinishedWorkUpdatePeriod: go.etcd.io/etcd/client/v3.retryConnWait (500000000),
+	clock: k8s.io/utils/clock.WithTicker(k8s.io/utils/clock.RealClock) {},
+	wg: sync.WaitGroup {
+		noCopy: sync.noCopy {},
+		state: (*"sync/atomic.Uint64")(0x1fc367888c58),
+		sema: 0,},
+	stopCh: chan struct {} {
+		qcount: 0,
+		dataqsiz: 0,
+		buf: *[0]struct struct {} [],
+		elemsize: 0,
+		closed: 0,
+		timer: *runtime.timer nil,
