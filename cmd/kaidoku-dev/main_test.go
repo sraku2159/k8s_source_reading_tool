@@ -14,6 +14,7 @@ import (
 
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
+	correlationbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetes"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/github"
@@ -237,6 +238,23 @@ func TestDebuggerRegistry(t *testing.T) {
 	}
 	if _, err := debuggers.Select(Env{}, map[string]string{"debugger": Fake}); err != nil {
 		t.Errorf("-use debugger=fake: %v", err)
+	}
+}
+
+// 関連付けのルールは、偽の実装と組み込みのルールが登録され、指定がなければ組み込みのルールの組を選ぶ。
+func TestCorrelationRuleRegistry(t *testing.T) {
+	if got := correlationRules.Names(); !slices.Equal(got, []string{correlationbuiltin.Name, Fake}) {
+		t.Errorf("correlation rules = %v, want [builtin fake]", got)
+	}
+	rules, err := correlationRules.Select(Env{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rules) != len(correlationbuiltin.Definitions()) {
+		t.Errorf("default correlation rules = %d rules, want the %d built-in ones", len(rules), len(correlationbuiltin.Definitions()))
+	}
+	if fake, err := correlationRules.Select(Env{}, map[string]string{"correlationrule": Fake}); err != nil || len(fake) != 1 {
+		t.Errorf("-use correlationrule=fake: %d rules, %v", len(fake), err)
 	}
 }
 
