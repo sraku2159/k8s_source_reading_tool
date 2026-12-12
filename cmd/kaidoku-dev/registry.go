@@ -35,6 +35,9 @@ type Env struct {
 	// Use は、起動のときの -use の指定（拡張点の名前から実装の名前）。ほかの拡張点の実装を組み合わせて作る実装が、
 	// 同じ実装を選ぶのに使う。
 	Use map[string]string
+	// Catalog は、選んだ port.ComponentCatalog。componentcatalog より後に作る拡張点（componentruntime）に渡す。
+	// それより前に作る拡張点では nil。
+	Catalog port.ComponentCatalog
 }
 
 // registry は、1つの拡張点の実装の登録。
