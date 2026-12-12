@@ -1,0 +1,10 @@
+{"mutation": "なし（元のまま）", "mode": "raw", "events": 20, "checked": 1060, "bad_total": 0, "bad_kinds": 0}
+{"mutation": "なし（元のまま）", "mode": "kernel", "events": 20, "checked": 1060, "bad_total": 0, "bad_kinds": 0}
+{"mutation": "CFA を fp+8 にする", "mode": "raw", "events": 20, "checked": 1060, "bad_total": 836, "bad_kinds": 20}
+{"mutation": "CFA を fp+8 にする", "mode": "kernel", "events": 20, "checked": 1060, "bad_total": 836, "bad_kinds": 20}
+{"mutation": "番地によらず最初の位置を使う", "mode": "raw", "events": 20, "checked": 1060, "bad_total": 380, "bad_kinds": 10}
+{"mutation": "番地によらず最初の位置を使う", "mode": "kernel", "events": 20, "checked": 1060, "bad_total": 380, "bad_kinds": 10}
+{"mutation": "宣言の前の変数を隠さない", "mode": "raw", "events": 20, "checked": 1060, "bad_total": 20, "bad_kinds": 1}
+{"mutation": "宣言の前の変数を隠さない", "mode": "kernel", "events": 20, "checked": 1060, "bad_total": 20, "bad_kinds": 1}
+{"mutation": "lexical block の範囲を見ない", "mode": "raw", "events": 20, "checked": 1060, "bad_total": 60, "bad_kinds": 1}
+{"mutation": "lexical block の範囲を見ない", "mode": "kernel", "events": 20, "checked": 1060, "bad_total": 60, "bad_kinds": 1}
