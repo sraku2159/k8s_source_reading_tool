@@ -1,0 +1,188 @@
+//go:build linux
+
+package uprobe
+
+import (
+	"bytes"
+	_ "embed"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"runtime"
+	"time"
+
+	"github.com/cilium/ebpf"
+	"github.com/cilium/ebpf/ringbuf"
+	"github.com/cilium/ebpf/rlimit"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr"
+)
+
+var (
+	//go:embed probe_x86_bpfel.o
+	objX86 []byte
+	//go:embed probe_arm64_bpfel.o
+	objARM64 []byte
+)
+
+// bpf/probe.bpf.c と同じ値。
+const (
+	maxDup  = 4
+	nstack  = 64
+	maxOps  = 256
+	nslots  = 256
+	strSize = 8 + expr.MaxBytes
+	// recordHead は record の strs より前の大きさ。
+	recordHead = 8*3 + 4*2 + 8*2 + 8*nstack + 8*nslots + 8*(nslots/64)
+)
+
+// FlagReturnAddress は、呼び出し元への戻り番地（x86 はスタックポインタの指す語、arm64 はリンクレジスタ）を読む（関数の
+// 入口と RET の番地で使う。フレームポインタをたどるスタックでは、そこで呼び出し元が抜けるため）。
+const FlagReturnAddress = 1
+
+// Objects は、読み込んだ eBPF のプログラムとマップ。
+type Objects struct {
+	coll   *ebpf.Collection
+	prog   *ebpf.Program
+	progs  *ebpf.Map
+	lost   *ebpf.Map
+	reader *ringbuf.Reader
+}
+
+// Load は、このアーキテクチャの eBPF のプログラムを読み込む。CAP_BPF と CAP_PERFMON（か root）が要る。
+func Load() (*Objects, error) {
+	var obj []byte
+	switch runtime.GOARCH {
+	case "amd64":
+		obj = objX86
+	case "arm64":
+		obj = objARM64
+	default:
+		return nil, fmt.Errorf("uprobe: unsupported architecture %s", runtime.GOARCH)
+	}
+	_ = rlimit.RemoveMemlock() // 5.11 より前のカーネルのため。失敗しても読み込みで分かる
+	spec, err := ebpf.LoadCollectionSpecFromReader(bytes.NewReader(obj))
+	if err != nil {
+		return nil, fmt.Errorf("uprobe: load spec: %w", err)
+	}
+	coll, err := ebpf.NewCollection(spec)
+	if err != nil {
+		return nil, fmt.Errorf("uprobe: load programs: %w", err)
+	}
+	o := &Objects{coll: coll, prog: coll.Programs["probe"], progs: coll.Maps["progs"], lost: coll.Maps["lost"]}
+	if o.reader, err = ringbuf.NewReader(coll.Maps["events"]); err != nil {
+		coll.Close()
+		return nil, fmt.Errorf("uprobe: ring buffer: %w", err)
+	}
+	return o, nil
+}
+
+// Close は、読んでいる Read を ringbuf.ErrClosed で返し、プログラムとマップを放す。付けた uprobe は先に閉じる。
+func (o *Objects) Close() error {
+	err := o.reader.Close()
+	o.coll.Close()
+	return err
+}
+
+type key struct {
+	IP  uint64
+	Idx uint32
+	_   uint32
+}
+
+type op struct {
+	Code, Dst, A, B, C, Size uint8
+	_                        uint16
+	Imm                      int64
+}
+
+type prog struct {
+	Probe, Flags, NOps, NStrings uint32
+	Ops                          [maxOps]op
+}
+
+// Set は、実行時の番地 ip で idx 番目（0〜3）の観測の読む手順を置く。番地に付けた uprobe は、置いた観測ごとに
+// 記録を1件送る。置き換えはその場で効き、プロセスは止まらない。
+func (o *Objects) Set(ip uint64, idx int, probe, flags uint32, p *expr.Program) error {
+	if idx < 0 || idx >= maxDup {
+		return fmt.Errorf("uprobe: at most %d probes at one address", maxDup)
+	}
+	if len(p.Ops) > maxOps || p.NumSlots > nslots || p.NumStrings > expr.MaxStrings {
+		return fmt.Errorf("uprobe: program too large")
+	}
+	v := prog{Probe: probe, Flags: flags, NOps: uint32(len(p.Ops)), NStrings: uint32(p.NumStrings)}
+	for i, x := range p.Ops {
+		v.Ops[i] = op{Code: uint8(x.Code), Dst: x.Dst, A: x.A, B: x.B, C: x.C, Size: x.Size, Imm: x.Imm}
+	}
+	return o.progs.Put(key{IP: ip, Idx: uint32(idx)}, &v)
+}
+
+// Delete は Set で置いた観測を外す。
+func (o *Objects) Delete(ip uint64, idx int) error {
+	err := o.progs.Delete(key{IP: ip, Idx: uint32(idx)})
+	if errors.Is(err, ebpf.ErrKeyNotExist) {
+		return nil
+	}
+	return err
+}
+
+// Lost は、ring buffer があふれて送れなかった記録の数（これまでの合計）。
+func (o *Objects) Lost() (uint64, error) {
+	var n uint64
+	err := o.lost.Lookup(uint32(0), &n)
+	return n, err
+}
+
+// Record は観測の記録1件。
+type Record struct {
+	Time     uint64 // CLOCK_MONOTONIC のナノ秒
+	PID, TID uint32 // ホストの PID 名前空間の値
+	IP       uint64
+	Probe    uint32
+	RetAddr  uint64   // FlagReturnAddress のときの戻り番地
+	Stack    []uint64 // フレームポインタをたどったスタック（観測した番地から）。取れなかったら空
+	Frame    expr.Frame
+}
+
+// SetDeadline は、Read が待つ期限を決める（ゼロの時刻なら期限なし）。期限を過ぎた Read は os.ErrDeadlineExceeded
+// を包んだ誤りを返す。
+func (o *Objects) SetDeadline(t time.Time) { o.reader.SetDeadline(t) }
+
+// Read は次の記録を待って返す。Close のあとは ringbuf.ErrClosed を包んだ誤りを返す。
+func (o *Objects) Read() (Record, error) {
+	raw, err := o.reader.Read()
+	if err != nil {
+		return Record{}, err
+	}
+	return decode(raw.RawSample)
+}
+
+func decode(b []byte) (Record, error) {
+	if len(b) < recordHead || (len(b)-recordHead)%strSize != 0 {
+		return Record{}, fmt.Errorf("uprobe: bad record size %d", len(b))
+	}
+	le := binary.LittleEndian
+	u64 := func(off int) uint64 { return le.Uint64(b[off:]) }
+	pidTgid := u64(8)
+	r := Record{Time: u64(0), PID: uint32(pidTgid >> 32), TID: uint32(pidTgid), IP: u64(16), Probe: le.Uint32(b[24:]), RetAddr: u64(32)}
+	if n := int64(u64(40)); n > 0 {
+		for i := 0; i < int(n/8) && i < nstack; i++ {
+			r.Stack = append(r.Stack, u64(48+8*i))
+		}
+	}
+	slots := 48 + 8*nstack
+	okBits := slots + 8*nslots
+	r.Frame.Slots = make([]expr.Slot, nslots)
+	for i := range r.Frame.Slots {
+		r.Frame.Slots[i] = expr.Slot{V: u64(slots + 8*i), OK: u64(okBits+8*(i/64))>>(i%64)&1 == 1}
+	}
+	for off := recordHead; off < len(b); off += strSize {
+		n := int32(le.Uint32(b[off:]))
+		if n < 0 || n > expr.MaxBytes {
+			r.Frame.Strings = append(r.Frame.Strings, nil)
+			continue
+		}
+		r.Frame.Strings = append(r.Frame.Strings, append([]byte{}, b[off+8:off+8+int(n)]...))
+	}
+	return r, nil
+}

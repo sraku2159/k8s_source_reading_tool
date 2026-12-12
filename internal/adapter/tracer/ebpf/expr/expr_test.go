@@ -1,87 +1,21 @@
 package expr_test
 
 import (
-	"bufio"
 	"errors"
-	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/testtarget"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 対象は binfo のテストと同じ ../binfo/testdata/target。KAIDOKU_BINFO_GO_VERSIONS に挙げた Go の版でもビルドする。
-const targetDir = "../binfo/testdata/target"
+func TestMain(m *testing.M) { testtarget.Main(m) }
 
-type build struct {
-	toolchain string
-	optimized bool
-}
-
-var (
-	buildMu  sync.Mutex
-	built    = map[build]string{}
-	buildDir string
-)
-
-func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "kaidoku-expr-")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	buildDir = dir
-	code := m.Run()
-	os.RemoveAll(dir)
-	os.Exit(code)
-}
-
-func targetBinary(t *testing.T, b build) string {
+func open(t *testing.T, b testtarget.Build) *binfo.Binary {
 	t.Helper()
-	buildMu.Lock()
-	defer buildMu.Unlock()
-	if p, ok := built[b]; ok {
-		return p
-	}
-	out := filepath.Join(buildDir, fmt.Sprintf("target-%s-%v", b.toolchain, b.optimized))
-	args := []string{"build", "-o", out}
-	if !b.optimized {
-		args = append(args, "-gcflags=all=-N -l")
-	}
-	cmd := exec.Command("go", append(args, ".")...)
-	cmd.Dir = targetDir
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "CGO_ENABLED=0")
-	if b.toolchain != "" {
-		cmd.Env = append(cmd.Env, "GOTOOLCHAIN="+b.toolchain)
-	}
-	if o, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build target (%+v): %v\n%s", b, err, o)
-	}
-	built[b] = out
-	return out
-}
-
-func builds() []build {
-	out := []build{{}, {optimized: true}}
-	for _, v := range strings.Split(os.Getenv("KAIDOKU_BINFO_GO_VERSIONS"), ",") {
-		if v = strings.TrimSpace(v); v != "" {
-			out = append(out, build{toolchain: v}, build{toolchain: v, optimized: true})
-		}
-	}
-	return out
-}
-
-func (b build) String() string { return fmt.Sprintf("go=%s/optimized=%v", b.toolchain, b.optimized) }
-
-func open(t *testing.T, b build) *binfo.Binary {
-	t.Helper()
-	bin, err := binfo.Open(targetBinary(t, b))
+	bin, err := binfo.Open(testtarget.Binary(t, b))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,25 +48,8 @@ func entryVars(t *testing.T, bin *binfo.Binary, f *binfo.Func) []binfo.Var {
 	return out
 }
 
-func markerLine(t *testing.T) int {
-	t.Helper()
-	f, err := os.Open(filepath.Join(targetDir, "main.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for n := 1; sc.Scan(); n++ {
-		if strings.Contains(sc.Text(), "// probe:line") {
-			return n
-		}
-	}
-	t.Fatal("no probe:line marker")
-	return 0
-}
-
 func TestCompileRejects(t *testing.T) {
-	bin := open(t, build{})
+	bin := open(t, testtarget.Build{})
 	vars := entryVars(t, bin, handle(t, bin))
 	for _, tc := range []struct{ cond, extract string }{
 		{extract: "missing"},
@@ -171,7 +88,7 @@ func TestCompileRejects(t *testing.T) {
 }
 
 func TestCompileSharesReads(t *testing.T) {
-	bin := open(t, build{})
+	bin := open(t, testtarget.Build{})
 	vars := entryVars(t, bin, handle(t, bin))
 	one, err := expr.Compile(bin, vars, "", []string{"r.Meta.Owner.Name"})
 	if err != nil {
@@ -188,7 +105,7 @@ func TestCompileSharesReads(t *testing.T) {
 }
 
 func TestEvalWithoutTarget(t *testing.T) {
-	bin := open(t, build{})
+	bin := open(t, testtarget.Build{})
 	vars := entryVars(t, bin, handle(t, bin))
 	p, err := expr.Compile(bin, vars, "", []string{"r.Name", "r.Replicas", "1 + 2", `"x"`, "true"})
 	if err != nil {
