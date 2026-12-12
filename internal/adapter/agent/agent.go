@@ -1,0 +1,427 @@
+// Package agent は、箱ごとに1つ置くエージェントの操作（docs/decisions/0006-runtime-topology.md の「決めたこと」の2と3）。
+//
+// エージェントは、箱に置いたコンポーネントのビルド、起動、停止、ログ、データの初期化と、追跡の取り付け（eBPF の記録、
+// Delve のブレークポイント）を持つ。操作は API にまとめ、箱の中では Agent が満たし、バックエンドでは通信のクライアントが
+// 満たす。バックエンドの側の port の実装（componentruntime/agent、tracer/agent、debugger/agent）は API だけを呼ぶ。
+//
+// 追跡の取り付けはエージェントの中にセッションとして持ち、ID で指す。ネットワークを越えて、取り付けたものを指すため。
+// 追跡のイベントとブレークポイントで止まった通知は、取り付けた Tracer、Debugger のチャネルをそのまま流す。読み手が
+// 遅れたときに捨てた数（domain.Event.Lost）は Tracer が数えるので、エージェントと通信は捨てずに、読み手の速さに
+// 合わせて流す（docs/decisions/0010-agent-api.md の「イベントの流し方」）。
+//
+// 通信の方式と相手の確かめ方は 0010 で決める。この package は通信を持たない。
+package agent
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// TraceID は、エージェントの中の追跡の取り付け（port.TraceSession）を指す。
+type TraceID string
+
+// DebugID は、エージェントの中のデバッガの取り付け（port.DebugSession）を指す。
+type DebugID string
+
+// API はエージェントの操作。
+//
+// ビルドと起動の操作（port.ComponentRuntime）は、箱に置いたコンポーネントだけを受け付け、ほかの名前には
+// domain.ErrNotFound を返す。States は箱に置いたコンポーネントの変化だけを流す。
+//
+// 追跡の取り付けは、エージェントが Start か Restart で起動し、まだ止めていないプロセスにだけできる。ほかの
+// プロセス（エージェント自身など）には domain.ErrNotFound を返す。知らない ID（外したものを含む）にも
+// domain.ErrNotFound を返す。
+type API interface {
+	port.ComponentRuntime
+
+	// AttachTrace は p に追跡を取り付け、その ID を返す。
+	AttachTrace(ctx context.Context, p domain.Process) (TraceID, error)
+	// SetProbes は port.TraceSession.SetProbes。
+	SetProbes(ctx context.Context, id TraceID, probes []domain.Probe) error
+	// TraceEvents は port.TraceSession.Events のチャネルを返す。チャネルは DetachTrace で閉じる。
+	// 通信の実装は、ctx が終わるか接続が切れたら自分の側のチャネルを閉じてよく、読み手はもう一度呼んで続きを読む。
+	// 読まなかったイベントは取り付けの中に残り、溜めきれない分は Tracer が Lost で知らせる。
+	TraceEvents(ctx context.Context, id TraceID) (<-chan domain.Event, error)
+	// DetachTrace は port.TraceSession.Detach をして、ID を忘れる。
+	DetachTrace(ctx context.Context, id TraceID) error
+
+	// AttachDebug は p にデバッガを取り付け、その ID を返す。
+	AttachDebug(ctx context.Context, p domain.Process) (DebugID, error)
+	// SetBreakpoint、ClearBreakpoint、Stack、LoadValue、Continue は port.DebugSession の同じ名前の操作。
+	SetBreakpoint(ctx context.Context, id DebugID, loc domain.Location) (domain.Breakpoint, error)
+	ClearBreakpoint(ctx context.Context, id DebugID, bp domain.BreakpointID) error
+	Stack(ctx context.Context, id DebugID, g domain.GoroutineID, depth int) ([]domain.Frame, []domain.FrameValues, error)
+	LoadValue(ctx context.Context, id DebugID, ref domain.ValueRef) (domain.Value, error)
+	Continue(ctx context.Context, id DebugID) error
+	// Stopped は port.DebugSession.Stopped のチャネルを返す。チャネルは DetachDebug で閉じる。ctx は TraceEvents と同じ。
+	Stopped(ctx context.Context, id DebugID) (<-chan domain.StopEvent, error)
+	// DetachDebug は port.DebugSession.Detach をして、ID を忘れる。
+	DetachDebug(ctx context.Context, id DebugID) error
+}
+
+// Config は Agent の設定。
+type Config struct {
+	// Components は、この箱に置いたコンポーネント。1つ以上。
+	Components []domain.ComponentName
+	// Runtime は、箱の中でコンポーネントを子のプロセスとして動かす実装（componentruntime/process など）。
+	Runtime port.ComponentRuntime
+	// Tracer と Debugger は、箱の中のプロセスに取り付ける実装。nil なら、その取り付けに domain.ErrNotReady を返す
+	// （箱に権限を与えていないときなど）。
+	Tracer   port.Tracer
+	Debugger port.Debugger
+}
+
+// Agent は、箱の中で API を満たす。
+type Agent struct {
+	cfg Config
+
+	mu sync.Mutex
+	// started は、エージェントが起動し、まだ止めていないプロセス。
+	started map[domain.ComponentName]domain.Process
+	traces  map[TraceID]port.TraceSession
+	debugs  map[DebugID]port.DebugSession
+}
+
+var _ API = (*Agent)(nil)
+
+// New は Agent を返す。
+func New(cfg Config) (*Agent, error) {
+	if len(cfg.Components) == 0 || cfg.Runtime == nil {
+		return nil, fmt.Errorf("agent: no components or no runtime: %w", domain.ErrInvalidArgument)
+	}
+	seen := map[domain.ComponentName]bool{}
+	for _, c := range cfg.Components {
+		if c == "" || seen[c] {
+			return nil, fmt.Errorf("agent: component %q is empty or listed twice: %w", c, domain.ErrInvalidArgument)
+		}
+		seen[c] = true
+	}
+	cfg.Components = slices.Clone(cfg.Components)
+	return &Agent{
+		cfg:     cfg,
+		started: map[domain.ComponentName]domain.Process{},
+		traces:  map[TraceID]port.TraceSession{},
+		debugs:  map[DebugID]port.DebugSession{},
+	}, nil
+}
+
+func (a *Agent) check(name domain.ComponentName) error {
+	if !slices.Contains(a.cfg.Components, name) {
+		return fmt.Errorf("agent: component %q is not in this box: %w", name, domain.ErrNotFound)
+	}
+	return nil
+}
+
+// Build は port.BuildRunner を満たす。
+func (a *Agent) Build(ctx context.Context, name domain.ComponentName, plan domain.BuildPlan, settings domain.Settings) error {
+	if err := a.check(name); err != nil {
+		return err
+	}
+	return a.cfg.Runtime.Build(ctx, name, plan, settings)
+}
+
+// LastBuild は port.BuildRunner を満たす。
+func (a *Agent) LastBuild(ctx context.Context, name domain.ComponentName) (domain.BuildStatus, error) {
+	if err := a.check(name); err != nil {
+		return domain.BuildStatus{}, err
+	}
+	return a.cfg.Runtime.LastBuild(ctx, name)
+}
+
+// Start は port.ProcessSupervisor を満たす。
+func (a *Agent) Start(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	return a.launch(ctx, name, a.cfg.Runtime.Start)
+}
+
+// Restart は port.ProcessSupervisor を満たす。
+func (a *Agent) Restart(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	return a.launch(ctx, name, a.cfg.Runtime.Restart)
+}
+
+func (a *Agent) launch(ctx context.Context, name domain.ComponentName, f func(context.Context, domain.ComponentName) (domain.Process, error)) (domain.Process, error) {
+	if err := a.check(name); err != nil {
+		return domain.Process{}, err
+	}
+	// Restart は先に止めるので、失敗しても前のプロセスは忘れる。
+	a.forget(name)
+	p, err := f(ctx, name)
+	if err != nil {
+		return domain.Process{}, err
+	}
+	a.mu.Lock()
+	a.started[name] = p
+	a.mu.Unlock()
+	return p, nil
+}
+
+func (a *Agent) forget(name domain.ComponentName) {
+	a.mu.Lock()
+	delete(a.started, name)
+	a.mu.Unlock()
+}
+
+// Stop は port.ProcessSupervisor を満たす。
+func (a *Agent) Stop(ctx context.Context, name domain.ComponentName) error {
+	if err := a.check(name); err != nil {
+		return err
+	}
+	a.forget(name)
+	return a.cfg.Runtime.Stop(ctx, name)
+}
+
+// State は port.ProcessSupervisor を満たす。
+func (a *Agent) State(ctx context.Context, name domain.ComponentName) (domain.ComponentState, error) {
+	if err := a.check(name); err != nil {
+		return "", err
+	}
+	return a.cfg.Runtime.State(ctx, name)
+}
+
+// States は port.ProcessSupervisor を満たす。箱に置いたコンポーネントの変化だけを流す。
+func (a *Agent) States(ctx context.Context) (<-chan domain.StateChange, error) {
+	in, err := a.cfg.Runtime.States(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(chan domain.StateChange)
+	go func() {
+		defer close(out)
+		for c := range in {
+			if !slices.Contains(a.cfg.Components, c.Component) {
+				continue
+			}
+			select {
+			case out <- c:
+			case <-ctx.Done():
+				// in は ctx が終わると閉じるので、読み切ってから閉じる。
+				for range in {
+				}
+				return
+			}
+		}
+	}()
+	return out, nil
+}
+
+// LoadedSettings は port.ProcessSupervisor を満たす。
+func (a *Agent) LoadedSettings(ctx context.Context, name domain.ComponentName) (domain.Settings, error) {
+	if err := a.check(name); err != nil {
+		return domain.Settings{}, err
+	}
+	return a.cfg.Runtime.LoadedSettings(ctx, name)
+}
+
+// Logs は port.LogSource を満たす。
+func (a *Agent) Logs(ctx context.Context, name domain.ComponentName, kind domain.LogKind) (<-chan domain.LogLine, error) {
+	if err := a.check(name); err != nil {
+		return nil, err
+	}
+	return a.cfg.Runtime.Logs(ctx, name, kind)
+}
+
+// ResetData は port.DataResetter を満たす。
+func (a *Agent) ResetData(ctx context.Context, name domain.ComponentName) error {
+	if err := a.check(name); err != nil {
+		return err
+	}
+	return a.cfg.Runtime.ResetData(ctx, name)
+}
+
+// attachable は、p がエージェントの起動したプロセスかを確かめる。
+func (a *Agent) attachable(p domain.Process) error {
+	if err := a.check(p.Component); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if started, ok := a.started[p.Component]; !ok || started.PID != p.PID {
+		return fmt.Errorf("agent: process %d of %s was not started by this agent: %w", p.PID, p.Component, domain.ErrNotFound)
+	}
+	return nil
+}
+
+// AttachTrace は API を満たす。
+func (a *Agent) AttachTrace(ctx context.Context, p domain.Process) (TraceID, error) {
+	if a.cfg.Tracer == nil {
+		return "", fmt.Errorf("agent: no tracer in this box: %w", domain.ErrNotReady)
+	}
+	if err := a.attachable(p); err != nil {
+		return "", err
+	}
+	s, err := a.cfg.Tracer.Attach(ctx, p)
+	if err != nil {
+		return "", err
+	}
+	id := TraceID(newID())
+	a.mu.Lock()
+	a.traces[id] = s
+	a.mu.Unlock()
+	return id, nil
+}
+
+func (a *Agent) trace(id TraceID) (port.TraceSession, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s, ok := a.traces[id]
+	if !ok {
+		return nil, fmt.Errorf("agent: trace %q: %w", id, domain.ErrNotFound)
+	}
+	return s, nil
+}
+
+// SetProbes は API を満たす。
+func (a *Agent) SetProbes(ctx context.Context, id TraceID, probes []domain.Probe) error {
+	s, err := a.trace(id)
+	if err != nil {
+		return err
+	}
+	return s.SetProbes(ctx, probes)
+}
+
+// TraceEvents は API を満たす。
+func (a *Agent) TraceEvents(_ context.Context, id TraceID) (<-chan domain.Event, error) {
+	s, err := a.trace(id)
+	if err != nil {
+		return nil, err
+	}
+	return s.Events(), nil
+}
+
+// DetachTrace は API を満たす。
+func (a *Agent) DetachTrace(ctx context.Context, id TraceID) error {
+	a.mu.Lock()
+	s, ok := a.traces[id]
+	delete(a.traces, id)
+	a.mu.Unlock()
+	if !ok {
+		return fmt.Errorf("agent: trace %q: %w", id, domain.ErrNotFound)
+	}
+	return s.Detach(ctx)
+}
+
+// AttachDebug は API を満たす。
+func (a *Agent) AttachDebug(ctx context.Context, p domain.Process) (DebugID, error) {
+	if a.cfg.Debugger == nil {
+		return "", fmt.Errorf("agent: no debugger in this box: %w", domain.ErrNotReady)
+	}
+	if err := a.attachable(p); err != nil {
+		return "", err
+	}
+	s, err := a.cfg.Debugger.Attach(ctx, p)
+	if err != nil {
+		return "", err
+	}
+	id := DebugID(newID())
+	a.mu.Lock()
+	a.debugs[id] = s
+	a.mu.Unlock()
+	return id, nil
+}
+
+func (a *Agent) debug(id DebugID) (port.DebugSession, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s, ok := a.debugs[id]
+	if !ok {
+		return nil, fmt.Errorf("agent: debug %q: %w", id, domain.ErrNotFound)
+	}
+	return s, nil
+}
+
+// SetBreakpoint は API を満たす。
+func (a *Agent) SetBreakpoint(ctx context.Context, id DebugID, loc domain.Location) (domain.Breakpoint, error) {
+	s, err := a.debug(id)
+	if err != nil {
+		return domain.Breakpoint{}, err
+	}
+	return s.SetBreakpoint(ctx, loc)
+}
+
+// ClearBreakpoint は API を満たす。
+func (a *Agent) ClearBreakpoint(ctx context.Context, id DebugID, bp domain.BreakpointID) error {
+	s, err := a.debug(id)
+	if err != nil {
+		return err
+	}
+	return s.ClearBreakpoint(ctx, bp)
+}
+
+// Stack は API を満たす。
+func (a *Agent) Stack(ctx context.Context, id DebugID, g domain.GoroutineID, depth int) ([]domain.Frame, []domain.FrameValues, error) {
+	s, err := a.debug(id)
+	if err != nil {
+		return nil, nil, err
+	}
+	return s.Stack(ctx, g, depth)
+}
+
+// LoadValue は API を満たす。
+func (a *Agent) LoadValue(ctx context.Context, id DebugID, ref domain.ValueRef) (domain.Value, error) {
+	s, err := a.debug(id)
+	if err != nil {
+		return domain.Value{}, err
+	}
+	return s.LoadValue(ctx, ref)
+}
+
+// Continue は API を満たす。
+func (a *Agent) Continue(ctx context.Context, id DebugID) error {
+	s, err := a.debug(id)
+	if err != nil {
+		return err
+	}
+	return s.Continue(ctx)
+}
+
+// Stopped は API を満たす。
+func (a *Agent) Stopped(_ context.Context, id DebugID) (<-chan domain.StopEvent, error) {
+	s, err := a.debug(id)
+	if err != nil {
+		return nil, err
+	}
+	return s.Stopped(), nil
+}
+
+// DetachDebug は API を満たす。
+func (a *Agent) DetachDebug(ctx context.Context, id DebugID) error {
+	a.mu.Lock()
+	s, ok := a.debugs[id]
+	delete(a.debugs, id)
+	a.mu.Unlock()
+	if !ok {
+		return fmt.Errorf("agent: debug %q: %w", id, domain.ErrNotFound)
+	}
+	return s.Detach(ctx)
+}
+
+// Close は、残っている追跡とデバッガの取り付けをすべて外す。エージェントを終えるときに呼ぶ。
+// プロセスは止めない（止めるのは Runtime の役目）。
+func (a *Agent) Close(ctx context.Context) error {
+	a.mu.Lock()
+	traces, debugs := a.traces, a.debugs
+	a.traces, a.debugs = map[TraceID]port.TraceSession{}, map[DebugID]port.DebugSession{}
+	a.mu.Unlock()
+	var errs []error
+	for _, s := range traces {
+		errs = append(errs, s.Detach(ctx))
+	}
+	for _, s := range debugs {
+		errs = append(errs, s.Detach(ctx))
+	}
+	return errors.Join(errs...)
+}
+
+// newID は推測できない ID を返す。
+func newID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:]) // crypto/rand.Read は誤りを返さない（Go 1.24 以降）。
+	return hex.EncodeToString(b[:])
+}
