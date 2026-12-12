@@ -142,4 +142,6 @@ var (
 	componentRuntimes = newRegistry[port.ComponentRuntime]("componentruntime")
 	builders          = newRegistry[port.Builder]("builder")
 	dependencyReaders = newRegistry[port.DependencyReader]("dependencyreader")
+	// traceStores は、組み立ての run でまだ使わない。トレースを記録するユースケースを足すときに渡す。
+	traceStores = newRegistry[port.TraceStore]("tracestore")
 )
