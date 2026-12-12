@@ -161,6 +161,17 @@ var (
 	// debuggers は、まだどのユースケースも使わない（ブレークポイントのユースケースの Issue で run に渡す）。
 	// 本物の実装（delve）は tracers の delve と同じパッケージにある。
 	debuggers = newRegistry[port.Debugger]("debugger")
+	// probeCatalogs は、まだどのユースケースも使わない（トレースを記録するユースケースの Issue で run に渡す）。
+	probeCatalogs = newRegistry[port.ProbeCatalog]("probecatalog")
+	// lineInfoSources は、まだどのユースケースも使わない（ソースコードの行の周辺情報を返すユースケースの Issue で
+	// run に渡す）。
+	lineInfoSources = newRegistry[port.LineInfoSource]("lineinfosource")
+
+	// objectTypeSources と objectSubmitters は、まだどのユースケースも使わない（データの送信のユースケースの Issue で
+	// run に渡す）。本物の実装（kubernetes）は internal/adapter/kubernetes にあり、2つで同じ kubeconfig を読む。
+	objectTypeSources = newRegistry[port.ObjectTypeSource]("objecttypesource")
+	objectSubmitters  = newRegistry[port.ObjectSubmitter]("objectsubmitter")
+
 	// codeNavigators は、参照先の作業ツリーごとに port.CodeNavigator を作る（codenavigator.go）。まだどのユースケースも
 	// 使わない（ソースコードの閲覧のユースケースの Issue で run に渡す）。
 	codeNavigators = newRegistry[codeNavigatorFactory]("codenavigator")
