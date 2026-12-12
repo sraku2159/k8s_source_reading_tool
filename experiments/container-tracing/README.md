@@ -19,6 +19,7 @@ eBPF の uprobe、Delve、コアダンプに要る権限と、箱をまたいだ
 | `build.sh` | ビルドの箱の代役。公式の Go のイメージで etcd（Go 1.24.13）と Kubernetes（Go 1.26.2）を `-N -l` でビルドする |
 | `up.sh` | 5つのコンポーネントの箱と送る側の箱を起動する（`up.sh down` で消す） |
 | `snapshot.py` | 送る側の箱で動かす。Deployment を送り続けながら、決めた時刻にすべての箱を同時に止め、ダンプを取り、動かす |
+| `hostcap.sh` | ホスト（VM）で `capsh --drop=cap_sys_admin` の下で probecheck を PMU と tracefs で動かす |
 | `realprobe.py` | 送る側の箱で動かす。kube-controller-manager の箱で、エージェントの子から `syncDeployment` に uprobe を付ける（PMU と tracefs） |
 | `pathcheck.sh` | コアダンプを別の箱で `dlv core` で開き、ソース、GOROOT、GOMODCACHE の下のファイルを `list` で出せるかを見る |
 | `summarize.py` | `results/` から記録の値を作り直す |
@@ -30,6 +31,7 @@ eBPF の uprobe、Delve、コアダンプに要る権限と、箱をまたいだ
 | `permissions/<組み合わせ>.json` | `matrix.py` の結果。環境（カーネル、BTF、Yama、tracefs、有効な capability）、eBPF の止まった段と当たった回数、Delve とコアダンプの出力 |
 | `snapshot/` | `snapshot.py` の2回目の測定（`start.json`、`sends.jsonl`、`snap.jsonl`、`end.json`）。記録の値はこちら |
 | `snapshot-run1/` | 1回目の測定の `snap.jsonl` と、kube-controller-manager と kube-scheduler がリースを失ったログの抜き出し。送信の値は使わない（記録に理由） |
+| `host-capsh/` | `hostcap.sh` の結果（`pmu.json`、`tracefs.json`） |
 | `realprobe-kcm.json` | `realprobe.py` の結果 |
 | `paths/` | `pathcheck.sh` の場合ごとの出力と `summary.jsonl` |
 | `dwarf-roots/` | `llvm-dwarfdump --show-sources` の、ファイル名の根ごとの数 |
@@ -56,8 +58,9 @@ mount -t tracefs nodev /sys/kernel/tracing 2>/dev/null || true
 # エージェントのトークン
 head -c 32 /dev/urandom | base64 > $KSECRETS/agent-token
 
-# 権限（11の組み合わせ）
+# 権限（11の組み合わせ）と、ホストで CAP_SYS_ADMIN だけを外したとき
 python3 -I matrix.py results/permissions
+./hostcap.sh results/host-capsh
 
 # クラスタ: ビルドの箱でビルドし、秘密を作って起動する
 ./build.sh

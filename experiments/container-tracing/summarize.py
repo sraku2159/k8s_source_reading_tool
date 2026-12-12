@@ -40,6 +40,11 @@ leases = {json.dumps(x["lease"], sort_keys=True) for x in sends}
 print(f"- リースの持ち主と交代の回数の組: {len(leases)} 通り: {leases}")
 print("- 終わったとき:", json.dumps(json.load(open(os.path.join(R, "snapshot", "end.json"))), ensure_ascii=False))
 
+print("\n## ホストで CAP_SYS_ADMIN だけを外す（results/host-capsh）")
+for m in ("pmu", "tracefs"):
+    d = json.load(open(os.path.join(R, "host-capsh", m + ".json")))
+    sa = int(d["env"]["cap_eff"], 16) >> 21 & 1
+    print(f"- {m}: CAP_SYS_ADMIN={sa} 止まった段 {d.get('failed_step') or 'なし'}、当たった回数 {d['hits']}")
 print("\n## 本物の kube-controller-manager の箱で uprobe（results/realprobe-kcm.json）")
 print(json.dumps(json.load(open(os.path.join(R, "realprobe-kcm.json"))), ensure_ascii=False))
 
