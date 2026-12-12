@@ -66,6 +66,8 @@ type site struct {
 	// pushAt は、付けた番地の命令が push %rbp（amd64）なら true。そこでは、Linux の perf の修正（cfa7f3d2c526、
 	// 古い版にも取り込まれている）があれば、カーネルがスタックに戻り番地を足すので、二重に足さない。
 	pushAt bool
+	// inlined は、関数が呼び出し側に埋め込まれた箇所に付けたときの、その箇所（スタックに呼び出し側の段を足す）。
+	inlined *binfo.InlinedSite
 }
 
 // planned は、置く前の site。addr はバイナリの番地。
@@ -120,7 +122,12 @@ func (s *session) plan(p domain.Probe) ([]planned, error) {
 		return nil, fmt.Errorf("ebpf: probe %q: %w", p.ID, err)
 	}
 	fs, err := s.bin.Funcs(p.Function)
-	if err != nil {
+	var inlined []binfo.InlinedSite
+	if p.Point() == domain.ProbeEntry {
+		// 埋め込まれた関数は本体の入口を通らないので、呼び出し側に埋め込まれた箇所にも付ける（0007）。
+		inlined = s.bin.InlinedSites(p.Function)
+	}
+	if err != nil && (!errors.Is(err, binfo.ErrNotFound) || len(inlined) == 0) {
 		return nil, s.lookupError(p, err)
 	}
 	exprs := make([]string, len(p.Extract))
@@ -128,11 +135,7 @@ func (s *session) plan(p domain.Probe) ([]planned, error) {
 		exprs[i] = x.Expr
 	}
 	var out []planned
-	add := func(f *binfo.Func, addr uint64, line int, flags uint32, hideReturns bool) error {
-		vars, err := s.bin.Vars(f, addr, line)
-		if err != nil {
-			return fmt.Errorf("ebpf: probe %q: variables of %s at %#x: %w", p.ID, f.Name, addr, err)
-		}
+	compile := func(vars []binfo.Var, addr uint64, flags uint32, hideReturns bool, in *binfo.InlinedSite) error {
 		if hideReturns {
 			// 入口では名前のある戻り値に値がまだ入っていないので見せない（Delve と同じ。port.TraceSession.SetProbes）。
 			kept := vars[:0]
@@ -147,8 +150,15 @@ func (s *session) plan(p domain.Probe) ([]planned, error) {
 		if err != nil {
 			return fmt.Errorf("ebpf: probe %q: %w", p.ID, err)
 		}
-		out = append(out, planned{addr: addr, flags: flags, site: site{probe: p, prog: prog}})
+		out = append(out, planned{addr: addr, flags: flags, site: site{probe: p, prog: prog, inlined: in}})
 		return nil
+	}
+	add := func(f *binfo.Func, addr uint64, line int, flags uint32, hideReturns bool) error {
+		vars, err := s.bin.Vars(f, addr, line)
+		if err != nil {
+			return fmt.Errorf("ebpf: probe %q: variables of %s at %#x: %w", p.ID, f.Name, addr, err)
+		}
+		return compile(vars, addr, flags, hideReturns, nil)
 	}
 	switch p.Point() {
 	case domain.ProbeLine:
@@ -197,6 +207,17 @@ func (s *session) plan(p domain.Probe) ([]planned, error) {
 				return nil, err
 			}
 			out[len(out)-1].site.pushAt = s.bin.PushesFramePointer(f, addr)
+		}
+		for i := range inlined {
+			in := &inlined[i]
+			vars, err := s.bin.InlinedVars(*in)
+			if err != nil {
+				return nil, fmt.Errorf("ebpf: probe %q: variables of %s inlined at %#x: %w", p.ID, p.Function, in.PC, err)
+			}
+			// 呼び出しの命令はないので、戻り番地は読まない（スタックの2段目は呼び出し側の段を足す）。
+			if err := compile(vars, in.PC, 0, true, in); err != nil {
+				return nil, fmt.Errorf("%w (inlined in %s at %#x)", err, in.Caller.Name, in.PC)
+			}
 		}
 	}
 	return out, nil
@@ -437,6 +458,11 @@ func (s *session) stack(rec uprobe.Record, st site) []domain.Frame {
 	frames[0].Function = p.Function
 	if p.Point() == domain.ProbeLine {
 		frames[0].File, frames[0].Line = p.File, p.Line
+	}
+	if in := st.inlined; in != nil {
+		// 番地は呼び出し側の本体にあるので、埋め込んだ側の段を2段目に足す（その先は呼び出し側の呼び出し元）。
+		caller := domain.Frame{Function: in.Caller.Name, File: sourcepath.Rel(s.root, in.CallFile), Line: in.CallLine}
+		frames = append(frames[:1], append([]domain.Frame{caller}, frames[1:]...)...)
 	}
 	return frames
 }

@@ -115,29 +115,55 @@ func TestGenericFunction(t *testing.T) {
 }
 
 func TestInlinedSites(t *testing.T) {
-	nl := open(t, testtarget.Build{})
-	if sites := nl.InlinedSites("main.label"); len(sites) != 0 {
-		t.Errorf("-N -l build: InlinedSites(main.label) = %#x, want none", sites)
-	}
-	one(t, nl, "main.label")
+	callLine := testtarget.Line(t, "// probe:call")
+	for _, tc := range testtarget.Toolchains() {
+		t.Run("go="+tc, func(t *testing.T) {
+			nl := open(t, testtarget.Build{Toolchain: tc})
+			if sites := nl.InlinedSites("main.label"); len(sites) != 0 {
+				t.Errorf("-N -l build: InlinedSites(main.label) = %+v, want none", sites)
+			}
+			one(t, nl, "main.label")
 
-	opt := open(t, testtarget.Build{Optimized: true})
-	sites := opt.InlinedSites("main.label")
-	if len(sites) == 0 {
-		t.Fatal("optimized build: main.label must be inlined somewhere")
-	}
-	handle := one(t, opt, "main.handle")
-	inHandle := false
-	for _, s := range sites {
-		if s >= handle.Entry && s < handle.End {
-			inHandle = true
-		}
-		if fr, ok := opt.PCToFrame(s); !ok || fr.Function == "" {
-			t.Errorf("site %#x has no frame", s)
-		}
-	}
-	if !inHandle {
-		t.Errorf("InlinedSites(main.label) = %#x, none in main.handle [%#x, %#x)", sites, handle.Entry, handle.End)
+			opt := open(t, testtarget.Build{Toolchain: tc, Optimized: true})
+			// labelFunc が関数の値として持つので、埋め込まれていない本体も残る（名前は抽象の項目から引く）。
+			body := one(t, opt, "main.label")
+			if vs, err := opt.Vars(body, body.Entry, 0); err != nil || varsByName(vs)["o"].Type == nil {
+				t.Errorf("Vars(out-of-line main.label) = %+v, %v; want o", vs, err)
+			}
+			sites := opt.InlinedSites("main.label")
+			if len(sites) == 0 {
+				t.Fatal("optimized build: main.label must be inlined somewhere")
+			}
+			handle := one(t, opt, "main.handle")
+			var found bool
+			for _, s := range sites {
+				if s.Caller == nil || s.PC < s.Caller.Entry || s.PC >= s.Caller.End {
+					t.Errorf("site %#x is outside its caller %+v", s.PC, s.Caller)
+					continue
+				}
+				if fr, ok := opt.PCToFrame(s.PC); !ok || fr.Function == "" {
+					t.Errorf("site %#x has no frame", s.PC)
+				}
+				if s.Caller != handle {
+					continue
+				}
+				found = true
+				if s.CallLine != callLine || !strings.HasSuffix(s.CallFile, "/target/main.go") {
+					t.Errorf("site in main.handle is called at %s:%d, want main.go:%d", s.CallFile, s.CallLine, callLine)
+				}
+				vs, err := opt.InlinedVars(s)
+				if err != nil {
+					t.Fatal(err)
+				}
+				o, ok := varsByName(vs)["o"]
+				if !ok || !o.Param || o.Type == nil {
+					t.Errorf("InlinedVars = %+v, want the parameter o", vs)
+				}
+			}
+			if !found {
+				t.Errorf("InlinedSites(main.label) = %+v, none in main.handle [%#x, %#x)", sites, handle.Entry, handle.End)
+			}
+		})
 	}
 }
 

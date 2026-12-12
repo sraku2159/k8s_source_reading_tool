@@ -42,14 +42,18 @@ func (q *queue[T]) add(item T) { q.items = append(q.items, item) }
 // label は最適化したビルドで handle に埋め込まれる（インライン化された関数の呼び出し側の番地を確かめる）。
 func label(o *owner) string { return "owner=" + o.Name }
 
+// labelFunc は label を関数の値として持ち、最適化したビルドでも label の埋め込まれていない本体を残す
+// （埋め込まれた箇所と本体の両方を確かめる）。
+var labelFunc = label
+
 // handle は名前のある戻り値 total を持つ。行の観測は 2 つめの文（probe:line）に置く。最適化したビルドでも
 // main に埋め込まれないようにする。
 //
 //go:noinline
 func handle(r *request) (total int) {
-	doubled := r.Replicas * 2 // probe:first
-	total = doubled           // probe:line
-	if label(r.Meta.Owner) == "" {
+	doubled := r.Replicas * 2      // probe:first
+	total = doubled                // probe:line
+	if label(r.Meta.Owner) == "" { // probe:call
 		return 0
 	}
 	for i := range r.Items {
@@ -62,6 +66,10 @@ func handle(r *request) (total int) {
 }
 
 func main() {
+	if len(os.Args) > 1 {
+		fmt.Println(labelFunc(&owner{Name: os.Args[1]}))
+		return
+	}
 	q := &queue[string]{}
 	sc := bufio.NewScanner(os.Stdin)
 	for sc.Scan() {

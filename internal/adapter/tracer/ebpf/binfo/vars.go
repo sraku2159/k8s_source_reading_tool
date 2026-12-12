@@ -68,6 +68,25 @@ func (b *Binary) Vars(f *Func, pc uint64, line int) ([]Var, error) {
 	return out, nil
 }
 
+// InlinedVars は、埋め込まれた箇所 s の最初の番地で見える、埋め込まれた関数の引数とローカル変数を返す。
+// 場所は埋め込んだ側の本体のもの（最適化したビルドなので、場所のない変数が多い）。
+func (b *Binary) InlinedVars(s InlinedSite) ([]Var, error) {
+	if s.Caller == nil || s.PC < s.Caller.Entry || s.PC >= s.Caller.End {
+		return nil, fmt.Errorf("inlined site %#x is outside its caller", s.PC)
+	}
+	r := b.dw.Reader()
+	r.Seek(s.offset)
+	e, err := r.Next()
+	if err != nil || e == nil || !e.Children {
+		return nil, err
+	}
+	var out []Var
+	if err := b.collect(r, s.Caller, s.PC, 0, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // collect は、r の今の位置からの子（同じ深さの項目）を読み、見える変数を out に足す。字句のブロックは、pc を
 // 含むときだけ中に入る。
 func (b *Binary) collect(r *dwarf.Reader, f *Func, pc uint64, line int, out *[]Var) error {
@@ -116,17 +135,28 @@ func (b *Binary) blockContains(e *dwarf.Entry, pc uint64) bool {
 }
 
 func (b *Binary) variable(e *dwarf.Entry, f *Func, pc uint64, line int) (Var, bool, error) {
-	name, _ := e.Val(dwarf.AttrName).(string)
-	off, ok := e.Val(dwarf.AttrType).(dwarf.Offset)
+	// 埋め込まれた関数や、その埋め込まれていない本体の変数は、名前と型を抽象の項目に持つ。
+	decl := e
+	if origin, ok := e.Val(dwarf.AttrAbstractOrigin).(dwarf.Offset); ok {
+		r := b.dw.Reader()
+		r.Seek(origin)
+		o, err := r.Next()
+		if err != nil || o == nil {
+			return Var{}, false, fmt.Errorf("abstract origin of a variable in %s: %v", f.Name, err)
+		}
+		decl = o
+	}
+	name, _ := decl.Val(dwarf.AttrName).(string)
+	off, ok := decl.Val(dwarf.AttrType).(dwarf.Offset)
 	if name == "" || !ok {
 		return Var{}, false, nil
 	}
 	v := Var{Name: name, Param: e.Tag == dwarf.TagFormalParameter}
-	if isRet, ok := e.Val(dwarf.AttrVarParam).(bool); ok && isRet {
+	if isRet, ok := decl.Val(dwarf.AttrVarParam).(bool); ok && isRet {
 		v.Return = true
 	}
 	if !v.Param && line > 0 {
-		if decl, ok := e.Val(dwarf.AttrDeclLine).(int64); ok && int(decl) > line {
+		if d, ok := decl.Val(dwarf.AttrDeclLine).(int64); ok && int(d) > line {
 			return Var{}, false, nil
 		}
 	}
