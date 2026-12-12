@@ -1,0 +1,349 @@
+package file
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+var update = flag.Bool("update", false, "testdata/golden を書き直す")
+
+func newStore(t *testing.T, root string) *Store {
+	t.Helper()
+	s, err := New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// TestContract は、要件の「トレースの保存先を偽の実装に差し替えて、トレースを保存してから開き直す」行と
+// 「拡張が必要なところごとに契約テストを実行する」行を、本物の実装で確かめる。
+func TestContract(t *testing.T) {
+	contract.RunTraceStore(t, func(t *testing.T) contract.TraceStoreFixture {
+		root := t.TempDir()
+		return contract.TraceStoreFixture{
+			Store:  newStore(t, root),
+			Reopen: func(t *testing.T) port.TraceStore { return newStore(t, root) },
+		}
+	})
+}
+
+func TestNewRejectsRelativeRoot(t *testing.T) {
+	if _, err := New("traces"); !errors.Is(err, domain.ErrInvalidPath) {
+		t.Fatalf("New(relative) = %v, want ErrInvalidPath", err)
+	}
+}
+
+func sampleTrace() (domain.TraceHeader, []domain.Step, []domain.StepValues, domain.TraceResult) {
+	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	header := domain.TraceHeader{
+		Object: domain.SubmittedObject{
+			GVK:       domain.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Deployment"},
+			Namespace: "default", Name: "sample", Operation: domain.OperationCreate,
+		},
+		Source: domain.ResolvedSource{
+			Spec:   domain.SourceSpec{Location: "https://github.com/kubernetes/kubernetes", Ref: "v1.36.0"},
+			Commit: "c0ffee", RemoteURL: "https://github.com/kubernetes/kubernetes",
+		},
+		Settings: map[domain.ComponentName]domain.Settings{
+			"kube-controller-manager": {Flags: map[string]string{"concurrent-deployment-syncs": "5"}},
+		},
+		StartedAt: at,
+	}
+	steps := []domain.Step{
+		{
+			ID: "s1", Probe: "apiserver-create", Component: "kube-apiserver", Kind: "apiserver-create",
+			Function: "k8s.io/apiserver/pkg/endpoints/handlers.CreateResource", Goroutine: 10, Time: at,
+			Stack: []domain.Frame{{Function: "k8s.io/apiserver/pkg/endpoints/handlers.CreateResource", File: "staging/src/k8s.io/apiserver/pkg/endpoints/handlers/create.go", Line: 52}},
+			Keys:  []domain.CorrelationKey{{Kind: domain.KeyAuditID, Value: "audit-1"}},
+		},
+		{
+			ID: "s2", Probe: "etcd-write", Component: "kube-apiserver", Kind: "etcd-write",
+			Function: "k8s.io/apiserver/pkg/storage/etcd3.(*store).Create", Goroutine: 10, Time: at.Add(time.Millisecond),
+			Keys: []domain.CorrelationKey{{Kind: domain.KeyAuditID, Value: "audit-1"}, {Kind: domain.KeyResourceVersion, Value: "101"}},
+		},
+	}
+	values := []domain.StepValues{
+		{Frames: []domain.FrameValues{{Args: []domain.Value{{Name: "scope", Type: "*handlers.RequestScope", Text: "0xc000123456", Ref: "ref-1"}}}}},
+		{Frames: []domain.FrameValues{{Locals: []domain.Value{{Name: "obj", Type: "runtime.Object", ConcreteType: "*apps.Deployment", Text: "*apps.Deployment{...}"}}}}},
+	}
+	result := domain.TraceResult{
+		Links:      []domain.Link{{From: "s1", To: "s2", Rule: "audit-id", Basis: []domain.CorrelationKey{{Kind: domain.KeyAuditID, Value: "audit-1"}}}},
+		Overhead:   &domain.Overhead{WithTracing: 1500 * time.Millisecond, WithoutTracing: 200 * time.Millisecond},
+		FinishedAt: at.Add(time.Second),
+	}
+	return header, steps, values, result
+}
+
+func record(t *testing.T, s *Store) domain.TraceID {
+	t.Helper()
+	ctx := context.Background()
+	header, steps, values, result := sampleTrace()
+	id, err := s.Create(ctx, header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range steps {
+		if err := s.AppendStep(ctx, id, steps[i], values[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Finish(ctx, id, result); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// TestGoldenFormat は、保存の形式が変わっていないことを確かめる。domain の型を変えてこのテストが落ちたら、
+// formatVersion を上げてから -update で書き直す。testdata/golden の版1のトレースを読めることも確かめる。
+func TestGoldenFormat(t *testing.T) {
+	const goldenID = "20261206T100000.000Z-000000000000"
+	golden := filepath.Join("testdata", "golden", goldenID)
+	s := newStore(t, t.TempDir())
+	s.now = func() time.Time { return time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC) }
+	id := record(t, s)
+	for _, name := range []string{metaFile, stepsFile, valuesFile, resultFile} {
+		got, err := os.ReadFile(filepath.Join(s.dir(id), name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = []byte(strings.ReplaceAll(string(got), string(id), goldenID))
+		if *update {
+			if err := os.MkdirAll(golden, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(golden, name), got, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		want, err := os.ReadFile(filepath.Join(golden, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != string(want) {
+			t.Errorf("%s changed: bump formatVersion and run with -update\ngot:\n%s\nwant:\n%s", name, got, want)
+		}
+	}
+
+	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "golden"))
+	header, steps, values, result := sampleTrace()
+	got, err := r.Get(context.Background(), goldenID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := domain.Trace{ID: goldenID, Header: header, Steps: steps, Result: &result}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Get(golden) = %+v, want %+v", got, want)
+	}
+	v, err := r.LoadValues(context.Background(), goldenID, "s2")
+	if err != nil || !reflect.DeepEqual(v, values[1]) {
+		t.Errorf("LoadValues(golden, s2) = %+v, %v, want %+v", v, err, values[1])
+	}
+}
+
+func mustAbs(t *testing.T, p string) string {
+	t.Helper()
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return abs
+}
+
+func TestRejectsUnsafeIDs(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "traces")
+	s := newStore(t, root)
+	// 保存先の外に、トレースの形をしたディレクトリを置く。ID でそこを指せてはいけない。
+	outside := newStore(t, filepath.Join(base, "outside"))
+	id := record(t, outside)
+	if err := os.Rename(outside.dir(id), filepath.Join(base, "escaped")); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	_, steps, values, _ := sampleTrace()
+	for _, bad := range []domain.TraceID{
+		"", ".", "..", "../escaped", "..%2fescaped", "a/b", `a\b`, "/etc", "a\x00b", "a\nb", "a b", ".creating-1",
+		domain.TraceID(strings.Repeat("a", maxIDLen+1)),
+	} {
+		_, err := s.Get(ctx, bad)
+		if !errors.Is(err, domain.ErrNotFound) || !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("Get(%q) = %v, want ErrNotFound and ErrInvalidArgument", bad, err)
+		}
+		if err := s.AppendStep(ctx, bad, steps[0], values[0]); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("AppendStep(%q) = %v, want ErrInvalidArgument", bad, err)
+		}
+		if err := s.Finish(ctx, bad, domain.TraceResult{}); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("Finish(%q) = %v, want ErrInvalidArgument", bad, err)
+		}
+		if _, err := s.LoadValues(ctx, bad, "s1"); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("LoadValues(%q) = %v, want ErrInvalidArgument", bad, err)
+		}
+	}
+}
+
+// TestTornTail は、追記の途中で落ちて残った書きかけの行を、読むときは無視し、次の追記で切り詰めることを確かめる。
+func TestTornTail(t *testing.T) {
+	s := newStore(t, t.TempDir())
+	ctx := context.Background()
+	header, steps, values, _ := sampleTrace()
+	id, err := s.Create(ctx, header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AppendStep(ctx, id, steps[0], values[0]); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{stepsFile, valuesFile} {
+		f, err := os.OpenFile(filepath.Join(s.dir(id), name), os.O_WRONLY|os.O_APPEND, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.WriteString(`{"ID":"s2","Probe":"etcd-wr`); err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+	}
+	got, err := s.Get(ctx, id)
+	if err != nil || !reflect.DeepEqual(got.Steps, steps[:1]) {
+		t.Fatalf("Get with a torn tail = %+v, %v, want steps %+v", got.Steps, err, steps[:1])
+	}
+	list, err := s.List(ctx, domain.TraceFilter{})
+	if err != nil || len(list) != 1 || list[0].StepCount != 1 {
+		t.Fatalf("List with a torn tail = %+v, %v, want 1 step", list, err)
+	}
+	if err := s.AppendStep(ctx, id, steps[1], values[1]); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.Get(ctx, id)
+	if err != nil || !reflect.DeepEqual(got.Steps, steps) {
+		t.Fatalf("Get after appending past a torn tail = %+v, %v, want %+v", got.Steps, err, steps)
+	}
+	v, err := s.LoadValues(ctx, id, "s2")
+	if err != nil || !reflect.DeepEqual(v, values[1]) {
+		t.Fatalf("LoadValues after appending past a torn tail = %+v, %v", v, err)
+	}
+}
+
+// TestConcurrentWriters は、同じ保存先を指す2つの Store から同時に書いても、完了したあとにステップが
+// 足されず、すべての行が読めることを確かめる。
+func TestConcurrentWriters(t *testing.T) {
+	root := t.TempDir()
+	stores := []*Store{newStore(t, root), newStore(t, root)}
+	ctx := context.Background()
+	header, steps, values, result := sampleTrace()
+
+	ids := make([]domain.TraceID, 20)
+	var wg sync.WaitGroup
+	for i := range ids {
+		wg.Go(func() {
+			id, err := stores[i%2].Create(ctx, header)
+			if err != nil {
+				t.Error(err)
+			}
+			ids[i] = id
+		})
+	}
+	wg.Wait()
+	seen := map[domain.TraceID]bool{}
+	for _, id := range ids {
+		if seen[id] {
+			t.Fatalf("Create returned %q twice", id)
+		}
+		seen[id] = true
+	}
+
+	id := ids[0]
+	const writers = 50
+	var mu sync.Mutex
+	var appended []domain.StepID
+	for i := range writers {
+		wg.Go(func() {
+			st := steps[0]
+			st.ID = domain.StepID(fmt.Sprintf("w%d", i))
+			err := stores[i%2].AppendStep(ctx, id, st, values[0])
+			switch {
+			case err == nil:
+				mu.Lock()
+				appended = append(appended, st.ID)
+				mu.Unlock()
+			case !errors.Is(err, domain.ErrTraceFinished):
+				t.Error(err)
+			}
+			if _, err := stores[(i+1)%2].Get(ctx, id); err != nil {
+				t.Error(err)
+			}
+		})
+		if i == writers/2 {
+			wg.Go(func() {
+				if err := stores[1].Finish(ctx, id, result); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+	}
+	wg.Wait()
+	got, err := stores[0].Get(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Result == nil || len(got.Steps) != len(appended) {
+		t.Fatalf("after concurrent writes: %d steps, finished %v; %d appends succeeded", len(got.Steps), got.Result != nil, len(appended))
+	}
+	for _, sid := range appended {
+		if _, err := stores[1].LoadValues(ctx, id, sid); err != nil {
+			t.Errorf("LoadValues(%s): %v", sid, err)
+		}
+	}
+}
+
+func TestListSkipsNonTraces(t *testing.T) {
+	root := t.TempDir()
+	s := newStore(t, root)
+	id := record(t, s)
+	if err := os.Mkdir(filepath.Join(root, ".creating-123"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "stray"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "notes.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.List(context.Background(), domain.TraceFilter{})
+	if err != nil || len(list) != 1 || list[0].ID != id {
+		t.Fatalf("List = %+v, %v, want only %q", list, err, id)
+	}
+}
+
+func TestRejectsUnknownFormatVersion(t *testing.T) {
+	s := newStore(t, t.TempDir())
+	id := record(t, s)
+	path := filepath.Join(s.dir(id), metaFile)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = []byte(strings.Replace(string(data), `"version": 1`, `"version": 2`, 1))
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Get(context.Background(), id)
+	if err == nil || errors.Is(err, domain.ErrNotFound) || !strings.Contains(err.Error(), "unsupported format") {
+		t.Fatalf("Get of a newer format = %v, want an unsupported format error", err)
+	}
+}
