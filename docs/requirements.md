@@ -252,7 +252,7 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes と、それを構成�
 | goroutine による関連付けが、Deployment と ReplicaSet の controller で成り立つか | goroutine の ID、ctx をたどる、オブジェクトの UID と resourceVersion で関連付ける |
 | kube-scheduler 独自のキューでの関連付け | キューに出し入れする関数を観測する、スケジューリングの各段階の関数を観測する |
 | 追跡の負荷 | Delve の tracepoint、Delve の eBPF のバックエンド、自作の eBPF |
-| Apple Silicon の Mac で、eBPF の追跡とスナップショットが動くか | arm64 でビルドし、arm64 の引数の場所をデバッグ情報から引く、Linux の VM のカーネルで uprobe を使う、動かない部分は Delve で代える |
+| Apple Silicon の Mac で、eBPF の追跡とスナップショットが動くか | arm64 でビルドし、arm64 の引数の場所をデバッグ情報から引く、Linux の VM のカーネル（OrbStack などのコンテナもこのカーネルで動く）で uprobe を使う、動かない部分は Delve で代える |
 | 詳しく記録する関数で、スタックのすべてのフレームの引数とローカル変数を eBPF で読めるか | フレームをたどって各フレームのデバッグ情報の場所から読む、読めないフレームは関数名と位置だけにする |
 | 取り出す値と条件の式を、eBPF で評価できる形にする方法 | 変数とフィールドをたどる式に絞り、場所をデバッグ情報から前もって計算する、値を取り出してからユーザー空間で評価する |
 | ブレークポイントで止めたときに、リースが切れて落ちないか | leader election を無効にする、リースの期間を延ばす、止めるプロセスを1つに絞る |
