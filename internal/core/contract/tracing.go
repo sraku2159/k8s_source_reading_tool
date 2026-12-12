@@ -2,6 +2,7 @@ package contract
 
 import (
 	"testing"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -18,6 +19,9 @@ type TracerFixture struct {
 	Trigger func(t *testing.T)
 	// Missing は存在しないプロセス。
 	Missing domain.Process
+	// Overflow は、Events を読まないまま、実装が溜められる数より多く Probe を Target で発火させ、
+	// 発火させた回数を返す。nil なら溢れたときの確かめを飛ばす。
+	Overflow func(t *testing.T) int
 }
 
 // RunTracer は Tracer と TraceSession の契約テスト。
@@ -75,6 +79,42 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		must(t, s.SetProbes(ctx, nil), "SetProbes(nil)")
 		f.Trigger(t)
 		expectQuiet(t, s.Events(), "event after removing all probes")
+	})
+
+	t.Run("OverflowReportsLost", func(t *testing.T) {
+		f := newFixture(t)
+		if f.Overflow == nil {
+			t.Skip("the fixture has no Overflow")
+		}
+		ctx := testContext(t)
+		s, err := f.Tracer.Attach(ctx, f.Target)
+		must(t, err, "Attach")
+		t.Cleanup(func() { _ = s.Detach(ctx) })
+		must(t, s.SetProbes(ctx, []domain.Probe{f.Probe}), "SetProbes")
+		fired := f.Overflow(t)
+		var observed, lost int
+		count := func(e domain.Event) {
+			if e.Lost < 0 {
+				t.Errorf("Lost = %d, must not be negative", e.Lost)
+			}
+			if e.Lost > 0 {
+				lost += e.Lost
+				if e.Probe != "" || e.Function != "" {
+					t.Errorf("an event with Lost = %d must not carry an observation, got Probe %q Function %q", e.Lost, e.Probe, e.Function)
+				}
+				return
+			}
+			observed++
+		}
+		drain(s.Events(), count)
+		must(t, s.Detach(ctx), "Detach")
+		drain(s.Events(), count)
+		if lost == 0 {
+			t.Errorf("no event with Lost after firing %d times without reading", fired)
+		}
+		if observed+lost != fired {
+			t.Errorf("observed %d + lost %d = %d, want %d fired", observed, lost, observed+lost, fired)
+		}
 	})
 
 	t.Run("DetachClosesEvents", func(t *testing.T) {
@@ -185,6 +225,25 @@ func RunDebugger(t *testing.T, newFixture func(t *testing.T) DebuggerFixture) {
 		expectClosed(t, s.Stopped(), "Stopped after Detach")
 		must(t, s.Detach(ctx), "second Detach")
 	})
+}
+
+// drain は、チャネルが閉じるか QuietPeriod のあいだ何も来なくなるまで、届いた値を f に渡す。
+// WaitTimeout を過ぎたら打ち切る。
+func drain[T any](ch <-chan T, f func(T)) {
+	deadline := time.After(WaitTimeout)
+	for {
+		select {
+		case v, ok := <-ch:
+			if !ok {
+				return
+			}
+			f(v)
+		case <-time.After(QuietPeriod):
+			return
+		case <-deadline:
+			return
+		}
+	}
 }
 
 func firstRef(frames []domain.FrameValues) (domain.ValueRef, bool) {

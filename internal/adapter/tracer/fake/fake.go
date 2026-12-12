@@ -11,7 +11,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// bufferSize は1つの取り付けで溜められるイベントの数。溢れたらイベントを捨てずに panic する。
+// bufferSize は1つの取り付けで溜められるイベントの数。溢れた分は捨て、その数を Lost のイベントで知らせる
+// （port.TraceSession.Events の決まり）。
 const bufferSize = 4096
 
 // Call は、偽のプロセスの中での関数の1回の実行。
@@ -74,6 +75,8 @@ type session struct {
 	probes  []domain.Probe
 	events  chan domain.Event
 	closed  bool
+	// lost は、溢れて捨て、まだ Lost のイベントで知らせていない数。
+	lost int
 }
 
 func (s *session) SetProbes(_ context.Context, probes []domain.Probe) error {
@@ -93,9 +96,32 @@ func (s *session) Detach(context.Context) error {
 	defer s.mu.Unlock()
 	if !s.closed {
 		s.closed = true
+		s.flushLost(true)
 		close(s.events)
 	}
 	return nil
+}
+
+// flushLost は、捨てた数を Lost のイベントで流す。force なら、チャネルが満杯でも
+// 古いイベントを1つずつ取り出して捨て、その分も数えて必ず流す。s.mu を持って呼ぶ。
+func (s *session) flushLost(force bool) bool {
+	for s.lost > 0 {
+		select {
+		case s.events <- domain.Event{Component: s.process.Component, Time: time.Now(), Lost: s.lost}:
+			s.lost = 0
+			return true
+		default:
+			if !force {
+				return false
+			}
+			select {
+			case <-s.events:
+				s.lost++
+			default:
+			}
+		}
+	}
+	return true
 }
 
 func (s *session) observe(p domain.Process, call Call, now time.Time) {
@@ -126,10 +152,14 @@ func (s *session) observe(p domain.Process, call Call, now time.Time) {
 			Values:    call.Values,
 			Extracted: extracted,
 		}
+		if !s.flushLost(false) {
+			s.lost++
+			continue
+		}
 		select {
 		case s.events <- e:
 		default:
-			panic("fake tracer: event buffer is full; read Events() in the test")
+			s.lost++
 		}
 	}
 }
