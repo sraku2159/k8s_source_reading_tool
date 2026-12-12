@@ -3,6 +3,7 @@ package agent_test
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -237,5 +238,49 @@ func TestAttachUsesTheBinaryTheAgentStarted(t *testing.T) {
 	}
 	if debugger.got.BinaryPath != p.BinaryPath {
 		t.Errorf("Debugger got BinaryPath %q, want %q", debugger.got.BinaryPath, p.BinaryPath)
+	}
+}
+
+// exitingRuntime は、exited にすると、コンポーネントが自分で終わったように状態を failed で返す。
+type exitingRuntime struct {
+	*runtimefake.Runtime
+	exited atomic.Bool
+}
+
+func (r *exitingRuntime) State(ctx context.Context, name domain.ComponentName) (domain.ComponentState, error) {
+	if r.exited.Load() {
+		return domain.StateFailed, nil
+	}
+	return r.Runtime.State(ctx, name)
+}
+
+func TestAttachRefusesAProcessThatExited(t *testing.T) {
+	runtime := &exitingRuntime{Runtime: runtimefake.New(runtimefake.Component{Name: agenttest.Component})}
+	// 偽の起動の実装は、起動し直したプロセスに次の PID を付ける。
+	next := domain.Process{Component: agenttest.Component, PID: agenttest.Process.PID + 1}
+	tracer := tracerfake.New(agenttest.Process, next)
+	debugger := debuggerfake.New(agenttest.Process, next)
+	a, p := agenttest.StartWith(t, runtime, tracer, debugger)
+	ctx := t.Context()
+
+	runtime.exited.Store(true)
+	if _, err := a.AttachTrace(ctx, p); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("AttachTrace to an exited process: %v, want ErrNotFound", err)
+	}
+	// 一度断ったら、動いているように見えても（PID が使い回されても）取り付けない。
+	runtime.exited.Store(false)
+	if _, err := a.AttachDebug(ctx, p); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("AttachDebug after the process exited: %v, want ErrNotFound", err)
+	}
+	// 起動し直したプロセスには取り付ける。
+	p2, err := a.Restart(ctx, agenttest.Component)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p2.PID != next.PID {
+		t.Fatalf("restarted PID %d, want %d", p2.PID, next.PID)
+	}
+	if _, err := a.AttachTrace(ctx, p2); err != nil {
+		t.Errorf("AttachTrace to the restarted process: %v", err)
 	}
 }

@@ -23,9 +23,16 @@ var Process = domain.Process{Component: Component, PID: 1001}
 // その PID は Process の PID と同じ。
 func Start(t *testing.T, tracer port.Tracer, debugger port.Debugger) (*agent.Agent, domain.Process) {
 	t.Helper()
+	return StartWith(t, fake.New(fake.Component{Name: Component}), tracer, debugger)
+}
+
+// StartWith は Start と同じことを、渡したビルドと起動の実装で行う。runtime は、偽の実装（fake.New に Component を
+// 渡したもの）をくるんだものにする。
+func StartWith(t *testing.T, runtime port.ComponentRuntime, tracer port.Tracer, debugger port.Debugger) (*agent.Agent, domain.Process) {
+	t.Helper()
 	a, err := agent.New(agent.Config{
 		Components: []domain.ComponentName{Component},
-		Runtime:    fake.New(fake.Component{Name: Component}),
+		Runtime:    runtime,
 		Tracer:     tracer,
 		Debugger:   debugger,
 	})
