@@ -8,9 +8,17 @@ import (
 	"k8s.io/apimachinery/pkg/util/uuid"
 )
 
-// headerAuditID は、kube-apiserver が監査のイベントとリクエストを結び付ける ID のヘッダー。kube-apiserver は
-// クライアントが付けた値をそのまま使い、なければ作って、どちらの場合も応答のヘッダーに返す
-// （k8s.io/apiserver/pkg/endpoints/filters の WithAuditInit）。
+// headerAuditID は、kube-apiserver が監査のイベントとリクエストを結び付ける ID のヘッダー
+// （kubernetes v1.36.0 の staging/src/k8s.io/apiserver/pkg/apis/audit/types.go:38）。
+//
+// kube-apiserver の WithAuditInit（v1.36.0 の staging/src/k8s.io/apiserver/pkg/endpoints/filters/audit_init.go）は、
+// すべてのリクエストの処理の初めに入る（同 pkg/server/config.go:1116 の DefaultBuildHandlerChain）。
+//   - audit_init.go:44-50: クライアントが付けた値をそのまま Audit-ID にし、なければ作る。
+//   - audit_init.go:59-61: 応答のヘッダーにまだ Audit-ID がなければ、その値を入れる。
+//
+// 応答のヘッダーの値は、手前の別のサーバー（集約の API サーバーの前の kube-apiserver）が先に入れた値のこともあるので、
+// あればそれを結果にする。応答のヘッダーがないとき（audit_init.go:53-55 の、ほかのサーバーへ中継する処理など）は、
+// 44-50 行のとおり付けた値がそのまま使われているので、付けた値を結果にする。
 const headerAuditID = "Audit-ID"
 
 // auditSlot は、1回の送信の Audit-ID。sent はリクエストに付けた値、got は応答で返った値。
