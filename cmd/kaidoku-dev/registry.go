@@ -158,4 +158,7 @@ var (
 	// tracers は、まだどのユースケースも使わない（トレースのユースケースの Issue で run に渡す）。
 	// 本物の実装（delve）は internal/adapter/delve にあり、Debugger と同じパッケージで dlv との接続を共有する。
 	tracers = newRegistry[port.Tracer]("tracer")
+	// debuggers は、まだどのユースケースも使わない（ブレークポイントのユースケースの Issue で run に渡す）。
+	// 本物の実装（delve）は tracers の delve と同じパッケージにある。
+	debuggers = newRegistry[port.Debugger]("debugger")
 )

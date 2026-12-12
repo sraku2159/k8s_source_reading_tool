@@ -1,5 +1,5 @@
 // Package delve は、Delve（https://github.com/go-delve/delve）で動いているプロセスを追う実装。
-// port.Tracer（止めずに観測する tracepoint）を実装する。Delve の Go のパッケージに依存するのはこのパッケージだけにする
+// port.Tracer（止めずに観測する tracepoint）と port.Debugger（止めて調べるブレークポイント）を実装する。Delve の Go のパッケージに依存するのはこのパッケージだけにする
 // （docs/decisions/0001 の「決めたこと」の8）。
 //
 // Delve とは JSON-RPC（service/rpc2）で話す（docs/decisions/0005 の「決めたこと」の3）。クライアントは go.mod の
@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/go-delve/delve/service/api"
-	"github.com/go-delve/delve/service/rpc2"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -60,9 +59,7 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 		done:    make(chan struct{}),
 		probes:  map[int]domain.Probe{},
 	}
-	if locs, _, err := srv.client.FindLocation(api.EvalScope{GoroutineID: -1}, "main.main", false, nil); err == nil && len(locs) > 0 {
-		s.root = sourceRoot(locs[0].File, srv.info)
-	}
+	s.root = srv.sourceRoot()
 	go s.run()
 	return s, nil
 }
@@ -113,7 +110,7 @@ func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) error {
 	}
 	o := &op{probes: slices.Clone(probes), done: make(chan struct{})}
 	s.ops <- o // mu で1つずつにしていて、残った op は下で取り下げるので、空いている
-	err := s.haltUntil(ctx, o.done, s.done)
+	err := s.srv.haltUntil(ctx, nil, o.done, s.done)
 	select {
 	case <-o.done:
 		return o.err
@@ -138,24 +135,6 @@ func (s *session) ended() error {
 	return fmt.Errorf("delve: tracing of process %d ended: %w", s.process.PID, err)
 }
 
-// haltUntil は、a か b が閉じるまで Halt を送り、run の Continue を戻させる。Halt は対象が止まるまで戻らない。
-// Halt が Continue の合間に届くと Delve は次の Continue の始めにそれを捨てるので、効くまで送り直す。
-// 効かずに止まった Continue は、run がそのまま Continue し直す。
-func (s *session) haltUntil(ctx context.Context, a, b <-chan struct{}) error {
-	for {
-		_, _ = s.srv.client.Halt()
-		select {
-		case <-a:
-			return nil
-		case <-b:
-			return nil
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(haltRetry):
-		}
-	}
-}
-
 // Events は port.TraceSession を満たす。
 func (s *session) Events() <-chan domain.Event { return s.events }
 
@@ -169,7 +148,7 @@ func (s *session) Detach(ctx context.Context) error {
 	}
 	s.detached = true
 	close(s.stop)
-	haltErr := s.haltUntil(ctx, s.done, nil)
+	haltErr := s.srv.haltUntil(ctx, nil, s.done, nil)
 	err := s.srv.close(ctx)
 	<-s.done // 接続を閉じたので、run の Continue も戻る
 	if s.targetExited {
@@ -199,8 +178,8 @@ func (s *session) run() {
 				drained = true
 			}
 		}
-		var out rpc2.CommandOut
-		if err := s.srv.client.CallAPI("Command", &api.DebuggerCommand{Name: api.Continue}, &out); err != nil {
+		state, err := s.srv.resume()
+		if err != nil {
 			select {
 			case <-s.stop: // Detach が接続を閉じた
 			default:
@@ -208,13 +187,13 @@ func (s *session) run() {
 			}
 			return
 		}
-		if out.State.Exited {
+		if state.Exited {
 			s.targetExited = true
-			s.runErr = fmt.Errorf("delve: process %d exited with status %d", s.process.PID, out.State.ExitStatus)
+			s.runErr = fmt.Errorf("delve: process %d exited with status %d", s.process.PID, state.ExitStatus)
 			return
 		}
 		now := time.Now()
-		for _, th := range out.State.Threads {
+		for _, th := range state.Threads {
 			if th.Breakpoint == nil || th.BreakpointInfo == nil {
 				continue
 			}
@@ -313,7 +292,7 @@ func (s *session) event(th *api.Thread, p domain.Probe, now time.Time) domain.Ev
 		Goroutine: domain.GoroutineID(th.GoroutineID),
 		Time:      now,
 		Stack:     convertFrames(s.root, info.Stacktrace),
-		Values:    []domain.FrameValues{{Args: convertValues(info.Arguments), Locals: convertValues(info.Locals)}},
+		Values:    []domain.FrameValues{{Args: convertValues(info.Arguments, nil), Locals: convertValues(info.Locals, nil)}},
 	}
 	if info.Goroutine != nil {
 		e.Goroutine = domain.GoroutineID(info.Goroutine.ID)
@@ -323,7 +302,7 @@ func (s *session) event(th *api.Thread, p domain.Probe, now time.Time) domain.Ev
 		if frames, err := s.srv.client.Stacktrace(int64(e.Goroutine), stackDepth, 0, 0, &cfg); err == nil && len(frames) > 0 {
 			e.Values = e.Values[:0]
 			for _, f := range frames[:min(len(frames), len(e.Stack))] {
-				e.Values = append(e.Values, domain.FrameValues{Args: convertValues(f.Arguments), Locals: convertValues(f.Locals)})
+				e.Values = append(e.Values, domain.FrameValues{Args: convertValues(f.Arguments, nil), Locals: convertValues(f.Locals, nil)})
 			}
 		}
 	}
