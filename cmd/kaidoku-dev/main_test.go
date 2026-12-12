@@ -15,6 +15,7 @@ import (
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/github"
 	sourcebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -234,5 +235,22 @@ func TestDebuggerRegistry(t *testing.T) {
 	}
 	if _, err := debuggers.Select(Env{}, map[string]string{"debugger": Fake}); err != nil {
 		t.Errorf("-use debugger=fake: %v", err)
+	}
+}
+
+// 周辺情報の取得元は、偽の実装と GitHub が登録され、指定がなければ GitHub を選ぶ（作るだけでは通信しない）。
+func TestLineInfoSourceRegistry(t *testing.T) {
+	if got := lineInfoSources.Names(); !slices.Equal(got, []string{Fake, github.Name}) {
+		t.Errorf("lineInfoSources = %v, want [fake github]", got)
+	}
+	s, err := lineInfoSources.Select(Env{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.(*github.Source); !ok {
+		t.Errorf("default line info source is %T, want *github.Source", s)
+	}
+	if _, err := lineInfoSources.Select(Env{}, map[string]string{"lineinfosource": Fake}); err != nil {
+		t.Errorf("-use lineinfosource=fake: %v", err)
 	}
 }
