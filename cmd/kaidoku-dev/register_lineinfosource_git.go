@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"path/filepath"
 
 	gitlineinfo "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/git"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/github"
@@ -14,14 +13,14 @@ import (
 // 権限は読み取りだけでよい。
 const GitHubTokenEnv = "KAIDOKU_GITHUB_TOKEN"
 
-// 周辺情報: 行を変更した PR の履歴を、取得の実装（sourcefetcher/git）が WorkDir/repositories に作るクローンの
+// 周辺情報: 行を変更した PR の履歴を、取得の実装（sourcefetcher/git）が gitCacheDir に作るクローンの
 // git log -L から読む。トークンがあれば、GitHub の GraphQL の API で PR の本文を引いて KEP を添える。
 //
 // GitHub の blame で最後の1件だけを引く github.Source は、PR の履歴を返せないので、取得元としては登録しない
 // （KEP を引く役として使う）。
 func init() {
 	lineInfoSources.Register(gitlineinfo.Name, func(env Env) (port.LineInfoSource, error) {
-		cfg := gitlineinfo.Config{CacheDir: filepath.Join(env.WorkDir, "repositories")}
+		cfg := gitlineinfo.Config{CacheDir: gitCacheDir(env)}
 		if token := os.Getenv(GitHubTokenEnv); token != "" {
 			details, err := github.New(github.Config{Token: token})
 			if err != nil {
