@@ -37,7 +37,7 @@ const (
 	recordHead = 8*3 + 4*2 + 8*2 + 8*nstack + 8*nslots + 8*(nslots/64)
 )
 
-// FlagReturnAddress は、観測した瞬間のスタックポインタの指す語を、呼び出し元への戻り番地として読む（関数の
+// FlagReturnAddress は、呼び出し元への戻り番地（x86 はスタックポインタの指す語、arm64 はリンクレジスタ）を読む（関数の
 // 入口と RET の番地で使う。フレームポインタをたどるスタックでは、そこで呼び出し元が抜けるため）。
 const FlagReturnAddress = 1
 

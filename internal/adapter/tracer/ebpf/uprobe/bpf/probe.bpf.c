@@ -46,6 +46,8 @@ static __attribute__((always_inline)) void copy_regs(struct pt_regs *c, __u64 *r
 }
 #define REG_IP(c) ((c)->ip)
 #define REG_SP(c) ((c)->sp)
+// 関数の入口と RET の直前では、呼び出し元への戻り番地はスタックの先頭にある。
+#define READ_RA(c, dst) bpf_probe_read_user((dst), 8, (void *)REG_SP(c))
 #elif defined(__TARGET_ARCH_arm64)
 struct pt_regs {
 	__u64 regs[31], sp, pc, pstate;
@@ -60,6 +62,8 @@ static __attribute__((always_inline)) void copy_regs(struct pt_regs *c, __u64 *r
 }
 #define REG_IP(c) ((c)->pc)
 #define REG_SP(c) ((c)->sp)
+// 関数の入口と RET の直前では、呼び出し元への戻り番地はリンクレジスタ（X30）にある。
+#define READ_RA(c, dst) (*(dst) = (c)->regs[30])
 #else
 #error "build with -D__TARGET_ARCH_x86 or -D__TARGET_ARCH_arm64"
 #endif
@@ -108,7 +112,7 @@ struct record {
 	__u64 ip;
 	__u32 probe;
 	__u32 pad;
-	__u64 retaddr;  // flags の 1 のとき、[sp]
+	__u64 retaddr;  // flags の 1 のとき、呼び出し元への戻り番地（x86 は [sp]、arm64 は X30）
 	__s64 nstack;   // bpf_get_stack が返したバイト数（負なら失敗）
 	__u64 stack[NSTACK];
 	__u64 slots[MAX_SLOTS];
@@ -240,7 +244,7 @@ SEC("uprobe") int probe(struct pt_regs *ctx)
 		r->probe = p->probe;
 		r->retaddr = 0;
 		if (p->flags & 1)
-			bpf_probe_read_user(&r->retaddr, 8, (void *)REG_SP(ctx));
+			READ_RA(ctx, &r->retaddr);
 		if (i == 0) // 同じ番地の観測は同じスタックを使う
 			r->nstack = bpf_get_stack(ctx, r->stack, sizeof(r->stack), BPF_F_USER_STACK);
 		r->ok[0] = r->ok[1] = r->ok[2] = r->ok[3] = 0;
