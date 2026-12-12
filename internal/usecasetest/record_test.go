@@ -1,0 +1,451 @@
+package usecasetest_test
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"slices"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
+	rulefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/fake"
+	probefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
+	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
+	storefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+)
+
+const (
+	fnWorkqueueAdd   = "k8s.io/client-go/util/workqueue.(*Typed[...]).Add"
+	fnSyncDeployment = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment"
+	fnLeaseRenew     = "k8s.io/client-go/tools/leaderelection.(*LeaderElector).renew"
+)
+
+var (
+	kcmProcess = domain.Process{Component: kcm, PID: 100, BinaryPath: "/bin/kube-controller-manager"}
+
+	// kcmProbes は、組み込みの関連付けのルール（workqueue-key）と同じ ID と取り出す値の名前を使う観測する箇所。
+	kcmProbes = []domain.Probe{
+		{
+			ID: builtin.ProbeKCMWorkqueueAdd, Component: kcm, Function: fnWorkqueueAdd, Detail: domain.DetailStep,
+			Extract: []domain.Extraction{{Name: builtin.FieldKey, Expr: "item"}}, StepKind: "workqueue-add",
+		},
+		{
+			ID: builtin.ProbeKCMDeploymentSync, Component: kcm, Function: fnSyncDeployment, Detail: domain.DetailStep,
+			Extract: []domain.Extraction{{Name: builtin.FieldKey, Expr: "key"}}, StepKind: "controller-sync",
+		},
+		// どのルールも使わない観測する箇所。ここのイベントは関連付けられなかった処理になる。
+		{ID: "kcm-lease-renew", Component: kcm, Function: fnLeaseRenew, Detail: domain.DetailStep, StepKind: "lease-renew"},
+	}
+
+	deploymentHeader = domain.TraceHeader{
+		Object: domain.SubmittedObject{
+			GVK:       domain.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Deployment"},
+			Namespace: "default", Name: "web", Operation: domain.OperationCreate,
+		},
+		Source:    domain.ResolvedSource{Commit: commit136},
+		StartedAt: time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC),
+	}
+)
+
+func builtinRules(t *testing.T) []port.CorrelationRule {
+	t.Helper()
+	rules, err := builtin.Rules()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rules
+}
+
+func newRecorder(t *testing.T, cfg usecase.RecorderConfig) *usecase.Recorder {
+	t.Helper()
+	r, err := usecase.NewRecorder(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func workqueueAdd(key string) tracerfake.Call {
+	return tracerfake.Call{Function: fnWorkqueueAdd, Goroutine: 11, Extracted: map[string]string{builtin.FieldKey: key}}
+}
+
+func syncDeployment(key string) tracerfake.Call {
+	return tracerfake.Call{
+		Function:  fnSyncDeployment,
+		Goroutine: 21,
+		Stack: []domain.Frame{
+			{Function: fnSyncDeployment, File: "pkg/controller/deployment/deployment_controller.go", Line: 580},
+			{Function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).processNextWorkItem", File: "pkg/controller/deployment/deployment_controller.go", Line: 476},
+		},
+		Values:    []domain.FrameValues{{Args: []domain.Value{{Name: "key", Type: "string", Text: `"` + key + `"`}}}},
+		Extracted: map[string]string{builtin.FieldKey: key},
+	}
+}
+
+func stepIDs(t *testing.T, tr domain.Trace, kind string) []domain.StepID {
+	t.Helper()
+	var out []domain.StepID
+	for _, s := range tr.Steps {
+		if s.Kind == kind {
+			out = append(out, s.ID)
+		}
+	}
+	return out
+}
+
+// 要件の「偽の追跡方式で、同じキーへの workqueue の追加を2回、取り出しを1回起こす」と
+// 「追跡の方式を偽の実装に差し替えて、テストを動かす」。
+func TestRecordWorkqueueMerge(t *testing.T) {
+	ctx := context.Background()
+	tracer := tracerfake.New(kcmProcess)
+	store := storefake.New()
+	rec := newRecorder(t, usecase.RecorderConfig{
+		Tracer: tracer, Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Store: store,
+	})
+	recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess, Source: deploymentHeader.Source}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 同じキーの追加を2回、取り出し（sync）を1回。そのあとにもう1回、追加と sync。
+	tracer.Run(kcmProcess, workqueueAdd("default/web"))
+	tracer.Run(kcmProcess, workqueueAdd("default/web"))
+	tracer.Run(kcmProcess, syncDeployment("default/web"))
+	tracer.Run(kcmProcess, tracerfake.Call{Function: fnLeaseRenew, Goroutine: 5})
+	tracer.Run(kcmProcess, workqueueAdd("default/web"))
+	tracer.Run(kcmProcess, syncDeployment("default/web"))
+
+	tr, err := recording.Stop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tr.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if tr.ID != recording.ID() || tr.Result == nil {
+		t.Fatalf("trace %s is not finished (want %s)", tr.ID, recording.ID())
+	}
+	adds, syncs, leases := stepIDs(t, tr, "workqueue-add"), stepIDs(t, tr, "controller-sync"), stepIDs(t, tr, "lease-renew")
+	if len(adds) != 3 || len(syncs) != 2 || len(leases) != 1 || len(tr.Steps) != 6 {
+		t.Fatalf("steps = %+v", tr.Steps)
+	}
+
+	key := domain.CorrelationKey{Kind: domain.KeyWorkqueueKey, Value: "kube-controller-manager/default/web"}
+	// 追加は、直後の sync にだけ結ぶ（3回目の追加より前の追加は、2回目の sync に結ばない）。
+	wantLinks := []domain.Link{
+		{From: adds[0], To: syncs[0], Rule: "workqueue-key", Basis: []domain.CorrelationKey{key}},
+		{From: adds[1], To: syncs[0], Rule: "workqueue-key", Basis: []domain.CorrelationKey{key}},
+		{From: adds[2], To: syncs[1], Rule: "workqueue-key", Basis: []domain.CorrelationKey{key}},
+	}
+	if !reflect.DeepEqual(tr.Result.Links, wantLinks) {
+		t.Errorf("links = %+v, want %+v", tr.Result.Links, wantLinks)
+	}
+	// 2つの追加が1回の処理にまとまったことが、トレースに残る。
+	wantMerges := []domain.MergeGroup{{Steps: []domain.StepID{adds[0], adds[1]}, Key: key}}
+	if !reflect.DeepEqual(tr.Result.Merges, wantMerges) {
+		t.Errorf("merges = %+v, want %+v", tr.Result.Merges, wantMerges)
+	}
+	if !reflect.DeepEqual(tr.Result.Uncorrelated, leases) {
+		t.Errorf("uncorrelated = %v, want %v", tr.Result.Uncorrelated, leases)
+	}
+
+	// ステップには、スタック、関連付けのキー、値が入る。
+	var sync0 domain.Step
+	for _, s := range tr.Steps {
+		if s.ID == syncs[0] {
+			sync0 = s
+		}
+	}
+	if sync0.Probe != builtin.ProbeKCMDeploymentSync || sync0.Goroutine != 21 || len(sync0.Stack) != 2 ||
+		!reflect.DeepEqual(sync0.Keys, []domain.CorrelationKey{key}) {
+		t.Errorf("sync step = %+v", sync0)
+	}
+	values, err := store.LoadValues(ctx, tr.ID, syncs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(values.Frames) != 1 || values.Frames[0].Args[0].Text != `"default/web"` {
+		t.Errorf("sync values = %+v", values)
+	}
+
+	// 保存したトレースは、開き直しても同じ内容で読める。
+	again, err := store.Reopen().Get(ctx, tr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(again, tr) {
+		t.Errorf("reopened trace differs:\n got %+v\nwant %+v", again, tr)
+	}
+	// 2回目の Stop は同じ結果を返す。
+	if tr2, err := recording.Stop(ctx); err != nil || !reflect.DeepEqual(tr2, tr) {
+		t.Errorf("second Stop = (%+v, %v)", tr2, err)
+	}
+}
+
+// 記録の途中でも、届いたステップを保存先から読める（リアルタイムの表示の元）。
+func TestRecordAppendsStepsWhileRecording(t *testing.T) {
+	ctx := context.Background()
+	tracer := tracerfake.New(kcmProcess)
+	store := storefake.New()
+	rec := newRecorder(t, usecase.RecorderConfig{
+		Tracer: tracer, Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Store: store,
+	})
+	recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracer.Run(kcmProcess, workqueueAdd("default/web"))
+	tracer.Run(kcmProcess, syncDeployment("default/web"))
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		tr, err := store.Get(ctx, recording.ID())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tr.Result != nil {
+			t.Fatal("trace is finished before Stop")
+		}
+		if len(tr.Steps) == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("got %d steps while recording, want 2", len(tr.Steps))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := recording.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// gatedStore は、gate が閉じるまで AppendStep を待たせる保存先。記録の読み手を遅らせて、追跡の方式にイベントを
+// 捨てさせるのに使う。
+type gatedStore struct {
+	*storefake.Store
+	gate <-chan struct{}
+}
+
+func (s gatedStore) AppendStep(ctx context.Context, id domain.TraceID, step domain.Step, values domain.StepValues) error {
+	<-s.gate
+	return s.Store.AppendStep(ctx, id, step, values)
+}
+
+// lostWatcher は、ルールに捨てたイベントの知らせが渡されたかを数える。
+type lostWatcher struct {
+	port.CorrelationRule
+	lost *atomic.Int64
+}
+
+func (w lostWatcher) Keys(e domain.Event) []domain.CorrelationKey {
+	if e.Lost > 0 {
+		w.lost.Add(1)
+	}
+	return w.CorrelationRule.Keys(e)
+}
+
+func (w lostWatcher) Link(from, to domain.Event) ([]domain.CorrelationKey, bool) {
+	if from.Lost > 0 || to.Lost > 0 {
+		w.lost.Add(1)
+	}
+	return w.CorrelationRule.Link(from, to)
+}
+
+func (w lostWatcher) Merges(events []domain.Event) []domain.EventGroup {
+	for _, e := range events {
+		if e.Lost > 0 {
+			w.lost.Add(1)
+		}
+	}
+	return w.CorrelationRule.Merges(events)
+}
+
+// 追跡の方式が捨てたイベントは、ルールに渡さず、その位置に「関連付けられなかった処理」として残る
+// （#80 の決め、REVIEW.md の「取りこぼしたイベントを関連付けられなかった処理に出さずに捨てる」）。
+func TestRecordKeepsLostEventsAsUncorrelated(t *testing.T) {
+	ctx := context.Background()
+	tracer := tracerfake.New(kcmProcess)
+	gate := make(chan struct{})
+	store := gatedStore{Store: storefake.New(), gate: gate}
+	var lost atomic.Int64
+	var rules []port.CorrelationRule
+	for _, r := range builtinRules(t) {
+		rules = append(rules, lostWatcher{CorrelationRule: r, lost: &lost})
+	}
+	rec := newRecorder(t, usecase.RecorderConfig{Tracer: tracer, Probes: probefake.New(kcmProbes...), Rules: rules, Store: store})
+	recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 保存を止めているあいだに、追跡の方式が溜められる数より多く起こす。キーは1件ずつ変える
+	// （同じキーのイベントの組はすべて Link で判定するので、同じキーを数千件にするとテストが遅くなる）。
+	const n = 4096 + 200
+	for i := range n {
+		tracer.Run(kcmProcess, workqueueAdd("default/web-"+strconv.Itoa(i)))
+	}
+	close(gate)
+	tr, err := recording.Stop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tr.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	var observed, dropped int
+	var lostSteps []domain.StepID
+	for _, s := range tr.Steps {
+		if s.Lost > 0 {
+			dropped += s.Lost
+			lostSteps = append(lostSteps, s.ID)
+			if s.Component != kcm || s.Kind != "" || len(s.Keys) != 0 {
+				t.Errorf("lost step = %+v", s)
+			}
+			continue
+		}
+		observed++
+	}
+	if len(lostSteps) == 0 {
+		t.Fatal("no lost step was recorded")
+	}
+	if observed+dropped != n {
+		t.Errorf("observed %d + dropped %d != %d", observed, dropped, n)
+	}
+	for _, id := range lostSteps {
+		if !slices.Contains(tr.Result.Uncorrelated, id) {
+			t.Errorf("lost step %s is not uncorrelated", id)
+		}
+	}
+	if got := lost.Load(); got != 0 {
+		t.Errorf("rules received lost events %d times", got)
+	}
+}
+
+// 前後を表すルールでも、コンポーネントをまたぐ関連付けは絞らない（1つの書き込みが複数の受信を起こす）。
+// 前後を表さないルールの関連付けは、同じコンポーネントの中でもすべて残す。
+func TestRecordNarrowsOnlyOrderedLinksInOneComponent(t *testing.T) {
+	ctx := context.Background()
+	apiserver := domain.Process{Component: "kube-apiserver", PID: 200}
+	etcdProc := domain.Process{Component: etcd, PID: 300}
+	probes := []domain.Probe{
+		{ID: "put", Component: etcd, Function: "put", Detail: domain.DetailStep, StepKind: "etcd-put", Extract: []domain.Extraction{{Name: "k", Expr: "k"}}},
+		{ID: "notify", Component: etcd, Function: "notify", Detail: domain.DetailStep, StepKind: "etcd-notify", Extract: []domain.Extraction{{Name: "k", Expr: "k"}}},
+		{ID: "recv", Component: apiserver.Component, Function: "recv", Detail: domain.DetailStep, StepKind: "apiserver-recv", Extract: []domain.Extraction{{Name: "k", Expr: "k"}}},
+	}
+	call := func(fn string) tracerfake.Call {
+		return tracerfake.Call{Function: fn, Goroutine: 1, Extracted: map[string]string{"k": "/registry/a@5"}}
+	}
+	for _, ordered := range []bool{true, false} {
+		t.Run(map[bool]string{true: "Ordered", false: "Unordered"}[ordered], func(t *testing.T) {
+			tracer := tracerfake.New(apiserver, etcdProc)
+			rule := rulefake.Rule{RuleName: "key", Kind: "etcd-key-revision", Field: "k", InOrder: ordered}
+			rec := newRecorder(t, usecase.RecorderConfig{Tracer: tracer, Probes: probefake.New(probes...), Rules: []port.CorrelationRule{rule}, Store: storefake.New()})
+			recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: apiserver}, {Process: etcdProc}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tracer.Run(etcdProc, call("put"))
+			tracer.Run(etcdProc, call("notify"))
+			tracer.Run(etcdProc, call("notify"))
+			tracer.Run(apiserver, call("recv"))
+			tracer.Run(apiserver, call("recv"))
+			tr, err := recording.Stop(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := tr.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			kinds := map[domain.StepID]string{}
+			for _, s := range tr.Steps {
+				kinds[s.ID] = s.Kind
+			}
+			count := map[string]int{}
+			for _, l := range tr.Result.Links {
+				count[kinds[l.From]+">"+kinds[l.To]]++
+			}
+			// put から notify へは、前後を表すルールなら直後の1件、そうでなければ2件。
+			// コンポーネントをまたぐ notify から recv へは、どちらでも 2×2 件。
+			wantPutNotify := map[bool]int{true: 1, false: 2}[ordered]
+			if count["etcd-put>etcd-notify"] != wantPutNotify || count["etcd-notify>apiserver-recv"] != 4 || count["etcd-put>apiserver-recv"] != 2 {
+				t.Errorf("links by kinds = %v", count)
+			}
+		})
+	}
+}
+
+func TestRecorderErrors(t *testing.T) {
+	ctx := context.Background()
+	if _, err := usecase.NewRecorder(usecase.RecorderConfig{}); err == nil {
+		t.Error("NewRecorder without inputs succeeded")
+	}
+	if _, err := usecase.NewRecorder(usecase.RecorderConfig{
+		Tracer: tracerfake.New(), Probes: probefake.New(), Store: storefake.New(), Rules: []port.CorrelationRule{nil},
+	}); err == nil {
+		t.Error("NewRecorder with a nil rule succeeded")
+	}
+
+	store := storefake.New()
+	rec := newRecorder(t, usecase.RecorderConfig{
+		Tracer: tracerfake.New(kcmProcess), Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Store: store,
+	})
+	// 観測する箇所の定義がどのプロセスにもない。
+	if _, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: domain.Process{Component: etcd, PID: 1}}}); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("Start without probes = %v, want ErrInvalidArgument", err)
+	}
+	// 取り付けられないプロセスがあれば、トレースを作らない。
+	missing := domain.Process{Component: kcm, PID: 999}
+	if _, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess}, {Process: missing}}); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Start with a missing process = %v, want ErrNotFound", err)
+	}
+	if list, err := store.List(ctx, domain.TraceFilter{}); err != nil || len(list) != 0 {
+		t.Errorf("traces after failed Start = (%v, %v), want none", list, err)
+	}
+}
+
+// failingStore は、AppendStep に失敗する保存先。
+type failingStore struct {
+	*storefake.Store
+	mu    sync.Mutex
+	calls int
+}
+
+func (s *failingStore) AppendStep(context.Context, domain.TraceID, domain.Step, domain.StepValues) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls++
+	return errors.New("disk full")
+}
+
+// ステップを保存できなかったら、取りこぼしを隠さないよう、トレースを完了せずにエラーを返す。
+func TestRecordDoesNotFinishWhenAppendFails(t *testing.T) {
+	ctx := context.Background()
+	tracer := tracerfake.New(kcmProcess)
+	store := &failingStore{Store: storefake.New()}
+	rec := newRecorder(t, usecase.RecorderConfig{Tracer: tracer, Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Store: store})
+	recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracer.Run(kcmProcess, workqueueAdd("default/web"))
+	tracer.Run(kcmProcess, workqueueAdd("default/web"))
+	if _, err := recording.Stop(ctx); err == nil {
+		t.Fatal("Stop succeeded although steps were not stored")
+	}
+	tr, err := store.Get(ctx, recording.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr.Result != nil {
+		t.Error("trace was finished although steps were not stored")
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if store.calls != 1 {
+		t.Errorf("AppendStep was called %d times after the first failure, want 1 in total", store.calls)
+	}
+}

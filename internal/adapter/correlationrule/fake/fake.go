@@ -8,11 +8,13 @@ import (
 
 // Rule は、Event.Extracted[Field] の値が同じイベントどうしを、Kind のキーで関連付ける。
 // MergeProbe のイベントのうち同じ値を持つものは、1回の処理にまとまったとみなす。
+// InOrder が true なら、to の時刻が from の時刻より前の組は結ばない（port.CorrelationRule.Ordered）。
 type Rule struct {
 	RuleName   string
 	Kind       domain.CorrelationKeyKind
 	Field      string
 	MergeProbe domain.ProbeID
+	InOrder    bool
 }
 
 var _ port.CorrelationRule = Rule{}
@@ -29,8 +31,14 @@ func (r Rule) Keys(e domain.Event) []domain.CorrelationKey {
 	return []domain.CorrelationKey{{Kind: r.Kind, Value: v}}
 }
 
+// Ordered は port.CorrelationRule を満たす。
+func (r Rule) Ordered() bool { return r.InOrder }
+
 // Link は port.CorrelationRule を満たす。
 func (r Rule) Link(from, to domain.Event) ([]domain.CorrelationKey, bool) {
+	if r.InOrder && to.Time.Before(from.Time) {
+		return nil, false
+	}
 	a, b := r.Keys(from), r.Keys(to)
 	if len(a) == 0 || len(b) == 0 || a[0] != b[0] {
 		return nil, false

@@ -25,4 +25,10 @@ type CorrelationRule interface {
 	Link(from, to domain.Event) (basis []domain.CorrelationKey, ok bool)
 	// Merges は、1回の処理にまとまったイベントの組を返す。各組は2つ以上のイベントを含み、組どうしは重ならない。
 	Merges(events []domain.Event) []domain.EventGroup
+	// Ordered は、このルールの関連付けが同じプロセスの中の処理の前後を表すかを返す。true のルールは、to の時刻が
+	// from の時刻より前の組を結ばない。トレースを記録するユースケースは、true のルールの関連付けのうち from と to が
+	// 同じコンポーネントのものを、from と to の観測する箇所の組ごとに、from より後で最も近い to の1件だけに絞る
+	// （workqueue の追加は直後の sync の1回に結び、後の sync には結ばない）。false のルールの関連付けは、
+	// すべて残す（etcd の watch の通知のように、1つの書き込みが複数の受信を起こす）。
+	Ordered() bool
 }

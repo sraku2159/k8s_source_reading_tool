@@ -108,7 +108,7 @@ func record(t *testing.T, s *Store) domain.TraceID {
 }
 
 // TestGoldenFormat は、保存の形式が変わっていないことを確かめる。domain の型を変えてこのテストが落ちたら、
-// formatVersion を上げてから -update で書き直す。testdata/golden の版1のトレースを読めることも確かめる。
+// formatVersion を上げてから -update で書き直す。testdata/golden の今の版のトレースを読めることも確かめる。
 func TestGoldenFormat(t *testing.T) {
 	const goldenID = "20261206T100000.000Z-000000000000"
 	golden := filepath.Join("testdata", "golden", goldenID)
@@ -338,7 +338,11 @@ func TestRejectsUnknownFormatVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data = []byte(strings.Replace(string(data), `"version": 1`, `"version": 2`, 1))
+	cur := fmt.Sprintf(`"version": %d`, formatVersion)
+	if !strings.Contains(string(data), cur) {
+		t.Fatalf("meta.json has no %s", cur)
+	}
+	data = []byte(strings.Replace(string(data), cur, fmt.Sprintf(`"version": %d`, formatVersion+1), 1))
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}

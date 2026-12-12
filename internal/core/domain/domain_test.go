@@ -92,6 +92,41 @@ func TestTraceValidate(t *testing.T) {
 	}
 }
 
+func TestTraceValidateLost(t *testing.T) {
+	steps := []domain.Step{{ID: "a"}, {ID: "b"}, {ID: "lost", Lost: 3}}
+	key := domain.CorrelationKey{Kind: domain.KeyAuditID, Value: "x"}
+	basis := []domain.CorrelationKey{key}
+	cases := []struct {
+		name   string
+		result *domain.TraceResult
+		ok     bool
+	}{
+		{"lost step is uncorrelated", &domain.TraceResult{
+			Links:        []domain.Link{{From: "a", To: "b", Basis: basis}},
+			Uncorrelated: []domain.StepID{"lost"},
+		}, true},
+		{"lost step is not uncorrelated", &domain.TraceResult{
+			Links: []domain.Link{{From: "a", To: "b", Basis: basis}},
+		}, false},
+		{"link to lost step", &domain.TraceResult{
+			Links:        []domain.Link{{From: "a", To: "lost", Basis: basis}},
+			Uncorrelated: []domain.StepID{"lost"},
+		}, false},
+		{"merge of lost step", &domain.TraceResult{
+			Merges:       []domain.MergeGroup{{Steps: []domain.StepID{"a", "lost"}, Key: key}},
+			Uncorrelated: []domain.StepID{"lost"},
+		}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := domain.Trace{Steps: steps, Result: c.result}.Validate()
+			if (err == nil) != c.ok {
+				t.Errorf("Validate = %v, want ok=%v", err, c.ok)
+			}
+		})
+	}
+}
+
 func TestTraceFilterAndSummary(t *testing.T) {
 	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 	tr := domain.Trace{

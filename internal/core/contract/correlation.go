@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -123,6 +124,21 @@ func RunCorrelationRule(t *testing.T, newFixture func(t *testing.T) CorrelationR
 			again, _ := f.Rule.Link(p.From, p.To)
 			if !reflect.DeepEqual(basis, again) {
 				t.Errorf("pair %d: Link is not deterministic", i)
+			}
+		}
+	})
+
+	t.Run("Ordered", func(t *testing.T) {
+		f := newFixture(t)
+		if !f.Rule.Ordered() {
+			t.Skip("rule is not ordered")
+		}
+		// 前後を表すルールは、to の時刻を from より前にした組を結ばない。
+		for i, p := range f.Linked {
+			to := p.To
+			to.Time = p.From.Time.Add(-time.Second)
+			if basis, ok := f.Rule.Link(p.From, to); ok || len(basis) != 0 {
+				t.Errorf("pair %d: linked although to is before from", i)
 			}
 		}
 	})
