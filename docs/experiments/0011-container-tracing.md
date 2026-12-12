@@ -118,7 +118,7 @@ cilium/ebpf v0.22.0 の `link.Uprobe` は PMU で付け、EACCES では tracefs 
 
 ## Mac で確かめる手順
 
-Mac が要るので、本人に頼む。所要時間は権限の比較だけなら10分ほど。手順は [README の Mac の節](../../experiments/container-tracing/README.md#mac-で確かめる手順orbstackapple-silicon)。結果の `results/permissions-mac/` と、最初の確認のコマンドの出力（カーネルの版、BTF、Yama、tracefs）を PR かこの記録に足す。
+Mac が要るので、本人に頼む。#122 と 0012 の Mac の項目とまとめた手順は [mac-check](../../experiments/mac-check/README.md)。所要時間は権限の比較だけなら10分ほど。手順は [README の Mac の節](../../experiments/container-tracing/README.md#mac-で確かめる手順orbstackapple-silicon)。結果の `results/permissions-mac/` と、最初の確認のコマンドの出力（カーネルの版、BTF、Yama、tracefs）を PR かこの記録に足す。
 
 ## 提案
 

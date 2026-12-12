@@ -11,8 +11,8 @@ eBPF の uprobe、Delve、コアダンプに要る権限と、箱をまたいだ
 | ファイル | 役割 |
 | --- | --- |
 | `cmd/boxagent/` | 箱の PID 1。コンポーネントを子として起動し、HTTP（`:7070`、`X-Token` の照合）で `GET /info`、`POST /run`（道具を自分の子として動かす。`{pid}` をコンポーネントの PID に置き換える）、`POST /stop`（SIGSTOP、止まったのを `/proc` で確かめる）、`POST /dump`（`gcore` か `dlv attach` の `dump`）、`POST /cont` を受ける |
-| `cmd/probecheck/` | uprobe を付けられるかを段階ごとに確かめる。BPF のプログラムは cilium/ebpf の asm で組むので clang は要らない。`-tracefs` で、perf の uprobe の PMU の代わりに tracefs の `uprobe_events` で付ける |
-| `cmd/spin/` | 権限を比べるときの対象。`main.tick` を 10 ミリ秒ごとに呼ぶ（`-N -l` でビルドする） |
+| `cmd/probecheck/` | uprobe を付けられるかを段階ごとに確かめる。BPF のプログラムは cilium/ebpf の asm で組むので clang は要らない。`-tracefs` で、perf の uprobe の PMU の代わりに tracefs の `uprobe_events` で付ける。`-regs` で、最初の引数とその指す先、フレームポインタでたどった戻り先も記録する（amd64 と arm64、[mac-check](../mac-check/README.md) で使う） |
+| `cmd/spin/` | 権限を比べるときの対象。`main.tick` を 10 ミリ秒ごとに呼ぶ（`-N -l` でビルドする）。`spin bench <秒数>` は休まず呼び、1秒ごとに1回あたりの時間を出す |
 | `Dockerfile` | 箱のイメージ（ubuntu:24.04、gdb、python3） |
 | `agentcli.py` | boxagent の HTTP を呼ぶ小さな部品 |
 | `matrix.py` | 権限の組み合わせごとに箱を作り、eBPF、Delve の取り付けとブレークポイント、gcore と `dlv core`、Delve の `dump` と `dlv core` を試す |
