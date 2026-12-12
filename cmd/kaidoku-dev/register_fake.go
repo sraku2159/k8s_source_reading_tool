@@ -10,6 +10,7 @@ import (
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
 	dependencyfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/dependencyreader/fake"
 	lineinfofake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/fake"
+	probecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	sourcefetcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/fake"
 	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
@@ -51,5 +52,6 @@ func init() {
 			RuleName: "workqueue-key", Kind: domain.KeyWorkqueueKey, Field: "key", MergeProbe: "workqueue-add",
 		}}, nil
 	})
+	probeCatalogs.Register(Fake, func(Env) (port.ProbeCatalog, error) { return probecatalogfake.New(), nil })
 	lineInfoSources.Register(Fake, func(Env) (port.LineInfoSource, error) { return lineinfofake.New(), nil })
 }

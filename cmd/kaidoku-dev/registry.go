@@ -164,6 +164,8 @@ var (
 	// correlationRules は、関連付けのルールの組。ルールは1つずつが port.CorrelationRule で、トレースはすべてのルールで
 	// 関連付けるので、組を1つの実装として選ぶ。まだどのユースケースも使わない（トレースを記録するユースケースで run に渡す）。
 	correlationRules = newRegistry[[]port.CorrelationRule]("correlationrule")
+	// probeCatalogs は、まだどのユースケースも使わない（トレースを記録するユースケースの Issue で run に渡す）。
+	probeCatalogs = newRegistry[port.ProbeCatalog]("probecatalog")
 	// lineInfoSources は、まだどのユースケースも使わない（ソースコードの行の周辺情報を返すユースケースの Issue で
 	// run に渡す）。
 	lineInfoSources = newRegistry[port.LineInfoSource]("lineinfosource")
