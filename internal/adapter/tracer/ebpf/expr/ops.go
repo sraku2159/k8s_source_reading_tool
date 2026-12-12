@@ -22,8 +22,8 @@ const (
 	MaxOps = 256
 	// MaxSlots は、読んだ値を置く場所の数の上限。
 	MaxSlots = 255
-	// MaxStrings は、1つの観測する位置で写す文字列の数の上限。
-	MaxStrings = 16
+	// MaxStrings は、1つの観測する位置で写す文字列の数の上限。フレームの値（0009）でも使う（変数ごとに1〜3つ）。
+	MaxStrings = 48
 )
 
 // OpCode は読む手順の命令の種類。
@@ -42,7 +42,7 @@ const (
 	// Dst を読めない値にする。スライスと配列の要素の番地を、範囲を確かめてから計算する。
 	OpIndex
 	// OpBytes は、Slot[B] が MaxBytes 以下なら、番地 Slot[A] から Slot[B] バイトを文字列 Dst に写す。超えたら
-	// 文字列 Dst を読めない値にする。
+	// 文字列 Dst を読めない値にする。Size が 1 なら、超えたときは MaxBytes バイトだけ写す（フレームの値を記録するとき）。
 	OpBytes
 )
 
@@ -69,6 +69,9 @@ func (o Op) String() string {
 	case OpIndex:
 		return fmt.Sprintf("s%d = s%d + s%d*%d if s%d < s%d", o.Dst, o.A, o.B, o.Imm, o.B, o.C)
 	case OpBytes:
+		if o.Size == 1 {
+			return fmt.Sprintf("str%d = bytes(s%d, min(s%d, %d))", o.Dst, o.A, o.B, MaxBytes)
+		}
 		return fmt.Sprintf("str%d = bytes(s%d, s%d)", o.Dst, o.A, o.B)
 	}
 	return fmt.Sprintf("op%d", o.Code)
@@ -125,10 +128,17 @@ func Run(p *Program, regs []uint64, mem Memory) Frame {
 				s[o.Dst] = Slot{s[o.A].V + s[o.B].V*uint64(o.Imm), true}
 			}
 		case OpBytes:
-			if !ok(o.A, o.B) || s[o.B].V > MaxBytes {
+			if !ok(o.A, o.B) {
 				break
 			}
-			buf := make([]byte, s[o.B].V)
+			n := s[o.B].V
+			if n > MaxBytes {
+				if o.Size != 1 {
+					break
+				}
+				n = MaxBytes
+			}
+			buf := make([]byte, n)
 			if n, _ := mem.ReadAt(buf, int64(s[o.A].V)); n == len(buf) {
 				f.Strings[o.Dst] = buf
 			}

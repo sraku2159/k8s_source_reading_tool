@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/go-delve/delve/pkg/dwarf/frame"
 	"github.com/go-delve/delve/pkg/dwarf/godwarf"
@@ -56,11 +57,13 @@ type Binary struct {
 	debugAddr *godwarf.DebugAddrSection
 	pcln      *gosym.Table
 	typesBase uint64
+	typeMu    sync.Mutex // dw.Type を並行に呼ばないための錠（typeOf）
 
 	funcs   map[string][]*Func       // DWARF の名前から、本体（埋め込まれていない関数）
 	inlined map[string][]InlinedSite // 埋め込まれた関数の名前から、呼び出し側に埋め込まれた箇所
 	types   map[string]dwarf.Offset
-	files   map[string]bool // 行の表に出てくるファイルの絶対パス
+	rtypes  map[uint64]dwarf.Offset // 型の記述子の runtime.types からの位置から、その型の項目
+	files   map[string]bool         // 行の表に出てくるファイルの絶対パス
 }
 
 // Func は、本体を持つ関数（埋め込まれていない関数）。
@@ -108,7 +111,7 @@ func Open(path string) (*Binary, error) {
 	if err != nil {
 		return nil, fmt.Errorf("binfo: open %s: %w", path, err)
 	}
-	b := &Binary{f: f, funcs: map[string][]*Func{}, inlined: map[string][]InlinedSite{}, types: map[string]dwarf.Offset{}, files: map[string]bool{}}
+	b := &Binary{f: f, funcs: map[string][]*Func{}, inlined: map[string][]InlinedSite{}, types: map[string]dwarf.Offset{}, rtypes: map[uint64]dwarf.Offset{}, files: map[string]bool{}}
 	if err := b.load(path); err != nil {
 		f.Close()
 		return nil, fmt.Errorf("binfo: %s: %w", path, err)
@@ -315,6 +318,13 @@ func (b *Binary) index() error {
 			if name, ok := e.Val(dwarf.AttrName).(string); ok && depth == 1 {
 				if _, dup := b.types[name]; !dup || e.Tag != dwarf.TagTypedef {
 					b.types[name] = e.Offset
+				}
+			}
+		}
+		if depth == 1 {
+			if off, ok := runtimeTypeOffset(e); ok {
+				if _, dup := b.rtypes[off]; !dup {
+					b.rtypes[off] = e.Offset
 				}
 			}
 		}

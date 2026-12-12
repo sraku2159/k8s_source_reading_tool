@@ -16,7 +16,7 @@ func (b *Binary) Type(name string) (dwarf.Type, error) {
 	if !ok {
 		return nil, fmt.Errorf("type %s: %w", name, ErrNotFound)
 	}
-	return b.dw.Type(off)
+	return b.typeOf(off)
 }
 
 // RuntimeType は、型の名前を、その型の記述子（runtime._type）の番地に直す。interface の値の中身の型が合うかを
@@ -45,20 +45,47 @@ func (b *Binary) RuntimeType(name string) (uint64, dwarf.Type, error) {
 	if err != nil || e == nil {
 		return 0, nil, fmt.Errorf("type %s: %w", name, ErrNotFound)
 	}
-	var off uint64
-	switch v := e.Val(attrGoRuntimeType).(type) {
-	case uint64:
-		off = v
-	case int64:
-		off = uint64(v)
-	default:
+	off, ok := runtimeTypeOffset(e)
+	if !ok {
 		return 0, nil, fmt.Errorf("type %s has no runtime type: %w", name, ErrNotFound)
 	}
-	t, err := b.dw.Type(e.Offset)
+	t, err := b.typeOf(e.Offset)
 	if err != nil {
 		return 0, nil, err
 	}
 	return b.typesBase + off, t, nil
+}
+
+// typeOf は DWARF の項目の型を読む。debug/dwarf の Data.Type は型を覚えておく表を錠なしで書き換えるので、
+// 並行に呼んでよいよう錠をかける（イベントを読むときに TypeAt が、SetProbes と並んで呼ばれる）。
+func (b *Binary) typeOf(off dwarf.Offset) (dwarf.Type, error) {
+	b.typeMu.Lock()
+	defer b.typeMu.Unlock()
+	return b.dw.Type(off)
+}
+
+func runtimeTypeOffset(e *dwarf.Entry) (uint64, bool) {
+	switch v := e.Val(attrGoRuntimeType).(type) {
+	case uint64:
+		return v, true
+	case int64:
+		return uint64(v), true
+	}
+	return 0, false
+}
+
+// TypeAt は、型の記述子（runtime._type）の番地 addr の型を返す（RuntimeType の逆）。interface の値の中身の型を
+// 名前にするのに使う。
+func (b *Binary) TypeAt(addr uint64) (dwarf.Type, bool) {
+	if b.typesBase == 0 || addr < b.typesBase {
+		return nil, false
+	}
+	off, ok := b.rtypes[addr-b.typesBase]
+	if !ok {
+		return nil, false
+	}
+	t, err := b.typeOf(off)
+	return t, err == nil
 }
 
 // ShortTypeName は、型の名前のパッケージのパスを最後の名前だけにする

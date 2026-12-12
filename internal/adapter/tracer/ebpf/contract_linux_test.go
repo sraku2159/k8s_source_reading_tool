@@ -247,6 +247,36 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 		}
 	}
 
+	// 観測した関数のフレームの値（0009 の案A）。変数そのものと、ポインタの先を読む。
+	if r, ok := value(entry, "r"); !ok || !strings.HasPrefix(r.Text, "*main.request {Name: (string len 5, not read), Replicas: 3, ") {
+		t.Errorf("entry value r = %+v (found %v), want the request with Replicas 3", r, ok)
+	}
+	if total, ok := value(exit, "total"); !b.Optimized && (!ok || total.Text != "13") {
+		t.Errorf("return value total = %+v (found %v), want 13", total, ok)
+	}
+	// interface の中身の型と値（中身の欄がポインタそのものの型と、値を指す型）。
+	desc := domain.Probe{ID: "describe", Component: "target", Function: "main.describe", Detail: domain.DetailFull}
+	if err := s.SetProbes(ctx, []domain.Probe{desc}); err != nil {
+		t.Fatal(err)
+	}
+	tg.send(t, "desc")
+	select {
+	case e := <-s.Events():
+		body, _ := value(e, "body")
+		st, _ := value(e, "st")
+		if body.ConcreteType != "*main.owner" || body.Text != `interface {}(*main.owner) *main.owner {Name: (string len 4, not read), ID: ""}` {
+			t.Errorf("describe value body = %+v", body)
+		}
+		if st.ConcreteType != "main.code" || st.Text != "interface {}(main.code) 2" {
+			t.Errorf("describe value st = %+v", st)
+		}
+		if len(e.Values) != 1 {
+			t.Errorf("DetailFull recorded %d frames of values, want only the observed frame (0009)", len(e.Values))
+		}
+	case <-time.After(contract.WaitTimeout):
+		t.Fatal("no event for main.describe")
+	}
+
 	// 条件を満たさない呼び出しはイベントにしない。
 	cond := probe()
 	cond.Condition = `r.Name == "match"`
@@ -355,4 +385,17 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	if got := tg.send(t, "after"); got != "handled after 13" {
 		t.Errorf("target answered %q after Detach", got)
 	}
+}
+
+// value は、イベントの先頭のフレームの値から、名前が name の引数かローカル変数を探す。
+func value(e domain.Event, name string) (domain.Value, bool) {
+	if len(e.Values) == 0 {
+		return domain.Value{}, false
+	}
+	for _, v := range append(append([]domain.Value{}, e.Values[0].Args...), e.Values[0].Locals...) {
+		if v.Name == name {
+			return v, true
+		}
+	}
+	return domain.Value{}, false
 }
