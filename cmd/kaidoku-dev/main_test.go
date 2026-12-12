@@ -7,12 +7,14 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
 	sourcebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -198,5 +200,22 @@ func TestUseFlag(t *testing.T) {
 		if _, err := parseOptions([]string{"-use", bad}, io.Discard); err == nil {
 			t.Errorf("-use %q was accepted", bad)
 		}
+	}
+}
+
+// 追跡の方式は、偽の実装と Delve が登録され、指定がなければ Delve を選ぶ（作るだけでは dlv を動かさない）。
+func TestTracerRegistry(t *testing.T) {
+	if got := tracers.Names(); !slices.Equal(got, []string{"delve", Fake}) {
+		t.Errorf("tracers = %v, want [delve fake]", got)
+	}
+	tr, err := tracers.Select(Env{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tr.(*delve.Tracer); !ok {
+		t.Errorf("default tracer is %T, want *delve.Tracer", tr)
+	}
+	if _, err := tracers.Select(Env{}, map[string]string{"tracer": Fake}); err != nil {
+		t.Errorf("-use tracer=fake: %v", err)
 	}
 }
