@@ -12,8 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/codenavigator/gopls"
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
+	correlationbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/orbstack"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetes"
@@ -241,6 +243,23 @@ func TestDebuggerRegistry(t *testing.T) {
 	}
 }
 
+// 関連付けのルールは、偽の実装と組み込みのルールが登録され、指定がなければ組み込みのルールの組を選ぶ。
+func TestCorrelationRuleRegistry(t *testing.T) {
+	if got := correlationRules.Names(); !slices.Equal(got, []string{correlationbuiltin.Name, Fake}) {
+		t.Errorf("correlation rules = %v, want [builtin fake]", got)
+	}
+	rules, err := correlationRules.Select(Env{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rules) != len(correlationbuiltin.Definitions()) {
+		t.Errorf("default correlation rules = %d rules, want the %d built-in ones", len(rules), len(correlationbuiltin.Definitions()))
+	}
+	if fake, err := correlationRules.Select(Env{}, map[string]string{"correlationrule": Fake}); err != nil || len(fake) != 1 {
+		t.Errorf("-use correlationrule=fake: %d rules, %v", len(fake), err)
+	}
+}
+
 // 観測する箇所の定義は、偽の実装と組み込みの定義が登録され、指定がなければ組み込みの定義を選ぶ。
 func TestProbeCatalogRegistry(t *testing.T) {
 	if got := probeCatalogs.Names(); !slices.Equal(got, []string{probebuiltin.Name, Fake}) {
@@ -322,5 +341,30 @@ func TestEnvironmentRegistry(t *testing.T) {
 	}
 	if _, err := environments.Select(Env{}, map[string]string{"environment": Fake}); err != nil {
 		t.Errorf("-use environment=fake: %v", err)
+	}
+}
+
+// 定義へのジャンプは、偽の実装と gopls が登録され、指定がなければ gopls を選ぶ（作るだけでは gopls を動かさない）。
+func TestCodeNavigatorRegistry(t *testing.T) {
+	if got := codeNavigators.Names(); !slices.Equal(got, []string{Fake, "gopls"}) {
+		t.Errorf("codeNavigators = %v, want [fake gopls]", got)
+	}
+	newNavigator, err := codeNavigators.Select(Env{WorkDir: t.TempDir()}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := newNavigator(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := n.(*gopls.Navigator); !ok {
+		t.Errorf("default code navigator is %T, want *gopls.Navigator", n)
+	}
+	newFake, err := codeNavigators.Select(Env{}, map[string]string{"codenavigator": Fake})
+	if err != nil {
+		t.Fatalf("-use codenavigator=fake: %v", err)
+	}
+	if _, err := newFake(""); err != nil {
+		t.Errorf("fake code navigator: %v", err)
 	}
 }

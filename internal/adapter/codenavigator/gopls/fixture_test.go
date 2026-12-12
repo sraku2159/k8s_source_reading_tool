@@ -1,0 +1,80 @@
+package gopls_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+// navGo は契約テストに使う小さなモジュールのソース。行と列は navCases と fakeserver_test.go の表に合わせる。
+// 20行目は、列（バイト）と LSP の UTF-16 の位置がずれる行（「挨拶」は3バイトで UTF-16 の1つ）。
+const navGo = `package nav
+
+// Greeter greets.
+type Greeter interface {
+	Greet() string
+}
+
+type english struct{}
+
+func (english) Greet() string { return "hello" }
+
+func Hello(g Greeter) string {
+	return g.Greet()
+}
+
+func Run() string {
+	return Hello(english{})
+}
+
+var 挨拶, msg = Run(), Hello(english{})
+`
+
+// writeModule は navGo のモジュールを新しいディレクトリに書き、その絶対パスを返す。
+func writeModule(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod":         "module example.com/nav\n\ngo 1.24\n",
+		"nav/nav.go":     navGo,
+		"other/other.go": "package other\n",
+	}
+	for name, body := range files {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func pos(line, col int) domain.Position {
+	return domain.Position{File: "nav/nav.go", Line: line, Column: col}
+}
+
+var (
+	helloCall    = pos(17, 9)  // Run の中の Hello(english{})
+	helloDecl    = pos(12, 6)  // func Hello
+	greeterDecl  = pos(4, 6)   // type Greeter
+	englishDecl  = pos(8, 6)   // type english
+	helloInVar   = pos(20, 26) // var 挨拶, msg = Run(), Hello(english{}) の Hello
+	greetMethod  = pos(10, 16) // func (english) Greet
+	greetIfaceFn = pos(5, 2)   // Greeter の Greet
+)
+
+// navCases は、本物の gopls でも偽の gopls でも同じ答えになる問い合わせ。
+func navCases() []contract.NavigationCase {
+	return []contract.NavigationCase{
+		{Kind: contract.NavigateDefinition, From: helloCall, Want: []domain.Position{helloDecl}},
+		{Kind: contract.NavigateImplementations, From: greeterDecl, Want: []domain.Position{englishDecl}},
+		{Kind: contract.NavigateImplementations, From: greetIfaceFn, Want: []domain.Position{greetMethod}},
+		{Kind: contract.NavigateCallers, From: helloDecl, Want: []domain.Position{helloCall, helloInVar}},
+		{Kind: contract.NavigateReferences, From: helloDecl, Want: []domain.Position{helloDecl, helloCall, helloInVar}},
+	}
+}

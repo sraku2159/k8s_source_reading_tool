@@ -4,8 +4,10 @@ import (
 	"context"
 
 	builderfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/fake"
+	codenavigatorfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/codenavigator/fake"
 	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
+	correlationrulefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/fake"
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
 	dependencyfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/dependencyreader/fake"
 	environmentfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/fake"
@@ -16,6 +18,7 @@ import (
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	sourcefetcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/fake"
 	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
@@ -49,8 +52,16 @@ func init() {
 	tracers.Register(Fake, func(Env) (port.Tracer, error) { return tracerfake.New(), nil })
 	debuggers.Register(Fake, func(Env) (port.Debugger, error) { return debuggerfake.New(), nil })
 	environments.Register(Fake, func(Env) (port.Environment, error) { return environmentfake.New(nil), nil })
+	correlationRules.Register(Fake, func(Env) ([]port.CorrelationRule, error) {
+		return []port.CorrelationRule{correlationrulefake.Rule{
+			RuleName: "workqueue-key", Kind: domain.KeyWorkqueueKey, Field: "key", MergeProbe: "workqueue-add",
+		}}, nil
+	})
 	probeCatalogs.Register(Fake, func(Env) (port.ProbeCatalog, error) { return probecatalogfake.New(), nil })
 	lineInfoSources.Register(Fake, func(Env) (port.LineInfoSource, error) { return lineinfofake.New(), nil })
 	objectTypeSources.Register(Fake, func(Env) (port.ObjectTypeSource, error) { return objecttypesourcefake.New(), nil })
 	objectSubmitters.Register(Fake, func(Env) (port.ObjectSubmitter, error) { return objectsubmitterfake.New(), nil })
+	codeNavigators.Register(Fake, func(Env) (codeNavigatorFactory, error) {
+		return func(string) (port.CodeNavigator, error) { return codenavigatorfake.New(), nil }, nil
+	})
 }
