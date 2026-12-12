@@ -16,6 +16,7 @@ import (
 	probefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
 	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
 	storefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
+	filestore "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/file"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -494,5 +495,48 @@ func TestRecordDoesNotFinishWhenAppendFails(t *testing.T) {
 	defer store.mu.Unlock()
 	if store.calls != 1 {
 		t.Errorf("AppendStep was called %d times after the first failure, want 1 in total", store.calls)
+	}
+}
+
+// 読めなかった値は、印と理由ごとトレースに残る（判断の記録 0007、要件「値を読めなかったときは、読めなかったことと
+// 理由を表示します」）。偽の追跡方式で流し、ファイルの保存先に保存して、開き直して読む。
+func TestRecordKeepsUnreadableValues(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := filestore.New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracer := tracerfake.New(kcmProcess)
+	rec := newRecorder(t, usecase.RecorderConfig{
+		Tracer: tracer, Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Store: store,
+	})
+	recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess, Source: deploymentHeader.Source}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := syncDeployment("default/web")
+	unreadable := domain.Value{Name: "dc", Type: "*deployment.DeploymentController", Unreadable: "no location in the debug information"}
+	call.Values = []domain.FrameValues{{Args: []domain.Value{call.Values[0].Args[0], unreadable}}}
+	tracer.Run(kcmProcess, call)
+	tr, err := recording.Stop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	syncs := stepIDs(t, tr, "controller-sync")
+	if len(syncs) != 1 {
+		t.Fatalf("steps = %+v", tr.Steps)
+	}
+
+	reopened, err := filestore.New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	values, err := reopened.LoadValues(ctx, tr.ID, syncs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(values.Frames, call.Values) {
+		t.Errorf("values = %+v, want %+v", values.Frames, call.Values)
 	}
 }
