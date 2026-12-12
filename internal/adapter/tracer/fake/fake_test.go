@@ -25,6 +25,13 @@ func TestContract(t *testing.T) {
 				tracer.Run(target, fake.Call{Function: fn, Goroutine: 7, Extracted: map[string]string{"key": "default/web"}})
 			},
 			Missing: domain.Process{Component: "kube-controller-manager", PID: 999},
+			Overflow: func(*testing.T) int {
+				const n = 4096 + 100
+				for range n {
+					tracer.Run(target, fake.Call{Function: fn, Goroutine: 7})
+				}
+				return n
+			},
 		}
 	})
 }
