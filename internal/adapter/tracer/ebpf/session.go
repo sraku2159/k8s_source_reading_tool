@@ -460,9 +460,13 @@ func (s *session) stack(rec uprobe.Record, st site) []domain.Frame {
 		frames[0].File, frames[0].Line = p.File, p.Line
 	}
 	if in := st.inlined; in != nil {
-		// 番地は呼び出し側の本体にあるので、埋め込んだ側の段を2段目に足す（その先は呼び出し側の呼び出し元）。
-		caller := domain.Frame{Function: in.Caller.Name, File: sourcepath.Rel(s.root, in.CallFile), Line: in.CallLine}
-		frames = append(frames[:1], append([]domain.Frame{caller}, frames[1:]...)...)
+		// 番地は呼び出し側の本体にあるので、埋め込んだ側の段（入れ子なら内側から順に）を2段目から足す。その先は
+		// いちばん外の本体の呼び出し元。
+		calls := make([]domain.Frame, len(in.Calls))
+		for i, c := range in.Calls {
+			calls[i] = domain.Frame{Function: c.Function, File: sourcepath.Rel(s.root, c.File), Line: c.Line}
+		}
+		frames = append(frames[:1], append(calls, frames[1:]...)...)
 	}
 	return frames
 }

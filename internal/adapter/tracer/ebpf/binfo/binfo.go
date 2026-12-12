@@ -78,14 +78,21 @@ type Func struct {
 type InlinedSite struct {
 	// PC は埋め込まれた本体の最初の番地。
 	PC uint64
-	// Caller は埋め込んだ側の本体。
+	// Caller は埋め込んだ側の本体（入れ子に埋め込まれたときは、いちばん外の本体）。
 	Caller *Func
-	// CallFile と CallLine は、埋め込んだ側の呼び出しの位置（CallFile はデバッグ情報のままの絶対パス）。
-	// 分からなければ空と 0。
-	CallFile string
-	CallLine int
+	// Calls は、埋め込んだ側の段を内側から順に並べたもの。最初の要素は、この関数を呼んだ関数とその呼び出しの位置で、
+	// 最後の要素は Caller の段。入れ子に埋め込まれていなければ1つだけ。
+	Calls []InlinedCall
 
 	offset dwarf.Offset
+}
+
+// InlinedCall は、埋め込まれた呼び出しの1段。Function は呼んだ側の関数の名前、File と Line はその中の呼び出しの
+// 位置（File はデバッグ情報のままの絶対パス。分からなければ空と 0）。
+type InlinedCall struct {
+	Function string
+	File     string
+	Line     int
 }
 
 // unit はコンパイル単位。location list の基準の番地を持つ。
@@ -192,10 +199,19 @@ func (b *Binary) index() error {
 		origin dwarf.Offset
 		f      *Func
 	}
+	// open は、いま中にいる埋め込まれた呼び出しの項目（外から順）。depth はその項目自身の深さ。
+	type openCall struct {
+		origin dwarf.Offset
+		call   InlinedCall
+		depth  int
+	}
 	type pendingSite struct {
 		origin dwarf.Offset
 		site   InlinedSite
+		// parents は、呼んだ側の関数の抽象の項目（Calls と同じ順）。いちばん外の本体の段は 0。
+		parents []dwarf.Offset
 	}
+	var open []openCall
 	abstract := map[dwarf.Offset]string{}
 	var outOfLine []pendingFunc
 	var sites []pendingSite
@@ -216,10 +232,14 @@ func (b *Binary) index() error {
 			depth--
 			continue
 		}
+		for len(open) > 0 && open[len(open)-1].depth >= depth {
+			open = open[:len(open)-1]
+		}
 		switch e.Tag {
 		case dwarf.TagCompileUnit:
 			cu = &unit{}
 			cur = nil
+			open = nil
 			files = nil
 			if v, ok := e.Val(dwarf.AttrLowpc).(uint64); ok {
 				cu.lowPC = v
@@ -247,6 +267,7 @@ func (b *Binary) index() error {
 				break
 			}
 			cur = nil
+			open = nil
 			low, lok := e.Val(dwarf.AttrLowpc).(uint64)
 			if !lok {
 				break
@@ -267,15 +288,28 @@ func (b *Binary) index() error {
 			if !ok || cur == nil {
 				break
 			}
+			var call InlinedCall
+			if i, ok := e.Val(dwarf.AttrCallFile).(int64); ok && i >= 0 && int(i) < len(files) && files[i] != nil {
+				call.File = files[i].Name
+			}
+			if l, ok := e.Val(dwarf.AttrCallLine).(int64); ok {
+				call.Line = int(l)
+			}
 			if pc, ok := b.siteStart(e); ok {
-				st := InlinedSite{PC: pc, Caller: cur, offset: e.Offset}
-				if i, ok := e.Val(dwarf.AttrCallFile).(int64); ok && i >= 0 && int(i) < len(files) && files[i] != nil {
-					st.CallFile = files[i].Name
+				// 呼んだ側の段を内側から並べる。この呼び出しの位置は直接の親の中、親の呼び出しの位置はその親の中。
+				ps := pendingSite{origin: origin, site: InlinedSite{PC: pc, Caller: cur, offset: e.Offset}}
+				c := call
+				for i := len(open) - 1; i >= 0; i-- {
+					ps.site.Calls = append(ps.site.Calls, c)
+					ps.parents = append(ps.parents, open[i].origin)
+					c = open[i].call
 				}
-				if l, ok := e.Val(dwarf.AttrCallLine).(int64); ok {
-					st.CallLine = int(l)
-				}
-				sites = append(sites, pendingSite{origin, st})
+				ps.site.Calls = append(ps.site.Calls, c)
+				ps.parents = append(ps.parents, 0)
+				sites = append(sites, ps)
+			}
+			if e.Children {
+				open = append(open, openCall{origin: origin, call: call, depth: depth})
 			}
 		case dwarf.TagStructType, dwarf.TagPointerType, dwarf.TagTypedef, dwarf.TagBaseType, dwarf.TagInterfaceType:
 			if name, ok := e.Val(dwarf.AttrName).(string); ok && depth == 1 {
@@ -296,9 +330,18 @@ func (b *Binary) index() error {
 		}
 	}
 	for _, p := range sites {
-		if name := abstract[p.origin]; name != "" {
-			b.inlined[name] = append(b.inlined[name], p.site)
+		name := abstract[p.origin]
+		if name == "" {
+			continue
 		}
+		for i, parent := range p.parents {
+			if parent == 0 {
+				p.site.Calls[i].Function = p.site.Caller.Name
+			} else {
+				p.site.Calls[i].Function = abstract[parent]
+			}
+		}
+		b.inlined[name] = append(b.inlined[name], p.site)
 	}
 	for _, ss := range b.inlined {
 		sort.Slice(ss, func(i, j int) bool { return ss[i].PC < ss[j].PC })

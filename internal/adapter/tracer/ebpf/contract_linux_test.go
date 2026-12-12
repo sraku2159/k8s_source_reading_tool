@@ -292,6 +292,24 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	case <-time.After(200 * time.Millisecond):
 	}
 
+	// ownerName は label の中に埋め込まれ、その label が handle に埋め込まれる。スタックは内側から順に並ぶ。
+	nestedProbe := domain.Probe{ID: "owner-name", Component: "target", Function: "main.ownerName", Detail: domain.DetailStep}
+	if err := s.SetProbes(ctx, []domain.Probe{nestedProbe}); err != nil {
+		t.Fatal(err)
+	}
+	tg.send(t, "nested")
+	select {
+	case e := <-s.Events():
+		nestedLine, callLine := testtarget.Line(t, "// probe:nested"), testtarget.Line(t, "// probe:call")
+		if len(e.Stack) < 4 || e.Stack[0].Function != "main.ownerName" ||
+			e.Stack[1].Function != "main.label" || e.Stack[1].Line != nestedLine ||
+			e.Stack[2].Function != "main.handle" || e.Stack[2].Line != callLine || e.Stack[3].Function != "main.main" {
+			t.Errorf("nested inlined stack = %+v, want main.ownerName, main.label:%d, main.handle:%d, main.main", e.Stack, nestedLine, callLine)
+		}
+	case <-time.After(contract.WaitTimeout):
+		t.Fatal("no event for main.ownerName")
+	}
+
 	// 入口では名前のある戻り値を読めない。
 	bad := probe()
 	bad.Extract = []domain.Extraction{{Name: "total", Expr: "total"}}

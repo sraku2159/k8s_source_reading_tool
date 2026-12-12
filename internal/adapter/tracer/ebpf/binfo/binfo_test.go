@@ -148,8 +148,9 @@ func TestInlinedSites(t *testing.T) {
 					continue
 				}
 				found = true
-				if s.CallLine != callLine || !strings.HasSuffix(s.CallFile, "/target/main.go") {
-					t.Errorf("site in main.handle is called at %s:%d, want main.go:%d", s.CallFile, s.CallLine, callLine)
+				if len(s.Calls) != 1 || s.Calls[0].Function != "main.handle" || s.Calls[0].Line != callLine ||
+					!strings.HasSuffix(s.Calls[0].File, "/target/main.go") {
+					t.Errorf("site in main.handle: Calls = %+v, want main.handle at main.go:%d", s.Calls, callLine)
 				}
 				vs, err := opt.InlinedVars(s)
 				if err != nil {
@@ -162,6 +163,28 @@ func TestInlinedSites(t *testing.T) {
 			}
 			if !found {
 				t.Errorf("InlinedSites(main.label) = %+v, none in main.handle [%#x, %#x)", sites, handle.Entry, handle.End)
+			}
+
+			// ownerName は label に埋め込まれ、その label が handle に埋め込まれる。段は内側から並ぶ。
+			nestedLine := testtarget.Line(t, "// probe:nested")
+			var nested bool
+			for _, s := range opt.InlinedSites("main.ownerName") {
+				if s.Caller != handle {
+					continue
+				}
+				nested = true
+				want := []binfo.InlinedCall{{Function: "main.label", Line: nestedLine}, {Function: "main.handle", Line: callLine}}
+				if len(s.Calls) != len(want) {
+					t.Fatalf("nested site: Calls = %+v, want %+v", s.Calls, want)
+				}
+				for i, c := range s.Calls {
+					if c.Function != want[i].Function || c.Line != want[i].Line || !strings.HasSuffix(c.File, "/target/main.go") {
+						t.Errorf("nested site: Calls[%d] = %+v, want %+v in main.go", i, c, want[i])
+					}
+				}
+			}
+			if !nested {
+				t.Error("optimized build: main.ownerName must be inlined into main.label inside main.handle")
 			}
 		})
 	}

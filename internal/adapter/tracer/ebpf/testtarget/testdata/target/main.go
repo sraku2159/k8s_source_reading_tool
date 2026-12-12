@@ -40,7 +40,12 @@ type queue[T comparable] struct{ items []T }
 func (q *queue[T]) add(item T) { q.items = append(q.items, item) }
 
 // label は最適化したビルドで handle に埋め込まれる（インライン化された関数の呼び出し側の番地を確かめる）。
-func label(o *owner) string { return "owner=" + o.Name }
+func label(o *owner) string {
+	return "owner=" + ownerName(o) // probe:nested
+}
+
+// ownerName は label に埋め込まれ、その label が handle に埋め込まれる（入れ子の埋め込みを確かめる）。
+func ownerName(o *owner) string { return o.Name }
 
 // labelFunc は label を関数の値として持ち、最適化したビルドでも label の埋め込まれていない本体を残す
 // （埋め込まれた箇所と本体の両方を確かめる）。
