@@ -129,6 +129,14 @@ func TestConvertValue(t *testing.T) {
 	if got := extractedText(&bad); got != "" {
 		t.Errorf("unreadable = %q, want empty", got)
 	}
+	// 読めなかった値は、理由を Unreadable に残し、Text、Children、Ref を空にする。
+	badPtr := api.Variable{Name: "p", Type: "*int", Kind: reflect.Ptr, Addr: 0xc000010000, OnlyAddr: true, Unreadable: "could not read memory",
+		Children: []api.Variable{{Type: "int"}}}
+	got := convertValue(&badPtr, func(*api.Variable, string) domain.ValueRef { return "ref" })
+	if want := (domain.Value{Name: "p", Type: "*int", Unreadable: "could not read memory"}); got.Name != want.Name || got.Type != want.Type ||
+		got.Unreadable != want.Unreadable || got.Text != "" || got.Children != nil || got.Ref != "" {
+		t.Errorf("unreadable value = %+v, want %+v", got, want)
+	}
 }
 
 func TestConvertFrames(t *testing.T) {

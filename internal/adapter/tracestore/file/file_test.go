@@ -78,7 +78,10 @@ func sampleTrace() (domain.TraceHeader, []domain.Step, []domain.StepValues, doma
 	}
 	values := []domain.StepValues{
 		{Frames: []domain.FrameValues{{Args: []domain.Value{{Name: "scope", Type: "*handlers.RequestScope", Text: "0xc000123456", Ref: "ref-1"}}}}},
-		{Frames: []domain.FrameValues{{Locals: []domain.Value{{Name: "obj", Type: "runtime.Object", ConcreteType: "*apps.Deployment", Text: "*apps.Deployment{...}"}}}}},
+		{Frames: []domain.FrameValues{{Locals: []domain.Value{
+			{Name: "obj", Type: "runtime.Object", ConcreteType: "*apps.Deployment", Text: "*apps.Deployment{...}"},
+			{Name: "rv", Type: "string", Unreadable: "no location in the debug information"},
+		}}}},
 	}
 	result := domain.TraceResult{
 		Links:      []domain.Link{{From: "s1", To: "s2", Rule: "audit-id", Basis: []domain.CorrelationKey{{Kind: domain.KeyAuditID, Value: "audit-1"}}}},
@@ -152,6 +155,33 @@ func TestGoldenFormat(t *testing.T) {
 	v, err := r.LoadValues(context.Background(), goldenID, "s2")
 	if err != nil || !reflect.DeepEqual(v, values[1]) {
 		t.Errorf("LoadValues(golden, s2) = %+v, %v, want %+v", v, err, values[1])
+	}
+}
+
+// TestReadsVersion2 は、版 2 のトレース（読めなかった値の印がない版）を読めることを確かめる。版 2 には
+// Value.Unreadable がないので、すべての値を読めた値として読む。testdata/v2 は版 2 のときの testdata/golden の写し。
+func TestReadsVersion2(t *testing.T) {
+	const id = "20261206T100000.000Z-000000000000"
+	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "v2"))
+	header, steps, values, result := sampleTrace()
+	got, err := r.Get(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := domain.Trace{ID: id, Header: header, Steps: steps, Result: &result}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Get(v2) = %+v, want %+v", got, want)
+	}
+	v, err := r.LoadValues(context.Background(), id, "s1")
+	if err != nil || !reflect.DeepEqual(v, values[0]) {
+		t.Errorf("LoadValues(v2, s1) = %+v, %v, want %+v", v, err, values[0])
+	}
+	v, err = r.LoadValues(context.Background(), id, "s2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Frames) != 1 || len(v.Frames[0].Locals) != 1 || v.Frames[0].Locals[0].Unreadable != "" {
+		t.Errorf("LoadValues(v2, s2) = %+v, want one readable local", v)
 	}
 }
 
