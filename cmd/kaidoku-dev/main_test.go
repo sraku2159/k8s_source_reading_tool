@@ -219,3 +219,20 @@ func TestTracerRegistry(t *testing.T) {
 		t.Errorf("-use tracer=fake: %v", err)
 	}
 }
+
+// デバッガは、偽の実装と Delve が登録され、指定がなければ Delve を選ぶ（作るだけでは dlv を動かさない）。
+func TestDebuggerRegistry(t *testing.T) {
+	if got := debuggers.Names(); !slices.Equal(got, []string{"delve", Fake}) {
+		t.Errorf("debuggers = %v, want [delve fake]", got)
+	}
+	d, err := debuggers.Select(Env{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := d.(*delve.Debugger); !ok {
+		t.Errorf("default debugger is %T, want *delve.Debugger", d)
+	}
+	if _, err := debuggers.Select(Env{}, map[string]string{"debugger": Fake}); err != nil {
+		t.Errorf("-use debugger=fake: %v", err)
+	}
+}
