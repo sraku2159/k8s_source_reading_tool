@@ -22,6 +22,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/sse"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi/web"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
@@ -118,6 +119,8 @@ type app struct {
 	api     *httpapi.Server
 	relay   <-chan error
 	address string
+	// runtime は、終えるときに子プロセスを止めるために持つ（io.Closer を満たす実装だけ）。
+	runtime port.ComponentRuntime
 }
 
 // newApp は、登録された実装から選んで組み立てる。ctx は、起動、停止などの操作と配信の寿命。
@@ -134,6 +137,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	env.Catalog = catalog
 	sources, err := sourceCatalogs.Select(env, opts.use)
 	if err != nil {
 		return nil, err
@@ -197,6 +201,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		api:     api,
 		relay:   relay,
 		address: ln.Addr().String(),
+		runtime: runtime,
 	}, nil
 }
 
@@ -220,6 +225,14 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	if err != nil {
 		ln.Close()
 		return err
+	}
+	// 終えるときに、実装が起動した子プロセスを止める。
+	if c, ok := a.runtime.(io.Closer); ok {
+		defer func() {
+			if err := c.Close(); err != nil {
+				log.Error("stop components", "err", err)
+			}
+		}()
 	}
 	fmt.Fprintf(stdout, "UI と API: http://%s/\n", a.address)
 

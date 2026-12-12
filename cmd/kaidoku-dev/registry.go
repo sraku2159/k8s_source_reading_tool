@@ -32,6 +32,8 @@ const Fake = "fake"
 type Env struct {
 	// WorkDir は、バックエンドが作業に使うディレクトリ（絶対パス）。
 	WorkDir string
+	// Catalog は、先に選んだコンポーネントの定義。コンポーネントを管理する実装（componentruntime）が使う。
+	Catalog port.ComponentCatalog
 }
 
 // registry は、1つの拡張点の実装の登録。

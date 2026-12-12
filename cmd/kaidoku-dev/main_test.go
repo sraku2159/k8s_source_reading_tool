@@ -43,9 +43,12 @@ func startApp(t *testing.T, use map[string]string) string {
 	return "http://" + a.address
 }
 
+// fakeRuntime は、本物の実装も登録されている拡張点で、偽の実装を選ぶ指定。
+var fakeRuntime = map[string]string{"componentruntime": Fake}
+
 // 偽の実装だけでも組み立てられ、UI と API が答える。
 func TestAppWithFakes(t *testing.T) {
-	base := startApp(t, nil)
+	base := startApp(t, fakeRuntime)
 	resp, err := http.Get(base + "/api/cluster/status")
 	if err != nil {
 		t.Fatal(err)
@@ -62,9 +65,22 @@ func TestAppWithFakes(t *testing.T) {
 	}
 }
 
+// 指定がなければ、登録された本物の実装（componentruntime の process）で組み立てられる。
+func TestAppWithProcessRuntime(t *testing.T) {
+	base := startApp(t, nil)
+	resp, err := http.Get(base + "/api/cluster/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status: %d, want 200", resp.StatusCode)
+	}
+}
+
 // 起動ボタン（POST /api/cluster/start）の結果は、cluster-progress のイベントで同じ接続に届く。
 func TestStartReportsProgressOverSSE(t *testing.T) {
-	base := startApp(t, nil)
+	base := startApp(t, fakeRuntime)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/events", nil)

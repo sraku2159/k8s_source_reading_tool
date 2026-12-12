@@ -1,0 +1,176 @@
+package process
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+// Build は port.BuildRunner を満たす。
+func (r *Runtime) Build(ctx context.Context, name domain.ComponentName, plan domain.BuildPlan, settings domain.Settings) error {
+	c, err := r.component(name)
+	if err != nil {
+		return err
+	}
+	if len(plan.Command.Args) == 0 || !filepath.IsAbs(plan.Binary) {
+		return fmt.Errorf("process runtime: build plan of %q needs a command and an absolute binary path: %w", name, domain.ErrInvalidArgument)
+	}
+	c.buildMu.Lock()
+	defer c.buildMu.Unlock()
+	// 止まっているコンポーネントは、ビルドのあいだ起動させない。動いているコンポーネントは、ビルドのあいだも
+	// 止めたり起動し直したりできる。
+	c.procMu.Lock()
+	r.mu.Lock()
+	running := c.proc != nil
+	c.build = domain.BuildStatus{Phase: domain.BuildRunning, Time: time.Now()}
+	if running {
+		r.notify(c, "")
+	} else {
+		r.setState(c, domain.StateBuilding, "")
+	}
+	r.mu.Unlock()
+	if running {
+		c.procMu.Unlock()
+	}
+
+	binary, buildErr := r.runBuild(ctx, c, plan)
+	if running {
+		// 複製の入れ替えと古い複製の片付けを、起動と重ねない。
+		c.procMu.Lock()
+	}
+	defer c.procMu.Unlock()
+
+	r.mu.Lock()
+	if buildErr != nil {
+		reason := buildErr.Error()
+		r.log(c, domain.LogBuild, "build failed: "+reason)
+		c.build = domain.BuildStatus{Phase: domain.BuildFailed, Time: time.Now(), Reason: reason}
+		if running {
+			r.notify(c, reason)
+		} else {
+			r.setState(c, domain.StateFailed, reason)
+		}
+		r.mu.Unlock()
+		return fmt.Errorf("process runtime: build %q: %w", name, buildErr)
+	}
+	c.binary = binary
+	c.settings = cloneSettings(settings)
+	c.build = domain.BuildStatus{Phase: domain.BuildSucceeded, Time: time.Now()}
+	r.log(c, domain.LogBuild, "build succeeded: "+binary)
+	if running {
+		r.notify(c, "")
+	} else {
+		r.setState(c, domain.StateStopped, "")
+	}
+	keep := map[string]bool{filepath.Dir(binary): true}
+	if c.proc != nil {
+		keep[filepath.Dir(c.proc.binary)] = true
+	}
+	r.mu.Unlock()
+	r.removeOldCopies(c, keep)
+	return nil
+}
+
+// runBuild は、計画のコマンドを自分のプロセスグループで実行し、成功したら計画の Binary を複製して、
+// 複製のパスを返す。ctx が終わったら、コマンドのプロセスグループを止める。
+func (r *Runtime) runBuild(ctx context.Context, c *component, plan domain.BuildPlan) (string, error) {
+	args := plan.Command.Args
+	stdout, stderr := r.newLineWriter(c, domain.LogBuild), r.newLineWriter(c, domain.LogBuild)
+	r.mu.Lock()
+	r.log(c, domain.LogBuild, "$ cd "+plan.Command.Dir+" && "+strings.Join(args, " "))
+	r.mu.Unlock()
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Dir = plan.Command.Dir
+	cmd.Env = append(os.Environ(), plan.Command.Env...)
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = waitDelay
+	err := cmd.Run()
+	stdout.Flush()
+	stderr.Flush()
+	if err != nil {
+		return "", fmt.Errorf("build command: %w", err)
+	}
+	return r.copyBinary(c.def.Name, plan.Binary)
+}
+
+// copyBinary は、src を <Dir>/<コンポーネント>/builds の下の新しいディレクトリに複製し、複製のパスを返す。
+func (r *Runtime) copyBinary(name domain.ComponentName, src string) (string, error) {
+	builds := filepath.Join(r.componentDir(name), "builds")
+	if err := os.MkdirAll(builds, 0o755); err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp(builds, "build-")
+	if err != nil {
+		return "", err
+	}
+	dst := filepath.Join(dir, filepath.Base(src))
+	if err := copyFile(src, dst); err != nil {
+		_ = os.RemoveAll(dir)
+		return "", fmt.Errorf("copy the built binary %s: %w", src, err)
+	}
+	return dst, nil
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if info, err := in.Stat(); err != nil {
+		return err
+	} else if !info.Mode().IsRegular() {
+		return errors.New("not a regular file")
+	}
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+// removeOldCopies は、keep にない複製のディレクトリを消す。消せなくてもビルドは失敗させず、ログに残す。
+func (r *Runtime) removeOldCopies(c *component, keep map[string]bool) {
+	builds := filepath.Join(r.componentDir(c.def.Name), "builds")
+	entries, err := os.ReadDir(builds)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		dir := filepath.Join(builds, e.Name())
+		if keep[dir] {
+			continue
+		}
+		if err := os.RemoveAll(dir); err != nil {
+			r.mu.Lock()
+			r.log(c, domain.LogBuild, "remove an old copy: "+err.Error())
+			r.mu.Unlock()
+		}
+	}
+}
+
+// LastBuild は port.BuildRunner を満たす。
+func (r *Runtime) LastBuild(_ context.Context, name domain.ComponentName) (domain.BuildStatus, error) {
+	c, err := r.component(name)
+	if err != nil {
+		return domain.BuildStatus{}, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return c.build, nil
+}

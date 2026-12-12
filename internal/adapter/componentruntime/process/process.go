@@ -1,0 +1,499 @@
+// Package process は port.ComponentRuntime の実装。バックエンドと同じマシンの中で、コンポーネントをビルドし、
+// できたバイナリを子プロセスとして起動、停止する。プロセスグループとシグナルを使うので、Unix（マシンの中の Linux）で動かす。
+//
+// # 置き場
+//
+// Config.Dir の下を次のように使う。
+//
+//	<Dir>/<コンポーネント>/builds/build-<乱数>/<バイナリ>  成功したビルドの複製（0005 の「決めたこと」の1）
+//	<Dir>/<コンポーネント>/data/                          コンポーネントのデータ（ResetData で消す）
+//	<Dir>/<コンポーネント>/                               プロセスの作業ディレクトリ
+//	<Dir>/certs/                                          証明書（CertificateIssuer が書き出す）
+//
+// ビルドが成功すると、計画の Binary を builds の下の新しいディレクトリに複製し、Start と Restart はその複製を
+// 起動する。複製は、最後に成功したビルドのものと、動いているプロセスが使っているものだけを残し、ほかは
+// 次に成功したビルドのときに消す。
+//
+// # 起動の引数
+//
+// 起動の引数は、定義の Args（domain.ComponentDefinition.Args）のひな形のプレースホルダーを置き換え、その後ろに
+// ビルドのときの設定値（domain.Settings）を足したものにする。プレースホルダーは {{名前}} の形で、引数の中の
+// どこに書いてもよい（例: --data-dir={{data}}、--cert-file={{certs}}/etcd.crt）。名前は次のとおり。
+//
+//	{{name}}   コンポーネントの名前
+//	{{data}}   コンポーネントのデータのディレクトリ（絶対パス。起動の前に作り、ResetData で消す）
+//	{{certs}}  証明書のディレクトリ（絶対パス。すべてのコンポーネントで共通）
+//
+// 知らない名前のプレースホルダーがあると、Start は domain.ErrInvalidArgument を返す。設定値は、Flags を
+// 名前の順に --<名前>=<値> の形で、FeatureGates を --feature-gates=<名前>=true,<名前>=false の形（名前の順）で
+// 足す。ひな形より後ろに置くので、同じフラグがひな形にあれば、後ろに足した設定値が勝つ。
+// LoadedSettings は、動いているプロセスにこの形で渡した設定値を返す。
+//
+// # 準備の確認と停止
+//
+// Start は、定義の ReadyURL に 2xx が返るまで待ってから返る。ReadyURL は http か https で、localhost の
+// アドレスに限る。https の証明書は、今はシステムの CA で確かめる（CertificateIssuer の CA を信頼するのは、
+// 証明書の書き出しを実装するときに足す）。ReadyURL が空なら、プロセスを起動できた時点で準備ができたとみなす。
+// 待つ上限は Config.ReadyTimeout。
+//
+// 子プロセスは自分のプロセスグループで動かす。Stop は、プロセスグループに SIGTERM を送り、Config.StopTimeout の
+// あいだに終わらなければ SIGKILL を送る。プロセスが自分で終わったときは、状態を domain.StateFailed にする。
+// バックエンドを終えるときは Close で、動いているすべてのコンポーネントを止める。返す domain.Process の PID は、
+// あとでデバッガを取り付けるのに使える。
+//
+// 定義の DependsOn のコンポーネントがこの Runtime で動いていなければ、Start は domain.ErrNotReady を返す。
+// 定義の Certificates があるときは、起動の前に Config.Certificates に証明書を書き出させる。
+//
+// # ログと状態の変化
+//
+// ビルドのコマンドとプロセスの標準出力、標準エラー出力を行に分けて、それぞれビルドのログと実行のログにする。
+// コンポーネントと種類ごとに新しい maxLogLines 行を残す。Logs と States の受け手が読まずにためた分が
+// subscriberBuffer を超えると、超えた分を捨てる（コンポーネントの出力を止めないため）。
+package process
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// Name は、この実装の登録の名前。
+const Name = "process"
+
+const (
+	// DefaultReadyTimeout は、Config.ReadyTimeout の既定。DBG=1 でビルドした kube-apiserver でも足りる長さにする。
+	DefaultReadyTimeout = 2 * time.Minute
+	// DefaultStopTimeout は、Config.StopTimeout の既定。
+	DefaultStopTimeout = 10 * time.Second
+	readyInterval      = 200 * time.Millisecond
+	readyRequestLimit  = 2 * time.Second
+	// waitDelay は、プロセスが終わったあと、出力のパイプを閉じるまで待つ長さ（exec.Cmd.WaitDelay）。
+	waitDelay = 2 * time.Second
+)
+
+// CertificateIssuer は、定義の Certificates の証明書と鍵を dir に書き出す。ファイルの名前は実装が決める。
+type CertificateIssuer interface {
+	Issue(ctx context.Context, component domain.ComponentName, reqs []domain.CertificateRequest, dir string) error
+}
+
+// ErrNoCertificateIssuer は、証明書の要るコンポーネントを、Config.Certificates なしで起動しようとしたことを表す。
+var ErrNoCertificateIssuer = errors.New("no certificate issuer is configured")
+
+// Config は Runtime の設定。
+type Config struct {
+	// Dir は置き場の絶対パス。
+	Dir string
+	// Catalog は、管理するコンポーネントの定義。New のときに List で読む。
+	Catalog port.ComponentCatalog
+	// Certificates は証明書の書き出し方。nil なら、証明書の要るコンポーネントは起動できない。
+	Certificates CertificateIssuer
+	// ReadyTimeout は準備ができるまで待つ上限、StopTimeout は SIGTERM のあと SIGKILL を送るまで待つ長さ。
+	// 0 なら既定の値を使う。
+	ReadyTimeout time.Duration
+	StopTimeout  time.Duration
+}
+
+type component struct {
+	def domain.ComponentDefinition
+	// buildMu はビルドを、procMu は起動、停止、データの削除を1つずつにする。止まっているコンポーネントの
+	// ビルドは、終わるまで procMu も持つ。順番は buildMu、procMu、Runtime.mu。
+	buildMu sync.Mutex
+	procMu  sync.Mutex
+
+	// ここから下は Runtime.mu で守る。
+	state domain.ComponentState
+	build domain.BuildStatus
+	// binary と settings は、最後に成功したビルドの複製と設定値。binary が空なら、成功したビルドがない。
+	binary   string
+	settings domain.Settings
+	proc     *proc
+	logs     map[domain.LogKind][]domain.LogLine
+}
+
+// proc は起動したプロセス。stopping は Runtime.mu で守る。
+type proc struct {
+	cmd      *exec.Cmd
+	pid      int
+	binary   string
+	loaded   domain.Settings
+	done     chan struct{}
+	stopping bool
+}
+
+// Runtime は port.ComponentRuntime の実装。
+type Runtime struct {
+	cfg Config
+	// components は New のあと変えない。
+	components map[domain.ComponentName]*component
+
+	mu        sync.Mutex
+	stateSubs map[chan domain.StateChange]struct{}
+	logSubs   map[*logSub]struct{}
+}
+
+var _ port.ComponentRuntime = (*Runtime)(nil)
+
+// New は、cfg.Catalog のコンポーネントを管理する Runtime を返す。
+func New(cfg Config) (*Runtime, error) {
+	if !filepath.IsAbs(cfg.Dir) {
+		return nil, fmt.Errorf("process runtime: dir %q is not absolute: %w", cfg.Dir, domain.ErrInvalidPath)
+	}
+	if cfg.Catalog == nil {
+		return nil, fmt.Errorf("process runtime: no component catalog: %w", domain.ErrInvalidArgument)
+	}
+	if cfg.ReadyTimeout <= 0 {
+		cfg.ReadyTimeout = DefaultReadyTimeout
+	}
+	if cfg.StopTimeout <= 0 {
+		cfg.StopTimeout = DefaultStopTimeout
+	}
+	defs, err := cfg.Catalog.List(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("process runtime: list components: %w", err)
+	}
+	r := &Runtime{
+		cfg:        cfg,
+		components: make(map[domain.ComponentName]*component, len(defs)),
+		stateSubs:  map[chan domain.StateChange]struct{}{},
+		logSubs:    map[*logSub]struct{}{},
+	}
+	for _, d := range defs {
+		r.components[d.Name] = &component{
+			def:   d,
+			state: domain.StateStopped,
+			build: domain.BuildStatus{Phase: domain.BuildNone},
+			logs:  map[domain.LogKind][]domain.LogLine{},
+		}
+	}
+	return r, nil
+}
+
+func (r *Runtime) component(name domain.ComponentName) (*component, error) {
+	c, ok := r.components[name]
+	if !ok {
+		return nil, fmt.Errorf("process runtime: component %q: %w", name, domain.ErrNotFound)
+	}
+	return c, nil
+}
+
+func (r *Runtime) componentDir(name domain.ComponentName) string {
+	return filepath.Join(r.cfg.Dir, string(name))
+}
+
+func (r *Runtime) dataDir(name domain.ComponentName) string {
+	return filepath.Join(r.componentDir(name), "data")
+}
+
+func (r *Runtime) certsDir() string { return filepath.Join(r.cfg.Dir, "certs") }
+
+// setState は r.mu を持った状態で呼ぶ。
+func (r *Runtime) setState(c *component, st domain.ComponentState, reason string) {
+	c.state = st
+	r.notify(c, reason)
+}
+
+// Start は port.ProcessSupervisor を満たす。
+func (r *Runtime) Start(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	c, err := r.component(name)
+	if err != nil {
+		return domain.Process{}, err
+	}
+	c.procMu.Lock()
+	defer c.procMu.Unlock()
+	return r.start(ctx, c)
+}
+
+// start は c.procMu を持った状態で呼ぶ。
+func (r *Runtime) start(ctx context.Context, c *component) (domain.Process, error) {
+	name := c.def.Name
+	r.mu.Lock()
+	if p := c.proc; p != nil {
+		r.mu.Unlock()
+		return processOf(name, p), nil
+	}
+	binary, settings := c.binary, cloneSettings(c.settings)
+	r.mu.Unlock()
+	if binary == "" {
+		return domain.Process{}, fmt.Errorf("process runtime: %q has no successful build: %w", name, domain.ErrNotReady)
+	}
+	if err := r.checkDependencies(c); err != nil {
+		return domain.Process{}, err
+	}
+	args, err := expandArgs(c.def.Args, map[string]string{
+		"name":  string(name),
+		"data":  r.dataDir(name),
+		"certs": r.certsDir(),
+	})
+	if err != nil {
+		return domain.Process{}, fmt.Errorf("process runtime: %q: %w", name, err)
+	}
+	args = append(args, settingsArgs(settings)...)
+	if len(c.def.Certificates) > 0 {
+		if r.cfg.Certificates == nil {
+			return domain.Process{}, fmt.Errorf("process runtime: %q needs certificates: %w", name, ErrNoCertificateIssuer)
+		}
+		if err := os.MkdirAll(r.certsDir(), 0o700); err != nil {
+			return domain.Process{}, fmt.Errorf("process runtime: %w", err)
+		}
+		if err := r.cfg.Certificates.Issue(ctx, name, c.def.Certificates, r.certsDir()); err != nil {
+			return domain.Process{}, fmt.Errorf("process runtime: issue certificates for %q: %w", name, err)
+		}
+	}
+	ready, err := readyCheck(c.def.ReadyURL)
+	if err != nil {
+		return domain.Process{}, fmt.Errorf("process runtime: %q: %w", name, err)
+	}
+
+	r.mu.Lock()
+	// initializing を流す前に立てる（port.BuildRunner の LastBuild の doc）。
+	c.build.StartedAfter = true
+	r.setState(c, domain.StateInitializing, "")
+	r.mu.Unlock()
+
+	p, err := r.spawn(c, binary, args, settings)
+	if err == nil {
+		err = r.waitReady(ctx, p, ready)
+		if err != nil {
+			r.mu.Lock()
+			p.stopping = true
+			r.mu.Unlock()
+			r.terminate(context.Background(), p)
+		}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err == nil && c.proc != p {
+		err = errors.New("exited right after it became ready")
+	}
+	if err != nil {
+		if p != nil && c.proc == p {
+			c.proc = nil
+		}
+		r.setState(c, domain.StateFailed, "start: "+err.Error())
+		return domain.Process{}, fmt.Errorf("process runtime: start %q: %w", name, err)
+	}
+	r.setState(c, domain.StateRunning, "")
+	return processOf(name, p), nil
+}
+
+func processOf(name domain.ComponentName, p *proc) domain.Process {
+	return domain.Process{Component: name, PID: p.pid, BinaryPath: p.binary}
+}
+
+func (r *Runtime) checkDependencies(c *component) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, dep := range c.def.DependsOn {
+		if d, ok := r.components[dep]; !ok || d.state != domain.StateRunning {
+			return fmt.Errorf("process runtime: %q depends on %q, which is not running: %w", c.def.Name, dep, domain.ErrNotReady)
+		}
+	}
+	return nil
+}
+
+// spawn は、binary を自分のプロセスグループで起動し、終わるのを見張る goroutine を動かす。
+func (r *Runtime) spawn(c *component, binary string, args []string, settings domain.Settings) (*proc, error) {
+	name := c.def.Name
+	if err := os.MkdirAll(r.dataDir(name), 0o700); err != nil {
+		return nil, err
+	}
+	stdout, stderr := r.newLineWriter(c, domain.LogRun), r.newLineWriter(c, domain.LogRun)
+	r.mu.Lock()
+	r.log(c, domain.LogRun, "$ "+strings.Join(append([]string{binary}, args...), " "))
+	r.mu.Unlock()
+	var cmd *exec.Cmd
+	var err error
+	// 書き終えた複製でも、別の goroutine の fork がまだ書き込みの fd を持っていると ETXTBSY になるので、少し待って試し直す。
+	for range 5 {
+		cmd = exec.Command(binary, args...)
+		cmd.Dir = r.componentDir(name)
+		cmd.Stdout, cmd.Stderr = stdout, stderr
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.WaitDelay = waitDelay
+		if err = cmd.Start(); !errors.Is(err, syscall.ETXTBSY) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if err != nil {
+		return nil, err
+	}
+	p := &proc{cmd: cmd, pid: cmd.Process.Pid, binary: binary, loaded: settings, done: make(chan struct{})}
+	r.mu.Lock()
+	c.proc = p
+	r.mu.Unlock()
+	go r.wait(c, p, stdout, stderr)
+	return p, nil
+}
+
+// wait は、プロセスが終わるまで待ち、残ったプロセスグループを止める。Stop を経ずに終わったら failed にする。
+func (r *Runtime) wait(c *component, p *proc, outputs ...*lineWriter) {
+	err := p.cmd.Wait()
+	// グループの先頭が終わっても、子が残っていることがある。
+	_ = syscall.Kill(-p.pid, syscall.SIGKILL)
+	for _, w := range outputs {
+		w.Flush()
+	}
+	status := "exited"
+	if err != nil {
+		status += ": " + err.Error()
+	}
+	r.mu.Lock()
+	r.log(c, domain.LogRun, status)
+	if c.proc == p && !p.stopping {
+		c.proc = nil
+		r.setState(c, domain.StateFailed, status)
+	}
+	r.mu.Unlock()
+	close(p.done)
+}
+
+// terminate は、p のプロセスグループに SIGTERM を送り、StopTimeout のあいだに終わらないか ctx が終わったら
+// SIGKILL を送って、終わるまで待つ。
+func (r *Runtime) terminate(ctx context.Context, p *proc) {
+	select {
+	case <-p.done:
+		return
+	default:
+	}
+	_ = syscall.Kill(-p.pid, syscall.SIGTERM)
+	timer := time.NewTimer(r.cfg.StopTimeout)
+	defer timer.Stop()
+	select {
+	case <-p.done:
+		return
+	case <-timer.C:
+	case <-ctx.Done():
+	}
+	_ = syscall.Kill(-p.pid, syscall.SIGKILL)
+	<-p.done
+}
+
+// Stop は port.ProcessSupervisor を満たす。
+func (r *Runtime) Stop(ctx context.Context, name domain.ComponentName) error {
+	c, err := r.component(name)
+	if err != nil {
+		return err
+	}
+	c.procMu.Lock()
+	defer c.procMu.Unlock()
+	r.stop(ctx, c)
+	return nil
+}
+
+// stop は c.procMu を持った状態で呼ぶ。
+func (r *Runtime) stop(ctx context.Context, c *component) {
+	r.mu.Lock()
+	p := c.proc
+	if p == nil {
+		r.mu.Unlock()
+		return
+	}
+	p.stopping = true
+	r.setState(c, domain.StateShuttingDown, "")
+	r.mu.Unlock()
+	r.terminate(ctx, p)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if c.proc == p {
+		c.proc = nil
+	}
+	r.setState(c, domain.StateStopped, "")
+}
+
+// Restart は port.ProcessSupervisor を満たす。
+func (r *Runtime) Restart(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	c, err := r.component(name)
+	if err != nil {
+		return domain.Process{}, err
+	}
+	c.procMu.Lock()
+	defer c.procMu.Unlock()
+	r.mu.Lock()
+	built := c.binary != ""
+	r.mu.Unlock()
+	if !built {
+		return domain.Process{}, fmt.Errorf("process runtime: %q has no successful build: %w", name, domain.ErrNotReady)
+	}
+	r.stop(ctx, c)
+	return r.start(ctx, c)
+}
+
+// Close は、動いているすべてのコンポーネントを止める。バックエンドを終えるときに呼ぶ。
+// 子プロセスは自分のプロセスグループで動くので、呼ばずにバックエンドが終わると残る。
+func (r *Runtime) Close() error {
+	var wg sync.WaitGroup
+	for _, c := range r.components {
+		wg.Go(func() {
+			c.procMu.Lock()
+			defer c.procMu.Unlock()
+			r.stop(context.Background(), c)
+		})
+	}
+	wg.Wait()
+	return nil
+}
+
+// State は port.ProcessSupervisor を満たす。
+func (r *Runtime) State(_ context.Context, name domain.ComponentName) (domain.ComponentState, error) {
+	c, err := r.component(name)
+	if err != nil {
+		return "", err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return c.state, nil
+}
+
+// LoadedSettings は port.ProcessSupervisor を満たす。
+func (r *Runtime) LoadedSettings(_ context.Context, name domain.ComponentName) (domain.Settings, error) {
+	c, err := r.component(name)
+	if err != nil {
+		return domain.Settings{}, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if c.state != domain.StateRunning || c.proc == nil {
+		return domain.Settings{}, fmt.Errorf("process runtime: %q is not running: %w", name, domain.ErrNotReady)
+	}
+	return cloneSettings(c.proc.loaded), nil
+}
+
+// ResetData は port.DataResetter を満たす。
+func (r *Runtime) ResetData(_ context.Context, name domain.ComponentName) error {
+	c, err := r.component(name)
+	if err != nil {
+		return err
+	}
+	c.procMu.Lock()
+	defer c.procMu.Unlock()
+	r.mu.Lock()
+	running := c.proc != nil
+	r.mu.Unlock()
+	if running {
+		return fmt.Errorf("process runtime: %q is running: %w", name, domain.ErrNotReady)
+	}
+	dir := r.dataDir(name)
+	if err := os.RemoveAll(dir); err != nil {
+		return fmt.Errorf("process runtime: remove data of %q: %w", name, err)
+	}
+	r.mu.Lock()
+	r.log(c, domain.LogRun, "data removed: "+dir)
+	r.mu.Unlock()
+	return nil
+}
+
+func cloneSettings(s domain.Settings) domain.Settings {
+	return domain.Settings{Flags: maps.Clone(s.Flags), FeatureGates: maps.Clone(s.FeatureGates)}
+}
