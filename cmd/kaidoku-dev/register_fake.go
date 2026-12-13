@@ -22,6 +22,7 @@ import (
 	objectidentifierfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectidentifier/fake"
 	objectsubmitterfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/fake"
 	objecttypesourcefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/fake"
+	objectwatcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectwatcher/fake"
 	probecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
 	sourcebrowserfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcebrowser/fake"
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
@@ -124,6 +125,7 @@ func init() {
 		return src, nil
 	})
 	objectSubmitters.Register(Fake, func(Env) (port.ObjectSubmitter, error) { return objectsubmitterfake.New(), nil })
+	objectWatchers.Register(Fake, func(Env) (port.ObjectWatcher, error) { return objectwatcherfake.New(nil), nil })
 	nodeSimulators.Register(Fake, func(Env) (port.NodeSimulator, error) { return nodesimulatorfake.New(), nil })
 	leaseRemovers.Register(Fake, func(Env) (port.LeaseRemover, error) { return leaseremoverfake.New(), nil })
 	traceStores.Register(Fake, func(Env) (port.TraceStore, error) { return tracestorefake.New(), nil })

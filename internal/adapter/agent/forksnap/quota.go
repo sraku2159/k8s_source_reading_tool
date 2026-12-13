@@ -1,0 +1,72 @@
+package forksnap
+
+import (
+	"maps"
+	"slices"
+)
+
+// quota は、関数ごとの写しの上限と、作った写しの数。値として扱い、変えるときは新しい quota を返す。
+// 数は Session のあいだ続けて数え、上限を置き換えても数え直さない（上限を上げると、その差の分だけ写す）。
+type quota struct {
+	limits map[string]int
+	made   map[string]int
+}
+
+// withLimits は、上限を limits に置き換えた quota を返す。作った数はそのまま。
+func (q quota) withLimits(limits map[string]int) quota {
+	return quota{limits: maps.Clone(limits), made: q.made}
+}
+
+// counted は、関数 fn の写しを1つ数えた quota を返す。
+func (q quota) counted(fn string) quota {
+	made := maps.Clone(q.made)
+	if made == nil {
+		made = map[string]int{}
+	}
+	made[fn]++
+	return quota{limits: q.limits, made: made}
+}
+
+// exhausted は、関数 fn の写しが上限に達したかを返す。上限のない（写す対象でない）関数は達しているとする。
+func (q quota) exhausted(fn string) bool { return q.made[fn] >= q.limits[fn] }
+
+// armable は、addrs（番地から関数の名前）のうち、上限に達していない関数の番地を返す。
+func (q quota) armable(addrs map[uint64]string) map[uint64]string {
+	out := make(map[uint64]string, len(addrs))
+	for addr, fn := range addrs {
+		if !q.exhausted(fn) {
+			out[addr] = fn
+		}
+	}
+	return out
+}
+
+// breakpointDiff は、置いている int3 を want に合わせるための変更。
+type breakpointDiff struct {
+	remove []uint64          // 外す番地
+	add    []uint64          // 新しく置く番地
+	rename map[uint64]string // 置いたまま、関数の名前だけ変える番地
+}
+
+// diffBreakpoints は、置いている int3（番地から関数の名前）を want（番地から関数の名前）に合わせる変更を返す。
+// 番地はどれも実行中の番地。remove と add は小さい順に並べる。
+func diffBreakpoints(placed, want map[uint64]string) breakpointDiff {
+	d := breakpointDiff{rename: map[uint64]string{}}
+	for addr := range placed {
+		if _, keep := want[addr]; !keep {
+			d.remove = append(d.remove, addr)
+		}
+	}
+	for addr, name := range want {
+		old, ok := placed[addr]
+		switch {
+		case !ok:
+			d.add = append(d.add, addr)
+		case old != name:
+			d.rename[addr] = name
+		}
+	}
+	slices.Sort(d.remove)
+	slices.Sort(d.add)
+	return d
+}

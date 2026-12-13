@@ -73,6 +73,9 @@ type Config struct {
 	Traces port.TraceStore
 	// Recording は、記録の開始と停止。nil なら記録の操作は failed_precondition を返し、送信しても記録を始めない。
 	Recording Recording
+	// Overhead は追跡の重さの測定（usecase.OverheadMeter）。nil なら測る要求は failed_precondition を返す。
+	// 測定は Context の寿命で裏で続ける。
+	Overhead OverheadMeter
 	// Snapshots は、スナップショットを取り、一覧し、消す。nil なら取ると消すは failed_precondition、一覧は空を返す。
 	Snapshots Snapshots
 	// SnapshotReader は、スナップショットのダンプを開いて中を見る。nil ならダンプの中を見る要求は
@@ -160,7 +163,11 @@ func New(cfg Config) (*Server, error) {
 	api := http.NewServeMux()
 	api.Handle(uiv1connect.NewClusterServiceHandler(s, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewObjectServiceHandler(objectService{types: cfg.Objects, submitter: cfg.Submitter, recording: cfg.Recording}, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewTraceServiceHandler(traceService{store: cfg.Traces, recording: cfg.Recording}, connect.WithReadMaxBytes(maxRequestBytes)))
+	traces := traceService{store: cfg.Traces, recording: cfg.Recording}
+	if cfg.Overhead != nil {
+		traces.overhead = newOverheadJob(cfg.Overhead, cfg.Context, &s.pending)
+	}
+	api.Handle(uiv1connect.NewTraceServiceHandler(traces, connect.WithReadMaxBytes(maxRequestBytes)))
 	snapshots := snapshotService{snapshots: cfg.Snapshots}
 	if cfg.SnapshotReader != nil {
 		snapshots.views = newOpenViews(cfg.SnapshotReader, cfg.SnapshotViewIdle)

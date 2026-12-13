@@ -59,8 +59,7 @@ func Start(ctx context.Context, pid int, binary string, opts Options) (*Session,
 		runtime.LockOSThread()
 		defer syms.close()
 		t := &tracer{pid: pid, syms: syms, bias: bias, opts: opts, hits: s.hits,
-			threads: map[int]bool{}, bps: map[uint64]*breakpoint{}, placed: map[uint64]bool{},
-			limits: map[string]int{}, made: map[string]int{}}
+			threads: map[int]bool{}, bps: map[uint64]*breakpoint{}, placed: map[uint64]bool{}}
 		s.err = t.run(started, s.reqs)
 		s.hits.close()
 		close(s.done)
@@ -100,8 +99,8 @@ func (s *Session) SetFunctions(ctx context.Context, targets []Target) error {
 		if err != nil {
 			return err
 		}
-		t.limits = limits
-		return t.withStopped(func(tid int) error { return t.setBreakpoints(tid, t.armable(addrs)) })
+		t.quota = t.quota.withLimits(limits)
+		return t.withStopped(func(tid int) error { return t.setBreakpoints(tid, t.quota.armable(addrs)) })
 	}})
 }
 
@@ -198,22 +197,7 @@ type tracer struct {
 	bps     map[uint64]*breakpoint // 実行中の番地から
 	placed  map[uint64]bool        // 一度でも int3 を置いた番地（外したあとに届いた当たりを見分ける）
 	pending map[int]syscall.Signal // 1命令進めるあいだに届いた、あとで渡すシグナル
-	limits  map[string]int         // 関数ごとの写しの上限（SetFunctions で置き換える）
-	made    map[string]int         // 関数ごとに作った写しの数（Session のあいだ続けて数える）
-}
-
-// exhausted は、関数 fn の写しが上限に達したかを返す。
-func (t *tracer) exhausted(fn string) bool { return t.made[fn] >= t.limits[fn] }
-
-// armable は、addrs（リンクしたときの番地から関数の名前）のうち、上限に達していない関数の番地を返す。
-func (t *tracer) armable(addrs map[uint64]string) map[uint64]string {
-	out := make(map[uint64]string, len(addrs))
-	for addr, fn := range addrs {
-		if !t.exhausted(fn) {
-			out[addr] = fn
-		}
-	}
-	return out
+	quota   quota                  // 関数ごとの写しの上限と作った数（上限は SetFunctions で置き換える）
 }
 
 var errTargetExited = errors.New("forksnap: target exited")
@@ -384,10 +368,10 @@ func (t *tracer) hit(tid int, regs unix.PtraceRegs, addr uint64, bp *breakpoint)
 	saved := regs
 	setPC(&saved, addr)
 	h := Hit{Function: bp.function, TID: tid, At: start, Goroutine: t.goroutine(tid, gPointer(&saved))}
-	if !t.exhausted(bp.function) {
+	if !t.quota.exhausted(bp.function) {
 		h.Child, h.Err = t.inject(tid, saved)
 		if h.Child != 0 {
-			t.made[bp.function]++
+			t.quota = t.quota.counted(bp.function)
 		}
 	}
 	if err := t.resume(tid, saved, addr, bp); err != nil {
@@ -410,7 +394,7 @@ func (t *tracer) resume(tid int, saved unix.PtraceRegs, addr uint64, bp *breakpo
 	if _, err := t.step(tid); err != nil {
 		return err
 	}
-	if t.exhausted(bp.function) {
+	if t.quota.exhausted(bp.function) {
 		// 上限に達した。この関数の int3 をすべて外し、それからは止めない（ほかの本体の分も、このスレッドで書く）。
 		delete(t.bps, addr)
 		if err := t.removeFunction(tid, bp.function); err != nil {
@@ -586,30 +570,27 @@ func (t *tracer) interrupt(tid int) error {
 // setBreakpoints は、置いている int3 を want に合わせる（止まっているスレッド tid でメモリを書く）。
 // want はリンクしたときの番地から関数の名前。
 func (t *tracer) setBreakpoints(tid int, want map[uint64]string) error {
-	runAddr := map[uint64]string{}
+	runAddr := make(map[uint64]string, len(want))
 	for addr, name := range want {
 		runAddr[addr+t.bias] = name
 	}
+	current := make(map[uint64]string, len(t.bps))
 	for addr, bp := range t.bps {
-		if _, keep := runAddr[addr]; keep {
-			continue
-		}
-		if err := poke(tid, addr, bp.orig); err != nil {
+		current[addr] = bp.function
+	}
+	d := diffBreakpoints(current, runAddr)
+	for _, addr := range d.remove {
+		if err := poke(tid, addr, t.bps[addr].orig); err != nil {
 			return err
 		}
 		delete(t.bps, addr)
 	}
-	var patches []Patch
-	for addr, name := range runAddr {
-		if bp, ok := t.bps[addr]; ok {
-			bp.function = name
-			continue
-		}
-		orig := make([]byte, len(breakInsn))
-		if _, err := unix.PtracePeekData(tid, uintptr(addr), orig); err != nil {
-			return fmt.Errorf("forksnap: read %#x: %w", addr, err)
-		}
-		patches = append(patches, Patch{Addr: addr, Orig: orig})
+	for addr, name := range d.rename {
+		t.bps[addr].function = name
+	}
+	patches, err := readPatches(tid, d.add)
+	if err != nil {
+		return err
 	}
 	if len(patches) > 0 && t.opts.BeforePatch != nil {
 		if err := t.opts.BeforePatch(patches); err != nil {
@@ -624,6 +605,19 @@ func (t *tracer) setBreakpoints(tid int, want map[uint64]string) error {
 		t.placed[p.Addr] = true
 	}
 	return nil
+}
+
+// readPatches は、addrs のそれぞれで int3 が上書きする元の機械語を、止まっているスレッド tid で読む。
+func readPatches(tid int, addrs []uint64) ([]Patch, error) {
+	patches := make([]Patch, 0, len(addrs))
+	for _, addr := range addrs {
+		orig := make([]byte, len(breakInsn))
+		if _, err := unix.PtracePeekData(tid, uintptr(addr), orig); err != nil {
+			return nil, fmt.Errorf("forksnap: read %#x: %w", addr, err)
+		}
+		patches = append(patches, Patch{Addr: addr, Orig: orig})
+	}
+	return patches, nil
 }
 
 // detachAll は、すべてのスレッドを止めてから外す。外す前に、外した int3 に当たっていたスレッドは元の命令に戻す。
