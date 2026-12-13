@@ -53,12 +53,12 @@ jobs:
           set -euo pipefail
           all() { echo "go=true" >> "$GITHUB_OUTPUT"; echo "ui=true" >> "$GITHUB_OUTPUT"; echo "比べる相手がないので、全部を動かす"; exit 0; }
           if [ "$EVENT" = pull_request ]; then
-            files=$(git diff --name-only HEAD^1 HEAD) || all
+            files=$(git -c core.quotePath=false diff --name-only HEAD^1 HEAD) || all
           else
             # main への push。前の先頭を取れなければ（初めての push など）全部を動かす。
             case "$BEFORE" in ""|0000000000000000000000000000000000000000) all ;; esac
             git fetch --depth=1 origin "$BEFORE" 2>/dev/null || all
-            files=$(git diff --name-only "$BEFORE" HEAD) || all
+            files=$(git -c core.quotePath=false diff --name-only "$BEFORE" HEAD) || all
           fi
           printf '%s\n' "$files"
           both='^(api/|buf\.yaml$|buf\.gen\.yaml$|mise\.toml$|\.github/workflows/ci\.yml$)'
