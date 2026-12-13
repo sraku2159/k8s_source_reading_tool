@@ -264,9 +264,19 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
-	recording, err := newRecording(env, opts, cluster, traces, events, log)
+	// 観測する箇所の定義。組み込みに、使う人が UI で足した・外した定義を重ねる（#399）。記録とブレークポイントに同じものを渡す。
+	builtinProbes, err := probeCatalogs.Select(env, opts.use)
 	if err != nil {
 		return nil, err
+	}
+	probes := usecase.NewProbeOverrides(builtinProbes)
+	recording, probeEditor, err := newRecording(env, opts, cluster, traces, probes, events, log)
+	if err != nil {
+		return nil, err
+	}
+	var probesAPI httpapi.Probes
+	if probeEditor != nil {
+		probesAPI = probeEditor
 	}
 	watchingLeader, err := watchLeaderLoss(ctx, cluster, catalog, runtime, recording, log)
 	if err != nil {
@@ -276,7 +286,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
-	breakpoints, err := newBreakpoints(env, opts, cluster, events, log)
+	breakpoints, err := newBreakpoints(env, opts, cluster, probes, events, log)
 	if err != nil {
 		return nil, err
 	}
@@ -325,6 +335,8 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		Sources: sourceView,
 		// ソースコードで選んだ行の周辺情報（#380）。
 		LineDetails: lineDetails,
+		// 観測する箇所の一覧と、足す・外す・戻す（#399）。記録を組み立てないときは nil。
+		Probes: probesAPI,
 	})
 	if err != nil {
 		return nil, err

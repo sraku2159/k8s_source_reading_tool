@@ -1,0 +1,188 @@
+import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  ListedProbeSchema,
+  type ListedProbe,
+  type ProbeDefinition,
+  type RemoveProbeRequest,
+  type RestoreProbeRequest,
+} from "../../gen/ui/v1/ui_pb";
+import { routes } from "../../routes";
+import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
+import { renderAt } from "../../testing/routeContract";
+
+afterEach(cleanup);
+
+const kcm = "kube-controller-manager";
+const syncDeployment = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment";
+
+/** 組み込みの1つから始まり、足す・外す・戻すを覚える偽の ProbeService。notApplied を返すようにもできる。 */
+function fakeProbes(notApplied = "") {
+  const builtin = create(ListedProbeSchema, {
+    definition: {
+      id: "kcm-deployment-sync",
+      component: kcm,
+      function: syncDeployment,
+      stepKind: "controller-sync",
+      extract: [{ name: "key", expr: "key" }],
+    },
+  });
+  let added: ListedProbe[] = [];
+  const set: ProbeDefinition[] = [];
+  const removed: RemoveProbeRequest[] = [];
+  const restored: RestoreProbeRequest[] = [];
+  const service: FakeServices["probes"] = {
+    listProbes: (req) => {
+      if (req.component !== kcm) {
+        throw new ConnectError("not built", Code.FailedPrecondition);
+      }
+      return { probes: [builtin, ...added] };
+    },
+    setProbe: (req) => {
+      const d = req.definition;
+      if (!d) {
+        throw new ConnectError("definition is required", Code.InvalidArgument);
+      }
+      if (d.function.includes("Bad")) {
+        throw new ConnectError(`probe "${d.id}": bad symbol`, Code.InvalidArgument);
+      }
+      set.push(d);
+      added = [
+        ...added.filter((p) => p.definition?.id !== d.id),
+        create(ListedProbeSchema, { definition: d, added: true }),
+      ];
+      return { change: { notApplied } };
+    },
+    removeProbe: (req) => {
+      removed.push(req);
+      const before = added.length;
+      added = added.filter((p) => p.definition?.id !== req.id);
+      if (added.length === before) {
+        builtin.removed = true;
+      }
+      return { change: { notApplied } };
+    },
+    restoreProbe: (req) => {
+      restored.push(req);
+      builtin.removed = false;
+      return { change: {} };
+    },
+  };
+  return { service, set, removed, restored };
+}
+
+function open(url: string, probes: FakeServices["probes"]) {
+  return renderAt(routes, url, createFakeTransport({ probes }));
+}
+
+function field(form: HTMLElement, name: string) {
+  return within(form).getByRole("textbox", { name });
+}
+
+describe("ProbesPage", () => {
+  it("lists the builtin probes from the component page, removes one and restores it", async () => {
+    const fake = fakeProbes();
+    open(`/components/${kcm}`, fake.service);
+    fireEvent.click(await screen.findByRole("link", { name: "観測する箇所" }));
+    const item = await screen.findByRole("listitem", { name: "kcm-deployment-sync" });
+    expect(item.textContent).toContain(
+      "（組み込み）: deployment.(*DeploymentController).syncDeployment の入口、ステップの種類 controller-sync、取り出す値 key=key",
+    );
+
+    fireEvent.click(within(item).getByRole("button", { name: "kcm-deployment-sync を外す" }));
+    expect((await screen.findByRole("status")).textContent).toBe("kcm-deployment-sync を外しました。");
+    expect(fake.removed[0]).toMatchObject({ component: kcm, id: "kcm-deployment-sync" });
+    const removed = await screen.findByRole("button", { name: "kcm-deployment-sync を戻す" });
+    expect(screen.getByRole("listitem", { name: "kcm-deployment-sync" }).textContent).toContain(
+      "（組み込み、外している）",
+    );
+
+    fireEvent.click(removed);
+    expect(await screen.findByRole("button", { name: "kcm-deployment-sync を外す" })).toBeTruthy();
+    expect(fake.restored[0]).toMatchObject({ component: kcm, id: "kcm-deployment-sync" });
+  });
+
+  it("adds a line probe with a condition and extracted values written like probes.yaml", async () => {
+    const fake = fakeProbes();
+    open(`/components/${kcm}/probes?file=pkg/controller/deployment/sync.go&line=42`, fake.service);
+    const form = await screen.findByRole("form", { name: "観測する箇所を足す" });
+    expect(within(form).getByRole("radio", { name: "関数の中の行" })).toHaveProperty("checked", true);
+    expect(field(form, "ファイル")).toHaveProperty("value", "pkg/controller/deployment/sync.go");
+    expect(field(form, "行")).toHaveProperty("value", "42");
+
+    fireEvent.change(field(form, "ID"), { target: { value: "my-line" } });
+    fireEvent.change(field(form, "関数"), { target: { value: syncDeployment } });
+    fireEvent.change(field(form, "条件"), { target: { value: 'key != ""' } });
+    fireEvent.change(field(form, "ステップの種類"), { target: { value: "controller-sync" } });
+    fireEvent.change(field(form, "取り出す値 1 の名前"), { target: { value: "key" } });
+    fireEvent.change(field(form, "取り出す値 1 の式"), { target: { value: "key" } });
+    fireEvent.click(within(form).getByRole("button", { name: "取り出す値を増やす" }));
+    fireEvent.change(field(form, "取り出す値 2 の名前"), { target: { value: "namespace" } });
+    fireEvent.change(field(form, "取り出す値 2 の式"), { target: { value: "d.Namespace" } });
+    fireEvent.click(within(form).getByRole("button", { name: "足す" }));
+
+    expect((await screen.findByRole("status")).textContent).toBe("my-line を足しました。");
+    expect(fake.set[0]).toMatchObject({
+      id: "my-line",
+      component: kcm,
+      function: syncDeployment,
+      file: "pkg/controller/deployment/sync.go",
+      line: 42n,
+      return: false,
+      condition: 'key != ""',
+      stepKind: "controller-sync",
+      extract: [
+        { name: "key", expr: "key" },
+        { name: "namespace", expr: "d.Namespace" },
+      ],
+    });
+    const item = await screen.findByRole("listitem", { name: "my-line" });
+    expect(item.textContent).toContain("（足したもの）");
+    expect(item.textContent).toContain("pkg/controller/deployment/sync.go の 42 行目");
+    expect(field(form, "ID")).toHaveProperty("value", "");
+  });
+
+  it("copies a builtin probe into the form to replace it, and says when the change could not reach the recording", async () => {
+    const fake = fakeProbes("agent unreachable");
+    open(`/components/${kcm}/probes`, fake.service);
+    fireEvent.click(await screen.findByRole("button", { name: "kcm-deployment-sync をもとに足す" }));
+    const form = screen.getByRole("form", { name: "観測する箇所を足す" });
+    expect(field(form, "ID")).toHaveProperty("value", "kcm-deployment-sync");
+    expect(field(form, "取り出す値 1 の式")).toHaveProperty("value", "key");
+    fireEvent.click(within(form).getByRole("radio", { name: "関数の戻り" }));
+    fireEvent.click(within(form).getByRole("button", { name: "足す" }));
+
+    expect((await screen.findByRole("alert", { name: "反映できなかった変更" })).textContent).toBe(
+      "変更は持ちましたが、記録の途中のトレースには反映できませんでした。次の記録から効きます（agent unreachable）",
+    );
+    expect(fake.set[0]).toMatchObject({ id: "kcm-deployment-sync", return: true });
+  });
+
+  it("points out a missing field before sending and shows the backend's rejection", async () => {
+    const fake = fakeProbes();
+    open(`/components/${kcm}/probes`, fake.service);
+    const form = await screen.findByRole("form", { name: "観測する箇所を足す" });
+    fireEvent.change(field(form, "ID"), { target: { value: "p" } });
+    fireEvent.change(field(form, "関数"), { target: { value: "pkg.Bad" } });
+    fireEvent.click(within(form).getByRole("button", { name: "足す" }));
+    expect(within(form).getByRole("alert", { name: "定義の誤り" }).textContent).toBe(
+      "ステップの種類を入れてください（例: controller-sync）",
+    );
+    expect(fake.set).toEqual([]);
+
+    fireEvent.change(field(form, "ステップの種類"), { target: { value: "s" } });
+    fireEvent.click(within(form).getByRole("button", { name: "足す" }));
+    expect((await screen.findByRole("alert", { name: "操作の失敗" })).textContent).toBe(
+      '観測する箇所の追加に失敗しました。定義が正しくありません（invalid_argument）: probe "p": bad symbol',
+    );
+  });
+
+  it("says when the component has not been built", async () => {
+    open("/components/kube-scheduler/probes", fakeProbes().service);
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "観測する箇所の一覧の取得に失敗しました。このコンポーネントはまだビルドしていないか",
+    );
+  });
+});

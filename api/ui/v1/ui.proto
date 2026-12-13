@@ -151,6 +151,24 @@ service DetailedFunctionService {
   rpc RemoveDetailedFunction(RemoveDetailedFunctionRequest) returns (RemoveDetailedFunctionResponse);
 }
 
+// ProbeService は、観測する箇所（記録で eBPF などが値を取る位置）の一覧と、使う人による足す・外す・戻す
+// （docs/requirements.md の「データの追跡とソースコードリーディング」、#399）。足す定義は組み込みの probes.yaml と同じ
+// 項目を持つ。変更は記録の途中ならすぐそのトレースに反映し（プロセスは止めない）、記録していなければ次の記録から効く。
+// 変更はメモリにだけ持ち、バックエンドを終えると消える。
+service ProbeService {
+  // ListProbes は、component の観測する箇所を、組み込み（外したものも含む）、足したものの順に返す。まだビルドして
+  // いないコンポーネントは failed_precondition を返す。
+  rpc ListProbes(ListProbesRequest) returns (ListProbesResponse);
+  // SetProbe は、観測する箇所を足す。同じコンポーネントで同じ ID の足した定義があれば置き換え、組み込みと同じ ID なら
+  // その代わりになる。行を観測する定義は、そのコンポーネントの今のビルドの版（コミット）に固定する。定義が正しく
+  // なければ invalid_argument、まだビルドしていなければ failed_precondition を返す。
+  rpc SetProbe(SetProbeRequest) returns (SetProbeResponse);
+  // RemoveProbe は、観測する箇所を外す。足した定義は消し、組み込みの定義は外した印を付ける（RestoreProbe で戻せる）。
+  rpc RemoveProbe(RemoveProbeRequest) returns (RemoveProbeResponse);
+  // RestoreProbe は、外した組み込みの定義を戻す。外していなければ not_found を返す。
+  rpc RestoreProbe(RestoreProbeRequest) returns (RestoreProbeResponse);
+}
+
 // SourceService は、スタックのフレームから開くソースコードと、そこからの定義へのジャンプと実装の一覧
 // （docs/requirements.md の「該当するソースコード」）。参照先は、そのコンポーネントを最後にビルドしたもの。
 service SourceService {
@@ -791,6 +809,80 @@ message RemoveDetailedFunctionRequest {
   string function = 2;
 }
 message RemoveDetailedFunctionResponse {}
+
+// ProbeDefinition は、観測する箇所の定義（domain.Probe。組み込みの probes.yaml の1つの定義と同じ項目）。観測する位置は、
+// file と line をそろえて指定すれば関数の中の行、return が true なら関数の戻り、どちらもなければ関数の入口。
+message ProbeDefinition {
+  string id = 1;
+  string component = 2;
+  // function は関数のシンボル。行や戻りを観測するときも、それを含む関数のシンボルにする。
+  string function = 3;
+  // file はリポジトリからの相対パス、line は 1 から数える行。
+  string file = 4;
+  int64 line = 5;
+  bool return = 6;
+  // condition は観測する条件の式（空なら常に観測する）。式は docs/decisions/0008-probe-expressions.md の文法で書く。
+  string condition = 7;
+  repeated ProbeExtraction extract = 8;
+  // step_kind はトレースに出すステップの種類（例: controller-sync）。
+  string step_kind = 9;
+}
+
+// ProbeExtraction は、関連付けのために取り出す値の名前と式。
+message ProbeExtraction {
+  string name = 1;
+  string expr = 2;
+}
+
+// ListedProbe は、一覧の1つの観測する箇所。
+message ListedProbe {
+  ProbeDefinition definition = 1;
+  // added は使う人が足した定義、false なら組み込みの定義。
+  bool added = 2;
+  // removed は、組み込みの定義を外したこと（記録には使わない）。
+  bool removed = 3;
+  // replaces は、足した定義が同じ ID の組み込みの定義の代わりになっていること。
+  bool replaces = 4;
+  // inactive は、行を観測する足した定義で、書いたときの版が今のビルドの版と違うこと（その版では使わない）。
+  bool inactive = 5;
+}
+
+message ListProbesRequest {
+  string component = 1;
+}
+message ListProbesResponse {
+  repeated ListedProbe probes = 1;
+}
+
+// ProbeChange は、足す・外す・戻すの結果。
+message ProbeChange {
+  // not_applied は、変更は持ったが、記録の途中のトレースへの反映に失敗した理由。空なら反映した（または記録して
+  // いない）。反映できなかった変更は次の記録から効く。
+  string not_applied = 1;
+}
+
+message SetProbeRequest {
+  ProbeDefinition definition = 1;
+}
+message SetProbeResponse {
+  ProbeChange change = 1;
+}
+
+message RemoveProbeRequest {
+  string component = 1;
+  string id = 2;
+}
+message RemoveProbeResponse {
+  ProbeChange change = 1;
+}
+
+message RestoreProbeRequest {
+  string component = 1;
+  string id = 2;
+}
+message RestoreProbeResponse {
+  ProbeChange change = 1;
+}
 
 message OpenSourceRequest {
   string component = 1;

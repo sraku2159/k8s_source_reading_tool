@@ -14,28 +14,26 @@ import (
 // 追跡の方式は opts.tracer、なければ -use で選んだ tracer。どちらもなければ記録を組み立てず nil を返す
 // （UI の記録の操作は failed_precondition になり、送信しても記録を始めない）。
 // 追跡するプロセスと参照先は cluster の起動の結果（Cluster.Targets）から渡し、ステップは events で UI に配信する。
-func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.TraceStore, events port.EventPublisher, log *slog.Logger) (httpapi.Recording, error) {
+// 観測する箇所の定義は probes（組み込みに、使う人が足した・外した定義を重ねたもの）から引き、それを記録の途中に
+// 変える口（usecase.ProbeEditor、#399）も返す。記録を組み立てないときは、その口も nil。
+func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.TraceStore, probes *usecase.ProbeOverrides, events port.EventPublisher, log *slog.Logger) (httpapi.Recording, *usecase.ProbeEditor, error) {
 	tracer := opts.tracer
 	if tracer == nil {
 		if _, ok := opts.use[tracers.point]; !ok {
-			return nil, nil
+			return nil, nil, nil
 		}
 		var err error
 		if tracer, err = tracers.Select(env, opts.use); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-	}
-	probes, err := probeCatalogs.Select(env, opts.use)
-	if err != nil {
-		return nil, err
 	}
 	rules, err := correlationRules.Select(env, opts.use)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	objects, err := objectIdentifiers.Select(env, opts.use)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	recorder, err := usecase.NewRecorder(usecase.RecorderConfig{
 		Tracer:  tracer,
@@ -46,7 +44,7 @@ func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.Tr
 		Events:  events,
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	tracing, err := usecase.NewTracing(usecase.TracingConfig{
 		Recorder: recorder,
@@ -60,9 +58,13 @@ func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.Tr
 		},
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return recordingControl{tracing: tracing, cluster: cluster}, nil
+	editor, err := usecase.NewProbeEditor(probes, tracing)
+	if err != nil {
+		return nil, nil, err
+	}
+	return recordingControl{tracing: tracing, cluster: cluster}, editor, nil
 }
 
 // recordingControl は httpapi.Recording を満たす。usecase.Tracing に、トレースの見出しの参照先と設定値を
