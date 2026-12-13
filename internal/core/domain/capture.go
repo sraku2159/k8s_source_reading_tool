@@ -116,3 +116,51 @@ type CaptureEvent struct {
 	Reason    CaptureSkipReason
 	Err       string
 }
+
+// CaptureMark は、トレースを記録している途中に取った写しの印（docs/decisions/0019-detailed-functions.md の案G）。
+// 写しの中身はコンポーネントのコンテナにあり（port.CaptureStore）、印は ID で指す。トレースを人に渡したときにも、
+// どの呼び出しで写したかが分かるように、関数と goroutine と時刻を持つ。
+type CaptureMark struct {
+	Capture   CaptureID
+	Component ComponentName
+	Function  string
+	Goroutine GoroutineID
+	At        time.Time
+	Paused    time.Duration
+	// Step は、写しと同じ呼び出しを観測したステップ（LinkCaptureStep）。見つからなければ空。
+	Step StepID
+}
+
+// CaptureSkipMark は、詳しく記録する関数の入口に当たったが写さなかった印。
+type CaptureSkipMark struct {
+	Component ComponentName
+	Function  string
+	Goroutine GoroutineID
+	At        time.Time
+	Reason    CaptureSkipReason
+	// Step は、同じ呼び出しを観測したステップ（LinkCaptureStep）。見つからなければ空。
+	Step StepID
+}
+
+// CaptureStepWindow は、写しとステップを同じ呼び出しとみなす時刻の差の上限。写しの時刻（ヘルパーが当たりを
+// 受け取った時刻）とステップの時刻（eBPF のイベントの時刻）は、同じ入口でも数ミリ秒ずれる。
+const CaptureStepWindow = 50 * time.Millisecond
+
+// LinkCaptureStep は、コンポーネント c の goroutine g が関数 fn の入口に時刻 at に当たったのと同じ呼び出しを
+// 観測したステップを、steps から選んで返す。コンポーネント、関数、goroutine が同じで、時刻の差が
+// CaptureStepWindow 以内のステップのうち、差がいちばん小さいもの（同じなら先のもの）。なければ空。
+// 捨てたイベントのステップ（Step.Lost）は選ばない。
+func LinkCaptureStep(steps []Step, c ComponentName, fn string, g GoroutineID, at time.Time) StepID {
+	var best StepID
+	bestDiff := CaptureStepWindow + 1
+	for _, s := range steps {
+		if s.Lost > 0 || s.Component != c || s.Function != fn || s.Goroutine != g {
+			continue
+		}
+		d := s.Time.Sub(at).Abs()
+		if d <= CaptureStepWindow && d < bestDiff {
+			best, bestDiff = s.ID, d
+		}
+	}
+	return best
+}
