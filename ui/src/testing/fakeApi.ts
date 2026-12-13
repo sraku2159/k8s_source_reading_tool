@@ -18,6 +18,7 @@ export interface FakeServices {
 
 const emptyCluster: ServiceImpl<typeof ClusterService> = {
   getStatus: () => ({}),
+  listComponents: () => ({}),
   listSources: () => ({}),
   startCluster: () => ({}),
   stopCluster: () => ({}),
