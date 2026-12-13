@@ -3,3 +3,6 @@ node_modules
 package-lock.json
 # buf generate の出力（api/ui/v1 から作る）。
 src/gen
+e2e/dist
+e2e/report
+e2e/results

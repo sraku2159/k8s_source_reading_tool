@@ -1,0 +1,8 @@
+{
+  // ブラウザのテスト（Node で動く Playwright のテストと設定）の型の検査。ページの側（e2e/app）は tsconfig.json で見る。
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["e2e/tests", "playwright.config.ts"]
+}
