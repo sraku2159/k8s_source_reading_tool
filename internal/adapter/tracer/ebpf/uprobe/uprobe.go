@@ -32,9 +32,9 @@ const (
 	maxOps = 256
 	nslots = 256
 	strHdr = 8 // struct strhdr
-	// recordHead は record の strs より前の大きさ（used まで）。
-	recordHead = 8*3 + 4*2 + 8*2 + 8*nstack + 8*nslots + 8*(nslots/64) + 8
-	// strArea は record の strs の大きさ。
+	// recordHead は record の data より前の大きさ（ok まで）。
+	recordHead = 8*3 + 4*2 + 8*3 + 8*(nslots/64)
+	// strArea は record の data のうち文字列の部分の大きさ。
 	strArea = expr.MaxStrings * (strHdr + expr.MaxBytes)
 )
 
@@ -102,8 +102,8 @@ type op struct {
 }
 
 type prog struct {
-	Probe, Flags, NOps, NStrings uint32
-	Ops                          [maxOps]op
+	Probe, Flags, NOps, NSlots uint32
+	Ops                        [maxOps]op
 }
 
 // Set は、実行時の番地 ip で idx 番目（0〜3）の観測の読む手順を置く。番地に付けた uprobe は、置いた観測ごとに
@@ -115,7 +115,7 @@ func (o *Objects) Set(ip uint64, idx int, probe, flags uint32, p *expr.Program) 
 	if len(p.Ops) > maxOps || p.NumSlots > nslots || p.NumStrings > expr.MaxStrings {
 		return fmt.Errorf("uprobe: program too large")
 	}
-	v := prog{Probe: probe, Flags: flags, NOps: uint32(len(p.Ops)), NStrings: uint32(p.NumStrings)}
+	v := prog{Probe: probe, Flags: flags, NOps: uint32(len(p.Ops)), NSlots: uint32(p.NumSlots)}
 	for i, x := range p.Ops {
 		v.Ops[i] = op{Code: uint8(x.Code), Dst: x.Dst, A: x.A, B: x.B, C: x.C, Size: x.Size, Imm: x.Imm}
 	}
@@ -165,36 +165,41 @@ func (o *Objects) Read() (Record, error) {
 }
 
 func decode(b []byte) (Record, error) {
-	if len(b) < recordHead || len(b)-recordHead > strArea {
+	if len(b) < recordHead {
 		return Record{}, fmt.Errorf("uprobe: bad record size %d", len(b))
 	}
 	le := binary.LittleEndian
 	u64 := func(off int) uint64 { return le.Uint64(b[off:]) }
 	pidTgid := u64(8)
 	r := Record{Time: u64(0), PID: uint32(pidTgid >> 32), TID: uint32(pidTgid), IP: u64(16), Probe: le.Uint32(b[24:]), RetAddr: u64(32)}
-	if n := int64(u64(40)); n > 0 {
-		for i := 0; i < int(n/8) && i < nstack; i++ {
-			r.Stack = append(r.Stack, u64(48+8*i))
-		}
+	// data には使った分だけが、スタック、文字列、値の場所の順に詰めて並ぶ。
+	ns, used := int(le.Uint32(b[28:])), u64(48)
+	stk := int64(u64(40)) // 負なら bpf_get_stack が失敗し、スタックはない
+	if stk < 0 {
+		stk = 0
 	}
-	slots := 48 + 8*nstack
-	okBits := slots + 8*nslots
-	r.Frame.Slots = make([]expr.Slot, nslots)
+	if ns > nslots || stk > 8*nstack || stk%8 != 0 || used > strArea || uint64(len(b)-recordHead) != uint64(stk)+used+uint64(8*ns) {
+		return Record{}, fmt.Errorf("uprobe: bad record: %d bytes with %d stack bytes, %d string bytes and %d slots", len(b), stk, used, ns)
+	}
+	strs := recordHead + int(stk)
+	slots := strs + int(used)
+	for off := recordHead; off < strs; off += 8 {
+		r.Stack = append(r.Stack, u64(off))
+	}
+	okBits := recordHead - 8*(nslots/64)
+	r.Frame.Slots = make([]expr.Slot, ns)
 	for i := range r.Frame.Slots {
 		r.Frame.Slots[i] = expr.Slot{V: u64(slots + 8*i), OK: u64(okBits+8*(i/64))>>(i%64)&1 == 1}
 	}
 	// 写せた文字列だけが、見出し（番号と長さ）と中身の順に 8 バイトの境目で詰めて並ぶ。並ばない番号は読めなかった。
-	if used := u64(recordHead - 8); used != uint64(len(b)-recordHead) {
-		return Record{}, fmt.Errorf("uprobe: record says %d bytes of strings, got %d", used, len(b)-recordHead)
-	}
 	r.Frame.Strings = make([][]byte, expr.MaxStrings)
-	for off := recordHead; off < len(b); {
-		if len(b)-off < strHdr {
+	for off := strs; off < slots; {
+		if slots-off < strHdr {
 			return Record{}, fmt.Errorf("uprobe: truncated string header at %d", off)
 		}
 		idx, n := int(le.Uint16(b[off:])), int(int32(le.Uint32(b[off+4:])))
 		end := off + strHdr + n
-		if idx >= expr.MaxStrings || n < 0 || n > expr.MaxBytes || end > len(b) {
+		if idx >= expr.MaxStrings || n < 0 || n > expr.MaxBytes || end > slots {
 			return Record{}, fmt.Errorf("uprobe: bad string %d of %d bytes at %d", idx, n, off)
 		}
 		r.Frame.Strings[idx] = append([]byte{}, b[off+strHdr:end]...)
