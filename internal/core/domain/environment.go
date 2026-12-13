@@ -92,7 +92,7 @@ const (
 	PermissionPtrace Permission = "ptrace"
 )
 
-// Mount は、共有の置き場を箱の中のパスに置くこと。
+// Mount は、共有の置き場を箱の中のパスに置くこと。1つの共有の置き場は、どの箱でも同じパスに置く。
 type Mount struct {
 	// Volume は RuntimeDefinition.Volumes の名前。
 	Volume string
@@ -181,8 +181,10 @@ func (d RuntimeDefinition) validate() error {
 			return fmt.Errorf("component %q has %d instances, but only %d is supported for now", name, n, MaxReplicas)
 		}
 	}
-	// volumes は、共有の置き場の名前から、それを使う提供者へ（まだ使われていなければ空）。
+	// volumes は、共有の置き場の名前から、それを使う提供者へ（まだ使われていなければ空）。paths は、共有の置き場の
+	// 名前から、それを置いた箱の中のパスへ。
 	volumes := map[string]string{}
+	paths := map[string]string{}
 	for _, v := range d.Volumes {
 		if !isLabel(v.Name) {
 			return fmt.Errorf("volume name %q must be a lowercase DNS label", v.Name)
@@ -222,6 +224,12 @@ func (d RuntimeDefinition) validate() error {
 				return fmt.Errorf("volume %q is mounted by boxes of providers %q and %q", m.Volume, p, b.Provider)
 			}
 			volumes[m.Volume] = b.Provider
+			// ソースとビルドの出力を、どの箱でも同じパスに見せる。ビルドの箱で埋め込んだパス（デバッグ情報、
+			// BuildPlan.Binary）をそのままほかの箱で使え、パスの対応表が要らない（#128、#125）。
+			if p, ok := paths[m.Volume]; ok && p != m.Path {
+				return fmt.Errorf("volume %q is mounted at %q and %q; mount it at the same path in every box", m.Volume, p, m.Path)
+			}
+			paths[m.Volume] = m.Path
 		}
 	}
 	for _, w := range workloads {
