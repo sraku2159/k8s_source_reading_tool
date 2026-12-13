@@ -99,7 +99,7 @@ describe("SnapshotDumpPage", () => {
     expect(dump.stacks.map((r) => [r.snapshotId, r.component, r.goroutine])).toEqual([["s1", "kube-apiserver", 7n]]);
     const args = screen.getByRole("list", { name: "引数" });
     const obj = within(args).getByRole("listitem", { name: "obj" });
-    expect(obj.textContent).toContain("obj runtime.Object (*apps.Deployment)");
+    expect(obj.textContent).toContain("obj runtime.Object(*apps.Deployment)");
     fireEvent.click(within(obj).getByRole("button", { name: "obj の中身を読む" }));
     const content = await screen.findByRole("list", { name: "obj の中身" });
     expect(within(content).getByRole("listitem", { name: "Name" }).textContent).toBe('Name string = "web"');

@@ -38,10 +38,15 @@ describe("frameValuesAt", () => {
 });
 
 describe("describeValueType", () => {
-  it("adds the concrete type of an interface value", () => {
+  it("puts the held type in parentheses after the interface type, as Delve does", () => {
     expect(describeValueType({ type: "interface {}", concreteType: "*apps.Deployment" })).toBe(
-      "interface {} (*apps.Deployment)",
+      "interface {}(*apps.Deployment)",
     );
+    expect(describeValueType({ type: "io.Reader", concreteType: "*os.File" })).toBe("io.Reader(*os.File)");
+  });
+
+  it("shows only the interface type for a nil interface", () => {
+    expect(describeValueType({ type: "error", concreteType: "" })).toBe("error");
   });
 
   it("shows one type when the concrete type is missing or the same", () => {
