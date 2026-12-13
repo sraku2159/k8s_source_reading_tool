@@ -218,13 +218,14 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		return nil, err
 	}
 	api, err := httpapi.New(httpapi.Config{
-		Cluster:   cluster,
-		Events:    events,
-		Publisher: events,
-		UI:        web.UI(),
-		Port:      port,
-		Context:   ctx,
-		Logger:    log,
+		Cluster:    cluster,
+		Components: catalog,
+		Events:     events,
+		Publisher:  events,
+		UI:         web.UI(),
+		Port:       port,
+		Context:    ctx,
+		Logger:     log,
 	})
 	if err != nil {
 		return nil, err
