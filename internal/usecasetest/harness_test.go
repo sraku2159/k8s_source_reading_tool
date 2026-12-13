@@ -220,11 +220,15 @@ type setup struct {
 	broken domain.ComponentName
 	// failWhen は、コンポーネントごとに、偽の runtime がビルドを失敗させる条件。
 	failWhen map[domain.ComponentName]func(domain.BuildSource) bool
+	// nodes は、Node を模擬するもの。nil なら Node を用意しない。
+	nodes port.NodeSimulator
 }
 
 type option func(*setup)
 
 func brokenComponent(name domain.ComponentName) option { return func(s *setup) { s.broken = name } }
+
+func withNodes(nodes port.NodeSimulator) option { return func(s *setup) { s.nodes = nodes } }
 
 // failBuildOf は、name の commit からのビルドを失敗させる。
 func failBuildOf(name domain.ComponentName, commit string) option {
@@ -287,6 +291,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Processes:         h.runtime,
 		Data:              h.runtime,
 		Events:            h.events,
+		Nodes:             s.nodes,
 		Builders:          map[string]port.Builder{catalogfake.Builder: builderfake.Builder{}},
 		DependencyReaders: map[string]port.DependencyReader{sourcecatalogfake.DependencyReader: dependencyfake.Reader{}},
 		WorkDir:           h.workDir,
