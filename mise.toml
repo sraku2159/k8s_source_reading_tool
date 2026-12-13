@@ -6,6 +6,10 @@ min_version = "2026.11.14"
 [tools]
 go = "1.27.4"
 node = "26.13.1"
+# .proto の検査と生成（docs/decisions/0010-agent-api.md の「決めたこと」の1、buf.yaml と buf.gen.yaml）。
+buf = "1.76.0"
+"go:google.golang.org/protobuf/cmd/protoc-gen-go" = "1.36.12"
+"go:connectrpc.com/connect/cmd/protoc-gen-connect-go" = "1.21.1"
 
 # CLAUDE.md の「検証」のコマンド。CI も同じタスクを動かす。
 
@@ -14,9 +18,23 @@ description = "UI の依存を package-lock.json のとおりに入れる"
 dir = "ui"
 run = "npm ci"
 
-[tasks.lint]
-description = "フォーマットと lint（gofmt、go vet、ESLint、Prettier）"
+[tasks.proto]
+description = ".proto から Go のコードを生成する（internal/gen に置く）"
+run = "buf generate"
+
+[tasks."proto:check"]
+description = ".proto の lint と、生成したコードがリポジトリのものと同じかの検査"
 run = [
+  "buf lint",
+  "buf generate",
+  # 生成し直したコードを、作業ツリーとインデックス（CI ではチェックアウトしたもの）で比べる。新しいファイルも見る。
+  "changed=$(git diff --name-only -- internal/gen; git ls-files --others --exclude-standard -- internal/gen); test -z \"$changed\" || { echo \"生成したコードがリポジトリと違います。mise run proto をかけてコミットしてください: $changed\"; exit 1; }",
+]
+
+[tasks.lint]
+description = "フォーマットと lint（gofmt、go vet、ESLint、Prettier、.proto）"
+run = [
+  "mise run proto:check",
   "files=$(git ls-files --cached --others --exclude-standard -- '*.go' ':!:ui/'); unformatted=$(gofmt -l $files); test -z \"$unformatted\" || { echo \"gofmt をかけてください: $unformatted\"; exit 1; }",
   "go vet ./...",
   "npm --prefix ui run lint",

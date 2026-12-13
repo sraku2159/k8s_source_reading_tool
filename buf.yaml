@@ -1,0 +1,15 @@
+# buf の設定（docs/decisions/0010-agent-api.md、0012-portable-formats.md）。
+# 言語によらない約束（API、保存するファイル、定義）は api/<もの>/v1/*.proto に置き、ここで検査する。
+version: v2
+modules:
+  - path: api
+lint:
+  use:
+    - STANDARD
+  except:
+    # パッケージは kaidoku.<もの>.v1、置き場所は api/<もの>/v1 にそろえる（0010 と 0012 の決め）。
+    # buf の既定はパッケージの名前とディレクトリを合わせることを求めるので、この1つだけ外す。
+    - PACKAGE_DIRECTORY_MATCH
+breaking:
+  use:
+    - FILE

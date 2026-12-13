@@ -37,10 +37,11 @@ K8s解読室の執筆者が Kubernetes のソースコードを読むための�
 
 ## 検証
 
-ツールの版はリポジトリの直下の `mise.toml` で決め（Go、Node.js）、コマンドは `mise.toml` のタスクにまとめる。CI（`.github/workflows/ci.yml`）も同じタスクを動かす。PR を出す前にすべて実行し、出力を PR の「テスト」に貼る。
+ツールの版はリポジトリの直下の `mise.toml` で決め（Go、Node.js、buf と .proto のプラグイン）、コマンドは `mise.toml` のタスクにまとめる。CI（`.github/workflows/ci.yml`）も同じタスクを動かす。PR を出す前にすべて実行し、出力を PR の「テスト」に貼る。
 
 - 準備（最初と `ui/package-lock.json` が変わったとき）: `mise install` と `mise run ui:install`（`npm ci`）
-- フォーマットと lint: `mise run lint`（gofmt、`go vet ./...`、ESLint、Prettier）
+- フォーマットと lint: `mise run lint`（gofmt、`go vet ./...`、ESLint、Prettier、`buf lint` と生成したコードの差の検査）
+- .proto を変えたとき: `mise run proto`（`api/` の .proto から `internal/gen` に Go のコードを生成する。生成したコードもコミットする）
 - 型の検査: `mise run typecheck`（UI の `tsc`。Go の型の検査はビルドと `go vet` に含む）
 - ビルド: `mise run build`（`go build ./...` と UI の `vite build`）
 - 単体テストと契約テスト: `mise run test`（`go test -race ./...` と UI の `vitest run`）
