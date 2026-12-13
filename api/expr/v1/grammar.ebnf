@@ -1,0 +1,81 @@
+(*
+  観測の式の文法（docs/decisions/0008-probe-expressions.md の「文法」の正）。
+
+  domain.Probe の Condition（観測する条件）と Extract（取り出す値）の式が、構文の上で収まるかを決める。
+  どの言語の実装も、この文法と api/expr/v1/cases.json の検査のデータで同じ結果になるようにする。
+  見るのは構文だけで、名前がその位置で見えるか、型に合うか（+ と - は整数どうし、など）は追跡の実装が確かめる。
+
+  書き方: production = name "=" expression "." 。"|" は選択、( ) はまとまり、[ ] は0回か1回、{ } は0回以上。
+  "…" は端の記号（そのままの文字）。"a" … "b" は文字の範囲。小文字で始まる名前は字句（下の「字句」）。
+*)
+
+(* ---- 式 ---- *)
+
+(* 条件の式。空の文字列は「常に観測する」で、収まる。&& は || より強く結び付き、どちらも左から結ぶ。 *)
+Condition   = [ Disjunction ] .
+Disjunction = Conjunction { "||" Conjunction } .
+Conjunction = Operand { "&&" Operand } .
+Operand     = Comparison | "(" Disjunction ")" .
+
+(* 比べる式。比べる記号は1つの比較に1つまでで、つなげない（a == b == c は収まらない）。 *)
+Comparison  = Value [ RelOp Value ] .
+RelOp       = "==" | "!=" | "<" | "<=" | ">" | ">=" .
+
+(* 取り出す式。空の文字列は収まらない。 *)
+Extraction  = Value .
+
+(* 値。+ と - は比べる記号より強く結び付き、左から結ぶ。値の中には括弧を書けない。 *)
+Value       = Term { AddOp Term } .
+AddOp       = "+" | "-" .
+Term        = Path | "len" "(" Path ")" | "string" "(" Path ")" | Constant .
+Constant    = int_lit | string_lit | "true" | "false" | "nil" .
+
+(* 道筋。始まりは変数の名前か runtime.curg（構文の上ではどちらも名前から始まる）。
+   始まりには予約した名前（reserved）を書けない。"." の後ろの名前は、予約した名前でもよい。 *)
+Path        = Start { "." identifier | "[" Index "]" | "." "(" Type ")" } .
+Start       = identifier .  (* ただし reserved を除く *)
+Index       = int_lit | Path .
+
+(* 型の確かめに書ける型。名前か、パッケージの名前.名前と、それらへのポインタ。 *)
+Type        = { "*" } identifier [ "." identifier ] .
+
+reserved    = "true" | "false" | "nil" | "len" | "string" | "_" .
+
+(* ---- 字句 ---- *)
+
+(* 字句のあいだと、式の前後には、空白（U+0020）とタブ（U+0009）を0個以上書ける。
+   改行（U+000A）、復帰（U+000D）、コメント（// と /* */）は、文字列の定数の中も含めて、どこにも書けない。
+   ほかの字句の区切りは、最も長く合う字句を取る（"<=" は "<" と "=" にしない）。 *)
+whitespace  = { " " | "\t" } .
+
+(* 名前。letter は Unicode の文字の種類 Lu、Ll、Lt、Lm、Lo のどれかか "_"、digit は Nd。 *)
+identifier  = letter { letter | digit } .
+
+(* 整数の定数。"_" は数字と数字のあいだか、基数の印の直後にだけ1つ書ける。範囲は構文では確かめない。
+   0 で始まり基数の印のない2桁以上の数は8進数で、8 と 9 を含めない（"08" は収まらない）。 *)
+int_lit     = decimal_lit | binary_lit | octal_lit | hex_lit .
+decimal_lit = "0" | ( "1" … "9" ) [ [ "_" ] decimal_digits ] .
+binary_lit  = "0" ( "b" | "B" ) [ "_" ] binary_digits .
+octal_lit   = "0" [ "o" | "O" ] [ "_" ] octal_digits .
+hex_lit     = "0" ( "x" | "X" ) [ "_" ] hex_digits .
+decimal_digits = decimal_digit { [ "_" ] decimal_digit } .
+binary_digits  = binary_digit { [ "_" ] binary_digit } .
+octal_digits   = octal_digit { [ "_" ] octal_digit } .
+hex_digits     = hex_digit { [ "_" ] hex_digit } .
+decimal_digit = "0" … "9" .
+binary_digit  = "0" | "1" .
+octal_digit   = "0" … "7" .
+hex_digit     = "0" … "9" | "A" … "F" | "a" … "f" .
+
+(* 文字列の定数。生の文字列（` で囲む）は ` 以外のどの文字も書ける（改行と復帰を除く）。
+   解釈する文字列（" で囲む）は、" と \ と改行以外の文字と、次のエスケープを書ける。
+   \u と \U は Unicode の符号位置（U+D800〜U+DFFF と U+10FFFF より大きいものを除く）でなければならない。
+   \' は解釈する文字列の中には書けない。 *)
+string_lit  = raw_string | interpreted_string .
+raw_string  = "`" { raw_char } "`" .
+interpreted_string = `"` { plain_char | escape } `"` .
+escape      = `\` ( "a" | "b" | "f" | "n" | "r" | "t" | "v" | `\` | `"` )
+            | `\` octal_digit octal_digit octal_digit        (* 値は 255 まで *)
+            | `\` "x" hex_digit hex_digit
+            | `\` "u" hex_digit hex_digit hex_digit hex_digit
+            | `\` "U" hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit hex_digit .
