@@ -65,7 +65,7 @@ describe("SnapshotListPage", () => {
 
   it("says that nothing is listed when the cluster was not started in boxes", async () => {
     open({});
-    expect(await screen.findByText(/スナップショットはまだありません/)).toBeTruthy();
+    expect(await screen.findByText(/^スナップショットはまだありません/)).toBeTruthy();
   });
 
   it("takes a snapshot, shows the paused time and the marked trace, and lists again", async () => {
@@ -78,7 +78,7 @@ describe("SnapshotListPage", () => {
         return { snapshot: taken, traceId: "t1" };
       },
     });
-    await screen.findByText(/スナップショットはまだありません/);
+    await screen.findByText(/^スナップショットはまだありません/);
     fireEvent.click(screen.getByRole("button", { name: "スナップショットを取る" }));
     const result = await screen.findByLabelText("スナップショットの結果");
     expect(result.textContent).toContain("スナップショット s9 を取りました。止めた時間: 85 ミリ秒。");

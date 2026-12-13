@@ -7,7 +7,7 @@ import { useDumpGoroutines, useDumpStack } from "./useDump";
 
 /**
  * ダンプを取った瞬間の goroutine を並べ、開いた goroutine のスタックと、各フレームの引数とローカル変数を出す。
- * まだ読んでいない値の中身は、ボタンで読む。entry の goroutine（関数の入口に当たった goroutine）があれば、先頭に出して
+ * まだ読んでいない値の中身は、ボタンで読む。entry の goroutine（詳しく記録する関数を呼んだ goroutine）があれば、先頭に出して
  * はじめから開いておく。ダンプを替えるときは key に reader.key を渡して作り直す（絞り込みと開いた状態を捨てるため）。
  */
 export function DumpGoroutines({ reader, entry }: { reader: DumpReader; entry?: bigint }) {
@@ -66,7 +66,7 @@ function GoroutineItem({
         {open ? "▾" : "▸"}
       </button>{" "}
       <strong>{label}</strong>
-      {isEntry ? "（関数の入口に当たった goroutine）" : null} <FramePosition frame={goroutine.current} />
+      {isEntry ? "（この関数を呼んだ goroutine）" : null} <FramePosition frame={goroutine.current} />
       {goroutine.start ? (
         <>
           {" ・ goroutine を始めた関数 "}

@@ -2,6 +2,7 @@ import { createClient, type Client, type Transport } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 import {
   BreakpointService,
+  CaptureService,
   DetailedFunctionService,
   ClusterService,
   EventService,
@@ -32,10 +33,13 @@ export type TraceClient = Client<typeof TraceService>;
 /** スナップショット（api/ui/v1 の SnapshotService）。取る、一覧、消す。 */
 export type SnapshotClient = Client<typeof SnapshotService>;
 
+/** 詳しく記録する関数の入口で取ったスナップショット（api/ui/v1 の CaptureService）。一覧、消す、開いて読む。 */
+export type CaptureClient = Client<typeof CaptureService>;
+
 /** ブレークポイント（api/ui/v1 の BreakpointService）。置く、外す、一覧、止まったところのスタックと値、続き。 */
 export type BreakpointClient = Client<typeof BreakpointService>;
 
-/** 詳しく記録する関数（api/ui/v1 の DetailedFunctionService）。一覧、指定（深さの変更）、解除。 */
+/** 詳しく記録する関数（api/ui/v1 の DetailedFunctionService）。一覧、指定（スナップショットを取る回数の変更）、解除。 */
 export type DetailedFunctionClient = Client<typeof DetailedFunctionService>;
 
 /** ソースコードの閲覧（api/ui/v1 の SourceService）。フレームのファイルを開く、定義、実装の一覧。 */
@@ -62,6 +66,10 @@ export function createTraceClient(transport: Transport): TraceClient {
 
 export function createSnapshotClient(transport: Transport): SnapshotClient {
   return createClient(SnapshotService, transport);
+}
+
+export function createCaptureClient(transport: Transport): CaptureClient {
+  return createClient(CaptureService, transport);
 }
 
 export function createBreakpointClient(transport: Transport): BreakpointClient {

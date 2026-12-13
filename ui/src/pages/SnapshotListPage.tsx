@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import type { Snapshot } from "../gen/ui/v1/ui_pb";
+import { CaptureList } from "./capture/CaptureList";
 import { formatBytes, formatPaused, snapshotAnchor, totalSize } from "./snapshot/snapshots";
 import { snapshotDumpUrl } from "./snapshot/snapshotDump";
 import { RemoveButton } from "./snapshot/RemoveButton";
@@ -27,6 +28,7 @@ export function SnapshotListPage() {
         </p>
       ) : null}
       <SnapshotListView list={list} onRemove={remove} />
+      <CaptureList />
     </section>
   );
 }
