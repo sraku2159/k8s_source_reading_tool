@@ -80,7 +80,7 @@ func boxSet(name, os string) domain.BoxSet {
 func TestContract(t *testing.T) {
 	contract.RunEnvironment(t, func(t *testing.T) contract.EnvironmentFixture {
 		_, env := newFakeOrb(t, "2.2.5")
-		return contract.EnvironmentFixture{Environment: env, Set: boxSet(machine, "ubuntu:noble"), Changed: boxSet(machine, "ubuntu:jammy")}
+		return contract.EnvironmentFixture{Environment: env, Set: boxSet(machine, "ubuntu:noble"), Changed: boxSet(machine, "ubuntu:jammy"), RefusesChanged: true}
 	})
 }
 

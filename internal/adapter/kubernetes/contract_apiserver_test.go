@@ -1,7 +1,7 @@
 //go:build kube_apiserver
 
 // 本物の kube-apiserver で動かす契約テスト。通常の go test では動かさない。動いているクラスタの kubeconfig
-// （namespace default に ConfigMap、Deployment、CRD を、Node と kube-node-lease の Lease を作成、削除できる権限）を渡して動かす。
+// （namespace default に ConfigMap、Deployment、CRD を、Node と kube-node-lease、kube-system、default の Lease を作成、削除できる権限）を渡して動かす。
 //
 //	KAIDOKU_KUBECONFIG=<WorkDir>/components/certs/admin.kubeconfig \
 //	  go test -tags kube_apiserver -count=1 -v ./internal/adapter/kubernetes/
@@ -54,6 +54,15 @@ func TestAPIServerContractNodeSimulator(t *testing.T) {
 	kubeconfig := apiServerKubeconfig(t)
 	contract.RunNodeSimulator(t, func(t *testing.T) contract.NodeSimulatorFixture {
 		return nodeFixture(t, kubeconfig, "kaidoku-contract-node-"+uniqueSuffix())
+	})
+}
+
+// leader election のコンポーネントを起動する前に Lease を消す（#124）。kube-system と default に、
+// テストのための名前の Lease を作り、終わるときに消す。
+func TestAPIServerContractLeaseRemover(t *testing.T) {
+	kubeconfig := apiServerKubeconfig(t)
+	contract.RunLeaseRemover(t, func(t *testing.T) contract.LeaseRemoverFixture {
+		return leaseFixture(t, kubeconfig, "-"+uniqueSuffix())
 	})
 }
 

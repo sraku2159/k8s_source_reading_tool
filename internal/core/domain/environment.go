@@ -298,6 +298,18 @@ type BoxSet struct {
 	Credentials map[string]AgentCredentials
 }
 
+// DestroyScope は、箱の組を消すときに、どこまで消すか（docs/decisions/0014-cluster-ca-across-boxes.md の
+// 「決めたこと」の追記）。ゼロ値はデータを残す方にする。
+type DestroyScope int
+
+const (
+	// DestroyBoxes は、箱と内側のネットワークを消し、置き場（共有の置き場と箱ごとのデータの置き場）と中身を残す。
+	// 次に同じ構成を作ると、残した置き場をそのまま使う。
+	DestroyBoxes DestroyScope = iota
+	// DestroyWithData は、置き場と中身（ソース、ビルドの出力、etcd のデータ、スナップショットなど）も消す。
+	DestroyWithData
+)
+
 // BackendClientName は、バックエンドのクライアントの証明書の名前（Subject の CommonName）。エージェントは、
 // 構成の認証局が発行したこの名前の証明書を持つ相手だけを受け付ける。
 const BackendClientName = "backend"

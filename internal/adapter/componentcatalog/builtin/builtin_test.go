@@ -172,3 +172,22 @@ func TestLoadRejects(t *testing.T) {
 		t.Errorf("unknown usage: error %v does not wrap ErrInvalidArgument", err)
 	}
 }
+
+// TestLeaderElection は、leader election に加わる kube-controller-manager と kube-scheduler にだけ、
+// それぞれの Lease（kube-system/<名前>）と、リーダーを失ったときのログの文があることを確かめる（#124）。
+func TestLeaderElection(t *testing.T) {
+	for _, d := range builtin.ControlPlane() {
+		le := d.LeaderElection
+		switch d.Name {
+		case builtin.KubeControllerManager, builtin.KubeScheduler:
+			want := domain.LeaseRef{Namespace: "kube-system", Name: string(d.Name)}
+			if le == nil || le.Lease != want || le.LostLog == "" {
+				t.Errorf("%s: LeaderElection = %+v, want lease %v and a lost log", d.Name, le, want)
+			}
+		default:
+			if le != nil {
+				t.Errorf("%s: LeaderElection = %+v, want nil", d.Name, le)
+			}
+		}
+	}
+}

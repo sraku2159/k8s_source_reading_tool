@@ -59,17 +59,28 @@ func fromProto(p *catalogv1.ComponentDefinition) (domain.ComponentDefinition, er
 		return domain.ComponentDefinition{}, err
 	}
 	return domain.ComponentDefinition{
-		Name:         domain.ComponentName(p.GetName()),
-		Source:       domain.SourceName(p.GetSource()),
-		Builder:      p.GetBuilder(),
-		BuildTarget:  p.GetBuildTarget(),
-		Args:         nilIfEmpty(p.GetArgs()),
-		DependsOn:    names(p.GetDependsOn()),
-		ReadyURL:     p.GetReadyUrl(),
-		Certificates: certs,
-		Connections:  connections(p.GetConnections()),
-		ProbeSet:     p.GetProbeSet(),
+		Name:           domain.ComponentName(p.GetName()),
+		Source:         domain.SourceName(p.GetSource()),
+		Builder:        p.GetBuilder(),
+		BuildTarget:    p.GetBuildTarget(),
+		Args:           nilIfEmpty(p.GetArgs()),
+		DependsOn:      names(p.GetDependsOn()),
+		ReadyURL:       p.GetReadyUrl(),
+		Certificates:   certs,
+		Connections:    connections(p.GetConnections()),
+		ProbeSet:       p.GetProbeSet(),
+		LeaderElection: leaderElection(p.GetLeaderElection()),
 	}, nil
+}
+
+func leaderElection(p *catalogv1.LeaderElection) *domain.LeaderElection {
+	if p == nil {
+		return nil
+	}
+	return &domain.LeaderElection{
+		Lease:   domain.LeaseRef{Namespace: p.GetLease().GetNamespace(), Name: p.GetLease().GetName()},
+		LostLog: p.GetLostLog(),
+	}
 }
 
 func fromProtoCertificates(in []*catalogv1.CertificateRequest) ([]domain.CertificateRequest, error) {

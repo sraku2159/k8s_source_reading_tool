@@ -47,7 +47,7 @@ func TestContractWithDocker(t *testing.T) {
 			set.Boxes[i].Permissions = slices.DeleteFunc(set.Boxes[i].Permissions, func(p domain.Permission) bool { return p == domain.PermissionEBPF })
 		}
 	}
-	if err := env.Destroy(context.Background(), set); err != nil {
+	if err := env.Destroy(context.Background(), set, domain.DestroyWithData); err != nil {
 		t.Fatalf("clean up before the test: %v", err)
 	}
 	changed := set
@@ -63,7 +63,7 @@ func TestContractWithDocker(t *testing.T) {
 		if _, err := env.Create(t.Context(), set); err != nil {
 			t.Fatalf("Create: %v", err)
 		}
-		t.Cleanup(func() { _ = env.Destroy(context.Background(), set) })
+		t.Cleanup(func() { _ = env.Destroy(context.Background(), set, domain.DestroyWithData) })
 		out, err := runDocker(t, docker, "container", "exec", set.Name+"-etcd-0", "cat", container.CredentialsDir+"/agent.key")
 		if err != nil || strings.TrimSpace(out) != "etcd-key" {
 			t.Errorf("agent.key in etcd-0 = %q, %v, want its own key", out, err)
