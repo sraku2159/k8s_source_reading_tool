@@ -21,6 +21,10 @@ type TracerFixture struct {
 	LineProbe *domain.Probe
 	// ReturnProbe は、Probe と同じ関数の戻りを観測する箇所。ID は Probe と別にする。nil なら戻りの確かめを飛ばす。
 	ReturnProbe *domain.Probe
+	// InlinedProbe は、Target で呼び出し側にインライン化された関数の入口を観測する箇所。Trigger の1回の実行で、
+	// 埋め込まれた箇所を1回だけ通る関数にする。ID は Probe と別にする。インライン化は最適化したビルドでしか起きない
+	// （Delve で追う `-N -l` のビルドでは作れない）ので、nil ならインライン化の確かめを飛ばす。
+	InlinedProbe *domain.Probe
 	// Trigger は、Probe の関数を Target で1回実行させる。
 	Trigger func(t *testing.T)
 	// Missing は存在しないプロセス。
@@ -72,6 +76,56 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 			if _, ok := e.Extracted[x.Name]; !ok {
 				t.Errorf("Extracted lacks %q", x.Name)
 			}
+		}
+		if v, ok := firstOpenable(e.Values); ok {
+			t.Errorf("value %q has a Ref; a trace event's values are read only to the recorded depth", v.Name)
+		}
+	})
+
+	t.Run("RaiseDetailWithoutDetach", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		s, err := f.Tracer.Attach(ctx, f.Target)
+		must(t, err, "Attach")
+		t.Cleanup(func() { _ = s.Detach(ctx) })
+		// 深さを上げることは、取り付けたまま定義を置き換えればできる。置き換えた後の観測から効く。
+		for _, detail := range []domain.DetailLevel{domain.DetailStep, domain.DetailFull} {
+			p := f.Probe
+			p.Detail = detail
+			must(t, s.SetProbes(ctx, []domain.Probe{p}), "SetProbes with detail "+string(detail))
+			f.Trigger(t)
+			e := receive(t, s.Events(), WaitTimeout, "event with detail "+string(detail))
+			if e.Probe != p.ID {
+				t.Fatalf("event with detail %s is for %q, want %q", detail, e.Probe, p.ID)
+			}
+			if v, ok := firstOpenable(e.Values); ok {
+				t.Errorf("detail %s: value %q has a Ref; a trace event's values are read only to the recorded depth", detail, v.Name)
+			}
+		}
+	})
+
+	t.Run("EventForInlinedFunction", func(t *testing.T) {
+		f := newFixture(t)
+		if f.InlinedProbe == nil {
+			t.Skip("the fixture has no inlined function")
+		}
+		p := *f.InlinedProbe
+		if p.Point() != domain.ProbeEntry || p.ID == f.Probe.ID {
+			t.Fatalf("fixture InlinedProbe %q must observe a function entry with its own ID", p.ID)
+		}
+		ctx := testContext(t)
+		s, err := f.Tracer.Attach(ctx, f.Target)
+		must(t, err, "Attach")
+		t.Cleanup(func() { _ = s.Detach(ctx) })
+		must(t, s.SetProbes(ctx, []domain.Probe{p}), "SetProbes on an inlined function")
+		f.Trigger(t)
+		e := receive(t, s.Events(), WaitTimeout, "event for the inlined function")
+		if e.Probe != p.ID || e.Function != p.Function {
+			t.Errorf("event for %q in %q, want %q in %q", e.Probe, e.Function, p.ID, p.Function)
+		}
+		// 先頭は埋め込まれた関数の段で、次に埋め込んだ側の段が続く。
+		if len(e.Stack) < 2 || e.Stack[0].Function != p.Function || e.Stack[1].Function == p.Function {
+			t.Errorf("Stack must start with %q followed by its caller, got %+v", p.Function, e.Stack)
 		}
 	})
 
@@ -296,7 +350,8 @@ func RunDebugger(t *testing.T, newFixture func(t *testing.T) DebuggerFixture) {
 		if len(limited) != 1 {
 			t.Errorf("Stack with depth 1 returned %d frames", len(limited))
 		}
-		if ref, ok := firstRef(values); ok {
+		if unopened, ok := firstOpenable(values); ok {
+			ref := unopened.Ref
 			v, err := s.LoadValue(ctx, ref)
 			must(t, err, "LoadValue")
 			if v.Ref == ref {
@@ -352,28 +407,28 @@ func drain[T any](ch <-chan T, f func(T)) {
 	}
 }
 
-func firstRef(frames []domain.FrameValues) (domain.ValueRef, bool) {
-	var walk func([]domain.Value) (domain.ValueRef, bool)
-	walk = func(vs []domain.Value) (domain.ValueRef, bool) {
+// firstOpenable は、あとから開ける（Ref を持つ）値を Children の中まで探し、最初に見つけた値を返す。
+func firstOpenable(frames []domain.FrameValues) (domain.Value, bool) {
+	var walk func([]domain.Value) (domain.Value, bool)
+	walk = func(vs []domain.Value) (domain.Value, bool) {
 		for _, v := range vs {
 			if v.Ref != "" {
-				return v.Ref, true
+				return v, true
 			}
-			if r, ok := walk(v.Children); ok {
-				return r, true
+			if found, ok := walk(v.Children); ok {
+				return found, true
 			}
 		}
-		return "", false
+		return domain.Value{}, false
 	}
 	for _, f := range frames {
-		if r, ok := walk(f.Args); ok {
-			return r, true
-		}
-		if r, ok := walk(f.Locals); ok {
-			return r, true
+		for _, vs := range [][]domain.Value{f.Args, f.Locals} {
+			if found, ok := walk(vs); ok {
+				return found, true
+			}
 		}
 	}
-	return "", false
+	return domain.Value{}, false
 }
 
 // manyExtractions は、n 個の取り出す式を作る。

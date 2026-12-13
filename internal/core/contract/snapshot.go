@@ -197,7 +197,8 @@ func RunSnapshotReader(t *testing.T, newFixture func(t *testing.T) SnapshotsFixt
 			if len(limited) != 1 {
 				t.Errorf("Stack with depth 1 returned %d frames", len(limited))
 			}
-			if ref, ok := firstRef(values); ok {
+			if unopened, ok := firstOpenable(values); ok {
+				ref := unopened.Ref
 				val, err := v.LoadValue(ctx, ref)
 				must(t, err, "LoadValue")
 				if val.Ref == ref {
