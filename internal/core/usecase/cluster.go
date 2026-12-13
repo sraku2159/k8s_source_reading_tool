@@ -80,6 +80,9 @@ type Cluster struct {
 	// 操作の途中でも待たずに読めるよう、viewMu で守る。
 	viewMu sync.Mutex
 	view   []ComponentSource
+	// started は、コンポーネントごとに、Cluster が最後に起動して、そのあと止めていないプロセス。Targets が返す。
+	// view と同じく viewMu で守る。
+	started map[domain.ComponentName]domain.Process
 }
 
 // NewCluster は Cluster を返す。入力に欠けがあれば error を返す。
@@ -132,6 +135,7 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		running:       make(chan struct{}, 1),
 		plans:         map[domain.ComponentName]domain.BuildPlan{},
 		settings:      map[domain.ComponentName]domain.Settings{},
+		started:       map[domain.ComponentName]domain.Process{},
 	}, nil
 }
 
@@ -196,7 +200,10 @@ func (c *Cluster) Start(ctx context.Context, pins map[domain.SourceName]domain.S
 	}
 	for _, name := range order {
 		if err := c.step(ctx, StepStart, string(name), func() error {
-			_, err := c.processes.Start(ctx, name)
+			p, err := c.processes.Start(ctx, name)
+			if err == nil {
+				c.setStarted(name, p)
+			}
 			return err
 		}); err != nil {
 			return nil, err
@@ -231,6 +238,34 @@ func (c *Cluster) Sources() []ComponentSource {
 		out[i] = ComponentSource{Component: v.Component, Source: clonePrepared([]domain.PreparedSource{v.Source})[0]}
 	}
 	return out
+}
+
+// Targets は、Cluster が最後に起動して、そのあと止めていないプロセスを、そのソースの参照先と組にして、起動の順に返す
+// （記録の対象。TargetSource を満たす）。Start と Rebuild で起動に成功したプロセスを加え、止める手順を始めたものと、
+// 再起動に失敗したものを外す。プロセスが自分で終わったかどうかは見ない（追跡の取り付けが失敗して分かる）。
+// 操作の途中でも待たずに答える。
+func (c *Cluster) Targets() []Target {
+	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
+	var out []Target
+	for _, v := range c.view {
+		if p, ok := c.started[v.Component]; ok {
+			out = append(out, Target{Process: p, Source: v.Source.Build.Resolved})
+		}
+	}
+	return out
+}
+
+func (c *Cluster) setStarted(name domain.ComponentName, p domain.Process) {
+	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
+	c.started[name] = p
+}
+
+func (c *Cluster) clearStarted(name domain.ComponentName) {
+	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
+	delete(c.started, name)
 }
 
 func (c *Cluster) setView(view []ComponentSource) {
@@ -559,6 +594,12 @@ func (c *Cluster) Rebuild(ctx context.Context, name domain.ComponentName, settin
 	err = c.step(ctx, StepStart, string(name), func() error {
 		var err error
 		p, err = c.processes.Restart(ctx, name)
+		if err == nil {
+			c.setStarted(name, p)
+		} else {
+			// 再起動に失敗したら、前のプロセスが止まったかどうか分からない。追跡の対象からは外す。
+			c.clearStarted(name)
+		}
 		return err
 	})
 	return p, err
@@ -603,6 +644,8 @@ func (c *Cluster) Stop(ctx context.Context) error {
 // （port.ProcessSupervisor.Stop）ので、状態を見て飛ばすことはしない。
 func (c *Cluster) stopAll(ctx context.Context, order []domain.ComponentName) error {
 	for _, name := range slices.Backward(order) {
+		// 止める手順を始めたら、成否によらず追跡の対象から外す（失敗しても、動いているとは言えない）。
+		c.clearStarted(name)
 		if err := c.step(ctx, StepStop, string(name), func() error {
 			return c.processes.Stop(ctx, name)
 		}); err != nil {

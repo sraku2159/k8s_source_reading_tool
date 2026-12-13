@@ -84,6 +84,8 @@ type Recording struct {
 
 	// done は、すべてのセッションのイベントを読み終えて、書き手が終わったら閉じる。
 	done chan struct{}
+	// stepped は、書き手がステップを1つ保存するたびに、空いていれば1つ送る（Tracing が静かな時間を測るのに使う）。
+	stepped chan struct{}
 	// 下の欄は書き手だけが書く。done が閉じたあとは誰でも読める。
 	events   []domain.Event
 	steps    []domain.StepID
@@ -153,7 +155,7 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 		return fail(fmt.Errorf("create trace: %w", err))
 	}
 
-	rec := &Recording{r: r, id: id, sessions: sessions, done: make(chan struct{})}
+	rec := &Recording{r: r, id: id, sessions: sessions, done: make(chan struct{}), stepped: make(chan struct{}, 1)}
 	in := make(chan domain.Event)
 	var readers sync.WaitGroup
 	for _, s := range sessions {
@@ -195,6 +197,10 @@ func (rec *Recording) write(ctx context.Context, in <-chan domain.Event, kinds m
 		}
 		rec.events = append(rec.events, e)
 		rec.steps = append(rec.steps, id)
+		select {
+		case rec.stepped <- struct{}{}:
+		default:
+		}
 	}
 }
 

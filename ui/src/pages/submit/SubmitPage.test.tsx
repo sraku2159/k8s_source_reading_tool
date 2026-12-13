@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiProvider } from "../../api/ApiProvider";
-import type { GetKindRequest, SubmitObjectRequest } from "../../gen/ui/v1/ui_pb";
+import type { MessageInitShape } from "@bufbuild/protobuf";
+import type { GetKindRequest, GetKindResponseSchema, SubmitObjectRequest } from "../../gen/ui/v1/ui_pb";
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { PlainYamlEditor } from "../../testing/PlainYamlEditor";
 import { SubmitPage } from "./SubmitPage";
@@ -33,8 +34,89 @@ const kinds = [
 
 const templates: Record<string, string> = {
   Pod: "apiVersion: v1\nkind: Pod\nmetadata:\n  name: example\n",
-  Deployment: "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: example\n",
-  Widget: "apiVersion: example.com/v1alpha1\nkind: Widget\nmetadata:\n  name: example\n",
+  // バックエンドの組み込みの Deployment のテンプレートと同じ形（配列の - を字下げしない）。
+  Deployment: `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: default
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+      - name: web
+        image: nginx:1.27
+`,
+  Widget: 'apiVersion: example.com/v1alpha1\nkind: Widget\nmetadata:\n  name: example\nspec:\n  color: ""\n',
+};
+
+type GetKindResponseInit = MessageInitShape<typeof GetKindResponseSchema>;
+type FieldSchemaInit = NonNullable<GetKindResponseInit["schema"]>;
+
+const kindField: FieldSchemaInit = {
+  type: "object",
+  fields: [{ name: "kind", type: "string", description: "Kind is a string value.", required: true }],
+};
+
+/** 種類ごとのフィールドの木。ここにない種類は kindField を返す。 */
+const schemas: Record<string, FieldSchemaInit> = {
+  Deployment: {
+    type: "object",
+    fields: [
+      { name: "kind", type: "string", required: true },
+      {
+        name: "spec",
+        type: "object",
+        fields: [
+          { name: "replicas", type: "integer", description: "Number of desired pods." },
+          {
+            name: "template",
+            type: "object",
+            fields: [
+              {
+                name: "spec",
+                type: "object",
+                fields: [
+                  {
+                    name: "containers",
+                    type: "array",
+                    items: {
+                      type: "object",
+                      fields: [
+                        { name: "name", type: "string", required: true },
+                        { name: "image", type: "string", description: "Container image name." },
+                      ],
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  // CRD の openAPIV3Schema から作ったフィールドの木。
+  Widget: {
+    type: "object",
+    fields: [
+      {
+        name: "spec",
+        type: "object",
+        fields: [
+          { name: "color", type: "string", required: true },
+          { name: "size", type: "string", enum: ["small", "large"], description: "Size of the widget." },
+        ],
+      },
+    ],
+  },
 };
 
 /** 種類の一覧とテンプレートを返す偽の ObjectService。受けた GetKind と SubmitObject の要求を覚える。 */
@@ -47,10 +129,7 @@ function fakeObjects(submit: FakeServices["objects"] = {}) {
       getKindRequests.push(req);
       return {
         template: templates[req.kind?.kind ?? ""] ?? "",
-        schema: {
-          type: "object",
-          fields: [{ name: "kind", type: "string", description: "Kind is a string value.", required: true }],
-        },
+        schema: schemas[req.kind?.kind ?? ""] ?? kindField,
       };
     },
     submitObject: (req) => {
@@ -234,5 +313,73 @@ describe("SubmitPage", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       'テンプレートの取得に失敗しました。対象が見つかりません（not_found）: no kind "v1 Pod"',
     );
+  });
+  it("submits the YAML after the form changes replicas and the image", async () => {
+    const fake = fakeObjects();
+    renderPage({ objects: fake.objects });
+    await choose("apps/v1 Deployment");
+    await act(async () => {});
+    const form = screen.getByRole("region", { name: "フォーム" });
+    const replicas = within(form).getByLabelText<HTMLInputElement>("spec.replicas");
+    expect(replicas.closest("label")?.title).toBe("Number of desired pods.");
+    fireEvent.change(replicas, { target: { value: "5" } });
+    fireEvent.change(within(form).getByLabelText("spec.template.spec.containers[0].image"), {
+      target: { value: "nginx:1.28" },
+    });
+    const want = templates.Deployment.replace("replicas: 3", "replicas: 5").replace("nginx:1.27", "nginx:1.28");
+    expect(editor().value).toBe(want);
+
+    fireEvent.click(screen.getByLabelText("更新"));
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    await screen.findByText("更新しました");
+    expect(fake.submitRequests).toMatchObject([{ operation: "update", manifest: want }]);
+  });
+
+  it("shows the YAML edited in the editor in the form", async () => {
+    renderPage({ objects: fakeObjects().objects });
+    await choose("apps/v1 Deployment");
+    await act(async () => {});
+    fireEvent.change(editor(), { target: { value: templates.Deployment.replace("replicas: 3", "replicas: 2") } });
+    expect(screen.getByLabelText<HTMLInputElement>("spec.replicas").value).toBe("2");
+  });
+
+  it("edits a custom resource with the form built from its CRD's schema", async () => {
+    const fake = fakeObjects();
+    renderPage({ objects: fake.objects });
+    await choose("example.com/v1alpha1 Widget");
+    await act(async () => {});
+    fireEvent.change(screen.getByLabelText("spec.color"), { target: { value: "blue" } });
+    const add = screen.getByLabelText("spec にフィールドを足す");
+    expect(within(add).getByRole<HTMLOptionElement>("option", { name: "size" }).title).toBe("Size of the widget.");
+    fireEvent.change(add, { target: { value: "size" } });
+    const size = screen.getByLabelText<HTMLSelectElement>("spec.size");
+    fireEvent.change(size, {
+      target: { value: within(size).getByRole<HTMLOptionElement>("option", { name: "large" }).value },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    await screen.findByText("作成しました");
+    expect(fake.submitRequests[0].manifest).toBe(
+      "apiVersion: example.com/v1alpha1\nkind: Widget\nmetadata:\n  name: example\nspec:\n  color: blue\n  size: large\n",
+    );
+  });
+
+  it("replaces the form with the fields of the template when another kind is chosen", async () => {
+    renderPage({ objects: fakeObjects().objects });
+    await choose("apps/v1 Deployment");
+    await act(async () => {});
+    expect(screen.getByLabelText("spec.replicas")).toBeTruthy();
+    await choose("v1 Pod");
+    await act(async () => {});
+    expect(screen.queryByLabelText("spec.replicas")).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>("metadata.name").value).toBe("example");
+  });
+
+  it("keeps the form fields out of the submit form, so that Enter in them does not submit", async () => {
+    renderPage({ objects: fakeObjects().objects });
+    await choose("v1 Pod");
+    await act(async () => {});
+    expect(screen.getByLabelText("metadata.name").closest("form")).toBeNull();
+    expect(editor().closest("form")).not.toBeNull();
   });
 });
