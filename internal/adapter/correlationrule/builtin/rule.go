@@ -168,41 +168,17 @@ func (r Rule) Select(events []domain.Event, links []domain.EventLink) []domain.E
 		if !inRange(l.From) || !inRange(l.To) {
 			continue
 		}
-		from, to := events[l.From], events[l.To]
-		var asNext, asLatest, asNearest bool
-		for _, edge := range r.def.Edges {
-			if v := r.value(from, edge.From); v == "" || v != r.value(to, edge.To) {
-				continue
-			}
-			if slices.ContainsFunc(edge.UnlessObserved, func(p domain.ProbeID) bool { return observed[p] }) {
-				continue
-			}
-			n, ok := next[l.From]
-			if ok && slices.Contains(edge.UnlessNext, events[n].Probe) {
-				continue
-			}
-			if edge.Via != nil && !r.via(events, from, to, *edge.Via) {
-				continue
-			}
-			switch {
-			case edge.Next:
-				asNext = asNext || (ok && n == l.To)
-			case edge.Latest:
-				asLatest = true
-			default:
-				asNearest = true
-			}
-		}
+		k := r.match(events, l, observed, next)
 		switch {
-		case asNext:
+		case k.next:
 			exact = append(exact, l)
-		case !r.def.Ordered && (asLatest || asNearest):
+		case !r.def.Ordered && (k.latest || k.nearest):
 			exact = append(exact, l)
 		default:
-			if asLatest {
+			if k.latest {
 				latest = append(latest, l)
 			}
-			if asNearest {
+			if k.nearest {
 				nearest = append(nearest, l)
 			}
 		}
@@ -219,6 +195,44 @@ func (r Rule) Select(events []domain.Event, links []domain.EventLink) []domain.E
 		}
 	}
 	return out
+}
+
+// edgeMatch は、1つの関連付けが、どの種類の Edge で残りうるか。
+type edgeMatch struct {
+	next    bool // Next の Edge で、to が同じ goroutine の次のイベント
+	latest  bool // Latest の Edge
+	nearest bool // それ以外の Edge
+}
+
+// match は、関連付け l について、両端の値が一致し、UnlessObserved、UnlessNext、Via の決まりを満たす Edge を
+// 種類ごとに調べる。observed は記録に出てくる観測する箇所、next は同じ goroutine の次のイベントの添字。
+func (r Rule) match(events []domain.Event, l domain.EventLink, observed map[domain.ProbeID]bool, next map[int]int) edgeMatch {
+	from, to := events[l.From], events[l.To]
+	var m edgeMatch
+	for _, edge := range r.def.Edges {
+		if v := r.value(from, edge.From); v == "" || v != r.value(to, edge.To) {
+			continue
+		}
+		if slices.ContainsFunc(edge.UnlessObserved, func(p domain.ProbeID) bool { return observed[p] }) {
+			continue
+		}
+		n, ok := next[l.From]
+		if ok && slices.Contains(edge.UnlessNext, events[n].Probe) {
+			continue
+		}
+		if edge.Via != nil && !r.via(events, from, to, *edge.Via) {
+			continue
+		}
+		switch {
+		case edge.Next:
+			m.next = m.next || (ok && n == l.To)
+		case edge.Latest:
+			m.latest = true
+		default:
+			m.nearest = true
+		}
+	}
+	return m
 }
 
 // via は、Via の決まりで from と to が合うかを返す。
