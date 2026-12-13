@@ -18,8 +18,12 @@ type EnvironmentFixture struct {
 	// Set は、実装が作れる箱の組。UIPort を持つ（バックエンドの箱を含む）組にする。テストのあとで削除する。
 	Set domain.BoxSet
 	// Changed は、Set と同じ名前の箱の定義を変えた組（イメージ、OS の版、上限など）。Set の箱が残っているときの
-	// Create が domain.ErrAlreadyExists になることを確かめる。実装が定義の違いを見分けられないなら空にする。
+	// Create が箱を作り直すこと（RefusesChanged なら domain.ErrAlreadyExists になること）を確かめる。実装が定義の
+	// 違いを見分けられないなら空にする。
 	Changed domain.BoxSet
+	// RefusesChanged は、実装が箱を作り直せない（中のデータが箱と一緒に消える）ので、定義が変わった箱の Create を
+	// domain.ErrAlreadyExists で断るとき true にする。
+	RefusesChanged bool
 }
 
 // RunEnvironment は Environment の契約テスト。
@@ -30,7 +34,7 @@ func RunEnvironment(t *testing.T, newFixture func(t *testing.T) EnvironmentFixtu
 		t.Fatal("fixture: Set needs boxes and a UI port")
 	}
 	ctx := testContext(t)
-	t.Cleanup(func() { _ = env.Destroy(context.Background(), set) })
+	t.Cleanup(func() { _ = env.Destroy(context.Background(), set, domain.DestroyWithData) })
 
 	names := make([]string, len(set.Boxes))
 	for i, b := range set.Boxes {
@@ -94,19 +98,34 @@ func RunEnvironment(t *testing.T, newFixture func(t *testing.T) EnvironmentFixtu
 		expectStates(t, domain.BoxRunning, "Status after Create")
 	})
 
-	t.Run("RejectChangedDefinition", func(t *testing.T) {
+	t.Run("ChangedDefinition", func(t *testing.T) {
 		if len(f.Changed.Boxes) == 0 {
 			t.Skip("the fixture has no changed definition")
 		}
 		_, err := env.Create(ctx, f.Changed)
-		expectErrorIs(t, err, domain.ErrAlreadyExists, "Create with a changed definition")
-		expectStates(t, domain.BoxRunning, "Status after the rejected Create")
+		if f.RefusesChanged {
+			expectErrorIs(t, err, domain.ErrAlreadyExists, "Create with a changed definition")
+			expectStates(t, domain.BoxRunning, "Status after the rejected Create")
+			return
+		}
+		must(t, err, "Create with a changed definition")
+		// 元の定義に戻すのも、定義が変わった箱の作り直し。
+		create(t, "Create with the original definition again")
+		expectStates(t, domain.BoxRunning, "Status after going back to the original definition")
+	})
+
+	// 置き場を残して箱だけ消し、同じ定義から作り直せる。
+	t.Run("DestroyKeepingData", func(t *testing.T) {
+		must(t, env.Destroy(ctx, set, domain.DestroyBoxes), "Destroy keeping the data")
+		expectStates(t, domain.BoxNotCreated, "Status after Destroy keeping the data")
+		create(t, "Create after Destroy keeping the data")
+		expectStates(t, domain.BoxRunning, "Status after recreating on the kept data")
 	})
 
 	t.Run("Destroy", func(t *testing.T) {
-		must(t, env.Destroy(ctx, set), "Destroy")
+		must(t, env.Destroy(ctx, set, domain.DestroyWithData), "Destroy")
 		expectStates(t, domain.BoxNotCreated, "Status after Destroy")
-		must(t, env.Destroy(ctx, set), "second Destroy")
+		must(t, env.Destroy(ctx, set, domain.DestroyWithData), "second Destroy")
 	})
 
 	// 削除したあと、同じ定義から作り直せる（要件の「作ったコンテナと保存したデータを削除し、同じ定義から作り直す」）。

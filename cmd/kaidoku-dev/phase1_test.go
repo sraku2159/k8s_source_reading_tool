@@ -52,8 +52,14 @@ func TestPhase1Definition(t *testing.T) {
 		if b.Provider != container.Name || b.Kind != domain.BoxContainer {
 			t.Errorf("box %s: provider %q kind %q, want container", b.Name, b.Provider, b.Kind)
 		}
-		if len(b.Mounts) != 1 || b.Mounts[0].Path != sharedDir {
-			t.Errorf("box %s mounts %v, want the shared volume at %s", b.Name, b.Mounts, sharedDir)
+		if len(b.Mounts) == 0 || b.Mounts[0].Path != sharedDir {
+			t.Errorf("box %s mounts %v, want the shared volume at %s first", b.Name, b.Mounts, sharedDir)
+		}
+		// コンポーネントとバックエンドの箱だけが、箱ごとのデータの置き場を boxDir に持つ（0014 の追記）。
+		wantData := b.Workloads[0].Kind != domain.WorkloadBuild
+		hasData := len(b.Mounts) == 2 && b.Mounts[1] == domain.Mount{Volume: dataVolumePrefix + b.Name, Path: boxDir}
+		if hasData != wantData || (!wantData && len(b.Mounts) != 1) {
+			t.Errorf("box %s mounts %v, want a data volume at %s: %v", b.Name, b.Mounts, boxDir, wantData)
 		}
 		w := b.Workloads[0]
 		switch w.Kind {

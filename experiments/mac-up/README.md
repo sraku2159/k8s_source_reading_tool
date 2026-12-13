@@ -133,8 +133,10 @@ diff $R/created-before.txt $R/created-after.txt && echo "作り直していな�
 
 ## 6. down する
 
+`down` だけなら箱とネットワークを消し、置き場（ソース、ビルドの出力、箱ごとのデータ）は残して次の `up` で使います（判断の記録 0014 の 2026-12-13 の追記）。ここでは置き場も消す `-data` で確かめます。
+
 ```sh
-$KD down 2>&1 | tee $R/down.txt
+$KD down -data 2>&1 | tee $R/down.txt
 { docker ps -a --filter name='^kaidoku-' -q | wc -l; docker volume ls --filter name='^kaidoku-' -q; docker network ls --filter name='^kaidoku-' -q; ls "$HOME/Library/Application Support/kaidoku-dev/kubernetes" | wc -l; } | tee $R/after-down.txt
 ```
 
@@ -156,7 +158,7 @@ push できないときは、手順 2 の `up.txt` の最後の30行ほどを Cl
 ## 片付け
 
 ```sh
-$KD down
+$KD down -data
 docker rmi kaidoku-dev-component:local kaidoku-dev-build:local kaidoku-dev-backend:local
 rm -rf $HOME/kaidoku-up
 ```

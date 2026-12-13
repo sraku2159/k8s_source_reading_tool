@@ -7,6 +7,7 @@
 //   - `docker container create [OPTIONS] IMAGE [COMMAND] [ARG...]`、`docker container start`、`docker container restart`
 //   - `docker container cp SRC/. NAME:/`: SRC の中身を / から下に入れる（途中のディレクトリも作る）。持ち主は root になる。
 //   - `docker container rm --force NAME`、`docker volume create|rm`、`docker network inspect|create|rm`
+//   - `docker image inspect --format FORMAT IMAGE`: イメージの ID。コンテナの `.Image`（作ったときのイメージの ID）と比べる。
 //
 // 権限（domain.Permission）の読み替えは実験 0011（docs/experiments/0011-container-tracing.md）に従う。eBPF は
 // CAP_BPF、CAP_PERFMON と、書き込めるホストの tracefs（Linux 6.16 以降は CAP_SYS_ADMIN なしで付けるのに要る）。
@@ -100,19 +101,33 @@ func execRunner(docker string) Runner {
 }
 
 // Create は port.Environment を満たす。すべての箱をコンテナで作る。ほかの種類の箱や、「-」で始まるイメージの
-// 名前の箱があれば、docker を呼ばず、何も作らずに domain.ErrInvalidArgument を返す。同じ名前のコンテナが別の定義で残っていれば、何も変えずに domain.ErrAlreadyExists を返す。
+// 名前の箱があれば、docker を呼ばず、何も作らずに domain.ErrInvalidArgument を返す。同じ名前のコンテナが
+// この組のものでなければ、何も変えずに domain.ErrAlreadyExists を返す。コンテナが別の定義で残っているか、
+// 作ったときのイメージがいまのイメージ（同じ名前で作り直したもの）と違えば、そのコンテナを消して作り直す。
+// volume は残すので、置き場の中のデータは続けて使える。
 func (e *Environment) Create(ctx context.Context, set domain.BoxSet) (domain.Endpoints, error) {
 	if err := validate(set); err != nil {
 		return domain.Endpoints{}, err
 	}
+	images := map[string]string{}
 	current := make([]containerState, len(set.Boxes))
 	for i, b := range set.Boxes {
 		st, err := e.inspect(ctx, containerName(set, b))
 		if err != nil {
 			return domain.Endpoints{}, err
 		}
-		if st.exists && st.definition != e.definition(set, b) {
-			return domain.Endpoints{}, fmt.Errorf("container: %s was created from another definition: %w", containerName(set, b), domain.ErrAlreadyExists)
+		if st.exists && st.set != set.Name {
+			return domain.Endpoints{}, fmt.Errorf("container: %s is not a box of %s: %w", containerName(set, b), set.Name, domain.ErrAlreadyExists)
+		}
+		if st.exists {
+			if _, ok := images[b.Image]; !ok {
+				id, err := e.imageID(ctx, b.Image)
+				if err != nil {
+					return domain.Endpoints{}, err
+				}
+				images[b.Image] = id
+			}
+			st.stale = st.definition != e.definition(set, b) || st.image != images[b.Image]
 		}
 		current[i] = st
 	}
@@ -148,10 +163,16 @@ func validate(set domain.BoxSet) error {
 	return nil
 }
 
-// up は、箱のコンテナがなければ作り、証明書と鍵を置き、起動する。動いていれば、証明書と鍵を置き換えてから
-// 起動し直す（エージェントは起動のときに読む）。
+// up は、箱のコンテナがなければ作り、証明書と鍵を置き、起動する。古い（定義かイメージが違う）コンテナは消して
+// 作り直す。動いていれば、証明書と鍵を置き換えてから起動し直す（エージェントは起動のときに読む）。
 func (e *Environment) up(ctx context.Context, set domain.BoxSet, b domain.Box, st containerState) error {
 	name := containerName(set, b)
+	if st.stale {
+		if _, err := e.run(ctx, "container", "rm", "--force", name); err != nil && !notFound(err) {
+			return err
+		}
+		st = containerState{}
+	}
 	if !st.exists {
 		args := append([]string{"container", "create"}, e.createOptions(set, b)...)
 		args = append(append(args, b.Image), e.command(set, b)...)
@@ -249,8 +270,8 @@ func (e *Environment) ensureNetwork(ctx context.Context, set domain.BoxSet) erro
 	return err
 }
 
-// Destroy は port.Environment を満たす。ないものは飛ばす。
-func (e *Environment) Destroy(ctx context.Context, set domain.BoxSet) error {
+// Destroy は port.Environment を満たす。ないものは飛ばす。volume は scope が domain.DestroyWithData のときだけ消す。
+func (e *Environment) Destroy(ctx context.Context, set domain.BoxSet, scope domain.DestroyScope) error {
 	var errs []error
 	ignoreMissing := func(_ []byte, err error) {
 		if err != nil && !notFound(err) {
@@ -260,8 +281,10 @@ func (e *Environment) Destroy(ctx context.Context, set domain.BoxSet) error {
 	for _, b := range set.Boxes {
 		ignoreMissing(e.run(ctx, "container", "rm", "--force", containerName(set, b)))
 	}
-	for _, v := range set.Volumes {
-		ignoreMissing(e.run(ctx, "volume", "rm", "--force", volumeName(set, v.Name)))
+	if scope == domain.DestroyWithData {
+		for _, v := range set.Volumes {
+			ignoreMissing(e.run(ctx, "volume", "rm", "--force", volumeName(set, v.Name)))
+		}
 	}
 	ignoreMissing(e.run(ctx, "network", "rm", networkName(set)))
 	return errors.Join(errs...)
@@ -283,7 +306,10 @@ func (e *Environment) Status(ctx context.Context, set domain.BoxSet) (map[string
 // containerState は、1つのコンテナの見つけた状態。
 type containerState struct {
 	exists, running bool
-	definition      string
+	// set と definition はラベルの値（組の名前と、定義のハッシュ）。image は作ったときのイメージの ID。
+	set, definition, image string
+	// stale は、定義かイメージがいまの箱と違い、作り直すコンテナであること（Create が決める）。
+	stale bool
 }
 
 func (s containerState) state() domain.BoxState {
@@ -298,22 +324,43 @@ func (s containerState) state() domain.BoxState {
 }
 
 func (e *Environment) inspect(ctx context.Context, name string) (containerState, error) {
-	out, err := e.run(ctx, "container", "inspect", "--format", `{{json .State.Running}} {{json .Config.Labels}}`, name)
+	out, err := e.run(ctx, "container", "inspect", "--format", `{{json .State.Running}} {{json .Image}} {{json .Config.Labels}}`, name)
 	if notFound(err) {
 		return containerState{}, nil
 	}
 	if err != nil {
 		return containerState{}, err
 	}
-	running, labels, ok := strings.Cut(strings.TrimSpace(string(out)), " ")
-	if !ok {
+	fields := strings.SplitN(strings.TrimSpace(string(out)), " ", 3)
+	if len(fields) != 3 {
 		return containerState{}, fmt.Errorf("container: unexpected inspect output for %s: %q", name, out)
 	}
+	var image string
+	if err := json.Unmarshal([]byte(fields[1]), &image); err != nil {
+		return containerState{}, fmt.Errorf("container: image of %s: %w", name, err)
+	}
 	var l map[string]string
-	if err := json.Unmarshal([]byte(labels), &l); err != nil {
+	if err := json.Unmarshal([]byte(fields[2]), &l); err != nil {
 		return containerState{}, fmt.Errorf("container: labels of %s: %w", name, err)
 	}
-	return containerState{exists: true, running: running == "true", definition: l[labelDefinition]}, nil
+	return containerState{exists: true, running: fields[0] == "true", set: l[labelSet], definition: l[labelDefinition], image: image}, nil
+}
+
+// imageID は、いまの image（名前）の ID を返す。イメージがなければ空を返す（作り直すときに docker が取りに行くか、
+// 作れずに失敗する）。
+func (e *Environment) imageID(ctx context.Context, image string) (string, error) {
+	out, err := e.run(ctx, "image", "inspect", "--format", `{{json .Id}}`, image)
+	if notFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var id string
+	if err := json.Unmarshal(bytes.TrimSpace(out), &id); err != nil {
+		return "", fmt.Errorf("container: id of image %s: %w", image, err)
+	}
+	return id, nil
 }
 
 // notFound は、docker が対象（コンテナ、volume、ネットワーク）がないと答えたかを返す。
