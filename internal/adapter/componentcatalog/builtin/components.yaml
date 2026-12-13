@@ -24,6 +24,11 @@
 # 同じ名前の証明書（service-account）を複数のコンポーネントが頼むときは、同じ内容にする（X509Issuer は内容の違う
 # 要求で書き直すので、先に起動したコンポーネントの鍵と合わなくなる。builtin_test.go で確かめる）。
 #
+# kube-controller-manager と kube-scheduler は、既定のとおり leader election に加わる（--leader-elect=true）。
+# leaderElection の lostLog は、リーダーを失って終わるときのログ（kube-controller-manager の v1.36 は
+# "leaderelection lost/stopped"、kube-scheduler は "Leaderelection lost"）をどちらも大文字と小文字を区別せずに
+# 見分けられる文にする（docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」）。
+#
 # 共通の値:
 #   - etcd につなぐ URL は http://{{host:etcd}}:2379（hack/lib/etcd.sh の ETCD_HOST と ETCD_PORT）。
 #   - Service の範囲は 10.0.0.0/24（local-up-cluster.sh の SERVICE_CLUSTER_IP_RANGE の既定）。その最初の
@@ -129,6 +134,9 @@ components:
     connections:
       - {to: kube-apiserver, label: watch}
     probeSet: kube-controller-manager
+    leaderElection:
+      lease: {namespace: kube-system, name: kube-controller-manager}
+      lostLog: leaderelection lost
 
   - name: kube-scheduler
     source: kubernetes
@@ -156,3 +164,6 @@ components:
     connections:
       - {to: kube-apiserver, label: watch}
     probeSet: kube-scheduler
+    leaderElection:
+      lease: {namespace: kube-system, name: kube-scheduler}
+      lostLog: leaderelection lost
