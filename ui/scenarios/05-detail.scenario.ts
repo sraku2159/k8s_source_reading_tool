@@ -526,8 +526,13 @@ test("追跡を有効にした状態と無効にした状態で、同じデー�
   await expect(page).toHaveURL(new RegExp(`${traceUrl(traceId)}$`));
   const summary = page.getByRole("region", { name: "追跡のオーバーヘッド" });
   await expect(summary).toBeVisible();
+  // 行の名前が部分一致で重ならないよう（「差の中央値」と「時間の差の中央値」など）、完全一致で探す。
+  const exact = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
   const row = (label: string) =>
-    summary.locator("dt").getByText(label, { exact: true }).locator("xpath=following-sibling::dd[1]");
+    summary
+      .locator("dt")
+      .filter({ hasText: exact(label) })
+      .locator("xpath=following-sibling::dd[1]");
   await expect(row("送った回数")).toHaveText(`それぞれ ${overheadRuns} 回`);
   for (const label of [
     "時間の差の中央値",
