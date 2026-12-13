@@ -1,0 +1,124 @@
+package builtin
+
+import (
+	_ "embed"
+	"fmt"
+
+	"google.golang.org/protobuf/encoding/protojson"
+	"sigs.k8s.io/yaml"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	catalogv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/catalog/v1"
+)
+
+// componentsYAML は、組み込みのコンポーネントの定義（api/catalog/v1/component.proto の ComponentCatalog を YAML で
+// 書いたもの）。
+//
+//go:embed components.yaml
+var componentsYAML []byte
+
+// ControlPlane は、フェーズ1のコントロールプレーンの定義を返す。起動の順番は etcd、kube-apiserver、
+// kube-controller-manager と kube-scheduler（local-up-cluster.sh と同じ）。呼ぶたびに新しい値を返す。組み込みの定義が
+// 読めないのはプログラムの誤りなので（テストで確かめる）、そのときは panic する。
+func ControlPlane() []domain.ComponentDefinition {
+	defs, err := Load(componentsYAML)
+	if err != nil {
+		panic(fmt.Sprintf("built-in components (components.yaml): %v", err))
+	}
+	return defs
+}
+
+// Load は、ComponentCatalog を YAML か JSON（protojson）で書いたファイルの中身を、定義に直す。知らない項目と、
+// 知らない証明書の用途は誤りにする。定義の集まりの確かめ（名前、依存）は New がする。
+func Load(b []byte) ([]domain.ComponentDefinition, error) {
+	j, err := yaml.YAMLToJSON(b)
+	if err != nil {
+		return nil, fmt.Errorf("components: parse yaml: %w", err)
+	}
+	var c catalogv1.ComponentCatalog
+	if err := protojson.Unmarshal(j, &c); err != nil {
+		return nil, fmt.Errorf("components: %w", err)
+	}
+	out := make([]domain.ComponentDefinition, 0, len(c.GetComponents()))
+	for _, p := range c.GetComponents() {
+		d, err := fromProto(p)
+		if err != nil {
+			return nil, fmt.Errorf("components: %q: %w", p.GetName(), err)
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// 以下は、生成した型から定義への変換。I/O を持たず、空のリストは nil にする（Go で書いていたときの定義と同じ値に
+// するため）。
+
+func fromProto(p *catalogv1.ComponentDefinition) (domain.ComponentDefinition, error) {
+	certs, err := fromProtoCertificates(p.GetCertificates())
+	if err != nil {
+		return domain.ComponentDefinition{}, err
+	}
+	return domain.ComponentDefinition{
+		Name:         domain.ComponentName(p.GetName()),
+		Source:       domain.SourceName(p.GetSource()),
+		Builder:      p.GetBuilder(),
+		BuildTarget:  p.GetBuildTarget(),
+		Args:         nilIfEmpty(p.GetArgs()),
+		DependsOn:    names(p.GetDependsOn()),
+		ReadyURL:     p.GetReadyUrl(),
+		Certificates: certs,
+		Connections:  connections(p.GetConnections()),
+		ProbeSet:     p.GetProbeSet(),
+	}, nil
+}
+
+func fromProtoCertificates(in []*catalogv1.CertificateRequest) ([]domain.CertificateRequest, error) {
+	if len(in) == 0 {
+		return nil, nil
+	}
+	out := make([]domain.CertificateRequest, 0, len(in))
+	for _, c := range in {
+		u := domain.CertificateUsage(c.GetUsage())
+		if u != domain.CertificateServer && u != domain.CertificateClient {
+			return nil, fmt.Errorf("certificate %q: unknown usage %q (want %q or %q): %w", c.GetName(), c.GetUsage(), domain.CertificateServer, domain.CertificateClient, domain.ErrInvalidArgument)
+		}
+		out = append(out, domain.CertificateRequest{
+			Name:          c.GetName(),
+			CommonName:    c.GetCommonName(),
+			Organizations: nilIfEmpty(c.GetOrganizations()),
+			DNSNames:      nilIfEmpty(c.GetDnsNames()),
+			IPAddresses:   nilIfEmpty(c.GetIpAddresses()),
+			Usage:         u,
+		})
+	}
+	return out, nil
+}
+
+func names(in []string) []domain.ComponentName {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]domain.ComponentName, len(in))
+	for i, n := range in {
+		out[i] = domain.ComponentName(n)
+	}
+	return out
+}
+
+func connections(in []*catalogv1.ComponentConnection) []domain.Connection {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]domain.Connection, len(in))
+	for i, c := range in {
+		out[i] = domain.Connection{To: domain.ComponentName(c.GetTo()), Label: c.GetLabel()}
+	}
+	return out
+}
+
+func nilIfEmpty(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	return append([]string(nil), in...)
+}

@@ -1,11 +1,17 @@
 package builtin_test
 
 import (
+	"errors"
+	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	etcdbuilder "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/etcd"
+	kubebuilder "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/kubernetes"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
+	sourcebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -67,4 +73,102 @@ func TestSharedCertificatesAreIdentical(t *testing.T) {
 func equalRequest(a, b domain.CertificateRequest) bool {
 	return a.Name == b.Name && a.CommonName == b.CommonName && a.Usage == b.Usage &&
 		slices.Equal(a.Organizations, b.Organizations) && slices.Equal(a.DNSNames, b.DNSNames) && slices.Equal(a.IPAddresses, b.IPAddresses)
+}
+
+// components.yaml に文字列で書いた名前と値が、Go の側の名前（コンポーネント、ソース、ビルドの方法、ポート）と合う。
+func TestDataMatchesGoNames(t *testing.T) {
+	want := map[domain.ComponentName]struct {
+		source  domain.SourceName
+		builder string
+	}{
+		builtin.Etcd:                  {sourcebuiltin.SourceEtcd, etcdbuilder.Name},
+		builtin.KubeAPIServer:         {sourcebuiltin.SourceKubernetes, kubebuilder.Name},
+		builtin.KubeControllerManager: {sourcebuiltin.SourceKubernetes, kubebuilder.Name},
+		builtin.KubeScheduler:         {sourcebuiltin.SourceKubernetes, kubebuilder.Name},
+	}
+	defs := builtin.ControlPlane()
+	if len(defs) != len(want) {
+		t.Fatalf("got %d components, want %d", len(defs), len(want))
+	}
+	for _, d := range defs {
+		w, ok := want[d.Name]
+		if !ok {
+			t.Errorf("unexpected component %q", d.Name)
+			continue
+		}
+		if d.Source != w.source || d.Builder != w.builder {
+			t.Errorf("%s: source %q, builder %q; want %q, %q", d.Name, d.Source, d.Builder, w.source, w.builder)
+		}
+		if d.Name == builtin.Etcd && d.BuildTarget != etcdbuilder.Target {
+			t.Errorf("etcd build target %q, want %q", d.BuildTarget, etcdbuilder.Target)
+		}
+		if d.Name == builtin.KubeAPIServer {
+			port := fmt.Sprintf("--secure-port=%d", builtin.KubeAPIServerSecurePort)
+			if !slices.Contains(d.Args, port) || !strings.Contains(d.ReadyURL, fmt.Sprintf(":%d/", builtin.KubeAPIServerSecurePort)) {
+				t.Errorf("kube-apiserver does not listen on KubeAPIServerSecurePort (%d)", builtin.KubeAPIServerSecurePort)
+			}
+		}
+	}
+}
+
+func TestControlPlaneFresh(t *testing.T) {
+	a := builtin.ControlPlane()
+	a[0].Args[0] = "changed"
+	if builtin.ControlPlane()[0].Args[0] == "changed" {
+		t.Error("ControlPlane returns shared slices")
+	}
+}
+
+func TestLoad(t *testing.T) {
+	yamlDoc := `components:
+  - name: x
+    source: s
+    builder: b
+    buildTarget: t
+    args: ["--a"]
+    dependsOn: [dep]
+    readyUrl: http://127.0.0.1/ready
+    certificates:
+      - {name: c, commonName: cn, organizations: [o], dnsNames: [d], ipAddresses: [127.0.0.1], usage: client}
+    connections:
+      - {to: dep, label: l}
+    probeSet: p
+`
+	jsonDoc := `{"components":[{"name":"x","source":"s","builder":"b","buildTarget":"t","args":["--a"],"dependsOn":["dep"],
+"readyUrl":"http://127.0.0.1/ready","certificates":[{"name":"c","commonName":"cn","organizations":["o"],"dnsNames":["d"],
+"ipAddresses":["127.0.0.1"],"usage":"client"}],"connections":[{"to":"dep","label":"l"}],"probeSet":"p"}]}`
+	want := []domain.ComponentDefinition{{
+		Name: "x", Source: "s", Builder: "b", BuildTarget: "t", Args: []string{"--a"}, DependsOn: []domain.ComponentName{"dep"},
+		ReadyURL: "http://127.0.0.1/ready",
+		Certificates: []domain.CertificateRequest{{Name: "c", CommonName: "cn", Organizations: []string{"o"}, DNSNames: []string{"d"},
+			IPAddresses: []string{"127.0.0.1"}, Usage: domain.CertificateClient}},
+		Connections: []domain.Connection{{To: "dep", Label: "l"}},
+		ProbeSet:    "p",
+	}}
+	for name, doc := range map[string]string{"yaml": yamlDoc, "json": jsonDoc} {
+		got, err := builtin.Load([]byte(doc))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %+v, want %+v", name, got, want)
+		}
+	}
+}
+
+func TestLoadRejects(t *testing.T) {
+	for name, doc := range map[string]string{
+		"unknown field": "components:\n  - name: x\n    image: y\n",
+		"unknown usage": "components:\n  - name: x\n    certificates:\n      - {name: c, usage: peer}\n",
+		"wrong type":    "components:\n  - name: x\n    args: 3\n",
+		"broken yaml":   "components: [\n",
+	} {
+		if _, err := builtin.Load([]byte(doc)); err == nil {
+			t.Errorf("%s: Load accepted %q", name, doc)
+		}
+	}
+	_, err := builtin.Load([]byte("components:\n  - name: x\n    certificates:\n      - {name: c, usage: peer}\n"))
+	if !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("unknown usage: error %v does not wrap ErrInvalidArgument", err)
+	}
 }
