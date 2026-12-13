@@ -42,7 +42,7 @@ K8s解読室の執筆者が Kubernetes のソースコードを読むための�
 
 - 準備（最初と `ui/package-lock.json` が変わったとき）: `mise install` と `mise run ui:install`（`npm ci`）
 - フォーマットと lint: `mise run lint`（gofmt、`go vet ./...`、ESLint、Prettier、`buf lint` と生成したコードの差の検査）
-- .proto を変えたとき: `mise run proto`（`api/` の .proto から `internal/gen` に Go のコードを生成する。生成したコードもコミットする）
+- .proto を変えたとき: `mise run proto`（`api/` の .proto から `internal/gen` に Go の、`ui/src/gen` に UI の TypeScript のコードを生成する。UI のプラグインを使うので、先に `mise run ui:install`。生成したコードもコミットする）
 - 型の検査: `mise run typecheck`（UI の `tsc`。Go の型の検査はビルドと `go vet` に含む）
 - ビルド: `mise run build`（`go build ./...` と UI の `vite build`）
 - 単体テストと契約テスト: `mise run test`（`go test -race ./...` と UI の `vitest run`）
