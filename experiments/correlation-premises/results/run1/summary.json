@@ -1,0 +1,58 @@
+{
+  "events": {
+    "etcd/etcd-mvcc-put": 298,
+    "etcd/etcd-txn-done": 365,
+    "etcd/etcd-txn-recv": 365,
+    "etcd/etcd-watch-notify": 282,
+    "kube-apiserver/apiserver-etcd-watch-recv": 280,
+    "kube-apiserver/apiserver-etcd-write": 297,
+    "kube-scheduler/scheduler-queue-add": 48,
+    "kube-scheduler/scheduler-schedule-one": 48,
+    "kube-scheduler/scheduler-scheduling-cycle": 48,
+    "kube-scheduler/scheduler-scheduling-failure": 48
+  },
+  "lost": 0,
+  "resource_version": {
+    "queue_add": 48,
+    "matched": 48,
+    "no_watch_event": 0,
+    "other_key": 0,
+    "unreadable": 0,
+    "examples": [
+      {
+        "pod": "default/premises-1",
+        "resourceVersion": "83",
+        "watch_keys": [
+          "/registry/pods/default/premises-1"
+        ]
+      },
+      {
+        "pod": "default/premises-2",
+        "resourceVersion": "87",
+        "watch_keys": [
+          "/registry/pods/default/premises-2"
+        ]
+      },
+      {
+        "pod": "default/premises-3",
+        "resourceVersion": "92",
+        "watch_keys": [
+          "/registry/pods/default/premises-3"
+        ]
+      }
+    ],
+    "ok": true
+  },
+  "etcd_txn_goroutine": {
+    "recv": 365,
+    "done": 365,
+    "paired": 365,
+    "next_is_other": 0,
+    "no_next": 0,
+    "no_goroutine": 0,
+    "goroutines": 365,
+    "goroutines_with_many_txns": 0,
+    "done_without_recv": 0,
+    "ok": true
+  }
+}

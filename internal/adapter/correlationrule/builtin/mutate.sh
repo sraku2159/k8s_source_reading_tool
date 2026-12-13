@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 関連付けのルールの要の部分に変異を入れ、テストが落ちることを確かめてから元に戻す（docs/experiments/README.md の決まり）。
 # 落ちなかった変異があれば終了コード 1 で終わる。使い方: ./mutate.sh（Go はリポジトリの mise.toml の版）
+# RUN=<正規表現> を渡すと、その名前のテストだけで確かめる（例: RUN=TestRecord で実機の記録のテストだけ）。
 set -uo pipefail
 cd "$(dirname "$0")"
 FILES=(rule.go builtin.go)
@@ -17,7 +18,7 @@ s = open(p).read()
 assert a in s, "pattern not found: " + a
 open(p, "w").write(s.replace(a, b))
 PY
-  if go test -count=1 . >/dev/null 2>&1; then
+  if go test -count=1 ${RUN:+-run "$RUN"} . >/dev/null 2>&1; then
     echo "NOT KILLED: $1"; fail=1
   else
     echo "killed: $1"

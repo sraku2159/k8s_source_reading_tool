@@ -115,7 +115,9 @@ func Definitions() []Definition {
 		// etcd v3.6.8 が使う grpc-go v1.71.1 のサーバーは、numServerWorkers が 0 なら stream（unary の呼び出しも1つの
 		// stream）ごとに go f() でハンドラーを動かす（grpc-go v1.71.1 server.go:1035、server.go:1038、server.go:1046）。
 		// etcd は NumStreamWorkers を指定しない（etcd v3.6.8 server/etcdserver/api/v3rpc/grpc.go:44-78）。
-		// ソースから読んだだけで、実機では確かめていない（#97）。同じ goroutine が同じキーの Txn を続けて受けると、両方の戻りの行に結ぶ。
+		// 実験 0013（#97）で、使い回しの起きない既定の構成では受信と戻りが同じ goroutine で動くことを確かめた（365 件、
+		// record_test.go）。そこでは goroutine が Txn を続けて受けることがなく、ルールがその場合に正しく結ぶかは実機では
+		// 確かめていない（作ったデータのテストだけ）。同じ goroutine が同じキーの Txn を続けて受けると、両方の戻りの行に結ぶ。
 		{
 			Name:          "etcd-txn-goroutine",
 			Kind:          domain.KeyGoroutine,
@@ -282,7 +284,8 @@ func Definitions() []Definition {
 		// staging/src/k8s.io/apiserver/pkg/storage/etcd3/event.go:67）、オブジェクトを decode するときに
 		// resourceVersion をその rev にする（同 watcher.go:712、watcher.go:771）。観測箇所 apiserver-etcd-watch-recv の
 		// revision は e.Kv.ModRevision なので、この2つは同じ値になる。そこから cacher を経て informer がオブジェクトを
-		// そのまま受け取る、という部分はソースを追っておらず、実機でも確かめていない（0003 では「見込み」、#97 で確かめる）。
+		// そのまま受け取る、という部分はソースを追っていないが、実験 0013（#97）で、Pod の追加 48 件すべての resourceVersion が
+		// 同じ Pod のキーの revision と一致した（record_test.go。更新は scheduler-queue-add を通らないので確かめていない）。
 		// revision は書き込みごとに1つなので、一致すれば値だけで相手が決まる。
 		{
 			Name: "resource-version",
