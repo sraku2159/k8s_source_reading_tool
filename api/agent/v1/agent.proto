@@ -1,0 +1,416 @@
+// エージェントの API（docs/decisions/0010-agent-api.md の「決めたこと」の1）。
+//
+// 箱ごとに1つ置くエージェントが AgentService を受け持ち、バックエンドがクライアントになる。Go の側の
+// internal/adapter/agent.API と同じ操作を持つ。ほかの言語でも、この定義から型と呼び出しのコードを生成し、
+// Connect か gRPC のライブラリで話せるようにする。
+//
+// 誤りは Connect の誤りの種類で返す（not_found、invalid_argument、failed_precondition、already_exists など）。
+// 長く続く流れ（States、Logs、TraceEvents、Stopped）は、15 秒ごとに heartbeat を送り、45 秒何も来なければ
+// 読み手は切れたとみなす。
+syntax = "proto3";
+
+package kaidoku.agent.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// AgentService は、箱に置いたコンポーネントの操作と、追跡とデバッガの取り付け。
+service AgentService {
+  // Build は、箱に置いたコンポーネントを plan のとおりにビルドする。
+  rpc Build(BuildRequest) returns (BuildResponse);
+  // LastBuild は、最後のビルドの結果を返す。
+  rpc LastBuild(LastBuildRequest) returns (LastBuildResponse);
+  // Start は、コンポーネントを起動する。
+  rpc Start(StartRequest) returns (StartResponse);
+  // Stop は、コンポーネントを止める。
+  rpc Stop(StopRequest) returns (StopResponse);
+  // Restart は、コンポーネントを起動し直す。
+  rpc Restart(RestartRequest) returns (RestartResponse);
+  // State は、コンポーネントのいまの状態を返す。
+  rpc State(StateRequest) returns (StateResponse);
+  // States は、箱に置いたコンポーネントの状態の変化を流す。
+  rpc States(StatesRequest) returns (stream StatesResponse);
+  // LoadedSettings は、動いているコンポーネントが読んだ設定を返す。
+  rpc LoadedSettings(LoadedSettingsRequest) returns (LoadedSettingsResponse);
+  // Logs は、コンポーネントのログを流す。
+  rpc Logs(LogsRequest) returns (stream LogsResponse);
+  // ResetData は、コンポーネントのデータを初期化する。
+  rpc ResetData(ResetDataRequest) returns (ResetDataResponse);
+
+  // AttachTrace は、プロセスに追跡を取り付け、その ID を返す。
+  rpc AttachTrace(AttachTraceRequest) returns (AttachTraceResponse);
+  // SetProbes は、取り付けた追跡の観測する箇所を置き換える。
+  rpc SetProbes(SetProbesRequest) returns (SetProbesResponse);
+  // TraceEvents は、取り付けた追跡のイベントを流す。取り付けを外すと流れは終わる。
+  rpc TraceEvents(TraceEventsRequest) returns (stream TraceEventsResponse);
+  // DetachTrace は、追跡を外し、ID を忘れる。
+  rpc DetachTrace(DetachTraceRequest) returns (DetachTraceResponse);
+
+  // AttachDebug は、プロセスにデバッガを取り付け、その ID を返す。
+  rpc AttachDebug(AttachDebugRequest) returns (AttachDebugResponse);
+  // SetBreakpoint は、ブレークポイントを置く。
+  rpc SetBreakpoint(SetBreakpointRequest) returns (SetBreakpointResponse);
+  // ClearBreakpoint は、ブレークポイントを外す。
+  rpc ClearBreakpoint(ClearBreakpointRequest) returns (ClearBreakpointResponse);
+  // Stack は、止まったゴルーチンのスタックと、各フレームの値を返す。
+  rpc Stack(StackRequest) returns (StackResponse);
+  // LoadValue は、値の続きを読む。
+  rpc LoadValue(LoadValueRequest) returns (LoadValueResponse);
+  // Continue は、止まったプロセスを続ける。
+  rpc Continue(ContinueRequest) returns (ContinueResponse);
+  // Stopped は、ブレークポイントで止まった通知を流す。取り付けを外すと流れは終わる。
+  rpc Stopped(StoppedRequest) returns (stream StoppedResponse);
+  // DetachDebug は、デバッガを外し、ID を忘れる。
+  rpc DetachDebug(DetachDebugRequest) returns (DetachDebugResponse);
+}
+
+// Heartbeat は、流れが生きていることを知らせる空のメッセージ。
+message Heartbeat {}
+
+// ---- 型 ----
+
+// SourceSpec は、ソースの指定（domain.SourceSpec）。
+message SourceSpec {
+  string location = 1;
+  string ref = 2;
+  bool working_tree = 3;
+}
+
+// ResolvedSource は、解決したソース（domain.ResolvedSource）。
+message ResolvedSource {
+  SourceSpec spec = 1;
+  string commit = 2;
+  string remote_url = 3;
+  string work_tree = 4;
+  bool dirty = 5;
+}
+
+// BuildSource は、ビルドに使うソース（domain.BuildSource）。
+message BuildSource {
+  ResolvedSource resolved = 1;
+  string dir = 2;
+  string go_version = 3;
+}
+
+// Command は、ビルドのコマンド（domain.Command のうち、ネットワークを越えて渡せるもの）。
+message Command {
+  repeated string args = 1;
+  repeated string env = 2;
+  string dir = 3;
+}
+
+// BuildPlan は、ビルドの手順（domain.BuildPlan）。
+message BuildPlan {
+  BuildSource source = 1;
+  string target = 2;
+  Command command = 3;
+  string binary = 4;
+}
+
+// Settings は、コンポーネントの設定（domain.Settings）。
+message Settings {
+  map<string, string> flags = 1;
+  map<string, bool> feature_gates = 2;
+}
+
+// BuildPhase は、ビルドの段階（domain.BuildPhase）。
+enum BuildPhase {
+  BUILD_PHASE_UNSPECIFIED = 0;
+  BUILD_PHASE_NONE = 1;
+  BUILD_PHASE_BUILDING = 2;
+  BUILD_PHASE_SUCCEEDED = 3;
+  BUILD_PHASE_FAILED = 4;
+}
+
+// BuildStatus は、ビルドの結果（domain.BuildStatus）。
+message BuildStatus {
+  BuildPhase phase = 1;
+  google.protobuf.Timestamp time = 2;
+  string reason = 3;
+  bool started_after = 4;
+}
+
+// Process は、動いているプロセス（domain.Process）。
+message Process {
+  string component = 1;
+  int64 pid = 2;
+  string binary_path = 3;
+}
+
+// ComponentState は、コンポーネントの状態（domain.ComponentState）。
+enum ComponentState {
+  COMPONENT_STATE_UNSPECIFIED = 0;
+  COMPONENT_STATE_STOPPED = 1;
+  COMPONENT_STATE_BUILDING = 2;
+  COMPONENT_STATE_INITIALIZING = 3;
+  COMPONENT_STATE_RUNNING = 4;
+  COMPONENT_STATE_SHUTTING_DOWN = 5;
+  COMPONENT_STATE_FAILED = 6;
+}
+
+// StateChange は、状態の変化（domain.StateChange）。
+message StateChange {
+  string component = 1;
+  ComponentState state = 2;
+  BuildStatus build = 3;
+  google.protobuf.Timestamp time = 4;
+  string reason = 5;
+}
+
+// LogKind は、ログの種類（domain.LogKind）。
+enum LogKind {
+  LOG_KIND_UNSPECIFIED = 0;
+  LOG_KIND_BUILD = 1;
+  LOG_KIND_RUN = 2;
+}
+
+// LogLine は、ログの1行（domain.LogLine）。
+message LogLine {
+  string component = 1;
+  LogKind kind = 2;
+  google.protobuf.Timestamp time = 3;
+  string text = 4;
+}
+
+// DetailLevel は、観測の詳しさ（domain.DetailLevel）。
+enum DetailLevel {
+  DETAIL_LEVEL_UNSPECIFIED = 0;
+  DETAIL_LEVEL_STEP = 1;
+  DETAIL_LEVEL_FULL = 2;
+}
+
+// Extraction は、取り出す値（domain.Extraction）。
+message Extraction {
+  string name = 1;
+  string expr = 2;
+}
+
+// Probe は、観測する箇所（domain.Probe）。
+message Probe {
+  string id = 1;
+  string component = 2;
+  string function = 3;
+  string file = 4;
+  int64 line = 5;
+  bool return = 6;
+  DetailLevel detail = 7;
+  string condition = 8;
+  repeated Extraction extract = 9;
+  string step_kind = 10;
+}
+
+// Frame は、スタックの1段（domain.Frame）。
+message Frame {
+  string function = 1;
+  string file = 2;
+  int64 line = 3;
+}
+
+// Value は、読んだ値（domain.Value）。
+message Value {
+  string name = 1;
+  string type = 2;
+  string concrete_type = 3;
+  string text = 4;
+  repeated Value children = 5;
+  string ref = 6;
+  string unreadable = 7;
+}
+
+// FrameValues は、1つのフレームの引数とローカル変数（domain.FrameValues）。
+message FrameValues {
+  repeated Value args = 1;
+  repeated Value locals = 2;
+}
+
+// Event は、追跡のイベント（domain.Event）。
+message Event {
+  string probe = 1;
+  string component = 2;
+  string function = 3;
+  int64 goroutine = 4;
+  google.protobuf.Timestamp time = 5;
+  repeated Frame stack = 6;
+  repeated FrameValues values = 7;
+  map<string, string> extracted = 8;
+  int64 lost = 9;
+}
+
+// Location は、ソースの位置（domain.Location）。
+message Location {
+  string file = 1;
+  int64 line = 2;
+  string function = 3;
+}
+
+// Breakpoint は、置いたブレークポイント（domain.Breakpoint）。
+message Breakpoint {
+  string id = 1;
+  Location location = 2;
+}
+
+// StopEvent は、ブレークポイントで止まった通知（domain.StopEvent）。
+message StopEvent {
+  string breakpoint = 1;
+  int64 goroutine = 2;
+  google.protobuf.Timestamp time = 3;
+}
+
+// ---- 要求と応答 ----
+
+message BuildRequest {
+  string component = 1;
+  BuildPlan plan = 2;
+  Settings settings = 3;
+}
+message BuildResponse {}
+
+message LastBuildRequest {
+  string component = 1;
+}
+message LastBuildResponse {
+  BuildStatus status = 1;
+}
+
+message StartRequest {
+  string component = 1;
+}
+message StartResponse {
+  Process process = 1;
+}
+
+message StopRequest {
+  string component = 1;
+}
+message StopResponse {}
+
+message RestartRequest {
+  string component = 1;
+}
+message RestartResponse {
+  Process process = 1;
+}
+
+message StateRequest {
+  string component = 1;
+}
+message StateResponse {
+  ComponentState state = 1;
+}
+
+message StatesRequest {}
+message StatesResponse {
+  oneof message {
+    StateChange change = 1;
+    Heartbeat heartbeat = 2;
+  }
+}
+
+message LoadedSettingsRequest {
+  string component = 1;
+}
+message LoadedSettingsResponse {
+  Settings settings = 1;
+}
+
+message LogsRequest {
+  string component = 1;
+  LogKind kind = 2;
+}
+message LogsResponse {
+  oneof message {
+    LogLine line = 1;
+    Heartbeat heartbeat = 2;
+  }
+}
+
+message ResetDataRequest {
+  string component = 1;
+}
+message ResetDataResponse {}
+
+message AttachTraceRequest {
+  Process process = 1;
+}
+message AttachTraceResponse {
+  string trace_id = 1;
+}
+
+message SetProbesRequest {
+  string trace_id = 1;
+  repeated Probe probes = 2;
+}
+message SetProbesResponse {}
+
+message TraceEventsRequest {
+  string trace_id = 1;
+}
+message TraceEventsResponse {
+  oneof message {
+    Event event = 1;
+    Heartbeat heartbeat = 2;
+  }
+}
+
+message DetachTraceRequest {
+  string trace_id = 1;
+}
+message DetachTraceResponse {}
+
+message AttachDebugRequest {
+  Process process = 1;
+}
+message AttachDebugResponse {
+  string debug_id = 1;
+}
+
+message SetBreakpointRequest {
+  string debug_id = 1;
+  Location location = 2;
+}
+message SetBreakpointResponse {
+  Breakpoint breakpoint = 1;
+}
+
+message ClearBreakpointRequest {
+  string debug_id = 1;
+  string breakpoint_id = 2;
+}
+message ClearBreakpointResponse {}
+
+message StackRequest {
+  string debug_id = 1;
+  int64 goroutine = 2;
+  int64 depth = 3;
+}
+message StackResponse {
+  repeated Frame frames = 1;
+  repeated FrameValues values = 2;
+}
+
+message LoadValueRequest {
+  string debug_id = 1;
+  string ref = 2;
+}
+message LoadValueResponse {
+  Value value = 1;
+}
+
+message ContinueRequest {
+  string debug_id = 1;
+}
+message ContinueResponse {}
+
+message StoppedRequest {
+  string debug_id = 1;
+}
+message StoppedResponse {
+  oneof message {
+    StopEvent stop = 1;
+    Heartbeat heartbeat = 2;
+  }
+}
+
+message DetachDebugRequest {
+  string debug_id = 1;
+}
+message DetachDebugResponse {}

@@ -1,0 +1,2 @@
+# .proto から生成したコード（mise run proto）。差分の表示で畳む。
+internal/gen/** linguist-generated=true

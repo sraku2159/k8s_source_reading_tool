@@ -3,10 +3,12 @@ module github.com/sraku2159/k8s_source_reading_tool
 go 1.27.4
 
 require (
+	connectrpc.com/connect v1.21.1
 	github.com/cilium/ebpf v0.22.0
 	github.com/go-delve/delve v1.27.2
 	golang.org/x/arch v0.28.0
 	golang.org/x/sys v0.49.0
+	google.golang.org/protobuf v1.36.12
 	k8s.io/apimachinery v0.36.8
 	k8s.io/client-go v0.36.8
 	sigs.k8s.io/yaml v1.6.0
@@ -39,7 +41,6 @@ require (
 	golang.org/x/term v0.47.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 	golang.org/x/time v0.14.0 // indirect
-	google.golang.org/protobuf v1.36.12-0.20260120151049-f2248ac996af // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	k8s.io/api v0.36.8 // indirect
