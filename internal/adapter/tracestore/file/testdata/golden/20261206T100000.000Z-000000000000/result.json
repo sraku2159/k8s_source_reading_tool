@@ -1,22 +1,20 @@
 {
-  "Links": [
+  "links": [
     {
-      "From": "s1",
-      "To": "s2",
-      "Rule": "audit-id",
-      "Basis": [
+      "from": "s1",
+      "to": "s2",
+      "rule": "audit-id",
+      "basis": [
         {
-          "Kind": "audit-id",
-          "Value": "audit-1"
+          "kind": "audit-id",
+          "value": "audit-1"
         }
       ]
     }
   ],
-  "Merges": null,
-  "Uncorrelated": null,
-  "Overhead": {
-    "WithTracing": 1500000000,
-    "WithoutTracing": 200000000
+  "overhead": {
+    "withTracing": "1.500s",
+    "withoutTracing": "0.200s"
   },
-  "FinishedAt": "2026-12-06T10:00:01Z"
+  "finishedAt": "2026-12-06T10:00:01Z"
 }

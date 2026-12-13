@@ -15,9 +15,6 @@ type TraceStoreFixture struct {
 	Store port.TraceStore
 	// Reopen は、Store と同じ保存先を読む新しいインスタンスを返す。
 	Reopen func(t *testing.T) port.TraceStore
-	// SkipSnapshotMarks が空でなければ、スナップショットの印の検査をこの理由で飛ばす。印を保存できない形式のための
-	// 一時の逃げ道で、tracestore/file が版 4 になったら（#156）消す。
-	SkipSnapshotMarks string
 }
 
 // RunTraceStore は TraceStore の契約テスト。
@@ -93,9 +90,6 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 
 	t.Run("SnapshotMarks", func(t *testing.T) {
 		f := newFixture(t)
-		if f.SkipSnapshotMarks != "" {
-			t.Skip(f.SkipSnapshotMarks)
-		}
 		ctx := testContext(t)
 		header := sampleHeader("Deployment", "c0ffee", 0)
 		id, err := f.Store.Create(ctx, header)

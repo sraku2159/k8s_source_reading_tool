@@ -1,0 +1,134 @@
+// トレースの保存形式の版 4（docs/decisions/0012-portable-formats.md の決めたこと5、0011 の印1）。
+//
+// tracestore/file は、1つのトレースを1つのディレクトリに、次のファイルで保存する。どのファイルも、ここの
+// メッセージを protobuf の JSON の形（protojson、項目の名前は lowerCamel）で書く。.jsonl は1行に1つのメッセージ。
+//
+//   meta.json        Meta。トレースを作るときに1回だけ書く
+//   steps.jsonl      Step。足すたびに末尾に足す
+//   values.jsonl     ValuesLine。steps.jsonl より先に足す
+//   snapshots.jsonl  SnapshotMark。記録の途中にスナップショットを取るたびに足す
+//   result.json      Result。トレースを完了するときに1回だけ書く。このファイルがあれば完了している
+//
+// 版 2 と 3 は、この定義ではなく Go の構造体をそのまま書いた形で、tracestore/file だけが読める。
+syntax = "proto3";
+
+package kaidoku.trace.v1;
+
+import "common/v1/common.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+// Meta は meta.json の中身。
+message Meta {
+  // format は形式の名前で、いつも "kaidoku-dev/trace"。
+  string format = 1;
+  // version は形式の版で、この定義では 4。読む側は、知らない版を読まずに誤りにする。
+  int32 version = 2;
+  // id はトレースの ID。ディレクトリの名前と同じ。
+  string id = 3;
+  // created_at はトレースを作った時刻。同じ送信の時刻のトレースを並べるのに使う。
+  google.protobuf.Timestamp created_at = 4;
+  Header header = 5;
+}
+
+// Header は、トレースを作るときに決まる情報（domain.TraceHeader）。
+message Header {
+  SubmittedObject object = 1;
+  kaidoku.common.v1.ResolvedSource source = 2;
+  // settings は、コンポーネントの名前ごとの設定。
+  map<string, kaidoku.common.v1.Settings> settings = 3;
+  // started_at は送信した時刻。
+  google.protobuf.Timestamp started_at = 4;
+}
+
+// GroupVersionKind は、オブジェクトの種類（domain.GroupVersionKind）。
+message GroupVersionKind {
+  string group = 1;
+  string version = 2;
+  string kind = 3;
+}
+
+// SubmittedObject は、トレースのきっかけになった送信（domain.SubmittedObject）。
+message SubmittedObject {
+  GroupVersionKind gvk = 1;
+  string namespace = 2;
+  string name = 3;
+  Operation operation = 4;
+}
+
+// Operation は、送信の操作（domain.Operation）。
+enum Operation {
+  OPERATION_UNSPECIFIED = 0;
+  OPERATION_CREATE = 1;
+  OPERATION_UPDATE = 2;
+  OPERATION_DELETE = 3;
+}
+
+// CorrelationKey は、関連付けのキー（domain.CorrelationKey）。kind は関連付けのルールが足せるので、文字列にする
+// （"resourceVersion"、"workqueue-key"、"goroutine"、"audit-id"、"uid" など）。
+message CorrelationKey {
+  string kind = 1;
+  string value = 2;
+}
+
+// Step はトレースのステップ（domain.Step）。lost が 0 より大きいステップは、観測の代わりに、追跡の方式が
+// その位置で捨てたイベントの数を表し、id、component、time だけを持つ。
+message Step {
+  string id = 1;
+  string probe = 2;
+  string component = 3;
+  string kind = 4;
+  string function = 5;
+  int64 goroutine = 6;
+  google.protobuf.Timestamp time = 7;
+  repeated kaidoku.common.v1.Frame stack = 8;
+  repeated CorrelationKey keys = 9;
+  int64 lost = 10;
+}
+
+// StepValues は、ステップのスタックの各フレームの値（domain.StepValues）。Step.stack と同じ順に並べる。
+message StepValues {
+  repeated kaidoku.common.v1.FrameValues frames = 1;
+}
+
+// ValuesLine は values.jsonl の1行。
+message ValuesLine {
+  string step = 1;
+  StepValues values = 2;
+}
+
+// SnapshotMark は、記録の途中に取ったスナップショットの印（domain.SnapshotMark）。
+message SnapshotMark {
+  string id = 1;
+  google.protobuf.Timestamp taken_at = 2;
+}
+
+// Link は、ステップどうしの関連付け（domain.Link）。
+message Link {
+  string from = 1;
+  string to = 2;
+  string rule = 3;
+  repeated CorrelationKey basis = 4;
+}
+
+// MergeGroup は、1回の処理にまとまったステップの組（domain.MergeGroup）。
+message MergeGroup {
+  repeated string steps = 1;
+  CorrelationKey key = 2;
+}
+
+// Overhead は、追跡の負荷の計測値（domain.Overhead）。
+message Overhead {
+  google.protobuf.Duration with_tracing = 1;
+  google.protobuf.Duration without_tracing = 2;
+}
+
+// Result は、トレースを完了するときに決まる情報（domain.TraceResult）。
+message Result {
+  repeated Link links = 1;
+  repeated MergeGroup merges = 2;
+  repeated string uncorrelated = 3;
+  // overhead は、計測しなかったときは書かない。
+  Overhead overhead = 4;
+  google.protobuf.Timestamp finished_at = 5;
+}

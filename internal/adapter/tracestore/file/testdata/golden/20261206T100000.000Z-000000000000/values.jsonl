@@ -1,2 +1,2 @@
-{"step":"s1","values":{"Frames":[{"Args":[{"Name":"scope","Type":"*handlers.RequestScope","ConcreteType":"","Text":"0xc000123456","Children":null,"Ref":"ref-1","Unreadable":""}],"Locals":null}]}}
-{"step":"s2","values":{"Frames":[{"Args":null,"Locals":[{"Name":"obj","Type":"runtime.Object","ConcreteType":"*apps.Deployment","Text":"*apps.Deployment{...}","Children":null,"Ref":"","Unreadable":""},{"Name":"rv","Type":"string","ConcreteType":"","Text":"","Children":null,"Ref":"","Unreadable":"no location in the debug information"}]}]}}
+{"step":"s1","values":{"frames":[{"args":[{"name":"scope","type":"*handlers.RequestScope","text":"0xc000123456","ref":"ref-1"}]}]}}
+{"step":"s2","values":{"frames":[{"locals":[{"name":"obj","type":"runtime.Object","concreteType":"*apps.Deployment","text":"*apps.Deployment{...}"},{"name":"rv","type":"string","unreadable":"no location in the debug information"}]}]}}
