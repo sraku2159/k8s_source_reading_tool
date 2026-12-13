@@ -1,0 +1,5 @@
+# docker build に送らないもの（Dockerfile の COPY . . に入れない）。
+.git
+ui/node_modules
+internal/adapter/httpapi/web/dist
+kaidoku-dev
