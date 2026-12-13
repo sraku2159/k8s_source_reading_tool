@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 // DefaultGcore は gcore のコマンドの既定（gdb に含まれる）。
@@ -47,6 +48,11 @@ func New(cfg Config) *Dumper {
 // Freeze は、pids のすべてに続けて SIGSTOP を送り、すべてが止まった（/proc の状態が T）ことを確かめる。
 // SIGSTOP は届くまでに少し間があるので、止まるのを待ってから返す（そのあとのダンプを同じ瞬間にするため）。
 func (d *Dumper) Freeze(ctx context.Context, pids []int) error {
+	for _, pid := range pids {
+		if err := validPID(pid); err != nil {
+			return err
+		}
+	}
 	var errs []error
 	for _, pid := range pids {
 		if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil {
@@ -95,23 +101,38 @@ func procState(pid int) (byte, error) {
 }
 
 // Dump は、gcore で pid のコアダンプを core に書き、持ち主だけが読める権限（0600）にする。ダンプにはプロセスの
-// メモリの中身（鍵やトークン）が入るため。gcore は止まっているプロセスを止めたまま残す。
+// メモリの中身（鍵やトークン）が入るため、gcore が書いているあいだも、持ち主だけが入れるディレクトリ（0700）の中に
+// 置く。gcore は止まっているプロセスを止めたまま残す。
 func (d *Dumper) Dump(ctx context.Context, pid int, core string) error {
-	// gcore は <prefix>.<pid> に書くので、同じディレクトリの一時の名前に書いてから移す。
-	prefix := core + ".gcore"
+	if err := validPID(pid); err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp(filepath.Dir(core), ".gcore-")
+	if err != nil {
+		return fmt.Errorf("procdump: %w", err)
+	}
+	defer os.RemoveAll(tmp)
+	// gcore は <prefix>.<pid> に書く。
+	prefix := filepath.Join(tmp, "core")
 	out := prefix + "." + strconv.Itoa(pid)
 	cmd := exec.CommandContext(ctx, d.cfg.Gcore, "-o", prefix, strconv.Itoa(pid))
 	if output, err := cmd.CombinedOutput(); err != nil {
-		_ = os.Remove(out)
 		return fmt.Errorf("procdump: gcore %d: %w: %s", pid, err, strings.TrimSpace(lastLine(output)))
 	}
 	if err := os.Chmod(out, 0o600); err != nil {
-		_ = os.Remove(out)
 		return fmt.Errorf("procdump: %w", err)
 	}
 	if err := os.Rename(out, core); err != nil {
-		_ = os.Remove(out)
 		return fmt.Errorf("procdump: %w", err)
+	}
+	return nil
+}
+
+// validPID は、シグナルを送ってよい PID か確かめる。0 以下の PID に kill を送ると、プロセスグループや
+// すべてのプロセスに届くため。
+func validPID(pid int) error {
+	if pid <= 0 {
+		return fmt.Errorf("procdump: invalid PID %d: %w", pid, domain.ErrInvalidArgument)
 	}
 	return nil
 }
@@ -126,6 +147,11 @@ func lastLine(b []byte) string {
 
 // Thaw は pids のすべてに SIGCONT を送る。もうないプロセスは飛ばす。
 func (d *Dumper) Thaw(_ context.Context, pids []int) error {
+	for _, pid := range pids {
+		if err := validPID(pid); err != nil {
+			return err
+		}
+	}
 	var errs []error
 	for _, pid := range pids {
 		if err := syscall.Kill(pid, syscall.SIGCONT); err != nil && !errors.Is(err, syscall.ESRCH) {

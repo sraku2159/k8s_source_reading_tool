@@ -4,11 +4,15 @@ package procdump
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 func startSleep(t *testing.T) int {
@@ -112,5 +116,55 @@ func TestDumpFailure(t *testing.T) {
 func TestProcStateReadsAfterTheCommandName(t *testing.T) {
 	if s, err := procState(os.Getpid()); err != nil || (s != 'R' && s != 'S') {
 		t.Errorf("procState(self) = %c, %v", s, err)
+	}
+}
+
+// gcore が書いているあいだも、ダンプは持ち主だけが入れるディレクトリの中にある（umask が 022 でも）。
+func TestDumpWritesInsideAPrivateDirectory(t *testing.T) {
+	dir := t.TempDir()
+	seen := filepath.Join(dir, "seen")
+	// 偽の gcore: 書く先のディレクトリの権限を seen に残し、ファイルを書く。
+	gcore := filepath.Join(dir, "gcore")
+	script := "#!/bin/sh\nset -e\nprefix=$2\nstat -c %a \"$(dirname \"$prefix\")\" > " + seen + "\necho core > \"$prefix.$3\"\n"
+	if err := os.WriteFile(gcore, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "snap")
+	if err := os.Mkdir(out, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	core := filepath.Join(out, "x.core")
+	if err := New(Config{Gcore: gcore}).Dump(context.Background(), os.Getpid(), core); err != nil {
+		t.Fatalf("Dump: %v", err)
+	}
+	b, err := os.ReadFile(seen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(b)); got != "700" {
+		t.Errorf("gcore wrote into a directory with mode %s, want 700", got)
+	}
+	if info, err := os.Stat(core); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("core: %v, %v", info, err)
+	}
+	if entries, _ := os.ReadDir(out); len(entries) != 1 {
+		t.Errorf("the directory has %d entries, want only the core", len(entries))
+	}
+}
+
+// 0 以下の PID には何も送らない（kill はプロセスグループやすべてのプロセスに届く）。
+func TestRejectsNonPositivePIDs(t *testing.T) {
+	d := New(Config{Gcore: "false"})
+	ctx := context.Background()
+	for _, pid := range []int{0, -1} {
+		if err := d.Freeze(ctx, []int{pid}); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("Freeze(%d): got %v, want ErrInvalidArgument", pid, err)
+		}
+		if err := d.Thaw(ctx, []int{pid}); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("Thaw(%d): got %v, want ErrInvalidArgument", pid, err)
+		}
+		if err := d.Dump(ctx, pid, filepath.Join(t.TempDir(), "x.core")); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("Dump(%d): got %v, want ErrInvalidArgument", pid, err)
+		}
 	}
 }
