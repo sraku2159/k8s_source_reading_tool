@@ -258,7 +258,7 @@ func (a *Agent) DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p dom
 	if err != nil {
 		return domain.ComponentDump{}, fmt.Errorf("agent: dump %s: %w", p.Component, err)
 	}
-	return domain.ComponentDump{Component: p.Component, PID: frozen.PID, Size: info.Size()}, nil
+	return domain.ComponentDump{Component: p.Component, PID: frozen.PID, Size: info.Size(), DiskUsage: diskUsage(info)}, nil
 }
 
 // copyFile は src を dst に、持ち主だけが読める権限で複製する。

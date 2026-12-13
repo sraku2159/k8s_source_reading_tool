@@ -66,8 +66,8 @@ func RunSnapshotter(t *testing.T, newFixture func(t *testing.T) SnapshotsFixture
 			if d.PID != p.PID {
 				t.Errorf("dump of %s has PID %d, want %d", p.Component, d.PID, p.PID)
 			}
-			if d.Size <= 0 {
-				t.Errorf("dump of %s has size %d", p.Component, d.Size)
+			if d.Size <= 0 || d.DiskUsage <= 0 {
+				t.Errorf("dump of %s has size %d and disk usage %d, want both positive", p.Component, d.Size, d.DiskUsage)
 			}
 		}
 		expectAllRunning(t, f, "after Take")
