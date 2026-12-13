@@ -2,10 +2,13 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
+import { ApiProvider } from "./api/ApiProvider";
+import { createApiTransport } from "./api/client";
 import { routes } from "./routes";
 import { toRouteObjects } from "./routing";
 
 const router = createBrowserRouter(toRouteObjects(routes));
+const transport = createApiTransport();
 
 const root = document.getElementById("root");
 if (!root) {
@@ -13,6 +16,8 @@ if (!root) {
 }
 createRoot(root).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <ApiProvider transport={transport}>
+      <RouterProvider router={router} />
+    </ApiProvider>
   </StrictMode>,
 );
