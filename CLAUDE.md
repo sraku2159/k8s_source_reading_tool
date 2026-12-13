@@ -8,6 +8,7 @@ K8s解読室の執筆者が Kubernetes のソースコードを読むための�
 - 作業の回し方と並行作業の決まり: `docs/development/workflow.md`
 - レビューの流れ: `docs/development/review.md`
 - 設計の判断の記録: `docs/decisions/`。案の比較の記録: `docs/experiments/`
+- コードの書き方（関数型寄り、参照透過性、SOLID を Go でどう書くか）: `docs/development/code-style.md`。新しいコードとリファクタはこれに従う。
 
 ## 作業の単位
 
