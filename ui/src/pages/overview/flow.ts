@@ -1,10 +1,17 @@
 import { MarkerType, type Edge, type Node } from "@xyflow/react";
 import { findState } from "../../cluster/componentState";
 import type { Component, ComponentState } from "../../gen/ui/v1/ui_pb";
+import type { PositionState } from "./currentPosition";
 import { layoutComponents } from "./layout";
 
-/** 全体図のコンポーネントの箱に渡すもの。state は、まだ状態が届いていなければ undefined。 */
-export type ComponentNodeData = { name: string; state?: string };
+/** 処理の位置から見た箱の役割。current は今通っている箱、previous はその前に通った箱。 */
+export type NodePosition = "current" | "previous";
+
+/**
+ * 全体図のコンポーネントの箱に渡すもの。state は、まだ状態が届いていなければ undefined。position は、処理が今
+ * 通っているか直前に通った箱なら、その役割。
+ */
+export type ComponentNodeData = { name: string; state?: string; position?: NodePosition };
 
 /** 全体図のコンポーネントの箱。 */
 export type ComponentNode = Node<ComponentNodeData, "component">;
@@ -49,4 +56,39 @@ export function toEdges(components: readonly Component[]): Edge[] {
     }
   }
   return [...edges.values()];
+}
+
+/** 処理の位置にあたる箱に、その役割を付けた新しい箱の一覧を返す。 */
+export function highlightNodes(nodes: readonly ComponentNode[], position: PositionState): ComponentNode[] {
+  return nodes.map((n) => {
+    const role = nodePosition(n.id, position);
+    return role === undefined ? n : { ...n, data: { ...n.data, position: role } };
+  });
+}
+
+function nodePosition(name: string, { current, previous }: PositionState): NodePosition | undefined {
+  if (current?.component === name) {
+    return "current";
+  }
+  return previous === name ? "previous" : undefined;
+}
+
+/** 処理が通ったつながりの線の見た目。 */
+const passedEdgeStyle = { stroke: "#dd6b20", strokeWidth: 3 };
+
+/**
+ * 直前に通ったコンポーネントと今のコンポーネントを結ぶ線を強調した、新しい線の一覧を返す。線の向きは問わない
+ * （つながりは依存する側から引くが、処理はどちら向きにも流れる。たとえば watch で kube-apiserver から
+ * kube-scheduler へ届く処理は、kube-scheduler から kube-apiserver への線を通る）。両向きの線があれば両方を強調する。
+ */
+export function highlightEdges(edges: readonly Edge[], { current, previous }: PositionState): Edge[] {
+  if (current === undefined || previous === undefined) {
+    return [...edges];
+  }
+  const ends = new Set([current.component, previous]);
+  return edges.map((e) =>
+    ends.has(e.source) && ends.has(e.target) && e.source !== e.target
+      ? { ...e, animated: true, className: "passed", style: passedEdgeStyle, data: { ...e.data, passed: true } }
+      : e,
+  );
 }
