@@ -44,9 +44,11 @@ type DebugID string
 type API interface {
 	port.ComponentRuntime
 
-	// InstallBuild は、ほかの箱（ビルドの箱）がビルドしたバイナリ binary（箱の中の絶対パス）を、コンポーネントの
-	// ビルドの結果として取り込む（BuildInstaller）。
+	// InstallBuild、MarkBuildRunning、MarkBuildFailed は、ほかの箱（ビルドの箱）でのビルドを、コンポーネントの
+	// ビルドとして記録する（BuildInstaller）。
 	InstallBuild(ctx context.Context, name domain.ComponentName, binary string, settings domain.Settings) error
+	MarkBuildRunning(ctx context.Context, name domain.ComponentName) error
+	MarkBuildFailed(ctx context.Context, name domain.ComponentName, reason string) error
 
 	// AttachTrace は p に追跡を取り付け、その ID を返す。
 	AttachTrace(ctx context.Context, p domain.Process) (TraceID, error)
@@ -149,22 +151,55 @@ func (a *Agent) Build(ctx context.Context, name domain.ComponentName, plan domai
 
 // BuildInstaller は、ほかの箱がビルドしたバイナリを取り込める Config.Runtime の実装が満たす
 // （componentruntime/process など）。コンポーネントの箱ではビルドせず、ビルドの箱のビルドの結果で起動する
-// （docs/decisions/0006-runtime-topology.md）。InstallBuild の振る舞いは port.BuildRunner.Build から
-// ビルドのコマンドの実行を除いたもので、binary を置き場に複製し、次の Start と Restart はその複製と settings で起動する。
+// （docs/decisions/0006-runtime-topology.md）。ビルドの状態の正はコンポーネントの箱に置くので、ビルドの始まりと
+// 失敗もここに記録する。
+//
+// 3つを合わせた振る舞いは port.BuildRunner.Build からビルドのコマンドの実行を除いたもの。MarkBuildRunning は
+// ビルドの始まり、MarkBuildFailed は失敗（前のビルドの結果を使い続ける）、InstallBuild は成功で、binary を置き場に
+// 複製し、次の Start と Restart はその複製と settings で起動する。ビルドの状態とプロセスの状態の変わり方は Build と同じ。
 type BuildInstaller interface {
 	InstallBuild(ctx context.Context, name domain.ComponentName, binary string, settings domain.Settings) error
+	MarkBuildRunning(ctx context.Context, name domain.ComponentName) error
+	MarkBuildFailed(ctx context.Context, name domain.ComponentName, reason string) error
 }
 
 // InstallBuild は API を満たす。Config.Runtime が BuildInstaller を満たさなければ domain.ErrNotReady を返す。
 func (a *Agent) InstallBuild(ctx context.Context, name domain.ComponentName, binary string, settings domain.Settings) error {
-	if err := a.check(name); err != nil {
+	installer, err := a.installer(name)
+	if err != nil {
 		return err
+	}
+	return installer.InstallBuild(ctx, name, binary, settings)
+}
+
+// MarkBuildRunning は API を満たす。Config.Runtime が BuildInstaller を満たさなければ domain.ErrNotReady を返す。
+func (a *Agent) MarkBuildRunning(ctx context.Context, name domain.ComponentName) error {
+	installer, err := a.installer(name)
+	if err != nil {
+		return err
+	}
+	return installer.MarkBuildRunning(ctx, name)
+}
+
+// MarkBuildFailed は API を満たす。Config.Runtime が BuildInstaller を満たさなければ domain.ErrNotReady を返す。
+func (a *Agent) MarkBuildFailed(ctx context.Context, name domain.ComponentName, reason string) error {
+	installer, err := a.installer(name)
+	if err != nil {
+		return err
+	}
+	return installer.MarkBuildFailed(ctx, name, reason)
+}
+
+// installer は、箱に置いた name のビルドを記録する Config.Runtime を返す。
+func (a *Agent) installer(name domain.ComponentName) (BuildInstaller, error) {
+	if err := a.check(name); err != nil {
+		return nil, err
 	}
 	installer, ok := a.cfg.Runtime.(BuildInstaller)
 	if !ok {
-		return fmt.Errorf("agent: the component runtime of this box cannot install a build: %w", domain.ErrNotReady)
+		return nil, fmt.Errorf("agent: the component runtime of this box cannot record builds made in another box: %w", domain.ErrNotReady)
 	}
-	return installer.InstallBuild(ctx, name, binary, settings)
+	return installer, nil
 }
 
 // LastBuild は port.BuildRunner を満たす。

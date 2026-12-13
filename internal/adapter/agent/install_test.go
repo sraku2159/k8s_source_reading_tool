@@ -3,6 +3,7 @@ package agent_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
@@ -13,8 +14,11 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// コンポーネントの箱で使う componentruntime/process は、ビルドの箱がビルドしたバイナリを取り込める。
-var _ agent.BuildInstaller = (*process.Runtime)(nil)
+// コンポーネントの箱で使う componentruntime/process（と偽の実装）は、ビルドの箱でのビルドを記録できる。
+var (
+	_ agent.BuildInstaller = (*process.Runtime)(nil)
+	_ agent.BuildInstaller = (*runtimefake.Runtime)(nil)
+)
 
 type installCall struct {
 	name     domain.ComponentName
@@ -22,11 +26,23 @@ type installCall struct {
 	settings domain.Settings
 }
 
-// installingRuntime は、偽のビルドと起動の実装に、受けた InstallBuild を記録する操作を足したもの。
+// installingRuntime は、偽のビルドと起動の実装に、受けた InstallBuild、MarkBuildRunning、MarkBuildFailed を
+// 記録する操作を足したもの。
 type installingRuntime struct {
 	port.ComponentRuntime
 	calls []installCall
+	marks []string
 	err   error
+}
+
+func (r *installingRuntime) MarkBuildRunning(_ context.Context, name domain.ComponentName) error {
+	r.marks = append(r.marks, "running "+string(name))
+	return r.err
+}
+
+func (r *installingRuntime) MarkBuildFailed(_ context.Context, name domain.ComponentName, reason string) error {
+	r.marks = append(r.marks, "failed "+string(name)+": "+reason)
+	return r.err
 }
 
 func (r *installingRuntime) InstallBuild(_ context.Context, name domain.ComponentName, binary string, settings domain.Settings) error {
@@ -66,6 +82,22 @@ func TestInstallBuild(t *testing.T) {
 				t.Errorf("Runtime.InstallBuild got %+v", got)
 			}
 
+			if err := api.MarkBuildRunning(ctx, "etcd"); err != nil {
+				t.Fatalf("MarkBuildRunning: %v", err)
+			}
+			if err := api.MarkBuildFailed(ctx, "etcd", "compile error"); err != nil {
+				t.Fatalf("MarkBuildFailed: %v", err)
+			}
+			if err := api.MarkBuildRunning(ctx, "kube-scheduler"); !errors.Is(err, domain.ErrNotFound) {
+				t.Errorf("MarkBuildRunning of a component outside the box: %v, want ErrNotFound", err)
+			}
+			if err := api.MarkBuildFailed(ctx, "kube-scheduler", "x"); !errors.Is(err, domain.ErrNotFound) {
+				t.Errorf("MarkBuildFailed of a component outside the box: %v, want ErrNotFound", err)
+			}
+			if want := []string{"running etcd", "failed etcd: compile error"}; !slices.Equal(rt.marks, want) {
+				t.Errorf("Runtime got marks %q, want %q", rt.marks, want)
+			}
+
 			rt.err = domain.ErrInvalidArgument
 			if err := api.InstallBuild(ctx, "etcd", "relative", domain.Settings{}); !errors.Is(err, domain.ErrInvalidArgument) {
 				t.Errorf("InstallBuild passed back %v, want the runtime's ErrInvalidArgument", err)
@@ -74,15 +106,23 @@ func TestInstallBuild(t *testing.T) {
 	}
 }
 
-// 取り込みのできない Runtime の箱では、domain.ErrNotReady を返す。
+// ほかの箱でのビルドを記録できない Runtime の箱では、domain.ErrNotReady を返す。
 func TestInstallBuildWithoutAnInstaller(t *testing.T) {
-	a, err := agent.New(agent.Config{Components: []domain.ComponentName{"etcd"}, Runtime: runtimefake.New(runtimefake.Component{Name: "etcd"})})
+	plain := struct{ port.ComponentRuntime }{runtimefake.New(runtimefake.Component{Name: "etcd"})}
+	a, err := agent.New(agent.Config{Components: []domain.ComponentName{"etcd"}, Runtime: plain})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for name, api := range map[string]agent.API{"InProcess": a, "OverConnect": agentrpctest.Serve(t, a)} {
-		if err := api.InstallBuild(t.Context(), "etcd", "/shared/etcd", domain.Settings{}); !errors.Is(err, domain.ErrNotReady) {
-			t.Errorf("%s: InstallBuild without an installer: %v, want ErrNotReady", name, err)
+		ctx := t.Context()
+		for op, err := range map[string]error{
+			"InstallBuild":     api.InstallBuild(ctx, "etcd", "/shared/etcd", domain.Settings{}),
+			"MarkBuildRunning": api.MarkBuildRunning(ctx, "etcd"),
+			"MarkBuildFailed":  api.MarkBuildFailed(ctx, "etcd", "x"),
+		} {
+			if !errors.Is(err, domain.ErrNotReady) {
+				t.Errorf("%s: %s without an installer: %v, want ErrNotReady", name, op, err)
+			}
 		}
 	}
 }

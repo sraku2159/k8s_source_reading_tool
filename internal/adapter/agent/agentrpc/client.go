@@ -68,6 +68,18 @@ func (c *Client) InstallBuild(ctx context.Context, name domain.ComponentName, bi
 	return err
 }
 
+// MarkBuildRunning は agent.API を満たす。
+func (c *Client) MarkBuildRunning(ctx context.Context, name domain.ComponentName) error {
+	_, err := call(ctx, c.rpc.MarkBuildRunning, &agentv1.MarkBuildRunningRequest{Component: string(name)})
+	return err
+}
+
+// MarkBuildFailed は agent.API を満たす。
+func (c *Client) MarkBuildFailed(ctx context.Context, name domain.ComponentName, reason string) error {
+	_, err := call(ctx, c.rpc.MarkBuildFailed, &agentv1.MarkBuildFailedRequest{Component: string(name), Reason: reason})
+	return err
+}
+
 // LastBuild は port.BuildRunner を満たす。
 func (c *Client) LastBuild(ctx context.Context, name domain.ComponentName) (domain.BuildStatus, error) {
 	res, err := call(ctx, c.rpc.LastBuild, &agentv1.LastBuildRequest{Component: string(name)})

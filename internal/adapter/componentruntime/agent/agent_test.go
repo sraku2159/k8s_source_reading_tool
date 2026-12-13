@@ -28,25 +28,38 @@ func newAgent(t *testing.T, components ...fake.Component) *boxagent.Agent {
 
 // コンポーネントを2つの箱に分け、箱ごとのエージェントは偽の実装でビルドと起動をする。
 func newFixture(t *testing.T) contract.ComponentRuntimeFixture {
-	return newFixtureWith(t, transports[0].wrap)
+	return newFixtureWith(t, transports[0].wrap, false)
 }
 
-// newFixtureWith は、エージェントを wrap でつないだ newFixture。
-func newFixtureWith(t *testing.T, wrap func(*testing.T, boxagent.API) boxagent.API) contract.ComponentRuntimeFixture {
+// newFixtureWith は、エージェントを wrap でつないだ newFixture。buildBox なら、ビルドはビルドの箱のエージェントで行い、
+// コンポーネントの箱のエージェントはビルドの結果を取り込んで起動する（NewWithBuildBox）。
+func newFixtureWith(t *testing.T, wrap func(*testing.T, boxagent.API) boxagent.API, buildBox bool) contract.ComponentRuntimeFixture {
 	const brokenCommit = "badbadbadbadbadbadbadbadbadbadbadbadbad0"
 	failOnBrokenCommit := func(src domain.BuildSource) bool { return src.Resolved.Commit == brokenCommit }
-	r, err := agent.New(
-		agent.Box{
-			Agent: wrap(t, newAgent(t,
-				fake.Component{Name: "kube-controller-manager", FailWhen: failOnBrokenCommit},
-				fake.Component{Name: "broken", BuildFails: true})),
-			Components: []domain.ComponentName{"kube-controller-manager", "broken"},
-		},
-		agent.Box{
-			Agent:      wrap(t, newAgent(t, fake.Component{Name: "kube-scheduler"})),
-			Components: []domain.ComponentName{"kube-scheduler"},
-		},
-	)
+	controller := fake.Component{Name: "kube-controller-manager", FailWhen: failOnBrokenCommit}
+	broken := fake.Component{Name: "broken", BuildFails: true}
+	scheduler := fake.Component{Name: "kube-scheduler"}
+	boxes := func(controller, broken, scheduler fake.Component) []agent.Box {
+		return []agent.Box{
+			{
+				Agent:      wrap(t, newAgent(t, controller, broken)),
+				Components: []domain.ComponentName{"kube-controller-manager", "broken"},
+			},
+			{
+				Agent:      wrap(t, newAgent(t, scheduler)),
+				Components: []domain.ComponentName{"kube-scheduler"},
+			},
+		}
+	}
+	var r *agent.Runtime
+	var err error
+	if buildBox {
+		// ビルドが失敗するかはビルドの箱だけが決め、コンポーネントの箱は取り込むだけにする。
+		build := wrap(t, newAgent(t, controller, broken, scheduler))
+		r, err = agent.NewWithBuildBox(build, boxes(fake.Component{Name: controller.Name}, fake.Component{Name: broken.Name}, scheduler)...)
+	} else {
+		r, err = agent.New(boxes(controller, broken, scheduler)...)
+	}
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -104,13 +117,27 @@ var transports = []struct {
 
 func TestContract(t *testing.T) {
 	for _, tr := range transports {
-		t.Run(tr.name, func(t *testing.T) {
-			fixture := func(t *testing.T) contract.ComponentRuntimeFixture { return newFixtureWith(t, tr.wrap) }
-			t.Run("BuildRunner", func(t *testing.T) { contract.RunBuildRunner(t, fixture) })
-			t.Run("ProcessSupervisor", func(t *testing.T) { contract.RunProcessSupervisor(t, fixture) })
-			t.Run("LogSource", func(t *testing.T) { contract.RunLogSource(t, fixture) })
-			t.Run("DataResetter", func(t *testing.T) { contract.RunDataResetter(t, fixture) })
-		})
+		for _, layout := range []struct {
+			name     string
+			buildBox bool
+		}{{"BuildInEachBox", false}, {"BuildBox", true}} {
+			t.Run(tr.name+"/"+layout.name, func(t *testing.T) {
+				fixture := func(t *testing.T) contract.ComponentRuntimeFixture {
+					return newFixtureWith(t, tr.wrap, layout.buildBox)
+				}
+				t.Run("BuildRunner", func(t *testing.T) { contract.RunBuildRunner(t, fixture) })
+				t.Run("ProcessSupervisor", func(t *testing.T) { contract.RunProcessSupervisor(t, fixture) })
+				t.Run("LogSource", func(t *testing.T) { contract.RunLogSource(t, fixture) })
+				t.Run("DataResetter", func(t *testing.T) { contract.RunDataResetter(t, fixture) })
+			})
+		}
+	}
+}
+
+func TestNewWithBuildBoxNeedsAnAgent(t *testing.T) {
+	a := newAgent(t, fake.Component{Name: "etcd"})
+	if _, err := agent.NewWithBuildBox(nil, agent.Box{Agent: a, Components: []domain.ComponentName{"etcd"}}); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Fatalf("NewWithBuildBox without a build agent: %v, want ErrInvalidArgument", err)
 	}
 }
 

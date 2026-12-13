@@ -54,6 +54,44 @@ func (r *Runtime) InstallBuild(_ context.Context, name domain.ComponentName, bin
 	return nil
 }
 
+// MarkBuildRunning は、ほかの箱（ビルドの箱）でコンポーネントのビルドを始めたことを記録する。ビルドの状態を
+// domain.BuildRunning にし、止まっていれば domain.StateBuilding にする（Build の始まりと同じ）。続けて
+// InstallBuild か MarkBuildFailed で終える。ビルドのあいだも起動と停止はできる（ほかの箱のビルドを待たない）。
+func (r *Runtime) MarkBuildRunning(_ context.Context, name domain.ComponentName) error {
+	c, err := r.component(name)
+	if err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c.build = domain.BuildStatus{Phase: domain.BuildRunning, Time: time.Now()}
+	if c.proc != nil {
+		r.notify(c, "")
+	} else {
+		r.setState(c, domain.StateBuilding, "")
+	}
+	return nil
+}
+
+// MarkBuildFailed は、ほかの箱でのビルドが reason で失敗したことを記録する。ビルドの状態を domain.BuildFailed
+// にし、止まっていれば domain.StateFailed にする（Build の失敗と同じ）。前に成功したビルドの結果は使い続ける。
+func (r *Runtime) MarkBuildFailed(_ context.Context, name domain.ComponentName, reason string) error {
+	c, err := r.component(name)
+	if err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.log(c, domain.LogBuild, "build failed: "+reason)
+	c.build = domain.BuildStatus{Phase: domain.BuildFailed, Time: time.Now(), Reason: reason}
+	if c.proc != nil {
+		r.notify(c, reason)
+	} else {
+		r.setState(c, domain.StateFailed, reason)
+	}
+	return nil
+}
+
 // produce は、result でビルドの結果（置き場の中の複製のパス）を作り、成功したら次の起動に使う結果にする。
 // Build と InstallBuild が共有する、ビルドの状態とプロセスの状態の変化、複製の入れ替えと古い複製の片付け。
 func (r *Runtime) produce(c *component, settings domain.Settings, result func() (string, error)) error {

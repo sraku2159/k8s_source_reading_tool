@@ -5,6 +5,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -23,6 +24,8 @@ type Box struct {
 type Runtime struct {
 	boxes  []Box
 	byName map[domain.ComponentName]boxagent.API
+	// build は、ビルドの箱のエージェント。nil なら、各コンポーネントはそれを置いた箱でビルドする。
+	build boxagent.API
 }
 
 var _ port.ComponentRuntime = (*Runtime)(nil)
@@ -46,6 +49,26 @@ func New(boxes ...Box) (*Runtime, error) {
 	return r, nil
 }
 
+// NewWithBuildBox は、ビルドをビルドの箱のエージェント build で行い、起動などを boxes のエージェントに振り分ける
+// Runtime を返す（docs/decisions/0006-runtime-topology.md）。build の箱は、boxes のすべてのコンポーネントを
+// ビルドできるようにしておき、ビルドの出力（計画の Binary）は、各箱から同じパスで読める共有の置き場に置く。
+//
+// Build は、コンポーネントの箱にビルドの始まりを記録し（MarkBuildRunning）、ビルドの箱でビルドして、成功したら
+// コンポーネントの箱に計画の Binary を取り込ませ（InstallBuild）、失敗したら失敗を記録する（MarkBuildFailed）。
+// ビルドの状態の正はコンポーネントの箱に置くので、State、States、LastBuild はコンポーネントの箱から読む。
+// ビルドのログ（domain.LogBuild）は、コマンドの出力を持つビルドの箱から読む。
+func NewWithBuildBox(build boxagent.API, boxes ...Box) (*Runtime, error) {
+	if build == nil {
+		return nil, fmt.Errorf("agent runtime: no agent for the build box: %w", domain.ErrInvalidArgument)
+	}
+	r, err := New(boxes...)
+	if err != nil {
+		return nil, err
+	}
+	r.build = build
+	return r, nil
+}
+
 func (r *Runtime) agent(name domain.ComponentName) (boxagent.API, error) {
 	a, ok := r.byName[name]
 	if !ok {
@@ -60,7 +83,20 @@ func (r *Runtime) Build(ctx context.Context, name domain.ComponentName, plan dom
 	if err != nil {
 		return err
 	}
-	return a.Build(ctx, name, plan, settings)
+	if r.build == nil {
+		return a.Build(ctx, name, plan, settings)
+	}
+	if err := a.MarkBuildRunning(ctx, name); err != nil {
+		return err
+	}
+	if err := r.build.Build(ctx, name, plan, settings); err != nil {
+		// ctx が終わっても、コンポーネントの箱がビルドの途中のまま残らないように記録する。
+		if markErr := a.MarkBuildFailed(context.WithoutCancel(ctx), name, err.Error()); markErr != nil {
+			return errors.Join(err, markErr)
+		}
+		return err
+	}
+	return a.InstallBuild(ctx, name, plan.Binary, settings)
 }
 
 // LastBuild は port.BuildRunner を満たす。
@@ -154,11 +190,14 @@ func (r *Runtime) LoadedSettings(ctx context.Context, name domain.ComponentName)
 	return a.LoadedSettings(ctx, name)
 }
 
-// Logs は port.LogSource を満たす。
+// Logs は port.LogSource を満たす。ビルドの箱を使うときは、ビルドのログをビルドの箱から読む。
 func (r *Runtime) Logs(ctx context.Context, name domain.ComponentName, kind domain.LogKind) (<-chan domain.LogLine, error) {
 	a, err := r.agent(name)
 	if err != nil {
 		return nil, err
+	}
+	if kind == domain.LogBuild && r.build != nil {
+		return r.build.Logs(ctx, name, kind)
 	}
 	return a.Logs(ctx, name, kind)
 }
