@@ -127,9 +127,10 @@ func (p *Provisioner) Provision(ctx context.Context, def domain.RuntimeDefinitio
 	return out, nil
 }
 
-// Destroy は、def の箱と共有の置き場とネットワークを提供者ごとに削除する。ある提供者が失敗しても残りの提供者の
-// 削除を続け、失敗をまとめて返す。定義が Validate を通らないか、組み立てていない提供者の箱があれば、何も消さない。
-func (p *Provisioner) Destroy(ctx context.Context, def domain.RuntimeDefinition) error {
+// Destroy は、def の箱とネットワークを提供者ごとに削除する。scope が domain.DestroyWithData なら置き場（保存した
+// データを含む）も削除する。ある提供者が失敗しても残りの提供者の削除を続け、失敗をまとめて返す。定義が Validate を
+// 通らないか、組み立てていない提供者の箱があれば、何も消さない。
+func (p *Provisioner) Destroy(ctx context.Context, def domain.RuntimeDefinition, scope domain.DestroyScope) error {
 	sets, err := p.boxSets(def)
 	if err != nil {
 		return err
@@ -138,7 +139,7 @@ func (p *Provisioner) Destroy(ctx context.Context, def domain.RuntimeDefinition)
 	var errs []error
 	for _, set := range sets {
 		errs = append(errs, runStep(report, StepDestroyBoxes, setTarget(set), func() error {
-			return p.envs[set.Provider].Destroy(ctx, set)
+			return p.envs[set.Provider].Destroy(ctx, set, scope)
 		}))
 	}
 	return errors.Join(errs...)

@@ -23,13 +23,18 @@ type Environment interface {
 	// あれば作り直さず、止まっていれば起動する。set.Credentials は同じ定義かどうかの比べに含めない。各箱には、
 	// set.Credentials のその箱の証明書と鍵を、その箱のエージェントだけが読めるファイルとして置き、前の起動の
 	// ものは置き換える（エージェントが起動のときに読むなら、置き換えたあとでエージェントを起動し直す）。
-	// イメージと共有の置き場には置かない。同じ名前の箱が別の定義で残っていれば domain.ErrAlreadyExists を
-	// 返す。作れない箱の種類や定義には domain.ErrInvalidArgument を返す。
+	// イメージと共有の置き場には置かない。同じ名前の箱が別の定義で残っているか、箱のイメージが作ったあとで
+	// 新しくなっていれば、その箱だけを作り直す（置き場は残すので、置き場の中のデータは続けて使える）。箱を作り
+	// 直せない提供者（中のデータが箱と一緒に消える VM など）は、作り直さずに domain.ErrAlreadyExists を返す。
+	// 同じ名前のものがこの組の箱でなければ、何も変えずに domain.ErrAlreadyExists を返す。
+	// 作れない箱の種類や定義には domain.ErrInvalidArgument を返す。
 	// 返す Endpoints.Agents は set の箱をすべて含み、Endpoints.UI は set.UIPort が 0 でなければループバックの
 	// アドレスにする。
 	Create(ctx context.Context, set domain.BoxSet) (domain.Endpoints, error)
-	// Destroy は set の箱と共有の置き場（保存したデータを含む）と内側のネットワークを削除する。ないものは飛ばす。
-	Destroy(ctx context.Context, set domain.BoxSet) error
+	// Destroy は set の箱と内側のネットワークを削除する。scope が domain.DestroyWithData なら、置き場（保存した
+	// データを含む）も削除する。domain.DestroyBoxes なら置き場を残す。ないものは飛ばす。置き場を持たない提供者は
+	// scope によらず箱ごと消す（箱の中のデータも消える）。
+	Destroy(ctx context.Context, set domain.BoxSet, scope domain.DestroyScope) error
 	// Status は set の箱ごとの状態を、箱の名前で引けるように返す。
 	Status(ctx context.Context, set domain.BoxSet) (map[string]domain.BoxState, error)
 }

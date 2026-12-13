@@ -1,0 +1,169 @@
+# フェーズ1のコントロールプレーン（etcd、kube-apiserver、kube-controller-manager、kube-scheduler）の定義。
+# 形は api/catalog/v1/component.proto の ComponentCatalog。並びは起動の順（local-up-cluster.sh と同じ）。
+#
+# 起動の引数は、Kubernetes v1.36.0 の hack/local-up-cluster.sh（START_MODE=nokubelet,nokubeproxy）が起動するときの
+# 引数を出発点にし（docs/decisions/0001-tech-stack.md の「決めたこと」の6）、次のように変える。
+#
+#   - 証明書は、local-up-cluster.sh が分けて作る CA（client-ca、server-ca、request-header-ca）を、
+#     componentruntime/process の X509Issuer が作る1つの CA（{{certs}}/ca.crt）にまとめる。ファイルの名前は
+#     process のパッケージの doc の「証明書」に従う（<name>.crt、<name>.key、<name>.kubeconfig）。
+#   - サービスアカウントのトークンの署名の鍵は、openssl で作る RSA の鍵の代わりに、証明書 service-account の
+#     ECDSA の鍵を使う（kube-apiserver の --service-account-signing-key-file は ES256 に対応する）。
+#   - 要件の「デフォルトの設定で起動」に合わせ、つながりに要らない設定（--v、--leader-elect=false、
+#     --enable-admission-plugins、監査のログ、--feature-gates など）は付けない。設定値は、process が
+#     ひな形の後ろに足す。kube-scheduler は設定ファイル（--config）の代わりに --kubeconfig で接続先を渡す。
+#   - kubelet を起動しないので、kube-apiserver の kubelet 向けのクライアントの証明書は付けない。
+#   - 待ち受けとつなぎ先のアドレスは、127.0.0.1 を直に書かずに process のひな形（{{bind}}、{{advertise}}、
+#     {{host:<コンポーネント>}}）で書き、コンポーネントを箱に分けても同じ定義を使えるようにする（#240）。
+#     既定の値はどれも 127.0.0.1 で、1つのマシンでは local-up-cluster.sh と同じアドレスになる。準備の確認
+#     （readyUrl）は、そのコンポーネントの箱の中から 127.0.0.1 で確かめる。
+#
+# etcd は local-up-cluster.sh と同じく http で待ち受ける。kube-controller-manager と kube-scheduler の待ち受けには
+# X509Issuer の CA が署名した証明書を渡し、準備の確認（https の readyUrl）をその CA で確かめられるようにする。
+#
+# 同じ名前の証明書（service-account）を複数のコンポーネントが頼むときは、同じ内容にする（X509Issuer は内容の違う
+# 要求で書き直すので、先に起動したコンポーネントの鍵と合わなくなる。builtin_test.go で確かめる）。
+#
+# kube-controller-manager と kube-scheduler は、既定のとおり leader election に加わる（--leader-elect=true）。
+# leaderElection の lostLog は、リーダーを失って終わるときのログ（kube-controller-manager の v1.36 は
+# "leaderelection lost/stopped"、kube-scheduler は "Leaderelection lost"）をどちらも大文字と小文字を区別せずに
+# 見分けられる文にする（docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」）。
+#
+# 共通の値:
+#   - etcd につなぐ URL は http://{{host:etcd}}:2379（hack/lib/etcd.sh の ETCD_HOST と ETCD_PORT）。
+#   - Service の範囲は 10.0.0.0/24（local-up-cluster.sh の SERVICE_CLUSTER_IP_RANGE の既定）。その最初の
+#     アドレス 10.0.0.1 は kubernetes の Service の ClusterIP になる。
+#   - kube-apiserver の https のポートは 6443（API_SECURE_PORT の既定。Go の KubeAPIServerSecurePort と同じ値に
+#     する。builtin_test.go で確かめる）。
+components:
+  - name: etcd
+    source: etcd
+    builder: etcd
+    buildTarget: server
+    args:
+      - "--data-dir={{data}}"
+      - "--listen-client-urls=http://{{bind}}:2379"
+      - "--advertise-client-urls=http://{{host:etcd}}:2379"
+    readyUrl: http://127.0.0.1:2379/health
+
+  - name: kube-apiserver
+    source: kubernetes
+    builder: kubernetes
+    buildTarget: cmd/kube-apiserver
+    args:
+      - "--etcd-servers=http://{{host:etcd}}:2379"
+      - "--bind-address={{bind}}"
+      - "--advertise-address={{advertise}}"
+      - "--secure-port=6443"
+      - "--authorization-mode=Node,RBAC"
+      - "--allow-privileged=true"
+      - "--service-cluster-ip-range=10.0.0.0/24"
+      - "--client-ca-file={{certs}}/ca.crt"
+      - "--tls-cert-file={{certs}}/kube-apiserver.crt"
+      - "--tls-private-key-file={{certs}}/kube-apiserver.key"
+      - "--service-account-issuer=https://kubernetes.default.svc"
+      - "--service-account-key-file={{certs}}/service-account.key"
+      - "--service-account-signing-key-file={{certs}}/service-account.key"
+      - "--requestheader-client-ca-file={{certs}}/ca.crt"
+      - "--requestheader-allowed-names=system:auth-proxy"
+      - "--requestheader-username-headers=X-Remote-User"
+      - "--requestheader-group-headers=X-Remote-Group"
+      - "--requestheader-extra-headers-prefix=X-Remote-Extra-"
+      - "--proxy-client-cert-file={{certs}}/auth-proxy.crt"
+      - "--proxy-client-key-file={{certs}}/auth-proxy.key"
+    dependsOn: [etcd]
+    readyUrl: https://127.0.0.1:6443/readyz
+    certificates:
+      - name: kube-apiserver
+        commonName: kube-apiserver
+        dnsNames: [kubernetes, kubernetes.default, kubernetes.default.svc, kubernetes.default.svc.cluster.local, localhost, "{{host:kube-apiserver}}"]
+        ipAddresses: [127.0.0.1, 10.0.0.1]
+        usage: server
+      # サービスアカウントのトークンの署名の鍵（kube-apiserver が署名と検証に、kube-controller-manager が署名に使う）。
+      # 証明書そのものは使わない。
+      - name: service-account
+        commonName: service-account
+        usage: server
+      - name: auth-proxy
+        commonName: system:auth-proxy
+        usage: client
+      # admin.kubeconfig は、執筆者の kubectl とオブジェクトの送信が使う。
+      - name: admin
+        commonName: system:admin
+        organizations: ["system:masters"]
+        usage: client
+    connections:
+      - {to: etcd, label: storage}
+    probeSet: kube-apiserver
+
+  # kube-controller-manager と kube-scheduler は、kube-apiserver への接続と委譲の認証、認可に <name>.kubeconfig を使い、
+  # それぞれのポートで待ち受ける（local-up-cluster.sh と同じ）。クライアントの証明書の commonName は、RBAC の既定の
+  # ロールが待つユーザー名（system:kube-controller-manager、system:kube-scheduler）にする。
+  - name: kube-controller-manager
+    source: kubernetes
+    builder: kubernetes
+    buildTarget: cmd/kube-controller-manager
+    args:
+      - "--kubeconfig={{certs}}/kube-controller-manager.kubeconfig"
+      - "--authentication-kubeconfig={{certs}}/kube-controller-manager.kubeconfig"
+      - "--authorization-kubeconfig={{certs}}/kube-controller-manager.kubeconfig"
+      - "--bind-address={{bind}}"
+      - "--secure-port=10257"
+      - "--tls-cert-file={{certs}}/kube-controller-manager-serving.crt"
+      - "--tls-private-key-file={{certs}}/kube-controller-manager-serving.key"
+      - "--service-account-private-key-file={{certs}}/service-account.key"
+      - "--use-service-account-credentials=true"
+      - "--root-ca-file={{certs}}/ca.crt"
+      - "--cluster-signing-cert-file={{certs}}/ca.crt"
+      - "--cluster-signing-key-file={{certs}}/ca.key"
+      - "--service-cluster-ip-range=10.0.0.0/24"
+    dependsOn: [kube-apiserver]
+    readyUrl: https://127.0.0.1:10257/healthz
+    certificates:
+      - name: kube-controller-manager
+        commonName: system:kube-controller-manager
+        usage: client
+      - name: kube-controller-manager-serving
+        commonName: kube-controller-manager
+        dnsNames: [localhost, "{{host:kube-controller-manager}}"]
+        ipAddresses: [127.0.0.1]
+        usage: server
+      - name: service-account
+        commonName: service-account
+        usage: server
+    connections:
+      - {to: kube-apiserver, label: watch}
+    probeSet: kube-controller-manager
+    leaderElection:
+      lease: {namespace: kube-system, name: kube-controller-manager}
+      lostLog: leaderelection lost
+
+  - name: kube-scheduler
+    source: kubernetes
+    builder: kubernetes
+    buildTarget: cmd/kube-scheduler
+    args:
+      - "--kubeconfig={{certs}}/kube-scheduler.kubeconfig"
+      - "--authentication-kubeconfig={{certs}}/kube-scheduler.kubeconfig"
+      - "--authorization-kubeconfig={{certs}}/kube-scheduler.kubeconfig"
+      - "--bind-address={{bind}}"
+      - "--secure-port=10259"
+      - "--tls-cert-file={{certs}}/kube-scheduler-serving.crt"
+      - "--tls-private-key-file={{certs}}/kube-scheduler-serving.key"
+    dependsOn: [kube-apiserver]
+    readyUrl: https://127.0.0.1:10259/healthz
+    certificates:
+      - name: kube-scheduler
+        commonName: system:kube-scheduler
+        usage: client
+      - name: kube-scheduler-serving
+        commonName: kube-scheduler
+        dnsNames: [localhost, "{{host:kube-scheduler}}"]
+        ipAddresses: [127.0.0.1]
+        usage: server
+    connections:
+      - {to: kube-apiserver, label: watch}
+    probeSet: kube-scheduler
+    leaderElection:
+      lease: {namespace: kube-system, name: kube-scheduler}
+      lostLog: leaderelection lost

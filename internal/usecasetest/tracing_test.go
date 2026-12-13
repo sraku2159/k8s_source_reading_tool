@@ -28,7 +28,15 @@ type tracingSetup struct {
 	stopped chan usecase.StopResult
 }
 
+// testRestartGrace は、テストで、どの取り付けのイベントも終わったあと取り付け直しを待つ時間。
+const testRestartGrace = 200 * time.Millisecond
+
 func newTracing(t *testing.T, tracer port.Tracer, fake *tracerfake.Tracer, quiet, maxDuration time.Duration) tracingSetup {
+	t.Helper()
+	return newTracingWithGrace(t, tracer, fake, quiet, maxDuration, testRestartGrace)
+}
+
+func newTracingWithGrace(t *testing.T, tracer port.Tracer, fake *tracerfake.Tracer, quiet, maxDuration, grace time.Duration) tracingSetup {
 	t.Helper()
 	s := tracingSetup{tracer: fake, store: storefake.New(), stopped: make(chan usecase.StopResult, 4)}
 	rec := newRecorder(t, usecase.RecorderConfig{
@@ -36,12 +44,14 @@ func newTracing(t *testing.T, tracer port.Tracer, fake *tracerfake.Tracer, quiet
 	})
 	var err error
 	s.tracing, err = usecase.NewTracing(usecase.TracingConfig{
-		Recorder:    rec,
-		Targets:     fixedTargets{{Process: kcmProcess, Source: deploymentHeader.Source}},
-		QuietPeriod: quiet,
-		MaxDuration: maxDuration,
-		OnStop:      func(r usecase.StopResult) { s.stopped <- r },
-		Now:         func() time.Time { return deploymentHeader.StartedAt },
+		Recorder:     rec,
+		Targets:      fixedTargets{{Process: kcmProcess, Source: deploymentHeader.Source}},
+		QuietPeriod:  quiet,
+		MaxDuration:  maxDuration,
+		RestartGrace: grace,
+
+		OnStop: func(r usecase.StopResult) { s.stopped <- r },
+		Now:    func() time.Time { return deploymentHeader.StartedAt },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -170,6 +180,13 @@ func (e *endingTracer) Attach(ctx context.Context, p domain.Process) (port.Trace
 	return s, err
 }
 
+// endFirst は、最初に取り付けたセッションだけを外す（そのプロセスが終わったときの模擬）。
+func (e *endingTracer) endFirst(ctx context.Context) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	_ = e.sessions[0].Detach(ctx)
+}
+
 func (e *endingTracer) end(ctx context.Context) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -178,7 +195,8 @@ func (e *endingTracer) end(ctx context.Context) {
 	}
 }
 
-// TestTracingStopsWhenTargetsEnd は、どの取り付けのイベントも終わったら記録を終えることを確かめる。
+// TestTracingStopsWhenTargetsEnd は、どの取り付けのイベントも終わり、取り付け直しを待つ時間が過ぎたら
+// 記録を終えることを確かめる。
 func TestTracingStopsWhenTargetsEnd(t *testing.T) {
 	ctx := testContext(t)
 	fake := tracerfake.New(kcmProcess)
@@ -196,6 +214,96 @@ func TestTracingStopsWhenTargetsEnd(t *testing.T) {
 	}
 }
 
+// TestTracingFollowsRestartedProcess は、記録の途中に起動し直したコンポーネントの印をトレースに足し、
+// 新しいプロセスのイベントを同じトレースに足し続けることを確かめる。起動し直しでは古いプロセスが先に終わるので、
+// 古いプロセスのイベントが終わってから伝える。
+func TestTracingFollowsRestartedProcess(t *testing.T) {
+	ctx := testContext(t)
+	restarted := domain.Process{Component: kcm, PID: 101, BinaryPath: kcmProcess.BinaryPath}
+	fake := tracerfake.New(kcmProcess, restarted)
+	ending := &endingTracer{Tracer: fake}
+	s := newTracing(t, ending, fake, time.Hour, time.Hour)
+	mark := domain.RestartMark{Component: kcm, At: deploymentHeader.StartedAt.Add(time.Second), Reason: domain.RestartLeaderLost}
+	target := usecase.Target{Process: restarted, Source: deploymentHeader.Source}
+
+	// 記録していなければ何もしない。
+	if err := s.tracing.Restarted(ctx, target, mark); err != nil {
+		t.Fatalf("Restarted while not recording = %v", err)
+	}
+	id, err := s.tracing.Start(ctx, deploymentHeader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake.Run(kcmProcess, workqueueAdd("default/web"))
+	waitSteps(t, s.store, id, 1)
+	ending.endFirst(ctx) // 古いプロセスが終わった。
+	if err := s.tracing.Restarted(ctx, target, mark); err != nil {
+		t.Fatalf("Restarted = %v", err)
+	}
+	fake.Run(restarted, workqueueAdd("default/web"))
+	waitSteps(t, s.store, id, 2)
+
+	tr, err := s.tracing.Stop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tr.Steps) != 2 || len(tr.Restarts) != 1 || tr.Restarts[0] != mark {
+		t.Fatalf("trace = %d steps, restarts %+v, want 2 steps and [%+v]", len(tr.Steps), tr.Restarts, mark)
+	}
+	// 記録を終えたあとは何もしない。
+	if err := s.tracing.Restarted(ctx, target, mark); err != nil {
+		t.Fatalf("Restarted after Stop = %v", err)
+	}
+}
+
+// TestTracingWaitsForRestartWithoutQuiet は、どの取り付けのイベントも終わったあと、取り付け直しを待つあいだは
+// 静かな時間で記録を終えず、取り付け直したら静かな時間を測り直すことを確かめる（起動し直しには静かな時間より
+// 長くかかることがある）。
+func TestTracingWaitsForRestartWithoutQuiet(t *testing.T) {
+	ctx := testContext(t)
+	restarted := domain.Process{Component: kcm, PID: 101, BinaryPath: kcmProcess.BinaryPath}
+	fake := tracerfake.New(kcmProcess, restarted)
+	ending := &endingTracer{Tracer: fake}
+	const quiet = 100 * time.Millisecond
+	s := newTracingWithGrace(t, ending, fake, quiet, time.Hour, time.Hour)
+	id, err := s.tracing.Start(ctx, deploymentHeader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake.Run(kcmProcess, workqueueAdd("default/web"))
+	waitSteps(t, s.store, id, 1)
+	ending.endFirst(ctx)
+
+	select {
+	case r := <-s.stopped:
+		t.Fatalf("the recording stopped while waiting for the restarted process: %+v", r)
+	case <-time.After(5 * quiet):
+	}
+	mark := domain.RestartMark{Component: kcm, At: deploymentHeader.StartedAt, Reason: domain.RestartLeaderLost}
+	if err := s.tracing.Restarted(ctx, usecase.Target{Process: restarted, Source: deploymentHeader.Source}, mark); err != nil {
+		t.Fatalf("Restarted = %v", err)
+	}
+	if r := s.waitStopped(t); r.Reason != usecase.StopQuiet || r.Err != nil || len(r.Trace.Restarts) != 1 {
+		t.Fatalf("OnStop = %+v, want quiet with the restart mark", r)
+	}
+}
+
+// waitSteps は、記録の途中のトレースのステップが n 個になるまで待つ。
+func waitSteps(t *testing.T, store port.TraceStore, id domain.TraceID, n int) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		tr, err := store.Get(context.Background(), id)
+		if err == nil && len(tr.Steps) >= n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("trace %s has %d steps (err %v), want %d", id, len(tr.Steps), err, n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 // TestTracingErrors は、組み立ての入力の欠けと、記録の対象がないときに、トレースを作らずに失敗することを確かめる。
 func TestTracingErrors(t *testing.T) {
 	ctx := testContext(t)
@@ -208,6 +316,9 @@ func TestTracingErrors(t *testing.T) {
 	})
 	if _, err := usecase.NewTracing(usecase.TracingConfig{Recorder: rec, Targets: fixedTargets{}, QuietPeriod: -time.Second}); err == nil {
 		t.Error("NewTracing with a negative quiet period succeeded")
+	}
+	if _, err := usecase.NewTracing(usecase.TracingConfig{Recorder: rec, Targets: fixedTargets{}, RestartGrace: -time.Second}); err == nil {
+		t.Error("NewTracing with a negative restart grace succeeded")
 	}
 	tracing, err := usecase.NewTracing(usecase.TracingConfig{Recorder: rec, Targets: fixedTargets{}})
 	if err != nil {
