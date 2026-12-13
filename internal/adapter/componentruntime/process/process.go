@@ -400,32 +400,14 @@ func (r *Runtime) start(ctx context.Context, c *component) (domain.Process, erro
 	if err := r.checkDependencies(c); err != nil {
 		return domain.Process{}, err
 	}
-	lookup := r.placeholders(name)
-	args, err := expandArgs(c.def.Args, lookup)
+	args, reqs, err := launchArgs(c.def, settings, r.placeholders(name))
 	if err != nil {
 		return domain.Process{}, fmt.Errorf("process runtime: %q: %w", name, err)
 	}
-	reqs, err := expandRequests(c.def.Certificates, lookup)
-	if err != nil {
-		return domain.Process{}, fmt.Errorf("process runtime: %q: %w", name, err)
+	if err := r.issueCertificates(ctx, c.def, reqs); err != nil {
+		return domain.Process{}, err
 	}
-	args = append(args, settingsArgs(settings)...)
-	if len(c.def.Certificates) > 0 {
-		if r.cfg.Certificates == nil {
-			return domain.Process{}, fmt.Errorf("process runtime: %q needs certificates: %w", name, ErrNoCertificateIssuer)
-		}
-		if err := os.MkdirAll(r.certsDir(), 0o700); err != nil {
-			return domain.Process{}, fmt.Errorf("process runtime: %w", err)
-		}
-		if err := r.cfg.Certificates.Issue(ctx, name, reqs, r.certsDir()); err != nil {
-			return domain.Process{}, fmt.Errorf("process runtime: issue certificates for %q: %w", name, err)
-		}
-	}
-	roots, err := r.readyRoots(c.def.ReadyURL)
-	if err != nil {
-		return domain.Process{}, fmt.Errorf("process runtime: %q: %w", name, err)
-	}
-	ready, err := readyCheck(c.def.ReadyURL, roots)
+	ready, err := r.readiness(c.def.ReadyURL)
 	if err != nil {
 		return domain.Process{}, fmt.Errorf("process runtime: %q: %w", name, err)
 	}
@@ -436,16 +418,70 @@ func (r *Runtime) start(ctx context.Context, c *component) (domain.Process, erro
 	r.setState(c, domain.StateInitializing, "")
 	r.mu.Unlock()
 
-	p, err := r.spawn(c, binary, args, settings)
-	if err == nil {
-		err = r.waitReady(ctx, p, ready)
-		if err != nil {
-			r.mu.Lock()
-			p.stopping = true
-			r.mu.Unlock()
-			r.terminate(context.Background(), p)
-		}
+	p, err := r.launch(ctx, c, binary, args, settings, ready)
+	return r.settleStart(c, p, err)
+}
+
+// launchArgs は、起動の引数のひな形と証明書の求めを lookup で埋め、ビルドのときの設定値を引数の後ろに足す。
+// I/O を持たない。
+func launchArgs(def domain.ComponentDefinition, settings domain.Settings, lookup func(string) (string, bool)) ([]string, []domain.CertificateRequest, error) {
+	args, err := expandArgs(def.Args, lookup)
+	if err != nil {
+		return nil, nil, err
 	}
+	reqs, err := expandRequests(def.Certificates, lookup)
+	if err != nil {
+		return nil, nil, err
+	}
+	return append(args, settingsArgs(settings)...), reqs, nil
+}
+
+// issueCertificates は、def が証明書を求めるときだけ、証明書のディレクトリに reqs の証明書を作る。
+func (r *Runtime) issueCertificates(ctx context.Context, def domain.ComponentDefinition, reqs []domain.CertificateRequest) error {
+	if len(def.Certificates) == 0 {
+		return nil
+	}
+	if r.cfg.Certificates == nil {
+		return fmt.Errorf("process runtime: %q needs certificates: %w", def.Name, ErrNoCertificateIssuer)
+	}
+	if err := os.MkdirAll(r.certsDir(), 0o700); err != nil {
+		return fmt.Errorf("process runtime: %w", err)
+	}
+	if err := r.cfg.Certificates.Issue(ctx, def.Name, reqs, r.certsDir()); err != nil {
+		return fmt.Errorf("process runtime: issue certificates for %q: %w", def.Name, err)
+	}
+	return nil
+}
+
+// readiness は、readyURL で起動を確かめる関数を返す。https なら、証明書のディレクトリの CA で確かめる。
+func (r *Runtime) readiness(readyURL string) (func(context.Context) bool, error) {
+	roots, err := r.readyRoots(readyURL)
+	if err != nil {
+		return nil, err
+	}
+	return readyCheck(readyURL, roots)
+}
+
+// launch は、binary を起動して ready が通るまで待つ。待つあいだに失敗したら、起動したプロセスを止める。
+// 起動できなかったときの p は nil。
+func (r *Runtime) launch(ctx context.Context, c *component, binary string, args []string, settings domain.Settings, ready func(context.Context) bool) (*proc, error) {
+	p, err := r.spawn(c, binary, args, settings)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.waitReady(ctx, p, ready); err != nil {
+		r.mu.Lock()
+		p.stopping = true
+		r.mu.Unlock()
+		r.terminate(context.Background(), p)
+		return p, err
+	}
+	return p, nil
+}
+
+// settleStart は、launch の結果から c の状態を running か failed にする。待つあいだにプロセスが終わっていたら
+// （c.proc が p でなくなっていたら）、失敗にする。
+func (r *Runtime) settleStart(c *component, p *proc, err error) (domain.Process, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err == nil && c.proc != p {
@@ -456,10 +492,10 @@ func (r *Runtime) start(ctx context.Context, c *component) (domain.Process, erro
 			c.proc = nil
 		}
 		r.setState(c, domain.StateFailed, "start: "+err.Error())
-		return domain.Process{}, fmt.Errorf("process runtime: start %q: %w", name, err)
+		return domain.Process{}, fmt.Errorf("process runtime: start %q: %w", c.def.Name, err)
 	}
 	r.setState(c, domain.StateRunning, "")
-	return processOf(name, p), nil
+	return processOf(c.def.Name, p), nil
 }
 
 // readyRoots は、https の ReadyURL を確かめる CA を返す。Config.Certificates が RootCAProvider を満たし、
