@@ -2,11 +2,12 @@
 // 一覧に返す。値は固定で、テスト（e2e/tests）はこの値を前提に確かめる。ページを読み込み直すと最初に戻る。
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import type {
-  BreakpointSchema,
-  DetailedFunctionSchema,
-  ListedProbeSchema,
-  SnapshotSchema,
+import {
+  OverheadMeasurementState,
+  type BreakpointSchema,
+  type DetailedFunctionSchema,
+  type ListedProbeSchema,
+  type SnapshotSchema,
 } from "../../src/gen/ui/v1/ui_pb";
 import type { FakeServices } from "../../src/testing/fakeApi";
 import { fakeObjects } from "./fakeBackend";
@@ -47,6 +48,15 @@ function builtinProbes(): ListedProbeInit[] {
   ];
 }
 
+/** 重さを測ったトレースの ID。測り始めてから2回目の状態の読み取りで、測り終えたことにする。 */
+export const overheadTraceId = "t-overhead";
+
+/** Duration の初期値（ミリ秒から）。 */
+const ms = (n: number) => ({ seconds: BigInt(Math.trunc(n / 1000)), nanos: (n % 1000) * 1_000_000 });
+
+/** マニフェストの metadata.name（字下げした name: の最初のもの）。 */
+const manifestName = (manifest: string) => /^\s+name:\s*(\S+)/m.exec(manifest)?.[1] ?? "";
+
 /** 覚えておく偽のバックエンドを作る。 */
 export function fakeServices(): FakeServices {
   const probes = builtinProbes();
@@ -57,11 +67,57 @@ export function fakeServices(): FakeServices {
   let snapshots: SnapshotInit[] = [];
   let nextSnapshot = 1;
   const rebuilds: string[] = [];
+  let measurement: { name: string; runs: number; reads: number } | undefined;
 
   const builtinOf = (id: string) => probes.find((p) => p.definition?.id === id);
 
   return {
     objects: fakeObjects,
+    traces: {
+      getRecording: () => ({ recording: false }),
+      measureOverhead: (req) => {
+        const runs = req.runs === 0 ? 15 : req.runs;
+        measurement = { name: manifestName(req.manifest), runs, reads: 0 };
+        return { runs };
+      },
+      getOverheadMeasurement: () => {
+        if (!measurement) {
+          return { state: OverheadMeasurementState.IDLE };
+        }
+        measurement.reads++;
+        const { name, runs } = measurement;
+        return measurement.reads < 2
+          ? { state: OverheadMeasurementState.RUNNING, name, runs }
+          : { state: OverheadMeasurementState.SUCCEEDED, name, runs, traceId: overheadTraceId };
+      },
+      getTrace: (req) => {
+        if (req.id !== overheadTraceId || !measurement) {
+          throw new ConnectError(`trace ${req.id} not found`, Code.NotFound);
+        }
+        const runs = Array.from({ length: measurement.runs }, (_, i) => ({
+          withTracing: ms(1500 + i * 10),
+          withoutTracing: ms(1200),
+        }));
+        return {
+          trace: {
+            id: overheadTraceId,
+            header: { startedAt: { seconds: 1_800_000_000n } },
+            result: {
+              finishedAt: { seconds: 1_800_000_060n },
+              overhead: { withTracing: ms(1500), withoutTracing: ms(1200), runs },
+            },
+            overheadSummary: {
+              median: ms(300),
+              q1: ms(250),
+              q3: ms(400),
+              medianLow: ms(200),
+              medianHigh: ms(450),
+              hasMedianRange: measurement.runs >= 6,
+            },
+          },
+        };
+      },
+    },
     cluster: {
       listComponents: () => ({
         components: [
