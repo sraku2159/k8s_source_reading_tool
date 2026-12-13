@@ -31,6 +31,9 @@ type NodeSimulatorFixture struct {
 	Remove func(ctx context.Context)
 }
 
+// leaseResolution は、2回の Sync のあいだに待つ時間。Lease の更新の時刻が進んだことを見分けられる長さにする。
+const leaseResolution = 10 * time.Millisecond
+
 // RunNodeSimulator は NodeSimulator の契約テスト。
 func RunNodeSimulator(t *testing.T, newFixture func(t *testing.T) NodeSimulatorFixture) {
 	t.Helper()
@@ -65,12 +68,14 @@ func RunNodeSimulator(t *testing.T, newFixture func(t *testing.T) NodeSimulatorF
 			t.Fatalf("Sync: %v", err)
 		}
 		first := observe(t, ctx, f, "after the first Sync")
+		// Lease の時刻の分解能（kube-apiserver ではマイクロ秒）より長く待ってから、もう一度そろえる。
+		time.Sleep(leaseResolution)
 		if err := f.Simulator.Sync(ctx); err != nil {
 			t.Fatalf("second Sync: %v", err)
 		}
 		second := observe(t, ctx, f, "after the second Sync")
-		if second.LeaseRenewed.Before(first.LeaseRenewed) {
-			t.Errorf("lease renewed at %v, then at %v; want it not to go back", first.LeaseRenewed, second.LeaseRenewed)
+		if !second.LeaseRenewed.After(first.LeaseRenewed) {
+			t.Errorf("lease renewed at %v, then at %v; want the second Sync to renew it", first.LeaseRenewed, second.LeaseRenewed)
 		}
 	})
 
