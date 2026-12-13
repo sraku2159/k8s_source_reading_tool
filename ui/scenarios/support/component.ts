@@ -1,0 +1,307 @@
+// コンポーネントの詳細ページ（設定値、feature gate、参照先、ログ）と、クラスタの操作を試すシナリオの部品。
+// 01-cluster と 03-overview で使う。
+import { spawnSync } from "node:child_process";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { allRunning, call, statuses, type ComponentState } from "./api";
+import { components, kubeSourceBox } from "./env";
+
+/** ビルドし直してから起動し終わるまで待つ時間。kube-apiserver の make は数分かかる。 */
+export const rebuildTimeoutMs = Number(process.env.KAIDOKU_REBUILD_TIMEOUT_MS ?? 20 * 60_000);
+
+/** 別の操作が進行中（aborted）のあいだ、操作を始め直して待つ時間。 */
+export const idleTimeoutMs = Number(process.env.KAIDOKU_IDLE_TIMEOUT_MS ?? 10 * 60_000);
+
+/** ビルドの箱の名前（ツールの導入を確かめるのに使う）。 */
+export const buildBox = process.env.KAIDOKU_BUILD_BOX ?? "kaidoku-build";
+
+export interface FlagSetting {
+  name: string;
+  type?: string;
+  default?: string;
+  description?: string;
+  section?: string;
+  value?: string;
+  loaded?: string;
+}
+
+export interface FeatureGateSetting {
+  name: string;
+  default?: boolean;
+  stage?: string;
+  lockToDefault?: boolean;
+  enabled?: boolean;
+  loaded?: boolean;
+}
+
+export interface SettingsResponse {
+  flags: FlagSetting[];
+  featureGates: FeatureGateSetting[];
+  running: boolean;
+}
+
+/** RebuildComponent に渡す設定値（common.v1.Settings の JSON）。 */
+export interface SettingsInput {
+  flags: Record<string, string>;
+  featureGates: Record<string, boolean>;
+}
+
+export interface PreparedSource {
+  name?: string;
+  rule?: string;
+  build?: {
+    resolved?: { spec?: { location?: string; ref?: string; workingTree?: boolean }; commit?: string };
+    dir?: string;
+    goVersion?: string;
+  };
+  dependency?: {
+    from?: string;
+    fromCommit?: string;
+    version?: { name?: string; version?: string; file?: string; line?: string };
+    expected?: { location?: string; ref?: string };
+    differs?: boolean;
+    checkError?: string;
+  };
+}
+
+/** API で取った状態の一覧と、取った時刻（Date.now のミリ秒）。 */
+export interface StateSample {
+  at: number;
+  states: ComponentState[];
+}
+
+/** component の設定値と feature gate（GetComponentSettings）。 */
+export async function getSettings(request: APIRequestContext, component: string): Promise<SettingsResponse> {
+  const res = await call<Partial<SettingsResponse>>(request, "ClusterService", "GetComponentSettings", { component });
+  return { flags: res.flags ?? [], featureGates: res.featureGates ?? [], running: res.running ?? false };
+}
+
+/** 最後のビルドで指定した設定値（指定のないものは持たない）。ビルドし直しても今の指定を保つのに使う。 */
+export function currentSettings(res: SettingsResponse): SettingsInput {
+  const flags: Record<string, string> = {};
+  for (const f of res.flags) {
+    if (f.value !== undefined) {
+      flags[f.name] = f.value;
+    }
+  }
+  const featureGates: Record<string, boolean> = {};
+  for (const g of res.featureGates) {
+    if (g.enabled !== undefined) {
+      featureGates[g.name] = g.enabled;
+    }
+  }
+  return { flags, featureGates };
+}
+
+/** 2つの設定値の指定が同じか（並びは問わない）。 */
+export function sameSettings(a: SettingsInput, b: SettingsInput): boolean {
+  const sorted = (r: Record<string, unknown>) =>
+    JSON.stringify(Object.entries(r).sort(([x], [y]) => x.localeCompare(y)));
+  return sorted(a.flags) === sorted(b.flags) && sorted(a.featureGates) === sorted(b.featureGates);
+}
+
+/** 各コンポーネントのソース（ListSources）。 */
+export async function listSources(request: APIRequestContext): Promise<Map<string, PreparedSource>> {
+  const res = await call<{ sources?: { component: string; source?: PreparedSource }[] }>(
+    request,
+    "ClusterService",
+    "ListSources",
+  );
+  return new Map((res.sources ?? []).map((s) => [s.component, s.source ?? {}]));
+}
+
+/**
+ * クラスタの操作の RPC を呼ぶ。別の操作が進行中（409 aborted）なら、終わるまで呼び直す
+ * （起動は、4つが動いたあとも Node をそろえる手順が続くため、すぐには次の操作を受け付けない）。
+ */
+export async function callWhenIdle(
+  request: APIRequestContext,
+  method: string,
+  body: object = {},
+  timeout = idleTimeoutMs,
+): Promise<void> {
+  await expect(async () => {
+    const res = await request.post(`/api/kaidoku.ui.v1.ClusterService/${method}`, { data: body });
+    expect(res.status(), `${method}: ${await res.text()}`).toBe(200);
+  }).toPass({ timeout, intervals: [2_000, 5_000] });
+}
+
+/** すべてのコンポーネントが state になるまで待つ。 */
+export async function waitAllState(request: APIRequestContext, state: string, timeout = idleTimeoutMs): Promise<void> {
+  await expect
+    .poll(
+      async () =>
+        (await statuses(request))
+          .filter((s) => s.state === state)
+          .map((s) => s.component)
+          .sort(),
+      {
+        timeout,
+        intervals: [2_000, 5_000],
+      },
+    )
+    .toEqual([...components].sort());
+}
+
+/**
+ * component を settings でビルドし直し（API）、その指定でまた動くまで待つ。変えた設定値を元に戻すときに使う。
+ * 今の指定が settings と同じなら何もしない。
+ */
+export async function restoreSettings(
+  request: APIRequestContext,
+  component: string,
+  settings: SettingsInput,
+): Promise<void> {
+  if (sameSettings(currentSettings(await getSettings(request, component)), settings)) {
+    return;
+  }
+  await callWhenIdle(request, "RebuildComponent", { component, settings });
+  await expect
+    .poll(
+      async () =>
+        sameSettings(currentSettings(await getSettings(request, component)), settings) &&
+        allRunning(await statuses(request), components),
+      { timeout: rebuildTimeoutMs, intervals: [5_000, 15_000] },
+    )
+    .toBe(true);
+}
+
+/** 詳細ページの設定値の一覧（または feature gate の一覧）の区画。 */
+export const settingsRegion = (page: Page, name: "設定値" | "feature gate") => page.getByRole("region", { name });
+
+/** 設定値の一覧で、--name の行。 */
+export const flagRow = (page: Page, name: string) =>
+  page.getByRole("row").filter({ has: page.getByLabel(`--${name} の値`, { exact: true }) });
+
+/** feature gate の一覧で、name の行。 */
+export const gateRow = (page: Page, name: string) =>
+  page.getByRole("row").filter({ has: page.getByLabel(`${name} を有効にする`, { exact: true }) });
+
+/** 設定値の行の「起動時に読んだ値」の欄（値、デフォルト値、起動時に読んだ値、説明の3つめ）。 */
+export const flagLoadedCell = (row: Locator) => row.getByRole("cell").nth(2);
+
+/** feature gate の行の「起動時に読んだ値」の欄（有効、デフォルト値、段階、起動時に読んだ値、KEP の4つめ）。 */
+export const gateLoadedCell = (row: Locator) => row.getByRole("cell").nth(3);
+
+/** component の設定値のページを開き、一覧が出るまで待つ。 */
+export async function openSettings(page: Page, component: string, sub = ""): Promise<Locator> {
+  await page.goto(`/components/${component}${sub ? `/${sub}` : ""}`);
+  const region = settingsRegion(page, sub === "feature-gates" ? "feature gate" : "設定値");
+  await expect(region.getByRole("table")).toBeVisible();
+  return region;
+}
+
+/**
+ * 設定値の区画の「ビルドし直す」を押し、ビルドし直して起動し終わるまで待つ。別の操作が進行中なら押し直す。
+ * 前の知らせが残っていると終わりを見分けられないので、開き直したページで呼ぶ。
+ */
+export async function rebuildOnPage(region: Locator): Promise<void> {
+  const button = region.getByRole("button", { name: "ビルドし直す" });
+  const busy = region.getByRole("alert", { name: "ビルドし直しの失敗" }).filter({ hasText: "別の操作が進行中" });
+  await expect(async () => {
+    await button.click();
+    await expect(button).toBeEnabled();
+    await expect(busy).toHaveCount(0);
+  }).toPass({ timeout: idleTimeoutMs, intervals: [2_000, 5_000] });
+  await expect(region.getByRole("status")).toHaveText("ビルドし直して、起動しました。", { timeout: rebuildTimeoutMs });
+  await expect(region.getByRole("alert", { name: "ビルドし直しの失敗" })).toHaveCount(0);
+}
+
+/** 全体図のクラスタの操作のボタンを押す。別の操作が進行中なら押し直す。 */
+export async function clickClusterButton(page: Page, label: string): Promise<void> {
+  const controls = page.getByRole("region", { name: "クラスタの操作" });
+  const button = controls.getByRole("button", { name: label });
+  const busy = controls.getByRole("alert").filter({ hasText: "別の操作が進行中" });
+  await expect(async () => {
+    await button.click();
+    await expect(button).toBeEnabled();
+    await expect(busy).toHaveCount(0);
+  }).toPass({ timeout: idleTimeoutMs, intervals: [2_000, 5_000] });
+}
+
+/** 状態を取り続けた記録。stop で止め、それまでに取った状態の一覧を返す。 */
+export interface StateSampler {
+  stop: () => Promise<StateSample[]>;
+}
+
+/**
+ * API で状態を intervalMs ごとに取り続ける（ビルドし直しのあいだ、ほかのコンポーネントが動き続けたかを見る。
+ * 全体図に状態が出るまでの遅れを測る基準にもする）。
+ */
+export function sampleStates(request: APIRequestContext, intervalMs = 1_000): StateSampler {
+  const samples: StateSample[] = [];
+  let running = true;
+  const loop = (async () => {
+    while (running) {
+      const states = await statuses(request);
+      samples.push({ at: Date.now(), states });
+      await new Promise((r) => setTimeout(r, intervalMs));
+    }
+  })();
+  return {
+    stop: async () => {
+      running = false;
+      await loop;
+      return samples;
+    },
+  };
+}
+
+/** 記録の中で、component がとった状態の集まり。 */
+export function statesOf(samples: readonly StateSample[], component: string): Set<string> {
+  return new Set(samples.flatMap((s) => s.states.filter((c) => c.component === component).map((c) => c.state ?? "")));
+}
+
+/** 空白（改行と字下げを含む）を1つの空白にそろえる。--help の折り返しと画面の表示を比べるのに使う。 */
+export const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/** コンポーネントのバイナリの、ソースのディレクトリからの場所（builder/kubernetes と builder/etcd の計画と同じ）。 */
+export function binaryPath(component: string, sourceDir: string): string {
+  return component === "etcd" ? `${sourceDir}/_kaidoku/bin/etcd` : `${sourceDir}/_output/bin/${component}`;
+}
+
+/**
+ * バックエンドの箱で、参照先からビルドしたバイナリの --help を動かし、標準出力を返す（設定値の説明の元と同じもの。
+ * flagdocsource/help と同じく、端末をつながないので折り返さない）。
+ */
+export function helpOutput(component: string, sourceDir: string): string {
+  const res = spawnSync("docker", ["exec", kubeSourceBox, binaryPath(component, sourceDir), "--help"], {
+    encoding: "utf8",
+    maxBuffer: 16 << 20,
+  });
+  expect(res.stdout, `${component} --help: ${res.stderr}`).not.toBe("");
+  return res.stdout;
+}
+
+/**
+ * 設定値の説明が --help に書かれているか。pflag は説明の末尾に " (default 値)" と " (DEPRECATED: 理由)" を足し、
+ * 設定値の説明はデフォルト値の部分だけを外すので、両方があるときは前後に分けて探す。
+ */
+export function describedInHelp(help: string, description: string): boolean {
+  const text = squash(help);
+  const marker = " (DEPRECATED: ";
+  const i = description.lastIndexOf(marker);
+  const parts = i >= 0 ? [description.slice(0, i), description.slice(i)] : [description];
+  return parts.every((p) => text.includes(squash(p)));
+}
+
+/** docker の名前で、running のコンテナの名前の一覧。 */
+export function runningBoxes(): string[] {
+  const res = spawnSync(
+    "docker",
+    ["ps", "--filter", "name=^kaidoku-", "--filter", "status=running", "--format", "{{.Names}}"],
+    { encoding: "utf8" },
+  );
+  expect(res.status, `docker ps: ${res.stderr}`).toBe(0);
+  return res.stdout.split("\n").filter((l) => l !== "");
+}
+
+/** box の中でコマンドを動かし、標準出力を返す。 */
+export function execInBox(box: string, args: readonly string[]): string {
+  const res = spawnSync("docker", ["exec", box, ...args], { encoding: "utf8" });
+  expect(res.status, `docker exec ${box} ${args.join(" ")}: ${res.stderr}`).toBe(0);
+  return res.stdout;
+}
+
+/** dl の中で、term の dt に続く dd。 */
+export const definitionOf = (scope: Locator, term: string) =>
+  scope.locator("dt", { hasText: new RegExp(`^${term}$`) }).locator("xpath=following-sibling::dd[1]");
