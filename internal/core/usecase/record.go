@@ -441,7 +441,7 @@ func (rec *Recording) write(ctx context.Context, in <-chan domain.Event) {
 			continue
 		}
 		id := domain.StepID("s" + strconv.Itoa(len(rec.steps)+1))
-		step, values := rec.r.step(id, e, rec.kind(e))
+		step, values := newStep(rec.r.rules, id, e, rec.kind(e))
 		if err := rec.r.store.AppendStep(ctx, rec.id, step, values); err != nil {
 			rec.writeErr = fmt.Errorf("append step %s: %w", id, err)
 			continue
@@ -465,18 +465,10 @@ func (rec *Recording) publish(ctx context.Context, step domain.Step) {
 	_ = PublishStep(ctx, rec.r.events, rec.id, step)
 }
 
-// step はイベントからステップを作る。捨てたイベントの知らせは、関連付けのルールに渡さない。
-func (r *Recorder) step(id domain.StepID, e domain.Event, kind string) (domain.Step, domain.StepValues) {
+// newStep はイベントからステップを作る。捨てたイベントの知らせは、関連付けのルールに渡さない。
+func newStep(rules []port.CorrelationRule, id domain.StepID, e domain.Event, kind string) (domain.Step, domain.StepValues) {
 	if e.Lost > 0 {
 		return domain.Step{ID: id, Component: e.Component, Time: e.Time, Lost: e.Lost}, domain.StepValues{}
-	}
-	var keys []domain.CorrelationKey
-	for _, rule := range r.rules {
-		for _, k := range rule.Keys(e) {
-			if !slices.Contains(keys, k) {
-				keys = append(keys, k)
-			}
-		}
 	}
 	return domain.Step{
 		ID:        id,
@@ -487,8 +479,32 @@ func (r *Recorder) step(id domain.StepID, e domain.Event, kind string) (domain.S
 		Goroutine: e.Goroutine,
 		Time:      e.Time,
 		Stack:     slices.Clone(e.Stack),
-		Keys:      keys,
+		Keys:      correlationKeys(rules, e),
 	}, domain.StepValues{Frames: slices.Clone(e.Values)}
+}
+
+// correlationKeys は、どれかの関連付けのルールがイベントから取り出したキーを、重ねずに、ルールの順に返す。
+func correlationKeys(rules []port.CorrelationRule, e domain.Event) []domain.CorrelationKey {
+	var keys []domain.CorrelationKey
+	for _, rule := range rules {
+		for _, k := range rule.Keys(e) {
+			if !slices.Contains(keys, k) {
+				keys = append(keys, k)
+			}
+		}
+	}
+	return keys
+}
+
+// eventObjects は、イベントごとに、送信したデータのうち関係するものを返す。捨てたイベントの知らせは何にも関係しない。
+func eventObjects(ids port.ObjectIdentifier, events []domain.Event) [][]domain.ObjectRef {
+	out := make([][]domain.ObjectRef, len(events))
+	for i, e := range events {
+		if e.Lost == 0 {
+			out[i] = ids.Objects(e)
+		}
+	}
+	return out
 }
 
 // SetOverhead は、完了するときにトレースに入れる追跡の負荷の計測値を決める（#396）。2回呼べば後の値にする。
@@ -544,13 +560,7 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	}
 	result := correlate(rec.r.rules, rec.events, rec.steps)
 	if rec.r.objects != nil {
-		objects := make([][]domain.ObjectRef, len(rec.events))
-		for i, e := range rec.events {
-			if e.Lost == 0 {
-				objects[i] = rec.r.objects.Objects(e)
-			}
-		}
-		result = narrow(rec.object, rec.events, rec.steps, objects, result)
+		result = narrow(rec.object, rec.events, rec.steps, eventObjects(rec.r.objects, rec.events), result)
 	}
 	result.Captures, result.CaptureSkips = linkCaptureMarks(rec.captures.marks, rec.captures.skips, linkSteps(rec.events, rec.steps))
 	result.Overhead = overhead
