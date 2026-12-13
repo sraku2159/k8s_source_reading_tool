@@ -2,7 +2,7 @@
 """案C（Delve で関数の入口に一瞬止め、すべてのフレームを深さ N まで読む）の止まる時間を測る。
 
 dlv exec --headless（--continue なし）の kube-controller-manager につなぎ、syncDeployment にブレークポイントを置く。
-当たるたびに、深さ 0〜5 を順に回して読む（0 は読まずに引数 key だけを Eval）。
+当たるたびに、深さ 0〜5 を順に回して読む（0 は読まずに引数 key だけを Eval、-1 は読まずにコアダンプを書き出す）。
 読み終えたらすぐ続きを実行し、1回あたりの止まっていた時間（このクライアントから見た時間）、読んだフレームと変数の数、
 応答の大きさを記録する。あわせて Deployment を --sends 個送り、1つの送信で何回当たったかを key ごとに数え、
 kube-system の Lease（kube-controller-manager）の renewTime を 0.5 秒ごとに見て、更新の間隔の最大を記録する。
@@ -70,7 +70,13 @@ class Run:
                 self.i += 1
                 rec = {"t": time.time(), "depth": depth, "running_s": round(t0 - t_send, 4)}
                 tr = time.monotonic()
-                if depth == 0:
+                rec["gid"] = g
+                if depth < 0:  # コアダンプを書き出す（実験 0019 の続き）
+                    v = self.d.call("Eval", {"Scope": {"GoroutineID": g, "Frame": 0}, "Expr": "key",
+                                             "Cfg": {"MaxStringLen": 200}})["Variable"]
+                    rec["key"] = v.get("value")
+                    self.dump(rec)
+                elif depth == 0:
                     v = self.d.call("Eval", {"Scope": {"GoroutineID": g, "Frame": 0}, "Expr": "key",
                                              "Cfg": {"MaxStringLen": 200}})["Variable"]
                     rec["key"] = v.get("value")
@@ -90,6 +96,23 @@ class Run:
             for rec in now:  # 同じ停止で複数のスレッドが当たったときは、同じ止まっていた時間を付ける
                 rec["pause_ms"] = round((t_send - t0) * 1000, 3)
                 rec["same_stop"] = len(now)
+
+    def dump(self, rec):
+        n = sum(1 for h in self.hits if h["depth"] < 0)
+        path = os.path.join(self.a.dump_dir, f"core-{n}")
+        td = time.monotonic()
+        st = self.d.call("DumpStart", {"Destination": path})["State"]
+        while st.get("Dumping"):
+            st = self.d.call("DumpWait", {"Wait": 200})["State"]
+        rec["dump_ms"] = round((time.monotonic() - td) * 1000, 3)
+        rec["dump_err"] = st.get("Err") or ""
+        rec["mem_total"] = st.get("MemTotal")
+        rec["threads"] = st.get("ThreadsTotal")
+        rec["core_bytes"] = os.path.getsize(path) if os.path.exists(path) else None
+        rec["core"] = path
+        if n >= self.a.keep_cores and os.path.exists(path):
+            os.remove(path)  # 大きいので、最初の数個だけ残す
+            rec["core"] = None
 
     def watch_lease(self):
         last = None
@@ -140,6 +163,12 @@ class Run:
                 continue
             p = [h["pause_ms"] for h in hs]
             e = {"n": len(hs), "pause_ms_p50": pct(p, 0.5), "pause_ms_p90": pct(p, 0.9), "pause_ms_max": max(p)}
+            if d < 0:
+                for k in ("dump_ms", "core_bytes", "mem_total"):
+                    xs = [h[k] for h in hs if h.get(k) is not None]
+                    if xs:
+                        e[k + "_p50"] = pct(xs, 0.5)
+                        e[k + "_max"] = max(xs)
             if d > 0:
                 e["vars_p50"] = pct([h["vars"] for h in hs], 0.5)
                 e["read_bytes_p50"] = pct([h["read_bytes"] for h in hs], 0.5)
@@ -166,6 +195,8 @@ if __name__ == "__main__":
     p.add_argument("--wait", type=float, default=12)
     p.add_argument("--warm", type=float, default=20)
     p.add_argument("--out", required=True)
+    p.add_argument("--dump-dir", default="/tmp", help="深さ -1（コアダンプ）のときの書き出し先")
+    p.add_argument("--keep-cores", type=int, default=2)
     p.add_argument("--depths", default="0,1,2,3,4,5", help="当たるたびに順に回す深さ")
     args = p.parse_args()
     DEPTHS[:] = [int(x) for x in args.depths.split(",")]
