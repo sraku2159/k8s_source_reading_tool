@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiProvider } from "../../api/ApiProvider";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import type { GetKindRequest, GetKindResponseSchema, SubmitObjectRequest } from "../../gen/ui/v1/ui_pb";
@@ -258,6 +258,70 @@ describe("SubmitPage", () => {
     await screen.findByText("削除しました");
     expect(fake.submitRequests.map((r) => r.operation)).toEqual(["create", "delete"]);
     expect(fake.submitRequests[0].manifest).toBe(templates.Pod);
+  });
+
+  it("waits to submit while recording, links to the recording trace, and can stop the recording", async () => {
+    let recording = true;
+    let stops = 0;
+    renderPage({
+      objects: fakeObjects().objects,
+      traces: {
+        getRecording: () => ({ recording, traceId: recording ? "t1" : "" }),
+        stopRecording: () => {
+          stops++;
+          recording = false;
+          return { traceId: "t1" };
+        },
+      },
+    });
+    await choose("v1 Pod");
+    const notice = await screen.findByLabelText("記録の状態");
+    expect(notice.textContent).toContain("記録が終わるまで送信を待ちます");
+    expect(within(notice).getByRole("link", { name: "トレース t1" }).getAttribute("href")).toBe("/traces/t1");
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "送信" });
+    expect(button.disabled).toBe(true);
+
+    fireEvent.click(within(notice).getByRole("button", { name: "記録を止める" }));
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    expect(stops).toBe(1);
+    expect(screen.queryByLabelText("記録の状態")).toBeNull();
+  });
+
+  it("links to the trace that the submission started recording", async () => {
+    let recording = false;
+    const fake = fakeObjects();
+    const submitObject = fake.objects?.submitObject;
+    renderPage({
+      objects: {
+        ...fake.objects,
+        submitObject: (req, ctx) => {
+          recording = true;
+          return submitObject!(req, ctx);
+        },
+      },
+      traces: { getRecording: () => ({ recording, traceId: recording ? "t9" : "" }) },
+    });
+    await choose("v1 Pod");
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    const result = await screen.findByRole("region", { name: "送信の結果" });
+    const link = await within(result).findByRole("link", { name: "記録中のトレースを見る" });
+    expect(link.getAttribute("href")).toBe("/traces/t9");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "送信" }).disabled).toBe(true);
+  });
+
+  it("does not hold the submission when the recording state cannot be read", async () => {
+    renderPage({
+      objects: fakeObjects().objects,
+      traces: {
+        getRecording: () => {
+          throw new ConnectError("no recorder", Code.Unimplemented);
+        },
+      },
+    });
+    await choose("v1 Pod");
+    await act(async () => {});
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "送信" }).disabled).toBe(false);
   });
 
   it("does not submit an empty YAML", async () => {

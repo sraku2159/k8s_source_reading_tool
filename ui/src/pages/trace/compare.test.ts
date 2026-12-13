@@ -189,6 +189,22 @@ describe("compareTraces", () => {
     expect(c.excluded).toEqual({ a: 2, b: 1 });
   });
 
+  it("does not compare the steps unrelated to the submitted data, and counts them", () => {
+    const a = create(TraceSchema, {
+      id: "a",
+      steps: [
+        { id: "s1", component: kcm, kind: "pod-create" },
+        { id: "s2", component: kcm, kind: "lease-renew" },
+      ],
+      result: { unrelated: ["s2"] },
+    });
+    const b = traceOf("b", [[kcm, "pod-create"]]);
+    const c = compareTraces(a, b);
+    expect(c.same).toBe(true);
+    expect(summary(c)).toEqual([[kcm, "pod-create", 1, 1, "same"]]);
+    expect(c.excluded).toEqual({ a: 1, b: 0 });
+  });
+
   it("treats two traces without steps as the same shape", () => {
     const c = compareTraces(traceOf("a", []), traceOf("b", []));
     expect(c).toEqual({ same: true, groups: [], excluded: { a: 0, b: 0 } });

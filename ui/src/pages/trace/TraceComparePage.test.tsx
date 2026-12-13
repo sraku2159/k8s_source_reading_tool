@@ -98,7 +98,9 @@ describe("TraceComparePage", () => {
       [kcm, "pod-create", "2", "3", "数が違う"],
       [scheduler, "scheduler-binder-bind", "2", "3", "数が違う"],
     ]);
-    expect(screen.getByText(/関連付けられなかった処理と捨てたイベント（A 1 件、B 1 件）は比べません/)).toBeTruthy();
+    expect(
+      screen.getByText(/関係しない処理、関連付けられなかった処理と捨てたイベント（A 1 件、B 1 件）は比べません/),
+    ).toBeTruthy();
 
     // 違うステップだけを、A と B を横に並べて出す。
     const differing = screen.getByRole("region", { name: "違うステップ" });
