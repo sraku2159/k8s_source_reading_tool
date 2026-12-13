@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import type { FeatureGate, GetLineInfoResponse, KEP } from "../../gen/ui/v1/ui_pb";
 import { probeLineLink } from "../probes/probes";
-import { describeGate, kepName, mergedDay, pullRequestName } from "./lineDetails";
+import { describeGate, kepName, mergedDay, pullRequestName } from "./lineDetailLabels";
 import { useLineDetails, type Part } from "./useLineDetails";
 
 /**
