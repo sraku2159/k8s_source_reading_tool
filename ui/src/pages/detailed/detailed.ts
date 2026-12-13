@@ -2,7 +2,7 @@ import { Code } from "@connectrpc/connect";
 import type { DetailedFunction } from "../../gen/ui/v1/ui_pb";
 import { failureMessage, type FailureReasons } from "../../api/failure";
 
-/** スナップショットを取る回数の既定と上限。ListDetailedFunctions が返す。 */
+/** スナップショットを取る回数のデフォルトと上限。ListDetailedFunctions が返す。 */
 export interface CaptureLimits {
   /** 回数を指定していない関数（limit が 0）で、スナップショットを取る回数。 */
   defaultLimit: number;
@@ -15,12 +15,12 @@ export function limitChoices(limits: CaptureLimits): number[] {
   return Array.from({ length: Math.max(limits.maxLimit, 0) }, (_, i) => i + 1);
 }
 
-/** 関数 f でスナップショットを取る回数。指定していなければ（0）既定の回数。 */
+/** 関数 f でスナップショットを取る回数。指定していなければ（0）デフォルトの回数。 */
 export function effectiveLimit(f: Pick<DetailedFunction, "limit">, limits: CaptureLimits): number {
   return f.limit === 0 ? limits.defaultLimit : f.limit;
 }
 
-/** 回数の選択肢の文字。既定の回数には「（デフォルト）」を付ける。 */
+/** 回数の選択肢の文字。デフォルトの回数には「（デフォルト）」を付ける。 */
 export function limitLabel(limit: number, limits: CaptureLimits): string {
   return limit === limits.defaultLimit ? `${limit}（デフォルト）` : `${limit}`;
 }

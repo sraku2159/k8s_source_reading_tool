@@ -593,7 +593,7 @@ func TestDetailedFunctionValidate(t *testing.T) {
 	}
 }
 
-// 写す回数は、0 なら既定の 3、1 から MaxCaptureLimit まではその数。
+// スナップショットを取る回数は、0 ならデフォルトの 3、1 から MaxCaptureLimit まではその数。
 func TestDetailedFunctionCaptureLimit(t *testing.T) {
 	f := domain.DetailedFunction{Component: "kube-controller-manager", Function: "pkg.f"}
 	if got := f.CaptureLimit(); got != domain.DefaultCaptureLimit {

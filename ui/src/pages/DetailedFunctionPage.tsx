@@ -129,7 +129,7 @@ function SetForm({
   );
 }
 
-/** スナップショットを取る回数を選ぶ欄。name は読み上げの名前（例: syncDeployment のスナップショットを取る回数）。 */
+/** スナップショットを取る回数を選ぶフィールド。name は読み上げの名前（例: syncDeployment のスナップショットを取る回数）。 */
 function LimitSelect({
   name,
   limits,

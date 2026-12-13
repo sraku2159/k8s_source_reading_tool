@@ -2,26 +2,26 @@ package domain
 
 import "fmt"
 
-// 詳しく記録する関数を、1回の記録で写す回数（docs/decisions/0019-detailed-functions.md の「決めたこと」の2。
-// 関数ごとに最初の N 回）。上限は、ディスクの合計の上限とは別に、1つの関数で写しが溜まりすぎないためのもの。
+// 詳しく記録する関数を、1回の記録でスナップショットを取る回数（docs/decisions/0019-detailed-functions.md の「決めたこと」の2。
+// 関数ごとに最初の N 回）。上限は、ディスクの合計の上限とは別に、1つの関数でスナップショットが溜まりすぎないためのもの。
 const (
 	DefaultCaptureLimit = 3
 	MaxCaptureLimit     = 20
 )
 
 // DetailedFunction は、詳しく記録する関数（docs/requirements.md の「詳しく記録する関数」）。指定した関数の入口で
-// プロセスを写し、すべてのフレームの引数とローカル変数を、あとから深さの上限なく1段ずつ開ける
-// （docs/decisions/0019-detailed-functions.md の案G。深さの指定はない、#451）。
+// プロセスのスナップショットを取り、すべてのフレームの引数とローカル変数を、あとから開いたところだけ順に、どこまでも
+// 展開できる（docs/decisions/0019-detailed-functions.md の案G。どこまで開くかの指定はない、#451）。
 type DetailedFunction struct {
 	Component ComponentName
 	// Function は関数のシンボル。Probe.Function と同じ決まりで書く
 	// （例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）。
 	Function string
-	// Limit は、1回の記録でこの関数を写す回数（1 から MaxCaptureLimit）。0 は DefaultCaptureLimit。
+	// Limit は、1回の記録でこの関数のスナップショットを取る回数（1 から MaxCaptureLimit）。0 は DefaultCaptureLimit。
 	Limit int
 }
 
-// CaptureLimit は、1回の記録でこの関数を写す回数を返す（Limit が 0 なら DefaultCaptureLimit）。
+// CaptureLimit は、1回の記録でこの関数のスナップショットを取る回数を返す（Limit が 0 なら DefaultCaptureLimit）。
 func (f DetailedFunction) CaptureLimit() int {
 	if f.Limit == 0 {
 		return DefaultCaptureLimit

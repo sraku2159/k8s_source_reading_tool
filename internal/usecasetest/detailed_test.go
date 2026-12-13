@@ -34,7 +34,7 @@ func TestDetailedFunctionsSetListRemove(t *testing.T) {
 		t.Errorf("List = %+v, want %+v", got, want)
 	}
 
-	// 同じ関数を Set すると写す回数だけ変わる。
+	// 同じ関数を Set するとスナップショットを取る回数だけ変わる。
 	if err := d.Set(t.Context(), detailed("kube-controller-manager", fnSyncDeployment, 4)); err != nil {
 		t.Fatal(err)
 	}

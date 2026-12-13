@@ -19,7 +19,7 @@ func (f *fixture) detailedClient() uiv1connect.DetailedFunctionServiceClient {
 
 const syncDeployment = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment"
 
-// 指定、写す回数の変更、一覧、解除が usecase.DetailedFunctions に届き、一覧は写す回数の既定と上限も返す。
+// 指定、スナップショットを取る回数の変更、一覧、解除が usecase.DetailedFunctions に届き、一覧は回数のデフォルトと上限も返す。
 func TestDetailedFunctionService(t *testing.T) {
 	detailed := usecase.NewDetailedFunctions()
 	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.DetailedFunctions = detailed }).detailedClient()
@@ -61,7 +61,7 @@ func TestDetailedFunctionService(t *testing.T) {
 	}
 }
 
-// 範囲の外の写す回数、空の指定、知らない関数の解除、一覧がないときのそれぞれの応答。
+// 範囲の外のスナップショットを取る回数、空の指定、知らない関数の解除、一覧がないときのそれぞれの応答。
 func TestDetailedFunctionServiceErrors(t *testing.T) {
 	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.DetailedFunctions = usecase.NewDetailedFunctions() }).detailedClient()
 	unset := newFixtureWith(t, nil).detailedClient()
