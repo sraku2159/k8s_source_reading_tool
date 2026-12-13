@@ -35,18 +35,22 @@ const (
 	backendBoxCommand = "backend-box"
 )
 
-// phase1Images は、フェーズ1の箱のイメージ（0013 の「決めたこと」の2）。起動のコマンドが作って渡す。
+// phase1Images は、フェーズ1の箱のイメージ（0013 の「決めたこと」の2、0015 の「決めたこと」の1）。
+// 起動のコマンドが作って渡す。
 type phase1Images struct {
-	// Components は、コンポーネントの名前から、そのコンポーネントの箱のイメージへ。
-	Components map[domain.ComponentName]string
-	Build      string
-	Backend    string
+	// Component は、すべてのコンポーネントの箱で使うイメージ。
+	Component string
+	Build     string
+	Backend   string
 }
 
 // phase1Definition は、components を1台ずつ別々のコンテナに置くフェーズ1の構成を返す。コンポーネントの箱には、
 // 追跡（eBPF）と、Delve とコアダンプの権限を付ける。ビルドとバックエンドの箱には権限を付けない。
-func phase1Definition(images phase1Images) (domain.RuntimeDefinition, error) {
-	if len(images.Components) == 0 || images.Build == "" || images.Backend == "" {
+func phase1Definition(components []domain.ComponentName, images phase1Images) (domain.RuntimeDefinition, error) {
+	if len(components) == 0 {
+		return domain.RuntimeDefinition{}, fmt.Errorf("phase 1 definition: no components: %w", domain.ErrInvalidArgument)
+	}
+	if images.Component == "" || images.Build == "" || images.Backend == "" {
 		return domain.RuntimeDefinition{}, fmt.Errorf("phase 1 definition: missing images: %w", domain.ErrInvalidArgument)
 	}
 	box := func(name, image string, w domain.Workload, readOnly bool, perms ...domain.Permission) domain.Box {
@@ -68,13 +72,13 @@ func phase1Definition(images phase1Images) (domain.RuntimeDefinition, error) {
 		AgentPort: phase1AgentPort,
 		UIPort:    phase1UIPort,
 	}
-	for _, name := range slices.Sorted(maps.Keys(images.Components)) {
-		if images.Components[name] == "" {
-			return domain.RuntimeDefinition{}, fmt.Errorf("phase 1 definition: no image for %q: %w", name, domain.ErrInvalidArgument)
+	for _, name := range slices.Sorted(slices.Values(components)) {
+		if _, dup := def.Topology.Replicas[name]; dup {
+			return domain.RuntimeDefinition{}, fmt.Errorf("phase 1 definition: component %q appears twice: %w", name, domain.ErrInvalidArgument)
 		}
 		w := domain.ComponentWorkload(name, 0)
 		def.Topology.Replicas[name] = 1
-		def.Placement = append(def.Placement, box(w.String(), images.Components[name], w, true, domain.PermissionEBPF, domain.PermissionPtrace))
+		def.Placement = append(def.Placement, box(w.String(), images.Component, w, true, domain.PermissionEBPF, domain.PermissionPtrace))
 	}
 	def.Placement = append(def.Placement,
 		box(buildBox, images.Build, domain.Workload{Kind: domain.WorkloadBuild}, false),

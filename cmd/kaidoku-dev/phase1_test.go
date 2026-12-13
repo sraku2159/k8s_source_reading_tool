@@ -11,22 +11,24 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
+func phase1TestComponents() []domain.ComponentName {
+	return []domain.ComponentName{
+		componentbuiltin.KubeScheduler, componentbuiltin.Etcd,
+		componentbuiltin.KubeAPIServer, componentbuiltin.KubeControllerManager,
+	}
+}
+
 func phase1TestImages() phase1Images {
 	return phase1Images{
-		Components: map[domain.ComponentName]string{
-			componentbuiltin.Etcd:                  "kaidoku-dev-etcd:test",
-			componentbuiltin.KubeAPIServer:         "kaidoku-dev-kube-apiserver:test",
-			componentbuiltin.KubeControllerManager: "kaidoku-dev-kube-controller-manager:test",
-			componentbuiltin.KubeScheduler:         "kaidoku-dev-kube-scheduler:test",
-		},
-		Build:   "kaidoku-dev-build:test",
-		Backend: "kaidoku-dev-backend:test",
+		Component: "kaidoku-dev-component:test",
+		Build:     "kaidoku-dev-build:test",
+		Backend:   "kaidoku-dev-backend:test",
 	}
 }
 
 func phase1Set(t *testing.T) (domain.RuntimeDefinition, domain.BoxSet) {
 	t.Helper()
-	def, err := phase1Definition(phase1TestImages())
+	def, err := phase1Definition(phase1TestComponents(), phase1TestImages())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,13 +39,14 @@ func phase1Set(t *testing.T) (domain.RuntimeDefinition, domain.BoxSet) {
 	return def, sets[0]
 }
 
-// 各コンポーネントの箱は、そのコンポーネントのイメージと、追跡とデバッガの権限を持ち、共有の置き場を読むだけで置く。
+// 各コンポーネントの箱は、コンポーネントの箱のイメージと、追跡とデバッガの権限を持ち、共有の置き場を読むだけで置く。
 func TestPhase1Definition(t *testing.T) {
 	def, _ := phase1Set(t)
 	images := phase1TestImages()
-	if len(def.Placement) != len(images.Components)+2 {
-		t.Fatalf("boxes = %d, want %d", len(def.Placement), len(images.Components)+2)
+	if len(def.Placement) != len(phase1TestComponents())+2 {
+		t.Fatalf("boxes = %d, want %d", len(def.Placement), len(phase1TestComponents())+2)
 	}
+	placed := map[domain.ComponentName]bool{}
 	for _, b := range def.Placement {
 		if b.Provider != container.Name || b.Kind != domain.BoxContainer {
 			t.Errorf("box %s: provider %q kind %q, want container", b.Name, b.Provider, b.Kind)
@@ -54,8 +57,9 @@ func TestPhase1Definition(t *testing.T) {
 		w := b.Workloads[0]
 		switch w.Kind {
 		case domain.WorkloadComponent:
-			if b.Image != images.Components[w.Component] || b.Name != w.String() {
-				t.Errorf("box %s image %q, want %q named %s", b.Name, b.Image, images.Components[w.Component], w)
+			placed[w.Component] = true
+			if b.Image != images.Component || b.Name != w.String() {
+				t.Errorf("box %s image %q, want %q named %s", b.Name, b.Image, images.Component, w)
 			}
 			if !b.Mounts[0].ReadOnly {
 				t.Errorf("box %s writes the shared volume", b.Name)
@@ -69,19 +73,25 @@ func TestPhase1Definition(t *testing.T) {
 			}
 		}
 	}
+	for _, c := range phase1TestComponents() {
+		if !placed[c] {
+			t.Errorf("component %s has no box", c)
+		}
+	}
 }
 
-func TestPhase1DefinitionRejectsMissingImages(t *testing.T) {
-	for name, change := range map[string]func(*phase1Images){
-		"no components":   func(i *phase1Images) { i.Components = nil },
-		"empty component": func(i *phase1Images) { i.Components[componentbuiltin.Etcd] = "" },
-		"no build":        func(i *phase1Images) { i.Build = "" },
-		"no backend":      func(i *phase1Images) { i.Backend = "" },
+func TestPhase1DefinitionRejectsMissingInputs(t *testing.T) {
+	for name, change := range map[string]func(*[]domain.ComponentName, *phase1Images){
+		"no components":       func(c *[]domain.ComponentName, _ *phase1Images) { *c = nil },
+		"duplicate component": func(c *[]domain.ComponentName, _ *phase1Images) { *c = append(*c, componentbuiltin.Etcd) },
+		"no component image":  func(_ *[]domain.ComponentName, i *phase1Images) { i.Component = "" },
+		"no build":            func(_ *[]domain.ComponentName, i *phase1Images) { i.Build = "" },
+		"no backend":          func(_ *[]domain.ComponentName, i *phase1Images) { i.Backend = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
-			images := phase1TestImages()
-			change(&images)
-			if _, err := phase1Definition(images); !errors.Is(err, domain.ErrInvalidArgument) {
+			components, images := phase1TestComponents(), phase1TestImages()
+			change(&components, &images)
+			if _, err := phase1Definition(components, images); !errors.Is(err, domain.ErrInvalidArgument) {
 				t.Errorf("phase1Definition = %v, want ErrInvalidArgument", err)
 			}
 		})
