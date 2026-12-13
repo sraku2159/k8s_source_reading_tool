@@ -2,6 +2,7 @@ package agentrpc
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -188,5 +189,15 @@ func TestErrorsFromCodeOnly(t *testing.T) {
 	}
 	if toConnectError(nil) != nil || fromConnectError(nil) != nil {
 		t.Error("nil must stay nil")
+	}
+}
+
+// サーバーの誤りの文の末尾にある domain の誤りの文は、クライアントで2度並ばない。
+func TestErrorMessageDoesNotRepeatTheDomainError(t *testing.T) {
+	sent := toConnectError(fmt.Errorf("fake runtime: %q has no successful build: %w", "etcd", domain.ErrNotReady))
+	got := fromConnectError(sent)
+	want := `agent: fake runtime: "etcd" has no successful build: ` + domain.ErrNotReady.Error()
+	if got.Error() != want || !errors.Is(got, domain.ErrNotReady) {
+		t.Errorf("got %q, want %q wrapping ErrNotReady", got, want)
 	}
 }
