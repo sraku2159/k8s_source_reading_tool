@@ -4,6 +4,7 @@ import { eventSchemas, type EventKind } from "../api/eventData";
 import {
   BreakpointService,
   ClusterService,
+  DetailedFunctionService,
   EventService,
   ObjectService,
   SnapshotService,
@@ -21,6 +22,7 @@ export interface FakeServices {
   traces?: Partial<ServiceImpl<typeof TraceService>>;
   snapshots?: Partial<ServiceImpl<typeof SnapshotService>>;
   breakpoints?: Partial<ServiceImpl<typeof BreakpointService>>;
+  detailed?: Partial<ServiceImpl<typeof DetailedFunctionService>>;
   watchEvents?: ServiceImpl<typeof EventService>["watchEvents"];
 }
 
@@ -59,6 +61,12 @@ const emptySnapshots: ServiceImpl<typeof SnapshotService> = {
   listSnapshotGoroutines: () => ({}),
   getSnapshotStack: () => ({}),
   loadSnapshotValue: () => ({}),
+};
+
+const emptyDetailed: ServiceImpl<typeof DetailedFunctionService> = {
+  listDetailedFunctions: () => ({}),
+  setDetailedFunction: () => ({}),
+  removeDetailedFunction: () => ({}),
 };
 
 const emptyBreakpoints: ServiceImpl<typeof BreakpointService> = {
@@ -101,6 +109,7 @@ export function createFakeTransport(services: FakeServices = {}): Transport {
     service(TraceService, { ...emptyTraces, ...services.traces });
     service(SnapshotService, { ...emptySnapshots, ...services.snapshots });
     service(BreakpointService, { ...emptyBreakpoints, ...services.breakpoints });
+    service(DetailedFunctionService, { ...emptyDetailed, ...services.detailed });
     service(EventService, { watchEvents: services.watchEvents ?? idleWatch });
   });
 }
