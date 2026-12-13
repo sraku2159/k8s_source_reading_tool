@@ -79,9 +79,9 @@ type agentServer struct {
 }
 
 // newAgentServer は、登録された実装から、箱の中のビルドと起動（componentruntime）、追跡（tracer）、
-// デバッガ（debugger）、スナップショットのダンプの取り方（dumper）を選んでエージェントを組み立てる。追跡とデバッガと
-// ダンプの取り方は、-use で選んだときだけ使う（eBPF、Delve、gcore は箱に権限を要るので、黙って選ばない）。選ばなければ、
-// その操作に domain.ErrNotReady を返す。ダンプを開く実装（dlv core）はまだないので、スナップショットは取れても開けない。
+// デバッガ（debugger）、スナップショットのダンプの取り方（dumper）と開き方（dumpopener）を選んでエージェントを組み立てる。
+// 追跡とデバッガとダンプの取り方と開き方は、-use で選んだときだけ使う（eBPF、Delve、gcore は箱に権限や道具を要るので、
+// 黙って選ばない）。選ばなければ、その操作に domain.ErrNotReady を返す。
 func newAgentServer(ctx context.Context, opts agentOptions) (_ *agentServer, err error) {
 	creds, err := agentrpc.ReadCredentials(opts.credentials)
 	if err != nil {
@@ -130,6 +130,11 @@ func newAgentServer(ctx context.Context, opts agentOptions) (_ *agentServer, err
 			return nil, err
 		}
 		cfg.Snapshots.Dir = opts.snapshots
+	}
+	if _, ok := opts.use[dumpOpeners.point]; ok {
+		if cfg.Snapshots.Opener, err = dumpOpeners.Select(env, opts.use); err != nil {
+			return nil, err
+		}
 	}
 	a, err := agent.New(cfg)
 	if err != nil {

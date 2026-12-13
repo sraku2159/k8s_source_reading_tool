@@ -186,4 +186,8 @@ var (
 	// dumpers は、箱のエージェント（`kaidoku-dev agent`）だけが使う、スナップショットのダンプの取り方
 	// （agent.Dumper、internal/adapter/agent/procdump）。eBPF や Delve と同じく箱に権限が要るので、-use で選んだときだけ使う。
 	dumpers = newRegistry[agent.Dumper]("dumper")
+
+	// dumpOpeners は、箱のエージェントだけが使う、ダンプの開き方（agent.DumpOpener、delve.CoreOpener の dlv core）。
+	// 箱に dlv（mise exec で版を選ぶ）が要るので、-use で選んだときだけ使う。
+	dumpOpeners = newRegistry[agent.DumpOpener]("dumpopener")
 )

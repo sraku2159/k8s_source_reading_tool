@@ -122,9 +122,14 @@ func TestAgentCommandWithSnapshots(t *testing.T) {
 	if err := c.ThawAfterSnapshot(ctx); err != nil {
 		t.Fatalf("ThawAfterSnapshot: %v", err)
 	}
-	// ダンプを開く実装はまだない。
+	// ダンプの開き方を選ばなければ、開けない。
 	if _, err := c.OpenSnapshot(ctx, "snap1", "etcd"); !errors.Is(err, domain.ErrNotReady) {
 		t.Errorf("OpenSnapshot: got %v, want ErrNotReady", err)
+	}
+	// 選べば開きに行く（ないスナップショットは、dlv を動かす前に ErrNotFound）。
+	opener := startAgent(t, "-use", "dumper="+Fake, "-use", "dumpopener=delve")
+	if _, err := opener.OpenSnapshot(ctx, "snap1", "etcd"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("OpenSnapshot with dumpopener=delve: got %v, want ErrNotFound", err)
 	}
 
 	without := startAgent(t)
