@@ -97,6 +97,22 @@ func TestEntryAfterStackCheck(t *testing.T) {
 	}
 }
 
+func TestSyscallInsn(t *testing.T) {
+	for _, b := range testtarget.Builds() {
+		t.Run(b.String(), func(t *testing.T) {
+			bin := open(t, b)
+			got, err := bin.SyscallInsn()
+			if err != nil {
+				t.Fatal(err)
+			}
+			f, ok := bin.PCToFrame(got)
+			if !ok || !strings.HasSuffix(f.Function, ".Syscall6") {
+				t.Errorf("SyscallInsn() = %#x in %+v, want an address in Syscall6", got, f)
+			}
+		})
+	}
+}
+
 func TestGenericFunction(t *testing.T) {
 	bin := open(t, testtarget.Build{})
 	for _, name := range []string{"main.(*queue[...]).add", "main.(*queue[string]).add", "main.(*queue[go.shape.string]).add"} {

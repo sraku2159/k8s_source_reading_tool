@@ -102,6 +102,52 @@ func (b *Binary) PushesFramePointer(f *Func, addr uint64) bool {
 	return err == nil && code[addr-f.Entry] == 0x55
 }
 
+// syscallFuncs は、syscall 命令を持つ runtime の関数。Go の版で置き場所が変わる（Go 1.24 は
+// internal/runtime/syscall、Go 1.26 からは internal/runtime/syscall/linux）。
+var syscallFuncs = []string{
+	"internal/runtime/syscall/linux.Syscall6",
+	"internal/runtime/syscall.Syscall6",
+	"runtime/internal/syscall.Syscall6",
+}
+
+// arm64Svc0 は arm64 の `SVC #0` の命令の語。
+const arm64Svc0 = 0xd4000001
+
+// SyscallInsn は、syscall 命令（amd64 の SYSCALL、arm64 の SVC #0）の番地を1つ返す。止めたスレッドに syscall を
+// 差し込むとき（判断の記録 0019 の「fork で写す」）、プログラムカウンタをこの番地に移して1命令だけ進める。
+func (b *Binary) SyscallInsn() (uint64, error) {
+	for _, name := range syscallFuncs {
+		fs, err := b.Funcs(name)
+		if err != nil {
+			continue
+		}
+		code, err := b.code(fs[0])
+		if err != nil {
+			return 0, err
+		}
+		switch b.Arch {
+		case ARM64:
+			for i := 0; i+4 <= len(code); i += 4 {
+				if binary.LittleEndian.Uint32(code[i:]) == arm64Svc0 {
+					return fs[0].Entry + uint64(i), nil
+				}
+			}
+		default:
+			for i := 0; i < len(code); {
+				inst, err := x86asm.Decode(code[i:], 64)
+				if err != nil {
+					break
+				}
+				if inst.Op == x86asm.SYSCALL {
+					return fs[0].Entry + uint64(i), nil
+				}
+				i += inst.Len
+			}
+		}
+	}
+	return 0, fmt.Errorf("no syscall instruction in %s: %w", strings.Join(syscallFuncs, ", "), ErrNotFound)
+}
+
 // code は関数の本体の機械語を返す。節の全体（-N -l の kube-apiserver の .text は数十 MB）を読まず、関数の分だけを
 // 読む（観測箇所1つで何度も呼ぶので、全体を読むと1回の SetProbes で GB 単位を割り当てた。#204）。
 func (b *Binary) code(f *Func) ([]byte, error) {
