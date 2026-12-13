@@ -290,12 +290,26 @@ func (s *session) apply(probes []domain.Probe) error {
 // TraceReturn のブレークポイントを置く（dlv の trace コマンドと同じ置き方）。観測できない位置は
 // domain.ErrInvalidArgument を包んだ誤りにする（port.TraceSession.SetProbes）。
 func (s *session) place(p domain.Probe) error {
+	req := breakpointRequest(p)
+	switch p.Point() {
+	case domain.ProbeLine:
+		return s.placeLine(p, req)
+	case domain.ProbeReturn:
+		return s.placeReturns(p, req)
+	default:
+		return s.placeFunction(p, req)
+	}
+}
+
+// breakpointRequest は、観測 p のどの箇所にも共通する Delve のトレースポイントの要求を作る。置く場所は呼び出し側が
+// 埋める。
+func breakpointRequest(p domain.Probe) api.Breakpoint {
 	exprs := make([]string, len(p.Extract))
 	for i, x := range p.Extract {
 		exprs[i] = x.Expr
 	}
 	cfg := loadConfig
-	req := api.Breakpoint{
+	return api.Breakpoint{
 		Cond:       p.Condition,
 		Tracepoint: true,
 		Goroutine:  true,
@@ -304,49 +318,58 @@ func (s *session) place(p domain.Probe) error {
 		LoadArgs:   &cfg,
 		LoadLocals: &cfg,
 	}
-	switch p.Point() {
-	case domain.ProbeLine:
-		file, err := s.resolveFile(p)
+}
+
+// placeLine は行の観測を置く。
+func (s *session) placeLine(p domain.Probe, req api.Breakpoint) error {
+	file, err := s.resolveFile(p)
+	if err != nil {
+		return err
+	}
+	req.File, req.Line = file, p.Line
+	bp, err := s.srv.client.CreateBreakpoint(&req)
+	if err != nil {
+		return fmt.Errorf("delve: set probe %q on %s:%d: %w", p.ID, p.File, p.Line, locationError(err))
+	}
+	s.probes[bp.ID] = placed{probe: p, file: file}
+	// Delve は文のない行を次の文の行に寄せることがある。違う行や違う関数に置いたら、観測する箇所を誤らないよう外す。
+	if bp.File != file || bp.Line != p.Line || !sameFunction(bp.FunctionName, p.Function) {
+		return fmt.Errorf("delve: probe %q on %s:%d resolved to %s at %s:%d, not in %s: %w",
+			p.ID, p.File, p.Line, bp.FunctionName, sourcepath.Rel(s.root, bp.File), bp.Line, p.Function, domain.ErrInvalidArgument)
+	}
+	return nil
+}
+
+// placeReturns は戻りの観測を、関数のすべての戻る番地に置く。
+func (s *session) placeReturns(p domain.Probe, req api.Breakpoint) error {
+	addrs, err := s.srv.client.FunctionReturnLocations(p.Function)
+	if err != nil {
+		return fmt.Errorf("delve: find the returns of %s for probe %q: %w", p.Function, p.ID, locationError(err))
+	}
+	if len(addrs) == 0 {
+		return fmt.Errorf("delve: %s has no return for probe %q: %w", p.Function, p.ID, domain.ErrInvalidArgument)
+	}
+	req.Tracepoint, req.TraceReturn = false, true
+	for _, addr := range addrs {
+		r := req
+		r.Addr = addr
+		bp, err := s.srv.client.CreateBreakpoint(&r)
 		if err != nil {
-			return err
-		}
-		req.File, req.Line = file, p.Line
-		bp, err := s.srv.client.CreateBreakpoint(&req)
-		if err != nil {
-			return fmt.Errorf("delve: set probe %q on %s:%d: %w", p.ID, p.File, p.Line, locationError(err))
-		}
-		s.probes[bp.ID] = placed{probe: p, file: file}
-		// Delve は文のない行を次の文の行に寄せることがある。違う行や違う関数に置いたら、観測する箇所を誤らないよう外す。
-		if bp.File != file || bp.Line != p.Line || !sameFunction(bp.FunctionName, p.Function) {
-			return fmt.Errorf("delve: probe %q on %s:%d resolved to %s at %s:%d, not in %s: %w",
-				p.ID, p.File, p.Line, bp.FunctionName, sourcepath.Rel(s.root, bp.File), bp.Line, p.Function, domain.ErrInvalidArgument)
-		}
-	case domain.ProbeReturn:
-		addrs, err := s.srv.client.FunctionReturnLocations(p.Function)
-		if err != nil {
-			return fmt.Errorf("delve: find the returns of %s for probe %q: %w", p.Function, p.ID, locationError(err))
-		}
-		if len(addrs) == 0 {
-			return fmt.Errorf("delve: %s has no return for probe %q: %w", p.Function, p.ID, domain.ErrInvalidArgument)
-		}
-		req.Tracepoint, req.TraceReturn = false, true
-		for _, addr := range addrs {
-			r := req
-			r.Addr = addr
-			bp, err := s.srv.client.CreateBreakpoint(&r)
-			if err != nil {
-				return fmt.Errorf("delve: set probe %q on a return of %s: %w", p.ID, p.Function, locationError(err))
-			}
-			s.probes[bp.ID] = placed{probe: p}
-		}
-	default:
-		req.FunctionName = p.Function
-		bp, err := s.srv.client.CreateBreakpoint(&req)
-		if err != nil {
-			return fmt.Errorf("delve: set probe %q on %s: %w", p.ID, p.Function, locationError(err))
+			return fmt.Errorf("delve: set probe %q on a return of %s: %w", p.ID, p.Function, locationError(err))
 		}
 		s.probes[bp.ID] = placed{probe: p}
 	}
+	return nil
+}
+
+// placeFunction は関数の入口の観測を置く。
+func (s *session) placeFunction(p domain.Probe, req api.Breakpoint) error {
+	req.FunctionName = p.Function
+	bp, err := s.srv.client.CreateBreakpoint(&req)
+	if err != nil {
+		return fmt.Errorf("delve: set probe %q on %s: %w", p.ID, p.Function, locationError(err))
+	}
+	s.probes[bp.ID] = placed{probe: p}
 	return nil
 }
 
