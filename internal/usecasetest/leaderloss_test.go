@@ -1,0 +1,239 @@
+package usecasetest_test
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
+	leaseremoverfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/leaseremover/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+)
+
+// 終了コード1の前に出す、kube-controller-manager がリーダーを失ったときのログ（v1.36 の klog の形）。
+const kcmLostLine = `E1213 10:00:00.000000       1 leaderelection.go:430] "Leaderelection lost"`
+
+// restartRecorder は usecase.RestartListener を満たし、伝えられた起動し直しを記録する。
+type restartRecorder struct {
+	mu    sync.Mutex
+	marks []domain.RestartMark
+	got   []usecase.Target
+}
+
+func (r *restartRecorder) Restarted(_ context.Context, target usecase.Target, mark domain.RestartMark) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.marks = append(r.marks, mark)
+	r.got = append(r.got, target)
+	return nil
+}
+
+func (r *restartRecorder) calls() ([]domain.RestartMark, []usecase.Target) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]domain.RestartMark(nil), r.marks...), append([]usecase.Target(nil), r.got...)
+}
+
+// errorRecorder は OnError に渡された誤りを記録する。
+type errorRecorder struct {
+	mu   sync.Mutex
+	errs []error
+}
+
+func (e *errorRecorder) add(err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.errs = append(e.errs, err)
+}
+
+func (e *errorRecorder) all() []error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]error(nil), e.errs...)
+}
+
+// leaderLossHarness は、起動したクラスタと、それを見張る LeaderLoss。
+type leaderLossHarness struct {
+	*harness
+	leases   *leaseremoverfake.Remover
+	restarts *restartRecorder
+	errs     *errorRecorder
+	finished <-chan struct{}
+}
+
+func newLeaderLossHarness(t *testing.T, ctx context.Context, cfg usecase.LeaderLossConfig) *leaderLossHarness {
+	t.Helper()
+	leases := leaseremoverfake.New()
+	h := newHarness(t, withLeases(leases))
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	catalog, err := catalogfake.New(controlPlane...)
+	if err != nil {
+		t.Fatalf("catalog: %v", err)
+	}
+	lh := &leaderLossHarness{harness: h, leases: leases, restarts: &restartRecorder{}, errs: &errorRecorder{}}
+	cfg.Catalog, cfg.Processes, cfg.Logs = catalog, h.runtime, h.runtime
+	cfg.Restarter, cfg.Targets, cfg.Tracing, cfg.OnError = h.cluster, h.cluster, lh.restarts, lh.errs.add
+	if cfg.LostLogGrace == 0 {
+		cfg.LostLogGrace = 20 * time.Millisecond
+	}
+	ll, err := usecase.NewLeaderLoss(cfg)
+	if err != nil {
+		t.Fatalf("NewLeaderLoss: %v", err)
+	}
+	watchCtx, cancel := context.WithCancel(ctx)
+	lh.finished, err = ll.Watch(watchCtx)
+	if err != nil {
+		cancel()
+		t.Fatalf("Watch: %v", err)
+	}
+	t.Cleanup(func() {
+		cancel()
+		<-lh.finished
+	})
+	return lh
+}
+
+// waitNewProcess は、name の追跡の対象が old と違うプロセスになるまで待ち、そのプロセスを返す。
+func (h *leaderLossHarness) waitNewProcess(name domain.ComponentName, old domain.Process) domain.Process {
+	h.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if p := processOf(h.cluster.Targets(), name); p != (domain.Process{}) && p != old {
+			if st, err := h.runtime.State(context.Background(), name); err == nil && st == domain.StateRunning {
+				return p
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	h.t.Fatalf("%s was not restarted (target %+v)", name, processOf(h.cluster.Targets(), name))
+	return domain.Process{}
+}
+
+// expectNotRestarted は、待ちの時間を十分に過ぎても name が終わったままで、起動し直さなかったことを確かめる。
+func (h *leaderLossHarness) expectNotRestarted(name domain.ComponentName) {
+	h.t.Helper()
+	time.Sleep(200 * time.Millisecond)
+	if st, err := h.runtime.State(context.Background(), name); err != nil || st != domain.StateFailed {
+		h.t.Errorf("state of %s = %v (%v), want it to stay failed", name, st, err)
+	}
+	if marks, _ := h.restarts.calls(); len(marks) != 0 {
+		h.t.Errorf("restart marks = %+v, want none", marks)
+	}
+}
+
+// TestLeaderLossRestartsAndMarks は、リーダーを失って終わったコンポーネントを、Lease を消して起動し直し、
+// 新しいプロセスと印を記録に伝えることを確かめる（#124、0005 の案C）。
+func TestLeaderLossRestartsAndMarks(t *testing.T) {
+	ctx := testContext(t)
+	h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{})
+	old := processOf(h.cluster.Targets(), kcm)
+	h.leases.Put(ctx, kcmLease)
+
+	before := time.Now()
+	if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	p := h.waitNewProcess(kcm, old)
+
+	if h.leases.Exists(ctx, kcmLease) {
+		t.Errorf("the lease of %s still exists after the restart", kcm)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	var marks []domain.RestartMark
+	var targets []usecase.Target
+	for len(marks) == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+		marks, targets = h.restarts.calls()
+	}
+	if len(marks) != 1 {
+		t.Fatalf("restart marks = %+v, want one", marks)
+	}
+	if m := marks[0]; m.Component != kcm || m.Reason != domain.RestartLeaderLost || m.At.Before(before) {
+		t.Errorf("mark = %+v, want %s %s at or after %v", m, kcm, domain.RestartLeaderLost, before)
+	}
+	if targets[0].Process != p {
+		t.Errorf("target passed to the trace = %+v, want the new process %+v", targets[0].Process, p)
+	}
+	if errs := h.errs.all(); len(errs) != 0 {
+		t.Errorf("errors = %v, want none", errs)
+	}
+}
+
+// TestLeaderLossIgnoresOtherExits は、リーダーを失ったと見分けられない終わり方では起動し直さないことを確かめる。
+func TestLeaderLossIgnoresOtherExits(t *testing.T) {
+	cases := []struct {
+		name      string
+		component domain.ComponentName
+		code      int
+		lines     []string
+	}{
+		{"exit code 1 without the log", kcm, 1, []string{"panic: something else"}},
+		{"another exit code with the log", kcm, 2, []string{kcmLostLine}},
+		{"a component without leader election", etcd, 1, []string{kcmLostLine}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := testContext(t)
+			h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{})
+			if err := h.runtime.Exit(tc.component, tc.code, tc.lines...); err != nil {
+				t.Fatalf("Exit: %v", err)
+			}
+			h.expectNotRestarted(tc.component)
+		})
+	}
+}
+
+// TestLeaderLossIgnoresLogOfAnEarlierRun は、前のプロセスが出したリーダーを失ったログを、起動し直したあとの
+// プロセスの終わり方の見分けに使わないことを確かめる。
+func TestLeaderLossIgnoresLogOfAnEarlierRun(t *testing.T) {
+	ctx := testContext(t)
+	h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{})
+	old := processOf(h.cluster.Targets(), kcm)
+	if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	h.waitNewProcess(kcm, old)
+
+	if err := h.runtime.Exit(kcm, 1, "panic: something else"); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if st, err := h.runtime.State(ctx, kcm); err != nil || st != domain.StateFailed {
+		t.Errorf("state of %s = %v (%v), want it to stay failed", kcm, st, err)
+	}
+	if marks, _ := h.restarts.calls(); len(marks) != 1 {
+		t.Errorf("restart marks = %+v, want only the first one", marks)
+	}
+}
+
+// TestLeaderLossStopsAtTheRestartLimit は、上限まで起動し直したら、それ以上は起動し直さずに OnError で
+// ErrRestartLimit を知らせることを確かめる。
+func TestLeaderLossStopsAtTheRestartLimit(t *testing.T) {
+	ctx := testContext(t)
+	h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{RestartLimit: 1, RestartWindow: time.Hour})
+	old := processOf(h.cluster.Targets(), kcm)
+	if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	h.waitNewProcess(kcm, old)
+
+	if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for len(h.errs.all()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	errs := h.errs.all()
+	if len(errs) != 1 || !errors.Is(errs[0], usecase.ErrRestartLimit) {
+		t.Fatalf("errors = %v, want one ErrRestartLimit", errs)
+	}
+	if st, err := h.runtime.State(ctx, kcm); err != nil || st != domain.StateFailed {
+		t.Errorf("state of %s = %v (%v), want it to stay failed", kcm, st, err)
+	}
+}
