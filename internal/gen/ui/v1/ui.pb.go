@@ -5574,8 +5574,8 @@ type DetailedFunction struct {
 	Component string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
 	// function は関数のシンボル（例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）。
 	Function string `protobuf:"bytes,2,opt,name=function,proto3" json:"function,omitempty"`
-	// depth は値を開く深さ。1 は変数そのものと、その1段先（ポインタの先、文字列とスライスの中身、interface の中の値）。
-	Depth         int32 `protobuf:"varint,3,opt,name=depth,proto3" json:"depth,omitempty"`
+	// limit は、1回の記録でこの関数を写す回数（1 から max_limit）。0 は default_limit。
+	Limit         int32 `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5624,9 +5624,9 @@ func (x *DetailedFunction) GetFunction() string {
 	return ""
 }
 
-func (x *DetailedFunction) GetDepth() int32 {
+func (x *DetailedFunction) GetLimit() int32 {
 	if x != nil {
-		return x.Depth
+		return x.Limit
 	}
 	return 0
 }
@@ -5670,9 +5670,9 @@ func (*ListDetailedFunctionsRequest) Descriptor() ([]byte, []int) {
 type ListDetailedFunctionsResponse struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Functions []*DetailedFunction    `protobuf:"bytes,1,rep,name=functions,proto3" json:"functions,omitempty"`
-	// min_depth と max_depth は、指定できる深さの範囲（両端を含む）。
-	MinDepth      int32 `protobuf:"varint,2,opt,name=min_depth,json=minDepth,proto3" json:"min_depth,omitempty"`
-	MaxDepth      int32 `protobuf:"varint,3,opt,name=max_depth,json=maxDepth,proto3" json:"max_depth,omitempty"`
+	// default_limit は、limit が 0 のときに写す回数。max_limit は、指定できる写す回数の上限。
+	DefaultLimit  int32 `protobuf:"varint,4,opt,name=default_limit,json=defaultLimit,proto3" json:"default_limit,omitempty"`
+	MaxLimit      int32 `protobuf:"varint,5,opt,name=max_limit,json=maxLimit,proto3" json:"max_limit,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5714,16 +5714,16 @@ func (x *ListDetailedFunctionsResponse) GetFunctions() []*DetailedFunction {
 	return nil
 }
 
-func (x *ListDetailedFunctionsResponse) GetMinDepth() int32 {
+func (x *ListDetailedFunctionsResponse) GetDefaultLimit() int32 {
 	if x != nil {
-		return x.MinDepth
+		return x.DefaultLimit
 	}
 	return 0
 }
 
-func (x *ListDetailedFunctionsResponse) GetMaxDepth() int32 {
+func (x *ListDetailedFunctionsResponse) GetMaxLimit() int32 {
 	if x != nil {
-		return x.MaxDepth
+		return x.MaxLimit
 	}
 	return 0
 }
@@ -8075,16 +8075,16 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x05value\x18\x01 \x01(\v2\x18.kaidoku.common.v1.ValueR\x05value\"9\n" +
 	"\x19ContinueBreakpointRequest\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\"\x1c\n" +
-	"\x1aContinueBreakpointResponse\"b\n" +
+	"\x1aContinueBreakpointResponse\"o\n" +
 	"\x10DetailedFunction\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x1a\n" +
 	"\bfunction\x18\x02 \x01(\tR\bfunction\x12\x14\n" +
-	"\x05depth\x18\x03 \x01(\x05R\x05depth\"\x1e\n" +
-	"\x1cListDetailedFunctionsRequest\"\x98\x01\n" +
+	"\x05limit\x18\x04 \x01(\x05R\x05limitJ\x04\b\x03\x10\x04R\x05depth\"\x1e\n" +
+	"\x1cListDetailedFunctionsRequest\"\xc2\x01\n" +
 	"\x1dListDetailedFunctionsResponse\x12=\n" +
-	"\tfunctions\x18\x01 \x03(\v2\x1f.kaidoku.ui.v1.DetailedFunctionR\tfunctions\x12\x1b\n" +
-	"\tmin_depth\x18\x02 \x01(\x05R\bminDepth\x12\x1b\n" +
-	"\tmax_depth\x18\x03 \x01(\x05R\bmaxDepth\"Y\n" +
+	"\tfunctions\x18\x01 \x03(\v2\x1f.kaidoku.ui.v1.DetailedFunctionR\tfunctions\x12#\n" +
+	"\rdefault_limit\x18\x04 \x01(\x05R\fdefaultLimit\x12\x1b\n" +
+	"\tmax_limit\x18\x05 \x01(\x05R\bmaxLimitJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04R\tmin_depthR\tmax_depth\"Y\n" +
 	"\x1aSetDetailedFunctionRequest\x12;\n" +
 	"\bfunction\x18\x01 \x01(\v2\x1f.kaidoku.ui.v1.DetailedFunctionR\bfunction\"Z\n" +
 	"\x1bSetDetailedFunctionResponse\x12;\n" +
