@@ -4,8 +4,12 @@
 // 元のプロセスで止まるのは当たったスレッドだけで、止まるのは数ミリ秒。ほかのスレッドは動き続ける。写しは当たった
 // 瞬間のレジスタとメモリを持ったまま SIGSTOP で止まっていて、呼び出し側が後で gcore などで読み、捨てる。
 //
-// 写しは clone(CLONE_PARENT) で作るので、写しの親は対象のプロセスの親（コンテナではエージェント）になる。写しを
-// 捨てるのは親の仕事で、kill してからその pid を wait4 する（対象の子のゾンビとして残さないため）。
+// 写しは clone(CLONE_PARENT|SIGCHLD) で作るので、写しの親は対象のプロセスの親（コンテナではエージェント）になる。
+// 写しを捨てるのは親の仕事で、kill してからその pid を wait4 する（対象の子のゾンビとして残さないため）。親は
+// wait4(-1) のような、どの子でも回収するループを持たないこと（コンポーネントの終わりの Wait とぶつかる）。
+//
+// int3 は、入口のスタックの確かめの次の命令に置く。確かめのあと（binfo.EntryAfterStackCheck）は eBPF の入口の
+// uprobe の番地で、同じ番地ではカーネルの uprobe が先に受け取って写しが作られない（実験 0017）。
 //
 // ptrace は1つのプロセスに1つしか付けられないので、Delve と同時には使えない。Delve を付ける前に Close する。
 // 付けているあいだ、対象に届いた SIGSTOP は渡さない（ジョブ制御で止めない）。ほかのシグナルはそのまま渡す。
@@ -14,7 +18,10 @@ package forksnap
 
 import (
 	"errors"
+	"fmt"
 	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 // ErrUnsupported は、この OS と CPU では写せないことを表す。
@@ -42,11 +49,37 @@ type Hit struct {
 	Err error
 }
 
-// Options は Start の設定。
-type Options struct {
-	// Admit は、当たるたびに写しを作るかを決める。nil ならいつも作る。false なら写しを作らず、Child が 0 の Hit を
-	// 届ける。追跡のループの中で呼ぶので、すぐに返すこと（関数ごとに最初の N 回だけ写す、などに使う）。
-	Admit func(function string) bool
+// Target は、写す関数と、写す回数の上限。
+type Target struct {
+	// Function は関数の名前（binfo の名前。型引数のある関数は、すべての形の本体に置く）。
+	Function string
+	// Limit は、この関数で作る写しの数の上限（1 以上）。達したら int3 を外し、それからは止まらない。数は
+	// Session のあいだ関数ごとに続けて数え、SetFunctions で置き直しても戻さない（上限を上げると、その差だけ写す）。
+	Limit int
 }
 
-func (o Options) admit(function string) bool { return o.Admit == nil || o.Admit(function) }
+// validTargets は、上限が 1 以上か確かめ、関数の名前から上限を返す（同じ関数が2回あれば後のほう）。
+func validTargets(targets []Target) (map[string]int, error) {
+	out := make(map[string]int, len(targets))
+	for _, tg := range targets {
+		if tg.Limit < 1 {
+			return nil, fmt.Errorf("forksnap: limit of %s is %d: %w", tg.Function, tg.Limit, domain.ErrInvalidArgument)
+		}
+		out[tg.Function] = tg.Limit
+	}
+	return out, nil
+}
+
+// Patch は、int3 を置くために書き換える1か所（実行中の番地と、元の機械語）。
+type Patch struct {
+	Addr uint64
+	Orig []byte
+}
+
+// Options は Start の設定。
+type Options struct {
+	// BeforePatch は、int3 を書く前に、書く箇所を知らせる。誤りを返すと書かない（SetFunctions は誤りを返す）。
+	// 追跡するプロセス（ヘルパー）が思いがけず終わって int3 が残ったとき、受け取った側が Restore で元に戻すために
+	// 使う。int3 を外すときは知らせない（元の機械語を書き直しても害はない）。
+	BeforePatch func([]Patch) error
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { useApi, useDropped, useEvents } from "../../api/ApiProvider";
+import { useAction } from "../../api/reloadable";
 import type { Breakpoint, BreakpointLocation } from "../../gen/ui/v1/ui_pb";
 import { describeBreakpointError, reduceStops, type Stops } from "./breakpoints";
 
@@ -16,7 +17,6 @@ export function useBreakpoints() {
   const { breakpoints } = useApi();
   const [list, setList] = useState<BreakpointList>({ state: "loading" });
   const [stops, dispatch] = useReducer(reduceStops, new Map() as Stops);
-  const [actionError, setActionError] = useState<string>();
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((t) => t + 1), []);
 
@@ -42,30 +42,18 @@ export function useBreakpoints() {
   useEvents("breakpoint-continued", (e) => dispatch({ type: "continued", component: e.component }));
   useDropped(reload);
 
-  /** 操作 run を行い、成功したら読み直す。失敗したら action の文を actionError に出す。成否を返す。 */
-  const act = (action: string, run: () => Promise<unknown>): Promise<boolean> => {
-    setActionError(undefined);
-    return run().then(
-      () => {
-        reload();
-        return true;
-      },
-      (err: unknown) => {
-        setActionError(describeBreakpointError(action, err));
-        reload();
-        return false;
-      },
-    );
-  };
+  const { error: actionError, act } = useAction(describeBreakpointError, reload);
+  /** 操作を行い、成否にかかわらず読み直す。失敗したら action の文を actionError に出す。成否を返す。 */
+  const run = (action: string, call: () => Promise<unknown>) => act(action, call).then((r) => r.ok);
 
   return {
     list,
     stops,
     actionError,
     set: (component: string, location: BreakpointLocation) =>
-      act("ブレークポイントを置くこと", () => breakpoints.setBreakpoint({ component, location })),
-    clear: (id: string) => act(`ブレークポイント ${id} を外すこと`, () => breakpoints.clearBreakpoint({ id })),
+      run("ブレークポイントを置くこと", () => breakpoints.setBreakpoint({ component, location })),
+    clear: (id: string) => run(`ブレークポイント ${id} を外すこと`, () => breakpoints.clearBreakpoint({ id })),
     resume: (component: string) =>
-      act(`${component} の続きの実行`, () => breakpoints.continueBreakpoint({ component })),
+      run(`${component} の続きの実行`, () => breakpoints.continueBreakpoint({ component })),
   };
 }

@@ -39,8 +39,10 @@ func openSymbols(path string) (*symbols, error) {
 func (s *symbols) close() error { return s.bin.Close() }
 
 // entries は、関数の名前から、int3 を置く番地（リンクしたときの番地）を引く。型引数のある関数は本体が
-// 形ごとに分かれるので、すべての本体に置く。入口のスタックの確かめのあとに置くのは、スタックを伸ばした呼び出しで
-// 2回当たらないため（binfo.EntryAfterStackCheck）。埋め込まれた箇所には置かない（本体がなければ誤り）。
+// 形ごとに分かれるので、すべての本体に置く。置くのは入口のスタックの確かめの次の命令（ふつうはフレームを作る命令）。
+// 確かめより後なのは、スタックを伸ばした呼び出しで2回当たらないため。確かめの直後（eBPF の入口の uprobe の番地）を
+// 避けるのは、同じ番地ではカーネルの uprobe が先に受け取るため（実験 0017）。そこでは引数はまだ入口と同じ
+// レジスタにある。埋め込まれた箇所には置かない（本体がなければ誤り）。
 func (s *symbols) entries(functions []string) (map[uint64]string, error) {
 	out := map[uint64]string{}
 	for _, name := range functions {
@@ -49,7 +51,11 @@ func (s *symbols) entries(functions []string) (map[uint64]string, error) {
 			return nil, err
 		}
 		for _, f := range fs {
-			addr, err := s.bin.EntryAfterStackCheck(f)
+			after, err := s.bin.EntryAfterStackCheck(f)
+			if err != nil {
+				return nil, err
+			}
+			addr, err := s.bin.InsnAfter(f, after)
 			if err != nil {
 				return nil, err
 			}

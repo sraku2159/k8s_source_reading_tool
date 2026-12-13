@@ -97,6 +97,34 @@ func TestEntryAfterStackCheck(t *testing.T) {
 	}
 }
 
+func TestInsnAfter(t *testing.T) {
+	for _, b := range testtarget.Builds() {
+		t.Run(b.String(), func(t *testing.T) {
+			bin := open(t, b)
+			f := one(t, bin, "main.handle")
+			entry, err := bin.EntryAfterStackCheck(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := bin.InsnAfter(f, entry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// 確かめのあとの最初の命令は、フレームを作る命令（amd64 は 1 バイトの PUSHQ BP、arm64 は 4 バイト）。
+			want := entry + 1
+			if bin.Arch == binfo.ARM64 {
+				want = entry + 4
+			}
+			if got != want {
+				t.Errorf("InsnAfter(%#x) = %#x, want %#x", entry, got, want)
+			}
+			if _, err := bin.InsnAfter(f, f.End); !errors.Is(err, binfo.ErrNotFound) {
+				t.Errorf("InsnAfter(end) error = %v, want ErrNotFound", err)
+			}
+		})
+	}
+}
+
 func TestSyscallInsn(t *testing.T) {
 	for _, b := range testtarget.Builds() {
 		t.Run(b.String(), func(t *testing.T) {

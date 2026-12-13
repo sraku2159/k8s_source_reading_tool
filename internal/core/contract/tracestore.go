@@ -295,7 +295,10 @@ func sampleResult(steps []domain.Step) domain.TraceResult {
 		Merges:       []domain.MergeGroup{{Steps: []domain.StepID{steps[1].ID, steps[2].ID}, Key: domain.CorrelationKey{Kind: domain.KeyWorkqueueKey, Value: "default/sample-0"}}},
 		Uncorrelated: []domain.StepID{steps[2].ID},
 		Unrelated:    []domain.StepID{steps[0].ID},
-		Overhead:     &domain.Overhead{WithTracing: 1500 * time.Millisecond, WithoutTracing: 200 * time.Millisecond},
-		FinishedAt:   sampleTime(0).Add(time.Second),
+		Overhead: &domain.Overhead{
+			WithTracing: 1500 * time.Millisecond, WithoutTracing: 200 * time.Millisecond,
+			Runs: []domain.OverheadRun{{WithTracing: 1500 * time.Millisecond, WithoutTracing: 200 * time.Millisecond}},
+		},
+		FinishedAt: sampleTime(0).Add(time.Second),
 	}
 }

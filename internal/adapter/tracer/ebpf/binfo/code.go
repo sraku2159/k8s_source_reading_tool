@@ -92,6 +92,31 @@ func (b *Binary) EntryAfterStackCheck(f *Func) (uint64, error) {
 	return f.Entry, nil
 }
 
+// InsnAfter は、関数 f の中の番地 addr の命令の、次の命令の番地を返す。addr の命令が f の最後の命令なら
+// ErrNotFound を包んだ誤りを返す。eBPF の入口の uprobe（EntryAfterStackCheck）と同じ番地を避けて、別の仕組みの
+// ブレークポイントを置くときに使う（同じ番地ではカーネルの uprobe が先に受け取る。実験 0017）。
+func (b *Binary) InsnAfter(f *Func, addr uint64) (uint64, error) {
+	if addr < f.Entry || addr >= f.End {
+		return 0, fmt.Errorf("address %#x is not in %s: %w", addr, f.Name, ErrNotFound)
+	}
+	n := uint64(4)
+	if b.Arch != ARM64 {
+		code, err := b.code(f)
+		if err != nil {
+			return 0, err
+		}
+		inst, err := x86asm.Decode(code[addr-f.Entry:], 64)
+		if err != nil {
+			return 0, fmt.Errorf("decode %s at %#x: %w", f.Name, addr, err)
+		}
+		n = uint64(inst.Len)
+	}
+	if addr+n >= f.End {
+		return 0, fmt.Errorf("no instruction after %#x in %s: %w", addr, f.Name, ErrNotFound)
+	}
+	return addr + n, nil
+}
+
 // PushesFramePointer は、関数 f の番地 addr の命令が push %rbp（amd64 の 0x55）なら true を返す。
 // Linux の perf は、そこで発火した uprobe のスタックに、スタックの上の戻り番地を足す。
 func (b *Binary) PushesFramePointer(f *Func, addr uint64) bool {

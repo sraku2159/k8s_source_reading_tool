@@ -128,8 +128,18 @@ message MergeGroup {
   CorrelationKey key = 2;
 }
 
-// Overhead は、追跡の負荷の計測値（domain.Overhead）。
+// Overhead は、追跡の負荷の計測値（domain.Overhead）。with_tracing と without_tracing は、runs のそれぞれの側の
+// 中央値。
 message Overhead {
+  google.protobuf.Duration with_tracing = 1;
+  google.protobuf.Duration without_tracing = 2;
+  // runs は、追跡なしと追跡ありを1回ずつ測った組を、測った順に並べたもの（#396）。差の中央値と幅は
+  // domain.Overhead.GapSummary が runs から計算する。
+  repeated OverheadRun runs = 3;
+}
+
+// OverheadRun は、追跡なしと追跡ありを1回ずつ測った1組（domain.OverheadRun）。
+message OverheadRun {
   google.protobuf.Duration with_tracing = 1;
   google.protobuf.Duration without_tracing = 2;
 }
