@@ -4,12 +4,14 @@ import type { EventsDropped } from "../gen/ui/v1/ui_pb";
 import {
   createBreakpointClient,
   createClusterClient,
+  createDetailedFunctionClient,
   createEventClient,
   createObjectClient,
   createSnapshotClient,
   createTraceClient,
   type BreakpointClient,
   type ClusterClient,
+  type DetailedFunctionClient,
   type ObjectClient,
   type SnapshotClient,
   type TraceClient,
@@ -24,6 +26,7 @@ export interface Api {
   traces: TraceClient;
   snapshots: SnapshotClient;
   breakpoints: BreakpointClient;
+  detailed: DetailedFunctionClient;
   events: EventHub;
 }
 
@@ -45,6 +48,7 @@ export function ApiProvider({ transport, hubOptions, children }: ApiProviderProp
       traces: createTraceClient(transport),
       snapshots: createSnapshotClient(transport),
       breakpoints: createBreakpointClient(transport),
+      detailed: createDetailedFunctionClient(transport),
       events: createEventHub(createEventClient(transport), hubOptions),
     }),
     [transport, hubOptions],

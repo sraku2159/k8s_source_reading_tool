@@ -127,9 +127,9 @@ describe("StepPage", () => {
         .map((li) => li.textContent);
     expect(rows()).toEqual([
       "▸ 標準ライブラリと vendor の関数 1 個（標準ライブラリ 1）",
-      "workqueue.(*Typed[...]).Get staging/src/k8s.io/client-go/util/workqueue/queue.go:200",
+      "workqueue.(*Typed[...]).Get staging/src/k8s.io/client-go/util/workqueue/queue.go:200 詳しく記録する",
       "▸ 標準ライブラリと vendor の関数 2 個（標準ライブラリ 1、vendor 1）",
-      "deployment.(*DeploymentController).syncDeployment pkg/controller/deployment/deployment_controller.go:590",
+      "deployment.(*DeploymentController).syncDeployment pkg/controller/deployment/deployment_controller.go:590 詳しく記録する",
     ]);
     expect(screen.queryByText("sync.(*Once).Do")).toBeNull();
 
@@ -138,8 +138,8 @@ describe("StepPage", () => {
     fireEvent.click(middle);
     expect(middle.getAttribute("aria-expanded")).toBe("true");
     expect(texts(within(list).getByRole("list", { name: "折りたたんだ関数" }))).toEqual([
-      "sync.(*Once).Do /usr/local/go/src/sync/once.go:50",
-      "v2.(*loggingT).output vendor/k8s.io/klog/v2/klog.go:10",
+      "sync.(*Once).Do /usr/local/go/src/sync/once.go:50 詳しく記録する",
+      "v2.(*loggingT).output vendor/k8s.io/klog/v2/klog.go:10 詳しく記録する",
     ]);
     // ほかの折りたたみは閉じたまま。
     expect(
@@ -151,6 +151,23 @@ describe("StepPage", () => {
     fireEvent.click(middle);
     expect(middle.getAttribute("aria-expanded")).toBe("false");
     expect(within(list).queryByRole("list", { name: "折りたたんだ関数" })).toBeNull();
+  });
+
+  it("links each frame to the detailed functions page with its component and function", async () => {
+    const { router } = open("/traces/t1/steps/s3", { getTrace: () => ({ trace }) });
+    const flow = await screen.findByRole("region", { name: "関数の流れ" });
+    const link = within(flow).getByRole("link", {
+      name: "deployment.(*DeploymentController).syncDeployment を詳しく記録する",
+    });
+    const url = new URL(link.getAttribute("href") ?? "", "http://localhost");
+    expect(url.pathname).toBe("/detailed-functions");
+    expect(url.searchParams.get("component")).toBe("kube-controller-manager");
+    expect(url.searchParams.get("function")).toBe(
+      "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
+    );
+    fireEvent.click(link);
+    expect(await screen.findByRole("heading", { name: "詳しく記録する関数" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/detailed-functions");
   });
 
   it("says when the step was not correlated, has no stack, or is not in the trace", async () => {
@@ -226,7 +243,9 @@ describe("StepPage", () => {
     expect(within(objContent).getByLabelText("Replicas").textContent).toBe("Replicas int32 = 3");
 
     fireEvent.click(within(flow).getByRole("button", { name: "workqueue.(*Typed[...]).Get の引数とローカル変数" }));
-    expect(within(flow).getByLabelText("item").textContent).toBe("item *string = 0xc100（中身はまだ読んでいません）");
+    expect(within(flow).getByLabelText("item").textContent).toBe(
+      "item *string = 0xc100（記録した深さより先です。スナップショットかブレークポイントで開けます）",
+    );
   });
 
   it("says when the step has no recorded values or the values could not be loaded", async () => {

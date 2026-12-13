@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import type { FrameValues } from "../gen/common/v1/common_pb";
 import type { CorrelationKey } from "../gen/trace/v1/trace_pb";
+import { detailedFunctionLink } from "./detailed/detailed";
 import { callFlow, describeFolded, shortFunction, toggleOpened, type FlowFrame } from "./trace/stepFlow";
 import { frameValuesAt, stackIndex, type StepValuesState } from "./trace/stepValues";
 import { buildStepView, describeBasis, type StepLinkView, type StepView } from "./trace/stepView";
@@ -140,7 +141,7 @@ function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
         <ol aria-label="呼び出し元から順の関数" style={{ listStyle: "none", padding: 0 }}>
           {blocks.map((block, i) => {
             if (block.kind === "main") {
-              return <FrameItem key={i} flow={block.frame} values={valuesOf(block.frame)} />;
+              return <FrameItem key={i} component={step.component} flow={block.frame} values={valuesOf(block.frame)} />;
             }
             const open = opened.has(i);
             return (
@@ -152,7 +153,7 @@ function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
                 {open ? (
                   <ol aria-label="折りたたんだ関数" style={{ listStyle: "none" }}>
                     {block.frames.map((flow) => (
-                      <FrameItem key={flow.depth} flow={flow} values={valuesOf(flow)} />
+                      <FrameItem key={flow.depth} component={step.component} flow={flow} values={valuesOf(flow)} />
                     ))}
                   </ol>
                 ) : null}
@@ -181,7 +182,15 @@ function ValuesNote({ values }: { values: StepValuesState }) {
   }
 }
 
-function FrameItem({ flow, values }: { flow: FlowFrame; values: FrameValues | undefined }) {
+function FrameItem({
+  component,
+  flow,
+  values,
+}: {
+  component: string;
+  flow: FlowFrame;
+  values: FrameValues | undefined;
+}) {
   const [open, setOpen] = useState(false);
   const { frame } = flow;
   const name = shortFunction(frame.function) || "（分からない関数）";
@@ -189,6 +198,14 @@ function FrameItem({ flow, values }: { flow: FlowFrame; values: FrameValues | un
     <li>
       <code title={frame.function}>{name}</code>
       {frame.file ? ` ${frame.file}:${frame.line}` : null}
+      {frame.function ? (
+        <>
+          {" "}
+          <Link to={detailedFunctionLink(component, frame.function)} aria-label={`${name} を詳しく記録する`}>
+            詳しく記録する
+          </Link>
+        </>
+      ) : null}
       {values ? (
         <>
           {" "}
