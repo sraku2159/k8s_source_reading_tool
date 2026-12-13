@@ -103,11 +103,7 @@ func (r *Runtime) produce(c *component, settings domain.Settings, result func() 
 	r.mu.Lock()
 	running := c.proc != nil
 	c.build = domain.BuildStatus{Phase: domain.BuildRunning, Time: time.Now()}
-	if running {
-		r.notify(c, "")
-	} else {
-		r.setState(c, domain.StateBuilding, "")
-	}
+	r.reportBuild(c, running, domain.StateBuilding, "")
 	r.mu.Unlock()
 	if running {
 		c.procMu.Unlock()
@@ -120,19 +116,38 @@ func (r *Runtime) produce(c *component, settings domain.Settings, result func() 
 	}
 	defer c.procMu.Unlock()
 
-	r.mu.Lock()
 	if buildErr != nil {
-		reason := buildErr.Error()
-		r.log(c, domain.LogBuild, "build failed: "+reason)
-		c.build = domain.BuildStatus{Phase: domain.BuildFailed, Time: time.Now(), Reason: reason}
-		if running {
-			r.notify(c, reason)
-		} else {
-			r.setState(c, domain.StateFailed, reason)
-		}
-		r.mu.Unlock()
+		r.failBuild(c, running, buildErr.Error())
 		return buildErr
 	}
+	keep := r.succeedBuild(c, running, binary, settings)
+	r.removeOldCopies(c, keep)
+	return nil
+}
+
+// reportBuild は、ビルドの状態の変化を知らせる。動いているコンポーネントは状態を変えずに知らせ、止まっている
+// コンポーネントは st に移す。r.mu を持って呼ぶ。
+func (r *Runtime) reportBuild(c *component, running bool, st domain.ComponentState, reason string) {
+	if running {
+		r.notify(c, reason)
+		return
+	}
+	r.setState(c, st, reason)
+}
+
+// failBuild は、ビルドの失敗を c に記録する。
+func (r *Runtime) failBuild(c *component, running bool, reason string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.log(c, domain.LogBuild, "build failed: "+reason)
+	c.build = domain.BuildStatus{Phase: domain.BuildFailed, Time: time.Now(), Reason: reason}
+	r.reportBuild(c, running, domain.StateFailed, reason)
+}
+
+// succeedBuild は、ビルドの成功を c に記録し、残す複製のディレクトリ（今のビルドと、動いているプロセスのもの）を返す。
+func (r *Runtime) succeedBuild(c *component, running bool, binary string, settings domain.Settings) map[string]bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	c.binary = binary
 	c.settings = cloneSettings(settings)
 	c.build = domain.BuildStatus{Phase: domain.BuildSucceeded, Time: time.Now()}
@@ -142,18 +157,12 @@ func (r *Runtime) produce(c *component, settings domain.Settings, result func() 
 	if err := r.saveLastBuild(c.def.Name, binary, c.settings, c.build.Time); err != nil {
 		r.log(c, domain.LogBuild, "record the last successful build: "+err.Error())
 	}
-	if running {
-		r.notify(c, "")
-	} else {
-		r.setState(c, domain.StateStopped, "")
-	}
+	r.reportBuild(c, running, domain.StateStopped, "")
 	keep := map[string]bool{filepath.Dir(binary): true}
 	if c.proc != nil {
 		keep[filepath.Dir(c.proc.binary)] = true
 	}
-	r.mu.Unlock()
-	r.removeOldCopies(c, keep)
-	return nil
+	return keep
 }
 
 // runBuild は、計画のコマンドを自分のプロセスグループで実行し、成功したら計画の Binary を複製して、
