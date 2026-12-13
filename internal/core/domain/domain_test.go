@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -160,6 +161,52 @@ func TestTraceFilterAndSummary(t *testing.T) {
 		if got := c.f.Matches(s); got != c.want {
 			t.Errorf("%+v.Matches = %v, want %v", c.f, got, c.want)
 		}
+	}
+}
+
+func TestTraceRepetitions(t *testing.T) {
+	sync := func(id domain.StepID) domain.Step {
+		return domain.Step{ID: id, Component: "kube-controller-manager", Probe: "sync"}
+	}
+	cases := []struct {
+		name  string
+		steps []domain.Step
+		want  []domain.Repetition
+	}{
+		{"no steps", nil, nil},
+		{"each point once", []domain.Step{sync("a"), {ID: "b", Component: "etcd", Probe: "put"}}, nil},
+		{
+			"repeated point in recorded order",
+			[]domain.Step{
+				{ID: "a", Component: "etcd", Probe: "put"},
+				sync("b"),
+				{ID: "c", Component: "etcd", Probe: "put"},
+				sync("d"),
+				sync("e"),
+			},
+			[]domain.Repetition{
+				{Component: "etcd", Probe: "put", Steps: []domain.StepID{"a", "c"}},
+				{Component: "kube-controller-manager", Probe: "sync", Steps: []domain.StepID{"b", "d", "e"}},
+			},
+		},
+		{
+			"same probe in another component is another point",
+			[]domain.Step{sync("a"), {ID: "b", Component: "kube-scheduler", Probe: "sync"}},
+			nil,
+		},
+		{
+			"lost steps are not counted",
+			[]domain.Step{{ID: "a", Component: "etcd", Lost: 3}, {ID: "b", Component: "etcd", Lost: 1}, sync("c")},
+			nil,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := domain.Trace{Steps: c.steps}.Repetitions()
+			if !reflect.DeepEqual(got, c.want) {
+				t.Errorf("got %+v, want %+v", got, c.want)
+			}
+		})
 	}
 }
 

@@ -13,17 +13,19 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { ResolvedSource, Settings, SourceSpec } from "../../common/v1/common_pb";
+import type { Frame, ResolvedSource, Settings, SourceSpec } from "../../common/v1/common_pb";
 import { file_common_v1_common } from "../../common/v1/common_pb";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Header, Result, SnapshotMark, Step, StepValues, SubmittedObject } from "../../trace/v1/trace_pb";
+import { file_trace_v1_trace } from "../../trace/v1/trace_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file ui/v1/ui.proto.
  */
 export const file_ui_v1_ui: GenFile = /*@__PURE__*/
-  fileDesc("Cg51aS92MS91aS5wcm90bxINa2FpZG9rdS51aS52MSISChBHZXRTdGF0dXNSZXF1ZXN0IkYKEUdldFN0YXR1c1Jlc3BvbnNlEjEKCmNvbXBvbmVudHMYASADKAsyHS5rYWlkb2t1LnVpLnYxLkNvbXBvbmVudFN0YXRlIqEBCg5Db21wb25lbnRTdGF0ZRIRCgljb21wb25lbnQYASABKAkSDQoFc3RhdGUYAiABKAkSDwoHcHJvY2VzcxgDIAEoCRINCgVidWlsZBgEIAEoCRITCgtidWlsZF9lcnJvchgFIAEoCRIoCgR0aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZyZWFzb24YByABKAkiFwoVTGlzdENvbXBvbmVudHNSZXF1ZXN0IkYKFkxpc3RDb21wb25lbnRzUmVzcG9uc2USLAoKY29tcG9uZW50cxgBIAMoCzIYLmthaWRva3UudWkudjEuQ29tcG9uZW50Il0KCUNvbXBvbmVudBIMCgRuYW1lGAEgASgJEhIKCmRlcGVuZHNfb24YAiADKAkSLgoLY29ubmVjdGlvbnMYAyADKAsyGS5rYWlkb2t1LnVpLnYxLkNvbm5lY3Rpb24iJwoKQ29ubmVjdGlvbhIKCgJ0bxgBIAEoCRINCgVsYWJlbBgCIAEoCSIUChJMaXN0U291cmNlc1JlcXVlc3QiRgoTTGlzdFNvdXJjZXNSZXNwb25zZRIvCgdzb3VyY2VzGAEgAygLMh4ua2FpZG9rdS51aS52MS5Db21wb25lbnRTb3VyY2UiUwoPQ29tcG9uZW50U291cmNlEhEKCWNvbXBvbmVudBgBIAEoCRItCgZzb3VyY2UYAiABKAsyHS5rYWlkb2t1LnVpLnYxLlByZXBhcmVkU291cmNlIo4BCg5QcmVwYXJlZFNvdXJjZRIMCgRuYW1lGAEgASgJEgwKBHJ1bGUYAiABKAkSKQoFYnVpbGQYAyABKAsyGi5rYWlkb2t1LnVpLnYxLkJ1aWxkU291cmNlEjUKCmRlcGVuZGVuY3kYBCABKAsyIS5rYWlkb2t1LnVpLnYxLkRlcGVuZGVuY3lFdmlkZW5jZSJjCgtCdWlsZFNvdXJjZRIzCghyZXNvbHZlZBgBIAEoCzIhLmthaWRva3UuY29tbW9uLnYxLlJlc29sdmVkU291cmNlEgsKA2RpchgCIAEoCRISCgpnb192ZXJzaW9uGAMgASgJItoBChJEZXBlbmRlbmN5RXZpZGVuY2USDAoEZnJvbRgBIAEoCRITCgtmcm9tX2NvbW1pdBgCIAEoCRIxCgd2ZXJzaW9uGAMgASgLMiAua2FpZG9rdS51aS52MS5EZXBlbmRlbmN5VmVyc2lvbhIvCghleHBlY3RlZBgEIAEoCzIdLmthaWRva3UuY29tbW9uLnYxLlNvdXJjZVNwZWMSFwoPZXhwZWN0ZWRfY29tbWl0GAUgASgJEg8KB2RpZmZlcnMYBiABKAgSEwoLY2hlY2tfZXJyb3IYByABKAkiTgoRRGVwZW5kZW5jeVZlcnNpb24SDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEgwKBGZpbGUYAyABKAkSDAoEbGluZRgEIAEoAyIwChtHZXRDb21wb25lbnRTZXR0aW5nc1JlcXVlc3QSEQoJY29tcG9uZW50GAEgASgJIpQBChxHZXRDb21wb25lbnRTZXR0aW5nc1Jlc3BvbnNlEikKBWZsYWdzGAEgAygLMhoua2FpZG9rdS51aS52MS5GbGFnU2V0dGluZxI4Cg1mZWF0dXJlX2dhdGVzGAIgAygLMiEua2FpZG9rdS51aS52MS5GZWF0dXJlR2F0ZVNldHRpbmcSDwoHcnVubmluZxgDIAEoCCKeAQoLRmxhZ1NldHRpbmcSDAoEbmFtZRgBIAEoCRIMCgR0eXBlGAIgASgJEg8KB2RlZmF1bHQYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkSDwoHc2VjdGlvbhgFIAEoCRISCgV2YWx1ZRgGIAEoCUgAiAEBEhMKBmxvYWRlZBgHIAEoCUgBiAEBQggKBl92YWx1ZUIJCgdfbG9hZGVkIr4BChJGZWF0dXJlR2F0ZVNldHRpbmcSDAoEbmFtZRgBIAEoCRIPCgdkZWZhdWx0GAIgASgIEg0KBXN0YWdlGAMgASgJEhcKD2xvY2tfdG9fZGVmYXVsdBgEIAEoCBIfCgNrZXAYBSABKAsyEi5rYWlkb2t1LnVpLnYxLktFUBIUCgdlbmFibGVkGAYgASgISACIAQESEwoGbG9hZGVkGAcgASgISAGIAQFCCgoIX2VuYWJsZWRCCQoHX2xvYWRlZCIxCgNLRVASDgoGbnVtYmVyGAEgASgDEg0KBXRpdGxlGAIgASgJEgsKA3VybBgDIAEoCSJbChdSZWJ1aWxkQ29tcG9uZW50UmVxdWVzdBIRCgljb21wb25lbnQYASABKAkSLQoIc2V0dGluZ3MYAiABKAsyGy5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5ncyIaChhSZWJ1aWxkQ29tcG9uZW50UmVzcG9uc2UiMwoQV2F0Y2hMb2dzUmVxdWVzdBIRCgljb21wb25lbnQYASABKAkSDAoEa2luZBgCIAEoCSI6ChFXYXRjaExvZ3NSZXNwb25zZRIlCgVsaW5lcxgBIAMoCzIWLmthaWRva3UudWkudjEuTG9nTGluZSJBCgdMb2dMaW5lEigKBHRpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBHRleHQYAiABKAkiEgoQTGlzdEtpbmRzUmVxdWVzdCI9ChFMaXN0S2luZHNSZXNwb25zZRIoCgVraW5kcxgBIAMoCzIZLmthaWRva3UudWkudjEuT2JqZWN0S2luZCI6CgpPYmplY3RLaW5kEg0KBWdyb3VwGAEgASgJEg8KB3ZlcnNpb24YAiABKAkSDAoEa2luZBgDIAEoCSI5Cg5HZXRLaW5kUmVxdWVzdBInCgRraW5kGAEgASgLMhkua2FpZG9rdS51aS52MS5PYmplY3RLaW5kIk8KD0dldEtpbmRSZXNwb25zZRIQCgh0ZW1wbGF0ZRgBIAEoCRIqCgZzY2hlbWEYAiABKAsyGi5rYWlkb2t1LnVpLnYxLkZpZWxkU2NoZW1hIsYBCgtGaWVsZFNjaGVtYRIMCgRuYW1lGAEgASgJEgwKBHR5cGUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSDAoEZW51bRgEIAMoCRIPCgdkZWZhdWx0GAUgASgJEhAKCHJlcXVpcmVkGAYgASgIEioKBmZpZWxkcxgHIAMoCzIaLmthaWRva3UudWkudjEuRmllbGRTY2hlbWESKQoFaXRlbXMYCCABKAsyGi5rYWlkb2t1LnVpLnYxLkZpZWxkU2NoZW1hIjoKE1N1Ym1pdE9iamVjdFJlcXVlc3QSEQoJb3BlcmF0aW9uGAEgASgJEhAKCG1hbmlmZXN0GAIgASgJIocBChRTdWJtaXRPYmplY3RSZXNwb25zZRInCgRraW5kGAEgASgLMhkua2FpZG9rdS51aS52MS5PYmplY3RLaW5kEhEKCW5hbWVzcGFjZRgCIAEoCRIMCgRuYW1lGAMgASgJEgsKA3VpZBgEIAEoCRIYChByZXNvdXJjZV92ZXJzaW9uGAUgASgJIp0BChNTdGFydENsdXN0ZXJSZXF1ZXN0EjoKBHBpbnMYASADKAsyLC5rYWlkb2t1LnVpLnYxLlN0YXJ0Q2x1c3RlclJlcXVlc3QuUGluc0VudHJ5GkoKCVBpbnNFbnRyeRILCgNrZXkYASABKAkSLAoFdmFsdWUYAiABKAsyHS5rYWlkb2t1LmNvbW1vbi52MS5Tb3VyY2VTcGVjOgI4ASIWChRTdGFydENsdXN0ZXJSZXNwb25zZSIUChJTdG9wQ2x1c3RlclJlcXVlc3QiFQoTU3RvcENsdXN0ZXJSZXNwb25zZSISChBSZXNldERhdGFSZXF1ZXN0IhMKEVJlc2V0RGF0YVJlc3BvbnNlIiMKEldhdGNoRXZlbnRzUmVxdWVzdBINCgVhZnRlchgBIAEoCSKpAQoTV2F0Y2hFdmVudHNSZXNwb25zZRInCgVldmVudBgBIAEoCzIWLmthaWRva3UudWkudjEuVUlFdmVudEgAEi8KB2Ryb3BwZWQYAiABKAsyHC5rYWlkb2t1LnVpLnYxLkV2ZW50c0Ryb3BwZWRIABItCgloZWFydGJlYXQYAyABKAsyGC5rYWlkb2t1LnVpLnYxLkhlYXJ0YmVhdEgAQgkKB21lc3NhZ2UiWwoHVUlFdmVudBIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEigKBHRpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBGRhdGEYBCABKAkiTgoPQ2x1c3RlclByb2dyZXNzEgwKBHN0ZXAYASABKAkSDgoGdGFyZ2V0GAIgASgJEg4KBnN0YXR1cxgDIAEoCRINCgVlcnJvchgEIAEoCSIuCg1FdmVudHNEcm9wcGVkEg0KBWFmdGVyGAEgASgEEg4KBm9sZGVzdBgCIAEoBCILCglIZWFydGJlYXQyvAYKDkNsdXN0ZXJTZXJ2aWNlEk4KCUdldFN0YXR1cxIfLmthaWRva3UudWkudjEuR2V0U3RhdHVzUmVxdWVzdBogLmthaWRva3UudWkudjEuR2V0U3RhdHVzUmVzcG9uc2USXQoOTGlzdENvbXBvbmVudHMSJC5rYWlkb2t1LnVpLnYxLkxpc3RDb21wb25lbnRzUmVxdWVzdBolLmthaWRva3UudWkudjEuTGlzdENvbXBvbmVudHNSZXNwb25zZRJUCgtMaXN0U291cmNlcxIhLmthaWRva3UudWkudjEuTGlzdFNvdXJjZXNSZXF1ZXN0GiIua2FpZG9rdS51aS52MS5MaXN0U291cmNlc1Jlc3BvbnNlEm8KFEdldENvbXBvbmVudFNldHRpbmdzEioua2FpZG9rdS51aS52MS5HZXRDb21wb25lbnRTZXR0aW5nc1JlcXVlc3QaKy5rYWlkb2t1LnVpLnYxLkdldENvbXBvbmVudFNldHRpbmdzUmVzcG9uc2USYwoQUmVidWlsZENvbXBvbmVudBImLmthaWRva3UudWkudjEuUmVidWlsZENvbXBvbmVudFJlcXVlc3QaJy5rYWlkb2t1LnVpLnYxLlJlYnVpbGRDb21wb25lbnRSZXNwb25zZRJQCglXYXRjaExvZ3MSHy5rYWlkb2t1LnVpLnYxLldhdGNoTG9nc1JlcXVlc3QaIC5rYWlkb2t1LnVpLnYxLldhdGNoTG9nc1Jlc3BvbnNlMAESVwoMU3RhcnRDbHVzdGVyEiIua2FpZG9rdS51aS52MS5TdGFydENsdXN0ZXJSZXF1ZXN0GiMua2FpZG9rdS51aS52MS5TdGFydENsdXN0ZXJSZXNwb25zZRJUCgtTdG9wQ2x1c3RlchIhLmthaWRva3UudWkudjEuU3RvcENsdXN0ZXJSZXF1ZXN0GiIua2FpZG9rdS51aS52MS5TdG9wQ2x1c3RlclJlc3BvbnNlEk4KCVJlc2V0RGF0YRIfLmthaWRva3UudWkudjEuUmVzZXREYXRhUmVxdWVzdBogLmthaWRva3UudWkudjEuUmVzZXREYXRhUmVzcG9uc2UyggIKDU9iamVjdFNlcnZpY2USTgoJTGlzdEtpbmRzEh8ua2FpZG9rdS51aS52MS5MaXN0S2luZHNSZXF1ZXN0GiAua2FpZG9rdS51aS52MS5MaXN0S2luZHNSZXNwb25zZRJICgdHZXRLaW5kEh0ua2FpZG9rdS51aS52MS5HZXRLaW5kUmVxdWVzdBoeLmthaWRva3UudWkudjEuR2V0S2luZFJlc3BvbnNlElcKDFN1Ym1pdE9iamVjdBIiLmthaWRva3UudWkudjEuU3VibWl0T2JqZWN0UmVxdWVzdBojLmthaWRva3UudWkudjEuU3VibWl0T2JqZWN0UmVzcG9uc2UyZgoMRXZlbnRTZXJ2aWNlElYKC1dhdGNoRXZlbnRzEiEua2FpZG9rdS51aS52MS5XYXRjaEV2ZW50c1JlcXVlc3QaIi5rYWlkb2t1LnVpLnYxLldhdGNoRXZlbnRzUmVzcG9uc2UwAUK4AQoRY29tLmthaWRva3UudWkudjFCB1VpUHJvdG9QAVpEZ2l0aHViLmNvbS9zcmFrdTIxNTkvazhzX3NvdXJjZV9yZWFkaW5nX3Rvb2wvaW50ZXJuYWwvZ2VuL3VpL3YxO3VpdjGiAgNLVViqAg1LYWlkb2t1LlVpLlYxygINS2FpZG9rdVxVaVxWMeICGUthaWRva3VcVWlcVjFcR1BCTWV0YWRhdGHqAg9LYWlkb2t1OjpVaTo6VjFiBnByb3RvMw", [file_common_v1_common, file_google_protobuf_timestamp]);
+  fileDesc("Cg51aS92MS91aS5wcm90bxINa2FpZG9rdS51aS52MSISChBHZXRTdGF0dXNSZXF1ZXN0IkYKEUdldFN0YXR1c1Jlc3BvbnNlEjEKCmNvbXBvbmVudHMYASADKAsyHS5rYWlkb2t1LnVpLnYxLkNvbXBvbmVudFN0YXRlIqEBCg5Db21wb25lbnRTdGF0ZRIRCgljb21wb25lbnQYASABKAkSDQoFc3RhdGUYAiABKAkSDwoHcHJvY2VzcxgDIAEoCRINCgVidWlsZBgEIAEoCRITCgtidWlsZF9lcnJvchgFIAEoCRIoCgR0aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZyZWFzb24YByABKAkiFwoVTGlzdENvbXBvbmVudHNSZXF1ZXN0IkYKFkxpc3RDb21wb25lbnRzUmVzcG9uc2USLAoKY29tcG9uZW50cxgBIAMoCzIYLmthaWRva3UudWkudjEuQ29tcG9uZW50Il0KCUNvbXBvbmVudBIMCgRuYW1lGAEgASgJEhIKCmRlcGVuZHNfb24YAiADKAkSLgoLY29ubmVjdGlvbnMYAyADKAsyGS5rYWlkb2t1LnVpLnYxLkNvbm5lY3Rpb24iJwoKQ29ubmVjdGlvbhIKCgJ0bxgBIAEoCRINCgVsYWJlbBgCIAEoCSIUChJMaXN0U291cmNlc1JlcXVlc3QiRgoTTGlzdFNvdXJjZXNSZXNwb25zZRIvCgdzb3VyY2VzGAEgAygLMh4ua2FpZG9rdS51aS52MS5Db21wb25lbnRTb3VyY2UiUwoPQ29tcG9uZW50U291cmNlEhEKCWNvbXBvbmVudBgBIAEoCRItCgZzb3VyY2UYAiABKAsyHS5rYWlkb2t1LnVpLnYxLlByZXBhcmVkU291cmNlIo4BCg5QcmVwYXJlZFNvdXJjZRIMCgRuYW1lGAEgASgJEgwKBHJ1bGUYAiABKAkSKQoFYnVpbGQYAyABKAsyGi5rYWlkb2t1LnVpLnYxLkJ1aWxkU291cmNlEjUKCmRlcGVuZGVuY3kYBCABKAsyIS5rYWlkb2t1LnVpLnYxLkRlcGVuZGVuY3lFdmlkZW5jZSJjCgtCdWlsZFNvdXJjZRIzCghyZXNvbHZlZBgBIAEoCzIhLmthaWRva3UuY29tbW9uLnYxLlJlc29sdmVkU291cmNlEgsKA2RpchgCIAEoCRISCgpnb192ZXJzaW9uGAMgASgJItoBChJEZXBlbmRlbmN5RXZpZGVuY2USDAoEZnJvbRgBIAEoCRITCgtmcm9tX2NvbW1pdBgCIAEoCRIxCgd2ZXJzaW9uGAMgASgLMiAua2FpZG9rdS51aS52MS5EZXBlbmRlbmN5VmVyc2lvbhIvCghleHBlY3RlZBgEIAEoCzIdLmthaWRva3UuY29tbW9uLnYxLlNvdXJjZVNwZWMSFwoPZXhwZWN0ZWRfY29tbWl0GAUgASgJEg8KB2RpZmZlcnMYBiABKAgSEwoLY2hlY2tfZXJyb3IYByABKAkiTgoRRGVwZW5kZW5jeVZlcnNpb24SDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEgwKBGZpbGUYAyABKAkSDAoEbGluZRgEIAEoAyIwChtHZXRDb21wb25lbnRTZXR0aW5nc1JlcXVlc3QSEQoJY29tcG9uZW50GAEgASgJIpQBChxHZXRDb21wb25lbnRTZXR0aW5nc1Jlc3BvbnNlEikKBWZsYWdzGAEgAygLMhoua2FpZG9rdS51aS52MS5GbGFnU2V0dGluZxI4Cg1mZWF0dXJlX2dhdGVzGAIgAygLMiEua2FpZG9rdS51aS52MS5GZWF0dXJlR2F0ZVNldHRpbmcSDwoHcnVubmluZxgDIAEoCCKeAQoLRmxhZ1NldHRpbmcSDAoEbmFtZRgBIAEoCRIMCgR0eXBlGAIgASgJEg8KB2RlZmF1bHQYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkSDwoHc2VjdGlvbhgFIAEoCRISCgV2YWx1ZRgGIAEoCUgAiAEBEhMKBmxvYWRlZBgHIAEoCUgBiAEBQggKBl92YWx1ZUIJCgdfbG9hZGVkIr4BChJGZWF0dXJlR2F0ZVNldHRpbmcSDAoEbmFtZRgBIAEoCRIPCgdkZWZhdWx0GAIgASgIEg0KBXN0YWdlGAMgASgJEhcKD2xvY2tfdG9fZGVmYXVsdBgEIAEoCBIfCgNrZXAYBSABKAsyEi5rYWlkb2t1LnVpLnYxLktFUBIUCgdlbmFibGVkGAYgASgISACIAQESEwoGbG9hZGVkGAcgASgISAGIAQFCCgoIX2VuYWJsZWRCCQoHX2xvYWRlZCIxCgNLRVASDgoGbnVtYmVyGAEgASgDEg0KBXRpdGxlGAIgASgJEgsKA3VybBgDIAEoCSJbChdSZWJ1aWxkQ29tcG9uZW50UmVxdWVzdBIRCgljb21wb25lbnQYASABKAkSLQoIc2V0dGluZ3MYAiABKAsyGy5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5ncyIaChhSZWJ1aWxkQ29tcG9uZW50UmVzcG9uc2UiMwoQV2F0Y2hMb2dzUmVxdWVzdBIRCgljb21wb25lbnQYASABKAkSDAoEa2luZBgCIAEoCSI6ChFXYXRjaExvZ3NSZXNwb25zZRIlCgVsaW5lcxgBIAMoCzIWLmthaWRva3UudWkudjEuTG9nTGluZSJBCgdMb2dMaW5lEigKBHRpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBHRleHQYAiABKAkiEgoQTGlzdEtpbmRzUmVxdWVzdCI9ChFMaXN0S2luZHNSZXNwb25zZRIoCgVraW5kcxgBIAMoCzIZLmthaWRva3UudWkudjEuT2JqZWN0S2luZCI6CgpPYmplY3RLaW5kEg0KBWdyb3VwGAEgASgJEg8KB3ZlcnNpb24YAiABKAkSDAoEa2luZBgDIAEoCSI5Cg5HZXRLaW5kUmVxdWVzdBInCgRraW5kGAEgASgLMhkua2FpZG9rdS51aS52MS5PYmplY3RLaW5kIk8KD0dldEtpbmRSZXNwb25zZRIQCgh0ZW1wbGF0ZRgBIAEoCRIqCgZzY2hlbWEYAiABKAsyGi5rYWlkb2t1LnVpLnYxLkZpZWxkU2NoZW1hIsYBCgtGaWVsZFNjaGVtYRIMCgRuYW1lGAEgASgJEgwKBHR5cGUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSDAoEZW51bRgEIAMoCRIPCgdkZWZhdWx0GAUgASgJEhAKCHJlcXVpcmVkGAYgASgIEioKBmZpZWxkcxgHIAMoCzIaLmthaWRva3UudWkudjEuRmllbGRTY2hlbWESKQoFaXRlbXMYCCABKAsyGi5rYWlkb2t1LnVpLnYxLkZpZWxkU2NoZW1hIjoKE1N1Ym1pdE9iamVjdFJlcXVlc3QSEQoJb3BlcmF0aW9uGAEgASgJEhAKCG1hbmlmZXN0GAIgASgJIocBChRTdWJtaXRPYmplY3RSZXNwb25zZRInCgRraW5kGAEgASgLMhkua2FpZG9rdS51aS52MS5PYmplY3RLaW5kEhEKCW5hbWVzcGFjZRgCIAEoCRIMCgRuYW1lGAMgASgJEgsKA3VpZBgEIAEoCRIYChByZXNvdXJjZV92ZXJzaW9uGAUgASgJIlwKEUxpc3RUcmFjZXNSZXF1ZXN0EgwKBGtpbmQYASABKAkSDgoGY29tbWl0GAIgASgJEikKBXNpbmNlGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJBChJMaXN0VHJhY2VzUmVzcG9uc2USKwoGdHJhY2VzGAEgAygLMhsua2FpZG9rdS51aS52MS5UcmFjZVN1bW1hcnki5AEKDFRyYWNlU3VtbWFyeRIKCgJpZBgBIAEoCRIxCgZvYmplY3QYAiABKAsyIS5rYWlkb2t1LnRyYWNlLnYxLlN1Ym1pdHRlZE9iamVjdBIOCgZjb21taXQYAyABKAkSLgoKc3RhcnRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZmluaXNoZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnN0ZXBfY291bnQYBiABKAUSEAoIZmluaXNoZWQYByABKAgiHQoPR2V0VHJhY2VSZXF1ZXN0EgoKAmlkGAEgASgJIjcKEEdldFRyYWNlUmVzcG9uc2USIwoFdHJhY2UYASABKAsyFC5rYWlkb2t1LnVpLnYxLlRyYWNlIvEBCgVUcmFjZRIKCgJpZBgBIAEoCRIoCgZoZWFkZXIYAiABKAsyGC5rYWlkb2t1LnRyYWNlLnYxLkhlYWRlchIlCgVzdGVwcxgDIAMoCzIWLmthaWRva3UudHJhY2UudjEuU3RlcBIxCglzbmFwc2hvdHMYBCADKAsyHi5rYWlkb2t1LnRyYWNlLnYxLlNuYXBzaG90TWFyaxIoCgZyZXN1bHQYBSABKAsyGC5rYWlkb2t1LnRyYWNlLnYxLlJlc3VsdBIuCgtyZXBldGl0aW9ucxgGIAMoCzIZLmthaWRva3UudWkudjEuUmVwZXRpdGlvbiI9CgpSZXBldGl0aW9uEhEKCWNvbXBvbmVudBgBIAEoCRINCgVwcm9iZRgCIAEoCRINCgVzdGVwcxgDIAMoCSI5ChRHZXRTdGVwVmFsdWVzUmVxdWVzdBIQCgh0cmFjZV9pZBgBIAEoCRIPCgdzdGVwX2lkGAIgASgJIkUKFUdldFN0ZXBWYWx1ZXNSZXNwb25zZRIsCgZ2YWx1ZXMYASABKAsyHC5rYWlkb2t1LnRyYWNlLnYxLlN0ZXBWYWx1ZXMinQEKE1N0YXJ0Q2x1c3RlclJlcXVlc3QSOgoEcGlucxgBIAMoCzIsLmthaWRva3UudWkudjEuU3RhcnRDbHVzdGVyUmVxdWVzdC5QaW5zRW50cnkaSgoJUGluc0VudHJ5EgsKA2tleRgBIAEoCRIsCgV2YWx1ZRgCIAEoCzIdLmthaWRva3UuY29tbW9uLnYxLlNvdXJjZVNwZWM6AjgBIhYKFFN0YXJ0Q2x1c3RlclJlc3BvbnNlIhQKElN0b3BDbHVzdGVyUmVxdWVzdCIVChNTdG9wQ2x1c3RlclJlc3BvbnNlIhIKEFJlc2V0RGF0YVJlcXVlc3QiEwoRUmVzZXREYXRhUmVzcG9uc2UiIwoSV2F0Y2hFdmVudHNSZXF1ZXN0Eg0KBWFmdGVyGAEgASgJIqkBChNXYXRjaEV2ZW50c1Jlc3BvbnNlEicKBWV2ZW50GAEgASgLMhYua2FpZG9rdS51aS52MS5VSUV2ZW50SAASLwoHZHJvcHBlZBgCIAEoCzIcLmthaWRva3UudWkudjEuRXZlbnRzRHJvcHBlZEgAEi0KCWhlYXJ0YmVhdBgDIAEoCzIYLmthaWRva3UudWkudjEuSGVhcnRiZWF0SABCCQoHbWVzc2FnZSJbCgdVSUV2ZW50EgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSKAoEdGltZRgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEZGF0YRgEIAEoCSJOCg9DbHVzdGVyUHJvZ3Jlc3MSDAoEc3RlcBgBIAEoCRIOCgZ0YXJnZXQYAiABKAkSDgoGc3RhdHVzGAMgASgJEg0KBWVycm9yGAQgASgJIkMKCVRyYWNlU3RlcBIQCgh0cmFjZV9pZBgBIAEoCRIkCgRzdGVwGAIgASgLMhYua2FpZG9rdS50cmFjZS52MS5TdGVwIpoBCg9DdXJyZW50UG9zaXRpb24SEAoIdHJhY2VfaWQYASABKAkSDwoHc3RlcF9pZBgCIAEoCRIRCgljb21wb25lbnQYAyABKAkSJwoFZnJhbWUYBCABKAsyGC5rYWlkb2t1LmNvbW1vbi52MS5GcmFtZRIoCgR0aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIuCg1FdmVudHNEcm9wcGVkEg0KBWFmdGVyGAEgASgEEg4KBm9sZGVzdBgCIAEoBCILCglIZWFydGJlYXQyvAYKDkNsdXN0ZXJTZXJ2aWNlEk4KCUdldFN0YXR1cxIfLmthaWRva3UudWkudjEuR2V0U3RhdHVzUmVxdWVzdBogLmthaWRva3UudWkudjEuR2V0U3RhdHVzUmVzcG9uc2USXQoOTGlzdENvbXBvbmVudHMSJC5rYWlkb2t1LnVpLnYxLkxpc3RDb21wb25lbnRzUmVxdWVzdBolLmthaWRva3UudWkudjEuTGlzdENvbXBvbmVudHNSZXNwb25zZRJUCgtMaXN0U291cmNlcxIhLmthaWRva3UudWkudjEuTGlzdFNvdXJjZXNSZXF1ZXN0GiIua2FpZG9rdS51aS52MS5MaXN0U291cmNlc1Jlc3BvbnNlEm8KFEdldENvbXBvbmVudFNldHRpbmdzEioua2FpZG9rdS51aS52MS5HZXRDb21wb25lbnRTZXR0aW5nc1JlcXVlc3QaKy5rYWlkb2t1LnVpLnYxLkdldENvbXBvbmVudFNldHRpbmdzUmVzcG9uc2USYwoQUmVidWlsZENvbXBvbmVudBImLmthaWRva3UudWkudjEuUmVidWlsZENvbXBvbmVudFJlcXVlc3QaJy5rYWlkb2t1LnVpLnYxLlJlYnVpbGRDb21wb25lbnRSZXNwb25zZRJQCglXYXRjaExvZ3MSHy5rYWlkb2t1LnVpLnYxLldhdGNoTG9nc1JlcXVlc3QaIC5rYWlkb2t1LnVpLnYxLldhdGNoTG9nc1Jlc3BvbnNlMAESVwoMU3RhcnRDbHVzdGVyEiIua2FpZG9rdS51aS52MS5TdGFydENsdXN0ZXJSZXF1ZXN0GiMua2FpZG9rdS51aS52MS5TdGFydENsdXN0ZXJSZXNwb25zZRJUCgtTdG9wQ2x1c3RlchIhLmthaWRva3UudWkudjEuU3RvcENsdXN0ZXJSZXF1ZXN0GiIua2FpZG9rdS51aS52MS5TdG9wQ2x1c3RlclJlc3BvbnNlEk4KCVJlc2V0RGF0YRIfLmthaWRva3UudWkudjEuUmVzZXREYXRhUmVxdWVzdBogLmthaWRva3UudWkudjEuUmVzZXREYXRhUmVzcG9uc2UyggIKDU9iamVjdFNlcnZpY2USTgoJTGlzdEtpbmRzEh8ua2FpZG9rdS51aS52MS5MaXN0S2luZHNSZXF1ZXN0GiAua2FpZG9rdS51aS52MS5MaXN0S2luZHNSZXNwb25zZRJICgdHZXRLaW5kEh0ua2FpZG9rdS51aS52MS5HZXRLaW5kUmVxdWVzdBoeLmthaWRva3UudWkudjEuR2V0S2luZFJlc3BvbnNlElcKDFN1Ym1pdE9iamVjdBIiLmthaWRva3UudWkudjEuU3VibWl0T2JqZWN0UmVxdWVzdBojLmthaWRva3UudWkudjEuU3VibWl0T2JqZWN0UmVzcG9uc2UyigIKDFRyYWNlU2VydmljZRJRCgpMaXN0VHJhY2VzEiAua2FpZG9rdS51aS52MS5MaXN0VHJhY2VzUmVxdWVzdBohLmthaWRva3UudWkudjEuTGlzdFRyYWNlc1Jlc3BvbnNlEksKCEdldFRyYWNlEh4ua2FpZG9rdS51aS52MS5HZXRUcmFjZVJlcXVlc3QaHy5rYWlkb2t1LnVpLnYxLkdldFRyYWNlUmVzcG9uc2USWgoNR2V0U3RlcFZhbHVlcxIjLmthaWRva3UudWkudjEuR2V0U3RlcFZhbHVlc1JlcXVlc3QaJC5rYWlkb2t1LnVpLnYxLkdldFN0ZXBWYWx1ZXNSZXNwb25zZTJmCgxFdmVudFNlcnZpY2USVgoLV2F0Y2hFdmVudHMSIS5rYWlkb2t1LnVpLnYxLldhdGNoRXZlbnRzUmVxdWVzdBoiLmthaWRva3UudWkudjEuV2F0Y2hFdmVudHNSZXNwb25zZTABQrgBChFjb20ua2FpZG9rdS51aS52MUIHVWlQcm90b1ABWkRnaXRodWIuY29tL3NyYWt1MjE1OS9rOHNfc291cmNlX3JlYWRpbmdfdG9vbC9pbnRlcm5hbC9nZW4vdWkvdjE7dWl2MaICA0tVWKoCDUthaWRva3UuVWkuVjHKAg1LYWlkb2t1XFVpXFYx4gIZS2FpZG9rdVxVaVxWMVxHUEJNZXRhZGF0YeoCD0thaWRva3U6OlVpOjpWMWIGcHJvdG8z", [file_common_v1_common, file_google_protobuf_timestamp, file_trace_v1_trace]);
 
 /**
  * @generated from message kaidoku.ui.v1.GetStatusRequest
@@ -935,6 +937,267 @@ export const SubmitObjectResponseSchema: GenMessage<SubmitObjectResponse> = /*@_
   messageDesc(file_ui_v1_ui, 31);
 
 /**
+ * @generated from message kaidoku.ui.v1.ListTracesRequest
+ */
+export type ListTracesRequest = Message<"kaidoku.ui.v1.ListTracesRequest"> & {
+  /**
+   * kind は、送信したオブジェクトの種類（Deployment など）で絞る。空なら絞らない。
+   *
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
+
+  /**
+   * commit は、トレースを取ったソースのコミットで絞る。空なら絞らない。
+   *
+   * @generated from field: string commit = 2;
+   */
+  commit: string;
+
+  /**
+   * since は、この時刻より前に送信したトレースを除く。なければ絞らない。
+   *
+   * @generated from field: google.protobuf.Timestamp since = 3;
+   */
+  since?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.ListTracesRequest.
+ * Use `create(ListTracesRequestSchema)` to create a new message.
+ */
+export const ListTracesRequestSchema: GenMessage<ListTracesRequest> = /*@__PURE__*/
+  messageDesc(file_ui_v1_ui, 32);
+
+/**
+ * @generated from message kaidoku.ui.v1.ListTracesResponse
+ */
+export type ListTracesResponse = Message<"kaidoku.ui.v1.ListTracesResponse"> & {
+  /**
+   * @generated from field: repeated kaidoku.ui.v1.TraceSummary traces = 1;
+   */
+  traces: TraceSummary[];
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.ListTracesResponse.
+ * Use `create(ListTracesResponseSchema)` to create a new message.
+ */
+export const ListTracesResponseSchema: GenMessage<ListTracesResponse> = /*@__PURE__*/
+  messageDesc(file_ui_v1_ui, 33);
+
+/**
+ * TraceSummary は、トレースの一覧に出す要約（domain.TraceSummary）。
+ *
+ * @generated from message kaidoku.ui.v1.TraceSummary
+ */
+export type TraceSummary = Message<"kaidoku.ui.v1.TraceSummary"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: kaidoku.trace.v1.SubmittedObject object = 2;
+   */
+  object?: SubmittedObject | undefined;
+
+  /**
+   * @generated from field: string commit = 3;
+   */
+  commit: string;
+
+  /**
+   * started_at は送信した時刻。
+   *
+   * @generated from field: google.protobuf.Timestamp started_at = 4;
+   */
+  startedAt?: Timestamp | undefined;
+
+  /**
+   * finished_at は完了した時刻。記録の途中なら持たない。
+   *
+   * @generated from field: google.protobuf.Timestamp finished_at = 5;
+   */
+  finishedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: int32 step_count = 6;
+   */
+  stepCount: number;
+
+  /**
+   * @generated from field: bool finished = 7;
+   */
+  finished: boolean;
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.TraceSummary.
+ * Use `create(TraceSummarySchema)` to create a new message.
+ */
+export const TraceSummarySchema: GenMessage<TraceSummary> = /*@__PURE__*/
+  messageDesc(file_ui_v1_ui, 34);
+
+/**
+ * @generated from message kaidoku.ui.v1.GetTraceRequest
+ */
+export type GetTraceRequest = Message<"kaidoku.ui.v1.GetTraceRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.GetTraceRequest.
+ * Use `create(GetTraceRequestSchema)` to create a new message.
+ */
+export const GetTraceRequestSchema: GenMessage<GetTraceRequest> = /*@__PURE__*/
+  messageDesc(file_ui_v1_ui, 35);
+
+/**
+ * @generated from message kaidoku.ui.v1.GetTraceResponse
+ */
+export type GetTraceResponse = Message<"kaidoku.ui.v1.GetTraceResponse"> & {
+  /**
+   * @generated from field: kaidoku.ui.v1.Trace trace = 1;
+   */
+  trace?: Trace | undefined;
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.GetTraceResponse.
+ * Use `create(GetTraceResponseSchema)` to create a new message.
+ */
+export const GetTraceResponseSchema: GenMessage<GetTraceResponse> = /*@__PURE__*/
+  messageDesc(file_ui_v1_ui, 36);
+
+/**
+ * Trace は、保存したトレース（domain.Trace）と、表示のために計算した繰り返し。
+ *
+ * @generated from message kaidoku.ui.v1.Trace
+ */
+export type Trace = Message<"kaidoku.ui.v1.Trace"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: kaidoku.trace.v1.Header header = 2;
+   */
+  header?: Header | undefined;
+
+  /**
+   * steps は、記録した順のステップ。lost が 0 より大きいステップは、追跡の方式が捨てたイベントの数を表す。
+   *
+   * @generated from field: repeated kaidoku.trace.v1.Step steps = 3;
+   */
+  steps: Step[];
+
+  /**
+   * snapshots は、記録の途中に取ったスナップショットの印。取った順に並べる。
+   *
+   * @generated from field: repeated kaidoku.trace.v1.SnapshotMark snapshots = 4;
+   */
+  snapshots: SnapshotMark[];
+
+  /**
+   * result は、完了したときに決まる、関連付け（links と、その根拠の値の basis）、まとまり（merges）、関連付けられ
+   * なかった処理（uncorrelated）。記録の途中なら持たない。
+   *
+   * @generated from field: kaidoku.trace.v1.Result result = 5;
+   */
+  result?: Result | undefined;
+
+  /**
+   * repetitions は、同じ観測する箇所（コンポーネントと probe）を2回以上通ったステップの組（domain.Repetition）。
+   * controller の sync のように繰り返したステップの、繰り返しの回数の表示に使う。最初のステップの順に並べる。
+   *
+   * @generated from field: repeated kaidoku.ui.v1.Repetition repetitions = 6;
+   */
+  repetitions: Repetition[];
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.Trace.
+ * Use `create(TraceSchema)` to create a new message.
+ */
+export const TraceSchema: GenMessage<Trace> = /*@__PURE__*/
+  messageDesc(file_ui_v1_ui, 37);
+
+/**
+ * Repetition は、同じ観測する箇所を通ったステップの組（domain.Repetition）。繰り返しの回数は steps の数。
+ *
+ * @generated from message kaidoku.ui.v1.Repetition
+ */
+export type Repetition = Message<"kaidoku.ui.v1.Repetition"> & {
+  /**
+   * @generated from field: string component = 1;
+   */
+  component: string;
+
+  /**
+   * @generated from field: string probe = 2;
+   */
+  probe: string;
+
+  /**
+   * steps は、記録した順のステップの ID。2つ以上ある。
+   *
+   * @generated from field: repeated string steps = 3;
+   */
+  steps: string[];
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.Repetition.
+ * Use `create(RepetitionSchema)` to create a new message.
+ */
+export const RepetitionSchema: GenMessage<Repetition> = /*@__PURE__*/
+  messageDesc(file_ui_v1_ui, 38);
+
+/**
+ * @generated from message kaidoku.ui.v1.GetStepValuesRequest
+ */
+export type GetStepValuesRequest = Message<"kaidoku.ui.v1.GetStepValuesRequest"> & {
+  /**
+   * @generated from field: string trace_id = 1;
+   */
+  traceId: string;
+
+  /**
+   * @generated from field: string step_id = 2;
+   */
+  stepId: string;
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.GetStepValuesRequest.
+ * Use `create(GetStepValuesRequestSchema)` to create a new message.
+ */
+export const GetStepValuesRequestSchema: GenMessage<GetStepValuesRequest> = /*@__PURE__*/
+  messageDesc(file_ui_v1_ui, 39);
+
+/**
+ * @generated from message kaidoku.ui.v1.GetStepValuesResponse
+ */
+export type GetStepValuesResponse = Message<"kaidoku.ui.v1.GetStepValuesResponse"> & {
+  /**
+   * @generated from field: kaidoku.trace.v1.StepValues values = 1;
+   */
+  values?: StepValues | undefined;
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.GetStepValuesResponse.
+ * Use `create(GetStepValuesResponseSchema)` to create a new message.
+ */
+export const GetStepValuesResponseSchema: GenMessage<GetStepValuesResponse> = /*@__PURE__*/
+  messageDesc(file_ui_v1_ui, 40);
+
+/**
  * @generated from message kaidoku.ui.v1.StartClusterRequest
  */
 export type StartClusterRequest = Message<"kaidoku.ui.v1.StartClusterRequest"> & {
@@ -951,7 +1214,7 @@ export type StartClusterRequest = Message<"kaidoku.ui.v1.StartClusterRequest"> &
  * Use `create(StartClusterRequestSchema)` to create a new message.
  */
 export const StartClusterRequestSchema: GenMessage<StartClusterRequest> = /*@__PURE__*/
-  messageDesc(file_ui_v1_ui, 32);
+  messageDesc(file_ui_v1_ui, 41);
 
 /**
  * @generated from message kaidoku.ui.v1.StartClusterResponse
@@ -964,7 +1227,7 @@ export type StartClusterResponse = Message<"kaidoku.ui.v1.StartClusterResponse">
  * Use `create(StartClusterResponseSchema)` to create a new message.
  */
 export const StartClusterResponseSchema: GenMessage<StartClusterResponse> = /*@__PURE__*/
-  messageDesc(file_ui_v1_ui, 33);
+  messageDesc(file_ui_v1_ui, 42);
 
 /**
  * @generated from message kaidoku.ui.v1.StopClusterRequest
@@ -977,7 +1240,7 @@ export type StopClusterRequest = Message<"kaidoku.ui.v1.StopClusterRequest"> & {
  * Use `create(StopClusterRequestSchema)` to create a new message.
  */
 export const StopClusterRequestSchema: GenMessage<StopClusterRequest> = /*@__PURE__*/
-  messageDesc(file_ui_v1_ui, 34);
+  messageDesc(file_ui_v1_ui, 43);
 
 /**
  * @generated from message kaidoku.ui.v1.StopClusterResponse
@@ -990,7 +1253,7 @@ export type StopClusterResponse = Message<"kaidoku.ui.v1.StopClusterResponse"> &
  * Use `create(StopClusterResponseSchema)` to create a new message.
  */
 export const StopClusterResponseSchema: GenMessage<StopClusterResponse> = /*@__PURE__*/
-  messageDesc(file_ui_v1_ui, 35);
+  messageDesc(file_ui_v1_ui, 44);
 
 /**
  * @generated from message kaidoku.ui.v1.ResetDataRequest
@@ -1003,7 +1266,7 @@ export type ResetDataRequest = Message<"kaidoku.ui.v1.ResetDataRequest"> & {
  * Use `create(ResetDataRequestSchema)` to create a new message.
  */
 export const ResetDataRequestSchema: GenMessage<ResetDataRequest> = /*@__PURE__*/
-  messageDesc(file_ui_v1_ui, 36);
+  messageDesc(file_ui_v1_ui, 45);
 
 /**
  * @generated from message kaidoku.ui.v1.ResetDataResponse
@@ -1016,7 +1279,7 @@ export type ResetDataResponse = Message<"kaidoku.ui.v1.ResetDataResponse"> & {
  * Use `create(ResetDataResponseSchema)` to create a new message.
  */
 export const ResetDataResponseSchema: GenMessage<ResetDataResponse> = /*@__PURE__*/
-  messageDesc(file_ui_v1_ui, 37);
+  messageDesc(file_ui_v1_ui, 46);
 
 /**
  * @generated from message kaidoku.ui.v1.WatchEventsRequest
@@ -1036,7 +1299,7 @@ export type WatchEventsRequest = Message<"kaidoku.ui.v1.WatchEventsRequest"> & {
  * Use `create(WatchEventsRequestSchema)` to create a new message.
  */
 export const WatchEventsRequestSchema: GenMessage<WatchEventsRequest> = /*@__PURE__*/
-  messageDesc(file_ui_v1_ui, 38);
+  messageDesc(file_ui_v1_ui, 47);
 
 /**
  * @generated from message kaidoku.ui.v1.WatchEventsResponse
@@ -1071,7 +1334,7 @@ export type WatchEventsResponse = Message<"kaidoku.ui.v1.WatchEventsResponse"> &
  * Use `create(WatchEventsResponseSchema)` to create a new message.
  */
 export const WatchEventsResponseSchema: GenMessage<WatchEventsResponse> = /*@__PURE__*/
-  messageDesc(file_ui_v1_ui, 39);
+  messageDesc(file_ui_v1_ui, 48);
 
 /**
  * UIEvent は UI に配信するイベント。
@@ -1101,7 +1364,8 @@ export type UIEvent = Message<"kaidoku.ui.v1.UIEvent"> & {
 
   /**
    * data は、kind ごとに決まった形の JSON。形はこのファイルのメッセージを protojson で表したもの
-   * （component-state は ComponentState、cluster-progress は ClusterProgress）。
+   * （component-state は ComponentState、cluster-progress は ClusterProgress、trace-step は TraceStep、
+   * current-position は CurrentPosition）。読む側は、知らない項目を読み飛ばす（項目を足しても古い UI が読める）。
    *
    * @generated from field: string data = 4;
    */
@@ -1113,7 +1377,7 @@ export type UIEvent = Message<"kaidoku.ui.v1.UIEvent"> & {
  * Use `create(UIEventSchema)` to create a new message.
  */
 export const UIEventSchema: GenMessage<UIEvent> = /*@__PURE__*/
-  messageDesc(file_ui_v1_ui, 40);
+  messageDesc(file_ui_v1_ui, 49);
 
 /**
  * ClusterProgress は、手順の進み具合（usecase.ProgressEvent）。cluster-progress のイベントの data の形。
@@ -1155,7 +1419,80 @@ export type ClusterProgress = Message<"kaidoku.ui.v1.ClusterProgress"> & {
  * Use `create(ClusterProgressSchema)` to create a new message.
  */
 export const ClusterProgressSchema: GenMessage<ClusterProgress> = /*@__PURE__*/
-  messageDesc(file_ui_v1_ui, 41);
+  messageDesc(file_ui_v1_ui, 50);
+
+/**
+ * TraceStep は、記録の途中のトレースに加わったステップ（usecase.TraceStepEvent）。trace-step のイベントの data の形。
+ * ステップの値は含めない（大きくなりうるので、TraceService.GetStepValues で読む）。関連付けとまとまりは、トレースの
+ * 完了のときに決まるので、完了したあとに TraceService.GetTrace で読む。
+ *
+ * @generated from message kaidoku.ui.v1.TraceStep
+ */
+export type TraceStep = Message<"kaidoku.ui.v1.TraceStep"> & {
+  /**
+   * @generated from field: string trace_id = 1;
+   */
+  traceId: string;
+
+  /**
+   * @generated from field: kaidoku.trace.v1.Step step = 2;
+   */
+  step?: Step | undefined;
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.TraceStep.
+ * Use `create(TraceStepSchema)` to create a new message.
+ */
+export const TraceStepSchema: GenMessage<TraceStep> = /*@__PURE__*/
+  messageDesc(file_ui_v1_ui, 51);
+
+/**
+ * CurrentPosition は、処理が今通っている位置（usecase.CurrentPositionEvent）。current-position のイベントの data の形。
+ * 記録の途中のトレースに観測したステップが加わるたびに、trace-step のイベントの次に1つ届く（捨てたイベントの
+ * ステップでは届かない）。全体図で、処理が通っているコンポーネントとつながりを順に強調表示するのに使う。
+ *
+ * @generated from message kaidoku.ui.v1.CurrentPosition
+ */
+export type CurrentPosition = Message<"kaidoku.ui.v1.CurrentPosition"> & {
+  /**
+   * @generated from field: string trace_id = 1;
+   */
+  traceId: string;
+
+  /**
+   * step_id は、この位置を通ったステップの ID。
+   *
+   * @generated from field: string step_id = 2;
+   */
+  stepId: string;
+
+  /**
+   * @generated from field: string component = 3;
+   */
+  component: string;
+
+  /**
+   * frame は、通っている関数と行（ステップのスタックの先頭のフレーム。スタックがなければ関数の名前だけ）。
+   *
+   * @generated from field: kaidoku.common.v1.Frame frame = 4;
+   */
+  frame?: Frame | undefined;
+
+  /**
+   * time は、この位置を通った時刻。
+   *
+   * @generated from field: google.protobuf.Timestamp time = 5;
+   */
+  time?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.CurrentPosition.
+ * Use `create(CurrentPositionSchema)` to create a new message.
+ */
+export const CurrentPositionSchema: GenMessage<CurrentPosition> = /*@__PURE__*/
+  messageDesc(file_ui_v1_ui, 52);
 
 /**
  * EventsDropped は、続きから送るべきイベントが、覚えている範囲から外れて欠けたこと。UI は、これを受けたら
@@ -1182,7 +1519,7 @@ export type EventsDropped = Message<"kaidoku.ui.v1.EventsDropped"> & {
  * Use `create(EventsDroppedSchema)` to create a new message.
  */
 export const EventsDroppedSchema: GenMessage<EventsDropped> = /*@__PURE__*/
-  messageDesc(file_ui_v1_ui, 42);
+  messageDesc(file_ui_v1_ui, 53);
 
 /**
  * Heartbeat は、流れが生きていることを知らせる空のメッセージ。
@@ -1197,7 +1534,7 @@ export type Heartbeat = Message<"kaidoku.ui.v1.Heartbeat"> & {
  * Use `create(HeartbeatSchema)` to create a new message.
  */
 export const HeartbeatSchema: GenMessage<Heartbeat> = /*@__PURE__*/
-  messageDesc(file_ui_v1_ui, 43);
+  messageDesc(file_ui_v1_ui, 54);
 
 /**
  * ClusterService は、クラスタの状態を見ることと、起動、停止、データの初期化。
@@ -1350,6 +1687,49 @@ export const ObjectService: GenService<{
   serviceDesc(file_ui_v1_ui, 1);
 
 /**
+ * TraceService は、保存したトレースの表示（一覧、1つのトレース、ステップの値）。形は api/trace/v1 のメッセージを
+ * そのまま使う（保存形式と同じ型を1か所で定義する。docs/decisions/0012-portable-formats.md）。
+ * 記録の途中のトレースも読める。記録の途中に加わるステップは、EventService の trace-step のイベントで届く。
+ *
+ * @generated from service kaidoku.ui.v1.TraceService
+ */
+export const TraceService: GenService<{
+  /**
+   * ListTraces は、条件に合うトレースの要約を、送信した時刻の新しいものから順に返す。
+   *
+   * @generated from rpc kaidoku.ui.v1.TraceService.ListTraces
+   */
+  listTraces: {
+    methodKind: "unary";
+    input: typeof ListTracesRequestSchema;
+    output: typeof ListTracesResponseSchema;
+  },
+  /**
+   * GetTrace は、1つのトレースを返す。ステップの値は含めない（GetStepValues で読む）。id が空なら invalid_argument、
+   * 知らない ID は not_found を返す。
+   *
+   * @generated from rpc kaidoku.ui.v1.TraceService.GetTrace
+   */
+  getTrace: {
+    methodKind: "unary";
+    input: typeof GetTraceRequestSchema;
+    output: typeof GetTraceResponseSchema;
+  },
+  /**
+   * GetStepValues は、ステップのスタックの各フレームの引数とローカル変数の値を返す。trace_id か step_id が空なら
+   * invalid_argument、知らないトレースやステップは not_found を返す。
+   *
+   * @generated from rpc kaidoku.ui.v1.TraceService.GetStepValues
+   */
+  getStepValues: {
+    methodKind: "unary";
+    input: typeof GetStepValuesRequestSchema;
+    output: typeof GetStepValuesResponseSchema;
+  },
+}> = /*@__PURE__*/
+  serviceDesc(file_ui_v1_ui, 2);
+
+/**
  * EventService は、UI へのイベントの配信。ブラウザのタブごとに1本の流れを張り、イベントの種類で分ける
  * （HTTP/1.1 では、同じオリジンへの同時の接続の数に上限があるため）。
  *
@@ -1369,5 +1749,5 @@ export const EventService: GenService<{
     output: typeof WatchEventsResponseSchema;
   },
 }> = /*@__PURE__*/
-  serviceDesc(file_ui_v1_ui, 2);
+  serviceDesc(file_ui_v1_ui, 3);
 

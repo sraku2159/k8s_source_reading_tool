@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
 // Step は、実行環境の用意とクラスタの操作の手順の1つ。
@@ -95,15 +96,20 @@ func runStep(report func(ProgressEvent) error, s Step, target string, fn func() 
 	return report(ProgressEvent{Step: s, Target: target, Status: StatusSucceeded})
 }
 
-func (c *Cluster) publish(ctx context.Context, kind domain.UIEventKind, v any) error {
+// publish は v を encoding/json で data にして、kind のイベントとして配信する。
+func publish(ctx context.Context, events port.EventPublisher, kind domain.UIEventKind, v any) error {
 	data, err := json.Marshal(v)
 	if err != nil {
 		return fmt.Errorf("encode %s event: %w", kind, err)
 	}
-	if _, err := c.events.Publish(ctx, kind, data); err != nil {
+	if _, err := events.Publish(ctx, kind, data); err != nil {
 		return fmt.Errorf("publish %s event: %w", kind, err)
 	}
 	return nil
+}
+
+func (c *Cluster) publish(ctx context.Context, kind domain.UIEventKind, v any) error {
+	return publish(ctx, c.events, kind, v)
 }
 
 // step は、進み具合を UI に配信しながら fn を実行する（runStep）。
@@ -162,4 +168,114 @@ func (c *Cluster) RelayStates(ctx context.Context) (<-chan error, error) {
 		done <- first
 	}()
 	return done, nil
+}
+
+// TraceStepEvent は、domain.UIEventTraceStep のイベントの Data で、記録の途中のトレースに加わったステップ。
+// 項目の名前は api/ui/v1 の TraceStep（ステップは api/trace/v1 の Step）の protojson の形にそろえる。
+// ステップの値は含めない（大きくなりうるので、UI は TraceStore.LoadValues を引く API で別に読む）。
+type TraceStepEvent struct {
+	TraceID string    `json:"traceId"`
+	Step    EventStep `json:"step"`
+}
+
+// EventStep は、イベントの Data の中のステップ（domain.Step）。
+type EventStep struct {
+	ID        string       `json:"id"`
+	Probe     string       `json:"probe,omitempty"`
+	Component string       `json:"component,omitempty"`
+	Kind      string       `json:"kind,omitempty"`
+	Function  string       `json:"function,omitempty"`
+	Goroutine int64        `json:"goroutine,omitempty"`
+	Time      time.Time    `json:"time"`
+	Stack     []EventFrame `json:"stack,omitempty"`
+	Keys      []EventKey   `json:"keys,omitempty"`
+	Lost      int64        `json:"lost,omitempty"`
+}
+
+// EventFrame は、イベントの Data の中のスタックの1段（domain.Frame、api/common/v1 の Frame）。
+type EventFrame struct {
+	Function string `json:"function,omitempty"`
+	File     string `json:"file,omitempty"`
+	Line     int64  `json:"line,omitempty"`
+}
+
+// EventKey は、イベントの Data の中の関連付けのキー（domain.CorrelationKey）。
+type EventKey struct {
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+}
+
+// CurrentPositionEvent は、domain.UIEventCurrentPosition のイベントの Data で、処理が今通っている位置。
+// 項目の名前は api/ui/v1 の CurrentPosition の protojson の形にそろえる。
+type CurrentPositionEvent struct {
+	TraceID   string `json:"traceId"`
+	StepID    string `json:"stepId"`
+	Component string `json:"component,omitempty"`
+	// Frame は、通っている関数と行（ステップのスタックの先頭。スタックがなければ関数の名前だけ）。
+	Frame EventFrame `json:"frame"`
+	Time  time.Time  `json:"time"`
+}
+
+// NewTraceStepEvent は、トレース id に加わったステップの trace-step のイベントの Data を作る。
+func NewTraceStepEvent(id domain.TraceID, s domain.Step) TraceStepEvent {
+	var stack []EventFrame
+	for _, f := range s.Stack {
+		stack = append(stack, eventFrame(f))
+	}
+	var keys []EventKey
+	for _, k := range s.Keys {
+		keys = append(keys, EventKey{Kind: string(k.Kind), Value: k.Value})
+	}
+	return TraceStepEvent{
+		TraceID: string(id),
+		Step: EventStep{
+			ID:        string(s.ID),
+			Probe:     string(s.Probe),
+			Component: string(s.Component),
+			Kind:      s.Kind,
+			Function:  s.Function,
+			Goroutine: int64(s.Goroutine),
+			Time:      s.Time,
+			Stack:     stack,
+			Keys:      keys,
+			Lost:      int64(s.Lost),
+		},
+	}
+}
+
+// NewCurrentPositionEvent は、トレース id のステップが通った位置の current-position のイベントの Data を作る。
+// 捨てたイベントのステップ（domain.Step.Lost）は位置を持たないので、false を返す。
+func NewCurrentPositionEvent(id domain.TraceID, s domain.Step) (CurrentPositionEvent, bool) {
+	if s.Lost > 0 {
+		return CurrentPositionEvent{}, false
+	}
+	frame := EventFrame{Function: s.Function}
+	if len(s.Stack) > 0 {
+		frame = eventFrame(s.Stack[0])
+	}
+	return CurrentPositionEvent{
+		TraceID:   string(id),
+		StepID:    string(s.ID),
+		Component: string(s.Component),
+		Frame:     frame,
+		Time:      s.Time,
+	}, true
+}
+
+func eventFrame(f domain.Frame) EventFrame {
+	return EventFrame{Function: f.Function, File: f.File, Line: int64(f.Line)}
+}
+
+// PublishStep は、記録の途中のトレース id に足したステップを trace-step のイベントとして UI に配信し、続けて、
+// 捨てたイベントのステップでなければ、その位置を current-position のイベントとして配信する。記録の側（Recorder）が、
+// ステップを保存先に足したあとに呼ぶ（UI がイベントを受けて TraceService で読み直したときに、ステップがあるように）。
+func PublishStep(ctx context.Context, events port.EventPublisher, id domain.TraceID, s domain.Step) error {
+	if err := publish(ctx, events, domain.UIEventTraceStep, NewTraceStepEvent(id, s)); err != nil {
+		return err
+	}
+	pos, ok := NewCurrentPositionEvent(id, s)
+	if !ok {
+		return nil
+	}
+	return publish(ctx, events, domain.UIEventCurrentPosition, pos)
 }

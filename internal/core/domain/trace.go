@@ -228,3 +228,43 @@ func (t Trace) Validate() error {
 	}
 	return nil
 }
+
+// Repetition は、同じ観測する箇所（コンポーネントと Probe）を2回以上通ったステップの組。controller の sync のように
+// 繰り返したステップの、繰り返しの回数（Steps の数）の表示に使う。
+type Repetition struct {
+	Component ComponentName
+	Probe     ProbeID
+	// Steps は記録した順のステップの ID。2つ以上ある。
+	Steps []StepID
+}
+
+// Repetitions は、同じ観測する箇所を2回以上通ったステップの組を、組の最初のステップの順に返す。
+// 捨てたイベントのステップ（Step.Lost）は観測した箇所を持たないので数えない。
+func (t Trace) Repetitions() []Repetition {
+	type point struct {
+		component ComponentName
+		probe     ProbeID
+	}
+	index := map[point]int{}
+	var groups []Repetition
+	for _, s := range t.Steps {
+		if s.Lost > 0 {
+			continue
+		}
+		p := point{s.Component, s.Probe}
+		i, ok := index[p]
+		if !ok {
+			i = len(groups)
+			index[p] = i
+			groups = append(groups, Repetition{Component: s.Component, Probe: s.Probe})
+		}
+		groups[i].Steps = append(groups[i].Steps, s.ID)
+	}
+	var out []Repetition
+	for _, g := range groups {
+		if len(g.Steps) >= 2 {
+			out = append(out, g)
+		}
+	}
+	return out
+}
