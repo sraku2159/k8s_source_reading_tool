@@ -25,8 +25,12 @@ type ComponentDump struct {
 	Component ComponentName
 	// PID は、ダンプを取ったプロセスの、箱の中の PID。
 	PID int
-	// Size は、ダンプのファイルの大きさ（バイト）。
+	// Size は、ダンプのファイルの見かけの大きさ（バイト、st_size）。コアダンプは疎なファイルで、Go が予約した
+	// まだ使っていない領域を含むので、ディスクの使用よりずっと大きい（実験 0016 で約12倍）。
 	Size int64
+	// DiskUsage は、ダンプのファイルがディスクで実際に使っている大きさ（バイト、st_blocks × 512）。箱のディスクを
+	// どれだけ使うかや、消すかどうかを見せるときはこちらを使う。分からなければ 0。
+	DiskUsage int64
 }
 
 // Dump は、component のダンプを返す。なければ false。

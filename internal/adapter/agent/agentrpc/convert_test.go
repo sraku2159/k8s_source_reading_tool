@@ -90,6 +90,10 @@ func TestRoundTrip(t *testing.T) {
 			func(v any) (any, error) { return breakpointFromProto(breakpointToProto(v.(domain.Breakpoint))), nil }},
 		{"StopEvent", domain.StopEvent{Breakpoint: "b1", Goroutine: 9, Time: at},
 			func(v any) (any, error) { return stopEventFromProto(stopEventToProto(v.(domain.StopEvent))), nil }},
+		{"ComponentDump", domain.ComponentDump{Component: "etcd", PID: 11, Size: 1 << 30, DiskUsage: 3 << 20},
+			func(v any) (any, error) {
+				return componentDumpFromProto(componentDumpToProto(v.(domain.ComponentDump))), nil
+			}},
 		{"StopEvent zero", domain.StopEvent{},
 			func(v any) (any, error) { return stopEventFromProto(stopEventToProto(v.(domain.StopEvent))), nil }},
 	}
