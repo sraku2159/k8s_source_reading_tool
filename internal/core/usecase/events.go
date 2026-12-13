@@ -185,8 +185,8 @@ type EventStep struct {
 	Component string       `json:"component,omitempty"`
 	Kind      string       `json:"kind,omitempty"`
 	Function  string       `json:"function,omitempty"`
-	Goroutine int64        `json:"goroutine,omitempty"`
-	Time      time.Time    `json:"time"`
+	Goroutine int64        `json:"goroutine,string,omitempty"`
+	Time      time.Time    `json:"time,omitzero"`
 	Stack     []EventFrame `json:"stack,omitempty"`
 	Keys      []EventKey   `json:"keys,omitempty"`
 	Lost      int64        `json:"lost,omitempty"`
@@ -213,7 +213,7 @@ type CurrentPositionEvent struct {
 	Component string `json:"component,omitempty"`
 	// Frame は、通っている関数と行（ステップのスタックの先頭。スタックがなければ関数の名前だけ）。
 	Frame EventFrame `json:"frame"`
-	Time  time.Time  `json:"time"`
+	Time  time.Time  `json:"time,omitzero"`
 }
 
 // NewTraceStepEvent は、トレース id に加わったステップの trace-step のイベントの Data を作る。
