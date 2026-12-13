@@ -182,6 +182,7 @@ func resultToProto(r domain.TraceResult) *tracev1.Result {
 			return &tracev1.MergeGroup{Steps: stepIDs(m.Steps), Key: keyToProtoOrNil(m.Key)}
 		}),
 		Uncorrelated: stepIDs(r.Uncorrelated),
+		Unrelated:    stepIDs(r.Unrelated),
 		Overhead:     overhead,
 		FinishedAt:   commonproto.TimeToProto(r.FinishedAt),
 	}
@@ -200,6 +201,7 @@ func resultFromProto(p *tracev1.Result) domain.TraceResult {
 			return domain.MergeGroup{Steps: stepIDsFromProto(m.GetSteps()), Key: keyFromProto(m.GetKey())}
 		}),
 		Uncorrelated: stepIDsFromProto(p.GetUncorrelated()),
+		Unrelated:    stepIDsFromProto(p.GetUnrelated()),
 		Overhead:     overhead,
 		FinishedAt:   commonproto.TimeFromProto(p.GetFinishedAt()),
 	}

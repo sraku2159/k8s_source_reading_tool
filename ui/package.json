@@ -19,7 +19,8 @@
     "monaco-yaml": "5.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-router": "8.5.3"
+    "react-router": "8.5.3",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@bufbuild/protoc-gen-es": "2.17.0",
