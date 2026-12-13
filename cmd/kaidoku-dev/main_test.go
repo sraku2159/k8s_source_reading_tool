@@ -256,6 +256,20 @@ func TestDebuggerRegistry(t *testing.T) {
 }
 
 // 関連付けのルールは、偽の実装と組み込みのルールが登録され、指定がなければ組み込みのルールの組を選ぶ。
+// ダンプの取り方は、偽の実装と、Linux では gcore が登録される（箱のエージェントが -use dumper= で選ぶ）。
+func TestDumperRegistry(t *testing.T) {
+	want := []string{Fake}
+	if runtime.GOOS == "linux" {
+		want = []string{Fake, "gcore"}
+	}
+	if got := dumpers.Names(); !slices.Equal(got, want) {
+		t.Errorf("dumpers = %v, want %v", got, want)
+	}
+	if _, err := dumpers.Select(Env{}, map[string]string{"dumper": Fake}); err != nil {
+		t.Errorf("-use dumper=fake: %v", err)
+	}
+}
+
 func TestCorrelationRuleRegistry(t *testing.T) {
 	if got := correlationRules.Names(); !slices.Equal(got, []string{correlationbuiltin.Name, Fake}) {
 		t.Errorf("correlation rules = %v, want [builtin fake]", got)

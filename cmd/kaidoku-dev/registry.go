@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
@@ -181,4 +182,8 @@ var (
 	// codeNavigators は、参照先の作業ツリーごとに port.CodeNavigator を作る（codenavigator.go）。まだどのユースケースも
 	// 使わない（ソースコードの閲覧のユースケースの Issue で run に渡す）。
 	codeNavigators = newRegistry[codeNavigatorFactory]("codenavigator")
+
+	// dumpers は、箱のエージェント（`kaidoku-dev agent`）だけが使う、スナップショットのダンプの取り方
+	// （agent.Dumper、internal/adapter/agent/procdump）。eBPF や Delve と同じく箱に権限が要るので、-use で選んだときだけ使う。
+	dumpers = newRegistry[agent.Dumper]("dumper")
 )

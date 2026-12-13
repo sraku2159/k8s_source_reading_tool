@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
@@ -27,6 +28,8 @@ type agentOptions struct {
 	workDir     string
 	components  []domain.ComponentName
 	use         map[string]string
+	// snapshots は、スナップショットのダンプを置くディレクトリ（箱のデータ置き場、絶対パス）。
+	snapshots string
 }
 
 func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, error) {
@@ -40,6 +43,7 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, error) {
 		opts.components = append(opts.components, domain.ComponentName(s))
 		return nil
 	})
+	fs.StringVar(&opts.snapshots, "snapshots", "", "スナップショットのダンプを置くディレクトリ（既定は作業用のディレクトリの下の snapshots）。-use dumper= で取り方を選んだときだけ使う")
 	useFlag(fs, opts.use)
 	if err := fs.Parse(args); err != nil {
 		return agentOptions{}, err
@@ -58,6 +62,12 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, error) {
 		return agentOptions{}, err
 	}
 	opts.workDir = dir
+	if opts.snapshots == "" {
+		opts.snapshots = filepath.Join(dir, "snapshots")
+	}
+	if opts.snapshots, err = filepath.Abs(opts.snapshots); err != nil {
+		return agentOptions{}, err
+	}
 	return opts, nil
 }
 
@@ -69,8 +79,9 @@ type agentServer struct {
 }
 
 // newAgentServer は、登録された実装から、箱の中のビルドと起動（componentruntime）、追跡（tracer）、
-// デバッガ（debugger）を選んでエージェントを組み立てる。追跡とデバッガは、-use で選んだときだけ使う（eBPF や Delve は
-// 箱に権限を要るので、黙って選ばない）。選ばなければ、その取り付けに domain.ErrNotReady を返す。
+// デバッガ（debugger）、スナップショットのダンプの取り方（dumper）を選んでエージェントを組み立てる。追跡とデバッガと
+// ダンプの取り方は、-use で選んだときだけ使う（eBPF、Delve、gcore は箱に権限を要るので、黙って選ばない）。選ばなければ、
+// その操作に domain.ErrNotReady を返す。ダンプを開く実装（dlv core）はまだないので、スナップショットは取れても開けない。
 func newAgentServer(ctx context.Context, opts agentOptions) (_ *agentServer, err error) {
 	creds, err := agentrpc.ReadCredentials(opts.credentials)
 	if err != nil {
@@ -113,6 +124,12 @@ func newAgentServer(ctx context.Context, opts agentOptions) (_ *agentServer, err
 		if cfg.Debugger, err = debuggers.Select(env, opts.use); err != nil {
 			return nil, err
 		}
+	}
+	if _, ok := opts.use[dumpers.point]; ok {
+		if cfg.Snapshots.Dumper, err = dumpers.Select(env, opts.use); err != nil {
+			return nil, err
+		}
+		cfg.Snapshots.Dir = opts.snapshots
 	}
 	a, err := agent.New(cfg)
 	if err != nil {
