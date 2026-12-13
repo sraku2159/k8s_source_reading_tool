@@ -24,6 +24,9 @@ type RecorderConfig struct {
 	// Objects は、イベントが指すオブジェクトを返す。あれば、完了するときにトレースを送信したデータに関係する処理に
 	// 絞る（docs/decisions/0016-trace-filtering.md）。nil なら絞らない。
 	Objects port.ObjectIdentifier
+	// Events は、保存したステップを UI に配信する先（PublishStep）。nil なら配信しない。配信に失敗しても記録は
+	// 続ける（UI は TraceService で読み直せる）。
+	Events port.EventPublisher
 	// Now はトレースを完了する時刻を返す。nil なら time.Now。
 	Now func() time.Time
 }
@@ -37,6 +40,7 @@ type Recorder struct {
 	rules   []port.CorrelationRule
 	store   port.TraceStore
 	objects port.ObjectIdentifier
+	events  port.EventPublisher
 	now     func() time.Time
 }
 
@@ -71,6 +75,7 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 		rules:   slices.Clone(cfg.Rules),
 		store:   cfg.Store,
 		objects: cfg.Objects,
+		events:  cfg.Events,
 		now:     now,
 	}, nil
 }
@@ -203,11 +208,21 @@ func (rec *Recording) write(ctx context.Context, in <-chan domain.Event, kinds m
 		}
 		rec.events = append(rec.events, e)
 		rec.steps = append(rec.steps, id)
+		rec.publish(ctx, step)
 		select {
 		case rec.stepped <- struct{}{}:
 		default:
 		}
 	}
+}
+
+// publish は、保存したステップを UI に配信する。配信の失敗は記録を止めない（配信は表示のためで、ステップは
+// 保存先にあるので、UI は TraceService で読み直せる）。
+func (rec *Recording) publish(ctx context.Context, step domain.Step) {
+	if rec.r.events == nil {
+		return
+	}
+	_ = PublishStep(ctx, rec.r.events, rec.id, step)
 }
 
 // step はイベントからステップを作る。捨てたイベントの知らせは、関連付けのルールに渡さない。
