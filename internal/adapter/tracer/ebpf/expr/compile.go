@@ -23,22 +23,14 @@ type Program struct {
 	cond    *node // nil なら常に観測する
 	extract []*node
 	goid    *node      // 今の goroutine の ID（runtime.curg.goid）。g の型が分からなければ nil
-	frame   *framePlan // 観測した関数のフレームの値（0009）。CompileWithValues で作ったときだけ
+	frame   *framePlan // 観測した関数のフレームの値（0009）。テストの Compile で作ったときは nil
 }
 
-// Compile は、条件と取り出す式を、番地で見える変数 vars（宣言の順。同じ名前は後のものが内側）で翻訳する。
-// 文法の外の式、見えない名前、ないフィールド、型に合わない演算、上限を超える式は domain.ErrInvalidArgument を
-// 包んだ誤りで断る。変数がその番地で場所を持たないときは断らず、その値を読めない値にする。
-func Compile(b *binfo.Binary, vars []binfo.Var, condition string, extract []string) (*Program, error) {
-	c, err := compileExprs(b, vars, condition, extract)
-	if err != nil {
-		return nil, err
-	}
-	return c.p, nil
-}
-
-// CompileWithValues は Compile に加えて、vars の値をイベントに記録する手順も作る（Values で読む）。値の手順は、
-// 条件と取り出す式の残りの上限の中で作り、収まらない変数は読めない値にする（値のために断ることはない）。
+// CompileWithValues は、条件と取り出す式を、番地で見える変数 vars（宣言の順。同じ名前は後のものが内側）で翻訳し、
+// vars の値をイベントに記録する手順も作る（Values で読む）。文法の外の式、見えない名前、ないフィールド、型に
+// 合わない演算、上限を超える式は domain.ErrInvalidArgument を包んだ誤りで断る。変数がその番地で場所を持たない
+// ときは断らず、その値を読めない値にする。値の手順は、条件と取り出す式の残りの上限の中で作り、収まらない変数は
+// 読めない値にする（値のために断ることはない）。
 func CompileWithValues(b *binfo.Binary, vars []binfo.Var, condition string, extract []string) (*Program, error) {
 	c, err := compileExprs(b, vars, condition, extract)
 	if err != nil {

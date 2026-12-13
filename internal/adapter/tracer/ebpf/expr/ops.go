@@ -3,14 +3,11 @@
 // 評価する式の木（比べる、足す、引く、&&、||、型の確かめ、文字列にする）。
 //
 // 読む手順は、決まった形の命令を順に実行するだけの小さな機械にする。eBPF のプログラムはこの命令を解釈する
-// （検証器を通すため、命令の数と、値を置く場所の数に上限がある）。Run は同じ機械の Go の実装で、テストと、
-// eBPF のプログラムの結果を確かめる参照に使う。
+// （検証器を通すため、命令の数と、値を置く場所の数に上限がある）。同じ機械の Go の実装（Run）は
+// テストだけに置き、eBPF のプログラムの結果を確かめる参照に使う（run_test.go）。
 package expr
 
-import (
-	"encoding/binary"
-	"fmt"
-)
+import "fmt"
 
 // 上限（0008 の「上限」）。数は始める値で、eBPF のプログラムの検証器と ring buffer の大きさに合わせて決め直す。
 const (
@@ -87,62 +84,4 @@ type Slot struct {
 type Frame struct {
 	Slots   []Slot
 	Strings [][]byte
-}
-
-// Memory は、観測している瞬間の対象のプロセスのメモリ。
-type Memory interface {
-	ReadAt(p []byte, addr int64) (int, error)
-}
-
-// Run は、読む手順を Go で実行する（eBPF のプログラムと同じ意味の参照の実装）。regs は DWARF のレジスタの番号で
-// 引く、観測した瞬間のレジスタの値。
-func Run(p *Program, regs []uint64, mem Memory) Frame {
-	f := Frame{Slots: make([]Slot, p.NumSlots), Strings: make([][]byte, p.NumStrings)}
-	s := f.Slots
-	ok := func(i ...uint8) bool {
-		for _, x := range i {
-			if !s[x].OK {
-				return false
-			}
-		}
-		return true
-	}
-	for _, o := range p.Ops {
-		switch o.Code {
-		case OpReg, OpAddr:
-			if int(o.A) < len(regs) {
-				s[o.Dst] = Slot{regs[o.A] + uint64(o.Imm), true}
-			}
-		case OpConst:
-			s[o.Dst] = Slot{uint64(o.Imm), true}
-		case OpLoad:
-			if !ok(o.A) || o.Size == 0 || o.Size > 8 {
-				break
-			}
-			var buf [8]byte
-			if n, _ := mem.ReadAt(buf[:o.Size], int64(s[o.A].V+uint64(o.Imm))); n == int(o.Size) {
-				s[o.Dst] = Slot{binary.LittleEndian.Uint64(buf[:]), true}
-			}
-		case OpIndex:
-			if ok(o.A, o.B, o.C) && s[o.B].V < s[o.C].V {
-				s[o.Dst] = Slot{s[o.A].V + s[o.B].V*uint64(o.Imm), true}
-			}
-		case OpBytes:
-			if !ok(o.A, o.B) {
-				break
-			}
-			n := s[o.B].V
-			if n > MaxBytes {
-				if o.Size != 1 {
-					break
-				}
-				n = MaxBytes
-			}
-			buf := make([]byte, n)
-			if n, _ := mem.ReadAt(buf, int64(s[o.A].V)); n == len(buf) {
-				f.Strings[o.Dst] = buf
-			}
-		}
-	}
-	return f
 }
