@@ -1,0 +1,29 @@
+=== RUN   TestRecordBuiltinProbes
+    record_experiment_linux_test.go:96: etcd: placed etcd-txn-recv
+    record_experiment_linux_test.go:96: etcd: placed etcd-mvcc-put
+    record_experiment_linux_test.go:96: etcd: placed etcd-txn-done
+    record_experiment_linux_test.go:96: etcd: placed etcd-watch-notify
+    record_experiment_linux_test.go:96: kube-apiserver: placed apiserver-etcd-write
+    record_experiment_linux_test.go:96: kube-apiserver: placed apiserver-etcd-watch-recv
+    record_experiment_linux_test.go:96: kube-scheduler: placed scheduler-queue-add
+    record_experiment_linux_test.go:96: kube-scheduler: placed scheduler-schedule-one
+    record_experiment_linux_test.go:96: kube-scheduler: placed scheduler-scheduling-cycle
+    record_experiment_linux_test.go:96: kube-scheduler: placed scheduler-assume
+    record_experiment_linux_test.go:96: kube-scheduler: placed scheduler-scheduling-failure
+    record_experiment_linux_test.go:96: kube-scheduler: placed scheduler-run-binding-cycle
+    record_experiment_linux_test.go:96: kube-scheduler: placed scheduler-binding-cycle
+    record_experiment_linux_test.go:96: kube-scheduler: placed scheduler-bind
+    record_experiment_linux_test.go:96: kube-scheduler: placed scheduler-binder-bind
+    record_experiment_linux_test.go:126: kube-scheduler/scheduler-scheduling-failure: 48 events
+    record_experiment_linux_test.go:126: etcd/etcd-txn-recv: 365 events
+    record_experiment_linux_test.go:126: kube-apiserver/apiserver-etcd-write: 297 events
+    record_experiment_linux_test.go:126: kube-scheduler/scheduler-queue-add: 48 events
+    record_experiment_linux_test.go:126: kube-scheduler/scheduler-scheduling-cycle: 48 events
+    record_experiment_linux_test.go:126: etcd/etcd-mvcc-put: 298 events
+    record_experiment_linux_test.go:126: etcd/etcd-txn-done: 365 events
+    record_experiment_linux_test.go:126: etcd/etcd-watch-notify: 282 events
+    record_experiment_linux_test.go:126: kube-apiserver/apiserver-etcd-watch-recv: 280 events
+    record_experiment_linux_test.go:126: kube-scheduler/scheduler-schedule-one: 48 events
+--- PASS: TestRecordBuiltinProbes (67.00s)
+PASS
+ok  	github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf	67.040s

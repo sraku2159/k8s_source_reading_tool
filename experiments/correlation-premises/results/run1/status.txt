@@ -1,0 +1,4 @@
+recorder_exit=0
+etcd alive
+apiserver alive
+sched alive

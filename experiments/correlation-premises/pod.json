@@ -1,0 +1,3 @@
+{"apiVersion": "v1", "kind": "Pod",
+ "metadata": {"name": "NAME", "namespace": "default", "labels": {"app": "premises"}},
+ "spec": {"containers": [{"name": "c", "image": "registry.k8s.io/pause:3.10"}]}}
