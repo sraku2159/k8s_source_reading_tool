@@ -1,0 +1,97 @@
+# 本物の Delve の契約テスト（Tracer、Debugger、CoreOpener）を、使う Delve の版ごとに動かす
+# （docs/decisions/0005 の「決めたこと」の3、Issue #384）。動かし方は contract_delve_test.go の先頭のコメントと同じ。
+# - v1.26.3: 対象を Go 1.24.13（etcd v3.6.8 の版）でビルドする。
+# - v1.27.2: 対象を版の表が選ぶ Go（kube-* の版の範囲）でビルドする。
+#
+# Actions の分数を使うので、Delve の adapter と、その契約やテストが頼るものを変えた PR と main だけで動かす。
+#
+# 権限は最小にする:
+# - フォークからの PR では動かさない（sudo を使うジョブに外のコードを渡さない）。
+# - トークンは contents: read だけ。シークレットは使わない。
+# - action はコミットの SHA で固定する。
+# - sudo を使うのは「ptrace を許し、gcore を用意する」のステップだけ。テストは root で動かさない。
+name: Delve
+
+on:
+  pull_request:
+    paths:
+      - internal/adapter/delve/**
+      - internal/adapter/internal/sourcepath/**
+      - internal/adapter/agent/procdump/**
+      - internal/core/contract/**
+      - internal/core/domain/**
+      - internal/core/port/**
+      - go.mod
+      - go.sum
+      - mise.toml
+      - .github/workflows/delve.yml
+  push:
+    branches: [main]
+    paths:
+      - internal/adapter/delve/**
+      - internal/adapter/internal/sourcepath/**
+      - internal/adapter/agent/procdump/**
+      - internal/core/contract/**
+      - internal/core/domain/**
+      - internal/core/port/**
+      - go.mod
+      - go.sum
+      - mise.toml
+      - .github/workflows/delve.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: delve-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - delve: v1.26.3
+            tag: delve_v1_26
+          - delve: v1.27.2
+            tag: delve_v1_27
+    name: contract (Delve ${{ matrix.delve }})
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: mise.toml の版のツールを入れる
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+
+      - name: Delve ${{ matrix.delve }} を入れる
+        env:
+          DELVE: ${{ matrix.delve }}
+        run: |
+          GOBIN="$RUNNER_TEMP/dlv" go install "github.com/go-delve/delve/cmd/dlv@$DELVE"
+          "$RUNNER_TEMP/dlv/dlv" version
+
+      # dlv と gcore は、テストのプロセスが起動した対象（子孫ではない）に ptrace で取り付ける。Ubuntu の既定の
+      # kernel.yama.ptrace_scope=1 ではできないので 0 にする。gcore（gdb に含まれる）がなければ入れる。
+      - name: ptrace を許し、gcore を用意する
+        run: |
+          sudo sysctl -w kernel.yama.ptrace_scope=0
+          command -v gcore || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends gdb; }
+
+      # skip したら落とす（ランナーで Delve を使えなくなったことに気づくため）。
+      - name: 契約テスト
+        env:
+          TAG: ${{ matrix.tag }}
+        run: |
+          log="$RUNNER_TEMP/delve-test.log"
+          set -o pipefail
+          KAIDOKU_DLV="$RUNNER_TEMP/dlv/dlv" go test -tags "$TAG" -count=1 -v ./internal/adapter/delve/ 2>&1 | tee "$log"
+          if grep -E -e '--- SKIP' "$log"; then
+            echo "::error::Delve の契約テストが skip しました（上の行）。"
+            exit 1
+          fi
+          grep -q -e '--- PASS: TestCoreOpenerContract' "$log" || { echo "::error::CoreOpener の契約テストが動いていません。"; exit 1; }
