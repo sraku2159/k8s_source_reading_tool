@@ -11,6 +11,7 @@ syntax = "proto3";
 
 package kaidoku.agent.v1;
 
+import "common/v1/common.proto";
 import "google/protobuf/timestamp.proto";
 
 // AgentService は、箱に置いたコンポーネントの操作と、追跡とデバッガの取り付けと、スナップショット。
@@ -91,25 +92,9 @@ message Heartbeat {}
 
 // ---- 型 ----
 
-// SourceSpec は、ソースの指定（domain.SourceSpec）。
-message SourceSpec {
-  string location = 1;
-  string ref = 2;
-  bool working_tree = 3;
-}
-
-// ResolvedSource は、解決したソース（domain.ResolvedSource）。
-message ResolvedSource {
-  SourceSpec spec = 1;
-  string commit = 2;
-  string remote_url = 3;
-  string work_tree = 4;
-  bool dirty = 5;
-}
-
 // BuildSource は、ビルドに使うソース（domain.BuildSource）。
 message BuildSource {
-  ResolvedSource resolved = 1;
+  kaidoku.common.v1.ResolvedSource resolved = 1;
   string dir = 2;
   string go_version = 3;
 }
@@ -127,12 +112,6 @@ message BuildPlan {
   string target = 2;
   Command command = 3;
   string binary = 4;
-}
-
-// Settings は、コンポーネントの設定（domain.Settings）。
-message Settings {
-  map<string, string> flags = 1;
-  map<string, bool> feature_gates = 2;
 }
 
 // BuildPhase は、ビルドの段階（domain.BuildPhase）。
@@ -221,30 +200,6 @@ message Probe {
   string step_kind = 10;
 }
 
-// Frame は、スタックの1段（domain.Frame）。
-message Frame {
-  string function = 1;
-  string file = 2;
-  int64 line = 3;
-}
-
-// Value は、読んだ値（domain.Value）。
-message Value {
-  string name = 1;
-  string type = 2;
-  string concrete_type = 3;
-  string text = 4;
-  repeated Value children = 5;
-  string ref = 6;
-  string unreadable = 7;
-}
-
-// FrameValues は、1つのフレームの引数とローカル変数（domain.FrameValues）。
-message FrameValues {
-  repeated Value args = 1;
-  repeated Value locals = 2;
-}
-
 // Event は、追跡のイベント（domain.Event）。
 message Event {
   string probe = 1;
@@ -252,8 +207,8 @@ message Event {
   string function = 3;
   int64 goroutine = 4;
   google.protobuf.Timestamp time = 5;
-  repeated Frame stack = 6;
-  repeated FrameValues values = 7;
+  repeated kaidoku.common.v1.Frame stack = 6;
+  repeated kaidoku.common.v1.FrameValues values = 7;
   map<string, string> extracted = 8;
   int64 lost = 9;
 }
@@ -283,7 +238,7 @@ message ComponentDump {
 // Goroutine は、スナップショットの中の goroutine の1つ（domain.Goroutine）。
 message Goroutine {
   int64 id = 1;
-  Frame current = 2;
+  kaidoku.common.v1.Frame current = 2;
   string start = 3;
 }
 
@@ -299,7 +254,7 @@ message StopEvent {
 message BuildRequest {
   string component = 1;
   BuildPlan plan = 2;
-  Settings settings = 3;
+  kaidoku.common.v1.Settings settings = 3;
 }
 message BuildResponse {}
 
@@ -348,7 +303,7 @@ message LoadedSettingsRequest {
   string component = 1;
 }
 message LoadedSettingsResponse {
-  Settings settings = 1;
+  kaidoku.common.v1.Settings settings = 1;
 }
 
 message LogsRequest {
@@ -422,8 +377,8 @@ message StackRequest {
   int64 depth = 3;
 }
 message StackResponse {
-  repeated Frame frames = 1;
-  repeated FrameValues values = 2;
+  repeated kaidoku.common.v1.Frame frames = 1;
+  repeated kaidoku.common.v1.FrameValues values = 2;
 }
 
 message LoadValueRequest {
@@ -431,7 +386,7 @@ message LoadValueRequest {
   string ref = 2;
 }
 message LoadValueResponse {
-  Value value = 1;
+  kaidoku.common.v1.Value value = 1;
 }
 
 message ContinueRequest {
@@ -496,8 +451,8 @@ message SnapshotStackRequest {
   int64 depth = 3;
 }
 message SnapshotStackResponse {
-  repeated Frame frames = 1;
-  repeated FrameValues values = 2;
+  repeated kaidoku.common.v1.Frame frames = 1;
+  repeated kaidoku.common.v1.FrameValues values = 2;
 }
 
 message SnapshotLoadValueRequest {
@@ -505,7 +460,7 @@ message SnapshotLoadValueRequest {
   string ref = 2;
 }
 message SnapshotLoadValueResponse {
-  Value value = 1;
+  kaidoku.common.v1.Value value = 1;
 }
 
 message CloseSnapshotRequest {

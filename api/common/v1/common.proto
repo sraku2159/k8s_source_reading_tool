@@ -1,0 +1,53 @@
+// API と保存するファイルで同じ形を使うメッセージ（docs/decisions/0012-portable-formats.md の決めたこと1）。
+//
+// エージェントの API（api/agent/v1）、トレースの保存形式（api/trace/v1）、UI の API が、ここのメッセージを
+// import して使う。同じ型の定義を1か所にし、項目の番号と名前を変えたときに、すべての使い手で気づけるようにする。
+syntax = "proto3";
+
+package kaidoku.common.v1;
+
+// SourceSpec は、ソースの指定（domain.SourceSpec）。
+message SourceSpec {
+  string location = 1;
+  string ref = 2;
+  bool working_tree = 3;
+}
+
+// ResolvedSource は、解決したソース（domain.ResolvedSource）。
+message ResolvedSource {
+  SourceSpec spec = 1;
+  string commit = 2;
+  string remote_url = 3;
+  string work_tree = 4;
+  bool dirty = 5;
+}
+
+// Settings は、コンポーネントの設定（domain.Settings）。
+message Settings {
+  map<string, string> flags = 1;
+  map<string, bool> feature_gates = 2;
+}
+
+// Frame は、スタックの1段（domain.Frame）。
+message Frame {
+  string function = 1;
+  string file = 2;
+  int64 line = 3;
+}
+
+// Value は、読んだ値（domain.Value）。
+message Value {
+  string name = 1;
+  string type = 2;
+  string concrete_type = 3;
+  string text = 4;
+  repeated Value children = 5;
+  string ref = 6;
+  string unreadable = 7;
+}
+
+// FrameValues は、1つのフレームの引数とローカル変数（domain.FrameValues）。
+message FrameValues {
+  repeated Value args = 1;
+  repeated Value locals = 2;
+}

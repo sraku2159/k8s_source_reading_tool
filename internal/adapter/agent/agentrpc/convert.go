@@ -16,6 +16,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
+	commonv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/common/v1"
 )
 
 // enumTable は、domain の文字列の定数と .proto の enum の対応。空の文字列と 0（UNSPECIFIED）は表に入れない。
@@ -97,8 +98,8 @@ func buildPlanToProto(p domain.BuildPlan) *agentv1.BuildPlan {
 	r := p.Source.Resolved
 	return &agentv1.BuildPlan{
 		Source: &agentv1.BuildSource{
-			Resolved: &agentv1.ResolvedSource{
-				Spec:      &agentv1.SourceSpec{Location: r.Spec.Location, Ref: r.Spec.Ref, WorkingTree: r.Spec.WorkingTree},
+			Resolved: &commonv1.ResolvedSource{
+				Spec:      &commonv1.SourceSpec{Location: r.Spec.Location, Ref: r.Spec.Ref, WorkingTree: r.Spec.WorkingTree},
 				Commit:    r.Commit,
 				RemoteUrl: r.RemoteURL,
 				WorkTree:  r.WorkTree,
@@ -137,11 +138,11 @@ func buildPlanFromProto(p *agentv1.BuildPlan) domain.BuildPlan {
 	}
 }
 
-func settingsToProto(s domain.Settings) *agentv1.Settings {
-	return &agentv1.Settings{Flags: cloneMap(s.Flags), FeatureGates: cloneMap(s.FeatureGates)}
+func settingsToProto(s domain.Settings) *commonv1.Settings {
+	return &commonv1.Settings{Flags: cloneMap(s.Flags), FeatureGates: cloneMap(s.FeatureGates)}
 }
 
-func settingsFromProto(s *agentv1.Settings) domain.Settings {
+func settingsFromProto(s *commonv1.Settings) domain.Settings {
 	return domain.Settings{Flags: cloneMap(s.GetFlags()), FeatureGates: cloneMap(s.GetFeatureGates())}
 }
 
@@ -285,15 +286,15 @@ func probesFromProto(ps []*agentv1.Probe) ([]domain.Probe, error) {
 	return out, nil
 }
 
-func framesToProto(fs []domain.Frame) []*agentv1.Frame {
-	out := make([]*agentv1.Frame, 0, len(fs))
+func framesToProto(fs []domain.Frame) []*commonv1.Frame {
+	out := make([]*commonv1.Frame, 0, len(fs))
 	for _, f := range fs {
 		out = append(out, frameToProto(f))
 	}
 	return out
 }
 
-func framesFromProto(fs []*agentv1.Frame) []domain.Frame {
+func framesFromProto(fs []*commonv1.Frame) []domain.Frame {
 	var out []domain.Frame
 	for _, f := range fs {
 		out = append(out, frameFromProto(f))
@@ -301,8 +302,8 @@ func framesFromProto(fs []*agentv1.Frame) []domain.Frame {
 	return out
 }
 
-func valueToProto(v domain.Value) *agentv1.Value {
-	return &agentv1.Value{
+func valueToProto(v domain.Value) *commonv1.Value {
+	return &commonv1.Value{
 		Name:         v.Name,
 		Type:         v.Type,
 		ConcreteType: v.ConcreteType,
@@ -313,7 +314,7 @@ func valueToProto(v domain.Value) *agentv1.Value {
 	}
 }
 
-func valueFromProto(v *agentv1.Value) domain.Value {
+func valueFromProto(v *commonv1.Value) domain.Value {
 	return domain.Value{
 		Name:         v.GetName(),
 		Type:         v.GetType(),
@@ -325,18 +326,18 @@ func valueFromProto(v *agentv1.Value) domain.Value {
 	}
 }
 
-func valuesToProto(vs []domain.Value) []*agentv1.Value {
+func valuesToProto(vs []domain.Value) []*commonv1.Value {
 	if vs == nil {
 		return nil
 	}
-	out := make([]*agentv1.Value, 0, len(vs))
+	out := make([]*commonv1.Value, 0, len(vs))
 	for _, v := range vs {
 		out = append(out, valueToProto(v))
 	}
 	return out
 }
 
-func valuesFromProto(vs []*agentv1.Value) []domain.Value {
+func valuesFromProto(vs []*commonv1.Value) []domain.Value {
 	var out []domain.Value
 	for _, v := range vs {
 		out = append(out, valueFromProto(v))
@@ -344,15 +345,15 @@ func valuesFromProto(vs []*agentv1.Value) []domain.Value {
 	return out
 }
 
-func frameValuesToProto(fvs []domain.FrameValues) []*agentv1.FrameValues {
-	out := make([]*agentv1.FrameValues, 0, len(fvs))
+func frameValuesToProto(fvs []domain.FrameValues) []*commonv1.FrameValues {
+	out := make([]*commonv1.FrameValues, 0, len(fvs))
 	for _, fv := range fvs {
-		out = append(out, &agentv1.FrameValues{Args: valuesToProto(fv.Args), Locals: valuesToProto(fv.Locals)})
+		out = append(out, &commonv1.FrameValues{Args: valuesToProto(fv.Args), Locals: valuesToProto(fv.Locals)})
 	}
 	return out
 }
 
-func frameValuesFromProto(fvs []*agentv1.FrameValues) []domain.FrameValues {
+func frameValuesFromProto(fvs []*commonv1.FrameValues) []domain.FrameValues {
 	var out []domain.FrameValues
 	for _, fv := range fvs {
 		out = append(out, domain.FrameValues{Args: valuesFromProto(fv.GetArgs()), Locals: valuesFromProto(fv.GetLocals())})
@@ -436,11 +437,11 @@ func processesFromProto(ps []*agentv1.Process) []domain.Process {
 	return out
 }
 
-func frameToProto(f domain.Frame) *agentv1.Frame {
-	return &agentv1.Frame{Function: f.Function, File: f.File, Line: int64(f.Line)}
+func frameToProto(f domain.Frame) *commonv1.Frame {
+	return &commonv1.Frame{Function: f.Function, File: f.File, Line: int64(f.Line)}
 }
 
-func frameFromProto(f *agentv1.Frame) domain.Frame {
+func frameFromProto(f *commonv1.Frame) domain.Frame {
 	return domain.Frame{Function: f.GetFunction(), File: f.GetFile(), Line: int(f.GetLine())}
 }
 
