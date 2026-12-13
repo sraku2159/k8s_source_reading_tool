@@ -193,7 +193,9 @@ type Process struct {
 	// 見た PID ではない（docs/decisions/0006-runtime-topology.md）。追跡の取り付けは箱のエージェントが行う。
 	PID int
 	// BinaryPath は、起動したバイナリの、箱の中の絶対パス。ビルドの計画の Binary ではなく、ビルドが成功したときに
-	// port.BuildRunner の実装が起動用に複製したもの（中身は計画の Binary と同じ）。
+	// port.BuildRunner の実装が起動用に複製したもの（中身は計画の Binary と同じ）。実装は、このファイルの中身を
+	// 書き換えない（新しいビルドは別のパスに置く）。追跡やスナップショットは、このファイルを起動したときの
+	// バイナリとして読み、ハードリンクで残す。
 	BinaryPath string
 }
 

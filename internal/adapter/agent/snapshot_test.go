@@ -196,6 +196,14 @@ func testSnapshotInTheBox(t *testing.T, tr transport) {
 	if b, err := os.ReadFile(filepath.Join(snapDir, string(f.p.Component)+".bin")); err != nil || string(b) != "binary" {
 		t.Errorf("binary copy = %q, %v", b, err)
 	}
+	// 同じファイルシステムなら、バイナリは複製せずハードリンクで残す（#231）。
+	kept, err := os.Stat(filepath.Join(snapDir, string(f.p.Component)+".bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if started, err := os.Stat(f.p.BinaryPath); err != nil || !os.SameFile(kept, started) {
+		t.Errorf("the kept binary is not a hard link to the started binary %s (%v)", f.p.BinaryPath, err)
+	}
 
 	vid, err := f.api.OpenSnapshot(ctx, "snap1", f.p.Component)
 	if err != nil {
