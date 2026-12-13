@@ -1,0 +1,34 @@
+{
+ "events": {
+  "kcm-consistency-wrote-at": 176,
+  "kcm-create-pods": 57,
+  "kcm-deployment-add-event": 19,
+  "kcm-deployment-rs-add-event": 19,
+  "kcm-deployment-sync": 248,
+  "kcm-deployment-sync-got": 231,
+  "kcm-deployment-update-event": 133,
+  "kcm-replicaset-add-event": 19,
+  "kcm-replicaset-created": 19,
+  "kcm-replicaset-pod-add-event": 114,
+  "kcm-replicaset-sync": 141,
+  "kcm-replicaset-sync-got": 119,
+  "kcm-workqueue-add": 579,
+  "kcm-workqueue-insert": 390,
+  "kcm-workqueue-merged": 189,
+  "kcm-workqueue-push": 207,
+  "kcm-workqueue-requeue": 183,
+  "kcm-workqueue-touch": 1
+ },
+ "empty_or_missing_values": {},
+ "lost": 0,
+ "checks": {
+  "deployments_created": 19,
+  "deployment_names_match_sent": true,
+  "replicaset_owner_is_a_deployment": 19,
+  "replicasets": 19,
+  "pod_owner_is_a_replicaset": 114,
+  "pod_add_events": 114,
+  "create_pods": 57,
+  "create_pods_expected": 57
+ }
+}

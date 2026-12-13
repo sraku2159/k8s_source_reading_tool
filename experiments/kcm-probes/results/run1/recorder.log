@@ -1,0 +1,40 @@
+=== RUN   TestRecordBuiltinProbes
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-workqueue-add
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-deployment-sync
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-replicaset-sync
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-create-pods
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-consistency-wrote-at
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-deployment-add-event
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-deployment-update-event
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-deployment-rs-add-event
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-workqueue-merged
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-workqueue-touch
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-workqueue-insert
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-workqueue-push
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-workqueue-requeue
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-deployment-sync-got
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-replicaset-created
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-replicaset-add-event
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-replicaset-pod-add-event
+    record_experiment_linux_test.go:96: kube-controller-manager: placed kcm-replicaset-sync-got
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-deployment-add-event: 19 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-workqueue-add: 579 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-deployment-sync: 248 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-consistency-wrote-at: 176 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-workqueue-push: 207 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-create-pods: 57 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-replicaset-add-event: 19 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-replicaset-sync-got: 119 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-deployment-rs-add-event: 19 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-deployment-update-event: 133 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-workqueue-merged: 189 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-workqueue-touch: 1 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-workqueue-insert: 390 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-deployment-sync-got: 231 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-replicaset-sync: 141 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-replicaset-created: 19 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-replicaset-pod-add-event: 114 events
+    record_experiment_linux_test.go:126: kube-controller-manager/kcm-workqueue-requeue: 183 events
+--- PASS: TestRecordBuiltinProbes (95.23s)
+PASS
+ok  	github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf	95.258s
