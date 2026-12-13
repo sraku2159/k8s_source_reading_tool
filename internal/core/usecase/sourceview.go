@@ -128,6 +128,22 @@ func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, e
 	}, nil
 }
 
+// ListDir は、component の参照先のコミットのディレクトリ dir（リポジトリからの相対パス。空ならリポジトリの直下）の
+// 中身を、名前の順に返す（要件の「コンポーネントのソースコードを一覧から開く」）。返した項目のファイルは、
+// dir と名前をつないだパスを SourceRequest.File にして Open で開ける。まだビルドしていないコンポーネントと、
+// 存在しないディレクトリには domain.ErrNotFound を返す。
+func (v *SourceView) ListDir(ctx context.Context, component domain.ComponentName, dir string) ([]domain.DirEntry, error) {
+	build, err := v.build(component)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := v.browser.ListDir(ctx, build.Resolved, dir)
+	if err != nil {
+		return nil, fmt.Errorf("source view: %s: %w", component, err)
+	}
+	return entries, nil
+}
+
 // Definition は、component の参照先で pos（SourcePage.Path と行と列）の識別子の定義の位置を返す。
 // リポジトリの外の定義は含めない。
 func (v *SourceView) Definition(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]SourceLink, error) {
@@ -181,7 +197,11 @@ func RepoRelativePath(buildDir, file string) (string, error) {
 
 // build は component の最後に成功したビルドのソースを返す。
 func (v *SourceView) build(component domain.ComponentName) (domain.BuildSource, error) {
-	return lastBuild(v.sources, component)
+	b, err := lastBuild(v.sources, component)
+	if err != nil {
+		return domain.BuildSource{}, fmt.Errorf("source view: %w", err)
+	}
+	return b, nil
 }
 
 // lastBuild は、sources の中の component の最後に成功したビルドのソースを返す。

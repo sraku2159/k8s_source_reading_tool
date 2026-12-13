@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -136,7 +138,7 @@ type SourceBrowserFixture struct {
 	Content []byte
 	// Line は File の中の、変更の履歴がある行。
 	Line int
-	// MissingFile は Source に存在しないファイル。
+	// MissingFile は Source に存在しないファイル（ディレクトリとしても存在しないもの）。
 	MissingFile string
 }
 
@@ -155,6 +157,42 @@ func RunSourceBrowser(t *testing.T, newFixture func(t *testing.T) SourceBrowserF
 		for _, p := range invalidPaths {
 			_, err = f.Browser.ReadFile(ctx, f.Source, p)
 			expectErrorIs(t, err, domain.ErrInvalidPath, "ReadFile("+strconv.Quote(p)+")")
+		}
+	})
+
+	t.Run("ListDir", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		parent, base := path.Split(f.File)
+		parent = strings.TrimSuffix(parent, "/")
+		entries, err := f.Browser.ListDir(ctx, f.Source, parent)
+		must(t, err, "ListDir of the file's directory")
+		if !slices.Contains(entries, domain.DirEntry{Name: base}) {
+			t.Errorf("ListDir(%q) = %+v, want it to contain the file %q", parent, entries, base)
+		}
+		if !slices.IsSortedFunc(entries, func(a, b domain.DirEntry) int { return strings.Compare(a.Name, b.Name) }) {
+			t.Errorf("ListDir(%q) = %+v, want entries in name order", parent, entries)
+		}
+		if parent != "" {
+			top, _, _ := strings.Cut(parent, "/")
+			for _, root := range []string{"", "."} {
+				entries, err := f.Browser.ListDir(ctx, f.Source, root)
+				must(t, err, "ListDir of the repository root")
+				if !slices.Contains(entries, domain.DirEntry{Name: top, Dir: true}) {
+					t.Errorf("ListDir(%q) = %+v, want it to contain the directory %q", root, entries, top)
+				}
+			}
+		}
+		_, err = f.Browser.ListDir(ctx, f.Source, f.MissingFile)
+		expectErrorIs(t, err, domain.ErrNotFound, "ListDir of a missing directory")
+		_, err = f.Browser.ListDir(ctx, f.Source, f.File)
+		expectErrorIs(t, err, domain.ErrNotFound, "ListDir of a file")
+		for _, p := range invalidPaths {
+			if p == "" {
+				continue // 空はリポジトリの直下を表す
+			}
+			_, err = f.Browser.ListDir(ctx, f.Source, p)
+			expectErrorIs(t, err, domain.ErrInvalidPath, "ListDir("+strconv.Quote(p)+")")
 		}
 	})
 

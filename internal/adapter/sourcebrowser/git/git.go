@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -60,6 +61,61 @@ func (b Browser) ReadFile(ctx context.Context, src domain.ResolvedSource, path s
 		return nil, err
 	}
 	return out, nil
+}
+
+// ListDir は port.SourceBrowser を満たす。git ls-tree で Commit のディレクトリの中身を読む。作業ツリーの参照先も、
+// 書き換え中の中身ではなく Commit の中身を返す。シンボリックリンクはファイルとして返し、サブモジュールは含めない。
+func (b Browser) ListDir(ctx context.Context, src domain.ResolvedSource, dir string) ([]domain.DirEntry, error) {
+	d, err := domain.CleanRepoDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.check(src); err != nil {
+		return nil, err
+	}
+	repo, object := gitrepo.RepoDir(b.cacheDir, src), src.Commit+":"+d
+	notFound := fmt.Errorf("git source browser: directory %q at %s: %w", d, src.Commit, domain.ErrNotFound)
+	// ls-tree はファイルを指す名前を断るが、サブモジュール（コミットを指す名前）はそのコミットの中身を出してしまうので、
+	// 先に種類を確かめる。
+	kind, err := gitrepo.Git(ctx, repo, "cat-file", "-t", object)
+	if err != nil {
+		if gitrepo.IsGitError(err) {
+			return nil, notFound
+		}
+		return nil, err
+	}
+	if strings.TrimSpace(string(kind)) != "tree" {
+		return nil, notFound
+	}
+	out, err := gitrepo.Git(ctx, repo, "ls-tree", "-z", object)
+	if err != nil {
+		return nil, err
+	}
+	return parseTree(out)
+}
+
+// parseTree は git ls-tree -z の出力（<mode> SP <type> SP <object> TAB <name> NUL の並び）を、名前の順の項目にする。
+// git ls-tree は名前の順に出すが、ここでも並べ直して順序を保証する。
+func parseTree(out []byte) ([]domain.DirEntry, error) {
+	entries := []domain.DirEntry{}
+	for _, rec := range strings.Split(string(out), "\x00") {
+		if rec == "" {
+			continue
+		}
+		meta, name, ok := strings.Cut(rec, "\t")
+		fields := strings.Fields(meta)
+		if !ok || len(fields) != 3 || name == "" {
+			return nil, fmt.Errorf("git source browser: unexpected ls-tree record %q", rec)
+		}
+		switch fields[1] {
+		case "tree":
+			entries = append(entries, domain.DirEntry{Name: name, Dir: true})
+		case "blob":
+			entries = append(entries, domain.DirEntry{Name: name})
+		}
+	}
+	slices.SortFunc(entries, func(a, b domain.DirEntry) int { return strings.Compare(a.Name, b.Name) })
+	return entries, nil
 }
 
 // Permalink は port.SourceBrowser を満たす。GitHub 形式（<リポジトリの URL>/blob/<コミット>/<パス>#L<行>）の URL を返す。

@@ -22,11 +22,15 @@ type SourceFetcher interface {
 }
 
 // SourceBrowser は、参照先のソースコードの閲覧（拡張点: 参照先のリポジトリの切り替え）。SourceFetcher.Resolve で
-// 解決した参照先のファイルの中身、permalink、行の変更の履歴を返す。
+// 解決した参照先のファイルの中身、ディレクトリの中身、permalink、行の変更の履歴を返す。
 // パスはリポジトリからの相対パスで受け取り、domain.CleanRepoPath を通らないパスには domain.ErrInvalidPath を返す。
 type SourceBrowser interface {
 	// ReadFile は、解決した参照先のファイルの中身を返す。存在しないファイルには domain.ErrNotFound を返す。
 	ReadFile(ctx context.Context, src domain.ResolvedSource, path string) ([]byte, error)
+	// ListDir は、解決した参照先のコミットのディレクトリ dir の中身（ファイルとディレクトリ）を、名前の順に返す。
+	// dir はリポジトリからの相対パスで、空か "." ならリポジトリの直下（domain.CleanRepoDir）。サブモジュールは含めない。
+	// 存在しないディレクトリと、ファイルを指す dir には domain.ErrNotFound を返す。
+	ListDir(ctx context.Context, src domain.ResolvedSource, dir string) ([]domain.DirEntry, error)
 	// Permalink は、参照先のコミットと行番号を含むリモートのリポジトリの URL を返す。
 	Permalink(src domain.ResolvedSource, path string, line int) (string, error)
 	// LineHistory は、その行を変更したコミットを新しいものから順に返す。

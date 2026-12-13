@@ -195,6 +195,24 @@ func CleanRepoPath(p string) (string, error) {
 	return c, nil
 }
 
+// CleanRepoDir は、リポジトリの中のディレクトリを指す相対パスを正規化する。空のパスと、正規化すると "." になるパス
+// （"./"、"a/.." など）はリポジトリの直下を表し、空を返す。それ以外は CleanRepoPath と同じく、絶対パスと
+// リポジトリの外を指すパスに ErrInvalidPath を返す。
+func CleanRepoDir(p string) (string, error) {
+	if p == "" || (path.Clean(p) == "." && !strings.ContainsAny(p, "\\\x00")) {
+		return "", nil
+	}
+	return CleanRepoPath(p)
+}
+
+// DirEntry は、参照先のディレクトリの中の1つの項目（ファイルかディレクトリ）。
+type DirEntry struct {
+	// Name は、ディレクトリの中での名前（/ を含まない）。
+	Name string
+	// Dir は、項目がディレクトリであること。
+	Dir bool
+}
+
 // Position はソースコードの中の位置。行と列は1から数える。
 type Position struct {
 	// File はリポジトリからの相対パス。
