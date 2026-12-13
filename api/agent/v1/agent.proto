@@ -165,6 +165,15 @@ message StateChange {
   BuildStatus build = 3;
   google.protobuf.Timestamp time = 4;
   string reason = 5;
+  // exit は、プロセスが Stop を経ずに自分で終わったときの終わり方（domain.StateChange.Exit）。state が
+  // COMPONENT_STATE_FAILED の変化にだけ載せ、ほかの変化では送らない。
+  ProcessExit exit = 6;
+}
+
+// ProcessExit は、プロセスが終わったときの終わり方（domain.ProcessExit）。
+message ProcessExit {
+  // code は終了コード。シグナルで終わったときは -1。
+  int32 code = 1;
 }
 
 // LogKind は、ログの種類（domain.LogKind）。

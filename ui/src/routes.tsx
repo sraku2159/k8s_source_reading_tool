@@ -1,4 +1,5 @@
 import { Layout } from "./Layout";
+import { BreakpointPage } from "./pages/BreakpointPage";
 import { ComponentPage } from "./pages/ComponentPage";
 import { ComponentSettingsPage } from "./pages/ComponentSettingsPage";
 import { OverviewPage } from "./pages/OverviewPage";
@@ -6,6 +7,7 @@ import { Section } from "./pages/Section";
 import { FeatureGatesPage } from "./pages/component/FeatureGatesPage";
 import { LogsPage } from "./pages/component/LogsPage";
 import { SourcePage } from "./pages/component/SourcePage";
+import { SnapshotDumpPage } from "./pages/SnapshotDumpPage";
 import { SnapshotListPage } from "./pages/SnapshotListPage";
 import { StepPage } from "./pages/StepPage";
 import { SubmitPage } from "./pages/submit/SubmitPage";
@@ -50,7 +52,22 @@ export const routes: PageRoute[] = [
         ],
       },
       { id: "submit", path: "submit", Component: SubmitPage, crumb: () => "データの送信" },
-      { id: "snapshots", path: "snapshots", Component: SnapshotListPage, crumb: () => "スナップショット" },
+      { id: "breakpoints", path: "breakpoints", Component: BreakpointPage, crumb: () => "ブレークポイント" },
+      {
+        id: "snapshots",
+        path: "snapshots",
+        Component: Section,
+        crumb: () => "スナップショット",
+        children: [
+          { id: "snapshot-list", index: true, Component: SnapshotListPage, crumb: () => "一覧" },
+          {
+            id: "snapshot-dump",
+            path: ":snapshotId/:component",
+            Component: SnapshotDumpPage,
+            crumb: (p) => `${p.snapshotId ?? ""} の ${p.component ?? ""}`,
+          },
+        ],
+      },
       {
         id: "traces",
         path: "traces",

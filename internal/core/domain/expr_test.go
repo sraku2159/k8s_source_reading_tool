@@ -1,114 +1,68 @@
 package domain_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 組み込みの観測箇所が使う書き方（docs/decisions/0008-probe-expressions.md の「組み込みの式の棚卸し」）は
-// どれも文法に収まる。
-func TestValidateExtraction(t *testing.T) {
-	valid := []string{
-		"item",
-		"pod.ObjectMeta.UID",
-		"podInfo.PodInfo.Pod.ObjectMeta.ResourceVersion",
-		"status.code",
-		"pod.ObjectMeta.OwnerReferences[0].UID",
-		"runtime.curg.parentGoid",
-		"string(e.Kv.Key)",
-		"string(r.Compare[0].Key)",
-		"string(evs[i].Kv.Key)",
-		"evs[i].Kv.ModRevision",
-		"tw.beginRev+1",
-		"tw.beginRev - 1 + n",
-		"resp.(*etcdserverpb.TxnResponse).Header.Revision",
-		"resp.(T).X",
-		"len(r.Compare)",
-		"a[b.c[0]].d",
-		"42",
-		`"literal"`,
-	}
-	for _, expr := range valid {
-		if err := domain.ValidateExtraction(expr); err != nil {
-			t.Errorf("ValidateExtraction(%q) = %v, want nil", expr, err)
-		}
-	}
-	invalid := []string{
-		"",
-		"x == 1",
-		"x && y",
-		"f(x)",
-		"x.String()",
-		"len(x, y)",
-		"len(f(x))",
-		"string(x + 1)",
-		`m["k"]`,
-		"s[1:2]",
-		"&x",
-		"*p",
-		"-x",
-		"!x",
-		"x * 2",
-		"x / 2",
-		"x % 2",
-		"x << 1",
-		"x | y",
-		"(x + 1)",
-		"x + (y)",
-		"x[1.5]",
-		"1.5",
-		"'c'",
-		"[]int{1}",
-		"func() {}",
-		"x.([]int)",
-		"x.(a.b.C)",
-		"nil.x",
-		"len.x",
-		"_",
-		"x +",
-		"x; y",
-	}
-	for _, expr := range invalid {
-		err := domain.ValidateExtraction(expr)
-		if !errors.Is(err, domain.ErrInvalidArgument) {
-			t.Errorf("ValidateExtraction(%q) = %v, want ErrInvalidArgument", expr, err)
-		}
-	}
+// exprCasesFile は、観測の式の文法（api/expr/v1/grammar.ebnf）の、言語によらない検査のデータ。
+const exprCasesFile = "../../../api/expr/v1/cases.json"
+
+type exprCase struct {
+	Rule  string `json:"rule"`
+	Input string `json:"input"`
+	Valid bool   `json:"valid"`
+	Note  string `json:"note"`
 }
 
-func TestValidateCondition(t *testing.T) {
-	valid := []string{
-		"",
-		"len(r.Compare) > 0",
-		"err == nil",
-		"resp.Succeeded",
-		"x != 1 && (y < 2 || z >= 3)",
-		`name == "web-1"`,
-		"a.b <= c.d - 1",
-		"ok == true",
+func readExprCases(t *testing.T) []exprCase {
+	t.Helper()
+	b, err := os.ReadFile(exprCasesFile)
+	if err != nil {
+		t.Fatalf("read %s: %v", exprCasesFile, err)
 	}
-	for _, expr := range valid {
-		if err := domain.ValidateCondition(expr); err != nil {
-			t.Errorf("ValidateCondition(%q) = %v, want nil", expr, err)
-		}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	var f struct {
+		Cases []exprCase `json:"cases"`
 	}
-	invalid := []string{
-		"f(x) == 1",
-		"x == y == z",
-		"!ok",
-		"x = 1",
-		"(x == 1",
-		"x * 2 > 1",
-		"m[\"k\"] != nil",
+	if err := dec.Decode(&f); err != nil {
+		t.Fatalf("decode %s: %v", exprCasesFile, err)
 	}
-	for _, expr := range invalid {
-		err := domain.ValidateCondition(expr)
-		if !errors.Is(err, domain.ErrInvalidArgument) {
-			t.Errorf("ValidateCondition(%q) = %v, want ErrInvalidArgument", expr, err)
-		}
+	if len(f.Cases) == 0 {
+		t.Fatalf("%s has no cases", exprCasesFile)
+	}
+	return f.Cases
+}
+
+// Go の検査は、言語によらない検査のデータのとおりに式を受け付け、断る。断るときは ErrInvalidArgument を包む。
+// 組み込みの観測箇所が使う書き方（docs/decisions/0008-probe-expressions.md の「組み込みの式の棚卸し」）も、
+// このデータに入れてある。
+func TestExprCases(t *testing.T) {
+	validate := map[string]func(string) error{
+		"condition":  domain.ValidateCondition,
+		"extraction": domain.ValidateExtraction,
+	}
+	for i, c := range readExprCases(t) {
+		t.Run(fmt.Sprintf("%d_%s", i, c.Rule), func(t *testing.T) {
+			f, ok := validate[c.Rule]
+			if !ok {
+				t.Fatalf("case %d: unknown rule %q", i, c.Rule)
+			}
+			err := f(c.Input)
+			switch {
+			case c.Valid && err != nil:
+				t.Errorf("%s(%q) = %v, want nil (%s)", c.Rule, c.Input, err, c.Note)
+			case !c.Valid && !errors.Is(err, domain.ErrInvalidArgument):
+				t.Errorf("%s(%q) = %v, want ErrInvalidArgument (%s)", c.Rule, c.Input, err, c.Note)
+			}
+		})
 	}
 }
 

@@ -38,6 +38,8 @@ const (
 	TraceServiceName = "kaidoku.ui.v1.TraceService"
 	// SnapshotServiceName is the fully-qualified name of the SnapshotService service.
 	SnapshotServiceName = "kaidoku.ui.v1.SnapshotService"
+	// BreakpointServiceName is the fully-qualified name of the BreakpointService service.
+	BreakpointServiceName = "kaidoku.ui.v1.BreakpointService"
 	// EventServiceName is the fully-qualified name of the EventService service.
 	EventServiceName = "kaidoku.ui.v1.EventService"
 )
@@ -109,6 +111,33 @@ const (
 	// SnapshotServiceDeleteSnapshotProcedure is the fully-qualified name of the SnapshotService's
 	// DeleteSnapshot RPC.
 	SnapshotServiceDeleteSnapshotProcedure = "/kaidoku.ui.v1.SnapshotService/DeleteSnapshot"
+	// SnapshotServiceListSnapshotGoroutinesProcedure is the fully-qualified name of the
+	// SnapshotService's ListSnapshotGoroutines RPC.
+	SnapshotServiceListSnapshotGoroutinesProcedure = "/kaidoku.ui.v1.SnapshotService/ListSnapshotGoroutines"
+	// SnapshotServiceGetSnapshotStackProcedure is the fully-qualified name of the SnapshotService's
+	// GetSnapshotStack RPC.
+	SnapshotServiceGetSnapshotStackProcedure = "/kaidoku.ui.v1.SnapshotService/GetSnapshotStack"
+	// SnapshotServiceLoadSnapshotValueProcedure is the fully-qualified name of the SnapshotService's
+	// LoadSnapshotValue RPC.
+	SnapshotServiceLoadSnapshotValueProcedure = "/kaidoku.ui.v1.SnapshotService/LoadSnapshotValue"
+	// BreakpointServiceSetBreakpointProcedure is the fully-qualified name of the BreakpointService's
+	// SetBreakpoint RPC.
+	BreakpointServiceSetBreakpointProcedure = "/kaidoku.ui.v1.BreakpointService/SetBreakpoint"
+	// BreakpointServiceClearBreakpointProcedure is the fully-qualified name of the BreakpointService's
+	// ClearBreakpoint RPC.
+	BreakpointServiceClearBreakpointProcedure = "/kaidoku.ui.v1.BreakpointService/ClearBreakpoint"
+	// BreakpointServiceListBreakpointsProcedure is the fully-qualified name of the BreakpointService's
+	// ListBreakpoints RPC.
+	BreakpointServiceListBreakpointsProcedure = "/kaidoku.ui.v1.BreakpointService/ListBreakpoints"
+	// BreakpointServiceGetBreakpointStackProcedure is the fully-qualified name of the
+	// BreakpointService's GetBreakpointStack RPC.
+	BreakpointServiceGetBreakpointStackProcedure = "/kaidoku.ui.v1.BreakpointService/GetBreakpointStack"
+	// BreakpointServiceLoadBreakpointValueProcedure is the fully-qualified name of the
+	// BreakpointService's LoadBreakpointValue RPC.
+	BreakpointServiceLoadBreakpointValueProcedure = "/kaidoku.ui.v1.BreakpointService/LoadBreakpointValue"
+	// BreakpointServiceContinueBreakpointProcedure is the fully-qualified name of the
+	// BreakpointService's ContinueBreakpoint RPC.
+	BreakpointServiceContinueBreakpointProcedure = "/kaidoku.ui.v1.BreakpointService/ContinueBreakpoint"
 	// EventServiceWatchEventsProcedure is the fully-qualified name of the EventService's WatchEvents
 	// RPC.
 	EventServiceWatchEventsProcedure = "/kaidoku.ui.v1.EventService/WatchEvents"
@@ -794,6 +823,19 @@ type SnapshotServiceClient interface {
 	ListSnapshots(context.Context, *connect.Request[v1.ListSnapshotsRequest]) (*connect.Response[v1.ListSnapshotsResponse], error)
 	// DeleteSnapshot は、ダンプを消して目録から除く。id が空なら invalid_argument、知らない ID は not_found を返す。
 	DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error)
+	// ListSnapshotGoroutines は、スナップショット snapshot_id の component のダンプを開き、ダンプを取った瞬間の goroutine の
+	// 一覧を ID の小さいものから順に返す。開いたダンプはしばらく開いたままにし、続く GetSnapshotStack と
+	// LoadSnapshotValue で使う。snapshot_id か component が空なら invalid_argument、知らないスナップショットや、
+	// そのスナップショットにないコンポーネントは not_found、スナップショットの操作を組み立てていなければ
+	// failed_precondition を返す。
+	ListSnapshotGoroutines(context.Context, *connect.Request[v1.ListSnapshotGoroutinesRequest]) (*connect.Response[v1.ListSnapshotGoroutinesResponse], error)
+	// GetSnapshotStack は、ダンプの中の goroutine のスタックと、各フレームの引数とローカル変数を返す。frames と values は
+	// 同じ順（先頭がいまいる関数、後ろほど呼び出し元）。goroutine が 0 なら invalid_argument、知らない goroutine は
+	// not_found を返す。ほかの誤りは ListSnapshotGoroutines と同じ。
+	GetSnapshotStack(context.Context, *connect.Request[v1.GetSnapshotStackRequest]) (*connect.Response[v1.GetSnapshotStackResponse], error)
+	// LoadSnapshotValue は、まだ開いていない値（common.v1.Value の ref）の中身を開く。ref が空なら invalid_argument、
+	// 知らない ref は not_found を返す。ほかの誤りは ListSnapshotGoroutines と同じ。
+	LoadSnapshotValue(context.Context, *connect.Request[v1.LoadSnapshotValueRequest]) (*connect.Response[v1.LoadSnapshotValueResponse], error)
 }
 
 // NewSnapshotServiceClient constructs a client for the kaidoku.ui.v1.SnapshotService service. By
@@ -825,14 +867,35 @@ func NewSnapshotServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(snapshotServiceMethods.ByName("DeleteSnapshot")),
 			connect.WithClientOptions(opts...),
 		),
+		listSnapshotGoroutines: connect.NewClient[v1.ListSnapshotGoroutinesRequest, v1.ListSnapshotGoroutinesResponse](
+			httpClient,
+			baseURL+SnapshotServiceListSnapshotGoroutinesProcedure,
+			connect.WithSchema(snapshotServiceMethods.ByName("ListSnapshotGoroutines")),
+			connect.WithClientOptions(opts...),
+		),
+		getSnapshotStack: connect.NewClient[v1.GetSnapshotStackRequest, v1.GetSnapshotStackResponse](
+			httpClient,
+			baseURL+SnapshotServiceGetSnapshotStackProcedure,
+			connect.WithSchema(snapshotServiceMethods.ByName("GetSnapshotStack")),
+			connect.WithClientOptions(opts...),
+		),
+		loadSnapshotValue: connect.NewClient[v1.LoadSnapshotValueRequest, v1.LoadSnapshotValueResponse](
+			httpClient,
+			baseURL+SnapshotServiceLoadSnapshotValueProcedure,
+			connect.WithSchema(snapshotServiceMethods.ByName("LoadSnapshotValue")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // snapshotServiceClient implements SnapshotServiceClient.
 type snapshotServiceClient struct {
-	takeSnapshot   *connect.Client[v1.TakeSnapshotRequest, v1.TakeSnapshotResponse]
-	listSnapshots  *connect.Client[v1.ListSnapshotsRequest, v1.ListSnapshotsResponse]
-	deleteSnapshot *connect.Client[v1.DeleteSnapshotRequest, v1.DeleteSnapshotResponse]
+	takeSnapshot           *connect.Client[v1.TakeSnapshotRequest, v1.TakeSnapshotResponse]
+	listSnapshots          *connect.Client[v1.ListSnapshotsRequest, v1.ListSnapshotsResponse]
+	deleteSnapshot         *connect.Client[v1.DeleteSnapshotRequest, v1.DeleteSnapshotResponse]
+	listSnapshotGoroutines *connect.Client[v1.ListSnapshotGoroutinesRequest, v1.ListSnapshotGoroutinesResponse]
+	getSnapshotStack       *connect.Client[v1.GetSnapshotStackRequest, v1.GetSnapshotStackResponse]
+	loadSnapshotValue      *connect.Client[v1.LoadSnapshotValueRequest, v1.LoadSnapshotValueResponse]
 }
 
 // TakeSnapshot calls kaidoku.ui.v1.SnapshotService.TakeSnapshot.
@@ -850,6 +913,21 @@ func (c *snapshotServiceClient) DeleteSnapshot(ctx context.Context, req *connect
 	return c.deleteSnapshot.CallUnary(ctx, req)
 }
 
+// ListSnapshotGoroutines calls kaidoku.ui.v1.SnapshotService.ListSnapshotGoroutines.
+func (c *snapshotServiceClient) ListSnapshotGoroutines(ctx context.Context, req *connect.Request[v1.ListSnapshotGoroutinesRequest]) (*connect.Response[v1.ListSnapshotGoroutinesResponse], error) {
+	return c.listSnapshotGoroutines.CallUnary(ctx, req)
+}
+
+// GetSnapshotStack calls kaidoku.ui.v1.SnapshotService.GetSnapshotStack.
+func (c *snapshotServiceClient) GetSnapshotStack(ctx context.Context, req *connect.Request[v1.GetSnapshotStackRequest]) (*connect.Response[v1.GetSnapshotStackResponse], error) {
+	return c.getSnapshotStack.CallUnary(ctx, req)
+}
+
+// LoadSnapshotValue calls kaidoku.ui.v1.SnapshotService.LoadSnapshotValue.
+func (c *snapshotServiceClient) LoadSnapshotValue(ctx context.Context, req *connect.Request[v1.LoadSnapshotValueRequest]) (*connect.Response[v1.LoadSnapshotValueResponse], error) {
+	return c.loadSnapshotValue.CallUnary(ctx, req)
+}
+
 // SnapshotServiceHandler is an implementation of the kaidoku.ui.v1.SnapshotService service.
 type SnapshotServiceHandler interface {
 	// TakeSnapshot は、動いているすべてのコンポーネントを止めてダンプを取り、動かす。記録の途中なら、そのトレースに
@@ -860,6 +938,19 @@ type SnapshotServiceHandler interface {
 	ListSnapshots(context.Context, *connect.Request[v1.ListSnapshotsRequest]) (*connect.Response[v1.ListSnapshotsResponse], error)
 	// DeleteSnapshot は、ダンプを消して目録から除く。id が空なら invalid_argument、知らない ID は not_found を返す。
 	DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error)
+	// ListSnapshotGoroutines は、スナップショット snapshot_id の component のダンプを開き、ダンプを取った瞬間の goroutine の
+	// 一覧を ID の小さいものから順に返す。開いたダンプはしばらく開いたままにし、続く GetSnapshotStack と
+	// LoadSnapshotValue で使う。snapshot_id か component が空なら invalid_argument、知らないスナップショットや、
+	// そのスナップショットにないコンポーネントは not_found、スナップショットの操作を組み立てていなければ
+	// failed_precondition を返す。
+	ListSnapshotGoroutines(context.Context, *connect.Request[v1.ListSnapshotGoroutinesRequest]) (*connect.Response[v1.ListSnapshotGoroutinesResponse], error)
+	// GetSnapshotStack は、ダンプの中の goroutine のスタックと、各フレームの引数とローカル変数を返す。frames と values は
+	// 同じ順（先頭がいまいる関数、後ろほど呼び出し元）。goroutine が 0 なら invalid_argument、知らない goroutine は
+	// not_found を返す。ほかの誤りは ListSnapshotGoroutines と同じ。
+	GetSnapshotStack(context.Context, *connect.Request[v1.GetSnapshotStackRequest]) (*connect.Response[v1.GetSnapshotStackResponse], error)
+	// LoadSnapshotValue は、まだ開いていない値（common.v1.Value の ref）の中身を開く。ref が空なら invalid_argument、
+	// 知らない ref は not_found を返す。ほかの誤りは ListSnapshotGoroutines と同じ。
+	LoadSnapshotValue(context.Context, *connect.Request[v1.LoadSnapshotValueRequest]) (*connect.Response[v1.LoadSnapshotValueResponse], error)
 }
 
 // NewSnapshotServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -887,6 +978,24 @@ func NewSnapshotServiceHandler(svc SnapshotServiceHandler, opts ...connect.Handl
 		connect.WithSchema(snapshotServiceMethods.ByName("DeleteSnapshot")),
 		connect.WithHandlerOptions(opts...),
 	)
+	snapshotServiceListSnapshotGoroutinesHandler := connect.NewUnaryHandler(
+		SnapshotServiceListSnapshotGoroutinesProcedure,
+		svc.ListSnapshotGoroutines,
+		connect.WithSchema(snapshotServiceMethods.ByName("ListSnapshotGoroutines")),
+		connect.WithHandlerOptions(opts...),
+	)
+	snapshotServiceGetSnapshotStackHandler := connect.NewUnaryHandler(
+		SnapshotServiceGetSnapshotStackProcedure,
+		svc.GetSnapshotStack,
+		connect.WithSchema(snapshotServiceMethods.ByName("GetSnapshotStack")),
+		connect.WithHandlerOptions(opts...),
+	)
+	snapshotServiceLoadSnapshotValueHandler := connect.NewUnaryHandler(
+		SnapshotServiceLoadSnapshotValueProcedure,
+		svc.LoadSnapshotValue,
+		connect.WithSchema(snapshotServiceMethods.ByName("LoadSnapshotValue")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/kaidoku.ui.v1.SnapshotService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SnapshotServiceTakeSnapshotProcedure:
@@ -895,6 +1004,12 @@ func NewSnapshotServiceHandler(svc SnapshotServiceHandler, opts ...connect.Handl
 			snapshotServiceListSnapshotsHandler.ServeHTTP(w, r)
 		case SnapshotServiceDeleteSnapshotProcedure:
 			snapshotServiceDeleteSnapshotHandler.ServeHTTP(w, r)
+		case SnapshotServiceListSnapshotGoroutinesProcedure:
+			snapshotServiceListSnapshotGoroutinesHandler.ServeHTTP(w, r)
+		case SnapshotServiceGetSnapshotStackProcedure:
+			snapshotServiceGetSnapshotStackHandler.ServeHTTP(w, r)
+		case SnapshotServiceLoadSnapshotValueProcedure:
+			snapshotServiceLoadSnapshotValueHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -914,6 +1029,242 @@ func (UnimplementedSnapshotServiceHandler) ListSnapshots(context.Context, *conne
 
 func (UnimplementedSnapshotServiceHandler) DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SnapshotService.DeleteSnapshot is not implemented"))
+}
+
+func (UnimplementedSnapshotServiceHandler) ListSnapshotGoroutines(context.Context, *connect.Request[v1.ListSnapshotGoroutinesRequest]) (*connect.Response[v1.ListSnapshotGoroutinesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SnapshotService.ListSnapshotGoroutines is not implemented"))
+}
+
+func (UnimplementedSnapshotServiceHandler) GetSnapshotStack(context.Context, *connect.Request[v1.GetSnapshotStackRequest]) (*connect.Response[v1.GetSnapshotStackResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SnapshotService.GetSnapshotStack is not implemented"))
+}
+
+func (UnimplementedSnapshotServiceHandler) LoadSnapshotValue(context.Context, *connect.Request[v1.LoadSnapshotValueRequest]) (*connect.Response[v1.LoadSnapshotValueResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SnapshotService.LoadSnapshotValue is not implemented"))
+}
+
+// BreakpointServiceClient is a client for the kaidoku.ui.v1.BreakpointService service.
+type BreakpointServiceClient interface {
+	// SetBreakpoint は、component の location にブレークポイントを置く。location は関数の名前か、ファイルと行を
+	// 指定する（どちらもなければ invalid_argument）。component が動いていなければ failed_precondition を返す。
+	SetBreakpoint(context.Context, *connect.Request[v1.SetBreakpointRequest]) (*connect.Response[v1.SetBreakpointResponse], error)
+	// ClearBreakpoint はブレークポイントを外す。そのコンポーネントの最後のものなら、デバッガも外す（止まっていれば
+	// 動き出す）。知らない ID には not_found を返す。
+	ClearBreakpoint(context.Context, *connect.Request[v1.ClearBreakpointRequest]) (*connect.Response[v1.ClearBreakpointResponse], error)
+	// ListBreakpoints は、置いたブレークポイントを置いた順に、止まっているコンポーネントを名前の順に返す。
+	// ページを開き直したときに、イベントを待たずに表示を出すのに使う。
+	ListBreakpoints(context.Context, *connect.Request[v1.ListBreakpointsRequest]) (*connect.Response[v1.ListBreakpointsResponse], error)
+	// GetBreakpointStack は、止まっているコンポーネントの、止まった goroutine のスタックと、各フレームの引数と
+	// ローカル変数を返す。止まっていなければ failed_precondition を返す。
+	GetBreakpointStack(context.Context, *connect.Request[v1.GetBreakpointStackRequest]) (*connect.Response[v1.GetBreakpointStackResponse], error)
+	// LoadBreakpointValue は、止まっているコンポーネントの、まだ読んでいない値（Value.ref）の中身を返す。参照は、
+	// 同じ止まりのあいだに GetBreakpointStack か LoadBreakpointValue が返したもの。止まっていなければ
+	// failed_precondition、知らない参照には not_found を返す。
+	LoadBreakpointValue(context.Context, *connect.Request[v1.LoadBreakpointValueRequest]) (*connect.Response[v1.LoadBreakpointValueResponse], error)
+	// ContinueBreakpoint は、止まっているコンポーネントの続きを実行する。止まっていなければ failed_precondition を返す。
+	ContinueBreakpoint(context.Context, *connect.Request[v1.ContinueBreakpointRequest]) (*connect.Response[v1.ContinueBreakpointResponse], error)
+}
+
+// NewBreakpointServiceClient constructs a client for the kaidoku.ui.v1.BreakpointService service.
+// By default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped
+// responses, and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewBreakpointServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) BreakpointServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	breakpointServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("BreakpointService").Methods()
+	return &breakpointServiceClient{
+		setBreakpoint: connect.NewClient[v1.SetBreakpointRequest, v1.SetBreakpointResponse](
+			httpClient,
+			baseURL+BreakpointServiceSetBreakpointProcedure,
+			connect.WithSchema(breakpointServiceMethods.ByName("SetBreakpoint")),
+			connect.WithClientOptions(opts...),
+		),
+		clearBreakpoint: connect.NewClient[v1.ClearBreakpointRequest, v1.ClearBreakpointResponse](
+			httpClient,
+			baseURL+BreakpointServiceClearBreakpointProcedure,
+			connect.WithSchema(breakpointServiceMethods.ByName("ClearBreakpoint")),
+			connect.WithClientOptions(opts...),
+		),
+		listBreakpoints: connect.NewClient[v1.ListBreakpointsRequest, v1.ListBreakpointsResponse](
+			httpClient,
+			baseURL+BreakpointServiceListBreakpointsProcedure,
+			connect.WithSchema(breakpointServiceMethods.ByName("ListBreakpoints")),
+			connect.WithClientOptions(opts...),
+		),
+		getBreakpointStack: connect.NewClient[v1.GetBreakpointStackRequest, v1.GetBreakpointStackResponse](
+			httpClient,
+			baseURL+BreakpointServiceGetBreakpointStackProcedure,
+			connect.WithSchema(breakpointServiceMethods.ByName("GetBreakpointStack")),
+			connect.WithClientOptions(opts...),
+		),
+		loadBreakpointValue: connect.NewClient[v1.LoadBreakpointValueRequest, v1.LoadBreakpointValueResponse](
+			httpClient,
+			baseURL+BreakpointServiceLoadBreakpointValueProcedure,
+			connect.WithSchema(breakpointServiceMethods.ByName("LoadBreakpointValue")),
+			connect.WithClientOptions(opts...),
+		),
+		continueBreakpoint: connect.NewClient[v1.ContinueBreakpointRequest, v1.ContinueBreakpointResponse](
+			httpClient,
+			baseURL+BreakpointServiceContinueBreakpointProcedure,
+			connect.WithSchema(breakpointServiceMethods.ByName("ContinueBreakpoint")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// breakpointServiceClient implements BreakpointServiceClient.
+type breakpointServiceClient struct {
+	setBreakpoint       *connect.Client[v1.SetBreakpointRequest, v1.SetBreakpointResponse]
+	clearBreakpoint     *connect.Client[v1.ClearBreakpointRequest, v1.ClearBreakpointResponse]
+	listBreakpoints     *connect.Client[v1.ListBreakpointsRequest, v1.ListBreakpointsResponse]
+	getBreakpointStack  *connect.Client[v1.GetBreakpointStackRequest, v1.GetBreakpointStackResponse]
+	loadBreakpointValue *connect.Client[v1.LoadBreakpointValueRequest, v1.LoadBreakpointValueResponse]
+	continueBreakpoint  *connect.Client[v1.ContinueBreakpointRequest, v1.ContinueBreakpointResponse]
+}
+
+// SetBreakpoint calls kaidoku.ui.v1.BreakpointService.SetBreakpoint.
+func (c *breakpointServiceClient) SetBreakpoint(ctx context.Context, req *connect.Request[v1.SetBreakpointRequest]) (*connect.Response[v1.SetBreakpointResponse], error) {
+	return c.setBreakpoint.CallUnary(ctx, req)
+}
+
+// ClearBreakpoint calls kaidoku.ui.v1.BreakpointService.ClearBreakpoint.
+func (c *breakpointServiceClient) ClearBreakpoint(ctx context.Context, req *connect.Request[v1.ClearBreakpointRequest]) (*connect.Response[v1.ClearBreakpointResponse], error) {
+	return c.clearBreakpoint.CallUnary(ctx, req)
+}
+
+// ListBreakpoints calls kaidoku.ui.v1.BreakpointService.ListBreakpoints.
+func (c *breakpointServiceClient) ListBreakpoints(ctx context.Context, req *connect.Request[v1.ListBreakpointsRequest]) (*connect.Response[v1.ListBreakpointsResponse], error) {
+	return c.listBreakpoints.CallUnary(ctx, req)
+}
+
+// GetBreakpointStack calls kaidoku.ui.v1.BreakpointService.GetBreakpointStack.
+func (c *breakpointServiceClient) GetBreakpointStack(ctx context.Context, req *connect.Request[v1.GetBreakpointStackRequest]) (*connect.Response[v1.GetBreakpointStackResponse], error) {
+	return c.getBreakpointStack.CallUnary(ctx, req)
+}
+
+// LoadBreakpointValue calls kaidoku.ui.v1.BreakpointService.LoadBreakpointValue.
+func (c *breakpointServiceClient) LoadBreakpointValue(ctx context.Context, req *connect.Request[v1.LoadBreakpointValueRequest]) (*connect.Response[v1.LoadBreakpointValueResponse], error) {
+	return c.loadBreakpointValue.CallUnary(ctx, req)
+}
+
+// ContinueBreakpoint calls kaidoku.ui.v1.BreakpointService.ContinueBreakpoint.
+func (c *breakpointServiceClient) ContinueBreakpoint(ctx context.Context, req *connect.Request[v1.ContinueBreakpointRequest]) (*connect.Response[v1.ContinueBreakpointResponse], error) {
+	return c.continueBreakpoint.CallUnary(ctx, req)
+}
+
+// BreakpointServiceHandler is an implementation of the kaidoku.ui.v1.BreakpointService service.
+type BreakpointServiceHandler interface {
+	// SetBreakpoint は、component の location にブレークポイントを置く。location は関数の名前か、ファイルと行を
+	// 指定する（どちらもなければ invalid_argument）。component が動いていなければ failed_precondition を返す。
+	SetBreakpoint(context.Context, *connect.Request[v1.SetBreakpointRequest]) (*connect.Response[v1.SetBreakpointResponse], error)
+	// ClearBreakpoint はブレークポイントを外す。そのコンポーネントの最後のものなら、デバッガも外す（止まっていれば
+	// 動き出す）。知らない ID には not_found を返す。
+	ClearBreakpoint(context.Context, *connect.Request[v1.ClearBreakpointRequest]) (*connect.Response[v1.ClearBreakpointResponse], error)
+	// ListBreakpoints は、置いたブレークポイントを置いた順に、止まっているコンポーネントを名前の順に返す。
+	// ページを開き直したときに、イベントを待たずに表示を出すのに使う。
+	ListBreakpoints(context.Context, *connect.Request[v1.ListBreakpointsRequest]) (*connect.Response[v1.ListBreakpointsResponse], error)
+	// GetBreakpointStack は、止まっているコンポーネントの、止まった goroutine のスタックと、各フレームの引数と
+	// ローカル変数を返す。止まっていなければ failed_precondition を返す。
+	GetBreakpointStack(context.Context, *connect.Request[v1.GetBreakpointStackRequest]) (*connect.Response[v1.GetBreakpointStackResponse], error)
+	// LoadBreakpointValue は、止まっているコンポーネントの、まだ読んでいない値（Value.ref）の中身を返す。参照は、
+	// 同じ止まりのあいだに GetBreakpointStack か LoadBreakpointValue が返したもの。止まっていなければ
+	// failed_precondition、知らない参照には not_found を返す。
+	LoadBreakpointValue(context.Context, *connect.Request[v1.LoadBreakpointValueRequest]) (*connect.Response[v1.LoadBreakpointValueResponse], error)
+	// ContinueBreakpoint は、止まっているコンポーネントの続きを実行する。止まっていなければ failed_precondition を返す。
+	ContinueBreakpoint(context.Context, *connect.Request[v1.ContinueBreakpointRequest]) (*connect.Response[v1.ContinueBreakpointResponse], error)
+}
+
+// NewBreakpointServiceHandler builds an HTTP handler from the service implementation. It returns
+// the path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewBreakpointServiceHandler(svc BreakpointServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	breakpointServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("BreakpointService").Methods()
+	breakpointServiceSetBreakpointHandler := connect.NewUnaryHandler(
+		BreakpointServiceSetBreakpointProcedure,
+		svc.SetBreakpoint,
+		connect.WithSchema(breakpointServiceMethods.ByName("SetBreakpoint")),
+		connect.WithHandlerOptions(opts...),
+	)
+	breakpointServiceClearBreakpointHandler := connect.NewUnaryHandler(
+		BreakpointServiceClearBreakpointProcedure,
+		svc.ClearBreakpoint,
+		connect.WithSchema(breakpointServiceMethods.ByName("ClearBreakpoint")),
+		connect.WithHandlerOptions(opts...),
+	)
+	breakpointServiceListBreakpointsHandler := connect.NewUnaryHandler(
+		BreakpointServiceListBreakpointsProcedure,
+		svc.ListBreakpoints,
+		connect.WithSchema(breakpointServiceMethods.ByName("ListBreakpoints")),
+		connect.WithHandlerOptions(opts...),
+	)
+	breakpointServiceGetBreakpointStackHandler := connect.NewUnaryHandler(
+		BreakpointServiceGetBreakpointStackProcedure,
+		svc.GetBreakpointStack,
+		connect.WithSchema(breakpointServiceMethods.ByName("GetBreakpointStack")),
+		connect.WithHandlerOptions(opts...),
+	)
+	breakpointServiceLoadBreakpointValueHandler := connect.NewUnaryHandler(
+		BreakpointServiceLoadBreakpointValueProcedure,
+		svc.LoadBreakpointValue,
+		connect.WithSchema(breakpointServiceMethods.ByName("LoadBreakpointValue")),
+		connect.WithHandlerOptions(opts...),
+	)
+	breakpointServiceContinueBreakpointHandler := connect.NewUnaryHandler(
+		BreakpointServiceContinueBreakpointProcedure,
+		svc.ContinueBreakpoint,
+		connect.WithSchema(breakpointServiceMethods.ByName("ContinueBreakpoint")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/kaidoku.ui.v1.BreakpointService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case BreakpointServiceSetBreakpointProcedure:
+			breakpointServiceSetBreakpointHandler.ServeHTTP(w, r)
+		case BreakpointServiceClearBreakpointProcedure:
+			breakpointServiceClearBreakpointHandler.ServeHTTP(w, r)
+		case BreakpointServiceListBreakpointsProcedure:
+			breakpointServiceListBreakpointsHandler.ServeHTTP(w, r)
+		case BreakpointServiceGetBreakpointStackProcedure:
+			breakpointServiceGetBreakpointStackHandler.ServeHTTP(w, r)
+		case BreakpointServiceLoadBreakpointValueProcedure:
+			breakpointServiceLoadBreakpointValueHandler.ServeHTTP(w, r)
+		case BreakpointServiceContinueBreakpointProcedure:
+			breakpointServiceContinueBreakpointHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedBreakpointServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedBreakpointServiceHandler struct{}
+
+func (UnimplementedBreakpointServiceHandler) SetBreakpoint(context.Context, *connect.Request[v1.SetBreakpointRequest]) (*connect.Response[v1.SetBreakpointResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.BreakpointService.SetBreakpoint is not implemented"))
+}
+
+func (UnimplementedBreakpointServiceHandler) ClearBreakpoint(context.Context, *connect.Request[v1.ClearBreakpointRequest]) (*connect.Response[v1.ClearBreakpointResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.BreakpointService.ClearBreakpoint is not implemented"))
+}
+
+func (UnimplementedBreakpointServiceHandler) ListBreakpoints(context.Context, *connect.Request[v1.ListBreakpointsRequest]) (*connect.Response[v1.ListBreakpointsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.BreakpointService.ListBreakpoints is not implemented"))
+}
+
+func (UnimplementedBreakpointServiceHandler) GetBreakpointStack(context.Context, *connect.Request[v1.GetBreakpointStackRequest]) (*connect.Response[v1.GetBreakpointStackResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.BreakpointService.GetBreakpointStack is not implemented"))
+}
+
+func (UnimplementedBreakpointServiceHandler) LoadBreakpointValue(context.Context, *connect.Request[v1.LoadBreakpointValueRequest]) (*connect.Response[v1.LoadBreakpointValueResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.BreakpointService.LoadBreakpointValue is not implemented"))
+}
+
+func (UnimplementedBreakpointServiceHandler) ContinueBreakpoint(context.Context, *connect.Request[v1.ContinueBreakpointRequest]) (*connect.Response[v1.ContinueBreakpointResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.BreakpointService.ContinueBreakpoint is not implemented"))
 }
 
 // EventServiceClient is a client for the kaidoku.ui.v1.EventService service.

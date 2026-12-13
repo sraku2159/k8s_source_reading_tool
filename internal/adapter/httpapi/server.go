@@ -75,6 +75,14 @@ type Config struct {
 	Recording Recording
 	// Snapshots は、スナップショットを取り、一覧し、消す。nil なら取ると消すは failed_precondition、一覧は空を返す。
 	Snapshots Snapshots
+	// SnapshotReader は、スナップショットのダンプを開いて中を見る。nil ならダンプの中を見る要求は
+	// failed_precondition を返す。開いたダンプは、どの要求にも使われないまま SnapshotViewIdle が過ぎるか、
+	// スナップショットを消すか、Context が終わったら閉じる。
+	SnapshotReader port.SnapshotReader
+	// SnapshotViewIdle は、開いたダンプを使われないまま開いておく時間。0 なら DefaultSnapshotViewIdle。
+	SnapshotViewIdle time.Duration
+	// Breakpoints は、ブレークポイントの操作。nil なら一覧は空、ほかは failed_precondition を返す。
+	Breakpoints Breakpoints
 	// LogHeartbeat は、ログの流れで空の応答を送る間隔。0 なら DefaultLogHeartbeat。
 	LogHeartbeat time.Duration
 	// Events は EventService の実装（eventpublisher/eventrpc の Publisher）。
@@ -144,7 +152,13 @@ func New(cfg Config) (*Server, error) {
 	api.Handle(uiv1connect.NewClusterServiceHandler(s, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewObjectServiceHandler(objectService{types: cfg.Objects, submitter: cfg.Submitter, recording: cfg.Recording}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewTraceServiceHandler(traceService{store: cfg.Traces, recording: cfg.Recording}, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewSnapshotServiceHandler(snapshotService{snapshots: cfg.Snapshots}, connect.WithReadMaxBytes(maxRequestBytes)))
+	snapshots := snapshotService{snapshots: cfg.Snapshots}
+	if cfg.SnapshotReader != nil {
+		snapshots.views = newOpenViews(cfg.SnapshotReader, cfg.SnapshotViewIdle)
+		context.AfterFunc(cfg.Context, snapshots.views.closeAll)
+	}
+	api.Handle(uiv1connect.NewSnapshotServiceHandler(snapshots, connect.WithReadMaxBytes(maxRequestBytes)))
+	api.Handle(uiv1connect.NewBreakpointServiceHandler(breakpointService{breakpoints: cfg.Breakpoints}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle("/", http.NotFoundHandler())
 	s.mux.Handle(APIPrefix+"/", http.StripPrefix(APIPrefix, api))

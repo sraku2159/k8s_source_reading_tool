@@ -1,6 +1,13 @@
 import { createClient, type Client, type Transport } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
-import { ClusterService, EventService, ObjectService, SnapshotService, TraceService } from "../gen/ui/v1/ui_pb";
+import {
+  BreakpointService,
+  ClusterService,
+  EventService,
+  ObjectService,
+  SnapshotService,
+  TraceService,
+} from "../gen/ui/v1/ui_pb";
 
 /** API を置くパスの頭（internal/adapter/httpapi の APIPrefix）。UI と同じオリジンなので、パスだけでよい。 */
 export const apiBaseUrl = "/api";
@@ -21,6 +28,9 @@ export type TraceClient = Client<typeof TraceService>;
 
 /** スナップショット（api/ui/v1 の SnapshotService）。取る、一覧、消す。 */
 export type SnapshotClient = Client<typeof SnapshotService>;
+
+/** ブレークポイント（api/ui/v1 の BreakpointService）。置く、外す、一覧、止まったところのスタックと値、続き。 */
+export type BreakpointClient = Client<typeof BreakpointService>;
 
 /** UI へのイベントの配信（api/ui/v1 の EventService）。流れは watchEvents で読む。 */
 export type EventClient = Client<typeof EventService>;
@@ -43,4 +53,8 @@ export function createTraceClient(transport: Transport): TraceClient {
 
 export function createSnapshotClient(transport: Transport): SnapshotClient {
   return createClient(SnapshotService, transport);
+}
+
+export function createBreakpointClient(transport: Transport): BreakpointClient {
+  return createClient(BreakpointService, transport);
 }

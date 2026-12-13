@@ -1,6 +1,8 @@
 package httpapi_test
 
 import (
+	"context"
+	"sync"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -125,5 +127,181 @@ func TestSnapshotServiceNotConfigured(t *testing.T) {
 	list, err := client.ListSnapshots(ctx, connect.NewRequest(&uiv1.ListSnapshotsRequest{}))
 	if err != nil || len(list.Msg.GetSnapshots()) != 0 {
 		t.Errorf("ListSnapshots = %v, %v, want empty", list, err)
+	}
+}
+
+// countingReader は、ダンプを開いた回数と閉じた回数を数える port.SnapshotReader。
+type countingReader struct {
+	coreport.SnapshotReader
+	mu             sync.Mutex
+	opened, closed int
+}
+
+func (r *countingReader) Open(ctx context.Context, id domain.SnapshotID, c domain.ComponentName) (coreport.SnapshotView, error) {
+	v, err := r.SnapshotReader.Open(ctx, id, c)
+	if err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	r.opened++
+	r.mu.Unlock()
+	return countingView{SnapshotView: v, r: r}, nil
+}
+
+func (r *countingReader) counts() (opened, closed int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.opened, r.closed
+}
+
+type countingView struct {
+	coreport.SnapshotView
+	r *countingReader
+}
+
+func (v countingView) Close(ctx context.Context) error {
+	v.r.mu.Lock()
+	v.r.closed++
+	v.r.mu.Unlock()
+	return v.SnapshotView.Close(ctx)
+}
+
+// snapshotWithDump は、kube-apiserver の goroutine を2つ写したスナップショットを取り、その ID を返す。
+func snapshotWithDump(t *testing.T) (*snapshotfake.Snapshots, domain.SnapshotID) {
+	t.Helper()
+	apiserver := domain.Process{Component: "kube-apiserver", PID: 20}
+	main := domain.Frame{Function: "main.main", File: "cmd/kube-apiserver/apiserver.go", Line: 33}
+	handler := domain.Frame{Function: "k8s.io/apiserver/pkg/endpoints/handlers.createHandler", File: "staging/src/k8s.io/apiserver/pkg/endpoints/handlers/create.go", Line: 120}
+	obj := domain.Value{Name: "obj", Type: "runtime.Object", ConcreteType: "*apps.Deployment", Ref: "r1"}
+	snapshots := snapshotfake.New(snapshotfake.Process{Process: apiserver, Goroutines: []snapshotfake.Goroutine{
+		{Goroutine: domain.Goroutine{ID: 7, Current: handler, Start: "net/http.(*conn).serve"}, Stack: []domain.Frame{handler, main},
+			Values: []domain.FrameValues{{Args: []domain.Value{obj}}, {}},
+			Refs:   map[domain.ValueRef]domain.Value{"r1": {Name: "obj", Type: "*apps.Deployment", Children: []domain.Value{{Name: "Name", Type: "string", Text: `"web"`}}}}},
+		{Goroutine: domain.Goroutine{ID: 1, Current: main, Start: "runtime.main"}, Stack: []domain.Frame{main}},
+	}})
+	snap, err := snapshots.Take(t.Context(), []domain.Process{apiserver})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snapshots, snap.ID
+}
+
+// ダンプの中は、goroutine の一覧、スタックと値、まだ開いていない値の順に見られ、そのあいだダンプは1回だけ開く。
+// スナップショットを消すと、開いたダンプを閉じ、そのあとの要求は not_found。
+func TestSnapshotDumpContents(t *testing.T) {
+	snapshots, id := snapshotWithDump(t)
+	reader := &countingReader{SnapshotReader: snapshots}
+	f := newFixtureWith(t, nil, func(c *httpapi.Config) {
+		taking, err := usecase.NewSnapshotting(usecase.SnapshottingConfig{Snapshots: snapshots, Targets: targets{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Snapshots = snapshotsAPI{Snapshotting: taking, SnapshotStore: snapshots}
+		c.SnapshotReader = reader
+	})
+	client := f.snapshotClient()
+	ctx := t.Context()
+	dump := func() (string, string) { return string(id), "kube-apiserver" }
+
+	sid, comp := dump()
+	gs, err := client.ListSnapshotGoroutines(ctx, connect.NewRequest(&uiv1.ListSnapshotGoroutinesRequest{SnapshotId: sid, Component: comp}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := gs.Msg.GetGoroutines(); len(got) != 2 || got[0].GetId() != 1 || got[1].GetId() != 7 ||
+		got[1].GetStart() != "net/http.(*conn).serve" || got[1].GetCurrent().GetLine() != 120 {
+		t.Errorf("goroutines = %v, want 1 and 7 in order with their positions", got)
+	}
+
+	stack, err := client.GetSnapshotStack(ctx, connect.NewRequest(&uiv1.GetSnapshotStackRequest{SnapshotId: sid, Component: comp, Goroutine: 7}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fr := stack.Msg.GetFrames(); len(fr) != 2 || fr[0].GetFunction() != "k8s.io/apiserver/pkg/endpoints/handlers.createHandler" || fr[1].GetFunction() != "main.main" {
+		t.Errorf("frames = %v, want the handler then main", fr)
+	}
+	vals := stack.Msg.GetValues()
+	if len(vals) != 2 || len(vals[0].GetArgs()) != 1 || vals[0].GetArgs()[0].GetRef() != "r1" || vals[0].GetArgs()[0].GetConcreteType() != "*apps.Deployment" {
+		t.Fatalf("values = %v, want obj with ref r1 in the first frame", vals)
+	}
+
+	loaded, err := client.LoadSnapshotValue(ctx, connect.NewRequest(&uiv1.LoadSnapshotValueRequest{SnapshotId: sid, Component: comp, Ref: "r1"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ch := loaded.Msg.GetValue().GetChildren(); len(ch) != 1 || ch[0].GetText() != `"web"` {
+		t.Errorf("loaded value = %v, want Name \"web\"", loaded.Msg.GetValue())
+	}
+	if opened, _ := reader.counts(); opened != 1 {
+		t.Errorf("opened the dump %d times, want once", opened)
+	}
+
+	for name, call := range map[string]func() error{
+		"unknown goroutine": func() error {
+			_, err := client.GetSnapshotStack(ctx, connect.NewRequest(&uiv1.GetSnapshotStackRequest{SnapshotId: sid, Component: comp, Goroutine: 99}))
+			return err
+		},
+		"unknown ref": func() error {
+			_, err := client.LoadSnapshotValue(ctx, connect.NewRequest(&uiv1.LoadSnapshotValueRequest{SnapshotId: sid, Component: comp, Ref: "nope"}))
+			return err
+		},
+		"component not in the snapshot": func() error {
+			_, err := client.ListSnapshotGoroutines(ctx, connect.NewRequest(&uiv1.ListSnapshotGoroutinesRequest{SnapshotId: sid, Component: "etcd"}))
+			return err
+		},
+	} {
+		if err := call(); connect.CodeOf(err) != connect.CodeNotFound {
+			t.Errorf("%s: %v, want not_found", name, err)
+		}
+	}
+
+	if _, err := client.DeleteSnapshot(ctx, connect.NewRequest(&uiv1.DeleteSnapshotRequest{Id: sid})); err != nil {
+		t.Fatal(err)
+	}
+	if _, closed := reader.counts(); closed != 1 {
+		t.Errorf("closed %d dumps after deleting the snapshot, want 1", closed)
+	}
+	if _, err := client.ListSnapshotGoroutines(ctx, connect.NewRequest(&uiv1.ListSnapshotGoroutinesRequest{SnapshotId: sid, Component: comp})); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("ListSnapshotGoroutines after delete = %v, want not_found", err)
+	}
+}
+
+// ダンプを指す項目が欠けていれば invalid_argument、ダンプを開く口がなければ failed_precondition。
+func TestSnapshotDumpContentsInvalid(t *testing.T) {
+	_, id := snapshotWithDump(t)
+	ctx := t.Context()
+	sid := string(id)
+	client := newFixture(t).snapshotClient()
+	type call struct {
+		name string
+		do   func() error
+		want connect.Code
+	}
+	calls := []call{
+		{"goroutines without snapshot_id", func() error {
+			_, err := client.ListSnapshotGoroutines(ctx, connect.NewRequest(&uiv1.ListSnapshotGoroutinesRequest{Component: "kube-apiserver"}))
+			return err
+		}, connect.CodeInvalidArgument},
+		{"stack without component", func() error {
+			_, err := client.GetSnapshotStack(ctx, connect.NewRequest(&uiv1.GetSnapshotStackRequest{SnapshotId: sid, Goroutine: 1}))
+			return err
+		}, connect.CodeInvalidArgument},
+		{"stack of goroutine 0", func() error {
+			_, err := client.GetSnapshotStack(ctx, connect.NewRequest(&uiv1.GetSnapshotStackRequest{SnapshotId: sid, Component: "kube-apiserver"}))
+			return err
+		}, connect.CodeInvalidArgument},
+		{"value without ref", func() error {
+			_, err := client.LoadSnapshotValue(ctx, connect.NewRequest(&uiv1.LoadSnapshotValueRequest{SnapshotId: sid, Component: "kube-apiserver"}))
+			return err
+		}, connect.CodeInvalidArgument},
+		{"goroutines without a reader", func() error {
+			_, err := client.ListSnapshotGoroutines(ctx, connect.NewRequest(&uiv1.ListSnapshotGoroutinesRequest{SnapshotId: sid, Component: "kube-apiserver"}))
+			return err
+		}, connect.CodeFailedPrecondition},
+	}
+	for _, c := range calls {
+		if err := c.do(); connect.CodeOf(err) != c.want {
+			t.Errorf("%s: %v, want %v", c.name, err, c.want)
+		}
 	}
 }

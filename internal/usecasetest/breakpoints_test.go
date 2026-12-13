@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
 	publisherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/fake"
+	probecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -80,6 +82,9 @@ var (
 	bpEtcd         = domain.Process{Component: etcd, PID: 20}
 	bpLocation     = domain.Location{Function: "bpLocation"}
 	bpFrame        = domain.Frame{Function: "bpLocation", File: "pkg/controller/deployment/deployment_controller.go", Line: 590}
+	// bpLineProbe は、kube-controller-manager の関数の途中の行を観測する箇所。bpEntryProbe は関数の入口を観測する。
+	bpLineProbe  = domain.Probe{ID: "kcm-line", Component: kcm, Function: "bpLocation", File: "pkg/controller/deployment/sync.go", Line: 233, StepKind: "step"}
+	bpEntryProbe = domain.Probe{ID: "kcm-entry", Component: kcm, Function: "bpLocation", StepKind: "step"}
 )
 
 // breakpointsSetup は、kube-controller-manager と etcd の偽のプロセスに取り付ける Breakpoints と、その部品。
@@ -113,6 +118,7 @@ func newBreakpointsSetup(t *testing.T) *breakpointsSetup {
 		Events:   publisher,
 		Now:      func() time.Time { return deploymentHeader.StartedAt },
 		OnError:  func(err error) { s.errs <- err },
+		Probes:   probecatalogfake.New(bpLineProbe, bpEntryProbe),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -253,7 +259,7 @@ func TestBreakpointsAttachLifetime(t *testing.T) {
 	if first.ID == second.ID || second.ID == third.ID {
 		t.Fatalf("IDs are not unique: %s %s %s", first.ID, second.ID, third.ID)
 	}
-	if got := s.b.List(); !slices.Equal(got, []usecase.BreakpointInfo{first, second, third}) {
+	if got := s.b.List(); !reflect.DeepEqual(got, []usecase.BreakpointInfo{first, second, third}) {
 		t.Fatalf("List = %+v", got)
 	}
 	if attaches, detaches := s.counting.counts(); !slices.Equal(attaches, []domain.Process{bpKCM, bpEtcd}) || detaches != 0 {
@@ -278,7 +284,7 @@ func TestBreakpointsAttachLifetime(t *testing.T) {
 	if _, detaches := s.counting.counts(); detaches != 1 {
 		t.Fatalf("detaches = %d, want 1", detaches)
 	}
-	if got := s.b.List(); !slices.Equal(got, []usecase.BreakpointInfo{third}) {
+	if got := s.b.List(); !reflect.DeepEqual(got, []usecase.BreakpointInfo{third}) {
 		t.Fatalf("List after Clear = %+v", got)
 	}
 	if err := s.b.Clear(ctx, first.ID); !errors.Is(err, domain.ErrNotFound) {
@@ -295,7 +301,7 @@ func TestBreakpointsFollowRestartedProcess(t *testing.T) {
 	if err := s.b.Refresh(t.Context()); err != nil {
 		t.Fatalf("Refresh while stopped: %v", err)
 	}
-	if got := s.b.List(); !slices.Equal(got, []usecase.BreakpointInfo{info}) {
+	if got := s.b.List(); !reflect.DeepEqual(got, []usecase.BreakpointInfo{info}) {
 		t.Fatalf("List while not running = %+v", got)
 	}
 
@@ -380,5 +386,45 @@ func TestBreakpointsClose(t *testing.T) {
 	}
 	if got := s.b.List(); len(got) != 0 {
 		t.Fatalf("List after Close = %+v", got)
+	}
+}
+
+// 0017 の案A: 行で置くブレークポイントが観測する箇所と同じ行なら、止まらないことを Overlaps で知らせる。
+func TestBreakpointsOverlapWithProbes(t *testing.T) {
+	s := newBreakpointsSetup(t)
+	ctx := t.Context()
+	onProbe := domain.Location{File: bpLineProbe.File, Line: bpLineProbe.Line}
+	info, err := s.b.Set(ctx, kcm, onProbe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []domain.ProbeID{bpLineProbe.ID}; !slices.Equal(info.Overlaps, want) {
+		t.Errorf("Set on the probe line returned Overlaps %v, want %v", info.Overlaps, want)
+	}
+	// 呼び出し側が書き換えても、List の値は変わらない。
+	info.Overlaps[0] = "changed"
+	if got := s.b.List(); len(got) != 1 || !slices.Equal(got[0].Overlaps, []domain.ProbeID{bpLineProbe.ID}) {
+		t.Errorf("List returned %+v, want the overlap with %s", got, bpLineProbe.ID)
+	}
+
+	for _, tt := range []struct {
+		name      string
+		component domain.ComponentName
+		loc       domain.Location
+	}{
+		// 1行ずらせば重ならない。
+		{"next line", kcm, domain.Location{File: bpLineProbe.File, Line: bpLineProbe.Line + 1}},
+		// 関数の名前で置けば、入口の観測する箇所とは番地がずれるので確かめない。
+		{"function", kcm, domain.Location{Function: bpEntryProbe.Function}},
+		// ほかのコンポーネントの観測する箇所とは重ならない。
+		{"other component", etcd, onProbe},
+	} {
+		info, err := s.b.Set(ctx, tt.component, tt.loc)
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		if len(info.Overlaps) != 0 {
+			t.Errorf("%s: Set returned Overlaps %v, want none", tt.name, info.Overlaps)
+		}
 	}
 }

@@ -99,6 +99,9 @@ type ComponentRuntimeFixture struct {
 	Broken domain.ComponentName
 	// Missing は定義のないコンポーネント。
 	Missing domain.ComponentName
+	// Exit は、動いているプロセス p を、Stop を経ずに終了コード1で自分で終わらせる（本物の実装では、終わる
+	// ように作ったテストのプログラムにシグナルを送る）。リーダーを失って終わったプロセスにあたる。
+	Exit func(t *testing.T, p domain.Process)
 }
 
 // RunBuildRunner は BuildRunner の契約テスト。
@@ -364,6 +367,53 @@ func RunProcessSupervisor(t *testing.T, newFixture func(t *testing.T) ComponentR
 		_, err = f.Runtime.LoadedSettings(ctx, f.Good)
 		expectErrorIs(t, err, domain.ErrNotReady, "LoadedSettings after Stop")
 		must(t, f.Runtime.Stop(ctx, f.Good), "second Stop")
+	})
+
+	t.Run("ExitOnItsOwn", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		must(t, f.Runtime.Build(ctx, f.Good, f.Plan(f.Good, f.Source), domain.Settings{}), "Build")
+		p, err := f.Runtime.Start(ctx, f.Good)
+		must(t, err, "Start")
+		t.Cleanup(func() { _ = f.Runtime.Stop(context.Background(), f.Good) })
+		states, err := f.Runtime.States(ctx)
+		must(t, err, "States")
+		f.Exit(t, p)
+		// 自分で終わったプロセスは failed になり、その変化に終了コードが載る。
+		for {
+			c := receive(t, states, WaitTimeout, "state change after the process exited")
+			if c.Component != f.Good {
+				continue
+			}
+			if c.State != domain.StateFailed {
+				if c.Exit != nil {
+					t.Errorf("state change %q carries exit %+v, want it only on %q", c.State, *c.Exit, domain.StateFailed)
+				}
+				continue
+			}
+			if c.Exit == nil || c.Exit.Code != 1 {
+				t.Errorf("state change on exit carries exit %+v, want code 1", c.Exit)
+			}
+			break
+		}
+		expectState(t, f.Runtime, f.Good, domain.StateFailed)
+		// 止めて起動し直す変化には、終わり方を載せない。
+		restarted, err := f.Runtime.States(ctx)
+		must(t, err, "States before Restart")
+		_, err = f.Runtime.Restart(ctx, f.Good)
+		must(t, err, "Restart after exit")
+		for {
+			c := receive(t, restarted, WaitTimeout, "state change during restart")
+			if c.Component != f.Good {
+				continue
+			}
+			if c.Exit != nil {
+				t.Errorf("state change %q during restart carries exit %+v", c.State, *c.Exit)
+			}
+			if c.State == domain.StateRunning {
+				break
+			}
+		}
 	})
 }
 

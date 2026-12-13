@@ -24,6 +24,9 @@ type BreakpointsConfig struct {
 	Now func() time.Time
 	// OnError は、止まったことを見張るゴルーチンが配信に失敗したときに呼ぶ。nil なら捨てる。
 	OnError func(error)
+	// Probes は、記録に使う観測する箇所の定義。行で置くブレークポイントが観測する箇所の行と重なるかを確かめるのに
+	// 使う（BreakpointInfo.Overlaps）。nil なら確かめない。
+	Probes port.ProbeCatalog
 }
 
 // BreakpointInfo は置いたブレークポイント。
@@ -33,6 +36,18 @@ type BreakpointInfo struct {
 	Component domain.ComponentName
 	// Location は指定した位置。
 	Location domain.Location
+	// Overlaps は、Location と同じファイルと行にある、そのコンポーネントの観測する箇所。空でなければ、このブレーク
+	// ポイントでは止まらない（eBPF の uprobe が同じ番地の割り込みを先に受け取るため。
+	// docs/experiments/0017-ebpf-delve-coexist.md の案A）。UI は「この行には観測する箇所があるので止まりません。
+	// 1行ずらしてください」と知らせる。ブレークポイントは置いたままにする（Delve は置けたと返す）。
+	// 関数の名前で置いたときは、関数の入口の観測する箇所と番地がずれて止まるので、確かめない。
+	Overlaps []domain.ProbeID
+}
+
+// clone は、Overlaps を写した i を返す（呼び出し側が書き換えても、Breakpoints が持つ値は変わらない）。
+func (i BreakpointInfo) clone() BreakpointInfo {
+	i.Overlaps = slices.Clone(i.Overlaps)
+	return i
 }
 
 // BreakpointStop は、ブレークポイントで止まっているコンポーネント。
@@ -70,6 +85,7 @@ type Breakpoints struct {
 	events   port.EventPublisher
 	now      func() time.Time
 	onError  func(error)
+	probes   port.ProbeCatalog
 
 	// mu は下のすべてを守る。デバッガの操作（取り付け、置く、外す、続き）も mu を持ったまま行い、操作と配信の
 	// 順序をそろえる。スタックと値の読み込みは時間がかかりうるので、mu を放してから行う。
@@ -110,6 +126,7 @@ func NewBreakpoints(cfg BreakpointsConfig) (*Breakpoints, error) {
 		events:   cfg.Events,
 		now:      cfg.Now,
 		onError:  cfg.OnError,
+		probes:   cfg.Probes,
 		entries:  map[domain.BreakpointID]*breakpointEntry{},
 		attached: map[domain.ComponentName]*attachment{},
 	}
@@ -147,13 +164,18 @@ func (b *Breakpoints) Set(ctx context.Context, component domain.ComponentName, l
 	}
 	b.seq++
 	e := &breakpointEntry{
-		info:  BreakpointInfo{ID: domain.BreakpointID(fmt.Sprintf("bp-%d", b.seq)), Component: component, Location: loc},
+		info: BreakpointInfo{
+			ID:        domain.BreakpointID(fmt.Sprintf("bp-%d", b.seq)),
+			Component: component,
+			Location:  loc,
+			Overlaps:  b.overlaps(ctx, component, loc),
+		},
 		seq:   b.seq,
 		local: bp.ID,
 	}
 	b.entries[e.info.ID] = e
 	a.global[bp.ID] = e.info.ID
-	return e.info, nil
+	return e.info.clone(), nil
 }
 
 // Clear はブレークポイントを外す。知らない ID には domain.ErrNotFound を返す。そのコンポーネントの最後のものなら
@@ -198,7 +220,7 @@ func (b *Breakpoints) List() []BreakpointInfo {
 	slices.SortFunc(entries, func(x, y *breakpointEntry) int { return cmp.Compare(x.seq, y.seq) })
 	out := make([]BreakpointInfo, len(entries))
 	for i, e := range entries {
-		out[i] = e.info
+		out[i] = e.info.clone()
 	}
 	return out
 }
@@ -399,6 +421,37 @@ func (b *Breakpoints) process(component domain.ComponentName) (domain.Process, b
 		}
 	}
 	return domain.Process{}, false
+}
+
+// overlaps は、component の loc と同じ行にある観測する箇所を返す。観測する箇所の定義を読めなければ OnError に渡し、
+// 空を返す（ブレークポイントを置くことは妨げない）。
+func (b *Breakpoints) overlaps(ctx context.Context, component domain.ComponentName, loc domain.Location) []domain.ProbeID {
+	if b.probes == nil || loc.File == "" {
+		return nil
+	}
+	targets := b.targets.Targets()
+	i := slices.IndexFunc(targets, func(t Target) bool { return t.Process.Component == component })
+	if i < 0 {
+		return nil
+	}
+	probes, err := b.probes.ProbesFor(ctx, component, targets[i].Source)
+	if err != nil {
+		b.onError(fmt.Errorf("check probes on the breakpoint line in %s: %w", component, err))
+		return nil
+	}
+	return overlappingProbes(loc, probes)
+}
+
+// overlappingProbes は、probes のうち、行で指定した loc と同じファイルと行を観測するものの ID を、probes の順に返す。
+// 関数の入口と戻りを観測するもの（File が空）は含めない。
+func overlappingProbes(loc domain.Location, probes []domain.Probe) []domain.ProbeID {
+	var out []domain.ProbeID
+	for _, p := range probes {
+		if p.File != "" && p.File == loc.File && p.Line == loc.Line {
+			out = append(out, p.ID)
+		}
+	}
+	return out
 }
 
 // hasEntries は、component にブレークポイントが残っているかを返す（mu を持って呼ぶ）。
