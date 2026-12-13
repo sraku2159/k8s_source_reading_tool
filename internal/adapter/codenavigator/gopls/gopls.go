@@ -284,56 +284,26 @@ func startSession(cfg Config, root string) (*session, error) {
 		opened:   map[string]string{},
 		cache:    map[string]string{},
 	}
-	settings := map[string]any{
-		"env":        map[string]string{"GOOS": cfg.GOOS},
-		"buildFlags": []string{"-tags=" + strings.Join(cfg.BuildTags, ",")},
-	}
+	settings := goplsSettings(cfg)
 	var (
-		pmu      sync.Mutex
-		titles   = map[string]string{}
+		progress progressTitles
 		loadOnce sync.Once
 	)
+	markLoaded := func() { loadOnce.Do(func() { close(s.loaded) }) }
 	s.conn = newConn(stdout, stdin, handlers{
 		notify: func(method string, params json.RawMessage) {
-			if method == "window/showMessage" || method == "window/logMessage" {
+			switch method {
+			case "window/showMessage", "window/logMessage":
 				logError(cfg.Stderr, params)
-				return
-			}
-			if method != "$/progress" {
-				return
-			}
-			var p struct {
-				Token any `json:"token"`
-				Value struct {
-					Kind  string `json:"kind"`
-					Title string `json:"title"`
-				} `json:"value"`
-			}
-			if json.Unmarshal(params, &p) != nil {
-				return
-			}
-			tok := fmt.Sprint(p.Token)
-			pmu.Lock()
-			if p.Value.Kind == "begin" {
-				titles[tok] = p.Value.Title
-			}
-			title := titles[tok]
-			pmu.Unlock()
-			if p.Value.Kind == "end" && title == loadProgressTitle {
-				loadOnce.Do(func() { close(s.loaded) })
+			case "$/progress":
+				if progress.ended(params) == loadProgressTitle {
+					markLoaded()
+				}
 			}
 		},
 		request: func(method string, params json.RawMessage) (any, error) {
 			if method == "workspace/configuration" {
-				var p struct {
-					Items []json.RawMessage `json:"items"`
-				}
-				_ = json.Unmarshal(params, &p)
-				out := make([]any, len(p.Items))
-				for i := range out {
-					out[i] = settings
-				}
-				return out, nil
+				return configurationReply(params, settings), nil
 			}
 			return nil, nil // window/workDoneProgress/create など
 		},
@@ -344,9 +314,63 @@ func startSession(cfg Config, root string) (*session, error) {
 	}()
 	go s.initialize(root, settings, func(err error) {
 		s.initErr = err
-		loadOnce.Do(func() { close(s.loaded) })
+		markLoaded()
 	})
 	return s, nil
+}
+
+// goplsSettings は、gopls に渡す設定（GOOS とビルドタグ）。initialize と workspace/configuration の答えに使う。
+func goplsSettings(cfg Config) map[string]any {
+	return map[string]any{
+		"env":        map[string]string{"GOOS": cfg.GOOS},
+		"buildFlags": []string{"-tags=" + strings.Join(cfg.BuildTags, ",")},
+	}
+}
+
+// configurationReply は、workspace/configuration の問い合わせの項目ごとに settings を返す。
+func configurationReply(params json.RawMessage, settings any) []any {
+	var p struct {
+		Items []json.RawMessage `json:"items"`
+	}
+	_ = json.Unmarshal(params, &p)
+	out := make([]any, len(p.Items))
+	for i := range out {
+		out[i] = settings
+	}
+	return out
+}
+
+// progressTitles は、$/progress の印（token）ごとに、begin で知らされた題を覚える。並行に使ってよい。
+type progressTitles struct {
+	mu     sync.Mutex
+	titles map[string]string
+}
+
+// ended は $/progress の知らせを1つ読み、それが end なら、その印の begin の題を返す。end でないか、読めなければ空。
+func (t *progressTitles) ended(params json.RawMessage) string {
+	var p struct {
+		Token any `json:"token"`
+		Value struct {
+			Kind  string `json:"kind"`
+			Title string `json:"title"`
+		} `json:"value"`
+	}
+	if json.Unmarshal(params, &p) != nil {
+		return ""
+	}
+	tok := fmt.Sprint(p.Token)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if p.Value.Kind == "begin" {
+		if t.titles == nil {
+			t.titles = map[string]string{}
+		}
+		t.titles[tok] = p.Value.Title
+	}
+	if p.Value.Kind != "end" {
+		return ""
+	}
+	return t.titles[tok]
 }
 
 // initialize は initialize と initialized を送る。失敗したら fail を呼ぶ。読み込みの終わりは $/progress で知る。
