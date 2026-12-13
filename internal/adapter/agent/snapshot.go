@@ -1,0 +1,385 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// DefaultMaxFreeze は、スナップショットのために止めたプロセスを、動かす指示がなくても動かすまでの長さの既定。
+// バックエンドが止めたあとに落ちても、クラスタを止めたままにしない（リースが切れる前に動かす。0005、実験 0010 では
+// 全体を止めたのは 0.7 秒）。
+const DefaultMaxFreeze = 30 * time.Second
+
+// Dumper は、箱の中のプロセスを止め、コアダンプを取り、動かす（0011 の「決めたこと」の1、実験 0010 の SIGSTOP と
+// gcore）。
+type Dumper interface {
+	// Freeze は pids をすべて止める。1つでも止められなければ誤りを返す（止めた分は呼び出し側が Thaw で動かす）。
+	Freeze(ctx context.Context, pids []int) error
+	// Dump は、止めている pid のコアダンプを core のファイルに書く。
+	Dump(ctx context.Context, pid int, core string) error
+	// Thaw は pids をすべて動かす。動いているものや、もうないものは飛ばす。
+	Thaw(ctx context.Context, pids []int) error
+}
+
+// DumpOpener は、箱の中のダンプを、ダンプを取ったプロセスのバイナリと一緒に開く（0011 の「決めたこと」の2、dlv core）。
+type DumpOpener interface {
+	OpenDump(ctx context.Context, core, binary string) (port.SnapshotView, error)
+}
+
+// SnapshotConfig は、箱の中のスナップショットの設定。
+type SnapshotConfig struct {
+	// Dir は、ダンプを置くディレクトリ（箱を作り直しても残るデータ置き場の中、絶対パス）。0700 で作る。
+	// <Dir>/<スナップショットの ID>/<コンポーネント>.core と、ダンプを取ったときのバイナリの複製
+	// <コンポーネント>.bin を置く。Dumper があれば必須。
+	Dir string
+	// Dumper は、止めてダンプを取る実装。nil なら、スナップショットの操作に domain.ErrNotReady を返す。
+	Dumper Dumper
+	// Opener は、ダンプを開く実装。nil なら OpenSnapshot に domain.ErrNotReady を返す。
+	Opener DumpOpener
+	// MaxFreeze は、止めたプロセスを自動で動かすまでの長さ。0 なら DefaultMaxFreeze。
+	MaxFreeze time.Duration
+}
+
+// SnapshotViewID は、エージェントの中の開いたダンプ（port.SnapshotView）を指す。
+type SnapshotViewID string
+
+// SnapshotAPI は、箱の中のスナップショットの操作。バックエンドは、すべての箱で FreezeForSnapshot してから、
+// 各プロセスを DumpForSnapshot し、すべての箱で ThawAfterSnapshot する（port.Snapshotter.Take の「すべて止めてから
+// ダンプを取る」を、箱をまたいで満たすため）。
+//
+// ID とコンポーネントの名前は、ファイルの名前に使うので、1つのパスの要素（区切り、. と .. を含まない）でなければ
+// domain.ErrInvalidArgument を返す。
+type SnapshotAPI interface {
+	// FreezeForSnapshot は、エージェントが起動した processes をすべて止める。止められるのは一度に1組で、止めている
+	// あいだは domain.ErrAlreadyExists を返す。止めたプロセスは、ThawAfterSnapshot を呼ばなくても、MaxFreeze が
+	// 過ぎたら動かす。
+	FreezeForSnapshot(ctx context.Context, processes []domain.Process) error
+	// DumpForSnapshot は、止めている p のダンプを、スナップショット id の中に取り、そのときのバイナリを隣に
+	// 複製する。止めていないプロセスには domain.ErrNotReady、同じ id の同じコンポーネントがあれば
+	// domain.ErrAlreadyExists を返す。
+	DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p domain.Process) (domain.ComponentDump, error)
+	// ThawAfterSnapshot は、止めているプロセスを動かす。止めていなければ何もしない。
+	ThawAfterSnapshot(ctx context.Context) error
+	// DeleteSnapshot は、スナップショット id のこの箱のダンプを消す。なければ domain.ErrNotFound を返す。
+	DeleteSnapshot(ctx context.Context, id domain.SnapshotID) error
+
+	// OpenSnapshot は、スナップショット id の component のダンプを開き、その ID を返す。ダンプがなければ
+	// domain.ErrNotFound を返す。
+	OpenSnapshot(ctx context.Context, id domain.SnapshotID, component domain.ComponentName) (SnapshotViewID, error)
+	// SnapshotGoroutines、SnapshotStack、SnapshotLoadValue は port.SnapshotView の同じ名前の操作。知らない ID には
+	// domain.ErrNotFound を返す。
+	SnapshotGoroutines(ctx context.Context, id SnapshotViewID) ([]domain.Goroutine, error)
+	SnapshotStack(ctx context.Context, id SnapshotViewID, g domain.GoroutineID, depth int) ([]domain.Frame, []domain.FrameValues, error)
+	SnapshotLoadValue(ctx context.Context, id SnapshotViewID, ref domain.ValueRef) (domain.Value, error)
+	// CloseSnapshot は port.SnapshotView.Close をして、ID を忘れる。
+	CloseSnapshot(ctx context.Context, id SnapshotViewID) error
+}
+
+var _ SnapshotAPI = (*Agent)(nil)
+
+// snapshots は、箱の中のスナップショットの状態。
+type snapshots struct {
+	cfg SnapshotConfig
+
+	mu sync.Mutex
+	// frozen は止めているプロセス（コンポーネントから）。空なら止めていない。
+	frozen map[domain.ComponentName]domain.Process
+	// timer は、止めたプロセスを自動で動かす。
+	timer *time.Timer
+	views map[SnapshotViewID]port.SnapshotView
+}
+
+func newSnapshots(cfg SnapshotConfig) (*snapshots, error) {
+	if cfg.Dumper != nil && !filepath.IsAbs(cfg.Dir) {
+		return nil, fmt.Errorf("agent: snapshot directory %q is not an absolute path: %w", cfg.Dir, domain.ErrInvalidArgument)
+	}
+	if cfg.MaxFreeze <= 0 {
+		cfg.MaxFreeze = DefaultMaxFreeze
+	}
+	return &snapshots{cfg: cfg, views: map[SnapshotViewID]port.SnapshotView{}}, nil
+}
+
+// pathElement は、s が1つのパスの要素として使えるかを確かめる。
+func pathElement(kind, s string) error {
+	if s == "" || s == "." || s == ".." || strings.ContainsAny(s, `/\`) || strings.ContainsRune(s, 0) {
+		return fmt.Errorf("agent: %s %q cannot be a file name: %w", kind, s, domain.ErrInvalidArgument)
+	}
+	return nil
+}
+
+func (s *snapshots) ready() error {
+	if s.cfg.Dumper == nil {
+		return fmt.Errorf("agent: no snapshots in this box: %w", domain.ErrNotReady)
+	}
+	return nil
+}
+
+func (s *snapshots) dir(id domain.SnapshotID) (string, error) {
+	if err := pathElement("snapshot ID", string(id)); err != nil {
+		return "", err
+	}
+	return filepath.Join(s.cfg.Dir, string(id)), nil
+}
+
+func pids(ps map[domain.ComponentName]domain.Process) []int {
+	out := make([]int, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, p.PID)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// thaw は、止めているプロセスを動かし、止めていない状態に戻す。
+func (s *snapshots) thaw(ctx context.Context) error {
+	s.mu.Lock()
+	frozen := s.frozen
+	s.frozen = nil
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
+	}
+	s.mu.Unlock()
+	if len(frozen) == 0 {
+		return nil
+	}
+	return s.cfg.Dumper.Thaw(ctx, pids(frozen))
+}
+
+func (s *snapshots) close(ctx context.Context) error {
+	var errs []error
+	if s.cfg.Dumper != nil {
+		errs = append(errs, s.thaw(ctx))
+	}
+	s.mu.Lock()
+	views := s.views
+	s.views = map[SnapshotViewID]port.SnapshotView{}
+	s.mu.Unlock()
+	for _, v := range views {
+		errs = append(errs, v.Close(ctx))
+	}
+	return errors.Join(errs...)
+}
+
+// FreezeForSnapshot は SnapshotAPI を満たす。
+func (a *Agent) FreezeForSnapshot(ctx context.Context, processes []domain.Process) error {
+	s := a.snap
+	if err := s.ready(); err != nil {
+		return err
+	}
+	if len(processes) == 0 {
+		return fmt.Errorf("agent: no processes to freeze: %w", domain.ErrInvalidArgument)
+	}
+	targets := map[domain.ComponentName]domain.Process{}
+	for _, p := range processes {
+		if _, dup := targets[p.Component]; dup {
+			return fmt.Errorf("agent: %s is listed twice: %w", p.Component, domain.ErrInvalidArgument)
+		}
+		started, err := a.attachable(ctx, p)
+		if err != nil {
+			return err
+		}
+		targets[p.Component] = started
+	}
+	s.mu.Lock()
+	if len(s.frozen) > 0 {
+		s.mu.Unlock()
+		return fmt.Errorf("agent: processes are already frozen for a snapshot: %w", domain.ErrAlreadyExists)
+	}
+	s.frozen = targets
+	// 指示が来なくても、MaxFreeze が過ぎたら動かす。
+	s.timer = time.AfterFunc(s.cfg.MaxFreeze, func() { _ = s.thaw(context.Background()) })
+	s.mu.Unlock()
+	if err := s.cfg.Dumper.Freeze(ctx, pids(targets)); err != nil {
+		return errors.Join(fmt.Errorf("agent: freeze: %w", err), s.thaw(context.WithoutCancel(ctx)))
+	}
+	return nil
+}
+
+// ThawAfterSnapshot は SnapshotAPI を満たす。
+func (a *Agent) ThawAfterSnapshot(ctx context.Context) error {
+	if err := a.snap.ready(); err != nil {
+		return err
+	}
+	return a.snap.thaw(ctx)
+}
+
+// DumpForSnapshot は SnapshotAPI を満たす。
+func (a *Agent) DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p domain.Process) (domain.ComponentDump, error) {
+	s := a.snap
+	if err := s.ready(); err != nil {
+		return domain.ComponentDump{}, err
+	}
+	dir, err := s.dir(id)
+	if err != nil {
+		return domain.ComponentDump{}, err
+	}
+	if err := pathElement("component", string(p.Component)); err != nil {
+		return domain.ComponentDump{}, err
+	}
+	if err := a.check(p.Component); err != nil {
+		return domain.ComponentDump{}, err
+	}
+	s.mu.Lock()
+	frozen, ok := s.frozen[p.Component]
+	s.mu.Unlock()
+	if !ok || frozen.PID != p.PID {
+		return domain.ComponentDump{}, fmt.Errorf("agent: process %d of %s is not frozen for a snapshot: %w", p.PID, p.Component, domain.ErrNotReady)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return domain.ComponentDump{}, fmt.Errorf("agent: snapshot directory: %w", err)
+	}
+	core := filepath.Join(dir, string(p.Component)+".core")
+	if _, err := os.Lstat(core); err == nil {
+		return domain.ComponentDump{}, fmt.Errorf("agent: snapshot %s already has %s: %w", id, p.Component, domain.ErrAlreadyExists)
+	}
+	if err := s.cfg.Dumper.Dump(ctx, frozen.PID, core); err != nil {
+		_ = os.Remove(core)
+		return domain.ComponentDump{}, fmt.Errorf("agent: dump %s: %w", p.Component, err)
+	}
+	// 呼び出し側の BinaryPath ではなく、起動したときの値を使う（attachable と同じ理由）。
+	if err := copyFile(frozen.BinaryPath, filepath.Join(dir, string(p.Component)+".bin")); err != nil {
+		_ = os.Remove(core)
+		return domain.ComponentDump{}, fmt.Errorf("agent: copy the binary of %s: %w", p.Component, err)
+	}
+	info, err := os.Stat(core)
+	if err != nil {
+		return domain.ComponentDump{}, fmt.Errorf("agent: dump %s: %w", p.Component, err)
+	}
+	return domain.ComponentDump{Component: p.Component, PID: frozen.PID, Size: info.Size()}, nil
+}
+
+// copyFile は src を dst に、持ち主だけが読める権限で複製する。
+func copyFile(src, dst string) (err error) {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o700)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if cerr := out.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			_ = os.Remove(dst)
+		}
+	}()
+	_, err = io.Copy(out, in)
+	return err
+}
+
+// DeleteSnapshot は SnapshotAPI を満たす。
+func (a *Agent) DeleteSnapshot(_ context.Context, id domain.SnapshotID) error {
+	s := a.snap
+	if err := s.ready(); err != nil {
+		return err
+	}
+	dir, err := s.dir(id)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("agent: snapshot %s: %w", id, domain.ErrNotFound)
+	}
+	return os.RemoveAll(dir)
+}
+
+// OpenSnapshot は SnapshotAPI を満たす。
+func (a *Agent) OpenSnapshot(ctx context.Context, id domain.SnapshotID, component domain.ComponentName) (SnapshotViewID, error) {
+	s := a.snap
+	if err := s.ready(); err != nil {
+		return "", err
+	}
+	if s.cfg.Opener == nil {
+		return "", fmt.Errorf("agent: no way to open dumps in this box: %w", domain.ErrNotReady)
+	}
+	dir, err := s.dir(id)
+	if err != nil {
+		return "", err
+	}
+	if err := pathElement("component", string(component)); err != nil {
+		return "", err
+	}
+	core := filepath.Join(dir, string(component)+".core")
+	binary := filepath.Join(dir, string(component)+".bin")
+	for _, f := range []string{core, binary} {
+		if _, err := os.Stat(f); errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("agent: snapshot %s has no dump of %s: %w", id, component, domain.ErrNotFound)
+		}
+	}
+	v, err := s.cfg.Opener.OpenDump(ctx, core, binary)
+	if err != nil {
+		return "", err
+	}
+	vid := SnapshotViewID(newID())
+	s.mu.Lock()
+	s.views[vid] = v
+	s.mu.Unlock()
+	return vid, nil
+}
+
+func (s *snapshots) view(id SnapshotViewID) (port.SnapshotView, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.views[id]
+	if !ok {
+		return nil, fmt.Errorf("agent: snapshot view %q: %w", id, domain.ErrNotFound)
+	}
+	return v, nil
+}
+
+// SnapshotGoroutines は SnapshotAPI を満たす。
+func (a *Agent) SnapshotGoroutines(ctx context.Context, id SnapshotViewID) ([]domain.Goroutine, error) {
+	v, err := a.snap.view(id)
+	if err != nil {
+		return nil, err
+	}
+	return v.Goroutines(ctx)
+}
+
+// SnapshotStack は SnapshotAPI を満たす。
+func (a *Agent) SnapshotStack(ctx context.Context, id SnapshotViewID, g domain.GoroutineID, depth int) ([]domain.Frame, []domain.FrameValues, error) {
+	v, err := a.snap.view(id)
+	if err != nil {
+		return nil, nil, err
+	}
+	return v.Stack(ctx, g, depth)
+}
+
+// SnapshotLoadValue は SnapshotAPI を満たす。
+func (a *Agent) SnapshotLoadValue(ctx context.Context, id SnapshotViewID, ref domain.ValueRef) (domain.Value, error) {
+	v, err := a.snap.view(id)
+	if err != nil {
+		return domain.Value{}, err
+	}
+	return v.LoadValue(ctx, ref)
+}
+
+// CloseSnapshot は SnapshotAPI を満たす。
+func (a *Agent) CloseSnapshot(ctx context.Context, id SnapshotViewID) error {
+	s := a.snap
+	s.mu.Lock()
+	v, ok := s.views[id]
+	delete(s.views, id)
+	s.mu.Unlock()
+	if !ok {
+		return fmt.Errorf("agent: snapshot view %q: %w", id, domain.ErrNotFound)
+	}
+	return v.Close(ctx)
+}

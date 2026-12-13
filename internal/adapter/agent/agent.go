@@ -9,7 +9,9 @@
 // 遅れたときに捨てた数（domain.Event.Lost）は Tracer が数えるので、エージェントと通信は捨てずに、読み手の速さに
 // 合わせて流す。
 //
-// 通信の方式と相手の確かめ方は、判断の記録 0010（#127 で相談中）で決める。この package は通信を持たない。
+// スナップショット（0011）は、止める、ダンプを取る、動かすを SnapshotAPI に分け、箱をまたいでそろえるのはバックエンドが行う。
+//
+// 通信（0010 の Connect と mTLS）は agentrpc にある。この package は通信を持たない。
 package agent
 
 import (
@@ -77,6 +79,9 @@ type Config struct {
 	// （箱に権限を与えていないときなど）。
 	Tracer   port.Tracer
 	Debugger port.Debugger
+	// Snapshots は、箱の中のプロセスのスナップショット（0011）の設定。Dumper が nil なら、スナップショットの
+	// 操作に domain.ErrNotReady を返す。
+	Snapshots SnapshotConfig
 }
 
 // Agent は、箱の中で API を満たす。
@@ -88,6 +93,8 @@ type Agent struct {
 	started map[domain.ComponentName]domain.Process
 	traces  map[TraceID]port.TraceSession
 	debugs  map[DebugID]port.DebugSession
+	// snap は、スナップショットの状態。mu とは別の鍵で守る（止めているあいだも、ほかの操作を待たせない）。
+	snap *snapshots
 }
 
 var _ API = (*Agent)(nil)
@@ -105,11 +112,16 @@ func New(cfg Config) (*Agent, error) {
 		seen[c] = true
 	}
 	cfg.Components = slices.Clone(cfg.Components)
+	snap, err := newSnapshots(cfg.Snapshots)
+	if err != nil {
+		return nil, err
+	}
 	return &Agent{
 		cfg:     cfg,
 		started: map[domain.ComponentName]domain.Process{},
 		traces:  map[TraceID]port.TraceSession{},
 		debugs:  map[DebugID]port.DebugSession{},
+		snap:    snap,
 	}, nil
 }
 
@@ -432,9 +444,10 @@ func (a *Agent) DetachDebug(ctx context.Context, id DebugID) error {
 	return s.Detach(ctx)
 }
 
-// Close は、残っている追跡とデバッガの取り付けをすべて外す。エージェントを終えるときに呼ぶ。
-// プロセスは止めない（止めるのは Runtime の役目）。
+// Close は、残っている追跡とデバッガの取り付けをすべて外し、開いているダンプを閉じ、スナップショットのために止めて
+// いるプロセスを動かす。エージェントを終えるときに呼ぶ。プロセスは終わらせない（終わらせるのは Runtime の役目）。
 func (a *Agent) Close(ctx context.Context) error {
+	snapErr := a.snap.close(ctx)
 	a.mu.Lock()
 	traces, debugs := a.traces, a.debugs
 	a.traces, a.debugs = map[TraceID]port.TraceSession{}, map[DebugID]port.DebugSession{}
@@ -446,7 +459,7 @@ func (a *Agent) Close(ctx context.Context) error {
 	for _, s := range debugs {
 		errs = append(errs, s.Detach(ctx))
 	}
-	return errors.Join(errs...)
+	return errors.Join(append(errs, snapErr)...)
 }
 
 // newID は推測できない ID を返す。
