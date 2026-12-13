@@ -111,6 +111,22 @@ func (s *Store) AppendSnapshot(_ context.Context, id domain.TraceID, mark domain
 	return nil
 }
 
+// AppendRestart は port.TraceStore を満たす。
+func (s *Store) AppendRestart(_ context.Context, id domain.TraceID, mark domain.RestartMark) error {
+	b := s.backend
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	r, err := b.get(id)
+	if err != nil {
+		return err
+	}
+	if r.trace.Result != nil {
+		return fmt.Errorf("fake trace store: trace %q: %w", id, domain.ErrTraceFinished)
+	}
+	r.trace.Restarts = append(r.trace.Restarts, deepCopy(mark))
+	return nil
+}
+
 // Finish は port.TraceStore を満たす。
 func (s *Store) Finish(_ context.Context, id domain.TraceID, result domain.TraceResult) error {
 	b := s.backend

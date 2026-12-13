@@ -19,9 +19,13 @@ import (
 //   - DefaultMaxDuration: リース（leader election）の更新のように、送信と関係なく一定間隔で届くステップがあると、
 //     静かな時間が来ずに記録が終わらない。それでもトレースが際限なく大きくならないよう 2 分で打ち切る。
 //     kubectl で送るときは、記録を始めてから手で送るまでの時間もここに含まれる。
+//   - DefaultRestartGrace: リーダーを失って終わったコンポーネントは、終わったのを見分けて（ログを最大2秒待つ）、
+//     準備ができるまで起動するので、新しいプロセスに取り付け直す（Restarted）までに十数秒かかることがある。
+//     そのあいだ記録を終えないよう 30 秒待つ。
 const (
-	DefaultQuietPeriod = 10 * time.Second
-	DefaultMaxDuration = 2 * time.Minute
+	DefaultQuietPeriod  = 10 * time.Second
+	DefaultMaxDuration  = 2 * time.Minute
+	DefaultRestartGrace = 30 * time.Second
 )
 
 // StopReason は記録が終わった理由。
@@ -34,7 +38,8 @@ const (
 	StopQuiet StopReason = "quiet"
 	// StopMaxDuration は、記録が上限の時間に達したこと。
 	StopMaxDuration StopReason = "max-duration"
-	// StopTargetsEnded は、どの取り付けのイベントも終わったこと（プロセスが終わったなど）。
+	// StopTargetsEnded は、どの取り付けのイベントも終わり（プロセスが終わったなど）、起動し直したプロセスへの
+	// 取り付け（Tracing.Restarted）を待つ時間のうちに来なかったこと。
 	StopTargetsEnded StopReason = "targets-ended"
 )
 
@@ -52,6 +57,14 @@ type TargetSource interface {
 	Targets() []Target
 }
 
+// TargetWatcher は、記録の対象（TargetSource.Targets）が変わりうることを知らせる。*Cluster が満たす。
+// 起動し直したプロセスに、ブレークポイントや追跡を取り付け直すのに使う（#342、#124）。
+type TargetWatcher interface {
+	// WatchTargets は、記録の対象が変わりうるたびに知らせるチャネルを返す。知らせを受けたときには、Targets は
+	// もう新しい値を返す。受け取っていない知らせは1つにまとめる。ctx が終わると閉じる。
+	WatchTargets(ctx context.Context) <-chan struct{}
+}
+
 // TracingConfig は Tracing を組み立てる入力。
 type TracingConfig struct {
 	Recorder *Recorder
@@ -60,6 +73,9 @@ type TracingConfig struct {
 	QuietPeriod time.Duration
 	// MaxDuration は、記録を始めてから終えるまでの上限の時間。0 なら DefaultMaxDuration。
 	MaxDuration time.Duration
+	// RestartGrace は、どの取り付けのイベントも終わったあと、起動し直したプロセスへの取り付け（Restarted）を
+	// 待つ時間。待つあいだは静かな時間を測らない。0 なら DefaultRestartGrace。
+	RestartGrace time.Duration
 	// OnStop は、記録が終わるたびに（理由によらず）呼ぶ。nil なら呼ばない。記録を終える goroutine から呼ぶので、
 	// 長く止めない。
 	OnStop func(StopResult)
@@ -69,12 +85,14 @@ type TracingConfig struct {
 
 // Tracing は、記録を一度に1つだけ持ち、始めて終えるユースケース（要件の「データの追跡とソースコードリーディング」）。
 // 送信を待たずに始められるので、kubectl など UI 以外から送ったデータも記録できる。記録は Stop で終えるほか、
-// 最初のステップのあと静かな時間が続いたとき、上限の時間に達したとき、どの取り付けのイベントも終わったときに自動で終える。
+// 最初のステップのあと静かな時間が続いたとき、上限の時間に達したとき、どの取り付けのイベントも終わって
+// RestartGrace のうちに取り付け直されなかったときに自動で終える。
 type Tracing struct {
 	recorder *Recorder
 	targets  TargetSource
 	quiet    time.Duration
 	max      time.Duration
+	grace    time.Duration
 	onStop   func(StopResult)
 	now      func() time.Time
 
@@ -100,14 +118,15 @@ func NewTracing(cfg TracingConfig) (*Tracing, error) {
 		return nil, errors.New("tracing: missing Recorder")
 	case cfg.Targets == nil:
 		return nil, errors.New("tracing: missing Targets")
-	case cfg.QuietPeriod < 0 || cfg.MaxDuration < 0:
-		return nil, fmt.Errorf("tracing: negative duration (quiet %s, max %s)", cfg.QuietPeriod, cfg.MaxDuration)
+	case cfg.QuietPeriod < 0 || cfg.MaxDuration < 0 || cfg.RestartGrace < 0:
+		return nil, fmt.Errorf("tracing: negative duration (quiet %s, max %s, restart grace %s)", cfg.QuietPeriod, cfg.MaxDuration, cfg.RestartGrace)
 	}
 	t := &Tracing{
 		recorder: cfg.Recorder,
 		targets:  cfg.Targets,
 		quiet:    cmp.Or(cfg.QuietPeriod, DefaultQuietPeriod),
 		max:      cmp.Or(cfg.MaxDuration, DefaultMaxDuration),
+		grace:    cmp.Or(cfg.RestartGrace, DefaultRestartGrace),
 		onStop:   cfg.OnStop,
 		now:      cfg.Now,
 	}
@@ -156,6 +175,29 @@ func (t *Tracing) Current() (domain.TraceID, bool) {
 	return t.cur.rec.ID(), true
 }
 
+// Restarted は、コンポーネントを起動し直したことを記録の途中のトレースに伝える（#124）。印（mark）を足し、
+// 新しいプロセス（target）に追跡を取り付け直して、その後のイベントも同じトレースに足す。記録していなければ
+// 何もしない。伝えている途中に記録が終わったら、残りは何もせずに nil を返す。印と取り付けは、片方に失敗しても
+// もう片方を試し、両方の誤りを返す。
+func (t *Tracing) Restarted(ctx context.Context, target Target, mark domain.RestartMark) error {
+	t.mu.Lock()
+	a := t.cur
+	t.mu.Unlock()
+	if a == nil {
+		return nil
+	}
+	ignoreFinished := func(err error) error {
+		if errors.Is(err, domain.ErrTraceFinished) {
+			return nil
+		}
+		return err
+	}
+	return errors.Join(
+		ignoreFinished(a.rec.MarkRestart(ctx, mark)),
+		ignoreFinished(a.rec.Attach(ctx, target)),
+	)
+}
+
 // Stop は記録の途中のトレースを終え、完了したトレースを返す（エラーは Recording.Stop のもの）。
 // 記録していなければ domain.ErrNotFound を返す（自動で終えたあとも）。ctx は終わるのを待つあいだだけ使い、
 // ctx が先に終わっても記録は終える（結果は OnStop に渡す）。
@@ -187,7 +229,7 @@ func (t *Tracing) watch(ctx context.Context, a *activeRecording) {
 	defer quiet.Stop()
 	defer limit.Stop()
 
-	reason := waitStop(a, quiet, limit, t.quiet)
+	reason := waitStop(a, quiet, limit, t.quiet, t.grace)
 	trace, err := a.rec.Stop(ctx)
 	a.result = StopResult{ID: a.rec.ID(), Reason: reason, Trace: trace, Err: err}
 
@@ -202,20 +244,67 @@ func (t *Tracing) watch(ctx context.Context, a *activeRecording) {
 	}
 }
 
-// waitStop は、記録を終える理由が来るまで待つ。
-func waitStop(a *activeRecording, quiet, limit *time.Timer, period time.Duration) StopReason {
+// waitStop は、記録を終える理由が来るまで待つ。どの取り付けのイベントも終わったら（Recording.Idle）、静かな時間を
+// 測るのをやめて grace だけ待ち、そのあいだに取り付け直されたら（Recording.attached）静かな時間を測り直す。
+func waitStop(a *activeRecording, quiet, limit *time.Timer, period, grace time.Duration) StopReason {
+	var (
+		stepped bool // 最初のステップが届いたか。静かな時間はそこから測る。
+		waiting *time.Timer
+		waitC   <-chan time.Time
+		idle    <-chan struct{}
+	)
+	defer func() {
+		if waiting != nil {
+			waiting.Stop()
+		}
+	}()
 	for {
+		idle = nil
+		if waiting == nil {
+			idle = a.rec.Idle()
+		}
 		select {
 		case <-a.rec.stepped:
-			quiet.Reset(period)
+			stepped = true
+			if waiting == nil {
+				quiet.Reset(period)
+			}
 		case <-quiet.C:
 			return StopQuiet
 		case <-limit.C:
 			return StopMaxDuration
 		case <-a.stop:
 			return StopRequested
-		case <-a.rec.done:
+		case <-idle:
+			quiet.Stop()
+			waiting = time.NewTimer(grace)
+			waitC = waiting.C
+		case <-a.rec.attached:
+			if waiting != nil && !isClosed(a.rec.Idle()) {
+				waiting.Stop()
+				waiting, waitC = nil, nil
+				if stepped {
+					quiet.Reset(period)
+				}
+			}
+		case <-waitC:
+			if !isClosed(a.rec.Idle()) { // 取り付け直したばかりで、attached をまだ受けていない。
+				waiting, waitC = nil, nil
+				if stepped {
+					quiet.Reset(period)
+				}
+				continue
+			}
 			return StopTargetsEnded
 		}
+	}
+}
+
+func isClosed(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
 	}
 }

@@ -1,0 +1,77 @@
+// 関連付けのルールの定義（docs/decisions/0012-portable-formats.md の移す順番の4、#158、#330）。
+//
+// correlationrule/builtin は、組み込みのルールを CorrelationRuleSet の YAML のファイル（rules.yaml）で持つ。YAML は
+// 読むときに JSON に直し、protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目が
+// あれば誤りにする。意味は internal/adapter/correlationrule/builtin/rule.go の Definition と同じ。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+// CorrelationRuleSet は、関連付けのルールのファイルの中身。
+message CorrelationRuleSet {
+  // rules は、ファイルに書いた順のルール。
+  repeated CorrelationRule rules = 1;
+}
+
+// CorrelationRule は、1つの関連付けのルール。
+message CorrelationRule {
+  // name はルールの名前。関連付け（domain.Link.Rule）に入る。
+  string name = 1;
+  // kind は、根拠として表示するキーの種類（domain.CorrelationKeyKind。例: "goroutine"、"etcd-key-revision"）。
+  string kind = 2;
+  // edges は、どの観測する箇所からどの観測する箇所へ結ぶか。
+  repeated CorrelationEdge edges = 3;
+  // require は、イベントがその名前の値を持つときに求める値（例: 成功した Txn だけを結ぶ succeeded: "true"）。
+  // 値を持たないイベントには求めない。
+  map<string, string> require = 4;
+  // same_component が true なら、同じコンポーネントのイベントどうしだけを結ぶ（goroutine の ID のように、プロセスの
+  // 中だけで決まる値に使う）。
+  bool same_component = 5;
+  // ordered が true なら、from の後に観測した to だけを結び、同じコンポーネントの関連付けを、from と to の観測する
+  // 箇所の組ごとに from の後で最も近い to の1件に絞る。同じプロセスの中の前後にだけ使う。
+  bool ordered = 6;
+  // merge は、1回の処理にまとまるイベントの決まり（workqueue のように、同じキーの追加が1回の取り出しにまとまる）。
+  CorrelationMerge merge = 7;
+}
+
+// CorrelationEndpoint は、関連付けの片方の端。probe のイベントから fields の値を取り出して、キーの値にする。
+message CorrelationEndpoint {
+  // probe は観測する箇所の ID。
+  string probe = 1;
+  // fields は、キーの値を作る取り出した値の名前（domain.Extraction.Name）。"$goroutine" は goroutine の ID を表す。
+  // 2つ以上なら sep でつなぐ。どれかの値が空なら、キーを作らない。
+  repeated string fields = 2;
+  // sep は fields の値をつなぐ区切り。空なら "@"。
+  string sep = 3;
+}
+
+// CorrelationEdge は、from の端のイベントから to の端のイベントへの関連付け。両端の値が一致したときに結ぶ。
+message CorrelationEdge {
+  CorrelationEndpoint from = 1;
+  CorrelationEndpoint to = 2;
+  // next が true なら、to が from と同じコンポーネントの同じ goroutine で、from の次に観測したイベントのときだけ結ぶ。
+  bool next = 3;
+  // unless_next は、from と同じ goroutine で from の次に観測したイベントがこの観測する箇所なら、結ばない。
+  repeated string unless_next = 4;
+  // unless_observed は、記録にこの観測する箇所のイベントが1つでもあれば、結ばない。
+  repeated string unless_observed = 5;
+  // latest が true なら（ordered のルールだけ）、to ごとに前で最も近い from に絞る。
+  bool latest = 6;
+  // via があれば、その決まりでも確かめる。
+  CorrelationVia via = 7;
+}
+
+// CorrelationVia は、from が持つ値を、記録の中のほかのイベントを通して to の値と比べる決まり。from の field の値を
+// match に持つ、lookup の端のイベントのどれかから作った値が、to の端の値と一致すれば結ぶ。
+message CorrelationVia {
+  string field = 1;
+  string match = 2;
+  repeated CorrelationEndpoint lookup = 3;
+  CorrelationEndpoint to = 4;
+}
+
+// CorrelationMerge は、add の端のイベントが、同じ値の drain の端のイベントが来るまでのあいだ、1つの組にまとまる決まり。
+message CorrelationMerge {
+  repeated CorrelationEndpoint add = 1;
+  repeated CorrelationEndpoint drain = 2;
+}

@@ -669,3 +669,95 @@ func TestRecordPublishesSteps(t *testing.T) {
 		})
 	}
 }
+
+// TestRecordAttachErrors は、記録の途中の取り付けに失敗しても記録を続け、記録を終えたあとは取り付けずに
+// domain.ErrTraceFinished を返すことを確かめる。
+func TestRecordAttachErrors(t *testing.T) {
+	ctx := testContext(t)
+	rejected := domain.Process{Component: kcm, PID: 102, BinaryPath: kcmProcess.BinaryPath}
+	fake := tracerfake.New(kcmProcess, rejected)
+	refusing := &refusingTracer{Tracer: fake, refused: map[int]bool{}, detach: map[int]bool{}}
+	r := newRecorder(t, usecase.RecorderConfig{Tracer: refusing, Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Store: storefake.New()})
+	rec, err := r.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess, Source: deploymentHeader.Source}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unknown := domain.Process{Component: kcm, PID: 999, BinaryPath: kcmProcess.BinaryPath}
+	if err := rec.Attach(ctx, usecase.Target{Process: unknown, Source: deploymentHeader.Source}); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Attach to an unknown process = %v, want ErrNotFound", err)
+	}
+	// 観測する箇所の定義がないコンポーネントには取り付けない。
+	other := domain.Process{Component: "no-probes", PID: 5}
+	if err := rec.Attach(ctx, usecase.Target{Process: other, Source: deploymentHeader.Source}); err != nil {
+		t.Errorf("Attach to a component without probes = %v, want nil", err)
+	}
+	// 観測する箇所の設定に失敗したら、取り付けたものを外す。記録は続ける。
+	refusing.refuse(rejected.PID)
+	if err := rec.Attach(ctx, usecase.Target{Process: rejected, Source: deploymentHeader.Source}); err == nil {
+		t.Error("Attach whose SetProbes fails = nil, want an error")
+	}
+	if !refusing.detached(rejected.PID) {
+		t.Error("the session whose SetProbes failed was not detached")
+	}
+	fake.Run(kcmProcess, workqueueAdd("default/web"))
+	tr, err := rec.Stop(ctx)
+	if err != nil || len(tr.Steps) != 1 {
+		t.Fatalf("Stop = %d steps, %v, want 1 step", len(tr.Steps), err)
+	}
+	if err := rec.Attach(ctx, usecase.Target{Process: kcmProcess, Source: deploymentHeader.Source}); !errors.Is(err, domain.ErrTraceFinished) {
+		t.Errorf("Attach after Stop = %v, want ErrTraceFinished", err)
+	}
+	if err := rec.MarkRestart(ctx, domain.RestartMark{Component: kcm}); !errors.Is(err, domain.ErrTraceFinished) {
+		t.Errorf("MarkRestart after Stop = %v, want ErrTraceFinished", err)
+	}
+}
+
+// refusingTracer は、refuse で指定したプロセスのセッションの SetProbes を失敗させ、外したかを記録する。
+type refusingTracer struct {
+	port.Tracer
+	mu      sync.Mutex
+	refused map[int]bool
+	detach  map[int]bool
+}
+
+func (r *refusingTracer) refuse(pid int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.refused[pid] = true
+}
+
+func (r *refusingTracer) detached(pid int) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.detach[pid]
+}
+
+func (r *refusingTracer) Attach(ctx context.Context, p domain.Process) (port.TraceSession, error) {
+	s, err := r.Tracer.Attach(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.refused[p.PID] {
+		return s, nil
+	}
+	return refusingSession{TraceSession: s, pid: p.PID, t: r}, nil
+}
+
+type refusingSession struct {
+	port.TraceSession
+	pid int
+	t   *refusingTracer
+}
+
+func (s refusingSession) SetProbes(context.Context, []domain.Probe) error {
+	return errors.New("probes refused")
+}
+
+func (s refusingSession) Detach(ctx context.Context) error {
+	s.t.mu.Lock()
+	s.t.detach[s.pid] = true
+	s.t.mu.Unlock()
+	return s.TraceSession.Detach(ctx)
+}

@@ -1,0 +1,4 @@
+
+create-boxes container: etcd-0,kube-apiserver-0,kube-controller-manager-0,kube-scheduler-0,build,backend: started
+create-boxes container: etcd-0,kube-apiserver-0,kube-controller-manager-0,kube-scheduler-0,build,backend: succeeded
+UI: http://127.0.0.1:8080/

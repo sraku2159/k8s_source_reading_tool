@@ -88,10 +88,26 @@ type Target struct {
 
 // Recording は記録の途中のトレース。Recorder.Start が返す。
 type Recording struct {
-	r        *Recorder
-	id       domain.TraceID
-	object   domain.SubmittedObject
+	r      *Recorder
+	id     domain.TraceID
+	object domain.SubmittedObject
+	// in は、すべてのセッションのイベントを書き手に渡す。Stop を始め、読み手がいなくなったら閉じる。
+	in chan domain.Event
+
+	// mu は、下の欄を守る。記録の途中に Attach でセッションが増える。
+	mu       sync.Mutex
 	sessions []port.TraceSession
+	// kinds は、観測する箇所ごとのステップの種類（domain.Probe.StepKind）。
+	kinds map[probeRef]string
+	// readers は、イベントを読み終えていないセッションの数。
+	readers int
+	// idle は、readers が 0 のあいだ閉じている（どのセッションのイベントも終わった）。Attach で読み手が増えたら
+	// 新しいチャネルに替える。
+	idle chan struct{}
+	// attached は、記録の途中の Attach で読み手が増えるたびに、空いていれば1つ送る。
+	attached chan struct{}
+	// closed は、Stop を始めたこと。以降は Attach で取り付けない。inClosed は、in を閉じたこと。
+	closed, inClosed bool
 
 	// done は、すべてのセッションのイベントを読み終えて、書き手が終わったら閉じる。
 	done chan struct{}
@@ -166,24 +182,134 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 		return fail(fmt.Errorf("create trace: %w", err))
 	}
 
-	rec := &Recording{r: r, id: id, object: header.Object, sessions: sessions, done: make(chan struct{}), stepped: make(chan struct{}, 1)}
-	in := make(chan domain.Event)
-	var readers sync.WaitGroup
-	for _, s := range sessions {
-		readers.Add(1)
-		go func() {
-			defer readers.Done()
-			for e := range s.Events() {
-				in <- e
-			}
-		}()
+	rec := &Recording{
+		r: r, id: id, object: header.Object, in: make(chan domain.Event), kinds: kinds,
+		idle: make(chan struct{}), attached: make(chan struct{}, 1),
+		done: make(chan struct{}), stepped: make(chan struct{}, 1),
 	}
-	go func() {
-		readers.Wait()
-		close(in)
-	}()
-	go rec.write(context.WithoutCancel(ctx), in, kinds)
+	rec.mu.Lock()
+	for _, s := range sessions {
+		rec.addLocked(s)
+	}
+	rec.mu.Unlock()
+	go rec.write(context.WithoutCancel(ctx), rec.in)
 	return rec, nil
+}
+
+// Attach は、記録の途中に target のプロセスへ追跡を取り付け、そのイベントも同じトレースに足す。記録の途中に
+// 起動し直したコンポーネント（#124）の新しいプロセスを追い続けるのに使う。観測する箇所の定義がなければ何もしない。
+//
+// どのセッションのイベントも終わったあと（Idle）でも、Stop を始めるまでは取り付ける（古いプロセスが終わってから
+// 新しいプロセスができるため）。Stop を始めたあとは取り付けず、domain.ErrTraceFinished を返す。定義の取得、
+// 取り付け、観測する箇所の設定に失敗したら、取り付けたものを外してエラーを返す（記録は続ける）。
+func (rec *Recording) Attach(ctx context.Context, t Target) error {
+	probes, err := rec.r.probes.ProbesFor(ctx, t.Process.Component, t.Source)
+	if err != nil {
+		return fmt.Errorf("probes for %s: %w", t.Process.Component, err)
+	}
+	if len(probes) == 0 {
+		return nil
+	}
+	if rec.isClosed() {
+		return rec.finished()
+	}
+	s, err := rec.r.tracer.Attach(ctx, t.Process)
+	if err != nil {
+		return fmt.Errorf("attach to %s (pid %d): %w", t.Process.Component, t.Process.PID, err)
+	}
+	detach := func(err error) error {
+		if derr := s.Detach(context.WithoutCancel(ctx)); derr != nil {
+			err = fmt.Errorf("%w (and detach: %w)", err, derr)
+		}
+		return err
+	}
+	if err := s.SetProbes(ctx, probes); err != nil {
+		return detach(fmt.Errorf("set probes for %s: %w", t.Process.Component, err))
+	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if rec.closed {
+		return detach(rec.finished())
+	}
+	for _, p := range probes {
+		rec.kinds[probeRef{t.Process.Component, p.ID}] = p.StepKind
+	}
+	rec.addLocked(s)
+	select {
+	case rec.attached <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+// Idle は、どのセッションのイベントも終わったら閉じるチャネルを返す。Attach でセッションが増えると、
+// 次に呼んだときは新しい（開いた）チャネルを返す。
+func (rec *Recording) Idle() <-chan struct{} {
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	return rec.idle
+}
+
+// MarkRestart は、記録の途中にコンポーネントを起動し直した印をトレースに足す。完了したトレースには
+// domain.ErrTraceFinished を返す（TraceStore.AppendRestart の誤り）。
+func (rec *Recording) MarkRestart(ctx context.Context, mark domain.RestartMark) error {
+	if err := rec.r.store.AppendRestart(ctx, rec.id, mark); err != nil {
+		return fmt.Errorf("mark restart of %s in trace %s: %w", mark.Component, rec.id, err)
+	}
+	return nil
+}
+
+func (rec *Recording) finished() error {
+	return fmt.Errorf("trace %s: %w", rec.id, domain.ErrTraceFinished)
+}
+
+func (rec *Recording) isClosed() bool {
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	return rec.closed
+}
+
+// addLocked は、セッションを足し、そのイベントを in に流す読み手を始める。rec.mu を持って呼ぶ。最後の読み手が
+// 読み終えたら、Stop を始めていれば in を閉じ、そうでなければ idle を閉じる。
+func (rec *Recording) addLocked(s port.TraceSession) {
+	select {
+	case <-rec.idle: // どのセッションのイベントも終わったあとに足すので、開いたチャネルに替える。
+		rec.idle = make(chan struct{})
+	default:
+	}
+	rec.sessions = append(rec.sessions, s)
+	rec.readers++
+	go func() {
+		for e := range s.Events() {
+			rec.in <- e
+		}
+		rec.mu.Lock()
+		defer rec.mu.Unlock()
+		rec.readers--
+		if rec.readers > 0 {
+			return
+		}
+		if rec.closed {
+			rec.closeInLocked()
+		} else {
+			close(rec.idle)
+		}
+	}()
+}
+
+// closeInLocked は、まだ閉じていなければ in を閉じる。rec.mu を持って呼ぶ。
+func (rec *Recording) closeInLocked() {
+	if !rec.inClosed {
+		rec.inClosed = true
+		close(rec.in)
+	}
+}
+
+// kind は、イベントの観測する箇所のステップの種類を返す。
+func (rec *Recording) kind(e domain.Event) string {
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	return rec.kinds[probeRef{e.Component, e.Probe}]
 }
 
 // probeRef は、コンポーネントの中の観測する箇所。観測する箇所の ID はコンポーネントの中でだけ一意。
@@ -194,14 +320,14 @@ type probeRef struct {
 
 // write は、届いたイベントをステップにして保存先に足す。保存に失敗したら、以降は保存せずにイベントを読み捨てる
 // （追跡の方式を詰まらせない）。失敗は Stop が返す。
-func (rec *Recording) write(ctx context.Context, in <-chan domain.Event, kinds map[probeRef]string) {
+func (rec *Recording) write(ctx context.Context, in <-chan domain.Event) {
 	defer close(rec.done)
 	for e := range in {
 		if rec.writeErr != nil {
 			continue
 		}
 		id := domain.StepID("s" + strconv.Itoa(len(rec.steps)+1))
-		step, values := rec.r.step(id, e, kinds)
+		step, values := rec.r.step(id, e, rec.kind(e))
 		if err := rec.r.store.AppendStep(ctx, rec.id, step, values); err != nil {
 			rec.writeErr = fmt.Errorf("append step %s: %w", id, err)
 			continue
@@ -226,7 +352,7 @@ func (rec *Recording) publish(ctx context.Context, step domain.Step) {
 }
 
 // step はイベントからステップを作る。捨てたイベントの知らせは、関連付けのルールに渡さない。
-func (r *Recorder) step(id domain.StepID, e domain.Event, kinds map[probeRef]string) (domain.Step, domain.StepValues) {
+func (r *Recorder) step(id domain.StepID, e domain.Event, kind string) (domain.Step, domain.StepValues) {
 	if e.Lost > 0 {
 		return domain.Step{ID: id, Component: e.Component, Time: e.Time, Lost: e.Lost}, domain.StepValues{}
 	}
@@ -242,7 +368,7 @@ func (r *Recorder) step(id domain.StepID, e domain.Event, kinds map[probeRef]str
 		ID:        id,
 		Probe:     e.Probe,
 		Component: e.Component,
-		Kind:      kinds[probeRef{e.Component, e.Probe}],
+		Kind:      kind,
 		Function:  e.Function,
 		Goroutine: e.Goroutine,
 		Time:      e.Time,
@@ -264,8 +390,15 @@ func (rec *Recording) Stop(ctx context.Context) (domain.Trace, error) {
 }
 
 func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
+	rec.mu.Lock()
+	rec.closed = true
+	if rec.readers == 0 {
+		rec.closeInLocked()
+	}
+	sessions := slices.Clone(rec.sessions)
+	rec.mu.Unlock()
 	var detachErr error
-	for _, s := range rec.sessions {
+	for _, s := range sessions {
 		if err := s.Detach(ctx); err != nil {
 			detachErr = errors.Join(detachErr, fmt.Errorf("detach: %w", err))
 		}
