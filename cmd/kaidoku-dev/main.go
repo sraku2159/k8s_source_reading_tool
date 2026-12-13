@@ -146,7 +146,9 @@ type app struct {
 	relay  <-chan error
 	// keeping は、Node の模擬の維持（usecase.KeepNodes）が終わると閉じる。ctx が終わると終わる。
 	keeping <-chan struct{}
-	address string
+	// watchingLeader は、リーダーを失ったコンポーネントの見張り（usecase.LeaderLoss）が終わると閉じる。ctx が終わると終わる。
+	watchingLeader <-chan struct{}
+	address        string
 	// closers は、終えるときに Close で後始末する実装（子プロセスを動かす ComponentRuntime など）。
 	closers []io.Closer
 }
@@ -215,6 +217,10 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	leases, err := leaseRemovers.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
 	events := eventrpc.New(eventrpc.Config{})
 	cluster, err := usecase.NewCluster(usecase.ClusterConfig{
 		Fetcher:           fetcher,
@@ -225,6 +231,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		Data:              runtime,
 		Events:            events,
 		Nodes:             nodes,
+		Leases:            leases,
 		Builders:          builderSet,
 		DependencyReaders: readerSet,
 		WorkDir:           env.WorkDir,
@@ -258,6 +265,10 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		return nil, err
 	}
 	recording, err := newRecording(env, opts, cluster, traces, events, log)
+	if err != nil {
+		return nil, err
+	}
+	watchingLeader, err := watchLeaderLoss(ctx, cluster, catalog, runtime, recording, log)
 	if err != nil {
 		return nil, err
 	}
@@ -318,11 +329,12 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 			// イベントの流れ（WatchEvents）は、サーバーを止めるときに終わらせる。
 			BaseContext: func(net.Listener) context.Context { return ctx },
 		},
-		api:     api,
-		relay:   relay,
-		keeping: keeping,
-		address: ln.Addr().String(),
-		closers: closers,
+		api:            api,
+		relay:          relay,
+		keeping:        keeping,
+		watchingLeader: watchingLeader,
+		address:        ln.Addr().String(),
+		closers:        closers,
 	}, nil
 }
 
@@ -402,6 +414,7 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 		cancel()
 		a.api.Wait()
 		<-a.keeping
+		<-a.watchingLeader
 		return err
 	case <-ctx.Done():
 	}
@@ -413,6 +426,7 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 		log.Error("relay component states", "err", relayErr)
 	}
 	<-a.keeping
+	<-a.watchingLeader
 	return err
 }
 

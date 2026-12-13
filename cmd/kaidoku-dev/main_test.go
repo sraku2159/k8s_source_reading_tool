@@ -48,6 +48,7 @@ func useFakes() map[string]string {
 		"objecttypesource":  Fake,
 		"objectsubmitter":   Fake,
 		"nodesimulator":     Fake,
+		"leaseremover":      Fake,
 		"tracestore":        Fake,
 	}
 }
