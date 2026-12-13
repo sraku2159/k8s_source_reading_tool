@@ -8,7 +8,7 @@
 //   values.jsonl     ValuesLine。steps.jsonl より先に足す
 //   snapshots.jsonl  SnapshotMark。記録の途中にスナップショットを取るたびに足す
 //   restarts.jsonl   RestartMark。記録の途中にコンポーネントを起動し直すたびに足す。版 4 のうちにあとから足した
-//                    ファイルなので、ないトレースは印がないものとして読む
+//                    ファイルなので、ないトレースはマークがないものとして読む
 //   result.json      Result。トレースを完了するときに1回だけ書く。このファイルがあれば完了している
 //
 // 版 2 と 3 は、この定義ではなく Go の構造体をそのまま書いた形で、tracestore/file だけが読める。
@@ -644,7 +644,7 @@ func (x *ValuesLine) GetValues() *StepValues {
 	return nil
 }
 
-// SnapshotMark は、記録の途中に取ったスナップショットの印（domain.SnapshotMark）。
+// SnapshotMark は、記録の途中に取ったスナップショットのマーク（domain.SnapshotMark）。
 type SnapshotMark struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -697,7 +697,7 @@ func (x *SnapshotMark) GetTakenAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// RestartMark は、記録の途中にコンポーネントを起動し直した印（domain.RestartMark）。
+// RestartMark は、記録の途中にコンポーネントを起動し直したマーク（domain.RestartMark）。
 type RestartMark struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Component string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
@@ -1011,10 +1011,10 @@ type Result struct {
 	// unrelated は、送信したデータに関係しないとみなしたステップの ID（domain.TraceResult.Unrelated、
 	// docs/decisions/0016-trace-filtering.md）。足すだけの項目なので版は 4 のまま（読み手は知らない項目を無視する）。
 	Unrelated []string `protobuf:"bytes,6,rep,name=unrelated,proto3" json:"unrelated,omitempty"`
-	// captures は、記録の途中に詳しく記録する関数の入口で取った写しの印（domain.TraceResult.Captures、
+	// captures は、記録の途中に詳しく記録する関数の入口で取ったスナップショットのマーク（domain.TraceResult.Captures、
 	// docs/decisions/0019-detailed-functions.md の案G）。足すだけの項目なので版は 4 のまま。
 	Captures []*CaptureMark `protobuf:"bytes,7,rep,name=captures,proto3" json:"captures,omitempty"`
-	// capture_skips は、入口に当たったが写さなかった印（domain.TraceResult.CaptureSkips）。
+	// capture_skips は、入口に当たったがスナップショットを取らなかったマーク（domain.TraceResult.CaptureSkips）。
 	CaptureSkips  []*CaptureSkipMark `protobuf:"bytes,8,rep,name=capture_skips,json=captureSkips,proto3" json:"capture_skips,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1106,7 +1106,8 @@ func (x *Result) GetCaptureSkips() []*CaptureSkipMark {
 	return nil
 }
 
-// CaptureMark は、写しの印（domain.CaptureMark）。写しの中身はコンポーネントのコンテナにあり、印は ID で指す。
+// CaptureMark は、詳しく記録する関数の入口で取ったスナップショットのマーク（domain.CaptureMark）。スナップショットの
+// 中身はコンポーネントのコンテナにあり、マークは ID（ui.v1.Capture の id）で指す。
 type CaptureMark struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Capture   string                 `protobuf:"bytes,1,opt,name=capture,proto3" json:"capture,omitempty"`
@@ -1116,7 +1117,7 @@ type CaptureMark struct {
 	At        *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=at,proto3" json:"at,omitempty"`
 	// paused は、当たったスレッドが止まっていた長さ。
 	Paused *durationpb.Duration `protobuf:"bytes,6,opt,name=paused,proto3" json:"paused,omitempty"`
-	// step は、写しと同じ呼び出しを観測したステップの ID。見つからなければ空。
+	// step は、スナップショットと同じ呼び出しを観測したステップの ID。見つからなければ空。
 	Step          string `protobuf:"bytes,7,opt,name=step,proto3" json:"step,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1201,15 +1202,15 @@ func (x *CaptureMark) GetStep() string {
 	return ""
 }
 
-// CaptureSkipMark は、写さなかった印（domain.CaptureSkipMark）。
+// CaptureSkipMark は、スナップショットを取らなかったマーク（domain.CaptureSkipMark）。
 type CaptureSkipMark struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Component string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
 	Function  string                 `protobuf:"bytes,2,opt,name=function,proto3" json:"function,omitempty"`
 	Goroutine int64                  `protobuf:"varint,3,opt,name=goroutine,proto3" json:"goroutine,omitempty"`
 	At        *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=at,proto3" json:"at,omitempty"`
-	// reason は写さなかった理由（domain.CaptureSkipReason）。"over-budget" はディスクの上限、"busy" は前の写しを
-	// 処理している途中、"failed" は写しを作れなかったこと。知らない値は、理由の分からないものとして読む。
+	// reason はスナップショットを取らなかった理由（domain.CaptureSkipReason）。"over-budget" はディスクの上限、"busy" は前のスナップショットを
+	// 処理している途中、"failed" はスナップショットを作れなかったこと。知らない値は、理由の分からないものとして読む。
 	Reason string `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
 	// step は、同じ呼び出しを観測したステップの ID。見つからなければ空。
 	Step          string `protobuf:"bytes,6,opt,name=step,proto3" json:"step,omitempty"`

@@ -84,8 +84,12 @@ type Config struct {
 	// failed_precondition を返す。開いたダンプは、どの要求にも使われないまま SnapshotViewIdle が過ぎるか、
 	// スナップショットを消すか、Context が終わったら閉じる。
 	SnapshotReader port.SnapshotReader
-	// SnapshotViewIdle は、開いたダンプを使われないまま開いておく時間。0 なら DefaultSnapshotViewIdle。
+	// SnapshotViewIdle は、開いたダンプ（Captures で開いたスナップショットも）を使われないまま開いておく時間。0 なら DefaultSnapshotViewIdle。
 	SnapshotViewIdle time.Duration
+	// Captures は、詳しく記録する関数の入口で取ったスナップショットの目録と、開く・消す操作。nil なら一覧は空、
+	// ほかは failed_precondition を返す。開いたスナップショットは、どの要求にも使われないまま SnapshotViewIdle が
+	// 過ぎるか、消すか、Context が終わったら閉じる。
+	Captures port.CaptureStore
 	// Breakpoints は、ブレークポイントの操作。nil なら一覧は空、ほかは failed_precondition を返す。
 	Breakpoints Breakpoints
 	// DetailedFunctions は、詳しく記録する関数の一覧と指定。nil なら一覧は空、指定と解除は failed_precondition を返す。
@@ -120,7 +124,7 @@ type Server struct {
 	log  *slog.Logger
 	mux  *http.ServeMux
 	busy atomic.Bool
-	// logHeartbeat は、cfg.LogHeartbeat に既定を当てたもの。
+	// logHeartbeat は、cfg.LogHeartbeat が 0 ならデフォルトにしたもの。
 	logHeartbeat time.Duration
 	pending      sync.WaitGroup
 }
@@ -172,10 +176,13 @@ func New(cfg Config) (*Server, error) {
 	api.Handle(uiv1connect.NewTraceServiceHandler(traces, connect.WithReadMaxBytes(maxRequestBytes)))
 	snapshots := snapshotService{snapshots: cfg.Snapshots}
 	if cfg.SnapshotReader != nil {
-		snapshots.views = newOpenViews(cfg.SnapshotReader, cfg.SnapshotViewIdle)
+		snapshots.views = newOpenViews(openSnapshotDump(cfg.SnapshotReader), cfg.SnapshotViewIdle)
 		context.AfterFunc(cfg.Context, snapshots.views.closeAll)
 	}
 	api.Handle(uiv1connect.NewSnapshotServiceHandler(snapshots, connect.WithReadMaxBytes(maxRequestBytes)))
+	captures := newCaptureService(cfg.Captures, cfg.SnapshotViewIdle)
+	context.AfterFunc(cfg.Context, captures.closeAll)
+	api.Handle(uiv1connect.NewCaptureServiceHandler(captures, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewBreakpointServiceHandler(breakpointService{breakpoints: cfg.Breakpoints}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewDetailedFunctionServiceHandler(detailedFunctionService{detailed: cfg.DetailedFunctions}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewProbeServiceHandler(probeService{probes: cfg.Probes, sources: cfg.Cluster.Sources}, connect.WithReadMaxBytes(maxRequestBytes)))

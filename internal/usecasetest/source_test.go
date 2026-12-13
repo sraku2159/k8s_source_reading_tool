@@ -23,7 +23,7 @@ func pins(kubernetes, etcdSpec domain.SourceSpec) map[domain.SourceName]domain.S
 	return p
 }
 
-// TestStartBuildsEtcdFromKubernetesDependency は、要件の「etcd の参照先の決め方を既定のままにしてクラスタを起動する」
+// TestStartBuildsEtcdFromKubernetesDependency は、要件の「etcd の参照先の決め方をデフォルトのままにしてクラスタを起動する」
 // 行を確かめる。etcd は、Kubernetes の参照先の依存の情報が指す版のタグ（v3.6.8）を etcd のリポジトリから取り出して
 // ビルドし、その参照先と根拠（依存の情報のファイルと行）を返す。
 func TestStartBuildsEtcdFromKubernetesDependency(t *testing.T) {
@@ -98,7 +98,7 @@ func TestStartBuildsEtcdFromKubernetesDependency(t *testing.T) {
 	}
 }
 
-// TestChangingKubernetesRefFollowsEtcd は、要件の「etcd の参照先の決め方を既定のままにして、Kubernetes の参照先を
+// TestChangingKubernetesRefFollowsEtcd は、要件の「etcd の参照先の決め方をデフォルトのままにして、Kubernetes の参照先を
 // v1.36.0 から v1.37.0 に変えて起動する」行を確かめる。etcd の参照先は Kubernetes の参照先の依存の情報に従って
 // 変わり、版が変わったときだけ etcd をビルドし直す。版が変わらないときは、ビルドを省いて前の結果で起動し直す。
 func TestChangingKubernetesRefFollowsEtcd(t *testing.T) {
@@ -188,7 +188,7 @@ func TestPinnedEtcdShowsDifference(t *testing.T) {
 }
 
 // TestPinnedEtcdStartsWithoutDependencyInformation は、指定した etcd の参照先は、依存の情報を読めなくても使い、
-// 比べられなかった理由を返すことを確かめる。依存に従う既定のままなら、読めないところで止め、何も起動しない。
+// 比べられなかった理由を返すことを確かめる。依存に従うデフォルトのままなら、読めないところで止め、何も起動しない。
 func TestPinnedEtcdStartsWithoutDependencyInformation(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)
@@ -326,7 +326,7 @@ func TestStartReusesTheBuildWhenTheBinaryIsGone(t *testing.T) {
 	h.expectAll(ctx, domain.StateRunning)
 }
 
-// TestStartRejectsUnknownOrMissingReferences は、定義にないソースの指定と、指定も既定もないソースを断り、
+// TestStartRejectsUnknownOrMissingReferences は、定義にないソースの指定と、指定もデフォルトもないソースを断り、
 // 何もビルドしないことを確かめる。
 func TestStartRejectsUnknownOrMissingReferences(t *testing.T) {
 	h := newHarness(t)

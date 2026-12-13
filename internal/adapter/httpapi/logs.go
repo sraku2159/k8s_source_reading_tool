@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	// DefaultLogHeartbeat は、ログの流れで空の応答を送る間隔の既定。
+	// DefaultLogHeartbeat は、ログの流れで空の応答を送る間隔のデフォルト。
 	DefaultLogHeartbeat = 15 * time.Second
 	// maxLogBatch は、1つの応答にまとめるログの行の数の上限。行ごとに送ると、ビルドのログのように一度に
 	// 多く出るときに応答の数が増えすぎるため、そのとき届いている分をまとめて送る。
