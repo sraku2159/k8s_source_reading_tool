@@ -549,3 +549,28 @@ func TestNearestInComponent(t *testing.T) {
 		t.Errorf("NearestInComponent = %v, want %v", got, want)
 	}
 }
+
+func TestDetailedFunctionValidate(t *testing.T) {
+	ok := domain.DetailedFunction{Component: "kube-controller-manager", Function: "pkg.f", Depth: domain.MinDetailDepth}
+	if err := ok.Validate(); err != nil {
+		t.Errorf("Validate(%+v) = %v", ok, err)
+	}
+	top := ok
+	top.Depth = domain.MaxDetailDepth
+	if err := top.Validate(); err != nil {
+		t.Errorf("Validate(%+v) = %v", top, err)
+	}
+	for _, f := range []domain.DetailedFunction{
+		{Function: "pkg.f", Depth: 1},
+		{Component: "kube-controller-manager", Depth: 1},
+		{Component: "kube-controller-manager", Function: "pkg.f", Depth: 0},
+		{Component: "kube-controller-manager", Function: "pkg.f", Depth: domain.MaxDetailDepth + 1},
+	} {
+		if err := f.Validate(); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("Validate(%+v) = %v, want ErrInvalidArgument", f, err)
+		}
+	}
+	if ok.Key() != (domain.DetailedFunctionKey{Component: ok.Component, Function: ok.Function}) {
+		t.Errorf("Key() = %+v", ok.Key())
+	}
+}

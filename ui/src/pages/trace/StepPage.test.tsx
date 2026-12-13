@@ -226,7 +226,9 @@ describe("StepPage", () => {
     expect(within(objContent).getByLabelText("Replicas").textContent).toBe("Replicas int32 = 3");
 
     fireEvent.click(within(flow).getByRole("button", { name: "workqueue.(*Typed[...]).Get の引数とローカル変数" }));
-    expect(within(flow).getByLabelText("item").textContent).toBe("item *string = 0xc100（中身はまだ読んでいません）");
+    expect(within(flow).getByLabelText("item").textContent).toBe(
+      "item *string = 0xc100（記録した深さより先です。スナップショットかブレークポイントで開けます）",
+    );
   });
 
   it("says when the step has no recorded values or the values could not be loaded", async () => {
