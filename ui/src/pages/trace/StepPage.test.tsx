@@ -267,7 +267,7 @@ describe("StepPage", () => {
     fireEvent.click(sync);
     expect(sync.getAttribute("aria-expanded")).toBe("true");
     const args = within(flow).getByRole("list", { name: "引数" });
-    expect(within(args).getByLabelText("obj").textContent).toBe("▸ obj interface {} (*apps.Deployment) = 0xc000");
+    expect(within(args).getByLabelText("obj").textContent).toBe("▸ obj interface {}(*apps.Deployment) = 0xc000");
     expect(within(flow).getByLabelText("err").textContent).toBe("err error = 読めませんでした（optimized away）");
 
     fireEvent.click(within(args).getByRole("button", { name: "obj を開く" }));

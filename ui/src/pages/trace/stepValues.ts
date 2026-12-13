@@ -28,14 +28,15 @@ export function frameValuesAt(values: StepValues, index: number): FrameValues | 
 }
 
 /**
- * 値の型の表示。interface の値は、宣言の型のあとに入っている具象型を出す（例: `interface {} (*apps.Deployment)`）。
- * 具象型が宣言の型と同じなら、宣言の型だけを出す。
+ * 値の型の表示。interface の値は、Delve と同じく、interface の型のかっこの中に入っている値の型を書く
+ * （例: `io.Reader(*os.File)`、`interface {}(*apps.Deployment)`）。入っている値の型がない（nil の interface など）
+ * か宣言の型と同じなら、宣言の型だけを出す。
  */
 export function describeValueType(value: Pick<Value, "type" | "concreteType">): string {
   if (value.concreteType === "" || value.concreteType === value.type) {
     return value.type;
   }
-  return value.type === "" ? value.concreteType : `${value.type} (${value.concreteType})`;
+  return value.type === "" ? value.concreteType : `${value.type}(${value.concreteType})`;
 }
 
 /** 値の1行の表示。読めなかった値は理由を出す。 */
