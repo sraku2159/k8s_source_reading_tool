@@ -1,6 +1,8 @@
 package usecase
 
 import (
+	"errors"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -39,5 +41,56 @@ func TestSourceDirStaysInsideWorkDir(t *testing.T) {
 		if got, err := c.sourceDir(domain.SourceName(bad), "0123abcd"); err == nil {
 			t.Errorf("sourceDir(%q, 0123abcd) = %q, want an error", bad, got)
 		}
+	}
+}
+
+// readGoVersion は、渡された読み方で dir の .go-version と go.mod を読む。ないファイルは空とみなし、ほかの読み誤りは
+// そのまま返す。
+func TestReadGoVersion(t *testing.T) {
+	const dir = "/work/source/etcd/0123abcd"
+	errRead := errors.New("disk on fire")
+	files := func(m map[string]string, fail map[string]bool) func(string) ([]byte, error) {
+		return func(name string) ([]byte, error) {
+			base := filepath.Base(name)
+			if filepath.Dir(name) != dir {
+				t.Errorf("read %q, want a file in %q", name, dir)
+			}
+			if fail[base] {
+				return nil, errRead
+			}
+			if v, ok := m[base]; ok {
+				return []byte(v), nil
+			}
+			return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+		}
+	}
+	tests := []struct {
+		name    string
+		files   map[string]string
+		fail    map[string]bool
+		want    string
+		wantErr error
+	}{
+		{"go-version wins", map[string]string{".go-version": "1.24.13\n", "go.mod": "module x\n\ngo 1.23.0\n"}, nil, "1.24.13", nil},
+		{"go.mod only", map[string]string{"go.mod": "module x\n\ngo 1.23.0\ntoolchain go1.24.2\n"}, nil, "1.24.2", nil},
+		{"neither", nil, nil, "", nil},
+		{"read error", map[string]string{"go.mod": "module x\n\ngo 1.23.0\n"}, map[string]bool{".go-version": true}, "", errRead},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := readGoVersion(files(tt.files, tt.fail), dir)
+			switch {
+			case tt.wantErr != nil:
+				if !errors.Is(err, tt.wantErr) {
+					t.Errorf("got %q, %v; want %v", got, err, tt.wantErr)
+				}
+			case tt.want == "":
+				if err == nil {
+					t.Errorf("got %q, want an error (no version anywhere)", got)
+				}
+			case err != nil || got != tt.want:
+				t.Errorf("got %q, %v; want %q", got, err, tt.want)
+			}
+		})
 	}
 }

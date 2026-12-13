@@ -37,6 +37,9 @@ type ClusterConfig struct {
 	WorkDir string
 	// Now は、Status が返す状態の時刻を返す。nil なら time.Now。
 	Now func() time.Time
+	// ReadFile は、取り出したソースのファイル（.go-version と go.mod）を読む。os.ReadFile と同じく、ないファイルには
+	// fs.ErrNotExist を包んだ誤りを返す。nil なら os.ReadFile。
+	ReadFile func(name string) ([]byte, error)
 }
 
 // Cluster は、バックエンドで、ソースコードの取得、コンポーネントのビルドと起動、停止、データの初期化を行う
@@ -51,6 +54,7 @@ type ClusterConfig struct {
 // それまでに止めたコンポーネントは止まったままになる。
 type Cluster struct {
 	now           func() time.Time
+	readFile      func(name string) ([]byte, error)
 	fetcher       port.SourceFetcher
 	catalog       port.ComponentCatalog
 	sourceCatalog port.SourceCatalog
@@ -107,8 +111,13 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 	if now == nil {
 		now = time.Now
 	}
+	readFile := cfg.ReadFile
+	if readFile == nil {
+		readFile = os.ReadFile
+	}
 	return &Cluster{
 		now:           now,
+		readFile:      readFile,
 		fetcher:       cfg.Fetcher,
 		catalog:       cfg.Catalog,
 		sourceCatalog: cfg.SourceCatalog,
@@ -406,7 +415,7 @@ func (c *Cluster) prepare(ctx context.Context, name domain.SourceName, spec doma
 	var goVersion string
 	if err := c.step(ctx, StepGoVersion, dir, func() error {
 		var err error
-		goVersion, err = readGoVersion(dir)
+		goVersion, err = readGoVersion(c.readFile, dir)
 		return err
 	}); err != nil {
 		return domain.BuildSource{}, err
@@ -421,10 +430,11 @@ func describeSpec(spec domain.SourceSpec) string {
 	return spec.Location + "@" + spec.Ref
 }
 
-// readGoVersion は、dir の .go-version と go.mod から、ビルドに使う Go の版を読む（domain.ParseGoVersion）。
-func readGoVersion(dir string) (string, error) {
+// readGoVersion は、dir の .go-version と go.mod を readFile で読み、ビルドに使う Go の版を決める
+// （domain.ParseGoVersion）。ないファイルは空として扱う。
+func readGoVersion(readFile func(string) ([]byte, error), dir string) (string, error) {
 	read := func(name string) ([]byte, error) {
-		b, err := os.ReadFile(filepath.Join(dir, name))
+		b, err := readFile(filepath.Join(dir, name))
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
