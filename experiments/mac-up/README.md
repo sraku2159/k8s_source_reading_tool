@@ -1,0 +1,124 @@
+# Mac で kaidoku-dev up を初めて試す手順
+
+[#282](https://github.com/sraku2159/k8s_source_reading_tool/issues/282)。Mac（Apple Silicon、OrbStack）で `kaidoku-dev up` を打ち、フェーズ1の箱（コンポーネント4つ、ビルド、バックエンド）がそろって UI が開くかを確かめます。上から順にコピーして貼るだけで動かせるようにまとめました。
+
+- 所要時間: 30分ほど（初回のイメージのビルドが大半）。
+- この手順は Mac では試していません。ここの Linux の VM で、Dockerfile を使わない簡単なイメージに置き換えて、`up`、2回目の `up`、`down` を確かめました。Dockerfile の apt と Go の段は、ここではネットワークが届かず通せていません。この手順で初めて通します。
+- 1つの手順が失敗しても、次の手順へ進んでかまいません。失敗した出力も結果として残します。
+- 結果は `experiments/mac-up/results/` にまとまります。最後に push して Claude Duet で知らせます（[手順 7](#7-結果を送る)）。
+
+## 0. 前提を確かめる
+
+```sh
+uname -m
+docker context show
+docker version --format '{{.Server.Os}}/{{.Server.Arch}}'
+go version
+```
+
+見込み: `arm64`、`orbstack`、`linux/arm64`、Go 1.21 以降（ビルドのときに go.mod の版が自動で入ります）。
+
+- `docker context show` が `orbstack` でないときは、OrbStack を起動して `docker context use orbstack` を貼ります。
+- ほかに 8080 番を使っているものがあれば止めます（UI を `127.0.0.1:8080` に出します）。
+
+## 1. 最新を取り、kaidoku-dev をビルドする
+
+リポジトリの置き場所に合わせて、1行目の `~/k8s_source_reading_tool` を書き換えてください。
+
+```sh
+cd ~/k8s_source_reading_tool
+git checkout main && git pull
+export R=$PWD/experiments/mac-up/results KD=$HOME/kaidoku-up/kaidoku-dev
+mkdir -p $R $(dirname $KD)
+go build -trimpath -o $KD ./cmd/kaidoku-dev
+{ uname -m; sw_vers; docker context show; docker version --format '{{.Server.Os}}/{{.Server.Arch}} {{.Server.Version}}'; go version; git rev-parse --short HEAD; } > $R/env.txt 2>&1
+cat $R/env.txt
+```
+
+`kaidoku-dev` はリポジトリの外（`~/kaidoku-up`）に置きます。リポジトリの中に置くとコミットに混ざるためです。
+
+## 2. up する
+
+```sh
+time $KD up 2>&1 | tee $R/up.txt
+```
+
+初回は、Dockerfile の段ごとに3つのイメージ（`kaidoku-dev-component:local`、`kaidoku-dev-build:local`、`kaidoku-dev-backend:local`）を作ってから、箱を用意します。
+
+見込み: 最後の行が `UI: http://127.0.0.1:8080/`。
+
+- `docker build` で止まったときは、どの段（`ui`、`kaidoku`、`base`、`build`、`component`）で止まったかが `up.txt` に残ります。そのまま手順 7 へ進んでかまいません。
+- 認証局と鍵は、Mac の `~/Library/Application Support/kaidoku-dev/kubernetes` に作ります。中身は結果に入れません。
+
+## 3. 箱を見る
+
+```sh
+docker ps -a --filter name='^kaidoku-' --format '{{.Names}}\t{{.Status}}\t{{.Image}}' | sort | tee $R/boxes.txt
+for c in $(docker ps -a --filter name='^kaidoku-' --format '{{.Names}}'); do docker logs --tail 30 $c > $R/log-$c.txt 2>&1; done
+ls $R
+```
+
+見込み: 6行とも `Up`。コンポーネントの4つ（`kaidoku-etcd-0` など）が `kaidoku-dev-component:local`、`kaidoku-build` と `kaidoku-backend` がそれぞれのイメージ。
+
+`Exited` の箱があれば、その箱の `log-*.txt` に理由が出ています。
+
+## 4. UI と API を見る
+
+ブラウザで <http://127.0.0.1:8080/> を開きます。続けて、API を直接たたきます。
+
+```sh
+curl -sS -H 'Content-Type: application/json' -d '{}' \
+  http://127.0.0.1:8080/api/kaidoku.ui.v1.ClusterService/GetStatus | tee $R/status.json
+```
+
+見込み: 画面が開き、`status.json` に4つのコンポーネントが止まった状態（まだビルドしていないため）で並ぶ。バックエンドの箱が、ほかの箱のエージェントに mTLS でつながったことの確かめになります。
+
+画面の見た目に気づいたことがあれば、Claude Duet に一言送ってください。
+
+## 5. 2回目の up
+
+```sh
+docker ps --filter name='^kaidoku-' --format '{{.Names}}\t{{.CreatedAt}}' | sort > $R/created-before.txt
+time $KD up 2>&1 | tee $R/up2.txt
+docker ps --filter name='^kaidoku-' --format '{{.Names}}\t{{.CreatedAt}}' | sort > $R/created-after.txt
+diff $R/created-before.txt $R/created-after.txt && echo "作り直していない"
+```
+
+見込み: イメージのビルドはキャッシュで数十秒、`作り直していない` と出る。
+
+## 6. down する
+
+```sh
+$KD down 2>&1 | tee $R/down.txt
+{ docker ps -a --filter name='^kaidoku-' -q | wc -l; docker volume ls --filter name='^kaidoku-' -q; docker network ls --filter name='^kaidoku-' -q; ls "$HOME/Library/Application Support/kaidoku-dev/kubernetes" | wc -l; } | tee $R/after-down.txt
+```
+
+見込み: 1行目が `0`、置き場とネットワークの行がなく、最後の行（残した認証局のファイルの数）が 1 以上。
+
+## 7. 結果を送る
+
+```sh
+git checkout -b mac-up-results-$(date +%Y%m%d)
+git add experiments/mac-up/results
+git commit -m "Mac（OrbStack）で up を試した結果"
+git push -u origin HEAD
+```
+
+push したら、Claude Duet で「Mac の up の結果を push した」と送ってください。Claude が結果を読んで、直すところを直します。
+
+push できないときは、手順 2 の `up.txt` の最後の30行ほどを Claude Duet に貼ってください。
+
+## 片付け
+
+```sh
+$KD down
+docker rmi kaidoku-dev-component:local kaidoku-dev-build:local kaidoku-dev-backend:local
+rm -rf $HOME/kaidoku-up
+```
+
+認証局も消すときは、`rm -rf "$HOME/Library/Application Support/kaidoku-dev"` を足します。次の up で作り直します。
+
+## この手順に入れていないこと
+
+- コンポーネントのビルドと起動。初回のビルドは Kubernetes のソースを取ってくるので時間がかかります。up が通ったら、別の手順で試します。Delve は最初のビルドが成功した後に共有の置き場に入ります（[0015](../../docs/decisions/0015-delve-in-shared-volume.md)）。
+- eBPF での追跡とスナップショット。権限と arm64 での読み方は [mac-check](../mac-check/README.md) で確かめます。
