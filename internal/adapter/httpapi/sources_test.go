@@ -22,6 +22,8 @@ func (f *fixture) sourceClient() uiv1connect.SourceServiceClient {
 
 // stubSources は、受け取った指定を覚え、決めた答えか誤りを返す Sources。
 type stubSources struct {
+	listed    []string
+	entries   []domain.DirEntry
 	opened    []usecase.SourceRequest
 	navigated []domain.Position
 	page      usecase.SourcePage
@@ -32,6 +34,11 @@ type stubSources struct {
 func (s *stubSources) Open(_ context.Context, req usecase.SourceRequest) (usecase.SourcePage, error) {
 	s.opened = append(s.opened, req)
 	return s.page, s.err
+}
+
+func (s *stubSources) ListDir(_ context.Context, _ domain.ComponentName, dir string) ([]domain.DirEntry, error) {
+	s.listed = append(s.listed, dir)
+	return s.entries, s.err
 }
 
 func (s *stubSources) Definition(_ context.Context, _ domain.ComponentName, pos domain.Position) ([]usecase.SourceLink, error) {
@@ -82,6 +89,16 @@ func TestSourceService(t *testing.T) {
 	}
 	if !proto.Equal(res.Msg, wantPage) {
 		t.Errorf("OpenSource = %v, want %v", res.Msg, wantPage)
+	}
+
+	stub.entries = []domain.DirEntry{{Name: "deployment", Dir: true}, {Name: "doc.go"}}
+	dir, err := client.ListSourceDir(ctx, connect.NewRequest(&uiv1.ListSourceDirRequest{Component: "kube-controller-manager", Dir: "pkg/controller"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantDir := &uiv1.ListSourceDirResponse{Entries: []*uiv1.SourceDirEntry{{Name: "deployment", Dir: true}, {Name: "doc.go"}}}
+	if !proto.Equal(dir.Msg, wantDir) || !slices.Equal(stub.listed, []string{"pkg/controller"}) {
+		t.Errorf("ListSourceDir = %v (asked %v), want %v for pkg/controller", dir.Msg, stub.listed, wantDir)
 	}
 
 	pos := &uiv1.SourcePosition{Path: "pkg/controller/deployment/sync.go", Line: 233, Column: 12}
@@ -164,7 +181,25 @@ func TestSourceServiceErrors(t *testing.T) {
 		t.Errorf("no position: code = %v, want invalid_argument", connect.CodeOf(err))
 	}
 
+	for name, c := range map[string]struct {
+		err  error
+		want connect.Code
+	}{
+		"no directory": {fmt.Errorf("list: %w", domain.ErrNotFound), connect.CodeNotFound},
+		"invalid path": {fmt.Errorf("list: %w", domain.ErrInvalidPath), connect.CodeInvalidArgument},
+	} {
+		if _, err := withErr(c.err).ListSourceDir(ctx, connect.NewRequest(&uiv1.ListSourceDirRequest{Component: "etcd", Dir: "x"})); connect.CodeOf(err) != c.want {
+			t.Errorf("list %s: code = %v, want %v", name, connect.CodeOf(err), c.want)
+		}
+	}
+	if _, err := ok.ListSourceDir(ctx, connect.NewRequest(&uiv1.ListSourceDirRequest{})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("list without a component: code = %v, want invalid_argument", connect.CodeOf(err))
+	}
+
 	unset := newFixtureWith(t, nil).sourceClient()
+	if _, err := unset.ListSourceDir(ctx, connect.NewRequest(&uiv1.ListSourceDirRequest{Component: "etcd"})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("list without sources: code = %v, want failed_precondition", connect.CodeOf(err))
+	}
 	if err := open(unset, frame); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("without sources: code = %v, want failed_precondition", connect.CodeOf(err))
 	}
