@@ -55,6 +55,6 @@ BPADDR=0x28d6156 SENDS=2 MAX=3 DEPTHS=1 MEMAT=0,1 DUMPDIR=$EXP/cores KEEP=1 ./ru
 - `dump/`: 案F。`hits.jsonl`、`summary.json`、`lease.jsonl`、`coreread.json`（深さ 8 は 10 分で終わらず止めた）、`corelazy.json`。コアダンプ（約 230 MB）は残していない。
 - `fork/`: 案G で、写しを4つ同時に深さ 5 まで読んだ記録（CPU を取り合い、Lease の間隔が 9.6 秒に開いた）。`fork-serial/`: 写しを1つずつ低い優先度で読んだ記録。`fork-dump/`: 写しをコアダンプにした時間。どれも `hits.jsonl`、`children.jsonl`、`lease.jsonl`、`parent_mem.jsonl`、`summary.json`、`forksnap.err`。
 
-- `compress/`: 写しのコアダンプの圧縮。`compress.jsonl`（写しと方式ごとに1行）、`overlap.jsonl`（続けて取った写し同士の差分）。差分は2回目の実行で測った（`overlap-run/` にその `summary.json`、`hits.jsonl`、`lease.jsonl`。2つ目の差分は手で測ったので戻す時間を記録していない）。コアダンプは残していない。
+- `compress/`: 写しのコアダンプの圧縮。`compress.jsonl`（写しと方式ごとに1行）、`overlap.jsonl`（続けて取った写し同士の差分）。差分は2回目の実行で測った（`overlap-run/` にその `summary.json`、`hits.jsonl`、`lease.jsonl`。2回目の実行では差分を手で測ったので、2つ目の差分は戻す時間、同じページとゼロのページの割合を記録していない。いまの `compress.sh` はすべて記録する）。コアダンプは残していない。
 
 トークン、証明書、kubeconfig は results/ に入れていない（Lease の holder の名前も落とした）。

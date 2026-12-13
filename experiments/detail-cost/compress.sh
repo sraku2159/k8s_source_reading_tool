@@ -37,11 +37,14 @@ import sys
 P = 4096
 a, b = (open(x, "rb").read() for x in sys.argv[1:3])
 n = min(len(a), len(b)) // P
-print(round(sum(a[i*P:(i+1)*P] == b[i*P:(i+1)*P] for i in range(n)) / n, 3))
+z = bytes(P)
+print(round(sum(a[i*P:(i+1)*P] == b[i*P:(i+1)*P] for i in range(n)) / n, 3),
+      round(sum(b[i*P:(i+1)*P] == z for i in range(n)) / n, 3))
 PY
 )
-    printf '{"kind":"patch","base":"%s","file":"%s","compressed":%s,"s":%.3f,"restore_s":%.3f,"restore_ok":%s,"same_pages":%s}\n' \
-      "$(basename "$prev")" "$(basename "$f")" "$(stat -c %s "$tmp/p")" "$(echo "$e - $s" | bc)" "$(echo "$de - $ds" | bc)" "$ok" "$same" >> "$ov"
+    zero=${same#* }; same=${same% *}
+    printf '{"kind":"patch","base":"%s","file":"%s","compressed":%s,"s":%.3f,"restore_s":%.3f,"restore_ok":%s,"same_pages":%s,"zero_pages":%s}\n' \
+      "$(basename "$prev")" "$(basename "$f")" "$(stat -c %s "$tmp/p")" "$(echo "$e - $s" | bc)" "$(echo "$de - $ds" | bc)" "$ok" "$same" "$zero" >> "$ov"
     prev=$f
   done
 fi
