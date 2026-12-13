@@ -1,5 +1,5 @@
-import { Code, ConnectError } from "@connectrpc/connect";
-import { codeName } from "../submit/submit";
+import { Code } from "@connectrpc/connect";
+import { failureMessage, type FailureReasons } from "../../api/failure";
 
 /** ソースコードの1行の、識別子とそれ以外の部分。column は識別子の頭の、行の頭からのバイトの位置（1 から）。 */
 export type SourceToken = { kind: "text"; text: string } | { kind: "ident"; text: string; column: number };
@@ -72,7 +72,7 @@ export const outsideRepositoryNote =
   "このファイルは参照先のリポジトリの外（Go の標準ライブラリなど）にあるので、ソースコードを出せません。";
 
 /** 操作の誤りの種類ごとの説明。 */
-const codeDescriptions: Partial<Record<Code, string>> = {
+const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]: "この起動のしかたでは、ソースコードを読めません",
   [Code.InvalidArgument]: "ファイルか位置の指定が正しくありません",
   [Code.NotFound]: "見つかりません。コンポーネントをまだビルドしていないか、参照先にないファイルです",
@@ -81,10 +81,7 @@ const codeDescriptions: Partial<Record<Code, string>> = {
 
 /** 操作 action（例: ソースコードの読み込み）に失敗したときの文。 */
 export function describeSourceError(action: string, err: unknown): string {
-  const e = ConnectError.from(err);
-  const reason = codeDescriptions[e.code];
-  const head = reason ? `${action}に失敗しました。${reason}` : `${action}に失敗しました`;
-  return `${head}（${codeName(e.code)}）: ${e.rawMessage}`;
+  return failureMessage(action, err, codeDescriptions);
 }
 
 /** コミットのハッシュの短い形（頭の 12 文字）。 */
