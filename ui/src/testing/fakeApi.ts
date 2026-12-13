@@ -8,6 +8,7 @@ import {
   EventService,
   ObjectService,
   SnapshotService,
+  SourceService,
   TraceService,
   UIEventSchema,
   WatchEventsResponseSchema,
@@ -23,6 +24,7 @@ export interface FakeServices {
   snapshots?: Partial<ServiceImpl<typeof SnapshotService>>;
   breakpoints?: Partial<ServiceImpl<typeof BreakpointService>>;
   detailed?: Partial<ServiceImpl<typeof DetailedFunctionService>>;
+  sources?: Partial<ServiceImpl<typeof SourceService>>;
   watchEvents?: ServiceImpl<typeof EventService>["watchEvents"];
 }
 
@@ -69,6 +71,12 @@ const emptyDetailed: ServiceImpl<typeof DetailedFunctionService> = {
   removeDetailedFunction: () => ({}),
 };
 
+const emptySources: ServiceImpl<typeof SourceService> = {
+  openSource: () => ({}),
+  findDefinition: () => ({}),
+  findImplementations: () => ({}),
+};
+
 const emptyBreakpoints: ServiceImpl<typeof BreakpointService> = {
   setBreakpoint: () => ({}),
   clearBreakpoint: () => ({}),
@@ -110,6 +118,7 @@ export function createFakeTransport(services: FakeServices = {}): Transport {
     service(SnapshotService, { ...emptySnapshots, ...services.snapshots });
     service(BreakpointService, { ...emptyBreakpoints, ...services.breakpoints });
     service(DetailedFunctionService, { ...emptyDetailed, ...services.detailed });
+    service(SourceService, { ...emptySources, ...services.sources });
     service(EventService, { watchEvents: services.watchEvents ?? idleWatch });
   });
 }

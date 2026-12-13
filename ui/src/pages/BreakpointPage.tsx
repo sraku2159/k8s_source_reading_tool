@@ -154,7 +154,13 @@ function StopItem({
       {stack.state === "loading" ? <p>スタックを取得中</p> : null}
       {stack.state === "failed" ? <p role="alert">{stack.message}</p> : null}
       {stack.state === "loaded" ? (
-        <StackFrames label={`${stop.component} のスタック`} frames={stack.frames} values={stack.values} load={load} />
+        <StackFrames
+          label={`${stop.component} のスタック`}
+          frames={stack.frames}
+          values={stack.values}
+          load={load}
+          component={stop.component}
+        />
       ) : null}
     </li>
   );

@@ -1,0 +1,218 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiProvider } from "../../api/ApiProvider";
+import type { FindDefinitionRequest, OpenSourceRequest } from "../../gen/ui/v1/ui_pb";
+import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
+import { SourcePane } from "./SourcePane";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const remote = "https://github.com/kubernetes/kubernetes/blob/abc123def4567890";
+const syncGo = [
+  "package deployment",
+  "",
+  "func (dc *DeploymentController) syncDeployment(ctx context.Context, key string) error {",
+  "\tdeployment, err := dc.dLister.Deployments(namespace).Get(name)",
+  "\treturn dc.syncStatusOnly(ctx, deployment)",
+  "}",
+].join("\n");
+const utilsGo = Array.from({ length: 100 }, (_, i) => `// line ${i + 1}`).join("\n") + "\n";
+
+/** ファイルを開くたびに要求を覚える偽の SourceService。 */
+function fakeSources(overrides: FakeServices["sources"] = {}) {
+  const opened: OpenSourceRequest[] = [];
+  const definitions: FindDefinitionRequest[] = [];
+  const service: FakeServices["sources"] = {
+    openSource: (req) => {
+      opened.push(req);
+      const path = req.file.replace(/^\/src\/kubernetes\//, "");
+      return {
+        component: req.component,
+        path,
+        line: req.line,
+        content: path.endsWith("utils.go") ? utilsGo : syncGo,
+        commit: "abc123def4567890",
+        permalink: `${remote}/${path}#L${req.line.toString()}`,
+      };
+    },
+    findDefinition: (req) => {
+      definitions.push(req);
+      return {
+        links: [
+          {
+            position: { path: "pkg/controller/utils.go", line: 60n, column: 6n },
+            permalink: `${remote}/pkg/controller/utils.go#L60`,
+          },
+        ],
+      };
+    },
+    findImplementations: () => ({
+      links: [
+        { position: { path: "pkg/controller/utils.go", line: 10n, column: 1n } },
+        { position: { path: "pkg/controller/utils.go", line: 90n, column: 1n } },
+      ],
+    }),
+    ...overrides,
+  };
+  return { service, opened, definitions };
+}
+
+function show(sources: FakeServices["sources"], file = "/src/kubernetes/pkg/controller/deployment/sync.go", line = 5) {
+  render(
+    <ApiProvider transport={createFakeTransport({ sources })}>
+      <SourcePane component="kube-controller-manager" file={file} line={line} />
+    </ApiProvider>,
+  );
+}
+
+describe("SourcePane", () => {
+  it("opens the frame's file around its line with the commit and the permalink", async () => {
+    const fake = fakeSources();
+    show(fake.service);
+    const code = await screen.findByRole("list", {
+      name: /pkg\/controller\/deployment\/sync\.go の 1 行目から 6 行目/,
+    });
+    expect(fake.opened[0]).toMatchObject({
+      component: "kube-controller-manager",
+      file: "/src/kubernetes/pkg/controller/deployment/sync.go",
+      line: 5n,
+    });
+    const current = within(code).getByRole("listitem", { name: "5 行目" });
+    expect(current.getAttribute("aria-current")).toBe("true");
+    expect(current.textContent).toBe("\treturn dc.syncStatusOnly(ctx, deployment)");
+    expect(screen.getByText("pkg/controller/deployment/sync.go:5")).toBeTruthy();
+    expect(screen.getByText("abc123def456").getAttribute("title")).toBe("abc123def4567890");
+    expect(screen.getByRole("link", { name: "permalink" }).getAttribute("href")).toBe(
+      `${remote}/pkg/controller/deployment/sync.go#L5`,
+    );
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("copies the permalink, and says so when the clipboard cannot be used", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    show(fakeSources().service);
+    fireEvent.click(await screen.findByRole("button", { name: "permalink をコピー" }));
+    expect((await screen.findByRole("status")).textContent).toBe(" permalink をコピーしました。");
+    expect(writeText).toHaveBeenCalledWith(`${remote}/pkg/controller/deployment/sync.go#L5`);
+
+    cleanup();
+    vi.stubGlobal("navigator", {});
+    show(fakeSources().service);
+    fireEvent.click(await screen.findByRole("button", { name: "permalink をコピー" }));
+    expect(screen.getByRole("status").textContent).toBe(
+      " コピーできませんでした。リンクを開いて、アドレスをコピーしてください。",
+    );
+  });
+
+  it("jumps to the single definition of a selected identifier and goes back", async () => {
+    const fake = fakeSources();
+    show(fake.service);
+    const line = await screen.findByRole("listitem", { name: "5 行目" });
+    fireEvent.click(within(line).getByRole("button", { name: "syncStatusOnly" }));
+    const selected = screen.getByRole("group", { name: "選んだ識別子" });
+    expect(selected.textContent).toContain("syncStatusOnly（5 行目）");
+    fireEvent.click(within(selected).getByRole("button", { name: "定義へ" }));
+
+    await screen.findByText("pkg/controller/utils.go:60");
+    expect(fake.definitions[0]).toMatchObject({
+      component: "kube-controller-manager",
+      position: { path: "pkg/controller/deployment/sync.go", line: 5n, column: 12n },
+    });
+    expect(fake.opened[1]).toMatchObject({ file: "pkg/controller/utils.go", line: 60n });
+    const code = screen.getByRole("list", { name: /pkg\/controller\/utils\.go の 30 行目から 90 行目/ });
+    expect(within(code).getByRole("listitem", { name: "60 行目" }).getAttribute("aria-current")).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "前の行を出す" }));
+    expect(screen.getByRole("list", { name: /の 1 行目から 90 行目/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "後ろの行を出す" }));
+    expect(screen.getByRole("list", { name: /の 1 行目から 100 行目/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "後ろの行を出す" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "← 前の位置に戻る" }));
+    await screen.findByText("pkg/controller/deployment/sync.go:5");
+    expect(screen.queryByRole("button", { name: "← 前の位置に戻る" })).toBeNull();
+  });
+
+  it("lists the implementations and opens one", async () => {
+    const fake = fakeSources();
+    show(fake.service);
+    const line = await screen.findByRole("listitem", { name: "3 行目" });
+    fireEvent.click(within(line).getByRole("button", { name: "DeploymentController" }));
+    fireEvent.click(screen.getByRole("button", { name: "実装の一覧" }));
+    const list = await screen.findByRole("list", { name: "DeploymentController の実装" });
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["pkg/controller/utils.go:10", "pkg/controller/utils.go:90"]);
+    fireEvent.click(within(list).getByRole("button", { name: "pkg/controller/utils.go:90" }));
+    await screen.findByText("pkg/controller/utils.go:90");
+    expect(fake.opened.at(-1)).toMatchObject({ file: "pkg/controller/utils.go", line: 90n });
+  });
+
+  it("says when nothing is found or the search fails", async () => {
+    const fake = fakeSources({
+      findDefinition: () => ({ links: [] }),
+      findImplementations: () => {
+        throw new ConnectError("gopls is not installed", Code.Internal);
+      },
+    });
+    show(fake.service);
+    const line = await screen.findByRole("listitem", { name: "4 行目" });
+    fireEvent.click(within(line).getByRole("button", { name: "Get" }));
+    fireEvent.click(screen.getByRole("button", { name: "定義へ" }));
+    expect(await screen.findByText("Get の定義は、参照先のリポジトリの中に見つかりませんでした。")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "実装の一覧" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "実装の検索に失敗しました（internal）: gopls is not installed",
+    );
+  });
+
+  it("shows a dirty work tree, a missing permalink, a file outside the repository and a failure", async () => {
+    show(
+      fakeSources({
+        openSource: (req) => ({
+          component: req.component,
+          path: "a.go",
+          line: 1n,
+          content: "package a\n",
+          dirty: true,
+        }),
+      }).service,
+    );
+    expect((await screen.findByRole("note")).textContent).toBe(
+      "参照先の作業ツリーに、コミットしていない変更がありました。行番号が permalink とずれることがあります。",
+    );
+    expect(screen.getByText("参照先に https のリモートがないので、permalink はありません。")).toBeTruthy();
+
+    cleanup();
+    show(
+      fakeSources({ openSource: (req) => ({ component: req.component, line: req.line, outsideRepository: true }) })
+        .service,
+    );
+    expect(
+      await screen.findByText(
+        "このファイルは参照先のリポジトリの外（Go の標準ライブラリなど）にあるので、ソースコードを出せません。",
+      ),
+    ).toBeTruthy();
+
+    cleanup();
+    show(
+      fakeSources({
+        openSource: () => {
+          throw new ConnectError("kube-controller-manager has not been built", Code.NotFound);
+        },
+      }).service,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(
+        "ソースコードの読み込みに失敗しました。見つかりません。コンポーネントをまだビルドしていないか、参照先にないファイルです（not_found）: kube-controller-manager has not been built",
+      ),
+    );
+  });
+});

@@ -6,6 +6,7 @@ import {
   ClusterService,
   EventService,
   ObjectService,
+  SourceService,
   SnapshotService,
   TraceService,
 } from "../gen/ui/v1/ui_pb";
@@ -36,6 +37,9 @@ export type BreakpointClient = Client<typeof BreakpointService>;
 /** 詳しく記録する関数（api/ui/v1 の DetailedFunctionService）。一覧、指定（深さの変更）、解除。 */
 export type DetailedFunctionClient = Client<typeof DetailedFunctionService>;
 
+/** ソースコードの閲覧（api/ui/v1 の SourceService）。フレームのファイルを開く、定義、実装の一覧。 */
+export type SourceClient = Client<typeof SourceService>;
+
 /** UI へのイベントの配信（api/ui/v1 の EventService）。流れは watchEvents で読む。 */
 export type EventClient = Client<typeof EventService>;
 
@@ -65,4 +69,8 @@ export function createBreakpointClient(transport: Transport): BreakpointClient {
 
 export function createDetailedFunctionClient(transport: Transport): DetailedFunctionClient {
   return createClient(DetailedFunctionService, transport);
+}
+
+export function createSourceClient(transport: Transport): SourceClient {
+  return createClient(SourceService, transport);
 }

@@ -151,6 +151,22 @@ service DetailedFunctionService {
   rpc RemoveDetailedFunction(RemoveDetailedFunctionRequest) returns (RemoveDetailedFunctionResponse);
 }
 
+// SourceService は、スタックのフレームから開くソースコードと、そこからの定義へのジャンプと実装の一覧
+// （docs/requirements.md の「該当するソースコード」）。参照先は、そのコンポーネントを最後にビルドしたもの。
+service SourceService {
+  // OpenSource は、component の file（フレームのファイル。リポジトリからの相対パスか、箱の中の絶対パス）を開き、
+  // 中身と line の permalink を返す。リポジトリの外のファイル（Go の標準ライブラリなど）は、誤りにせず
+  // outside_repository を true にして返す（中身は空）。まだビルドしていないコンポーネントと、参照先にないファイルは
+  // not_found、行が 1 より小さいか、パスの形が正しくなければ invalid_argument を返す。
+  rpc OpenSource(OpenSourceRequest) returns (OpenSourceResponse);
+  // FindDefinition は、開いたファイルの位置（SourcePosition）にある識別子の定義の位置を返す。
+  // リポジトリの外の位置は含めない。
+  rpc FindDefinition(FindDefinitionRequest) returns (FindDefinitionResponse);
+  // FindImplementations は、開いたファイルの位置にある interface（またはそのメソッド）の実装の位置を返す。
+  // リポジトリの外の位置は含めない。
+  rpc FindImplementations(FindImplementationsRequest) returns (FindImplementationsResponse);
+}
+
 // EventService は、UI へのイベントの配信。ブラウザのタブごとに1本の流れを張り、イベントの種類で分ける
 // （HTTP/1.1 では、同じオリジンへの同時の接続の数に上限があるため）。
 service EventService {
@@ -761,3 +777,55 @@ message RemoveDetailedFunctionRequest {
   string function = 2;
 }
 message RemoveDetailedFunctionResponse {}
+
+message OpenSourceRequest {
+  string component = 1;
+  string file = 2;
+  int64 line = 3;
+}
+message OpenSourceResponse {
+  string component = 1;
+  // path はリポジトリからの相対パス。定義と実装を引くときは、これを SourcePosition.path に渡す。
+  string path = 2;
+  int64 line = 3;
+  // content はファイルの中身（UTF-8）。
+  string content = 4;
+  // commit は参照先のコミットのハッシュ。
+  string commit = 5;
+  // permalink は、commit と line を指すリモートのリポジトリの URL。https のリモートがなければ空。
+  string permalink = 6;
+  // dirty は、参照先の作業ツリーにコミットしていない変更があったこと。true なら、行が permalink とずれうる。
+  bool dirty = 7;
+  // outside_repository は、ファイルが参照先のリポジトリの外（Go の標準ライブラリ、モジュールのキャッシュなど）に
+  // あって開けないこと。true のとき、ほかは component と line だけが入る。
+  bool outside_repository = 8;
+}
+
+// SourcePosition は、参照先のリポジトリの中の位置。行は 1 から、列は行の頭からのバイトの位置で 1 から数える。
+message SourcePosition {
+  string path = 1;
+  int64 line = 2;
+  int64 column = 3;
+}
+
+// SourceLink は、定義や実装の位置と、その行の permalink（https のリモートがなければ空）。
+message SourceLink {
+  SourcePosition position = 1;
+  string permalink = 2;
+}
+
+message FindDefinitionRequest {
+  string component = 1;
+  SourcePosition position = 2;
+}
+message FindDefinitionResponse {
+  repeated SourceLink links = 1;
+}
+
+message FindImplementationsRequest {
+  string component = 1;
+  SourcePosition position = 2;
+}
+message FindImplementationsResponse {
+  repeated SourceLink links = 1;
+}

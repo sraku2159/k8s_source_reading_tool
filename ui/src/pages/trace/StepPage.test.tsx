@@ -127,9 +127,9 @@ describe("StepPage", () => {
         .map((li) => li.textContent);
     expect(rows()).toEqual([
       "▸ 標準ライブラリと vendor の関数 1 個（標準ライブラリ 1）",
-      "workqueue.(*Typed[...]).Get staging/src/k8s.io/client-go/util/workqueue/queue.go:200 詳しく記録する",
+      "workqueue.(*Typed[...]).Get staging/src/k8s.io/client-go/util/workqueue/queue.go:200 ▸ ソース 詳しく記録する",
       "▸ 標準ライブラリと vendor の関数 2 個（標準ライブラリ 1、vendor 1）",
-      "deployment.(*DeploymentController).syncDeployment pkg/controller/deployment/deployment_controller.go:590 詳しく記録する",
+      "deployment.(*DeploymentController).syncDeployment pkg/controller/deployment/deployment_controller.go:590 ▸ ソース 詳しく記録する",
     ]);
     expect(screen.queryByText("sync.(*Once).Do")).toBeNull();
 
@@ -138,8 +138,8 @@ describe("StepPage", () => {
     fireEvent.click(middle);
     expect(middle.getAttribute("aria-expanded")).toBe("true");
     expect(texts(within(list).getByRole("list", { name: "折りたたんだ関数" }))).toEqual([
-      "sync.(*Once).Do /usr/local/go/src/sync/once.go:50 詳しく記録する",
-      "v2.(*loggingT).output vendor/k8s.io/klog/v2/klog.go:10 詳しく記録する",
+      "sync.(*Once).Do /usr/local/go/src/sync/once.go:50 ▸ ソース 詳しく記録する",
+      "v2.(*loggingT).output vendor/k8s.io/klog/v2/klog.go:10 ▸ ソース 詳しく記録する",
     ]);
     // ほかの折りたたみは閉じたまま。
     expect(
@@ -168,6 +168,40 @@ describe("StepPage", () => {
     fireEvent.click(link);
     expect(await screen.findByRole("heading", { name: "詳しく記録する関数" })).toBeTruthy();
     expect(router.state.location.pathname).toBe("/detailed-functions");
+  });
+
+  it("opens the source of a frame from the step's component and the frame's file and line", async () => {
+    const opened: { component: string; file: string; line: bigint }[] = [];
+    const feed = createEventFeed();
+    renderAt(
+      routes,
+      "/traces/t1/steps/s3",
+      createFakeTransport({
+        traces: { getTrace: () => ({ trace }) },
+        watchEvents: feed.watchEvents,
+        sources: {
+          openSource: (req) => {
+            opened.push({ component: req.component, file: req.file, line: req.line });
+            return { component: req.component, path: req.file, line: req.line, content: "package deployment\n" };
+          },
+        },
+      }),
+    );
+    const flow = await screen.findByRole("region", { name: "関数の流れ" });
+    const toggle = within(flow).getByRole("button", {
+      name: "deployment.(*DeploymentController).syncDeployment のソースコード",
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(await within(flow).findByText(/pkg\/controller\/deployment\/deployment_controller\.go:/)).toBeTruthy();
+    expect(opened).toEqual([
+      {
+        component: "kube-controller-manager",
+        file: "pkg/controller/deployment/deployment_controller.go",
+        line: syncStack[0]?.line,
+      },
+    ]);
   });
 
   it("says when the step was not correlated, has no stack, or is not in the trace", async () => {

@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import type { FrameValues } from "../gen/common/v1/common_pb";
 import type { CorrelationKey } from "../gen/trace/v1/trace_pb";
 import { detailedFunctionLink } from "./detailed/detailed";
+import { FrameSource } from "./source/FrameSource";
 import { callFlow, describeFolded, shortFunction, toggleOpened, type FlowFrame } from "./trace/stepFlow";
 import { frameValuesAt, stackIndex, type StepValuesState } from "./trace/stepValues";
 import { buildStepView, describeBasis, type StepLinkView, type StepView } from "./trace/stepView";
@@ -198,14 +199,16 @@ function FrameItem({
     <li>
       <code title={frame.function}>{name}</code>
       {frame.file ? ` ${frame.file}:${frame.line}` : null}
-      {frame.function ? (
-        <>
-          {" "}
-          <Link to={detailedFunctionLink(component, frame.function)} aria-label={`${name} を詳しく記録する`}>
-            詳しく記録する
-          </Link>
-        </>
-      ) : null}
+      <FrameSource component={component} name={name} file={frame.file} line={frame.line}>
+        {frame.function ? (
+          <>
+            {" "}
+            <Link to={detailedFunctionLink(component, frame.function)} aria-label={`${name} を詳しく記録する`}>
+              詳しく記録する
+            </Link>
+          </>
+        ) : null}
+      </FrameSource>
       {values ? (
         <>
           {" "}
