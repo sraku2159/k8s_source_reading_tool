@@ -18,7 +18,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// DefaultGcore は gcore のコマンドの既定（gdb に含まれる）。
+// DefaultGcore は gcore のコマンドのデフォルト（gdb に含まれる）。
 const DefaultGcore = "gcore"
 
 // Config は Dumper の設定。

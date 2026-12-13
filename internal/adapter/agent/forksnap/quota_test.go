@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// 上限を置き換えても作った数は続けて数え、上限を上げると差の分だけ写せる。数えても元の quota は変わらない。
+// 上限を置き換えても作った数は続けて数え、上限を上げると差の分だけ取れる。数えても元の quota は変わらない。
 func TestQuota(t *testing.T) {
 	var q quota
 	if !q.exhausted("f") {

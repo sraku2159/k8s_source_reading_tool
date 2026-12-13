@@ -44,7 +44,7 @@ type BreakpointInfo struct {
 	Overlaps []domain.ProbeID
 }
 
-// clone は、Overlaps を写した i を返す（呼び出し側が書き換えても、Breakpoints が持つ値は変わらない）。
+// clone は、Overlaps を複製した i を返す（呼び出し側が書き換えても、Breakpoints が持つ値は変わらない）。
 func (i BreakpointInfo) clone() BreakpointInfo {
 	i.Overlaps = slices.Clone(i.Overlaps)
 	return i

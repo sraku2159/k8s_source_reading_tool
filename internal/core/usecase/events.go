@@ -14,7 +14,7 @@ import (
 type Step string
 
 const (
-	// Mac の側の用意（Provisioner）の手順。対象は、箱の提供者の名前と箱の名前。
+	// Mac の側の用意（Provisioner）の手順。対象は、Box の提供者の名前と Box の名前。
 	StepCreateBoxes  Step = "create-boxes"
 	StepDestroyBoxes Step = "destroy-boxes"
 
@@ -50,7 +50,7 @@ const (
 // domain.UIEventClusterProgress のイベントの Data として UI に配信する。
 type ProgressEvent struct {
 	Step Step `json:"step"`
-	// Target は手順の対象（箱の提供者と箱の名前、参照先、コミット、コンポーネントの名前など）。
+	// Target は手順の対象（Box の提供者と Box の名前、参照先、コミット、コンポーネントの名前など）。
 	Target string `json:"target,omitempty"`
 	Status Status `json:"status"`
 	// Error は失敗したときの理由。
@@ -197,7 +197,7 @@ type EventStep struct {
 	Lost      int64        `json:"lost,omitempty"`
 }
 
-// EventFrame は、イベントの Data の中のスタックの1段（domain.Frame、api/common/v1 の Frame）。
+// EventFrame は、イベントの Data の中のスタックの1フレーム（domain.Frame、api/common/v1 の Frame）。
 type EventFrame struct {
 	Function string `json:"function,omitempty"`
 	File     string `json:"file,omitempty"`

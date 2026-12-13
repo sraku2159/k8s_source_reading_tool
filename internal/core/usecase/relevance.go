@@ -87,7 +87,7 @@ func adjacency(index map[domain.StepID]int, result domain.TraceResult) map[int][
 	return adj
 }
 
-// reach は、送信したオブジェクトを指すステップから adj でたどれるステップに印を付けて返す。
+// reach は、送信したオブジェクトを指すステップから adj でたどれるステップにマークを付けて返す。
 func reach(object domain.SubmittedObject, events []domain.Event, objects [][]domain.ObjectRef, adj map[int][]int) []bool {
 	reached := make([]bool, len(events))
 	var queue []int

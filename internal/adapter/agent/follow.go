@@ -16,7 +16,7 @@ func Follow[T any](ctx context.Context, in <-chan T, out chan<- T, again func(co
 		}
 		next, err := again(ctx)
 		if err != nil || next == in {
-			// 同じチャネル（閉じたもの）が返るのは、箱の中で取り付けが終わったとき。
+			// 同じチャネル（閉じたもの）が返るのは、Box の中で取り付けが終わったとき。
 			return
 		}
 		in = next

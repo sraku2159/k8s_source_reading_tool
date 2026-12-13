@@ -37,7 +37,7 @@ func sum(p *payload) int64 {
 }
 
 // allowAnyTracer は、Yama の ptrace_scope が 1 のマシンでも、祖先でないプロセス（テストが起動するヘルパー）が
-// 取り付けられるようにする（PR_SET_PTRACER_ANY）。本番の箱では CAP_SYS_PTRACE で取り付けるので要らない。Yama が
+// 取り付けられるようにする（PR_SET_PTRACER_ANY）。本番の Box では CAP_SYS_PTRACE で取り付けるので要らない。Yama が
 // なければ EINVAL になるが、そのときは何もしなくてよい。
 func allowAnyTracer() {
 	const prSetPtracer, prSetPtracerAny = 0x59616d61, ^uintptr(0)

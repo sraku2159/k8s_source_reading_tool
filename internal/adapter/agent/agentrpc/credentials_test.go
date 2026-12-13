@@ -12,7 +12,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 書いたものを読むと同じものが返り、秘密鍵は持ち主だけが読める。クライアントの証明書がない箱では、そのファイルを
+// 書いたものを読むと同じものが返り、秘密鍵は持ち主だけが読める。クライアントの証明書がない Box では、そのファイルを
 // 書かない。
 func TestCredentialFilesRoundTrip(t *testing.T) {
 	box, backend := agentrpctest.Credentials(t)

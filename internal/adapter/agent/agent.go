@@ -1,7 +1,7 @@
-// Package agent は、箱ごとに1つ置くエージェントの操作（docs/decisions/0006-runtime-topology.md の「決めたこと」の2と3）。
+// Package agent は、Box ごとに1つ置くエージェントの操作（docs/decisions/0006-runtime-topology.md の「決めたこと」の2と3）。
 //
-// エージェントは、箱に置いたコンポーネントのビルド、起動、停止、ログ、データの初期化と、追跡の取り付け（eBPF の記録、
-// Delve のブレークポイント）を持つ。操作は API にまとめ、箱の中では Agent が満たし、バックエンドでは通信のクライアントが
+// エージェントは、Box に置いたコンポーネントのビルド、起動、停止、ログ、データの初期化と、追跡の取り付け（eBPF の記録、
+// Delve のブレークポイント）を持つ。操作は API にまとめ、Box の中では Agent が満たし、バックエンドでは通信のクライアントが
 // 満たす。バックエンドの側の port の実装（componentruntime/agent、tracer/agent、debugger/agent）は API だけを呼ぶ。
 //
 // 追跡の取り付けはエージェントの中にセッションとして持ち、ID で指す。ネットワークを越えて、取り付けたものを指すため。
@@ -9,7 +9,7 @@
 // 遅れたときに捨てた数（domain.Event.Lost）は Tracer が数えるので、エージェントと通信は捨てずに、読み手の速さに
 // 合わせて流す。
 //
-// スナップショット（0011）は、止める、ダンプを取る、動かすを SnapshotAPI に分け、箱をまたいでそろえるのはバックエンドが行う。
+// スナップショット（0011）は、止める、ダンプを取る、動かすを SnapshotAPI に分け、Box をまたいでそろえるのはバックエンドが行う。
 // 詳しく記録する関数のスナップショット（0019 の案G）は CaptureAPI に分け、取り付けは追跡と同じく ID で指す。スナップショットを開いたものは、
 // スナップショットの開いたダンプと同じ操作で読む。
 //
@@ -37,8 +37,8 @@ type DebugID string
 
 // API はエージェントの操作。
 //
-// ビルドと起動の操作（port.ComponentRuntime）は、箱に置いたコンポーネントだけを受け付け、ほかの名前には
-// domain.ErrNotFound を返す。States は箱に置いたコンポーネントの変化だけを流す。
+// ビルドと起動の操作（port.ComponentRuntime）は、Box に置いたコンポーネントだけを受け付け、ほかの名前には
+// domain.ErrNotFound を返す。States は Box に置いたコンポーネントの変化だけを流す。
 //
 // 追跡の取り付けは、エージェントが Start か Restart で起動し、まだ止めていないプロセスにだけできる。ほかの
 // プロセス（エージェント自身など）には domain.ErrNotFound を返す。知らない ID（外したものを含む）にも
@@ -46,7 +46,7 @@ type DebugID string
 type API interface {
 	port.ComponentRuntime
 
-	// InstallBuild、MarkBuildRunning、MarkBuildFailed は、ほかの箱（ビルドの箱）でのビルドを、コンポーネントの
+	// InstallBuild、MarkBuildRunning、MarkBuildFailed は、ほかの Box（ビルドの Box）でのビルドを、コンポーネントの
 	// ビルドとして記録する（BuildInstaller）。
 	InstallBuild(ctx context.Context, name domain.ComponentName, binary string, settings domain.Settings) error
 	MarkBuildRunning(ctx context.Context, name domain.ComponentName) error
@@ -76,28 +76,28 @@ type API interface {
 	// DetachDebug は port.DebugSession.Detach をして、ID を忘れる。
 	DetachDebug(ctx context.Context, id DebugID) error
 
-	// SnapshotAPI は、スナップショットのダンプを箱の中で取り、開く操作（docs/decisions/0011-snapshot-storage.md）。
+	// SnapshotAPI は、スナップショットのダンプを Box の中で取り、開く操作（docs/decisions/0011-snapshot-storage.md）。
 	SnapshotAPI
-	// CaptureAPI は、詳しく記録する関数のスナップショットを箱の中で取り、開く操作（docs/decisions/0019-detailed-functions.md）。
+	// CaptureAPI は、詳しく記録する関数のスナップショットを Box の中で取り、開く操作（docs/decisions/0019-detailed-functions.md）。
 	CaptureAPI
 }
 
 // Config は Agent の設定。
 type Config struct {
-	// Components は、この箱に置いたコンポーネント。空なら、コンポーネントを置かない箱（バックエンドの箱）の
+	// Components は、この Box に置いたコンポーネント。空なら、コンポーネントを置かない Box（バックエンドの Box）の
 	// エージェントで、どのコンポーネントの操作にも domain.ErrNotFound を返す。
 	Components []domain.ComponentName
-	// Runtime は、箱の中でコンポーネントを子のプロセスとして動かす実装（componentruntime/process など）。
+	// Runtime は、Box の中でコンポーネントを子のプロセスとして動かす実装（componentruntime/process など）。
 	// Components が空のときだけ nil にできる。
 	Runtime port.ComponentRuntime
-	// Tracer と Debugger は、箱の中のプロセスに取り付ける実装。nil なら、その取り付けに domain.ErrNotReady を返す
-	// （箱に権限を与えていないときなど）。
+	// Tracer と Debugger は、Box の中のプロセスに取り付ける実装。nil なら、その取り付けに domain.ErrNotReady を返す
+	// （Box に権限を与えていないときなど）。
 	Tracer   port.Tracer
 	Debugger port.Debugger
-	// Snapshots は、箱の中のプロセスのスナップショット（0011）の設定。Dumper が nil なら、スナップショットの
+	// Snapshots は、Box の中のプロセスのスナップショット（0011）の設定。Dumper が nil なら、スナップショットの
 	// 操作に domain.ErrNotReady を返す。
 	Snapshots SnapshotConfig
-	// Captures は、箱の中のプロセスのスナップショットを取る仕組み（0019 の案G）。nil なら、スナップショットの操作に domain.ErrNotReady を返す。
+	// Captures は、Box の中のプロセスのスナップショットを取る仕組み（0019 の案G）。nil なら、スナップショットの操作に domain.ErrNotReady を返す。
 	Captures port.Captures
 	// OnError は、呼び出し側に返さない誤りを受け取る（デバッガが命令を元に戻したあと、観測する箇所を置き直すのに
 	// 失敗したときなど。ブレークポイントやデバッガを外すことには成功しているので、その操作の誤りにはしない）。
@@ -105,7 +105,7 @@ type Config struct {
 	OnError func(error)
 }
 
-// Agent は、箱の中で API を満たす。
+// Agent は、Box の中で API を満たす。
 type Agent struct {
 	cfg Config
 
@@ -169,9 +169,9 @@ func (a *Agent) Build(ctx context.Context, name domain.ComponentName, plan domai
 	return a.cfg.Runtime.Build(ctx, name, plan, settings)
 }
 
-// BuildInstaller は、ほかの箱がビルドしたバイナリを取り込める Config.Runtime の実装が満たす
-// （componentruntime/process など）。コンポーネントの箱ではビルドせず、ビルドの箱のビルドの結果で起動する
-// （docs/decisions/0006-runtime-topology.md）。ビルドの状態の正はコンポーネントの箱に置くので、ビルドの始まりと
+// BuildInstaller は、ほかの Box がビルドしたバイナリを取り込める Config.Runtime の実装が満たす
+// （componentruntime/process など）。コンポーネントの Box ではビルドせず、ビルドの Box のビルドの結果で起動する
+// （docs/decisions/0006-runtime-topology.md）。ビルドの状態の正はコンポーネントの Box に置くので、ビルドの始まりと
 // 失敗もここに記録する。
 //
 // 3つを合わせた振る舞いは port.BuildRunner.Build からビルドのコマンドの実行を除いたもの。MarkBuildRunning は
@@ -210,7 +210,7 @@ func (a *Agent) MarkBuildFailed(ctx context.Context, name domain.ComponentName, 
 	return installer.MarkBuildFailed(ctx, name, reason)
 }
 
-// installer は、箱に置いた name のビルドを記録する Config.Runtime を返す。
+// installer は、Box に置いた name のビルドを記録する Config.Runtime を返す。
 func (a *Agent) installer(name domain.ComponentName) (BuildInstaller, error) {
 	if err := a.check(name); err != nil {
 		return nil, err
@@ -240,7 +240,7 @@ func (a *Agent) Restart(ctx context.Context, name domain.ComponentName) (domain.
 	return a.launch(ctx, name, port.ComponentRuntime.Restart)
 }
 
-// launch は、箱に置いたコンポーネント name を f（port.ComponentRuntime の Start か Restart）で動かし、覚える。
+// launch は、Box に置いたコンポーネント name を f（port.ComponentRuntime の Start か Restart）で動かし、覚える。
 func (a *Agent) launch(ctx context.Context, name domain.ComponentName, f func(port.ComponentRuntime, context.Context, domain.ComponentName) (domain.Process, error)) (domain.Process, error) {
 	if err := a.check(name); err != nil {
 		return domain.Process{}, err
@@ -280,7 +280,7 @@ func (a *Agent) State(ctx context.Context, name domain.ComponentName) (domain.Co
 	return a.cfg.Runtime.State(ctx, name)
 }
 
-// States は port.ProcessSupervisor を満たす。箱に置いたコンポーネントの変化だけを流す。
+// States は port.ProcessSupervisor を満たす。Box に置いたコンポーネントの変化だけを流す。
 func (a *Agent) States(ctx context.Context) (<-chan domain.StateChange, error) {
 	if len(a.cfg.Components) == 0 {
 		out := make(chan domain.StateChange)

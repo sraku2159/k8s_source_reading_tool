@@ -11,7 +11,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// 既定の値。
+// デフォルトの値。
 const (
 	// DefaultLostLogGrace は、終了コード1で終わったあと、リーダーを失ったログの行が届くのを待つ時間。
 	// 状態の変化とログは別々に届くので、ログが少し遅れても見分けられるようにする。
@@ -51,16 +51,16 @@ type LeaderLossConfig struct {
 	OnError func(error)
 	// Now は今の時刻を返す。nil なら time.Now。
 	Now func() time.Time
-	// LostLogGrace は DefaultLostLogGrace の代わり。0 なら既定。
+	// LostLogGrace は DefaultLostLogGrace の代わり。0 ならデフォルト。
 	LostLogGrace time.Duration
-	// RestartLimit と RestartWindow は DefaultRestartLimit と DefaultRestartWindow の代わり。0 なら既定。
+	// RestartLimit と RestartWindow は DefaultRestartLimit と DefaultRestartWindow の代わり。0 ならデフォルト。
 	RestartLimit  int
 	RestartWindow time.Duration
 }
 
 // LeaderLoss は、leader election に加わるコンポーネント（domain.ComponentDefinition.LeaderElection）が、
 // Delve で止めているあいだにリーダーを失って自分で終わったのを見つけ、起動し直して、記録の途中のトレースに
-// 印を残すユースケース（docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」の案C、#124）。
+// マークを残すユースケース（docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」の案C、#124）。
 //
 // リーダーを失って終わったとみなすのは、終了コード1で終わり（domain.StateChange.Exit）、そのプロセスを起動して
 // から（initializing の変化の時刻より後に）、動いているあいだのログに LeaderElection.LostLog を含む行が出たとき。
@@ -305,7 +305,7 @@ func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]le
 	}
 }
 
-// restart は name を起動し直し、記録の途中のトレースに印を残して新しいプロセスに追跡を取り付け直す。
+// restart は name を起動し直し、記録の途中のトレースにマークを残して新しいプロセスに追跡を取り付け直す。
 // 起動し直しは、状態の変化を読み続けながら行う（watch のループとは別の goroutine で呼ぶ）。
 func (l *LeaderLoss) restart(ctx context.Context, name domain.ComponentName, at time.Time) error {
 	if _, err := l.restarter.RestartComponent(ctx, name); err != nil {

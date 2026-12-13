@@ -9,7 +9,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// ServerTLSConfig は、箱のエージェントのサーバーの TLS の設定を返す（0010 の案P）。creds の箱のサーバーの証明書で
+// ServerTLSConfig は、Box のエージェントのサーバーの TLS の設定を返す（0010 の案P）。creds の Box のサーバーの証明書で
 // 名乗り、同じ認証局が発行した、名前が domain.BackendClientName のクライアントの証明書を持つ相手だけを受け付ける。
 func ServerTLSConfig(creds domain.AgentCredentials) (*tls.Config, error) {
 	cert, err := tls.X509KeyPair(creds.Cert, creds.Key)
@@ -35,9 +35,9 @@ func ServerTLSConfig(creds domain.AgentCredentials) (*tls.Config, error) {
 	}, nil
 }
 
-// ClientTLSConfig は、バックエンドが箱 box のエージェントにつなぐ TLS の設定を返す。backend はバックエンドを置いた
-// 箱の証明書と鍵（クライアントの証明書を持つ）。相手のサーバーの証明書が、同じ認証局が発行した box の名前のもので
-// あることを確かめる（箱のなりすましを防ぐ）。
+// ClientTLSConfig は、バックエンドが Box box のエージェントにつなぐ TLS の設定を返す。backend はバックエンドを置いた
+// Box の証明書と鍵（クライアントの証明書を持つ）。相手のサーバーの証明書が、同じ認証局が発行した box の名前のもので
+// あることを確かめる（Box のなりすましを防ぐ）。
 func ClientTLSConfig(backend domain.AgentCredentials, box string) (*tls.Config, error) {
 	if len(backend.ClientCert) == 0 || len(backend.ClientKey) == 0 {
 		return nil, fmt.Errorf("agent client: the credentials have no backend client certificate: %w", domain.ErrInvalidArgument)

@@ -25,7 +25,7 @@ var (
 	ErrTracefsMissing = errors.New("tracefs is missing")
 	// ErrTracingPermission は、eBPF の読み込みや uprobe の取り付けを権限で断られたことを表す。
 	ErrTracingPermission = errors.New("tracing is not permitted")
-	// ErrAgentUnreachable は、コンポーネントの箱のエージェントにつながらないことを表す。
+	// ErrAgentUnreachable は、コンポーネントの Box のエージェントにつながらないことを表す。
 	ErrAgentUnreachable = errors.New("agent is unreachable")
 )
 

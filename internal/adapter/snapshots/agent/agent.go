@@ -1,8 +1,8 @@
-// Package agent は、コンポーネントの箱のエージェントにダンプを取らせ、目録を持つ port.Snapshots の実装（バックエンドの
-// 側）。ダンプは箱のデータ置き場に置かれ、開くのも箱の中（docs/decisions/0011-snapshot-storage.md）。この実装が持つのは
-// 目録だけで、domain.Process のコンポーネントで箱を選ぶ（docs/decisions/0006-runtime-topology.md の「決めたこと」の3と6）。
+// Package agent は、コンポーネントの Box のエージェントにダンプを取らせ、目録を持つ port.Snapshots の実装（バックエンドの
+// 側）。ダンプは Box のデータ置き場に置かれ、開くのも Box の中（docs/decisions/0011-snapshot-storage.md）。この実装が持つのは
+// 目録だけで、domain.Process のコンポーネントで Box を選ぶ（docs/decisions/0006-runtime-topology.md の「決めたこと」の3と6）。
 //
-// 目録はメモリの中だけに持ち、バックエンドを起動し直すと忘れる（箱のダンプは残る）。
+// 目録はメモリの中だけに持ち、バックエンドを起動し直すと忘れる（Box のダンプは残る）。
 package agent
 
 import (
@@ -27,7 +27,7 @@ type Snapshots struct {
 	byName map[domain.ComponentName]boxagent.API
 	now    func() time.Time
 
-	// takeMu は、Take を1つずつにする（箱のエージェントが止められるのは一度に1組）。
+	// takeMu は、Take を1つずつにする（Box のエージェントが止められるのは一度に1組）。
 	takeMu sync.Mutex
 
 	mu      sync.Mutex
@@ -36,18 +36,18 @@ type Snapshots struct {
 
 var _ port.Snapshots = (*Snapshots)(nil)
 
-// New は、コンポーネントの名前から、それを置いた箱のエージェントを引く Snapshots を返す。
+// New は、コンポーネントの名前から、それを置いた Box のエージェントを引く Snapshots を返す。
 func New(agents map[domain.ComponentName]boxagent.API) *Snapshots {
 	return &Snapshots{byName: maps.Clone(agents), now: time.Now, catalog: map[domain.SnapshotID]domain.Snapshot{}}
 }
 
-// box は、1つの箱のエージェントと、そこで止めるプロセス。
+// box は、1つの Box のエージェントと、そこで止めるプロセス。
 type box struct {
 	agent     boxagent.API
 	processes []domain.Process
 }
 
-// boxes は、processes を箱ごとに分ける。同じエージェントに置いたコンポーネントは同じ箱。
+// boxes は、processes を Box ごとに分ける。同じエージェントに置いたコンポーネントは同じ Box。
 func (s *Snapshots) boxes(processes []domain.Process) ([]*box, error) {
 	if len(processes) == 0 {
 		return nil, fmt.Errorf("agent snapshots: no processes: %w", domain.ErrInvalidArgument)
@@ -73,8 +73,8 @@ func (s *Snapshots) boxes(processes []domain.Process) ([]*box, error) {
 	return out, nil
 }
 
-// Take は port.Snapshotter を満たす。すべての箱でプロセスを止めてから、それぞれのダンプを取り、すべての箱で動かす。
-// 箱ごとの操作は同時に行う。1つでも失敗したら、取れたダンプを消して誤りを返す。
+// Take は port.Snapshotter を満たす。すべての Box でプロセスを止めてから、それぞれのダンプを取り、すべての Box で動かす。
+// Box ごとの操作は同時に行う。1つでも失敗したら、取れたダンプを消して誤りを返す。
 func (s *Snapshots) Take(ctx context.Context, processes []domain.Process) (domain.Snapshot, error) {
 	boxes, err := s.boxes(processes)
 	if err != nil {
@@ -122,7 +122,7 @@ func (s *Snapshots) Take(ctx context.Context, processes []domain.Process) (domai
 	return cloneSnapshot(snap), nil
 }
 
-// dumpAll は、止めているすべてのプロセスのダンプを取り、processes と同じ箱の順に返す。
+// dumpAll は、止めているすべてのプロセスのダンプを取り、processes と同じ Box の順に返す。
 func dumpAll(ctx context.Context, boxes []*box, id domain.SnapshotID) ([]domain.ComponentDump, error) {
 	perBox := make([][]domain.ComponentDump, len(boxes))
 	err := eachBox(boxes, func(i int, b *box) error {
@@ -138,7 +138,7 @@ func dumpAll(ctx context.Context, boxes []*box, id domain.SnapshotID) ([]domain.
 	return slices.Concat(perBox...), err
 }
 
-// deleteAll は、すべての箱から id のダンプを消す。ダンプのない箱（domain.ErrNotFound）は飛ばす。
+// deleteAll は、すべての Box から id のダンプを消す。ダンプのない Box（domain.ErrNotFound）は飛ばす。
 func deleteAll(ctx context.Context, boxes []*box, id domain.SnapshotID) error {
 	return eachBox(boxes, func(_ int, b *box) error {
 		if err := b.agent.DeleteSnapshot(ctx, id); err != nil && !errors.Is(err, domain.ErrNotFound) {
@@ -148,7 +148,7 @@ func deleteAll(ctx context.Context, boxes []*box, id domain.SnapshotID) error {
 	})
 }
 
-// eachBox は、箱ごとに fn を同時に呼び、すべて終わるのを待って、誤りをまとめて返す。
+// eachBox は、Box ごとに fn を同時に呼び、すべて終わるのを待って、誤りをまとめて返す。
 func eachBox(boxes []*box, fn func(i int, b *box) error) error {
 	errs := make([]error, len(boxes))
 	var wg sync.WaitGroup
@@ -198,7 +198,7 @@ func (s *Snapshots) Get(_ context.Context, id domain.SnapshotID) (domain.Snapsho
 	return cloneSnapshot(snap), nil
 }
 
-// Delete は port.SnapshotStore を満たす。ダンプを持つすべての箱で消してから、目録から除く。箱で消せなければ、目録に
+// Delete は port.SnapshotStore を満たす。ダンプを持つすべての Box で消してから、目録から除く。Box で消せなければ、目録に
 // 残して誤りを返す（もう一度消せる）。
 func (s *Snapshots) Delete(ctx context.Context, id domain.SnapshotID) error {
 	snap, err := s.Get(ctx, id)
@@ -224,7 +224,7 @@ func (s *Snapshots) Delete(ctx context.Context, id domain.SnapshotID) error {
 	return nil
 }
 
-// Open は port.SnapshotReader を満たす。ダンプを持つ箱のエージェントに開かせる。
+// Open は port.SnapshotReader を満たす。ダンプを持つ Box のエージェントに開かせる。
 func (s *Snapshots) Open(ctx context.Context, id domain.SnapshotID, component domain.ComponentName) (port.SnapshotView, error) {
 	snap, err := s.Get(ctx, id)
 	if err != nil {

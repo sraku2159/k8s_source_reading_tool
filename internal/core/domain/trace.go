@@ -103,19 +103,19 @@ type TraceResult struct {
 	// その場合は関連付けやまとまりにも入っていることがある）。
 	Uncorrelated []StepID
 	// Unrelated は、送信したデータに関係しないとみなしたステップ（docs/decisions/0016-trace-filtering.md の決まり）。
-	// ステップは保存したまま残し、取り出しと表示では既定で出さない。絞らなかったときは空。
+	// ステップは保存したまま残し、取り出しと表示ではデフォルトで出さない。絞らなかったときは空。
 	Unrelated []StepID
-	// Captures は、記録の途中に詳しく記録する関数の入口で取った写しの印。At の古いものから並べる。
+	// Captures は、記録の途中に詳しく記録する関数の入口で取ったスナップショットのマーク。At の古いものから並べる。
 	Captures []CaptureMark
-	// CaptureSkips は、入口に当たったが写さなかった印。At の古いものから並べる。
+	// CaptureSkips は、入口に当たったがスナップショットを取らなかったマーク。At の古いものから並べる。
 	CaptureSkips []CaptureSkipMark
 	Overhead     *Overhead
 	FinishedAt   time.Time
 }
 
-// SnapshotMark は、トレースを記録している途中に取ったスナップショットの印（docs/decisions/0011-snapshot-storage.md の印1）。
+// SnapshotMark は、トレースを記録している途中に取ったスナップショットのマーク（docs/decisions/0011-snapshot-storage.md の案「印1」）。
 // ステップと同じ時間の軸に並べて表示する。ダンプの中身はスナップショットの目録（port.Snapshots）の側にあり、
-// トレースを人に渡したときにも、どこで瞬間を取ったかが分かるように印だけを持つ。
+// トレースを人に渡したときにも、どこで瞬間を取ったかが分かるようにマークだけを持つ。
 type SnapshotMark struct {
 	ID SnapshotID
 	// TakenAt は、スナップショットを取った時刻（Snapshot.TakenAt）。
@@ -131,8 +131,8 @@ const (
 	RestartLeaderLost RestartReason = "leader-lost"
 )
 
-// RestartMark は、記録の途中にコンポーネントを起動し直した印（#124）。ステップと同じ時間の軸に並べて表示し、
-// その前後でプロセスが入れ替わったこと（印の前後のステップは別のプロセスのもの）を読む人に知らせる。
+// RestartMark は、記録の途中にコンポーネントを起動し直したマーク（#124）。ステップと同じ時間の軸に並べて表示し、
+// その前後でプロセスが入れ替わったこと（マークの前後のステップは別のプロセスのもの）を読む人に知らせる。
 type RestartMark struct {
 	Component ComponentName
 	// At は、起動し直した時刻。
@@ -145,9 +145,9 @@ type Trace struct {
 	ID     TraceID
 	Header TraceHeader
 	Steps  []Step
-	// Snapshots は、記録の途中に取ったスナップショットの印。足した順に並べる。
+	// Snapshots は、記録の途中に取ったスナップショットのマーク。足した順に並べる。
 	Snapshots []SnapshotMark
-	// Restarts は、記録の途中にコンポーネントを起動し直した印。足した順に並べる。
+	// Restarts は、記録の途中にコンポーネントを起動し直したマーク。足した順に並べる。
 	Restarts []RestartMark
 	Result   *TraceResult
 }

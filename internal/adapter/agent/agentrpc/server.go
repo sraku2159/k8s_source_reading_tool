@@ -29,7 +29,7 @@ func NewHandler(api agent.API, cfg ServerConfig) (string, http.Handler) {
 	return agentv1connect.NewAgentServiceHandler(&server{api: api, heartbeat: cfg.Heartbeat})
 }
 
-// NewServer は、api を、creds の箱の証明書による mTLS（ServerTLSConfig）でだけ受け付ける http.Server を返す。
+// NewServer は、api を、creds の Box の証明書による mTLS（ServerTLSConfig）でだけ受け付ける http.Server を返す。
 // 呼び出し側は ServeTLS(ln, "", "") で待ち受ける（証明書は TLSConfig に入っている）。TLS なしで受け付ける道は
 // 作らない（エージェントの API はプロセスの起動や追跡の取り付けができるため。0006、0010）。
 func NewServer(api agent.API, creds domain.AgentCredentials, cfg ServerConfig) (*http.Server, error) {

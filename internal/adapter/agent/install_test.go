@@ -14,7 +14,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// コンポーネントの箱で使う componentruntime/process（と偽の実装）は、ビルドの箱でのビルドを記録できる。
+// コンポーネントの Box で使う componentruntime/process（と偽の実装）は、ビルドの Box でのビルドを記録できる。
 var (
 	_ agent.BuildInstaller = (*process.Runtime)(nil)
 	_ agent.BuildInstaller = (*runtimefake.Runtime)(nil)
@@ -50,7 +50,7 @@ func (r *installingRuntime) InstallBuild(_ context.Context, name domain.Componen
 	return r.err
 }
 
-// InstallBuild は箱のコンポーネントだけを受け付け、Runtime の InstallBuild に渡す。通信越しでも同じ。
+// InstallBuild は Box のコンポーネントだけを受け付け、Runtime の InstallBuild に渡す。通信越しでも同じ。
 func TestInstallBuild(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -106,7 +106,7 @@ func TestInstallBuild(t *testing.T) {
 	}
 }
 
-// ほかの箱でのビルドを記録できない Runtime の箱では、domain.ErrNotReady を返す。
+// ほかの Box でのビルドを記録できない Runtime の Box では、domain.ErrNotReady を返す。
 func TestInstallBuildWithoutAnInstaller(t *testing.T) {
 	plain := struct{ port.ComponentRuntime }{runtimefake.New(runtimefake.Component{Name: "etcd"})}
 	a, err := agent.New(agent.Config{Components: []domain.ComponentName{"etcd"}, Runtime: plain})

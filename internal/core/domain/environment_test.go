@@ -107,7 +107,7 @@ func TestRuntimeDefinitionValidate(t *testing.T) {
 	}
 }
 
-// 箱は提供者ごとの組に分かれ、UI のポートはバックエンドの箱を含む組にだけ渡る。
+// Box は提供者ごとの組に分かれ、UI のポートはバックエンドの Box を含む組にだけ渡る。
 func TestRuntimeDefinitionBoxSets(t *testing.T) {
 	d := phase1()
 	d.Placement[0].Provider = "orbstack"

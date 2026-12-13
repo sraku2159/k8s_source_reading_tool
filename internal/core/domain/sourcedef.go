@@ -9,14 +9,14 @@ import (
 // 同じソースを指すコンポーネントは、同じ参照先のソースコードからビルドする。
 type SourceName string
 
-// SourceDefinition は、ソースコードの取得元と、参照先の決め方の既定（要件の「クラスタの起動と設定」）。
+// SourceDefinition は、ソースコードの取得元と、参照先の決め方のデフォルト（要件の「クラスタの起動と設定」）。
 // 参照先は、起動するときに指定（SourceSpec）があればそれを使い、なければ次の順に決める。
 //   - Follow があれば、依存に従う（DependencyRule）。
 //   - Default.Location があれば、Default を使う。
 //   - どちらもなければ、起動するときに指定する必要がある。
 type SourceDefinition struct {
 	Name SourceName
-	// Default は、決め方が「指定」のときの既定の参照先。Follow と両方は持たない。
+	// Default は、決め方が「指定」のときのデフォルトの参照先。Follow と両方は持たない。
 	Default SourceSpec
 	// Follow は、依存に従うときの規則。
 	Follow *DependencyRule

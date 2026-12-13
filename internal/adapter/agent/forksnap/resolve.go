@@ -68,7 +68,7 @@ func (s *symbols) entries(functions []string) (map[uint64]string, error) {
 }
 
 // loadBias は、リンクしたときの番地に足すと実行中の番地になる値を返す。PIE でないバイナリ（Go のデフォルト）は 0。
-// PIE では、/proc/<pid>/maps の、実行ファイル exe の位置 0 から始まる写像の先頭から、位置 0 を載せる PT_LOAD の
+// PIE では、/proc/<pid>/maps の、実行ファイル exe の位置 0 から始まるマッピングの先頭から、位置 0 を載せる PT_LOAD の
 // 番地を引く。
 func loadBias(f *elf.File, maps, exe string) (uint64, error) {
 	if f.Type != elf.ET_DYN {

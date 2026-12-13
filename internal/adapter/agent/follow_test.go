@@ -56,7 +56,7 @@ func TestFollowStopsWhenDetached(t *testing.T) {
 	}
 }
 
-// 箱の中の取り付けが終わって、閉じた同じチャネルが返るなら、求め直し続けない。
+// Box の中の取り付けが終わって、閉じた同じチャネルが返るなら、求め直し続けない。
 func TestFollowStopsOnTheSameClosedChannel(t *testing.T) {
 	in := closed(1)
 	out := make(chan int)

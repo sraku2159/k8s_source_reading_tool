@@ -12,14 +12,14 @@ import (
 )
 
 // 構成の定義（docs/decisions/0006-runtime-topology.md の「決めたこと」の1と4）。構成を、トポロジー（何台）、
-// 配置（どの種類の箱にどうまとめるか）、箱の提供者（箱を作る実行環境の実装）の3つの層で書く。構成の正はこの定義で、
-// docker compose などの特定のツールのファイルは、箱の提供者の実装が定義から作る生成物にする。
+// 配置（どの種類の Box にどうまとめるか）、Box の提供者（Box を作る実行環境の実装）の3つに分けて書く。構成の正はこの定義で、
+// docker compose などの特定のツールのファイルは、Box の提供者の実装が定義から作る生成物にする。
 
 // MaxReplicas は、フェーズ1で受け付けるコンポーネントごとのインスタンスの数（単一のトポロジー、要件の「フェーズ1」）。
 // 型は台数を持てる形にしてあり、複数台を受け付けるときにこの値と、名前、証明書、etcd のメンバーの扱いを変える。
 const MaxReplicas = 1
 
-// WorkloadKind は、箱に置くものの種類。
+// WorkloadKind は、Box に置くものの種類。
 type WorkloadKind string
 
 const (
@@ -31,7 +31,7 @@ const (
 	WorkloadBuild WorkloadKind = "build"
 )
 
-// Workload は箱に置くものの1つ。箱の中では、その箱のエージェントが起動、停止、追跡の取り付けを行う。
+// Workload は Box に置くものの1つ。Box の中では、その Box のエージェントが起動、停止、追跡の取り付けを行う。
 type Workload struct {
 	Kind WorkloadKind
 	// Component と Index は、Kind が WorkloadComponent のときのコンポーネントの名前とインスタンスの番号（0 から）。
@@ -69,7 +69,7 @@ func (t Topology) Workloads() []Workload {
 	return append(out, Workload{Kind: WorkloadBackend}, Workload{Kind: WorkloadBuild})
 }
 
-// BoxKind は箱の種類。
+// BoxKind は Box の種類。
 type BoxKind string
 
 const (
@@ -79,8 +79,8 @@ const (
 	BoxMachine BoxKind = "machine"
 )
 
-// Permission は、箱の中のエージェントが追跡の取り付けに使う権限。用途で書き、Linux の権限（capability、
-// seccomp、マウント）への読み替えは箱の提供者の実装が行う（docs/decisions/0007-ebpf-main-tracing.md）。
+// Permission は、Box の中のエージェントが追跡の取り付けに使う権限。用途で書き、Linux の権限（capability、
+// seccomp、マウント）への読み替えは Box の提供者の実装が行う（docs/decisions/0007-ebpf-main-tracing.md）。
 type Permission string
 
 const (
@@ -92,38 +92,38 @@ const (
 	PermissionPtrace Permission = "ptrace"
 )
 
-// Mount は、共有の置き場を箱の中のパスに置くこと。1つの共有の置き場は、どの箱でも同じパスに置く。
+// Mount は、共有の置き場を Box の中のパスに置くこと。1つの共有の置き場は、どの Box でも同じパスに置く。
 type Mount struct {
 	// Volume は RuntimeDefinition.Volumes の名前。
 	Volume string
-	// Path は箱の中の絶対パス。
+	// Path は Box の中の絶対パス。
 	Path     string
 	ReadOnly bool
 }
 
-// Box は配置の箱の1つ。
+// Box は配置の1つの単位で、コンポーネントやバックエンドを置くコンテナか VM などのマシン（BoxKind）。
 type Box struct {
 	// Name は構成の中で一意な名前。内側のネットワークでのホスト名になる（英小文字、数字、- で、始まりと終わりは
 	// 英小文字か数字、63文字まで）。
 	Name string
 	Kind BoxKind
-	// Provider は、この箱を作る箱の提供者（実行環境の実装）の名前。1つの構成で複数の提供者を使える。
+	// Provider は、この Box を作る Box の提供者（実行環境の実装）の名前。1つの構成で複数の提供者を使える。
 	Provider string
 	// Image は、Kind が BoxContainer のときのイメージ。エージェントと、置くものに要るものを含める。
 	Image string
 	// OS は、Kind が BoxMachine のときの OS の版（<ディストリビューション>:<版>、例: ubuntu:noble）。
 	// 版を固定する（docs/decisions/0005-rebuild-tool-versions-delve.md の「決めたこと」の4）。
 	OS string
-	// CPUs と MemoryMiB は箱の上限。0 なら提供者の既定。
+	// CPUs と MemoryMiB は Box の上限。0 なら提供者のデフォルト。
 	CPUs      int
 	MemoryMiB int
-	// Workloads は、この箱に置くもの。
+	// Workloads は、この Box に置くもの。
 	Workloads   []Workload
 	Mounts      []Mount
 	Permissions []Permission
 }
 
-// Holds は、箱に w が置かれているかを返す。
+// Holds は、Box に w が置かれているかを返す。
 func (b Box) Holds(w Workload) bool { return slices.Contains(b.Workloads, w) }
 
 // Volume は共有の置き場（ビルドの出力、ソースなど）。
@@ -132,29 +132,29 @@ type Volume struct {
 }
 
 // RuntimeDefinition は構成の定義。どの実行環境でも同じ定義の形を使い回す（要件の「クラスタの起動と設定」）。
-// Mac の側の起動のコマンドが、箱の提供者ごとに箱を作り、エージェントへのつなぎ先と UI のアドレスを得る
+// Mac の側の起動のコマンドが、Box の提供者ごとに Box を作り、エージェントへのつなぎ先と UI のアドレスを得る
 // （usecase.Provisioner）。ソースコードの取得、ビルド、起動は、バックエンドがエージェント越しに行う。
 type RuntimeDefinition struct {
-	// Name は構成の名前。提供者は、作る箱、共有の置き場、ネットワークの名前をこれで区切り、同じ Mac の
+	// Name は構成の名前。提供者は、作る Box、共有の置き場、ネットワークの名前をこれで区切り、同じ Mac の
 	// ほかの構成と混ぜない。
 	Name      string
 	Topology  Topology
 	Placement []Box
 	Volumes   []Volume
-	// Network は内側のネットワークの名前。すべての箱がつながり、箱の名前で引ける。外には出さない。
+	// Network は内側のネットワークの名前。すべての Box がつながり、Box の名前で引ける。外には出さない。
 	Network string
-	// AgentPort は、各箱のエージェントが内側のネットワークで待ち受けるポート。
+	// AgentPort は、各 Box のエージェントが内側のネットワークで待ち受けるポート。
 	AgentPort int
-	// UIPort は、バックエンドが UI と API を待ち受ける箱の中のポート。外に出すポートはこれだけで、
-	// バックエンドの箱の提供者が Mac の localhost だけに出す（CLAUDE.md の「構造の決まり」）。
+	// UIPort は、バックエンドが UI と API を待ち受ける Box の中のポート。外に出すポートはこれだけで、
+	// バックエンドの Box の提供者が Mac の localhost だけに出す（CLAUDE.md の「構造の決まり」）。
 	UIPort int
 	// Sources は、バックエンドが最初にクラスタを起動するときの、ソースの名前ごとの参照先の指定。
-	// 指定のないソースは、定義の既定（SourceDefinition）に従う。
+	// 指定のないソースは、定義のデフォルト（SourceDefinition）に従う。
 	Sources map[SourceName]SourceSpec
 }
 
-// Validate は、定義が箱を作るのに使える形かを確かめる。受け付けない定義には ErrInvalidArgument を包んで返す。
-// トポロジーが置くものすべてがちょうど1つの箱に置かれていること、フェーズ1では各コンポーネントが MaxReplicas 台で
+// Validate は、定義が Box を作るのに使える形かを確かめる。受け付けない定義には ErrInvalidArgument を包んで返す。
+// トポロジーが置くものすべてがちょうど1つの Box に置かれていること、フェーズ1では各コンポーネントが MaxReplicas 台で
 // あることを含む。
 func (d RuntimeDefinition) Validate() error {
 	if err := d.validate(); err != nil {
@@ -182,7 +182,7 @@ func (d RuntimeDefinition) validate() error {
 		}
 	}
 	// volumes は、共有の置き場の名前から、それを使う提供者へ（まだ使われていなければ空）。paths は、共有の置き場の
-	// 名前から、それを置いた箱の中のパスへ。
+	// 名前から、それを置いた Box の中のパスへ。
 	volumes := map[string]string{}
 	paths := map[string]string{}
 	for _, v := range d.Volumes {
@@ -224,8 +224,8 @@ func (d RuntimeDefinition) validate() error {
 				return fmt.Errorf("volume %q is mounted by boxes of providers %q and %q", m.Volume, p, b.Provider)
 			}
 			volumes[m.Volume] = b.Provider
-			// ソースとビルドの出力を、どの箱でも同じパスに見せる。ビルドの箱で埋め込んだパス（デバッグ情報、
-			// BuildPlan.Binary）をそのままほかの箱で使え、パスの対応表が要らない（#128、#125）。
+			// ソースとビルドの出力を、どの Box でも同じパスに見せる。ビルドの Box で埋め込んだパス（デバッグ情報、
+			// BuildPlan.Binary）をそのままほかの Box で使え、パスの対応表が要らない（#128、#125）。
 			if p, ok := paths[m.Volume]; ok && p != m.Path {
 				return fmt.Errorf("volume %q is mounted at %q and %q; mount it at the same path in every box", m.Volume, p, m.Path)
 			}
@@ -282,28 +282,28 @@ func (b Box) validate() error {
 	return nil
 }
 
-// BoxSet は、1つの箱の提供者に渡す、その提供者が作る箱の組と、それらが使う共有の置き場とネットワーク。
+// BoxSet は、1つの Box の提供者に渡す、その提供者が作る Box の組と、それらが使う共有の置き場とネットワーク。
 type BoxSet struct {
 	// Name、Network、AgentPort は RuntimeDefinition のもの。
 	Name      string
 	Provider  string
 	Network   string
 	AgentPort int
-	// UIPort は、この組にバックエンドの箱があるときだけ RuntimeDefinition.UIPort で、ないときは 0。
+	// UIPort は、この組にバックエンドの Box があるときだけ RuntimeDefinition.UIPort で、ないときは 0。
 	UIPort  int
 	Boxes   []Box
 	Volumes []Volume
-	// Credentials は、箱の名前から、その箱のエージェントに渡す証明書と鍵へ（docs/decisions/0010-agent-api.md の
+	// Credentials は、Box の名前から、その Box のエージェントに渡す証明書と鍵へ（docs/decisions/0010-agent-api.md の
 	// 「決めたこと」の2と3）。起動のコマンド（usecase.Provisioner）が起動のたびに発行して入れる。BoxSets は入れない。
 	Credentials map[string]AgentCredentials
 }
 
-// DestroyScope は、箱の組を消すときに、どこまで消すか（docs/decisions/0014-cluster-ca-across-boxes.md の
+// DestroyScope は、Box の組を消すときに、どこまで消すか（docs/decisions/0014-cluster-ca-across-boxes.md の
 // 「決めたこと」の追記）。ゼロ値はデータを残す方にする。
 type DestroyScope int
 
 const (
-	// DestroyBoxes は、箱と内側のネットワークを消し、置き場（共有の置き場と箱ごとのデータの置き場）と中身を残す。
+	// DestroyBoxes は、Box と内側のネットワークを消し、置き場（共有の置き場と Box ごとのデータの置き場）と中身を残す。
 	// 次に同じ構成を作ると、残した置き場をそのまま使う。
 	DestroyBoxes DestroyScope = iota
 	// DestroyWithData は、置き場と中身（ソース、ビルドの出力、etcd のデータ、スナップショットなど）も消す。
@@ -314,21 +314,21 @@ const (
 // 構成の認証局が発行したこの名前の証明書を持つ相手だけを受け付ける。
 const BackendClientName = "backend"
 
-// AgentCredentials は、1つの箱のエージェントに渡す証明書と鍵（どれも PEM）。認証局の秘密鍵は含めない。
+// AgentCredentials は、1つの Box のエージェントに渡す証明書と鍵（どれも PEM）。認証局の秘密鍵は含めない。
 // 秘密鍵を含むので、String と GoString は中身を出さない。
 type AgentCredentials struct {
 	// CA は構成の認証局の証明書。相手の証明書を確かめるのに使う。
 	CA []byte
-	// Cert と Key は、この箱のエージェントのサーバーの証明書（SAN は箱の名前）と秘密鍵。
+	// Cert と Key は、この Box のエージェントのサーバーの証明書（SAN は Box の名前）と秘密鍵。
 	Cert []byte
 	Key  []byte
-	// ClientCert と ClientKey は、バックエンドを置いた箱だけが持つ、バックエンドのクライアントの証明書
-	// （名前は BackendClientName）と秘密鍵。ほかの箱では空。
+	// ClientCert と ClientKey は、バックエンドを置いた Box だけが持つ、バックエンドのクライアントの証明書
+	// （名前は BackendClientName）と秘密鍵。ほかの Box では空。
 	ClientCert []byte
 	ClientKey  []byte
 	// Kubernetes は、構成で1つの Kubernetes の認証局と、複数のコンポーネントが共有する鍵のファイル
 	// （docs/decisions/0014-cluster-ca-across-boxes.md）。ファイルの名前（ca.crt、ca.key、service-account.key
-	// など。ディレクトリを含まない）から中身へ。コンポーネントかバックエンドを置いた箱だけが持ち、ほかの箱では空。
+	// など。ディレクトリを含まない）から中身へ。コンポーネントかバックエンドを置いた Box だけが持ち、ほかの Box では空。
 	// エージェントは、コンポーネントの証明書のディレクトリにこのファイルを置いてから、証明書を発行させる。
 	Kubernetes map[string][]byte
 }
@@ -342,7 +342,7 @@ func (c AgentCredentials) String() string {
 // GoString は String と同じ（%#v でも秘密鍵を出さない）。
 func (c AgentCredentials) GoString() string { return c.String() }
 
-// BoxSets は、定義の箱を提供者ごとの組に分け、提供者の名前の順に返す。組の中の箱は定義の順のまま。
+// BoxSets は、定義の Box を提供者ごとの組に分け、提供者の名前の順に返す。組の中の Box は定義の順のまま。
 // 定義が Validate を通ることを前提にする。
 func (d RuntimeDefinition) BoxSets() []BoxSet {
 	byProvider := map[string]*BoxSet{}
@@ -370,17 +370,17 @@ func (d RuntimeDefinition) BoxSets() []BoxSet {
 	return out
 }
 
-// Endpoints は、作った箱へのつなぎ先。
+// Endpoints は、作った Box へのつなぎ先。
 type Endpoints struct {
-	// Agents は、箱の名前から、その箱のエージェントへのつなぎ先（host:port）。バックエンドの箱から内側の
+	// Agents は、Box の名前から、その Box のエージェントへのつなぎ先（host:port）。バックエンドの Box から内側の
 	// ネットワークで届くアドレスにする。
 	Agents map[string]string
 	// UI は、Mac のブラウザから UI を開くアドレス（host:port）。ホストはループバックにする。
-	// 組にバックエンドの箱がなければ空。
+	// 組にバックエンドの Box がなければ空。
 	UI string
 }
 
-// BoxState は箱の状態。
+// BoxState は Box の状態。
 type BoxState string
 
 const (

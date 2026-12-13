@@ -22,7 +22,7 @@ type Goroutine struct {
 	Refs map[domain.ValueRef]domain.Value
 }
 
-// Process は、偽のプロセスと、ダンプを取ったときに写る goroutine。
+// Process は、偽のプロセスと、ダンプを取ったときに入る goroutine。
 type Process struct {
 	domain.Process
 	Goroutines []Goroutine

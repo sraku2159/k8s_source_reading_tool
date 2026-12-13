@@ -13,9 +13,9 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// DefaultCaptureBudget は、コンポーネントのコンテナごとに残す写しの DiskUsage の合計の既定の上限（2 GiB）。
-// 写し1つは圧縮して約 29MB（docs/experiments/0019 の #420: zstd -3 で 232〜236MB が 28.8MB）なので、
-// 既定の回数（関数ごとに3回）で関数を20個ほど指定しても収まる。
+// DefaultCaptureBudget は、コンポーネントのコンテナごとに残すスナップショットの DiskUsage の合計のデフォルトの上限（2 GiB）。
+// スナップショット1つは圧縮して約 29MB（docs/experiments/0019 の #420: zstd -3 で 232〜236MB が 28.8MB）なので、
+// デフォルトの回数（関数ごとに3回）で関数を20個ほど指定しても収まる。
 const DefaultCaptureBudget int64 = 2 << 30
 
 // DetailedFunctionLister は、詳しく記録する関数の一覧を返す（*DetailedFunctions が満たす）。
@@ -23,8 +23,8 @@ type DetailedFunctionLister interface {
 	List() []domain.DetailedFunction
 }
 
-// captureRun は、1回の記録で取り付けた写しの取り付け（port.CaptureSession）と、届いた印を持つ。
-// 写しは記録の付け足しで、取り付けや計画に失敗しても記録は止めない（写さなかった印を残す）。
+// captureRun は、1回の記録で取り付けたスナップショットの取り付け（port.CaptureSession）と、届いたマークを持つ。
+// スナップショットは記録の付け足しで、取り付けや計画に失敗しても記録は止めない（スナップショットを取らなかったマークを残す）。
 type captureRun struct {
 	sessions []port.CaptureSession
 	wg       sync.WaitGroup
@@ -34,7 +34,7 @@ type captureRun struct {
 	skips []domain.CaptureSkipMark
 }
 
-// captureTarget は、写すプロセスと、そのプロセスで写す関数。
+// captureTarget は、スナップショットを取るプロセスと、そのプロセスでスナップショットを取る関数。
 type captureTarget struct {
 	process   domain.Process
 	functions []domain.DetailedFunction
@@ -57,7 +57,7 @@ func captureTargets(targets []Target, fns []domain.DetailedFunction) []captureTa
 	return out
 }
 
-// captureBudgets は、コンポーネントごとに、残している写しを引いた残りを、そのコンポーネントの取り付けの数で
+// captureBudgets は、コンポーネントごとに、残しているスナップショットを引いた残りを、そのコンポーネントの取り付けの数で
 // 割った値を返す。純粋な関数。
 func captureBudgets(targets []captureTarget, stored []domain.Capture, budget int64) map[domain.ComponentName]int64 {
 	used := map[domain.ComponentName]int64{}
@@ -75,7 +75,7 @@ func captureBudgets(targets []captureTarget, stored []domain.Capture, budget int
 	return out
 }
 
-// capturePlan は、関数ごとに写す回数（domain.DetailedFunction.CaptureLimit）と上限から計画を作る。純粋な関数。
+// capturePlan は、関数ごとにスナップショットを取る回数（domain.DetailedFunction.CaptureLimit）と上限から計画を作る。純粋な関数。
 func capturePlan(fns []domain.DetailedFunction, maxBytes int64) domain.CapturePlan {
 	plan := domain.CapturePlan{MaxBytes: maxBytes}
 	for _, f := range fns {
@@ -84,8 +84,8 @@ func capturePlan(fns []domain.DetailedFunction, maxBytes int64) domain.CapturePl
 	return plan
 }
 
-// startCaptures は、targets のうち詳しく記録する関数があるプロセスに取り付けて写す計画を渡す。
-// captures か detailed が nil なら何もしない。失敗は記録を止めず、関数ごとに写さなかった印を残す。
+// startCaptures は、targets のうち詳しく記録する関数があるプロセスに取り付けてスナップショットを取る計画を渡す。
+// captures か detailed が nil なら何もしない。失敗は記録を止めず、関数ごとにスナップショットを取らなかったマークを残す。
 func (r *Recorder) startCaptures(ctx context.Context, targets []Target) *captureRun {
 	run := &captureRun{}
 	if r.captures == nil || r.detailed == nil {
@@ -124,7 +124,7 @@ func (r *Recorder) startCaptures(ctx context.Context, targets []Target) *capture
 	return run
 }
 
-// skipAll は、t の関数ごとに写さなかった印を残す。
+// skipAll は、t の関数ごとにスナップショットを取らなかったマークを残す。
 func (run *captureRun) skipAll(t captureTarget, at time.Time, reason domain.CaptureSkipReason) {
 	run.mu.Lock()
 	defer run.mu.Unlock()
@@ -133,7 +133,7 @@ func (run *captureRun) skipAll(t captureTarget, at time.Time, reason domain.Capt
 	}
 }
 
-// follow は、s の知らせを読んで印にする読み手を始める。
+// follow は、s の知らせを読んでマークにする読み手を始める。
 func (run *captureRun) follow(s port.CaptureSession, component domain.ComponentName) {
 	run.sessions = append(run.sessions, s)
 	run.wg.Add(1)
@@ -173,7 +173,7 @@ func (run *captureRun) close(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// linkCaptureMarks は、印ごとに同じ呼び出しを観測したステップ（domain.LinkCaptureStep）を入れ、At の順に並べて
+// linkCaptureMarks は、マークごとに同じ呼び出しを観測したステップ（domain.LinkCaptureStep）を入れ、At の順に並べて
 // 返す。引数は変えない。純粋な関数。
 func linkCaptureMarks(marks []domain.CaptureMark, skips []domain.CaptureSkipMark, steps []domain.Step) ([]domain.CaptureMark, []domain.CaptureSkipMark) {
 	var outMarks []domain.CaptureMark
@@ -195,7 +195,7 @@ func linkCaptureMarks(marks []domain.CaptureMark, skips []domain.CaptureSkipMark
 	return outMarks, outSkips
 }
 
-// linkSteps は、記録したイベントから、写しと結びつけるのに要る欄だけのステップを作る。純粋な関数。
+// linkSteps は、記録したイベントから、スナップショットと結びつけるのに要るフィールドだけのステップを作る。純粋な関数。
 func linkSteps(events []domain.Event, ids []domain.StepID) []domain.Step {
 	steps := make([]domain.Step, len(events))
 	for i, e := range events {

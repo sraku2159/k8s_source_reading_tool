@@ -82,7 +82,7 @@ func RunCapturer(t *testing.T, newFixture func(t *testing.T) CaptureFixture) {
 	t.Run("CaptureUpToLimit", func(t *testing.T) {
 		f := newFixture(t)
 		s := startCapture(t, f)
-		f.Trigger(t) // 計画を渡す前は写さない
+		f.Trigger(t) // 計画を渡す前はスナップショットを取らない
 		must(t, s.SetPlan(testContext(t), domain.CapturePlan{Targets: []domain.CaptureTarget{{Function: f.Function, Limit: 2}}}), "SetPlan")
 		for range 3 {
 			f.Trigger(t)

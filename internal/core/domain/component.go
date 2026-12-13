@@ -42,7 +42,7 @@ type ComponentDefinition struct {
 //   - 起動する前に Lease を消す。kube-controller-manager は終わるときに Lease を手放さないので、消さないと
 //     起動し直したプロセスは古い Lease の期限が切れるまで待つ（リースの期間を延ばす案B では最大で期間いっぱい）。
 //   - Delve で止めているあいだにリーダーを失って自分で終わったら（LostLog を含むログと終了コード1）、起動し直して
-//     トレースに印（RestartMark）を残す（案C）。
+//     トレースにマーク（RestartMark）を残す（案C）。
 type LeaderElection struct {
 	// Lease は、コンポーネントがリーダーを取るのに使う Lease。
 	Lease LeaseRef
@@ -228,10 +228,10 @@ func (p BuildPlan) SameBuild(q BuildPlan) bool {
 // Process は起動したコンポーネントのプロセス。追跡の方式はこれを手がかりに取り付ける。
 type Process struct {
 	Component ComponentName
-	// PID は、そのコンポーネントを置いた箱の中の PID（箱のエージェントから見た PID）。バックエンドのプロセスから
-	// 見た PID ではない（docs/decisions/0006-runtime-topology.md）。追跡の取り付けは箱のエージェントが行う。
+	// PID は、そのコンポーネントを置いた Box の中の PID（Box のエージェントから見た PID）。バックエンドのプロセスから
+	// 見た PID ではない（docs/decisions/0006-runtime-topology.md）。追跡の取り付けは Box のエージェントが行う。
 	PID int
-	// BinaryPath は、起動したバイナリの、箱の中の絶対パス。ビルドの計画の Binary ではなく、ビルドが成功したときに
+	// BinaryPath は、起動したバイナリの、Box の中の絶対パス。ビルドの計画の Binary ではなく、ビルドが成功したときに
 	// port.BuildRunner の実装が起動用に複製したもの（中身は計画の Binary と同じ）。実装は、このファイルの中身を
 	// 書き換えない（新しいビルドは別のパスに置く）。追跡やスナップショットは、このファイルを起動したときの
 	// バイナリとして読み、ハードリンクで残す。

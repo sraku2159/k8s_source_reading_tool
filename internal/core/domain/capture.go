@@ -5,15 +5,15 @@ import (
 	"time"
 )
 
-// CaptureID は、詳しく記録する関数の入口で取った写し（Capture）の ID。
+// CaptureID は、詳しく記録する関数の入口で取ったスナップショット（Capture）の ID。
 type CaptureID string
 
-// CaptureTarget は、写す関数と、1つの取り付け（port.CaptureSession）で写す回数の上限
+// CaptureTarget は、スナップショットを取る関数と、1つの取り付け（port.CaptureSession）でスナップショットを取る回数の上限
 // （docs/decisions/0019-detailed-functions.md の「決めたこと」の2。関数ごとに最初の N 回）。
 type CaptureTarget struct {
 	// Function は関数のシンボル。Probe.Function と同じ決まり（ValidateFunctionSymbol）で書く。
 	Function string
-	// Limit は写す回数の上限。1以上。
+	// Limit はスナップショットを取る回数の上限。1以上。
 	Limit int
 }
 
@@ -29,13 +29,13 @@ func (t CaptureTarget) Validate() error {
 	return nil
 }
 
-// CapturePlan は、1つのプロセスで何を写すか。
+// CapturePlan は、1つのプロセスでどの関数のスナップショットを取るか。
 type CapturePlan struct {
-	// Targets は写す関数。関数は重ねない。空なら何も写さない。
+	// Targets はスナップショットを取る関数。関数は重ねない。空ならスナップショットを取らない。
 	Targets []CaptureTarget
-	// MaxBytes は、この取り付けで写したものの DiskUsage の合計の上限（バイト）。合計がこれ以上になったら、
-	// それ以上は写さない（1つぶん超えることはある）。0 は上限なし。ディスクの合計の上限から、今残している
-	// 写しの分を引いた値を、呼び出し側が渡す（0019 の「決めたこと」の2）。
+	// MaxBytes は、この取り付けで取ったスナップショットの DiskUsage の合計の上限（バイト）。合計がこれ以上になったら、
+	// それ以上はスナップショットを取らない（1つぶん超えることはある）。0 は上限なし。ディスクの合計の上限から、今残している
+	// スナップショットの分を引いた値を、呼び出し側が渡す（0019 の「決めたこと」の2）。
 	MaxBytes int64
 }
 
@@ -57,13 +57,13 @@ func (p CapturePlan) Validate() error {
 	return nil
 }
 
-// Capture は、詳しく記録する関数の入口に当たったスレッドだけを止めて取った、1つのプロセスの写し
+// Capture は、詳しく記録する関数の入口に当たったスレッドだけを止めて取った、1つのプロセスのスナップショット
 // （0019 の案G）。持つのは目録だけで、中身（メモリ）はコンポーネントのコンテナのデータ置き場にある。
-// 写しにはプロセスのメモリの中身（鍵やトークン）が入るので、トレースや送り出すデータには混ぜない。
+// スナップショットにはプロセスのメモリの中身（鍵やトークン）が入るので、トレースや送り出すデータには混ぜない。
 type Capture struct {
 	ID        CaptureID
 	Component ComponentName
-	// PID は、写したプロセス（写しではなく元のプロセス）の、コンテナの中の PID。
+	// PID は、スナップショットを取ったプロセス（子プロセスではなく元のプロセス）の、コンテナの中の PID。
 	PID      int
 	Function string
 	// Goroutine は、入口に当たった goroutine。トレースのステップ（同じコンポーネント、関数、goroutine）と結びつける。
@@ -72,7 +72,7 @@ type Capture struct {
 	At time.Time
 	// Paused は、当たったスレッドが止まっていた時間。ほかのスレッドは止まらない。
 	Paused time.Duration
-	// DiskUsage は、写しのファイルがディスクで実際に使っている大きさ（バイト）。分からなければ 0。
+	// DiskUsage は、スナップショットのファイルがディスクで実際に使っている大きさ（バイト）。分からなければ 0。
 	DiskUsage int64
 }
 
@@ -80,26 +80,26 @@ type Capture struct {
 type CaptureEventKind string
 
 const (
-	// CaptureTaken は、写しを取ったこと。CaptureEvent.Capture を持つ。
+	// CaptureTaken は、スナップショットを取ったこと。CaptureEvent.Capture を持つ。
 	CaptureTaken CaptureEventKind = "taken"
-	// CaptureSkipped は、入口に当たったが写さなかったこと。CaptureEvent.Function と Reason を持つ。
+	// CaptureSkipped は、入口に当たったがスナップショットを取らなかったこと。CaptureEvent.Function と Reason を持つ。
 	CaptureSkipped CaptureEventKind = "skipped"
-	// CapturePaused は、写すのを止めたこと（ブレークポイントで見るために Delve を付けるあいだなど）。
-	// CaptureResumed までのあいだに当たっても、写しも CaptureSkipped も届かない。
+	// CapturePaused は、スナップショットを取るのを止めたこと（ブレークポイントで見るために Delve を付けるあいだなど）。
+	// CaptureResumed までのあいだに当たっても、CaptureTaken も CaptureSkipped も届かない。
 	CapturePaused CaptureEventKind = "paused"
-	// CaptureResumed は、写すのを再開したこと。
+	// CaptureResumed は、スナップショットを取るのを再開したこと。
 	CaptureResumed CaptureEventKind = "resumed"
 )
 
-// CaptureSkipReason は、写さなかった理由。
+// CaptureSkipReason は、スナップショットを取らなかった理由。
 type CaptureSkipReason string
 
 const (
 	// CaptureOverBudget は、CapturePlan.MaxBytes に達していたこと。
 	CaptureOverBudget CaptureSkipReason = "over-budget"
-	// CaptureBusy は、前の写しを処理している途中で、受け手が追いつかなかったこと。
+	// CaptureBusy は、前のスナップショットを処理している途中で、受け手が追いつかなかったこと。
 	CaptureBusy CaptureSkipReason = "busy"
-	// CaptureFailed は、写しを作れなかったこと。CaptureEvent.Err に理由を書く。
+	// CaptureFailed は、スナップショットを作れなかったこと。CaptureEvent.Err に理由を書く。
 	CaptureFailed CaptureSkipReason = "failed"
 )
 
@@ -117,9 +117,9 @@ type CaptureEvent struct {
 	Err       string
 }
 
-// CaptureMark は、トレースを記録している途中に取った写しの印（docs/decisions/0019-detailed-functions.md の案G）。
-// 写しの中身はコンポーネントのコンテナにあり（port.CaptureStore）、印は ID で指す。トレースを人に渡したときにも、
-// どの呼び出しで写したかが分かるように、関数と goroutine と時刻を持つ。
+// CaptureMark は、トレースを記録している途中に取ったスナップショットのマーク（docs/decisions/0019-detailed-functions.md の案G）。
+// スナップショットの中身はコンポーネントのコンテナにあり（port.CaptureStore）、マークは ID で指す。トレースを人に渡したときにも、
+// どの呼び出しで取ったかが分かるように、関数と goroutine と時刻を持つ。
 type CaptureMark struct {
 	Capture   CaptureID
 	Component ComponentName
@@ -127,11 +127,11 @@ type CaptureMark struct {
 	Goroutine GoroutineID
 	At        time.Time
 	Paused    time.Duration
-	// Step は、写しと同じ呼び出しを観測したステップ（LinkCaptureStep）。見つからなければ空。
+	// Step は、スナップショットと同じ呼び出しを観測したステップ（LinkCaptureStep）。見つからなければ空。
 	Step StepID
 }
 
-// CaptureSkipMark は、詳しく記録する関数の入口に当たったが写さなかった印。
+// CaptureSkipMark は、詳しく記録する関数の入口に当たったがスナップショットを取らなかったマーク。
 type CaptureSkipMark struct {
 	Component ComponentName
 	Function  string
@@ -142,7 +142,7 @@ type CaptureSkipMark struct {
 	Step StepID
 }
 
-// CaptureStepWindow は、写しとステップを同じ呼び出しとみなす時刻の差の上限。写しの時刻（ヘルパーが当たりを
+// CaptureStepWindow は、スナップショットとステップを同じ呼び出しとみなす時刻の差の上限。スナップショットの時刻（ヘルパーが当たりを
 // 受け取った時刻）とステップの時刻（eBPF のイベントの時刻）は、同じ入口でも数ミリ秒ずれる。
 const CaptureStepWindow = 50 * time.Millisecond
 

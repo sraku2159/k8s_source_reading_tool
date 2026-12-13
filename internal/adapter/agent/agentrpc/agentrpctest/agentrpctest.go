@@ -16,10 +16,10 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// Box は、Credentials が証明書を発行する、エージェントの箱の名前。
+// Box は、Credentials が証明書を発行する、エージェントの Box の名前。
 const Box = "component-0"
 
-// Credentials は、Box の箱と、バックエンドの箱の証明書と鍵を返す。
+// Credentials は、名前が Box の Box と、バックエンドの Box の証明書と鍵を返す。
 func Credentials(t testing.TB) (box, backend domain.AgentCredentials) {
 	t.Helper()
 	def := domain.RuntimeDefinition{

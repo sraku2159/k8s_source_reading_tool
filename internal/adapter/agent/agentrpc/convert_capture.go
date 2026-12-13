@@ -10,7 +10,7 @@ import (
 	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
 )
 
-// 写す仕組み（port.Captures、0019 の案G）の変換。
+// 詳しく記録する関数の入口でスナップショットを取る仕組み（port.Captures、0019 の案G）の変換。
 
 var captureSkipReasons = enumTable[domain.CaptureSkipReason, agentv1.CaptureSkipReason]{
 	domain.CaptureOverBudget: agentv1.CaptureSkipReason_CAPTURE_SKIP_REASON_OVER_BUDGET,

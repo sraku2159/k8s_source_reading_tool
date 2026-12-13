@@ -11,7 +11,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 記録を自動で終える時間の既定値。決めた理由は次のとおり。
+// 記録を自動で終える時間のデフォルト値。決めた理由は次のとおり。
 //
 //   - DefaultQuietPeriod: Deployment を1つ送ったときの処理（API サーバーの保存、コントローラーの同期、
 //     ReplicaSet と Pod の作成、スケジューラーの割り当て）は、手元の実験では数秒で終わる。コントローラーが
@@ -151,7 +151,7 @@ func (t *Tracing) Start(ctx context.Context, header domain.TraceHeader) (domain.
 // StartHeld は Start と同じく記録を始めるが、静かな時間（QuietPeriod）と上限の時間（MaxDuration）では終えず、
 // Stop を呼ぶまで続ける。どの取り付けのイベントも終わったとき（RestartGrace のうちに取り付け直されなかったとき）は
 // Start と同じく終える。呼ぶ側が送信を何度も繰り返し、そのあいだの記録を自分で終える追跡の重さの測定
-// （OverheadMeter、#396）のためのもの。既定の15組は上限の時間より長くかかる。
+// （OverheadMeter、#396）のためのもの。デフォルトの15組は上限の時間より長くかかる。
 func (t *Tracing) StartHeld(ctx context.Context, header domain.TraceHeader) (domain.TraceID, error) {
 	return t.start(ctx, header, true)
 }
@@ -189,9 +189,9 @@ func (t *Tracing) Current() (domain.TraceID, bool) {
 	return t.cur.rec.ID(), true
 }
 
-// Restarted は、コンポーネントを起動し直したことを記録の途中のトレースに伝える（#124）。印（mark）を足し、
+// Restarted は、コンポーネントを起動し直したことを記録の途中のトレースに伝える（#124）。マークを足し、
 // 新しいプロセス（target）に追跡を取り付け直して、その後のイベントも同じトレースに足す。記録していなければ
-// 何もしない。伝えている途中に記録が終わったら、残りは何もせずに nil を返す。印と取り付けは、片方に失敗しても
+// 何もしない。伝えている途中に記録が終わったら、残りは何もせずに nil を返す。マークと取り付けは、片方に失敗しても
 // もう片方を試し、両方の誤りを返す。
 func (t *Tracing) Restarted(ctx context.Context, target Target, mark domain.RestartMark) error {
 	t.mu.Lock()

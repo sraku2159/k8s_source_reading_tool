@@ -294,7 +294,7 @@ func testSnapshotFailures(t *testing.T, tr transport) {
 }
 
 // ID とコンポーネントの名前はファイルの名前に使うので、データ置き場の外を指せない。起動していないプロセスや、
-// 箱にないコンポーネントは止めない。
+// Box にないコンポーネントは止めない。
 func TestSnapshotRejectsBadInput(t *testing.T) { eachTransport(t, testSnapshotRejectsBadInput) }
 
 func testSnapshotRejectsBadInput(t *testing.T, tr transport) {
@@ -329,7 +329,7 @@ func testSnapshotRejectsBadInput(t *testing.T, tr transport) {
 	}
 }
 
-// Dumper のない箱では、スナップショットの操作は ErrNotReady。Dumper があるのにデータ置き場が絶対パスでなければ作れない。
+// Dumper のない Box では、スナップショットの操作は ErrNotReady。Dumper があるのにデータ置き場が絶対パスでなければ作れない。
 func TestSnapshotNotConfigured(t *testing.T) {
 	eachTransport(t, func(t *testing.T, tr transport) {
 		a, p := agenttest.Start(t, nil, nil)

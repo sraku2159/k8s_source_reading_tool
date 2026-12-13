@@ -14,7 +14,7 @@ import (
 type CaptureSessionID string
 
 // CaptureAPI は、詳しく記録する関数のスナップショット（docs/decisions/0019-detailed-functions.md の案G、port.Captures）を
-// 箱の中で取り、開く操作。スナップショットは箱のデータ置き場に置き、開くのも箱の中で行う（スナップショットの 0011 と同じ形）。
+// Box の中で取り、開く操作。スナップショットは Box のデータ置き場に置き、開くのも Box の中で行う（スナップショットの 0011 と同じ形）。
 //
 // 取り付けは、AttachTrace と同じく、エージェントが起動してまだ止めていないプロセスにだけできる。スナップショットの ID は、
 // 実装がファイルの名前に使いうるので、1つのパスの要素（区切り、. と .. を含まない）でなければ
@@ -67,7 +67,7 @@ type PausableCaptureSession interface {
 	Resume(ctx context.Context) error
 }
 
-// captures は、箱の中のスナップショットを取る仕組みの取り付け。Agent.mu とは別の鍵で守る。
+// captures は、Box の中のスナップショットを取る仕組みの取り付け。Agent.mu とは別の鍵で守る。
 type captures struct {
 	impl port.Captures
 

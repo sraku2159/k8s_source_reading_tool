@@ -169,7 +169,7 @@ type session struct {
 	process Process
 	events  chan domain.CaptureEvent
 
-	// 下の欄は c.mu で守る。
+	// 下のフィールドは c.mu で守る。
 	plan   domain.CapturePlan
 	counts map[string]int
 	used   int64

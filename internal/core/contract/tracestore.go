@@ -15,7 +15,7 @@ type TraceStoreFixture struct {
 	Store port.TraceStore
 	// Reopen は、Store と同じ保存先を読む新しいインスタンスを返す。
 	Reopen func(t *testing.T) port.TraceStore
-	// SkipRestartMarks が空でなければ、起動し直した印の検査をその理由で飛ばす。印を書く場所をまだ持たない実装が
+	// SkipRestartMarks が空でなければ、起動し直したマークの検査をその理由で飛ばす。マークを書く場所をまだ持たない実装が
 	// interface の変更に追いつくまでのあいだだけ使う。
 	SkipRestartMarks string
 }
@@ -100,7 +100,7 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 		steps, values := sampleSteps()
 		marks := []domain.SnapshotMark{
 			{ID: "kaidoku-contract-snap-2", TakenAt: sampleTime(2)},
-			// 足した順に返すことを確かめるため、時刻の古い印を後に足す。
+			// 足した順に返すことを確かめるため、時刻の古いマークを後に足す。
 			{ID: "kaidoku-contract-snap-1", TakenAt: sampleTime(1)},
 		}
 		must(t, f.Store.AppendStep(ctx, id, steps[0], values[0]), "AppendStep")
@@ -143,13 +143,13 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 		steps, values := sampleSteps()
 		marks := []domain.RestartMark{
 			{Component: "kube-controller-manager", At: sampleTime(2), Reason: domain.RestartLeaderLost},
-			// 足した順に返すことを確かめるため、時刻の古い印を後に足す。
+			// 足した順に返すことを確かめるため、時刻の古いマークを後に足す。
 			{Component: "kube-scheduler", At: sampleTime(1), Reason: domain.RestartLeaderLost},
 		}
 		snapshot := domain.SnapshotMark{ID: "kaidoku-contract-snap-1", TakenAt: sampleTime(1)}
 		must(t, f.Store.AppendStep(ctx, id, steps[0], values[0]), "AppendStep")
 		must(t, f.Store.AppendRestart(ctx, id, marks[0]), "AppendRestart")
-		// 起動し直した印とスナップショットの印は、別々に足した順を保つ。
+		// 起動し直したマークとスナップショットのマークは、別々に足した順を保つ。
 		must(t, f.Store.AppendSnapshot(ctx, id, snapshot), "AppendSnapshot")
 		must(t, f.Store.AppendStep(ctx, id, steps[1], values[1]), "AppendStep")
 		must(t, f.Store.AppendRestart(ctx, id, marks[1]), "AppendRestart")
@@ -279,7 +279,7 @@ func sampleSteps() ([]domain.Step, []domain.StepValues) {
 		}},
 		{Frames: []domain.FrameValues{{Args: []domain.Value{
 			{Name: "key", Type: "string", Text: `"default/sample-0"`},
-			// 読めなかった値も、印と理由を保存して読み出せる。
+			// 読めなかった値も、マークと理由を保存して読み出せる。
 			{Name: "dc", Type: "*deployment.DeploymentController", Unreadable: "no location in the debug information"},
 		}}}},
 	}

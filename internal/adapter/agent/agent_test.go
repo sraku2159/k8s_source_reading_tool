@@ -29,7 +29,7 @@ func TestNewRejectsInvalidConfig(t *testing.T) {
 	}
 }
 
-// コンポーネントを置かない箱（バックエンドの箱）のエージェントは、実装なしで作れ、どのコンポーネントも操作せず、
+// コンポーネントを置かない Box（バックエンドの Box）のエージェントは、実装なしで作れ、どのコンポーネントも操作せず、
 // 状態の流れは ctx が終わるまで何も流さない。
 func TestAgentWithoutComponents(t *testing.T) {
 	a, err := agent.New(agent.Config{})
@@ -63,7 +63,7 @@ func TestAgentWithoutComponents(t *testing.T) {
 	}
 }
 
-// 箱に置いていないコンポーネントは、Runtime が知っていても操作しない。
+// Box に置いていないコンポーネントは、Runtime が知っていても操作しない。
 func TestOnlyComponentsInTheBox(t *testing.T) {
 	rt := runtimefake.New(runtimefake.Component{Name: "etcd"}, runtimefake.Component{Name: "kube-scheduler"})
 	a, err := agent.New(agent.Config{Components: []domain.ComponentName{"etcd"}, Runtime: rt})
@@ -90,7 +90,7 @@ func TestOnlyComponentsInTheBox(t *testing.T) {
 		}
 	}
 
-	// States は箱のコンポーネントの変化だけを流す。偽の実装は Build で変化を流す。
+	// States は Box のコンポーネントの変化だけを流す。偽の実装は Build で変化を流す。
 	statesCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	states, err := a.States(statesCtx)

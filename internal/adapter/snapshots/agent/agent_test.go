@@ -42,7 +42,7 @@ func (r realBinary) Start(ctx context.Context, name domain.ComponentName) (domai
 	return p, err
 }
 
-// opener は、ダンプのファイルの名前（<コンポーネント>.core）のコンポーネントの、決まった goroutine を写した
+// opener は、ダンプのファイルの名前（<コンポーネント>.core）のコンポーネントの、決まった goroutine をスナップショットを取った
 // ダンプを開く（偽のスナップショットで作る）。
 type opener struct{}
 
@@ -82,7 +82,7 @@ func (d *dumper) Dump(ctx context.Context, pid int, core string) error {
 	return d.Dumper.Dump(ctx, pid, core)
 }
 
-// testBox は、1つのコンポーネントを置いた箱のエージェント。
+// testBox は、1つのコンポーネントを置いた Box のエージェント。
 type testBox struct {
 	agent  *boxagent.Agent
 	p      domain.Process
@@ -152,7 +152,7 @@ func (f fixture) contract() contract.SnapshotsFixture {
 	}
 }
 
-// 箱の中では偽の Dumper にダンプを取らせ、バックエンドの側はエージェントの API だけを呼ぶ。
+// Box の中では偽の Dumper にダンプを取らせ、バックエンドの側はエージェントの API だけを呼ぶ。
 func TestContract(t *testing.T) {
 	for _, tr := range transports {
 		t.Run(tr.name, func(t *testing.T) {
@@ -164,7 +164,7 @@ func TestContract(t *testing.T) {
 	}
 }
 
-// 1つの箱でダンプに失敗したら、ほかの箱で取れたダンプも消し、すべての箱で動かす。
+// 1つの Box でダンプに失敗したら、ほかの Box で取れたダンプも消し、すべての Box で動かす。
 func TestTakeRemovesPartialDumps(t *testing.T) {
 	for _, tr := range transports {
 		t.Run(tr.name, func(t *testing.T) {
@@ -193,7 +193,7 @@ func TestTakeRemovesPartialDumps(t *testing.T) {
 	}
 }
 
-// Delete は、ダンプを持つ箱のファイルも消す。
+// Delete は、ダンプを持つ Box のファイルも消す。
 func TestDeleteRemovesTheDumpsInTheBoxes(t *testing.T) {
 	f := newFixture(t, transports[0].wrap)
 	ctx := t.Context()

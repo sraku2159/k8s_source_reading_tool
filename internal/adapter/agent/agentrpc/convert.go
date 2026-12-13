@@ -1,9 +1,9 @@
 // Package agentrpc は、エージェントの API（agent.API）を Connect で運ぶ（docs/decisions/0010-agent-api.md の
-// 「決めたこと」の1）。.proto から生成した型（internal/gen/agent/v1）と domain の型のあいだの変換、誤りの写し方、
+// 「決めたこと」の1）。.proto から生成した型（internal/gen/agent/v1）と domain の型のあいだの変換、誤りの変換、
 // サーバーとクライアントを持つ。
 //
 // 変換の関数は I/O を持たない純粋な関数にし、表で確かめる（docs/development/code-style.md）。domain の文字列の
-// 定数は .proto の enum に写し、空の文字列は UNSPECIFIED に、UNSPECIFIED は空の文字列に戻す。知らない値は
+// 定数は .proto の enum に変換し、空の文字列は UNSPECIFIED に、UNSPECIFIED は空の文字列に戻す。知らない値は
 // domain.ErrInvalidArgument にする。
 package agentrpc
 

@@ -7,8 +7,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// DefaultNodeSyncInterval は、模擬する Node をそろえる既定の間隔。kubelet が Node の Lease を更新する間隔
-// （既定の10秒）に合わせる（docs/experiments/0001-node-simulation.md）。
+// DefaultNodeSyncInterval は、模擬する Node をそろえるデフォルトの間隔。kubelet が Node の Lease を更新する間隔
+// （デフォルトの10秒）に合わせる（docs/experiments/0001-node-simulation.md）。
 const DefaultNodeSyncInterval = 10 * time.Second
 
 // NodeKeepingConfig は KeepNodes の入力。

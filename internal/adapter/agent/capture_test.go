@@ -148,7 +148,7 @@ func testCaptureRejectsBadInput(t *testing.T, tr transport) {
 	}
 }
 
-// スナップショットを取る仕組みのない箱では、スナップショットの操作は ErrNotReady。
+// スナップショットを取る仕組みのない Box では、スナップショットの操作は ErrNotReady。
 func TestNoCapturesInTheBox(t *testing.T) { eachTransport(t, testNoCapturesInTheBox) }
 
 func testNoCapturesInTheBox(t *testing.T, tr transport) {

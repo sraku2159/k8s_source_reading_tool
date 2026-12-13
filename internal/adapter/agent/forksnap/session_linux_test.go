@@ -65,7 +65,6 @@ type target struct {
 	insn   []byte // その番地の元の機械語（int3 で上書きする長さ）
 	last   uint64 // main.last の番地
 	ticks  uint64 // main.ticks の番地
-	fields map[string]int64
 }
 
 func startTarget(t *testing.T, bin string) *target {
