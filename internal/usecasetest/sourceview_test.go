@@ -125,6 +125,7 @@ func newSourceViewHarness(t *testing.T) *sourceViewHarness {
 	h.factory = &navigatorFactory{results: func(n *codenavigatorfake.Navigator, _ string) {
 		n.Set(codenavigatorfake.Definition, h.callSite, domain.Position{File: "staging/src/k8s.io/cli/run/run.go", Line: 3, Column: 6})
 		n.Set(codenavigatorfake.Implementations, h.iface, domain.Position{File: "pkg/registry/apps/strategy.go", Line: 3, Column: 6})
+		n.Set(codenavigatorfake.Callers, domain.Position{File: "staging/src/k8s.io/cli/run/run.go", Line: 3, Column: 6}, h.callSite)
 	}}
 	h.sources.set(
 		builtFrom("kube-apiserver", viewCommitA, viewDirA, false),
@@ -242,7 +243,8 @@ func TestSourceViewWithoutPermalink(t *testing.T) {
 	}
 }
 
-// TestSourceViewNavigates は、受入条件の「定義へのジャンプと実装の一覧ができる」を確かめる。参照先の作業ツリー
+// TestSourceViewNavigates は、受入条件の「定義へのジャンプと実装の一覧ができる」と、要件の「呼び出し元の一覧の表示」を
+// 確かめる。参照先の作業ツリー
 // （BuildSource.Dir）の CodeNavigator に問い合わせ、位置ごとに permalink を付ける。
 func TestSourceViewNavigates(t *testing.T) {
 	h := newSourceViewHarness(t)
@@ -262,6 +264,14 @@ func TestSourceViewNavigates(t *testing.T) {
 	}
 	if len(impls) != 1 || impls[0].Position.File != "pkg/registry/apps/strategy.go" {
 		t.Errorf("Implementations = %+v, want pkg/registry/apps/strategy.go", impls)
+	}
+	callers, err := h.view.Callers(ctx, "kube-apiserver", wantDef)
+	if err != nil {
+		t.Fatalf("Callers: %v", err)
+	}
+	if len(callers) != 1 || callers[0].Position != h.callSite ||
+		callers[0].Permalink != viewRemote+"/blob/"+viewCommitA+"/"+viewMainFile+"#L4" {
+		t.Errorf("Callers = %+v, want %+v with its permalink", callers, h.callSite)
 	}
 	made := h.factory.navigators()
 	if len(made) != 1 || made[0].root != viewDirA {
