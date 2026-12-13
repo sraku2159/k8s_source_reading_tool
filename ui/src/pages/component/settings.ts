@@ -1,4 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
+import { domainErrorKind, failureMessage } from "../../api/failure";
 import type {
   ClusterProgress,
   FeatureGateSetting,
@@ -128,30 +129,26 @@ export function enabledLabel(enabled: boolean): string {
   return enabled ? "有効" : "無効";
 }
 
-/** GetComponentSettings の誤りを、画面に出す文に直す。 */
+/**
+ * GetComponentSettings の誤りを、画面に出す文に直す。まだビルドしていない（failed_precondition）のは失敗ではなく、
+ * 起動を待っている状態なので、何をすれば読めるかだけを出す。ただし tracefs がないなどの別の理由（domain の誤りの
+ * 種類が載っているもの）は、ほかの誤りと同じ形で出す。
+ */
 export function settingsErrorMessage(err: unknown, component: string): string {
-  const e = ConnectError.from(err);
-  switch (e.code) {
-    case Code.FailedPrecondition:
-      return "クラスタを起動してビルドすると、設定値を読めます。";
-    case Code.NotFound:
-      return `${component} は定義にないコンポーネントです。`;
-    default:
-      return `設定値を読めませんでした: ${e.rawMessage}`;
+  if (ConnectError.from(err).code === Code.FailedPrecondition && domainErrorKind(err) === undefined) {
+    return "クラスタを起動してビルドすると、設定値を読めます。";
   }
+  return failureMessage("設定値の取得", err, {
+    [Code.NotFound]: `${component} は定義にないコンポーネントです`,
+  });
 }
 
 /** RebuildComponent の誤りを、画面に出す文に直す。 */
 export function rebuildErrorMessage(err: unknown): string {
-  const e = ConnectError.from(err);
-  switch (e.code) {
-    case Code.Aborted:
-      return "別の操作が進行中です。終わってから、もう一度ビルドしてください。";
-    case Code.FailedPrecondition:
-      return "まだビルドしていません。クラスタを起動してから、ビルドし直してください。";
-    default:
-      return `ビルドし直せませんでした: ${e.rawMessage}`;
-  }
+  return failureMessage("ビルドし直し", err, {
+    [Code.Aborted]: "別の操作が進行中です。終わってから、もう一度ビルドしてください",
+    [Code.FailedPrecondition]: "まだビルドしていません。クラスタを起動してから、ビルドし直してください",
+  });
 }
 
 /** ビルドし直しの終わり。成功したか、失敗した理由。 */

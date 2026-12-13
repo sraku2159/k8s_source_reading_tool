@@ -192,7 +192,7 @@ describe("ComponentSettingsPage", () => {
     await vi.waitFor(() => expect(server.feed.opened).toBe(1));
     act(() => server.feed.push("cluster-progress", { step: "rebuild", status: "failed", error: "exit status 1" }));
     expect((await screen.findByLabelText("ビルドし直しの失敗")).textContent).toBe(
-      "ビルドし直せませんでした: exit status 1",
+      "ビルドし直しに失敗しました: exit status 1",
     );
     await vi.waitFor(() => expect(server.reads).toBe(2));
     expect((screen.getByRole("textbox", { name: "--address の値" }) as HTMLInputElement).value).toBe("bad");
@@ -222,7 +222,7 @@ describe("ComponentSettingsPage", () => {
     renderAt(routes, "/components/kube-apiserver", server.transport);
     fireEvent.click(await screen.findByRole("button", { name: "ビルドし直す" }));
     expect((await screen.findByLabelText("ビルドし直しの失敗")).textContent).toBe(
-      "別の操作が進行中です。終わってから、もう一度ビルドしてください。",
+      "ビルドし直しに失敗しました。別の操作が進行中です。終わってから、もう一度ビルドしてください（aborted）: busy",
     );
   });
 

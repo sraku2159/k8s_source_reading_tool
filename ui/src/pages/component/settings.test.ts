@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
+import { domainErrorHeader } from "../../api/failure";
 import {
   ClusterProgressSchema,
   FeatureGateSettingSchema,
@@ -155,15 +156,25 @@ describe("error messages", () => {
       "クラスタを起動してビルドすると、設定値を読めます。",
     );
     expect(settingsErrorMessage(new ConnectError("no", Code.NotFound), "foo")).toBe(
-      "foo は定義にないコンポーネントです。",
+      "設定値の取得に失敗しました。foo は定義にないコンポーネントです（not_found）: no",
     );
-    expect(settingsErrorMessage(new Error("boom"), "etcd")).toBe("設定値を読めませんでした: boom");
+    expect(settingsErrorMessage(new Error("boom"), "etcd")).toBe("設定値の取得に失敗しました（unknown）: boom");
+    expect(
+      settingsErrorMessage(
+        new ConnectError("attach", Code.FailedPrecondition, { [domainErrorHeader]: "tracefs-missing" }),
+        "etcd",
+      ),
+    ).toBe(
+      "設定値の取得に失敗しました。コンポーネントのコンテナに tracefs がないため、追跡を取り付けられません（failed_precondition）: attach",
+    );
   });
 
   it("explains another operation in progress", () => {
     expect(rebuildErrorMessage(new ConnectError("busy", Code.Aborted))).toBe(
-      "別の操作が進行中です。終わってから、もう一度ビルドしてください。",
+      "ビルドし直しに失敗しました。別の操作が進行中です。終わってから、もう一度ビルドしてください（aborted）: busy",
     );
-    expect(rebuildErrorMessage(new ConnectError("boom", Code.Internal))).toBe("ビルドし直せませんでした: boom");
+    expect(rebuildErrorMessage(new ConnectError("boom", Code.Internal))).toBe(
+      "ビルドし直しに失敗しました（internal）: boom",
+    );
   });
 });

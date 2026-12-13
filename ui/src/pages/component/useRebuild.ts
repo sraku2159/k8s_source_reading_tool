@@ -51,7 +51,7 @@ export function useRebuild(component: string): Rebuild {
       }
       return end.ok
         ? { sending: false, waiting: false, notice: "ビルドし直して、起動しました。" }
-        : { sending: false, waiting: false, error: `ビルドし直せませんでした: ${end.error}` };
+        : { sending: false, waiting: false, error: `ビルドし直しに失敗しました: ${end.error}` };
     });
   });
   return { ...status, rebuild };
