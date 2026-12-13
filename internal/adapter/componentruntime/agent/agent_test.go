@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	boxagent "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc/agentrpctest"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
@@ -27,17 +28,22 @@ func newAgent(t *testing.T, components ...fake.Component) *boxagent.Agent {
 
 // コンポーネントを2つの箱に分け、箱ごとのエージェントは偽の実装でビルドと起動をする。
 func newFixture(t *testing.T) contract.ComponentRuntimeFixture {
+	return newFixtureWith(t, transports[0].wrap)
+}
+
+// newFixtureWith は、エージェントを wrap でつないだ newFixture。
+func newFixtureWith(t *testing.T, wrap func(*testing.T, boxagent.API) boxagent.API) contract.ComponentRuntimeFixture {
 	const brokenCommit = "badbadbadbadbadbadbadbadbadbadbadbadbad0"
 	failOnBrokenCommit := func(src domain.BuildSource) bool { return src.Resolved.Commit == brokenCommit }
 	r, err := agent.New(
 		agent.Box{
-			Agent: newAgent(t,
+			Agent: wrap(t, newAgent(t,
 				fake.Component{Name: "kube-controller-manager", FailWhen: failOnBrokenCommit},
-				fake.Component{Name: "broken", BuildFails: true}),
+				fake.Component{Name: "broken", BuildFails: true})),
 			Components: []domain.ComponentName{"kube-controller-manager", "broken"},
 		},
 		agent.Box{
-			Agent:      newAgent(t, fake.Component{Name: "kube-scheduler"}),
+			Agent:      wrap(t, newAgent(t, fake.Component{Name: "kube-scheduler"})),
 			Components: []domain.ComponentName{"kube-scheduler"},
 		},
 	)
@@ -86,10 +92,27 @@ func newFixture(t *testing.T) contract.ComponentRuntimeFixture {
 	}
 }
 
-func TestBuildRunnerContract(t *testing.T)       { contract.RunBuildRunner(t, newFixture) }
-func TestProcessSupervisorContract(t *testing.T) { contract.RunProcessSupervisor(t, newFixture) }
-func TestLogSourceContract(t *testing.T)         { contract.RunLogSource(t, newFixture) }
-func TestDataResetterContract(t *testing.T)      { contract.RunDataResetter(t, newFixture) }
+// transports は、バックエンドの側の実装とエージェントのあいだのつなぎ方。同じ契約テストを、同じプロセスの中でも、
+// Connect と mTLS の通信越しにも通す。
+var transports = []struct {
+	name string
+	wrap func(*testing.T, boxagent.API) boxagent.API
+}{
+	{"InProcess", func(_ *testing.T, a boxagent.API) boxagent.API { return a }},
+	{"OverConnect", func(t *testing.T, a boxagent.API) boxagent.API { return agentrpctest.Serve(t, a) }},
+}
+
+func TestContract(t *testing.T) {
+	for _, tr := range transports {
+		t.Run(tr.name, func(t *testing.T) {
+			fixture := func(t *testing.T) contract.ComponentRuntimeFixture { return newFixtureWith(t, tr.wrap) }
+			t.Run("BuildRunner", func(t *testing.T) { contract.RunBuildRunner(t, fixture) })
+			t.Run("ProcessSupervisor", func(t *testing.T) { contract.RunProcessSupervisor(t, fixture) })
+			t.Run("LogSource", func(t *testing.T) { contract.RunLogSource(t, fixture) })
+			t.Run("DataResetter", func(t *testing.T) { contract.RunDataResetter(t, fixture) })
+		})
+	}
+}
 
 func TestComponentInTwoBoxes(t *testing.T) {
 	a := newAgent(t, fake.Component{Name: "etcd"})

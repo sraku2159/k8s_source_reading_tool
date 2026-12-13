@@ -1,0 +1,116 @@
+package agentrpc
+
+import (
+	"context"
+	"time"
+
+	"connectrpc.com/connect"
+)
+
+const (
+	// DefaultHeartbeat は、流れの中で空のメッセージを送る間隔の既定（0010 の「決めたこと」の1）。
+	DefaultHeartbeat = 15 * time.Second
+	// DefaultHeartbeatTimeout は、何も来なければ流れが切れたとみなす長さの既定。
+	DefaultHeartbeatTimeout = 45 * time.Second
+)
+
+// serveStream は、in を読み手の速さで stream に送る。最初に空のメッセージを1つ送り（クライアントが、流れを
+// 始められたことと、始められなかった誤りを見分けるため）、そのあとは every ごとに空のメッセージを送る。
+// in が閉じたら流れを終える。クライアントが切れたら（ctx が終わったら）、in を読むのをやめて終える。
+//
+// 送る途中で切れたときは、in から受け取っていた1件が失われうる。in は取り付けの中に残るので、それ以外は
+// 次に流れを求めた読み手が続きから読む。
+func serveStream[T, R any](ctx context.Context, in <-chan T, stream *connect.ServerStream[R], every time.Duration, item func(T) (*R, error), heartbeat func() *R) error {
+	if err := stream.Send(heartbeat()); err != nil {
+		return err
+	}
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-tick.C:
+			if err := stream.Send(heartbeat()); err != nil {
+				return err
+			}
+		case v, ok := <-in:
+			if !ok {
+				return nil
+			}
+			r, err := item(v)
+			if err != nil {
+				return toConnectError(err)
+			}
+			if err := stream.Send(r); err != nil {
+				return err
+			}
+			tick.Reset(every)
+		}
+	}
+}
+
+// followStream は、open で始めた流れを読み、中身を読み手の速さでチャネルに流す。最初のメッセージ（サーバーは
+// 空のメッセージを送る）か誤りが来るまで待ち、誤りなら domain の誤りにして返す。
+//
+// チャネルは、流れが終わったとき、誤りが来たとき、timeout のあいだ何も来なかったとき、ctx が終わったときに閉じる。
+// 読み手に渡すのを待っているあいだは、何も来なくても切れたとはみなさない（読み手が遅いと、通信の流れの制御で
+// サーバーも送れないため）。読み手は、閉じたら必要に応じてもう一度流れを求める（agent.API の決まり）。
+//
+// unwrap は、メッセージが中身なら (中身, true, nil)、空のメッセージなら (_, false, nil) を返す。変換できない
+// メッセージは、流れを終える。
+func followStream[R, T any](ctx context.Context, timeout time.Duration, open func(context.Context) (*connect.ServerStreamForClient[R], error), unwrap func(*R) (T, bool, error)) (<-chan T, error) {
+	sctx, cancel := context.WithCancel(ctx)
+	stream, err := open(sctx)
+	if err != nil {
+		cancel()
+		return nil, fromConnectError(err)
+	}
+	if !stream.Receive() {
+		err := stream.Err()
+		_ = stream.Close()
+		cancel()
+		if err == nil {
+			out := make(chan T)
+			close(out)
+			return out, nil
+		}
+		return nil, fromConnectError(err)
+	}
+	first := stream.Msg()
+	out := make(chan T)
+	go func() {
+		defer cancel()
+		defer func() { _ = stream.Close() }()
+		defer close(out)
+		watchdog := time.AfterFunc(timeout, cancel)
+		defer watchdog.Stop()
+		deliver := func(msg *R) bool {
+			v, isItem, err := unwrap(msg)
+			if err != nil {
+				return false
+			}
+			if !isItem {
+				return true
+			}
+			watchdog.Stop()
+			select {
+			case out <- v:
+			case <-sctx.Done():
+				return false
+			}
+			watchdog.Reset(timeout)
+			return true
+		}
+		if !deliver(first) {
+			return
+		}
+		for stream.Receive() {
+			watchdog.Reset(timeout)
+			if !deliver(stream.Msg()) {
+				return
+			}
+		}
+	}()
+	return out, nil
+}

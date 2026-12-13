@@ -1,0 +1,202 @@
+package agentrpc
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"connectrpc.com/connect"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1/agentv1connect"
+)
+
+// ServerConfig は NewHandler の設定。
+type ServerConfig struct {
+	// Heartbeat は、流れの中で空のメッセージを送る間隔。0 なら DefaultHeartbeat。
+	Heartbeat time.Duration
+}
+
+// NewHandler は、api を Connect で受け付けるハンドラと、それを置くパスを返す。相手の確かめ方（mTLS）は、
+// ハンドラを置く http.Server の TLS の設定（ServerTLSConfig）で行う。
+func NewHandler(api agent.API, cfg ServerConfig) (string, http.Handler) {
+	if cfg.Heartbeat <= 0 {
+		cfg.Heartbeat = DefaultHeartbeat
+	}
+	return agentv1connect.NewAgentServiceHandler(&server{api: api, heartbeat: cfg.Heartbeat})
+}
+
+type server struct {
+	api       agent.API
+	heartbeat time.Duration
+}
+
+var _ agentv1connect.AgentServiceHandler = (*server)(nil)
+
+func reply[T any](msg *T, err error) (*connect.Response[T], error) {
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(msg), nil
+}
+
+func (s *server) Build(ctx context.Context, req *connect.Request[agentv1.BuildRequest]) (*connect.Response[agentv1.BuildResponse], error) {
+	m := req.Msg
+	err := s.api.Build(ctx, domain.ComponentName(m.GetComponent()), buildPlanFromProto(m.GetPlan()), settingsFromProto(m.GetSettings()))
+	return reply(&agentv1.BuildResponse{}, err)
+}
+
+func (s *server) LastBuild(ctx context.Context, req *connect.Request[agentv1.LastBuildRequest]) (*connect.Response[agentv1.LastBuildResponse], error) {
+	st, err := s.api.LastBuild(ctx, domain.ComponentName(req.Msg.GetComponent()))
+	if err != nil {
+		return reply[agentv1.LastBuildResponse](nil, err)
+	}
+	p, err := buildStatusToProto(st)
+	return reply(&agentv1.LastBuildResponse{Status: p}, err)
+}
+
+func (s *server) Start(ctx context.Context, req *connect.Request[agentv1.StartRequest]) (*connect.Response[agentv1.StartResponse], error) {
+	p, err := s.api.Start(ctx, domain.ComponentName(req.Msg.GetComponent()))
+	return reply(&agentv1.StartResponse{Process: processToProto(p)}, err)
+}
+
+func (s *server) Stop(ctx context.Context, req *connect.Request[agentv1.StopRequest]) (*connect.Response[agentv1.StopResponse], error) {
+	return reply(&agentv1.StopResponse{}, s.api.Stop(ctx, domain.ComponentName(req.Msg.GetComponent())))
+}
+
+func (s *server) Restart(ctx context.Context, req *connect.Request[agentv1.RestartRequest]) (*connect.Response[agentv1.RestartResponse], error) {
+	p, err := s.api.Restart(ctx, domain.ComponentName(req.Msg.GetComponent()))
+	return reply(&agentv1.RestartResponse{Process: processToProto(p)}, err)
+}
+
+func (s *server) State(ctx context.Context, req *connect.Request[agentv1.StateRequest]) (*connect.Response[agentv1.StateResponse], error) {
+	st, err := s.api.State(ctx, domain.ComponentName(req.Msg.GetComponent()))
+	if err != nil {
+		return reply[agentv1.StateResponse](nil, err)
+	}
+	p, err := componentStates.toProto(st)
+	return reply(&agentv1.StateResponse{State: p}, err)
+}
+
+func (s *server) States(ctx context.Context, _ *connect.Request[agentv1.StatesRequest], stream *connect.ServerStream[agentv1.StatesResponse]) error {
+	in, err := s.api.States(ctx)
+	if err != nil {
+		return toConnectError(err)
+	}
+	return serveStream(ctx, in, stream, s.heartbeat,
+		func(c domain.StateChange) (*agentv1.StatesResponse, error) {
+			p, err := stateChangeToProto(c)
+			return &agentv1.StatesResponse{Message: &agentv1.StatesResponse_Change{Change: p}}, err
+		},
+		func() *agentv1.StatesResponse {
+			return &agentv1.StatesResponse{Message: &agentv1.StatesResponse_Heartbeat{Heartbeat: &agentv1.Heartbeat{}}}
+		})
+}
+
+func (s *server) LoadedSettings(ctx context.Context, req *connect.Request[agentv1.LoadedSettingsRequest]) (*connect.Response[agentv1.LoadedSettingsResponse], error) {
+	st, err := s.api.LoadedSettings(ctx, domain.ComponentName(req.Msg.GetComponent()))
+	return reply(&agentv1.LoadedSettingsResponse{Settings: settingsToProto(st)}, err)
+}
+
+func (s *server) Logs(ctx context.Context, req *connect.Request[agentv1.LogsRequest], stream *connect.ServerStream[agentv1.LogsResponse]) error {
+	kind, err := logKinds.fromProto(req.Msg.GetKind())
+	if err != nil {
+		return toConnectError(err)
+	}
+	in, err := s.api.Logs(ctx, domain.ComponentName(req.Msg.GetComponent()), kind)
+	if err != nil {
+		return toConnectError(err)
+	}
+	return serveStream(ctx, in, stream, s.heartbeat,
+		func(l domain.LogLine) (*agentv1.LogsResponse, error) {
+			p, err := logLineToProto(l)
+			return &agentv1.LogsResponse{Message: &agentv1.LogsResponse_Line{Line: p}}, err
+		},
+		func() *agentv1.LogsResponse {
+			return &agentv1.LogsResponse{Message: &agentv1.LogsResponse_Heartbeat{Heartbeat: &agentv1.Heartbeat{}}}
+		})
+}
+
+func (s *server) ResetData(ctx context.Context, req *connect.Request[agentv1.ResetDataRequest]) (*connect.Response[agentv1.ResetDataResponse], error) {
+	return reply(&agentv1.ResetDataResponse{}, s.api.ResetData(ctx, domain.ComponentName(req.Msg.GetComponent())))
+}
+
+func (s *server) AttachTrace(ctx context.Context, req *connect.Request[agentv1.AttachTraceRequest]) (*connect.Response[agentv1.AttachTraceResponse], error) {
+	id, err := s.api.AttachTrace(ctx, processFromProto(req.Msg.GetProcess()))
+	return reply(&agentv1.AttachTraceResponse{TraceId: string(id)}, err)
+}
+
+func (s *server) SetProbes(ctx context.Context, req *connect.Request[agentv1.SetProbesRequest]) (*connect.Response[agentv1.SetProbesResponse], error) {
+	probes, err := probesFromProto(req.Msg.GetProbes())
+	if err != nil {
+		return reply[agentv1.SetProbesResponse](nil, err)
+	}
+	return reply(&agentv1.SetProbesResponse{}, s.api.SetProbes(ctx, agent.TraceID(req.Msg.GetTraceId()), probes))
+}
+
+func (s *server) TraceEvents(ctx context.Context, req *connect.Request[agentv1.TraceEventsRequest], stream *connect.ServerStream[agentv1.TraceEventsResponse]) error {
+	in, err := s.api.TraceEvents(ctx, agent.TraceID(req.Msg.GetTraceId()))
+	if err != nil {
+		return toConnectError(err)
+	}
+	return serveStream(ctx, in, stream, s.heartbeat,
+		func(e domain.Event) (*agentv1.TraceEventsResponse, error) {
+			return &agentv1.TraceEventsResponse{Message: &agentv1.TraceEventsResponse_Event{Event: eventToProto(e)}}, nil
+		},
+		func() *agentv1.TraceEventsResponse {
+			return &agentv1.TraceEventsResponse{Message: &agentv1.TraceEventsResponse_Heartbeat{Heartbeat: &agentv1.Heartbeat{}}}
+		})
+}
+
+func (s *server) DetachTrace(ctx context.Context, req *connect.Request[agentv1.DetachTraceRequest]) (*connect.Response[agentv1.DetachTraceResponse], error) {
+	return reply(&agentv1.DetachTraceResponse{}, s.api.DetachTrace(ctx, agent.TraceID(req.Msg.GetTraceId())))
+}
+
+func (s *server) AttachDebug(ctx context.Context, req *connect.Request[agentv1.AttachDebugRequest]) (*connect.Response[agentv1.AttachDebugResponse], error) {
+	id, err := s.api.AttachDebug(ctx, processFromProto(req.Msg.GetProcess()))
+	return reply(&agentv1.AttachDebugResponse{DebugId: string(id)}, err)
+}
+
+func (s *server) SetBreakpoint(ctx context.Context, req *connect.Request[agentv1.SetBreakpointRequest]) (*connect.Response[agentv1.SetBreakpointResponse], error) {
+	bp, err := s.api.SetBreakpoint(ctx, agent.DebugID(req.Msg.GetDebugId()), locationFromProto(req.Msg.GetLocation()))
+	return reply(&agentv1.SetBreakpointResponse{Breakpoint: breakpointToProto(bp)}, err)
+}
+
+func (s *server) ClearBreakpoint(ctx context.Context, req *connect.Request[agentv1.ClearBreakpointRequest]) (*connect.Response[agentv1.ClearBreakpointResponse], error) {
+	err := s.api.ClearBreakpoint(ctx, agent.DebugID(req.Msg.GetDebugId()), domain.BreakpointID(req.Msg.GetBreakpointId()))
+	return reply(&agentv1.ClearBreakpointResponse{}, err)
+}
+
+func (s *server) Stack(ctx context.Context, req *connect.Request[agentv1.StackRequest]) (*connect.Response[agentv1.StackResponse], error) {
+	frames, values, err := s.api.Stack(ctx, agent.DebugID(req.Msg.GetDebugId()), domain.GoroutineID(req.Msg.GetGoroutine()), int(req.Msg.GetDepth()))
+	return reply(&agentv1.StackResponse{Frames: framesToProto(frames), Values: frameValuesToProto(values)}, err)
+}
+
+func (s *server) LoadValue(ctx context.Context, req *connect.Request[agentv1.LoadValueRequest]) (*connect.Response[agentv1.LoadValueResponse], error) {
+	v, err := s.api.LoadValue(ctx, agent.DebugID(req.Msg.GetDebugId()), domain.ValueRef(req.Msg.GetRef()))
+	return reply(&agentv1.LoadValueResponse{Value: valueToProto(v)}, err)
+}
+
+func (s *server) Continue(ctx context.Context, req *connect.Request[agentv1.ContinueRequest]) (*connect.Response[agentv1.ContinueResponse], error) {
+	return reply(&agentv1.ContinueResponse{}, s.api.Continue(ctx, agent.DebugID(req.Msg.GetDebugId())))
+}
+
+func (s *server) Stopped(ctx context.Context, req *connect.Request[agentv1.StoppedRequest], stream *connect.ServerStream[agentv1.StoppedResponse]) error {
+	in, err := s.api.Stopped(ctx, agent.DebugID(req.Msg.GetDebugId()))
+	if err != nil {
+		return toConnectError(err)
+	}
+	return serveStream(ctx, in, stream, s.heartbeat,
+		func(e domain.StopEvent) (*agentv1.StoppedResponse, error) {
+			return &agentv1.StoppedResponse{Message: &agentv1.StoppedResponse_Stop{Stop: stopEventToProto(e)}}, nil
+		},
+		func() *agentv1.StoppedResponse {
+			return &agentv1.StoppedResponse{Message: &agentv1.StoppedResponse_Heartbeat{Heartbeat: &agentv1.Heartbeat{}}}
+		})
+}
+
+func (s *server) DetachDebug(ctx context.Context, req *connect.Request[agentv1.DetachDebugRequest]) (*connect.Response[agentv1.DetachDebugResponse], error) {
+	return reply(&agentv1.DetachDebugResponse{}, s.api.DetachDebug(ctx, agent.DebugID(req.Msg.GetDebugId())))
+}
