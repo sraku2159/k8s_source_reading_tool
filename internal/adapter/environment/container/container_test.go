@@ -264,6 +264,7 @@ func TestCreateTranslatesTheBox(t *testing.T) {
 	joined := strings.Join(etcd.args, " ")
 	for _, want := range []string{
 		"--hostname etcd-0", "--network kaidoku-test-inner", "--network-alias etcd-0",
+		"--restart on-failure",
 		"--cpus 2", "--memory 2048m",
 		"--volume kaidoku-test-sources:/var/lib/kaidoku/sources:ro",
 		"--cap-add BPF --cap-add PERFMON --volume /sys/kernel/tracing:/sys/kernel/tracing",
@@ -274,7 +275,7 @@ func TestCreateTranslatesTheBox(t *testing.T) {
 			t.Errorf("create of etcd-0 lacks %q:\n%s", want, joined)
 		}
 	}
-	for _, unwanted := range []string{"--publish", "docker.sock", "--privileged", "SYS_ADMIN"} {
+	for _, unwanted := range []string{"--publish", "docker.sock", "--privileged", "SYS_ADMIN", "--restart always", "--restart unless-stopped"} {
 		if strings.Contains(joined, unwanted) {
 			t.Errorf("create of etcd-0 has %q:\n%s", unwanted, joined)
 		}
@@ -282,6 +283,9 @@ func TestCreateTranslatesTheBox(t *testing.T) {
 	backend, _ := d.container("kaidoku-test-backend")
 	if got := strings.Join(backend.args, " "); !strings.Contains(got, "--publish 127.0.0.1:8080:8080") {
 		t.Errorf("the backend does not publish the UI port on the loopback only:\n%s", got)
+	}
+	if got := strings.Join(backend.args, " "); !strings.Contains(got, "--restart on-failure") {
+		t.Errorf("the backend is not restarted when its process fails:\n%s", got)
 	}
 	if got := etcd.files[container.CredentialsDir+"/agent.key"]; got != "etcd-key" {
 		t.Errorf("etcd-0 has key %q, want its own key", got)

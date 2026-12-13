@@ -131,6 +131,20 @@ diff $R/created-before.txt $R/created-after.txt && echo "作り直していな�
 
 見込み: イメージのビルドはキャッシュで数十秒、`作り直していない` と出る。
 
+## 5a. エージェントが落ちたら箱が起き上がるか
+
+箱はエージェントが異常で終わったときだけ起き上がります（判断の記録 0018）。
+
+```sh
+docker inspect -f '{{.HostConfig.RestartPolicy.Name}} {{.RestartCount}}' kaidoku-etcd-0 | tee $R/restart-before.txt
+# PID 1（tini）の子がエージェント。イメージに pgrep がないので /proc から子を読む
+docker exec kaidoku-etcd-0 sh -c 'kill -KILL $(cat /proc/1/task/1/children)'
+sleep 10
+docker inspect -f '{{.HostConfig.RestartPolicy.Name}} {{.RestartCount}} {{.State.Status}}' kaidoku-etcd-0 | tee $R/restart-after.txt
+```
+
+見込み: 前が `on-failure 0`、後が `on-failure 1 running`。起き上がったエージェントはコンポーネントを動かしていないので、手順 4a のあとなら etcd は UI から起動し直します。
+
 ## 6. down する
 
 `down` だけなら箱とネットワークを消し、置き場（ソース、ビルドの出力、箱ごとのデータ）は残して次の `up` で使います（判断の記録 0014 の 2026-12-13 の追記）。ここでは置き場も消す `-data` で確かめます。

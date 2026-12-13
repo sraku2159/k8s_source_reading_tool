@@ -207,6 +207,9 @@ func boxOptions(set domain.BoxSet, b domain.Box) []string {
 		"--network-alias", b.Name,
 		"--label", labelSet + "=" + set.Name,
 		"--label", labelBox + "=" + b.Name,
+		// エージェント（PID 1）が異常で終わったときだけ、Docker が箱を起動し直す。止めたときや、Docker や Mac を
+		// 起動し直したときは起き上がらない（docs/decisions/0018-box-restart.md）。
+		"--restart", "on-failure",
 	}
 	if b.CPUs > 0 {
 		args = append(args, "--cpus", strconv.Itoa(b.CPUs))

@@ -34,6 +34,9 @@ type ClusterConfig struct {
 	// DependencyReaders は、依存の情報の読み方を名前（domain.DependencyRule.Reader）で引くもの。
 	// 依存に従うソースがなければ空でよい。
 	DependencyReaders map[string]port.DependencyReader
+	// Leases は、leader election に加わるコンポーネント（domain.ComponentDefinition.LeaderElection）を起動する前に、
+	// 前のプロセスの Lease を消すもの。nil なら消さない（起動し直したプロセスは、古い Lease の期限が切れるまで待つ）。
+	Leases port.LeaseRemover
 	// WorkDir は、参照先のファイルを取り出すディレクトリの親（絶対パス）。
 	// ソースとコミットごとに <WorkDir>/source/<ソースの名前>/<コミット> に取り出す。
 	WorkDir string
@@ -67,6 +70,7 @@ type Cluster struct {
 	builders      map[string]port.Builder
 	readers       map[string]port.DependencyReader
 	nodes         port.NodeSimulator
+	leases        port.LeaseRemover
 	workDir       string
 
 	// running は操作を1つずつ行うための印。持っているあいだだけ、下の欄を読み書きする。
@@ -139,6 +143,7 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		builders:      maps.Clone(cfg.Builders),
 		readers:       maps.Clone(cfg.DependencyReaders),
 		nodes:         cfg.Nodes,
+		leases:        cfg.Leases,
 		workDir:       filepath.Clean(cfg.WorkDir),
 		running:       make(chan struct{}, 1),
 		plans:         map[domain.ComponentName]domain.BuildPlan{},
@@ -209,6 +214,9 @@ func (c *Cluster) Start(ctx context.Context, pins map[domain.SourceName]domain.S
 		return nil, err
 	}
 	for _, name := range order {
+		if err := c.removeLease(ctx, defs[name]); err != nil {
+			return nil, err
+		}
 		if err := c.step(ctx, StepStart, string(name), func() error {
 			p, err := c.processes.Start(ctx, name)
 			if err == nil {
@@ -642,19 +650,86 @@ func (c *Cluster) Rebuild(ctx context.Context, name domain.ComponentName, settin
 	c.viewMu.Lock()
 	c.settings[name] = cloneSettings(settings)
 	c.viewMu.Unlock()
+	return c.restart(ctx, def)
+}
+
+// RestartComponent は、1つのコンポーネントを、ビルドし直さずに、最後に成功したビルドで起動し直す。ほかの
+// コンポーネントには触らない。リーダーを失って自分で終わったコンポーネントを起動し直すのに使う
+// （docs/experiments/0005-breakpoint-lease.md の案C）。止まっていても動いていても、止めてから起動する。
+// leader election に加わるコンポーネントは、起動する前に Lease を消す（Leases があれば）。
+// まだ Start でビルドしていなければ domain.ErrNotReady、知らない名前には domain.ErrNotFound を返す。
+func (c *Cluster) RestartComponent(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	unlock, err := c.lock(ctx)
+	if err != nil {
+		return domain.Process{}, err
+	}
+	defer unlock()
+
+	if c.built == nil {
+		return domain.Process{}, fmt.Errorf("restart %s: the cluster has not been built yet: %w", name, domain.ErrNotReady)
+	}
+	def, err := c.catalog.Get(ctx, name)
+	if err != nil {
+		return domain.Process{}, fmt.Errorf("restart %s: %w", name, err)
+	}
+	return c.restart(ctx, def)
+}
+
+// restart は、def のコンポーネントを止めて、最後に成功したビルドで起動し直し、追跡の対象を新しいプロセスにする。
+// Lease を消すコンポーネント（removesLease）は、Restart の代わりに Stop と Start を呼び、そのあいだで Lease を
+// 消す（動いている前のプロセスは Lease を更新し続けるので、止める前に消しても作り直される）。
+func (c *Cluster) restart(ctx context.Context, def domain.ComponentDefinition) (domain.Process, error) {
 	var p domain.Process
-	err = c.step(ctx, StepStart, string(name), func() error {
+	err := c.step(ctx, StepStart, string(def.Name), func() error {
 		var err error
-		p, err = c.processes.Restart(ctx, name)
+		p, err = c.restartProcess(ctx, def)
 		if err == nil {
-			c.setStarted(name, p)
+			c.setStarted(def.Name, p)
 		} else {
 			// 再起動に失敗したら、前のプロセスが止まったかどうか分からない。追跡の対象からは外す。
-			c.clearStarted(name)
+			c.clearStarted(def.Name)
 		}
 		return err
 	})
 	return p, err
+}
+
+func (c *Cluster) restartProcess(ctx context.Context, def domain.ComponentDefinition) (domain.Process, error) {
+	if !c.removesLease(def) {
+		return c.processes.Restart(ctx, def.Name)
+	}
+	if err := c.processes.Stop(ctx, def.Name); err != nil {
+		return domain.Process{}, err
+	}
+	if err := c.removeLease(ctx, def); err != nil {
+		return domain.Process{}, err
+	}
+	return c.processes.Start(ctx, def.Name)
+}
+
+// removesLease は、def のコンポーネントを起動する前に Lease を消すかを返す。
+func (c *Cluster) removesLease(def domain.ComponentDefinition) bool {
+	return def.LeaderElection != nil && c.leases != nil
+}
+
+// removeLease は、def のコンポーネントを起動する前に Lease を消す（removesLease でなければ何もしない）。
+// 消せなくても起動は続ける（新しいプロセスが古い Lease の期限が切れるまで待つだけ）。消せなかったことは、
+// 手順（StepRemoveLease）の失敗として UI に配信する。誤りを返すのは、その配信に失敗したときだけ。
+func (c *Cluster) removeLease(ctx context.Context, def domain.ComponentDefinition) error {
+	if !c.removesLease(def) {
+		return nil
+	}
+	target := string(def.Name)
+	report := func(status Status, reason string) error {
+		return c.publish(ctx, domain.UIEventClusterProgress, ProgressEvent{Step: StepRemoveLease, Target: target, Status: status, Error: reason})
+	}
+	if err := report(StatusStarted, ""); err != nil {
+		return err
+	}
+	if err := c.leases.RemoveLease(ctx, def.LeaderElection.Lease); err != nil {
+		return report(StatusFailed, fmt.Sprintf("%s %s: %v", StepRemoveLease, target, err))
+	}
+	return report(StatusSucceeded, "")
 }
 
 // reprepare は、作業ツリーのソース ps を解決し直し、定義に依存の規則があれば、依存元（最後に Start で用意したもの）の

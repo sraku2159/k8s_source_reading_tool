@@ -61,6 +61,10 @@ func ControlPlane() []domain.ComponentDefinition {
 			ReadyURL:    "https://127.0.0.1:10257/healthz",
 			Connections: []domain.Connection{{To: "kube-apiserver", Label: "watch"}},
 			ProbeSet:    "kube-controller-manager",
+			LeaderElection: &domain.LeaderElection{
+				Lease:   domain.LeaseRef{Namespace: "kube-system", Name: "kube-controller-manager"},
+				LostLog: "leaderelection lost",
+			},
 		},
 		{
 			Name:        "kube-scheduler",
@@ -71,6 +75,10 @@ func ControlPlane() []domain.ComponentDefinition {
 			ReadyURL:    "https://127.0.0.1:10259/healthz",
 			Connections: []domain.Connection{{To: "kube-apiserver", Label: "watch"}},
 			ProbeSet:    "kube-scheduler",
+			LeaderElection: &domain.LeaderElection{
+				Lease:   domain.LeaseRef{Namespace: "kube-system", Name: "kube-scheduler"},
+				LostLog: "leaderelection lost",
+			},
 		},
 	}
 }
