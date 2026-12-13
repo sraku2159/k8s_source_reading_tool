@@ -10,7 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 )
 
-// symbols は、バイナリから引いた、写すのに要る番地（リンクしたときの番地）。
+// symbols は、バイナリから引いた、スナップショットを取るのに要る番地（リンクしたときの番地）。
 type symbols struct {
 	bin *binfo.Binary
 	// syscall は syscall 命令の番地。
@@ -67,7 +67,7 @@ func (s *symbols) entries(functions []string) (map[uint64]string, error) {
 	return out, nil
 }
 
-// loadBias は、リンクしたときの番地に足すと実行中の番地になる値を返す。PIE でないバイナリ（Go の既定）は 0。
+// loadBias は、リンクしたときの番地に足すと実行中の番地になる値を返す。PIE でないバイナリ（Go のデフォルト）は 0。
 // PIE では、/proc/<pid>/maps の、実行ファイル exe の位置 0 から始まる写像の先頭から、位置 0 を載せる PT_LOAD の
 // 番地を引く。
 func loadBias(f *elf.File, maps, exe string) (uint64, error) {

@@ -19,7 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// HelperSession は、エージェントの写しの取り口（forkcapture.ForkSession）をそのまま満たす。
+// HelperSession は、エージェントのスナップショットの取り口（forkcapture.ForkSession）をそのまま満たす。
 var _ forkcapture.ForkSession = (*forksnap.HelperSession)(nil)
 
 // テストのバイナリ自身を、環境変数で切り替えてヘルパーにする。
@@ -122,8 +122,8 @@ func TestHelperSnapshotAtHit(t *testing.T) {
 		if h.Err != nil || h.Child == 0 || h.Function != "main.handle" || h.TID == 0 {
 			t.Fatalf("hit = %+v", h)
 		}
-		// 写しは止まったまま、ヘルパーの ptrace から外れ、親はこのテスト（対象の親）になっている。
-		state, ppid := procStat(t, h.Child)
+		// 子プロセスは止まったまま、ヘルパーの ptrace から外れ、親はこのテスト（対象の親）になっている。
+		state, ppid := stoppedProcStat(t, h.Child)
 		if state != "T" || ppid != os.Getpid() {
 			t.Errorf("child %d: state %q ppid %d, want T and %d", h.Child, state, ppid, os.Getpid())
 		}

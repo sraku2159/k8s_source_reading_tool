@@ -16,10 +16,10 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// Helper は、ヘルパー（RunHelper）を別のプロセスとして起動し、写しを作らせる（エージェントの側）。ptrace を
+// Helper は、ヘルパー（RunHelper）を別のプロセスとして起動し、スナップショットを作らせる（エージェントの側）。ptrace を
 // ヘルパーのプロセスに閉じ込めるので、エージェントのほかの goroutine やスレッドは ptrace の決まりに縛られない。
 //
-// 写し（Hit.Child）は clone(CLONE_PARENT) で作るので、親は対象の親（エージェント）になる。ヘルパーは写しを
+// スナップショット（Hit.Child）は clone(CLONE_PARENT) で作るので、親は対象の親（エージェント）になる。ヘルパーは子プロセスを
 // SIGSTOP で止めたまま ptrace から外して知らせる。捨てる（kill して wait4 する）のはエージェント。
 //
 // ヘルパーは対象の祖先ではない（どちらもエージェントの子）ので、Yama の ptrace_scope が 1 のカーネルでは、
@@ -99,7 +99,7 @@ type HelperSession struct {
 	err  error
 }
 
-// SetFunctions は Session.SetFunctions と同じ決まりで、写す関数を置き換える。プロセスにない関数があれば
+// SetFunctions は Session.SetFunctions と同じ決まりで、スナップショットを取る関数を置き換える。プロセスにない関数があれば
 // domain.ErrNotFound を、上限が 1 未満なら domain.ErrInvalidArgument を包んで返し、前のまま続ける。
 func (s *HelperSession) SetFunctions(ctx context.Context, targets []Target) error {
 	if _, err := validTargets(targets); err != nil {

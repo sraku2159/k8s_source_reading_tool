@@ -2,7 +2,9 @@ package forkcapture
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 
@@ -10,40 +12,108 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
+// session は、1つのプロセスへの取り付け。Delve を付けるあいだは Pause でヘルパーを外し（ptrace は1つのプロセスに
+// 1つだけ）、Resume で付け直す。止めているあいだに当たっても、スナップショットは取らない。
 type session struct {
 	c       *Captures
 	process domain.Process
-	fs      ForkSession
 	events  chan domain.CaptureEvent
 	// work は、コアダンプを待つ当たり。容量が Config.Pending。
 	work chan forksnap.Hit
 	done sync.WaitGroup
+	// next は、Resume で付け直したヘルパー。stop は Close で閉じる。drained は、receive が1つのヘルパーの当たりを
+	// 読み終えるたびに知らせる（Pause は、読み終えてから返す）。
+	next    chan ForkSession
+	stop    chan struct{}
+	drained chan struct{}
 
-	mu     sync.Mutex
-	plan   domain.CapturePlan
-	used   int64
-	closed bool
+	// switching は、ヘルパーを付け替える操作（SetPlan、Pause、Resume、Close）を1つずつにする。
+	switching sync.Mutex
+
+	mu   sync.Mutex
+	fs   ForkSession // 止めているあいだは nil
+	plan domain.CapturePlan
+	used int64
+	// forked は、関数ごとに作らせたスナップショットの数（取り付けのあいだの合計）。base は、いまのヘルパーを
+	// 付けたときの forked（ヘルパーは付けてからの数を数えるので、上限からこの分を引いて渡す）。
+	forked       map[string]int
+	base         map[string]int
+	paused       bool
+	closed       bool
+	eventsClosed bool
 }
 
+// newSession は取り付けを返す。fs が nil なら、止めた状態で始める（Delve が付いているプロセス）。
 func newSession(c *Captures, p domain.Process, fs ForkSession) *session {
-	s := &session{c: c, process: p, fs: fs, events: make(chan domain.CaptureEvent, eventBuffer), work: make(chan forksnap.Hit, c.cfg.Pending)}
+	s := &session{
+		c: c, process: p, events: make(chan domain.CaptureEvent, eventBuffer), work: make(chan forksnap.Hit, c.cfg.Pending),
+		next: make(chan ForkSession, 1), stop: make(chan struct{}), drained: make(chan struct{}, 1),
+		fs: fs, forked: map[string]int{}, base: map[string]int{}, paused: fs == nil,
+	}
 	s.done.Add(2)
-	go s.receive()
+	go s.receive(fs)
 	go s.dumpAll()
 	go func() {
 		s.done.Wait()
 		c.detach(s)
+		s.mu.Lock()
+		s.eventsClosed = true
 		close(s.events)
+		s.mu.Unlock()
 	}()
+	if fs == nil {
+		s.send(domain.CaptureEvent{Kind: domain.CapturePaused, At: c.cfg.Now()})
+	}
 	return s
 }
 
-// receive は当たりを受け取ってすぐ振り分ける（ヘルパーの列を詰まらせない）。コアダンプを待つ当たりが溢れたら、
-// スナップショットを捨てて domain.CaptureBusy で知らせる。
-func (s *session) receive() {
+// receive は、ヘルパーごとに当たりを読む。
+func (s *session) receive(fs ForkSession) {
 	defer s.done.Done()
 	defer close(s.work)
-	for h := range s.fs.Hits() {
+	for ok := true; ok; fs, ok = s.nextFork(fs) {
+		if fs == nil {
+			continue
+		}
+		s.receiveFrom(fs)
+		select {
+		case s.drained <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// nextFork は、cur の当たりを読み終えたあとに読むヘルパーを返す。止めているか、Resume で別のヘルパーを付けた
+// なら（付けたのが receive の始まりより先でも）、それを待つ。Close したあとでも、付け直したヘルパーが残って
+// いれば返す（その当たりも置き切る）。そうでなければ（プロセスが終わった、Close した）false を返す。
+func (s *session) nextFork(cur ForkSession) (ForkSession, bool) {
+	s.mu.Lock()
+	closed, waiting := s.closed, s.paused || s.fs != cur
+	s.mu.Unlock()
+	if !closed && waiting {
+		select {
+		case fs := <-s.next:
+			return fs, true
+		case <-s.stop:
+		}
+	}
+	select {
+	case fs := <-s.next:
+		return fs, true
+	default:
+		return nil, false
+	}
+}
+
+// receiveFrom は当たりを受け取ってすぐ振り分ける（ヘルパーの列を詰まらせない）。コアダンプを待つ当たりが溢れたら、
+// スナップショットを捨てて domain.CaptureBusy で知らせる。
+func (s *session) receiveFrom(fs ForkSession) {
+	for h := range fs.Hits() {
+		if h.Child != 0 {
+			s.mu.Lock()
+			s.forked[h.Function]++
+			s.mu.Unlock()
+		}
 		if h.Child == 0 {
 			s.skip(h, domain.CaptureFailed, h.Err)
 			continue
@@ -110,8 +180,13 @@ func (s *session) skip(h forksnap.Hit, reason domain.CaptureSkipReason, err erro
 	s.send(e)
 }
 
-// send は、溢れていなければ送る。
+// send は、溢れていなければ送る。閉じたあとは何もしない。
 func (s *session) send(e domain.CaptureEvent) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.eventsClosed {
+		return
+	}
 	select {
 	case s.events <- e:
 	default:
@@ -122,19 +197,93 @@ func (s *session) SetPlan(ctx context.Context, plan domain.CapturePlan) error {
 	if err := plan.Validate(); err != nil {
 		return fmt.Errorf("forkcapture: %w", err)
 	}
+	s.switching.Lock()
+	defer s.switching.Unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
+	closed, fs, base := s.closed, s.fs, s.base
+	s.mu.Unlock()
+	if closed {
 		return fmt.Errorf("forkcapture: the session is closed: %w", domain.ErrNotReady)
 	}
-	targets := make([]forksnap.Target, len(plan.Targets))
-	for i, t := range plan.Targets {
-		targets[i] = forksnap.Target{Function: t.Function, Limit: t.Limit}
+	if fs != nil {
+		if err := fs.SetFunctions(ctx, forkTargets(plan, base)); err != nil {
+			return err
+		}
 	}
-	if err := s.fs.SetFunctions(ctx, targets); err != nil {
+	s.mu.Lock()
+	s.plan = domain.CapturePlan{Targets: slices.Clone(plan.Targets), MaxBytes: plan.MaxBytes}
+	s.mu.Unlock()
+	return nil
+}
+
+// forkTargets は、計画をヘルパーに渡す関数と上限にする。上限から base（ヘルパーを付ける前に作らせた数）を引き、
+// 残りのない関数は渡さない。
+func forkTargets(plan domain.CapturePlan, base map[string]int) []forksnap.Target {
+	out := make([]forksnap.Target, 0, len(plan.Targets))
+	for _, t := range plan.Targets {
+		if left := t.Limit - base[t.Function]; left > 0 {
+			out = append(out, forksnap.Target{Function: t.Function, Limit: left})
+		}
+	}
+	return out
+}
+
+// Pause は、ヘルパーを外して（int3 を戻して ptrace を外す）スナップショットを取るのを止め、domain.CapturePaused で
+// 知らせる。外したヘルパーの当たりを読み終えてから返す。止めていれば何もしない。
+func (s *session) Pause(ctx context.Context) error {
+	s.switching.Lock()
+	defer s.switching.Unlock()
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return fmt.Errorf("forkcapture: the session is closed: %w", domain.ErrNotReady)
+	}
+	if s.paused {
+		s.mu.Unlock()
+		return nil
+	}
+	fs := s.fs
+	s.fs, s.paused = nil, true
+	s.mu.Unlock()
+	err := fs.Close(ctx)
+	select {
+	case <-s.drained:
+	case <-ctx.Done():
+		err = errors.Join(err, ctx.Err())
+	}
+	s.send(domain.CaptureEvent{Kind: domain.CapturePaused, At: s.c.cfg.Now()})
+	return err
+}
+
+// Resume は、ヘルパーを付け直して、いまの計画の残りの数だけスナップショットを取るのを再開し、domain.CaptureResumed
+// で知らせる。付け直せなければ、止めたまま誤りを返す（プロセスが終わっていれば domain.ErrNotFound）。止めて
+// いなければ何もしない。
+func (s *session) Resume(ctx context.Context) error {
+	s.switching.Lock()
+	defer s.switching.Unlock()
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return fmt.Errorf("forkcapture: the session is closed: %w", domain.ErrNotReady)
+	}
+	if !s.paused {
+		s.mu.Unlock()
+		return nil
+	}
+	plan, base := s.plan, maps.Clone(s.forked)
+	s.mu.Unlock()
+	fs, err := s.c.cfg.Forker.Fork(ctx, s.process)
+	if err != nil {
 		return err
 	}
-	s.plan = domain.CapturePlan{Targets: slices.Clone(plan.Targets), MaxBytes: plan.MaxBytes}
+	if err := fs.SetFunctions(ctx, forkTargets(plan, base)); err != nil {
+		return errors.Join(err, fs.Close(ctx))
+	}
+	s.mu.Lock()
+	s.fs, s.base, s.paused = fs, base, false
+	s.mu.Unlock()
+	s.next <- fs
+	s.send(domain.CaptureEvent{Kind: domain.CaptureResumed, At: s.c.cfg.Now()})
 	return nil
 }
 
@@ -142,14 +291,22 @@ func (s *session) Events() <-chan domain.CaptureEvent { return s.events }
 
 // Close は int3 を戻して外し、受け取っていたスナップショットを置き切ってから返す。2回目以降は何もしない。
 func (s *session) Close(ctx context.Context) error {
+	s.switching.Lock()
+	defer s.switching.Unlock()
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
 		return nil
 	}
 	s.closed = true
+	fs := s.fs
+	s.fs = nil
 	s.mu.Unlock()
-	err := s.fs.Close(ctx)
+	close(s.stop)
+	var err error
+	if fs != nil {
+		err = fs.Close(ctx)
+	}
 	s.done.Wait()
 	s.c.detach(s)
 	return err

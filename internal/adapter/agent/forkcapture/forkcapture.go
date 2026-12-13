@@ -115,6 +115,19 @@ func (c *Captures) Capture(ctx context.Context, p domain.Process) (port.CaptureS
 	return s, nil
 }
 
+// CapturePaused は、p に止めた状態で取り付ける（Delve が付いていて ptrace を使えないあいだ）。ヘルパーは
+// session の Resume で付ける。止めたことは domain.CapturePaused で知らせる。
+func (c *Captures) CapturePaused(_ context.Context, p domain.Process) (port.CaptureSession, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.sessions[p.PID]; ok {
+		return nil, fmt.Errorf("forkcapture: %s (PID %d) is already attached: %w", p.Component, p.PID, domain.ErrAlreadyExists)
+	}
+	s := newSession(c, p, nil)
+	c.sessions[p.PID] = s
+	return s, nil
+}
+
 // newID は、コンポーネントの名前と時刻と通し番号からスナップショットの ID を作る。コンポーネントの名前を入れるので、箱を
 // またいで同じ ID にならない。
 func (c *Captures) newID(component domain.ComponentName, at time.Time) domain.CaptureID {

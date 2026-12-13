@@ -1,5 +1,5 @@
-// Command target は forksnap のテストが写す小さなプログラム。main の goroutine が handle を 5ms ごとに呼び、
-// 別の goroutine が ticks を 1ms ごとに増やし続ける（写しているあいだ、ほかのスレッドが止まらないことを確かめる）。
+// Command target は forksnap のテストがスナップショットを取る小さなプログラム。main の goroutine が handle を 5ms ごとに呼び、
+// 別の goroutine が ticks を 1ms ごとに増やし続ける（スナップショットを取っているあいだ、ほかのスレッドが止まらないことを確かめる）。
 package main
 
 import (
@@ -17,12 +17,12 @@ type payload struct {
 }
 
 var (
-	// last は handle を呼ぶ直前に、渡す payload の N を入れる（写しのメモリとレジスタが同じ瞬間か確かめる）。
+	// last は handle を呼ぶ直前に、渡す payload の N を入れる（スナップショットのメモリとレジスタが同じ瞬間か確かめる）。
 	last  atomic.Int64
 	ticks atomic.Int64
 )
 
-// handle は写す関数。入口のスタックの確かめがあるよう、呼び出しを含める。
+// handle はスナップショットを取る関数。入口のスタックの確かめがあるよう、呼び出しを含める。
 //
 //go:noinline
 func handle(p *payload) int64 { return sum(p) + 1 }

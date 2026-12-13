@@ -17,7 +17,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// DefaultMaxFreeze は、スナップショットのために止めたプロセスを、動かす指示がなくても動かすまでの長さの既定。
+// DefaultMaxFreeze は、スナップショットのために止めたプロセスを、動かす指示がなくても動かすまでの長さのデフォルト。
 // バックエンドが止めたあとに落ちても、クラスタを止めたままにしない（リースが切れる前に動かす。0005、実験 0010 では
 // 全体を止めたのは 0.7 秒）。
 const DefaultMaxFreeze = 30 * time.Second

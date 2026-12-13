@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forkcapture"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forksnap"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
@@ -411,5 +412,160 @@ func TestRejectsPathLikeIDs(t *testing.T) {
 		if err := c.Delete(t.Context(), id); !errors.Is(err, domain.ErrNotFound) {
 			t.Errorf("Delete(%q) = %v, want ErrNotFound", id, err)
 		}
+	}
+}
+
+// pausable は、Delve を付けるあいだ止められる取り付け。
+// forkcapture は、エージェントがデバッガを付けるあいだ止められる実装（agent.PausableCaptures）。
+var _ agent.PausableCaptures = (*forkcapture.Captures)(nil)
+
+type pausable = agent.PausableCaptureSession
+
+// expect は、次に届く出来事の種類が want であることを確かめ、その出来事を返す。
+func expect(t *testing.T, s port.CaptureSession, want domain.CaptureEventKind) domain.CaptureEvent {
+	t.Helper()
+	select {
+	case e := <-s.Events():
+		if e.Kind != want {
+			t.Fatalf("event = %+v, want %s", e, want)
+		}
+		return e
+	case <-time.After(5 * time.Second):
+		t.Fatalf("no %s event", want)
+		return domain.CaptureEvent{}
+	}
+}
+
+func helperLimit(w *world) (int, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	s, ok := w.sessions[target.PID]
+	if !ok {
+		return 0, false
+	}
+	limit, ok := s.limits[syncDeployment]
+	return limit, ok
+}
+
+func attach(t *testing.T, c *forkcapture.Captures, paused bool, limit int) pausable {
+	t.Helper()
+	capture := c.Capture
+	if paused {
+		capture = c.CapturePaused
+	}
+	s, err := capture(t.Context(), target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetPlan(t.Context(), plan(limit, 0)); err != nil {
+		t.Fatal(err)
+	}
+	return s.(pausable)
+}
+
+// Pause でヘルパーを外し、止めているあいだの当たりは取らない。Resume で付け直し、上限の残りの数だけ取る。
+func TestPauseAndResume(t *testing.T) {
+	w := newWorld()
+	s := attach(t, newCaptures(t, w, t.TempDir()), false, 3)
+	w.hit(syncDeployment, 21)
+	expect(t, s, domain.CaptureTaken)
+	if err := s.Pause(t.Context()); err != nil {
+		t.Fatalf("Pause: %v", err)
+	}
+	expect(t, s, domain.CapturePaused)
+	if err := s.Pause(t.Context()); err != nil {
+		t.Fatalf("second Pause: %v", err)
+	}
+	if _, attached := helperLimit(w); attached {
+		t.Error("the helper is still attached while paused")
+	}
+	w.hit(syncDeployment, 22) // 止めているので取らない
+	if err := s.Resume(t.Context()); err != nil {
+		t.Fatalf("Resume: %v", err)
+	}
+	expect(t, s, domain.CaptureResumed)
+	if limit, _ := helperLimit(w); limit != 2 {
+		t.Errorf("limit after Resume = %d, want 2 (3 minus the one already taken)", limit)
+	}
+	w.hit(syncDeployment, 23)
+	w.hit(syncDeployment, 24)
+	w.hit(syncDeployment, 25) // 上限を超えるので取らない
+	var gs []domain.GoroutineID
+	for _, e := range drain(t, s) {
+		gs = append(gs, e.Capture.Goroutine)
+	}
+	if want := []domain.GoroutineID{23, 24}; !slices.Equal(gs, want) {
+		t.Errorf("goroutines after Resume = %v, want %v", gs, want)
+	}
+}
+
+// 止めているあいだに計画を変えても、Resume で新しい計画を付け直す。上限に達した関数は渡さない。
+func TestSetPlanWhilePaused(t *testing.T) {
+	w := newWorld()
+	s := attach(t, newCaptures(t, w, t.TempDir()), false, 1)
+	w.hit(syncDeployment, 21)
+	expect(t, s, domain.CaptureTaken)
+	if err := s.Pause(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetPlan(t.Context(), plan(1, 0)); err != nil {
+		t.Fatalf("SetPlan while paused: %v", err)
+	}
+	if err := s.Resume(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := helperLimit(w); ok {
+		t.Error("the function at its limit was passed to the helper")
+	}
+	if err := s.SetPlan(t.Context(), plan(2, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if limit, _ := helperLimit(w); limit != 1 {
+		t.Errorf("limit after raising the plan = %d, want 1", limit)
+	}
+	w.hit(syncDeployment, 22)
+	if got, want := kinds(drain(t, s)), []string{"paused", "resumed", "taken"}; !slices.Equal(got, want) {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+}
+
+// Delve が付いているプロセスには、止めた状態で取り付け、Resume で付ける。
+func TestCapturePaused(t *testing.T) {
+	w := newWorld()
+	c := newCaptures(t, w, t.TempDir())
+	s := attach(t, c, true, 1)
+	expect(t, s, domain.CapturePaused)
+	w.hit(syncDeployment, 21) // まだ付けていない
+	if _, err := c.CapturePaused(t.Context(), target); !errors.Is(err, domain.ErrAlreadyExists) {
+		t.Errorf("second CapturePaused: err = %v, want ErrAlreadyExists", err)
+	}
+	if err := s.Resume(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w.hit(syncDeployment, 22)
+	events := drain(t, s)
+	if got, want := kinds(events), []string{"resumed", "taken"}; !slices.Equal(got, want) {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+	if g := events[1].Capture.Goroutine; g != 22 {
+		t.Errorf("goroutine = %d, want 22", g)
+	}
+}
+
+// 付け直せなければ（プロセスが終わっていれば）、止めたまま誤りを返す。Close はできる。
+func TestResumeFails(t *testing.T) {
+	w := newWorld()
+	c := newCaptures(t, w, t.TempDir())
+	other := target
+	other.PID = 999
+	s, err := c.CapturePaused(t.Context(), other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.(pausable).Resume(t.Context()); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Resume: err = %v, want ErrNotFound", err)
+	}
+	if got, want := kinds(drain(t, s)), []string{"paused"}; !slices.Equal(got, want) {
+		t.Fatalf("events = %v, want %v", got, want)
 	}
 }
