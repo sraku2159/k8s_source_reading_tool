@@ -1,5 +1,5 @@
 // 要件の「クラスタの起動と設定の受入条件」を、本物の kaidoku-dev を相手に行ごとに試す（docs/requirements.md）。
-// クラスタは1つなので、停止やビルドし直しをした行は、終わったら動いている状態と既定の設定値に戻す。
+// クラスタは1つなので、停止やビルドし直しをした行は、終わったら動いている状態とデフォルトの設定値に戻す。
 // 「データを初期化」は確認なしで作成済みのオブジェクトを消すので、その行はこのファイルの最後に置く。
 import { expect, test, type Page } from "@playwright/test";
 import { submit, waitForTrace } from "./support/api";
@@ -148,12 +148,12 @@ test("UI でクラスタの起動ボタンを押す", async ({ page, request }) 
   expect(errors).toEqual([]);
 });
 
-// 画面に参照先を指定する欄がない（ClusterControls は pins を渡さず、定義の既定で起動する。Issue はまだない）。
+// 画面に参照先を指定する入力項目がない（ClusterControls は pins を渡さず、定義のデフォルトで起動する。Issue はまだない）。
 // 手で確かめる手順: クラスタを止めてから、API に参照先を渡して起動する。
 //   curl -s -X POST http://127.0.0.1:8080/api/kaidoku.ui.v1.ClusterService/StartCluster -H 'Content-Type: application/json' \
 //     -d '{"pins":{"kubernetes":{"location":"https://github.com/kubernetes/kubernetes","ref":"<ブランチ、タグ、コミット>"}}}'
 // 4つが「起動中」になったら、各コンポーネントの「参照先」のページで、参照先とコミットが指定したものになっていることを見る。
-// 別のリポジトリ（fork）でも同じことを確かめ、最後に pins なしで起動し直して既定に戻す。
+// 別のリポジトリ（fork）でも同じことを確かめ、最後に pins なしで起動し直してデフォルトに戻す。
 test.fixme("設定で参照先を別のリポジトリ、ブランチ、タグ、コミットに変えて起動する", () => {});
 
 test("kube-controller-manager の詳細ページで設定値を1つ変え、ビルドボタンを押す", async ({ page, request }) => {
@@ -208,14 +208,14 @@ test("Deployment を作成したあと、kube-apiserver をビルドし直す", 
 });
 
 // Mac の手元のソースコードを書き換える手順で、ここ（Playwright）からは書き換えられない。また、手元の作業ツリーを
-// 参照先にする欄が画面にない（pins の workingTree、Issue はまだない）。
+// 参照先にする入力項目が画面にない（pins の workingTree、Issue はまだない）。
 // 手で確かめる手順: 手元の kubernetes の作業ツリー（例: pkg/controller/deployment/deployment_controller.go の
 // syncDeployment の先頭）に klog.InfoS("kaidoku scenario") を1行足す。working_tree を指定して起動し
 // （{"pins":{"kubernetes":{"location":"<作業ツリーの絶対パス>","workingTree":true}}}）、kube-controller-manager の
 // 詳細ページで「ビルドし直す」を押す。Deployment を1つ送り、「ログ」の実行のログに kaidoku scenario が出ることを見る。
 test.fixme("手元のソースコードにログを出す行を1行追加し、ビルドし直す", () => {});
 
-test("etcd の参照先の決め方を既定のままにしてクラスタを起動する", async ({ page, request }) => {
+test("etcd の参照先の決め方をデフォルトのままにしてクラスタを起動する", async ({ page, request }) => {
   const errors = collectErrors(page);
   const source = (await listSources(request)).get("etcd");
   const dep = source?.dependency;
@@ -238,21 +238,21 @@ test("etcd の参照先の決め方を既定のままにしてクラスタを起
   expect(errors).toEqual([]);
 });
 
-// 参照先を v1.37.0 に変える欄が画面になく、v1.37.0 のソースの取得と4つのビルドに長くかかるため、手で確かめる。
+// 参照先を v1.37.0 に変える入力項目が画面になく、v1.37.0 のソースの取得と4つのビルドに長くかかるため、手で確かめる。
 // 手で確かめる手順: クラスタを止め、{"pins":{"kubernetes":{"location":"https://github.com/kubernetes/kubernetes","ref":"v1.37.0"}}}
 // で起動する（上の curl と同じ）。etcd の「参照先」のページで、参照先が v1.37.0 の build/dependencies.yaml の etcd の版に
 // なり、根拠のコミットが v1.37.0 のものになることを見る。etcd の版が v1.36.0 と同じなら、「ビルドのログ」に
 // use the last successful build が出て（reuse-build）、違うときだけ build の行が出ることを見る。最後に pins なしで起動し直す。
-test.fixme("etcd の参照先の決め方を既定のままにして、Kubernetes の参照先を v1.36.0 から v1.37.0 に変えて起動する", () => {});
+test.fixme("etcd の参照先の決め方をデフォルトのままにして、Kubernetes の参照先を v1.36.0 から v1.37.0 に変えて起動する", () => {});
 
-// 画面に参照先を指定する欄がない（pins、Issue はまだない）。etcd の版を変えると、残っているデータを古い版で読めない
+// 画面に参照先を指定する入力項目がない（pins、Issue はまだない）。etcd の版を変えると、残っているデータを古い版で読めない
 // こともあるので、自動では回さない。
 // 手で確かめる手順: クラスタを止め、{"pins":{"etcd":{"location":"https://github.com/etcd-io/etcd","ref":"<別のタグ（例: v3.6.7）>"}}}
 // で起動する。etcd の「参照先」のページで、決め方が「指定」、参照先が指定したタグになり、「依存の情報では … ですが、
 // … を使っています。」の断りが出ることを見る。最後に pins なしで起動し直す。
 test.fixme("etcd の参照先の決め方を「指定」にし、別のタグを書いて起動する", () => {});
 
-// Mac の手元の etcd のソースコードを書き換える手順で、ここからは書き換えられない（作業ツリーを指定する欄もない）。
+// Mac の手元の etcd のソースコードを書き換える手順で、ここからは書き換えられない（作業ツリーを指定する入力項目もない）。
 // 手で確かめる手順: 手元の etcd の作業ツリーの server/etcdmain/etcd.go の startEtcdOrProxyV2 の先頭に
 // lg.Info("kaidoku scenario") を1行足し、{"pins":{"etcd":{"location":"<作業ツリーの絶対パス>","workingTree":true}}} で起動する。
 // etcd の詳細ページで「ビルドし直す」を押し、「ログ」の実行のログに kaidoku scenario が出ることを見る。
@@ -289,7 +289,7 @@ test("任意のコンポーネントの設定値の一覧を開く", async ({ pa
   expect(errors).toEqual([]);
 });
 
-// v1.37.0 のソースの取得と4つのビルドに長くかかり、参照先を変える欄も画面にないため、手で確かめる。
+// v1.37.0 のソースの取得と4つのビルドに長くかかり、参照先を変える入力項目も画面にないため、手で確かめる。
 // 手で確かめる手順: 上の v1.37.0 の行と同じく起動し、この「任意のコンポーネントの設定値の一覧を開く」の行を
 // そのまま回す（説明を、その参照先からビルドしたバイナリの --help と比べている）。最後に pins なしで起動し直す。
 test.fixme("Kubernetes の参照先を v1.36.0 から v1.37.0 に変えて起動し、設定値の一覧を開く", () => {});
@@ -351,7 +351,7 @@ test("コンポーネントの詳細ページでログを開く", async ({ page 
 });
 
 test("実行環境にコンテナを選び、クラスタを起動する", async ({ page, request }) => {
-  // コンテナを選ぶのは kaidoku-dev up（既定の実行環境が container）で、シナリオを回す前に済んでいる。
+  // コンテナを選ぶのは kaidoku-dev up（デフォルトの実行環境が container）で、シナリオを回す前に済んでいる。
   // ここでは、その結果としてコンポーネントごとのコンテナがあり、ツールとソースがそろってクラスタが動いていることを見る。
   const errors = collectErrors(page);
   const boxes = runningBoxes();
@@ -378,9 +378,9 @@ test("実行環境にコンテナを選び、クラスタを起動する", async
   expect(errors).toEqual([]);
 });
 
-// kaidoku-dev down と up は Mac の CLI の操作で、UI と API を出しているバックエンドの箱ごと消すので、ここからは回せない。
-// 手で確かめる手順: experiments/mac-up/README.md の手順（down で箱と置き場を消す、同じ定義で up し直す）を通し、
-// 箱の一覧が前と同じ6つ（コンポーネント4つ、kaidoku-build、kaidoku-backend）になり、UI の「クラスタを起動」で
+// kaidoku-dev down と up は Mac の CLI の操作で、UI と API を出しているバックエンドのコンテナごと消すので、ここからは回せない。
+// 手で確かめる手順: experiments/mac-up/README.md の手順（down でコンテナとデータの置き場を消す、同じ定義で up し直す）を通し、
+// コンテナの一覧が前と同じ6つ（コンポーネント4つ、kaidoku-build、kaidoku-backend）になり、UI の「クラスタを起動」で
 // 4つが「起動中」になることを見る。そのあと、このシナリオをもう一度回す。
 test.fixme("作ったコンテナと保存したデータを削除し、同じ定義から作り直す", () => {});
 

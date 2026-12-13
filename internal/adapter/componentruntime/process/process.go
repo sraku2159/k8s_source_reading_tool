@@ -354,15 +354,15 @@ func (r *Runtime) placeholders(name domain.ComponentName) func(string) (string, 
 		"name":      string(name),
 		"data":      r.dataDir(name),
 		"certs":     r.certsDir(),
-		"bind":      cmp.Or(r.cfg.BindAddress, loopback),
-		"advertise": cmp.Or(r.cfg.AdvertiseAddress, loopback),
+		"bind":      cmp.Or(r.cfg.BindAddress, loopbackAddr),
+		"advertise": cmp.Or(r.cfg.AdvertiseAddress, loopbackAddr),
 	}
 	return func(key string) (string, bool) {
 		if v, ok := fixed[key]; ok {
 			return v, true
 		}
 		if other, ok := strings.CutPrefix(key, "host:"); ok && other != "" {
-			return cmp.Or(r.cfg.Hosts[domain.ComponentName(other)], loopback), true
+			return cmp.Or(r.cfg.Hosts[domain.ComponentName(other)], loopbackAddr), true
 		}
 		return "", false
 	}

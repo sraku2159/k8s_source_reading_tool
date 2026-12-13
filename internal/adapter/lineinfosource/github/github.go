@@ -20,8 +20,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/loopback"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -82,7 +82,7 @@ func New(cfg Config) (*Source, error) {
 		endpoint = DefaultEndpoint
 	}
 	u, err := url.Parse(endpoint)
-	if err != nil || u.Host == "" || !(u.Scheme == "https" || u.Scheme == "http" && isLoopback(u.Hostname())) {
+	if err != nil || u.Host == "" || !(u.Scheme == "https" || u.Scheme == "http" && loopback.Is(u.Hostname())) {
 		// トークンを平文で送らないよう、http はテストの偽のサーバー（ループバック）にだけ許す。
 		return nil, fmt.Errorf("github: invalid endpoint %q (use https, or http only on a loopback address)", endpoint)
 	}
@@ -91,14 +91,6 @@ func New(cfg Config) (*Source, error) {
 		client = &http.Client{Timeout: 30 * time.Second}
 	}
 	return &Source{token: cfg.Token, endpoint: endpoint, client: client}, nil
-}
-
-func isLoopback(host string) bool {
-	if host == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
 }
 
 // ForLine は port.LineInfoSource を満たす。src.RemoteURL は GitHub のリポジトリ（https://github.com/<owner>/<repo>）、

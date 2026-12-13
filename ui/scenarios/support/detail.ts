@@ -5,10 +5,10 @@ import { call, submit, waitForTrace, type TraceSummary } from "./api";
 import { kubectl } from "./kubectl";
 import { deployment } from "./manifests";
 
-/** コンポーネントの箱（コンテナ）の名前の頭。箱は「頭 + コンポーネント + -0」（例: kaidoku-etcd-0）。 */
+/** コンポーネントのコンテナの名前の頭。コンテナの名前は「頭 + コンポーネント + -0」（例: kaidoku-etcd-0）。 */
 const boxPrefix = process.env.KAIDOKU_BOX_PREFIX ?? "kaidoku-";
 
-/** 箱の中でスナップショットのダンプを置くディレクトリ（cmd/kaidoku-dev/phase1.go の -snapshots）。 */
+/** コンテナの中でスナップショットのダンプを置くディレクトリ（cmd/kaidoku-dev/phase1.go の -snapshots）。 */
 const boxSnapshotDir = "/var/lib/kaidoku/snapshots";
 
 /** kube-controller-manager の Deployment の sync の関数（ブレークポイントと詳しく記録する関数に使う）。 */
@@ -189,7 +189,7 @@ export async function submitSlowly(request: APIRequestContext, name: string, tim
   return res.status();
 }
 
-/** component の箱のデータ置き場に、スナップショット snapshotId のディレクトリがあるか。 */
+/** component のコンテナのデータ置き場に、スナップショット snapshotId のディレクトリがあるか。 */
 export function boxHasSnapshot(component: string, snapshotId: string): boolean {
   try {
     execFileSync("docker", ["exec", `${boxPrefix}${component}-0`, "test", "-e", `${boxSnapshotDir}/${snapshotId}`]);

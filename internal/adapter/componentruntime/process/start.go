@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/loopback"
 	"io"
 	"maps"
 	"net"
@@ -22,8 +23,8 @@ import (
 
 var placeholder = regexp.MustCompile(`\{\{[^{}]*\}\}`)
 
-// loopback は、ひな形の {{host:...}}、{{bind}}、{{advertise}} の既定の値。
-const loopback = "127.0.0.1"
+// loopbackAddr は、ひな形の {{host:...}}、{{bind}}、{{advertise}} のデフォルトの値。
+const loopbackAddr = "127.0.0.1"
 
 // expand は、s の中の {{名前}} を lookup で引いた値に置き換える。引けない名前があれば error を返す。
 func expand(s string, lookup func(string) (string, bool)) (string, error) {
@@ -100,14 +101,6 @@ func settingsArgs(s domain.Settings) []string {
 	return out
 }
 
-func isLoopback(host string) bool {
-	if host == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
-}
-
 // readyCheck は、ReadyURL に 2xx が返るかを確かめる関数を返す。ReadyURL が空なら nil を返す。
 // roots が nil でなければ、https の証明書を roots で確かめる（nil ならシステムの CA）。
 func readyCheck(raw string, roots *x509.CertPool) (func(context.Context) bool, error) {
@@ -115,7 +108,7 @@ func readyCheck(raw string, roots *x509.CertPool) (func(context.Context) bool, e
 		return nil, nil
 	}
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !isLoopback(u.Hostname()) {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !loopback.Is(u.Hostname()) {
 		return nil, fmt.Errorf("ready URL %q must be http or https on localhost: %w", raw, domain.ErrInvalidArgument)
 	}
 	// localhost でも、環境変数のプロキシを通さない。

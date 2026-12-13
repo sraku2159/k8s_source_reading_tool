@@ -1,4 +1,4 @@
-// シナリオの設定。どれも環境変数で変えられる。既定は experiments/mac-up の手順で用意した Mac の値。
+// シナリオの設定。どれも環境変数で変えられる。デフォルトは experiments/mac-up の手順で用意した Mac の値。
 
 /** UI と API の URL（kaidoku-dev up の最後の行に出る）。 */
 export const baseURL = process.env.KAIDOKU_URL ?? "http://127.0.0.1:8080";
@@ -6,7 +6,7 @@ export const baseURL = process.env.KAIDOKU_URL ?? "http://127.0.0.1:8080";
 /** kubectl を動かすときのコンテナのネットワーク（kube-apiserver は Mac に出していないため）。 */
 export const kubeNetwork = process.env.KAIDOKU_KUBE_NETWORK ?? "kaidoku-kaidoku";
 
-/** admin の kubeconfig を写してくるコンテナ。 */
+/** admin の kubeconfig をコピーしてくるコンテナ。 */
 export const kubeSourceBox = process.env.KAIDOKU_KUBE_BOX ?? "kaidoku-backend";
 
 /** kubectl のイメージ。 */

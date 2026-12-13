@@ -156,7 +156,7 @@ export const atLeastOnceKinds: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * 比べるステップ。関係しない処理（GetTrace が既定で除く）、関連付けられなかった処理、捨てたイベントを除く
+ * 比べるステップ。関係しない処理（GetTrace がデフォルトで除く）、関連付けられなかった処理、捨てたイベントを除く
  * （画面の比較 ui/src/pages/trace/compare.ts と同じ）。
  */
 export function comparableSteps(trace: TraceJson): StepJson[] {
