@@ -1,0 +1,355 @@
+// Package container は port.Environment（箱の提供者）の、コンテナのランタイムの実装。docker 互換の CLI を直接呼び、
+// 組の箱をコンテナに、共有の置き場を volume に、内側のネットワークを bridge のネットワークにする
+// （docs/decisions/0006-runtime-topology.md の「決めたこと」の4と5）。docker compose には頼らない。
+//
+// 使う docker のコマンド（Docker 29 の `docker <コマンド> --help` と https://docs.docker.com/reference/cli/docker/ で確かめた）:
+//   - `docker container inspect --format FORMAT NAME`: 1つのコンテナの状態とラベル。ないときは "No such container"。
+//   - `docker container create [OPTIONS] IMAGE [COMMAND] [ARG...]`、`docker container start`、`docker container restart`
+//   - `docker container cp SRC/. NAME:/`: SRC の中身を / から下に入れる（途中のディレクトリも作る）。持ち主は root になる。
+//   - `docker container rm --force NAME`、`docker volume create|rm`、`docker network inspect|create|rm`
+//
+// 権限（domain.Permission）の読み替えは実験 0011（docs/experiments/0011-container-tracing.md）に従う。eBPF は
+// CAP_BPF、CAP_PERFMON と、書き込めるホストの tracefs（Linux 6.16 以降は CAP_SYS_ADMIN なしで付けるのに要る）。
+// ptrace は、Yama のあるカーネルのために CAP_SYS_PTRACE を足す。docker.sock はどの箱にも渡さない。
+package container
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// Name は登録の名前。
+const Name = "container"
+
+// CredentialsDir は、箱の中で、エージェントの証明書と鍵を置くディレクトリ。エージェントには
+// `-credentials CredentialsDir` で渡す。イメージと共有の置き場には置かない。
+const CredentialsDir = "/run/kaidoku/credentials"
+
+// tracefs は、eBPF の権限の箱に渡すホストの tracefs。
+const tracefs = "/sys/kernel/tracing"
+
+// ラベル。作ったものを構成と箱で見分け、定義が変わったかを比べる。
+const (
+	labelSet        = "io.kaidoku.set"
+	labelBox        = "io.kaidoku.box"
+	labelDefinition = "io.kaidoku.definition"
+)
+
+// Runner は docker のコマンドを1つ実行し、標準出力を返す。失敗したら、標準エラーの中身を含むエラーを返す。
+type Runner func(ctx context.Context, args ...string) ([]byte, error)
+
+// Config は Environment の設定。
+type Config struct {
+	// Docker は docker 互換の CLI のパス。空なら PATH の docker。Run があれば使わない。
+	Docker string
+	// Run は、docker のコマンドの実行の代わり（テスト用）。nil なら Docker を exec で呼ぶ。
+	Run Runner
+	// Command は、箱のコンテナで動かすコマンド（イメージの後ろに付ける引数、PID 1 になるエージェントの起動）を返す。
+	// 必須。同じ定義の組には同じ値を返すこと（定義が変わったかの比べに含める）。
+	Command func(set domain.BoxSet, box domain.Box) []string
+	// WriteCredentials は、dir に、エージェントが読む形で証明書と鍵を書く。必須。
+	WriteCredentials func(dir string, creds domain.AgentCredentials) error
+}
+
+// Environment は port.Environment のコンテナの実装。
+type Environment struct {
+	run              Runner
+	command          func(domain.BoxSet, domain.Box) []string
+	writeCredentials func(string, domain.AgentCredentials) error
+}
+
+var _ port.Environment = (*Environment)(nil)
+
+// New は Environment を返す。作るだけでは docker を動かさない。
+func New(cfg Config) (*Environment, error) {
+	if cfg.Command == nil || cfg.WriteCredentials == nil {
+		return nil, fmt.Errorf("container: Command and WriteCredentials are required: %w", domain.ErrInvalidArgument)
+	}
+	run := cfg.Run
+	if run == nil {
+		run = execRunner(cmp.Or(cfg.Docker, "docker"))
+	}
+	return &Environment{run: run, command: cfg.Command, writeCredentials: cfg.WriteCredentials}, nil
+}
+
+func execRunner(docker string) Runner {
+	return func(ctx context.Context, args ...string) ([]byte, error) {
+		var stdout, stderr bytes.Buffer
+		cmd := exec.CommandContext(ctx, docker, args...)
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		if err := cmd.Run(); err != nil {
+			return nil, fmt.Errorf("%s %s: %w: %s", docker, strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+		}
+		return stdout.Bytes(), nil
+	}
+}
+
+// Create は port.Environment を満たす。すべての箱をコンテナで作る。ほかの種類の箱があれば何も作らずに
+// domain.ErrInvalidArgument を返す。同じ名前のコンテナが別の定義で残っていれば、何も変えずに domain.ErrAlreadyExists を返す。
+func (e *Environment) Create(ctx context.Context, set domain.BoxSet) (domain.Endpoints, error) {
+	if err := validate(set); err != nil {
+		return domain.Endpoints{}, err
+	}
+	current := make([]containerState, len(set.Boxes))
+	for i, b := range set.Boxes {
+		st, err := e.inspect(ctx, containerName(set, b))
+		if err != nil {
+			return domain.Endpoints{}, err
+		}
+		if st.exists && st.definition != e.definition(set, b) {
+			return domain.Endpoints{}, fmt.Errorf("container: %s was created from another definition: %w", containerName(set, b), domain.ErrAlreadyExists)
+		}
+		current[i] = st
+	}
+	if err := e.ensureNetwork(ctx, set); err != nil {
+		return domain.Endpoints{}, err
+	}
+	for _, v := range set.Volumes {
+		if _, err := e.run(ctx, "volume", "create", "--label", labelSet+"="+set.Name, volumeName(set, v.Name)); err != nil {
+			return domain.Endpoints{}, err
+		}
+	}
+	for i, b := range set.Boxes {
+		if err := e.up(ctx, set, b, current[i]); err != nil {
+			return domain.Endpoints{}, err
+		}
+	}
+	return endpoints(set), nil
+}
+
+func validate(set domain.BoxSet) error {
+	if set.Name == "" || set.Network == "" {
+		return fmt.Errorf("container: the set needs a name and a network: %w", domain.ErrInvalidArgument)
+	}
+	for _, b := range set.Boxes {
+		if b.Kind != domain.BoxContainer || b.Image == "" {
+			return fmt.Errorf("container: box %q is %q, want a container with an image: %w", b.Name, b.Kind, domain.ErrInvalidArgument)
+		}
+	}
+	return nil
+}
+
+// up は、箱のコンテナがなければ作り、証明書と鍵を置き、起動する。動いていれば、証明書と鍵を置き換えてから
+// 起動し直す（エージェントは起動のときに読む）。
+func (e *Environment) up(ctx context.Context, set domain.BoxSet, b domain.Box, st containerState) error {
+	name := containerName(set, b)
+	if !st.exists {
+		args := append([]string{"container", "create"}, e.createOptions(set, b)...)
+		args = append(append(args, b.Image), e.command(set, b)...)
+		if _, err := e.run(ctx, args...); err != nil {
+			return err
+		}
+	}
+	if creds, ok := set.Credentials[b.Name]; ok {
+		if err := e.copyCredentials(ctx, name, creds); err != nil {
+			return err
+		}
+	}
+	verb := "start"
+	if st.running {
+		verb = "restart"
+	}
+	_, err := e.run(ctx, "container", verb, name)
+	return err
+}
+
+// createOptions は、箱のコンテナを作るときの docker の引数（イメージの前まで）を返す。
+func (e *Environment) createOptions(set domain.BoxSet, b domain.Box) []string {
+	return append(boxOptions(set, b), "--label", labelDefinition+"="+e.definition(set, b))
+}
+
+// boxOptions は、定義のラベルを除いた、箱のコンテナを作るときの docker の引数を返す。箱の定義だけで決まる。
+func boxOptions(set domain.BoxSet, b domain.Box) []string {
+	args := []string{
+		"--name", containerName(set, b),
+		"--hostname", b.Name,
+		"--network", networkName(set),
+		"--network-alias", b.Name,
+		"--label", labelSet + "=" + set.Name,
+		"--label", labelBox + "=" + b.Name,
+	}
+	if b.CPUs > 0 {
+		args = append(args, "--cpus", strconv.Itoa(b.CPUs))
+	}
+	if b.MemoryMiB > 0 {
+		args = append(args, "--memory", strconv.Itoa(b.MemoryMiB)+"m")
+	}
+	for _, m := range b.Mounts {
+		spec := volumeName(set, m.Volume) + ":" + m.Path
+		if m.ReadOnly {
+			spec += ":ro"
+		}
+		args = append(args, "--volume", spec)
+	}
+	for _, p := range b.Permissions {
+		switch p {
+		case domain.PermissionEBPF:
+			args = append(args, "--cap-add", "BPF", "--cap-add", "PERFMON", "--volume", tracefs+":"+tracefs)
+		case domain.PermissionPtrace:
+			args = append(args, "--cap-add", "SYS_PTRACE")
+		}
+	}
+	if ui := uiPort(set, b); ui > 0 {
+		// 外に出すポートは UI だけで、Mac の localhost だけに出す（CLAUDE.md の「構造の決まり」）。
+		args = append(args, "--publish", "127.0.0.1:"+strconv.Itoa(ui)+":"+strconv.Itoa(ui))
+	}
+	return args
+}
+
+// copyCredentials は、creds を一時ディレクトリの中の CredentialsDir と同じパスに書き、コンテナの / に複製する。
+// docker cp は置き先の親のディレクトリがないと断るので、/ から下を丸ごと複製して、途中のディレクトリも作らせる。
+// 置き先のディレクトリは持ち主だけが読める権限にする。
+func (e *Environment) copyCredentials(ctx context.Context, name string, creds domain.AgentCredentials) error {
+	root, err := os.MkdirTemp("", "kaidoku-credentials-")
+	if err != nil {
+		return fmt.Errorf("container: credentials: %w", err)
+	}
+	defer os.RemoveAll(root)
+	dir := filepath.Join(root, filepath.FromSlash(CredentialsDir))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("container: credentials: %w", err)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return fmt.Errorf("container: credentials: %w", err)
+	}
+	if err := e.writeCredentials(dir, creds); err != nil {
+		return fmt.Errorf("container: credentials of %s: %w", name, err)
+	}
+	_, err = e.run(ctx, "container", "cp", root+"/.", name+":/")
+	return err
+}
+
+func (e *Environment) ensureNetwork(ctx context.Context, set domain.BoxSet) error {
+	name := networkName(set)
+	if _, err := e.run(ctx, "network", "inspect", "--format", "{{.Name}}", name); err == nil {
+		return nil
+	} else if !notFound(err) {
+		return err
+	}
+	_, err := e.run(ctx, "network", "create", "--label", labelSet+"="+set.Name, name)
+	return err
+}
+
+// Destroy は port.Environment を満たす。ないものは飛ばす。
+func (e *Environment) Destroy(ctx context.Context, set domain.BoxSet) error {
+	var errs []error
+	ignoreMissing := func(_ []byte, err error) {
+		if err != nil && !notFound(err) {
+			errs = append(errs, err)
+		}
+	}
+	for _, b := range set.Boxes {
+		ignoreMissing(e.run(ctx, "container", "rm", "--force", containerName(set, b)))
+	}
+	for _, v := range set.Volumes {
+		ignoreMissing(e.run(ctx, "volume", "rm", "--force", volumeName(set, v.Name)))
+	}
+	ignoreMissing(e.run(ctx, "network", "rm", networkName(set)))
+	return errors.Join(errs...)
+}
+
+// Status は port.Environment を満たす。
+func (e *Environment) Status(ctx context.Context, set domain.BoxSet) (map[string]domain.BoxState, error) {
+	out := make(map[string]domain.BoxState, len(set.Boxes))
+	for _, b := range set.Boxes {
+		st, err := e.inspect(ctx, containerName(set, b))
+		if err != nil {
+			return nil, err
+		}
+		out[b.Name] = st.state()
+	}
+	return out, nil
+}
+
+// containerState は、1つのコンテナの見つけた状態。
+type containerState struct {
+	exists, running bool
+	definition      string
+}
+
+func (s containerState) state() domain.BoxState {
+	switch {
+	case !s.exists:
+		return domain.BoxNotCreated
+	case s.running:
+		return domain.BoxRunning
+	default:
+		return domain.BoxStopped
+	}
+}
+
+func (e *Environment) inspect(ctx context.Context, name string) (containerState, error) {
+	out, err := e.run(ctx, "container", "inspect", "--format", `{{json .State.Running}} {{json .Config.Labels}}`, name)
+	if notFound(err) {
+		return containerState{}, nil
+	}
+	if err != nil {
+		return containerState{}, err
+	}
+	running, labels, ok := strings.Cut(strings.TrimSpace(string(out)), " ")
+	if !ok {
+		return containerState{}, fmt.Errorf("container: unexpected inspect output for %s: %q", name, out)
+	}
+	var l map[string]string
+	if err := json.Unmarshal([]byte(labels), &l); err != nil {
+		return containerState{}, fmt.Errorf("container: labels of %s: %w", name, err)
+	}
+	return containerState{exists: true, running: running == "true", definition: l[labelDefinition]}, nil
+}
+
+// notFound は、docker が対象（コンテナ、volume、ネットワーク）がないと答えたかを返す。
+func notFound(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "no such") || strings.Contains(msg, "not found")
+}
+
+// definition は、箱のコンテナの定義（作るときの引数、イメージ、コマンド）のハッシュ。証明書と鍵は含めない。
+func (e *Environment) definition(set domain.BoxSet, b domain.Box) string {
+	data, err := json.Marshal([][]string{boxOptions(set, b), {b.Image}, e.command(set, b)})
+	if err != nil {
+		panic(err) // 文字列のスライスの JSON は失敗しない。
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:16])
+}
+
+func endpoints(set domain.BoxSet) domain.Endpoints {
+	ep := domain.Endpoints{Agents: make(map[string]string, len(set.Boxes))}
+	for _, b := range set.Boxes {
+		ep.Agents[b.Name] = net.JoinHostPort(b.Name, strconv.Itoa(set.AgentPort))
+	}
+	if set.UIPort > 0 {
+		ep.UI = net.JoinHostPort("127.0.0.1", strconv.Itoa(set.UIPort))
+	}
+	return ep
+}
+
+// uiPort は、箱がバックエンドを持ち、組に UI のポートがあれば、その番号を返す。
+func uiPort(set domain.BoxSet, b domain.Box) int {
+	if b.Holds(domain.Workload{Kind: domain.WorkloadBackend}) {
+		return set.UIPort
+	}
+	return 0
+}
+
+func containerName(set domain.BoxSet, b domain.Box) string { return set.Name + "-" + b.Name }
+func volumeName(set domain.BoxSet, v string) string        { return set.Name + "-" + v }
+func networkName(set domain.BoxSet) string                 { return set.Name + "-" + set.Network }
