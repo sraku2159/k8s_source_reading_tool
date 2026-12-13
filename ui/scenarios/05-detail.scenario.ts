@@ -219,7 +219,7 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
   const errors = collectErrors(page);
   const name = newName("detail-full");
   try {
-    // 画面で syncDeployment を詳しく記録する関数に指定する（深さは既定のまま）。
+    // 画面で syncDeployment を詳しく記録する関数に指定する（スナップショットを取る回数は既定のまま）。
     await page.goto("/detailed-functions");
     const form = page.getByRole("form", { name: "詳しく記録する関数を指定する" });
     const select = form.getByLabel("コンポーネント");
@@ -227,7 +227,11 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
     await select.selectOption(kcm);
     await form.getByLabel("関数", { exact: true }).fill(syncDeploymentFn);
     await form.getByRole("button", { name: "指定する" }).click();
-    await expect(page.getByRole("status")).toContainText(`${syncDeploymentShort} を深さ`);
+    // 完了の文は #453 で「深さ N で指定しました。」から「指定しました。スナップショットを取る回数は N です。」に
+    // 変わるので、どちらでも通る部分だけを見る。
+    const done = page.getByRole("status");
+    await expect(done).toContainText(`${syncDeploymentShort} を`);
+    await expect(done).toContainText("指定しました。");
     const item = page.getByRole("listitem", { name: `${kcm} の ${syncDeploymentShort}` });
     await expect(item).toBeVisible();
 
@@ -251,7 +255,7 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
   }
   expect(errors).toEqual([]);
 
-  // まだ main にない部分（#372。PR #431、#404、#400 で進めている fork の写し）。指定は画面と API で持てるが、
+  // まだ main にない部分（#372。fork で取るスナップショット）。指定は画面と API で持てるが、
   // 記録はまだ指定を使わず、観測した関数のフレームの値しか記録しない（eBPF の方式は呼び出し元のフレームの値を読まない）。
   // 手で確かめる手順（#372 が入ってから）:
   //   1. 詳しく記録する関数のページで、kube-controller-manager の syncDeployment を指定する。
@@ -260,7 +264,7 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
   //      出ること。interface の値（ctx など）に具象型が「型 (具象型)」の形で出ること。ポインタ（dc など）を開くと、
   //      指す先の構造体のフィールドまで開け、syncDeployment の中で読んだ Deployment が *apps.Deployment として見えること。
   //   4. 外すと、次の送信からは観測した関数のフレームの値だけに戻ること。
-  test.fixme(true, "#372: 詳しく記録する関数の全フレームの値（と深さの制限のない写し）はまだ main にない");
+  test.fixme(true, "#372: 詳しく記録する関数の全フレームの値（fork で取るスナップショット）はまだ画面で見られない");
 });
 
 test("ブラウザから syncDeployment にブレークポイントを設定して、Deployment を送信する", async ({ page, request }) => {
