@@ -179,7 +179,7 @@ test("Deployment を送信して、etcd での保存のステップを開く", a
   expect(errors).toEqual([]);
 });
 
-/** 全体図で見えたもの。captions は処理の現在地の表示の移り変わり、edgePassed と boxCurrent はつながりと箱が強調されたか。 */
+/** 全体図で見えたもの。captions は処理の現在地の表示の移り変わり、edgePassed と boxCurrent はつながりとコンポーネントが強調されたか。 */
 interface PositionSeen {
   captions: string[];
   edgePassed: boolean;
@@ -234,7 +234,7 @@ test("送信の直後に全体図を見る", async ({ page, request }) => {
   // 順に強調される: 処理の現在地が4つのコンポーネントを移り、kube-scheduler は kube-controller-manager の後に来る
   // （Pod は kube-controller-manager が作ってから kube-scheduler に届く）。つながりも強調される。
   const { captions, edgePassed, boxCurrent } = await seen();
-  expect(boxCurrent, "処理が通っているコンポーネントの箱が強調される").toBe(true);
+  expect(boxCurrent, "処理が通っているコンポーネントが強調される").toBe(true);
   const order = positionComponents(captions);
   for (const component of components) {
     expect(order, `処理の現在地に ${component} が出る`).toContain(component);
@@ -311,7 +311,7 @@ test("送信中に起きるリースの更新などの処理を確認する", as
 
   // 送信のあいだにリースの更新が起きている（関係しない処理も含めて読むと、リースのキーのステップがある）。
   expect((all.steps ?? []).some((s) => mentions(s, "/leases/"))).toBe(true);
-  // 既定の読み方（画面の既定と同じ）では、リースのステップはなく、関係しない処理はすべて除かれている。
+  // デフォルトの読み方（画面のデフォルトと同じ）では、リースのステップはなく、関係しない処理はすべて除かれている。
   expect((related.steps ?? []).filter((s) => mentions(s, "/leases/"))).toEqual([]);
   expect((related.steps ?? []).filter((s) => unrelated.includes(s.id))).toEqual([]);
 

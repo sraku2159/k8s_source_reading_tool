@@ -14,10 +14,10 @@ export const editorLines = (page: Page) => yamlEditor(page).locator(".view-lines
 /** フォーム。 */
 export const manifestForm = (page: Page) => page.getByRole("region", { name: "フォーム" });
 
-/** フォームの、path（例: spec.replicas）の値の欄。 */
+/** フォームの、path（例: spec.replicas）の値を入れる入力。 */
 export const formField = (page: Page, path: string) => manifestForm(page).getByLabel(path, { exact: true });
 
-/** フォームの、path の欄を囲むラベル。ラベルの title がフィールドの説明。 */
+/** フォームの、path の入力を囲むラベル。ラベルの title がフィールドの説明。 */
 export const formFieldLabel = (page: Page, path: string) =>
   manifestForm(page).locator("label", { has: formField(page, path) });
 

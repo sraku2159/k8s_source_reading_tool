@@ -68,7 +68,7 @@ async function deploymentSyncStep(request: APIRequestContext) {
 /** ステップのページの、呼び出し元から順の関数の並び。 */
 const callerFirstList = (page: Page) => page.getByRole("list", { name: "呼び出し元から順の関数" });
 
-/** 関数の流れのうち、主要な関数（折りたたまない段）の名前を順に返す。 */
+/** 関数の流れのうち、主要な関数（折りたたまない行）の名前を順に返す。 */
 async function mainFrameNames(flow: Locator): Promise<string[]> {
   const codes = flow.locator(":scope > li > code");
   await expect(codes.first()).toBeVisible();
@@ -142,7 +142,7 @@ async function openDump(page: Page, snapshotId: string, component: string): Prom
     .getByRole("link", { name: `${component} のダンプの goroutine を見る` })
     .click();
   await expect(page.getByRole("heading", { name: `スナップショット ${snapshotId} の ${component}` })).toBeVisible();
-  // 初めて開くときは、箱のエージェントがダンプを開くので時間がかかる。
+  // 初めて開くときは、コンポーネントのコンテナのエージェントがダンプを開くので時間がかかる。
   await expect(page.getByLabel("goroutine の数")).toContainText("goroutine は", { timeout: 5 * 60_000 });
   await page
     .getByRole("list", { name: "goroutine", exact: true })
@@ -199,7 +199,7 @@ test("ステップの中の関数の流れを開く", async ({ page, request }) 
   const { traceId, stepId } = await deploymentSyncStep(request);
   await page.goto(stepUrl(traceId, stepId));
   const flow = callerFirstList(page);
-  // 主要な関数（Kubernetes のリポジトリの中の関数）は1段ずつ出る。
+  // 主要な関数（Kubernetes のリポジトリの中の関数）は1つずつ行に出る。
   const names = await mainFrameNames(flow);
   expect(names).toContain(syncDeploymentShort);
 
@@ -219,7 +219,7 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
   const errors = collectErrors(page);
   const name = newName("detail-full");
   try {
-    // 画面で syncDeployment を詳しく記録する関数に指定する（スナップショットを取る回数は既定のまま）。
+    // 画面で syncDeployment を詳しく記録する関数に指定する（スナップショットを取る回数はデフォルトのまま）。
     await page.goto("/detailed-functions");
     const form = page.getByRole("form", { name: "詳しく記録する関数を指定する" });
     const select = form.getByLabel("コンポーネント");
@@ -227,8 +227,8 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
     await select.selectOption(kcm);
     await form.getByLabel("関数", { exact: true }).fill(syncDeploymentFn);
     await form.getByRole("button", { name: "指定する" }).click();
-    // 完了の文は #453 で「深さ N で指定しました。」から「指定しました。スナップショットを取る回数は N です。」に
-    // 変わるので、どちらでも通る部分だけを見る。
+    // 完了の文は #453 で「指定しました。スナップショットを取る回数は N です。」に変わった。前の文でも通るよう、
+    // 共通の部分だけを見る。
     const done = page.getByRole("status");
     await expect(done).toContainText(`${syncDeploymentShort} を`);
     await expect(done).toContainText("指定しました。");
@@ -391,7 +391,7 @@ test("スナップショットを UI から消す", async ({ page, request }) =>
   const name = newName("detail-snap-del");
   const { snapshotId, traceId } = await snapshotWhileSubmitting(request, name);
   for (const c of components) {
-    expect(boxHasSnapshot(c, snapshotId), `${c} の箱にダンプがありません`).toBe(true);
+    expect(boxHasSnapshot(c, snapshotId), `${c} のコンテナにダンプがありません`).toBe(true);
   }
 
   // 消すボタンは1度押すと確かめに変わり、もう1度押すと消す。
@@ -403,10 +403,10 @@ test("スナップショットを UI から消す", async ({ page, request }) =>
   await expect(item).toHaveCount(0);
   await expect(page.getByRole("alert", { name: "削除の失敗" })).toHaveCount(0);
 
-  // 目録から除かれ、各箱のデータ置き場からも消える。
+  // 目録から除かれ、各コンテナのデータ置き場からも消える。
   expect(await snapshotIds(request)).not.toContain(snapshotId);
   for (const c of components) {
-    expect(boxHasSnapshot(c, snapshotId), `${c} の箱にダンプが残っています`).toBe(false);
+    expect(boxHasSnapshot(c, snapshotId), `${c} のコンテナにダンプが残っています`).toBe(false);
   }
 
   // トレースは残る（マークも残る）。

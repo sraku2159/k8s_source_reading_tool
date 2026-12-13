@@ -1,5 +1,5 @@
 // kubectl でクラスタの中身を確かめる部品。kube-apiserver は Mac に出していないので、admin の kubeconfig を
-// コンテナから一時ディレクトリに写し、kubectl のイメージをコンテナと同じネットワークで動かす（experiments/mac-up の kc と同じ）。
+// コンテナから一時ディレクトリにコピーし、kubectl のイメージをコンテナと同じネットワークで動かす（experiments/mac-up の kc と同じ）。
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,7 +11,7 @@ const files = ["admin.kubeconfig", "admin.crt", "admin.key"];
 
 let copied: string | undefined;
 
-/** admin の kubeconfig を写した一時ディレクトリ。初めて呼んだときに写す。 */
+/** admin の kubeconfig をコピーした一時ディレクトリ。初めて呼んだときにコピーする。 */
 function kubeconfigDir(): string {
   if (copied === undefined) {
     const dir = mkdtempSync(join(tmpdir(), "kaidoku-scenarios-"));
@@ -23,7 +23,7 @@ function kubeconfigDir(): string {
   return copied;
 }
 
-/** 写した kubeconfig を消す。シナリオの最後に呼ぶ。 */
+/** コピーした kubeconfig を消す。シナリオの最後に呼ぶ。 */
 export function cleanupKubeconfig(): void {
   if (copied !== undefined) {
     rmSync(copied, { recursive: true, force: true });
