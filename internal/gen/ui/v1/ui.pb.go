@@ -4432,7 +4432,11 @@ type Breakpoint struct {
 	Id        string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Component string `protobuf:"bytes,2,opt,name=component,proto3" json:"component,omitempty"`
 	// location は指定した位置。
-	Location      *BreakpointLocation `protobuf:"bytes,3,opt,name=location,proto3" json:"location,omitempty"`
+	Location *BreakpointLocation `protobuf:"bytes,3,opt,name=location,proto3" json:"location,omitempty"`
+	// overlaps は、行で置いたときに、同じファイルと行にあるそのコンポーネントの観測する箇所の ID。空でなければ、
+	// その行では止まらない（ブレークポイントは置いたまま）。関数の名前で置いたときと、観測する箇所の定義がない起動では
+	// 確かめないので空。
+	Overlaps      []string `protobuf:"bytes,4,rep,name=overlaps,proto3" json:"overlaps,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4484,6 +4488,13 @@ func (x *Breakpoint) GetComponent() string {
 func (x *Breakpoint) GetLocation() *BreakpointLocation {
 	if x != nil {
 		return x.Location
+	}
+	return nil
+}
+
+func (x *Breakpoint) GetOverlaps() []string {
+	if x != nil {
+		return x.Overlaps
 	}
 	return nil
 }
@@ -5315,12 +5326,13 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x12BreakpointLocation\x12\x12\n" +
 	"\x04file\x18\x01 \x01(\tR\x04file\x12\x12\n" +
 	"\x04line\x18\x02 \x01(\x03R\x04line\x12\x1a\n" +
-	"\bfunction\x18\x03 \x01(\tR\bfunction\"y\n" +
+	"\bfunction\x18\x03 \x01(\tR\bfunction\"\x95\x01\n" +
 	"\n" +
 	"Breakpoint\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tcomponent\x18\x02 \x01(\tR\tcomponent\x12=\n" +
-	"\blocation\x18\x03 \x01(\v2!.kaidoku.ui.v1.BreakpointLocationR\blocation\"s\n" +
+	"\blocation\x18\x03 \x01(\v2!.kaidoku.ui.v1.BreakpointLocationR\blocation\x12\x1a\n" +
+	"\boverlaps\x18\x04 \x03(\tR\boverlaps\"s\n" +
 	"\x14SetBreakpointRequest\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12=\n" +
 	"\blocation\x18\x02 \x01(\v2!.kaidoku.ui.v1.BreakpointLocationR\blocation\"R\n" +

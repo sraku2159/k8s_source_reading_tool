@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
 	publisherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
+	probecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
@@ -198,5 +200,55 @@ func TestBreakpointServiceNotConfigured(t *testing.T) {
 	}
 	if _, err := client.ContinueBreakpoint(ctx, connect.NewRequest(&uiv1.ContinueBreakpointRequest{Component: "etcd"})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("ContinueBreakpoint = %v, want failed_precondition", err)
+	}
+}
+
+// 行で置いたブレークポイントが観測する箇所と同じ行なら、その ID を overlaps で返す（Set と List）。1行ずらせば空。
+func TestBreakpointServiceOverlaps(t *testing.T) {
+	kcm := domain.Process{Component: "kube-controller-manager", PID: 10}
+	probe := domain.Probe{
+		ID: "kcm-line", Component: kcm.Component, Function: "syncDeployment",
+		File: "pkg/controller/deployment/sync.go", Line: 233, StepKind: "step",
+	}
+	breakpoints, err := usecase.NewBreakpoints(usecase.BreakpointsConfig{
+		Debugger: debuggerfake.New(kcm), Targets: targets{{Process: kcm}}, Events: publisherfake.New(),
+		Probes: probecatalogfake.New(probe),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = breakpoints.Close(context.Background()) })
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Breakpoints = breakpoints }).breakpointClient()
+	ctx := t.Context()
+
+	set := func(line int64) *uiv1.Breakpoint {
+		t.Helper()
+		res, err := client.SetBreakpoint(ctx, connect.NewRequest(&uiv1.SetBreakpointRequest{
+			Component: "kube-controller-manager", Location: &uiv1.BreakpointLocation{File: probe.File, Line: line},
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Msg.GetBreakpoint()
+	}
+	on := set(233)
+	if got := on.GetOverlaps(); !slices.Equal(got, []string{"kcm-line"}) {
+		t.Errorf("overlaps on the probe line = %v, want [kcm-line]", got)
+	}
+	if got := set(234).GetOverlaps(); len(got) != 0 {
+		t.Errorf("overlaps on the next line = %v, want none", got)
+	}
+	list, err := client.ListBreakpoints(ctx, connect.NewRequest(&uiv1.ListBreakpointsRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range list.Msg.GetBreakpoints() {
+		var want []string
+		if b.GetId() == on.GetId() {
+			want = []string{"kcm-line"}
+		}
+		if got := b.GetOverlaps(); !slices.Equal(got, want) {
+			t.Errorf("listed %s overlaps = %v, want %v", b.GetId(), got, want)
+		}
 	}
 }
