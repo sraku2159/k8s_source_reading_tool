@@ -81,6 +81,14 @@ func TestTraceValidate(t *testing.T) {
 		{"merge of one step", &domain.TraceResult{Merges: []domain.MergeGroup{{Steps: []domain.StepID{"a"}, Key: key}}}, false},
 		{"merge of unknown step", &domain.TraceResult{Merges: []domain.MergeGroup{{Steps: []domain.StepID{"a", "z"}, Key: key}}}, false},
 		{"unknown uncorrelated step", &domain.TraceResult{Uncorrelated: []domain.StepID{"z"}}, false},
+		// 0016: 関係しないステップは保存したまま記す。鎖の切れた関係するステップは、関連付けがあっても Uncorrelated に入る。
+		{"unrelated step", &domain.TraceResult{
+			Links:        []domain.Link{{From: "a", To: "b", Basis: []domain.CorrelationKey{key}}},
+			Uncorrelated: []domain.StepID{"b"},
+			Unrelated:    []domain.StepID{"a"},
+		}, true},
+		{"unknown unrelated step", &domain.TraceResult{Unrelated: []domain.StepID{"z"}}, false},
+		{"both uncorrelated and unrelated", &domain.TraceResult{Uncorrelated: []domain.StepID{"a"}, Unrelated: []domain.StepID{"a"}}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -116,6 +124,7 @@ func TestTraceValidateLost(t *testing.T) {
 			Merges:       []domain.MergeGroup{{Steps: []domain.StepID{"a", "lost"}, Key: key}},
 			Uncorrelated: []domain.StepID{"lost"},
 		}, false},
+		{"lost step is unrelated", &domain.TraceResult{Uncorrelated: []domain.StepID{"lost"}, Unrelated: []domain.StepID{"lost"}}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

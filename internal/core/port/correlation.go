@@ -36,3 +36,11 @@ type CorrelationRule interface {
 	//     同じプロセスの中の前後を表すルールは domain.NearestInComponent で絞れる。
 	Select(events []domain.Event, links []domain.EventLink) []domain.EventLink
 }
+
+// ObjectIdentifier は、イベントが指す Kubernetes のオブジェクトを返す。トレースを送信したデータに関係する処理に
+// 絞るのに使う（docs/decisions/0016-trace-filtering.md）。関連付けのルールと同じく、同じ入力には同じ結果を返す。
+type ObjectIdentifier interface {
+	// Objects は、イベントの取り出した値（domain.Event.Extracted）から分かるオブジェクトを返す。分からなければ空を返す。
+	// 捨てたイベントの知らせ（domain.Event.Lost）には空を返す。返す値の空の項目は「分からない」を表す。
+	Objects(e domain.Event) []domain.ObjectRef
+}

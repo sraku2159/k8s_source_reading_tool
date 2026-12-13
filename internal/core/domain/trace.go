@@ -101,11 +101,18 @@ type Overhead struct {
 
 // TraceResult はトレースを完了するときに決まる情報。
 type TraceResult struct {
-	Links        []Link
-	Merges       []MergeGroup
+	Links  []Link
+	Merges []MergeGroup
+	// Uncorrelated は「関連付けられなかった処理」に出すステップ。関連付けにもまとまりにも入らないステップと、
+	// 捨てたイベントのステップ（Step.Lost）を入れる。送信したデータに関係する処理に絞ったときは、関係するが、
+	// 送信したオブジェクトを起点にたどれなかったステップも入れる（観測する箇所を外して鎖が切れたときなど。
+	// その場合は関連付けやまとまりにも入っていることがある）。
 	Uncorrelated []StepID
-	Overhead     *Overhead
-	FinishedAt   time.Time
+	// Unrelated は、送信したデータに関係しないとみなしたステップ（docs/decisions/0016-trace-filtering.md の決まり）。
+	// ステップは保存したまま残し、取り出しと表示では既定で出さない。絞らなかったときは空。
+	Unrelated  []StepID
+	Overhead   *Overhead
+	FinishedAt time.Time
 }
 
 // SnapshotMark は、トレースを記録している途中に取ったスナップショットの印（docs/decisions/0011-snapshot-storage.md の印1）。
@@ -179,6 +186,8 @@ func (t Trace) Summarize() TraceSummary {
 // Validate は、トレースの関連付けがステップと矛盾しないかを確かめる。
 // 根拠のない関連付け、存在しないステップへの参照、2つ未満のステップのまとまりを誤りとする。
 // 捨てたイベントのステップ（Step.Lost）を関連付けやまとまりに入れること、Uncorrelated に入れないことも誤りとする。
+// Unrelated の存在しないステップへの参照と、Uncorrelated と Unrelated の両方に入ったステップも誤りとする
+// （捨てたイベントのステップは Uncorrelated に入るので、Unrelated には入らない）。
 func (t Trace) Validate() error {
 	if t.Result == nil {
 		return nil
@@ -224,6 +233,18 @@ func (t Trace) Validate() error {
 	for _, s := range t.Steps {
 		if lost[s.ID] {
 			return fmt.Errorf("lost step %s is not in the uncorrelated list", s.ID)
+		}
+	}
+	uncorrelated := make(map[StepID]bool, len(t.Result.Uncorrelated))
+	for _, id := range t.Result.Uncorrelated {
+		uncorrelated[id] = true
+	}
+	for _, id := range t.Result.Unrelated {
+		if !ids[id] {
+			return fmt.Errorf("unrelated list refers to an unknown step %s", id)
+		}
+		if uncorrelated[id] {
+			return fmt.Errorf("step %s is in both the uncorrelated and the unrelated lists", id)
 		}
 	}
 	return nil
