@@ -120,6 +120,28 @@ rm -rf "$K"
 
 ブラウザでトレースのページを開くと、送信したときの記録が1つ増えています。`submit.json` が `no tracefs` などの記録の開始の誤りなら、eBPF の権限の問題です。結果に残して次へ進んでください。
 
+## 4b. 記録しても VM が落ちないか（#360）
+
+#360 の直しが main に入っていることが前提です。入る前の版で 4a の送信をすると、4つの箱が tracefs に同じ名前の uprobe を作り、OrbStack の VM ごとカーネルパニックで止まります（同じ VM のほかのコンテナも止まります）。直したあとの版では、uprobe の名前に箱ごとに違う印が入り、重なりません。
+
+確かめると、直っていなければ VM が落ちます。流すかどうかは先に決めてください。
+
+4a の送信（`SubmitObject`）の直後、記録が続いているうちに、tracefs の uprobe の名前を集めます。tracefs は VM のカーネルに1つで、どの箱から見ても同じなので、1つの箱から読みます。
+
+```sh
+docker exec kaidoku-etcd-0 cat /sys/kernel/tracing/uprobe_events | awk '{print $1}' | sort | tee $R/uprobe-names.txt \
+  | awk -F/ '{print $1}' | uniq -c | tee $R/uprobe-groups.txt
+docker ps --format '{{.Names}}' | sort > $R/alive-after-submit.txt
+```
+
+見込み:
+
+- `submit.json` が `Empty reply from server` ではなく、Deployment の `uid` を返す。
+- `uprobe-groups.txt`: `p:kaidoku_<16桁の16進数>` のグループが、記録している箱の数（最大4つ）だけ別々に並ぶ。`p:kaidoku_2` のような数字だけのグループ（直す前の名前）はない。ほかの道具の `kaidoku_probecheck` などが混じることはある。
+- `alive-after-submit.txt`: kaidoku の箱と、同じ VM のほかのコンテナが残っている。
+
+記録が終わっていて名前が出なかったときは、`uprobe-names.txt` が空になります。そのときも、VM が止まらずに `submit.json` が返っていれば確かめられています。
+
 ## 5. 2回目の up
 
 ```sh
