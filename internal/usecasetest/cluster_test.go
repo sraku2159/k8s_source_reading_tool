@@ -604,3 +604,45 @@ func TestStopResetDataAndStart(t *testing.T) {
 	}
 	h.expectAll(ctx, domain.StateRunning)
 }
+
+// TestTargetsFollowStartRebuildAndStop は、記録の対象（Cluster.Targets）が、起動したプロセスとそのソースの参照先を
+// 起動の順に返し、ビルドし直しで新しいプロセスに替わり、止めたら空になることを確かめる。
+func TestTargetsFollowStartRebuildAndStop(t *testing.T) {
+	h := newHarness(t)
+	ctx := testContext(t)
+	if got := h.cluster.Targets(); len(got) != 0 {
+		t.Fatalf("Targets before Start = %+v, want none", got)
+	}
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	targets := h.cluster.Targets()
+	var order []domain.ComponentName
+	for i, tg := range targets {
+		order = append(order, tg.Process.Component)
+		view := h.cluster.Sources()[i]
+		if tg.Process.PID <= 0 || view.Component != tg.Process.Component || tg.Source != view.Source.Build.Resolved {
+			t.Errorf("target %+v does not match the started process and source %+v", tg, view)
+		}
+	}
+	if want := names(); !slices.Equal(slices.Sorted(slices.Values(order)), slices.Sorted(slices.Values(want))) || len(order) != len(want) {
+		t.Fatalf("Targets components = %v, want %v", order, want)
+	}
+
+	p, err := h.cluster.Rebuild(ctx, kcm, domain.Settings{})
+	if err != nil {
+		t.Fatalf("Rebuild: %v", err)
+	}
+	for _, tg := range h.cluster.Targets() {
+		if tg.Process.Component == kcm && tg.Process != p {
+			t.Errorf("target of %s after Rebuild = %+v, want %+v", kcm, tg.Process, p)
+		}
+	}
+
+	if err := h.cluster.Stop(ctx); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	if got := h.cluster.Targets(); len(got) != 0 {
+		t.Errorf("Targets after Stop = %+v, want none", got)
+	}
+}
