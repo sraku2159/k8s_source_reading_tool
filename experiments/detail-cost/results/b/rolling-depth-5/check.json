@@ -1,0 +1,24 @@
+{
+ "kept_events": 20,
+ "checked": 20,
+ "matched_sent": 20,
+ "check_values": [
+  "b5-1",
+  "b5-2",
+  "b5-3",
+  "b5-4"
+ ],
+ "deep_first": {
+  "at_depth": 0,
+  "cut_np": 209,
+  "cut_size": 0,
+  "cut_slice": 0,
+  "cut_type": 8,
+  "cut_wfull": 120,
+  "effective_bytes": 39984,
+  "followed": 35,
+  "nil": 27,
+  "nwork": 64,
+  "read_err": 0
+ }
+}

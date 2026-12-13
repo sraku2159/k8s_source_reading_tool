@@ -1,0 +1,45 @@
+{
+ "core_bytes": 231738852,
+ "reads": [
+  {
+   "depth": 1,
+   "read_s": 0.032,
+   "frames": 12,
+   "vars": 2258,
+   "bytes": 759511,
+   "left_unloaded": 1051,
+   "top_func": "deployment.(*DeploymentController).syncDeployment"
+  },
+  {
+   "depth": 3,
+   "read_s": 0.709,
+   "frames": 12,
+   "vars": 29273,
+   "bytes": 9331231,
+   "left_unloaded": 8832,
+   "top_func": "deployment.(*DeploymentController).syncDeployment"
+  },
+  {
+   "depth": 5,
+   "read_s": 22.511,
+   "frames": 12,
+   "vars": 220485,
+   "bytes": 67047022,
+   "left_unloaded": 64839,
+   "top_func": "deployment.(*DeploymentController).syncDeployment"
+  },
+  {
+   "depth": 6,
+   "read_s": 106.074,
+   "frames": 12,
+   "vars": 497900,
+   "bytes": 149864415,
+   "left_unloaded": 125988,
+   "top_func": "deployment.(*DeploymentController).syncDeployment"
+  },
+  {
+   "depth": 8,
+   "error": "600\u79d2\u3092\u8d85\u3048\u3066\u3082\u7d42\u308f\u3089\u305a\u6b62\u3081\u305f"
+  }
+ ]
+}

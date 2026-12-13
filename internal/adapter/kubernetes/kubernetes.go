@@ -1,6 +1,7 @@
 // Package kubernetes は、client-go でクラスタの kube-apiserver と話す実装。
 // port.ObjectTypeSource（オブジェクトの種類、フィールドの木、テンプレート）と port.ObjectSubmitter（作成、更新、削除）と
-// port.NodeSimulator（kubelet の代わりの Node の模擬、nodes.go）を実装する。どれもクラスタへの接続（kubeconfig から
+// port.NodeSimulator（kubelet の代わりの Node の模擬、nodes.go）と port.ObjectWatcher（オブジェクトの変更の受け取り、
+// watcher.go）を実装する。どれもクラスタへの接続（kubeconfig から
 // 作るクライアント）を共有するので、同じパッケージに置く（internal/adapter/delve と同じ形）。client-go に依存するのはこのパッケージだけにする。
 //
 //   - 種類の一覧は discovery で取る。サブリソースを除き、create できるリソースの種類を、提供されているすべての
@@ -48,6 +49,8 @@ type Config struct {
 type clients struct {
 	discovery discovery.DiscoveryInterface
 	dynamic   dynamic.Interface
+	// watch は、時間の上限を付けない dynamic client。watch は長く続くので、Config.Timeout では切らない（watcher.go）。
+	watch dynamic.Interface
 }
 
 // connection は、kubeconfig を読み、中身が前と同じならクライアントを使い回す。
@@ -104,5 +107,11 @@ func newClients(restConfig *rest.Config, timeout time.Duration) (*clients, error
 	if err != nil {
 		return nil, fmt.Errorf("kubernetes: dynamic client: %w", err)
 	}
-	return &clients{discovery: dc, dynamic: dyn}, nil
+	watchConfig := rest.CopyConfig(restConfig)
+	watchConfig.Timeout = 0
+	watch, err := dynamic.NewForConfig(watchConfig)
+	if err != nil {
+		return nil, fmt.Errorf("kubernetes: dynamic client for watch: %w", err)
+	}
+	return &clients{discovery: dc, dynamic: dyn, watch: watch}, nil
 }

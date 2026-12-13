@@ -7,6 +7,7 @@
 | ファイル | 役割 |
 | --- | --- |
 | `framerec/` | uprobe を付け、フレームポインタでフレームをたどって、各フレームの引数とローカル変数を DWARF の場所から読む記録の道具。読み方は `frames`（番地と CFA だけ）、`raw`（スタックを最大 64KB 写して、ユーザー空間で読み解く）、`kernel`（関数ごとの読む場所の表を BPF の map に入れ、カーネルの中で読む）、`entry`（当てるだけ、比べるため）。`-nowakeup` で ring buffer の読み手を起こさない（10 ミリ秒ごとに見に行く） |
+| `framerec/deep.go` | `-mode deep`（#372 の試作。kernel に加え、型の表に沿ってポインタを `-depth` の深さまでカーネルの中でたどる）。使い方は [detail-cost](../detail-cost/README.md) |
 | `framerec/bpf/frames.bpf.c` | BPF の側。`frames.bpf.o` はこれを clang でビルドしたもので、Go に埋め込む |
 | `bench/` | 呼び出しの鎖が分かっている対象。`check <回数> <深さ> [grow]` は値を式で決め、`cost <秒数> <深さ>` は1回あたりの時間を測る。`grow` はスタックを先に伸ばす |
 | `verify.py` | `check` の記録の値を、bench の式と照らす（`raw` は文字列の長さだけ） |

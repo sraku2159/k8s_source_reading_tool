@@ -1,6 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router";
 import { ApiProvider } from "../../api/ApiProvider";
 import type { FindDefinitionRequest, OpenSourceRequest } from "../../gen/ui/v1/ui_pb";
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
@@ -63,9 +64,11 @@ function fakeSources(overrides: FakeServices["sources"] = {}) {
 
 function show(sources: FakeServices["sources"], file = "/src/kubernetes/pkg/controller/deployment/sync.go", line = 5) {
   render(
-    <ApiProvider transport={createFakeTransport({ sources })}>
-      <SourcePane component="kube-controller-manager" file={file} line={line} />
-    </ApiProvider>,
+    <MemoryRouter>
+      <ApiProvider transport={createFakeTransport({ sources })}>
+        <SourcePane component="kube-controller-manager" file={file} line={line} />
+      </ApiProvider>
+    </MemoryRouter>,
   );
 }
 
@@ -206,6 +209,9 @@ describe("SourcePane", () => {
     );
     expect(within(prs).getByRole("link", { name: "KEP-2837 Pod level resources" })).toBeTruthy();
     expect(within(opened).queryByRole("list", { name: "この行で判定している feature gate" })).toBeNull();
+    expect(within(opened).getByRole("link", { name: "この行を観測する箇所に足す" }).getAttribute("href")).toBe(
+      "/components/kube-controller-manager/probes?file=pkg%2Fcontroller%2Fdeployment%2Fsync.go&line=5",
+    );
 
     fireEvent.click(within(screen.getByRole("listitem", { name: "4 行目" })).getByRole("button", { name: "Get" }));
     const selected = await screen.findByRole("region", { name: "4 行目について" });

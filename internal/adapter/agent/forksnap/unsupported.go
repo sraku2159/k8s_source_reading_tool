@@ -10,7 +10,7 @@ type Session struct{}
 // Start は、この OS と CPU では ErrUnsupported を返す。
 func Start(context.Context, int, string, Options) (*Session, error) { return nil, ErrUnsupported }
 
-func (*Session) SetFunctions(context.Context, []string) error { return ErrUnsupported }
+func (*Session) SetFunctions(context.Context, []Target) error { return ErrUnsupported }
 func (*Session) Hits() <-chan Hit                             { return nil }
 func (*Session) Done() <-chan struct{}                        { return nil }
 func (*Session) Err() error                                   { return ErrUnsupported }

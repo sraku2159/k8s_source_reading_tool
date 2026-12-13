@@ -1,0 +1,27 @@
+{
+ "hits": 25,
+ "exited": null,
+ "by_depth": {
+  "-1": {
+   "n": 25,
+   "pause_ms_p50": 98.633,
+   "pause_ms_p90": 116.188,
+   "pause_ms_max": 176.761,
+   "dump_ms_p50": 89.953,
+   "dump_ms_max": 175.095,
+   "core_bytes_p50": 235933156,
+   "core_bytes_max": 240389604,
+   "mem_total_p50": 235851776,
+   "mem_total_max": 240308224
+  }
+ },
+ "hits_per_send": {
+  "dc-0": 6,
+  "dc-1": 6,
+  "dc-2": 6,
+  "dc-3": 7
+ },
+ "hits_per_send_median": 6.0,
+ "lease_observed_changes": 41,
+ "lease_max_gap_s": 2.03
+}

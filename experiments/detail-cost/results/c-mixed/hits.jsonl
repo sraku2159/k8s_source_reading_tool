@@ -1,0 +1,18 @@
+{"t": 1797165504.6173255, "depth": 0, "running_s": 20.0162, "key": "default/dc-0", "read_ms": 1.039, "pause_ms": 1.093, "same_stop": 1}
+{"t": 1797165504.6343372, "depth": 1, "running_s": 0.0159, "read_bytes": 732079, "frames": 12, "vars": 2183, "top_vars": 36, "key": "default/dc-0", "read_ms": 33.569, "pause_ms": 33.608, "same_stop": 1}
+{"t": 1797165504.682693, "depth": 2, "running_s": 0.0147, "read_bytes": 3392348, "frames": 12, "vars": 10719, "top_vars": 36, "key": "default/dc-0", "read_ms": 187.554, "pause_ms": 187.588, "same_stop": 1}
+{"t": 1797165504.879991, "depth": 3, "running_s": 0.0097, "read_bytes": 9346890, "frames": 12, "vars": 29327, "top_vars": 36, "key": "default/dc-0", "read_ms": 798.682, "pause_ms": 798.716, "same_stop": 1}
+{"t": 1797165505.6870751, "depth": 4, "running_s": 0.0084, "read_bytes": 27591256, "frames": 12, "vars": 88840, "top_vars": 36, "key": "default/dc-0", "read_ms": 4254.841, "pause_ms": 4254.886, "same_stop": 1}
+{"t": 1797165509.9510481, "depth": 5, "running_s": 0.0091, "read_bytes": 60466210, "frames": 12, "vars": 199855, "top_vars": 36, "key": "default/dc-0", "read_ms": 17883.002, "pause_ms": 17883.042, "same_stop": 1}
+{"t": 1797165527.8389127, "depth": 0, "running_s": 0.0048, "key": "default/dc-1", "read_ms": 0.687, "pause_ms": 0.714, "same_stop": 1}
+{"t": 1797165527.8596046, "depth": 1, "running_s": 0.02, "read_bytes": 745020, "frames": 12, "vars": 2216, "top_vars": 36, "key": "default/dc-1", "read_ms": 297.649, "pause_ms": 297.681, "same_stop": 1}
+{"t": 1797165528.1650498, "depth": 2, "running_s": 0.0078, "read_bytes": 3390350, "frames": 12, "vars": 10699, "top_vars": 36, "key": "default/dc-1", "read_ms": 166.392, "pause_ms": 166.427, "same_stop": 1}
+{"t": 1797165528.3403559, "depth": 3, "running_s": 0.0089, "read_bytes": 8235988, "frames": 12, "vars": 25970, "top_vars": 36, "key": "default/dc-1", "read_ms": 574.219, "pause_ms": 574.253, "same_stop": 1}
+{"t": 1797165529.5202866, "depth": 4, "running_s": 0.6057, "read_bytes": 24790055, "frames": 12, "vars": 80309, "top_vars": 36, "key": "default/dc-2", "read_ms": 3613.094, "pause_ms": 3613.129, "same_stop": 1}
+{"t": 1797165533.1510737, "depth": 5, "running_s": 0.0176, "read_bytes": 60648246, "frames": 12, "vars": 200224, "top_vars": 36, "key": "default/dc-2", "read_ms": 17949.262, "pause_ms": 17949.317, "same_stop": 1}
+{"t": 1797165551.106785, "depth": 0, "running_s": 0.0064, "key": "default/dc-3", "read_ms": 0.516, "pause_ms": 0.542, "same_stop": 1}
+{"t": 1797165551.112761, "depth": 1, "running_s": 0.0054, "read_bytes": 723861, "frames": 12, "vars": 2153, "top_vars": 36, "key": "default/dc-2", "read_ms": 74.395, "pause_ms": 74.426, "same_stop": 1}
+{"t": 1797165551.1962304, "depth": 2, "running_s": 0.009, "read_bytes": 3369191, "frames": 12, "vars": 10636, "top_vars": 36, "key": "default/dc-2", "read_ms": 159.934, "pause_ms": 159.969, "same_stop": 1}
+{"t": 1797165551.366542, "depth": 3, "running_s": 0.0103, "read_bytes": 8235645, "frames": 12, "vars": 25979, "top_vars": 36, "key": "default/dc-3", "read_ms": 599.104, "pause_ms": 599.18, "same_stop": 1}
+{"t": 1797165551.9701595, "depth": 4, "running_s": 0.0045, "read_bytes": 24863011, "frames": 12, "vars": 80549, "top_vars": 36, "key": "default/dc-2", "read_ms": 3446.957, "pause_ms": 3446.997, "same_stop": 1}
+{"t": 1797165555.4234252, "depth": 5, "running_s": 0.0063, "read_bytes": 61474770, "frames": 12, "vars": 202974, "top_vars": 36, "key": "default/dc-2", "read_ms": 19157.788, "pause_ms": 19157.831, "same_stop": 1}

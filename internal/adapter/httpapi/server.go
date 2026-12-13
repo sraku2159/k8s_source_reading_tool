@@ -90,6 +90,8 @@ type Config struct {
 	// LineDetails は、ソースコードで選んだ行の周辺情報（行を変更した PR、行で判定している feature gate）。
 	// nil なら failed_precondition を返す。
 	LineDetails LineDetails
+	// Probes は、観測する箇所の一覧と、足す・外す・戻す。nil なら failed_precondition を返す。
+	Probes Probes
 	// LogHeartbeat は、ログの流れで空の応答を送る間隔。0 なら DefaultLogHeartbeat。
 	LogHeartbeat time.Duration
 	// Events は EventService の実装（eventpublisher/eventrpc の Publisher）。
@@ -167,6 +169,7 @@ func New(cfg Config) (*Server, error) {
 	api.Handle(uiv1connect.NewSnapshotServiceHandler(snapshots, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewBreakpointServiceHandler(breakpointService{breakpoints: cfg.Breakpoints}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewDetailedFunctionServiceHandler(detailedFunctionService{detailed: cfg.DetailedFunctions}, connect.WithReadMaxBytes(maxRequestBytes)))
+	api.Handle(uiv1connect.NewProbeServiceHandler(probeService{probes: cfg.Probes, sources: cfg.Cluster.Sources}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewSourceServiceHandler(sourceService{sources: cfg.Sources, lines: cfg.LineDetails}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle("/", http.NotFoundHandler())

@@ -4,6 +4,7 @@ package forksnap_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"debug/elf"
 	"encoding/binary"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forksnap"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 // builds は、写すプログラムのビルド。最適化したビルドと -N -l の両方で確かめる。
@@ -54,8 +56,10 @@ func TestMain(m *testing.M) {
 type target struct {
 	cmd    *exec.Cmd
 	bin    string
-	entry  uint64 // main.handle の int3 を置く番地
-	orig   byte   // その番地の元の機械語
+	entry  uint64 // main.handle の int3 を置く番地（入口のスタックの確かめの次の命令）
+	uprobe uint64 // main.handle の eBPF の入口の uprobe の番地（確かめの直後）
+	orig   byte   // その番地の元の機械語の最初のバイト
+	insn   []byte // その番地の元の機械語（int3 で上書きする長さ）
 	last   uint64 // main.last の番地
 	ticks  uint64 // main.ticks の番地
 	fields map[string]int64
@@ -88,7 +92,10 @@ func startTarget(t *testing.T, bin string) *target {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tg.entry, err = b.EntryAfterStackCheck(fs[0]); err != nil {
+	if tg.uprobe, err = b.EntryAfterStackCheck(fs[0]); err != nil {
+		t.Fatal(err)
+	}
+	if tg.entry, err = b.InsnAfter(fs[0], tg.uprobe); err != nil {
 		t.Fatal(err)
 	}
 	ef, err := elf.Open(bin)
@@ -111,7 +118,8 @@ func startTarget(t *testing.T, bin string) *target {
 	if tg.last == 0 || tg.ticks == 0 {
 		t.Fatalf("symbols: last=%#x ticks=%#x", tg.last, tg.ticks)
 	}
-	tg.orig = readMem(t, cmd.Process.Pid, tg.entry, 1)[0]
+	tg.insn = readMem(t, cmd.Process.Pid, tg.entry, breakLen)
+	tg.orig = tg.insn[0]
 	return tg
 }
 
@@ -195,47 +203,53 @@ func collect(t *testing.T, s *forksnap.Session, n int) []forksnap.Hit {
 	return hits
 }
 
+// release は写しを捨てて回収する（写しの親はこのテスト）。
+func release(child int) {
+	unix.Kill(child, unix.SIGKILL)
+	var st unix.WaitStatus
+	unix.Wait4(child, &st, unix.WALL, nil)
+}
+
+// expectNoHit は、d のあいだ当たりが届かないことを確かめる。
+func expectNoHit(t *testing.T, s *forksnap.Session, d time.Duration) {
+	t.Helper()
+	select {
+	case h := <-s.Hits():
+		release(h.Child)
+		t.Errorf("unexpected hit: %+v", h)
+	case <-time.After(d):
+	}
+}
+
+func handleTarget(limit int) []forksnap.Target {
+	return []forksnap.Target{{Function: "main.handle", Limit: limit}}
+}
+
 func TestSnapshotAtHit(t *testing.T) {
 	for name, bin := range binaries {
 		t.Run(name, func(t *testing.T) {
 			tg := startTarget(t, bin)
 			pid := tg.cmd.Process.Pid
 			ctx := context.Background()
-			admitted := 0
-			s, err := forksnap.Start(ctx, pid, bin, forksnap.Options{Admit: func(fn string) bool {
-				if fn != "main.handle" {
-					t.Errorf("Admit(%q)", fn)
-				}
-				admitted++
-				return admitted <= 3
-			}})
+			s, err := forksnap.Start(ctx, pid, bin, forksnap.Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer s.Close(ctx)
-			if err := s.SetFunctions(ctx, []string{"main.handle"}); err != nil {
+			if err := s.SetFunctions(ctx, handleTarget(3)); err != nil {
 				t.Fatal(err)
 			}
 			ticks0 := readInt(t, pid, tg.ticks)
-			hits := collect(t, s, 5)
+			hits := collect(t, s, 3)
 			if ticks := readInt(t, pid, tg.ticks); ticks-ticks0 < 10 {
 				t.Errorf("ticks advanced %d while tracing, want the other goroutine to keep running", ticks-ticks0)
 			}
 			for i, h := range hits {
-				if h.Function != "main.handle" || h.Err != nil || h.Goroutine != 1 {
-					t.Errorf("hit %d = %+v, want main.handle on goroutine 1 without error", i, h)
+				if h.Function != "main.handle" || h.Err != nil || h.Goroutine != 1 || h.Child == 0 {
+					t.Fatalf("hit %d = %+v, want a child of main.handle on goroutine 1 without error", i, h)
 				}
 				if h.Paused <= 0 || h.Paused > 100*time.Millisecond {
 					t.Errorf("hit %d paused %v", i, h.Paused)
-				}
-				if i >= 3 {
-					if h.Child != 0 {
-						t.Errorf("hit %d made child %d after Admit returned false", i, h.Child)
-					}
-					continue
-				}
-				if h.Child == 0 {
-					t.Fatalf("hit %d has no child", i)
 				}
 				state, ppid := procStat(t, h.Child)
 				if state != "T" || ppid != os.Getpid() {
@@ -247,14 +261,25 @@ func TestSnapshotAtHit(t *testing.T) {
 				last := readInt(t, h.Child, tg.last)
 				r, n := inspectAndRelease(t, h.Child)
 				if pcOf(&r) != tg.entry {
-					t.Errorf("child %d rip %#x, want %#x", h.Child, pcOf(&r), tg.entry)
+					t.Errorf("child %d pc %#x, want %#x", h.Child, pcOf(&r), tg.entry)
 				}
-				// ABIInternal では、handle の引数 p は最初の整数レジスタ（amd64 の RAX、arm64 の R0）にある。p.N は handle を呼ぶ直前に last に入れた値なので、
-				// 写しのレジスタとメモリが同じ瞬間なら一致する。
+				// ABIInternal では、handle の引数 p は最初の整数レジスタにある（フレームを作る命令は動かさない）。
+				// p.N は handle を呼ぶ直前に last に入れた値なので、写しのレジスタとメモリが同じ瞬間なら一致する。
 				if n != last {
 					t.Errorf("child %d: p.N = %d, last = %d, want the same", h.Child, n, last)
 				}
 			}
+			// 上限に達したら、Close を待たずに int3 を外し、それからは当たらない。
+			if b := readMem(t, pid, tg.entry, 1)[0]; b != tg.orig {
+				t.Errorf("after the limit the target has %#x at the breakpoint, want %#x", b, tg.orig)
+			}
+			expectNoHit(t, s, 100*time.Millisecond)
+			// 上限を上げると、作った数を引いた分だけ写す。
+			if err := s.SetFunctions(ctx, handleTarget(4)); err != nil {
+				t.Fatal(err)
+			}
+			release(collect(t, s, 1)[0].Child)
+			expectNoHit(t, s, 100*time.Millisecond)
 			if err := s.Close(ctx); err != nil {
 				t.Fatal(err)
 			}
@@ -273,6 +298,93 @@ func TestSnapshotAtHit(t *testing.T) {
 	}
 }
 
+func TestSetFunctionsInvalidLimit(t *testing.T) {
+	bin := binaries["optimized"]
+	tg := startTarget(t, bin)
+	ctx := context.Background()
+	s, err := forksnap.Start(ctx, tg.cmd.Process.Pid, bin, forksnap.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close(ctx)
+	for _, limit := range []int{0, -1} {
+		if err := s.SetFunctions(ctx, handleTarget(limit)); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("SetFunctions with limit %d = %v, want ErrInvalidArgument", limit, err)
+		}
+	}
+}
+
+// BeforePatch は書く前に呼ばれ、eBPF の入口の uprobe の番地は書き換えない。誤りを返すと何も書かない。
+func TestBeforePatch(t *testing.T) {
+	bin := binaries["optimized"]
+	tg := startTarget(t, bin)
+	pid := tg.cmd.Process.Pid
+	ctx := context.Background()
+	var got []forksnap.Patch
+	fail := true
+	s, err := forksnap.Start(ctx, pid, bin, forksnap.Options{BeforePatch: func(ps []forksnap.Patch) error {
+		got = append(got, ps...)
+		if fail {
+			return errors.New("refused")
+		}
+		return nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close(ctx)
+	uprobeOrig := readMem(t, pid, tg.uprobe, 1)[0]
+	if err := s.SetFunctions(ctx, handleTarget(1)); err == nil {
+		t.Fatal("SetFunctions succeeded although BeforePatch refused")
+	}
+	if b := readMem(t, pid, tg.entry, 1)[0]; b != tg.orig {
+		t.Errorf("a refused patch wrote %#x", b)
+	}
+	fail = false
+	got = nil
+	if err := s.SetFunctions(ctx, handleTarget(1)); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Addr != tg.entry || !bytes.Equal(got[0].Orig, tg.insn) {
+		t.Errorf("patches = %+v, want one at %#x with the original % x", got, tg.entry, tg.insn)
+	}
+	if b := readMem(t, pid, tg.uprobe, 1)[0]; b != uprobeOrig {
+		t.Errorf("the uprobe address %#x was changed to %#x", tg.uprobe, b)
+	}
+	release(collect(t, s, 1)[0].Child)
+}
+
+// Restore は、ptrace で付かずに機械語を書き戻す（ヘルパーが int3 を残して終わったときに親が使う）。
+func TestRestore(t *testing.T) {
+	bin := binaries["optimized"]
+	tg := startTarget(t, bin)
+	pid := tg.cmd.Process.Pid
+	// int3 が残った状態を作る。当たって落ちないよう、止めてから書き、戻してから続ける。
+	if err := tg.cmd.Process.Signal(unix.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	for state, _ := procStat(t, pid); state != "T"; state, _ = procStat(t, pid) {
+		time.Sleep(time.Millisecond)
+	}
+	if err := forksnap.Restore(pid, []forksnap.Patch{{Addr: tg.entry, Orig: []byte{0xcc}}}); err != nil {
+		t.Fatal(err)
+	}
+	if b := readMem(t, pid, tg.entry, 1)[0]; b != 0xcc {
+		t.Fatalf("setup: %#x at the entry", b)
+	}
+	if err := forksnap.Restore(pid, []forksnap.Patch{{Addr: tg.entry, Orig: []byte{tg.orig}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tg.cmd.Process.Signal(unix.SIGCONT); err != nil {
+		t.Fatal(err)
+	}
+	before := readInt(t, pid, tg.last)
+	time.Sleep(50 * time.Millisecond)
+	if after := readInt(t, pid, tg.last); after <= before {
+		t.Errorf("target did not keep calling handle after Restore: last %d -> %d", before, after)
+	}
+}
+
 func TestSetFunctionsUnknown(t *testing.T) {
 	bin := binaries["optimized"]
 	tg := startTarget(t, bin)
@@ -282,7 +394,7 @@ func TestSetFunctionsUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close(ctx)
-	if err := s.SetFunctions(ctx, []string{"main.handle", "main.nosuch"}); !errors.Is(err, binfo.ErrNotFound) {
+	if err := s.SetFunctions(ctx, []forksnap.Target{{Function: "main.handle", Limit: 1}, {Function: "main.nosuch", Limit: 1}}); !errors.Is(err, binfo.ErrNotFound) {
 		t.Fatalf("SetFunctions with an unknown function = %v, want ErrNotFound", err)
 	}
 	if b := readMem(t, tg.cmd.Process.Pid, tg.entry, 1)[0]; b != tg.orig {
@@ -295,15 +407,17 @@ func TestSetFunctionsRemove(t *testing.T) {
 	tg := startTarget(t, bin)
 	pid := tg.cmd.Process.Pid
 	ctx := context.Background()
-	s, err := forksnap.Start(ctx, pid, bin, forksnap.Options{Admit: func(string) bool { return false }})
+	s, err := forksnap.Start(ctx, pid, bin, forksnap.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close(ctx)
-	if err := s.SetFunctions(ctx, []string{"main.handle"}); err != nil {
+	if err := s.SetFunctions(ctx, handleTarget(100)); err != nil {
 		t.Fatal(err)
 	}
-	collect(t, s, 2)
+	for _, h := range collect(t, s, 2) {
+		release(h.Child)
+	}
 	if err := s.SetFunctions(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -314,16 +428,13 @@ func TestSetFunctionsRemove(t *testing.T) {
 	drain := time.After(30 * time.Millisecond)
 	for done := false; !done; {
 		select {
-		case <-s.Hits():
+		case h := <-s.Hits():
+			release(h.Child)
 		case <-drain:
 			done = true
 		}
 	}
-	select {
-	case h := <-s.Hits():
-		t.Errorf("hit after removing: %+v", h)
-	case <-time.After(100 * time.Millisecond):
-	}
+	expectNoHit(t, s, 100*time.Millisecond)
 }
 
 func TestTargetExit(t *testing.T) {
@@ -343,7 +454,7 @@ func TestTargetExit(t *testing.T) {
 	if s.Err() == nil {
 		t.Error("Err() = nil after the target exited")
 	}
-	if err := s.SetFunctions(ctx, []string{"main.handle"}); err == nil {
+	if err := s.SetFunctions(ctx, handleTarget(1)); err == nil {
 		t.Error("SetFunctions after exit succeeded")
 	}
 }

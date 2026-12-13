@@ -1,0 +1,26 @@
+{
+ "hits": 39,
+ "exited": null,
+ "by_depth": {
+  "1": {
+   "n": 39,
+   "pause_ms_p50": 26.967,
+   "pause_ms_p90": 40.126,
+   "pause_ms_max": 44.424,
+   "vars_p50": 2153,
+   "read_bytes_p50": 723861,
+   "frames_p50": 12
+  }
+ },
+ "hits_per_send": {
+  "dc-0": 7,
+  "dc-1": 6,
+  "dc-2": 7,
+  "dc-3": 7,
+  "dc-4": 6,
+  "dc-5": 6
+ },
+ "hits_per_send_median": 6.5,
+ "lease_observed_changes": 48,
+ "lease_max_gap_s": 2.03
+}
