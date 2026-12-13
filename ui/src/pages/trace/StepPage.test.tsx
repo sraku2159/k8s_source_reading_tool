@@ -1,6 +1,8 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { StepValuesSchema } from "../../gen/trace/v1/trace_pb";
 import type { TraceSchema } from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
 import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
@@ -168,9 +170,87 @@ describe("StepPage", () => {
     );
   });
 
+  it("opens the arguments and locals of a frame, with concrete types, unread content and unreadable values", async () => {
+    // syncStack と同じ順（先頭が syncDeployment、後ろほど呼び出し元）。
+    const values: MessageInitShape<typeof StepValuesSchema> = {
+      frames: [
+        {
+          args: [
+            {
+              name: "obj",
+              type: "interface {}",
+              concreteType: "*apps.Deployment",
+              text: "0xc000",
+              children: [
+                { name: "Name", type: "string", text: '"web"' },
+                {
+                  name: "Spec",
+                  type: "apps.DeploymentSpec",
+                  children: [{ name: "Replicas", type: "int32", text: "3" }],
+                },
+              ],
+            },
+          ],
+          locals: [{ name: "err", type: "error", unreadable: "optimized away" }],
+        },
+        {},
+        {},
+        { locals: [{ name: "item", type: "*string", text: "0xc100", ref: "0xc100" }] },
+        {},
+      ],
+    };
+    const getStepValues = vi.fn(() => ({ values }));
+    open("/traces/t1/steps/s3", { getTrace: () => ({ trace }), getStepValues });
+    const flow = await screen.findByRole("region", { name: "関数の流れ" });
+    const sync = await within(flow).findByRole("button", {
+      name: "deployment.(*DeploymentController).syncDeployment の引数とローカル変数",
+    });
+    expect(getStepValues).toHaveBeenCalledWith(
+      expect.objectContaining({ traceId: "t1", stepId: "s3" }),
+      expect.anything(),
+    );
+    // 値のないフレーム（折りたたまれた標準ライブラリなど）には、切り替えを出さない。
+    expect(within(flow).getAllByRole("button", { name: /の引数とローカル変数$/ })).toHaveLength(2);
+
+    expect(sync.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(sync);
+    expect(sync.getAttribute("aria-expanded")).toBe("true");
+    const args = within(flow).getByRole("list", { name: "引数" });
+    expect(within(args).getByLabelText("obj").textContent).toBe("▸ obj interface {} (*apps.Deployment) = 0xc000");
+    expect(within(flow).getByLabelText("err").textContent).toBe("err error = 読めませんでした（optimized away）");
+
+    fireEvent.click(within(args).getByRole("button", { name: "obj を開く" }));
+    const objContent = within(args).getByRole("list", { name: "obj の中身" });
+    expect(within(objContent).getByLabelText("Name").textContent).toBe('Name string = "web"');
+    fireEvent.click(within(objContent).getByRole("button", { name: "Spec を開く" }));
+    expect(within(objContent).getByLabelText("Replicas").textContent).toBe("Replicas int32 = 3");
+
+    fireEvent.click(within(flow).getByRole("button", { name: "workqueue.(*Typed[...]).Get の引数とローカル変数" }));
+    expect(within(flow).getByLabelText("item").textContent).toBe("item *string = 0xc100（中身はまだ読んでいません）");
+  });
+
+  it("says when the step has no recorded values or the values could not be loaded", async () => {
+    const { router } = open("/traces/t1/steps/s3", {
+      getTrace: () => ({ trace }),
+      getStepValues: (req) => {
+        throw req.stepId === "s3"
+          ? new ConnectError("no values", Code.NotFound)
+          : new ConnectError("disk", Code.Internal);
+      },
+    });
+    const flow = await screen.findByRole("region", { name: "関数の流れ" });
+    expect(await within(flow).findByText("このステップには、引数とローカル変数が記録されていません。")).toBeTruthy();
+    expect(within(flow).queryByRole("button", { name: /の引数とローカル変数$/ })).toBeNull();
+
+    await act(() => router.navigate("/traces/t1/steps/s2"));
+    expect((await screen.findByRole("alert")).textContent).toBe("値の取得に失敗しました（Internal）: disk");
+  });
+
   it("shows a step that arrives while recording, and waits for the links until the trace is finished", async () => {
+    const getStepValues = vi.fn(() => ({}));
     const { feed } = open("/traces/t1/steps/s9", {
       getTrace: () => ({ trace: { id: "t1", steps: [{ id: "s1", component: "kube-apiserver" }] } }),
+      getStepValues,
     });
     expect(await screen.findByText("このトレースに、ステップ s9 はありません。")).toBeTruthy();
     await vi.waitFor(() => expect(feed.opened).toBe(1));
@@ -190,6 +270,9 @@ describe("StepPage", () => {
       "関連付けは、記録が完了したときに決まります。",
     );
     expect(screen.getByRole("button", { name: /標準ライブラリ 1/ })).toBeTruthy();
+    // 値は、記録が完了してトレースが保存されてから読む。
+    expect(screen.getByText("引数とローカル変数は、記録が完了してから見られます。")).toBeTruthy();
+    expect(getStepValues).not.toHaveBeenCalled();
   });
 
   it("shows nothing of the step while the trace is failing to load (the trace page shows why)", async () => {
