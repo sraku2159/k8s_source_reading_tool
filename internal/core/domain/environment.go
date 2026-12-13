@@ -285,7 +285,37 @@ type BoxSet struct {
 	UIPort  int
 	Boxes   []Box
 	Volumes []Volume
+	// Credentials は、箱の名前から、その箱のエージェントに渡す証明書と鍵へ（docs/decisions/0010-agent-api.md の
+	// 「決めたこと」の2と3）。起動のコマンド（usecase.Provisioner）が起動のたびに発行して入れる。BoxSets は入れない。
+	Credentials map[string]AgentCredentials
 }
+
+// BackendClientName は、バックエンドのクライアントの証明書の名前（Subject の CommonName）。エージェントは、
+// 構成の認証局が発行したこの名前の証明書を持つ相手だけを受け付ける。
+const BackendClientName = "backend"
+
+// AgentCredentials は、1つの箱のエージェントに渡す証明書と鍵（どれも PEM）。認証局の秘密鍵は含めない。
+// 秘密鍵を含むので、String と GoString は中身を出さない。
+type AgentCredentials struct {
+	// CA は構成の認証局の証明書。相手の証明書を確かめるのに使う。
+	CA []byte
+	// Cert と Key は、この箱のエージェントのサーバーの証明書（SAN は箱の名前）と秘密鍵。
+	Cert []byte
+	Key  []byte
+	// ClientCert と ClientKey は、バックエンドを置いた箱だけが持つ、バックエンドのクライアントの証明書
+	// （名前は BackendClientName）と秘密鍵。ほかの箱では空。
+	ClientCert []byte
+	ClientKey  []byte
+}
+
+// String は、秘密鍵を出さずに、持っているものだけを示す。
+func (c AgentCredentials) String() string {
+	return fmt.Sprintf("AgentCredentials{CA: %t, Cert: %t, Key: redacted, ClientCert: %t, ClientKey: redacted}",
+		len(c.CA) > 0, len(c.Cert) > 0, len(c.ClientCert) > 0)
+}
+
+// GoString は String と同じ（%#v でも秘密鍵を出さない）。
+func (c AgentCredentials) GoString() string { return c.String() }
 
 // BoxSets は、定義の箱を提供者ごとの組に分け、提供者の名前の順に返す。組の中の箱は定義の順のまま。
 // 定義が Validate を通ることを前提にする。

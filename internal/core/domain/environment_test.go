@@ -2,7 +2,9 @@ package domain_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -132,6 +134,17 @@ func TestRuntimeDefinitionBoxSets(t *testing.T) {
 	for _, s := range sets {
 		if s.Name != "kaidoku" || s.Network != "kaidoku" || s.AgentPort != 7070 {
 			t.Errorf("set %q = %+v, want the definition's name, network and agent port", s.Provider, s)
+		}
+	}
+}
+
+func TestAgentCredentialsDoNotPrintKeys(t *testing.T) {
+	c := domain.AgentCredentials{CA: []byte("ca"), Cert: []byte("cert"), Key: []byte("SECRET-KEY"), ClientCert: []byte("client"), ClientKey: []byte("SECRET-CLIENT")}
+	set := domain.BoxSet{Name: "kaidoku", Credentials: map[string]domain.AgentCredentials{"backend": c}}
+	for _, format := range []string{"%v", "%+v", "%#v", "%s"} {
+		out := fmt.Sprintf(format, set)
+		if strings.Contains(out, "SECRET") {
+			t.Errorf("%s prints a private key: %s", format, out)
 		}
 	}
 }

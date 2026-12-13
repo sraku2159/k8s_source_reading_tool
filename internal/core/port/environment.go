@@ -20,7 +20,10 @@ import (
 // 読み替える。外に出すポートは UI（set.UIPort）だけで、Mac の localhost だけに出す。
 type Environment interface {
 	// Create は set の箱、共有の置き場、内側のネットワークを作って起動し、つなぎ先を返す。すでに同じ定義で
-	// あれば作り直さず、止まっていれば起動する。同じ名前の箱が別の定義で残っていれば domain.ErrAlreadyExists を
+	// あれば作り直さず、止まっていれば起動する。set.Credentials は同じ定義かどうかの比べに含めない。各箱には、
+	// set.Credentials のその箱の証明書と鍵を、その箱のエージェントだけが読めるファイルとして置き、前の起動の
+	// ものは置き換える（エージェントが起動のときに読むなら、置き換えたあとでエージェントを起動し直す）。
+	// イメージと共有の置き場には置かない。同じ名前の箱が別の定義で残っていれば domain.ErrAlreadyExists を
 	// 返す。作れない箱の種類や定義には domain.ErrInvalidArgument を返す。
 	// 返す Endpoints.Agents は set の箱をすべて含み、Endpoints.UI は set.UIPort が 0 でなければループバックの
 	// アドレスにする。
@@ -29,4 +32,15 @@ type Environment interface {
 	Destroy(ctx context.Context, set domain.BoxSet) error
 	// Status は set の箱ごとの状態を、箱の名前で引けるように返す。
 	Status(ctx context.Context, set domain.BoxSet) (map[string]domain.BoxState, error)
+}
+
+// AgentCredentialIssuer は、構成ごとの認証局を作り、各箱のエージェントの証明書と、バックエンドのクライアントの
+// 証明書を発行する（docs/decisions/0010-agent-api.md の「決めたこと」の2）。使うのは Mac の側の起動のコマンド
+// （usecase.Provisioner）だけで、起動のたびに作り直す。認証局の秘密鍵は返さず、呼び出しのあとに残さない。
+type AgentCredentialIssuer interface {
+	// Issue は、def の配置の箱ごとに証明書と鍵を返す（箱の名前で引ける）。どの箱にも同じ認証局の証明書を入れ、
+	// サーバーの証明書の SAN は箱の名前にする。バックエンドを置いた箱だけに、バックエンドのクライアントの証明書
+	// （名前は domain.BackendClientName）を入れる。呼ぶたびに新しい認証局を作る。
+	// def が domain.RuntimeDefinition.Validate を通らなければ domain.ErrInvalidArgument を返す。
+	Issue(ctx context.Context, def domain.RuntimeDefinition) (map[string]domain.AgentCredentials, error)
 }

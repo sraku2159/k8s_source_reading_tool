@@ -19,6 +19,7 @@ import (
 type Environment struct {
 	mu        sync.Mutex
 	boxes     map[string]domain.Box
+	creds     map[string]domain.AgentCredentials
 	createErr error
 }
 
@@ -26,7 +27,7 @@ var _ port.Environment = (*Environment)(nil)
 
 // New は Environment を返す。
 func New() *Environment {
-	return &Environment{boxes: map[string]domain.Box{}}
+	return &Environment{boxes: map[string]domain.Box{}, creds: map[string]domain.AgentCredentials{}}
 }
 
 // FailCreate は、これからの Create が何も作らずに err を返すようにする。nil なら元に戻す。
@@ -48,7 +49,15 @@ func (e *Environment) Boxes() []string {
 	return out
 }
 
-// Create は port.Environment を満たす。
+// Credentials は、箱 name のエージェントに最後に置いた証明書と鍵を返す。なければ false。
+func (e *Environment) Credentials(name string) (domain.AgentCredentials, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	c, ok := e.creds[name]
+	return c, ok
+}
+
+// Create は port.Environment を満たす。set.Credentials を箱ごとに覚え、前のものと置き換える。
 func (e *Environment) Create(_ context.Context, set domain.BoxSet) (domain.Endpoints, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -66,6 +75,11 @@ func (e *Environment) Create(_ context.Context, set domain.BoxSet) (domain.Endpo
 	ep := domain.Endpoints{Agents: map[string]string{}}
 	for _, b := range set.Boxes {
 		e.boxes[b.Name] = b
+		if c, ok := set.Credentials[b.Name]; ok {
+			e.creds[b.Name] = c
+		} else {
+			delete(e.creds, b.Name)
+		}
 		ep.Agents[b.Name] = net.JoinHostPort(b.Name, strconv.Itoa(set.AgentPort))
 	}
 	if set.UIPort != 0 {
@@ -80,6 +94,7 @@ func (e *Environment) Destroy(_ context.Context, set domain.BoxSet) error {
 	defer e.mu.Unlock()
 	for _, b := range set.Boxes {
 		delete(e.boxes, b.Name)
+		delete(e.creds, b.Name)
 	}
 	return nil
 }
