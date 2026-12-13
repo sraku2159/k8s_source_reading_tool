@@ -877,8 +877,11 @@ type Result struct {
 	Merges       []*MergeGroup          `protobuf:"bytes,2,rep,name=merges,proto3" json:"merges,omitempty"`
 	Uncorrelated []string               `protobuf:"bytes,3,rep,name=uncorrelated,proto3" json:"uncorrelated,omitempty"`
 	// overhead は、計測しなかったときは書かない。
-	Overhead      *Overhead              `protobuf:"bytes,4,opt,name=overhead,proto3" json:"overhead,omitempty"`
-	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	Overhead   *Overhead              `protobuf:"bytes,4,opt,name=overhead,proto3" json:"overhead,omitempty"`
+	FinishedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	// unrelated は、送信したデータに関係しないとみなしたステップの ID（domain.TraceResult.Unrelated、
+	// docs/decisions/0016-trace-filtering.md）。足すだけの項目なので版は 4 のまま（読み手は知らない項目を無視する）。
+	Unrelated     []string `protobuf:"bytes,6,rep,name=unrelated,proto3" json:"unrelated,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -944,6 +947,13 @@ func (x *Result) GetOverhead() *Overhead {
 func (x *Result) GetFinishedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.FinishedAt
+	}
+	return nil
+}
+
+func (x *Result) GetUnrelated() []string {
+	if x != nil {
+		return x.Unrelated
 	}
 	return nil
 }
@@ -1014,14 +1024,15 @@ const file_trace_v1_trace_proto_rawDesc = "" +
 	"\x03key\x18\x02 \x01(\v2 .kaidoku.trace.v1.CorrelationKeyR\x03key\"\x8c\x01\n" +
 	"\bOverhead\x12<\n" +
 	"\fwith_tracing\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\vwithTracing\x12B\n" +
-	"\x0fwithout_tracing\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x0ewithoutTracing\"\x85\x02\n" +
+	"\x0fwithout_tracing\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x0ewithoutTracing\"\xa3\x02\n" +
 	"\x06Result\x12,\n" +
 	"\x05links\x18\x01 \x03(\v2\x16.kaidoku.trace.v1.LinkR\x05links\x124\n" +
 	"\x06merges\x18\x02 \x03(\v2\x1c.kaidoku.trace.v1.MergeGroupR\x06merges\x12\"\n" +
 	"\funcorrelated\x18\x03 \x03(\tR\funcorrelated\x126\n" +
 	"\boverhead\x18\x04 \x01(\v2\x1a.kaidoku.trace.v1.OverheadR\boverhead\x12;\n" +
 	"\vfinished_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"finishedAt*h\n" +
+	"finishedAt\x12\x1c\n" +
+	"\tunrelated\x18\x06 \x03(\tR\tunrelated*h\n" +
 	"\tOperation\x12\x19\n" +
 	"\x15OPERATION_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10OPERATION_CREATE\x10\x01\x12\x14\n" +

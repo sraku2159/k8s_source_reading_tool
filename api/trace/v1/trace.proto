@@ -131,4 +131,7 @@ message Result {
   // overhead は、計測しなかったときは書かない。
   Overhead overhead = 4;
   google.protobuf.Timestamp finished_at = 5;
+  // unrelated は、送信したデータに関係しないとみなしたステップの ID（domain.TraceResult.Unrelated、
+  // docs/decisions/0016-trace-filtering.md）。足すだけの項目なので版は 4 のまま（読み手は知らない項目を無視する）。
+  repeated string unrelated = 6;
 }
