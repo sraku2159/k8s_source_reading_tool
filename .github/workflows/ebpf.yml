@@ -45,9 +45,8 @@ jobs:
         run: |
           mountpoint -q /sys/kernel/tracing || sudo mount -t tracefs nodev /sys/kernel/tracing
           log="$RUNNER_TEMP/ebpf-test.log"
+          # 既定のシェル（bash -eo pipefail）なので、go test が落ちればここで止まる。
           sudo -E env "PATH=$PATH" go test -count=1 -v ./internal/adapter/tracer/ebpf/... 2>&1 | tee "$log"
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then exit "$status"; fi
           if grep -E -e '--- SKIP' "$log"; then
             echo "::error::eBPF のテストが skip しました（上の行）。このランナーで eBPF を使えるか確かめてください。"
             exit 1
