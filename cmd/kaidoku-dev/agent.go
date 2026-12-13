@@ -104,7 +104,8 @@ type agentServer struct {
 // デバッガ（debugger）、スナップショットのダンプの取り方（dumper）と開き方（dumpopener）を選んでエージェントを組み立てる。
 // 追跡とデバッガとダンプの取り方と開き方は、-use で選んだときだけ使う（eBPF、Delve、gcore は箱に権限や道具を要るので、
 // 黙って選ばない）。選ばなければ、その操作に domain.ErrNotReady を返す。
-func newAgentServer(ctx context.Context, opts agentOptions) (_ *agentServer, err error) {
+// エージェントが呼び出し側に返さない誤り（観測する箇所の置き直しの失敗など）は onError に渡す（nil なら捨てる）。
+func newAgentServer(ctx context.Context, opts agentOptions, onError func(error)) (_ *agentServer, err error) {
 	creds, err := agentrpc.ReadCredentials(opts.credentials)
 	if err != nil {
 		return nil, err
@@ -140,7 +141,7 @@ func newAgentServer(ctx context.Context, opts agentOptions) (_ *agentServer, err
 	if c, ok := runtime.(io.Closer); ok {
 		closers = append(closers, c)
 	}
-	cfg := agent.Config{Components: opts.components, Runtime: runtime}
+	cfg := agent.Config{Components: opts.components, Runtime: runtime, OnError: onError}
 	if _, ok := opts.use[tracers.point]; ok {
 		if cfg.Tracer, err = tracers.Select(env, opts.use); err != nil {
 			return nil, err
@@ -215,7 +216,7 @@ func runAgent(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	log := slog.New(slog.NewTextHandler(stderr, nil))
-	s, err := newAgentServer(ctx, opts)
+	s, err := newAgentServer(ctx, opts, func(err error) { log.Error("agent", "err", err) })
 	if err != nil {
 		return err
 	}
