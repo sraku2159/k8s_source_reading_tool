@@ -34,7 +34,7 @@ export function DetailedFunctionPage() {
       <h1>詳しく記録する関数</h1>
       <p>
         指定した関数を通ったステップでは、スタックのすべてのフレームの引数とローカル変数を記録します。interface
-        の値は具象型も記録します。
+        の値は、入っている値の型も記録します。
       </p>
       {limits ? <p>{limitExplanation(limits)}</p> : null}
       <p>{whenEffectiveNote}</p>
