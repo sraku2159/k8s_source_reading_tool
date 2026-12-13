@@ -1,4 +1,4 @@
-//go:build linux && amd64
+//go:build linux && (amd64 || arm64)
 
 package forksnap_test
 
@@ -171,8 +171,8 @@ func inspectAndRelease(t *testing.T, child int) (unix.PtraceRegs, int64) {
 		t.Fatal(err)
 	}
 	buf := make([]byte, 8)
-	if _, err := unix.PtracePeekData(child, uintptr(r.Rax), buf); err != nil {
-		t.Fatalf("read *rax %#x in child %d: %v", r.Rax, child, err)
+	if _, err := unix.PtracePeekData(child, uintptr(arg0(&r)), buf); err != nil {
+		t.Fatalf("read *arg0 %#x in child %d: %v", arg0(&r), child, err)
 	}
 	return r, int64(binary.LittleEndian.Uint64(buf))
 }
@@ -246,10 +246,10 @@ func TestSnapshotAtHit(t *testing.T) {
 				}
 				last := readInt(t, h.Child, tg.last)
 				r, n := inspectAndRelease(t, h.Child)
-				if r.Rip != tg.entry {
-					t.Errorf("child %d rip %#x, want %#x", h.Child, r.Rip, tg.entry)
+				if pcOf(&r) != tg.entry {
+					t.Errorf("child %d rip %#x, want %#x", h.Child, pcOf(&r), tg.entry)
 				}
-				// ABIInternal では、handle の引数 p は RAX にある。p.N は handle を呼ぶ直前に last に入れた値なので、
+				// ABIInternal では、handle の引数 p は最初の整数レジスタ（amd64 の RAX、arm64 の R0）にある。p.N は handle を呼ぶ直前に last に入れた値なので、
 				// 写しのレジスタとメモリが同じ瞬間なら一致する。
 				if n != last {
 					t.Errorf("child %d: p.N = %d, last = %d, want the same", h.Child, n, last)
