@@ -43,6 +43,9 @@ const emptyTraces: ServiceImpl<typeof TraceService> = {
   listTraces: () => ({}),
   getTrace: () => ({}),
   getStepValues: () => ({}),
+  startRecording: () => ({}),
+  stopRecording: () => ({}),
+  getRecording: () => ({}),
 };
 
 const heartbeat = (): WatchEventsResponse =>

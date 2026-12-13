@@ -1,0 +1,110 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+)
+
+// newRecording は、トレースの記録（usecase.Recorder と usecase.Tracing）を組み立てて、httpapi の記録の操作として返す。
+// 追跡の方式は opts.tracer、なければ -use で選んだ tracer。どちらもなければ記録を組み立てず nil を返す
+// （UI の記録の操作は failed_precondition になり、送信しても記録を始めない）。
+// 追跡するプロセスと参照先は cluster の起動の結果（Cluster.Targets）から渡し、ステップは events で UI に配信する。
+func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.TraceStore, events port.EventPublisher, log *slog.Logger) (httpapi.Recording, error) {
+	tracer := opts.tracer
+	if tracer == nil {
+		if _, ok := opts.use[tracers.point]; !ok {
+			return nil, nil
+		}
+		var err error
+		if tracer, err = tracers.Select(env, opts.use); err != nil {
+			return nil, err
+		}
+	}
+	probes, err := probeCatalogs.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
+	rules, err := correlationRules.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
+	objects, err := objectIdentifiers.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
+	recorder, err := usecase.NewRecorder(usecase.RecorderConfig{
+		Tracer:  tracer,
+		Probes:  probes,
+		Rules:   rules,
+		Store:   store,
+		Objects: objects,
+		Events:  events,
+	})
+	if err != nil {
+		return nil, err
+	}
+	tracing, err := usecase.NewTracing(usecase.TracingConfig{
+		Recorder: recorder,
+		Targets:  cluster,
+		OnStop: func(r usecase.StopResult) {
+			if r.Err != nil {
+				log.Error("finish trace", "trace", r.ID, "reason", r.Reason, "err", r.Err)
+				return
+			}
+			log.Info("finish trace", "trace", r.ID, "reason", r.Reason, "steps", len(r.Trace.Steps))
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return recordingControl{tracing: tracing, cluster: cluster}, nil
+}
+
+// recordingControl は httpapi.Recording を満たす。usecase.Tracing に、トレースの見出しの参照先と設定値を
+// Cluster から埋めて渡す。
+type recordingControl struct {
+	tracing *usecase.Tracing
+	cluster *usecase.Cluster
+}
+
+func (r recordingControl) Start(ctx context.Context, object domain.SubmittedObject) (domain.TraceID, error) {
+	return r.tracing.Start(ctx, traceHeader(object, r.cluster.Targets(), r.cluster.ComponentSettings))
+}
+
+func (r recordingControl) Stop(ctx context.Context) (domain.TraceID, error) {
+	tr, err := r.tracing.Stop(ctx)
+	return tr.ID, err
+}
+
+func (r recordingControl) Current() (domain.TraceID, bool) { return r.tracing.Current() }
+
+// traceHeader は、トレースの見出しを作る。参照先は、追跡するプロセスのうち最も多くが使う参照先（同じ数なら起動の
+// 順で先のもの）。etcd と Kubernetes のように参照先が分かれても、トレースの一覧で絞るのは Kubernetes のコミットなので。
+// 設定値は、デフォルトから変えたコンポーネントの分だけ入れる。送信した時刻は Tracing が埋める。
+func traceHeader(object domain.SubmittedObject, targets []usecase.Target, settingsOf func(domain.ComponentName) domain.Settings) domain.TraceHeader {
+	h := domain.TraceHeader{Object: object}
+	counts := map[domain.ResolvedSource]int{}
+	for _, t := range targets {
+		counts[t.Source]++
+	}
+	most := 0
+	for _, t := range targets {
+		if counts[t.Source] > most {
+			h.Source, most = t.Source, counts[t.Source]
+		}
+		s := settingsOf(t.Process.Component)
+		if len(s.Flags) == 0 && len(s.FeatureGates) == 0 {
+			continue
+		}
+		if h.Settings == nil {
+			h.Settings = map[domain.ComponentName]domain.Settings{}
+		}
+		h.Settings[t.Process.Component] = s
+	}
+	return h
+}
