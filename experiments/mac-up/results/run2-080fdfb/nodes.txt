@@ -1,0 +1,71 @@
+Unable to find image 'registry.k8s.io/kubectl:v1.36.0' locally
+v1.36.0: Pulling from kubectl
+8229034ad9c5: Pulling fs layer
+990a9c434e5e: Pulling fs layer
+ef49c20a7b35: Pulling fs layer
+bf7a4185f015: Pulling fs layer
+2780920e5dbf: Pulling fs layer
+7c12895b777b: Pulling fs layer
+3214acf345c0: Pulling fs layer
+52630fc75a18: Pulling fs layer
+dd64bf2dd177: Pulling fs layer
+b839dfae01f6: Pulling fs layer
+bf7a4185f015: Waiting
+dcaa5a89b0cc: Pulling fs layer
+2780920e5dbf: Waiting
+069d1e267530: Pulling fs layer
+a22b4f0f6356: Pulling fs layer
+7c12895b777b: Waiting
+68027f1dd100: Pulling fs layer
+3214acf345c0: Waiting
+52630fc75a18: Waiting
+dd64bf2dd177: Waiting
+b839dfae01f6: Waiting
+dcaa5a89b0cc: Waiting
+069d1e267530: Waiting
+a22b4f0f6356: Waiting
+68027f1dd100: Waiting
+8229034ad9c5: Verifying Checksum
+8229034ad9c5: Download complete
+990a9c434e5e: Verifying Checksum
+990a9c434e5e: Download complete
+8229034ad9c5: Pull complete
+990a9c434e5e: Pull complete
+ef49c20a7b35: Verifying Checksum
+ef49c20a7b35: Download complete
+2780920e5dbf: Verifying Checksum
+2780920e5dbf: Download complete
+bf7a4185f015: Download complete
+7c12895b777b: Verifying Checksum
+7c12895b777b: Download complete
+3214acf345c0: Verifying Checksum
+3214acf345c0: Download complete
+52630fc75a18: Verifying Checksum
+52630fc75a18: Download complete
+dd64bf2dd177: Verifying Checksum
+dd64bf2dd177: Download complete
+b839dfae01f6: Verifying Checksum
+b839dfae01f6: Download complete
+dcaa5a89b0cc: Verifying Checksum
+dcaa5a89b0cc: Download complete
+ef49c20a7b35: Pull complete
+bf7a4185f015: Pull complete
+2780920e5dbf: Pull complete
+7c12895b777b: Pull complete
+3214acf345c0: Pull complete
+52630fc75a18: Pull complete
+dd64bf2dd177: Pull complete
+b839dfae01f6: Pull complete
+dcaa5a89b0cc: Pull complete
+069d1e267530: Verifying Checksum
+069d1e267530: Download complete
+069d1e267530: Pull complete
+a22b4f0f6356: Download complete
+a22b4f0f6356: Pull complete
+68027f1dd100: Verifying Checksum
+68027f1dd100: Download complete
+68027f1dd100: Pull complete
+Digest: sha256:63e5e76b746bb8b891a94968d380736c035e768dab0d56ddad1f50c750a4be39
+Status: Downloaded newer image for registry.k8s.io/kubectl:v1.36.0
+NAME             STATUS   ROLES    AGE   VERSION
+kaidoku-node-0   Ready    <none>   91s   

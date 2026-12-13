@@ -1,0 +1,6 @@
+kaidoku-backend	Up 10 seconds	kaidoku-dev-backend:local
+kaidoku-build	Up 10 seconds	kaidoku-dev-build:local
+kaidoku-etcd-0	Up 11 seconds	kaidoku-dev-component:local
+kaidoku-kube-apiserver-0	Up 11 seconds	kaidoku-dev-component:local
+kaidoku-kube-controller-manager-0	Up 11 seconds	kaidoku-dev-component:local
+kaidoku-kube-scheduler-0	Up 11 seconds	kaidoku-dev-component:local
