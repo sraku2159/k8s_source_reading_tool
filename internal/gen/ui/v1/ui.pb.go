@@ -2294,13 +2294,17 @@ func (x *Trace) GetRepetitions() []*Repetition {
 	return nil
 }
 
-// Repetition は、同じ観測する箇所を通ったステップの組（domain.Repetition）。繰り返しの回数は steps の数。
+// Repetition は、同じ観測する箇所を、同じ workqueue のキーについて2回以上通ったステップの組（domain.Repetition）。
+// controller の sync の繰り返しのように、同じ対象の処理をやり直したもの。繰り返しの回数は steps の数。
+// 同じ箇所でも別のキー（別の対象）の処理と、workqueue のキーを持たないステップは含めない。
 type Repetition struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Component string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
 	Probe     string                 `protobuf:"bytes,2,opt,name=probe,proto3" json:"probe,omitempty"`
 	// steps は、記録した順のステップの ID。2つ以上ある。
-	Steps         []string `protobuf:"bytes,3,rep,name=steps,proto3" json:"steps,omitempty"`
+	Steps []string `protobuf:"bytes,3,rep,name=steps,proto3" json:"steps,omitempty"`
+	// key は、繰り返した処理の workqueue のキー。
+	Key           string `protobuf:"bytes,4,opt,name=key,proto3" json:"key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2354,6 +2358,13 @@ func (x *Repetition) GetSteps() []string {
 		return x.Steps
 	}
 	return nil
+}
+
+func (x *Repetition) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
 }
 
 type GetStepValuesRequest struct {
@@ -3365,12 +3376,13 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x05steps\x18\x03 \x03(\v2\x16.kaidoku.trace.v1.StepR\x05steps\x12<\n" +
 	"\tsnapshots\x18\x04 \x03(\v2\x1e.kaidoku.trace.v1.SnapshotMarkR\tsnapshots\x120\n" +
 	"\x06result\x18\x05 \x01(\v2\x18.kaidoku.trace.v1.ResultR\x06result\x12;\n" +
-	"\vrepetitions\x18\x06 \x03(\v2\x19.kaidoku.ui.v1.RepetitionR\vrepetitions\"V\n" +
+	"\vrepetitions\x18\x06 \x03(\v2\x19.kaidoku.ui.v1.RepetitionR\vrepetitions\"h\n" +
 	"\n" +
 	"Repetition\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x14\n" +
 	"\x05probe\x18\x02 \x01(\tR\x05probe\x12\x14\n" +
-	"\x05steps\x18\x03 \x03(\tR\x05steps\"J\n" +
+	"\x05steps\x18\x03 \x03(\tR\x05steps\x12\x10\n" +
+	"\x03key\x18\x04 \x01(\tR\x03key\"J\n" +
 	"\x14GetStepValuesRequest\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12\x17\n" +
 	"\astep_id\x18\x02 \x01(\tR\x06stepId\"M\n" +

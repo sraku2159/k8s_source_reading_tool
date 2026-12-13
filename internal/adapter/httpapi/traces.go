@@ -205,7 +205,7 @@ func traceResultToProto(r domain.TraceResult) *tracev1.Result {
 }
 
 func repetitionToProto(r domain.Repetition) *uiv1.Repetition {
-	return &uiv1.Repetition{Component: string(r.Component), Probe: string(r.Probe), Steps: stepIDsToProto(r.Steps)}
+	return &uiv1.Repetition{Component: string(r.Component), Probe: string(r.Probe), Key: r.Key, Steps: stepIDsToProto(r.Steps)}
 }
 
 func stepValuesToProto(v domain.StepValues) *tracev1.StepValues {

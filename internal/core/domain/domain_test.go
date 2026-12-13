@@ -165,8 +165,17 @@ func TestTraceFilterAndSummary(t *testing.T) {
 }
 
 func TestTraceRepetitions(t *testing.T) {
-	sync := func(id domain.StepID) domain.Step {
-		return domain.Step{ID: id, Component: "kube-controller-manager", Probe: "sync"}
+	sync := func(id domain.StepID, key string) domain.Step {
+		return domain.Step{
+			ID: id, Component: "kube-controller-manager", Probe: "sync",
+			Keys: []domain.CorrelationKey{{Kind: domain.KeyGoroutine, Value: "7"}, {Kind: domain.KeyWorkqueueKey, Value: key}},
+		}
+	}
+	schedule := func(id domain.StepID, key string) domain.Step {
+		return domain.Step{ID: id, Component: "kube-scheduler", Probe: "schedule-one", Keys: []domain.CorrelationKey{{Kind: domain.KeyWorkqueueKey, Value: key}}}
+	}
+	put := func(id domain.StepID) domain.Step {
+		return domain.Step{ID: id, Component: "etcd", Probe: "put", Keys: []domain.CorrelationKey{{Kind: domain.KeyResourceVersion, Value: string(id)}}}
 	}
 	cases := []struct {
 		name  string
@@ -174,29 +183,28 @@ func TestTraceRepetitions(t *testing.T) {
 		want  []domain.Repetition
 	}{
 		{"no steps", nil, nil},
-		{"each point once", []domain.Step{sync("a"), {ID: "b", Component: "etcd", Probe: "put"}}, nil},
+		{"each point once", []domain.Step{sync("a", "default/web"), put("b")}, nil},
 		{
-			"repeated point in recorded order",
+			"same point and key, in recorded order",
 			[]domain.Step{
-				{ID: "a", Component: "etcd", Probe: "put"},
-				sync("b"),
-				{ID: "c", Component: "etcd", Probe: "put"},
-				sync("d"),
-				sync("e"),
+				sync("a", "default/web"),
+				schedule("b", "default/web-1"),
+				sync("c", "default/web"),
+				schedule("d", "default/web-1"),
+				sync("e", "default/web"),
 			},
 			[]domain.Repetition{
-				{Component: "etcd", Probe: "put", Steps: []domain.StepID{"a", "c"}},
-				{Component: "kube-controller-manager", Probe: "sync", Steps: []domain.StepID{"b", "d", "e"}},
+				{Component: "kube-controller-manager", Probe: "sync", Key: "default/web", Steps: []domain.StepID{"a", "c", "e"}},
+				{Component: "kube-scheduler", Probe: "schedule-one", Key: "default/web-1", Steps: []domain.StepID{"b", "d"}},
 			},
 		},
-		{
-			"same probe in another component is another point",
-			[]domain.Step{sync("a"), {ID: "b", Component: "kube-scheduler", Probe: "sync"}},
-			nil,
-		},
+		// replicas: 3 の Deployment では、kube-scheduler が Pod ごとに1回ずつ通る。別の対象の処理は繰り返しではない。
+		{"same point with other keys is not a repetition", []domain.Step{schedule("a", "default/web-1"), schedule("b", "default/web-2"), schedule("c", "default/web-3")}, nil},
+		{"steps without a workqueue key are not counted", []domain.Step{put("a"), put("b"), put("c")}, nil},
+		{"same probe in another component is another point", []domain.Step{sync("a", "k"), {ID: "b", Component: "kube-scheduler", Probe: "sync", Keys: []domain.CorrelationKey{{Kind: domain.KeyWorkqueueKey, Value: "k"}}}}, nil},
 		{
 			"lost steps are not counted",
-			[]domain.Step{{ID: "a", Component: "etcd", Lost: 3}, {ID: "b", Component: "etcd", Lost: 1}, sync("c")},
+			[]domain.Step{{ID: "a", Component: "kube-controller-manager", Probe: "sync", Lost: 3, Keys: sync("", "k").Keys}, sync("b", "k")},
 			nil,
 		},
 	}
@@ -207,6 +215,16 @@ func TestTraceRepetitions(t *testing.T) {
 				t.Errorf("got %+v, want %+v", got, c.want)
 			}
 		})
+	}
+}
+
+func TestStepKey(t *testing.T) {
+	s := domain.Step{Keys: []domain.CorrelationKey{{Kind: domain.KeyUID, Value: "u"}, {Kind: domain.KeyWorkqueueKey, Value: "a"}, {Kind: domain.KeyWorkqueueKey, Value: "b"}}}
+	if v, ok := s.Key(domain.KeyWorkqueueKey); !ok || v != "a" {
+		t.Errorf("Key(workqueue) = %q, %v, want the first one", v, ok)
+	}
+	if _, ok := s.Key(domain.KeyAuditID); ok {
+		t.Error("Key(audit-id) found a missing key")
 	}
 }
 

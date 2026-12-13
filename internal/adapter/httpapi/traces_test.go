@@ -201,7 +201,7 @@ func TestGetTraceReturnsStepsLinksMergesAndRepetitions(t *testing.T) {
 			Overhead:     &tracev1.Overhead{WithTracing: durationpb.New(3 * time.Second), WithoutTracing: durationpb.New(2 * time.Second)},
 			FinishedAt:   timestamppb.New(at(10)),
 		},
-		Repetitions: []*uiv1.Repetition{{Component: "kube-controller-manager", Probe: "sync", Steps: []string{"s2", "s3"}}},
+		Repetitions: []*uiv1.Repetition{{Component: "kube-controller-manager", Probe: "sync", Key: wq.Value, Steps: []string{"s2", "s3"}}},
 	}
 	assertProtoEqual(t, res.Msg, &uiv1.GetTraceResponse{Trace: want})
 }
