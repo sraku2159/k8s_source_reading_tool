@@ -107,11 +107,17 @@ type overheadSetup struct {
 
 func newOverheadMeter(t *testing.T, scripts map[scriptKey][]clusterChange) overheadSetup {
 	t.Helper()
+	return newOverheadMeterWithLimits(t, scripts, time.Hour, time.Hour)
+}
+
+// newOverheadMeterWithLimits は、記録（Tracing）の静かな時間と上限の時間を決めた overheadSetup を返す。
+func newOverheadMeterWithLimits(t *testing.T, scripts map[scriptKey][]clusterChange, quiet, maxDuration time.Duration) overheadSetup {
+	t.Helper()
 	clock := &overheadClock{cur: overheadStart}
 	w := watcherfake.New(clock.now)
 	cluster := scriptedCluster{Submitter: submitterfake.New(), watcher: w, clock: clock, scripts: scripts}
 	fake := tracerfake.New(kcmProcess)
-	tr := newTracing(t, fake, fake, time.Hour, time.Hour)
+	tr := newTracing(t, fake, fake, quiet, maxDuration)
 	m, err := usecase.NewOverheadMeter(usecase.OverheadConfig{
 		Submitter: cluster, Watcher: w, Recording: tr.tracing,
 		Settle: 20 * time.Millisecond, Limit: 300 * time.Millisecond, Now: clock.now,
@@ -221,6 +227,30 @@ func TestOverheadMeterRecordsEachRun(t *testing.T) {
 }
 
 // TestOverheadMeterDefaultRuns は、組の数を決めなければ DefaultOverheadRuns 組を測ることを確かめる。
+// 測定は、記録の上限の時間と静かな時間より長くかかっても、途中で記録が終わらずに最後まで測って残す（#396 の
+// 通しの測定で、既定の15組が上限の2分で切れた）。追跡ありの3組は、落ち着くのを待つだけで記録の上限の何倍もかかる。
+func TestOverheadMeterOutlastsRecordingLimits(t *testing.T) {
+	ctx := testContext(t)
+	ms := time.Millisecond
+	const limit = 30 * time.Millisecond
+	s := newOverheadMeterWithLimits(t, meterScripts("web", [2]time.Duration{10 * ms, 14 * ms}, [2]time.Duration{11 * ms, 20 * ms}, [2]time.Duration{12 * ms, 13 * ms}), limit, limit)
+
+	start := time.Now()
+	trace, err := s.meter.Measure(ctx, request("web", 3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took < 3*limit {
+		t.Fatalf("measure took %s, want it to outlast the recording limit %s several times", took, limit)
+	}
+	if trace.Result == nil || trace.Result.Overhead == nil || len(trace.Result.Overhead.Runs) != 3 {
+		t.Fatalf("result = %+v, want the overhead of 3 runs", trace.Result)
+	}
+	if r := s.tracing.waitStopped(t); r.Reason != usecase.StopRequested || r.ID != trace.ID {
+		t.Errorf("recording stopped by %q (%s), want requested by the measurement (%s)", r.Reason, r.ID, trace.ID)
+	}
+}
+
 func TestOverheadMeterDefaultRuns(t *testing.T) {
 	durations := make([][2]time.Duration, usecase.DefaultOverheadRuns)
 	for i := range durations {
