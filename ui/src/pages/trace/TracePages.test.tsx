@@ -120,8 +120,8 @@ describe("TracePage", () => {
     const steps = await screen.findByRole("list", { name: "ステップ" });
     expect(stepTexts(steps)).toEqual([
       "1. kube-apiserver createHandler",
-      "2. kube-controller-manager workqueue-add ［まとまり 1: 2 件を1回の処理に］ ［繰り返し 1/2 回目］",
-      "3. kube-controller-manager workqueue-add ［まとまり 1: 2 件を1回の処理に］ ［繰り返し 2/2 回目］",
+      "2. kube-controller-manager workqueue-add ［まとまり 1: 2 件を workqueue が1回で処理］ ［繰り返し 1/2 回目］",
+      "3. kube-controller-manager workqueue-add ［まとまり 1: 2 件を workqueue が1回で処理］ ［繰り返し 2/2 回目］",
       "4. kube-controller-manager syncDeployment ［繰り返し 1/3 回目］",
       "5. kube-controller-manager syncDeployment ［繰り返し 2/3 回目］",
       "6. kube-controller-manager syncDeployment ［繰り返し 3/3 回目］",
@@ -129,7 +129,7 @@ describe("TracePage", () => {
     expect(screen.getByLabelText("記録の状態").textContent).toMatch(/^完了 /);
     const merges = screen.getByRole("region", { name: "1回の処理にまとまったステップ" });
     expect(within(merges).getByRole("listitem").textContent).toBe(
-      "まとまり 1: ステップ 2、3 の 2 件が、workqueue で1回の処理にまとまりました（workqueue-key=default/web）",
+      "まとまり 1: ステップ 2、3 の 2 件を、workqueue が1回で処理しました（workqueue-key=default/web）",
     );
     const repeated = screen.getByRole("region", { name: "繰り返したステップ" });
     expect(
@@ -141,7 +141,7 @@ describe("TracePage", () => {
       "kube-controller-manager の sync: 3 回（ステップ 4、5、6）",
     ]);
     const unmatched = screen.getByRole("region", { name: "関連付けられなかった処理" });
-    expect(stepTexts(unmatched)).toEqual(["7. kube-scheduler schedulePod", "8. etcd 追跡の方式が捨てたイベント 2 件"]);
+    expect(stepTexts(unmatched)).toEqual(["7. kube-scheduler schedulePod", "8. etcd 取りこぼしたイベント 2 件"]);
     // 関連付けられなかった処理は、ページの最後に出す。
     const sections = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
     expect(sections.at(-1)).toBe("関連付けられなかった処理");
@@ -219,7 +219,7 @@ describe("TracePage", () => {
     open("/traces/t1", { getTrace: () => ({ trace }), getRecording: () => ({ recording: true, traceId: "t1" }) });
     await screen.findByText("記録中");
     trace = finishedTrace;
-    fireEvent.click(screen.getByRole("button", { name: "取り直す" }));
+    fireEvent.click(screen.getByRole("button", { name: "トレースを読み直す" }));
     expect(await screen.findByRole("region", { name: "関連付けられなかった処理" })).toBeTruthy();
     expect(screen.getByLabelText("記録の状態").textContent).toMatch(/^完了 /);
   });
@@ -404,7 +404,7 @@ describe("TracePage overhead", () => {
         },
       }),
     });
-    const region = await screen.findByRole("region", { name: "追跡の重さ" });
+    const region = await screen.findByRole("region", { name: "追跡のオーバーヘッド" });
     const terms = within(region)
       .getAllByRole("term")
       .map((t) => t.textContent);
@@ -412,18 +412,18 @@ describe("TracePage overhead", () => {
       .getAllByRole("definition")
       .map((d) => d.textContent);
     expect(Object.fromEntries(terms.map((t, i) => [t, values[i]]))).toEqual({
-      組の数: "6 組",
-      差の中央値: "+300 ミリ秒",
-      "中央値の95%範囲": "+200 ミリ秒 〜 +450 ミリ秒",
-      "差の25%〜75%": "+250 ミリ秒 〜 +400 ミリ秒",
-      追跡したときの中央値: "1.50 秒",
-      追跡しないときの中央値: "1.20 秒",
+      送った回数: "それぞれ 6 回",
+      時間の差の中央値: "+300 ミリ秒",
+      "差の中央値の95%信頼区間": "+200 ミリ秒 〜 +450 ミリ秒",
+      "差の四分位範囲（25%〜75%）": "+250 ミリ秒 〜 +400 ミリ秒",
+      追跡したときの時間の中央値: "1.50 秒",
+      追跡しないときの時間の中央値: "1.20 秒",
     });
   });
 
   it("shows nothing for a trace that was not measured", async () => {
     open("/traces/t1", { getTrace: () => ({ trace: finishedTrace }) });
     await screen.findByRole("list", { name: "ステップ" });
-    expect(screen.queryByRole("region", { name: "追跡の重さ" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "追跡のオーバーヘッド" })).toBeNull();
   });
 });

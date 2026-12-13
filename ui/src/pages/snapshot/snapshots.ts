@@ -4,7 +4,7 @@ import type { Snapshot } from "../../gen/ui/v1/ui_pb";
 import { durationMs, formatMs } from "../../api/duration";
 import { failureMessage, type FailureReasons } from "../../api/failure";
 
-/** スナップショットのページの URL。id があれば、その行への印（#）を付ける。 */
+/** スナップショットのページの URL。id があれば、その行へのアンカー（#）を付ける。 */
 export function snapshotsUrl(id?: string): string {
   return id ? `/snapshots#${snapshotAnchor(id)}` : "/snapshots";
 }
@@ -46,7 +46,7 @@ export function totalSize(s: Snapshot): { size: bigint; diskUsage: bigint } {
 /** スナップショットの操作の誤りの種類ごとの説明。 */
 const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:
-    "コンポーネントの箱を使って起動していないか、動いているコンポーネントがありません。スナップショットは箱で起動したクラスタでだけ取れます",
+    "コンポーネントごとのコンテナを使って起動していないか、動いているコンポーネントがありません。スナップショットは、コンポーネントごとのコンテナで起動したクラスタでだけ取れます",
   [Code.NotFound]: "スナップショットが見つかりません。すでに消えているかもしれません",
   [Code.Unavailable]: "バックエンドにつながりません",
 };

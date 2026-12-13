@@ -179,7 +179,7 @@ export const gateRow = (page: Page, name: string) =>
 /** 設定値の行の「起動時に読んだ値」の欄（値、デフォルト値、起動時に読んだ値、説明の3つめ）。 */
 export const flagLoadedCell = (row: Locator) => row.getByRole("cell").nth(2);
 
-/** feature gate の行の「起動時に読んだ値」の欄（有効、デフォルト値、段階、起動時に読んだ値、KEP の4つめ）。 */
+/** feature gate の行の「起動時に読んだ値」の欄（有効、デフォルト値、ステージ、起動時に読んだ値、KEP の4つめ）。 */
 export const gateLoadedCell = (row: Locator) => row.getByRole("cell").nth(3);
 
 /** component の設定値のページを開き、一覧が出るまで待つ。 */

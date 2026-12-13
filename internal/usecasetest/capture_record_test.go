@@ -13,7 +13,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
-// captureWorld は、写しを取る記録のテストの道具。
+// captureWorld は、スナップショットを取る記録のテストの道具。
 type captureWorld struct {
 	tracer   *tracerfake.Tracer
 	captures *capturesfake.Capturer
@@ -58,24 +58,28 @@ func stop(t *testing.T, rec *usecase.Recording) domain.Trace {
 	return tr
 }
 
-// syncAndHit は、syncDeployment を観測し、同じ goroutine（21）がその入口に当たったことにする。
-func (w captureWorld) syncAndHit(key string) {
-	w.tracer.Run(kcmProcess, syncDeployment(key))
-	w.captures.Hit(kcmProcess, fnSyncDeployment, 21)
+// syncAndHit は、goroutine g の syncDeployment を観測し、同じ goroutine がその入口に当たったことにする。
+// 続けて呼ぶときは g を変える（同じ goroutine の呼び出しが domain.CaptureStepWindow の中に並ぶと、どのステップと
+// 結びつくかが時刻の揺れで変わるため）。
+func (w captureWorld) syncAndHit(g domain.GoroutineID) {
+	call := syncDeployment("default/web")
+	call.Goroutine = g
+	w.tracer.Run(kcmProcess, call)
+	w.captures.Hit(kcmProcess, fnSyncDeployment, g)
 }
 
 var kcmCaptureProcess = capturesfake.Process{Process: kcmProcess, Functions: []string{fnSyncDeployment, fnWorkqueueAdd}}
 
-// 詳しく記録する関数の入口で写した印が、同じ呼び出しのステップと結びついてトレースに残る。回数は関数ごとの上限まで。
+// 詳しく記録する関数の入口でスナップショットを取ったマークが、同じ呼び出しのステップと結びついてトレースに残る。回数は関数ごとの上限まで。
 func TestRecordCapturesDetailedFunctions(t *testing.T) {
 	w := newCaptureWorld(t, 0, kcmCaptureProcess,
-		domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment, Depth: domain.MinDetailDepth, Limit: 2})
+		domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment, Limit: 2})
 	rec := w.start(t)
-	w.syncAndHit("default/web")
+	w.syncAndHit(21)
 	w.tracer.Run(kcmProcess, workqueueAdd("default/web"))
-	w.captures.Hit(kcmProcess, fnWorkqueueAdd, 11) // 指定していない関数は写さない
-	w.syncAndHit("default/web")
-	w.syncAndHit("default/web") // 3回目は上限を超えるので写さない
+	w.captures.Hit(kcmProcess, fnWorkqueueAdd, 11) // 指定していない関数はスナップショットを取らない
+	w.syncAndHit(22)
+	w.syncAndHit(23) // 3回目は上限を超えるので取らない
 	tr := stop(t, rec)
 
 	syncs := stepIDs(t, tr, "controller-sync")
@@ -92,7 +96,7 @@ func TestRecordCapturesDetailedFunctions(t *testing.T) {
 	}
 	for i, m := range marks {
 		c := stored[i]
-		if m.Capture != c.ID || m.Component != kcm || m.Function != fnSyncDeployment || m.Goroutine != 21 ||
+		if m.Capture != c.ID || m.Component != kcm || m.Function != fnSyncDeployment || m.Goroutine != domain.GoroutineID(21+i) ||
 			!m.At.Equal(c.At) || m.Paused != c.Paused || m.Step != syncs[i] {
 			t.Errorf("mark %d = %+v, want capture %+v at step %s", i, m, c, syncs[i])
 		}
@@ -101,57 +105,57 @@ func TestRecordCapturesDetailedFunctions(t *testing.T) {
 	stop(t, w.start(t))
 }
 
-// 上限に達したら写さず、写さなかった印を残す。残している写しで上限に達していれば、取り付けずに印だけ残す。
+// 上限に達したらスナップショットを取らず、取らなかったマークを残す。残しているスナップショットで上限に達していれば、取り付けずにマークだけ残す。
 func TestRecordCaptureBudget(t *testing.T) {
-	w := newCaptureWorld(t, 1<<20, kcmCaptureProcess, // 写し1つぶん
-		domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment, Depth: domain.MinDetailDepth})
+	w := newCaptureWorld(t, 1<<20, kcmCaptureProcess, // スナップショット1つぶん
+		domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment})
 	rec := w.start(t)
-	w.syncAndHit("default/web")
-	w.syncAndHit("default/web")
+	w.syncAndHit(21)
+	w.syncAndHit(22)
 	tr := stop(t, rec)
 	syncs := stepIDs(t, tr, "controller-sync")
 	if len(tr.Result.Captures) != 1 || tr.Result.Captures[0].Step != syncs[0] {
 		t.Fatalf("captures = %+v", tr.Result.Captures)
 	}
 	skips := tr.Result.CaptureSkips
-	if len(skips) != 1 || skips[0].Reason != domain.CaptureOverBudget || skips[0].Goroutine != 21 || skips[0].Step != syncs[1] {
+	if len(skips) != 1 || skips[0].Reason != domain.CaptureOverBudget || skips[0].Goroutine != 22 || skips[0].Step != syncs[1] {
 		t.Fatalf("skips = %+v, want over-budget at %s", skips, syncs[1])
 	}
 
-	// 次の記録では、残している写しで上限に達しているので取り付けない。
+	// 次の記録では、残しているスナップショットで上限に達しているので取り付けない。
 	rec = w.start(t)
-	w.syncAndHit("default/web")
+	w.syncAndHit(21)
 	tr = stop(t, rec)
 	skips = tr.Result.CaptureSkips
 	if len(tr.Result.Captures) != 0 || len(skips) != 1 || skips[0].Reason != domain.CaptureOverBudget ||
 		skips[0].Function != fnSyncDeployment || skips[0].Goroutine != 0 || skips[0].Step != "" {
 		t.Fatalf("captures = %+v, skips = %+v", tr.Result.Captures, skips)
 	}
-	// 写しを消せば、また写す。
+	// スナップショットを消せば、また取る。
 	stored, _ := w.captures.List(context.Background())
 	if err := w.captures.Delete(context.Background(), stored[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	rec = w.start(t)
-	w.syncAndHit("default/web")
+	w.syncAndHit(21)
 	if tr := stop(t, rec); len(tr.Result.Captures) != 1 {
 		t.Fatalf("captures after delete = %+v", tr.Result.Captures)
 	}
 }
 
-// 写しの取り付けや計画に失敗しても記録は続け、関数ごとに写さなかった印を残す。
+// スナップショットの取り付けや計画に失敗しても記録は続け、関数ごとに取らなかったマークを残す。
 func TestRecordCaptureFailuresDoNotStopRecording(t *testing.T) {
 	for name, process := range map[string]capturesfake.Process{
 		// プロセスにない関数は計画で断られる。
 		"function not in process": {Process: kcmProcess, Functions: []string{fnWorkqueueAdd}},
-		// 写す側が知らないプロセスには取り付けられない。
+		// スナップショットを取る側が知らないプロセスには取り付けられない。
 		"unknown process": {Process: domain.Process{Component: kcm, PID: 999}, Functions: []string{fnSyncDeployment}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newCaptureWorld(t, 0, process,
-				domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment, Depth: domain.MinDetailDepth})
+				domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment})
 			rec := w.start(t)
-			w.syncAndHit("default/web")
+			w.syncAndHit(21)
 			tr := stop(t, rec)
 			if len(tr.Steps) != 1 || len(tr.Result.Captures) != 0 {
 				t.Fatalf("steps = %+v, captures = %+v", tr.Steps, tr.Result.Captures)
@@ -164,7 +168,7 @@ func TestRecordCaptureFailuresDoNotStopRecording(t *testing.T) {
 	}
 }
 
-// 写す先か詳しく記録する関数がなければ写さない。上限が負なら組み立てない。
+// スナップショットを取る先か詳しく記録する関数がなければ取らない。上限が負なら組み立てない。
 func TestRecordWithoutCaptures(t *testing.T) {
 	tracer := tracerfake.New(kcmProcess)
 	r := newRecorder(t, usecase.RecorderConfig{Tracer: tracer, Probes: probefake.New(kcmProbes...), Store: storefake.New(),

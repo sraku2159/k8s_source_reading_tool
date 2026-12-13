@@ -8,7 +8,7 @@ export interface UseOverheadMeasurementOptions {
 }
 
 /**
- * 追跡の重さの測定の状態を GetOverheadMeasurement で読む。開いたときに1回読み、測っている途中のあいだは
+ * 追跡のオーバーヘッドの測定の状態を GetOverheadMeasurement で読む。開いたときに1回読み、測っている途中のあいだは
  * 間隔を置いて読み直す。start は MeasureOverhead で測り始めて、すぐ読み直す。
  * 読めなかったときは unknown にし、測っている途中だったかは分からないので読み直さない（refresh で読み直す）。
  */

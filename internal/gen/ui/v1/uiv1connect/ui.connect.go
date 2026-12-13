@@ -1395,10 +1395,10 @@ func (UnimplementedBreakpointServiceHandler) ContinueBreakpoint(context.Context,
 
 // DetailedFunctionServiceClient is a client for the kaidoku.ui.v1.DetailedFunctionService service.
 type DetailedFunctionServiceClient interface {
-	// ListDetailedFunctions は、指定された関数をコンポーネント、関数の順に返す。指定できる深さの範囲も返す。
+	// ListDetailedFunctions は、指定された関数をコンポーネント、関数の順に返す。写す回数の既定と上限も返す。
 	ListDetailedFunctions(context.Context, *connect.Request[v1.ListDetailedFunctionsRequest]) (*connect.Response[v1.ListDetailedFunctionsResponse], error)
-	// SetDetailedFunction は、関数を詳しく記録する関数にする。すでにあれば深さを変える。コンポーネントか関数が空、
-	// または深さが範囲の外なら invalid_argument を返す。
+	// SetDetailedFunction は、関数を詳しく記録する関数にする。すでにあれば写す回数を変える。コンポーネントか関数が空、
+	// または写す回数が範囲の外なら invalid_argument を返す。
 	SetDetailedFunction(context.Context, *connect.Request[v1.SetDetailedFunctionRequest]) (*connect.Response[v1.SetDetailedFunctionResponse], error)
 	// RemoveDetailedFunction は、関数を詳しく記録する関数から外す。指定されていなければ not_found を返す。
 	RemoveDetailedFunction(context.Context, *connect.Request[v1.RemoveDetailedFunctionRequest]) (*connect.Response[v1.RemoveDetailedFunctionResponse], error)
@@ -1461,10 +1461,10 @@ func (c *detailedFunctionServiceClient) RemoveDetailedFunction(ctx context.Conte
 // DetailedFunctionServiceHandler is an implementation of the kaidoku.ui.v1.DetailedFunctionService
 // service.
 type DetailedFunctionServiceHandler interface {
-	// ListDetailedFunctions は、指定された関数をコンポーネント、関数の順に返す。指定できる深さの範囲も返す。
+	// ListDetailedFunctions は、指定された関数をコンポーネント、関数の順に返す。写す回数の既定と上限も返す。
 	ListDetailedFunctions(context.Context, *connect.Request[v1.ListDetailedFunctionsRequest]) (*connect.Response[v1.ListDetailedFunctionsResponse], error)
-	// SetDetailedFunction は、関数を詳しく記録する関数にする。すでにあれば深さを変える。コンポーネントか関数が空、
-	// または深さが範囲の外なら invalid_argument を返す。
+	// SetDetailedFunction は、関数を詳しく記録する関数にする。すでにあれば写す回数を変える。コンポーネントか関数が空、
+	// または写す回数が範囲の外なら invalid_argument を返す。
 	SetDetailedFunction(context.Context, *connect.Request[v1.SetDetailedFunctionRequest]) (*connect.Response[v1.SetDetailedFunctionResponse], error)
 	// RemoveDetailedFunction は、関数を詳しく記録する関数から外す。指定されていなければ not_found を返す。
 	RemoveDetailedFunction(context.Context, *connect.Request[v1.RemoveDetailedFunctionRequest]) (*connect.Response[v1.RemoveDetailedFunctionResponse], error)

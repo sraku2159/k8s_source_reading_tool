@@ -18,7 +18,7 @@ export function SnapshotListPage() {
     <section>
       <h1>スナップショット</h1>
       <p>
-        すべてのコンポーネントを短く止めて、同じ瞬間のスナップショットを取ります。記録の途中に取ると、そのトレースに印が付きます。
+        すべてのコンポーネントを短く止めて、同じ瞬間のスナップショットを取ります。記録の途中に取ると、そのトレースにスナップショットのマークが付きます。
       </p>
       <TakeSnapshot onDone={reload} />
       {removeError ? (
@@ -47,7 +47,7 @@ function SnapshotListView({
       if (list.snapshots.length === 0) {
         return (
           <p>
-            スナップショットはまだありません。コンポーネントの箱を使わずに起動しているときは、取れず、一覧も空になります。
+            スナップショットはまだありません。コンポーネントごとのコンテナを使わずに起動しているときは、スナップショットを取れないので、一覧は空のままです。
           </p>
         );
       }
@@ -69,16 +69,19 @@ function SnapshotItem({ snapshot, onRemove }: { snapshot: Snapshot; onRemove: ()
       {" ・ "}
       <time>{formatDateTime(snapshot.takenAt)}</time>
       {" ・ "}止めた時間 {formatPaused(snapshot.paused)}
-      {" ・ "}ディスクの使用 {formatBytes(total.diskUsage)}（見かけ {formatBytes(total.size)}）{" "}
+      {" ・ "}ディスクの使用量 {formatBytes(total.diskUsage)}（ファイルの大きさ {formatBytes(total.size)}）{" "}
       <RemoveButton id={snapshot.id} onRemove={onRemove} />
       {snapshot.dumps.length > 0 ? (
         <ul aria-label="ダンプ">
           {snapshot.dumps.map((d) => (
             <li key={d.component}>
-              {d.component}（PID {d.pid.toString()}）: ディスクの使用 {formatBytes(d.diskUsage)}（見かけ{" "}
+              {d.component}（PID {d.pid.toString()}）: ディスクの使用量 {formatBytes(d.diskUsage)}（ファイルの大きさ{" "}
               {formatBytes(d.size)}）{" "}
-              <Link to={snapshotDumpUrl(snapshot.id, d.component)} aria-label={`${d.component} のダンプの中を見る`}>
-                中を見る
+              <Link
+                to={snapshotDumpUrl(snapshot.id, d.component)}
+                aria-label={`${d.component} のダンプの goroutine を見る`}
+              >
+                goroutine を見る
               </Link>
             </li>
           ))}
@@ -100,7 +103,7 @@ function RemoveButton({ id, onRemove }: { id: string; onRemove: () => void }) {
   }
   return (
     <span aria-label="削除の確認">
-      スナップショット {id} のダンプを各箱から消します（トレースは残ります）。{" "}
+      スナップショット {id} のダンプを、各コンポーネントのコンテナから消します（トレースは残ります）。{" "}
       <button
         type="button"
         onClick={() => {

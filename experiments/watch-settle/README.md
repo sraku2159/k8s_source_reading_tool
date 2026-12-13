@@ -4,7 +4,7 @@
 
 ## 使い方
 
-`experiments/breakpoint-lease/lib.sh` の場所の決まりで、`$EXP`（既定 `/home/claude/exp396`）に通常ビルドのバイナリ（`bin/`: etcd v3.6.8、kube-apiserver・kube-controller-manager・kube-scheduler v1.36.0、selfsim）と `secrets/` があること。
+`experiments/breakpoint-lease/lib.sh` の場所の決まりで、`$EXP`（デフォルト `/home/claude/exp396`）に通常ビルドのバイナリ（`bin/`: etcd v3.6.8、kube-apiserver・kube-controller-manager・kube-scheduler v1.36.0、selfsim）と `secrets/` があること。
 
 ```sh
 EXP=/home/claude/exp396 ./up.sh

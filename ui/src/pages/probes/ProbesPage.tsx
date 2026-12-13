@@ -32,7 +32,7 @@ function ProbesView({ component }: { component: string }) {
   const { list, actionError, set, remove, restore } = useProbes(component);
   const [params] = useSearchParams();
   const [form, setForm] = useState<ProbeForm>(() => initialForm(params));
-  // フォームを作り直すための番号。一覧の「もとに足す」で中身を入れ替えたら増やす。
+  // フォームを作り直すための番号。一覧の「コピーして足す」で中身を入れ替えたら増やす。
   const [formKey, setFormKey] = useState(0);
   const [done, setDone] = useState<string>();
   const [note, setNote] = useState<string>();
@@ -163,8 +163,8 @@ function ProbeItem({
           外す
         </button>
       )}{" "}
-      <button type="button" aria-label={`${d.id} をもとに足す`} onClick={() => onEdit(d)}>
-        {probe.added ? "直す" : "もとに足す"}
+      <button type="button" aria-label={`${d.id} をコピーして足す`} onClick={() => onEdit(d)}>
+        {probe.added ? "直す" : "コピーして足す"}
       </button>
     </li>
   );

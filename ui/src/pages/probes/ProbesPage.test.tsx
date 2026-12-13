@@ -147,7 +147,7 @@ describe("ProbesPage", () => {
   it("copies a builtin probe into the form to replace it, and says when the change could not reach the recording", async () => {
     const fake = fakeProbes("agent unreachable");
     open(`/components/${kcm}/probes`, fake.service);
-    fireEvent.click(await screen.findByRole("button", { name: "kcm-deployment-sync をもとに足す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "kcm-deployment-sync をコピーして足す" }));
     const form = screen.getByRole("form", { name: "観測する箇所を足す" });
     expect(field(form, "ID")).toHaveProperty("value", "kcm-deployment-sync");
     expect(field(form, "取り出す値 1 の式")).toHaveProperty("value", "key");
@@ -155,7 +155,7 @@ describe("ProbesPage", () => {
     fireEvent.click(within(form).getByRole("button", { name: "足す" }));
 
     expect((await screen.findByRole("alert", { name: "反映できなかった変更" })).textContent).toBe(
-      "変更は持ちましたが、記録の途中のトレースには反映できませんでした。次の記録から効きます（agent unreachable）",
+      "変更は受け付けましたが、記録の途中のトレースには反映できませんでした。次の記録から効きます（agent unreachable）",
     );
     expect(fake.set[0]).toMatchObject({ id: "kcm-deployment-sync", return: true });
   });

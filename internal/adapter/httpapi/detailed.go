@@ -39,9 +39,9 @@ func (d detailedFunctionService) ListDetailedFunctions(context.Context, *connect
 		fns = d.detailed.List()
 	}
 	return connect.NewResponse(&uiv1.ListDetailedFunctionsResponse{
-		Functions: commonproto.Map(fns, detailedFunctionToProto),
-		MinDepth:  domain.MinDetailDepth,
-		MaxDepth:  domain.MaxDetailDepth,
+		Functions:    commonproto.Map(fns, detailedFunctionToProto),
+		DefaultLimit: domain.DefaultCaptureLimit,
+		MaxLimit:     domain.MaxCaptureLimit,
 	}), nil
 }
 
@@ -72,9 +72,9 @@ func (d detailedFunctionService) RemoveDetailedFunction(ctx context.Context, req
 }
 
 func detailedFunctionToProto(f domain.DetailedFunction) *uiv1.DetailedFunction {
-	return &uiv1.DetailedFunction{Component: string(f.Component), Function: f.Function, Depth: int32(f.Depth)}
+	return &uiv1.DetailedFunction{Component: string(f.Component), Function: f.Function, Limit: int32(f.Limit)}
 }
 
 func detailedFunctionFromProto(f *uiv1.DetailedFunction) domain.DetailedFunction {
-	return domain.DetailedFunction{Component: domain.ComponentName(f.GetComponent()), Function: f.GetFunction(), Depth: int(f.GetDepth())}
+	return domain.DetailedFunction{Component: domain.ComponentName(f.GetComponent()), Function: f.GetFunction(), Limit: int(f.GetLimit())}
 }

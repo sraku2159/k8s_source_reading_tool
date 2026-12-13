@@ -212,7 +212,7 @@ describe("StepPage", () => {
 
     await act(() => router.navigate("/traces/t1/steps/s5"));
     expect(screen.getByRole("region", { name: "関数の流れ" }).textContent).toContain(
-      "追跡の方式が捨てたイベントのステップには、スタックがありません。",
+      "取りこぼしたイベントのステップには、スタックがありません。",
     );
 
     await act(() => router.navigate("/traces/t1/steps/nope"));
@@ -267,7 +267,7 @@ describe("StepPage", () => {
     fireEvent.click(sync);
     expect(sync.getAttribute("aria-expanded")).toBe("true");
     const args = within(flow).getByRole("list", { name: "引数" });
-    expect(within(args).getByLabelText("obj").textContent).toBe("▸ obj interface {} (*apps.Deployment) = 0xc000");
+    expect(within(args).getByLabelText("obj").textContent).toBe("▸ obj interface {}(*apps.Deployment) = 0xc000");
     expect(within(flow).getByLabelText("err").textContent).toBe("err error = 読めませんでした（optimized away）");
 
     fireEvent.click(within(args).getByRole("button", { name: "obj を開く" }));
@@ -278,7 +278,7 @@ describe("StepPage", () => {
 
     fireEvent.click(within(flow).getByRole("button", { name: "workqueue.(*Typed[...]).Get の引数とローカル変数" }));
     expect(within(flow).getByLabelText("item").textContent).toBe(
-      "item *string = 0xc100（記録した深さより先です。スナップショットかブレークポイントで開けます）",
+      "item *string = 0xc100（記録したときには中身を読んでいません。スナップショットかブレークポイントで開けます）",
     );
   });
 

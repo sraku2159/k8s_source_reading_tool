@@ -30,9 +30,9 @@ import { useTrace } from "./trace/useTrace";
  * ステップを足していく。子のページ（ステップ）も表示し、読んだトレースを子のページに渡す（TraceOutlet）。
  * 送信したデータに関係しない処理は既定で隠し、URL の unrelated=show で出す（リンクで同じ表示を渡せるように）。
  * 記録の途中は記録の状態を読み、記録が終わったら取り直して、関連付けと関係しない処理の分け方を出す。
- * 記録の途中に取ったスナップショットは、ステップの並びの取った時刻の位置に印として出す。記録の途中は、
- * このページからもスナップショットを取れる（取ったら、印が付いたトレースを取り直す）。記録の途中にコンポーネントを
- * 起動し直したときも、その時刻の位置に印を出す（その後のステップは新しいプロセスのもの）。
+ * 記録の途中に取ったスナップショットは、ステップの並びの取った時刻の位置にマークとして出す。記録の途中は、
+ * このページからもスナップショットを取れる（取ったら、マークが付いたトレースを取り直す）。記録の途中にコンポーネントを
+ * 起動し直したときも、その時刻の位置にマークを出す（その後のステップは新しいプロセスのもの）。
  */
 export function TracePage() {
   const { traceId = "" } = useParams();
@@ -97,7 +97,7 @@ function TraceContent({ trace, view, reload }: { trace: Trace; view: TraceView; 
           <>
             <span aria-label="記録の状態">記録中</span>{" "}
             <button type="button" onClick={reload}>
-              取り直す
+              トレースを読み直す
             </button>
           </>
         ) : (
@@ -169,7 +169,7 @@ function StepItem({ row }: { row: StepRow }) {
       {merge ? (
         <span aria-label="まとまり">
           {" "}
-          ［まとまり {merge.group}: {merge.size} 件を1回の処理に］
+          ［まとまり {merge.group}: {merge.size} 件を workqueue が1回で処理］
         </span>
       ) : null}
       {repetition ? (
@@ -183,7 +183,7 @@ function StepItem({ row }: { row: StepRow }) {
   );
 }
 
-/** ステップの並びの中の、スナップショットの印。押すとスナップショットの一覧のその行を開く。 */
+/** ステップの並びの中の、スナップショットのマーク。押すとスナップショットの一覧のその行を開く。 */
 function SnapshotMarkItem({ mark }: { mark: SnapshotMarkRow }) {
   return (
     <li aria-label={`スナップショット ${mark.id}`}>
@@ -193,7 +193,7 @@ function SnapshotMarkItem({ mark }: { mark: SnapshotMarkRow }) {
   );
 }
 
-/** ステップの並びの中の、コンポーネントを起動し直した印。これより後の、そのコンポーネントのステップは新しいプロセスのもの。 */
+/** ステップの並びの中の、コンポーネントを起動し直したマーク。これより後の、そのコンポーネントのステップは新しいプロセスのもの。 */
 function RestartMarkItem({ mark }: { mark: RestartMarkRow }) {
   const reason = describeRestartReason(mark.reason);
   return (
@@ -215,8 +215,7 @@ function MergeList({ view }: { view: TraceView }) {
       <ul>
         {view.merges.map((m) => (
           <li key={m.group}>
-            まとまり {m.group}: ステップ {formatOrders(m.rows)} の {m.rows.length} 件が、workqueue
-            で1回の処理にまとまりました
+            まとまり {m.group}: ステップ {formatOrders(m.rows)} の {m.rows.length} 件を、workqueue が1回で処理しました
             {m.key ? `（${formatKey(m.key)}）` : ""}
           </li>
         ))}
