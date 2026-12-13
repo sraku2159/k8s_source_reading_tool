@@ -127,7 +127,7 @@ func TestProvisionWithFakeEnvironmentThenStartCluster(t *testing.T) {
 	h.expectEtcdBuiltFrom(commitEtcd368, "1.24.13")
 
 	// 作った箱を削除し、同じ定義から作り直す（要件の「作ったコンテナと保存したデータを削除し、同じ定義から作り直す」）。
-	if err := p.provisioner.Destroy(ctx, def); err != nil {
+	if err := p.provisioner.Destroy(ctx, def, domain.DestroyWithData); err != nil {
 		t.Fatalf("Destroy: %v", err)
 	}
 	if got := env.Boxes(); len(got) != 0 {

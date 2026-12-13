@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"net"
-	"reflect"
 	"slices"
 	"strconv"
 	"sync"
@@ -57,7 +56,8 @@ func (e *Environment) Credentials(name string) (domain.AgentCredentials, bool) {
 	return c, ok
 }
 
-// Create は port.Environment を満たす。set.Credentials を箱ごとに覚え、前のものと置き換える。
+// Create は port.Environment を満たす。set.Credentials を箱ごとに覚え、前のものと置き換える。定義が変わった箱は
+// 作り直す（新しい定義で覚え直す）。
 func (e *Environment) Create(_ context.Context, set domain.BoxSet) (domain.Endpoints, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -67,9 +67,6 @@ func (e *Environment) Create(_ context.Context, set domain.BoxSet) (domain.Endpo
 	for _, b := range set.Boxes {
 		if b.Kind != domain.BoxContainer && b.Kind != domain.BoxMachine {
 			return domain.Endpoints{}, fmt.Errorf("fake environment: box %q has unknown kind %q: %w", b.Name, b.Kind, domain.ErrInvalidArgument)
-		}
-		if old, ok := e.boxes[b.Name]; ok && !reflect.DeepEqual(old, b) {
-			return domain.Endpoints{}, fmt.Errorf("fake environment: box %q already exists with another definition: %w", b.Name, domain.ErrAlreadyExists)
 		}
 	}
 	ep := domain.Endpoints{Agents: map[string]string{}}
@@ -88,8 +85,8 @@ func (e *Environment) Create(_ context.Context, set domain.BoxSet) (domain.Endpo
 	return ep, nil
 }
 
-// Destroy は port.Environment を満たす。
-func (e *Environment) Destroy(_ context.Context, set domain.BoxSet) error {
+// Destroy は port.Environment を満たす。偽物は置き場を持たないので、scope によらず箱を消す。
+func (e *Environment) Destroy(_ context.Context, set domain.BoxSet, _ domain.DestroyScope) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, b := range set.Boxes {

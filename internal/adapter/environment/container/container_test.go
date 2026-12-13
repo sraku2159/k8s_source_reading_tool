@@ -23,11 +23,14 @@ type fakeDocker struct {
 	containers map[string]*fakeContainer
 	volumes    map[string]bool
 	networks   map[string]bool
-	calls      [][]string
+	// images は、イメージの名前から ID へ。ないイメージの ID は "sha256:" と名前にする。
+	images map[string]string
+	calls  [][]string
 }
 
 type fakeContainer struct {
 	args     []string // create の引数
+	image    string   // 作ったときのイメージの ID
 	labels   map[string]string
 	running  bool
 	restarts int
@@ -36,7 +39,7 @@ type fakeContainer struct {
 }
 
 func newFakeDocker() *fakeDocker {
-	return &fakeDocker{containers: map[string]*fakeContainer{}, volumes: map[string]bool{}, networks: map[string]bool{}}
+	return &fakeDocker{containers: map[string]*fakeContainer{}, volumes: map[string]bool{}, networks: map[string]bool{}, images: map[string]string{}}
 }
 
 func (d *fakeDocker) run(_ context.Context, args ...string) ([]byte, error) {
@@ -55,7 +58,9 @@ func (d *fakeDocker) run(_ context.Context, args ...string) ([]byte, error) {
 		for _, k := range slices.Sorted(maps.Keys(c.labels)) {
 			labels = append(labels, fmt.Sprintf("%q:%q", k, c.labels[k]))
 		}
-		return fmt.Appendf(nil, "%t {%s}\n", c.running, strings.Join(labels, ",")), nil
+		return fmt.Appendf(nil, "%t %q {%s}\n", c.running, c.image, strings.Join(labels, ",")), nil
+	case len(args) >= 2 && args[0] == "image" && args[1] == "inspect":
+		return fmt.Appendf(nil, "%q\n", d.imageID(args[len(args)-1])), nil
 	case len(args) >= 2 && args[0] == "container" && args[1] == "create":
 		c := &fakeContainer{args: args[2:], labels: map[string]string{}, files: map[string]string{}}
 		var name string
@@ -77,6 +82,7 @@ func (d *fakeDocker) run(_ context.Context, args ...string) ([]byte, error) {
 				}
 			}
 		}
+		c.image = d.imageID(imageArg(args[2:]))
 		if _, dup := d.containers[name]; dup {
 			return nil, fmt.Errorf("Conflict. The container name %q is already in use", name)
 		}
@@ -140,6 +146,45 @@ func (d *fakeDocker) run(_ context.Context, args ...string) ([]byte, error) {
 		return nil, nil
 	}
 	return nil, fmt.Errorf("fake docker: unexpected command %q", args)
+}
+
+// imageID は、イメージ name のいまの ID を返す（d.mu を持って呼ぶ）。
+func (d *fakeDocker) imageID(name string) string {
+	if id, ok := d.images[name]; ok {
+		return id
+	}
+	return "sha256:" + name
+}
+
+// imageArg は、create の引数（OPTIONS IMAGE COMMAND...）からイメージを返す。値をとるオプションは値を飛ばす。
+func imageArg(args []string) string {
+	for i := 0; i < len(args); i++ {
+		if !strings.HasPrefix(args[i], "--") {
+			return args[i]
+		}
+		i++
+	}
+	return ""
+}
+
+// setImage は、イメージ name を作り直したことにする（ID を id にする）。
+func (d *fakeDocker) setImage(name, id string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.images[name] = id
+}
+
+// countCalls は、docker のコマンドが prefix で始まる呼び出しの数を返す。
+func (d *fakeDocker) countCalls(prefix ...string) int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	n := 0
+	for _, c := range d.calls {
+		if len(c) >= len(prefix) && slices.Equal(c[:len(prefix)], prefix) {
+			n++
+		}
+	}
+	return n
 }
 
 func (d *fakeDocker) container(name string) (*fakeContainer, bool) {
@@ -274,8 +319,8 @@ func TestCreateAgainReplacesTheCredentials(t *testing.T) {
 	}
 }
 
-// 定義が変わった箱が1つでもあれば、ほかの箱も含めて何も変えない。
-func TestCreateWithAChangedDefinitionChangesNothing(t *testing.T) {
+// 定義が変わった箱だけを消して作り直し、ほかの箱と volume はそのまま使う。
+func TestCreateRecreatesOnlyTheChangedBox(t *testing.T) {
 	d := newFakeDocker()
 	env := newEnvironment(t, d)
 	set := testSet()
@@ -285,14 +330,94 @@ func TestCreateWithAChangedDefinitionChangesNothing(t *testing.T) {
 	changed := set
 	changed.Boxes = slices.Clone(set.Boxes)
 	changed.Boxes[1].MemoryMiB = 4096
+	if _, err := env.Create(t.Context(), changed); err != nil {
+		t.Fatalf("Create with a changed definition: %v", err)
+	}
+	if n := d.countCalls("container", "rm", "--force", "kaidoku-test-etcd-0"); n != 1 {
+		t.Errorf("etcd-0 was removed %d times, want once", n)
+	}
+	if n := d.countCalls("container", "rm", "--force", "kaidoku-test-backend"); n != 0 {
+		t.Errorf("backend was removed %d times, want never (its definition did not change)", n)
+	}
+	if n := d.countCalls("volume", "rm"); n != 0 {
+		t.Errorf("%d volumes were removed, want none", n)
+	}
+	etcd, _ := d.container("kaidoku-test-etcd-0")
+	if !strings.Contains(strings.Join(etcd.args, " "), "--memory 4096m") || !etcd.running {
+		t.Errorf("etcd-0 after the re-creation: running %v, args %q, want running with the new memory", etcd.running, etcd.args)
+	}
+	if etcd.files[container.CredentialsDir+"/agent.key"] != "etcd-key" {
+		t.Errorf("the re-created etcd-0 has key %q, want its key placed again", etcd.files[container.CredentialsDir+"/agent.key"])
+	}
+}
+
+// 同じ名前のイメージを作り直したら、前のイメージで作ったコンテナを作り直す（docker はコンテナを作ったときの
+// イメージを使い続けるため）。
+func TestCreateRecreatesABoxWhoseImageWasRebuilt(t *testing.T) {
+	d := newFakeDocker()
+	env := newEnvironment(t, d)
+	set := testSet()
+	if _, err := env.Create(t.Context(), set); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	d.setImage("kaidoku-dev:test", "sha256:rebuilt")
+	if _, err := env.Create(t.Context(), set); err != nil {
+		t.Fatalf("Create after rebuilding the image: %v", err)
+	}
+	for _, b := range set.Boxes {
+		c, _ := d.container("kaidoku-test-" + b.Name)
+		if c.image != "sha256:rebuilt" || !c.running {
+			t.Errorf("box %s runs image %q (running %v), want the rebuilt image", b.Name, c.image, c.running)
+		}
+	}
+	if n := d.countCalls("volume", "rm"); n != 0 {
+		t.Errorf("%d volumes were removed, want none", n)
+	}
+}
+
+// 同じ名前のコンテナがこの組のものでなければ、消さずに断る。
+func TestCreateRefusesAContainerOfAnotherSet(t *testing.T) {
+	d := newFakeDocker()
+	env := newEnvironment(t, d)
+	set := testSet()
+	if _, err := env.Create(t.Context(), set); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	etcd, _ := d.container("kaidoku-test-etcd-0")
+	etcd.labels["io.kaidoku.set"] = "someone-else"
 	before := len(d.calls)
-	if _, err := env.Create(t.Context(), changed); !errors.Is(err, domain.ErrAlreadyExists) {
-		t.Fatalf("Create with a changed definition: %v, want ErrAlreadyExists", err)
+	if _, err := env.Create(t.Context(), set); !errors.Is(err, domain.ErrAlreadyExists) {
+		t.Fatalf("Create over another set's container: %v, want ErrAlreadyExists", err)
 	}
 	for _, c := range d.calls[before:] {
 		if c[1] != "inspect" {
-			t.Errorf("Create with a changed definition ran %q", c)
+			t.Errorf("Create over another set's container ran %q", c)
 		}
+	}
+}
+
+// 既定の Destroy は volume を残し、DestroyWithData のときだけ消す。
+func TestDestroyKeepsTheVolumesUnlessWithData(t *testing.T) {
+	d := newFakeDocker()
+	env := newEnvironment(t, d)
+	set := testSet()
+	if _, err := env.Create(t.Context(), set); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if err := env.Destroy(t.Context(), set, domain.DestroyBoxes); err != nil {
+		t.Fatalf("Destroy: %v", err)
+	}
+	if _, ok := d.container("kaidoku-test-etcd-0"); ok {
+		t.Error("etcd-0 is left after Destroy")
+	}
+	if !d.volumes["kaidoku-test-sources"] {
+		t.Error("Destroy removed the volume, want it kept")
+	}
+	if err := env.Destroy(t.Context(), set, domain.DestroyWithData); err != nil {
+		t.Fatalf("Destroy with the data: %v", err)
+	}
+	if d.volumes["kaidoku-test-sources"] {
+		t.Error("Destroy with the data left the volume")
 	}
 }
 
