@@ -58,10 +58,14 @@ func stop(t *testing.T, rec *usecase.Recording) domain.Trace {
 	return tr
 }
 
-// syncAndHit は、syncDeployment を観測し、同じ goroutine（21）がその入口に当たったことにする。
-func (w captureWorld) syncAndHit(key string) {
-	w.tracer.Run(kcmProcess, syncDeployment(key))
-	w.captures.Hit(kcmProcess, fnSyncDeployment, 21)
+// syncAndHit は、goroutine g の syncDeployment を観測し、同じ goroutine がその入口に当たったことにする。
+// 続けて呼ぶときは g を変える（同じ goroutine の呼び出しが domain.CaptureStepWindow の中に並ぶと、どのステップと
+// 結びつくかが時刻の揺れで変わるため）。
+func (w captureWorld) syncAndHit(g domain.GoroutineID) {
+	call := syncDeployment("default/web")
+	call.Goroutine = g
+	w.tracer.Run(kcmProcess, call)
+	w.captures.Hit(kcmProcess, fnSyncDeployment, g)
 }
 
 var kcmCaptureProcess = capturesfake.Process{Process: kcmProcess, Functions: []string{fnSyncDeployment, fnWorkqueueAdd}}
@@ -71,11 +75,11 @@ func TestRecordCapturesDetailedFunctions(t *testing.T) {
 	w := newCaptureWorld(t, 0, kcmCaptureProcess,
 		domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment, Depth: domain.MinDetailDepth, Limit: 2})
 	rec := w.start(t)
-	w.syncAndHit("default/web")
+	w.syncAndHit(21)
 	w.tracer.Run(kcmProcess, workqueueAdd("default/web"))
 	w.captures.Hit(kcmProcess, fnWorkqueueAdd, 11) // 指定していない関数は写さない
-	w.syncAndHit("default/web")
-	w.syncAndHit("default/web") // 3回目は上限を超えるので写さない
+	w.syncAndHit(22)
+	w.syncAndHit(23) // 3回目は上限を超えるので写さない
 	tr := stop(t, rec)
 
 	syncs := stepIDs(t, tr, "controller-sync")
@@ -92,7 +96,7 @@ func TestRecordCapturesDetailedFunctions(t *testing.T) {
 	}
 	for i, m := range marks {
 		c := stored[i]
-		if m.Capture != c.ID || m.Component != kcm || m.Function != fnSyncDeployment || m.Goroutine != 21 ||
+		if m.Capture != c.ID || m.Component != kcm || m.Function != fnSyncDeployment || m.Goroutine != domain.GoroutineID(21+i) ||
 			!m.At.Equal(c.At) || m.Paused != c.Paused || m.Step != syncs[i] {
 			t.Errorf("mark %d = %+v, want capture %+v at step %s", i, m, c, syncs[i])
 		}
@@ -106,21 +110,21 @@ func TestRecordCaptureBudget(t *testing.T) {
 	w := newCaptureWorld(t, 1<<20, kcmCaptureProcess, // 写し1つぶん
 		domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment, Depth: domain.MinDetailDepth})
 	rec := w.start(t)
-	w.syncAndHit("default/web")
-	w.syncAndHit("default/web")
+	w.syncAndHit(21)
+	w.syncAndHit(22)
 	tr := stop(t, rec)
 	syncs := stepIDs(t, tr, "controller-sync")
 	if len(tr.Result.Captures) != 1 || tr.Result.Captures[0].Step != syncs[0] {
 		t.Fatalf("captures = %+v", tr.Result.Captures)
 	}
 	skips := tr.Result.CaptureSkips
-	if len(skips) != 1 || skips[0].Reason != domain.CaptureOverBudget || skips[0].Goroutine != 21 || skips[0].Step != syncs[1] {
+	if len(skips) != 1 || skips[0].Reason != domain.CaptureOverBudget || skips[0].Goroutine != 22 || skips[0].Step != syncs[1] {
 		t.Fatalf("skips = %+v, want over-budget at %s", skips, syncs[1])
 	}
 
 	// 次の記録では、残している写しで上限に達しているので取り付けない。
 	rec = w.start(t)
-	w.syncAndHit("default/web")
+	w.syncAndHit(21)
 	tr = stop(t, rec)
 	skips = tr.Result.CaptureSkips
 	if len(tr.Result.Captures) != 0 || len(skips) != 1 || skips[0].Reason != domain.CaptureOverBudget ||
@@ -133,7 +137,7 @@ func TestRecordCaptureBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec = w.start(t)
-	w.syncAndHit("default/web")
+	w.syncAndHit(21)
 	if tr := stop(t, rec); len(tr.Result.Captures) != 1 {
 		t.Fatalf("captures after delete = %+v", tr.Result.Captures)
 	}
@@ -151,7 +155,7 @@ func TestRecordCaptureFailuresDoNotStopRecording(t *testing.T) {
 			w := newCaptureWorld(t, 0, process,
 				domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment, Depth: domain.MinDetailDepth})
 			rec := w.start(t)
-			w.syncAndHit("default/web")
+			w.syncAndHit(21)
 			tr := stop(t, rec)
 			if len(tr.Steps) != 1 || len(tr.Result.Captures) != 0 {
 				t.Fatalf("steps = %+v, captures = %+v", tr.Steps, tr.Result.Captures)

@@ -106,6 +106,8 @@ type activeRecording struct {
 	rec *Recording
 	// stop は Stop の求め。容量1で、最初の求めだけが入る。
 	stop chan struct{}
+	// held なら、静かな時間と上限の時間では終えない（StartHeld）。
+	held bool
 	// finished は watch が記録を終えたら閉じる。閉じたあとは result を誰でも読める。
 	finished chan struct{}
 	result   StopResult
@@ -143,6 +145,18 @@ func NewTracing(cfg TracingConfig) (*Tracing, error) {
 // domain.ErrNotReady を返し、どちらもトレースを作らない。それ以外のエラーは Recorder.Start のもの。
 // ctx は準備のあいだだけ使う。
 func (t *Tracing) Start(ctx context.Context, header domain.TraceHeader) (domain.TraceID, error) {
+	return t.start(ctx, header, false)
+}
+
+// StartHeld は Start と同じく記録を始めるが、静かな時間（QuietPeriod）と上限の時間（MaxDuration）では終えず、
+// Stop を呼ぶまで続ける。どの取り付けのイベントも終わったとき（RestartGrace のうちに取り付け直されなかったとき）は
+// Start と同じく終える。呼ぶ側が送信を何度も繰り返し、そのあいだの記録を自分で終える追跡の重さの測定
+// （OverheadMeter、#396）のためのもの。既定の15組は上限の時間より長くかかる。
+func (t *Tracing) StartHeld(ctx context.Context, header domain.TraceHeader) (domain.TraceID, error) {
+	return t.start(ctx, header, true)
+}
+
+func (t *Tracing) start(ctx context.Context, header domain.TraceHeader, held bool) (domain.TraceID, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.cur != nil {
@@ -159,7 +173,7 @@ func (t *Tracing) Start(ctx context.Context, header domain.TraceHeader) (domain.
 	if err != nil {
 		return "", err
 	}
-	a := &activeRecording{rec: rec, stop: make(chan struct{}, 1), finished: make(chan struct{})}
+	a := &activeRecording{rec: rec, stop: make(chan struct{}, 1), held: held, finished: make(chan struct{})}
 	t.cur = a
 	go t.watch(context.WithoutCancel(ctx), a)
 	return rec.ID(), nil
@@ -254,10 +268,17 @@ func (t *Tracing) watch(ctx context.Context, a *activeRecording) {
 	quiet := time.NewTimer(t.quiet)
 	quiet.Stop()
 	limit := time.NewTimer(t.max)
+	if a.held {
+		limit.Stop()
+	}
 	defer quiet.Stop()
 	defer limit.Stop()
 
-	reason := waitStop(a, quiet, limit, t.quiet, t.grace)
+	period := t.quiet
+	if a.held {
+		period = 0 // 静かな時間を測らない。
+	}
+	reason := waitStop(a, quiet, limit, period, t.grace)
 	trace, err := a.rec.Stop(ctx)
 	a.result = StopResult{ID: a.rec.ID(), Reason: reason, Trace: trace, Err: err}
 
@@ -274,6 +295,7 @@ func (t *Tracing) watch(ctx context.Context, a *activeRecording) {
 
 // waitStop は、記録を終える理由が来るまで待つ。どの取り付けのイベントも終わったら（Recording.Idle）、静かな時間を
 // 測るのをやめて grace だけ待ち、そのあいだに取り付け直されたら（Recording.attached）静かな時間を測り直す。
+// period が 0 なら静かな時間を測らない（StartHeld）。
 func waitStop(a *activeRecording, quiet, limit *time.Timer, period, grace time.Duration) StopReason {
 	var (
 		stepped bool // 最初のステップが届いたか。静かな時間はそこから測る。
@@ -295,7 +317,7 @@ func waitStop(a *activeRecording, quiet, limit *time.Timer, period, grace time.D
 		case <-a.rec.stepped:
 			stepped = true
 			if waiting == nil {
-				quiet.Reset(period)
+				resetQuiet(quiet, period)
 			}
 		case <-quiet.C:
 			return StopQuiet
@@ -312,14 +334,14 @@ func waitStop(a *activeRecording, quiet, limit *time.Timer, period, grace time.D
 				waiting.Stop()
 				waiting, waitC = nil, nil
 				if stepped {
-					quiet.Reset(period)
+					resetQuiet(quiet, period)
 				}
 			}
 		case <-waitC:
 			if !isClosed(a.rec.Idle()) { // 取り付け直したばかりで、attached をまだ受けていない。
 				waiting, waitC = nil, nil
 				if stepped {
-					quiet.Reset(period)
+					resetQuiet(quiet, period)
 				}
 				continue
 			}
@@ -334,5 +356,12 @@ func isClosed(ch <-chan struct{}) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+// resetQuiet は、静かな時間を測り直す。period が 0 なら測らない。
+func resetQuiet(quiet *time.Timer, period time.Duration) {
+	if period > 0 {
+		quiet.Reset(period)
 	}
 }

@@ -19,6 +19,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc"
+	agentcaptures "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/captures/agent"
 	agentruntime "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/agent"
 	agentdebugger "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/agent"
 	agentsnapshots "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/snapshots/agent"
@@ -130,7 +131,7 @@ func agentDialer(creds domain.AgentCredentials, addr func(box string) string) di
 
 // boxesRuntime は、componentBoxes の箱のエージェントに起動などを、buildBox のエージェントにビルドを振り分ける
 // ComponentRuntime を作る。同じ箱には1つのクライアントでつなぐ。あわせて、コンポーネントの名前から、それを置いた
-// 箱のエージェントのクライアントを返す（追跡の方式 tracer/agent と、スナップショットの snapshots/agent に渡す）。
+// 箱のエージェントのクライアントを返す（追跡の方式 tracer/agent、スナップショットの snapshots/agent、写しの captures/agent に渡す）。
 func boxesRuntime(dial dialAgent, componentBoxes map[domain.ComponentName]string, buildBox string) (*agentruntime.Runtime, map[domain.ComponentName]agent.API, error) {
 	byBox := map[string][]domain.ComponentName{}
 	for _, c := range slices.Sorted(maps.Keys(componentBoxes)) {
@@ -252,7 +253,7 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	}()
 	// 追跡は、コンポーネントを置いた箱のエージェントが、箱の中で eBPF で行う（docs/decisions/0006-runtime-topology.md、
 	// 0007）。
-	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime, tracer: agenttracer.New(agents), snapshots: agentsnapshots.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig}, ui, log)
+	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime, tracer: agenttracer.New(agents), snapshots: agentsnapshots.New(agents), captures: agentcaptures.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig}, ui, log)
 	if err != nil {
 		return err
 	}

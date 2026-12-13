@@ -48,6 +48,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/atomicfile"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/traceproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -158,7 +160,7 @@ func (s *Store) Create(ctx context.Context, header domain.TraceHeader) (domain.T
 		if err != nil {
 			return "", fmt.Errorf("file trace store: create: %w", err)
 		}
-		if err := writeFileAtomic(tmp, metaFile, data); err != nil {
+		if err := atomicfile.Write(filepath.Join(tmp, metaFile), data); err != nil {
 			return "", fmt.Errorf("file trace store: create: %w", err)
 		}
 		// 空でないディレクトリへの rename は失敗するので、ID が重なっても既存のトレースを上書きしない。
@@ -169,7 +171,7 @@ func (s *Store) Create(ctx context.Context, header domain.TraceHeader) (domain.T
 			return "", fmt.Errorf("file trace store: create: %w", err)
 		}
 		renamed = true
-		if err := syncDir(s.root); err != nil {
+		if err := atomicfile.SyncDir(s.root); err != nil {
 			return "", fmt.Errorf("file trace store: create: %w", err)
 		}
 		return id, nil
@@ -253,7 +255,7 @@ func (s *Store) lockForWrite(ctx context.Context, id domain.TraceID) (unlock fun
 
 // AppendStep は port.TraceStore を満たす。値を先に足し、ステップの行を足したところで、ステップが足されたことにする。
 func (s *Store) AppendStep(ctx context.Context, id domain.TraceID, step domain.Step, values domain.StepValues) error {
-	stepLine, err := marshalLine(stepToProto(step))
+	stepLine, err := marshalLine(traceproto.StepToProto(step))
 	if err != nil {
 		return fmt.Errorf("file trace store: trace %q: encode step: %w", id, err)
 	}
@@ -277,7 +279,7 @@ func (s *Store) AppendStep(ctx context.Context, id domain.TraceID, step domain.S
 
 // AppendSnapshot は port.TraceStore を満たす。
 func (s *Store) AppendSnapshot(ctx context.Context, id domain.TraceID, mark domain.SnapshotMark) error {
-	line, err := marshalLine(markToProto(mark))
+	line, err := marshalLine(traceproto.SnapshotMarkToProto(mark))
 	if err != nil {
 		return fmt.Errorf("file trace store: trace %q: encode snapshot mark: %w", id, err)
 	}
@@ -295,7 +297,7 @@ func (s *Store) AppendSnapshot(ctx context.Context, id domain.TraceID, mark doma
 // AppendRestart は port.TraceStore を満たす。restarts.jsonl を足す前に作った版 4 のトレースには、ここで
 // 空のファイルを作ってから書く。
 func (s *Store) AppendRestart(ctx context.Context, id domain.TraceID, mark domain.RestartMark) error {
-	line, err := marshalLine(restartToProto(mark))
+	line, err := marshalLine(traceproto.RestartMarkToProto(mark))
 	if err != nil {
 		return fmt.Errorf("file trace store: trace %q: encode restart mark: %w", id, err)
 	}
@@ -316,7 +318,7 @@ func (s *Store) AppendRestart(ctx context.Context, id domain.TraceID, mark domai
 
 // Finish は port.TraceStore を満たす。
 func (s *Store) Finish(ctx context.Context, id domain.TraceID, result domain.TraceResult) error {
-	data, err := marshalDocument(resultToProto(result))
+	data, err := marshalDocument(traceproto.ResultToProto(result))
 	if err != nil {
 		return fmt.Errorf("file trace store: trace %q: encode result: %w", id, err)
 	}
@@ -325,7 +327,7 @@ func (s *Store) Finish(ctx context.Context, id domain.TraceID, result domain.Tra
 		return err
 	}
 	defer unlock()
-	if err := writeFileAtomic(s.dir(id), resultFile, data); err != nil {
+	if err := atomicfile.Write(filepath.Join(s.dir(id), resultFile), data); err != nil {
 		return fmt.Errorf("file trace store: trace %q: finish: %w", id, err)
 	}
 	return nil

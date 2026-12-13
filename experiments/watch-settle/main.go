@@ -31,7 +31,7 @@ import (
 type recordingStub struct{ overhead domain.Overhead }
 
 func (r *recordingStub) Current() (domain.TraceID, bool) { return "", false }
-func (r *recordingStub) Start(context.Context, domain.TraceHeader) (domain.TraceID, error) {
+func (r *recordingStub) StartHeld(context.Context, domain.TraceHeader) (domain.TraceID, error) {
 	return "stub", nil
 }
 func (r *recordingStub) SetOverhead(_ domain.TraceID, o domain.Overhead) error {

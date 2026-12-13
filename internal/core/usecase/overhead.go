@@ -23,7 +23,9 @@ const (
 // OverheadRecording は、追跡ありの回を記録する口。*Tracing が満たす。
 type OverheadRecording interface {
 	Current() (domain.TraceID, bool)
-	Start(ctx context.Context, header domain.TraceHeader) (domain.TraceID, error)
+	// StartHeld は、Stop を呼ぶまで静かな時間や上限の時間では終えない記録を始める（Tracing.StartHeld）。
+	// 15組の測定は Tracing の上限の時間（DefaultMaxDuration）より長くかかる。
+	StartHeld(ctx context.Context, header domain.TraceHeader) (domain.TraceID, error)
 	SetOverhead(id domain.TraceID, o domain.Overhead) error
 	Stop(ctx context.Context) (domain.Trace, error)
 }
@@ -152,7 +154,7 @@ func (m *OverheadMeter) Measure(ctx context.Context, req OverheadRequest) (domai
 		}
 	}
 	head := objs.traced[0]
-	id, err := m.recording.Start(ctx, domain.TraceHeader{Object: domain.SubmittedObject{
+	id, err := m.recording.StartHeld(ctx, domain.TraceHeader{Object: domain.SubmittedObject{
 		GVK: head.GVK, Namespace: head.Namespace, Name: head.Name, Operation: domain.OperationCreate,
 	}})
 	if err != nil {
