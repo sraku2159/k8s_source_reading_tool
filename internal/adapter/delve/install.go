@@ -1,0 +1,109 @@
+package delve
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"syscall"
+	"time"
+)
+
+// Package は、Delve の公開版の dlv のパッケージ（go install に渡す）。
+const Package = "github.com/go-delve/delve/cmd/dlv"
+
+// DirLauncher は、dir に版ごとに入れた dlv（<dir>/<版>/dlv）を動かす Launcher を返す
+// （docs/decisions/0015-delve-in-shared-volume.md の「決めたこと」の3）。dir は読むだけでよい。
+func DirLauncher(dir string) Launcher {
+	return func(version string) []string { return []string{InstalledPath(dir, version)} }
+}
+
+// InstalledPath は、dir に入れた版 version の dlv のパス。
+func InstalledPath(dir, version string) string {
+	return filepath.Join(dir, version, "dlv")
+}
+
+// GoInstall は、goVersion（mise に渡す形、例: 1.26.2）の Go で Delve の版 version を go install するコマンドを返す。
+// 入れる先は環境変数 GOBIN で渡す。
+func GoInstall(goVersion, version string) []string {
+	return []string{"mise", "exec", "go@" + goVersion, "--", "go", "install", Package + "@" + version}
+}
+
+// InstallerConfig は Installer の設定。
+type InstallerConfig struct {
+	// Dir は Delve の置き場の絶対パス。版ごとに <Dir>/<版>/dlv を置く。
+	Dir string
+	// Command は、go install のコマンドを返す。nil なら GoInstall。
+	Command func(goVersion, version string) []string
+}
+
+// Installer は、ソースの Go の版に合う Delve を、その Go でビルドして置き場に入れる
+// （docs/decisions/0015-delve-in-shared-volume.md の「決めたこと」の2）。ビルドの箱で使う。
+type Installer struct {
+	dir     string
+	command func(goVersion, version string) []string
+}
+
+// NewInstaller は Installer を返す。Dir が絶対パスでなければ error を返す。
+func NewInstaller(cfg InstallerConfig) (*Installer, error) {
+	if !filepath.IsAbs(cfg.Dir) {
+		return nil, fmt.Errorf("delve installer: Dir %q must be an absolute path", cfg.Dir)
+	}
+	if cfg.Command == nil {
+		cfg.Command = GoInstall
+	}
+	return &Installer{dir: cfg.Dir, command: cfg.Command}, nil
+}
+
+// Install は、goVersion（mise に渡す形）でビルドしたバイナリを追える Delve の版を、その Go で go install し、
+// 置き場に入れて、入れた dlv のパスを返す。すでにあれば何もしない。go install の出力は out に書く。
+// 一時ディレクトリに入れてから名前を変えるので、途中で失敗しても置き場に半端なものは残らない。
+func (i *Installer) Install(ctx context.Context, goVersion string, out io.Writer) (string, error) {
+	version, err := DelveVersionFor("go" + goVersion)
+	if err != nil {
+		return "", err
+	}
+	path := InstalledPath(i.dir, version)
+	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+		return path, nil
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	if err := os.MkdirAll(i.dir, 0o755); err != nil {
+		return "", err
+	}
+	tmp, err := os.MkdirTemp(i.dir, "."+version+"-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(tmp)
+	args := i.command(goVersion, version)
+	fmt.Fprintf(out, "$ GOBIN=%s %v\n", tmp, args)
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Env = append(os.Environ(), "GOBIN="+tmp)
+	cmd.Stdout, cmd.Stderr = out, out
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 5 * time.Second
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("delve installer: install Delve %s with Go %s: %w", version, goVersion, err)
+	}
+	if info, err := os.Stat(filepath.Join(tmp, "dlv")); err != nil || !info.Mode().IsRegular() {
+		return "", fmt.Errorf("delve installer: go install left no dlv in %s", tmp)
+	}
+	if err := os.Chmod(tmp, 0o755); err != nil {
+		return "", err
+	}
+	if err := os.Rename(tmp, filepath.Dir(path)); err != nil {
+		// 同時に入れたほうが先に置いたなら、それを使う。
+		if info, statErr := os.Stat(path); statErr == nil && info.Mode().IsRegular() {
+			return path, nil
+		}
+		return "", err
+	}
+	return path, nil
+}

@@ -93,6 +93,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/url"
 	"os"
@@ -151,6 +152,10 @@ type Config struct {
 	// （docs/decisions/0014-cluster-ca-across-boxes.md）。X509Issuer は、置かれた認証局が新しいうちはそれを使い、
 	// 各コンポーネントの証明書だけを作る。
 	PlacedCertificates map[string][]byte
+	// AfterBuild は、ビルドのコマンドが成功したあと、バイナリを取り込む前に呼ぶ（nil なら呼ばない）。out に
+	// 書いたものはビルドのログに出る。error を返したらビルドの失敗にする。ビルドの箱で、ソースの Go の版に合う
+	// Delve を共有の置き場に入れるのに使う（docs/decisions/0015-delve-in-shared-volume.md）。
+	AfterBuild func(ctx context.Context, plan domain.BuildPlan, out io.Writer) error
 }
 
 type component struct {

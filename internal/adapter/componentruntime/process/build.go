@@ -172,6 +172,14 @@ func (r *Runtime) runBuild(ctx context.Context, c *component, plan domain.BuildP
 	if err != nil {
 		return "", fmt.Errorf("build command: %w", err)
 	}
+	if r.cfg.AfterBuild != nil {
+		out := r.newLineWriter(c, domain.LogBuild)
+		err := r.cfg.AfterBuild(ctx, plan, out)
+		out.Flush()
+		if err != nil {
+			return "", fmt.Errorf("after the build: %w", err)
+		}
+	}
 	return r.copyBinary(c.def.Name, plan.Binary)
 }
 
