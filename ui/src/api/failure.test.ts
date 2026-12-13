@@ -27,6 +27,31 @@ describe("failureMessage", () => {
     );
   });
 
+  it("tells tracefs missing and a finished trace apart from the page's failed_precondition reason", () => {
+    const page = { [Code.FailedPrecondition]: "この起動のしかたでは使えません" };
+    expect(
+      failureMessage(
+        "観測する箇所の変更",
+        new ConnectError("attach: x (tracefs is missing)", Code.FailedPrecondition),
+        page,
+      ),
+    ).toBe(
+      "観測する箇所の変更に失敗しました。コンポーネントのコンテナに tracefs がないため、追跡を取り付けられません（failed_precondition）: attach: x (tracefs is missing)",
+    );
+    expect(
+      failureMessage("停止", new ConnectError("trace t1: trace already finished", Code.FailedPrecondition), page),
+    ).toBe("停止に失敗しました。記録はもう終わっています（failed_precondition）: trace t1: trace already finished");
+    expect(failureMessage("取得", new ConnectError("no cluster", Code.FailedPrecondition), page)).toBe(
+      "取得に失敗しました。この起動のしかたでは使えません（failed_precondition）: no cluster",
+    );
+  });
+
+  it("explains permission_denied as the tracing permission", () => {
+    expect(failureMessage("取得", new ConnectError("load: tracing is not permitted", Code.PermissionDenied))).toBe(
+      "取得に失敗しました。権限が足りず、eBPF の読み込みか uprobe の取り付けを断られました（permission_denied）: load: tracing is not permitted",
+    );
+  });
+
   it("uses the common reason when the page has none, and the page's reason over it", () => {
     expect(failureMessage("取得", new ConnectError("down", Code.Unavailable), reasons)).toBe(
       "取得に失敗しました。バックエンドにつながりません（unavailable）: down",
