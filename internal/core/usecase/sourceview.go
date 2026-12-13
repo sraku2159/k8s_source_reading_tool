@@ -140,6 +140,11 @@ func (v *SourceView) Implementations(ctx context.Context, component domain.Compo
 	return v.navigate(ctx, component, pos, port.CodeNavigator.Implementations)
 }
 
+// Callers は、component の参照先で pos の関数を呼んでいる箇所を返す。リポジトリの外の位置は含めない。
+func (v *SourceView) Callers(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]SourceLink, error) {
+	return v.navigate(ctx, component, pos, port.CodeNavigator.Callers)
+}
+
 // Close は、作ったすべての CodeNavigator を閉じる。Close のあとの問い合わせは error を返す。
 func (v *SourceView) Close() error {
 	v.mu.Lock()
@@ -176,12 +181,17 @@ func RepoRelativePath(buildDir, file string) (string, error) {
 
 // build は component の最後に成功したビルドのソースを返す。
 func (v *SourceView) build(component domain.ComponentName) (domain.BuildSource, error) {
-	for _, s := range v.sources.Sources() {
+	return lastBuild(v.sources, component)
+}
+
+// lastBuild は、sources の中の component の最後に成功したビルドのソースを返す。
+func lastBuild(sources SourceLister, component domain.ComponentName) (domain.BuildSource, error) {
+	for _, s := range sources.Sources() {
 		if s.Component == component {
 			return s.Source.Build, nil
 		}
 	}
-	return domain.BuildSource{}, fmt.Errorf("source view: component %q has no successful build: %w", component, domain.ErrNotFound)
+	return domain.BuildSource{}, fmt.Errorf("component %q has no successful build: %w", component, domain.ErrNotFound)
 }
 
 // permalink は Permalink を返す。参照先に permalink を作れるリモートがなければ（domain.ErrNotFound）空を返す。
