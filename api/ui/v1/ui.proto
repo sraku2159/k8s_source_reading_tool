@@ -159,6 +159,11 @@ service SourceService {
   // outside_repository を true にして返す（中身は空）。まだビルドしていないコンポーネントと、参照先にないファイルは
   // not_found、行が 1 より小さいか、パスの形が正しくなければ invalid_argument を返す。
   rpc OpenSource(OpenSourceRequest) returns (OpenSourceResponse);
+  // ListSourceDir は、component を最後にビルドした参照先のディレクトリ dir（リポジトリからの相対パス。空なら
+  // リポジトリの直下）の中身を、名前の順に返す。ファイルは dir と名前をつないだパスを file にして OpenSource で開ける。
+  // まだビルドしていないコンポーネントと、存在しないディレクトリは not_found、パスの形が正しくなければ
+  // invalid_argument を返す。
+  rpc ListSourceDir(ListSourceDirRequest) returns (ListSourceDirResponse);
   // FindDefinition は、開いたファイルの位置（SourcePosition）にある識別子の定義の位置を返す。
   // リポジトリの外の位置は含めない。
   rpc FindDefinition(FindDefinitionRequest) returns (FindDefinitionResponse);
@@ -837,6 +842,23 @@ message FindImplementationsRequest {
 }
 message FindImplementationsResponse {
   repeated SourceLink links = 1;
+}
+
+message ListSourceDirRequest {
+  string component = 1;
+  // dir は、リポジトリからの相対パス。空ならリポジトリの直下。
+  string dir = 2;
+}
+message ListSourceDirResponse {
+  repeated SourceDirEntry entries = 1;
+}
+
+// SourceDirEntry は、ディレクトリの中の1つの項目（domain.DirEntry）。
+message SourceDirEntry {
+  // name は、ディレクトリの中での名前（/ を含まない）。
+  string name = 1;
+  // dir は、項目がディレクトリであること。
+  bool dir = 2;
 }
 
 message FindCallersRequest {

@@ -73,6 +73,7 @@ const emptyDetailed: ServiceImpl<typeof DetailedFunctionService> = {
 
 const emptySources: ServiceImpl<typeof SourceService> = {
   openSource: () => ({}),
+  listSourceDir: () => ({}),
   findDefinition: () => ({}),
   findImplementations: () => ({}),
   findCallers: () => ({}),

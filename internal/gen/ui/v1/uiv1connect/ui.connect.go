@@ -154,6 +154,9 @@ const (
 	// SourceServiceOpenSourceProcedure is the fully-qualified name of the SourceService's OpenSource
 	// RPC.
 	SourceServiceOpenSourceProcedure = "/kaidoku.ui.v1.SourceService/OpenSource"
+	// SourceServiceListSourceDirProcedure is the fully-qualified name of the SourceService's
+	// ListSourceDir RPC.
+	SourceServiceListSourceDirProcedure = "/kaidoku.ui.v1.SourceService/ListSourceDir"
 	// SourceServiceFindDefinitionProcedure is the fully-qualified name of the SourceService's
 	// FindDefinition RPC.
 	SourceServiceFindDefinitionProcedure = "/kaidoku.ui.v1.SourceService/FindDefinition"
@@ -1442,6 +1445,11 @@ type SourceServiceClient interface {
 	// outside_repository を true にして返す（中身は空）。まだビルドしていないコンポーネントと、参照先にないファイルは
 	// not_found、行が 1 より小さいか、パスの形が正しくなければ invalid_argument を返す。
 	OpenSource(context.Context, *connect.Request[v1.OpenSourceRequest]) (*connect.Response[v1.OpenSourceResponse], error)
+	// ListSourceDir は、component を最後にビルドした参照先のディレクトリ dir（リポジトリからの相対パス。空なら
+	// リポジトリの直下）の中身を、名前の順に返す。ファイルは dir と名前をつないだパスを file にして OpenSource で開ける。
+	// まだビルドしていないコンポーネントと、存在しないディレクトリは not_found、パスの形が正しくなければ
+	// invalid_argument を返す。
+	ListSourceDir(context.Context, *connect.Request[v1.ListSourceDirRequest]) (*connect.Response[v1.ListSourceDirResponse], error)
 	// FindDefinition は、開いたファイルの位置（SourcePosition）にある識別子の定義の位置を返す。
 	// リポジトリの外の位置は含めない。
 	FindDefinition(context.Context, *connect.Request[v1.FindDefinitionRequest]) (*connect.Response[v1.FindDefinitionResponse], error)
@@ -1474,6 +1482,12 @@ func NewSourceServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+SourceServiceOpenSourceProcedure,
 			connect.WithSchema(sourceServiceMethods.ByName("OpenSource")),
+			connect.WithClientOptions(opts...),
+		),
+		listSourceDir: connect.NewClient[v1.ListSourceDirRequest, v1.ListSourceDirResponse](
+			httpClient,
+			baseURL+SourceServiceListSourceDirProcedure,
+			connect.WithSchema(sourceServiceMethods.ByName("ListSourceDir")),
 			connect.WithClientOptions(opts...),
 		),
 		findDefinition: connect.NewClient[v1.FindDefinitionRequest, v1.FindDefinitionResponse](
@@ -1512,6 +1526,7 @@ func NewSourceServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 // sourceServiceClient implements SourceServiceClient.
 type sourceServiceClient struct {
 	openSource          *connect.Client[v1.OpenSourceRequest, v1.OpenSourceResponse]
+	listSourceDir       *connect.Client[v1.ListSourceDirRequest, v1.ListSourceDirResponse]
 	findDefinition      *connect.Client[v1.FindDefinitionRequest, v1.FindDefinitionResponse]
 	findImplementations *connect.Client[v1.FindImplementationsRequest, v1.FindImplementationsResponse]
 	findCallers         *connect.Client[v1.FindCallersRequest, v1.FindCallersResponse]
@@ -1522,6 +1537,11 @@ type sourceServiceClient struct {
 // OpenSource calls kaidoku.ui.v1.SourceService.OpenSource.
 func (c *sourceServiceClient) OpenSource(ctx context.Context, req *connect.Request[v1.OpenSourceRequest]) (*connect.Response[v1.OpenSourceResponse], error) {
 	return c.openSource.CallUnary(ctx, req)
+}
+
+// ListSourceDir calls kaidoku.ui.v1.SourceService.ListSourceDir.
+func (c *sourceServiceClient) ListSourceDir(ctx context.Context, req *connect.Request[v1.ListSourceDirRequest]) (*connect.Response[v1.ListSourceDirResponse], error) {
+	return c.listSourceDir.CallUnary(ctx, req)
 }
 
 // FindDefinition calls kaidoku.ui.v1.SourceService.FindDefinition.
@@ -1556,6 +1576,11 @@ type SourceServiceHandler interface {
 	// outside_repository を true にして返す（中身は空）。まだビルドしていないコンポーネントと、参照先にないファイルは
 	// not_found、行が 1 より小さいか、パスの形が正しくなければ invalid_argument を返す。
 	OpenSource(context.Context, *connect.Request[v1.OpenSourceRequest]) (*connect.Response[v1.OpenSourceResponse], error)
+	// ListSourceDir は、component を最後にビルドした参照先のディレクトリ dir（リポジトリからの相対パス。空なら
+	// リポジトリの直下）の中身を、名前の順に返す。ファイルは dir と名前をつないだパスを file にして OpenSource で開ける。
+	// まだビルドしていないコンポーネントと、存在しないディレクトリは not_found、パスの形が正しくなければ
+	// invalid_argument を返す。
+	ListSourceDir(context.Context, *connect.Request[v1.ListSourceDirRequest]) (*connect.Response[v1.ListSourceDirResponse], error)
 	// FindDefinition は、開いたファイルの位置（SourcePosition）にある識別子の定義の位置を返す。
 	// リポジトリの外の位置は含めない。
 	FindDefinition(context.Context, *connect.Request[v1.FindDefinitionRequest]) (*connect.Response[v1.FindDefinitionResponse], error)
@@ -1584,6 +1609,12 @@ func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOp
 		SourceServiceOpenSourceProcedure,
 		svc.OpenSource,
 		connect.WithSchema(sourceServiceMethods.ByName("OpenSource")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sourceServiceListSourceDirHandler := connect.NewUnaryHandler(
+		SourceServiceListSourceDirProcedure,
+		svc.ListSourceDir,
+		connect.WithSchema(sourceServiceMethods.ByName("ListSourceDir")),
 		connect.WithHandlerOptions(opts...),
 	)
 	sourceServiceFindDefinitionHandler := connect.NewUnaryHandler(
@@ -1620,6 +1651,8 @@ func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOp
 		switch r.URL.Path {
 		case SourceServiceOpenSourceProcedure:
 			sourceServiceOpenSourceHandler.ServeHTTP(w, r)
+		case SourceServiceListSourceDirProcedure:
+			sourceServiceListSourceDirHandler.ServeHTTP(w, r)
 		case SourceServiceFindDefinitionProcedure:
 			sourceServiceFindDefinitionHandler.ServeHTTP(w, r)
 		case SourceServiceFindImplementationsProcedure:
@@ -1641,6 +1674,10 @@ type UnimplementedSourceServiceHandler struct{}
 
 func (UnimplementedSourceServiceHandler) OpenSource(context.Context, *connect.Request[v1.OpenSourceRequest]) (*connect.Response[v1.OpenSourceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.OpenSource is not implemented"))
+}
+
+func (UnimplementedSourceServiceHandler) ListSourceDir(context.Context, *connect.Request[v1.ListSourceDirRequest]) (*connect.Response[v1.ListSourceDirResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.ListSourceDir is not implemented"))
 }
 
 func (UnimplementedSourceServiceHandler) FindDefinition(context.Context, *connect.Request[v1.FindDefinitionRequest]) (*connect.Response[v1.FindDefinitionResponse], error) {

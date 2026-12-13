@@ -17,6 +17,7 @@ import (
 // Sources は、スタックのフレームからソースコードを開き、定義と実装と呼び出し元の一覧を返す（usecase.SourceView が満たす）。
 type Sources interface {
 	Open(ctx context.Context, req usecase.SourceRequest) (usecase.SourcePage, error)
+	ListDir(ctx context.Context, component domain.ComponentName, dir string) ([]domain.DirEntry, error)
 	Definition(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]usecase.SourceLink, error)
 	Implementations(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]usecase.SourceLink, error)
 	Callers(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]usecase.SourceLink, error)
@@ -76,6 +77,21 @@ func (s sourceService) OpenSource(ctx context.Context, req *connect.Request[uiv1
 		Permalink: page.Permalink,
 		Dirty:     page.Dirty,
 	}), nil
+}
+
+// ListSourceDir は uiv1connect.SourceServiceHandler を満たす。
+func (s sourceService) ListSourceDir(ctx context.Context, req *connect.Request[uiv1.ListSourceDirRequest]) (*connect.Response[uiv1.ListSourceDirResponse], error) {
+	if err := requireComponent(req.Msg.GetComponent()); err != nil {
+		return nil, err
+	}
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	entries, err := s.sources.ListDir(ctx, domain.ComponentName(req.Msg.GetComponent()), req.Msg.GetDir())
+	if err != nil {
+		return nil, sourceError(err)
+	}
+	return connect.NewResponse(&uiv1.ListSourceDirResponse{Entries: commonproto.Map(entries, dirEntryToProto)}), nil
 }
 
 // FindDefinition は uiv1connect.SourceServiceHandler を満たす。
@@ -144,4 +160,8 @@ func sourceLinkToProto(l usecase.SourceLink) *uiv1.SourceLink {
 		},
 		Permalink: l.Permalink,
 	}
+}
+
+func dirEntryToProto(e domain.DirEntry) *uiv1.SourceDirEntry {
+	return &uiv1.SourceDirEntry{Name: e.Name, Dir: e.Dir}
 }

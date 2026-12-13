@@ -22,7 +22,7 @@ export function ComponentPage() {
           設定値
         </NavLink>{" "}
         <NavLink to="feature-gates">feature gate</NavLink> <NavLink to="source">参照先</NavLink>{" "}
-        <NavLink to="logs">ログ</NavLink>
+        <NavLink to="code">ソースコード</NavLink> <NavLink to="logs">ログ</NavLink>
       </nav>
       <Outlet />
     </section>
