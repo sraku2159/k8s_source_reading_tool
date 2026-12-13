@@ -146,6 +146,11 @@ type Config struct {
 	// BindAddress は {{bind}} の値、AdvertiseAddress は {{advertise}} の値。空なら 127.0.0.1。
 	BindAddress      string
 	AdvertiseAddress string
+	// PlacedCertificates は、New が証明書のディレクトリ（{{certs}}）に置くファイル（ファイルの名前から中身）。
+	// 箱をまたいで1つの Kubernetes の認証局を使うときに、Mac で作った認証局とサービスアカウントの鍵を置く
+	// （docs/decisions/0014-cluster-ca-across-boxes.md）。X509Issuer は、置かれた認証局が新しいうちはそれを使い、
+	// 各コンポーネントの証明書だけを作る。
+	PlacedCertificates map[string][]byte
 }
 
 type component struct {
@@ -202,6 +207,9 @@ func New(cfg Config) (*Runtime, error) {
 	if cfg.StopTimeout <= 0 {
 		cfg.StopTimeout = DefaultStopTimeout
 	}
+	if err := placeCertificates(filepath.Join(cfg.Dir, "certs"), cfg.PlacedCertificates); err != nil {
+		return nil, fmt.Errorf("process runtime: %w", err)
+	}
 	defs, err := cfg.Catalog.List(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("process runtime: list components: %w", err)
@@ -240,6 +248,27 @@ func (r *Runtime) dataDir(name domain.ComponentName) string {
 }
 
 func (r *Runtime) certsDir() string { return filepath.Join(r.cfg.Dir, "certs") }
+
+// placeCertificates は、files を dir に、持ち主だけが読める権限で書く。
+func placeCertificates(dir string, files map[string][]byte) error {
+	if len(files) == 0 {
+		return nil
+	}
+	for name := range files {
+		if !certName.MatchString(name) {
+			return fmt.Errorf("placed certificate file %q is not a plain file name: %w", name, domain.ErrInvalidArgument)
+		}
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	for name, data := range files {
+		if err := writeFileAtomic(filepath.Join(dir, name), data); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // placeholders は、name の起動の引数のひな形の値を引く関数を返す（パッケージの doc の「起動の引数」）。
 func (r *Runtime) placeholders(name domain.ComponentName) func(string) (string, bool) {

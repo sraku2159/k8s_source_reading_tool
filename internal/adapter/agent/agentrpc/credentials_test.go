@@ -92,3 +92,57 @@ func TestWriteCredentialsRejectsIncompleteCredentials(t *testing.T) {
 		})
 	}
 }
+
+// Kubernetes の認証局と鍵は KubernetesDir に持ち主だけが読める権限で書き、読むと同じものが返る（0014）。
+func TestKubernetesFilesRoundTrip(t *testing.T) {
+	box, _ := agentrpctest.Credentials(t)
+	box.Kubernetes = map[string][]byte{"ca.crt": []byte("ca"), "ca.key": []byte("key"), "service-account.key": []byte("sa")}
+	dir := filepath.Join(t.TempDir(), "creds")
+	if err := agentrpc.WriteCredentials(dir, box); err != nil {
+		t.Fatalf("WriteCredentials: %v", err)
+	}
+	got, err := agentrpc.ReadCredentials(dir)
+	if err != nil {
+		t.Fatalf("ReadCredentials: %v", err)
+	}
+	if !reflect.DeepEqual(got, box) {
+		t.Errorf("read %v, want %v", got.Kubernetes, box.Kubernetes)
+	}
+	for name := range box.Kubernetes {
+		info, err := os.Stat(filepath.Join(dir, agentrpc.KubernetesDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if perm := info.Mode().Perm(); perm != 0o600 {
+			t.Errorf("%s has mode %o, want 600", name, perm)
+		}
+	}
+}
+
+func TestWriteCredentialsRejectsKubernetesFileOutsideItsDirectory(t *testing.T) {
+	box, _ := agentrpctest.Credentials(t)
+	for _, name := range []string{"", ".", "..", "../ca.key", `sub\ca.key`} {
+		box.Kubernetes = map[string][]byte{name: []byte("x")}
+		dir := filepath.Join(t.TempDir(), "creds")
+		if err := agentrpc.WriteCredentials(dir, box); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("WriteCredentials(%q) = %v, want ErrInvalidArgument", name, err)
+		}
+		if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("WriteCredentials(%q) wrote %s", name, dir)
+		}
+	}
+}
+
+func TestReadCredentialsRejectsADirectoryInTheKubernetesFiles(t *testing.T) {
+	box, _ := agentrpctest.Credentials(t)
+	dir := t.TempDir()
+	if err := agentrpc.WriteCredentials(dir, box); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, agentrpc.KubernetesDir, "sub"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := agentrpc.ReadCredentials(dir); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("ReadCredentials = %v, want ErrInvalidArgument", err)
+	}
+}

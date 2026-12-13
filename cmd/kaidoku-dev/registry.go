@@ -39,6 +39,10 @@ type Env struct {
 	// Catalog は、選んだ port.ComponentCatalog。componentcatalog より後に作る拡張点（componentruntime）に渡す。
 	// それより前に作る拡張点では nil。
 	Catalog port.ComponentCatalog
+	// KubernetesCredentials は、箱のエージェントのとき、Mac が箱に置いた Kubernetes の認証局と鍵
+	// （domain.AgentCredentials の Kubernetes、docs/decisions/0014-cluster-ca-across-boxes.md）。componentruntime が
+	// コンポーネントの証明書のディレクトリに置く。Mac の上で動かすときは nil。
+	KubernetesCredentials map[string][]byte
 }
 
 // registry は、1つの拡張点の実装の登録。
