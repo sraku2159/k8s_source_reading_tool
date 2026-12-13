@@ -2,7 +2,7 @@
 // kube-controller-manager、kube-scheduler）を定義する。
 //
 // 定義は components.yaml（api/catalog/v1/component.proto の ComponentCatalog を YAML で書いたもの）に置き、
-// go:embed で組み込む（docs/decisions/0012-portable-formats.md の移す順番の4）。起動の引数をどう決めたかは、
+// //go:embed で組み込む（docs/decisions/0012-portable-formats.md の移す順番の4）。起動の引数をどう決めたかは、
 // components.yaml の冒頭のコメントに書いた。
 package builtin
 

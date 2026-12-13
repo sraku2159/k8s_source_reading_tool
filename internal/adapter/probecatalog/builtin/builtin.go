@@ -2,7 +2,7 @@
 // 観測する箇所を、実験で選んだ案から定義する。
 //
 // 定義は Go のコードではなく、api/catalog/v1/probe.proto の ProbeCatalog を YAML で書いたファイル（probes.yaml）で持ち、
-// go:embed で組み込む（docs/decisions/0012-portable-formats.md の移す順番の4、#331）。どの実験のどの案から選んだか、
+// //go:embed で組み込む（docs/decisions/0012-portable-formats.md の移す順番の4、#331）。どの実験のどの案から選んだか、
 // 行をどの版で確かめたかは probes.yaml に書く。
 //
 // 関数の入口と戻りの定義は、参照先（domain.ResolvedSource）によらず同じものを返す。行は参照先の版で変わるので、
