@@ -189,6 +189,8 @@ func kubeControllerManager() domain.ComponentDefinition {
 		Certificates: append(controlLoopCertificates(KubeControllerManager), serviceAccountKey),
 		Connections:  []domain.Connection{{To: KubeAPIServer, Label: "watch"}},
 		ProbeSet:     string(KubeControllerManager),
+		// kube-controller-manager は終わるときに "leaderelection lost"（v1.36 では "leaderelection lost/stopped"）を出す。
+		LeaderElection: controlLoopLeaderElection(KubeControllerManager),
 	}
 }
 
@@ -204,6 +206,19 @@ func kubeScheduler() domain.ComponentDefinition {
 		Certificates: controlLoopCertificates(KubeScheduler),
 		Connections:  []domain.Connection{{To: KubeAPIServer, Label: "watch"}},
 		ProbeSet:     string(KubeScheduler),
+		// kube-scheduler は終わるときに "Leaderelection lost" を出す。
+		LeaderElection: controlLoopLeaderElection(KubeScheduler),
+	}
+}
+
+// controlLoopLeaderElection は、kube-controller-manager と kube-scheduler の leader election の情報を返す。
+// どちらも既定では kube-system に自分の名前の Lease を取る（--leader-elect-resource-namespace と
+// --leader-elect-resource-name の既定）。終わるときのログは版で少し違うので、共通の部分で見分ける
+// （docs/experiments/0005-breakpoint-lease.md の実機の結果）。
+func controlLoopLeaderElection(name domain.ComponentName) *domain.LeaderElection {
+	return &domain.LeaderElection{
+		Lease:   domain.LeaseRef{Namespace: "kube-system", Name: string(name)},
+		LostLog: "leaderelection lost",
 	}
 }
 

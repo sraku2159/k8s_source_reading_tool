@@ -68,3 +68,22 @@ func equalRequest(a, b domain.CertificateRequest) bool {
 	return a.Name == b.Name && a.CommonName == b.CommonName && a.Usage == b.Usage &&
 		slices.Equal(a.Organizations, b.Organizations) && slices.Equal(a.DNSNames, b.DNSNames) && slices.Equal(a.IPAddresses, b.IPAddresses)
 }
+
+// TestLeaderElection は、leader election に加わる kube-controller-manager と kube-scheduler だけが、既定の
+// Lease（kube-system の自分の名前）と、リーダーを失ったときのログを持つことを確かめる。
+func TestLeaderElection(t *testing.T) {
+	for _, d := range builtin.ControlPlane() {
+		le := d.LeaderElection
+		switch d.Name {
+		case builtin.KubeControllerManager, builtin.KubeScheduler:
+			want := domain.LeaseRef{Namespace: "kube-system", Name: string(d.Name)}
+			if le == nil || le.Lease != want || le.LostLog == "" {
+				t.Errorf("%s: LeaderElection = %+v, want lease %v and a lost log", d.Name, le, want)
+			}
+		default:
+			if le != nil {
+				t.Errorf("%s: LeaderElection = %+v, want nil", d.Name, le)
+			}
+		}
+	}
+}
