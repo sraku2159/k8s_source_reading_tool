@@ -95,6 +95,39 @@ func TestLeaseRemoverReportsServerErrors(t *testing.T) {
 	}
 }
 
+func TestLeaseRemoverRefusesInvalidNamesWithoutCallingTheServer(t *testing.T) {
+	var calls int
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		calls++
+		mu.Unlock()
+		writeStatus(w, http.StatusOK, "Success", "")
+	}))
+	t.Cleanup(srv.Close)
+	path := t.TempDir() + "/admin.kubeconfig"
+	writeKubeconfig(t, path, srv.URL)
+	r, err := kubernetes.NewLeaseRemover(kubernetes.Config{Kubeconfig: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []domain.LeaseRef{
+		{Namespace: "kube-system", Name: "../secrets/x"},
+		{Namespace: "kube-system/leases", Name: "x"},
+		{Namespace: "Kube-System", Name: "x"},
+		{Namespace: "kube-system", Name: "has space"},
+	} {
+		if err := r.RemoveLease(t.Context(), ref); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("RemoveLease(%+v) = %v, want ErrInvalidArgument", ref, err)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if calls != 0 {
+		t.Errorf("server was called %d times, want 0", calls)
+	}
+}
+
 // leaseAPIServer は、どの名前空間の Lease も GET、POST、DELETE できる偽の kube-apiserver。
 type leaseAPIServer struct {
 	*httptest.Server
