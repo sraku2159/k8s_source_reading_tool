@@ -259,6 +259,11 @@ func TestGetTraceHidesUnrelatedByDefault(t *testing.T) {
 		Merges:       []domain.MergeGroup{{Steps: []domain.StepID{"s1", "s4"}, Key: wq}, {Steps: []domain.StepID{"s2", "s3"}, Key: other}},
 		Uncorrelated: []domain.StepID{"s5"},
 		Unrelated:    []domain.StepID{"s2", "s3"},
+		Captures: []domain.CaptureMark{
+			{Capture: "cap-1", Component: "kube-controller-manager", Function: "syncDeployment", At: at(1), Step: "s1"},
+			{Capture: "cap-2", Component: "kube-controller-manager", Function: "syncDeployment", At: at(2), Step: "s2"},
+		},
+		CaptureSkips: []domain.CaptureSkipMark{{Component: "kube-controller-manager", Function: "syncDeployment", At: at(3), Reason: domain.CaptureBusy, Step: "s3"}},
 		FinishedAt:   at(10),
 	}
 	id := addTrace(t, f.traces, deploymentHeader("web", "aaa", traceStart), steps, nil, nil, result)
@@ -280,6 +285,17 @@ func TestGetTraceHidesUnrelatedByDefault(t *testing.T) {
 		!slices.Equal(r.GetUncorrelated(), []string{"s5"}) || len(r.GetUnrelated()) != 0 {
 		t.Errorf("result = %v, want only the merge of s1 and s4, s5 uncorrelated and no unrelated", r)
 	}
+	// 写しの印は残し、除いたステップとの結びつきだけを空にする。
+	var captureSteps []string
+	for _, c := range r.GetCaptures() {
+		captureSteps = append(captureSteps, c.GetCapture()+"="+c.GetStep())
+	}
+	if !slices.Equal(captureSteps, []string{"cap-1=s1", "cap-2="}) {
+		t.Errorf("captures = %v, want [cap-1=s1 cap-2=]", captureSteps)
+	}
+	if skips := r.GetCaptureSkips(); len(skips) != 1 || skips[0].GetStep() != "" || skips[0].GetReason() != "busy" {
+		t.Errorf("capture skips = %v, want one busy skip without its hidden step", skips)
+	}
 	if reps := tr.GetRepetitions(); len(reps) != 1 || reps[0].GetKey() != wq.Value {
 		t.Errorf("repetitions = %v, want only %s", reps, wq.Value)
 	}
@@ -290,5 +306,8 @@ func TestGetTraceHidesUnrelatedByDefault(t *testing.T) {
 	}
 	if len(stored.Steps) != 5 || !slices.Equal(stored.Result.Unrelated, result.Unrelated) {
 		t.Errorf("stored trace changed: %d steps, unrelated %v", len(stored.Steps), stored.Result.Unrelated)
+	}
+	if stored.Result.Captures[1].Step != "s2" || stored.Result.CaptureSkips[0].Step != "s3" {
+		t.Errorf("stored capture marks changed: %+v %+v", stored.Result.Captures, stored.Result.CaptureSkips)
 	}
 }
