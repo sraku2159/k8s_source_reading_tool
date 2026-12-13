@@ -235,6 +235,10 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	traces, err := traceStores.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
 	relay, err := cluster.RelayStates(ctx)
 	if err != nil {
 		return nil, err
@@ -250,6 +254,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		Logs:       runtime,
 		Objects:    objectTypes,
 		Submitter:  submitter,
+		Traces:     traces,
 		Events:     events,
 		Publisher:  events,
 		UI:         web.UI(),

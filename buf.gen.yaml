@@ -19,7 +19,7 @@ plugins:
   - local: ui/node_modules/.bin/protoc-gen-es
     out: ui/src/gen
     opt: target=ts
-    # UI が使うのは api/ui/v1 と、そこから import するメッセージ（common/v1）だけ。
+    # UI が使うのは api/ui/v1 と、そこから import するメッセージ（common/v1、trace/v1）だけ。
     types:
       - kaidoku.ui.v1
     include_imports: true

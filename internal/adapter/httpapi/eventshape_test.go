@@ -9,7 +9,10 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+	commonv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/common/v1"
+	tracev1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 )
 
@@ -37,6 +40,36 @@ func TestEventDataMatchesProtoMessages(t *testing.T) {
 			into: &uiv1.ClusterProgress{},
 			want: &uiv1.ClusterProgress{Step: "build", Target: "kube-apiserver", Status: "failed", Error: "boom"},
 		},
+		{
+			name: "trace-step",
+			v:    usecase.NewTraceStepEvent("trace-1", traceEventStep(at)),
+			into: &uiv1.TraceStep{},
+			want: &uiv1.TraceStep{TraceId: "trace-1", Step: &tracev1.Step{
+				Id: "s3", Probe: "sync", Component: "kube-controller-manager", Kind: "sync", Function: "syncDeployment",
+				Goroutine: 1 << 40, Time: timestamppb.New(at),
+				Stack: []*commonv1.Frame{{Function: "syncDeployment", File: "deployment_controller.go", Line: 600}, {Function: "processNextWorkItem"}},
+				Keys:  []*tracev1.CorrelationKey{{Kind: "workqueue-key", Value: "default/web"}},
+			}},
+		},
+		{
+			name: "trace-step of lost events",
+			v:    usecase.NewTraceStepEvent("trace-1", domain.Step{ID: "s4", Component: "etcd", Time: at, Lost: 7}),
+			into: &uiv1.TraceStep{},
+			want: &uiv1.TraceStep{TraceId: "trace-1", Step: &tracev1.Step{Id: "s4", Component: "etcd", Time: timestamppb.New(at), Lost: 7}},
+		},
+		{
+			name: "current-position",
+			v:    position(t, traceEventStep(at)),
+			into: &uiv1.CurrentPosition{},
+			want: &uiv1.CurrentPosition{TraceId: "trace-1", StepId: "s3", Component: "kube-controller-manager",
+				Frame: &commonv1.Frame{Function: "syncDeployment", File: "deployment_controller.go", Line: 600}, Time: timestamppb.New(at)},
+		},
+		{
+			name: "current-position without stack",
+			v:    position(t, domain.Step{ID: "s1", Component: "etcd", Function: "Txn", Time: at}),
+			into: &uiv1.CurrentPosition{},
+			want: &uiv1.CurrentPosition{TraceId: "trace-1", StepId: "s1", Component: "etcd", Frame: &commonv1.Frame{Function: "Txn"}, Time: timestamppb.New(at)},
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -50,6 +83,46 @@ func TestEventDataMatchesProtoMessages(t *testing.T) {
 			if !proto.Equal(c.into, c.want) {
 				t.Errorf("got %v, want %v", c.into, c.want)
 			}
+			// 往復: UI（protobuf-es）が protojson で書き直しても、同じメッセージに読み戻せる。
+			again, err := protojson.Marshal(c.into)
+			if err != nil {
+				t.Fatal(err)
+			}
+			back := c.want.ProtoReflect().New().Interface()
+			if err := protojson.Unmarshal(again, back); err != nil {
+				t.Fatalf("protojson cannot read back %s: %v", again, err)
+			}
+			if !proto.Equal(back, c.want) {
+				t.Errorf("round trip got %v, want %v", back, c.want)
+			}
 		})
+	}
+}
+
+// traceEventStep は、イベントの data の形を確かめるためのステップ。goroutine は JSON の数の精度を超えない範囲で
+// 32 ビットを超える値にする（protojson は int64 を文字列で書くが、数でも読める）。
+func traceEventStep(at time.Time) domain.Step {
+	return domain.Step{
+		ID: "s3", Probe: "sync", Component: "kube-controller-manager", Kind: "sync", Function: "syncDeployment",
+		Goroutine: 1 << 40, Time: at,
+		Stack: []domain.Frame{{Function: "syncDeployment", File: "deployment_controller.go", Line: 600}, {Function: "processNextWorkItem"}},
+		Keys:  []domain.CorrelationKey{{Kind: domain.KeyWorkqueueKey, Value: "default/web"}},
+	}
+}
+
+// position は、トレース trace-1 のステップ s の current-position のイベントの data を返す。
+func position(t *testing.T, s domain.Step) usecase.CurrentPositionEvent {
+	t.Helper()
+	e, ok := usecase.NewCurrentPositionEvent("trace-1", s)
+	if !ok {
+		t.Fatal("NewCurrentPositionEvent returned no position")
+	}
+	return e
+}
+
+// 捨てたイベントのステップは、通っている位置を持たないので、current-position のイベントにしない。
+func TestCurrentPositionSkipsLostSteps(t *testing.T) {
+	if e, ok := usecase.NewCurrentPositionEvent("trace-1", domain.Step{ID: "s4", Component: "etcd", Lost: 7}); ok {
+		t.Errorf("got %+v, want no position for a lost step", e)
 	}
 }

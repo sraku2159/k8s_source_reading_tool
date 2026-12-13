@@ -1,0 +1,312 @@
+package httpapi_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/encoding/prototext"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/eventrpc"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
+	objectsubmitterfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/fake"
+	objecttypesourcefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/fake"
+	tracestorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	commonv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/common/v1"
+	tracev1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1"
+	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
+)
+
+func (f *fixture) traceClient() uiv1connect.TraceServiceClient {
+	return uiv1connect.NewTraceServiceClient(f.httpClient(), f.srv.URL+httpapi.APIPrefix)
+}
+
+var traceStart = time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+
+func deploymentHeader(name, commit string, startedAt time.Time) domain.TraceHeader {
+	return domain.TraceHeader{
+		Object: domain.SubmittedObject{
+			GVK:       domain.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Deployment"},
+			Namespace: "default",
+			Name:      name,
+			Operation: domain.OperationCreate,
+		},
+		Source:    domain.ResolvedSource{Spec: domain.SourceSpec{Location: "kubernetes", Ref: "v1.36.0"}, Commit: commit},
+		Settings:  map[domain.ComponentName]domain.Settings{"kube-apiserver": {Flags: map[string]string{"v": "4"}}},
+		StartedAt: startedAt,
+	}
+}
+
+// addTrace は、steps と values を足したトレースを保存先に作り、result があれば完了する。
+func addTrace(t *testing.T, store *tracestorefake.Store, h domain.TraceHeader, steps []domain.Step, values map[domain.StepID]domain.StepValues, marks []domain.SnapshotMark, result *domain.TraceResult) domain.TraceID {
+	t.Helper()
+	ctx := t.Context()
+	id, err := store.Create(ctx, h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range steps {
+		if err := store.AppendStep(ctx, id, s, values[s.ID]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, m := range marks {
+		if err := store.AppendSnapshot(ctx, id, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if result != nil {
+		if err := store.Finish(ctx, id, *result); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return id
+}
+
+func assertProtoEqual(t *testing.T, got, want proto.Message) {
+	t.Helper()
+	if !proto.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", prototext.Format(got), prototext.Format(want))
+	}
+}
+
+func TestListTraces(t *testing.T) {
+	f := newFixture(t)
+	older := addTrace(t, f.traces, deploymentHeader("web", "aaa", traceStart), []domain.Step{{ID: "s1"}, {ID: "s2"}}, nil, nil,
+		&domain.TraceResult{FinishedAt: traceStart.Add(time.Second)})
+	podHeader := deploymentHeader("p", "bbb", traceStart.Add(time.Minute))
+	podHeader.Object.GVK = domain.GroupVersionKind{Version: "v1", Kind: "Pod"}
+	podHeader.Object.Operation = domain.OperationDelete
+	newer := addTrace(t, f.traces, podHeader, []domain.Step{{ID: "s1"}}, nil, nil, nil)
+
+	deploymentSummary := &uiv1.TraceSummary{
+		Id: string(older),
+		Object: &tracev1.SubmittedObject{
+			Gvk:       &tracev1.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Deployment"},
+			Namespace: "default",
+			Name:      "web",
+			Operation: tracev1.Operation_OPERATION_CREATE,
+		},
+		Commit:     "aaa",
+		StartedAt:  timestamppb.New(traceStart),
+		FinishedAt: timestamppb.New(traceStart.Add(time.Second)),
+		StepCount:  2,
+		Finished:   true,
+	}
+	// 記録の途中のトレースは finished_at を持たない。
+	podSummary := &uiv1.TraceSummary{
+		Id: string(newer),
+		Object: &tracev1.SubmittedObject{
+			Gvk:       &tracev1.GroupVersionKind{Version: "v1", Kind: "Pod"},
+			Namespace: "default",
+			Name:      "p",
+			Operation: tracev1.Operation_OPERATION_DELETE,
+		},
+		Commit:    "bbb",
+		StartedAt: timestamppb.New(traceStart.Add(time.Minute)),
+		StepCount: 1,
+	}
+
+	cases := []struct {
+		name string
+		req  *uiv1.ListTracesRequest
+		want []*uiv1.TraceSummary
+	}{
+		{"all, newest first", &uiv1.ListTracesRequest{}, []*uiv1.TraceSummary{podSummary, deploymentSummary}},
+		{"by kind", &uiv1.ListTracesRequest{Kind: "Deployment"}, []*uiv1.TraceSummary{deploymentSummary}},
+		{"by commit", &uiv1.ListTracesRequest{Commit: "bbb"}, []*uiv1.TraceSummary{podSummary}},
+		{"since", &uiv1.ListTracesRequest{Since: timestamppb.New(traceStart.Add(time.Second))}, []*uiv1.TraceSummary{podSummary}},
+		{"no match", &uiv1.ListTracesRequest{Kind: "Service"}, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			res, err := f.traceClient().ListTraces(t.Context(), connect.NewRequest(c.req))
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertProtoEqual(t, res.Msg, &uiv1.ListTracesResponse{Traces: c.want})
+		})
+	}
+}
+
+func TestGetTraceReturnsStepsLinksMergesAndRepetitions(t *testing.T) {
+	f := newFixture(t)
+	at := func(ms int) time.Time { return traceStart.Add(time.Duration(ms) * time.Millisecond) }
+	rv := domain.CorrelationKey{Kind: domain.KeyResourceVersion, Value: "42"}
+	wq := domain.CorrelationKey{Kind: domain.KeyWorkqueueKey, Value: "default/web"}
+	steps := []domain.Step{
+		{ID: "s1", Probe: "etcd-put", Component: "kube-apiserver", Kind: "write", Function: "store.Create", Goroutine: 7, Time: at(1),
+			Stack: []domain.Frame{{Function: "store.Create", File: "store.go", Line: 10}, {Function: "handler.Create", File: "create.go", Line: 20}},
+			Keys:  []domain.CorrelationKey{rv}},
+		{ID: "s2", Probe: "sync", Component: "kube-controller-manager", Kind: "sync", Function: "syncDeployment", Goroutine: 9, Time: at(2),
+			Keys: []domain.CorrelationKey{rv, wq}},
+		{ID: "s3", Probe: "sync", Component: "kube-controller-manager", Kind: "sync", Function: "syncDeployment", Goroutine: 9, Time: at(3),
+			Keys: []domain.CorrelationKey{wq}},
+		{ID: "s4", Component: "etcd", Time: at(4), Lost: 5},
+		{ID: "s5", Probe: "lease", Component: "kube-controller-manager", Function: "renew", Time: at(5)},
+	}
+	result := &domain.TraceResult{
+		Links:        []domain.Link{{From: "s1", To: "s2", Rule: "resource-version", Basis: []domain.CorrelationKey{rv}}},
+		Merges:       []domain.MergeGroup{{Steps: []domain.StepID{"s2", "s3"}, Key: wq}},
+		Uncorrelated: []domain.StepID{"s4", "s5"},
+		Overhead:     &domain.Overhead{WithTracing: 3 * time.Second, WithoutTracing: 2 * time.Second},
+		FinishedAt:   at(10),
+	}
+	marks := []domain.SnapshotMark{{ID: "snap-1", TakenAt: at(3)}}
+	id := addTrace(t, f.traces, deploymentHeader("web", "aaa", traceStart), steps, nil, marks, result)
+
+	res, err := f.traceClient().GetTrace(t.Context(), connect.NewRequest(&uiv1.GetTraceRequest{Id: string(id)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rvp := &tracev1.CorrelationKey{Kind: "resourceVersion", Value: "42"}
+	wqp := &tracev1.CorrelationKey{Kind: "workqueue-key", Value: "default/web"}
+	want := &uiv1.Trace{
+		Id: string(id),
+		Header: &tracev1.Header{
+			Object: &tracev1.SubmittedObject{
+				Gvk:       &tracev1.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Deployment"},
+				Namespace: "default",
+				Name:      "web",
+				Operation: tracev1.Operation_OPERATION_CREATE,
+			},
+			Source:    &commonv1.ResolvedSource{Spec: &commonv1.SourceSpec{Location: "kubernetes", Ref: "v1.36.0"}, Commit: "aaa"},
+			Settings:  map[string]*commonv1.Settings{"kube-apiserver": {Flags: map[string]string{"v": "4"}}},
+			StartedAt: timestamppb.New(traceStart),
+		},
+		Steps: []*tracev1.Step{
+			{Id: "s1", Probe: "etcd-put", Component: "kube-apiserver", Kind: "write", Function: "store.Create", Goroutine: 7, Time: timestamppb.New(at(1)),
+				Stack: []*commonv1.Frame{{Function: "store.Create", File: "store.go", Line: 10}, {Function: "handler.Create", File: "create.go", Line: 20}},
+				Keys:  []*tracev1.CorrelationKey{rvp}},
+			{Id: "s2", Probe: "sync", Component: "kube-controller-manager", Kind: "sync", Function: "syncDeployment", Goroutine: 9, Time: timestamppb.New(at(2)),
+				Keys: []*tracev1.CorrelationKey{rvp, wqp}},
+			{Id: "s3", Probe: "sync", Component: "kube-controller-manager", Kind: "sync", Function: "syncDeployment", Goroutine: 9, Time: timestamppb.New(at(3)),
+				Keys: []*tracev1.CorrelationKey{wqp}},
+			{Id: "s4", Component: "etcd", Time: timestamppb.New(at(4)), Lost: 5},
+			{Id: "s5", Probe: "lease", Component: "kube-controller-manager", Function: "renew", Time: timestamppb.New(at(5))},
+		},
+		Snapshots: []*tracev1.SnapshotMark{{Id: "snap-1", TakenAt: timestamppb.New(at(3))}},
+		Result: &tracev1.Result{
+			Links:        []*tracev1.Link{{From: "s1", To: "s2", Rule: "resource-version", Basis: []*tracev1.CorrelationKey{rvp}}},
+			Merges:       []*tracev1.MergeGroup{{Steps: []string{"s2", "s3"}, Key: wqp}},
+			Uncorrelated: []string{"s4", "s5"},
+			Overhead:     &tracev1.Overhead{WithTracing: durationpb.New(3 * time.Second), WithoutTracing: durationpb.New(2 * time.Second)},
+			FinishedAt:   timestamppb.New(at(10)),
+		},
+		Repetitions: []*uiv1.Repetition{{Component: "kube-controller-manager", Probe: "sync", Key: wq.Value, Steps: []string{"s2", "s3"}}},
+	}
+	assertProtoEqual(t, res.Msg, &uiv1.GetTraceResponse{Trace: want})
+}
+
+func TestGetTraceWhileRecording(t *testing.T) {
+	f := newFixture(t)
+	id := addTrace(t, f.traces, deploymentHeader("web", "aaa", traceStart), []domain.Step{{ID: "s1", Component: "kube-apiserver", Time: traceStart}}, nil, nil, nil)
+	res, err := f.traceClient().GetTrace(t.Context(), connect.NewRequest(&uiv1.GetTraceRequest{Id: string(id)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := res.Msg.GetTrace()
+	if tr.GetResult() != nil {
+		t.Errorf("result = %v, want none while recording", tr.GetResult())
+	}
+	if len(tr.GetSteps()) != 1 || tr.GetSteps()[0].GetId() != "s1" {
+		t.Errorf("steps = %v, want [s1]", tr.GetSteps())
+	}
+}
+
+func TestGetStepValues(t *testing.T) {
+	f := newFixture(t)
+	values := domain.StepValues{Frames: []domain.FrameValues{
+		{
+			Args: []domain.Value{{Name: "d", Type: "*apps.Deployment", ConcreteType: "*apps.Deployment", Ref: "0xc000",
+				Children: []domain.Value{{Name: "Name", Type: "string", Text: `"web"`}}}},
+			Locals: []domain.Value{{Name: "err", Type: "error", Unreadable: "optimized away"}},
+		},
+		{},
+	}}
+	id := addTrace(t, f.traces, deploymentHeader("web", "aaa", traceStart), []domain.Step{{ID: "s1"}}, map[domain.StepID]domain.StepValues{"s1": values}, nil, nil)
+	res, err := f.traceClient().GetStepValues(t.Context(), connect.NewRequest(&uiv1.GetStepValuesRequest{TraceId: string(id), StepId: "s1"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &tracev1.StepValues{Frames: []*commonv1.FrameValues{
+		{
+			Args: []*commonv1.Value{{Name: "d", Type: "*apps.Deployment", ConcreteType: "*apps.Deployment", Ref: "0xc000",
+				Children: []*commonv1.Value{{Name: "Name", Type: "string", Text: `"web"`}}}},
+			Locals: []*commonv1.Value{{Name: "err", Type: "error", Unreadable: "optimized away"}},
+		},
+		{},
+	}}
+	assertProtoEqual(t, res.Msg, &uiv1.GetStepValuesResponse{Values: want})
+}
+
+func TestTraceServiceErrors(t *testing.T) {
+	f := newFixture(t)
+	id := addTrace(t, f.traces, deploymentHeader("web", "aaa", traceStart), []domain.Step{{ID: "s1"}}, nil, nil, nil)
+	badHeader := deploymentHeader("bad", "aaa", traceStart)
+	badHeader.Object.Operation = "patch"
+	bad := addTrace(t, f.traces, badHeader, nil, nil, nil, nil)
+	client := f.traceClient()
+	cases := []struct {
+		name string
+		call func(context.Context) error
+		want connect.Code
+	}{
+		{"get without id", func(ctx context.Context) error {
+			_, err := client.GetTrace(ctx, connect.NewRequest(&uiv1.GetTraceRequest{}))
+			return err
+		}, connect.CodeInvalidArgument},
+		{"get unknown trace", func(ctx context.Context) error {
+			_, err := client.GetTrace(ctx, connect.NewRequest(&uiv1.GetTraceRequest{Id: "nope"}))
+			return err
+		}, connect.CodeNotFound},
+		{"values without step id", func(ctx context.Context) error {
+			_, err := client.GetStepValues(ctx, connect.NewRequest(&uiv1.GetStepValuesRequest{TraceId: string(id)}))
+			return err
+		}, connect.CodeInvalidArgument},
+		{"values without trace id", func(ctx context.Context) error {
+			_, err := client.GetStepValues(ctx, connect.NewRequest(&uiv1.GetStepValuesRequest{StepId: "s1"}))
+			return err
+		}, connect.CodeInvalidArgument},
+		{"values of unknown trace", func(ctx context.Context) error {
+			_, err := client.GetStepValues(ctx, connect.NewRequest(&uiv1.GetStepValuesRequest{TraceId: "nope", StepId: "s1"}))
+			return err
+		}, connect.CodeNotFound},
+		{"values of unknown step", func(ctx context.Context) error {
+			_, err := client.GetStepValues(ctx, connect.NewRequest(&uiv1.GetStepValuesRequest{TraceId: string(id), StepId: "s9"}))
+			return err
+		}, connect.CodeNotFound},
+		// 保存先が返した、送信の操作として知らない値は、UI の誤りではないので internal にする。
+		{"get trace with unknown operation", func(ctx context.Context) error {
+			_, err := client.GetTrace(ctx, connect.NewRequest(&uiv1.GetTraceRequest{Id: string(bad)}))
+			return err
+		}, connect.CodeInternal},
+		{"list with unknown operation", func(ctx context.Context) error {
+			_, err := client.ListTraces(ctx, connect.NewRequest(&uiv1.ListTracesRequest{Commit: "aaa"}))
+			return err
+		}, connect.CodeInternal},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := connect.CodeOf(c.call(t.Context())); got != c.want {
+				t.Errorf("got %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestNewRequiresTraces(t *testing.T) {
+	events := eventrpc.New(eventrpc.Config{})
+	_, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: failingCatalog{}, Settings: &stubSettings{}, Logs: newStubLogs(), Objects: objecttypesourcefake.New(), Submitter: objectsubmitterfake.New(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
+	if err == nil || !strings.Contains(err.Error(), "Traces") {
+		t.Errorf("err = %v, want Traces is required", err)
+	}
+}
