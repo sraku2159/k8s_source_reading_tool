@@ -44,6 +44,19 @@ service ClusterService {
   rpc ResetData(ResetDataRequest) returns (ResetDataResponse);
 }
 
+// ObjectService は、データの送信（オブジェクトの種類、テンプレート、スキーマと、作成、更新、削除の送信）。
+// クラスタの kube-apiserver に問い合わせるので、クラスタが動いていないと読めない。
+service ObjectService {
+  // ListKinds は、送信できるオブジェクトの種類（CRD を含む）を返す。
+  rpc ListKinds(ListKindsRequest) returns (ListKindsResponse);
+  // GetKind は、種類のテンプレートの YAML と、フィールドの説明つきのスキーマを返す。知らない種類は not_found。
+  rpc GetKind(GetKindRequest) returns (GetKindResponse);
+  // SubmitObject は、マニフェストの作成、更新、削除を送信する。種類、名前、namespace はマニフェストから読む。
+  // 作成で同じ名前のものがあれば already_exists、更新と削除で対象がなければ not_found、マニフェストの誤りや
+  // kube-apiserver が受け付けなかったときは invalid_argument を返す。
+  rpc SubmitObject(SubmitObjectRequest) returns (SubmitObjectResponse);
+}
+
 // EventService は、UI へのイベントの配信。ブラウザのタブごとに1本の流れを張り、イベントの種類で分ける
 // （HTTP/1.1 では、同じオリジンへの同時の接続の数に上限があるため）。
 service EventService {
@@ -215,6 +228,57 @@ message WatchLogsResponse {
 message LogLine {
   google.protobuf.Timestamp time = 1;
   string text = 2;
+}
+
+message ListKindsRequest {}
+message ListKindsResponse {
+  repeated ObjectKind kinds = 1;
+}
+
+// ObjectKind は、オブジェクトの種類（domain.GroupVersionKind）。group が空なら core グループ。
+message ObjectKind {
+  string group = 1;
+  string version = 2;
+  string kind = 3;
+}
+
+message GetKindRequest {
+  ObjectKind kind = 1;
+}
+message GetKindResponse {
+  // template は、種類のテンプレートの YAML。
+  string template = 1;
+  // schema は、フィールドの木。根は object 型。
+  FieldSchema schema = 2;
+}
+
+// FieldSchema は、フィールドの木（domain.FieldSchema）。フィールドの説明、フォームの選択肢の元にする。
+message FieldSchema {
+  string name = 1;
+  string type = 2;
+  string description = 3;
+  repeated string enum = 4;
+  // default は、デフォルト値を文字にしたもの（なければ空）。
+  string default = 5;
+  bool required = 6;
+  repeated FieldSchema fields = 7;
+  // items は、配列の要素のスキーマ。配列でなければ持たない。
+  FieldSchema items = 8;
+}
+
+message SubmitObjectRequest {
+  // operation は、create、update、delete のどれか（domain.Operation）。
+  string operation = 1;
+  // manifest は、オブジェクトの YAML か JSON。apiVersion、kind、metadata.name が要る。
+  string manifest = 2;
+}
+message SubmitObjectResponse {
+  ObjectKind kind = 1;
+  string namespace = 2;
+  string name = 3;
+  string uid = 4;
+  // resource_version は、操作のあとの resourceVersion。
+  string resource_version = 5;
 }
 
 message StartClusterRequest {

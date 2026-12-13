@@ -45,6 +45,8 @@ func useFakes() map[string]string {
 		"componentruntime":  Fake,
 		"flagdocsource":     Fake,
 		"featuregatesource": Fake,
+		"objecttypesource":  Fake,
+		"objectsubmitter":   Fake,
 	}
 }
 

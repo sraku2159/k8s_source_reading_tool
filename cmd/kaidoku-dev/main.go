@@ -227,6 +227,14 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	objectTypes, err := objectTypeSources.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
+	submitter, err := objectSubmitters.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
 	relay, err := cluster.RelayStates(ctx)
 	if err != nil {
 		return nil, err
@@ -240,6 +248,8 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		Components: catalog,
 		Settings:   settings,
 		Logs:       runtime,
+		Objects:    objectTypes,
+		Submitter:  submitter,
 		Events:     events,
 		Publisher:  events,
 		UI:         web.UI(),

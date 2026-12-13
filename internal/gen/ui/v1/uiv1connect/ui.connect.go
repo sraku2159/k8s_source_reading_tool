@@ -32,6 +32,8 @@ const _ = connect.IsAtLeastVersion1_13_0
 const (
 	// ClusterServiceName is the fully-qualified name of the ClusterService service.
 	ClusterServiceName = "kaidoku.ui.v1.ClusterService"
+	// ObjectServiceName is the fully-qualified name of the ObjectService service.
+	ObjectServiceName = "kaidoku.ui.v1.ObjectService"
 	// EventServiceName is the fully-qualified name of the EventService service.
 	EventServiceName = "kaidoku.ui.v1.EventService"
 )
@@ -71,6 +73,13 @@ const (
 	// ClusterServiceResetDataProcedure is the fully-qualified name of the ClusterService's ResetData
 	// RPC.
 	ClusterServiceResetDataProcedure = "/kaidoku.ui.v1.ClusterService/ResetData"
+	// ObjectServiceListKindsProcedure is the fully-qualified name of the ObjectService's ListKinds RPC.
+	ObjectServiceListKindsProcedure = "/kaidoku.ui.v1.ObjectService/ListKinds"
+	// ObjectServiceGetKindProcedure is the fully-qualified name of the ObjectService's GetKind RPC.
+	ObjectServiceGetKindProcedure = "/kaidoku.ui.v1.ObjectService/GetKind"
+	// ObjectServiceSubmitObjectProcedure is the fully-qualified name of the ObjectService's
+	// SubmitObject RPC.
+	ObjectServiceSubmitObjectProcedure = "/kaidoku.ui.v1.ObjectService/SubmitObject"
 	// EventServiceWatchEventsProcedure is the fully-qualified name of the EventService's WatchEvents
 	// RPC.
 	EventServiceWatchEventsProcedure = "/kaidoku.ui.v1.EventService/WatchEvents"
@@ -388,6 +397,138 @@ func (UnimplementedClusterServiceHandler) StopCluster(context.Context, *connect.
 
 func (UnimplementedClusterServiceHandler) ResetData(context.Context, *connect.Request[v1.ResetDataRequest]) (*connect.Response[v1.ResetDataResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ClusterService.ResetData is not implemented"))
+}
+
+// ObjectServiceClient is a client for the kaidoku.ui.v1.ObjectService service.
+type ObjectServiceClient interface {
+	// ListKinds は、送信できるオブジェクトの種類（CRD を含む）を返す。
+	ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error)
+	// GetKind は、種類のテンプレートの YAML と、フィールドの説明つきのスキーマを返す。知らない種類は not_found。
+	GetKind(context.Context, *connect.Request[v1.GetKindRequest]) (*connect.Response[v1.GetKindResponse], error)
+	// SubmitObject は、マニフェストの作成、更新、削除を送信する。種類、名前、namespace はマニフェストから読む。
+	// 作成で同じ名前のものがあれば already_exists、更新と削除で対象がなければ not_found、マニフェストの誤りや
+	// kube-apiserver が受け付けなかったときは invalid_argument を返す。
+	SubmitObject(context.Context, *connect.Request[v1.SubmitObjectRequest]) (*connect.Response[v1.SubmitObjectResponse], error)
+}
+
+// NewObjectServiceClient constructs a client for the kaidoku.ui.v1.ObjectService service. By
+// default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses,
+// and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewObjectServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) ObjectServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	objectServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("ObjectService").Methods()
+	return &objectServiceClient{
+		listKinds: connect.NewClient[v1.ListKindsRequest, v1.ListKindsResponse](
+			httpClient,
+			baseURL+ObjectServiceListKindsProcedure,
+			connect.WithSchema(objectServiceMethods.ByName("ListKinds")),
+			connect.WithClientOptions(opts...),
+		),
+		getKind: connect.NewClient[v1.GetKindRequest, v1.GetKindResponse](
+			httpClient,
+			baseURL+ObjectServiceGetKindProcedure,
+			connect.WithSchema(objectServiceMethods.ByName("GetKind")),
+			connect.WithClientOptions(opts...),
+		),
+		submitObject: connect.NewClient[v1.SubmitObjectRequest, v1.SubmitObjectResponse](
+			httpClient,
+			baseURL+ObjectServiceSubmitObjectProcedure,
+			connect.WithSchema(objectServiceMethods.ByName("SubmitObject")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// objectServiceClient implements ObjectServiceClient.
+type objectServiceClient struct {
+	listKinds    *connect.Client[v1.ListKindsRequest, v1.ListKindsResponse]
+	getKind      *connect.Client[v1.GetKindRequest, v1.GetKindResponse]
+	submitObject *connect.Client[v1.SubmitObjectRequest, v1.SubmitObjectResponse]
+}
+
+// ListKinds calls kaidoku.ui.v1.ObjectService.ListKinds.
+func (c *objectServiceClient) ListKinds(ctx context.Context, req *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error) {
+	return c.listKinds.CallUnary(ctx, req)
+}
+
+// GetKind calls kaidoku.ui.v1.ObjectService.GetKind.
+func (c *objectServiceClient) GetKind(ctx context.Context, req *connect.Request[v1.GetKindRequest]) (*connect.Response[v1.GetKindResponse], error) {
+	return c.getKind.CallUnary(ctx, req)
+}
+
+// SubmitObject calls kaidoku.ui.v1.ObjectService.SubmitObject.
+func (c *objectServiceClient) SubmitObject(ctx context.Context, req *connect.Request[v1.SubmitObjectRequest]) (*connect.Response[v1.SubmitObjectResponse], error) {
+	return c.submitObject.CallUnary(ctx, req)
+}
+
+// ObjectServiceHandler is an implementation of the kaidoku.ui.v1.ObjectService service.
+type ObjectServiceHandler interface {
+	// ListKinds は、送信できるオブジェクトの種類（CRD を含む）を返す。
+	ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error)
+	// GetKind は、種類のテンプレートの YAML と、フィールドの説明つきのスキーマを返す。知らない種類は not_found。
+	GetKind(context.Context, *connect.Request[v1.GetKindRequest]) (*connect.Response[v1.GetKindResponse], error)
+	// SubmitObject は、マニフェストの作成、更新、削除を送信する。種類、名前、namespace はマニフェストから読む。
+	// 作成で同じ名前のものがあれば already_exists、更新と削除で対象がなければ not_found、マニフェストの誤りや
+	// kube-apiserver が受け付けなかったときは invalid_argument を返す。
+	SubmitObject(context.Context, *connect.Request[v1.SubmitObjectRequest]) (*connect.Response[v1.SubmitObjectResponse], error)
+}
+
+// NewObjectServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewObjectServiceHandler(svc ObjectServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	objectServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("ObjectService").Methods()
+	objectServiceListKindsHandler := connect.NewUnaryHandler(
+		ObjectServiceListKindsProcedure,
+		svc.ListKinds,
+		connect.WithSchema(objectServiceMethods.ByName("ListKinds")),
+		connect.WithHandlerOptions(opts...),
+	)
+	objectServiceGetKindHandler := connect.NewUnaryHandler(
+		ObjectServiceGetKindProcedure,
+		svc.GetKind,
+		connect.WithSchema(objectServiceMethods.ByName("GetKind")),
+		connect.WithHandlerOptions(opts...),
+	)
+	objectServiceSubmitObjectHandler := connect.NewUnaryHandler(
+		ObjectServiceSubmitObjectProcedure,
+		svc.SubmitObject,
+		connect.WithSchema(objectServiceMethods.ByName("SubmitObject")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/kaidoku.ui.v1.ObjectService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case ObjectServiceListKindsProcedure:
+			objectServiceListKindsHandler.ServeHTTP(w, r)
+		case ObjectServiceGetKindProcedure:
+			objectServiceGetKindHandler.ServeHTTP(w, r)
+		case ObjectServiceSubmitObjectProcedure:
+			objectServiceSubmitObjectHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedObjectServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedObjectServiceHandler struct{}
+
+func (UnimplementedObjectServiceHandler) ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ObjectService.ListKinds is not implemented"))
+}
+
+func (UnimplementedObjectServiceHandler) GetKind(context.Context, *connect.Request[v1.GetKindRequest]) (*connect.Response[v1.GetKindResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ObjectService.GetKind is not implemented"))
+}
+
+func (UnimplementedObjectServiceHandler) SubmitObject(context.Context, *connect.Request[v1.SubmitObjectRequest]) (*connect.Response[v1.SubmitObjectResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ObjectService.SubmitObject is not implemented"))
 }
 
 // EventServiceClient is a client for the kaidoku.ui.v1.EventService service.

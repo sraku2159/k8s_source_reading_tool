@@ -19,7 +19,10 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/eventrpc"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
+	objectsubmitterfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/fake"
+	objecttypesourcefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	coreport "github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	commonv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/common/v1"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
@@ -97,18 +100,29 @@ func (s *stubSettings) Get(context.Context, domain.ComponentName) (usecase.Compo
 const port = "8765"
 
 type fixture struct {
-	srv      *httptest.Server
-	cluster  *stubCluster
-	settings *stubSettings
-	logs     *stubLogs
-	events   *eventrpc.Publisher
-	server   *httpapi.Server
+	srv       *httptest.Server
+	cluster   *stubCluster
+	settings  *stubSettings
+	logs      *stubLogs
+	objects   *objecttypesourcefake.Source
+	submitter *objectsubmitterfake.Submitter
+	events    *eventrpc.Publisher
+	server    *httpapi.Server
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
+	return newFixtureWith(t, nil)
+}
+
+// newFixtureWith は送信先を submitter に差し替えた fixture を返す。nil なら偽の送信先を使う。
+func newFixtureWith(t *testing.T, submitter coreport.ObjectSubmitter) *fixture {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	f := &fixture{cluster: newStub(), settings: &stubSettings{}, logs: newStubLogs(), events: eventrpc.New(eventrpc.Config{})}
+	f := &fixture{cluster: newStub(), settings: &stubSettings{}, logs: newStubLogs(), objects: objecttypesourcefake.New(), submitter: objectsubmitterfake.New(), events: eventrpc.New(eventrpc.Config{})}
+	if submitter == nil {
+		submitter = f.submitter
+	}
 	var err error
 	catalog, err := componentcatalogfake.New(
 		domain.ComponentDefinition{Name: "etcd"},
@@ -132,6 +146,8 @@ func newFixture(t *testing.T) *fixture {
 		Components:   catalog,
 		Settings:     f.settings,
 		Logs:         f.logs,
+		Objects:      f.objects,
+		Submitter:    submitter,
 		LogHeartbeat: 20 * time.Millisecond,
 		Events:       f.events,
 		Publisher:    f.events,
@@ -360,7 +376,7 @@ func (failingCatalog) Get(context.Context, domain.ComponentName) (domain.Compone
 
 func TestListComponentsReportsCatalogErrors(t *testing.T) {
 	events := eventrpc.New(eventrpc.Config{})
-	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: failingCatalog{}, Settings: &stubSettings{}, Logs: newStubLogs(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
+	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: failingCatalog{}, Settings: &stubSettings{}, Logs: newStubLogs(), Objects: objecttypesourcefake.New(), Submitter: objectsubmitterfake.New(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +388,7 @@ func TestListComponentsReportsCatalogErrors(t *testing.T) {
 
 func TestNewRequiresComponents(t *testing.T) {
 	events := eventrpc.New(eventrpc.Config{})
-	_, err := httpapi.New(httpapi.Config{Cluster: newStub(), Settings: &stubSettings{}, Logs: newStubLogs(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
+	_, err := httpapi.New(httpapi.Config{Cluster: newStub(), Settings: &stubSettings{}, Logs: newStubLogs(), Objects: objecttypesourcefake.New(), Submitter: objectsubmitterfake.New(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
 	if err == nil || !strings.Contains(err.Error(), "Components") {
 		t.Errorf("err = %v, want Components is required", err)
 	}
@@ -499,7 +515,7 @@ func TestUIBeforeBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: catalog, Settings: &stubSettings{}, Logs: newStubLogs(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: ctx})
+	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: catalog, Settings: &stubSettings{}, Logs: newStubLogs(), Objects: objecttypesourcefake.New(), Submitter: objectsubmitterfake.New(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: ctx})
 	if err != nil {
 		t.Fatal(err)
 	}

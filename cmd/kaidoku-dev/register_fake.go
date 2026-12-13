@@ -90,7 +90,23 @@ func init() {
 	})
 	probeCatalogs.Register(Fake, func(Env) (port.ProbeCatalog, error) { return probecatalogfake.New(), nil })
 	lineInfoSources.Register(Fake, func(Env) (port.LineInfoSource, error) { return lineinfofake.New(), nil })
-	objectTypeSources.Register(Fake, func(Env) (port.ObjectTypeSource, error) { return objecttypesourcefake.New(), nil })
+	// 偽の種類は、UI を偽の実装で試すときに一覧が空にならないよう、ConfigMap を1つ返す。
+	objectTypeSources.Register(Fake, func(Env) (port.ObjectTypeSource, error) {
+		src := objecttypesourcefake.New()
+		src.Add(domain.GroupVersionKind{Version: "v1", Kind: "ConfigMap"}, domain.FieldSchema{
+			Type: "object",
+			Fields: []domain.FieldSchema{
+				{Name: "apiVersion", Type: "string", Required: true},
+				{Name: "kind", Type: "string", Required: true},
+				{Name: "metadata", Type: "object", Required: true, Fields: []domain.FieldSchema{
+					{Name: "name", Type: "string", Required: true},
+					{Name: "namespace", Type: "string"},
+				}},
+				{Name: "data", Type: "object", Description: "Data contains the configuration data."},
+			},
+		}, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: example\n  namespace: default\ndata: {}\n")
+		return src, nil
+	})
 	objectSubmitters.Register(Fake, func(Env) (port.ObjectSubmitter, error) { return objectsubmitterfake.New(), nil })
 	codeNavigators.Register(Fake, func(Env) (codeNavigatorFactory, error) {
 		return func(string) (port.CodeNavigator, error) { return codenavigatorfake.New(), nil }, nil
