@@ -13,6 +13,8 @@ import (
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
 	dependencyfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/dependencyreader/fake"
 	environmentfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/fake"
+	featuregatefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/featuregatesource/fake"
+	flagdocfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/flagdocsource/fake"
 	lineinfofake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/fake"
 	objectsubmitterfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/fake"
 	objecttypesourcefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/fake"
@@ -46,6 +48,32 @@ func init() {
 			components = append(components, runtimefake.Component{Name: d.Name})
 		}
 		return runtimefake.New(components...), nil
+	})
+	// 偽の設定値と feature gate は、UI を偽の実装で試すときに一覧が空にならないよう、定義のコンポーネントごとに
+	// 1つずつ返す。
+	flagDocSources.Register(Fake, func(env Env) (port.FlagDocSource, error) {
+		defs, err := env.Catalog.List(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		src := flagdocfake.New()
+		for _, d := range defs {
+			src.Add(d.Name, domain.FlagDoc{Name: "v", Type: "Level", Default: "0", Description: "number for the log level verbosity", Section: "Logs flags"})
+		}
+		return src, nil
+	})
+	featureGateSources.Register(Fake, func(env Env) (port.FeatureGateSource, error) {
+		defs, err := env.Catalog.List(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		names := make([]domain.ComponentName, len(defs))
+		for i, d := range defs {
+			names[i] = d.Name
+		}
+		src := featuregatefake.New()
+		src.Add(domain.FeatureGate{Name: "FakeGate", Default: false, Stage: domain.StageAlpha}, names...)
+		return src, nil
 	})
 	builders.Register(catalogfake.Builder, func(Env) (port.Builder, error) { return builderfake.Builder{}, nil })
 	dependencyReaders.Register(sourcecatalogfake.DependencyReader, func(Env) (port.DependencyReader, error) {

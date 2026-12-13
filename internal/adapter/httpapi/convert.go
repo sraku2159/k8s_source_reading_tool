@@ -91,3 +91,42 @@ func connectionToProto(c domain.Connection) *uiv1.Connection {
 func componentsToProto(defs []domain.ComponentDefinition) []*uiv1.Component {
 	return commonproto.Map(defs, componentToProto)
 }
+
+func settingsReportToProto(r usecase.ComponentSettingsReport) *uiv1.GetComponentSettingsResponse {
+	return &uiv1.GetComponentSettingsResponse{
+		Flags:        commonproto.Map(r.Flags, flagSettingToProto),
+		FeatureGates: commonproto.Map(r.FeatureGates, featureGateSettingToProto),
+		Running:      r.Running,
+	}
+}
+
+func flagSettingToProto(f usecase.FlagSetting) *uiv1.FlagSetting {
+	return &uiv1.FlagSetting{
+		Name:        f.Doc.Name,
+		Type:        f.Doc.Type,
+		Default:     f.Doc.Default,
+		Description: f.Doc.Description,
+		Section:     f.Doc.Section,
+		Value:       f.Value,
+		Loaded:      f.Loaded,
+	}
+}
+
+func featureGateSettingToProto(g usecase.FeatureGateSetting) *uiv1.FeatureGateSetting {
+	return &uiv1.FeatureGateSetting{
+		Name:          g.Gate.Name,
+		Default:       g.Gate.Default,
+		Stage:         string(g.Gate.Stage),
+		LockToDefault: g.Gate.LockToDefault,
+		Kep:           kepToProto(g.Gate.KEP),
+		Enabled:       g.Enabled,
+		Loaded:        g.Loaded,
+	}
+}
+
+func kepToProto(k *domain.KEP) *uiv1.KEP {
+	if k == nil {
+		return nil
+	}
+	return &uiv1.KEP{Number: int64(k.Number), Title: k.Title, Url: k.URL}
+}

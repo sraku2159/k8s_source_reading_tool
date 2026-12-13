@@ -834,6 +834,460 @@ func (x *DependencyVersion) GetLine() int64 {
 	return 0
 }
 
+type GetComponentSettingsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Component     string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetComponentSettingsRequest) Reset() {
+	*x = GetComponentSettingsRequest{}
+	mi := &file_ui_v1_ui_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetComponentSettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetComponentSettingsRequest) ProtoMessage() {}
+
+func (x *GetComponentSettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_ui_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetComponentSettingsRequest.ProtoReflect.Descriptor instead.
+func (*GetComponentSettingsRequest) Descriptor() ([]byte, []int) {
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *GetComponentSettingsRequest) GetComponent() string {
+	if x != nil {
+		return x.Component
+	}
+	return ""
+}
+
+type GetComponentSettingsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// flags は、参照先の --help の順に並べた設定値。
+	Flags []*FlagSetting `protobuf:"bytes,1,rep,name=flags,proto3" json:"flags,omitempty"`
+	// feature_gates は、名前の順に並べた feature gate。
+	FeatureGates []*FeatureGateSetting `protobuf:"bytes,2,rep,name=feature_gates,json=featureGates,proto3" json:"feature_gates,omitempty"`
+	// running は、コンポーネントが動いていて、起動時に読み込んだ値が分かったかどうか。false なら、どの行も
+	// loaded を持たない。
+	Running       bool `protobuf:"varint,3,opt,name=running,proto3" json:"running,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetComponentSettingsResponse) Reset() {
+	*x = GetComponentSettingsResponse{}
+	mi := &file_ui_v1_ui_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetComponentSettingsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetComponentSettingsResponse) ProtoMessage() {}
+
+func (x *GetComponentSettingsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_ui_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetComponentSettingsResponse.ProtoReflect.Descriptor instead.
+func (*GetComponentSettingsResponse) Descriptor() ([]byte, []int) {
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *GetComponentSettingsResponse) GetFlags() []*FlagSetting {
+	if x != nil {
+		return x.Flags
+	}
+	return nil
+}
+
+func (x *GetComponentSettingsResponse) GetFeatureGates() []*FeatureGateSetting {
+	if x != nil {
+		return x.FeatureGates
+	}
+	return nil
+}
+
+func (x *GetComponentSettingsResponse) GetRunning() bool {
+	if x != nil {
+		return x.Running
+	}
+	return false
+}
+
+// FlagSetting は、設定値の1つ（usecase.FlagSetting）。
+type FlagSetting struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Type  string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
+	// default は、参照先でのデフォルト値。
+	Default     string `protobuf:"bytes,3,opt,name=default,proto3" json:"default,omitempty"`
+	Description string `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	// section は、--help で属する見出し（なければ空）。
+	Section string `protobuf:"bytes,5,opt,name=section,proto3" json:"section,omitempty"`
+	// value は、最後のビルドに使った設定値で指定した値。指定していなければ持たない（デフォルト値で動く）。
+	Value *string `protobuf:"bytes,6,opt,name=value,proto3,oneof" json:"value,omitempty"`
+	// loaded は、起動時に読み込んだ値。動いていない、または分からなければ持たない。
+	Loaded        *string `protobuf:"bytes,7,opt,name=loaded,proto3,oneof" json:"loaded,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FlagSetting) Reset() {
+	*x = FlagSetting{}
+	mi := &file_ui_v1_ui_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FlagSetting) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FlagSetting) ProtoMessage() {}
+
+func (x *FlagSetting) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_ui_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FlagSetting.ProtoReflect.Descriptor instead.
+func (*FlagSetting) Descriptor() ([]byte, []int) {
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *FlagSetting) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FlagSetting) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *FlagSetting) GetDefault() string {
+	if x != nil {
+		return x.Default
+	}
+	return ""
+}
+
+func (x *FlagSetting) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *FlagSetting) GetSection() string {
+	if x != nil {
+		return x.Section
+	}
+	return ""
+}
+
+func (x *FlagSetting) GetValue() string {
+	if x != nil && x.Value != nil {
+		return *x.Value
+	}
+	return ""
+}
+
+func (x *FlagSetting) GetLoaded() string {
+	if x != nil && x.Loaded != nil {
+		return *x.Loaded
+	}
+	return ""
+}
+
+// FeatureGateSetting は、feature gate の1つ（usecase.FeatureGateSetting）。
+type FeatureGateSetting struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// default は、参照先でのデフォルト値。
+	Default bool `protobuf:"varint,2,opt,name=default,proto3" json:"default,omitempty"`
+	// stage は段階（domain.FeatureStage の値）。
+	Stage string `protobuf:"bytes,3,opt,name=stage,proto3" json:"stage,omitempty"`
+	// lock_to_default は、デフォルト値から変えられないかどうか。
+	LockToDefault bool `protobuf:"varint,4,opt,name=lock_to_default,json=lockToDefault,proto3" json:"lock_to_default,omitempty"`
+	// kep は、関係する KEP。分からなければ持たない。
+	Kep *KEP `protobuf:"bytes,5,opt,name=kep,proto3" json:"kep,omitempty"`
+	// enabled は、最後のビルドに使った設定値で指定した値。指定していなければ持たない（デフォルト値で動く）。
+	Enabled *bool `protobuf:"varint,6,opt,name=enabled,proto3,oneof" json:"enabled,omitempty"`
+	// loaded は、起動時に読み込んだ値。動いていない、または分からなければ持たない。
+	Loaded        *bool `protobuf:"varint,7,opt,name=loaded,proto3,oneof" json:"loaded,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FeatureGateSetting) Reset() {
+	*x = FeatureGateSetting{}
+	mi := &file_ui_v1_ui_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FeatureGateSetting) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FeatureGateSetting) ProtoMessage() {}
+
+func (x *FeatureGateSetting) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_ui_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FeatureGateSetting.ProtoReflect.Descriptor instead.
+func (*FeatureGateSetting) Descriptor() ([]byte, []int) {
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *FeatureGateSetting) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FeatureGateSetting) GetDefault() bool {
+	if x != nil {
+		return x.Default
+	}
+	return false
+}
+
+func (x *FeatureGateSetting) GetStage() string {
+	if x != nil {
+		return x.Stage
+	}
+	return ""
+}
+
+func (x *FeatureGateSetting) GetLockToDefault() bool {
+	if x != nil {
+		return x.LockToDefault
+	}
+	return false
+}
+
+func (x *FeatureGateSetting) GetKep() *KEP {
+	if x != nil {
+		return x.Kep
+	}
+	return nil
+}
+
+func (x *FeatureGateSetting) GetEnabled() bool {
+	if x != nil && x.Enabled != nil {
+		return *x.Enabled
+	}
+	return false
+}
+
+func (x *FeatureGateSetting) GetLoaded() bool {
+	if x != nil && x.Loaded != nil {
+		return *x.Loaded
+	}
+	return false
+}
+
+// KEP は Kubernetes Enhancement Proposal（domain.KEP）。
+type KEP struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Number        int64                  `protobuf:"varint,1,opt,name=number,proto3" json:"number,omitempty"`
+	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Url           string                 `protobuf:"bytes,3,opt,name=url,proto3" json:"url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KEP) Reset() {
+	*x = KEP{}
+	mi := &file_ui_v1_ui_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KEP) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KEP) ProtoMessage() {}
+
+func (x *KEP) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_ui_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KEP.ProtoReflect.Descriptor instead.
+func (*KEP) Descriptor() ([]byte, []int) {
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *KEP) GetNumber() int64 {
+	if x != nil {
+		return x.Number
+	}
+	return 0
+}
+
+func (x *KEP) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *KEP) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+type RebuildComponentRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Component string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
+	// settings は、ビルドし直すときに使う設定値。指定しなかった設定値はデフォルト値になる（前の指定は引き継がない）。
+	Settings      *v1.Settings `protobuf:"bytes,2,opt,name=settings,proto3" json:"settings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RebuildComponentRequest) Reset() {
+	*x = RebuildComponentRequest{}
+	mi := &file_ui_v1_ui_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RebuildComponentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RebuildComponentRequest) ProtoMessage() {}
+
+func (x *RebuildComponentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_ui_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RebuildComponentRequest.ProtoReflect.Descriptor instead.
+func (*RebuildComponentRequest) Descriptor() ([]byte, []int) {
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *RebuildComponentRequest) GetComponent() string {
+	if x != nil {
+		return x.Component
+	}
+	return ""
+}
+
+func (x *RebuildComponentRequest) GetSettings() *v1.Settings {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+type RebuildComponentResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RebuildComponentResponse) Reset() {
+	*x = RebuildComponentResponse{}
+	mi := &file_ui_v1_ui_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RebuildComponentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RebuildComponentResponse) ProtoMessage() {}
+
+func (x *RebuildComponentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_ui_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RebuildComponentResponse.ProtoReflect.Descriptor instead.
+func (*RebuildComponentResponse) Descriptor() ([]byte, []int) {
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{20}
+}
+
 type StartClusterRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// pins は、ソースの名前ごとの参照先の指定。なければ定義の既定に従う。
@@ -844,7 +1298,7 @@ type StartClusterRequest struct {
 
 func (x *StartClusterRequest) Reset() {
 	*x = StartClusterRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[14]
+	mi := &file_ui_v1_ui_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -856,7 +1310,7 @@ func (x *StartClusterRequest) String() string {
 func (*StartClusterRequest) ProtoMessage() {}
 
 func (x *StartClusterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[14]
+	mi := &file_ui_v1_ui_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -869,7 +1323,7 @@ func (x *StartClusterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartClusterRequest.ProtoReflect.Descriptor instead.
 func (*StartClusterRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{14}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *StartClusterRequest) GetPins() map[string]*v1.SourceSpec {
@@ -887,7 +1341,7 @@ type StartClusterResponse struct {
 
 func (x *StartClusterResponse) Reset() {
 	*x = StartClusterResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[15]
+	mi := &file_ui_v1_ui_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -899,7 +1353,7 @@ func (x *StartClusterResponse) String() string {
 func (*StartClusterResponse) ProtoMessage() {}
 
 func (x *StartClusterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[15]
+	mi := &file_ui_v1_ui_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -912,7 +1366,7 @@ func (x *StartClusterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartClusterResponse.ProtoReflect.Descriptor instead.
 func (*StartClusterResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{15}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{22}
 }
 
 type StopClusterRequest struct {
@@ -923,7 +1377,7 @@ type StopClusterRequest struct {
 
 func (x *StopClusterRequest) Reset() {
 	*x = StopClusterRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[16]
+	mi := &file_ui_v1_ui_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -935,7 +1389,7 @@ func (x *StopClusterRequest) String() string {
 func (*StopClusterRequest) ProtoMessage() {}
 
 func (x *StopClusterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[16]
+	mi := &file_ui_v1_ui_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -948,7 +1402,7 @@ func (x *StopClusterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopClusterRequest.ProtoReflect.Descriptor instead.
 func (*StopClusterRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{16}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{23}
 }
 
 type StopClusterResponse struct {
@@ -959,7 +1413,7 @@ type StopClusterResponse struct {
 
 func (x *StopClusterResponse) Reset() {
 	*x = StopClusterResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[17]
+	mi := &file_ui_v1_ui_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -971,7 +1425,7 @@ func (x *StopClusterResponse) String() string {
 func (*StopClusterResponse) ProtoMessage() {}
 
 func (x *StopClusterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[17]
+	mi := &file_ui_v1_ui_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -984,7 +1438,7 @@ func (x *StopClusterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopClusterResponse.ProtoReflect.Descriptor instead.
 func (*StopClusterResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{17}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{24}
 }
 
 type ResetDataRequest struct {
@@ -995,7 +1449,7 @@ type ResetDataRequest struct {
 
 func (x *ResetDataRequest) Reset() {
 	*x = ResetDataRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[18]
+	mi := &file_ui_v1_ui_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1007,7 +1461,7 @@ func (x *ResetDataRequest) String() string {
 func (*ResetDataRequest) ProtoMessage() {}
 
 func (x *ResetDataRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[18]
+	mi := &file_ui_v1_ui_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1020,7 +1474,7 @@ func (x *ResetDataRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetDataRequest.ProtoReflect.Descriptor instead.
 func (*ResetDataRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{18}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{25}
 }
 
 type ResetDataResponse struct {
@@ -1031,7 +1485,7 @@ type ResetDataResponse struct {
 
 func (x *ResetDataResponse) Reset() {
 	*x = ResetDataResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[19]
+	mi := &file_ui_v1_ui_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1043,7 +1497,7 @@ func (x *ResetDataResponse) String() string {
 func (*ResetDataResponse) ProtoMessage() {}
 
 func (x *ResetDataResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[19]
+	mi := &file_ui_v1_ui_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1056,7 +1510,7 @@ func (x *ResetDataResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetDataResponse.ProtoReflect.Descriptor instead.
 func (*ResetDataResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{19}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{26}
 }
 
 type WatchEventsRequest struct {
@@ -1070,7 +1524,7 @@ type WatchEventsRequest struct {
 
 func (x *WatchEventsRequest) Reset() {
 	*x = WatchEventsRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[20]
+	mi := &file_ui_v1_ui_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1082,7 +1536,7 @@ func (x *WatchEventsRequest) String() string {
 func (*WatchEventsRequest) ProtoMessage() {}
 
 func (x *WatchEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[20]
+	mi := &file_ui_v1_ui_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1095,7 +1549,7 @@ func (x *WatchEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchEventsRequest.ProtoReflect.Descriptor instead.
 func (*WatchEventsRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{20}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *WatchEventsRequest) GetAfter() string {
@@ -1119,7 +1573,7 @@ type WatchEventsResponse struct {
 
 func (x *WatchEventsResponse) Reset() {
 	*x = WatchEventsResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[21]
+	mi := &file_ui_v1_ui_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1131,7 +1585,7 @@ func (x *WatchEventsResponse) String() string {
 func (*WatchEventsResponse) ProtoMessage() {}
 
 func (x *WatchEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[21]
+	mi := &file_ui_v1_ui_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1144,7 +1598,7 @@ func (x *WatchEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchEventsResponse.ProtoReflect.Descriptor instead.
 func (*WatchEventsResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{21}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *WatchEventsResponse) GetMessage() isWatchEventsResponse_Message {
@@ -1221,7 +1675,7 @@ type UIEvent struct {
 
 func (x *UIEvent) Reset() {
 	*x = UIEvent{}
-	mi := &file_ui_v1_ui_proto_msgTypes[22]
+	mi := &file_ui_v1_ui_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1233,7 +1687,7 @@ func (x *UIEvent) String() string {
 func (*UIEvent) ProtoMessage() {}
 
 func (x *UIEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[22]
+	mi := &file_ui_v1_ui_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1246,7 +1700,7 @@ func (x *UIEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UIEvent.ProtoReflect.Descriptor instead.
 func (*UIEvent) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{22}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *UIEvent) GetId() string {
@@ -1294,7 +1748,7 @@ type ClusterProgress struct {
 
 func (x *ClusterProgress) Reset() {
 	*x = ClusterProgress{}
-	mi := &file_ui_v1_ui_proto_msgTypes[23]
+	mi := &file_ui_v1_ui_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1306,7 +1760,7 @@ func (x *ClusterProgress) String() string {
 func (*ClusterProgress) ProtoMessage() {}
 
 func (x *ClusterProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[23]
+	mi := &file_ui_v1_ui_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1319,7 +1773,7 @@ func (x *ClusterProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClusterProgress.ProtoReflect.Descriptor instead.
 func (*ClusterProgress) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{23}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ClusterProgress) GetStep() string {
@@ -1363,7 +1817,7 @@ type EventsDropped struct {
 
 func (x *EventsDropped) Reset() {
 	*x = EventsDropped{}
-	mi := &file_ui_v1_ui_proto_msgTypes[24]
+	mi := &file_ui_v1_ui_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1375,7 +1829,7 @@ func (x *EventsDropped) String() string {
 func (*EventsDropped) ProtoMessage() {}
 
 func (x *EventsDropped) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[24]
+	mi := &file_ui_v1_ui_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1388,7 +1842,7 @@ func (x *EventsDropped) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventsDropped.ProtoReflect.Descriptor instead.
 func (*EventsDropped) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{24}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *EventsDropped) GetAfter() uint64 {
@@ -1414,7 +1868,7 @@ type Heartbeat struct {
 
 func (x *Heartbeat) Reset() {
 	*x = Heartbeat{}
-	mi := &file_ui_v1_ui_proto_msgTypes[25]
+	mi := &file_ui_v1_ui_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1426,7 +1880,7 @@ func (x *Heartbeat) String() string {
 func (*Heartbeat) ProtoMessage() {}
 
 func (x *Heartbeat) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[25]
+	mi := &file_ui_v1_ui_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1439,7 +1893,7 @@ func (x *Heartbeat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Heartbeat.ProtoReflect.Descriptor instead.
 func (*Heartbeat) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{25}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{32}
 }
 
 var File_ui_v1_ui_proto protoreflect.FileDescriptor
@@ -1507,7 +1961,42 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x12\n" +
 	"\x04file\x18\x03 \x01(\tR\x04file\x12\x12\n" +
-	"\x04line\x18\x04 \x01(\x03R\x04line\"\xaf\x01\n" +
+	"\x04line\x18\x04 \x01(\x03R\x04line\";\n" +
+	"\x1bGetComponentSettingsRequest\x12\x1c\n" +
+	"\tcomponent\x18\x01 \x01(\tR\tcomponent\"\xb2\x01\n" +
+	"\x1cGetComponentSettingsResponse\x120\n" +
+	"\x05flags\x18\x01 \x03(\v2\x1a.kaidoku.ui.v1.FlagSettingR\x05flags\x12F\n" +
+	"\rfeature_gates\x18\x02 \x03(\v2!.kaidoku.ui.v1.FeatureGateSettingR\ffeatureGates\x12\x18\n" +
+	"\arunning\x18\x03 \x01(\bR\arunning\"\xd8\x01\n" +
+	"\vFlagSetting\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04type\x18\x02 \x01(\tR\x04type\x12\x18\n" +
+	"\adefault\x18\x03 \x01(\tR\adefault\x12 \n" +
+	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x18\n" +
+	"\asection\x18\x05 \x01(\tR\asection\x12\x19\n" +
+	"\x05value\x18\x06 \x01(\tH\x00R\x05value\x88\x01\x01\x12\x1b\n" +
+	"\x06loaded\x18\a \x01(\tH\x01R\x06loaded\x88\x01\x01B\b\n" +
+	"\x06_valueB\t\n" +
+	"\a_loaded\"\xf9\x01\n" +
+	"\x12FeatureGateSetting\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
+	"\adefault\x18\x02 \x01(\bR\adefault\x12\x14\n" +
+	"\x05stage\x18\x03 \x01(\tR\x05stage\x12&\n" +
+	"\x0flock_to_default\x18\x04 \x01(\bR\rlockToDefault\x12$\n" +
+	"\x03kep\x18\x05 \x01(\v2\x12.kaidoku.ui.v1.KEPR\x03kep\x12\x1d\n" +
+	"\aenabled\x18\x06 \x01(\bH\x00R\aenabled\x88\x01\x01\x12\x1b\n" +
+	"\x06loaded\x18\a \x01(\bH\x01R\x06loaded\x88\x01\x01B\n" +
+	"\n" +
+	"\b_enabledB\t\n" +
+	"\a_loaded\"E\n" +
+	"\x03KEP\x12\x16\n" +
+	"\x06number\x18\x01 \x01(\x03R\x06number\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x12\x10\n" +
+	"\x03url\x18\x03 \x01(\tR\x03url\"p\n" +
+	"\x17RebuildComponentRequest\x12\x1c\n" +
+	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x127\n" +
+	"\bsettings\x18\x02 \x01(\v2\x1b.kaidoku.common.v1.SettingsR\bsettings\"\x1a\n" +
+	"\x18RebuildComponentResponse\"\xaf\x01\n" +
 	"\x13StartClusterRequest\x12@\n" +
 	"\x04pins\x18\x01 \x03(\v2,.kaidoku.ui.v1.StartClusterRequest.PinsEntryR\x04pins\x1aV\n" +
 	"\tPinsEntry\x12\x10\n" +
@@ -1538,11 +2027,13 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\rEventsDropped\x12\x14\n" +
 	"\x05after\x18\x01 \x01(\x04R\x05after\x12\x16\n" +
 	"\x06oldest\x18\x02 \x01(\x04R\x06oldest\"\v\n" +
-	"\tHeartbeat2\x94\x04\n" +
+	"\tHeartbeat2\xea\x05\n" +
 	"\x0eClusterService\x12N\n" +
 	"\tGetStatus\x12\x1f.kaidoku.ui.v1.GetStatusRequest\x1a .kaidoku.ui.v1.GetStatusResponse\x12]\n" +
 	"\x0eListComponents\x12$.kaidoku.ui.v1.ListComponentsRequest\x1a%.kaidoku.ui.v1.ListComponentsResponse\x12T\n" +
-	"\vListSources\x12!.kaidoku.ui.v1.ListSourcesRequest\x1a\".kaidoku.ui.v1.ListSourcesResponse\x12W\n" +
+	"\vListSources\x12!.kaidoku.ui.v1.ListSourcesRequest\x1a\".kaidoku.ui.v1.ListSourcesResponse\x12o\n" +
+	"\x14GetComponentSettings\x12*.kaidoku.ui.v1.GetComponentSettingsRequest\x1a+.kaidoku.ui.v1.GetComponentSettingsResponse\x12c\n" +
+	"\x10RebuildComponent\x12&.kaidoku.ui.v1.RebuildComponentRequest\x1a'.kaidoku.ui.v1.RebuildComponentResponse\x12W\n" +
 	"\fStartCluster\x12\".kaidoku.ui.v1.StartClusterRequest\x1a#.kaidoku.ui.v1.StartClusterResponse\x12T\n" +
 	"\vStopCluster\x12!.kaidoku.ui.v1.StopClusterRequest\x1a\".kaidoku.ui.v1.StopClusterResponse\x12N\n" +
 	"\tResetData\x12\x1f.kaidoku.ui.v1.ResetDataRequest\x1a .kaidoku.ui.v1.ResetDataResponse2f\n" +
@@ -1562,76 +2053,92 @@ func file_ui_v1_ui_proto_rawDescGZIP() []byte {
 	return file_ui_v1_ui_proto_rawDescData
 }
 
-var file_ui_v1_ui_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_ui_v1_ui_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_ui_v1_ui_proto_goTypes = []any{
-	(*GetStatusRequest)(nil),       // 0: kaidoku.ui.v1.GetStatusRequest
-	(*GetStatusResponse)(nil),      // 1: kaidoku.ui.v1.GetStatusResponse
-	(*ComponentState)(nil),         // 2: kaidoku.ui.v1.ComponentState
-	(*ListComponentsRequest)(nil),  // 3: kaidoku.ui.v1.ListComponentsRequest
-	(*ListComponentsResponse)(nil), // 4: kaidoku.ui.v1.ListComponentsResponse
-	(*Component)(nil),              // 5: kaidoku.ui.v1.Component
-	(*Connection)(nil),             // 6: kaidoku.ui.v1.Connection
-	(*ListSourcesRequest)(nil),     // 7: kaidoku.ui.v1.ListSourcesRequest
-	(*ListSourcesResponse)(nil),    // 8: kaidoku.ui.v1.ListSourcesResponse
-	(*ComponentSource)(nil),        // 9: kaidoku.ui.v1.ComponentSource
-	(*PreparedSource)(nil),         // 10: kaidoku.ui.v1.PreparedSource
-	(*BuildSource)(nil),            // 11: kaidoku.ui.v1.BuildSource
-	(*DependencyEvidence)(nil),     // 12: kaidoku.ui.v1.DependencyEvidence
-	(*DependencyVersion)(nil),      // 13: kaidoku.ui.v1.DependencyVersion
-	(*StartClusterRequest)(nil),    // 14: kaidoku.ui.v1.StartClusterRequest
-	(*StartClusterResponse)(nil),   // 15: kaidoku.ui.v1.StartClusterResponse
-	(*StopClusterRequest)(nil),     // 16: kaidoku.ui.v1.StopClusterRequest
-	(*StopClusterResponse)(nil),    // 17: kaidoku.ui.v1.StopClusterResponse
-	(*ResetDataRequest)(nil),       // 18: kaidoku.ui.v1.ResetDataRequest
-	(*ResetDataResponse)(nil),      // 19: kaidoku.ui.v1.ResetDataResponse
-	(*WatchEventsRequest)(nil),     // 20: kaidoku.ui.v1.WatchEventsRequest
-	(*WatchEventsResponse)(nil),    // 21: kaidoku.ui.v1.WatchEventsResponse
-	(*UIEvent)(nil),                // 22: kaidoku.ui.v1.UIEvent
-	(*ClusterProgress)(nil),        // 23: kaidoku.ui.v1.ClusterProgress
-	(*EventsDropped)(nil),          // 24: kaidoku.ui.v1.EventsDropped
-	(*Heartbeat)(nil),              // 25: kaidoku.ui.v1.Heartbeat
-	nil,                            // 26: kaidoku.ui.v1.StartClusterRequest.PinsEntry
-	(*timestamppb.Timestamp)(nil),  // 27: google.protobuf.Timestamp
-	(*v1.ResolvedSource)(nil),      // 28: kaidoku.common.v1.ResolvedSource
-	(*v1.SourceSpec)(nil),          // 29: kaidoku.common.v1.SourceSpec
+	(*GetStatusRequest)(nil),             // 0: kaidoku.ui.v1.GetStatusRequest
+	(*GetStatusResponse)(nil),            // 1: kaidoku.ui.v1.GetStatusResponse
+	(*ComponentState)(nil),               // 2: kaidoku.ui.v1.ComponentState
+	(*ListComponentsRequest)(nil),        // 3: kaidoku.ui.v1.ListComponentsRequest
+	(*ListComponentsResponse)(nil),       // 4: kaidoku.ui.v1.ListComponentsResponse
+	(*Component)(nil),                    // 5: kaidoku.ui.v1.Component
+	(*Connection)(nil),                   // 6: kaidoku.ui.v1.Connection
+	(*ListSourcesRequest)(nil),           // 7: kaidoku.ui.v1.ListSourcesRequest
+	(*ListSourcesResponse)(nil),          // 8: kaidoku.ui.v1.ListSourcesResponse
+	(*ComponentSource)(nil),              // 9: kaidoku.ui.v1.ComponentSource
+	(*PreparedSource)(nil),               // 10: kaidoku.ui.v1.PreparedSource
+	(*BuildSource)(nil),                  // 11: kaidoku.ui.v1.BuildSource
+	(*DependencyEvidence)(nil),           // 12: kaidoku.ui.v1.DependencyEvidence
+	(*DependencyVersion)(nil),            // 13: kaidoku.ui.v1.DependencyVersion
+	(*GetComponentSettingsRequest)(nil),  // 14: kaidoku.ui.v1.GetComponentSettingsRequest
+	(*GetComponentSettingsResponse)(nil), // 15: kaidoku.ui.v1.GetComponentSettingsResponse
+	(*FlagSetting)(nil),                  // 16: kaidoku.ui.v1.FlagSetting
+	(*FeatureGateSetting)(nil),           // 17: kaidoku.ui.v1.FeatureGateSetting
+	(*KEP)(nil),                          // 18: kaidoku.ui.v1.KEP
+	(*RebuildComponentRequest)(nil),      // 19: kaidoku.ui.v1.RebuildComponentRequest
+	(*RebuildComponentResponse)(nil),     // 20: kaidoku.ui.v1.RebuildComponentResponse
+	(*StartClusterRequest)(nil),          // 21: kaidoku.ui.v1.StartClusterRequest
+	(*StartClusterResponse)(nil),         // 22: kaidoku.ui.v1.StartClusterResponse
+	(*StopClusterRequest)(nil),           // 23: kaidoku.ui.v1.StopClusterRequest
+	(*StopClusterResponse)(nil),          // 24: kaidoku.ui.v1.StopClusterResponse
+	(*ResetDataRequest)(nil),             // 25: kaidoku.ui.v1.ResetDataRequest
+	(*ResetDataResponse)(nil),            // 26: kaidoku.ui.v1.ResetDataResponse
+	(*WatchEventsRequest)(nil),           // 27: kaidoku.ui.v1.WatchEventsRequest
+	(*WatchEventsResponse)(nil),          // 28: kaidoku.ui.v1.WatchEventsResponse
+	(*UIEvent)(nil),                      // 29: kaidoku.ui.v1.UIEvent
+	(*ClusterProgress)(nil),              // 30: kaidoku.ui.v1.ClusterProgress
+	(*EventsDropped)(nil),                // 31: kaidoku.ui.v1.EventsDropped
+	(*Heartbeat)(nil),                    // 32: kaidoku.ui.v1.Heartbeat
+	nil,                                  // 33: kaidoku.ui.v1.StartClusterRequest.PinsEntry
+	(*timestamppb.Timestamp)(nil),        // 34: google.protobuf.Timestamp
+	(*v1.ResolvedSource)(nil),            // 35: kaidoku.common.v1.ResolvedSource
+	(*v1.SourceSpec)(nil),                // 36: kaidoku.common.v1.SourceSpec
+	(*v1.Settings)(nil),                  // 37: kaidoku.common.v1.Settings
 }
 var file_ui_v1_ui_proto_depIdxs = []int32{
 	2,  // 0: kaidoku.ui.v1.GetStatusResponse.components:type_name -> kaidoku.ui.v1.ComponentState
-	27, // 1: kaidoku.ui.v1.ComponentState.time:type_name -> google.protobuf.Timestamp
+	34, // 1: kaidoku.ui.v1.ComponentState.time:type_name -> google.protobuf.Timestamp
 	5,  // 2: kaidoku.ui.v1.ListComponentsResponse.components:type_name -> kaidoku.ui.v1.Component
 	6,  // 3: kaidoku.ui.v1.Component.connections:type_name -> kaidoku.ui.v1.Connection
 	9,  // 4: kaidoku.ui.v1.ListSourcesResponse.sources:type_name -> kaidoku.ui.v1.ComponentSource
 	10, // 5: kaidoku.ui.v1.ComponentSource.source:type_name -> kaidoku.ui.v1.PreparedSource
 	11, // 6: kaidoku.ui.v1.PreparedSource.build:type_name -> kaidoku.ui.v1.BuildSource
 	12, // 7: kaidoku.ui.v1.PreparedSource.dependency:type_name -> kaidoku.ui.v1.DependencyEvidence
-	28, // 8: kaidoku.ui.v1.BuildSource.resolved:type_name -> kaidoku.common.v1.ResolvedSource
+	35, // 8: kaidoku.ui.v1.BuildSource.resolved:type_name -> kaidoku.common.v1.ResolvedSource
 	13, // 9: kaidoku.ui.v1.DependencyEvidence.version:type_name -> kaidoku.ui.v1.DependencyVersion
-	29, // 10: kaidoku.ui.v1.DependencyEvidence.expected:type_name -> kaidoku.common.v1.SourceSpec
-	26, // 11: kaidoku.ui.v1.StartClusterRequest.pins:type_name -> kaidoku.ui.v1.StartClusterRequest.PinsEntry
-	22, // 12: kaidoku.ui.v1.WatchEventsResponse.event:type_name -> kaidoku.ui.v1.UIEvent
-	24, // 13: kaidoku.ui.v1.WatchEventsResponse.dropped:type_name -> kaidoku.ui.v1.EventsDropped
-	25, // 14: kaidoku.ui.v1.WatchEventsResponse.heartbeat:type_name -> kaidoku.ui.v1.Heartbeat
-	27, // 15: kaidoku.ui.v1.UIEvent.time:type_name -> google.protobuf.Timestamp
-	29, // 16: kaidoku.ui.v1.StartClusterRequest.PinsEntry.value:type_name -> kaidoku.common.v1.SourceSpec
-	0,  // 17: kaidoku.ui.v1.ClusterService.GetStatus:input_type -> kaidoku.ui.v1.GetStatusRequest
-	3,  // 18: kaidoku.ui.v1.ClusterService.ListComponents:input_type -> kaidoku.ui.v1.ListComponentsRequest
-	7,  // 19: kaidoku.ui.v1.ClusterService.ListSources:input_type -> kaidoku.ui.v1.ListSourcesRequest
-	14, // 20: kaidoku.ui.v1.ClusterService.StartCluster:input_type -> kaidoku.ui.v1.StartClusterRequest
-	16, // 21: kaidoku.ui.v1.ClusterService.StopCluster:input_type -> kaidoku.ui.v1.StopClusterRequest
-	18, // 22: kaidoku.ui.v1.ClusterService.ResetData:input_type -> kaidoku.ui.v1.ResetDataRequest
-	20, // 23: kaidoku.ui.v1.EventService.WatchEvents:input_type -> kaidoku.ui.v1.WatchEventsRequest
-	1,  // 24: kaidoku.ui.v1.ClusterService.GetStatus:output_type -> kaidoku.ui.v1.GetStatusResponse
-	4,  // 25: kaidoku.ui.v1.ClusterService.ListComponents:output_type -> kaidoku.ui.v1.ListComponentsResponse
-	8,  // 26: kaidoku.ui.v1.ClusterService.ListSources:output_type -> kaidoku.ui.v1.ListSourcesResponse
-	15, // 27: kaidoku.ui.v1.ClusterService.StartCluster:output_type -> kaidoku.ui.v1.StartClusterResponse
-	17, // 28: kaidoku.ui.v1.ClusterService.StopCluster:output_type -> kaidoku.ui.v1.StopClusterResponse
-	19, // 29: kaidoku.ui.v1.ClusterService.ResetData:output_type -> kaidoku.ui.v1.ResetDataResponse
-	21, // 30: kaidoku.ui.v1.EventService.WatchEvents:output_type -> kaidoku.ui.v1.WatchEventsResponse
-	24, // [24:31] is the sub-list for method output_type
-	17, // [17:24] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	36, // 10: kaidoku.ui.v1.DependencyEvidence.expected:type_name -> kaidoku.common.v1.SourceSpec
+	16, // 11: kaidoku.ui.v1.GetComponentSettingsResponse.flags:type_name -> kaidoku.ui.v1.FlagSetting
+	17, // 12: kaidoku.ui.v1.GetComponentSettingsResponse.feature_gates:type_name -> kaidoku.ui.v1.FeatureGateSetting
+	18, // 13: kaidoku.ui.v1.FeatureGateSetting.kep:type_name -> kaidoku.ui.v1.KEP
+	37, // 14: kaidoku.ui.v1.RebuildComponentRequest.settings:type_name -> kaidoku.common.v1.Settings
+	33, // 15: kaidoku.ui.v1.StartClusterRequest.pins:type_name -> kaidoku.ui.v1.StartClusterRequest.PinsEntry
+	29, // 16: kaidoku.ui.v1.WatchEventsResponse.event:type_name -> kaidoku.ui.v1.UIEvent
+	31, // 17: kaidoku.ui.v1.WatchEventsResponse.dropped:type_name -> kaidoku.ui.v1.EventsDropped
+	32, // 18: kaidoku.ui.v1.WatchEventsResponse.heartbeat:type_name -> kaidoku.ui.v1.Heartbeat
+	34, // 19: kaidoku.ui.v1.UIEvent.time:type_name -> google.protobuf.Timestamp
+	36, // 20: kaidoku.ui.v1.StartClusterRequest.PinsEntry.value:type_name -> kaidoku.common.v1.SourceSpec
+	0,  // 21: kaidoku.ui.v1.ClusterService.GetStatus:input_type -> kaidoku.ui.v1.GetStatusRequest
+	3,  // 22: kaidoku.ui.v1.ClusterService.ListComponents:input_type -> kaidoku.ui.v1.ListComponentsRequest
+	7,  // 23: kaidoku.ui.v1.ClusterService.ListSources:input_type -> kaidoku.ui.v1.ListSourcesRequest
+	14, // 24: kaidoku.ui.v1.ClusterService.GetComponentSettings:input_type -> kaidoku.ui.v1.GetComponentSettingsRequest
+	19, // 25: kaidoku.ui.v1.ClusterService.RebuildComponent:input_type -> kaidoku.ui.v1.RebuildComponentRequest
+	21, // 26: kaidoku.ui.v1.ClusterService.StartCluster:input_type -> kaidoku.ui.v1.StartClusterRequest
+	23, // 27: kaidoku.ui.v1.ClusterService.StopCluster:input_type -> kaidoku.ui.v1.StopClusterRequest
+	25, // 28: kaidoku.ui.v1.ClusterService.ResetData:input_type -> kaidoku.ui.v1.ResetDataRequest
+	27, // 29: kaidoku.ui.v1.EventService.WatchEvents:input_type -> kaidoku.ui.v1.WatchEventsRequest
+	1,  // 30: kaidoku.ui.v1.ClusterService.GetStatus:output_type -> kaidoku.ui.v1.GetStatusResponse
+	4,  // 31: kaidoku.ui.v1.ClusterService.ListComponents:output_type -> kaidoku.ui.v1.ListComponentsResponse
+	8,  // 32: kaidoku.ui.v1.ClusterService.ListSources:output_type -> kaidoku.ui.v1.ListSourcesResponse
+	15, // 33: kaidoku.ui.v1.ClusterService.GetComponentSettings:output_type -> kaidoku.ui.v1.GetComponentSettingsResponse
+	20, // 34: kaidoku.ui.v1.ClusterService.RebuildComponent:output_type -> kaidoku.ui.v1.RebuildComponentResponse
+	22, // 35: kaidoku.ui.v1.ClusterService.StartCluster:output_type -> kaidoku.ui.v1.StartClusterResponse
+	24, // 36: kaidoku.ui.v1.ClusterService.StopCluster:output_type -> kaidoku.ui.v1.StopClusterResponse
+	26, // 37: kaidoku.ui.v1.ClusterService.ResetData:output_type -> kaidoku.ui.v1.ResetDataResponse
+	28, // 38: kaidoku.ui.v1.EventService.WatchEvents:output_type -> kaidoku.ui.v1.WatchEventsResponse
+	30, // [30:39] is the sub-list for method output_type
+	21, // [21:30] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_ui_v1_ui_proto_init() }
@@ -1639,7 +2146,9 @@ func file_ui_v1_ui_proto_init() {
 	if File_ui_v1_ui_proto != nil {
 		return
 	}
-	file_ui_v1_ui_proto_msgTypes[21].OneofWrappers = []any{
+	file_ui_v1_ui_proto_msgTypes[16].OneofWrappers = []any{}
+	file_ui_v1_ui_proto_msgTypes[17].OneofWrappers = []any{}
+	file_ui_v1_ui_proto_msgTypes[28].OneofWrappers = []any{
 		(*WatchEventsResponse_Event)(nil),
 		(*WatchEventsResponse_Dropped)(nil),
 		(*WatchEventsResponse_Heartbeat)(nil),
@@ -1650,7 +2159,7 @@ func file_ui_v1_ui_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ui_v1_ui_proto_rawDesc), len(file_ui_v1_ui_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   27,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

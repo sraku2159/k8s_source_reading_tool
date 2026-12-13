@@ -39,10 +39,12 @@ func (w testWriter) Write(p []byte) (int, error) {
 // useFakes は、選んで使う拡張点をすべて偽の実装にする -use。
 func useFakes() map[string]string {
 	return map[string]string{
-		"sourcefetcher":    Fake,
-		"componentcatalog": Fake,
-		"sourcecatalog":    Fake,
-		"componentruntime": Fake,
+		"sourcefetcher":     Fake,
+		"componentcatalog":  Fake,
+		"sourcecatalog":     Fake,
+		"componentruntime":  Fake,
+		"flagdocsource":     Fake,
+		"featuregatesource": Fake,
 	}
 }
 
