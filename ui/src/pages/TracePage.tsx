@@ -4,6 +4,7 @@ import type { Trace } from "../gen/ui/v1/ui_pb";
 import { OverheadSummaryView } from "./overhead/OverheadSummaryView";
 import { snapshotsUrl } from "./snapshot/snapshots";
 import { TakeSnapshot } from "./snapshot/TakeSnapshot";
+import { CaptureMarkList } from "./trace/CaptureMarkList";
 import { objectLabel, operationLabel } from "./trace/traceList";
 import {
   buildTraceView,
@@ -28,11 +29,12 @@ import { useTrace } from "./trace/useTrace";
  * 1つのトレース。コンポーネントをまたいだ処理のステップを記録した順に並べ、workqueue で1回の処理にまとまった
  * ステップと、繰り返したステップの回数を示し、最後に関連付けられなかった処理を出す。記録の途中は、加わった
  * ステップを足していく。子のページ（ステップ）も表示し、読んだトレースを子のページに渡す（TraceOutlet）。
- * 送信したデータに関係しない処理は既定で隠し、URL の unrelated=show で出す（リンクで同じ表示を渡せるように）。
+ * 送信したデータに関係しない処理はデフォルトで隠し、URL の unrelated=show で出す（リンクで同じ表示を渡せるように）。
  * 記録の途中は記録の状態を読み、記録が終わったら取り直して、関連付けと関係しない処理の分け方を出す。
  * 記録の途中に取ったスナップショットは、ステップの並びの取った時刻の位置にマークとして出す。記録の途中は、
  * このページからもスナップショットを取れる（取ったら、マークが付いたトレースを取り直す）。記録の途中にコンポーネントを
- * 起動し直したときも、その時刻の位置にマークを出す（その後のステップは新しいプロセスのもの）。
+ * 起動し直したときも、その時刻の位置にマークを出す（その後のステップは新しいプロセスのもの）。記録が終わったら、
+ * 詳しく記録する関数の入口で取ったスナップショットを並べ、開けるようにする。
  */
 export function TracePage() {
   const { traceId = "" } = useParams();
@@ -122,6 +124,7 @@ function TraceContent({ trace, view, reload }: { trace: Trace; view: TraceView; 
           })}
         </ol>
       ) : null}
+      <CaptureMarkList trace={trace} view={view} />
       <MergeList view={view} />
       <RepetitionList view={view} />
       <UnmatchedList view={view} />

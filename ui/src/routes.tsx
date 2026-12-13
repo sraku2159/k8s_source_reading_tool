@@ -1,5 +1,6 @@
 import { Layout } from "./Layout";
 import { BreakpointPage } from "./pages/BreakpointPage";
+import { CaptureDumpPage } from "./pages/CaptureDumpPage";
 import { DetailedFunctionPage } from "./pages/DetailedFunctionPage";
 import { ComponentPage } from "./pages/ComponentPage";
 import { ComponentSettingsPage } from "./pages/ComponentSettingsPage";
@@ -71,6 +72,13 @@ export const routes: PageRoute[] = [
         crumb: () => "スナップショット",
         children: [
           { id: "snapshot-list", index: true, Component: SnapshotListPage, crumb: () => "一覧" },
+          // 固定の captures は :snapshotId より優先して一致する。
+          {
+            id: "capture-dump",
+            path: "captures/:captureId",
+            Component: CaptureDumpPage,
+            crumb: (p) => `関数の入口で取った ${p.captureId ?? ""}`,
+          },
           {
             id: "snapshot-dump",
             path: ":snapshotId/:component",

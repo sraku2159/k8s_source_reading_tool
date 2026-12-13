@@ -5,7 +5,7 @@ import { collectErrors, openAt } from "./support";
 test("スナップショットを取ると一覧に出て、確かめてから消せる", async ({ page }) => {
   const errors = collectErrors(page);
   await openAt(page, "/snapshots");
-  await expect(page.getByText(/スナップショットはまだありません/)).toBeVisible();
+  await expect(page.getByText(/^スナップショットはまだありません/)).toBeVisible();
 
   await page.getByRole("button", { name: "スナップショットを取る" }).click();
   await expect(page.getByLabel("スナップショットの結果")).toContainText(

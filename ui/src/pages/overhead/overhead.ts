@@ -54,7 +54,6 @@ const startReasons: FailureReasons = {
   [Code.InvalidArgument]: `マニフェストが読めないか、送る回数が 1〜${maxRuns} ではありません`,
   [Code.AlreadyExists]: "オーバーヘッドを測っている途中か、記録の途中です。終わってから試してください",
   [Code.FailedPrecondition]: "オーバーヘッドを測る準備ができていません。クラスタを起動してから試してください",
-  [Code.Unavailable]: "バックエンドにつながりません",
 };
 
 /** オーバーヘッドの測定を始められなかったときの文。 */
@@ -64,9 +63,7 @@ export function describeStartFailure(err: unknown): string {
 
 /** 測定の状態を読めなかったときの文。 */
 export function describeReadFailure(err: unknown): string {
-  return failureMessage("オーバーヘッドの測定の状態の取得", err, {
-    [Code.Unavailable]: "バックエンドにつながりません",
-  });
+  return failureMessage("オーバーヘッドの測定の状態の取得", err);
 }
 
 /** 差（追跡したとき − 追跡しないとき）の表示。増えたときは + を付ける（例: +120 ミリ秒）。 */

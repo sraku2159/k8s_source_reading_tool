@@ -76,7 +76,6 @@ const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]: "この起動のしかたでは、ソースコードを読めません",
   [Code.InvalidArgument]: "ファイルか位置の指定が正しくありません",
   [Code.NotFound]: "見つかりません。コンポーネントをまだビルドしていないか、参照先にないファイルです",
-  [Code.Unavailable]: "バックエンドにつながりません",
 };
 
 /** 操作 action（例: ソースコードの読み込み）に失敗したときの文。 */

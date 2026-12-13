@@ -1,15 +1,16 @@
-import { useState } from "react";
 import { Link } from "react-router";
 import type { Snapshot } from "../gen/ui/v1/ui_pb";
+import { CaptureList } from "./capture/CaptureList";
 import { formatBytes, formatPaused, snapshotAnchor, totalSize } from "./snapshot/snapshots";
 import { snapshotDumpUrl } from "./snapshot/snapshotDump";
+import { RemoveButton } from "./snapshot/RemoveButton";
 import { TakeSnapshot } from "./snapshot/TakeSnapshot";
 import { useSnapshots } from "./snapshot/useSnapshots";
 import { formatDateTime } from "./trace/traceView";
 
 /**
  * スナップショット（すべてのコンポーネントの同じ瞬間のコアダンプ）を取り、一覧し、消すページ。
- * ダンプはコンポーネントの箱に置かれ、ここには目録だけを出す（docs/decisions/0011-snapshot-storage.md）。
+ * ダンプはコンポーネントのコンテナに置かれ、ここには目録だけを出す（docs/decisions/0011-snapshot-storage.md）。
  * ダンプにはプロセスのメモリの中身（鍵やトークンを含む）が入るので、要らなくなったら消せるようにする。
  */
 export function SnapshotListPage() {
@@ -27,6 +28,7 @@ export function SnapshotListPage() {
         </p>
       ) : null}
       <SnapshotListView list={list} onRemove={remove} />
+      <CaptureList />
     </section>
   );
 }
@@ -70,7 +72,10 @@ function SnapshotItem({ snapshot, onRemove }: { snapshot: Snapshot; onRemove: ()
       <time>{formatDateTime(snapshot.takenAt)}</time>
       {" ・ "}止めた時間 {formatPaused(snapshot.paused)}
       {" ・ "}ディスクの使用量 {formatBytes(total.diskUsage)}（ファイルの大きさ {formatBytes(total.size)}）{" "}
-      <RemoveButton id={snapshot.id} onRemove={onRemove} />
+      <RemoveButton
+        confirm={`スナップショット ${snapshot.id} のダンプを、各コンポーネントのコンテナから消します（トレースは残ります）。`}
+        onRemove={onRemove}
+      />
       {snapshot.dumps.length > 0 ? (
         <ul aria-label="ダンプ">
           {snapshot.dumps.map((d) => (
@@ -88,34 +93,5 @@ function SnapshotItem({ snapshot, onRemove }: { snapshot: Snapshot; onRemove: ()
         </ul>
       ) : null}
     </li>
-  );
-}
-
-/** 消すボタン。押し間違えで消さないよう、1度押すと確かめるボタンに変わり、もう1度押すと消す。 */
-function RemoveButton({ id, onRemove }: { id: string; onRemove: () => void }) {
-  const [confirming, setConfirming] = useState(false);
-  if (!confirming) {
-    return (
-      <button type="button" onClick={() => setConfirming(true)}>
-        消す
-      </button>
-    );
-  }
-  return (
-    <span aria-label="削除の確認">
-      スナップショット {id} のダンプを、各コンポーネントのコンテナから消します（トレースは残ります）。{" "}
-      <button
-        type="button"
-        onClick={() => {
-          setConfirming(false);
-          onRemove();
-        }}
-      >
-        消してよい
-      </button>{" "}
-      <button type="button" onClick={() => setConfirming(false)}>
-        やめる
-      </button>
-    </span>
   );
 }

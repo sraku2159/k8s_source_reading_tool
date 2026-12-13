@@ -1,0 +1,40 @@
+import type { CaptureSkipMark } from "../../gen/trace/v1/trace_pb";
+
+/** スナップショットを取らなかった理由の表示（trace.v1.CaptureSkipMark の reason）。知らない値は、理由が分からないとする。 */
+export function describeSkipReason(reason: string): string {
+  switch (reason) {
+    case "over-budget":
+      return "ディスクの上限に達したため";
+    case "busy":
+      return "前のスナップショットを処理している途中だったため";
+    case "failed":
+      return "スナップショットを作れなかったため";
+    default:
+      return "理由は分かりません";
+  }
+}
+
+/** 取らなかったマークを、コンポーネントと関数と理由ごとにまとめた1行。 */
+export interface SkipGroup {
+  component: string;
+  function: string;
+  reason: string;
+  count: number;
+}
+
+/**
+ * 取らなかったマークを、コンポーネントと関数と理由ごとに数える。並びは、それぞれの組が最初に出てきた順。
+ * 上限に達したあとは入口に当たるたびにマークが増えるので、1つずつは並べない。
+ */
+export function groupSkips(skips: readonly CaptureSkipMark[]): SkipGroup[] {
+  const groups = new Map<string, SkipGroup>();
+  for (const s of skips) {
+    const key = JSON.stringify([s.component, s.function, s.reason]);
+    const g = groups.get(key);
+    groups.set(
+      key,
+      g ? { ...g, count: g.count + 1 } : { component: s.component, function: s.function, reason: s.reason, count: 1 },
+    );
+  }
+  return [...groups.values()];
+}

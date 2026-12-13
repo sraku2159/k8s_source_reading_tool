@@ -3,6 +3,7 @@ import { createContext, use, useEffect, useEffectEvent, useMemo, type ReactNode 
 import type { EventsDropped } from "../gen/ui/v1/ui_pb";
 import {
   createBreakpointClient,
+  createCaptureClient,
   createClusterClient,
   createDetailedFunctionClient,
   createEventClient,
@@ -12,6 +13,7 @@ import {
   createSourceClient,
   createTraceClient,
   type BreakpointClient,
+  type CaptureClient,
   type ClusterClient,
   type DetailedFunctionClient,
   type ObjectClient,
@@ -29,6 +31,7 @@ export interface Api {
   objects: ObjectClient;
   traces: TraceClient;
   snapshots: SnapshotClient;
+  captures: CaptureClient;
   breakpoints: BreakpointClient;
   detailed: DetailedFunctionClient;
   probes: ProbeClient;
@@ -53,6 +56,7 @@ export function ApiProvider({ transport, hubOptions, children }: ApiProviderProp
       objects: createObjectClient(transport),
       traces: createTraceClient(transport),
       snapshots: createSnapshotClient(transport),
+      captures: createCaptureClient(transport),
       breakpoints: createBreakpointClient(transport),
       detailed: createDetailedFunctionClient(transport),
       probes: createProbeClient(transport),

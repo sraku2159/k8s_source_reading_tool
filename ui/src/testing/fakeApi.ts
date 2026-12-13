@@ -3,6 +3,7 @@ import { createRouterTransport, type HandlerContext, type ServiceImpl, type Tran
 import { eventSchemas, type EventKind } from "../api/eventData";
 import {
   BreakpointService,
+  CaptureService,
   ClusterService,
   DetailedFunctionService,
   EventService,
@@ -23,6 +24,7 @@ export interface FakeServices {
   objects?: Partial<ServiceImpl<typeof ObjectService>>;
   traces?: Partial<ServiceImpl<typeof TraceService>>;
   snapshots?: Partial<ServiceImpl<typeof SnapshotService>>;
+  captures?: Partial<ServiceImpl<typeof CaptureService>>;
   breakpoints?: Partial<ServiceImpl<typeof BreakpointService>>;
   detailed?: Partial<ServiceImpl<typeof DetailedFunctionService>>;
   sources?: Partial<ServiceImpl<typeof SourceService>>;
@@ -58,6 +60,14 @@ const emptyTraces: ServiceImpl<typeof TraceService> = {
   getRecording: () => ({}),
   measureOverhead: () => ({}),
   getOverheadMeasurement: () => ({}),
+};
+
+const emptyCaptures: ServiceImpl<typeof CaptureService> = {
+  listCaptures: () => ({}),
+  deleteCapture: () => ({}),
+  listCaptureGoroutines: () => ({}),
+  getCaptureStack: () => ({}),
+  loadCaptureValue: () => ({}),
 };
 
 const emptySnapshots: ServiceImpl<typeof SnapshotService> = {
@@ -131,6 +141,7 @@ export function createFakeTransport(services: FakeServices = {}): Transport {
     service(ObjectService, { ...emptyObjects, ...services.objects });
     service(TraceService, { ...emptyTraces, ...services.traces });
     service(SnapshotService, { ...emptySnapshots, ...services.snapshots });
+    service(CaptureService, { ...emptyCaptures, ...services.captures });
     service(BreakpointService, { ...emptyBreakpoints, ...services.breakpoints });
     service(DetailedFunctionService, { ...emptyDetailed, ...services.detailed });
     service(SourceService, { ...emptySources, ...services.sources });

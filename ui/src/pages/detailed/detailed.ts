@@ -68,7 +68,6 @@ const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]: "この起動のしかたでは、詳しく記録する関数を指定できません",
   [Code.InvalidArgument]: "指定が正しくありません",
   [Code.NotFound]: "見つかりません。すでに外したのかもしれません",
-  [Code.Unavailable]: "バックエンドにつながりません",
 };
 
 /** 操作 action（例: 関数の指定）に失敗したときの文。 */

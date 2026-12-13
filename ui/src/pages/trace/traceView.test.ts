@@ -159,9 +159,11 @@ describe("formatting", () => {
   });
 
   it("says when the trace is not found", () => {
-    expect(describeTraceError("取得", new ConnectError("t1", Code.NotFound))).toBe("トレースが見つかりません: t1");
+    expect(describeTraceError("取得", new ConnectError("t1", Code.NotFound))).toBe(
+      "取得に失敗しました。トレースが見つかりません（not_found）: t1",
+    );
     expect(describeTraceError("取得", new ConnectError("boom", Code.Internal))).toBe(
-      "取得に失敗しました（Internal）: boom",
+      "取得に失敗しました（internal）: boom",
     );
   });
 });
