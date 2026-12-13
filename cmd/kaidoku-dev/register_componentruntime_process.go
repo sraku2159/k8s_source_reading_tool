@@ -4,8 +4,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
+	"net/url"
 	"path/filepath"
+	"strconv"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -16,26 +20,47 @@ import (
 // Runtime は io.Closer を満たすので、バックエンドを終えるときに組み立ての run が Close で子プロセスを止める。
 func init() {
 	componentRuntimes.Register(process.Name, func(env Env) (port.ComponentRuntime, error) {
-		issuer, err := process.NewX509Issuer(process.X509IssuerConfig{})
+		cfg, err := processConfig(env)
 		if err != nil {
 			return nil, err
 		}
-		afterBuild, err := installDelve(env.DelveDir)
-		if err != nil {
-			return nil, err
-		}
-		return process.New(process.Config{
-			Dir:          filepath.Join(env.WorkDir, "components"),
-			Catalog:      env.Catalog,
-			Certificates: issuer,
-			// 箱のエージェントでは、Mac が置いた Kubernetes の認証局をコンポーネントの証明書に使う（0014）。
-			PlacedCertificates: env.KubernetesCredentials,
-			Hosts:              env.Hosts,
-			BindAddress:        env.BindAddress,
-			AdvertiseAddress:   env.AdvertiseAddress,
-			AfterBuild:         afterBuild,
-		})
+		return process.New(cfg)
 	})
+}
+
+// processConfig は、env から process.Runtime の設定を作る。
+func processConfig(env Env) (process.Config, error) {
+	issuer, err := process.NewX509Issuer(process.X509IssuerConfig{APIServerURL: apiServerURL(env.Hosts)})
+	if err != nil {
+		return process.Config{}, err
+	}
+	afterBuild, err := installDelve(env.DelveDir)
+	if err != nil {
+		return process.Config{}, err
+	}
+	return process.Config{
+		Dir:          filepath.Join(env.WorkDir, "components"),
+		Catalog:      env.Catalog,
+		Certificates: issuer,
+		// 箱のエージェントでは、この箱に置いたコンポーネントどうしの依存だけを確かめる（#325）。
+		Components: env.Components,
+		// 箱のエージェントでは、Mac が置いた Kubernetes の認証局をコンポーネントの証明書に使う（0014）。
+		PlacedCertificates: env.KubernetesCredentials,
+		Hosts:              env.Hosts,
+		BindAddress:        env.BindAddress,
+		AdvertiseAddress:   env.AdvertiseAddress,
+		AfterBuild:         afterBuild,
+	}, nil
+}
+
+// apiServerURL は、クライアントの kubeconfig の server を返す。hosts に kube-apiserver の箱の名前があれば
+// （箱に分けたとき）その箱の kube-apiserver を、なければ空（process.DefaultAPIServerURL、1つのマシンの localhost）を返す。
+func apiServerURL(hosts map[domain.ComponentName]string) string {
+	host := hosts[builtin.KubeAPIServer]
+	if host == "" {
+		return ""
+	}
+	return (&url.URL{Scheme: "https", Host: net.JoinHostPort(host, strconv.Itoa(builtin.KubeAPIServerSecurePort))}).String()
 }
 
 // installDelve は、ビルドが成功したあとに、ソースの Go の版に合う Delve を dir に入れる手順を返す

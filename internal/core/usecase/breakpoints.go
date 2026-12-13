@@ -296,6 +296,18 @@ func (b *Breakpoints) Refresh(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+// Follow は、記録の対象が変わるたびに（w.WatchTargets の知らせ）Refresh を呼び、起動し直したプロセスに取り付け
+// 直してブレークポイントを置き直す（#342）。Refresh の誤りは OnError に渡して続ける。ctx が終わるまで戻らず、
+// ctx の誤りを返す。組み立てる側が、Breakpoints を作ったあとに別のゴルーチンで動かす。
+func (b *Breakpoints) Follow(ctx context.Context, w TargetWatcher) error {
+	for range w.WatchTargets(ctx) {
+		if err := b.Refresh(ctx); err != nil {
+			b.onError(err)
+		}
+	}
+	return ctx.Err()
+}
+
 // Close は、すべてのコンポーネントからデバッガを外し、ブレークポイントを忘れる。止まっていたものは動き出す。
 func (b *Breakpoints) Close(ctx context.Context) error {
 	b.mu.Lock()

@@ -7,6 +7,8 @@
 //   steps.jsonl      Step。足すたびに末尾に足す
 //   values.jsonl     ValuesLine。steps.jsonl より先に足す
 //   snapshots.jsonl  SnapshotMark。記録の途中にスナップショットを取るたびに足す
+//   restarts.jsonl   RestartMark。記録の途中にコンポーネントを起動し直すたびに足す。版 4 のうちにあとから足した
+//                    ファイルなので、ないトレースは印がないものとして読む
 //   result.json      Result。トレースを完了するときに1回だけ書く。このファイルがあれば完了している
 //
 // 版 2 と 3 は、この定義ではなく Go の構造体をそのまま書いた形で、tracestore/file だけが読める。
@@ -101,6 +103,15 @@ message ValuesLine {
 message SnapshotMark {
   string id = 1;
   google.protobuf.Timestamp taken_at = 2;
+}
+
+// RestartMark は、記録の途中にコンポーネントを起動し直した印（domain.RestartMark）。
+message RestartMark {
+  string component = 1;
+  google.protobuf.Timestamp at = 2;
+  // reason は、起動し直した理由（domain.RestartReason）。"leader-lost" は、止めているあいだにリーダーを失って
+  // 自分で終わったコンポーネントを起動し直したこと。知らない値は、理由の分からない起動し直しとして読む。
+  string reason = 3;
 }
 
 // Link は、ステップどうしの関連付け（domain.Link）。

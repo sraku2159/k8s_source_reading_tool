@@ -1,6 +1,7 @@
 package usecasetest_test
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"maps"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -645,4 +647,59 @@ func TestTargetsFollowStartRebuildAndStop(t *testing.T) {
 	if got := h.cluster.Targets(); len(got) != 0 {
 		t.Errorf("Targets after Stop = %+v, want none", got)
 	}
+}
+
+// TestWatchTargetsNotifiesAfterTargetsChange は、Rebuild で起動し直したとき、知らせのたびに Targets を読み直す
+// 受け手が、最後には新しいプロセスを見ること（#342）と、ctx が終わるとチャネルが閉じることを確かめる。
+// 受け手は Rebuild と並んで動き、知らせを受けた直後の Targets だけを記録する（Rebuild の戻りを待ってから読むと、
+// 知らせより前に更新したかどうかを確かめられないため）。知らせを Targets の更新より前に送ると、最後の知らせを受けた
+// 時点ではまだ古いプロセスが見え、そのあと知らせが来ないので、このテストは落ちる。
+func TestWatchTargetsNotifiesAfterTargetsChange(t *testing.T) {
+	h := newHarness(t)
+	ctx := testContext(t)
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	watchCtx, cancel := context.WithCancel(ctx)
+	changes := h.cluster.WatchTargets(watchCtx)
+	before := targetOf(h.cluster.Targets(), kcm)
+
+	seen := make(chan []domain.Process, 1)
+	go func() {
+		var got []domain.Process
+		for range changes {
+			got = append(got, targetOf(h.cluster.Targets(), kcm))
+		}
+		seen <- got
+	}()
+
+	p, err := h.cluster.Rebuild(ctx, kcm, domain.Settings{})
+	if err != nil {
+		t.Fatalf("Rebuild: %v", err)
+	}
+	if p == before {
+		t.Fatalf("Rebuild returned the same process %+v", p)
+	}
+	cancel()
+	var got []domain.Process
+	select {
+	case got = <-seen:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the channel was not closed after the context ended")
+	}
+	if len(got) == 0 {
+		t.Fatal("no notification after Rebuild")
+	}
+	if last := got[len(got)-1]; last != p {
+		t.Errorf("target of %s at the last notification = %+v, want %+v (all: %+v)", kcm, last, p, got)
+	}
+}
+
+func targetOf(targets []usecase.Target, name domain.ComponentName) domain.Process {
+	for _, tg := range targets {
+		if tg.Process.Component == name {
+			return tg.Process
+		}
+	}
+	return domain.Process{}
 }

@@ -109,6 +109,36 @@ describe("BreakpointPage", () => {
     expect(await screen.findByText("ブレークポイントはまだありません")).toBeTruthy();
   });
 
+  it("tells that a breakpoint on an observed line does not stop, and keeps it", async () => {
+    const fake = fakeBreakpoints({
+      setBreakpoint: (req) => {
+        const bp = { id: "b1", component: req.component, location: req.location, overlaps: ["kcm-line"] } as Breakpoint;
+        fake.placed.push(bp);
+        return { breakpoint: bp };
+      },
+    });
+    open(fake.service);
+    const form = screen.getByRole("form", { name: "ブレークポイントを置く" });
+    await within(form).findByRole("option", { name: "etcd" });
+    fireEvent.change(within(form).getByRole("textbox"), { target: { value: "pkg/controller/deployment/sync.go:233" } });
+    fireEvent.click(within(form).getByRole("button", { name: "置く" }));
+    const item = await screen.findByRole("listitem", { name: "ブレークポイント b1" });
+    expect(within(item).getByRole("note", { name: "ブレークポイント b1 の知らせ" }).textContent).toBe(
+      "この行には観測する箇所があるので止まりません。1行ずらしてください（観測する箇所: kcm-line）",
+    );
+  });
+
+  it("shows no notice for a breakpoint that does not overlap", async () => {
+    const fake = fakeBreakpoints();
+    open(fake.service);
+    const form = screen.getByRole("form", { name: "ブレークポイントを置く" });
+    await within(form).findByRole("option", { name: "etcd" });
+    fireEvent.change(within(form).getByRole("textbox"), { target: { value: "pkg/controller/deployment/sync.go:234" } });
+    fireEvent.click(within(form).getByRole("button", { name: "置く" }));
+    const item = await screen.findByRole("listitem", { name: "ブレークポイント b1" });
+    expect(within(item).queryByRole("note")).toBeNull();
+  });
+
   it("uses the first component when none is chosen, and places by function name", async () => {
     const fake = fakeBreakpoints();
     open(fake.service);

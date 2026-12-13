@@ -9,6 +9,8 @@
 //	    steps.jsonl      1行に1つの domain.Step。AppendStep のたびに末尾に足す
 //	    values.jsonl     1行に1つのステップの値。steps.jsonl より先に足す
 //	    snapshots.jsonl  1行に1つの domain.SnapshotMark。AppendSnapshot のたびに末尾に足す（版 4 から）
+//	    restarts.jsonl   1行に1つの domain.RestartMark。AppendRestart のたびに末尾に足す（版 4 のうちにあとから足した。
+//	                     ないトレースは、起動し直した印がないものとして読む）
 //	    result.json      domain.TraceResult。Finish のときに1回だけ書く。このファイルがあれば完了している
 //
 // 中身は api/trace/v1/trace.proto のメッセージを protobuf の JSON の形（protojson）で書く（版 4、
@@ -54,11 +56,12 @@ const (
 	formatName    = "kaidoku-dev/trace"
 	formatVersion = 4
 
-	metaFile   = "meta.json"
-	stepsFile  = "steps.jsonl"
-	valuesFile = "values.jsonl"
-	marksFile  = "snapshots.jsonl"
-	resultFile = "result.json"
+	metaFile     = "meta.json"
+	stepsFile    = "steps.jsonl"
+	valuesFile   = "values.jsonl"
+	marksFile    = "snapshots.jsonl"
+	restartsFile = "restarts.jsonl"
+	resultFile   = "result.json"
 
 	// maxIDLen は、受け付ける ID の長さの上限。ディレクトリの名前に使うので、ファイルシステムの上限より短くする。
 	maxIDLen = 128
@@ -140,7 +143,7 @@ func (s *Store) Create(ctx context.Context, header domain.TraceHeader) (domain.T
 			os.RemoveAll(tmp)
 		}
 	}()
-	for _, name := range []string{stepsFile, valuesFile, marksFile} {
+	for _, name := range []string{stepsFile, valuesFile, marksFile, restartsFile} {
 		if err := os.WriteFile(filepath.Join(tmp, name), nil, 0o600); err != nil {
 			return "", fmt.Errorf("file trace store: create: %w", err)
 		}
@@ -289,15 +292,26 @@ func (s *Store) AppendSnapshot(ctx context.Context, id domain.TraceID, mark doma
 	return nil
 }
 
-// AppendRestart は port.TraceStore を満たす。起動し直した印を書くファイル（restarts.jsonl）を足すまで（#124）は、
-// トレースがあり完了していなければ domain.ErrNotReady を返す。
-func (s *Store) AppendRestart(ctx context.Context, id domain.TraceID, _ domain.RestartMark) error {
+// AppendRestart は port.TraceStore を満たす。restarts.jsonl を足す前に作った版 4 のトレースには、ここで
+// 空のファイルを作ってから書く。
+func (s *Store) AppendRestart(ctx context.Context, id domain.TraceID, mark domain.RestartMark) error {
+	line, err := marshalLine(restartToProto(mark))
+	if err != nil {
+		return fmt.Errorf("file trace store: trace %q: encode restart mark: %w", id, err)
+	}
 	unlock, err := s.lockForWrite(ctx, id)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	return fmt.Errorf("file trace store: trace %q: restart marks are not stored yet: %w", id, domain.ErrNotReady)
+	path := filepath.Join(s.dir(id), restartsFile)
+	if err := createIfMissing(path); err != nil {
+		return fmt.Errorf("file trace store: trace %q: create %s: %w", id, restartsFile, err)
+	}
+	if err := appendLine(path, line); err != nil {
+		return fmt.Errorf("file trace store: trace %q: append restart mark: %w", id, err)
+	}
+	return nil
 }
 
 // Finish は port.TraceStore を満たす。
@@ -382,6 +396,15 @@ func (s *Store) load(id domain.TraceID) (loaded, error) {
 		}
 		if t.Snapshots, err = decodeLines(lines, c.mark); err != nil {
 			return loaded{}, fmt.Errorf("file trace store: trace %q: %s %w", id, marksFile, err)
+		}
+	}
+	if c.restart != nil {
+		lines, err := readLines(filepath.Join(s.dir(id), restartsFile))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return loaded{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
+		}
+		if t.Restarts, err = decodeLines(lines, c.restart); err != nil {
+			return loaded{}, fmt.Errorf("file trace store: trace %q: %s %w", id, restartsFile, err)
 		}
 	}
 	lines, err := readLines(filepath.Join(s.dir(id), stepsFile))

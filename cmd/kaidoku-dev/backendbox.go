@@ -10,6 +10,8 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"path"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,6 +38,9 @@ type backendBoxOptions struct {
 	ui          string
 	credentials string
 	workDir     string
+	// kubeDir は、バックエンドがクラスタに接続する admin の証明書と kubeconfig を、置かれた認証局で作る
+	// ディレクトリ（backendkubeconfig.go）。認証局の鍵を写すので、箱の中だけの置き場にし、共有の置き場に置かない。
+	kubeDir string
 	// agentPort は、ほかの箱のエージェントが待ち受けるポート。componentBoxes はコンポーネントの名前から、それを
 	// 置いた箱の名前へ。buildBox はビルドの箱の名前。どれも内側のネットワークで箱の名前で引く。
 	agentPort      int
@@ -52,6 +57,7 @@ func parseBackendBoxOptions(args []string, stderr io.Writer) (backendBoxOptions,
 	fs.StringVar(&opts.ui, "ui", ":8080", "UI と API を待ち受けるアドレス（箱の提供者が Mac の localhost だけに出す）")
 	fs.StringVar(&opts.credentials, "credentials", "", "箱の証明書と鍵を置いたディレクトリ（必須。バックエンドのクライアントの証明書を含む）")
 	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（共有の置き場。既定はユーザーのキャッシュのディレクトリの下）")
+	fs.StringVar(&opts.kubeDir, "kube-dir", path.Join(boxDir, "kube"), "Kubernetes の admin の証明書と kubeconfig を作るディレクトリ（箱の中だけの置き場。共有の置き場と -workdir の外）")
 	fs.IntVar(&opts.agentPort, "agent-port", 7070, "ほかの箱のエージェントが待ち受けるポート")
 	fs.Func("component-box", "<コンポーネント>=<箱の名前>: コンポーネントを置いた箱（必須、複数回指定できる）", func(s string) error {
 		name, box, ok := strings.Cut(s, "=")
@@ -86,7 +92,22 @@ func parseBackendBoxOptions(args []string, stderr io.Writer) (backendBoxOptions,
 		return backendBoxOptions{}, err
 	}
 	opts.workDir = dir
+	if !filepath.IsAbs(opts.kubeDir) {
+		return backendBoxOptions{}, fmt.Errorf("%s: -kube-dir %q is not absolute", backendBoxCommand, opts.kubeDir)
+	}
+	opts.kubeDir = filepath.Clean(opts.kubeDir)
+	for _, shared := range []string{sharedDir, opts.workDir} {
+		if within(opts.kubeDir, shared) {
+			return backendBoxOptions{}, fmt.Errorf("%s: -kube-dir %q must not be under the shared directory %q", backendBoxCommand, opts.kubeDir, shared)
+		}
+	}
 	return opts, nil
+}
+
+// within は、dir が parent か、その下かを返す（パスの字面で比べる）。
+func within(dir, parent string) bool {
+	rel, err := filepath.Rel(parent, dir)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // dialAgent は、箱の名前から、その箱のエージェントのクライアントを作る。
@@ -192,6 +213,16 @@ func waitForAgents(ctx context.Context, runtime *agentruntime.Runtime, component
 	return nil
 }
 
+// backendKubeconfig は、opts で選ぶコンポーネントの定義から、バックエンドがクラスタに接続する admin の kubeconfig を
+// placed の認証局で opts.kubeDir に作り、そのパスを返す。作るものがなければ空（既定の場所）を返す。
+func backendKubeconfig(ctx context.Context, opts backendBoxOptions, placed map[string][]byte) (string, error) {
+	catalog, err := componentCatalogs.Select(Env{WorkDir: opts.workDir, Use: opts.use}, opts.use)
+	if err != nil {
+		return "", err
+	}
+	return issueBackendKubeconfig(ctx, catalog, opts.componentBoxes, placed, opts.kubeDir)
+}
+
 // serveBackendBox は runBackendBox の本体。dial で、ほかの箱のエージェントにつなぐ。
 func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.AgentCredentials, dial dialAgent, stdout, stderr io.Writer) error {
 	runtime, agents, err := boxesRuntime(dial, opts.componentBoxes, opts.buildBox)
@@ -199,6 +230,10 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 		return err
 	}
 	if err := waitForAgents(ctx, runtime, slices.Sorted(maps.Keys(opts.componentBoxes)), agentsWaitTimeout, time.Second); err != nil {
+		return err
+	}
+	kubeconfig, err := backendKubeconfig(ctx, opts, creds.Kubernetes)
+	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithCancel(ctx)
@@ -211,7 +246,7 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	}
 	// 追跡は、コンポーネントを置いた箱のエージェントが、箱の中で eBPF で行う（docs/decisions/0006-runtime-topology.md、
 	// 0007）。
-	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime, tracer: agenttracer.New(agents), snapshots: agentsnapshots.New(agents), debugger: agentdebugger.New(agents)}, ui, log)
+	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime, tracer: agenttracer.New(agents), snapshots: agentsnapshots.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig}, ui, log)
 	if err != nil {
 		ui.Close()
 		return err

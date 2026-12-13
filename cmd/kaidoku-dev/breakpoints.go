@@ -15,7 +15,8 @@ const breakpointsCloseTimeout = 10 * time.Second
 // newBreakpoints は、ブレークポイントの操作（usecase.Breakpoints）を組み立てる。デバッガは opts.debugger
 // （バックエンドの箱の、箱のエージェント越しの実装）を使い、nil なら -use で debugger を選んだときだけ登録から選ぶ。
 // どちらもなければ組み立てず nil を返す（UI の一覧は空、ほかの操作は failed_precondition になる）。
-// 取り付けるプロセスは cluster の起動の結果から選ぶ。
+// 取り付けるプロセスは cluster の起動の結果から選ぶ。観測する箇所の定義（記録と同じもの）を渡し、行で置いた
+// ブレークポイントが観測する箇所と重なるかを確かめる（重なると止まらないので UI で知らせる）。
 func newBreakpoints(env Env, opts options, cluster usecase.TargetSource, events port.EventPublisher, log *slog.Logger) (*usecase.Breakpoints, error) {
 	debugger := opts.debugger
 	if debugger == nil {
@@ -27,8 +28,13 @@ func newBreakpoints(env Env, opts options, cluster usecase.TargetSource, events 
 			return nil, err
 		}
 	}
+	probes, err := probeCatalogs.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
 	return usecase.NewBreakpoints(usecase.BreakpointsConfig{
 		Debugger: debugger,
+		Probes:   probes,
 		Targets:  cluster,
 		Events:   events,
 		OnError:  func(err error) { log.Warn("breakpoints", "err", err) },

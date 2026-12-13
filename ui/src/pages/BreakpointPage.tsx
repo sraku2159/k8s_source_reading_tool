@@ -1,6 +1,13 @@
 import { useState, type FormEvent } from "react";
 import type { Breakpoint, BreakpointStopped } from "../gen/ui/v1/ui_pb";
-import { describeLocation, describeStopLocation, parseLocation, sortedStops, stopKey } from "./breakpoint/breakpoints";
+import {
+  describeLocation,
+  describeStopLocation,
+  overlapNotice,
+  parseLocation,
+  sortedStops,
+  stopKey,
+} from "./breakpoint/breakpoints";
 import { useBreakpointStack, useLoadBreakpointValue } from "./breakpoint/useBreakpointStack";
 import { useBreakpoints } from "./breakpoint/useBreakpoints";
 import { useComponentList } from "./overview/useComponentList";
@@ -177,9 +184,20 @@ function BreakpointListView({
               <button type="button" aria-label={`ブレークポイント ${b.id} を外す`} onClick={() => void onClear(b.id)}>
                 外す
               </button>
+              <OverlapNote breakpoint={b} />
             </li>
           ))}
         </ul>
       );
   }
+}
+
+/** 観測する箇所と同じ行に置いたブレークポイントの知らせ（止まらないので1行ずらしてもらう）。重ならなければ何も出さない。 */
+function OverlapNote({ breakpoint }: { breakpoint: Breakpoint }) {
+  const notice = overlapNotice(breakpoint);
+  return notice ? (
+    <p role="note" aria-label={`ブレークポイント ${breakpoint.id} の知らせ`}>
+      {notice}
+    </p>
+  ) : null;
 }
