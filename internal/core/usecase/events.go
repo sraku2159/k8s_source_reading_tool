@@ -124,6 +124,22 @@ func (c *Cluster) step(ctx context.Context, s Step, target string, fn func() err
 	}, s, target, fn)
 }
 
+// stepValue は step と同じく進み具合を配信しながら fn を実行し、fn が返した値を返す。失敗したときは T のゼロ値を返す。
+// Go のメソッドは型引数を持てないので関数にしている。
+func stepValue[T any](ctx context.Context, c *Cluster, s Step, target string, fn func() (T, error)) (T, error) {
+	var v T
+	err := c.step(ctx, s, target, func() error {
+		var err error
+		v, err = fn()
+		return err
+	})
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return v, nil
+}
+
 // Status は、すべてのコンポーネントの今の状態を、起動の順に返す。全体図のページを開いたとき（開き直したとき）に、
 // RelayStates の配信を待たずに今の表示を出すために使う。操作の途中でも待たずに答える。
 func (c *Cluster) Status(ctx context.Context) ([]ComponentStateEvent, error) {
