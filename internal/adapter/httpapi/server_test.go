@@ -34,10 +34,22 @@ type stubCluster struct {
 	stops   int
 	stopErr error
 	sources []usecase.ComponentSource
+	// rebuilt は Rebuild に渡された名前と設定値。rebuildErr があればすぐに返し、なければ release まで待つ。
+	rebuilt    chan rebuildCall
+	rebuildErr error
+}
+
+type rebuildCall struct {
+	name     domain.ComponentName
+	settings domain.Settings
 }
 
 func newStub() *stubCluster {
-	return &stubCluster{started: make(chan map[domain.SourceName]domain.SourceSpec, 4), release: make(chan struct{})}
+	return &stubCluster{
+		started: make(chan map[domain.SourceName]domain.SourceSpec, 4),
+		release: make(chan struct{}),
+		rebuilt: make(chan rebuildCall, 4),
+	}
 }
 
 func (c *stubCluster) Start(ctx context.Context, pins map[domain.SourceName]domain.SourceSpec) ([]domain.PreparedSource, error) {
@@ -60,20 +72,42 @@ func (c *stubCluster) Status(context.Context) ([]usecase.ComponentStateEvent, er
 	return []usecase.ComponentStateEvent{{Component: "etcd", State: "running", Time: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)}}, nil
 }
 func (c *stubCluster) Sources() []usecase.ComponentSource { return c.sources }
+func (c *stubCluster) Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error) {
+	c.rebuilt <- rebuildCall{name: name, settings: settings}
+	if c.rebuildErr != nil {
+		return domain.Process{}, c.rebuildErr
+	}
+	select {
+	case <-c.release:
+	case <-ctx.Done():
+	}
+	return domain.Process{Component: name, PID: 1}, nil
+}
+
+// stubSettings は httpapi.SettingsView の偽物。どの名前にも report と err を返す。
+type stubSettings struct {
+	report usecase.ComponentSettingsReport
+	err    error
+}
+
+func (s *stubSettings) Get(context.Context, domain.ComponentName) (usecase.ComponentSettingsReport, error) {
+	return s.report, s.err
+}
 
 const port = "8765"
 
 type fixture struct {
-	srv     *httptest.Server
-	cluster *stubCluster
-	events  *eventrpc.Publisher
-	server  *httpapi.Server
+	srv      *httptest.Server
+	cluster  *stubCluster
+	settings *stubSettings
+	events   *eventrpc.Publisher
+	server   *httpapi.Server
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	f := &fixture{cluster: newStub(), events: eventrpc.New(eventrpc.Config{})}
+	f := &fixture{cluster: newStub(), settings: &stubSettings{}, events: eventrpc.New(eventrpc.Config{})}
 	var err error
 	catalog, err := componentcatalogfake.New(
 		domain.ComponentDefinition{Name: "etcd"},
@@ -95,6 +129,7 @@ func newFixture(t *testing.T) *fixture {
 	f.server, err = httpapi.New(httpapi.Config{
 		Cluster:    f.cluster,
 		Components: catalog,
+		Settings:   f.settings,
 		Events:     f.events,
 		Publisher:  f.events,
 		UI:         fstest.MapFS{"index.html": {Data: []byte("<html>index</html>")}, "assets/app.js": {Data: []byte("js")}},
@@ -322,7 +357,7 @@ func (failingCatalog) Get(context.Context, domain.ComponentName) (domain.Compone
 
 func TestListComponentsReportsCatalogErrors(t *testing.T) {
 	events := eventrpc.New(eventrpc.Config{})
-	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: failingCatalog{}, Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
+	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: failingCatalog{}, Settings: &stubSettings{}, Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,7 +369,7 @@ func TestListComponentsReportsCatalogErrors(t *testing.T) {
 
 func TestNewRequiresComponents(t *testing.T) {
 	events := eventrpc.New(eventrpc.Config{})
-	_, err := httpapi.New(httpapi.Config{Cluster: newStub(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
+	_, err := httpapi.New(httpapi.Config{Cluster: newStub(), Settings: &stubSettings{}, Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
 	if err == nil || !strings.Contains(err.Error(), "Components") {
 		t.Errorf("err = %v, want Components is required", err)
 	}
@@ -461,7 +496,7 @@ func TestUIBeforeBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: catalog, Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: ctx})
+	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: catalog, Settings: &stubSettings{}, Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: ctx})
 	if err != nil {
 		t.Fatal(err)
 	}

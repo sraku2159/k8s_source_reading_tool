@@ -9,17 +9,20 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 
 	"connectrpc.com/connect"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -34,7 +37,15 @@ type Cluster interface {
 	ResetData(ctx context.Context) error
 	Status(ctx context.Context) ([]usecase.ComponentStateEvent, error)
 	Sources() []usecase.ComponentSource
+	Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error)
 }
+
+// SettingsView は、コンポーネントの設定値と feature gate の一覧（usecase.ComponentSettingsView）。
+type SettingsView interface {
+	Get(ctx context.Context, name domain.ComponentName) (usecase.ComponentSettingsReport, error)
+}
+
+var _ SettingsView = (*usecase.ComponentSettingsView)(nil)
 
 var _ Cluster = (*usecase.Cluster)(nil)
 
@@ -49,6 +60,8 @@ type Config struct {
 	Cluster Cluster
 	// Components は、全体図に描くコンポーネントの定義。
 	Components port.ComponentCatalog
+	// Settings は、詳細ページに並べる設定値と feature gate。
+	Settings SettingsView
 	// Events は EventService の実装（eventpublisher/eventrpc の Publisher）。
 	Events uiv1connect.EventServiceHandler
 	// Publisher は、操作が失敗したときの結果を cluster-progress のイベントで UI に届ける先。
@@ -82,6 +95,8 @@ func New(cfg Config) (*Server, error) {
 		return nil, errors.New("httpapi: Cluster is required")
 	case cfg.Components == nil:
 		return nil, errors.New("httpapi: Components is required")
+	case cfg.Settings == nil:
+		return nil, errors.New("httpapi: Settings is required")
 	case cfg.Events == nil:
 		return nil, errors.New("httpapi: Events is required")
 	case cfg.Publisher == nil:
@@ -133,6 +148,52 @@ func (s *Server) ListComponents(ctx context.Context, _ *connect.Request[uiv1.Lis
 // ListSources は uiv1connect.ClusterServiceHandler を満たす。
 func (s *Server) ListSources(context.Context, *connect.Request[uiv1.ListSourcesRequest]) (*connect.Response[uiv1.ListSourcesResponse], error) {
 	return connect.NewResponse(&uiv1.ListSourcesResponse{Sources: componentSourcesToProto(s.cfg.Cluster.Sources())}), nil
+}
+
+// GetComponentSettings は uiv1connect.ClusterServiceHandler を満たす。
+func (s *Server) GetComponentSettings(ctx context.Context, req *connect.Request[uiv1.GetComponentSettingsRequest]) (*connect.Response[uiv1.GetComponentSettingsResponse], error) {
+	name := domain.ComponentName(req.Msg.GetComponent())
+	if err := s.checkBuilt(ctx, name); err != nil {
+		return nil, err
+	}
+	report, err := s.cfg.Settings.Get(ctx, name)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(settingsReportToProto(report)), nil
+}
+
+// RebuildComponent は uiv1connect.ClusterServiceHandler を満たす。
+func (s *Server) RebuildComponent(ctx context.Context, req *connect.Request[uiv1.RebuildComponentRequest]) (*connect.Response[uiv1.RebuildComponentResponse], error) {
+	name := domain.ComponentName(req.Msg.GetComponent())
+	if err := s.checkBuilt(ctx, name); err != nil {
+		return nil, err
+	}
+	settings := commonproto.SettingsFromProto(req.Msg.GetSettings())
+	err := s.accept("rebuild", func(ctx context.Context) error {
+		_, err := s.cfg.Cluster.Rebuild(ctx, name, settings)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&uiv1.RebuildComponentResponse{}), nil
+}
+
+// checkBuilt は、name が定義にあって、最後の起動でビルドされていることを確かめる。定義になければ not_found を、
+// まだビルドしていなければ failed_precondition を返す（裏で始めてから失敗を配信するより、すぐに知らせるため）。
+func (s *Server) checkBuilt(ctx context.Context, name domain.ComponentName) error {
+	if slices.ContainsFunc(s.cfg.Cluster.Sources(), func(c usecase.ComponentSource) bool { return c.Component == name }) {
+		return nil
+	}
+	defs, err := s.cfg.Components.List(ctx)
+	if err != nil {
+		return toConnectError(err)
+	}
+	if !slices.ContainsFunc(defs, func(d domain.ComponentDefinition) bool { return d.Name == name }) {
+		return connect.NewError(connect.CodeNotFound, fmt.Errorf("component %q: %w", name, domain.ErrNotFound))
+	}
+	return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("component %q has not been built yet: %w", name, domain.ErrNotReady))
 }
 
 // StartCluster は uiv1connect.ClusterServiceHandler を満たす。
@@ -237,6 +298,8 @@ func toConnectError(err error) error {
 		return connect.NewError(connect.CodeNotFound, err)
 	case errors.Is(err, domain.ErrInvalidArgument):
 		return connect.NewError(connect.CodeInvalidArgument, err)
+	case errors.Is(err, domain.ErrNotReady):
+		return connect.NewError(connect.CodeFailedPrecondition, err)
 	default:
 		return connect.NewError(connect.CodeInternal, err)
 	}

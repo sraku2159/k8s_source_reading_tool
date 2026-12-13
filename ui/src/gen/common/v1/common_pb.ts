@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file common/v1/common.proto.
  */
 export const file_common_v1_common: GenFile = /*@__PURE__*/
-  fileDesc("ChZjb21tb24vdjEvY29tbW9uLnByb3RvEhFrYWlkb2t1LmNvbW1vbi52MSJBCgpTb3VyY2VTcGVjEhAKCGxvY2F0aW9uGAEgASgJEgsKA3JlZhgCIAEoCRIUCgx3b3JraW5nX3RyZWUYAyABKAgigwEKDlJlc29sdmVkU291cmNlEisKBHNwZWMYASABKAsyHS5rYWlkb2t1LmNvbW1vbi52MS5Tb3VyY2VTcGVjEg4KBmNvbW1pdBgCIAEoCRISCgpyZW1vdGVfdXJsGAMgASgJEhEKCXdvcmtfdHJlZRgEIAEoCRINCgVkaXJ0eRgFIAEoCELYAQoVY29tLmthaWRva3UuY29tbW9uLnYxQgtDb21tb25Qcm90b1ABWkxnaXRodWIuY29tL3NyYWt1MjE1OS9rOHNfc291cmNlX3JlYWRpbmdfdG9vbC9pbnRlcm5hbC9nZW4vY29tbW9uL3YxO2NvbW1vbnYxogIDS0NYqgIRS2FpZG9rdS5Db21tb24uVjHKAhFLYWlkb2t1XENvbW1vblxWMeICHUthaWRva3VcQ29tbW9uXFYxXEdQQk1ldGFkYXRh6gITS2FpZG9rdTo6Q29tbW9uOjpWMWIGcHJvdG8z");
+  fileDesc("ChZjb21tb24vdjEvY29tbW9uLnByb3RvEhFrYWlkb2t1LmNvbW1vbi52MSJBCgpTb3VyY2VTcGVjEhAKCGxvY2F0aW9uGAEgASgJEgsKA3JlZhgCIAEoCRIUCgx3b3JraW5nX3RyZWUYAyABKAgigwEKDlJlc29sdmVkU291cmNlEisKBHNwZWMYASABKAsyHS5rYWlkb2t1LmNvbW1vbi52MS5Tb3VyY2VTcGVjEg4KBmNvbW1pdBgCIAEoCRISCgpyZW1vdGVfdXJsGAMgASgJEhEKCXdvcmtfdHJlZRgEIAEoCRINCgVkaXJ0eRgFIAEoCCLqAQoIU2V0dGluZ3MSNQoFZmxhZ3MYASADKAsyJi5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5ncy5GbGFnc0VudHJ5EkQKDWZlYXR1cmVfZ2F0ZXMYAiADKAsyLS5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5ncy5GZWF0dXJlR2F0ZXNFbnRyeRosCgpGbGFnc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaMwoRRmVhdHVyZUdhdGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgIOgI4AULYAQoVY29tLmthaWRva3UuY29tbW9uLnYxQgtDb21tb25Qcm90b1ABWkxnaXRodWIuY29tL3NyYWt1MjE1OS9rOHNfc291cmNlX3JlYWRpbmdfdG9vbC9pbnRlcm5hbC9nZW4vY29tbW9uL3YxO2NvbW1vbnYxogIDS0NYqgIRS2FpZG9rdS5Db21tb24uVjHKAhFLYWlkb2t1XENvbW1vblxWMeICHUthaWRva3VcQ29tbW9uXFYxXEdQQk1ldGFkYXRh6gITS2FpZG9rdTo6Q29tbW9uOjpWMWIGcHJvdG8z");
 
 /**
  * SourceSpec は、ソースの指定（domain.SourceSpec）。
@@ -84,4 +84,28 @@ export type ResolvedSource = Message<"kaidoku.common.v1.ResolvedSource"> & {
  */
 export const ResolvedSourceSchema: GenMessage<ResolvedSource> = /*@__PURE__*/
   messageDesc(file_common_v1_common, 1);
+
+/**
+ * Settings は、コンポーネントの設定（domain.Settings）。
+ *
+ * @generated from message kaidoku.common.v1.Settings
+ */
+export type Settings = Message<"kaidoku.common.v1.Settings"> & {
+  /**
+   * @generated from field: map<string, string> flags = 1;
+   */
+  flags: { [key: string]: string };
+
+  /**
+   * @generated from field: map<string, bool> feature_gates = 2;
+   */
+  featureGates: { [key: string]: boolean };
+};
+
+/**
+ * Describes the message kaidoku.common.v1.Settings.
+ * Use `create(SettingsSchema)` to create a new message.
+ */
+export const SettingsSchema: GenMessage<Settings> = /*@__PURE__*/
+  messageDesc(file_common_v1_common, 2);
 
