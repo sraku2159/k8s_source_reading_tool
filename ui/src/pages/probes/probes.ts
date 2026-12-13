@@ -47,7 +47,7 @@ export function pointOf(d: Pick<ProbeDefinition, "file" | "line" | "return">): P
   return d.return ? "return" : "entry";
 }
 
-/** 定義 d を元にしたフォーム（足した定義を直すとき、組み込みの定義をもとに足すとき）。 */
+/** 定義 d を元にしたフォーム（足した定義を直すとき、組み込みの定義をコピーして足すとき）。 */
 export function formFromDefinition(d: ProbeDefinition): ProbeForm {
   const point = pointOf(d);
   return {
@@ -161,7 +161,7 @@ export function probeLabels(p: ListedProbe): string[] {
     labels.push("同じ ID の組み込みの代わり");
   }
   if (p.inactive) {
-    labels.push("書いたときと今のビルドの版が違うので使わない");
+    labels.push("定義を書いたときのコミットと今のビルドのコミットが違うので使わない");
   }
   return labels;
 }
@@ -175,15 +175,15 @@ export function probeKey(p: ListedProbe): string {
 export const whenEffectiveNote =
   "足す・外す・戻すと、記録の途中ならすぐそのトレースに反映します。プロセスは止めず、起動し直しません。記録していなければ次の記録から効きます。足した定義はバックエンドを終えると消えます。";
 
-/** 行の定義の版の説明。 */
+/** 行の定義とビルドのコミットの説明。 */
 export const linePinNote =
-  "行を観測する定義は、今のビルドの版（コミット）で書いたものとして持ち、版が変わると使いません。";
+  "行を観測する定義は、今のビルドのコミットと結びつけて持ちます。ビルドのコミットが変わると、その定義は使いません。";
 
 /** 変更は持ったが記録の途中のトレースに反映できなかったときの文。reason が空なら undefined。 */
 export function notAppliedNote(reason: string): string | undefined {
   return reason === ""
     ? undefined
-    : `変更は持ちましたが、記録の途中のトレースには反映できませんでした。次の記録から効きます（${reason}）`;
+    : `変更は受け付けましたが、記録の途中のトレースには反映できませんでした。次の記録から効きます（${reason}）`;
 }
 
 /** 操作の誤りの種類ごとの説明。 */

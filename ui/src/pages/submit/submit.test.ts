@@ -93,7 +93,7 @@ describe("describeRecordingFailure", () => {
       component: "etcd",
       reason: RecordingFailureReason.AGENT_UNREACHABLE,
     });
-    expect(describeRecordingFailure(f)).toBe("etcd: 箱のエージェントにつながりません");
+    expect(describeRecordingFailure(f)).toBe("etcd: コンポーネントのコンテナのエージェントにつながりません");
   });
 
   it("leaves out the component when it is unknown", () => {

@@ -123,7 +123,7 @@ describe("definitions in the list", () => {
     expect(probeLabels(create(ListedProbeSchema, { added: true, replaces: true, inactive: true }))).toEqual([
       "足したもの",
       "同じ ID の組み込みの代わり",
-      "書いたときと今のビルドの版が違うので使わない",
+      "定義を書いたときのコミットと今のビルドのコミットが違うので使わない",
     ]);
   });
 
@@ -139,7 +139,7 @@ describe("messages and links", () => {
   it("explains a change that was kept but not applied", () => {
     expect(notAppliedNote("")).toBeUndefined();
     expect(notAppliedNote("agent unreachable")).toBe(
-      "変更は持ちましたが、記録の途中のトレースには反映できませんでした。次の記録から効きます（agent unreachable）",
+      "変更は受け付けましたが、記録の途中のトレースには反映できませんでした。次の記録から効きます（agent unreachable）",
     );
   });
 

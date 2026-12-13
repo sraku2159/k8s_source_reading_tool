@@ -46,7 +46,7 @@ describe("describeSnapshotError", () => {
   it("explains when the cluster was not started in boxes", () => {
     const err = new ConnectError("snapshots are not configured", Code.FailedPrecondition);
     expect(describeSnapshotError("スナップショットの取得", err)).toBe(
-      "スナップショットの取得に失敗しました。コンポーネントの箱を使って起動していないか、動いているコンポーネントがありません。スナップショットは箱で起動したクラスタでだけ取れます（failed_precondition）: snapshots are not configured",
+      "スナップショットの取得に失敗しました。コンポーネントごとのコンテナを使って起動していないか、動いているコンポーネントがありません。スナップショットは、コンポーネントごとのコンテナで起動したクラスタでだけ取れます（failed_precondition）: snapshots are not configured",
     );
   });
 

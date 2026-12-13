@@ -86,7 +86,7 @@ describe("SourcePage", () => {
     expect((await screen.findByText("依存に従う")).tagName).toBe("DD");
     expect(screen.getByText("https://github.com/etcd-io/etcd v3.6.8")).toBeTruthy();
     expect(screen.getByLabelText("根拠").textContent).toContain(
-      "kubernetes の build/dependencies.yaml:57 にある etcd の版 3.6.8",
+      "kubernetes の build/dependencies.yaml:57 にある etcd のバージョン 3.6.8",
     );
     expect(screen.queryByLabelText("依存の情報との違い")).toBeNull();
   });

@@ -404,7 +404,7 @@ describe("TracePage overhead", () => {
         },
       }),
     });
-    const region = await screen.findByRole("region", { name: "追跡の重さ" });
+    const region = await screen.findByRole("region", { name: "追跡のオーバーヘッド" });
     const terms = within(region)
       .getAllByRole("term")
       .map((t) => t.textContent);
@@ -412,18 +412,18 @@ describe("TracePage overhead", () => {
       .getAllByRole("definition")
       .map((d) => d.textContent);
     expect(Object.fromEntries(terms.map((t, i) => [t, values[i]]))).toEqual({
-      組の数: "6 組",
-      差の中央値: "+300 ミリ秒",
-      "中央値の95%範囲": "+200 ミリ秒 〜 +450 ミリ秒",
-      "差の25%〜75%": "+250 ミリ秒 〜 +400 ミリ秒",
-      追跡したときの中央値: "1.50 秒",
-      追跡しないときの中央値: "1.20 秒",
+      送った回数: "それぞれ 6 回",
+      時間の差の中央値: "+300 ミリ秒",
+      "差の中央値の95%信頼区間": "+200 ミリ秒 〜 +450 ミリ秒",
+      "差の四分位範囲（25%〜75%）": "+250 ミリ秒 〜 +400 ミリ秒",
+      追跡したときの時間の中央値: "1.50 秒",
+      追跡しないときの時間の中央値: "1.20 秒",
     });
   });
 
   it("shows nothing for a trace that was not measured", async () => {
     open("/traces/t1", { getTrace: () => ({ trace: finishedTrace }) });
     await screen.findByRole("list", { name: "ステップ" });
-    expect(screen.queryByRole("region", { name: "追跡の重さ" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "追跡のオーバーヘッド" })).toBeNull();
   });
 });

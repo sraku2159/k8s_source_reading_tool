@@ -49,16 +49,16 @@ npx playwright test -c playwright.scenarios.config.ts -g "replicas: 3 の Deploy
 
 ## 変えられる値（環境変数）
 
-| 変数                         | 既定                              | 意味                               |
-| ---------------------------- | --------------------------------- | ---------------------------------- |
-| `KAIDOKU_URL`                | `http://127.0.0.1:8080`           | UI と API の URL                   |
-| `KAIDOKU_START_TIMEOUT_MS`   | 45 分                             | クラスタが動くまで待つ時間         |
-| `KAIDOKU_REBUILD_TIMEOUT_MS` | 20 分                             | ビルドし直しを待つ時間             |
-| `KAIDOKU_IDLE_TIMEOUT_MS`    | 10 分                             | 別の操作が終わるのを待つ時間       |
-| `KAIDOKU_NEW_LOG_TIMEOUT_MS` | 8 分                              | 新しいログの行を待つ時間           |
-| `KAIDOKU_OVERHEAD_RUNS`      | 6                                 | 追跡の重さを測る組の数（#396）     |
-| `KAIDOKU_KUBE_NETWORK`       | `kaidoku-kaidoku`                 | kubectl を動かすネットワーク       |
-| `KAIDOKU_KUBE_BOX`           | `kaidoku-backend`                 | admin の kubeconfig を写すコンテナ |
-| `KAIDOKU_KUBECTL_IMAGE`      | `registry.k8s.io/kubectl:v1.36.0` | kubectl のイメージ                 |
-| `KAIDOKU_BUILD_BOX`          | `kaidoku-build`                   | ビルドのコンテナ                   |
-| `KAIDOKU_BOX_PREFIX`         | `kaidoku-`                        | コンポーネントのコンテナの名前の頭 |
+| 変数                         | 既定                              | 意味                                                     |
+| ---------------------------- | --------------------------------- | -------------------------------------------------------- |
+| `KAIDOKU_URL`                | `http://127.0.0.1:8080`           | UI と API の URL                                         |
+| `KAIDOKU_START_TIMEOUT_MS`   | 45 分                             | クラスタが動くまで待つ時間                               |
+| `KAIDOKU_REBUILD_TIMEOUT_MS` | 20 分                             | ビルドし直しを待つ時間                                   |
+| `KAIDOKU_IDLE_TIMEOUT_MS`    | 10 分                             | 別の操作が終わるのを待つ時間                             |
+| `KAIDOKU_NEW_LOG_TIMEOUT_MS` | 8 分                              | 新しいログの行を待つ時間                                 |
+| `KAIDOKU_OVERHEAD_RUNS`      | 6                                 | 追跡のオーバーヘッドを測るとき、それぞれ送る回数（#396） |
+| `KAIDOKU_KUBE_NETWORK`       | `kaidoku-kaidoku`                 | kubectl を動かすネットワーク                             |
+| `KAIDOKU_KUBE_BOX`           | `kaidoku-backend`                 | admin の kubeconfig を写すコンテナ                       |
+| `KAIDOKU_KUBECTL_IMAGE`      | `registry.k8s.io/kubectl:v1.36.0` | kubectl のイメージ                                       |
+| `KAIDOKU_BUILD_BOX`          | `kaidoku-build`                   | ビルドのコンテナ                                         |
+| `KAIDOKU_BOX_PREFIX`         | `kaidoku-`                        | コンポーネントのコンテナの名前の頭                       |
