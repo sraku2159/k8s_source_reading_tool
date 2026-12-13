@@ -4,15 +4,16 @@ import (
 	"fmt"
 	"go/ast"
 	"go/parser"
+	"go/scanner"
 	"go/token"
+	"strings"
 )
 
 // MaxExtractions は、1つの観測する箇所に書ける取り出す式の数の上限。eBPF の追跡が1回の観測で読める量に合わせる
 // （docs/decisions/0008-probe-expressions.md の「上限」）。
 const MaxExtractions = 16
 
-// ValidateExprs は、Condition と Extract の式が観測の式の文法（docs/decisions/0008-probe-expressions.md の
-// 「文法」）に収まるか、取り出す式が MaxExtractions 個以下かを確かめる。収まらないときは ErrInvalidArgument を
+// ValidateExprs は、Condition と Extract の式が観測の式の文法（api/expr/v1/grammar.ebnf）に収まるか、取り出す式が MaxExtractions 個以下かを確かめる。収まらないときは ErrInvalidArgument を
 // 包んだ誤りを返す。見るのは構文だけで、名前がその位置で見えるか、型に合うかは追跡の実装が確かめる。
 func (p Probe) ValidateExprs() error {
 	if len(p.Extract) > MaxExtractions {
@@ -50,7 +51,13 @@ func ValidateExtraction(expr string) error {
 	return checkExpr(expr, value(e))
 }
 
+// parseExpr は、式を Go の式の構文で読む。文法は Go の式の構文の部分集合だが、Go の構文はコメントと改行を受け付け、
+// 改行の位置で結果も変わる（行の終わりに ; を補う）。ほかの言語でも同じ結果にするため、文法はどちらも書けないとし、
+// 読む前に断る（api/expr/v1/grammar.ebnf の「字句」）。
 func parseExpr(expr string) (ast.Expr, error) {
+	if err := checkLexical(expr); err != nil {
+		return nil, err
+	}
 	e, err := parser.ParseExpr(expr)
 	if err != nil {
 		return nil, fmt.Errorf("expression %q does not parse: %v: %w", expr, err, ErrInvalidArgument)
@@ -58,11 +65,32 @@ func parseExpr(expr string) (ast.Expr, error) {
 	return e, nil
 }
 
+// checkLexical は、式が改行、復帰、コメントを含まないかを確かめる。字句の誤りは parser.ParseExpr に任せる。
+func checkLexical(expr string) error {
+	if strings.ContainsAny(expr, "\n\r") {
+		return fmt.Errorf("expression %q contains a line break, which the probe expression grammar does not allow (api/expr/v1/grammar.ebnf): %w",
+			expr, ErrInvalidArgument)
+	}
+	src := []byte(expr)
+	var s scanner.Scanner
+	s.Init(token.NewFileSet().AddFile("", -1, len(src)), src, nil, scanner.ScanComments)
+	for {
+		_, tok, _ := s.Scan()
+		switch tok {
+		case token.EOF:
+			return nil
+		case token.COMMENT:
+			return fmt.Errorf("expression %q contains a comment, which the probe expression grammar does not allow (api/expr/v1/grammar.ebnf): %w",
+				expr, ErrInvalidArgument)
+		}
+	}
+}
+
 func checkExpr(expr string, bad ast.Node) error {
 	if bad == nil {
 		return nil
 	}
-	return fmt.Errorf("expression %q uses %s, which the probe expression grammar does not allow (docs/decisions/0008-probe-expressions.md): %w",
+	return fmt.Errorf("expression %q uses %s, which the probe expression grammar does not allow (api/expr/v1/grammar.ebnf): %w",
 		expr, describe(bad), ErrInvalidArgument)
 }
 
