@@ -5,16 +5,21 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc/agentrpctest"
 	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
 
 func TestBackendBoxOptions(t *testing.T) {
@@ -33,6 +38,7 @@ func TestBackendBoxOptions(t *testing.T) {
 		"component box without =": append(cloneArgs(base), "-component-box", "etcd"),
 		"agent port out of range": append(cloneArgs(base), "-agent-port", "0"),
 		"chosen runtime":          append(cloneArgs(base), "-use", "componentruntime="+Fake),
+		"chosen tracer":           append(cloneArgs(base), "-use", "tracer="+Fake),
 		"stray argument":          append(cloneArgs(base), "extra"),
 	} {
 		if _, err := parseBackendBoxOptions(args, io.Discard); err == nil {
@@ -73,7 +79,7 @@ func TestBoxesRuntimeReachesTheAgents(t *testing.T) {
 		dialed = append(dialed, box)
 		return dial(box)
 	}
-	runtime, err := boxesRuntime(counting, map[domain.ComponentName]string{"etcd": agentrpctest.Box, "kube-apiserver": agentrpctest.Box}, agentrpctest.Box)
+	runtime, _, err := boxesRuntime(counting, map[domain.ComponentName]string{"etcd": agentrpctest.Box, "kube-apiserver": agentrpctest.Box}, agentrpctest.Box)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +99,7 @@ func TestBoxesRuntimeChecksTheBoxName(t *testing.T) {
 		t.Fatal(err)
 	}
 	addr, backend := serveBox(t, api)
-	runtime, err := boxesRuntime(agentDialer(backend, func(string) string { return addr }),
+	runtime, _, err := boxesRuntime(agentDialer(backend, func(string) string { return addr }),
 		map[domain.ComponentName]string{"etcd": "other-box"}, "other-box")
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +163,14 @@ func TestServeBackendBox(t *testing.T) {
 	}
 	go func() { _, _ = io.Copy(io.Discard, out) }()
 
-	expectControlPlane(t, strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(uiLine, "UI と API: ")), "/"))
+	base := strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(uiLine, "UI と API: ")), "/")
+	expectControlPlane(t, base)
+	// 記録は、箱のエージェント越しの追跡の方式で組み立てる。起動する前は、動いているコンポーネントがないので断る。
+	traces := uiv1connect.NewTraceServiceClient(http.DefaultClient, base+"/api")
+	if _, err := traces.StartRecording(t.Context(), connect.NewRequest(&uiv1.StartRecordingRequest{})); connect.CodeOf(err) != connect.CodeFailedPrecondition ||
+		!strings.Contains(err.Error(), "no running components") {
+		t.Errorf("StartRecording before start = %v, want failed_precondition with no running components", err)
+	}
 
 	agentAddr := strings.TrimSpace(strings.TrimPrefix(agentLine, "エージェント: "))
 	own, err := agentDialer(backend, func(string) string { return agentAddr })("backend")
@@ -177,14 +190,14 @@ func TestWaitForAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 	addr, backend := serveBox(t, api)
-	up, err := boxesRuntime(agentDialer(backend, func(string) string { return addr }), map[domain.ComponentName]string{"etcd": agentrpctest.Box}, agentrpctest.Box)
+	up, _, err := boxesRuntime(agentDialer(backend, func(string) string { return addr }), map[domain.ComponentName]string{"etcd": agentrpctest.Box}, agentrpctest.Box)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := waitForAgents(t.Context(), up, []domain.ComponentName{"etcd"}, 5*time.Second, 10*time.Millisecond); err != nil {
 		t.Errorf("waitForAgents with a running agent: %v", err)
 	}
-	down, err := boxesRuntime(agentDialer(backend, func(string) string { return "127.0.0.1:1" }), map[domain.ComponentName]string{"etcd": agentrpctest.Box}, agentrpctest.Box)
+	down, _, err := boxesRuntime(agentDialer(backend, func(string) string { return "127.0.0.1:1" }), map[domain.ComponentName]string{"etcd": agentrpctest.Box}, agentrpctest.Box)
 	if err != nil {
 		t.Fatal(err)
 	}
