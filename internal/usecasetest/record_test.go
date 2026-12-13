@@ -1,7 +1,9 @@
 package usecasetest_test
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"slices"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
 	rulefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/fake"
+	publisherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/fake"
 	probefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
 	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
 	storefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
@@ -601,6 +604,67 @@ func TestRecordNarrowsToSubmittedData(t *testing.T) {
 			// 関係しないステップも消さずに保存する（0016 の扱い1）。
 			if len(tr.Steps) != tc.wantSteps {
 				t.Errorf("stored %d steps, want %d", len(tr.Steps), tc.wantSteps)
+			}
+		})
+	}
+}
+
+// 記録は、ステップを保存するたびに UI に配信する（trace-step と current-position の順）。配信に失敗しても
+// 記録は続け、ステップは保存先に残る。
+func TestRecordPublishesSteps(t *testing.T) {
+	cases := []struct {
+		name   string
+		events port.EventPublisher
+	}{
+		{name: "publishes", events: publisherfake.New()},
+		{name: "publish fails", events: failingPublisher{errors.New("publish failed")}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := t.Context()
+			tracer := tracerfake.New(kcmProcess)
+			store := storefake.New()
+			rec := newRecorder(t, usecase.RecorderConfig{
+				Tracer: tracer, Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Store: store,
+				Events: c.events,
+			})
+			recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tracer.Run(kcmProcess, workqueueAdd("default/web"))
+			tracer.Run(kcmProcess, syncDeployment("default/web"))
+			tr, err := recording.Stop(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(tr.Steps) != 2 {
+				t.Fatalf("got %d steps, want 2", len(tr.Steps))
+			}
+			p, ok := c.events.(*publisherfake.Publisher)
+			if !ok {
+				return
+			}
+			var got []string
+			for _, e := range p.Events() {
+				var data struct {
+					TraceID domain.TraceID `json:"traceId"`
+					StepID  domain.StepID  `json:"stepId"`
+					Step    struct {
+						ID domain.StepID `json:"id"`
+					} `json:"step"`
+				}
+				if err := json.Unmarshal(e.Data, &data); err != nil {
+					t.Fatal(err)
+				}
+				if data.TraceID != recording.ID() {
+					t.Errorf("event %s trace = %q, want %q", e.Kind, data.TraceID, recording.ID())
+				}
+				got = append(got, string(e.Kind)+" "+string(cmp.Or(data.StepID, data.Step.ID)))
+			}
+			want := []string{"trace-step s1", "current-position s1", "trace-step s2", "current-position s2"}
+			if !slices.Equal(got, want) {
+				t.Errorf("events = %v, want %v", got, want)
 			}
 		})
 	}
