@@ -99,6 +99,9 @@ type snapshots struct {
 	// timer は、止めたプロセスを自動で動かす。
 	timer *time.Timer
 	views map[SnapshotViewID]port.SnapshotView
+	// thawed は、止めていたプロセスを動かしたあとに、その PID で呼ぶ（止めていたスナップショットを取る仕組みの再開）。
+	// nil なら呼ばない。
+	thawed func(ctx context.Context, pids []int) error
 }
 
 func newSnapshots(cfg SnapshotConfig) (*snapshots, error) {
@@ -155,7 +158,34 @@ func (s *snapshots) thaw(ctx context.Context) error {
 	if len(frozen) == 0 {
 		return nil
 	}
-	return s.cfg.Dumper.Thaw(ctx, pids(frozen))
+	err := s.cfg.Dumper.Thaw(ctx, pids(frozen))
+	if s.thawed != nil {
+		err = errors.Join(err, s.thawed(ctx, pids(frozen)))
+	}
+	return err
+}
+
+// cancelFreeze は、プロセスを止める前に止めるのをやめ、止めていない状態に戻す（Dumper.Thaw は呼ばない）。
+func (s *snapshots) cancelFreeze() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.frozen = nil
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
+	}
+}
+
+// isFrozen は、プロセス pid をスナップショットのために止めているかを返す。
+func (s *snapshots) isFrozen(pid int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range s.frozen {
+		if p.PID == pid {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *snapshots) close(ctx context.Context) error {
@@ -173,7 +203,8 @@ func (s *snapshots) close(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// FreezeForSnapshot は SnapshotAPI を満たす。
+// FreezeForSnapshot は SnapshotAPI を満たす。gcore はプロセスに ptrace を付けるので、止める前に、同じプロセスの
+// スナップショットを取る仕組みを止め（PausableCaptures）、プロセスを動かしたら再開する（デバッガを付けていなければ）。
 func (a *Agent) FreezeForSnapshot(ctx context.Context, processes []domain.Process) error {
 	s := a.snap
 	if err := s.ready(); err != nil {
@@ -193,6 +224,21 @@ func (a *Agent) FreezeForSnapshot(ctx context.Context, processes []domain.Proces
 		}
 		targets[p.Component] = started
 	}
+	if err := a.holdForSnapshot(ctx, targets); err != nil {
+		return err
+	}
+	if err := s.cfg.Dumper.Freeze(ctx, pids(targets)); err != nil {
+		return errors.Join(fmt.Errorf("agent: freeze: %w", err), s.thaw(context.WithoutCancel(ctx)))
+	}
+	return nil
+}
+
+// holdForSnapshot は、targets を止めている状態にし、同じプロセスのスナップショットを取る仕組みを止める。止めて
+// いれば domain.ErrAlreadyExists を返す。デバッガの付け外しと、スナップショットを取る仕組みの取り付けとは1つずつ行う。
+func (a *Agent) holdForSnapshot(ctx context.Context, targets map[domain.ComponentName]domain.Process) error {
+	s := a.snap
+	a.ptrace.Lock()
+	defer a.ptrace.Unlock()
 	s.mu.Lock()
 	if len(s.frozen) > 0 {
 		s.mu.Unlock()
@@ -202,10 +248,43 @@ func (a *Agent) FreezeForSnapshot(ctx context.Context, processes []domain.Proces
 	// 指示が来なくても、MaxFreeze が過ぎたら動かす。
 	s.timer = time.AfterFunc(s.cfg.MaxFreeze, func() { _ = s.thaw(context.Background()) })
 	s.mu.Unlock()
-	if err := s.cfg.Dumper.Freeze(ctx, pids(targets)); err != nil {
-		return errors.Join(fmt.Errorf("agent: freeze: %w", err), s.thaw(context.WithoutCancel(ctx)))
+	for i, pid := range pids(targets) {
+		if err := a.caps.pause(ctx, pid); err != nil {
+			s.cancelFreeze()
+			for _, done := range pids(targets)[:i] {
+				err = errors.Join(err, a.resumeCapturesLocked(ctx, done))
+			}
+			return err
+		}
 	}
 	return nil
+}
+
+// resumeCaptures は、pids のうち、デバッガを付けておらず止めてもいないプロセスの、スナップショットを取る仕組みを
+// 再開する（snapshots.thawed）。
+func (a *Agent) resumeCaptures(ctx context.Context, pids []int) error {
+	a.ptrace.Lock()
+	defer a.ptrace.Unlock()
+	var errs []error
+	for _, pid := range pids {
+		errs = append(errs, a.resumeCapturesLocked(ctx, pid))
+	}
+	return errors.Join(errs...)
+}
+
+// resumeCapturesLocked は、プロセス pid にほかの ptrace（デバッガ、gcore）を付けていなければ、スナップショットを
+// 取る仕組みを再開する。a.ptrace を持って呼ぶ。
+func (a *Agent) resumeCapturesLocked(ctx context.Context, pid int) error {
+	if a.ptraceInUse(pid) {
+		return nil
+	}
+	return a.caps.resume(ctx, pid)
+}
+
+// ptraceInUse は、プロセス pid に、スナップショットを取る仕組みのほかに ptrace を付けうるもの（デバッガ、
+// スナップショットのための gcore）があるかを返す。
+func (a *Agent) ptraceInUse(pid int) bool {
+	return a.debugging(pid) || a.snap.isFrozen(pid)
 }
 
 // ThawAfterSnapshot は SnapshotAPI を満たす。
