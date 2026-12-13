@@ -1,0 +1,156 @@
+import { useState, type FormEvent } from "react";
+import type { ObjectKind, SubmitObjectResponse } from "../../gen/ui/v1/ui_pb";
+import { kindKey, kindLabel, operations, type Operation } from "./submit";
+import { useKindTemplate } from "./useKindTemplate";
+import { useObjectKinds, type KindList } from "./useObjectKinds";
+import { useSubmission, type Submission } from "./useSubmission";
+import { YamlEditor } from "./YamlEditor";
+
+/**
+ * データの送信。種類を選ぶとテンプレートをエディタに読み込み、編集した YAML を、選んだ操作（作成、更新、削除）で
+ * 送信する。CRD の種類も同じに扱う。種類を選び直すと、エディタの中身はその種類のテンプレートに入れ替わる。
+ */
+export function SubmitPage() {
+  const list = useObjectKinds();
+  const [selected, setSelected] = useState<ObjectKind>();
+  const [manifest, setManifest] = useState("");
+  const [operation, setOperation] = useState<Operation>("create");
+  const { template, load } = useKindTemplate(setManifest);
+  const { submission, submit } = useSubmission();
+
+  const choose = (kind: ObjectKind) => {
+    setSelected(kind);
+    load(kind);
+  };
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    submit(operation, manifest);
+  };
+
+  return (
+    <section>
+      <h1>データの送信</h1>
+      <KindPicker list={list} selected={selected} onChoose={choose} />
+      {template.state === "loading" ? <p>テンプレートを取得中</p> : null}
+      {template.state === "error" ? <p role="alert">{template.message}</p> : null}
+      {selected ? (
+        <form aria-label="送信" onSubmit={onSubmit}>
+          <YamlEditor
+            label="マニフェスト"
+            value={manifest}
+            onChange={setManifest}
+            schema={template.state === "loaded" ? template.schema : undefined}
+            schemaId={kindKey(selected)}
+          />
+          <OperationPicker value={operation} onChange={setOperation} />
+          <button type="submit" disabled={submission.state === "submitting" || manifest.trim() === ""}>
+            送信
+          </button>
+        </form>
+      ) : null}
+      <SubmissionView submission={submission} />
+    </section>
+  );
+}
+
+function KindPicker({
+  list,
+  selected,
+  onChoose,
+}: {
+  list: KindList;
+  selected: ObjectKind | undefined;
+  onChoose: (kind: ObjectKind) => void;
+}) {
+  switch (list.kind) {
+    case "loading":
+      return <p>種類を取得中</p>;
+    case "error":
+      return <p role="alert">{list.message}</p>;
+    case "loaded":
+      if (list.kinds.length === 0) {
+        return <p>送信できる種類がありません。クラスタが動いているか確かめてください。</p>;
+      }
+      return (
+        <label>
+          種類
+          <select
+            value={selected ? kindKey(selected) : ""}
+            onChange={(e) => {
+              const kind = list.kinds.find((k) => kindKey(k) === e.target.value);
+              if (kind) {
+                onChoose(kind);
+              }
+            }}
+          >
+            <option value="" disabled>
+              種類を選んでください
+            </option>
+            {list.kinds.map((k) => (
+              <option key={kindKey(k)} value={kindKey(k)}>
+                {kindLabel(k)}
+              </option>
+            ))}
+          </select>
+        </label>
+      );
+  }
+}
+
+function OperationPicker({ value, onChange }: { value: Operation; onChange: (op: Operation) => void }) {
+  return (
+    <fieldset>
+      <legend>操作</legend>
+      {operations.map((op) => (
+        <label key={op.value}>
+          <input
+            type="radio"
+            name="operation"
+            value={op.value}
+            checked={value === op.value}
+            onChange={() => onChange(op.value)}
+          />
+          {op.label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function SubmissionView({ submission }: { submission: Submission }) {
+  switch (submission.state) {
+    case "idle":
+      return null;
+    case "submitting":
+      return <p>送信中</p>;
+    case "failed":
+      return (
+        <p role="alert" aria-label="送信の失敗">
+          {submission.message}
+        </p>
+      );
+    case "done":
+      return <SubmitResult operation={submission.operation} result={submission.result} />;
+  }
+}
+
+function SubmitResult({ operation, result }: { operation: Operation; result: SubmitObjectResponse }) {
+  const label = operations.find((op) => op.value === operation)?.label ?? operation;
+  return (
+    <section aria-label="送信の結果">
+      <h2>{label}しました</h2>
+      <dl>
+        <dt>種類</dt>
+        <dd>{result.kind ? kindLabel(result.kind) : ""}</dd>
+        <dt>namespace</dt>
+        <dd>{result.namespace || "（なし）"}</dd>
+        <dt>名前</dt>
+        <dd>{result.name}</dd>
+        <dt>uid</dt>
+        <dd>{result.uid}</dd>
+        <dt>resourceVersion</dt>
+        <dd>{result.resourceVersion}</dd>
+      </dl>
+    </section>
+  );
+}
