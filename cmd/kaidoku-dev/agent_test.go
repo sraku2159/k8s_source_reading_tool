@@ -200,7 +200,7 @@ func TestAgentServerRefusesToStart(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.opts.workDir = t.TempDir()
-			if _, err := newAgentServer(t.Context(), tt.opts); err == nil {
+			if _, err := newAgentServer(t.Context(), tt.opts, nil); err == nil {
 				t.Error("newAgentServer succeeded, want an error")
 			}
 		})

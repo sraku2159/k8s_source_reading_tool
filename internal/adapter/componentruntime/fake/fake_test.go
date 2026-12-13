@@ -56,8 +56,13 @@ func newFixture(t *testing.T) contract.ComponentRuntimeFixture {
 			Flags:        map[string]string{"concurrent-deployment-syncs": "10"},
 			FeatureGates: map[string]bool{"SampleGate": true},
 		},
-		Other:   "kube-scheduler",
-		Broken:  "broken",
+		Other:  "kube-scheduler",
+		Broken: "broken",
+		Exit: func(t *testing.T, p domain.Process) {
+			if err := r.Exit(p.Component, 1); err != nil {
+				t.Fatalf("Exit: %v", err)
+			}
+		},
 		Missing: "kaidoku-missing",
 	}
 }

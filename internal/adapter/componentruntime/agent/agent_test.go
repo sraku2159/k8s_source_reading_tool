@@ -14,16 +14,23 @@ import (
 )
 
 func newAgent(t *testing.T, components ...fake.Component) *boxagent.Agent {
+	a, _ := newAgentWithRuntime(t, components...)
+	return a
+}
+
+// newAgentWithRuntime は newAgent と同じ箱のエージェントと、その中の偽の実装を返す。
+func newAgentWithRuntime(t *testing.T, components ...fake.Component) (*boxagent.Agent, *fake.Runtime) {
 	t.Helper()
 	var names []domain.ComponentName
 	for _, c := range components {
 		names = append(names, c.Name)
 	}
-	a, err := boxagent.New(boxagent.Config{Components: names, Runtime: fake.New(components...)})
+	r := fake.New(components...)
+	a, err := boxagent.New(boxagent.Config{Components: names, Runtime: r})
 	if err != nil {
 		t.Fatalf("agent.New: %v", err)
 	}
-	return a
+	return a, r
 }
 
 // コンポーネントを2つの箱に分け、箱ごとのエージェントは偽の実装でビルドと起動をする。
@@ -39,10 +46,14 @@ func newFixtureWith(t *testing.T, wrap func(*testing.T, boxagent.API) boxagent.A
 	controller := fake.Component{Name: "kube-controller-manager", FailWhen: failOnBrokenCommit}
 	broken := fake.Component{Name: "broken", BuildFails: true}
 	scheduler := fake.Component{Name: "kube-scheduler"}
+	// controllerBox は、Good（kube-controller-manager）を動かす箱の中の偽の実装。Exit で落とすのに使う。
+	var controllerBox *fake.Runtime
 	boxes := func(controller, broken, scheduler fake.Component) []agent.Box {
+		controllerAgent, rt := newAgentWithRuntime(t, controller, broken)
+		controllerBox = rt
 		return []agent.Box{
 			{
-				Agent:      wrap(t, newAgent(t, controller, broken)),
+				Agent:      wrap(t, controllerAgent),
 				Components: []domain.ComponentName{"kube-controller-manager", "broken"},
 			},
 			{
@@ -102,6 +113,11 @@ func newFixtureWith(t *testing.T, wrap func(*testing.T, boxagent.API) boxagent.A
 		Other:   "kube-scheduler",
 		Broken:  "broken",
 		Missing: "kaidoku-missing",
+		Exit: func(t *testing.T, p domain.Process) {
+			if err := controllerBox.Exit(p.Component, 1); err != nil {
+				t.Fatalf("Exit: %v", err)
+			}
+		},
 	}
 }
 

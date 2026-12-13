@@ -47,7 +47,8 @@
 // 起動できた時点で準備ができたとみなす。待つ上限は Config.ReadyTimeout。
 //
 // 子プロセスは自分のプロセスグループで動かす。Stop は、プロセスグループに SIGTERM を送り、Config.StopTimeout の
-// あいだに終わらなければ SIGKILL を送る。プロセスが自分で終わったときは、状態を domain.StateFailed にする。
+// あいだに終わらなければ SIGKILL を送る。プロセスが自分で終わったときは、状態を domain.StateFailed にし、その変化に
+// 終了コード（domain.StateChange.Exit）を載せる。
 // バックエンドを終えるときは Close で、動いているすべてのコンポーネントを止める。返す domain.Process の PID は、
 // あとでデバッガを取り付けるのに使える。
 //
@@ -473,7 +474,12 @@ func (r *Runtime) wait(c *component, p *proc, outputs ...*lineWriter) {
 	r.log(c, domain.LogRun, status)
 	if c.proc == p && !p.stopping {
 		c.proc = nil
-		r.setState(c, domain.StateFailed, status)
+		c.state = domain.StateFailed
+		exit := &domain.ProcessExit{Code: -1}
+		if p.cmd.ProcessState != nil {
+			exit.Code = p.cmd.ProcessState.ExitCode()
+		}
+		r.publish(domain.StateChange{Component: c.def.Name, State: c.state, Build: c.build, Time: time.Now(), Reason: status, Exit: exit})
 	}
 	r.mu.Unlock()
 	close(p.done)

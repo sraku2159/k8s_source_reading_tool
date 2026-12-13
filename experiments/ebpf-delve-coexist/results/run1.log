@@ -1,0 +1,64 @@
+=== RUN   TestCoexistWithDelve
+=== RUN   TestCoexistWithDelve/go=/optimized=false/function/delve-only
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=false function delve-only (Delve stopped: true)
+=== RUN   TestCoexistWithDelve/go=/optimized=false/function/pmu/ebpf-first
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=false function ebpf-first (Delve stopped: true)
+=== RUN   TestCoexistWithDelve/go=/optimized=false/function/pmu/delve-first
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=false function delve-first (Delve stopped: true)
+=== RUN   TestCoexistWithDelve/go=/optimized=false/function/tracefs/ebpf-first
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=false function ebpf-first (Delve stopped: true)
+=== RUN   TestCoexistWithDelve/go=/optimized=false/function/tracefs/delve-first
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=false function delve-first (Delve stopped: true)
+=== RUN   TestCoexistWithDelve/go=/optimized=false/same-address/delve-only
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=false same-address delve-only (Delve stopped: true)
+=== RUN   TestCoexistWithDelve/go=/optimized=false/same-address/pmu/ebpf-first
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=false same-address ebpf-first (Delve stopped: false)
+=== RUN   TestCoexistWithDelve/go=/optimized=false/same-address/pmu/delve-first
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=false same-address delve-first (Delve stopped: false)
+=== RUN   TestCoexistWithDelve/go=/optimized=false/same-address/tracefs/ebpf-first
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=false same-address ebpf-first (Delve stopped: false)
+=== RUN   TestCoexistWithDelve/go=/optimized=false/same-address/tracefs/delve-first
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=false same-address delve-first (Delve stopped: false)
+=== RUN   TestCoexistWithDelve/go=/optimized=true/function/delve-only
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=true function delve-only (Delve stopped: true)
+=== RUN   TestCoexistWithDelve/go=/optimized=true/function/pmu/ebpf-first
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=true function ebpf-first (Delve stopped: true)
+=== RUN   TestCoexistWithDelve/go=/optimized=true/function/pmu/delve-first
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=true function delve-first (Delve stopped: true)
+=== RUN   TestCoexistWithDelve/go=/optimized=true/function/tracefs/ebpf-first
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=true function ebpf-first (Delve stopped: true)
+=== RUN   TestCoexistWithDelve/go=/optimized=true/function/tracefs/delve-first
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=true function delve-first (Delve stopped: true)
+=== RUN   TestCoexistWithDelve/go=/optimized=true/same-address/delve-only
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=true same-address delve-only (Delve stopped: true)
+=== RUN   TestCoexistWithDelve/go=/optimized=true/same-address/pmu/ebpf-first
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=true same-address ebpf-first (Delve stopped: false)
+=== RUN   TestCoexistWithDelve/go=/optimized=true/same-address/pmu/delve-first
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=true same-address delve-first (Delve stopped: false)
+=== RUN   TestCoexistWithDelve/go=/optimized=true/same-address/tracefs/ebpf-first
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=true same-address ebpf-first (Delve stopped: false)
+=== RUN   TestCoexistWithDelve/go=/optimized=true/same-address/tracefs/delve-first
+    coexist_experiment_linux_test.go:173: ok: go=/optimized=true same-address delve-first (Delve stopped: false)
+--- PASS: TestCoexistWithDelve (55.96s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=false/function/delve-only (0.43s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=false/function/pmu/ebpf-first (1.17s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=false/function/pmu/delve-first (1.13s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=false/function/tracefs/ebpf-first (0.90s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=false/function/tracefs/delve-first (0.95s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=false/same-address/delve-only (0.40s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=false/same-address/pmu/ebpf-first (4.86s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=false/same-address/pmu/delve-first (6.47s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=false/same-address/tracefs/ebpf-first (4.86s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=false/same-address/tracefs/delve-first (6.71s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=true/function/delve-only (0.37s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=true/function/pmu/ebpf-first (1.20s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=true/function/pmu/delve-first (0.97s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=true/function/tracefs/ebpf-first (0.98s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=true/function/tracefs/delve-first (0.96s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=true/same-address/delve-only (0.42s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=true/same-address/pmu/ebpf-first (4.94s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=true/same-address/pmu/delve-first (6.76s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=true/same-address/tracefs/ebpf-first (4.88s)
+    --- PASS: TestCoexistWithDelve/go=/optimized=true/same-address/tracefs/delve-first (6.58s)
+PASS
+ok  	github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf	55.967s

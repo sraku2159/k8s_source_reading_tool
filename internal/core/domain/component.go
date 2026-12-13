@@ -267,6 +267,16 @@ type StateChange struct {
 	Time  time.Time
 	// Reason は失敗したときの理由の要約。詳しい原因はログで示す。
 	Reason string
+	// Exit は、プロセスが Stop を経ずに自分で終わったときの終わり方。State が StateFailed の変化にだけ載せ、
+	// ほかの変化では nil にする。終わった理由（たとえばリーダーを失って終わったか）を、ログとあわせて見分けるのに使う
+	// （docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」）。
+	Exit *ProcessExit
+}
+
+// ProcessExit は、プロセスが終わったときの終わり方。
+type ProcessExit struct {
+	// Code は終了コード。シグナルで終わったときは -1（os.ProcessState.ExitCode と同じ）。
+	Code int
 }
 
 // Settings はコンポーネントの設定値と feature gate。
