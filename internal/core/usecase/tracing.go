@@ -198,6 +198,22 @@ func (t *Tracing) Restarted(ctx context.Context, target Target, mark domain.Rest
 	)
 }
 
+// ReloadProbes は、観測する箇所の定義が変わったことを記録の途中のトレースに伝え、今の記録の対象
+// （TargetSource.Targets）に定義を反映する（Recording.Reload、#399）。記録していなければ何もしない（次に Start する
+// ときに Recorder が定義を引く）。反映している途中に記録が終わったら nil を返す。
+func (t *Tracing) ReloadProbes(ctx context.Context) error {
+	t.mu.Lock()
+	a := t.cur
+	t.mu.Unlock()
+	if a == nil {
+		return nil
+	}
+	if err := a.rec.Reload(ctx, t.targets.Targets()); err != nil && !errors.Is(err, domain.ErrTraceFinished) {
+		return err
+	}
+	return nil
+}
+
 // Stop は記録の途中のトレースを終え、完了したトレースを返す（エラーは Recording.Stop のもの）。
 // 記録していなければ domain.ErrNotFound を返す（自動で終えたあとも）。ctx は終わるのを待つあいだだけ使い、
 // ctx が先に終わっても記録は終える（結果は OnStop に渡す）。
