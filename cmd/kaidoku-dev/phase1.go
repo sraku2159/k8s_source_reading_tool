@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"maps"
 	"path"
 	"slices"
@@ -11,23 +10,14 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// フェーズ1の構成（docs/decisions/0006-runtime-topology.md の「決めたこと」の3、0013）。コントロールプレーンの
-// 各コンポーネントを1台ずつ別々のコンテナに置き、ビルドとバックエンドにもコンテナを1つずつ置く。
+// フェーズ1の構成の並べ方は layout.yaml に書く（docs/decisions/0017-runtime-layout-as-data.md）。
+// 箱で動かすコマンド（boxCommand）は、次のパスと箱の名前を前提にする。layout.yaml と合っていることはテストで確かめる。
 const (
-	phase1Name      = "kaidoku"
-	phase1AgentPort = 7070
-	phase1UIPort    = 8080
-
-	// sharedVolume は共有の置き場。ソース、ビルドの出力、バックエンドの作業用のディレクトリを置き、どの箱でも
-	// sharedDir に置く（ソースとビルドの出力のパスを、どの箱でも同じにするため）。コンポーネントの箱では読むだけ。
-	sharedVolume = "shared"
-	sharedDir    = "/srv/kaidoku"
-	// boxDir は、箱の中だけの作業用のディレクトリ（コンポーネントのデータ、証明書、スナップショット）。
-	// コンポーネントとバックエンドの箱では、箱ごとのデータの置き場（dataVolumePrefix＋箱の名前）を当てる。
-	// 箱を作り直しても中身は残り、down -data で消える（docs/decisions/0014-cluster-ca-across-boxes.md の追記）。
+	// sharedDir は、共有の置き場をどの箱でも置くパス。
+	sharedDir = "/srv/kaidoku"
+	// boxDir は、箱の中だけの作業用のディレクトリ（コンポーネントのデータ、証明書、スナップショット、バックエンドの
+	// kubeconfig）。コンポーネントとバックエンドの箱では、箱ごとのデータの置き場を当てる（0014 の追記）。
 	boxDir = "/var/lib/kaidoku"
-	// dataVolumePrefix は、箱ごとのデータの置き場の名前の前につける。
-	dataVolumePrefix = "data-"
 	// delveDir は Delve の置き場（docs/decisions/0015-delve-in-shared-volume.md）。共有の置き場の中に置き、
 	// ビルドの箱が入れ、コンポーネントの箱が読む。
 	delveDir = sharedDir + "/tools/delve"
@@ -47,57 +37,15 @@ type phase1Images struct {
 	Backend   string
 }
 
-// phase1Definition は、components を1台ずつ別々のコンテナに置くフェーズ1の構成を返す。コンポーネントの箱には、
-// 追跡（eBPF）と、Delve とコアダンプの権限を付ける。ビルドとバックエンドの箱には権限を付けない。
+// byRole は、layout.yaml のイメージの役の名前ごとのイメージ。
+func (i phase1Images) byRole() map[string]string {
+	return map[string]string{"component": i.Component, "build": i.Build, "backend": i.Backend}
+}
+
+// phase1Definition は、フェーズ1の並べ方の型（phase1Layout）に沿って、components を1台ずつ別々のコンテナに置く
+// 構成を返す。
 func phase1Definition(components []domain.ComponentName, images phase1Images) (domain.RuntimeDefinition, error) {
-	if len(components) == 0 {
-		return domain.RuntimeDefinition{}, fmt.Errorf("phase 1 definition: no components: %w", domain.ErrInvalidArgument)
-	}
-	if images.Component == "" || images.Build == "" || images.Backend == "" {
-		return domain.RuntimeDefinition{}, fmt.Errorf("phase 1 definition: missing images: %w", domain.ErrInvalidArgument)
-	}
-	var dataVolumes []domain.Volume
-	box := func(name, image string, w domain.Workload, readOnly, data bool, perms ...domain.Permission) domain.Box {
-		mounts := []domain.Mount{{Volume: sharedVolume, Path: sharedDir, ReadOnly: readOnly}}
-		if data {
-			v := dataVolumePrefix + name
-			dataVolumes = append(dataVolumes, domain.Volume{Name: v})
-			mounts = append(mounts, domain.Mount{Volume: v, Path: boxDir})
-		}
-		return domain.Box{
-			Name:        name,
-			Kind:        domain.BoxContainer,
-			Provider:    container.Name,
-			Image:       image,
-			Workloads:   []domain.Workload{w},
-			Mounts:      mounts,
-			Permissions: perms,
-		}
-	}
-	def := domain.RuntimeDefinition{
-		Name:      phase1Name,
-		Topology:  domain.Topology{Replicas: map[domain.ComponentName]int{}},
-		Volumes:   []domain.Volume{{Name: sharedVolume}},
-		Network:   phase1Name,
-		AgentPort: phase1AgentPort,
-		UIPort:    phase1UIPort,
-	}
-	for _, name := range slices.Sorted(slices.Values(components)) {
-		if _, dup := def.Topology.Replicas[name]; dup {
-			return domain.RuntimeDefinition{}, fmt.Errorf("phase 1 definition: component %q appears twice: %w", name, domain.ErrInvalidArgument)
-		}
-		w := domain.ComponentWorkload(name, 0)
-		def.Topology.Replicas[name] = 1
-		def.Placement = append(def.Placement, box(w.String(), images.Component, w, true, true, domain.PermissionEBPF, domain.PermissionPtrace))
-	}
-	def.Placement = append(def.Placement,
-		box(buildBox, images.Build, domain.Workload{Kind: domain.WorkloadBuild}, false, false),
-		box(backendBox, images.Backend, domain.Workload{Kind: domain.WorkloadBackend}, false, true))
-	def.Volumes = append(def.Volumes, dataVolumes...)
-	if err := def.Validate(); err != nil {
-		return domain.RuntimeDefinition{}, err
-	}
-	return def, nil
+	return expandLayout(phase1Layout(), components, images.byRole())
 }
 
 // boxCommand は、フェーズ1の箱のコンテナで PID 1 として動かすコマンド（container.Config.Command）を返す。

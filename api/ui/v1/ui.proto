@@ -56,6 +56,9 @@ service ObjectService {
   // SubmitObject は、マニフェストの作成、更新、削除を送信する。種類、名前、namespace はマニフェストから読む。
   // 作成で同じ名前のものがあれば already_exists、更新と削除で対象がなければ not_found、マニフェストの誤りや
   // kube-apiserver が受け付けなかったときは invalid_argument を返す。
+  // 記録の途中でなければ、送信する前に、送信するオブジェクトで記録を始める（TraceService.StartRecording）。記録を始められ
+  // なければ送信せず、failed_precondition を返し、誤りの詳細（Connect の error detail）に RecordingStartFailure を1つ付ける。
+  // without_recording を true にすると、記録を始めずに送信する（docs/decisions/0017-submit-when-recording-fails.md）。
   rpc SubmitObject(SubmitObjectRequest) returns (SubmitObjectResponse);
 }
 
@@ -349,6 +352,9 @@ message SubmitObjectRequest {
   string operation = 1;
   // manifest は、オブジェクトの YAML か JSON。apiVersion、kind、metadata.name が要る。
   string manifest = 2;
+  // without_recording は、記録を始めずに送信するかどうか。既定（false）では、記録を始められなければ送信しない。
+  // 記録を始められなかったと知ったうえで、それでも送信するときに true にする。記録の途中なら、その記録は続く。
+  bool without_recording = 3;
 }
 message SubmitObjectResponse {
   ObjectKind kind = 1;
@@ -357,6 +363,29 @@ message SubmitObjectResponse {
   string uid = 4;
   // resource_version は、操作のあとの resourceVersion。
   string resource_version = 5;
+}
+
+// RecordingStartFailure は、記録を始められなかった理由。SubmitObject が failed_precondition の誤りの詳細で返す。
+message RecordingStartFailure {
+  // component は、取り付けに失敗したコンポーネントの名前（domain.ComponentName）。分からなければ空。
+  string component = 1;
+  // reason は、理由の種類。
+  RecordingFailureReason reason = 2;
+  // message は、記録を始めたときの誤りの文。
+  string message = 3;
+}
+
+// RecordingFailureReason は、記録を始められなかった理由の種類。
+enum RecordingFailureReason {
+  RECORDING_FAILURE_REASON_UNSPECIFIED = 0;
+  // TRACEFS_MISSING は、コンポーネントの箱に tracefs がない（/sys/kernel/tracing にマウントされていない）。
+  RECORDING_FAILURE_REASON_TRACEFS_MISSING = 1;
+  // PERMISSION_DENIED は、eBPF の読み込みや uprobe の取り付けを権限で断られた。
+  RECORDING_FAILURE_REASON_PERMISSION_DENIED = 2;
+  // AGENT_UNREACHABLE は、コンポーネントの箱のエージェントにつながらない。
+  RECORDING_FAILURE_REASON_AGENT_UNREACHABLE = 3;
+  // OTHER は、上のどれでもない（クラスタが動いていないなどを含む）。message を見る。
+  RECORDING_FAILURE_REASON_OTHER = 4;
 }
 
 message ListTracesRequest {

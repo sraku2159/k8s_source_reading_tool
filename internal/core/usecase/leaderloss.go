@@ -47,7 +47,7 @@ type LeaderLossConfig struct {
 	// Tracing は、起動し直したことを記録の途中のトレースに伝える先。nil なら伝えない。
 	Tracing RestartListener
 	// OnError は、起動し直すのに失敗したときや、上限（ErrRestartLimit）で起動し直さなかったときに呼ぶ。
-	// nil なら呼ばない。Run の goroutine から呼ぶので、長く止めない。
+	// nil なら呼ばない。Watch が始めた goroutine から呼ぶので、長く止めない。
 	OnError func(error)
 	// Now は今の時刻を返す。nil なら time.Now。
 	Now func() time.Time
@@ -306,7 +306,7 @@ func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]le
 }
 
 // restart は name を起動し直し、記録の途中のトレースに印を残して新しいプロセスに追跡を取り付け直す。
-// 起動し直しは、状態の変化を読み続けながら行う（Run とは別の goroutine で呼ぶ）。
+// 起動し直しは、状態の変化を読み続けながら行う（watch のループとは別の goroutine で呼ぶ）。
 func (l *LeaderLoss) restart(ctx context.Context, name domain.ComponentName, at time.Time) error {
 	if _, err := l.restarter.RestartComponent(ctx, name); err != nil {
 		return fmt.Errorf("restart %s after losing leadership: %w", name, err)
