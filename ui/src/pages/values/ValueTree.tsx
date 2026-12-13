@@ -1,10 +1,16 @@
 import { useState } from "react";
 import type { Value } from "../../gen/common/v1/common_pb";
-import { describeValueText, describeValueType, hasChildren, hasUnreadContent } from "../trace/stepValues";
+import {
+  beyondRecordedDepthNote,
+  describeValueText,
+  describeValueType,
+  hasChildren,
+  hasUnreadContent,
+} from "../trace/stepValues";
 
 /**
  * まだ読んでいない値の中身（Value.ref）を読む関数。失敗したときは、表示する文を message に持つ Error で reject する。
- * 渡さなければ、中身を読むボタンを出さない（記録した値は、記録のあとからは読めない）。
+ * 渡さなければ、中身を読むボタンを出さず、記録した深さより先だと知らせる（記録した値は、記録のあとからは読めない）。
  */
 export type LoadValue = (ref: string) => Promise<Value>;
 
@@ -65,7 +71,7 @@ function ValueItem({ value, load }: { value: Value; load?: LoadValue }) {
           = <code>{text}</code>
         </>
       ) : null}
-      {unread && !load ? "（中身はまだ読んでいません）" : null}
+      {unread && !load ? beyondRecordedDepthNote : null}
       {unread && load ? (
         <>
           {" "}

@@ -51,6 +51,12 @@ export function hasUnreadContent(value: Pick<Value, "ref" | "children" | "unread
   return value.ref !== "" && value.children.length === 0 && value.unreadable === "";
 }
 
+/**
+ * 記録した値で、記録した深さより先にある中身の知らせ。記録した値は記録のあとからは読めないので、
+ * スナップショットかブレークポイントで開くよう伝える（docs/requirements.md の「詳しく記録する関数」）。
+ */
+export const beyondRecordedDepthNote = "（記録した深さより先です。スナップショットかブレークポイントで開けます）";
+
 /** 値の木を開けるか（子の値があるか）。 */
 export function hasChildren(value: Pick<Value, "children">): boolean {
   return value.children.length > 0;
