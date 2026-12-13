@@ -1,7 +1,7 @@
 # 0018 フェーズ1の箱でクラスタを起動する通し
 
 - 関係する Issue: #322（#98、#325、#326、#327、#316）
-- 状態: Linux の VM で試した（2026-12-13）。下の「この環境だけの回り道」の手作業を足したうえで、`kaidoku-dev up` の6つの箱で、ソースの取得、4つのビルド、起動まで通り、模擬の Node が Ready になった。Deployment を送ると Pod 3つが Node に割り当てられ、トレースは4つの箱をまたいで取れた。`down` と `up` で作り直せた。リポジトリの Dockerfile と mise による Go の導入はこの VM では通っておらず、要件どおりの「自動で」の確認は Mac の手順（[experiments/mac-up](../../experiments/mac-up/)）に残る。
+- 状態: Linux の VM で試した（2026-12-13）。下の「この環境だけの回り道」の手作業を足したうえで、`kaidoku-dev up` の6つの箱で、ソースの取得、4つのビルド、起動まで通り、模擬の Node が Ready になった。Deployment を送ると Pod 3つが Node に割り当てられ、トレースは4つの箱をまたいで取れた。`down` のあと `up` で箱を作り直せた（その後のクラスタの起動は見ただけで results/ に記録なし）。リポジトリの Dockerfile と mise による Go の導入はこの VM では通っておらず、要件どおりの「自動で」の確認は Mac の手順（[experiments/mac-up](../../experiments/mac-up/)）に残る。
 - 試した環境: 0016 と同じ VM（Firecracker、カーネル 6.18.44、x86_64、4 CPU、メモリ 15GB）、Docker 29.10.1。Kubernetes v1.36.0（Go 1.26.2）と etcd v3.6.8（Go 1.24.13）。kaidoku-dev は main（1356c66）に #325（PR #333）、#326（PR #335）、#327（PR #337）を合わせた版。手順と代わりの Dockerfile は [experiments/phase1-cluster-e2e](../../experiments/phase1-cluster-e2e/)。
 
 箱の提供者（#239）、up と down（#279）、Kubernetes の認証局の配り方（0014）、Node の模擬（#316）はマージ済みだったが、箱をまたいでコンポーネントをビルドし起動するところは、まだどこでも動かしていなかった。#98 の受入条件「実行環境にコンテナを選び、クラスタを起動する」「作ったコンテナと保存したデータを削除し、同じ定義から作り直す」を、本物のコンテナのランタイムで確かめる。
@@ -48,7 +48,7 @@
 | 送信 | replicas 3 の Deployment で、Pod 3つが kaidoku-node-0 に割り当てられ Pending（想定どおり） |
 | トレース | 送信で記録が始まり、4つの箱をまたいで 209 ステップ（kube-controller-manager 83、etcd 70、kube-apiserver 32、kube-scheduler 24、`results/trace-steps.txt`）。関係しない処理が混ざっていないかは確かめていない |
 | down | 箱、共有の置き場（kaidoku-shared）、ネットワーク（kaidoku-kaidoku）が消え、Mac の側の置き場（`<state>/kubernetes`）は残った（`results/after-down.txt`。`results/inspect.txt` を取ったあとの down で取った） |
-| 作り直し | `up` と `StartCluster` で4つとも running、Node は Ready になった（`results/up-recreate.txt` は箱を作るところまで）。かかった時間と、前の Deployment が残っていなかったことは、見たが results/ に記録なし |
+| 作り直し | `up` で箱が作り直せた（`results/up-recreate.txt`、箱を作るところまで）。そのあとの `StartCluster` で4つとも running、Node は Ready になり、前の Deployment は残っていなかったのを見たが、`GetStatus` と Node の状態、かかった時間は results/ に記録なし |
 
 時間の目安（4 CPU、見ただけで results/ に記録なし）: 最初の起動はソースの取得とビルドで約10分。作り直し（取得とビルドをやり直す）は約6分。Go のビルドのキャッシュは箱の中にあり、作り直しで消える。
 
