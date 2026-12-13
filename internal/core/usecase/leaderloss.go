@@ -47,7 +47,7 @@ type LeaderLossConfig struct {
 	// Tracing は、起動し直したことを記録の途中のトレースに伝える先。nil なら伝えない。
 	Tracing RestartListener
 	// OnError は、起動し直すのに失敗したときや、上限（ErrRestartLimit）で起動し直さなかったときに呼ぶ。
-	// nil なら呼ばない。Run の goroutine から呼ぶので、長く止めない。
+	// nil なら呼ばない。Watch が始めた goroutine から呼ぶので、長く止めない。
 	OnError func(error)
 	// Now は今の時刻を返す。nil なら time.Now。
 	Now func() time.Time
