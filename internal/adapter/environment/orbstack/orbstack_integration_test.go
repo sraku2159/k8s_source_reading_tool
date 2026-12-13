@@ -51,7 +51,7 @@ func TestContractWithOrbStack(t *testing.T) {
 				Boxes: []domain.Box{{Name: name, Kind: domain.BoxMachine, Provider: orbstack.Name, OS: os, CPUs: 2, MemoryMiB: 4096, Workloads: workloads}},
 			}
 		}
-		return contract.EnvironmentFixture{Environment: realOrb(t, name), Set: set(integrationDistro), Changed: set("ubuntu:jammy")}
+		return contract.EnvironmentFixture{Environment: realOrb(t, name), Set: set(integrationDistro), Changed: set("ubuntu:jammy"), RefusesChanged: true}
 	})
 }
 
