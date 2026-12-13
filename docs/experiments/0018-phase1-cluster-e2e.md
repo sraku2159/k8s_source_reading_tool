@@ -1,7 +1,7 @@
 # 0018 フェーズ1の箱でクラスタを起動する通し
 
 - 関係する Issue: #322（#98、#325、#326、#327、#316）
-- 状態: Linux の VM で試した（2026-12-13）。`kaidoku-dev up` の6つの箱で、ソースの取得、4つのビルド、起動まで通り、模擬の Node が Ready になった。Deployment を送ると Pod 3つが Node に割り当てられ、トレースは4つの箱をまたいで取れた。`down` と `up` で作り直せた。
+- 状態: Linux の VM で試した（2026-12-13）。下の「この環境だけの回り道」の手作業を足したうえで、`kaidoku-dev up` の6つの箱で、ソースの取得、4つのビルド、起動まで通り、模擬の Node が Ready になった。Deployment を送ると Pod 3つが Node に割り当てられ、トレースは4つの箱をまたいで取れた。`down` と `up` で作り直せた。リポジトリの Dockerfile と mise による Go の導入はこの VM では通っておらず、要件どおりの「自動で」の確認は Mac の手順（[experiments/mac-up](../../experiments/mac-up/)）に残る。
 - 試した環境: 0016 と同じ VM（Firecracker、カーネル 6.18.44、x86_64、4 CPU、メモリ 15GB）、Docker 29.10.1。Kubernetes v1.36.0（Go 1.26.2）と etcd v3.6.8（Go 1.24.13）。kaidoku-dev は main（1356c66）に #325（PR #333）、#326（PR #335）、#327（PR #337）を合わせた版。手順と代わりの Dockerfile は [experiments/phase1-cluster-e2e](../../experiments/phase1-cluster-e2e/)。
 
 箱の提供者（#239）、up と down（#279）、Kubernetes の認証局の配り方（0014）、Node の模擬（#316）はマージ済みだったが、箱をまたいでコンポーネントをビルドし起動するところは、まだどこでも動かしていなかった。#98 の受入条件「実行環境にコンテナを選び、クラスタを起動する」「作ったコンテナと保存したデータを削除し、同じ定義から作り直す」を、本物のコンテナのランタイムで確かめる。
@@ -39,18 +39,18 @@
 
 | 確かめたこと | 結果 |
 | --- | --- |
-| 箱 | 6つとも Up。外に出ているのはバックエンドの `127.0.0.1:8080` だけ。コンポーネントの箱は CAP_BPF、CAP_PERFMON、CAP_SYS_PTRACE と tracefs、共有の置き場は読むだけ。ビルドとバックエンドの箱は追加の権限なし。docker.sock はどの箱にもない |
-| mTLS | 起動の直後の `GetStatus` で4つのコンポーネントが返った（バックエンドから各箱のエージェントへつながった） |
+| 箱 | 6つとも Up（`results/boxes.txt`）。外に出ているのはバックエンドの `127.0.0.1:8080` だけ。コンポーネントの箱は CAP_BPF、CAP_PERFMON、CAP_SYS_PTRACE と tracefs、共有の置き場は読むだけ。ビルドとバックエンドの箱は追加の権限なし。docker.sock はどの箱にもない（`results/inspect.txt`。通しのあとに同じイメージと同じ定義で `up` し直して `docker inspect` で取った） |
+| mTLS | 起動の直後の `GetStatus` で4つのコンポーネントが返った（`results/status.json`）。各コンポーネントの状態は箱のエージェントからしか取れないのでつながったと見ているが、どの箱へつないだかは results/ に記録なし |
 | ソースの取得 | バックエンドの箱で kubernetes と etcd を git で取得（kubernetes は全部のブランチとタグで約 1.9GB、2〜3分） |
 | ビルド | ビルドの箱で4つとも成功（`mise exec go@<版> -- make WHAT=... DBG=1` など） |
 | 起動 | 4つとも running。etcd と kube-apiserver は箱の名前でつながった |
-| Node | kaidoku-node-0 が Ready。Lease の renewTime は10秒ごとに進んだ（`results/cluster.txt`） |
+| Node | kaidoku-node-0 が Ready（`results/cluster.txt`）。Lease の renewTime は results/ に1回分だけ。10秒ごとに進むのは見たが、続けて取った値は results/ に記録なし |
 | 送信 | replicas 3 の Deployment で、Pod 3つが kaidoku-node-0 に割り当てられ Pending（想定どおり） |
-| トレース | 送信で記録が始まり、関係する処理だけで 209 ステップ（kube-controller-manager 83、etcd 70、kube-apiserver 32、kube-scheduler 24、`results/trace-steps.txt`） |
-| down | 箱、共有の置き場（kaidoku-shared）、ネットワーク（kaidoku-kaidoku）が消え、Mac の側の認証局と service-account の鍵は残った |
-| 作り直し | `up` と `StartCluster` から約6分で4つとも running、Node は Ready、前の Deployment は残っていなかった |
+| トレース | 送信で記録が始まり、4つの箱をまたいで 209 ステップ（kube-controller-manager 83、etcd 70、kube-apiserver 32、kube-scheduler 24、`results/trace-steps.txt`）。関係しない処理が混ざっていないかは確かめていない |
+| down | 箱、共有の置き場（kaidoku-shared）、ネットワーク（kaidoku-kaidoku）が消え、Mac の側の置き場（`<state>/kubernetes`）は残った（`results/after-down.txt`。`results/inspect.txt` を取ったあとの down で取った） |
+| 作り直し | `up` と `StartCluster` で4つとも running、Node は Ready になった（`results/up-recreate.txt` は箱を作るところまで）。かかった時間と、前の Deployment が残っていなかったことは、見たが results/ に記録なし |
 
-時間の目安（4 CPU）: 最初の起動はソースの取得とビルドで約10分。作り直し（取得とビルドをやり直す）は約6分。Go のビルドのキャッシュは箱の中にあり、作り直しで消える。
+時間の目安（4 CPU、見ただけで results/ に記録なし）: 最初の起動はソースの取得とビルドで約10分。作り直し（取得とビルドをやり直す）は約6分。Go のビルドのキャッシュは箱の中にあり、作り直しで消える。
 
 ## 気づいたこと
 
@@ -60,4 +60,7 @@
 
 ## 選んだ案と理由
 
-比べる案はない。フェーズ1の箱の構成（0006、0013、0014、0015）のままで、4つの不具合を直せば受入条件を満たすことが分かった。Mac（OrbStack、arm64）での確認は [experiments/mac-up](../../experiments/mac-up/) の手順で行う。
+比べる案はない。フェーズ1の箱の構成（0006、0013、0014、0015）のままで進める。#98 の受入条件の結果は、定義によって次のとおり。
+
+- 要件（`docs/requirements.md` の「コンポーネントごとのコンテナが自動で作られ、ツールの導入とソースコードの取得が済んだうえでクラスタが起動する」）の定義では、**満たすかは未確認**。リポジトリの Dockerfile と、mise による Go の導入が、この VM では通っていない。
+- 「この環境だけの回り道」の手作業（代わりの Dockerfile、箱への代理、Go の手置き、tracefs のマウント）を許す定義では、4つの不具合を直したうえで**満たす**。箱の構成、箱をまたぐビルドと起動、Node の模擬、down と作り直しは、この定義で通った。Mac（OrbStack、arm64）での確認は [experiments/mac-up](../../experiments/mac-up/) の手順で行う。

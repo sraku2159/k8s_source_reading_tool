@@ -44,4 +44,12 @@ docker exec kaidoku-backend sh -c 'cd /var/lib/kaidoku/kube; curl -sS --cacert c
 $E/ctx/kaidoku-dev down -state $E/state
 ```
 
-結果は `results/`（箱の一覧、`GetStatus`、Node と Pod と Lease、トレースのステップの数）。
+結果は `results/`（箱の一覧、`GetStatus`、Node と Pod と Lease、トレースのステップの数、箱ごとの権限とマウント、down のあとに残ったもの）。箱ごとの権限は `up` のあと次で取った。
+
+```sh
+for c in $(docker ps --format '{{.Names}}' | grep '^kaidoku-' | sort); do
+  docker inspect $c --format '{{.Name}} caps={{.HostConfig.CapAdd}} privileged={{.HostConfig.Privileged}} ports={{json .HostConfig.PortBindings}} mounts={{range .Mounts}}{{.Source}}:{{.Destination}}:rw={{.RW}} {{end}}'
+done
+```
+
+この手順は、この VM と同じ網の制約（apt と dl.google.com に届かない）がある環境のためのもので、docker の CLI の設定の書き換えと Go の手置きを含む。リポジトリの Dockerfile と mise による導入を含めた確かめは、[experiments/mac-up](../mac-up/) の手順で行う。
