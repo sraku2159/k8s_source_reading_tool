@@ -1,0 +1,21 @@
+{"file":"child-20164","size":231859060,"disk_usage":231862272,"method":"zstd -1 -T1","compressed":32087283,"s":0.376,"decompress_s":0.139}
+{"file":"child-20164","size":231859060,"disk_usage":231862272,"method":"zstd -3 -T1","compressed":28758530,"s":0.608,"decompress_s":0.177}
+{"file":"child-20164","size":231859060,"disk_usage":231862272,"method":"zstd -9 -T1","compressed":25549946,"s":2.426,"decompress_s":0.157}
+{"file":"child-20164","size":231859060,"disk_usage":231862272,"method":"zstd -19 -T1","compressed":21800734,"s":70.420,"decompress_s":0.208}
+{"file":"child-20164","size":231859060,"disk_usage":231862272,"method":"lz4 -1","compressed":49060851,"s":0.404,"decompress_s":0.164}
+{"file":"child-20164","size":231859060,"disk_usage":231862272,"method":"gzip -1","compressed":39245476,"s":1.934,"decompress_s":1.061}
+{"file":"child-20164","size":231859060,"disk_usage":231862272,"method":"gzip -6","compressed":32917959,"s":5.237,"decompress_s":1.001}
+{"file":"child-20166","size":231859060,"disk_usage":231866368,"method":"zstd -1 -T1","compressed":32158961,"s":0.396,"decompress_s":0.158}
+{"file":"child-20166","size":231859060,"disk_usage":231866368,"method":"zstd -3 -T1","compressed":28819742,"s":0.533,"decompress_s":0.155}
+{"file":"child-20166","size":231859060,"disk_usage":231866368,"method":"zstd -9 -T1","compressed":25603525,"s":2.402,"decompress_s":0.162}
+{"file":"child-20166","size":231859060,"disk_usage":231866368,"method":"zstd -19 -T1","compressed":21845378,"s":69.035,"decompress_s":0.203}
+{"file":"child-20166","size":231859060,"disk_usage":231866368,"method":"lz4 -1","compressed":49164498,"s":0.407,"decompress_s":0.150}
+{"file":"child-20166","size":231859060,"disk_usage":231866368,"method":"gzip -1","compressed":39331189,"s":1.754,"decompress_s":1.080}
+{"file":"child-20166","size":231859060,"disk_usage":231866368,"method":"gzip -6","compressed":32995209,"s":5.456,"decompress_s":1.119}
+{"file":"child-20168","size":236053364,"disk_usage":236060672,"method":"zstd -1 -T1","compressed":32187032,"s":0.323,"decompress_s":0.172}
+{"file":"child-20168","size":236053364,"disk_usage":236060672,"method":"zstd -3 -T1","compressed":28842734,"s":0.597,"decompress_s":0.146}
+{"file":"child-20168","size":236053364,"disk_usage":236060672,"method":"zstd -9 -T1","compressed":25624639,"s":2.483,"decompress_s":0.178}
+{"file":"child-20168","size":236053364,"disk_usage":236060672,"method":"zstd -19 -T1","compressed":21864275,"s":70.605,"decompress_s":0.201}
+{"file":"child-20168","size":236053364,"disk_usage":236060672,"method":"lz4 -1","compressed":49224060,"s":0.403,"decompress_s":0.161}
+{"file":"child-20168","size":236053364,"disk_usage":236060672,"method":"gzip -1","compressed":39382123,"s":1.885,"decompress_s":1.007}
+{"file":"child-20168","size":236053364,"disk_usage":236060672,"method":"gzip -6","compressed":33032930,"s":5.570,"decompress_s":1.162}

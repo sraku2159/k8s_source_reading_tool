@@ -106,7 +106,10 @@ class Run:
                 rec["dump"] = {"s": round(time.monotonic() - t, 3), "bytes": os.path.getsize(path) if os.path.exists(path) else None,
                                "err": ds.get("Err") or ""}
                 if os.path.exists(path):
-                    os.remove(path)
+                    st = os.stat(path)
+                    rec["dump"]["disk_usage"] = st.st_blocks * 512
+                    if not self.a.keep_dumps:
+                        os.remove(path)
         except Exception as e:  # noqa: BLE001
             rec["error"] = str(e)[:160]
         finally:
@@ -205,6 +208,7 @@ if __name__ == "__main__":
     p.add_argument("--depths", default="1,3")
     p.add_argument("--mem-at", default="0,1,5,15,30")
     p.add_argument("--dump-dir", default="", help="指定すると、読んだあと写しをコアダンプにして時間と大きさを測る（ファイルは消す）")
+    p.add_argument("--keep-dumps", action="store_true", help="コアダンプを消さずに残す（圧縮の測定 compress.sh に使う）")
     p.add_argument("--out", required=True)
     a = p.parse_args()
     a.depths = [int(x) for x in a.depths.split(",")]
