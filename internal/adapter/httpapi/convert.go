@@ -75,3 +75,19 @@ func pinsFromProto(pins map[string]*commonv1.SourceSpec) map[domain.SourceName]d
 	}
 	return out
 }
+
+func componentToProto(d domain.ComponentDefinition) *uiv1.Component {
+	return &uiv1.Component{
+		Name:        string(d.Name),
+		DependsOn:   commonproto.Map(d.DependsOn, func(n domain.ComponentName) string { return string(n) }),
+		Connections: commonproto.Map(d.Connections, connectionToProto),
+	}
+}
+
+func connectionToProto(c domain.Connection) *uiv1.Connection {
+	return &uiv1.Connection{To: string(c.To), Label: c.Label}
+}
+
+func componentsToProto(defs []domain.ComponentDefinition) []*uiv1.Component {
+	return commonproto.Map(defs, componentToProto)
+}

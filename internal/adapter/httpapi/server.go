@@ -47,6 +47,8 @@ const maxRequestBytes = 1 << 20
 // Config は Server を組み立てる入力。
 type Config struct {
 	Cluster Cluster
+	// Components は、全体図に描くコンポーネントの定義。
+	Components port.ComponentCatalog
 	// Events は EventService の実装（eventpublisher/eventrpc の Publisher）。
 	Events uiv1connect.EventServiceHandler
 	// Publisher は、操作が失敗したときの結果を cluster-progress のイベントで UI に届ける先。
@@ -78,6 +80,8 @@ func New(cfg Config) (*Server, error) {
 	switch {
 	case cfg.Cluster == nil:
 		return nil, errors.New("httpapi: Cluster is required")
+	case cfg.Components == nil:
+		return nil, errors.New("httpapi: Components is required")
 	case cfg.Events == nil:
 		return nil, errors.New("httpapi: Events is required")
 	case cfg.Publisher == nil:
@@ -115,6 +119,15 @@ func (s *Server) GetStatus(ctx context.Context, _ *connect.Request[uiv1.GetStatu
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.GetStatusResponse{Components: componentStatesToProto(states)}), nil
+}
+
+// ListComponents は uiv1connect.ClusterServiceHandler を満たす。
+func (s *Server) ListComponents(ctx context.Context, _ *connect.Request[uiv1.ListComponentsRequest]) (*connect.Response[uiv1.ListComponentsResponse], error) {
+	defs, err := s.cfg.Components.List(ctx)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&uiv1.ListComponentsResponse{Components: componentsToProto(defs)}), nil
 }
 
 // ListSources は uiv1connect.ClusterServiceHandler を満たす。
