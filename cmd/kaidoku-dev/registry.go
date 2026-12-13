@@ -163,15 +163,14 @@ var (
 	componentRuntimes = newRegistry[port.ComponentRuntime]("componentruntime")
 	builders          = newRegistry[port.Builder]("builder")
 	dependencyReaders = newRegistry[port.DependencyReader]("dependencyreader")
-	// traceStores は、UI のトレースの表示（httpapi の TraceService）に渡す。トレースを記録するユースケースを足すときは、
-	// 同じ実装を記録の側にも渡す。
+	// traceStores は、UI のトレースの表示（httpapi の TraceService）と、トレースの記録（usecase.Recorder）に同じ実装を渡す。
 	traceStores = newRegistry[port.TraceStore]("tracestore")
 	// featureGateSources と flagDocSources は、詳細ページの設定値と feature gate の一覧（usecase.ComponentSettingsView）に渡す。
 	featureGateSources = newRegistry[port.FeatureGateSource]("featuregatesource")
 	flagDocSources     = newRegistry[port.FlagDocSource]("flagdocsource")
 
-	// tracers は、まだどのユースケースも使わない（トレースのユースケースの Issue で run に渡す）。
-	// 本物の実装（delve）は internal/adapter/delve にあり、Debugger と同じパッケージで dlv との接続を共有する。
+	// tracers は、トレースの記録（usecase.Recorder、recording.go）に渡す。-use で選んだときだけ記録を組み立てる
+	// （バックエンドの箱では、選ばずに箱のエージェント越しの実装を使う）。本物の実装は ebpf（Linux だけ）と delve。
 	tracers = newRegistry[port.Tracer]("tracer")
 	// debuggers は、まだどのユースケースも使わない（ブレークポイントのユースケースの Issue で run に渡す）。
 	// 本物の実装（delve）は tracers の delve と同じパッケージにある。
@@ -180,9 +179,12 @@ var (
 	// 組み込むときに渡す）。本物の実装は orbstack。
 	environments = newRegistry[port.Environment]("environment")
 	// correlationRules は、関連付けのルールの組。ルールは1つずつが port.CorrelationRule で、トレースはすべてのルールで
-	// 関連付けるので、組を1つの実装として選ぶ。まだどのユースケースも使わない（トレースを記録するユースケースで run に渡す）。
+	// 関連付けるので、組を1つの実装として選ぶ。トレースの記録に渡す。
 	correlationRules = newRegistry[[]port.CorrelationRule]("correlationrule")
-	// probeCatalogs は、まだどのユースケースも使わない（トレースを記録するユースケースの Issue で run に渡す）。
+	// objectIdentifiers は、イベントが指すオブジェクトの読み方。トレースの記録が、送信したデータに関係する処理に絞るのに
+	// 使う（docs/decisions/0016-trace-filtering.md）。本物の実装は関連付けのルールと同じ correlationrule/builtin にある。
+	objectIdentifiers = newRegistry[port.ObjectIdentifier]("objectidentifier")
+	// probeCatalogs は、観測する箇所の定義。トレースの記録に渡す。
 	probeCatalogs = newRegistry[port.ProbeCatalog]("probecatalog")
 	// lineInfoSources は、まだどのユースケースも使わない（ソースコードの行の周辺情報を返すユースケースの Issue で
 	// run に渡す）。
