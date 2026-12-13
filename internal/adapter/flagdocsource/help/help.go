@@ -199,57 +199,21 @@ func parseKubernetes(lines []string) ([]domain.FlagDoc, error) {
 		section string
 		block   []kubeFlagLines // 列の位置は、セクションの全体を見てから決める
 	)
-	flush := func() error {
-		col := 0
-		for _, b := range block {
-			col = max(col, len(b.prefix)+3)
-		}
-		for _, b := range block {
-			var desc []string
-			if len(b.lines[0]) > col {
-				desc = append(desc, b.lines[0][col:])
-			} else {
-				desc = append(desc, "")
-			}
-			for _, l := range b.lines[1:] {
-				switch {
-				case len(l) >= col && strings.TrimSpace(l[:col]) == "":
-					desc = append(desc, l[col:])
-				case strings.TrimSpace(l) == "":
-					desc = append(desc, "")
-				default:
-					return fmt.Errorf("section %q flag --%s: continuation line is not indented to column %d: %q", section, b.doc.Name, col, l)
-				}
-			}
-			d := b.doc
-			d.Description, d.Default = splitDefault(strings.Join(desc, "\n"))
-			out = append(out, d)
-		}
-		block = nil
-		return nil
-	}
 	for _, line := range lines {
 		if m := kubeSection.FindStringSubmatch(line); m != nil {
-			if err := flush(); err != nil {
+			docs, err := kubeSectionDocs(section, block)
+			if err != nil {
 				return nil, err
 			}
-			section = m[1]
+			out = append(out, docs...)
+			section, block = m[1], nil
 			continue
 		}
 		if section == "" {
 			continue // 説明と使い方の行
 		}
 		if m := kubeFlag.FindStringSubmatch(line); m != nil {
-			prefix := line
-			if i := strings.Index(line[len(m[0]):], "  "); i >= 0 {
-				prefix = line[:len(m[0])+i]
-			}
-			prefix = strings.TrimRight(prefix, " ")
-			block = append(block, kubeFlagLines{
-				doc:    domain.FlagDoc{Name: m[1], Type: strings.TrimSpace(prefix[len(m[0]):]), Section: section},
-				prefix: prefix,
-				lines:  []string{line},
-			})
+			block = append(block, newKubeFlagLines(section, line, m))
 			continue
 		}
 		if line == "" {
@@ -260,10 +224,67 @@ func parseKubernetes(lines []string) ([]domain.FlagDoc, error) {
 		}
 		block[len(block)-1].lines = append(block[len(block)-1].lines, line)
 	}
-	if err := flush(); err != nil {
+	docs, err := kubeSectionDocs(section, block)
+	if err != nil {
 		return nil, err
 	}
+	return append(out, docs...), nil
+}
+
+// newKubeFlagLines は、フラグの最初の行 line（kubeFlag に合った m を添えて）から、そのフラグの行のまとまりを作る。
+// prefix は、名前と型までで、説明の前の2つ以上の空白を除いたもの。
+func newKubeFlagLines(section, line string, m []string) kubeFlagLines {
+	prefix := line
+	if i := strings.Index(line[len(m[0]):], "  "); i >= 0 {
+		prefix = line[:len(m[0])+i]
+	}
+	prefix = strings.TrimRight(prefix, " ")
+	return kubeFlagLines{
+		doc:    domain.FlagDoc{Name: m[1], Type: strings.TrimSpace(prefix[len(m[0]):]), Section: section},
+		prefix: prefix,
+		lines:  []string{line},
+	}
+}
+
+// kubeSectionDocs は、1つのセクションのフラグの行のまとまりから FlagDoc を作る。説明の列は、セクションの中で最も長い
+// prefix に3つの空白を足した位置。続きの行がその列まで字下げされていなければエラーを返す。
+func kubeSectionDocs(section string, block []kubeFlagLines) ([]domain.FlagDoc, error) {
+	col := 0
+	for _, b := range block {
+		col = max(col, len(b.prefix)+3)
+	}
+	var out []domain.FlagDoc
+	for _, b := range block {
+		desc, err := kubeDescription(section, b, col)
+		if err != nil {
+			return nil, err
+		}
+		d := b.doc
+		d.Description, d.Default = splitDefault(desc)
+		out = append(out, d)
+	}
 	return out, nil
+}
+
+// kubeDescription は、フラグの行のまとまり b から、列 col より右を説明文として改行でつないで返す。
+func kubeDescription(section string, b kubeFlagLines, col int) (string, error) {
+	var desc []string
+	if len(b.lines[0]) > col {
+		desc = append(desc, b.lines[0][col:])
+	} else {
+		desc = append(desc, "")
+	}
+	for _, l := range b.lines[1:] {
+		switch {
+		case len(l) >= col && strings.TrimSpace(l[:col]) == "":
+			desc = append(desc, l[col:])
+		case strings.TrimSpace(l) == "":
+			desc = append(desc, "")
+		default:
+			return "", fmt.Errorf("section %q flag --%s: continuation line is not indented to column %d: %q", section, b.doc.Name, col, l)
+		}
+	}
+	return strings.Join(desc, "\n"), nil
 }
 
 // splitDefault は、pflag が説明文の末尾に付け足した " (default 値)" をデフォルト値として外す。pflag はその後ろに
