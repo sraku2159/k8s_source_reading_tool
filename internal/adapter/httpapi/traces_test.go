@@ -158,8 +158,12 @@ func TestGetTraceReturnsStepsLinksMergesAndRepetitions(t *testing.T) {
 		Merges:       []domain.MergeGroup{{Steps: []domain.StepID{"s2", "s3"}, Key: wq}},
 		Uncorrelated: []domain.StepID{"s4"},
 		Unrelated:    []domain.StepID{"s5"},
-		Overhead:     &domain.Overhead{WithTracing: 3 * time.Second, WithoutTracing: 2 * time.Second},
-		FinishedAt:   at(10),
+		Captures: []domain.CaptureMark{{Capture: "cap-1", Component: "kube-controller-manager", Function: "syncDeployment", Goroutine: 9,
+			At: at(2), Paused: 3 * time.Millisecond, Step: "s2"}},
+		CaptureSkips: []domain.CaptureSkipMark{{Component: "kube-controller-manager", Function: "syncDeployment", Goroutine: 9,
+			At: at(3), Reason: domain.CaptureOverBudget, Step: "s3"}},
+		Overhead:   &domain.Overhead{WithTracing: 3 * time.Second, WithoutTracing: 2 * time.Second},
+		FinishedAt: at(10),
 	}
 	marks := []domain.SnapshotMark{{ID: "snap-1", TakenAt: at(3)}}
 	id := addTrace(t, f.traces, deploymentHeader("web", "aaa", traceStart), steps, nil, marks, result)
@@ -200,8 +204,12 @@ func TestGetTraceReturnsStepsLinksMergesAndRepetitions(t *testing.T) {
 			Merges:       []*tracev1.MergeGroup{{Steps: []string{"s2", "s3"}, Key: wqp}},
 			Uncorrelated: []string{"s4"},
 			Unrelated:    []string{"s5"},
-			Overhead:     &tracev1.Overhead{WithTracing: durationpb.New(3 * time.Second), WithoutTracing: durationpb.New(2 * time.Second)},
-			FinishedAt:   timestamppb.New(at(10)),
+			Captures: []*tracev1.CaptureMark{{Capture: "cap-1", Component: "kube-controller-manager", Function: "syncDeployment", Goroutine: 9,
+				At: timestamppb.New(at(2)), Paused: durationpb.New(3 * time.Millisecond), Step: "s2"}},
+			CaptureSkips: []*tracev1.CaptureSkipMark{{Component: "kube-controller-manager", Function: "syncDeployment", Goroutine: 9,
+				At: timestamppb.New(at(3)), Reason: "over-budget", Step: "s3"}},
+			Overhead:   &tracev1.Overhead{WithTracing: durationpb.New(3 * time.Second), WithoutTracing: durationpb.New(2 * time.Second)},
+			FinishedAt: timestamppb.New(at(10)),
 		},
 		Repetitions: []*uiv1.Repetition{{Component: "kube-controller-manager", Probe: "sync", Key: wq.Value, Steps: []string{"s2", "s3"}}},
 	}
