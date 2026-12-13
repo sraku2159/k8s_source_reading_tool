@@ -66,13 +66,31 @@ func (o *openAPIDocuments) get(ctx context.Context, rc rest.Interface, gv string
 	if err != nil {
 		return nil, fmt.Errorf("kubernetes: get %s: %w", openAPIRoot, err)
 	}
+	rel, err := documentURL(raw, gv)
+	if err != nil {
+		return nil, err
+	}
+	if doc, ok := o.cached(rel); ok {
+		return doc, nil
+	}
+	doc, err := fetchDocument(ctx, rc, gv, rel)
+	if err != nil {
+		return nil, err
+	}
+	o.store(rel, doc)
+	return doc, nil
+}
+
+// documentURL は、OpenAPI v3 の目次 raw（openAPIRoot の応答）から、group と version gv の文書の URL（サーバーからの
+// 相対）を返す。目次になければ domain.ErrNotFound を返す。
+func documentURL(raw []byte, gv string) (string, error) {
 	var root struct {
 		Paths map[string]struct {
 			ServerRelativeURL string `json:"serverRelativeURL"`
 		} `json:"paths"`
 	}
 	if err := json.Unmarshal(raw, &root); err != nil {
-		return nil, fmt.Errorf("kubernetes: parse %s: %w", openAPIRoot, err)
+		return "", fmt.Errorf("kubernetes: parse %s: %w", openAPIRoot, err)
 	}
 	key := "apis/" + gv
 	if !strings.Contains(gv, "/") {
@@ -80,18 +98,16 @@ func (o *openAPIDocuments) get(ctx context.Context, rc rest.Interface, gv string
 	}
 	p, ok := root.Paths[key]
 	if !ok || p.ServerRelativeURL == "" {
-		return nil, fmt.Errorf("kubernetes: OpenAPI v3 of %s: %w", gv, domain.ErrNotFound)
+		return "", fmt.Errorf("kubernetes: OpenAPI v3 of %s: %w", gv, domain.ErrNotFound)
 	}
+	return p.ServerRelativeURL, nil
+}
 
-	o.mu.Lock()
-	doc, ok := o.docs[p.ServerRelativeURL]
-	o.mu.Unlock()
-	if ok {
-		return doc, nil
-	}
-	loc, err := url.Parse(p.ServerRelativeURL)
+// fetchDocument は、group と version gv の文書を、目次にあった URL rel から読む。
+func fetchDocument(ctx context.Context, rc rest.Interface, gv, rel string) (*openAPIDocument, error) {
+	loc, err := url.Parse(rel)
 	if err != nil {
-		return nil, fmt.Errorf("kubernetes: OpenAPI v3 of %s: bad URL %q: %w", gv, p.ServerRelativeURL, err)
+		return nil, fmt.Errorf("kubernetes: OpenAPI v3 of %s: bad URL %q: %w", gv, rel, err)
 	}
 	req := rc.Get().AbsPath(loc.Path).SetHeader("Accept", "application/json")
 	for k, vs := range loc.Query() {
@@ -99,21 +115,33 @@ func (o *openAPIDocuments) get(ctx context.Context, rc rest.Interface, gv string
 			req = req.Param(k, v)
 		}
 	}
-	raw, err = req.Do(ctx).Raw()
+	raw, err := req.Do(ctx).Raw()
 	if err != nil {
 		return nil, fmt.Errorf("kubernetes: get OpenAPI v3 of %s: %w", gv, err)
 	}
-	doc = &openAPIDocument{}
+	doc := &openAPIDocument{}
 	if err := json.Unmarshal(raw, doc); err != nil {
 		return nil, fmt.Errorf("kubernetes: parse OpenAPI v3 of %s: %w", gv, err)
 	}
+	return doc, nil
+}
+
+// cached は、URL rel の文書を覚えていれば返す。
+func (o *openAPIDocuments) cached(rel string) (*openAPIDocument, bool) {
 	o.mu.Lock()
+	defer o.mu.Unlock()
+	doc, ok := o.docs[rel]
+	return doc, ok
+}
+
+// store は、URL rel の文書を覚える。覚えた数が maxCachedDocuments に達していたら、それまでのものを捨てる。
+func (o *openAPIDocuments) store(rel string, doc *openAPIDocument) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
 	if o.docs == nil || len(o.docs) >= maxCachedDocuments {
 		o.docs = map[string]*openAPIDocument{}
 	}
-	o.docs[p.ServerRelativeURL] = doc
-	o.mu.Unlock()
-	return doc, nil
+	o.docs[rel] = doc
 }
 
 // kindSchema は、種類の型の定義の名前を返す。なければ domain.ErrNotFound を返す。
