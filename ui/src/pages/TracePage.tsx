@@ -1,6 +1,8 @@
 import { useEffect, useEffectEvent } from "react";
 import { Link, Outlet, useParams, useSearchParams } from "react-router";
 import type { Trace } from "../gen/ui/v1/ui_pb";
+import { snapshotsUrl } from "./snapshot/snapshots";
+import { TakeSnapshot } from "./snapshot/TakeSnapshot";
 import { objectLabel, operationLabel } from "./trace/traceList";
 import {
   buildTraceView,
@@ -9,6 +11,8 @@ import {
   formatDateTime,
   formatKey,
   formatOrders,
+  interleaveSnapshots,
+  type SnapshotMarkRow,
   type StepRow,
   type TraceView,
 } from "./trace/traceView";
@@ -22,6 +26,8 @@ import { useTrace } from "./trace/useTrace";
  * ステップを足していく。子のページ（ステップ）も表示し、読んだトレースを子のページに渡す（TraceOutlet）。
  * 送信したデータに関係しない処理は既定で隠し、URL の unrelated=show で出す（リンクで同じ表示を渡せるように）。
  * 記録の途中は記録の状態を読み、記録が終わったら取り直して、関連付けと関係しない処理の分け方を出す。
+ * 記録の途中に取ったスナップショットは、ステップの並びの取った時刻の位置に印として出す。記録の途中は、
+ * このページからもスナップショットを取れる（取ったら、印が付いたトレースを取り直す）。
  */
 export function TracePage() {
   const { traceId = "" } = useParams();
@@ -93,16 +99,20 @@ function TraceContent({ trace, view, reload }: { trace: Trace; view: TraceView; 
           <span aria-label="記録の状態">完了 {formatDateTime(trace.result?.finishedAt)}</span>
         )}
       </p>
+      {view.recording ? <TakeSnapshot onDone={reload} linkToList /> : null}
       <UnrelatedToggle view={view} />
-      {view.rows.length === 0 ? (
-        <p>まだステップがありません。</p>
-      ) : (
+      {view.rows.length === 0 ? <p>まだステップがありません。</p> : null}
+      {view.rows.length > 0 || trace.snapshots.length > 0 ? (
         <ol aria-label="ステップ" style={{ listStyle: "none", padding: 0 }}>
-          {view.rows.map((row) => (
-            <StepItem key={row.step.id} row={row} />
-          ))}
+          {interleaveSnapshots(view.rows, trace.snapshots).map((line) =>
+            line.kind === "step" ? (
+              <StepItem key={line.row.step.id} row={line.row} />
+            ) : (
+              <SnapshotMarkItem key={`snapshot-${line.mark.id}`} mark={line.mark} />
+            ),
+          )}
         </ol>
-      )}
+      ) : null}
       <MergeList view={view} />
       <RepetitionList view={view} />
       <UnmatchedList view={view} />
@@ -160,6 +170,16 @@ function StepItem({ row }: { row: StepRow }) {
         </span>
       ) : null}
       {row.unrelated ? <span aria-label="関係しない"> ［関係しない］</span> : null}
+    </li>
+  );
+}
+
+/** ステップの並びの中の、スナップショットの印。押すとスナップショットの一覧のその行を開く。 */
+function SnapshotMarkItem({ mark }: { mark: SnapshotMarkRow }) {
+  return (
+    <li aria-label={`スナップショット ${mark.id}`}>
+      ［スナップショット］ {mark.takenAt ? <time>{formatClock(mark.takenAt)} </time> : null}
+      <Link to={snapshotsUrl(mark.id)}>{mark.id}</Link>
     </li>
   );
 }

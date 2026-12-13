@@ -41,6 +41,7 @@ export function Layout() {
         <Link to="/">kaidoku-dev</Link>
         <Link to="/submit">データの送信</Link>
         <Link to="/traces">トレース</Link>
+        <Link to="/snapshots">スナップショット</Link>
       </header>
       <Breadcrumbs />
       <main>

@@ -6,6 +6,7 @@ import { Section } from "./pages/Section";
 import { FeatureGatesPage } from "./pages/component/FeatureGatesPage";
 import { LogsPage } from "./pages/component/LogsPage";
 import { SourcePage } from "./pages/component/SourcePage";
+import { SnapshotListPage } from "./pages/SnapshotListPage";
 import { StepPage } from "./pages/StepPage";
 import { SubmitPage } from "./pages/submit/SubmitPage";
 import { TraceComparePage } from "./pages/TraceComparePage";
@@ -49,6 +50,7 @@ export const routes: PageRoute[] = [
         ],
       },
       { id: "submit", path: "submit", Component: SubmitPage, crumb: () => "データの送信" },
+      { id: "snapshots", path: "snapshots", Component: SnapshotListPage, crumb: () => "スナップショット" },
       {
         id: "traces",
         path: "traces",

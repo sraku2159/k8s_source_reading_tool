@@ -5,9 +5,11 @@ import {
   createClusterClient,
   createEventClient,
   createObjectClient,
+  createSnapshotClient,
   createTraceClient,
   type ClusterClient,
   type ObjectClient,
+  type SnapshotClient,
   type TraceClient,
 } from "./client";
 import type { EventKind } from "./eventData";
@@ -18,6 +20,7 @@ export interface Api {
   cluster: ClusterClient;
   objects: ObjectClient;
   traces: TraceClient;
+  snapshots: SnapshotClient;
   events: EventHub;
 }
 
@@ -37,6 +40,7 @@ export function ApiProvider({ transport, hubOptions, children }: ApiProviderProp
       cluster: createClusterClient(transport),
       objects: createObjectClient(transport),
       traces: createTraceClient(transport),
+      snapshots: createSnapshotClient(transport),
       events: createEventHub(createEventClient(transport), hubOptions),
     }),
     [transport, hubOptions],
