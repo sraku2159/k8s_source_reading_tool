@@ -7,7 +7,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 写しは、同じコンポーネント・関数・goroutine で、時刻の差が窓の中でいちばん近いステップに結びつく。
+// スナップショットは、同じコンポーネント・関数・goroutine で、時刻の差が窓の中でいちばん近いステップに結びつく。
 func TestLinkCaptureStep(t *testing.T) {
 	const kcm, fn = domain.ComponentName("kube-controller-manager"), "pkg.f"
 	at := time.Date(2026, 12, 13, 15, 0, 0, 0, time.UTC)

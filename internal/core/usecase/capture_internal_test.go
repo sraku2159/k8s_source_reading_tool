@@ -8,7 +8,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 残りは、コンポーネントごとに残している写しを引き、そのコンポーネントの取り付けの数で割る。
+// 残りは、コンポーネントごとに残しているスナップショットを引き、そのコンポーネントの取り付けの数で割る。
 func TestCaptureBudgets(t *testing.T) {
 	fn := []domain.DetailedFunction{{Component: "a", Function: "p.f"}}
 	targets := []captureTarget{
@@ -39,7 +39,7 @@ func TestCaptureTargets(t *testing.T) {
 	}
 }
 
-// 印を時刻の順に並べ、ステップと結びつける。引数は変えない。goroutine の分からない印は結びつけない。
+// マークを時刻の順に並べ、ステップと結びつける。引数は変えない。goroutine の分からないマークは結びつけない。
 func TestLinkCaptureMarks(t *testing.T) {
 	t0 := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
 	steps := []domain.Step{

@@ -15,7 +15,7 @@ import (
 // AgentCredentialIssuerFixture は AgentCredentialIssuer の契約テストの入力。
 type AgentCredentialIssuerFixture struct {
 	Issuer port.AgentCredentialIssuer
-	// Definition は、Validate を通る構成の定義。箱は2つ以上で、そのうち1つにバックエンドを置く。
+	// Definition は、Validate を通る構成の定義。Box は2つ以上で、そのうち1つにバックエンドを置く。
 	Definition domain.RuntimeDefinition
 }
 

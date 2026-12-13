@@ -20,15 +20,15 @@ type SnapshottingConfig struct {
 	Snapshots port.Snapshotter
 	// Targets は、スナップショットを取るプロセス（Cluster が満たす）。
 	Targets TargetSource
-	// Traces と Current は、記録の途中に取ったスナップショットの印をトレースに足すのに使う。どちらかが nil なら
-	// 印を足さない。
+	// Traces と Current は、記録の途中に取ったスナップショットのマークをトレースに足すのに使う。どちらかが nil なら
+	// マークを足さない。
 	Traces  port.TraceStore
 	Current CurrentTrace
 }
 
 // Snapshotting は、動いているすべてのコンポーネントの同じ瞬間のスナップショットを取り、記録の途中なら、
-// そのトレースに印を足すユースケース（docs/decisions/0007-ebpf-main-tracing.md の「決めたこと」の4、
-// docs/decisions/0011-snapshot-storage.md の印1）。スナップショットの一覧と削除は port.SnapshotStore をそのまま使う。
+// そのトレースにマークを足すユースケース（docs/decisions/0007-ebpf-main-tracing.md の「決めたこと」の4、
+// docs/decisions/0011-snapshot-storage.md の案「印1」）。スナップショットの一覧と削除は port.SnapshotStore をそのまま使う。
 type Snapshotting struct {
 	snapshots port.Snapshotter
 	targets   TargetSource
@@ -54,15 +54,15 @@ func NewSnapshotting(cfg SnapshottingConfig) (*Snapshotting, error) {
 // TakenSnapshot は Snapshotting.Take の結果。
 type TakenSnapshot struct {
 	Snapshot domain.Snapshot
-	// Trace は、印を足したトレースの ID。記録していなかったとき、印を足す前に記録が終わったときは空。
+	// Trace は、マークを足したトレースの ID。記録していなかったとき、マークを足す前に記録が終わったときは空。
 	Trace domain.TraceID
 }
 
 // Take は、動いているすべてのコンポーネントのスナップショットを取る。動いているコンポーネントがなければ
 // domain.ErrNotReady を返す。スナップショットを取れなければ、Snapshotter の誤りを返す（スナップショットは残らない）。
 //
-// 記録の途中なら、そのトレースに印（ID と TakenAt）を足す。印を足す前に記録が終わっていたら（domain.ErrTraceFinished）、
-// 印は足さずに成功とする。ほかの理由で印を足せなかったときは、取ったスナップショットとともに誤りを返す
+// 記録の途中なら、そのトレースにマーク（ID と TakenAt）を足す。マークを足す前に記録が終わっていたら（domain.ErrTraceFinished）、
+// マークは足さずに成功とする。ほかの理由でマークを足せなかったときは、取ったスナップショットとともに誤りを返す
 // （スナップショットは目録に残るので、捨てずに返す）。
 func (s *Snapshotting) Take(ctx context.Context) (TakenSnapshot, error) {
 	targets := s.targets.Targets()

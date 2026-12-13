@@ -48,12 +48,12 @@ type ClusterConfig struct {
 }
 
 // Cluster は、バックエンドで、ソースコードの取得、コンポーネントのビルドと起動、停止、データの初期化を行う
-// ユースケース（要件の「クラスタの起動と設定」）。箱の用意は Mac の側の Provisioner が行い、Cluster は
+// ユースケース（要件の「クラスタの起動と設定」）。Box の用意は Mac の側の Provisioner が行い、Cluster は
 // Environment を使わない（docs/decisions/0006-runtime-topology.md の「決めたこと」の3）。
 // 操作は1つずつ順に行い、同時に呼ばれたら前の操作が終わるまで待つ。
 //
 // コンポーネントは、それぞれ定義の Source が指すソース（kubernetes、etcd など）からビルドする。ソースの参照先は、
-// 起動するときの指定か、定義の既定（依存に従う規則など）で決める（domain.SourceDefinition）。
+// 起動するときの指定か、定義のデフォルト（依存に従う規則など）で決める（domain.SourceDefinition）。
 //
 // どの操作も、進み具合の UI への配信に失敗したら、その時点で止めてエラーを返す。止める手順の途中なら、
 // それまでに止めたコンポーネントは止まったままになる。
@@ -73,14 +73,14 @@ type Cluster struct {
 	leases        port.LeaseRemover
 	workDir       string
 
-	// running は操作を1つずつ行うための印。持っているあいだだけ、下の欄を読み書きする。
+	// running は操作を1つずつ行うためのロック（容量1のチャネル）。持っているあいだだけ、下のフィールドを読み書きする。
 	running chan struct{}
 	// built は、すべてのコンポーネントのビルドに最後に成功した Start で用意したソース。まだなければ nil。
 	built map[domain.SourceName]domain.PreparedSource
 	// plans は、コンポーネントごとに最後に成功したビルドの計画。同じ計画のビルドを省くのに使う。
 	plans map[domain.ComponentName]domain.BuildPlan
 	// settings は、コンポーネントごとに最後にビルドに使った設定値。ないものはデフォルトの設定にする。
-	// 書き換えは印と viewMu の両方を持って行い、ComponentSettings は viewMu だけで読む（ビルドを待たずに読むため）。
+	// 書き換えは running と viewMu の両方を持って行い、ComponentSettings は viewMu だけで読む（ビルドを待たずに読むため）。
 	settings map[domain.ComponentName]domain.Settings
 
 	// view は Sources が返すもの（コンポーネントごとに、最後に成功したビルドのソース）。起動の順に並べる。
@@ -152,7 +152,7 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 	}, nil
 }
 
-// lock は、ほかの操作が終わるのを待って印を取り、印を返す関数を返す。
+// lock は、ほかの操作が終わるのを待って running を取り、running を返す関数を返す。
 func (c *Cluster) lock(ctx context.Context) (func(), error) {
 	select {
 	case c.running <- struct{}{}:
@@ -165,11 +165,11 @@ func (c *Cluster) lock(ctx context.Context) (func(), error) {
 // Start は、ソースごとに参照先を決めて SourceFetcher でコミットまで解決し、すべてのコンポーネントを
 // ビルドしてから依存の順に起動する。用意したソースを、定義の依存の順（domain.SourceOrder）に返す。
 //
-// pins は、ソースの名前ごとの参照先の指定（決め方が「指定」）。指定のないソースは定義の既定に従う。
-// 既定が依存に従う規則（domain.DependencyRule）なら、依存元のソースコードから依存の情報を読み、その版を参照先にする。
+// pins は、ソースの名前ごとの参照先の指定（決め方が「指定」）。指定のないソースは定義のデフォルトに従う。
+// デフォルトが依存に従う規則（domain.DependencyRule）なら、依存元のソースコードから依存の情報を読み、その版を参照先にする。
 // 指定したソースでも、定義に依存の規則があれば依存の情報を読み、依存に従ったときのコミットと比べた結果を
 // domain.DependencyEvidence に残す（読めなくても Start は続ける）。定義にないソースの指定には domain.ErrNotFound を、
-// 指定も既定もないソースには domain.ErrInvalidArgument を返す。
+// 指定もデフォルトもないソースには domain.ErrInvalidArgument を返す。
 //
 // ソースコードは、作業ツリーの指定（SourceSpec.WorkingTree）なら作業ツリーをそのまま使い、それ以外はコミットの
 // ファイルを取り出して使う。Go の版は、ソースごとに .go-version（なければ go.mod）から決める。
@@ -345,7 +345,7 @@ func (c *Cluster) setComponentView(name domain.ComponentName, ps domain.Prepared
 	}
 }
 
-// clonePrepared は、list を、指す先の DependencyEvidence まで写して返す。返したものを呼び出し側が書き換えても、
+// clonePrepared は、list を、指す先の DependencyEvidence まで複製して返す。返したものを呼び出し側が書き換えても、
 // Cluster が持つものは変わらない。
 func clonePrepared(list []domain.PreparedSource) []domain.PreparedSource {
 	out := slices.Clone(list)
@@ -578,7 +578,7 @@ func (c *Cluster) plan(def domain.ComponentDefinition, src domain.BuildSource) (
 // buildOrReuse は、def を src からビルドする。前に成功したビルドと同じ計画で、そのビルドがまだ最後のビルドなら、
 // ビルドを省いて前のビルドの結果を使う。計画の Binary（ビルドの出力）が残っているかは見ない。起動するのは
 // BuildRunner が自分の置き場に複製したもので、成功したビルドの複製は次に成功するまで残る（port.BuildRunner.Build の
-// doc）。ビルドの出力は、別の箱の中にあって、ここからは見えないこともある。
+// doc）。ビルドの出力は、別の Box の中にあって、ここからは見えないこともある。
 func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefinition, src domain.BuildSource, settings domain.Settings) error {
 	name := def.Name
 	plan, err := c.plan(def, src)

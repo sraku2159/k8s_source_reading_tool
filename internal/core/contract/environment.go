@@ -11,17 +11,17 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// EnvironmentFixture は Environment（箱の提供者）の契約テストの入力。
-// 箱の作成は時間がかかるので、テストは1つの組を作ってから順に確かめる。
+// EnvironmentFixture は Environment（Box の提供者）の契約テストの入力。
+// Box の作成は時間がかかるので、テストは1つの組を作ってから順に確かめる。
 type EnvironmentFixture struct {
 	Environment port.Environment
-	// Set は、実装が作れる箱の組。UIPort を持つ（バックエンドの箱を含む）組にする。テストのあとで削除する。
+	// Set は、実装が作れる Box の組。UIPort を持つ（バックエンドの Box を含む）組にする。テストのあとで削除する。
 	Set domain.BoxSet
-	// Changed は、Set と同じ名前の箱の定義を変えた組（イメージ、OS の版、上限など）。Set の箱が残っているときの
-	// Create が箱を作り直すこと（RefusesChanged なら domain.ErrAlreadyExists になること）を確かめる。実装が定義の
+	// Changed は、Set と同じ名前の Box の定義を変えた組（イメージ、OS の版、上限など）。Set の Box が残っているときの
+	// Create が Box を作り直すこと（RefusesChanged なら domain.ErrAlreadyExists になること）を確かめる。実装が定義の
 	// 違いを見分けられないなら空にする。
 	Changed domain.BoxSet
-	// RefusesChanged は、実装が箱を作り直せない（中のデータが箱と一緒に消える）ので、定義が変わった箱の Create を
+	// RefusesChanged は、実装が Box を作り直せない（中のデータが Box と一緒に消える）ので、定義が変わった Box の Create を
 	// domain.ErrAlreadyExists で断るとき true にする。
 	RefusesChanged bool
 }
@@ -109,12 +109,12 @@ func RunEnvironment(t *testing.T, newFixture func(t *testing.T) EnvironmentFixtu
 			return
 		}
 		must(t, err, "Create with a changed definition")
-		// 元の定義に戻すのも、定義が変わった箱の作り直し。
+		// 元の定義に戻すのも、定義が変わった Box の作り直し。
 		create(t, "Create with the original definition again")
 		expectStates(t, domain.BoxRunning, "Status after going back to the original definition")
 	})
 
-	// 置き場を残して箱だけ消し、同じ定義から作り直せる。
+	// 置き場を残して Box だけ消し、同じ定義から作り直せる。
 	t.Run("DestroyKeepingData", func(t *testing.T) {
 		must(t, env.Destroy(ctx, set, domain.DestroyBoxes), "Destroy keeping the data")
 		expectStates(t, domain.BoxNotCreated, "Status after Destroy keeping the data")

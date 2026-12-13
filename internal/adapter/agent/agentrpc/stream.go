@@ -8,9 +8,9 @@ import (
 )
 
 const (
-	// DefaultHeartbeat は、流れの中で空のメッセージを送る間隔の既定（0010 の「決めたこと」の1）。
+	// DefaultHeartbeat は、流れの中で空のメッセージを送る間隔のデフォルト（0010 の「決めたこと」の1）。
 	DefaultHeartbeat = 15 * time.Second
-	// DefaultHeartbeatTimeout は、何も来なければ流れが切れたとみなす長さの既定。
+	// DefaultHeartbeatTimeout は、何も来なければ流れが切れたとみなす長さのデフォルト。
 	DefaultHeartbeatTimeout = 45 * time.Second
 )
 

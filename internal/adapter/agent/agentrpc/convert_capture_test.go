@@ -10,7 +10,7 @@ import (
 	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
 )
 
-// 写しの計画、写し、通知は、行き帰りで同じ値に戻る。
+// スナップショットの計画、スナップショット、通知は、行き帰りで同じ値に戻る。
 func TestCaptureRoundTrip(t *testing.T) {
 	capture := domain.Capture{
 		ID: "c1", Component: "kube-controller-manager", PID: 42, Function: "main.f", Goroutine: 7,

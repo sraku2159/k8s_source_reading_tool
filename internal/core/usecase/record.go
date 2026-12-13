@@ -27,13 +27,13 @@ type RecorderConfig struct {
 	// Events は、保存したステップを UI に配信する先（PublishStep）。nil なら配信しない。配信に失敗しても記録は
 	// 続ける（UI は TraceService で読み直せる）。
 	Events port.EventPublisher
-	// Captures は、詳しく記録する関数の入口でプロセスを写す先（docs/decisions/0019-detailed-functions.md の案G）。
-	// Captures か DetailedFunctions が nil なら写さない。写しの取り付けや計画に失敗しても記録は止めない
-	// （TraceResult.CaptureSkips に写さなかった印を残す）。
+	// Captures は、詳しく記録する関数の入口でプロセスのスナップショットを取る実装（docs/decisions/0019-detailed-functions.md の案G）。
+	// Captures か DetailedFunctions が nil ならスナップショットを取らない。スナップショットの取り付けや計画に失敗しても記録は止めない
+	// （TraceResult.CaptureSkips にスナップショットを取らなかったマークを残す）。
 	Captures port.Captures
-	// DetailedFunctions は、写す関数の一覧。Start のときに読む。
+	// DetailedFunctions は、スナップショットを取る関数の一覧。Start のときに読む。
 	DetailedFunctions DetailedFunctionLister
-	// CaptureBudget は、コンポーネントのコンテナごとに残す写しの DiskUsage の合計の上限（バイト）。
+	// CaptureBudget は、コンポーネントのコンテナごとに残すスナップショットの DiskUsage の合計の上限（バイト）。
 	// 0 なら DefaultCaptureBudget。負なら error。
 	CaptureBudget int64
 	// Now はトレースを完了する時刻を返す。nil なら time.Now。
@@ -122,7 +122,7 @@ type Recording struct {
 	// 上書きしないため）。mu より先に取る。
 	reloadMu sync.Mutex
 
-	// mu は、下の欄を守る。記録の途中に Attach でセッションが増える。
+	// mu は、下のフィールドを守る。記録の途中に Attach でセッションが増える。
 	mu       sync.Mutex
 	sessions []*boundSession
 	// kinds は、観測する箇所ごとのステップの種類（domain.Probe.StepKind）。
@@ -138,14 +138,14 @@ type Recording struct {
 	closed, inClosed bool
 	// overhead は、完了するときにトレースに入れる追跡の負荷の計測値（SetOverhead）。
 	overhead *domain.Overhead
-	// captures は、Start で取り付けた写しの取り付けと、届いた印。
+	// captures は、Start で取り付けたスナップショットの取り付けと、届いたマーク。
 	captures *captureRun
 
 	// done は、すべてのセッションのイベントを読み終えて、書き手が終わったら閉じる。
 	done chan struct{}
 	// stepped は、書き手がステップを1つ保存するたびに、空いていれば1つ送る（Tracing が静かな時間を測るのに使う）。
 	stepped chan struct{}
-	// 下の欄は書き手だけが書く。done が閉じたあとは誰でも読める。
+	// 下のフィールドは書き手だけが書く。done が閉じたあとは誰でも読める。
 	events   []domain.Event
 	steps    []domain.StepID
 	writeErr error
@@ -165,8 +165,8 @@ func (rec *Recording) ID() domain.TraceID { return rec.id }
 // 観測する箇所の定義がないプロセスには取り付けない。どのプロセスにも定義がなければ domain.ErrInvalidArgument を返す。
 // 定義の取得、取り付け、観測する箇所の設定、トレースの作成のどれかに失敗したら、取り付けたものを外し、
 // トレースを作らずにエラーを返す（トレースの作成が最後なので、作りかけのトレースは残らない）。
-// トレースを作ったあと、詳しく記録する関数があるプロセスに写しの取り付けをする（RecorderConfig.Captures）。
-// 写しは Start のときのプロセスにだけ取り付ける（記録の途中の Attach では取り付けない）。
+// トレースを作ったあと、詳しく記録する関数があるプロセスにスナップショットの取り付けをする（RecorderConfig.Captures）。
+// スナップショットは Start のときのプロセスにだけ取り付ける（記録の途中の Attach では取り付けない）。
 // ctx は準備のあいだだけ使う。記録は Stop を呼ぶまで続ける（ステップの保存には ctx の値だけを引き継ぐ）。
 func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets []Target) (*Recording, error) {
 	kinds := map[probeRef]string{}
@@ -347,7 +347,7 @@ func (rec *Recording) live(p domain.Process) *boundSession {
 	return nil
 }
 
-// MarkRestart は、記録の途中にコンポーネントを起動し直した印をトレースに足す。完了したトレースには
+// MarkRestart は、記録の途中にコンポーネントを起動し直したマークをトレースに足す。完了したトレースには
 // domain.ErrTraceFinished を返す（TraceStore.AppendRestart の誤り）。
 func (rec *Recording) MarkRestart(ctx context.Context, mark domain.RestartMark) error {
 	if err := rec.r.store.AppendRestart(ctx, rec.id, mark); err != nil {
@@ -509,7 +509,7 @@ func (rec *Recording) SetOverhead(o domain.Overhead) error {
 //
 // ステップの保存に失敗していたら、トレースを完了せずにそのエラーを返す（保存できなかったステップを含まない関連付けで
 // 完了すると、取りこぼしを隠すことになる）。取り外しに失敗しても、残りのセッションは外し、イベントを読み終えて
-// トレースを完了してから、取り外しのエラーを返す。写しの取り付けも、追跡を外したあとに外し、届いた印を
+// トレースを完了してから、取り外しのエラーを返す。スナップショットの取り付けも、追跡を外したあとに外し、届いたマークを
 // TraceResult.Captures と CaptureSkips に入れる（外すのに失敗したときも、取り外しのエラーと同じく扱う）。
 func (rec *Recording) Stop(ctx context.Context) (domain.Trace, error) {
 	rec.stopOnce.Do(func() { rec.trace, rec.stopErr = rec.stop(ctx) })

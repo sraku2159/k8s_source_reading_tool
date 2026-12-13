@@ -11,21 +11,21 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 箱に渡す証明書と鍵のファイルの名前（どれも PEM）。箱の提供者は WriteCredentials でこの形に書き、エージェントは
-// ReadCredentials で読む。クライアントの証明書と鍵は、バックエンドを置いた箱にだけある。
+// Box に渡す証明書と鍵のファイルの名前（どれも PEM）。Box の提供者は WriteCredentials でこの形に書き、エージェントは
+// ReadCredentials で読む。クライアントの証明書と鍵は、バックエンドを置いた Box にだけある。
 const (
 	CAFile         = "ca.crt"
 	CertFile       = "tls.crt"
 	KeyFile        = "tls.key"
 	ClientCertFile = "client.crt"
 	ClientKeyFile  = "client.key"
-	// KubernetesDir は、コンポーネントとバックエンドの箱に置く Kubernetes の認証局と鍵（domain.AgentCredentials の
+	// KubernetesDir は、コンポーネントとバックエンドの Box に置く Kubernetes の認証局と鍵（domain.AgentCredentials の
 	// Kubernetes）のディレクトリ。中のファイルは、どれも持ち主だけが読める権限（0600）で書く。
 	KubernetesDir = "kubernetes"
 )
 
 // WriteCredentials は creds を dir に書く。秘密鍵は持ち主だけが読める権限（0600）で書く。dir はなければ作る。
-// 空の項目（ほかの箱のクライアントの証明書と鍵、ビルドの箱の Kubernetes のファイル）は書かない。
+// 空の項目（ほかの Box のクライアントの証明書と鍵、ビルドの Box の Kubernetes のファイル）は書かない。
 func WriteCredentials(dir string, creds domain.AgentCredentials) error {
 	if len(creds.CA) == 0 || len(creds.Cert) == 0 || len(creds.Key) == 0 {
 		return fmt.Errorf("write agent credentials: no CA, certificate or key: %w", domain.ErrInvalidArgument)
@@ -83,7 +83,7 @@ func plainFileName(name string) bool {
 	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\`)
 }
 
-// ReadCredentials は WriteCredentials が書いた dir を読む。認証局の証明書と、箱の証明書と鍵がなければ誤りを返す。
+// ReadCredentials は WriteCredentials が書いた dir を読む。認証局の証明書と、Box の証明書と鍵がなければ誤りを返す。
 // クライアントの証明書と鍵は、どちらもないか、どちらもあるかのどちらかでなければならない。KubernetesDir がなければ
 // Kubernetes は nil。
 func ReadCredentials(dir string) (domain.AgentCredentials, error) {

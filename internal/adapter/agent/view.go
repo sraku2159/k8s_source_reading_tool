@@ -9,7 +9,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// RemoteView は、箱のエージェントが開いたダンプ（OpenSnapshot か OpenCapture が返した id）を、port.SnapshotView として
+// RemoteView は、Box のエージェントが開いたダンプ（OpenSnapshot か OpenCapture が返した id）を、port.SnapshotView として
 // 読む。バックエンドの側の実装（snapshots/agent、captures/agent）が使う。閉じたあとの読み取りには domain.ErrNotReady を
 // 返す。Close は2回目以降は何もしない。
 func RemoteView(a SnapshotAPI, id SnapshotViewID) port.SnapshotView {

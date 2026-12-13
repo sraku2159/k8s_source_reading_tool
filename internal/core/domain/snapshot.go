@@ -9,7 +9,7 @@ import (
 type SnapshotID string
 
 // Snapshot は、すべてのコンポーネントの同じ瞬間のコアダンプ（docs/decisions/0011-snapshot-storage.md）。
-// 持つのは目録だけで、ダンプの中身（メモリ）は持たない。ダンプはコンポーネントの箱のデータ置き場にある。
+// 持つのは目録だけで、ダンプの中身（メモリ）は持たない。ダンプはコンポーネントの Box のデータ置き場にある。
 type Snapshot struct {
 	ID SnapshotID
 	// TakenAt は、プロセスを止めた時刻。
@@ -23,12 +23,12 @@ type Snapshot struct {
 // ComponentDump は、1つのコンポーネントのダンプ。
 type ComponentDump struct {
 	Component ComponentName
-	// PID は、ダンプを取ったプロセスの、箱の中の PID。
+	// PID は、ダンプを取ったプロセスの、Box の中の PID。
 	PID int
 	// Size は、ダンプのファイルの見かけの大きさ（バイト、st_size）。コアダンプは疎なファイルで、Go が予約した
 	// まだ使っていない領域を含むので、ディスクの使用よりずっと大きい（実験 0016 で約12倍）。
 	Size int64
-	// DiskUsage は、ダンプのファイルがディスクで実際に使っている大きさ（バイト、st_blocks × 512）。箱のディスクを
+	// DiskUsage は、ダンプのファイルがディスクで実際に使っている大きさ（バイト、st_blocks × 512）。Box のディスクを
 	// どれだけ使うかや、消すかどうかを見せるときはこちらを使う。分からなければ 0。
 	DiskUsage int64
 }

@@ -38,7 +38,7 @@ func clientWith(t *testing.T, url string, tlsConfig *tls.Config) *agentrpc.Clien
 	return c
 }
 
-// エージェントは、同じ認証局が発行したバックエンドの証明書を持つ相手だけを受け付け、バックエンドはつなぎ先の箱の
+// エージェントは、同じ認証局が発行したバックエンドの証明書を持つ相手だけを受け付け、バックエンドはつなぎ先の Box の
 // 名前を確かめる。
 func TestMutualTLS(t *testing.T) {
 	ctx := t.Context()

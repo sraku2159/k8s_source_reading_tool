@@ -19,7 +19,7 @@ const Component domain.ComponentName = "kube-controller-manager"
 // 偽の Tracer、Debugger には、これを取り付けられるプロセスとして渡す。
 var Process = domain.Process{Component: Component, PID: 1001}
 
-// Start は、Component だけを置いた箱のエージェントを立て、Component をビルドして起動する。起動したプロセスを返す。
+// Start は、Component だけを置いた Box のエージェントを立て、Component をビルドして起動する。起動したプロセスを返す。
 // その PID は Process の PID と同じ。
 func Start(t *testing.T, tracer port.Tracer, debugger port.Debugger) (*agent.Agent, domain.Process) {
 	t.Helper()

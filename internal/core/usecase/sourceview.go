@@ -57,7 +57,7 @@ type navigatorEntry struct {
 }
 
 // SourceRequest は、開くフレームの位置。File は domain.Frame.File のとおりで、リポジトリからの相対パスか、
-// 箱の中の絶対パス（ビルドしたディレクトリの下のファイル）。
+// Box の中の絶対パス（ビルドしたディレクトリの下のファイル）。
 type SourceRequest struct {
 	Component domain.ComponentName
 	File      string
@@ -182,7 +182,7 @@ func (v *SourceView) Close() error {
 // RepoRelativePath は、フレームのファイル（domain.Frame.File）を、buildDir（BuildSource.Dir）でビルドした
 // 参照先のリポジトリからの相対パスに直す。相対パスはリポジトリからの相対パスとみなし、形だけを確かめる。
 // 絶対パスは buildDir の下なら buildDir からの相対パスにし、外なら ErrOutsideRepository を返す。
-// パスは箱の中（Linux）のパスなので、区切りは / とする。
+// パスは Box の中（Linux）のパスなので、区切りは / とする。
 func RepoRelativePath(buildDir, file string) (string, error) {
 	if path.IsAbs(file) {
 		root := strings.TrimSuffix(path.Clean(buildDir), "/")

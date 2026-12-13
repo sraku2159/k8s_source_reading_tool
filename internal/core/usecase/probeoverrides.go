@@ -95,8 +95,8 @@ func (o *ProbeOverrides) Set(_ context.Context, p domain.Probe, src domain.Resol
 	return nil
 }
 
-// Remove は、コンポーネントの ID の観測する箇所を外す。足した定義なら消し、組み込みの定義なら外した印を付ける
-// （どちらも次に定義を引くときから効く）。足した定義を消したあとに組み込みの同じ ID が出てこないよう、印は
+// Remove は、コンポーネントの ID の観測する箇所を外す。足した定義なら消し、組み込みの定義なら外したマークを付ける
+// （どちらも次に定義を引くときから効く）。足した定義を消したあとに組み込みの同じ ID が出てこないよう、マークは
 // いつも付ける。コンポーネントか ID が空なら domain.ErrInvalidArgument を包んで返す。
 func (o *ProbeOverrides) Remove(_ context.Context, component domain.ComponentName, id domain.ProbeID) error {
 	ref, err := newProbeRef(component, id)
@@ -157,7 +157,7 @@ func (a addedProbe) activeFor(src domain.ResolvedSource) bool {
 type overlay struct {
 	// added は、足した定義をコンポーネント、ID の順に並べたもの。
 	added []addedProbe
-	// removed は、外した印。
+	// removed は、外したマーク。
 	removed map[probeRef]bool
 }
 

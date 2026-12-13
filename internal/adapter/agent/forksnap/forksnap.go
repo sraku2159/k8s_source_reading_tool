@@ -24,7 +24,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// ErrUnsupported は、この OS と CPU では写せないことを表す。
+// ErrUnsupported は、この OS と CPU ではスナップショットを取れないことを表す。
 var ErrUnsupported = errors.New("forksnap: unsupported platform")
 
 // ErrClosed は、Close したあとの Session を使ったことを表す。

@@ -22,7 +22,7 @@ import (
 // 全体を止めたのは 0.7 秒）。
 const DefaultMaxFreeze = 30 * time.Second
 
-// Dumper は、箱の中のプロセスを止め、コアダンプを取り、動かす（0011 の「決めたこと」の1、実験 0010 の SIGSTOP と
+// Dumper は、Box の中のプロセスを止め、コアダンプを取り、動かす（0011 の「決めたこと」の1、実験 0010 の SIGSTOP と
 // gcore）。
 type Dumper interface {
 	// Freeze は pids をすべて止める。1つでも止められなければ誤りを返す（止めた分は呼び出し側が Thaw で動かす）。
@@ -33,14 +33,14 @@ type Dumper interface {
 	Thaw(ctx context.Context, pids []int) error
 }
 
-// DumpOpener は、箱の中のダンプを、ダンプを取ったプロセスのバイナリと一緒に開く（0011 の「決めたこと」の2、dlv core）。
+// DumpOpener は、Box の中のダンプを、ダンプを取ったプロセスのバイナリと一緒に開く（0011 の「決めたこと」の2、dlv core）。
 type DumpOpener interface {
 	OpenDump(ctx context.Context, core, binary string) (port.SnapshotView, error)
 }
 
-// SnapshotConfig は、箱の中のスナップショットの設定。
+// SnapshotConfig は、Box の中のスナップショットの設定。
 type SnapshotConfig struct {
-	// Dir は、ダンプを置くディレクトリ（箱を作り直しても残るデータ置き場の中、絶対パス）。0700 で作る。
+	// Dir は、ダンプを置くディレクトリ（Box を作り直しても残るデータ置き場の中、絶対パス）。0700 で作る。
 	// <Dir>/<スナップショットの ID>/<コンポーネント>.core と、ダンプを取ったときのバイナリの複製
 	// <コンポーネント>.bin を置く。Dumper があれば必須。
 	Dir string
@@ -55,9 +55,9 @@ type SnapshotConfig struct {
 // SnapshotViewID は、エージェントの中の開いたダンプ（port.SnapshotView）を指す。
 type SnapshotViewID string
 
-// SnapshotAPI は、箱の中のスナップショットの操作。バックエンドは、すべての箱で FreezeForSnapshot してから、
-// 各プロセスを DumpForSnapshot し、すべての箱で ThawAfterSnapshot する（port.Snapshotter.Take の「すべて止めてから
-// ダンプを取る」を、箱をまたいで満たすため）。
+// SnapshotAPI は、Box の中のスナップショットの操作。バックエンドは、すべての Box で FreezeForSnapshot してから、
+// 各プロセスを DumpForSnapshot し、すべての Box で ThawAfterSnapshot する（port.Snapshotter.Take の「すべて止めてから
+// ダンプを取る」を、Box をまたいで満たすため）。
 //
 // ID とコンポーネントの名前は、ファイルの名前に使うので、1つのパスの要素（区切り、. と .. を含まない）でなければ
 // domain.ErrInvalidArgument を返す。
@@ -72,7 +72,7 @@ type SnapshotAPI interface {
 	DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p domain.Process) (domain.ComponentDump, error)
 	// ThawAfterSnapshot は、止めているプロセスを動かす。止めていなければ何もしない。
 	ThawAfterSnapshot(ctx context.Context) error
-	// DeleteSnapshot は、スナップショット id のこの箱のダンプを消す。なければ domain.ErrNotFound を返す。
+	// DeleteSnapshot は、スナップショット id のこの Box のダンプを消す。なければ domain.ErrNotFound を返す。
 	DeleteSnapshot(ctx context.Context, id domain.SnapshotID) error
 
 	// OpenSnapshot は、スナップショット id の component のダンプを開き、その ID を返す。ダンプがなければ
@@ -89,7 +89,7 @@ type SnapshotAPI interface {
 
 var _ SnapshotAPI = (*Agent)(nil)
 
-// snapshots は、箱の中のスナップショットの状態。
+// snapshots は、Box の中のスナップショットの状態。
 type snapshots struct {
 	cfg SnapshotConfig
 

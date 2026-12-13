@@ -14,11 +14,11 @@ import (
 
 // ProvisionerConfig は Provisioner を組み立てる入力。
 type ProvisionerConfig struct {
-	// Environments は、箱の提供者の名前（domain.Box.Provider）から、その実装へ。
+	// Environments は、Box の提供者の名前（domain.Box.Provider）から、その実装へ。
 	Environments map[string]port.Environment
-	// Credentials は、起動のたびに各箱のエージェントの証明書と鍵を発行する（docs/decisions/0010-agent-api.md）。
+	// Credentials は、起動のたびに各 Box のエージェントの証明書と鍵を発行する（docs/decisions/0010-agent-api.md）。
 	Credentials port.AgentCredentialIssuer
-	// Kubernetes は、コンポーネントとバックエンドの箱に置く Kubernetes の認証局と共有の鍵を返す
+	// Kubernetes は、コンポーネントとバックエンドの Box に置く Kubernetes の認証局と共有の鍵を返す
 	// （docs/decisions/0014-cluster-ca-across-boxes.md）。
 	Kubernetes port.KubernetesCredentialSource
 	// Report は、手順の進み具合を受け取る。Mac の側では UI のバックエンドがまだ動いていないので、
@@ -26,8 +26,8 @@ type ProvisionerConfig struct {
 	Report func(ProgressEvent)
 }
 
-// Provisioner は、Mac の側で構成の箱を用意するユースケース（要件の「実行環境を選ぶと、その環境を自動で用意します」）。
-// 構成の定義の箱を提供者ごとに作り、各箱のエージェントへのつなぎ先と、UI を Mac のブラウザから開けるアドレスを返す。
+// Provisioner は、Mac の側で構成の Box を用意するユースケース（要件の「実行環境を選ぶと、その環境を自動で用意します」）。
+// 構成の定義の Box を提供者ごとに作り、各 Box のエージェントへのつなぎ先と、UI を Mac のブラウザから開けるアドレスを返す。
 // ソースコードの取得、ビルド、起動は、バックエンドがエージェント越しに行う
 // （docs/decisions/0006-runtime-topology.md の「決めたこと」の3）。
 type Provisioner struct {
@@ -37,7 +37,7 @@ type Provisioner struct {
 	report      func(ProgressEvent)
 }
 
-// NewProvisioner は Provisioner を返す。箱の提供者が1つもないか、nil の提供者があるか、Credentials か Kubernetes が
+// NewProvisioner は Provisioner を返す。Box の提供者が1つもないか、nil の提供者があるか、Credentials か Kubernetes が
 // なければ error を返す。
 func NewProvisioner(cfg ProvisionerConfig) (*Provisioner, error) {
 	if len(cfg.Environments) == 0 {
@@ -61,12 +61,12 @@ func NewProvisioner(cfg ProvisionerConfig) (*Provisioner, error) {
 	return &Provisioner{envs: maps.Clone(cfg.Environments), credentials: cfg.Credentials, kubernetes: cfg.Kubernetes, report: report}, nil
 }
 
-// Provision は、def の箱を提供者ごとに（提供者の名前の順に）作り、すべての箱のエージェントへのつなぎ先と UI の
-// アドレスを返す。定義が domain.RuntimeDefinition.Validate を通らないか、組み立てていない提供者の箱があれば、
-// 何も作らずに error を返す。どれかの提供者が失敗したら、そこで止める（作った箱は残すので、Destroy で消す）。
-// すでに同じ定義の箱があれば、作り直さずに成功する（port.Environment.Create）。
-// 各箱のエージェントの証明書と鍵は、呼ぶたびに新しい認証局で発行し直して、提供者に渡す。コンポーネントか
-// バックエンドを置いた箱には、Kubernetes の認証局と共有の鍵（ProvisionerConfig.Kubernetes）も渡す。
+// Provision は、def の Box を提供者ごとに（提供者の名前の順に）作り、すべての Box のエージェントへのつなぎ先と UI の
+// アドレスを返す。定義が domain.RuntimeDefinition.Validate を通らないか、組み立てていない提供者の Box があれば、
+// 何も作らずに error を返す。どれかの提供者が失敗したら、そこで止める（作った Box は残すので、Destroy で消す）。
+// すでに同じ定義の Box があれば、作り直さずに成功する（port.Environment.Create）。
+// 各 Box のエージェントの証明書と鍵は、呼ぶたびに新しい認証局で発行し直して、提供者に渡す。コンポーネントか
+// バックエンドを置いた Box には、Kubernetes の認証局と共有の鍵（ProvisionerConfig.Kubernetes）も渡す。
 func (p *Provisioner) Provision(ctx context.Context, def domain.RuntimeDefinition) (domain.Endpoints, error) {
 	sets, err := p.boxSets(def)
 	if err != nil {
@@ -127,9 +127,9 @@ func (p *Provisioner) Provision(ctx context.Context, def domain.RuntimeDefinitio
 	return out, nil
 }
 
-// Destroy は、def の箱とネットワークを提供者ごとに削除する。scope が domain.DestroyWithData なら置き場（保存した
+// Destroy は、def の Box とネットワークを提供者ごとに削除する。scope が domain.DestroyWithData なら置き場（保存した
 // データを含む）も削除する。ある提供者が失敗しても残りの提供者の削除を続け、失敗をまとめて返す。定義が Validate を
-// 通らないか、組み立てていない提供者の箱があれば、何も消さない。
+// 通らないか、組み立てていない提供者の Box があれば、何も消さない。
 func (p *Provisioner) Destroy(ctx context.Context, def domain.RuntimeDefinition, scope domain.DestroyScope) error {
 	sets, err := p.boxSets(def)
 	if err != nil {
@@ -145,7 +145,7 @@ func (p *Provisioner) Destroy(ctx context.Context, def domain.RuntimeDefinition,
 	return errors.Join(errs...)
 }
 
-// boxSets は、def を確かめ、提供者ごとの箱の組を返す。
+// boxSets は、def を確かめ、提供者ごとの Box の組を返す。
 func (p *Provisioner) boxSets(def domain.RuntimeDefinition) ([]domain.BoxSet, error) {
 	if err := def.Validate(); err != nil {
 		return nil, fmt.Errorf("provision: %w", err)
@@ -167,7 +167,7 @@ func needsKubernetes(b domain.Box) bool {
 	})
 }
 
-// setTarget は、進み具合に出す組の名前（提供者: 箱,...）を返す。
+// setTarget は、進み具合に出す組の名前（提供者: Box,...）を返す。
 func setTarget(set domain.BoxSet) string {
 	names := make([]string, len(set.Boxes))
 	for i, b := range set.Boxes {

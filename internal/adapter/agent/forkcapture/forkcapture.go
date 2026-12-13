@@ -1,4 +1,4 @@
-// Package forkcapture は、箱の中の port.Captures の本物の実装。詳しく記録する関数の入口で当たったスレッドだけを
+// Package forkcapture は、Box の中の port.Captures の本物の実装。詳しく記録する関数の入口で当たったスレッドだけを
 // 止めてスナップショット（子のプロセス）を作らせ（Forker、forksnap のヘルパー）、スナップショットのコアダンプを取り（Dumper、gcore）、
 // zstd で縮めてデータ置き場に置き、開くときに伸ばして Delve で読む（DumpOpener）
 // （docs/decisions/0019-detailed-functions.md の案G、docs/experiments/0019-detail-cost.md の「スナップショットのコアダンプの大きさと圧縮」）。
@@ -128,7 +128,7 @@ func (c *Captures) CapturePaused(_ context.Context, p domain.Process) (port.Capt
 	return s, nil
 }
 
-// newID は、コンポーネントの名前と時刻と通し番号からスナップショットの ID を作る。コンポーネントの名前を入れるので、箱を
+// newID は、コンポーネントの名前と時刻と通し番号からスナップショットの ID を作る。コンポーネントの名前を入れるので、Box を
 // またいで同じ ID にならない。
 func (c *Captures) newID(component domain.ComponentName, at time.Time) domain.CaptureID {
 	c.mu.Lock()

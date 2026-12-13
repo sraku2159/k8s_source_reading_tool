@@ -112,7 +112,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
-// どの domain の定数も enum の別の値に写り、表に漏れがないこと。
+// どの domain の定数も enum の別の値に変換され、表に漏れがないこと。
 func TestEnumTablesAreOneToOne(t *testing.T) {
 	check := func(t *testing.T, n int, values map[int32]bool, protoNames map[int32]string) {
 		t.Helper()

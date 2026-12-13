@@ -88,7 +88,7 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		s, err := f.Tracer.Attach(ctx, f.Target)
 		must(t, err, "Attach")
 		t.Cleanup(func() { _ = s.Detach(ctx) })
-		// 深さを上げることは、取り付けたまま定義を置き換えればできる。置き換えた後の観測から効く。
+		// Detail を上げることは、取り付けたまま定義を置き換えればできる。置き換えた後の観測から効く。
 		for _, detail := range []domain.DetailLevel{domain.DetailStep, domain.DetailFull} {
 			p := f.Probe
 			p.Detail = detail
@@ -123,7 +123,7 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		if e.Probe != p.ID || e.Function != p.Function {
 			t.Errorf("event for %q in %q, want %q in %q", e.Probe, e.Function, p.ID, p.Function)
 		}
-		// 先頭は埋め込まれた関数の段で、次に埋め込んだ側の段が続く。
+		// 先頭は埋め込まれた関数のフレームで、次に埋め込んだ側のフレームが続く。
 		if len(e.Stack) < 2 || e.Stack[0].Function != p.Function || e.Stack[1].Function == p.Function {
 			t.Errorf("Stack must start with %q followed by its caller, got %+v", p.Function, e.Stack)
 		}

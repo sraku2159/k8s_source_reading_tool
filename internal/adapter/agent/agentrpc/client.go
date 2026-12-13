@@ -17,7 +17,7 @@ import (
 
 // ClientConfig は NewClient の設定。
 type ClientConfig struct {
-	// HTTPClient は、箱のエージェントにつなぐ HTTP のクライアント。mTLS の設定（ClientTLSConfig）を持たせる。
+	// HTTPClient は、Box のエージェントにつなぐ HTTP のクライアント。mTLS の設定（ClientTLSConfig）を持たせる。
 	HTTPClient connect.HTTPClient
 	// BaseURL は、エージェントの URL（例: https://kube-scheduler:7443）。
 	BaseURL string
