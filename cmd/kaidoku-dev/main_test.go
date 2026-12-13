@@ -46,6 +46,7 @@ func useFakes() map[string]string {
 		"featuregatesource": Fake,
 		"objecttypesource":  Fake,
 		"objectsubmitter":   Fake,
+		"objectwatcher":     Fake,
 		"nodesimulator":     Fake,
 		"leaseremover":      Fake,
 		"tracestore":        Fake,
@@ -335,7 +336,7 @@ func TestLineInfoSourceRegistry(t *testing.T) {
 	}
 }
 
-// オブジェクトの種類と送信は、偽の実装と client-go が登録され、指定がなければ client-go を選ぶ
+// オブジェクトの種類と送信と変更の受け取りは、偽の実装と client-go が登録され、指定がなければ client-go を選ぶ
 // （作るだけではクラスタに接続しない）。
 func TestObjectRegistries(t *testing.T) {
 	if got := objectTypeSources.Names(); !slices.Equal(got, []string{Fake, kubernetes.Name}) {
@@ -364,6 +365,20 @@ func TestObjectRegistries(t *testing.T) {
 	}
 	if _, err := objectSubmitters.Select(env, map[string]string{"objectsubmitter": Fake}); err != nil {
 		t.Errorf("-use objectsubmitter=fake: %v", err)
+	}
+	// 追跡の重さを測るときの変更の受け取りも、同じ kubeconfig を読む。
+	if got := objectWatchers.Names(); !slices.Equal(got, []string{Fake, kubernetes.Name}) {
+		t.Errorf("objectWatchers = %v, want [fake kubernetes]", got)
+	}
+	watcher, err := objectWatchers.Select(env, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := watcher.(*kubernetes.ObjectWatcher); !ok {
+		t.Errorf("default object watcher is %T, want *kubernetes.ObjectWatcher", watcher)
+	}
+	if _, err := objectWatchers.Select(env, map[string]string{"objectwatcher": Fake}); err != nil {
+		t.Errorf("-use objectwatcher=fake: %v", err)
 	}
 	// Node の模擬も同じ kubeconfig を読む。
 	nodes, err := nodeSimulators.Select(env, nil)

@@ -84,6 +84,16 @@ service TraceService {
   rpc StopRecording(StopRecordingRequest) returns (StopRecordingResponse);
   // GetRecording は、記録の途中のトレースの ID を返す。記録していなければ recording は false。
   rpc GetRecording(GetRecordingRequest) returns (GetRecordingResponse);
+  // MeasureOverhead は、追跡の重さ（docs/requirements.md の手順2）を測り始め、終わるのを待たずに返す。manifest の
+  // オブジェクトを、追跡しないで runs 回、追跡して runs 回送り、どちらも watch で変化が落ち着くまでの時間を測る
+  // （docs/experiments/0020-watch-settle.md）。追跡したときの1回目だけを残して記録し、ほかに作ったオブジェクトは消す。
+  // 名前は、追跡しない回が untraced-<回>-<名前>、追跡する回の2回目からが traced-<回>-<名前>。結果は記録した
+  // トレースの result.overhead に入り、進み具合は GetOverheadMeasurement で読む。
+  // runs が 0 なら15回。manifest が読めないとき、runs が負か100より大きいときは invalid_argument、測っている途中か
+  // 記録の途中なら already_exists、測る準備がなければ failed_precondition を返す。
+  rpc MeasureOverhead(MeasureOverheadRequest) returns (MeasureOverheadResponse);
+  // GetOverheadMeasurement は、最後に始めた重さの測定の状態を返す。一度も測っていなければ state は IDLE。
+  rpc GetOverheadMeasurement(GetOverheadMeasurementRequest) returns (GetOverheadMeasurementResponse);
 }
 
 // SnapshotService は、すべてのコンポーネントの同じ瞬間のスナップショット（コアダンプ）を取り、一覧し、消す
@@ -500,6 +510,57 @@ message GetRecordingResponse {
   string trace_id = 2;
 }
 
+message MeasureOverheadRequest {
+  // manifest は、送るオブジェクトの YAML か JSON。名前は回ごとに付け替える。
+  string manifest = 1;
+  // runs は、追跡しない回と追跡する回の、それぞれの回数（組の数）。0 なら15。
+  int32 runs = 2;
+}
+message MeasureOverheadResponse {
+  // runs は、実際に測る組の数（0 を送ったときは15）。
+  int32 runs = 1;
+}
+
+message GetOverheadMeasurementRequest {}
+message GetOverheadMeasurementResponse {
+  OverheadMeasurementState state = 1;
+  // name は、送ったオブジェクトの名前（付け替える前）。
+  string name = 2;
+  // runs は、測る組の数。
+  int32 runs = 3;
+  // trace_id は、記録したトレースの ID。測り終えるまでと、記録を始める前に失敗したときは空。
+  string trace_id = 4;
+  // error は、失敗したときの理由。
+  string error = 5;
+  google.protobuf.Timestamp started_at = 6;
+  // finished_at は、終わった時刻。測っている途中なら持たない。
+  google.protobuf.Timestamp finished_at = 7;
+}
+
+enum OverheadMeasurementState {
+  OVERHEAD_MEASUREMENT_STATE_UNSPECIFIED = 0;
+  // 一度も測っていない。
+  OVERHEAD_MEASUREMENT_STATE_IDLE = 1;
+  OVERHEAD_MEASUREMENT_STATE_RUNNING = 2;
+  OVERHEAD_MEASUREMENT_STATE_SUCCEEDED = 3;
+  OVERHEAD_MEASUREMENT_STATE_FAILED = 4;
+}
+
+// OverheadSummary は、追跡の重さの組ごとの差（追跡したとき − 追跡しないとき）のまとめ（domain.GapSummary）。
+// 2つの範囲は意味が違うので、画面ではどちらの範囲かを書いて出す。
+message OverheadSummary {
+  // median は、差の中央値。
+  google.protobuf.Duration median = 1;
+  // q1 と q3 は、差の25%点と75%点（直線で補う）。差の半分がこの間に入る。測った値のばらつきを表す。
+  google.protobuf.Duration q1 = 2;
+  google.protobuf.Duration q3 = 3;
+  // median_low と median_high は、本当の中央値が95%の確からしさで入る範囲（順位による方法）。
+  // 組が6より少ないと決められず、has_median_range は false。
+  google.protobuf.Duration median_low = 4;
+  google.protobuf.Duration median_high = 5;
+  bool has_median_range = 6;
+}
+
 // Trace は、保存したトレース（domain.Trace）と、表示のために計算した繰り返し。
 message Trace {
   string id = 1;
@@ -517,6 +578,8 @@ message Trace {
   // restarts は、記録の途中にコンポーネントを起動し直した印（domain.Trace.Restarts）。足した順に並べる。
   // 起動し直したあとのステップは新しいプロセスのもの。
   repeated kaidoku.trace.v1.RestartMark restarts = 7;
+  // overhead_summary は、result.overhead に組ごとの値があるときの差のまとめ。なければ持たない。
+  OverheadSummary overhead_summary = 8;
 }
 
 // Repetition は、同じ観測する箇所を、同じ workqueue のキーについて2回以上通ったステップの組（domain.Repetition）。

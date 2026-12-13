@@ -295,6 +295,10 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	overhead, err := newOverheadMeter(env, opts, recording, submitter)
+	if err != nil {
+		return nil, err
+	}
 	var probesAPI httpapi.Probes
 	if probeEditor != nil {
 		probesAPI = probeEditor
@@ -358,6 +362,8 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		LineDetails: lineDetails,
 		// 観測する箇所の一覧と、足す・外す・戻す（#399）。記録を組み立てないときは nil。
 		Probes: probesAPI,
+		// 追跡の重さの測定（#396）。記録を組み立てないときは nil。
+		Overhead: overhead,
 	})
 	if err != nil {
 		return nil, err

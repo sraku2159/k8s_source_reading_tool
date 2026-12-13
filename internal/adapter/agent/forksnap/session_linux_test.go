@@ -1,9 +1,10 @@
-//go:build linux && amd64
+//go:build linux && (amd64 || arm64)
 
 package forksnap_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"debug/elf"
 	"encoding/binary"
@@ -57,7 +58,8 @@ type target struct {
 	bin    string
 	entry  uint64 // main.handle の int3 を置く番地（入口のスタックの確かめの次の命令）
 	uprobe uint64 // main.handle の eBPF の入口の uprobe の番地（確かめの直後）
-	orig   byte   // その番地の元の機械語
+	orig   byte   // その番地の元の機械語の最初のバイト
+	insn   []byte // その番地の元の機械語（int3 で上書きする長さ）
 	last   uint64 // main.last の番地
 	ticks  uint64 // main.ticks の番地
 	fields map[string]int64
@@ -116,7 +118,8 @@ func startTarget(t *testing.T, bin string) *target {
 	if tg.last == 0 || tg.ticks == 0 {
 		t.Fatalf("symbols: last=%#x ticks=%#x", tg.last, tg.ticks)
 	}
-	tg.orig = readMem(t, cmd.Process.Pid, tg.entry, 1)[0]
+	tg.insn = readMem(t, cmd.Process.Pid, tg.entry, breakLen)
+	tg.orig = tg.insn[0]
 	return tg
 }
 
@@ -236,10 +239,13 @@ func TestSnapshotAtHit(t *testing.T) {
 			if err := s.SetFunctions(ctx, handleTarget(3)); err != nil {
 				t.Fatal(err)
 			}
-			ticks0 := readInt(t, pid, tg.ticks)
+			ticks0, start := readInt(t, pid, tg.ticks), time.Now()
 			hits := collect(t, s, 3)
-			if ticks := readInt(t, pid, tg.ticks); ticks-ticks0 < 10 {
-				t.Errorf("ticks advanced %d while tracing, want the other goroutine to keep running", ticks-ticks0)
+			// 対象は ticks を約 1ms ごとに進める。眠りが延びる分を見込んで、経った時間の 1/4 以上進んでいれば、
+			// 写しているあいだもほかの goroutine は動いている（プロセス全体を止めていれば、ほとんど進まない）。
+			elapsed := time.Since(start)
+			if ticks, want := readInt(t, pid, tg.ticks)-ticks0, max(1, int64(elapsed/(4*time.Millisecond))); ticks < want {
+				t.Errorf("ticks advanced %d in %v while tracing, want at least %d (the other goroutine keeps running)", ticks, elapsed, want)
 			}
 			for i, h := range hits {
 				if h.Function != "main.handle" || h.Err != nil || h.Goroutine != 1 || h.Child == 0 {
@@ -342,8 +348,8 @@ func TestBeforePatch(t *testing.T) {
 	if err := s.SetFunctions(ctx, handleTarget(1)); err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Addr != tg.entry || len(got[0].Orig) != 1 || got[0].Orig[0] != tg.orig {
-		t.Errorf("patches = %+v, want one at %#x with the original %#x", got, tg.entry, tg.orig)
+	if len(got) != 1 || got[0].Addr != tg.entry || !bytes.Equal(got[0].Orig, tg.insn) {
+		t.Errorf("patches = %+v, want one at %#x with the original % x", got, tg.entry, tg.insn)
 	}
 	if b := readMem(t, pid, tg.uprobe, 1)[0]; b != uprobeOrig {
 		t.Errorf("the uprobe address %#x was changed to %#x", tg.uprobe, b)

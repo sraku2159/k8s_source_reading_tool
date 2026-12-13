@@ -85,6 +85,50 @@ func (r recordingControl) Stop(ctx context.Context) (domain.TraceID, error) {
 
 func (r recordingControl) Current() (domain.TraceID, bool) { return r.tracing.Current() }
 
+// newOverheadMeter は、追跡の重さの測定（usecase.OverheadMeter、#396）を組み立てる。追跡ありの回は recording と同じ
+// usecase.Tracing で記録し、送信は submitter、変更の受け取りは -use で選んだ objectwatcher。記録を組み立てて
+// いなければ nil（UI の測る要求は failed_precondition になる）。
+func newOverheadMeter(env Env, opts options, recording httpapi.Recording, submitter port.ObjectSubmitter) (httpapi.OverheadMeter, error) {
+	r, ok := recording.(recordingControl)
+	if !ok || r.tracing == nil {
+		return nil, nil
+	}
+	watcher, err := objectWatchers.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
+	meter, err := usecase.NewOverheadMeter(usecase.OverheadConfig{
+		Submitter: submitter,
+		Watcher:   watcher,
+		Recording: overheadRecording(r),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return meter, nil
+}
+
+// overheadRecording は usecase.OverheadRecording を満たす。測るユースケースが送信したオブジェクトで作った見出しに、
+// recordingControl と同じく参照先と設定値を Cluster から埋めて、usecase.Tracing に渡す。
+type overheadRecording struct {
+	tracing *usecase.Tracing
+	cluster *usecase.Cluster
+}
+
+func (r overheadRecording) Current() (domain.TraceID, bool) { return r.tracing.Current() }
+
+func (r overheadRecording) Start(ctx context.Context, header domain.TraceHeader) (domain.TraceID, error) {
+	return r.tracing.Start(ctx, traceHeader(header.Object, r.cluster.Targets(), r.cluster.ComponentSettings))
+}
+
+func (r overheadRecording) SetOverhead(id domain.TraceID, o domain.Overhead) error {
+	return r.tracing.SetOverhead(id, o)
+}
+
+func (r overheadRecording) Stop(ctx context.Context) (domain.Trace, error) {
+	return r.tracing.Stop(ctx)
+}
+
 // traceHeader は、トレースの見出しを作る。参照先は、追跡するプロセスのうち最も多くが使う参照先（同じ数なら起動の
 // 順で先のもの）。etcd と Kubernetes のように参照先が分かれても、トレースの一覧で絞るのは Kubernetes のコミットなので。
 // 設定値は、デフォルトから変えたコンポーネントの分だけ入れる。送信した時刻は Tracing が埋める。

@@ -241,56 +241,5 @@ func (s *Snapshots) Open(ctx context.Context, id domain.SnapshotID, component do
 	if err != nil {
 		return nil, err
 	}
-	return &view{agent: a, id: vid}, nil
-}
-
-// view は、箱のエージェントが開いたダンプ。
-type view struct {
-	agent boxagent.API
-	id    boxagent.SnapshotViewID
-
-	mu     sync.Mutex
-	closed bool
-}
-
-func (v *view) open() error {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if v.closed {
-		return fmt.Errorf("agent snapshots: view is closed: %w", domain.ErrNotReady)
-	}
-	return nil
-}
-
-func (v *view) Goroutines(ctx context.Context) ([]domain.Goroutine, error) {
-	if err := v.open(); err != nil {
-		return nil, err
-	}
-	return v.agent.SnapshotGoroutines(ctx, v.id)
-}
-
-func (v *view) Stack(ctx context.Context, g domain.GoroutineID, depth int) ([]domain.Frame, []domain.FrameValues, error) {
-	if err := v.open(); err != nil {
-		return nil, nil, err
-	}
-	return v.agent.SnapshotStack(ctx, v.id, g, depth)
-}
-
-func (v *view) LoadValue(ctx context.Context, ref domain.ValueRef) (domain.Value, error) {
-	if err := v.open(); err != nil {
-		return domain.Value{}, err
-	}
-	return v.agent.SnapshotLoadValue(ctx, v.id, ref)
-}
-
-// Close は、エージェントに閉じさせる。2回目以降は何もしない。
-func (v *view) Close(ctx context.Context) error {
-	v.mu.Lock()
-	if v.closed {
-		v.mu.Unlock()
-		return nil
-	}
-	v.closed = true
-	v.mu.Unlock()
-	return v.agent.CloseSnapshot(ctx, v.id)
+	return boxagent.RemoteView(a, vid), nil
 }

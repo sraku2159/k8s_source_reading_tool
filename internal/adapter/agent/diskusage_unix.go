@@ -7,9 +7,9 @@ import (
 	"syscall"
 )
 
-// diskUsage は、info のファイルがディスクで実際に使っている大きさ（st_blocks × 512）を返す。分からなければ 0。
+// DiskUsage は、info のファイルがディスクで実際に使っている大きさ（st_blocks × 512）を返す。分からなければ 0。
 // コアダンプは疎なファイルなので、見かけの大きさ（info.Size）よりずっと小さい（#224）。
-func diskUsage(info os.FileInfo) int64 {
+func DiskUsage(info os.FileInfo) int64 {
 	st, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
 		return 0

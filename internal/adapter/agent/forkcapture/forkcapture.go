@@ -1,0 +1,135 @@
+// Package forkcapture は、箱の中の port.Captures の本物の実装。詳しく記録する関数の入口で当たったスレッドだけを
+// 止めて写し（子のプロセス）を作らせ（Forker、forksnap のヘルパー）、写しのコアダンプを取り（Dumper、gcore）、
+// zstd で縮めてデータ置き場に置き、開くときに伸ばして Delve で読む（DumpOpener）
+// （docs/decisions/0019-detailed-functions.md の案G、docs/experiments/0019-detail-cost.md の「写しのコアダンプの大きさと圧縮」）。
+//
+// 写しの目録の正はデータ置き場のファイルで、エージェントを起動し直しても一覧に残る。写しにはプロセスのメモリの
+// 中身（鍵やトークン）が入るので、ファイルは持ち主だけが読める権限（0600、ディレクトリは 0700）にする。
+//
+// コアダンプは1つずつ取る（同時に取ると Lease の間隔が延びる。0019 の実験）。取っているあいだに来た当たりは、
+// 決まった数まで待たせ、それを超えたら写しを捨てて domain.CaptureBusy で知らせる。当たったスレッドは、写しを
+// 作ったところで動き出しているので、待たせても止めない。
+package forkcapture
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forksnap"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// Forker は、プロセスに取り付けて、関数の入口に当たったときに写しを作らせる（forksnap のヘルパー）。
+type Forker interface {
+	// Fork は p に取り付ける。p がなければ domain.ErrNotFound を返す。
+	Fork(ctx context.Context, p domain.Process) (ForkSession, error)
+}
+
+// ForkSession は、1つのプロセスへの取り付け。
+type ForkSession interface {
+	// SetFunctions は写す関数を置き換える（forksnap.Session.SetFunctions と同じ決まり。Limit は取り付けのあいだ
+	// 続けて数える）。プロセスにない関数があれば domain.ErrNotFound を返し、前のまま続ける。空なら何も写さない。
+	SetFunctions(ctx context.Context, targets []forksnap.Target) error
+	// Hits は、入口に当たるたびに1つ届く。プロセスが終わるか Close すると閉じる。
+	Hits() <-chan forksnap.Hit
+	// Close は int3 を元に戻して外す。
+	Close(ctx context.Context) error
+}
+
+// Dumper は、止まっている写しのコアダンプを core に書く（procdump.Dumper の Dump）。
+type Dumper interface {
+	Dump(ctx context.Context, pid int, core string) error
+}
+
+// Config は Captures の設定。
+type Config struct {
+	// Dir は写しを置くディレクトリ（コンテナのデータ置き場の中）。なければ作る。
+	Dir string
+	// Forker、Dumper、Opener は必須。
+	Forker Forker
+	Dumper Dumper
+	Opener agent.DumpOpener
+	// Discard は写し（子のプロセス）を捨てる（kill して回収する）。nil なら Kill（Linux でだけ使える）。
+	Discard func(pid int) error
+	// Pending は、コアダンプを取っているあいだに待たせておく当たりの数。0 なら DefaultPending。
+	Pending int
+	// Now は時刻を返す。nil なら time.Now。
+	Now func() time.Time
+}
+
+// DefaultPending は Config.Pending の既定。
+const DefaultPending = 4
+
+// eventBuffer は Events の容量。溢れたら捨てる（受け手を待ってコアダンプを止めない。写しは一覧に残る）。
+const eventBuffer = 256
+
+// Captures は port.Captures を満たす。
+type Captures struct {
+	cfg Config
+
+	mu       sync.Mutex
+	sessions map[int]*session
+	seq      int
+}
+
+var _ port.Captures = (*Captures)(nil)
+
+// New は Captures を返し、Dir を作る。
+func New(cfg Config) (*Captures, error) {
+	if cfg.Forker == nil || cfg.Dumper == nil || cfg.Opener == nil {
+		return nil, fmt.Errorf("forkcapture: Forker, Dumper and Opener are required: %w", domain.ErrInvalidArgument)
+	}
+	if cfg.Discard == nil {
+		cfg.Discard = Kill
+	}
+	if cfg.Pending <= 0 {
+		cfg.Pending = DefaultPending
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	if err := os.MkdirAll(cfg.Dir, 0o700); err != nil {
+		return nil, fmt.Errorf("forkcapture: %w", err)
+	}
+	return &Captures{cfg: cfg, sessions: map[int]*session{}}, nil
+}
+
+// Capture は port.Capturer を満たす。
+func (c *Captures) Capture(ctx context.Context, p domain.Process) (port.CaptureSession, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.sessions[p.PID]; ok {
+		return nil, fmt.Errorf("forkcapture: %s (PID %d) is already attached: %w", p.Component, p.PID, domain.ErrAlreadyExists)
+	}
+	fs, err := c.cfg.Forker.Fork(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	s := newSession(c, p, fs)
+	c.sessions[p.PID] = s
+	return s, nil
+}
+
+// newID は、コンポーネントの名前と時刻と通し番号から写しの ID を作る。コンポーネントの名前を入れるので、箱を
+// またいで同じ ID にならない。
+func (c *Captures) newID(component domain.ComponentName, at time.Time) domain.CaptureID {
+	c.mu.Lock()
+	c.seq++
+	n := c.seq
+	c.mu.Unlock()
+	return domain.CaptureID(fmt.Sprintf("%s-%d-%d", component, at.UnixNano(), n))
+}
+
+// detach は、終わった取り付けを外す（同じプロセスにもう一度取り付けられるように）。
+func (c *Captures) detach(s *session) {
+	c.mu.Lock()
+	if c.sessions[s.process.PID] == s {
+		delete(c.sessions, s.process.PID)
+	}
+	c.mu.Unlock()
+}
