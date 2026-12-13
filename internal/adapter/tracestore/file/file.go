@@ -289,6 +289,17 @@ func (s *Store) AppendSnapshot(ctx context.Context, id domain.TraceID, mark doma
 	return nil
 }
 
+// AppendRestart は port.TraceStore を満たす。起動し直した印を書くファイル（restarts.jsonl）を足すまで（#124）は、
+// トレースがあり完了していなければ domain.ErrNotReady を返す。
+func (s *Store) AppendRestart(ctx context.Context, id domain.TraceID, _ domain.RestartMark) error {
+	unlock, err := s.lockForWrite(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return fmt.Errorf("file trace store: trace %q: restart marks are not stored yet: %w", id, domain.ErrNotReady)
+}
+
 // Finish は port.TraceStore を満たす。
 func (s *Store) Finish(ctx context.Context, id domain.TraceID, result domain.TraceResult) error {
 	data, err := marshalDocument(resultToProto(result))

@@ -15,6 +15,9 @@ type TraceStoreFixture struct {
 	Store port.TraceStore
 	// Reopen は、Store と同じ保存先を読む新しいインスタンスを返す。
 	Reopen func(t *testing.T) port.TraceStore
+	// SkipRestartMarks が空でなければ、起動し直した印の検査をその理由で飛ばす。印を書く場所をまだ持たない実装が
+	// interface の変更に追いつくまでのあいだだけ使う。
+	SkipRestartMarks string
 }
 
 // RunTraceStore は TraceStore の契約テスト。
@@ -126,6 +129,52 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 		const unknown = domain.TraceID("kaidoku-contract-unknown")
 		expectErrorIs(t, f.Store.AppendSnapshot(ctx, unknown, marks[0]), domain.ErrNotFound, "AppendSnapshot to an unknown trace")
 		expectErrorIs(t, f.Store.AppendSnapshot(ctx, id, marks[0]), domain.ErrTraceFinished, "AppendSnapshot after Finish")
+	})
+
+	t.Run("RestartMarks", func(t *testing.T) {
+		f := newFixture(t)
+		if f.SkipRestartMarks != "" {
+			t.Skip(f.SkipRestartMarks)
+		}
+		ctx := testContext(t)
+		header := sampleHeader("Deployment", "c0ffee", 0)
+		id, err := f.Store.Create(ctx, header)
+		must(t, err, "Create")
+		steps, values := sampleSteps()
+		marks := []domain.RestartMark{
+			{Component: "kube-controller-manager", At: sampleTime(2), Reason: domain.RestartLeaderLost},
+			// 足した順に返すことを確かめるため、時刻の古い印を後に足す。
+			{Component: "kube-scheduler", At: sampleTime(1), Reason: domain.RestartLeaderLost},
+		}
+		snapshot := domain.SnapshotMark{ID: "kaidoku-contract-snap-1", TakenAt: sampleTime(1)}
+		must(t, f.Store.AppendStep(ctx, id, steps[0], values[0]), "AppendStep")
+		must(t, f.Store.AppendRestart(ctx, id, marks[0]), "AppendRestart")
+		// 起動し直した印とスナップショットの印は、別々に足した順を保つ。
+		must(t, f.Store.AppendSnapshot(ctx, id, snapshot), "AppendSnapshot")
+		must(t, f.Store.AppendStep(ctx, id, steps[1], values[1]), "AppendStep")
+		must(t, f.Store.AppendRestart(ctx, id, marks[1]), "AppendRestart")
+
+		want := domain.Trace{ID: id, Header: header, Steps: steps[:2], Snapshots: []domain.SnapshotMark{snapshot}, Restarts: marks}
+		got, err := f.Store.Get(ctx, id)
+		must(t, err, "Get while recording")
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("Get while recording = %+v, want %+v", got, want)
+		}
+
+		result := domain.TraceResult{FinishedAt: sampleTime(3)}
+		must(t, f.Store.Finish(ctx, id, result), "Finish")
+		want.Result = &result
+		for name, s := range map[string]port.TraceStore{"same instance": f.Store, "reopened": f.Reopen(t)} {
+			got, err := s.Get(ctx, id)
+			must(t, err, name+": Get")
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: Get = %+v, want %+v", name, got, want)
+			}
+		}
+
+		const unknown = domain.TraceID("kaidoku-contract-unknown")
+		expectErrorIs(t, f.Store.AppendRestart(ctx, unknown, marks[0]), domain.ErrNotFound, "AppendRestart to an unknown trace")
+		expectErrorIs(t, f.Store.AppendRestart(ctx, id, marks[0]), domain.ErrTraceFinished, "AppendRestart after Finish")
 	})
 
 	t.Run("ListOrderAndFilter", func(t *testing.T) {
