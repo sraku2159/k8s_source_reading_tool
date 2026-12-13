@@ -38,6 +38,8 @@ const (
 	TraceServiceName = "kaidoku.ui.v1.TraceService"
 	// SnapshotServiceName is the fully-qualified name of the SnapshotService service.
 	SnapshotServiceName = "kaidoku.ui.v1.SnapshotService"
+	// CaptureServiceName is the fully-qualified name of the CaptureService service.
+	CaptureServiceName = "kaidoku.ui.v1.CaptureService"
 	// BreakpointServiceName is the fully-qualified name of the BreakpointService service.
 	BreakpointServiceName = "kaidoku.ui.v1.BreakpointService"
 	// DetailedFunctionServiceName is the fully-qualified name of the DetailedFunctionService service.
@@ -132,6 +134,21 @@ const (
 	// SnapshotServiceLoadSnapshotValueProcedure is the fully-qualified name of the SnapshotService's
 	// LoadSnapshotValue RPC.
 	SnapshotServiceLoadSnapshotValueProcedure = "/kaidoku.ui.v1.SnapshotService/LoadSnapshotValue"
+	// CaptureServiceListCapturesProcedure is the fully-qualified name of the CaptureService's
+	// ListCaptures RPC.
+	CaptureServiceListCapturesProcedure = "/kaidoku.ui.v1.CaptureService/ListCaptures"
+	// CaptureServiceDeleteCaptureProcedure is the fully-qualified name of the CaptureService's
+	// DeleteCapture RPC.
+	CaptureServiceDeleteCaptureProcedure = "/kaidoku.ui.v1.CaptureService/DeleteCapture"
+	// CaptureServiceListCaptureGoroutinesProcedure is the fully-qualified name of the CaptureService's
+	// ListCaptureGoroutines RPC.
+	CaptureServiceListCaptureGoroutinesProcedure = "/kaidoku.ui.v1.CaptureService/ListCaptureGoroutines"
+	// CaptureServiceGetCaptureStackProcedure is the fully-qualified name of the CaptureService's
+	// GetCaptureStack RPC.
+	CaptureServiceGetCaptureStackProcedure = "/kaidoku.ui.v1.CaptureService/GetCaptureStack"
+	// CaptureServiceLoadCaptureValueProcedure is the fully-qualified name of the CaptureService's
+	// LoadCaptureValue RPC.
+	CaptureServiceLoadCaptureValueProcedure = "/kaidoku.ui.v1.CaptureService/LoadCaptureValue"
 	// BreakpointServiceSetBreakpointProcedure is the fully-qualified name of the BreakpointService's
 	// SetBreakpoint RPC.
 	BreakpointServiceSetBreakpointProcedure = "/kaidoku.ui.v1.BreakpointService/SetBreakpoint"
@@ -652,7 +669,7 @@ type TraceServiceClient interface {
 	// ListTraces は、条件に合うトレースの要約を、送信した時刻の新しいものから順に返す。
 	ListTraces(context.Context, *connect.Request[v1.ListTracesRequest]) (*connect.Response[v1.ListTracesResponse], error)
 	// GetTrace は、1つのトレースを返す。ステップの値は含めない（GetStepValues で読む）。id が空なら invalid_argument、
-	// 知らない ID は not_found を返す。既定では、送信したデータに関係しない処理（Result.unrelated）のステップを除いて返す
+	// 知らない ID は not_found を返す。デフォルトでは、送信したデータに関係しない処理（Result.unrelated）のステップを除いて返す
 	// （docs/decisions/0016-trace-filtering.md の扱い1）。
 	GetTrace(context.Context, *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error)
 	// GetStepValues は、ステップのスタックの各フレームの引数とローカル変数の値を返す。trace_id か step_id が空なら
@@ -798,7 +815,7 @@ type TraceServiceHandler interface {
 	// ListTraces は、条件に合うトレースの要約を、送信した時刻の新しいものから順に返す。
 	ListTraces(context.Context, *connect.Request[v1.ListTracesRequest]) (*connect.Response[v1.ListTracesResponse], error)
 	// GetTrace は、1つのトレースを返す。ステップの値は含めない（GetStepValues で読む）。id が空なら invalid_argument、
-	// 知らない ID は not_found を返す。既定では、送信したデータに関係しない処理（Result.unrelated）のステップを除いて返す
+	// 知らない ID は not_found を返す。デフォルトでは、送信したデータに関係しない処理（Result.unrelated）のステップを除いて返す
 	// （docs/decisions/0016-trace-filtering.md の扱い1）。
 	GetTrace(context.Context, *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error)
 	// GetStepValues は、ステップのスタックの各フレームの引数とローカル変数の値を返す。trace_id か step_id が空なら
@@ -942,7 +959,7 @@ func (UnimplementedTraceServiceHandler) GetOverheadMeasurement(context.Context, 
 // SnapshotServiceClient is a client for the kaidoku.ui.v1.SnapshotService service.
 type SnapshotServiceClient interface {
 	// TakeSnapshot は、動いているすべてのコンポーネントを止めてダンプを取り、動かす。記録の途中なら、そのトレースに
-	// 印を足し、trace_id で返す。動いているコンポーネントがなければ failed_precondition、スナップショットの操作を
+	// マークを足し、trace_id で返す。動いているコンポーネントがなければ failed_precondition、スナップショットの操作を
 	// 組み立てていなければ failed_precondition を返す。
 	TakeSnapshot(context.Context, *connect.Request[v1.TakeSnapshotRequest]) (*connect.Response[v1.TakeSnapshotResponse], error)
 	// ListSnapshots は、スナップショットを取った時刻の新しいものから順に返す。
@@ -1057,7 +1074,7 @@ func (c *snapshotServiceClient) LoadSnapshotValue(ctx context.Context, req *conn
 // SnapshotServiceHandler is an implementation of the kaidoku.ui.v1.SnapshotService service.
 type SnapshotServiceHandler interface {
 	// TakeSnapshot は、動いているすべてのコンポーネントを止めてダンプを取り、動かす。記録の途中なら、そのトレースに
-	// 印を足し、trace_id で返す。動いているコンポーネントがなければ failed_precondition、スナップショットの操作を
+	// マークを足し、trace_id で返す。動いているコンポーネントがなければ failed_precondition、スナップショットの操作を
 	// 組み立てていなければ failed_precondition を返す。
 	TakeSnapshot(context.Context, *connect.Request[v1.TakeSnapshotRequest]) (*connect.Response[v1.TakeSnapshotResponse], error)
 	// ListSnapshots は、スナップショットを取った時刻の新しいものから順に返す。
@@ -1167,6 +1184,206 @@ func (UnimplementedSnapshotServiceHandler) GetSnapshotStack(context.Context, *co
 
 func (UnimplementedSnapshotServiceHandler) LoadSnapshotValue(context.Context, *connect.Request[v1.LoadSnapshotValueRequest]) (*connect.Response[v1.LoadSnapshotValueResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SnapshotService.LoadSnapshotValue is not implemented"))
+}
+
+// CaptureServiceClient is a client for the kaidoku.ui.v1.CaptureService service.
+type CaptureServiceClient interface {
+	// ListCaptures は、残しているスナップショットを、取った時刻の古いものから順に返す。スナップショットの操作を
+	// 組み立てていなければ空を返す。
+	ListCaptures(context.Context, *connect.Request[v1.ListCapturesRequest]) (*connect.Response[v1.ListCapturesResponse], error)
+	// DeleteCapture は、スナップショットのファイルを消して目録から除く。id が空なら invalid_argument、知らない ID は
+	// not_found を返す。
+	DeleteCapture(context.Context, *connect.Request[v1.DeleteCaptureRequest]) (*connect.Response[v1.DeleteCaptureResponse], error)
+	// ListCaptureGoroutines は、スナップショット capture_id を開き、取った瞬間の goroutine の一覧を ID の小さいものから
+	// 順に返す。capture_id が空なら invalid_argument、知らない ID は not_found、スナップショットの操作を組み立てて
+	// いなければ failed_precondition を返す。
+	ListCaptureGoroutines(context.Context, *connect.Request[v1.ListCaptureGoroutinesRequest]) (*connect.Response[v1.ListCaptureGoroutinesResponse], error)
+	// GetCaptureStack は、スナップショットの中の goroutine のスタックと、各フレームの引数とローカル変数を返す。入口に
+	// 当たった goroutine は Capture の goroutine。frames と values は同じ順（先頭がいまいる関数、後ろほど呼び出し元）。
+	// goroutine が 0 以下なら invalid_argument、知らない goroutine は not_found を返す。ほかの誤りは
+	// ListCaptureGoroutines と同じ。
+	GetCaptureStack(context.Context, *connect.Request[v1.GetCaptureStackRequest]) (*connect.Response[v1.GetCaptureStackResponse], error)
+	// LoadCaptureValue は、まだ開いていない値（common.v1.Value の ref）の中身を開く。ref が空なら invalid_argument、
+	// 知らない ref は not_found を返す。ほかの誤りは ListCaptureGoroutines と同じ。
+	LoadCaptureValue(context.Context, *connect.Request[v1.LoadCaptureValueRequest]) (*connect.Response[v1.LoadCaptureValueResponse], error)
+}
+
+// NewCaptureServiceClient constructs a client for the kaidoku.ui.v1.CaptureService service. By
+// default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses,
+// and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewCaptureServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) CaptureServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	captureServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("CaptureService").Methods()
+	return &captureServiceClient{
+		listCaptures: connect.NewClient[v1.ListCapturesRequest, v1.ListCapturesResponse](
+			httpClient,
+			baseURL+CaptureServiceListCapturesProcedure,
+			connect.WithSchema(captureServiceMethods.ByName("ListCaptures")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteCapture: connect.NewClient[v1.DeleteCaptureRequest, v1.DeleteCaptureResponse](
+			httpClient,
+			baseURL+CaptureServiceDeleteCaptureProcedure,
+			connect.WithSchema(captureServiceMethods.ByName("DeleteCapture")),
+			connect.WithClientOptions(opts...),
+		),
+		listCaptureGoroutines: connect.NewClient[v1.ListCaptureGoroutinesRequest, v1.ListCaptureGoroutinesResponse](
+			httpClient,
+			baseURL+CaptureServiceListCaptureGoroutinesProcedure,
+			connect.WithSchema(captureServiceMethods.ByName("ListCaptureGoroutines")),
+			connect.WithClientOptions(opts...),
+		),
+		getCaptureStack: connect.NewClient[v1.GetCaptureStackRequest, v1.GetCaptureStackResponse](
+			httpClient,
+			baseURL+CaptureServiceGetCaptureStackProcedure,
+			connect.WithSchema(captureServiceMethods.ByName("GetCaptureStack")),
+			connect.WithClientOptions(opts...),
+		),
+		loadCaptureValue: connect.NewClient[v1.LoadCaptureValueRequest, v1.LoadCaptureValueResponse](
+			httpClient,
+			baseURL+CaptureServiceLoadCaptureValueProcedure,
+			connect.WithSchema(captureServiceMethods.ByName("LoadCaptureValue")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// captureServiceClient implements CaptureServiceClient.
+type captureServiceClient struct {
+	listCaptures          *connect.Client[v1.ListCapturesRequest, v1.ListCapturesResponse]
+	deleteCapture         *connect.Client[v1.DeleteCaptureRequest, v1.DeleteCaptureResponse]
+	listCaptureGoroutines *connect.Client[v1.ListCaptureGoroutinesRequest, v1.ListCaptureGoroutinesResponse]
+	getCaptureStack       *connect.Client[v1.GetCaptureStackRequest, v1.GetCaptureStackResponse]
+	loadCaptureValue      *connect.Client[v1.LoadCaptureValueRequest, v1.LoadCaptureValueResponse]
+}
+
+// ListCaptures calls kaidoku.ui.v1.CaptureService.ListCaptures.
+func (c *captureServiceClient) ListCaptures(ctx context.Context, req *connect.Request[v1.ListCapturesRequest]) (*connect.Response[v1.ListCapturesResponse], error) {
+	return c.listCaptures.CallUnary(ctx, req)
+}
+
+// DeleteCapture calls kaidoku.ui.v1.CaptureService.DeleteCapture.
+func (c *captureServiceClient) DeleteCapture(ctx context.Context, req *connect.Request[v1.DeleteCaptureRequest]) (*connect.Response[v1.DeleteCaptureResponse], error) {
+	return c.deleteCapture.CallUnary(ctx, req)
+}
+
+// ListCaptureGoroutines calls kaidoku.ui.v1.CaptureService.ListCaptureGoroutines.
+func (c *captureServiceClient) ListCaptureGoroutines(ctx context.Context, req *connect.Request[v1.ListCaptureGoroutinesRequest]) (*connect.Response[v1.ListCaptureGoroutinesResponse], error) {
+	return c.listCaptureGoroutines.CallUnary(ctx, req)
+}
+
+// GetCaptureStack calls kaidoku.ui.v1.CaptureService.GetCaptureStack.
+func (c *captureServiceClient) GetCaptureStack(ctx context.Context, req *connect.Request[v1.GetCaptureStackRequest]) (*connect.Response[v1.GetCaptureStackResponse], error) {
+	return c.getCaptureStack.CallUnary(ctx, req)
+}
+
+// LoadCaptureValue calls kaidoku.ui.v1.CaptureService.LoadCaptureValue.
+func (c *captureServiceClient) LoadCaptureValue(ctx context.Context, req *connect.Request[v1.LoadCaptureValueRequest]) (*connect.Response[v1.LoadCaptureValueResponse], error) {
+	return c.loadCaptureValue.CallUnary(ctx, req)
+}
+
+// CaptureServiceHandler is an implementation of the kaidoku.ui.v1.CaptureService service.
+type CaptureServiceHandler interface {
+	// ListCaptures は、残しているスナップショットを、取った時刻の古いものから順に返す。スナップショットの操作を
+	// 組み立てていなければ空を返す。
+	ListCaptures(context.Context, *connect.Request[v1.ListCapturesRequest]) (*connect.Response[v1.ListCapturesResponse], error)
+	// DeleteCapture は、スナップショットのファイルを消して目録から除く。id が空なら invalid_argument、知らない ID は
+	// not_found を返す。
+	DeleteCapture(context.Context, *connect.Request[v1.DeleteCaptureRequest]) (*connect.Response[v1.DeleteCaptureResponse], error)
+	// ListCaptureGoroutines は、スナップショット capture_id を開き、取った瞬間の goroutine の一覧を ID の小さいものから
+	// 順に返す。capture_id が空なら invalid_argument、知らない ID は not_found、スナップショットの操作を組み立てて
+	// いなければ failed_precondition を返す。
+	ListCaptureGoroutines(context.Context, *connect.Request[v1.ListCaptureGoroutinesRequest]) (*connect.Response[v1.ListCaptureGoroutinesResponse], error)
+	// GetCaptureStack は、スナップショットの中の goroutine のスタックと、各フレームの引数とローカル変数を返す。入口に
+	// 当たった goroutine は Capture の goroutine。frames と values は同じ順（先頭がいまいる関数、後ろほど呼び出し元）。
+	// goroutine が 0 以下なら invalid_argument、知らない goroutine は not_found を返す。ほかの誤りは
+	// ListCaptureGoroutines と同じ。
+	GetCaptureStack(context.Context, *connect.Request[v1.GetCaptureStackRequest]) (*connect.Response[v1.GetCaptureStackResponse], error)
+	// LoadCaptureValue は、まだ開いていない値（common.v1.Value の ref）の中身を開く。ref が空なら invalid_argument、
+	// 知らない ref は not_found を返す。ほかの誤りは ListCaptureGoroutines と同じ。
+	LoadCaptureValue(context.Context, *connect.Request[v1.LoadCaptureValueRequest]) (*connect.Response[v1.LoadCaptureValueResponse], error)
+}
+
+// NewCaptureServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewCaptureServiceHandler(svc CaptureServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	captureServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("CaptureService").Methods()
+	captureServiceListCapturesHandler := connect.NewUnaryHandler(
+		CaptureServiceListCapturesProcedure,
+		svc.ListCaptures,
+		connect.WithSchema(captureServiceMethods.ByName("ListCaptures")),
+		connect.WithHandlerOptions(opts...),
+	)
+	captureServiceDeleteCaptureHandler := connect.NewUnaryHandler(
+		CaptureServiceDeleteCaptureProcedure,
+		svc.DeleteCapture,
+		connect.WithSchema(captureServiceMethods.ByName("DeleteCapture")),
+		connect.WithHandlerOptions(opts...),
+	)
+	captureServiceListCaptureGoroutinesHandler := connect.NewUnaryHandler(
+		CaptureServiceListCaptureGoroutinesProcedure,
+		svc.ListCaptureGoroutines,
+		connect.WithSchema(captureServiceMethods.ByName("ListCaptureGoroutines")),
+		connect.WithHandlerOptions(opts...),
+	)
+	captureServiceGetCaptureStackHandler := connect.NewUnaryHandler(
+		CaptureServiceGetCaptureStackProcedure,
+		svc.GetCaptureStack,
+		connect.WithSchema(captureServiceMethods.ByName("GetCaptureStack")),
+		connect.WithHandlerOptions(opts...),
+	)
+	captureServiceLoadCaptureValueHandler := connect.NewUnaryHandler(
+		CaptureServiceLoadCaptureValueProcedure,
+		svc.LoadCaptureValue,
+		connect.WithSchema(captureServiceMethods.ByName("LoadCaptureValue")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/kaidoku.ui.v1.CaptureService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case CaptureServiceListCapturesProcedure:
+			captureServiceListCapturesHandler.ServeHTTP(w, r)
+		case CaptureServiceDeleteCaptureProcedure:
+			captureServiceDeleteCaptureHandler.ServeHTTP(w, r)
+		case CaptureServiceListCaptureGoroutinesProcedure:
+			captureServiceListCaptureGoroutinesHandler.ServeHTTP(w, r)
+		case CaptureServiceGetCaptureStackProcedure:
+			captureServiceGetCaptureStackHandler.ServeHTTP(w, r)
+		case CaptureServiceLoadCaptureValueProcedure:
+			captureServiceLoadCaptureValueHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedCaptureServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedCaptureServiceHandler struct{}
+
+func (UnimplementedCaptureServiceHandler) ListCaptures(context.Context, *connect.Request[v1.ListCapturesRequest]) (*connect.Response[v1.ListCapturesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.CaptureService.ListCaptures is not implemented"))
+}
+
+func (UnimplementedCaptureServiceHandler) DeleteCapture(context.Context, *connect.Request[v1.DeleteCaptureRequest]) (*connect.Response[v1.DeleteCaptureResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.CaptureService.DeleteCapture is not implemented"))
+}
+
+func (UnimplementedCaptureServiceHandler) ListCaptureGoroutines(context.Context, *connect.Request[v1.ListCaptureGoroutinesRequest]) (*connect.Response[v1.ListCaptureGoroutinesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.CaptureService.ListCaptureGoroutines is not implemented"))
+}
+
+func (UnimplementedCaptureServiceHandler) GetCaptureStack(context.Context, *connect.Request[v1.GetCaptureStackRequest]) (*connect.Response[v1.GetCaptureStackResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.CaptureService.GetCaptureStack is not implemented"))
+}
+
+func (UnimplementedCaptureServiceHandler) LoadCaptureValue(context.Context, *connect.Request[v1.LoadCaptureValueRequest]) (*connect.Response[v1.LoadCaptureValueResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.CaptureService.LoadCaptureValue is not implemented"))
 }
 
 // BreakpointServiceClient is a client for the kaidoku.ui.v1.BreakpointService service.
@@ -1395,10 +1612,10 @@ func (UnimplementedBreakpointServiceHandler) ContinueBreakpoint(context.Context,
 
 // DetailedFunctionServiceClient is a client for the kaidoku.ui.v1.DetailedFunctionService service.
 type DetailedFunctionServiceClient interface {
-	// ListDetailedFunctions は、指定された関数をコンポーネント、関数の順に返す。写す回数の既定と上限も返す。
+	// ListDetailedFunctions は、指定された関数をコンポーネント、関数の順に返す。スナップショットを取る回数のデフォルトと上限も返す。
 	ListDetailedFunctions(context.Context, *connect.Request[v1.ListDetailedFunctionsRequest]) (*connect.Response[v1.ListDetailedFunctionsResponse], error)
-	// SetDetailedFunction は、関数を詳しく記録する関数にする。すでにあれば写す回数を変える。コンポーネントか関数が空、
-	// または写す回数が範囲の外なら invalid_argument を返す。
+	// SetDetailedFunction は、関数を詳しく記録する関数にする。すでにあればスナップショットを取る回数を変える。コンポーネントか関数が空、
+	// またはスナップショットを取る回数が範囲の外なら invalid_argument を返す。
 	SetDetailedFunction(context.Context, *connect.Request[v1.SetDetailedFunctionRequest]) (*connect.Response[v1.SetDetailedFunctionResponse], error)
 	// RemoveDetailedFunction は、関数を詳しく記録する関数から外す。指定されていなければ not_found を返す。
 	RemoveDetailedFunction(context.Context, *connect.Request[v1.RemoveDetailedFunctionRequest]) (*connect.Response[v1.RemoveDetailedFunctionResponse], error)
@@ -1461,10 +1678,10 @@ func (c *detailedFunctionServiceClient) RemoveDetailedFunction(ctx context.Conte
 // DetailedFunctionServiceHandler is an implementation of the kaidoku.ui.v1.DetailedFunctionService
 // service.
 type DetailedFunctionServiceHandler interface {
-	// ListDetailedFunctions は、指定された関数をコンポーネント、関数の順に返す。写す回数の既定と上限も返す。
+	// ListDetailedFunctions は、指定された関数をコンポーネント、関数の順に返す。スナップショットを取る回数のデフォルトと上限も返す。
 	ListDetailedFunctions(context.Context, *connect.Request[v1.ListDetailedFunctionsRequest]) (*connect.Response[v1.ListDetailedFunctionsResponse], error)
-	// SetDetailedFunction は、関数を詳しく記録する関数にする。すでにあれば写す回数を変える。コンポーネントか関数が空、
-	// または写す回数が範囲の外なら invalid_argument を返す。
+	// SetDetailedFunction は、関数を詳しく記録する関数にする。すでにあればスナップショットを取る回数を変える。コンポーネントか関数が空、
+	// またはスナップショットを取る回数が範囲の外なら invalid_argument を返す。
 	SetDetailedFunction(context.Context, *connect.Request[v1.SetDetailedFunctionRequest]) (*connect.Response[v1.SetDetailedFunctionResponse], error)
 	// RemoveDetailedFunction は、関数を詳しく記録する関数から外す。指定されていなければ not_found を返す。
 	RemoveDetailedFunction(context.Context, *connect.Request[v1.RemoveDetailedFunctionRequest]) (*connect.Response[v1.RemoveDetailedFunctionResponse], error)
@@ -1533,7 +1750,7 @@ type ProbeServiceClient interface {
 	// その代わりになる。行を観測する定義は、そのコンポーネントの今のビルドの版（コミット）に固定する。定義が正しく
 	// なければ invalid_argument、まだビルドしていなければ failed_precondition を返す。
 	SetProbe(context.Context, *connect.Request[v1.SetProbeRequest]) (*connect.Response[v1.SetProbeResponse], error)
-	// RemoveProbe は、観測する箇所を外す。足した定義は消し、組み込みの定義は外した印を付ける（RestoreProbe で戻せる）。
+	// RemoveProbe は、観測する箇所を外す。足した定義は消し、組み込みの定義は外したマークを付ける（RestoreProbe で戻せる）。
 	RemoveProbe(context.Context, *connect.Request[v1.RemoveProbeRequest]) (*connect.Response[v1.RemoveProbeResponse], error)
 	// RestoreProbe は、外した組み込みの定義を戻す。外していなければ not_found を返す。
 	RestoreProbe(context.Context, *connect.Request[v1.RestoreProbeRequest]) (*connect.Response[v1.RestoreProbeResponse], error)
@@ -1614,7 +1831,7 @@ type ProbeServiceHandler interface {
 	// その代わりになる。行を観測する定義は、そのコンポーネントの今のビルドの版（コミット）に固定する。定義が正しく
 	// なければ invalid_argument、まだビルドしていなければ failed_precondition を返す。
 	SetProbe(context.Context, *connect.Request[v1.SetProbeRequest]) (*connect.Response[v1.SetProbeResponse], error)
-	// RemoveProbe は、観測する箇所を外す。足した定義は消し、組み込みの定義は外した印を付ける（RestoreProbe で戻せる）。
+	// RemoveProbe は、観測する箇所を外す。足した定義は消し、組み込みの定義は外したマークを付ける（RestoreProbe で戻せる）。
 	RemoveProbe(context.Context, *connect.Request[v1.RemoveProbeRequest]) (*connect.Response[v1.RemoveProbeResponse], error)
 	// RestoreProbe は、外した組み込みの定義を戻す。外していなければ not_found を返す。
 	RestoreProbe(context.Context, *connect.Request[v1.RestoreProbeRequest]) (*connect.Response[v1.RestoreProbeResponse], error)
@@ -1688,7 +1905,7 @@ func (UnimplementedProbeServiceHandler) RestoreProbe(context.Context, *connect.R
 
 // SourceServiceClient is a client for the kaidoku.ui.v1.SourceService service.
 type SourceServiceClient interface {
-	// OpenSource は、component の file（フレームのファイル。リポジトリからの相対パスか、箱の中の絶対パス）を開き、
+	// OpenSource は、component の file（フレームのファイル。リポジトリからの相対パスか、コンテナの中の絶対パス）を開き、
 	// 中身と line の permalink を返す。リポジトリの外のファイル（Go の標準ライブラリなど）は、誤りにせず
 	// outside_repository を true にして返す（中身は空）。まだビルドしていないコンポーネントと、参照先にないファイルは
 	// not_found、行が 1 より小さいか、パスの形が正しくなければ invalid_argument を返す。
@@ -1819,7 +2036,7 @@ func (c *sourceServiceClient) GetLineFeatureGates(ctx context.Context, req *conn
 
 // SourceServiceHandler is an implementation of the kaidoku.ui.v1.SourceService service.
 type SourceServiceHandler interface {
-	// OpenSource は、component の file（フレームのファイル。リポジトリからの相対パスか、箱の中の絶対パス）を開き、
+	// OpenSource は、component の file（フレームのファイル。リポジトリからの相対パスか、コンテナの中の絶対パス）を開き、
 	// 中身と line の permalink を返す。リポジトリの外のファイル（Go の標準ライブラリなど）は、誤りにせず
 	// outside_repository を true にして返す（中身は空）。まだビルドしていないコンポーネントと、参照先にないファイルは
 	// not_found、行が 1 より小さいか、パスの形が正しくなければ invalid_argument を返す。

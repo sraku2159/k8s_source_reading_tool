@@ -299,13 +299,15 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		Snapshots:  snapshots,
 		// ダンプの中を見る口。opts.snapshots が nil なら nil（中を見る要求は failed_precondition）。
 		SnapshotReader: opts.snapshots,
-		Breakpoints:    breakpointsAPI,
-		Events:         events,
-		Publisher:      events,
-		UI:             web.UI(),
-		Port:           port,
-		Context:        ctx,
-		Logger:         log,
+		// 詳しく記録する関数の入口で取ったスナップショットの一覧と、開く・消す操作（#372、#400）。opts.captures が nil なら nil。
+		Captures:    opts.captures,
+		Breakpoints: breakpointsAPI,
+		Events:      events,
+		Publisher:   events,
+		UI:          web.UI(),
+		Port:        port,
+		Context:     ctx,
+		Logger:      log,
 
 		// 詳しく記録する関数の一覧（#372）。記録にも同じ一覧を渡している。
 		DetailedFunctions: detailed,
