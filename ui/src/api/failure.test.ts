@@ -27,6 +27,18 @@ describe("failureMessage", () => {
     );
   });
 
+  it("uses the common reason when the page has none, and the page's reason over it", () => {
+    expect(failureMessage("取得", new ConnectError("down", Code.Unavailable), reasons)).toBe(
+      "取得に失敗しました。バックエンドにつながりません（unavailable）: down",
+    );
+    expect(failureMessage("取得", new ConnectError("slow", Code.DeadlineExceeded))).toBe(
+      "取得に失敗しました。バックエンドから時間内に応答がありませんでした（deadline_exceeded）: slow",
+    );
+    expect(
+      failureMessage("取得", new ConnectError("down", Code.Unavailable), { [Code.Unavailable]: "止めています" }),
+    ).toBe("取得に失敗しました。止めています（unavailable）: down");
+  });
+
   it("treats a thrown value that is not a ConnectError as unknown", () => {
     expect(failureMessage("取得", new Error("network down"), reasons)).toBe(
       "取得に失敗しました（unknown）: network down",

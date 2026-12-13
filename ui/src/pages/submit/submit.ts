@@ -39,7 +39,6 @@ const codeDescriptions: FailureReasons = {
   [Code.AlreadyExists]: "同じ名前のオブジェクトがすでにあります",
   [Code.NotFound]: "対象が見つかりません",
   [Code.FailedPrecondition]: "クラスタの準備ができていません。クラスタを起動してから試してください",
-  [Code.Unavailable]: "バックエンドにつながりません",
   [Code.Internal]: "バックエンドで誤りが起きました",
 };
 

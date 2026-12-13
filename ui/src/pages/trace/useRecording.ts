@@ -1,12 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
-
-/** 記録の API の失敗の文。 */
-function describeRecordingError(action: string, err: unknown): string {
-  const e = ConnectError.from(err);
-  return `${action}に失敗しました（${Code[e.code]}）: ${e.rawMessage}`;
-}
+import { failureMessage } from "../../api/failure";
 
 /** 記録の状態。unknown は、まだ読んでいないか、読めなかったこと。 */
 export type RecordingStatus =
@@ -57,7 +52,7 @@ export function useRecording({ active = true, intervalMs = 2000 }: UseRecordingO
         },
         (err: unknown) => {
           if (!signal.aborted) {
-            setStatus({ state: "unknown", message: describeRecordingError("記録の状態の取得", err) });
+            setStatus({ state: "unknown", message: failureMessage("記録の状態の取得", err) });
           }
         },
       ),
@@ -91,7 +86,7 @@ export function useRecording({ active = true, intervalMs = 2000 }: UseRecordingO
       (err: unknown) => {
         // 止める前に記録が終わっていたとき（not_found）は、止まっているので失敗とはしない。
         if (ConnectError.from(err).code !== Code.NotFound) {
-          setStopError(describeRecordingError("記録の停止", err));
+          setStopError(failureMessage("記録の停止", err));
         }
         setTick((t) => t + 1);
       },

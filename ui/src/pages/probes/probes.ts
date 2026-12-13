@@ -192,7 +192,6 @@ const codeDescriptions: FailureReasons = {
     "このコンポーネントはまだビルドしていないか、この起動のしかたでは観測する箇所を変えられません",
   [Code.InvalidArgument]: "定義が正しくありません",
   [Code.NotFound]: "見つかりません。すでに戻したのかもしれません",
-  [Code.Unavailable]: "バックエンドにつながりません",
 };
 
 /** 操作 action（例: 観測する箇所の追加）に失敗したときの文。 */

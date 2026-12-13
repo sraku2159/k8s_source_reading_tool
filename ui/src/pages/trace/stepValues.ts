@@ -1,4 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
+import { failureMessage } from "../../api/failure";
 import type { FrameValues, Value } from "../../gen/common/v1/common_pb";
 import type { StepValues } from "../../gen/trace/v1/trace_pb";
 
@@ -70,5 +71,5 @@ export function stepValuesErrorState(err: unknown): StepValuesState {
   if (e.code === Code.NotFound) {
     return { state: "none" };
   }
-  return { state: "failed", message: `値の取得に失敗しました（${Code[e.code]}）: ${e.rawMessage}` };
+  return { state: "failed", message: failureMessage("値の取得", e) };
 }

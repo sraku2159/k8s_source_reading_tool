@@ -31,7 +31,6 @@ const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:
     "ダンプを開けません。コンポーネントごとのコンテナを使って起動していないか、ダンプを置いたコンテナが動いていません",
   [Code.NotFound]: "スナップショットかダンプが見つかりません。すでに消えているかもしれません",
-  [Code.Unavailable]: "バックエンドにつながりません",
 };
 
 /** ダンプの中を見る操作 action（例: goroutine の一覧の取得）に失敗したときの文。 */

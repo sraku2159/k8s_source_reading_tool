@@ -85,7 +85,7 @@ describe("TraceListPage", () => {
       },
     });
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "トレースの一覧の取得に失敗しました（Unavailable）: store is down",
+      "トレースの一覧の取得に失敗しました。バックエンドにつながりません（unavailable）: store is down",
     );
   });
 });
@@ -288,7 +288,9 @@ describe("TracePage", () => {
         throw new ConnectError("trace nope", Code.NotFound);
       },
     });
-    expect((await screen.findByRole("alert")).textContent).toBe("トレースが見つかりません: trace nope");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "トレースの取得に失敗しました。トレースが見つかりません（not_found）: trace nope",
+    );
   });
 });
 

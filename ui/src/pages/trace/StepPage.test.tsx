@@ -296,7 +296,7 @@ describe("StepPage", () => {
     expect(within(flow).queryByRole("button", { name: /の引数とローカル変数$/ })).toBeNull();
 
     await act(() => router.navigate("/traces/t1/steps/s2"));
-    expect((await screen.findByRole("alert")).textContent).toBe("値の取得に失敗しました（Internal）: disk");
+    expect((await screen.findByRole("alert")).textContent).toBe("値の取得に失敗しました（internal）: disk");
   });
 
   it("shows a step that arrives while recording, and waits for the links until the trace is finished", async () => {

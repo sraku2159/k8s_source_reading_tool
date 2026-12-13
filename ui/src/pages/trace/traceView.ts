@@ -1,5 +1,6 @@
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
+import { failureMessage } from "../../api/failure";
 import type { CorrelationKey, Step } from "../../gen/trace/v1/trace_pb";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 
@@ -155,11 +156,7 @@ export function formatDateTime(time: Timestamp | undefined): string {
 
 /** トレースを読めなかったときの文。 */
 export function describeTraceError(action: string, err: unknown): string {
-  const e = ConnectError.from(err);
-  if (e.code === Code.NotFound) {
-    return `トレースが見つかりません: ${e.rawMessage}`;
-  }
-  return `${action}に失敗しました（${Code[e.code]}）: ${e.rawMessage}`;
+  return failureMessage(action, err, { [Code.NotFound]: "トレースが見つかりません" });
 }
 
 /** トレースのステップの並びに差し込む、記録の途中に取ったスナップショットのマーク。 */
