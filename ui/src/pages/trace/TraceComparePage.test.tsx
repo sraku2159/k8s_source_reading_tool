@@ -85,7 +85,7 @@ describe("TraceComparePage", () => {
   it("shows which steps differ between two Deployments that differ only in replicas", async () => {
     open("/traces/compare?a=r2&b=r3", { getTrace });
     const result = await screen.findByLabelText("比べた結果");
-    expect(result.textContent).toBe("形が違います（2 種類のステップで数が違います）。");
+    expect(result.textContent).toBe("数が違うステップの種類が 2 個あります。");
 
     const counts = screen.getByRole("table", { name: "ステップの種類ごとの数" });
     expect(rowsOf(counts)).toEqual([
@@ -99,7 +99,9 @@ describe("TraceComparePage", () => {
       [scheduler, "scheduler-binder-bind", "2", "3", "数が違う"],
     ]);
     expect(
-      screen.getByText(/関係しない処理、関連付けられなかった処理と捨てたイベント（A 1 件、B 1 件）は比べません/),
+      screen.getByText(
+        /関係しない処理、関連付けられなかった処理と、取りこぼしたイベント（A 1 件、B 1 件）は比べません/,
+      ),
     ).toBeTruthy();
 
     // 違うステップだけを、A と B を横に並べて出す。
@@ -136,7 +138,7 @@ describe("TraceComparePage", () => {
 
   it("says the shape is the same when only the repetitions differ", async () => {
     open("/traces/compare?a=r3&b=r3again", { getTrace });
-    expect((await screen.findByLabelText("比べた結果")).textContent).toBe("同じ形です。");
+    expect((await screen.findByLabelText("比べた結果")).textContent).toBe("ステップの種類ごとの数がすべて同じです。");
     expect(screen.queryByRole("region", { name: "違うステップ" })).toBeNull();
   });
 
@@ -195,7 +197,7 @@ describe("choosing two traces in the list", () => {
     const link = screen.getByRole("link", { name: "選んだ2つを比較する" });
     expect(link.getAttribute("href")).toBe("/traces/compare?a=r2&b=r3again");
     fireEvent.click(link);
-    expect((await screen.findByLabelText("比べた結果")).textContent).toMatch(/^形が違います/);
+    expect((await screen.findByLabelText("比べた結果")).textContent).toMatch(/^数が違うステップの種類が/);
     expect(router.state.location.pathname).toBe("/traces/compare");
   });
 });
