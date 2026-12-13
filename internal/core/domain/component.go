@@ -33,6 +33,37 @@ type ComponentDefinition struct {
 	Connections []Connection
 	// ProbeSet は、観測する箇所の定義への参照。
 	ProbeSet string
+	// LeaderElection は、コンポーネントが leader election に加わるときの情報。加わらないコンポーネントでは nil。
+	LeaderElection *LeaderElection
+}
+
+// LeaderElection は、leader election に加わるコンポーネントを道具が扱うための情報
+// （docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」）。
+//   - 起動する前に Lease を消す。kube-controller-manager は終わるときに Lease を手放さないので、消さないと
+//     起動し直したプロセスは古い Lease の期限が切れるまで待つ（リースの期間を延ばす案B では最大で期間いっぱい）。
+//   - Delve で止めているあいだにリーダーを失って自分で終わったら（LostLog を含むログと終了コード1）、起動し直して
+//     トレースに印（RestartMark）を残す（案C）。
+type LeaderElection struct {
+	// Lease は、コンポーネントがリーダーを取るのに使う Lease。
+	Lease LeaseRef
+	// LostLog は、リーダーを失って終わるときに動いているあいだのログ（LogRun）に出る文。大文字と小文字を区別せずに、
+	// ログの行に含まれるかで見分ける（例: kube-scheduler の "Leaderelection lost"、kube-controller-manager の
+	// "leaderelection lost/stopped" は、どちらも "leaderelection lost" で見分けられる）。
+	LostLog string
+}
+
+// LeaseRef は、kube-apiserver の Lease（coordination.k8s.io）の場所。
+type LeaseRef struct {
+	Namespace string
+	Name      string
+}
+
+// Validate は、Namespace と Name がどちらも空でないことを確かめる。
+func (r LeaseRef) Validate() error {
+	if r.Namespace == "" || r.Name == "" {
+		return fmt.Errorf("lease %q/%q needs both a namespace and a name: %w", r.Namespace, r.Name, ErrInvalidArgument)
+	}
+	return nil
 }
 
 // CertificateUsage は証明書の用途。
@@ -82,6 +113,14 @@ func ValidateCatalog(defs []ComponentDefinition) error {
 		for _, c := range d.Connections {
 			if _, ok := byName[c.To]; !ok {
 				return fmt.Errorf("component %q connects to undefined component %q", d.Name, c.To)
+			}
+		}
+		if le := d.LeaderElection; le != nil {
+			if err := le.Lease.Validate(); err != nil {
+				return fmt.Errorf("component %q: %w", d.Name, err)
+			}
+			if le.LostLog == "" {
+				return fmt.Errorf("component %q: leader election needs the log line printed when leadership is lost", d.Name)
 			}
 		}
 	}
