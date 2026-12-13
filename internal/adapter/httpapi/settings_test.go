@@ -166,7 +166,7 @@ func TestFailedRebuildIsPublished(t *testing.T) {
 func TestNewRequiresSettings(t *testing.T) {
 	events := eventrpc.New(eventrpc.Config{})
 	catalog := failingCatalog{}
-	_, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: catalog, Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
+	_, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: catalog, Logs: newStubLogs(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
 	if err == nil || !strings.Contains(err.Error(), "Settings") {
 		t.Errorf("err = %v, want Settings is required", err)
 	}

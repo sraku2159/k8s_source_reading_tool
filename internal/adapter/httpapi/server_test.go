@@ -100,6 +100,7 @@ type fixture struct {
 	srv      *httptest.Server
 	cluster  *stubCluster
 	settings *stubSettings
+	logs     *stubLogs
 	events   *eventrpc.Publisher
 	server   *httpapi.Server
 }
@@ -107,7 +108,7 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	f := &fixture{cluster: newStub(), settings: &stubSettings{}, events: eventrpc.New(eventrpc.Config{})}
+	f := &fixture{cluster: newStub(), settings: &stubSettings{}, logs: newStubLogs(), events: eventrpc.New(eventrpc.Config{})}
 	var err error
 	catalog, err := componentcatalogfake.New(
 		domain.ComponentDefinition{Name: "etcd"},
@@ -127,14 +128,16 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f.server, err = httpapi.New(httpapi.Config{
-		Cluster:    f.cluster,
-		Components: catalog,
-		Settings:   f.settings,
-		Events:     f.events,
-		Publisher:  f.events,
-		UI:         fstest.MapFS{"index.html": {Data: []byte("<html>index</html>")}, "assets/app.js": {Data: []byte("js")}},
-		Port:       port,
-		Context:    ctx,
+		Cluster:      f.cluster,
+		Components:   catalog,
+		Settings:     f.settings,
+		Logs:         f.logs,
+		LogHeartbeat: 20 * time.Millisecond,
+		Events:       f.events,
+		Publisher:    f.events,
+		UI:           fstest.MapFS{"index.html": {Data: []byte("<html>index</html>")}, "assets/app.js": {Data: []byte("js")}},
+		Port:         port,
+		Context:      ctx,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -357,7 +360,7 @@ func (failingCatalog) Get(context.Context, domain.ComponentName) (domain.Compone
 
 func TestListComponentsReportsCatalogErrors(t *testing.T) {
 	events := eventrpc.New(eventrpc.Config{})
-	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: failingCatalog{}, Settings: &stubSettings{}, Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
+	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: failingCatalog{}, Settings: &stubSettings{}, Logs: newStubLogs(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +372,7 @@ func TestListComponentsReportsCatalogErrors(t *testing.T) {
 
 func TestNewRequiresComponents(t *testing.T) {
 	events := eventrpc.New(eventrpc.Config{})
-	_, err := httpapi.New(httpapi.Config{Cluster: newStub(), Settings: &stubSettings{}, Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
+	_, err := httpapi.New(httpapi.Config{Cluster: newStub(), Settings: &stubSettings{}, Logs: newStubLogs(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
 	if err == nil || !strings.Contains(err.Error(), "Components") {
 		t.Errorf("err = %v, want Components is required", err)
 	}
@@ -496,7 +499,7 @@ func TestUIBeforeBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: catalog, Settings: &stubSettings{}, Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: ctx})
+	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: catalog, Settings: &stubSettings{}, Logs: newStubLogs(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: ctx})
 	if err != nil {
 		t.Fatal(err)
 	}

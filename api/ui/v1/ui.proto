@@ -29,6 +29,12 @@ service ClusterService {
   // 進み具合は component-state のイベントで、失敗は cluster-progress のイベント（手順の名前は rebuild）で届く。
   // 別の操作が進行中なら aborted を、まだビルドしていなければ failed_precondition を返す。
   rpc RebuildComponent(RebuildComponentRequest) returns (RebuildComponentResponse);
+  // WatchLogs は、コンポーネントのビルドのログか実行のログを、開いた時点までの分を流したあと、増える分を流し続ける。
+  // ログのページを開いているあいだだけ張る流れで、EventService の流れには載せない（ログは量が多く、開いていない
+  // タブにまで配ると無駄になるため。同時の接続は、タブごとにイベントの流れとこの流れの2本まで）。
+  // 最初に lines が空の応答を送り、そのあとも、つないだままにするため一定の間隔で空の応答を送る。
+  // 知らないコンポーネントは not_found、kind が build でも run でもなければ invalid_argument を返す。
+  rpc WatchLogs(WatchLogsRequest) returns (stream WatchLogsResponse);
   // StartCluster は、クラスタの起動を裏で始めて、すぐに返す。進み具合は EventService の cluster-progress と
   // component-state のイベントで届く。別の操作が進行中なら aborted を返す。
   rpc StartCluster(StartClusterRequest) returns (StartClusterResponse);
@@ -194,6 +200,22 @@ message RebuildComponentRequest {
   kaidoku.common.v1.Settings settings = 2;
 }
 message RebuildComponentResponse {}
+
+message WatchLogsRequest {
+  string component = 1;
+  // kind は、ログの種類（build か run、domain.LogKind）。
+  string kind = 2;
+}
+message WatchLogsResponse {
+  // lines は、届いた順のログの行。空なら、流れを開いたことか、つないだままにするための知らせ。
+  repeated LogLine lines = 1;
+}
+
+// LogLine はログの1行（domain.LogLine のうち、流れの指定で決まらないもの）。
+message LogLine {
+  google.protobuf.Timestamp time = 1;
+  string text = 2;
+}
 
 message StartClusterRequest {
   // pins は、ソースの名前ごとの参照先の指定。なければ定義の既定に従う。
