@@ -51,6 +51,9 @@ type options struct {
 	// snapshots は、スナップショットを取る実装（バックエンドの箱の、箱のエージェント越しの実装）。nil なら
 	// スナップショットの操作を組み立てない。
 	snapshots port.Snapshots
+	// debugger は、登録された debugger の代わりに使うデバッガ（バックエンドの箱の、箱のエージェント越しの実装）。
+	// nil なら、-use で debugger を選んだときだけブレークポイントの操作を組み立てる。
+	debugger port.Debugger
 }
 
 func parseOptions(args []string, stderr io.Writer) (options, error) {
@@ -260,6 +263,15 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	breakpoints, err := newBreakpoints(env, opts, cluster, events, log)
+	if err != nil {
+		return nil, err
+	}
+	var breakpointsAPI httpapi.Breakpoints
+	if breakpoints != nil {
+		closers = append(closers, breakpointsCloser{breakpoints})
+		breakpointsAPI = breakpoints
+	}
 	relay, err := cluster.RelayStates(ctx)
 	if err != nil {
 		return nil, err
@@ -280,6 +292,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		Snapshots:  snapshots,
 		// ダンプの中を見る口。opts.snapshots が nil なら nil（中を見る要求は failed_precondition）。
 		SnapshotReader: opts.snapshots,
+		Breakpoints:    breakpointsAPI,
 		Events:         events,
 		Publisher:      events,
 		UI:             web.UI(),

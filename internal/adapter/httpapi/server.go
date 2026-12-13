@@ -81,6 +81,8 @@ type Config struct {
 	SnapshotReader port.SnapshotReader
 	// SnapshotViewIdle は、開いたダンプを使われないまま開いておく時間。0 なら DefaultSnapshotViewIdle。
 	SnapshotViewIdle time.Duration
+	// Breakpoints は、ブレークポイントの操作。nil なら一覧は空、ほかは failed_precondition を返す。
+	Breakpoints Breakpoints
 	// LogHeartbeat は、ログの流れで空の応答を送る間隔。0 なら DefaultLogHeartbeat。
 	LogHeartbeat time.Duration
 	// Events は EventService の実装（eventpublisher/eventrpc の Publisher）。
@@ -156,6 +158,7 @@ func New(cfg Config) (*Server, error) {
 		context.AfterFunc(cfg.Context, snapshots.views.closeAll)
 	}
 	api.Handle(uiv1connect.NewSnapshotServiceHandler(snapshots, connect.WithReadMaxBytes(maxRequestBytes)))
+	api.Handle(uiv1connect.NewBreakpointServiceHandler(breakpointService{breakpoints: cfg.Breakpoints}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle("/", http.NotFoundHandler())
 	s.mux.Handle(APIPrefix+"/", http.StripPrefix(APIPrefix, api))
