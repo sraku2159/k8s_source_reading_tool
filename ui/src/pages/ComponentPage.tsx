@@ -2,7 +2,7 @@ import { NavLink, Outlet, useParams } from "react-router";
 import { findState, stateLabel } from "../cluster/componentState";
 import { useComponentStates } from "../cluster/useComponentStates";
 
-/** コンポーネントの詳細。今の状態と、子のページ（設定値、参照先など）への移動を出し、子のページを表示する。 */
+/** コンポーネントの詳細。今の状態と、子のページ（設定値、feature gate、参照先など）への移動を出し、子のページを表示する。 */
 export function ComponentPage() {
   const { component = "" } = useParams();
   const { states, error } = useComponentStates();
@@ -21,7 +21,7 @@ export function ComponentPage() {
         <NavLink to="." end>
           設定値
         </NavLink>{" "}
-        <NavLink to="source">参照先</NavLink>
+        <NavLink to="feature-gates">feature gate</NavLink> <NavLink to="source">参照先</NavLink>
       </nav>
       <Outlet />
     </section>
