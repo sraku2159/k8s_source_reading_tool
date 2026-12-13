@@ -126,7 +126,11 @@ func stateChangeToProto(c domain.StateChange) (*agentv1.StateChange, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &agentv1.StateChange{Component: string(c.Component), State: state, Build: build, Time: commonproto.TimeToProto(c.Time), Reason: c.Reason}, nil
+	out := &agentv1.StateChange{Component: string(c.Component), State: state, Build: build, Time: commonproto.TimeToProto(c.Time), Reason: c.Reason}
+	if c.Exit != nil {
+		out.Exit = &agentv1.ProcessExit{Code: int32(c.Exit.Code)}
+	}
+	return out, nil
 }
 
 func stateChangeFromProto(c *agentv1.StateChange) (domain.StateChange, error) {
@@ -138,13 +142,17 @@ func stateChangeFromProto(c *agentv1.StateChange) (domain.StateChange, error) {
 	if err != nil {
 		return domain.StateChange{}, err
 	}
-	return domain.StateChange{
+	out := domain.StateChange{
 		Component: domain.ComponentName(c.GetComponent()),
 		State:     state,
 		Build:     build,
 		Time:      commonproto.TimeFromProto(c.GetTime()),
 		Reason:    c.GetReason(),
-	}, nil
+	}
+	if e := c.GetExit(); e != nil {
+		out.Exit = &domain.ProcessExit{Code: int(e.GetCode())}
+	}
+	return out, nil
 }
 
 func logLineToProto(l domain.LogLine) (*agentv1.LogLine, error) {

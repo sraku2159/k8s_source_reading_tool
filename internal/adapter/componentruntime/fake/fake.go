@@ -94,7 +94,11 @@ func (s *Runtime) get(name domain.ComponentName) (*component, error) {
 
 // notify は、コンポーネントの今のプロセスの状態とビルドの状態を流す。s.mu を持った状態で呼ぶ。
 func (s *Runtime) notify(c *component, reason string) {
-	change := domain.StateChange{Component: c.spec.Name, State: c.state, Build: c.build, Time: time.Now(), Reason: reason}
+	s.publish(domain.StateChange{Component: c.spec.Name, State: c.state, Build: c.build, Time: time.Now(), Reason: reason})
+}
+
+// publish は change を流す。s.mu を持った状態で呼ぶ。
+func (s *Runtime) publish(change domain.StateChange) {
 	for ch := range s.stateSubs {
 		select {
 		case ch <- change:
@@ -290,6 +294,30 @@ func (s *Runtime) stop(name domain.ComponentName) error {
 	s.log(c, domain.LogRun, "shutting down")
 	c.pid = 0
 	s.setState(c, domain.StateStopped, "")
+	return nil
+}
+
+// Exit は、動いている name のプロセスが、Stop を経ずに終了コード code で自分で終わったことにする。終わる前に、
+// 動いているあいだのログ（domain.LogRun）に lines を書く（リーダーを失ったことを示すログなど）。テストが、
+// プロセスが落ちたときの扱いを確かめるのに使う。動いていなければ domain.ErrNotReady を返す。
+func (s *Runtime) Exit(name domain.ComponentName, code int, lines ...string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.get(name)
+	if err != nil {
+		return err
+	}
+	if c.state != domain.StateRunning {
+		return fmt.Errorf("fake runtime: %q is not running: %w", name, domain.ErrNotReady)
+	}
+	for _, line := range lines {
+		s.log(c, domain.LogRun, line)
+	}
+	reason := fmt.Sprintf("exited: exit status %d", code)
+	s.log(c, domain.LogRun, reason)
+	c.pid = 0
+	c.state = domain.StateFailed
+	s.publish(domain.StateChange{Component: c.spec.Name, State: c.state, Build: c.build, Time: time.Now(), Reason: reason, Exit: &domain.ProcessExit{Code: code}})
 	return nil
 }
 
