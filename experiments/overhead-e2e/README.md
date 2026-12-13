@@ -40,7 +40,7 @@ go run -tags experiment ./experiments/overhead-e2e -kubeconfig $EXP/secrets/kube
 
 - 追跡なしが延びたのは 1組目（69.2ms）、5組目（37.3ms）、15組目（40.2ms）、18組目（33.6ms）。ほかの組の追跡なしは 19〜27ms。
 - 1組目は、クラスタを起動してから最初の作成。
-- 5、15、18組目は、kube-apiserver の CPU ティックが 20〜25 で、ほかの多くの組（11〜16）の1.5〜2倍だった。etcd、kube-controller-manager、kube-scheduler のティックは普段と同じ。
+- 5、15、18組目は、kube-apiserver の CPU ティックが 20〜25 で、ほかの多くの組（11〜16）の1.5〜2倍だった。etcd、kube-controller-manager、kube-scheduler のティックはほかの組と同じ。
 - ホストの steal（0〜3）、iowait（0〜3）、load（1未満、CPU は4つ）は、延びた組でも延びなかった組と同じだった。ホストのほかの負荷が原因ではない。
 - ただし、21組目も kube-apiserver のティックが 25 だったが、追跡なしは 24.2ms で延びなかった。kube-apiserver の CPU が多いと必ず延びるわけではない。
 - uprobe を外すことが原因だとはみていない。外すのは毎組の追跡ありのあとだが、延びたのは一部の組だけで、uprobe を一度も付けない偽の追跡の結果（`run15-held.txt` の14組目の追跡なし 39.3ms、15組目の追跡あり 38.4ms）でも同じくらいの延びが出ている。
