@@ -1,13 +1,20 @@
 import type { Transport } from "@connectrpc/connect";
 import { createContext, use, useEffect, useEffectEvent, useMemo, type ReactNode } from "react";
 import type { EventsDropped } from "../gen/ui/v1/ui_pb";
-import { createClusterClient, createEventClient, type ClusterClient } from "./client";
+import {
+  createClusterClient,
+  createEventClient,
+  createObjectClient,
+  type ClusterClient,
+  type ObjectClient,
+} from "./client";
 import type { EventKind } from "./eventData";
 import { createEventHub, type EventHandler, type EventHub, type EventHubOptions } from "./eventHub";
 
 /** ページが使う API。ページはこれを通してだけバックエンドと話す。 */
 export interface Api {
   cluster: ClusterClient;
+  objects: ObjectClient;
   events: EventHub;
 }
 
@@ -25,6 +32,7 @@ export function ApiProvider({ transport, hubOptions, children }: ApiProviderProp
   const api = useMemo<Api>(
     () => ({
       cluster: createClusterClient(transport),
+      objects: createObjectClient(transport),
       events: createEventHub(createEventClient(transport), hubOptions),
     }),
     [transport, hubOptions],

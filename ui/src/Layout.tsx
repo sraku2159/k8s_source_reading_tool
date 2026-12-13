@@ -39,6 +39,7 @@ export function Layout() {
     <>
       <header>
         <Link to="/">kaidoku-dev</Link>
+        <Link to="/submit">データの送信</Link>
         <Link to="/traces">トレース</Link>
       </header>
       <Breadcrumbs />

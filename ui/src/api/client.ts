@@ -1,6 +1,6 @@
 import { createClient, type Client, type Transport } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
-import { ClusterService, EventService } from "../gen/ui/v1/ui_pb";
+import { ClusterService, EventService, ObjectService } from "../gen/ui/v1/ui_pb";
 
 /** API を置くパスの頭（internal/adapter/httpapi の APIPrefix）。UI と同じオリジンなので、パスだけでよい。 */
 export const apiBaseUrl = "/api";
@@ -13,6 +13,9 @@ export function createApiTransport(baseUrl: string = apiBaseUrl): Transport {
 /** クラスタの状態を見ることと、起動、停止、データの初期化（api/ui/v1 の ClusterService）。 */
 export type ClusterClient = Client<typeof ClusterService>;
 
+/** データの送信（api/ui/v1 の ObjectService）。種類の一覧、テンプレートとスキーマ、作成、更新、削除の送信。 */
+export type ObjectClient = Client<typeof ObjectService>;
+
 /** UI へのイベントの配信（api/ui/v1 の EventService）。流れは watchEvents で読む。 */
 export type EventClient = Client<typeof EventService>;
 
@@ -22,4 +25,8 @@ export function createClusterClient(transport: Transport): ClusterClient {
 
 export function createEventClient(transport: Transport): EventClient {
   return createClient(EventService, transport);
+}
+
+export function createObjectClient(transport: Transport): ObjectClient {
+  return createClient(ObjectService, transport);
 }

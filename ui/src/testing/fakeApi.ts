@@ -4,6 +4,7 @@ import { eventSchemas, type EventData, type EventKind } from "../api/eventData";
 import {
   ClusterService,
   EventService,
+  ObjectService,
   UIEventSchema,
   WatchEventsResponseSchema,
   type WatchEventsRequest,
@@ -13,6 +14,7 @@ import {
 /** 偽のサーバーの実装。書かなかった RPC は空の応答を返す。 */
 export interface FakeServices {
   cluster?: Partial<ServiceImpl<typeof ClusterService>>;
+  objects?: Partial<ServiceImpl<typeof ObjectService>>;
   watchEvents?: ServiceImpl<typeof EventService>["watchEvents"];
 }
 
@@ -27,6 +29,12 @@ const emptyCluster: ServiceImpl<typeof ClusterService> = {
   resetData: () => ({}),
   // 書かなければ、何も流さずにすぐ終える。
   watchLogs: async function* () {},
+};
+
+const emptyObjects: ServiceImpl<typeof ObjectService> = {
+  listKinds: () => ({}),
+  getKind: () => ({}),
+  submitObject: () => ({}),
 };
 
 const heartbeat = (): WatchEventsResponse =>
@@ -56,6 +64,7 @@ async function* idleWatch(_req: WatchEventsRequest, ctx: HandlerContext): AsyncI
 export function createFakeTransport(services: FakeServices = {}): Transport {
   return createRouterTransport(({ service }) => {
     service(ClusterService, { ...emptyCluster, ...services.cluster });
+    service(ObjectService, { ...emptyObjects, ...services.objects });
     service(EventService, { watchEvents: services.watchEvents ?? idleWatch });
   });
 }
