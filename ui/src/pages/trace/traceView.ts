@@ -161,3 +161,36 @@ export function describeTraceError(action: string, err: unknown): string {
   }
   return `${action}に失敗しました（${Code[e.code]}）: ${e.rawMessage}`;
 }
+
+/** トレースのステップの並びに差し込む、記録の途中に取ったスナップショットの印。 */
+export interface SnapshotMarkRow {
+  id: string;
+  takenAt?: Timestamp;
+}
+
+/** ステップの並びの1行。ステップか、スナップショットの印。 */
+export type TraceLine = { kind: "step"; row: StepRow } | { kind: "snapshot"; mark: SnapshotMarkRow };
+
+/** 時刻をナノ秒にしたもの（比べるため）。 */
+const toNanos = (t: Timestamp): bigint => t.seconds * 1_000_000_000n + BigInt(t.nanos);
+
+/**
+ * ステップの並びに、スナップショットの印を取った時刻の位置で差し込む。印は、取った時刻より後の時刻を持つ
+ * 最初のステップの前に置く（時刻のないステップは、その印より前とみなす）。後のステップがなければ最後に置く。
+ * 取った時刻のない印も最後に置く。印どうしは渡された順（取った順）を保つ。
+ */
+export function interleaveSnapshots(rows: readonly StepRow[], marks: readonly SnapshotMarkRow[]): TraceLine[] {
+  const position = (mark: SnapshotMarkRow): number => {
+    const taken = mark.takenAt;
+    if (!taken) {
+      return rows.length;
+    }
+    const at = toNanos(taken);
+    const i = rows.findIndex((r) => r.step.time !== undefined && toNanos(r.step.time) > at);
+    return i === -1 ? rows.length : i;
+  };
+  const placed = marks.map((mark) => ({ mark, at: position(mark) }));
+  const marksAt = (i: number): TraceLine[] =>
+    placed.filter((p) => p.at === i).map((p) => ({ kind: "snapshot", mark: p.mark }));
+  return [...rows.flatMap((row, i): TraceLine[] => [...marksAt(i), { kind: "step", row }]), ...marksAt(rows.length)];
+}

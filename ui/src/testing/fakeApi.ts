@@ -5,6 +5,7 @@ import {
   ClusterService,
   EventService,
   ObjectService,
+  SnapshotService,
   TraceService,
   UIEventSchema,
   WatchEventsResponseSchema,
@@ -17,6 +18,7 @@ export interface FakeServices {
   cluster?: Partial<ServiceImpl<typeof ClusterService>>;
   objects?: Partial<ServiceImpl<typeof ObjectService>>;
   traces?: Partial<ServiceImpl<typeof TraceService>>;
+  snapshots?: Partial<ServiceImpl<typeof SnapshotService>>;
   watchEvents?: ServiceImpl<typeof EventService>["watchEvents"];
 }
 
@@ -48,6 +50,12 @@ const emptyTraces: ServiceImpl<typeof TraceService> = {
   getRecording: () => ({}),
 };
 
+const emptySnapshots: ServiceImpl<typeof SnapshotService> = {
+  takeSnapshot: () => ({}),
+  listSnapshots: () => ({}),
+  deleteSnapshot: () => ({}),
+};
+
 const heartbeat = (): WatchEventsResponse =>
   create(WatchEventsResponseSchema, { message: { case: "heartbeat", value: {} } });
 
@@ -77,6 +85,7 @@ export function createFakeTransport(services: FakeServices = {}): Transport {
     service(ClusterService, { ...emptyCluster, ...services.cluster });
     service(ObjectService, { ...emptyObjects, ...services.objects });
     service(TraceService, { ...emptyTraces, ...services.traces });
+    service(SnapshotService, { ...emptySnapshots, ...services.snapshots });
     service(EventService, { watchEvents: services.watchEvents ?? idleWatch });
   });
 }
