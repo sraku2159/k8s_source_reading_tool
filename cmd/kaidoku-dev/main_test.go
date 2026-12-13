@@ -261,6 +261,20 @@ func TestDumperRegistry(t *testing.T) {
 	}
 }
 
+// ダンプの開き方は dlv core が登録される（箱のエージェントが -use dumpopener= で選ぶ）。作るだけでは dlv を動かさない。
+func TestDumpOpenerRegistry(t *testing.T) {
+	if got := dumpOpeners.Names(); !slices.Equal(got, []string{"delve"}) {
+		t.Errorf("dumpOpeners = %v, want [delve]", got)
+	}
+	o, err := dumpOpeners.Select(Env{}, map[string]string{"dumpopener": "delve"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := o.(*delve.CoreOpener); !ok {
+		t.Errorf("-use dumpopener=delve gave %T, want *delve.CoreOpener", o)
+	}
+}
+
 func TestCorrelationRuleRegistry(t *testing.T) {
 	if got := correlationRules.Names(); !slices.Equal(got, []string{correlationbuiltin.Name, Fake}) {
 		t.Errorf("correlation rules = %v, want [builtin fake]", got)
