@@ -36,6 +36,8 @@ const (
 	ObjectServiceName = "kaidoku.ui.v1.ObjectService"
 	// TraceServiceName is the fully-qualified name of the TraceService service.
 	TraceServiceName = "kaidoku.ui.v1.TraceService"
+	// SnapshotServiceName is the fully-qualified name of the SnapshotService service.
+	SnapshotServiceName = "kaidoku.ui.v1.SnapshotService"
 	// EventServiceName is the fully-qualified name of the EventService service.
 	EventServiceName = "kaidoku.ui.v1.EventService"
 )
@@ -98,6 +100,15 @@ const (
 	// TraceServiceGetRecordingProcedure is the fully-qualified name of the TraceService's GetRecording
 	// RPC.
 	TraceServiceGetRecordingProcedure = "/kaidoku.ui.v1.TraceService/GetRecording"
+	// SnapshotServiceTakeSnapshotProcedure is the fully-qualified name of the SnapshotService's
+	// TakeSnapshot RPC.
+	SnapshotServiceTakeSnapshotProcedure = "/kaidoku.ui.v1.SnapshotService/TakeSnapshot"
+	// SnapshotServiceListSnapshotsProcedure is the fully-qualified name of the SnapshotService's
+	// ListSnapshots RPC.
+	SnapshotServiceListSnapshotsProcedure = "/kaidoku.ui.v1.SnapshotService/ListSnapshots"
+	// SnapshotServiceDeleteSnapshotProcedure is the fully-qualified name of the SnapshotService's
+	// DeleteSnapshot RPC.
+	SnapshotServiceDeleteSnapshotProcedure = "/kaidoku.ui.v1.SnapshotService/DeleteSnapshot"
 	// EventServiceWatchEventsProcedure is the fully-qualified name of the EventService's WatchEvents
 	// RPC.
 	EventServiceWatchEventsProcedure = "/kaidoku.ui.v1.EventService/WatchEvents"
@@ -771,6 +782,138 @@ func (UnimplementedTraceServiceHandler) StopRecording(context.Context, *connect.
 
 func (UnimplementedTraceServiceHandler) GetRecording(context.Context, *connect.Request[v1.GetRecordingRequest]) (*connect.Response[v1.GetRecordingResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.TraceService.GetRecording is not implemented"))
+}
+
+// SnapshotServiceClient is a client for the kaidoku.ui.v1.SnapshotService service.
+type SnapshotServiceClient interface {
+	// TakeSnapshot は、動いているすべてのコンポーネントを止めてダンプを取り、動かす。記録の途中なら、そのトレースに
+	// 印を足し、trace_id で返す。動いているコンポーネントがなければ failed_precondition、スナップショットの操作を
+	// 組み立てていなければ failed_precondition を返す。
+	TakeSnapshot(context.Context, *connect.Request[v1.TakeSnapshotRequest]) (*connect.Response[v1.TakeSnapshotResponse], error)
+	// ListSnapshots は、スナップショットを取った時刻の新しいものから順に返す。
+	ListSnapshots(context.Context, *connect.Request[v1.ListSnapshotsRequest]) (*connect.Response[v1.ListSnapshotsResponse], error)
+	// DeleteSnapshot は、ダンプを消して目録から除く。id が空なら invalid_argument、知らない ID は not_found を返す。
+	DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error)
+}
+
+// NewSnapshotServiceClient constructs a client for the kaidoku.ui.v1.SnapshotService service. By
+// default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses,
+// and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewSnapshotServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) SnapshotServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	snapshotServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("SnapshotService").Methods()
+	return &snapshotServiceClient{
+		takeSnapshot: connect.NewClient[v1.TakeSnapshotRequest, v1.TakeSnapshotResponse](
+			httpClient,
+			baseURL+SnapshotServiceTakeSnapshotProcedure,
+			connect.WithSchema(snapshotServiceMethods.ByName("TakeSnapshot")),
+			connect.WithClientOptions(opts...),
+		),
+		listSnapshots: connect.NewClient[v1.ListSnapshotsRequest, v1.ListSnapshotsResponse](
+			httpClient,
+			baseURL+SnapshotServiceListSnapshotsProcedure,
+			connect.WithSchema(snapshotServiceMethods.ByName("ListSnapshots")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteSnapshot: connect.NewClient[v1.DeleteSnapshotRequest, v1.DeleteSnapshotResponse](
+			httpClient,
+			baseURL+SnapshotServiceDeleteSnapshotProcedure,
+			connect.WithSchema(snapshotServiceMethods.ByName("DeleteSnapshot")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// snapshotServiceClient implements SnapshotServiceClient.
+type snapshotServiceClient struct {
+	takeSnapshot   *connect.Client[v1.TakeSnapshotRequest, v1.TakeSnapshotResponse]
+	listSnapshots  *connect.Client[v1.ListSnapshotsRequest, v1.ListSnapshotsResponse]
+	deleteSnapshot *connect.Client[v1.DeleteSnapshotRequest, v1.DeleteSnapshotResponse]
+}
+
+// TakeSnapshot calls kaidoku.ui.v1.SnapshotService.TakeSnapshot.
+func (c *snapshotServiceClient) TakeSnapshot(ctx context.Context, req *connect.Request[v1.TakeSnapshotRequest]) (*connect.Response[v1.TakeSnapshotResponse], error) {
+	return c.takeSnapshot.CallUnary(ctx, req)
+}
+
+// ListSnapshots calls kaidoku.ui.v1.SnapshotService.ListSnapshots.
+func (c *snapshotServiceClient) ListSnapshots(ctx context.Context, req *connect.Request[v1.ListSnapshotsRequest]) (*connect.Response[v1.ListSnapshotsResponse], error) {
+	return c.listSnapshots.CallUnary(ctx, req)
+}
+
+// DeleteSnapshot calls kaidoku.ui.v1.SnapshotService.DeleteSnapshot.
+func (c *snapshotServiceClient) DeleteSnapshot(ctx context.Context, req *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error) {
+	return c.deleteSnapshot.CallUnary(ctx, req)
+}
+
+// SnapshotServiceHandler is an implementation of the kaidoku.ui.v1.SnapshotService service.
+type SnapshotServiceHandler interface {
+	// TakeSnapshot は、動いているすべてのコンポーネントを止めてダンプを取り、動かす。記録の途中なら、そのトレースに
+	// 印を足し、trace_id で返す。動いているコンポーネントがなければ failed_precondition、スナップショットの操作を
+	// 組み立てていなければ failed_precondition を返す。
+	TakeSnapshot(context.Context, *connect.Request[v1.TakeSnapshotRequest]) (*connect.Response[v1.TakeSnapshotResponse], error)
+	// ListSnapshots は、スナップショットを取った時刻の新しいものから順に返す。
+	ListSnapshots(context.Context, *connect.Request[v1.ListSnapshotsRequest]) (*connect.Response[v1.ListSnapshotsResponse], error)
+	// DeleteSnapshot は、ダンプを消して目録から除く。id が空なら invalid_argument、知らない ID は not_found を返す。
+	DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error)
+}
+
+// NewSnapshotServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewSnapshotServiceHandler(svc SnapshotServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	snapshotServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("SnapshotService").Methods()
+	snapshotServiceTakeSnapshotHandler := connect.NewUnaryHandler(
+		SnapshotServiceTakeSnapshotProcedure,
+		svc.TakeSnapshot,
+		connect.WithSchema(snapshotServiceMethods.ByName("TakeSnapshot")),
+		connect.WithHandlerOptions(opts...),
+	)
+	snapshotServiceListSnapshotsHandler := connect.NewUnaryHandler(
+		SnapshotServiceListSnapshotsProcedure,
+		svc.ListSnapshots,
+		connect.WithSchema(snapshotServiceMethods.ByName("ListSnapshots")),
+		connect.WithHandlerOptions(opts...),
+	)
+	snapshotServiceDeleteSnapshotHandler := connect.NewUnaryHandler(
+		SnapshotServiceDeleteSnapshotProcedure,
+		svc.DeleteSnapshot,
+		connect.WithSchema(snapshotServiceMethods.ByName("DeleteSnapshot")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/kaidoku.ui.v1.SnapshotService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case SnapshotServiceTakeSnapshotProcedure:
+			snapshotServiceTakeSnapshotHandler.ServeHTTP(w, r)
+		case SnapshotServiceListSnapshotsProcedure:
+			snapshotServiceListSnapshotsHandler.ServeHTTP(w, r)
+		case SnapshotServiceDeleteSnapshotProcedure:
+			snapshotServiceDeleteSnapshotHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedSnapshotServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedSnapshotServiceHandler struct{}
+
+func (UnimplementedSnapshotServiceHandler) TakeSnapshot(context.Context, *connect.Request[v1.TakeSnapshotRequest]) (*connect.Response[v1.TakeSnapshotResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SnapshotService.TakeSnapshot is not implemented"))
+}
+
+func (UnimplementedSnapshotServiceHandler) ListSnapshots(context.Context, *connect.Request[v1.ListSnapshotsRequest]) (*connect.Response[v1.ListSnapshotsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SnapshotService.ListSnapshots is not implemented"))
+}
+
+func (UnimplementedSnapshotServiceHandler) DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SnapshotService.DeleteSnapshot is not implemented"))
 }
 
 // EventServiceClient is a client for the kaidoku.ui.v1.EventService service.

@@ -73,6 +73,8 @@ type Config struct {
 	Traces port.TraceStore
 	// Recording は、記録の開始と停止。nil なら記録の操作は failed_precondition を返し、送信しても記録を始めない。
 	Recording Recording
+	// Snapshots は、スナップショットを取り、一覧し、消す。nil なら取ると消すは failed_precondition、一覧は空を返す。
+	Snapshots Snapshots
 	// LogHeartbeat は、ログの流れで空の応答を送る間隔。0 なら DefaultLogHeartbeat。
 	LogHeartbeat time.Duration
 	// Events は EventService の実装（eventpublisher/eventrpc の Publisher）。
@@ -142,6 +144,7 @@ func New(cfg Config) (*Server, error) {
 	api.Handle(uiv1connect.NewClusterServiceHandler(s, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewObjectServiceHandler(objectService{types: cfg.Objects, submitter: cfg.Submitter, recording: cfg.Recording}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewTraceServiceHandler(traceService{store: cfg.Traces, recording: cfg.Recording}, connect.WithReadMaxBytes(maxRequestBytes)))
+	api.Handle(uiv1connect.NewSnapshotServiceHandler(snapshotService{snapshots: cfg.Snapshots}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle("/", http.NotFoundHandler())
 	s.mux.Handle(APIPrefix+"/", http.StripPrefix(APIPrefix, api))
