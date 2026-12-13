@@ -1,7 +1,7 @@
 """交互に流した測定の結果（-interleave）と、ホストの様子（-samples）を組ごとに並べる。
 
 各組の始まりから4秒（追跡なしの回が流れるあいだ）のホストの CPU ティック（busy、steal、iowait）、load の最大値、
-コンポーネントごとの CPU ティックの増え方を出す。追跡なしの回が延びた組で、何が普段と違ったかを見るため。
+コンポーネントごとの CPU ティックの増え方を出す。追跡なしの回が延びた組で、延びなかった組と何が違ったかを見るため。
 
     python3 -I slowpairs.py results/run30-ebpf-interleave.txt results/run30-ebpf-interleave-samples.jsonl
 """
