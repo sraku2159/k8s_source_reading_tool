@@ -135,6 +135,11 @@ func lineProbe(t *testing.T, b testtarget.Build) domain.Probe {
 	return p
 }
 
+// inlinedProbe は label の入口を観測する。最適化したビルドでは label が handle に埋め込まれる。
+func inlinedProbe() domain.Probe {
+	return domain.Probe{ID: "label", Component: "target", Function: "main.label", Detail: domain.DetailStep}
+}
+
 func returnProbe() domain.Probe {
 	return domain.Probe{
 		ID: "handle-return", Component: "target", Function: probeFunction, Detail: domain.DetailStep, Return: true,
@@ -149,15 +154,18 @@ func TestContract(t *testing.T) {
 			contract.RunTracer(t, func(t *testing.T) contract.TracerFixture {
 				tg := startTarget(t, b)
 				const buffer = 4
-				line, ret := lineProbe(t, b), returnProbe()
+				line, ret, inl := lineProbe(t, b), returnProbe(), inlinedProbe()
 				return contract.TracerFixture{
 					Tracer:      tracer.NewTracer(tracer.Config{EventBuffer: buffer}),
 					Target:      tg.process,
 					Probe:       probe(),
 					LineProbe:   &line,
 					ReturnProbe: &ret,
-					Trigger:     func(t *testing.T) { tg.send(t, "web") },
-					Missing:     domain.Process{Component: "target", PID: math.MaxInt32},
+					// -N -l のビルドでは label は埋め込まれず、本体の入口で観測する。どちらのビルドでも同じ確かめが通る
+					// （CI の eBPF のジョブは skip を落とすので、ビルドで分けない）。
+					InlinedProbe: &inl,
+					Trigger:      func(t *testing.T) { tg.send(t, "web") },
+					Missing:      domain.Process{Component: "target", PID: math.MaxInt32},
 					Overflow: func(t *testing.T) int {
 						const n = buffer + 6
 						for range n {
@@ -296,8 +304,8 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 
 	// 最適化したビルドでは label が handle に埋め込まれる。埋め込まれた箇所でも1回だけ発火し、2段目は
 	// 呼び出し側の handle の呼び出しの行になる（-N -l では本体の入口で、2段目は戻り番地から同じ行になる）。
-	inl := domain.Probe{ID: "label", Component: "target", Function: "main.label", Detail: domain.DetailStep,
-		Extract: []domain.Extraction{{Name: "owner", Expr: "o.Name"}}}
+	inl := inlinedProbe()
+	inl.Extract = []domain.Extraction{{Name: "owner", Expr: "o.Name"}}
 	if err := s.SetProbes(ctx, []domain.Probe{inl}); err != nil {
 		t.Fatal(err)
 	}
