@@ -70,6 +70,24 @@ func TestEventDataMatchesProtoMessages(t *testing.T) {
 			into: &uiv1.CurrentPosition{},
 			want: &uiv1.CurrentPosition{TraceId: "trace-1", StepId: "s1", Component: "etcd", Frame: &commonv1.Frame{Function: "Txn"}, Time: timestamppb.New(at)},
 		},
+		{
+			name: "breakpoint-stopped",
+			v:    usecase.BreakpointStoppedEvent{BreakpointID: "bp-1", Component: "kube-controller-manager", Goroutine: 1 << 40, Time: at},
+			into: &uiv1.BreakpointStopped{},
+			want: &uiv1.BreakpointStopped{BreakpointId: "bp-1", Component: "kube-controller-manager", Goroutine: 1 << 40, Time: timestamppb.New(at)},
+		},
+		{
+			name: "breakpoint-stopped after the breakpoint was cleared",
+			v:    usecase.BreakpointStoppedEvent{Component: "etcd", Goroutine: 7, Time: at},
+			into: &uiv1.BreakpointStopped{},
+			want: &uiv1.BreakpointStopped{Component: "etcd", Goroutine: 7, Time: timestamppb.New(at)},
+		},
+		{
+			name: "breakpoint-continued",
+			v:    usecase.BreakpointContinuedEvent{Component: "etcd", Time: at},
+			into: &uiv1.BreakpointContinued{},
+			want: &uiv1.BreakpointContinued{Component: "etcd", Time: timestamppb.New(at)},
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
