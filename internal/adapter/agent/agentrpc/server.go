@@ -276,3 +276,49 @@ func (s *server) SnapshotLoadValue(ctx context.Context, req *connect.Request[age
 func (s *server) CloseSnapshot(ctx context.Context, req *connect.Request[agentv1.CloseSnapshotRequest]) (*connect.Response[agentv1.CloseSnapshotResponse], error) {
 	return reply(&agentv1.CloseSnapshotResponse{}, s.api.CloseSnapshot(ctx, agent.SnapshotViewID(req.Msg.GetViewId())))
 }
+
+func (s *server) AttachCapture(ctx context.Context, req *connect.Request[agentv1.AttachCaptureRequest]) (*connect.Response[agentv1.AttachCaptureResponse], error) {
+	id, err := s.api.AttachCapture(ctx, processFromProto(req.Msg.GetProcess()))
+	return reply(&agentv1.AttachCaptureResponse{CaptureSessionId: string(id)}, err)
+}
+
+func (s *server) SetCapturePlan(ctx context.Context, req *connect.Request[agentv1.SetCapturePlanRequest]) (*connect.Response[agentv1.SetCapturePlanResponse], error) {
+	plan := capturePlanFromProto(req.Msg.GetPlan())
+	return reply(&agentv1.SetCapturePlanResponse{}, s.api.SetCapturePlan(ctx, agent.CaptureSessionID(req.Msg.GetCaptureSessionId()), plan))
+}
+
+func (s *server) CaptureEvents(ctx context.Context, req *connect.Request[agentv1.CaptureEventsRequest], stream *connect.ServerStream[agentv1.CaptureEventsResponse]) error {
+	in, err := s.api.CaptureEvents(ctx, agent.CaptureSessionID(req.Msg.GetCaptureSessionId()))
+	if err != nil {
+		return toConnectError(err)
+	}
+	return serveStream(ctx, in, stream, s.heartbeat,
+		func(e domain.CaptureEvent) (*agentv1.CaptureEventsResponse, error) {
+			pe, err := captureEventToProto(e)
+			if err != nil {
+				return nil, err
+			}
+			return &agentv1.CaptureEventsResponse{Message: &agentv1.CaptureEventsResponse_Event{Event: pe}}, nil
+		},
+		func() *agentv1.CaptureEventsResponse {
+			return &agentv1.CaptureEventsResponse{Message: &agentv1.CaptureEventsResponse_Heartbeat{Heartbeat: &agentv1.Heartbeat{}}}
+		})
+}
+
+func (s *server) DetachCapture(ctx context.Context, req *connect.Request[agentv1.DetachCaptureRequest]) (*connect.Response[agentv1.DetachCaptureResponse], error) {
+	return reply(&agentv1.DetachCaptureResponse{}, s.api.DetachCapture(ctx, agent.CaptureSessionID(req.Msg.GetCaptureSessionId())))
+}
+
+func (s *server) ListCaptures(ctx context.Context, _ *connect.Request[agentv1.ListCapturesRequest]) (*connect.Response[agentv1.ListCapturesResponse], error) {
+	cs, err := s.api.ListCaptures(ctx)
+	return reply(&agentv1.ListCapturesResponse{Captures: capturesToProto(cs)}, err)
+}
+
+func (s *server) OpenCapture(ctx context.Context, req *connect.Request[agentv1.OpenCaptureRequest]) (*connect.Response[agentv1.OpenCaptureResponse], error) {
+	id, err := s.api.OpenCapture(ctx, domain.CaptureID(req.Msg.GetCaptureId()))
+	return reply(&agentv1.OpenCaptureResponse{ViewId: string(id)}, err)
+}
+
+func (s *server) DeleteCapture(ctx context.Context, req *connect.Request[agentv1.DeleteCaptureRequest]) (*connect.Response[agentv1.DeleteCaptureResponse], error) {
+	return reply(&agentv1.DeleteCaptureResponse{}, s.api.DeleteCapture(ctx, domain.CaptureID(req.Msg.GetCaptureId())))
+}

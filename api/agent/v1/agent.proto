@@ -5,13 +5,14 @@
 // Connect か gRPC のライブラリで話せるようにする。
 //
 // 誤りは Connect の誤りの種類で返す（not_found、invalid_argument、failed_precondition、already_exists など）。
-// 長く続く流れ（States、Logs、TraceEvents、Stopped）は、15 秒ごとに heartbeat を送り、45 秒何も来なければ
+// 長く続く流れ（States、Logs、TraceEvents、Stopped、CaptureEvents）は、15 秒ごとに heartbeat を送り、45 秒何も来なければ
 // 読み手は切れたとみなす。
 syntax = "proto3";
 
 package kaidoku.agent.v1;
 
 import "common/v1/common.proto";
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 
 // AgentService は、箱に置いたコンポーネントの操作と、追跡とデバッガの取り付けと、スナップショット。
@@ -94,6 +95,28 @@ service AgentService {
   rpc SnapshotLoadValue(SnapshotLoadValueRequest) returns (SnapshotLoadValueResponse);
   // CloseSnapshot は、開いたダンプを閉じ、ID を忘れる。
   rpc CloseSnapshot(CloseSnapshotRequest) returns (CloseSnapshotResponse);
+
+  // ---- 詳しく記録する関数の写し（docs/decisions/0019-detailed-functions.md の案G、port.Captures）。写しは箱の
+  // データ置き場に置き、箱の中で開く ----
+
+  // AttachCapture は、プロセスに写す仕組みを取り付け、その ID を返す。取り付けただけでは何も写さない
+  // （SetCapturePlan で写す関数を決める）。箱に写す仕組みがなければ failed_precondition、エージェントが起動した
+  // プロセスでなければ not_found、同じプロセスに取り付けていれば already_exists。
+  rpc AttachCapture(AttachCaptureRequest) returns (AttachCaptureResponse);
+  // SetCapturePlan は、写す関数と回数と大きさの上限を置き換える。それまでに写した回数は、関数ごとに引き継ぐ。
+  // 計画が正しくなければ invalid_argument で、前の計画のまま。
+  rpc SetCapturePlan(SetCapturePlanRequest) returns (SetCapturePlanResponse);
+  // CaptureEvents は、写したこと、写さなかったこと、写すのを止めたことと再開したことを流す。取り付けを外すと流れは終わる。
+  rpc CaptureEvents(CaptureEventsRequest) returns (stream CaptureEventsResponse);
+  // DetachCapture は、写す仕組みを外し、ID を忘れる。写したものは消さない。
+  rpc DetachCapture(DetachCaptureRequest) returns (DetachCaptureResponse);
+  // ListCaptures は、この箱に残っている写しを、入口に当たった時刻の古いものから順に返す。
+  rpc ListCaptures(ListCapturesRequest) returns (ListCapturesResponse);
+  // OpenCapture は、写しを開き、開いたダンプの ID を返す。読むのはスナップショットと同じ SnapshotGoroutines、
+  // SnapshotStack、SnapshotLoadValue、CloseSnapshot。写しがなければ not_found。
+  rpc OpenCapture(OpenCaptureRequest) returns (OpenCaptureResponse);
+  // DeleteCapture は、写しを消す。なければ not_found。
+  rpc DeleteCapture(DeleteCaptureRequest) returns (DeleteCaptureResponse);
 }
 
 // Heartbeat は、流れが生きていることを知らせる空のメッセージ。
@@ -253,6 +276,77 @@ message ComponentDump {
   int64 size = 3;
   // disk_usage は、ダンプのファイルがディスクで実際に使っている大きさ（バイト、st_blocks × 512）。分からなければ 0。
   int64 disk_usage = 4;
+}
+
+// CaptureTarget は、写す関数の1つ（domain.CaptureTarget）。
+message CaptureTarget {
+  // function は関数のシンボル（Probe の function と同じ決まり）。
+  string function = 1;
+  // limit は写す回数の上限。1以上。
+  int64 limit = 2;
+}
+
+// CapturePlan は、写す関数と大きさの上限（domain.CapturePlan）。
+message CapturePlan {
+  // targets は写す関数。同じ関数を重ねない。空なら何も写さない。
+  repeated CaptureTarget targets = 1;
+  // max_bytes は、この取り付けで写したものの disk_usage の合計の上限（バイト）。0 は上限なし。
+  int64 max_bytes = 2;
+}
+
+// Capture は、残っている写しの1つ（domain.Capture）。
+message Capture {
+  string id = 1;
+  string component = 2;
+  // pid は、写したプロセス（写しではなく元のプロセス）の、箱の中の PID。
+  int64 pid = 3;
+  string function = 4;
+  // goroutine は、入口に当たった goroutine。
+  int64 goroutine = 5;
+  // at は、入口に当たった時刻。
+  google.protobuf.Timestamp at = 6;
+  // paused は、当たったスレッドが止まっていた時間。ほかのスレッドは止まらない。
+  google.protobuf.Duration paused = 7;
+  // disk_usage は、写しのファイルがディスクで実際に使っている大きさ（バイト）。分からなければ 0。
+  int64 disk_usage = 8;
+}
+
+// CaptureSkipReason は、入口に当たったのに写さなかった理由（domain.CaptureSkipReason）。
+enum CaptureSkipReason {
+  CAPTURE_SKIP_REASON_UNSPECIFIED = 0;
+  // CAPTURE_SKIP_REASON_OVER_BUDGET は、max_bytes に達していたこと。
+  CAPTURE_SKIP_REASON_OVER_BUDGET = 1;
+  // CAPTURE_SKIP_REASON_BUSY は、前の写しを処理している途中だったこと。
+  CAPTURE_SKIP_REASON_BUSY = 2;
+  // CAPTURE_SKIP_REASON_FAILED は、写しを作れなかったこと。
+  CAPTURE_SKIP_REASON_FAILED = 3;
+}
+
+// CaptureSkip は、入口に当たったのに写さなかったこと。
+message CaptureSkip {
+  string function = 1;
+  int64 goroutine = 2;
+  CaptureSkipReason reason = 3;
+  // error は、reason が FAILED のときの、人が読む説明。
+  string error = 4;
+}
+
+// CapturePause は、写すのを止めたこと（ブレークポイントで見るためにデバッガを付けるあいだなど）。再開までのあいだに
+// 当たっても、写しも CaptureSkip も届かない。
+message CapturePause {}
+
+// CaptureResume は、写すのを再開したこと。
+message CaptureResume {}
+
+// CaptureEvent は、写す仕組みの通知（domain.CaptureEvent）。
+message CaptureEvent {
+  google.protobuf.Timestamp at = 1;
+  oneof kind {
+    Capture taken = 2;
+    CaptureSkip skipped = 3;
+    CapturePause paused = 4;
+    CaptureResume resumed = 5;
+  }
 }
 
 // Goroutine は、スナップショットの中の goroutine の1つ（domain.Goroutine）。
@@ -507,3 +601,48 @@ message CloseSnapshotRequest {
   string view_id = 1;
 }
 message CloseSnapshotResponse {}
+
+message AttachCaptureRequest {
+  Process process = 1;
+}
+message AttachCaptureResponse {
+  string capture_session_id = 1;
+}
+
+message SetCapturePlanRequest {
+  string capture_session_id = 1;
+  CapturePlan plan = 2;
+}
+message SetCapturePlanResponse {}
+
+message CaptureEventsRequest {
+  string capture_session_id = 1;
+}
+message CaptureEventsResponse {
+  oneof message {
+    CaptureEvent event = 1;
+    Heartbeat heartbeat = 2;
+  }
+}
+
+message DetachCaptureRequest {
+  string capture_session_id = 1;
+}
+message DetachCaptureResponse {}
+
+message ListCapturesRequest {}
+message ListCapturesResponse {
+  repeated Capture captures = 1;
+}
+
+message OpenCaptureRequest {
+  string capture_id = 1;
+}
+message OpenCaptureResponse {
+  string view_id = 1;
+}
+
+message DeleteCaptureRequest {
+  string capture_id = 1;
+}
+message DeleteCaptureResponse {}

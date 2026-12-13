@@ -148,6 +148,11 @@ func TestEnumTablesAreOneToOne(t *testing.T) {
 		dl = append(dl, int32(v))
 	}
 	check(t, len(detailLevels), collect(dl...), agentv1.DetailLevel_name)
+	var sr []int32
+	for _, v := range captureSkipReasons {
+		sr = append(sr, int32(v))
+	}
+	check(t, len(captureSkipReasons), collect(sr...), agentv1.CaptureSkipReason_name)
 }
 
 func TestUnknownEnumValues(t *testing.T) {

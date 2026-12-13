@@ -338,11 +338,16 @@ func (a *Agent) OpenSnapshot(ctx context.Context, id domain.SnapshotID, componen
 	if err != nil {
 		return "", err
 	}
-	vid := SnapshotViewID(newID())
+	return s.addView(v), nil
+}
+
+// addView は、開いたダンプ v を表に置き、その ID を返す。
+func (s *snapshots) addView(v port.SnapshotView) SnapshotViewID {
+	id := SnapshotViewID(newID())
 	s.mu.Lock()
-	s.views[vid] = v
+	s.views[id] = v
 	s.mu.Unlock()
-	return vid, nil
+	return id
 }
 
 func (s *snapshots) view(id SnapshotViewID) (port.SnapshotView, error) {
