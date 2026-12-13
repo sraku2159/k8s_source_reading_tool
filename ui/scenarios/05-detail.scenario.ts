@@ -443,7 +443,10 @@ test("追跡したまま、観測する箇所を1つ足して、Deployment を�
     await expect(stepRows(page).filter({ hasText: addedFn }).first()).toBeVisible({ timeout: 5 * 60_000 });
     await tryCall(request, "TraceService", "StopRecording");
     await openFinishedTrace(page, traceId);
-    await expect(stepRows(page).filter({ hasText: addedFn }).first()).toBeVisible();
+    // 足した箇所には関連付けのルールがないので、記録を止めて関連付けが決まると「ステップ」の一覧から外れ、
+    // 最後の「関連付けられなかった処理」に入る（docs/requirements.md の「関連付けられなかった処理」）。
+    const unmatched = page.getByRole("region", { name: "関連付けられなかった処理" });
+    await expect(unmatched.getByRole("listitem").filter({ hasText: addedFn }).first()).toBeVisible();
 
     // プロセスを止めず、起動し直していない（起動し直しのマークがなく、状態も変わっていない）。
     await expect(restartMarks(page)).toHaveCount(0);
