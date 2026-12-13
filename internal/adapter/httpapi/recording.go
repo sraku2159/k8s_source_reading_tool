@@ -78,6 +78,44 @@ func startRecordingFor(ctx context.Context, r Recording, obj domain.Object, op d
 	return nil
 }
 
+// recordingStartError は、送信の前に記録を始められなかった誤り err を、failed_precondition の Connect の誤りにし、
+// 理由（uiv1.RecordingStartFailure）を誤りの詳細に付ける（docs/decisions/0017-submit-when-recording-fails.md）。
+// 呼び出しの取り消しと期限切れは、記録の失敗ではないので、ほかの誤りと同じに返す。
+func recordingStartError(err error) error {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return toConnectError(err)
+	}
+	ce := connect.NewError(connect.CodeFailedPrecondition, err)
+	if d, derr := connect.NewErrorDetail(recordingStartFailure(err)); derr == nil {
+		ce.AddDetail(d)
+	}
+	return ce
+}
+
+// recordingStartFailure は、記録を始められなかった誤り err から、どのコンポーネントで、どの種類の理由で
+// 失敗したかを取り出す。コンポーネントは domain.ComponentError から、理由は domain の誤りから見分ける。
+func recordingStartFailure(err error) *uiv1.RecordingStartFailure {
+	f := &uiv1.RecordingStartFailure{Reason: recordingFailureReason(err), Message: err.Error()}
+	var ce domain.ComponentError
+	if errors.As(err, &ce) {
+		f.Component = string(ce.Component)
+	}
+	return f
+}
+
+// recordingFailureReason は、記録を始められなかった誤り err の理由の種類を返す。
+func recordingFailureReason(err error) uiv1.RecordingFailureReason {
+	switch {
+	case errors.Is(err, domain.ErrTracefsMissing):
+		return uiv1.RecordingFailureReason_RECORDING_FAILURE_REASON_TRACEFS_MISSING
+	case errors.Is(err, domain.ErrTracingPermission):
+		return uiv1.RecordingFailureReason_RECORDING_FAILURE_REASON_PERMISSION_DENIED
+	case errors.Is(err, domain.ErrAgentUnreachable):
+		return uiv1.RecordingFailureReason_RECORDING_FAILURE_REASON_AGENT_UNREACHABLE
+	}
+	return uiv1.RecordingFailureReason_RECORDING_FAILURE_REASON_OTHER
+}
+
 // withoutUnrelated は、送信したデータに関係しない処理（Result.Unrelated）のステップを除いたトレースを返す
 // （docs/decisions/0016-trace-filtering.md の扱い1）。除いたステップを指す関連付けとまとまりも除く。
 // 入力は変えない。記録の途中のトレース（Result がない）はそのまま返す。

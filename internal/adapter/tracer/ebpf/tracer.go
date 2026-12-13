@@ -77,7 +77,7 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 	objs, err := uprobe.Load()
 	if err != nil {
 		bin.Close()
-		return nil, fmt.Errorf("ebpf: %w", err)
+		return nil, fmt.Errorf("ebpf: %w", withReason(err))
 	}
 	buffer := t.cfg.EventBuffer
 	if buffer <= 0 {

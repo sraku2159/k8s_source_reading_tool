@@ -1,6 +1,8 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
-import { codeName, describeFailure, kindKey, kindLabel } from "./submit";
+import { create } from "@bufbuild/protobuf";
+import { RecordingFailureReason, RecordingStartFailureSchema } from "../../gen/ui/v1/ui_pb";
+import { codeName, describeFailure, describeRecordingFailure, kindKey, kindLabel, recordingFailures } from "./submit";
 
 describe("kindKey and kindLabel", () => {
   it("shows only the version for the core group", () => {
@@ -54,5 +56,47 @@ describe("describeFailure", () => {
     expect(describeFailure("種類の一覧の取得", new Error("boom"))).toBe(
       "種類の一覧の取得に失敗しました（unknown）: boom",
     );
+  });
+});
+
+describe("recordingFailures", () => {
+  const failure = create(RecordingStartFailureSchema, {
+    component: "kube-apiserver",
+    reason: RecordingFailureReason.PERMISSION_DENIED,
+    message: "operation not permitted",
+  });
+
+  it("returns the reasons attached to a failed precondition", () => {
+    const err = new ConnectError("start recording", Code.FailedPrecondition, undefined, [
+      { desc: RecordingStartFailureSchema, value: failure },
+    ]);
+    expect(recordingFailures(err).map((f) => [f.component, f.reason])).toEqual([
+      ["kube-apiserver", RecordingFailureReason.PERMISSION_DENIED],
+    ]);
+  });
+
+  it("returns nothing for other errors", () => {
+    expect(recordingFailures(new ConnectError("cluster is not running", Code.FailedPrecondition))).toEqual([]);
+    expect(
+      recordingFailures(
+        new ConnectError("x", Code.Internal, undefined, [{ desc: RecordingStartFailureSchema, value: failure }]),
+      ),
+    ).toEqual([]);
+    expect(recordingFailures(new Error("network"))).toEqual([]);
+  });
+});
+
+describe("describeRecordingFailure", () => {
+  it("names the component and the reason", () => {
+    const f = create(RecordingStartFailureSchema, {
+      component: "etcd",
+      reason: RecordingFailureReason.AGENT_UNREACHABLE,
+    });
+    expect(describeRecordingFailure(f)).toBe("etcd: 箱のエージェントにつながりません");
+  });
+
+  it("leaves out the component when it is unknown", () => {
+    const f = create(RecordingStartFailureSchema, { reason: RecordingFailureReason.OTHER });
+    expect(describeRecordingFailure(f)).toBe("そのほかの理由です");
   });
 });

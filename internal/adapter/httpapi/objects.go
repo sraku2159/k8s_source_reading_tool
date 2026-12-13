@@ -63,8 +63,12 @@ func (o objectService) SubmitObject(ctx context.Context, req *connect.Request[ui
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	if err := startRecordingFor(ctx, o.recording, obj, op); err != nil {
-		return nil, toConnectError(err)
+	// 既定では、記録を始められなければ送信しない。without_recording なら記録を始めずに送信する
+	// （docs/decisions/0017-submit-when-recording-fails.md）。
+	if !req.Msg.GetWithoutRecording() {
+		if err := startRecordingFor(ctx, o.recording, obj, op); err != nil {
+			return nil, recordingStartError(err)
+		}
 	}
 	res, err := o.submitter.Submit(ctx, obj, op)
 	if err != nil {

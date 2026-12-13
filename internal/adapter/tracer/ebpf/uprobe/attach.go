@@ -109,8 +109,11 @@ func tracefsRoot() (string, error) {
 			return root, nil
 		}
 	}
-	return "", errors.New("uprobe: no tracefs (mount it at /sys/kernel/tracing)")
+	return "", ErrNoTracefs
 }
+
+// ErrNoTracefs は、tracefs（uprobe_events）が見つからないことを表す。
+var ErrNoTracefs = errors.New("uprobe: no tracefs (mount it at /sys/kernel/tracing)")
 
 func writeUprobeEvents(root, line string) error {
 	f, err := os.OpenFile(root+"/uprobe_events", os.O_WRONLY|os.O_APPEND, 0)
