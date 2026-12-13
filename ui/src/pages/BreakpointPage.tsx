@@ -47,7 +47,7 @@ function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] })
   const [text, setText] = useState("");
   const [inputError, setInputError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const names = components.kind === "loaded" ? components.components.map((c) => c.name) : [];
+  const names = components.state === "loaded" ? components.components.map((c) => c.name) : [];
   const selected = component || names[0] || "";
 
   const submit = (e: FormEvent) => {
@@ -92,7 +92,7 @@ function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] })
       <button type="submit" disabled={busy || selected === ""}>
         置く
       </button>
-      {components.kind === "error" ? (
+      {components.state === "failed" ? (
         <p role="alert">コンポーネントの一覧を読めませんでした: {components.message}</p>
       ) : null}
       {inputError ? (

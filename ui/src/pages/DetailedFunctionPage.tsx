@@ -78,7 +78,7 @@ function SetForm({
   const [depth, setDepth] = useState(defaultDepth(range));
   const [inputError, setInputError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const names = components.kind === "loaded" ? components.components.map((c) => c.name) : [];
+  const names = components.state === "loaded" ? components.components.map((c) => c.name) : [];
   // 渡されたコンポーネントが一覧にまだないときも、選んだままにする（一覧を読む前に開いたときなど）。
   const options = component !== "" && !names.includes(component) ? [component, ...names] : names;
   const selected = component || names[0] || "";
@@ -126,7 +126,7 @@ function SetForm({
       <button type="submit" disabled={busy || selected === ""}>
         指定する
       </button>
-      {components.kind === "error" ? (
+      {components.state === "failed" ? (
         <p role="alert">コンポーネントの一覧を読めませんでした: {components.message}</p>
       ) : null}
       {inputError ? (

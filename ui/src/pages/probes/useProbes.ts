@@ -1,7 +1,7 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { useCallback } from "react";
 import { useApi } from "../../api/ApiProvider";
-import { useAction, useReloadable, type Loadable } from "../../api/reloadable";
+import { useAction, useReloadable, type Loadable } from "../../api/loadable";
 import type { ListedProbe, ProbeChange, ProbeDefinitionSchema } from "../../gen/ui/v1/ui_pb";
 import { describeProbeError, notAppliedNote } from "./probes";
 

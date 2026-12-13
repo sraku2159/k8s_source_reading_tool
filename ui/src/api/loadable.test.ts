@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { useAction, useReloadable } from "./reloadable";
+import { useAction, useFetched, useReloadable } from "./loadable";
 
 const failure = (err: unknown) => `失敗: ${String(err)}`;
 
@@ -38,6 +38,27 @@ describe("useReloadable", () => {
     await act(async () => resolvers[1]({ n: 2 }));
     await act(async () => resolvers[0]({ n: 1 }));
     expect(result.current.value).toEqual({ state: "loaded", n: 2 });
+  });
+});
+
+describe("useFetched", () => {
+  it("key ごとに読み、key が変わったら読めるまで loading を返す", async () => {
+    let n = 0;
+    const fetch = vi.fn(() => Promise.resolve({ n: ++n }));
+    const { result, rerender } = renderHook(({ k }) => useFetched(k, fetch, failure), { initialProps: { k: "a" } });
+    await waitFor(() => expect(result.current).toEqual({ state: "loaded", n: 1 }));
+    rerender({ k: "b" });
+    expect(result.current).toEqual({ state: "loading" });
+    await waitFor(() => expect(result.current).toEqual({ state: "loaded", n: 2 }));
+  });
+
+  it("failure が変わっても読み直さない", async () => {
+    const fetch = vi.fn(() => Promise.resolve({ ok: true }));
+    const { result, rerender } = renderHook(({ f }) => useFetched("a", fetch, f), { initialProps: { f: failure } });
+    await waitFor(() => expect(result.current.state).toBe("loaded"));
+    rerender({ f: (err: unknown) => String(err) });
+    await act(async () => {});
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
 
