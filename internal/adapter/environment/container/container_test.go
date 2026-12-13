@@ -292,8 +292,58 @@ func TestCreateTranslatesTheBox(t *testing.T) {
 	}
 }
 
-// 同じ定義で作り直すと、コンテナは作り直さず、証明書と鍵を置き換えてエージェントを起動し直す。
-func TestCreateAgainReplacesTheCredentials(t *testing.T) {
+// 同じ定義と同じ証明書と鍵で2回目の Create をしても、動いているコンテナには何もしない（起動し直さず、証明書と鍵も
+// 置き直さない）。2回目の `up` でクラスタを止めないため（Issue #443）。
+func TestCreateAgainLeavesUnchangedBoxesRunning(t *testing.T) {
+	d := newFakeDocker()
+	env := newEnvironment(t, d)
+	set := testSet()
+	if _, err := env.Create(t.Context(), set); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	before := len(d.calls)
+	if _, err := env.Create(t.Context(), set); err != nil {
+		t.Fatalf("second Create: %v", err)
+	}
+	for _, c := range d.calls[before:] {
+		if len(c) > 1 && c[0] == "container" && slices.Contains([]string{"create", "rm", "cp", "start", "restart"}, c[1]) {
+			t.Errorf("the second Create ran %q, want no change to the running containers", c)
+		}
+	}
+	for _, b := range set.Boxes {
+		c, _ := d.container("kaidoku-test-" + b.Name)
+		if !c.running || c.restarts != 0 {
+			t.Errorf("box %s: running %v, %d restarts, want running and never restarted", b.Name, c.running, c.restarts)
+		}
+	}
+}
+
+// 止まっている箱は、定義と証明書と鍵が同じなら、作り直さずに起動する（証明書と鍵はコンテナの中に残っている）。
+func TestCreateStartsAStoppedUnchangedBox(t *testing.T) {
+	d := newFakeDocker()
+	env := newEnvironment(t, d)
+	set := testSet()
+	if _, err := env.Create(t.Context(), set); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	etcd, _ := d.container("kaidoku-test-etcd-0")
+	etcd.running = false
+	if _, err := env.Create(t.Context(), set); err != nil {
+		t.Fatalf("second Create: %v", err)
+	}
+	if n := d.countCalls("container", "start", "kaidoku-test-etcd-0"); n != 2 {
+		t.Errorf("etcd-0 was started %d times, want twice (once per Create)", n)
+	}
+	if n := d.countCalls("container", "create"); n != len(set.Boxes) {
+		t.Errorf("%d containers were created, want %d (no re-creation)", n, len(set.Boxes))
+	}
+	if !etcd.running || etcd.files[container.CredentialsDir+"/agent.key"] != "etcd-key" {
+		t.Errorf("etcd-0: running %v, key %q, want running with its key", etcd.running, etcd.files[container.CredentialsDir+"/agent.key"])
+	}
+}
+
+// 証明書と鍵が変わった箱だけを作り直し、新しい証明書と鍵を置く。ほかの箱はそのまま動かしておく。
+func TestCreateRecreatesABoxWhoseCredentialsChanged(t *testing.T) {
 	d := newFakeDocker()
 	env := newEnvironment(t, d)
 	set := testSet()
@@ -301,25 +351,24 @@ func TestCreateAgainReplacesTheCredentials(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 	set.Credentials = map[string]domain.AgentCredentials{
-		"backend": {CA: []byte("ca2"), Cert: []byte("backend-cert2"), Key: []byte("backend-key2")},
-		"etcd-0":  {CA: []byte("ca2"), Cert: []byte("etcd-cert2"), Key: []byte("etcd-key2")},
+		"backend": set.Credentials["backend"],
+		"etcd-0":  {CA: []byte("ca"), Cert: []byte("etcd-cert2"), Key: []byte("etcd-key2")},
 	}
 	if _, err := env.Create(t.Context(), set); err != nil {
 		t.Fatalf("second Create: %v", err)
 	}
+	if n := d.countCalls("container", "rm", "--force", "kaidoku-test-etcd-0"); n != 1 {
+		t.Errorf("etcd-0 was removed %d times, want once", n)
+	}
+	if n := d.countCalls("container", "rm", "--force", "kaidoku-test-backend"); n != 0 {
+		t.Errorf("backend was removed %d times, want never (its credentials did not change)", n)
+	}
 	etcd, _ := d.container("kaidoku-test-etcd-0")
-	if etcd.files[container.CredentialsDir+"/agent.key"] != "etcd-key2" || etcd.restarts != 1 {
-		t.Errorf("after the second Create: key %q, %d restarts, want the new key and one restart",
-			etcd.files[container.CredentialsDir+"/agent.key"], etcd.restarts)
+	if !etcd.running || etcd.files[container.CredentialsDir+"/agent.key"] != "etcd-key2" {
+		t.Errorf("etcd-0: running %v, key %q, want running with the new key", etcd.running, etcd.files[container.CredentialsDir+"/agent.key"])
 	}
-	creates := 0
-	for _, c := range d.calls {
-		if len(c) > 1 && c[1] == "create" && c[0] == "container" {
-			creates++
-		}
-	}
-	if creates != len(set.Boxes) {
-		t.Errorf("%d containers were created, want %d (no re-creation)", creates, len(set.Boxes))
+	if n := d.countCalls("volume", "rm"); n != 0 {
+		t.Errorf("%d volumes were removed, want none", n)
 	}
 }
 

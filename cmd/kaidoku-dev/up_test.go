@@ -70,6 +70,33 @@ func TestUpAndDown(t *testing.T) {
 	}
 }
 
+// 2回目の up は、Mac に残したエージェントの通信の認証局と証明書を使い回し、同じものを箱に渡す（Issue #443）。
+func TestUpAgainKeepsTheAgentCredentials(t *testing.T) {
+	opts := upTestOptions(t)
+	env := environmentfake.New()
+	build := func(context.Context, string, string) error { return nil }
+	if err := up(t.Context(), opts, build, env, io.Discard); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	first := map[string]string{}
+	for _, b := range env.Boxes() {
+		creds, _ := env.Credentials(b)
+		first[b] = string(creds.CA) + string(creds.Cert)
+	}
+	if err := up(t.Context(), opts, build, env, io.Discard); err != nil {
+		t.Fatalf("second up: %v", err)
+	}
+	for _, b := range env.Boxes() {
+		creds, _ := env.Credentials(b)
+		if got := string(creds.CA) + string(creds.Cert); got != first[b] {
+			t.Errorf("box %s got other agent credentials from the second up", b)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(opts.state, "agent")); err != nil {
+		t.Errorf("the agent CA is not kept on the Mac: %v", err)
+	}
+}
+
 // イメージを作れなければ、箱を作らずに失敗する。
 func TestUpStopsWhenAnImageFails(t *testing.T) {
 	env := environmentfake.New()

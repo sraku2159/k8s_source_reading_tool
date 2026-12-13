@@ -3,3 +3,10 @@
 ui/node_modules
 internal/adapter/httpapi/web/dist
 kaidoku-dev
+# 認証局と証明書と鍵（.gitignore と同じ）。イメージに入れない。
+.env
+.env.*
+.kaidoku-dev
+**/*.key
+**/*.crt
+**/*.pem

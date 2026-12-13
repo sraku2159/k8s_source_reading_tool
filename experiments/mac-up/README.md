@@ -49,7 +49,7 @@ time $KD up 2>&1 | tee $R/up.txt
 見込み: 最後の行が `UI: http://127.0.0.1:8080/`。
 
 - `docker build` で止まったときは、どの段（`ui`、`kaidoku`、`base`、`build`、`component`）で止まったかが `up.txt` に残ります。そのまま手順 7 へ進んでかまいません。
-- 認証局と鍵は、Mac の `~/Library/Application Support/kaidoku-dev/kubernetes` に作ります。中身は結果に入れません。
+- 認証局と鍵は、Mac の `~/Library/Application Support/kaidoku-dev/kubernetes`（Kubernetes）と `~/Library/Application Support/kaidoku-dev/agent`（エージェントの通信）に作り、次の `up` で使い回します。中身は結果に入れません。
 
 ## 3. 箱を見る
 
@@ -154,14 +154,27 @@ docker ps --format '{{.Names}}' | sort > $R/alive-after-submit.txt
 
 ## 5. 2回目の up
 
+#443 の直しが main に入っていることが前提です。クラスタが手順 4a で running のまま打ちます。
+
 ```sh
 docker ps --filter name='^kaidoku-' --format '{{.Names}}\t{{.CreatedAt}}' | sort > $R/created-before.txt
+for c in $(docker ps --filter name='^kaidoku-' --format '{{.Names}}' | sort); do echo "$c $(docker inspect -f '{{.State.StartedAt}}' $c)"; done > $R/started-before.txt
+(cd "$HOME/Library/Application Support/kaidoku-dev/agent/kaidoku" && stat -f '%Sp %m %N' *) > $R/agent-ca-before.txt
 time $KD up 2>&1 | tee $R/up2.txt
 docker ps --filter name='^kaidoku-' --format '{{.Names}}\t{{.CreatedAt}}' | sort > $R/created-after.txt
+for c in $(docker ps --filter name='^kaidoku-' --format '{{.Names}}' | sort); do echo "$c $(docker inspect -f '{{.State.StartedAt}}' $c)"; done > $R/started-after.txt
+(cd "$HOME/Library/Application Support/kaidoku-dev/agent/kaidoku" && stat -f '%Sp %m %N' *) > $R/agent-ca-after.txt
 diff $R/created-before.txt $R/created-after.txt && echo "作り直していない"
+diff $R/started-before.txt $R/started-after.txt && echo "起動し直していない"
+diff $R/agent-ca-before.txt $R/agent-ca-after.txt && echo "認証局と証明書を使い回した"
+curl -sS -H 'Content-Type: application/json' -d '{}' \
+  http://127.0.0.1:8080/api/kaidoku.ui.v1.ClusterService/GetStatus > $R/status-after-up2.json
+grep -o '"state":"[a-z]*"' $R/status-after-up2.json | sort | uniq -c
 ```
 
-見込み: イメージのビルドはキャッシュで数十秒、`作り直していない` と出る。箱は作り直さないが、エージェントの証明書を入れ替えるために6つとも起動し直すので、動いていたクラスタは止まる（#443）。
+見込み: イメージのビルドはキャッシュで数十秒。`作り直していない`、`起動し直していない`、`認証局と証明書を使い回した` の3つが出て、4つのコンポーネントは running のまま（`"state":"running"` が4）。`agent-ca-before.txt` のファイルはどれも `-rw-------`（0600）。ファイルの名前と更新の時刻だけを残し、持ち主（ユーザー名）と中身は結果に入れません。
+
+#443 の直しより前に作った箱は、作ったときの証明書と鍵のハッシュをラベルに持っていないので、直しのあとの最初の `up` で一度だけ作り直されます。そのときは `作り直していない` が出ません。もう一度この手順を流してください。
 
 ## 5a. エージェントが落ちたら箱が起き上がるか
 
