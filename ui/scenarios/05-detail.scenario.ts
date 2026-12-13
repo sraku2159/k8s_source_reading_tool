@@ -28,9 +28,10 @@ import {
   waitStopMatching,
 } from "./support/detail";
 import { components } from "./support/env";
-import { cleanupKubeconfig } from "./support/kubectl";
+import { cleanupKubeconfig, kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
 import { collectErrors, uniqueSuffix } from "./support/page";
+import { openKind, replaceEditorLine } from "./support/submit";
 
 const kcm = "kube-controller-manager";
 const scheduler = "kube-scheduler";
@@ -487,9 +488,65 @@ test("観測する箇所を1つ外して、Deployment を送信する", async ({
   expect(errors).toEqual([]);
 });
 
-// まだ main にない（#396）。負荷を測る usecase（OverheadMeter、Tracing.SetOverhead）と保存の形はあるが、測り始める
-// 口と画面の表示がまだない。手で確かめる手順（#396 が入ってから）:
-//   1. 追跡を無効にして Deployment を送り、次に追跡を有効にして名前だけを変えた Deployment を送る（#396 で決める回数）。
-//   2. 追跡を有効にした回のトレースを開き、送信から最後のステップまでの時間の、追跡ありとなしの値と差（中央値と幅）が
-//      記録されていることを確かめる。閾値はフェーズ1の計測結果で決めるので、ここでは値が出ることだけを見る。
-test.fixme("追跡を有効にした状態と無効にした状態で、同じデータを送信する", async () => {});
+// 追跡の負荷（#396）。送信の画面の「追跡の重さを測る」で、同じマニフェストを追跡しないで N 回、追跡して N 回送り、
+// 結果のトレースに差の中央値と幅が出ることを確かめる。閾値はフェーズ1の計測結果で決めるので、ここでは値が出ることと、
+// 測るために作ったオブジェクトが残らないことだけを見る。組の数は KAIDOKU_OVERHEAD_RUNS（既定 6。中央値の95%範囲が
+// 決まる最小の数）。1組に作成と削除を追跡なしとありで4回待つので、組の数に比例して長くなる。
+const overheadRuns = Number(process.env.KAIDOKU_OVERHEAD_RUNS ?? 6);
+
+test("追跡を有効にした状態と無効にした状態で、同じデータを送信する", async ({ page, request }) => {
+  test.setTimeout(10 * 60_000 + overheadRuns * 4 * 60_000);
+  const errors = collectErrors(page);
+  const name = newName("detail-overhead");
+  await waitNoRecording(request);
+
+  await openKind(page, "apps/v1 Deployment");
+  await replaceEditorLine(page, /^\s*name:\s*web$/, `name: ${name}`);
+  await replaceEditorLine(page, /^\s*replicas:\s*\d+$/, "replicas: 1");
+  await replaceEditorLine(page, /^\s*image:\s*\S+$/, "image: registry.k8s.io/pause:3.10");
+
+  const form = page.getByRole("form", { name: "追跡の重さを測る" });
+  await form.getByLabel(/組の数/).fill(String(overheadRuns));
+  await form.getByRole("button", { name: "測る" }).click();
+  const state = form.getByLabel("重さの測定の状態");
+  await expect(state).toContainText(`${name} で ${overheadRuns} 組を測っています`);
+  // 測っている途中は、送信も測定も押せない。
+  await expect(page.getByRole("form", { name: "送信" }).getByRole("button", { name: "送信" })).toBeDisabled();
+  await expect(form.getByRole("button", { name: "測る" })).toBeDisabled();
+
+  await expect(state).toContainText(`${name} で ${overheadRuns} 組を測り終えました`, {
+    timeout: overheadRuns * 4 * 60_000,
+  });
+  const measured = await call<{ traceId?: string }>(request, "TraceService", "GetOverheadMeasurement", {});
+  expect(measured.traceId).toBeTruthy();
+  const traceId = measured.traceId as string;
+
+  // 結果のトレースに、差のまとめと、追跡したときとしないときの中央値が出る。
+  await state.getByRole("link", { name: `結果のトレース ${traceId}` }).click();
+  await expect(page).toHaveURL(new RegExp(`${traceUrl(traceId)}$`));
+  const summary = page.getByRole("region", { name: "追跡の重さ" });
+  await expect(summary).toBeVisible();
+  const row = (label: string) => summary.locator("dt", { hasText: label }).locator("xpath=following-sibling::dd[1]");
+  await expect(row("組の数")).toHaveText(`${overheadRuns} 組`);
+  for (const label of ["差の中央値", "差の25%〜75%", "追跡したときの中央値", "追跡しないときの中央値"]) {
+    await expect(row(label)).not.toContainText("不明");
+  }
+  if (overheadRuns >= 6) {
+    await expect(row("中央値の95%範囲")).not.toContainText("決められません");
+  }
+
+  // API でも、組ごとの値がトレースに残っている。
+  const res = await call<{
+    trace: { overheadSummary?: Record<string, unknown>; result?: { overhead?: { runs?: unknown[] } } };
+  }>(request, "TraceService", "GetTrace", { id: traceId });
+  expect(res.trace.overheadSummary).toBeTruthy();
+  expect(res.trace.result?.overhead?.runs ?? []).toHaveLength(overheadRuns);
+
+  // 測るために作ったオブジェクト（untraced-N-名前、traced-N-名前）は残らない。
+  const left = kubectl(["get", "deployments", "-n", "default", "-o", "name"])
+    .split("\n")
+    .map((l) => l.trim().replace(/^deployment\.apps\//, ""))
+    .filter((n) => n.endsWith(`-${name}`) && /^(un)?traced-\d+-/.test(n));
+  expect(left).toEqual([]);
+  expect(errors).toEqual([]);
+});
