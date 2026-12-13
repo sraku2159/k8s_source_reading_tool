@@ -639,6 +639,10 @@ message Breakpoint {
   string component = 2;
   // location は指定した位置。
   BreakpointLocation location = 3;
+  // overlaps は、行で置いたときに、同じファイルと行にあるそのコンポーネントの観測する箇所の ID。空でなければ、
+  // その行では止まらない（ブレークポイントは置いたまま）。関数の名前で置いたときと、観測する箇所の定義がない起動では
+  // 確かめないので空。
+  repeated string overlaps = 4;
 }
 
 message SetBreakpointRequest {
