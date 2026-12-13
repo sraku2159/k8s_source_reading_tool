@@ -9,9 +9,11 @@
 
 クラスタは `experiments/watch-settle/up.sh` と同じもの（`$EXP` に通常ビルドのバイナリと `secrets/`）。`-tracer ebpf` のときは tracefs をマウントしておく（`mount -t tracefs nodev /sys/kernel/tracing`）。
 
+`-interleave` を付けると、1組ずつ測定を始め直し（追跡なし1回、記録を始めて追跡あり1回、止める）、追跡なしと追跡ありを交互に流す。組ごとに別のトレースになる。
+
 ```sh
 EXP=/home/claude/exp396 ../watch-settle/up.sh
-go run -tags experiment ./experiments/overhead-e2e -kubeconfig $EXP/secrets/kubeconfig -runs 15 -out <トレースの保存先> [-tracer ebpf]
+go run -tags experiment ./experiments/overhead-e2e -kubeconfig $EXP/secrets/kubeconfig -runs 15 -out <トレースの保存先> [-tracer ebpf] [-interleave]
 ../watch-settle/up.sh down
 ```
 
@@ -21,10 +23,15 @@ go run -tags experiment ./experiments/overhead-e2e -kubeconfig $EXP/secrets/kube
 - `run15-held.txt`（fake）: 測定が始めた記録を `Tracing.StartHeld`（静かな時間と上限の時間では終えない）にしたあと。6分31秒で最後まで通り、記録は測定が止めた（reason requested）。組ごとの差の中央値は 0.6ms、中央値の95%範囲は −4.1〜3.9ms で0を含む（追跡は偽物なので差がないのが正しい）。
 - `run15-ebpf.txt`（ebpf）: 4つのコンポーネントに uprobe を付けて15組。6分42秒で通り、トレースのステップは3360件（etcd 1274、kube-apiserver 1119、kube-controller-manager 607、kube-scheduler 360）。Deployment（replicas 3）を作って落ち着くまでの時間は、追跡なしの中央値 26.4ms、追跡あり 33.2ms。組ごとの差の中央値は 8.3ms（25%〜75% は 5.2〜9.3ms）、中央値の95%範囲は 3.6〜9.3ms で0を含まない。
 
+- `run15-ebpf-interleave.txt`（ebpf、`-interleave`）: 同じ4つのコンポーネントで、追跡なしと追跡ありを交互に15組。7分17秒で通った。追跡なしの中央値 26.8ms、追跡あり 32.9ms。組ごとの差の中央値は 6.8ms（25%〜75% は 1.0〜8.7ms）、中央値の95%範囲は −1.2〜8.8ms で0を含む。
+
+まとめて流したときと交互に流したときで、追跡なしの中央値（26.4ms と 26.8ms）と追跡ありの中央値（33.2ms と 32.9ms）はどちらも 0.4ms 以内でそろった。まとめて流したときの差（約7ms）は、追跡なしと追跡ありのあいだのクラスタの変化ではなく、追跡の重さとみてよい。交互に流したときは追跡なしの回が 40ms 前後に延びた組が3つあり（5、9、13組目）、組ごとの差がばらついて、15組では中央値の95%範囲が0を含んだ。延びた理由は確かめていない（前の組で uprobe を外した直後に流れることが関係するかもしれない）。
+
 1組（作成と削除、どちらも落ち着くまで待つ）はおよそ13秒かかり、15組の測定は全体で6分半から7分かかる。
 
 ## 確かめていないこと
 
-- 測定は追跡なしの15回を先に、追跡ありの15回を後にまとめて流す。そのあいだにクラスタの状態（etcd の大きさ、キャッシュ）が変わると、差に混ざる。交互に流したときとの比較はしていない。
+- 交互に流したときに追跡なしの回が延びた理由。
+- 組の数を増やしたとき（30組以上）に、交互に流しても中央値の95%範囲が0を含まなくなるか。
 - 環境は Firecracker の VM の上の Linux 6.18。Mac（OrbStack）のコンテナでの値は測っていない。
 - 差の大きさは、観測の定義の数と、1回の作成で通る回数で変わる。詳しく記録する関数を選んだとき（値を読む）は測っていない。
