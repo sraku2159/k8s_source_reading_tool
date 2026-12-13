@@ -45,9 +45,11 @@ var _ CaptureAPI = (*Agent)(nil)
 //
 // ptrace は1つのプロセスに1つしか付けられない。fork でスナップショットを取る実装（forkcapture）はプロセスに ptrace を
 // 付けるので、デバッガ（Delve）を同じプロセスに付けるあいだは、その実装の ptrace を外しておく必要がある。エージェントは、
-// Captures がこの interface を満たすとき、AttachDebug の前に同じプロセスの取り付けを止め（Pause）、DetachDebug で
-// 同じプロセスのデバッガがなくなったら再開する（Resume）。デバッガを付けているプロセスに AttachCapture したときは、
-// 止めた状態で取り付ける（CapturePaused）。満たさない実装では、何もしない（デバッガの取り付けは実装どうしの取り合いになる）。
+// Captures がこの interface を満たすとき、AttachDebug の前と、スナップショットのために止める（FreezeForSnapshot、
+// gcore も ptrace を付ける）前に、同じプロセスの取り付けを止め（Pause）、デバッガを外し、プロセスを動かして、
+// ほかに ptrace を付けるものがなくなったら再開する（Resume）。デバッガを付けているか止めているプロセスに
+// AttachCapture したときは、止めた状態で取り付ける（CapturePaused）。満たさない実装では、何もしない
+// （ptrace は実装どうしの取り合いになる）。
 type PausableCaptures interface {
 	port.Captures
 	// CapturePaused は、Capture と同じく取り付けるが、止めた状態で始める（Resume するまでスナップショットを取らない）。
@@ -166,7 +168,7 @@ func (a *Agent) AttachCapture(ctx context.Context, p domain.Process) (CaptureSes
 	a.ptrace.Lock()
 	defer a.ptrace.Unlock()
 	capture := c.impl.Capture
-	if pc, ok := c.impl.(PausableCaptures); ok && a.debugging(p.PID) {
+	if pc, ok := c.impl.(PausableCaptures); ok && a.ptraceInUse(p.PID) {
 		capture = pc.CapturePaused
 	}
 	s, err := capture(ctx, p)

@@ -66,7 +66,7 @@ func (s sourceService) OpenSource(ctx context.Context, req *connect.Request[uiv1
 		}), nil
 	}
 	if err != nil {
-		return nil, sourceError(err)
+		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.OpenSourceResponse{
 		Component: string(page.Component),
@@ -89,7 +89,7 @@ func (s sourceService) ListSourceDir(ctx context.Context, req *connect.Request[u
 	}
 	entries, err := s.sources.ListDir(ctx, domain.ComponentName(req.Msg.GetComponent()), req.Msg.GetDir())
 	if err != nil {
-		return nil, sourceError(err)
+		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.ListSourceDirResponse{Entries: commonproto.Map(entries, dirEntryToProto)}), nil
 }
@@ -139,18 +139,9 @@ func (s sourceService) navigate(
 		File: pos.GetPath(), Line: int(pos.GetLine()), Column: int(pos.GetColumn()),
 	})
 	if err != nil {
-		return nil, sourceError(err)
+		return nil, toConnectError(err)
 	}
 	return commonproto.Map(links, sourceLinkToProto), nil
-}
-
-// sourceError は、ソースコードの閲覧の誤りを connect の誤りにする。パスの形の誤りは invalid_argument にする。
-// ほかは toConnectError と同じ。
-func sourceError(err error) error {
-	if errors.Is(err, domain.ErrInvalidPath) {
-		return connect.NewError(connect.CodeInvalidArgument, err)
-	}
-	return toConnectError(err)
 }
 
 func sourceLinkToProto(l usecase.SourceLink) *uiv1.SourceLink {

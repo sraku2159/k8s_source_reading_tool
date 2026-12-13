@@ -23,6 +23,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/connecterr"
+
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -355,18 +357,14 @@ func (s *Server) ui(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, name, info.ModTime(), rs)
 }
 
-// toConnectError は、domain の誤りを Connect の誤りの種類にする。
+// toConnectError は、domain の誤りを Connect の誤りの種類にする（エージェントの API と同じ対応、Issue #480）。
+// 呼び出しの取り消しと期限切れはその種類にし、対応表にない誤りはサーバーの不具合として internal にする。
 func toConnectError(err error) error {
-	switch {
-	case errors.Is(err, domain.ErrNotFound):
-		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, domain.ErrAlreadyExists):
-		return connect.NewError(connect.CodeAlreadyExists, err)
-	case errors.Is(err, domain.ErrInvalidArgument):
-		return connect.NewError(connect.CodeInvalidArgument, err)
-	case errors.Is(err, domain.ErrNotReady):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-	default:
-		return connect.NewError(connect.CodeInternal, err)
+	if code, ok := connecterr.ContextCode(err); ok {
+		return connect.NewError(code, err)
 	}
+	if k, ok := connecterr.Classify(err); ok {
+		return connect.NewError(k.Code, err)
+	}
+	return connect.NewError(connect.CodeInternal, err)
 }

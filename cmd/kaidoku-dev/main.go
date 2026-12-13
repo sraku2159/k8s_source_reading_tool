@@ -203,66 +203,15 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 			err = errors.Join(err, closeAll(closers))
 		}
 	}()
-	fetcher, err := sourceFetchers.Select(env, opts.use)
+	parts, err := newCluster(ctx, env, opts)
 	if err != nil {
 		return nil, err
 	}
-	catalog, err := componentCatalogs.Select(env, opts.use)
-	if err != nil {
-		return nil, err
-	}
-	env.Catalog = catalog
-	sources, err := sourceCatalogs.Select(env, opts.use)
-	if err != nil {
-		return nil, err
-	}
-	runtime := opts.runtime
-	if runtime == nil {
-		if runtime, err = componentRuntimes.Select(env, opts.use); err != nil {
-			return nil, err
-		}
-	}
-	if c, ok := runtime.(io.Closer); ok {
+	if c, ok := parts.runtime.(io.Closer); ok {
 		closers = append(closers, c)
 	}
-	builderSet, err := builders.All(env)
-	if err != nil {
-		return nil, err
-	}
-	readerSet, err := dependencyReaders.All(env)
-	if err != nil {
-		return nil, err
-	}
-	if err := validateDefinitions(ctx, catalog, sources, builderSet, readerSet); err != nil {
-		return nil, err
-	}
-
-	nodes, err := nodeSimulators.Select(env, opts.use)
-	if err != nil {
-		return nil, err
-	}
-	leases, err := leaseRemovers.Select(env, opts.use)
-	if err != nil {
-		return nil, err
-	}
-	events := eventrpc.New(eventrpc.Config{})
-	cluster, err := usecase.NewCluster(usecase.ClusterConfig{
-		Fetcher:           fetcher,
-		Catalog:           catalog,
-		SourceCatalog:     sources,
-		Builds:            runtime,
-		Processes:         runtime,
-		Data:              runtime,
-		Events:            events,
-		Nodes:             nodes,
-		Leases:            leases,
-		Builders:          builderSet,
-		DependencyReaders: readerSet,
-		WorkDir:           env.WorkDir,
-	})
-	if err != nil {
-		return nil, err
-	}
+	cluster, catalog, runtime, nodes, events := parts.cluster, parts.catalog, parts.runtime, parts.nodes, parts.events
+	env.Catalog = catalog
 	flagDocs, err := flagDocSources.Select(env, opts.use)
 	if err != nil {
 		return nil, err
@@ -393,6 +342,87 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		address:        ln.Addr().String(),
 		closers:        closers,
 	}, nil
+}
+
+// clusterParts は、newCluster が組み立てた、クラスタの操作とそれが使う実装のうち、newApp がほかの組み立てにも使うもの。
+type clusterParts struct {
+	cluster *usecase.Cluster
+	catalog port.ComponentCatalog
+	// runtime は、ビルド、プロセス、データ、ログ、起動時に読み込んだ値に使う実装。io.Closer を満たせば呼び出し側が閉じる。
+	runtime port.ComponentRuntime
+	nodes   port.NodeSimulator
+	events  *eventrpc.Publisher
+}
+
+// newCluster は、登録された実装からソースの取得、コンポーネントとソースの定義、実行環境、ビルドの方法、依存の情報の
+// 読み方、Node の見せかけ、Lease の削除を選び、定義の組み合わせを確かめてから、クラスタの操作（usecase.Cluster）を
+// 組み立てる。opts.runtime があれば、登録された実行環境の代わりに使う。
+// 途中で失敗したら、選んだ実行環境が io.Closer を満たせば閉じる（成功したら閉じるのは呼び出し側）。
+func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err error) {
+	var runtime port.ComponentRuntime
+	defer func() {
+		if c, ok := runtime.(io.Closer); ok && err != nil {
+			err = errors.Join(err, c.Close())
+		}
+	}()
+	fetcher, err := sourceFetchers.Select(env, opts.use)
+	if err != nil {
+		return clusterParts{}, err
+	}
+	catalog, err := componentCatalogs.Select(env, opts.use)
+	if err != nil {
+		return clusterParts{}, err
+	}
+	env.Catalog = catalog
+	sources, err := sourceCatalogs.Select(env, opts.use)
+	if err != nil {
+		return clusterParts{}, err
+	}
+	runtime = opts.runtime
+	if runtime == nil {
+		if runtime, err = componentRuntimes.Select(env, opts.use); err != nil {
+			return clusterParts{}, err
+		}
+	}
+	builderSet, err := builders.All(env)
+	if err != nil {
+		return clusterParts{}, err
+	}
+	readerSet, err := dependencyReaders.All(env)
+	if err != nil {
+		return clusterParts{}, err
+	}
+	if err := validateDefinitions(ctx, catalog, sources, builderSet, readerSet); err != nil {
+		return clusterParts{}, err
+	}
+
+	nodes, err := nodeSimulators.Select(env, opts.use)
+	if err != nil {
+		return clusterParts{}, err
+	}
+	leases, err := leaseRemovers.Select(env, opts.use)
+	if err != nil {
+		return clusterParts{}, err
+	}
+	events := eventrpc.New(eventrpc.Config{})
+	cluster, err := usecase.NewCluster(usecase.ClusterConfig{
+		Fetcher:           fetcher,
+		Catalog:           catalog,
+		SourceCatalog:     sources,
+		Builds:            runtime,
+		Processes:         runtime,
+		Data:              runtime,
+		Events:            events,
+		Nodes:             nodes,
+		Leases:            leases,
+		Builders:          builderSet,
+		DependencyReaders: readerSet,
+		WorkDir:           env.WorkDir,
+	})
+	if err != nil {
+		return clusterParts{}, err
+	}
+	return clusterParts{cluster: cluster, catalog: catalog, runtime: runtime, nodes: nodes, events: events}, nil
 }
 
 // validateDefinitions は、選んだコンポーネントの定義とソースの定義の組み合わせを、起動のボタンを押す前に確かめる。
