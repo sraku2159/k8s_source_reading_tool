@@ -82,7 +82,9 @@ jobs:
           sudo sysctl -w kernel.yama.ptrace_scope=0
           command -v gcore || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends gdb; }
 
-      # skip したら落とす（ランナーで Delve を使えなくなったことに気づくため）。
+      # 決めて skip するもの（下の除外）のほかに skip したら落とす（ランナーで Delve を使えなくなったことに気づくため）。
+      # 除外: TestContract/EventForInlinedFunction。Delve の実装のフィクスチャはインライン先の関数を持たないので、
+      # 契約（internal/core/contract/tracing.go）が skip する。
       - name: 契約テスト
         env:
           TAG: ${{ matrix.tag }}
@@ -90,7 +92,7 @@ jobs:
           log="$RUNNER_TEMP/delve-test.log"
           set -o pipefail
           KAIDOKU_DLV="$RUNNER_TEMP/dlv/dlv" go test -tags "$TAG" -count=1 -v ./internal/adapter/delve/ 2>&1 | tee "$log"
-          if grep -E -e '--- SKIP' "$log"; then
+          if grep -E -e '--- SKIP' "$log" | grep -v -e '--- SKIP: TestContract/EventForInlinedFunction '; then
             echo "::error::Delve の契約テストが skip しました（上の行）。"
             exit 1
           fi
