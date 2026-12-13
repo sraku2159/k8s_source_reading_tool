@@ -222,6 +222,8 @@ type setup struct {
 	failWhen map[domain.ComponentName]func(domain.BuildSource) bool
 	// nodes は、Node を模擬するもの。nil なら Node を用意しない。
 	nodes port.NodeSimulator
+	// leases は、起動する前に Lease を消すもの。nil なら消さない。
+	leases port.LeaseRemover
 }
 
 type option func(*setup)
@@ -229,6 +231,9 @@ type option func(*setup)
 func brokenComponent(name domain.ComponentName) option { return func(s *setup) { s.broken = name } }
 
 func withNodes(nodes port.NodeSimulator) option { return func(s *setup) { s.nodes = nodes } }
+
+// withLeases は、leader election に加わるコンポーネントを起動する前に、leases で Lease を消させる。
+func withLeases(leases port.LeaseRemover) option { return func(s *setup) { s.leases = leases } }
 
 // failBuildOf は、name の commit からのビルドを失敗させる。
 func failBuildOf(name domain.ComponentName, commit string) option {
@@ -292,6 +297,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Data:              h.runtime,
 		Events:            h.events,
 		Nodes:             s.nodes,
+		Leases:            s.leases,
 		Builders:          map[string]port.Builder{catalogfake.Builder: builderfake.Builder{}},
 		DependencyReaders: map[string]port.DependencyReader{sourcecatalogfake.DependencyReader: dependencyfake.Reader{}},
 		WorkDir:           h.workDir,
