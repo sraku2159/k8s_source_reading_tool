@@ -1,0 +1,2 @@
+destroy-boxes container: etcd-0,kube-apiserver-0,kube-controller-manager-0,kube-scheduler-0,build,backend: started
+destroy-boxes container: etcd-0,kube-apiserver-0,kube-controller-manager-0,kube-scheduler-0,build,backend: succeeded
