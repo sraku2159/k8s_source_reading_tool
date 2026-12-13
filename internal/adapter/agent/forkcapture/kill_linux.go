@@ -8,7 +8,7 @@ import (
 	"syscall"
 )
 
-// Kill は、写し（このプロセスの子として作られた、止まっている子のプロセス）を SIGKILL して回収する。写しは
+// Kill は、スナップショット（このプロセスの子として作られた、止まっている子のプロセス）を SIGKILL して回収する。スナップショットは
 // clone(CLONE_PARENT) で作られるので、親はエージェント（forksnap の package doc）。
 func Kill(pid int) error {
 	if pid <= 0 {

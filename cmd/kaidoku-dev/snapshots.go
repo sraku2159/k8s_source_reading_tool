@@ -8,8 +8,8 @@ import (
 
 // newSnapshots は、スナップショットの操作（usecase.Snapshotting と目録）を組み立てて、httpapi のスナップショットの操作として
 // 返す。snapshots が nil なら組み立てず nil を返す（UI の取る・消すは failed_precondition、一覧は空になる）。
-// 止めてダンプを取るプロセスは cluster の起動の結果から選び、記録の途中なら recording のトレースに印を足す
-// （recording が nil なら印は足さない）。
+// 止めてダンプを取るプロセスは cluster の起動の結果から選び、記録の途中なら recording のトレースにマークを足す
+// （recording が nil ならマークは足さない）。
 func newSnapshots(snapshots port.Snapshots, cluster usecase.TargetSource, traces port.TraceStore, recording httpapi.Recording) (httpapi.Snapshots, error) {
 	if snapshots == nil {
 		return nil, nil

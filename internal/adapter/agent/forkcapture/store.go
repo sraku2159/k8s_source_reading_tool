@@ -20,8 +20,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// 写し1つは、縮めたコアダンプ（<ID>.core.zst）と目録（<ID>.json）の2つのファイル。目録は最後に書くので、目録の
-// ある写しはコアダンプも揃っている。
+// スナップショット1つは、縮めたコアダンプ（<ID>.core.zst）と目録（<ID>.json）の2つのファイル。目録は最後に書くので、目録の
+// あるスナップショットはコアダンプも揃っている。
 const (
 	coreSuffix = ".core.zst"
 	metaSuffix = ".json"
@@ -30,15 +30,15 @@ const (
 // meta は目録のファイルの中身。
 type meta struct {
 	Capture domain.Capture `json:"capture"`
-	// Binary は、写したプロセスのバイナリ（開くときに Delve に渡す）。
+	// Binary は、スナップショットを取ったプロセスのバイナリ（開くときに Delve に渡す）。
 	Binary string `json:"binary"`
 }
 
 // zstdLevel は縮める強さ。zstd の -3 にあたる（0019 の実験で、1つ 0.5〜0.6 秒で約 1/8 になった強さ）。
 const zstdLevel = zstd.SpeedDefault
 
-// store は、止まっている写し child のコアダンプを取って写しを捨て、縮めて置き、目録を書く。返す Capture には
-// DiskUsage を入れる。失敗しても写しは捨てる。
+// store は、止まっているスナップショット child のコアダンプを取ってスナップショットを捨て、縮めて置き、目録を書く。返す Capture には
+// DiskUsage を入れる。失敗してもスナップショットは捨てる。
 func (c *Captures) store(ctx context.Context, x domain.Capture, binary string, child int) (domain.Capture, error) {
 	tmp, err := os.MkdirTemp(c.cfg.Dir, ".dump-")
 	if err != nil {
@@ -160,7 +160,7 @@ func readMeta(path string) (meta, error) {
 	return m, nil
 }
 
-// paths は写し id の目録とコアダンプのパス。ファイルの名前にできない ID は domain.ErrNotFound（そういう写しはない）。
+// paths はスナップショット id の目録とコアダンプのパス。ファイルの名前にできない ID は domain.ErrNotFound（そういうスナップショットはない）。
 func (c *Captures) paths(id domain.CaptureID) (metaPath, corePath string, err error) {
 	s := string(id)
 	if s == "" || strings.HasPrefix(s, ".") || strings.ContainsAny(s, `/\`) || strings.ContainsRune(s, 0) {
@@ -169,7 +169,7 @@ func (c *Captures) paths(id domain.CaptureID) (metaPath, corePath string, err er
 	return filepath.Join(c.cfg.Dir, s+metaSuffix), filepath.Join(c.cfg.Dir, s+coreSuffix), nil
 }
 
-// lookup は写し id の目録を読む。目録がなければ domain.ErrNotFound。
+// lookup はスナップショット id の目録を読む。目録がなければ domain.ErrNotFound。
 func (c *Captures) lookup(id domain.CaptureID) (meta, string, error) {
 	mp, cp, err := c.paths(id)
 	if err != nil {

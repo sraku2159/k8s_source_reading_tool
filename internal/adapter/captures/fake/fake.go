@@ -1,5 +1,5 @@
 // Package fake は port.Capturer と port.CaptureStore の偽の実装。テストが Hit で「関数の入口に当たった」ことを起こし、
-// 計画と上限に合えば写しを作る。写しの中身は、テストが用意した goroutine と、当たった goroutine の入口のフレーム。
+// 計画と上限に合えばスナップショットを作る。スナップショットの中身は、テストが用意した goroutine と、当たった goroutine の入口のフレーム。
 package fake
 
 import (
@@ -23,22 +23,22 @@ type Goroutine struct {
 	Refs map[domain.ValueRef]domain.Value
 }
 
-// Process は、偽のプロセスと、その中にある関数と、写したときに写る goroutine。
+// Process は、偽のプロセスと、その中にある関数と、スナップショットを取ったときに入る goroutine。
 type Process struct {
 	domain.Process
 	// Functions は、プロセスにある関数。SetPlan はこれにない関数を domain.ErrNotFound で断る。
 	Functions []string
-	// Goroutines は、写しに写る goroutine。当たった goroutine がここになければ、入口のフレームだけを持つ
-	// goroutine として写る。
+	// Goroutines は、スナップショットに入る goroutine。当たった goroutine がここになければ、入口のフレームだけを持つ
+	// goroutine として入る。
 	Goroutines []Goroutine
 }
 
-// eventBuffer は Events の容量。溢れたら写さずに捨てる（本物が受け手を待たないのと同じく、Hit を止めない）。
+// eventBuffer は Events の容量。溢れたら取らずに捨てる（本物が受け手を待たないのと同じく、Hit を止めない）。
 const eventBuffer = 256
 
 // Capturer は port.Captures（port.Capturer と port.CaptureStore）の偽の実装。
 type Capturer struct {
-	// DiskUsage は、1つの写しの domain.Capture.DiskUsage。CapturePlan.MaxBytes を試すときに変える。
+	// DiskUsage は、1つのスナップショットの domain.Capture.DiskUsage。CapturePlan.MaxBytes を試すときに変える。
 	DiskUsage int64
 
 	mu        sync.Mutex
@@ -56,7 +56,7 @@ type stored struct {
 	goroutines map[domain.GoroutineID]Goroutine
 }
 
-// New は processes に取り付けられる Capturer を返す。1つの写しの DiskUsage は 1 MiB。
+// New は processes に取り付けられる Capturer を返す。1つのスナップショットの DiskUsage は 1 MiB。
 func New(processes ...Process) *Capturer {
 	c := &Capturer{DiskUsage: 1 << 20, processes: map[int]Process{}, sessions: map[int]*session{}, captures: map[domain.CaptureID]stored{}}
 	for _, p := range processes {
@@ -82,7 +82,7 @@ func (c *Capturer) Capture(_ context.Context, p domain.Process) (port.CaptureSes
 }
 
 // Hit は、p の goroutine g が function の入口に当たったことにする。取り付けていて、計画にあり、上限に達して
-// いなければ写す。取り付けていなければ何もしない。
+// いなければスナップショットを取る。取り付けていなければ何もしない。
 func (c *Capturer) Hit(p domain.Process, function string, g domain.GoroutineID) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -91,7 +91,7 @@ func (c *Capturer) Hit(p domain.Process, function string, g domain.GoroutineID) 
 	}
 }
 
-// Pause と Resume は、写すのを止めた・再開したこと（Delve を付けるあいだ）を知らせる。止めているあいだの Hit は写さない。
+// Pause と Resume は、スナップショットを取るのを止めた・再開したこと（Delve を付けるあいだ）を知らせる。止めているあいだの Hit は取らない。
 func (c *Capturer) Pause(p domain.Process)  { c.setPaused(p, true) }
 func (c *Capturer) Resume(p domain.Process) { c.setPaused(p, false) }
 
@@ -242,7 +242,7 @@ func (s *session) hitLocked(function string, g domain.GoroutineID) {
 	s.sendLocked(domain.CaptureEvent{Kind: domain.CaptureTaken, At: now, Capture: c})
 }
 
-// goroutinesAt は、写しに写る goroutine を返す。当たった goroutine のスタックの先頭には入口のフレームを足す。
+// goroutinesAt は、スナップショットに入る goroutine を返す。当たった goroutine のスタックの先頭には入口のフレームを足す。
 func (s *session) goroutinesAt(function string, g domain.GoroutineID) map[domain.GoroutineID]Goroutine {
 	out := map[domain.GoroutineID]Goroutine{}
 	for _, x := range s.process.Goroutines {
