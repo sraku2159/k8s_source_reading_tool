@@ -1,0 +1,125 @@
+package usecase
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+func TestNarrow(t *testing.T) {
+	web := domain.SubmittedObject{Namespace: "default", Name: "web"}
+	key := domain.CorrelationKey{Kind: domain.KeyWorkqueueKey, Value: "x"}
+	link := func(from, to domain.StepID) domain.Link {
+		return domain.Link{From: from, To: to, Basis: []domain.CorrelationKey{key}}
+	}
+	ref := func(ns, name string) domain.ObjectRef { return domain.ObjectRef{Namespace: ns, Name: name} }
+	type step struct {
+		id      domain.StepID
+		lost    int
+		objects []domain.ObjectRef
+	}
+	cases := []struct {
+		name             string
+		object           domain.SubmittedObject
+		steps            []step
+		result           domain.TraceResult
+		wantUncorrelated []domain.StepID
+		wantUnrelated    []domain.StepID
+	}{
+		{
+			name:   "lease renewal is unrelated",
+			object: web,
+			steps: []step{
+				{id: "add", objects: []domain.ObjectRef{ref("default", "web")}},
+				{id: "sync"},
+				{id: "lease"},
+			},
+			result:        domain.TraceResult{Links: []domain.Link{link("add", "sync")}, Uncorrelated: []domain.StepID{"lease"}},
+			wantUnrelated: []domain.StepID{"lease"},
+		},
+		{
+			name:   "a cut chain of child objects stays uncorrelated",
+			object: web,
+			steps: []step{
+				{id: "add", objects: []domain.ObjectRef{ref("default", "web")}},
+				// ReplicaSet の作成の観測を外したので、ReplicaSet の sync と Pod の作成が起点からたどれない。
+				{id: "rs-sync", objects: []domain.ObjectRef{{Namespace: "default", Name: "web-7c9f", UID: "u-rs"}}},
+				{id: "pod-create", objects: []domain.ObjectRef{{Namespace: "default", Name: "p1", OwnerUID: "u-rs"}}},
+				{id: "other", objects: []domain.ObjectRef{ref("default", "web2")}},
+				{id: "other-ns", objects: []domain.ObjectRef{ref("kube-system", "web-1")}},
+			},
+			result: domain.TraceResult{
+				Links:        []domain.Link{link("rs-sync", "pod-create")},
+				Uncorrelated: []domain.StepID{"add", "other", "other-ns"},
+			},
+			wantUncorrelated: []domain.StepID{"add", "rs-sync", "pod-create"},
+			wantUnrelated:    []domain.StepID{"other", "other-ns"},
+		},
+		{
+			name:   "objects of reached steps are related",
+			object: web,
+			steps: []step{
+				{id: "add", objects: []domain.ObjectRef{ref("default", "web")}},
+				{id: "write", objects: []domain.ObjectRef{{UID: "u-web"}}},
+				{id: "rs-create", objects: []domain.ObjectRef{{Namespace: "default", Name: "rs", OwnerUID: "u-web"}}},
+			},
+			result: domain.TraceResult{
+				Merges:       []domain.MergeGroup{{Steps: []domain.StepID{"add", "write"}, Key: key}},
+				Uncorrelated: []domain.StepID{"rs-create"},
+			},
+			wantUncorrelated: []domain.StepID{"rs-create"},
+		},
+		{
+			name:   "lost steps stay uncorrelated",
+			object: web,
+			steps: []step{
+				{id: "add", objects: []domain.ObjectRef{ref("default", "web")}},
+				{id: "lost", lost: 2},
+			},
+			result:           domain.TraceResult{Uncorrelated: []domain.StepID{"add", "lost"}},
+			wantUncorrelated: []domain.StepID{"add", "lost"},
+		},
+		{
+			name:   "no step names the object",
+			object: web,
+			steps: []step{
+				{id: "sync", objects: []domain.ObjectRef{ref("default", "web-7c9f")}},
+				{id: "lease"},
+			},
+			result:           domain.TraceResult{Uncorrelated: []domain.StepID{"sync", "lease"}},
+			wantUncorrelated: []domain.StepID{"sync"},
+			wantUnrelated:    []domain.StepID{"lease"},
+		},
+		{
+			name:             "no submitted object narrows nothing",
+			steps:            []step{{id: "add", objects: []domain.ObjectRef{ref("default", "web")}}, {id: "lease"}},
+			result:           domain.TraceResult{Uncorrelated: []domain.StepID{"add", "lease"}},
+			wantUncorrelated: []domain.StepID{"add", "lease"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var events []domain.Event
+			var ids []domain.StepID
+			var objects [][]domain.ObjectRef
+			var steps []domain.Step
+			for _, s := range c.steps {
+				events = append(events, domain.Event{Lost: s.lost})
+				ids = append(ids, s.id)
+				objects = append(objects, s.objects)
+				steps = append(steps, domain.Step{ID: s.id, Lost: s.lost})
+			}
+			got := narrow(c.object, events, ids, objects, c.result)
+			if !reflect.DeepEqual(got.Uncorrelated, c.wantUncorrelated) || !reflect.DeepEqual(got.Unrelated, c.wantUnrelated) {
+				t.Errorf("narrow = uncorrelated %v, unrelated %v; want %v, %v", got.Uncorrelated, got.Unrelated, c.wantUncorrelated, c.wantUnrelated)
+			}
+			if !reflect.DeepEqual(got.Links, c.result.Links) || !reflect.DeepEqual(got.Merges, c.result.Merges) {
+				t.Errorf("narrow changed links or merges: %+v", got)
+			}
+			if err := (domain.Trace{Steps: steps, Result: &got}).Validate(); err != nil {
+				t.Errorf("narrowed result is invalid: %v", err)
+			}
+		})
+	}
+}

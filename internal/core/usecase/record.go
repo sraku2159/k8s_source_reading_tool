@@ -21,6 +21,9 @@ type RecorderConfig struct {
 	// Rules は関連付けのルール。順に試し、Link の順もこの順にする。
 	Rules []port.CorrelationRule
 	Store port.TraceStore
+	// Objects は、イベントが指すオブジェクトを返す。あれば、完了するときにトレースを送信したデータに関係する処理に
+	// 絞る（docs/decisions/0016-trace-filtering.md）。nil なら絞らない。
+	Objects port.ObjectIdentifier
 	// Now はトレースを完了する時刻を返す。nil なら time.Now。
 	Now func() time.Time
 }
@@ -29,11 +32,12 @@ type RecorderConfig struct {
 // まとめ、トレースの保存先に書くユースケース（要件の「データの追跡とソースコードリーディング」）。
 // 1回の記録は Start で始めて Recording.Stop で終える。記録どうしは独立している。
 type Recorder struct {
-	tracer port.Tracer
-	probes port.ProbeCatalog
-	rules  []port.CorrelationRule
-	store  port.TraceStore
-	now    func() time.Time
+	tracer  port.Tracer
+	probes  port.ProbeCatalog
+	rules   []port.CorrelationRule
+	store   port.TraceStore
+	objects port.ObjectIdentifier
+	now     func() time.Time
 }
 
 // NewRecorder は Recorder を返す。入力に欠けがあれば error を返す。
@@ -62,11 +66,12 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 		now = time.Now
 	}
 	return &Recorder{
-		tracer: cfg.Tracer,
-		probes: cfg.Probes,
-		rules:  slices.Clone(cfg.Rules),
-		store:  cfg.Store,
-		now:    now,
+		tracer:  cfg.Tracer,
+		probes:  cfg.Probes,
+		rules:   slices.Clone(cfg.Rules),
+		store:   cfg.Store,
+		objects: cfg.Objects,
+		now:     now,
 	}, nil
 }
 
@@ -80,6 +85,7 @@ type Target struct {
 type Recording struct {
 	r        *Recorder
 	id       domain.TraceID
+	object   domain.SubmittedObject
 	sessions []port.TraceSession
 
 	// done は、すべてのセッションのイベントを読み終えて、書き手が終わったら閉じる。
@@ -155,7 +161,7 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 		return fail(fmt.Errorf("create trace: %w", err))
 	}
 
-	rec := &Recording{r: r, id: id, sessions: sessions, done: make(chan struct{}), stepped: make(chan struct{}, 1)}
+	rec := &Recording{r: r, id: id, object: header.Object, sessions: sessions, done: make(chan struct{}), stepped: make(chan struct{}, 1)}
 	in := make(chan domain.Event)
 	var readers sync.WaitGroup
 	for _, s := range sessions {
@@ -231,7 +237,8 @@ func (r *Recorder) step(id domain.StepID, e domain.Event, kinds map[probeRef]str
 }
 
 // Stop は、すべての取り付けを外して残りのイベントを読み終え、ステップどうしの関連付けとまとまりを計算して
-// トレースを完了し、完了したトレースを返す。2回目以降は1回目と同じ結果を返す。
+// トレースを完了し、完了したトレースを返す。2回目以降は1回目と同じ結果を返す。RecorderConfig.Objects があれば、
+// 送信したデータに関係しないステップを TraceResult.Unrelated に記す（ステップは消さない）。
 //
 // ステップの保存に失敗していたら、トレースを完了せずにそのエラーを返す（保存できなかったステップを含まない関連付けで
 // 完了すると、取りこぼしを隠すことになる）。取り外しに失敗しても、残りのセッションは外し、イベントを読み終えて
@@ -257,6 +264,15 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 		return domain.Trace{}, errors.Join(detachErr, rec.writeErr)
 	}
 	result := correlate(rec.r.rules, rec.events, rec.steps)
+	if rec.r.objects != nil {
+		objects := make([][]domain.ObjectRef, len(rec.events))
+		for i, e := range rec.events {
+			if e.Lost == 0 {
+				objects[i] = rec.r.objects.Objects(e)
+			}
+		}
+		result = narrow(rec.object, rec.events, rec.steps, objects, result)
+	}
 	result.FinishedAt = rec.r.now()
 	if err := rec.r.store.Finish(ctx, rec.id, result); err != nil {
 		return domain.Trace{}, errors.Join(detachErr, fmt.Errorf("finish trace %s: %w", rec.id, err))
