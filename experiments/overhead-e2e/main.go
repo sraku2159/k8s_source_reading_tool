@@ -1,10 +1,15 @@
-//go:build experiment
+//go:build experiment && linux
 
 // 実験（#396）: 追跡の重さの測定を、本物の kube-apiserver に対して、記録のユースケース（usecase.Tracing）ごと通して
-// 流す。追跡の方式だけ偽物（ステップを出さない）にして、測定が記録の上限（DefaultMaxDuration）や静かな時間で
-// 途中で切れないかと、保存したトレースに組ごとの値が入るかを確かめる。
+// 流す。-tracer で追跡の方式を選ぶ。
 //
-//	go run -tags experiment ./experiments/overhead-e2e -kubeconfig K -runs 15 -out DIR
+// fake（デフォルト）は、ステップを出さない偽物の追跡で、測定が記録の上限（DefaultMaxDuration）や静かな時間で途中で
+// 切れないかと、保存したトレースに組ごとの値が入るかを確かめる。
+//
+// ebpf は、クラスタで動いているコンポーネントのプロセスに、組み込みの観測の定義と関連付けのルールで本物の eBPF の
+// uprobe を付けて、追跡ありとなしの差を測る。root で動かす。
+//
+//	go run -tags experiment ./experiments/overhead-e2e -kubeconfig K -runs 15 -out DIR [-tracer ebpf]
 package main
 
 import (
@@ -12,14 +17,20 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
+	rulebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/fake"
 	eventfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetes"
 	objectidentifierfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectidentifier/fake"
+	probebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/builtin"
 	probecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf"
 	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
 	tracestorefile "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/file"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -27,11 +38,83 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
-// staticTargets は、追跡する（偽の）プロセスを1つ返す TargetSource。
-type staticTargets struct{}
+// staticTargets は、決まったプロセスを返す TargetSource。
+type staticTargets []usecase.Target
 
-func (staticTargets) Targets() []usecase.Target {
-	return []usecase.Target{{Process: domain.Process{Component: "kube-apiserver", PID: 1}}}
+func (t staticTargets) Targets() []usecase.Target { return t }
+
+// fakeProcess は、-tracer fake のときの追跡する（偽の）プロセス。
+var fakeProcess = domain.Process{Component: "kube-apiserver", PID: 1}
+
+// components は、-tracer ebpf のときに追跡するコンポーネントと、そのプロセスの名前（/proc/<pid>/comm）。
+var components = []struct {
+	name domain.ComponentName
+	comm string
+}{
+	{"etcd", "etcd"},
+	{"kube-apiserver", "kube-apiserver"},
+	{"kube-controller-manager", "kube-controller"}, // comm は15文字で切れる
+	{"kube-scheduler", "kube-scheduler"},
+}
+
+// runningTargets は、/proc から components のプロセスを探して、見つかったものを返す。
+func runningTargets() (staticTargets, error) {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil, err
+	}
+	var targets staticTargets
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil {
+			continue
+		}
+		comm, err := os.ReadFile(filepath.Join("/proc", e.Name(), "comm"))
+		if err != nil {
+			continue
+		}
+		for _, c := range components {
+			if strings.TrimSpace(string(comm)) == c.comm {
+				targets = append(targets, usecase.Target{Process: domain.Process{Component: c.name, PID: pid}})
+			}
+		}
+	}
+	if len(targets) == 0 {
+		return nil, fmt.Errorf("no cluster process found in /proc")
+	}
+	return targets, nil
+}
+
+// backend は、追跡の方式と、それに合わせた観測の定義、関連付けのルール、追跡するプロセスの組。
+type backend struct {
+	tracer  port.Tracer
+	probes  port.ProbeCatalog
+	rules   []port.CorrelationRule
+	targets staticTargets
+}
+
+func newBackend(kind string) (backend, error) {
+	switch kind {
+	case "fake":
+		return backend{
+			tracer:  tracerfake.New(fakeProcess),
+			probes:  probecatalogfake.New(domain.Probe{ID: "handler", Component: "kube-apiserver", Function: "k8s.io/apiserver/pkg/endpoints/handlers.createHandler"}),
+			rules:   []port.CorrelationRule{fake.Rule{RuleName: "key", Kind: domain.KeyWorkqueueKey, Field: "key"}},
+			targets: staticTargets{{Process: fakeProcess}},
+		}, nil
+	case "ebpf":
+		targets, err := runningTargets()
+		if err != nil {
+			return backend{}, err
+		}
+		rules, err := rulebuiltin.Rules()
+		if err != nil {
+			return backend{}, err
+		}
+		return backend{tracer: ebpf.NewTracer(ebpf.Config{}), probes: probebuiltin.New(), rules: rules, targets: targets}, nil
+	default:
+		return backend{}, fmt.Errorf("unknown tracer %q (fake or ebpf)", kind)
+	}
 }
 
 const manifest = `apiVersion: apps/v1
@@ -50,7 +133,14 @@ func main() {
 	runs := flag.Int("runs", usecase.DefaultOverheadRuns, "組の数")
 	name := flag.String("name", "overhead-e2e", "追跡ありの1組目の名前")
 	out := flag.String("out", "traces", "トレースの保存先")
+	tracer := flag.String("tracer", "fake", "追跡の方式（fake か ebpf）")
 	flag.Parse()
+
+	b, err := newBackend(*tracer)
+	must(err)
+	for _, t := range b.targets {
+		log.Printf("target %s pid %d", t.Process.Component, t.Process.PID)
+	}
 
 	cfg := kubernetes.Config{Kubeconfig: *kubeconfig}
 	sub, err := kubernetes.NewSubmitter(cfg)
@@ -60,9 +150,9 @@ func main() {
 	store, err := tracestorefile.New(*out)
 	must(err)
 	recorder, err := usecase.NewRecorder(usecase.RecorderConfig{
-		Tracer:  tracerfake.New(domain.Process{Component: "kube-apiserver", PID: 1}),
-		Probes:  probecatalogfake.New(domain.Probe{ID: "handler", Component: "kube-apiserver", Function: "k8s.io/apiserver/pkg/endpoints/handlers.createHandler"}),
-		Rules:   []port.CorrelationRule{fake.Rule{RuleName: "key", Kind: domain.KeyWorkqueueKey, Field: "key"}},
+		Tracer:  b.tracer,
+		Probes:  b.probes,
+		Rules:   b.rules,
 		Store:   store,
 		Objects: objectidentifierfake.Identifier{},
 		Events:  eventfake.New(),
@@ -70,7 +160,7 @@ func main() {
 	must(err)
 	tracing, err := usecase.NewTracing(usecase.TracingConfig{
 		Recorder: recorder,
-		Targets:  staticTargets{},
+		Targets:  b.targets,
 		OnStop: func(r usecase.StopResult) {
 			log.Printf("recording %s stopped: reason %s, err %v", r.ID, r.Reason, r.Err)
 		},
