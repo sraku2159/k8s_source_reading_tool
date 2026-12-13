@@ -109,6 +109,15 @@ const (
 	// SnapshotServiceDeleteSnapshotProcedure is the fully-qualified name of the SnapshotService's
 	// DeleteSnapshot RPC.
 	SnapshotServiceDeleteSnapshotProcedure = "/kaidoku.ui.v1.SnapshotService/DeleteSnapshot"
+	// SnapshotServiceListSnapshotGoroutinesProcedure is the fully-qualified name of the
+	// SnapshotService's ListSnapshotGoroutines RPC.
+	SnapshotServiceListSnapshotGoroutinesProcedure = "/kaidoku.ui.v1.SnapshotService/ListSnapshotGoroutines"
+	// SnapshotServiceGetSnapshotStackProcedure is the fully-qualified name of the SnapshotService's
+	// GetSnapshotStack RPC.
+	SnapshotServiceGetSnapshotStackProcedure = "/kaidoku.ui.v1.SnapshotService/GetSnapshotStack"
+	// SnapshotServiceLoadSnapshotValueProcedure is the fully-qualified name of the SnapshotService's
+	// LoadSnapshotValue RPC.
+	SnapshotServiceLoadSnapshotValueProcedure = "/kaidoku.ui.v1.SnapshotService/LoadSnapshotValue"
 	// EventServiceWatchEventsProcedure is the fully-qualified name of the EventService's WatchEvents
 	// RPC.
 	EventServiceWatchEventsProcedure = "/kaidoku.ui.v1.EventService/WatchEvents"
@@ -794,6 +803,19 @@ type SnapshotServiceClient interface {
 	ListSnapshots(context.Context, *connect.Request[v1.ListSnapshotsRequest]) (*connect.Response[v1.ListSnapshotsResponse], error)
 	// DeleteSnapshot は、ダンプを消して目録から除く。id が空なら invalid_argument、知らない ID は not_found を返す。
 	DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error)
+	// ListSnapshotGoroutines は、スナップショット snapshot_id の component のダンプを開き、ダンプを取った瞬間の goroutine の
+	// 一覧を ID の小さいものから順に返す。開いたダンプはしばらく開いたままにし、続く GetSnapshotStack と
+	// LoadSnapshotValue で使う。snapshot_id か component が空なら invalid_argument、知らないスナップショットや、
+	// そのスナップショットにないコンポーネントは not_found、スナップショットの操作を組み立てていなければ
+	// failed_precondition を返す。
+	ListSnapshotGoroutines(context.Context, *connect.Request[v1.ListSnapshotGoroutinesRequest]) (*connect.Response[v1.ListSnapshotGoroutinesResponse], error)
+	// GetSnapshotStack は、ダンプの中の goroutine のスタックと、各フレームの引数とローカル変数を返す。frames と values は
+	// 同じ順（先頭がいまいる関数、後ろほど呼び出し元）。goroutine が 0 なら invalid_argument、知らない goroutine は
+	// not_found を返す。ほかの誤りは ListSnapshotGoroutines と同じ。
+	GetSnapshotStack(context.Context, *connect.Request[v1.GetSnapshotStackRequest]) (*connect.Response[v1.GetSnapshotStackResponse], error)
+	// LoadSnapshotValue は、まだ開いていない値（common.v1.Value の ref）の中身を開く。ref が空なら invalid_argument、
+	// 知らない ref は not_found を返す。ほかの誤りは ListSnapshotGoroutines と同じ。
+	LoadSnapshotValue(context.Context, *connect.Request[v1.LoadSnapshotValueRequest]) (*connect.Response[v1.LoadSnapshotValueResponse], error)
 }
 
 // NewSnapshotServiceClient constructs a client for the kaidoku.ui.v1.SnapshotService service. By
@@ -825,14 +847,35 @@ func NewSnapshotServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(snapshotServiceMethods.ByName("DeleteSnapshot")),
 			connect.WithClientOptions(opts...),
 		),
+		listSnapshotGoroutines: connect.NewClient[v1.ListSnapshotGoroutinesRequest, v1.ListSnapshotGoroutinesResponse](
+			httpClient,
+			baseURL+SnapshotServiceListSnapshotGoroutinesProcedure,
+			connect.WithSchema(snapshotServiceMethods.ByName("ListSnapshotGoroutines")),
+			connect.WithClientOptions(opts...),
+		),
+		getSnapshotStack: connect.NewClient[v1.GetSnapshotStackRequest, v1.GetSnapshotStackResponse](
+			httpClient,
+			baseURL+SnapshotServiceGetSnapshotStackProcedure,
+			connect.WithSchema(snapshotServiceMethods.ByName("GetSnapshotStack")),
+			connect.WithClientOptions(opts...),
+		),
+		loadSnapshotValue: connect.NewClient[v1.LoadSnapshotValueRequest, v1.LoadSnapshotValueResponse](
+			httpClient,
+			baseURL+SnapshotServiceLoadSnapshotValueProcedure,
+			connect.WithSchema(snapshotServiceMethods.ByName("LoadSnapshotValue")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // snapshotServiceClient implements SnapshotServiceClient.
 type snapshotServiceClient struct {
-	takeSnapshot   *connect.Client[v1.TakeSnapshotRequest, v1.TakeSnapshotResponse]
-	listSnapshots  *connect.Client[v1.ListSnapshotsRequest, v1.ListSnapshotsResponse]
-	deleteSnapshot *connect.Client[v1.DeleteSnapshotRequest, v1.DeleteSnapshotResponse]
+	takeSnapshot           *connect.Client[v1.TakeSnapshotRequest, v1.TakeSnapshotResponse]
+	listSnapshots          *connect.Client[v1.ListSnapshotsRequest, v1.ListSnapshotsResponse]
+	deleteSnapshot         *connect.Client[v1.DeleteSnapshotRequest, v1.DeleteSnapshotResponse]
+	listSnapshotGoroutines *connect.Client[v1.ListSnapshotGoroutinesRequest, v1.ListSnapshotGoroutinesResponse]
+	getSnapshotStack       *connect.Client[v1.GetSnapshotStackRequest, v1.GetSnapshotStackResponse]
+	loadSnapshotValue      *connect.Client[v1.LoadSnapshotValueRequest, v1.LoadSnapshotValueResponse]
 }
 
 // TakeSnapshot calls kaidoku.ui.v1.SnapshotService.TakeSnapshot.
@@ -850,6 +893,21 @@ func (c *snapshotServiceClient) DeleteSnapshot(ctx context.Context, req *connect
 	return c.deleteSnapshot.CallUnary(ctx, req)
 }
 
+// ListSnapshotGoroutines calls kaidoku.ui.v1.SnapshotService.ListSnapshotGoroutines.
+func (c *snapshotServiceClient) ListSnapshotGoroutines(ctx context.Context, req *connect.Request[v1.ListSnapshotGoroutinesRequest]) (*connect.Response[v1.ListSnapshotGoroutinesResponse], error) {
+	return c.listSnapshotGoroutines.CallUnary(ctx, req)
+}
+
+// GetSnapshotStack calls kaidoku.ui.v1.SnapshotService.GetSnapshotStack.
+func (c *snapshotServiceClient) GetSnapshotStack(ctx context.Context, req *connect.Request[v1.GetSnapshotStackRequest]) (*connect.Response[v1.GetSnapshotStackResponse], error) {
+	return c.getSnapshotStack.CallUnary(ctx, req)
+}
+
+// LoadSnapshotValue calls kaidoku.ui.v1.SnapshotService.LoadSnapshotValue.
+func (c *snapshotServiceClient) LoadSnapshotValue(ctx context.Context, req *connect.Request[v1.LoadSnapshotValueRequest]) (*connect.Response[v1.LoadSnapshotValueResponse], error) {
+	return c.loadSnapshotValue.CallUnary(ctx, req)
+}
+
 // SnapshotServiceHandler is an implementation of the kaidoku.ui.v1.SnapshotService service.
 type SnapshotServiceHandler interface {
 	// TakeSnapshot は、動いているすべてのコンポーネントを止めてダンプを取り、動かす。記録の途中なら、そのトレースに
@@ -860,6 +918,19 @@ type SnapshotServiceHandler interface {
 	ListSnapshots(context.Context, *connect.Request[v1.ListSnapshotsRequest]) (*connect.Response[v1.ListSnapshotsResponse], error)
 	// DeleteSnapshot は、ダンプを消して目録から除く。id が空なら invalid_argument、知らない ID は not_found を返す。
 	DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error)
+	// ListSnapshotGoroutines は、スナップショット snapshot_id の component のダンプを開き、ダンプを取った瞬間の goroutine の
+	// 一覧を ID の小さいものから順に返す。開いたダンプはしばらく開いたままにし、続く GetSnapshotStack と
+	// LoadSnapshotValue で使う。snapshot_id か component が空なら invalid_argument、知らないスナップショットや、
+	// そのスナップショットにないコンポーネントは not_found、スナップショットの操作を組み立てていなければ
+	// failed_precondition を返す。
+	ListSnapshotGoroutines(context.Context, *connect.Request[v1.ListSnapshotGoroutinesRequest]) (*connect.Response[v1.ListSnapshotGoroutinesResponse], error)
+	// GetSnapshotStack は、ダンプの中の goroutine のスタックと、各フレームの引数とローカル変数を返す。frames と values は
+	// 同じ順（先頭がいまいる関数、後ろほど呼び出し元）。goroutine が 0 なら invalid_argument、知らない goroutine は
+	// not_found を返す。ほかの誤りは ListSnapshotGoroutines と同じ。
+	GetSnapshotStack(context.Context, *connect.Request[v1.GetSnapshotStackRequest]) (*connect.Response[v1.GetSnapshotStackResponse], error)
+	// LoadSnapshotValue は、まだ開いていない値（common.v1.Value の ref）の中身を開く。ref が空なら invalid_argument、
+	// 知らない ref は not_found を返す。ほかの誤りは ListSnapshotGoroutines と同じ。
+	LoadSnapshotValue(context.Context, *connect.Request[v1.LoadSnapshotValueRequest]) (*connect.Response[v1.LoadSnapshotValueResponse], error)
 }
 
 // NewSnapshotServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -887,6 +958,24 @@ func NewSnapshotServiceHandler(svc SnapshotServiceHandler, opts ...connect.Handl
 		connect.WithSchema(snapshotServiceMethods.ByName("DeleteSnapshot")),
 		connect.WithHandlerOptions(opts...),
 	)
+	snapshotServiceListSnapshotGoroutinesHandler := connect.NewUnaryHandler(
+		SnapshotServiceListSnapshotGoroutinesProcedure,
+		svc.ListSnapshotGoroutines,
+		connect.WithSchema(snapshotServiceMethods.ByName("ListSnapshotGoroutines")),
+		connect.WithHandlerOptions(opts...),
+	)
+	snapshotServiceGetSnapshotStackHandler := connect.NewUnaryHandler(
+		SnapshotServiceGetSnapshotStackProcedure,
+		svc.GetSnapshotStack,
+		connect.WithSchema(snapshotServiceMethods.ByName("GetSnapshotStack")),
+		connect.WithHandlerOptions(opts...),
+	)
+	snapshotServiceLoadSnapshotValueHandler := connect.NewUnaryHandler(
+		SnapshotServiceLoadSnapshotValueProcedure,
+		svc.LoadSnapshotValue,
+		connect.WithSchema(snapshotServiceMethods.ByName("LoadSnapshotValue")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/kaidoku.ui.v1.SnapshotService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SnapshotServiceTakeSnapshotProcedure:
@@ -895,6 +984,12 @@ func NewSnapshotServiceHandler(svc SnapshotServiceHandler, opts ...connect.Handl
 			snapshotServiceListSnapshotsHandler.ServeHTTP(w, r)
 		case SnapshotServiceDeleteSnapshotProcedure:
 			snapshotServiceDeleteSnapshotHandler.ServeHTTP(w, r)
+		case SnapshotServiceListSnapshotGoroutinesProcedure:
+			snapshotServiceListSnapshotGoroutinesHandler.ServeHTTP(w, r)
+		case SnapshotServiceGetSnapshotStackProcedure:
+			snapshotServiceGetSnapshotStackHandler.ServeHTTP(w, r)
+		case SnapshotServiceLoadSnapshotValueProcedure:
+			snapshotServiceLoadSnapshotValueHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -914,6 +1009,18 @@ func (UnimplementedSnapshotServiceHandler) ListSnapshots(context.Context, *conne
 
 func (UnimplementedSnapshotServiceHandler) DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SnapshotService.DeleteSnapshot is not implemented"))
+}
+
+func (UnimplementedSnapshotServiceHandler) ListSnapshotGoroutines(context.Context, *connect.Request[v1.ListSnapshotGoroutinesRequest]) (*connect.Response[v1.ListSnapshotGoroutinesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SnapshotService.ListSnapshotGoroutines is not implemented"))
+}
+
+func (UnimplementedSnapshotServiceHandler) GetSnapshotStack(context.Context, *connect.Request[v1.GetSnapshotStackRequest]) (*connect.Response[v1.GetSnapshotStackResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SnapshotService.GetSnapshotStack is not implemented"))
+}
+
+func (UnimplementedSnapshotServiceHandler) LoadSnapshotValue(context.Context, *connect.Request[v1.LoadSnapshotValueRequest]) (*connect.Response[v1.LoadSnapshotValueResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SnapshotService.LoadSnapshotValue is not implemented"))
 }
 
 // EventServiceClient is a client for the kaidoku.ui.v1.EventService service.

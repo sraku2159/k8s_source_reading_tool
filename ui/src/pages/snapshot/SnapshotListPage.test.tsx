@@ -55,9 +55,12 @@ describe("SnapshotListPage", () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual([
-      "etcd（PID 12）: ディスクの使用 300.0 MiB（見かけ 2.0 GiB）",
-      "kube-apiserver（PID 34）: ディスクの使用 200.0 MiB（見かけ 1.0 GiB）",
+      "etcd（PID 12）: ディスクの使用 300.0 MiB（見かけ 2.0 GiB） 中を見る",
+      "kube-apiserver（PID 34）: ディスクの使用 200.0 MiB（見かけ 1.0 GiB） 中を見る",
     ]);
+    expect(within(dumps).getByRole("link", { name: "kube-apiserver のダンプの中を見る" }).getAttribute("href")).toBe(
+      "/snapshots/s2/kube-apiserver",
+    );
   });
 
   it("says that nothing is listed when the cluster was not started in boxes", async () => {

@@ -94,6 +94,19 @@ service SnapshotService {
   rpc ListSnapshots(ListSnapshotsRequest) returns (ListSnapshotsResponse);
   // DeleteSnapshot は、ダンプを消して目録から除く。id が空なら invalid_argument、知らない ID は not_found を返す。
   rpc DeleteSnapshot(DeleteSnapshotRequest) returns (DeleteSnapshotResponse);
+  // ListSnapshotGoroutines は、スナップショット snapshot_id の component のダンプを開き、ダンプを取った瞬間の goroutine の
+  // 一覧を ID の小さいものから順に返す。開いたダンプはしばらく開いたままにし、続く GetSnapshotStack と
+  // LoadSnapshotValue で使う。snapshot_id か component が空なら invalid_argument、知らないスナップショットや、
+  // そのスナップショットにないコンポーネントは not_found、スナップショットの操作を組み立てていなければ
+  // failed_precondition を返す。
+  rpc ListSnapshotGoroutines(ListSnapshotGoroutinesRequest) returns (ListSnapshotGoroutinesResponse);
+  // GetSnapshotStack は、ダンプの中の goroutine のスタックと、各フレームの引数とローカル変数を返す。frames と values は
+  // 同じ順（先頭がいまいる関数、後ろほど呼び出し元）。goroutine が 0 なら invalid_argument、知らない goroutine は
+  // not_found を返す。ほかの誤りは ListSnapshotGoroutines と同じ。
+  rpc GetSnapshotStack(GetSnapshotStackRequest) returns (GetSnapshotStackResponse);
+  // LoadSnapshotValue は、まだ開いていない値（common.v1.Value の ref）の中身を開く。ref が空なら invalid_argument、
+  // 知らない ref は not_found を返す。ほかの誤りは ListSnapshotGoroutines と同じ。
+  rpc LoadSnapshotValue(LoadSnapshotValueRequest) returns (LoadSnapshotValueResponse);
 }
 
 // EventService は、UI へのイベントの配信。ブラウザのタブごとに1本の流れを張り、イベントの種類で分ける
@@ -516,6 +529,42 @@ message Snapshot {
   // paused は、プロセスを止めていた時間。
   google.protobuf.Duration paused = 3;
   repeated SnapshotDump dumps = 4;
+}
+
+// SnapshotGoroutine は、スナップショットの中の goroutine の1つ（domain.Goroutine）。
+message SnapshotGoroutine {
+  int64 id = 1;
+  // current は、いまいる位置。ランタイムの中にいるときは、そこを呼んだ自分たちのコードの位置。
+  kaidoku.common.v1.Frame current = 2;
+  // start は、goroutine を始めた関数。
+  string start = 3;
+}
+
+message ListSnapshotGoroutinesRequest {
+  string snapshot_id = 1;
+  string component = 2;
+}
+message ListSnapshotGoroutinesResponse {
+  repeated SnapshotGoroutine goroutines = 1;
+}
+
+message GetSnapshotStackRequest {
+  string snapshot_id = 1;
+  string component = 2;
+  int64 goroutine = 3;
+}
+message GetSnapshotStackResponse {
+  repeated kaidoku.common.v1.Frame frames = 1;
+  repeated kaidoku.common.v1.FrameValues values = 2;
+}
+
+message LoadSnapshotValueRequest {
+  string snapshot_id = 1;
+  string component = 2;
+  string ref = 3;
+}
+message LoadSnapshotValueResponse {
+  kaidoku.common.v1.Value value = 1;
 }
 
 // SnapshotDump は、1つのコンポーネントのダンプ（domain.ComponentDump）。

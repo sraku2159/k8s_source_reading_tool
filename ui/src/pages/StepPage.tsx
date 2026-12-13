@@ -1,22 +1,15 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import type { FrameValues, Value } from "../gen/common/v1/common_pb";
+import type { FrameValues } from "../gen/common/v1/common_pb";
 import type { CorrelationKey } from "../gen/trace/v1/trace_pb";
 import { callFlow, describeFolded, shortFunction, toggleOpened, type FlowFrame } from "./trace/stepFlow";
-import {
-  describeValueText,
-  describeValueType,
-  frameValuesAt,
-  hasChildren,
-  hasUnreadContent,
-  stackIndex,
-  type StepValuesState,
-} from "./trace/stepValues";
+import { frameValuesAt, stackIndex, type StepValuesState } from "./trace/stepValues";
 import { buildStepView, describeBasis, type StepLinkView, type StepView } from "./trace/stepView";
 import type { TraceState } from "./trace/traceState";
 import { useTraceOutlet } from "./trace/traceOutlet";
 import { describeStep, formatClock } from "./trace/traceView";
 import { useStepValues } from "./trace/useStepValues";
+import { ValueList } from "./values/ValueTree";
 
 /**
  * トレースの1つのステップ。ほかのステップとの関連付けと、その根拠になった値の種類と値、ステップの中で呼ばれた
@@ -214,65 +207,6 @@ function FrameItem({ flow, values }: { flow: FlowFrame; values: FrameValues | un
             </div>
           ) : null}
         </>
-      ) : null}
-    </li>
-  );
-}
-
-function ValueList({ label, values }: { label: string; values: readonly Value[] }) {
-  if (values.length === 0) {
-    return null;
-  }
-  return (
-    <div>
-      {label}
-      <ul aria-label={label} style={{ listStyle: "none" }}>
-        {values.map((value, i) => (
-          <ValueItem key={i} value={value} />
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/** 値の木の1つ。子の値（構造体のフィールド、ポインタの先など）があれば、開いて出す。 */
-function ValueItem({ value }: { value: Value }) {
-  const [open, setOpen] = useState(false);
-  const type = describeValueType(value);
-  const text = describeValueText(value);
-  const line = (
-    <>
-      <code>{value.name || "（名前なし）"}</code>
-      {type ? (
-        <>
-          {" "}
-          <code>{type}</code>
-        </>
-      ) : null}
-      {text ? (
-        <>
-          {" "}
-          = <code>{text}</code>
-        </>
-      ) : null}
-      {hasUnreadContent(value) ? "（中身はまだ読んでいません）" : null}
-    </>
-  );
-  if (!hasChildren(value)) {
-    return <li aria-label={value.name}>{line}</li>;
-  }
-  return (
-    <li aria-label={value.name}>
-      <button type="button" aria-expanded={open} aria-label={`${value.name} を開く`} onClick={() => setOpen((o) => !o)}>
-        {open ? "▾" : "▸"}
-      </button>{" "}
-      {line}
-      {open ? (
-        <ul aria-label={`${value.name} の中身`} style={{ listStyle: "none" }}>
-          {value.children.map((child, i) => (
-            <ValueItem key={i} value={child} />
-          ))}
-        </ul>
       ) : null}
     </li>
   );

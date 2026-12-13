@@ -54,6 +54,9 @@ const emptySnapshots: ServiceImpl<typeof SnapshotService> = {
   takeSnapshot: () => ({}),
   listSnapshots: () => ({}),
   deleteSnapshot: () => ({}),
+  listSnapshotGoroutines: () => ({}),
+  getSnapshotStack: () => ({}),
+  loadSnapshotValue: () => ({}),
 };
 
 const heartbeat = (): WatchEventsResponse =>
