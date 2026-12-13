@@ -1,0 +1,37 @@
+pair	name	watch_ms	audit_ms	diff_ms
+3	watchsettle-u-3	21.0	13.5	7.5
+3	watchsettle-t-3	28.4	20.2	8.3
+4	watchsettle-u-4	23.0	15.0	8.0
+4	watchsettle-t-4	19.9	11.5	8.4
+5	watchsettle-u-5	30.1	16.2	14.0
+5	watchsettle-t-5	29.9	20.4	9.5
+6	watchsettle-u-6	28.0	20.4	7.6
+6	watchsettle-t-6	26.5	20.3	6.2
+7	watchsettle-u-7	18.0	14.0	4.0
+7	watchsettle-t-7	28.7	22.9	5.8
+8	watchsettle-u-8	20.9	14.7	6.2
+8	watchsettle-t-8	54.9	20.2	34.7
+9	watchsettle-u-9	26.2	18.8	7.4
+9	watchsettle-t-9	19.6	13.4	6.2
+10	watchsettle-u-10	31.8	19.6	12.2
+10	watchsettle-t-10	22.5	15.6	6.9
+11	watchsettle-u-11	30.6	24.3	6.3
+11	watchsettle-t-11	23.5	16.0	7.5
+12	watchsettle-u-12	25.0	17.2	7.9
+12	watchsettle-t-12	25.0	18.2	6.7
+13	watchsettle-u-13	23.6	16.9	6.7
+13	watchsettle-t-13	34.6	25.7	9.0
+14	watchsettle-u-14	22.3	15.1	7.1
+14	watchsettle-t-14	21.5	14.5	7.0
+15	watchsettle-u-15	21.7	14.4	7.3
+15	watchsettle-t-15	20.6	14.5	6.1
+16	watchsettle-u-16	26.6	19.8	6.8
+16	watchsettle-t-16	31.5	22.3	9.2
+17	watchsettle-u-17	23.1	12.1	11.0
+17	watchsettle-t-17	27.1	18.0	9.0
+watch_ms: n=30 median=24.98 mean=26.20 stdev=6.86 min=18.00 max=54.95 p95=34.62
+audit_ms: n=30 median=17.04 mean=17.52 stdev=3.62 min=11.53 max=25.66 p95=24.28
+diff_ms (watch - audit): n=30 median=7.46 mean=8.68 stdev=5.30 min=4.04 max=34.74 p95=13.96
+pair gap by watch (t - u): n=15 median=-0.23 mean=2.85 stdev=10.57 min=-9.22 max=34.08 p95=34.08
+pair gap by audit (t - u): n=15 median=1.08 mean=1.46 stdev=5.24 min=-8.26 max=8.90 p95=8.90
+pair gap error (watch gap - audit gap): n=15 median=-0.11 mean=1.39 stdev=7.83 min=-5.23 max=28.53 p95=28.53
