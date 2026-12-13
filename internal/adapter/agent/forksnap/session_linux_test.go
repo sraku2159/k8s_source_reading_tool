@@ -32,6 +32,9 @@ var builds = map[string][]string{"optimized": nil, "noopt": {"-gcflags=all=-N -l
 var binaries = map[string]string{}
 
 func TestMain(m *testing.M) {
+	if mode := os.Getenv(helperEnv); mode != "" {
+		os.Exit(runTestHelper(mode))
+	}
 	dir, err := os.MkdirTemp("", "forksnap-target-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

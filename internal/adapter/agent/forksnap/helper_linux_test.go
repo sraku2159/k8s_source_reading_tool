@@ -1,0 +1,241 @@
+//go:build linux && (amd64 || arm64)
+
+package forksnap_test
+
+import (
+	"bufio"
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forkcapture"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forksnap"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"golang.org/x/sys/unix"
+)
+
+// HelperSession は、エージェントの写しの取り口（forkcapture.ForkSession）をそのまま満たす。
+var _ forkcapture.ForkSession = (*forksnap.HelperSession)(nil)
+
+// テストのバイナリ自身を、環境変数で切り替えてヘルパーにする。
+const (
+	helperEnv     = "FORKSNAP_TEST_HELPER"
+	fakePatchEnv  = "FORKSNAP_TEST_FAKE_PATCH" // fake-exit のときに知らせる箇所（"0x番地:元の機械語の16進"）
+	helperReal    = "real"
+	helperFakeEnd = "fake-exit" // int3 を書くと知らせ、ack を受けたら何もせずに異常終了する
+)
+
+func runTestHelper(mode string) int {
+	var err error
+	switch mode {
+	case helperReal:
+		err = forksnap.RunHelper(context.Background(), os.Args[1:], os.Stdin, os.Stdout)
+	case helperFakeEnd:
+		err = fakeExit()
+	default:
+		err = fmt.Errorf("unknown helper mode %q", mode)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}
+
+// fakeExit は、ready を知らせ、最初の set に対して patches を知らせて ack を待ち、結果を返さずに終わる（int3 を
+// 置いたまま落ちたヘルパーのふり）。
+func fakeExit() error {
+	var addr, orig string
+	if _, err := fmt.Sscanf(os.Getenv(fakePatchEnv), "%s", &addr); err != nil {
+		return err
+	}
+	addr, orig, _ = cut(addr, ':')
+	fmt.Println(`{"ready":{}}`)
+	sc := bufio.NewScanner(os.Stdin)
+	for sc.Scan() {
+		var req struct {
+			Set *struct{ ID int64 } `json:"set"`
+			Ack *struct{ ID int64 } `json:"ack"`
+		}
+		if err := json.Unmarshal(sc.Bytes(), &req); err != nil {
+			return err
+		}
+		switch {
+		case req.Set != nil:
+			fmt.Printf(`{"patches":{"id":%d,"patches":[{"addr":%q,"orig":%q}]}}`+"\n", req.Set.ID, addr, orig)
+		case req.Ack != nil:
+			return errors.New("fake helper ends with the int3 left")
+		}
+	}
+	return errors.New("stdin closed")
+}
+
+func cut(s string, sep byte) (string, string, bool) {
+	for i := range len(s) {
+		if s[i] == sep {
+			return s[:i], s[i+1:], true
+		}
+	}
+	return s, "", false
+}
+
+func testHelper(mode string, env ...string) *forksnap.Helper {
+	return &forksnap.Helper{Path: os.Args[0], Env: append(append(os.Environ(), helperEnv+"="+mode), env...), Stderr: os.Stderr}
+}
+
+func collectHelper(t *testing.T, s *forksnap.HelperSession, n int) []forksnap.Hit {
+	t.Helper()
+	var hits []forksnap.Hit
+	timeout := time.After(10 * time.Second)
+	for len(hits) < n {
+		select {
+		case h, ok := <-s.Hits():
+			if !ok {
+				t.Fatalf("hits closed after %d: %v", len(hits), s.Err())
+			}
+			hits = append(hits, h)
+		case <-timeout:
+			t.Fatalf("got %d hits, want %d", len(hits), n)
+		}
+	}
+	return hits
+}
+
+func TestHelperSnapshotAtHit(t *testing.T) {
+	bin := binaries["optimized"]
+	tg := startTarget(t, bin)
+	pid := tg.cmd.Process.Pid
+	ctx := context.Background()
+	s, err := testHelper(helperReal).Fork(ctx, domain.Process{Component: "target", PID: pid, BinaryPath: bin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetFunctions(ctx, handleTarget(2)); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range collectHelper(t, s, 2) {
+		if h.Err != nil || h.Child == 0 || h.Function != "main.handle" || h.TID == 0 {
+			t.Fatalf("hit = %+v", h)
+		}
+		// 写しは止まったまま、ヘルパーの ptrace から外れ、親はこのテスト（対象の親）になっている。
+		state, ppid := procStat(t, h.Child)
+		if state != "T" || ppid != os.Getpid() {
+			t.Errorf("child %d: state %q ppid %d, want T and %d", h.Child, state, ppid, os.Getpid())
+		}
+		if _, n := inspectAndRelease(t, h.Child); n <= 0 {
+			t.Errorf("child %d: payload N = %d", h.Child, n)
+		}
+	}
+	if err := s.Close(ctx); err != nil {
+		t.Fatalf("Close = %v", err)
+	}
+	if b := readMem(t, pid, tg.entry, 1)[0]; b != tg.orig {
+		t.Errorf("after Close, %#x at main.handle, want %#x", b, tg.orig)
+	}
+	if s.Err() != nil {
+		t.Errorf("Err() after Close = %v", s.Err())
+	}
+	if _, ok := <-s.Hits(); ok {
+		t.Error("Hits not closed after Close")
+	}
+}
+
+func TestHelperSetFunctionsErrors(t *testing.T) {
+	bin := binaries["optimized"]
+	tg := startTarget(t, bin)
+	ctx := context.Background()
+	s, err := testHelper(helperReal).Fork(ctx, domain.Process{Component: "target", PID: tg.cmd.Process.Pid, BinaryPath: bin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close(ctx)
+	if err := s.SetFunctions(ctx, []forksnap.Target{{Function: "main.nosuch", Limit: 1}}); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("unknown function: %v, want domain.ErrNotFound", err)
+	}
+	if err := s.SetFunctions(ctx, handleTarget(0)); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("limit 0: %v, want domain.ErrInvalidArgument", err)
+	}
+	if b := readMem(t, tg.cmd.Process.Pid, tg.entry, 1)[0]; b != tg.orig {
+		t.Errorf("a failed SetFunctions placed %#x", b)
+	}
+}
+
+func TestHelperForkMissingProcess(t *testing.T) {
+	ctx := context.Background()
+	bin := binaries["optimized"]
+	if _, err := testHelper(helperReal).Fork(ctx, domain.Process{Component: "target", PID: 1 << 30, BinaryPath: bin}); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Fork of a missing process = %v, want domain.ErrNotFound", err)
+	}
+}
+
+// ヘルパーが int3 を置いたまま思いがけず終わったら、エージェントが知らされた箇所を元に戻す。
+func TestHelperUnexpectedExitRestores(t *testing.T) {
+	bin := binaries["optimized"]
+	tg := startTarget(t, bin)
+	pid := tg.cmd.Process.Pid
+	// int3 に当たって落ちないよう、対象を止めてから int3 を置き、戻ったのを確かめてから続ける。
+	if err := tg.cmd.Process.Signal(unix.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	for state, _ := procStat(t, pid); state != "T"; state, _ = procStat(t, pid) {
+		time.Sleep(time.Millisecond)
+	}
+	defer tg.cmd.Process.Signal(unix.SIGCONT)
+	if err := forksnap.Restore(pid, []forksnap.Patch{{Addr: tg.entry, Orig: []byte{0xcc}}}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	h := testHelper(helperFakeEnd, fmt.Sprintf("%s=%#x:%s", fakePatchEnv, tg.entry, hex.EncodeToString(tg.insn)))
+	s, err := h.Fork(ctx, domain.Process{Component: "target", PID: pid, BinaryPath: bin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetFunctions(ctx, handleTarget(1)); !errors.Is(err, forksnap.ErrClosed) {
+		t.Errorf("SetFunctions while the helper dies = %v, want ErrClosed", err)
+	}
+	select {
+	case <-s.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("session did not end after the helper exited")
+	}
+	if s.Err() == nil {
+		t.Error("Err() = nil after the helper exited unexpectedly")
+	}
+	if b := readMem(t, pid, tg.entry, 1)[0]; b != tg.orig {
+		t.Errorf("after the helper exited, %#x at main.handle, want %#x", b, tg.orig)
+	}
+}
+
+// ヘルパーが kill されても（当たりの途中でなければ）、セッションは終わりを知らせて int3 を戻す。
+func TestHelperKilled(t *testing.T) {
+	bin := binaries["optimized"]
+	tg := startTarget(t, bin)
+	pid := tg.cmd.Process.Pid
+	ctx := context.Background()
+	s, err := testHelper(helperReal).Fork(ctx, domain.Process{Component: "target", PID: pid, BinaryPath: bin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Kill(forksnap.HelperPID(s), unix.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-s.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("session did not end after the helper was killed")
+	}
+	if s.Err() == nil {
+		t.Error("Err() = nil after the helper was killed")
+	}
+	if err := s.SetFunctions(ctx, handleTarget(1)); !errors.Is(err, forksnap.ErrClosed) {
+		t.Errorf("SetFunctions after the helper ended = %v, want ErrClosed", err)
+	}
+	if err := tg.cmd.Process.Signal(unix.Signal(0)); err != nil {
+		t.Errorf("target gone after the helper was killed: %v", err)
+	}
+}
