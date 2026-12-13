@@ -54,11 +54,14 @@ export interface TraceComparison {
   same: boolean;
   /** 組を、A に最初に現れた順に並べ、B にしかない組をそのあとに B に最初に現れた順に並べる。 */
   groups: CompareGroup[];
-  /** 比べなかったステップ（関連付けられなかった処理と、捨てたイベント）の数。 */
+  /** 比べなかったステップ（送信したデータに関係しない処理、関連付けられなかった処理、捨てたイベント）の数。 */
   excluded: { a: number; b: number };
 }
 
-/** 比べるステップ（関連付けられたステップのうち、捨てたイベントでないもの）。記録した順。 */
+/**
+ * 比べるステップ（関連付けられたステップのうち、捨てたイベントでないもの）。記録した順。送信したデータに関係しない
+ * 処理は、トレースの表示の既定と同じく比べない。
+ */
 function comparableRows(trace: Trace): StepRow[] {
   return buildTraceView(trace).rows.filter((row) => row.step.lost === 0n);
 }

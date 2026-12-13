@@ -5,7 +5,9 @@ import { describeTraceError } from "./traceView";
 
 /**
  * トレース traceId を GetTrace で読み、記録の途中に trace-step のイベントで加わるステップを足していく。
- * イベントが欠けたときと reload を呼んだときは、GetTrace で取り直す。
+ * イベントが欠けたときと reload を呼んだときは、GetTrace で取り直す。送信したデータに関係しない処理のステップも
+ * 含めて読み（include_unrelated）、出すかどうかは表示の側（buildTraceView）で切り替える。そうすると、切り替えのたびに
+ * 取り直さずに済み、隠したステップの数も出せる。
  */
 export function useTrace(traceId: string): { trace: TraceState; reload: () => void } {
   const { traces } = useApi();
@@ -13,7 +15,7 @@ export function useTrace(traceId: string): { trace: TraceState; reload: () => vo
 
   const fetchTrace = useCallback(
     (signal?: AbortSignal) =>
-      traces.getTrace({ id: traceId }, { signal }).then(
+      traces.getTrace({ id: traceId, includeUnrelated: true }, { signal }).then(
         (res) => {
           if (signal?.aborted) {
             return;

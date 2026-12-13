@@ -67,7 +67,7 @@ function CompareContent({ a, b, comparison }: { a: Trace; b: Trace; comparison: 
         ID、時刻、ステップの順序は比べず、コンポーネントとステップの種類ごとの数を比べます。controller の sync
         の繰り返しと workqueue の中の処理は、1回以上あるかだけを比べます。
         {excluded.a + excluded.b > 0
-          ? `関連付けられなかった処理と捨てたイベント（A ${excluded.a} 件、B ${excluded.b} 件）は比べません。`
+          ? `関係しない処理、関連付けられなかった処理と捨てたイベント（A ${excluded.a} 件、B ${excluded.b} 件）は比べません。`
           : null}
       </p>
       <CountTable comparison={comparison} />

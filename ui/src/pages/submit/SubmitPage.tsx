@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import type { ObjectKind, SubmitObjectResponse } from "../../gen/ui/v1/ui_pb";
-import { traceListUrl } from "../trace/traceList";
+import { traceListUrl, traceUrl } from "../trace/traceList";
+import { useRecording, type RecordingStatus } from "../trace/useRecording";
 import { ManifestForm } from "./ManifestForm";
 import { kindKey, kindLabel, operations, type Operation } from "./submit";
 import { useKindTemplate } from "./useKindTemplate";
@@ -22,6 +23,15 @@ export function SubmitPage() {
   const [operation, setOperation] = useState<Operation>("create");
   const { template, load } = useKindTemplate(setManifest);
   const { submission, submit } = useSubmission();
+  const recording = useRecording({ active: selected !== undefined || submission.state !== "idle" });
+  const busy = recording.status.state === "recording";
+  // 送信で記録が始まるので、送信が終わったらすぐ読み直す（間隔を待たずに送信を待たせ、トレースへのリンクを出す）。
+  const refreshRecording = useEffectEvent(recording.refresh);
+  useEffect(() => {
+    if (submission.state === "done") {
+      refreshRecording();
+    }
+  }, [submission]);
   const schema = template.state === "loaded" ? template.schema : undefined;
 
   const choose = (kind: ObjectKind) => {
@@ -50,16 +60,46 @@ export function SubmitPage() {
               schemaId={kindKey(selected)}
             />
             <OperationPicker value={operation} onChange={setOperation} />
-            <button type="submit" disabled={submission.state === "submitting" || manifest.trim() === ""}>
+            <button type="submit" disabled={busy || submission.state === "submitting" || manifest.trim() === ""}>
               送信
             </button>
+            <RecordingNotice status={recording.status} stop={recording.stop} stopError={recording.stopError} />
           </form>
           {/* フォームの欄で Enter を押しても送信しないよう、送信の form の外に置く。 */}
           <ManifestForm label="フォーム" value={manifest} onChange={setManifest} schema={schema} />
         </div>
       ) : null}
-      <SubmissionView submission={submission} />
+      <SubmissionView submission={submission} recording={recording.status} />
     </section>
+  );
+}
+
+/**
+ * 記録の途中なら、記録が終わるまで送信を待つことと、止めるボタンを出す。記録の途中に送ると、2つ目以降の送信は
+ * 1つ目の記録に入り、送信したデータに関係しない処理として隠れる（1回の送信を1つのトレースにするため）。
+ */
+function RecordingNotice({
+  status,
+  stop,
+  stopError,
+}: {
+  status: RecordingStatus;
+  stop: () => void;
+  stopError: string | undefined;
+}) {
+  return (
+    <>
+      {status.state === "recording" ? (
+        <p aria-label="記録の状態">
+          記録中です（<Link to={traceUrl(status.traceId)}>トレース {status.traceId}</Link>
+          ）。続けて送ると同じトレースに入るので、記録が終わるまで送信を待ちます。{" "}
+          <button type="button" onClick={stop}>
+            記録を止める
+          </button>
+        </p>
+      ) : null}
+      {stopError ? <p role="alert">{stopError}</p> : null}
+    </>
   );
 }
 
@@ -127,7 +167,7 @@ function OperationPicker({ value, onChange }: { value: Operation; onChange: (op:
   );
 }
 
-function SubmissionView({ submission }: { submission: Submission }) {
+function SubmissionView({ submission, recording }: { submission: Submission; recording: RecordingStatus }) {
   switch (submission.state) {
     case "idle":
       return null;
@@ -140,11 +180,19 @@ function SubmissionView({ submission }: { submission: Submission }) {
         </p>
       );
     case "done":
-      return <SubmitResult operation={submission.operation} result={submission.result} />;
+      return <SubmitResult operation={submission.operation} result={submission.result} recording={recording} />;
   }
 }
 
-function SubmitResult({ operation, result }: { operation: Operation; result: SubmitObjectResponse }) {
+function SubmitResult({
+  operation,
+  result,
+  recording,
+}: {
+  operation: Operation;
+  result: SubmitObjectResponse;
+  recording: RecordingStatus;
+}) {
   const label = operations.find((op) => op.value === operation)?.label ?? operation;
   return (
     <section aria-label="送信の結果">
@@ -161,8 +209,15 @@ function SubmitResult({ operation, result }: { operation: Operation; result: Sub
         <dt>resourceVersion</dt>
         <dd>{result.resourceVersion}</dd>
       </dl>
-      {/* 送信とトレースの対応はまだ返らないので、送信した種類で絞ったトレースの一覧を開く。 */}
+      {/* 送信とトレースの対応は応答にないので、記録の途中ならそのトレースを、そうでなければ送信した種類で絞った
+          トレースの一覧を開く。送信の直後は、送信で始まった記録の途中のはず。 */}
       <p>
+        {recording.state === "recording" ? (
+          <>
+            <Link to={traceUrl(recording.traceId)}>記録中のトレースを見る</Link>
+            {" ・ "}
+          </>
+        ) : null}
         <Link to={traceListUrl(result.kind?.kind)}>この種類のトレースを見る</Link>
       </p>
     </section>
