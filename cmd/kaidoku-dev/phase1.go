@@ -23,7 +23,11 @@ const (
 	sharedVolume = "shared"
 	sharedDir    = "/srv/kaidoku"
 	// boxDir は、箱の中だけの作業用のディレクトリ（コンポーネントのデータ、証明書、スナップショット）。
+	// コンポーネントとバックエンドの箱では、箱ごとのデータの置き場（dataVolumePrefix＋箱の名前）を当てる。
+	// 箱を作り直しても中身は残り、down -data で消える（docs/decisions/0014-cluster-ca-across-boxes.md の追記）。
 	boxDir = "/var/lib/kaidoku"
+	// dataVolumePrefix は、箱ごとのデータの置き場の名前の前につける。
+	dataVolumePrefix = "data-"
 	// delveDir は Delve の置き場（docs/decisions/0015-delve-in-shared-volume.md）。共有の置き場の中に置き、
 	// ビルドの箱が入れ、コンポーネントの箱が読む。
 	delveDir = sharedDir + "/tools/delve"
@@ -52,14 +56,21 @@ func phase1Definition(components []domain.ComponentName, images phase1Images) (d
 	if images.Component == "" || images.Build == "" || images.Backend == "" {
 		return domain.RuntimeDefinition{}, fmt.Errorf("phase 1 definition: missing images: %w", domain.ErrInvalidArgument)
 	}
-	box := func(name, image string, w domain.Workload, readOnly bool, perms ...domain.Permission) domain.Box {
+	var dataVolumes []domain.Volume
+	box := func(name, image string, w domain.Workload, readOnly, data bool, perms ...domain.Permission) domain.Box {
+		mounts := []domain.Mount{{Volume: sharedVolume, Path: sharedDir, ReadOnly: readOnly}}
+		if data {
+			v := dataVolumePrefix + name
+			dataVolumes = append(dataVolumes, domain.Volume{Name: v})
+			mounts = append(mounts, domain.Mount{Volume: v, Path: boxDir})
+		}
 		return domain.Box{
 			Name:        name,
 			Kind:        domain.BoxContainer,
 			Provider:    container.Name,
 			Image:       image,
 			Workloads:   []domain.Workload{w},
-			Mounts:      []domain.Mount{{Volume: sharedVolume, Path: sharedDir, ReadOnly: readOnly}},
+			Mounts:      mounts,
 			Permissions: perms,
 		}
 	}
@@ -77,11 +88,12 @@ func phase1Definition(components []domain.ComponentName, images phase1Images) (d
 		}
 		w := domain.ComponentWorkload(name, 0)
 		def.Topology.Replicas[name] = 1
-		def.Placement = append(def.Placement, box(w.String(), images.Component, w, true, domain.PermissionEBPF, domain.PermissionPtrace))
+		def.Placement = append(def.Placement, box(w.String(), images.Component, w, true, true, domain.PermissionEBPF, domain.PermissionPtrace))
 	}
 	def.Placement = append(def.Placement,
-		box(buildBox, images.Build, domain.Workload{Kind: domain.WorkloadBuild}, false),
-		box(backendBox, images.Backend, domain.Workload{Kind: domain.WorkloadBackend}, false))
+		box(buildBox, images.Build, domain.Workload{Kind: domain.WorkloadBuild}, false, false),
+		box(backendBox, images.Backend, domain.Workload{Kind: domain.WorkloadBackend}, false, true))
+	def.Volumes = append(def.Volumes, dataVolumes...)
 	if err := def.Validate(); err != nil {
 		return domain.RuntimeDefinition{}, err
 	}

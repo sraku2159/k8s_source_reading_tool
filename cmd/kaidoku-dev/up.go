@@ -51,6 +51,8 @@ type upOptions struct {
 	context string
 	// state は、Mac に残すもの（Kubernetes の認証局と鍵、0014）を置くディレクトリ（絶対パス）。
 	state string
+	// data は、down で置き場（ソース、ビルドの出力、箱ごとのデータ）も消すか。down だけが使う。
+	data bool
 }
 
 func parseUpOptions(command string, args []string, stderr io.Writer) (upOptions, error) {
@@ -60,6 +62,9 @@ func parseUpOptions(command string, args []string, stderr io.Writer) (upOptions,
 	fs.StringVar(&opts.docker, "docker", "docker", "docker 互換の CLI（OrbStack の docker など）")
 	if command == upCommand {
 		fs.StringVar(&opts.context, "context", ".", "Dockerfile のあるディレクトリ（kaidoku-dev のリポジトリ）")
+	}
+	if command == downCommand {
+		fs.BoolVar(&opts.data, "data", false, "置き場（ソース、ビルドの出力、etcd のデータ、スナップショットなど）も消す")
 	}
 	fs.StringVar(&opts.state, "state", "", "Kubernetes の認証局と鍵を残すディレクトリ（既定はユーザーの設定のディレクトリの下の kaidoku-dev）")
 	if err := fs.Parse(args); err != nil {
@@ -189,8 +194,9 @@ func up(ctx context.Context, opts upOptions, build imageBuilder, env port.Enviro
 	return nil
 }
 
-// down は、フェーズ1の箱と共有の置き場（保存したデータを含む）と内側のネットワークを消す。イメージと、Mac に残した
-// Kubernetes の認証局は消さない。
+// down は、フェーズ1の箱と内側のネットワークを消す。opts.data なら置き場（共有の置き場と箱ごとのデータの置き場、
+// 保存したデータを含む）も消し、そうでなければ残す（次の up がそのまま使う）。イメージと、Mac に残した Kubernetes の
+// 認証局は消さない。
 func down(ctx context.Context, opts upOptions, env port.Environment, out io.Writer) error {
 	def, catalog, err := phase1(phase1ImageNames())
 	if err != nil {
@@ -200,7 +206,11 @@ func down(ctx context.Context, opts upOptions, env port.Environment, out io.Writ
 	if err != nil {
 		return err
 	}
-	return p.Destroy(ctx, def)
+	scope := domain.DestroyBoxes
+	if opts.data {
+		scope = domain.DestroyWithData
+	}
+	return p.Destroy(ctx, def, scope)
 }
 
 func runUpDown(ctx context.Context, command string, args []string, stdout, stderr io.Writer) error {

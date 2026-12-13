@@ -94,9 +94,11 @@ type ComponentDefinition struct {
 	// connections は、全体図に描くほかのコンポーネントへのつながり。
 	Connections []*ComponentConnection `protobuf:"bytes,9,rep,name=connections,proto3" json:"connections,omitempty"`
 	// probe_set は、観測する箇所の定義への参照。
-	ProbeSet      string `protobuf:"bytes,10,opt,name=probe_set,json=probeSet,proto3" json:"probe_set,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ProbeSet string `protobuf:"bytes,10,opt,name=probe_set,json=probeSet,proto3" json:"probe_set,omitempty"`
+	// leader_election は、leader election に加わるコンポーネントの情報。加わらないコンポーネントでは書かない。
+	LeaderElection *LeaderElection `protobuf:"bytes,11,opt,name=leader_election,json=leaderElection,proto3" json:"leader_election,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ComponentDefinition) Reset() {
@@ -199,6 +201,124 @@ func (x *ComponentDefinition) GetProbeSet() string {
 	return ""
 }
 
+func (x *ComponentDefinition) GetLeaderElection() *LeaderElection {
+	if x != nil {
+		return x.LeaderElection
+	}
+	return nil
+}
+
+// LeaderElection は、leader election に加わるコンポーネントを道具が扱うための情報
+// （docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」）。道具は、起動する前に lease を消し、
+// Delve で止めているあいだにリーダーを失って終わったら（lost_log を含むログと終了コード1）起動し直す。
+type LeaderElection struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// lease は、コンポーネントがリーダーを取るのに使う Lease。
+	Lease *LeaseRef `protobuf:"bytes,1,opt,name=lease,proto3" json:"lease,omitempty"`
+	// lost_log は、リーダーを失って終わるときに、動いているあいだのログに出る文。大文字と小文字を区別せずに、
+	// ログの行に含まれるかで見分ける。
+	LostLog       string `protobuf:"bytes,2,opt,name=lost_log,json=lostLog,proto3" json:"lost_log,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LeaderElection) Reset() {
+	*x = LeaderElection{}
+	mi := &file_catalog_v1_component_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LeaderElection) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LeaderElection) ProtoMessage() {}
+
+func (x *LeaderElection) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_component_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LeaderElection.ProtoReflect.Descriptor instead.
+func (*LeaderElection) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_component_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *LeaderElection) GetLease() *LeaseRef {
+	if x != nil {
+		return x.Lease
+	}
+	return nil
+}
+
+func (x *LeaderElection) GetLostLog() string {
+	if x != nil {
+		return x.LostLog
+	}
+	return ""
+}
+
+// LeaseRef は、kube-apiserver の Lease（coordination.k8s.io）の場所。
+type LeaseRef struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Namespace     string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LeaseRef) Reset() {
+	*x = LeaseRef{}
+	mi := &file_catalog_v1_component_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LeaseRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LeaseRef) ProtoMessage() {}
+
+func (x *LeaseRef) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_component_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LeaseRef.ProtoReflect.Descriptor instead.
+func (*LeaseRef) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_component_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *LeaseRef) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *LeaseRef) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 // CertificateRequest は、コンポーネントが要る証明書の内容。
 type CertificateRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -215,7 +335,7 @@ type CertificateRequest struct {
 
 func (x *CertificateRequest) Reset() {
 	*x = CertificateRequest{}
-	mi := &file_catalog_v1_component_proto_msgTypes[2]
+	mi := &file_catalog_v1_component_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -227,7 +347,7 @@ func (x *CertificateRequest) String() string {
 func (*CertificateRequest) ProtoMessage() {}
 
 func (x *CertificateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_component_proto_msgTypes[2]
+	mi := &file_catalog_v1_component_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -240,7 +360,7 @@ func (x *CertificateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CertificateRequest.ProtoReflect.Descriptor instead.
 func (*CertificateRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_component_proto_rawDescGZIP(), []int{2}
+	return file_catalog_v1_component_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CertificateRequest) GetName() string {
@@ -296,7 +416,7 @@ type ComponentConnection struct {
 
 func (x *ComponentConnection) Reset() {
 	*x = ComponentConnection{}
-	mi := &file_catalog_v1_component_proto_msgTypes[3]
+	mi := &file_catalog_v1_component_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -308,7 +428,7 @@ func (x *ComponentConnection) String() string {
 func (*ComponentConnection) ProtoMessage() {}
 
 func (x *ComponentConnection) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_component_proto_msgTypes[3]
+	mi := &file_catalog_v1_component_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -321,7 +441,7 @@ func (x *ComponentConnection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ComponentConnection.ProtoReflect.Descriptor instead.
 func (*ComponentConnection) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_component_proto_rawDescGZIP(), []int{3}
+	return file_catalog_v1_component_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ComponentConnection) GetTo() string {
@@ -346,7 +466,7 @@ const file_catalog_v1_component_proto_rawDesc = "" +
 	"\x10ComponentCatalog\x12G\n" +
 	"\n" +
 	"components\x18\x01 \x03(\v2'.kaidoku.catalog.v1.ComponentDefinitionR\n" +
-	"components\"\x82\x03\n" +
+	"components\"\xcf\x03\n" +
 	"\x13ComponentDefinition\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x18\n" +
@@ -359,7 +479,14 @@ const file_catalog_v1_component_proto_rawDesc = "" +
 	"\fcertificates\x18\b \x03(\v2&.kaidoku.catalog.v1.CertificateRequestR\fcertificates\x12I\n" +
 	"\vconnections\x18\t \x03(\v2'.kaidoku.catalog.v1.ComponentConnectionR\vconnections\x12\x1b\n" +
 	"\tprobe_set\x18\n" +
-	" \x01(\tR\bprobeSet\"\xc5\x01\n" +
+	" \x01(\tR\bprobeSet\x12K\n" +
+	"\x0fleader_election\x18\v \x01(\v2\".kaidoku.catalog.v1.LeaderElectionR\x0eleaderElection\"_\n" +
+	"\x0eLeaderElection\x122\n" +
+	"\x05lease\x18\x01 \x01(\v2\x1c.kaidoku.catalog.v1.LeaseRefR\x05lease\x12\x19\n" +
+	"\blost_log\x18\x02 \x01(\tR\alostLog\"<\n" +
+	"\bLeaseRef\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\xc5\x01\n" +
 	"\x12CertificateRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1f\n" +
 	"\vcommon_name\x18\x02 \x01(\tR\n" +
@@ -385,22 +512,26 @@ func file_catalog_v1_component_proto_rawDescGZIP() []byte {
 	return file_catalog_v1_component_proto_rawDescData
 }
 
-var file_catalog_v1_component_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_catalog_v1_component_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_catalog_v1_component_proto_goTypes = []any{
 	(*ComponentCatalog)(nil),    // 0: kaidoku.catalog.v1.ComponentCatalog
 	(*ComponentDefinition)(nil), // 1: kaidoku.catalog.v1.ComponentDefinition
-	(*CertificateRequest)(nil),  // 2: kaidoku.catalog.v1.CertificateRequest
-	(*ComponentConnection)(nil), // 3: kaidoku.catalog.v1.ComponentConnection
+	(*LeaderElection)(nil),      // 2: kaidoku.catalog.v1.LeaderElection
+	(*LeaseRef)(nil),            // 3: kaidoku.catalog.v1.LeaseRef
+	(*CertificateRequest)(nil),  // 4: kaidoku.catalog.v1.CertificateRequest
+	(*ComponentConnection)(nil), // 5: kaidoku.catalog.v1.ComponentConnection
 }
 var file_catalog_v1_component_proto_depIdxs = []int32{
 	1, // 0: kaidoku.catalog.v1.ComponentCatalog.components:type_name -> kaidoku.catalog.v1.ComponentDefinition
-	2, // 1: kaidoku.catalog.v1.ComponentDefinition.certificates:type_name -> kaidoku.catalog.v1.CertificateRequest
-	3, // 2: kaidoku.catalog.v1.ComponentDefinition.connections:type_name -> kaidoku.catalog.v1.ComponentConnection
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	4, // 1: kaidoku.catalog.v1.ComponentDefinition.certificates:type_name -> kaidoku.catalog.v1.CertificateRequest
+	5, // 2: kaidoku.catalog.v1.ComponentDefinition.connections:type_name -> kaidoku.catalog.v1.ComponentConnection
+	2, // 3: kaidoku.catalog.v1.ComponentDefinition.leader_election:type_name -> kaidoku.catalog.v1.LeaderElection
+	3, // 4: kaidoku.catalog.v1.LeaderElection.lease:type_name -> kaidoku.catalog.v1.LeaseRef
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_catalog_v1_component_proto_init() }
@@ -414,7 +545,7 @@ func file_catalog_v1_component_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_catalog_v1_component_proto_rawDesc), len(file_catalog_v1_component_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

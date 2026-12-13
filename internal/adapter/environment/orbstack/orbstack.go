@@ -147,8 +147,9 @@ func (e *Environment) box(set domain.BoxSet) (domain.Box, error) {
 	return set.Boxes[0], nil
 }
 
-// Destroy は port.Environment を満たす。set の箱のうち、設定のマシンを削除する。
-func (e *Environment) Destroy(ctx context.Context, set domain.BoxSet) error {
+// Destroy は port.Environment を満たす。set の箱のうち、設定のマシンを削除する。置き場を持たない（データはマシンの
+// 中にある）ので、scope によらずマシンごと消す。
+func (e *Environment) Destroy(ctx context.Context, set domain.BoxSet, _ domain.DestroyScope) error {
 	for _, b := range set.Boxes {
 		if b.Name == e.machine {
 			return e.DestroyMachine(ctx)
