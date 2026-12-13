@@ -45,7 +45,7 @@ BPADDR=0x28d6156 SENDS=2 MAX=3 DEPTHS=1 MEMAT=0,1 DUMPDIR=$EXP/cores ./run-fork.
 ## results/
 
 - `c/depth-N/`: 案C を深さ N に固定した記録。`hits.jsonl`（1回の当たり1行）、`summary.json`、`lease.jsonl`（renewTime が変わった時刻）、`leader-lost.txt`、`kcm-leader.log`。
-- `c-mixed/`: 案C の一巡目（当たるたびに深さ 0〜5 を順に回した）。深さ5で leader を失ったので、後半は当たっていない。
+- `c-mixed/`: 案C の一巡目（当たるたびに深さ 0〜5 を順に回した）。深さ5で19秒止めたあと、当たりも Lease の更新も記録されていない（leader を失ったと見ているが、kube-controller-manager のログは残していない）。
 - `b/<関数>-depth-N/`: 案B の `summary.json`（framerec の集計）、`check.json`（入口の引数 `d` から読んだ Deployment の名前を、送った名前と照らした数）、`sent.txt`。記録そのもの（events.jsonl）は、ヒープから読んだ文字列を含みうるので残していない。
 
 - `dump/`: 案F。`hits.jsonl`、`summary.json`、`lease.jsonl`、`coreread.json`（深さ 8 は 10 分で終わらず止めた）、`corelazy.json`。コアダンプ（約 230 MB）は残していない。
