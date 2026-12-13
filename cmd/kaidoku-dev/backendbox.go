@@ -224,7 +224,7 @@ func backendKubeconfig(ctx context.Context, opts backendBoxOptions, placed map[s
 }
 
 // serveBackendBox は runBackendBox の本体。dial で、ほかの箱のエージェントにつなぐ。
-func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.AgentCredentials, dial dialAgent, stdout, stderr io.Writer) error {
+func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.AgentCredentials, dial dialAgent, stdout, stderr io.Writer) (err error) {
 	runtime, agents, err := boxesRuntime(dial, opts.componentBoxes, opts.buildBox)
 	if err != nil {
 		return err
@@ -244,11 +244,16 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	if err != nil {
 		return err
 	}
+	served := false
+	defer func() {
+		if !served {
+			ui.Close()
+		}
+	}()
 	// 追跡は、コンポーネントを置いた箱のエージェントが、箱の中で eBPF で行う（docs/decisions/0006-runtime-topology.md、
 	// 0007）。
 	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime, tracer: agenttracer.New(agents), snapshots: agentsnapshots.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig}, ui, log)
 	if err != nil {
-		ui.Close()
 		return err
 	}
 	defer func() {
@@ -256,41 +261,52 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 			log.Error("close", "err", err)
 		}
 	}()
-	own, err := agent.New(agent.Config{})
+	srv, agentLn, err := listenOwnAgent(ctx, creds, opts.listen)
 	if err != nil {
-		ui.Close()
 		return err
 	}
-	srv, err := agentrpc.NewServer(own, creds, agentrpc.ServerConfig{})
-	if err != nil {
-		ui.Close()
-		return err
-	}
-	srv.BaseContext = func(net.Listener) context.Context { return ctx }
-	agentLn, err := net.Listen("tcp", opts.listen)
-	if err != nil {
-		ui.Close()
-		return err
-	}
+	served = true
 	fmt.Fprintf(stdout, "UI と API: http://%s/\nエージェント: %s\n", a.address, agentLn.Addr())
+	return serveBackendAndAgent(ctx, cancel, a, ui, srv, agentLn, log)
+}
 
+// serveBackendAndAgent は、UI と API のサーバー（ui）と箱のエージェントのサーバー（agentLn）を動かす。どちらかが
+// 終わるか ctx が終わったら、cancel で ctx を終わらせて両方を止め、app が始めた処理の終わりを待つ。
+func serveBackendAndAgent(ctx context.Context, cancel context.CancelFunc, a *app, ui net.Listener, srv *http.Server, agentLn net.Listener, log *slog.Logger) error {
 	errc := make(chan error, 2)
 	go func() { errc <- a.server.Serve(ui) }()
 	go func() { errc <- srv.ServeTLS(agentLn, "", "") }()
+	var err error
 	select {
 	case err = <-errc:
 		cancel()
 	case <-ctx.Done():
 	}
-	shutdownCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	shutdownCtx, stop := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer stop()
 	err = errors.Join(err, a.server.Shutdown(shutdownCtx), srv.Shutdown(shutdownCtx))
-	a.api.Wait()
-	if relayErr := <-a.relay; relayErr != nil {
-		log.Error("relay component states", "err", relayErr)
-	}
+	a.wait(log)
 	if errors.Is(err, http.ErrServerClosed) {
-		err = nil
+		return nil
 	}
 	return err
+}
+
+// listenOwnAgent は、バックエンドの箱のエージェント（コンポーネントを持たない）のサーバーを作り、addr で待ち受ける。
+// サーバーの要求の文脈は ctx にする。
+func listenOwnAgent(ctx context.Context, creds domain.AgentCredentials, addr string) (*http.Server, net.Listener, error) {
+	own, err := agent.New(agent.Config{})
+	if err != nil {
+		return nil, nil, err
+	}
+	srv, err := agentrpc.NewServer(own, creds, agentrpc.ServerConfig{})
+	if err != nil {
+		return nil, nil, err
+	}
+	srv.BaseContext = func(net.Listener) context.Context { return ctx }
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, nil, err
+	}
+	return srv, ln, nil
 }
