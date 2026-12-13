@@ -17,6 +17,9 @@ type TraceStore interface {
 	// AppendSnapshot は、記録の途中に取ったスナップショットの印を末尾に足す。知らない ID には domain.ErrNotFound、
 	// 完了したトレースには domain.ErrTraceFinished を返す。Get は足した順に印を返す。
 	AppendSnapshot(ctx context.Context, id domain.TraceID, mark domain.SnapshotMark) error
+	// AppendRestart は、記録の途中にコンポーネントを起動し直した印を末尾に足す。知らない ID には domain.ErrNotFound、
+	// 完了したトレースには domain.ErrTraceFinished を返す。Get は足した順に印を返す。
+	AppendRestart(ctx context.Context, id domain.TraceID, mark domain.RestartMark) error
 	// Finish はトレースを完了する。2回目には domain.ErrTraceFinished を返す。
 	Finish(ctx context.Context, id domain.TraceID, result domain.TraceResult) error
 	// Get はトレースを返す。記録の途中なら、それまでのステップと印を返す。値は含めない。

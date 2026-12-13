@@ -109,6 +109,32 @@ service SnapshotService {
   rpc LoadSnapshotValue(LoadSnapshotValueRequest) returns (LoadSnapshotValueResponse);
 }
 
+// BreakpointService は、コンポーネントをまたいでブレークポイントを置き、外し、止まったコンポーネントのスタックと値を見て、
+// 続きを実行する（docs/decisions/0007-ebpf-main-tracing.md の「決めたこと」の4）。デバッガは、そのコンポーネントで
+// 最初のブレークポイントを置いたときに取り付け、最後のものを外したら外す。止まったことは breakpoint-stopped、
+// 続きを実行し始めたことは breakpoint-continued のイベントで届く。ブレークポイントを使えない起動のしかた
+// （コンポーネントの箱を使わないなど）では、ListBreakpoints は空を返し、ほかは failed_precondition を返す。
+service BreakpointService {
+  // SetBreakpoint は、component の location にブレークポイントを置く。location は関数の名前か、ファイルと行を
+  // 指定する（どちらもなければ invalid_argument）。component が動いていなければ failed_precondition を返す。
+  rpc SetBreakpoint(SetBreakpointRequest) returns (SetBreakpointResponse);
+  // ClearBreakpoint はブレークポイントを外す。そのコンポーネントの最後のものなら、デバッガも外す（止まっていれば
+  // 動き出す）。知らない ID には not_found を返す。
+  rpc ClearBreakpoint(ClearBreakpointRequest) returns (ClearBreakpointResponse);
+  // ListBreakpoints は、置いたブレークポイントを置いた順に、止まっているコンポーネントを名前の順に返す。
+  // ページを開き直したときに、イベントを待たずに表示を出すのに使う。
+  rpc ListBreakpoints(ListBreakpointsRequest) returns (ListBreakpointsResponse);
+  // GetBreakpointStack は、止まっているコンポーネントの、止まった goroutine のスタックと、各フレームの引数と
+  // ローカル変数を返す。止まっていなければ failed_precondition を返す。
+  rpc GetBreakpointStack(GetBreakpointStackRequest) returns (GetBreakpointStackResponse);
+  // LoadBreakpointValue は、止まっているコンポーネントの、まだ読んでいない値（Value.ref）の中身を返す。参照は、
+  // 同じ止まりのあいだに GetBreakpointStack か LoadBreakpointValue が返したもの。止まっていなければ
+  // failed_precondition、知らない参照には not_found を返す。
+  rpc LoadBreakpointValue(LoadBreakpointValueRequest) returns (LoadBreakpointValueResponse);
+  // ContinueBreakpoint は、止まっているコンポーネントの続きを実行する。止まっていなければ failed_precondition を返す。
+  rpc ContinueBreakpoint(ContinueBreakpointRequest) returns (ContinueBreakpointResponse);
+}
+
 // EventService は、UI へのイベントの配信。ブラウザのタブごとに1本の流れを張り、イベントの種類で分ける
 // （HTTP/1.1 では、同じオリジンへの同時の接続の数に上限があるため）。
 service EventService {
@@ -450,12 +476,14 @@ message UIEvent {
   // id は「<世代>-<番号>」。世代はバックエンドのプロセスごとに変わり、番号は世代の中で1から増える。
   // 続きから受け取るときに WatchEventsRequest.after に渡す。
   string id = 1;
-  // kind はイベントの種類（component-state、cluster-progress、log、trace-step、current-position）。
+  // kind はイベントの種類（component-state、cluster-progress、log、trace-step、current-position、
+  // breakpoint-stopped、breakpoint-continued）。
   string kind = 2;
   google.protobuf.Timestamp time = 3;
   // data は、kind ごとに決まった形の JSON。形はこのファイルのメッセージを protojson で表したもの
   // （component-state は ComponentState、cluster-progress は ClusterProgress、trace-step は TraceStep、
-  // current-position は CurrentPosition）。読む側は、知らない項目を読み飛ばす（項目を足しても古い UI が読める）。
+  // current-position は CurrentPosition、breakpoint-stopped は BreakpointStopped、breakpoint-continued は
+  // BreakpointContinued）。読む側は、知らない項目を読み飛ばす（項目を足しても古い UI が読める）。
   string data = 4;
 }
 
@@ -491,6 +519,24 @@ message CurrentPosition {
   kaidoku.common.v1.Frame frame = 4;
   // time は、この位置を通った時刻。
   google.protobuf.Timestamp time = 5;
+}
+
+// BreakpointStopped は、ブレークポイントで止まっているコンポーネント（usecase.BreakpointStoppedEvent）。
+// breakpoint-stopped のイベントの data の形で、ListBreakpointsResponse.stops にも使う。
+message BreakpointStopped {
+  // breakpoint_id は止まったブレークポイントの ID。止まった通知が届く前に外していたら空。
+  string breakpoint_id = 1;
+  string component = 2;
+  // goroutine は止まった goroutine の ID。
+  int64 goroutine = 3;
+  google.protobuf.Timestamp time = 4;
+}
+
+// BreakpointContinued は、止まっていたコンポーネントが続きを実行し始めたこと（usecase.BreakpointContinuedEvent）。
+// デバッガを外して動き出したときも含む。breakpoint-continued のイベントの data の形。
+message BreakpointContinued {
+  string component = 1;
+  google.protobuf.Timestamp time = 2;
 }
 
 // EventsDropped は、続きから送るべきイベントが、覚えている範囲から外れて欠けたこと。UI は、これを受けたら
@@ -576,3 +622,67 @@ message SnapshotDump {
   // disk_usage は、ダンプのファイルがディスクで実際に使っている大きさ（バイト）。分からなければ 0。
   int64 disk_usage = 4;
 }
+
+// BreakpointLocation は、ブレークポイントを置く位置。function か、file と line のどちらかを指定する。
+message BreakpointLocation {
+  // file はリポジトリからの相対パス。
+  string file = 1;
+  int64 line = 2;
+  // function は関数の完全な名前（例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）。
+  string function = 3;
+}
+
+// Breakpoint は置いたブレークポイント。
+message Breakpoint {
+  // id はコンポーネントをまたいで一意。
+  string id = 1;
+  string component = 2;
+  // location は指定した位置。
+  BreakpointLocation location = 3;
+  // overlaps は、行で置いたときに、同じファイルと行にあるそのコンポーネントの観測する箇所の ID。空でなければ、
+  // その行では止まらない（ブレークポイントは置いたまま）。関数の名前で置いたときと、観測する箇所の定義がない起動では
+  // 確かめないので空。
+  repeated string overlaps = 4;
+}
+
+message SetBreakpointRequest {
+  string component = 1;
+  BreakpointLocation location = 2;
+}
+message SetBreakpointResponse {
+  Breakpoint breakpoint = 1;
+}
+
+message ClearBreakpointRequest {
+  string id = 1;
+}
+message ClearBreakpointResponse {}
+
+message ListBreakpointsRequest {}
+message ListBreakpointsResponse {
+  repeated Breakpoint breakpoints = 1;
+  repeated BreakpointStopped stops = 2;
+}
+
+message GetBreakpointStackRequest {
+  string component = 1;
+}
+message GetBreakpointStackResponse {
+  // frames は、止まった関数のフレームから呼び出し元へ順に並べる。
+  repeated kaidoku.common.v1.Frame frames = 1;
+  // values は frames と同じ順の、各フレームの引数とローカル変数。
+  repeated kaidoku.common.v1.FrameValues values = 2;
+}
+
+message LoadBreakpointValueRequest {
+  string component = 1;
+  string ref = 2;
+}
+message LoadBreakpointValueResponse {
+  kaidoku.common.v1.Value value = 1;
+}
+
+message ContinueBreakpointRequest {
+  string component = 1;
+}
+message ContinueBreakpointResponse {}

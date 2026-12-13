@@ -124,6 +124,24 @@ type SnapshotMark struct {
 	TakenAt time.Time
 }
 
+// RestartReason は、記録の途中にコンポーネントを起動し直した理由。
+type RestartReason string
+
+const (
+	// RestartLeaderLost は、Delve で止めているあいだにリーダーを失って自分で終わったコンポーネントを、
+	// エージェントが起動し直したこと（docs/decisions/0005 の案C）。
+	RestartLeaderLost RestartReason = "leader-lost"
+)
+
+// RestartMark は、記録の途中にコンポーネントを起動し直した印（#124）。ステップと同じ時間の軸に並べて表示し、
+// その前後でプロセスが入れ替わったこと（印の前後のステップは別のプロセスのもの）を読む人に知らせる。
+type RestartMark struct {
+	Component ComponentName
+	// At は、起動し直した時刻。
+	At     time.Time
+	Reason RestartReason
+}
+
 // Trace は保存したトレース。Result が nil のトレースは記録の途中。
 type Trace struct {
 	ID     TraceID
@@ -131,7 +149,9 @@ type Trace struct {
 	Steps  []Step
 	// Snapshots は、記録の途中に取ったスナップショットの印。足した順に並べる。
 	Snapshots []SnapshotMark
-	Result    *TraceResult
+	// Restarts は、記録の途中にコンポーネントを起動し直した印。足した順に並べる。
+	Restarts []RestartMark
+	Result   *TraceResult
 }
 
 // TraceSummary はトレースの一覧に出す要約。

@@ -1,0 +1,42 @@
+import { useCallback } from "react";
+import { useApi } from "../../api/ApiProvider";
+import type { Frame, FrameValues, Value } from "../../gen/common/v1/common_pb";
+import { useFetched, type Fetched } from "../useFetched";
+import type { LoadValue } from "../values/ValueTree";
+import { describeBreakpointError } from "./breakpoints";
+
+/** 止まっている component のスタックと値を GetBreakpointStack で読む。key（止まりのキー）が変わったら読み直す。 */
+export function useBreakpointStack(
+  component: string,
+  key: string,
+): Fetched<{ frames: Frame[]; values: FrameValues[] }> {
+  const { breakpoints } = useApi();
+  const fetch = useCallback(
+    (signal: AbortSignal) =>
+      breakpoints
+        .getBreakpointStack({ component }, { signal })
+        .then((res) => ({ frames: res.frames, values: res.values })),
+    [breakpoints, component],
+  );
+  return useFetched(key, fetch, (err) => describeBreakpointError("スタックの取得", err));
+}
+
+/** 止まっている component の値の中身を LoadBreakpointValue で読む関数。 */
+export function useLoadBreakpointValue(component: string): LoadValue {
+  const { breakpoints } = useApi();
+  return useCallback(
+    (ref: string): Promise<Value> =>
+      breakpoints.loadBreakpointValue({ component, ref }).then(
+        (res) => {
+          if (!res.value) {
+            throw new Error("中身を読めませんでした（空の応答）");
+          }
+          return res.value;
+        },
+        (err: unknown) => {
+          throw new Error(describeBreakpointError("中身の読み込み", err));
+        },
+      ),
+    [breakpoints, component],
+  );
+}

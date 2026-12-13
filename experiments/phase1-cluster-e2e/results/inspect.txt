@@ -1,0 +1,6 @@
+kaidoku-backend	caps=[]	privileged=false	ports={"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":"8080"}]}	mounts=/var/lib/docker/volumes/kaidoku-shared/_data:/srv/kaidoku:rw=true 
+kaidoku-build	caps=[]	privileged=false	ports={}	mounts=/var/lib/docker/volumes/kaidoku-shared/_data:/srv/kaidoku:rw=true 
+kaidoku-etcd-0	caps=[CAP_BPF CAP_PERFMON CAP_SYS_PTRACE]	privileged=false	ports={}	mounts=/var/lib/docker/volumes/kaidoku-shared/_data:/srv/kaidoku:rw=false /sys/kernel/tracing:/sys/kernel/tracing:rw=true 
+kaidoku-kube-apiserver-0	caps=[CAP_BPF CAP_PERFMON CAP_SYS_PTRACE]	privileged=false	ports={}	mounts=/var/lib/docker/volumes/kaidoku-shared/_data:/srv/kaidoku:rw=false /sys/kernel/tracing:/sys/kernel/tracing:rw=true 
+kaidoku-kube-controller-manager-0	caps=[CAP_BPF CAP_PERFMON CAP_SYS_PTRACE]	privileged=false	ports={}	mounts=/var/lib/docker/volumes/kaidoku-shared/_data:/srv/kaidoku:rw=false /sys/kernel/tracing:/sys/kernel/tracing:rw=true 
+kaidoku-kube-scheduler-0	caps=[CAP_BPF CAP_PERFMON CAP_SYS_PTRACE]	privileged=false	ports={}	mounts=/var/lib/docker/volumes/kaidoku-shared/_data:/srv/kaidoku:rw=false /sys/kernel/tracing:/sys/kernel/tracing:rw=true 

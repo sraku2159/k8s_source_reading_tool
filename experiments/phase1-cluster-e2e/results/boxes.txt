@@ -1,0 +1,6 @@
+kaidoku-backend	Up 8 minutes	kaidoku-dev-backend:local	127.0.0.1:8080->8080/tcp
+kaidoku-build	Up 8 minutes	kaidoku-dev-build:local	
+kaidoku-etcd-0	Up 8 minutes	kaidoku-dev-component:local	
+kaidoku-kube-apiserver-0	Up 8 minutes	kaidoku-dev-component:local	
+kaidoku-kube-controller-manager-0	Up 8 minutes	kaidoku-dev-component:local	
+kaidoku-kube-scheduler-0	Up 8 minutes	kaidoku-dev-component:local	

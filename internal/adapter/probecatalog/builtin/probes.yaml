@@ -1,0 +1,366 @@
+# 組み込みの観測する箇所（api/catalog/v1/probe.proto の ProbeCatalog。#158、#331）。
+#
+# 読むときは YAML を JSON に直し、protojson で読む（項目の名前は lowerCamel、知らない項目は誤り）。
+#
+#   - kube-controller-manager: 0002 の案C（docs/experiments/0002-goroutine-correlation.md）の関数の入口の5か所と行の13か所。
+#   - kube-scheduler: 0003 の案B（docs/experiments/0003-scheduler-queue.md）の9つの関数。
+#   - kube-apiserver と etcd: 0009 の案A と C3（docs/experiments/0009-apiserver-etcd-correlation.md）の、関数の入口の3か所、
+#     OptimisticPut の戻り、Txn の書き込みの戻りの行、sendLoop のイベントごとの行（C3）。
+#
+# lines のない定義（関数の入口と戻り）は、参照先によらず同じものを返す。どの関数も、Kubernetes v1.36.0 と v1.37.0、
+# それぞれが指す etcd の v3.6.8 と v3.7.0 で、同じ名前と引数の名前で実在することを確かめた（sourcecheck_test.go。
+# build tag sourcecheck）。
+#
+# lines のある定義（関数の中の行）は、確かめた版（sources）ごとに行番号を持ち、参照先のコミットがそのどれかで、作業
+# ツリーに書きかけの変更がないときだけ、その版の行で返す。知らない版では行を推測せず、行の定義を返さない
+# （port.ProbeCatalog の決まり）。行の番号と、式が読む変数がその行で見えることも sourcecheck_test.go で確かめた。
+#
+# 取り出す値の名前（extract の name）は、関連付けのルール（correlationrule/builtin の rules.yaml）との約束。同じ意味の値には、
+# コンポーネントをまたいで同じ名前を使う（uid、namespace、name、resourceVersion、key、revision など）。
+#
+# 詳しく記録する関数は利用者が UI で選ぶ（要件の「詳しく記録する関数を UI で指定できます」）ので、どの定義も既定はステップだけ。
+#
+# 定義の順は ProbesFor が返す順なので、変えない。
+
+# sources は、行を確かめた版と、その版のタグが指すコミット。タグの名前は付け替えられうるので、コミットで見分ける。
+sources:
+  - {name: "kubernetes v1.36.0", commit: ecf6decece6a6de25a57aad9ba90b6ce580f6f78}
+  - {name: "kubernetes v1.37.0", commit: f54c212e3a2f75d674b717a9b29052b20b60aefc}
+  - {name: "etcd v3.6.8", commit: 4e814e204934c3c682d9e185db1dfb646d2510b3}
+  - {name: "etcd v3.7.0", commit: 4d71f7c83a2cef992d57abd3284edfaf66c91a4a}
+probes:
+  # ---- 関数の入口と戻りの定義（参照先の版によらない）----
+  # kube-controller-manager: 0002 の案C（docs/experiments/0002-goroutine-correlation.md）のうち、関数の入口に置いた5か所。
+  # workqueue の Add。0002 ではこの名前で置けた（Delve は型引数を具体的な型で書いた名前を受け付ける）。
+  - id: kcm-workqueue-add
+    component: kube-controller-manager
+    function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Add"
+    stepKind: workqueue-add
+    extract:
+      - {name: key, expr: item}
+  - id: kcm-deployment-sync
+    component: kube-controller-manager
+    function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment"
+    stepKind: controller-sync
+    extract:
+      - {name: key, expr: key}
+  - id: kcm-replicaset-sync
+    component: kube-controller-manager
+    function: "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).syncReplicaSet"
+    stepKind: controller-sync
+    extract:
+      - {name: key, expr: key}
+  # Pod の作成。owner の参照は呼び出し側（GetPodFromTemplate）で入れてあるので、入口で読める。
+  - id: kcm-create-pods
+    component: kube-controller-manager
+    function: k8s.io/kubernetes/pkg/controller.RealPodControl.createPods
+    stepKind: pod-create
+    extract:
+      - {name: namespace, expr: namespace}
+      - {name: generateName, expr: pod.ObjectMeta.GenerateName}
+      - {name: ownerUID, expr: "pod.ObjectMeta.OwnerReferences[0].UID"}
+  # controller が書き込んだ resourceVersion を覚える関数。書き込みの応答の resourceVersion が分かる。
+  - id: kcm-consistency-wrote-at
+    component: kube-controller-manager
+    function: "k8s.io/kubernetes/pkg/controller/util/consistency.(*RealConsistencyStore).WroteAt"
+    stepKind: consistency-wrote-at
+    extract:
+      - {name: namespace, expr: owner.Namespace}
+      - {name: name, expr: owner.Name}
+      - {name: ownerUID, expr: ownerUID}
+      - {name: resource, expr: resource.Resource}
+      - {name: resourceVersion, expr: rv}
+  # kube-scheduler: 0003 の案B（experiments/scheduler-queue/tracepoints/b.json）の9つの関数。どれも、今の goroutine の
+  # 親の ID（runtime.curg.parentGoid、0003 の tracepoints/b.json）を parentGoroutine として取り出す。
+  - id: scheduler-queue-add
+    component: kube-scheduler
+    function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).addPodToSchedulingQueue"
+    stepKind: scheduler-queue-add
+    extract:
+      - {name: uid, expr: pod.ObjectMeta.UID}
+      - {name: namespace, expr: pod.ObjectMeta.Namespace}
+      - {name: name, expr: pod.ObjectMeta.Name}
+      - {name: resourceVersion, expr: pod.ObjectMeta.ResourceVersion}
+      - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+  - id: scheduler-schedule-one
+    component: kube-scheduler
+    function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).scheduleOnePod"
+    stepKind: scheduler-schedule-one
+    extract:
+      - {name: uid, expr: podInfo.PodInfo.Pod.ObjectMeta.UID}
+      - {name: namespace, expr: podInfo.PodInfo.Pod.ObjectMeta.Namespace}
+      - {name: name, expr: podInfo.PodInfo.Pod.ObjectMeta.Name}
+      - {name: resourceVersion, expr: podInfo.PodInfo.Pod.ObjectMeta.ResourceVersion}
+      - {name: attempts, expr: podInfo.Attempts}
+      - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+  - id: scheduler-scheduling-cycle
+    component: kube-scheduler
+    function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).schedulingCycle"
+    stepKind: scheduler-scheduling-cycle
+    extract:
+      - {name: uid, expr: podInfo.PodInfo.Pod.ObjectMeta.UID}
+      - {name: name, expr: podInfo.PodInfo.Pod.ObjectMeta.Name}
+      - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+  - id: scheduler-assume
+    component: kube-scheduler
+    function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).assume"
+    stepKind: scheduler-assume
+    extract:
+      - {name: uid, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.UID}
+      - {name: name, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.Name}
+      - {name: node, expr: host}
+      - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+  - id: scheduler-scheduling-failure
+    component: kube-scheduler
+    function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).handleSchedulingFailure"
+    stepKind: scheduler-scheduling-failure
+    extract:
+      - {name: uid, expr: podInfo.PodInfo.Pod.ObjectMeta.UID}
+      - {name: name, expr: podInfo.PodInfo.Pod.ObjectMeta.Name}
+      - {name: resourceVersion, expr: podInfo.PodInfo.Pod.ObjectMeta.ResourceVersion}
+      - {name: attempts, expr: podInfo.Attempts}
+      - {name: code, expr: status.code}
+      - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+  - id: scheduler-run-binding-cycle
+    component: kube-scheduler
+    function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).runBindingCycle"
+    stepKind: scheduler-run-binding-cycle
+    extract:
+      - {name: uid, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.UID}
+      - {name: name, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.Name}
+      - {name: node, expr: scheduleResult.SuggestedHost}
+      - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+  - id: scheduler-binding-cycle
+    component: kube-scheduler
+    function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).bindingCycle"
+    stepKind: scheduler-binding-cycle
+    extract:
+      - {name: uid, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.UID}
+      - {name: name, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.Name}
+      - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+  - id: scheduler-bind
+    component: kube-scheduler
+    function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).bind"
+    stepKind: scheduler-bind
+    extract:
+      - {name: uid, expr: assumed.ObjectMeta.UID}
+      - {name: name, expr: assumed.ObjectMeta.Name}
+      - {name: node, expr: targetNode}
+      - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+  - id: scheduler-binder-bind
+    component: kube-scheduler
+    function: k8s.io/kubernetes/pkg/scheduler/framework/plugins/defaultbinder.DefaultBinder.Bind
+    stepKind: scheduler-binder-bind
+    extract:
+      - {name: uid, expr: p.ObjectMeta.UID}
+      - {name: namespace, expr: p.ObjectMeta.Namespace}
+      - {name: name, expr: p.ObjectMeta.Name}
+      - {name: resourceVersion, expr: p.ObjectMeta.ResourceVersion}
+      - {name: node, expr: nodeName}
+      - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+  # kube-apiserver と etcd: 0009 の案A と C3（docs/experiments/0009-apiserver-etcd-correlation.md）。
+  # 書き込み。kube-apiserver の書き込みはどれもこの関数を通る（0009）。戻り値に名前があるので、戻りで resp を読める。
+  # 戻りは関数の単位なので、版によらない。
+  - id: apiserver-etcd-write
+    component: kube-apiserver
+    function: go.etcd.io/etcd/client/v3/kubernetes.Client.OptimisticPut
+    return: true
+    stepKind: apiserver-etcd-write
+    extract:
+      - {name: key, expr: key}
+      - {name: revision, expr: resp.Revision}
+      - {name: succeeded, expr: resp.Succeeded}
+  # etcd の watch の通知を kube-apiserver が受け取ったところ。呼び出しは watcher.go の1か所だけ（0009）。
+  - id: apiserver-etcd-watch-recv
+    component: kube-apiserver
+    function: k8s.io/apiserver/pkg/storage/etcd3.parseEvent
+    stepKind: apiserver-watch-recv
+    extract:
+      - {name: key, expr: "string(e.Kv.Key)"}
+      - {name: revision, expr: e.Kv.ModRevision}
+  # kube-apiserver の書き込みは、どれもキーの ModRevision を比べる Txn（OptimisticPut）。比べるもののない Txn では
+  # 式の評価が失敗するので観測しない（条件 len(r.Compare) > 0）。
+  - id: etcd-txn-recv
+    component: etcd
+    function: "go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn"
+    condition: "len(r.Compare) > 0"
+    stepKind: etcd-receive
+    extract:
+      - {name: key, expr: "string(r.Compare[0].Key)"}
+  # 保存。入口ではまだ書いていないが、書き込む revision は beginRev+1 に決まっている（0009）。
+  - id: etcd-mvcc-put
+    component: etcd
+    function: "go.etcd.io/etcd/server/v3/storage/mvcc.(*storeTxnWrite).put"
+    stepKind: etcd-write
+    extract:
+      - {name: key, expr: "string(key)"}
+      - {name: revision, expr: "tw.beginRev+1"}
+  # ---- 行の定義 ----
+  # kube-controller-manager: 0002 の案C（experiments/goroutine-corr/tracepoints/c.json）のうち、行に置いた13か所。
+  # 実験の行は v1.36.0 のもの。0002 で読んだ式のうち、関連付けに使わない値（更新の前の resourceVersion、
+  # controller の種類）は取り出さない。
+  # informer のイベントの handler。Deployment と ReplicaSet の追加と更新を受け取ったところ。
+  - id: kcm-deployment-add-event
+    component: kube-controller-manager
+    function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).addDeployment"
+    file: pkg/controller/deployment/deployment_controller.go
+    lines: {"kubernetes v1.36.0": 203, "kubernetes v1.37.0": 203}
+    stepKind: informer-add
+    extract:
+      - {name: uid, expr: d.ObjectMeta.UID}
+      - {name: namespace, expr: d.ObjectMeta.Namespace}
+      - {name: name, expr: d.ObjectMeta.Name}
+      - {name: resourceVersion, expr: d.ObjectMeta.ResourceVersion}
+  - id: kcm-deployment-update-event
+    component: kube-controller-manager
+    function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).updateDeployment"
+    file: pkg/controller/deployment/deployment_controller.go
+    lines: {"kubernetes v1.36.0": 210, "kubernetes v1.37.0": 210}
+    stepKind: informer-update
+    extract:
+      - {name: uid, expr: curD.ObjectMeta.UID}
+      - {name: namespace, expr: curD.ObjectMeta.Namespace}
+      - {name: name, expr: curD.ObjectMeta.Name}
+      - {name: resourceVersion, expr: curD.ObjectMeta.ResourceVersion}
+  - id: kcm-deployment-rs-add-event
+    component: kube-controller-manager
+    function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).addReplicaSet"
+    file: pkg/controller/deployment/deployment_controller.go
+    lines: {"kubernetes v1.36.0": 236, "kubernetes v1.37.0": 236}
+    stepKind: informer-add
+    extract:
+      - {name: uid, expr: rs.ObjectMeta.UID}
+      - {name: namespace, expr: rs.ObjectMeta.Namespace}
+      - {name: name, expr: rs.ObjectMeta.Name}
+      - {name: resourceVersion, expr: rs.ObjectMeta.ResourceVersion}
+      - {name: ownerUID, expr: "rs.ObjectMeta.OwnerReferences[0].UID"}
+  # workqueue の中。Add の中で、すでに待っているキーにまとめたところ、Touch、待ちに入れたところ、列に積んだところ。
+  # Done の中で、処理中に追加されたキーを列に積み直したところ。
+  - id: kcm-workqueue-merged
+    component: kube-controller-manager
+    function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Add"
+    file: staging/src/k8s.io/client-go/util/workqueue/queue.go
+    lines: {"kubernetes v1.36.0": 236, "kubernetes v1.37.0": 236}
+    stepKind: workqueue-merged
+    extract:
+      - {name: key, expr: item}
+  - id: kcm-workqueue-touch
+    component: kube-controller-manager
+    function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Add"
+    file: staging/src/k8s.io/client-go/util/workqueue/queue.go
+    lines: {"kubernetes v1.36.0": 237, "kubernetes v1.37.0": 237}
+    stepKind: workqueue-touch
+    extract:
+      - {name: key, expr: item}
+  - id: kcm-workqueue-insert
+    component: kube-controller-manager
+    function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Add"
+    file: staging/src/k8s.io/client-go/util/workqueue/queue.go
+    lines: {"kubernetes v1.36.0": 244, "kubernetes v1.37.0": 244}
+    stepKind: workqueue-insert
+    extract:
+      - {name: key, expr: item}
+  - id: kcm-workqueue-push
+    component: kube-controller-manager
+    function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Add"
+    file: staging/src/k8s.io/client-go/util/workqueue/queue.go
+    lines: {"kubernetes v1.36.0": 249, "kubernetes v1.37.0": 249}
+    stepKind: workqueue-push
+    extract:
+      - {name: key, expr: item}
+  - id: kcm-workqueue-requeue
+    component: kube-controller-manager
+    function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Done"
+    file: staging/src/k8s.io/client-go/util/workqueue/queue.go
+    lines: {"kubernetes v1.36.0": 297, "kubernetes v1.37.0": 297}
+    stepKind: workqueue-requeue
+    extract:
+      - {name: key, expr: item}
+  # sync の中。キャッシュから読んだオブジェクト（sync が見た resourceVersion）と、ReplicaSet の作成。
+  - id: kcm-deployment-sync-got
+    component: kube-controller-manager
+    function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment"
+    file: pkg/controller/deployment/deployment_controller.go
+    lines: {"kubernetes v1.36.0": 614, "kubernetes v1.37.0": 598}
+    stepKind: controller-sync-got
+    extract:
+      - {name: uid, expr: deployment.ObjectMeta.UID}
+      - {name: namespace, expr: deployment.ObjectMeta.Namespace}
+      - {name: name, expr: deployment.ObjectMeta.Name}
+      - {name: resourceVersion, expr: deployment.ObjectMeta.ResourceVersion}
+  # 作成の直後の行。作成に失敗したとき（すでにあるときを含む）は createdRS が nil で、作っていないので観測しない。
+  - id: kcm-replicaset-created
+    component: kube-controller-manager
+    function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).getNewReplicaSet"
+    file: pkg/controller/deployment/sync.go
+    lines: {"kubernetes v1.36.0": 233, "kubernetes v1.37.0": 233}
+    condition: "err == nil"
+    stepKind: replicaset-create
+    extract:
+      - {name: namespace, expr: newRS.ObjectMeta.Namespace}
+      - {name: name, expr: newRS.ObjectMeta.Name}
+      - {name: ownerUID, expr: "newRS.ObjectMeta.OwnerReferences[0].UID"}
+      - {name: uid, expr: createdRS.ObjectMeta.UID}
+      - {name: resourceVersion, expr: createdRS.ObjectMeta.ResourceVersion}
+  - id: kcm-replicaset-add-event
+    component: kube-controller-manager
+    function: "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).addRS"
+    file: pkg/controller/replicaset/replica_set.go
+    lines: {"kubernetes v1.36.0": 389, "kubernetes v1.37.0": 389}
+    stepKind: informer-add
+    extract:
+      - {name: uid, expr: rs.ObjectMeta.UID}
+      - {name: namespace, expr: rs.ObjectMeta.Namespace}
+      - {name: name, expr: rs.ObjectMeta.Name}
+      - {name: resourceVersion, expr: rs.ObjectMeta.ResourceVersion}
+      - {name: ownerUID, expr: "rs.ObjectMeta.OwnerReferences[0].UID"}
+  - id: kcm-replicaset-pod-add-event
+    component: kube-controller-manager
+    function: "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).addPod"
+    file: pkg/controller/replicaset/replica_set.go
+    lines: {"kubernetes v1.36.0": 466, "kubernetes v1.37.0": 466}
+    stepKind: informer-add
+    extract:
+      - {name: uid, expr: pod.ObjectMeta.UID}
+      - {name: namespace, expr: pod.ObjectMeta.Namespace}
+      - {name: name, expr: pod.ObjectMeta.Name}
+      - {name: resourceVersion, expr: pod.ObjectMeta.ResourceVersion}
+      - {name: ownerUID, expr: "pod.ObjectMeta.OwnerReferences[0].UID"}
+  - id: kcm-replicaset-sync-got
+    component: kube-controller-manager
+    function: "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).syncReplicaSet"
+    file: pkg/controller/replicaset/replica_set.go
+    lines: {"kubernetes v1.36.0": 789, "kubernetes v1.37.0": 789}
+    stepKind: controller-sync-got
+    extract:
+      - {name: uid, expr: rs.ObjectMeta.UID}
+      - {name: namespace, expr: rs.ObjectMeta.Namespace}
+      - {name: name, expr: rs.ObjectMeta.Name}
+      - {name: resourceVersion, expr: rs.ObjectMeta.ResourceVersion}
+  # etcd: 0009 の etcd の側のうち、行に置いたもの。実験の行は v3.6.8 のもの。
+  # 受信の書き込みの戻りの行（return resp.(*pb.TxnResponse), nil）。Txn の応答は名前のない戻り値で、Delve の式で
+  # 書けない（~r0）ので、戻りではなく戻る直前の行で読む。入口と同じ条件で、比べるもののない Txn は観測しない。
+  - id: etcd-txn-done
+    component: etcd
+    function: "go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn"
+    file: server/etcdserver/v3_server.go
+    lines: {"etcd v3.6.8": 200, "etcd v3.7.0": 379}
+    condition: "len(r.Compare) > 0"
+    stepKind: etcd-receive-done
+    extract:
+      - {name: key, expr: "string(r.Compare[0].Key)"}
+      - {name: revision, expr: "resp.(*etcdserverpb.TxnResponse).Header.Revision"}
+      - {name: succeeded, expr: "resp.(*etcdserverpb.TxnResponse).Succeeded"}
+  # watch の通知（C3）。gRPC のストリームごとの sendLoop の、応答に入れるイベントごとの行。イベントのない応答では
+  # 止まらず、1つの応答の複数のイベントをそれぞれ観測する。
+  - id: etcd-watch-notify
+    component: etcd
+    function: "go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.(*serverWatchStream).sendLoop"
+    file: server/etcdserver/api/v3rpc/watch.go
+    lines: {"etcd v3.6.8": 433, "etcd v3.7.0": 448}
+    stepKind: etcd-watch-notify
+    extract:
+      - {name: key, expr: "string(evs[i].Kv.Key)"}
+      - {name: revision, expr: "evs[i].Kv.ModRevision"}
+      - {name: watchID, expr: wresp.WatchID}
+      - {name: index, expr: i}

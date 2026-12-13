@@ -1,0 +1,11 @@
+# down のあと
+## docker ps -a（kaidoku-）
+(なし)
+## docker volume ls（kaidoku）
+(なし)
+## docker network ls（kaidoku）
+(なし)
+## state に残ったもの
+.
+./kubernetes
+./kubernetes/kaidoku

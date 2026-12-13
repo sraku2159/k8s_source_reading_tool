@@ -1,0 +1,15 @@
+{
+  "name": "etcd-two-watchers",
+  "note": "同じキーを2つの kube-apiserver の watcher が見ると、キーと revision では相手が決まらない（0009 の限界）。ルールは両方に結ぶ。どちらか1つを選ぶには、gRPC のストリームの対応を別に観測する必要がある。",
+  "checkTruth": true,
+  "events": [
+    {"id":"e0","truth":"a","event":{"probe":"etcd-watch-notify","component":"etcd","goroutine":"383","time":"2023-11-14T22:13:20Z","extracted":{"key":"/registry/pods/default/p","revision":"20"}}},
+    {"id":"e1","truth":"a","event":{"probe":"apiserver-etcd-watch-recv","component":"kube-apiserver","goroutine":"872","time":"2023-11-14T22:13:20.001Z","extracted":{"key":"/registry/pods/default/p","revision":"20"}}},
+    {"id":"e2","truth":"a","event":{"probe":"apiserver-etcd-watch-recv","component":"kube-apiserver","goroutine":"990","time":"2023-11-14T22:13:20.002Z","extracted":{"key":"/registry/pods/default/p","revision":"20"}}}
+  ],
+  "wantLinks": [
+    {"rule":"etcd-key-revision","from":"e0","to":"e1","basis":[{"kind":"etcd-key-revision","value":"/registry/pods/default/p@20"}]},
+    {"rule":"etcd-key-revision","from":"e0","to":"e2","basis":[{"kind":"etcd-key-revision","value":"/registry/pods/default/p@20"}]}
+  ],
+  "wantMerges": []
+}

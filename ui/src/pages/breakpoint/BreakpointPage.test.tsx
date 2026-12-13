@@ -1,0 +1,225 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import type {
+  Breakpoint,
+  BreakpointStopped,
+  LoadBreakpointValueRequest,
+  SetBreakpointRequest,
+} from "../../gen/ui/v1/ui_pb";
+import { routes } from "../../routes";
+import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
+import { renderAt } from "../../testing/routeContract";
+
+afterEach(cleanup);
+
+const handler = {
+  function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).scheduleOne",
+  file: "pkg/scheduler/schedule_one.go",
+  line: 66n,
+};
+const main = { function: "main.main", file: "cmd/kube-scheduler/scheduler.go", line: 30n };
+
+/** 置いたものと止まりを覚える偽の BreakpointService。続きを実行すると止まりを消す。 */
+function fakeBreakpoints(overrides: FakeServices["breakpoints"] = {}) {
+  const placed: Breakpoint[] = [];
+  let stops: BreakpointStopped[] = [];
+  const sets: SetBreakpointRequest[] = [];
+  const loads: LoadBreakpointValueRequest[] = [];
+  const continued: string[] = [];
+  let next = 0;
+  const service: FakeServices["breakpoints"] = {
+    setBreakpoint: (req) => {
+      sets.push(req);
+      next += 1;
+      const bp = { id: `b${next}`, component: req.component, location: req.location } as Breakpoint;
+      placed.push(bp);
+      return { breakpoint: bp };
+    },
+    clearBreakpoint: (req) => {
+      const i = placed.findIndex((b) => b.id === req.id);
+      if (i < 0) {
+        throw new ConnectError("no such breakpoint", Code.NotFound);
+      }
+      placed.splice(i, 1);
+      return {};
+    },
+    listBreakpoints: () => ({ breakpoints: [...placed], stops }),
+    getBreakpointStack: (req) => {
+      expect(req.component).toBe("kube-scheduler");
+      return {
+        frames: [handler, main],
+        values: [{ args: [{ name: "pod", type: "*v1.Pod", ref: "r1" }] }, {}],
+      };
+    },
+    loadBreakpointValue: (req) => {
+      loads.push(req);
+      return { value: { type: "*v1.Pod", children: [{ name: "Name", type: "string", text: '"web"' }] } };
+    },
+    continueBreakpoint: (req) => {
+      continued.push(req.component);
+      stops = stops.filter((s) => s.component !== req.component);
+      return {};
+    },
+    ...overrides,
+  };
+  return {
+    service,
+    placed,
+    sets,
+    loads,
+    continued,
+    setStops: (s: BreakpointStopped[]) => (stops = s),
+  };
+}
+
+const cluster: FakeServices["cluster"] = {
+  listComponents: () => ({ components: [{ name: "etcd" }, { name: "kube-scheduler" }] }),
+};
+
+function open(breakpoints: FakeServices["breakpoints"], feed = createEventFeed()) {
+  renderAt(routes, "/breakpoints", createFakeTransport({ cluster, breakpoints, watchEvents: feed.watchEvents }));
+  return feed;
+}
+
+describe("BreakpointPage", () => {
+  it("is reached from the navigation", async () => {
+    renderAt(routes, "/", createFakeTransport({ cluster }));
+    const link = await screen.findByRole("link", { name: "ブレークポイント" });
+    expect(link.getAttribute("href")).toBe("/breakpoints");
+  });
+
+  it("places a breakpoint at a file and line, lists it and clears it", async () => {
+    const fake = fakeBreakpoints();
+    open(fake.service);
+    expect(await screen.findByText("ブレークポイントはまだありません")).toBeTruthy();
+    const form = screen.getByRole("form", { name: "ブレークポイントを置く" });
+    await within(form).findByRole("option", { name: "kube-scheduler" });
+    fireEvent.change(within(form).getByRole("combobox"), { target: { value: "kube-scheduler" } });
+    fireEvent.change(within(form).getByRole("textbox"), { target: { value: "pkg/scheduler/schedule_one.go:66" } });
+    fireEvent.click(within(form).getByRole("button", { name: "置く" }));
+
+    const item = await screen.findByRole("listitem", { name: "ブレークポイント b1" });
+    expect(item.textContent).toContain("kube-scheduler: pkg/scheduler/schedule_one.go:66");
+    expect(fake.sets[0]?.component).toBe("kube-scheduler");
+    expect(fake.sets[0]?.location?.line).toBe(66n);
+    expect((within(form).getByRole("textbox") as HTMLInputElement).value).toBe("");
+
+    fireEvent.click(within(item).getByRole("button", { name: "ブレークポイント b1 を外す" }));
+    expect(await screen.findByText("ブレークポイントはまだありません")).toBeTruthy();
+  });
+
+  it("tells that a breakpoint on an observed line does not stop, and keeps it", async () => {
+    const fake = fakeBreakpoints({
+      setBreakpoint: (req) => {
+        const bp = { id: "b1", component: req.component, location: req.location, overlaps: ["kcm-line"] } as Breakpoint;
+        fake.placed.push(bp);
+        return { breakpoint: bp };
+      },
+    });
+    open(fake.service);
+    const form = screen.getByRole("form", { name: "ブレークポイントを置く" });
+    await within(form).findByRole("option", { name: "etcd" });
+    fireEvent.change(within(form).getByRole("textbox"), { target: { value: "pkg/controller/deployment/sync.go:233" } });
+    fireEvent.click(within(form).getByRole("button", { name: "置く" }));
+    const item = await screen.findByRole("listitem", { name: "ブレークポイント b1" });
+    expect(within(item).getByRole("note", { name: "ブレークポイント b1 の知らせ" }).textContent).toBe(
+      "この行には観測する箇所があるので止まりません。1行ずらしてください（観測する箇所: kcm-line）",
+    );
+  });
+
+  it("shows no notice for a breakpoint that does not overlap", async () => {
+    const fake = fakeBreakpoints();
+    open(fake.service);
+    const form = screen.getByRole("form", { name: "ブレークポイントを置く" });
+    await within(form).findByRole("option", { name: "etcd" });
+    fireEvent.change(within(form).getByRole("textbox"), { target: { value: "pkg/controller/deployment/sync.go:234" } });
+    fireEvent.click(within(form).getByRole("button", { name: "置く" }));
+    const item = await screen.findByRole("listitem", { name: "ブレークポイント b1" });
+    expect(within(item).queryByRole("note")).toBeNull();
+  });
+
+  it("uses the first component when none is chosen, and places by function name", async () => {
+    const fake = fakeBreakpoints();
+    open(fake.service);
+    const form = screen.getByRole("form", { name: "ブレークポイントを置く" });
+    await within(form).findByRole("option", { name: "etcd" });
+    fireEvent.change(within(form).getByRole("textbox"), { target: { value: "main.main" } });
+    fireEvent.click(within(form).getByRole("button", { name: "置く" }));
+    await screen.findByRole("listitem", { name: "ブレークポイント b1" });
+    expect(fake.sets[0]?.component).toBe("etcd");
+    expect(fake.sets[0]?.location?.function).toBe("main.main");
+  });
+
+  it("checks the location before sending", async () => {
+    const fake = fakeBreakpoints();
+    open(fake.service);
+    const form = screen.getByRole("form", { name: "ブレークポイントを置く" });
+    await within(form).findByRole("option", { name: "etcd" });
+    fireEvent.change(within(form).getByRole("textbox"), { target: { value: "main.go:0" } });
+    fireEvent.click(within(form).getByRole("button", { name: "置く" }));
+    expect(screen.getByRole("alert", { name: "位置の指定の誤り" }).textContent).toBe("行は1以上にしてください");
+    expect(fake.sets).toEqual([]);
+  });
+
+  it("says why placing failed", async () => {
+    open(
+      fakeBreakpoints({
+        setBreakpoint: () => {
+          throw new ConnectError(`component "etcd" is not running`, Code.FailedPrecondition);
+        },
+      }).service,
+    );
+    const form = screen.getByRole("form", { name: "ブレークポイントを置く" });
+    await within(form).findByRole("option", { name: "etcd" });
+    fireEvent.change(within(form).getByRole("textbox"), { target: { value: "main.main" } });
+    fireEvent.click(within(form).getByRole("button", { name: "置く" }));
+    const alert = await screen.findByRole("alert", { name: "操作の失敗" });
+    expect(alert.textContent).toContain("ブレークポイントを置くことに失敗しました。");
+    expect(alert.textContent).toContain('component "etcd" is not running');
+    expect((within(form).getByRole("textbox") as HTMLInputElement).value).toBe("main.main");
+  });
+
+  it("shows a stop from the event, opens its values and continues", async () => {
+    const fake = fakeBreakpoints();
+    fake.placed.push({ id: "b1", component: "kube-scheduler", location: handler } as unknown as Breakpoint);
+    const feed = open(fake.service);
+    await screen.findByRole("listitem", { name: "ブレークポイント b1" });
+    expect(screen.getByLabelText("止まっているコンポーネント").textContent).toBe(
+      "止まっているコンポーネントはありません",
+    );
+
+    feed.push("breakpoint-stopped", {
+      breakpointId: "b1",
+      component: "kube-scheduler",
+      goroutine: 42n,
+      time: { seconds: 1700000000n, nanos: 0 },
+    });
+    const item = await screen.findByRole("listitem", { name: "kube-scheduler の止まり" });
+    expect(item.textContent).toContain(
+      "kube-scheduler が pkg/scheduler/schedule_one.go:66 で止まっています（goroutine 42、",
+    );
+    await within(item).findByRole("list", { name: "kube-scheduler のスタック" });
+    fireEvent.click(
+      within(item).getByRole("button", { name: /scheduler\.\(\*Scheduler\)\.scheduleOne の引数とローカル変数/ }),
+    );
+    fireEvent.click(await within(item).findByRole("button", { name: /pod/ }));
+    expect(await within(item).findByText('"web"')).toBeTruthy();
+    expect(fake.loads[0]?.ref).toBe("r1");
+    expect(fake.loads[0]?.component).toBe("kube-scheduler");
+
+    fireEvent.click(within(item).getByRole("button", { name: "続ける" }));
+    await waitFor(() => expect(screen.queryByRole("listitem", { name: "kube-scheduler の止まり" })).toBeNull());
+    expect(fake.continued).toEqual(["kube-scheduler"]);
+  });
+
+  it("shows stops already there when opened, and drops them on the continued event", async () => {
+    const fake = fakeBreakpoints();
+    fake.setStops([{ breakpointId: "", component: "kube-scheduler", goroutine: 3n } as unknown as BreakpointStopped]);
+    const feed = open(fake.service);
+    const item = await screen.findByRole("listitem", { name: "kube-scheduler の止まり" });
+    expect(item.textContent).toContain("（外したブレークポイント）");
+    feed.push("breakpoint-continued", { component: "kube-scheduler" });
+    await waitFor(() => expect(screen.queryByRole("listitem", { name: "kube-scheduler の止まり" })).toBeNull());
+  });
+});

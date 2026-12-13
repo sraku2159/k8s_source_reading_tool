@@ -1,0 +1,55 @@
+// 観測する箇所の定義（docs/decisions/0012-portable-formats.md の移す順番の4、#158、#331）。
+//
+// probecatalog/builtin は、組み込みの観測する箇所を ProbeCatalog の YAML のファイル（probes.yaml）で持つ。YAML は
+// 読むときに JSON に直し、protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目が
+// あれば誤りにする。1つの定義の意味は domain.Probe と同じ。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+// ProbeCatalog は、観測する箇所のファイルの中身。
+message ProbeCatalog {
+  // sources は、行を確かめた参照先の版。lines のある定義は、この版の名前で行番号を引く。
+  repeated SourceVersion sources = 1;
+  // probes は、ファイルに書いた順の定義。
+  repeated ProbeDefinition probes = 2;
+}
+
+// SourceVersion は、行を確かめた参照先の版。
+message SourceVersion {
+  // name は版の名前（例: "kubernetes v1.36.0"）。ProbeDefinition.lines のキーに使う。
+  string name = 1;
+  // commit は、その版のタグが指すコミット。タグの名前は付け替えられうるので、コミットで見分ける。
+  string commit = 2;
+}
+
+// ProbeDefinition は、1つの観測する箇所。
+message ProbeDefinition {
+  // id は観測する箇所の ID。関連付けのルールはこの ID で端を書く。
+  string id = 1;
+  // component はコンポーネントの名前（例: "kube-apiserver"）。
+  string component = 2;
+  // function は関数のシンボル。行や戻りを観測するときも、それを含む関数のシンボルにする。
+  string function = 3;
+  // file は、関数の中の行を観測するときのファイル（リポジトリからの相対パス）。lines とそろえて書く。
+  string file = 4;
+  // lines は、関数の中の行を観測するときの、版の名前（SourceVersion.name）ごとの行番号（1から数える）。空なら関数の
+  // 入口か戻りを観測し、参照先の版によらず同じ定義になる。空でなければ、参照先がこの中の版のときだけ、その行で返す。
+  map<string, int32> lines = 5;
+  // return が true なら、関数の戻りを観測する。行と同時には書かない。
+  bool return = 6;
+  // condition は観測する条件の式（api/expr/v1/grammar.ebnf の Condition）。空なら常に観測する。
+  string condition = 7;
+  // extract は、関連付けのために取り出す値。
+  repeated ProbeExtraction extract = 8;
+  // step_kind は、トレースに出すステップの種類（例: "etcd-write"）。
+  string step_kind = 9;
+}
+
+// ProbeExtraction は、取り出す値の名前と式。
+message ProbeExtraction {
+  // name は取り出した値の名前。関連付けのルールはこの名前で値を読む。
+  string name = 1;
+  // expr は取り出す式（api/expr/v1/grammar.ebnf の Extraction）。
+  string expr = 2;
+}

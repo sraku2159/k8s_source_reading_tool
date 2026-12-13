@@ -181,6 +181,7 @@ func agentEnv(opts agentOptions, creds domain.AgentCredentials, advertise string
 		WorkDir:               opts.workDir,
 		Use:                   opts.use,
 		KubernetesCredentials: creds.Kubernetes,
+		Components:            opts.components,
 		Hosts:                 opts.hosts,
 		BindAddress:           opts.bind,
 		AdvertiseAddress:      advertise,

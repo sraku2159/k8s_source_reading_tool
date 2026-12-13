@@ -1,0 +1,6 @@
+node kaidoku-node-0 [('Ready', 'True')]
+pod hello-69bf78564d-bjzrt kaidoku-node-0 Pending
+pod hello-69bf78564d-vrz7p kaidoku-node-0 Pending
+pod hello-69bf78564d-zscsp kaidoku-node-0 Pending
+lease renewTime 2026-12-13T10:30:21.136061Z
+lease renewTime 2026-12-13T10:30:31.136825Z
