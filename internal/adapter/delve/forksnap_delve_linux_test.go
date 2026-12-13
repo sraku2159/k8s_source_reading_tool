@@ -25,12 +25,7 @@ import (
 func forkOnce(t *testing.T, tg *target, line string) forksnap.Hit {
 	t.Helper()
 	ctx := context.Background()
-	made := false
-	s, err := forksnap.Start(ctx, tg.process.PID, tg.process.BinaryPath, forksnap.Options{Admit: func(string) bool {
-		ok := !made
-		made = true
-		return ok
-	}})
+	s, err := forksnap.Start(ctx, tg.process.PID, tg.process.BinaryPath, forksnap.Options{})
 	if errors.Is(err, forksnap.ErrUnsupported) {
 		t.Skip(err)
 	}
@@ -38,7 +33,7 @@ func forkOnce(t *testing.T, tg *target, line string) forksnap.Hit {
 		t.Fatal(err)
 	}
 	defer s.Close(ctx)
-	if err := s.SetFunctions(ctx, []string{"main.handle"}); err != nil {
+	if err := s.SetFunctions(ctx, []forksnap.Target{{Function: "main.handle", Limit: 1}}); err != nil {
 		t.Fatal(err)
 	}
 	// 写しているあいだも、対象は答え続ける（止まるのは当たったスレッドだけで、数ミリ秒）。
