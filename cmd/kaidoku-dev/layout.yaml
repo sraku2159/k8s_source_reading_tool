@@ -1,0 +1,44 @@
+# フェーズ1の構成の並べ方の型（api/catalog/v1/layout.proto の RuntimeLayout）。
+#
+# docs/decisions/0006-runtime-topology.md の「決めたこと」の3、0013、0017。コントロールプレーンの各コンポーネントを
+# 1台ずつ別々のコンテナに置き、ビルドとバックエンドにもコンテナを1つずつ置く。箱の一覧はここに書かず、コンポーネント
+# の一覧から組み立てる（kaidoku-dev layout で組み立てた結果を見られる）。
+#
+# 箱で動かすコマンド（cmd/kaidoku-dev/phase1.go の boxCommand）は、ここに書いたパスと箱の名前を前提にする。合っている
+# ことは cmd/kaidoku-dev のテストで確かめる。
+name: kaidoku
+network: kaidoku
+agentPort: 7070
+uiPort: 8080
+
+# shared は共有の置き場。ソース、ビルドの出力、バックエンドの作業用のディレクトリ、Delve（0015）を置き、どの箱でも
+# /srv/kaidoku に置く（ソースとビルドの出力のパスを、どの箱でも同じにするため）。
+volumes: [shared]
+
+# コンポーネントの箱。追跡（eBPF）と、Delve とコアダンプの権限を付ける。共有の置き場は読むだけ。
+# /var/lib/kaidoku は箱の中だけの作業用のディレクトリ（コンポーネントのデータ、証明書、スナップショット）で、箱ごとの
+# データの置き場を当てる。箱を作り直しても中身は残り、down -data で消える（0014 の追記）。
+componentBox:
+  provider: container
+  image: component
+  mounts:
+    - {volume: shared, path: /srv/kaidoku, readOnly: true}
+    - {volume: data, path: /var/lib/kaidoku, perBox: true}
+  permissions: [ebpf, ptrace]
+
+otherBoxes:
+  # ビルドの箱。権限は付けない。作業用のディレクトリは共有の置き場に置く。
+  - name: build
+    workload: build
+    provider: container
+    image: build
+    mounts:
+      - {volume: shared, path: /srv/kaidoku}
+  # バックエンドの箱。権限は付けない。kubeconfig を箱ごとのデータの置き場に置く。
+  - name: backend
+    workload: backend
+    provider: container
+    image: backend
+    mounts:
+      - {volume: shared, path: /srv/kaidoku}
+      - {volume: data, path: /var/lib/kaidoku, perBox: true}

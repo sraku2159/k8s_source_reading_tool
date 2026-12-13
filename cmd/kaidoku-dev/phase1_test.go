@@ -57,7 +57,7 @@ func TestPhase1Definition(t *testing.T) {
 		}
 		// コンポーネントとバックエンドの箱だけが、箱ごとのデータの置き場を boxDir に持つ（0014 の追記）。
 		wantData := b.Workloads[0].Kind != domain.WorkloadBuild
-		hasData := len(b.Mounts) == 2 && b.Mounts[1] == domain.Mount{Volume: dataVolumePrefix + b.Name, Path: boxDir}
+		hasData := len(b.Mounts) == 2 && b.Mounts[1] == domain.Mount{Volume: "data-" + b.Name, Path: boxDir}
 		if hasData != wantData || (!wantData && len(b.Mounts) != 1) {
 			t.Errorf("box %s mounts %v, want a data volume at %s: %v", b.Name, b.Mounts, boxDir, wantData)
 		}
