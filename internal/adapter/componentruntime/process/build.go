@@ -24,6 +24,39 @@ func (r *Runtime) Build(ctx context.Context, name domain.ComponentName, plan dom
 	if len(plan.Command.Args) == 0 || !filepath.IsAbs(plan.Binary) {
 		return fmt.Errorf("process runtime: build plan of %q needs a command and an absolute binary path: %w", name, domain.ErrInvalidArgument)
 	}
+	if err := r.produce(c, settings, func() (string, error) { return r.runBuild(ctx, c, plan) }); err != nil {
+		return fmt.Errorf("process runtime: build %q: %w", name, err)
+	}
+	return nil
+}
+
+// InstallBuild は、ほかの箱（ビルドの箱）がビルドしたバイナリ binary（箱の中の絶対パス）を、ビルドの結果として
+// 取り込む（docs/decisions/0006-runtime-topology.md）。ビルドのコマンドを実行しないことのほかは Build と同じで、
+// binary を置き場に複製し、成功したら次の Start と Restart はその複製と settings で起動する。失敗したら前の
+// ビルドの結果を使い続ける。ビルドの状態とプロセスの状態の変わり方、ログも Build と同じ。
+func (r *Runtime) InstallBuild(_ context.Context, name domain.ComponentName, binary string, settings domain.Settings) error {
+	c, err := r.component(name)
+	if err != nil {
+		return err
+	}
+	if !filepath.IsAbs(binary) {
+		return fmt.Errorf("process runtime: install a build of %q needs an absolute binary path: %w", name, domain.ErrInvalidArgument)
+	}
+	err = r.produce(c, settings, func() (string, error) {
+		r.mu.Lock()
+		r.log(c, domain.LogBuild, "install a build: "+binary)
+		r.mu.Unlock()
+		return r.copyBinary(c.def.Name, binary)
+	})
+	if err != nil {
+		return fmt.Errorf("process runtime: install a build of %q: %w", name, err)
+	}
+	return nil
+}
+
+// produce は、result でビルドの結果（置き場の中の複製のパス）を作り、成功したら次の起動に使う結果にする。
+// Build と InstallBuild が共有する、ビルドの状態とプロセスの状態の変化、複製の入れ替えと古い複製の片付け。
+func (r *Runtime) produce(c *component, settings domain.Settings, result func() (string, error)) error {
 	c.buildMu.Lock()
 	defer c.buildMu.Unlock()
 	// 止まっているコンポーネントは、ビルドのあいだ起動させない。動いているコンポーネントは、ビルドのあいだも
@@ -42,7 +75,7 @@ func (r *Runtime) Build(ctx context.Context, name domain.ComponentName, plan dom
 		c.procMu.Unlock()
 	}
 
-	binary, buildErr := r.runBuild(ctx, c, plan)
+	binary, buildErr := result()
 	if running {
 		// 複製の入れ替えと古い複製の片付けを、起動と重ねない。
 		c.procMu.Lock()
@@ -60,7 +93,7 @@ func (r *Runtime) Build(ctx context.Context, name domain.ComponentName, plan dom
 			r.setState(c, domain.StateFailed, reason)
 		}
 		r.mu.Unlock()
-		return fmt.Errorf("process runtime: build %q: %w", name, buildErr)
+		return buildErr
 	}
 	c.binary = binary
 	c.settings = cloneSettings(settings)

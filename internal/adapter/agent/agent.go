@@ -44,6 +44,10 @@ type DebugID string
 type API interface {
 	port.ComponentRuntime
 
+	// InstallBuild は、ほかの箱（ビルドの箱）がビルドしたバイナリ binary（箱の中の絶対パス）を、コンポーネントの
+	// ビルドの結果として取り込む（BuildInstaller）。
+	InstallBuild(ctx context.Context, name domain.ComponentName, binary string, settings domain.Settings) error
+
 	// AttachTrace は p に追跡を取り付け、その ID を返す。
 	AttachTrace(ctx context.Context, p domain.Process) (TraceID, error)
 	// SetProbes は port.TraceSession.SetProbes。
@@ -141,6 +145,26 @@ func (a *Agent) Build(ctx context.Context, name domain.ComponentName, plan domai
 		return err
 	}
 	return a.cfg.Runtime.Build(ctx, name, plan, settings)
+}
+
+// BuildInstaller は、ほかの箱がビルドしたバイナリを取り込める Config.Runtime の実装が満たす
+// （componentruntime/process など）。コンポーネントの箱ではビルドせず、ビルドの箱のビルドの結果で起動する
+// （docs/decisions/0006-runtime-topology.md）。InstallBuild の振る舞いは port.BuildRunner.Build から
+// ビルドのコマンドの実行を除いたもので、binary を置き場に複製し、次の Start と Restart はその複製と settings で起動する。
+type BuildInstaller interface {
+	InstallBuild(ctx context.Context, name domain.ComponentName, binary string, settings domain.Settings) error
+}
+
+// InstallBuild は API を満たす。Config.Runtime が BuildInstaller を満たさなければ domain.ErrNotReady を返す。
+func (a *Agent) InstallBuild(ctx context.Context, name domain.ComponentName, binary string, settings domain.Settings) error {
+	if err := a.check(name); err != nil {
+		return err
+	}
+	installer, ok := a.cfg.Runtime.(BuildInstaller)
+	if !ok {
+		return fmt.Errorf("agent: the component runtime of this box cannot install a build: %w", domain.ErrNotReady)
+	}
+	return installer.InstallBuild(ctx, name, binary, settings)
 }
 
 // LastBuild は port.BuildRunner を満たす。
