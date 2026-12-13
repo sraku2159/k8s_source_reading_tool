@@ -90,6 +90,7 @@ func TestRuntimeDefinitionValidate(t *testing.T) {
 		"unknown permission":      func(d *domain.RuntimeDefinition) { d.Placement[0].Permissions = []domain.Permission{"root"} },
 		"unknown volume":          func(d *domain.RuntimeDefinition) { d.Placement[0].Mounts[0].Volume = "other" },
 		"relative mount path":     func(d *domain.RuntimeDefinition) { d.Placement[0].Mounts[0].Path = "build" },
+		"volume at another path":  func(d *domain.RuntimeDefinition) { d.Placement[1].Mounts[0].Path = "/build" },
 		"volume across providers": func(d *domain.RuntimeDefinition) { d.Placement[0].Provider = "orbstack" },
 		"no UI port":              func(d *domain.RuntimeDefinition) { d.UIPort = 0 },
 		"no agent port":           func(d *domain.RuntimeDefinition) { d.AgentPort = 70000 },
