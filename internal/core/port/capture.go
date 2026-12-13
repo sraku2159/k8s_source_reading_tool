@@ -14,6 +14,12 @@ import (
 // port.Snapshots（すべてのコンポーネントを同じ瞬間に止める）とは別に置く。写しは1つのプロセスの、入口に当たった
 // 1つの goroutine に結びつき、プロセス全体は止めない。
 
+// Captures は、写しを取り、一覧し、開く。
+type Captures interface {
+	Capturer
+	CaptureStore
+}
+
 // Capturer は、プロセスに取り付けて写す準備をする。
 type Capturer interface {
 	// Capture は p に取り付ける。取り付けた時点では何も写さない（CaptureSession.SetPlan で写す関数を渡す）。

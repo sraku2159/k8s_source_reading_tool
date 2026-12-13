@@ -36,7 +36,7 @@ type Process struct {
 // eventBuffer は Events の容量。溢れたら写さずに捨てる（本物が受け手を待たないのと同じく、Hit を止めない）。
 const eventBuffer = 256
 
-// Capturer は port.Capturer と port.CaptureStore の偽の実装。
+// Capturer は port.Captures（port.Capturer と port.CaptureStore）の偽の実装。
 type Capturer struct {
 	// DiskUsage は、1つの写しの domain.Capture.DiskUsage。CapturePlan.MaxBytes を試すときに変える。
 	DiskUsage int64
@@ -49,10 +49,7 @@ type Capturer struct {
 	last      time.Time
 }
 
-var (
-	_ port.Capturer     = (*Capturer)(nil)
-	_ port.CaptureStore = (*Capturer)(nil)
-)
+var _ port.Captures = (*Capturer)(nil)
 
 type stored struct {
 	capture    domain.Capture

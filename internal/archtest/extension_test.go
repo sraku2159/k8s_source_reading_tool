@@ -15,9 +15,10 @@ import (
 // sessionInterfaces は、ほかの interface のメソッドが返す interface。
 // 契約テストと偽の実装は、返す側の interface のものに含める。
 var sessionInterfaces = map[string]string{
-	"TraceSession": "Tracer",
-	"DebugSession": "Debugger",
-	"SnapshotView": "SnapshotReader",
+	"TraceSession":   "Tracer",
+	"DebugSession":   "Debugger",
+	"SnapshotView":   "SnapshotReader",
+	"CaptureSession": "Capturer",
 }
 
 // TestEveryExtensionPointHasContractAndFake は、CLAUDE.md の「拡張点ごとに、共通の契約テスト、
