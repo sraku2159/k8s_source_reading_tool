@@ -137,6 +137,11 @@ func (r *Runtime) produce(c *component, settings domain.Settings, result func() 
 	c.settings = cloneSettings(settings)
 	c.build = domain.BuildStatus{Phase: domain.BuildSucceeded, Time: time.Now()}
 	r.log(c, domain.LogBuild, "build succeeded: "+binary)
+	// エージェントを起動し直しても前のビルドで起動できるよう、置き場に記録を残す。書けなくてもビルドは失敗に
+	// しない（起動し直すまでは、メモリの記録で動く）。
+	if err := r.saveLastBuild(c.def.Name, binary, c.settings, c.build.Time); err != nil {
+		r.log(c, domain.LogBuild, "record the last successful build: "+err.Error())
+	}
 	if running {
 		r.notify(c, "")
 	} else {
