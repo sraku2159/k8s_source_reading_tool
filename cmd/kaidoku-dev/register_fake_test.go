@@ -13,7 +13,6 @@ import (
 	correlationrulefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/fake"
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
 	dependencyfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/dependencyreader/fake"
-	environmentfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/fake"
 	featuregatefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/featuregatesource/fake"
 	flagdocfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/flagdocsource/fake"
 	leaseremoverfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/leaseremover/fake"
@@ -38,7 +37,8 @@ var fakeRepository = sync.OnceValue(func() *sourcefetcherfake.Repository {
 	return sourcefetcherfake.New("fake", "https://example.invalid/fake")
 })
 
-// 偽の実装の登録。本物の実装がまだない拡張点でも、UI と API が動くようにする。
+// 偽の実装の登録。このパッケージのテストが、本物の実装の代わりに -use <拡張点>=fake で選ぶ。
+// ファイルの名前を _test.go にして、テストのときだけ組み込む（本番のバイナリには偽の実装を入れない）。
 // 本物の実装の登録は、実装ごとに register_<拡張点>_<実装名>.go に書く（registry.go）。
 func init() {
 	sourceFetchers.Register(Fake, func(env Env) (port.SourceFetcher, error) {
@@ -98,7 +98,6 @@ func init() {
 	tracers.Register(Fake, func(Env) (port.Tracer, error) { return tracerfake.New(), nil })
 	debuggers.Register(Fake, func(Env) (port.Debugger, error) { return debuggerfake.New(), nil })
 	dumpers.Register(Fake, func(Env) (agent.Dumper, error) { return dumperfake.New(), nil })
-	environments.Register(Fake, func(Env) (port.Environment, error) { return environmentfake.New(), nil })
 	correlationRules.Register(Fake, func(Env) ([]port.CorrelationRule, error) {
 		return []port.CorrelationRule{correlationrulefake.Rule{
 			RuleName: "workqueue-key", Kind: domain.KeyWorkqueueKey, Field: "key", MergeProbe: "workqueue-add",

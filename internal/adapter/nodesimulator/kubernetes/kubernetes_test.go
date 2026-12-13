@@ -17,7 +17,8 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/tools/clientcmd"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetes"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/kubeclient/kubeclienttest"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/nodesimulator/kubernetes"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 )
 
@@ -201,7 +202,7 @@ func newNodeAPIServer(t *testing.T) *nodeAPIServer {
 func (s *nodeAPIServer) kubeconfig(t *testing.T) string {
 	t.Helper()
 	path := t.TempDir() + "/admin.kubeconfig"
-	writeKubeconfig(t, path, s.URL)
+	kubeclienttest.WriteKubeconfig(t, path, s.URL)
 	return path
 }
 
@@ -243,13 +244,13 @@ func (s *nodeAPIServer) serve(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(p, leasesPath):
 		kind, name = "leases", strings.TrimPrefix(strings.TrimPrefix(p, leasesPath), "/")
 	default:
-		writeStatus(w, http.StatusNotFound, "NotFound", p)
+		kubeclienttest.WriteStatus(w, http.StatusNotFound, "NotFound", p)
 		return
 	}
 	var body map[string]any
 	if r.Method == http.MethodPost || r.Method == http.MethodPut {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			writeStatus(w, http.StatusBadRequest, "BadRequest", err.Error())
+			kubeclienttest.WriteStatus(w, http.StatusBadRequest, "BadRequest", err.Error())
 			return
 		}
 		if r.Method == http.MethodPost {
@@ -261,26 +262,26 @@ func (s *nodeAPIServer) serve(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		if !exists {
-			writeStatus(w, http.StatusNotFound, "NotFound", key)
+			kubeclienttest.WriteStatus(w, http.StatusNotFound, "NotFound", key)
 			return
 		}
-		writeJSON(w, http.StatusOK, current)
+		kubeclienttest.WriteJSON(w, http.StatusOK, current)
 	case http.MethodPost:
 		if exists {
-			writeStatus(w, http.StatusConflict, "AlreadyExists", key)
+			kubeclienttest.WriteStatus(w, http.StatusConflict, "AlreadyExists", key)
 			return
 		}
 		s.rv++
 		body["metadata"].(map[string]any)["resourceVersion"] = strconv.Itoa(s.rv)
 		s.objects[key] = body
-		writeJSON(w, http.StatusCreated, body)
+		kubeclienttest.WriteJSON(w, http.StatusCreated, body)
 	case http.MethodPut:
 		if !exists {
-			writeStatus(w, http.StatusNotFound, "NotFound", key)
+			kubeclienttest.WriteStatus(w, http.StatusNotFound, "NotFound", key)
 			return
 		}
 		if got := body["metadata"].(map[string]any)["resourceVersion"]; got != nil && got != current["metadata"].(map[string]any)["resourceVersion"] {
-			writeStatus(w, http.StatusConflict, "Conflict", key+": the object has been modified")
+			kubeclienttest.WriteStatus(w, http.StatusConflict, "Conflict", key+": the object has been modified")
 			return
 		}
 		if status {
@@ -300,15 +301,15 @@ func (s *nodeAPIServer) serve(w http.ResponseWriter, r *http.Request) {
 		meta["resourceVersion"] = strconv.Itoa(s.rv)
 		body["metadata"] = meta
 		s.objects[key] = body
-		writeJSON(w, http.StatusOK, body)
+		kubeclienttest.WriteJSON(w, http.StatusOK, body)
 	case http.MethodDelete:
 		if !exists {
-			writeStatus(w, http.StatusNotFound, "NotFound", key)
+			kubeclienttest.WriteStatus(w, http.StatusNotFound, "NotFound", key)
 			return
 		}
 		delete(s.objects, key)
-		writeJSON(w, http.StatusOK, current)
+		kubeclienttest.WriteJSON(w, http.StatusOK, current)
 	default:
-		writeStatus(w, http.StatusMethodNotAllowed, "MethodNotAllowed", r.Method)
+		kubeclienttest.WriteStatus(w, http.StatusMethodNotAllowed, "MethodNotAllowed", r.Method)
 	}
 }

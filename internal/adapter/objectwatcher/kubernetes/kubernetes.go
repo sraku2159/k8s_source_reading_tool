@@ -1,3 +1,5 @@
+// Package kubernetes は、port.ObjectWatcher を client-go の watch で実装する。クラスタへの接続は
+// internal/adapter/internal/kubeclient と共有する。
 package kubernetes
 
 import (
@@ -15,9 +17,16 @@ import (
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/kubeclient"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
+
+// Name は登録名。
+const Name = "kubernetes"
+
+// Config は、クラスタへの接続の設定。
+type Config = kubeclient.Config
 
 // ObjectWatcher は port.ObjectWatcher の実装。
 //
@@ -31,7 +40,7 @@ import (
 // この手元の時計で付ける。どれか1つの watch が終わったら（kube-apiserver が時間で切ったときなど）、すべて止めて
 // チャネルを閉じる。
 type ObjectWatcher struct {
-	conn *connection
+	conn *kubeclient.Connection
 	now  func() time.Time
 }
 
@@ -39,7 +48,7 @@ var _ port.ObjectWatcher = (*ObjectWatcher)(nil)
 
 // NewObjectWatcher は ObjectWatcher を返す。作るだけではクラスタに接続しない。
 func NewObjectWatcher(cfg Config) (*ObjectWatcher, error) {
-	conn, err := newConnection(cfg)
+	conn, err := kubeclient.NewConnection(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -51,18 +60,18 @@ const watchBuffer = 256
 
 // WatchChanges は port.ObjectWatcher を満たす。
 func (w *ObjectWatcher) WatchChanges(ctx context.Context, namespace string) (<-chan domain.ObjectChange, error) {
-	cl, err := w.conn.clients()
+	cl, err := w.conn.Clients()
 	if err != nil {
 		return nil, err
 	}
-	gvrs, err := watchableResources(cl.discovery, namespace != "")
+	gvrs, err := watchableResources(cl.Discovery, namespace != "")
 	if err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	watchers := make([]watch.Interface, 0, len(gvrs))
 	for _, gvr := range gvrs {
-		wi, err := startWatch(ctx, cl.watch.Resource(gvr), namespace)
+		wi, err := startWatch(ctx, cl.Watch.Resource(gvr), namespace)
 		if err != nil {
 			cancel()
 			for _, started := range watchers {

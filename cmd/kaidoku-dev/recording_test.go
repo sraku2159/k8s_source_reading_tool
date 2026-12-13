@@ -12,7 +12,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	correlationbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
+	identifierbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectidentifier/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
@@ -60,15 +60,15 @@ func TestRecordingIsBuiltOnlyWithTracer(t *testing.T) {
 
 // オブジェクトの読み方は、偽の実装と組み込みの実装が登録され、指定がなければ組み込みを選ぶ。
 func TestObjectIdentifierRegistry(t *testing.T) {
-	if got := objectIdentifiers.Names(); !slices.Equal(got, []string{correlationbuiltin.Name, Fake}) {
-		t.Errorf("object identifiers = %v, want [%s %s]", got, correlationbuiltin.Name, Fake)
+	if got := objectIdentifiers.Names(); !slices.Equal(got, []string{identifierbuiltin.Name, Fake}) {
+		t.Errorf("object identifiers = %v, want [%s %s]", got, identifierbuiltin.Name, Fake)
 	}
 	o, err := objectIdentifiers.Select(Env{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := o.(correlationbuiltin.Objects); !ok {
-		t.Errorf("default object identifier is %T, want builtin.Objects", o)
+	if _, ok := o.(identifierbuiltin.Identifier); !ok {
+		t.Errorf("default object identifier is %T, want builtin.Identifier", o)
 	}
 }
 

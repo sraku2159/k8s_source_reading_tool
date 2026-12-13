@@ -17,9 +17,11 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
 	correlationbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/orbstack"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetes"
 	gitlineinfo "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/git"
+	kubenodes "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/nodesimulator/kubernetes"
+	kubesubmitter "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/kubernetes"
+	kubetypes "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/kubernetes"
+	kubewatcher "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectwatcher/kubernetes"
 	probebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/builtin"
 	sourcebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -339,10 +341,10 @@ func TestLineInfoSourceRegistry(t *testing.T) {
 // オブジェクトの種類と送信と変更の受け取りは、偽の実装と client-go が登録され、指定がなければ client-go を選ぶ
 // （作るだけではクラスタに接続しない）。
 func TestObjectRegistries(t *testing.T) {
-	if got := objectTypeSources.Names(); !slices.Equal(got, []string{Fake, kubernetes.Name}) {
+	if got := objectTypeSources.Names(); !slices.Equal(got, []string{Fake, kubetypes.Name}) {
 		t.Errorf("objectTypeSources = %v, want [fake kubernetes]", got)
 	}
-	if got := objectSubmitters.Names(); !slices.Equal(got, []string{Fake, kubernetes.Name}) {
+	if got := objectSubmitters.Names(); !slices.Equal(got, []string{Fake, kubesubmitter.Name}) {
 		t.Errorf("objectSubmitters = %v, want [fake kubernetes]", got)
 	}
 	env := Env{WorkDir: t.TempDir()}
@@ -350,14 +352,14 @@ func TestObjectRegistries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := src.(*kubernetes.TypeSource); !ok {
+	if _, ok := src.(*kubetypes.TypeSource); !ok {
 		t.Errorf("default object type source is %T, want *kubernetes.TypeSource", src)
 	}
 	sub, err := objectSubmitters.Select(env, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := sub.(*kubernetes.Submitter); !ok {
+	if _, ok := sub.(*kubesubmitter.Submitter); !ok {
 		t.Errorf("default object submitter is %T, want *kubernetes.Submitter", sub)
 	}
 	if _, err := objectTypeSources.Select(env, map[string]string{"objecttypesource": Fake}); err != nil {
@@ -367,14 +369,14 @@ func TestObjectRegistries(t *testing.T) {
 		t.Errorf("-use objectsubmitter=fake: %v", err)
 	}
 	// 追跡の重さを測るときの変更の受け取りも、同じ kubeconfig を読む。
-	if got := objectWatchers.Names(); !slices.Equal(got, []string{Fake, kubernetes.Name}) {
+	if got := objectWatchers.Names(); !slices.Equal(got, []string{Fake, kubewatcher.Name}) {
 		t.Errorf("objectWatchers = %v, want [fake kubernetes]", got)
 	}
 	watcher, err := objectWatchers.Select(env, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := watcher.(*kubernetes.ObjectWatcher); !ok {
+	if _, ok := watcher.(*kubewatcher.ObjectWatcher); !ok {
 		t.Errorf("default object watcher is %T, want *kubernetes.ObjectWatcher", watcher)
 	}
 	if _, err := objectWatchers.Select(env, map[string]string{"objectwatcher": Fake}); err != nil {
@@ -385,29 +387,11 @@ func TestObjectRegistries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := nodes.(*kubernetes.NodeSimulator); !ok {
+	if _, ok := nodes.(*kubenodes.NodeSimulator); !ok {
 		t.Errorf("default node simulator is %T, want *kubernetes.NodeSimulator", nodes)
 	}
 	if _, err := nodeSimulators.Select(env, map[string]string{"nodesimulator": Fake}); err != nil {
 		t.Errorf("-use nodesimulator=fake: %v", err)
-	}
-}
-
-// 実行環境は、偽の実装と OrbStack が登録され、指定がなければ OrbStack を選ぶ（作るだけでは orb を動かさない）。
-// 受入条件の「実行環境を偽の実装に差し替えて、テストを動かす」の差し替えは -use environment=fake で行う。
-func TestEnvironmentRegistry(t *testing.T) {
-	if got := environments.Names(); !slices.Equal(got, []string{Fake, orbstack.Name}) {
-		t.Errorf("environments = %v, want [fake orbstack]", got)
-	}
-	e, err := environments.Select(Env{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := e.(*orbstack.Environment); !ok {
-		t.Errorf("default environment is %T, want *orbstack.Environment", e)
-	}
-	if _, err := environments.Select(Env{}, map[string]string{"environment": Fake}); err != nil {
-		t.Errorf("-use environment=fake: %v", err)
 	}
 }
 

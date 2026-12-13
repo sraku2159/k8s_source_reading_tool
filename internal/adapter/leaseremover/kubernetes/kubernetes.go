@@ -1,3 +1,5 @@
+// Package kubernetes は、port.LeaseRemover を kube-apiserver の Lease（coordination.k8s.io/v1）の DELETE で実装する。
+// クラスタへの接続は internal/adapter/internal/kubeclient と共有する。
 package kubernetes
 
 import (
@@ -6,22 +8,33 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/kubeclient"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
+// Name は登録名。
+const Name = "kubernetes"
+
+// Config は、クラスタへの接続の設定。
+type Config = kubeclient.Config
+
+var leasesGVR = schema.GroupVersionResource{Group: "coordination.k8s.io", Version: "v1", Resource: "leases"}
+
 // LeaseRemover は port.LeaseRemover の実装。kube-apiserver の Lease（coordination.k8s.io/v1）を DELETE で消す。
 type LeaseRemover struct {
-	conn *connection
+	conn *kubeclient.Connection
 }
 
 var _ port.LeaseRemover = (*LeaseRemover)(nil)
 
 // NewLeaseRemover は LeaseRemover を返す。作るだけではクラスタに接続しない。
 func NewLeaseRemover(cfg Config) (*LeaseRemover, error) {
-	conn, err := newConnection(cfg)
+	conn, err := kubeclient.NewConnection(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -33,11 +46,11 @@ func (r *LeaseRemover) RemoveLease(ctx context.Context, ref domain.LeaseRef) err
 	if err := validLeaseRef(ref); err != nil {
 		return err
 	}
-	cl, err := r.conn.clients()
+	cl, err := r.conn.Clients()
 	if err != nil {
 		return err
 	}
-	err = cl.dynamic.Resource(leasesGVR).Namespace(ref.Namespace).Delete(ctx, ref.Name, metav1.DeleteOptions{})
+	err = cl.Dynamic.Resource(leasesGVR).Namespace(ref.Namespace).Delete(ctx, ref.Name, metav1.DeleteOptions{})
 	if err != nil && !apierrors.IsNotFound(err) {
 		return fmt.Errorf("kubernetes: delete lease %s/%s: %w", ref.Namespace, ref.Name, err)
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
 	rulefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/fake"
 	publisherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/fake"
+	identifierbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectidentifier/builtin"
 	probefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
 	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
 	storefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
@@ -565,7 +566,7 @@ func TestRecordNarrowsToSubmittedData(t *testing.T) {
 			tracer := tracerfake.New(kcmProcess)
 			store := storefake.New()
 			rec := newRecorder(t, usecase.RecorderConfig{
-				Tracer: tracer, Probes: probefake.New(tc.probes...), Rules: builtinRules(t), Store: store, Objects: builtin.Objects{},
+				Tracer: tracer, Probes: probefake.New(tc.probes...), Rules: builtinRules(t), Store: store, Objects: identifierbuiltin.Identifier{},
 			})
 			recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess, Source: deploymentHeader.Source}})
 			if err != nil {
