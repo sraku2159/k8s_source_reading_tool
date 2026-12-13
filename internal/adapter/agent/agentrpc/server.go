@@ -72,6 +72,17 @@ func (s *server) InstallBuild(ctx context.Context, req *connect.Request[agentv1.
 	return reply(&agentv1.InstallBuildResponse{}, err)
 }
 
+func (s *server) MarkBuildRunning(ctx context.Context, req *connect.Request[agentv1.MarkBuildRunningRequest]) (*connect.Response[agentv1.MarkBuildRunningResponse], error) {
+	err := s.api.MarkBuildRunning(ctx, domain.ComponentName(req.Msg.GetComponent()))
+	return reply(&agentv1.MarkBuildRunningResponse{}, err)
+}
+
+func (s *server) MarkBuildFailed(ctx context.Context, req *connect.Request[agentv1.MarkBuildFailedRequest]) (*connect.Response[agentv1.MarkBuildFailedResponse], error) {
+	m := req.Msg
+	err := s.api.MarkBuildFailed(ctx, domain.ComponentName(m.GetComponent()), m.GetReason())
+	return reply(&agentv1.MarkBuildFailedResponse{}, err)
+}
+
 func (s *server) LastBuild(ctx context.Context, req *connect.Request[agentv1.LastBuildRequest]) (*connect.Response[agentv1.LastBuildResponse], error) {
 	st, err := s.api.LastBuild(ctx, domain.ComponentName(req.Msg.GetComponent()))
 	if err != nil {

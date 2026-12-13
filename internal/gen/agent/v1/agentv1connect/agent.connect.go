@@ -50,6 +50,12 @@ const (
 	// AgentServiceInstallBuildProcedure is the fully-qualified name of the AgentService's InstallBuild
 	// RPC.
 	AgentServiceInstallBuildProcedure = "/kaidoku.agent.v1.AgentService/InstallBuild"
+	// AgentServiceMarkBuildRunningProcedure is the fully-qualified name of the AgentService's
+	// MarkBuildRunning RPC.
+	AgentServiceMarkBuildRunningProcedure = "/kaidoku.agent.v1.AgentService/MarkBuildRunning"
+	// AgentServiceMarkBuildFailedProcedure is the fully-qualified name of the AgentService's
+	// MarkBuildFailed RPC.
+	AgentServiceMarkBuildFailedProcedure = "/kaidoku.agent.v1.AgentService/MarkBuildFailed"
 	// AgentServiceStartProcedure is the fully-qualified name of the AgentService's Start RPC.
 	AgentServiceStartProcedure = "/kaidoku.agent.v1.AgentService/Start"
 	// AgentServiceStopProcedure is the fully-qualified name of the AgentService's Stop RPC.
@@ -137,6 +143,11 @@ type AgentServiceClient interface {
 	// ビルドの結果として取り込む。ビルドのコマンドを実行しないことのほかは Build と同じで、成功したら次の Start と
 	// Restart はその複製と settings で起動し、失敗したら前のビルドの結果を使い続ける。
 	InstallBuild(context.Context, *connect.Request[v1.InstallBuildRequest]) (*connect.Response[v1.InstallBuildResponse], error)
+	// MarkBuildRunning は、ほかの箱（ビルドの箱）でコンポーネントのビルドを始めたことを記録する（Build の始まりと
+	// 同じ状態の変化）。続けて InstallBuild か MarkBuildFailed で終える。
+	MarkBuildRunning(context.Context, *connect.Request[v1.MarkBuildRunningRequest]) (*connect.Response[v1.MarkBuildRunningResponse], error)
+	// MarkBuildFailed は、ほかの箱でのビルドが失敗したことを記録する（Build の失敗と同じ状態の変化）。
+	MarkBuildFailed(context.Context, *connect.Request[v1.MarkBuildFailedRequest]) (*connect.Response[v1.MarkBuildFailedResponse], error)
 	// Start は、コンポーネントを起動する。
 	Start(context.Context, *connect.Request[v1.StartRequest]) (*connect.Response[v1.StartResponse], error)
 	// Stop は、コンポーネントを止める。
@@ -226,6 +237,18 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+AgentServiceInstallBuildProcedure,
 			connect.WithSchema(agentServiceMethods.ByName("InstallBuild")),
+			connect.WithClientOptions(opts...),
+		),
+		markBuildRunning: connect.NewClient[v1.MarkBuildRunningRequest, v1.MarkBuildRunningResponse](
+			httpClient,
+			baseURL+AgentServiceMarkBuildRunningProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("MarkBuildRunning")),
+			connect.WithClientOptions(opts...),
+		),
+		markBuildFailed: connect.NewClient[v1.MarkBuildFailedRequest, v1.MarkBuildFailedResponse](
+			httpClient,
+			baseURL+AgentServiceMarkBuildFailedProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("MarkBuildFailed")),
 			connect.WithClientOptions(opts...),
 		),
 		start: connect.NewClient[v1.StartRequest, v1.StartResponse](
@@ -410,6 +433,8 @@ type agentServiceClient struct {
 	build              *connect.Client[v1.BuildRequest, v1.BuildResponse]
 	lastBuild          *connect.Client[v1.LastBuildRequest, v1.LastBuildResponse]
 	installBuild       *connect.Client[v1.InstallBuildRequest, v1.InstallBuildResponse]
+	markBuildRunning   *connect.Client[v1.MarkBuildRunningRequest, v1.MarkBuildRunningResponse]
+	markBuildFailed    *connect.Client[v1.MarkBuildFailedRequest, v1.MarkBuildFailedResponse]
 	start              *connect.Client[v1.StartRequest, v1.StartResponse]
 	stop               *connect.Client[v1.StopRequest, v1.StopResponse]
 	restart            *connect.Client[v1.RestartRequest, v1.RestartResponse]
@@ -454,6 +479,16 @@ func (c *agentServiceClient) LastBuild(ctx context.Context, req *connect.Request
 // InstallBuild calls kaidoku.agent.v1.AgentService.InstallBuild.
 func (c *agentServiceClient) InstallBuild(ctx context.Context, req *connect.Request[v1.InstallBuildRequest]) (*connect.Response[v1.InstallBuildResponse], error) {
 	return c.installBuild.CallUnary(ctx, req)
+}
+
+// MarkBuildRunning calls kaidoku.agent.v1.AgentService.MarkBuildRunning.
+func (c *agentServiceClient) MarkBuildRunning(ctx context.Context, req *connect.Request[v1.MarkBuildRunningRequest]) (*connect.Response[v1.MarkBuildRunningResponse], error) {
+	return c.markBuildRunning.CallUnary(ctx, req)
+}
+
+// MarkBuildFailed calls kaidoku.agent.v1.AgentService.MarkBuildFailed.
+func (c *agentServiceClient) MarkBuildFailed(ctx context.Context, req *connect.Request[v1.MarkBuildFailedRequest]) (*connect.Response[v1.MarkBuildFailedResponse], error) {
+	return c.markBuildFailed.CallUnary(ctx, req)
 }
 
 // Start calls kaidoku.agent.v1.AgentService.Start.
@@ -611,6 +646,11 @@ type AgentServiceHandler interface {
 	// ビルドの結果として取り込む。ビルドのコマンドを実行しないことのほかは Build と同じで、成功したら次の Start と
 	// Restart はその複製と settings で起動し、失敗したら前のビルドの結果を使い続ける。
 	InstallBuild(context.Context, *connect.Request[v1.InstallBuildRequest]) (*connect.Response[v1.InstallBuildResponse], error)
+	// MarkBuildRunning は、ほかの箱（ビルドの箱）でコンポーネントのビルドを始めたことを記録する（Build の始まりと
+	// 同じ状態の変化）。続けて InstallBuild か MarkBuildFailed で終える。
+	MarkBuildRunning(context.Context, *connect.Request[v1.MarkBuildRunningRequest]) (*connect.Response[v1.MarkBuildRunningResponse], error)
+	// MarkBuildFailed は、ほかの箱でのビルドが失敗したことを記録する（Build の失敗と同じ状態の変化）。
+	MarkBuildFailed(context.Context, *connect.Request[v1.MarkBuildFailedRequest]) (*connect.Response[v1.MarkBuildFailedResponse], error)
 	// Start は、コンポーネントを起動する。
 	Start(context.Context, *connect.Request[v1.StartRequest]) (*connect.Response[v1.StartResponse], error)
 	// Stop は、コンポーネントを止める。
@@ -696,6 +736,18 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		AgentServiceInstallBuildProcedure,
 		svc.InstallBuild,
 		connect.WithSchema(agentServiceMethods.ByName("InstallBuild")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceMarkBuildRunningHandler := connect.NewUnaryHandler(
+		AgentServiceMarkBuildRunningProcedure,
+		svc.MarkBuildRunning,
+		connect.WithSchema(agentServiceMethods.ByName("MarkBuildRunning")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceMarkBuildFailedHandler := connect.NewUnaryHandler(
+		AgentServiceMarkBuildFailedProcedure,
+		svc.MarkBuildFailed,
+		connect.WithSchema(agentServiceMethods.ByName("MarkBuildFailed")),
 		connect.WithHandlerOptions(opts...),
 	)
 	agentServiceStartHandler := connect.NewUnaryHandler(
@@ -880,6 +932,10 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceLastBuildHandler.ServeHTTP(w, r)
 		case AgentServiceInstallBuildProcedure:
 			agentServiceInstallBuildHandler.ServeHTTP(w, r)
+		case AgentServiceMarkBuildRunningProcedure:
+			agentServiceMarkBuildRunningHandler.ServeHTTP(w, r)
+		case AgentServiceMarkBuildFailedProcedure:
+			agentServiceMarkBuildFailedHandler.ServeHTTP(w, r)
 		case AgentServiceStartProcedure:
 			agentServiceStartHandler.ServeHTTP(w, r)
 		case AgentServiceStopProcedure:
@@ -957,6 +1013,14 @@ func (UnimplementedAgentServiceHandler) LastBuild(context.Context, *connect.Requ
 
 func (UnimplementedAgentServiceHandler) InstallBuild(context.Context, *connect.Request[v1.InstallBuildRequest]) (*connect.Response[v1.InstallBuildResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.InstallBuild is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) MarkBuildRunning(context.Context, *connect.Request[v1.MarkBuildRunningRequest]) (*connect.Response[v1.MarkBuildRunningResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.MarkBuildRunning is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) MarkBuildFailed(context.Context, *connect.Request[v1.MarkBuildFailedRequest]) (*connect.Response[v1.MarkBuildFailedResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.MarkBuildFailed is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) Start(context.Context, *connect.Request[v1.StartRequest]) (*connect.Response[v1.StartResponse], error) {

@@ -134,39 +134,97 @@ func (s *Runtime) Build(_ context.Context, name domain.ComponentName, plan domai
 	if err != nil {
 		return err
 	}
-	// 動いているコンポーネントは、ビルドのあいだも前のビルドで動き続けるので、プロセスの状態を変えない。
-	running := c.state == domain.StateRunning
-	c.build = domain.BuildStatus{Phase: domain.BuildRunning, Time: time.Now()}
-	if running {
-		s.notify(c, "")
-	} else {
-		s.setState(c, domain.StateBuilding, "")
-	}
+	s.beginBuild(c)
 	// 偽の実装はコマンドを実行せず、ログに書くだけにする。
 	s.log(c, domain.LogBuild, fmt.Sprintf("cd %s && %s # commit %s", plan.Command.Dir, strings.Join(plan.Command.Args, " "), plan.Source.Resolved.Commit))
 	if c.spec.fails(plan.Source) {
 		const reason = "build failed: fake compile error"
-		s.log(c, domain.LogBuild, reason)
-		c.build = domain.BuildStatus{Phase: domain.BuildFailed, Time: time.Now(), Reason: reason}
-		if running {
-			s.notify(c, reason)
-		} else {
-			s.setState(c, domain.StateFailed, reason)
-		}
+		s.failBuild(c, reason)
 		return errors.New("fake runtime: " + reason)
 	}
-	c.built = true
 	c.plan = plan
+	s.succeedBuild(c, plan.Binary, settings)
+	return nil
+}
+
+// MarkBuildRunning は、componentruntime/process の同じ名前の操作の偽の実装（ほかの箱でビルドを始めた）。
+func (s *Runtime) MarkBuildRunning(_ context.Context, name domain.ComponentName) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.get(name)
+	if err != nil {
+		return err
+	}
+	s.beginBuild(c)
+	return nil
+}
+
+// MarkBuildFailed は、componentruntime/process の同じ名前の操作の偽の実装（ほかの箱でのビルドが失敗した）。
+func (s *Runtime) MarkBuildFailed(_ context.Context, name domain.ComponentName, reason string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.get(name)
+	if err != nil {
+		return err
+	}
+	s.failBuild(c, reason)
+	return nil
+}
+
+// InstallBuild は、componentruntime/process の同じ名前の操作の偽の実装（ほかの箱がビルドした binary を取り込む）。
+// 偽の実装は複製せず、Build と同じくビルドごとに違う起動用のパスを決める。BuiltFrom は、取り込んだビルドでは
+// 空の domain.BuildSource を返す。
+func (s *Runtime) InstallBuild(_ context.Context, name domain.ComponentName, binary string, settings domain.Settings) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.get(name)
+	if err != nil {
+		return err
+	}
+	if !filepath.IsAbs(binary) {
+		return fmt.Errorf("fake runtime: install a build of %q needs an absolute binary path: %w", name, domain.ErrInvalidArgument)
+	}
+	s.beginBuild(c)
+	s.log(c, domain.LogBuild, "install a build: "+binary)
+	c.plan = domain.BuildPlan{}
+	s.succeedBuild(c, binary, settings)
+	return nil
+}
+
+// beginBuild はビルドの状態を building にする。動いているコンポーネントは、ビルドのあいだも前のビルドで
+// 動き続けるので、プロセスの状態を変えない。s.mu を持った状態で呼ぶ。
+func (s *Runtime) beginBuild(c *component) {
+	c.build = domain.BuildStatus{Phase: domain.BuildRunning, Time: time.Now()}
+	if c.state == domain.StateRunning {
+		s.notify(c, "")
+	} else {
+		s.setState(c, domain.StateBuilding, "")
+	}
+}
+
+// failBuild はビルドの失敗を記録する。前に成功したビルドは使い続ける。s.mu を持った状態で呼ぶ。
+func (s *Runtime) failBuild(c *component, reason string) {
+	s.log(c, domain.LogBuild, reason)
+	c.build = domain.BuildStatus{Phase: domain.BuildFailed, Time: time.Now(), Reason: reason}
+	if c.state == domain.StateRunning {
+		s.notify(c, reason)
+	} else {
+		s.setState(c, domain.StateFailed, reason)
+	}
+}
+
+// succeedBuild は、binary の成功したビルドを次の起動に使う結果にする。s.mu を持った状態で呼ぶ。
+func (s *Runtime) succeedBuild(c *component, binary string, settings domain.Settings) {
+	c.built = true
 	s.builds++
-	c.binary = filepath.Join("/kaidoku-fake/builds", string(name), strconv.Itoa(s.builds), filepath.Base(plan.Binary))
+	c.binary = filepath.Join("/kaidoku-fake/builds", string(c.spec.Name), strconv.Itoa(s.builds), filepath.Base(binary))
 	c.settings = cloneSettings(settings)
 	c.build = domain.BuildStatus{Phase: domain.BuildSucceeded, Time: time.Now()}
-	if running {
+	if c.state == domain.StateRunning {
 		s.notify(c, "")
 	} else {
 		s.setState(c, domain.StateStopped, "")
 	}
-	return nil
 }
 
 // Start は port.ProcessSupervisor を満たす。

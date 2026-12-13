@@ -134,3 +134,69 @@ func hasLog(t *testing.T, r *process.Runtime, want string) bool {
 		}
 	}
 }
+
+// ほかの箱でのビルドの始まりと失敗を記録すると、止まっているあいだはプロセスの状態も Build と同じに変わり、
+// 失敗のあとの Start は前に取り込んだビルドで起動する。
+func TestMarkBuildWhileStopped(t *testing.T) {
+	ctx := testContext(t)
+	first := builtBinary(t, "1111111111111111111111111111111111111111")
+	r := newRuntime(t, process.Config{}, definition(t, good))
+	must(t, r.InstallBuild(ctx, good, first, domain.Settings{}), "InstallBuild")
+
+	must(t, r.MarkBuildRunning(ctx, good), "MarkBuildRunning")
+	if st := lastBuild(t, r); st.Phase != domain.BuildRunning || st.Time.IsZero() {
+		t.Errorf("LastBuild after MarkBuildRunning = %+v, want running with a time", st)
+	}
+	if state, err := r.State(ctx, good); err != nil || state != domain.StateBuilding {
+		t.Errorf("state after MarkBuildRunning = %s, %v, want building", state, err)
+	}
+
+	must(t, r.MarkBuildFailed(ctx, good, "compile error"), "MarkBuildFailed")
+	if st := lastBuild(t, r); st.Phase != domain.BuildFailed || st.Reason != "compile error" {
+		t.Errorf("LastBuild after MarkBuildFailed = %+v, want failed with the reason", st)
+	}
+	if state, err := r.State(ctx, good); err != nil || state != domain.StateFailed {
+		t.Errorf("state after MarkBuildFailed = %s, %v, want failed", state, err)
+	}
+	if !hasLog(t, r, "build failed: compile error") {
+		t.Error("the build log does not show the failure")
+	}
+	p, err := r.Start(ctx, good)
+	must(t, err, "Start after a failed build")
+	if got, want := runningBinary(t, p), hashFile(t, first); got != want {
+		t.Errorf("Start after a failed build runs %s, want the previous build %s", got, want)
+	}
+}
+
+// 動いているあいだの記録は、ビルドの状態だけを変え、プロセスは動き続ける。
+func TestMarkBuildWhileRunning(t *testing.T) {
+	ctx := testContext(t)
+	first := builtBinary(t, "1111111111111111111111111111111111111111")
+	r := newRuntime(t, process.Config{}, definition(t, good))
+	must(t, r.InstallBuild(ctx, good, first, domain.Settings{}), "InstallBuild")
+	p, err := r.Start(ctx, good)
+	must(t, err, "Start")
+
+	must(t, r.MarkBuildRunning(ctx, good), "MarkBuildRunning")
+	must(t, r.MarkBuildFailed(ctx, good, "compile error"), "MarkBuildFailed")
+	if st := lastBuild(t, r); st.Phase != domain.BuildFailed || st.Reason != "compile error" {
+		t.Errorf("LastBuild after MarkBuildFailed = %+v, want failed with the reason", st)
+	}
+	if state, err := r.State(ctx, good); err != nil || state != domain.StateRunning {
+		t.Errorf("state after a failed build while running = %s, %v, want running", state, err)
+	}
+	if got, want := runningBinary(t, p), hashFile(t, first); got != want {
+		t.Errorf("the running process changed to %s, want it kept on %s", got, want)
+	}
+}
+
+func TestMarkBuildRejectsUnknownComponents(t *testing.T) {
+	ctx := testContext(t)
+	r := newRuntime(t, process.Config{}, definition(t, good))
+	if err := r.MarkBuildRunning(ctx, missing); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("MarkBuildRunning of an unknown component: %v, want ErrNotFound", err)
+	}
+	if err := r.MarkBuildFailed(ctx, missing, "x"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("MarkBuildFailed of an unknown component: %v, want ErrNotFound", err)
+	}
+}

@@ -24,6 +24,11 @@ service AgentService {
   // ビルドの結果として取り込む。ビルドのコマンドを実行しないことのほかは Build と同じで、成功したら次の Start と
   // Restart はその複製と settings で起動し、失敗したら前のビルドの結果を使い続ける。
   rpc InstallBuild(InstallBuildRequest) returns (InstallBuildResponse);
+  // MarkBuildRunning は、ほかの箱（ビルドの箱）でコンポーネントのビルドを始めたことを記録する（Build の始まりと
+  // 同じ状態の変化）。続けて InstallBuild か MarkBuildFailed で終える。
+  rpc MarkBuildRunning(MarkBuildRunningRequest) returns (MarkBuildRunningResponse);
+  // MarkBuildFailed は、ほかの箱でのビルドが失敗したことを記録する（Build の失敗と同じ状態の変化）。
+  rpc MarkBuildFailed(MarkBuildFailedRequest) returns (MarkBuildFailedResponse);
   // Start は、コンポーネントを起動する。
   rpc Start(StartRequest) returns (StartResponse);
   // Stop は、コンポーネントを止める。
@@ -276,6 +281,18 @@ message InstallBuildRequest {
   kaidoku.common.v1.Settings settings = 3;
 }
 message InstallBuildResponse {}
+
+message MarkBuildRunningRequest {
+  string component = 1;
+}
+message MarkBuildRunningResponse {}
+
+message MarkBuildFailedRequest {
+  string component = 1;
+  // reason は、失敗の原因の要約（BuildStatus.reason になる）。
+  string reason = 2;
+}
+message MarkBuildFailedResponse {}
 
 message StartRequest {
   string component = 1;
