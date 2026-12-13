@@ -1,10 +1,19 @@
 import { create } from "@bufbuild/protobuf";
-import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { TimestampSchema, timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
 import { StepSchema } from "../../gen/trace/v1/trace_pb";
 import { TraceSchema } from "../../gen/ui/v1/ui_pb";
-import { buildTraceView, describeStep, describeTraceError, formatClock, formatDateTime, formatKey } from "./traceView";
+import {
+  buildTraceView,
+  describeStep,
+  describeTraceError,
+  formatClock,
+  formatDateTime,
+  formatKey,
+  interleaveSnapshots,
+  type StepRow,
+} from "./traceView";
 
 const steps = [
   { id: "s1", component: "kube-apiserver", function: "create" },
@@ -151,5 +160,35 @@ describe("formatting", () => {
     expect(describeTraceError("取得", new ConnectError("boom", Code.Internal))).toBe(
       "取得に失敗しました（Internal）: boom",
     );
+  });
+});
+
+describe("interleaveSnapshots", () => {
+  const row = (id: string, seconds?: bigint): StepRow => ({
+    step: create(StepSchema, { id, ...(seconds === undefined ? {} : { time: { seconds } }) }),
+    order: 0,
+  });
+  const at = (seconds: bigint, nanos = 0) => create(TimestampSchema, { seconds, nanos });
+  const labels = (lines: ReturnType<typeof interleaveSnapshots>) =>
+    lines.map((l) => (l.kind === "step" ? l.row.step.id : `[${l.mark.id}]`));
+
+  it("puts each mark before the first step taken after it, keeping the order of the marks", () => {
+    const rows = [row("s1", 10n), row("s2", 20n), row("s3", 30n)];
+    const marks = [
+      { id: "a", takenAt: at(15n) },
+      { id: "b", takenAt: at(15n, 1) },
+      { id: "c", takenAt: at(30n) },
+    ];
+    expect(labels(interleaveSnapshots(rows, marks))).toEqual(["s1", "[a]", "[b]", "s2", "s3", "[c]"]);
+  });
+
+  it("puts a mark before every step when it was taken first, and treats steps without a time as earlier", () => {
+    const rows = [row("s1"), row("s2", 20n)];
+    expect(labels(interleaveSnapshots(rows, [{ id: "a", takenAt: at(5n) }]))).toEqual(["s1", "[a]", "s2"]);
+  });
+
+  it("puts marks without a time, and marks with no step at all, at the end", () => {
+    expect(labels(interleaveSnapshots([row("s1", 10n)], [{ id: "a" }]))).toEqual(["s1", "[a]"]);
+    expect(labels(interleaveSnapshots([], [{ id: "a", takenAt: at(1n) }]))).toEqual(["[a]"]);
   });
 });

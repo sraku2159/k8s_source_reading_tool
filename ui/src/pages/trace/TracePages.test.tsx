@@ -10,9 +10,9 @@ import { renderAt } from "../../testing/routeContract";
 
 afterEach(cleanup);
 
-function open(url: string, traces: FakeServices["traces"]) {
+function open(url: string, traces: FakeServices["traces"], snapshots?: FakeServices["snapshots"]) {
   const feed = createEventFeed();
-  const { router } = renderAt(routes, url, createFakeTransport({ traces, watchEvents: feed.watchEvents }));
+  const { router } = renderAt(routes, url, createFakeTransport({ traces, snapshots, watchEvents: feed.watchEvents }));
   return { feed, router };
 }
 
@@ -289,5 +289,58 @@ describe("TracePage", () => {
       },
     });
     expect((await screen.findByRole("alert")).textContent).toBe("トレースが見つかりません: trace nope");
+  });
+});
+
+describe("TracePage snapshots", () => {
+  const timed: MessageInitShape<typeof TraceSchema> = {
+    ...finishedTrace,
+    steps: [
+      { id: "s1", component: "kube-apiserver", function: "createHandler", time: { seconds: 110n } },
+      { id: "s2", component: "kube-scheduler", function: "schedulePod", time: { seconds: 130n } },
+    ],
+    snapshots: [{ id: "snap1", takenAt: { seconds: 120n } }],
+    result: { finishedAt: { seconds: 160n } },
+    repetitions: [],
+  };
+
+  it("shows a snapshot mark between the steps at the time it was taken, linking to the snapshot", async () => {
+    const { router } = open("/traces/t1", { getTrace: () => ({ trace: timed }) });
+    const steps = await screen.findByRole("list", { name: "ステップ" });
+    expect(stepTexts(steps)).toEqual([
+      "1. kube-apiserver createHandler",
+      "［スナップショット］ snap1",
+      "2. kube-scheduler schedulePod",
+    ]);
+    // 記録が終わったトレースでは、取るボタンを出さない。
+    expect(screen.queryByRole("button", { name: "スナップショットを取る" })).toBeNull();
+    fireEvent.click(within(steps).getByRole("link", { name: "snap1" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/snapshots"));
+    expect(router.state.location.hash).toBe("#snapshot-snap1");
+  });
+
+  it("takes a snapshot while recording and gets the trace again to show its mark", async () => {
+    let marks: { id: string; takenAt: { seconds: bigint } }[] = [];
+    open(
+      "/traces/t1",
+      {
+        getTrace: () => ({ trace: { ...timed, snapshots: marks, result: undefined } }),
+        getRecording: () => ({ recording: true, traceId: "t1" }),
+      },
+      {
+        takeSnapshot: () => {
+          marks = [{ id: "snap2", takenAt: { seconds: 140n } }];
+          return { snapshot: { id: "snap2", paused: { nanos: 50_000_000 } }, traceId: "t1" };
+        },
+      },
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "スナップショットを取る" }));
+    const result = await screen.findByLabelText("スナップショットの結果");
+    expect(result.textContent).toContain("止めた時間: 50 ミリ秒");
+    expect(within(result).getByRole("link", { name: "スナップショットの一覧で見る" }).getAttribute("href")).toBe(
+      "/snapshots#snapshot-snap2",
+    );
+    const steps = screen.getByRole("list", { name: "ステップ" });
+    await vi.waitFor(() => expect(stepTexts(steps).at(-1)).toBe("［スナップショット］ snap2"));
   });
 });
