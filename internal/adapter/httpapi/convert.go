@@ -130,3 +130,7 @@ func kepToProto(k *domain.KEP) *uiv1.KEP {
 	}
 	return &uiv1.KEP{Number: int64(k.Number), Title: k.Title, Url: k.URL}
 }
+
+func logLineToProto(l domain.LogLine) *uiv1.LogLine {
+	return &uiv1.LogLine{Time: commonproto.TimeToProto(l.Time), Text: l.Text}
+}
