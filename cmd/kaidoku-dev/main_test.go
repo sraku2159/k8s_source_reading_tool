@@ -47,6 +47,7 @@ func useFakes() map[string]string {
 		"featuregatesource": Fake,
 		"objecttypesource":  Fake,
 		"objectsubmitter":   Fake,
+		"nodesimulator":     Fake,
 		"tracestore":        Fake,
 	}
 }
@@ -363,6 +364,17 @@ func TestObjectRegistries(t *testing.T) {
 	}
 	if _, err := objectSubmitters.Select(env, map[string]string{"objectsubmitter": Fake}); err != nil {
 		t.Errorf("-use objectsubmitter=fake: %v", err)
+	}
+	// Node の模擬も同じ kubeconfig を読む。
+	nodes, err := nodeSimulators.Select(env, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := nodes.(*kubernetes.NodeSimulator); !ok {
+		t.Errorf("default node simulator is %T, want *kubernetes.NodeSimulator", nodes)
+	}
+	if _, err := nodeSimulators.Select(env, map[string]string{"nodesimulator": Fake}); err != nil {
+		t.Errorf("-use nodesimulator=fake: %v", err)
 	}
 }
 

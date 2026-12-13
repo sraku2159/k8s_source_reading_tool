@@ -136,9 +136,11 @@ func listenLoopback(addr string) (net.Listener, error) {
 
 // app は、組み立てた UI と API のサーバー。
 type app struct {
-	server  *http.Server
-	api     *httpapi.Server
-	relay   <-chan error
+	server *http.Server
+	api    *httpapi.Server
+	relay  <-chan error
+	// keeping は、Node の模擬の維持（usecase.KeepNodes）が終わると閉じる。ctx が終わると終わる。
+	keeping <-chan struct{}
 	address string
 	// closers は、終えるときに Close で後始末する実装（子プロセスを動かす ComponentRuntime など）。
 	closers []io.Closer
@@ -204,6 +206,10 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		return nil, err
 	}
 
+	nodes, err := nodeSimulators.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
 	events := eventrpc.New(eventrpc.Config{})
 	cluster, err := usecase.NewCluster(usecase.ClusterConfig{
 		Fetcher:           fetcher,
@@ -213,6 +219,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		Processes:         runtime,
 		Data:              runtime,
 		Events:            events,
+		Nodes:             nodes,
 		Builders:          builderSet,
 		DependencyReaders: readerSet,
 		WorkDir:           env.WorkDir,
@@ -281,6 +288,12 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	// 起動したあとも、kubelet と同じく10秒ごとに Node の Lease を更新し、外れた Ready を書き戻す。
+	keeping := make(chan struct{})
+	go func() {
+		defer close(keeping)
+		usecase.KeepNodes(ctx, usecase.NodeKeepingConfig{Nodes: nodes, Targets: cluster, OnChange: logNodeChange(log)})
+	}()
 	return &app{
 		server: &http.Server{
 			Handler:           api.Handler(),
@@ -290,6 +303,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		},
 		api:     api,
 		relay:   relay,
+		keeping: keeping,
 		address: ln.Addr().String(),
 		closers: closers,
 	}, nil
@@ -370,6 +384,7 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	case err := <-errc:
 		cancel()
 		a.api.Wait()
+		<-a.keeping
 		return err
 	case <-ctx.Done():
 	}
@@ -380,5 +395,18 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	if relayErr := <-a.relay; relayErr != nil {
 		log.Error("relay component states", "err", relayErr)
 	}
+	<-a.keeping
 	return err
+}
+
+// logNodeChange は、Node の模擬の維持の結果が変わったことをログに出す。Lease の更新が50秒ほど止まると Node が
+// Unknown になり、送信した Pod が割り当てられなくなる（docs/experiments/0001-node-simulation.md）。
+func logNodeChange(log *slog.Logger) func(error) {
+	return func(err error) {
+		if err != nil {
+			log.Warn("keep simulated node: Pods may not be scheduled once the node lease expires", "err", err)
+			return
+		}
+		log.Info("keep simulated node: recovered")
+	}
 }
