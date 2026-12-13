@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useApi, useDropped, useEvents } from "../api/ApiProvider";
+import { errorText } from "../api/failure";
 import type { ComponentState } from "../gen/ui/v1/ui_pb";
 import { applyState } from "./componentState";
 
@@ -23,7 +24,7 @@ export function useComponentStates(): ComponentStates {
         (res) => setResult((prev) => ({ states: res.components.reduce(applyState, prev.states) })),
         (err: unknown) => {
           if (!signal?.aborted) {
-            setResult((prev) => ({ ...prev, error: err instanceof Error ? err.message : String(err) }));
+            setResult((prev) => ({ ...prev, error: errorText(err) }));
           }
         },
       ),
