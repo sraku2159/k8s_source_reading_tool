@@ -48,6 +48,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/atomicfile"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/traceproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -159,7 +160,7 @@ func (s *Store) Create(ctx context.Context, header domain.TraceHeader) (domain.T
 		if err != nil {
 			return "", fmt.Errorf("file trace store: create: %w", err)
 		}
-		if err := writeFileAtomic(tmp, metaFile, data); err != nil {
+		if err := atomicfile.Write(filepath.Join(tmp, metaFile), data); err != nil {
 			return "", fmt.Errorf("file trace store: create: %w", err)
 		}
 		// 空でないディレクトリへの rename は失敗するので、ID が重なっても既存のトレースを上書きしない。
@@ -170,7 +171,7 @@ func (s *Store) Create(ctx context.Context, header domain.TraceHeader) (domain.T
 			return "", fmt.Errorf("file trace store: create: %w", err)
 		}
 		renamed = true
-		if err := syncDir(s.root); err != nil {
+		if err := atomicfile.SyncDir(s.root); err != nil {
 			return "", fmt.Errorf("file trace store: create: %w", err)
 		}
 		return id, nil
@@ -326,7 +327,7 @@ func (s *Store) Finish(ctx context.Context, id domain.TraceID, result domain.Tra
 		return err
 	}
 	defer unlock()
-	if err := writeFileAtomic(s.dir(id), resultFile, data); err != nil {
+	if err := atomicfile.Write(filepath.Join(s.dir(id), resultFile), data); err != nil {
 		return fmt.Errorf("file trace store: trace %q: finish: %w", id, err)
 	}
 	return nil
