@@ -1,7 +1,9 @@
 package agent_test
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	boxagent "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
@@ -11,6 +13,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
 // transports は、バックエンドの側の実装とエージェントのあいだのつなぎ方。同じ契約テストを、同じプロセスの中でも、
@@ -83,5 +86,66 @@ func TestAttachToComponentWithoutBox(t *testing.T) {
 	_, err := tracer.Attach(t.Context(), domain.Process{Component: "etcd", PID: 1001})
 	if !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Attach to a component without a box: %v, want ErrNotFound", err)
+	}
+	if ce := (domain.ComponentError{}); !errors.As(err, &ce) || ce.Component != "etcd" {
+		t.Errorf("Attach to a component without a box: %v, want a ComponentError of etcd", err)
+	}
+}
+
+// failingTracer は、箱の中で取り付けか観測する箇所の設定に失敗する port.Tracer。
+type failingTracer struct{ attachErr, setErr error }
+
+func (f failingTracer) Attach(context.Context, domain.Process) (port.TraceSession, error) {
+	if f.attachErr != nil {
+		return nil, f.attachErr
+	}
+	return failingSession{err: f.setErr, events: make(chan domain.Event)}, nil
+}
+
+type failingSession struct {
+	err    error
+	events chan domain.Event
+}
+
+func (s failingSession) SetProbes(context.Context, []domain.Probe) error { return s.err }
+func (s failingSession) Events() <-chan domain.Event                     { return s.events }
+func (s failingSession) Detach(context.Context) error                    { return nil }
+
+// 箱の中の Tracer の誤りは、通信越しでも理由（domain の誤り）を保ち、どのコンポーネントで起きたかを
+// domain.ComponentError で添える（docs/decisions/0017-submit-when-recording-fails.md）。
+func TestErrorsCarryComponentAndReason(t *testing.T) {
+	for _, tr := range transports {
+		t.Run(tr.name, func(t *testing.T) {
+			tests := []struct {
+				name   string
+				inner  failingTracer
+				reason error
+				onSet  bool
+			}{
+				{"Attach", failingTracer{attachErr: fmt.Errorf("ebpf: load: %w", domain.ErrTracingPermission)}, domain.ErrTracingPermission, false},
+				{"SetProbes", failingTracer{setErr: fmt.Errorf("ebpf: attach probe: %w", domain.ErrTracefsMissing)}, domain.ErrTracefsMissing, true},
+			}
+			for _, tt := range tests {
+				t.Run(tt.name, func(t *testing.T) {
+					a, target := agenttest.Start(t, tt.inner, nil)
+					tracer := agent.New(map[domain.ComponentName]boxagent.API{agenttest.Component: tr.wrap(t, a)})
+					s, err := tracer.Attach(t.Context(), target)
+					if tt.onSet {
+						if err != nil {
+							t.Fatalf("Attach: %v", err)
+						}
+						t.Cleanup(func() { _ = s.Detach(context.Background()) })
+						err = s.SetProbes(t.Context(), nil)
+					}
+					if !errors.Is(err, tt.reason) {
+						t.Errorf("got %v, want it to wrap %v", err, tt.reason)
+					}
+					var ce domain.ComponentError
+					if !errors.As(err, &ce) || ce.Component != agenttest.Component {
+						t.Errorf("got %v (component %q), want a ComponentError of %q", err, ce.Component, agenttest.Component)
+					}
+				})
+			}
+		})
 	}
 }

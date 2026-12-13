@@ -186,6 +186,7 @@ func TestErrorsFromCodeOnly(t *testing.T) {
 		{connect.CodeInvalidArgument, domain.ErrInvalidArgument},
 		{connect.CodeAlreadyExists, domain.ErrAlreadyExists},
 		{connect.CodeFailedPrecondition, domain.ErrNotReady},
+		{connect.CodeUnavailable, domain.ErrAgentUnreachable},
 	}
 	for _, tt := range tests {
 		got := fromConnectError(connect.NewError(tt.code, errors.New("x")))

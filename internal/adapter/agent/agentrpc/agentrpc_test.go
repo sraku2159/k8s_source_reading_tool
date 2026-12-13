@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -111,6 +112,20 @@ func TestStreamStartErrors(t *testing.T) {
 	}
 	if _, err := c.Stopped(t.Context(), "unknown"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("Stopped of an unknown ID: got %v, want ErrNotFound", err)
+	}
+}
+
+// エージェントにつながらないときは domain.ErrAgentUnreachable を包んだ誤りを返す。
+func TestUnreachableAgent(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	url := srv.URL
+	srv.Close() // 待ち受けを閉じ、つなぐと断られる URL にする。
+	c, err := agentrpc.NewClient(agentrpc.ClientConfig{HTTPClient: http.DefaultClient, BaseURL: url})
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	if _, err := c.AttachTrace(t.Context(), agenttest.Process); !errors.Is(err, domain.ErrAgentUnreachable) {
+		t.Errorf("AttachTrace: got %v, want ErrAgentUnreachable", err)
 	}
 }
 

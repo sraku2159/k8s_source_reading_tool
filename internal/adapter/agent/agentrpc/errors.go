@@ -22,6 +22,10 @@ var domainErrors = []struct {
 	code connect.Code
 	name string
 }{
+	// 追跡を取り付けられなかった理由（docs/decisions/0017-submit-when-recording-fails.md）。ほかの誤りと一緒に
+	// 包まれていても理由を落とさないよう、先に置く。
+	{domain.ErrTracefsMissing, connect.CodeFailedPrecondition, "tracefs-missing"},
+	{domain.ErrTracingPermission, connect.CodePermissionDenied, "tracing-permission"},
 	{domain.ErrNotFound, connect.CodeNotFound, "not-found"},
 	{domain.ErrInvalidArgument, connect.CodeInvalidArgument, "invalid-argument"},
 	{domain.ErrInvalidPath, connect.CodeInvalidArgument, "invalid-path"},
@@ -52,7 +56,7 @@ func toConnectError(err error) error {
 }
 
 // fromConnectError は、クライアントが受け取った誤りを、domain の誤りを包んだ誤りに戻す。nil は nil のまま。
-// 見出しがなければ（ほかの実装のサーバーなど）、誤りの種類から戻す。
+// 見出しがなければ（ほかの実装のサーバーや、エージェントにつながらなかったときなど）、誤りの種類から戻す。
 func fromConnectError(err error) error {
 	if err == nil {
 		return nil
@@ -81,6 +85,9 @@ func fromConnectError(err error) error {
 		return wrapMessage(ce.Message(), context.Canceled)
 	case connect.CodeDeadlineExceeded:
 		return wrapMessage(ce.Message(), context.DeadlineExceeded)
+	case connect.CodeUnavailable:
+		// Connect のクライアントは、つながらないとき（接続を断られた、名前を引けないなど）にこの種類を返す。
+		return wrapMessage(ce.Message(), domain.ErrAgentUnreachable)
 	}
 	return fmt.Errorf("agent: %w", ce)
 }

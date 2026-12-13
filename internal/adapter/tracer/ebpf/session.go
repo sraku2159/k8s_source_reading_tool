@@ -218,7 +218,7 @@ func (s *session) attach(plan []planned) error {
 		}
 		l, err := s.objs.Attach(s.path, off, s.process.PID, s.how)
 		if err != nil {
-			return fmt.Errorf("ebpf: attach probe %q at %#x of process %d: %w", x.site.probe.ID, x.addr, s.process.PID, err)
+			return fmt.Errorf("ebpf: attach probe %q at %#x of process %d: %w", x.site.probe.ID, x.addr, s.process.PID, withReason(err))
 		}
 		s.links[ip] = l
 	}

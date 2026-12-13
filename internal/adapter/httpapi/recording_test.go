@@ -2,8 +2,11 @@ package httpapi_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -126,21 +129,48 @@ func TestRecordingNotConfigured(t *testing.T) {
 }
 
 // UI から送信したとき、記録の途中でなければ、送信したオブジェクトを起点に記録を始めてから送る。記録の途中なら
-// その記録に任せる。記録を始められなければ送らない。
+// その記録に任せる。記録を始められなければ送らず、理由を誤りの詳細で返す。without_recording なら記録を始めずに送る
+// （docs/decisions/0017-submit-when-recording-fails.md）。
 func TestSubmitObjectStartsRecording(t *testing.T) {
 	manifest := "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  namespace: default\n"
 	web := domain.SubmittedObject{GVK: deployment, Namespace: "default", Name: "web", Operation: domain.OperationCreate}
+	inAPIServer := func(err error) error {
+		return fmt.Errorf("attach to kube-apiserver (pid 7): %w", domain.ComponentError{Component: "kube-apiserver", Err: err})
+	}
 	cases := []struct {
-		name       string
-		recording  bool
-		startErr   error
-		wantStarts []domain.SubmittedObject
-		wantCode   connect.Code
-		wantSubmit int
+		name        string
+		recording   bool
+		startErr    error
+		without     bool
+		wantStarts  []domain.SubmittedObject
+		wantFailure *uiv1.RecordingStartFailure // 空でなければ failed_precondition と、この理由（message は除く）を待つ
+		wantSubmit  int
 	}{
 		{name: "not recording", wantStarts: []domain.SubmittedObject{web}, wantSubmit: 1},
 		{name: "already recording", recording: true, wantStarts: []domain.SubmittedObject{{}}, wantSubmit: 1},
-		{name: "cannot start", startErr: domain.ErrNotReady, wantCode: connect.CodeFailedPrecondition},
+		{
+			name: "no running components", startErr: fmt.Errorf("no running components: %w", domain.ErrNotReady),
+			wantFailure: &uiv1.RecordingStartFailure{Reason: uiv1.RecordingFailureReason_RECORDING_FAILURE_REASON_OTHER},
+		},
+		{
+			name: "tracefs missing", startErr: inAPIServer(fmt.Errorf("agent: ebpf: uprobe: no tracefs: %w", domain.ErrTracefsMissing)),
+			wantFailure: &uiv1.RecordingStartFailure{Component: "kube-apiserver", Reason: uiv1.RecordingFailureReason_RECORDING_FAILURE_REASON_TRACEFS_MISSING},
+		},
+		{
+			name: "permission denied", startErr: inAPIServer(fmt.Errorf("agent: ebpf: load: %w", domain.ErrTracingPermission)),
+			wantFailure: &uiv1.RecordingStartFailure{Component: "kube-apiserver", Reason: uiv1.RecordingFailureReason_RECORDING_FAILURE_REASON_PERMISSION_DENIED},
+		},
+		{
+			name: "agent unreachable", startErr: inAPIServer(fmt.Errorf("agent: dial tcp: connection refused: %w", domain.ErrAgentUnreachable)),
+			wantFailure: &uiv1.RecordingStartFailure{Component: "kube-apiserver", Reason: uiv1.RecordingFailureReason_RECORDING_FAILURE_REASON_AGENT_UNREACHABLE},
+		},
+		{
+			name: "other error in a component", startErr: inAPIServer(errors.New("agent: ebpf: read the debug information")),
+			wantFailure: &uiv1.RecordingStartFailure{Component: "kube-apiserver", Reason: uiv1.RecordingFailureReason_RECORDING_FAILURE_REASON_OTHER},
+		},
+		{name: "without recording", without: true, wantSubmit: 1},
+		{name: "without recording when it cannot start", without: true, startErr: domain.ErrNotReady, wantSubmit: 1},
+		{name: "without recording while recording", recording: true, without: true, wantStarts: []domain.SubmittedObject{{}}, wantSubmit: 1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -153,11 +183,9 @@ func TestSubmitObjectStartsRecording(t *testing.T) {
 				}
 			}
 			rec.startErr = c.startErr
-			_, err := f.objectClient().SubmitObject(t.Context(), connect.NewRequest(&uiv1.SubmitObjectRequest{Operation: "create", Manifest: manifest}))
-			if c.wantCode != 0 {
-				if connect.CodeOf(err) != c.wantCode {
-					t.Fatalf("SubmitObject = %v, want %v", err, c.wantCode)
-				}
+			_, err := f.objectClient().SubmitObject(t.Context(), connect.NewRequest(&uiv1.SubmitObjectRequest{Operation: "create", Manifest: manifest, WithoutRecording: c.without}))
+			if c.wantFailure != nil {
+				checkRecordingStartFailure(t, err, c.wantFailure, c.startErr)
 			} else if err != nil {
 				t.Fatal(err)
 			}
@@ -168,6 +196,50 @@ func TestSubmitObjectStartsRecording(t *testing.T) {
 				t.Errorf("submissions = %d, want %d", got, c.wantSubmit)
 			}
 		})
+	}
+}
+
+// checkRecordingStartFailure は、err が failed_precondition で、誤りの詳細に want の理由を1つ持ち、その message に
+// 記録を始めたときの誤り startErr の文を含むことを確かめる。
+func checkRecordingStartFailure(t *testing.T, err error, want *uiv1.RecordingStartFailure, startErr error) {
+	t.Helper()
+	var ce *connect.Error
+	if !errors.As(err, &ce) || ce.Code() != connect.CodeFailedPrecondition {
+		t.Fatalf("SubmitObject = %v, want failed_precondition", err)
+	}
+	var got []*uiv1.RecordingStartFailure
+	for _, d := range ce.Details() {
+		v, derr := d.Value()
+		if derr != nil {
+			t.Fatalf("detail %s: %v", d.Type(), derr)
+		}
+		if f, ok := v.(*uiv1.RecordingStartFailure); ok {
+			got = append(got, f)
+		}
+	}
+	if len(got) != 1 {
+		t.Fatalf("details = %v, want one RecordingStartFailure", ce.Details())
+	}
+	if got[0].GetComponent() != want.GetComponent() || got[0].GetReason() != want.GetReason() {
+		t.Errorf("failure = %v, want component %q, reason %v", got[0], want.GetComponent(), want.GetReason())
+	}
+	if !strings.Contains(got[0].GetMessage(), startErr.Error()) {
+		t.Errorf("message = %q, want it to contain %q", got[0].GetMessage(), startErr.Error())
+	}
+}
+
+// 送信が取り消されたときは、記録の失敗ではないので、理由を付けずに canceled を返す。
+func TestSubmitObjectCanceledWhileStartingRecording(t *testing.T) {
+	rec := &stubRecording{startErr: context.Canceled}
+	f := newFixtureWith(t, nil, withRecording(rec))
+	f.addKinds()
+	_, err := f.objectClient().SubmitObject(t.Context(), connect.NewRequest(&uiv1.SubmitObjectRequest{Operation: "create", Manifest: "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n"}))
+	var ce *connect.Error
+	if !errors.As(err, &ce) || ce.Code() == connect.CodeFailedPrecondition || len(ce.Details()) != 0 {
+		t.Errorf("SubmitObject = %v, want an error other than failed_precondition, without details", err)
+	}
+	if got := len(f.submitter.Submissions()); got != 0 {
+		t.Errorf("submissions = %d, want 0", got)
 	}
 }
 
