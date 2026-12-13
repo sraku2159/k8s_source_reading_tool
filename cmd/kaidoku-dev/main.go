@@ -51,6 +51,8 @@ type options struct {
 	// snapshots は、スナップショットを取る実装（バックエンドの箱の、箱のエージェント越しの実装）。nil なら
 	// スナップショットの操作を組み立てない。
 	snapshots port.Snapshots
+	// kubeconfig は、クラスタに接続する admin の kubeconfig（Env.Kubeconfig）。空なら既定の場所。
+	kubeconfig string
 	// debugger は、登録された debugger の代わりに使うデバッガ（バックエンドの箱の、箱のエージェント越しの実装）。
 	// nil なら、-use で debugger を選んだときだけブレークポイントの操作を組み立てる。
 	debugger port.Debugger
@@ -165,7 +167,7 @@ func closeAll(closers []io.Closer) error {
 // newApp は、登録された実装から選んで組み立てる。ctx は、起動、停止などの操作と配信の寿命。
 // 選んだ実装が io.Closer を満たせば、app の Close で閉じる。
 func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger) (_ *app, err error) {
-	env := Env{WorkDir: opts.workDir, Use: opts.use}
+	env := Env{WorkDir: opts.workDir, Use: opts.use, Kubeconfig: opts.kubeconfig}
 	if err := os.MkdirAll(env.WorkDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create work directory: %w", err)
 	}

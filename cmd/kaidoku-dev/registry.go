@@ -57,6 +57,10 @@ type Env struct {
 	// componentruntime はビルドのあとにここへ Delve を入れ、Delve を使う拡張点はここの dlv を動かす。空なら
 	// mise exec で動かす。
 	DelveDir string
+	// Kubeconfig は、バックエンドがクラスタに接続する admin の kubeconfig のパス。バックエンドの箱のとき、置かれた
+	// 認証局で作ったもの（backendkubeconfig.go）。空なら <WorkDir>/components/certs/admin.kubeconfig
+	// （1つのプロセスで、componentruntime/process が書くもの）。
+	Kubeconfig string
 }
 
 // registry は、1つの拡張点の実装の登録。
