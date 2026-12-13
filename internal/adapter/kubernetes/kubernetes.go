@@ -1,7 +1,7 @@
 // Package kubernetes は、client-go でクラスタの kube-apiserver と話す実装。
-// port.ObjectTypeSource（オブジェクトの種類、フィールドの木、テンプレート）と port.ObjectSubmitter（作成、更新、削除）を
-// 実装する。どちらもクラスタへの接続（kubeconfig から作るクライアント）を共有するので、同じパッケージに置く
-// （internal/adapter/delve と同じ形）。client-go に依存するのはこのパッケージだけにする。
+// port.ObjectTypeSource（オブジェクトの種類、フィールドの木、テンプレート）と port.ObjectSubmitter（作成、更新、削除）と
+// port.NodeSimulator（kubelet の代わりの Node の模擬、nodes.go）を実装する。どれもクラスタへの接続（kubeconfig から
+// 作るクライアント）を共有するので、同じパッケージに置く（internal/adapter/delve と同じ形）。client-go に依存するのはこのパッケージだけにする。
 //
 //   - 種類の一覧は discovery で取る。サブリソースを除き、create できるリソースの種類を、提供されているすべての
 //     版について並べる。CRD で足した種類も同じように並ぶ。

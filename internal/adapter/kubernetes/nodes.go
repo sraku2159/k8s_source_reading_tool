@@ -1,0 +1,260 @@
+package kubernetes
+
+import (
+	"context"
+	"fmt"
+	"runtime"
+	"sync"
+	"time"
+
+	coordinationv1 "k8s.io/api/coordination/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	k8sresource "k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	k8sruntime "k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// DefaultNodeName は、模擬する Node の既定の名前。
+const DefaultNodeName = "kaidoku-node-0"
+
+// nodeLeaseSeconds は、Node の Lease の期間（kubelet の既定と同じ40秒）。更新は usecase.KeepNodes が10秒ごとに行う。
+const nodeLeaseSeconds int32 = 40
+
+var (
+	nodesGVR  = schema.GroupVersionResource{Version: "v1", Resource: "nodes"}
+	leasesGVR = schema.GroupVersionResource{Group: "coordination.k8s.io", Version: "v1", Resource: "leases"}
+)
+
+// NodeSimulatorConfig は NodeSimulator の設定。
+type NodeSimulatorConfig struct {
+	Config
+	// NodeName は模擬する Node の名前。空なら DefaultNodeName。
+	NodeName string
+	// Now は、Lease の更新の時刻と、Ready の condition の時刻を返す。nil なら time.Now。
+	Now func() time.Time
+}
+
+// NodeSimulator は port.NodeSimulator の実装（docs/experiments/0001-node-simulation.md の、Node と Lease を
+// 自前で更新する案。試作は experiments/node-sim/selfsim）。
+//
+// Ready の condition と allocatable を持った Node を1回の POST で作り、kube-node-lease 名前空間に同じ名前の
+// Lease を作って spec.renewTime を進める。Node の Ready が True でなくなっていたら（Lease が止まったあいだに
+// node lifecycle controller が Unknown にしたときなど）、kubelet と同じく status で True に書き戻す
+// （docs/experiments/0005-breakpoint-lease.md の「案と別に要る対策」）。Pod には書き込まない。
+//
+// Lease は、kubelet と同じく手元に持ったものを PUT で更新し、競合したときと消えていたときだけ読み直す
+// （模擬の処理のリクエストを、Node の GET と Lease の PUT の2つに抑える）。
+type NodeSimulator struct {
+	conn *connection
+	name string
+	now  func() time.Time
+
+	mu    sync.Mutex
+	lease *unstructured.Unstructured
+}
+
+var _ port.NodeSimulator = (*NodeSimulator)(nil)
+
+// NewNodeSimulator は NodeSimulator を返す。作るだけではクラスタに接続しない。
+func NewNodeSimulator(cfg NodeSimulatorConfig) (*NodeSimulator, error) {
+	conn, err := newConnection(cfg.Config)
+	if err != nil {
+		return nil, err
+	}
+	name := cfg.NodeName
+	if name == "" {
+		name = DefaultNodeName
+	}
+	now := cfg.Now
+	if now == nil {
+		now = time.Now
+	}
+	return &NodeSimulator{conn: conn, name: name, now: now}, nil
+}
+
+// Sync は port.NodeSimulator を満たす。
+func (s *NodeSimulator) Sync(ctx context.Context) error {
+	cl, err := s.conn.clients()
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	if err := s.syncNode(ctx, cl, now); err != nil {
+		return err
+	}
+	return s.syncLease(ctx, cl, now)
+}
+
+// syncNode は、Node がなければ作り、Ready が True でなければ status で書き戻す。
+func (s *NodeSimulator) syncNode(ctx context.Context, cl *clients, now time.Time) error {
+	nodes := cl.dynamic.Resource(nodesGVR)
+	got, err := nodes.Get(ctx, s.name, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		u, err := toUnstructuredObject(simulatedNode(s.name, now))
+		if err != nil {
+			return err
+		}
+		if _, err := nodes.Create(ctx, u, metav1.CreateOptions{}); err != nil && !apierrors.IsAlreadyExists(err) {
+			return fmt.Errorf("kubernetes: create node %s: %w", s.name, mapError(err))
+		}
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("kubernetes: get node %s: %w", s.name, mapError(err))
+	}
+	var node corev1.Node
+	if err := k8sruntime.DefaultUnstructuredConverter.FromUnstructured(got.Object, &node); err != nil {
+		return fmt.Errorf("kubernetes: read node %s: %w", s.name, err)
+	}
+	restored, changed := withReady(node, now)
+	if !changed {
+		return nil
+	}
+	u, err := toUnstructuredObject(&restored)
+	if err != nil {
+		return err
+	}
+	if _, err := nodes.UpdateStatus(ctx, u, metav1.UpdateOptions{}); err != nil {
+		return fmt.Errorf("kubernetes: restore ready of node %s: %w", s.name, mapError(err))
+	}
+	return nil
+}
+
+// syncLease は、手元の Lease の renewTime を now にして PUT する。手元になければ読み、消えていれば作る。
+// 競合したら読み直して1回だけやり直す。
+func (s *NodeSimulator) syncLease(ctx context.Context, cl *clients, now time.Time) error {
+	leases := cl.dynamic.Resource(leasesGVR).Namespace(corev1.NamespaceNodeLease)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for attempt := 0; ; attempt++ {
+		if s.lease == nil {
+			got, err := leases.Get(ctx, s.name, metav1.GetOptions{})
+			switch {
+			case apierrors.IsNotFound(err):
+				u, err := toUnstructuredObject(simulatedLease(s.name, now))
+				if err != nil {
+					return err
+				}
+				created, err := leases.Create(ctx, u, metav1.CreateOptions{})
+				if err != nil {
+					return fmt.Errorf("kubernetes: create lease %s: %w", s.name, mapError(err))
+				}
+				s.lease = created
+				return nil
+			case err != nil:
+				return fmt.Errorf("kubernetes: get lease %s: %w", s.name, mapError(err))
+			}
+			s.lease = got
+		}
+		next, err := renewed(s.lease, now)
+		if err != nil {
+			return err
+		}
+		updated, err := leases.Update(ctx, next, metav1.UpdateOptions{})
+		if err == nil {
+			s.lease = updated
+			return nil
+		}
+		// 競合（ほかが書いた）か、消えていた（データを初期化した）なら、読み直してやり直す。
+		s.lease = nil
+		if attempt > 0 || !(apierrors.IsConflict(err) || apierrors.IsNotFound(err)) {
+			return fmt.Errorf("kubernetes: renew lease %s: %w", s.name, mapError(err))
+		}
+	}
+}
+
+// simulatedNode は、Ready の condition と allocatable を持った Node を返す（selfsim と同じ形）。
+func simulatedNode(name string, now time.Time) *corev1.Node {
+	res := corev1.ResourceList{
+		corev1.ResourceCPU:    k8sresource.MustParse("4"),
+		corev1.ResourceMemory: k8sresource.MustParse("8Gi"),
+		corev1.ResourcePods:   k8sresource.MustParse("110"),
+	}
+	return &corev1.Node{
+		TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Node"},
+		ObjectMeta: metav1.ObjectMeta{
+			Name: name,
+			Labels: map[string]string{
+				"kubernetes.io/hostname": name,
+				"kubernetes.io/os":       "linux",
+				"kubernetes.io/arch":     runtime.GOARCH,
+			},
+		},
+		Status: corev1.NodeStatus{
+			Capacity:    res,
+			Allocatable: res,
+			Conditions:  []corev1.NodeCondition{readyCondition(now)},
+		},
+	}
+}
+
+func readyCondition(now time.Time) corev1.NodeCondition {
+	t := metav1.NewTime(now)
+	return corev1.NodeCondition{
+		Type:               corev1.NodeReady,
+		Status:             corev1.ConditionTrue,
+		Reason:             "KubeletReady",
+		Message:            "simulated by kaidoku-dev",
+		LastHeartbeatTime:  t,
+		LastTransitionTime: t,
+	}
+}
+
+// withReady は、node の Ready の condition が True でなければ True にしたものと true を返す。True なら node を
+// そのまま返す。ほかの condition と status は変えない。
+func withReady(node corev1.Node, now time.Time) (corev1.Node, bool) {
+	out := *node.DeepCopy()
+	for i, c := range out.Status.Conditions {
+		if c.Type != corev1.NodeReady {
+			continue
+		}
+		if c.Status == corev1.ConditionTrue {
+			return node, false
+		}
+		out.Status.Conditions[i] = readyCondition(now)
+		return out, true
+	}
+	out.Status.Conditions = append(out.Status.Conditions, readyCondition(now))
+	return out, true
+}
+
+func simulatedLease(name string, now time.Time) *coordinationv1.Lease {
+	seconds := nodeLeaseSeconds
+	renew := metav1.NewMicroTime(now)
+	return &coordinationv1.Lease{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "coordination.k8s.io/v1", Kind: "Lease"},
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: corev1.NamespaceNodeLease},
+		Spec: coordinationv1.LeaseSpec{
+			HolderIdentity:       &name,
+			LeaseDurationSeconds: &seconds,
+			RenewTime:            &renew,
+		},
+	}
+}
+
+// renewed は、lease の spec.renewTime を now にした複製を返す。
+func renewed(lease *unstructured.Unstructured, now time.Time) (*unstructured.Unstructured, error) {
+	next := lease.DeepCopy()
+	renew, err := metav1.NewMicroTime(now).MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	// MarshalJSON は引用符つきの文字列を返す。
+	if err := unstructured.SetNestedField(next.Object, string(renew[1:len(renew)-1]), "spec", "renewTime"); err != nil {
+		return nil, fmt.Errorf("kubernetes: set renewTime of lease %s: %w", lease.GetName(), err)
+	}
+	return next, nil
+}
+
+func toUnstructuredObject(obj any) (*unstructured.Unstructured, error) {
+	m, err := k8sruntime.DefaultUnstructuredConverter.ToUnstructured(obj)
+	if err != nil {
+		return nil, fmt.Errorf("kubernetes: convert %T: %w", obj, err)
+	}
+	return &unstructured.Unstructured{Object: m}, nil
+}

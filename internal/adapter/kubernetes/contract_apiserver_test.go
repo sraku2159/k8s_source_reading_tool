@@ -1,7 +1,7 @@
 //go:build kube_apiserver
 
 // 本物の kube-apiserver で動かす契約テスト。通常の go test では動かさない。動いているクラスタの kubeconfig
-// （namespace default に ConfigMap、Deployment、CRD を作成、削除できる権限）を渡して動かす。
+// （namespace default に ConfigMap、Deployment、CRD を、Node と kube-node-lease の Lease を作成、削除できる権限）を渡して動かす。
 //
 //	KAIDOKU_KUBECONFIG=<WorkDir>/components/certs/admin.kubeconfig \
 //	  go test -tags kube_apiserver -count=1 -v ./internal/adapter/kubernetes/
@@ -46,6 +46,14 @@ func TestAPIServerContractObjectSubmitter(t *testing.T) {
 			Object:    domain.Object{GVK: configMap, Namespace: "default", Name: name, Manifest: []byte("data:\n  mode: a\n")},
 			Updated:   domain.Object{GVK: configMap, Namespace: "default", Name: name, Manifest: []byte("data:\n  mode: b\n")},
 		}
+	})
+}
+
+// Node の模擬（#309）。テストのための名前の Node を作り、終わるときに消す。
+func TestAPIServerContractNodeSimulator(t *testing.T) {
+	kubeconfig := apiServerKubeconfig(t)
+	contract.RunNodeSimulator(t, func(t *testing.T) contract.NodeSimulatorFixture {
+		return nodeFixture(t, kubeconfig, "kaidoku-contract-node-"+uniqueSuffix())
 	})
 }
 
