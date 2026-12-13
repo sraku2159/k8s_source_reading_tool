@@ -1,0 +1,1 @@
+{"traces":[{"id":"20261213T122202.247Z-37ac7caf584e","object":{"gvk":{"group":"apps","version":"v1","kind":"Deployment"},"namespace":"default","name":"hello","operation":"OPERATION_CREATE"},"commit":"ecf6decece6a6de25a57aad9ba90b6ce580f6f78","startedAt":"2026-12-13T12:22:02.247795946Z","stepCount":575}]}

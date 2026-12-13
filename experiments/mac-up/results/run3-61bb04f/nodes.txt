@@ -1,0 +1,2 @@
+NAME             STATUS   ROLES    AGE   VERSION
+kaidoku-node-0   Ready    <none>   37s   

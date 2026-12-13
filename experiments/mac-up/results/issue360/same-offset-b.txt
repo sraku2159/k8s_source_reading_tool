@@ -1,0 +1,2 @@
+probecheck-pid=12
+{"arch":"arm64","env":{"attach_path":"tracefs","btf_vmlinux":"yes","cap_eff":"000000c0a80425fb","kernel":"7.2.12-orbstack-00394-gbecdd6130068","perf_event_paranoid":"2","seccomp":"2","tracefs_mounted":"true","unprivileged_bpf_disabled":"2","uprobe_pmu_type":"9","yama_ptrace_scope":"1"},"failed_step":"tracefs_write_uprobe_events","error":"write /sys/kernel/tracing/uprobe_events: file exists","hits":0,"target_pid_in_box":6}

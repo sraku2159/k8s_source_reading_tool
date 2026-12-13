@@ -1,0 +1,1585 @@
+#0 building with "orbstack" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 3.06kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 2.6s
+
+#3 docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#3 resolve docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183 0.0s done
+#3 sha256:2a7313260ffd27f0b060b2dd0e210bcedbf117162e75a3035ed2355fd9842e99 1.13kB / 1.13kB done
+#3 sha256:cc621388b9ba8505964a951fefb57fe9f65ed9669d174bf8473a7ae6e47665b9 1.41kB / 1.41kB done
+#3 sha256:d767384bcc0f67e87fc678874f8ec62ddb408aeeb26def25b05e6be08c790ed7 0B / 13.93MB 0.1s
+#3 sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183 9.08kB / 9.08kB done
+#3 sha256:d767384bcc0f67e87fc678874f8ec62ddb408aeeb26def25b05e6be08c790ed7 1.05MB / 13.93MB 0.9s
+#3 sha256:d767384bcc0f67e87fc678874f8ec62ddb408aeeb26def25b05e6be08c790ed7 2.10MB / 13.93MB 1.2s
+#3 sha256:d767384bcc0f67e87fc678874f8ec62ddb408aeeb26def25b05e6be08c790ed7 3.15MB / 13.93MB 1.4s
+#3 sha256:d767384bcc0f67e87fc678874f8ec62ddb408aeeb26def25b05e6be08c790ed7 4.19MB / 13.93MB 1.9s
+#3 sha256:d767384bcc0f67e87fc678874f8ec62ddb408aeeb26def25b05e6be08c790ed7 5.24MB / 13.93MB 2.3s
+#3 sha256:d767384bcc0f67e87fc678874f8ec62ddb408aeeb26def25b05e6be08c790ed7 6.29MB / 13.93MB 2.5s
+#3 sha256:d767384bcc0f67e87fc678874f8ec62ddb408aeeb26def25b05e6be08c790ed7 7.34MB / 13.93MB 3.3s
+#3 sha256:d767384bcc0f67e87fc678874f8ec62ddb408aeeb26def25b05e6be08c790ed7 8.39MB / 13.93MB 4.6s
+#3 sha256:d767384bcc0f67e87fc678874f8ec62ddb408aeeb26def25b05e6be08c790ed7 9.44MB / 13.93MB 5.5s
+#3 sha256:d767384bcc0f67e87fc678874f8ec62ddb408aeeb26def25b05e6be08c790ed7 10.49MB / 13.93MB 6.7s
+#3 sha256:d767384bcc0f67e87fc678874f8ec62ddb408aeeb26def25b05e6be08c790ed7 11.53MB / 13.93MB 7.2s
+#3 sha256:d767384bcc0f67e87fc678874f8ec62ddb408aeeb26def25b05e6be08c790ed7 12.58MB / 13.93MB 8.2s
+#3 sha256:d767384bcc0f67e87fc678874f8ec62ddb408aeeb26def25b05e6be08c790ed7 13.63MB / 13.93MB 8.5s
+#3 sha256:d767384bcc0f67e87fc678874f8ec62ddb408aeeb26def25b05e6be08c790ed7 13.93MB / 13.93MB 8.6s done
+#3 extracting sha256:d767384bcc0f67e87fc678874f8ec62ddb408aeeb26def25b05e6be08c790ed7 0.1s done
+#3 DONE 8.7s
+
+#4 [internal] load metadata for docker.io/jdxcode/mise:2026.11.14
+#4 ...
+
+#5 [internal] load metadata for docker.io/library/debian:trixie-slim
+#5 DONE 1.6s
+
+#6 [internal] load metadata for docker.io/library/golang:1.27.4-trixie
+#6 ...
+
+#4 [internal] load metadata for docker.io/jdxcode/mise:2026.11.14
+#4 DONE 2.0s
+
+#7 [internal] load metadata for docker.io/library/node:26.13.1-trixie-slim
+#7 ...
+
+#6 [internal] load metadata for docker.io/library/golang:1.27.4-trixie
+#6 DONE 2.3s
+
+#7 [internal] load metadata for docker.io/library/node:26.13.1-trixie-slim
+#7 DONE 3.5s
+
+#8 [internal] load .dockerignore
+#8 transferring context: 194B done
+#8 DONE 0.1s
+
+#9 [internal] load build context
+#9 transferring context: 25.46MB 0.2s done
+#9 DONE 0.3s
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 resolve docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53 0.1s done
+#10 sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53 1.61kB / 1.61kB done
+#10 sha256:54b6a1cafedf6a36cdfbb7da93efbc6fc2fd4e73f941c352d3b5adbe825a7a10 860B / 860B done
+#10 sha256:538307e50cb89ef24d1f4d1427c21d3f1b2b13fcd8f3f069940e9a416a520d97 3.29kB / 3.29kB done
+#10 sha256:930c4439a13a68ea6e01c53d15e90006a31c8fd253e29744280a7b9d7e60b178 0B / 104.53kB 0.2s
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 0B / 65.98MB 0.2s
+#10 sha256:a3972b510c26a3a16bb0932259029a9188a25e336902adc8245fe7b8c6671a27 0B / 94B 0.2s
+#10 sha256:930c4439a13a68ea6e01c53d15e90006a31c8fd253e29744280a7b9d7e60b178 104.53kB / 104.53kB 0.8s done
+#10 sha256:a3972b510c26a3a16bb0932259029a9188a25e336902adc8245fe7b8c6671a27 94B / 94B 0.8s done
+#10 extracting sha256:930c4439a13a68ea6e01c53d15e90006a31c8fd253e29744280a7b9d7e60b178 done
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 4.19MB / 65.98MB 4.0s
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 5.24MB / 65.98MB 9.1s
+#10 ...
+
+#11 [base 1/3] FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+#11 resolve docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 0.1s done
+#11 sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 8.97kB / 8.97kB done
+#11 sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b 1.04kB / 1.04kB done
+#11 sha256:486bbdb6417a70eba0898bf3a24a44648eb27938ac952f5bf7db09eca27ef7a6 466B / 466B done
+#11 sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6 4.19MB / 30.20MB 9.9s
+#11 ...
+
+#12 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#12 resolve docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 0.1s done
+#12 sha256:d6de7a0224ea50b431430d87087227520b70d1087dd9d5130805c4c7b35a6d37 4.48kB / 4.48kB done
+#12 sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 5.15kB / 5.15kB done
+#12 sha256:519b9d98b6eaca701fd4692e984f96f20e6a441030a2ea612cb329a30c810b5f 1.73kB / 1.73kB done
+#12 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 resolve docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 0.1s done
+#13 sha256:5bd30d78fe7788dc760abe3e3437434781b3164e50fadc24611fa7fbc0cfb6ba 2.32kB / 2.32kB done
+#13 sha256:9bbd1b0ecc87070a73e69b6f23f2857b3a9be7765178380073e2a6596466f5cb 3.06kB / 3.06kB done
+#13 sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 9.05kB / 9.05kB done
+#13 sha256:6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093 3.15MB / 49.77MB 10.1s
+#13 ...
+
+#11 [base 1/3] FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+#11 sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6 5.24MB / 30.20MB 15.0s
+#11 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093 5.24MB / 49.77MB 16.9s
+#13 ...
+
+#11 [base 1/3] FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+#11 sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6 6.29MB / 30.20MB 20.1s
+#11 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 10.49MB / 65.98MB 20.1s
+#10 ...
+
+#12 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#12 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 14.68MB / 65.98MB 22.2s
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 18.87MB / 65.98MB 24.3s
+#10 ...
+
+#12 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#12 sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6 7.34MB / 30.20MB 27.0s
+#12 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093 8.39MB / 49.77MB 27.1s
+#13 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 23.07MB / 65.98MB 28.6s
+#10 ...
+
+#11 [base 1/3] FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+#11 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 26.21MB / 65.98MB 33.8s
+#10 ...
+
+#11 [base 1/3] FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+#11 sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6 13.63MB / 30.20MB 37.1s
+#11 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 ...
+
+#12 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#12 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093 12.58MB / 49.77MB 37.4s
+#13 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 26.21MB / 65.98MB 38.8s
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 27.26MB / 65.98MB 43.9s
+#10 ...
+
+#11 [base 1/3] FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+#11 sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6 20.97MB / 30.20MB 44.4s
+#11 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 ...
+
+#12 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#12 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093 18.87MB / 49.77MB 47.6s
+#13 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 27.26MB / 65.98MB 49.0s
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 28.31MB / 65.98MB 54.1s
+#10 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093 25.17MB / 49.77MB 54.4s
+#13 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 ...
+
+#11 [base 1/3] FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+#11 sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6 28.31MB / 30.20MB 54.6s
+#11 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 ...
+
+#11 [base 1/3] FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+#11 sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6 30.20MB / 30.20MB 56.3s done
+#11 extracting sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6 0.7s done
+#11 DONE 57.3s
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 ...
+
+#12 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#12 sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6 30.20MB / 30.20MB 56.3s done
+#12 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 29.36MB / 65.98MB 59.1s
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 30.41MB / 65.98MB 64.2s
+#10 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093 30.41MB / 49.77MB 64.7s
+#13 sha256:2dacf7f1531c38a9330958dd49f965097481ac7feb033dbc834cab26a8120fa0 3.15MB / 25.05MB 64.7s
+#13 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 34.60MB / 65.98MB 67.1s
+#10 ...
+
+#14 [base 2/3] RUN apt-get update     && apt-get install -y --no-install-recommends ca-certificates tini     && rm -rf /var/lib/apt/lists/*
+#14 0.662 Get:1 http://deb.debian.org/debian trixie InRelease [140 kB]
+#14 2.257 Get:2 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]
+#14 3.254 Get:3 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]
+#14 3.896 Get:4 http://deb.debian.org/debian trixie/main arm64 Packages [9615 kB]
+#14 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 37.75MB / 65.98MB 72.2s
+#10 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093 34.60MB / 49.77MB 74.8s
+#13 sha256:2dacf7f1531c38a9330958dd49f965097481ac7feb033dbc834cab26a8120fa0 5.24MB / 25.05MB 74.8s
+#13 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 39.85MB / 65.98MB 77.3s
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 41.94MB / 65.98MB 82.3s
+#10 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093 40.89MB / 49.77MB 82.4s
+#13 sha256:2dacf7f1531c38a9330958dd49f965097481ac7feb033dbc834cab26a8120fa0 8.39MB / 25.05MB 82.4s
+#13 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 45.09MB / 65.98MB 87.3s
+#10 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093 44.04MB / 49.77MB 90.1s
+#13 sha256:2dacf7f1531c38a9330958dd49f965097481ac7feb033dbc834cab26a8120fa0 11.53MB / 25.05MB 90.1s
+#13 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 46.14MB / 65.98MB 92.4s
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 48.23MB / 65.98MB 97.4s
+#10 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093 47.19MB / 49.77MB 97.8s
+#13 sha256:2dacf7f1531c38a9330958dd49f965097481ac7feb033dbc834cab26a8120fa0 19.92MB / 25.05MB 97.8s
+#13 sha256:2dacf7f1531c38a9330958dd49f965097481ac7feb033dbc834cab26a8120fa0 22.02MB / 25.05MB 98.7s
+#13 sha256:2dacf7f1531c38a9330958dd49f965097481ac7feb033dbc834cab26a8120fa0 24.12MB / 25.05MB 99.8s
+#13 sha256:2dacf7f1531c38a9330958dd49f965097481ac7feb033dbc834cab26a8120fa0 25.05MB / 25.05MB 100.4s done
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 0B / 67.63MB 100.5s
+#13 sha256:6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093 49.28MB / 49.77MB 103.0s
+#13 sha256:6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093 49.77MB / 49.77MB 103.4s done
+#13 extracting sha256:6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 0B / 98.67MB 103.5s
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 4.19MB / 67.63MB 104.0s
+#13 extracting sha256:6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093 1.0s done
+#13 extracting sha256:2dacf7f1531c38a9330958dd49f965097481ac7feb033dbc834cab26a8120fa0
+#13 extracting sha256:2dacf7f1531c38a9330958dd49f965097481ac7feb033dbc834cab26a8120fa0 0.3s done
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 8.39MB / 67.63MB 106.0s
+#13 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 55.57MB / 65.98MB 107.9s
+#10 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 5.24MB / 98.67MB 108.1s
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 12.58MB / 67.63MB 108.6s
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 16.78MB / 67.63MB 111.9s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 10.49MB / 98.67MB 113.1s
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 19.92MB / 67.63MB 117.0s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 15.73MB / 98.67MB 117.4s
+#13 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 58.72MB / 65.98MB 118.2s
+#10 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 24.12MB / 67.63MB 119.2s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 20.97MB / 98.67MB 120.6s
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 28.31MB / 67.63MB 122.8s
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 32.51MB / 67.63MB 125.5s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 26.21MB / 98.67MB 125.5s
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 36.70MB / 67.63MB 127.7s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 31.46MB / 98.67MB 128.2s
+#13 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 65.01MB / 65.98MB 128.4s
+#10 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 0B / 67.78MB 130.3s
+#13 ...
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 65.98MB / 65.98MB 130.3s done
+#10 extracting sha256:51d812db2a751c8ebdbd32b1c4d3e08af842560b3c4c2f3931925bc6cd5be546 0.5s done
+#10 extracting sha256:a3972b510c26a3a16bb0932259029a9188a25e336902adc8245fe7b8c6671a27 done
+#10 DONE 131.0s
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 40.89MB / 67.63MB 131.2s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 36.70MB / 98.67MB 132.4s
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 2.10MB / 67.78MB 135.4s
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 44.04MB / 67.63MB 136.3s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 39.85MB / 98.67MB 137.6s
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 48.23MB / 67.63MB 140.1s
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 5.24MB / 67.78MB 140.4s
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 52.43MB / 67.63MB 142.4s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 42.99MB / 98.67MB 142.7s
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 9.44MB / 67.78MB 144.8s
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 54.53MB / 67.63MB 147.4s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 44.04MB / 98.67MB 147.7s
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 13.63MB / 67.78MB 147.7s
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 58.72MB / 67.63MB 150.1s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 46.14MB / 98.67MB 152.8s
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 14.68MB / 67.78MB 152.8s
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 62.91MB / 67.63MB 153.7s
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 67.11MB / 67.63MB 157.2s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 51.38MB / 98.67MB 157.4s
+#13 sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 67.63MB / 67.63MB 157.7s done
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 16.78MB / 67.78MB 157.8s
+#13 extracting sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 0.1s
+#13 sha256:d766d7d230fe52175fa8f8a33416fbd46d91db9bd4e5d52848d52618ab248779 0B / 126B 157.8s
+#13 sha256:d766d7d230fe52175fa8f8a33416fbd46d91db9bd4e5d52848d52618ab248779 126B / 126B 158.0s done
+#13 sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1 0B / 32B 158.2s
+#13 sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1 32B / 32B 158.2s done
+#13 ...
+
+#12 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#12 sha256:e40eea6f3a7824577cc8258991d4cbab0020f2449cedc7a2d2d49594cd4207e5 0B / 3.31kB 158.3s
+#12 extracting sha256:e40eea6f3a7824577cc8258991d4cbab0020f2449cedc7a2d2d49594cd4207e5 done
+#12 sha256:e40eea6f3a7824577cc8258991d4cbab0020f2449cedc7a2d2d49594cd4207e5 3.31kB / 3.31kB 159.1s done
+#12 sha256:35273983e8ab838201fc151c0b023dc1971a77484939ef43572368aae2faa177 0B / 55.93MB 159.3s
+#12 sha256:35273983e8ab838201fc151c0b023dc1971a77484939ef43572368aae2faa177 3.15MB / 55.93MB 164.4s
+#12 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 62.91MB / 98.67MB 165.8s
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 27.26MB / 67.78MB 165.8s
+#13 extracting sha256:873295aab70feef1201ca10ab9b403b459ce2e560c88640595466a3bb0b2c5ed 1.4s done
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 31.46MB / 67.78MB 167.8s
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 35.65MB / 67.78MB 170.4s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 67.11MB / 98.67MB 170.8s
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 39.85MB / 67.78MB 173.6s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 71.30MB / 98.67MB 175.8s
+#13 ...
+
+#12 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#12 sha256:35273983e8ab838201fc151c0b023dc1971a77484939ef43572368aae2faa177 6.29MB / 55.93MB 175.9s
+#12 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 44.04MB / 67.78MB 176.6s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 76.55MB / 98.67MB 179.6s
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 48.23MB / 67.78MB 180.0s
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 52.43MB / 67.78MB 183.5s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 80.74MB / 98.67MB 184.7s
+#13 ...
+
+#12 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#12 sha256:35273983e8ab838201fc151c0b023dc1971a77484939ef43572368aae2faa177 11.53MB / 55.93MB 186.2s
+#12 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 56.62MB / 67.78MB 187.7s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 84.93MB / 98.67MB 189.8s
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 60.82MB / 67.78MB 191.0s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 87.03MB / 98.67MB 195.1s
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 63.96MB / 67.78MB 196.1s
+#13 ...
+
+#12 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#12 sha256:35273983e8ab838201fc151c0b023dc1971a77484939ef43572368aae2faa177 19.92MB / 55.93MB 196.5s
+#12 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 ...
+
+#14 [base 2/3] RUN apt-get update     && apt-get install -y --no-install-recommends ca-certificates tini     && rm -rf /var/lib/apt/lists/*
+#14 132.8 Get:5 http://deb.debian.org/debian trixie-updates/main arm64 Packages [1108 B]
+#14 132.8 Get:6 http://deb.debian.org/debian-security trixie-security/main arm64 Packages [330 kB]
+#14 135.6 Fetched 10.2 MB in 2min 15s (75.1 kB/s)
+#14 135.6 Reading package lists...
+#14 135.9 Reading package lists...
+#14 136.2 Building dependency tree...
+#14 136.3 Reading state information...
+#14 136.4 The following additional packages will be installed:
+#14 136.4   libssl3t64 openssl openssl-provider-legacy
+#14 136.5 The following NEW packages will be installed:
+#14 136.5   ca-certificates openssl tini
+#14 136.5 The following packages will be upgraded:
+#14 136.5   libssl3t64 openssl-provider-legacy
+#14 136.7 2 upgraded, 3 newly installed, 0 to remove and 5 not upgraded.
+#14 136.7 Need to get 4988 kB of archives.
+#14 136.7 After this operation, 3781 kB of additional disk space will be used.
+#14 136.7 Get:1 http://deb.debian.org/debian-security trixie-security/main arm64 openssl-provider-legacy arm64 3.5.10-1~deb13u1 [323 kB]
+#14 138.4 Get:2 http://deb.debian.org/debian-security trixie-security/main arm64 libssl3t64 arm64 3.5.10-1~deb13u1 [2782 kB]
+#14 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 88.08MB / 98.67MB 200.2s
+#13 sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 67.78MB / 67.78MB 200.5s done
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 92.27MB / 98.67MB 205.2s
+#13 ...
+
+#12 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#12 sha256:35273983e8ab838201fc151c0b023dc1971a77484939ef43572368aae2faa177 31.46MB / 55.93MB 206.8s
+#12 sha256:c4c44d81f98bc5df05307937bf1c044d49d63b30e8c8ca3dab00f2eea5dc739b 448B / 448B 204.5s done
+#12 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 97.52MB / 98.67MB 209.8s
+#13 sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 98.67MB / 98.67MB 213.4s done
+#13 extracting sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729
+#13 extracting sha256:77330a6b9d88725fdcdded8b31174db31793005ca044005f764048857fcc3729 1.4s done
+#13 extracting sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd
+#13 ...
+
+#12 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#12 sha256:35273983e8ab838201fc151c0b023dc1971a77484939ef43572368aae2faa177 55.93MB / 55.93MB 216.1s done
+#12 extracting sha256:35273983e8ab838201fc151c0b023dc1971a77484939ef43572368aae2faa177 0.5s
+#12 ...
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 ...
+
+#12 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#12 extracting sha256:35273983e8ab838201fc151c0b023dc1971a77484939ef43572368aae2faa177 1.1s done
+#12 extracting sha256:c4c44d81f98bc5df05307937bf1c044d49d63b30e8c8ca3dab00f2eea5dc739b done
+#12 DONE 217.8s
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 ...
+
+#15 [ui 2/7] WORKDIR /src/ui
+#15 DONE 0.3s
+
+#16 [ui 3/7] COPY ui/package.json ui/package-lock.json ./
+#16 DONE 0.1s
+
+#13 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#13 extracting sha256:2570c62d304fb94a946f8e736b532b0adcafee91acb6c9c2d10806ac87bb96bd 3.3s done
+#13 extracting sha256:d766d7d230fe52175fa8f8a33416fbd46d91db9bd4e5d52848d52618ab248779 done
+#13 extracting sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1 done
+#13 DONE 218.6s
+
+#17 [ui 4/7] RUN --mount=type=cache,target=/root/.npm npm ci
+#17 ...
+
+#18 [kaidoku 2/7] WORKDIR /src
+#18 DONE 0.1s
+
+#19 [kaidoku 3/7] COPY go.mod go.sum ./
+#19 DONE 0.1s
+
+#20 [kaidoku 4/7] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#20 ...
+
+#14 [base 2/3] RUN apt-get update     && apt-get install -y --no-install-recommends ca-certificates tini     && rm -rf /var/lib/apt/lists/*
+#14 159.8 Get:3 http://deb.debian.org/debian-security trixie-security/main arm64 openssl arm64 3.5.10-1~deb13u1 [1489 kB]
+#14 161.0 Get:4 http://deb.debian.org/debian trixie/main arm64 ca-certificates all 20250419+deb13u1 [161 kB]
+#14 161.1 Get:5 http://deb.debian.org/debian trixie/main arm64 tini arm64 0.19.0-3+b8 [234 kB]
+#14 161.5 debconf: unable to initialize frontend: Dialog
+#14 161.5 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#14 161.5 debconf: falling back to frontend: Readline
+#14 161.5 debconf: unable to initialize frontend: Readline
+#14 161.5 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/aarch64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/aarch64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/aarch64-linux-gnu/perl-base /usr/lib/aarch64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8, <STDIN> line 5.)
+#14 161.5 debconf: falling back to frontend: Teletype
+#14 161.5 debconf: unable to initialize frontend: Teletype
+#14 161.5 debconf: (This frontend requires a controlling tty.)
+#14 161.5 debconf: falling back to frontend: Noninteractive
+#14 161.9 Preconfiguring packages ...
+#14 162.0 Fetched 4988 kB in 25s (200 kB/s)
+#14 162.0 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 4947 files and directories currently installed.)
+#14 162.0 Preparing to unpack .../openssl-provider-legacy_3.5.10-1~deb13u1_arm64.deb ...
+#14 162.0 Unpacking openssl-provider-legacy (3.5.10-1~deb13u1) over (3.5.9-1~deb13u1) ...
+#14 162.0 Setting up openssl-provider-legacy (3.5.10-1~deb13u1) ...
+#14 162.1 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 4947 files and directories currently installed.)
+#14 162.1 Preparing to unpack .../libssl3t64_3.5.10-1~deb13u1_arm64.deb ...
+#14 162.1 Unpacking libssl3t64:arm64 (3.5.10-1~deb13u1) over (3.5.9-1~deb13u1) ...
+#14 162.2 Setting up libssl3t64:arm64 (3.5.10-1~deb13u1) ...
+#14 162.2 Selecting previously unselected package openssl.
+#14 162.2 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 4947 files and directories currently installed.)
+#14 162.2 Preparing to unpack .../openssl_3.5.10-1~deb13u1_arm64.deb ...
+#14 162.2 Unpacking openssl (3.5.10-1~deb13u1) ...
+#14 162.3 Selecting previously unselected package ca-certificates.
+#14 162.3 Preparing to unpack .../ca-certificates_20250419+deb13u1_all.deb ...
+#14 162.3 Unpacking ca-certificates (20250419+deb13u1) ...
+#14 162.3 Selecting previously unselected package tini.
+#14 162.3 Preparing to unpack .../tini_0.19.0-3+b8_arm64.deb ...
+#14 162.3 Unpacking tini (0.19.0-3+b8) ...
+#14 162.4 Setting up tini (0.19.0-3+b8) ...
+#14 162.4 Setting up openssl (3.5.10-1~deb13u1) ...
+#14 162.4 Setting up ca-certificates (20250419+deb13u1) ...
+#14 162.4 debconf: unable to initialize frontend: Dialog
+#14 162.4 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#14 162.4 debconf: falling back to frontend: Readline
+#14 162.4 debconf: unable to initialize frontend: Readline
+#14 162.4 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/aarch64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/aarch64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/aarch64-linux-gnu/perl-base /usr/lib/aarch64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8.)
+#14 162.4 debconf: falling back to frontend: Teletype
+#14 162.4 debconf: unable to initialize frontend: Teletype
+#14 162.4 debconf: (This frontend requires a controlling tty.)
+#14 162.4 debconf: falling back to frontend: Noninteractive
+#14 162.6 Updating certificates in /etc/ssl/certs...
+#14 162.8 148 added, 0 removed; done.
+#14 162.8 Processing triggers for libc-bin (2.41-12+deb13u5) ...
+#14 162.8 Processing triggers for ca-certificates (20250419+deb13u1) ...
+#14 162.8 Updating certificates in /etc/ssl/certs...
+#14 163.0 0 added, 0 removed; done.
+#14 163.0 Running hooks in /etc/ca-certificates/update.d...
+#14 163.0 done.
+#14 DONE 163.0s
+
+#17 [ui 4/7] RUN --mount=type=cache,target=/root/.npm npm ci
+#17 26.57 
+#17 26.57 added 269 packages, and audited 270 packages in 26s
+#17 26.57 
+#17 26.57 62 packages are looking for funding
+#17 26.57   run `npm fund` for details
+#17 26.58 
+#17 26.58 2 vulnerabilities (1 moderate, 1 high)
+#17 26.58 
+#17 26.58 To address all issues (including breaking changes), run:
+#17 26.58   npm audit fix --force
+#17 26.58 
+#17 26.58 Run `npm audit` for details.
+#17 26.58 npm notice
+#17 26.58 npm notice New major version of npm available! 11.20.0 -> 12.2.3
+#17 26.58 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#17 26.58 npm notice To update run: npm install -g npm@12.2.3
+#17 26.58 npm notice
+#17 DONE 26.9s
+
+#20 [kaidoku 4/7] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#20 ...
+
+#21 [ui 5/7] COPY ui/ ./
+#21 DONE 0.1s
+
+#22 [ui 6/7] COPY internal/adapter/httpapi/web/ /src/internal/adapter/httpapi/web/
+#22 DONE 0.0s
+
+#23 [ui 7/7] RUN npm run build
+#23 0.341 
+#23 0.341 > kaidoku-dev-ui@0.0.0 build
+#23 0.341 > tsc -p tsconfig.json && vite build
+#23 0.341 
+#23 2.228 vite v8.4.1 building client environment for production...
+#23 2.235 transforming...
+#23 2.525 ✓ 1531 modules transformed.
+#23 2.591 rendering chunks...
+#23 2.849 computing gzip size...
+#23 2.882 ../internal/adapter/httpapi/web/dist/.gitkeep                                  0.00 kB
+#23 2.882 ../internal/adapter/httpapi/web/dist/index.html                                0.39 kB │ gzip:     0.26 kB
+#23 2.882 ../internal/adapter/httpapi/web/dist/assets/codicon-MIjLT6Vj.ttf             154.52 kB
+#23 2.882 ../internal/adapter/httpapi/web/dist/assets/editor.worker-DoNI_QNq.js        341.31 kB
+#23 2.882 ../internal/adapter/httpapi/web/dist/assets/yaml.worker-CFCakvHS.js        1,096.58 kB
+#23 2.882 ../internal/adapter/httpapi/web/dist/assets/index-BNjmgm1_.css                16.03 kB │ gzip:     2.71 kB
+#23 2.882 ../internal/adapter/httpapi/web/dist/assets/MonacoYamlEditor-DGUF3Ctp.css    190.74 kB │ gzip:    27.97 kB
+#23 2.882 ../internal/adapter/httpapi/web/dist/assets/yaml-BBds67CP.js                   3.54 kB │ gzip:     1.29 kB
+#23 2.882 ../internal/adapter/httpapi/web/dist/assets/index-BGfL61kd.js                881.17 kB │ gzip:   280.66 kB
+#23 2.882 ../internal/adapter/httpapi/web/dist/assets/MonacoYamlEditor-B3TFf4mv.js   4,036.21 kB │ gzip: 1,034.05 kB
+#23 2.882 
+#23 2.882 [plugin builtin:vite-reporter] 
+#23 2.882 (!) Some chunks are larger than 500 kB after minification. Consider:
+#23 2.882 - Using dynamic import() to code-split the application
+#23 2.882 - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+#23 2.882 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+#23 2.883 [MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use no memo" in "node_modules/react-compiler-runtime/dist/index.js" may not be preserved when bundling.
+#23 2.883     ╭─[ node_modules/react-compiler-runtime/dist/index.js:14:1 ]
+#23 2.883     │
+#23 2.883  14 │ "use no memo";
+#23 2.883     │ ───────┬──────  
+#23 2.883     │        ╰──────── module level directive may not be preserved
+#23 2.883     │ 
+#23 2.883     │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+#23 2.883 ────╯
+#23 2.883 
+#23 2.883 ✓ built in 654ms
+#23 2.908 npm notice
+#23 2.908 npm notice New major version of npm available! 11.20.0 -> 12.2.3
+#23 2.908 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#23 2.908 npm notice To update run: npm install -g npm@12.2.3
+#23 2.908 npm notice
+#23 DONE 3.0s
+
+#20 [kaidoku 4/7] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#20 DONE 53.1s
+
+#24 [kaidoku 5/7] COPY . .
+#24 DONE 0.3s
+
+#25 [kaidoku 6/7] COPY --from=ui /src/internal/adapter/httpapi/web/dist/ internal/adapter/httpapi/web/dist/
+#25 DONE 0.0s
+
+#26 [kaidoku 7/7] RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build     go build -trimpath -o /out/kaidoku-dev ./cmd/kaidoku-dev
+#26 DONE 10.3s
+
+#27 [base 3/3] COPY --from=kaidoku /out/kaidoku-dev /usr/local/bin/kaidoku-dev
+#27 DONE 0.1s
+
+#28 [build 1/2] RUN apt-get update     && apt-get install -y --no-install-recommends git make gcc libc6-dev bash     && rm -rf /var/lib/apt/lists/*
+#28 2.126 Get:1 http://deb.debian.org/debian trixie InRelease [140 kB]
+#28 2.324 Get:2 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]
+#28 2.406 Get:3 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]
+#28 2.444 Get:4 http://deb.debian.org/debian trixie/main arm64 Packages [9615 kB]
+#28 11.33 Get:5 http://deb.debian.org/debian trixie-updates/main arm64 Packages [1108 B]
+#28 11.34 Get:6 http://deb.debian.org/debian-security trixie-security/main arm64 Packages [330 kB]
+#28 11.91 Fetched 10.2 MB in 12s (869 kB/s)
+#28 11.91 Reading package lists...
+#28 12.22 Reading package lists...
+#28 12.52 Building dependency tree...
+#28 12.61 Reading state information...
+#28 12.72 bash is already the newest version (5.2.37-2+b10).
+#28 12.72 bash set to manually installed.
+#28 12.72 The following additional packages will be installed:
+#28 12.72   binutils binutils-aarch64-linux-gnu binutils-common cpp cpp-14
+#28 12.72   cpp-14-aarch64-linux-gnu cpp-aarch64-linux-gnu gcc-14
+#28 12.72   gcc-14-aarch64-linux-gnu gcc-aarch64-linux-gnu git-man libasan8 libatomic1
+#28 12.72   libbinutils libbrotli1 libc-bin libc-dev-bin libc6 libcc1-0 libcom-err2
+#28 12.72   libcrypt-dev libctf-nobfd0 libctf0 libcurl3t64-gnutls liberror-perl
+#28 12.72   libexpat1 libffi8 libgcc-14-dev libgdbm-compat4t64 libgdbm6t64
+#28 12.72   libgnutls30t64 libgomp1 libgprofng0 libgssapi-krb5-2 libhwasan0 libidn2-0
+#28 12.72   libisl23 libitm1 libjansson4 libk5crypto3 libkeyutils1 libkrb5-3
+#28 12.72   libkrb5support0 libldap2 liblsan0 libmpc3 libmpfr6 libnghttp2-14
+#28 12.72   libnghttp3-9 libngtcp2-16 libngtcp2-crypto-gnutls8 libp11-kit0 libperl5.40
+#28 12.72   libpsl5t64 librtmp1 libsasl2-2 libsasl2-modules-db libsframe1 libssh2-1t64
+#28 12.72   libtasn1-6 libtsan2 libubsan1 libunistring5 linux-libc-dev perl
+#28 12.72   perl-modules-5.40 rpcsvc-proto
+#28 12.72 Suggested packages:
+#28 12.72   binutils-doc gprofng-gui binutils-gold cpp-doc gcc-14-locales cpp-14-doc
+#28 12.72   gcc-multilib manpages-dev autoconf automake libtool flex bison gdb gcc-doc
+#28 12.72   gcc-14-doc gdb-aarch64-linux-gnu gettext-base git-doc git-email git-gui gitk
+#28 12.72   gitweb git-cvs git-mediawiki git-svn libc-devtools glibc-doc gdbm-l10n
+#28 12.72   gnutls-bin krb5-doc krb5-user sensible-utils make-doc perl-doc
+#28 12.72   libterm-readline-gnu-perl | libterm-readline-perl-perl
+#28 12.72   libtap-harness-archive-perl
+#28 12.72 Recommended packages:
+#28 12.72   patch less ssh-client manpages manpages-dev krb5-locales libldap-common
+#28 12.72   publicsuffix libsasl2-modules netbase
+#28 12.90 The following NEW packages will be installed:
+#28 12.90   binutils binutils-aarch64-linux-gnu binutils-common cpp cpp-14
+#28 12.90   cpp-14-aarch64-linux-gnu cpp-aarch64-linux-gnu gcc gcc-14
+#28 12.90   gcc-14-aarch64-linux-gnu gcc-aarch64-linux-gnu git git-man libasan8
+#28 12.90   libatomic1 libbinutils libbrotli1 libc-dev-bin libc6-dev libcc1-0
+#28 12.90   libcom-err2 libcrypt-dev libctf-nobfd0 libctf0 libcurl3t64-gnutls
+#28 12.90   liberror-perl libexpat1 libffi8 libgcc-14-dev libgdbm-compat4t64 libgdbm6t64
+#28 12.90   libgnutls30t64 libgomp1 libgprofng0 libgssapi-krb5-2 libhwasan0 libidn2-0
+#28 12.90   libisl23 libitm1 libjansson4 libk5crypto3 libkeyutils1 libkrb5-3
+#28 12.90   libkrb5support0 libldap2 liblsan0 libmpc3 libmpfr6 libnghttp2-14
+#28 12.90   libnghttp3-9 libngtcp2-16 libngtcp2-crypto-gnutls8 libp11-kit0 libperl5.40
+#28 12.90   libpsl5t64 librtmp1 libsasl2-2 libsasl2-modules-db libsframe1 libssh2-1t64
+#28 12.90   libtasn1-6 libtsan2 libubsan1 libunistring5 linux-libc-dev make perl
+#28 12.90   perl-modules-5.40 rpcsvc-proto
+#28 12.90 The following packages will be upgraded:
+#28 12.90   libc-bin libc6
+#28 13.61 2 upgraded, 69 newly installed, 0 to remove and 3 not upgraded.
+#28 13.61 Need to get 76.8 MB of archives.
+#28 13.61 After this operation, 330 MB of additional disk space will be used.
+#28 13.61 Get:1 http://deb.debian.org/debian-security trixie-security/main arm64 libc6 arm64 2.41-12+deb13u6 [2481 kB]
+#28 16.92 Get:2 http://deb.debian.org/debian-security trixie-security/main arm64 libc-bin arm64 2.41-12+deb13u6 [553 kB]
+#28 17.16 Get:3 http://deb.debian.org/debian trixie/main arm64 libexpat1 arm64 2.9.0-1~deb13u1 [114 kB]
+#28 17.19 Get:4 http://deb.debian.org/debian trixie/main arm64 perl-modules-5.40 all 5.40.1-6+deb13u1 [3014 kB]
+#28 19.26 Get:5 http://deb.debian.org/debian trixie/main arm64 libgdbm6t64 arm64 1.24-2 [74.0 kB]
+#28 19.29 Get:6 http://deb.debian.org/debian trixie/main arm64 libgdbm-compat4t64 arm64 1.24-2 [50.3 kB]
+#28 19.32 Get:7 http://deb.debian.org/debian trixie/main arm64 libperl5.40 arm64 5.40.1-6+deb13u1 [4138 kB]
+#28 24.14 Get:8 http://deb.debian.org/debian trixie/main arm64 perl arm64 5.40.1-6+deb13u1 [268 kB]
+#28 24.35 Get:9 http://deb.debian.org/debian trixie/main arm64 libsframe1 arm64 2.44-3 [77.8 kB]
+#28 24.43 Get:10 http://deb.debian.org/debian trixie/main arm64 binutils-common arm64 2.44-3 [2509 kB]
+#28 26.74 Get:11 http://deb.debian.org/debian trixie/main arm64 libbinutils arm64 2.44-3 [660 kB]
+#28 27.01 Get:12 http://deb.debian.org/debian trixie/main arm64 libgprofng0 arm64 2.44-3 [668 kB]
+#28 27.33 Get:13 http://deb.debian.org/debian trixie/main arm64 libctf-nobfd0 arm64 2.44-3 [152 kB]
+#28 27.38 Get:14 http://deb.debian.org/debian trixie/main arm64 libctf0 arm64 2.44-3 [84.2 kB]
+#28 27.42 Get:15 http://deb.debian.org/debian trixie/main arm64 libjansson4 arm64 2.14-2+b3 [39.2 kB]
+#28 27.45 Get:16 http://deb.debian.org/debian trixie/main arm64 binutils-aarch64-linux-gnu arm64 2.44-3 [820 kB]
+#28 27.70 Get:17 http://deb.debian.org/debian trixie/main arm64 binutils arm64 2.44-3 [262 kB]
+#28 27.78 Get:18 http://deb.debian.org/debian trixie/main arm64 libisl23 arm64 0.27-1 [601 kB]
+#28 27.95 Get:19 http://deb.debian.org/debian trixie/main arm64 libmpfr6 arm64 4.2.2-1 [685 kB]
+#28 28.15 Get:20 http://deb.debian.org/debian trixie/main arm64 libmpc3 arm64 1.3.1-1+b3 [50.5 kB]
+#28 28.16 Get:21 http://deb.debian.org/debian trixie/main arm64 cpp-14-aarch64-linux-gnu arm64 14.2.0-19 [9169 kB]
+#28 40.63 Get:22 http://deb.debian.org/debian trixie/main arm64 cpp-14 arm64 14.2.0-19 [1276 B]
+#28 40.63 Get:23 http://deb.debian.org/debian trixie/main arm64 cpp-aarch64-linux-gnu arm64 4:14.2.0-1 [4832 B]
+#28 40.63 Get:24 http://deb.debian.org/debian trixie/main arm64 cpp arm64 4:14.2.0-1 [1568 B]
+#28 40.63 Get:25 http://deb.debian.org/debian trixie/main arm64 libcc1-0 arm64 14.2.0-19 [42.2 kB]
+#28 40.66 Get:26 http://deb.debian.org/debian trixie/main arm64 libgomp1 arm64 14.2.0-19 [124 kB]
+#28 40.74 Get:27 http://deb.debian.org/debian trixie/main arm64 libitm1 arm64 14.2.0-19 [24.2 kB]
+#28 40.75 Get:28 http://deb.debian.org/debian trixie/main arm64 libatomic1 arm64 14.2.0-19 [10.1 kB]
+#28 40.85 Get:29 http://deb.debian.org/debian trixie/main arm64 libasan8 arm64 14.2.0-19 [2578 kB]
+#28 42.68 Get:30 http://deb.debian.org/debian trixie/main arm64 liblsan0 arm64 14.2.0-19 [1161 kB]
+#28 43.39 Get:31 http://deb.debian.org/debian trixie/main arm64 libtsan2 arm64 14.2.0-19 [2383 kB]
+#28 46.48 Get:32 http://deb.debian.org/debian trixie/main arm64 libubsan1 arm64 14.2.0-19 [1039 kB]
+#28 47.51 Get:33 http://deb.debian.org/debian trixie/main arm64 libhwasan0 arm64 14.2.0-19 [1442 kB]
+#28 48.83 Get:34 http://deb.debian.org/debian trixie/main arm64 libgcc-14-dev arm64 14.2.0-19 [2359 kB]
+#28 50.76 Get:35 http://deb.debian.org/debian trixie/main arm64 gcc-14-aarch64-linux-gnu arm64 14.2.0-19 [17.7 MB]
+#28 71.56 Get:36 http://deb.debian.org/debian trixie/main arm64 gcc-14 arm64 14.2.0-19 [529 kB]
+#28 71.97 Get:37 http://deb.debian.org/debian trixie/main arm64 gcc-aarch64-linux-gnu arm64 4:14.2.0-1 [1440 B]
+#28 71.97 Get:38 http://deb.debian.org/debian trixie/main arm64 gcc arm64 4:14.2.0-1 [5136 B]
+#28 71.97 Get:39 http://deb.debian.org/debian trixie/main arm64 libbrotli1 arm64 1.1.0-2+deb13u1 [294 kB]
+#28 72.19 Get:40 http://deb.debian.org/debian trixie/main arm64 libunistring5 arm64 1.3-2 [453 kB]
+#28 72.57 Get:41 http://deb.debian.org/debian trixie/main arm64 libidn2-0 arm64 2.3.8-2 [107 kB]
+#28 72.62 Get:42 http://deb.debian.org/debian trixie/main arm64 libffi8 arm64 3.4.8-2 [21.3 kB]
+#28 72.63 Get:43 http://deb.debian.org/debian trixie/main arm64 libp11-kit0 arm64 0.25.5-3 [409 kB]
+#28 72.84 Get:44 http://deb.debian.org/debian trixie/main arm64 libtasn1-6 arm64 4.20.0-2+deb13u1 [47.3 kB]
+#28 72.86 Get:45 http://deb.debian.org/debian trixie/main arm64 libgnutls30t64 arm64 3.8.9-3+deb13u4 [1379 kB]
+#28 73.81 Get:46 http://deb.debian.org/debian-security trixie-security/main arm64 libkrb5support0 arm64 1.21.3-5+deb13u2 [33.2 kB]
+#28 73.83 Get:47 http://deb.debian.org/debian trixie/main arm64 libcom-err2 arm64 1.47.2-3+b12 [24.9 kB]
+#28 73.85 Get:48 http://deb.debian.org/debian-security trixie-security/main arm64 libk5crypto3 arm64 1.21.3-5+deb13u2 [82.2 kB]
+#28 73.93 Get:49 http://deb.debian.org/debian trixie/main arm64 libkeyutils1 arm64 1.6.3-6 [9716 B]
+#28 73.93 Get:50 http://deb.debian.org/debian-security trixie-security/main arm64 libkrb5-3 arm64 1.21.3-5+deb13u2 [309 kB]
+#28 74.11 Get:51 http://deb.debian.org/debian-security trixie-security/main arm64 libgssapi-krb5-2 arm64 1.21.3-5+deb13u2 [128 kB]
+#28 74.18 Get:52 http://deb.debian.org/debian trixie/main arm64 libsasl2-modules-db arm64 2.1.28+dfsg1-9 [20.1 kB]
+#28 74.19 Get:53 http://deb.debian.org/debian trixie/main arm64 libsasl2-2 arm64 2.1.28+dfsg1-9 [55.6 kB]
+#28 74.22 Get:54 http://deb.debian.org/debian trixie/main arm64 libldap2 arm64 2.6.10+dfsg-1 [179 kB]
+#28 74.42 Get:55 http://deb.debian.org/debian trixie/main arm64 libnghttp2-14 arm64 1.64.0-1.1+deb13u2 [71.6 kB]
+#28 74.53 Get:56 http://deb.debian.org/debian trixie/main arm64 libnghttp3-9 arm64 1.8.0-1 [63.2 kB]
+#28 74.59 Get:57 http://deb.debian.org/debian trixie/main arm64 libngtcp2-16 arm64 1.11.0-1+deb13u1 [121 kB]
+#28 74.66 Get:58 http://deb.debian.org/debian trixie/main arm64 libngtcp2-crypto-gnutls8 arm64 1.11.0-1+deb13u1 [28.4 kB]
+#28 74.68 Get:59 http://deb.debian.org/debian trixie/main arm64 libpsl5t64 arm64 0.21.2-1.1+b1 [57.1 kB]
+#28 74.71 Get:60 http://deb.debian.org/debian trixie/main arm64 librtmp1 arm64 2.4+20151223.gitfa8646d.1-2+b5 [56.8 kB]
+#28 74.74 Get:61 http://deb.debian.org/debian trixie/main arm64 libssh2-1t64 arm64 1.11.1-1+deb13u2 [236 kB]
+#28 74.92 Get:62 http://deb.debian.org/debian trixie/main arm64 libcurl3t64-gnutls arm64 8.14.1-2+deb13u7 [354 kB]
+#28 75.25 Get:63 http://deb.debian.org/debian trixie/main arm64 liberror-perl all 0.17030-1 [26.9 kB]
+#28 75.26 Get:64 http://deb.debian.org/debian trixie/main arm64 git-man all 1:2.47.3-0+deb13u1 [2205 kB]
+#28 79.21 Get:65 http://deb.debian.org/debian trixie/main arm64 git arm64 1:2.47.3-0+deb13u1 [8666 kB]
+#28 85.66 Get:66 http://deb.debian.org/debian-security trixie-security/main arm64 libc-dev-bin arm64 2.41-12+deb13u6 [60.2 kB]
+#28 85.70 Get:67 http://deb.debian.org/debian-security trixie-security/main arm64 linux-libc-dev all 6.12.121-1 [3173 kB]
+#28 89.49 Get:68 http://deb.debian.org/debian trixie/main arm64 libcrypt-dev arm64 1:4.4.38-1 [123 kB]
+#28 89.59 Get:69 http://deb.debian.org/debian trixie/main arm64 rpcsvc-proto arm64 1.4.3-1+b1 [60.5 kB]
+#28 89.61 Get:70 http://deb.debian.org/debian-security trixie-security/main arm64 libc6-dev arm64 2.41-12+deb13u6 [1627 kB]
+#28 90.71 Get:71 http://deb.debian.org/debian trixie/main arm64 make arm64 4.4.1-2 [452 kB]
+#28 91.41 debconf: unable to initialize frontend: Dialog
+#28 91.41 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#28 91.41 debconf: falling back to frontend: Readline
+#28 91.41 debconf: unable to initialize frontend: Readline
+#28 91.41 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/aarch64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/aarch64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/aarch64-linux-gnu/perl-base /usr/lib/aarch64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8, <STDIN> line 71.)
+#28 91.41 debconf: falling back to frontend: Teletype
+#28 91.42 debconf: unable to initialize frontend: Teletype
+#28 91.42 debconf: (This frontend requires a controlling tty.)
+#28 91.42 debconf: falling back to frontend: Noninteractive
+#28 92.30 Preconfiguring packages ...
+#28 92.33 Fetched 76.8 MB in 1min 18s (980 kB/s)
+#28 92.36 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5515 files and directories currently installed.)
+#28 92.36 Preparing to unpack .../libc6_2.41-12+deb13u6_arm64.deb ...
+#28 92.40 debconf: unable to initialize frontend: Dialog
+#28 92.40 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#28 92.40 debconf: falling back to frontend: Readline
+#28 92.40 debconf: unable to initialize frontend: Readline
+#28 92.40 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/aarch64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/aarch64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/aarch64-linux-gnu/perl-base /usr/lib/aarch64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8.)
+#28 92.40 debconf: falling back to frontend: Teletype
+#28 92.40 debconf: unable to initialize frontend: Teletype
+#28 92.40 debconf: (This frontend requires a controlling tty.)
+#28 92.40 debconf: falling back to frontend: Noninteractive
+#28 92.42 Unpacking libc6:arm64 (2.41-12+deb13u6) over (2.41-12+deb13u5) ...
+#28 92.60 Setting up libc6:arm64 (2.41-12+deb13u6) ...
+#28 92.63 debconf: unable to initialize frontend: Dialog
+#28 92.63 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#28 92.63 debconf: falling back to frontend: Readline
+#28 92.63 debconf: unable to initialize frontend: Readline
+#28 92.63 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/aarch64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/aarch64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/aarch64-linux-gnu/perl-base /usr/lib/aarch64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8.)
+#28 92.63 debconf: falling back to frontend: Teletype
+#28 92.63 debconf: unable to initialize frontend: Teletype
+#28 92.63 debconf: (This frontend requires a controlling tty.)
+#28 92.63 debconf: falling back to frontend: Noninteractive
+#28 92.66 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5515 files and directories currently installed.)
+#28 92.67 Preparing to unpack .../libc-bin_2.41-12+deb13u6_arm64.deb ...
+#28 92.67 Unpacking libc-bin (2.41-12+deb13u6) over (2.41-12+deb13u5) ...
+#28 92.73 Setting up libc-bin (2.41-12+deb13u6) ...
+#28 92.77 Selecting previously unselected package libexpat1:arm64.
+#28 92.77 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5515 files and directories currently installed.)
+#28 92.77 Preparing to unpack .../00-libexpat1_2.9.0-1~deb13u1_arm64.deb ...
+#28 92.78 Unpacking libexpat1:arm64 (2.9.0-1~deb13u1) ...
+#28 92.80 Selecting previously unselected package perl-modules-5.40.
+#28 92.80 Preparing to unpack .../01-perl-modules-5.40_5.40.1-6+deb13u1_all.deb ...
+#28 92.80 Unpacking perl-modules-5.40 (5.40.1-6+deb13u1) ...
+#28 93.00 Selecting previously unselected package libgdbm6t64:arm64.
+#28 93.00 Preparing to unpack .../02-libgdbm6t64_1.24-2_arm64.deb ...
+#28 93.00 Unpacking libgdbm6t64:arm64 (1.24-2) ...
+#28 93.03 Selecting previously unselected package libgdbm-compat4t64:arm64.
+#28 93.03 Preparing to unpack .../03-libgdbm-compat4t64_1.24-2_arm64.deb ...
+#28 93.03 Unpacking libgdbm-compat4t64:arm64 (1.24-2) ...
+#28 93.05 Selecting previously unselected package libperl5.40:arm64.
+#28 93.05 Preparing to unpack .../04-libperl5.40_5.40.1-6+deb13u1_arm64.deb ...
+#28 93.06 Unpacking libperl5.40:arm64 (5.40.1-6+deb13u1) ...
+#28 93.25 Selecting previously unselected package perl.
+#28 93.25 Preparing to unpack .../05-perl_5.40.1-6+deb13u1_arm64.deb ...
+#28 93.25 Unpacking perl (5.40.1-6+deb13u1) ...
+#28 93.29 Selecting previously unselected package libsframe1:arm64.
+#28 93.29 Preparing to unpack .../06-libsframe1_2.44-3_arm64.deb ...
+#28 93.29 Unpacking libsframe1:arm64 (2.44-3) ...
+#28 93.31 Selecting previously unselected package binutils-common:arm64.
+#28 93.31 Preparing to unpack .../07-binutils-common_2.44-3_arm64.deb ...
+#28 93.31 Unpacking binutils-common:arm64 (2.44-3) ...
+#28 93.43 Selecting previously unselected package libbinutils:arm64.
+#28 93.43 Preparing to unpack .../08-libbinutils_2.44-3_arm64.deb ...
+#28 93.44 Unpacking libbinutils:arm64 (2.44-3) ...
+#28 93.48 Selecting previously unselected package libgprofng0:arm64.
+#28 93.48 Preparing to unpack .../09-libgprofng0_2.44-3_arm64.deb ...
+#28 93.48 Unpacking libgprofng0:arm64 (2.44-3) ...
+#28 93.53 Selecting previously unselected package libctf-nobfd0:arm64.
+#28 93.53 Preparing to unpack .../10-libctf-nobfd0_2.44-3_arm64.deb ...
+#28 93.53 Unpacking libctf-nobfd0:arm64 (2.44-3) ...
+#28 93.56 Selecting previously unselected package libctf0:arm64.
+#28 93.56 Preparing to unpack .../11-libctf0_2.44-3_arm64.deb ...
+#28 93.56 Unpacking libctf0:arm64 (2.44-3) ...
+#28 93.58 Selecting previously unselected package libjansson4:arm64.
+#28 93.58 Preparing to unpack .../12-libjansson4_2.14-2+b3_arm64.deb ...
+#28 93.59 Unpacking libjansson4:arm64 (2.14-2+b3) ...
+#28 93.60 Selecting previously unselected package binutils-aarch64-linux-gnu.
+#28 93.60 Preparing to unpack .../13-binutils-aarch64-linux-gnu_2.44-3_arm64.deb ...
+#28 93.60 Unpacking binutils-aarch64-linux-gnu (2.44-3) ...
+#28 93.70 Selecting previously unselected package binutils.
+#28 93.70 Preparing to unpack .../14-binutils_2.44-3_arm64.deb ...
+#28 93.70 Unpacking binutils (2.44-3) ...
+#28 93.73 Selecting previously unselected package libisl23:arm64.
+#28 93.73 Preparing to unpack .../15-libisl23_0.27-1_arm64.deb ...
+#28 93.73 Unpacking libisl23:arm64 (0.27-1) ...
+#28 93.78 Selecting previously unselected package libmpfr6:arm64.
+#28 93.78 Preparing to unpack .../16-libmpfr6_4.2.2-1_arm64.deb ...
+#28 93.78 Unpacking libmpfr6:arm64 (4.2.2-1) ...
+#28 93.81 Selecting previously unselected package libmpc3:arm64.
+#28 93.81 Preparing to unpack .../17-libmpc3_1.3.1-1+b3_arm64.deb ...
+#28 93.81 Unpacking libmpc3:arm64 (1.3.1-1+b3) ...
+#28 93.83 Selecting previously unselected package cpp-14-aarch64-linux-gnu.
+#28 93.83 Preparing to unpack .../18-cpp-14-aarch64-linux-gnu_14.2.0-19_arm64.deb ...
+#28 93.83 Unpacking cpp-14-aarch64-linux-gnu (14.2.0-19) ...
+#28 94.14 Selecting previously unselected package cpp-14.
+#28 94.14 Preparing to unpack .../19-cpp-14_14.2.0-19_arm64.deb ...
+#28 94.14 Unpacking cpp-14 (14.2.0-19) ...
+#28 94.16 Selecting previously unselected package cpp-aarch64-linux-gnu.
+#28 94.16 Preparing to unpack .../20-cpp-aarch64-linux-gnu_4%3a14.2.0-1_arm64.deb ...
+#28 94.16 Unpacking cpp-aarch64-linux-gnu (4:14.2.0-1) ...
+#28 94.18 Selecting previously unselected package cpp.
+#28 94.18 Preparing to unpack .../21-cpp_4%3a14.2.0-1_arm64.deb ...
+#28 94.18 Unpacking cpp (4:14.2.0-1) ...
+#28 94.20 Selecting previously unselected package libcc1-0:arm64.
+#28 94.20 Preparing to unpack .../22-libcc1-0_14.2.0-19_arm64.deb ...
+#28 94.20 Unpacking libcc1-0:arm64 (14.2.0-19) ...
+#28 94.23 Selecting previously unselected package libgomp1:arm64.
+#28 94.23 Preparing to unpack .../23-libgomp1_14.2.0-19_arm64.deb ...
+#28 94.23 Unpacking libgomp1:arm64 (14.2.0-19) ...
+#28 94.26 Selecting previously unselected package libitm1:arm64.
+#28 94.26 Preparing to unpack .../24-libitm1_14.2.0-19_arm64.deb ...
+#28 94.26 Unpacking libitm1:arm64 (14.2.0-19) ...
+#28 94.28 Selecting previously unselected package libatomic1:arm64.
+#28 94.28 Preparing to unpack .../25-libatomic1_14.2.0-19_arm64.deb ...
+#28 94.28 Unpacking libatomic1:arm64 (14.2.0-19) ...
+#28 94.30 Selecting previously unselected package libasan8:arm64.
+#28 94.30 Preparing to unpack .../26-libasan8_14.2.0-19_arm64.deb ...
+#28 94.30 Unpacking libasan8:arm64 (14.2.0-19) ...
+#28 94.43 Selecting previously unselected package liblsan0:arm64.
+#28 94.43 Preparing to unpack .../27-liblsan0_14.2.0-19_arm64.deb ...
+#28 94.43 Unpacking liblsan0:arm64 (14.2.0-19) ...
+#28 94.50 Selecting previously unselected package libtsan2:arm64.
+#28 94.50 Preparing to unpack .../28-libtsan2_14.2.0-19_arm64.deb ...
+#28 94.50 Unpacking libtsan2:arm64 (14.2.0-19) ...
+#28 94.62 Selecting previously unselected package libubsan1:arm64.
+#28 94.62 Preparing to unpack .../29-libubsan1_14.2.0-19_arm64.deb ...
+#28 94.62 Unpacking libubsan1:arm64 (14.2.0-19) ...
+#28 94.68 Selecting previously unselected package libhwasan0:arm64.
+#28 94.68 Preparing to unpack .../30-libhwasan0_14.2.0-19_arm64.deb ...
+#28 94.68 Unpacking libhwasan0:arm64 (14.2.0-19) ...
+#28 94.75 Selecting previously unselected package libgcc-14-dev:arm64.
+#28 94.75 Preparing to unpack .../31-libgcc-14-dev_14.2.0-19_arm64.deb ...
+#28 94.76 Unpacking libgcc-14-dev:arm64 (14.2.0-19) ...
+#28 94.86 Selecting previously unselected package gcc-14-aarch64-linux-gnu.
+#28 94.86 Preparing to unpack .../32-gcc-14-aarch64-linux-gnu_14.2.0-19_arm64.deb ...
+#28 94.86 Unpacking gcc-14-aarch64-linux-gnu (14.2.0-19) ...
+#28 95.23 Selecting previously unselected package gcc-14.
+#28 95.23 Preparing to unpack .../33-gcc-14_14.2.0-19_arm64.deb ...
+#28 95.24 Unpacking gcc-14 (14.2.0-19) ...
+#28 95.26 Selecting previously unselected package gcc-aarch64-linux-gnu.
+#28 95.26 Preparing to unpack .../34-gcc-aarch64-linux-gnu_4%3a14.2.0-1_arm64.deb ...
+#28 95.26 Unpacking gcc-aarch64-linux-gnu (4:14.2.0-1) ...
+#28 95.28 Selecting previously unselected package gcc.
+#28 95.28 Preparing to unpack .../35-gcc_4%3a14.2.0-1_arm64.deb ...
+#28 95.28 Unpacking gcc (4:14.2.0-1) ...
+#28 95.30 Selecting previously unselected package libbrotli1:arm64.
+#28 95.30 Preparing to unpack .../36-libbrotli1_1.1.0-2+deb13u1_arm64.deb ...
+#28 95.30 Unpacking libbrotli1:arm64 (1.1.0-2+deb13u1) ...
+#28 95.33 Selecting previously unselected package libunistring5:arm64.
+#28 95.33 Preparing to unpack .../37-libunistring5_1.3-2_arm64.deb ...
+#28 95.33 Unpacking libunistring5:arm64 (1.3-2) ...
+#28 95.37 Selecting previously unselected package libidn2-0:arm64.
+#28 95.37 Preparing to unpack .../38-libidn2-0_2.3.8-2_arm64.deb ...
+#28 95.37 Unpacking libidn2-0:arm64 (2.3.8-2) ...
+#28 95.39 Selecting previously unselected package libffi8:arm64.
+#28 95.39 Preparing to unpack .../39-libffi8_3.4.8-2_arm64.deb ...
+#28 95.40 Unpacking libffi8:arm64 (3.4.8-2) ...
+#28 95.42 Selecting previously unselected package libp11-kit0:arm64.
+#28 95.42 Preparing to unpack .../40-libp11-kit0_0.25.5-3_arm64.deb ...
+#28 95.42 Unpacking libp11-kit0:arm64 (0.25.5-3) ...
+#28 95.45 Selecting previously unselected package libtasn1-6:arm64.
+#28 95.45 Preparing to unpack .../41-libtasn1-6_4.20.0-2+deb13u1_arm64.deb ...
+#28 95.45 Unpacking libtasn1-6:arm64 (4.20.0-2+deb13u1) ...
+#28 95.48 Selecting previously unselected package libgnutls30t64:arm64.
+#28 95.48 Preparing to unpack .../42-libgnutls30t64_3.8.9-3+deb13u4_arm64.deb ...
+#28 95.48 Unpacking libgnutls30t64:arm64 (3.8.9-3+deb13u4) ...
+#28 95.53 Selecting previously unselected package libkrb5support0:arm64.
+#28 95.53 Preparing to unpack .../43-libkrb5support0_1.21.3-5+deb13u2_arm64.deb ...
+#28 95.54 Unpacking libkrb5support0:arm64 (1.21.3-5+deb13u2) ...
+#28 95.55 Selecting previously unselected package libcom-err2:arm64.
+#28 95.56 Preparing to unpack .../44-libcom-err2_1.47.2-3+b12_arm64.deb ...
+#28 95.56 Unpacking libcom-err2:arm64 (1.47.2-3+b12) ...
+#28 95.58 Selecting previously unselected package libk5crypto3:arm64.
+#28 95.58 Preparing to unpack .../45-libk5crypto3_1.21.3-5+deb13u2_arm64.deb ...
+#28 95.58 Unpacking libk5crypto3:arm64 (1.21.3-5+deb13u2) ...
+#28 95.60 Selecting previously unselected package libkeyutils1:arm64.
+#28 95.60 Preparing to unpack .../46-libkeyutils1_1.6.3-6_arm64.deb ...
+#28 95.60 Unpacking libkeyutils1:arm64 (1.6.3-6) ...
+#28 95.62 Selecting previously unselected package libkrb5-3:arm64.
+#28 95.62 Preparing to unpack .../47-libkrb5-3_1.21.3-5+deb13u2_arm64.deb ...
+#28 95.63 Unpacking libkrb5-3:arm64 (1.21.3-5+deb13u2) ...
+#28 95.66 Selecting previously unselected package libgssapi-krb5-2:arm64.
+#28 95.66 Preparing to unpack .../48-libgssapi-krb5-2_1.21.3-5+deb13u2_arm64.deb ...
+#28 95.66 Unpacking libgssapi-krb5-2:arm64 (1.21.3-5+deb13u2) ...
+#28 95.68 Selecting previously unselected package libsasl2-modules-db:arm64.
+#28 95.68 Preparing to unpack .../49-libsasl2-modules-db_2.1.28+dfsg1-9_arm64.deb ...
+#28 95.68 Unpacking libsasl2-modules-db:arm64 (2.1.28+dfsg1-9) ...
+#28 95.70 Selecting previously unselected package libsasl2-2:arm64.
+#28 95.70 Preparing to unpack .../50-libsasl2-2_2.1.28+dfsg1-9_arm64.deb ...
+#28 95.70 Unpacking libsasl2-2:arm64 (2.1.28+dfsg1-9) ...
+#28 95.72 Selecting previously unselected package libldap2:arm64.
+#28 95.72 Preparing to unpack .../51-libldap2_2.6.10+dfsg-1_arm64.deb ...
+#28 95.72 Unpacking libldap2:arm64 (2.6.10+dfsg-1) ...
+#28 95.74 Selecting previously unselected package libnghttp2-14:arm64.
+#28 95.74 Preparing to unpack .../52-libnghttp2-14_1.64.0-1.1+deb13u2_arm64.deb ...
+#28 95.75 Unpacking libnghttp2-14:arm64 (1.64.0-1.1+deb13u2) ...
+#28 95.77 Selecting previously unselected package libnghttp3-9:arm64.
+#28 95.77 Preparing to unpack .../53-libnghttp3-9_1.8.0-1_arm64.deb ...
+#28 95.77 Unpacking libnghttp3-9:arm64 (1.8.0-1) ...
+#28 95.79 Selecting previously unselected package libngtcp2-16:arm64.
+#28 95.80 Preparing to unpack .../54-libngtcp2-16_1.11.0-1+deb13u1_arm64.deb ...
+#28 95.80 Unpacking libngtcp2-16:arm64 (1.11.0-1+deb13u1) ...
+#28 95.82 Selecting previously unselected package libngtcp2-crypto-gnutls8:arm64.
+#28 95.82 Preparing to unpack .../55-libngtcp2-crypto-gnutls8_1.11.0-1+deb13u1_arm64.deb ...
+#28 95.82 Unpacking libngtcp2-crypto-gnutls8:arm64 (1.11.0-1+deb13u1) ...
+#28 95.84 Selecting previously unselected package libpsl5t64:arm64.
+#28 95.84 Preparing to unpack .../56-libpsl5t64_0.21.2-1.1+b1_arm64.deb ...
+#28 95.84 Unpacking libpsl5t64:arm64 (0.21.2-1.1+b1) ...
+#28 95.86 Selecting previously unselected package librtmp1:arm64.
+#28 95.86 Preparing to unpack .../57-librtmp1_2.4+20151223.gitfa8646d.1-2+b5_arm64.deb ...
+#28 95.86 Unpacking librtmp1:arm64 (2.4+20151223.gitfa8646d.1-2+b5) ...
+#28 95.89 Selecting previously unselected package libssh2-1t64:arm64.
+#28 95.89 Preparing to unpack .../58-libssh2-1t64_1.11.1-1+deb13u2_arm64.deb ...
+#28 95.89 Unpacking libssh2-1t64:arm64 (1.11.1-1+deb13u2) ...
+#28 95.92 Selecting previously unselected package libcurl3t64-gnutls:arm64.
+#28 95.92 Preparing to unpack .../59-libcurl3t64-gnutls_8.14.1-2+deb13u7_arm64.deb ...
+#28 95.92 Unpacking libcurl3t64-gnutls:arm64 (8.14.1-2+deb13u7) ...
+#28 95.95 Selecting previously unselected package liberror-perl.
+#28 95.95 Preparing to unpack .../60-liberror-perl_0.17030-1_all.deb ...
+#28 95.95 Unpacking liberror-perl (0.17030-1) ...
+#28 95.97 Selecting previously unselected package git-man.
+#28 95.97 Preparing to unpack .../61-git-man_1%3a2.47.3-0+deb13u1_all.deb ...
+#28 95.97 Unpacking git-man (1:2.47.3-0+deb13u1) ...
+#28 96.04 Selecting previously unselected package git.
+#28 96.04 Preparing to unpack .../62-git_1%3a2.47.3-0+deb13u1_arm64.deb ...
+#28 96.04 Unpacking git (1:2.47.3-0+deb13u1) ...
+#28 96.28 Selecting previously unselected package libc-dev-bin.
+#28 96.28 Preparing to unpack .../63-libc-dev-bin_2.41-12+deb13u6_arm64.deb ...
+#28 96.29 Unpacking libc-dev-bin (2.41-12+deb13u6) ...
+#28 96.31 Selecting previously unselected package linux-libc-dev.
+#28 96.31 Preparing to unpack .../64-linux-libc-dev_6.12.121-1_all.deb ...
+#28 96.31 Unpacking linux-libc-dev (6.12.121-1) ...
+#28 96.53 Selecting previously unselected package libcrypt-dev:arm64.
+#28 96.53 Preparing to unpack .../65-libcrypt-dev_1%3a4.4.38-1_arm64.deb ...
+#28 96.53 Unpacking libcrypt-dev:arm64 (1:4.4.38-1) ...
+#28 96.55 Selecting previously unselected package rpcsvc-proto.
+#28 96.55 Preparing to unpack .../66-rpcsvc-proto_1.4.3-1+b1_arm64.deb ...
+#28 96.55 Unpacking rpcsvc-proto (1.4.3-1+b1) ...
+#28 96.58 Selecting previously unselected package libc6-dev:arm64.
+#28 96.58 Preparing to unpack .../67-libc6-dev_2.41-12+deb13u6_arm64.deb ...
+#28 96.58 Unpacking libc6-dev:arm64 (2.41-12+deb13u6) ...
+#28 96.67 Selecting previously unselected package make.
+#28 96.67 Preparing to unpack .../68-make_4.4.1-2_arm64.deb ...
+#28 96.67 Unpacking make (4.4.1-2) ...
+#28 96.72 Setting up libexpat1:arm64 (2.9.0-1~deb13u1) ...
+#28 96.72 Setting up libkeyutils1:arm64 (1.6.3-6) ...
+#28 96.73 Setting up libgdbm6t64:arm64 (1.24-2) ...
+#28 96.73 Setting up libgdbm-compat4t64:arm64 (1.24-2) ...
+#28 96.73 Setting up libbrotli1:arm64 (1.1.0-2+deb13u1) ...
+#28 96.74 Setting up binutils-common:arm64 (2.44-3) ...
+#28 96.74 Setting up libnghttp2-14:arm64 (1.64.0-1.1+deb13u2) ...
+#28 96.75 Setting up linux-libc-dev (6.12.121-1) ...
+#28 96.75 Setting up libctf-nobfd0:arm64 (2.44-3) ...
+#28 96.76 Setting up libcom-err2:arm64 (1.47.2-3+b12) ...
+#28 96.76 Setting up libgomp1:arm64 (14.2.0-19) ...
+#28 96.76 Setting up libsframe1:arm64 (2.44-3) ...
+#28 96.76 Setting up libjansson4:arm64 (2.14-2+b3) ...
+#28 96.77 Setting up libkrb5support0:arm64 (1.21.3-5+deb13u2) ...
+#28 96.77 Setting up libsasl2-modules-db:arm64 (2.1.28+dfsg1-9) ...
+#28 96.78 Setting up rpcsvc-proto (1.4.3-1+b1) ...
+#28 96.78 Setting up make (4.4.1-2) ...
+#28 96.78 Setting up libmpfr6:arm64 (4.2.2-1) ...
+#28 96.79 Setting up libunistring5:arm64 (1.3-2) ...
+#28 96.79 Setting up libmpc3:arm64 (1.3.1-1+b3) ...
+#28 96.79 Setting up libatomic1:arm64 (14.2.0-19) ...
+#28 96.79 Setting up libk5crypto3:arm64 (1.21.3-5+deb13u2) ...
+#28 96.80 Setting up libsasl2-2:arm64 (2.1.28+dfsg1-9) ...
+#28 96.80 Setting up libnghttp3-9:arm64 (1.8.0-1) ...
+#28 96.80 Setting up libubsan1:arm64 (14.2.0-19) ...
+#28 96.80 Setting up libffi8:arm64 (3.4.8-2) ...
+#28 96.81 Setting up perl-modules-5.40 (5.40.1-6+deb13u1) ...
+#28 96.81 Setting up libhwasan0:arm64 (14.2.0-19) ...
+#28 96.81 Setting up libcrypt-dev:arm64 (1:4.4.38-1) ...
+#28 96.82 Setting up libasan8:arm64 (14.2.0-19) ...
+#28 96.82 Setting up libtasn1-6:arm64 (4.20.0-2+deb13u1) ...
+#28 96.83 Setting up git-man (1:2.47.3-0+deb13u1) ...
+#28 96.83 Setting up libngtcp2-16:arm64 (1.11.0-1+deb13u1) ...
+#28 96.83 Setting up libkrb5-3:arm64 (1.21.3-5+deb13u2) ...
+#28 96.84 Setting up libssh2-1t64:arm64 (1.11.1-1+deb13u2) ...
+#28 96.84 Setting up libtsan2:arm64 (14.2.0-19) ...
+#28 96.84 Setting up libbinutils:arm64 (2.44-3) ...
+#28 96.85 Setting up libisl23:arm64 (0.27-1) ...
+#28 96.85 Setting up libc-dev-bin (2.41-12+deb13u6) ...
+#28 96.85 Setting up libcc1-0:arm64 (14.2.0-19) ...
+#28 96.85 Setting up libldap2:arm64 (2.6.10+dfsg-1) ...
+#28 96.86 Setting up liblsan0:arm64 (14.2.0-19) ...
+#28 96.86 Setting up libitm1:arm64 (14.2.0-19) ...
+#28 96.86 Setting up libctf0:arm64 (2.44-3) ...
+#28 96.87 Setting up binutils-aarch64-linux-gnu (2.44-3) ...
+#28 96.87 Setting up libidn2-0:arm64 (2.3.8-2) ...
+#28 96.87 Setting up libperl5.40:arm64 (5.40.1-6+deb13u1) ...
+#28 96.88 Setting up perl (5.40.1-6+deb13u1) ...
+#28 96.88 Setting up libgprofng0:arm64 (2.44-3) ...
+#28 96.88 Setting up libp11-kit0:arm64 (0.25.5-3) ...
+#28 96.89 Setting up libgssapi-krb5-2:arm64 (1.21.3-5+deb13u2) ...
+#28 96.89 Setting up cpp-14-aarch64-linux-gnu (14.2.0-19) ...
+#28 96.89 Setting up libc6-dev:arm64 (2.41-12+deb13u6) ...
+#28 96.90 Setting up libgcc-14-dev:arm64 (14.2.0-19) ...
+#28 96.90 Setting up libgnutls30t64:arm64 (3.8.9-3+deb13u4) ...
+#28 96.90 Setting up libpsl5t64:arm64 (0.21.2-1.1+b1) ...
+#28 96.91 Setting up binutils (2.44-3) ...
+#28 96.91 Setting up liberror-perl (0.17030-1) ...
+#28 96.91 Setting up cpp-aarch64-linux-gnu (4:14.2.0-1) ...
+#28 96.92 Setting up librtmp1:arm64 (2.4+20151223.gitfa8646d.1-2+b5) ...
+#28 96.92 Setting up cpp-14 (14.2.0-19) ...
+#28 96.92 Setting up cpp (4:14.2.0-1) ...
+#28 96.93 Setting up gcc-14-aarch64-linux-gnu (14.2.0-19) ...
+#28 96.93 Setting up libngtcp2-crypto-gnutls8:arm64 (1.11.0-1+deb13u1) ...
+#28 96.93 Setting up gcc-aarch64-linux-gnu (4:14.2.0-1) ...
+#28 96.94 Setting up libcurl3t64-gnutls:arm64 (8.14.1-2+deb13u7) ...
+#28 96.94 Setting up gcc-14 (14.2.0-19) ...
+#28 96.94 Setting up git (1:2.47.3-0+deb13u1) ...
+#28 96.95 Setting up gcc (4:14.2.0-1) ...
+#28 96.96 Processing triggers for libc-bin (2.41-12+deb13u6) ...
+#28 DONE 97.3s
+
+#29 [build 2/2] COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
+#29 DONE 0.1s
+
+#30 exporting to image
+#30 exporting layers
+#30 exporting layers 0.6s done
+#30 writing image sha256:39c9528644e30d1ec9bc0633e529b98e32ac9eae05b17a9d1f94dfa9bd355ad8
+#30 writing image sha256:39c9528644e30d1ec9bc0633e529b98e32ac9eae05b17a9d1f94dfa9bd355ad8 done
+#30 naming to docker.io/library/kaidoku-dev-build:local done
+#30 DONE 0.6s
+#0 building with "orbstack" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 3.06kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 2.2s
+
+#3 docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/golang:1.27.4-trixie
+#4 DONE 0.9s
+
+#5 [internal] load metadata for docker.io/library/debian:trixie-slim
+#5 DONE 1.0s
+
+#6 [internal] load metadata for docker.io/library/node:26.13.1-trixie-slim
+#6 DONE 0.9s
+
+#7 [internal] load .dockerignore
+#7 transferring context: 194B done
+#7 DONE 0.0s
+
+#8 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#8 DONE 0.0s
+
+#9 [base 1/3] FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+#9 DONE 0.0s
+
+#10 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#10 DONE 0.0s
+
+#11 [internal] load build context
+#11 transferring context: 232.49kB 0.1s done
+#11 DONE 0.1s
+
+#12 [ui 2/7] WORKDIR /src/ui
+#12 CACHED
+
+#13 [ui 6/7] COPY internal/adapter/httpapi/web/ /src/internal/adapter/httpapi/web/
+#13 CACHED
+
+#14 [ui 4/7] RUN --mount=type=cache,target=/root/.npm npm ci
+#14 CACHED
+
+#15 [ui 5/7] COPY ui/ ./
+#15 CACHED
+
+#16 [ui 3/7] COPY ui/package.json ui/package-lock.json ./
+#16 CACHED
+
+#17 [ui 7/7] RUN npm run build
+#17 CACHED
+
+#18 [kaidoku 3/7] COPY go.mod go.sum ./
+#18 CACHED
+
+#19 [kaidoku 2/7] WORKDIR /src
+#19 CACHED
+
+#20 [kaidoku 4/7] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#20 CACHED
+
+#21 [kaidoku 5/7] COPY . .
+#21 DONE 0.3s
+
+#22 [kaidoku 6/7] COPY --from=ui /src/internal/adapter/httpapi/web/dist/ internal/adapter/httpapi/web/dist/
+#22 DONE 0.1s
+
+#23 [kaidoku 7/7] RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build     go build -trimpath -o /out/kaidoku-dev ./cmd/kaidoku-dev
+#23 DONE 1.5s
+
+#24 [base 2/3] RUN apt-get update     && apt-get install -y --no-install-recommends ca-certificates tini     && rm -rf /var/lib/apt/lists/*
+#24 CACHED
+
+#25 [base 3/3] COPY --from=kaidoku /out/kaidoku-dev /usr/local/bin/kaidoku-dev
+#25 CACHED
+
+#26 exporting to image
+#26 exporting layers done
+#26 writing image sha256:613279831d33b9164695faf2ca9055a8629cdff9017aa8abe3ce0275a9015057 done
+#26 naming to docker.io/library/kaidoku-dev-backend:local done
+#26 DONE 0.0s
+#0 building with "orbstack" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 3.06kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.3s
+
+#3 docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/golang:1.27.4-trixie
+#4 ...
+
+#5 [internal] load metadata for docker.io/library/debian:trixie-slim
+#5 DONE 0.3s
+
+#6 [internal] load metadata for docker.io/library/node:26.13.1-trixie-slim
+#6 DONE 0.3s
+
+#4 [internal] load metadata for docker.io/library/golang:1.27.4-trixie
+#4 DONE 0.3s
+
+#7 [internal] load .dockerignore
+#7 transferring context: 194B done
+#7 DONE 0.0s
+
+#8 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#8 DONE 0.0s
+
+#9 [base 1/3] FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+#9 DONE 0.0s
+
+#10 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#10 DONE 0.0s
+
+#11 [internal] load build context
+#11 transferring context: 234.92kB 0.0s done
+#11 DONE 0.1s
+
+#12 [kaidoku 3/7] COPY go.mod go.sum ./
+#12 CACHED
+
+#13 [kaidoku 2/7] WORKDIR /src
+#13 CACHED
+
+#14 [kaidoku 4/7] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#14 CACHED
+
+#15 [ui 5/7] COPY ui/ ./
+#15 CACHED
+
+#16 [ui 2/7] WORKDIR /src/ui
+#16 CACHED
+
+#17 [ui 3/7] COPY ui/package.json ui/package-lock.json ./
+#17 CACHED
+
+#18 [ui 4/7] RUN --mount=type=cache,target=/root/.npm npm ci
+#18 CACHED
+
+#19 [ui 6/7] COPY internal/adapter/httpapi/web/ /src/internal/adapter/httpapi/web/
+#19 CACHED
+
+#20 [ui 7/7] RUN npm run build
+#20 CACHED
+
+#21 [kaidoku 5/7] COPY . .
+#21 DONE 0.2s
+
+#22 [kaidoku 6/7] COPY --from=ui /src/internal/adapter/httpapi/web/dist/ internal/adapter/httpapi/web/dist/
+#22 DONE 0.0s
+
+#23 [kaidoku 7/7] RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build     go build -trimpath -o /out/kaidoku-dev ./cmd/kaidoku-dev
+#23 DONE 1.0s
+
+#24 [base 2/3] RUN apt-get update     && apt-get install -y --no-install-recommends ca-certificates tini     && rm -rf /var/lib/apt/lists/*
+#24 CACHED
+
+#25 [base 3/3] COPY --from=kaidoku /out/kaidoku-dev /usr/local/bin/kaidoku-dev
+#25 CACHED
+
+#26 [component 1/1] RUN apt-get update     && apt-get install -y --no-install-recommends gdb     && rm -rf /var/lib/apt/lists/*
+#26 0.213 Get:1 http://deb.debian.org/debian trixie InRelease [140 kB]
+#26 0.276 Get:2 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]
+#26 0.299 Get:3 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]
+#26 0.326 Get:4 http://deb.debian.org/debian trixie/main arm64 Packages [9615 kB]
+#26 3.306 Get:5 http://deb.debian.org/debian trixie-updates/main arm64 Packages [1108 B]
+#26 3.322 Get:6 http://deb.debian.org/debian-security trixie-security/main arm64 Packages [330 kB]
+#26 3.891 Fetched 10.2 MB in 4s (2717 kB/s)
+#26 3.891 Reading package lists...
+#26 4.224 Reading package lists...
+#26 4.492 Building dependency tree...
+#26 4.567 Reading state information...
+#26 4.673 The following additional packages will be installed:
+#26 4.673   libatomic1 libbabeltrace1 libbrotli1 libcom-err2 libcurl3t64-gnutls
+#26 4.673   libdebuginfod-common libdebuginfod1t64 libdw1t64 libelf1t64 libexpat1
+#26 4.673   libffi8 libglib2.0-0t64 libgnutls30t64 libgssapi-krb5-2 libidn2-0 libjson-c5
+#26 4.673   libk5crypto3 libkeyutils1 libkrb5-3 libkrb5support0 libldap2 libmpfr6
+#26 4.673   libncursesw6 libnghttp2-14 libnghttp3-9 libngtcp2-16
+#26 4.673   libngtcp2-crypto-gnutls8 libp11-kit0 libproc2-0 libpsl5t64 libpython3.13
+#26 4.673   libpython3.13-minimal libpython3.13-stdlib libreadline8t64 librtmp1
+#26 4.673   libsasl2-2 libsasl2-modules-db libsource-highlight-common
+#26 4.673   libsource-highlight4t64 libssh2-1t64 libtasn1-6 libtext-charwidth-perl
+#26 4.674   libtext-wrapi18n-perl libunistring5 media-types netbase procps
+#26 4.674   readline-common sensible-utils ucf
+#26 4.674 Suggested packages:
+#26 4.674   gdb-doc gdbserver libc-dbg low-memory-monitor gnutls-bin krb5-doc krb5-user
+#26 4.674   readline-doc
+#26 4.674 Recommended packages:
+#26 4.674   libglib2.0-data shared-mime-info xdg-user-dirs krb5-locales libldap-common
+#26 4.674   libgpm2 publicsuffix libsasl2-modules psmisc linux-sysctl-defaults
+#26 4.819 The following NEW packages will be installed:
+#26 4.819   gdb libatomic1 libbabeltrace1 libbrotli1 libcom-err2 libcurl3t64-gnutls
+#26 4.819   libdebuginfod-common libdebuginfod1t64 libdw1t64 libelf1t64 libexpat1
+#26 4.819   libffi8 libglib2.0-0t64 libgnutls30t64 libgssapi-krb5-2 libidn2-0 libjson-c5
+#26 4.819   libk5crypto3 libkeyutils1 libkrb5-3 libkrb5support0 libldap2 libmpfr6
+#26 4.819   libncursesw6 libnghttp2-14 libnghttp3-9 libngtcp2-16
+#26 4.819   libngtcp2-crypto-gnutls8 libp11-kit0 libproc2-0 libpsl5t64 libpython3.13
+#26 4.819   libpython3.13-minimal libpython3.13-stdlib libreadline8t64 librtmp1
+#26 4.819   libsasl2-2 libsasl2-modules-db libsource-highlight-common
+#26 4.819   libsource-highlight4t64 libssh2-1t64 libtasn1-6 libtext-charwidth-perl
+#26 4.819   libtext-wrapi18n-perl libunistring5 media-types netbase procps
+#26 4.819   readline-common sensible-utils ucf
+#26 4.859 0 upgraded, 51 newly installed, 0 to remove and 5 not upgraded.
+#26 4.859 Need to get 18.5 MB of archives.
+#26 4.859 After this operation, 72.9 MB of additional disk space will be used.
+#26 4.859 Get:1 http://deb.debian.org/debian trixie/main arm64 libtext-charwidth-perl arm64 0.04-11+b4 [9652 B]
+#26 4.877 Get:2 http://deb.debian.org/debian trixie/main arm64 libtext-wrapi18n-perl all 0.06-10 [8808 B]
+#26 4.880 Get:3 http://deb.debian.org/debian trixie/main arm64 libncursesw6 arm64 6.5+20250216-2 [124 kB]
+#26 4.907 Get:4 http://deb.debian.org/debian trixie/main arm64 libproc2-0 arm64 2:4.0.4-9 [62.8 kB]
+#26 4.924 Get:5 http://deb.debian.org/debian trixie/main arm64 procps arm64 2:4.0.4-9 [871 kB]
+#26 5.546 Get:6 http://deb.debian.org/debian trixie/main arm64 sensible-utils all 0.0.25 [25.0 kB]
+#26 5.548 Get:7 http://deb.debian.org/debian trixie/main arm64 ucf all 3.0052 [43.3 kB]
+#26 5.570 Get:8 http://deb.debian.org/debian trixie/main arm64 libdebuginfod-common all 0.192-4 [23.7 kB]
+#26 5.590 Get:9 http://deb.debian.org/debian trixie/main arm64 libexpat1 arm64 2.9.0-1~deb13u1 [114 kB]
+#26 5.617 Get:10 http://deb.debian.org/debian trixie/main arm64 netbase all 6.5 [12.4 kB]
+#26 5.619 Get:11 http://deb.debian.org/debian trixie/main arm64 readline-common all 8.2-6 [69.4 kB]
+#26 5.629 Get:12 http://deb.debian.org/debian trixie/main arm64 media-types all 13.0.0 [29.3 kB]
+#26 5.633 Get:13 http://deb.debian.org/debian trixie/main arm64 libelf1t64 arm64 0.192-4 [189 kB]
+#26 5.743 Get:14 http://deb.debian.org/debian trixie/main arm64 libdw1t64 arm64 0.192-4 [237 kB]
+#26 5.989 Get:15 http://deb.debian.org/debian trixie/main arm64 libatomic1 arm64 14.2.0-19 [10.1 kB]
+#26 6.122 Get:16 http://deb.debian.org/debian trixie/main arm64 libffi8 arm64 3.4.8-2 [21.3 kB]
+#26 6.122 Get:17 http://deb.debian.org/debian trixie/main arm64 libglib2.0-0t64 arm64 2.84.4-3~deb13u5 [1429 kB]
+#26 6.962 Get:18 http://deb.debian.org/debian trixie/main arm64 libbabeltrace1 arm64 1.5.11-4+b2 [164 kB]
+#26 8.306 Get:19 http://deb.debian.org/debian trixie/main arm64 libbrotli1 arm64 1.1.0-2+deb13u1 [294 kB]
+#26 8.514 Get:20 http://deb.debian.org/debian trixie/main arm64 libunistring5 arm64 1.3-2 [453 kB]
+#26 8.808 Get:21 http://deb.debian.org/debian trixie/main arm64 libidn2-0 arm64 2.3.8-2 [107 kB]
+#26 8.863 Get:22 http://deb.debian.org/debian trixie/main arm64 libp11-kit0 arm64 0.25.5-3 [409 kB]
+#26 9.047 Get:23 http://deb.debian.org/debian trixie/main arm64 libtasn1-6 arm64 4.20.0-2+deb13u1 [47.3 kB]
+#26 9.087 Get:24 http://deb.debian.org/debian trixie/main arm64 libgnutls30t64 arm64 3.8.9-3+deb13u4 [1379 kB]
+#26 9.937 Get:25 http://deb.debian.org/debian-security trixie-security/main arm64 libkrb5support0 arm64 1.21.3-5+deb13u2 [33.2 kB]
+#26 9.962 Get:26 http://deb.debian.org/debian trixie/main arm64 libcom-err2 arm64 1.47.2-3+b12 [24.9 kB]
+#26 9.976 Get:27 http://deb.debian.org/debian-security trixie-security/main arm64 libk5crypto3 arm64 1.21.3-5+deb13u2 [82.2 kB]
+#26 10.02 Get:28 http://deb.debian.org/debian trixie/main arm64 libkeyutils1 arm64 1.6.3-6 [9716 B]
+#26 10.04 Get:29 http://deb.debian.org/debian-security trixie-security/main arm64 libkrb5-3 arm64 1.21.3-5+deb13u2 [309 kB]
+#26 11.86 Get:30 http://deb.debian.org/debian-security trixie-security/main arm64 libgssapi-krb5-2 arm64 1.21.3-5+deb13u2 [128 kB]
+#26 12.07 Get:31 http://deb.debian.org/debian trixie/main arm64 libsasl2-modules-db arm64 2.1.28+dfsg1-9 [20.1 kB]
+#26 12.09 Get:32 http://deb.debian.org/debian trixie/main arm64 libsasl2-2 arm64 2.1.28+dfsg1-9 [55.6 kB]
+#26 12.13 Get:33 http://deb.debian.org/debian trixie/main arm64 libldap2 arm64 2.6.10+dfsg-1 [179 kB]
+#26 12.47 Get:34 http://deb.debian.org/debian trixie/main arm64 libnghttp2-14 arm64 1.64.0-1.1+deb13u2 [71.6 kB]
+#26 12.55 Get:35 http://deb.debian.org/debian trixie/main arm64 libnghttp3-9 arm64 1.8.0-1 [63.2 kB]
+#26 12.61 Get:36 http://deb.debian.org/debian trixie/main arm64 libngtcp2-16 arm64 1.11.0-1+deb13u1 [121 kB]
+#26 12.75 Get:37 http://deb.debian.org/debian trixie/main arm64 libngtcp2-crypto-gnutls8 arm64 1.11.0-1+deb13u1 [28.4 kB]
+#26 12.77 Get:38 http://deb.debian.org/debian trixie/main arm64 libpsl5t64 arm64 0.21.2-1.1+b1 [57.1 kB]
+#26 12.82 Get:39 http://deb.debian.org/debian trixie/main arm64 librtmp1 arm64 2.4+20151223.gitfa8646d.1-2+b5 [56.8 kB]
+#26 12.85 Get:40 http://deb.debian.org/debian trixie/main arm64 libssh2-1t64 arm64 1.11.1-1+deb13u2 [236 kB]
+#26 13.03 Get:41 http://deb.debian.org/debian trixie/main arm64 libcurl3t64-gnutls arm64 8.14.1-2+deb13u7 [354 kB]
+#26 13.27 Get:42 http://deb.debian.org/debian trixie/main arm64 libjson-c5 arm64 0.18+ds-1 [45.2 kB]
+#26 13.32 Get:43 http://deb.debian.org/debian trixie/main arm64 libdebuginfod1t64 arm64 0.192-4 [31.3 kB]
+#26 13.49 Get:44 http://deb.debian.org/debian trixie/main arm64 libmpfr6 arm64 4.2.2-1 [685 kB]
+#26 14.16 Get:45 http://deb.debian.org/debian trixie/main arm64 libpython3.13-minimal arm64 3.13.5-2+deb13u5 [856 kB]
+#26 15.07 Get:46 http://deb.debian.org/debian trixie/main arm64 libreadline8t64 arm64 8.2-6 [159 kB]
+#26 15.25 Get:47 http://deb.debian.org/debian trixie/main arm64 libpython3.13-stdlib arm64 3.13.5-2+deb13u5 [1895 kB]
+#26 17.12 Get:48 http://deb.debian.org/debian trixie/main arm64 libpython3.13 arm64 3.13.5-2+deb13u5 [1977 kB]
+#26 19.14 Get:49 http://deb.debian.org/debian trixie/main arm64 libsource-highlight-common all 3.1.9-4.3 [77.5 kB]
+#26 19.21 Get:50 http://deb.debian.org/debian trixie/main arm64 libsource-highlight4t64 arm64 3.1.9-4.3+b1 [294 kB]
+#26 19.54 Get:51 http://deb.debian.org/debian trixie/main arm64 gdb arm64 16.3-1 [4552 kB]
+#26 24.46 debconf: unable to initialize frontend: Dialog
+#26 24.46 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#26 24.46 debconf: falling back to frontend: Readline
+#26 24.46 debconf: unable to initialize frontend: Readline
+#26 24.46 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/aarch64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/aarch64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/aarch64-linux-gnu/perl-base /usr/lib/aarch64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8, <STDIN> line 51.)
+#26 24.46 debconf: falling back to frontend: Teletype
+#26 24.46 debconf: unable to initialize frontend: Teletype
+#26 24.46 debconf: (This frontend requires a controlling tty.)
+#26 24.46 debconf: falling back to frontend: Noninteractive
+#26 25.12 Preconfiguring packages ...
+#26 25.17 Fetched 18.5 MB in 20s (950 kB/s)
+#26 25.18 Selecting previously unselected package libtext-charwidth-perl:arm64.
+#26 25.18 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5515 files and directories currently installed.)
+#26 25.19 Preparing to unpack .../00-libtext-charwidth-perl_0.04-11+b4_arm64.deb ...
+#26 25.20 Unpacking libtext-charwidth-perl:arm64 (0.04-11+b4) ...
+#26 25.22 Selecting previously unselected package libtext-wrapi18n-perl.
+#26 25.23 Preparing to unpack .../01-libtext-wrapi18n-perl_0.06-10_all.deb ...
+#26 25.23 Unpacking libtext-wrapi18n-perl (0.06-10) ...
+#26 25.24 Selecting previously unselected package libncursesw6:arm64.
+#26 25.24 Preparing to unpack .../02-libncursesw6_6.5+20250216-2_arm64.deb ...
+#26 25.25 Unpacking libncursesw6:arm64 (6.5+20250216-2) ...
+#26 25.28 Selecting previously unselected package libproc2-0:arm64.
+#26 25.28 Preparing to unpack .../03-libproc2-0_2%3a4.0.4-9_arm64.deb ...
+#26 25.29 Unpacking libproc2-0:arm64 (2:4.0.4-9) ...
+#26 25.31 Selecting previously unselected package procps.
+#26 25.31 Preparing to unpack .../04-procps_2%3a4.0.4-9_arm64.deb ...
+#26 25.32 Unpacking procps (2:4.0.4-9) ...
+#26 25.38 Selecting previously unselected package sensible-utils.
+#26 25.38 Preparing to unpack .../05-sensible-utils_0.0.25_all.deb ...
+#26 25.38 Unpacking sensible-utils (0.0.25) ...
+#26 25.41 Selecting previously unselected package ucf.
+#26 25.41 Preparing to unpack .../06-ucf_3.0052_all.deb ...
+#26 25.41 Moving old data out of the way
+#26 25.41 Unpacking ucf (3.0052) ...
+#26 25.44 Selecting previously unselected package libdebuginfod-common.
+#26 25.44 Preparing to unpack .../07-libdebuginfod-common_0.192-4_all.deb ...
+#26 25.45 Unpacking libdebuginfod-common (0.192-4) ...
+#26 25.47 Selecting previously unselected package libexpat1:arm64.
+#26 25.47 Preparing to unpack .../08-libexpat1_2.9.0-1~deb13u1_arm64.deb ...
+#26 25.47 Unpacking libexpat1:arm64 (2.9.0-1~deb13u1) ...
+#26 25.49 Selecting previously unselected package netbase.
+#26 25.49 Preparing to unpack .../09-netbase_6.5_all.deb ...
+#26 25.50 Unpacking netbase (6.5) ...
+#26 25.51 Selecting previously unselected package readline-common.
+#26 25.51 Preparing to unpack .../10-readline-common_8.2-6_all.deb ...
+#26 25.52 Unpacking readline-common (8.2-6) ...
+#26 25.53 Selecting previously unselected package media-types.
+#26 25.53 Preparing to unpack .../11-media-types_13.0.0_all.deb ...
+#26 25.54 Unpacking media-types (13.0.0) ...
+#26 25.56 Selecting previously unselected package libelf1t64:arm64.
+#26 25.56 Preparing to unpack .../12-libelf1t64_0.192-4_arm64.deb ...
+#26 25.56 Unpacking libelf1t64:arm64 (0.192-4) ...
+#26 25.59 Selecting previously unselected package libdw1t64:arm64.
+#26 25.59 Preparing to unpack .../13-libdw1t64_0.192-4_arm64.deb ...
+#26 25.59 Unpacking libdw1t64:arm64 (0.192-4) ...
+#26 25.62 Selecting previously unselected package libatomic1:arm64.
+#26 25.62 Preparing to unpack .../14-libatomic1_14.2.0-19_arm64.deb ...
+#26 25.62 Unpacking libatomic1:arm64 (14.2.0-19) ...
+#26 25.64 Selecting previously unselected package libffi8:arm64.
+#26 25.64 Preparing to unpack .../15-libffi8_3.4.8-2_arm64.deb ...
+#26 25.64 Unpacking libffi8:arm64 (3.4.8-2) ...
+#26 25.67 Selecting previously unselected package libglib2.0-0t64:arm64.
+#26 25.67 Preparing to unpack .../16-libglib2.0-0t64_2.84.4-3~deb13u5_arm64.deb ...
+#26 25.67 Unpacking libglib2.0-0t64:arm64 (2.84.4-3~deb13u5) ...
+#26 25.74 Selecting previously unselected package libbabeltrace1:arm64.
+#26 25.74 Preparing to unpack .../17-libbabeltrace1_1.5.11-4+b2_arm64.deb ...
+#26 25.75 Unpacking libbabeltrace1:arm64 (1.5.11-4+b2) ...
+#26 25.77 Selecting previously unselected package libbrotli1:arm64.
+#26 25.77 Preparing to unpack .../18-libbrotli1_1.1.0-2+deb13u1_arm64.deb ...
+#26 25.77 Unpacking libbrotli1:arm64 (1.1.0-2+deb13u1) ...
+#26 25.81 Selecting previously unselected package libunistring5:arm64.
+#26 25.81 Preparing to unpack .../19-libunistring5_1.3-2_arm64.deb ...
+#26 25.81 Unpacking libunistring5:arm64 (1.3-2) ...
+#26 25.85 Selecting previously unselected package libidn2-0:arm64.
+#26 25.85 Preparing to unpack .../20-libidn2-0_2.3.8-2_arm64.deb ...
+#26 25.85 Unpacking libidn2-0:arm64 (2.3.8-2) ...
+#26 25.87 Selecting previously unselected package libp11-kit0:arm64.
+#26 25.87 Preparing to unpack .../21-libp11-kit0_0.25.5-3_arm64.deb ...
+#26 25.87 Unpacking libp11-kit0:arm64 (0.25.5-3) ...
+#26 25.91 Selecting previously unselected package libtasn1-6:arm64.
+#26 25.91 Preparing to unpack .../22-libtasn1-6_4.20.0-2+deb13u1_arm64.deb ...
+#26 25.91 Unpacking libtasn1-6:arm64 (4.20.0-2+deb13u1) ...
+#26 25.93 Selecting previously unselected package libgnutls30t64:arm64.
+#26 25.93 Preparing to unpack .../23-libgnutls30t64_3.8.9-3+deb13u4_arm64.deb ...
+#26 25.93 Unpacking libgnutls30t64:arm64 (3.8.9-3+deb13u4) ...
+#26 25.99 Selecting previously unselected package libkrb5support0:arm64.
+#26 25.99 Preparing to unpack .../24-libkrb5support0_1.21.3-5+deb13u2_arm64.deb ...
+#26 25.99 Unpacking libkrb5support0:arm64 (1.21.3-5+deb13u2) ...
+#26 26.02 Selecting previously unselected package libcom-err2:arm64.
+#26 26.02 Preparing to unpack .../25-libcom-err2_1.47.2-3+b12_arm64.deb ...
+#26 26.02 Unpacking libcom-err2:arm64 (1.47.2-3+b12) ...
+#26 26.05 Selecting previously unselected package libk5crypto3:arm64.
+#26 26.05 Preparing to unpack .../26-libk5crypto3_1.21.3-5+deb13u2_arm64.deb ...
+#26 26.05 Unpacking libk5crypto3:arm64 (1.21.3-5+deb13u2) ...
+#26 26.08 Selecting previously unselected package libkeyutils1:arm64.
+#26 26.08 Preparing to unpack .../27-libkeyutils1_1.6.3-6_arm64.deb ...
+#26 26.08 Unpacking libkeyutils1:arm64 (1.6.3-6) ...
+#26 26.10 Selecting previously unselected package libkrb5-3:arm64.
+#26 26.10 Preparing to unpack .../28-libkrb5-3_1.21.3-5+deb13u2_arm64.deb ...
+#26 26.10 Unpacking libkrb5-3:arm64 (1.21.3-5+deb13u2) ...
+#26 26.15 Selecting previously unselected package libgssapi-krb5-2:arm64.
+#26 26.15 Preparing to unpack .../29-libgssapi-krb5-2_1.21.3-5+deb13u2_arm64.deb ...
+#26 26.15 Unpacking libgssapi-krb5-2:arm64 (1.21.3-5+deb13u2) ...
+#26 26.17 Selecting previously unselected package libsasl2-modules-db:arm64.
+#26 26.17 Preparing to unpack .../30-libsasl2-modules-db_2.1.28+dfsg1-9_arm64.deb ...
+#26 26.18 Unpacking libsasl2-modules-db:arm64 (2.1.28+dfsg1-9) ...
+#26 26.21 Selecting previously unselected package libsasl2-2:arm64.
+#26 26.21 Preparing to unpack .../31-libsasl2-2_2.1.28+dfsg1-9_arm64.deb ...
+#26 26.21 Unpacking libsasl2-2:arm64 (2.1.28+dfsg1-9) ...
+#26 26.24 Selecting previously unselected package libldap2:arm64.
+#26 26.24 Preparing to unpack .../32-libldap2_2.6.10+dfsg-1_arm64.deb ...
+#26 26.24 Unpacking libldap2:arm64 (2.6.10+dfsg-1) ...
+#26 26.27 Selecting previously unselected package libnghttp2-14:arm64.
+#26 26.27 Preparing to unpack .../33-libnghttp2-14_1.64.0-1.1+deb13u2_arm64.deb ...
+#26 26.27 Unpacking libnghttp2-14:arm64 (1.64.0-1.1+deb13u2) ...
+#26 26.30 Selecting previously unselected package libnghttp3-9:arm64.
+#26 26.30 Preparing to unpack .../34-libnghttp3-9_1.8.0-1_arm64.deb ...
+#26 26.30 Unpacking libnghttp3-9:arm64 (1.8.0-1) ...
+#26 26.33 Selecting previously unselected package libngtcp2-16:arm64.
+#26 26.33 Preparing to unpack .../35-libngtcp2-16_1.11.0-1+deb13u1_arm64.deb ...
+#26 26.33 Unpacking libngtcp2-16:arm64 (1.11.0-1+deb13u1) ...
+#26 26.36 Selecting previously unselected package libngtcp2-crypto-gnutls8:arm64.
+#26 26.36 Preparing to unpack .../36-libngtcp2-crypto-gnutls8_1.11.0-1+deb13u1_arm64.deb ...
+#26 26.36 Unpacking libngtcp2-crypto-gnutls8:arm64 (1.11.0-1+deb13u1) ...
+#26 26.38 Selecting previously unselected package libpsl5t64:arm64.
+#26 26.39 Preparing to unpack .../37-libpsl5t64_0.21.2-1.1+b1_arm64.deb ...
+#26 26.39 Unpacking libpsl5t64:arm64 (0.21.2-1.1+b1) ...
+#26 26.41 Selecting previously unselected package librtmp1:arm64.
+#26 26.41 Preparing to unpack .../38-librtmp1_2.4+20151223.gitfa8646d.1-2+b5_arm64.deb ...
+#26 26.41 Unpacking librtmp1:arm64 (2.4+20151223.gitfa8646d.1-2+b5) ...
+#26 26.44 Selecting previously unselected package libssh2-1t64:arm64.
+#26 26.44 Preparing to unpack .../39-libssh2-1t64_1.11.1-1+deb13u2_arm64.deb ...
+#26 26.45 Unpacking libssh2-1t64:arm64 (1.11.1-1+deb13u2) ...
+#26 26.47 Selecting previously unselected package libcurl3t64-gnutls:arm64.
+#26 26.47 Preparing to unpack .../40-libcurl3t64-gnutls_8.14.1-2+deb13u7_arm64.deb ...
+#26 26.47 Unpacking libcurl3t64-gnutls:arm64 (8.14.1-2+deb13u7) ...
+#26 26.51 Selecting previously unselected package libjson-c5:arm64.
+#26 26.51 Preparing to unpack .../41-libjson-c5_0.18+ds-1_arm64.deb ...
+#26 26.51 Unpacking libjson-c5:arm64 (0.18+ds-1) ...
+#26 26.54 Selecting previously unselected package libdebuginfod1t64:arm64.
+#26 26.54 Preparing to unpack .../42-libdebuginfod1t64_0.192-4_arm64.deb ...
+#26 26.54 Unpacking libdebuginfod1t64:arm64 (0.192-4) ...
+#26 26.56 Selecting previously unselected package libmpfr6:arm64.
+#26 26.56 Preparing to unpack .../43-libmpfr6_4.2.2-1_arm64.deb ...
+#26 26.56 Unpacking libmpfr6:arm64 (4.2.2-1) ...
+#26 26.60 Selecting previously unselected package libpython3.13-minimal:arm64.
+#26 26.60 Preparing to unpack .../44-libpython3.13-minimal_3.13.5-2+deb13u5_arm64.deb ...
+#26 26.60 Unpacking libpython3.13-minimal:arm64 (3.13.5-2+deb13u5) ...
+#26 26.66 Selecting previously unselected package libreadline8t64:arm64.
+#26 26.67 Preparing to unpack .../45-libreadline8t64_8.2-6_arm64.deb ...
+#26 26.67 Adding 'diversion of /lib/aarch64-linux-gnu/libhistory.so.8 to /lib/aarch64-linux-gnu/libhistory.so.8.usr-is-merged by libreadline8t64'
+#26 26.67 Adding 'diversion of /lib/aarch64-linux-gnu/libhistory.so.8.2 to /lib/aarch64-linux-gnu/libhistory.so.8.2.usr-is-merged by libreadline8t64'
+#26 26.68 Adding 'diversion of /lib/aarch64-linux-gnu/libreadline.so.8 to /lib/aarch64-linux-gnu/libreadline.so.8.usr-is-merged by libreadline8t64'
+#26 26.68 Adding 'diversion of /lib/aarch64-linux-gnu/libreadline.so.8.2 to /lib/aarch64-linux-gnu/libreadline.so.8.2.usr-is-merged by libreadline8t64'
+#26 26.68 Unpacking libreadline8t64:arm64 (8.2-6) ...
+#26 26.72 Selecting previously unselected package libpython3.13-stdlib:arm64.
+#26 26.72 Preparing to unpack .../46-libpython3.13-stdlib_3.13.5-2+deb13u5_arm64.deb ...
+#26 26.73 Unpacking libpython3.13-stdlib:arm64 (3.13.5-2+deb13u5) ...
+#26 26.83 Selecting previously unselected package libpython3.13:arm64.
+#26 26.83 Preparing to unpack .../47-libpython3.13_3.13.5-2+deb13u5_arm64.deb ...
+#26 26.84 Unpacking libpython3.13:arm64 (3.13.5-2+deb13u5) ...
+#26 26.93 Selecting previously unselected package libsource-highlight-common.
+#26 26.93 Preparing to unpack .../48-libsource-highlight-common_3.1.9-4.3_all.deb ...
+#26 26.93 Unpacking libsource-highlight-common (3.1.9-4.3) ...
+#26 26.97 Selecting previously unselected package libsource-highlight4t64:arm64.
+#26 26.97 Preparing to unpack .../49-libsource-highlight4t64_3.1.9-4.3+b1_arm64.deb ...
+#26 26.97 Unpacking libsource-highlight4t64:arm64 (3.1.9-4.3+b1) ...
+#26 27.00 Selecting previously unselected package gdb.
+#26 27.00 Preparing to unpack .../50-gdb_16.3-1_arm64.deb ...
+#26 27.01 Unpacking gdb (16.3-1) ...
+#26 27.20 Setting up libexpat1:arm64 (2.9.0-1~deb13u1) ...
+#26 27.21 Setting up media-types (13.0.0) ...
+#26 27.22 Setting up libtext-charwidth-perl:arm64 (0.04-11+b4) ...
+#26 27.23 Setting up libkeyutils1:arm64 (1.6.3-6) ...
+#26 27.23 Setting up libbrotli1:arm64 (1.1.0-2+deb13u1) ...
+#26 27.24 Setting up libnghttp2-14:arm64 (1.64.0-1.1+deb13u2) ...
+#26 27.25 Setting up libcom-err2:arm64 (1.47.2-3+b12) ...
+#26 27.25 Setting up libtext-wrapi18n-perl (0.06-10) ...
+#26 27.25 Setting up libsource-highlight-common (3.1.9-4.3) ...
+#26 27.26 Setting up libelf1t64:arm64 (0.192-4) ...
+#26 27.26 Setting up libkrb5support0:arm64 (1.21.3-5+deb13u2) ...
+#26 27.26 Setting up libdw1t64:arm64 (0.192-4) ...
+#26 27.27 Setting up libsasl2-modules-db:arm64 (2.1.28+dfsg1-9) ...
+#26 27.27 Setting up libpython3.13-minimal:arm64 (3.13.5-2+deb13u5) ...
+#26 27.28 Setting up libmpfr6:arm64 (4.2.2-1) ...
+#26 27.28 Setting up libproc2-0:arm64 (2:4.0.4-9) ...
+#26 27.28 Setting up libunistring5:arm64 (1.3-2) ...
+#26 27.30 Setting up libatomic1:arm64 (14.2.0-19) ...
+#26 27.32 Setting up libncursesw6:arm64 (6.5+20250216-2) ...
+#26 27.33 Setting up libk5crypto3:arm64 (1.21.3-5+deb13u2) ...
+#26 27.34 Setting up libsasl2-2:arm64 (2.1.28+dfsg1-9) ...
+#26 27.36 Setting up libnghttp3-9:arm64 (1.8.0-1) ...
+#26 27.37 Setting up libffi8:arm64 (3.4.8-2) ...
+#26 27.39 Setting up sensible-utils (0.0.25) ...
+#26 27.40 Setting up procps (2:4.0.4-9) ...
+#26 27.45 Setting up libtasn1-6:arm64 (4.20.0-2+deb13u1) ...
+#26 27.46 Setting up netbase (6.5) ...
+#26 27.48 Setting up libngtcp2-16:arm64 (1.11.0-1+deb13u1) ...
+#26 27.49 Setting up libkrb5-3:arm64 (1.21.3-5+deb13u2) ...
+#26 27.50 Setting up libssh2-1t64:arm64 (1.11.1-1+deb13u2) ...
+#26 27.51 Setting up libjson-c5:arm64 (0.18+ds-1) ...
+#26 27.53 Setting up readline-common (8.2-6) ...
+#26 27.55 Setting up libldap2:arm64 (2.6.10+dfsg-1) ...
+#26 27.57 Setting up libidn2-0:arm64 (2.3.8-2) ...
+#26 27.59 Setting up libsource-highlight4t64:arm64 (3.1.9-4.3+b1) ...
+#26 27.61 Setting up libglib2.0-0t64:arm64 (2.84.4-3~deb13u5) ...
+#26 27.64 No schema files found: doing nothing.
+#26 27.64 Setting up libp11-kit0:arm64 (0.25.5-3) ...
+#26 27.65 Setting up libgssapi-krb5-2:arm64 (1.21.3-5+deb13u2) ...
+#26 27.67 Setting up ucf (3.0052) ...
+#26 27.69 Setting up libbabeltrace1:arm64 (1.5.11-4+b2) ...
+#26 27.71 Setting up libreadline8t64:arm64 (8.2-6) ...
+#26 27.73 Setting up libpython3.13-stdlib:arm64 (3.13.5-2+deb13u5) ...
+#26 27.75 Setting up libpython3.13:arm64 (3.13.5-2+deb13u5) ...
+#26 27.77 Setting up libgnutls30t64:arm64 (3.8.9-3+deb13u4) ...
+#26 27.79 Setting up libdebuginfod-common (0.192-4) ...
+#26 27.89 debconf: unable to initialize frontend: Dialog
+#26 27.89 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#26 27.89 debconf: falling back to frontend: Readline
+#26 27.89 debconf: unable to initialize frontend: Readline
+#26 27.89 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/aarch64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/aarch64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/aarch64-linux-gnu/perl-base /usr/lib/aarch64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8.)
+#26 27.89 debconf: falling back to frontend: Teletype
+#26 27.89 debconf: unable to initialize frontend: Teletype
+#26 27.89 debconf: (This frontend requires a controlling tty.)
+#26 27.89 debconf: falling back to frontend: Noninteractive
+#26 27.92 Setting up libpsl5t64:arm64 (0.21.2-1.1+b1) ...
+#26 27.92 Setting up librtmp1:arm64 (2.4+20151223.gitfa8646d.1-2+b5) ...
+#26 27.93 Setting up libngtcp2-crypto-gnutls8:arm64 (1.11.0-1+deb13u1) ...
+#26 27.94 Setting up libcurl3t64-gnutls:arm64 (8.14.1-2+deb13u7) ...
+#26 27.94 Setting up libdebuginfod1t64:arm64 (0.192-4) ...
+#26 27.95 Setting up gdb (16.3-1) ...
+#26 27.96 Processing triggers for libc-bin (2.41-12+deb13u5) ...
+#26 DONE 28.3s
+
+#27 exporting to image
+#27 exporting layers 0.1s done
+#27 writing image sha256:1d309f073a1446fcbecc684621e752fc362c809155a62d6bfe5539ea0d85938a
+#27 writing image sha256:1d309f073a1446fcbecc684621e752fc362c809155a62d6bfe5539ea0d85938a done
+#27 naming to docker.io/library/kaidoku-dev-component:local done
+#27 DONE 0.2s
+create-boxes container: etcd-0,kube-apiserver-0,kube-controller-manager-0,kube-scheduler-0,build,backend: started
+create-boxes container: etcd-0,kube-apiserver-0,kube-controller-manager-0,kube-scheduler-0,build,backend: succeeded
+UI: http://127.0.0.1:8080/
+$KD up  1.12s user 1.63s system 0% cpu 7:15.81 total

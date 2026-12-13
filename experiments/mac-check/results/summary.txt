@@ -1,0 +1,50 @@
+## 1. 前提と VM
+[env.txt] 
+arm64
+ProductName:		macOS
+ProductVersion:		27.2
+BuildVersion:		26B123
+orbstack
+linux/arm64 29.8.2
+go version go1.27.4 darwin/arm64
+[vm.txt] 
+kernel: 7.2.12-orbstack-00394-gbecdd6130068
+btf: /sys/kernel/btf/vmlinux
+yama: 1
+uprobe_pmu: 9
+tracefs: ls: cannot access '/sys/kernel/tracing/uprobe_events': No such file or directory
+
+## 2. 権限（#125）
+bpf_perfmon: eBPF 失敗（attach: creating perf_uprobe PMU: token /opt/kaidoku/bin/spin:0xa7c00: opening perf even） / Delve 失敗 / gcore 失敗 / dlv core 失敗 / dump 失敗
+bpf_perfmon_ptrace: eBPF 失敗（attach: creating perf_uprobe PMU: token /opt/kaidoku/bin/spin:0xa7c00: opening perf even） / Delve ok / gcore ok / dlv core ok / dump ok
+bpf_perfmon_unconfined: eBPF 失敗（attach: creating perf_uprobe PMU: token /opt/kaidoku/bin/spin:0xa7c00: opening perf even） / Delve 失敗 / gcore 失敗 / dlv core 失敗 / dump 失敗
+default: eBPF 失敗（map_create: creating map: map create: operation not permitted (MEMLOCK may be too low, consi） / Delve 失敗 / gcore 失敗 / dlv core 失敗 / dump 失敗
+  環境: {'kernel': '7.2.12-orbstack-00394-gbecdd6130068', 'btf_vmlinux': 'yes', 'uprobe_pmu_type': '9', 'yama_ptrace_scope': '1', 'tracefs_mounted': 'false'}
+privileged: eBPF ok / Delve ok / gcore ok / dlv core ok / dump ok
+ptrace: eBPF 失敗（map_create: creating map: map create: operation not permitted (MEMLOCK may be too low, consi） / Delve ok / gcore ok / dlv core ok / dump ok
+seccomp_unconfined: eBPF 失敗（map_create: creating map: map create: operation not permitted (MEMLOCK may be too low, consi） / Delve 失敗 / gcore 失敗 / dlv core 失敗 / dump 失敗
+sys_admin: eBPF ok / Delve 失敗 / gcore 失敗 / dlv core 失敗 / dump 失敗
+tracefs_bpf_perfmon: eBPF ok / Delve 失敗 / gcore 失敗 / dlv core 失敗 / dump 失敗
+tracefs_default: eBPF 失敗（map_create: creating map: map create: operation not permitted (MEMLOCK may be too low, consi） / Delve 失敗 / gcore 失敗 / dlv core 失敗 / dump 失敗
+tracefs_perfmon: eBPF 失敗（map_create: creating map: map create: operation not permitted (MEMLOCK may be too low, consi） / Delve 失敗 / gcore 失敗 / dlv core 失敗 / dump 失敗
+
+## 3. 引数とフレーム（#122、0012）
+arch arm64, hits 174, error None
+arg0 0x85a1faf8e50, item.Gen 348
+frames: main.tick <- main.main <- runtime.main <- runtime.goexit.abi0 | goexit まで: True
+
+## 4. 負荷（#122）
+0秒目: 1.7 ns/回
+1秒目: 1.8 ns/回
+2秒目: 1.8 ns/回
+3秒目: 269.2 ns/回
+4秒目: 484.2 ns/回
+5秒目: 486.7 ns/回
+6秒目: 1.8 ns/回
+7秒目: 1.8 ns/回
+
+## 5. スナップショット（#122）
+gcore: ok
+dlv core の main.counter: 174
+main.main の it: 読めた
+runtime.goexit まで: ok | arm64 の asm: True
