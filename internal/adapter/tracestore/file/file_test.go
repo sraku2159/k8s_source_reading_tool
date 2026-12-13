@@ -37,8 +37,27 @@ func TestContract(t *testing.T) {
 		return contract.TraceStoreFixture{
 			Store:  newStore(t, root),
 			Reopen: func(t *testing.T) port.TraceStore { return newStore(t, root) },
+			// 版 3 には印を書く場所がない。版 4 にしたら（#156）消す。
+			SkipSnapshotMarks: "format version 3 has no snapshot marks (#156)",
 		}
 	})
+}
+
+// TestAppendSnapshotNeedsVersion4 は、版 4 にするまで印を足せず、そのことを domain.ErrNotReady で返すことを確かめる。
+func TestAppendSnapshotNeedsVersion4(t *testing.T) {
+	ctx := t.Context()
+	s := newStore(t, t.TempDir())
+	mark := domain.SnapshotMark{ID: "snap-1", TakenAt: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)}
+	if err := s.AppendSnapshot(ctx, "missing", mark); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("AppendSnapshot to an unknown trace = %v, want ErrNotFound", err)
+	}
+	id, err := s.Create(ctx, domain.TraceHeader{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AppendSnapshot(ctx, id, mark); !errors.Is(err, domain.ErrNotReady) {
+		t.Errorf("AppendSnapshot = %v, want ErrNotReady", err)
+	}
 }
 
 func TestNewRejectsRelativeRoot(t *testing.T) {

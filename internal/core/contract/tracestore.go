@@ -15,6 +15,9 @@ type TraceStoreFixture struct {
 	Store port.TraceStore
 	// Reopen は、Store と同じ保存先を読む新しいインスタンスを返す。
 	Reopen func(t *testing.T) port.TraceStore
+	// SkipSnapshotMarks が空でなければ、スナップショットの印の検査をこの理由で飛ばす。印を保存できない形式のための
+	// 一時の逃げ道で、tracestore/file が版 4 になったら（#156）消す。
+	SkipSnapshotMarks string
 }
 
 // RunTraceStore は TraceStore の契約テスト。
@@ -86,6 +89,49 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 		must(t, f.Store.Finish(ctx, id, domain.TraceResult{FinishedAt: sampleTime(1)}), "Finish")
 		expectErrorIs(t, f.Store.AppendStep(ctx, id, steps[1], values[1]), domain.ErrTraceFinished, "AppendStep after Finish")
 		expectErrorIs(t, f.Store.Finish(ctx, id, domain.TraceResult{FinishedAt: sampleTime(2)}), domain.ErrTraceFinished, "second Finish")
+	})
+
+	t.Run("SnapshotMarks", func(t *testing.T) {
+		f := newFixture(t)
+		if f.SkipSnapshotMarks != "" {
+			t.Skip(f.SkipSnapshotMarks)
+		}
+		ctx := testContext(t)
+		header := sampleHeader("Deployment", "c0ffee", 0)
+		id, err := f.Store.Create(ctx, header)
+		must(t, err, "Create")
+		steps, values := sampleSteps()
+		marks := []domain.SnapshotMark{
+			{ID: "kaidoku-contract-snap-2", TakenAt: sampleTime(2)},
+			// 足した順に返すことを確かめるため、時刻の古い印を後に足す。
+			{ID: "kaidoku-contract-snap-1", TakenAt: sampleTime(1)},
+		}
+		must(t, f.Store.AppendStep(ctx, id, steps[0], values[0]), "AppendStep")
+		must(t, f.Store.AppendSnapshot(ctx, id, marks[0]), "AppendSnapshot")
+		must(t, f.Store.AppendStep(ctx, id, steps[1], values[1]), "AppendStep")
+		must(t, f.Store.AppendSnapshot(ctx, id, marks[1]), "AppendSnapshot")
+
+		want := domain.Trace{ID: id, Header: header, Steps: steps[:2], Snapshots: marks}
+		got, err := f.Store.Get(ctx, id)
+		must(t, err, "Get while recording")
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("Get while recording = %+v, want %+v", got, want)
+		}
+
+		result := domain.TraceResult{FinishedAt: sampleTime(3)}
+		must(t, f.Store.Finish(ctx, id, result), "Finish")
+		want.Result = &result
+		for name, s := range map[string]port.TraceStore{"same instance": f.Store, "reopened": f.Reopen(t)} {
+			got, err := s.Get(ctx, id)
+			must(t, err, name+": Get")
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: Get = %+v, want %+v", name, got, want)
+			}
+		}
+
+		const unknown = domain.TraceID("kaidoku-contract-unknown")
+		expectErrorIs(t, f.Store.AppendSnapshot(ctx, unknown, marks[0]), domain.ErrNotFound, "AppendSnapshot to an unknown trace")
+		expectErrorIs(t, f.Store.AppendSnapshot(ctx, id, marks[0]), domain.ErrTraceFinished, "AppendSnapshot after Finish")
 	})
 
 	t.Run("ListOrderAndFilter", func(t *testing.T) {
