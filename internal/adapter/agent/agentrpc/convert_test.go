@@ -9,6 +9,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/connecterr"
+
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
@@ -168,14 +170,14 @@ func TestUnknownEnumValues(t *testing.T) {
 }
 
 func TestErrorsRoundTrip(t *testing.T) {
-	for _, d := range domainErrors {
-		t.Run(d.name, func(t *testing.T) {
-			sent := toConnectError(errors.Join(errors.New("box"), d.err))
-			if got := connect.CodeOf(sent); got != d.code {
-				t.Errorf("code = %v, want %v", got, d.code)
+	for _, d := range connecterr.Kinds() {
+		t.Run(d.Name, func(t *testing.T) {
+			sent := toConnectError(errors.Join(errors.New("box"), d.Err))
+			if got := connect.CodeOf(sent); got != d.Code {
+				t.Errorf("code = %v, want %v", got, d.Code)
 			}
-			if got := fromConnectError(sent); !errors.Is(got, d.err) {
-				t.Errorf("got %v, want it to wrap %v", got, d.err)
+			if got := fromConnectError(sent); !errors.Is(got, d.Err) {
+				t.Errorf("got %v, want it to wrap %v", got, d.Err)
 			}
 		})
 	}
