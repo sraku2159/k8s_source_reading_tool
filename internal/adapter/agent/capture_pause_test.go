@@ -104,6 +104,36 @@ func startPausable(t *testing.T, caps *pausableCaptures, debugger *loggingDebugg
 	return agenttest.StartWithConfig(t, runtimefake.New(runtimefake.Component{Name: agenttest.Component}), agent.Config{Captures: caps, Debugger: debugger})
 }
 
+// loggingDumper は、止める、動かすを覚え、freezeErr があれば止めるときにそれを返す。
+type loggingDumper struct {
+	agent.Dumper
+	log       *callLog
+	freezeErr error
+}
+
+func (d *loggingDumper) Freeze(ctx context.Context, pids []int) error {
+	d.log.add("freeze")
+	if d.freezeErr != nil {
+		return d.freezeErr
+	}
+	return d.Dumper.Freeze(ctx, pids)
+}
+
+func (d *loggingDumper) Thaw(ctx context.Context, pids []int) error {
+	d.log.add("thaw")
+	return d.Dumper.Thaw(ctx, pids)
+}
+
+func startPausableWithSnapshots(t *testing.T, log *callLog, freezeErr error) (*agent.Agent, domain.Process) {
+	t.Helper()
+	cfg := agent.Config{
+		Captures:  &pausableCaptures{log: log},
+		Debugger:  &loggingDebugger{Debugger: debuggerfake.New(agenttest.Process), log: log},
+		Snapshots: agent.SnapshotConfig{Dir: t.TempDir(), Dumper: &loggingDumper{Dumper: newFakeDumper(), log: log, freezeErr: freezeErr}},
+	}
+	return agenttest.StartWithConfig(t, runtimefake.New(runtimefake.Component{Name: agenttest.Component}), cfg)
+}
+
 func expectPauseCalls(t *testing.T, log *callLog, want ...string) {
 	t.Helper()
 	if got := log.take(); !slices.Equal(got, want) {
@@ -181,4 +211,90 @@ func TestAttachDebugFailsWhenCapturesCannotPause(t *testing.T) {
 		t.Fatalf("AttachDebug: got %v, want %v", err, pauseErr)
 	}
 	expectPauseCalls(t, log)
+}
+
+// スナップショットのために止める前に（gcore も ptrace を付ける）同じプロセスの取り付けを止め、動かしたら再開する。
+func TestFreezeForSnapshotPausesCaptures(t *testing.T) {
+	log := &callLog{}
+	a, p := startPausableWithSnapshots(t, log, nil)
+	ctx := t.Context()
+	if _, err := a.AttachCapture(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	expectPauseCalls(t, log, "capture")
+	if err := a.FreezeForSnapshot(ctx, []domain.Process{p}); err != nil {
+		t.Fatal(err)
+	}
+	expectPauseCalls(t, log, "pause", "freeze")
+	if err := a.ThawAfterSnapshot(ctx); err != nil {
+		t.Fatal(err)
+	}
+	expectPauseCalls(t, log, "thaw", "resume")
+}
+
+// 止めているプロセスには止めた状態で取り付け、動かしたら再開する。
+func TestAttachCaptureWhileFrozen(t *testing.T) {
+	log := &callLog{}
+	a, p := startPausableWithSnapshots(t, log, nil)
+	ctx := t.Context()
+	if err := a.FreezeForSnapshot(ctx, []domain.Process{p}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.AttachCapture(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	expectPauseCalls(t, log, "freeze", "capture paused")
+	if err := a.ThawAfterSnapshot(ctx); err != nil {
+		t.Fatal(err)
+	}
+	expectPauseCalls(t, log, "thaw", "resume")
+}
+
+// デバッガを付けたまま動かしても再開せず、デバッガを外したら再開する。止めているあいだにデバッガを外しても再開しない。
+func TestResumeWaitsForDebuggerAndSnapshot(t *testing.T) {
+	log := &callLog{}
+	a, p := startPausableWithSnapshots(t, log, nil)
+	ctx := t.Context()
+	if _, err := a.AttachCapture(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	id, err := a.AttachDebug(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.FreezeForSnapshot(ctx, []domain.Process{p}); err != nil {
+		t.Fatal(err)
+	}
+	log.take()
+	if err := a.ThawAfterSnapshot(ctx); err != nil {
+		t.Fatal(err)
+	}
+	expectPauseCalls(t, log, "thaw")
+	if err := a.FreezeForSnapshot(ctx, []domain.Process{p}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.DetachDebug(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	expectPauseCalls(t, log, "pause", "freeze")
+	if err := a.ThawAfterSnapshot(ctx); err != nil {
+		t.Fatal(err)
+	}
+	expectPauseCalls(t, log, "thaw", "resume")
+}
+
+// 止められなければ、取り付けを再開する。
+func TestFreezeFailureResumesCaptures(t *testing.T) {
+	log := &callLog{}
+	freezeErr := errors.New("freeze failed")
+	a, p := startPausableWithSnapshots(t, log, freezeErr)
+	ctx := t.Context()
+	if _, err := a.AttachCapture(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	log.take()
+	if err := a.FreezeForSnapshot(ctx, []domain.Process{p}); !errors.Is(err, freezeErr) {
+		t.Fatalf("FreezeForSnapshot: got %v, want %v", err, freezeErr)
+	}
+	expectPauseCalls(t, log, "pause", "freeze", "thaw", "resume")
 }
