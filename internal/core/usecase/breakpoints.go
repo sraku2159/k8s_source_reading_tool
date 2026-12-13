@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -213,11 +214,7 @@ func (b *Breakpoints) Clear(ctx context.Context, id domain.BreakpointID) error {
 func (b *Breakpoints) List() []BreakpointInfo {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	entries := make([]*breakpointEntry, 0, len(b.entries))
-	for _, e := range b.entries {
-		entries = append(entries, e)
-	}
-	slices.SortFunc(entries, func(x, y *breakpointEntry) int { return cmp.Compare(x.seq, y.seq) })
+	entries := slices.SortedFunc(maps.Values(b.entries), func(x, y *breakpointEntry) int { return cmp.Compare(x.seq, y.seq) })
 	out := make([]BreakpointInfo, len(entries))
 	for i, e := range entries {
 		out[i] = e.info.clone()
