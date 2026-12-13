@@ -27,9 +27,19 @@ type TraceSession interface {
 	// （docs/decisions/0008-probe-expressions.md の「検査の分担」）。観測している最中に読めなかった値は、誤りにせず空にする。
 	// 実装が観測できない位置（たとえば行や戻りに未対応）の定義も domain.ErrInvalidArgument にし、入口などの
 	// 別の位置に置き換えて観測しない。誤りを返したときに残る観測する箇所は決めない（もう一度 SetProbes で置き換える）。
+	// 入口を観測する定義の関数が呼び出し側にインライン化されているときは、関数の本体に加えて、埋め込まれた番地ごとにも
+	// 付ける（埋め込まれた箇所を実行したときにも入口のイベントを出す）。埋め込まれた番地に付けられないときは
+	// domain.ErrInvalidArgument を返す（docs/decisions/0007-ebpf-main-tracing.md の「中心のパッケージへの影響」）。
+	// 値をどこまで読むか（深さ）は、定義の Detail と実装が決める（domain.DetailLevel）。観測する箇所を足すことと Detail を
+	// 上げることは、取り付けたまま SetProbes で定義を置き換えればよく、プロセスを止めない。置き換えた定義は、その後に
+	// 観測したイベントにだけ効く。すでに流したイベントの深さは、あとから上げない（深く記録し直すには、もう一度実行させる）。
 	SetProbes(ctx context.Context, probes []domain.Probe) error
 	// Events は観測イベントのチャネルを返す。何度呼んでも同じチャネルを返し、Detach で閉じる。
-	// イベントの Function は Probe.Function、Stack の先頭は観測した関数のフレームにする。観測する位置ごとに:
+	// イベントの Function は Probe.Function、Stack の先頭は観測した関数のフレームにする。インライン化された関数を
+	// 埋め込まれた箇所で観測したときも同じで、Stack の先頭はその関数、次の段から埋め込んだ側の関数になる。
+	// Values の値は、観測した瞬間に、記録するときに決めた深さまで読んだもので、それより先は開けない。どの値も
+	// domain.Value.Ref を持たない（Children の中も同じ）。Tracer はあとから開く手段を持たず、あとからメモリを読むと
+	// 別の時点の値になるため（docs/decisions/0009-ebpf-frame-values.md）。観測する位置ごとに:
 	//   - 入口: 関数を呼んだときに出す。
 	//   - 行: その行を実行する直前に出す。Stack の先頭のフレームの File と Line は Probe の File と Line にする。
 	//   - 戻り: 関数から戻るときに出す。Time は戻りを観測した時刻にする（入口の時刻を使い回さない）。

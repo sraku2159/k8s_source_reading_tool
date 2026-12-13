@@ -7,13 +7,14 @@ import { FeatureGatesPage } from "./pages/component/FeatureGatesPage";
 import { LogsPage } from "./pages/component/LogsPage";
 import { SourcePage } from "./pages/component/SourcePage";
 import { StepPage } from "./pages/StepPage";
+import { SubmitPage } from "./pages/submit/SubmitPage";
 import { TraceListPage } from "./pages/TraceListPage";
 import { TracePage } from "./pages/TracePage";
 import type { PageRoute } from "./routing";
 
 /**
  * ルーティングのツリー。一覧のページから詳細のページへ下りていく形にする
- * （全体図、コンポーネント、設定値の順。トレースの一覧、トレース、ステップの順）。
+ * （全体図、コンポーネント、設定値の順。トレースの一覧、トレース、ステップの順）。データの送信は全体図の下に置く。
  * ページを足すときは、ページの部品を pages/ に足し、ここに定義を1つ足す。
  */
 export const routes: PageRoute[] = [
@@ -46,6 +47,7 @@ export const routes: PageRoute[] = [
           { id: "component-logs", path: "logs", Component: LogsPage, crumb: () => "ログ" },
         ],
       },
+      { id: "submit", path: "submit", Component: SubmitPage, crumb: () => "データの送信" },
       {
         id: "traces",
         path: "traces",

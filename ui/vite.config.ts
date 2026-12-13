@@ -17,6 +17,13 @@ export default defineConfig({
       },
     },
   ],
+  resolve: {
+    alias: [
+      // monaco-yaml の worker が使う monaco-worker-manager は、monaco-editor の古いパス（esm/vs/...）を import する。
+      // monaco-editor 0.56 からは package.json の exports でパスの頭の esm/vs/ を省く形になったので、読み替える。
+      { find: /^monaco-editor\/esm\/vs\/(.*)$/, replacement: "monaco-editor/$1" },
+    ],
+  },
   build: { outDir, emptyOutDir: true },
   server: { host: "127.0.0.1", strictPort: true },
   preview: { host: "127.0.0.1", strictPort: true },
