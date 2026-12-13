@@ -8,49 +8,28 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/connecterr"
+
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// domainErrorHeader は、誤りのメタデータで domain の誤りの種類を運ぶ見出し。Connect の誤りの種類は、ほかの言語の
+// domainErrorHeader は、誤りのメタデータで domain の誤りの種類（connecterr.Kind の Name）を運ぶ見出し。Connect の誤りの種類は、ほかの言語の
 // クライアントのためのもの。Go のクライアントは、この見出しで同じ domain の誤りに戻す（ErrNotReady と
 // ErrTraceFinished はどちらも failed_precondition になるため、種類だけでは戻せない）。
 const domainErrorHeader = "Kaidoku-Domain-Error"
-
-// domainErrors は、domain の誤りと、Connect の誤りの種類、見出しに書く名前の対応。
-var domainErrors = []struct {
-	err  error
-	code connect.Code
-	name string
-}{
-	// 追跡を取り付けられなかった理由（docs/decisions/0017-submit-when-recording-fails.md）。ほかの誤りと一緒に
-	// 包まれていても理由を落とさないよう、先に置く。
-	{domain.ErrTracefsMissing, connect.CodeFailedPrecondition, "tracefs-missing"},
-	{domain.ErrTracingPermission, connect.CodePermissionDenied, "tracing-permission"},
-	{domain.ErrNotFound, connect.CodeNotFound, "not-found"},
-	{domain.ErrInvalidArgument, connect.CodeInvalidArgument, "invalid-argument"},
-	{domain.ErrInvalidPath, connect.CodeInvalidArgument, "invalid-path"},
-	{domain.ErrAlreadyExists, connect.CodeAlreadyExists, "already-exists"},
-	{domain.ErrNotReady, connect.CodeFailedPrecondition, "not-ready"},
-	{domain.ErrTraceFinished, connect.CodeFailedPrecondition, "trace-finished"},
-}
 
 // toConnectError は、サーバーが返す誤りを Connect の誤りにする。nil は nil のまま。
 func toConnectError(err error) error {
 	if err == nil {
 		return nil
 	}
-	switch {
-	case errors.Is(err, context.Canceled):
-		return connect.NewError(connect.CodeCanceled, err)
-	case errors.Is(err, context.DeadlineExceeded):
-		return connect.NewError(connect.CodeDeadlineExceeded, err)
+	if code, ok := connecterr.ContextCode(err); ok {
+		return connect.NewError(code, err)
 	}
-	for _, d := range domainErrors {
-		if errors.Is(err, d.err) {
-			ce := connect.NewError(d.code, err)
-			ce.Meta().Set(domainErrorHeader, d.name)
-			return ce
-		}
+	if k, ok := connecterr.Classify(err); ok {
+		ce := connect.NewError(k.Code, err)
+		ce.Meta().Set(domainErrorHeader, k.Name)
+		return ce
 	}
 	return connect.NewError(connect.CodeUnknown, err)
 }
@@ -66,10 +45,8 @@ func fromConnectError(err error) error {
 		return err
 	}
 	if name := ce.Meta().Get(domainErrorHeader); name != "" {
-		for _, d := range domainErrors {
-			if d.name == name {
-				return wrapMessage(ce.Message(), d.err)
-			}
+		if k, ok := connecterr.ByName(name); ok {
+			return wrapMessage(ce.Message(), k.Err)
 		}
 	}
 	switch ce.Code() {

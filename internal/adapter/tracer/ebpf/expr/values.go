@@ -124,44 +124,17 @@ func (c *compiler) planValue(vp *varPlan, v binfo.Var) error {
 	return c.planFollow(vp, x)
 }
 
-// planFollow は1段先を写す手順を足す。写した長さが MaxBytes を超えるときは、MaxBytes で切る。
+// planFollow は、ポインタ、文字列、スライスが指す先を1回だけたどって記録する手順を足す。記録する長さが MaxBytes を超えるときは、MaxBytes で切る。
 func (c *compiler) planFollow(vp *varPlan, x val) error {
 	var addr, size leafRef
 	var err error
 	switch kindOf(x.t) {
 	case kPtr:
-		elem := binfo.Underlying(x.t).(*dwarf.PtrType).Type
-		if elem == nil || elem.Size() <= 0 {
-			return nil
-		}
-		if addr, err = c.word(x, 0, 8); err != nil {
-			return err
-		}
-		size.slot, err = c.emit(Op{Code: OpConst, Imm: min(elem.Size(), MaxBytes)})
+		addr, size, err = c.followPtr(x)
 	case kString:
-		if addr, err = c.word(x, 0, 8); err == nil {
-			size, err = c.word(x, 8, 8)
-		}
+		addr, size, err = c.followString(x)
 	case kSlice:
-		es := elemOf(x.t).Size()
-		if es <= 0 {
-			return nil
-		}
-		var n leafRef
-		if addr, err = c.word(x, 0, 8); err == nil {
-			n, err = c.word(x, 8, 8)
-		}
-		if err != nil || n.none {
-			return err
-		}
-		// 長さ×要素の大きさを、OpIndex（0 + 長さ×要素の大きさ）で計算する。
-		var zero, bound uint8
-		if zero, err = c.emit(Op{Code: OpConst}); err == nil {
-			bound, err = c.emit(Op{Code: OpConst, Imm: sliceBound})
-		}
-		if err == nil {
-			size.slot, err = c.emit(Op{Code: OpIndex, A: zero, B: n.slot, C: bound, Imm: es})
-		}
+		addr, size, err = c.followSlice(x)
 	case kIface, kEface:
 		return c.planIface(vp, x)
 	default:
@@ -173,6 +146,56 @@ func (c *compiler) planFollow(vp *varPlan, x val) error {
 	s, err := c.emit(Op{Code: OpBytes, A: addr.slot, B: size.slot, Size: 1})
 	vp.follow, vp.target = true, leafRef{slot: s}
 	return err
+}
+
+// skip は、先を記録しないことを表す番地と長さ。
+var skip = leafRef{none: true}
+
+// followPtr はポインタの先を記録するための番地と長さを置く。長さは指す先の型の大きさ。
+// 指す先の型が分からないか大きさが 0 なら、何も置かずに skip を返す。
+func (c *compiler) followPtr(x val) (addr, size leafRef, err error) {
+	elem := binfo.Underlying(x.t).(*dwarf.PtrType).Type
+	if elem == nil || elem.Size() <= 0 {
+		return skip, skip, nil
+	}
+	if addr, err = c.word(x, 0, 8); err != nil {
+		return addr, size, err
+	}
+	size.slot, err = c.emit(Op{Code: OpConst, Imm: min(elem.Size(), MaxBytes)})
+	return addr, size, err
+}
+
+// followString は文字列の中身を記録するための番地と長さを置く。どちらも文字列のヘッダから読む。
+func (c *compiler) followString(x val) (addr, size leafRef, err error) {
+	if addr, err = c.word(x, 0, 8); err != nil {
+		return addr, size, err
+	}
+	size, err = c.word(x, 8, 8)
+	return addr, size, err
+}
+
+// followSlice はスライスの中身を記録するための番地と長さを置く。長さは「要素の数×要素の大きさ」を
+// OpIndex（0 + 要素の数×要素の大きさ）で計算する。要素の大きさが 0 なら、何も置かずに skip を返す。
+func (c *compiler) followSlice(x val) (addr, size leafRef, err error) {
+	es := elemOf(x.t).Size()
+	if es <= 0 {
+		return skip, skip, nil
+	}
+	var n leafRef
+	if addr, err = c.word(x, 0, 8); err == nil {
+		n, err = c.word(x, 8, 8)
+	}
+	if err != nil || n.none {
+		return addr, skip, err
+	}
+	var zero, bound uint8
+	if zero, err = c.emit(Op{Code: OpConst}); err == nil {
+		bound, err = c.emit(Op{Code: OpConst, Imm: sliceBound})
+	}
+	if err == nil {
+		size.slot, err = c.emit(Op{Code: OpIndex, A: zero, B: n.slot, C: bound, Imm: es})
+	}
+	return addr, size, err
 }
 
 // planIface は interface の中身を写す。中身の型は記述子の番地で記録し、ユーザー空間で型にする。中身の欄が値を
