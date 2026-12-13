@@ -156,6 +156,29 @@ func (t *Tracing) Current() (domain.TraceID, bool) {
 	return t.cur.rec.ID(), true
 }
 
+// Restarted は、コンポーネントを起動し直したことを記録の途中のトレースに伝える（#124）。印（mark）を足し、
+// 新しいプロセス（target）に追跡を取り付け直して、その後のイベントも同じトレースに足す。記録していなければ
+// 何もしない。伝えている途中に記録が終わったら、残りは何もせずに nil を返す。印と取り付けは、片方に失敗しても
+// もう片方を試し、両方の誤りを返す。
+func (t *Tracing) Restarted(ctx context.Context, target Target, mark domain.RestartMark) error {
+	t.mu.Lock()
+	a := t.cur
+	t.mu.Unlock()
+	if a == nil {
+		return nil
+	}
+	ignoreFinished := func(err error) error {
+		if errors.Is(err, domain.ErrTraceFinished) {
+			return nil
+		}
+		return err
+	}
+	return errors.Join(
+		ignoreFinished(a.rec.MarkRestart(ctx, mark)),
+		ignoreFinished(a.rec.Attach(ctx, target)),
+	)
+}
+
 // Stop は記録の途中のトレースを終え、完了したトレースを返す（エラーは Recording.Stop のもの）。
 // 記録していなければ domain.ErrNotFound を返す（自動で終えたあとも）。ctx は終わるのを待つあいだだけ使い、
 // ctx が先に終わっても記録は終える（結果は OnStop に渡す）。

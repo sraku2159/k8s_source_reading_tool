@@ -170,6 +170,13 @@ func (e *endingTracer) Attach(ctx context.Context, p domain.Process) (port.Trace
 	return s, err
 }
 
+// endFirst は、最初に取り付けたセッションだけを外す（そのプロセスが終わったときの模擬）。
+func (e *endingTracer) endFirst(ctx context.Context) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	_ = e.sessions[0].Detach(ctx)
+}
+
 func (e *endingTracer) end(ctx context.Context) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -193,6 +200,62 @@ func TestTracingStopsWhenTargetsEnd(t *testing.T) {
 	r := s.waitStopped(t)
 	if r.Reason != usecase.StopTargetsEnded || r.Err != nil || len(r.Trace.Steps) != 1 {
 		t.Fatalf("OnStop = %+v, want targets-ended with 1 step", r)
+	}
+}
+
+// TestTracingFollowsRestartedProcess は、記録の途中に起動し直したコンポーネントの印をトレースに足し、
+// 古いプロセスのイベントが終わっても、新しいプロセスのイベントを同じトレースに足し続けることを確かめる。
+func TestTracingFollowsRestartedProcess(t *testing.T) {
+	ctx := testContext(t)
+	restarted := domain.Process{Component: kcm, PID: 101, BinaryPath: kcmProcess.BinaryPath}
+	fake := tracerfake.New(kcmProcess, restarted)
+	ending := &endingTracer{Tracer: fake}
+	s := newTracing(t, ending, fake, time.Hour, time.Hour)
+	mark := domain.RestartMark{Component: kcm, At: deploymentHeader.StartedAt.Add(time.Second), Reason: domain.RestartLeaderLost}
+	target := usecase.Target{Process: restarted, Source: deploymentHeader.Source}
+
+	// 記録していなければ何もしない。
+	if err := s.tracing.Restarted(ctx, target, mark); err != nil {
+		t.Fatalf("Restarted while not recording = %v", err)
+	}
+	id, err := s.tracing.Start(ctx, deploymentHeader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake.Run(kcmProcess, workqueueAdd("default/web"))
+	if err := s.tracing.Restarted(ctx, target, mark); err != nil {
+		t.Fatalf("Restarted = %v", err)
+	}
+	ending.endFirst(ctx) // 古いプロセスが終わった。
+	fake.Run(restarted, workqueueAdd("default/web"))
+	waitSteps(t, s.store, id, 2)
+
+	tr, err := s.tracing.Stop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tr.Steps) != 2 || len(tr.Restarts) != 1 || tr.Restarts[0] != mark {
+		t.Fatalf("trace = %d steps, restarts %+v, want 2 steps and [%+v]", len(tr.Steps), tr.Restarts, mark)
+	}
+	// 記録を終えたあとは何もしない。
+	if err := s.tracing.Restarted(ctx, target, mark); err != nil {
+		t.Fatalf("Restarted after Stop = %v", err)
+	}
+}
+
+// waitSteps は、記録の途中のトレースのステップが n 個になるまで待つ。
+func waitSteps(t *testing.T, store port.TraceStore, id domain.TraceID, n int) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		tr, err := store.Get(context.Background(), id)
+		if err == nil && len(tr.Steps) >= n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("trace %s has %d steps (err %v), want %d", id, len(tr.Steps), err, n)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
