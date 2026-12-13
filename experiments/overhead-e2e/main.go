@@ -138,6 +138,7 @@ func main() {
 	out := flag.String("out", "traces", "トレースの保存先")
 	tracer := flag.String("tracer", "fake", "追跡の方式（fake か ebpf）")
 	interleave := flag.Bool("interleave", false, "1組ずつ測定を始め直して、追跡なしと追跡ありを交互に流す")
+	samples := flag.String("samples", "", "ホストとプロセスの様子を500msごとに JSONL で書くファイル（空なら書かない）")
 	flag.Parse()
 
 	b, err := newBackend(*tracer)
@@ -173,6 +174,14 @@ func main() {
 	meter, err := usecase.NewOverheadMeter(usecase.OverheadConfig{Submitter: sub, Watcher: watcher, Recording: tracing})
 	must(err)
 
+	if *samples != "" {
+		f, err := os.Create(*samples)
+		must(err)
+		defer f.Close()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go sampleHost(ctx, f, b.targets, 500*time.Millisecond)
+	}
 	start := time.Now()
 	o, err := measureAll(meter, store, *name, *runs, *interleave)
 	log.Printf("measure took %s, err %v", time.Since(start).Round(time.Second), err)
@@ -191,7 +200,9 @@ func measureAll(meter *usecase.OverheadMeter, store port.TraceStore, name string
 	}
 	all := make([]domain.OverheadRun, 0, runs)
 	for i := 1; i <= runs; i++ {
+		begin := time.Now()
 		o, err := measureSaved(meter, store, fmt.Sprintf("%s-%d", name, i), 1)
+		log.Printf("pair %d: %s..%s", i, begin.Format(time.RFC3339Nano), time.Now().Format(time.RFC3339Nano))
 		if err != nil {
 			return domain.Overhead{}, fmt.Errorf("pair %d: %w", i, err)
 		}
