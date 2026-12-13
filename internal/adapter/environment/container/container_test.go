@@ -296,6 +296,25 @@ func TestCreateWithAChangedDefinitionChangesNothing(t *testing.T) {
 	}
 }
 
+// 「-」で始まるイメージの名前は docker がオプションとして読むので、docker を1度も呼ばずに断る。
+func TestCreateRejectsAnImageStartingWithADash(t *testing.T) {
+	for _, image := range []string{"-", "-v", "--privileged"} {
+		t.Run(image, func(t *testing.T) {
+			d := newFakeDocker()
+			env := newEnvironment(t, d)
+			set := testSet()
+			set.Boxes = slices.Clone(set.Boxes)
+			set.Boxes[1].Image = image
+			if _, err := env.Create(t.Context(), set); !errors.Is(err, domain.ErrInvalidArgument) {
+				t.Errorf("Create with image %q: got %v, want ErrInvalidArgument", image, err)
+			}
+			if len(d.calls) != 0 {
+				t.Errorf("Create with image %q ran %q, want no docker command", image, d.calls)
+			}
+		})
+	}
+}
+
 func TestNewNeedsTheCommandAndCredentialWriter(t *testing.T) {
 	if _, err := container.New(container.Config{WriteCredentials: writeCredentials}); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("New without Command: %v, want ErrInvalidArgument", err)
