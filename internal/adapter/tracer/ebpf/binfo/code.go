@@ -101,15 +101,16 @@ func (b *Binary) PushesFramePointer(f *Func, addr uint64) bool {
 	return err == nil && code[addr-f.Entry] == 0x55
 }
 
-// code は関数の本体の機械語を返す。
+// code は関数の本体の機械語を返す。節の全体（-N -l の kube-apiserver の .text は数十 MB）を読まず、関数の分だけを
+// 読む（観測箇所1つで何度も呼ぶので、全体を読むと1回の SetProbes で GB 単位を割り当てた。#204）。
 func (b *Binary) code(f *Func) ([]byte, error) {
 	for _, s := range b.f.Sections {
 		if f.Entry >= s.Addr && f.End <= s.Addr+s.Size && s.Type != 0 {
-			data, err := s.Data()
-			if err != nil {
+			buf := make([]byte, f.End-f.Entry)
+			if _, err := s.ReadAt(buf, int64(f.Entry-s.Addr)); err != nil {
 				return nil, fmt.Errorf("read %s: %w", s.Name, err)
 			}
-			return data[f.Entry-s.Addr : f.End-s.Addr], nil
+			return buf, nil
 		}
 	}
 	return nil, fmt.Errorf("code of %s at %#x: %w", f.Name, f.Entry, ErrNotFound)
