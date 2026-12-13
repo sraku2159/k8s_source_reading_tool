@@ -214,6 +214,19 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	flagDocs, err := flagDocSources.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
+	featureGates, err := featureGateSources.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
+	// 起動時に読み込んだ値は、上で選んだ runtime から読む。
+	settings, err := usecase.NewComponentSettingsView(cluster, flagDocs, featureGates, runtime)
+	if err != nil {
+		return nil, err
+	}
 	relay, err := cluster.RelayStates(ctx)
 	if err != nil {
 		return nil, err
@@ -225,6 +238,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	api, err := httpapi.New(httpapi.Config{
 		Cluster:    cluster,
 		Components: catalog,
+		Settings:   settings,
 		Events:     events,
 		Publisher:  events,
 		UI:         web.UI(),
