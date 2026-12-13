@@ -5,10 +5,14 @@
 //
 //	<root>/
 //	  <トレースの ID>/
-//	    meta.json     形式の名前と版、ID、作った時刻、TraceHeader。Create のときに1回だけ書く
-//	    steps.jsonl   1行に1つの domain.Step。AppendStep のたびに末尾に足す
-//	    values.jsonl  1行に1つの {"step": StepID, "values": domain.StepValues}。steps.jsonl より先に足す
-//	    result.json   domain.TraceResult。Finish のときに1回だけ書く。このファイルがあれば完了している
+//	    meta.json        形式の名前と版、ID、作った時刻、TraceHeader。Create のときに1回だけ書く
+//	    steps.jsonl      1行に1つの domain.Step。AppendStep のたびに末尾に足す
+//	    values.jsonl     1行に1つのステップの値。steps.jsonl より先に足す
+//	    snapshots.jsonl  1行に1つの domain.SnapshotMark。AppendSnapshot のたびに末尾に足す（版 4 から）
+//	    result.json      domain.TraceResult。Finish のときに1回だけ書く。このファイルがあれば完了している
+//
+// 中身は api/trace/v1/trace.proto のメッセージを protobuf の JSON の形（protojson）で書く（版 4、
+// docs/decisions/0012-portable-formats.md の決めたこと5）。ほかの言語でも、この定義から読める。
 //
 // 壊れたトレースを残さないために、次のように書く。
 //   - ディレクトリは、隠しの一時ディレクトリに meta.json と空の .jsonl を書いてから、ID の名前に rename する。
@@ -22,10 +26,10 @@
 //     すべてのステップがそろった状態を返す。
 //
 // 形式を変えるときは formatVersion を上げる。知らない版のトレースは、読まずにエラーを返す。
-// 読める古い版は readableVersions に並べる。版 2 は版 3 から domain.Value.Unreadable を除いた形なので、そのまま
-// 読む（すべての値を読めた値として読む）。書くのはいつも formatVersion。
-// 中身の JSON は domain の型を encoding/json でそのまま書くので、domain のフィールドの名前を変えると
-// 形式も変わる（testdata/golden の比較のテストで気づけるようにしてある）。
+// 読める古い版は codecs に並べる（版 2 と 3 は domain の構造体を encoding/json でそのまま書いた形で、
+// いまの Go の構造体で読む）。書くのはいつも formatVersion。古い版のトレースは読むだけにし、書き足そうとしたら
+// domain.ErrTraceFinished を返す（記録は1つのプロセスの中で終わるので、古い版の記録の途中のトレースは、
+// 途中で止まったもの）。testdata/golden の比較のテストで、形式が黙って変わらないことを確かめる。
 package file
 
 import (
@@ -33,7 +37,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -49,18 +52,19 @@ import (
 
 const (
 	formatName    = "kaidoku-dev/trace"
-	formatVersion = 3
+	formatVersion = 4
 
 	metaFile   = "meta.json"
 	stepsFile  = "steps.jsonl"
 	valuesFile = "values.jsonl"
+	marksFile  = "snapshots.jsonl"
 	resultFile = "result.json"
 
 	// maxIDLen は、受け付ける ID の長さの上限。ディレクトリの名前に使うので、ファイルシステムの上限より短くする。
 	maxIDLen = 128
 )
 
-// meta は meta.json の中身。
+// meta は meta.json の中身。版 2 と 3 では、この構造体を encoding/json でそのまま書いた。
 type meta struct {
 	Format    string             `json:"format"`
 	Version   int                `json:"version"`
@@ -69,7 +73,7 @@ type meta struct {
 	Header    domain.TraceHeader `json:"header"`
 }
 
-// valuesLine は values.jsonl の1行。
+// valuesLine は、版 2 と 3 の values.jsonl の1行。
 type valuesLine struct {
 	Step   domain.StepID     `json:"step"`
 	Values domain.StepValues `json:"values"`
@@ -136,7 +140,7 @@ func (s *Store) Create(ctx context.Context, header domain.TraceHeader) (domain.T
 			os.RemoveAll(tmp)
 		}
 	}()
-	for _, name := range []string{stepsFile, valuesFile} {
+	for _, name := range []string{stepsFile, valuesFile, marksFile} {
 		if err := os.WriteFile(filepath.Join(tmp, name), nil, 0o600); err != nil {
 			return "", fmt.Errorf("file trace store: create: %w", err)
 		}
@@ -147,8 +151,11 @@ func (s *Store) Create(ctx context.Context, header domain.TraceHeader) (domain.T
 		if err != nil {
 			return "", fmt.Errorf("file trace store: create: %w", err)
 		}
-		m := meta{Format: formatName, Version: formatVersion, ID: id, CreatedAt: createdAt, Header: header}
-		if err := writeJSONAtomic(tmp, metaFile, m); err != nil {
+		data, err := encodeMeta(meta{Format: formatName, Version: formatVersion, ID: id, CreatedAt: createdAt, Header: header})
+		if err != nil {
+			return "", fmt.Errorf("file trace store: create: %w", err)
+		}
+		if err := writeFileAtomic(tmp, metaFile, data); err != nil {
 			return "", fmt.Errorf("file trace store: create: %w", err)
 		}
 		// 空でないディレクトリへの rename は失敗するので、ID が重なっても既存のトレースを上書きしない。
@@ -167,30 +174,40 @@ func (s *Store) Create(ctx context.Context, header domain.TraceHeader) (domain.T
 	return "", fmt.Errorf("file trace store: create: could not choose a unique trace id")
 }
 
-// readMeta は meta.json を読み、形式と版を確かめる。トレースがなければ domain.ErrNotFound を返す。
-func (s *Store) readMeta(id domain.TraceID) (meta, error) {
+// readMeta は meta.json を読み、形式と版を確かめて、その版の読み方と一緒に返す。トレースがなければ
+// domain.ErrNotFound を返す。
+func (s *Store) readMeta(id domain.TraceID) (meta, codec, error) {
 	if err := checkID(id); err != nil {
-		return meta{}, err
+		return meta{}, codec{}, err
 	}
-	var m meta
-	found, err := readJSON(filepath.Join(s.dir(id), metaFile), &m)
+	data, err := os.ReadFile(filepath.Join(s.dir(id), metaFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return meta{}, codec{}, fmt.Errorf("file trace store: trace %q: %w", id, domain.ErrNotFound)
+	}
 	if err != nil {
-		return meta{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
+		return meta{}, codec{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
 	}
-	if !found {
-		return meta{}, fmt.Errorf("file trace store: trace %q: %w", id, domain.ErrNotFound)
+	// 形式の名前と版は、どの版でも同じ名前の項目にあるので、版を決める前に読める。
+	head, err := decodeJSON[struct {
+		Format  string `json:"format"`
+		Version int    `json:"version"`
+	}](data)
+	if err != nil {
+		return meta{}, codec{}, fmt.Errorf("file trace store: trace %q: %s: %w", id, metaFile, err)
 	}
-	if m.Format != formatName || !slices.Contains(readableVersions, m.Version) {
-		return meta{}, fmt.Errorf("file trace store: trace %q: unsupported format %q version %d (want %q version %v)", id, m.Format, m.Version, formatName, readableVersions)
+	c, ok := codecs[head.Version]
+	if head.Format != formatName || !ok {
+		return meta{}, codec{}, fmt.Errorf("file trace store: trace %q: unsupported format %q version %d (want %q version %v)", id, head.Format, head.Version, formatName, readableVersions())
+	}
+	m, err := c.meta(data)
+	if err != nil {
+		return meta{}, codec{}, fmt.Errorf("file trace store: trace %q: %s: %w", id, metaFile, err)
 	}
 	if m.ID != id {
-		return meta{}, fmt.Errorf("file trace store: trace %q: meta.json names trace %q", id, m.ID)
+		return meta{}, codec{}, fmt.Errorf("file trace store: trace %q: meta.json names trace %q", id, m.ID)
 	}
-	return m, nil
+	return m, c, nil
 }
-
-// readableVersions は、読める形式の版。版を上げるときは、古い版を読めるならここに残し、読めないなら除く。
-var readableVersions = []int{2, formatVersion}
 
 func (s *Store) finished(id domain.TraceID) (bool, error) {
 	_, err := os.Stat(filepath.Join(s.dir(id), resultFile))
@@ -209,8 +226,12 @@ func (s *Store) lockForWrite(ctx context.Context, id domain.TraceID) (unlock fun
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if _, err := s.readMeta(id); err != nil {
+	m, _, err := s.readMeta(id)
+	if err != nil {
 		return nil, err
+	}
+	if m.Version != formatVersion {
+		return nil, fmt.Errorf("file trace store: trace %q: written in format version %d, which is read-only: %w", id, m.Version, domain.ErrTraceFinished)
 	}
 	unlock, err = lockFile(filepath.Join(s.dir(id), metaFile))
 	if err != nil {
@@ -229,11 +250,11 @@ func (s *Store) lockForWrite(ctx context.Context, id domain.TraceID) (unlock fun
 
 // AppendStep は port.TraceStore を満たす。値を先に足し、ステップの行を足したところで、ステップが足されたことにする。
 func (s *Store) AppendStep(ctx context.Context, id domain.TraceID, step domain.Step, values domain.StepValues) error {
-	stepLine, err := json.Marshal(step)
+	stepLine, err := marshalLine(stepToProto(step))
 	if err != nil {
 		return fmt.Errorf("file trace store: trace %q: encode step: %w", id, err)
 	}
-	valLine, err := json.Marshal(valuesLine{Step: step.ID, Values: values})
+	valLine, err := marshalLine(valuesLineToProto(step.ID, values))
 	if err != nil {
 		return fmt.Errorf("file trace store: trace %q: encode values: %w", id, err)
 	}
@@ -251,25 +272,35 @@ func (s *Store) AppendStep(ctx context.Context, id domain.TraceID, step domain.S
 	return nil
 }
 
-// AppendSnapshot は port.TraceStore を満たす。版 3 の形式には印を書く場所がないので、版 4 にするまで
-// （#156）は、トレースがあり完了していなければ domain.ErrNotReady を返す。
-func (s *Store) AppendSnapshot(ctx context.Context, id domain.TraceID, _ domain.SnapshotMark) error {
+// AppendSnapshot は port.TraceStore を満たす。
+func (s *Store) AppendSnapshot(ctx context.Context, id domain.TraceID, mark domain.SnapshotMark) error {
+	line, err := marshalLine(markToProto(mark))
+	if err != nil {
+		return fmt.Errorf("file trace store: trace %q: encode snapshot mark: %w", id, err)
+	}
 	unlock, err := s.lockForWrite(ctx, id)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	return fmt.Errorf("file trace store: trace %q: snapshot marks need format version 4: %w", id, domain.ErrNotReady)
+	if err := appendLine(filepath.Join(s.dir(id), marksFile), line); err != nil {
+		return fmt.Errorf("file trace store: trace %q: append snapshot mark: %w", id, err)
+	}
+	return nil
 }
 
 // Finish は port.TraceStore を満たす。
 func (s *Store) Finish(ctx context.Context, id domain.TraceID, result domain.TraceResult) error {
+	data, err := marshalDocument(resultToProto(result))
+	if err != nil {
+		return fmt.Errorf("file trace store: trace %q: encode result: %w", id, err)
+	}
 	unlock, err := s.lockForWrite(ctx, id)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	if err := writeJSONAtomic(s.dir(id), resultFile, result); err != nil {
+	if err := writeFileAtomic(s.dir(id), resultFile, data); err != nil {
 		return fmt.Errorf("file trace store: trace %q: finish: %w", id, err)
 	}
 	return nil
@@ -280,41 +311,73 @@ func (s *Store) Get(ctx context.Context, id domain.TraceID) (domain.Trace, error
 	if err := ctx.Err(); err != nil {
 		return domain.Trace{}, err
 	}
-	t, lines, _, err := s.load(id)
+	l, err := s.load(id)
 	if err != nil {
 		return domain.Trace{}, err
 	}
-	for i, line := range lines {
-		var st domain.Step
-		if err := json.Unmarshal(line, &st); err != nil {
-			return domain.Trace{}, fmt.Errorf("file trace store: trace %q: %s line %d: %w", id, stepsFile, i+1, err)
-		}
-		t.Steps = append(t.Steps, st)
+	t := l.trace
+	if t.Steps, err = decodeLines(l.steps, l.codec.step); err != nil {
+		return domain.Trace{}, fmt.Errorf("file trace store: trace %q: %s %w", id, stepsFile, err)
 	}
 	return t, nil
 }
 
+// decodeLines は、.jsonl の行を decode で読む。誤りには、何行目かを付ける。
+func decodeLines[T any](lines [][]byte, decode func([]byte) (T, error)) ([]T, error) {
+	var out []T
+	for i, line := range lines {
+		v, err := decode(line)
+		if err != nil {
+			return nil, fmt.Errorf("line %d: %w", i+1, err)
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// loaded は、load が読んだトレース。
+type loaded struct {
+	// trace は、ステップを除いたトレース（見出し、印、結果）。
+	trace domain.Trace
+	// steps は、steps.jsonl の行。一覧では解釈せずに数えるだけなので、読むのは呼び出し側に任せる。
+	steps     [][]byte
+	createdAt time.Time
+	codec     codec
+}
+
 // load は、ステップを除いたトレースと、steps.jsonl の行と、作った時刻を返す。
-// 完了したトレースにはステップが足されないので、result.json を先に読めば、ステップはすべてそろっている。
-func (s *Store) load(id domain.TraceID) (domain.Trace, [][]byte, time.Time, error) {
-	m, err := s.readMeta(id)
+// 完了したトレースにはステップも印も足されないので、result.json を先に読めば、ステップと印はすべてそろっている。
+func (s *Store) load(id domain.TraceID) (loaded, error) {
+	m, c, err := s.readMeta(id)
 	if err != nil {
-		return domain.Trace{}, nil, time.Time{}, err
+		return loaded{}, err
 	}
 	t := domain.Trace{ID: id, Header: m.Header}
-	var result domain.TraceResult
-	found, err := readJSON(filepath.Join(s.dir(id), resultFile), &result)
-	if err != nil {
-		return domain.Trace{}, nil, time.Time{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
-	}
-	if found {
+	data, err := os.ReadFile(filepath.Join(s.dir(id), resultFile))
+	switch {
+	case err == nil:
+		result, err := c.result(data)
+		if err != nil {
+			return loaded{}, fmt.Errorf("file trace store: trace %q: %s: %w", id, resultFile, err)
+		}
 		t.Result = &result
+	case !errors.Is(err, fs.ErrNotExist):
+		return loaded{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
+	}
+	if c.mark != nil {
+		lines, err := readLines(filepath.Join(s.dir(id), marksFile))
+		if err != nil {
+			return loaded{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
+		}
+		if t.Snapshots, err = decodeLines(lines, c.mark); err != nil {
+			return loaded{}, fmt.Errorf("file trace store: trace %q: %s %w", id, marksFile, err)
+		}
 	}
 	lines, err := readLines(filepath.Join(s.dir(id), stepsFile))
 	if err != nil {
-		return domain.Trace{}, nil, time.Time{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
+		return loaded{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
 	}
-	return t, lines, m.CreatedAt, nil
+	return loaded{trace: t, steps: lines, createdAt: m.CreatedAt, codec: c}, nil
 }
 
 // List は port.TraceStore を満たす。StartedAt が同じなら、あとに作ったものを先にする。
@@ -340,7 +403,7 @@ func (s *Store) List(ctx context.Context, filter domain.TraceFilter) ([]domain.T
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		t, lines, createdAt, err := s.load(id)
+		l, err := s.load(id)
 		if errors.Is(err, domain.ErrNotFound) {
 			continue // meta.json のないディレクトリはトレースではない。
 		}
@@ -348,10 +411,10 @@ func (s *Store) List(ctx context.Context, filter domain.TraceFilter) ([]domain.T
 			return nil, err
 		}
 		// ステップは解釈せずに行を数える。
-		sum := t.Summarize()
-		sum.StepCount = len(lines)
+		sum := l.trace.Summarize()
+		sum.StepCount = len(l.steps)
 		if filter.Matches(sum) {
-			items = append(items, item{sum, createdAt})
+			items = append(items, item{sum, l.createdAt})
 		}
 	}
 	slices.SortFunc(items, func(x, y item) int {
@@ -375,7 +438,8 @@ func (s *Store) LoadValues(ctx context.Context, id domain.TraceID, step domain.S
 	if err := ctx.Err(); err != nil {
 		return domain.StepValues{}, err
 	}
-	if _, err := s.readMeta(id); err != nil {
+	_, c, err := s.readMeta(id)
+	if err != nil {
 		return domain.StepValues{}, err
 	}
 	lines, err := readLines(filepath.Join(s.dir(id), valuesFile))
@@ -383,20 +447,21 @@ func (s *Store) LoadValues(ctx context.Context, id domain.TraceID, step domain.S
 		return domain.StepValues{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
 	}
 	for i := len(lines) - 1; i >= 0; i-- {
-		var head struct {
+		// ステップの ID は、どの版でも "step" の項目にあるので、値を解釈する前に比べる。
+		head, err := decodeJSON[struct {
 			Step domain.StepID `json:"step"`
-		}
-		if err := json.Unmarshal(lines[i], &head); err != nil {
+		}](lines[i])
+		if err != nil {
 			return domain.StepValues{}, fmt.Errorf("file trace store: trace %q: %s line %d: %w", id, valuesFile, i+1, err)
 		}
 		if head.Step != step {
 			continue
 		}
-		var v valuesLine
-		if err := json.Unmarshal(lines[i], &v); err != nil {
+		v, err := c.values(lines[i])
+		if err != nil {
 			return domain.StepValues{}, fmt.Errorf("file trace store: trace %q: %s line %d: %w", id, valuesFile, i+1, err)
 		}
-		return v.Values, nil
+		return v, nil
 	}
 	return domain.StepValues{}, fmt.Errorf("file trace store: step %q of trace %q: %w", step, id, domain.ErrNotFound)
 }
@@ -414,17 +479,11 @@ func readLines(path string) ([][]byte, error) {
 	return bytes.Split(data[:end], []byte{'\n'}), nil
 }
 
-// readJSON は path の JSON を v に読む。ファイルがなければ false を返す。
-func readJSON(path string, v any) (bool, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
+// encodeMeta は、meta.json の中身を版 4 の形で作る。
+func encodeMeta(m meta) ([]byte, error) {
+	p, err := metaToProto(m)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	if err := json.Unmarshal(data, v); err != nil {
-		return false, fmt.Errorf("%s: %w", filepath.Base(path), err)
-	}
-	return true, nil
+	return marshalDocument(p)
 }

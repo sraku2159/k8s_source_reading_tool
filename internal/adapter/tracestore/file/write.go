@@ -2,21 +2,15 @@ package file
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
 )
 
-// writeJSONAtomic は、v を読みやすく整えた JSON にし、dir/name に置き換えの形で書く。
+// writeFileAtomic は、data を dir/name に置き換えの形で書く。
 // 一時ファイルに書いて fsync してから rename するので、読む側には書く前か書いたあとの中身だけが見える。
-func writeJSONAtomic(dir, name string, v any) (err error) {
-	data, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
-	data = append(data, '\n')
+func writeFileAtomic(dir, name string, data []byte) (err error) {
 	f, err := os.CreateTemp(dir, "."+name+".tmp-")
 	if err != nil {
 		return err

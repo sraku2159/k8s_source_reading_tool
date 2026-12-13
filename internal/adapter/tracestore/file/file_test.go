@@ -37,27 +37,8 @@ func TestContract(t *testing.T) {
 		return contract.TraceStoreFixture{
 			Store:  newStore(t, root),
 			Reopen: func(t *testing.T) port.TraceStore { return newStore(t, root) },
-			// 版 3 には印を書く場所がない。版 4 にしたら（#156）消す。
-			SkipSnapshotMarks: "format version 3 has no snapshot marks (#156)",
 		}
 	})
-}
-
-// TestAppendSnapshotNeedsVersion4 は、版 4 にするまで印を足せず、そのことを domain.ErrNotReady で返すことを確かめる。
-func TestAppendSnapshotNeedsVersion4(t *testing.T) {
-	ctx := t.Context()
-	s := newStore(t, t.TempDir())
-	mark := domain.SnapshotMark{ID: "snap-1", TakenAt: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)}
-	if err := s.AppendSnapshot(ctx, "missing", mark); !errors.Is(err, domain.ErrNotFound) {
-		t.Errorf("AppendSnapshot to an unknown trace = %v, want ErrNotFound", err)
-	}
-	id, err := s.Create(ctx, domain.TraceHeader{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.AppendSnapshot(ctx, id, mark); !errors.Is(err, domain.ErrNotReady) {
-		t.Errorf("AppendSnapshot = %v, want ErrNotReady", err)
-	}
 }
 
 func TestNewRejectsRelativeRoot(t *testing.T) {
@@ -110,6 +91,11 @@ func sampleTrace() (domain.TraceHeader, []domain.Step, []domain.StepValues, doma
 	return header, steps, values, result
 }
 
+// sampleMarks は、sampleTrace の1つ目のステップのあとに取ったスナップショットの印。
+func sampleMarks() []domain.SnapshotMark {
+	return []domain.SnapshotMark{{ID: "snap-0123456789abcdef", TakenAt: time.Date(2026, 12, 6, 10, 0, 0, 500_000_000, time.UTC)}}
+}
+
 func record(t *testing.T, s *Store) domain.TraceID {
 	t.Helper()
 	ctx := context.Background()
@@ -121,6 +107,13 @@ func record(t *testing.T, s *Store) domain.TraceID {
 	for i := range steps {
 		if err := s.AppendStep(ctx, id, steps[i], values[i]); err != nil {
 			t.Fatal(err)
+		}
+		if i == 0 {
+			for _, m := range sampleMarks() {
+				if err := s.AppendSnapshot(ctx, id, m); err != nil {
+					t.Fatal(err)
+				}
+			}
 		}
 	}
 	if err := s.Finish(ctx, id, result); err != nil {
@@ -137,7 +130,7 @@ func TestGoldenFormat(t *testing.T) {
 	s := newStore(t, t.TempDir())
 	s.now = func() time.Time { return time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC) }
 	id := record(t, s)
-	for _, name := range []string{metaFile, stepsFile, valuesFile, resultFile} {
+	for _, name := range []string{metaFile, stepsFile, valuesFile, marksFile, resultFile} {
 		got, err := os.ReadFile(filepath.Join(s.dir(id), name))
 		if err != nil {
 			t.Fatal(err)
@@ -167,13 +160,75 @@ func TestGoldenFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := domain.Trace{ID: goldenID, Header: header, Steps: steps, Result: &result}
+	want := domain.Trace{ID: goldenID, Header: header, Steps: steps, Snapshots: sampleMarks(), Result: &result}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Get(golden) = %+v, want %+v", got, want)
 	}
 	v, err := r.LoadValues(context.Background(), goldenID, "s2")
 	if err != nil || !reflect.DeepEqual(v, values[1]) {
 		t.Errorf("LoadValues(golden, s2) = %+v, %v, want %+v", v, err, values[1])
+	}
+}
+
+// TestReadsVersion3 は、版 3 のトレース（domain の構造体をそのまま書いた形で、印がない版）を読めることを
+// 確かめる。testdata/v3 は版 3 のときの testdata/golden の写し。
+func TestReadsVersion3(t *testing.T) {
+	const id = "20261206T100000.000Z-000000000000"
+	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "v3"))
+	header, steps, values, result := sampleTrace()
+	got, err := r.Get(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := domain.Trace{ID: id, Header: header, Steps: steps, Result: &result}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Get(v3) = %+v, want %+v", got, want)
+	}
+	for i, st := range steps {
+		v, err := r.LoadValues(context.Background(), id, st.ID)
+		if err != nil || !reflect.DeepEqual(v, values[i]) {
+			t.Errorf("LoadValues(v3, %s) = %+v, %v, want %+v", st.ID, v, err, values[i])
+		}
+	}
+	list, err := r.List(context.Background(), domain.TraceFilter{})
+	if err != nil || len(list) != 1 || !reflect.DeepEqual(list[0], want.Summarize()) {
+		t.Errorf("List(v3) = %+v, %v, want [%+v]", list, err, want.Summarize())
+	}
+}
+
+// TestOlderVersionsAreReadOnly は、古い版のトレースに書き足そうとすると、版の違う行を混ぜずに
+// domain.ErrTraceFinished を返すことを確かめる。
+func TestOlderVersionsAreReadOnly(t *testing.T) {
+	const id = "20261206T100000.000Z-000000000000"
+	root := t.TempDir()
+	src := filepath.Join("testdata", "v3", id)
+	if err := os.Mkdir(filepath.Join(root, id), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{metaFile, stepsFile, valuesFile} { // result.json は写さず、記録の途中にする
+		data, err := os.ReadFile(filepath.Join(src, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, id, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := newStore(t, root)
+	ctx := context.Background()
+	_, steps, values, _ := sampleTrace()
+	if err := s.AppendStep(ctx, id, steps[0], values[0]); !errors.Is(err, domain.ErrTraceFinished) {
+		t.Errorf("AppendStep to a version 3 trace = %v, want ErrTraceFinished", err)
+	}
+	if err := s.AppendSnapshot(ctx, id, sampleMarks()[0]); !errors.Is(err, domain.ErrTraceFinished) {
+		t.Errorf("AppendSnapshot to a version 3 trace = %v, want ErrTraceFinished", err)
+	}
+	if err := s.Finish(ctx, id, domain.TraceResult{}); !errors.Is(err, domain.ErrTraceFinished) {
+		t.Errorf("Finish a version 3 trace = %v, want ErrTraceFinished", err)
+	}
+	got, err := s.Get(ctx, id)
+	if err != nil || len(got.Steps) != len(steps) || got.Result != nil {
+		t.Errorf("Get after refused writes = %d steps, finished %v, %v; want the trace unchanged", len(got.Steps), got.Result != nil, err)
 	}
 }
 
