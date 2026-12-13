@@ -427,10 +427,13 @@ func validateDefinitions(ctx context.Context, catalog port.ComponentCatalog, sou
 }
 
 // run は、ctx が終わるまで UI と API を配信する。最初の引数が agent なら、代わりに箱のエージェントを動かす（runAgent）。
-// backend-box、up、down、layout も同じように最初の引数で選ぶ。
+// forksnap、backend-box、up、down、layout も同じように最初の引数で選ぶ。
 func run(ctx context.Context, args []string, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == agentCommand {
 		return runAgent(ctx, args[1:], stdout, os.Stderr)
+	}
+	if len(args) > 0 && args[0] == forksnapCommand {
+		return runForksnap(ctx, args[1:], os.Stdin, stdout)
 	}
 	if len(args) > 0 && args[0] == backendBoxCommand {
 		return runBackendBox(ctx, args[1:], stdout, os.Stderr)
