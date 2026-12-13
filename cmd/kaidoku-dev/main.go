@@ -20,7 +20,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/sse"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/eventrpc"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi/web"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -193,7 +193,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		return nil, err
 	}
 
-	events := sse.New()
+	events := eventrpc.New(eventrpc.Config{})
 	cluster, err := usecase.NewCluster(usecase.ClusterConfig{
 		Fetcher:           fetcher,
 		Catalog:           catalog,
@@ -219,7 +219,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	}
 	api, err := httpapi.New(httpapi.Config{
 		Cluster:   cluster,
-		Events:    events.Handler(),
+		Events:    events,
 		Publisher: events,
 		UI:        web.UI(),
 		Port:      port,
@@ -233,7 +233,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		server: &http.Server{
 			Handler:           api.Handler(),
 			ReadHeaderTimeout: 10 * time.Second,
-			// SSE の接続は、サーバーを止めるときに終わらせる。
+			// イベントの流れ（WatchEvents）は、サーバーを止めるときに終わらせる。
 			BaseContext: func(net.Listener) context.Context { return ctx },
 		},
 		api:     api,

@@ -51,10 +51,20 @@ func Map[S ~[]E, E, T any](xs S, f func(E) T) []T {
 	return out
 }
 
+// SourceSpecToProto は domain.SourceSpec を変換する。
+func SourceSpecToProto(s domain.SourceSpec) *commonv1.SourceSpec {
+	return &commonv1.SourceSpec{Location: s.Location, Ref: s.Ref, WorkingTree: s.WorkingTree}
+}
+
+// SourceSpecFromProto は SourceSpecToProto の逆。
+func SourceSpecFromProto(s *commonv1.SourceSpec) domain.SourceSpec {
+	return domain.SourceSpec{Location: s.GetLocation(), Ref: s.GetRef(), WorkingTree: s.GetWorkingTree()}
+}
+
 // ResolvedSourceToProto は domain.ResolvedSource を変換する。
 func ResolvedSourceToProto(r domain.ResolvedSource) *commonv1.ResolvedSource {
 	return &commonv1.ResolvedSource{
-		Spec:      &commonv1.SourceSpec{Location: r.Spec.Location, Ref: r.Spec.Ref, WorkingTree: r.Spec.WorkingTree},
+		Spec:      SourceSpecToProto(r.Spec),
 		Commit:    r.Commit,
 		RemoteUrl: r.RemoteURL,
 		WorkTree:  r.WorkTree,
@@ -65,11 +75,7 @@ func ResolvedSourceToProto(r domain.ResolvedSource) *commonv1.ResolvedSource {
 // ResolvedSourceFromProto は ResolvedSourceToProto の逆。
 func ResolvedSourceFromProto(r *commonv1.ResolvedSource) domain.ResolvedSource {
 	return domain.ResolvedSource{
-		Spec: domain.SourceSpec{
-			Location:    r.GetSpec().GetLocation(),
-			Ref:         r.GetSpec().GetRef(),
-			WorkingTree: r.GetSpec().GetWorkingTree(),
-		},
+		Spec:      SourceSpecFromProto(r.GetSpec()),
 		Commit:    r.GetCommit(),
 		RemoteURL: r.GetRemoteUrl(),
 		WorkTree:  r.GetWorkTree(),

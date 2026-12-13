@@ -1,9 +1,7 @@
 package main
 
 import (
-	"bufio"
 	"context"
-	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -12,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/codenavigator/gopls"
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
@@ -24,6 +24,8 @@ import (
 	probebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/builtin"
 	sourcebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
 
 // testWriter は、ログをテストのログに流す。
@@ -104,49 +106,38 @@ func registryDefault(point string) (string, error) {
 
 func expectControlPlane(t *testing.T, base string) {
 	t.Helper()
-	resp, err := http.Get(base + "/api/cluster/status")
+	client := uiv1connect.NewClusterServiceClient(http.DefaultClient, base+"/api")
+	resp, err := client.GetStatus(t.Context(), connect.NewRequest(&uiv1.GetStatusRequest{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
-	var got struct {
-		Components []struct{ Component, State string }
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
-		t.Fatal(err)
-	}
-	if len(got.Components) != 4 {
-		t.Fatalf("components = %+v, want the 4 control plane components", got.Components)
+	if got := resp.Msg.GetComponents(); len(got) != 4 {
+		t.Fatalf("components = %v, want the 4 control plane components", got)
 	}
 }
 
-// 起動ボタン（POST /api/cluster/start）の結果は、cluster-progress のイベントで同じ接続に届く。
-func TestStartReportsProgressOverSSE(t *testing.T) {
+// 起動ボタン（StartCluster）の結果は、cluster-progress のイベントで同じ流れに届く。
+func TestStartReportsProgressOverEventStream(t *testing.T) {
 	base := startApp(t, useFakes())
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/events", nil)
-	stream, err := http.DefaultClient.Do(req)
+	events := uiv1connect.NewEventServiceClient(http.DefaultClient, base+"/api")
+	stream, err := events.WatchEvents(ctx, connect.NewRequest(&uiv1.WatchEventsRequest{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer stream.Body.Close()
+	defer stream.Close()
 
-	resp, err := http.Post(base+"/api/cluster/start", "application/json", strings.NewReader(`{}`))
-	if err != nil {
-		t.Fatal(err)
+	cluster := uiv1connect.NewClusterServiceClient(http.DefaultClient, base+"/api")
+	if _, err := cluster.StartCluster(ctx, connect.NewRequest(&uiv1.StartClusterRequest{})); err != nil {
+		t.Fatalf("start: %v", err)
 	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusAccepted {
-		t.Fatalf("start: status = %d, want 202", resp.StatusCode)
-	}
-	sc := bufio.NewScanner(stream.Body)
-	for sc.Scan() {
-		if sc.Text() == "event: cluster-progress" {
+	for stream.Receive() {
+		if stream.Msg().GetEvent().GetKind() == "cluster-progress" {
 			return
 		}
 	}
-	t.Fatalf("no cluster-progress event: %v", sc.Err())
+	t.Fatalf("no cluster-progress event: %v", stream.Err())
 }
 
 func TestListensOnLocalhostOnly(t *testing.T) {
