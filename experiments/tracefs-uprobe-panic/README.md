@@ -41,6 +41,25 @@ Mac（Apple Silicon、OrbStack）で記録を始めると、OrbStack の Linux �
 {"arch":"arm64","env":{"attach_path":"tracefs","btf_vmlinux":"yes","cap_eff":"000000c0a80425fb","kernel":"7.2.12-orbstack-00394-gbecdd6130068","perf_event_paranoid":"2","seccomp":"2","tracefs_mounted":"true","unprivileged_bpf_disabled":"2","uprobe_pmu_type":"9","yama_ptrace_scope":"1"},"failed_step":"tracefs_write_uprobe_events","error":"write /sys/kernel/tracing/uprobe_events: file exists","hits":0,"target_pid_in_box":6}
 ```
 
+## results/ のファイル
+
+上の値と下のログは、[results/](results/) のファイルから読み直せます。どのファイルも Mac の結果のブランチ（mac-results-20261213）から中身を変えずに持ってきました。ユーザー名やホームのパスは入っていません。
+
+| ファイル | 中身 | 読み取れる値 |
+| --- | --- | --- |
+| `same-offset-a.txt` | 同じ位置の1つ目のコンテナ | PID 12、`hits` 522 |
+| `same-offset-b.txt` | 同じ位置の2つ目のコンテナ | PID 12、`file exists`、上の JSON |
+| `diff-offset-a.txt`、`diff-offset-b.txt` | 違う位置の2つのコンテナ | PID 12、`unexpected EOF` |
+| `kernel-panic-probecheck.txt` | probecheck で再現したときのカーネルのログ | 下の要点の元 |
+| `kernel-panic-kaidoku-dev.txt` | kaidoku-dev の送信で起きたときのカーネルのログ | `Comm: kaidoku-dev`、呼び出しの流れ |
+| `alive-after-submit-61bb04f.txt`、`env-61bb04f.txt` | #366 のコミット（61bb04f）で送信したあとに動いていたコンテナと、そのときの環境 | 送信のあともコンポーネントのコンテナと kind のクラスタが動いている |
+
+値は各ファイルをそのまま読んだもので、計算はしていません。次のことは results/ だけでは確かめきれません。
+
+- 2つ目を3秒あとに動かしたこと: results/ に記録なし。
+- 違う位置のときに VM が panic したこと: `diff-offset-*.txt` の `unexpected EOF` と `kernel-panic-probecheck.txt` のログから読み取れます。ただし、2つが同じ回のものだと示す時刻はありません（カーネルのログは VM の起動からの秒数だけです）。
+- 回避のあと VM が落ちなかったこと: 本人が Mac で確かめました。results/ にあるのは、送信のあとに動いていたコンテナの一覧だけです。
+
 ## カーネルのログ（要点）
 
 OrbStack の `vmgr.log` から抜き出しました。kaidoku-dev で起きたとき（`Comm: kaidoku-dev`）も、probecheck で再現したときも、呼び出しの流れは同じでした。下は probecheck で再現したときのものです。
