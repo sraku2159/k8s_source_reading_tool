@@ -1,6 +1,6 @@
 // 構成の並べ方の型（docs/decisions/0017-runtime-layout-as-data.md、#332）。
 //
-// environment/layout は、組み込みの型を RuntimeLayout の YAML のファイル（layout.yaml）で持つ。YAML は読むときに JSON
+// cmd/kaidoku-dev は、組み込みの型を RuntimeLayout の YAML のファイル（layout.yaml）で持つ。YAML は読むときに JSON
 // に直し、protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りに
 // する。箱の一覧はファイルに書かず、コンポーネントの一覧と、起動のコマンドが渡す役ごとのイメージから組み立てる。
 // 組み立てた結果の意味は internal/core/domain/environment.go の RuntimeDefinition と同じ。
