@@ -45,9 +45,17 @@ jobs:
         run: |
           mountpoint -q /sys/kernel/tracing || sudo mount -t tracefs nodev /sys/kernel/tracing
           log="$RUNNER_TEMP/ebpf-test.log"
+          # ランナーの sudo は -E でも環境変数を落とすので、使うものを env で渡す。
           # 既定のシェル（bash -eo pipefail）なので、go test が落ちればここで止まる。
-          sudo -E env "PATH=$PATH" go test -count=1 -v ./internal/adapter/tracer/ebpf/... 2>&1 | tee "$log"
+          sudo env "PATH=$PATH" "KAIDOKU_BINFO_GO_VERSIONS=$KAIDOKU_BINFO_GO_VERSIONS" \
+            go test -count=1 -v ./internal/adapter/tracer/ebpf/... 2>&1 | tee "$log"
           if grep -E -e '--- SKIP' "$log"; then
             echo "::error::eBPF のテストが skip しました（上の行）。このランナーで eBPF を使えるか確かめてください。"
             exit 1
           fi
+          for v in ${KAIDOKU_BINFO_GO_VERSIONS//,/ }; do
+            if ! grep -q -e "--- PASS: TestSession/go=$v/" "$log"; then
+              echo "::error::$v でビルドした対象のテストが動いていません。"
+              exit 1
+            fi
+          done
