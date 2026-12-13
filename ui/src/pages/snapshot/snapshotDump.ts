@@ -29,7 +29,7 @@ export function filterGoroutines(goroutines: readonly SnapshotGoroutine[], query
 /** ダンプの中を見る操作の誤りの種類ごとの説明。 */
 const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:
-    "ダンプを開けません。コンポーネントの箱を使って起動していないか、ダンプを置いた箱が動いていません",
+    "ダンプを開けません。コンポーネントごとのコンテナを使って起動していないか、ダンプを置いたコンテナが動いていません",
   [Code.NotFound]: "スナップショットかダンプが見つかりません。すでに消えているかもしれません",
   [Code.Unavailable]: "バックエンドにつながりません",
 };

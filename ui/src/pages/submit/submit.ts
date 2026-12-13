@@ -51,9 +51,10 @@ export function describeFailure(action: string, err: unknown): string {
 /** 記録を始められなかった理由の種類ごとの説明（docs/decisions/0017-submit-when-recording-fails.md）。 */
 const recordingReasonLabels: Record<RecordingFailureReason, string> = {
   [RecordingFailureReason.UNSPECIFIED]: "理由が分かりません",
-  [RecordingFailureReason.TRACEFS_MISSING]: "箱に tracefs がありません（/sys/kernel/tracing がマウントされていません）",
+  [RecordingFailureReason.TRACEFS_MISSING]:
+    "コンポーネントのコンテナに tracefs がありません（/sys/kernel/tracing がマウントされていません）",
   [RecordingFailureReason.PERMISSION_DENIED]: "eBPF の読み込みか uprobe の取り付けを権限で断られました",
-  [RecordingFailureReason.AGENT_UNREACHABLE]: "箱のエージェントにつながりません",
+  [RecordingFailureReason.AGENT_UNREACHABLE]: "コンポーネントのコンテナのエージェントにつながりません",
   [RecordingFailureReason.OTHER]: "そのほかの理由です",
 };
 

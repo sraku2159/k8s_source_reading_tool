@@ -55,14 +55,14 @@ function SourceView({ source }: { source: PreparedSource }) {
           {resolved?.commit}
           {resolved?.dirty ? "（コミットしていない変更あり）" : ""}
         </dd>
-        <dt>Go の版</dt>
+        <dt>Go のバージョン</dt>
         <dd>{source.build?.goVersion}</dd>
       </dl>
       {dep ? (
         <>
           <h3>根拠</h3>
           <p aria-label="根拠">
-            {dep.from} の {dep.version?.file}:{String(dep.version?.line ?? "")} にある {dep.version?.name} の版{" "}
+            {dep.from} の {dep.version?.file}:{String(dep.version?.line ?? "")} にある {dep.version?.name} のバージョン{" "}
             {dep.version?.version}（{dep.from} のコミット {dep.fromCommit}）
           </p>
           {dep.checkError ? <p role="alert">依存の情報を読めませんでした: {dep.checkError}</p> : null}

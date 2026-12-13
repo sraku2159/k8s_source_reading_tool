@@ -17,7 +17,7 @@ import { YamlEditor } from "./YamlEditor";
  * 送信する。CRD の種類も同じに扱う。種類を選び直すと、エディタの中身はその種類のテンプレートに入れ替わる。
  * YAML のエディタとフォームは、どちらも同じ YAML の文字（manifest）を編集する。フォームは YAML から読んで出すので、
  * 片方の変更はもう片方にそのまま出る。
- * 同じマニフェストで、追跡の重さも測れる（OverheadMeasure）。
+ * 同じマニフェストで、追跡のオーバーヘッドも測れる（OverheadMeasure）。
  */
 export function SubmitPage() {
   const list = useObjectKinds();
@@ -29,7 +29,7 @@ export function SubmitPage() {
   const recording = useRecording({ active: selected !== undefined || submission.state !== "idle" });
   const measurement = useOverheadMeasurement();
   const recordingBusy = recording.status.state === "recording";
-  // 重さを測っている途中は、測るための送信と混ざらないよう送信を待つ。
+  // オーバーヘッドを測っている途中は、測るための送信と混ざらないよう送信を待つ。
   const busy = recordingBusy || measurement.status.state === "running";
   // 送信で記録が始まるので、送信が終わったらすぐ読み直す（間隔を待たずに送信を待たせ、トレースへのリンクを出す）。
   const refreshRecording = useEffectEvent(recording.refresh);

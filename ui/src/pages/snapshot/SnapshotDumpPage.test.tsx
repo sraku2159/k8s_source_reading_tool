@@ -66,7 +66,7 @@ describe("SnapshotDumpPage", () => {
     const items = within(list).getAllByRole("listitem", { name: /^goroutine / });
     expect(items.map((li) => li.getAttribute("aria-label"))).toEqual(["goroutine 1", "goroutine 7"]);
     expect(items[1]?.textContent).toContain(
-      "handlers.createHandler staging/src/k8s.io/apiserver/pkg/endpoints/handlers/create.go:120 ・ 始めた関数 http.(*conn).serve",
+      "handlers.createHandler staging/src/k8s.io/apiserver/pkg/endpoints/handlers/create.go:120 ・ goroutine を始めた関数 http.(*conn).serve",
     );
     expect(screen.getByLabelText("goroutine の数").textContent).toBe("goroutine は 2 個です");
   });
@@ -128,7 +128,9 @@ describe("SnapshotDumpPage", () => {
         throw new ConnectError("snapshot reader is not configured", Code.FailedPrecondition);
       },
     });
-    expect((await screen.findByRole("alert")).textContent).toContain("コンポーネントの箱を使って起動していない");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "コンポーネントごとのコンテナを使って起動していない",
+    );
   });
 
   it("shows the breadcrumb under the snapshots", async () => {

@@ -9,12 +9,12 @@ import {
 } from "../../gen/ui/v1/ui_pb";
 import type { Overhead } from "../../gen/trace/v1/trace_pb";
 
-/** 組の数の既定と上限（MeasureOverheadRequest.runs）。 */
+/** 追跡するときとしないときに、それぞれ送る回数のデフォルトと上限（MeasureOverheadRequest.runs）。 */
 export const defaultRuns = 15;
 export const maxRuns = 100;
 
 /**
- * 重さの測定の状態。unknown は、まだ読んでいないか、読めなかったこと。
+ * オーバーヘッドの測定の状態。unknown は、まだ読んでいないか、読めなかったこと。
  * 失敗のとき traceId は、記録を始める前に失敗したなら空。
  */
 export type MeasurementStatus =
@@ -40,7 +40,7 @@ export function toMeasurementStatus(res: GetOverheadMeasurementResponse): Measur
   }
 }
 
-/** 入力した組の数を読む。1 から maxRuns の整数でなければ undefined。 */
+/** 入力した送る回数を読む。1 から maxRuns の整数でなければ undefined。 */
 export function parseRuns(text: string): number | undefined {
   if (!/^\d+$/.test(text.trim())) {
     return undefined;
@@ -51,20 +51,22 @@ export function parseRuns(text: string): number | undefined {
 
 /** MeasureOverhead の誤りの種類ごとの理由（ui.proto の MeasureOverhead）。 */
 const startReasons: FailureReasons = {
-  [Code.InvalidArgument]: `マニフェストが読めないか、組の数が 1〜${maxRuns} ではありません`,
-  [Code.AlreadyExists]: "重さを測っている途中か、記録の途中です。終わってから試してください",
-  [Code.FailedPrecondition]: "重さを測る準備ができていません。クラスタを起動してから試してください",
+  [Code.InvalidArgument]: `マニフェストが読めないか、送る回数が 1〜${maxRuns} ではありません`,
+  [Code.AlreadyExists]: "オーバーヘッドを測っている途中か、記録の途中です。終わってから試してください",
+  [Code.FailedPrecondition]: "オーバーヘッドを測る準備ができていません。クラスタを起動してから試してください",
   [Code.Unavailable]: "バックエンドにつながりません",
 };
 
-/** 重さの測定を始められなかったときの文。 */
+/** オーバーヘッドの測定を始められなかったときの文。 */
 export function describeStartFailure(err: unknown): string {
-  return failureMessage("重さの測定の開始", err, startReasons);
+  return failureMessage("オーバーヘッドの測定の開始", err, startReasons);
 }
 
 /** 測定の状態を読めなかったときの文。 */
 export function describeReadFailure(err: unknown): string {
-  return failureMessage("重さの測定の状態の取得", err, { [Code.Unavailable]: "バックエンドにつながりません" });
+  return failureMessage("オーバーヘッドの測定の状態の取得", err, {
+    [Code.Unavailable]: "バックエンドにつながりません",
+  });
 }
 
 /** 差（追跡したとき − 追跡しないとき）の表示。増えたときは + を付ける（例: +120 ミリ秒）。 */
@@ -81,29 +83,29 @@ export function formatTime(d: Duration | undefined): string {
   return d ? formatMs(durationMs(d)) : "不明";
 }
 
-/** トレースの重さのまとめの1行。label が何の値か、value がその表示。 */
+/** トレースのオーバーヘッドのまとめの1行。label が何の値か、value がその表示。 */
 export interface SummaryRow {
   label: string;
   value: string;
 }
 
 /**
- * 重さのまとめの行。2つの範囲は意味が違うので、どちらの範囲かを書いて分ける（ui.proto の OverheadSummary）。
- * 中央値の範囲は、組が6より少ないと決められないので、そう書く。
+ * オーバーヘッドのまとめの行。2つの範囲は意味が違うので、どちらの範囲かを書いて分ける（ui.proto の OverheadSummary）。
+ * 中央値の信頼区間は、送った回数が6回より少ないと出せないので、そう書く。
  */
 export function summaryRows(summary: OverheadSummary, overhead: Overhead | undefined): SummaryRow[] {
   const pairs = overhead?.runs.length ?? 0;
   return [
-    { label: "組の数", value: `${pairs} 組` },
-    { label: "差の中央値", value: formatGap(summary.median) },
+    { label: "送った回数", value: `それぞれ ${pairs} 回` },
+    { label: "時間の差の中央値", value: formatGap(summary.median) },
     {
-      label: "中央値の95%範囲",
+      label: "差の中央値の95%信頼区間",
       value: summary.hasMedianRange
         ? `${formatGap(summary.medianLow)} 〜 ${formatGap(summary.medianHigh)}`
-        : "組が6より少ないので決められません",
+        : "送った回数が6回より少ないので出せません",
     },
-    { label: "差の25%〜75%", value: `${formatGap(summary.q1)} 〜 ${formatGap(summary.q3)}` },
-    { label: "追跡したときの中央値", value: formatTime(overhead?.withTracing) },
-    { label: "追跡しないときの中央値", value: formatTime(overhead?.withoutTracing) },
+    { label: "差の四分位範囲（25%〜75%）", value: `${formatGap(summary.q1)} 〜 ${formatGap(summary.q3)}` },
+    { label: "追跡したときの時間の中央値", value: formatTime(overhead?.withTracing) },
+    { label: "追跡しないときの時間の中央値", value: formatTime(overhead?.withoutTracing) },
   ];
 }

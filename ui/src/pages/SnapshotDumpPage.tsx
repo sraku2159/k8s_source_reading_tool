@@ -96,7 +96,7 @@ function GoroutineItem({
       <strong>{label}</strong> <FramePosition frame={goroutine.current} />
       {goroutine.start ? (
         <>
-          {" ・ 始めた関数 "}
+          {" ・ goroutine を始めた関数 "}
           <code title={goroutine.start}>{shortFunction(goroutine.start)}</code>
         </>
       ) : null}

@@ -388,7 +388,7 @@ describe("SubmitPage", () => {
     const alert = await screen.findByLabelText("記録を始められなかった");
     expect(alert.textContent).toContain("記録を始められなかったので、送信しませんでした。");
     expect(within(screen.getByLabelText("記録を始められなかった理由")).getByRole("listitem").textContent).toBe(
-      "etcd: 箱に tracefs がありません（/sys/kernel/tracing がマウントされていません）",
+      "etcd: コンポーネントのコンテナに tracefs がありません（/sys/kernel/tracing がマウントされていません）",
     );
     expect(alert.textContent).toContain("start recording: tracefs is not mounted");
     expect(alert.textContent).not.toContain("クラスタの準備ができていません");
