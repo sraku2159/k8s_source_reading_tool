@@ -288,14 +288,9 @@ func (s *session) pollLost() {
 	s.kernLost = n
 }
 
-// event は記録をイベントにする。置いた観測が分からないか、条件を満たさないときは ok が false。
+// event は記録をイベントに直す。置いた観測が見つからないか、条件に合わなければ false。
 func (s *session) event(rec uprobe.Record) (domain.Event, bool) {
-	s.sitesMu.RLock()
-	st, ok := s.sites[rec.Probe]
-	if !ok {
-		st, ok = s.prev[rec.Probe]
-	}
-	s.sitesMu.RUnlock()
+	st, ok := s.site(rec.Probe)
 	if !ok {
 		return domain.Event{}, false
 	}
@@ -309,7 +304,8 @@ func (s *session) event(rec uprobe.Record) (domain.Event, bool) {
 		Component: s.process.Component,
 		Function:  p.Function,
 		Time:      time.Unix(0, int64(rec.Time)+s.clock),
-		Stack:     s.stack(rec, st),
+		Stack:     stack(rec, st, s.bias, s.root, s.bin),
+		Extracted: extractedByName(p.Extract, extracted),
 	}
 	// 値は観測した関数のフレームだけ（0009 の案A）。DetailFull でも呼び出し元のフレームの値は記録しない。
 	if v := st.prog.Values(rec.Frame, s.bias); v != nil {
@@ -318,52 +314,18 @@ func (s *session) event(rec uprobe.Record) (domain.Event, bool) {
 	if g, ok := st.prog.Goroutine(rec.Frame); ok {
 		e.Goroutine = domain.GoroutineID(g)
 	}
-	if len(p.Extract) > 0 {
-		e.Extracted = make(map[string]string, len(p.Extract))
-		for i, x := range p.Extract {
-			e.Extracted[x.Name] = extracted[i]
-		}
-	}
 	return e, true
 }
 
-// stack は記録のスタックを関数とソースの位置に直す。入口と戻りでは、フレームポインタをたどったスタックに
-// 呼び出し元が抜けるので、スタックポインタから読んだ戻り番地を2段目に足す。
-func (s *session) stack(rec uprobe.Record, st site) []domain.Frame {
-	p := st.probe
-	pcs := rec.Stack
-	if len(pcs) == 0 {
-		pcs = []uint64{rec.IP}
+// site は観測の番号から置いた観測を引く。今の置き方になければ、1つ前の置き方から引く。
+func (s *session) site(idx uint32) (site, bool) {
+	s.sitesMu.RLock()
+	defer s.sitesMu.RUnlock()
+	if st, ok := s.sites[idx]; ok {
+		return st, true
 	}
-	// カーネルがもう戻り番地を2段目に入れたなら足さない（入口で、同じ呼び出しの行から直接の再帰をしているときは、
-	// 修正のないカーネルでも同じ番地が並ぶので1段少なく見える）。
-	if rec.RetAddr != 0 && !(st.pushAt && len(pcs) > 1 && pcs[1] == rec.RetAddr) {
-		pcs = append([]uint64{pcs[0], rec.RetAddr}, pcs[1:]...)
-	}
-	frames := make([]domain.Frame, 0, len(pcs))
-	for i, pc := range pcs {
-		addr := pc - s.bias
-		if i > 0 {
-			addr-- // 戻り番地は呼び出しの次の命令なので、呼び出しの命令の行にする
-		}
-		fr, _ := s.bin.PCToFrame(addr)
-		frames = append(frames, domain.Frame{Function: fr.Function, File: sourcepath.Rel(s.root, fr.File), Line: fr.Line})
-	}
-	// 先頭は観測した関数のフレーム。行の観測では、定義の File と Line で表す（port.TraceSession.Events）。
-	frames[0].Function = p.Function
-	if p.Point() == domain.ProbeLine {
-		frames[0].File, frames[0].Line = p.File, p.Line
-	}
-	if in := st.inlined; in != nil {
-		// 番地は呼び出し側の本体にあるので、埋め込んだ側の段（入れ子なら内側から順に）を2段目から足す。その先は
-		// いちばん外の本体の呼び出し元。
-		calls := make([]domain.Frame, len(in.Calls))
-		for i, c := range in.Calls {
-			calls[i] = domain.Frame{Function: c.Function, File: sourcepath.Rel(s.root, c.File), Line: c.Line}
-		}
-		frames = append(frames[:1], append(calls, frames[1:]...)...)
-	}
-	return frames
+	st, ok := s.prev[idx]
+	return st, ok
 }
 
 // emit は e を送る。満杯なら捨てて数え、空きができたら次のイベントの前に Lost のイベントを送る
