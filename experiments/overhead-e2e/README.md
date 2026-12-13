@@ -1,6 +1,6 @@
 # overhead-e2e（Issue #396）
 
-追跡の重さの測定（`usecase.OverheadMeter`）を、本物の kube-apiserver に対して、記録のユースケース（`usecase.Tracing`）とトレースの保存（`tracestore/file`）ごと通して流す。`-tracer` で追跡の方式を選ぶ。
+追跡の重さの測定（`usecase.OverheadMeter`）を、本物の kube-apiserver に対して、記録のユースケース（`usecase.Tracing`）とトレースの保存（`tracestore/file`）ごと通して流す。`-tracer` で追跡の方式を選ぶ。記録は [docs/experiments/0022-overhead-meter-ebpf.md](../../docs/experiments/0022-overhead-meter-ebpf.md)。
 
 - `fake`（デフォルト）: ステップを出さない偽物の追跡。追跡ありとなしの差は0のまわりに出るのが正しい。確かめたいのは、デフォルトの15組が記録の上限の時間（`DefaultMaxDuration`、2分）や静かな時間で途中で切れないことと、保存したトレースに組ごとの値が入ること。
 - `ebpf`: クラスタで動いている etcd、kube-apiserver、kube-controller-manager、kube-scheduler のプロセスを `/proc` から探し、組み込みの観測の定義（`probecatalog/builtin`）と関連付けのルール（`correlationrule/builtin`）で本物の eBPF の uprobe を付ける。root で動かす。
