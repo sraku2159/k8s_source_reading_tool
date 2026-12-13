@@ -46,6 +46,7 @@ func TestProtoRoundTrip(t *testing.T) {
 		{Steps: []domain.StepID{"s3"}},
 	}
 	full.Uncorrelated = []domain.StepID{"lost-1"}
+	full.Unrelated = []domain.StepID{"lease-1"}
 	for _, r := range []domain.TraceResult{result, full, {}} {
 		if got := resultFromProto(resultToProto(r)); !reflect.DeepEqual(got, r) {
 			t.Errorf("result round trip = %#v, want %#v", got, r)

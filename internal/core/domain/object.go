@@ -51,3 +51,13 @@ type SubmitResult struct {
 	ResourceVersion string
 	AuditID         string
 }
+
+// ObjectRef は、追跡のイベントが指す Kubernetes のオブジェクト。分かった項目だけを埋める（空は「分からない」）。
+// トレースを送信したデータに関係する処理に絞るのに使う（docs/decisions/0016-trace-filtering.md）。
+type ObjectRef struct {
+	Namespace string
+	Name      string
+	UID       string
+	// OwnerUID は、持ち主（ownerReferences のうち controller のもの）の UID。Pod なら ReplicaSet の UID。
+	OwnerUID string
+}

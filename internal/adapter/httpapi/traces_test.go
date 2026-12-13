@@ -156,7 +156,8 @@ func TestGetTraceReturnsStepsLinksMergesAndRepetitions(t *testing.T) {
 	result := &domain.TraceResult{
 		Links:        []domain.Link{{From: "s1", To: "s2", Rule: "resource-version", Basis: []domain.CorrelationKey{rv}}},
 		Merges:       []domain.MergeGroup{{Steps: []domain.StepID{"s2", "s3"}, Key: wq}},
-		Uncorrelated: []domain.StepID{"s4", "s5"},
+		Uncorrelated: []domain.StepID{"s4"},
+		Unrelated:    []domain.StepID{"s5"},
 		Overhead:     &domain.Overhead{WithTracing: 3 * time.Second, WithoutTracing: 2 * time.Second},
 		FinishedAt:   at(10),
 	}
@@ -197,7 +198,8 @@ func TestGetTraceReturnsStepsLinksMergesAndRepetitions(t *testing.T) {
 		Result: &tracev1.Result{
 			Links:        []*tracev1.Link{{From: "s1", To: "s2", Rule: "resource-version", Basis: []*tracev1.CorrelationKey{rvp}}},
 			Merges:       []*tracev1.MergeGroup{{Steps: []string{"s2", "s3"}, Key: wqp}},
-			Uncorrelated: []string{"s4", "s5"},
+			Uncorrelated: []string{"s4"},
+			Unrelated:    []string{"s5"},
 			Overhead:     &tracev1.Overhead{WithTracing: durationpb.New(3 * time.Second), WithoutTracing: durationpb.New(2 * time.Second)},
 			FinishedAt:   timestamppb.New(at(10)),
 		},

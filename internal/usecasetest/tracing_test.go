@@ -1,0 +1,225 @@
+package usecasetest_test
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	probefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
+	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
+	storefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+)
+
+// fixedTargets は決まった記録の対象を返す。
+type fixedTargets []usecase.Target
+
+func (f fixedTargets) Targets() []usecase.Target { return f }
+
+// tracingSetup は、kube-controller-manager の偽のプロセスを1つ記録する Tracing と、その部品。
+type tracingSetup struct {
+	tracing *usecase.Tracing
+	tracer  *tracerfake.Tracer
+	store   *storefake.Store
+	stopped chan usecase.StopResult
+}
+
+func newTracing(t *testing.T, tracer port.Tracer, fake *tracerfake.Tracer, quiet, maxDuration time.Duration) tracingSetup {
+	t.Helper()
+	s := tracingSetup{tracer: fake, store: storefake.New(), stopped: make(chan usecase.StopResult, 4)}
+	rec := newRecorder(t, usecase.RecorderConfig{
+		Tracer: tracer, Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Store: s.store,
+	})
+	var err error
+	s.tracing, err = usecase.NewTracing(usecase.TracingConfig{
+		Recorder:    rec,
+		Targets:     fixedTargets{{Process: kcmProcess, Source: deploymentHeader.Source}},
+		QuietPeriod: quiet,
+		MaxDuration: maxDuration,
+		OnStop:      func(r usecase.StopResult) { s.stopped <- r },
+		Now:         func() time.Time { return deploymentHeader.StartedAt },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// waitStopped は、OnStop に渡った結果を待つ。
+func (s tracingSetup) waitStopped(t *testing.T) usecase.StopResult {
+	t.Helper()
+	select {
+	case r := <-s.stopped:
+		return r
+	case <-time.After(10 * time.Second):
+		t.Fatal("recording did not stop")
+		return usecase.StopResult{}
+	}
+}
+
+// TestTracingStartsWithoutSubmission は、送信のない（kubectl で送る前の）記録を始めて Stop で終え、
+// トレースの開始の時刻が補われ、記録の途中が Current で分かることを確かめる。
+func TestTracingStartsWithoutSubmission(t *testing.T) {
+	ctx := testContext(t)
+	fake := tracerfake.New(kcmProcess)
+	s := newTracing(t, fake, fake, time.Hour, time.Hour)
+
+	id, err := s.tracing.Start(ctx, domain.TraceHeader{Source: deploymentHeader.Source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cur, ok := s.tracing.Current(); !ok || cur != id {
+		t.Fatalf("Current = (%s, %v), want (%s, true)", cur, ok, id)
+	}
+	if _, err := s.tracing.Start(ctx, deploymentHeader); !errors.Is(err, domain.ErrAlreadyExists) {
+		t.Errorf("second Start = %v, want ErrAlreadyExists", err)
+	}
+	fake.Run(kcmProcess, workqueueAdd("default/web"))
+	fake.Run(kcmProcess, syncDeployment("default/web"))
+
+	tr, err := s.tracing.Stop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr.ID != id || tr.Result == nil || len(tr.Steps) != 2 {
+		t.Fatalf("trace = %s (finished %v, %d steps), want %s finished with 2 steps", tr.ID, tr.Result != nil, len(tr.Steps), id)
+	}
+	if !tr.Header.StartedAt.Equal(deploymentHeader.StartedAt) || tr.Header.Object != (domain.SubmittedObject{}) {
+		t.Errorf("header = %+v, want StartedAt %s and no object", tr.Header, deploymentHeader.StartedAt)
+	}
+	if r := s.waitStopped(t); r.Reason != usecase.StopRequested || r.ID != id || r.Err != nil {
+		t.Errorf("OnStop = %+v, want requested for %s", r, id)
+	}
+	if _, ok := s.tracing.Current(); ok {
+		t.Error("Current reports a recording after Stop")
+	}
+	if _, err := s.tracing.Stop(ctx); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Stop without a recording = %v, want ErrNotFound", err)
+	}
+	// 終えたあとは次の記録を始められる。
+	if _, err := s.tracing.Start(ctx, deploymentHeader); err != nil {
+		t.Fatalf("Start after Stop: %v", err)
+	}
+	if _, err := s.tracing.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestTracingStopsWhenQuiet は、静かな時間を最初のステップから測ること（ステップがないうちは終えないこと）と、
+// ステップが途絶えたら自動で終えることを確かめる。
+func TestTracingStopsWhenQuiet(t *testing.T) {
+	ctx := testContext(t)
+	fake := tracerfake.New(kcmProcess)
+	const quiet = 50 * time.Millisecond
+	s := newTracing(t, fake, fake, quiet, time.Hour)
+
+	id, err := s.tracing.Start(ctx, deploymentHeader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(4 * quiet)
+	if _, ok := s.tracing.Current(); !ok {
+		t.Fatal("recording stopped before the first step")
+	}
+	fake.Run(kcmProcess, workqueueAdd("default/web"))
+	r := s.waitStopped(t)
+	if r.Reason != usecase.StopQuiet || r.ID != id || r.Err != nil || r.Trace.Result == nil || len(r.Trace.Steps) != 1 {
+		t.Fatalf("OnStop = %+v, want quiet with a finished trace of 1 step", r)
+	}
+	if _, ok := s.tracing.Current(); ok {
+		t.Error("Current reports a recording after it stopped")
+	}
+	got, err := s.store.Get(ctx, id)
+	if err != nil || got.Result == nil {
+		t.Errorf("stored trace = (finished %v, %v), want finished", got.Result != nil, err)
+	}
+}
+
+// TestTracingStopsAtMaxDuration は、ステップがなくても上限の時間で終えることを確かめる。
+func TestTracingStopsAtMaxDuration(t *testing.T) {
+	ctx := testContext(t)
+	fake := tracerfake.New(kcmProcess)
+	s := newTracing(t, fake, fake, time.Hour, 50*time.Millisecond)
+
+	if _, err := s.tracing.Start(ctx, deploymentHeader); err != nil {
+		t.Fatal(err)
+	}
+	if r := s.waitStopped(t); r.Reason != usecase.StopMaxDuration || r.Err != nil || r.Trace.Result == nil {
+		t.Fatalf("OnStop = %+v, want max-duration with a finished trace", r)
+	}
+}
+
+// endingTracer は、テストが end を呼ぶと、取り付けたセッションのイベントを終える（プロセスが終わった形）。
+type endingTracer struct {
+	*tracerfake.Tracer
+	mu       sync.Mutex
+	sessions []port.TraceSession
+}
+
+func (e *endingTracer) Attach(ctx context.Context, p domain.Process) (port.TraceSession, error) {
+	s, err := e.Tracer.Attach(ctx, p)
+	if err == nil {
+		e.mu.Lock()
+		e.sessions = append(e.sessions, s)
+		e.mu.Unlock()
+	}
+	return s, err
+}
+
+func (e *endingTracer) end(ctx context.Context) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, s := range e.sessions {
+		_ = s.Detach(ctx)
+	}
+}
+
+// TestTracingStopsWhenTargetsEnd は、どの取り付けのイベントも終わったら記録を終えることを確かめる。
+func TestTracingStopsWhenTargetsEnd(t *testing.T) {
+	ctx := testContext(t)
+	fake := tracerfake.New(kcmProcess)
+	ending := &endingTracer{Tracer: fake}
+	s := newTracing(t, ending, fake, time.Hour, time.Hour)
+
+	if _, err := s.tracing.Start(ctx, deploymentHeader); err != nil {
+		t.Fatal(err)
+	}
+	fake.Run(kcmProcess, workqueueAdd("default/web"))
+	ending.end(ctx)
+	r := s.waitStopped(t)
+	if r.Reason != usecase.StopTargetsEnded || r.Err != nil || len(r.Trace.Steps) != 1 {
+		t.Fatalf("OnStop = %+v, want targets-ended with 1 step", r)
+	}
+}
+
+// TestTracingErrors は、組み立ての入力の欠けと、記録の対象がないときに、トレースを作らずに失敗することを確かめる。
+func TestTracingErrors(t *testing.T) {
+	ctx := testContext(t)
+	if _, err := usecase.NewTracing(usecase.TracingConfig{}); err == nil {
+		t.Error("NewTracing without inputs succeeded")
+	}
+	store := storefake.New()
+	rec := newRecorder(t, usecase.RecorderConfig{
+		Tracer: tracerfake.New(kcmProcess), Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Store: store,
+	})
+	if _, err := usecase.NewTracing(usecase.TracingConfig{Recorder: rec, Targets: fixedTargets{}, QuietPeriod: -time.Second}); err == nil {
+		t.Error("NewTracing with a negative quiet period succeeded")
+	}
+	tracing, err := usecase.NewTracing(usecase.TracingConfig{Recorder: rec, Targets: fixedTargets{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tracing.Start(ctx, deploymentHeader); !errors.Is(err, domain.ErrNotReady) {
+		t.Errorf("Start without targets = %v, want ErrNotReady", err)
+	}
+	if list, err := store.List(ctx, domain.TraceFilter{}); err != nil || len(list) != 0 {
+		t.Errorf("traces after failed Start = (%v, %v), want none", list, err)
+	}
+	if _, ok := tracing.Current(); ok {
+		t.Error("Current reports a recording after a failed Start")
+	}
+}

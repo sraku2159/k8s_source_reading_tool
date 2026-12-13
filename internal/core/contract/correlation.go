@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
@@ -222,6 +223,54 @@ func RunCorrelationRule(t *testing.T, newFixture func(t *testing.T) CorrelationR
 		slices.SortFunc(got, slices.Compare)
 		if !reflect.DeepEqual(got, f.WantMerges) && !(len(got) == 0 && len(f.WantMerges) == 0) {
 			t.Errorf("Merges = %v, want %v", got, f.WantMerges)
+		}
+	})
+}
+
+// ObjectIdentifierFixture は ObjectIdentifier の契約テストの入力。
+type ObjectIdentifierFixture struct {
+	Identifier port.ObjectIdentifier
+	// Event は、オブジェクト Want を指すイベント。Lost は 0 にする。
+	Event domain.Event
+	Want  domain.ObjectRef
+	// Unrelated は、どのオブジェクトも指さないイベント（リースの更新の観測など）。
+	Unrelated domain.Event
+}
+
+// RunObjectIdentifier は ObjectIdentifier の契約テスト（docs/decisions/0016-trace-filtering.md）。
+func RunObjectIdentifier(t *testing.T, newFixture func(t *testing.T) ObjectIdentifierFixture) {
+	t.Run("FindsTheObject", func(t *testing.T) {
+		f := newFixture(t)
+		got := f.Identifier.Objects(f.Event)
+		if !slices.Contains(got, f.Want) {
+			t.Errorf("Objects = %+v, want it to contain %+v", got, f.Want)
+		}
+		for _, o := range got {
+			if o == (domain.ObjectRef{}) {
+				t.Errorf("Objects returned an empty reference: %+v", got)
+			}
+		}
+		if got := f.Identifier.Objects(f.Unrelated); len(got) != 0 {
+			t.Errorf("Objects(unrelated event) = %+v, want none", got)
+		}
+	})
+	t.Run("SameInputSameResult", func(t *testing.T) {
+		f := newFixture(t)
+		before := maps.Clone(f.Event.Extracted)
+		first, second := f.Identifier.Objects(f.Event), f.Identifier.Objects(f.Event)
+		if !reflect.DeepEqual(first, second) {
+			t.Errorf("Objects changed between calls: %+v then %+v", first, second)
+		}
+		if !maps.Equal(before, f.Event.Extracted) {
+			t.Errorf("Objects changed the event's extracted values: %v, want %v", f.Event.Extracted, before)
+		}
+	})
+	t.Run("LostEventHasNoObjects", func(t *testing.T) {
+		f := newFixture(t)
+		e := f.Event
+		e.Lost = 1
+		if got := f.Identifier.Objects(e); len(got) != 0 {
+			t.Errorf("Objects(lost) = %+v, want none", got)
 		}
 	})
 }
