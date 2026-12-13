@@ -141,4 +141,4 @@ v7.2 の [`kernel/trace/trace_uprobe.c`](https://github.com/torvalds/linux/blob/
 
 ## 記録
 
-比べた案と選んだ理由は [docs/experiments/0022](../../docs/experiments/0022-tracefs-uprobe-panic.md) にまとめました。
+比べた案と選んだ理由は [docs/experiments/0023](../../docs/experiments/0023-tracefs-uprobe-panic.md) にまとめました。
