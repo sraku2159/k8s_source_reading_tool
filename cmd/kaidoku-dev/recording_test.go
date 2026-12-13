@@ -1,0 +1,110 @@
+package main
+
+import (
+	"context"
+	"maps"
+	"net/http"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+
+	correlationbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
+)
+
+// 記録は、追跡の方式を選んだときだけ組み立てる。選ばなければ記録の操作は「組み立てていない」で断り、選べば
+// Cluster の起動の結果を待つ（動いているコンポーネントがなければ断る）。
+func TestRecordingIsBuiltOnlyWithTracer(t *testing.T) {
+	withTracer := useFakes()
+	maps.Copy(withTracer, map[string]string{"tracer": Fake, "probecatalog": Fake, "correlationrule": Fake, "objectidentifier": Fake})
+	cases := []struct {
+		name    string
+		use     map[string]string
+		wantErr string
+	}{
+		{name: "without tracer", use: useFakes(), wantErr: "recording is not configured"},
+		{name: "with tracer", use: withTracer, wantErr: "no running components"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			base := startApp(t, c.use)
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			traces := uiv1connect.NewTraceServiceClient(http.DefaultClient, base+"/api")
+			_, err := traces.StartRecording(ctx, connect.NewRequest(&uiv1.StartRecordingRequest{}))
+			if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), c.wantErr) {
+				t.Errorf("StartRecording = %v, want failed_precondition with %q", err, c.wantErr)
+			}
+			state, err := traces.GetRecording(ctx, connect.NewRequest(&uiv1.GetRecordingRequest{}))
+			if err != nil || state.Msg.GetRecording() {
+				t.Errorf("GetRecording = %v, %v, want not recording", state, err)
+			}
+		})
+	}
+}
+
+// オブジェクトの読み方は、偽の実装と組み込みの実装が登録され、指定がなければ組み込みを選ぶ。
+func TestObjectIdentifierRegistry(t *testing.T) {
+	if got := objectIdentifiers.Names(); !slices.Equal(got, []string{correlationbuiltin.Name, Fake}) {
+		t.Errorf("object identifiers = %v, want [%s %s]", got, correlationbuiltin.Name, Fake)
+	}
+	o, err := objectIdentifiers.Select(Env{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := o.(correlationbuiltin.Objects); !ok {
+		t.Errorf("default object identifier is %T, want builtin.Objects", o)
+	}
+}
+
+// トレースの見出しの参照先は、追跡するプロセスのうち最も多くが使う参照先（同じ数なら起動の順で先のもの）。設定値は
+// デフォルトから変えたコンポーネントの分だけ入る。
+func TestTraceHeader(t *testing.T) {
+	etcd := domain.ResolvedSource{Spec: domain.SourceSpec{Location: "etcd", Ref: "v3.5.0"}, Commit: "e"}
+	kube := domain.ResolvedSource{Spec: domain.SourceSpec{Location: "kubernetes", Ref: "v1.27.2"}, Commit: "k"}
+	target := func(c domain.ComponentName, s domain.ResolvedSource) usecase.Target {
+		return usecase.Target{Process: domain.Process{Component: c}, Source: s}
+	}
+	verbose := domain.Settings{Flags: map[string]string{"v": "4"}}
+	settings := func(c domain.ComponentName) domain.Settings {
+		if c == "kube-apiserver" {
+			return verbose
+		}
+		return domain.Settings{}
+	}
+	web := domain.SubmittedObject{Namespace: "default", Name: "web", Operation: domain.OperationCreate}
+	cases := []struct {
+		name    string
+		targets []usecase.Target
+		want    domain.TraceHeader
+	}{
+		{
+			name:    "most used source",
+			targets: []usecase.Target{target("etcd", etcd), target("kube-apiserver", kube), target("kube-scheduler", kube)},
+			want:    domain.TraceHeader{Object: web, Source: kube, Settings: map[domain.ComponentName]domain.Settings{"kube-apiserver": verbose}},
+		},
+		{
+			name:    "tie goes to the first started",
+			targets: []usecase.Target{target("etcd", etcd), target("kube-scheduler", kube)},
+			want:    domain.TraceHeader{Object: web, Source: etcd},
+		},
+		{
+			name: "no targets",
+			want: domain.TraceHeader{Object: web},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := traceHeader(web, c.targets, settings); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("traceHeader = %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}

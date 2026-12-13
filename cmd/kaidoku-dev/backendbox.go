@@ -18,6 +18,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc"
 	agentruntime "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/agent"
+	agenttracer "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -73,8 +74,10 @@ func parseBackendBoxOptions(args []string, stderr io.Writer) (backendBoxOptions,
 	case opts.agentPort < 1 || opts.agentPort > 65535:
 		return backendBoxOptions{}, fmt.Errorf("%s: -agent-port %d is out of range", backendBoxCommand, opts.agentPort)
 	}
-	if _, ok := opts.use[componentRuntimes.point]; ok {
-		return backendBoxOptions{}, fmt.Errorf("%s: componentruntime is the agents of the boxes and cannot be chosen", backendBoxCommand)
+	for _, point := range []string{componentRuntimes.point, tracers.point} {
+		if _, ok := opts.use[point]; ok {
+			return backendBoxOptions{}, fmt.Errorf("%s: %s is the agents of the boxes and cannot be chosen", backendBoxCommand, point)
+		}
 	}
 	dir, err := workDir(opts.workDir)
 	if err != nil {
@@ -103,8 +106,9 @@ func agentDialer(creds domain.AgentCredentials, addr func(box string) string) di
 }
 
 // boxesRuntime は、componentBoxes の箱のエージェントに起動などを、buildBox のエージェントにビルドを振り分ける
-// ComponentRuntime を作る。同じ箱には1つのクライアントでつなぐ。
-func boxesRuntime(dial dialAgent, componentBoxes map[domain.ComponentName]string, buildBox string) (*agentruntime.Runtime, error) {
+// ComponentRuntime を作る。同じ箱には1つのクライアントでつなぐ。あわせて、コンポーネントの名前から、それを置いた
+// 箱のエージェントのクライアントを返す（追跡の方式、tracer/agent に渡す）。
+func boxesRuntime(dial dialAgent, componentBoxes map[domain.ComponentName]string, buildBox string) (*agentruntime.Runtime, map[domain.ComponentName]agent.API, error) {
 	byBox := map[string][]domain.ComponentName{}
 	for _, c := range slices.Sorted(maps.Keys(componentBoxes)) {
 		byBox[componentBoxes[c]] = append(byBox[componentBoxes[c]], c)
@@ -122,18 +126,26 @@ func boxesRuntime(dial dialAgent, componentBoxes map[domain.ComponentName]string
 		return c, nil
 	}
 	var boxes []agentruntime.Box
+	agents := map[domain.ComponentName]agent.API{}
 	for _, name := range slices.Sorted(maps.Keys(byBox)) {
 		c, err := client(name)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		boxes = append(boxes, agentruntime.Box{Agent: c, Components: byBox[name]})
+		for _, comp := range byBox[name] {
+			agents[comp] = c
+		}
 	}
 	build, err := client(buildBox)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return agentruntime.NewWithBuildBox(build, boxes...)
+	runtime, err := agentruntime.NewWithBuildBox(build, boxes...)
+	if err != nil {
+		return nil, nil, err
+	}
+	return runtime, agents, nil
 }
 
 // runBackendBox は、ctx が終わるまで、UI と API と、この箱のエージェントの API（コンポーネントを置かない）を
@@ -180,7 +192,7 @@ func waitForAgents(ctx context.Context, runtime *agentruntime.Runtime, component
 
 // serveBackendBox は runBackendBox の本体。dial で、ほかの箱のエージェントにつなぐ。
 func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.AgentCredentials, dial dialAgent, stdout, stderr io.Writer) error {
-	runtime, err := boxesRuntime(dial, opts.componentBoxes, opts.buildBox)
+	runtime, agents, err := boxesRuntime(dial, opts.componentBoxes, opts.buildBox)
 	if err != nil {
 		return err
 	}
@@ -195,7 +207,9 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	if err != nil {
 		return err
 	}
-	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime}, ui, log)
+	// 追跡は、コンポーネントを置いた箱のエージェントが、箱の中で eBPF で行う（docs/decisions/0006-runtime-topology.md、
+	// 0007）。
+	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime, tracer: agenttracer.New(agents)}, ui, log)
 	if err != nil {
 		ui.Close()
 		return err
