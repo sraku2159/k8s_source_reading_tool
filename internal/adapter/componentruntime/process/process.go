@@ -6,6 +6,7 @@
 // Config.Dir の下を次のように使う。
 //
 //	<Dir>/<コンポーネント>/builds/build-<乱数>/<バイナリ>  成功したビルドの複製（0005 の「決めたこと」の1）
+//	<Dir>/<コンポーネント>/last-build.json                最後に成功したビルドの記録（複製のパス、設定値、時刻）
 //	<Dir>/<コンポーネント>/data/                          コンポーネントのデータ（ResetData で消す）
 //	<Dir>/<コンポーネント>/                               プロセスの作業ディレクトリ
 //	<Dir>/certs/                                          証明書（CertificateIssuer が書き出す）
@@ -13,6 +14,11 @@
 // ビルドが成功すると、計画の Binary を builds の下の新しいディレクトリに複製し、Start と Restart はその複製を
 // 起動する。複製は、最後に成功したビルドのものと、動いているプロセスが使っているものだけを残し、ほかは
 // 次に成功したビルドのときに消す。
+//
+// 最後に成功したビルドの記録は last-build.json にも書き、New は残っていればそれを読み戻す。箱のエージェントが
+// 起動し直しても（箱ごとの置き場は残る）、前のビルドの複製で起動でき、LastBuild は前の成功を返す（#385）。
+// 記録が読めない、複製のパスがその builds の下でない、複製がないときは読み戻さず、ビルドしていない状態にする。
+// 失敗したビルドは記録しない（起動し直したあとは、最後に成功したビルドの状態になる）。
 //
 // # 起動の引数
 //
@@ -241,12 +247,14 @@ func New(cfg Config) (*Runtime, error) {
 		logSubs:    map[*logSub]struct{}{},
 	}
 	for _, d := range defs {
-		r.components[d.Name] = &component{
+		c := &component{
 			def:   d,
 			state: domain.StateStopped,
 			build: domain.BuildStatus{Phase: domain.BuildNone},
 			logs:  map[domain.LogKind][]domain.LogLine{},
 		}
+		r.restoreLastBuild(c)
+		r.components[d.Name] = c
 	}
 	return r, nil
 }
@@ -288,6 +296,24 @@ func (r *Runtime) component(name domain.ComponentName) (*component, error) {
 		return nil, fmt.Errorf("process runtime: component %q: %w", name, domain.ErrNotFound)
 	}
 	return c, nil
+}
+
+// restoreLastBuild は、置き場に残した最後に成功したビルドの記録（lastbuild.go）があれば、c の最後に成功した
+// ビルドにする。記録が使えないときは、理由をビルドのログに残し、ビルドしていない状態のままにする。
+// New の中で、ほかから c が見える前に呼ぶ。
+func (r *Runtime) restoreLastBuild(c *component) {
+	b, ok, err := r.loadLastBuild(c.def.Name)
+	if err != nil {
+		r.log(c, domain.LogBuild, "ignore the record of the last successful build: "+err.Error())
+		return
+	}
+	if !ok {
+		return
+	}
+	c.binary = b.Binary
+	c.settings = b.settings()
+	c.build = domain.BuildStatus{Phase: domain.BuildSucceeded, Time: b.Time}
+	r.log(c, domain.LogBuild, "use the last successful build: "+b.Binary)
 }
 
 func (r *Runtime) componentDir(name domain.ComponentName) string {
