@@ -199,6 +199,39 @@ func RestartMarkFromProto(p *tracev1.RestartMark) domain.RestartMark {
 	}
 }
 
+// CaptureMarkToProto は、記録中に取った写しの印を変換する。
+func CaptureMarkToProto(m domain.CaptureMark) *tracev1.CaptureMark {
+	return &tracev1.CaptureMark{
+		Capture: string(m.Capture), Component: string(m.Component), Function: m.Function, Goroutine: int64(m.Goroutine),
+		At: commonproto.TimeToProto(m.At), Paused: durationpb.New(m.Paused), Step: string(m.Step),
+	}
+}
+
+// CaptureMarkFromProto は CaptureMarkToProto の逆。
+func CaptureMarkFromProto(p *tracev1.CaptureMark) domain.CaptureMark {
+	return domain.CaptureMark{
+		Capture: domain.CaptureID(p.GetCapture()), Component: domain.ComponentName(p.GetComponent()), Function: p.GetFunction(),
+		Goroutine: domain.GoroutineID(p.GetGoroutine()), At: commonproto.TimeFromProto(p.GetAt()),
+		Paused: DurationFromProto(p.GetPaused()), Step: domain.StepID(p.GetStep()),
+	}
+}
+
+// CaptureSkipMarkToProto は、写さなかった印を変換する。
+func CaptureSkipMarkToProto(m domain.CaptureSkipMark) *tracev1.CaptureSkipMark {
+	return &tracev1.CaptureSkipMark{
+		Component: string(m.Component), Function: m.Function, Goroutine: int64(m.Goroutine),
+		At: commonproto.TimeToProto(m.At), Reason: string(m.Reason), Step: string(m.Step),
+	}
+}
+
+// CaptureSkipMarkFromProto は CaptureSkipMarkToProto の逆。
+func CaptureSkipMarkFromProto(p *tracev1.CaptureSkipMark) domain.CaptureSkipMark {
+	return domain.CaptureSkipMark{
+		Component: domain.ComponentName(p.GetComponent()), Function: p.GetFunction(), Goroutine: domain.GoroutineID(p.GetGoroutine()),
+		At: commonproto.TimeFromProto(p.GetAt()), Reason: domain.CaptureSkipReason(p.GetReason()), Step: domain.StepID(p.GetStep()),
+	}
+}
+
 // StepIDsToProto は、ステップの ID の並びを変換する。
 func StepIDsToProto(ids []domain.StepID) []string {
 	return commonproto.Map(ids, func(id domain.StepID) string { return string(id) })
@@ -230,6 +263,8 @@ func ResultToProto(r domain.TraceResult) *tracev1.Result {
 		}),
 		Uncorrelated: StepIDsToProto(r.Uncorrelated),
 		Unrelated:    StepIDsToProto(r.Unrelated),
+		Captures:     commonproto.Map(r.Captures, CaptureMarkToProto),
+		CaptureSkips: commonproto.Map(r.CaptureSkips, CaptureSkipMarkToProto),
 		Overhead:     overhead,
 		FinishedAt:   commonproto.TimeToProto(r.FinishedAt),
 	}
@@ -256,6 +291,8 @@ func ResultFromProto(p *tracev1.Result) domain.TraceResult {
 		}),
 		Uncorrelated: StepIDsFromProto(p.GetUncorrelated()),
 		Unrelated:    StepIDsFromProto(p.GetUnrelated()),
+		Captures:     commonproto.Map(p.GetCaptures(), CaptureMarkFromProto),
+		CaptureSkips: commonproto.Map(p.GetCaptureSkips(), CaptureSkipMarkFromProto),
 		Overhead:     overhead,
 		FinishedAt:   commonproto.TimeFromProto(p.GetFinishedAt()),
 	}

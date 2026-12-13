@@ -53,6 +53,15 @@ func TestProtoRoundTrip(t *testing.T) {
 	}
 	full.Uncorrelated = []domain.StepID{"lost-1"}
 	full.Unrelated = []domain.StepID{"lease-1"}
+	full.Captures = []domain.CaptureMark{
+		{Capture: "kube-controller-manager-1-1", Component: "kube-controller-manager", Function: "pkg.f", Goroutine: 21,
+			At: time.Date(2026, 12, 13, 15, 0, 0, 0, time.UTC), Paused: 3 * time.Millisecond, Step: "s1"},
+		{Capture: "kube-controller-manager-2-2", Component: "kube-controller-manager", Function: "pkg.f", Goroutine: 22},
+	}
+	full.CaptureSkips = []domain.CaptureSkipMark{
+		{Component: "kube-controller-manager", Function: "pkg.f", Goroutine: 23,
+			At: time.Date(2026, 12, 13, 15, 0, 1, 0, time.UTC), Reason: domain.CaptureOverBudget, Step: "s3"},
+	}
 	for _, r := range []domain.TraceResult{result, full, {}} {
 		if got := traceproto.ResultFromProto(traceproto.ResultToProto(r)); !reflect.DeepEqual(got, r) {
 			t.Errorf("result round trip = %#v, want %#v", got, r)

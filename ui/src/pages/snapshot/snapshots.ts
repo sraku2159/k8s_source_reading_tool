@@ -1,6 +1,7 @@
 import type { Duration } from "@bufbuild/protobuf/wkt";
 import { Code } from "@connectrpc/connect";
 import type { Snapshot } from "../../gen/ui/v1/ui_pb";
+import { durationMs, formatMs } from "../../api/duration";
 import { failureMessage, type FailureReasons } from "../../api/failure";
 
 /** スナップショットのページの URL。id があれば、その行への印（#）を付ける。 */
@@ -31,8 +32,7 @@ export function formatPaused(d: Duration | undefined): string {
   if (!d) {
     return "不明";
   }
-  const ms = Number(d.seconds) * 1000 + d.nanos / 1e6;
-  return ms < 1000 ? `${Math.round(ms)} ミリ秒` : `${(ms / 1000).toFixed(2)} 秒`;
+  return formatMs(durationMs(d));
 }
 
 /** スナップショットのダンプの大きさの合計（見かけの大きさと、ディスクの使用）。 */
