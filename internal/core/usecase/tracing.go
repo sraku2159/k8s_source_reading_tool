@@ -52,6 +52,14 @@ type TargetSource interface {
 	Targets() []Target
 }
 
+// TargetWatcher は、記録の対象（TargetSource.Targets）が変わりうることを知らせる。*Cluster が満たす。
+// 起動し直したプロセスに、ブレークポイントや追跡を取り付け直すのに使う（#342、#124）。
+type TargetWatcher interface {
+	// WatchTargets は、記録の対象が変わりうるたびに知らせるチャネルを返す。知らせを受けたときには、Targets は
+	// もう新しい値を返す。受け取っていない知らせは1つにまとめる。ctx が終わると閉じる。
+	WatchTargets(ctx context.Context) <-chan struct{}
+}
+
 // TracingConfig は Tracing を組み立てる入力。
 type TracingConfig struct {
 	Recorder *Recorder

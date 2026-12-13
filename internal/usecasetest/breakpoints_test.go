@@ -318,6 +318,64 @@ func TestBreakpointsFollowRestartedProcess(t *testing.T) {
 	}
 }
 
+// watchedTargets は、テストが知らせを送る TargetWatcher を足した swappableTargets。
+type watchedTargets struct {
+	*swappableTargets
+	changes chan struct{}
+}
+
+func (w watchedTargets) WatchTargets(ctx context.Context) <-chan struct{} {
+	out := make(chan struct{})
+	go func() {
+		defer close(out)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-w.changes:
+				select {
+				case out <- struct{}{}:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}
+	}()
+	return out
+}
+
+// Follow は、記録の対象が変わったと知らされるたびに、起動し直したプロセスに取り付け直して置き直す（#342）。
+func TestBreakpointsFollowTargetChanges(t *testing.T) {
+	s := newBreakpointsSetup(t)
+	info := s.set(t, kcm, bpLocation)
+	w := watchedTargets{swappableTargets: s.targets, changes: make(chan struct{})}
+	ctx, cancel := context.WithCancel(t.Context())
+	followed := make(chan error, 1)
+	go func() { followed <- s.b.Follow(ctx, w) }()
+
+	s.targets.set(bpKCMRestarted, bpEtcd)
+	w.changes <- struct{}{}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if attaches, _ := s.counting.counts(); slices.Contains(attaches, bpKCMRestarted) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("Follow did not attach to the restarted process")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	s.debugger.Hit(bpKCMRestarted, debuggerfake.Call{Goroutine: 7, Stack: []domain.Frame{bpFrame}})
+	if ev := s.waitStopped(t); ev.BreakpointID != string(info.ID) {
+		t.Fatalf("stop after restart = %+v, want breakpoint %s", ev, info.ID)
+	}
+
+	cancel()
+	if err := <-followed; !errors.Is(err, context.Canceled) {
+		t.Errorf("Follow after cancel = %v, want context.Canceled", err)
+	}
+}
+
 // Set も、起動し直したプロセスに取り付け直して、前のブレークポイントを置き直す。
 func TestBreakpointsSetAfterRestart(t *testing.T) {
 	s := newBreakpointsSetup(t)

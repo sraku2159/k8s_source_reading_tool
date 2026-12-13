@@ -86,6 +86,10 @@ type Cluster struct {
 	// started は、コンポーネントごとに、Cluster が最後に起動して、そのあと止めていないプロセス。Targets が返す。
 	// view と同じく viewMu で守る。
 	started map[domain.ComponentName]domain.Process
+
+	// watchMu は watchers を守る。
+	watchMu  sync.Mutex
+	watchers map[chan struct{}]struct{}
 }
 
 // NewCluster は Cluster を返す。入力に欠けがあれば error を返す。
@@ -267,19 +271,56 @@ func (c *Cluster) Targets() []Target {
 	return out
 }
 
+// WatchTargets は TargetWatcher を満たす。Targets が返すものが変わりうるとき（Start と Rebuild でプロセスを
+// 加えたとき、止める手順を始めたときと再起動に失敗したときに外したとき、ソースの一覧を変えたとき）に知らせる。
+// 知らせは、Targets がもう新しい値を返すようになってから送る。知らせを受け取る側が遅れても待たず、
+// 受け取っていない知らせは1つにまとめる（受け取ったら Targets を読み直す）。ctx が終わると閉じる。
+func (c *Cluster) WatchTargets(ctx context.Context) <-chan struct{} {
+	ch := make(chan struct{}, 1)
+	c.watchMu.Lock()
+	if c.watchers == nil {
+		c.watchers = map[chan struct{}]struct{}{}
+	}
+	c.watchers[ch] = struct{}{}
+	c.watchMu.Unlock()
+	go func() {
+		<-ctx.Done()
+		c.watchMu.Lock()
+		defer c.watchMu.Unlock()
+		delete(c.watchers, ch)
+		close(ch)
+	}()
+	return ch
+}
+
+// notifyTargets は、WatchTargets のすべての受け手に知らせる。viewMu を持たずに呼ぶ。
+func (c *Cluster) notifyTargets() {
+	c.watchMu.Lock()
+	defer c.watchMu.Unlock()
+	for ch := range c.watchers {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
 func (c *Cluster) setStarted(name domain.ComponentName, p domain.Process) {
 	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
 	c.started[name] = p
+	c.viewMu.Unlock()
+	c.notifyTargets()
 }
 
 func (c *Cluster) clearStarted(name domain.ComponentName) {
 	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
 	delete(c.started, name)
+	c.viewMu.Unlock()
+	c.notifyTargets()
 }
 
 func (c *Cluster) setView(view []ComponentSource) {
+	defer c.notifyTargets()
 	c.viewMu.Lock()
 	defer c.viewMu.Unlock()
 	c.view = view

@@ -1,6 +1,7 @@
 package usecasetest_test
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"maps"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -645,4 +647,46 @@ func TestTargetsFollowStartRebuildAndStop(t *testing.T) {
 	if got := h.cluster.Targets(); len(got) != 0 {
 		t.Errorf("Targets after Stop = %+v, want none", got)
 	}
+}
+
+// TestWatchTargetsNotifiesAfterTargetsChange は、Rebuild で起動し直したとき、知らせを受けた時点で Targets が
+// もう新しいプロセスを返すこと（#342）と、ctx が終わるとチャネルが閉じることを確かめる。
+func TestWatchTargetsNotifiesAfterTargetsChange(t *testing.T) {
+	h := newHarness(t)
+	ctx := testContext(t)
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	watchCtx, cancel := context.WithCancel(ctx)
+	changes := h.cluster.WatchTargets(watchCtx)
+	before := targetOf(h.cluster.Targets(), kcm)
+
+	p, err := h.cluster.Rebuild(ctx, kcm, domain.Settings{})
+	if err != nil {
+		t.Fatalf("Rebuild: %v", err)
+	}
+	if p == before {
+		t.Fatalf("Rebuild returned the same process %+v", p)
+	}
+	select {
+	case <-changes:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no notification after Rebuild")
+	}
+	if got := targetOf(h.cluster.Targets(), kcm); got != p {
+		t.Errorf("target of %s when notified = %+v, want %+v", kcm, got, p)
+	}
+
+	cancel()
+	for range changes { // 残った知らせを読み捨て、閉じるのを待つ。
+	}
+}
+
+func targetOf(targets []usecase.Target, name domain.ComponentName) domain.Process {
+	for _, tg := range targets {
+		if tg.Process.Component == name {
+			return tg.Process
+		}
+	}
+	return domain.Process{}
 }
