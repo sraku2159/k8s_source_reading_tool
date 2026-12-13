@@ -1,11 +1,31 @@
-# CLAUDE.md の「検証」と同じコマンド（mise.toml のタスク）を動かす。ブランチ保護で必須のチェックにする。
-# ツールの版は mise.toml から入れるので、手元と同じ版になる。
+# CLAUDE.md の「検証」と同じコマンド（mise.toml のタスク）を動かす。ツールの版は mise.toml から入れるので、手元と同じ版になる。
+#
+# Actions の分数を減らすため、変えたものに合わせて動かすものを絞る（ブランチ保護の必須のチェックは pr-body だけ
+# なので、このワークフローが動かなくてもマージは止まらない）:
+# - docs/ と .md（ui/ の .md を除く）だけを変えたときは動かさない（on の paths）。experiments/ は除かない。Go のテストが experiments/ の
+#   データ（記録の JSONL、問い合わせの JSON、tracepoints の JSON など）を読み、実験のコードは gofmt の検査と
+#   go:embed の対象でもあるので、どのファイルが入力かを一覧で持つと漏れるため。
+# - Go の側だけを変えたときは UI の lint、型の検査、ビルド、テストを飛ばし、UI だけを変えたときは Go のものを飛ばす。
+#   .proto と生成の設定、mise.toml、このファイルを変えたときは両方を動かす。.proto の生成の検査はいつも動かす。
+# - 同じ PR（main は main）の古い実行は止める（concurrency）。
 name: CI
 
 on:
   pull_request:
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!**.md"
+      # ui/ の .md は prettier の検査の対象。
+      - "ui/**.md"
   push:
     branches: [main]
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!**.md"
+      # ui/ の .md は prettier の検査の対象。
+      - "ui/**.md"
 
 permissions:
   contents: read
@@ -20,24 +40,75 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
+        with:
+          # PR では、チェックアウトするマージのコミットの1つ目の親（base）と比べる。
+          fetch-depth: 2
+
+      - name: 変えたものを調べる
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          all() { echo "go=true" >> "$GITHUB_OUTPUT"; echo "ui=true" >> "$GITHUB_OUTPUT"; echo "比べる相手がないので、全部を動かす"; exit 0; }
+          if [ "$EVENT" = pull_request ]; then
+            files=$(git -c core.quotePath=false diff --name-only HEAD^1 HEAD) || all
+          else
+            # main への push。前の先頭を取れなければ（初めての push など）全部を動かす。
+            case "$BEFORE" in ""|0000000000000000000000000000000000000000) all ;; esac
+            git fetch --depth=1 origin "$BEFORE" 2>/dev/null || all
+            files=$(git -c core.quotePath=false diff --name-only "$BEFORE" HEAD) || all
+          fi
+          printf '%s\n' "$files"
+          both='^(api/|buf\.yaml$|buf\.gen\.yaml$|mise\.toml$|\.github/workflows/ci\.yml$)'
+          ui=false; go=false
+          if grep -Eq "$both" <<<"$files"; then ui=true; go=true; fi
+          if grep -q '^ui/' <<<"$files"; then ui=true; fi
+          # ui/、docs/、.md 以外を変えたら Go の側（experiments/ のデータも Go のテストが読む）。
+          if grep -Ev '^(ui/|docs/)|\.md$' <<<"$files" | grep -q .; then go=true; fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "ui=$ui" >> "$GITHUB_OUTPUT"
+          echo "Go: $go、UI: $ui"
 
       - name: mise.toml の版のツールを入れる
         uses: jdx/mise-action@v5
 
+      # .proto の生成の検査が UI のプラグインを使うので、いつも入れる。
       - name: UI の依存を入れる
         run: mise run ui:install
 
-      - name: フォーマットと lint
-        run: mise run lint
+      - name: .proto の lint と生成したコードの検査
+        run: mise run proto:check
+
+      - name: Go のフォーマットと lint
+        if: steps.changes.outputs.go == 'true'
+        run: mise run lint:go
+
+      - name: UI のフォーマットと lint
+        if: steps.changes.outputs.ui == 'true'
+        run: mise run lint:ui
 
       - name: 型の検査
+        if: steps.changes.outputs.ui == 'true'
         run: mise run typecheck
 
-      - name: ビルド
-        run: mise run build
+      - name: UI のビルド
+        if: steps.changes.outputs.ui == 'true'
+        run: mise run build:ui
 
-      - name: 単体テストと契約テスト
-        run: mise run test
+      - name: Go のビルド
+        if: steps.changes.outputs.go == 'true'
+        run: mise run build:go
+
+      - name: Go の単体テストと契約テスト
+        if: steps.changes.outputs.go == 'true'
+        run: mise run test:go
+
+      - name: UI の単体テスト
+        if: steps.changes.outputs.ui == 'true'
+        run: mise run test:ui
 
       - name: 依存の向きの検査
+        if: steps.changes.outputs.go == 'true'
         run: mise run deps
