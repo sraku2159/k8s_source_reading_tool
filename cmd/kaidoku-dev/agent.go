@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
@@ -30,10 +31,15 @@ type agentOptions struct {
 	use         map[string]string
 	// snapshots は、スナップショットのダンプを置くディレクトリ（箱のデータ置き場、絶対パス）。
 	snapshots string
+	// hosts、bind、advertise は、起動の引数のひな形の {{host:<名前>}}、{{bind}}、{{advertise}} の値
+	// （コンポーネントを別々の箱に置くとき）。advertise は IP かホスト名で、ホスト名なら起動のときに引く。
+	hosts     map[domain.ComponentName]string
+	bind      string
+	advertise string
 }
 
 func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, error) {
-	opts := agentOptions{use: map[string]string{}}
+	opts := agentOptions{use: map[string]string{}, hosts: map[domain.ComponentName]string{}}
 	fs := flag.NewFlagSet("kaidoku-dev agent", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&opts.listen, "listen", ":7070", "エージェントの API を待ち受けるアドレス（構成の内側のネットワーク）")
@@ -44,6 +50,16 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, error) {
 		return nil
 	})
 	fs.StringVar(&opts.snapshots, "snapshots", "", "スナップショットのダンプを置くディレクトリ（既定は作業用のディレクトリの下の snapshots）。-use dumper= で取り方を選んだときだけ使う")
+	fs.Func("host", "<コンポーネント>=<ホスト名>: 起動の引数の {{host:<コンポーネント>}} の値（複数回指定できる。既定は 127.0.0.1）", func(s string) error {
+		name, host, ok := strings.Cut(s, "=")
+		if !ok || name == "" || host == "" {
+			return fmt.Errorf("want <component>=<host>, got %q", s)
+		}
+		opts.hosts[domain.ComponentName(name)] = host
+		return nil
+	})
+	fs.StringVar(&opts.bind, "bind", "", "起動の引数の {{bind}} の値（コンポーネントが待ち受けるアドレス。既定は 127.0.0.1）")
+	fs.StringVar(&opts.advertise, "advertise", "", "起動の引数の {{advertise}} の値。IP かホスト名で、ホスト名なら起動のときに引いた IPv4 を使う（既定は 127.0.0.1）")
 	useFlag(fs, opts.use)
 	if err := fs.Parse(args); err != nil {
 		return agentOptions{}, err
@@ -87,7 +103,11 @@ func newAgentServer(ctx context.Context, opts agentOptions) (_ *agentServer, err
 	if err != nil {
 		return nil, err
 	}
-	env := Env{WorkDir: opts.workDir, Use: opts.use, KubernetesCredentials: creds.Kubernetes}
+	advertise, err := advertiseAddress(ctx, opts.advertise, net.DefaultResolver.LookupIP)
+	if err != nil {
+		return nil, err
+	}
+	env := agentEnv(opts, creds, advertise)
 	if err := os.MkdirAll(env.WorkDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create work directory: %w", err)
 	}
@@ -146,6 +166,33 @@ func newAgentServer(ctx context.Context, opts agentOptions) (_ *agentServer, err
 	}
 	srv.BaseContext = func(net.Listener) context.Context { return ctx }
 	return &agentServer{agent: a, server: srv, closers: closers}, nil
+}
+
+// agentEnv は、エージェントの指定と箱に置かれた鍵から、実装を選ぶときの Env を作る。advertise は引いたあとの IP。
+func agentEnv(opts agentOptions, creds domain.AgentCredentials, advertise string) Env {
+	return Env{
+		WorkDir:               opts.workDir,
+		Use:                   opts.use,
+		KubernetesCredentials: creds.Kubernetes,
+		Hosts:                 opts.hosts,
+		BindAddress:           opts.bind,
+		AdvertiseAddress:      advertise,
+	}
+}
+
+// advertiseAddress は、-advertise の値を IP にする。空と IP はそのまま返し、ホスト名なら lookup で引いた最初の IPv4 を返す。
+func advertiseAddress(ctx context.Context, s string, lookup func(ctx context.Context, network, host string) ([]net.IP, error)) (string, error) {
+	if s == "" || net.ParseIP(s) != nil {
+		return s, nil
+	}
+	ips, err := lookup(ctx, "ip4", s)
+	if err != nil {
+		return "", fmt.Errorf("agent: resolve -advertise %q: %w", s, err)
+	}
+	if len(ips) == 0 {
+		return "", fmt.Errorf("agent: -advertise %q has no IPv4 address", s)
+	}
+	return ips[0].String(), nil
 }
 
 // runAgent は、ctx が終わるまで箱のエージェントの API を mTLS で受け付ける。終えるときは、追跡とデバッガの取り付けを

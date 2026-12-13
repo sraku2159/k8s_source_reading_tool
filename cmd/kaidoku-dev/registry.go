@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
@@ -43,6 +44,11 @@ type Env struct {
 	// （domain.AgentCredentials の Kubernetes、docs/decisions/0014-cluster-ca-across-boxes.md）。componentruntime が
 	// コンポーネントの証明書のディレクトリに置く。Mac の上で動かすときは nil。
 	KubernetesCredentials map[string][]byte
+	// Hosts、BindAddress、AdvertiseAddress は、箱のエージェントのとき、起動の引数のひな形の {{host:<名前>}}、
+	// {{bind}}、{{advertise}} の値（-host、-bind、-advertise）。空なら componentruntime の既定（127.0.0.1）。
+	Hosts            map[domain.ComponentName]string
+	BindAddress      string
+	AdvertiseAddress string
 }
 
 // registry は、1つの拡張点の実装の登録。

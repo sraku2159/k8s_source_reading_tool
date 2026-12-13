@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
+	"net"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -167,6 +169,9 @@ func TestAgentOptions(t *testing.T) {
 		{"no component", []string{"-credentials", "/nonexistent"}},
 		{"stray argument", []string{"-credentials", "/nonexistent", "-component", "etcd", "extra"}},
 		{"unknown implementation", []string{"-credentials", "/nonexistent", "-component", "etcd", "-use", "tracer=nope"}},
+		{"host without a name", []string{"-credentials", "/nonexistent", "-component", "etcd", "-host", "=etcd-0"}},
+		{"host without a host", []string{"-credentials", "/nonexistent", "-component", "etcd", "-host", "etcd="}},
+		{"host without =", []string{"-credentials", "/nonexistent", "-component", "etcd", "-host", "etcd"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -199,5 +204,59 @@ func TestAgentServerRefusesToStart(t *testing.T) {
 				t.Error("newAgentServer succeeded, want an error")
 			}
 		})
+	}
+}
+
+// -host、-bind、-advertise は、起動の引数のひな形の値として Env に届き、Mac が置いた Kubernetes の鍵も届く。
+func TestAgentPlacementReachesTheEnv(t *testing.T) {
+	opts, err := parseAgentOptions([]string{
+		"-credentials", "/c", "-component", "kube-apiserver", "-workdir", t.TempDir(),
+		"-host", "etcd=etcd-0", "-host", "kube-apiserver=kube-apiserver-0",
+		"-bind", "0.0.0.0", "-advertise", "kube-apiserver-0",
+	}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.advertise != "kube-apiserver-0" {
+		t.Errorf("advertise = %q, want kube-apiserver-0", opts.advertise)
+	}
+	creds := domain.AgentCredentials{Kubernetes: map[string][]byte{"ca.crt": []byte("ca")}}
+	env := agentEnv(opts, creds, "172.18.0.3")
+	wantHosts := map[domain.ComponentName]string{"etcd": "etcd-0", "kube-apiserver": "kube-apiserver-0"}
+	if !maps.Equal(env.Hosts, wantHosts) {
+		t.Errorf("Hosts = %v, want %v", env.Hosts, wantHosts)
+	}
+	if env.BindAddress != "0.0.0.0" || env.AdvertiseAddress != "172.18.0.3" {
+		t.Errorf("BindAddress, AdvertiseAddress = %q, %q, want 0.0.0.0, 172.18.0.3", env.BindAddress, env.AdvertiseAddress)
+	}
+	if string(env.KubernetesCredentials["ca.crt"]) != "ca" {
+		t.Errorf("KubernetesCredentials = %v, want the placed CA", env.KubernetesCredentials)
+	}
+}
+
+// -advertise の IP と空はそのまま、ホスト名は引いた最初の IPv4 にする。引けないものは受け付けない。
+func TestAdvertiseAddress(t *testing.T) {
+	lookup := func(_ context.Context, network, host string) ([]net.IP, error) {
+		if network != "ip4" {
+			t.Errorf("network = %q, want ip4", network)
+		}
+		switch host {
+		case "kube-apiserver-0":
+			return []net.IP{net.ParseIP("172.18.0.3"), net.ParseIP("172.18.0.4")}, nil
+		case "empty":
+			return nil, nil
+		}
+		return nil, errors.New("no such host")
+	}
+	for in, want := range map[string]string{"": "", "10.0.0.5": "10.0.0.5", "kube-apiserver-0": "172.18.0.3"} {
+		got, err := advertiseAddress(t.Context(), in, lookup)
+		if err != nil || got != want {
+			t.Errorf("advertiseAddress(%q) = %q, %v, want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"missing", "empty"} {
+		if _, err := advertiseAddress(t.Context(), in, lookup); err == nil {
+			t.Errorf("advertiseAddress(%q) succeeded, want an error", in)
+		}
 	}
 }
