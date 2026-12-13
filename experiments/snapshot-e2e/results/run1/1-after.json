@@ -1,0 +1,93 @@
+{
+  "copy": "after",
+  "freeze_sec": 0.000156501,
+  "paused_sec": 1.403495998,
+  "dumps": [
+    {
+      "component": "etcd",
+      "dump_sec": 0.217611846,
+      "copy_sec": 0.013728379,
+      "apparent_bytes": 1278093144,
+      "disk_bytes": 38563840,
+      "binary_bytes": 41923294
+    },
+    {
+      "component": "kube-apiserver",
+      "dump_sec": 0.466741249,
+      "copy_sec": 0.046970498,
+      "apparent_bytes": 1573549992,
+      "disk_bytes": 272351232,
+      "binary_bytes": 161793676
+    },
+    {
+      "component": "kube-controller-manager",
+      "dump_sec": 0.391181661,
+      "copy_sec": 0.055354457,
+      "apparent_bytes": 1428073384,
+      "disk_bytes": 105910272,
+      "binary_bytes": 149120011
+    },
+    {
+      "component": "kube-scheduler",
+      "dump_sec": 0.327446218,
+      "copy_sec": 0.043790759,
+      "apparent_bytes": 1410521240,
+      "disk_bytes": 66412544,
+      "binary_bytes": 112194334
+    }
+  ],
+  "opens": [
+    {
+      "component": "etcd",
+      "error": "delve: open dump /home/claude/exp6/snapshots/run1/1-after/etcd.core: start /nonexistent/dlv-v1.26.3 core /home/claude/exp6/snapshots/run1/1-after/etcd.bin /home/claude/exp6/snapshots/run1/1-after/etcd.core --headless --api-version=2 --listen=unix:/tmp/kaidoku-dlv-833830811/dlv.sock: fork/exec /nonexistent/dlv-v1.26.3: no such file or directory",
+      "open_sec": 0.000933813,
+      "goroutines_sec": 0,
+      "goroutines": 0,
+      "find": "raft",
+      "scanned": 0,
+      "scan_sec": 0
+    },
+    {
+      "component": "kube-apiserver",
+      "open_sec": 2.001191432,
+      "goroutines_sec": 0.127811175,
+      "goroutines": 2181,
+      "find": "dispatchEvents",
+      "found_goroutine": 256,
+      "found_function": "k8s.io/apiserver/pkg/storage/cacher.(*Cacher).dispatchEvents",
+      "scanned": 62,
+      "scan_sec": 1.179869659,
+      "stack_sec": 0.025741541,
+      "frames": 5,
+      "values": 43
+    },
+    {
+      "component": "kube-controller-manager",
+      "open_sec": 2.182357484,
+      "goroutines_sec": 0.074366895,
+      "goroutines": 1300,
+      "find": "DeploymentController",
+      "found_goroutine": 475,
+      "found_function": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).Run",
+      "scanned": 251,
+      "scan_sec": 5.293690915,
+      "stack_sec": 0.026961876,
+      "frames": 8,
+      "values": 37
+    },
+    {
+      "component": "kube-scheduler",
+      "open_sec": 1.366753927,
+      "goroutines_sec": 0.029304087,
+      "goroutines": 213,
+      "find": "ScheduleOne",
+      "found_goroutine": 449,
+      "found_function": "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).ScheduleOne",
+      "scanned": 213,
+      "scan_sec": 5.003385042,
+      "stack_sec": 0.06164208,
+      "frames": 16,
+      "values": 57
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: ["RequestReceived"]
+rules:
+  # 0004 の測り方と同じ。Deployment の作成と Pod の binding の時刻だけを残す
+  - level: Metadata
+    verbs: ["create"]
+    resources:
+      - group: "apps"
+        resources: ["deployments"]
+      - group: ""
+        resources: ["pods/binding"]
+  - level: None

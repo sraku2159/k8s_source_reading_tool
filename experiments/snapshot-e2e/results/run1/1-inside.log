@@ -1,0 +1,3 @@
+=== RUN   TestSnapshotEndToEnd
+--- PASS: TestSnapshotEndToEnd (21.86s)
+PASS
