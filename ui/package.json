@@ -11,11 +11,15 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@bufbuild/protobuf": "2.17.0",
+    "@connectrpc/connect": "2.4.1",
+    "@connectrpc/connect-web": "2.4.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router": "8.5.3"
   },
   "devDependencies": {
+    "@bufbuild/protoc-gen-es": "2.17.0",
     "@eslint/js": "10.0.1",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",

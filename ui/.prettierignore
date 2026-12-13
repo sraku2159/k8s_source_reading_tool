@@ -1,3 +1,5 @@
 dist
 node_modules
 package-lock.json
+# buf generate の出力（api/ui/v1 から作る）。
+src/gen

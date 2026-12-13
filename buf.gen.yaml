@@ -1,5 +1,6 @@
-# .proto から Go のコードを生成する（mise run proto）。生成したコードはリポジトリに置き、CI で差がないことを確かめる。
-# プラグインは mise.toml で版を固定したものを使う（リモートのプラグインは使わない）。
+# .proto から Go と UI（TypeScript）のコードを生成する（mise run proto）。生成したコードはリポジトリに置き、CI で差が
+# ないことを確かめる。プラグインは版を固定したものを使う（リモートのプラグインは使わない）。Go のプラグインは mise.toml、
+# UI の protoc-gen-es は ui/package.json（package-lock.json）で版を固定する。protoc-gen-es は先に mise run ui:install で入れる。
 version: v2
 managed:
   enabled: true
@@ -13,4 +14,13 @@ plugins:
   - local: protoc-gen-connect-go
     out: internal/gen
     opt: paths=source_relative
+  # UI のメッセージとサービスの定義（docs/decisions/0012-portable-formats.md の順番の3）。
+  # connect-es v2 は、この出力のサービスの定義からクライアントを作るので、別のプラグインは要らない。
+  - local: ui/node_modules/.bin/protoc-gen-es
+    out: ui/src/gen
+    opt: target=ts
+    # UI が使うのは api/ui/v1 と、そこから import するメッセージ（common/v1）だけ。
+    types:
+      - kaidoku.ui.v1
+    include_imports: true
 clean: true
