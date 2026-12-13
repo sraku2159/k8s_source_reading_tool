@@ -1,0 +1,75 @@
+{
+ "latency": {
+  "sent": 30,
+  "complete": 30,
+  "median_ms": 24.3,
+  "p95_ms": 33.4,
+  "max_ms": 51.5,
+  "each_ms": [
+   30.5,
+   27.1,
+   20.6,
+   27.8,
+   24.5,
+   25.6,
+   23.7,
+   23.4,
+   20.8,
+   23.8,
+   23.1,
+   33.4,
+   51.5,
+   20.9,
+   23.9,
+   23.9,
+   32.7,
+   31.4,
+   24.3,
+   27.0,
+   23.4,
+   23.9,
+   24.2,
+   24.5,
+   24.5,
+   28.6,
+   26.0,
+   24.0,
+   24.2,
+   24.8
+  ]
+ },
+ "proc": {
+  "apiserver": {
+   "idle_cpu_pct": 2.3,
+   "idle_sys_pct": 0.5,
+   "rss_kb": 288728,
+   "hwm_kb": 288728,
+   "send_cpu_pct": 4.3,
+   "send_sys_pct": 0.8
+  },
+  "etcd": {
+   "idle_cpu_pct": 1.2,
+   "idle_sys_pct": 0.6,
+   "rss_kb": 57008,
+   "hwm_kb": 57008,
+   "send_cpu_pct": 1.7,
+   "send_sys_pct": 0.6
+  },
+  "kcm": {
+   "idle_cpu_pct": 0.9,
+   "idle_sys_pct": 0.3,
+   "rss_kb": 132360,
+   "hwm_kb": 132360,
+   "send_cpu_pct": 1.4,
+   "send_sys_pct": 0.4
+  },
+  "sched": {
+   "idle_cpu_pct": 0.1,
+   "idle_sys_pct": 0.0,
+   "rss_kb": 77048,
+   "hwm_kb": 77048,
+   "send_cpu_pct": 0.5,
+   "send_sys_pct": 0.1
+  }
+ }
+}
