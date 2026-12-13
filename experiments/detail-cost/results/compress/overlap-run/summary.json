@@ -1,0 +1,159 @@
+{
+ "hits": 3,
+ "forks": 3,
+ "fork_pause_us": [
+  1629,
+  2776,
+  5248
+ ],
+ "skip_pause_us_p50": null,
+ "errors": [],
+ "kcm_alive": true,
+ "lease_max_gap_s": 2.03,
+ "lease_changes": 30,
+ "parent_rss_kb_min_max": [
+  55332,
+  123500
+ ],
+ "sent": [
+  "fk-0",
+  "fk-1"
+ ],
+ "children": [
+  {
+   "child": 20915,
+   "mem": [
+    {
+     "at_s": 0.0,
+     "Rss": 85912,
+     "Shared_Clean": 48384,
+     "Shared_Dirty": 37092,
+     "Private_Clean": 0,
+     "Private_Dirty": 436
+    }
+   ],
+   "proc_before": {
+    "state": "T",
+    "syscall": "-1",
+    "pc": "0x28d6156"
+   },
+   "attach_s": 2.17,
+   "proc_after_attach": {
+    "state": "t",
+    "syscall": "-1",
+    "pc": "0x28d6156"
+   },
+   "current_pc": "0x28d6156",
+   "current_func": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
+   "threads": 1,
+   "goroutines": 1300,
+   "reads": [
+    {
+     "depth": 1,
+     "read_s": 0.03,
+     "frames": 12,
+     "vars": 2216,
+     "bytes": 745789,
+     "top": "syncDeployment",
+     "key": "default/fk-0"
+    }
+   ],
+   "dump": {
+    "s": 0.15,
+    "bytes": 235791220,
+    "err": "",
+    "disk_usage": 235794432
+   }
+  },
+  {
+   "child": 20923,
+   "mem": [
+    {
+     "at_s": 0.0,
+     "Rss": 86916,
+     "Shared_Clean": 48800,
+     "Shared_Dirty": 36604,
+     "Private_Clean": 0,
+     "Private_Dirty": 1512
+    }
+   ],
+   "proc_before": {
+    "state": "T",
+    "syscall": "-1",
+    "pc": "0x28d6156"
+   },
+   "attach_s": 2.2,
+   "proc_after_attach": {
+    "state": "t",
+    "syscall": "-1",
+    "pc": "0x28d6156"
+   },
+   "current_pc": "0x28d6156",
+   "current_func": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
+   "threads": 1,
+   "goroutines": 1302,
+   "reads": [
+    {
+     "depth": 1,
+     "read_s": 0.025,
+     "frames": 12,
+     "vars": 2216,
+     "bytes": 745789,
+     "top": "syncDeployment",
+     "key": "default/fk-0"
+    }
+   ],
+   "dump": {
+    "s": 0.134,
+    "bytes": 235791220,
+    "err": "",
+    "disk_usage": 235794432
+   }
+  },
+  {
+   "child": 20926,
+   "mem": [
+    {
+     "at_s": 0.0,
+     "Rss": 87164,
+     "Shared_Clean": 48800,
+     "Shared_Dirty": 36836,
+     "Private_Clean": 0,
+     "Private_Dirty": 1528
+    }
+   ],
+   "proc_before": {
+    "state": "T",
+    "syscall": "-1",
+    "pc": "0x28d6156"
+   },
+   "attach_s": 2.31,
+   "proc_after_attach": {
+    "state": "t",
+    "syscall": "-1",
+    "pc": "0x28d6156"
+   },
+   "current_pc": "0x28d6156",
+   "current_func": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
+   "threads": 1,
+   "goroutines": 1302,
+   "reads": [
+    {
+     "depth": 1,
+     "read_s": 0.025,
+     "frames": 12,
+     "vars": 2216,
+     "bytes": 745789,
+     "top": "syncDeployment",
+     "key": "default/fk-0"
+    }
+   ],
+   "dump": {
+    "s": 0.121,
+    "bytes": 235791220,
+    "err": "",
+    "disk_usage": 235794432
+   }
+  }
+ ]
+}

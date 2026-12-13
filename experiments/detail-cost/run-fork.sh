@@ -14,7 +14,7 @@ addr=${BPADDR:?Delve が選ぶブレークポイントの番地を BPADDR に入
 start_base; start_comp sched plain; start_comp kcm plain
 timeout 900 python3 -I "$here/forkcost.py" --token-file "$SECRETS/token" --deploy "$here/../breakpoint-lease/deploy.json" \
   --kcm-bin "$bin" --forksnap "$BIN/forksnap" --dlv "$DLV" --addr "$addr" --syscall "$sc" \
-  --max "${MAX:-3}" --sends "${SENDS:-4}" --wait "${WAIT:-15}" --depths "${DEPTHS:-1,3}" --mem-at "${MEMAT:-0,1,5,15,30,60}" ${DUMPDIR:+--dump-dir "$DUMPDIR"} --out "$out" > "$out/summary.json" 2> "$out/err"
+  --max "${MAX:-3}" --sends "${SENDS:-4}" --wait "${WAIT:-15}" --depths "${DEPTHS:-1,3}" --mem-at "${MEMAT:-0,1,5,15,30,60}" ${DUMPDIR:+--dump-dir "$DUMPDIR"} ${KEEP:+--keep-dumps} --out "$out" > "$out/summary.json" 2> "$out/err"
 save_logs "$out"
 grep -c 'leaderelection lost' "$RUN/kcm.log" > "$out/leader-lost.txt"
 grep -cE 'SIGTRAP|panic|fatal error' "$RUN/kcm.log" > "$out/kcm-crash-lines.txt"
