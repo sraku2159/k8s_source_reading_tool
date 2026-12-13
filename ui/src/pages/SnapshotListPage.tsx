@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import type { Snapshot } from "../gen/ui/v1/ui_pb";
 import { formatBytes, formatPaused, snapshotAnchor, totalSize } from "./snapshot/snapshots";
+import { snapshotDumpUrl } from "./snapshot/snapshotDump";
 import { TakeSnapshot } from "./snapshot/TakeSnapshot";
 import { useSnapshots } from "./snapshot/useSnapshots";
 import { formatDateTime } from "./trace/traceView";
@@ -74,7 +76,10 @@ function SnapshotItem({ snapshot, onRemove }: { snapshot: Snapshot; onRemove: ()
           {snapshot.dumps.map((d) => (
             <li key={d.component}>
               {d.component}（PID {d.pid.toString()}）: ディスクの使用 {formatBytes(d.diskUsage)}（見かけ{" "}
-              {formatBytes(d.size)}）
+              {formatBytes(d.size)}）{" "}
+              <Link to={snapshotDumpUrl(snapshot.id, d.component)} aria-label={`${d.component} のダンプの中を見る`}>
+                中を見る
+              </Link>
             </li>
           ))}
         </ul>

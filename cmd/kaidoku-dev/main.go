@@ -278,12 +278,14 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		Traces:     traces,
 		Recording:  recording,
 		Snapshots:  snapshots,
-		Events:     events,
-		Publisher:  events,
-		UI:         web.UI(),
-		Port:       port,
-		Context:    ctx,
-		Logger:     log,
+		// ダンプの中を見る口。opts.snapshots が nil なら nil（中を見る要求は failed_precondition）。
+		SnapshotReader: opts.snapshots,
+		Events:         events,
+		Publisher:      events,
+		UI:             web.UI(),
+		Port:           port,
+		Context:        ctx,
+		Logger:         log,
 	})
 	if err != nil {
 		return nil, err
