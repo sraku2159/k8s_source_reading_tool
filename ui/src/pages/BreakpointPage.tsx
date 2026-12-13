@@ -10,7 +10,7 @@ import {
 } from "./breakpoint/breakpoints";
 import { useBreakpointStack, useLoadBreakpointValue } from "./breakpoint/useBreakpointStack";
 import { useBreakpoints } from "./breakpoint/useBreakpoints";
-import { useComponentList } from "./overview/useComponentList";
+import { ComponentListError, ComponentSelect, useComponentChoice } from "./overview/ComponentSelect";
 import { formatClock } from "./trace/traceView";
 import { StackFrames } from "./values/StackFrames";
 
@@ -42,13 +42,11 @@ export function BreakpointPage() {
 }
 
 function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] }) {
-  const components = useComponentList();
-  const [component, setComponent] = useState("");
+  const choice = useComponentChoice();
   const [text, setText] = useState("");
   const [inputError, setInputError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const names = components.state === "loaded" ? components.components.map((c) => c.name) : [];
-  const selected = component || names[0] || "";
+  const { selected } = choice;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -69,16 +67,7 @@ function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] })
 
   return (
     <form aria-label="ブレークポイントを置く" onSubmit={submit}>
-      <label>
-        コンポーネント{" "}
-        <select value={selected} onChange={(e) => setComponent(e.target.value)} disabled={names.length === 0}>
-          {names.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-      </label>{" "}
+      <ComponentSelect choice={choice} />{" "}
       <label>
         位置{" "}
         <input
@@ -92,9 +81,7 @@ function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] })
       <button type="submit" disabled={busy || selected === ""}>
         置く
       </button>
-      {components.state === "failed" ? (
-        <p role="alert">コンポーネントの一覧を読めませんでした: {components.message}</p>
-      ) : null}
+      <ComponentListError choice={choice} />
       {inputError ? (
         <p role="alert" aria-label="位置の指定の誤り">
           {inputError}

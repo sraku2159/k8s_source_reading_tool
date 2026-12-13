@@ -56,6 +56,8 @@ const emptyTraces: ServiceImpl<typeof TraceService> = {
   startRecording: () => ({}),
   stopRecording: () => ({}),
   getRecording: () => ({}),
+  measureOverhead: () => ({}),
+  getOverheadMeasurement: () => ({}),
 };
 
 const emptySnapshots: ServiceImpl<typeof SnapshotService> = {

@@ -258,7 +258,7 @@ func (a *Agent) DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p dom
 	if err != nil {
 		return domain.ComponentDump{}, fmt.Errorf("agent: dump %s: %w", p.Component, err)
 	}
-	return domain.ComponentDump{Component: p.Component, PID: frozen.PID, Size: info.Size(), DiskUsage: diskUsage(info)}, nil
+	return domain.ComponentDump{Component: p.Component, PID: frozen.PID, Size: info.Size(), DiskUsage: DiskUsage(info)}, nil
 }
 
 // keepBinary は、ダンプを開くときに使うバイナリ src を dst に残す。まず link でハードリンクを張り、張れなければ

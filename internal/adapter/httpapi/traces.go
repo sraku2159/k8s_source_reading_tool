@@ -19,6 +19,8 @@ import (
 type traceService struct {
 	store     port.TraceStore
 	recording Recording
+	// overhead は追跡の重さの測定。Config.Overhead がなければ nil。
+	overhead *overheadJob
 }
 
 var _ uiv1connect.TraceServiceHandler = traceService{}
@@ -100,8 +102,10 @@ func traceToProto(t domain.Trace) (*uiv1.Trace, error) {
 		return nil, err
 	}
 	var result *tracev1.Result
+	var overhead *domain.Overhead
 	if t.Result != nil {
 		result = traceproto.ResultToProto(*t.Result)
+		overhead = t.Result.Overhead
 	}
 	return &uiv1.Trace{
 		Id:          string(t.ID),
@@ -111,6 +115,8 @@ func traceToProto(t domain.Trace) (*uiv1.Trace, error) {
 		Result:      result,
 		Repetitions: commonproto.Map(t.Repetitions(), repetitionToProto),
 		Restarts:    commonproto.Map(t.Restarts, traceproto.RestartMarkToProto),
+
+		OverheadSummary: overheadSummaryToProto(overhead),
 	}, nil
 }
 

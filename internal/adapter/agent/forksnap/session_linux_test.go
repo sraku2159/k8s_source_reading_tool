@@ -236,10 +236,13 @@ func TestSnapshotAtHit(t *testing.T) {
 			if err := s.SetFunctions(ctx, handleTarget(3)); err != nil {
 				t.Fatal(err)
 			}
-			ticks0 := readInt(t, pid, tg.ticks)
+			ticks0, start := readInt(t, pid, tg.ticks), time.Now()
 			hits := collect(t, s, 3)
-			if ticks := readInt(t, pid, tg.ticks); ticks-ticks0 < 10 {
-				t.Errorf("ticks advanced %d while tracing, want the other goroutine to keep running", ticks-ticks0)
+			// 対象は ticks を約 1ms ごとに進める。眠りが延びる分を見込んで、経った時間の 1/4 以上進んでいれば、
+			// 写しているあいだもほかの goroutine は動いている（プロセス全体を止めていれば、ほとんど進まない）。
+			elapsed := time.Since(start)
+			if ticks, want := readInt(t, pid, tg.ticks)-ticks0, max(1, int64(elapsed/(4*time.Millisecond))); ticks < want {
+				t.Errorf("ticks advanced %d in %v while tracing, want at least %d (the other goroutine keeps running)", ticks, elapsed, want)
 			}
 			for i, h := range hits {
 				if h.Function != "main.handle" || h.Err != nil || h.Goroutine != 1 || h.Child == 0 {
