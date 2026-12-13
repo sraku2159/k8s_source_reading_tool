@@ -200,8 +200,6 @@ type tracer struct {
 	quota   quota                  // 関数ごとの写しの上限と作った数（上限は SetFunctions で置き換える）
 }
 
-var errTargetExited = errors.New("forksnap: target exited")
-
 func (t *tracer) run(started chan<- error, reqs <-chan request) error {
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, syscall.SIGCHLD)

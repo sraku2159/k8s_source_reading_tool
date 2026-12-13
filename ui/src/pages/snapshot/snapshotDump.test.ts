@@ -38,7 +38,7 @@ describe("filterGoroutines", () => {
 describe("describeDumpError", () => {
   it("explains failed_precondition", () => {
     expect(describeDumpError("goroutine の一覧の取得", new ConnectError("no reader", Code.FailedPrecondition))).toBe(
-      "goroutine の一覧の取得に失敗しました。ダンプを開けません。コンポーネントの箱を使って起動していないか、ダンプを置いた箱が動いていません（failed_precondition）: no reader",
+      "goroutine の一覧の取得に失敗しました。ダンプを開けません。コンポーネントごとのコンテナを使って起動していないか、ダンプを置いたコンテナが動いていません（failed_precondition）: no reader",
     );
   });
 });

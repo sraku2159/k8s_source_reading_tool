@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/atomicfile"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -68,20 +69,7 @@ func (r *Runtime) saveLastBuild(name domain.ComponentName, binary string, settin
 	if err != nil {
 		return err
 	}
-	dir := r.componentDir(name)
-	tmp, err := os.CreateTemp(dir, lastBuildFile+".tmp-")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), filepath.Join(dir, lastBuildFile))
+	return atomicfile.Write(filepath.Join(r.componentDir(name), lastBuildFile), data)
 }
 
 // loadLastBuild は、コンポーネント name の成功したビルドの記録を読む。記録がないときは ok が false で err が

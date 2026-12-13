@@ -46,7 +46,7 @@ export function totalSize(s: Snapshot): { size: bigint; diskUsage: bigint } {
 /** スナップショットの操作の誤りの種類ごとの説明。 */
 const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:
-    "コンポーネントの箱を使って起動していないか、動いているコンポーネントがありません。スナップショットは箱で起動したクラスタでだけ取れます",
+    "コンポーネントごとのコンテナを使って起動していないか、動いているコンポーネントがありません。スナップショットは、コンポーネントごとのコンテナで起動したクラスタでだけ取れます",
   [Code.NotFound]: "スナップショットが見つかりません。すでに消えているかもしれません",
   [Code.Unavailable]: "バックエンドにつながりません",
 };

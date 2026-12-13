@@ -5,7 +5,7 @@ import { defaultRuns, maxRuns, parseRuns, type MeasurementStatus } from "./overh
 import type { useOverheadMeasurement } from "./useOverheadMeasurement";
 
 /**
- * 追跡の重さを測る（docs/requirements.md の手順2、#396）。送信と同じマニフェストを、追跡しないで runs 回、
+ * 追跡のオーバーヘッドを測る（docs/requirements.md の手順2、#396）。送信と同じマニフェストを、追跡しないで runs 回、
  * 追跡して runs 回送り、変化が落ち着くまでの時間の差を測る。結果は記録したトレースに入るので、終わったら
  * そのトレースへのリンクを出す。記録の途中（busy）は測れないので、ボタンを押せなくする。
  */
@@ -29,14 +29,14 @@ export function OverheadMeasure({
     }
   };
   return (
-    <form aria-label="追跡の重さを測る" onSubmit={onSubmit}>
-      <h2>追跡の重さを測る</h2>
+    <form aria-label="追跡のオーバーヘッドを測る" onSubmit={onSubmit}>
+      <h2>追跡のオーバーヘッドを測る</h2>
       <p>
-        エディタのマニフェストを、追跡しないときと追跡するときに同じ回数ずつ送り、変化が落ち着くまでの時間の差を
-        測ります。追跡するときの1回目だけをトレースに残し、ほかに作ったオブジェクトは消します。
+        エディタのマニフェストを、追跡しないときと追跡するときに同じ回数ずつ送ります。送ってから watch
+        で新しい変化が来なくなるまでの時間を測り、2つの時間の差を出します。追跡するときの1回目だけをトレースに残し、ほかに作ったオブジェクトは消します。
       </p>
       <label>
-        組の数（1〜{maxRuns}）
+        それぞれ送る回数（1〜{maxRuns}、デフォルト {defaultRuns}）
         <input
           type="number"
           min={1}
@@ -46,7 +46,7 @@ export function OverheadMeasure({
           aria-invalid={runs === undefined}
         />
       </label>
-      {runs === undefined ? <p role="alert">組の数は 1〜{maxRuns} の整数で入れてください。</p> : null}
+      {runs === undefined ? <p role="alert">送る回数は 1〜{maxRuns} の整数で入れてください。</p> : null}
       <button type="submit" disabled={busy || running || starting || runs === undefined || manifest.trim() === ""}>
         測る
       </button>
@@ -60,7 +60,7 @@ function MeasurementView({ status, refresh }: { status: MeasurementStatus; refre
   switch (status.state) {
     case "unknown":
       return status.message ? (
-        <p role="alert" aria-label="重さの測定の状態">
+        <p role="alert" aria-label="オーバーヘッドの測定の状態">
           {status.message}{" "}
           <button type="button" onClick={refresh}>
             読み直す
@@ -71,21 +71,21 @@ function MeasurementView({ status, refresh }: { status: MeasurementStatus; refre
       return null;
     case "running":
       return (
-        <p aria-label="重さの測定の状態">
-          {status.name} で {status.runs} 組を測っています。終わるまで送信と測定を待ちます。
+        <p aria-label="オーバーヘッドの測定の状態">
+          {status.name} を {status.runs} 回ずつ送って測っています。終わるまで、送信と測定はできません。
         </p>
       );
     case "succeeded":
       return (
-        <p aria-label="重さの測定の状態">
-          {status.name} で {status.runs} 組を測り終えました。{" "}
+        <p aria-label="オーバーヘッドの測定の状態">
+          {status.name} を {status.runs} 回ずつ送って測り終えました。{" "}
           <Link to={traceUrl(status.traceId)}>結果のトレース {status.traceId}</Link>
         </p>
       );
     case "failed":
       return (
-        <p role="alert" aria-label="重さの測定の状態">
-          {status.name} の重さの測定に失敗しました: {status.error}
+        <p role="alert" aria-label="オーバーヘッドの測定の状態">
+          {status.name} のオーバーヘッドの測定に失敗しました: {status.error}
           {status.traceId ? (
             <>
               {" "}

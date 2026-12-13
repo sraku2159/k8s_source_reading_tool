@@ -75,20 +75,20 @@ describe("summaryRows", () => {
       hasMedianRange: true,
     });
     expect(summaryRows(summary, overhead)).toEqual([
-      { label: "組の数", value: "6 組" },
-      { label: "差の中央値", value: "+300 ミリ秒" },
-      { label: "中央値の95%範囲", value: "+200 ミリ秒 〜 +450 ミリ秒" },
-      { label: "差の25%〜75%", value: "+250 ミリ秒 〜 +400 ミリ秒" },
-      { label: "追跡したときの中央値", value: "1.50 秒" },
-      { label: "追跡しないときの中央値", value: "1.20 秒" },
+      { label: "送った回数", value: "それぞれ 6 回" },
+      { label: "時間の差の中央値", value: "+300 ミリ秒" },
+      { label: "差の中央値の95%信頼区間", value: "+200 ミリ秒 〜 +450 ミリ秒" },
+      { label: "差の四分位範囲（25%〜75%）", value: "+250 ミリ秒 〜 +400 ミリ秒" },
+      { label: "追跡したときの時間の中央値", value: "1.50 秒" },
+      { label: "追跡しないときの時間の中央値", value: "1.20 秒" },
     ]);
   });
 
   it("says when there are too few pairs for the range of the median", () => {
     const summary = create(OverheadSummarySchema, { median: ms(300), q1: ms(250), q3: ms(400) });
-    expect(summaryRows(summary, undefined).find((r) => r.label === "中央値の95%範囲")?.value).toBe(
-      "組が6より少ないので決められません",
+    expect(summaryRows(summary, undefined).find((r) => r.label === "差の中央値の95%信頼区間")?.value).toBe(
+      "送った回数が6回より少ないので出せません",
     );
-    expect(summaryRows(summary, undefined)[0]).toEqual({ label: "組の数", value: "0 組" });
+    expect(summaryRows(summary, undefined)[0]).toEqual({ label: "送った回数", value: "それぞれ 0 回" });
   });
 });

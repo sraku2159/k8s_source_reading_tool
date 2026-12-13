@@ -97,7 +97,7 @@ async function readFlagTable(page: Page) {
     );
 }
 
-/** feature gate の一覧の表を、行ごとに名前、有効か、デフォルト値、段階にして読む。 */
+/** feature gate の一覧の表を、行ごとに名前、有効か、デフォルト値、ステージにして読む。 */
 async function readGateTable(page: Page) {
   return page
     .getByRole("region", { name: "feature gate" })
@@ -300,7 +300,7 @@ test("kube-apiserver の詳細ページで feature gate の一覧を開く", asy
   const before = await getSettings(request, component);
   expect(before.featureGates.length).toBeGreaterThan(0);
   await openSettings(page, component, "feature-gates");
-  // 各 feature gate の有効かどうか、参照先でのデフォルト値、段階が出ている。
+  // 各 feature gate の有効かどうか、参照先でのデフォルト値、ステージが出ている。
   const rows = await readGateTable(page);
   expect(rows.map((r) => r.name)).toEqual(before.featureGates.map((g) => g.name));
   const shownWrong = before.featureGates.filter((g, i) => {
@@ -314,7 +314,7 @@ test("kube-apiserver の詳細ページで feature gate の一覧を開く", asy
   });
   expect(
     shownWrong.map((g) => g.name),
-    "有効かどうか、デフォルト値、段階が API と違うか空の行",
+    "有効かどうか、デフォルト値、ステージが API と違うか空の行",
   ).toEqual([]);
 
   // 値を変えてビルドし直すと、変更した値で起動する。

@@ -51,6 +51,9 @@ type options struct {
 	// snapshots は、スナップショットを取る実装（バックエンドの箱の、箱のエージェント越しの実装）。nil なら
 	// スナップショットの操作を組み立てない。
 	snapshots port.Snapshots
+	// captures は、詳しく記録する関数の入口でプロセスを写す実装（バックエンドの箱の、箱のエージェント越しの実装、
+	// #372）。nil なら記録で写さない。
+	captures port.Captures
 	// kubeconfig は、クラスタに接続する admin の kubeconfig（Env.Kubeconfig）。空なら既定の場所。
 	kubeconfig string
 	// debugger は、登録された debugger の代わりに使うデバッガ（バックエンドの箱の、箱のエージェント越しの実装）。
@@ -291,7 +294,9 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		return nil, err
 	}
 	probes := usecase.NewProbeOverrides(builtinProbes)
-	recording, probeEditor, err := newRecording(env, opts, cluster, traces, probes, events, log)
+	// 詳しく記録する関数の一覧（#372）。UI で足した・外した一覧を、記録を始めるときに読んで写す。API と記録に同じものを渡す。
+	detailed := usecase.NewDetailedFunctions()
+	recording, probeEditor, err := newRecording(env, opts, cluster, traces, probes, detailed, events, log)
 	if err != nil {
 		return nil, err
 	}
@@ -353,8 +358,8 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		Context:        ctx,
 		Logger:         log,
 
-		// 詳しく記録する関数の一覧（#372）。記録を始めるときに読む配線は別の PR で、同じ一覧を渡す。
-		DetailedFunctions: usecase.NewDetailedFunctions(),
+		// 詳しく記録する関数の一覧（#372）。記録にも同じ一覧を渡している。
+		DetailedFunctions: detailed,
 
 		// スタックのフレームから開くソースコードと、定義と実装と呼び出し元の一覧（#373、#380）。
 		Sources: sourceView,
@@ -422,10 +427,13 @@ func validateDefinitions(ctx context.Context, catalog port.ComponentCatalog, sou
 }
 
 // run は、ctx が終わるまで UI と API を配信する。最初の引数が agent なら、代わりに箱のエージェントを動かす（runAgent）。
-// backend-box、up、down、layout も同じように最初の引数で選ぶ。
+// forksnap、backend-box、up、down、layout も同じように最初の引数で選ぶ。
 func run(ctx context.Context, args []string, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == agentCommand {
 		return runAgent(ctx, args[1:], stdout, os.Stderr)
+	}
+	if len(args) > 0 && args[0] == forksnapCommand {
+		return runForksnap(ctx, args[1:], os.Stdin, stdout)
 	}
 	if len(args) > 0 && args[0] == backendBoxCommand {
 		return runBackendBox(ctx, args[1:], stdout, os.Stderr)

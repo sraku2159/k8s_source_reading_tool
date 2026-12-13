@@ -48,19 +48,19 @@ describe("SnapshotListPage", () => {
     expect(items.map((li) => li.getAttribute("aria-label"))).toEqual(["スナップショット s2", "スナップショット s1"]);
     expect(items[0]?.id).toBe("snapshot-s2");
     expect(items[0]?.textContent).toContain("止めた時間 85 ミリ秒");
-    expect(items[0]?.textContent).toContain("ディスクの使用 500.0 MiB（見かけ 3.0 GiB）");
+    expect(items[0]?.textContent).toContain("ディスクの使用量 500.0 MiB（ファイルの大きさ 3.0 GiB）");
     const dumps = within(items[0] as HTMLElement).getByRole("list", { name: "ダンプ" });
     expect(
       within(dumps)
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual([
-      "etcd（PID 12）: ディスクの使用 300.0 MiB（見かけ 2.0 GiB） 中を見る",
-      "kube-apiserver（PID 34）: ディスクの使用 200.0 MiB（見かけ 1.0 GiB） 中を見る",
+      "etcd（PID 12）: ディスクの使用量 300.0 MiB（ファイルの大きさ 2.0 GiB） goroutine を見る",
+      "kube-apiserver（PID 34）: ディスクの使用量 200.0 MiB（ファイルの大きさ 1.0 GiB） goroutine を見る",
     ]);
-    expect(within(dumps).getByRole("link", { name: "kube-apiserver のダンプの中を見る" }).getAttribute("href")).toBe(
-      "/snapshots/s2/kube-apiserver",
-    );
+    expect(
+      within(dumps).getByRole("link", { name: "kube-apiserver のダンプの goroutine を見る" }).getAttribute("href"),
+    ).toBe("/snapshots/s2/kube-apiserver");
   });
 
   it("says that nothing is listed when the cluster was not started in boxes", async () => {
@@ -102,7 +102,7 @@ describe("SnapshotListPage", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "スナップショットを取る" }));
     expect((await screen.findByLabelText("スナップショットの失敗")).textContent).toContain(
-      "スナップショットは箱で起動したクラスタでだけ取れます（failed_precondition）",
+      "スナップショットは、コンポーネントごとのコンテナで起動したクラスタでだけ取れます（failed_precondition）",
     );
   });
 

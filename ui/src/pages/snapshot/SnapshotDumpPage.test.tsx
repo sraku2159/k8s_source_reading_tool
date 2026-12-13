@@ -66,7 +66,7 @@ describe("SnapshotDumpPage", () => {
     const items = within(list).getAllByRole("listitem", { name: /^goroutine / });
     expect(items.map((li) => li.getAttribute("aria-label"))).toEqual(["goroutine 1", "goroutine 7"]);
     expect(items[1]?.textContent).toContain(
-      "handlers.createHandler staging/src/k8s.io/apiserver/pkg/endpoints/handlers/create.go:120 ・ 始めた関数 http.(*conn).serve",
+      "handlers.createHandler staging/src/k8s.io/apiserver/pkg/endpoints/handlers/create.go:120 ・ goroutine を始めた関数 http.(*conn).serve",
     );
     expect(screen.getByLabelText("goroutine の数").textContent).toBe("goroutine は 2 個です");
   });
@@ -99,7 +99,7 @@ describe("SnapshotDumpPage", () => {
     expect(dump.stacks.map((r) => [r.snapshotId, r.component, r.goroutine])).toEqual([["s1", "kube-apiserver", 7n]]);
     const args = screen.getByRole("list", { name: "引数" });
     const obj = within(args).getByRole("listitem", { name: "obj" });
-    expect(obj.textContent).toContain("obj runtime.Object (*apps.Deployment)");
+    expect(obj.textContent).toContain("obj runtime.Object(*apps.Deployment)");
     fireEvent.click(within(obj).getByRole("button", { name: "obj の中身を読む" }));
     const content = await screen.findByRole("list", { name: "obj の中身" });
     expect(within(content).getByRole("listitem", { name: "Name" }).textContent).toBe('Name string = "web"');
@@ -128,7 +128,9 @@ describe("SnapshotDumpPage", () => {
         throw new ConnectError("snapshot reader is not configured", Code.FailedPrecondition);
       },
     });
-    expect((await screen.findByRole("alert")).textContent).toContain("コンポーネントの箱を使って起動していない");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "コンポーネントごとのコンテナを使って起動していない",
+    );
   });
 
   it("shows the breadcrumb under the snapshots", async () => {

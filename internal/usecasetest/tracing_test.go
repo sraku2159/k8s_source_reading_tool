@@ -163,6 +163,42 @@ func TestTracingStopsAtMaxDuration(t *testing.T) {
 	}
 }
 
+// TestTracingHeldIgnoresQuietAndMaxDuration は、StartHeld で始めた記録が、静かな時間と上限の時間では終わらず、
+// Stop で終わることを確かめる（追跡の重さの測定、#396）。
+func TestTracingHeldIgnoresQuietAndMaxDuration(t *testing.T) {
+	ctx := testContext(t)
+	fake := tracerfake.New(kcmProcess)
+	const limit = 30 * time.Millisecond
+	s := newTracing(t, fake, fake, limit, limit)
+
+	id, err := s.tracing.StartHeld(ctx, deploymentHeader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake.Run(kcmProcess, workqueueAdd("default/web"))
+	time.Sleep(10 * limit)
+	if cur, ok := s.tracing.Current(); !ok || cur != id {
+		t.Fatalf("Current = (%s, %v) after the quiet period and the limit, want (%s, true)", cur, ok, id)
+	}
+	tr, err := s.tracing.Stop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr.ID != id || tr.Result == nil || len(tr.Steps) != 1 {
+		t.Fatalf("trace = %s (finished %v, %d steps), want %s finished with 1 step", tr.ID, tr.Result != nil, len(tr.Steps), id)
+	}
+	if r := s.waitStopped(t); r.Reason != usecase.StopRequested {
+		t.Errorf("OnStop reason = %q, want requested", r.Reason)
+	}
+	// 次に Start で始めた記録は、これまでどおり上限の時間で終わる。
+	if _, err := s.tracing.Start(ctx, deploymentHeader); err != nil {
+		t.Fatal(err)
+	}
+	if r := s.waitStopped(t); r.Reason != usecase.StopMaxDuration {
+		t.Errorf("OnStop reason after Start = %q, want max-duration", r.Reason)
+	}
+}
+
 // endingTracer は、テストが end を呼ぶと、取り付けたセッションのイベントを終える（プロセスが終わった形）。
 type endingTracer struct {
 	*tracerfake.Tracer

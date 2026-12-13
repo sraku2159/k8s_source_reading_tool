@@ -107,7 +107,7 @@ export function stopKey(stop: BreakpointStopped): string {
 /** ブレークポイントの操作の誤りの種類ごとの説明。 */
 const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:
-    "コンポーネントが動いていないか、止まっていないか、ブレークポイントを使えない起動のしかたです（コンポーネントの箱を使っていないなど）",
+    "コンポーネントが動いていないか、止まっていないか、ブレークポイントを使えない起動のしかたです（コンポーネントごとのコンテナを使っていないなど）",
   [Code.InvalidArgument]: "指定が正しくありません",
   [Code.NotFound]: "見つかりません。すでに外したか、止まり直したのかもしれません",
   [Code.Unavailable]: "バックエンドにつながりません",

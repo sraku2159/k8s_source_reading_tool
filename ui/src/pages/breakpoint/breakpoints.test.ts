@@ -94,7 +94,7 @@ describe("describeBreakpointError", () => {
   it("explains the code", () => {
     const err = new ConnectError(`component "etcd" is not running`, Code.FailedPrecondition);
     expect(describeBreakpointError("ブレークポイントを置くこと", err)).toBe(
-      'ブレークポイントを置くことに失敗しました。コンポーネントが動いていないか、止まっていないか、ブレークポイントを使えない起動のしかたです（コンポーネントの箱を使っていないなど）（failed_precondition）: component "etcd" is not running',
+      'ブレークポイントを置くことに失敗しました。コンポーネントが動いていないか、止まっていないか、ブレークポイントを使えない起動のしかたです（コンポーネントごとのコンテナを使っていないなど）（failed_precondition）: component "etcd" is not running',
     );
     expect(describeBreakpointError("x", new ConnectError("boom", Code.Internal))).toBe(
       "xに失敗しました（internal）: boom",

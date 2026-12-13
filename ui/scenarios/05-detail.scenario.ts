@@ -139,7 +139,7 @@ const snapshotItem = (page: Page, id: string) =>
 async function openDump(page: Page, snapshotId: string, component: string): Promise<void> {
   await page.goto("/snapshots");
   await snapshotItem(page, snapshotId)
-    .getByRole("link", { name: `${component} のダンプの中を見る` })
+    .getByRole("link", { name: `${component} のダンプの goroutine を見る` })
     .click();
   await expect(page.getByRole("heading", { name: `スナップショット ${snapshotId} の ${component}` })).toBeVisible();
   // 初めて開くときは、箱のエージェントがダンプを開くので時間がかかる。
@@ -219,7 +219,7 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
   const errors = collectErrors(page);
   const name = newName("detail-full");
   try {
-    // 画面で syncDeployment を詳しく記録する関数に指定する（深さは既定のまま）。
+    // 画面で syncDeployment を詳しく記録する関数に指定する（スナップショットを取る回数は既定のまま）。
     await page.goto("/detailed-functions");
     const form = page.getByRole("form", { name: "詳しく記録する関数を指定する" });
     const select = form.getByLabel("コンポーネント");
@@ -227,7 +227,11 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
     await select.selectOption(kcm);
     await form.getByLabel("関数", { exact: true }).fill(syncDeploymentFn);
     await form.getByRole("button", { name: "指定する" }).click();
-    await expect(page.getByRole("status")).toContainText(`${syncDeploymentShort} を深さ`);
+    // 完了の文は #453 で「深さ N で指定しました。」から「指定しました。スナップショットを取る回数は N です。」に
+    // 変わるので、どちらでも通る部分だけを見る。
+    const done = page.getByRole("status");
+    await expect(done).toContainText(`${syncDeploymentShort} を`);
+    await expect(done).toContainText("指定しました。");
     const item = page.getByRole("listitem", { name: `${kcm} の ${syncDeploymentShort}` });
     await expect(item).toBeVisible();
 
@@ -251,7 +255,7 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
   }
   expect(errors).toEqual([]);
 
-  // まだ main にない部分（#372。PR #431、#404、#400 で進めている fork の写し）。指定は画面と API で持てるが、
+  // まだ main にない部分（#372。fork で取るスナップショット）。指定は画面と API で持てるが、
   // 記録はまだ指定を使わず、観測した関数のフレームの値しか記録しない（eBPF の方式は呼び出し元のフレームの値を読まない）。
   // 手で確かめる手順（#372 が入ってから）:
   //   1. 詳しく記録する関数のページで、kube-controller-manager の syncDeployment を指定する。
@@ -260,7 +264,7 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
   //      出ること。interface の値（ctx など）に具象型が「型 (具象型)」の形で出ること。ポインタ（dc など）を開くと、
   //      指す先の構造体のフィールドまで開け、syncDeployment の中で読んだ Deployment が *apps.Deployment として見えること。
   //   4. 外すと、次の送信からは観測した関数のフレームの値だけに戻ること。
-  test.fixme(true, "#372: 詳しく記録する関数の全フレームの値（と深さの制限のない写し）はまだ main にない");
+  test.fixme(true, "#372: 詳しく記録する関数の全フレームの値（fork で取るスナップショット）はまだ画面で見られない");
 });
 
 test("ブラウザから syncDeployment にブレークポイントを設定して、Deployment を送信する", async ({ page, request }) => {
@@ -365,7 +369,7 @@ test("Deployment を送信している最中に、ブラウザからスナップ
   const item = snapshotItem(page, snapshotId);
   await expect(item).toContainText("止めた時間");
   for (const c of components) {
-    await expect(item.getByRole("link", { name: `${c} のダンプの中を見る` })).toBeVisible();
+    await expect(item.getByRole("link", { name: `${c} のダンプの goroutine を見る` })).toBeVisible();
   }
 
   // リースは切れず（起動し直しの印がない）、送信の処理は最後まで進み、トレースも最後まで表示される。
@@ -488,10 +492,10 @@ test("観測する箇所を1つ外して、Deployment を送信する", async ({
   expect(errors).toEqual([]);
 });
 
-// 追跡の負荷（#396）。送信の画面の「追跡の重さを測る」で、同じマニフェストを追跡しないで N 回、追跡して N 回送り、
+// 追跡の負荷（#396）。送信の画面の「追跡のオーバーヘッドを測る」で、同じマニフェストを追跡しないで N 回、追跡して N 回送り、
 // 結果のトレースに差の中央値と幅が出ることを確かめる。閾値はフェーズ1の計測結果で決めるので、ここでは値が出ることと、
-// 測るために作ったオブジェクトが残らないことだけを見る。組の数は KAIDOKU_OVERHEAD_RUNS（既定 6。中央値の95%範囲が
-// 決まる最小の数）。1組に作成と削除を追跡なしとありで4回待つので、組の数に比例して長くなる。
+// 測るために作ったオブジェクトが残らないことだけを見る。それぞれ送る回数は KAIDOKU_OVERHEAD_RUNS（デフォルト 6。差の中央値の
+// 95%信頼区間が出る最小の回数）。1回ごとに作成と削除を追跡なしとありで4回待つので、回数に比例して長くなる。
 const overheadRuns = Number(process.env.KAIDOKU_OVERHEAD_RUNS ?? 6);
 
 test("追跡を有効にした状態と無効にした状態で、同じデータを送信する", async ({ page, request }) => {
@@ -505,16 +509,16 @@ test("追跡を有効にした状態と無効にした状態で、同じデー�
   await replaceEditorLine(page, /^\s*replicas:\s*\d+$/, "replicas: 1");
   await replaceEditorLine(page, /^\s*image:\s*\S+$/, "image: registry.k8s.io/pause:3.10");
 
-  const form = page.getByRole("form", { name: "追跡の重さを測る" });
-  await form.getByLabel(/組の数/).fill(String(overheadRuns));
+  const form = page.getByRole("form", { name: "追跡のオーバーヘッドを測る" });
+  await form.getByLabel(/それぞれ送る回数/).fill(String(overheadRuns));
   await form.getByRole("button", { name: "測る" }).click();
-  const state = form.getByLabel("重さの測定の状態");
-  await expect(state).toContainText(`${name} で ${overheadRuns} 組を測っています`);
+  const state = form.getByLabel("オーバーヘッドの測定の状態");
+  await expect(state).toContainText(`${name} を ${overheadRuns} 回ずつ送って測っています`);
   // 測っている途中は、送信も測定も押せない。
   await expect(page.getByRole("form", { name: "送信" }).getByRole("button", { name: "送信" })).toBeDisabled();
   await expect(form.getByRole("button", { name: "測る" })).toBeDisabled();
 
-  await expect(state).toContainText(`${name} で ${overheadRuns} 組を測り終えました`, {
+  await expect(state).toContainText(`${name} を ${overheadRuns} 回ずつ送って測り終えました`, {
     timeout: overheadRuns * 4 * 60_000,
   });
   const measured = await call<{ traceId?: string }>(request, "TraceService", "GetOverheadMeasurement", {});
@@ -524,15 +528,26 @@ test("追跡を有効にした状態と無効にした状態で、同じデー�
   // 結果のトレースに、差のまとめと、追跡したときとしないときの中央値が出る。
   await state.getByRole("link", { name: `結果のトレース ${traceId}` }).click();
   await expect(page).toHaveURL(new RegExp(`${traceUrl(traceId)}$`));
-  const summary = page.getByRole("region", { name: "追跡の重さ" });
+  const summary = page.getByRole("region", { name: "追跡のオーバーヘッド" });
   await expect(summary).toBeVisible();
-  const row = (label: string) => summary.locator("dt", { hasText: label }).locator("xpath=following-sibling::dd[1]");
-  await expect(row("組の数")).toHaveText(`${overheadRuns} 組`);
-  for (const label of ["差の中央値", "差の25%〜75%", "追跡したときの中央値", "追跡しないときの中央値"]) {
+  // 行の名前が部分一致で重ならないよう（「差の中央値」と「時間の差の中央値」など）、完全一致で探す。
+  const exact = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+  const row = (label: string) =>
+    summary
+      .locator("dt")
+      .filter({ hasText: exact(label) })
+      .locator("xpath=following-sibling::dd[1]");
+  await expect(row("送った回数")).toHaveText(`それぞれ ${overheadRuns} 回`);
+  for (const label of [
+    "時間の差の中央値",
+    "差の四分位範囲（25%〜75%）",
+    "追跡したときの時間の中央値",
+    "追跡しないときの時間の中央値",
+  ]) {
     await expect(row(label)).not.toContainText("不明");
   }
   if (overheadRuns >= 6) {
-    await expect(row("中央値の95%範囲")).not.toContainText("決められません");
+    await expect(row("差の中央値の95%信頼区間")).not.toContainText("出せません");
   }
 
   // API でも、組ごとの値がトレースに残っている。

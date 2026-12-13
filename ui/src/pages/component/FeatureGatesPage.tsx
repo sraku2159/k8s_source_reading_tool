@@ -49,7 +49,7 @@ function GatesView({
             <th scope="col">名前</th>
             <th scope="col">有効</th>
             <th scope="col">デフォルト値</th>
-            <th scope="col">段階</th>
+            <th scope="col">ステージ</th>
             <th scope="col">起動時に読んだ値</th>
             <th scope="col">KEP</th>
           </tr>
