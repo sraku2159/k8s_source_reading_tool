@@ -10,6 +10,7 @@ import (
 
 	credentialfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agentcredentialissuer/fake"
 	environmentfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/fake"
+	kubernetesfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetescredentialsource/fake"
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -73,6 +74,7 @@ func newProvisioning(t *testing.T, envs map[string]port.Environment) *provisioni
 	p.provisioner, err = usecase.NewProvisioner(usecase.ProvisionerConfig{
 		Environments: envs,
 		Credentials:  credentialfake.New(),
+		Kubernetes:   kubernetesfake.New(nil),
 		Report: func(e usecase.ProgressEvent) {
 			p.mu.Lock()
 			defer p.mu.Unlock()
@@ -142,6 +144,7 @@ func TestProvisionWithFakeEnvironmentThenStartCluster(t *testing.T) {
 
 // expectCredentials は、def のすべての箱のエージェントに、同じ認証局の証明書が置かれ、バックエンドの箱だけが
 // クライアントの証明書を持つことを確かめる（docs/decisions/0010-agent-api.md の「決めたこと」の2と3）。
+// コンポーネントとバックエンドの箱だけが、Kubernetes の認証局のファイルを持つことも確かめる（0014）。
 func expectCredentials(t *testing.T, env *environmentfake.Environment, def domain.RuntimeDefinition) {
 	t.Helper()
 	var ca []byte
@@ -158,6 +161,13 @@ func expectCredentials(t *testing.T, env *environmentfake.Environment, def domai
 		}
 		if backend := b.Holds(domain.Workload{Kind: domain.WorkloadBackend}); backend != (len(c.ClientCert) > 0) {
 			t.Errorf("box %q: holds the backend %t, has a client certificate %t", b.Name, backend, len(c.ClientCert) > 0)
+		}
+		wantKube := !b.Holds(domain.Workload{Kind: domain.WorkloadBuild})
+		if got := len(c.Kubernetes) > 0; got != wantKube {
+			t.Errorf("box %q: has Kubernetes credentials %t, want %t", b.Name, got, wantKube)
+		}
+		if wantKube && string(c.Kubernetes["ca.crt"]) != "fake kubernetes ca" {
+			t.Errorf("box %q: Kubernetes ca.crt = %q", b.Name, c.Kubernetes["ca.crt"])
 		}
 	}
 }
@@ -187,7 +197,7 @@ func TestProvisionStopsWhenCredentialsFail(t *testing.T) {
 	env := environmentfake.New()
 	issuer := credentialfake.New()
 	issuer.FailWith(errors.New("no entropy"))
-	p, err := usecase.NewProvisioner(usecase.ProvisionerConfig{Environments: map[string]port.Environment{"containers": env}, Credentials: issuer})
+	p, err := usecase.NewProvisioner(usecase.ProvisionerConfig{Environments: map[string]port.Environment{"containers": env}, Credentials: issuer, Kubernetes: kubernetesfake.New(nil)})
 	if err != nil {
 		t.Fatalf("NewProvisioner: %v", err)
 	}
@@ -197,8 +207,38 @@ func TestProvisionStopsWhenCredentialsFail(t *testing.T) {
 	if got := env.Boxes(); len(got) != 0 {
 		t.Errorf("boxes = %q, want none", got)
 	}
-	if _, err := usecase.NewProvisioner(usecase.ProvisionerConfig{Environments: map[string]port.Environment{"containers": env}}); err == nil {
+	if _, err := usecase.NewProvisioner(usecase.ProvisionerConfig{Environments: map[string]port.Environment{"containers": env}, Kubernetes: kubernetesfake.New(nil)}); err == nil {
 		t.Error("NewProvisioner accepted a config without Credentials")
+	}
+	if _, err := usecase.NewProvisioner(usecase.ProvisionerConfig{Environments: map[string]port.Environment{"containers": env}, Credentials: issuer}); err == nil {
+		t.Error("NewProvisioner accepted a config without Kubernetes")
+	}
+}
+
+// Kubernetes の認証局のファイルを得られないか、ファイルの名前がディレクトリを含めば、箱を作らない（0014）。
+func TestProvisionStopsWhenKubernetesCredentialsFail(t *testing.T) {
+	failing := kubernetesfake.New(nil)
+	failing.FailWith(errors.New("no entropy"))
+	for name, source := range map[string]*kubernetesfake.Source{
+		"failure":       failing,
+		"path in name":  kubernetesfake.New(map[string][]byte{"../ca.key": []byte("x")}),
+		"parent folder": kubernetesfake.New(map[string][]byte{"..": []byte("x")}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := environmentfake.New()
+			p, err := usecase.NewProvisioner(usecase.ProvisionerConfig{
+				Environments: map[string]port.Environment{"containers": env}, Credentials: credentialfake.New(), Kubernetes: source,
+			})
+			if err != nil {
+				t.Fatalf("NewProvisioner: %v", err)
+			}
+			if _, err := p.Provision(testContext(t), runtimeDefinition("")); err == nil {
+				t.Fatal("Provision succeeded")
+			}
+			if got := env.Boxes(); len(got) != 0 {
+				t.Errorf("boxes = %q, want none", got)
+			}
+		})
 	}
 }
 

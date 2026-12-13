@@ -44,3 +44,13 @@ type AgentCredentialIssuer interface {
 	// def が domain.RuntimeDefinition.Validate を通らなければ domain.ErrInvalidArgument を返す。
 	Issue(ctx context.Context, def domain.RuntimeDefinition) (map[string]domain.AgentCredentials, error)
 }
+
+// KubernetesCredentialSource は、構成で1つの Kubernetes の認証局と、複数のコンポーネントが共有する鍵のファイルを
+// 返す（docs/decisions/0014-cluster-ca-across-boxes.md）。使うのは Mac の側の起動のコマンド（usecase.Provisioner）
+// だけ。エージェントの鍵（AgentCredentialIssuer）と違い、まだ新しいものがあれば使い回し、箱を作り直しても
+// クラスタの証明書の信頼が続くようにする。
+type KubernetesCredentialSource interface {
+	// Files は、ファイルの名前（ディレクトリを含まない）から中身へを返す（domain.AgentCredentials.Kubernetes）。
+	// def が domain.RuntimeDefinition.Validate を通らなければ domain.ErrInvalidArgument を返す。
+	Files(ctx context.Context, def domain.RuntimeDefinition) (map[string][]byte, error)
+}
