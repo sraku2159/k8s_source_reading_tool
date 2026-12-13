@@ -47,6 +47,7 @@ func useFakes() map[string]string {
 		"featuregatesource": Fake,
 		"objecttypesource":  Fake,
 		"objectsubmitter":   Fake,
+		"tracestore":        Fake,
 	}
 }
 

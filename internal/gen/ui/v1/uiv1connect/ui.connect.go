@@ -34,6 +34,8 @@ const (
 	ClusterServiceName = "kaidoku.ui.v1.ClusterService"
 	// ObjectServiceName is the fully-qualified name of the ObjectService service.
 	ObjectServiceName = "kaidoku.ui.v1.ObjectService"
+	// TraceServiceName is the fully-qualified name of the TraceService service.
+	TraceServiceName = "kaidoku.ui.v1.TraceService"
 	// EventServiceName is the fully-qualified name of the EventService service.
 	EventServiceName = "kaidoku.ui.v1.EventService"
 )
@@ -80,6 +82,13 @@ const (
 	// ObjectServiceSubmitObjectProcedure is the fully-qualified name of the ObjectService's
 	// SubmitObject RPC.
 	ObjectServiceSubmitObjectProcedure = "/kaidoku.ui.v1.ObjectService/SubmitObject"
+	// TraceServiceListTracesProcedure is the fully-qualified name of the TraceService's ListTraces RPC.
+	TraceServiceListTracesProcedure = "/kaidoku.ui.v1.TraceService/ListTraces"
+	// TraceServiceGetTraceProcedure is the fully-qualified name of the TraceService's GetTrace RPC.
+	TraceServiceGetTraceProcedure = "/kaidoku.ui.v1.TraceService/GetTrace"
+	// TraceServiceGetStepValuesProcedure is the fully-qualified name of the TraceService's
+	// GetStepValues RPC.
+	TraceServiceGetStepValuesProcedure = "/kaidoku.ui.v1.TraceService/GetStepValues"
 	// EventServiceWatchEventsProcedure is the fully-qualified name of the EventService's WatchEvents
 	// RPC.
 	EventServiceWatchEventsProcedure = "/kaidoku.ui.v1.EventService/WatchEvents"
@@ -529,6 +538,138 @@ func (UnimplementedObjectServiceHandler) GetKind(context.Context, *connect.Reque
 
 func (UnimplementedObjectServiceHandler) SubmitObject(context.Context, *connect.Request[v1.SubmitObjectRequest]) (*connect.Response[v1.SubmitObjectResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ObjectService.SubmitObject is not implemented"))
+}
+
+// TraceServiceClient is a client for the kaidoku.ui.v1.TraceService service.
+type TraceServiceClient interface {
+	// ListTraces は、条件に合うトレースの要約を、送信した時刻の新しいものから順に返す。
+	ListTraces(context.Context, *connect.Request[v1.ListTracesRequest]) (*connect.Response[v1.ListTracesResponse], error)
+	// GetTrace は、1つのトレースを返す。ステップの値は含めない（GetStepValues で読む）。id が空なら invalid_argument、
+	// 知らない ID は not_found を返す。
+	GetTrace(context.Context, *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error)
+	// GetStepValues は、ステップのスタックの各フレームの引数とローカル変数の値を返す。trace_id か step_id が空なら
+	// invalid_argument、知らないトレースやステップは not_found を返す。
+	GetStepValues(context.Context, *connect.Request[v1.GetStepValuesRequest]) (*connect.Response[v1.GetStepValuesResponse], error)
+}
+
+// NewTraceServiceClient constructs a client for the kaidoku.ui.v1.TraceService service. By default,
+// it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and
+// sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC()
+// or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewTraceServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) TraceServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	traceServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("TraceService").Methods()
+	return &traceServiceClient{
+		listTraces: connect.NewClient[v1.ListTracesRequest, v1.ListTracesResponse](
+			httpClient,
+			baseURL+TraceServiceListTracesProcedure,
+			connect.WithSchema(traceServiceMethods.ByName("ListTraces")),
+			connect.WithClientOptions(opts...),
+		),
+		getTrace: connect.NewClient[v1.GetTraceRequest, v1.GetTraceResponse](
+			httpClient,
+			baseURL+TraceServiceGetTraceProcedure,
+			connect.WithSchema(traceServiceMethods.ByName("GetTrace")),
+			connect.WithClientOptions(opts...),
+		),
+		getStepValues: connect.NewClient[v1.GetStepValuesRequest, v1.GetStepValuesResponse](
+			httpClient,
+			baseURL+TraceServiceGetStepValuesProcedure,
+			connect.WithSchema(traceServiceMethods.ByName("GetStepValues")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// traceServiceClient implements TraceServiceClient.
+type traceServiceClient struct {
+	listTraces    *connect.Client[v1.ListTracesRequest, v1.ListTracesResponse]
+	getTrace      *connect.Client[v1.GetTraceRequest, v1.GetTraceResponse]
+	getStepValues *connect.Client[v1.GetStepValuesRequest, v1.GetStepValuesResponse]
+}
+
+// ListTraces calls kaidoku.ui.v1.TraceService.ListTraces.
+func (c *traceServiceClient) ListTraces(ctx context.Context, req *connect.Request[v1.ListTracesRequest]) (*connect.Response[v1.ListTracesResponse], error) {
+	return c.listTraces.CallUnary(ctx, req)
+}
+
+// GetTrace calls kaidoku.ui.v1.TraceService.GetTrace.
+func (c *traceServiceClient) GetTrace(ctx context.Context, req *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error) {
+	return c.getTrace.CallUnary(ctx, req)
+}
+
+// GetStepValues calls kaidoku.ui.v1.TraceService.GetStepValues.
+func (c *traceServiceClient) GetStepValues(ctx context.Context, req *connect.Request[v1.GetStepValuesRequest]) (*connect.Response[v1.GetStepValuesResponse], error) {
+	return c.getStepValues.CallUnary(ctx, req)
+}
+
+// TraceServiceHandler is an implementation of the kaidoku.ui.v1.TraceService service.
+type TraceServiceHandler interface {
+	// ListTraces は、条件に合うトレースの要約を、送信した時刻の新しいものから順に返す。
+	ListTraces(context.Context, *connect.Request[v1.ListTracesRequest]) (*connect.Response[v1.ListTracesResponse], error)
+	// GetTrace は、1つのトレースを返す。ステップの値は含めない（GetStepValues で読む）。id が空なら invalid_argument、
+	// 知らない ID は not_found を返す。
+	GetTrace(context.Context, *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error)
+	// GetStepValues は、ステップのスタックの各フレームの引数とローカル変数の値を返す。trace_id か step_id が空なら
+	// invalid_argument、知らないトレースやステップは not_found を返す。
+	GetStepValues(context.Context, *connect.Request[v1.GetStepValuesRequest]) (*connect.Response[v1.GetStepValuesResponse], error)
+}
+
+// NewTraceServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewTraceServiceHandler(svc TraceServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	traceServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("TraceService").Methods()
+	traceServiceListTracesHandler := connect.NewUnaryHandler(
+		TraceServiceListTracesProcedure,
+		svc.ListTraces,
+		connect.WithSchema(traceServiceMethods.ByName("ListTraces")),
+		connect.WithHandlerOptions(opts...),
+	)
+	traceServiceGetTraceHandler := connect.NewUnaryHandler(
+		TraceServiceGetTraceProcedure,
+		svc.GetTrace,
+		connect.WithSchema(traceServiceMethods.ByName("GetTrace")),
+		connect.WithHandlerOptions(opts...),
+	)
+	traceServiceGetStepValuesHandler := connect.NewUnaryHandler(
+		TraceServiceGetStepValuesProcedure,
+		svc.GetStepValues,
+		connect.WithSchema(traceServiceMethods.ByName("GetStepValues")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/kaidoku.ui.v1.TraceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case TraceServiceListTracesProcedure:
+			traceServiceListTracesHandler.ServeHTTP(w, r)
+		case TraceServiceGetTraceProcedure:
+			traceServiceGetTraceHandler.ServeHTTP(w, r)
+		case TraceServiceGetStepValuesProcedure:
+			traceServiceGetStepValuesHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedTraceServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedTraceServiceHandler struct{}
+
+func (UnimplementedTraceServiceHandler) ListTraces(context.Context, *connect.Request[v1.ListTracesRequest]) (*connect.Response[v1.ListTracesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.TraceService.ListTraces is not implemented"))
+}
+
+func (UnimplementedTraceServiceHandler) GetTrace(context.Context, *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.TraceService.GetTrace is not implemented"))
+}
+
+func (UnimplementedTraceServiceHandler) GetStepValues(context.Context, *connect.Request[v1.GetStepValuesRequest]) (*connect.Response[v1.GetStepValuesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.TraceService.GetStepValues is not implemented"))
 }
 
 // EventServiceClient is a client for the kaidoku.ui.v1.EventService service.

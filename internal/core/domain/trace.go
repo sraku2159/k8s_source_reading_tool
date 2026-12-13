@@ -249,3 +249,59 @@ func (t Trace) Validate() error {
 	}
 	return nil
 }
+
+// Repetition は、同じ観測する箇所（コンポーネントと Probe）を、同じ workqueue のキーについて2回以上通ったステップの組。
+// controller の sync のように繰り返したステップの、繰り返しの回数（Steps の数）の表示に使う。
+type Repetition struct {
+	Component ComponentName
+	Probe     ProbeID
+	// Key は繰り返した処理の workqueue のキー（KeyWorkqueueKey の値）。
+	Key string
+	// Steps は記録した順のステップの ID。2つ以上ある。
+	Steps []StepID
+}
+
+// Repetitions は、同じ観測する箇所を同じ workqueue のキーについて2回以上通ったステップの組を、組の最初の
+// ステップの順に返す。同じ箇所でも別のキー（別の対象）の処理は繰り返しではないので、キーごとに組を分ける。
+// workqueue のキーを持たないステップ（kube-apiserver の書き込みや etcd の put など）と、捨てたイベントの
+// ステップ（Step.Lost）は数えない。
+func (t Trace) Repetitions() []Repetition {
+	type point struct {
+		component ComponentName
+		probe     ProbeID
+		key       string
+	}
+	index := map[point]int{}
+	var groups []Repetition
+	for _, s := range t.Steps {
+		key, ok := s.Key(KeyWorkqueueKey)
+		if s.Lost > 0 || !ok {
+			continue
+		}
+		p := point{s.Component, s.Probe, key}
+		i, seen := index[p]
+		if !seen {
+			i = len(groups)
+			index[p] = i
+			groups = append(groups, Repetition{Component: s.Component, Probe: s.Probe, Key: key})
+		}
+		groups[i].Steps = append(groups[i].Steps, s.ID)
+	}
+	var out []Repetition
+	for _, g := range groups {
+		if len(g.Steps) >= 2 {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// Key は、ステップの関連付けのキーのうち kind の種類の最初の値を返す。なければ false を返す。
+func (s Step) Key(kind CorrelationKeyKind) (string, bool) {
+	for _, k := range s.Keys {
+		if k.Kind == kind {
+			return k.Value, true
+		}
+	}
+	return "", false
+}

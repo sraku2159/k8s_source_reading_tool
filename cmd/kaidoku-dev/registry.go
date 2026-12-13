@@ -163,7 +163,8 @@ var (
 	componentRuntimes = newRegistry[port.ComponentRuntime]("componentruntime")
 	builders          = newRegistry[port.Builder]("builder")
 	dependencyReaders = newRegistry[port.DependencyReader]("dependencyreader")
-	// traceStores は、組み立ての run でまだ使わない。トレースを記録するユースケースを足すときに渡す。
+	// traceStores は、UI のトレースの表示（httpapi の TraceService）に渡す。トレースを記録するユースケースを足すときは、
+	// 同じ実装を記録の側にも渡す。
 	traceStores = newRegistry[port.TraceStore]("tracestore")
 	// featureGateSources と flagDocSources は、詳細ページの設定値と feature gate の一覧（usecase.ComponentSettingsView）に渡す。
 	featureGateSources = newRegistry[port.FeatureGateSource]("featuregatesource")

@@ -12,6 +12,7 @@ package kaidoku.ui.v1;
 
 import "common/v1/common.proto";
 import "google/protobuf/timestamp.proto";
+import "trace/v1/trace.proto";
 
 // ClusterService は、クラスタの状態を見ることと、起動、停止、データの初期化。
 service ClusterService {
@@ -55,6 +56,20 @@ service ObjectService {
   // 作成で同じ名前のものがあれば already_exists、更新と削除で対象がなければ not_found、マニフェストの誤りや
   // kube-apiserver が受け付けなかったときは invalid_argument を返す。
   rpc SubmitObject(SubmitObjectRequest) returns (SubmitObjectResponse);
+}
+
+// TraceService は、保存したトレースの表示（一覧、1つのトレース、ステップの値）。形は api/trace/v1 のメッセージを
+// そのまま使う（保存形式と同じ型を1か所で定義する。docs/decisions/0012-portable-formats.md）。
+// 記録の途中のトレースも読める。記録の途中に加わるステップは、EventService の trace-step のイベントで届く。
+service TraceService {
+  // ListTraces は、条件に合うトレースの要約を、送信した時刻の新しいものから順に返す。
+  rpc ListTraces(ListTracesRequest) returns (ListTracesResponse);
+  // GetTrace は、1つのトレースを返す。ステップの値は含めない（GetStepValues で読む）。id が空なら invalid_argument、
+  // 知らない ID は not_found を返す。
+  rpc GetTrace(GetTraceRequest) returns (GetTraceResponse);
+  // GetStepValues は、ステップのスタックの各フレームの引数とローカル変数の値を返す。trace_id か step_id が空なら
+  // invalid_argument、知らないトレースやステップは not_found を返す。
+  rpc GetStepValues(GetStepValuesRequest) returns (GetStepValuesResponse);
 }
 
 // EventService は、UI へのイベントの配信。ブラウザのタブごとに1本の流れを張り、イベントの種類で分ける
@@ -281,6 +296,74 @@ message SubmitObjectResponse {
   string resource_version = 5;
 }
 
+message ListTracesRequest {
+  // kind は、送信したオブジェクトの種類（Deployment など）で絞る。空なら絞らない。
+  string kind = 1;
+  // commit は、トレースを取ったソースのコミットで絞る。空なら絞らない。
+  string commit = 2;
+  // since は、この時刻より前に送信したトレースを除く。なければ絞らない。
+  google.protobuf.Timestamp since = 3;
+}
+message ListTracesResponse {
+  repeated TraceSummary traces = 1;
+}
+
+// TraceSummary は、トレースの一覧に出す要約（domain.TraceSummary）。
+message TraceSummary {
+  string id = 1;
+  kaidoku.trace.v1.SubmittedObject object = 2;
+  string commit = 3;
+  // started_at は送信した時刻。
+  google.protobuf.Timestamp started_at = 4;
+  // finished_at は完了した時刻。記録の途中なら持たない。
+  google.protobuf.Timestamp finished_at = 5;
+  int32 step_count = 6;
+  bool finished = 7;
+}
+
+message GetTraceRequest {
+  string id = 1;
+}
+message GetTraceResponse {
+  Trace trace = 1;
+}
+
+// Trace は、保存したトレース（domain.Trace）と、表示のために計算した繰り返し。
+message Trace {
+  string id = 1;
+  kaidoku.trace.v1.Header header = 2;
+  // steps は、記録した順のステップ。lost が 0 より大きいステップは、追跡の方式が捨てたイベントの数を表す。
+  repeated kaidoku.trace.v1.Step steps = 3;
+  // snapshots は、記録の途中に取ったスナップショットの印。取った順に並べる。
+  repeated kaidoku.trace.v1.SnapshotMark snapshots = 4;
+  // result は、完了したときに決まる、関連付け（links と、その根拠の値の basis）、まとまり（merges）、関連付けられ
+  // なかった処理（uncorrelated）。記録の途中なら持たない。
+  kaidoku.trace.v1.Result result = 5;
+  // repetitions は、同じ観測する箇所（コンポーネントと probe）を2回以上通ったステップの組（domain.Repetition）。
+  // controller の sync のように繰り返したステップの、繰り返しの回数の表示に使う。最初のステップの順に並べる。
+  repeated Repetition repetitions = 6;
+}
+
+// Repetition は、同じ観測する箇所を、同じ workqueue のキーについて2回以上通ったステップの組（domain.Repetition）。
+// controller の sync の繰り返しのように、同じ対象の処理をやり直したもの。繰り返しの回数は steps の数。
+// 同じ箇所でも別のキー（別の対象）の処理と、workqueue のキーを持たないステップは含めない。
+message Repetition {
+  string component = 1;
+  string probe = 2;
+  // steps は、記録した順のステップの ID。2つ以上ある。
+  repeated string steps = 3;
+  // key は、繰り返した処理の workqueue のキー。
+  string key = 4;
+}
+
+message GetStepValuesRequest {
+  string trace_id = 1;
+  string step_id = 2;
+}
+message GetStepValuesResponse {
+  kaidoku.trace.v1.StepValues values = 1;
+}
+
 message StartClusterRequest {
   // pins は、ソースの名前ごとの参照先の指定。なければ定義の既定に従う。
   map<string, kaidoku.common.v1.SourceSpec> pins = 1;
@@ -315,7 +398,8 @@ message UIEvent {
   string kind = 2;
   google.protobuf.Timestamp time = 3;
   // data は、kind ごとに決まった形の JSON。形はこのファイルのメッセージを protojson で表したもの
-  // （component-state は ComponentState、cluster-progress は ClusterProgress）。
+  // （component-state は ComponentState、cluster-progress は ClusterProgress、trace-step は TraceStep、
+  // current-position は CurrentPosition）。読む側は、知らない項目を読み飛ばす（項目を足しても古い UI が読める）。
   string data = 4;
 }
 
@@ -329,6 +413,28 @@ message ClusterProgress {
   string status = 3;
   // error は、失敗したときの理由。
   string error = 4;
+}
+
+// TraceStep は、記録の途中のトレースに加わったステップ（usecase.TraceStepEvent）。trace-step のイベントの data の形。
+// ステップの値は含めない（大きくなりうるので、TraceService.GetStepValues で読む）。関連付けとまとまりは、トレースの
+// 完了のときに決まるので、完了したあとに TraceService.GetTrace で読む。
+message TraceStep {
+  string trace_id = 1;
+  kaidoku.trace.v1.Step step = 2;
+}
+
+// CurrentPosition は、処理が今通っている位置（usecase.CurrentPositionEvent）。current-position のイベントの data の形。
+// 記録の途中のトレースに観測したステップが加わるたびに、trace-step のイベントの次に1つ届く（捨てたイベントの
+// ステップでは届かない）。全体図で、処理が通っているコンポーネントとつながりを順に強調表示するのに使う。
+message CurrentPosition {
+  string trace_id = 1;
+  // step_id は、この位置を通ったステップの ID。
+  string step_id = 2;
+  string component = 3;
+  // frame は、通っている関数と行（ステップのスタックの先頭のフレーム。スタックがなければ関数の名前だけ）。
+  kaidoku.common.v1.Frame frame = 4;
+  // time は、この位置を通った時刻。
+  google.protobuf.Timestamp time = 5;
 }
 
 // EventsDropped は、続きから送るべきイベントが、覚えている範囲から外れて欠けたこと。UI は、これを受けたら

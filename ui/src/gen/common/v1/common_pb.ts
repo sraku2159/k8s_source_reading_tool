@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file common/v1/common.proto.
  */
 export const file_common_v1_common: GenFile = /*@__PURE__*/
-  fileDesc("ChZjb21tb24vdjEvY29tbW9uLnByb3RvEhFrYWlkb2t1LmNvbW1vbi52MSJBCgpTb3VyY2VTcGVjEhAKCGxvY2F0aW9uGAEgASgJEgsKA3JlZhgCIAEoCRIUCgx3b3JraW5nX3RyZWUYAyABKAgigwEKDlJlc29sdmVkU291cmNlEisKBHNwZWMYASABKAsyHS5rYWlkb2t1LmNvbW1vbi52MS5Tb3VyY2VTcGVjEg4KBmNvbW1pdBgCIAEoCRISCgpyZW1vdGVfdXJsGAMgASgJEhEKCXdvcmtfdHJlZRgEIAEoCRINCgVkaXJ0eRgFIAEoCCLqAQoIU2V0dGluZ3MSNQoFZmxhZ3MYASADKAsyJi5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5ncy5GbGFnc0VudHJ5EkQKDWZlYXR1cmVfZ2F0ZXMYAiADKAsyLS5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5ncy5GZWF0dXJlR2F0ZXNFbnRyeRosCgpGbGFnc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaMwoRRmVhdHVyZUdhdGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgIOgI4AULYAQoVY29tLmthaWRva3UuY29tbW9uLnYxQgtDb21tb25Qcm90b1ABWkxnaXRodWIuY29tL3NyYWt1MjE1OS9rOHNfc291cmNlX3JlYWRpbmdfdG9vbC9pbnRlcm5hbC9nZW4vY29tbW9uL3YxO2NvbW1vbnYxogIDS0NYqgIRS2FpZG9rdS5Db21tb24uVjHKAhFLYWlkb2t1XENvbW1vblxWMeICHUthaWRva3VcQ29tbW9uXFYxXEdQQk1ldGFkYXRh6gITS2FpZG9rdTo6Q29tbW9uOjpWMWIGcHJvdG8z");
+  fileDesc("ChZjb21tb24vdjEvY29tbW9uLnByb3RvEhFrYWlkb2t1LmNvbW1vbi52MSJBCgpTb3VyY2VTcGVjEhAKCGxvY2F0aW9uGAEgASgJEgsKA3JlZhgCIAEoCRIUCgx3b3JraW5nX3RyZWUYAyABKAgigwEKDlJlc29sdmVkU291cmNlEisKBHNwZWMYASABKAsyHS5rYWlkb2t1LmNvbW1vbi52MS5Tb3VyY2VTcGVjEg4KBmNvbW1pdBgCIAEoCRISCgpyZW1vdGVfdXJsGAMgASgJEhEKCXdvcmtfdHJlZRgEIAEoCRINCgVkaXJ0eRgFIAEoCCLqAQoIU2V0dGluZ3MSNQoFZmxhZ3MYASADKAsyJi5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5ncy5GbGFnc0VudHJ5EkQKDWZlYXR1cmVfZ2F0ZXMYAiADKAsyLS5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5ncy5GZWF0dXJlR2F0ZXNFbnRyeRosCgpGbGFnc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaMwoRRmVhdHVyZUdhdGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgIOgI4ASI1CgVGcmFtZRIQCghmdW5jdGlvbhgBIAEoCRIMCgRmaWxlGAIgASgJEgwKBGxpbmUYAyABKAMilQEKBVZhbHVlEgwKBG5hbWUYASABKAkSDAoEdHlwZRgCIAEoCRIVCg1jb25jcmV0ZV90eXBlGAMgASgJEgwKBHRleHQYBCABKAkSKgoIY2hpbGRyZW4YBSADKAsyGC5rYWlkb2t1LmNvbW1vbi52MS5WYWx1ZRILCgNyZWYYBiABKAkSEgoKdW5yZWFkYWJsZRgHIAEoCSJfCgtGcmFtZVZhbHVlcxImCgRhcmdzGAEgAygLMhgua2FpZG9rdS5jb21tb24udjEuVmFsdWUSKAoGbG9jYWxzGAIgAygLMhgua2FpZG9rdS5jb21tb24udjEuVmFsdWVC2AEKFWNvbS5rYWlkb2t1LmNvbW1vbi52MUILQ29tbW9uUHJvdG9QAVpMZ2l0aHViLmNvbS9zcmFrdTIxNTkvazhzX3NvdXJjZV9yZWFkaW5nX3Rvb2wvaW50ZXJuYWwvZ2VuL2NvbW1vbi92MTtjb21tb252MaICA0tDWKoCEUthaWRva3UuQ29tbW9uLlYxygIRS2FpZG9rdVxDb21tb25cVjHiAh1LYWlkb2t1XENvbW1vblxWMVxHUEJNZXRhZGF0YeoCE0thaWRva3U6OkNvbW1vbjo6VjFiBnByb3RvMw");
 
 /**
  * SourceSpec は、ソースの指定（domain.SourceSpec）。
@@ -108,4 +108,106 @@ export type Settings = Message<"kaidoku.common.v1.Settings"> & {
  */
 export const SettingsSchema: GenMessage<Settings> = /*@__PURE__*/
   messageDesc(file_common_v1_common, 2);
+
+/**
+ * Frame は、スタックの1段（domain.Frame）。
+ *
+ * @generated from message kaidoku.common.v1.Frame
+ */
+export type Frame = Message<"kaidoku.common.v1.Frame"> & {
+  /**
+   * @generated from field: string function = 1;
+   */
+  function: string;
+
+  /**
+   * @generated from field: string file = 2;
+   */
+  file: string;
+
+  /**
+   * @generated from field: int64 line = 3;
+   */
+  line: bigint;
+};
+
+/**
+ * Describes the message kaidoku.common.v1.Frame.
+ * Use `create(FrameSchema)` to create a new message.
+ */
+export const FrameSchema: GenMessage<Frame> = /*@__PURE__*/
+  messageDesc(file_common_v1_common, 3);
+
+/**
+ * Value は、読んだ値（domain.Value）。
+ *
+ * @generated from message kaidoku.common.v1.Value
+ */
+export type Value = Message<"kaidoku.common.v1.Value"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string type = 2;
+   */
+  type: string;
+
+  /**
+   * @generated from field: string concrete_type = 3;
+   */
+  concreteType: string;
+
+  /**
+   * @generated from field: string text = 4;
+   */
+  text: string;
+
+  /**
+   * @generated from field: repeated kaidoku.common.v1.Value children = 5;
+   */
+  children: Value[];
+
+  /**
+   * @generated from field: string ref = 6;
+   */
+  ref: string;
+
+  /**
+   * @generated from field: string unreadable = 7;
+   */
+  unreadable: string;
+};
+
+/**
+ * Describes the message kaidoku.common.v1.Value.
+ * Use `create(ValueSchema)` to create a new message.
+ */
+export const ValueSchema: GenMessage<Value> = /*@__PURE__*/
+  messageDesc(file_common_v1_common, 4);
+
+/**
+ * FrameValues は、1つのフレームの引数とローカル変数（domain.FrameValues）。
+ *
+ * @generated from message kaidoku.common.v1.FrameValues
+ */
+export type FrameValues = Message<"kaidoku.common.v1.FrameValues"> & {
+  /**
+   * @generated from field: repeated kaidoku.common.v1.Value args = 1;
+   */
+  args: Value[];
+
+  /**
+   * @generated from field: repeated kaidoku.common.v1.Value locals = 2;
+   */
+  locals: Value[];
+};
+
+/**
+ * Describes the message kaidoku.common.v1.FrameValues.
+ * Use `create(FrameValuesSchema)` to create a new message.
+ */
+export const FrameValuesSchema: GenMessage<FrameValues> = /*@__PURE__*/
+  messageDesc(file_common_v1_common, 5);
 
