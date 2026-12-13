@@ -1,0 +1,11 @@
+k8s_coredns_coredns-74668dc745-5wv2r_kube-system_2ab5ce8f-95d7-4af3-9157-98736aa5acd2_2
+k8s_local-path-provisioner_local-path-provisioner-77b9867795-nglp2_kube-system_c92b5f59-92bb-48c3-a5c9-4bef04edcd20_2
+k8s_POD_coredns-74668dc745-5wv2r_kube-system_2ab5ce8f-95d7-4af3-9157-98736aa5acd2_2
+k8s_POD_local-path-provisioner-77b9867795-nglp2_kube-system_c92b5f59-92bb-48c3-a5c9-4bef04edcd20_2
+kaidoku-backend
+kaidoku-build
+kaidoku-etcd-0
+kaidoku-kube-apiserver-0
+kaidoku-kube-controller-manager-0
+kaidoku-kube-scheduler-0
+kind-control-plane

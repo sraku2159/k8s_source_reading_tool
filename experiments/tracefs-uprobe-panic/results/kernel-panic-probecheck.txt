@@ -1,0 +1,48 @@
+👾 kernel | [  418.647979]   EC = 0x25: DABT (current EL), IL = 32 bits
+👾 kernel | [  418.647999]   SET = 0, FnV = 0
+👾 kernel | [  418.648005]   EA = 0, S1PTW = 0
+👾 kernel | [  418.648009]   FSC = 0x07: level 3 translation fault
+👾 kernel | [  418.648017] Data abort info:
+👾 kernel | [  418.648021]   ISV = 0, ISS = 0x00000007, ISS2 = 0x00000000
+👾 kernel | [  418.648030]   CM = 0, WnR = 0, TnD = 0, TagAccess = 0
+👾 kernel | [  418.648037]   GCS = 0, Overlay = 0, DirtyBit = 0
+👾 kernel | [  418.648043] user pgtable: 4k pages, 48-bit VAs, pgdp=00000001164d2000
+👾 kernel | [  418.648051] [0000000000000020] pgd=080000019a410403, p4d=080000019a410403, pud=080000019a77c403, pmd=08000001280fa403, pte=0000000000000000
+👾 kernel | [  418.648077] Internal error: Oops: 0000000096000007 [#1]  SMP
+👾 kernel | [  418.648097] Modules linked in: cfg80211
+👾 kernel | [  418.648190] CPU: 9 UID: 0 PID: 5652 Comm: probecheck Not tainted 7.2.12-orbstack-00394-gbecdd6130068 #1 PREEMPTLAZY 
+👾 kernel | [  418.648206] Hardware name: orbstack,virt (DT)
+👾 kernel | [  418.648217] pstate: 21400005 (nzCv daif +PAN -UAO -TCO +DIT -SSBS BTYPE=--)
+👾 kernel | [  418.648228] pc : down_write+0x2c/0x78
+👾 kernel | [  418.648259] lr : uprobe_apply+0x30/0x160
+👾 kernel | [  418.648275] sp : ffff000122cefb70
+👾 kernel | [  418.648281] x29: ffff000122cefb70 x28: ffff0000816fbdc8 x27: ffff0000a6b43c00
+👾 kernel | [  418.648294] x26: 0000000000000000 x25: ffffd3d41df67488 x24: 0000000000000000
+👾 kernel | [  418.648307] x23: 0000000000000000 x22: ffff00012e07e840 x21: 0000000000000001
+👾 kernel | [  418.648319] x20: ffff00012e07e7d8 x19: ffff0000a6a93c00 x18: 0000000000000001
+👾 kernel | [  418.648332] x17: 0000000000010000 x16: 00000000000b8fff x15: 0000000000000008
+👾 kernel | [  418.648382] x14: ffffd3d41dd07700 x13: ffff2c2fd0087000 x12: 0000000000000000
+👾 kernel | [  418.648404] x11: 000000000000008d x10: 0000000000000001 x9 : 0000000000000001
+👾 kernel | [  418.648428] x8 : 0000000000000000 x7 : 0000000000000001 x6 : 0000000000000001
+👾 kernel | [  418.648452] x5 : 0000000000000000 x4 : 0000000000000000 x3 : ffffd3d41de06158
+👾 kernel | [  418.648473] x2 : 0000000000000001 x1 : ffff00012e07e7d8 x0 : 0000000000000020
+👾 kernel | [  418.648491] Call trace:
+👾 kernel | [  418.648496]  down_write+0x2c/0x78 (P)
+👾 kernel | [  418.648507]  uprobe_apply+0x30/0x160
+👾 kernel | [  418.648517]  trace_uprobe_register+0x120/0x1d0
+👾 kernel | [  418.648545]  perf_trace_event_init+0x78/0x2d8
+👾 kernel | [  418.648558]  perf_trace_init+0xb0/0xd8
+👾 kernel | [  418.648566]  perf_tp_event_init+0x30/0x68
+👾 kernel | [  418.648590]  perf_try_init_event+0x58/0x248
+👾 kernel | [  418.648605]  perf_event_alloc+0x434/0xa30
+👾 kernel | [  418.648617]  __arm64_sys_perf_event_open+0x3e4/0x968
+👾 kernel | [  418.648643]  do_el0_svc+0x70/0xe8
+👾 kernel | [  418.648654]  el0_svc+0x28/0x78
+👾 kernel | [  418.648664]  el0t_64_sync_handler+0x40/0x100
+👾 kernel | [  418.648683]  el0t_64_sync+0x154/0x158
+👾 kernel | [  418.648701] Code: b9400a69 11000529 b9000a69 52800029 (c8e87c09) 
+👾 kernel | [  418.648716] ---[ end trace 0000000000000000 ]---
+👾 kernel | [  418.648729] Kernel panic - not syncing: Oops: Fatal exception
+👾 kernel | [  418.648757] SMP: stopping secondary CPUs
+👾 kernel | [  418.650244] Kernel Offset: 0x53d39c000000 from 0xffff800080000000
+👾 kernel | [  418.650256] PHYS_OFFSET: 0x80000000
