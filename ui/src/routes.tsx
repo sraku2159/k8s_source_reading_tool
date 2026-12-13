@@ -6,6 +6,7 @@ import { ComponentSettingsPage } from "./pages/ComponentSettingsPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { Section } from "./pages/Section";
 import { CodePage } from "./pages/component/CodePage";
+import { ProbesPage } from "./pages/probes/ProbesPage";
 import { FeatureGatesPage } from "./pages/component/FeatureGatesPage";
 import { LogsPage } from "./pages/component/LogsPage";
 import { SourcePage } from "./pages/component/SourcePage";
@@ -51,6 +52,7 @@ export const routes: PageRoute[] = [
           },
           { id: "component-source", path: "source", Component: SourcePage, crumb: () => "参照先" },
           { id: "component-code", path: "code", Component: CodePage, crumb: () => "ソースコード" },
+          { id: "component-probes", path: "probes", Component: ProbesPage, crumb: () => "観測する箇所" },
           { id: "component-logs", path: "logs", Component: LogsPage, crumb: () => "ログ" },
         ],
       },

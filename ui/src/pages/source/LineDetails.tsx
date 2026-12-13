@@ -1,16 +1,22 @@
+import { Link } from "react-router";
 import type { FeatureGate, GetLineInfoResponse, KEP } from "../../gen/ui/v1/ui_pb";
+import { probeLineLink } from "../probes/probes";
 import { describeGate, kepName, mergedDay, pullRequestName } from "./lineDetails";
 import { useLineDetails, type Part } from "./useLineDetails";
 
 /**
  * ソースコードで選んだ行の周辺情報。その行で判定している feature gate（参照先でのデフォルト値、段階、KEP）と、
- * その行を変更した PR の履歴（PR に書かれた KEP つき）を出す。行ごとに key で作り直す。
+ * その行を変更した PR の履歴（PR に書かれた KEP つき）を出す。その行を観測する箇所に足すページへのリンクも出す。
+ * 行ごとに key で作り直す。
  */
 export function LineDetails({ component, path, line }: { component: string; path: string; line: number }) {
   const { info, gates } = useLineDetails(component, path, line);
   return (
     <section aria-label={`${line} 行目について`}>
       <h4 style={{ margin: "0.5em 0 0.25em" }}>{line} 行目について</h4>
+      <p>
+        <Link to={probeLineLink(component, path, line)}>この行を観測する箇所に足す</Link>
+      </p>
       <GatesPart part={gates} />
       <InfoPart part={info} />
     </section>

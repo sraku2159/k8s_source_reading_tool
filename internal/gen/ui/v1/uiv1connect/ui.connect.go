@@ -42,6 +42,8 @@ const (
 	BreakpointServiceName = "kaidoku.ui.v1.BreakpointService"
 	// DetailedFunctionServiceName is the fully-qualified name of the DetailedFunctionService service.
 	DetailedFunctionServiceName = "kaidoku.ui.v1.DetailedFunctionService"
+	// ProbeServiceName is the fully-qualified name of the ProbeService service.
+	ProbeServiceName = "kaidoku.ui.v1.ProbeService"
 	// SourceServiceName is the fully-qualified name of the SourceService service.
 	SourceServiceName = "kaidoku.ui.v1.SourceService"
 	// EventServiceName is the fully-qualified name of the EventService service.
@@ -151,6 +153,16 @@ const (
 	// DetailedFunctionServiceRemoveDetailedFunctionProcedure is the fully-qualified name of the
 	// DetailedFunctionService's RemoveDetailedFunction RPC.
 	DetailedFunctionServiceRemoveDetailedFunctionProcedure = "/kaidoku.ui.v1.DetailedFunctionService/RemoveDetailedFunction"
+	// ProbeServiceListProbesProcedure is the fully-qualified name of the ProbeService's ListProbes RPC.
+	ProbeServiceListProbesProcedure = "/kaidoku.ui.v1.ProbeService/ListProbes"
+	// ProbeServiceSetProbeProcedure is the fully-qualified name of the ProbeService's SetProbe RPC.
+	ProbeServiceSetProbeProcedure = "/kaidoku.ui.v1.ProbeService/SetProbe"
+	// ProbeServiceRemoveProbeProcedure is the fully-qualified name of the ProbeService's RemoveProbe
+	// RPC.
+	ProbeServiceRemoveProbeProcedure = "/kaidoku.ui.v1.ProbeService/RemoveProbe"
+	// ProbeServiceRestoreProbeProcedure is the fully-qualified name of the ProbeService's RestoreProbe
+	// RPC.
+	ProbeServiceRestoreProbeProcedure = "/kaidoku.ui.v1.ProbeService/RestoreProbe"
 	// SourceServiceOpenSourceProcedure is the fully-qualified name of the SourceService's OpenSource
 	// RPC.
 	SourceServiceOpenSourceProcedure = "/kaidoku.ui.v1.SourceService/OpenSource"
@@ -1436,6 +1448,168 @@ func (UnimplementedDetailedFunctionServiceHandler) SetDetailedFunction(context.C
 
 func (UnimplementedDetailedFunctionServiceHandler) RemoveDetailedFunction(context.Context, *connect.Request[v1.RemoveDetailedFunctionRequest]) (*connect.Response[v1.RemoveDetailedFunctionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.DetailedFunctionService.RemoveDetailedFunction is not implemented"))
+}
+
+// ProbeServiceClient is a client for the kaidoku.ui.v1.ProbeService service.
+type ProbeServiceClient interface {
+	// ListProbes は、component の観測する箇所を、組み込み（外したものも含む）、足したものの順に返す。まだビルドして
+	// いないコンポーネントは failed_precondition を返す。
+	ListProbes(context.Context, *connect.Request[v1.ListProbesRequest]) (*connect.Response[v1.ListProbesResponse], error)
+	// SetProbe は、観測する箇所を足す。同じコンポーネントで同じ ID の足した定義があれば置き換え、組み込みと同じ ID なら
+	// その代わりになる。行を観測する定義は、そのコンポーネントの今のビルドの版（コミット）に固定する。定義が正しく
+	// なければ invalid_argument、まだビルドしていなければ failed_precondition を返す。
+	SetProbe(context.Context, *connect.Request[v1.SetProbeRequest]) (*connect.Response[v1.SetProbeResponse], error)
+	// RemoveProbe は、観測する箇所を外す。足した定義は消し、組み込みの定義は外した印を付ける（RestoreProbe で戻せる）。
+	RemoveProbe(context.Context, *connect.Request[v1.RemoveProbeRequest]) (*connect.Response[v1.RemoveProbeResponse], error)
+	// RestoreProbe は、外した組み込みの定義を戻す。外していなければ not_found を返す。
+	RestoreProbe(context.Context, *connect.Request[v1.RestoreProbeRequest]) (*connect.Response[v1.RestoreProbeResponse], error)
+}
+
+// NewProbeServiceClient constructs a client for the kaidoku.ui.v1.ProbeService service. By default,
+// it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and
+// sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC()
+// or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewProbeServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) ProbeServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	probeServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("ProbeService").Methods()
+	return &probeServiceClient{
+		listProbes: connect.NewClient[v1.ListProbesRequest, v1.ListProbesResponse](
+			httpClient,
+			baseURL+ProbeServiceListProbesProcedure,
+			connect.WithSchema(probeServiceMethods.ByName("ListProbes")),
+			connect.WithClientOptions(opts...),
+		),
+		setProbe: connect.NewClient[v1.SetProbeRequest, v1.SetProbeResponse](
+			httpClient,
+			baseURL+ProbeServiceSetProbeProcedure,
+			connect.WithSchema(probeServiceMethods.ByName("SetProbe")),
+			connect.WithClientOptions(opts...),
+		),
+		removeProbe: connect.NewClient[v1.RemoveProbeRequest, v1.RemoveProbeResponse](
+			httpClient,
+			baseURL+ProbeServiceRemoveProbeProcedure,
+			connect.WithSchema(probeServiceMethods.ByName("RemoveProbe")),
+			connect.WithClientOptions(opts...),
+		),
+		restoreProbe: connect.NewClient[v1.RestoreProbeRequest, v1.RestoreProbeResponse](
+			httpClient,
+			baseURL+ProbeServiceRestoreProbeProcedure,
+			connect.WithSchema(probeServiceMethods.ByName("RestoreProbe")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// probeServiceClient implements ProbeServiceClient.
+type probeServiceClient struct {
+	listProbes   *connect.Client[v1.ListProbesRequest, v1.ListProbesResponse]
+	setProbe     *connect.Client[v1.SetProbeRequest, v1.SetProbeResponse]
+	removeProbe  *connect.Client[v1.RemoveProbeRequest, v1.RemoveProbeResponse]
+	restoreProbe *connect.Client[v1.RestoreProbeRequest, v1.RestoreProbeResponse]
+}
+
+// ListProbes calls kaidoku.ui.v1.ProbeService.ListProbes.
+func (c *probeServiceClient) ListProbes(ctx context.Context, req *connect.Request[v1.ListProbesRequest]) (*connect.Response[v1.ListProbesResponse], error) {
+	return c.listProbes.CallUnary(ctx, req)
+}
+
+// SetProbe calls kaidoku.ui.v1.ProbeService.SetProbe.
+func (c *probeServiceClient) SetProbe(ctx context.Context, req *connect.Request[v1.SetProbeRequest]) (*connect.Response[v1.SetProbeResponse], error) {
+	return c.setProbe.CallUnary(ctx, req)
+}
+
+// RemoveProbe calls kaidoku.ui.v1.ProbeService.RemoveProbe.
+func (c *probeServiceClient) RemoveProbe(ctx context.Context, req *connect.Request[v1.RemoveProbeRequest]) (*connect.Response[v1.RemoveProbeResponse], error) {
+	return c.removeProbe.CallUnary(ctx, req)
+}
+
+// RestoreProbe calls kaidoku.ui.v1.ProbeService.RestoreProbe.
+func (c *probeServiceClient) RestoreProbe(ctx context.Context, req *connect.Request[v1.RestoreProbeRequest]) (*connect.Response[v1.RestoreProbeResponse], error) {
+	return c.restoreProbe.CallUnary(ctx, req)
+}
+
+// ProbeServiceHandler is an implementation of the kaidoku.ui.v1.ProbeService service.
+type ProbeServiceHandler interface {
+	// ListProbes は、component の観測する箇所を、組み込み（外したものも含む）、足したものの順に返す。まだビルドして
+	// いないコンポーネントは failed_precondition を返す。
+	ListProbes(context.Context, *connect.Request[v1.ListProbesRequest]) (*connect.Response[v1.ListProbesResponse], error)
+	// SetProbe は、観測する箇所を足す。同じコンポーネントで同じ ID の足した定義があれば置き換え、組み込みと同じ ID なら
+	// その代わりになる。行を観測する定義は、そのコンポーネントの今のビルドの版（コミット）に固定する。定義が正しく
+	// なければ invalid_argument、まだビルドしていなければ failed_precondition を返す。
+	SetProbe(context.Context, *connect.Request[v1.SetProbeRequest]) (*connect.Response[v1.SetProbeResponse], error)
+	// RemoveProbe は、観測する箇所を外す。足した定義は消し、組み込みの定義は外した印を付ける（RestoreProbe で戻せる）。
+	RemoveProbe(context.Context, *connect.Request[v1.RemoveProbeRequest]) (*connect.Response[v1.RemoveProbeResponse], error)
+	// RestoreProbe は、外した組み込みの定義を戻す。外していなければ not_found を返す。
+	RestoreProbe(context.Context, *connect.Request[v1.RestoreProbeRequest]) (*connect.Response[v1.RestoreProbeResponse], error)
+}
+
+// NewProbeServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewProbeServiceHandler(svc ProbeServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	probeServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("ProbeService").Methods()
+	probeServiceListProbesHandler := connect.NewUnaryHandler(
+		ProbeServiceListProbesProcedure,
+		svc.ListProbes,
+		connect.WithSchema(probeServiceMethods.ByName("ListProbes")),
+		connect.WithHandlerOptions(opts...),
+	)
+	probeServiceSetProbeHandler := connect.NewUnaryHandler(
+		ProbeServiceSetProbeProcedure,
+		svc.SetProbe,
+		connect.WithSchema(probeServiceMethods.ByName("SetProbe")),
+		connect.WithHandlerOptions(opts...),
+	)
+	probeServiceRemoveProbeHandler := connect.NewUnaryHandler(
+		ProbeServiceRemoveProbeProcedure,
+		svc.RemoveProbe,
+		connect.WithSchema(probeServiceMethods.ByName("RemoveProbe")),
+		connect.WithHandlerOptions(opts...),
+	)
+	probeServiceRestoreProbeHandler := connect.NewUnaryHandler(
+		ProbeServiceRestoreProbeProcedure,
+		svc.RestoreProbe,
+		connect.WithSchema(probeServiceMethods.ByName("RestoreProbe")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/kaidoku.ui.v1.ProbeService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case ProbeServiceListProbesProcedure:
+			probeServiceListProbesHandler.ServeHTTP(w, r)
+		case ProbeServiceSetProbeProcedure:
+			probeServiceSetProbeHandler.ServeHTTP(w, r)
+		case ProbeServiceRemoveProbeProcedure:
+			probeServiceRemoveProbeHandler.ServeHTTP(w, r)
+		case ProbeServiceRestoreProbeProcedure:
+			probeServiceRestoreProbeHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedProbeServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedProbeServiceHandler struct{}
+
+func (UnimplementedProbeServiceHandler) ListProbes(context.Context, *connect.Request[v1.ListProbesRequest]) (*connect.Response[v1.ListProbesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ProbeService.ListProbes is not implemented"))
+}
+
+func (UnimplementedProbeServiceHandler) SetProbe(context.Context, *connect.Request[v1.SetProbeRequest]) (*connect.Response[v1.SetProbeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ProbeService.SetProbe is not implemented"))
+}
+
+func (UnimplementedProbeServiceHandler) RemoveProbe(context.Context, *connect.Request[v1.RemoveProbeRequest]) (*connect.Response[v1.RemoveProbeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ProbeService.RemoveProbe is not implemented"))
+}
+
+func (UnimplementedProbeServiceHandler) RestoreProbe(context.Context, *connect.Request[v1.RestoreProbeRequest]) (*connect.Response[v1.RestoreProbeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ProbeService.RestoreProbe is not implemented"))
 }
 
 // SourceServiceClient is a client for the kaidoku.ui.v1.SourceService service.

@@ -6,6 +6,7 @@ import {
   ClusterService,
   EventService,
   ObjectService,
+  ProbeService,
   SourceService,
   SnapshotService,
   TraceService,
@@ -69,6 +70,13 @@ export function createBreakpointClient(transport: Transport): BreakpointClient {
 
 export function createDetailedFunctionClient(transport: Transport): DetailedFunctionClient {
   return createClient(DetailedFunctionService, transport);
+}
+
+/** 観測する箇所（api/ui/v1 の ProbeService）。一覧、足す、外す、戻す。 */
+export type ProbeClient = Client<typeof ProbeService>;
+
+export function createProbeClient(transport: Transport): ProbeClient {
+  return createClient(ProbeService, transport);
 }
 
 export function createSourceClient(transport: Transport): SourceClient {
