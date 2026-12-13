@@ -90,7 +90,8 @@ type ProcessSupervisor interface {
 	State(ctx context.Context, name domain.ComponentName) (domain.ComponentState, error)
 	// States は、呼んだあとに起きた状態の変化を、起きた順に流す。プロセスの状態が変わったときと、
 	// 最後のビルドの状態（BuildRunner.LastBuild）が変わったときに、その時点の両方を載せた domain.StateChange を流す。
-	// ctx が終わると閉じる。
+	// プロセスが Stop を経ずに自分で終わったときは、domain.StateFailed の変化に、終わり方（domain.StateChange.Exit）を
+	// 載せる。ctx が終わると閉じる。
 	States(ctx context.Context) (<-chan domain.StateChange, error)
 	// LoadedSettings は、動いているコンポーネントが起動時に読み込んだ設定値を返す。
 	// 動いていなければ domain.ErrNotReady を返す。

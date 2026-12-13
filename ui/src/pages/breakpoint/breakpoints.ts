@@ -1,0 +1,117 @@
+import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
+import {
+  BreakpointLocationSchema,
+  type Breakpoint,
+  type BreakpointLocation,
+  type BreakpointStopped,
+} from "../../gen/ui/v1/ui_pb";
+import { codeName } from "../submit/submit";
+
+/** 位置の指定を読んだ結果。 */
+export type ParsedLocation = { ok: true; location: BreakpointLocation } | { ok: false; message: string };
+
+/**
+ * 位置の指定（「ファイル:行」か関数の名前）を読む。ファイルは .go で終わり、行は1以上。それ以外は関数の名前として
+ * 読む（例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）。
+ */
+export function parseLocation(text: string): ParsedLocation {
+  const t = text.trim();
+  if (t === "") {
+    return { ok: false, message: "関数の名前か「ファイル:行」を入れてください" };
+  }
+  const fileLine = /^(.+\.go):(\d+)$/.exec(t);
+  if (fileLine) {
+    const line = BigInt(fileLine[2] ?? "0");
+    if (line <= 0n) {
+      return { ok: false, message: "行は1以上にしてください" };
+    }
+    return { ok: true, location: create(BreakpointLocationSchema, { file: fileLine[1], line }) };
+  }
+  if (/\s/.test(t)) {
+    return { ok: false, message: "関数の名前に空白は入りません。ファイルなら「ファイル:行」の形にしてください" };
+  }
+  return { ok: true, location: create(BreakpointLocationSchema, { function: t }) };
+}
+
+/** 位置の表示（ファイルと行があれば「ファイル:行」、なければ関数の名前）。 */
+export function describeLocation(loc: BreakpointLocation | undefined): string {
+  if (!loc) {
+    return "";
+  }
+  return loc.file !== "" ? `${loc.file}:${loc.line.toString()}` : loc.function;
+}
+
+/** 止まったブレークポイントの位置の表示。止まった通知が届く前に外していたら、そう書く。 */
+export function describeStopLocation(stop: BreakpointStopped, breakpoints: readonly Breakpoint[]): string {
+  const bp = breakpoints.find((b) => b.id === stop.breakpointId);
+  if (bp) {
+    return describeLocation(bp.location);
+  }
+  return stop.breakpointId === "" ? "（外したブレークポイント）" : stop.breakpointId;
+}
+
+/**
+ * 観測している行と同じ行に置こうとしたときに出す文。その行では止まらないので、1行ずらしてもらう
+ * （本人の決めた案A）。バックエンドが重なりを返すようになったら、その結果からこの文を出す。
+ */
+export const noStopNotice = "ここは止まりません。観測している行と同じ行なので、1行ずらしてください";
+
+/** 止まっているコンポーネントの集まり（コンポーネントの名前から止まった位置）。 */
+export type Stops = ReadonlyMap<string, BreakpointStopped>;
+
+export type StopsAction =
+  | { type: "loaded"; stops: readonly BreakpointStopped[] }
+  | { type: "stopped"; stop: BreakpointStopped }
+  | { type: "continued"; component: string };
+
+/**
+ * 止まっているコンポーネントを、一覧の読み込みと breakpoint-stopped / breakpoint-continued のイベントから組み立てる。
+ * 読み込みは、そのときの全体で置き換える。
+ */
+export function reduceStops(state: Stops, action: StopsAction): Stops {
+  switch (action.type) {
+    case "loaded":
+      return new Map(action.stops.map((s) => [s.component, s]));
+    case "stopped": {
+      const next = new Map(state);
+      next.set(action.stop.component, action.stop);
+      return next;
+    }
+    case "continued": {
+      if (!state.has(action.component)) {
+        return state;
+      }
+      const next = new Map(state);
+      next.delete(action.component);
+      return next;
+    }
+  }
+}
+
+/** 止まっているコンポーネントを名前の順に並べる。 */
+export function sortedStops(stops: Stops): BreakpointStopped[] {
+  return [...stops.values()].sort((a, b) => a.component.localeCompare(b.component));
+}
+
+/** 止まりを見分けるキー。同じコンポーネントでも、止まり直したらスタックを読み直す。 */
+export function stopKey(stop: BreakpointStopped): string {
+  return `${stop.component}\n${stop.goroutine.toString()}\n${stop.time?.seconds.toString() ?? ""}.${stop.time?.nanos ?? ""}`;
+}
+
+/** ブレークポイントの操作の誤りの種類ごとの説明。 */
+const codeDescriptions: Partial<Record<Code, string>> = {
+  [Code.FailedPrecondition]:
+    "コンポーネントが動いていないか、止まっていないか、ブレークポイントを使えない起動のしかたです（コンポーネントの箱を使っていないなど）",
+  [Code.InvalidArgument]: "指定が正しくありません",
+  [Code.NotFound]: "見つかりません。すでに外したか、止まり直したのかもしれません",
+  [Code.Unavailable]: "バックエンドにつながりません",
+};
+
+/** ブレークポイントの操作 action（例: ブレークポイントを置くこと）に失敗したときの文。 */
+export function describeBreakpointError(action: string, err: unknown): string {
+  const e = ConnectError.from(err);
+  const reason = codeDescriptions[e.code];
+  const head = reason ? `${action}に失敗しました。${reason}` : `${action}に失敗しました`;
+  return `${head}（${codeName(e.code)}）: ${e.rawMessage}`;
+}
