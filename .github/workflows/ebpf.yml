@@ -1,0 +1,62 @@
+# eBPF の Tracer のテスト（uprobe の読み込み、契約テスト、TestSession）を root で動かす。
+# これらは root でないと skip するので、ci.yml の check では動かない。
+#
+# 権限は最小にする:
+# - フォークからの PR では動かさない（sudo を使うジョブに外のコードを渡さない）。
+# - トークンは contents: read だけ。シークレットは使わない。
+# - action はコミットの SHA で固定する。
+# - sudo を使うのは「eBPF のテスト」のステップだけ。
+name: eBPF
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ebpf-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ebpf:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: mise.toml の版のツールを入れる
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+
+      - name: カーネルの版
+        run: uname -r
+
+      # 手元の root と同じコマンド（contract_linux_test.go の先頭のコメント）。対象のプログラムは3つの Go の版でビルドする。
+      # このジョブは eBPF のテストを動かすためにあるので、skip したら落とす（ランナーが uprobe や BPF の ring buffer を
+      # 使えなくなったことに気づくため）。
+      - name: eBPF のテスト
+        env:
+          KAIDOKU_BINFO_GO_VERSIONS: go1.24.13,go1.26.2
+        run: |
+          mountpoint -q /sys/kernel/tracing || sudo mount -t tracefs nodev /sys/kernel/tracing
+          log="$RUNNER_TEMP/ebpf-test.log"
+          # shell を指定しない run は bash -e {0} で動き、pipefail が付かない。tee の前の go test が落ちたら止まるよう付ける。
+          set -o pipefail
+          # ランナーの sudo は -E でも環境変数を落とすので、使うものを env で渡す。
+          sudo env "PATH=$PATH" "KAIDOKU_BINFO_GO_VERSIONS=$KAIDOKU_BINFO_GO_VERSIONS" \
+            go test -count=1 -v ./internal/adapter/tracer/ebpf/... 2>&1 | tee "$log"
+          if grep -E -e '--- SKIP' "$log"; then
+            echo "::error::eBPF のテストが skip しました（上の行）。このランナーで eBPF を使えるか確かめてください。"
+            exit 1
+          fi
+          for v in ${KAIDOKU_BINFO_GO_VERSIONS//,/ }; do
+            if ! grep -q -e "--- PASS: TestSession/go=$v/" "$log"; then
+              echo "::error::$v でビルドした対象のテストが動いていません。"
+              exit 1
+            fi
+          done

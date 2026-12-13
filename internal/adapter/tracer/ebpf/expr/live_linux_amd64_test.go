@@ -88,7 +88,9 @@ func stopAt(t *testing.T, bin, input string, addrs []uint64, fn func(addr uint64
 			if o, ok := orig[r.Rip-1]; ok {
 				r.Rip--
 				fn(r.Rip, dwarfRegs(&r), mem)
-				if _, err := syscall.PtracePokeData(pid, uintptr(r.Rip), o); err != nil {
+				// 書き戻しは止まっているスレッド（tid）を通す。メモリはプロセスで共通だが、ptrace は停止中の tracee に
+				// しか効かず、ブレークポイントがほかのスレッドで当たったとき pid のスレッドは動いている（ESRCH になる）。
+				if _, err := syscall.PtracePokeData(tid, uintptr(r.Rip), o); err != nil {
 					t.Fatal(err)
 				}
 				delete(orig, r.Rip)
