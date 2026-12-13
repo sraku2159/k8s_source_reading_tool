@@ -91,18 +91,23 @@ type Recording struct {
 	r      *Recorder
 	id     domain.TraceID
 	object domain.SubmittedObject
-	// in は、すべてのセッションのイベントを書き手に渡す。読み手がいなくなったら閉じる。
+	// in は、すべてのセッションのイベントを書き手に渡す。Stop を始め、読み手がいなくなったら閉じる。
 	in chan domain.Event
 
-	// mu は、下の4つの欄を守る。記録の途中に Attach でセッションが増える。
+	// mu は、下の欄を守る。記録の途中に Attach でセッションが増える。
 	mu       sync.Mutex
 	sessions []port.TraceSession
 	// kinds は、観測する箇所ごとのステップの種類（domain.Probe.StepKind）。
 	kinds map[probeRef]string
-	// readers は、イベントを読み終えていないセッションの数。0 になったら in を閉じる。
+	// readers は、イベントを読み終えていないセッションの数。
 	readers int
-	// closed は、in を閉じたか、Stop を始めたこと。以降は Attach で取り付けない。
-	closed bool
+	// idle は、readers が 0 のあいだ閉じている（どのセッションのイベントも終わった）。Attach で読み手が増えたら
+	// 新しいチャネルに替える。
+	idle chan struct{}
+	// attached は、記録の途中の Attach で読み手が増えるたびに、空いていれば1つ送る。
+	attached chan struct{}
+	// closed は、Stop を始めたこと。以降は Attach で取り付けない。inClosed は、in を閉じたこと。
+	closed, inClosed bool
 
 	// done は、すべてのセッションのイベントを読み終えて、書き手が終わったら閉じる。
 	done chan struct{}
@@ -179,6 +184,7 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 
 	rec := &Recording{
 		r: r, id: id, object: header.Object, in: make(chan domain.Event), kinds: kinds,
+		idle: make(chan struct{}), attached: make(chan struct{}, 1),
 		done: make(chan struct{}), stepped: make(chan struct{}, 1),
 	}
 	rec.mu.Lock()
@@ -193,8 +199,9 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 // Attach は、記録の途中に target のプロセスへ追跡を取り付け、そのイベントも同じトレースに足す。記録の途中に
 // 起動し直したコンポーネント（#124）の新しいプロセスを追い続けるのに使う。観測する箇所の定義がなければ何もしない。
 //
-// 記録を終えた（Stop を始めたか、どのセッションのイベントも終わった）あとは取り付けず、domain.ErrTraceFinished を
-// 返す。定義の取得、取り付け、観測する箇所の設定に失敗したら、取り付けたものを外してエラーを返す（記録は続ける）。
+// どのセッションのイベントも終わったあと（Idle）でも、Stop を始めるまでは取り付ける（古いプロセスが終わってから
+// 新しいプロセスができるため）。Stop を始めたあとは取り付けず、domain.ErrTraceFinished を返す。定義の取得、
+// 取り付け、観測する箇所の設定に失敗したら、取り付けたものを外してエラーを返す（記録は続ける）。
 func (rec *Recording) Attach(ctx context.Context, t Target) error {
 	probes, err := rec.r.probes.ProbesFor(ctx, t.Process.Component, t.Source)
 	if err != nil {
@@ -228,7 +235,19 @@ func (rec *Recording) Attach(ctx context.Context, t Target) error {
 		rec.kinds[probeRef{t.Process.Component, p.ID}] = p.StepKind
 	}
 	rec.addLocked(s)
+	select {
+	case rec.attached <- struct{}{}:
+	default:
+	}
 	return nil
+}
+
+// Idle は、どのセッションのイベントも終わったら閉じるチャネルを返す。Attach でセッションが増えると、
+// 次に呼んだときは新しい（開いた）チャネルを返す。
+func (rec *Recording) Idle() <-chan struct{} {
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	return rec.idle
 }
 
 // MarkRestart は、記録の途中にコンポーネントを起動し直した印をトレースに足す。完了したトレースには
@@ -251,8 +270,13 @@ func (rec *Recording) isClosed() bool {
 }
 
 // addLocked は、セッションを足し、そのイベントを in に流す読み手を始める。rec.mu を持って呼ぶ。最後の読み手が
-// 読み終えたら in を閉じる。
+// 読み終えたら、Stop を始めていれば in を閉じ、そうでなければ idle を閉じる。
 func (rec *Recording) addLocked(s port.TraceSession) {
+	select {
+	case <-rec.idle: // どのセッションのイベントも終わったあとに足すので、開いたチャネルに替える。
+		rec.idle = make(chan struct{})
+	default:
+	}
 	rec.sessions = append(rec.sessions, s)
 	rec.readers++
 	go func() {
@@ -262,11 +286,23 @@ func (rec *Recording) addLocked(s port.TraceSession) {
 		rec.mu.Lock()
 		defer rec.mu.Unlock()
 		rec.readers--
-		if rec.readers == 0 {
-			rec.closed = true
-			close(rec.in)
+		if rec.readers > 0 {
+			return
+		}
+		if rec.closed {
+			rec.closeInLocked()
+		} else {
+			close(rec.idle)
 		}
 	}()
+}
+
+// closeInLocked は、まだ閉じていなければ in を閉じる。rec.mu を持って呼ぶ。
+func (rec *Recording) closeInLocked() {
+	if !rec.inClosed {
+		rec.inClosed = true
+		close(rec.in)
+	}
 }
 
 // kind は、イベントの観測する箇所のステップの種類を返す。
@@ -356,6 +392,9 @@ func (rec *Recording) Stop(ctx context.Context) (domain.Trace, error) {
 func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	rec.mu.Lock()
 	rec.closed = true
+	if rec.readers == 0 {
+		rec.closeInLocked()
+	}
 	sessions := slices.Clone(rec.sessions)
 	rec.mu.Unlock()
 	var detachErr error
