@@ -94,9 +94,13 @@ type Recording struct {
 	// in は、すべてのセッションのイベントを書き手に渡す。Stop を始め、読み手がいなくなったら閉じる。
 	in chan domain.Event
 
+	// reloadMu は、Reload を1つずつにする（定義を引いてから SetProbes するまでに、別の Reload が古い定義で
+	// 上書きしないため）。mu より先に取る。
+	reloadMu sync.Mutex
+
 	// mu は、下の欄を守る。記録の途中に Attach でセッションが増える。
 	mu       sync.Mutex
-	sessions []port.TraceSession
+	sessions []*boundSession
 	// kinds は、観測する箇所ごとのステップの種類（domain.Probe.StepKind）。
 	kinds map[probeRef]string
 	// readers は、イベントを読み終えていないセッションの数。
@@ -188,8 +192,8 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 		done: make(chan struct{}), stepped: make(chan struct{}, 1),
 	}
 	rec.mu.Lock()
-	for _, s := range sessions {
-		rec.addLocked(s)
+	for i, s := range sessions {
+		rec.addLocked(s, plans[i].target)
 	}
 	rec.mu.Unlock()
 	go rec.write(context.WithoutCancel(ctx), rec.in)
@@ -202,7 +206,18 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 // どのセッションのイベントも終わったあと（Idle）でも、Stop を始めるまでは取り付ける（古いプロセスが終わってから
 // 新しいプロセスができるため）。Stop を始めたあとは取り付けず、domain.ErrTraceFinished を返す。定義の取得、
 // 取り付け、観測する箇所の設定に失敗したら、取り付けたものを外してエラーを返す（記録は続ける）。
+// 同じプロセス（コンポーネントと PID）に、イベントの終わっていないセッションがもうあれば何もしない（Reload と
+// 起動し直しの知らせが重なっても、二重に取り付けない）。
 func (rec *Recording) Attach(ctx context.Context, t Target) error {
+	rec.reloadMu.Lock()
+	defer rec.reloadMu.Unlock()
+	return rec.attach(ctx, t)
+}
+
+func (rec *Recording) attach(ctx context.Context, t Target) error {
+	if rec.live(t.Process) != nil {
+		return nil
+	}
 	probes, err := rec.r.probes.ProbesFor(ctx, t.Process.Component, t.Source)
 	if err != nil {
 		return fmt.Errorf("probes for %s: %w", t.Process.Component, err)
@@ -231,10 +246,8 @@ func (rec *Recording) Attach(ctx context.Context, t Target) error {
 	if rec.closed {
 		return detach(rec.finished())
 	}
-	for _, p := range probes {
-		rec.kinds[probeRef{t.Process.Component, p.ID}] = p.StepKind
-	}
-	rec.addLocked(s)
+	rec.setKindsLocked(t.Process.Component, probes)
+	rec.addLocked(s, t)
 	select {
 	case rec.attached <- struct{}{}:
 	default:
@@ -248,6 +261,59 @@ func (rec *Recording) Idle() <-chan struct{} {
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
 	return rec.idle
+}
+
+// Reload は、記録の途中に観測する箇所の定義が変わったとき（#399）、targets のプロセスごとに定義を引き直して反映する。
+// 取り付けているプロセスには SetProbes で置き換え（定義がなくなったら空にして観測をやめる）、取り付けていない
+// プロセスに定義ができたら Attach で取り付ける。プロセスは止めない。置き換えた定義は、その後に観測したイベントに
+// だけ効く（port.TraceSession.SetProbes）。外した箇所の、置き換える前のイベントはステップとして残る。
+//
+// Stop を始めたあとは何もせず domain.ErrTraceFinished を返す。プロセスごとの失敗は、残りのプロセスを試してから
+// まとめて返す（記録は続ける）。SetProbes に失敗したプロセスに残る観測する箇所は決まらない
+// （port.TraceSession.SetProbes の決まり）ので、定義を直してもう一度 Reload する。
+func (rec *Recording) Reload(ctx context.Context, targets []Target) error {
+	rec.reloadMu.Lock()
+	defer rec.reloadMu.Unlock()
+	if rec.isClosed() {
+		return rec.finished()
+	}
+	var errs []error
+	for _, t := range targets {
+		if err := rec.reload(ctx, t); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (rec *Recording) reload(ctx context.Context, t Target) error {
+	probes, err := rec.r.probes.ProbesFor(ctx, t.Process.Component, t.Source)
+	if err != nil {
+		return fmt.Errorf("probes for %s: %w", t.Process.Component, err)
+	}
+	b := rec.live(t.Process)
+	if b == nil {
+		return rec.attach(ctx, t) // 定義がなければ何もしない
+	}
+	rec.mu.Lock()
+	rec.setKindsLocked(t.Process.Component, probes) // イベントより先に種類を覚える
+	rec.mu.Unlock()
+	if err := b.s.SetProbes(ctx, probes); err != nil {
+		return fmt.Errorf("set probes for %s (pid %d): %w", t.Process.Component, t.Process.PID, err)
+	}
+	return nil
+}
+
+// live は、p に取り付けていて、イベントがまだ終わっていないセッションを返す。なければ nil。
+func (rec *Recording) live(p domain.Process) *boundSession {
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	for _, b := range rec.sessions {
+		if !b.ended && b.target.Process.Component == p.Component && b.target.Process.PID == p.PID {
+			return b
+		}
+	}
+	return nil
 }
 
 // MarkRestart は、記録の途中にコンポーネントを起動し直した印をトレースに足す。完了したトレースには
@@ -269,15 +335,31 @@ func (rec *Recording) isClosed() bool {
 	return rec.closed
 }
 
+// boundSession は、取り付けたセッションと、その対象。ended は、セッションのイベントが終わったこと（rec.mu で守る）。
+type boundSession struct {
+	s      port.TraceSession
+	target Target
+	ended  bool
+}
+
+// setKindsLocked は、観測する箇所ごとのステップの種類を覚える。rec.mu を持って呼ぶ。外した箇所の種類は消さない
+// （外す前に届いたイベントが、まだ書き手に渡っていないことがある）。
+func (rec *Recording) setKindsLocked(component domain.ComponentName, probes []domain.Probe) {
+	for _, p := range probes {
+		rec.kinds[probeRef{component, p.ID}] = p.StepKind
+	}
+}
+
 // addLocked は、セッションを足し、そのイベントを in に流す読み手を始める。rec.mu を持って呼ぶ。最後の読み手が
 // 読み終えたら、Stop を始めていれば in を閉じ、そうでなければ idle を閉じる。
-func (rec *Recording) addLocked(s port.TraceSession) {
+func (rec *Recording) addLocked(s port.TraceSession, t Target) {
 	select {
 	case <-rec.idle: // どのセッションのイベントも終わったあとに足すので、開いたチャネルに替える。
 		rec.idle = make(chan struct{})
 	default:
 	}
-	rec.sessions = append(rec.sessions, s)
+	b := &boundSession{s: s, target: t}
+	rec.sessions = append(rec.sessions, b)
 	rec.readers++
 	go func() {
 		for e := range s.Events() {
@@ -285,6 +367,7 @@ func (rec *Recording) addLocked(s port.TraceSession) {
 		}
 		rec.mu.Lock()
 		defer rec.mu.Unlock()
+		b.ended = true
 		rec.readers--
 		if rec.readers > 0 {
 			return
@@ -398,8 +481,8 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	sessions := slices.Clone(rec.sessions)
 	rec.mu.Unlock()
 	var detachErr error
-	for _, s := range sessions {
-		if err := s.Detach(ctx); err != nil {
+	for _, b := range sessions {
+		if err := b.s.Detach(ctx); err != nil {
 			detachErr = errors.Join(detachErr, fmt.Errorf("detach: %w", err))
 		}
 	}

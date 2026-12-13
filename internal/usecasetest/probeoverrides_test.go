@@ -1,0 +1,343 @@
+package usecasetest_test
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
+	probefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
+	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
+	storefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+)
+
+const fnProcessNext = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).processNextWorkItem"
+
+var (
+	// addedProcessNext は、使う人が足す入口の定義（組み込みにない関数）。
+	addedProcessNext = domain.Probe{
+		ID: "kcm-process-next", Component: kcm, Function: fnProcessNext, Detail: domain.DetailStep, StepKind: "process-next",
+	}
+	// addedSyncLine は、使う人が足す行の定義。行は版で変わるので、書いたときの版でだけ使う。
+	addedSyncLine = domain.Probe{
+		ID: "kcm-sync-line", Component: kcm, Function: fnSyncDeployment,
+		File: "pkg/controller/deployment/deployment_controller.go", Line: 600, Detail: domain.DetailStep, StepKind: "sync-line",
+	}
+	etcdProcess = domain.Process{Component: "etcd", PID: 300, BinaryPath: "/bin/etcd"}
+	addedTxn    = domain.Probe{
+		ID: "etcd-txn", Component: "etcd", Function: "go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn",
+		Detail: domain.DetailStep, StepKind: "etcd-txn",
+	}
+)
+
+func TestProbeOverridesContract(t *testing.T) {
+	contract.RunProbeCatalog(t, func(t *testing.T) contract.ProbeCatalogFixture {
+		o := usecase.NewProbeOverrides(probefake.New(kcmProbes...))
+		ctx := testContext(t)
+		mustDo(t, o.Set(ctx, addedProcessNext, deploymentHeader.Source))
+		mustDo(t, o.Remove(ctx, kcm, "kcm-lease-renew"))
+		return contract.ProbeCatalogFixture{Catalog: o, Component: kcm, Source: deploymentHeader.Source}
+	})
+}
+
+// TestProbeOverridesList は、足す・外す・戻す・置き換えると、ProbesFor と List がそれに合うことを確かめる。
+func TestProbeOverridesList(t *testing.T) {
+	ctx := testContext(t)
+	src := deploymentHeader.Source
+	o := usecase.NewProbeOverrides(probefake.New(kcmProbes...))
+
+	mustDo(t, o.Set(ctx, addedProcessNext, src))
+	mustDo(t, o.Remove(ctx, kcm, "kcm-lease-renew"))
+	replaced := kcmProbes[1]
+	replaced.Condition = `key == "default/web"`
+	mustDo(t, o.Set(ctx, replaced, src))
+	mustDo(t, o.Set(ctx, addedSyncLine, src))
+
+	got := probeIDs(t, o, src)
+	want := []domain.ProbeID{builtin.ProbeKCMWorkqueueAdd, builtin.ProbeKCMDeploymentSync, "kcm-process-next", "kcm-sync-line"}
+	if !equalIDs(got, want) {
+		t.Errorf("ProbesFor = %v, want %v", got, want)
+	}
+	probes, err := o.ProbesFor(ctx, kcm, src)
+	mustDo(t, err)
+	if probes[1].Condition != replaced.Condition {
+		t.Errorf("replaced probe condition = %q, want %q", probes[1].Condition, replaced.Condition)
+	}
+
+	listed, err := o.List(ctx, kcm, src)
+	mustDo(t, err)
+	wantListed := []usecase.ListedProbe{
+		{Probe: kcmProbes[0], Origin: usecase.ProbeBuiltin},
+		{Probe: kcmProbes[2], Origin: usecase.ProbeBuiltin, Removed: true},
+		{Probe: replaced, Origin: usecase.ProbeAdded, Replaces: true},
+		{Probe: addedProcessNext, Origin: usecase.ProbeAdded},
+		{Probe: addedSyncLine, Origin: usecase.ProbeAdded},
+	}
+	if len(listed) != len(wantListed) {
+		t.Fatalf("List = %d probes, want %d: %+v", len(listed), len(wantListed), listed)
+	}
+	for i, w := range wantListed {
+		l := listed[i]
+		if l.Probe.ID != w.Probe.ID || l.Origin != w.Origin || l.Removed != w.Removed || l.Replaces != w.Replaces || l.Inactive != w.Inactive {
+			t.Errorf("List[%d] = %s %s removed=%v replaces=%v inactive=%v, want %s %s removed=%v replaces=%v inactive=%v",
+				i, l.Probe.ID, l.Origin, l.Removed, l.Replaces, l.Inactive, w.Probe.ID, w.Origin, w.Removed, w.Replaces, w.Inactive)
+		}
+	}
+
+	// 行の定義は、書いたときと違う版では使わず、一覧では Inactive にする。置き換えた入口の定義は版によらない。
+	other := src
+	other.Commit = "b137b137b137b137b137b137b137b137b137b137"
+	if got := probeIDs(t, o, other); containsID(got, "kcm-sync-line") || !containsID(got, builtin.ProbeKCMDeploymentSync) {
+		t.Errorf("ProbesFor at another commit = %v, want the line probe left out", got)
+	}
+	listed, err = o.List(ctx, kcm, other)
+	mustDo(t, err)
+	if l := listed[len(listed)-1]; l.Probe.ID != "kcm-sync-line" || !l.Inactive {
+		t.Errorf("last listed at another commit = %s inactive=%v, want kcm-sync-line inactive", l.Probe.ID, l.Inactive)
+	}
+
+	// 戻すと組み込みの定義が出てくる。足した定義を外すと、組み込みの同じ ID も外れたままになる（Restore で戻る）。
+	mustDo(t, o.Restore(ctx, kcm, "kcm-lease-renew"))
+	mustDo(t, o.Remove(ctx, kcm, builtin.ProbeKCMDeploymentSync))
+	if got := probeIDs(t, o, src); containsID(got, builtin.ProbeKCMDeploymentSync) || !containsID(got, "kcm-lease-renew") {
+		t.Errorf("ProbesFor after Restore and Remove = %v", got)
+	}
+	mustDo(t, o.Restore(ctx, kcm, builtin.ProbeKCMDeploymentSync))
+	probes, err = o.ProbesFor(ctx, kcm, src)
+	mustDo(t, err)
+	for _, p := range probes {
+		if p.ID == builtin.ProbeKCMDeploymentSync && p.Condition != "" {
+			t.Errorf("restored probe = %+v, want the builtin one", p)
+		}
+	}
+
+	// ほかのコンポーネントには効かない。
+	if got := probeIDs(t, o, src, "etcd"); len(got) != 0 {
+		t.Errorf("ProbesFor(etcd) = %v, want none", got)
+	}
+}
+
+func TestProbeOverridesErrors(t *testing.T) {
+	ctx := testContext(t)
+	o := usecase.NewProbeOverrides(probefake.New(kcmProbes...))
+	bad := []domain.Probe{
+		{},
+		{ID: "x", Component: kcm, Function: "main.f", Detail: domain.DetailStep},
+		{ID: "x", Component: kcm, Function: "main.f", Detail: "everything", StepKind: "k"},
+		{ID: "x", Component: kcm, Function: "main.f x", Detail: domain.DetailStep, StepKind: "k"},
+		{ID: "x", Component: kcm, Function: "main.f", File: "../a.go", Line: 1, Detail: domain.DetailStep, StepKind: "k"},
+		{ID: "x", Component: kcm, Function: "main.f", Condition: "a ==", Detail: domain.DetailStep, StepKind: "k"},
+	}
+	for _, p := range bad {
+		if err := o.Set(ctx, p, deploymentHeader.Source); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("Set(%+v) = %v, want ErrInvalidArgument", p, err)
+		}
+	}
+	noCommit := deploymentHeader.Source
+	noCommit.Commit = ""
+	if err := o.Set(ctx, addedSyncLine, noCommit); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("Set of a line probe without a commit = %v, want ErrInvalidArgument", err)
+	}
+	if err := o.Remove(ctx, "", "x"); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("Remove without a component = %v, want ErrInvalidArgument", err)
+	}
+	if err := o.Restore(ctx, kcm, "kcm-lease-renew"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Restore of a probe that is not removed = %v, want ErrNotFound", err)
+	}
+	if got := probeIDs(t, o, deploymentHeader.Source); len(got) != len(kcmProbes) {
+		t.Errorf("ProbesFor after failed changes = %v, want the builtin probes unchanged", got)
+	}
+}
+
+// TestProbeEditorAppliesWhileRecording は、記録の途中に足した定義と外した定義が、プロセスを止めずにすぐ効くこと、
+// 定義のなかったコンポーネントに取り付くこと、記録していないときは次の記録から効くことを確かめる。
+func TestProbeEditorAppliesWhileRecording(t *testing.T) {
+	ctx := testContext(t)
+	fake := tracerfake.New(kcmProcess, etcdProcess)
+	s := newEditorSetup(t, fake)
+
+	if _, err := s.tracing.Start(ctx, domain.TraceHeader{Source: deploymentHeader.Source}); err != nil {
+		t.Fatal(err)
+	}
+	fake.Run(kcmProcess, tracerfake.Call{Function: fnProcessNext, Goroutine: 21})
+	mustDo(t, s.editor.Set(ctx, addedProcessNext, deploymentHeader.Source))
+	mustDo(t, s.editor.Remove(ctx, kcm, builtin.ProbeKCMDeploymentSync))
+	mustDo(t, s.editor.Set(ctx, addedTxn, deploymentHeader.Source))
+	fake.Run(kcmProcess, tracerfake.Call{Function: fnProcessNext, Goroutine: 21})
+	fake.Run(kcmProcess, syncDeployment("default/web"))
+	fake.Run(kcmProcess, workqueueAdd("default/web"))
+	fake.Run(etcdProcess, tracerfake.Call{Function: addedTxn.Function, Goroutine: 7})
+
+	tr, err := s.tracing.Stop(ctx)
+	mustDo(t, err)
+	for kind, want := range map[string]int{"process-next": 1, "controller-sync": 0, "workqueue-add": 1, "etcd-txn": 1} {
+		if got := len(stepIDs(t, tr, kind)); got != want {
+			t.Errorf("%s steps = %d, want %d (steps %+v)", kind, got, want, tr.Steps)
+		}
+	}
+
+	// 記録していないときに戻すと、次の記録から効く。
+	mustDo(t, s.editor.Restore(ctx, kcm, builtin.ProbeKCMDeploymentSync))
+	if _, err := s.tracing.Start(ctx, domain.TraceHeader{Source: deploymentHeader.Source}); err != nil {
+		t.Fatal(err)
+	}
+	fake.Run(kcmProcess, syncDeployment("default/web"))
+	tr, err = s.tracing.Stop(ctx)
+	mustDo(t, err)
+	if got := len(stepIDs(t, tr, "controller-sync")); got != 1 {
+		t.Errorf("controller-sync steps in the next recording = %d, want 1", got)
+	}
+}
+
+// TestProbeEditorKeepsChangeWhenNotApplied は、記録の途中への反映に失敗しても、変更は持ったまま
+// ErrProbesNotApplied を返すことと、定義の誤りでは何も変えないことを確かめる。
+func TestProbeEditorKeepsChangeWhenNotApplied(t *testing.T) {
+	ctx := testContext(t)
+	fake := tracerfake.New(kcmProcess)
+	failing := &failingSetProbes{Tracer: fake}
+	s := newEditorSetup(t, failing)
+
+	if _, err := s.tracing.Start(ctx, domain.TraceHeader{Source: deploymentHeader.Source}); err != nil {
+		t.Fatal(err)
+	}
+	failing.setFailing(true)
+	if err := s.editor.Set(ctx, addedProcessNext, deploymentHeader.Source); !errors.Is(err, usecase.ErrProbesNotApplied) {
+		t.Errorf("Set while SetProbes fails = %v, want ErrProbesNotApplied", err)
+	}
+	if got := probeIDs(t, s.overrides, deploymentHeader.Source); !containsID(got, "kcm-process-next") {
+		t.Errorf("ProbesFor after a failed apply = %v, want the added probe kept", got)
+	}
+	if err := s.editor.Set(ctx, domain.Probe{ID: "x"}, deploymentHeader.Source); !errors.Is(err, domain.ErrInvalidArgument) || errors.Is(err, usecase.ErrProbesNotApplied) {
+		t.Errorf("Set of an invalid probe = %v, want only ErrInvalidArgument", err)
+	}
+	// 次の変更で反映できれば、前の変更も一緒に効く。
+	failing.setFailing(false)
+	mustDo(t, s.editor.Remove(ctx, kcm, "kcm-lease-renew"))
+	fake.Run(kcmProcess, tracerfake.Call{Function: fnProcessNext, Goroutine: 21})
+	tr, err := s.tracing.Stop(ctx)
+	mustDo(t, err)
+	if got := len(stepIDs(t, tr, "process-next")); got != 1 {
+		t.Errorf("process-next steps = %d, want 1", got)
+	}
+
+	if _, err := usecase.NewProbeEditor(nil, s.tracing); err == nil {
+		t.Error("NewProbeEditor without overrides = nil, want an error")
+	}
+	if _, err := usecase.NewProbeEditor(s.overrides, nil); err == nil {
+		t.Error("NewProbeEditor without a reloader = nil, want an error")
+	}
+}
+
+type editorSetup struct {
+	overrides *usecase.ProbeOverrides
+	tracing   *usecase.Tracing
+	editor    *usecase.ProbeEditor
+}
+
+func newEditorSetup(t *testing.T, tracer port.Tracer) editorSetup {
+	t.Helper()
+	overrides := usecase.NewProbeOverrides(probefake.New(kcmProbes...))
+	rec := newRecorder(t, usecase.RecorderConfig{Tracer: tracer, Probes: overrides, Rules: builtinRules(t), Store: storefake.New()})
+	tracing, err := usecase.NewTracing(usecase.TracingConfig{
+		Recorder: rec,
+		Targets: fixedTargets{
+			{Process: kcmProcess, Source: deploymentHeader.Source},
+			{Process: etcdProcess, Source: deploymentHeader.Source},
+		},
+		QuietPeriod: time.Hour, MaxDuration: time.Hour, RestartGrace: testRestartGrace,
+		Now: func() time.Time { return deploymentHeader.StartedAt },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	editor, err := usecase.NewProbeEditor(overrides, tracing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return editorSetup{overrides: overrides, tracing: tracing, editor: editor}
+}
+
+// failingSetProbes は、setFailing(true) のあいだ、取り付けたセッションの SetProbes を失敗させる。取り付けは通す。
+type failingSetProbes struct {
+	port.Tracer
+	mu      sync.Mutex
+	failing bool
+}
+
+func (f *failingSetProbes) setFailing(v bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failing = v
+}
+
+func (f *failingSetProbes) Attach(ctx context.Context, p domain.Process) (port.TraceSession, error) {
+	s, err := f.Tracer.Attach(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return failingSession{TraceSession: s, f: f}, nil
+}
+
+type failingSession struct {
+	port.TraceSession
+	f *failingSetProbes
+}
+
+func (s failingSession) SetProbes(ctx context.Context, probes []domain.Probe) error {
+	s.f.mu.Lock()
+	failing := s.f.failing
+	s.f.mu.Unlock()
+	if failing {
+		return errors.New("probes refused")
+	}
+	return s.TraceSession.SetProbes(ctx, probes)
+}
+
+func probeIDs(t *testing.T, c port.ProbeCatalog, src domain.ResolvedSource, component ...domain.ComponentName) []domain.ProbeID {
+	t.Helper()
+	comp := kcm
+	if len(component) > 0 {
+		comp = component[0]
+	}
+	probes, err := c.ProbesFor(testContext(t), comp, src)
+	mustDo(t, err)
+	out := make([]domain.ProbeID, 0, len(probes))
+	for _, p := range probes {
+		out = append(out, p.ID)
+	}
+	return out
+}
+
+func containsID(ids []domain.ProbeID, id domain.ProbeID) bool {
+	for _, x := range ids {
+		if x == id {
+			return true
+		}
+	}
+	return false
+}
+
+func equalIDs(a, b []domain.ProbeID) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func mustDo(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
