@@ -19,6 +19,8 @@ func init() {
 			Dir:          filepath.Join(env.WorkDir, "components"),
 			Catalog:      env.Catalog,
 			Certificates: issuer,
+			// 箱のエージェントでは、Mac が置いた Kubernetes の認証局をコンポーネントの証明書に使う（0014）。
+			PlacedCertificates: env.KubernetesCredentials,
 		})
 	})
 }

@@ -87,7 +87,7 @@ func newAgentServer(ctx context.Context, opts agentOptions) (_ *agentServer, err
 	if err != nil {
 		return nil, err
 	}
-	env := Env{WorkDir: opts.workDir, Use: opts.use}
+	env := Env{WorkDir: opts.workDir, Use: opts.use, KubernetesCredentials: creds.Kubernetes}
 	if err := os.MkdirAll(env.WorkDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create work directory: %w", err)
 	}
