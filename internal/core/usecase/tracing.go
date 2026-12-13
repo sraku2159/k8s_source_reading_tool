@@ -198,18 +198,6 @@ func (t *Tracing) Restarted(ctx context.Context, target Target, mark domain.Rest
 	)
 }
 
-// SetOverhead は、記録の途中のトレース id が完了するときに入れる追跡の負荷の計測値を決める（#396）。
-// id を記録していなければ（自動で終えたあとも）domain.ErrNotFound、終えている途中なら domain.ErrTraceFinished を返す。
-func (t *Tracing) SetOverhead(id domain.TraceID, o domain.Overhead) error {
-	t.mu.Lock()
-	a := t.cur
-	t.mu.Unlock()
-	if a == nil || a.rec.ID() != id {
-		return fmt.Errorf("set overhead: trace %s is not being recorded: %w", id, domain.ErrNotFound)
-	}
-	return a.rec.SetOverhead(o)
-}
-
 // Stop は記録の途中のトレースを終え、完了したトレースを返す（エラーは Recording.Stop のもの）。
 // 記録していなければ domain.ErrNotFound を返す（自動で終えたあとも）。ctx は終わるのを待つあいだだけ使い、
 // ctx が先に終わっても記録は終える（結果は OnStop に渡す）。

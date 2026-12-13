@@ -22,7 +22,6 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetes"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -193,36 +192,4 @@ func waitFor(t *testing.T, cond func() bool) {
 		}
 		time.Sleep(time.Second)
 	}
-}
-
-// オブジェクトの変更の受け取り（#396）。テストのための namespace を2つ作り、終わるときに消す。
-func TestAPIServerContractObjectWatcher(t *testing.T) {
-	kubeconfig := apiServerKubeconfig(t)
-	namespaceKind := domain.GroupVersionKind{Version: "v1", Kind: "Namespace"}
-	contract.RunObjectWatcher(t, func(t *testing.T) contract.ObjectWatcherFixture {
-		s := newSubmitter(t, kubeconfig)
-		ctx := context.Background()
-		suffix := uniqueSuffix()
-		namespaces := []string{"kaidoku-watch-" + suffix, "kaidoku-watch-other-" + suffix}
-		for _, ns := range namespaces {
-			obj := domain.Object{GVK: namespaceKind, Name: ns, Manifest: []byte("metadata:\n  name: " + ns + "\n")}
-			if _, err := s.Submit(ctx, obj, domain.OperationCreate); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _, _ = s.Submit(context.Background(), obj, domain.OperationDelete) })
-		}
-		w, err := kubernetes.NewObjectWatcher(kubernetes.Config{Kubeconfig: kubeconfig})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return contract.ObjectWatcherFixture{
-			Watcher:   w,
-			Namespace: namespaces[0],
-			Other:     namespaces[1],
-			Create: func(ctx context.Context, namespace, name string) (string, error) {
-				res, err := s.Submit(ctx, domain.Object{GVK: configMap, Namespace: namespace, Name: name, Manifest: []byte("data:\n  mode: a\n")}, domain.OperationCreate)
-				return res.UID, err
-			},
-		}
-	})
 }
