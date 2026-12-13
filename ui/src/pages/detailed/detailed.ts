@@ -2,40 +2,37 @@ import { Code } from "@connectrpc/connect";
 import type { DetailedFunction } from "../../gen/ui/v1/ui_pb";
 import { failureMessage, type FailureReasons } from "../../api/failure";
 
-/** 指定できる深さの範囲（両端を含む）。ListDetailedFunctions が返す。 */
-export interface DepthRange {
-  min: number;
-  max: number;
+/** スナップショットを取る回数の既定と上限。ListDetailedFunctions が返す。 */
+export interface CaptureLimits {
+  /** 回数を指定していない関数（limit が 0）で、スナップショットを取る回数。 */
+  defaultLimit: number;
+  /** 指定できる回数の上限。下限は 1。 */
+  maxLimit: number;
 }
 
-/**
- * 新しく指定するときに入れておく深さ。1 は変数そのものと1段先（ポインタの先の構造体のフィールドまで）なので、
- * 2 にするとフィールドのポインタの先まで見える。範囲の外なら範囲に収める。
- */
-const preferredDepth = 2;
-
-/** 新しく指定するときの既定の深さ。 */
-export function defaultDepth(range: DepthRange): number {
-  return Math.min(Math.max(preferredDepth, range.min), range.max);
+/** 選べる回数を小さい順に返す（1 から上限まで）。上限が 1 より小さければ空。 */
+export function limitChoices(limits: CaptureLimits): number[] {
+  return Array.from({ length: Math.max(limits.maxLimit, 0) }, (_, i) => i + 1);
 }
 
-/** 選べる深さを小さい順に返す。範囲が空なら空。 */
-export function depthChoices(range: DepthRange): number[] {
-  return range.max < range.min ? [] : Array.from({ length: range.max - range.min + 1 }, (_, i) => range.min + i);
+/** 関数 f でスナップショットを取る回数。指定していなければ（0）既定の回数。 */
+export function effectiveLimit(f: Pick<DetailedFunction, "limit">, limits: CaptureLimits): number {
+  return f.limit === 0 ? limits.defaultLimit : f.limit;
 }
 
-/** 深さの意味の一言。 */
-export function describeDepth(depth: number): string {
-  return depth <= 1 ? "変数そのものと、その1段先まで" : `変数から ${depth} 段先まで`;
+/** 回数の選択肢の文字。既定の回数には「（デフォルト）」を付ける。 */
+export function limitLabel(limit: number, limits: CaptureLimits): string {
+  return limit === limits.defaultLimit ? `${limit}（デフォルト）` : `${limit}`;
 }
 
-/** 深さの指定の説明（画面に1回出す）。 */
-export const depthExplanation =
-  "深さは、ポインタ、interface、文字列やスライスの中身を、何段先まで開いて記録するかです。それより先は、スナップショットかブレークポイントで開けます。";
+/** スナップショットを取る回数の説明（画面に1回出す）。 */
+export function limitExplanation(limits: CaptureLimits): string {
+  return `指定した関数が呼ばれると、そのときのプロセスのスナップショットを取ります。1回の記録（1回の送信）で取るのは、関数ごとに、呼ばれた最初の N 回だけです。N は 1〜${limits.maxLimit} で選べて、デフォルトは ${limits.defaultLimit} です。`;
+}
 
 /** 指定がいつ効くかの説明。 */
 export const whenEffectiveNote =
-  "指定や深さの変更は、次に記録を始めるとき（次の送信）から効きます。記録の途中のトレースと、記録済みのトレースは変わりません。";
+  "指定や回数の変更は、次に記録を始めるとき（次の送信）から効きます。記録の途中のトレースと、記録済みのトレースは変わりません。";
 
 /** 詳しく記録する関数のページを、component と関数 fn が入った状態で開くリンク先。 */
 export function detailedFunctionLink(component: string, fn: string): string {

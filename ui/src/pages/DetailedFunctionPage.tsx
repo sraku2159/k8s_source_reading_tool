@@ -2,28 +2,28 @@ import { useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 import type { DetailedFunction } from "../gen/ui/v1/ui_pb";
 import {
-  defaultDepth,
-  depthChoices,
-  depthExplanation,
-  describeDepth,
   detailedKey,
+  effectiveLimit,
+  limitChoices,
+  limitExplanation,
+  limitLabel,
   parseFunctionName,
   whenEffectiveNote,
-  type DepthRange,
+  type CaptureLimits,
 } from "./detailed/detailed";
 import { useDetailedFunctions, type DetailedList } from "./detailed/useDetailedFunctions";
 import { ComponentListError, ComponentSelect, useComponentChoice } from "./overview/ComponentSelect";
 import { shortFunction } from "./trace/stepFlow";
 
 /**
- * 詳しく記録する関数のページ。コンポーネントと関数の名前と深さを選んで指定し、指定した関数の深さを変えたり外したり
- * する。指定した関数を通ったステップでは、スタックのすべてのフレームの引数とローカル変数を記録する。
+ * 詳しく記録する関数のページ。コンポーネントと関数の名前と、スナップショットを取る回数を選んで指定し、指定した関数の
+ * 回数を変えたり外したりする。指定した関数を通ったステップでは、スタックのすべてのフレームの引数とローカル変数を記録する。
  * ステップのページのフレームから開くと、そのコンポーネントと関数（?component=&function=）が入った状態で開く。
  */
 export function DetailedFunctionPage() {
   const { list, actionError, set, remove } = useDetailedFunctions();
   const [done, setDone] = useState<string>();
-  const range = list.state === "loaded" ? list.range : undefined;
+  const limits = list.state === "loaded" ? list.limits : undefined;
   const run = (result: Promise<boolean>, message: string) =>
     result.then((ok) => {
       setDone(ok ? message : undefined);
@@ -36,13 +36,16 @@ export function DetailedFunctionPage() {
         指定した関数を通ったステップでは、スタックのすべてのフレームの引数とローカル変数を記録します。interface
         の値は具象型も記録します。
       </p>
-      <p>{depthExplanation}</p>
+      {limits ? <p>{limitExplanation(limits)}</p> : null}
       <p>{whenEffectiveNote}</p>
-      {range ? (
+      {limits ? (
         <SetForm
-          range={range}
-          onSet={(component, fn, depth) =>
-            run(set(component, fn, depth), `${shortFunction(fn)} を深さ ${depth} で指定しました。`)
+          limits={limits}
+          onSet={(component, fn, limit) =>
+            run(
+              set(component, fn, limit),
+              `${shortFunction(fn)} を指定しました。スナップショットを取る回数は ${limit} です。`,
+            )
           }
         />
       ) : null}
@@ -55,8 +58,11 @@ export function DetailedFunctionPage() {
       <h2>指定した関数</h2>
       <DetailedListView
         list={list}
-        onDepth={(f, depth) =>
-          void run(set(f.component, f.function, depth), `${shortFunction(f.function)} の深さを ${depth} にしました。`)
+        onLimit={(f, limit) =>
+          void run(
+            set(f.component, f.function, limit),
+            `${shortFunction(f.function)} のスナップショットを取る回数を ${limit} にしました。`,
+          )
         }
         onRemove={(f) => void run(remove(f.component, f.function), `${shortFunction(f.function)} を外しました。`)}
       />
@@ -65,16 +71,16 @@ export function DetailedFunctionPage() {
 }
 
 function SetForm({
-  range,
+  limits,
   onSet,
 }: {
-  range: DepthRange;
-  onSet: (component: string, fn: string, depth: number) => Promise<boolean>;
+  limits: CaptureLimits;
+  onSet: (component: string, fn: string, limit: number) => Promise<boolean>;
 }) {
   const [params] = useSearchParams();
   const choice = useComponentChoice(params.get("component") ?? "");
   const [text, setText] = useState(params.get("function") ?? "");
-  const [depth, setDepth] = useState(defaultDepth(range));
+  const [limit, setLimit] = useState(limits.defaultLimit);
   const [inputError, setInputError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const { selected } = choice;
@@ -88,7 +94,7 @@ function SetForm({
     }
     setInputError(undefined);
     setBusy(true);
-    void onSet(selected, parsed.function, depth).then((ok) => {
+    void onSet(selected, parsed.function, limit).then((ok) => {
       setBusy(false);
       if (ok) {
         setText("");
@@ -109,7 +115,7 @@ function SetForm({
           onChange={(e) => setText(e.target.value)}
         />
       </label>{" "}
-      <DepthSelect name="深さ" range={range} value={depth} onChange={setDepth} />{" "}
+      <LimitSelect name="スナップショットを取る回数" limits={limits} value={limit} onChange={setLimit} />{" "}
       <button type="submit" disabled={busy || selected === ""}>
         指定する
       </button>
@@ -123,25 +129,25 @@ function SetForm({
   );
 }
 
-/** 深さを選ぶ欄。name は読み上げの名前（例: syncDeployment の深さ）。 */
-function DepthSelect({
+/** スナップショットを取る回数を選ぶ欄。name は読み上げの名前（例: syncDeployment のスナップショットを取る回数）。 */
+function LimitSelect({
   name,
-  range,
+  limits,
   value,
   onChange,
 }: {
   name: string;
-  range: DepthRange;
+  limits: CaptureLimits;
   value: number;
-  onChange: (depth: number) => void;
+  onChange: (limit: number) => void;
 }) {
   return (
     <label>
-      深さ{" "}
+      スナップショットを取る回数{" "}
       <select aria-label={name} value={value} onChange={(e) => onChange(Number(e.target.value))}>
-        {depthChoices(range).map((d) => (
-          <option key={d} value={d}>
-            {d}（{describeDepth(d)}）
+        {limitChoices(limits).map((n) => (
+          <option key={n} value={n}>
+            {limitLabel(n, limits)}
           </option>
         ))}
       </select>
@@ -151,11 +157,11 @@ function DepthSelect({
 
 function DetailedListView({
   list,
-  onDepth,
+  onLimit,
   onRemove,
 }: {
   list: DetailedList;
-  onDepth: (f: DetailedFunction, depth: number) => void;
+  onLimit: (f: DetailedFunction, limit: number) => void;
   onRemove: (f: DetailedFunction) => void;
 }) {
   switch (list.state) {
@@ -174,11 +180,11 @@ function DetailedListView({
             return (
               <li key={detailedKey(f)} aria-label={`${f.component} の ${name}`}>
                 {f.component} <code title={f.function}>{name}</code>{" "}
-                <DepthSelect
-                  name={`${name} の深さ`}
-                  range={list.range}
-                  value={f.depth}
-                  onChange={(d) => onDepth(f, d)}
+                <LimitSelect
+                  name={`${name} のスナップショットを取る回数`}
+                  limits={list.limits}
+                  value={effectiveLimit(f, list.limits)}
+                  onChange={(n) => onLimit(f, n)}
                 />{" "}
                 <button type="button" aria-label={`${name} を外す`} onClick={() => onRemove(f)}>
                   外す
