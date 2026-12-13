@@ -120,7 +120,7 @@ func (c *Cluster) Status(ctx context.Context) ([]ComponentStateEvent, error) {
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now()
+	now := c.now()
 	out := make([]ComponentStateEvent, 0, len(order))
 	for _, name := range order {
 		state, err := c.processes.State(ctx, name)
