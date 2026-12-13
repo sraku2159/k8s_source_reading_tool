@@ -1,4 +1,4 @@
-package kubernetes
+package kubeclient
 
 import (
 	"context"
@@ -21,8 +21,8 @@ import (
 // 44-50 行のとおり付けた値がそのまま使われているので、付けた値を結果にする。
 const headerAuditID = "Audit-ID"
 
-// auditSlot は、1回の送信の Audit-ID。sent はリクエストに付けた値、got は応答で返った値。
-type auditSlot struct {
+// AuditSlot は、1回の送信の Audit-ID。sent はリクエストに付けた値、got は応答で返った値。
+type AuditSlot struct {
 	mu   sync.Mutex
 	sent string
 	got  string
@@ -30,14 +30,14 @@ type auditSlot struct {
 
 type auditSlotKey struct{}
 
-// withAuditID は、新しい Audit-ID を作り、それを付けて送る context を返す。
-func withAuditID(ctx context.Context) (context.Context, *auditSlot) {
-	slot := &auditSlot{sent: string(uuid.NewUUID())}
+// WithAuditID は、新しい Audit-ID を作り、それを付けて送る context を返す。
+func WithAuditID(ctx context.Context) (context.Context, *AuditSlot) {
+	slot := &AuditSlot{sent: string(uuid.NewUUID())}
 	return context.WithValue(ctx, auditSlotKey{}, slot), slot
 }
 
-// id は、kube-apiserver が返した Audit-ID を返す。応答のヘッダーになければ、付けた値を返す。
-func (s *auditSlot) id() string {
+// ID は、kube-apiserver が返した Audit-ID を返す。応答のヘッダーになければ、付けた値を返す。
+func (s *AuditSlot) ID() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.got != "" {
@@ -53,7 +53,7 @@ func wrapAudit(rt http.RoundTripper) http.RoundTripper { return auditTransport{r
 type auditTransport struct{ next http.RoundTripper }
 
 func (t auditTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	slot, ok := req.Context().Value(auditSlotKey{}).(*auditSlot)
+	slot, ok := req.Context().Value(auditSlotKey{}).(*AuditSlot)
 	if !ok {
 		return t.next.RoundTrip(req)
 	}

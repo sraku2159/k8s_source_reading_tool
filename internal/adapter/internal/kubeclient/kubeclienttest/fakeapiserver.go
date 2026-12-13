@@ -1,4 +1,6 @@
-package kubernetes_test
+// Package kubeclienttest は、kube-apiserver と話す実装のテストで共有する道具を置く。偽の kube-apiserver
+// （FakeAPIServer）、kubeconfig を書く関数、本物の kube-apiserver で動かす契約テストのための関数がある。
+package kubeclienttest
 
 import (
 	"encoding/json"
@@ -12,9 +14,19 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// fakeAPIServer は、テストのための小さな kube-apiserver。discovery（legacy の形）、OpenAPI v3、
+// FakeAPIServer が答える種類。
+var (
+	ConfigMap  = domain.GroupVersionKind{Version: "v1", Kind: "ConfigMap"}
+	Deployment = domain.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Deployment"}
+	Widget     = domain.GroupVersionKind{Group: "example.com", Version: "v1alpha1", Kind: "Widget"}
+)
+
+// FakeAPIServer は、テストのための小さな kube-apiserver。discovery（legacy の形）、OpenAPI v3、
 // 3つのリソースの作成、置き換え、削除だけに答える。
 //
 //   - v1 ConfigMap（configmaps、namespace あり）
@@ -23,7 +35,7 @@ import (
 //
 // v1 には create できない componentstatuses も置く（ListKinds に並ばないことを確かめる）。
 // Audit-ID は、リクエストのヘッダーにあればそれを、なければ作って、応答のヘッダーに返す。
-type fakeAPIServer struct {
+type FakeAPIServer struct {
 	*httptest.Server
 
 	mu      sync.Mutex
@@ -50,23 +62,25 @@ var fakeResources = []fakeResource{
 	{"example.com/v1alpha1", "widgets", "Widget", false, []string{"create", "delete", "get", "list", "update"}},
 }
 
-func newFakeAPIServer(t *testing.T) *fakeAPIServer {
+// NewFakeAPIServer は FakeAPIServer を起動する。テストが終わると止める。
+func NewFakeAPIServer(t *testing.T) *FakeAPIServer {
 	t.Helper()
-	s := &fakeAPIServer{objects: map[string]map[string]any{}}
+	s := &FakeAPIServer{objects: map[string]map[string]any{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.Close)
 	return s
 }
 
-// kubeconfig は、このサーバーを指す kubeconfig を書いてパスを返す。
-func (s *fakeAPIServer) kubeconfig(t *testing.T) string {
+// Kubeconfig は、このサーバーを指す kubeconfig を書いてパスを返す。
+func (s *FakeAPIServer) Kubeconfig(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "admin.kubeconfig")
-	writeKubeconfig(t, path, s.URL)
+	WriteKubeconfig(t, path, s.URL)
 	return path
 }
 
-func writeKubeconfig(t *testing.T, path, server string) {
+// WriteKubeconfig は、server を指す kubeconfig を path に書く。
+func WriteKubeconfig(t *testing.T, path, server string) {
 	t.Helper()
 	content := fmt.Sprintf(`apiVersion: v1
 kind: Config
@@ -89,13 +103,21 @@ current-context: fake
 	}
 }
 
-func (s *fakeAPIServer) receivedAuditIDs() []string {
+// ReceivedAuditIDs は、リクエストのヘッダーで受け取った Audit-ID を受け取った順に返す。
+func (s *FakeAPIServer) ReceivedAuditIDs() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.audits...)
 }
 
-func (s *fakeAPIServer) serve(w http.ResponseWriter, r *http.Request) {
+// SetAuditID は、応答の Audit-ID を id にする。空なら、リクエストのヘッダーの値か作った値に戻す。
+func (s *FakeAPIServer) SetAuditID(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.overrideAuditID = id
+}
+
+func (s *FakeAPIServer) serve(w http.ResponseWriter, r *http.Request) {
 	audit := r.Header.Get("Audit-ID")
 	s.mu.Lock()
 	if audit != "" {
@@ -112,16 +134,16 @@ func (s *fakeAPIServer) serve(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	switch {
 	case path == "/api":
-		writeJSON(w, http.StatusOK, map[string]any{"kind": "APIVersions", "versions": []string{"v1"},
+		WriteJSON(w, http.StatusOK, map[string]any{"kind": "APIVersions", "versions": []string{"v1"},
 			"serverAddressByClientCIDRs": []any{map[string]any{"clientCIDR": "0.0.0.0/0", "serverAddress": r.Host}}})
 		return
 	case path == "/apis":
-		writeJSON(w, http.StatusOK, map[string]any{"kind": "APIGroupList", "apiVersion": "v1", "groups": []any{
+		WriteJSON(w, http.StatusOK, map[string]any{"kind": "APIGroupList", "apiVersion": "v1", "groups": []any{
 			apiGroup("apps", "v1"), apiGroup("example.com", "v1alpha1"),
 		}})
 		return
 	case path == "/openapi/v3":
-		writeJSON(w, http.StatusOK, map[string]any{"paths": map[string]any{
+		WriteJSON(w, http.StatusOK, map[string]any{"paths": map[string]any{
 			"api/v1":                    map[string]any{"serverRelativeURL": "/openapi/v3/api/v1?hash=core1"},
 			"apis/apps/v1":              map[string]any{"serverRelativeURL": "/openapi/v3/apis/apps/v1?hash=apps1"},
 			"apis/example.com/v1alpha1": map[string]any{"serverRelativeURL": "/openapi/v3/apis/example.com/v1alpha1?hash=widget1"},
@@ -146,7 +168,7 @@ func (s *fakeAPIServer) serve(w http.ResponseWriter, r *http.Request) {
 						"verbs": res.verbs, "singularName": ""})
 				}
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"kind": "APIResourceList", "apiVersion": "v1", "groupVersion": gv, "resources": resources})
+			WriteJSON(w, http.StatusOK, map[string]any{"kind": "APIResourceList", "apiVersion": "v1", "groupVersion": gv, "resources": resources})
 			return
 		}
 	}
@@ -166,7 +188,7 @@ func gvPath(gv string) string {
 }
 
 // serveObject は、<gvPath>[/namespaces/<ns>]/<resource>[/<name>] に答える。
-func (s *fakeAPIServer) serveObject(w http.ResponseWriter, r *http.Request) {
+func (s *FakeAPIServer) serveObject(w http.ResponseWriter, r *http.Request) {
 	for _, res := range fakeResources {
 		if strings.Contains(res.name, "/") || len(res.verbs) < 3 {
 			continue
@@ -196,20 +218,20 @@ func (s *fakeAPIServer) serveObject(w http.ResponseWriter, r *http.Request) {
 	notFound(w, r.URL.Path)
 }
 
-func (s *fakeAPIServer) handleObject(w http.ResponseWriter, r *http.Request, res fakeResource, ns, name string) {
+func (s *FakeAPIServer) handleObject(w http.ResponseWriter, r *http.Request, res fakeResource, ns, name string) {
 	var body map[string]any
 	if r.Method == http.MethodPost || r.Method == http.MethodPut {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			writeStatus(w, http.StatusBadRequest, "BadRequest", err.Error())
+			WriteStatus(w, http.StatusBadRequest, "BadRequest", err.Error())
 			return
 		}
 		meta, _ := body["metadata"].(map[string]any)
 		if meta == nil || meta["name"] == "" || body["apiVersion"] != res.groupVersion || body["kind"] != res.kind {
-			writeStatus(w, http.StatusUnprocessableEntity, "Invalid", "apiVersion, kind, or metadata.name is wrong")
+			WriteStatus(w, http.StatusUnprocessableEntity, "Invalid", "apiVersion, kind, or metadata.name is wrong")
 			return
 		}
 		if gotNS, _ := meta["namespace"].(string); gotNS != ns {
-			writeStatus(w, http.StatusBadRequest, "BadRequest", fmt.Sprintf("namespace %q in body, %q in path", gotNS, ns))
+			WriteStatus(w, http.StatusBadRequest, "BadRequest", fmt.Sprintf("namespace %q in body, %q in path", gotNS, ns))
 			return
 		}
 		if r.Method == http.MethodPost {
@@ -223,7 +245,7 @@ func (s *fakeAPIServer) handleObject(w http.ResponseWriter, r *http.Request, res
 	switch {
 	case r.Method == http.MethodPost && name != "":
 		if exists {
-			writeStatus(w, http.StatusConflict, "AlreadyExists", key+" already exists")
+			WriteStatus(w, http.StatusConflict, "AlreadyExists", key+" already exists")
 			return
 		}
 		s.rv++
@@ -231,10 +253,10 @@ func (s *fakeAPIServer) handleObject(w http.ResponseWriter, r *http.Request, res
 		meta["uid"] = "uid-" + strconv.Itoa(s.rv)
 		meta["resourceVersion"] = strconv.Itoa(s.rv)
 		s.objects[key] = body
-		writeJSON(w, http.StatusCreated, body)
+		WriteJSON(w, http.StatusCreated, body)
 	case r.Method == http.MethodPut:
 		if !exists {
-			writeStatus(w, http.StatusNotFound, "NotFound", key+" not found")
+			WriteStatus(w, http.StatusNotFound, "NotFound", key+" not found")
 			return
 		}
 		s.rv++
@@ -242,31 +264,33 @@ func (s *fakeAPIServer) handleObject(w http.ResponseWriter, r *http.Request, res
 		meta["uid"] = current["metadata"].(map[string]any)["uid"]
 		meta["resourceVersion"] = strconv.Itoa(s.rv)
 		s.objects[key] = body
-		writeJSON(w, http.StatusOK, body)
+		WriteJSON(w, http.StatusOK, body)
 	case r.Method == http.MethodDelete:
 		if !exists {
-			writeStatus(w, http.StatusNotFound, "NotFound", key+" not found")
+			WriteStatus(w, http.StatusNotFound, "NotFound", key+" not found")
 			return
 		}
 		delete(s.objects, key)
-		writeJSON(w, http.StatusOK, current)
+		WriteJSON(w, http.StatusOK, current)
 	default:
-		writeStatus(w, http.StatusMethodNotAllowed, "MethodNotAllowed", r.Method+" "+r.URL.Path)
+		WriteStatus(w, http.StatusMethodNotAllowed, "MethodNotAllowed", r.Method+" "+r.URL.Path)
 	}
 }
 
-func writeJSON(w http.ResponseWriter, code int, v any) {
+// WriteJSON は、v を JSON にして code の応答で返す。
+func WriteJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func writeStatus(w http.ResponseWriter, code int, reason, message string) {
-	writeJSON(w, code, map[string]any{"kind": "Status", "apiVersion": "v1", "status": "Failure", "reason": reason, "message": message, "code": code})
+// WriteStatus は、kube-apiserver の失敗の応答（Status）を返す。
+func WriteStatus(w http.ResponseWriter, code int, reason, message string) {
+	WriteJSON(w, code, map[string]any{"kind": "Status", "apiVersion": "v1", "status": "Failure", "reason": reason, "message": message, "code": code})
 }
 
 func notFound(w http.ResponseWriter, path string) {
-	writeStatus(w, http.StatusNotFound, "NotFound", path+" not found")
+	WriteStatus(w, http.StatusNotFound, "NotFound", path+" not found")
 }
 
 // openAPIDocs は、group と version ごとの OpenAPI v3 の文書。kube-apiserver が返す形（allOf で説明を付けた
@@ -328,4 +352,30 @@ var openAPIDocs = map[string]string{
     "x-kubernetes-group-version-kind":[{"group":"example.com","kind":"Widget","version":"v1alpha1"}]},
   "io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta":{"type":"object","properties":{"name":{"type":"string"}}}
 }}}`,
+}
+
+// APIServerKubeconfig は、本物の kube-apiserver で動かすテストの kubeconfig のパス（KAIDOKU_KUBECONFIG）を返す。
+// なければテストを失敗にする。
+func APIServerKubeconfig(t *testing.T) string {
+	t.Helper()
+	path := os.Getenv("KAIDOKU_KUBECONFIG")
+	if path == "" {
+		t.Fatal("set KAIDOKU_KUBECONFIG to the kubeconfig of a running cluster")
+	}
+	return path
+}
+
+// UniqueSuffix は、テストで作るオブジェクトの名前に付ける、実行ごとに違う文字列を返す。
+func UniqueSuffix() string { return fmt.Sprintf("%d", time.Now().UnixNano()%1_000_000_000) }
+
+// WaitFor は、cond が真を返すまで1秒ごとに呼ぶ。1分で真にならなければテストを失敗にする。
+func WaitFor(t *testing.T, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(time.Minute)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out")
+		}
+		time.Sleep(time.Second)
+	}
 }

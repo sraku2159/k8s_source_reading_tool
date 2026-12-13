@@ -1,0 +1,94 @@
+package kubernetes_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/kubeclient/kubeclienttest"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/kubernetes"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+var (
+	configMap = kubeclienttest.ConfigMap
+	widget    = kubeclienttest.Widget
+)
+
+func newSubmitter(t *testing.T, kubeconfig string) *kubernetes.Submitter {
+	t.Helper()
+	s, err := kubernetes.NewSubmitter(kubernetes.Config{Kubeconfig: kubeconfig})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestContractObjectSubmitter(t *testing.T) {
+	contract.RunObjectSubmitter(t, func(t *testing.T) contract.ObjectSubmitterFixture {
+		return contract.ObjectSubmitterFixture{
+			Submitter: newSubmitter(t, kubeclienttest.NewFakeAPIServer(t).Kubeconfig(t)),
+			Object:    domain.Object{GVK: configMap, Namespace: "default", Name: "settings", Manifest: []byte("data:\n  mode: a\n")},
+			Updated:   domain.Object{GVK: configMap, Namespace: "default", Name: "settings", Manifest: []byte("data:\n  mode: b\n")},
+		}
+	})
+}
+
+// 送信のたびに Audit-ID を作ってヘッダーに付け、kube-apiserver が返した値を結果にする。
+func TestSubmitSendsAuditID(t *testing.T) {
+	srv := kubeclienttest.NewFakeAPIServer(t)
+	s := newSubmitter(t, srv.Kubeconfig(t))
+	ctx := context.Background()
+	obj := domain.Object{GVK: widget, Name: "w1", Manifest: []byte("spec:\n  size: small\n")}
+	created, err := s.Submit(ctx, obj, domain.OperationCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := s.Submit(ctx, obj, domain.OperationDelete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := srv.ReceivedAuditIDs()
+	if !slices.Contains(got, created.AuditID) || !slices.Contains(got, deleted.AuditID) || created.AuditID == deleted.AuditID {
+		t.Errorf("results' Audit-IDs %q, %q; the server received %v", created.AuditID, deleted.AuditID, got)
+	}
+
+	srv.SetAuditID("from-server")
+	res, err := s.Submit(ctx, obj, domain.OperationCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.AuditID != "from-server" {
+		t.Errorf("Audit-ID = %q, want the value the server returned", res.AuditID)
+	}
+}
+
+// マニフェストにない apiVersion、kind、name、namespace は Object から埋め、食い違えば ErrInvalidArgument。
+// namespace のない種類では namespace を外す。
+func TestSubmitManifestFields(t *testing.T) {
+	s := newSubmitter(t, kubeclienttest.NewFakeAPIServer(t).Kubeconfig(t))
+	ctx := context.Background()
+	for name, tc := range map[string]struct {
+		obj  domain.Object
+		want error
+	}{
+		"filled from the object": {domain.Object{GVK: configMap, Name: "a", Manifest: []byte("data: {}\n")}, nil},
+		"json manifest":          {domain.Object{GVK: configMap, Namespace: "default", Manifest: []byte(`{"metadata":{"name":"b"}}`)}, nil},
+		"namespace dropped":      {domain.Object{GVK: widget, Namespace: "default", Name: "c", Manifest: []byte("spec: {}\n")}, nil},
+		"kind differs":           {domain.Object{GVK: configMap, Name: "d", Manifest: []byte("kind: Secret\n")}, domain.ErrInvalidArgument},
+		"name differs":           {domain.Object{GVK: configMap, Name: "e", Manifest: []byte("metadata:\n  name: other\n")}, domain.ErrInvalidArgument},
+		"no name":                {domain.Object{GVK: configMap}, domain.ErrInvalidArgument},
+		"not an object":          {domain.Object{GVK: configMap, Name: "f", Manifest: []byte("- a\n")}, domain.ErrInvalidArgument},
+		"unknown kind":           {domain.Object{GVK: domain.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Nope"}, Name: "g"}, domain.ErrNotFound},
+		"unknown group":          {domain.Object{GVK: domain.GroupVersionKind{Group: "nope.invalid", Version: "v1", Kind: "Nope"}, Name: "h"}, domain.ErrNotFound},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := s.Submit(ctx, tc.obj, domain.OperationCreate)
+			if tc.want == nil && err != nil || tc.want != nil && !errors.Is(err, tc.want) {
+				t.Errorf("Submit = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}

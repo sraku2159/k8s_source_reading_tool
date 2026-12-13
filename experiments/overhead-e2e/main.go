@@ -29,8 +29,9 @@ import (
 	rulebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/fake"
 	eventfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/fake"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetes"
 	objectidentifierfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectidentifier/fake"
+	kubesubmitter "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/kubernetes"
+	kubewatcher "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectwatcher/kubernetes"
 	probebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/builtin"
 	probecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf"
@@ -146,10 +147,10 @@ func main() {
 		log.Printf("target %s pid %d", t.Process.Component, t.Process.PID)
 	}
 
-	cfg := kubernetes.Config{Kubeconfig: *kubeconfig}
-	sub, err := kubernetes.NewSubmitter(cfg)
+	cfg := kubesubmitter.Config{Kubeconfig: *kubeconfig}
+	sub, err := kubesubmitter.NewSubmitter(cfg)
 	must(err)
-	watcher, err := kubernetes.NewObjectWatcher(cfg)
+	watcher, err := kubewatcher.NewObjectWatcher(cfg)
 	must(err)
 	store, err := tracestorefile.New(*out)
 	must(err)

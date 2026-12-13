@@ -22,7 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetes"
+	kubesubmitter "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/kubernetes"
+	kubewatcher "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectwatcher/kubernetes"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
@@ -65,12 +66,12 @@ func main() {
 	warm := flag.Int("warm", 2, "慣らしの組の数（結果に残さない）")
 	out := flag.String("out", "runs.tsv", "結果")
 	flag.Parse()
-	cfg := kubernetes.Config{Kubeconfig: *kubeconfig}
-	sub, err := kubernetes.NewSubmitter(cfg)
+	cfg := kubesubmitter.Config{Kubeconfig: *kubeconfig}
+	sub, err := kubesubmitter.NewSubmitter(cfg)
 	if err != nil {
 		log.Fatal(err)
 	}
-	w, err := kubernetes.NewObjectWatcher(cfg)
+	w, err := kubewatcher.NewObjectWatcher(cfg)
 	if err != nil {
 		log.Fatal(err)
 	}

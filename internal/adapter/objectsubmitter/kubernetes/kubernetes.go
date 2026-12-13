@@ -1,3 +1,6 @@
+// Package kubernetes は、port.ObjectSubmitter を client-go の dynamic client で実装する。作成は POST、更新は PUT、
+// 削除は DELETE で送る。Audit-ID は送信ごとに作ってリクエストのヘッダーに付け、kube-apiserver が返したヘッダーの
+// 値を結果にする。クラスタへの接続は internal/adapter/internal/kubeclient と共有する。
 package kubernetes
 
 import (
@@ -5,18 +8,21 @@ import (
 	"encoding/json"
 	"fmt"
 
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/yaml"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/kubeclient"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// defaultNamespace は、namespace のある種類で Object.Namespace が空のときに使う namespace（kubectl と同じ）。
-const defaultNamespace = "default"
+// Name は登録名。
+const Name = "kubernetes"
+
+// Config は、クラスタへの接続の設定。
+type Config = kubeclient.Config
 
 // Submitter は port.ObjectSubmitter の実装。
 //
@@ -24,14 +30,14 @@ const defaultNamespace = "default"
 // 更新は、マニフェストに resourceVersion がなければ条件を付けずに置き換える。kube-apiserver が PUT での作成を
 // 許す種類（Lease など）では、対象がなくても更新で作成される。
 type Submitter struct {
-	conn *connection
+	conn *kubeclient.Connection
 }
 
 var _ port.ObjectSubmitter = (*Submitter)(nil)
 
 // NewSubmitter は Submitter を返す。作るだけではクラスタに接続しない。
 func NewSubmitter(cfg Config) (*Submitter, error) {
-	conn, err := newConnection(cfg)
+	conn, err := kubeclient.NewConnection(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -40,28 +46,28 @@ func NewSubmitter(cfg Config) (*Submitter, error) {
 
 // Submit は port.ObjectSubmitter を満たす。
 func (s *Submitter) Submit(ctx context.Context, obj domain.Object, op domain.Operation) (domain.SubmitResult, error) {
-	cl, err := s.conn.clients()
+	cl, err := s.conn.Clients()
 	if err != nil {
 		return domain.SubmitResult{}, err
 	}
 	return submit(ctx, cl, obj, op)
 }
 
-func submit(ctx context.Context, cl *clients, obj domain.Object, op domain.Operation) (domain.SubmitResult, error) {
-	res, err := lookupResource(cl.discovery, obj.GVK)
+func submit(ctx context.Context, cl *kubeclient.Clients, obj domain.Object, op domain.Operation) (domain.SubmitResult, error) {
+	res, err := kubeclient.LookupResource(cl.Discovery, obj.GVK)
 	if err != nil {
 		return domain.SubmitResult{}, err
 	}
-	u, err := toUnstructured(obj, res.namespaced)
+	u, err := toUnstructured(obj, res.Namespaced)
 	if err != nil {
 		return domain.SubmitResult{}, err
 	}
-	var client dynamic.ResourceInterface = cl.dynamic.Resource(res.gvr)
-	if res.namespaced {
-		client = cl.dynamic.Resource(res.gvr).Namespace(u.GetNamespace())
+	var client dynamic.ResourceInterface = cl.Dynamic.Resource(res.GVR)
+	if res.Namespaced {
+		client = cl.Dynamic.Resource(res.GVR).Namespace(u.GetNamespace())
 	}
 
-	ctx, audit := withAuditID(ctx)
+	ctx, audit := kubeclient.WithAuditID(ctx)
 	var out *unstructured.Unstructured
 	switch op {
 	case domain.OperationCreate:
@@ -74,28 +80,14 @@ func submit(ctx context.Context, cl *clients, obj domain.Object, op domain.Opera
 		return domain.SubmitResult{}, fmt.Errorf("kubernetes: operation %q: %w", op, domain.ErrInvalidArgument)
 	}
 	if err != nil {
-		return domain.SubmitResult{}, fmt.Errorf("kubernetes: %s %s %s: %w", op, obj.GVK.Kind, u.GetName(), mapError(err))
+		return domain.SubmitResult{}, fmt.Errorf("kubernetes: %s %s %s: %w", op, obj.GVK.Kind, u.GetName(), kubeclient.MapError(err))
 	}
-	result := domain.SubmitResult{AuditID: audit.id()}
+	result := domain.SubmitResult{AuditID: audit.ID()}
 	if out != nil {
 		result.UID = string(out.GetUID())
 		result.ResourceVersion = out.GetResourceVersion()
 	}
 	return result, nil
-}
-
-// mapError は、kube-apiserver のエラーを domain のエラーで包む。
-func mapError(err error) error {
-	switch {
-	case apierrors.IsNotFound(err):
-		return fmt.Errorf("%w: %w", domain.ErrNotFound, err)
-	case apierrors.IsAlreadyExists(err):
-		return fmt.Errorf("%w: %w", domain.ErrAlreadyExists, err)
-	case apierrors.IsInvalid(err), apierrors.IsBadRequest(err):
-		return fmt.Errorf("%w: %w", domain.ErrInvalidArgument, err)
-	default:
-		return err
-	}
 }
 
 // toUnstructured は、マニフェスト（YAML か JSON）を送信する形にする。マニフェストにない apiVersion、kind、
@@ -142,7 +134,7 @@ func toUnstructured(obj domain.Object, namespaced bool) (*unstructured.Unstructu
 		return nil, err
 	}
 	if u.GetNamespace() == "" {
-		u.SetNamespace(defaultNamespace)
+		u.SetNamespace(kubeclient.DefaultNamespace)
 	}
 	return u, nil
 }

@@ -2,7 +2,6 @@ package kubernetes_test
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,15 +9,16 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetes"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/kubeclient/kubeclienttest"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/kubernetes"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 var (
-	configMap  = domain.GroupVersionKind{Version: "v1", Kind: "ConfigMap"}
-	deployment = domain.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Deployment"}
-	widget     = domain.GroupVersionKind{Group: "example.com", Version: "v1alpha1", Kind: "Widget"}
+	configMap  = kubeclienttest.ConfigMap
+	deployment = kubeclienttest.Deployment
+	widget     = kubeclienttest.Widget
 )
 
 func newTypeSource(t *testing.T, kubeconfig string) *kubernetes.TypeSource {
@@ -30,37 +30,18 @@ func newTypeSource(t *testing.T, kubeconfig string) *kubernetes.TypeSource {
 	return s
 }
 
-func newSubmitter(t *testing.T, kubeconfig string) *kubernetes.Submitter {
-	t.Helper()
-	s, err := kubernetes.NewSubmitter(kubernetes.Config{Kubeconfig: kubeconfig})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s
-}
-
 func TestContractObjectTypeSource(t *testing.T) {
 	contract.RunObjectTypeSource(t, func(t *testing.T) contract.ObjectTypeSourceFixture {
 		return contract.ObjectTypeSourceFixture{
-			Source:      newTypeSource(t, newFakeAPIServer(t).kubeconfig(t)),
+			Source:      newTypeSource(t, kubeclienttest.NewFakeAPIServer(t).Kubeconfig(t)),
 			MustInclude: []domain.GroupVersionKind{configMap, deployment, widget},
-		}
-	})
-}
-
-func TestContractObjectSubmitter(t *testing.T) {
-	contract.RunObjectSubmitter(t, func(t *testing.T) contract.ObjectSubmitterFixture {
-		return contract.ObjectSubmitterFixture{
-			Submitter: newSubmitter(t, newFakeAPIServer(t).kubeconfig(t)),
-			Object:    domain.Object{GVK: configMap, Namespace: "default", Name: "settings", Manifest: []byte("data:\n  mode: a\n")},
-			Updated:   domain.Object{GVK: configMap, Namespace: "default", Name: "settings", Manifest: []byte("data:\n  mode: b\n")},
 		}
 	})
 }
 
 // 種類の一覧は、サブリソースと create できないリソースを除き、並べ替えて返す。
 func TestListKindsSkipsSubresourcesAndReadOnly(t *testing.T) {
-	kinds, err := newTypeSource(t, newFakeAPIServer(t).kubeconfig(t)).ListKinds(context.Background())
+	kinds, err := newTypeSource(t, kubeclienttest.NewFakeAPIServer(t).Kubeconfig(t)).ListKinds(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +65,7 @@ func child(t *testing.T, f domain.FieldSchema, path ...string) domain.FieldSchem
 
 // フィールドの木は、allOf で説明を付けた $ref をたどり、参照する側の説明を使う（「フィールドにカーソルを合わせる」）。
 func TestSchemaFollowsReferences(t *testing.T) {
-	s, err := newTypeSource(t, newFakeAPIServer(t).kubeconfig(t)).Schema(context.Background(), deployment)
+	s, err := newTypeSource(t, kubeclienttest.NewFakeAPIServer(t).Kubeconfig(t)).Schema(context.Background(), deployment)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +99,7 @@ func TestSchemaFollowsReferences(t *testing.T) {
 
 // 自分を含む型（CRD のスキーマ）は、同じ型が祖先にあればそこで止める。
 func TestSchemaStopsAtRecursiveTypes(t *testing.T) {
-	s, err := newTypeSource(t, newFakeAPIServer(t).kubeconfig(t)).Schema(context.Background(), widget)
+	s, err := newTypeSource(t, kubeclienttest.NewFakeAPIServer(t).Kubeconfig(t)).Schema(context.Background(), widget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +117,7 @@ func TestSchemaStopsAtRecursiveTypes(t *testing.T) {
 
 func templateOf(t *testing.T, gvk domain.GroupVersionKind) map[string]any {
 	t.Helper()
-	b, err := newTypeSource(t, newFakeAPIServer(t).kubeconfig(t)).Template(context.Background(), gvk)
+	b, err := newTypeSource(t, kubeclienttest.NewFakeAPIServer(t).Kubeconfig(t)).Template(context.Background(), gvk)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,65 +157,6 @@ func TestTemplateOfCustomResource(t *testing.T) {
 	}
 }
 
-// 送信のたびに Audit-ID を作ってヘッダーに付け、kube-apiserver が返した値を結果にする。
-func TestSubmitSendsAuditID(t *testing.T) {
-	srv := newFakeAPIServer(t)
-	s := newSubmitter(t, srv.kubeconfig(t))
-	ctx := context.Background()
-	obj := domain.Object{GVK: widget, Name: "w1", Manifest: []byte("spec:\n  size: small\n")}
-	created, err := s.Submit(ctx, obj, domain.OperationCreate)
-	if err != nil {
-		t.Fatal(err)
-	}
-	deleted, err := s.Submit(ctx, obj, domain.OperationDelete)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := srv.receivedAuditIDs()
-	if !slices.Contains(got, created.AuditID) || !slices.Contains(got, deleted.AuditID) || created.AuditID == deleted.AuditID {
-		t.Errorf("results' Audit-IDs %q, %q; the server received %v", created.AuditID, deleted.AuditID, got)
-	}
-
-	srv.mu.Lock()
-	srv.overrideAuditID = "from-server"
-	srv.mu.Unlock()
-	res, err := s.Submit(ctx, obj, domain.OperationCreate)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.AuditID != "from-server" {
-		t.Errorf("Audit-ID = %q, want the value the server returned", res.AuditID)
-	}
-}
-
-// マニフェストにない apiVersion、kind、name、namespace は Object から埋め、食い違えば ErrInvalidArgument。
-// namespace のない種類では namespace を外す。
-func TestSubmitManifestFields(t *testing.T) {
-	s := newSubmitter(t, newFakeAPIServer(t).kubeconfig(t))
-	ctx := context.Background()
-	for name, tc := range map[string]struct {
-		obj  domain.Object
-		want error
-	}{
-		"filled from the object": {domain.Object{GVK: configMap, Name: "a", Manifest: []byte("data: {}\n")}, nil},
-		"json manifest":          {domain.Object{GVK: configMap, Namespace: "default", Manifest: []byte(`{"metadata":{"name":"b"}}`)}, nil},
-		"namespace dropped":      {domain.Object{GVK: widget, Namespace: "default", Name: "c", Manifest: []byte("spec: {}\n")}, nil},
-		"kind differs":           {domain.Object{GVK: configMap, Name: "d", Manifest: []byte("kind: Secret\n")}, domain.ErrInvalidArgument},
-		"name differs":           {domain.Object{GVK: configMap, Name: "e", Manifest: []byte("metadata:\n  name: other\n")}, domain.ErrInvalidArgument},
-		"no name":                {domain.Object{GVK: configMap}, domain.ErrInvalidArgument},
-		"not an object":          {domain.Object{GVK: configMap, Name: "f", Manifest: []byte("- a\n")}, domain.ErrInvalidArgument},
-		"unknown kind":           {domain.Object{GVK: domain.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Nope"}, Name: "g"}, domain.ErrNotFound},
-		"unknown group":          {domain.Object{GVK: domain.GroupVersionKind{Group: "nope.invalid", Version: "v1", Kind: "Nope"}, Name: "h"}, domain.ErrNotFound},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := s.Submit(ctx, tc.obj, domain.OperationCreate)
-			if tc.want == nil && err != nil || tc.want != nil && !errors.Is(err, tc.want) {
-				t.Errorf("Submit = %v, want %v", err, tc.want)
-			}
-		})
-	}
-}
-
 // kubeconfig は呼ぶたびに読む。クラスタの起動前はエラーを返し、書き直されたら新しい接続先を使う。
 func TestKubeconfigIsReadOnEachCall(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "admin.kubeconfig")
@@ -243,12 +165,12 @@ func TestKubeconfigIsReadOnEachCall(t *testing.T) {
 	if _, err := s.ListKinds(ctx); err == nil {
 		t.Fatal("ListKinds succeeded without a kubeconfig")
 	}
-	writeKubeconfig(t, path, newFakeAPIServer(t).URL)
+	kubeclienttest.WriteKubeconfig(t, path, kubeclienttest.NewFakeAPIServer(t).URL)
 	if _, err := s.ListKinds(ctx); err != nil {
 		t.Fatal(err)
 	}
-	first := newFakeAPIServer(t)
-	writeKubeconfig(t, path, first.URL)
+	first := kubeclienttest.NewFakeAPIServer(t)
+	kubeclienttest.WriteKubeconfig(t, path, first.URL)
 	first.Close()
 	if _, err := s.ListKinds(ctx); err == nil {
 		t.Error("ListKinds used the old connection after the kubeconfig changed")

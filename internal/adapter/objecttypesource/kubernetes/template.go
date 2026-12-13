@@ -6,6 +6,7 @@ import (
 
 	"sigs.k8s.io/yaml"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/kubeclient"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -46,7 +47,7 @@ spec:
 func template(gvk domain.GroupVersionKind, sch domain.FieldSchema, namespaced bool) ([]byte, error) {
 	meta := map[string]any{"name": templateName}
 	if namespaced {
-		meta["namespace"] = defaultNamespace
+		meta["namespace"] = kubeclient.DefaultNamespace
 	}
 	doc := map[string]any{"apiVersion": gvk.APIVersion(), "kind": gvk.Kind, "metadata": meta}
 	for _, f := range sch.Fields {

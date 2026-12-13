@@ -26,9 +26,10 @@ import (
 //
 // どの実装を使うかは、起動のときの `-use <拡張点>=<実装名>` で決める。指定がなければ、偽の実装（"fake"）以外の
 // 実装が1つだけ登録されていればそれを、1つもなければ偽の実装を使う。偽の実装以外が2つ以上あるときは、指定を求める。
+// 偽の実装はテストのときだけ登録する（register_fake_test.go）。本番のバイナリには入れない。
 // 拡張点を新しく足すときは、ここに registry を1つ足し、組み立ての run にその拡張点を渡す。
 
-// Fake は偽の実装の登録名。
+// Fake は偽の実装の登録名（register_fake_test.go）。
 const Fake = "fake"
 
 // Env は、実装を作るときに渡す、起動の設定。認証情報はここ（設定）から渡し、リポジトリの外に置く。
@@ -194,9 +195,6 @@ var (
 	// debuggers は、まだどのユースケースも使わない（ブレークポイントのユースケースの Issue で run に渡す）。
 	// 本物の実装（delve）は tracers の delve と同じパッケージにある。
 	debuggers = newRegistry[port.Debugger]("debugger")
-	// environments は、まだどのユースケースも使わない（Mac の側の用意（usecase.Provisioner）を起動のコマンドに
-	// 組み込むときに渡す）。本物の実装は orbstack。
-	environments = newRegistry[port.Environment]("environment")
 	// correlationRules は、関連付けのルールの組。ルールは1つずつが port.CorrelationRule で、トレースはすべてのルールで
 	// 関連付けるので、組を1つの実装として選ぶ。トレースの記録に渡す。
 	correlationRules = newRegistry[[]port.CorrelationRule]("correlationrule")
@@ -209,7 +207,8 @@ var (
 	lineInfoSources = newRegistry[port.LineInfoSource]("lineinfosource")
 
 	// objectTypeSources と objectSubmitters は、UI のデータの送信（httpapi の ObjectService）に渡す。本物の実装
-	// （kubernetes）は internal/adapter/kubernetes にあり、2つで同じ kubeconfig を読む。
+	// （kubernetes）は internal/adapter/objecttypesource/kubernetes と objectsubmitter/kubernetes にあり、2つで同じ
+	// kubeconfig を読む。
 	objectTypeSources = newRegistry[port.ObjectTypeSource]("objecttypesource")
 	objectSubmitters  = newRegistry[port.ObjectSubmitter]("objectsubmitter")
 	// objectWatchers は、追跡の重さの測定（usecase.OverheadMeter、#396）が、送信したオブジェクトの変更が落ち着くのを

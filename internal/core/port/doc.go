@@ -1,6 +1,6 @@
 // Package port は、要件の「実装方針」に挙げた拡張点ごとの interface を定義する。
 //
-// 個々の実装（Delve、OrbStack、GitHub、ファイルへの保存など）は internal/adapter 配下に置き、
+// 個々の実装（Delve、コンテナのランタイム、GitHub、ファイルへの保存など）は internal/adapter 配下に置き、
 // ここで定義した interface を満たす形にする。interface ごとに、次の3つをそろえる
 // （CLAUDE.md の「構造の決まり」）。internal/archtest のテストが、3つがそろっているかを確かめる。
 //

@@ -1,3 +1,5 @@
+// Package kubernetes は、port.NodeSimulator を kube-apiserver の Node と Lease を自前で更新して実装する。
+// クラスタへの接続は internal/adapter/internal/kubeclient と共有する。
 package kubernetes
 
 import (
@@ -16,8 +18,15 @@ import (
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/kubeclient"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
+
+// Name は登録名。
+const Name = "kubernetes"
+
+// Config は、クラスタへの接続の設定。
+type Config = kubeclient.Config
 
 // DefaultNodeName は、模擬する Node の既定の名前。
 const DefaultNodeName = "kaidoku-node-0"
@@ -50,7 +59,7 @@ type NodeSimulatorConfig struct {
 // Lease は、kubelet と同じく手元に持ったものを PUT で更新し、競合したときと消えていたときだけ読み直す
 // （模擬の処理のリクエストを、Node の GET と Lease の PUT の2つに抑える）。
 type NodeSimulator struct {
-	conn *connection
+	conn *kubeclient.Connection
 	name string
 	now  func() time.Time
 
@@ -62,7 +71,7 @@ var _ port.NodeSimulator = (*NodeSimulator)(nil)
 
 // NewNodeSimulator は NodeSimulator を返す。作るだけではクラスタに接続しない。
 func NewNodeSimulator(cfg NodeSimulatorConfig) (*NodeSimulator, error) {
-	conn, err := newConnection(cfg.Config)
+	conn, err := kubeclient.NewConnection(cfg.Config)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +88,7 @@ func NewNodeSimulator(cfg NodeSimulatorConfig) (*NodeSimulator, error) {
 
 // Sync は port.NodeSimulator を満たす。
 func (s *NodeSimulator) Sync(ctx context.Context) error {
-	cl, err := s.conn.clients()
+	cl, err := s.conn.Clients()
 	if err != nil {
 		return err
 	}
@@ -91,8 +100,8 @@ func (s *NodeSimulator) Sync(ctx context.Context) error {
 }
 
 // syncNode は、Node がなければ作り、Ready が True でなければ status で書き戻す。
-func (s *NodeSimulator) syncNode(ctx context.Context, cl *clients, now time.Time) error {
-	nodes := cl.dynamic.Resource(nodesGVR)
+func (s *NodeSimulator) syncNode(ctx context.Context, cl *kubeclient.Clients, now time.Time) error {
+	nodes := cl.Dynamic.Resource(nodesGVR)
 	got, err := nodes.Get(ctx, s.name, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		u, err := toUnstructuredObject(simulatedNode(s.name, now))
@@ -100,12 +109,12 @@ func (s *NodeSimulator) syncNode(ctx context.Context, cl *clients, now time.Time
 			return err
 		}
 		if _, err := nodes.Create(ctx, u, metav1.CreateOptions{}); err != nil && !apierrors.IsAlreadyExists(err) {
-			return fmt.Errorf("kubernetes: create node %s: %w", s.name, mapError(err))
+			return fmt.Errorf("kubernetes: create node %s: %w", s.name, kubeclient.MapError(err))
 		}
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("kubernetes: get node %s: %w", s.name, mapError(err))
+		return fmt.Errorf("kubernetes: get node %s: %w", s.name, kubeclient.MapError(err))
 	}
 	var node corev1.Node
 	if err := k8sruntime.DefaultUnstructuredConverter.FromUnstructured(got.Object, &node); err != nil {
@@ -120,15 +129,15 @@ func (s *NodeSimulator) syncNode(ctx context.Context, cl *clients, now time.Time
 		return err
 	}
 	if _, err := nodes.UpdateStatus(ctx, u, metav1.UpdateOptions{}); err != nil {
-		return fmt.Errorf("kubernetes: restore ready of node %s: %w", s.name, mapError(err))
+		return fmt.Errorf("kubernetes: restore ready of node %s: %w", s.name, kubeclient.MapError(err))
 	}
 	return nil
 }
 
 // syncLease は、手元の Lease の renewTime を now にして PUT する。手元になければ読み、消えていれば作る。
 // 競合したら読み直して1回だけやり直す。
-func (s *NodeSimulator) syncLease(ctx context.Context, cl *clients, now time.Time) error {
-	leases := cl.dynamic.Resource(leasesGVR).Namespace(corev1.NamespaceNodeLease)
+func (s *NodeSimulator) syncLease(ctx context.Context, cl *kubeclient.Clients, now time.Time) error {
+	leases := cl.Dynamic.Resource(leasesGVR).Namespace(corev1.NamespaceNodeLease)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for attempt := 0; ; attempt++ {
@@ -142,12 +151,12 @@ func (s *NodeSimulator) syncLease(ctx context.Context, cl *clients, now time.Tim
 				}
 				created, err := leases.Create(ctx, u, metav1.CreateOptions{})
 				if err != nil {
-					return fmt.Errorf("kubernetes: create lease %s: %w", s.name, mapError(err))
+					return fmt.Errorf("kubernetes: create lease %s: %w", s.name, kubeclient.MapError(err))
 				}
 				s.lease = created
 				return nil
 			case err != nil:
-				return fmt.Errorf("kubernetes: get lease %s: %w", s.name, mapError(err))
+				return fmt.Errorf("kubernetes: get lease %s: %w", s.name, kubeclient.MapError(err))
 			}
 			s.lease = got
 		}
@@ -163,7 +172,7 @@ func (s *NodeSimulator) syncLease(ctx context.Context, cl *clients, now time.Tim
 		// 競合（ほかが書いた）か、消えていた（データを初期化した）なら、読み直してやり直す。
 		s.lease = nil
 		if attempt > 0 || !(apierrors.IsConflict(err) || apierrors.IsNotFound(err)) {
-			return fmt.Errorf("kubernetes: renew lease %s: %w", s.name, mapError(err))
+			return fmt.Errorf("kubernetes: renew lease %s: %w", s.name, kubeclient.MapError(err))
 		}
 	}
 }

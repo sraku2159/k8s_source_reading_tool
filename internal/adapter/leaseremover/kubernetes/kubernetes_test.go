@@ -12,13 +12,17 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/tools/clientcmd"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetes"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/kubeclient/kubeclienttest"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/leaseremover/kubernetes"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
+
+var leasesResource = schema.GroupVersionResource{Group: "coordination.k8s.io", Version: "v1", Resource: "leases"}
 
 func TestContractLeaseRemover(t *testing.T) {
 	contract.RunLeaseRemover(t, func(t *testing.T) contract.LeaseRemoverFixture {
@@ -80,11 +84,11 @@ func leaseFixture(t *testing.T, kubeconfig, suffix string) contract.LeaseRemover
 // TestLeaseRemoverReportsServerErrors は、404 以外の失敗を誤りとして返すことを確かめる。
 func TestLeaseRemoverReportsServerErrors(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeStatus(w, http.StatusForbidden, "Forbidden", "leases is forbidden")
+		kubeclienttest.WriteStatus(w, http.StatusForbidden, "Forbidden", "leases is forbidden")
 	}))
 	t.Cleanup(srv.Close)
 	path := t.TempDir() + "/admin.kubeconfig"
-	writeKubeconfig(t, path, srv.URL)
+	kubeclienttest.WriteKubeconfig(t, path, srv.URL)
 	r, err := kubernetes.NewLeaseRemover(kubernetes.Config{Kubeconfig: path})
 	if err != nil {
 		t.Fatal(err)
@@ -102,11 +106,11 @@ func TestLeaseRemoverRefusesInvalidNamesWithoutCallingTheServer(t *testing.T) {
 		mu.Lock()
 		calls++
 		mu.Unlock()
-		writeStatus(w, http.StatusOK, "Success", "")
+		kubeclienttest.WriteStatus(w, http.StatusOK, "Success", "")
 	}))
 	t.Cleanup(srv.Close)
 	path := t.TempDir() + "/admin.kubeconfig"
-	writeKubeconfig(t, path, srv.URL)
+	kubeclienttest.WriteKubeconfig(t, path, srv.URL)
 	r, err := kubernetes.NewLeaseRemover(kubernetes.Config{Kubeconfig: path})
 	if err != nil {
 		t.Fatal(err)
@@ -146,7 +150,7 @@ func newLeaseAPIServer(t *testing.T) *leaseAPIServer {
 func (s *leaseAPIServer) kubeconfig(t *testing.T) string {
 	t.Helper()
 	path := t.TempDir() + "/admin.kubeconfig"
-	writeKubeconfig(t, path, s.URL)
+	kubeclienttest.WriteKubeconfig(t, path, s.URL)
 	return path
 }
 
@@ -155,7 +159,7 @@ func (s *leaseAPIServer) serve(w http.ResponseWriter, r *http.Request) {
 	rest, ok := strings.CutPrefix(r.URL.Path, "/apis/coordination.k8s.io/v1/namespaces/")
 	parts := strings.Split(rest, "/")
 	if !ok || len(parts) < 2 || parts[1] != "leases" {
-		writeStatus(w, http.StatusNotFound, "NotFound", r.URL.Path)
+		kubeclienttest.WriteStatus(w, http.StatusNotFound, "NotFound", r.URL.Path)
 		return
 	}
 	ns := parts[0]
@@ -165,34 +169,34 @@ func (s *leaseAPIServer) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && len(parts) == 2:
 		var body map[string]any
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			writeStatus(w, http.StatusBadRequest, "BadRequest", err.Error())
+			kubeclienttest.WriteStatus(w, http.StatusBadRequest, "BadRequest", err.Error())
 			return
 		}
 		name, _ := body["metadata"].(map[string]any)["name"].(string)
 		key := ns + "/" + name
 		if _, exists := s.leases[key]; exists {
-			writeStatus(w, http.StatusConflict, "AlreadyExists", key)
+			kubeclienttest.WriteStatus(w, http.StatusConflict, "AlreadyExists", key)
 			return
 		}
 		s.leases[key] = body
-		writeJSON(w, http.StatusCreated, body)
+		kubeclienttest.WriteJSON(w, http.StatusCreated, body)
 	case len(parts) == 3:
 		key := ns + "/" + parts[2]
 		current, exists := s.leases[key]
 		if !exists {
-			writeStatus(w, http.StatusNotFound, "NotFound", key)
+			kubeclienttest.WriteStatus(w, http.StatusNotFound, "NotFound", key)
 			return
 		}
 		switch r.Method {
 		case http.MethodGet:
-			writeJSON(w, http.StatusOK, current)
+			kubeclienttest.WriteJSON(w, http.StatusOK, current)
 		case http.MethodDelete:
 			delete(s.leases, key)
-			writeJSON(w, http.StatusOK, map[string]any{"kind": "Status", "apiVersion": "v1", "status": "Success"})
+			kubeclienttest.WriteJSON(w, http.StatusOK, map[string]any{"kind": "Status", "apiVersion": "v1", "status": "Success"})
 		default:
-			writeStatus(w, http.StatusMethodNotAllowed, "MethodNotAllowed", r.Method)
+			kubeclienttest.WriteStatus(w, http.StatusMethodNotAllowed, "MethodNotAllowed", r.Method)
 		}
 	default:
-		writeStatus(w, http.StatusMethodNotAllowed, "MethodNotAllowed", r.Method)
+		kubeclienttest.WriteStatus(w, http.StatusMethodNotAllowed, "MethodNotAllowed", r.Method)
 	}
 }
