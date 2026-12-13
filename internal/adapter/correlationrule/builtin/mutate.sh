@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 関連付けのルールの要の部分に変異を入れ、テストが落ちることを確かめてから元に戻す（docs/experiments/README.md の決まり）。
-# 落ちなかった変異があれば終了コード 1 で終わる。使い方: ./mutate.sh（Go はリポジトリの mise.toml の版）
+# 落ちなかった変異があれば終了コード 1 で終わる。組み込みのルールは rules.yaml を go:embed で組み込むので、YAML に変異を入れて go test を走らせる。使い方: ./mutate.sh（Go はリポジトリの mise.toml の版）
 # RUN=<正規表現> を渡すと、その名前のテストだけで確かめる（例: RUN=TestRecord で実機の記録のテストだけ）。
 set -uo pipefail
 cd "$(dirname "$0")"
-FILES=(rule.go builtin.go)
+FILES=(rule.go rules.yaml)
 for f in "${FILES[@]}"; do cp "$f" "$f.orig"; done
 restore() { for f in "${FILES[@]}"; do mv "$f.orig" "$f"; done; }
 trap restore EXIT
@@ -25,14 +25,14 @@ PY
   fi
 }
 mutate "失敗した Txn も結ぶ（Require を見ない）" rule.go 'ok && got != want {' 'ok && got != want && false {'
-mutate "etcd の revision を比べない" builtin.go 'keyRev := []string{FieldKey, FieldRevision}' 'keyRev := []string{FieldKey}'
+mutate "etcd の revision を比べない" rules.yaml 'fields: [key, revision]' 'fields: [key]'
 mutate "コンポーネントを分けない" rule.go 'if r.def.SameComponent {' 'if false {'
 mutate "前後を見ない" rule.go 'if r.def.Ordered && to.Time.Before(from.Time) {' 'if false {'
 mutate "取り出しで workqueue のまとまりを閉じない" rule.go $'closeGroup(v)\n\t\t\tcontinue' 'continue'
-mutate "ScheduleOne から binding cycle へ goroutine だけで結ぶ" builtin.go 'FieldUID, FieldGoroutine),' 'FieldGoroutine),'
-mutate "ScheduleOne から binding cycle へ UID だけで結ぶ" builtin.go 'FieldUID, FieldParentGoroutine)' 'FieldUID)'
-mutate "etcd の受信を goroutine で分けない" builtin.go 'FieldKey, FieldGoroutine)' 'FieldKey)'
-mutate "watch の通知と受信を結ばない" builtin.go '{From: ep(ProbeEtcdWatchNotify, keyRev...), To: ep(ProbeAPIServerEtcdWatchRecv, keyRev...)},' ''
+mutate "ScheduleOne から binding cycle へ goroutine だけで結ぶ" rules.yaml '{probe: scheduler-schedule-one, fields: [uid, "$goroutine"]}' '{probe: scheduler-schedule-one, fields: ["$goroutine"]}'
+mutate "ScheduleOne から binding cycle へ UID だけで結ぶ" rules.yaml 'fields: [uid, parentGoroutine]' 'fields: [uid]'
+mutate "etcd の受信を goroutine で分けない" rules.yaml 'fields: [key, "$goroutine"]' 'fields: [key]'
+mutate "watch の通知と受信を結ばない" rules.yaml $'      - {from: {probe: etcd-watch-notify, fields: [key, revision]}, to: {probe: apiserver-etcd-watch-recv, fields: [key, revision]}}\n' ''
 mutate "同じ goroutine の次のイベントかを見ない（Next）" rule.go 'm.next = m.next || (ok && n == l.To)' 'm.next = true'
 mutate "次のイベントをコンポーネントで分けない" rule.go 'k := g{e.Component, e.Goroutine}' 'k := g{"", e.Goroutine}'
 mutate "続きの行を通っても積み直しに結ぶ（UnlessNext を見ない）" rule.go 'if ok && slices.Contains(edge.UnlessNext, events[n].Probe) {' 'if false {'
@@ -42,9 +42,9 @@ mutate "前で最も近い sync ではなく最も遠い sync に結ぶ" rule.go
 mutate "持ち主のキーを引かない（Via を見ない）" rule.go 'if edge.Via != nil && !r.via(events, from, to, *edge.Via) {' 'if false {'
 mutate "持ち主を UID で選ばない" rule.go 'if e.Extracted[v.Match] != want {' 'if false {'
 mutate "値の区切りを端ごとに変えない（Sep を見ない）" rule.go 'sep := ep.Sep' 'sep := ""'
-mutate "Pod 以外の書き込みも sync に結ぶ" builtin.go $'\t\t\tRequire:       map[string]string{FieldResource: "pods"},\n' ''
-mutate "Touch した追加を積み直しにも結ぶ" builtin.go 'UnlessNext: []domain.ProbeID{ProbeKCMWorkqueueTouch}' ''
-mutate "Done の積み直しから sync へ結ばない" builtin.go '{From: ep(ProbeKCMWorkqueueRequeue, FieldKey), To: ep(ProbeKCMDeploymentSync, FieldKey)},' ''
+mutate "Pod 以外の書き込みも sync に結ぶ" rules.yaml $'  - name: kcm-owner-uid\n    kind: uid\n    require: {resource: "pods"}\n' $'  - name: kcm-owner-uid\n    kind: uid\n'
+mutate "Touch した追加を積み直しにも結ぶ" rules.yaml ', unlessNext: [kcm-workqueue-touch]' ''
+mutate "Done の積み直しから sync へ結ばない" rules.yaml $'      - {from: {probe: kcm-workqueue-requeue, fields: [key]}, to: {probe: kcm-deployment-sync, fields: [key]}}\n' ''
 # Lost のイベントを除く判定（e.Lost > 0）は、Lost のイベントが Probe を持たず、どの端の Probe とも合わないので、
 # 外してもテストでは見分けられない。変異の対象にしていない。
 for f in "${FILES[@]}"; do cp "$f.orig" "$f"; done
