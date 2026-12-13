@@ -40,6 +40,11 @@ func TestProtoRoundTrip(t *testing.T) {
 			t.Errorf("mark round trip = %#v, want %#v", got, m)
 		}
 	}
+	for _, m := range append(sampleRestarts(), domain.RestartMark{}) {
+		if got := restartFromProto(restartToProto(m)); !reflect.DeepEqual(got, m) {
+			t.Errorf("restart round trip = %#v, want %#v", got, m)
+		}
+	}
 	full := result
 	full.Merges = []domain.MergeGroup{
 		{Steps: []domain.StepID{"s1", "s2"}, Key: domain.CorrelationKey{Kind: domain.KeyWorkqueueKey, Value: "default/sample"}},

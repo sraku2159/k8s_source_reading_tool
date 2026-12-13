@@ -1,0 +1,54 @@
+// コンポーネントの定義（docs/decisions/0012-portable-formats.md の移す順番の4、#158、#332）。
+//
+// componentcatalog/builtin は、組み込みのコンポーネントを ComponentCatalog の YAML のファイル（components.yaml）で
+// 持つ。YAML は読むときに JSON に直し、protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに
+// 知らない項目があれば誤りにする。意味は internal/core/domain/component.go の ComponentDefinition と同じ。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+// ComponentCatalog は、コンポーネントの定義のファイルの中身。
+message ComponentCatalog {
+  // components は、ファイルに書いた順のコンポーネント。
+  repeated ComponentDefinition components = 1;
+}
+
+// ComponentDefinition は、コンポーネントを1つ組み込むための定義。
+message ComponentDefinition {
+  string name = 1;
+  // source は、ビルドに使うソースの名前（ソースの定義の名前）。
+  string source = 2;
+  // builder は、ビルドの方法の登録の名前。ビルドの方法そのものは実装の言語のコードで、読むときにこの名前で引く。
+  string builder = 3;
+  // build_target は、ビルドの方法に渡すビルドの対象（例: cmd/kube-apiserver）。形はビルドの方法ごとに決める。
+  string build_target = 4;
+  // args は起動の引数のひな形（{{data}}、{{certs}}、{{bind}}、{{advertise}}、{{host:<コンポーネント>}}）。
+  repeated string args = 5;
+  // depends_on は、先に起動しておく必要があるコンポーネント。
+  repeated string depends_on = 6;
+  // ready_url は、準備ができたかを確かめる URL。
+  string ready_url = 7;
+  // certificates は、起動に要る証明書。
+  repeated CertificateRequest certificates = 8;
+  // connections は、全体図に描くほかのコンポーネントへのつながり。
+  repeated ComponentConnection connections = 9;
+  // probe_set は、観測する箇所の定義への参照。
+  string probe_set = 10;
+}
+
+// CertificateRequest は、コンポーネントが要る証明書の内容。
+message CertificateRequest {
+  string name = 1;
+  string common_name = 2;
+  repeated string organizations = 3;
+  repeated string dns_names = 4;
+  repeated string ip_addresses = 5;
+  // usage は用途（"server" か "client"）。
+  string usage = 6;
+}
+
+// ComponentConnection は、全体図のつながり。
+message ComponentConnection {
+  string to = 1;
+  string label = 2;
+}

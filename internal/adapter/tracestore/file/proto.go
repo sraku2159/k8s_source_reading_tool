@@ -158,6 +158,18 @@ func markFromProto(p *tracev1.SnapshotMark) domain.SnapshotMark {
 	return domain.SnapshotMark{ID: domain.SnapshotID(p.GetId()), TakenAt: commonproto.TimeFromProto(p.GetTakenAt())}
 }
 
+func restartToProto(m domain.RestartMark) *tracev1.RestartMark {
+	return &tracev1.RestartMark{Component: string(m.Component), At: commonproto.TimeToProto(m.At), Reason: string(m.Reason)}
+}
+
+func restartFromProto(p *tracev1.RestartMark) domain.RestartMark {
+	return domain.RestartMark{
+		Component: domain.ComponentName(p.GetComponent()),
+		At:        commonproto.TimeFromProto(p.GetAt()),
+		Reason:    domain.RestartReason(p.GetReason()),
+	}
+}
+
 func stepIDs(ids []domain.StepID) []string {
 	return commonproto.Map(ids, func(id domain.StepID) string { return string(id) })
 }

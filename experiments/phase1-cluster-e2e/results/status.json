@@ -1,0 +1,32 @@
+{
+    "components": [
+        {
+            "component": "etcd",
+            "state": "running",
+            "process": "running",
+            "build": "succeeded",
+            "time": "2026-12-13T10:30:13.958884710Z"
+        },
+        {
+            "component": "kube-apiserver",
+            "state": "running",
+            "process": "running",
+            "build": "succeeded",
+            "time": "2026-12-13T10:30:13.958884710Z"
+        },
+        {
+            "component": "kube-controller-manager",
+            "state": "running",
+            "process": "running",
+            "build": "succeeded",
+            "time": "2026-12-13T10:30:13.958884710Z"
+        },
+        {
+            "component": "kube-scheduler",
+            "state": "running",
+            "process": "running",
+            "build": "succeeded",
+            "time": "2026-12-13T10:30:13.958884710Z"
+        }
+    ]
+}

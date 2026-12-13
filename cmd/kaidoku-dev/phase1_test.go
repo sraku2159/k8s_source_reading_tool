@@ -117,6 +117,17 @@ func TestBoxCommandsAreAgentOptions(t *testing.T) {
 			if cmd[1] != backendBoxCommand {
 				t.Errorf("backend box runs %q, want %s", cmd[1], backendBoxCommand)
 			}
+			opts, err := parseBackendBoxOptions(cmd[2:], io.Discard)
+			if err != nil {
+				t.Fatalf("backend box: parseBackendBoxOptions(%q): %v", cmd[2:], err)
+			}
+			// admin の鍵と kubeconfig は共有の置き場の外に作り、kube-apiserver の箱を名前で引く（#326）。
+			if strings.HasPrefix(opts.kubeDir, sharedDir+"/") || !strings.HasPrefix(opts.kubeDir, boxDir+"/") {
+				t.Errorf("backend box kube dir %q, want it under %s and off the shared volume", opts.kubeDir, boxDir)
+			}
+			if opts.componentBoxes["kube-apiserver"] != wantHosts["kube-apiserver"] {
+				t.Errorf("backend box kube-apiserver box %q, want %q", opts.componentBoxes["kube-apiserver"], wantHosts["kube-apiserver"])
+			}
 			continue
 		}
 		if cmd[1] != agentCommand {

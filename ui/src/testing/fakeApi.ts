@@ -2,6 +2,7 @@ import { create, toJsonString, type MessageInitShape } from "@bufbuild/protobuf"
 import { createRouterTransport, type HandlerContext, type ServiceImpl, type Transport } from "@connectrpc/connect";
 import { eventSchemas, type EventKind } from "../api/eventData";
 import {
+  BreakpointService,
   ClusterService,
   EventService,
   ObjectService,
@@ -19,6 +20,7 @@ export interface FakeServices {
   objects?: Partial<ServiceImpl<typeof ObjectService>>;
   traces?: Partial<ServiceImpl<typeof TraceService>>;
   snapshots?: Partial<ServiceImpl<typeof SnapshotService>>;
+  breakpoints?: Partial<ServiceImpl<typeof BreakpointService>>;
   watchEvents?: ServiceImpl<typeof EventService>["watchEvents"];
 }
 
@@ -59,6 +61,15 @@ const emptySnapshots: ServiceImpl<typeof SnapshotService> = {
   loadSnapshotValue: () => ({}),
 };
 
+const emptyBreakpoints: ServiceImpl<typeof BreakpointService> = {
+  setBreakpoint: () => ({}),
+  clearBreakpoint: () => ({}),
+  listBreakpoints: () => ({}),
+  getBreakpointStack: () => ({}),
+  loadBreakpointValue: () => ({}),
+  continueBreakpoint: () => ({}),
+};
+
 const heartbeat = (): WatchEventsResponse =>
   create(WatchEventsResponseSchema, { message: { case: "heartbeat", value: {} } });
 
@@ -89,6 +100,7 @@ export function createFakeTransport(services: FakeServices = {}): Transport {
     service(ObjectService, { ...emptyObjects, ...services.objects });
     service(TraceService, { ...emptyTraces, ...services.traces });
     service(SnapshotService, { ...emptySnapshots, ...services.snapshots });
+    service(BreakpointService, { ...emptyBreakpoints, ...services.breakpoints });
     service(EventService, { watchEvents: services.watchEvents ?? idleWatch });
   });
 }

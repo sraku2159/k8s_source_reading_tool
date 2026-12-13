@@ -142,6 +142,7 @@ func boxCommand(set domain.BoxSet, box domain.Box) []string {
 			"-ui", ":" + strconv.Itoa(set.UIPort),
 			"-credentials", container.CredentialsDir,
 			"-workdir", path.Join(sharedDir, backendBox),
+			"-kube-dir", path.Join(boxDir, "kube"),
 			"-agent-port", strconv.Itoa(set.AgentPort),
 			"-build-box", buildBox,
 		}

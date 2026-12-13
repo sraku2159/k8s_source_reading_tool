@@ -31,6 +31,10 @@ func TestBackendBoxOptions(t *testing.T) {
 	if opts.componentBoxes["etcd"] != "etcd-0" || opts.componentBoxes["kube-apiserver"] != "kube-apiserver-0" || opts.buildBox != "build" {
 		t.Errorf("boxes = %v, build %q", opts.componentBoxes, opts.buildBox)
 	}
+	// admin の鍵と kubeconfig は、既定では箱の中だけの置き場に作る。
+	if opts.kubeDir != "/var/lib/kaidoku/kube" {
+		t.Errorf("kube dir = %q, want /var/lib/kaidoku/kube", opts.kubeDir)
+	}
 	for name, args := range map[string][]string{
 		"no credentials":          {"-component-box", "etcd=etcd-0", "-build-box", "build"},
 		"no component box":        {"-credentials", "/c", "-build-box", "build"},
@@ -40,6 +44,10 @@ func TestBackendBoxOptions(t *testing.T) {
 		"chosen runtime":          append(cloneArgs(base), "-use", "componentruntime="+Fake),
 		"chosen tracer":           append(cloneArgs(base), "-use", "tracer="+Fake),
 		"stray argument":          append(cloneArgs(base), "extra"),
+		"relative kube dir":       append(cloneArgs(base), "-kube-dir", "kube"),
+		"kube dir on shared":      append(cloneArgs(base), "-kube-dir", sharedDir+"/backend/kube"),
+		"kube dir is shared":      append(cloneArgs(base), "-kube-dir", sharedDir),
+		"kube dir in workdir":     append(cloneArgs(base), "-kube-dir", base[len(base)-1]+"/kube"),
 	} {
 		if _, err := parseBackendBoxOptions(args, io.Discard); err == nil {
 			t.Errorf("%s: parseBackendBoxOptions succeeded, want an error", name)
