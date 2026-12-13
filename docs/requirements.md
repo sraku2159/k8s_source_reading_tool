@@ -89,7 +89,7 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes と、それを構成�
   - そのステップの中で呼ばれた関数の流れ。主要な関数を表示し、残りは折りたたんでおき、クリックで開けます。
   - そのステップの関数の引数とローカル変数の値。
   - 該当するソースコード。定義へのジャンプ、interface から実装への移動、実装の一覧の表示ができます。
-- 詳しく記録する関数を UI で指定できます。指定した関数の入口に当たると、当たったスレッドだけを短く止めてプロセスのスナップショットを取り、スタックのすべてのフレームの引数とローカル変数を、あとから確認できます。値がポインタなら、指す先の値の中身を、深さの上限なく、開いたところだけ順に展開して確認できます。スナップショットを取るのは、関数ごとに1回の記録で最初の N 回（デフォルトは3、UI で変えられます）で、スナップショットのディスクの合計には上限があります。詳しく記録する関数は、プロセスを止めずにあとから増やせ、次の送信からスナップショットを取ります。interface の値は、入っている値の型も表示します。
+- 詳しく記録する関数を UI で指定できます。指定した関数の入口に当たると、当たったスレッドだけを短く止めてプロセスのスナップショットを取り、スタックのすべてのフレームの引数とローカル変数を、あとから確認できます。値がポインタなら、指す先の値の中身を、開いたところだけ順に、どこまでも展開して確認できます。スナップショットを取るのは、関数ごとに1回の記録で最初の N 回（デフォルトは3、UI で変えられます）で、スナップショットのディスクの合計には上限があります。詳しく記録する関数は、プロセスを止めずにあとから増やせ、次の送信からスナップショットを取ります。interface の値は、入っている値の型も表示します（Delve と同じく `io.Reader(*os.File)` の形）。
 - 値を読めなかったとき（デバッグ情報に値の場所がないときなど）は、読めなかったことと理由を表示します。
 - ブラウザからブレークポイントを設定し、処理をそこで止めて、スタックと値をその場で確認できます。確認したあとは続きを実行できます。
 - ブラウザから、すべてのコンポーネントの同じ瞬間のスナップショット（コアダンプ）を取れます。スナップショットでは、各コンポーネントの goroutine の一覧、スタック、引数とローカル変数を、あとから開いて確認できます。取るあいだは、すべてのコンポーネントをまとめて短く止めます。
@@ -176,7 +176,7 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes と、それを構成�
 | kubectl apply で Deployment を送信する | UI から送信したときと同じ形のトレースが表示される |
 | kube-controller-manager で Deployment を処理したステップを開く | スタックトレースが呼び出し元から順に表示され、そのステップの関数の引数とローカル変数が見られる |
 | ステップの中の関数の流れを開く | 主要な関数が表示され、折りたたまれた部分をクリックすると、その中で呼ばれた関数が表示される |
-| syncDeployment を詳しく記録する関数に指定して、Deployment を送信する | スタックのすべてのフレームの引数とローカル変数が見られる。interface の値は、入っている値の型（例: `*apps.Deployment`）が表示され、ポインタは指す先の構造体の中身まで開ける |
+| syncDeployment を詳しく記録する関数に指定して、Deployment を送信する | スタックのすべてのフレームの引数とローカル変数が見られる。interface の値は入っている値の型が表示され（例: `runtime.Object(*apps.Deployment)`）、ポインタは指す先の構造体の中身まで開ける |
 | ブラウザから syncDeployment にブレークポイントを設定して、Deployment を送信する | 処理がそこで止まり、スタックと値をその場で確認できる。続きを実行すると残りの処理が進み、トレースが最後まで表示される |
 | ブラウザから etcd の `(*EtcdServer).Txn` にブレークポイントを設定して、Deployment を送信する | 処理が etcd の中で止まり、etcd のソースコード、スタック、値をその場で確認できる。続きを実行すると残りの処理が進む |
 | Deployment を送信している最中に、ブラウザからスナップショットを取る | すべてのコンポーネントのスナップショットが同じ瞬間に取られ、止めた時間が表示される。リースは切れず、送信の処理は最後まで進み、トレースも最後まで表示される。各コンポーネントの goroutine の一覧、スタック、引数とローカル変数を開ける |
@@ -265,7 +265,7 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes と、それを構成�
 
 これまでの調査で分かっていることと、その出典です。
 
-- [Delve の service/api/types.go](https://github.com/go-delve/delve/blob/master/service/api/types.go): tracepoint で取れる情報（goroutine、スタック、引数、ローカル変数）と、値を読む深さの設定（`LoadConfig`）が定義されています。
+- [Delve の service/api/types.go](https://github.com/go-delve/delve/blob/master/service/api/types.go): tracepoint で取れる情報（goroutine、スタック、引数、ローカル変数）と、値をどこまで読むかの設定（`LoadConfig`）が定義されています。
 - [Delve の service/debugger/debugger.go](https://github.com/go-delve/delve/blob/master/service/debugger/debugger.go): tracepoint で変数を読み込めるのは止まったフレームだけで、ほかのフレームは関数名と位置だけを取得します（`collectBreakpointInformation`）。各フレームの変数とポインタの先まで見るには、一度止めて読み込む必要があります。
 - [How debugging Go programs with Delve and eBPF is faster](https://developers.redhat.com/articles/2023/02/13/how-debugging-go-programs-delve-and-ebpf-faster): Delve の ptrace と eBPF の速度の違いと、それぞれの仕組みが書かれています。
 - [client-go の workqueue/doc.go](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/doc.go?plain=1#L17): 処理する前に同じ項目が何度追加されても、処理は1回にまとまります。
