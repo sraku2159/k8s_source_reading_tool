@@ -300,9 +300,10 @@ func TestRebuildComparesTheWorkingTreeAgain(t *testing.T) {
 	}
 }
 
-// TestStartRebuildsWhenTheBinaryIsGone は、前と同じ計画でも、計画のバイナリが残っていなければビルドし直すことを確かめる。
-// ソースの取り出しが、取り出し済みのディレクトリの生成物を消しても、起動できる。
-func TestStartRebuildsWhenTheBinaryIsGone(t *testing.T) {
+// TestStartReusesTheBuildWhenTheBinaryIsGone は、前と同じ計画なら、計画のバイナリ（ビルドの出力）が消えていても
+// ビルドし直さず、前のビルドを使うことを確かめる。起動するのは BuildRunner が複製したもの（port.BuildRunner.Build の
+// doc）なので、ソースの取り出しが取り出し済みのディレクトリの生成物を消しても、起動できる。
+func TestStartReusesTheBuildWhenTheBinaryIsGone(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)
 	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}); err != nil {
@@ -319,8 +320,8 @@ func TestStartRebuildsWhenTheBinaryIsGone(t *testing.T) {
 	if _, err := h.start(ctx, domain.SourceSpec{Location: fork, Ref: "my-branch"}); err != nil {
 		t.Fatalf("Start the fork: %v", err)
 	}
-	if n := h.observed.buildCount(etcd); n != 2 {
-		t.Errorf("etcd was built %d times, want twice: the binary was gone", n)
+	if n := h.observed.buildCount(etcd); n != 1 {
+		t.Errorf("etcd was built %d times, want once: the same plan reuses the last successful build", n)
 	}
 	h.expectAll(ctx, domain.StateRunning)
 }
