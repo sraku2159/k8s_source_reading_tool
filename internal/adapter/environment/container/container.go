@@ -99,8 +99,8 @@ func execRunner(docker string) Runner {
 	}
 }
 
-// Create は port.Environment を満たす。すべての箱をコンテナで作る。ほかの種類の箱があれば何も作らずに
-// domain.ErrInvalidArgument を返す。同じ名前のコンテナが別の定義で残っていれば、何も変えずに domain.ErrAlreadyExists を返す。
+// Create は port.Environment を満たす。すべての箱をコンテナで作る。ほかの種類の箱や、「-」で始まるイメージの
+// 名前の箱があれば、docker を呼ばず、何も作らずに domain.ErrInvalidArgument を返す。同じ名前のコンテナが別の定義で残っていれば、何も変えずに domain.ErrAlreadyExists を返す。
 func (e *Environment) Create(ctx context.Context, set domain.BoxSet) (domain.Endpoints, error) {
 	if err := validate(set); err != nil {
 		return domain.Endpoints{}, err
@@ -139,6 +139,10 @@ func validate(set domain.BoxSet) error {
 	for _, b := range set.Boxes {
 		if b.Kind != domain.BoxContainer || b.Image == "" {
 			return fmt.Errorf("container: box %q is %q, want a container with an image: %w", b.Name, b.Kind, domain.ErrInvalidArgument)
+		}
+		// イメージの名前は docker の引数にそのまま並べるので、「-」で始まると docker はオプションとして読む。
+		if strings.HasPrefix(b.Image, "-") {
+			return fmt.Errorf("container: box %q has image %q, which docker would read as an option: %w", b.Name, b.Image, domain.ErrInvalidArgument)
 		}
 	}
 	return nil
