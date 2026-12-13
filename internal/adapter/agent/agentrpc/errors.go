@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"connectrpc.com/connect"
 
@@ -63,23 +64,29 @@ func fromConnectError(err error) error {
 	if name := ce.Meta().Get(domainErrorHeader); name != "" {
 		for _, d := range domainErrors {
 			if d.name == name {
-				return fmt.Errorf("agent: %s: %w", ce.Message(), d.err)
+				return wrapMessage(ce.Message(), d.err)
 			}
 		}
 	}
 	switch ce.Code() {
 	case connect.CodeNotFound:
-		return fmt.Errorf("agent: %s: %w", ce.Message(), domain.ErrNotFound)
+		return wrapMessage(ce.Message(), domain.ErrNotFound)
 	case connect.CodeInvalidArgument:
-		return fmt.Errorf("agent: %s: %w", ce.Message(), domain.ErrInvalidArgument)
+		return wrapMessage(ce.Message(), domain.ErrInvalidArgument)
 	case connect.CodeAlreadyExists:
-		return fmt.Errorf("agent: %s: %w", ce.Message(), domain.ErrAlreadyExists)
+		return wrapMessage(ce.Message(), domain.ErrAlreadyExists)
 	case connect.CodeFailedPrecondition:
-		return fmt.Errorf("agent: %s: %w", ce.Message(), domain.ErrNotReady)
+		return wrapMessage(ce.Message(), domain.ErrNotReady)
 	case connect.CodeCanceled:
-		return fmt.Errorf("agent: %s: %w", ce.Message(), context.Canceled)
+		return wrapMessage(ce.Message(), context.Canceled)
 	case connect.CodeDeadlineExceeded:
-		return fmt.Errorf("agent: %s: %w", ce.Message(), context.DeadlineExceeded)
+		return wrapMessage(ce.Message(), context.DeadlineExceeded)
 	}
 	return fmt.Errorf("agent: %w", ce)
+}
+
+// wrapMessage は、サーバーの誤りの文 msg で sentinel を包む。サーバーの文はふつう sentinel を包んだ誤りの文なので、
+// 末尾の sentinel の文は落とし、同じ言葉が2度並ばないようにする。
+func wrapMessage(msg string, sentinel error) error {
+	return fmt.Errorf("agent: %s: %w", strings.TrimSuffix(msg, ": "+sentinel.Error()), sentinel)
 }

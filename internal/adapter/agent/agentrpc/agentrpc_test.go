@@ -4,7 +4,6 @@ import (
 	"crypto/tls"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -20,19 +19,11 @@ import (
 func serve(t *testing.T, boxCreds domain.AgentCredentials, cfg agentrpc.ServerConfig) string {
 	t.Helper()
 	a, _ := agenttest.Start(t, tracerfake.New(agenttest.Process), nil)
-	serverTLS, err := agentrpc.ServerTLSConfig(boxCreds)
+	srv, err := agentrpc.NewServer(a, boxCreds, cfg)
 	if err != nil {
-		t.Fatalf("ServerTLSConfig: %v", err)
+		t.Fatalf("NewServer: %v", err)
 	}
-	mux := http.NewServeMux()
-	mux.Handle(agentrpc.NewHandler(a, cfg))
-	srv := httptest.NewUnstartedServer(mux)
-	srv.EnableHTTP2 = true
-	srv.TLS = serverTLS
-	srv.StartTLS()
-	t.Cleanup(srv.Close)
-	t.Cleanup(srv.CloseClientConnections) // 後に登録したものが先に走る。開いたままの流れで Close が待たないように
-	return srv.URL
+	return agentrpctest.Start(t, srv)
 }
 
 func clientWith(t *testing.T, url string, tlsConfig *tls.Config) *agentrpc.Client {

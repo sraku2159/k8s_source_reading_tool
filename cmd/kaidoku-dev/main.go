@@ -50,6 +50,20 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	fs.SetOutput(stderr)
 	fs.StringVar(&opts.listen, "listen", "127.0.0.1:8080", "UI と API を待ち受けるアドレス（localhost のみ）")
 	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（既定はユーザーのキャッシュのディレクトリの下）")
+	useFlag(fs, opts.use)
+	if err := fs.Parse(args); err != nil {
+		return options{}, err
+	}
+	dir, err := workDir(opts.workDir)
+	if err != nil {
+		return options{}, err
+	}
+	opts.workDir = dir
+	return opts, nil
+}
+
+// useFlag は、-use <拡張点>=<実装名> を use に集める（複数回指定できる）。
+func useFlag(fs *flag.FlagSet, use map[string]string) {
 	fs.Func("use", "使う実装を <拡張点>=<実装名> で指定する（複数回指定できる）", func(s string) error {
 		point, name, ok := strings.Cut(s, "=")
 		if !ok || point == "" || name == "" {
@@ -62,25 +76,21 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 		if !contains(names(), name) {
 			return fmt.Errorf("%s: no implementation named %q (registered: %s)", point, name, strings.Join(names(), ", "))
 		}
-		opts.use[point] = name
+		use[point] = name
 		return nil
 	})
-	if err := fs.Parse(args); err != nil {
-		return options{}, err
-	}
-	if opts.workDir == "" {
+}
+
+// workDir は、-workdir の値を絶対パスにする。空なら、ユーザーのキャッシュのディレクトリの下を使う。
+func workDir(dir string) (string, error) {
+	if dir == "" {
 		cache, err := os.UserCacheDir()
 		if err != nil {
-			return options{}, fmt.Errorf("find a work directory: %w (use -workdir)", err)
+			return "", fmt.Errorf("find a work directory: %w (use -workdir)", err)
 		}
-		opts.workDir = filepath.Join(cache, "kaidoku-dev")
+		dir = filepath.Join(cache, "kaidoku-dev")
 	}
-	abs, err := filepath.Abs(opts.workDir)
-	if err != nil {
-		return options{}, err
-	}
-	opts.workDir = abs
-	return opts, nil
+	return filepath.Abs(dir)
 }
 
 func pointNames() []string {
@@ -264,8 +274,11 @@ func validateDefinitions(ctx context.Context, catalog port.ComponentCatalog, sou
 	return nil
 }
 
-// run は、ctx が終わるまで UI と API を配信する。
+// run は、ctx が終わるまで UI と API を配信する。最初の引数が agent なら、代わりに箱のエージェントを動かす（runAgent）。
 func run(ctx context.Context, args []string, stdout io.Writer) error {
+	if len(args) > 0 && args[0] == agentCommand {
+		return runAgent(ctx, args[1:], stdout, os.Stderr)
+	}
 	opts, err := parseOptions(args, os.Stderr)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {

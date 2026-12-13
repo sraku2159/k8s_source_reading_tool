@@ -4,8 +4,9 @@ package agentrpctest
 
 import (
 	"context"
+	"errors"
+	"net"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -58,20 +59,31 @@ func Serve(t testing.TB, api agent.API) *agentrpc.Client {
 func ServeWith(t testing.TB, api agent.API, cfg Config) *agentrpc.Client {
 	t.Helper()
 	boxCreds, backendCreds := Credentials(t)
-	serverTLS, err := agentrpc.ServerTLSConfig(boxCreds)
+	srv, err := agentrpc.NewServer(api, boxCreds, cfg.Server)
 	if err != nil {
-		t.Fatalf("ServerTLSConfig: %v", err)
+		t.Fatalf("NewServer: %v", err)
 	}
-	mux := http.NewServeMux()
-	mux.Handle(agentrpc.NewHandler(api, cfg.Server))
-	srv := httptest.NewUnstartedServer(mux)
-	srv.EnableHTTP2 = true
-	srv.TLS = serverTLS
-	srv.StartTLS()
-	t.Cleanup(srv.Close)
-	// 後に登録したものが先に走る。テストが閉じ忘れた流れがあっても、Close が待ち続けないように先に切る。
-	t.Cleanup(srv.CloseClientConnections)
-	return Dial(t, srv.URL, backendCreds, cfg.HeartbeatTimeout)
+	url := Start(t, srv)
+	return Dial(t, url, backendCreds, cfg.HeartbeatTimeout)
+}
+
+// Start は srv を localhost の空いたポートで ServeTLS し、その URL を返す。テストの終わりに、開いた流れも含めて
+// すべての接続を閉じる。
+func Start(t testing.TB, srv *http.Server) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- srv.ServeTLS(ln, "", "") }()
+	t.Cleanup(func() {
+		_ = srv.Close()
+		if err := <-done; !errors.Is(err, http.ErrServerClosed) {
+			t.Errorf("ServeTLS: %v", err)
+		}
+	})
+	return "https://" + ln.Addr().String()
 }
 
 // Dial は、url のエージェントに、backend の証明書で Box の名前を確かめてつなぐクライアントを返す。

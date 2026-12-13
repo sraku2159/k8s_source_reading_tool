@@ -1,0 +1,153 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"io"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc/agentrpctest"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+// startAgent は、偽の実装で `kaidoku-dev agent` を動かし、バックエンドの証明書でつないだクライアントを返す。
+// テストの終わりに止め、runAgent が誤りなく終わることを確かめる。
+func startAgent(t *testing.T, extra ...string) *agentrpc.Client {
+	t.Helper()
+	box, backend := agentrpctest.Credentials(t)
+	dir := filepath.Join(t.TempDir(), "creds")
+	if err := agentrpc.WriteCredentials(dir, box); err != nil {
+		t.Fatal(err)
+	}
+	args := append([]string{agentCommand,
+		"-listen", "127.0.0.1:0",
+		"-credentials", dir,
+		"-workdir", t.TempDir(),
+		"-component", "etcd",
+		"-use", "componentcatalog=" + Fake,
+		"-use", "componentruntime=" + Fake,
+	}, extra...)
+	ctx, cancel := context.WithCancel(context.Background())
+	out, w := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := run(ctx, args, w)
+		w.CloseWithError(errors.New("agent stopped"))
+		done <- err
+	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("runAgent: %v", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Error("runAgent did not stop")
+		}
+	})
+	line, err := bufio.NewReader(out).ReadString('\n')
+	if err != nil {
+		t.Fatalf("read the agent's address: %v", err)
+	}
+	go func() { _, _ = io.Copy(io.Discard, out) }()
+	addr, _, ok := strings.Cut(strings.TrimPrefix(line, "エージェント: "), "（")
+	if !ok {
+		t.Fatalf("unexpected first line %q", line)
+	}
+	return agentrpctest.Dial(t, "https://"+addr, backend, 0)
+}
+
+// buildAndStart は、偽の実装の etcd をビルドして起動する。
+func buildAndStart(t *testing.T, c *agentrpc.Client) domain.Process {
+	t.Helper()
+	ctx := t.Context()
+	if err := c.Build(ctx, "etcd", domain.BuildPlan{}, domain.Settings{}); err != nil {
+		t.Fatalf("Build(etcd): %v", err)
+	}
+	p, err := c.Start(ctx, "etcd")
+	if err != nil {
+		t.Fatalf("Start(etcd): %v", err)
+	}
+	return p
+}
+
+// エージェントのサブコマンドは、箱の証明書のファイルを読んで mTLS で待ち受け、置いたコンポーネントの操作を受け付ける。
+// 止めるときは、開いている流れがあっても終わる。
+func TestAgentCommand(t *testing.T) {
+	c := startAgent(t)
+	ctx := t.Context()
+	if s, err := c.State(ctx, "etcd"); err != nil || s != domain.StateStopped {
+		t.Fatalf("State(etcd) = %q, %v; want stopped", s, err)
+	}
+	if _, err := c.State(ctx, "kube-apiserver"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("State of a component in another box: got %v, want ErrNotFound", err)
+	}
+	p := buildAndStart(t, c)
+	// 追跡は -use で選んでいないので、取り付けられない。
+	if _, err := c.AttachTrace(ctx, p); !errors.Is(err, domain.ErrNotReady) {
+		t.Errorf("AttachTrace without a tracer: got %v, want ErrNotReady", err)
+	}
+	if _, err := c.States(ctx); err != nil {
+		t.Fatalf("States: %v", err)
+	}
+}
+
+// -use で選んだ追跡に、取り付けが届く（登録の偽の Tracer はプロセスを知らないので ErrNotFound を返す。選んでいない
+// ときの ErrNotReady ではない）。
+func TestAgentCommandWithTracer(t *testing.T) {
+	c := startAgent(t, "-use", "tracer="+Fake)
+	p := buildAndStart(t, c)
+	if _, err := c.AttachTrace(t.Context(), p); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("AttachTrace: got %v, want the fake tracer's ErrNotFound", err)
+	}
+}
+
+func TestAgentOptions(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{"no credentials", []string{"-component", "etcd"}},
+		{"no component", []string{"-credentials", "/nonexistent"}},
+		{"stray argument", []string{"-credentials", "/nonexistent", "-component", "etcd", "extra"}},
+		{"unknown implementation", []string{"-credentials", "/nonexistent", "-component", "etcd", "-use", "tracer=nope"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := parseAgentOptions(tt.args, io.Discard); err == nil {
+				t.Error("parseAgentOptions succeeded, want an error")
+			}
+		})
+	}
+}
+
+// 箱の証明書がない、知らないコンポーネントを置く、では起動しない。
+func TestAgentServerRefusesToStart(t *testing.T) {
+	box, _ := agentrpctest.Credentials(t)
+	creds := t.TempDir()
+	if err := agentrpc.WriteCredentials(creds, box); err != nil {
+		t.Fatal(err)
+	}
+	use := map[string]string{"componentcatalog": Fake, "componentruntime": Fake}
+	tests := []struct {
+		name string
+		opts agentOptions
+	}{
+		{"no credential files", agentOptions{credentials: t.TempDir(), components: []domain.ComponentName{"etcd"}, use: use}},
+		{"unknown component", agentOptions{credentials: creds, components: []domain.ComponentName{"nope"}, use: use}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.opts.workDir = t.TempDir()
+			if _, err := newAgentServer(t.Context(), tt.opts); err == nil {
+				t.Error("newAgentServer succeeded, want an error")
+			}
+		})
+	}
+}
