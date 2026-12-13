@@ -10,17 +10,17 @@ afterEach(cleanup);
 
 const syncDeployment = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment";
 
-/** 指定を覚える偽の DetailedFunctionService。深さは 1 から 5 まで。 */
+/** 指定を覚える偽の DetailedFunctionService。回数は 1 から 20 まで、デフォルトは 3。 */
 function fakeDetailed() {
   let functions: DetailedFunction[] = [];
   const sets: SetDetailedFunctionRequest[] = [];
   const service: FakeServices["detailed"] = {
-    listDetailedFunctions: () => ({ functions: [...functions], minDepth: 1, maxDepth: 5 }),
+    listDetailedFunctions: () => ({ functions: [...functions], defaultLimit: 3, maxLimit: 20 }),
     setDetailedFunction: (req) => {
       sets.push(req);
       const f = req.function as DetailedFunction;
-      if (f.depth < 1 || f.depth > 5) {
-        throw new ConnectError(`depth ${f.depth} is out of range 1..5`, Code.InvalidArgument);
+      if (f.limit < 0 || f.limit > 20) {
+        throw new ConnectError(`limit ${f.limit} is out of range 1..20 (0 for 3)`, Code.InvalidArgument);
       }
       functions = [...functions.filter((g) => g.component !== f.component || g.function !== f.function), f];
       return { function: f };
@@ -52,7 +52,7 @@ describe("DetailedFunctionPage", () => {
     expect(link.getAttribute("href")).toBe("/detailed-functions");
   });
 
-  it("sets a function with the default depth, changes its depth and removes it", async () => {
+  it("sets a function with the default count, changes its count and removes it", async () => {
     const fake = fakeDetailed();
     open("/detailed-functions", fake.service);
     expect(await screen.findByText("まだ指定していません。")).toBeTruthy();
@@ -63,7 +63,11 @@ describe("DetailedFunctionPage", () => {
     fireEvent.change(within(form).getByRole("combobox", { name: "コンポーネント" }), {
       target: { value: "kube-controller-manager" },
     });
-    expect((within(form).getByRole("combobox", { name: "深さ" }) as HTMLSelectElement).value).toBe("2");
+    expect(screen.getByText(/N は 1〜20 で選べて、デフォルトは 3 です。/)).toBeTruthy();
+    const formLimit = within(form).getByRole("combobox", { name: "スナップショットを取る回数" }) as HTMLSelectElement;
+    expect(formLimit.value).toBe("3");
+    expect(within(formLimit).getAllByRole("option")).toHaveLength(20);
+    expect(within(formLimit).getByRole("option", { name: "3（デフォルト）" })).toBeTruthy();
     fireEvent.change(within(form).getByRole("textbox"), { target: { value: ` ${syncDeployment} ` } });
     fireEvent.click(within(form).getByRole("button", { name: "指定する" }));
 
@@ -73,22 +77,24 @@ describe("DetailedFunctionPage", () => {
     expect(fake.sets[0]?.function).toMatchObject({
       component: "kube-controller-manager",
       function: syncDeployment,
-      depth: 2,
+      limit: 3,
     });
     expect(screen.getByRole("status").textContent).toBe(
-      "deployment.(*DeploymentController).syncDeployment を深さ 2 で指定しました。",
+      "deployment.(*DeploymentController).syncDeployment を指定しました。スナップショットを取る回数は 3 です。",
     );
     expect((within(form).getByRole("textbox") as HTMLInputElement).value).toBe("");
 
-    const depth = within(item).getByRole("combobox", {
-      name: "deployment.(*DeploymentController).syncDeployment の深さ",
+    const limit = within(item).getByRole("combobox", {
+      name: "deployment.(*DeploymentController).syncDeployment のスナップショットを取る回数",
     });
-    expect((depth as HTMLSelectElement).value).toBe("2");
-    fireEvent.change(depth, { target: { value: "4" } });
+    expect((limit as HTMLSelectElement).value).toBe("3");
+    fireEvent.change(limit, { target: { value: "10" } });
     expect(
-      await screen.findByText("deployment.(*DeploymentController).syncDeployment の深さを 4 にしました。"),
+      await screen.findByText(
+        "deployment.(*DeploymentController).syncDeployment のスナップショットを取る回数を 10 にしました。",
+      ),
     ).toBeTruthy();
-    expect(fake.sets[1]?.function?.depth).toBe(4);
+    expect(fake.sets[1]?.function?.limit).toBe(10);
 
     fireEvent.click(
       within(item).getByRole("button", { name: "deployment.(*DeploymentController).syncDeployment を外す" }),
@@ -136,6 +142,18 @@ describe("DetailedFunctionPage", () => {
       "関数の指定に失敗しました。この起動のしかたでは、詳しく記録する関数を指定できません（failed_precondition）: detailed functions are not configured",
     );
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("shows the default count for a function set without one", async () => {
+    open("/detailed-functions", {
+      listDetailedFunctions: () => ({
+        functions: [{ component: "etcd", function: "main.main", limit: 0 }],
+        defaultLimit: 3,
+        maxLimit: 20,
+      }),
+    });
+    const limit = await screen.findByRole("combobox", { name: "main.main のスナップショットを取る回数" });
+    expect((limit as HTMLSelectElement).value).toBe("3");
   });
 
   it("says when the list cannot be read", async () => {

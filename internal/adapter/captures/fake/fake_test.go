@@ -32,7 +32,7 @@ func newFixture(t *testing.T) contract.CaptureFixture {
 func TestCapturer(t *testing.T)     { contract.RunCapturer(t, newFixture) }
 func TestCaptureStore(t *testing.T) { contract.RunCaptureStore(t, newFixture) }
 
-// TestBudgetAndPause は、MaxBytes に達したら写さずに知らせることと、止めているあいだは写さないことを確かめる。
+// TestBudgetAndPause は、MaxBytes に達したら取らずに知らせることと、止めているあいだは取らないことを確かめる。
 func TestBudgetAndPause(t *testing.T) {
 	ctx := context.Background()
 	c := fake.New(kcm)
@@ -46,7 +46,7 @@ func TestBudgetAndPause(t *testing.T) {
 	}
 	c.Hit(kcm.Process, syncDeployment, 21) // 100
 	c.Hit(kcm.Process, syncDeployment, 21) // 200（1つぶん超える）
-	c.Hit(kcm.Process, syncDeployment, 21) // 上限を超えたので写さない
+	c.Hit(kcm.Process, syncDeployment, 21) // 上限を超えたので取らない
 	c.Pause(kcm.Process)
 	c.Hit(kcm.Process, syncDeployment, 21) // 止めているので何も届かない
 	c.Resume(kcm.Process)

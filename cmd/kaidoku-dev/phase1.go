@@ -87,6 +87,8 @@ func boxCommand(set domain.BoxSet, box domain.Box) []string {
 			"-use", "debugger=delve",
 			"-use", "dumper=gcore",
 			"-use", "dumpopener=delve",
+			"-captures", path.Join(boxDir, "captures"),
+			"-use", "forker=forksnap",
 			"-bind", "0.0.0.0",
 			"-advertise", box.Name,
 		)

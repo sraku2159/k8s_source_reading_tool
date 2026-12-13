@@ -1,9 +1,9 @@
-// Package agent は、プロセスを置いた箱のエージェントに写させる port.Captures の実装（バックエンドの側）。写しは箱の
+// Package agent は、プロセスを置いた箱のエージェントにスナップショットを取らせる port.Captures の実装（バックエンドの側）。スナップショットは箱の
 // データ置き場に置かれ、開くのも箱の中（docs/decisions/0019-detailed-functions.md の案G、0011 と同じ置き方）。
 // domain.Process のコンポーネントで箱を選ぶ（docs/decisions/0006-runtime-topology.md の「決めたこと」の3と6）。
 //
-// 写しの目録の正は箱にある。この実装は、一覧で見た写しの ID からどの箱にあるかだけを覚え、知らない ID は箱に一覧を
-// 問い直して探す（写した直後の写しも、バックエンドを起動し直したあとの写しも、同じ道で開ける）。
+// スナップショットの目録の正は箱にある。この実装は、一覧で見たスナップショットの ID からどの箱にあるかだけを覚え、知らない ID は箱に一覧を
+// 問い直して探す（取った直後のスナップショットも、バックエンドを起動し直したあとのスナップショットも、同じ道で開ける）。
 package agent
 
 import (
@@ -19,7 +19,7 @@ import (
 )
 
 // bufferSize は、エージェントから受け取って、まだ読まれていない通知を溜める数。溢れたら捨てずにエージェントから
-// 読むのを待つ（受け手が遅いときに写さないのは箱の中の実装で、domain.CaptureBusy で知らせる）。
+// 読むのを待つ（受け手が遅いときに取らないのは箱の中の実装で、domain.CaptureBusy で知らせる）。
 const bufferSize = 64
 
 // Captures は port.Captures を満たす。
@@ -27,7 +27,7 @@ type Captures struct {
 	byName map[domain.ComponentName]boxagent.API
 
 	mu sync.Mutex
-	// owner は、写しの ID から、その写しを置いた箱のエージェント。
+	// owner は、スナップショットの ID から、そのスナップショットを置いた箱のエージェント。
 	owner map[domain.CaptureID]boxagent.API
 }
 
@@ -80,7 +80,7 @@ func (c *Captures) Capture(ctx context.Context, p domain.Process) (port.CaptureS
 	return s, nil
 }
 
-// List は port.CaptureStore を満たす。すべての箱の写しを合わせ、入口に当たった時刻の古いものから順に返す。
+// List は port.CaptureStore を満たす。すべての箱のスナップショットを合わせ、入口に当たった時刻の古いものから順に返す。
 func (c *Captures) List(ctx context.Context) ([]domain.Capture, error) {
 	var out []domain.Capture
 	for _, b := range c.boxes() {
@@ -115,7 +115,7 @@ func (c *Captures) boxes() []box {
 	return out
 }
 
-// find は、写し id を置いた箱のエージェントを返す。覚えていなければ、箱に一覧を問い直す。
+// find は、スナップショット id を置いた箱のエージェントを返す。覚えていなければ、箱に一覧を問い直す。
 func (c *Captures) find(ctx context.Context, id domain.CaptureID) (boxagent.API, error) {
 	c.mu.Lock()
 	a, ok := c.owner[id]

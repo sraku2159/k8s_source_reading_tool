@@ -330,13 +330,13 @@ test("送信中に起きるリースの更新などの処理を確認する", as
   expect(errors).toEqual([]);
 });
 
-/** a と b のトレースが同じ形であること（API の応答で数え、画面の比較でも同じ形と出る）。 */
+/** a と b のトレースが同じ形であること（API の応答で数え、画面の比較でも数がすべて同じと出る）。 */
 async function expectSameShape(page: Page, request: APIRequestContext, a: string, b: string): Promise<void> {
   const ta = await getTrace(request, a);
   const tb = await getTrace(request, b);
   expect(shapeDiff(shapeOf(ta), shapeOf(tb)), `${a} と ${b} の形の違い`).toEqual([]);
   await page.goto(`/traces/compare?${new URLSearchParams({ a, b }).toString()}`);
-  await expect(page.getByLabel("比べた結果")).toHaveText("同じ形です。");
+  await expect(page.getByLabel("比べた結果")).toHaveText("ステップの種類ごとの数がすべて同じです。");
 }
 
 test("名前だけを変えた Deployment を5回送信する", async ({ page, request }) => {
@@ -377,7 +377,7 @@ test("kubectl apply で Deployment を送信する", async ({ page, request }) =
 
   // 画面: kubectl で送ったトレースも表示され、UI から送ったトレースと同じ形になる。
   // 送信を待たない記録は送信したオブジェクトが分からないので、関係しない処理を絞らない（usecase/relevance.go の narrow）。
-  // そのためリースの更新などが入って形が違うと出るなら、それがこの行の未実装の部分。
+  // そのためリースの更新などが入って数が違うと出るなら、それがこの行の未実装の部分。
   await page.goto(`/traces/${encodeURIComponent(traceId as string)}`);
   await expect(page.getByLabel("記録の状態")).toContainText("完了");
   await expect(page.getByRole("list", { name: "ステップ" }).getByRole("listitem").first()).toBeVisible();
@@ -391,7 +391,7 @@ test.fixme("偽の追跡方式で、同じキーへの workqueue の追加を2�
   // （internal/core/contract と usecase のテスト）と、画面の表示は ui/src/pages/trace/TracePages.test.tsx が確かめる。
   // 手で確かめる手順:
   //   1. go test ./internal/core/... ./internal/adapter/tracer/... ./internal/adapter/correlationrule/... を動かす。
-  //   2. cd ui && npx vitest run src/pages/trace で、「1回の処理にまとまったステップ」と「［まとまり N: 2 件を1回の処理に］」の
+  //   2. cd ui && npx vitest run src/pages/trace で、「1回の処理にまとまったステップ」と「［まとまり N: 2 件を workqueue が1回で処理］」の
   //      表示のテストが通ることを見る。
 });
 
@@ -417,7 +417,7 @@ test("replicas だけを変えた Deployment を2回送信し、2つのトレー
   await expect(headers).toContainText(`default/${two}`);
   await expect(headers).toContainText(`default/${three}`);
   // 違いのあるステップが分かる: Pod の POST は2回と3回で、数が違うと出る。
-  await expect(page.getByLabel("比べた結果")).toContainText("形が違います");
+  await expect(page.getByLabel("比べた結果")).toContainText("数が違うステップの種類が");
   const podRow = page
     .getByRole("table", { name: "ステップの種類ごとの数" })
     .getByRole("row")

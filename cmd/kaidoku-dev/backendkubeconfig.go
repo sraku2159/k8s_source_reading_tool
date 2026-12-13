@@ -28,7 +28,7 @@ const (
 	// kubernetescredentialsource/x509 が使う名前）。
 	kubeCACert = "ca.crt"
 	kubeCAKey  = "ca.key"
-	// defaultAPIServerPort は、kube-apiserver の --secure-port の既定。
+	// defaultAPIServerPort は、kube-apiserver の --secure-port のデフォルト。
 	defaultAPIServerPort = 6443
 )
 
@@ -61,7 +61,7 @@ func planAdminKubeconfig(def domain.ComponentDefinition, box string) (plan admin
 	return adminKubeconfigPlan{request: req, server: "https://" + net.JoinHostPort(box, strconv.Itoa(port))}, true, nil
 }
 
-// securePort は、kube-apiserver の引数の --secure-port の値を返す。なければ既定の 6443。
+// securePort は、kube-apiserver の引数の --secure-port の値を返す。なければデフォルトの 6443。
 func securePort(args []string) (int, error) {
 	port := defaultAPIServerPort
 	for _, a := range args {
@@ -81,7 +81,7 @@ func securePort(args []string) (int, error) {
 // issueBackendKubeconfig は、catalog の kube-apiserver の定義が admin のクライアントの証明書を頼むとき、placed
 // （Mac が置いた Kubernetes の認証局と鍵）の認証局で、dir に admin の証明書と鍵と kubeconfig を作り、kubeconfig の
 // パスを返す。server は kube-apiserver を置いた箱（componentBoxes）。作るものがなければ空を返す。dir は箱の中だけの
-// 置き場にする（認証局の鍵を写すので、共有の置き場に置かない）。
+// 置き場にする（認証局の鍵をコピーするので、共有の置き場に置かない）。
 func issueBackendKubeconfig(ctx context.Context, catalog port.ComponentCatalog, componentBoxes map[domain.ComponentName]string, placed map[string][]byte, dir string) (string, error) {
 	def, err := catalog.Get(ctx, componentbuiltin.KubeAPIServer)
 	if errors.Is(err, domain.ErrNotFound) {

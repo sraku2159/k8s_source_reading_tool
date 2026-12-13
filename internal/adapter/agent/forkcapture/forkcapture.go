@@ -1,13 +1,13 @@
 // Package forkcapture は、箱の中の port.Captures の本物の実装。詳しく記録する関数の入口で当たったスレッドだけを
-// 止めて写し（子のプロセス）を作らせ（Forker、forksnap のヘルパー）、写しのコアダンプを取り（Dumper、gcore）、
+// 止めてスナップショット（子のプロセス）を作らせ（Forker、forksnap のヘルパー）、スナップショットのコアダンプを取り（Dumper、gcore）、
 // zstd で縮めてデータ置き場に置き、開くときに伸ばして Delve で読む（DumpOpener）
-// （docs/decisions/0019-detailed-functions.md の案G、docs/experiments/0019-detail-cost.md の「写しのコアダンプの大きさと圧縮」）。
+// （docs/decisions/0019-detailed-functions.md の案G、docs/experiments/0019-detail-cost.md の「スナップショットのコアダンプの大きさと圧縮」）。
 //
-// 写しの目録の正はデータ置き場のファイルで、エージェントを起動し直しても一覧に残る。写しにはプロセスのメモリの
+// スナップショットの目録の正はデータ置き場のファイルで、エージェントを起動し直しても一覧に残る。スナップショットにはプロセスのメモリの
 // 中身（鍵やトークン）が入るので、ファイルは持ち主だけが読める権限（0600、ディレクトリは 0700）にする。
 //
 // コアダンプは1つずつ取る（同時に取ると Lease の間隔が延びる。0019 の実験）。取っているあいだに来た当たりは、
-// 決まった数まで待たせ、それを超えたら写しを捨てて domain.CaptureBusy で知らせる。当たったスレッドは、写しを
+// 決まった数まで待たせ、それを超えたらスナップショットを捨てて domain.CaptureBusy で知らせる。当たったスレッドは、スナップショットを
 // 作ったところで動き出しているので、待たせても止めない。
 package forkcapture
 
@@ -24,7 +24,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Forker は、プロセスに取り付けて、関数の入口に当たったときに写しを作らせる（forksnap のヘルパー）。
+// Forker は、プロセスに取り付けて、関数の入口に当たったときにスナップショットを作らせる（forksnap のヘルパー）。
 type Forker interface {
 	// Fork は p に取り付ける。p がなければ domain.ErrNotFound を返す。
 	Fork(ctx context.Context, p domain.Process) (ForkSession, error)
@@ -32,8 +32,8 @@ type Forker interface {
 
 // ForkSession は、1つのプロセスへの取り付け。
 type ForkSession interface {
-	// SetFunctions は写す関数を置き換える（forksnap.Session.SetFunctions と同じ決まり。Limit は取り付けのあいだ
-	// 続けて数える）。プロセスにない関数があれば domain.ErrNotFound を返し、前のまま続ける。空なら何も写さない。
+	// SetFunctions はスナップショットを取る関数を置き換える（forksnap.Session.SetFunctions と同じ決まり。Limit は取り付けのあいだ
+	// 続けて数える）。プロセスにない関数があれば domain.ErrNotFound を返し、前のまま続ける。空なら何も取らない。
 	SetFunctions(ctx context.Context, targets []forksnap.Target) error
 	// Hits は、入口に当たるたびに1つ届く。プロセスが終わるか Close すると閉じる。
 	Hits() <-chan forksnap.Hit
@@ -41,20 +41,20 @@ type ForkSession interface {
 	Close(ctx context.Context) error
 }
 
-// Dumper は、止まっている写しのコアダンプを core に書く（procdump.Dumper の Dump）。
+// Dumper は、止まっているスナップショットのコアダンプを core に書く（procdump.Dumper の Dump）。
 type Dumper interface {
 	Dump(ctx context.Context, pid int, core string) error
 }
 
 // Config は Captures の設定。
 type Config struct {
-	// Dir は写しを置くディレクトリ（コンテナのデータ置き場の中）。なければ作る。
+	// Dir はスナップショットを置くディレクトリ（コンテナのデータ置き場の中）。なければ作る。
 	Dir string
 	// Forker、Dumper、Opener は必須。
 	Forker Forker
 	Dumper Dumper
 	Opener agent.DumpOpener
-	// Discard は写し（子のプロセス）を捨てる（kill して回収する）。nil なら Kill（Linux でだけ使える）。
+	// Discard はスナップショット（子のプロセス）を捨てる（kill して回収する）。nil なら Kill（Linux でだけ使える）。
 	Discard func(pid int) error
 	// Pending は、コアダンプを取っているあいだに待たせておく当たりの数。0 なら DefaultPending。
 	Pending int
@@ -62,10 +62,10 @@ type Config struct {
 	Now func() time.Time
 }
 
-// DefaultPending は Config.Pending の既定。
+// DefaultPending は Config.Pending のデフォルト。
 const DefaultPending = 4
 
-// eventBuffer は Events の容量。溢れたら捨てる（受け手を待ってコアダンプを止めない。写しは一覧に残る）。
+// eventBuffer は Events の容量。溢れたら捨てる（受け手を待ってコアダンプを止めない。スナップショットは一覧に残る）。
 const eventBuffer = 256
 
 // Captures は port.Captures を満たす。
@@ -115,7 +115,7 @@ func (c *Captures) Capture(ctx context.Context, p domain.Process) (port.CaptureS
 	return s, nil
 }
 
-// newID は、コンポーネントの名前と時刻と通し番号から写しの ID を作る。コンポーネントの名前を入れるので、箱を
+// newID は、コンポーネントの名前と時刻と通し番号からスナップショットの ID を作る。コンポーネントの名前を入れるので、箱を
 // またいで同じ ID にならない。
 func (c *Captures) newID(component domain.ComponentName, at time.Time) domain.CaptureID {
 	c.mu.Lock()

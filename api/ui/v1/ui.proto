@@ -152,10 +152,10 @@ service BreakpointService {
 // docs/decisions/0019-detailed-functions.md）の指定。指定は次に記録を始めるとき（次の送信）から効き、記録の途中や
 // 記録済みのトレースは変えない。
 service DetailedFunctionService {
-  // ListDetailedFunctions は、指定された関数をコンポーネント、関数の順に返す。指定できる深さの範囲も返す。
+  // ListDetailedFunctions は、指定された関数をコンポーネント、関数の順に返す。写す回数の既定と上限も返す。
   rpc ListDetailedFunctions(ListDetailedFunctionsRequest) returns (ListDetailedFunctionsResponse);
-  // SetDetailedFunction は、関数を詳しく記録する関数にする。すでにあれば深さを変える。コンポーネントか関数が空、
-  // または深さが範囲の外なら invalid_argument を返す。
+  // SetDetailedFunction は、関数を詳しく記録する関数にする。すでにあれば写す回数を変える。コンポーネントか関数が空、
+  // または写す回数が範囲の外なら invalid_argument を返す。
   rpc SetDetailedFunction(SetDetailedFunctionRequest) returns (SetDetailedFunctionResponse);
   // RemoveDetailedFunction は、関数を詳しく記録する関数から外す。指定されていなければ not_found を返す。
   rpc RemoveDetailedFunction(RemoveDetailedFunctionRequest) returns (RemoveDetailedFunctionResponse);
@@ -848,16 +848,22 @@ message DetailedFunction {
   string component = 1;
   // function は関数のシンボル（例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）。
   string function = 2;
-  // depth は値を開く深さ。1 は変数そのものと、その1段先（ポインタの先、文字列とスライスの中身、interface の中の値）。
-  int32 depth = 3;
+  // 3 は、値を開く深さ（depth）に使っていた。写す方式にして深さの指定をなくした（#451）。
+  reserved 3;
+  reserved "depth";
+  // limit は、1回の記録でこの関数を写す回数（1 から max_limit）。0 は default_limit。
+  int32 limit = 4;
 }
 
 message ListDetailedFunctionsRequest {}
 message ListDetailedFunctionsResponse {
   repeated DetailedFunction functions = 1;
-  // min_depth と max_depth は、指定できる深さの範囲（両端を含む）。
-  int32 min_depth = 2;
-  int32 max_depth = 3;
+  // 2 と 3 は、指定できる深さの範囲（min_depth、max_depth）に使っていた（#451）。
+  reserved 2, 3;
+  reserved "min_depth", "max_depth";
+  // default_limit は、limit が 0 のときに写す回数。max_limit は、指定できる写す回数の上限。
+  int32 default_limit = 4;
+  int32 max_limit = 5;
 }
 
 message SetDetailedFunctionRequest {
