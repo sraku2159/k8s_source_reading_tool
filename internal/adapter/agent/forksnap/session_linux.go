@@ -18,7 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// cloneFlags は写しを作る clone の引数。CLONE_PARENT で写しの親を対象の親にし（対象の子のゾンビにしない）、
+// cloneFlags はスナップショットを作る clone の引数。CLONE_PARENT で子プロセスの親を対象の親にし（対象の子のゾンビにしない）、
 // 終わったときに親へ SIGCHLD を送る（ptrace には PTRACE_EVENT_FORK として届く）。
 const cloneFlags = unix.CLONE_PARENT | uint64(unix.SIGCHLD)
 
@@ -41,7 +41,7 @@ type request struct {
 }
 
 // Start は、プロセス pid のすべてのスレッドに ptrace を付ける。binary はそのプロセスのバイナリ（番地を引く）。
-// 写す関数は SetFunctions で置く。使い終わったら Close する（int3 を残したまま終わると、対象は SIGTRAP で落ちる）。
+// スナップショットを取る関数は SetFunctions で置く。使い終わったら Close する（int3 を残したまま終わると、対象は SIGTRAP で落ちる）。
 func Start(ctx context.Context, pid int, binary string, opts Options) (*Session, error) {
 	syms, err := openSymbols(binary)
 	if err != nil {
@@ -82,7 +82,7 @@ func Start(ctx context.Context, pid int, binary string, opts Options) (*Session,
 	}
 }
 
-// SetFunctions は、写しを作る関数を targets に置き換える（入れ替えのあいだ止まるのは1スレッドだけ）。
+// SetFunctions は、スナップショットを作る関数を targets に置き換える（入れ替えのあいだ止まるのは1スレッドだけ）。
 // バイナリに本体のない関数があれば binfo.ErrNotFound を、上限が 1 未満なら domain.ErrInvalidArgument を包んで、
 // 何も変えずに返す。上限に達している関数には int3 を置かない。
 func (s *Session) SetFunctions(ctx context.Context, targets []Target) error {
@@ -104,7 +104,7 @@ func (s *Session) SetFunctions(ctx context.Context, targets []Target) error {
 	}})
 }
 
-// Hits は、当たるたびに1つ届く。Close するか対象が終わると閉じる。写しを捨てるのは受け取った側なので、閉じるまで
+// Hits は、当たるたびに1つ届く。Close するか対象が終わると閉じる。子プロセスを捨てるのは受け取った側なので、閉じるまで
 // 読み続けること。
 func (s *Session) Hits() <-chan Hit { return s.hits.out }
 
@@ -121,7 +121,7 @@ func (s *Session) Err() error {
 	}
 }
 
-// Close は、int3 をすべて元の命令に戻し、すべてのスレッドから外れる。作った写しは残す。対象がもう終わっていたとき、
+// Close は、int3 をすべて元の命令に戻し、すべてのスレッドから外れる。作ったスナップショットは残す。対象がもう終わっていたとき、
 // 2回目以降は何もしない。
 func (s *Session) Close(ctx context.Context) error {
 	var err error
@@ -197,7 +197,7 @@ type tracer struct {
 	bps     map[uint64]*breakpoint // 実行中の番地から
 	placed  map[uint64]bool        // 一度でも int3 を置いた番地（外したあとに届いた当たりを見分ける）
 	pending map[int]syscall.Signal // 1命令進めるあいだに届いた、あとで渡すシグナル
-	quota   quota                  // 関数ごとの写しの上限と作った数（上限は SetFunctions で置き換える）
+	quota   quota                  // 関数ごとのスナップショットの上限と作った数（上限は SetFunctions で置き換える）
 }
 
 func (t *tracer) run(started chan<- error, reqs <-chan request) error {
@@ -308,7 +308,7 @@ func (t *tracer) handle(tid int, st unix.WaitStatus) error {
 			t.threads[int(msg)] = true
 		}
 	case unix.PTRACE_EVENT_FORK, unix.PTRACE_EVENT_VFORK:
-		// 対象が自分で作った子。int3 を写された子を外す前に元に戻す。
+		// 対象が自分で作った子。int3 が残った子を外す前に元に戻す。
 		if msg, err := unix.PtraceGetEventMsg(tid); err == nil {
 			t.releaseForeign(int(msg))
 		}
@@ -339,7 +339,7 @@ func (t *tracer) cont(tid int, sig syscall.Signal) error {
 	return nil
 }
 
-// trap は SIGTRAP の停止を処理する。置いている int3 なら写す。外した int3 に外す前に当たっていたなら、
+// trap は SIGTRAP の停止を処理する。置いている int3 ならスナップショットを取る。外した int3 に外す前に当たっていたなら、
 // プログラムカウンタを戻して元の命令からやり直させる。
 func (t *tracer) trap(tid int) error {
 	var r unix.PtraceRegs
@@ -360,7 +360,7 @@ func (t *tracer) trap(tid int) error {
 	return t.cont(tid, 0)
 }
 
-// hit は、スレッド tid が addr の int3 に当たったときに写しを作り、元の命令を1つ進めて int3 を置き直す。
+// hit は、スレッド tid が addr の int3 に当たったときにスナップショットを作り、元の命令を1つ進めて int3 を置き直す。
 func (t *tracer) hit(tid int, regs unix.PtraceRegs, addr uint64, bp *breakpoint) error {
 	start := time.Now()
 	saved := regs
@@ -420,7 +420,7 @@ func (t *tracer) removeFunction(tid int, fn string) error {
 	return nil
 }
 
-// inject は、止まっているスレッド tid に clone を実行させて写しを作り、写しを当たった瞬間のレジスタと命令に戻して、
+// inject は、止まっているスレッド tid に clone を実行させてスナップショットを作り、子プロセスを当たった瞬間のレジスタと命令に戻して、
 // 止めたまま外す。
 func (t *tracer) inject(tid int, saved unix.PtraceRegs) (int, error) {
 	r := saved
@@ -453,7 +453,7 @@ func (t *tracer) inject(tid int, saved unix.PtraceRegs) (int, error) {
 	return child, t.prepareChild(child, saved)
 }
 
-// prepareChild は、写しの最初の停止を待ち、レジスタを当たった瞬間に戻し、写された int3 をすべて元の命令に戻して、
+// prepareChild は、子プロセスの最初の停止を待ち、レジスタを当たった瞬間に戻し、子プロセスに残った int3 をすべて元の命令に戻して、
 // 止めたまま外す。
 func (t *tracer) prepareChild(child int, saved unix.PtraceRegs) error {
 	if err := waitStopped(child); err != nil {

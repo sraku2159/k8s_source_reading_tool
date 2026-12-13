@@ -49,7 +49,7 @@ func nextCaptureEvent(t *testing.T, events <-chan domain.CaptureEvent) domain.Ca
 	return domain.CaptureEvent{}
 }
 
-// 取り付けて計画を置き、入口に当たると写しが届く。写しは一覧にあり、開いてスナップショットと同じ操作で読み、消せる。
+// 取り付けて計画を置き、入口に当たるとスナップショットが届く。スナップショットは一覧にあり、開いてスナップショットと同じ操作で読み、消せる。
 func TestCaptureInTheBox(t *testing.T) { eachTransport(t, testCaptureInTheBox) }
 
 func testCaptureInTheBox(t *testing.T, tr transport) {
@@ -124,7 +124,7 @@ func testCaptureInTheBox(t *testing.T, tr transport) {
 	}
 }
 
-// 写しの ID はパスの1つの要素でなければ断る。エージェントが起動していないプロセスには取り付けない。
+// スナップショットの ID はパスの1つの要素でなければ断る。エージェントが起動していないプロセスには取り付けない。
 func TestCaptureRejectsBadInput(t *testing.T) { eachTransport(t, testCaptureRejectsBadInput) }
 
 func testCaptureRejectsBadInput(t *testing.T, tr transport) {
@@ -148,7 +148,7 @@ func testCaptureRejectsBadInput(t *testing.T, tr transport) {
 	}
 }
 
-// 写す仕組みのない箱では、写しの操作は ErrNotReady。
+// スナップショットを取る仕組みのない箱では、スナップショットの操作は ErrNotReady。
 func TestNoCapturesInTheBox(t *testing.T) { eachTransport(t, testNoCapturesInTheBox) }
 
 func testNoCapturesInTheBox(t *testing.T, tr transport) {
@@ -169,7 +169,7 @@ func testNoCapturesInTheBox(t *testing.T, tr transport) {
 	}
 }
 
-// Close は写す仕組みの取り付けも外す（Events が閉じる）。
+// Close はスナップショットを取る仕組みの取り付けも外す（Events が閉じる）。
 func TestCloseDetachesCaptures(t *testing.T) {
 	later := &laterCaptures{}
 	a, p := agenttest.StartWithConfig(t, runtimefake.New(runtimefake.Component{Name: agenttest.Component}), agent.Config{Captures: later})

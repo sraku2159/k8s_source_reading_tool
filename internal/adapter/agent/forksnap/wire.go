@@ -18,7 +18,7 @@ import (
 //
 // エージェントからヘルパー（helperRequest）:
 //
-//	{"set":{"id":1,"targets":[{"function":"main.handle","limit":3}]}}  写す関数を置き換える
+//	{"set":{"id":1,"targets":[{"function":"main.handle","limit":3}]}}  スナップショットを取る関数を置き換える
 //	{"ack":{"id":1}}                                                    patches を受け取った（int3 を書いてよい）
 //	{"close":{}}                                                        int3 を戻して終わる
 //

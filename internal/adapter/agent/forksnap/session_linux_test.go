@@ -26,7 +26,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// builds は、写すプログラムのビルド。最適化したビルドと -N -l の両方で確かめる。
+// builds は、スナップショットを取るプログラムのビルド。最適化したビルドと -N -l の両方で確かめる。
 var builds = map[string][]string{"optimized": nil, "noopt": {"-gcflags=all=-N -l"}}
 
 var binaries = map[string]string{}
@@ -156,8 +156,20 @@ func procStat(t *testing.T, pid int) (state string, ppid int) {
 	return f[0], ppid
 }
 
-// inspectAndRelease は、止まったままの写しに付いてレジスタと、第1引数（RAX）が指す先の 8 バイトを読み、
-// SIGKILL で捨てて回収する（写しの親はこのテスト）。
+// stoppedProcStat は、pid が止まる（状態が T になる）のを 2 秒まで待ち、procStat を返す。外すときに渡した SIGSTOP は、
+// 子が動き出してから受け取って止まるので、外した直後は状態がまだ R のことがある（ユーザーの命令は実行しない）。
+func stoppedProcStat(t *testing.T, pid int) (state string, ppid int) {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(time.Millisecond) {
+		state, ppid = procStat(t, pid)
+		if state == "T" || time.Now().After(deadline) {
+			return state, ppid
+		}
+	}
+}
+
+// inspectAndRelease は、止まったままの子プロセスに付いてレジスタと、第1引数（RAX）が指す先の 8 バイトを読み、
+// SIGKILL で捨てて回収する（子プロセスの親はこのテスト）。
 func inspectAndRelease(t *testing.T, child int) (unix.PtraceRegs, int64) {
 	t.Helper()
 	runtime.LockOSThread()
@@ -206,7 +218,7 @@ func collect(t *testing.T, s *forksnap.Session, n int) []forksnap.Hit {
 	return hits
 }
 
-// release は写しを捨てて回収する（写しの親はこのテスト）。
+// release は子プロセスを捨てて回収する（子プロセスの親はこのテスト）。
 func release(child int) {
 	unix.Kill(child, unix.SIGKILL)
 	var st unix.WaitStatus
@@ -245,7 +257,7 @@ func TestSnapshotAtHit(t *testing.T) {
 			ticks0, start := readInt(t, pid, tg.ticks), time.Now()
 			hits := collect(t, s, 3)
 			// 対象は ticks を約 1ms ごとに進める。眠りが延びる分を見込んで、経った時間の 1/4 以上進んでいれば、
-			// 写しているあいだもほかの goroutine は動いている（プロセス全体を止めていれば、ほとんど進まない）。
+			// スナップショットを取っているあいだもほかの goroutine は動いている（プロセス全体を止めていれば、ほとんど進まない）。
 			elapsed := time.Since(start)
 			if ticks, want := readInt(t, pid, tg.ticks)-ticks0, max(1, int64(elapsed/(4*time.Millisecond))); ticks < want {
 				t.Errorf("ticks advanced %d in %v while tracing, want at least %d (the other goroutine keeps running)", ticks, elapsed, want)
@@ -257,7 +269,7 @@ func TestSnapshotAtHit(t *testing.T) {
 				if h.Paused <= 0 || h.Paused > 100*time.Millisecond {
 					t.Errorf("hit %d paused %v", i, h.Paused)
 				}
-				state, ppid := procStat(t, h.Child)
+				state, ppid := stoppedProcStat(t, h.Child)
 				if state != "T" || ppid != os.Getpid() {
 					t.Errorf("child %d: state %s ppid %d, want T and the target's parent %d", h.Child, state, ppid, os.Getpid())
 				}
@@ -270,7 +282,7 @@ func TestSnapshotAtHit(t *testing.T) {
 					t.Errorf("child %d pc %#x, want %#x", h.Child, pcOf(&r), tg.entry)
 				}
 				// ABIInternal では、handle の引数 p は最初の整数レジスタにある（フレームを作る命令は動かさない）。
-				// p.N は handle を呼ぶ直前に last に入れた値なので、写しのレジスタとメモリが同じ瞬間なら一致する。
+				// p.N は handle を呼ぶ直前に last に入れた値なので、スナップショットのレジスタとメモリが同じ瞬間なら一致する。
 				if n != last {
 					t.Errorf("child %d: p.N = %d, last = %d, want the same", h.Child, n, last)
 				}
@@ -280,7 +292,7 @@ func TestSnapshotAtHit(t *testing.T) {
 				t.Errorf("after the limit the target has %#x at the breakpoint, want %#x", b, tg.orig)
 			}
 			expectNoHit(t, s, 100*time.Millisecond)
-			// 上限を上げると、作った数を引いた分だけ写す。
+			// 上限を上げると、作った数を引いた分だけスナップショットを取る。
 			if err := s.SetFunctions(ctx, handleTarget(4)); err != nil {
 				t.Fatal(err)
 			}

@@ -5,8 +5,8 @@ import (
 	"slices"
 )
 
-// quota は、関数ごとの写しの上限と、作った写しの数。値として扱い、変えるときは新しい quota を返す。
-// 数は Session のあいだ続けて数え、上限を置き換えても数え直さない（上限を上げると、その差の分だけ写す）。
+// quota は、関数ごとのスナップショットの上限と、作ったスナップショットの数。値として扱い、変えるときは新しい quota を返す。
+// 数は Session のあいだ続けて数え、上限を置き換えても数え直さない（上限を上げると、その差の分だけスナップショットを取る）。
 type quota struct {
 	limits map[string]int
 	made   map[string]int
@@ -17,7 +17,7 @@ func (q quota) withLimits(limits map[string]int) quota {
 	return quota{limits: maps.Clone(limits), made: q.made}
 }
 
-// counted は、関数 fn の写しを1つ数えた quota を返す。
+// counted は、関数 fn のスナップショットを1つ数えた quota を返す。
 func (q quota) counted(fn string) quota {
 	made := maps.Clone(q.made)
 	if made == nil {
@@ -27,7 +27,7 @@ func (q quota) counted(fn string) quota {
 	return quota{limits: q.limits, made: made}
 }
 
-// exhausted は、関数 fn の写しが上限に達したかを返す。上限のない（写す対象でない）関数は達しているとする。
+// exhausted は、関数 fn のスナップショットが上限に達したかを返す。上限のない（スナップショットを取る対象でない）関数は達しているとする。
 func (q quota) exhausted(fn string) bool { return q.made[fn] >= q.limits[fn] }
 
 // armable は、addrs（番地から関数の名前）のうち、上限に達していない関数の番地を返す。

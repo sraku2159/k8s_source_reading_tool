@@ -41,16 +41,46 @@ type CaptureAPI interface {
 
 var _ CaptureAPI = (*Agent)(nil)
 
+// PausableCaptures は、取り付けたまま、スナップショットを取るのを止めたり再開したりできる port.Captures。
+//
+// ptrace は1つのプロセスに1つしか付けられない。fork でスナップショットを取る実装（forkcapture）はプロセスに ptrace を
+// 付けるので、デバッガ（Delve）を同じプロセスに付けるあいだは、その実装の ptrace を外しておく必要がある。エージェントは、
+// Captures がこの interface を満たすとき、AttachDebug の前に同じプロセスの取り付けを止め（Pause）、DetachDebug で
+// 同じプロセスのデバッガがなくなったら再開する（Resume）。デバッガを付けているプロセスに AttachCapture したときは、
+// 止めた状態で取り付ける（CapturePaused）。満たさない実装では、何もしない（デバッガの取り付けは実装どうしの取り合いになる）。
+type PausableCaptures interface {
+	port.Captures
+	// CapturePaused は、Capture と同じく取り付けるが、止めた状態で始める（Resume するまでスナップショットを取らない）。
+	// 返す取り付けは PausableCaptureSession を満たす。
+	CapturePaused(ctx context.Context, p domain.Process) (port.CaptureSession, error)
+}
+
+// PausableCaptureSession は、止めたり再開したりできる port.CaptureSession。止めているあいだの SetPlan は、
+// 再開したときに使う計画として覚える。
+type PausableCaptureSession interface {
+	port.CaptureSession
+	// Pause は、プロセスに付けた ptrace を外し、スナップショットを取るのを止める。止めていれば何もしない。
+	Pause(ctx context.Context) error
+	// Resume は、ptrace を付け直し、スナップショットを取るのを再開する。止めていなければ何もしない。失敗したら止めたまま。
+	Resume(ctx context.Context) error
+}
+
 // captures は、箱の中のスナップショットを取る仕組みの取り付け。Agent.mu とは別の鍵で守る。
 type captures struct {
 	impl port.Captures
 
 	mu       sync.Mutex
-	sessions map[CaptureSessionID]port.CaptureSession
+	sessions map[CaptureSessionID]captureEntry
+}
+
+// captureEntry は、取り付けと、取り付けたプロセスの PID。
+type captureEntry struct {
+	session port.CaptureSession
+	pid     int
 }
 
 func newCaptures(impl port.Captures) *captures {
-	return &captures{impl: impl, sessions: map[CaptureSessionID]port.CaptureSession{}}
+	return &captures{impl: impl, sessions: map[CaptureSessionID]captureEntry{}}
 }
 
 func (c *captures) ready() error {
@@ -63,21 +93,61 @@ func (c *captures) ready() error {
 func (c *captures) session(id CaptureSessionID) (port.CaptureSession, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	s, ok := c.sessions[id]
+	e, ok := c.sessions[id]
 	if !ok {
 		return nil, fmt.Errorf("agent: capture session %q: %w", id, domain.ErrNotFound)
 	}
-	return s, nil
+	return e.session, nil
+}
+
+// pausable は、プロセス pid の取り付けのうち、止めたり再開したりできるものを返す。
+func (c *captures) pausable(pid int) []PausableCaptureSession {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []PausableCaptureSession
+	for _, e := range c.sessions {
+		if s, ok := e.session.(PausableCaptureSession); ok && e.pid == pid {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// pause は、プロセス pid の取り付けを止める。1つでも止められなければ、止めたものを再開して誤りを返す。
+func (c *captures) pause(ctx context.Context, pid int) error {
+	sessions := c.pausable(pid)
+	for i, s := range sessions {
+		if err := s.Pause(ctx); err != nil {
+			return errors.Join(fmt.Errorf("agent: pause captures in process %d: %w", pid, err), resumeAll(ctx, sessions[:i]))
+		}
+	}
+	return nil
+}
+
+// resume は、プロセス pid の取り付けを再開する。
+func (c *captures) resume(ctx context.Context, pid int) error {
+	if err := resumeAll(ctx, c.pausable(pid)); err != nil {
+		return fmt.Errorf("agent: resume captures in process %d: %w", pid, err)
+	}
+	return nil
+}
+
+func resumeAll(ctx context.Context, sessions []PausableCaptureSession) error {
+	var errs []error
+	for _, s := range sessions {
+		errs = append(errs, s.Resume(ctx))
+	}
+	return errors.Join(errs...)
 }
 
 func (c *captures) close(ctx context.Context) error {
 	c.mu.Lock()
 	sessions := c.sessions
-	c.sessions = map[CaptureSessionID]port.CaptureSession{}
+	c.sessions = map[CaptureSessionID]captureEntry{}
 	c.mu.Unlock()
 	var errs []error
-	for _, s := range sessions {
-		errs = append(errs, s.Close(ctx))
+	for _, e := range sessions {
+		errs = append(errs, e.session.Close(ctx))
 	}
 	return errors.Join(errs...)
 }
@@ -92,13 +162,20 @@ func (a *Agent) AttachCapture(ctx context.Context, p domain.Process) (CaptureSes
 	if err != nil {
 		return "", err
 	}
-	s, err := c.impl.Capture(ctx, p)
+	// デバッガの取り付けと順番に行う（デバッガを付けたかどうかを見てから取り付けるまでのあいだに、付け外しされないように）。
+	a.ptrace.Lock()
+	defer a.ptrace.Unlock()
+	capture := c.impl.Capture
+	if pc, ok := c.impl.(PausableCaptures); ok && a.debugging(p.PID) {
+		capture = pc.CapturePaused
+	}
+	s, err := capture(ctx, p)
 	if err != nil {
 		return "", err
 	}
 	id := CaptureSessionID(newID())
 	c.mu.Lock()
-	c.sessions[id] = s
+	c.sessions[id] = captureEntry{session: s, pid: p.PID}
 	c.mu.Unlock()
 	return id, nil
 }
@@ -125,13 +202,13 @@ func (a *Agent) CaptureEvents(_ context.Context, id CaptureSessionID) (<-chan do
 func (a *Agent) DetachCapture(ctx context.Context, id CaptureSessionID) error {
 	c := a.caps
 	c.mu.Lock()
-	s, ok := c.sessions[id]
+	e, ok := c.sessions[id]
 	delete(c.sessions, id)
 	c.mu.Unlock()
 	if !ok {
 		return fmt.Errorf("agent: capture session %q: %w", id, domain.ErrNotFound)
 	}
-	return s.Close(ctx)
+	return e.session.Close(ctx)
 }
 
 // ListCaptures は CaptureAPI を満たす。
