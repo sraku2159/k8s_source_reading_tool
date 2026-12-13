@@ -187,8 +187,8 @@ var (
 	// run に渡す）。
 	lineInfoSources = newRegistry[port.LineInfoSource]("lineinfosource")
 
-	// objectTypeSources と objectSubmitters は、まだどのユースケースも使わない（データの送信のユースケースの Issue で
-	// run に渡す）。本物の実装（kubernetes）は internal/adapter/kubernetes にあり、2つで同じ kubeconfig を読む。
+	// objectTypeSources と objectSubmitters は、UI のデータの送信（httpapi の ObjectService）に渡す。本物の実装
+	// （kubernetes）は internal/adapter/kubernetes にあり、2つで同じ kubeconfig を読む。
 	objectTypeSources = newRegistry[port.ObjectTypeSource]("objecttypesource")
 	objectSubmitters  = newRegistry[port.ObjectSubmitter]("objectsubmitter")
 

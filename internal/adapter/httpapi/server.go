@@ -65,6 +65,10 @@ type Config struct {
 	Settings SettingsView
 	// Logs は、詳細ページのログ（ビルドのログと実行のログ）。
 	Logs port.LogSource
+	// Objects は、送信できるオブジェクトの種類、テンプレート、スキーマ。
+	Objects port.ObjectTypeSource
+	// Submitter は、オブジェクトの送信先。
+	Submitter port.ObjectSubmitter
 	// LogHeartbeat は、ログの流れで空の応答を送る間隔。0 なら DefaultLogHeartbeat。
 	LogHeartbeat time.Duration
 	// Events は EventService の実装（eventpublisher/eventrpc の Publisher）。
@@ -106,6 +110,10 @@ func New(cfg Config) (*Server, error) {
 		return nil, errors.New("httpapi: Settings is required")
 	case cfg.Logs == nil:
 		return nil, errors.New("httpapi: Logs is required")
+	case cfg.Objects == nil:
+		return nil, errors.New("httpapi: Objects is required")
+	case cfg.Submitter == nil:
+		return nil, errors.New("httpapi: Submitter is required")
 	case cfg.Events == nil:
 		return nil, errors.New("httpapi: Events is required")
 	case cfg.Publisher == nil:
@@ -126,6 +134,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	api := http.NewServeMux()
 	api.Handle(uiv1connect.NewClusterServiceHandler(s, connect.WithReadMaxBytes(maxRequestBytes)))
+	api.Handle(uiv1connect.NewObjectServiceHandler(objectService{types: cfg.Objects, submitter: cfg.Submitter}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle("/", http.NotFoundHandler())
 	s.mux.Handle(APIPrefix+"/", http.StripPrefix(APIPrefix, api))
@@ -308,6 +317,8 @@ func toConnectError(err error) error {
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, err)
+	case errors.Is(err, domain.ErrAlreadyExists):
+		return connect.NewError(connect.CodeAlreadyExists, err)
 	case errors.Is(err, domain.ErrInvalidArgument):
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	case errors.Is(err, domain.ErrNotReady):
