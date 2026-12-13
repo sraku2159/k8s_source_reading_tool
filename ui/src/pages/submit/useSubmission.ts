@@ -1,25 +1,44 @@
+import { ConnectError } from "@connectrpc/connect";
 import { useState } from "react";
 import { useApi } from "../../api/ApiProvider";
-import type { SubmitObjectResponse } from "../../gen/ui/v1/ui_pb";
-import { describeFailure, type Operation } from "./submit";
+import type { RecordingStartFailure, SubmitObjectResponse } from "../../gen/ui/v1/ui_pb";
+import { describeFailure, recordingFailures, type Operation } from "./submit";
+
+/** 送ったもの。記録を始められなかったとき、同じものを記録なしで送り直すために覚えておく。 */
+export type SubmittedManifest = { operation: Operation; manifest: string };
 
 /** 送信の状態。 */
 export type Submission =
   | { state: "idle" }
   | { state: "submitting" }
-  | { state: "done"; operation: Operation; result: SubmitObjectResponse }
-  | { state: "failed"; message: string };
+  | { state: "done"; operation: Operation; withoutRecording: boolean; result: SubmitObjectResponse }
+  | { state: "failed"; message: string }
+  // 記録を始められなかったので送らなかった（docs/decisions/0017-submit-when-recording-fails.md の案3）。
+  // message はバックエンドの誤りの文そのまま。
+  | { state: "notRecorded"; failures: RecordingStartFailure[]; message: string; submitted: SubmittedManifest };
 
-/** マニフェストを SubmitObject で送信する。送信の状態と、送信を始める submit を返す。 */
+/**
+ * マニフェストを SubmitObject で送信する。送信の状態と、送信を始める submit を返す。既定では、記録を始められないと
+ * バックエンドは送らずに理由を返す。withoutRecording を選んだときだけ、記録なしで送る。
+ */
 export function useSubmission() {
   const { objects } = useApi();
   const [submission, setSubmission] = useState<Submission>({ state: "idle" });
-  const submit = (operation: Operation, manifest: string) => {
+  const submit = (operation: Operation, manifest: string, withoutRecording = false) => {
     setSubmission({ state: "submitting" });
-    objects.submitObject({ operation, manifest }).then(
-      (result) => setSubmission({ state: "done", operation, result }),
-      (err: unknown) => setSubmission({ state: "failed", message: describeFailure("送信", err) }),
+    objects.submitObject({ operation, manifest, withoutRecording }).then(
+      (result) => setSubmission({ state: "done", operation, withoutRecording, result }),
+      (err: unknown) => setSubmission(failed(err, { operation, manifest })),
     );
   };
   return { submission, submit };
+}
+
+/** 送信の誤り err を、送信の状態にする。記録を始められなかったときは、理由と送ったものを持たせる。 */
+function failed(err: unknown, submitted: SubmittedManifest): Submission {
+  const failures = recordingFailures(err);
+  if (failures.length > 0) {
+    return { state: "notRecorded", failures, message: ConnectError.from(err).rawMessage, submitted };
+  }
+  return { state: "failed", message: describeFailure("送信", err) };
 }
