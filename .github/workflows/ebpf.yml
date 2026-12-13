@@ -45,8 +45,9 @@ jobs:
         run: |
           mountpoint -q /sys/kernel/tracing || sudo mount -t tracefs nodev /sys/kernel/tracing
           log="$RUNNER_TEMP/ebpf-test.log"
+          # shell を指定しない run は bash -e {0} で動き、pipefail が付かない。tee の前の go test が落ちたら止まるよう付ける。
+          set -o pipefail
           # ランナーの sudo は -E でも環境変数を落とすので、使うものを env で渡す。
-          # 既定のシェル（bash -eo pipefail）なので、go test が落ちればここで止まる。
           sudo env "PATH=$PATH" "KAIDOKU_BINFO_GO_VERSIONS=$KAIDOKU_BINFO_GO_VERSIONS" \
             go test -count=1 -v ./internal/adapter/tracer/ebpf/... 2>&1 | tee "$log"
           if grep -E -e '--- SKIP' "$log"; then
