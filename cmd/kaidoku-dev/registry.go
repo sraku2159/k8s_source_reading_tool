@@ -204,6 +204,9 @@ var (
 	objectSubmitters  = newRegistry[port.ObjectSubmitter]("objectsubmitter")
 	// nodeSimulators は、kubelet を動かさないフェーズ1で Node を模擬する実装。
 	nodeSimulators = newRegistry[port.NodeSimulator]("nodesimulator")
+	// leaseRemovers は、leader election に加わるコンポーネントを起動する前に、前のプロセスの Lease を消す実装
+	// （usecase.ClusterConfig.Leases、docs/experiments/0005-breakpoint-lease.md の案C）。本物の実装は kubernetes。
+	leaseRemovers = newRegistry[port.LeaseRemover]("leaseremover")
 
 	// codeNavigators は、参照先の作業ツリーごとに port.CodeNavigator を作る（codenavigator.go）。まだどのユースケースも
 	// 使わない（ソースコードの閲覧のユースケースの Issue で run に渡す）。
