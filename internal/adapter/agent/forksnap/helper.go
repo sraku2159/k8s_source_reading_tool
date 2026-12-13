@@ -21,6 +21,9 @@ import (
 //
 // 写し（Hit.Child）は clone(CLONE_PARENT) で作るので、親は対象の親（エージェント）になる。ヘルパーは写しを
 // SIGSTOP で止めたまま ptrace から外して知らせる。捨てる（kill して wait4 する）のはエージェント。
+//
+// ヘルパーは対象の祖先ではない（どちらもエージェントの子）ので、Yama の ptrace_scope が 1 のカーネルでは、
+// ヘルパーに CAP_SYS_PTRACE が要る（フェーズ1のコンポーネントの箱は持っている。Delve と同じ）。
 type Helper struct {
 	// Path はヘルパーの実行ファイル。Args はその引数の先頭（例: kaidoku-dev なら {"forksnap"}）で、Helper が
 	// -pid と -binary を足す。
