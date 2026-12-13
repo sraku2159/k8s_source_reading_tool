@@ -60,7 +60,7 @@ export interface TraceViewOptions {
 }
 
 /**
- * トレースを、ページに出す形に直す。ステップは記録した順に並べ、まとまりと繰り返しの印をステップの ID で付け、
+ * トレースを、ページに出す形に直す。ステップは記録した順に並べ、まとまりと繰り返しのマークをステップの ID で付け、
  * 関連付けられなかった処理を最後に分ける。トレースにない ID への参照は読み飛ばす。
  * 関係しない処理は、既定では除く。除くときは、関係しないステップを含むまとまりも除き（バックエンドの GetTrace と同じ）、
  * 繰り返しは残ったステップで数え直す。番号（order、まとまりの group）は、出すかどうかを切り替えても変わらないよう、
@@ -162,13 +162,13 @@ export function describeTraceError(action: string, err: unknown): string {
   return `${action}に失敗しました（${Code[e.code]}）: ${e.rawMessage}`;
 }
 
-/** トレースのステップの並びに差し込む、記録の途中に取ったスナップショットの印。 */
+/** トレースのステップの並びに差し込む、記録の途中に取ったスナップショットのマーク。 */
 export interface SnapshotMarkRow {
   id: string;
   takenAt?: Timestamp;
 }
 
-/** トレースのステップの並びに差し込む、記録の途中にコンポーネントを起動し直した印。 */
+/** トレースのステップの並びに差し込む、記録の途中にコンポーネントを起動し直したマーク。 */
 export interface RestartMarkRow {
   component: string;
   at?: Timestamp;
@@ -179,22 +179,22 @@ export interface RestartMarkRow {
 export type StepLine = { kind: "step"; row: StepRow };
 export type SnapshotLine = { kind: "snapshot"; mark: SnapshotMarkRow };
 export type RestartLine = { kind: "restart"; mark: RestartMarkRow };
-/** ステップの並びに差し込む印。 */
+/** ステップの並びに差し込むマーク。 */
 export type MarkLine = SnapshotLine | RestartLine;
-/** ステップの並びの1行。ステップか、スナップショットの印か、起動し直した印。 */
+/** ステップの並びの1行。ステップか、スナップショットのマークか、起動し直したマーク。 */
 export type TraceLine = StepLine | MarkLine;
 
 /** 時刻をナノ秒にしたもの（比べるため）。 */
 const toNanos = (t: Timestamp): bigint => t.seconds * 1_000_000_000n + BigInt(t.nanos);
 
-/** 印の時刻（スナップショットは取った時刻、起動し直しは起動し直した時刻）。 */
+/** マークの時刻（スナップショットは取った時刻、起動し直しは起動し直した時刻）。 */
 const markTime = (line: MarkLine): Timestamp | undefined =>
   line.kind === "snapshot" ? line.mark.takenAt : line.mark.at;
 
 /**
- * ステップの並びに、印をその時刻の位置で差し込む。印は、その時刻より後の時刻を持つ最初のステップの前に置く
- * （時刻のないステップは、その印より前とみなす）。後のステップがなければ最後に置く。時刻のない印も最後に置く。
- * 印どうしは渡された順を保つ。
+ * ステップの並びに、マークをその時刻の位置で差し込む。マークは、その時刻より後の時刻を持つ最初のステップの前に置く
+ * （時刻のないステップは、そのマークより前とみなす）。後のステップがなければ最後に置く。時刻のないマークも最後に置く。
+ * マークどうしは渡された順を保つ。
  */
 export function interleaveMarks<M extends MarkLine>(rows: readonly StepRow[], marks: readonly M[]): (StepLine | M)[] {
   const position = (mark: M): number => {
@@ -215,7 +215,7 @@ export function interleaveMarks<M extends MarkLine>(rows: readonly StepRow[], ma
 }
 
 /**
- * ステップの並びに、スナップショットの印を取った時刻の位置で差し込む（interleaveMarks）。印どうしは渡された順
+ * ステップの並びに、スナップショットのマークを取った時刻の位置で差し込む（interleaveMarks）。マークどうしは渡された順
  * （取った順）を保つ。
  */
 export function interleaveSnapshots(
@@ -229,8 +229,8 @@ export function interleaveSnapshots(
 }
 
 /**
- * スナップショットの印と起動し直した印を、時刻の順に1つの並びにする。時刻の同じ印と時刻のない印は、
- * スナップショット、起動し直しの順で、それぞれ渡された順を保つ（時刻のない印は最後）。
+ * スナップショットのマークと起動し直したマークを、時刻の順に1つの並びにする。時刻の同じマークと時刻のないマークは、
+ * スナップショット、起動し直しの順で、それぞれ渡された順を保つ（時刻のないマークは最後）。
  */
 export function mergeMarks(snapshots: readonly SnapshotMarkRow[], restarts: readonly RestartMarkRow[]): MarkLine[] {
   const lines: MarkLine[] = [

@@ -86,13 +86,13 @@ async function openFrameValues(scope: Page | Locator, frame: string): Promise<vo
 const argItem = (scope: Page | Locator, name: string) =>
   scope.getByRole("list", { name: "引数", exact: true }).first().getByRole("listitem", { name, exact: true });
 
-/** トレースのページの、ステップの並びの行（スナップショットや起動し直しの印も含む）。 */
+/** トレースのページの、ステップの並びの行（スナップショットや起動し直しのマークも含む）。 */
 const stepRows = (page: Page) => page.getByRole("list", { name: "ステップ", exact: true }).getByRole("listitem");
 
 /** トレースのページの、kube-scheduler の binding の POST（DefaultBinder.Bind）のステップの行。 */
 const bindRows = (page: Page) => stepRows(page).filter({ hasText: "defaultbinder.DefaultBinder.Bind" });
 
-/** トレースのページの、コンポーネントを起動し直した印。 */
+/** トレースのページの、コンポーネントを起動し直したマーク。 */
 const restartMarks = (page: Page) => page.getByRole("listitem", { name: /の起動し直し$/ });
 
 /** トレースを開き、記録が完了した表示になるまで待つ。 */
@@ -358,10 +358,10 @@ test("Deployment を送信している最中に、ブラウザからスナップ
   await submit(request, "create", deployment(name, 3));
   await page.getByRole("button", { name: "スナップショットを取る" }).click();
 
-  // 止めた時間が出て、記録中のトレースに印が付く（送信の最中に取れた）。
+  // 止めた時間が出て、記録中のトレースにマークが付く（送信の最中に取れた）。
   const result = page.getByLabel("スナップショットの結果");
   await expect(result).toContainText("止めた時間", { timeout: 5 * 60_000 });
-  await expect(result).toContainText("に印を付けました");
+  await expect(result).toContainText("にスナップショットのマークを付けました");
   const snapshotId = /スナップショット (\S+) を取りました/.exec(await result.innerText())?.[1] ?? "";
   expect(snapshotId).not.toBe("");
 
@@ -372,7 +372,7 @@ test("Deployment を送信している最中に、ブラウザからスナップ
     await expect(item.getByRole("link", { name: `${c} のダンプの goroutine を見る` })).toBeVisible();
   }
 
-  // リースは切れず（起動し直しの印がない）、送信の処理は最後まで進み、トレースも最後まで表示される。
+  // リースは切れず（起動し直しのマークがない）、送信の処理は最後まで進み、トレースも最後まで表示される。
   const trace = await waitForTrace(request, name);
   await openFinishedTrace(page, trace.id);
   await expect(page.getByRole("listitem", { name: `スナップショット ${snapshotId}` })).toBeVisible();
@@ -409,7 +409,7 @@ test("スナップショットを UI から消す", async ({ page, request }) =>
     expect(boxHasSnapshot(c, snapshotId), `${c} の箱にダンプが残っています`).toBe(false);
   }
 
-  // トレースは残る（印も残る）。
+  // トレースは残る（マークも残る）。
   await waitForTrace(request, name);
   await openFinishedTrace(page, traceId);
   await expect(page.getByRole("listitem", { name: `スナップショット ${snapshotId}` })).toBeVisible();
@@ -445,7 +445,7 @@ test("追跡したまま、観測する箇所を1つ足して、Deployment を�
     await openFinishedTrace(page, traceId);
     await expect(stepRows(page).filter({ hasText: addedFn }).first()).toBeVisible();
 
-    // プロセスを止めず、起動し直していない（起動し直しの印がなく、状態も変わっていない）。
+    // プロセスを止めず、起動し直していない（起動し直しのマークがなく、状態も変わっていない）。
     await expect(restartMarks(page)).toHaveCount(0);
     expect(await stateTime(request, kcm)).toBe(before);
 

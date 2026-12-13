@@ -213,7 +213,7 @@ export async function snapshotWhileSubmitting(
   await waitNoRecording(request);
   await submit(request, "create", deployment(name, 1));
   const res = await call<{ snapshot?: { id: string }; traceId?: string }>(request, "SnapshotService", "TakeSnapshot");
-  expect(res.traceId, "記録の途中に取れませんでした（トレースに印が付いていません）").toBeTruthy();
+  expect(res.traceId, "記録の途中に取れませんでした（トレースにマークが付いていません）").toBeTruthy();
   return { snapshotId: res.snapshot?.id ?? "", traceId: res.traceId ?? "" };
 }
 

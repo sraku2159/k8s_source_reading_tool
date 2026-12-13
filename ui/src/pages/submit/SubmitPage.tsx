@@ -74,7 +74,7 @@ export function SubmitPage() {
             </form>
             <OverheadMeasure manifest={manifest} busy={recordingBusy} measurement={measurement} />
           </div>
-          {/* フォームの欄で Enter を押しても送信しないよう、送信の form の外に置く。 */}
+          {/* フォームのフィールドで Enter を押しても送信しないよう、送信の form の外に置く。 */}
           <ManifestForm label="フォーム" value={manifest} onChange={setManifest} schema={schema} />
         </div>
       ) : null}
