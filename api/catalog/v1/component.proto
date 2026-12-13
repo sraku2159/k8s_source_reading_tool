@@ -34,6 +34,25 @@ message ComponentDefinition {
   repeated ComponentConnection connections = 9;
   // probe_set は、観測する箇所の定義への参照。
   string probe_set = 10;
+  // leader_election は、leader election に加わるコンポーネントの情報。加わらないコンポーネントでは書かない。
+  LeaderElection leader_election = 11;
+}
+
+// LeaderElection は、leader election に加わるコンポーネントを道具が扱うための情報
+// （docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」）。道具は、起動する前に lease を消し、
+// Delve で止めているあいだにリーダーを失って終わったら（lost_log を含むログと終了コード1）起動し直す。
+message LeaderElection {
+  // lease は、コンポーネントがリーダーを取るのに使う Lease。
+  LeaseRef lease = 1;
+  // lost_log は、リーダーを失って終わるときに、動いているあいだのログに出る文。大文字と小文字を区別せずに、
+  // ログの行に含まれるかで見分ける。
+  string lost_log = 2;
+}
+
+// LeaseRef は、kube-apiserver の Lease（coordination.k8s.io）の場所。
+message LeaseRef {
+  string namespace = 1;
+  string name = 2;
 }
 
 // CertificateRequest は、コンポーネントが要る証明書の内容。
