@@ -540,3 +540,68 @@ func TestRecordKeepsUnreadableValues(t *testing.T) {
 		t.Errorf("values = %+v, want %+v", values.Frames, call.Values)
 	}
 }
+
+// TestRecordNarrowsToSubmittedData は、要件の「送信中に起きるリースの更新などの処理を確認する」行と
+// 「観測する箇所を1つ外して、Deployment を送信する」行を、0016 の決まりで確かめる。関係しないステップ
+// （リースの更新、別の Deployment の処理）は保存したまま Unrelated に記し、起点からたどれない関係するステップは
+// 「関連付けられなかった処理」に残す。
+func TestRecordNarrowsToSubmittedData(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name             string
+		probes           []domain.Probe
+		wantUncorrelated []string // ステップの種類
+		wantUnrelated    []string
+		wantSteps        int
+	}{
+		{"all probes", kcmProbes, nil, []string{"lease-renew", "workqueue-add", "controller-sync"}, 5},
+		// workqueue の追加の観測を外すと、web の sync は起点（自分自身が web を指す）として残り、ほかとはつながらない。
+		{"without workqueue add", kcmProbes[1:], []string{"controller-sync"}, []string{"lease-renew", "controller-sync"}, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tracer := tracerfake.New(kcmProcess)
+			store := storefake.New()
+			rec := newRecorder(t, usecase.RecorderConfig{
+				Tracer: tracer, Probes: probefake.New(tc.probes...), Rules: builtinRules(t), Store: store, Objects: builtin.Objects{},
+			})
+			recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess, Source: deploymentHeader.Source}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tracer.Run(kcmProcess, workqueueAdd("default/web"))
+			tracer.Run(kcmProcess, tracerfake.Call{Function: fnLeaseRenew, Goroutine: 5})
+			tracer.Run(kcmProcess, syncDeployment("default/web"))
+			tracer.Run(kcmProcess, workqueueAdd("default/other"))
+			tracer.Run(kcmProcess, syncDeployment("default/other"))
+
+			tr, err := recording.Stop(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := tr.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			kinds := map[domain.StepID]string{}
+			for _, s := range tr.Steps {
+				kinds[s.ID] = s.Kind
+			}
+			kindsOf := func(ids []domain.StepID) []string {
+				var out []string
+				for _, id := range ids {
+					out = append(out, kinds[id])
+				}
+				return out
+			}
+			if got := kindsOf(tr.Result.Uncorrelated); !slices.Equal(got, tc.wantUncorrelated) {
+				t.Errorf("uncorrelated = %v, want %v", got, tc.wantUncorrelated)
+			}
+			if got := kindsOf(tr.Result.Unrelated); !slices.Equal(got, tc.wantUnrelated) {
+				t.Errorf("unrelated = %v, want %v", got, tc.wantUnrelated)
+			}
+			// 関係しないステップも消さずに保存する（0016 の扱い1）。
+			if len(tr.Steps) != tc.wantSteps {
+				t.Errorf("stored %d steps, want %d", len(tr.Steps), tc.wantSteps)
+			}
+		})
+	}
+}
