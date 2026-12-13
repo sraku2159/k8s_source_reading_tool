@@ -45,6 +45,7 @@ type function struct {
 type dwarfInfo struct {
 	funcs       []*function // lo の昇順
 	gStackHiOff int64
+	d           *dwarf.Data // deep の型の表に使う（同じ Data から引くと、同じ型は同じ値になる）
 }
 
 func openVars(path string) (*dwarfInfo, error) {
@@ -69,7 +70,7 @@ func openVars(path string) (*dwarfInfo, error) {
 		return b
 	}
 	lr := &locReader{loc: sec(".debug_loc"), loclists: sec(".debug_loclists"), addr: sec(".debug_addr")}
-	di := &dwarfInfo{gStackHiOff: -1}
+	di := &dwarfInfo{gStackHiOff: -1, d: d}
 	r := d.Reader()
 	var cuBase, addrBase uint64
 	var cuVer int
