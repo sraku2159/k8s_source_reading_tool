@@ -19,16 +19,16 @@ dir = "ui"
 run = "npm ci"
 
 [tasks.proto]
-description = ".proto から Go のコードを生成する（internal/gen に置く）"
+description = ".proto から Go と UI の TypeScript のコードを生成する（internal/gen と ui/src/gen に置く。UI のプラグインを使うので、先に mise run ui:install）"
 run = "buf generate"
 
 [tasks."proto:check"]
-description = ".proto の lint と、生成したコードがリポジトリのものと同じかの検査"
+description = ".proto の lint と、生成したコード（Go と UI）がリポジトリのものと同じかの検査（先に mise run ui:install）"
 run = [
   "buf lint",
   "buf generate",
   # 生成し直したコードを、作業ツリーとインデックス（CI ではチェックアウトしたもの）で比べる。新しいファイルも見る。
-  "changed=$(git diff --name-only -- internal/gen; git ls-files --others --exclude-standard -- internal/gen); test -z \"$changed\" || { echo \"生成したコードがリポジトリと違います。mise run proto をかけてコミットしてください: $changed\"; exit 1; }",
+  "changed=$(git diff --name-only -- internal/gen ui/src/gen; git ls-files --others --exclude-standard -- internal/gen ui/src/gen); test -z \"$changed\" || { echo \"生成したコードがリポジトリと違います。mise run proto をかけてコミットしてください: $changed\"; exit 1; }",
 ]
 
 [tasks.lint]
