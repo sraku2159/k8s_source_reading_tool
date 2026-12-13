@@ -18,3 +18,8 @@ export function failureMessage(action: string, err: unknown, reasons: FailureRea
   const head = reason ? `${action}に失敗しました。${reason}` : `${action}に失敗しました`;
   return `${head}（${codeName(e.code)}）: ${e.rawMessage}`;
 }
+
+/** 誤りを、そのまま画面に出す文にする（Error ならその文、ほかは文字列にしたもの）。 */
+export function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}

@@ -1,6 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
-import { codeName, failureMessage } from "./failure";
+import { codeName, errorText, failureMessage } from "./failure";
 
 describe("codeName", () => {
   it.each([
@@ -31,5 +31,13 @@ describe("failureMessage", () => {
     expect(failureMessage("取得", new Error("network down"), reasons)).toBe(
       "取得に失敗しました（unknown）: network down",
     );
+  });
+});
+
+describe("errorText", () => {
+  it("Error ならその文、ほかは文字列にしたものを返す", () => {
+    expect(errorText(new Error("壊れた"))).toBe("壊れた");
+    expect(errorText("文字列")).toBe("文字列");
+    expect(errorText(42)).toBe("42");
   });
 });

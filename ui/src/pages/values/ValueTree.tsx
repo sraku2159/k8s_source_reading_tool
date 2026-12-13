@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { errorText } from "../../api/failure";
 import type { Value } from "../../gen/common/v1/common_pb";
 import {
   beyondRecordedDepthNote,
@@ -53,7 +54,7 @@ function ValueItem({ value, load }: { value: Value; load?: LoadValue }) {
         setLoading({ state: "idle" });
         setOpen(true);
       },
-      (err: unknown) => setLoading({ state: "failed", message: err instanceof Error ? err.message : String(err) }),
+      (err: unknown) => setLoading({ state: "failed", message: errorText(err) }),
     );
   };
   const line = (
