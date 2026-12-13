@@ -133,6 +133,7 @@ func traceToProto(t domain.Trace) (*uiv1.Trace, error) {
 		Snapshots:   commonproto.Map(t.Snapshots, snapshotMarkToProto),
 		Result:      result,
 		Repetitions: commonproto.Map(t.Repetitions(), repetitionToProto),
+		Restarts:    commonproto.Map(t.Restarts, restartMarkToProto),
 	}, nil
 }
 
@@ -177,6 +178,10 @@ func traceStepToProto(s domain.Step) *tracev1.Step {
 		Keys:      commonproto.Map(s.Keys, correlationKeyToProto),
 		Lost:      int64(s.Lost),
 	}
+}
+
+func restartMarkToProto(m domain.RestartMark) *tracev1.RestartMark {
+	return &tracev1.RestartMark{Component: string(m.Component), At: commonproto.TimeToProto(m.At), Reason: string(m.Reason)}
 }
 
 func snapshotMarkToProto(m domain.SnapshotMark) *tracev1.SnapshotMark {

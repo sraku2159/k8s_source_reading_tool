@@ -312,3 +312,33 @@ func TestNewRequiresTraces(t *testing.T) {
 		t.Errorf("err = %v, want Traces is required", err)
 	}
 }
+
+// 記録の途中にコンポーネントを起動し直した印を、足した順に返す。
+func TestGetTraceRestarts(t *testing.T) {
+	f := newFixture(t)
+	at := func(ms int) time.Time { return traceStart.Add(time.Duration(ms) * time.Millisecond) }
+	id := addTrace(t, f.traces, deploymentHeader("web", "aaa", traceStart), []domain.Step{{ID: "s1", Component: "kube-scheduler", Time: traceStart}}, nil, nil, nil)
+	for _, m := range []domain.RestartMark{
+		{Component: "kube-scheduler", At: at(2), Reason: domain.RestartLeaderLost},
+		{Component: "kube-controller-manager", At: at(3)},
+	} {
+		if err := f.traces.AppendRestart(t.Context(), id, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := f.traceClient().GetTrace(t.Context(), connect.NewRequest(&uiv1.GetTraceRequest{Id: string(id)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []*tracev1.RestartMark{
+		{Component: "kube-scheduler", At: timestamppb.New(at(2)), Reason: "leader-lost"},
+		{Component: "kube-controller-manager", At: timestamppb.New(at(3))},
+	}
+	got := res.Msg.GetTrace().GetRestarts()
+	if len(got) != len(want) {
+		t.Fatalf("restarts = %v, want %v", got, want)
+	}
+	for i := range want {
+		assertProtoEqual(t, got[i], want[i])
+	}
+}

@@ -292,6 +292,38 @@ describe("TracePage", () => {
   });
 });
 
+describe("TracePage restarts", () => {
+  it("shows restart marks between the steps at their times, with the reason when known", async () => {
+    open("/traces/t1", {
+      getTrace: () => ({
+        trace: {
+          ...finishedTrace,
+          steps: [
+            { id: "s1", component: "kube-scheduler", function: "schedulePod", time: { seconds: 110n } },
+            { id: "s2", component: "kube-scheduler", function: "schedulePod", time: { seconds: 130n } },
+          ],
+          snapshots: [{ id: "snap1", takenAt: { seconds: 120n } }],
+          restarts: [
+            { component: "kube-scheduler", at: { seconds: 120n }, reason: "leader-lost" },
+            { component: "kube-controller-manager", at: { seconds: 140n } },
+          ],
+          result: { finishedAt: { seconds: 160n } },
+          repetitions: [],
+        },
+      }),
+    });
+    const steps = await screen.findByRole("list", { name: "ステップ" });
+    expect(stepTexts(steps)).toEqual([
+      "1. kube-scheduler schedulePod",
+      "［スナップショット］ snap1",
+      "［起動し直し］ kube-scheduler を起動し直しました（止めているあいだにリーダーを失って終わったため）。ここから後の kube-scheduler のステップは、新しいプロセスのものです",
+      "2. kube-scheduler schedulePod",
+      "［起動し直し］ kube-controller-manager を起動し直しました。ここから後の kube-controller-manager のステップは、新しいプロセスのものです",
+    ]);
+    expect(within(steps).getByRole("listitem", { name: "kube-scheduler の起動し直し" })).toBeTruthy();
+  });
+});
+
 describe("TracePage snapshots", () => {
   const timed: MessageInitShape<typeof TraceSchema> = {
     ...finishedTrace,

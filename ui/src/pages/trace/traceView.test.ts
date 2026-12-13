@@ -11,7 +11,10 @@ import {
   formatClock,
   formatDateTime,
   formatKey,
+  describeRestartReason,
+  interleaveMarks,
   interleaveSnapshots,
+  mergeMarks,
   type StepRow,
 } from "./traceView";
 
@@ -190,5 +193,47 @@ describe("interleaveSnapshots", () => {
   it("puts marks without a time, and marks with no step at all, at the end", () => {
     expect(labels(interleaveSnapshots([row("s1", 10n)], [{ id: "a" }]))).toEqual(["s1", "[a]"]);
     expect(labels(interleaveSnapshots([], [{ id: "a", takenAt: at(1n) }]))).toEqual(["[a]"]);
+  });
+});
+
+describe("mergeMarks and interleaveMarks", () => {
+  const at = (seconds: bigint) => create(TimestampSchema, { seconds });
+  const row = (id: string, seconds: bigint): StepRow => ({
+    step: create(StepSchema, { id, time: { seconds } }),
+    order: 0,
+  });
+  const label = (l: ReturnType<typeof interleaveMarks>[number]) =>
+    l.kind === "step" ? l.row.step.id : l.kind === "snapshot" ? `[${l.mark.id}]` : `<${l.mark.component}>`;
+
+  it("orders snapshots and restarts by time, snapshots first on a tie, and those without a time last", () => {
+    const merged = mergeMarks(
+      [{ id: "a", takenAt: at(20n) }, { id: "b" }],
+      [
+        { component: "x", at: at(20n), reason: "" },
+        { component: "y", at: at(10n), reason: "" },
+        { component: "z", reason: "" },
+      ],
+    );
+    expect(merged.map((l) => (l.kind === "snapshot" ? `[${l.mark.id}]` : `<${l.mark.component}>`))).toEqual([
+      "<y>",
+      "[a]",
+      "<x>",
+      "[b]",
+      "<z>",
+    ]);
+  });
+
+  it("puts restarts between the steps like snapshots", () => {
+    const lines = interleaveMarks(
+      [row("s1", 10n), row("s2", 30n)],
+      mergeMarks([{ id: "a", takenAt: at(20n) }], [{ component: "x", at: at(25n), reason: "leader-lost" }]),
+    );
+    expect(lines.map(label)).toEqual(["s1", "[a]", "<x>", "s2"]);
+  });
+
+  it("describes only the known reason", () => {
+    expect(describeRestartReason("leader-lost")).toBe("止めているあいだにリーダーを失って終わったため");
+    expect(describeRestartReason("")).toBe("");
+    expect(describeRestartReason("something-new")).toBe("");
   });
 });

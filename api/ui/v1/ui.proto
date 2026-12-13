@@ -453,6 +453,9 @@ message Trace {
   // repetitions は、同じ観測する箇所（コンポーネントと probe）を2回以上通ったステップの組（domain.Repetition）。
   // controller の sync のように繰り返したステップの、繰り返しの回数の表示に使う。最初のステップの順に並べる。
   repeated Repetition repetitions = 6;
+  // restarts は、記録の途中にコンポーネントを起動し直した印（domain.Trace.Restarts）。足した順に並べる。
+  // 起動し直したあとのステップは新しいプロセスのもの。
+  repeated kaidoku.trace.v1.RestartMark restarts = 7;
 }
 
 // Repetition は、同じ観測する箇所を、同じ workqueue のキーについて2回以上通ったステップの組（domain.Repetition）。
