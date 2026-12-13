@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { useApi } from "../../api/ApiProvider";
 import type { Frame, FrameValues, Value } from "../../gen/common/v1/common_pb";
-import { useFetched, type Fetched } from "../useFetched";
+import { type Loadable, useFetched } from "../../api/loadable";
 import type { LoadValue } from "../values/ValueTree";
 import { describeBreakpointError } from "./breakpoints";
 
@@ -9,7 +9,7 @@ import { describeBreakpointError } from "./breakpoints";
 export function useBreakpointStack(
   component: string,
   key: string,
-): Fetched<{ frames: Frame[]; values: FrameValues[] }> {
+): Loadable<{ frames: Frame[]; values: FrameValues[] }> {
   const { breakpoints } = useApi();
   const fetch = useCallback(
     (signal: AbortSignal) =>

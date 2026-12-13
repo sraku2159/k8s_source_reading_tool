@@ -116,10 +116,10 @@ function KindPicker({
   selected: ObjectKind | undefined;
   onChoose: (kind: ObjectKind) => void;
 }) {
-  switch (list.kind) {
+  switch (list.state) {
     case "loading":
       return <p>種類を取得中</p>;
-    case "error":
+    case "failed":
       return <p role="alert">{list.message}</p>;
     case "loaded":
       if (list.kinds.length === 0) {

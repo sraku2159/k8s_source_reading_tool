@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useApi } from "../../api/ApiProvider";
-import { useAction, useReloadable, type Loadable } from "../../api/reloadable";
+import { useAction, useReloadable, type Loadable } from "../../api/loadable";
 import type { Snapshot } from "../../gen/ui/v1/ui_pb";
 import { describeSnapshotError } from "./snapshots";
 

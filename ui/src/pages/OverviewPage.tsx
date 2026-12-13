@@ -33,10 +33,10 @@ function Diagram({
   states: ComponentState[];
   position: PositionState;
 }) {
-  switch (list.kind) {
+  switch (list.state) {
     case "loading":
       return <p>コンポーネントを取得中</p>;
-    case "error":
+    case "failed":
       return <p role="alert">コンポーネントを読めませんでした: {list.message}</p>;
     case "loaded":
       return list.components.length > 0 ? (
