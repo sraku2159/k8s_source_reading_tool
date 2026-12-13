@@ -75,6 +75,29 @@ func TestCleanRepoPath(t *testing.T) {
 	}
 }
 
+func TestCleanRepoDir(t *testing.T) {
+	valid := map[string]string{
+		"":          "",
+		".":         "",
+		"./":        "",
+		"cmd/..":    "",
+		"cmd":       "cmd",
+		"./cmd/":    "cmd",
+		"cmd//kube": "cmd/kube",
+	}
+	for in, want := range valid {
+		got, err := domain.CleanRepoDir(in)
+		if err != nil || got != want {
+			t.Errorf("CleanRepoDir(%q) = (%q, %v), want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"..", "/", "/etc", "../a", "a/../../b", `a\..`, "\x00"} {
+		if _, err := domain.CleanRepoDir(in); !errors.Is(err, domain.ErrInvalidPath) {
+			t.Errorf("CleanRepoDir(%q) error = %v, want ErrInvalidPath", in, err)
+		}
+	}
+}
+
 func TestTraceValidate(t *testing.T) {
 	steps := []domain.Step{{ID: "a"}, {ID: "b"}}
 	key := domain.CorrelationKey{Kind: domain.KeyAuditID, Value: "x"}

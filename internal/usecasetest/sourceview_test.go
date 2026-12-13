@@ -478,3 +478,45 @@ func TestNewSourceViewRequiresInputs(t *testing.T) {
 		t.Error("NewSourceView without navigators succeeded")
 	}
 }
+
+// TestSourceViewListsDirectories は、受入条件の「コンポーネントのソースコードを一覧から開く」を確かめる。
+// コンポーネントの最後のビルドの参照先のディレクトリを、名前の順に返し、そのファイルを Open で開ける。
+func TestSourceViewListsDirectories(t *testing.T) {
+	h := newSourceViewHarness(t)
+	ctx := testContext(t)
+	root, err := h.view.ListDir(ctx, "kube-apiserver", "")
+	if err != nil {
+		t.Fatalf("ListDir(root): %v", err)
+	}
+	if want := []domain.DirEntry{{Name: "cmd", Dir: true}, {Name: "pkg", Dir: true}, {Name: "staging", Dir: true}}; !slices.Equal(root, want) {
+		t.Errorf("ListDir(root) = %+v, want %+v", root, want)
+	}
+	dir, err := h.view.ListDir(ctx, "kube-apiserver", "cmd/kube-apiserver")
+	if err != nil {
+		t.Fatalf("ListDir(cmd/kube-apiserver): %v", err)
+	}
+	if want := []domain.DirEntry{{Name: "apiserver.go"}}; !slices.Equal(dir, want) {
+		t.Errorf("ListDir(cmd/kube-apiserver) = %+v, want %+v", dir, want)
+	}
+	if _, err := h.view.Open(ctx, usecase.SourceRequest{Component: "kube-apiserver", File: "cmd/kube-apiserver/" + dir[0].Name, Line: 1}); err != nil {
+		t.Errorf("Open of a listed file: %v", err)
+	}
+
+	h.sources.set(builtFrom("kube-apiserver", viewCommitB, viewDirB, false))
+	if root, err := h.view.ListDir(ctx, "kube-apiserver", ""); err != nil || !slices.Equal(root, []domain.DirEntry{{Name: "cmd", Dir: true}}) {
+		t.Errorf("ListDir(root) after rebuild = %+v, %v; want only cmd at %s", root, err, viewCommitB)
+	}
+	for _, c := range []struct {
+		component domain.ComponentName
+		dir       string
+		want      error
+	}{
+		{"etcd", "", domain.ErrNotFound},
+		{"kube-apiserver", "pkg", domain.ErrNotFound},
+		{"kube-apiserver", "../outside", domain.ErrInvalidPath},
+	} {
+		if _, err := h.view.ListDir(ctx, c.component, c.dir); !errors.Is(err, c.want) {
+			t.Errorf("ListDir(%s, %q) error = %v, want %v", c.component, c.dir, err, c.want)
+		}
+	}
+}

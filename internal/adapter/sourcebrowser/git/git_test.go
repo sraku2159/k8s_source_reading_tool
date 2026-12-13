@@ -190,3 +190,33 @@ func TestNewRequiresAnAbsoluteCacheDir(t *testing.T) {
 		t.Errorf("New(relative) = %v, want ErrInvalidPath", err)
 	}
 }
+
+// TestListDirReadsTheResolvedCommit は、ListDir が最新ではなく解決したコミットのディレクトリを読み、
+// シンボリックリンクをファイルとして返し、サブモジュールを含めないことを確かめる。
+func TestListDirReadsTheResolvedCommit(t *testing.T) {
+	fx := newFixture(t)
+	old := fx.resolve(t, domain.SourceSpec{Location: fx.repo.Dir, Ref: fx.c1})
+	got, err := fx.browser.ListDir(t.Context(), old, "")
+	if want := []domain.DirEntry{{Name: "cmd", Dir: true}}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("ListDir at c1 = %+v, %v; want %+v", got, err, want)
+	}
+
+	if err := os.Symlink("main.go", filepath.Join(fx.repo.Dir, "cmd", "link.go")); err != nil {
+		t.Fatal(err)
+	}
+	fx.repo.Git("add", "cmd/link.go")
+	fx.repo.Git("update-index", "--add", "--cacheinfo", "160000,"+fx.c1+",cmd/sub")
+	fx.repo.Git("commit", "--quiet", "-m", "add a link and a submodule")
+	head := fx.resolve(t, domain.SourceSpec{Location: fx.repo.Dir, Ref: "main"})
+	got, err = fx.browser.ListDir(t.Context(), head, "cmd")
+	if want := []domain.DirEntry{{Name: "link.go"}, {Name: "main.go"}}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("ListDir(cmd) at main = %+v, %v; want %+v", got, err, want)
+	}
+	got, err = fx.browser.ListDir(t.Context(), head, ".")
+	if want := []domain.DirEntry{{Name: "README.md"}, {Name: "cmd", Dir: true}}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("ListDir(.) at main = %+v, %v; want %+v", got, err, want)
+	}
+	if _, err := fx.browser.ListDir(t.Context(), head, "cmd/sub"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("ListDir of a submodule: got %v, want ErrNotFound", err)
+	}
+}

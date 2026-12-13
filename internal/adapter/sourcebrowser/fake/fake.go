@@ -5,6 +5,7 @@ package fake
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -40,6 +41,40 @@ func (b Browser) ReadFile(_ context.Context, src domain.ResolvedSource, path str
 		return nil, fmt.Errorf("fake browser: file %q: %w", p, domain.ErrNotFound)
 	}
 	return []byte(content), nil
+}
+
+// ListDir は port.SourceBrowser を満たす。コミットのファイルのパスから、dir の直下のファイルとディレクトリを作る。
+func (b Browser) ListDir(_ context.Context, src domain.ResolvedSource, dir string) ([]domain.DirEntry, error) {
+	d, err := domain.CleanRepoDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	history, err := b.repo.History(src.Commit)
+	if err != nil {
+		return nil, err
+	}
+	prefix := ""
+	if d != "" {
+		prefix = d + "/"
+	}
+	dirs := map[string]bool{}
+	for p := range history[len(history)-1].Files {
+		rest, ok := strings.CutPrefix(p, prefix)
+		if !ok {
+			continue
+		}
+		name, _, isDir := strings.Cut(rest, "/")
+		dirs[name] = dirs[name] || isDir
+	}
+	if len(dirs) == 0 {
+		return nil, fmt.Errorf("fake browser: directory %q: %w", d, domain.ErrNotFound)
+	}
+	entries := make([]domain.DirEntry, 0, len(dirs))
+	for name, isDir := range dirs {
+		entries = append(entries, domain.DirEntry{Name: name, Dir: isDir})
+	}
+	slices.SortFunc(entries, func(a, b domain.DirEntry) int { return strings.Compare(a.Name, b.Name) })
+	return entries, nil
 }
 
 // Permalink は port.SourceBrowser を満たす。
