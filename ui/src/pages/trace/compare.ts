@@ -54,12 +54,12 @@ export interface TraceComparison {
   same: boolean;
   /** 組を、A に最初に現れた順に並べ、B にしかない組をそのあとに B に最初に現れた順に並べる。 */
   groups: CompareGroup[];
-  /** 比べなかったステップ（送信したデータに関係しない処理、関連付けられなかった処理、捨てたイベント）の数。 */
+  /** 比べなかったステップ（送信したデータに関係しない処理、関連付けられなかった処理、取りこぼしたイベント）の数。 */
   excluded: { a: number; b: number };
 }
 
 /**
- * 比べるステップ（関連付けられたステップのうち、捨てたイベントでないもの）。記録した順。送信したデータに関係しない
+ * 比べるステップ（関連付けられたステップのうち、取りこぼしたイベントでないもの）。記録した順。送信したデータに関係しない
  * 処理は、トレースの表示の既定と同じく比べない。
  */
 function comparableRows(trace: Trace): StepRow[] {
@@ -96,7 +96,7 @@ function pairRows(a: readonly StepRow[], b: readonly StepRow[], status: GroupSta
  * 2つのトレースを、要件の「同じ形のトレース」の決まりで比べる。ID、時刻、ステップの順序は比べず、
  * コンポーネントとステップの種類ごとの数を比べる。ただし atLeastOnceKinds の種類は、1回以上あることだけを比べる。
  * 繰り返したステップはトレースにはすべて並んでいるので、まとめるのはここで比べるときだけにする。
- * 関連付けられなかった処理と、追跡の方式が捨てたイベントは、送信した処理のステップではないので比べない。
+ * 関連付けられなかった処理と、取りこぼしたイベントは、送信した処理のステップではないので比べない。
  */
 export function compareTraces(a: Trace, b: Trace): TraceComparison {
   const rowsA = comparableRows(a);

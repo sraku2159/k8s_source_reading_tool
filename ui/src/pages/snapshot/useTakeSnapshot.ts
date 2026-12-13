@@ -3,7 +3,7 @@ import { useApi } from "../../api/ApiProvider";
 import type { Snapshot } from "../../gen/ui/v1/ui_pb";
 import { describeSnapshotError } from "./snapshots";
 
-/** スナップショットを取る操作の状態。taken は取れたもので、traceId は印を足したトレース（記録していなければ空）。 */
+/** スナップショットを取る操作の状態。taken は取れたもので、traceId はマークを足したトレース（記録していなければ空）。 */
 export type TakeState =
   | { state: "idle" }
   | { state: "taking" }

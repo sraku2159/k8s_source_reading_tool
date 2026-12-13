@@ -212,7 +212,7 @@ describe("StepPage", () => {
 
     await act(() => router.navigate("/traces/t1/steps/s5"));
     expect(screen.getByRole("region", { name: "関数の流れ" }).textContent).toContain(
-      "追跡の方式が捨てたイベントのステップには、スタックがありません。",
+      "取りこぼしたイベントのステップには、スタックがありません。",
     );
 
     await act(() => router.navigate("/traces/t1/steps/nope"));
@@ -278,7 +278,7 @@ describe("StepPage", () => {
 
     fireEvent.click(within(flow).getByRole("button", { name: "workqueue.(*Typed[...]).Get の引数とローカル変数" }));
     expect(within(flow).getByLabelText("item").textContent).toBe(
-      "item *string = 0xc100（記録した深さより先です。スナップショットかブレークポイントで開けます）",
+      "item *string = 0xc100（記録したときには中身を読んでいません。スナップショットかブレークポイントで開けます）",
     );
   });
 

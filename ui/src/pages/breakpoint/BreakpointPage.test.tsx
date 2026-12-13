@@ -195,7 +195,7 @@ describe("BreakpointPage", () => {
       goroutine: 42n,
       time: { seconds: 1700000000n, nanos: 0 },
     });
-    const item = await screen.findByRole("listitem", { name: "kube-scheduler の止まり" });
+    const item = await screen.findByRole("listitem", { name: "止まっている kube-scheduler" });
     expect(item.textContent).toContain(
       "kube-scheduler が pkg/scheduler/schedule_one.go:66 で止まっています（goroutine 42、",
     );
@@ -209,7 +209,7 @@ describe("BreakpointPage", () => {
     expect(fake.loads[0]?.component).toBe("kube-scheduler");
 
     fireEvent.click(within(item).getByRole("button", { name: "続ける" }));
-    await waitFor(() => expect(screen.queryByRole("listitem", { name: "kube-scheduler の止まり" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("listitem", { name: "止まっている kube-scheduler" })).toBeNull());
     expect(fake.continued).toEqual(["kube-scheduler"]);
   });
 
@@ -217,9 +217,9 @@ describe("BreakpointPage", () => {
     const fake = fakeBreakpoints();
     fake.setStops([{ breakpointId: "", component: "kube-scheduler", goroutine: 3n } as unknown as BreakpointStopped]);
     const feed = open(fake.service);
-    const item = await screen.findByRole("listitem", { name: "kube-scheduler の止まり" });
+    const item = await screen.findByRole("listitem", { name: "止まっている kube-scheduler" });
     expect(item.textContent).toContain("（外したブレークポイント）");
     feed.push("breakpoint-continued", { component: "kube-scheduler" });
-    await waitFor(() => expect(screen.queryByRole("listitem", { name: "kube-scheduler の止まり" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("listitem", { name: "止まっている kube-scheduler" })).toBeNull());
   });
 });

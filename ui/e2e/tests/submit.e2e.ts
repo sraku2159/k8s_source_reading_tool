@@ -40,7 +40,7 @@ const token = (editor: ReturnType<Page["getByRole"]>, text: string) =>
   editor.locator(".view-line span span").filter({ hasText: new RegExp(`^\\s*${text}$`) });
 
 /**
- * 出ているホバー。Monaco はホバーの要素を2つ（ふつうのホバーと、行の左の印のホバー）持ち、出ていないものには
+ * 出ているホバー。Monaco はホバーの要素を2つ（ふつうのホバーと、行の左のマークのホバー）持ち、出ていないものには
  * hidden を付ける。
  */
 const shownHover = (page: Page) => page.locator(".monaco-hover:not(.hidden)");

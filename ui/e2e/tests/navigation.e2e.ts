@@ -1,0 +1,57 @@
+// 全体図からコンポーネントのページに入り、各ページを順に開けることを確かめる（手順3の画面の通り道）。
+import { expect, test } from "@playwright/test";
+import { collectErrors, openAt } from "./support";
+
+test("全体図からコンポーネントのページに入り、タブを順に開ける", async ({ page }) => {
+  const errors = collectErrors(page);
+  await openAt(page, "/");
+  for (const name of ["etcd", "kube-apiserver", "kube-controller-manager", "kube-scheduler"]) {
+    await expect(page.getByRole("link", { name: new RegExp(`^${name}`) })).toBeVisible();
+  }
+
+  await page.getByRole("link", { name: /^kube-controller-manager/ }).click();
+  const nav = page.getByRole("navigation", { name: "コンポーネントのページ" });
+  await expect(nav).toBeVisible();
+  await expect(page.getByRole("row", { name: /^--v Level/ })).toBeVisible();
+
+  await nav.getByRole("link", { name: "feature gate" }).click();
+  await expect(page.getByRole("heading", { name: "feature gate" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "LegacyThing を有効にする" })).toBeDisabled();
+
+  await nav.getByRole("link", { name: "参照先" }).click();
+  await expect(page.getByText(/まだビルドしていないので、参照先はありません/)).toBeVisible();
+
+  await nav.getByRole("link", { name: "観測する箇所" }).click();
+  await expect(page.getByRole("listitem", { name: "kcm-deployment-sync" })).toBeVisible();
+
+  await nav.getByRole("link", { name: "ログ" }).click();
+  await expect(page.getByRole("link", { name: "ビルドのログ" })).toBeVisible();
+
+  await expect(page.getByRole("navigation", { name: "パンくず" })).toContainText("kube-controller-manager");
+  expect(errors).toEqual([]);
+});
+
+test("上の案内からほかのページに移れる", async ({ page }) => {
+  const errors = collectErrors(page);
+  await openAt(page, "/");
+  const pages: [string, RegExp][] = [
+    ["データの送信", /データの送信/],
+    ["トレース", /トレース/],
+    ["スナップショット", /スナップショット/],
+    ["ブレークポイント", /ブレークポイント/],
+    ["詳しく記録する関数", /詳しく記録する関数/],
+  ];
+  for (const [link, crumb] of pages) {
+    await page.getByRole("link", { name: link, exact: true }).first().click();
+    await expect(page.getByRole("navigation", { name: "パンくず" })).toContainText(crumb);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("設定値を変えるとビルドし直しを始められる", async ({ page }) => {
+  await openAt(page, "/components/kube-apiserver");
+  await page.getByRole("textbox", { name: "--address の値" }).fill("127.0.0.1");
+  await expect(page.getByLabel("変えた値")).toContainText("1 件の値を変えています。");
+  await page.getByRole("button", { name: "ビルドし直す" }).click();
+  await expect(page.getByRole("status")).toContainText("ビルドし直しを始めました");
+});
