@@ -57,10 +57,7 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 	// 前に落ちたこのツールのプロセスが tracefs に残した uprobe を、最初の取り付けの前に1回だけ消す。
 	t.clean.Do(func() { _ = uprobe.CleanTracefs() })
 
-	path := p.BinaryPath
-	if path == "" {
-		path = fmt.Sprintf("/proc/%d/exe", p.PID)
-	}
+	path := binaryPath(p)
 	bin, err := binfo.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("ebpf: read the debug information of process %d: %w", p.PID, err)
@@ -102,6 +99,14 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 	return s, nil
 }
 
+// binaryPath は、p のバイナリのパスを返す。BinaryPath が空なら /proc/<pid>/exe。
+func binaryPath(p domain.Process) string {
+	if p.BinaryPath != "" {
+		return p.BinaryPath
+	}
+	return fmt.Sprintf("/proc/%d/exe", p.PID)
+}
+
 // sourceRoot は、デバッグ情報のパスを相対パスに直すときのルートを、main.main のファイルから推し量る
 // （sourcepath.Root。Delve の実装と同じ決め方）。
 func sourceRoot(bin *binfo.Binary, path string) string {
@@ -128,13 +133,7 @@ func loadBias(pid int, path string) (uint64, error) {
 	if f.Type != elf.ET_DYN {
 		return 0, nil
 	}
-	var first *elf.Prog
-	for _, p := range f.Progs {
-		if p.Type == elf.PT_LOAD {
-			first = p
-			break
-		}
-	}
+	first := firstLoad(f.Progs)
 	if first == nil {
 		return 0, fmt.Errorf("ebpf: %s has no loadable segment", path)
 	}
@@ -146,7 +145,27 @@ func loadBias(pid int, path string) (uint64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("ebpf: process %d: %w", pid, err)
 	}
-	for _, line := range strings.Split(string(maps), "\n") {
+	if bias, ok := biasFromMaps(string(maps), exe, first); ok {
+		return bias, nil
+	}
+	return 0, fmt.Errorf("ebpf: %s is not mapped in process %d", exe, pid)
+}
+
+// firstLoad は、読み込まれるセグメント（PT_LOAD）のうち最初のものを返す。なければ nil。
+func firstLoad(progs []*elf.Prog) *elf.Prog {
+	for _, p := range progs {
+		if p.Type == elf.PT_LOAD {
+			return p
+		}
+	}
+	return nil
+}
+
+// biasFromMaps は、/proc/<pid>/maps の中身 maps から、ファイル exe の最初の PT_LOAD（first）を写した行を探し、
+// 読み込んだ番地とバイナリの番地の差を返す。見つからなければ false。
+func biasFromMaps(maps, exe string, first *elf.Prog) (uint64, bool) {
+	align := first.Align - 1
+	for _, line := range strings.Split(maps, "\n") {
 		// 例: 55d0c8a00000-55d0c8a5c000 r--p 00000000 08:01 1234 /usr/bin/target
 		fields := strings.Fields(line)
 		if len(fields) < 6 || fields[5] != exe {
@@ -154,12 +173,12 @@ func loadBias(pid int, path string) (uint64, error) {
 		}
 		start, err1 := strconv.ParseUint(strings.SplitN(fields[0], "-", 2)[0], 16, 64)
 		off, err2 := strconv.ParseUint(fields[2], 16, 64)
-		if err1 != nil || err2 != nil || off != first.Off&^(first.Align-1) {
+		if err1 != nil || err2 != nil || off != first.Off&^align {
 			continue
 		}
-		return start - (first.Vaddr &^ (first.Align - 1)), nil
+		return start - (first.Vaddr &^ align), true
 	}
-	return 0, fmt.Errorf("ebpf: %s is not mapped in process %d", exe, pid)
+	return 0, false
 }
 
 // monotonicToWall は、CLOCK_MONOTONIC のナノ秒（bpf_ktime_get_ns）に足すと壁時計のナノ秒になる差を返す。
