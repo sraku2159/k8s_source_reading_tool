@@ -27,14 +27,14 @@ type Snapshots interface {
 type snapshotService struct {
 	snapshots Snapshots
 	// views は、ダンプの中を見るために開いたダンプ。nil ならダンプの中を見る要求は failed_precondition を返す。
-	views *openViews
+	views *openViews[viewKey]
 }
 
 var _ uiv1connect.SnapshotServiceHandler = snapshotService{}
 
 var errNoSnapshots = fmt.Errorf("snapshots are not configured: %w", domain.ErrNotReady)
 
-// TakeSnapshot は uiv1connect.SnapshotServiceHandler を満たす。スナップショットを取れたが印を足せなかったときは、
+// TakeSnapshot は uiv1connect.SnapshotServiceHandler を満たす。スナップショットを取れたがトレースにマークを足せなかったときは、
 // 誤りを返す（スナップショットは目録に残り、ListSnapshots で見える）。
 func (s snapshotService) TakeSnapshot(ctx context.Context, _ *connect.Request[uiv1.TakeSnapshotRequest]) (*connect.Response[uiv1.TakeSnapshotResponse], error) {
 	if s.snapshots == nil {
@@ -72,7 +72,8 @@ func (s snapshotService) DeleteSnapshot(ctx context.Context, req *connect.Reques
 		return nil, toConnectError(err)
 	}
 	if s.views != nil {
-		s.views.closeSnapshot(id)
+		// 使っている要求があっても閉じる（その要求の読み取りは domain.ErrNotReady になる）。
+		s.views.closeMatching(func(k viewKey) bool { return k.snapshot == id })
 	}
 	return connect.NewResponse(&uiv1.DeleteSnapshotResponse{}), nil
 }

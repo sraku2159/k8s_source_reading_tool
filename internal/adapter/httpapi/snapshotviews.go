@@ -10,7 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// DefaultSnapshotViewIdle は、開いたダンプを使われないまま開いておく時間の既定。
+// DefaultSnapshotViewIdle は、開いたダンプを使われないまま開いておく時間のデフォルト。
 const DefaultSnapshotViewIdle = 5 * time.Minute
 
 // closeTimeout は、開いたダンプを閉じるのを待つ上限。閉じるのはリクエストの外（時間切れ、消すとき、終わるとき）なので、
@@ -38,29 +38,38 @@ type openView struct {
 	timer *time.Timer
 }
 
-// openViews は、開いたダンプを (スナップショット, コンポーネント) ごとにしばらく開いたままにする。ダンプを開く
-// （箱のエージェントが dlv core で開く）のは時間がかかり、まだ開いていない値の参照（Value.Ref）は開いたダンプの中で
+// openViews は、開いたダンプをキー K ごとにしばらく開いたままにする。K は、スナップショットでは
+// (スナップショット, コンポーネント)、詳しく記録する関数の入口で取ったスナップショットではその ID。ダンプを開く
+// （コンテナのエージェントが dlv core で開く）のは時間がかかり、まだ開いていない値の参照（Value.Ref）は開いたダンプの中で
 // 使うので、goroutine の一覧、スタック、値を開く要求で同じダンプを使い回す。どの要求にも使われないまま idle が
 // 過ぎたら閉じる。同じダンプを同時に開こうとしたときは、1つだけ開いてほかはそれを待つ。
-type openViews struct {
-	reader port.SnapshotReader
-	idle   time.Duration
+type openViews[K comparable] struct {
+	openFunc func(context.Context, K) (port.SnapshotView, error)
+	idle     time.Duration
 
 	mu    sync.Mutex
-	views map[viewKey]*openView
+	views map[K]*openView
 }
 
-func newOpenViews(reader port.SnapshotReader, idle time.Duration) *openViews {
+// newOpenViews は、open でダンプを開く openViews を返す。idle が 0 以下なら DefaultSnapshotViewIdle。
+func newOpenViews[K comparable](open func(context.Context, K) (port.SnapshotView, error), idle time.Duration) *openViews[K] {
 	if idle <= 0 {
 		idle = DefaultSnapshotViewIdle
 	}
-	return &openViews{reader: reader, idle: idle, views: map[viewKey]*openView{}}
+	return &openViews[K]{openFunc: open, idle: idle, views: map[K]*openView{}}
+}
+
+// openSnapshotDump は、port.SnapshotReader を openViews の開く関数にする。
+func openSnapshotDump(reader port.SnapshotReader) func(context.Context, viewKey) (port.SnapshotView, error) {
+	return func(ctx context.Context, key viewKey) (port.SnapshotView, error) {
+		return reader.Open(ctx, key.snapshot, key.component)
+	}
 }
 
 // use は、key のダンプを開いて（開いていれば使い回して）f に渡す。使い回したダンプが閉じていた（f か開くのを
 // 待つあいだに domain.ErrNotReady になった）ときは、それを捨てて1回だけ開き直す。開き直したダンプでは、前の
 // ダンプで受け取った値の参照は使えない（LoadValue は domain.ErrNotFound を返す）。
-func (o *openViews) use(ctx context.Context, key viewKey, f func(port.SnapshotView) error) error {
+func (o *openViews[K]) use(ctx context.Context, key K, f func(port.SnapshotView) error) error {
 	var err error
 	for range 2 {
 		var v *openView
@@ -80,7 +89,7 @@ func (o *openViews) use(ctx context.Context, key viewKey, f func(port.SnapshotVi
 }
 
 // acquire は key のダンプを開いて（開いていれば待って）使い始める。開けなかったときは覚えず、次の要求で開き直す。
-func (o *openViews) acquire(ctx context.Context, key viewKey) (*openView, error) {
+func (o *openViews[K]) acquire(ctx context.Context, key K) (*openView, error) {
 	o.mu.Lock()
 	v, ok := o.views[key]
 	if !ok {
@@ -122,14 +131,14 @@ func (o *openViews) acquire(ctx context.Context, key viewKey) (*openView, error)
 	return v, nil
 }
 
-func (o *openViews) open(ctx context.Context, key viewKey) (port.SnapshotView, error) {
+func (o *openViews[K]) open(ctx context.Context, key K) (port.SnapshotView, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), openTimeout)
 	defer cancel()
-	return o.reader.Open(ctx, key.snapshot, key.component)
+	return o.openFunc(ctx, key)
 }
 
 // release は使い終わったことを記し、どの要求も使っていなければ、idle のあと閉じるようにする。
-func (o *openViews) release(key viewKey, v *openView) {
+func (o *openViews[K]) release(key K, v *openView) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	v.users--
@@ -144,7 +153,7 @@ func (o *openViews) release(key viewKey, v *openView) {
 }
 
 // expire は、時間切れのときに、まだどの要求も使っていなければ閉じる。
-func (o *openViews) expire(key viewKey, v *openView) {
+func (o *openViews[K]) expire(key K, v *openView) {
 	o.mu.Lock()
 	idle := o.views[key] == v && v.users == 0
 	if idle {
@@ -157,7 +166,7 @@ func (o *openViews) expire(key viewKey, v *openView) {
 }
 
 // forget は、key がまだ v を指していれば外す。外したら true。
-func (o *openViews) forget(key viewKey, v *openView) bool {
+func (o *openViews[K]) forget(key K, v *openView) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.views[key] != v {
@@ -171,24 +180,20 @@ func (o *openViews) forget(key viewKey, v *openView) bool {
 }
 
 // drop は、key がまだ v を指していれば外して閉じる。
-func (o *openViews) drop(key viewKey, v *openView) {
+func (o *openViews[K]) drop(key K, v *openView) {
 	if o.forget(key, v) {
 		closeView(v)
 	}
 }
 
-// closeSnapshot は、スナップショット id の開いたダンプをすべて閉じる（スナップショットを消すとき）。使っている
-// 要求があっても閉じる（その要求の読み取りは domain.ErrNotReady になる）。
-func (o *openViews) closeSnapshot(id domain.SnapshotID) {
-	o.closeMatching(func(k viewKey) bool { return k.snapshot == id })
-}
-
 // closeAll は、開いたダンプをすべて閉じる（サーバーを終えるとき）。
-func (o *openViews) closeAll() {
-	o.closeMatching(func(viewKey) bool { return true })
+func (o *openViews[K]) closeAll() {
+	o.closeMatching(func(K) bool { return true })
 }
 
-func (o *openViews) closeMatching(match func(viewKey) bool) {
+// closeMatching は、match が true を返すキーの開いたダンプをすべて閉じる（スナップショットを消すときなど）。
+// 使っている要求があっても閉じる（その要求の読み取りは domain.ErrNotReady になる）。
+func (o *openViews[K]) closeMatching(match func(K) bool) {
 	o.mu.Lock()
 	var closing []*openView
 	for k, v := range o.views {

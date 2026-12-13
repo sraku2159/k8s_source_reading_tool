@@ -72,7 +72,7 @@ func (v *stubView) Close(context.Context) error {
 	return nil
 }
 
-func goroutines(ctx context.Context, o *openViews, key viewKey) error {
+func goroutines(ctx context.Context, o *openViews[viewKey], key viewKey) error {
 	return o.use(ctx, key, func(v port.SnapshotView) error {
 		_, err := v.Goroutines(ctx)
 		return err
@@ -84,7 +84,7 @@ var keyA = viewKey{snapshot: "s1", component: "etcd"}
 // 同じダンプを同時に開こうとしても1回だけ開く。
 func TestOpenViewsOpensOnce(t *testing.T) {
 	r := &stubReader{gate: make(chan struct{})}
-	o := newOpenViews(r, time.Hour)
+	o := newOpenViews(openSnapshotDump(r), time.Hour)
 	var wg sync.WaitGroup
 	for range 5 {
 		wg.Go(func() {
@@ -108,7 +108,7 @@ func TestOpenViewsOpensOnce(t *testing.T) {
 // どの要求にも使われないまま idle が過ぎたら閉じ、次の要求で開き直す。使っているあいだは閉じない。
 func TestOpenViewsIdle(t *testing.T) {
 	r := &stubReader{}
-	o := newOpenViews(r, 30*time.Millisecond)
+	o := newOpenViews(openSnapshotDump(r), 30*time.Millisecond)
 	ctx := t.Context()
 	err := o.use(ctx, keyA, func(v port.SnapshotView) error {
 		time.Sleep(80 * time.Millisecond) // idle より長く使う
@@ -134,7 +134,7 @@ func TestOpenViewsIdle(t *testing.T) {
 // 使い回したダンプが閉じていた（domain.ErrNotReady）ときは、1回だけ開き直す。消したスナップショットのダンプは閉じる。
 func TestOpenViewsReopenAndCloseSnapshot(t *testing.T) {
 	r := &stubReader{}
-	o := newOpenViews(r, time.Hour)
+	o := newOpenViews(openSnapshotDump(r), time.Hour)
 	ctx := t.Context()
 	if err := goroutines(ctx, o, keyA); err != nil {
 		t.Fatal(err)
@@ -147,7 +147,7 @@ func TestOpenViewsReopenAndCloseSnapshot(t *testing.T) {
 	if err := goroutines(ctx, o, keyB); err != nil {
 		t.Fatal(err)
 	}
-	o.closeSnapshot("s1")
+	o.closeMatching(func(k viewKey) bool { return k.snapshot == "s1" })
 	opened, closed := r.state()
 	if opened != 3 || !closed[1] || closed[2] {
 		t.Errorf("opened %d, closed %v; want 3 opened, s1 closed and s2 open", opened, closed)

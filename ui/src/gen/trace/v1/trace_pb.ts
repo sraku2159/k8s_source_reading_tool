@@ -8,7 +8,7 @@
 //   values.jsonl     ValuesLine。steps.jsonl より先に足す
 //   snapshots.jsonl  SnapshotMark。記録の途中にスナップショットを取るたびに足す
 //   restarts.jsonl   RestartMark。記録の途中にコンポーネントを起動し直すたびに足す。版 4 のうちにあとから足した
-//                    ファイルなので、ないトレースは印がないものとして読む
+//                    ファイルなので、ないトレースはマークがないものとして読む
 //   result.json      Result。トレースを完了するときに1回だけ書く。このファイルがあれば完了している
 //
 // 版 2 と 3 は、この定義ではなく Go の構造体をそのまま書いた形で、tracestore/file だけが読める。
@@ -242,7 +242,7 @@ export const StepValuesSchema: GenMessage<StepValues> = /*@__PURE__*/
   messageDesc(file_trace_v1_trace, 5);
 
 /**
- * SnapshotMark は、記録の途中に取ったスナップショットの印（domain.SnapshotMark）。
+ * SnapshotMark は、記録の途中に取ったスナップショットのマーク（domain.SnapshotMark）。
  *
  * @generated from message kaidoku.trace.v1.SnapshotMark
  */
@@ -266,7 +266,7 @@ export const SnapshotMarkSchema: GenMessage<SnapshotMark> = /*@__PURE__*/
   messageDesc(file_trace_v1_trace, 6);
 
 /**
- * RestartMark は、記録の途中にコンポーネントを起動し直した印（domain.RestartMark）。
+ * RestartMark は、記録の途中にコンポーネントを起動し直したマーク（domain.RestartMark）。
  *
  * @generated from message kaidoku.trace.v1.RestartMark
  */
@@ -454,7 +454,7 @@ export type Result = Message<"kaidoku.trace.v1.Result"> & {
   unrelated: string[];
 
   /**
-   * captures は、記録の途中に詳しく記録する関数の入口で取った写しの印（domain.TraceResult.Captures、
+   * captures は、記録の途中に詳しく記録する関数の入口で取ったスナップショットのマーク（domain.TraceResult.Captures、
    * docs/decisions/0019-detailed-functions.md の案G）。足すだけの項目なので版は 4 のまま。
    *
    * @generated from field: repeated kaidoku.trace.v1.CaptureMark captures = 7;
@@ -462,7 +462,7 @@ export type Result = Message<"kaidoku.trace.v1.Result"> & {
   captures: CaptureMark[];
 
   /**
-   * capture_skips は、入口に当たったが写さなかった印（domain.TraceResult.CaptureSkips）。
+   * capture_skips は、入口に当たったがスナップショットを取らなかったマーク（domain.TraceResult.CaptureSkips）。
    *
    * @generated from field: repeated kaidoku.trace.v1.CaptureSkipMark capture_skips = 8;
    */
@@ -477,7 +477,8 @@ export const ResultSchema: GenMessage<Result> = /*@__PURE__*/
   messageDesc(file_trace_v1_trace, 12);
 
 /**
- * CaptureMark は、写しの印（domain.CaptureMark）。写しの中身はコンポーネントのコンテナにあり、印は ID で指す。
+ * CaptureMark は、詳しく記録する関数の入口で取ったスナップショットのマーク（domain.CaptureMark）。スナップショットの
+ * 中身はコンポーネントのコンテナにあり、マークは ID（ui.v1.Capture の id）で指す。
  *
  * @generated from message kaidoku.trace.v1.CaptureMark
  */
@@ -515,7 +516,7 @@ export type CaptureMark = Message<"kaidoku.trace.v1.CaptureMark"> & {
   paused?: Duration | undefined;
 
   /**
-   * step は、写しと同じ呼び出しを観測したステップの ID。見つからなければ空。
+   * step は、スナップショットと同じ呼び出しを観測したステップの ID。見つからなければ空。
    *
    * @generated from field: string step = 7;
    */
@@ -530,7 +531,7 @@ export const CaptureMarkSchema: GenMessage<CaptureMark> = /*@__PURE__*/
   messageDesc(file_trace_v1_trace, 13);
 
 /**
- * CaptureSkipMark は、写さなかった印（domain.CaptureSkipMark）。
+ * CaptureSkipMark は、スナップショットを取らなかったマーク（domain.CaptureSkipMark）。
  *
  * @generated from message kaidoku.trace.v1.CaptureSkipMark
  */
@@ -556,8 +557,8 @@ export type CaptureSkipMark = Message<"kaidoku.trace.v1.CaptureSkipMark"> & {
   at?: Timestamp | undefined;
 
   /**
-   * reason は写さなかった理由（domain.CaptureSkipReason）。"over-budget" はディスクの上限、"busy" は前の写しを
-   * 処理している途中、"failed" は写しを作れなかったこと。知らない値は、理由の分からないものとして読む。
+   * reason はスナップショットを取らなかった理由（domain.CaptureSkipReason）。"over-budget" はディスクの上限、"busy" は前のスナップショットを
+   * 処理している途中、"failed" はスナップショットを作れなかったこと。知らない値は、理由の分からないものとして読む。
    *
    * @generated from field: string reason = 5;
    */
