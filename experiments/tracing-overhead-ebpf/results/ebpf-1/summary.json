@@ -1,0 +1,92 @@
+{
+ "latency": {
+  "sent": 30,
+  "complete": 30,
+  "median_ms": 28.2,
+  "p95_ms": 33.4,
+  "max_ms": 46.3,
+  "each_ms": [
+   28.7,
+   28.8,
+   28.1,
+   24.7,
+   29.9,
+   23.4,
+   25.5,
+   33.4,
+   46.3,
+   22.4,
+   28.2,
+   29.8,
+   30.1,
+   29.5,
+   26.1,
+   24.8,
+   28.5,
+   32.8,
+   25.6,
+   24.9,
+   24.7,
+   27.0,
+   30.3,
+   32.7,
+   28.8,
+   25.5,
+   26.8,
+   30.1,
+   25.9,
+   28.4
+  ]
+ },
+ "proc": {
+  "apiserver": {
+   "idle_cpu_pct": 2.0,
+   "idle_sys_pct": 0.6,
+   "rss_kb": 304236,
+   "hwm_kb": 310952,
+   "send_cpu_pct": 4.0,
+   "send_sys_pct": 0.9
+  },
+  "etcd": {
+   "idle_cpu_pct": 1.1,
+   "idle_sys_pct": 0.4,
+   "rss_kb": 56060,
+   "hwm_kb": 56060,
+   "send_cpu_pct": 1.7,
+   "send_sys_pct": 0.7
+  },
+  "kcm": {
+   "idle_cpu_pct": 0.8,
+   "idle_sys_pct": 0.3,
+   "rss_kb": 135368,
+   "hwm_kb": 135368,
+   "send_cpu_pct": 1.4,
+   "send_sys_pct": 0.5
+  },
+  "rec": {
+   "idle_cpu_pct": 5.0,
+   "idle_sys_pct": 2.1,
+   "rss_kb": 1939820,
+   "hwm_kb": 2188452,
+   "send_cpu_pct": 5.8,
+   "send_sys_pct": 2.4
+  },
+  "sched": {
+   "idle_cpu_pct": 0.2,
+   "idle_sys_pct": 0.0,
+   "rss_kb": 76816,
+   "hwm_kb": 76816,
+   "send_cpu_pct": 0.4,
+   "send_sys_pct": 0.1
+  }
+ },
+ "events": {
+  "by_component": {
+   "etcd": 3731,
+   "kube-apiserver": 1726,
+   "kube-controller-manager": 2823,
+   "kube-scheduler": 792
+  },
+  "lost": 0
+ }
+}
