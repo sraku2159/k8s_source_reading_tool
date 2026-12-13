@@ -30,6 +30,9 @@ var ErrUnsupported = errors.New("forksnap: unsupported platform")
 // ErrClosed は、Close したあとの Session を使ったことを表す。
 var ErrClosed = errors.New("forksnap: session closed")
 
+// errTargetExited は、追跡している対象が終わったこと。
+var errTargetExited = errors.New("forksnap: target exited")
+
 // Hit は、関数の入口に1回当たったこと。
 type Hit struct {
 	// Function は当たった関数の名前（SetFunctions に渡した名前）。
