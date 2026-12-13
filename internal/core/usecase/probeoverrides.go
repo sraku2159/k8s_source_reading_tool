@@ -1,0 +1,241 @@
+package usecase
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"sync"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// ProbeOrigin は、一覧に出す観測する箇所の出どころ。
+type ProbeOrigin string
+
+const (
+	// ProbeBuiltin は、ツールに組み込んだ定義（port.ProbeCatalog が返すもの）。
+	ProbeBuiltin ProbeOrigin = "builtin"
+	// ProbeAdded は、使う人が足した定義（ProbeOverrides.Set）。
+	ProbeAdded ProbeOrigin = "added"
+)
+
+// ListedProbe は、ProbeOverrides.List が返す1つの観測する箇所。
+type ListedProbe struct {
+	Probe  domain.Probe
+	Origin ProbeOrigin
+	// Removed は、組み込みの定義を外したこと（ProbeOverrides.Remove）。記録には使わない。Restore で戻せる。
+	Removed bool
+	// Replaces は、足した定義が、同じ ID の組み込みの定義の代わりになっていること（組み込みのほうは一覧に出さない）。
+	Replaces bool
+	// Inactive は、行を観測する足した定義で、書いたときのソースの版（コミット）が今の参照先と違うこと。行は版で
+	// 変わるので、違う版では使わない（port.ProbeCatalog の決まりと同じ）。
+	Inactive bool
+}
+
+// ProbeOverrides は、組み込みの観測する箇所の定義（port.ProbeCatalog）に、使う人が足した定義と、外した組み込みの
+// 定義の ID を重ねる（#399、要件の「データの追跡とソースコードリーディング」の受入条件）。それ自身が
+// port.ProbeCatalog を満たすので、Recorder の Probes に渡せば、次に記録を始めるときから効く。記録の途中に効かせる
+// には、変えたあとに Tracing.ReloadProbes を呼ぶ（ProbeEditor がまとめて行う）。
+//
+// 足す定義は probes.yaml と同じ力を持つ（入口、行、戻り、条件、取り出す式、ステップの種類）。同じコンポーネントで
+// 組み込みと同じ ID の定義を足すと、組み込みの代わりになる。重ねた内容はメモリにだけ持ち、ツールを終えると消える。
+// 複数の goroutine から呼んでよい。
+type ProbeOverrides struct {
+	base port.ProbeCatalog
+
+	mu sync.Mutex
+	ov overlay
+}
+
+// NewProbeOverrides は、base に何も重ねていない ProbeOverrides を返す。
+func NewProbeOverrides(base port.ProbeCatalog) *ProbeOverrides {
+	return &ProbeOverrides{base: base, ov: overlay{removed: map[probeRef]bool{}}}
+}
+
+// ProbesFor は、base の定義から外したものと足した定義で置き換えたものを除き、足した定義をその後ろに足して返す
+// （port.ProbeCatalog）。行を観測する足した定義は、書いたときの版と src の版が同じときだけ返す。
+func (o *ProbeOverrides) ProbesFor(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]domain.Probe, error) {
+	base, err := o.base.ProbesFor(ctx, component, src)
+	if err != nil {
+		return nil, err
+	}
+	return o.snapshot().apply(component, src, base), nil
+}
+
+// List は、src でのコンポーネントの観測する箇所を、組み込み（base の順。外したものも Removed で出す）、足した定義
+// （ID の順。今の版で使わない行の定義も Inactive で出す）の順に返す。
+func (o *ProbeOverrides) List(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]ListedProbe, error) {
+	base, err := o.base.ProbesFor(ctx, component, src)
+	if err != nil {
+		return nil, err
+	}
+	return o.snapshot().list(component, src, base), nil
+}
+
+// Set は、定義を足す。同じコンポーネントで同じ ID の足した定義があれば置き換える。p が domain.Probe.Validate を
+// 満たさなければ domain.ErrInvalidArgument を包んで返す。行を観測する定義は src の版（コミット）で書いたものとして
+// 持ち、その版のときだけ使う。src.Commit が空なら domain.ErrInvalidArgument を返す。
+func (o *ProbeOverrides) Set(_ context.Context, p domain.Probe, src domain.ResolvedSource) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	a := addedProbe{probe: p}
+	if p.Point() == domain.ProbeLine {
+		if src.Commit == "" {
+			return fmt.Errorf("probe %q observes a line, but the source has no commit to pin it to: %w", p.ID, domain.ErrInvalidArgument)
+		}
+		a.commit = src.Commit
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.ov = o.ov.withAdded(a)
+	return nil
+}
+
+// Remove は、コンポーネントの ID の観測する箇所を外す。足した定義なら消し、組み込みの定義なら外した印を付ける
+// （どちらも次に定義を引くときから効く）。足した定義を消したあとに組み込みの同じ ID が出てこないよう、印は
+// いつも付ける。コンポーネントか ID が空なら domain.ErrInvalidArgument を包んで返す。
+func (o *ProbeOverrides) Remove(_ context.Context, component domain.ComponentName, id domain.ProbeID) error {
+	ref, err := newProbeRef(component, id)
+	if err != nil {
+		return err
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.ov = o.ov.withRemoved(ref)
+	return nil
+}
+
+// Restore は、Remove で外した組み込みの定義を戻す。外していなければ domain.ErrNotFound を、コンポーネントか ID が
+// 空なら domain.ErrInvalidArgument を包んで返す。足した定義は戻さない（消した定義はもう一度 Set する）。
+func (o *ProbeOverrides) Restore(_ context.Context, component domain.ComponentName, id domain.ProbeID) error {
+	ref, err := newProbeRef(component, id)
+	if err != nil {
+		return err
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	next, ok := o.ov.withoutRemoved(ref)
+	if !ok {
+		return fmt.Errorf("probe %s %s is not removed: %w", component, id, domain.ErrNotFound)
+	}
+	o.ov = next
+	return nil
+}
+
+func (o *ProbeOverrides) snapshot() overlay {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.ov
+}
+
+func newProbeRef(component domain.ComponentName, id domain.ProbeID) (probeRef, error) {
+	if component == "" || id == "" {
+		return probeRef{}, fmt.Errorf("probe %q %q needs both a component and an ID: %w", component, id, domain.ErrInvalidArgument)
+	}
+	return probeRef{component, id}, nil
+}
+
+// addedProbe は、使う人が足した定義。commit は、行を観測する定義のときだけ、書いたときのソースの版。
+type addedProbe struct {
+	probe  domain.Probe
+	commit string
+}
+
+func (a addedProbe) ref() probeRef { return probeRef{a.probe.Component, a.probe.ID} }
+
+// activeFor は、src の版でこの定義を使うか。
+func (a addedProbe) activeFor(src domain.ResolvedSource) bool {
+	return a.commit == "" || a.commit == src.Commit
+}
+
+// overlay は、重ねる内容。値として扱い、変えるときは with... で新しい値を作る（もとの値は変えない）ので、
+// 取り出した値はロックなしで読める。
+type overlay struct {
+	// added は、足した定義をコンポーネント、ID の順に並べたもの。
+	added []addedProbe
+	// removed は、外した印。
+	removed map[probeRef]bool
+}
+
+func (ov overlay) withAdded(a addedProbe) overlay {
+	added := slices.DeleteFunc(slices.Clone(ov.added), func(x addedProbe) bool { return x.ref() == a.ref() })
+	added = append(added, a)
+	slices.SortFunc(added, func(x, y addedProbe) int {
+		return cmp.Or(cmp.Compare(x.probe.Component, y.probe.Component), cmp.Compare(x.probe.ID, y.probe.ID))
+	})
+	return overlay{added: added, removed: ov.removed}
+}
+
+func (ov overlay) withRemoved(ref probeRef) overlay {
+	removed := maps.Clone(ov.removed)
+	removed[ref] = true
+	added := slices.DeleteFunc(slices.Clone(ov.added), func(x addedProbe) bool { return x.ref() == ref })
+	return overlay{added: added, removed: removed}
+}
+
+func (ov overlay) withoutRemoved(ref probeRef) (overlay, bool) {
+	if !ov.removed[ref] {
+		return ov, false
+	}
+	removed := maps.Clone(ov.removed)
+	delete(removed, ref)
+	return overlay{added: ov.added, removed: removed}, true
+}
+
+// addedFor は、コンポーネントの足した定義を ID の順に返す。
+func (ov overlay) addedFor(component domain.ComponentName) []addedProbe {
+	var out []addedProbe
+	for _, a := range ov.added {
+		if a.probe.Component == component {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// apply は、base に重ねた結果を返す。base は変えない。
+func (ov overlay) apply(component domain.ComponentName, src domain.ResolvedSource, base []domain.Probe) []domain.Probe {
+	var active []domain.Probe
+	replaced := map[domain.ProbeID]bool{}
+	for _, a := range ov.addedFor(component) {
+		if a.activeFor(src) {
+			active = append(active, a.probe)
+			replaced[a.probe.ID] = true
+		}
+	}
+	out := slices.DeleteFunc(slices.Clone(base), func(p domain.Probe) bool {
+		return replaced[p.ID] || ov.removed[probeRef{component, p.ID}]
+	})
+	return append(out, active...)
+}
+
+// list は、List の結果を作る。base は変えない。
+func (ov overlay) list(component domain.ComponentName, src domain.ResolvedSource, base []domain.Probe) []ListedProbe {
+	added := ov.addedFor(component)
+	replaces := map[domain.ProbeID]bool{}
+	for _, a := range added {
+		if a.activeFor(src) {
+			replaces[a.probe.ID] = true
+		}
+	}
+	builtinIDs := map[domain.ProbeID]bool{}
+	var out []ListedProbe
+	for _, p := range base {
+		builtinIDs[p.ID] = true
+		if replaces[p.ID] {
+			continue
+		}
+		out = append(out, ListedProbe{Probe: p, Origin: ProbeBuiltin, Removed: ov.removed[probeRef{component, p.ID}]})
+	}
+	for _, a := range added {
+		out = append(out, ListedProbe{
+			Probe: a.probe, Origin: ProbeAdded,
+			Replaces: builtinIDs[a.probe.ID] && a.activeFor(src), Inactive: !a.activeFor(src),
+		})
+	}
+	return out
+}
