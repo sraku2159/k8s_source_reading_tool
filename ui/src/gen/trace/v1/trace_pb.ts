@@ -7,6 +7,8 @@
 //   steps.jsonl      Step。足すたびに末尾に足す
 //   values.jsonl     ValuesLine。steps.jsonl より先に足す
 //   snapshots.jsonl  SnapshotMark。記録の途中にスナップショットを取るたびに足す
+//   restarts.jsonl   RestartMark。記録の途中にコンポーネントを起動し直すたびに足す。版 4 のうちにあとから足した
+//                    ファイルなので、ないトレースは印がないものとして読む
 //   result.json      Result。トレースを完了するときに1回だけ書く。このファイルがあれば完了している
 //
 // 版 2 と 3 は、この定義ではなく Go の構造体をそのまま書いた形で、tracestore/file だけが読める。

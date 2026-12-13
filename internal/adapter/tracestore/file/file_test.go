@@ -37,26 +37,31 @@ func TestContract(t *testing.T) {
 		return contract.TraceStoreFixture{
 			Store:  newStore(t, root),
 			Reopen: func(t *testing.T) port.TraceStore { return newStore(t, root) },
-			// 起動し直した印を書くファイルを足したら（#124）消す。
-			SkipRestartMarks: "restart marks are not stored yet (#124)",
 		}
 	})
 }
 
-// TestAppendRestartNotReady は、印を書くファイルを足すまで印を足せず、そのことを domain.ErrNotReady で返すことを確かめる。
-func TestAppendRestartNotReady(t *testing.T) {
+// TestRestartsBeforeTheFileExisted は、restarts.jsonl を足す前に作った版 4 のトレース（ファイルがない）を、
+// 起動し直した印がないものとして読み、記録の途中なら印を足せることを確かめる。
+func TestRestartsBeforeTheFileExisted(t *testing.T) {
 	ctx := t.Context()
 	s := newStore(t, t.TempDir())
-	mark := domain.RestartMark{Component: "kube-controller-manager", At: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC), Reason: domain.RestartLeaderLost}
-	if err := s.AppendRestart(ctx, "missing", mark); !errors.Is(err, domain.ErrNotFound) {
-		t.Errorf("AppendRestart to an unknown trace = %v, want ErrNotFound", err)
-	}
-	id, err := s.Create(ctx, domain.TraceHeader{})
+	header, steps, values, _ := sampleTrace()
+	id, err := s.Create(ctx, header)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AppendRestart(ctx, id, mark); !errors.Is(err, domain.ErrNotReady) {
-		t.Errorf("AppendRestart = %v, want ErrNotReady", err)
+	must(t, s.AppendStep(ctx, id, steps[0], values[0]))
+	must(t, os.Remove(filepath.Join(s.dir(id), restartsFile)))
+
+	got, err := s.Get(ctx, id)
+	if err != nil || got.Restarts != nil {
+		t.Fatalf("Get without restarts.jsonl = %+v, %v, want no restart marks", got.Restarts, err)
+	}
+	must(t, s.AppendRestart(ctx, id, sampleRestarts()[0]))
+	got, err = s.Get(ctx, id)
+	if err != nil || !reflect.DeepEqual(got.Restarts, sampleRestarts()) {
+		t.Errorf("Get after AppendRestart = %+v, %v, want %+v", got.Restarts, err, sampleRestarts())
 	}
 }
 
@@ -115,6 +120,15 @@ func sampleMarks() []domain.SnapshotMark {
 	return []domain.SnapshotMark{{ID: "snap-0123456789abcdef", TakenAt: time.Date(2026, 12, 6, 10, 0, 0, 500_000_000, time.UTC)}}
 }
 
+// sampleRestarts は、sampleTrace の1つ目のステップのあとに起動し直した印。
+func sampleRestarts() []domain.RestartMark {
+	return []domain.RestartMark{{
+		Component: "kube-controller-manager",
+		At:        time.Date(2026, 12, 6, 10, 0, 0, 700_000_000, time.UTC),
+		Reason:    domain.RestartLeaderLost,
+	}}
+}
+
 func record(t *testing.T, s *Store) domain.TraceID {
 	t.Helper()
 	ctx := context.Background()
@@ -130,6 +144,11 @@ func record(t *testing.T, s *Store) domain.TraceID {
 		if i == 0 {
 			for _, m := range sampleMarks() {
 				if err := s.AppendSnapshot(ctx, id, m); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, m := range sampleRestarts() {
+				if err := s.AppendRestart(ctx, id, m); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -149,7 +168,7 @@ func TestGoldenFormat(t *testing.T) {
 	s := newStore(t, t.TempDir())
 	s.now = func() time.Time { return time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC) }
 	id := record(t, s)
-	for _, name := range []string{metaFile, stepsFile, valuesFile, marksFile, resultFile} {
+	for _, name := range []string{metaFile, stepsFile, valuesFile, marksFile, restartsFile, resultFile} {
 		got, err := os.ReadFile(filepath.Join(s.dir(id), name))
 		if err != nil {
 			t.Fatal(err)
@@ -179,7 +198,7 @@ func TestGoldenFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := domain.Trace{ID: goldenID, Header: header, Steps: steps, Snapshots: sampleMarks(), Result: &result}
+	want := domain.Trace{ID: goldenID, Header: header, Steps: steps, Snapshots: sampleMarks(), Restarts: sampleRestarts(), Result: &result}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Get(golden) = %+v, want %+v", got, want)
 	}
@@ -275,6 +294,13 @@ func TestReadsVersion2(t *testing.T) {
 	}
 	if len(v.Frames) != 1 || len(v.Frames[0].Locals) != 1 || v.Frames[0].Locals[0].Unreadable != "" {
 		t.Errorf("LoadValues(v2, s2) = %+v, want one readable local", v)
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
