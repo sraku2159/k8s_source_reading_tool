@@ -42,6 +42,7 @@ export function Layout() {
         <Link to="/submit">データの送信</Link>
         <Link to="/traces">トレース</Link>
         <Link to="/snapshots">スナップショット</Link>
+        <Link to="/breakpoints">ブレークポイント</Link>
       </header>
       <Breadcrumbs />
       <main>

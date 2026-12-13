@@ -37,8 +37,27 @@ func TestContract(t *testing.T) {
 		return contract.TraceStoreFixture{
 			Store:  newStore(t, root),
 			Reopen: func(t *testing.T) port.TraceStore { return newStore(t, root) },
+			// 起動し直した印を書くファイルを足したら（#124）消す。
+			SkipRestartMarks: "restart marks are not stored yet (#124)",
 		}
 	})
+}
+
+// TestAppendRestartNotReady は、印を書くファイルを足すまで印を足せず、そのことを domain.ErrNotReady で返すことを確かめる。
+func TestAppendRestartNotReady(t *testing.T) {
+	ctx := t.Context()
+	s := newStore(t, t.TempDir())
+	mark := domain.RestartMark{Component: "kube-controller-manager", At: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC), Reason: domain.RestartLeaderLost}
+	if err := s.AppendRestart(ctx, "missing", mark); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("AppendRestart to an unknown trace = %v, want ErrNotFound", err)
+	}
+	id, err := s.Create(ctx, domain.TraceHeader{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AppendRestart(ctx, id, mark); !errors.Is(err, domain.ErrNotReady) {
+		t.Errorf("AppendRestart = %v, want ErrNotReady", err)
+	}
 }
 
 func TestNewRejectsRelativeRoot(t *testing.T) {

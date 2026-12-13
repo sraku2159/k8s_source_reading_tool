@@ -669,3 +669,35 @@ func TestRecordPublishesSteps(t *testing.T) {
 		})
 	}
 }
+
+// TestRecordAttachErrors は、記録の途中の取り付けに失敗しても記録を続け、記録を終えたあとは取り付けずに
+// domain.ErrTraceFinished を返すことを確かめる。
+func TestRecordAttachErrors(t *testing.T) {
+	ctx := testContext(t)
+	fake := tracerfake.New(kcmProcess)
+	r := newRecorder(t, usecase.RecorderConfig{Tracer: fake, Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Store: storefake.New()})
+	rec, err := r.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess, Source: deploymentHeader.Source}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unknown := domain.Process{Component: kcm, PID: 999, BinaryPath: kcmProcess.BinaryPath}
+	if err := rec.Attach(ctx, usecase.Target{Process: unknown, Source: deploymentHeader.Source}); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Attach to an unknown process = %v, want ErrNotFound", err)
+	}
+	// 観測する箇所の定義がないコンポーネントには取り付けない。
+	other := domain.Process{Component: "no-probes", PID: 5}
+	if err := rec.Attach(ctx, usecase.Target{Process: other, Source: deploymentHeader.Source}); err != nil {
+		t.Errorf("Attach to a component without probes = %v, want nil", err)
+	}
+	fake.Run(kcmProcess, workqueueAdd("default/web"))
+	tr, err := rec.Stop(ctx)
+	if err != nil || len(tr.Steps) != 1 {
+		t.Fatalf("Stop = %d steps, %v, want 1 step", len(tr.Steps), err)
+	}
+	if err := rec.Attach(ctx, usecase.Target{Process: kcmProcess, Source: deploymentHeader.Source}); !errors.Is(err, domain.ErrTraceFinished) {
+		t.Errorf("Attach after Stop = %v, want ErrTraceFinished", err)
+	}
+	if err := rec.MarkRestart(ctx, domain.RestartMark{Component: kcm}); !errors.Is(err, domain.ErrTraceFinished) {
+		t.Errorf("MarkRestart after Stop = %v, want ErrTraceFinished", err)
+	}
+}
