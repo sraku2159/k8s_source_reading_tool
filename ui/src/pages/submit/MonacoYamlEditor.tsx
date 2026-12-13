@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import { manifestUri, monaco, setManifestSchema } from "./monaco";
+import { changedRange } from "./textDiff";
 import type { YamlEditorProps } from "./YamlEditor";
 
 /**
@@ -38,12 +39,17 @@ export default function MonacoYamlEditor({ label, value, onChange, schema, schem
     editor.current?.updateOptions({ ariaLabel: label });
   }, [label]);
 
-  // 親の値が変わったら（テンプレートを読んだとき）入れ替える。自分の編集で返した値なら何もしない。
+  // 親の値が変わったら（テンプレートを読んだときと、フォームで編集したとき）、変わった部分だけを置き換える。
+  // 全部を入れ替えないので、カーソルとスクロールの位置が残り、置き換えも元に戻せる。自分の編集で返した値なら何もしない。
   useEffect(() => {
     const model = editor.current?.getModel();
-    if (model && model.getValue() !== value) {
-      model.setValue(value);
+    const current = model?.getValue();
+    if (!model || current === undefined || current === value) {
+      return;
     }
+    const { start, end, text } = changedRange(current, value);
+    const range = monaco.Range.fromPositions(model.getPositionAt(start), model.getPositionAt(end));
+    model.pushEditOperations([], [{ range, text }], () => null);
   }, [value]);
 
   useEffect(() => {

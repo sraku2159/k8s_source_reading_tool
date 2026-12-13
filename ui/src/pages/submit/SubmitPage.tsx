@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import type { ObjectKind, SubmitObjectResponse } from "../../gen/ui/v1/ui_pb";
 import { traceListUrl } from "../trace/traceList";
+import { ManifestForm } from "./ManifestForm";
 import { kindKey, kindLabel, operations, type Operation } from "./submit";
 import { useKindTemplate } from "./useKindTemplate";
 import { useObjectKinds, type KindList } from "./useObjectKinds";
@@ -11,6 +12,8 @@ import { YamlEditor } from "./YamlEditor";
 /**
  * データの送信。種類を選ぶとテンプレートをエディタに読み込み、編集した YAML を、選んだ操作（作成、更新、削除）で
  * 送信する。CRD の種類も同じに扱う。種類を選び直すと、エディタの中身はその種類のテンプレートに入れ替わる。
+ * YAML のエディタとフォームは、どちらも同じ YAML の文字（manifest）を編集する。フォームは YAML から読んで出すので、
+ * 片方の変更はもう片方にそのまま出る。
  */
 export function SubmitPage() {
   const list = useObjectKinds();
@@ -19,6 +22,7 @@ export function SubmitPage() {
   const [operation, setOperation] = useState<Operation>("create");
   const { template, load } = useKindTemplate(setManifest);
   const { submission, submit } = useSubmission();
+  const schema = template.state === "loaded" ? template.schema : undefined;
 
   const choose = (kind: ObjectKind) => {
     setSelected(kind);
@@ -36,19 +40,23 @@ export function SubmitPage() {
       {template.state === "loading" ? <p>テンプレートを取得中</p> : null}
       {template.state === "error" ? <p role="alert">{template.message}</p> : null}
       {selected ? (
-        <form aria-label="送信" onSubmit={onSubmit}>
-          <YamlEditor
-            label="マニフェスト"
-            value={manifest}
-            onChange={setManifest}
-            schema={template.state === "loaded" ? template.schema : undefined}
-            schemaId={kindKey(selected)}
-          />
-          <OperationPicker value={operation} onChange={setOperation} />
-          <button type="submit" disabled={submission.state === "submitting" || manifest.trim() === ""}>
-            送信
-          </button>
-        </form>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 3fr) minmax(0, 2fr)", gap: "1rem" }}>
+          <form aria-label="送信" onSubmit={onSubmit}>
+            <YamlEditor
+              label="マニフェスト"
+              value={manifest}
+              onChange={setManifest}
+              schema={schema}
+              schemaId={kindKey(selected)}
+            />
+            <OperationPicker value={operation} onChange={setOperation} />
+            <button type="submit" disabled={submission.state === "submitting" || manifest.trim() === ""}>
+              送信
+            </button>
+          </form>
+          {/* フォームの欄で Enter を押しても送信しないよう、送信の form の外に置く。 */}
+          <ManifestForm label="フォーム" value={manifest} onChange={setManifest} schema={schema} />
+        </div>
       ) : null}
       <SubmissionView submission={submission} />
     </section>
