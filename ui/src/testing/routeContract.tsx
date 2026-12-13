@@ -1,8 +1,11 @@
+import type { Transport } from "@connectrpc/connect";
 import { act, cleanup, render } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { afterEach, describe, expect, it } from "vitest";
+import { ApiProvider } from "../api/ApiProvider";
 import { flattenRoutes, toRouteObjects, urlPattern, type PageRoute } from "../routing";
+import { createFakeTransport } from "./fakeApi";
 
 /** URL のパターンの :param を、param の名前から作った値で埋める。 */
 export function sampleUrl(pattern: string): string {
@@ -23,10 +26,17 @@ export function insertRoute(routes: PageRoute[], parentId: string, route: PageRo
   );
 }
 
-/** URL を開いたメモリ上のルーターを描画する。 */
-export function renderAt(routes: PageRoute[], url: string) {
+/**
+ * URL を開いたメモリ上のルーターを描画する。ページは transport の偽のサーバーと話す
+ * （既定は、どの RPC も空の応答を返し、イベントを流さないサーバー）。
+ */
+export function renderAt(routes: PageRoute[], url: string, transport: Transport = createFakeTransport()) {
   const router = createMemoryRouter(toRouteObjects(routes), { initialEntries: [url] });
-  const view = render(<RouterProvider router={router} />);
+  const view = render(
+    <ApiProvider transport={transport}>
+      <RouterProvider router={router} />
+    </ApiProvider>,
+  );
   return { router, view };
 }
 
