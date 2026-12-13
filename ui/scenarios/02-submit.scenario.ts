@@ -1,0 +1,245 @@
+// 受入条件の「データの送信の受入条件」（docs/requirements.md）を、本物の kaidoku-dev を相手に行ごとに試す。
+// 画面で送ったものは kubectl でクラスタの中身を確かめ、後片付けも kubectl で行う。
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { call } from "./support/api";
+import { kubectl } from "./support/kubectl";
+import { deployment } from "./support/manifests";
+import { collectErrors, uniqueSuffix } from "./support/page";
+import {
+  chooseOperation,
+  deleteDeployments,
+  editorLines,
+  editorToken,
+  formField,
+  formFieldLabel,
+  getObject,
+  manifestForm,
+  objectExists,
+  openKind,
+  pressSubmit,
+  replaceEditorLine,
+  shownHover,
+} from "./support/submit";
+import { getTrace, mentions, submitWithoutRecording, waitForTraceOf, waitIdle } from "./support/trace";
+
+const deploymentKind = "apps/v1 Deployment";
+
+/** このファイルで作った Deployment。各テストのあとに消す。 */
+const created: string[] = [];
+
+/** このファイルで作った CRD の名前。各テストのあとに消す（CR も一緒に消える）。 */
+const createdCrds: string[] = [];
+
+test.afterEach(async ({ request }) => {
+  // 記録の途中に消すと、その記録に入るので、記録が終わってから消す。
+  await waitIdle(request);
+  deleteDeployments(created.splice(0));
+  for (const crd of createdCrds.splice(0)) {
+    kubectl(["delete", "crd", crd, "--ignore-not-found", "--wait=false"]);
+  }
+});
+
+/** Deployment を記録しないで作っておく（更新と削除の行の用意）。 */
+async function prepareDeployment(request: APIRequestContext, name: string): Promise<void> {
+  await waitIdle(request);
+  await submitWithoutRecording(request, "create", deployment(name));
+  created.push(name);
+}
+
+/** kubectl で読んだ Deployment の replicas と、最初のコンテナの image。 */
+function deploymentSpec(name: string): { replicas: unknown; image: unknown } {
+  const spec = getObject("deployment", name).spec as {
+    replicas?: number;
+    template?: { spec?: { containers?: { image?: string }[] } };
+  };
+  return { replicas: spec.replicas, image: spec.template?.spec?.containers?.[0]?.image };
+}
+
+test("Deployment のテンプレートを選び、YAML を編集して送信する", async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const name = `scn-yaml-${uniqueSuffix()}`;
+  await waitIdle(request);
+  await openKind(page, deploymentKind);
+  // テンプレートの metadata.name（web）、replicas、image の行を、エディタで書き換える。
+  // コンテナの「- name: web」は先頭に - があるので、最初の正規表現には合わない。
+  await replaceEditorLine(page, /^\s*name:\s*web$/, `name: ${name}`);
+  await replaceEditorLine(page, /^\s*replicas:\s*\d+$/, "replicas: 2");
+  await replaceEditorLine(page, /^\s*image:\s*\S+$/, "image: registry.k8s.io/pause:3.10");
+  await expect(editorLines(page)).toContainText(new RegExp(`name:\\s${name}`));
+  // フォームは同じ YAML を読むので、エディタの編集がフォームにも出る。
+  await expect(formField(page, "metadata.name")).toHaveValue(name);
+
+  await chooseOperation(page, "作成");
+  await pressSubmit(page, "作成");
+  created.push(name);
+
+  // kubectl get -o yaml で、編集した内容のオブジェクトが作られたことを確かめる。
+  expect(deploymentSpec(name)).toEqual({ replicas: 2, image: "registry.k8s.io/pause:3.10" });
+  expect(errors).toEqual([]);
+});
+
+test("フォームで replicas を変え、image を入力して送信する", async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const name = `scn-form-${uniqueSuffix()}`;
+  await prepareDeployment(request, name);
+  const image = "registry.k8s.io/pause:3.9";
+
+  await openKind(page, deploymentKind);
+  await formField(page, "metadata.name").fill(name);
+  await formField(page, "spec.selector.matchLabels.app").fill(name);
+  await formField(page, "spec.template.metadata.labels.app").fill(name);
+  await formField(page, "spec.replicas").fill("5");
+  await formField(page, "spec.template.spec.containers[0].image").fill(image);
+
+  // YAML に変更が反映される。
+  const lines = editorLines(page);
+  await expect(lines).toContainText(new RegExp(`name:\\s${name}`));
+  await expect(lines).toContainText(/replicas:\s5/);
+  await expect(lines).toContainText(new RegExp(`image:\\s${image.replaceAll(".", "\\.")}`));
+
+  await chooseOperation(page, "更新");
+  await pressSubmit(page, "更新");
+
+  // その内容でオブジェクトが更新される。
+  expect(deploymentSpec(name)).toEqual({ replicas: 5, image });
+  expect(errors).toEqual([]);
+});
+
+test("フィールドにカーソルを合わせる", async ({ page }) => {
+  const errors = collectErrors(page);
+  await openKind(page, deploymentKind);
+
+  // YAML のエディタでは、キーにホバーするとスキーマの説明が出る（Kubernetes の OpenAPI の説明）。
+  await editorToken(page, "replicas").hover();
+  await expect(shownHover(page)).toContainText("Number of desired pods");
+  await editorToken(page, "image").hover();
+  await expect(shownHover(page)).toContainText("Container image name");
+
+  // フォームでは、フィールドの名前にホバーすると説明が出る（ラベルの title。ブラウザの吹き出しは DOM にないので属性で確かめる）。
+  await expect(formFieldLabel(page, "spec.replicas")).toHaveAttribute("title", /Number of desired pods/);
+  await formFieldLabel(page, "spec.replicas").hover();
+  expect(errors).toEqual([]);
+});
+
+/** シナリオで作る CRD。group は実行ごとに変え、ほかの実行の CRD と重ならないようにする。 */
+function widgetCrd(group: string): string {
+  return `apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: widgets.${group}
+spec:
+  group: ${group}
+  scope: Namespaced
+  names:
+    plural: widgets
+    singular: widget
+    kind: Widget
+    listKind: WidgetList
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [size]
+              properties:
+                size:
+                  type: integer
+                  description: Size of the widget for the kaidoku scenario.
+                color:
+                  type: string
+                  enum: [red, blue]
+                  description: Color of the widget for the kaidoku scenario.
+`;
+}
+
+/** CRD の種類が ListKinds に出て、GetKind がそのスキーマ（spec.size）を返すまで待つ。 */
+async function waitKind(request: APIRequestContext, group: string): Promise<void> {
+  const kind = { group, version: "v1", kind: "Widget" };
+  await expect
+    .poll(
+      async () => {
+        const { kinds = [] } = await call<{ kinds?: { group?: string; kind?: string }[] }>(
+          request,
+          "ObjectService",
+          "ListKinds",
+        );
+        if (!kinds.some((k) => k.group === group && k.kind === "Widget")) {
+          return false;
+        }
+        const res = await call(request, "ObjectService", "GetKind", { kind });
+        return JSON.stringify(res).includes("Size of the widget");
+      },
+      { timeout: 2 * 60_000, intervals: [2_000, 5_000] },
+    )
+    .toBe(true);
+}
+
+test("CRD を送信し、その CR をテンプレートから作成する", async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const suffix = uniqueSuffix();
+  const group = `s${suffix}.scenarios.kaidoku.example`;
+  const name = `scn-widget-${suffix}`;
+
+  // CRD を送信する（画面と同じ SubmitObject で送る。CRD の作成の記録は確かめないので、記録しないで送る）。
+  await waitIdle(request);
+  await submitWithoutRecording(request, "create", widgetCrd(group));
+  createdCrds.push(`widgets.${group}`);
+  await waitKind(request, group);
+
+  // CR をテンプレートから作る。テンプレートには必須の spec.size が入っている。
+  await openKind(page, `${group}/v1 Widget`);
+  await expect(editorLines(page)).toContainText("size");
+  // 説明: エディタのホバーと、フォームのラベル。
+  await editorToken(page, "size").hover();
+  await expect(shownHover(page)).toContainText("Size of the widget for the kaidoku scenario.");
+  await expect(formFieldLabel(page, "spec.size")).toHaveAttribute("title", /Size of the widget/);
+  // フォーム: 名前と大きさを変え、スキーマにある color を足して選ぶ。
+  await formField(page, "metadata.name").fill(name);
+  await formField(page, "spec.size").fill("7");
+  await manifestForm(page).getByLabel("spec にフィールドを足す").selectOption("color");
+  await formField(page, "spec.color").selectOption({ label: "blue" });
+  await expect(editorLines(page)).toContainText(/size:\s7/);
+  await expect(editorLines(page)).toContainText(/color:\sblue/);
+
+  await chooseOperation(page, "作成");
+  await pressSubmit(page, "作成");
+
+  const cr = getObject(`widgets.${group}`, name);
+  expect(cr.spec).toEqual({ size: 7, color: "blue" });
+  expect(errors).toEqual([]);
+});
+
+test("作成したオブジェクトを削除する", async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const name = `scn-delete-${uniqueSuffix()}`;
+  await prepareDeployment(request, name);
+
+  await openKind(page, deploymentKind);
+  await formField(page, "metadata.name").fill(name);
+  await chooseOperation(page, "削除");
+  const result = await pressSubmit(page, "削除");
+
+  // オブジェクトが削除される。
+  await expect.poll(() => objectExists("deployment", name), { timeout: 60_000 }).toBe(false);
+
+  // その処理もトレースされる: 削除のトレースが記録を終え、一覧に出て、Deployment のキーを指すステップがある。
+  const summary = await waitForTraceOf(request, name, "OPERATION_DELETE");
+  const trace = await getTrace(request, summary.id);
+  expect((trace.steps ?? []).some((s) => mentions(s, `/deployments/default/${name}`))).toBe(true);
+  await result.getByRole("link", { name: "この種類のトレースを見る" }).click();
+  const item = page
+    .getByRole("list", { name: "トレース" })
+    .getByRole("listitem")
+    .filter({ hasText: `apps/v1 Deployment default/${name} の削除` });
+  await expect(item).toBeVisible();
+  await item.getByRole("link", { name: `apps/v1 Deployment default/${name}` }).click();
+  await expect(page.getByRole("heading", { name: `トレース ${summary.id}` })).toBeVisible();
+  await expect(page.getByLabel("記録の状態")).toContainText("完了");
+  await expect(page.getByRole("list", { name: "ステップ" }).getByRole("listitem").first()).toBeVisible();
+  expect(errors).toEqual([]);
+});

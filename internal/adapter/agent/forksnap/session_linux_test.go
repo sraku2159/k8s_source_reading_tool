@@ -1,9 +1,10 @@
-//go:build linux && amd64
+//go:build linux && (amd64 || arm64)
 
 package forksnap_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"debug/elf"
 	"encoding/binary"
@@ -57,7 +58,8 @@ type target struct {
 	bin    string
 	entry  uint64 // main.handle の int3 を置く番地（入口のスタックの確かめの次の命令）
 	uprobe uint64 // main.handle の eBPF の入口の uprobe の番地（確かめの直後）
-	orig   byte   // その番地の元の機械語
+	orig   byte   // その番地の元の機械語の最初のバイト
+	insn   []byte // その番地の元の機械語（int3 で上書きする長さ）
 	last   uint64 // main.last の番地
 	ticks  uint64 // main.ticks の番地
 	fields map[string]int64
@@ -116,7 +118,8 @@ func startTarget(t *testing.T, bin string) *target {
 	if tg.last == 0 || tg.ticks == 0 {
 		t.Fatalf("symbols: last=%#x ticks=%#x", tg.last, tg.ticks)
 	}
-	tg.orig = readMem(t, cmd.Process.Pid, tg.entry, 1)[0]
+	tg.insn = readMem(t, cmd.Process.Pid, tg.entry, breakLen)
+	tg.orig = tg.insn[0]
 	return tg
 }
 
@@ -345,8 +348,8 @@ func TestBeforePatch(t *testing.T) {
 	if err := s.SetFunctions(ctx, handleTarget(1)); err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Addr != tg.entry || len(got[0].Orig) != 1 || got[0].Orig[0] != tg.orig {
-		t.Errorf("patches = %+v, want one at %#x with the original %#x", got, tg.entry, tg.orig)
+	if len(got) != 1 || got[0].Addr != tg.entry || !bytes.Equal(got[0].Orig, tg.insn) {
+		t.Errorf("patches = %+v, want one at %#x with the original % x", got, tg.entry, tg.insn)
 	}
 	if b := readMem(t, pid, tg.uprobe, 1)[0]; b != uprobeOrig {
 		t.Errorf("the uprobe address %#x was changed to %#x", tg.uprobe, b)

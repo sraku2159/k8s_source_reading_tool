@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 )
@@ -117,7 +118,8 @@ func recordingFailureReason(err error) uiv1.RecordingFailureReason {
 }
 
 // withoutUnrelated は、送信したデータに関係しない処理（Result.Unrelated）のステップを除いたトレースを返す
-// （docs/decisions/0016-trace-filtering.md の扱い1）。除いたステップを指す関連付けとまとまりも除く。
+// （docs/decisions/0016-trace-filtering.md の扱い1）。除いたステップを指す関連付けとまとまりも除き、写しの印と
+// 写さなかった印は残して、除いたステップとの結びつき（Step）だけを空にする。
 // 入力は変えない。記録の途中のトレース（Result がない）はそのまま返す。
 func withoutUnrelated(t domain.Trace) domain.Trace {
 	if t.Result == nil || len(t.Result.Unrelated) == 0 {
@@ -135,6 +137,19 @@ func withoutUnrelated(t domain.Trace) domain.Trace {
 	r.Links = slices.DeleteFunc(slices.Clone(r.Links), func(l domain.Link) bool { return drop[l.From] || drop[l.To] })
 	r.Merges = slices.DeleteFunc(slices.Clone(r.Merges), func(m domain.MergeGroup) bool { return slices.ContainsFunc(m.Steps, dropped) })
 	r.Uncorrelated = slices.DeleteFunc(slices.Clone(r.Uncorrelated), dropped)
+	// 写しの印は残し（写しはあるので）、除いたステップを指していれば、結んだステップだけを空にする。
+	r.Captures = commonproto.Map(r.Captures, func(m domain.CaptureMark) domain.CaptureMark {
+		if drop[m.Step] {
+			m.Step = ""
+		}
+		return m
+	})
+	r.CaptureSkips = commonproto.Map(r.CaptureSkips, func(m domain.CaptureSkipMark) domain.CaptureSkipMark {
+		if drop[m.Step] {
+			m.Step = ""
+		}
+		return m
+	})
 	out.Result = &r
 	return out
 }

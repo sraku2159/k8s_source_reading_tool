@@ -104,9 +104,13 @@ type TraceResult struct {
 	Uncorrelated []StepID
 	// Unrelated は、送信したデータに関係しないとみなしたステップ（docs/decisions/0016-trace-filtering.md の決まり）。
 	// ステップは保存したまま残し、取り出しと表示では既定で出さない。絞らなかったときは空。
-	Unrelated  []StepID
-	Overhead   *Overhead
-	FinishedAt time.Time
+	Unrelated []StepID
+	// Captures は、記録の途中に詳しく記録する関数の入口で取った写しの印。At の古いものから並べる。
+	Captures []CaptureMark
+	// CaptureSkips は、入口に当たったが写さなかった印。At の古いものから並べる。
+	CaptureSkips []CaptureSkipMark
+	Overhead     *Overhead
+	FinishedAt   time.Time
 }
 
 // SnapshotMark は、トレースを記録している途中に取ったスナップショットの印（docs/decisions/0011-snapshot-storage.md の印1）。

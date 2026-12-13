@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent } from "react";
 import { Link, Outlet, useParams, useSearchParams } from "react-router";
 import type { Trace } from "../gen/ui/v1/ui_pb";
+import { OverheadSummaryView } from "./overhead/OverheadSummaryView";
 import { snapshotsUrl } from "./snapshot/snapshots";
 import { TakeSnapshot } from "./snapshot/TakeSnapshot";
 import { objectLabel, operationLabel } from "./trace/traceList";
@@ -104,6 +105,7 @@ function TraceContent({ trace, view, reload }: { trace: Trace; view: TraceView; 
         )}
       </p>
       {view.recording ? <TakeSnapshot onDone={reload} linkToList /> : null}
+      <OverheadSummaryView trace={trace} />
       <UnrelatedToggle view={view} />
       {view.rows.length === 0 ? <p>まだステップがありません。</p> : null}
       {view.rows.length > 0 || trace.snapshots.length > 0 || trace.restarts.length > 0 ? (

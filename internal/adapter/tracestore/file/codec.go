@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/traceproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	tracev1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1"
 )
@@ -36,12 +37,14 @@ var codecs = map[int]codec{
 	3: legacyCodec,
 	4: {
 		meta:   decodeProto(func(p *tracev1.Meta) (meta, error) { return metaFromProto(p) }),
-		step:   decodeProto(func(p *tracev1.Step) (domain.Step, error) { return stepFromProto(p), nil }),
+		step:   decodeProto(func(p *tracev1.Step) (domain.Step, error) { return traceproto.StepFromProto(p), nil }),
 		values: decodeProto(func(p *tracev1.ValuesLine) (domain.StepValues, error) { return valuesFromProto(p), nil }),
-		result: decodeProto(func(p *tracev1.Result) (domain.TraceResult, error) { return resultFromProto(p), nil }),
-		mark:   decodeProto(func(p *tracev1.SnapshotMark) (domain.SnapshotMark, error) { return markFromProto(p), nil }),
+		result: decodeProto(func(p *tracev1.Result) (domain.TraceResult, error) { return traceproto.ResultFromProto(p), nil }),
+		mark: decodeProto(func(p *tracev1.SnapshotMark) (domain.SnapshotMark, error) {
+			return traceproto.SnapshotMarkFromProto(p), nil
+		}),
 		restart: decodeProto(func(p *tracev1.RestartMark) (domain.RestartMark, error) {
-			return restartFromProto(p), nil
+			return traceproto.RestartMarkFromProto(p), nil
 		}),
 	},
 }
@@ -110,9 +113,9 @@ func marshalDocument(m proto.Message) ([]byte, error) {
 }
 
 func metaToProto(m meta) (*tracev1.Meta, error) {
-	h, err := headerToProto(m.Header)
+	h, err := traceproto.HeaderToProto(m.Header)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", err, domain.ErrInvalidArgument)
 	}
 	return &tracev1.Meta{
 		Format:    m.Format,
@@ -124,9 +127,9 @@ func metaToProto(m meta) (*tracev1.Meta, error) {
 }
 
 func metaFromProto(p *tracev1.Meta) (meta, error) {
-	h, err := headerFromProto(p.GetHeader())
+	h, err := traceproto.HeaderFromProto(p.GetHeader())
 	if err != nil {
-		return meta{}, fmt.Errorf("header: %w", err)
+		return meta{}, fmt.Errorf("header: %w: %w", err, domain.ErrInvalidArgument)
 	}
 	return meta{
 		Format:    p.GetFormat(),
