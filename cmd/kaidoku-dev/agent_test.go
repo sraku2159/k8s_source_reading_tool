@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -207,7 +208,7 @@ func TestAgentServerRefusesToStart(t *testing.T) {
 	}
 }
 
-// -host、-bind、-advertise は、起動の引数のひな形の値として Env に届き、Mac が置いた Kubernetes の鍵も届く。
+// -host、-bind、-advertise は、起動の引数のひな形の値として Env に届き、-component と Mac が置いた Kubernetes の鍵も届く。
 func TestAgentPlacementReachesTheEnv(t *testing.T) {
 	opts, err := parseAgentOptions([]string{
 		"-credentials", "/c", "-component", "kube-apiserver", "-workdir", t.TempDir(),
@@ -228,6 +229,9 @@ func TestAgentPlacementReachesTheEnv(t *testing.T) {
 	}
 	if env.BindAddress != "0.0.0.0" || env.AdvertiseAddress != "172.18.0.3" {
 		t.Errorf("BindAddress, AdvertiseAddress = %q, %q, want 0.0.0.0, 172.18.0.3", env.BindAddress, env.AdvertiseAddress)
+	}
+	if !slices.Equal(env.Components, []domain.ComponentName{"kube-apiserver"}) {
+		t.Errorf("Components = %v, want the -component (kube-apiserver)", env.Components)
 	}
 	if string(env.KubernetesCredentials["ca.crt"]) != "ca" {
 		t.Errorf("KubernetesCredentials = %v, want the placed CA", env.KubernetesCredentials)

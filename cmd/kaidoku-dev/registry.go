@@ -44,6 +44,10 @@ type Env struct {
 	// （domain.AgentCredentials の Kubernetes、docs/decisions/0014-cluster-ca-across-boxes.md）。componentruntime が
 	// コンポーネントの証明書のディレクトリに置く。Mac の上で動かすときは nil。
 	KubernetesCredentials map[string][]byte
+	// Components は、箱のエージェントのとき、この箱に置いたコンポーネント（-component）。componentruntime は
+	// これを受け持つコンポーネントにし、ほかの箱に置いたコンポーネントへの依存を確かめない（その順番はバックエンドが守る）。
+	// Mac の上で動かすときは nil（カタログのすべてを受け持つ）。
+	Components []domain.ComponentName
 	// Hosts、BindAddress、AdvertiseAddress は、箱のエージェントのとき、起動の引数のひな形の {{host:<名前>}}、
 	// {{bind}}、{{advertise}} の値（-host、-bind、-advertise）。空なら componentruntime の既定（127.0.0.1）。
 	Hosts            map[domain.ComponentName]string

@@ -52,6 +52,9 @@
 // あとでデバッガを取り付けるのに使える。
 //
 // 定義の DependsOn のコンポーネントがこの Runtime で動いていなければ、Start は domain.ErrNotReady を返す。
+// 確かめるのは、この Runtime が受け持つコンポーネント（Config.Components。空なら Catalog のすべて）への依存だけ。
+// コンポーネントを箱に分けたとき、ほかの箱に置いたコンポーネントへの依存は、バックエンドの usecase.Cluster が
+// 起動の順番（domain.StartOrder）で守るので、ここでは確かめない。
 // 定義の Certificates があるときは、起動の前に Config.Certificates に証明書を書き出させる。
 //
 // # 証明書
@@ -99,6 +102,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -136,6 +140,10 @@ type Config struct {
 	Dir string
 	// Catalog は、管理するコンポーネントの定義。New のときに List で読む。
 	Catalog port.ComponentCatalog
+	// Components は、この Runtime が受け持つ（このマシンや箱で起動する）コンポーネント。空なら Catalog のすべて。
+	// Start が DependsOn を確かめるのは、この中のコンポーネントへの依存だけ（パッケージの doc の「準備の確認と停止」）。
+	// コンポーネントを箱に分けるときに、箱のエージェントが置いたコンポーネント（-component）を渡す。
+	Components []domain.ComponentName
 	// Certificates は証明書の書き出し方。nil なら、証明書の要るコンポーネントは起動できない。
 	Certificates CertificateIssuer
 	// ReadyTimeout は準備ができるまで待つ上限、StopTimeout は SIGTERM のあと SIGKILL を送るまで待つ長さ。
@@ -188,8 +196,9 @@ type proc struct {
 // Runtime は port.ComponentRuntime の実装。
 type Runtime struct {
 	cfg Config
-	// components は New のあと変えない。
+	// components と local は New のあと変えない。local は Config.Components の集まりで、nil ならすべてを受け持つ。
 	components map[domain.ComponentName]*component
+	local      map[domain.ComponentName]bool
 
 	mu        sync.Mutex
 	stateSubs map[chan domain.StateChange]struct{}
@@ -219,8 +228,13 @@ func New(cfg Config) (*Runtime, error) {
 	if err != nil {
 		return nil, fmt.Errorf("process runtime: list components: %w", err)
 	}
+	local, err := localComponents(defs, cfg.Components)
+	if err != nil {
+		return nil, fmt.Errorf("process runtime: %w", err)
+	}
 	r := &Runtime{
 		cfg:        cfg,
+		local:      local,
 		components: make(map[domain.ComponentName]*component, len(defs)),
 		stateSubs:  map[chan domain.StateChange]struct{}{},
 		logSubs:    map[*logSub]struct{}{},
@@ -234,6 +248,37 @@ func New(cfg Config) (*Runtime, error) {
 		}
 	}
 	return r, nil
+}
+
+// localComponents は、names の集まりを返す。names が空なら nil（すべてを受け持つ）。defs にない名前があれば
+// domain.ErrNotFound を返す。
+func localComponents(defs []domain.ComponentDefinition, names []domain.ComponentName) (map[domain.ComponentName]bool, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	local := make(map[domain.ComponentName]bool, len(names))
+	for _, n := range names {
+		if !slices.ContainsFunc(defs, func(d domain.ComponentDefinition) bool { return d.Name == n }) {
+			return nil, fmt.Errorf("component %q is not in the catalog: %w", n, domain.ErrNotFound)
+		}
+		local[n] = true
+	}
+	return local, nil
+}
+
+// localDependencies は、deps のうち、local（nil ならすべて）が受け持つものを返す。ほかの箱に置いたものの順番は
+// バックエンドが守る。
+func localDependencies(deps []domain.ComponentName, local map[domain.ComponentName]bool) []domain.ComponentName {
+	if local == nil {
+		return deps
+	}
+	var out []domain.ComponentName
+	for _, d := range deps {
+		if local[d] {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 func (r *Runtime) component(name domain.ComponentName) (*component, error) {
@@ -414,7 +459,7 @@ func processOf(name domain.ComponentName, p *proc) domain.Process {
 func (r *Runtime) checkDependencies(c *component) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, dep := range c.def.DependsOn {
+	for _, dep := range localDependencies(c.def.DependsOn, r.local) {
 		if d, ok := r.components[dep]; !ok || d.state != domain.StateRunning {
 			return fmt.Errorf("process runtime: %q depends on %q, which is not running: %w", c.def.Name, dep, domain.ErrNotReady)
 		}

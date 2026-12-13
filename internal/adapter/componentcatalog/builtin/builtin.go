@@ -48,6 +48,10 @@ const (
 	KubeScheduler         domain.ComponentName = "kube-scheduler"
 )
 
+// KubeAPIServerSecurePort は、kube-apiserver が https で待ち受けるポート（local-up-cluster.sh の
+// API_SECURE_PORT の既定）。箱に分けたとき、ほかの箱のクライアントの kubeconfig は https://<kube-apiserver の箱>:<このポート> を向く。
+const KubeAPIServerSecurePort = 6443
+
 const (
 	// etcdURL は、ほかのコンポーネントが etcd につなぐ URL（hack/lib/etcd.sh の ETCD_HOST と ETCD_PORT）。
 	// ホストは componentruntime/process のひな形で、1つのマシンでは 127.0.0.1、箱に分けたときは etcd の箱の名前。
@@ -132,7 +136,7 @@ func kubeAPIServer() domain.ComponentDefinition {
 			"--etcd-servers=" + etcdURL,
 			"--bind-address={{bind}}",
 			"--advertise-address={{advertise}}",
-			"--secure-port=6443",
+			fmt.Sprintf("--secure-port=%d", KubeAPIServerSecurePort),
 			"--authorization-mode=Node,RBAC",
 			"--allow-privileged=true",
 			"--service-cluster-ip-range=" + serviceClusterIPRange,
@@ -151,7 +155,7 @@ func kubeAPIServer() domain.ComponentDefinition {
 			"--proxy-client-key-file={{certs}}/auth-proxy.key",
 		},
 		DependsOn: []domain.ComponentName{Etcd},
-		ReadyURL:  "https://127.0.0.1:6443/readyz",
+		ReadyURL:  fmt.Sprintf("https://127.0.0.1:%d/readyz", KubeAPIServerSecurePort),
 		Certificates: []domain.CertificateRequest{
 			{
 				Name:        "kube-apiserver",
