@@ -17,8 +17,18 @@ import "google/protobuf/timestamp.proto";
 service ClusterService {
   // GetStatus は、すべてのコンポーネントの今の状態を、起動の順に返す。全体図を開いたときに使う。
   rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+  // ListComponents は、全体図に描くコンポーネントと、そのつながりを、定義の順に返す。定義だけで足したコンポーネントも
+  // ここに出る（要件の「拡張性の受入条件」）。クラスタを起動していなくても返す。
+  rpc ListComponents(ListComponentsRequest) returns (ListComponentsResponse);
   // ListSources は、コンポーネントごとに、最後に成功したビルドのソースと、その参照先を選んだ根拠を返す。
   rpc ListSources(ListSourcesRequest) returns (ListSourcesResponse);
+  // GetComponentSettings は、コンポーネントの設定値と feature gate を、参照先での説明、最後のビルドに使った値、
+  // 起動時に読み込んだ値と合わせて返す。まだビルドしていなければ failed_precondition を返す。
+  rpc GetComponentSettings(GetComponentSettingsRequest) returns (GetComponentSettingsResponse);
+  // RebuildComponent は、1つのコンポーネントを設定値を変えてビルドし直し、再起動することを裏で始めて、すぐに返す。
+  // 進み具合は component-state のイベントで、失敗は cluster-progress のイベント（手順の名前は rebuild）で届く。
+  // 別の操作が進行中なら aborted を、まだビルドしていなければ failed_precondition を返す。
+  rpc RebuildComponent(RebuildComponentRequest) returns (RebuildComponentResponse);
   // StartCluster は、クラスタの起動を裏で始めて、すぐに返す。進み具合は EventService の cluster-progress と
   // component-state のイベントで届く。別の操作が進行中なら aborted を返す。
   rpc StartCluster(StartClusterRequest) returns (StartClusterResponse);
@@ -54,6 +64,28 @@ message ComponentState {
   string build_error = 5;
   google.protobuf.Timestamp time = 6;
   string reason = 7;
+}
+
+message ListComponentsRequest {}
+message ListComponentsResponse {
+  repeated Component components = 1;
+}
+
+// Component は、全体図に描くコンポーネント（domain.ComponentDefinition のうち全体図に要るもの）。
+message Component {
+  string name = 1;
+  // depends_on は、先に起動しておく必要があるコンポーネントの名前。全体図の配置に使う。
+  repeated string depends_on = 2;
+  // connections は、全体図に描くほかのコンポーネントへのつながり。
+  repeated Connection connections = 3;
+}
+
+// Connection は、全体図のつながり（domain.Connection）。
+message Connection {
+  // to は、つながる先のコンポーネントの名前。
+  string to = 1;
+  // label は、つながりに添える説明（例: watch）。なければ空。
+  string label = 2;
 }
 
 message ListSourcesRequest {}
@@ -103,6 +135,65 @@ message DependencyVersion {
   string file = 3;
   int64 line = 4;
 }
+
+message GetComponentSettingsRequest {
+  string component = 1;
+}
+message GetComponentSettingsResponse {
+  // flags は、参照先の --help の順に並べた設定値。
+  repeated FlagSetting flags = 1;
+  // feature_gates は、名前の順に並べた feature gate。
+  repeated FeatureGateSetting feature_gates = 2;
+  // running は、コンポーネントが動いていて、起動時に読み込んだ値が分かったかどうか。false なら、どの行も
+  // loaded を持たない。
+  bool running = 3;
+}
+
+// FlagSetting は、設定値の1つ（usecase.FlagSetting）。
+message FlagSetting {
+  string name = 1;
+  string type = 2;
+  // default は、参照先でのデフォルト値。
+  string default = 3;
+  string description = 4;
+  // section は、--help で属する見出し（なければ空）。
+  string section = 5;
+  // value は、最後のビルドに使った設定値で指定した値。指定していなければ持たない（デフォルト値で動く）。
+  optional string value = 6;
+  // loaded は、起動時に読み込んだ値。動いていない、または分からなければ持たない。
+  optional string loaded = 7;
+}
+
+// FeatureGateSetting は、feature gate の1つ（usecase.FeatureGateSetting）。
+message FeatureGateSetting {
+  string name = 1;
+  // default は、参照先でのデフォルト値。
+  bool default = 2;
+  // stage は段階（domain.FeatureStage の値）。
+  string stage = 3;
+  // lock_to_default は、デフォルト値から変えられないかどうか。
+  bool lock_to_default = 4;
+  // kep は、関係する KEP。分からなければ持たない。
+  KEP kep = 5;
+  // enabled は、最後のビルドに使った設定値で指定した値。指定していなければ持たない（デフォルト値で動く）。
+  optional bool enabled = 6;
+  // loaded は、起動時に読み込んだ値。動いていない、または分からなければ持たない。
+  optional bool loaded = 7;
+}
+
+// KEP は Kubernetes Enhancement Proposal（domain.KEP）。
+message KEP {
+  int64 number = 1;
+  string title = 2;
+  string url = 3;
+}
+
+message RebuildComponentRequest {
+  string component = 1;
+  // settings は、ビルドし直すときに使う設定値。指定しなかった設定値はデフォルト値になる（前の指定は引き継がない）。
+  kaidoku.common.v1.Settings settings = 2;
+}
+message RebuildComponentResponse {}
 
 message StartClusterRequest {
   // pins は、ソースの名前ごとの参照先の指定。なければ定義の既定に従う。

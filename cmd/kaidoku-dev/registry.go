@@ -165,8 +165,7 @@ var (
 	dependencyReaders = newRegistry[port.DependencyReader]("dependencyreader")
 	// traceStores は、組み立ての run でまだ使わない。トレースを記録するユースケースを足すときに渡す。
 	traceStores = newRegistry[port.TraceStore]("tracestore")
-	// featureGateSources と flagDocSources は、組み立ての run でまだ使わない。feature gate と設定値の一覧を
-	// 返すユースケースを足すときに渡す。
+	// featureGateSources と flagDocSources は、詳細ページの設定値と feature gate の一覧（usecase.ComponentSettingsView）に渡す。
 	featureGateSources = newRegistry[port.FeatureGateSource]("featuregatesource")
 	flagDocSources     = newRegistry[port.FlagDocSource]("flagdocsource")
 

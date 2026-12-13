@@ -3,6 +3,7 @@ import { ComponentPage } from "./pages/ComponentPage";
 import { ComponentSettingsPage } from "./pages/ComponentSettingsPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { Section } from "./pages/Section";
+import { SourcePage } from "./pages/component/SourcePage";
 import { StepPage } from "./pages/StepPage";
 import { TraceListPage } from "./pages/TraceListPage";
 import { TracePage } from "./pages/TracePage";
@@ -33,6 +34,7 @@ export const routes: PageRoute[] = [
             Component: ComponentSettingsPage,
             crumb: () => "設定値",
           },
+          { id: "component-source", path: "source", Component: SourcePage, crumb: () => "参照先" },
         ],
       },
       {

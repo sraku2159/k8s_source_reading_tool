@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -14,8 +15,10 @@ import (
 
 	"connectrpc.com/connect"
 
+	componentcatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/eventrpc"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	commonv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/common/v1"
@@ -31,10 +34,22 @@ type stubCluster struct {
 	stops   int
 	stopErr error
 	sources []usecase.ComponentSource
+	// rebuilt は Rebuild に渡された名前と設定値。rebuildErr があればすぐに返し、なければ release まで待つ。
+	rebuilt    chan rebuildCall
+	rebuildErr error
+}
+
+type rebuildCall struct {
+	name     domain.ComponentName
+	settings domain.Settings
 }
 
 func newStub() *stubCluster {
-	return &stubCluster{started: make(chan map[domain.SourceName]domain.SourceSpec, 4), release: make(chan struct{})}
+	return &stubCluster{
+		started: make(chan map[domain.SourceName]domain.SourceSpec, 4),
+		release: make(chan struct{}),
+		rebuilt: make(chan rebuildCall, 4),
+	}
 }
 
 func (c *stubCluster) Start(ctx context.Context, pins map[domain.SourceName]domain.SourceSpec) ([]domain.PreparedSource, error) {
@@ -57,28 +72,69 @@ func (c *stubCluster) Status(context.Context) ([]usecase.ComponentStateEvent, er
 	return []usecase.ComponentStateEvent{{Component: "etcd", State: "running", Time: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)}}, nil
 }
 func (c *stubCluster) Sources() []usecase.ComponentSource { return c.sources }
+func (c *stubCluster) Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error) {
+	c.rebuilt <- rebuildCall{name: name, settings: settings}
+	if c.rebuildErr != nil {
+		return domain.Process{}, c.rebuildErr
+	}
+	select {
+	case <-c.release:
+	case <-ctx.Done():
+	}
+	return domain.Process{Component: name, PID: 1}, nil
+}
+
+// stubSettings は httpapi.SettingsView の偽物。どの名前にも report と err を返す。
+type stubSettings struct {
+	report usecase.ComponentSettingsReport
+	err    error
+}
+
+func (s *stubSettings) Get(context.Context, domain.ComponentName) (usecase.ComponentSettingsReport, error) {
+	return s.report, s.err
+}
 
 const port = "8765"
 
 type fixture struct {
-	srv     *httptest.Server
-	cluster *stubCluster
-	events  *eventrpc.Publisher
-	server  *httpapi.Server
+	srv      *httptest.Server
+	cluster  *stubCluster
+	settings *stubSettings
+	events   *eventrpc.Publisher
+	server   *httpapi.Server
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	f := &fixture{cluster: newStub(), events: eventrpc.New(eventrpc.Config{})}
+	f := &fixture{cluster: newStub(), settings: &stubSettings{}, events: eventrpc.New(eventrpc.Config{})}
 	var err error
+	catalog, err := componentcatalogfake.New(
+		domain.ComponentDefinition{Name: "etcd"},
+		domain.ComponentDefinition{
+			Name:        "kube-apiserver",
+			DependsOn:   []domain.ComponentName{"etcd"},
+			Connections: []domain.Connection{{To: "etcd", Label: "watch"}},
+		},
+		// 定義だけで足した試験用のコンポーネントも全体図に出る（拡張性の受入条件）。
+		domain.ComponentDefinition{
+			Name:        "test-component",
+			DependsOn:   []domain.ComponentName{"kube-apiserver"},
+			Connections: []domain.Connection{{To: "kube-apiserver"}},
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
 	f.server, err = httpapi.New(httpapi.Config{
-		Cluster:   f.cluster,
-		Events:    f.events,
-		Publisher: f.events,
-		UI:        fstest.MapFS{"index.html": {Data: []byte("<html>index</html>")}, "assets/app.js": {Data: []byte("js")}},
-		Port:      port,
-		Context:   ctx,
+		Cluster:    f.cluster,
+		Components: catalog,
+		Settings:   f.settings,
+		Events:     f.events,
+		Publisher:  f.events,
+		UI:         fstest.MapFS{"index.html": {Data: []byte("<html>index</html>")}, "assets/app.js": {Data: []byte("js")}},
+		Port:       port,
+		Context:    ctx,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -262,6 +318,63 @@ func TestStatus(t *testing.T) {
 	}
 }
 
+func TestListComponents(t *testing.T) {
+	f := newFixture(t)
+	resp, err := f.clusterClient().ListComponents(t.Context(), connect.NewRequest(&uiv1.ListComponentsRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type conn struct{ to, label string }
+	type comp struct {
+		name  string
+		deps  []string
+		conns []conn
+	}
+	got := commonproto.Map(resp.Msg.GetComponents(), func(c *uiv1.Component) comp {
+		return comp{c.GetName(), c.GetDependsOn(), commonproto.Map(c.GetConnections(), func(x *uiv1.Connection) conn {
+			return conn{x.GetTo(), x.GetLabel()}
+		})}
+	})
+	want := []comp{
+		{"etcd", nil, nil},
+		{"kube-apiserver", []string{"etcd"}, []conn{{"etcd", "watch"}}},
+		{"test-component", []string{"kube-apiserver"}, []conn{{"kube-apiserver", ""}}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("components = %+v, want %+v", got, want)
+	}
+}
+
+// failingCatalog は、定義を読めない ComponentCatalog。
+type failingCatalog struct{}
+
+func (failingCatalog) List(context.Context) ([]domain.ComponentDefinition, error) {
+	return nil, errors.New("catalog broken")
+}
+func (failingCatalog) Get(context.Context, domain.ComponentName) (domain.ComponentDefinition, error) {
+	return domain.ComponentDefinition{}, errors.New("catalog broken")
+}
+
+func TestListComponentsReportsCatalogErrors(t *testing.T) {
+	events := eventrpc.New(eventrpc.Config{})
+	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: failingCatalog{}, Settings: &stubSettings{}, Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.ListComponents(t.Context(), connect.NewRequest(&uiv1.ListComponentsRequest{}))
+	if err == nil || !strings.Contains(err.Error(), "catalog broken") {
+		t.Errorf("err = %v, want the catalog error", err)
+	}
+}
+
+func TestNewRequiresComponents(t *testing.T) {
+	events := eventrpc.New(eventrpc.Config{})
+	_, err := httpapi.New(httpapi.Config{Cluster: newStub(), Settings: &stubSettings{}, Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
+	if err == nil || !strings.Contains(err.Error(), "Components") {
+		t.Errorf("err = %v, want Components is required", err)
+	}
+}
+
 func TestListSources(t *testing.T) {
 	f := newFixture(t)
 	f.cluster.sources = []usecase.ComponentSource{{
@@ -379,7 +492,11 @@ func TestUIIsServedWithFallbackToIndex(t *testing.T) {
 func TestUIBeforeBuild(t *testing.T) {
 	ctx := t.Context()
 	events := eventrpc.New(eventrpc.Config{})
-	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: ctx})
+	catalog, err := componentcatalogfake.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: catalog, Settings: &stubSettings{}, Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: ctx})
 	if err != nil {
 		t.Fatal(err)
 	}

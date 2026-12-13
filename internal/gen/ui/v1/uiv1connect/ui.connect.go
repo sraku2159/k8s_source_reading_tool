@@ -47,9 +47,18 @@ const (
 	// ClusterServiceGetStatusProcedure is the fully-qualified name of the ClusterService's GetStatus
 	// RPC.
 	ClusterServiceGetStatusProcedure = "/kaidoku.ui.v1.ClusterService/GetStatus"
+	// ClusterServiceListComponentsProcedure is the fully-qualified name of the ClusterService's
+	// ListComponents RPC.
+	ClusterServiceListComponentsProcedure = "/kaidoku.ui.v1.ClusterService/ListComponents"
 	// ClusterServiceListSourcesProcedure is the fully-qualified name of the ClusterService's
 	// ListSources RPC.
 	ClusterServiceListSourcesProcedure = "/kaidoku.ui.v1.ClusterService/ListSources"
+	// ClusterServiceGetComponentSettingsProcedure is the fully-qualified name of the ClusterService's
+	// GetComponentSettings RPC.
+	ClusterServiceGetComponentSettingsProcedure = "/kaidoku.ui.v1.ClusterService/GetComponentSettings"
+	// ClusterServiceRebuildComponentProcedure is the fully-qualified name of the ClusterService's
+	// RebuildComponent RPC.
+	ClusterServiceRebuildComponentProcedure = "/kaidoku.ui.v1.ClusterService/RebuildComponent"
 	// ClusterServiceStartClusterProcedure is the fully-qualified name of the ClusterService's
 	// StartCluster RPC.
 	ClusterServiceStartClusterProcedure = "/kaidoku.ui.v1.ClusterService/StartCluster"
@@ -68,8 +77,18 @@ const (
 type ClusterServiceClient interface {
 	// GetStatus は、すべてのコンポーネントの今の状態を、起動の順に返す。全体図を開いたときに使う。
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
+	// ListComponents は、全体図に描くコンポーネントと、そのつながりを、定義の順に返す。定義だけで足したコンポーネントも
+	// ここに出る（要件の「拡張性の受入条件」）。クラスタを起動していなくても返す。
+	ListComponents(context.Context, *connect.Request[v1.ListComponentsRequest]) (*connect.Response[v1.ListComponentsResponse], error)
 	// ListSources は、コンポーネントごとに、最後に成功したビルドのソースと、その参照先を選んだ根拠を返す。
 	ListSources(context.Context, *connect.Request[v1.ListSourcesRequest]) (*connect.Response[v1.ListSourcesResponse], error)
+	// GetComponentSettings は、コンポーネントの設定値と feature gate を、参照先での説明、最後のビルドに使った値、
+	// 起動時に読み込んだ値と合わせて返す。まだビルドしていなければ failed_precondition を返す。
+	GetComponentSettings(context.Context, *connect.Request[v1.GetComponentSettingsRequest]) (*connect.Response[v1.GetComponentSettingsResponse], error)
+	// RebuildComponent は、1つのコンポーネントを設定値を変えてビルドし直し、再起動することを裏で始めて、すぐに返す。
+	// 進み具合は component-state のイベントで、失敗は cluster-progress のイベント（手順の名前は rebuild）で届く。
+	// 別の操作が進行中なら aborted を、まだビルドしていなければ failed_precondition を返す。
+	RebuildComponent(context.Context, *connect.Request[v1.RebuildComponentRequest]) (*connect.Response[v1.RebuildComponentResponse], error)
 	// StartCluster は、クラスタの起動を裏で始めて、すぐに返す。進み具合は EventService の cluster-progress と
 	// component-state のイベントで届く。別の操作が進行中なら aborted を返す。
 	StartCluster(context.Context, *connect.Request[v1.StartClusterRequest]) (*connect.Response[v1.StartClusterResponse], error)
@@ -96,10 +115,28 @@ func NewClusterServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(clusterServiceMethods.ByName("GetStatus")),
 			connect.WithClientOptions(opts...),
 		),
+		listComponents: connect.NewClient[v1.ListComponentsRequest, v1.ListComponentsResponse](
+			httpClient,
+			baseURL+ClusterServiceListComponentsProcedure,
+			connect.WithSchema(clusterServiceMethods.ByName("ListComponents")),
+			connect.WithClientOptions(opts...),
+		),
 		listSources: connect.NewClient[v1.ListSourcesRequest, v1.ListSourcesResponse](
 			httpClient,
 			baseURL+ClusterServiceListSourcesProcedure,
 			connect.WithSchema(clusterServiceMethods.ByName("ListSources")),
+			connect.WithClientOptions(opts...),
+		),
+		getComponentSettings: connect.NewClient[v1.GetComponentSettingsRequest, v1.GetComponentSettingsResponse](
+			httpClient,
+			baseURL+ClusterServiceGetComponentSettingsProcedure,
+			connect.WithSchema(clusterServiceMethods.ByName("GetComponentSettings")),
+			connect.WithClientOptions(opts...),
+		),
+		rebuildComponent: connect.NewClient[v1.RebuildComponentRequest, v1.RebuildComponentResponse](
+			httpClient,
+			baseURL+ClusterServiceRebuildComponentProcedure,
+			connect.WithSchema(clusterServiceMethods.ByName("RebuildComponent")),
 			connect.WithClientOptions(opts...),
 		),
 		startCluster: connect.NewClient[v1.StartClusterRequest, v1.StartClusterResponse](
@@ -125,11 +162,14 @@ func NewClusterServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 
 // clusterServiceClient implements ClusterServiceClient.
 type clusterServiceClient struct {
-	getStatus    *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
-	listSources  *connect.Client[v1.ListSourcesRequest, v1.ListSourcesResponse]
-	startCluster *connect.Client[v1.StartClusterRequest, v1.StartClusterResponse]
-	stopCluster  *connect.Client[v1.StopClusterRequest, v1.StopClusterResponse]
-	resetData    *connect.Client[v1.ResetDataRequest, v1.ResetDataResponse]
+	getStatus            *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
+	listComponents       *connect.Client[v1.ListComponentsRequest, v1.ListComponentsResponse]
+	listSources          *connect.Client[v1.ListSourcesRequest, v1.ListSourcesResponse]
+	getComponentSettings *connect.Client[v1.GetComponentSettingsRequest, v1.GetComponentSettingsResponse]
+	rebuildComponent     *connect.Client[v1.RebuildComponentRequest, v1.RebuildComponentResponse]
+	startCluster         *connect.Client[v1.StartClusterRequest, v1.StartClusterResponse]
+	stopCluster          *connect.Client[v1.StopClusterRequest, v1.StopClusterResponse]
+	resetData            *connect.Client[v1.ResetDataRequest, v1.ResetDataResponse]
 }
 
 // GetStatus calls kaidoku.ui.v1.ClusterService.GetStatus.
@@ -137,9 +177,24 @@ func (c *clusterServiceClient) GetStatus(ctx context.Context, req *connect.Reque
 	return c.getStatus.CallUnary(ctx, req)
 }
 
+// ListComponents calls kaidoku.ui.v1.ClusterService.ListComponents.
+func (c *clusterServiceClient) ListComponents(ctx context.Context, req *connect.Request[v1.ListComponentsRequest]) (*connect.Response[v1.ListComponentsResponse], error) {
+	return c.listComponents.CallUnary(ctx, req)
+}
+
 // ListSources calls kaidoku.ui.v1.ClusterService.ListSources.
 func (c *clusterServiceClient) ListSources(ctx context.Context, req *connect.Request[v1.ListSourcesRequest]) (*connect.Response[v1.ListSourcesResponse], error) {
 	return c.listSources.CallUnary(ctx, req)
+}
+
+// GetComponentSettings calls kaidoku.ui.v1.ClusterService.GetComponentSettings.
+func (c *clusterServiceClient) GetComponentSettings(ctx context.Context, req *connect.Request[v1.GetComponentSettingsRequest]) (*connect.Response[v1.GetComponentSettingsResponse], error) {
+	return c.getComponentSettings.CallUnary(ctx, req)
+}
+
+// RebuildComponent calls kaidoku.ui.v1.ClusterService.RebuildComponent.
+func (c *clusterServiceClient) RebuildComponent(ctx context.Context, req *connect.Request[v1.RebuildComponentRequest]) (*connect.Response[v1.RebuildComponentResponse], error) {
+	return c.rebuildComponent.CallUnary(ctx, req)
 }
 
 // StartCluster calls kaidoku.ui.v1.ClusterService.StartCluster.
@@ -161,8 +216,18 @@ func (c *clusterServiceClient) ResetData(ctx context.Context, req *connect.Reque
 type ClusterServiceHandler interface {
 	// GetStatus は、すべてのコンポーネントの今の状態を、起動の順に返す。全体図を開いたときに使う。
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
+	// ListComponents は、全体図に描くコンポーネントと、そのつながりを、定義の順に返す。定義だけで足したコンポーネントも
+	// ここに出る（要件の「拡張性の受入条件」）。クラスタを起動していなくても返す。
+	ListComponents(context.Context, *connect.Request[v1.ListComponentsRequest]) (*connect.Response[v1.ListComponentsResponse], error)
 	// ListSources は、コンポーネントごとに、最後に成功したビルドのソースと、その参照先を選んだ根拠を返す。
 	ListSources(context.Context, *connect.Request[v1.ListSourcesRequest]) (*connect.Response[v1.ListSourcesResponse], error)
+	// GetComponentSettings は、コンポーネントの設定値と feature gate を、参照先での説明、最後のビルドに使った値、
+	// 起動時に読み込んだ値と合わせて返す。まだビルドしていなければ failed_precondition を返す。
+	GetComponentSettings(context.Context, *connect.Request[v1.GetComponentSettingsRequest]) (*connect.Response[v1.GetComponentSettingsResponse], error)
+	// RebuildComponent は、1つのコンポーネントを設定値を変えてビルドし直し、再起動することを裏で始めて、すぐに返す。
+	// 進み具合は component-state のイベントで、失敗は cluster-progress のイベント（手順の名前は rebuild）で届く。
+	// 別の操作が進行中なら aborted を、まだビルドしていなければ failed_precondition を返す。
+	RebuildComponent(context.Context, *connect.Request[v1.RebuildComponentRequest]) (*connect.Response[v1.RebuildComponentResponse], error)
 	// StartCluster は、クラスタの起動を裏で始めて、すぐに返す。進み具合は EventService の cluster-progress と
 	// component-state のイベントで届く。別の操作が進行中なら aborted を返す。
 	StartCluster(context.Context, *connect.Request[v1.StartClusterRequest]) (*connect.Response[v1.StartClusterResponse], error)
@@ -185,10 +250,28 @@ func NewClusterServiceHandler(svc ClusterServiceHandler, opts ...connect.Handler
 		connect.WithSchema(clusterServiceMethods.ByName("GetStatus")),
 		connect.WithHandlerOptions(opts...),
 	)
+	clusterServiceListComponentsHandler := connect.NewUnaryHandler(
+		ClusterServiceListComponentsProcedure,
+		svc.ListComponents,
+		connect.WithSchema(clusterServiceMethods.ByName("ListComponents")),
+		connect.WithHandlerOptions(opts...),
+	)
 	clusterServiceListSourcesHandler := connect.NewUnaryHandler(
 		ClusterServiceListSourcesProcedure,
 		svc.ListSources,
 		connect.WithSchema(clusterServiceMethods.ByName("ListSources")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clusterServiceGetComponentSettingsHandler := connect.NewUnaryHandler(
+		ClusterServiceGetComponentSettingsProcedure,
+		svc.GetComponentSettings,
+		connect.WithSchema(clusterServiceMethods.ByName("GetComponentSettings")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clusterServiceRebuildComponentHandler := connect.NewUnaryHandler(
+		ClusterServiceRebuildComponentProcedure,
+		svc.RebuildComponent,
+		connect.WithSchema(clusterServiceMethods.ByName("RebuildComponent")),
 		connect.WithHandlerOptions(opts...),
 	)
 	clusterServiceStartClusterHandler := connect.NewUnaryHandler(
@@ -213,8 +296,14 @@ func NewClusterServiceHandler(svc ClusterServiceHandler, opts ...connect.Handler
 		switch r.URL.Path {
 		case ClusterServiceGetStatusProcedure:
 			clusterServiceGetStatusHandler.ServeHTTP(w, r)
+		case ClusterServiceListComponentsProcedure:
+			clusterServiceListComponentsHandler.ServeHTTP(w, r)
 		case ClusterServiceListSourcesProcedure:
 			clusterServiceListSourcesHandler.ServeHTTP(w, r)
+		case ClusterServiceGetComponentSettingsProcedure:
+			clusterServiceGetComponentSettingsHandler.ServeHTTP(w, r)
+		case ClusterServiceRebuildComponentProcedure:
+			clusterServiceRebuildComponentHandler.ServeHTTP(w, r)
 		case ClusterServiceStartClusterProcedure:
 			clusterServiceStartClusterHandler.ServeHTTP(w, r)
 		case ClusterServiceStopClusterProcedure:
@@ -234,8 +323,20 @@ func (UnimplementedClusterServiceHandler) GetStatus(context.Context, *connect.Re
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ClusterService.GetStatus is not implemented"))
 }
 
+func (UnimplementedClusterServiceHandler) ListComponents(context.Context, *connect.Request[v1.ListComponentsRequest]) (*connect.Response[v1.ListComponentsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ClusterService.ListComponents is not implemented"))
+}
+
 func (UnimplementedClusterServiceHandler) ListSources(context.Context, *connect.Request[v1.ListSourcesRequest]) (*connect.Response[v1.ListSourcesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ClusterService.ListSources is not implemented"))
+}
+
+func (UnimplementedClusterServiceHandler) GetComponentSettings(context.Context, *connect.Request[v1.GetComponentSettingsRequest]) (*connect.Response[v1.GetComponentSettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ClusterService.GetComponentSettings is not implemented"))
+}
+
+func (UnimplementedClusterServiceHandler) RebuildComponent(context.Context, *connect.Request[v1.RebuildComponentRequest]) (*connect.Response[v1.RebuildComponentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ClusterService.RebuildComponent is not implemented"))
 }
 
 func (UnimplementedClusterServiceHandler) StartCluster(context.Context, *connect.Request[v1.StartClusterRequest]) (*connect.Response[v1.StartClusterResponse], error) {

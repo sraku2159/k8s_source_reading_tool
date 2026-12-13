@@ -1,0 +1,115 @@
+import { create, toJsonString } from "@bufbuild/protobuf";
+import { createRouterTransport, type HandlerContext, type ServiceImpl, type Transport } from "@connectrpc/connect";
+import { eventSchemas, type EventData, type EventKind } from "../api/eventData";
+import {
+  ClusterService,
+  EventService,
+  UIEventSchema,
+  WatchEventsResponseSchema,
+  type WatchEventsRequest,
+  type WatchEventsResponse,
+} from "../gen/ui/v1/ui_pb";
+
+/** 偽のサーバーの実装。書かなかった RPC は空の応答を返す。 */
+export interface FakeServices {
+  cluster?: Partial<ServiceImpl<typeof ClusterService>>;
+  watchEvents?: ServiceImpl<typeof EventService>["watchEvents"];
+}
+
+const emptyCluster: ServiceImpl<typeof ClusterService> = {
+  getStatus: () => ({}),
+  listComponents: () => ({}),
+  listSources: () => ({}),
+  getComponentSettings: () => ({}),
+  rebuildComponent: () => ({}),
+  startCluster: () => ({}),
+  stopCluster: () => ({}),
+  resetData: () => ({}),
+};
+
+const heartbeat = (): WatchEventsResponse =>
+  create(WatchEventsResponseSchema, { message: { case: "heartbeat", value: {} } });
+
+const eventResponse = (id: string, kind: string, data: string): WatchEventsResponse =>
+  create(WatchEventsResponseSchema, { message: { case: "event", value: create(UIEventSchema, { id, kind, data }) } });
+
+/** 中断されるまで待つ。 */
+function untilAborted(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    signal.addEventListener("abort", () => resolve(), { once: true });
+  });
+}
+
+/** Heartbeat を1つ送り、あとは中断されるまで何も送らない流れ。 */
+async function* idleWatch(_req: WatchEventsRequest, ctx: HandlerContext): AsyncIterable<WatchEventsResponse> {
+  yield heartbeat();
+  await untilAborted(ctx.signal);
+}
+
+/** ページのテストとルートの契約テストで使う、偽のバックエンドへの通り道。 */
+export function createFakeTransport(services: FakeServices = {}): Transport {
+  return createRouterTransport(({ service }) => {
+    service(ClusterService, { ...emptyCluster, ...services.cluster });
+    service(EventService, { watchEvents: services.watchEvents ?? idleWatch });
+  });
+}
+
+/**
+ * テストから好きなときにイベントを流せる偽の EventService。push と drop は、開いているすべての流れに送る。
+ * opened は今開いている流れの数（タブに1本だけ張ることを確かめるため）。
+ */
+export function createEventFeed() {
+  const streams = new Set<(res: WatchEventsResponse) => void>();
+  let seq = 0;
+  const send = (res: WatchEventsResponse) => streams.forEach((s) => s(res));
+
+  async function* watchEvents(_req: WatchEventsRequest, ctx: HandlerContext): AsyncIterable<WatchEventsResponse> {
+    const queue: WatchEventsResponse[] = [];
+    let wake: (() => void) | undefined;
+    const push = (res: WatchEventsResponse) => {
+      queue.push(res);
+      wake?.();
+    };
+    streams.add(push);
+    try {
+      yield heartbeat();
+      while (!ctx.signal.aborted) {
+        const next = queue.shift();
+        if (next) {
+          yield next;
+          continue;
+        }
+        await Promise.race([new Promise<void>((r) => (wake = r)), untilAborted(ctx.signal)]);
+        wake = undefined;
+      }
+    } finally {
+      streams.delete(push);
+    }
+  }
+
+  return {
+    watchEvents,
+    get opened() {
+      return streams.size;
+    },
+    /** 種類 kind のイベントを data で流す。 */
+    push<K extends EventKind>(kind: K, data: Partial<EventData<K>>) {
+      seq += 1;
+      const json = toJsonString(eventSchemas[kind], create(eventSchemas[kind], data as never));
+      send(eventResponse(`1-${seq}`, kind, json));
+    },
+    /** 形の決まっていない data のイベントを流す（読めないときの扱いを確かめる）。 */
+    pushRaw(kind: string, data: string) {
+      seq += 1;
+      send(eventResponse(`1-${seq}`, kind, data));
+    },
+    /** イベントが欠けたことを知らせる。 */
+    drop(after: bigint, oldest: bigint) {
+      send(create(WatchEventsResponseSchema, { message: { case: "dropped", value: { after, oldest } } }));
+    },
+  };
+}

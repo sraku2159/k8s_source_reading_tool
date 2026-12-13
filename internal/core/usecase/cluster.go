@@ -73,6 +73,7 @@ type Cluster struct {
 	// plans は、コンポーネントごとに最後に成功したビルドの計画。同じ計画のビルドを省くのに使う。
 	plans map[domain.ComponentName]domain.BuildPlan
 	// settings は、コンポーネントごとに最後にビルドに使った設定値。ないものはデフォルトの設定にする。
+	// 書き換えは印と viewMu の両方を持って行い、ComponentSettings は viewMu だけで読む（ビルドを待たずに読むため）。
 	settings map[domain.ComponentName]domain.Settings
 
 	// view は Sources が返すもの（コンポーネントごとに、最後に成功したビルドのソース）。起動の順に並べる。
@@ -208,6 +209,14 @@ func (c *Cluster) Start(ctx context.Context, pins map[domain.SourceName]domain.S
 type ComponentSource struct {
 	Component domain.ComponentName
 	Source    domain.PreparedSource
+}
+
+// ComponentSettings は、name に最後にビルドに使った設定値を返す。Rebuild で設定値を変えていなければ、
+// 空の設定値（デフォルトの設定）を返す。操作の途中でも待たずに読める。返した値を書き換えても Cluster には響かない。
+func (c *Cluster) ComponentSettings(name domain.ComponentName) domain.Settings {
+	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
+	return cloneSettings(c.settings[name])
 }
 
 // Sources は、コンポーネントごとに、最後に成功したビルドのソース（使っている参照先と、その根拠）を起動の順に返す
@@ -543,7 +552,9 @@ func (c *Cluster) Rebuild(ctx context.Context, name domain.ComponentName, settin
 	}
 	c.built[def.Source] = ps
 	c.setComponentView(name, ps)
+	c.viewMu.Lock()
 	c.settings[name] = cloneSettings(settings)
+	c.viewMu.Unlock()
 	var p domain.Process
 	err = c.step(ctx, StepStart, string(name), func() error {
 		var err error
