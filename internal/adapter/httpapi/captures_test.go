@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 
 	capturefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/captures/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/connecterr"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	coreport "github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
@@ -210,8 +212,19 @@ func TestCaptureServiceInvalid(t *testing.T) {
 		}, connect.CodeFailedPrecondition},
 	}
 	for _, c := range calls {
-		if err := c.do(); connect.CodeOf(err) != c.want {
+		err := c.do()
+		if connect.CodeOf(err) != c.want {
 			t.Errorf("%s: %v, want %v", c.name, err, c.want)
+		}
+		// 誤りの種類の名前は、HTTP を通っても誤りのメタデータに残る（画面はこれで見分ける）。
+		if c.want != connect.CodeFailedPrecondition {
+			continue
+		}
+		var ce *connect.Error
+		if !errors.As(err, &ce) {
+			t.Errorf("%s: %T, want *connect.Error", c.name, err)
+		} else if name := ce.Meta().Get(connecterr.Header); name != "not-ready" {
+			t.Errorf("%s: %s = %q, want %q", c.name, connecterr.Header, name, "not-ready")
 		}
 	}
 	list, err := none.ListCaptures(ctx, connect.NewRequest(&uiv1.ListCapturesRequest{}))

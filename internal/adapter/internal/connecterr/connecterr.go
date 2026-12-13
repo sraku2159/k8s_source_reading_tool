@@ -1,6 +1,10 @@
 // Package connecterr は、domain の誤りと Connect の誤りの種類の対応を1つにまとめる。画面の API（httpapi）と
 // エージェントの API（agent/agentrpc）が同じ対応で誤りを返すように、両方がこれを使う（Issue #480）。
 // アダプターの中だけで使う（internal）。
+//
+// Connect の誤りの種類だけでは、同じ種類になる誤り（ErrNotReady、ErrTraceFinished、ErrTracefsMissing はどれも
+// failed_precondition）を見分けられない。そこで、誤りのメタデータの Header に Kind の Name を載せる。受け取る側
+// （エージェントの Go のクライアントや画面）は、文ではなくこの名前で見分ける。
 package connecterr
 
 import (
@@ -12,6 +16,9 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
+
+// Header は、誤りのメタデータで domain の誤りの種類（Kind の Name）を運ぶ見出し。
+const Header = "Kaidoku-Domain-Error"
 
 // Kind は、domain の誤り1つと、それを表す Connect の誤りの種類、誤りのメタデータで運ぶときの名前。
 type Kind struct {
@@ -68,4 +75,28 @@ func ContextCode(err error) (connect.Code, bool) {
 		return connect.CodeDeadlineExceeded, true
 	}
 	return 0, false
+}
+
+// New は、err を Connect の誤りにする。取り消しと期限切れはその種類に、対応表にある誤りは表の種類にして Header に
+// 名前を載せる。どちらでもなければ fallback の種類にする（画面の API は internal、エージェントの API は unknown）。
+func New(err error, fallback connect.Code) *connect.Error {
+	if code, ok := ContextCode(err); ok {
+		return connect.NewError(code, err)
+	}
+	k, ok := Classify(err)
+	if !ok {
+		return connect.NewError(fallback, err)
+	}
+	ce := connect.NewError(k.Code, err)
+	ce.Meta().Set(Header, k.Name)
+	return ce
+}
+
+// Name は、Connect の誤り ce の Header に載った名前の Kind を返す。名前がないか、知らない名前なら false。
+func Name(ce *connect.Error) (Kind, bool) {
+	name := ce.Meta().Get(Header)
+	if name == "" {
+		return Kind{}, false
+	}
+	return ByName(name)
 }
