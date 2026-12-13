@@ -1,6 +1,6 @@
 import { createClient, type Client, type Transport } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
-import { ClusterService, EventService, ObjectService, TraceService } from "../gen/ui/v1/ui_pb";
+import { ClusterService, EventService, ObjectService, SnapshotService, TraceService } from "../gen/ui/v1/ui_pb";
 
 /** API を置くパスの頭（internal/adapter/httpapi の APIPrefix）。UI と同じオリジンなので、パスだけでよい。 */
 export const apiBaseUrl = "/api";
@@ -19,6 +19,9 @@ export type ObjectClient = Client<typeof ObjectService>;
 /** 保存したトレースの表示（api/ui/v1 の TraceService）。一覧、1つのトレース、ステップの値。 */
 export type TraceClient = Client<typeof TraceService>;
 
+/** スナップショット（api/ui/v1 の SnapshotService）。取る、一覧、消す。 */
+export type SnapshotClient = Client<typeof SnapshotService>;
+
 /** UI へのイベントの配信（api/ui/v1 の EventService）。流れは watchEvents で読む。 */
 export type EventClient = Client<typeof EventService>;
 
@@ -36,4 +39,8 @@ export function createObjectClient(transport: Transport): ObjectClient {
 
 export function createTraceClient(transport: Transport): TraceClient {
   return createClient(TraceService, transport);
+}
+
+export function createSnapshotClient(transport: Transport): SnapshotClient {
+  return createClient(SnapshotService, transport);
 }
