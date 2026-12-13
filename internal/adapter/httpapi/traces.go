@@ -194,6 +194,9 @@ func traceResultToProto(r domain.TraceResult) *tracev1.Result {
 		overhead = &tracev1.Overhead{
 			WithTracing:    durationpb.New(r.Overhead.WithTracing),
 			WithoutTracing: durationpb.New(r.Overhead.WithoutTracing),
+			Runs: commonproto.Map(r.Overhead.Runs, func(run domain.OverheadRun) *tracev1.OverheadRun {
+				return &tracev1.OverheadRun{WithTracing: durationpb.New(run.WithTracing), WithoutTracing: durationpb.New(run.WithoutTracing)}
+			}),
 		}
 	}
 	return &tracev1.Result{

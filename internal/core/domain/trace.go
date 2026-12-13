@@ -93,12 +93,6 @@ type MergeGroup struct {
 	Key   CorrelationKey
 }
 
-// Overhead は追跡の負荷の計測値。
-type Overhead struct {
-	WithTracing    time.Duration
-	WithoutTracing time.Duration
-}
-
 // TraceResult はトレースを完了するときに決まる情報。
 type TraceResult struct {
 	Links  []Link

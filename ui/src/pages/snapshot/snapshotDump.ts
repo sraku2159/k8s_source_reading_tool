@@ -1,6 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { SnapshotGoroutine } from "../../gen/ui/v1/ui_pb";
-import { codeName } from "../submit/submit";
+import { codeName, failureMessage, type FailureReasons } from "../../api/failure";
 
 /** スナップショット snapshotId の component のダンプの中を見るページの URL。 */
 export function snapshotDumpUrl(snapshotId: string, component: string): string {
@@ -27,7 +27,7 @@ export function filterGoroutines(goroutines: readonly SnapshotGoroutine[], query
 }
 
 /** ダンプの中を見る操作の誤りの種類ごとの説明。 */
-const codeDescriptions: Partial<Record<Code, string>> = {
+const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:
     "ダンプを開けません。コンポーネントの箱を使って起動していないか、ダンプを置いた箱が動いていません",
   [Code.NotFound]: "スナップショットかダンプが見つかりません。すでに消えているかもしれません",
@@ -36,10 +36,7 @@ const codeDescriptions: Partial<Record<Code, string>> = {
 
 /** ダンプの中を見る操作 action（例: goroutine の一覧の取得）に失敗したときの文。 */
 export function describeDumpError(action: string, err: unknown): string {
-  const e = ConnectError.from(err);
-  const reason = codeDescriptions[e.code];
-  const head = reason ? `${action}に失敗しました。${reason}` : `${action}に失敗しました`;
-  return `${head}（${codeName(e.code)}）: ${e.rawMessage}`;
+  return failureMessage(action, err, codeDescriptions);
 }
 
 /**
