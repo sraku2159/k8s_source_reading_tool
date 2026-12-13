@@ -2,11 +2,13 @@ import type { Transport } from "@connectrpc/connect";
 import { createContext, use, useEffect, useEffectEvent, useMemo, type ReactNode } from "react";
 import type { EventsDropped } from "../gen/ui/v1/ui_pb";
 import {
+  createBreakpointClient,
   createClusterClient,
   createEventClient,
   createObjectClient,
   createSnapshotClient,
   createTraceClient,
+  type BreakpointClient,
   type ClusterClient,
   type ObjectClient,
   type SnapshotClient,
@@ -21,6 +23,7 @@ export interface Api {
   objects: ObjectClient;
   traces: TraceClient;
   snapshots: SnapshotClient;
+  breakpoints: BreakpointClient;
   events: EventHub;
 }
 
@@ -41,6 +44,7 @@ export function ApiProvider({ transport, hubOptions, children }: ApiProviderProp
       objects: createObjectClient(transport),
       traces: createTraceClient(transport),
       snapshots: createSnapshotClient(transport),
+      breakpoints: createBreakpointClient(transport),
       events: createEventHub(createEventClient(transport), hubOptions),
     }),
     [transport, hubOptions],

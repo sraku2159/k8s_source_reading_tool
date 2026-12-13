@@ -1,4 +1,5 @@
 import { Layout } from "./Layout";
+import { BreakpointPage } from "./pages/BreakpointPage";
 import { ComponentPage } from "./pages/ComponentPage";
 import { ComponentSettingsPage } from "./pages/ComponentSettingsPage";
 import { OverviewPage } from "./pages/OverviewPage";
@@ -51,6 +52,7 @@ export const routes: PageRoute[] = [
         ],
       },
       { id: "submit", path: "submit", Component: SubmitPage, crumb: () => "データの送信" },
+      { id: "breakpoints", path: "breakpoints", Component: BreakpointPage, crumb: () => "ブレークポイント" },
       {
         id: "snapshots",
         path: "snapshots",

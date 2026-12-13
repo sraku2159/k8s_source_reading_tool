@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import type { Frame, FrameValues } from "../gen/common/v1/common_pb";
 import type { SnapshotGoroutine } from "../gen/ui/v1/ui_pb";
 import { filterGoroutines, goroutineLimit } from "./snapshot/snapshotDump";
 import { snapshotsUrl } from "./snapshot/snapshots";
 import { useLoadSnapshotValue, useSnapshotGoroutines, useSnapshotStack } from "./snapshot/useSnapshotDump";
 import { shortFunction } from "./trace/stepFlow";
-import { ValueList, type LoadValue } from "./values/ValueTree";
+import { FramePosition, StackFrames } from "./values/StackFrames";
+import type { LoadValue } from "./values/ValueTree";
 
 /**
  * スナップショットの1つのコンポーネントのダンプの中を見るページ。取った瞬間の goroutine を並べ、開いた goroutine の
@@ -105,16 +105,6 @@ function GoroutineItem({
   );
 }
 
-function FramePosition({ frame }: { frame: Frame | undefined }) {
-  const name = shortFunction(frame?.function ?? "") || "（分からない関数）";
-  return (
-    <>
-      <code title={frame?.function}>{name}</code>
-      {frame?.file ? ` ${frame.file}:${frame.line}` : null}
-    </>
-  );
-}
-
 function StackView({
   snapshotId,
   component,
@@ -136,45 +126,17 @@ function StackView({
     case "loaded":
       return (
         <div>
-          <ol aria-label={`goroutine ${goroutine.toString()} のスタック`}>
-            {stack.frames.map((frame, i) => (
-              <FrameItem key={`${tick}-${i}`} frame={frame} values={stack.values[i]} load={load} />
-            ))}
-          </ol>
+          <StackFrames
+            key={tick}
+            label={`goroutine ${goroutine.toString()} のスタック`}
+            frames={stack.frames}
+            values={stack.values}
+            load={load}
+          />
           <button type="button" onClick={() => setTick((t) => t + 1)}>
             スタックを開き直す
           </button>
         </div>
       );
   }
-}
-
-function FrameItem({ frame, values, load }: { frame: Frame; values: FrameValues | undefined; load: LoadValue }) {
-  const [open, setOpen] = useState(false);
-  const name = shortFunction(frame.function) || "（分からない関数）";
-  const hasValues = values !== undefined && values.args.length + values.locals.length > 0;
-  return (
-    <li>
-      <FramePosition frame={frame} />
-      {hasValues ? (
-        <>
-          {" "}
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-label={`${name} の引数とローカル変数`}
-            onClick={() => setOpen((o) => !o)}
-          >
-            {open ? "▾" : "▸"} 引数とローカル変数
-          </button>
-          {open ? (
-            <div>
-              <ValueList label="引数" values={values.args} load={load} />
-              <ValueList label="ローカル変数" values={values.locals} load={load} />
-            </div>
-          ) : null}
-        </>
-      ) : null}
-    </li>
-  );
 }

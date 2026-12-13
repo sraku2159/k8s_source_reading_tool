@@ -18,6 +18,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc"
 	agentruntime "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/agent"
+	agentdebugger "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/agent"
 	agentsnapshots "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/snapshots/agent"
 	agenttracer "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -210,7 +211,7 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	}
 	// 追跡は、コンポーネントを置いた箱のエージェントが、箱の中で eBPF で行う（docs/decisions/0006-runtime-topology.md、
 	// 0007）。
-	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime, tracer: agenttracer.New(agents), snapshots: agentsnapshots.New(agents)}, ui, log)
+	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime, tracer: agenttracer.New(agents), snapshots: agentsnapshots.New(agents), debugger: agentdebugger.New(agents)}, ui, log)
 	if err != nil {
 		ui.Close()
 		return err
