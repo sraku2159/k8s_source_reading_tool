@@ -10,6 +10,8 @@
 // 合わせて流す。
 //
 // スナップショット（0011）は、止める、ダンプを取る、動かすを SnapshotAPI に分け、箱をまたいでそろえるのはバックエンドが行う。
+// 詳しく記録する関数の写し（0019 の案G）は CaptureAPI に分け、取り付けは追跡と同じく ID で指す。写しを開いたものは、
+// スナップショットの開いたダンプと同じ操作で読む。
 //
 // 通信（0010 の Connect と mTLS）は agentrpc にある。この package は通信を持たない。
 package agent
@@ -76,6 +78,8 @@ type API interface {
 
 	// SnapshotAPI は、スナップショットのダンプを箱の中で取り、開く操作（docs/decisions/0011-snapshot-storage.md）。
 	SnapshotAPI
+	// CaptureAPI は、詳しく記録する関数の写しを箱の中で取り、開く操作（docs/decisions/0019-detailed-functions.md）。
+	CaptureAPI
 }
 
 // Config は Agent の設定。
@@ -93,6 +97,8 @@ type Config struct {
 	// Snapshots は、箱の中のプロセスのスナップショット（0011）の設定。Dumper が nil なら、スナップショットの
 	// 操作に domain.ErrNotReady を返す。
 	Snapshots SnapshotConfig
+	// Captures は、箱の中のプロセスの写す仕組み（0019 の案G）。nil なら、写しの操作に domain.ErrNotReady を返す。
+	Captures port.Captures
 	// OnError は、呼び出し側に返さない誤りを受け取る（デバッガが命令を元に戻したあと、観測する箇所を置き直すのに
 	// 失敗したときなど。ブレークポイントやデバッガを外すことには成功しているので、その操作の誤りにはしない）。
 	// nil なら捨てる。
@@ -110,6 +116,8 @@ type Agent struct {
 	debugs  map[DebugID]*debugEntry
 	// snap は、スナップショットの状態。mu とは別の鍵で守る（止めているあいだも、ほかの操作を待たせない）。
 	snap *snapshots
+	// caps は、写す仕組みの取り付け。mu とは別の鍵で守る。
+	caps *captures
 }
 
 var _ API = (*Agent)(nil)
@@ -137,6 +145,7 @@ func New(cfg Config) (*Agent, error) {
 		traces:  map[TraceID]*traceEntry{},
 		debugs:  map[DebugID]*debugEntry{},
 		snap:    snap,
+		caps:    newCaptures(cfg.Captures),
 	}, nil
 }
 
@@ -560,10 +569,11 @@ func (a *Agent) reprobe(ctx context.Context, pid int) {
 	}
 }
 
-// Close は、残っている追跡とデバッガの取り付けをすべて外し、開いているダンプを閉じ、スナップショットのために止めて
-// いるプロセスを動かす。エージェントを終えるときに呼ぶ。プロセスは終わらせない（終わらせるのは Runtime の役目）。
+// Close は、残っている追跡、デバッガ、写す仕組みの取り付けをすべて外し、開いているダンプを閉じ、スナップショットの
+// ために止めているプロセスを動かす。エージェントを終えるときに呼ぶ。プロセスは終わらせない（終わらせるのは Runtime の役目）。
 func (a *Agent) Close(ctx context.Context) error {
 	snapErr := a.snap.close(ctx)
+	capErr := a.caps.close(ctx)
 	a.mu.Lock()
 	traces, debugs := a.traces, a.debugs
 	a.traces, a.debugs = map[TraceID]*traceEntry{}, map[DebugID]*debugEntry{}
@@ -575,7 +585,7 @@ func (a *Agent) Close(ctx context.Context) error {
 	for _, e := range debugs {
 		errs = append(errs, e.session.Detach(ctx))
 	}
-	return errors.Join(append(errs, snapErr)...)
+	return errors.Join(append(errs, snapErr, capErr)...)
 }
 
 // traceEntry は、取り付けた追跡と、置いた観測する箇所。

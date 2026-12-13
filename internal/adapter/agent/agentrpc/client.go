@@ -358,3 +358,66 @@ func (c *Client) CloseSnapshot(ctx context.Context, id agent.SnapshotViewID) err
 	_, err := call(ctx, c.rpc.CloseSnapshot, &agentv1.CloseSnapshotRequest{ViewId: string(id)})
 	return err
 }
+
+// AttachCapture は agent.API を満たす。
+func (c *Client) AttachCapture(ctx context.Context, p domain.Process) (agent.CaptureSessionID, error) {
+	res, err := call(ctx, c.rpc.AttachCapture, &agentv1.AttachCaptureRequest{Process: processToProto(p)})
+	if err != nil {
+		return "", err
+	}
+	return agent.CaptureSessionID(res.GetCaptureSessionId()), nil
+}
+
+// SetCapturePlan は agent.API を満たす。
+func (c *Client) SetCapturePlan(ctx context.Context, id agent.CaptureSessionID, plan domain.CapturePlan) error {
+	_, err := call(ctx, c.rpc.SetCapturePlan, &agentv1.SetCapturePlanRequest{CaptureSessionId: string(id), Plan: capturePlanToProto(plan)})
+	return err
+}
+
+// CaptureEvents は agent.API を満たす。チャネルの閉じ方は TraceEvents と同じ。
+func (c *Client) CaptureEvents(ctx context.Context, id agent.CaptureSessionID) (<-chan domain.CaptureEvent, error) {
+	return followStream(ctx, c.timeout,
+		func(ctx context.Context) (*connect.ServerStreamForClient[agentv1.CaptureEventsResponse], error) {
+			return c.rpc.CaptureEvents(ctx, connect.NewRequest(&agentv1.CaptureEventsRequest{CaptureSessionId: string(id)}))
+		},
+		func(m *agentv1.CaptureEventsResponse) (domain.CaptureEvent, bool, error) {
+			switch x := m.GetMessage().(type) {
+			case *agentv1.CaptureEventsResponse_Event:
+				e, err := captureEventFromProto(x.Event)
+				return e, err == nil, err
+			case *agentv1.CaptureEventsResponse_Heartbeat:
+				return domain.CaptureEvent{}, false, nil
+			}
+			return domain.CaptureEvent{}, false, errUnknownMessage
+		})
+}
+
+// DetachCapture は agent.API を満たす。
+func (c *Client) DetachCapture(ctx context.Context, id agent.CaptureSessionID) error {
+	_, err := call(ctx, c.rpc.DetachCapture, &agentv1.DetachCaptureRequest{CaptureSessionId: string(id)})
+	return err
+}
+
+// ListCaptures は agent.API を満たす。
+func (c *Client) ListCaptures(ctx context.Context) ([]domain.Capture, error) {
+	res, err := call(ctx, c.rpc.ListCaptures, &agentv1.ListCapturesRequest{})
+	if err != nil {
+		return nil, err
+	}
+	return capturesFromProto(res.GetCaptures()), nil
+}
+
+// OpenCapture は agent.API を満たす。
+func (c *Client) OpenCapture(ctx context.Context, id domain.CaptureID) (agent.SnapshotViewID, error) {
+	res, err := call(ctx, c.rpc.OpenCapture, &agentv1.OpenCaptureRequest{CaptureId: string(id)})
+	if err != nil {
+		return "", err
+	}
+	return agent.SnapshotViewID(res.GetViewId()), nil
+}
+
+// DeleteCapture は agent.API を満たす。
+func (c *Client) DeleteCapture(ctx context.Context, id domain.CaptureID) error {
+	_, err := call(ctx, c.rpc.DeleteCapture, &agentv1.DeleteCaptureRequest{CaptureId: string(id)})
+	return err
+}

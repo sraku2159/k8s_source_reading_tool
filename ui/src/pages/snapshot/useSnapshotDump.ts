@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { useApi } from "../../api/ApiProvider";
 import type { FrameValues, Frame, Value } from "../../gen/common/v1/common_pb";
 import type { SnapshotGoroutine } from "../../gen/ui/v1/ui_pb";
-import { useFetched, type Fetched } from "../useFetched";
+import { type Loadable, useFetched } from "../../api/loadable";
 import type { LoadValue } from "../values/ValueTree";
 import { describeDumpError, describeLoadValueError } from "./snapshotDump";
 
@@ -10,7 +10,7 @@ import { describeDumpError, describeLoadValueError } from "./snapshotDump";
 export function useSnapshotGoroutines(
   snapshotId: string,
   component: string,
-): Fetched<{ goroutines: SnapshotGoroutine[] }> {
+): Loadable<{ goroutines: SnapshotGoroutine[] }> {
   const { snapshots } = useApi();
   const fetch = useCallback(
     (signal: AbortSignal) =>
@@ -31,7 +31,7 @@ export function useSnapshotStack(
   component: string,
   goroutine: bigint,
   tick: number,
-): Fetched<{ frames: Frame[]; values: FrameValues[] }> {
+): Loadable<{ frames: Frame[]; values: FrameValues[] }> {
   const { snapshots } = useApi();
   const fetch = useCallback(
     (signal: AbortSignal) =>

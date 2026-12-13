@@ -112,6 +112,8 @@ type Recording struct {
 	attached chan struct{}
 	// closed は、Stop を始めたこと。以降は Attach で取り付けない。inClosed は、in を閉じたこと。
 	closed, inClosed bool
+	// overhead は、完了するときにトレースに入れる追跡の負荷の計測値（SetOverhead）。
+	overhead *domain.Overhead
 
 	// done は、すべてのセッションのイベントを読み終えて、書き手が終わったら閉じる。
 	done chan struct{}
@@ -460,6 +462,18 @@ func (r *Recorder) step(id domain.StepID, e domain.Event, kind string) (domain.S
 	}, domain.StepValues{Frames: slices.Clone(e.Values)}
 }
 
+// SetOverhead は、完了するときにトレースに入れる追跡の負荷の計測値を決める（#396）。2回呼べば後の値にする。
+// Stop を始めたあとは domain.ErrTraceFinished を返す。
+func (rec *Recording) SetOverhead(o domain.Overhead) error {
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if rec.closed {
+		return fmt.Errorf("set overhead of trace %s: %w", rec.id, domain.ErrTraceFinished)
+	}
+	rec.overhead = &o
+	return nil
+}
+
 // Stop は、すべての取り付けを外して残りのイベントを読み終え、ステップどうしの関連付けとまとまりを計算して
 // トレースを完了し、完了したトレースを返す。2回目以降は1回目と同じ結果を返す。RecorderConfig.Objects があれば、
 // 送信したデータに関係しないステップを TraceResult.Unrelated に記す（ステップは消さない）。
@@ -479,6 +493,7 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 		rec.closeInLocked()
 	}
 	sessions := slices.Clone(rec.sessions)
+	overhead := rec.overhead
 	rec.mu.Unlock()
 	var detachErr error
 	for _, b := range sessions {
@@ -504,6 +519,7 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 		}
 		result = narrow(rec.object, rec.events, rec.steps, objects, result)
 	}
+	result.Overhead = overhead
 	result.FinishedAt = rec.r.now()
 	if err := rec.r.store.Finish(ctx, rec.id, result); err != nil {
 		return domain.Trace{}, errors.Join(detachErr, fmt.Errorf("finish trace %s: %w", rec.id, err))

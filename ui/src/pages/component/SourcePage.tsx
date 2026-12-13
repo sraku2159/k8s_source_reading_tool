@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
 import { useParams } from "react-router";
-import { useApi, useEvents } from "../../api/ApiProvider";
 import type { SourceSpec } from "../../gen/common/v1/common_pb";
-import type { ComponentSource, PreparedSource } from "../../gen/ui/v1/ui_pb";
+import type { PreparedSource } from "../../gen/ui/v1/ui_pb";
+import { useComponentSource } from "./useComponentSource";
 
 /** 参照先の決め方の表示名（domain.SourceRule）。 */
 const ruleLabels: Record<string, string> = { pinned: "指定", followed: "依存に従う" };
@@ -16,45 +15,18 @@ export function describeSpec(spec: SourceSpec | undefined): string {
   return ref ? `${spec.location} ${ref}` : spec.location;
 }
 
-type Loaded = { kind: "loading" } | { kind: "error"; message: string } | { kind: "loaded"; source?: PreparedSource };
-
-/** sources の中から component のソースを選ぶ。 */
-export function pickSource(sources: readonly ComponentSource[], component: string): PreparedSource | undefined {
-  return sources.find((s) => s.component === component)?.source;
-}
-
 /**
  * コンポーネントの参照先と、その参照先を選んだ根拠のページ。「指定」で依存の情報と違う版を使っているときは
- * その違いを出す。起動の手順が終わるたびに取り直す（起動し直すと参照先が変わるため）。
+ * その違いを出す。
  */
 export function SourcePage() {
   const { component = "" } = useParams();
-  const { cluster } = useApi();
-  const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
-  const [version, setVersion] = useState(0);
+  const loaded = useComponentSource(component);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    cluster.listSources({}, { signal: controller.signal }).then(
-      (res) => setLoaded({ kind: "loaded", source: pickSource(res.sources, component) }),
-      (err: unknown) => {
-        if (!controller.signal.aborted) {
-          setLoaded({ kind: "error", message: err instanceof Error ? err.message : String(err) });
-        }
-      },
-    );
-    return () => controller.abort();
-  }, [cluster, component, version]);
-  useEvents("cluster-progress", (p) => {
-    if (p.status === "succeeded" || p.status === "failed") {
-      setVersion((v) => v + 1);
-    }
-  });
-
-  switch (loaded.kind) {
+  switch (loaded.state) {
     case "loading":
       return <p>参照先を取得中</p>;
-    case "error":
+    case "failed":
       return <p role="alert">参照先を読めませんでした: {loaded.message}</p>;
     case "loaded":
       return loaded.source ? (

@@ -158,6 +158,27 @@ func (a *app) Close() error {
 	return closeAll(a.closers)
 }
 
+// wait は、app が始めた処理（API の操作、状態の配信、Node の模擬の維持、リーダーの見張り）が終わるのを待つ。
+// newApp に渡した ctx が終わったあとに呼ぶ。状態の配信の誤りはログに出す。
+func (a *app) wait(log *slog.Logger) {
+	a.api.Wait()
+	if err := <-a.relay; err != nil {
+		log.Error("relay component states", "err", err)
+	}
+	<-a.keeping
+	<-a.watchingLeader
+}
+
+// shutdown は、UI と API のサーバーを止める。止めるのに使う時間は5秒まで。
+func (a *app) shutdown() error {
+	ctx, stop := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer stop()
+	return a.server.Shutdown(ctx)
+}
+
+// shutdownTimeout は、サーバーを止めるときに、続いている要求の終わりを待つ時間。
+const shutdownTimeout = 5 * time.Second
+
 func closeAll(closers []io.Closer) error {
 	var errs []error
 	for _, c := range slices.Backward(closers) {
@@ -442,23 +463,12 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	errc := make(chan error, 1)
 	go func() { errc <- a.server.Serve(ln) }()
 	select {
-	case err := <-errc:
+	case err = <-errc:
 		cancel()
-		a.api.Wait()
-		<-a.keeping
-		<-a.watchingLeader
-		return err
 	case <-ctx.Done():
+		err = a.shutdown()
 	}
-	shutdownCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
-	defer stop()
-	err = a.server.Shutdown(shutdownCtx)
-	a.api.Wait()
-	if relayErr := <-a.relay; relayErr != nil {
-		log.Error("relay component states", "err", relayErr)
-	}
-	<-a.keeping
-	<-a.watchingLeader
+	a.wait(log)
 	return err
 }
 

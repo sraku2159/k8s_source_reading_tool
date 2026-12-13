@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { useApi, useDropped, useEvents } from "../../api/ApiProvider";
-import { useAction } from "../../api/reloadable";
+import { useAction } from "../../api/loadable";
 import type { Breakpoint, BreakpointLocation } from "../../gen/ui/v1/ui_pb";
 import { describeBreakpointError, reduceStops, type Stops } from "./breakpoints";
 

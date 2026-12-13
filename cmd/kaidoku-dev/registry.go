@@ -129,6 +129,16 @@ func (r *registry[T]) Select(env Env, use map[string]string) (T, error) {
 	return v, nil
 }
 
+// selectIfUsed は、env.Use で r の拡張点が指定されているときだけ実装を選ぶ。指定がなければゼロ値を返す。
+// 指定がないときに既定の実装を選ばない拡張点（エージェントの取り付けなど）に使う。
+func selectIfUsed[T any](r *registry[T], env Env) (T, error) {
+	if _, ok := env.Use[r.point]; !ok {
+		var zero T
+		return zero, nil
+	}
+	return r.Select(env, env.Use)
+}
+
 func (r *registry[T]) defaultName() (string, error) {
 	names := r.Names()
 	others := slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == Fake })

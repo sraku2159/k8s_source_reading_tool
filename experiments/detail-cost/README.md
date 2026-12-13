@@ -13,6 +13,7 @@
 | `coreread.py` | 残したコアを `dlv core` で開き、当たったゴルーチンのすべてのフレームを深さごとに一度に読む時間 |
 | `corelazy.py` | 残したコアから、開いた所だけを1段ずつ降りて読むときの1回の時間 |
 | `forksnap/` | 案G の道具（Go、amd64 の Linux）。当たったスレッドだけを止めて fork を差し込み、写しを止めたまま切り離す |
+| `compress.sh` | 残した写しのコアダンプを zstd・lz4・gzip で縮めた大きさと時間、続けて取った写し同士の差分の大きさを測る（#372 の残す上限の既定のため） |
 | `forkcost.py`、`run-fork.sh` | 案G の測定。Delve なしの kube-controller-manager に forksnap を付け、元が止まった時間、写しのメモリ、写しを `dlv attach` で読めるか（と、`DUMPDIR` を付けると写しをコアダンプにする時間）、Lease を記録する |
 | `summarize.py` | `results/` から記録の表の値を作り直す |
 | `../all-frames/framerec`（`-mode deep`、`deep.go`） | 案B の試作。0012 の kernel に、型の表に沿ってポインタを深さ N までカーネルの中でたどる読み方を足した |
@@ -40,6 +41,9 @@ python3 -I corelazy.py --bin $EXP/bin/kube-controller-manager --core $EXP/cores/
 (cd forksnap && go build -o $EXP/bin/forksnap .)
 BPADDR=0x28d6156 SENDS=4 MAX=4 DEPTHS=1,3,5 MEMAT=0,1,5,15 ./run-fork.sh results/fork-serial
 BPADDR=0x28d6156 SENDS=2 MAX=3 DEPTHS=1 MEMAT=0,1 DUMPDIR=$EXP/cores ./run-fork.sh results/fork-dump
+# 写しのコアダンプの圧縮と、写し同士の重なり。KEEP=1 で写しを残し、クラスタが止まってから compress.sh が縮めて測り、写しを消す
+BPADDR=0x28d6156 SENDS=2 MAX=3 DEPTHS=1 MEMAT=0,1 DUMPDIR=$EXP/cores KEEP=1 ./run-fork.sh results/compress
+./compress.sh $EXP/cores results/compress
 ```
 
 ## results/
@@ -50,5 +54,7 @@ BPADDR=0x28d6156 SENDS=2 MAX=3 DEPTHS=1 MEMAT=0,1 DUMPDIR=$EXP/cores ./run-fork.
 
 - `dump/`: 案F。`hits.jsonl`、`summary.json`、`lease.jsonl`、`coreread.json`（深さ 8 は 10 分で終わらず止めた）、`corelazy.json`。コアダンプ（約 230 MB）は残していない。
 - `fork/`: 案G で、写しを4つ同時に深さ 5 まで読んだ記録（CPU を取り合い、Lease の間隔が 9.6 秒に開いた）。`fork-serial/`: 写しを1つずつ低い優先度で読んだ記録。`fork-dump/`: 写しをコアダンプにした時間。どれも `hits.jsonl`、`children.jsonl`、`lease.jsonl`、`parent_mem.jsonl`、`summary.json`、`forksnap.err`。
+
+- `compress/`: 写しのコアダンプの圧縮。`compress.jsonl`（写しと方式ごとに1行）、`overlap.jsonl`（続けて取った写し同士の差分）。差分は2回目の実行で測った（`overlap-run/` にその `summary.json`、`hits.jsonl`、`lease.jsonl`。2回目の実行では差分を手で測ったので、2つ目の差分は戻す時間、同じページとゼロのページの割合を記録していない。いまの `compress.sh` はすべて記録する）。コアダンプは残していない。
 
 トークン、証明書、kubeconfig は results/ に入れていない（Lease の holder の名前も落とした）。

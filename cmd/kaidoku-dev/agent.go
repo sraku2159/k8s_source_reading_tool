@@ -17,6 +17,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
 // agentCommand は、箱のエージェントを動かすサブコマンドの名前（0006 の「決めたこと」の2）。
@@ -128,10 +129,8 @@ func newAgentServer(ctx context.Context, opts agentOptions, onError func(error))
 	if err != nil {
 		return nil, err
 	}
-	for _, c := range opts.components {
-		if _, err := catalog.Get(ctx, c); err != nil {
-			return nil, fmt.Errorf("agent: component %q: %w", c, err)
-		}
+	if err := checkComponents(ctx, catalog, opts.components); err != nil {
+		return nil, err
 	}
 	env.Catalog = catalog
 	runtime, err := componentRuntimes.Select(env, opts.use)
@@ -141,27 +140,9 @@ func newAgentServer(ctx context.Context, opts agentOptions, onError func(error))
 	if c, ok := runtime.(io.Closer); ok {
 		closers = append(closers, c)
 	}
-	cfg := agent.Config{Components: opts.components, Runtime: runtime, OnError: onError}
-	if _, ok := opts.use[tracers.point]; ok {
-		if cfg.Tracer, err = tracers.Select(env, opts.use); err != nil {
-			return nil, err
-		}
-	}
-	if _, ok := opts.use[debuggers.point]; ok {
-		if cfg.Debugger, err = debuggers.Select(env, opts.use); err != nil {
-			return nil, err
-		}
-	}
-	if _, ok := opts.use[dumpers.point]; ok {
-		if cfg.Snapshots.Dumper, err = dumpers.Select(env, opts.use); err != nil {
-			return nil, err
-		}
-		cfg.Snapshots.Dir = opts.snapshots
-	}
-	if _, ok := opts.use[dumpOpeners.point]; ok {
-		if cfg.Snapshots.Opener, err = dumpOpeners.Select(env, opts.use); err != nil {
-			return nil, err
-		}
+	cfg, err := withAttachments(agent.Config{Components: opts.components, Runtime: runtime, OnError: onError}, env, opts)
+	if err != nil {
+		return nil, err
 	}
 	a, err := agent.New(cfg)
 	if err != nil {
@@ -173,6 +154,38 @@ func newAgentServer(ctx context.Context, opts agentOptions, onError func(error))
 	}
 	srv.BaseContext = func(net.Listener) context.Context { return ctx }
 	return &agentServer{agent: a, server: srv, closers: closers}, nil
+}
+
+// checkComponents は、この箱に置くコンポーネントがすべてカタログにあるかを確かめる。
+func checkComponents(ctx context.Context, catalog port.ComponentCatalog, components []domain.ComponentName) error {
+	for _, c := range components {
+		if _, err := catalog.Get(ctx, c); err != nil {
+			return fmt.Errorf("agent: component %q: %w", c, err)
+		}
+	}
+	return nil
+}
+
+// withAttachments は、cfg に、-use で指定された取り付けの実装（追跡、デバッガ、スナップショットのダンプと開き方）を
+// 入れた設定を返す。指定のない拡張点は nil のまま（エージェントはその操作に domain.ErrNotReady を返す）。
+func withAttachments(cfg agent.Config, env Env, opts agentOptions) (agent.Config, error) {
+	var err error
+	if cfg.Tracer, err = selectIfUsed(tracers, env); err != nil {
+		return agent.Config{}, err
+	}
+	if cfg.Debugger, err = selectIfUsed(debuggers, env); err != nil {
+		return agent.Config{}, err
+	}
+	if cfg.Snapshots.Dumper, err = selectIfUsed(dumpers, env); err != nil {
+		return agent.Config{}, err
+	}
+	if _, ok := env.Use[dumpers.point]; ok {
+		cfg.Snapshots.Dir = opts.snapshots
+	}
+	if cfg.Snapshots.Opener, err = selectIfUsed(dumpOpeners, env); err != nil {
+		return agent.Config{}, err
+	}
+	return cfg, nil
 }
 
 // agentEnv は、エージェントの指定と箱に置かれた鍵から、実装を選ぶときの Env を作る。advertise は引いたあとの IP。
