@@ -270,3 +270,72 @@ func (c *Client) DetachDebug(ctx context.Context, id agent.DebugID) error {
 	_, err := call(ctx, c.rpc.DetachDebug, &agentv1.DetachDebugRequest{DebugId: string(id)})
 	return err
 }
+
+// FreezeForSnapshot は agent.API を満たす。
+func (c *Client) FreezeForSnapshot(ctx context.Context, processes []domain.Process) error {
+	_, err := call(ctx, c.rpc.FreezeForSnapshot, &agentv1.FreezeForSnapshotRequest{Processes: processesToProto(processes)})
+	return err
+}
+
+// DumpForSnapshot は agent.API を満たす。
+func (c *Client) DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p domain.Process) (domain.ComponentDump, error) {
+	res, err := call(ctx, c.rpc.DumpForSnapshot, &agentv1.DumpForSnapshotRequest{SnapshotId: string(id), Process: processToProto(p)})
+	if err != nil {
+		return domain.ComponentDump{}, err
+	}
+	return componentDumpFromProto(res.GetDump()), nil
+}
+
+// ThawAfterSnapshot は agent.API を満たす。
+func (c *Client) ThawAfterSnapshot(ctx context.Context) error {
+	_, err := call(ctx, c.rpc.ThawAfterSnapshot, &agentv1.ThawAfterSnapshotRequest{})
+	return err
+}
+
+// DeleteSnapshot は agent.API を満たす。
+func (c *Client) DeleteSnapshot(ctx context.Context, id domain.SnapshotID) error {
+	_, err := call(ctx, c.rpc.DeleteSnapshot, &agentv1.DeleteSnapshotRequest{SnapshotId: string(id)})
+	return err
+}
+
+// OpenSnapshot は agent.API を満たす。
+func (c *Client) OpenSnapshot(ctx context.Context, id domain.SnapshotID, component domain.ComponentName) (agent.SnapshotViewID, error) {
+	res, err := call(ctx, c.rpc.OpenSnapshot, &agentv1.OpenSnapshotRequest{SnapshotId: string(id), Component: string(component)})
+	if err != nil {
+		return "", err
+	}
+	return agent.SnapshotViewID(res.GetViewId()), nil
+}
+
+// SnapshotGoroutines は agent.API を満たす。
+func (c *Client) SnapshotGoroutines(ctx context.Context, id agent.SnapshotViewID) ([]domain.Goroutine, error) {
+	res, err := call(ctx, c.rpc.SnapshotGoroutines, &agentv1.SnapshotGoroutinesRequest{ViewId: string(id)})
+	if err != nil {
+		return nil, err
+	}
+	return goroutinesFromProto(res.GetGoroutines()), nil
+}
+
+// SnapshotStack は agent.API を満たす。
+func (c *Client) SnapshotStack(ctx context.Context, id agent.SnapshotViewID, g domain.GoroutineID, depth int) ([]domain.Frame, []domain.FrameValues, error) {
+	res, err := call(ctx, c.rpc.SnapshotStack, &agentv1.SnapshotStackRequest{ViewId: string(id), Goroutine: int64(g), Depth: int64(depth)})
+	if err != nil {
+		return nil, nil, err
+	}
+	return framesFromProto(res.GetFrames()), frameValuesFromProto(res.GetValues()), nil
+}
+
+// SnapshotLoadValue は agent.API を満たす。
+func (c *Client) SnapshotLoadValue(ctx context.Context, id agent.SnapshotViewID, ref domain.ValueRef) (domain.Value, error) {
+	res, err := call(ctx, c.rpc.SnapshotLoadValue, &agentv1.SnapshotLoadValueRequest{ViewId: string(id), Ref: string(ref)})
+	if err != nil {
+		return domain.Value{}, err
+	}
+	return valueFromProto(res.GetValue()), nil
+}
+
+// CloseSnapshot は agent.API を満たす。
+func (c *Client) CloseSnapshot(ctx context.Context, id agent.SnapshotViewID) error {
+	_, err := call(ctx, c.rpc.CloseSnapshot, &agentv1.CloseSnapshotRequest{ViewId: string(id)})
+	return err
+}

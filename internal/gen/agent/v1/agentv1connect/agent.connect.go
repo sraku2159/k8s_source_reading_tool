@@ -95,6 +95,33 @@ const (
 	// AgentServiceDetachDebugProcedure is the fully-qualified name of the AgentService's DetachDebug
 	// RPC.
 	AgentServiceDetachDebugProcedure = "/kaidoku.agent.v1.AgentService/DetachDebug"
+	// AgentServiceFreezeForSnapshotProcedure is the fully-qualified name of the AgentService's
+	// FreezeForSnapshot RPC.
+	AgentServiceFreezeForSnapshotProcedure = "/kaidoku.agent.v1.AgentService/FreezeForSnapshot"
+	// AgentServiceDumpForSnapshotProcedure is the fully-qualified name of the AgentService's
+	// DumpForSnapshot RPC.
+	AgentServiceDumpForSnapshotProcedure = "/kaidoku.agent.v1.AgentService/DumpForSnapshot"
+	// AgentServiceThawAfterSnapshotProcedure is the fully-qualified name of the AgentService's
+	// ThawAfterSnapshot RPC.
+	AgentServiceThawAfterSnapshotProcedure = "/kaidoku.agent.v1.AgentService/ThawAfterSnapshot"
+	// AgentServiceDeleteSnapshotProcedure is the fully-qualified name of the AgentService's
+	// DeleteSnapshot RPC.
+	AgentServiceDeleteSnapshotProcedure = "/kaidoku.agent.v1.AgentService/DeleteSnapshot"
+	// AgentServiceOpenSnapshotProcedure is the fully-qualified name of the AgentService's OpenSnapshot
+	// RPC.
+	AgentServiceOpenSnapshotProcedure = "/kaidoku.agent.v1.AgentService/OpenSnapshot"
+	// AgentServiceSnapshotGoroutinesProcedure is the fully-qualified name of the AgentService's
+	// SnapshotGoroutines RPC.
+	AgentServiceSnapshotGoroutinesProcedure = "/kaidoku.agent.v1.AgentService/SnapshotGoroutines"
+	// AgentServiceSnapshotStackProcedure is the fully-qualified name of the AgentService's
+	// SnapshotStack RPC.
+	AgentServiceSnapshotStackProcedure = "/kaidoku.agent.v1.AgentService/SnapshotStack"
+	// AgentServiceSnapshotLoadValueProcedure is the fully-qualified name of the AgentService's
+	// SnapshotLoadValue RPC.
+	AgentServiceSnapshotLoadValueProcedure = "/kaidoku.agent.v1.AgentService/SnapshotLoadValue"
+	// AgentServiceCloseSnapshotProcedure is the fully-qualified name of the AgentService's
+	// CloseSnapshot RPC.
+	AgentServiceCloseSnapshotProcedure = "/kaidoku.agent.v1.AgentService/CloseSnapshot"
 )
 
 // AgentServiceClient is a client for the kaidoku.agent.v1.AgentService service.
@@ -143,6 +170,26 @@ type AgentServiceClient interface {
 	Stopped(context.Context, *connect.Request[v1.StoppedRequest]) (*connect.ServerStreamForClient[v1.StoppedResponse], error)
 	// DetachDebug は、デバッガを外し、ID を忘れる。
 	DetachDebug(context.Context, *connect.Request[v1.DetachDebugRequest]) (*connect.Response[v1.DetachDebugResponse], error)
+	// FreezeForSnapshot は、エージェントが起動したプロセスをすべて止める。止められるのは一度に1組で、止めている
+	// あいだは already_exists。止めたプロセスは、ThawAfterSnapshot がなくても、エージェントが決めた長さで動かす。
+	FreezeForSnapshot(context.Context, *connect.Request[v1.FreezeForSnapshotRequest]) (*connect.Response[v1.FreezeForSnapshotResponse], error)
+	// DumpForSnapshot は、止めているプロセスのダンプをスナップショットの中に取り、そのときのバイナリを隣に複製する。
+	// 止めていなければ failed_precondition、同じスナップショットの同じコンポーネントがあれば already_exists。
+	DumpForSnapshot(context.Context, *connect.Request[v1.DumpForSnapshotRequest]) (*connect.Response[v1.DumpForSnapshotResponse], error)
+	// ThawAfterSnapshot は、止めているプロセスを動かす。止めていなければ何もしない。
+	ThawAfterSnapshot(context.Context, *connect.Request[v1.ThawAfterSnapshotRequest]) (*connect.Response[v1.ThawAfterSnapshotResponse], error)
+	// DeleteSnapshot は、スナップショットのこの箱のダンプを消す。なければ not_found。
+	DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error)
+	// OpenSnapshot は、スナップショットのコンポーネントのダンプを開き、その ID を返す。なければ not_found。
+	OpenSnapshot(context.Context, *connect.Request[v1.OpenSnapshotRequest]) (*connect.Response[v1.OpenSnapshotResponse], error)
+	// SnapshotGoroutines は、開いたダンプの goroutine の一覧を、ID の小さいものから順に返す。
+	SnapshotGoroutines(context.Context, *connect.Request[v1.SnapshotGoroutinesRequest]) (*connect.Response[v1.SnapshotGoroutinesResponse], error)
+	// SnapshotStack は、開いたダンプの goroutine のスタックと、各段の引数とローカル変数を返す。
+	SnapshotStack(context.Context, *connect.Request[v1.SnapshotStackRequest]) (*connect.Response[v1.SnapshotStackResponse], error)
+	// SnapshotLoadValue は、開いたダンプの値の続きを読む。
+	SnapshotLoadValue(context.Context, *connect.Request[v1.SnapshotLoadValueRequest]) (*connect.Response[v1.SnapshotLoadValueResponse], error)
+	// CloseSnapshot は、開いたダンプを閉じ、ID を忘れる。
+	CloseSnapshot(context.Context, *connect.Request[v1.CloseSnapshotRequest]) (*connect.Response[v1.CloseSnapshotResponse], error)
 }
 
 // NewAgentServiceClient constructs a client for the kaidoku.agent.v1.AgentService service. By
@@ -288,33 +335,96 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("DetachDebug")),
 			connect.WithClientOptions(opts...),
 		),
+		freezeForSnapshot: connect.NewClient[v1.FreezeForSnapshotRequest, v1.FreezeForSnapshotResponse](
+			httpClient,
+			baseURL+AgentServiceFreezeForSnapshotProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("FreezeForSnapshot")),
+			connect.WithClientOptions(opts...),
+		),
+		dumpForSnapshot: connect.NewClient[v1.DumpForSnapshotRequest, v1.DumpForSnapshotResponse](
+			httpClient,
+			baseURL+AgentServiceDumpForSnapshotProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("DumpForSnapshot")),
+			connect.WithClientOptions(opts...),
+		),
+		thawAfterSnapshot: connect.NewClient[v1.ThawAfterSnapshotRequest, v1.ThawAfterSnapshotResponse](
+			httpClient,
+			baseURL+AgentServiceThawAfterSnapshotProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("ThawAfterSnapshot")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteSnapshot: connect.NewClient[v1.DeleteSnapshotRequest, v1.DeleteSnapshotResponse](
+			httpClient,
+			baseURL+AgentServiceDeleteSnapshotProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("DeleteSnapshot")),
+			connect.WithClientOptions(opts...),
+		),
+		openSnapshot: connect.NewClient[v1.OpenSnapshotRequest, v1.OpenSnapshotResponse](
+			httpClient,
+			baseURL+AgentServiceOpenSnapshotProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("OpenSnapshot")),
+			connect.WithClientOptions(opts...),
+		),
+		snapshotGoroutines: connect.NewClient[v1.SnapshotGoroutinesRequest, v1.SnapshotGoroutinesResponse](
+			httpClient,
+			baseURL+AgentServiceSnapshotGoroutinesProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("SnapshotGoroutines")),
+			connect.WithClientOptions(opts...),
+		),
+		snapshotStack: connect.NewClient[v1.SnapshotStackRequest, v1.SnapshotStackResponse](
+			httpClient,
+			baseURL+AgentServiceSnapshotStackProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("SnapshotStack")),
+			connect.WithClientOptions(opts...),
+		),
+		snapshotLoadValue: connect.NewClient[v1.SnapshotLoadValueRequest, v1.SnapshotLoadValueResponse](
+			httpClient,
+			baseURL+AgentServiceSnapshotLoadValueProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("SnapshotLoadValue")),
+			connect.WithClientOptions(opts...),
+		),
+		closeSnapshot: connect.NewClient[v1.CloseSnapshotRequest, v1.CloseSnapshotResponse](
+			httpClient,
+			baseURL+AgentServiceCloseSnapshotProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("CloseSnapshot")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // agentServiceClient implements AgentServiceClient.
 type agentServiceClient struct {
-	build           *connect.Client[v1.BuildRequest, v1.BuildResponse]
-	lastBuild       *connect.Client[v1.LastBuildRequest, v1.LastBuildResponse]
-	start           *connect.Client[v1.StartRequest, v1.StartResponse]
-	stop            *connect.Client[v1.StopRequest, v1.StopResponse]
-	restart         *connect.Client[v1.RestartRequest, v1.RestartResponse]
-	state           *connect.Client[v1.StateRequest, v1.StateResponse]
-	states          *connect.Client[v1.StatesRequest, v1.StatesResponse]
-	loadedSettings  *connect.Client[v1.LoadedSettingsRequest, v1.LoadedSettingsResponse]
-	logs            *connect.Client[v1.LogsRequest, v1.LogsResponse]
-	resetData       *connect.Client[v1.ResetDataRequest, v1.ResetDataResponse]
-	attachTrace     *connect.Client[v1.AttachTraceRequest, v1.AttachTraceResponse]
-	setProbes       *connect.Client[v1.SetProbesRequest, v1.SetProbesResponse]
-	traceEvents     *connect.Client[v1.TraceEventsRequest, v1.TraceEventsResponse]
-	detachTrace     *connect.Client[v1.DetachTraceRequest, v1.DetachTraceResponse]
-	attachDebug     *connect.Client[v1.AttachDebugRequest, v1.AttachDebugResponse]
-	setBreakpoint   *connect.Client[v1.SetBreakpointRequest, v1.SetBreakpointResponse]
-	clearBreakpoint *connect.Client[v1.ClearBreakpointRequest, v1.ClearBreakpointResponse]
-	stack           *connect.Client[v1.StackRequest, v1.StackResponse]
-	loadValue       *connect.Client[v1.LoadValueRequest, v1.LoadValueResponse]
-	_continue       *connect.Client[v1.ContinueRequest, v1.ContinueResponse]
-	stopped         *connect.Client[v1.StoppedRequest, v1.StoppedResponse]
-	detachDebug     *connect.Client[v1.DetachDebugRequest, v1.DetachDebugResponse]
+	build              *connect.Client[v1.BuildRequest, v1.BuildResponse]
+	lastBuild          *connect.Client[v1.LastBuildRequest, v1.LastBuildResponse]
+	start              *connect.Client[v1.StartRequest, v1.StartResponse]
+	stop               *connect.Client[v1.StopRequest, v1.StopResponse]
+	restart            *connect.Client[v1.RestartRequest, v1.RestartResponse]
+	state              *connect.Client[v1.StateRequest, v1.StateResponse]
+	states             *connect.Client[v1.StatesRequest, v1.StatesResponse]
+	loadedSettings     *connect.Client[v1.LoadedSettingsRequest, v1.LoadedSettingsResponse]
+	logs               *connect.Client[v1.LogsRequest, v1.LogsResponse]
+	resetData          *connect.Client[v1.ResetDataRequest, v1.ResetDataResponse]
+	attachTrace        *connect.Client[v1.AttachTraceRequest, v1.AttachTraceResponse]
+	setProbes          *connect.Client[v1.SetProbesRequest, v1.SetProbesResponse]
+	traceEvents        *connect.Client[v1.TraceEventsRequest, v1.TraceEventsResponse]
+	detachTrace        *connect.Client[v1.DetachTraceRequest, v1.DetachTraceResponse]
+	attachDebug        *connect.Client[v1.AttachDebugRequest, v1.AttachDebugResponse]
+	setBreakpoint      *connect.Client[v1.SetBreakpointRequest, v1.SetBreakpointResponse]
+	clearBreakpoint    *connect.Client[v1.ClearBreakpointRequest, v1.ClearBreakpointResponse]
+	stack              *connect.Client[v1.StackRequest, v1.StackResponse]
+	loadValue          *connect.Client[v1.LoadValueRequest, v1.LoadValueResponse]
+	_continue          *connect.Client[v1.ContinueRequest, v1.ContinueResponse]
+	stopped            *connect.Client[v1.StoppedRequest, v1.StoppedResponse]
+	detachDebug        *connect.Client[v1.DetachDebugRequest, v1.DetachDebugResponse]
+	freezeForSnapshot  *connect.Client[v1.FreezeForSnapshotRequest, v1.FreezeForSnapshotResponse]
+	dumpForSnapshot    *connect.Client[v1.DumpForSnapshotRequest, v1.DumpForSnapshotResponse]
+	thawAfterSnapshot  *connect.Client[v1.ThawAfterSnapshotRequest, v1.ThawAfterSnapshotResponse]
+	deleteSnapshot     *connect.Client[v1.DeleteSnapshotRequest, v1.DeleteSnapshotResponse]
+	openSnapshot       *connect.Client[v1.OpenSnapshotRequest, v1.OpenSnapshotResponse]
+	snapshotGoroutines *connect.Client[v1.SnapshotGoroutinesRequest, v1.SnapshotGoroutinesResponse]
+	snapshotStack      *connect.Client[v1.SnapshotStackRequest, v1.SnapshotStackResponse]
+	snapshotLoadValue  *connect.Client[v1.SnapshotLoadValueRequest, v1.SnapshotLoadValueResponse]
+	closeSnapshot      *connect.Client[v1.CloseSnapshotRequest, v1.CloseSnapshotResponse]
 }
 
 // Build calls kaidoku.agent.v1.AgentService.Build.
@@ -427,6 +537,51 @@ func (c *agentServiceClient) DetachDebug(ctx context.Context, req *connect.Reque
 	return c.detachDebug.CallUnary(ctx, req)
 }
 
+// FreezeForSnapshot calls kaidoku.agent.v1.AgentService.FreezeForSnapshot.
+func (c *agentServiceClient) FreezeForSnapshot(ctx context.Context, req *connect.Request[v1.FreezeForSnapshotRequest]) (*connect.Response[v1.FreezeForSnapshotResponse], error) {
+	return c.freezeForSnapshot.CallUnary(ctx, req)
+}
+
+// DumpForSnapshot calls kaidoku.agent.v1.AgentService.DumpForSnapshot.
+func (c *agentServiceClient) DumpForSnapshot(ctx context.Context, req *connect.Request[v1.DumpForSnapshotRequest]) (*connect.Response[v1.DumpForSnapshotResponse], error) {
+	return c.dumpForSnapshot.CallUnary(ctx, req)
+}
+
+// ThawAfterSnapshot calls kaidoku.agent.v1.AgentService.ThawAfterSnapshot.
+func (c *agentServiceClient) ThawAfterSnapshot(ctx context.Context, req *connect.Request[v1.ThawAfterSnapshotRequest]) (*connect.Response[v1.ThawAfterSnapshotResponse], error) {
+	return c.thawAfterSnapshot.CallUnary(ctx, req)
+}
+
+// DeleteSnapshot calls kaidoku.agent.v1.AgentService.DeleteSnapshot.
+func (c *agentServiceClient) DeleteSnapshot(ctx context.Context, req *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error) {
+	return c.deleteSnapshot.CallUnary(ctx, req)
+}
+
+// OpenSnapshot calls kaidoku.agent.v1.AgentService.OpenSnapshot.
+func (c *agentServiceClient) OpenSnapshot(ctx context.Context, req *connect.Request[v1.OpenSnapshotRequest]) (*connect.Response[v1.OpenSnapshotResponse], error) {
+	return c.openSnapshot.CallUnary(ctx, req)
+}
+
+// SnapshotGoroutines calls kaidoku.agent.v1.AgentService.SnapshotGoroutines.
+func (c *agentServiceClient) SnapshotGoroutines(ctx context.Context, req *connect.Request[v1.SnapshotGoroutinesRequest]) (*connect.Response[v1.SnapshotGoroutinesResponse], error) {
+	return c.snapshotGoroutines.CallUnary(ctx, req)
+}
+
+// SnapshotStack calls kaidoku.agent.v1.AgentService.SnapshotStack.
+func (c *agentServiceClient) SnapshotStack(ctx context.Context, req *connect.Request[v1.SnapshotStackRequest]) (*connect.Response[v1.SnapshotStackResponse], error) {
+	return c.snapshotStack.CallUnary(ctx, req)
+}
+
+// SnapshotLoadValue calls kaidoku.agent.v1.AgentService.SnapshotLoadValue.
+func (c *agentServiceClient) SnapshotLoadValue(ctx context.Context, req *connect.Request[v1.SnapshotLoadValueRequest]) (*connect.Response[v1.SnapshotLoadValueResponse], error) {
+	return c.snapshotLoadValue.CallUnary(ctx, req)
+}
+
+// CloseSnapshot calls kaidoku.agent.v1.AgentService.CloseSnapshot.
+func (c *agentServiceClient) CloseSnapshot(ctx context.Context, req *connect.Request[v1.CloseSnapshotRequest]) (*connect.Response[v1.CloseSnapshotResponse], error) {
+	return c.closeSnapshot.CallUnary(ctx, req)
+}
+
 // AgentServiceHandler is an implementation of the kaidoku.agent.v1.AgentService service.
 type AgentServiceHandler interface {
 	// Build は、箱に置いたコンポーネントを plan のとおりにビルドする。
@@ -473,6 +628,26 @@ type AgentServiceHandler interface {
 	Stopped(context.Context, *connect.Request[v1.StoppedRequest], *connect.ServerStream[v1.StoppedResponse]) error
 	// DetachDebug は、デバッガを外し、ID を忘れる。
 	DetachDebug(context.Context, *connect.Request[v1.DetachDebugRequest]) (*connect.Response[v1.DetachDebugResponse], error)
+	// FreezeForSnapshot は、エージェントが起動したプロセスをすべて止める。止められるのは一度に1組で、止めている
+	// あいだは already_exists。止めたプロセスは、ThawAfterSnapshot がなくても、エージェントが決めた長さで動かす。
+	FreezeForSnapshot(context.Context, *connect.Request[v1.FreezeForSnapshotRequest]) (*connect.Response[v1.FreezeForSnapshotResponse], error)
+	// DumpForSnapshot は、止めているプロセスのダンプをスナップショットの中に取り、そのときのバイナリを隣に複製する。
+	// 止めていなければ failed_precondition、同じスナップショットの同じコンポーネントがあれば already_exists。
+	DumpForSnapshot(context.Context, *connect.Request[v1.DumpForSnapshotRequest]) (*connect.Response[v1.DumpForSnapshotResponse], error)
+	// ThawAfterSnapshot は、止めているプロセスを動かす。止めていなければ何もしない。
+	ThawAfterSnapshot(context.Context, *connect.Request[v1.ThawAfterSnapshotRequest]) (*connect.Response[v1.ThawAfterSnapshotResponse], error)
+	// DeleteSnapshot は、スナップショットのこの箱のダンプを消す。なければ not_found。
+	DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error)
+	// OpenSnapshot は、スナップショットのコンポーネントのダンプを開き、その ID を返す。なければ not_found。
+	OpenSnapshot(context.Context, *connect.Request[v1.OpenSnapshotRequest]) (*connect.Response[v1.OpenSnapshotResponse], error)
+	// SnapshotGoroutines は、開いたダンプの goroutine の一覧を、ID の小さいものから順に返す。
+	SnapshotGoroutines(context.Context, *connect.Request[v1.SnapshotGoroutinesRequest]) (*connect.Response[v1.SnapshotGoroutinesResponse], error)
+	// SnapshotStack は、開いたダンプの goroutine のスタックと、各段の引数とローカル変数を返す。
+	SnapshotStack(context.Context, *connect.Request[v1.SnapshotStackRequest]) (*connect.Response[v1.SnapshotStackResponse], error)
+	// SnapshotLoadValue は、開いたダンプの値の続きを読む。
+	SnapshotLoadValue(context.Context, *connect.Request[v1.SnapshotLoadValueRequest]) (*connect.Response[v1.SnapshotLoadValueResponse], error)
+	// CloseSnapshot は、開いたダンプを閉じ、ID を忘れる。
+	CloseSnapshot(context.Context, *connect.Request[v1.CloseSnapshotRequest]) (*connect.Response[v1.CloseSnapshotResponse], error)
 }
 
 // NewAgentServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -614,6 +789,60 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("DetachDebug")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceFreezeForSnapshotHandler := connect.NewUnaryHandler(
+		AgentServiceFreezeForSnapshotProcedure,
+		svc.FreezeForSnapshot,
+		connect.WithSchema(agentServiceMethods.ByName("FreezeForSnapshot")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceDumpForSnapshotHandler := connect.NewUnaryHandler(
+		AgentServiceDumpForSnapshotProcedure,
+		svc.DumpForSnapshot,
+		connect.WithSchema(agentServiceMethods.ByName("DumpForSnapshot")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceThawAfterSnapshotHandler := connect.NewUnaryHandler(
+		AgentServiceThawAfterSnapshotProcedure,
+		svc.ThawAfterSnapshot,
+		connect.WithSchema(agentServiceMethods.ByName("ThawAfterSnapshot")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceDeleteSnapshotHandler := connect.NewUnaryHandler(
+		AgentServiceDeleteSnapshotProcedure,
+		svc.DeleteSnapshot,
+		connect.WithSchema(agentServiceMethods.ByName("DeleteSnapshot")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceOpenSnapshotHandler := connect.NewUnaryHandler(
+		AgentServiceOpenSnapshotProcedure,
+		svc.OpenSnapshot,
+		connect.WithSchema(agentServiceMethods.ByName("OpenSnapshot")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceSnapshotGoroutinesHandler := connect.NewUnaryHandler(
+		AgentServiceSnapshotGoroutinesProcedure,
+		svc.SnapshotGoroutines,
+		connect.WithSchema(agentServiceMethods.ByName("SnapshotGoroutines")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceSnapshotStackHandler := connect.NewUnaryHandler(
+		AgentServiceSnapshotStackProcedure,
+		svc.SnapshotStack,
+		connect.WithSchema(agentServiceMethods.ByName("SnapshotStack")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceSnapshotLoadValueHandler := connect.NewUnaryHandler(
+		AgentServiceSnapshotLoadValueProcedure,
+		svc.SnapshotLoadValue,
+		connect.WithSchema(agentServiceMethods.ByName("SnapshotLoadValue")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceCloseSnapshotHandler := connect.NewUnaryHandler(
+		AgentServiceCloseSnapshotProcedure,
+		svc.CloseSnapshot,
+		connect.WithSchema(agentServiceMethods.ByName("CloseSnapshot")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/kaidoku.agent.v1.AgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AgentServiceBuildProcedure:
@@ -660,6 +889,24 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceStoppedHandler.ServeHTTP(w, r)
 		case AgentServiceDetachDebugProcedure:
 			agentServiceDetachDebugHandler.ServeHTTP(w, r)
+		case AgentServiceFreezeForSnapshotProcedure:
+			agentServiceFreezeForSnapshotHandler.ServeHTTP(w, r)
+		case AgentServiceDumpForSnapshotProcedure:
+			agentServiceDumpForSnapshotHandler.ServeHTTP(w, r)
+		case AgentServiceThawAfterSnapshotProcedure:
+			agentServiceThawAfterSnapshotHandler.ServeHTTP(w, r)
+		case AgentServiceDeleteSnapshotProcedure:
+			agentServiceDeleteSnapshotHandler.ServeHTTP(w, r)
+		case AgentServiceOpenSnapshotProcedure:
+			agentServiceOpenSnapshotHandler.ServeHTTP(w, r)
+		case AgentServiceSnapshotGoroutinesProcedure:
+			agentServiceSnapshotGoroutinesHandler.ServeHTTP(w, r)
+		case AgentServiceSnapshotStackProcedure:
+			agentServiceSnapshotStackHandler.ServeHTTP(w, r)
+		case AgentServiceSnapshotLoadValueProcedure:
+			agentServiceSnapshotLoadValueHandler.ServeHTTP(w, r)
+		case AgentServiceCloseSnapshotProcedure:
+			agentServiceCloseSnapshotHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -755,4 +1002,40 @@ func (UnimplementedAgentServiceHandler) Stopped(context.Context, *connect.Reques
 
 func (UnimplementedAgentServiceHandler) DetachDebug(context.Context, *connect.Request[v1.DetachDebugRequest]) (*connect.Response[v1.DetachDebugResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.DetachDebug is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) FreezeForSnapshot(context.Context, *connect.Request[v1.FreezeForSnapshotRequest]) (*connect.Response[v1.FreezeForSnapshotResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.FreezeForSnapshot is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) DumpForSnapshot(context.Context, *connect.Request[v1.DumpForSnapshotRequest]) (*connect.Response[v1.DumpForSnapshotResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.DumpForSnapshot is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) ThawAfterSnapshot(context.Context, *connect.Request[v1.ThawAfterSnapshotRequest]) (*connect.Response[v1.ThawAfterSnapshotResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.ThawAfterSnapshot is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.DeleteSnapshot is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) OpenSnapshot(context.Context, *connect.Request[v1.OpenSnapshotRequest]) (*connect.Response[v1.OpenSnapshotResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.OpenSnapshot is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) SnapshotGoroutines(context.Context, *connect.Request[v1.SnapshotGoroutinesRequest]) (*connect.Response[v1.SnapshotGoroutinesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.SnapshotGoroutines is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) SnapshotStack(context.Context, *connect.Request[v1.SnapshotStackRequest]) (*connect.Response[v1.SnapshotStackResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.SnapshotStack is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) SnapshotLoadValue(context.Context, *connect.Request[v1.SnapshotLoadValueRequest]) (*connect.Response[v1.SnapshotLoadValueResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.SnapshotLoadValue is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) CloseSnapshot(context.Context, *connect.Request[v1.CloseSnapshotRequest]) (*connect.Response[v1.CloseSnapshotResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.CloseSnapshot is not implemented"))
 }

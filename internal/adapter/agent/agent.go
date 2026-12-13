@@ -67,6 +67,9 @@ type API interface {
 	Stopped(ctx context.Context, id DebugID) (<-chan domain.StopEvent, error)
 	// DetachDebug は port.DebugSession.Detach をして、ID を忘れる。
 	DetachDebug(ctx context.Context, id DebugID) error
+
+	// SnapshotAPI は、スナップショットのダンプを箱の中で取り、開く操作（docs/decisions/0011-snapshot-storage.md）。
+	SnapshotAPI
 }
 
 // Config は Agent の設定。

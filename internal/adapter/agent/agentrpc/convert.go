@@ -288,7 +288,7 @@ func probesFromProto(ps []*agentv1.Probe) ([]domain.Probe, error) {
 func framesToProto(fs []domain.Frame) []*agentv1.Frame {
 	out := make([]*agentv1.Frame, 0, len(fs))
 	for _, f := range fs {
-		out = append(out, &agentv1.Frame{Function: f.Function, File: f.File, Line: int64(f.Line)})
+		out = append(out, frameToProto(f))
 	}
 	return out
 }
@@ -296,7 +296,7 @@ func framesToProto(fs []domain.Frame) []*agentv1.Frame {
 func framesFromProto(fs []*agentv1.Frame) []domain.Frame {
 	var out []domain.Frame
 	for _, f := range fs {
-		out = append(out, domain.Frame{Function: f.GetFunction(), File: f.GetFile(), Line: int(f.GetLine())})
+		out = append(out, frameFromProto(f))
 	}
 	return out
 }
@@ -410,4 +410,52 @@ func stopEventToProto(s domain.StopEvent) *agentv1.StopEvent {
 
 func stopEventFromProto(s *agentv1.StopEvent) domain.StopEvent {
 	return domain.StopEvent{Breakpoint: domain.BreakpointID(s.GetBreakpoint()), Goroutine: domain.GoroutineID(s.GetGoroutine()), Time: timeFromProto(s.GetTime())}
+}
+
+func componentDumpToProto(d domain.ComponentDump) *agentv1.ComponentDump {
+	return &agentv1.ComponentDump{Component: string(d.Component), Pid: int64(d.PID), Size: d.Size}
+}
+
+func componentDumpFromProto(d *agentv1.ComponentDump) domain.ComponentDump {
+	return domain.ComponentDump{Component: domain.ComponentName(d.GetComponent()), PID: int(d.GetPid()), Size: d.GetSize()}
+}
+
+func processesToProto(ps []domain.Process) []*agentv1.Process {
+	out := make([]*agentv1.Process, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, processToProto(p))
+	}
+	return out
+}
+
+func processesFromProto(ps []*agentv1.Process) []domain.Process {
+	var out []domain.Process
+	for _, p := range ps {
+		out = append(out, processFromProto(p))
+	}
+	return out
+}
+
+func frameToProto(f domain.Frame) *agentv1.Frame {
+	return &agentv1.Frame{Function: f.Function, File: f.File, Line: int64(f.Line)}
+}
+
+func frameFromProto(f *agentv1.Frame) domain.Frame {
+	return domain.Frame{Function: f.GetFunction(), File: f.GetFile(), Line: int(f.GetLine())}
+}
+
+func goroutinesToProto(gs []domain.Goroutine) []*agentv1.Goroutine {
+	out := make([]*agentv1.Goroutine, 0, len(gs))
+	for _, g := range gs {
+		out = append(out, &agentv1.Goroutine{Id: int64(g.ID), Current: frameToProto(g.Current), Start: g.Start})
+	}
+	return out
+}
+
+func goroutinesFromProto(gs []*agentv1.Goroutine) []domain.Goroutine {
+	var out []domain.Goroutine
+	for _, g := range gs {
+		out = append(out, domain.Goroutine{ID: domain.GoroutineID(g.GetId()), Current: frameFromProto(g.GetCurrent()), Start: g.GetStart()})
+	}
+	return out
 }

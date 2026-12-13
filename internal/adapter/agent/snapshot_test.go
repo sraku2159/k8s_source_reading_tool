@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc/agentrpctest"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agenttest"
 	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -77,11 +78,13 @@ func (o *fakeOpener) OpenDump(_ context.Context, core, binary string) (port.Snap
 
 type fakeView struct{ closed bool }
 
+var fakeGoroutines = []domain.Goroutine{{ID: 1, Current: domain.Frame{Function: "main.main", File: "cmd/main.go", Line: 12}, Start: "runtime.main"}}
+
 func (v *fakeView) Goroutines(context.Context) ([]domain.Goroutine, error) {
 	if v.closed {
 		return nil, domain.ErrNotReady
 	}
-	return []domain.Goroutine{{ID: 1, Start: "main.main"}}, nil
+	return fakeGoroutines, nil
 }
 func (v *fakeView) Stack(context.Context, domain.GoroutineID, int) ([]domain.Frame, []domain.FrameValues, error) {
 	return []domain.Frame{{Function: "main.main"}}, nil, nil
@@ -103,15 +106,33 @@ func (r realBinary) Start(ctx context.Context, name domain.ComponentName) (domai
 	return p, err
 }
 
+// transport は、テストがエージェントをどう呼ぶか。直接と、Connect の通信（agentrpc）越しの両方で同じことを確かめる。
+type transport struct {
+	name string
+	via  func(*testing.T, agent.API) agent.API
+}
+
+var transports = []transport{
+	{"InProcess", func(_ *testing.T, a agent.API) agent.API { return a }},
+	{"OverConnect", func(t *testing.T, a agent.API) agent.API { return agentrpctest.Serve(t, a) }},
+}
+
+func eachTransport(t *testing.T, test func(*testing.T, transport)) {
+	for _, tr := range transports {
+		t.Run(tr.name, func(t *testing.T) { test(t, tr) })
+	}
+}
+
 type snapshotFixture struct {
 	agent  *agent.Agent
+	api    agent.API
 	p      domain.Process
 	dumper *fakeDumper
 	opener *fakeOpener
 	dir    string
 }
 
-func newSnapshotFixture(t *testing.T, maxFreeze time.Duration) snapshotFixture {
+func newSnapshotFixture(t *testing.T, maxFreeze time.Duration, tr transport) snapshotFixture {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "kube-controller-manager")
 	if err := os.WriteFile(bin, []byte("binary"), 0o755); err != nil {
@@ -122,42 +143,45 @@ func newSnapshotFixture(t *testing.T, maxFreeze time.Duration) snapshotFixture {
 	f.agent, f.p = agenttest.StartWithConfig(t, rt, agent.Config{
 		Snapshots: agent.SnapshotConfig{Dir: f.dir, Dumper: f.dumper, Opener: f.opener, MaxFreeze: maxFreeze},
 	})
+	f.api = tr.via(t, f.agent)
 	return f
 }
 
 // 止めてからダンプを取り、バイナリを隣に複製し、動かす。開いて読み、消せる。
-func TestSnapshotInTheBox(t *testing.T) {
-	f := newSnapshotFixture(t, time.Hour)
+func TestSnapshotInTheBox(t *testing.T) { eachTransport(t, testSnapshotInTheBox) }
+
+func testSnapshotInTheBox(t *testing.T, tr transport) {
+	f := newSnapshotFixture(t, time.Hour, tr)
 	ctx := t.Context()
-	if err := f.agent.FreezeForSnapshot(ctx, []domain.Process{f.p}); err != nil {
+	if err := f.api.FreezeForSnapshot(ctx, []domain.Process{f.p}); err != nil {
 		t.Fatalf("FreezeForSnapshot: %v", err)
 	}
 	if !f.dumper.isFrozen(f.p.PID) {
 		t.Fatal("the process is not frozen")
 	}
-	if err := f.agent.FreezeForSnapshot(ctx, []domain.Process{f.p}); !errors.Is(err, domain.ErrAlreadyExists) {
+	if err := f.api.FreezeForSnapshot(ctx, []domain.Process{f.p}); !errors.Is(err, domain.ErrAlreadyExists) {
 		t.Errorf("freeze twice: got %v, want ErrAlreadyExists", err)
 	}
-	d, err := f.agent.DumpForSnapshot(ctx, "snap1", f.p)
+	d, err := f.api.DumpForSnapshot(ctx, "snap1", f.p)
 	if err != nil {
 		t.Fatalf("DumpForSnapshot: %v", err)
 	}
 	if d.Component != f.p.Component || d.PID != f.p.PID || d.Size == 0 {
 		t.Errorf("dump = %+v", d)
 	}
-	if _, err := f.agent.DumpForSnapshot(ctx, "snap1", f.p); !errors.Is(err, domain.ErrAlreadyExists) {
+	if _, err := f.api.DumpForSnapshot(ctx, "snap1", f.p); !errors.Is(err, domain.ErrAlreadyExists) {
 		t.Errorf("dump twice: got %v, want ErrAlreadyExists", err)
 	}
-	if err := f.agent.ThawAfterSnapshot(ctx); err != nil {
+	if err := f.api.ThawAfterSnapshot(ctx); err != nil {
 		t.Fatalf("ThawAfterSnapshot: %v", err)
 	}
 	if f.dumper.isFrozen(f.p.PID) {
 		t.Error("the process is still frozen")
 	}
-	if _, err := f.agent.DumpForSnapshot(ctx, "snap2", f.p); !errors.Is(err, domain.ErrNotReady) {
+	if _, err := f.api.DumpForSnapshot(ctx, "snap2", f.p); !errors.Is(err, domain.ErrNotReady) {
 		t.Errorf("dump a running process: got %v, want ErrNotReady", err)
 	}
-	if err := f.agent.ThawAfterSnapshot(ctx); err != nil {
+	if err := f.api.ThawAfterSnapshot(ctx); err != nil {
 		t.Errorf("thaw when nothing is frozen: %v", err)
 	}
 
@@ -173,7 +197,7 @@ func TestSnapshotInTheBox(t *testing.T) {
 		t.Errorf("binary copy = %q, %v", b, err)
 	}
 
-	vid, err := f.agent.OpenSnapshot(ctx, "snap1", f.p.Component)
+	vid, err := f.api.OpenSnapshot(ctx, "snap1", f.p.Component)
 	if err != nil {
 		t.Fatalf("OpenSnapshot: %v", err)
 	}
@@ -181,37 +205,44 @@ func TestSnapshotInTheBox(t *testing.T) {
 	if !slices.Equal(f.opener.opened, [][2]string{want}) {
 		t.Errorf("opened %v, want %v", f.opener.opened, want)
 	}
-	if gs, err := f.agent.SnapshotGoroutines(ctx, vid); err != nil || len(gs) != 1 {
-		t.Errorf("SnapshotGoroutines = %v, %v", gs, err)
+	if gs, err := f.api.SnapshotGoroutines(ctx, vid); err != nil || !slices.Equal(gs, fakeGoroutines) {
+		t.Errorf("SnapshotGoroutines = %v, %v, want %v", gs, err, fakeGoroutines)
 	}
-	if _, _, err := f.agent.SnapshotStack(ctx, vid, 1, 0); err != nil {
-		t.Errorf("SnapshotStack: %v", err)
+	if frames, _, err := f.api.SnapshotStack(ctx, vid, 1, 0); err != nil || len(frames) != 1 || frames[0].Function != "main.main" {
+		t.Errorf("SnapshotStack = %v, %v", frames, err)
 	}
-	if err := f.agent.CloseSnapshot(ctx, vid); err != nil {
+	if _, err := f.api.SnapshotLoadValue(ctx, vid, "x"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("SnapshotLoadValue of an unknown value: got %v, want ErrNotFound", err)
+	}
+	if err := f.api.CloseSnapshot(ctx, vid); err != nil {
 		t.Errorf("CloseSnapshot: %v", err)
 	}
-	if _, err := f.agent.SnapshotGoroutines(ctx, vid); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := f.api.SnapshotGoroutines(ctx, vid); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("read a closed view: got %v, want ErrNotFound", err)
 	}
-	if _, err := f.agent.OpenSnapshot(ctx, "snap1", "etcd"); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := f.api.OpenSnapshot(ctx, "snap1", "etcd"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("open a component without a dump: got %v, want ErrNotFound", err)
 	}
 
-	if err := f.agent.DeleteSnapshot(ctx, "snap1"); err != nil {
+	if err := f.api.DeleteSnapshot(ctx, "snap1"); err != nil {
 		t.Fatalf("DeleteSnapshot: %v", err)
 	}
-	if err := f.agent.DeleteSnapshot(ctx, "snap1"); !errors.Is(err, domain.ErrNotFound) {
+	if err := f.api.DeleteSnapshot(ctx, "snap1"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("delete twice: got %v, want ErrNotFound", err)
 	}
-	if _, err := f.agent.OpenSnapshot(ctx, "snap1", f.p.Component); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := f.api.OpenSnapshot(ctx, "snap1", f.p.Component); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("open a deleted snapshot: got %v, want ErrNotFound", err)
 	}
 }
 
 // 動かす指示が来なくても、MaxFreeze が過ぎたら動かす。
 func TestFrozenProcessesThawByThemselves(t *testing.T) {
-	f := newSnapshotFixture(t, 50*time.Millisecond)
-	if err := f.agent.FreezeForSnapshot(t.Context(), []domain.Process{f.p}); err != nil {
+	eachTransport(t, testFrozenProcessesThawByThemselves)
+}
+
+func testFrozenProcessesThawByThemselves(t *testing.T, tr transport) {
+	f := newSnapshotFixture(t, 50*time.Millisecond, tr)
+	if err := f.api.FreezeForSnapshot(t.Context(), []domain.Process{f.p}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -223,28 +254,30 @@ func TestFrozenProcessesThawByThemselves(t *testing.T) {
 		t.Error("the process is still frozen")
 	}
 	// 自動で動かしたあとは、また止められる。
-	if err := f.agent.FreezeForSnapshot(t.Context(), []domain.Process{f.p}); err != nil {
+	if err := f.api.FreezeForSnapshot(t.Context(), []domain.Process{f.p}); err != nil {
 		t.Errorf("freeze again: %v", err)
 	}
 }
 
 // 止められなければ、止めた分を動かして誤りを返す。ダンプに失敗したら、半端なファイルを残さない。
-func TestSnapshotFailures(t *testing.T) {
-	f := newSnapshotFixture(t, time.Hour)
+func TestSnapshotFailures(t *testing.T) { eachTransport(t, testSnapshotFailures) }
+
+func testSnapshotFailures(t *testing.T, tr transport) {
+	f := newSnapshotFixture(t, time.Hour, tr)
 	ctx := t.Context()
 	f.dumper.freezeErr = errors.New("no permission")
-	if err := f.agent.FreezeForSnapshot(ctx, []domain.Process{f.p}); err == nil {
+	if err := f.api.FreezeForSnapshot(ctx, []domain.Process{f.p}); err == nil {
 		t.Fatal("FreezeForSnapshot succeeded")
 	}
 	if f.dumper.isFrozen(f.p.PID) {
 		t.Error("a process is left frozen after a failed freeze")
 	}
 	f.dumper.freezeErr = nil
-	if err := f.agent.FreezeForSnapshot(ctx, []domain.Process{f.p}); err != nil {
+	if err := f.api.FreezeForSnapshot(ctx, []domain.Process{f.p}); err != nil {
 		t.Fatalf("freeze after a failure: %v", err)
 	}
 	f.dumper.dumpErr = errors.New("disk full")
-	if _, err := f.agent.DumpForSnapshot(ctx, "snap1", f.p); err == nil {
+	if _, err := f.api.DumpForSnapshot(ctx, "snap1", f.p); err == nil {
 		t.Fatal("DumpForSnapshot succeeded")
 	}
 	if _, err := os.Stat(filepath.Join(f.dir, "snap1", string(f.p.Component)+".core")); !errors.Is(err, os.ErrNotExist) {
@@ -254,48 +287,53 @@ func TestSnapshotFailures(t *testing.T) {
 
 // ID とコンポーネントの名前はファイルの名前に使うので、データ置き場の外を指せない。起動していないプロセスや、
 // 箱にないコンポーネントは止めない。
-func TestSnapshotRejectsBadInput(t *testing.T) {
-	f := newSnapshotFixture(t, time.Hour)
+func TestSnapshotRejectsBadInput(t *testing.T) { eachTransport(t, testSnapshotRejectsBadInput) }
+
+func testSnapshotRejectsBadInput(t *testing.T, tr transport) {
+	f := newSnapshotFixture(t, time.Hour, tr)
 	ctx := t.Context()
 	for _, id := range []domain.SnapshotID{"", ".", "..", "../x", "a/b", `a\b`} {
-		if _, err := f.agent.DumpForSnapshot(ctx, id, f.p); !errors.Is(err, domain.ErrInvalidArgument) {
+		if _, err := f.api.DumpForSnapshot(ctx, id, f.p); !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("DumpForSnapshot(%q): got %v, want ErrInvalidArgument", id, err)
 		}
-		if err := f.agent.DeleteSnapshot(ctx, id); !errors.Is(err, domain.ErrInvalidArgument) {
+		if err := f.api.DeleteSnapshot(ctx, id); !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("DeleteSnapshot(%q): got %v, want ErrInvalidArgument", id, err)
 		}
-		if _, err := f.agent.OpenSnapshot(ctx, id, f.p.Component); !errors.Is(err, domain.ErrInvalidArgument) {
+		if _, err := f.api.OpenSnapshot(ctx, id, f.p.Component); !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("OpenSnapshot(%q): got %v, want ErrInvalidArgument", id, err)
 		}
 	}
-	if _, err := f.agent.OpenSnapshot(ctx, "snap1", "../etc"); !errors.Is(err, domain.ErrInvalidArgument) {
+	if _, err := f.api.OpenSnapshot(ctx, "snap1", "../etc"); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("OpenSnapshot with a path as the component: got %v, want ErrInvalidArgument", err)
 	}
 	other := domain.Process{Component: f.p.Component, PID: f.p.PID + 1}
-	if err := f.agent.FreezeForSnapshot(ctx, []domain.Process{other}); !errors.Is(err, domain.ErrNotFound) {
+	if err := f.api.FreezeForSnapshot(ctx, []domain.Process{other}); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("freeze a process the agent did not start: got %v, want ErrNotFound", err)
 	}
-	if err := f.agent.FreezeForSnapshot(ctx, []domain.Process{{Component: "etcd", PID: 1}}); !errors.Is(err, domain.ErrNotFound) {
+	if err := f.api.FreezeForSnapshot(ctx, []domain.Process{{Component: "etcd", PID: 1}}); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("freeze a component in another box: got %v, want ErrNotFound", err)
 	}
-	if err := f.agent.FreezeForSnapshot(ctx, nil); !errors.Is(err, domain.ErrInvalidArgument) {
+	if err := f.api.FreezeForSnapshot(ctx, nil); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("freeze nothing: got %v, want ErrInvalidArgument", err)
 	}
-	if err := f.agent.FreezeForSnapshot(ctx, []domain.Process{f.p, f.p}); !errors.Is(err, domain.ErrInvalidArgument) {
+	if err := f.api.FreezeForSnapshot(ctx, []domain.Process{f.p, f.p}); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("freeze the same process twice: got %v, want ErrInvalidArgument", err)
 	}
 }
 
 // Dumper のない箱では、スナップショットの操作は ErrNotReady。Dumper があるのにデータ置き場が絶対パスでなければ作れない。
 func TestSnapshotNotConfigured(t *testing.T) {
-	a, p := agenttest.Start(t, nil, nil)
-	ctx := t.Context()
-	if err := a.FreezeForSnapshot(ctx, []domain.Process{p}); !errors.Is(err, domain.ErrNotReady) {
-		t.Errorf("FreezeForSnapshot: got %v, want ErrNotReady", err)
-	}
-	if _, err := a.OpenSnapshot(ctx, "snap1", p.Component); !errors.Is(err, domain.ErrNotReady) {
-		t.Errorf("OpenSnapshot: got %v, want ErrNotReady", err)
-	}
+	eachTransport(t, func(t *testing.T, tr transport) {
+		a, p := agenttest.Start(t, nil, nil)
+		api := tr.via(t, a)
+		ctx := t.Context()
+		if err := api.FreezeForSnapshot(ctx, []domain.Process{p}); !errors.Is(err, domain.ErrNotReady) {
+			t.Errorf("FreezeForSnapshot: got %v, want ErrNotReady", err)
+		}
+		if _, err := api.OpenSnapshot(ctx, "snap1", p.Component); !errors.Is(err, domain.ErrNotReady) {
+			t.Errorf("OpenSnapshot: got %v, want ErrNotReady", err)
+		}
+	})
 	rt := runtimefake.New(runtimefake.Component{Name: "etcd"})
 	_, err := agent.New(agent.Config{Components: []domain.ComponentName{"etcd"}, Runtime: rt, Snapshots: agent.SnapshotConfig{Dumper: newFakeDumper(), Dir: "relative"}})
 	if !errors.Is(err, domain.ErrInvalidArgument) {
@@ -305,7 +343,7 @@ func TestSnapshotNotConfigured(t *testing.T) {
 
 // Close は、止めているプロセスを動かす。
 func TestCloseThawsFrozenProcesses(t *testing.T) {
-	f := newSnapshotFixture(t, time.Hour)
+	f := newSnapshotFixture(t, time.Hour, transports[0])
 	if err := f.agent.FreezeForSnapshot(t.Context(), []domain.Process{f.p}); err != nil {
 		t.Fatal(err)
 	}

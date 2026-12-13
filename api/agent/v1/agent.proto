@@ -13,7 +13,7 @@ package kaidoku.agent.v1;
 
 import "google/protobuf/timestamp.proto";
 
-// AgentService は、箱に置いたコンポーネントの操作と、追跡とデバッガの取り付け。
+// AgentService は、箱に置いたコンポーネントの操作と、追跡とデバッガの取り付けと、スナップショット。
 service AgentService {
   // Build は、箱に置いたコンポーネントを plan のとおりにビルドする。
   rpc Build(BuildRequest) returns (BuildResponse);
@@ -61,6 +61,29 @@ service AgentService {
   rpc Stopped(StoppedRequest) returns (stream StoppedResponse);
   // DetachDebug は、デバッガを外し、ID を忘れる。
   rpc DetachDebug(DetachDebugRequest) returns (DetachDebugResponse);
+
+  // ---- スナップショット（docs/decisions/0011-snapshot-storage.md）。ダンプは箱のデータ置き場に置き、箱の中で開く ----
+
+  // FreezeForSnapshot は、エージェントが起動したプロセスをすべて止める。止められるのは一度に1組で、止めている
+  // あいだは already_exists。止めたプロセスは、ThawAfterSnapshot がなくても、エージェントが決めた長さで動かす。
+  rpc FreezeForSnapshot(FreezeForSnapshotRequest) returns (FreezeForSnapshotResponse);
+  // DumpForSnapshot は、止めているプロセスのダンプをスナップショットの中に取り、そのときのバイナリを隣に複製する。
+  // 止めていなければ failed_precondition、同じスナップショットの同じコンポーネントがあれば already_exists。
+  rpc DumpForSnapshot(DumpForSnapshotRequest) returns (DumpForSnapshotResponse);
+  // ThawAfterSnapshot は、止めているプロセスを動かす。止めていなければ何もしない。
+  rpc ThawAfterSnapshot(ThawAfterSnapshotRequest) returns (ThawAfterSnapshotResponse);
+  // DeleteSnapshot は、スナップショットのこの箱のダンプを消す。なければ not_found。
+  rpc DeleteSnapshot(DeleteSnapshotRequest) returns (DeleteSnapshotResponse);
+  // OpenSnapshot は、スナップショットのコンポーネントのダンプを開き、その ID を返す。なければ not_found。
+  rpc OpenSnapshot(OpenSnapshotRequest) returns (OpenSnapshotResponse);
+  // SnapshotGoroutines は、開いたダンプの goroutine の一覧を、ID の小さいものから順に返す。
+  rpc SnapshotGoroutines(SnapshotGoroutinesRequest) returns (SnapshotGoroutinesResponse);
+  // SnapshotStack は、開いたダンプの goroutine のスタックと、各段の引数とローカル変数を返す。
+  rpc SnapshotStack(SnapshotStackRequest) returns (SnapshotStackResponse);
+  // SnapshotLoadValue は、開いたダンプの値の続きを読む。
+  rpc SnapshotLoadValue(SnapshotLoadValueRequest) returns (SnapshotLoadValueResponse);
+  // CloseSnapshot は、開いたダンプを閉じ、ID を忘れる。
+  rpc CloseSnapshot(CloseSnapshotRequest) returns (CloseSnapshotResponse);
 }
 
 // Heartbeat は、流れが生きていることを知らせる空のメッセージ。
@@ -248,6 +271,22 @@ message Breakpoint {
   Location location = 2;
 }
 
+// ComponentDump は、1つのコンポーネントのダンプ（domain.ComponentDump）。
+message ComponentDump {
+  string component = 1;
+  // pid は、ダンプを取ったプロセスの、箱の中の PID。
+  int64 pid = 2;
+  // size は、ダンプのファイルの大きさ（バイト）。
+  int64 size = 3;
+}
+
+// Goroutine は、スナップショットの中の goroutine の1つ（domain.Goroutine）。
+message Goroutine {
+  int64 id = 1;
+  Frame current = 2;
+  string start = 3;
+}
+
 // StopEvent は、ブレークポイントで止まった通知（domain.StopEvent）。
 message StopEvent {
   string breakpoint = 1;
@@ -414,3 +453,62 @@ message DetachDebugRequest {
   string debug_id = 1;
 }
 message DetachDebugResponse {}
+
+message FreezeForSnapshotRequest {
+  repeated Process processes = 1;
+}
+message FreezeForSnapshotResponse {}
+
+message DumpForSnapshotRequest {
+  string snapshot_id = 1;
+  Process process = 2;
+}
+message DumpForSnapshotResponse {
+  ComponentDump dump = 1;
+}
+
+message ThawAfterSnapshotRequest {}
+message ThawAfterSnapshotResponse {}
+
+message DeleteSnapshotRequest {
+  string snapshot_id = 1;
+}
+message DeleteSnapshotResponse {}
+
+message OpenSnapshotRequest {
+  string snapshot_id = 1;
+  string component = 2;
+}
+message OpenSnapshotResponse {
+  string view_id = 1;
+}
+
+message SnapshotGoroutinesRequest {
+  string view_id = 1;
+}
+message SnapshotGoroutinesResponse {
+  repeated Goroutine goroutines = 1;
+}
+
+message SnapshotStackRequest {
+  string view_id = 1;
+  int64 goroutine = 2;
+  int64 depth = 3;
+}
+message SnapshotStackResponse {
+  repeated Frame frames = 1;
+  repeated FrameValues values = 2;
+}
+
+message SnapshotLoadValueRequest {
+  string view_id = 1;
+  string ref = 2;
+}
+message SnapshotLoadValueResponse {
+  Value value = 1;
+}
+
+message CloseSnapshotRequest {
+  string view_id = 1;
+}
+message CloseSnapshotResponse {}

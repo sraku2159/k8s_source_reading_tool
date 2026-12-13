@@ -217,3 +217,44 @@ func (s *server) Stopped(ctx context.Context, req *connect.Request[agentv1.Stopp
 func (s *server) DetachDebug(ctx context.Context, req *connect.Request[agentv1.DetachDebugRequest]) (*connect.Response[agentv1.DetachDebugResponse], error) {
 	return reply(&agentv1.DetachDebugResponse{}, s.api.DetachDebug(ctx, agent.DebugID(req.Msg.GetDebugId())))
 }
+
+func (s *server) FreezeForSnapshot(ctx context.Context, req *connect.Request[agentv1.FreezeForSnapshotRequest]) (*connect.Response[agentv1.FreezeForSnapshotResponse], error) {
+	return reply(&agentv1.FreezeForSnapshotResponse{}, s.api.FreezeForSnapshot(ctx, processesFromProto(req.Msg.GetProcesses())))
+}
+
+func (s *server) DumpForSnapshot(ctx context.Context, req *connect.Request[agentv1.DumpForSnapshotRequest]) (*connect.Response[agentv1.DumpForSnapshotResponse], error) {
+	d, err := s.api.DumpForSnapshot(ctx, domain.SnapshotID(req.Msg.GetSnapshotId()), processFromProto(req.Msg.GetProcess()))
+	return reply(&agentv1.DumpForSnapshotResponse{Dump: componentDumpToProto(d)}, err)
+}
+
+func (s *server) ThawAfterSnapshot(ctx context.Context, _ *connect.Request[agentv1.ThawAfterSnapshotRequest]) (*connect.Response[agentv1.ThawAfterSnapshotResponse], error) {
+	return reply(&agentv1.ThawAfterSnapshotResponse{}, s.api.ThawAfterSnapshot(ctx))
+}
+
+func (s *server) DeleteSnapshot(ctx context.Context, req *connect.Request[agentv1.DeleteSnapshotRequest]) (*connect.Response[agentv1.DeleteSnapshotResponse], error) {
+	return reply(&agentv1.DeleteSnapshotResponse{}, s.api.DeleteSnapshot(ctx, domain.SnapshotID(req.Msg.GetSnapshotId())))
+}
+
+func (s *server) OpenSnapshot(ctx context.Context, req *connect.Request[agentv1.OpenSnapshotRequest]) (*connect.Response[agentv1.OpenSnapshotResponse], error) {
+	id, err := s.api.OpenSnapshot(ctx, domain.SnapshotID(req.Msg.GetSnapshotId()), domain.ComponentName(req.Msg.GetComponent()))
+	return reply(&agentv1.OpenSnapshotResponse{ViewId: string(id)}, err)
+}
+
+func (s *server) SnapshotGoroutines(ctx context.Context, req *connect.Request[agentv1.SnapshotGoroutinesRequest]) (*connect.Response[agentv1.SnapshotGoroutinesResponse], error) {
+	gs, err := s.api.SnapshotGoroutines(ctx, agent.SnapshotViewID(req.Msg.GetViewId()))
+	return reply(&agentv1.SnapshotGoroutinesResponse{Goroutines: goroutinesToProto(gs)}, err)
+}
+
+func (s *server) SnapshotStack(ctx context.Context, req *connect.Request[agentv1.SnapshotStackRequest]) (*connect.Response[agentv1.SnapshotStackResponse], error) {
+	frames, values, err := s.api.SnapshotStack(ctx, agent.SnapshotViewID(req.Msg.GetViewId()), domain.GoroutineID(req.Msg.GetGoroutine()), int(req.Msg.GetDepth()))
+	return reply(&agentv1.SnapshotStackResponse{Frames: framesToProto(frames), Values: frameValuesToProto(values)}, err)
+}
+
+func (s *server) SnapshotLoadValue(ctx context.Context, req *connect.Request[agentv1.SnapshotLoadValueRequest]) (*connect.Response[agentv1.SnapshotLoadValueResponse], error) {
+	v, err := s.api.SnapshotLoadValue(ctx, agent.SnapshotViewID(req.Msg.GetViewId()), domain.ValueRef(req.Msg.GetRef()))
+	return reply(&agentv1.SnapshotLoadValueResponse{Value: valueToProto(v)}, err)
+}
+
+func (s *server) CloseSnapshot(ctx context.Context, req *connect.Request[agentv1.CloseSnapshotRequest]) (*connect.Response[agentv1.CloseSnapshotResponse], error) {
+	return reply(&agentv1.CloseSnapshotResponse{}, s.api.CloseSnapshot(ctx, agent.SnapshotViewID(req.Msg.GetViewId())))
+}
