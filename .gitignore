@@ -20,6 +20,8 @@ CLAUDE.local.md
 /ui/e2e/dist/
 /ui/e2e/report/
 /ui/e2e/results/
+/ui/scenarios/report/
+/ui/scenarios/results/
 
 # go build ./cmd/kaidoku-dev で直下にできるバイナリ
 /kaidoku-dev

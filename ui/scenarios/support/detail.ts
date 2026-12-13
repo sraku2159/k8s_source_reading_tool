@@ -1,0 +1,228 @@
+// 詳しい記録、スナップショット、ブレークポイント、観測する箇所のシナリオ（05-detail.scenario.ts）で使う部品。
+import { execFileSync } from "node:child_process";
+import { expect, type APIRequestContext } from "@playwright/test";
+import { call, submit, waitForTrace, type TraceSummary } from "./api";
+import { kubectl } from "./kubectl";
+import { deployment } from "./manifests";
+
+/** コンポーネントの箱（コンテナ）の名前の頭。箱は「頭 + コンポーネント + -0」（例: kaidoku-etcd-0）。 */
+const boxPrefix = process.env.KAIDOKU_BOX_PREFIX ?? "kaidoku-";
+
+/** 箱の中でスナップショットのダンプを置くディレクトリ（cmd/kaidoku-dev/phase1.go の -snapshots）。 */
+const boxSnapshotDir = "/var/lib/kaidoku/snapshots";
+
+/** kube-controller-manager の Deployment の sync の関数（ブレークポイントと詳しく記録する関数に使う）。 */
+export const syncDeploymentFn = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment";
+
+/** syncDeploymentFn の短い表示（画面のフレームの名前と、ボタンの名前に使う）。 */
+export const syncDeploymentShort = "deployment.(*DeploymentController).syncDeployment";
+
+/** etcd が書き込みの Txn を受け取る関数。 */
+export const etcdTxnFn = "go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn";
+
+/** etcdTxnFn の短い表示。 */
+export const etcdTxnShort = "etcdserver.(*EtcdServer).Txn";
+
+/** トレースの1つのステップ（GetTrace の JSON のうち使う所）。 */
+export interface TraceStep {
+  id: string;
+  probe?: string;
+  component?: string;
+  kind?: string;
+  function?: string;
+}
+
+/** 値の木の1つ（common.v1.Value の JSON のうち使う所）。 */
+export interface ValueJson {
+  name?: string;
+  type?: string;
+  text?: string;
+  children?: ValueJson[];
+}
+
+interface StackJson {
+  frames?: { function?: string }[];
+  values?: { args?: ValueJson[]; locals?: ValueJson[] }[];
+}
+
+/** 誤りを失敗にせずに呼び、HTTP の状態だけを返す。後始末で、すでに消えたもの（404 など）を許すのに使う。 */
+export async function tryCall(
+  request: APIRequestContext,
+  service: string,
+  method: string,
+  body: object = {},
+): Promise<number> {
+  const res = await request.post(`/api/kaidoku.ui.v1.${service}/${method}`, { data: body });
+  return res.status();
+}
+
+/** 記録の途中なら、終わるまで待つ。記録の途中に送ると、そのトレースに混ざって自分のトレースができないため。 */
+export async function waitNoRecording(request: APIRequestContext, timeout = 5 * 60_000): Promise<void> {
+  await expect
+    .poll(
+      async () => (await call<{ recording?: boolean }>(request, "TraceService", "GetRecording")).recording ?? false,
+      {
+        timeout,
+        intervals: [2_000, 5_000],
+      },
+    )
+    .toBe(false);
+}
+
+/** 記録の途中のトレースの ID。記録していなければ undefined。 */
+export async function recordingTraceId(request: APIRequestContext): Promise<string | undefined> {
+  const res = await call<{ recording?: boolean; traceId?: string }>(request, "TraceService", "GetRecording");
+  return res.recording ? res.traceId : undefined;
+}
+
+/** 記録の途中でないのを待ってから Deployment を作り、そのトレースの記録が終わるまで待つ。 */
+export async function submitAndWait(request: APIRequestContext, name: string, replicas = 1): Promise<TraceSummary> {
+  await waitNoRecording(request);
+  await submit(request, "create", deployment(name, replicas));
+  return waitForTrace(request, name);
+}
+
+/** トレースのステップ（関係しない処理も含む）。 */
+export async function traceSteps(request: APIRequestContext, traceId: string): Promise<TraceStep[]> {
+  const res = await call<{ trace?: { steps?: TraceStep[] } }>(request, "TraceService", "GetTrace", {
+    id: traceId,
+    includeUnrelated: true,
+  });
+  return res.trace?.steps ?? [];
+}
+
+/** トレースの中で、観測する箇所 probe のステップのうち最初のもの。なければ失敗にする。 */
+export async function firstStepOf(request: APIRequestContext, traceId: string, probe: string): Promise<TraceStep> {
+  const step = (await traceSteps(request, traceId)).find((s) => s.probe === probe);
+  expect(step, `トレース ${traceId} に ${probe} のステップがありません`).toBeDefined();
+  return step as TraceStep;
+}
+
+/** トレースのページの URL。 */
+export const traceUrl = (traceId: string) => `/traces/${encodeURIComponent(traceId)}`;
+
+/** ステップのページの URL。 */
+export const stepUrl = (traceId: string, stepId: string) => `${traceUrl(traceId)}/steps/${encodeURIComponent(stepId)}`;
+
+/** Deployment を kubectl で消す（UI から送らないので記録は始まらない）。なくても誤りにしない。 */
+export function deleteDeployments(names: readonly string[]): void {
+  if (names.length === 0) {
+    return;
+  }
+  kubectl(["delete", "deployment", "-n", "default", "--ignore-not-found", "--wait=false", ...names]);
+}
+
+/** 止まっているコンポーネントの名前。 */
+export async function stoppedComponents(request: APIRequestContext): Promise<string[]> {
+  const res = await call<{ stops?: { component?: string }[] }>(request, "BreakpointService", "ListBreakpoints");
+  return (res.stops ?? []).map((s) => s.component ?? "");
+}
+
+/** 止まっているコンポーネントのスタックと値。 */
+export function breakpointStack(request: APIRequestContext, component: string): Promise<StackJson> {
+  return call<StackJson>(request, "BreakpointService", "GetBreakpointStack", { component });
+}
+
+/**
+ * component が止まり、そのスタックが wanted を満たすまで待つ。満たさない止まり（ほかのオブジェクトの処理など）は
+ * 続きを実行して、次の止まりを待つ。
+ */
+export async function waitStopMatching(
+  request: APIRequestContext,
+  component: string,
+  wanted: (stack: StackJson) => boolean,
+  timeout = 5 * 60_000,
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        if (!(await stoppedComponents(request)).includes(component)) {
+          return false;
+        }
+        if (wanted(await breakpointStack(request, component))) {
+          return true;
+        }
+        await tryCall(request, "BreakpointService", "ContinueBreakpoint", { component });
+        return false;
+      },
+      { timeout, intervals: [1_000, 2_000] },
+    )
+    .toBe(true);
+}
+
+/** スタックの先頭のフレーム（止まった関数）の引数 name の値の文字。 */
+export function topArgText(stack: StackJson, name: string): string {
+  return stack.values?.[0]?.args?.find((v) => v.name === name)?.text ?? "";
+}
+
+/** component の function に置いたブレークポイントの ID。 */
+export async function breakpointIds(request: APIRequestContext, component: string, fn: string): Promise<string[]> {
+  const res = await call<{ breakpoints?: { id: string; component?: string; location?: { function?: string } }[] }>(
+    request,
+    "BreakpointService",
+    "ListBreakpoints",
+  );
+  return (res.breakpoints ?? [])
+    .filter((b) => b.component === component && b.location?.function === fn)
+    .map((b) => b.id);
+}
+
+/**
+ * ブレークポイントの後始末。component の function のブレークポイントを外し（最後のものならデバッガも外れて動き出す）、
+ * まだ止まっていれば続きを実行する。
+ */
+export async function releaseBreakpoints(request: APIRequestContext, component: string, fn: string): Promise<void> {
+  for (const id of await breakpointIds(request, component, fn)) {
+    await tryCall(request, "BreakpointService", "ClearBreakpoint", { id });
+  }
+  if ((await stoppedComponents(request)).includes(component)) {
+    await tryCall(request, "BreakpointService", "ContinueBreakpoint", { component });
+  }
+}
+
+/** 待ちを長くして Deployment を送る（etcd を止めているあいだは、送信の応答が続きを実行するまで返らない）。 */
+export async function submitSlowly(request: APIRequestContext, name: string, timeout = 10 * 60_000): Promise<number> {
+  const res = await request.post("/api/kaidoku.ui.v1.ObjectService/SubmitObject", {
+    data: { operation: "create", manifest: deployment(name, 1) },
+    timeout,
+  });
+  return res.status();
+}
+
+/** component の箱のデータ置き場に、スナップショット snapshotId のディレクトリがあるか。 */
+export function boxHasSnapshot(component: string, snapshotId: string): boolean {
+  try {
+    execFileSync("docker", ["exec", `${boxPrefix}${component}-0`, "test", "-e", `${boxSnapshotDir}/${snapshotId}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** スナップショットの目録にある ID。 */
+export async function snapshotIds(request: APIRequestContext): Promise<string[]> {
+  const res = await call<{ snapshots?: { id: string }[] }>(request, "SnapshotService", "ListSnapshots");
+  return (res.snapshots ?? []).map((s) => s.id);
+}
+
+/** Deployment を送り、記録の途中にスナップショットを API で取る。取ったスナップショットと記録のトレースの ID を返す。 */
+export async function snapshotWhileSubmitting(
+  request: APIRequestContext,
+  name: string,
+): Promise<{ snapshotId: string; traceId: string }> {
+  await waitNoRecording(request);
+  await submit(request, "create", deployment(name, 1));
+  const res = await call<{ snapshot?: { id: string }; traceId?: string }>(request, "SnapshotService", "TakeSnapshot");
+  expect(res.traceId, "記録の途中に取れませんでした（トレースに印が付いていません）").toBeTruthy();
+  return { snapshotId: res.snapshot?.id ?? "", traceId: res.traceId ?? "" };
+}
+
+/** name のコンポーネントの状態が最後に変わった時刻（起動し直していないことの確かめに使う）。 */
+export async function stateTime(request: APIRequestContext, name: string): Promise<string> {
+  const res = await call<{ components?: { component: string; time?: string }[] }>(
+    request,
+    "ClusterService",
+    "GetStatus",
+  );
+  return res.components?.find((c) => c.component === name)?.time ?? "";
+}
