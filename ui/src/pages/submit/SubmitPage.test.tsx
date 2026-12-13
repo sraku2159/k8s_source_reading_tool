@@ -1,5 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiProvider } from "../../api/ApiProvider";
 import type { MessageInitShape } from "@bufbuild/protobuf";
@@ -17,7 +18,9 @@ function renderPage(services: FakeServices, editor: RenderYamlEditor = plainEdit
   return render(
     <ApiProvider transport={createFakeTransport(services)}>
       <YamlEditorProvider render={editor}>
-        <SubmitPage />
+        <MemoryRouter>
+          <SubmitPage />
+        </MemoryRouter>
       </YamlEditorProvider>
     </ApiProvider>,
   );
@@ -239,6 +242,8 @@ describe("SubmitPage", () => {
       .getAllByRole("definition")
       .map((d) => d.textContent);
     expect(values).toEqual(["v1 Pod", "default", "web", "0b9a-uid", "42"]);
+    const toTraces = within(result).getByRole("link", { name: "この種類のトレースを見る" });
+    expect(toTraces.getAttribute("href")).toBe("/traces?kind=Pod");
   });
 
   it("submits as create unless another operation is chosen, and can delete", async () => {

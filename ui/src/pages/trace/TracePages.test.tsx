@@ -1,0 +1,234 @@
+import type { MessageInitShape } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Operation } from "../../gen/trace/v1/trace_pb";
+import type { ListTracesRequest, TraceSchema } from "../../gen/ui/v1/ui_pb";
+import { routes } from "../../routes";
+import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
+import { renderAt } from "../../testing/routeContract";
+
+afterEach(cleanup);
+
+function open(url: string, traces: FakeServices["traces"]) {
+  const feed = createEventFeed();
+  const { router } = renderAt(routes, url, createFakeTransport({ traces, watchEvents: feed.watchEvents }));
+  return { feed, router };
+}
+
+const deployment = {
+  gvk: { group: "apps", version: "v1", kind: "Deployment" },
+  namespace: "default",
+  name: "web",
+  operation: Operation.CREATE,
+};
+
+/** 行の文から、時刻を除いたもの（時刻は手元の時間帯で変わるため）。 */
+const stepTexts = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole("listitem")
+    .map((li) => (li.textContent ?? "").replace(/\d\d:\d\d:\d\d\.\d{3} /, ""));
+
+describe("TraceListPage", () => {
+  it("lists the traces newest first, and opens one", async () => {
+    const { router } = open("/traces", {
+      listTraces: () => ({
+        traces: [
+          { id: "old", object: deployment, startedAt: { seconds: 100n }, stepCount: 12, finished: true },
+          { id: "new", object: { ...deployment, name: "api" }, startedAt: { seconds: 200n }, stepCount: 3 },
+        ],
+      }),
+    });
+    const list = await screen.findByRole("list", { name: "トレース" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items.map((li) => within(li).getByRole("link").textContent)).toEqual([
+      "apps/v1 Deployment default/api",
+      "apps/v1 Deployment default/web",
+    ]);
+    expect(items.map((li) => within(li).getByLabelText("記録の状態").textContent)).toEqual(["記録中", "完了"]);
+    expect(items[1]?.textContent).toContain("の作成");
+    expect(items[1]?.textContent).toContain("12 ステップ");
+    fireEvent.click(within(list).getByRole("link", { name: "apps/v1 Deployment default/api" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/new"));
+  });
+
+  it("filters by the kind in the URL and can show every trace again", async () => {
+    const requests: ListTracesRequest[] = [];
+    const { router } = open("/traces?kind=Deployment", {
+      listTraces: (req) => {
+        requests.push(req);
+        return {};
+      },
+    });
+    expect((await screen.findByLabelText("絞り込み")).textContent).toContain("種類が Deployment のトレースだけ");
+    await screen.findByText(/保存したトレースはまだありません/);
+    expect(requests.map((r) => r.kind)).toEqual(["Deployment"]);
+    fireEvent.click(screen.getByRole("link", { name: "すべて出す" }));
+    await vi.waitFor(() => expect(router.state.location.search).toBe(""));
+    await vi.waitFor(() => expect(requests.map((r) => r.kind)).toEqual(["Deployment", ""]));
+  });
+
+  it("lists again when a step of a trace it does not know arrives", async () => {
+    let traces: { id: string }[] = [];
+    const { feed } = open("/traces", { listTraces: () => ({ traces }) });
+    await screen.findByText(/保存したトレースはまだありません/);
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    traces = [{ id: "t1" }];
+    act(() => feed.push("trace-step", { traceId: "t1", step: { id: "s1" } }));
+    expect(await screen.findByRole("list", { name: "トレース" })).toBeTruthy();
+  });
+
+  it("shows why the traces could not be listed", async () => {
+    open("/traces", {
+      listTraces: () => {
+        throw new ConnectError("store is down", Code.Unavailable);
+      },
+    });
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "トレースの一覧の取得に失敗しました（Unavailable）: store is down",
+    );
+  });
+});
+
+const finishedTrace: MessageInitShape<typeof TraceSchema> = {
+  id: "t1",
+  header: { object: deployment, startedAt: { seconds: 100n } },
+  steps: [
+    { id: "s1", component: "kube-apiserver", function: "createHandler" },
+    { id: "s2", component: "kube-controller-manager", probe: "workqueue-add" },
+    { id: "s3", component: "kube-controller-manager", probe: "workqueue-add" },
+    { id: "s4", component: "kube-controller-manager", function: "syncDeployment", probe: "sync" },
+    { id: "s5", component: "kube-controller-manager", function: "syncDeployment", probe: "sync" },
+    { id: "s6", component: "kube-controller-manager", function: "syncDeployment", probe: "sync" },
+    { id: "s7", component: "kube-scheduler", function: "schedulePod" },
+    { id: "s8", component: "etcd", lost: 2n },
+  ],
+  result: {
+    merges: [{ steps: ["s2", "s3"], key: { kind: "workqueue-key", value: "default/web" } }],
+    uncorrelated: ["s7", "s8"],
+    finishedAt: { seconds: 160n },
+  },
+  repetitions: [
+    { component: "kube-controller-manager", probe: "workqueue-add", steps: ["s2", "s3"] },
+    { component: "kube-controller-manager", probe: "sync", steps: ["s4", "s5", "s6"] },
+  ],
+};
+
+describe("TracePage", () => {
+  it("shows the steps in order, the merged and repeated steps, and the uncorrelated ones last", async () => {
+    open("/traces/t1", { getTrace: (req) => ({ trace: req.id === "t1" ? finishedTrace : undefined }) });
+    const steps = await screen.findByRole("list", { name: "ステップ" });
+    expect(stepTexts(steps)).toEqual([
+      "1. kube-apiserver createHandler",
+      "2. kube-controller-manager workqueue-add ［まとまり 1: 2 件を1回の処理に］ ［繰り返し 1/2 回目］",
+      "3. kube-controller-manager workqueue-add ［まとまり 1: 2 件を1回の処理に］ ［繰り返し 2/2 回目］",
+      "4. kube-controller-manager syncDeployment ［繰り返し 1/3 回目］",
+      "5. kube-controller-manager syncDeployment ［繰り返し 2/3 回目］",
+      "6. kube-controller-manager syncDeployment ［繰り返し 3/3 回目］",
+    ]);
+    expect(screen.getByLabelText("記録の状態").textContent).toMatch(/^完了 /);
+    const merges = screen.getByRole("region", { name: "1回の処理にまとまったステップ" });
+    expect(within(merges).getByRole("listitem").textContent).toBe(
+      "まとまり 1: ステップ 2、3 の 2 件が、workqueue で1回の処理にまとまりました（workqueue-key=default/web）",
+    );
+    const repeated = screen.getByRole("region", { name: "繰り返したステップ" });
+    expect(
+      within(repeated)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      "kube-controller-manager の workqueue-add: 2 回（ステップ 2、3）",
+      "kube-controller-manager の sync: 3 回（ステップ 4、5、6）",
+    ]);
+    const unmatched = screen.getByRole("region", { name: "関連付けられなかった処理" });
+    expect(stepTexts(unmatched)).toEqual(["7. kube-scheduler schedulePod", "8. etcd 追跡の方式が捨てたイベント 2 件"]);
+    // 関連付けられなかった処理は、ページの最後に出す。
+    const sections = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
+    expect(sections.at(-1)).toBe("関連付けられなかった処理");
+  });
+
+  it("opens a step from its row", async () => {
+    const { router } = open("/traces/t1", { getTrace: () => ({ trace: finishedTrace }) });
+    const steps = await screen.findByRole("list", { name: "ステップ" });
+    fireEvent.click(within(within(steps).getByLabelText("ステップ 4")).getByRole("link"));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/t1/steps/s4"));
+  });
+
+  it("adds the steps of trace-step events while recording, once each, including ones before GetTrace answered", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const { feed } = open("/traces/t1", {
+      getTrace: async () => {
+        await gate;
+        return {
+          trace: {
+            id: "t1",
+            header: { object: deployment },
+            steps: [
+              { id: "s1", component: "kube-apiserver", function: "createHandler" },
+              {
+                id: "s2",
+                component: "kube-controller-manager",
+                function: "syncDeployment",
+                probe: "sync",
+                keys: [{ kind: "workqueue-key", value: "default/web" }],
+              },
+            ],
+          },
+        };
+      },
+    });
+    await screen.findByText("トレースを取得中");
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    // GetTrace が答える前に届いたステップ（s2 は応答にも含まれる）。
+    act(() => {
+      feed.push("trace-step", { traceId: "t1", step: { id: "s2", component: "kube-controller-manager" } });
+      feed.push("trace-step", {
+        traceId: "t1",
+        step: {
+          id: "s3",
+          component: "kube-controller-manager",
+          function: "syncDeployment",
+          probe: "sync",
+          keys: [{ kind: "workqueue-key", value: "default/web" }],
+        },
+      });
+    });
+    await act(async () => release());
+    const steps = await screen.findByRole("list", { name: "ステップ" });
+    expect(screen.getByLabelText("記録の状態").textContent).toBe("記録中");
+    expect(screen.queryByRole("region", { name: "関連付けられなかった処理" })).toBeNull();
+    expect(stepTexts(steps)).toEqual([
+      "1. kube-apiserver createHandler",
+      "2. kube-controller-manager syncDeployment ［繰り返し 1/2 回目］",
+      "3. kube-controller-manager syncDeployment ［繰り返し 2/2 回目］",
+    ]);
+
+    act(() => {
+      feed.push("trace-step", { traceId: "other", step: { id: "x1", component: "etcd", function: "put" } });
+      feed.push("trace-step", { traceId: "t1", step: { id: "s3", component: "kube-controller-manager" } });
+      feed.push("trace-step", { traceId: "t1", step: { id: "s4", component: "kube-scheduler", function: "bind" } });
+    });
+    await vi.waitFor(() => expect(within(steps).getAllByRole("listitem")).toHaveLength(4));
+    expect(stepTexts(steps).at(-1)).toBe("4. kube-scheduler bind");
+  });
+
+  it("reads the trace again when asked while recording, and shows the result once finished", async () => {
+    let trace: MessageInitShape<typeof TraceSchema> = { id: "t1", steps: [{ id: "s1", component: "etcd" }] };
+    open("/traces/t1", { getTrace: () => ({ trace }) });
+    await screen.findByText("記録中");
+    trace = finishedTrace;
+    fireEvent.click(screen.getByRole("button", { name: "取り直す" }));
+    expect(await screen.findByRole("region", { name: "関連付けられなかった処理" })).toBeTruthy();
+    expect(screen.getByLabelText("記録の状態").textContent).toMatch(/^完了 /);
+  });
+
+  it("says so when the trace is not found", async () => {
+    open("/traces/nope", {
+      getTrace: () => {
+        throw new ConnectError("trace nope", Code.NotFound);
+      },
+    });
+    expect((await screen.findByRole("alert")).textContent).toBe("トレースが見つかりません: trace nope");
+  });
+});

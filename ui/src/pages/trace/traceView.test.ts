@@ -1,0 +1,107 @@
+import { create } from "@bufbuild/protobuf";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { describe, expect, it } from "vitest";
+import { StepSchema } from "../../gen/trace/v1/trace_pb";
+import { TraceSchema } from "../../gen/ui/v1/ui_pb";
+import { buildTraceView, describeStep, describeTraceError, formatClock, formatDateTime, formatKey } from "./traceView";
+
+const steps = [
+  { id: "s1", component: "kube-apiserver", function: "create" },
+  { id: "s2", component: "kube-controller-manager", probe: "workqueue-add" },
+  { id: "s3", component: "kube-controller-manager", probe: "workqueue-add" },
+  { id: "s4", component: "kube-controller-manager", probe: "sync" },
+  { id: "s5", component: "kube-controller-manager", probe: "sync" },
+  { id: "s6", component: "kube-scheduler", function: "schedule" },
+  { id: "lost", component: "etcd", lost: 4n },
+];
+
+const finished = create(TraceSchema, {
+  id: "t",
+  steps,
+  result: {
+    merges: [{ steps: ["s2", "s3"], key: { kind: "workqueue-key", value: "default/web" } }],
+    uncorrelated: ["s6", "lost", "unknown"],
+  },
+  repetitions: [
+    { component: "kube-controller-manager", probe: "workqueue-add", steps: ["s2", "s3"] },
+    { component: "kube-controller-manager", probe: "sync", steps: ["s4", "s5"] },
+  ],
+});
+
+describe("buildTraceView", () => {
+  it("lists the correlated steps in the recorded order, keeping their numbers", () => {
+    const view = buildTraceView(finished);
+    expect(view.recording).toBe(false);
+    expect(view.rows.map((r) => [r.order, r.step.id])).toEqual([
+      [1, "s1"],
+      [2, "s2"],
+      [3, "s3"],
+      [4, "s4"],
+      [5, "s5"],
+    ]);
+  });
+
+  it("marks the steps merged into one processing and summarizes each group", () => {
+    const view = buildTraceView(finished);
+    expect(view.rows.map((r) => r.merge)).toEqual([
+      undefined,
+      { group: 1, size: 2 },
+      { group: 1, size: 2 },
+      undefined,
+      undefined,
+    ]);
+    expect(view.merges.map((m) => [m.group, formatKey(m.key), m.rows.map((r) => r.order)])).toEqual([
+      [1, "workqueue-key=default/web", [2, 3]],
+    ]);
+  });
+
+  it("marks the repeated steps with which time they are", () => {
+    const view = buildTraceView(finished);
+    expect(view.rows.find((r) => r.step.id === "s5")?.repetition).toEqual({ nth: 2, count: 2 });
+    expect(view.repetitions.map((r) => [r.probe, r.rows.length])).toEqual([
+      ["workqueue-add", 2],
+      ["sync", 2],
+    ]);
+  });
+
+  it("puts the uncorrelated steps last and skips unknown IDs", () => {
+    const view = buildTraceView(finished);
+    expect(view.unmatched.map((r) => [r.order, r.step.id])).toEqual([
+      [6, "s6"],
+      [7, "lost"],
+    ]);
+  });
+
+  it("is recording and shows every step while the trace has no result", () => {
+    const view = buildTraceView(create(TraceSchema, { id: "t", steps: steps.slice(0, 2) }));
+    expect(view.recording).toBe(true);
+    expect(view.rows.map((r) => r.step.id)).toEqual(["s1", "s2"]);
+    expect(view.merges).toEqual([]);
+    expect(view.unmatched).toEqual([]);
+  });
+});
+
+describe("describeStep", () => {
+  it("shows the function, else the probe, and the count of dropped events", () => {
+    expect(describeStep(create(StepSchema, { function: "f", probe: "p" }))).toBe("f");
+    expect(describeStep(create(StepSchema, { probe: "p" }))).toBe("p");
+    expect(describeStep(create(StepSchema, { lost: 4n }))).toBe("追跡の方式が捨てたイベント 4 件");
+  });
+});
+
+describe("formatting", () => {
+  it("formats times in the local time zone", () => {
+    const t = timestampFromDate(new Date(2026, 11, 3, 4, 5, 6, 7));
+    expect(formatClock(t)).toBe("04:05:06.007");
+    expect(formatDateTime(t)).toBe("2026-12-03 04:05:06");
+    expect(formatClock(undefined)).toBe("");
+  });
+
+  it("says when the trace is not found", () => {
+    expect(describeTraceError("取得", new ConnectError("t1", Code.NotFound))).toBe("トレースが見つかりません: t1");
+    expect(describeTraceError("取得", new ConnectError("boom", Code.Internal))).toBe(
+      "取得に失敗しました（Internal）: boom",
+    );
+  });
+});

@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import type { ObjectKind, SubmitObjectResponse } from "../../gen/ui/v1/ui_pb";
+import { traceListUrl } from "../trace/traceList";
 import { ManifestForm } from "./ManifestForm";
 import { kindKey, kindLabel, operations, type Operation } from "./submit";
 import { useKindTemplate } from "./useKindTemplate";
@@ -159,6 +161,10 @@ function SubmitResult({ operation, result }: { operation: Operation; result: Sub
         <dt>resourceVersion</dt>
         <dd>{result.resourceVersion}</dd>
       </dl>
+      {/* 送信とトレースの対応はまだ返らないので、送信した種類で絞ったトレースの一覧を開く。 */}
+      <p>
+        <Link to={traceListUrl(result.kind?.kind)}>この種類のトレースを見る</Link>
+      </p>
     </section>
   );
 }

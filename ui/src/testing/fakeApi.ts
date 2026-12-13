@@ -1,10 +1,11 @@
-import { create, toJsonString } from "@bufbuild/protobuf";
+import { create, toJsonString, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport, type HandlerContext, type ServiceImpl, type Transport } from "@connectrpc/connect";
-import { eventSchemas, type EventData, type EventKind } from "../api/eventData";
+import { eventSchemas, type EventKind } from "../api/eventData";
 import {
   ClusterService,
   EventService,
   ObjectService,
+  TraceService,
   UIEventSchema,
   WatchEventsResponseSchema,
   type WatchEventsRequest,
@@ -15,6 +16,7 @@ import {
 export interface FakeServices {
   cluster?: Partial<ServiceImpl<typeof ClusterService>>;
   objects?: Partial<ServiceImpl<typeof ObjectService>>;
+  traces?: Partial<ServiceImpl<typeof TraceService>>;
   watchEvents?: ServiceImpl<typeof EventService>["watchEvents"];
 }
 
@@ -35,6 +37,12 @@ const emptyObjects: ServiceImpl<typeof ObjectService> = {
   listKinds: () => ({}),
   getKind: () => ({}),
   submitObject: () => ({}),
+};
+
+const emptyTraces: ServiceImpl<typeof TraceService> = {
+  listTraces: () => ({}),
+  getTrace: () => ({}),
+  getStepValues: () => ({}),
 };
 
 const heartbeat = (): WatchEventsResponse =>
@@ -65,6 +73,7 @@ export function createFakeTransport(services: FakeServices = {}): Transport {
   return createRouterTransport(({ service }) => {
     service(ClusterService, { ...emptyCluster, ...services.cluster });
     service(ObjectService, { ...emptyObjects, ...services.objects });
+    service(TraceService, { ...emptyTraces, ...services.traces });
     service(EventService, { watchEvents: services.watchEvents ?? idleWatch });
   });
 }
@@ -108,7 +117,7 @@ export function createEventFeed() {
       return streams.size;
     },
     /** 種類 kind のイベントを data で流す。 */
-    push<K extends EventKind>(kind: K, data: Partial<EventData<K>>) {
+    push<K extends EventKind>(kind: K, data: MessageInitShape<(typeof eventSchemas)[K]>) {
       seq += 1;
       const json = toJsonString(eventSchemas[kind], create(eventSchemas[kind], data as never));
       send(eventResponse(`1-${seq}`, kind, json));
