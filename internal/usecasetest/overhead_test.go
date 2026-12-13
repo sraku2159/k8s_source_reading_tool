@@ -227,7 +227,7 @@ func TestOverheadMeterRecordsEachRun(t *testing.T) {
 }
 
 // TestOverheadMeterOutlastsRecordingLimits は、測定が記録の上限の時間と静かな時間より長くかかっても、途中で記録が終わらずに最後まで測って残すことを確かめる（#396 の
-// 通しの測定で、既定の15組が上限の2分で切れた）。追跡ありの3組は、落ち着くのを待つだけで記録の上限の何倍もかかる。
+// 通しの測定で、デフォルトの15組が上限の2分で切れた）。追跡ありの3組は、落ち着くのを待つだけで記録の上限の何倍もかかる。
 func TestOverheadMeterOutlastsRecordingLimits(t *testing.T) {
 	ctx := testContext(t)
 	ms := time.Millisecond

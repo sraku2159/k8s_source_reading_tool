@@ -1,6 +1,6 @@
 # overhead-e2e（Issue #396）
 
-追跡の重さの測定（`usecase.OverheadMeter`）を、本物の kube-apiserver に対して、記録のユースケース（`usecase.Tracing`）とトレースの保存（`tracestore/file`）ごと通して流す。追跡の方式だけ偽物（ステップを出さない）にしているので、追跡ありとなしの差は0のまわりに出るのが正しい。確かめたいのは、既定の15組が記録の上限の時間（`DefaultMaxDuration`、2分）や静かな時間で途中で切れないことと、保存したトレースに組ごとの値が入ること。
+追跡の重さの測定（`usecase.OverheadMeter`）を、本物の kube-apiserver に対して、記録のユースケース（`usecase.Tracing`）とトレースの保存（`tracestore/file`）ごと通して流す。追跡の方式だけ偽物（ステップを出さない）にしているので、追跡ありとなしの差は0のまわりに出るのが正しい。確かめたいのは、デフォルトの15組が記録の上限の時間（`DefaultMaxDuration`、2分）や静かな時間で途中で切れないことと、保存したトレースに組ごとの値が入ること。
 
 ## 使い方
 

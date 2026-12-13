@@ -18,7 +18,7 @@ func runs(gaps ...float64) []domain.OverheadRun {
 	return rs
 }
 
-// TestNewOverheadTakesMediansOfEachSide は、両側の値をそれぞれの中央値にし、組は写して持つことを確かめる。
+// TestNewOverheadTakesMediansOfEachSide は、両側の値をそれぞれの中央値にし、組はコピーして持つことを確かめる。
 func TestNewOverheadTakesMediansOfEachSide(t *testing.T) {
 	in := []domain.OverheadRun{
 		{WithTracing: ms(30), WithoutTracing: ms(12)},
