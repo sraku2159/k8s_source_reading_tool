@@ -29,6 +29,8 @@ type ClusterConfig struct {
 	Events port.EventPublisher
 	// Builders は、ビルドの方法を名前（domain.ComponentDefinition.Builder）で引くもの。
 	Builders map[string]port.Builder
+	// Nodes は、kubelet の代わりに Node を模擬するもの。nil なら Node を用意しない（kubelet を動かす構成など）。
+	Nodes port.NodeSimulator
 	// DependencyReaders は、依存の情報の読み方を名前（domain.DependencyRule.Reader）で引くもの。
 	// 依存に従うソースがなければ空でよい。
 	DependencyReaders map[string]port.DependencyReader
@@ -64,6 +66,7 @@ type Cluster struct {
 	events        port.EventPublisher
 	builders      map[string]port.Builder
 	readers       map[string]port.DependencyReader
+	nodes         port.NodeSimulator
 	workDir       string
 
 	// running は操作を1つずつ行うための印。持っているあいだだけ、下の欄を読み書きする。
@@ -131,6 +134,7 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		events:        cfg.Events,
 		builders:      maps.Clone(cfg.Builders),
 		readers:       maps.Clone(cfg.DependencyReaders),
+		nodes:         cfg.Nodes,
 		workDir:       filepath.Clean(cfg.WorkDir),
 		running:       make(chan struct{}, 1),
 		plans:         map[domain.ComponentName]domain.BuildPlan{},
@@ -165,6 +169,8 @@ func (c *Cluster) lock(ctx context.Context) (func(), error) {
 // Rebuild で渡したもの（なければデフォルト）。
 //
 // ビルドがすべて済んでから、依存する側から順に Stop を呼んで前のプロセスを止め、依存の順に起動し直す。
+// すべて起動したら、Nodes があれば模擬する Node をそろえる（送信より前に Pod を割り当てられるように。
+// docs/experiments/0001-node-simulation.md の「準備の順序」）。そろえられなければエラーを返す（コンポーネントは動いたまま）。
 // 参照先の解決、取り出し、依存の情報の読み取り、ビルドのどれかに失敗したら、動いているコンポーネントは止めずに
 // エラーを返す（動いているコンポーネントのビルドは、そのプロセスを止めない: port.BuildRunner.Build）。
 // 存在しない参照先には domain.ErrNotFound を返す（SourceFetcher.Resolve のエラーを包む）。
@@ -206,6 +212,11 @@ func (c *Cluster) Start(ctx context.Context, pins map[domain.SourceName]domain.S
 			}
 			return err
 		}); err != nil {
+			return nil, err
+		}
+	}
+	if c.nodes != nil {
+		if err := c.step(ctx, StepPrepareNodes, "", func() error { return c.nodes.Sync(ctx) }); err != nil {
 			return nil, err
 		}
 	}

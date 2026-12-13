@@ -30,6 +30,8 @@ const (
 	StepStop       Step = "stop"
 	StepResetData  Step = "reset-data"
 	StepStart      Step = "start"
+	// StepPrepareNodes は、すべて起動したあとに、kubelet の代わりに模擬する Node をそろえること。
+	StepPrepareNodes Step = "prepare-nodes"
 )
 
 // Status は手順の進み具合。
