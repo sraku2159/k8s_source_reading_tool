@@ -199,6 +199,7 @@ func traceResultToProto(r domain.TraceResult) *tracev1.Result {
 			return &tracev1.MergeGroup{Steps: stepIDsToProto(m.Steps), Key: key}
 		}),
 		Uncorrelated: stepIDsToProto(r.Uncorrelated),
+		Unrelated:    stepIDsToProto(r.Unrelated),
 		Overhead:     overhead,
 		FinishedAt:   commonproto.TimeToProto(r.FinishedAt),
 	}
