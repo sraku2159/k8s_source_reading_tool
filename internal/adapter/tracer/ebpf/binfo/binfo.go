@@ -111,7 +111,7 @@ func Open(path string) (*Binary, error) {
 	if err != nil {
 		return nil, fmt.Errorf("binfo: open %s: %w", path, err)
 	}
-	b := &Binary{f: f, funcs: map[string][]*Func{}, inlined: map[string][]InlinedSite{}, types: map[string]dwarf.Offset{}, rtypes: map[uint64]dwarf.Offset{}, files: map[string]bool{}}
+	b := &Binary{f: f}
 	if err := b.load(path); err != nil {
 		f.Close()
 		return nil, fmt.Errorf("binfo: %s: %w", path, err)
@@ -156,9 +156,11 @@ func (b *Binary) load(path string) error {
 	if err := b.loadPCLine(); err != nil {
 		return err
 	}
-	if err := b.index(); err != nil {
+	ix, err := b.buildIndex()
+	if err != nil {
 		return err
 	}
+	b.funcs, b.inlined, b.types, b.rtypes, b.files = ix.funcs, ix.inlined, ix.types, ix.rtypes, ix.files
 	if syms, err := b.f.Symbols(); err == nil {
 		for _, s := range syms {
 			if s.Name == "runtime.types" {
@@ -193,172 +195,6 @@ func (b *Binary) loadPCLine() error {
 		return fmt.Errorf("read .gopclntab: %w", err)
 	}
 	b.pcln = t
-	return nil
-}
-
-// index は DWARF を1回だけ読み、関数、埋め込まれた関数の番地、名前のある型、ファイルを表にする。
-func (b *Binary) index() error {
-	type pendingFunc struct {
-		origin dwarf.Offset
-		f      *Func
-	}
-	// open は、いま中にいる埋め込まれた呼び出しの項目（外から順）。depth はその項目自身の深さ。
-	type openCall struct {
-		origin dwarf.Offset
-		call   InlinedCall
-		depth  int
-	}
-	type pendingSite struct {
-		origin dwarf.Offset
-		site   InlinedSite
-		// parents は、呼んだ側の関数の抽象の項目（Calls と同じ順）。いちばん外の本体の段は 0。
-		parents []dwarf.Offset
-	}
-	var open []openCall
-	abstract := map[dwarf.Offset]string{}
-	var outOfLine []pendingFunc
-	var sites []pendingSite
-	r := b.dw.Reader()
-	var cu *unit
-	var files []*dwarf.LineFile
-	var cur *Func
-	var depth int
-	for {
-		e, err := r.Next()
-		if err != nil {
-			return fmt.Errorf("read DWARF: %w", err)
-		}
-		if e == nil {
-			break
-		}
-		if e.Tag == 0 {
-			depth--
-			continue
-		}
-		for len(open) > 0 && open[len(open)-1].depth >= depth {
-			open = open[:len(open)-1]
-		}
-		switch e.Tag {
-		case dwarf.TagCompileUnit:
-			cu = &unit{}
-			cur = nil
-			open = nil
-			files = nil
-			if v, ok := e.Val(dwarf.AttrLowpc).(uint64); ok {
-				cu.lowPC = v
-			}
-			if v, ok := e.Val(dwarf.AttrAddrBase).(int64); ok {
-				cu.addrBase = uint64(v)
-			}
-			cu.version = b.unitVersion()
-			if lr, err := b.dw.LineReader(e); err == nil && lr != nil {
-				files = lr.Files()
-				for _, file := range files {
-					if file != nil {
-						b.files[file.Name] = true
-					}
-				}
-			}
-			if e.Children {
-				depth = 1
-			}
-			continue
-		case dwarf.TagSubprogram:
-			name, _ := e.Val(dwarf.AttrName).(string)
-			if _, isAbstract := e.Val(dwarf.AttrInline).(int64); isAbstract {
-				abstract[e.Offset] = name
-				break
-			}
-			cur = nil
-			open = nil
-			low, lok := e.Val(dwarf.AttrLowpc).(uint64)
-			if !lok {
-				break
-			}
-			f := &Func{Name: name, Entry: low, End: highPC(e, low), offset: e.Offset, cu: cu}
-			if name != "" {
-				b.funcs[name] = append(b.funcs[name], f)
-				cur = f
-				break
-			}
-			// ほかの箇所に埋め込まれた関数の、埋め込まれていない本体。名前は抽象の項目にある（最適化したビルド）。
-			if origin, ok := e.Val(dwarf.AttrAbstractOrigin).(dwarf.Offset); ok {
-				outOfLine = append(outOfLine, pendingFunc{origin, f})
-				cur = f
-			}
-		case dwarf.TagInlinedSubroutine:
-			origin, ok := e.Val(dwarf.AttrAbstractOrigin).(dwarf.Offset)
-			if !ok || cur == nil {
-				break
-			}
-			var call InlinedCall
-			if i, ok := e.Val(dwarf.AttrCallFile).(int64); ok && i >= 0 && int(i) < len(files) && files[i] != nil {
-				call.File = files[i].Name
-			}
-			if l, ok := e.Val(dwarf.AttrCallLine).(int64); ok {
-				call.Line = int(l)
-			}
-			if pc, ok := b.siteStart(e); ok {
-				// 呼んだ側の段を内側から並べる。この呼び出しの位置は直接の親の中、親の呼び出しの位置はその親の中。
-				ps := pendingSite{origin: origin, site: InlinedSite{PC: pc, Caller: cur, offset: e.Offset}}
-				c := call
-				for i := len(open) - 1; i >= 0; i-- {
-					ps.site.Calls = append(ps.site.Calls, c)
-					ps.parents = append(ps.parents, open[i].origin)
-					c = open[i].call
-				}
-				ps.site.Calls = append(ps.site.Calls, c)
-				ps.parents = append(ps.parents, 0)
-				sites = append(sites, ps)
-			}
-			if e.Children {
-				open = append(open, openCall{origin: origin, call: call, depth: depth})
-			}
-		case dwarf.TagStructType, dwarf.TagPointerType, dwarf.TagTypedef, dwarf.TagBaseType, dwarf.TagInterfaceType:
-			if name, ok := e.Val(dwarf.AttrName).(string); ok && depth == 1 {
-				if _, dup := b.types[name]; !dup || e.Tag != dwarf.TagTypedef {
-					b.types[name] = e.Offset
-				}
-			}
-		}
-		if depth == 1 {
-			if off, ok := runtimeTypeOffset(e); ok {
-				if _, dup := b.rtypes[off]; !dup {
-					b.rtypes[off] = e.Offset
-				}
-			}
-		}
-		if e.Children {
-			depth++
-		}
-	}
-	// 抽象の項目はほかのコンパイル単位にあることもあるので、読み終えてから名前を引く。
-	for _, p := range outOfLine {
-		if name := abstract[p.origin]; name != "" {
-			p.f.Name = name
-			b.funcs[name] = append(b.funcs[name], p.f)
-		}
-	}
-	for _, p := range sites {
-		name := abstract[p.origin]
-		if name == "" {
-			continue
-		}
-		for i, parent := range p.parents {
-			if parent == 0 {
-				p.site.Calls[i].Function = p.site.Caller.Name
-			} else {
-				p.site.Calls[i].Function = abstract[parent]
-			}
-		}
-		b.inlined[name] = append(b.inlined[name], p.site)
-	}
-	for _, ss := range b.inlined {
-		sort.Slice(ss, func(i, j int) bool { return ss[i].PC < ss[j].PC })
-	}
-	for _, fs := range b.funcs {
-		sort.Slice(fs, func(i, j int) bool { return fs[i].Entry < fs[j].Entry })
-	}
 	return nil
 }
 
