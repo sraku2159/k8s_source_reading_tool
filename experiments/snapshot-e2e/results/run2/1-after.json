@@ -1,0 +1,97 @@
+{
+  "copy": "after",
+  "freeze_sec": 0.00127728,
+  "paused_sec": 1.506682927,
+  "dumps": [
+    {
+      "component": "etcd",
+      "dump_sec": 0.209309013,
+      "copy_sec": 0.013805754,
+      "apparent_bytes": 1278355168,
+      "disk_bytes": 39493632,
+      "binary_bytes": 41923294
+    },
+    {
+      "component": "kube-apiserver",
+      "dump_sec": 0.563373123,
+      "copy_sec": 0.05724561,
+      "apparent_bytes": 1573681184,
+      "disk_bytes": 269127680,
+      "binary_bytes": 161793676
+    },
+    {
+      "component": "kube-controller-manager",
+      "dump_sec": 0.393341252,
+      "copy_sec": 0.06166648,
+      "apparent_bytes": 1360890672,
+      "disk_bytes": 105340928,
+      "binary_bytes": 149120011
+    },
+    {
+      "component": "kube-scheduler",
+      "dump_sec": 0.339235205,
+      "copy_sec": 0.037617722,
+      "apparent_bytes": 1343326496,
+      "disk_bytes": 69009408,
+      "binary_bytes": 112194334
+    }
+  ],
+  "opens": [
+    {
+      "component": "etcd",
+      "open_sec": 0.341397912,
+      "goroutines_sec": 0.036751358,
+      "goroutines": 416,
+      "find": "raft",
+      "found_goroutine": 126,
+      "found_function": "go.etcd.io/raft/v3.(*node).run",
+      "scanned": 19,
+      "scan_sec": 0.288483596,
+      "stack_sec": 0.024027826,
+      "frames": 5,
+      "values": 47
+    },
+    {
+      "component": "kube-apiserver",
+      "open_sec": 2.081864303,
+      "goroutines_sec": 0.109740886,
+      "goroutines": 2181,
+      "find": "dispatchEvents",
+      "found_goroutine": 406,
+      "found_function": "k8s.io/apiserver/pkg/storage/cacher.(*Cacher).dispatchEvents",
+      "scanned": 84,
+      "scan_sec": 1.879274924,
+      "stack_sec": 0.025768955,
+      "frames": 5,
+      "values": 43
+    },
+    {
+      "component": "kube-controller-manager",
+      "open_sec": 2.255826905,
+      "goroutines_sec": 0.069370272,
+      "goroutines": 1300,
+      "find": "DeploymentController",
+      "found_goroutine": 456,
+      "found_function": "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).Run",
+      "scanned": 231,
+      "scan_sec": 5.005105416,
+      "stack_sec": 0.030189625,
+      "frames": 8,
+      "values": 37
+    },
+    {
+      "component": "kube-scheduler",
+      "open_sec": 1.340144171,
+      "goroutines_sec": 0.028238414,
+      "goroutines": 213,
+      "find": "ScheduleOne",
+      "found_goroutine": 411,
+      "found_function": "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).ScheduleOne",
+      "scanned": 195,
+      "scan_sec": 4.835794363,
+      "stack_sec": 0.066309482,
+      "frames": 16,
+      "values": 57
+    }
+  ]
+}
