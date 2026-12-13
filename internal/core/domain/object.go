@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 // GroupVersionKind はオブジェクトの種類。
 type GroupVersionKind struct {
 	Group   string
@@ -60,4 +62,13 @@ type ObjectRef struct {
 	UID       string
 	// OwnerUID は、持ち主（ownerReferences のうち controller のもの）の UID。Pod なら ReplicaSet の UID。
 	OwnerUID string
+}
+
+// ObjectChange は、オブジェクトの変更（作成、更新、削除）を受け取ったこと。追跡に頼らずに、送信した処理が
+// 落ち着いた時刻を知るのに使う（追跡の負荷の計測、#396）。
+type ObjectChange struct {
+	// Object は変更されたオブジェクト。分かった項目だけを埋める。
+	Object ObjectRef
+	// At は変更を受け取った時刻（受け取った側の時計）。
+	At time.Time
 }

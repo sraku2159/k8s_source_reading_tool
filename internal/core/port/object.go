@@ -23,3 +23,13 @@ type ObjectSubmitter interface {
 	// 更新と削除で対象がなければ domain.ErrNotFound を返す。
 	Submit(ctx context.Context, obj domain.Object, op domain.Operation) (domain.SubmitResult, error)
 }
+
+// ObjectWatcher は、オブジェクトの変更を受け取る。追跡の負荷を測るときに、追跡に頼らずに送信した処理が落ち着いた
+// 時刻を知るのに使う（#396）。
+type ObjectWatcher interface {
+	// WatchChanges は、namespace の中のオブジェクトの変更（作成、更新、削除）を、受け取った順に流すチャネルを返す。
+	// namespace が空ならすべての namespace を見る。返った時点で見始めており、それより後の変更を流す（前の変更は
+	// 流さない）。種類は問わないが、Event のように変更を記録するためのオブジェクトは除いてよい。チャネルは ctx が
+	// 終わると閉じる。見続けられなくなったときも閉じる。
+	WatchChanges(ctx context.Context, namespace string) (<-chan domain.ObjectChange, error)
+}
