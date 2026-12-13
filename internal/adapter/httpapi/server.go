@@ -85,8 +85,11 @@ type Config struct {
 	Breakpoints Breakpoints
 	// DetailedFunctions は、詳しく記録する関数の一覧と指定。nil なら一覧は空、指定と解除は failed_precondition を返す。
 	DetailedFunctions DetailedFunctions
-	// Sources は、スタックのフレームから開くソースコードと、定義と実装の一覧。nil なら failed_precondition を返す。
+	// Sources は、スタックのフレームから開くソースコードと、定義と実装と呼び出し元の一覧。nil なら failed_precondition を返す。
 	Sources Sources
+	// LineDetails は、ソースコードで選んだ行の周辺情報（行を変更した PR、行で判定している feature gate）。
+	// nil なら failed_precondition を返す。
+	LineDetails LineDetails
 	// LogHeartbeat は、ログの流れで空の応答を送る間隔。0 なら DefaultLogHeartbeat。
 	LogHeartbeat time.Duration
 	// Events は EventService の実装（eventpublisher/eventrpc の Publisher）。
@@ -164,7 +167,7 @@ func New(cfg Config) (*Server, error) {
 	api.Handle(uiv1connect.NewSnapshotServiceHandler(snapshots, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewBreakpointServiceHandler(breakpointService{breakpoints: cfg.Breakpoints}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewDetailedFunctionServiceHandler(detailedFunctionService{detailed: cfg.DetailedFunctions}, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewSourceServiceHandler(sourceService{sources: cfg.Sources}, connect.WithReadMaxBytes(maxRequestBytes)))
+	api.Handle(uiv1connect.NewSourceServiceHandler(sourceService{sources: cfg.Sources, lines: cfg.LineDetails}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle("/", http.NotFoundHandler())
 	s.mux.Handle(APIPrefix+"/", http.StripPrefix(APIPrefix, api))

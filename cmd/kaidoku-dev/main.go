@@ -285,7 +285,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		closers = append(closers, followBreakpoints(ctx, breakpoints, cluster))
 		breakpointsAPI = breakpoints
 	}
-	sourceView, err := newSourceView(env, opts, cluster)
+	sourceView, lineDetails, err := newSourceView(env, opts, cluster, featureGates)
 	if err != nil {
 		return nil, err
 	}
@@ -321,8 +321,10 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		// 詳しく記録する関数の一覧（#372）。記録を始めるときに読む配線は別の PR で、同じ一覧を渡す。
 		DetailedFunctions: usecase.NewDetailedFunctions(),
 
-		// スタックのフレームから開くソースコードと、定義と実装の一覧（#373）。
+		// スタックのフレームから開くソースコードと、定義と実装と呼び出し元の一覧（#373、#380）。
 		Sources: sourceView,
+		// ソースコードで選んだ行の周辺情報（#380）。
+		LineDetails: lineDetails,
 	})
 	if err != nil {
 		return nil, err

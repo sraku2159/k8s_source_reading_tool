@@ -1,17 +1,34 @@
 package main
 
-import "github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+import (
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+)
 
-// newSourceView は、スタックのフレームからソースコードを開き、定義と実装の一覧を返すユースケースを作る（#373）。
-// 参照先は cluster が最後にビルドしたもの。使い終わったら Close で gopls などを閉じる。
-func newSourceView(env Env, opts options, cluster usecase.SourceLister) (*usecase.SourceView, error) {
+// newSourceView は、スタックのフレームからソースコードを開き、定義と実装と呼び出し元の一覧を返すユースケース（#373）と、
+// 選んだ行の周辺情報（行を変更した PR、行で判定している feature gate）を返すユースケース（#380）を作る。
+// 2つは同じ参照先の読み方（sourcebrowser）を使う。参照先は cluster が最後にビルドしたもの。gates は詳細ページの
+// 設定値と同じ feature gate の取得元。使い終わったら SourceView の Close で gopls などを閉じる。
+func newSourceView(env Env, opts options, cluster usecase.SourceLister, gates port.FeatureGateSource) (*usecase.SourceView, *usecase.LineDetails, error) {
 	browser, err := sourceBrowsers.Select(env, opts.use)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	navigators, err := codeNavigators.Select(env, opts.use)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return usecase.NewSourceView(cluster, browser, usecase.CodeNavigatorFactory(navigators))
+	info, err := lineInfoSources.Select(env, opts.use)
+	if err != nil {
+		return nil, nil, err
+	}
+	lines, err := usecase.NewLineDetails(cluster, browser, info, gates)
+	if err != nil {
+		return nil, nil, err
+	}
+	view, err := usecase.NewSourceView(cluster, browser, usecase.CodeNavigatorFactory(navigators))
+	if err != nil {
+		return nil, nil, err
+	}
+	return view, lines, nil
 }

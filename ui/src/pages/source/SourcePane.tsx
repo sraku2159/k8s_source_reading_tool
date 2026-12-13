@@ -11,6 +11,7 @@ import {
   widen,
   type LineRange,
 } from "./source";
+import { LineDetails } from "./LineDetails";
 import { useSourcePage } from "./useSourcePage";
 
 /** 開いている位置。file はフレームのファイル（箱の中の絶対パスでもよい）か、リポジトリからの相対パス。 */
@@ -21,8 +22,8 @@ interface SourceLocation {
 
 /**
  * スタックのフレームから開くソースコード。component を最後にビルドした参照先の file を、line を中心に出す。
- * 識別子を選ぶと、定義へジャンプでき、実装の一覧を出せる。定義や実装を開いたら「戻る」で前の位置に戻れる。
- * その行の permalink を開いたりコピーしたりできる。
+ * 識別子を選ぶと、定義へジャンプでき、実装と呼び出し元の一覧を出せる。定義や実装を開いたら「戻る」で前の位置に
+ * 戻れる。その行の permalink を開いたりコピーしたりできる。選んだ行（はじめは開いた行）の周辺情報も出す。
  */
 export function SourcePane({ component, file, line }: { component: string; file: string; line: number }) {
   const [history, setHistory] = useState<SourceLocation[]>([{ file, line }]);
@@ -77,6 +78,14 @@ interface Selection {
   name: string;
 }
 
+type NavigationKind = "definition" | "implementations" | "callers";
+
+const navigationWords: Record<NavigationKind, { action: string; noun: string }> = {
+  definition: { action: "定義の検索", noun: "定義" },
+  implementations: { action: "実装の検索", noun: "実装" },
+  callers: { action: "呼び出し元の検索", noun: "呼び出し元" },
+};
+
 type Navigation =
   | { state: "idle" }
   | { state: "loading" }
@@ -100,14 +109,15 @@ function SourceBody({
   const [selection, setSelection] = useState<Selection>();
   const [nav, setNav] = useState<Navigation>({ state: "idle" });
 
-  const find = (kind: "definition" | "implementations", sel: Selection) => {
+  const find = (kind: NavigationKind, sel: Selection) => {
     const position = { path: page.path, line: BigInt(sel.line), column: BigInt(sel.column) };
-    const action = kind === "definition" ? "定義の検索" : "実装の検索";
+    const { action, noun } = navigationWords[kind];
     setNav({ state: "loading" });
-    const request =
-      kind === "definition"
-        ? sources.findDefinition({ component, position })
-        : sources.findImplementations({ component, position });
+    const request = {
+      definition: () => sources.findDefinition({ component, position }),
+      implementations: () => sources.findImplementations({ component, position }),
+      callers: () => sources.findCallers({ component, position }),
+    }[kind]();
     request.then(
       ({ links }) => {
         // 定義が1つだけなら、そのまま開く。
@@ -116,12 +126,14 @@ function SourceBody({
           onOpen(links[0]);
           return;
         }
-        setNav({ state: "loaded", title: `${sel.name} の${kind === "definition" ? "定義" : "実装"}`, links });
+        setNav({ state: "loaded", title: `${sel.name} の${noun}`, links });
       },
       (err: unknown) => setNav({ state: "failed", message: describeSourceError(action, err) }),
     );
   };
 
+  // 周辺情報を出す行。識別子を選んだらその行、まだなら開いた行。
+  const detailLine = selection?.line ?? target;
   const shown = lines.slice(range.first - 1, range.last);
   return (
     <>
@@ -188,12 +200,18 @@ function SourceBody({
           </button>{" "}
           <button type="button" disabled={nav.state === "loading"} onClick={() => find("implementations", selection)}>
             実装の一覧
+          </button>{" "}
+          <button type="button" disabled={nav.state === "loading"} onClick={() => find("callers", selection)}>
+            呼び出し元
           </button>
         </div>
       ) : (
-        <p>識別子を選ぶと、定義へジャンプしたり、実装の一覧を出したりできます。</p>
+        <p>
+          識別子を選ぶと、定義へジャンプしたり、実装や呼び出し元の一覧を出したりできます。その行の周辺情報も出します。
+        </p>
       )}
       <NavigationResult nav={nav} onOpen={onOpen} />
+      <LineDetails key={detailLine} component={component} path={page.path} line={detailLine} />
     </>
   );
 }

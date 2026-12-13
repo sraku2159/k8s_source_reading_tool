@@ -160,6 +160,15 @@ const (
 	// SourceServiceFindImplementationsProcedure is the fully-qualified name of the SourceService's
 	// FindImplementations RPC.
 	SourceServiceFindImplementationsProcedure = "/kaidoku.ui.v1.SourceService/FindImplementations"
+	// SourceServiceFindCallersProcedure is the fully-qualified name of the SourceService's FindCallers
+	// RPC.
+	SourceServiceFindCallersProcedure = "/kaidoku.ui.v1.SourceService/FindCallers"
+	// SourceServiceGetLineInfoProcedure is the fully-qualified name of the SourceService's GetLineInfo
+	// RPC.
+	SourceServiceGetLineInfoProcedure = "/kaidoku.ui.v1.SourceService/GetLineInfo"
+	// SourceServiceGetLineFeatureGatesProcedure is the fully-qualified name of the SourceService's
+	// GetLineFeatureGates RPC.
+	SourceServiceGetLineFeatureGatesProcedure = "/kaidoku.ui.v1.SourceService/GetLineFeatureGates"
 	// EventServiceWatchEventsProcedure is the fully-qualified name of the EventService's WatchEvents
 	// RPC.
 	EventServiceWatchEventsProcedure = "/kaidoku.ui.v1.EventService/WatchEvents"
@@ -1439,6 +1448,15 @@ type SourceServiceClient interface {
 	// FindImplementations は、開いたファイルの位置にある interface（またはそのメソッド）の実装の位置を返す。
 	// リポジトリの外の位置は含めない。
 	FindImplementations(context.Context, *connect.Request[v1.FindImplementationsRequest]) (*connect.Response[v1.FindImplementationsResponse], error)
+	// FindCallers は、開いたファイルの位置にある関数を呼んでいる箇所を返す。リポジトリの外の位置は含めない。
+	FindCallers(context.Context, *connect.Request[v1.FindCallersRequest]) (*connect.Response[v1.FindCallersResponse], error)
+	// GetLineInfo は、開いたファイル（path はリポジトリからの相対パス、OpenSourceResponse.path）の line 行目を
+	// 変更した PR と、その PR に書かれた KEP を返す。取得元が失敗したとき（GitHub の認証情報がないなど）は誤りを返す。
+	// GetLineFeatureGates とは別に呼べる。
+	GetLineInfo(context.Context, *connect.Request[v1.GetLineInfoRequest]) (*connect.Response[v1.GetLineInfoResponse], error)
+	// GetLineFeatureGates は、開いたファイルの line 行目が判定している feature gate の、参照先でのデフォルト値、段階、
+	// KEP を返す。判定していなければ空を返す。行がファイルの外なら invalid_argument を返す。
+	GetLineFeatureGates(context.Context, *connect.Request[v1.GetLineFeatureGatesRequest]) (*connect.Response[v1.GetLineFeatureGatesResponse], error)
 }
 
 // NewSourceServiceClient constructs a client for the kaidoku.ui.v1.SourceService service. By
@@ -1470,6 +1488,24 @@ func NewSourceServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(sourceServiceMethods.ByName("FindImplementations")),
 			connect.WithClientOptions(opts...),
 		),
+		findCallers: connect.NewClient[v1.FindCallersRequest, v1.FindCallersResponse](
+			httpClient,
+			baseURL+SourceServiceFindCallersProcedure,
+			connect.WithSchema(sourceServiceMethods.ByName("FindCallers")),
+			connect.WithClientOptions(opts...),
+		),
+		getLineInfo: connect.NewClient[v1.GetLineInfoRequest, v1.GetLineInfoResponse](
+			httpClient,
+			baseURL+SourceServiceGetLineInfoProcedure,
+			connect.WithSchema(sourceServiceMethods.ByName("GetLineInfo")),
+			connect.WithClientOptions(opts...),
+		),
+		getLineFeatureGates: connect.NewClient[v1.GetLineFeatureGatesRequest, v1.GetLineFeatureGatesResponse](
+			httpClient,
+			baseURL+SourceServiceGetLineFeatureGatesProcedure,
+			connect.WithSchema(sourceServiceMethods.ByName("GetLineFeatureGates")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1478,6 +1514,9 @@ type sourceServiceClient struct {
 	openSource          *connect.Client[v1.OpenSourceRequest, v1.OpenSourceResponse]
 	findDefinition      *connect.Client[v1.FindDefinitionRequest, v1.FindDefinitionResponse]
 	findImplementations *connect.Client[v1.FindImplementationsRequest, v1.FindImplementationsResponse]
+	findCallers         *connect.Client[v1.FindCallersRequest, v1.FindCallersResponse]
+	getLineInfo         *connect.Client[v1.GetLineInfoRequest, v1.GetLineInfoResponse]
+	getLineFeatureGates *connect.Client[v1.GetLineFeatureGatesRequest, v1.GetLineFeatureGatesResponse]
 }
 
 // OpenSource calls kaidoku.ui.v1.SourceService.OpenSource.
@@ -1495,6 +1534,21 @@ func (c *sourceServiceClient) FindImplementations(ctx context.Context, req *conn
 	return c.findImplementations.CallUnary(ctx, req)
 }
 
+// FindCallers calls kaidoku.ui.v1.SourceService.FindCallers.
+func (c *sourceServiceClient) FindCallers(ctx context.Context, req *connect.Request[v1.FindCallersRequest]) (*connect.Response[v1.FindCallersResponse], error) {
+	return c.findCallers.CallUnary(ctx, req)
+}
+
+// GetLineInfo calls kaidoku.ui.v1.SourceService.GetLineInfo.
+func (c *sourceServiceClient) GetLineInfo(ctx context.Context, req *connect.Request[v1.GetLineInfoRequest]) (*connect.Response[v1.GetLineInfoResponse], error) {
+	return c.getLineInfo.CallUnary(ctx, req)
+}
+
+// GetLineFeatureGates calls kaidoku.ui.v1.SourceService.GetLineFeatureGates.
+func (c *sourceServiceClient) GetLineFeatureGates(ctx context.Context, req *connect.Request[v1.GetLineFeatureGatesRequest]) (*connect.Response[v1.GetLineFeatureGatesResponse], error) {
+	return c.getLineFeatureGates.CallUnary(ctx, req)
+}
+
 // SourceServiceHandler is an implementation of the kaidoku.ui.v1.SourceService service.
 type SourceServiceHandler interface {
 	// OpenSource は、component の file（フレームのファイル。リポジトリからの相対パスか、箱の中の絶対パス）を開き、
@@ -1508,6 +1562,15 @@ type SourceServiceHandler interface {
 	// FindImplementations は、開いたファイルの位置にある interface（またはそのメソッド）の実装の位置を返す。
 	// リポジトリの外の位置は含めない。
 	FindImplementations(context.Context, *connect.Request[v1.FindImplementationsRequest]) (*connect.Response[v1.FindImplementationsResponse], error)
+	// FindCallers は、開いたファイルの位置にある関数を呼んでいる箇所を返す。リポジトリの外の位置は含めない。
+	FindCallers(context.Context, *connect.Request[v1.FindCallersRequest]) (*connect.Response[v1.FindCallersResponse], error)
+	// GetLineInfo は、開いたファイル（path はリポジトリからの相対パス、OpenSourceResponse.path）の line 行目を
+	// 変更した PR と、その PR に書かれた KEP を返す。取得元が失敗したとき（GitHub の認証情報がないなど）は誤りを返す。
+	// GetLineFeatureGates とは別に呼べる。
+	GetLineInfo(context.Context, *connect.Request[v1.GetLineInfoRequest]) (*connect.Response[v1.GetLineInfoResponse], error)
+	// GetLineFeatureGates は、開いたファイルの line 行目が判定している feature gate の、参照先でのデフォルト値、段階、
+	// KEP を返す。判定していなければ空を返す。行がファイルの外なら invalid_argument を返す。
+	GetLineFeatureGates(context.Context, *connect.Request[v1.GetLineFeatureGatesRequest]) (*connect.Response[v1.GetLineFeatureGatesResponse], error)
 }
 
 // NewSourceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1535,6 +1598,24 @@ func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(sourceServiceMethods.ByName("FindImplementations")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sourceServiceFindCallersHandler := connect.NewUnaryHandler(
+		SourceServiceFindCallersProcedure,
+		svc.FindCallers,
+		connect.WithSchema(sourceServiceMethods.ByName("FindCallers")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sourceServiceGetLineInfoHandler := connect.NewUnaryHandler(
+		SourceServiceGetLineInfoProcedure,
+		svc.GetLineInfo,
+		connect.WithSchema(sourceServiceMethods.ByName("GetLineInfo")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sourceServiceGetLineFeatureGatesHandler := connect.NewUnaryHandler(
+		SourceServiceGetLineFeatureGatesProcedure,
+		svc.GetLineFeatureGates,
+		connect.WithSchema(sourceServiceMethods.ByName("GetLineFeatureGates")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/kaidoku.ui.v1.SourceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SourceServiceOpenSourceProcedure:
@@ -1543,6 +1624,12 @@ func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOp
 			sourceServiceFindDefinitionHandler.ServeHTTP(w, r)
 		case SourceServiceFindImplementationsProcedure:
 			sourceServiceFindImplementationsHandler.ServeHTTP(w, r)
+		case SourceServiceFindCallersProcedure:
+			sourceServiceFindCallersHandler.ServeHTTP(w, r)
+		case SourceServiceGetLineInfoProcedure:
+			sourceServiceGetLineInfoHandler.ServeHTTP(w, r)
+		case SourceServiceGetLineFeatureGatesProcedure:
+			sourceServiceGetLineFeatureGatesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1562,6 +1649,18 @@ func (UnimplementedSourceServiceHandler) FindDefinition(context.Context, *connec
 
 func (UnimplementedSourceServiceHandler) FindImplementations(context.Context, *connect.Request[v1.FindImplementationsRequest]) (*connect.Response[v1.FindImplementationsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.FindImplementations is not implemented"))
+}
+
+func (UnimplementedSourceServiceHandler) FindCallers(context.Context, *connect.Request[v1.FindCallersRequest]) (*connect.Response[v1.FindCallersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.FindCallers is not implemented"))
+}
+
+func (UnimplementedSourceServiceHandler) GetLineInfo(context.Context, *connect.Request[v1.GetLineInfoRequest]) (*connect.Response[v1.GetLineInfoResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.GetLineInfo is not implemented"))
+}
+
+func (UnimplementedSourceServiceHandler) GetLineFeatureGates(context.Context, *connect.Request[v1.GetLineFeatureGatesRequest]) (*connect.Response[v1.GetLineFeatureGatesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.GetLineFeatureGates is not implemented"))
 }
 
 // EventServiceClient is a client for the kaidoku.ui.v1.EventService service.

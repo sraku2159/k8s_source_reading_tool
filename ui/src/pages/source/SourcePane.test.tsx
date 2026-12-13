@@ -155,6 +155,90 @@ describe("SourcePane", () => {
     expect(fake.opened.at(-1)).toMatchObject({ file: "pkg/controller/utils.go", line: 90n });
   });
 
+  it("lists the callers of a selected function", async () => {
+    const fake = fakeSources({
+      findCallers: (req) => {
+        expect(req.position).toMatchObject({ path: "pkg/controller/deployment/sync.go", line: 3n });
+        return { links: [{ position: { path: "pkg/controller/utils.go", line: 42n, column: 9n } }] };
+      },
+    });
+    show(fake.service);
+    const line = await screen.findByRole("listitem", { name: "3 行目" });
+    fireEvent.click(within(line).getByRole("button", { name: "syncDeployment" }));
+    fireEvent.click(screen.getByRole("button", { name: "呼び出し元" }));
+    const list = await screen.findByRole("list", { name: "syncDeployment の呼び出し元" });
+    fireEvent.click(within(list).getByRole("button", { name: "pkg/controller/utils.go:42" }));
+    await screen.findByText("pkg/controller/utils.go:42");
+    expect(fake.opened.at(-1)).toMatchObject({ file: "pkg/controller/utils.go", line: 42n });
+  });
+
+  it("shows the feature gates checked on the line and the pull requests that changed it, for the selected line", async () => {
+    const asked: string[] = [];
+    const kep = {
+      number: 2837n,
+      title: "Pod level resources",
+      url: "https://github.com/kubernetes/enhancements/issues/2837",
+    };
+    const fake = fakeSources({
+      getLineFeatureGates: (req) => {
+        asked.push(`gates ${req.component} ${req.path}:${req.line.toString()}`);
+        return req.line === 4n ? { gates: [{ name: "PodLevelResources", stage: "alpha", kep }] } : {};
+      },
+      getLineInfo: (req) => {
+        asked.push(`info ${req.path}:${req.line.toString()}`);
+        return {
+          pullRequests: [
+            {
+              number: 123n,
+              title: "Add pod level resources",
+              url: "https://github.com/kubernetes/kubernetes/pull/123",
+              keps: [kep],
+            },
+          ],
+        };
+      },
+    });
+    show(fake.service);
+    const opened = await screen.findByRole("region", { name: "5 行目について" });
+    const prs = await within(opened).findByRole("list", { name: "この行を変更した PR" });
+    expect(within(prs).getByRole("link", { name: "#123 Add pod level resources" }).getAttribute("href")).toBe(
+      "https://github.com/kubernetes/kubernetes/pull/123",
+    );
+    expect(within(prs).getByRole("link", { name: "KEP-2837 Pod level resources" })).toBeTruthy();
+    expect(within(opened).queryByRole("list", { name: "この行で判定している feature gate" })).toBeNull();
+
+    fireEvent.click(within(screen.getByRole("listitem", { name: "4 行目" })).getByRole("button", { name: "Get" }));
+    const selected = await screen.findByRole("region", { name: "4 行目について" });
+    const gates = await within(selected).findByRole("list", { name: "この行で判定している feature gate" });
+    expect(gates.textContent).toBe("PodLevelResources: デフォルトは無効（アルファ） KEP-2837 Pod level resources");
+    expect(asked).toEqual([
+      "info pkg/controller/deployment/sync.go:5",
+      "gates kube-controller-manager pkg/controller/deployment/sync.go:5",
+      "info pkg/controller/deployment/sync.go:4",
+      "gates kube-controller-manager pkg/controller/deployment/sync.go:4",
+    ]);
+  });
+
+  it("shows the feature gates even when the pull requests cannot be read", async () => {
+    show(
+      fakeSources({
+        getLineInfo: () => {
+          throw new ConnectError("github: no token", Code.Internal);
+        },
+        getLineFeatureGates: () => ({
+          gates: [{ name: "SidecarContainers", default: true, stage: "ga", lockToDefault: true }],
+        }),
+      }).service,
+    );
+    const region = await screen.findByRole("region", { name: "5 行目について" });
+    expect((await within(region).findByRole("alert")).textContent).toBe(
+      "この行を変更した PR の読み込みに失敗しました（internal）: github: no token",
+    );
+    expect((await within(region).findByRole("list", { name: "この行で判定している feature gate" })).textContent).toBe(
+      "SidecarContainers: デフォルトは有効（GA、デフォルト値に固定）",
+    );
+  });
+
   it("says when nothing is found or the search fails", async () => {
     const fake = fakeSources({
       findDefinition: () => ({ links: [] }),
