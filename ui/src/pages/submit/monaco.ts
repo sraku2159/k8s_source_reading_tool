@@ -7,6 +7,7 @@ import "monaco-editor/languages/definitions/yaml/register";
 import { configureMonacoYaml } from "monaco-yaml";
 import { acceptLegacyWebWorkerOptions } from "./legacyWorker";
 import type { JsonSchema } from "./schema";
+import { schemaUri } from "./schemaUri";
 import YamlWorker from "./yaml.worker?worker";
 
 /** worker を名前（label）から作る。monaco-yaml の worker は yaml、ほかは Monaco の editor.worker。 */
@@ -41,9 +42,6 @@ export const manifestUri = monaco.Uri.parse(`inmemory://kaidoku/${manifestFile}`
 export function setManifestSchema(id: string | undefined, schema: JsonSchema | undefined): Promise<void> {
   return monacoYaml.update({
     enableSchemaRequest: false,
-    schemas:
-      id && schema
-        ? [{ uri: `kaidoku://schemas/${encodeURIComponent(id)}.json`, fileMatch: [`**/${manifestFile}`], schema }]
-        : [],
+    schemas: id && schema ? [{ uri: schemaUri(id), fileMatch: [`**/${manifestFile}`], schema }] : [],
   });
 }

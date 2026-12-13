@@ -3,6 +3,7 @@
 // それから $initialize などの要求）で動き、スキーマの説明と補完を返すことを確かめる（#288）。ブラウザの代わりに、
 // worker の大域（self.onmessage と postMessage）をこのプロセスの中に作り、Monaco の WebWorkerClient でつなぐ。
 import { describe, expect, it } from "vitest";
+import { schemaUri } from "./schemaUri";
 
 type Listener = (msg: unknown) => void;
 
@@ -61,7 +62,8 @@ describe("yaml.worker with the worker protocol of monaco-editor 0.58", () => {
       validate: true,
       isKubernetes: false,
       format: { enable: false },
-      schemas: [{ uri: "kaidoku://schemas/pod.json", fileMatch: ["**/submit-manifest.yaml"], schema }],
+      // 本物のページと同じく、種類の ID（core group の Pod は /v1/Pod）から URI を作る。
+      schemas: [{ uri: schemaUri("/v1/Pod"), fileMatch: ["**/submit-manifest.yaml"], schema }],
     });
     await worker.$acceptNewModel({
       url: uri,
