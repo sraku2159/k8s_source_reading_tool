@@ -251,6 +251,17 @@ func (s *Store) AppendStep(ctx context.Context, id domain.TraceID, step domain.S
 	return nil
 }
 
+// AppendSnapshot は port.TraceStore を満たす。版 3 の形式には印を書く場所がないので、版 4 にするまで
+// （#156）は、トレースがあり完了していなければ domain.ErrNotReady を返す。
+func (s *Store) AppendSnapshot(ctx context.Context, id domain.TraceID, _ domain.SnapshotMark) error {
+	unlock, err := s.lockForWrite(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return fmt.Errorf("file trace store: trace %q: snapshot marks need format version 4: %w", id, domain.ErrNotReady)
+}
+
 // Finish は port.TraceStore を満たす。
 func (s *Store) Finish(ctx context.Context, id domain.TraceID, result domain.TraceResult) error {
 	unlock, err := s.lockForWrite(ctx, id)

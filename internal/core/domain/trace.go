@@ -108,12 +108,23 @@ type TraceResult struct {
 	FinishedAt   time.Time
 }
 
+// SnapshotMark は、トレースを記録している途中に取ったスナップショットの印（docs/decisions/0011-snapshot-storage.md の印1）。
+// ステップと同じ時間の軸に並べて表示する。ダンプの中身はスナップショットの目録（port.Snapshots）の側にあり、
+// トレースを人に渡したときにも、どこで瞬間を取ったかが分かるように印だけを持つ。
+type SnapshotMark struct {
+	ID SnapshotID
+	// TakenAt は、スナップショットを取った時刻（Snapshot.TakenAt）。
+	TakenAt time.Time
+}
+
 // Trace は保存したトレース。Result が nil のトレースは記録の途中。
 type Trace struct {
 	ID     TraceID
 	Header TraceHeader
 	Steps  []Step
-	Result *TraceResult
+	// Snapshots は、記録の途中に取ったスナップショットの印。足した順に並べる。
+	Snapshots []SnapshotMark
+	Result    *TraceResult
 }
 
 // TraceSummary はトレースの一覧に出す要約。
