@@ -39,12 +39,14 @@ func (s *swappableTargets) set(processes ...domain.Process) {
 	}
 }
 
-// countingDebugger は、取り付けと取り外しの回数を数える。
+// countingDebugger は、取り付けと取り外しの回数と、ブレークポイントを置いたプロセスを数える。
 type countingDebugger struct {
 	port.Debugger
 	mu       sync.Mutex
 	attaches []domain.Process
 	detaches int
+	// placed は、SetBreakpoint が成功したプロセス（置いた順、重ねて入る）。
+	placed []domain.Process
 }
 
 func (d *countingDebugger) Attach(ctx context.Context, p domain.Process) (port.DebugSession, error) {
@@ -55,7 +57,14 @@ func (d *countingDebugger) Attach(ctx context.Context, p domain.Process) (port.D
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.attaches = append(d.attaches, p)
-	return &countingSession{DebugSession: s, d: d}, nil
+	return &countingSession{DebugSession: s, d: d, p: p}, nil
+}
+
+// placedOn は、p にブレークポイントを置いたかを返す。
+func (d *countingDebugger) placedOn(p domain.Process) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Contains(d.placed, p)
 }
 
 func (d *countingDebugger) counts() (attaches []domain.Process, detaches int) {
@@ -67,6 +76,17 @@ func (d *countingDebugger) counts() (attaches []domain.Process, detaches int) {
 type countingSession struct {
 	port.DebugSession
 	d *countingDebugger
+	p domain.Process
+}
+
+func (s *countingSession) SetBreakpoint(ctx context.Context, loc domain.Location) (domain.Breakpoint, error) {
+	bp, err := s.DebugSession.SetBreakpoint(ctx, loc)
+	if err == nil {
+		s.d.mu.Lock()
+		s.d.placed = append(s.d.placed, s.p)
+		s.d.mu.Unlock()
+	}
+	return bp, err
 }
 
 func (s *countingSession) Detach(ctx context.Context) error {
@@ -355,13 +375,11 @@ func TestBreakpointsFollowTargetChanges(t *testing.T) {
 
 	s.targets.set(bpKCMRestarted, bpEtcd)
 	w.changes <- struct{}{}
+	// 取り付けたあとに置き直すので、取り付けではなく置き終えたことを待ってから当てる（#447）。
 	deadline := time.Now().Add(10 * time.Second)
-	for {
-		if attaches, _ := s.counting.counts(); slices.Contains(attaches, bpKCMRestarted) {
-			break
-		}
+	for !s.counting.placedOn(bpKCMRestarted) {
 		if time.Now().After(deadline) {
-			t.Fatal("Follow did not attach to the restarted process")
+			t.Fatal("Follow did not set the breakpoint on the restarted process")
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
