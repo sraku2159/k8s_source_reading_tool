@@ -6,7 +6,7 @@ import (
 )
 
 // デバッガ: Delve のブレークポイント。dlv は Attach のときに、対象の Go の版に合う版を mise exec で動かす
-// （docs/decisions/0005）。作るだけでは dlv を動かさない。
+// （docs/decisions/0005）。-delve-dir があれば、その置き場の dlv を動かす（0015）。作るだけでは dlv を動かさない。
 func init() {
-	debuggers.Register("delve", func(Env) (port.Debugger, error) { return delve.NewDebugger(delve.Config{}), nil })
+	debuggers.Register("delve", func(env Env) (port.Debugger, error) { return delve.NewDebugger(delveConfig(env)), nil })
 }

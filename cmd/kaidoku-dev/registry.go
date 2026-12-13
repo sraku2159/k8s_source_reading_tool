@@ -49,6 +49,10 @@ type Env struct {
 	Hosts            map[domain.ComponentName]string
 	BindAddress      string
 	AdvertiseAddress string
+	// DelveDir は、箱のエージェントのとき、Delve の置き場（-delve-dir、docs/decisions/0015-delve-in-shared-volume.md）。
+	// componentruntime はビルドのあとにここへ Delve を入れ、Delve を使う拡張点はここの dlv を動かす。空なら
+	// mise exec で動かす。
+	DelveDir string
 }
 
 // registry は、1つの拡張点の実装の登録。

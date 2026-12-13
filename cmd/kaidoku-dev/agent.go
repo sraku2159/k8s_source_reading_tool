@@ -36,6 +36,8 @@ type agentOptions struct {
 	hosts     map[domain.ComponentName]string
 	bind      string
 	advertise string
+	// delveDir は Delve の置き場（絶対パス、docs/decisions/0015-delve-in-shared-volume.md）。空なら mise exec で動かす。
+	delveDir string
 }
 
 func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, error) {
@@ -60,9 +62,13 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, error) {
 	})
 	fs.StringVar(&opts.bind, "bind", "", "起動の引数の {{bind}} の値（コンポーネントが待ち受けるアドレス。既定は 127.0.0.1）")
 	fs.StringVar(&opts.advertise, "advertise", "", "起動の引数の {{advertise}} の値。IP かホスト名で、ホスト名なら起動のときに引いた IPv4 を使う（既定は 127.0.0.1）")
+	fs.StringVar(&opts.delveDir, "delve-dir", "", "Delve の置き場（絶対パス）。ビルドが成功したらソースの Go の版に合う Delve をここに入れ、追う・止める・ダンプを開くときはここの dlv を動かす（既定は mise exec で動かす）")
 	useFlag(fs, opts.use)
 	if err := fs.Parse(args); err != nil {
 		return agentOptions{}, err
+	}
+	if opts.delveDir != "" && !filepath.IsAbs(opts.delveDir) {
+		return agentOptions{}, fmt.Errorf("agent: -delve-dir %q must be an absolute path", opts.delveDir)
 	}
 	if fs.NArg() > 0 {
 		return agentOptions{}, fmt.Errorf("agent: unexpected arguments %q", fs.Args())
@@ -177,6 +183,7 @@ func agentEnv(opts agentOptions, creds domain.AgentCredentials, advertise string
 		Hosts:                 opts.hosts,
 		BindAddress:           opts.bind,
 		AdvertiseAddress:      advertise,
+		DelveDir:              opts.delveDir,
 	}
 }
 
