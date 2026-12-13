@@ -72,7 +72,10 @@ snap send1
 for p in $procs; do kill -0 "$(pid "$p")" 2>/dev/null || echo "$p died" >> "$out/status.txt"; done
 grep -h "leaderelection lost\|failed to renew lease" "$RUN/kcm.log" "$RUN/sched.log" > "$out/lease.txt"
 # Tracer は KAIDOKU_EXP_DUR が過ぎると自分で外して終わる（途中で止めると tracefs に uprobe が残るので待つ）
-if [ -n "$rec" ]; then wait "$rec"; echo "recorder_exit=$?" >> "$out/status.txt"; fi
+if [ -n "$rec" ]; then
+  wait "$rec"; echo "recorder_exit=$?" >> "$out/status.txt"
+  echo "uprobe_events=$(wc -l < /sys/kernel/tracing/uprobe_events)" >> "$out/status.txt"   # 外れたら 0
+fi
 cp "$RUN/audit.log" "$out/audit.log"
 stop_all
 rm -f "$out/events.jsonl.ready"
