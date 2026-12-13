@@ -35,7 +35,7 @@ const domainReasons: Readonly<Record<string, string>> = {
 
 function reasonFor(e: ConnectError, reasons: FailureReasons): string | undefined {
   const kind = e.metadata.get(domainErrorHeader);
-  const known = kind === null ? undefined : domainReasons[kind];
+  const known = kind !== null && Object.hasOwn(domainReasons, kind) ? domainReasons[kind] : undefined;
   return known ?? reasons[e.code] ?? commonReasons[e.code];
 }
 

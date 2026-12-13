@@ -43,6 +43,9 @@ describe("failureMessage", () => {
     expect(failureMessage("取得", new ConnectError("tracefs is missing", Code.FailedPrecondition), page)).toBe(
       "取得に失敗しました。この起動のしかたでは使えません（failed_precondition）: tracefs is missing",
     );
+    expect(failureMessage("取得", withKind("x", "__proto__"), page)).toBe(
+      "取得に失敗しました。この起動のしかたでは使えません（failed_precondition）: x",
+    );
   });
 
   it("reads the kind from the error's metadata", () => {
