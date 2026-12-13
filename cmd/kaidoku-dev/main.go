@@ -48,6 +48,9 @@ type options struct {
 	// tracer は、登録された tracer の代わりに使う追跡の方式（バックエンドの箱の、箱のエージェント越しの実装）。
 	// nil なら、-use で tracer を選んだときだけ記録を組み立てる。
 	tracer port.Tracer
+	// snapshots は、スナップショットを取る実装（バックエンドの箱の、箱のエージェント越しの実装）。nil なら
+	// スナップショットの操作を組み立てない。
+	snapshots port.Snapshots
 }
 
 func parseOptions(args []string, stderr io.Writer) (options, error) {
@@ -246,6 +249,10 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	snapshots, err := newSnapshots(opts.snapshots, cluster, traces, recording)
+	if err != nil {
+		return nil, err
+	}
 	relay, err := cluster.RelayStates(ctx)
 	if err != nil {
 		return nil, err
@@ -263,6 +270,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		Submitter:  submitter,
 		Traces:     traces,
 		Recording:  recording,
+		Snapshots:  snapshots,
 		Events:     events,
 		Publisher:  events,
 		UI:         web.UI(),
