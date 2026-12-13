@@ -1,0 +1,54 @@
+👾 kernel | [1940620.669738] Unable to handle kernel NULL pointer dereference at virtual address 0000000000000020
+👾 kernel | [1940620.669770] Mem abort info:
+👾 kernel | [1940620.669774]   ESR = 0x0000000096000007
+👾 kernel | [1940620.669780]   EC = 0x25: DABT (current EL), IL = 32 bits
+👾 kernel | [1940620.669787]   SET = 0, FnV = 0
+👾 kernel | [1940620.669791]   EA = 0, S1PTW = 0
+👾 kernel | [1940620.669795]   FSC = 0x07: level 3 translation fault
+👾 kernel | [1940620.669800] Data abort info:
+👾 kernel | [1940620.669804]   ISV = 0, ISS = 0x00000007, ISS2 = 0x00000000
+👾 kernel | [1940620.669810]   CM = 0, WnR = 0, TnD = 0, TagAccess = 0
+👾 kernel | [1940620.669817]   GCS = 0, Overlay = 0, DirtyBit = 0
+👾 kernel | [1940620.669822] user pgtable: 4k pages, 48-bit VAs, pgdp=00000003db0ad000
+👾 kernel | [1940620.669829] [0000000000000020] pgd=08000002b3397403, p4d=08000002b3397403, pud=08000003da998403, pmd=08000003da99a403, pte=0000000000000000
+👾 kernel | [1940620.670827] Internal error: Oops: 0000000096000007 [#1]  SMP
+👾 kernel | [1940620.671105] Modules linked in: cfg80211
+👾 kernel | [1940620.671500] CPU: 5 UID: 0 PID: 151271 Comm: kaidoku-dev Not tainted 7.2.12-orbstack-00394-gbecdd6130068 #1 PREEMPTLAZY 
+👾 kernel | [1940620.671516] Hardware name: orbstack,virt (DT)
+👾 kernel | [1940620.671526] pstate: 81400005 (Nzcv daif +PAN -UAO -TCO +DIT -SSBS BTYPE=--)
+👾 kernel | [1940620.671541] pc : down_write+0x2c/0x78
+👾 kernel | [1940620.672782] lr : uprobe_apply+0x30/0x160
+👾 kernel | [1940620.673013] sp : ffff00036679bb70
+👾 kernel | [1940620.673019] x29: ffff00036679bb70 x28: ffff0003576eb8a0 x27: ffff00035d313c00
+👾 kernel | [1940620.673037] x26: 0000000000000000 x25: ffffc13aa9967488 x24: 0000000000000000
+👾 kernel | [1940620.673050] x23: 0000000000000000 x22: ffff0000f2182000 x21: 0000000000000001
+👾 kernel | [1940620.673068] x20: ffff0000f2181f98 x19: ffff00036013da00 x18: 0000000000000001
+👾 kernel | [1940620.673085] x17: 0000000000010000 x16: 0000000000fb9fff x15: 0000000000000008
+👾 kernel | [1940620.673097] x14: ffffc13aa9707700 x13: 0000000173a71ddf x12: 0000001080000010
+👾 kernel | [1940620.673107] x11: 000000000000169c x10: 0000000000000001 x9 : 0000000000000001
+👾 kernel | [1940620.673118] x8 : 0000000000000000 x7 : 0000000000000001 x6 : 0000000000000001
+👾 kernel | [1940620.673128] x5 : 0000000000000000 x4 : 0000000000000000 x3 : ffffc13aa9806158
+👾 kernel | [1940620.673148] x2 : 0000000000000001 x1 : ffff0000f2181f98 x0 : 0000000000000020
+👾 kernel | [1940620.673160] Call trace:
+👾 kernel | [1940620.673164]  down_write+0x2c/0x78 (P)
+👾 kernel | [1940620.673172]  uprobe_apply+0x30/0x160
+👾 kernel | [1940620.673180]  trace_uprobe_register+0x120/0x1d0
+👾 kernel | [1940620.673194]  perf_trace_event_init+0x78/0x2d8
+👾 kernel | [1940620.673206]  perf_trace_init+0xb0/0xd8
+👾 kernel | [1940620.673213]  perf_tp_event_init+0x30/0x68
+👾 kernel | [1940620.673334]  perf_try_init_event+0x58/0x248
+👾 kernel | [1940620.673343]  perf_event_alloc+0x434/0xa30
+👾 kernel | [1940620.673349]  __arm64_sys_perf_event_open+0x3e4/0x968
+👾 kernel | [1940620.673609]  do_el0_svc+0x70/0xe8
+👾 kernel | [1940620.673621]  el0_svc+0x28/0x78
+👾 kernel | [1940620.673632]  el0t_64_sync_handler+0x40/0x100
+👾 kernel | [1940620.673641]  el0t_64_sync+0x154/0x158
+👾 kernel | [1940620.673654] Code: b9400a69 11000529 b9000a69 52800029 (c8e87c09) 
+👾 kernel | [1940620.673666] ---[ end trace 0000000000000000 ]---
+👾 kernel | [1940620.673674] Kernel panic - not syncing: Oops: Fatal exception
+👾 kernel | [1940620.674009] SMP: stopping secondary CPUs
+👾 kernel | [1940620.676321] Kernel Offset: 0x413a27a00000 from 0xffff800080000000
+👾 kernel | [1940620.676333] PHYS_OFFSET: 0x80000000
+👾 kernel | [1940620.676338] CPU features: 0x00000000,00300008,a2420500,040e7403
+👾 kernel | [1940620.676348] Memory Limit: none
+🌲 vmgr | time="12-13 20:08:26" level=info msg="[VM] stopped"

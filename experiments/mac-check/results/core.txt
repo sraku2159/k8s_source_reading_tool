@@ -1,0 +1,46 @@
+[New LWP 11]
+[New LWP 10]
+[New LWP 9]
+[New LWP 8]
+warning: Missing auto-load script at offset 0 in section .debug_gdb_scripts
+of file /opt/kaidoku/bin/spin.
+Use `info auto-load python-scripts [REGEXP]' to list them.
+0x000000000001f660 in internal/runtime/syscall/linux.Syscall6.abi0 ()
+Saved corefile /cores/spin.6
+[Inferior 1 (process 6) detached]
+Type 'help' for list of commands.
+(dlv) 174
+(dlv) 0  0x0000000000087dc0 in [1mruntime.gopark[0m
+   at [1mruntime.proc.go:475[0m
+       unlockf = runtime.resetForSleep
+       lock = unsafe.Pointer(0x0)
+       reason = waitReasonSleep (14)
+       traceReason = traceBlockSleep (14)
+       traceskip = 1
+       mp = (*runtime.m)(0x18b020)
+       gp = (*runtime.g)(0x38f986ac21e0)
+       status = (unreadable could not find loclist entry at 0x24541 for address 0x87dc0)
+
+1  0x000000000008a388 in [1mtime.Sleep[0m
+   at [1mruntime.time.go:368[0m
+       ns = 10000000
+       gp = (*runtime.g)(0x38f986ac21e0)
+       t = (unreadable could not find loclist entry at 0x24ed4 for address 0x8a388)
+       now = (unreadable could not find loclist entry at 0x24eff for address 0x8a388)
+       when = (unreadable could not find loclist entry at 0x24f18 for address 0x8a388)
+
+2  0x00000000000b8294 in [1mmain.main[0m
+   at container-tracing.cmd/spin/[1mmain.go:57[0m
+       it = (*main.item)(0x38f986b3ae50)
+
+3  0x0000000000058080 in [1mruntime.main[0m
+   at [1mruntime.proc.go:302[0m
+       mp = (*runtime.m)(0x18b020)
+       needUnlock = false
+       last = (*runtime.moduledata)(0x180280)
+       fn = (unreadable empty OP stack)
+
+4  0x000000000008d174 in [1mruntime.goexit[0m
+   at [1mruntime.asm_arm64.s:1039[0m
+
+(dlv) 

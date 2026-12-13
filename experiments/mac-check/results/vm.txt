@@ -1,0 +1,5 @@
+kernel: 7.2.12-orbstack-00394-gbecdd6130068
+btf: /sys/kernel/btf/vmlinux
+yama: 1
+uprobe_pmu: 9
+tracefs: ls: cannot access '/sys/kernel/tracing/uprobe_events': No such file or directory
