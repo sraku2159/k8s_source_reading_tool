@@ -5,6 +5,11 @@ import type { TraceSummary } from "../../gen/ui/v1/ui_pb";
 /** URL の検索の項目の名前。送信したオブジェクトの種類（Deployment など）で一覧を絞る（ListTracesRequest.kind）。 */
 export const kindParam = "kind";
 
+/** トレースのページの URL。 */
+export function traceUrl(traceId: string): string {
+  return `/traces/${encodeURIComponent(traceId)}`;
+}
+
 /** トレースの一覧の URL。kind を渡すと、その種類で絞る。 */
 export function traceListUrl(kind?: string): string {
   return kind ? `/traces?${new URLSearchParams({ [kindParam]: kind }).toString()}` : "/traces";

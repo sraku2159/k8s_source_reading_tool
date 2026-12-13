@@ -1,4 +1,5 @@
-import { Link, Outlet, useParams } from "react-router";
+import { useEffect, useEffectEvent } from "react";
+import { Link, Outlet, useParams, useSearchParams } from "react-router";
 import type { Trace } from "../gen/ui/v1/ui_pb";
 import { objectLabel, operationLabel } from "./trace/traceList";
 import {
@@ -12,12 +13,15 @@ import {
   type TraceView,
 } from "./trace/traceView";
 import type { TraceOutlet } from "./trace/traceOutlet";
+import { recordingEnded, useRecording } from "./trace/useRecording";
 import { useTrace } from "./trace/useTrace";
 
 /**
  * 1つのトレース。コンポーネントをまたいだ処理のステップを記録した順に並べ、workqueue で1回の処理にまとまった
  * ステップと、繰り返したステップの回数を示し、最後に関連付けられなかった処理を出す。記録の途中は、加わった
  * ステップを足していく。子のページ（ステップ）も表示し、読んだトレースを子のページに渡す（TraceOutlet）。
+ * 送信したデータに関係しない処理は既定で隠し、URL の unrelated=show で出す（リンクで同じ表示を渡せるように）。
+ * 記録の途中は記録の状態を読み、記録が終わったら取り直して、関連付けと関係しない処理の分け方を出す。
  */
 export function TracePage() {
   const { traceId = "" } = useParams();
@@ -32,6 +36,16 @@ export function TracePage() {
 
 function TraceBody({ traceId }: { traceId: string }) {
   const { trace, reload } = useTrace(traceId);
+  const recording = trace.state === "loaded" && trace.trace.result === undefined;
+  const { status } = useRecording({ active: recording });
+  // 終わったと分かったときに1回だけ取り直す（状態を読み直すたびには取り直さない）。
+  const ended = recording && recordingEnded(traceId, status);
+  const onEnded = useEffectEvent(reload);
+  useEffect(() => {
+    if (ended) {
+      onEnded();
+    }
+  }, [ended]);
   return (
     <>
       <TraceSummary trace={trace} reload={reload} />
@@ -41,6 +55,8 @@ function TraceBody({ traceId }: { traceId: string }) {
 }
 
 function TraceSummary({ trace, reload }: ReturnType<typeof useTrace>) {
+  const [params] = useSearchParams();
+  const showUnrelated = params.get(unrelatedParam) === "show";
   switch (trace.state) {
     case "loading":
       return <p>トレースを取得中</p>;
@@ -50,7 +66,7 @@ function TraceSummary({ trace, reload }: ReturnType<typeof useTrace>) {
       return (
         <>
           {trace.reloadError ? <p role="alert">{trace.reloadError}</p> : null}
-          <TraceContent trace={trace.trace} view={buildTraceView(trace.trace)} reload={reload} />
+          <TraceContent trace={trace.trace} view={buildTraceView(trace.trace, { showUnrelated })} reload={reload} />
         </>
       );
   }
@@ -77,6 +93,7 @@ function TraceContent({ trace, view, reload }: { trace: Trace; view: TraceView; 
           <span aria-label="記録の状態">完了 {formatDateTime(trace.result?.finishedAt)}</span>
         )}
       </p>
+      <UnrelatedToggle view={view} />
       {view.rows.length === 0 ? (
         <p>まだステップがありません。</p>
       ) : (
@@ -93,10 +110,41 @@ function TraceContent({ trace, view, reload }: { trace: Trace; view: TraceView; 
   );
 }
 
+/** 関係しない処理を出すかの、URL の検索パラメータの名前。値が show なら出す。 */
+const unrelatedParam = "unrelated";
+
+function UnrelatedToggle({ view }: { view: TraceView }) {
+  const [params, setParams] = useSearchParams();
+  if (view.unrelatedCount === 0) {
+    return null;
+  }
+  const shown = params.get(unrelatedParam) === "show";
+  const toggle = () =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (shown) {
+        next.delete(unrelatedParam);
+      } else {
+        next.set(unrelatedParam, "show");
+      }
+      return next;
+    });
+  return (
+    <p aria-label="関係しない処理">
+      {shown
+        ? `送信したデータに関係しない処理 ${view.unrelatedCount} 件も、薄い行で出しています。`
+        : `送信したデータに関係しない処理 ${view.unrelatedCount} 件を隠しています。`}{" "}
+      <button type="button" onClick={toggle}>
+        {shown ? "関係しない処理を隠す" : "関係しない処理も出す"}
+      </button>
+    </p>
+  );
+}
+
 function StepItem({ row }: { row: StepRow }) {
   const { step, merge, repetition } = row;
   return (
-    <li aria-label={`ステップ ${row.order}`}>
+    <li aria-label={`ステップ ${row.order}`} style={row.unrelated ? { opacity: 0.55 } : undefined}>
       {row.order}. {step.time ? <time>{formatClock(step.time)} </time> : null}
       <Link to={`steps/${encodeURIComponent(step.id)}`}>{step.component}</Link> {describeStep(step)}
       {merge ? (
@@ -111,6 +159,7 @@ function StepItem({ row }: { row: StepRow }) {
           ［繰り返し {repetition.nth}/{repetition.count} 回目］
         </span>
       ) : null}
+      {row.unrelated ? <span aria-label="関係しない"> ［関係しない］</span> : null}
     </li>
   );
 }

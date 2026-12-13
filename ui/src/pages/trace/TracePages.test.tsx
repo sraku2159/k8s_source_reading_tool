@@ -158,6 +158,7 @@ describe("TracePage", () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((r) => (release = r));
     const { feed } = open("/traces/t1", {
+      getRecording: () => ({ recording: true, traceId: "t1" }),
       getTrace: async () => {
         await gate;
         return {
@@ -215,12 +216,70 @@ describe("TracePage", () => {
 
   it("reads the trace again when asked while recording, and shows the result once finished", async () => {
     let trace: MessageInitShape<typeof TraceSchema> = { id: "t1", steps: [{ id: "s1", component: "etcd" }] };
-    open("/traces/t1", { getTrace: () => ({ trace }) });
+    open("/traces/t1", { getTrace: () => ({ trace }), getRecording: () => ({ recording: true, traceId: "t1" }) });
     await screen.findByText("記録中");
     trace = finishedTrace;
     fireEvent.click(screen.getByRole("button", { name: "取り直す" }));
     expect(await screen.findByRole("region", { name: "関連付けられなかった処理" })).toBeTruthy();
     expect(screen.getByLabelText("記録の状態").textContent).toMatch(/^完了 /);
+  });
+
+  it("reads the trace again by itself once the recording has ended", async () => {
+    let trace: MessageInitShape<typeof TraceSchema> = { id: "t1", steps: [{ id: "s1", component: "etcd" }] };
+    let recording = true;
+    const reads: string[] = [];
+    open("/traces/t1", {
+      getTrace: () => {
+        reads.push("trace");
+        return { trace };
+      },
+      getRecording: () => ({ recording, traceId: recording ? "t1" : "" }),
+    });
+    await screen.findByText("記録中");
+    trace = finishedTrace;
+    recording = false;
+    // 記録の状態は間隔を置いて読むので、少し待つ。
+    expect(await screen.findByRole("region", { name: "関連付けられなかった処理" }, { timeout: 4000 })).toBeTruthy();
+    expect(reads).toEqual(["trace", "trace"]);
+  });
+
+  it("hides the steps unrelated to the submitted data by default, and shows them when asked", async () => {
+    const requests: boolean[] = [];
+    const withUnrelated: MessageInitShape<typeof TraceSchema> = {
+      ...finishedTrace,
+      steps: [
+        ...(finishedTrace.steps ?? []),
+        { id: "s9", component: "kube-controller-manager", function: "renewLease" },
+      ],
+      result: { ...finishedTrace.result, unrelated: ["s9"] },
+    };
+    const { router } = open("/traces/t1", {
+      getTrace: (req) => {
+        requests.push(req.includeUnrelated);
+        return { trace: withUnrelated };
+      },
+    });
+    const steps = await screen.findByRole("list", { name: "ステップ" });
+    expect(requests).toEqual([true]);
+    expect(stepTexts(steps)).toHaveLength(6);
+    expect(screen.getByLabelText("関係しない処理").textContent).toContain("関係しない処理 1 件を隠しています");
+
+    fireEvent.click(screen.getByRole("button", { name: "関係しない処理も出す" }));
+    await vi.waitFor(() => expect(router.state.location.search).toBe("?unrelated=show"));
+    await vi.waitFor(() => expect(within(steps).getAllByRole("listitem")).toHaveLength(7));
+    expect(stepTexts(steps).at(-1)).toBe("9. kube-controller-manager renewLease ［関係しない］");
+    // 切り替えでは取り直さない。
+    expect(requests).toEqual([true]);
+
+    fireEvent.click(screen.getByRole("button", { name: "関係しない処理を隠す" }));
+    await vi.waitFor(() => expect(router.state.location.search).toBe(""));
+    await vi.waitFor(() => expect(within(steps).getAllByRole("listitem")).toHaveLength(6));
+  });
+
+  it("says nothing about unrelated steps when there are none", async () => {
+    open("/traces/t1", { getTrace: () => ({ trace: finishedTrace }) });
+    await screen.findByRole("list", { name: "ステップ" });
+    expect(screen.queryByRole("button", { name: "関係しない処理も出す" })).toBeNull();
   });
 
   it("says so when the trace is not found", async () => {

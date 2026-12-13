@@ -21,6 +21,8 @@ export interface StepRow {
   order: number;
   merge?: MergeMark;
   repetition?: RepetitionMark;
+  /** 送信したデータに関係しないとみなしたステップか（Result.unrelated）。関係しない処理も出すときだけ付く。 */
+  unrelated?: boolean;
 }
 
 /** 1回の処理にまとまったステップの組。 */
@@ -47,43 +49,68 @@ export interface TraceView {
   repetitions: RepetitionSummary[];
   /** 関連付けられなかった処理（捨てたイベントを含む）。記録した順。トレースの最後に出す。 */
   unmatched: StepRow[];
+  /** 送信したデータに関係しないとみなしたステップの数（出すかどうかによらない）。 */
+  unrelatedCount: number;
+}
+
+/** トレースをどう出すか。 */
+export interface TraceViewOptions {
+  /** 送信したデータに関係しない処理（Result.unrelated）も出すか。既定では出さない（docs/decisions/0016-trace-filtering.md）。 */
+  showUnrelated?: boolean;
 }
 
 /**
  * トレースを、ページに出す形に直す。ステップは記録した順に並べ、まとまりと繰り返しの印をステップの ID で付け、
  * 関連付けられなかった処理を最後に分ける。トレースにない ID への参照は読み飛ばす。
+ * 関係しない処理は、既定では除く。除くときは、関係しないステップを含むまとまりも除き（バックエンドの GetTrace と同じ）、
+ * 繰り返しは残ったステップで数え直す。番号（order、まとまりの group）は、出すかどうかを切り替えても変わらないよう、
+ * すべてのステップで振ったものを使う。
  */
-export function buildTraceView(trace: Trace): TraceView {
+export function buildTraceView(trace: Trace, { showUnrelated = false }: TraceViewOptions = {}): TraceView {
   const result = trace.result;
+  const ids = new Set(trace.steps.map((s) => s.id));
+  const unrelated = new Set((result?.unrelated ?? []).filter((id) => ids.has(id)));
+  const shown = (id: string) => showUnrelated || !unrelated.has(id);
+
+  const mergeGroups = (result?.merges ?? [])
+    .map((m, i) => ({ group: i + 1, key: m.key, steps: m.steps }))
+    .filter((m) => m.steps.every(shown));
   const merges = new Map<string, MergeMark>();
-  (result?.merges ?? []).forEach((m, i) => {
+  for (const m of mergeGroups) {
     for (const id of m.steps) {
       if (!merges.has(id)) {
-        merges.set(id, { group: i + 1, size: m.steps.length });
+        merges.set(id, { group: m.group, size: m.steps.length });
       }
     }
-  });
+  }
+  const repetitionGroups = trace.repetitions
+    .map((r) => ({ component: r.component, probe: r.probe, steps: r.steps.filter(shown) }))
+    .filter((r) => r.steps.length >= 2);
   const repetitions = new Map<string, RepetitionMark>();
-  for (const r of trace.repetitions) {
+  for (const r of repetitionGroups) {
     r.steps.forEach((id, i) => repetitions.set(id, { nth: i + 1, count: r.steps.length }));
   }
 
-  const all = trace.steps.map((step, i): StepRow => ({
-    step,
-    order: i + 1,
-    merge: merges.get(step.id),
-    repetition: repetitions.get(step.id),
-  }));
+  const all = trace.steps
+    .map((step, i): StepRow => ({
+      step,
+      order: i + 1,
+      merge: merges.get(step.id),
+      repetition: repetitions.get(step.id),
+      ...(unrelated.has(step.id) ? { unrelated: true } : {}),
+    }))
+    .filter((row) => shown(row.step.id));
   const byId = new Map(all.map((row) => [row.step.id, row]));
-  const rowsOf = (ids: readonly string[]) => ids.flatMap((id) => byId.get(id) ?? []);
+  const rowsOf = (stepIds: readonly string[]) => stepIds.flatMap((id) => byId.get(id) ?? []);
   const uncorrelated = new Set(result?.uncorrelated ?? []);
 
   return {
     recording: result === undefined,
     rows: all.filter((row) => !uncorrelated.has(row.step.id)),
-    merges: (result?.merges ?? []).map((m, i) => ({ group: i + 1, key: m.key, rows: rowsOf(m.steps) })),
-    repetitions: trace.repetitions.map((r) => ({ component: r.component, probe: r.probe, rows: rowsOf(r.steps) })),
+    merges: mergeGroups.map((m) => ({ group: m.group, key: m.key, rows: rowsOf(m.steps) })),
+    repetitions: repetitionGroups.map((r) => ({ component: r.component, probe: r.probe, rows: rowsOf(r.steps) })),
     unmatched: all.filter((row) => uncorrelated.has(row.step.id)),
+    unrelatedCount: unrelated.size,
   };
 }
 

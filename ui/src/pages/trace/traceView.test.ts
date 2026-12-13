@@ -73,6 +73,54 @@ describe("buildTraceView", () => {
     ]);
   });
 
+  it("hides the unrelated steps by default, with the merge groups holding them, and recounts the repetitions", () => {
+    const trace = create(TraceSchema, {
+      id: "t",
+      steps,
+      result: {
+        merges: [{ steps: ["s2", "s3"] }, { steps: ["s4", "s5"] }],
+        uncorrelated: ["s6", "lost"],
+        unrelated: ["s3", "s5", "unknown"],
+      },
+      repetitions: [
+        { component: "kube-controller-manager", probe: "workqueue-add", steps: ["s2", "s3"] },
+        { component: "kube-controller-manager", probe: "sync", steps: ["s4", "s5"] },
+      ],
+    });
+    const hidden = buildTraceView(trace);
+    expect(hidden.unrelatedCount).toBe(2);
+    expect(hidden.rows.map((r) => [r.order, r.step.id, r.merge, r.repetition, r.unrelated])).toEqual([
+      [1, "s1", undefined, undefined, undefined],
+      [2, "s2", undefined, undefined, undefined],
+      [4, "s4", undefined, undefined, undefined],
+    ]);
+    expect(hidden.merges).toEqual([]);
+    expect(hidden.repetitions).toEqual([]);
+    expect(hidden.unmatched.map((r) => r.step.id)).toEqual(["s6", "lost"]);
+
+    const shown = buildTraceView(trace, { showUnrelated: true });
+    expect(shown.unrelatedCount).toBe(2);
+    expect(shown.rows.map((r) => [r.order, r.step.id, r.merge?.group, r.repetition?.count, r.unrelated])).toEqual([
+      [1, "s1", undefined, undefined, undefined],
+      [2, "s2", 1, 2, undefined],
+      [3, "s3", 1, 2, true],
+      [4, "s4", 2, 2, undefined],
+      [5, "s5", 2, 2, true],
+    ]);
+    expect(shown.merges.map((m) => m.group)).toEqual([1, 2]);
+  });
+
+  it("keeps the group numbers of the merge groups left when hiding the unrelated steps", () => {
+    const trace = create(TraceSchema, {
+      id: "t",
+      steps,
+      result: { merges: [{ steps: ["s2", "s3"] }, { steps: ["s4", "s5"] }], unrelated: ["s3"] },
+    });
+    const view = buildTraceView(trace);
+    expect(view.merges.map((m) => [m.group, m.rows.map((r) => r.step.id)])).toEqual([[2, ["s4", "s5"]]]);
+    expect(view.rows.find((r) => r.step.id === "s4")?.merge).toEqual({ group: 2, size: 2 });
+  });
+
   it("is recording and shows every step while the trace has no result", () => {
     const view = buildTraceView(create(TraceSchema, { id: "t", steps: steps.slice(0, 2) }));
     expect(view.recording).toBe(true);
