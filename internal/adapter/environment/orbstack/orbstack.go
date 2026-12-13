@@ -118,6 +118,8 @@ type machineRecord struct {
 // Create は port.Environment を満たす。set は、設定のマシンと同じ名前の、マシンの箱1つで、バックエンドを含む
 // （UIPort がある）ものにする。共有の置き場はまだ作れない。ほかの形の組には domain.ErrInvalidArgument を返す。
 // エージェントのつなぎ先は、同じマシンの中のバックエンドから届く 127.0.0.1:<AgentPort> にする。
+// set.Credentials はまだマシンに置かない。このマシンにはまだエージェントを置いておらず、バックエンドと同じマシンの
+// ループバックだけで話すため（エージェントを置くときに、エージェントだけが読めるファイルとして置く）。
 func (e *Environment) Create(ctx context.Context, set domain.BoxSet) (domain.Endpoints, error) {
 	box, err := e.box(set)
 	if err != nil {

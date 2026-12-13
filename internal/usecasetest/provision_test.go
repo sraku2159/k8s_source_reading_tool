@@ -1,12 +1,14 @@
 package usecasetest_test
 
 import (
+	"bytes"
 	"errors"
 	"maps"
 	"slices"
 	"sync"
 	"testing"
 
+	credentialfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agentcredentialissuer/fake"
 	environmentfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/fake"
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -70,6 +72,7 @@ func newProvisioning(t *testing.T, envs map[string]port.Environment) *provisioni
 	var err error
 	p.provisioner, err = usecase.NewProvisioner(usecase.ProvisionerConfig{
 		Environments: envs,
+		Credentials:  credentialfake.New(),
 		Report: func(e usecase.ProgressEvent) {
 			p.mu.Lock()
 			defer p.mu.Unlock()
@@ -107,6 +110,7 @@ func TestProvisionWithFakeEnvironmentThenStartCluster(t *testing.T) {
 	if got := env.Boxes(); !slices.Equal(got, slices.Sorted(maps.Keys(want))) {
 		t.Errorf("boxes = %q", got)
 	}
+	expectCredentials(t, env, def)
 	if got := steps(p.progress(), usecase.StatusSucceeded); !slices.Equal(got, []string{"create-boxes containers: etcd-0,kube-apiserver-0,backend,build"}) {
 		t.Errorf("succeeded steps = %q", got)
 	}
@@ -133,6 +137,68 @@ func TestProvisionWithFakeEnvironmentThenStartCluster(t *testing.T) {
 	}
 	if !maps.Equal(again.Agents, ep.Agents) || again.UI != ep.UI {
 		t.Errorf("Provision after Destroy = %+v, want the same endpoints %+v", again, ep)
+	}
+}
+
+// expectCredentials は、def のすべての箱のエージェントに、同じ認証局の証明書が置かれ、バックエンドの箱だけが
+// クライアントの証明書を持つことを確かめる（docs/decisions/0010-agent-api.md の「決めたこと」の2と3）。
+func expectCredentials(t *testing.T, env *environmentfake.Environment, def domain.RuntimeDefinition) {
+	t.Helper()
+	var ca []byte
+	for _, b := range def.Placement {
+		c, ok := env.Credentials(b.Name)
+		if !ok || len(c.Cert) == 0 || len(c.Key) == 0 {
+			t.Errorf("box %q got no agent credentials", b.Name)
+			continue
+		}
+		if ca == nil {
+			ca = c.CA
+		} else if !bytes.Equal(ca, c.CA) {
+			t.Errorf("box %q got another CA", b.Name)
+		}
+		if backend := b.Holds(domain.Workload{Kind: domain.WorkloadBackend}); backend != (len(c.ClientCert) > 0) {
+			t.Errorf("box %q: holds the backend %t, has a client certificate %t", b.Name, backend, len(c.ClientCert) > 0)
+		}
+	}
+}
+
+// 起動のたびに、新しい認証局で証明書を発行し直して、提供者に渡す。
+func TestProvisionIssuesNewCredentialsEveryTime(t *testing.T) {
+	env := environmentfake.New()
+	p := newProvisioning(t, map[string]port.Environment{"containers": env})
+	ctx := testContext(t)
+	def := runtimeDefinition("")
+	if _, err := p.provisioner.Provision(ctx, def); err != nil {
+		t.Fatalf("Provision: %v", err)
+	}
+	first, _ := env.Credentials("backend")
+	if _, err := p.provisioner.Provision(ctx, def); err != nil {
+		t.Fatalf("second Provision: %v", err)
+	}
+	second, _ := env.Credentials("backend")
+	if bytes.Equal(first.CA, second.CA) {
+		t.Error("the second Provision kept the old CA")
+	}
+	expectCredentials(t, env, def)
+}
+
+// 証明書を発行できなければ、箱を作らない。
+func TestProvisionStopsWhenCredentialsFail(t *testing.T) {
+	env := environmentfake.New()
+	issuer := credentialfake.New()
+	issuer.FailWith(errors.New("no entropy"))
+	p, err := usecase.NewProvisioner(usecase.ProvisionerConfig{Environments: map[string]port.Environment{"containers": env}, Credentials: issuer})
+	if err != nil {
+		t.Fatalf("NewProvisioner: %v", err)
+	}
+	if _, err := p.Provision(testContext(t), runtimeDefinition("")); err == nil {
+		t.Fatal("Provision succeeded without credentials")
+	}
+	if got := env.Boxes(); len(got) != 0 {
+		t.Errorf("boxes = %q, want none", got)
+	}
+	if _, err := usecase.NewProvisioner(usecase.ProvisionerConfig{Environments: map[string]port.Environment{"containers": env}}); err == nil {
+		t.Error("NewProvisioner accepted a config without Credentials")
 	}
 }
 
