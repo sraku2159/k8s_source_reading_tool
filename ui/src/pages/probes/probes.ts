@@ -1,8 +1,8 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
 import { ProbeDefinitionSchema, type ListedProbe, type ProbeDefinition } from "../../gen/ui/v1/ui_pb";
 import { parseFunctionName } from "../detailed/detailed";
-import { codeName } from "../submit/submit";
+import { failureMessage, type FailureReasons } from "../../api/failure";
 
 /** 関数のどこを観測するか（domain.ProbePoint と同じ）。 */
 export type ProbePoint = "entry" | "return" | "line";
@@ -187,7 +187,7 @@ export function notAppliedNote(reason: string): string | undefined {
 }
 
 /** 操作の誤りの種類ごとの説明。 */
-const codeDescriptions: Partial<Record<Code, string>> = {
+const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:
     "このコンポーネントはまだビルドしていないか、この起動のしかたでは観測する箇所を変えられません",
   [Code.InvalidArgument]: "定義が正しくありません",
@@ -197,10 +197,7 @@ const codeDescriptions: Partial<Record<Code, string>> = {
 
 /** 操作 action（例: 観測する箇所の追加）に失敗したときの文。 */
 export function describeProbeError(action: string, err: unknown): string {
-  const e = ConnectError.from(err);
-  const reason = codeDescriptions[e.code];
-  const head = reason ? `${action}に失敗しました。${reason}` : `${action}に失敗しました`;
-  return `${head}（${codeName(e.code)}）: ${e.rawMessage}`;
+  return failureMessage(action, err, codeDescriptions);
 }
 
 /** 観測する箇所のページを、file の line を観測する定義が入った状態で開くリンク先。 */

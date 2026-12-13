@@ -2,7 +2,8 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { RecordingFailureReason, RecordingStartFailureSchema } from "../../gen/ui/v1/ui_pb";
-import { codeName, describeFailure, describeRecordingFailure, kindKey, kindLabel, recordingFailures } from "./submit";
+import { codeName } from "../../api/failure";
+import { describeFailure, describeRecordingFailure, kindKey, kindLabel, recordingFailures } from "./submit";
 
 describe("kindKey and kindLabel", () => {
   it("shows only the version for the core group", () => {

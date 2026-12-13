@@ -184,6 +184,9 @@ func resultToProto(r domain.TraceResult) *tracev1.Result {
 		overhead = &tracev1.Overhead{
 			WithTracing:    durationpb.New(r.Overhead.WithTracing),
 			WithoutTracing: durationpb.New(r.Overhead.WithoutTracing),
+			Runs: commonproto.Map(r.Overhead.Runs, func(run domain.OverheadRun) *tracev1.OverheadRun {
+				return &tracev1.OverheadRun{WithTracing: durationpb.New(run.WithTracing), WithoutTracing: durationpb.New(run.WithoutTracing)}
+			}),
 		}
 	}
 	return &tracev1.Result{
@@ -203,7 +206,13 @@ func resultToProto(r domain.TraceResult) *tracev1.Result {
 func resultFromProto(p *tracev1.Result) domain.TraceResult {
 	var overhead *domain.Overhead
 	if o := p.GetOverhead(); o != nil {
-		overhead = &domain.Overhead{WithTracing: durationFromProto(o.GetWithTracing()), WithoutTracing: durationFromProto(o.GetWithoutTracing())}
+		overhead = &domain.Overhead{
+			WithTracing:    durationFromProto(o.GetWithTracing()),
+			WithoutTracing: durationFromProto(o.GetWithoutTracing()),
+			Runs: commonproto.Map(o.GetRuns(), func(run *tracev1.OverheadRun) domain.OverheadRun {
+				return domain.OverheadRun{WithTracing: durationFromProto(run.GetWithTracing()), WithoutTracing: durationFromProto(run.GetWithoutTracing())}
+			}),
+		}
 	}
 	return domain.TraceResult{
 		Links: commonproto.Map(p.GetLinks(), func(l *tracev1.Link) domain.Link {

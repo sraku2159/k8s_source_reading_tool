@@ -1,7 +1,7 @@
 import type { Duration } from "@bufbuild/protobuf/wkt";
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
 import type { Snapshot } from "../../gen/ui/v1/ui_pb";
-import { codeName } from "../submit/submit";
+import { failureMessage, type FailureReasons } from "../../api/failure";
 
 /** スナップショットのページの URL。id があれば、その行への印（#）を付ける。 */
 export function snapshotsUrl(id?: string): string {
@@ -44,7 +44,7 @@ export function totalSize(s: Snapshot): { size: bigint; diskUsage: bigint } {
 }
 
 /** スナップショットの操作の誤りの種類ごとの説明。 */
-const codeDescriptions: Partial<Record<Code, string>> = {
+const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:
     "コンポーネントの箱を使って起動していないか、動いているコンポーネントがありません。スナップショットは箱で起動したクラスタでだけ取れます",
   [Code.NotFound]: "スナップショットが見つかりません。すでに消えているかもしれません",
@@ -53,8 +53,5 @@ const codeDescriptions: Partial<Record<Code, string>> = {
 
 /** スナップショットの操作 action（例: スナップショットの取得）に失敗したときの文。 */
 export function describeSnapshotError(action: string, err: unknown): string {
-  const e = ConnectError.from(err);
-  const reason = codeDescriptions[e.code];
-  const head = reason ? `${action}に失敗しました。${reason}` : `${action}に失敗しました`;
-  return `${head}（${codeName(e.code)}）: ${e.rawMessage}`;
+  return failureMessage(action, err, codeDescriptions);
 }

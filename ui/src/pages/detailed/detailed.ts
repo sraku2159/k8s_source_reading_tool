@@ -1,6 +1,6 @@
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
 import type { DetailedFunction } from "../../gen/ui/v1/ui_pb";
-import { codeName } from "../submit/submit";
+import { failureMessage, type FailureReasons } from "../../api/failure";
 
 /** 指定できる深さの範囲（両端を含む）。ListDetailedFunctions が返す。 */
 export interface DepthRange {
@@ -67,7 +67,7 @@ export function parseFunctionName(text: string): ParsedFunction {
 }
 
 /** 操作の誤りの種類ごとの説明。 */
-const codeDescriptions: Partial<Record<Code, string>> = {
+const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]: "この起動のしかたでは、詳しく記録する関数を指定できません",
   [Code.InvalidArgument]: "指定が正しくありません",
   [Code.NotFound]: "見つかりません。すでに外したのかもしれません",
@@ -76,8 +76,5 @@ const codeDescriptions: Partial<Record<Code, string>> = {
 
 /** 操作 action（例: 関数の指定）に失敗したときの文。 */
 export function describeDetailedError(action: string, err: unknown): string {
-  const e = ConnectError.from(err);
-  const reason = codeDescriptions[e.code];
-  const head = reason ? `${action}に失敗しました。${reason}` : `${action}に失敗しました`;
-  return `${head}（${codeName(e.code)}）: ${e.rawMessage}`;
+  return failureMessage(action, err, codeDescriptions);
 }
