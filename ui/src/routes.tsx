@@ -4,6 +4,7 @@ import { ComponentSettingsPage } from "./pages/ComponentSettingsPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { Section } from "./pages/Section";
 import { FeatureGatesPage } from "./pages/component/FeatureGatesPage";
+import { LogsPage } from "./pages/component/LogsPage";
 import { SourcePage } from "./pages/component/SourcePage";
 import { StepPage } from "./pages/StepPage";
 import { TraceListPage } from "./pages/TraceListPage";
@@ -42,6 +43,7 @@ export const routes: PageRoute[] = [
             crumb: () => "feature gate",
           },
           { id: "component-source", path: "source", Component: SourcePage, crumb: () => "参照先" },
+          { id: "component-logs", path: "logs", Component: LogsPage, crumb: () => "ログ" },
         ],
       },
       {

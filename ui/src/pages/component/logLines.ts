@@ -1,0 +1,94 @@
+import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
+import { Code } from "@connectrpc/connect";
+import type { LogLine } from "../../gen/ui/v1/ui_pb";
+
+/** ログの種類（api/ui/v1 の WatchLogsRequest.kind）。 */
+export type LogKind = "build" | "run";
+
+/** URL の kind の値からログの種類を決める。build のほかは、既定の run にする。 */
+export function parseLogKind(value: string | null): LogKind {
+  return value === "build" ? "build" : "run";
+}
+
+/** ページに残すログの行の数。超えた分は古い行から捨てる（多すぎると表示が重くなるため）。 */
+export const maxLogLines = 5000;
+
+/** ログの流れを読めなかったこと。retrying は、つなぎ直すかどうか。 */
+export interface LogStreamError {
+  code: Code;
+  message: string;
+  retrying: boolean;
+}
+
+/** ログの流れで起きたこと。 */
+export type LogStreamEvent =
+  /** 流れを開いた。開き直したときは、サーバーがそれまでのログを最初から送り直す。 */
+  | { type: "opened" }
+  /** 応答が届いた。lines が空なら、つないだままにするための知らせ。 */
+  | { type: "received"; lines: readonly LogLine[] }
+  | { type: "failed"; error: LogStreamError };
+
+/** ページに出すログ。dropped は、maxLogLines を超えたために捨てた古い行の数。 */
+export interface LogsState {
+  /** 流れを一度でも開いたか（開くまでは「取得中」と出す）。 */
+  opened: boolean;
+  /**
+   * 開き直したあと、まだ何も届いていないか。届いた最初の行で、それまでの行を置き換える。最初の応答のあとに
+   * 行のない応答が届いたら、ログは空なので、それまでの行を消す（開き直した直後に表示が消えて、すぐに戻る
+   * ことを避けるため、開いた時点では消さない）。
+   */
+  replacing: boolean;
+  lines: readonly LogLine[];
+  dropped: number;
+  error?: LogStreamError;
+}
+
+export const initialLogs: LogsState = { opened: false, replacing: false, lines: [], dropped: 0 };
+
+/** lines の後ろに incoming を足し、新しい max 行だけを残す。dropped は捨てた行の数を足したもの。 */
+export function appendCapped(
+  lines: readonly LogLine[],
+  dropped: number,
+  incoming: readonly LogLine[],
+  max: number = maxLogLines,
+): { lines: readonly LogLine[]; dropped: number } {
+  const all = [...lines, ...incoming];
+  const over = Math.max(0, all.length - max);
+  return { lines: over > 0 ? all.slice(over) : all, dropped: dropped + over };
+}
+
+/** ログの流れで起きたことを、ページに出すログに反映する。 */
+export function logsReducer(state: LogsState, event: LogStreamEvent): LogsState {
+  switch (event.type) {
+    case "opened":
+      return { ...state, opened: true, replacing: true, error: undefined };
+    case "received": {
+      if (event.lines.length === 0) {
+        return state.replacing ? { ...state, replacing: false, lines: [], dropped: 0 } : state;
+      }
+      const base = state.replacing ? { lines: [], dropped: 0 } : state;
+      return { ...state, ...appendCapped(base.lines, base.dropped, event.lines), replacing: false };
+    }
+    case "failed":
+      return { ...state, error: event.error };
+  }
+}
+
+/** ログの時刻を、ブラウザの地域の時刻で HH:MM:SS にする。 */
+export function formatLogTime(time: Timestamp | undefined): string {
+  if (!time) {
+    return "";
+  }
+  const d = timestampDate(time);
+  return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
+/** ログを読めなかったときの文。 */
+export function describeLogError(component: string, error: LogStreamError): string {
+  if (error.code === Code.NotFound) {
+    return `${component} は定義にないコンポーネントです。`;
+  }
+  return error.retrying
+    ? `ログの流れが切れました（${error.message}）。つなぎ直しています。`
+    : `ログを読めませんでした: ${error.message}`;
+}
