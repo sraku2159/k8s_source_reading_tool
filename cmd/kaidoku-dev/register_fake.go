@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"sync"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	dumperfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/procdump/fake"
@@ -22,6 +23,7 @@ import (
 	objectsubmitterfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/fake"
 	objecttypesourcefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/fake"
 	probecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
+	sourcebrowserfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcebrowser/fake"
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	sourcefetcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/fake"
 	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
@@ -30,11 +32,20 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
+// fakeRepository は、偽の取得と偽の閲覧が共有する、1つのプロセスに1つのリポジトリ。
+var fakeRepository = sync.OnceValue(func() *sourcefetcherfake.Repository {
+	return sourcefetcherfake.New("fake", "https://example.invalid/fake")
+})
+
 // 偽の実装の登録。本物の実装がまだない拡張点でも、UI と API が動くようにする。
 // 本物の実装の登録は、実装ごとに register_<拡張点>_<実装名>.go に書く（registry.go）。
 func init() {
 	sourceFetchers.Register(Fake, func(env Env) (port.SourceFetcher, error) {
-		return sourcefetcherfake.New("fake", "https://example.invalid/fake"), nil
+		return fakeRepository(), nil
+	})
+	// 偽の閲覧は、偽の取得と同じリポジトリを読む。
+	sourceBrowsers.Register(Fake, func(Env) (port.SourceBrowser, error) {
+		return sourcebrowserfake.New(fakeRepository()), nil
 	})
 	componentCatalogs.Register(Fake, func(Env) (port.ComponentCatalog, error) {
 		return catalogfake.New(catalogfake.ControlPlane()...)

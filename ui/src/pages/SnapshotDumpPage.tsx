@@ -132,6 +132,7 @@ function StackView({
             frames={stack.frames}
             values={stack.values}
             load={load}
+            component={component}
           />
           <button type="button" onClick={() => setTick((t) => t + 1)}>
             スタックを開き直す

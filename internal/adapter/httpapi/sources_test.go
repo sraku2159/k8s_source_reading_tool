@@ -1,0 +1,163 @@
+package httpapi_test
+
+import (
+	"context"
+	"fmt"
+	"testing"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
+)
+
+func (f *fixture) sourceClient() uiv1connect.SourceServiceClient {
+	return uiv1connect.NewSourceServiceClient(f.httpClient(), f.srv.URL+httpapi.APIPrefix)
+}
+
+// stubSources は、受け取った指定を覚え、決めた答えか誤りを返す Sources。
+type stubSources struct {
+	opened    []usecase.SourceRequest
+	navigated []domain.Position
+	page      usecase.SourcePage
+	links     []usecase.SourceLink
+	err       error
+}
+
+func (s *stubSources) Open(_ context.Context, req usecase.SourceRequest) (usecase.SourcePage, error) {
+	s.opened = append(s.opened, req)
+	return s.page, s.err
+}
+
+func (s *stubSources) Definition(_ context.Context, _ domain.ComponentName, pos domain.Position) ([]usecase.SourceLink, error) {
+	s.navigated = append(s.navigated, pos)
+	return s.links, s.err
+}
+
+func (s *stubSources) Implementations(_ context.Context, _ domain.ComponentName, pos domain.Position) ([]usecase.SourceLink, error) {
+	s.navigated = append(s.navigated, pos)
+	return append([]usecase.SourceLink{}, s.links...), s.err
+}
+
+// フレームのファイルと行が Open に届き、中身と permalink と作業ツリーの変更の有無が返る。定義と実装は位置ごとに返る。
+func TestSourceService(t *testing.T) {
+	stub := &stubSources{
+		page: usecase.SourcePage{
+			Component: "kube-controller-manager", Path: "pkg/controller/deployment/sync.go", Line: 233,
+			Content: []byte("package deployment\n"), Commit: "abc123",
+			Permalink: "https://github.com/kubernetes/kubernetes/blob/abc123/pkg/controller/deployment/sync.go#L233",
+			Dirty:     true,
+		},
+		links: []usecase.SourceLink{{
+			Position:  domain.Position{File: "pkg/controller/controller_utils.go", Line: 10, Column: 6},
+			Permalink: "https://github.com/kubernetes/kubernetes/blob/abc123/pkg/controller/controller_utils.go#L10",
+		}},
+	}
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources = stub }).sourceClient()
+	ctx := t.Context()
+
+	res, err := client.OpenSource(ctx, connect.NewRequest(&uiv1.OpenSourceRequest{
+		Component: "kube-controller-manager", File: "/src/kubernetes/pkg/controller/deployment/sync.go", Line: 233,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantOpen := usecase.SourceRequest{Component: "kube-controller-manager", File: "/src/kubernetes/pkg/controller/deployment/sync.go", Line: 233}
+	if len(stub.opened) != 1 || stub.opened[0] != wantOpen {
+		t.Errorf("Open got %v, want [%v]", stub.opened, wantOpen)
+	}
+	wantPage := &uiv1.OpenSourceResponse{
+		Component: "kube-controller-manager", Path: "pkg/controller/deployment/sync.go", Line: 233,
+		Content: "package deployment\n", Commit: "abc123", Permalink: stub.page.Permalink, Dirty: true,
+	}
+	if !proto.Equal(res.Msg, wantPage) {
+		t.Errorf("OpenSource = %v, want %v", res.Msg, wantPage)
+	}
+
+	pos := &uiv1.SourcePosition{Path: "pkg/controller/deployment/sync.go", Line: 233, Column: 12}
+	wantLink := &uiv1.SourceLink{
+		Position:  &uiv1.SourcePosition{Path: "pkg/controller/controller_utils.go", Line: 10, Column: 6},
+		Permalink: stub.links[0].Permalink,
+	}
+	def, err := client.FindDefinition(ctx, connect.NewRequest(&uiv1.FindDefinitionRequest{Component: "kube-controller-manager", Position: pos}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := def.Msg.GetLinks(); len(got) != 1 || !proto.Equal(got[0], wantLink) {
+		t.Errorf("FindDefinition = %v, want [%v]", got, wantLink)
+	}
+	impl, err := client.FindImplementations(ctx, connect.NewRequest(&uiv1.FindImplementationsRequest{Component: "kube-controller-manager", Position: pos}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := impl.Msg.GetLinks(); len(got) != 1 || !proto.Equal(got[0], wantLink) {
+		t.Errorf("FindImplementations = %v, want [%v]", got, wantLink)
+	}
+	wantPos := domain.Position{File: "pkg/controller/deployment/sync.go", Line: 233, Column: 12}
+	if len(stub.navigated) != 2 || stub.navigated[0] != wantPos || stub.navigated[1] != wantPos {
+		t.Errorf("navigated positions = %v, want [%v %v]", stub.navigated, wantPos, wantPos)
+	}
+}
+
+// 誤りの種類ごとの応答。パスの形の誤りは invalid_argument。リポジトリの外は誤りにせず outside_repository で返す。
+func TestSourceServiceErrors(t *testing.T) {
+	ctx := t.Context()
+	open := func(client uiv1connect.SourceServiceClient, req *uiv1.OpenSourceRequest) error {
+		_, err := client.OpenSource(ctx, connect.NewRequest(req))
+		return err
+	}
+	frame := &uiv1.OpenSourceRequest{Component: "kube-controller-manager", File: "pkg/a.go", Line: 1}
+	withErr := func(err error) uiv1connect.SourceServiceClient {
+		return newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources = &stubSources{err: err} }).sourceClient()
+	}
+	cases := []struct {
+		name string
+		err  error
+		want connect.Code
+	}{
+		{"invalid path", fmt.Errorf("open: %w", domain.ErrInvalidPath), connect.CodeInvalidArgument},
+		{"not built or no file", fmt.Errorf("open: %w", domain.ErrNotFound), connect.CodeNotFound},
+		{"line below 1", fmt.Errorf("open: %w", domain.ErrInvalidArgument), connect.CodeInvalidArgument},
+	}
+	for _, c := range cases {
+		if err := open(withErr(c.err), frame); connect.CodeOf(err) != c.want {
+			t.Errorf("%s: code = %v (%v), want %v", c.name, connect.CodeOf(err), err, c.want)
+		}
+	}
+
+	outside, err := withErr(fmt.Errorf("open: %w", usecase.ErrOutsideRepository)).OpenSource(ctx, connect.NewRequest(&uiv1.OpenSourceRequest{
+		Component: "kube-controller-manager", File: "/usr/local/go/src/sync/once.go", Line: 50,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantOutside := &uiv1.OpenSourceResponse{Component: "kube-controller-manager", Line: 50, OutsideRepository: true}
+	if !proto.Equal(outside.Msg, wantOutside) {
+		t.Errorf("outside the repository = %v, want %v", outside.Msg, wantOutside)
+	}
+
+	ok := withErr(nil)
+	if err := open(ok, &uiv1.OpenSourceRequest{File: "pkg/a.go", Line: 1}); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("no component: code = %v, want invalid_argument", connect.CodeOf(err))
+	}
+	if err := open(ok, &uiv1.OpenSourceRequest{Component: "etcd", Line: 1}); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("no file: code = %v, want invalid_argument", connect.CodeOf(err))
+	}
+	if _, err := ok.FindDefinition(ctx, connect.NewRequest(&uiv1.FindDefinitionRequest{Component: "etcd"})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("no position: code = %v, want invalid_argument", connect.CodeOf(err))
+	}
+
+	unset := newFixtureWith(t, nil).sourceClient()
+	if err := open(unset, frame); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("without sources: code = %v, want failed_precondition", connect.CodeOf(err))
+	}
+	if _, err := unset.FindImplementations(ctx, connect.NewRequest(&uiv1.FindImplementationsRequest{
+		Component: "etcd", Position: &uiv1.SourcePosition{Path: "pkg/a.go", Line: 1, Column: 1},
+	})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("implementations without sources: code = %v, want failed_precondition", connect.CodeOf(err))
+	}
+}

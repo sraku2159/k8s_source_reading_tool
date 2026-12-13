@@ -42,6 +42,8 @@ const (
 	BreakpointServiceName = "kaidoku.ui.v1.BreakpointService"
 	// DetailedFunctionServiceName is the fully-qualified name of the DetailedFunctionService service.
 	DetailedFunctionServiceName = "kaidoku.ui.v1.DetailedFunctionService"
+	// SourceServiceName is the fully-qualified name of the SourceService service.
+	SourceServiceName = "kaidoku.ui.v1.SourceService"
 	// EventServiceName is the fully-qualified name of the EventService service.
 	EventServiceName = "kaidoku.ui.v1.EventService"
 )
@@ -149,6 +151,15 @@ const (
 	// DetailedFunctionServiceRemoveDetailedFunctionProcedure is the fully-qualified name of the
 	// DetailedFunctionService's RemoveDetailedFunction RPC.
 	DetailedFunctionServiceRemoveDetailedFunctionProcedure = "/kaidoku.ui.v1.DetailedFunctionService/RemoveDetailedFunction"
+	// SourceServiceOpenSourceProcedure is the fully-qualified name of the SourceService's OpenSource
+	// RPC.
+	SourceServiceOpenSourceProcedure = "/kaidoku.ui.v1.SourceService/OpenSource"
+	// SourceServiceFindDefinitionProcedure is the fully-qualified name of the SourceService's
+	// FindDefinition RPC.
+	SourceServiceFindDefinitionProcedure = "/kaidoku.ui.v1.SourceService/FindDefinition"
+	// SourceServiceFindImplementationsProcedure is the fully-qualified name of the SourceService's
+	// FindImplementations RPC.
+	SourceServiceFindImplementationsProcedure = "/kaidoku.ui.v1.SourceService/FindImplementations"
 	// EventServiceWatchEventsProcedure is the fully-qualified name of the EventService's WatchEvents
 	// RPC.
 	EventServiceWatchEventsProcedure = "/kaidoku.ui.v1.EventService/WatchEvents"
@@ -1413,6 +1424,144 @@ func (UnimplementedDetailedFunctionServiceHandler) SetDetailedFunction(context.C
 
 func (UnimplementedDetailedFunctionServiceHandler) RemoveDetailedFunction(context.Context, *connect.Request[v1.RemoveDetailedFunctionRequest]) (*connect.Response[v1.RemoveDetailedFunctionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.DetailedFunctionService.RemoveDetailedFunction is not implemented"))
+}
+
+// SourceServiceClient is a client for the kaidoku.ui.v1.SourceService service.
+type SourceServiceClient interface {
+	// OpenSource は、component の file（フレームのファイル。リポジトリからの相対パスか、箱の中の絶対パス）を開き、
+	// 中身と line の permalink を返す。リポジトリの外のファイル（Go の標準ライブラリなど）は、誤りにせず
+	// outside_repository を true にして返す（中身は空）。まだビルドしていないコンポーネントと、参照先にないファイルは
+	// not_found、行が 1 より小さいか、パスの形が正しくなければ invalid_argument を返す。
+	OpenSource(context.Context, *connect.Request[v1.OpenSourceRequest]) (*connect.Response[v1.OpenSourceResponse], error)
+	// FindDefinition は、開いたファイルの位置（SourcePosition）にある識別子の定義の位置を返す。
+	// リポジトリの外の位置は含めない。
+	FindDefinition(context.Context, *connect.Request[v1.FindDefinitionRequest]) (*connect.Response[v1.FindDefinitionResponse], error)
+	// FindImplementations は、開いたファイルの位置にある interface（またはそのメソッド）の実装の位置を返す。
+	// リポジトリの外の位置は含めない。
+	FindImplementations(context.Context, *connect.Request[v1.FindImplementationsRequest]) (*connect.Response[v1.FindImplementationsResponse], error)
+}
+
+// NewSourceServiceClient constructs a client for the kaidoku.ui.v1.SourceService service. By
+// default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses,
+// and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewSourceServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) SourceServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	sourceServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("SourceService").Methods()
+	return &sourceServiceClient{
+		openSource: connect.NewClient[v1.OpenSourceRequest, v1.OpenSourceResponse](
+			httpClient,
+			baseURL+SourceServiceOpenSourceProcedure,
+			connect.WithSchema(sourceServiceMethods.ByName("OpenSource")),
+			connect.WithClientOptions(opts...),
+		),
+		findDefinition: connect.NewClient[v1.FindDefinitionRequest, v1.FindDefinitionResponse](
+			httpClient,
+			baseURL+SourceServiceFindDefinitionProcedure,
+			connect.WithSchema(sourceServiceMethods.ByName("FindDefinition")),
+			connect.WithClientOptions(opts...),
+		),
+		findImplementations: connect.NewClient[v1.FindImplementationsRequest, v1.FindImplementationsResponse](
+			httpClient,
+			baseURL+SourceServiceFindImplementationsProcedure,
+			connect.WithSchema(sourceServiceMethods.ByName("FindImplementations")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// sourceServiceClient implements SourceServiceClient.
+type sourceServiceClient struct {
+	openSource          *connect.Client[v1.OpenSourceRequest, v1.OpenSourceResponse]
+	findDefinition      *connect.Client[v1.FindDefinitionRequest, v1.FindDefinitionResponse]
+	findImplementations *connect.Client[v1.FindImplementationsRequest, v1.FindImplementationsResponse]
+}
+
+// OpenSource calls kaidoku.ui.v1.SourceService.OpenSource.
+func (c *sourceServiceClient) OpenSource(ctx context.Context, req *connect.Request[v1.OpenSourceRequest]) (*connect.Response[v1.OpenSourceResponse], error) {
+	return c.openSource.CallUnary(ctx, req)
+}
+
+// FindDefinition calls kaidoku.ui.v1.SourceService.FindDefinition.
+func (c *sourceServiceClient) FindDefinition(ctx context.Context, req *connect.Request[v1.FindDefinitionRequest]) (*connect.Response[v1.FindDefinitionResponse], error) {
+	return c.findDefinition.CallUnary(ctx, req)
+}
+
+// FindImplementations calls kaidoku.ui.v1.SourceService.FindImplementations.
+func (c *sourceServiceClient) FindImplementations(ctx context.Context, req *connect.Request[v1.FindImplementationsRequest]) (*connect.Response[v1.FindImplementationsResponse], error) {
+	return c.findImplementations.CallUnary(ctx, req)
+}
+
+// SourceServiceHandler is an implementation of the kaidoku.ui.v1.SourceService service.
+type SourceServiceHandler interface {
+	// OpenSource は、component の file（フレームのファイル。リポジトリからの相対パスか、箱の中の絶対パス）を開き、
+	// 中身と line の permalink を返す。リポジトリの外のファイル（Go の標準ライブラリなど）は、誤りにせず
+	// outside_repository を true にして返す（中身は空）。まだビルドしていないコンポーネントと、参照先にないファイルは
+	// not_found、行が 1 より小さいか、パスの形が正しくなければ invalid_argument を返す。
+	OpenSource(context.Context, *connect.Request[v1.OpenSourceRequest]) (*connect.Response[v1.OpenSourceResponse], error)
+	// FindDefinition は、開いたファイルの位置（SourcePosition）にある識別子の定義の位置を返す。
+	// リポジトリの外の位置は含めない。
+	FindDefinition(context.Context, *connect.Request[v1.FindDefinitionRequest]) (*connect.Response[v1.FindDefinitionResponse], error)
+	// FindImplementations は、開いたファイルの位置にある interface（またはそのメソッド）の実装の位置を返す。
+	// リポジトリの外の位置は含めない。
+	FindImplementations(context.Context, *connect.Request[v1.FindImplementationsRequest]) (*connect.Response[v1.FindImplementationsResponse], error)
+}
+
+// NewSourceServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	sourceServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("SourceService").Methods()
+	sourceServiceOpenSourceHandler := connect.NewUnaryHandler(
+		SourceServiceOpenSourceProcedure,
+		svc.OpenSource,
+		connect.WithSchema(sourceServiceMethods.ByName("OpenSource")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sourceServiceFindDefinitionHandler := connect.NewUnaryHandler(
+		SourceServiceFindDefinitionProcedure,
+		svc.FindDefinition,
+		connect.WithSchema(sourceServiceMethods.ByName("FindDefinition")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sourceServiceFindImplementationsHandler := connect.NewUnaryHandler(
+		SourceServiceFindImplementationsProcedure,
+		svc.FindImplementations,
+		connect.WithSchema(sourceServiceMethods.ByName("FindImplementations")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/kaidoku.ui.v1.SourceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case SourceServiceOpenSourceProcedure:
+			sourceServiceOpenSourceHandler.ServeHTTP(w, r)
+		case SourceServiceFindDefinitionProcedure:
+			sourceServiceFindDefinitionHandler.ServeHTTP(w, r)
+		case SourceServiceFindImplementationsProcedure:
+			sourceServiceFindImplementationsHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedSourceServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedSourceServiceHandler struct{}
+
+func (UnimplementedSourceServiceHandler) OpenSource(context.Context, *connect.Request[v1.OpenSourceRequest]) (*connect.Response[v1.OpenSourceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.OpenSource is not implemented"))
+}
+
+func (UnimplementedSourceServiceHandler) FindDefinition(context.Context, *connect.Request[v1.FindDefinitionRequest]) (*connect.Response[v1.FindDefinitionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.FindDefinition is not implemented"))
+}
+
+func (UnimplementedSourceServiceHandler) FindImplementations(context.Context, *connect.Request[v1.FindImplementationsRequest]) (*connect.Response[v1.FindImplementationsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.FindImplementations is not implemented"))
 }
 
 // EventServiceClient is a client for the kaidoku.ui.v1.EventService service.

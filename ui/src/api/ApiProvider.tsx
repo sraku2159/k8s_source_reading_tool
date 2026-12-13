@@ -8,12 +8,14 @@ import {
   createEventClient,
   createObjectClient,
   createSnapshotClient,
+  createSourceClient,
   createTraceClient,
   type BreakpointClient,
   type ClusterClient,
   type DetailedFunctionClient,
   type ObjectClient,
   type SnapshotClient,
+  type SourceClient,
   type TraceClient,
 } from "./client";
 import type { EventKind } from "./eventData";
@@ -27,6 +29,7 @@ export interface Api {
   snapshots: SnapshotClient;
   breakpoints: BreakpointClient;
   detailed: DetailedFunctionClient;
+  sources: SourceClient;
   events: EventHub;
 }
 
@@ -49,6 +52,7 @@ export function ApiProvider({ transport, hubOptions, children }: ApiProviderProp
       snapshots: createSnapshotClient(transport),
       breakpoints: createBreakpointClient(transport),
       detailed: createDetailedFunctionClient(transport),
+      sources: createSourceClient(transport),
       events: createEventHub(createEventClient(transport), hubOptions),
     }),
     [transport, hubOptions],

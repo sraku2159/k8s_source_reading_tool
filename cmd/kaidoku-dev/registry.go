@@ -208,8 +208,9 @@ var (
 	// （usecase.ClusterConfig.Leases、docs/experiments/0005-breakpoint-lease.md の案C）。本物の実装は kubernetes。
 	leaseRemovers = newRegistry[port.LeaseRemover]("leaseremover")
 
-	// codeNavigators は、参照先の作業ツリーごとに port.CodeNavigator を作る（codenavigator.go）。まだどのユースケースも
-	// 使わない（ソースコードの閲覧のユースケースの Issue で run に渡す）。
+	// sourceBrowsers と codeNavigators は、ソースコードの閲覧（usecase.SourceView、sourceview.go）に渡す。
+	// codeNavigators は、参照先の作業ツリーごとに port.CodeNavigator を作る（codenavigator.go）。
+	sourceBrowsers = newRegistry[port.SourceBrowser]("sourcebrowser")
 	codeNavigators = newRegistry[codeNavigatorFactory]("codenavigator")
 
 	// dumpers は、箱のエージェント（`kaidoku-dev agent`）だけが使う、スナップショットのダンプの取り方
