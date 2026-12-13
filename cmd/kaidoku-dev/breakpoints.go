@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"time"
 
@@ -41,10 +42,31 @@ func newBreakpoints(env Env, opts options, cluster usecase.TargetSource, events 
 	})
 }
 
-// breakpointsCloser は、終えるときに usecase.Breakpoints を閉じる io.Closer（止まっていたものは動き出す）。
-type breakpointsCloser struct{ b *usecase.Breakpoints }
+// followBreakpoints は、記録の対象が変わるたびに b にブレークポイントを置き直させ（usecase.Breakpoints.Follow、
+// 起動し直したプロセスに取り付け直す）、終えるときにそれを止めてから b を閉じる io.Closer を返す。
+// 閉じたあとに置き直しが走って取り付け直さないよう、Follow が戻るのを待ってから閉じる。
+func followBreakpoints(ctx context.Context, b *usecase.Breakpoints, targets usecase.TargetWatcher) io.Closer {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = b.Follow(ctx, targets) // ctx の終わりでだけ戻る。Refresh の誤りは OnError に渡る
+	}()
+	return breakpointsCloser{b: b, stop: func() {
+		cancel()
+		<-done
+	}}
+}
+
+// breakpointsCloser は、終えるときに置き直しを止め（stop）、usecase.Breakpoints を閉じる io.Closer
+// （止まっていたものは動き出す）。
+type breakpointsCloser struct {
+	b    *usecase.Breakpoints
+	stop func()
+}
 
 func (c breakpointsCloser) Close() error {
+	c.stop()
 	ctx, cancel := context.WithTimeout(context.Background(), breakpointsCloseTimeout)
 	defer cancel()
 	return c.b.Close(ctx)

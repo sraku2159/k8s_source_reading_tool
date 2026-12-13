@@ -271,7 +271,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	}
 	var breakpointsAPI httpapi.Breakpoints
 	if breakpoints != nil {
-		closers = append(closers, breakpointsCloser{breakpoints})
+		closers = append(closers, followBreakpoints(ctx, breakpoints, cluster))
 		breakpointsAPI = breakpoints
 	}
 	relay, err := cluster.RelayStates(ctx)
