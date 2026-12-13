@@ -32,7 +32,7 @@ func (s sourceService) GetLineInfo(ctx context.Context, req *connect.Request[uiv
 	}
 	info, err := s.lines.Info(ctx, component, req.Msg.GetPath(), int(req.Msg.GetLine()))
 	if err != nil {
-		return nil, sourceError(err)
+		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.GetLineInfoResponse{
 		PullRequests: commonproto.Map(info.PullRequests, pullRequestToProto),
@@ -48,7 +48,7 @@ func (s sourceService) GetLineFeatureGates(ctx context.Context, req *connect.Req
 	}
 	gates, err := s.lines.FeatureGates(ctx, component, req.Msg.GetPath(), int(req.Msg.GetLine()))
 	if err != nil {
-		return nil, sourceError(err)
+		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.GetLineFeatureGatesResponse{Gates: commonproto.Map(gates, featureGateToProto)}), nil
 }

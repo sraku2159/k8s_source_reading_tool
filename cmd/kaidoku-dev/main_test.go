@@ -417,3 +417,28 @@ func TestCodeNavigatorRegistry(t *testing.T) {
 		t.Errorf("fake code navigator: %v", err)
 	}
 }
+
+// closeRecorder は、Close を呼ばれたかを覚える実行環境。ほかのメソッドは呼ばれない前提で、埋め込んだ nil のまま。
+type closeRecorder struct {
+	port.ComponentRuntime
+	closed bool
+}
+
+func (c *closeRecorder) Close() error {
+	c.closed = true
+	return nil
+}
+
+// クラスタの組み立てが実行環境を選んだあとで失敗したら、実行環境を閉じる（成功したときだけ app に渡す）。
+func TestNewClusterClosesTheRuntimeOnFailure(t *testing.T) {
+	use := useFakes()
+	use["nodesimulator"] = "no-such-implementation"
+	runtime := &closeRecorder{}
+	env := Env{WorkDir: t.TempDir(), Use: use}
+	if _, err := newCluster(t.Context(), env, options{workDir: env.WorkDir, use: use, runtime: runtime}); err == nil {
+		t.Fatal("newCluster succeeded, want the error of selecting the node simulator")
+	}
+	if !runtime.closed {
+		t.Error("the runtime was not closed")
+	}
+}
