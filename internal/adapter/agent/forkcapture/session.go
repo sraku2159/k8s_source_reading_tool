@@ -39,7 +39,7 @@ func newSession(c *Captures, p domain.Process, fs ForkSession) *session {
 }
 
 // receive は当たりを受け取ってすぐ振り分ける（ヘルパーの列を詰まらせない）。コアダンプを待つ当たりが溢れたら、
-// 写しを捨てて domain.CaptureBusy で知らせる。
+// スナップショットを捨てて domain.CaptureBusy で知らせる。
 func (s *session) receive() {
 	defer s.done.Done()
 	defer close(s.work)
@@ -57,7 +57,7 @@ func (s *session) receive() {
 	}
 }
 
-// dumpAll は待たせた当たりを1つずつ写しにする。
+// dumpAll は待たせた当たりを1つずつスナップショットにする。
 func (s *session) dumpAll() {
 	defer s.done.Done()
 	for h := range s.work {
@@ -84,7 +84,7 @@ func (s *session) dumpOne(h forksnap.Hit) {
 		ID: s.c.newID(s.process.Component, h.At), Component: s.process.Component, PID: s.process.PID,
 		Function: h.Function, Goroutine: domain.GoroutineID(h.Goroutine), At: h.At.UTC().Round(0), Paused: h.Paused,
 	}
-	// 取り付けを外す途中でも、受け取った写しは置き切る。
+	// 取り付けを外す途中でも、受け取ったスナップショットは置き切る。
 	c, err := s.c.store(context.Background(), c, s.process.BinaryPath, h.Child)
 	if err != nil {
 		s.skip(h, domain.CaptureFailed, err)
@@ -140,7 +140,7 @@ func (s *session) SetPlan(ctx context.Context, plan domain.CapturePlan) error {
 
 func (s *session) Events() <-chan domain.CaptureEvent { return s.events }
 
-// Close は int3 を戻して外し、受け取っていた写しを置き切ってから返す。2回目以降は何もしない。
+// Close は int3 を戻して外し、受け取っていたスナップショットを置き切ってから返す。2回目以降は何もしない。
 func (s *session) Close(ctx context.Context) error {
 	s.mu.Lock()
 	if s.closed {

@@ -27,11 +27,11 @@ var transports = []struct {
 
 const syncDeployment = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment"
 
-// laterCaptures は、エージェントがプロセスを起動したあとで偽の実装を作れるようにする（偽の実装は、写せるプロセスを
+// laterCaptures は、エージェントがプロセスを起動したあとで偽の実装を作れるようにする（偽の実装は、スナップショットを取れるプロセスを
 // 作るときに受け取るので、プロセスが決まってから作る）。
 type laterCaptures struct{ port.Captures }
 
-// startBox は、偽の写しの実装を持つエージェントを起動し、エージェントとその偽の実装とプロセスを返す。
+// startBox は、偽のスナップショットの実装を持つエージェントを起動し、エージェントとその偽の実装とプロセスを返す。
 func startBox(t *testing.T) (*boxagent.Agent, *fake.Capturer, domain.Process) {
 	t.Helper()
 	later := &laterCaptures{}
@@ -41,7 +41,7 @@ func startBox(t *testing.T) (*boxagent.Agent, *fake.Capturer, domain.Process) {
 	return a, inner, p
 }
 
-// 箱の中では偽の写しの実装をエージェントに取り付けさせ、バックエンドの側はエージェントの API だけを呼ぶ。
+// 箱の中では偽のスナップショットの実装をエージェントに取り付けさせ、バックエンドの側はエージェントの API だけを呼ぶ。
 func TestContract(t *testing.T) {
 	for _, tr := range transports {
 		newFixture := func(t *testing.T) contract.CaptureFixture {
@@ -60,7 +60,7 @@ func TestContract(t *testing.T) {
 	}
 }
 
-// 箱に置いていないコンポーネントのプロセスは写さない。
+// 箱に置いていないコンポーネントのプロセスのスナップショットは取らない。
 func TestCaptureComponentWithoutBox(t *testing.T) {
 	a, _, _ := startBox(t)
 	c := agent.New(map[domain.ComponentName]boxagent.API{agenttest.Component: a})
@@ -73,7 +73,7 @@ func TestCaptureComponentWithoutBox(t *testing.T) {
 	}
 }
 
-// バックエンドを起動し直しても（覚えた箱を失っても）、箱にある写しを一覧から探して開き、消せる。
+// バックエンドを起動し直しても（覚えた箱を失っても）、箱にあるスナップショットを一覧から探して開き、消せる。
 func TestFindsCapturesAfterRestart(t *testing.T) {
 	for _, tr := range transports {
 		t.Run(tr.name, func(t *testing.T) {

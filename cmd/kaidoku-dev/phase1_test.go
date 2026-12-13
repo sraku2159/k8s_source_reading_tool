@@ -166,7 +166,7 @@ func TestBoxCommandsAreAgentOptions(t *testing.T) {
 					t.Errorf("box %s host of %s = %q, want %q", b.Name, c, opts.hosts[c], h)
 				}
 			}
-			for point, impl := range map[string]string{"tracer": "ebpf", "debugger": "delve", "dumper": "gcore", "dumpopener": "delve"} {
+			for point, impl := range map[string]string{"tracer": "ebpf", "debugger": "delve", "dumper": "gcore", "dumpopener": "delve", "forker": "forksnap"} {
 				if opts.use[point] != impl {
 					t.Errorf("box %s uses %s=%q, want %s", b.Name, point, opts.use[point], impl)
 				}

@@ -142,22 +142,29 @@ func TestAgentCommandWithSnapshots(t *testing.T) {
 	}
 }
 
-// スナップショットの置き場所は、指定がなければ作業用のディレクトリの下。相対パスは絶対パスにする。
-func TestAgentSnapshotDirectory(t *testing.T) {
+// スナップショットと、詳しく記録する関数のスナップショットの置き場所は、指定がなければ作業用のディレクトリの下。
+// 相対パスは絶対パスにする。
+func TestAgentDataDirectories(t *testing.T) {
 	work := t.TempDir()
-	opts, err := parseAgentOptions([]string{"-credentials", "/c", "-component", "etcd", "-workdir", work}, io.Discard)
+	base := []string{"-credentials", "/c", "-component", "etcd", "-workdir", work}
+	opts, err := parseAgentOptions(base, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := filepath.Join(work, "snapshots"); opts.snapshots != want {
 		t.Errorf("default snapshots = %q, want %q", opts.snapshots, want)
 	}
-	opts, err = parseAgentOptions([]string{"-credentials", "/c", "-component", "etcd", "-workdir", work, "-snapshots", "data/snap"}, io.Discard)
+	if want := filepath.Join(work, "captures"); opts.captures != want {
+		t.Errorf("default captures = %q, want %q", opts.captures, want)
+	}
+	opts, err = parseAgentOptions(append(base, "-snapshots", "data/snap", "-captures", "data/cap"), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !filepath.IsAbs(opts.snapshots) || filepath.Base(opts.snapshots) != "snap" {
-		t.Errorf("snapshots = %q, want an absolute path ending in data/snap", opts.snapshots)
+	for name, got := range map[string]string{"snap": opts.snapshots, "cap": opts.captures} {
+		if !filepath.IsAbs(got) || filepath.Base(got) != name {
+			t.Errorf("dir = %q, want an absolute path ending in data/%s", got, name)
+		}
 	}
 }
 

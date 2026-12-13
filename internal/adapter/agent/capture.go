@@ -10,29 +10,29 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// CaptureSessionID は、エージェントの中の写す仕組みの取り付け（port.CaptureSession）を指す。
+// CaptureSessionID は、エージェントの中のスナップショットを取る仕組みの取り付け（port.CaptureSession）を指す。
 type CaptureSessionID string
 
-// CaptureAPI は、詳しく記録する関数の写し（docs/decisions/0019-detailed-functions.md の案G、port.Captures）を
-// 箱の中で取り、開く操作。写しは箱のデータ置き場に置き、開くのも箱の中で行う（スナップショットの 0011 と同じ形）。
+// CaptureAPI は、詳しく記録する関数のスナップショット（docs/decisions/0019-detailed-functions.md の案G、port.Captures）を
+// 箱の中で取り、開く操作。スナップショットは箱のデータ置き場に置き、開くのも箱の中で行う（スナップショットの 0011 と同じ形）。
 //
-// 取り付けは、AttachTrace と同じく、エージェントが起動してまだ止めていないプロセスにだけできる。写しの ID は、
+// 取り付けは、AttachTrace と同じく、エージェントが起動してまだ止めていないプロセスにだけできる。スナップショットの ID は、
 // 実装がファイルの名前に使いうるので、1つのパスの要素（区切り、. と .. を含まない）でなければ
 // domain.ErrInvalidArgument を返す。知らない ID には domain.ErrNotFound を返す。
 type CaptureAPI interface {
-	// AttachCapture は p に写す仕組みを取り付け、その ID を返す。Config.Captures が nil なら domain.ErrNotReady、
+	// AttachCapture は p にスナップショットを取る仕組みを取り付け、その ID を返す。Config.Captures が nil なら domain.ErrNotReady、
 	// 同じプロセスに取り付けていれば domain.ErrAlreadyExists を返す。
 	AttachCapture(ctx context.Context, p domain.Process) (CaptureSessionID, error)
 	// SetCapturePlan は port.CaptureSession.SetPlan。
 	SetCapturePlan(ctx context.Context, id CaptureSessionID, plan domain.CapturePlan) error
 	// CaptureEvents は port.CaptureSession.Events のチャネルを返す。チャネルは DetachCapture で閉じる。
 	CaptureEvents(ctx context.Context, id CaptureSessionID) (<-chan domain.CaptureEvent, error)
-	// DetachCapture は port.CaptureSession.Close をして、ID を忘れる。写したものは消さない。
+	// DetachCapture は port.CaptureSession.Close をして、ID を忘れる。取ったスナップショットは消さない。
 	DetachCapture(ctx context.Context, id CaptureSessionID) error
 
 	// ListCaptures は port.CaptureStore.List。
 	ListCaptures(ctx context.Context) ([]domain.Capture, error)
-	// OpenCapture は、写し id を開き、開いたダンプの ID を返す。読むのと閉じるのは SnapshotAPI の
+	// OpenCapture は、スナップショット id を開き、開いたダンプの ID を返す。読むのと閉じるのは SnapshotAPI の
 	// SnapshotGoroutines、SnapshotStack、SnapshotLoadValue、CloseSnapshot で行う。
 	OpenCapture(ctx context.Context, id domain.CaptureID) (SnapshotViewID, error)
 	// DeleteCapture は port.CaptureStore.Delete。
@@ -41,7 +41,7 @@ type CaptureAPI interface {
 
 var _ CaptureAPI = (*Agent)(nil)
 
-// captures は、箱の中の写す仕組みの取り付け。Agent.mu とは別の鍵で守る。
+// captures は、箱の中のスナップショットを取る仕組みの取り付け。Agent.mu とは別の鍵で守る。
 type captures struct {
 	impl port.Captures
 

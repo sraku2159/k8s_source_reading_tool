@@ -51,10 +51,10 @@ type options struct {
 	// snapshots は、スナップショットを取る実装（バックエンドの箱の、箱のエージェント越しの実装）。nil なら
 	// スナップショットの操作を組み立てない。
 	snapshots port.Snapshots
-	// captures は、詳しく記録する関数の入口でプロセスを写す実装（バックエンドの箱の、箱のエージェント越しの実装、
-	// #372）。nil なら記録で写さない。
+	// captures は、詳しく記録する関数の入口でプロセスのスナップショットを取る実装（バックエンドの箱の、箱のエージェント越しの実装、
+	// #372）。nil なら記録で取らない。
 	captures port.Captures
-	// kubeconfig は、クラスタに接続する admin の kubeconfig（Env.Kubeconfig）。空なら既定の場所。
+	// kubeconfig は、クラスタに接続する admin の kubeconfig（Env.Kubeconfig）。空ならデフォルトの場所。
 	kubeconfig string
 	// debugger は、登録された debugger の代わりに使うデバッガ（バックエンドの箱の、箱のエージェント越しの実装）。
 	// nil なら、-use で debugger を選んだときだけブレークポイントの操作を組み立てる。
@@ -66,7 +66,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	fs := flag.NewFlagSet("kaidoku-dev", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&opts.listen, "listen", "127.0.0.1:8080", "UI と API を待ち受けるアドレス（localhost のみ）")
-	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（既定はユーザーのキャッシュのディレクトリの下）")
+	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（デフォルトはユーザーのキャッシュのディレクトリの下）")
 	useFlag(fs, opts.use)
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
@@ -294,7 +294,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		return nil, err
 	}
 	probes := usecase.NewProbeOverrides(builtinProbes)
-	// 詳しく記録する関数の一覧（#372）。UI で足した・外した一覧を、記録を始めるときに読んで写す。API と記録に同じものを渡す。
+	// 詳しく記録する関数の一覧（#372）。UI で足した・外した一覧を、記録を始めるときに読んでスナップショットを取る。API と記録に同じものを渡す。
 	detailed := usecase.NewDetailedFunctions()
 	recording, probeEditor, err := newRecording(env, opts, cluster, traces, probes, detailed, events, log)
 	if err != nil {

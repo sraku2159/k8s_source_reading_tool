@@ -16,6 +16,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forkcapture"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -37,6 +38,8 @@ type agentOptions struct {
 	hosts     map[domain.ComponentName]string
 	bind      string
 	advertise string
+	// captures は、詳しく記録する関数のスナップショットを置くディレクトリ（箱のデータ置き場、絶対パス）。
+	captures string
 	// delveDir は Delve の置き場（絶対パス、docs/decisions/0015-delve-in-shared-volume.md）。空なら mise exec で動かす。
 	delveDir string
 }
@@ -47,13 +50,14 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, error) {
 	fs.SetOutput(stderr)
 	fs.StringVar(&opts.listen, "listen", ":7070", "エージェントの API を待ち受けるアドレス（構成の内側のネットワーク）")
 	fs.StringVar(&opts.credentials, "credentials", "", "箱の証明書と鍵を置いたディレクトリ（必須。ファイルの名前は agentrpc の CAFile など）")
-	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（既定はユーザーのキャッシュのディレクトリの下）")
+	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（デフォルトはユーザーのキャッシュのディレクトリの下）")
 	fs.Func("component", "この箱に置いたコンポーネント（必須、複数回指定できる）", func(s string) error {
 		opts.components = append(opts.components, domain.ComponentName(s))
 		return nil
 	})
-	fs.StringVar(&opts.snapshots, "snapshots", "", "スナップショットのダンプを置くディレクトリ（既定は作業用のディレクトリの下の snapshots）。-use dumper= で取り方を選んだときだけ使う")
-	fs.Func("host", "<コンポーネント>=<ホスト名>: 起動の引数の {{host:<コンポーネント>}} の値（複数回指定できる。既定は 127.0.0.1）", func(s string) error {
+	fs.StringVar(&opts.snapshots, "snapshots", "", "スナップショットのダンプを置くディレクトリ（デフォルトは作業用のディレクトリの下の snapshots）。-use dumper= で取り方を選んだときだけ使う")
+	fs.StringVar(&opts.captures, "captures", "", "詳しく記録する関数のスナップショットを置くディレクトリ（デフォルトは作業用のディレクトリの下の captures）。-use forker= で作り方を選んだときだけ使う")
+	fs.Func("host", "<コンポーネント>=<ホスト名>: 起動の引数の {{host:<コンポーネント>}} の値（複数回指定できる。デフォルトは 127.0.0.1）", func(s string) error {
 		name, host, ok := strings.Cut(s, "=")
 		if !ok || name == "" || host == "" {
 			return fmt.Errorf("want <component>=<host>, got %q", s)
@@ -61,9 +65,9 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, error) {
 		opts.hosts[domain.ComponentName(name)] = host
 		return nil
 	})
-	fs.StringVar(&opts.bind, "bind", "", "起動の引数の {{bind}} の値（コンポーネントが待ち受けるアドレス。既定は 127.0.0.1）")
-	fs.StringVar(&opts.advertise, "advertise", "", "起動の引数の {{advertise}} の値。IP かホスト名で、ホスト名なら起動のときに引いた IPv4 を使う（既定は 127.0.0.1）")
-	fs.StringVar(&opts.delveDir, "delve-dir", "", "Delve の置き場（絶対パス）。ビルドが成功したらソースの Go の版に合う Delve をここに入れ、追う・止める・ダンプを開くときはここの dlv を動かす（既定は mise exec で動かす）")
+	fs.StringVar(&opts.bind, "bind", "", "起動の引数の {{bind}} の値（コンポーネントが待ち受けるアドレス。デフォルトは 127.0.0.1）")
+	fs.StringVar(&opts.advertise, "advertise", "", "起動の引数の {{advertise}} の値。IP かホスト名で、ホスト名なら起動のときに引いた IPv4 を使う（デフォルトは 127.0.0.1）")
+	fs.StringVar(&opts.delveDir, "delve-dir", "", "Delve の置き場（絶対パス）。ビルドが成功したらソースの Go の版に合う Delve をここに入れ、追う・止める・ダンプを開くときはここの dlv を動かす（デフォルトは mise exec で動かす）")
 	useFlag(fs, opts.use)
 	if err := fs.Parse(args); err != nil {
 		return agentOptions{}, err
@@ -85,13 +89,21 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, error) {
 		return agentOptions{}, err
 	}
 	opts.workDir = dir
-	if opts.snapshots == "" {
-		opts.snapshots = filepath.Join(dir, "snapshots")
+	if opts.snapshots, err = dataDir(opts.snapshots, dir, "snapshots"); err != nil {
+		return agentOptions{}, err
 	}
-	if opts.snapshots, err = filepath.Abs(opts.snapshots); err != nil {
+	if opts.captures, err = dataDir(opts.captures, dir, "captures"); err != nil {
 		return agentOptions{}, err
 	}
 	return opts, nil
+}
+
+// dataDir は、ダンプを置くディレクトリを絶対パスで返す。指定 s が空なら、作業用のディレクトリ work の下の name。
+func dataDir(s, work, name string) (string, error) {
+	if s == "" {
+		s = filepath.Join(work, name)
+	}
+	return filepath.Abs(s)
 }
 
 // agentServer は、組み立てたエージェントと、それを受け付けるサーバー。
@@ -166,8 +178,9 @@ func checkComponents(ctx context.Context, catalog port.ComponentCatalog, compone
 	return nil
 }
 
-// withAttachments は、cfg に、-use で指定された取り付けの実装（追跡、デバッガ、スナップショットのダンプと開き方）を
-// 入れた設定を返す。指定のない拡張点は nil のまま（エージェントはその操作に domain.ErrNotReady を返す）。
+// withAttachments は、cfg に、-use で指定された取り付けの実装（追跡、デバッガ、スナップショットのダンプと開き方、
+// 詳しく記録する関数のスナップショットの作り方）を入れた設定を返す。指定のない拡張点は nil のまま（エージェントは
+// その操作に domain.ErrNotReady を返す）。
 func withAttachments(cfg agent.Config, env Env, opts agentOptions) (agent.Config, error) {
 	var err error
 	if cfg.Tracer, err = selectIfUsed(tracers, env); err != nil {
@@ -185,7 +198,31 @@ func withAttachments(cfg agent.Config, env Env, opts agentOptions) (agent.Config
 	if cfg.Snapshots.Opener, err = selectIfUsed(dumpOpeners, env); err != nil {
 		return agent.Config{}, err
 	}
+	forker, err := selectIfUsed(forkers, env)
+	if err != nil {
+		return agent.Config{}, err
+	}
+	if cfg.Captures, err = newCaptures(forker, cfg.Snapshots, opts.captures); err != nil {
+		return agent.Config{}, err
+	}
 	return cfg, nil
+}
+
+// newCaptures は、詳しく記録する関数のスナップショットの仕組み（forkcapture）を組み立てる。forker が nil なら
+// nil を返す（エージェントはその操作に domain.ErrNotReady を返す）。コアダンプの取り方と開き方は、スナップショットと
+// 同じもの（snaps.Dumper、snaps.Opener）を使うので、どちらかがなければ誤りを返す。
+func newCaptures(forker forkcapture.Forker, snaps agent.SnapshotConfig, dir string) (port.Captures, error) {
+	if forker == nil {
+		return nil, nil
+	}
+	if snaps.Dumper == nil || snaps.Opener == nil {
+		return nil, fmt.Errorf("agent: -use forker= needs -use dumper= and -use dumpopener=: %w", domain.ErrInvalidArgument)
+	}
+	c, err := forkcapture.New(forkcapture.Config{Dir: dir, Forker: forker, Dumper: snaps.Dumper, Opener: snaps.Opener})
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 // agentEnv は、エージェントの指定と箱に置かれた鍵から、実装を選ぶときの Env を作る。advertise は引いたあとの IP。
