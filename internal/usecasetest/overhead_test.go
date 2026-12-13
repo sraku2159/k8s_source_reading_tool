@@ -226,8 +226,7 @@ func TestOverheadMeterRecordsEachRun(t *testing.T) {
 	}
 }
 
-// TestOverheadMeterDefaultRuns は、組の数を決めなければ DefaultOverheadRuns 組を測ることを確かめる。
-// 測定は、記録の上限の時間と静かな時間より長くかかっても、途中で記録が終わらずに最後まで測って残す（#396 の
+// TestOverheadMeterOutlastsRecordingLimits は、測定が記録の上限の時間と静かな時間より長くかかっても、途中で記録が終わらずに最後まで測って残す（#396 の
 // 通しの測定で、既定の15組が上限の2分で切れた）。追跡ありの3組は、落ち着くのを待つだけで記録の上限の何倍もかかる。
 func TestOverheadMeterOutlastsRecordingLimits(t *testing.T) {
 	ctx := testContext(t)
@@ -251,6 +250,7 @@ func TestOverheadMeterOutlastsRecordingLimits(t *testing.T) {
 	}
 }
 
+// TestOverheadMeterDefaultRuns は、組の数を決めなければ DefaultOverheadRuns 組を測ることを確かめる。
 func TestOverheadMeterDefaultRuns(t *testing.T) {
 	durations := make([][2]time.Duration, usecase.DefaultOverheadRuns)
 	for i := range durations {
