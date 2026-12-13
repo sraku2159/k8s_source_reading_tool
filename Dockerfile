@@ -3,7 +3,7 @@
 # 箱のイメージ（docs/decisions/0013-container-images.md の「決めたこと」）。
 # 1つの Dockerfile に、共通の土台の段（kaidoku-dev を中でビルドして入れる）と、その上の役割ごとの段を置く。
 #   - build:     ビルドの箱。mise、git、make、gcc。Go は mise が共有の置き場（/srv/kaidoku/mise）に入れる。
-#   - backend:   バックエンドの箱。kaidoku-dev だけ。
+#   - backend:   バックエンドの箱。kaidoku-dev と git（ソースの取得と行の履歴）。
 #   - component: コンポーネントの箱（4つの箱で1つ）。gdb（gcore でスナップショットのダンプを取る）。Delve は入れず、
 #                ビルドの箱が共有の置き場に入れたものを使う（0015）。
 # 作るのは起動のコマンド（kaidoku-dev up）で、`docker build --target <段>` で段ごとに作る。
@@ -46,7 +46,11 @@ RUN apt-get update \
 COPY --from=kaidoku /out/kaidoku-dev /usr/local/bin/kaidoku-dev
 ENTRYPOINT ["/usr/bin/tini", "--"]
 
+# git は、ソースの取得（sourcefetcher=git）と行の履歴（lineinfosource=git）がバックエンドの箱で呼ぶ。
 FROM base AS backend
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
 
 FROM base AS build
 RUN apt-get update \
