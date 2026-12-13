@@ -251,52 +251,70 @@ func parseFile(fset *token.FileSet, file *ast.File, local, global decls) ([]doma
 		if perr != nil {
 			return false
 		}
-		lit, ok := n.(*ast.CompositeLit)
+		lit, versioned, ok := specMap(n)
 		if !ok {
 			return true
 		}
-		mt, ok := lit.Type.(*ast.MapType)
-		if !ok {
-			return true
-		}
-		versioned := false
-		switch identName(mt.Value) {
-		case "VersionedSpecs":
-			versioned = true
-		case "FeatureSpec":
-		default:
-			return true
-		}
-		for _, elt := range lit.Elts {
-			kv, ok := elt.(*ast.KeyValueExpr)
-			if !ok {
-				continue
-			}
-			ident := identName(kv.Key)
-			g, skip, err := parseGate(kv.Value, versioned, local.bools)
-			if err != nil {
-				perr = fmt.Errorf("feature gate %s at %s: %w", ident, fset.Position(kv.Pos()), err)
-				return false
-			}
-			if skip || ident == "" {
-				continue
-			}
-			d := global
-			if _, isLocal := kv.Key.(*ast.Ident); isLocal {
-				d = local
-			}
-			g.Name = ident
-			if name, ok := d.names[ident]; ok {
-				g.Name = name
-			}
-			if k, ok := d.keps[ident]; ok {
-				g.KEP = &k
-			}
-			out = append(out, g)
-		}
-		return false
+		gates, err := parseSpecMap(fset, lit, versioned, local, global)
+		out = append(out, gates...)
+		perr = err
+		return false // 表の中は見ない
 	})
 	return out, perr
+}
+
+// specMap は、n が feature gate の定義の表（map[...]FeatureSpec か map[...]VersionedSpecs の値）なら、その表と、
+// 版ごとの定義（VersionedSpecs）かを返す。
+func specMap(n ast.Node) (lit *ast.CompositeLit, versioned, ok bool) {
+	lit, ok = n.(*ast.CompositeLit)
+	if !ok {
+		return nil, false, false
+	}
+	mt, ok := lit.Type.(*ast.MapType)
+	if !ok {
+		return nil, false, false
+	}
+	switch identName(mt.Value) {
+	case "VersionedSpecs":
+		return lit, true, true
+	case "FeatureSpec":
+		return lit, false, true
+	default:
+		return nil, false, false
+	}
+}
+
+// parseSpecMap は、定義の表 lit の項目を FeatureGate にする。名前と KEP は、キーがこのファイルの識別子なら local、
+// pkg.Name なら global の宣言から引く。エラーになったら、そこまでに作ったものとエラーを返す。
+func parseSpecMap(fset *token.FileSet, lit *ast.CompositeLit, versioned bool, local, global decls) ([]domain.FeatureGate, error) {
+	var out []domain.FeatureGate
+	for _, elt := range lit.Elts {
+		kv, ok := elt.(*ast.KeyValueExpr)
+		if !ok {
+			continue
+		}
+		ident := identName(kv.Key)
+		g, skip, err := parseGate(kv.Value, versioned, local.bools)
+		if err != nil {
+			return out, fmt.Errorf("feature gate %s at %s: %w", ident, fset.Position(kv.Pos()), err)
+		}
+		if skip || ident == "" {
+			continue
+		}
+		d := global
+		if _, isLocal := kv.Key.(*ast.Ident); isLocal {
+			d = local
+		}
+		g.Name = ident
+		if name, ok := d.names[ident]; ok {
+			g.Name = name
+		}
+		if k, ok := d.keps[ident]; ok {
+			g.KEP = &k
+		}
+		out = append(out, g)
+	}
+	return out, nil
 }
 
 // identName は、識別子の名前を返す。pkg.Name なら Name。
