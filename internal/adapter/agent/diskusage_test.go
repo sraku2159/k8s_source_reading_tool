@@ -26,7 +26,7 @@ func TestDiskUsageOfASparseFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := diskUsage(info)
+	got := DiskUsage(info)
 	if info.Size() != size || got <= 0 || got >= size/2 {
 		t.Errorf("size %d, disk usage %d: want the full size and a positive disk usage far below it", info.Size(), got)
 	}
