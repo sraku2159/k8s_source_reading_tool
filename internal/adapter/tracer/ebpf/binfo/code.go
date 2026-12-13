@@ -2,6 +2,7 @@ package binfo
 
 import (
 	"debug/dwarf"
+	"debug/elf"
 	"encoding/binary"
 	"fmt"
 	"strings"
@@ -104,8 +105,13 @@ func (b *Binary) PushesFramePointer(f *Func, addr uint64) bool {
 // code は関数の本体の機械語を返す。節の全体（-N -l の kube-apiserver の .text は数十 MB）を読まず、関数の分だけを
 // 読む（観測箇所1つで何度も呼ぶので、全体を読むと1回の SetProbes で GB 単位を割り当てた。#204）。
 func (b *Binary) code(f *Func) ([]byte, error) {
+	if f.End < f.Entry {
+		return nil, fmt.Errorf("code of %s: invalid range %#x-%#x: %w", f.Name, f.Entry, f.End, ErrNotFound)
+	}
 	for _, s := range b.f.Sections {
-		if f.Entry >= s.Addr && f.End <= s.Addr+s.Size && s.Type != 0 {
+		// 機械語はメモリに載る節（SHF_ALLOC）にだけある。載らない節（DWARF など）は Addr が 0 で、圧縮されて
+		// いると ReaderAt を持たないので、範囲が重なっても読まない。
+		if s.Flags&elf.SHF_ALLOC != 0 && f.Entry >= s.Addr && f.End <= s.Addr+s.Size && s.Type != elf.SHT_NULL {
 			buf := make([]byte, f.End-f.Entry)
 			if _, err := s.ReadAt(buf, int64(f.Entry-s.Addr)); err != nil {
 				return nil, fmt.Errorf("read %s: %w", s.Name, err)

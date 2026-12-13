@@ -315,3 +315,13 @@ func TestShortTypeName(t *testing.T) {
 		t.Errorf("StripTypeArgs = %q", got)
 	}
 }
+
+// 範囲が逆さまの関数（壊れた DWARF）は panic せずに ErrNotFound を返す。
+func TestInvalidFuncRange(t *testing.T) {
+	bin := open(t, testtarget.Build{Toolchain: testtarget.Toolchains()[0]})
+	f := *one(t, bin, "main.handle")
+	f.Entry, f.End = f.End, f.Entry
+	if _, err := bin.Rets(&f); !errors.Is(err, binfo.ErrNotFound) {
+		t.Errorf("Rets with an inverted range = %v, want ErrNotFound", err)
+	}
+}
