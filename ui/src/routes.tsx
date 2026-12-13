@@ -8,6 +8,7 @@ import { LogsPage } from "./pages/component/LogsPage";
 import { SourcePage } from "./pages/component/SourcePage";
 import { StepPage } from "./pages/StepPage";
 import { SubmitPage } from "./pages/submit/SubmitPage";
+import { TraceComparePage } from "./pages/TraceComparePage";
 import { TraceListPage } from "./pages/TraceListPage";
 import { TracePage } from "./pages/TracePage";
 import type { PageRoute } from "./routing";
@@ -55,6 +56,8 @@ export const routes: PageRoute[] = [
         crumb: () => "トレース",
         children: [
           { id: "trace-list", index: true, Component: TraceListPage, crumb: () => "一覧" },
+          // 固定のパスは :traceId より優先して一致する（React Router は並べた順ではなく、パスの具体さで選ぶ）。
+          { id: "trace-compare", path: "compare", Component: TraceComparePage, crumb: () => "比較" },
           {
             id: "trace",
             path: ":traceId",

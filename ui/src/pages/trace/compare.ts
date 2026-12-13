@@ -1,0 +1,138 @@
+import type { Trace } from "../../gen/ui/v1/ui_pb";
+import { buildTraceView, type StepRow } from "./traceView";
+
+/**
+ * 比べるときに、数を比べずに「1回以上あるか」だけを比べるステップの種類（Step.kind）。要件の「同じ形のトレース」の
+ * 「controller の sync の繰り返しと、workqueue の中の処理（同じキーをまとめる、積む、積み直す）は、1回以上
+ * あることだけを比べる」に当たる、組み込みの観測する箇所（probecatalog/builtin）の種類。
+ *
+ * - controller の sync: controller-sync（syncDeployment と syncReplicaSet の入口）、controller-sync-got
+ *   （sync がオブジェクトを読んだ行）
+ * - workqueue の中の処理: workqueue-merged（まとめる）、workqueue-touch と workqueue-insert と workqueue-push
+ *   （積む）、workqueue-requeue（積み直す）
+ *
+ * workqueue の Add の入口（workqueue-add）は、受け取った変更の数で決まり、workqueue でまとまっても変わらない
+ * ので、数まで比べる（docs/experiments/0002-goroutine-correlation.md）。
+ */
+export const atLeastOnceKinds: ReadonlySet<string> = new Set([
+  "controller-sync",
+  "controller-sync-got",
+  "workqueue-merged",
+  "workqueue-touch",
+  "workqueue-insert",
+  "workqueue-push",
+  "workqueue-requeue",
+]);
+
+/** コンポーネントとステップの種類の組の比べた結果。 */
+export type GroupStatus = "same" | "count-differs" | "only-a" | "only-b";
+
+/** 並べて出すステップの組。片方にしかないステップは、もう片方を持たない。differs は違いとして示すか。 */
+export interface StepPair {
+  a?: StepRow;
+  b?: StepRow;
+  differs: boolean;
+}
+
+/** コンポーネントとステップの種類ごとの、2つのトレースのステップ。 */
+export interface CompareGroup {
+  component: string;
+  kind: string;
+  /** 数を比べず、1回以上あるかだけを比べる種類か（atLeastOnceKinds）。 */
+  atLeastOnce: boolean;
+  /** トレース A と B の、この種類のステップ。記録した順。 */
+  a: StepRow[];
+  b: StepRow[];
+  status: GroupStatus;
+  /** A と B の同じ種類のステップを、記録した順に1つずつ組にしたもの。数が違えば、残りは片方だけになる。 */
+  pairs: StepPair[];
+}
+
+/** 2つのトレースを比べた結果。 */
+export interface TraceComparison {
+  /** 同じ形か（すべての組が same）。 */
+  same: boolean;
+  /** 組を、A に最初に現れた順に並べ、B にしかない組をそのあとに B に最初に現れた順に並べる。 */
+  groups: CompareGroup[];
+  /** 比べなかったステップ（関連付けられなかった処理と、捨てたイベント）の数。 */
+  excluded: { a: number; b: number };
+}
+
+/** 比べるステップ（関連付けられたステップのうち、捨てたイベントでないもの）。記録した順。 */
+function comparableRows(trace: Trace): StepRow[] {
+  return buildTraceView(trace).rows.filter((row) => row.step.lost === 0n);
+}
+
+const groupKey = (row: StepRow) => JSON.stringify([row.step.component, row.step.kind]);
+
+/** 組の比べた結果。 */
+export function groupStatus(a: number, b: number, atLeastOnce: boolean): GroupStatus {
+  if (a === 0) {
+    return "only-b";
+  }
+  if (b === 0) {
+    return "only-a";
+  }
+  return atLeastOnce || a === b ? "same" : "count-differs";
+}
+
+/**
+ * 同じ種類の A と B のステップを、記録した順に1つずつ組にする。数が違えば、残りは片方だけの組になる。
+ * 片方だけの組は、種類の組が違うとき（数が違うか、片方にしかない）だけ違いとして示す。1回以上あることだけを
+ * 比べる種類で、両方にあれば、繰り返しの回数の差は違いにしない。
+ */
+function pairRows(a: readonly StepRow[], b: readonly StepRow[], status: GroupStatus): StepPair[] {
+  return Array.from({ length: Math.max(a.length, b.length) }, (_, i): StepPair => {
+    const pa = a[i];
+    const pb = b[i];
+    return { a: pa, b: pb, differs: status !== "same" && (pa === undefined || pb === undefined) };
+  });
+}
+
+/**
+ * 2つのトレースを、要件の「同じ形のトレース」の決まりで比べる。ID、時刻、ステップの順序は比べず、
+ * コンポーネントとステップの種類ごとの数を比べる。ただし atLeastOnceKinds の種類は、1回以上あることだけを比べる。
+ * 繰り返したステップはトレースにはすべて並んでいるので、まとめるのはここで比べるときだけにする。
+ * 関連付けられなかった処理と、追跡の方式が捨てたイベントは、送信した処理のステップではないので比べない。
+ */
+export function compareTraces(a: Trace, b: Trace): TraceComparison {
+  const rowsA = comparableRows(a);
+  const rowsB = comparableRows(b);
+  // Map は最初に足した順を保つので、A に最初に現れた順、そのあと B にだけある組の順になる。
+  const groups = new Map<string, { component: string; kind: string; a: StepRow[]; b: StepRow[] }>();
+  const add = (row: StepRow, side: "a" | "b") => {
+    const key = groupKey(row);
+    const g = groups.get(key) ?? { component: row.step.component, kind: row.step.kind, a: [], b: [] };
+    groups.set(key, { ...g, [side]: [...g[side], row] });
+  };
+  rowsA.forEach((row) => add(row, "a"));
+  rowsB.forEach((row) => add(row, "b"));
+
+  const compared = [...groups.values()].map((g): CompareGroup => {
+    const atLeastOnce = atLeastOnceKinds.has(g.kind);
+    const status = groupStatus(g.a.length, g.b.length, atLeastOnce);
+    return { ...g, atLeastOnce, status, pairs: pairRows(g.a, g.b, status) };
+  });
+  return {
+    same: compared.every((g) => g.status === "same"),
+    groups: compared,
+    excluded: { a: a.steps.length - rowsA.length, b: b.steps.length - rowsB.length },
+  };
+}
+
+const statusLabels: Record<GroupStatus, string> = {
+  same: "同じ",
+  "count-differs": "数が違う",
+  "only-a": "A だけ",
+  "only-b": "B だけ",
+};
+
+/** 組の比べた結果の表示名。 */
+export function statusLabel(status: GroupStatus): string {
+  return statusLabels[status];
+}
+
+/** 違いのある組だけを返す。 */
+export function differingGroups(comparison: TraceComparison): CompareGroup[] {
+  return comparison.groups.filter((g) => g.status !== "same");
+}
