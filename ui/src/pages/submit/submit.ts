@@ -1,5 +1,10 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import type { ObjectKind } from "../../gen/ui/v1/ui_pb";
+import {
+  RecordingFailureReason,
+  RecordingStartFailureSchema,
+  type ObjectKind,
+  type RecordingStartFailure,
+} from "../../gen/ui/v1/ui_pb";
 
 /** 送信の操作（SubmitObjectRequest.operation、domain.Operation）。 */
 export type Operation = "create" | "update" | "delete";
@@ -48,4 +53,32 @@ export function describeFailure(action: string, err: unknown): string {
   const reason = codeDescriptions[e.code];
   const head = reason ? `${action}に失敗しました。${reason}` : `${action}に失敗しました`;
   return `${head}（${codeName(e.code)}）: ${e.rawMessage}`;
+}
+
+/** 記録を始められなかった理由の種類ごとの説明（docs/decisions/0017-submit-when-recording-fails.md）。 */
+const recordingReasonLabels: Record<RecordingFailureReason, string> = {
+  [RecordingFailureReason.UNSPECIFIED]: "理由が分かりません",
+  [RecordingFailureReason.TRACEFS_MISSING]: "箱に tracefs がありません（/sys/kernel/tracing がマウントされていません）",
+  [RecordingFailureReason.PERMISSION_DENIED]: "eBPF の読み込みか uprobe の取り付けを権限で断られました",
+  [RecordingFailureReason.AGENT_UNREACHABLE]: "箱のエージェントにつながりません",
+  [RecordingFailureReason.OTHER]: "そのほかの理由です",
+};
+
+/**
+ * 送信の誤り err が、記録を始められなかったために送らなかったものなら、その理由を返す。そうでなければ空の配列を返す。
+ * バックエンドは、記録を始められなかったとき failed_precondition に RecordingStartFailure を詳細として付ける。
+ */
+export function recordingFailures(err: unknown): RecordingStartFailure[] {
+  const e = ConnectError.from(err);
+  if (e.code !== Code.FailedPrecondition) {
+    return [];
+  }
+  return e.findDetails(RecordingStartFailureSchema);
+}
+
+/** 記録を始められなかった理由 f の1行の説明（例: etcd: 箱に tracefs がありません…）。 */
+export function describeRecordingFailure(f: RecordingStartFailure): string {
+  const reason = recordingReasonLabels[f.reason] ?? recordingReasonLabels[RecordingFailureReason.UNSPECIFIED];
+  const where = f.component === "" ? "" : `${f.component}: `;
+  return `${where}${reason}`;
 }

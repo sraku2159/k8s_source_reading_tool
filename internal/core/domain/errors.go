@@ -17,3 +17,30 @@ var (
 	// ErrNotReady は、前提の操作（環境の作成、ビルド、取り付けなど）が済んでいないことを表す。
 	ErrNotReady = errors.New("not ready")
 )
+
+// 追跡を取り付けられなかった理由を表すエラー（docs/decisions/0017-submit-when-recording-fails.md）。port.Tracer の実装は、
+// 理由が分かるときにこれらを包んで返す。
+var (
+	// ErrTracefsMissing は、追跡に使う tracefs がない（マウントされていない）ことを表す。
+	ErrTracefsMissing = errors.New("tracefs is missing")
+	// ErrTracingPermission は、eBPF の読み込みや uprobe の取り付けを権限で断られたことを表す。
+	ErrTracingPermission = errors.New("tracing is not permitted")
+	// ErrAgentUnreachable は、コンポーネントの箱のエージェントにつながらないことを表す。
+	ErrAgentUnreachable = errors.New("agent is unreachable")
+)
+
+// ComponentError は、どのコンポーネントで起きたかを添えたエラー。Unwrap で元のエラーに戻るので、errors.Is で元の
+// エラーの種類も判定できる。
+type ComponentError struct {
+	Component ComponentName
+	Err       error
+}
+
+func (e ComponentError) Error() string {
+	if e.Err == nil {
+		return string(e.Component)
+	}
+	return string(e.Component) + ": " + e.Err.Error()
+}
+
+func (e ComponentError) Unwrap() error { return e.Err }

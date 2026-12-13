@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/cilium/ebpf"
 	"golang.org/x/sys/unix"
@@ -225,10 +227,27 @@ func TestCleanTracefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// もういないプロセス（PID の上限に近い番号）が残した uprobe を作る。
-	if _, err := fmt.Fprintf(f, "p:kaidoku_4194303/p1 %s:0x%x\n", path, off); err != nil {
-		t.Skipf("cannot add a uprobe in tracefs: %v", err)
+	add := func(name string) {
+		t.Helper()
+		if _, err := fmt.Fprintf(f, "p:%s %s:0x%x\n", name, path, off); err != nil {
+			t.Skipf("cannot add a uprobe in tracefs: %v", err)
+		}
+		t.Cleanup(func() { removeUprobe(name) })
 	}
+	old := time.Now().Add(-time.Hour).Unix()
+	// 前の版の形（箱の中の PID）で残った uprobe と、ほかの持ち主が1時間前に作って残した uprobe は消す。
+	legacy := "kaidoku_4194303/p1"
+	stale := fmt.Sprintf("kaidoku_00000000000000aa/p1_%d", old)
+	// ほかの持ち主が作ったばかりの uprobe（まだ perf event を開く前かもしれない）は消さない。
+	fresh := fmt.Sprintf("kaidoku_00000000000000bb/p1_%d", time.Now().Unix())
+	// ほかの持ち主が1時間前に作り、いまも perf event で使っている uprobe は、カーネルが消すのを断る（EBUSY）ので残る。
+	busy := fmt.Sprintf("kaidoku_00000000000000cc/p1_%d", old)
+	for _, name := range []string{legacy, stale, fresh, busy} {
+		add(name)
+	}
+	fd := openTracepoint(t, busy)
+	defer unix.Close(fd)
+
 	if err := uprobe.CleanTracefs(); err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +255,39 @@ func TestCleanTracefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(b), "kaidoku_4194303") {
-		t.Errorf("CleanTracefs left %q", b)
+	for name, want := range map[string]bool{legacy: false, stale: false, fresh: true, busy: true} {
+		if got := strings.Contains(string(b), name); got != want {
+			t.Errorf("after CleanTracefs, %s is there: %v, want %v\n%s", name, got, want, b)
+		}
 	}
+}
+
+// openTracepoint は、tracefs のイベント name の tracepoint の perf event を、このプロセスに開く。
+func openTracepoint(t *testing.T, name string) int {
+	t.Helper()
+	id, err := os.ReadFile("/sys/kernel/tracing/events/" + name + "/id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := strconv.ParseUint(strings.TrimSpace(string(id)), 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attr := unix.PerfEventAttr{Type: unix.PERF_TYPE_TRACEPOINT, Config: n, Sample: 1, Wakeup: 1}
+	attr.Size = uint32(unsafe.Sizeof(attr))
+	fd, err := unix.PerfEventOpen(&attr, os.Getpid(), -1, -1, unix.PERF_FLAG_FD_CLOEXEC)
+	if err != nil {
+		t.Skipf("cannot open a perf event on %s: %v", name, err)
+	}
+	return fd
+}
+
+// removeUprobe は、テストが作った uprobe を消す（なければ何もしない）。
+func removeUprobe(name string) {
+	f, err := os.OpenFile("/sys/kernel/tracing/uprobe_events", os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "-:%s\n", name)
 }

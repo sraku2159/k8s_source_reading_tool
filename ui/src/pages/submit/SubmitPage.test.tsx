@@ -3,8 +3,14 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiProvider } from "../../api/ApiProvider";
-import type { MessageInitShape } from "@bufbuild/protobuf";
-import type { GetKindRequest, GetKindResponseSchema, SubmitObjectRequest } from "../../gen/ui/v1/ui_pb";
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
+import {
+  RecordingFailureReason,
+  RecordingStartFailureSchema,
+  type GetKindRequest,
+  type GetKindResponseSchema,
+  type SubmitObjectRequest,
+} from "../../gen/ui/v1/ui_pb";
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { PlainYamlEditor } from "../../testing/PlainYamlEditor";
 import { SubmitPage } from "./SubmitPage";
@@ -346,6 +352,73 @@ describe("SubmitPage", () => {
       '送信に失敗しました。同じ名前のオブジェクトがすでにあります（already_exists）: pods "web" already exists',
     );
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "送信" }).disabled).toBe(false);
+  });
+
+  it("shows why recording could not start, and resends the same manifest without recording on request", async () => {
+    const requests: SubmitObjectRequest[] = [];
+    const fake = fakeObjects({
+      submitObject: (req) => {
+        requests.push(req);
+        if (!req.withoutRecording) {
+          throw new ConnectError("start recording: tracefs is not mounted", Code.FailedPrecondition, undefined, [
+            {
+              desc: RecordingStartFailureSchema,
+              value: create(RecordingStartFailureSchema, {
+                component: "etcd",
+                reason: RecordingFailureReason.TRACEFS_MISSING,
+                message: "tracefs is not mounted",
+              }),
+            },
+          ]);
+        }
+        return {
+          kind: { group: "", version: "v1", kind: "Pod" },
+          namespace: "default",
+          name: "web",
+          uid: "u",
+          resourceVersion: "1",
+        };
+      },
+    });
+    renderPage({ objects: fake.objects });
+    await choose("v1 Pod");
+    await act(async () => {});
+    const sent = editor().value;
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    const alert = await screen.findByLabelText("記録を始められなかった");
+    expect(alert.textContent).toContain("記録を始められなかったので、送信しませんでした。");
+    expect(within(screen.getByLabelText("記録を始められなかった理由")).getByRole("listitem").textContent).toBe(
+      "etcd: 箱に tracefs がありません（/sys/kernel/tracing がマウントされていません）",
+    );
+    expect(alert.textContent).toContain("start recording: tracefs is not mounted");
+    expect(alert.textContent).not.toContain("クラスタの準備ができていません");
+
+    // エディタを書き換えても、送り直すのは記録を始められなかったときに送ったもの。
+    fireEvent.change(editor(), { target: { value: "kind: Pod\n" } });
+    fireEvent.click(screen.getByRole("button", { name: "記録なしで送る" }));
+    const result = await screen.findByLabelText("送信の結果");
+    expect(requests.map((r) => [r.operation, r.manifest, r.withoutRecording])).toEqual([
+      ["create", sent, false],
+      ["create", sent, true],
+    ]);
+    expect(result.textContent).toContain("記録なしで送ったので、この送信のトレースはありません。");
+    expect(within(result).queryByRole("link", { name: "この種類のトレースを見る" })).toBeNull();
+  });
+
+  it("treats a failed precondition without the recording detail as an ordinary failure", async () => {
+    const fake = fakeObjects({
+      submitObject: () => {
+        throw new ConnectError("cluster is not running", Code.FailedPrecondition);
+      },
+    });
+    renderPage({ objects: fake.objects });
+    await choose("v1 Pod");
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    expect((await screen.findByLabelText("送信の失敗")).textContent).toContain(
+      "（failed_precondition）: cluster is not running",
+    );
+    expect(screen.queryByRole("button", { name: "記録なしで送る" })).toBeNull();
   });
 
   it("shows why the kinds could not be listed", async () => {

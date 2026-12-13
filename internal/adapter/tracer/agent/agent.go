@@ -33,15 +33,16 @@ func New(agents map[domain.ComponentName]boxagent.API) *Tracer {
 	return &Tracer{byName: byName}
 }
 
-// Attach は port.Tracer を満たす。
+// Attach は port.Tracer を満たす。誤りは、どのコンポーネントで起きたかが分かるよう domain.ComponentError で包む
+// （docs/decisions/0017-submit-when-recording-fails.md）。
 func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSession, error) {
 	a, ok := t.byName[p.Component]
 	if !ok {
-		return nil, fmt.Errorf("agent tracer: no box has component %q: %w", p.Component, domain.ErrNotFound)
+		return nil, inComponent(p.Component, fmt.Errorf("agent tracer: no box has component %q: %w", p.Component, domain.ErrNotFound))
 	}
 	id, err := a.AttachTrace(ctx, p)
 	if err != nil {
-		return nil, err
+		return nil, inComponent(p.Component, err)
 	}
 	// 流れはセッションのあいだ読み続ける。Attach の ctx が終わっても止めない。
 	streamCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -49,9 +50,9 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 	if err != nil {
 		cancel()
 		_ = a.DetachTrace(ctx, id)
-		return nil, err
+		return nil, inComponent(p.Component, err)
 	}
-	s := &session{agent: a, id: id, cancel: cancel, events: make(chan domain.Event, bufferSize)}
+	s := &session{agent: a, component: p.Component, id: id, cancel: cancel, events: make(chan domain.Event, bufferSize)}
 	go func() {
 		defer cancel()
 		boxagent.Follow(streamCtx, in, s.events, func(ctx context.Context) (<-chan domain.Event, error) {
@@ -61,11 +62,20 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 	return s, nil
 }
 
+// inComponent は、err を、コンポーネント c で起きた誤りとして包む。nil は nil のまま。
+func inComponent(c domain.ComponentName, err error) error {
+	if err == nil {
+		return nil
+	}
+	return domain.ComponentError{Component: c, Err: err}
+}
+
 type session struct {
-	agent  boxagent.API
-	id     boxagent.TraceID
-	cancel context.CancelFunc
-	events chan domain.Event
+	agent     boxagent.API
+	component domain.ComponentName
+	id        boxagent.TraceID
+	cancel    context.CancelFunc
+	events    chan domain.Event
 
 	mu       sync.Mutex
 	detached bool
@@ -81,7 +91,7 @@ func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) error {
 	if s.isDetached() {
 		return fmt.Errorf("agent tracer: session is detached: %w", domain.ErrNotReady)
 	}
-	return s.agent.SetProbes(ctx, s.id, probes)
+	return inComponent(s.component, s.agent.SetProbes(ctx, s.id, probes))
 }
 
 func (s *session) Events() <-chan domain.Event { return s.events }

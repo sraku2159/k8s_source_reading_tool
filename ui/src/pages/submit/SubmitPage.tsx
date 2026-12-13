@@ -4,10 +4,10 @@ import type { ObjectKind, SubmitObjectResponse } from "../../gen/ui/v1/ui_pb";
 import { traceListUrl, traceUrl } from "../trace/traceList";
 import { useRecording, type RecordingStatus } from "../trace/useRecording";
 import { ManifestForm } from "./ManifestForm";
-import { kindKey, kindLabel, operations, type Operation } from "./submit";
+import { describeRecordingFailure, kindKey, kindLabel, operations, type Operation } from "./submit";
 import { useKindTemplate } from "./useKindTemplate";
 import { useObjectKinds, type KindList } from "./useObjectKinds";
-import { useSubmission, type Submission } from "./useSubmission";
+import { useSubmission, type Submission, type SubmittedManifest } from "./useSubmission";
 import { YamlEditor } from "./YamlEditor";
 
 /**
@@ -69,7 +69,11 @@ export function SubmitPage() {
           <ManifestForm label="フォーム" value={manifest} onChange={setManifest} schema={schema} />
         </div>
       ) : null}
-      <SubmissionView submission={submission} recording={recording.status} />
+      <SubmissionView
+        submission={submission}
+        recording={recording.status}
+        resendWithoutRecording={(s) => submit(s.operation, s.manifest, true)}
+      />
     </section>
   );
 }
@@ -167,7 +171,15 @@ function OperationPicker({ value, onChange }: { value: Operation; onChange: (op:
   );
 }
 
-function SubmissionView({ submission, recording }: { submission: Submission; recording: RecordingStatus }) {
+function SubmissionView({
+  submission,
+  recording,
+  resendWithoutRecording,
+}: {
+  submission: Submission;
+  recording: RecordingStatus;
+  resendWithoutRecording: (submitted: SubmittedManifest) => void;
+}) {
   switch (submission.state) {
     case "idle":
       return null;
@@ -179,17 +191,45 @@ function SubmissionView({ submission, recording }: { submission: Submission; rec
           {submission.message}
         </p>
       );
+    case "notRecorded":
+      return (
+        <section role="alert" aria-label="記録を始められなかった">
+          <p>記録を始められなかったので、送信しませんでした。</p>
+          <ul aria-label="記録を始められなかった理由">
+            {submission.failures.map((f, i) => (
+              <li key={i}>{describeRecordingFailure(f)}</li>
+            ))}
+          </ul>
+          <p>詳しく: {submission.message}</p>
+          {/* 送った同じマニフェストを、記録なしで送り直す。エディタの今の中身ではない（送ったものと理由を対にするため）。 */}
+          <p>
+            記録しないで送ると、この送信のトレースは残りません。{" "}
+            <button type="button" onClick={() => resendWithoutRecording(submission.submitted)}>
+              記録なしで送る
+            </button>
+          </p>
+        </section>
+      );
     case "done":
-      return <SubmitResult operation={submission.operation} result={submission.result} recording={recording} />;
+      return (
+        <SubmitResult
+          operation={submission.operation}
+          withoutRecording={submission.withoutRecording}
+          result={submission.result}
+          recording={recording}
+        />
+      );
   }
 }
 
 function SubmitResult({
   operation,
+  withoutRecording,
   result,
   recording,
 }: {
   operation: Operation;
+  withoutRecording: boolean;
   result: SubmitObjectResponse;
   recording: RecordingStatus;
 }) {
@@ -197,6 +237,7 @@ function SubmitResult({
   return (
     <section aria-label="送信の結果">
       <h2>{label}しました</h2>
+      {withoutRecording ? <p>記録なしで送ったので、この送信のトレースはありません。</p> : null}
       <dl>
         <dt>種類</dt>
         <dd>{result.kind ? kindLabel(result.kind) : ""}</dd>
@@ -211,15 +252,17 @@ function SubmitResult({
       </dl>
       {/* 送信とトレースの対応は応答にないので、記録の途中ならそのトレースを、そうでなければ送信した種類で絞った
           トレースの一覧を開く。送信の直後は、送信で始まった記録の途中のはず。 */}
-      <p>
-        {recording.state === "recording" ? (
-          <>
-            <Link to={traceUrl(recording.traceId)}>記録中のトレースを見る</Link>
-            {" ・ "}
-          </>
-        ) : null}
-        <Link to={traceListUrl(result.kind?.kind)}>この種類のトレースを見る</Link>
-      </p>
+      {withoutRecording ? null : (
+        <p>
+          {recording.state === "recording" ? (
+            <>
+              <Link to={traceUrl(recording.traceId)}>記録中のトレースを見る</Link>
+              {" ・ "}
+            </>
+          ) : null}
+          <Link to={traceListUrl(result.kind?.kind)}>この種類のトレースを見る</Link>
+        </p>
+      )}
     </section>
   );
 }

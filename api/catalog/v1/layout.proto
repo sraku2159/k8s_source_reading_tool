@@ -1,0 +1,55 @@
+// 構成の並べ方の型（docs/decisions/0017-runtime-layout-as-data.md、#332）。
+//
+// cmd/kaidoku-dev は、組み込みの型を RuntimeLayout の YAML のファイル（layout.yaml）で持つ。YAML は読むときに JSON
+// に直し、protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りに
+// する。箱の一覧はファイルに書かず、コンポーネントの一覧と、起動のコマンドが渡す役ごとのイメージから組み立てる。
+// 組み立てた結果の意味は internal/core/domain/environment.go の RuntimeDefinition と同じ。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+// RuntimeLayout は、構成の並べ方の型のファイルの中身。
+message RuntimeLayout {
+  // name は構成の名前。提供者は、作る箱、置き場、ネットワークの名前をこれで区切る。
+  string name = 1;
+  // network は内側のネットワークの名前。
+  string network = 2;
+  // agent_port は、各箱のエージェントが内側のネットワークで待ち受けるポート。
+  int32 agent_port = 3;
+  // ui_port は、バックエンドが UI と API を待ち受ける箱の中のポート。
+  int32 ui_port = 4;
+  // volumes は、箱のあいだで共有する置き場の名前。箱ごとの置き場（MountTemplate.per_box）はここに書かない。
+  repeated string volumes = 5;
+  // component_box は、コンポーネントごとに1台置く箱の形。箱はコンポーネントの名前の順に置き、箱の名前は置くものの
+  // 名前（例: etcd-0）になる。
+  BoxTemplate component_box = 6;
+  // other_boxes は、コンポーネントのほかに置く箱。コンポーネントの箱のあとに、書いた順に置く。
+  repeated BoxTemplate other_boxes = 7;
+}
+
+// BoxTemplate は箱の形。
+message BoxTemplate {
+  // name は箱の名前。component_box では書かない。
+  string name = 1;
+  // workload は置くもの（build か backend）。component_box では書かない。
+  string workload = 2;
+  // provider は箱の提供者の登録の名前（例: container）。箱の種類はコンテナ。
+  string provider = 3;
+  // image は、起動のコマンドが渡すイメージの役の名前（例: component、build、backend）。
+  string image = 4;
+  // mounts は、箱の中に置く置き場。
+  repeated MountTemplate mounts = 5;
+  // permissions は権限（ebpf か ptrace）。
+  repeated string permissions = 6;
+}
+
+// MountTemplate は、置き場を箱の中のパスに置くこと。
+message MountTemplate {
+  // volume は置き場の名前。per_box なら、箱ごとの置き場の名前の前半。
+  string volume = 1;
+  // path は箱の中の絶対パス。
+  string path = 2;
+  bool read_only = 3;
+  // per_box は、箱ごとに別の置き場を当てるか。当てる置き場の名前は「volume-箱の名前」（例: data-etcd-0）。
+  bool per_box = 4;
+}
