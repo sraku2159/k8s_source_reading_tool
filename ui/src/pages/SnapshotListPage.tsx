@@ -9,7 +9,7 @@ import { formatDateTime } from "./trace/traceView";
 
 /**
  * スナップショット（すべてのコンポーネントの同じ瞬間のコアダンプ）を取り、一覧し、消すページ。
- * ダンプはコンポーネントの箱に置かれ、ここには目録だけを出す（docs/decisions/0011-snapshot-storage.md）。
+ * ダンプはコンポーネントのコンテナに置かれ、ここには目録だけを出す（docs/decisions/0011-snapshot-storage.md）。
  * ダンプにはプロセスのメモリの中身（鍵やトークンを含む）が入るので、要らなくなったら消せるようにする。
  */
 export function SnapshotListPage() {

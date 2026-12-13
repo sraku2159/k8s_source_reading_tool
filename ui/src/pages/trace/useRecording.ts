@@ -1,7 +1,15 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
-import { failureMessage } from "../../api/failure";
+import { failureMessage, type FailureReasons } from "../../api/failure";
+
+/**
+ * 記録の停止の誤りの種類ごとの理由。deadline_exceeded は、バックエンドが記録を終えるのを待つあいだに時間が切れたことで、
+ * 記録はそのあとも終わる（usecase の Tracing.Stop）。
+ */
+const stopReasons: FailureReasons = {
+  [Code.DeadlineExceeded]: "記録が終わるのを待つあいだに時間が切れました。記録はこのあと終わります",
+};
 
 /** 記録の状態。unknown は、まだ読んでいないか、読めなかったこと。 */
 export type RecordingStatus =
@@ -86,7 +94,7 @@ export function useRecording({ active = true, intervalMs = 2000 }: UseRecordingO
       (err: unknown) => {
         // 止める前に記録が終わっていたとき（not_found）は、止まっているので失敗とはしない。
         if (ConnectError.from(err).code !== Code.NotFound) {
-          setStopError(failureMessage("記録の停止", err));
+          setStopError(failureMessage("記録の停止", err, stopReasons));
         }
         setTick((t) => t + 1);
       },

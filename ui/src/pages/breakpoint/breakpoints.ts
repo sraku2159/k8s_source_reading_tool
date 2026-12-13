@@ -109,7 +109,7 @@ const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:
     "コンポーネントが動いていないか、止まっていないか、ブレークポイントを使えない起動のしかたです（コンポーネントごとのコンテナを使っていないなど）",
   [Code.InvalidArgument]: "指定が正しくありません",
-  [Code.NotFound]: "見つかりません。すでに外したか、止まり直したのかもしれません",
+  [Code.NotFound]: "見つかりません。すでに外したか、コンポーネントが続きを実行したのかもしれません",
 };
 
 /** ブレークポイントの操作 action（例: ブレークポイントを置くこと）に失敗したときの文。 */

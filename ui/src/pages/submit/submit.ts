@@ -69,7 +69,7 @@ export function recordingFailures(err: unknown): RecordingStartFailure[] {
   return e.findDetails(RecordingStartFailureSchema);
 }
 
-/** 記録を始められなかった理由 f の1行の説明（例: etcd: 箱に tracefs がありません…）。 */
+/** 記録を始められなかった理由 f の1行の説明（例: etcd: コンポーネントのコンテナに tracefs がありません…）。 */
 export function describeRecordingFailure(f: RecordingStartFailure): string {
   const reason = recordingReasonLabels[f.reason] ?? recordingReasonLabels[RecordingFailureReason.UNSPECIFIED];
   const where = f.component === "" ? "" : `${f.component}: `;

@@ -293,6 +293,24 @@ describe("SubmitPage", () => {
     expect(screen.queryByLabelText("記録の状態")).toBeNull();
   });
 
+  it("says the recording still finishes when stopping it ran out of time", async () => {
+    renderPage({
+      objects: fakeObjects().objects,
+      traces: {
+        getRecording: () => ({ recording: true, traceId: "t1" }),
+        stopRecording: () => {
+          throw new ConnectError("stop recording t1: context deadline exceeded", Code.DeadlineExceeded);
+        },
+      },
+    });
+    await choose("v1 Pod");
+    const notice = await screen.findByLabelText("記録の状態");
+    fireEvent.click(within(notice).getByRole("button", { name: "記録を止める" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "記録の停止に失敗しました。記録が終わるのを待つあいだに時間が切れました。記録はこのあと終わります（deadline_exceeded）: stop recording t1: context deadline exceeded",
+    );
+  });
+
   it("links to the trace that the submission started recording", async () => {
     let recording = false;
     const fake = fakeObjects();
