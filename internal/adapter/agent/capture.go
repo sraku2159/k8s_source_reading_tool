@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -67,12 +66,10 @@ type PausableCaptureSession interface {
 	Resume(ctx context.Context) error
 }
 
-// captures は、Box の中のスナップショットを取る仕組みの取り付け。Agent.mu とは別の鍵で守る。
+// captures は、Box の中のスナップショットを取る仕組みの実装と、その取り付け。
 type captures struct {
-	impl port.Captures
-
-	mu       sync.Mutex
-	sessions map[CaptureSessionID]captureEntry
+	impl     port.Captures
+	sessions *registry[CaptureSessionID, captureEntry]
 }
 
 // captureEntry は、取り付けと、取り付けたプロセスの PID。
@@ -82,7 +79,7 @@ type captureEntry struct {
 }
 
 func newCaptures(impl port.Captures) *captures {
-	return &captures{impl: impl, sessions: map[CaptureSessionID]captureEntry{}}
+	return &captures{impl: impl, sessions: newRegistry[CaptureSessionID, captureEntry]("capture session")}
 }
 
 func (c *captures) ready() error {
@@ -93,22 +90,15 @@ func (c *captures) ready() error {
 }
 
 func (c *captures) session(id CaptureSessionID) (port.CaptureSession, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	e, ok := c.sessions[id]
-	if !ok {
-		return nil, fmt.Errorf("agent: capture session %q: %w", id, domain.ErrNotFound)
-	}
-	return e.session, nil
+	e, err := c.sessions.get(id)
+	return e.session, err
 }
 
 // pausable は、プロセス pid の取り付けのうち、止めたり再開したりできるものを返す。
 func (c *captures) pausable(pid int) []PausableCaptureSession {
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	var out []PausableCaptureSession
-	for _, e := range c.sessions {
-		if s, ok := e.session.(PausableCaptureSession); ok && e.pid == pid {
+	for _, e := range c.sessions.filter(func(e captureEntry) bool { return e.pid == pid }) {
+		if s, ok := e.session.(PausableCaptureSession); ok {
 			out = append(out, s)
 		}
 	}
@@ -143,12 +133,8 @@ func resumeAll(ctx context.Context, sessions []PausableCaptureSession) error {
 }
 
 func (c *captures) close(ctx context.Context) error {
-	c.mu.Lock()
-	sessions := c.sessions
-	c.sessions = map[CaptureSessionID]captureEntry{}
-	c.mu.Unlock()
 	var errs []error
-	for _, e := range sessions {
+	for _, e := range c.sessions.drain() {
 		errs = append(errs, e.session.Close(ctx))
 	}
 	return errors.Join(errs...)
@@ -175,11 +161,7 @@ func (a *Agent) AttachCapture(ctx context.Context, p domain.Process) (CaptureSes
 	if err != nil {
 		return "", err
 	}
-	id := CaptureSessionID(newID())
-	c.mu.Lock()
-	c.sessions[id] = captureEntry{session: s, pid: p.PID}
-	c.mu.Unlock()
-	return id, nil
+	return c.sessions.add(captureEntry{session: s, pid: p.PID}), nil
 }
 
 // SetCapturePlan は CaptureAPI を満たす。
@@ -202,13 +184,9 @@ func (a *Agent) CaptureEvents(_ context.Context, id CaptureSessionID) (<-chan do
 
 // DetachCapture は CaptureAPI を満たす。
 func (a *Agent) DetachCapture(ctx context.Context, id CaptureSessionID) error {
-	c := a.caps
-	c.mu.Lock()
-	e, ok := c.sessions[id]
-	delete(c.sessions, id)
-	c.mu.Unlock()
-	if !ok {
-		return fmt.Errorf("agent: capture session %q: %w", id, domain.ErrNotFound)
+	e, err := a.caps.sessions.take(id)
+	if err != nil {
+		return err
 	}
 	return e.session.Close(ctx)
 }
@@ -233,7 +211,7 @@ func (a *Agent) OpenCapture(ctx context.Context, id domain.CaptureID) (SnapshotV
 	if err != nil {
 		return "", err
 	}
-	return a.snap.addView(v), nil
+	return a.snap.views.add(v), nil
 }
 
 // DeleteCapture は CaptureAPI を満たす。

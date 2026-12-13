@@ -109,11 +109,12 @@ type Config struct {
 type Agent struct {
 	cfg Config
 
+	// mu は started を守る。
 	mu sync.Mutex
 	// started は、エージェントが起動し、まだ止めていないプロセス。
 	started map[domain.ComponentName]domain.Process
-	traces  map[TraceID]*traceEntry
-	debugs  map[DebugID]*debugEntry
+	traces  *registry[TraceID, *traceEntry]
+	debugs  *registry[DebugID, debugEntry]
 	// snap は、スナップショットの状態。mu とは別の鍵で守る（止めているあいだも、ほかの操作を待たせない）。
 	snap *snapshots
 	// caps は、スナップショットを取る仕組みの取り付け。mu とは別の鍵で守る。
@@ -145,8 +146,8 @@ func New(cfg Config) (*Agent, error) {
 	a := &Agent{
 		cfg:     cfg,
 		started: map[domain.ComponentName]domain.Process{},
-		traces:  map[TraceID]*traceEntry{},
-		debugs:  map[DebugID]*debugEntry{},
+		traces:  newRegistry[TraceID, *traceEntry]("trace"),
+		debugs:  newRegistry[DebugID, debugEntry]("debug"),
 		snap:    snap,
 		caps:    newCaptures(cfg.Captures),
 	}
@@ -392,27 +393,13 @@ func (a *Agent) AttachTrace(ctx context.Context, p domain.Process) (TraceID, err
 	if err != nil {
 		return "", err
 	}
-	id := TraceID(newID())
-	a.mu.Lock()
-	a.traces[id] = &traceEntry{session: s, pid: p.PID}
-	a.mu.Unlock()
-	return id, nil
-}
-
-func (a *Agent) trace(id TraceID) (*traceEntry, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	e, ok := a.traces[id]
-	if !ok {
-		return nil, fmt.Errorf("agent: trace %q: %w", id, domain.ErrNotFound)
-	}
-	return e, nil
+	return a.traces.add(&traceEntry{session: s, pid: p.PID}), nil
 }
 
 // SetProbes は API を満たす。置いた観測する箇所は、デバッガが命令を元に戻したあとに置き直すために覚えておく
 // （reprobe）。
 func (a *Agent) SetProbes(ctx context.Context, id TraceID, probes []domain.Probe) error {
-	e, err := a.trace(id)
+	e, err := a.traces.get(id)
 	if err != nil {
 		return err
 	}
@@ -421,7 +408,7 @@ func (a *Agent) SetProbes(ctx context.Context, id TraceID, probes []domain.Probe
 
 // TraceEvents は API を満たす。
 func (a *Agent) TraceEvents(_ context.Context, id TraceID) (<-chan domain.Event, error) {
-	e, err := a.trace(id)
+	e, err := a.traces.get(id)
 	if err != nil {
 		return nil, err
 	}
@@ -430,12 +417,9 @@ func (a *Agent) TraceEvents(_ context.Context, id TraceID) (<-chan domain.Event,
 
 // DetachTrace は API を満たす。
 func (a *Agent) DetachTrace(ctx context.Context, id TraceID) error {
-	a.mu.Lock()
-	e, ok := a.traces[id]
-	delete(a.traces, id)
-	a.mu.Unlock()
-	if !ok {
-		return fmt.Errorf("agent: trace %q: %w", id, domain.ErrNotFound)
+	e, err := a.traces.take(id)
+	if err != nil {
+		return err
 	}
 	return e.session.Detach(ctx)
 }
@@ -459,29 +443,12 @@ func (a *Agent) AttachDebug(ctx context.Context, p domain.Process) (DebugID, err
 	if err != nil {
 		return "", errors.Join(err, a.resumeCapturesLocked(ctx, p.PID))
 	}
-	id := DebugID(newID())
-	a.mu.Lock()
-	a.debugs[id] = &debugEntry{session: s, pid: p.PID}
-	a.mu.Unlock()
-	return id, nil
+	return a.debugs.add(debugEntry{session: s, pid: p.PID}), nil
 }
 
 func (a *Agent) debug(id DebugID) (port.DebugSession, error) {
-	e, err := a.debugEntry(id)
-	if err != nil {
-		return nil, err
-	}
-	return e.session, nil
-}
-
-func (a *Agent) debugEntry(id DebugID) (*debugEntry, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	e, ok := a.debugs[id]
-	if !ok {
-		return nil, fmt.Errorf("agent: debug %q: %w", id, domain.ErrNotFound)
-	}
-	return e, nil
+	e, err := a.debugs.get(id)
+	return e.session, err
 }
 
 // SetBreakpoint は API を満たす。
@@ -495,7 +462,7 @@ func (a *Agent) SetBreakpoint(ctx context.Context, id DebugID, loc domain.Locati
 
 // ClearBreakpoint は API を満たす。外したあと、同じプロセスの観測する箇所を置き直す（reprobe）。
 func (a *Agent) ClearBreakpoint(ctx context.Context, id DebugID, bp domain.BreakpointID) error {
-	e, err := a.debugEntry(id)
+	e, err := a.debugs.get(id)
 	if err != nil {
 		return err
 	}
@@ -547,14 +514,11 @@ func (a *Agent) Stopped(_ context.Context, id DebugID) (<-chan domain.StopEvent,
 func (a *Agent) DetachDebug(ctx context.Context, id DebugID) error {
 	a.ptrace.Lock()
 	defer a.ptrace.Unlock()
-	a.mu.Lock()
-	e, ok := a.debugs[id]
-	delete(a.debugs, id)
-	a.mu.Unlock()
-	if !ok {
-		return fmt.Errorf("agent: debug %q: %w", id, domain.ErrNotFound)
+	e, err := a.debugs.take(id)
+	if err != nil {
+		return err
 	}
-	err := e.session.Detach(ctx)
+	err = e.session.Detach(ctx)
 	// 外すのに失敗しても、命令の一部はもう元に戻っているかもしれないので置き直す。
 	a.reprobe(ctx, e.pid)
 	return errors.Join(err, a.resumeCapturesLocked(ctx, e.pid))
@@ -562,14 +526,7 @@ func (a *Agent) DetachDebug(ctx context.Context, id DebugID) error {
 
 // debugging は、プロセス pid にデバッガを付けているかを返す。
 func (a *Agent) debugging(pid int) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	for _, e := range a.debugs {
-		if e.pid == pid {
-			return true
-		}
-	}
-	return false
+	return len(a.debugs.filter(func(e debugEntry) bool { return e.pid == pid })) > 0
 }
 
 // reprobe は、プロセス pid の追跡の観測する箇所を、いったん外して置き直す。
@@ -580,15 +537,7 @@ func (a *Agent) debugging(pid int) bool {
 // 外す、デバッガを外す）のたびに置き直す（0017 の案A）。外して置き直すあいだの、ごく短いあいだの記録は欠けうる。
 // 置き直しの誤りは Config.OnError に渡す。
 func (a *Agent) reprobe(ctx context.Context, pid int) {
-	a.mu.Lock()
-	var entries []*traceEntry
-	for _, e := range a.traces {
-		if e.pid == pid {
-			entries = append(entries, e)
-		}
-	}
-	a.mu.Unlock()
-	for _, e := range entries {
+	for _, e := range a.traces.filter(func(e *traceEntry) bool { return e.pid == pid }) {
 		if err := e.reprobe(ctx); err != nil && a.cfg.OnError != nil {
 			a.cfg.OnError(fmt.Errorf("agent: set probes again in process %d after the debugger restored instructions: %w", pid, err))
 		}
@@ -600,15 +549,11 @@ func (a *Agent) reprobe(ctx context.Context, pid int) {
 func (a *Agent) Close(ctx context.Context) error {
 	snapErr := a.snap.close(ctx)
 	capErr := a.caps.close(ctx)
-	a.mu.Lock()
-	traces, debugs := a.traces, a.debugs
-	a.traces, a.debugs = map[TraceID]*traceEntry{}, map[DebugID]*debugEntry{}
-	a.mu.Unlock()
 	var errs []error
-	for _, e := range traces {
+	for _, e := range a.traces.drain() {
 		errs = append(errs, e.session.Detach(ctx))
 	}
-	for _, e := range debugs {
+	for _, e := range a.debugs.drain() {
 		errs = append(errs, e.session.Detach(ctx))
 	}
 	return errors.Join(append(errs, snapErr, capErr)...)
