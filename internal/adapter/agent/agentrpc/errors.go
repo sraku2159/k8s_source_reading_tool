@@ -1,0 +1,85 @@
+package agentrpc
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"connectrpc.com/connect"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+// domainErrorHeader は、誤りのメタデータで domain の誤りの種類を運ぶ見出し。Connect の誤りの種類は、ほかの言語の
+// クライアントのためのもの。Go のクライアントは、この見出しで同じ domain の誤りに戻す（ErrNotReady と
+// ErrTraceFinished はどちらも failed_precondition になるため、種類だけでは戻せない）。
+const domainErrorHeader = "Kaidoku-Domain-Error"
+
+// domainErrors は、domain の誤りと、Connect の誤りの種類、見出しに書く名前の対応。
+var domainErrors = []struct {
+	err  error
+	code connect.Code
+	name string
+}{
+	{domain.ErrNotFound, connect.CodeNotFound, "not-found"},
+	{domain.ErrInvalidArgument, connect.CodeInvalidArgument, "invalid-argument"},
+	{domain.ErrInvalidPath, connect.CodeInvalidArgument, "invalid-path"},
+	{domain.ErrAlreadyExists, connect.CodeAlreadyExists, "already-exists"},
+	{domain.ErrNotReady, connect.CodeFailedPrecondition, "not-ready"},
+	{domain.ErrTraceFinished, connect.CodeFailedPrecondition, "trace-finished"},
+}
+
+// toConnectError は、サーバーが返す誤りを Connect の誤りにする。nil は nil のまま。
+func toConnectError(err error) error {
+	if err == nil {
+		return nil
+	}
+	switch {
+	case errors.Is(err, context.Canceled):
+		return connect.NewError(connect.CodeCanceled, err)
+	case errors.Is(err, context.DeadlineExceeded):
+		return connect.NewError(connect.CodeDeadlineExceeded, err)
+	}
+	for _, d := range domainErrors {
+		if errors.Is(err, d.err) {
+			ce := connect.NewError(d.code, err)
+			ce.Meta().Set(domainErrorHeader, d.name)
+			return ce
+		}
+	}
+	return connect.NewError(connect.CodeUnknown, err)
+}
+
+// fromConnectError は、クライアントが受け取った誤りを、domain の誤りを包んだ誤りに戻す。nil は nil のまま。
+// 見出しがなければ（ほかの実装のサーバーなど）、誤りの種類から戻す。
+func fromConnectError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var ce *connect.Error
+	if !errors.As(err, &ce) {
+		return err
+	}
+	if name := ce.Meta().Get(domainErrorHeader); name != "" {
+		for _, d := range domainErrors {
+			if d.name == name {
+				return fmt.Errorf("agent: %s: %w", ce.Message(), d.err)
+			}
+		}
+	}
+	switch ce.Code() {
+	case connect.CodeNotFound:
+		return fmt.Errorf("agent: %s: %w", ce.Message(), domain.ErrNotFound)
+	case connect.CodeInvalidArgument:
+		return fmt.Errorf("agent: %s: %w", ce.Message(), domain.ErrInvalidArgument)
+	case connect.CodeAlreadyExists:
+		return fmt.Errorf("agent: %s: %w", ce.Message(), domain.ErrAlreadyExists)
+	case connect.CodeFailedPrecondition:
+		return fmt.Errorf("agent: %s: %w", ce.Message(), domain.ErrNotReady)
+	case connect.CodeCanceled:
+		return fmt.Errorf("agent: %s: %w", ce.Message(), context.Canceled)
+	case connect.CodeDeadlineExceeded:
+		return fmt.Errorf("agent: %s: %w", ce.Message(), context.DeadlineExceeded)
+	}
+	return fmt.Errorf("agent: %w", ce)
+}
