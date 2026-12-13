@@ -194,6 +194,20 @@ func snapshotMarkToProto(m domain.SnapshotMark) *tracev1.SnapshotMark {
 	return &tracev1.SnapshotMark{Id: string(m.ID), TakenAt: commonproto.TimeToProto(m.TakenAt)}
 }
 
+func captureMarkToProto(m domain.CaptureMark) *tracev1.CaptureMark {
+	return &tracev1.CaptureMark{
+		Capture: string(m.Capture), Component: string(m.Component), Function: m.Function, Goroutine: int64(m.Goroutine),
+		At: commonproto.TimeToProto(m.At), Paused: durationpb.New(m.Paused), Step: string(m.Step),
+	}
+}
+
+func captureSkipMarkToProto(m domain.CaptureSkipMark) *tracev1.CaptureSkipMark {
+	return &tracev1.CaptureSkipMark{
+		Component: string(m.Component), Function: m.Function, Goroutine: int64(m.Goroutine),
+		At: commonproto.TimeToProto(m.At), Reason: string(m.Reason), Step: string(m.Step),
+	}
+}
+
 func traceResultToProto(r domain.TraceResult) *tracev1.Result {
 	var overhead *tracev1.Overhead
 	if r.Overhead != nil {
@@ -218,6 +232,8 @@ func traceResultToProto(r domain.TraceResult) *tracev1.Result {
 		}),
 		Uncorrelated: stepIDsToProto(r.Uncorrelated),
 		Unrelated:    stepIDsToProto(r.Unrelated),
+		Captures:     commonproto.Map(r.Captures, captureMarkToProto),
+		CaptureSkips: commonproto.Map(r.CaptureSkips, captureSkipMarkToProto),
 		Overhead:     overhead,
 		FinishedAt:   commonproto.TimeToProto(r.FinishedAt),
 	}
