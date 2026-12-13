@@ -1,5 +1,10 @@
 import { fromJsonString, type DescMessage, type MessageShape } from "@bufbuild/protobuf";
-import { ClusterProgressSchema, ComponentStateSchema } from "../gen/ui/v1/ui_pb";
+import {
+  ClusterProgressSchema,
+  ComponentStateSchema,
+  CurrentPositionSchema,
+  TraceStepSchema,
+} from "../gen/ui/v1/ui_pb";
 
 /**
  * イベントの種類ごとの data の形（api/ui/v1 の UIEvent.data。.proto のメッセージを protojson で表したもの）。
@@ -8,6 +13,8 @@ import { ClusterProgressSchema, ComponentStateSchema } from "../gen/ui/v1/ui_pb"
 export const eventSchemas = {
   "component-state": ComponentStateSchema,
   "cluster-progress": ClusterProgressSchema,
+  "trace-step": TraceStepSchema,
+  "current-position": CurrentPositionSchema,
 } as const satisfies Record<string, DescMessage>;
 
 /** UI が読める種類のイベント。 */
