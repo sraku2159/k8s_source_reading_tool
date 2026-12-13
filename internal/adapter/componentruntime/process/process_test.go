@@ -80,6 +80,14 @@ func main() {
 			os.Exit(1)
 		}
 	}
+	// SIGUSR1 を受けたら、リーダーを失ったプロセスと同じく、ログを書いて終了コード1で終わる。
+	lost := make(chan os.Signal, 1)
+	signal.Notify(lost, syscall.SIGUSR1)
+	go func() {
+		<-lost
+		fmt.Fprintln(os.Stderr, "leaderelection lost")
+		os.Exit(1)
+	}()
 	http.HandleFunc("/ready", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") })
 	http.HandleFunc("/args", func(w http.ResponseWriter, _ *http.Request) { json.NewEncoder(w).Encode(os.Args[1:]) })
 	fmt.Println("version", version, "listening on", listen)
@@ -240,6 +248,11 @@ func newFixture(t *testing.T) contract.ComponentRuntimeFixture {
 		Other:   other,
 		Broken:  broken,
 		Missing: missing,
+		Exit: func(t *testing.T, p domain.Process) {
+			if err := syscall.Kill(p.PID, syscall.SIGUSR1); err != nil {
+				t.Fatalf("signal %d: %v", p.PID, err)
+			}
+		},
 	}
 }
 

@@ -27,7 +27,11 @@ type logSub struct {
 
 // notify は、コンポーネントの今のプロセスの状態とビルドの状態を流す。r.mu を持った状態で呼ぶ。
 func (r *Runtime) notify(c *component, reason string) {
-	change := domain.StateChange{Component: c.def.Name, State: c.state, Build: c.build, Time: time.Now(), Reason: reason}
+	r.publish(domain.StateChange{Component: c.def.Name, State: c.state, Build: c.build, Time: time.Now(), Reason: reason})
+}
+
+// publish は change を流す。r.mu を持った状態で呼ぶ。
+func (r *Runtime) publish(change domain.StateChange) {
 	for ch := range r.stateSubs {
 		select {
 		case ch <- change:
