@@ -343,13 +343,22 @@ type graphQLError struct {
 // query は GraphQL の問い合わせを送り、data を out に読む。NOT_FOUND のエラーは、ignoreNotFound なら無視し、
 // そうでなければ domain.ErrNotFound にする。
 func (s *Source) query(ctx context.Context, q string, vars map[string]any, out any, ignoreNotFound bool) error {
+	raw, err := s.post(ctx, q, vars)
+	if err != nil {
+		return err
+	}
+	return decodeGraphQL(raw, out, ignoreNotFound)
+}
+
+// post は GraphQL の問い合わせを送り、ステータスが 200 の応答の本文を返す。本文は maxResponseBytes までしか読まない。
+func (s *Source) post(ctx context.Context, q string, vars map[string]any) ([]byte, error) {
 	body, err := json.Marshal(map[string]any{"query": q, "variables": vars})
 	if err != nil {
-		return fmt.Errorf("github: encode query: %w", err)
+		return nil, fmt.Errorf("github: encode query: %w", err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.endpoint, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("github: %w", err)
+		return nil, fmt.Errorf("github: %w", err)
 	}
 	req.Header.Set("Authorization", "bearer "+s.token)
 	req.Header.Set("Content-Type", "application/json")
@@ -358,22 +367,28 @@ func (s *Source) query(ctx context.Context, q string, vars map[string]any, out a
 	resp, err := s.client.Do(req)
 	if err != nil {
 		// url.Error は URL を含むが、トークンはヘッダーにあるので含まない。
-		return fmt.Errorf("github: request: %w", err)
+		return nil, fmt.Errorf("github: request: %w", err)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return fmt.Errorf("github: read response: %w", err)
+		return nil, fmt.Errorf("github: read response: %w", err)
 	}
 	if len(raw) > maxResponseBytes {
-		return fmt.Errorf("github: response is larger than %d bytes", maxResponseBytes)
+		return nil, fmt.Errorf("github: response is larger than %d bytes", maxResponseBytes)
 	}
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
-		return errors.New("github: the token was rejected (401)")
+		return nil, errors.New("github: the token was rejected (401)")
 	case resp.StatusCode != http.StatusOK:
-		return fmt.Errorf("github: unexpected status %d", resp.StatusCode)
+		return nil, fmt.Errorf("github: unexpected status %d", resp.StatusCode)
 	}
+	return raw, nil
+}
+
+// decodeGraphQL は、GraphQL の応答の本文 raw から data を out に読む。errors のうち NOT_FOUND は、ignoreNotFound なら
+// 無視し、そうでなければ domain.ErrNotFound にする。それ以外のエラーが1つでもあれば、NOT_FOUND より先に返す。
+func decodeGraphQL(raw []byte, out any, ignoreNotFound bool) error {
 	var env struct {
 		Data   json.RawMessage
 		Errors []graphQLError
@@ -381,14 +396,7 @@ func (s *Source) query(ctx context.Context, q string, vars map[string]any, out a
 	if err := json.Unmarshal(raw, &env); err != nil {
 		return fmt.Errorf("github: decode response: %w", err)
 	}
-	var notFound, other []string
-	for _, e := range env.Errors {
-		if e.Type == "NOT_FOUND" {
-			notFound = append(notFound, e.Message)
-		} else {
-			other = append(other, e.Message)
-		}
-	}
+	notFound, other := splitNotFound(env.Errors)
 	if len(other) > 0 {
 		return fmt.Errorf("github: GraphQL errors: %s", strings.Join(other, "; "))
 	}
@@ -402,6 +410,18 @@ func (s *Source) query(ctx context.Context, q string, vars map[string]any, out a
 		return fmt.Errorf("github: decode data: %w", err)
 	}
 	return nil
+}
+
+// splitNotFound は、GraphQL のエラーの文言を、NOT_FOUND とそれ以外に分けて、現れた順に返す。
+func splitNotFound(errs []graphQLError) (notFound, other []string) {
+	for _, e := range errs {
+		if e.Type == "NOT_FOUND" {
+			notFound = append(notFound, e.Message)
+		} else {
+			other = append(other, e.Message)
+		}
+	}
+	return notFound, other
 }
 
 // kepLink は、PR の本文にある KEP へのリンク。番号は、名前の付いたグループのどれか1つに入る。
