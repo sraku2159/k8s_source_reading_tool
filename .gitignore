@@ -15,3 +15,8 @@ CLAUDE.local.md
 # UI のビルドの出力（go:embed する。.gitkeep だけ置いて、ビルド前でも go build が通るようにする）
 /internal/adapter/httpapi/web/dist/*
 !/internal/adapter/httpapi/web/dist/.gitkeep
+
+# UI のブラウザのテスト（Playwright）のビルドと結果
+/ui/e2e/dist/
+/ui/e2e/report/
+/ui/e2e/results/

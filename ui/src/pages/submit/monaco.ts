@@ -5,15 +5,30 @@ import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import "monaco-editor/features/register.all";
 import "monaco-editor/languages/definitions/yaml/register";
 import { configureMonacoYaml } from "monaco-yaml";
+import { acceptLegacyWebWorkerOptions } from "./legacyWorker";
 import type { JsonSchema } from "./schema";
+import { schemaUri } from "./schemaUri";
 import YamlWorker from "./yaml.worker?worker";
 
+/** worker を名前（label）から作る。monaco-yaml の worker は yaml、ほかは Monaco の editor.worker。 */
+const createWorker = (label: string): Worker => (label === "yaml" ? new YamlWorker() : new EditorWorker());
+
 globalThis.MonacoEnvironment = {
-  getWorker: (_moduleId, label) => (label === "yaml" ? new YamlWorker() : new EditorWorker()),
+  getWorker: (_moduleId, label) => createWorker(label),
+};
+
+// monaco-yaml には、createWebWorker を古い形の引数でも呼べるようにした monaco を渡す（legacyWorker.ts）。
+// ほかの API は monaco そのもの。
+const monacoForYaml = {
+  ...monaco,
+  editor: {
+    ...monaco.editor,
+    createWebWorker: acceptLegacyWebWorkerOptions(monaco.editor.createWebWorker, createWorker),
+  },
 };
 
 // monaco-yaml は同時に1つしか設定できない（configureMonacoYaml の注意）。
-const monacoYaml = configureMonacoYaml(monaco, { enableSchemaRequest: false, schemas: [] });
+const monacoYaml = configureMonacoYaml(monacoForYaml, { enableSchemaRequest: false, schemas: [] });
 
 /** マニフェストのモデルのファイル名。スキーマはこの名前のモデルに結び付ける。 */
 const manifestFile = "submit-manifest.yaml";
@@ -27,9 +42,6 @@ export const manifestUri = monaco.Uri.parse(`inmemory://kaidoku/${manifestFile}`
 export function setManifestSchema(id: string | undefined, schema: JsonSchema | undefined): Promise<void> {
   return monacoYaml.update({
     enableSchemaRequest: false,
-    schemas:
-      id && schema
-        ? [{ uri: `kaidoku://schemas/${encodeURIComponent(id)}.json`, fileMatch: [`**/${manifestFile}`], schema }]
-        : [],
+    schemas: id && schema ? [{ uri: schemaUri(id), fileMatch: [`**/${manifestFile}`], schema }] : [],
   });
 }
