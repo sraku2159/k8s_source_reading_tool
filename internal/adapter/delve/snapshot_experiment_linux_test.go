@@ -8,10 +8,11 @@ package delve_test
 //
 //	KAIDOKU_EXP_TARGETS='kube-scheduler=<pid>=<バイナリ>;...' KAIDOKU_EXP_DIR=<ダンプを置くディレクトリ> \
 //	KAIDOKU_EXP_OUT=snap.json KAIDOKU_EXP_COPY=inside|after KAIDOKU_EXP_FIND='kube-scheduler=scheduleOne;...' \
-//	KAIDOKU_DLV=<dlv v1.27.2> go test -tags experiment -run TestSnapshotEndToEnd -count=1 -timeout 0 ./internal/adapter/delve/
+//	KAIDOKU_DLV=<dlv v1.27.2> KAIDOKU_DLV126=<dlv v1.26.3> go test -tags experiment -run TestSnapshotEndToEnd -count=1 -timeout 0 ./internal/adapter/delve/
 //
 // KAIDOKU_EXP_COPY が inside なら、エージェントと同じく止めているあいだにバイナリを複製する。after なら動かしてから複製する。
-// dlv は KAIDOKU_DLV の1つだけを使い、版の表（version.go）がほかの版を選ぶコンポーネントは開かない（開けなかったと書く）。
+// 版の表（version.go）が v1.27.2 を選べば KAIDOKU_DLV を、v1.26.3 を選べば KAIDOKU_DLV126 を使う。
+// 渡されていない版を選ぶコンポーネントは開かない（開けなかったと書く）。
 
 import (
 	"context"
@@ -182,13 +183,13 @@ func TestSnapshotEndToEnd(t *testing.T) {
 		}
 	}
 
-	dlv := os.Getenv("KAIDOKU_DLV")
+	dlvs := map[string]string{"v1.27.2": os.Getenv("KAIDOKU_DLV"), "v1.26.3": os.Getenv("KAIDOKU_DLV126")}
 	opener := delve.NewCoreOpener(delve.Config{
 		Launcher: func(version string) []string {
-			if version != "v1.27.2" {
-				return []string{"/nonexistent/dlv-" + version} // 手元にない版は開かない
+			if p := dlvs[version]; p != "" {
+				return []string{p}
 			}
-			return []string{dlv}
+			return []string{"/nonexistent/dlv-" + version} // 手元にない版は開かない
 		},
 		StartTimeout: 5 * time.Minute,
 	})

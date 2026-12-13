@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 実験（Issue #225）: 4つのコンポーネント（-N -l）を、箱のエージェントと同じ順で止めてダンプを取り、動かしてから
 # dlv core で開く。止めているあいだにバイナリを複製する（inside、いまのエージェント）か、動かしてから複製する（after）か。
-#   KAIDOKU_DLV=<dlv v1.27.2> ./run.sh <名前> [回数]
+#   KAIDOKU_DLV=<dlv v1.27.2> [KAIDOKU_DLV126=<dlv v1.26.3>] ./run.sh <名前> [回数]
+# KAIDOKU_DLV126 がなければ etcd（Go 1.24）は開かない。
 # 1回ごとに inside と after を交互に取る。スナップショットのあいだは 20 秒あける（リースの更新を挟む）。
 set -u
 ME=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -14,6 +15,7 @@ out=$ME/results/$name; rm -rf "$out"; mkdir -p "$out"
 dumps=$EXP/snapshots/$name; rm -rf "$dumps"   # ダンプは大きいので results/ には置かない
 [ -x "$BIN/selfsim" ] || cp "$EXP/bin/selfsim" "$BIN/selfsim"
 : "${KAIDOKU_DLV:?set KAIDOKU_DLV to Delve v1.27.2}"
+export KAIDOKU_DLV KAIDOKU_DLV126="${KAIDOKU_DLV126:-}"
 
 (cd "$REPO" && go test -c -tags experiment -o "$out/delve.test" ./internal/adapter/delve/) || exit 1
 
