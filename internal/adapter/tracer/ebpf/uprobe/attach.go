@@ -3,7 +3,6 @@
 package uprobe
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 	"unsafe"
 
 	"github.com/cilium/ebpf/link"
@@ -29,9 +29,6 @@ const (
 	// CAP_BPF、CAP_PERFMON と、書き込める tracefs で付く（実験 0011）。
 	Tracefs
 )
-
-// tracefsGroup は、tracefs に作る uprobe の名前の前につける。名前は kaidoku_<自分の PID>/p<番号>。
-const tracefsGroup = "kaidoku_"
 
 // Attach は、バイナリ bin のファイルの位置 off に、プロセス pid（ホストの名前空間の値）だけで動く uprobe を付ける。
 // 返した Closer で外す。
@@ -61,7 +58,8 @@ func (o *Objects) attachTracefs(bin string, off uint64, pid int) (io.Closer, err
 	if err != nil {
 		return nil, err
 	}
-	event := fmt.Sprintf("%s%d/p%d", tracefsGroup, os.Getpid(), tracefsSeq.Add(1))
+	// 名前はホスト全体で重ならないようにする（tracefsname.go、Issue #360）。
+	event := tracefsEventName(tracefsOwner, tracefsSeq.Add(1), time.Now())
 	if err := writeUprobeEvents(root, fmt.Sprintf("p:%s %s:0x%x", event, bin, off)); err != nil {
 		return nil, fmt.Errorf("uprobe: tracefs: %w", err)
 	}
@@ -127,36 +125,23 @@ func writeUprobeEvents(root, line string) error {
 	return err
 }
 
-// CleanTracefs は、終わったプロセスが tracefs に残した uprobe（kaidoku_<PID> のグループで、その PID のプロセスが
-// もうないもの）を消す。tracefs がなければ何もしない。
+// CleanTracefs は、終わったプロセスが tracefs に残した uprobe を消す（決め方は staleTracefsEvents）。消そうとした
+// uprobe がまだ perf event で使われている（EBUSY）か、もうない（ENOENT）なら、それは飛ばす。tracefs がなければ
+// 何もしない。
 func CleanTracefs() error {
 	root, err := tracefsRoot()
 	if err != nil {
 		return nil
 	}
-	f, err := os.Open(root + "/uprobe_events")
+	b, err := os.ReadFile(root + "/uprobe_events")
 	if err != nil {
 		return err
 	}
-	var stale []string
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		// 例: p:kaidoku_1234/p1 /path/to/bin:0x0000000000001000
-		name, _, _ := strings.Cut(strings.TrimPrefix(sc.Text(), "p:"), " ")
-		group, _, ok := strings.Cut(name, "/")
-		pid, err := strconv.Atoi(strings.TrimPrefix(group, tracefsGroup))
-		if !ok || !strings.HasPrefix(group, tracefsGroup) || err != nil {
-			continue
-		}
-		if unix.Kill(pid, 0) == unix.ESRCH {
-			stale = append(stale, name)
-		}
-	}
-	f.Close()
-	for _, name := range stale {
-		if err := writeUprobeEvents(root, "-:"+name); err != nil {
+	for _, name := range staleTracefsEvents(strings.Split(string(b), "\n"), tracefsOwner, time.Now()) {
+		err := writeUprobeEvents(root, "-:"+name)
+		if err != nil && !errors.Is(err, unix.EBUSY) && !errors.Is(err, unix.ENOENT) {
 			return err
 		}
 	}
-	return sc.Err()
+	return nil
 }
