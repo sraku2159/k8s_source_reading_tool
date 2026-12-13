@@ -171,6 +171,12 @@ func TestServeBackendBox(t *testing.T) {
 		!strings.Contains(err.Error(), "no running components") {
 		t.Errorf("StartRecording before start = %v, want failed_precondition with no running components", err)
 	}
+	// スナップショットも、箱のエージェント越しに組み立てる。起動する前は、止めるコンポーネントがないので断る。
+	snaps := uiv1connect.NewSnapshotServiceClient(http.DefaultClient, base+"/api")
+	if _, err := snaps.TakeSnapshot(t.Context(), connect.NewRequest(&uiv1.TakeSnapshotRequest{})); connect.CodeOf(err) != connect.CodeFailedPrecondition ||
+		!strings.Contains(err.Error(), "no running components") {
+		t.Errorf("TakeSnapshot before start = %v, want failed_precondition with no running components", err)
+	}
 
 	agentAddr := strings.TrimSpace(strings.TrimPrefix(agentLine, "エージェント: "))
 	own, err := agentDialer(backend, func(string) string { return agentAddr })("backend")
