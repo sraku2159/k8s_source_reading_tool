@@ -1,0 +1,349 @@
+//go:build linux && amd64
+
+package forksnap_test
+
+import (
+	"bufio"
+	"context"
+	"debug/elf"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forksnap"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
+)
+
+// builds は、写すプログラムのビルド。最適化したビルドと -N -l の両方で確かめる。
+var builds = map[string][]string{"optimized": nil, "noopt": {"-gcflags=all=-N -l"}}
+
+var binaries = map[string]string{}
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "forksnap-target-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	for name, flags := range builds {
+		out := filepath.Join(dir, name)
+		cmd := exec.Command("go", append(append([]string{"build", "-o", out}, flags...), ".")...)
+		cmd.Dir = filepath.Join("testdata", "target")
+		cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "CGO_ENABLED=0")
+		if o, err := cmd.CombinedOutput(); err != nil {
+			fmt.Fprintf(os.Stderr, "build target %s: %v\n%s", name, err, o)
+			os.Exit(1)
+		}
+		binaries[name] = out
+	}
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+type target struct {
+	cmd    *exec.Cmd
+	bin    string
+	entry  uint64 // main.handle の int3 を置く番地
+	orig   byte   // その番地の元の機械語
+	last   uint64 // main.last の番地
+	ticks  uint64 // main.ticks の番地
+	fields map[string]int64
+}
+
+func startTarget(t *testing.T, bin string) *target {
+	t.Helper()
+	cmd := exec.Command(bin)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cmd.Process.Kill()
+		cmd.Wait() // ptrace のループが先に終わりを受け取っていれば誤りになる
+	})
+	if line, err := bufio.NewReader(out).ReadString('\n'); err != nil || line != "ready\n" {
+		t.Fatalf("target: %q, %v", line, err)
+	}
+	tg := &target{cmd: cmd, bin: bin}
+	b, err := binfo.Open(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	fs, err := b.Funcs("main.handle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tg.entry, err = b.EntryAfterStackCheck(fs[0]); err != nil {
+		t.Fatal(err)
+	}
+	ef, err := elf.Open(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ef.Close()
+	syms, err := ef.Symbols()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range syms {
+		switch s.Name {
+		case "main.last":
+			tg.last = s.Value
+		case "main.ticks":
+			tg.ticks = s.Value
+		}
+	}
+	if tg.last == 0 || tg.ticks == 0 {
+		t.Fatalf("symbols: last=%#x ticks=%#x", tg.last, tg.ticks)
+	}
+	tg.orig = readMem(t, cmd.Process.Pid, tg.entry, 1)[0]
+	return tg
+}
+
+func readMem(t *testing.T, pid int, addr uint64, n int) []byte {
+	t.Helper()
+	f, err := os.Open(fmt.Sprintf("/proc/%d/mem", pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	buf := make([]byte, n)
+	if _, err := f.ReadAt(buf, int64(addr)); err != nil {
+		t.Fatalf("read %#x in %d: %v", addr, pid, err)
+	}
+	return buf
+}
+
+func readInt(t *testing.T, pid int, addr uint64) int64 {
+	return int64(binary.LittleEndian.Uint64(readMem(t, pid, addr, 8)))
+}
+
+// procStat は /proc/<pid>/stat の状態と親の pid。
+func procStat(t *testing.T, pid int) (state string, ppid int) {
+	t.Helper()
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := strings.Fields(string(b[strings.LastIndexByte(string(b), ')')+2:]))
+	ppid, _ = strconv.Atoi(f[1])
+	return f[0], ppid
+}
+
+// inspectAndRelease は、止まったままの写しに付いてレジスタと、第1引数（RAX）が指す先の 8 バイトを読み、
+// SIGKILL で捨てて回収する（写しの親はこのテスト）。
+func inspectAndRelease(t *testing.T, child int) (unix.PtraceRegs, int64) {
+	t.Helper()
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	var r unix.PtraceRegs
+	defer func() {
+		unix.Kill(child, unix.SIGKILL)
+		var st unix.WaitStatus
+		unix.Wait4(child, &st, unix.WALL, nil)
+	}()
+	if _, _, e := unix.Syscall6(unix.SYS_PTRACE, unix.PTRACE_SEIZE, uintptr(child), 0, 0, 0, 0); e != 0 {
+		t.Fatalf("seize child %d: %v", child, e)
+	}
+	if err := unix.PtraceInterrupt(child); err != nil {
+		t.Fatal(err)
+	}
+	var st unix.WaitStatus
+	if _, err := unix.Wait4(child, &st, unix.WALL, nil); err != nil || !st.Stopped() {
+		t.Fatalf("wait child %d: %v %#x", child, err, uint32(st))
+	}
+	if err := unix.PtraceGetRegs(child, &r); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 8)
+	if _, err := unix.PtracePeekData(child, uintptr(r.Rax), buf); err != nil {
+		t.Fatalf("read *rax %#x in child %d: %v", r.Rax, child, err)
+	}
+	return r, int64(binary.LittleEndian.Uint64(buf))
+}
+
+func collect(t *testing.T, s *forksnap.Session, n int) []forksnap.Hit {
+	t.Helper()
+	var hits []forksnap.Hit
+	timeout := time.After(10 * time.Second)
+	for len(hits) < n {
+		select {
+		case h, ok := <-s.Hits():
+			if !ok {
+				t.Fatalf("hits closed after %d: %v", len(hits), s.Err())
+			}
+			hits = append(hits, h)
+		case <-timeout:
+			t.Fatalf("got %d hits, want %d", len(hits), n)
+		}
+	}
+	return hits
+}
+
+func TestSnapshotAtHit(t *testing.T) {
+	for name, bin := range binaries {
+		t.Run(name, func(t *testing.T) {
+			tg := startTarget(t, bin)
+			pid := tg.cmd.Process.Pid
+			ctx := context.Background()
+			admitted := 0
+			s, err := forksnap.Start(ctx, pid, bin, forksnap.Options{Admit: func(fn string) bool {
+				if fn != "main.handle" {
+					t.Errorf("Admit(%q)", fn)
+				}
+				admitted++
+				return admitted <= 3
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close(ctx)
+			if err := s.SetFunctions(ctx, []string{"main.handle"}); err != nil {
+				t.Fatal(err)
+			}
+			ticks0 := readInt(t, pid, tg.ticks)
+			hits := collect(t, s, 5)
+			if ticks := readInt(t, pid, tg.ticks); ticks-ticks0 < 10 {
+				t.Errorf("ticks advanced %d while tracing, want the other goroutine to keep running", ticks-ticks0)
+			}
+			for i, h := range hits {
+				if h.Function != "main.handle" || h.Err != nil || h.Goroutine != 1 {
+					t.Errorf("hit %d = %+v, want main.handle on goroutine 1 without error", i, h)
+				}
+				if h.Paused <= 0 || h.Paused > 100*time.Millisecond {
+					t.Errorf("hit %d paused %v", i, h.Paused)
+				}
+				if i >= 3 {
+					if h.Child != 0 {
+						t.Errorf("hit %d made child %d after Admit returned false", i, h.Child)
+					}
+					continue
+				}
+				if h.Child == 0 {
+					t.Fatalf("hit %d has no child", i)
+				}
+				state, ppid := procStat(t, h.Child)
+				if state != "T" || ppid != os.Getpid() {
+					t.Errorf("child %d: state %s ppid %d, want T and the target's parent %d", h.Child, state, ppid, os.Getpid())
+				}
+				if b := readMem(t, h.Child, tg.entry, 1)[0]; b != tg.orig {
+					t.Errorf("child %d has %#x at the breakpoint, want the original %#x", h.Child, b, tg.orig)
+				}
+				last := readInt(t, h.Child, tg.last)
+				r, n := inspectAndRelease(t, h.Child)
+				if r.Rip != tg.entry {
+					t.Errorf("child %d rip %#x, want %#x", h.Child, r.Rip, tg.entry)
+				}
+				// ABIInternal では、handle の引数 p は RAX にある。p.N は handle を呼ぶ直前に last に入れた値なので、
+				// 写しのレジスタとメモリが同じ瞬間なら一致する。
+				if n != last {
+					t.Errorf("child %d: p.N = %d, last = %d, want the same", h.Child, n, last)
+				}
+			}
+			if err := s.Close(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if b := readMem(t, pid, tg.entry, 1)[0]; b != tg.orig {
+				t.Errorf("after Close the target has %#x at the breakpoint, want %#x", b, tg.orig)
+			}
+			before := readInt(t, pid, tg.last)
+			time.Sleep(50 * time.Millisecond)
+			if after := readInt(t, pid, tg.last); after <= before {
+				t.Errorf("target stopped calling handle after Close: last %d -> %d", before, after)
+			}
+			if _, ok := <-s.Hits(); ok {
+				t.Error("Hits not closed after Close")
+			}
+		})
+	}
+}
+
+func TestSetFunctionsUnknown(t *testing.T) {
+	bin := binaries["optimized"]
+	tg := startTarget(t, bin)
+	ctx := context.Background()
+	s, err := forksnap.Start(ctx, tg.cmd.Process.Pid, bin, forksnap.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close(ctx)
+	if err := s.SetFunctions(ctx, []string{"main.handle", "main.nosuch"}); !errors.Is(err, binfo.ErrNotFound) {
+		t.Fatalf("SetFunctions with an unknown function = %v, want ErrNotFound", err)
+	}
+	if b := readMem(t, tg.cmd.Process.Pid, tg.entry, 1)[0]; b != tg.orig {
+		t.Errorf("a failed SetFunctions placed %#x at main.handle", b)
+	}
+}
+
+func TestSetFunctionsRemove(t *testing.T) {
+	bin := binaries["optimized"]
+	tg := startTarget(t, bin)
+	pid := tg.cmd.Process.Pid
+	ctx := context.Background()
+	s, err := forksnap.Start(ctx, pid, bin, forksnap.Options{Admit: func(string) bool { return false }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close(ctx)
+	if err := s.SetFunctions(ctx, []string{"main.handle"}); err != nil {
+		t.Fatal(err)
+	}
+	collect(t, s, 2)
+	if err := s.SetFunctions(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if b := readMem(t, pid, tg.entry, 1)[0]; b != tg.orig {
+		t.Errorf("after removing, %#x at main.handle, want %#x", b, tg.orig)
+	}
+	// 外す前に当たって届いていた分を読み捨ててから、もう届かないことを確かめる。
+	drain := time.After(30 * time.Millisecond)
+	for done := false; !done; {
+		select {
+		case <-s.Hits():
+		case <-drain:
+			done = true
+		}
+	}
+	select {
+	case h := <-s.Hits():
+		t.Errorf("hit after removing: %+v", h)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestTargetExit(t *testing.T) {
+	bin := binaries["optimized"]
+	tg := startTarget(t, bin)
+	ctx := context.Background()
+	s, err := forksnap.Start(ctx, tg.cmd.Process.Pid, bin, forksnap.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tg.cmd.Process.Kill()
+	select {
+	case <-s.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("session did not end after the target exited")
+	}
+	if s.Err() == nil {
+		t.Error("Err() = nil after the target exited")
+	}
+	if err := s.SetFunctions(ctx, []string{"main.handle"}); err == nil {
+		t.Error("SetFunctions after exit succeeded")
+	}
+}
