@@ -18,7 +18,7 @@ const DeliveryDeadline = time.Second
 // EventPublisherFixture は EventPublisher の契約テストの入力。
 type EventPublisherFixture struct {
 	Publisher port.EventPublisher
-	// Subscribe は、配信の方式のクライアント（SSE なら EventSource と同じ受け取り方）で購読する。
+	// Subscribe は、配信の方式のクライアント（UI と同じ受け取り方）で購読する。
 	// after より大きい番号のイベントを順に流し、ctx が終わると閉じる。
 	Subscribe func(ctx context.Context, after domain.UIEventID) (<-chan domain.UIEvent, error)
 }

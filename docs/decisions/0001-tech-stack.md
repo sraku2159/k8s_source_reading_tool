@@ -264,7 +264,7 @@ hack/local-up-cluster.sh について分かっていることは次のとおり�
 1. バックエンドの言語は Go にする。
 2. UI は React と TypeScript で作る（Vite、React Router、React Flow、Monaco Editor、monaco-yaml）。ビルドした静的ファイルは Go のバイナリに埋め込む。
 3. 開発と CI のツールの版は [mise](https://mise.jdx.dev/) でそろえる。リポジトリの直下の `mise.toml` に Go と Node.js の版を書き、CI でも同じファイルから入れる。Kubernetes のビルドに使う Go の版は参照先の `go.mod` に合わせる必要があるので、実行環境の用意の定義でも mise を使って参照先ごとに入れる。
-4. 通信は、操作と問い合わせを REST（JSON）、配信を Server-Sent Events にする。SSE はブラウザのタブごとに1本にまとめ、イベントの種類で分ける。配信の方式はあとから WebSocket などに差し替えられるように、中心のパッケージの `EventPublisher` と外側の配信の実装に分け、配信の方式ごとに契約テストをそろえる。
+4. 通信は、操作と問い合わせを REST（JSON）、配信を Server-Sent Events にする。SSE はブラウザのタブごとに1本にまとめ、イベントの種類で分ける。配信の方式はあとから WebSocket などに差し替えられるように、中心のパッケージの `EventPublisher` と外側の配信の実装に分け、配信の方式ごとに契約テストをそろえる。この項は [0012](0012-portable-formats.md) の順番の3で置き換えた（操作と問い合わせと配信を `api/ui/v1` の .proto と Connect にし、配信はサーバーからの流れにした。続きの位置は、受け取った最後のイベントの id で渡す。タブごとに1本にまとめてイベントの種類で分けること、`EventPublisher` と配信の実装を分けることは変わらない）。
 5. バックエンドは実行環境の Linux マシンの中で動かす。プロセスの管理と Delve の取り付けを同じマシンで行い、Mac には UI のポートだけを出す。`Environment` の役割は、マシンの用意、ツールの導入、ソースコードの取得、バックエンドの起動、UI のポートを Mac から開けるようにすることになる。ほかの実行環境（KubeVirt、クラウドの VM）でも同じ形にする。
 6. ビルドと起動は、自前で各コンポーネントを起動する。ビルドは `make WHAT=cmd/<名前> DBG=1` で行い、起動の引数は `local-up-cluster.sh -d` の出力を出発点にする。
 7. 証明書と kubeconfig は Go の `crypto/x509` で作る。参照先の中身に左右されず、cfssl や openssl を入れなくてよい。

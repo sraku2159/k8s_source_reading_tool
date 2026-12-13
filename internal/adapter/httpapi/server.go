@@ -1,5 +1,6 @@
-// Package httpapi は、UI のための REST（JSON）の API と、ビルドした UI の配信を行う。
-// イベントの配信（Server-Sent Events）は eventpublisher/sse の Handler を /api/events に置く。
+// Package httpapi は、UI のための API（api/ui/v1 の ClusterService と EventService を Connect で）と、
+// ビルドした UI の配信を行う。API は /api/ の下に置く（UI の生成したクライアントの baseUrl は /api）。
+// イベントの配信は eventpublisher/eventrpc の Publisher を EventService として置く。
 //
 // UI と API は localhost だけで待ち受け、Host と Origin のヘッダーを検査する（guard.go）。
 package httpapi
@@ -17,9 +18,13 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"connectrpc.com/connect"
+
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
 
 // Cluster は、API が使うクラスタの操作。usecase.Cluster が満たす。
@@ -33,11 +38,17 @@ type Cluster interface {
 
 var _ Cluster = (*usecase.Cluster)(nil)
 
+// APIPrefix は、API を置くパスの頭。
+const APIPrefix = "/api"
+
+// maxRequestBytes は、API のリクエストの本文の上限。
+const maxRequestBytes = 1 << 20
+
 // Config は Server を組み立てる入力。
 type Config struct {
 	Cluster Cluster
-	// Events は /api/events に置くハンドラ（eventpublisher/sse の Handler）。
-	Events http.Handler
+	// Events は EventService の実装（eventpublisher/eventrpc の Publisher）。
+	Events uiv1connect.EventServiceHandler
 	// Publisher は、操作が失敗したときの結果を cluster-progress のイベントで UI に届ける先。
 	// 手順に入る前の失敗（指定の誤りなど）は、手順の進み具合としては配信されないので、ここで補う。
 	Publisher port.EventPublisher
@@ -51,7 +62,7 @@ type Config struct {
 	Logger  *slog.Logger
 }
 
-// Server は API と UI を配信する http.Handler。
+// Server は API と UI を配信する。API の ClusterService を実装する。
 type Server struct {
 	cfg     Config
 	log     *slog.Logger
@@ -59,6 +70,8 @@ type Server struct {
 	busy    atomic.Bool
 	pending sync.WaitGroup
 }
+
+var _ uiv1connect.ClusterServiceHandler = (*Server)(nil)
 
 // New は Server を返す。
 func New(cfg Config) (*Server, error) {
@@ -80,15 +93,11 @@ func New(cfg Config) (*Server, error) {
 	if s.log == nil {
 		s.log = slog.Default()
 	}
-	s.mux.Handle("GET /api/events", cfg.Events)
-	s.mux.HandleFunc("GET /api/cluster/status", s.status)
-	s.mux.HandleFunc("GET /api/cluster/sources", s.sources)
-	s.mux.HandleFunc("POST /api/cluster/start", s.start)
-	s.mux.HandleFunc("POST /api/cluster/stop", s.stop)
-	s.mux.HandleFunc("POST /api/cluster/reset-data", s.resetData)
-	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "not found")
-	})
+	api := http.NewServeMux()
+	api.Handle(uiv1connect.NewClusterServiceHandler(s, connect.WithReadMaxBytes(maxRequestBytes)))
+	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events, connect.WithReadMaxBytes(maxRequestBytes)))
+	api.Handle("/", http.NotFoundHandler())
+	s.mux.Handle(APIPrefix+"/", http.StripPrefix(APIPrefix, api))
 	s.mux.HandleFunc("/", s.ui)
 	return s, nil
 }
@@ -99,64 +108,57 @@ func (s *Server) Handler() http.Handler { return guard(s.cfg.Port, s.mux) }
 // Wait は、進行中の操作が終わるのを待つ。cfg.Context を終わらせてから呼ぶ。
 func (s *Server) Wait() { s.pending.Wait() }
 
-func (s *Server) status(w http.ResponseWriter, r *http.Request) {
-	states, err := s.cfg.Cluster.Status(r.Context())
+// GetStatus は uiv1connect.ClusterServiceHandler を満たす。
+func (s *Server) GetStatus(ctx context.Context, _ *connect.Request[uiv1.GetStatusRequest]) (*connect.Response[uiv1.GetStatusResponse], error) {
+	states, err := s.cfg.Cluster.Status(ctx)
 	if err != nil {
-		writeError(w, statusOf(err), err.Error())
-		return
+		return nil, toConnectError(err)
 	}
-	if states == nil {
-		states = []usecase.ComponentStateEvent{}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"components": states})
+	return connect.NewResponse(&uiv1.GetStatusResponse{Components: componentStatesToProto(states)}), nil
 }
 
-func (s *Server) sources(w http.ResponseWriter, _ *http.Request) {
-	sources := s.cfg.Cluster.Sources()
-	writeJSON(w, http.StatusOK, map[string]any{"sources": sources})
+// ListSources は uiv1connect.ClusterServiceHandler を満たす。
+func (s *Server) ListSources(context.Context, *connect.Request[uiv1.ListSourcesRequest]) (*connect.Response[uiv1.ListSourcesResponse], error) {
+	return connect.NewResponse(&uiv1.ListSourcesResponse{Sources: componentSourcesToProto(s.cfg.Cluster.Sources())}), nil
 }
 
-type startRequest struct {
-	// Pins は、ソースの名前ごとの参照先の指定。なければ定義の既定に従う。
-	Pins map[string]struct {
-		Location    string `json:"location"`
-		Ref         string `json:"ref"`
-		WorkingTree bool   `json:"workingTree"`
-	} `json:"pins"`
-}
-
-func (s *Server) start(w http.ResponseWriter, r *http.Request) {
-	var req startRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
-	dec.DisallowUnknownFields()                                         // 綴り間違いを黙って無視しない。
-	if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) { // 本文なしは既定の指定
-		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
-		return
-	}
-	pins := make(map[domain.SourceName]domain.SourceSpec, len(req.Pins))
-	for name, p := range req.Pins {
-		pins[domain.SourceName(name)] = domain.SourceSpec{Location: p.Location, Ref: p.Ref, WorkingTree: p.WorkingTree}
-	}
-	s.accept(w, "start", func(ctx context.Context) error {
+// StartCluster は uiv1connect.ClusterServiceHandler を満たす。
+func (s *Server) StartCluster(_ context.Context, req *connect.Request[uiv1.StartClusterRequest]) (*connect.Response[uiv1.StartClusterResponse], error) {
+	pins := pinsFromProto(req.Msg.GetPins())
+	err := s.accept("start", func(ctx context.Context) error {
 		_, err := s.cfg.Cluster.Start(ctx, pins)
 		return err
 	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&uiv1.StartClusterResponse{}), nil
 }
 
-func (s *Server) stop(w http.ResponseWriter, _ *http.Request) {
-	s.accept(w, "stop", s.cfg.Cluster.Stop)
+// StopCluster は uiv1connect.ClusterServiceHandler を満たす。
+func (s *Server) StopCluster(context.Context, *connect.Request[uiv1.StopClusterRequest]) (*connect.Response[uiv1.StopClusterResponse], error) {
+	if err := s.accept("stop", s.cfg.Cluster.Stop); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&uiv1.StopClusterResponse{}), nil
 }
 
-func (s *Server) resetData(w http.ResponseWriter, _ *http.Request) {
-	s.accept(w, "reset-data", s.cfg.Cluster.ResetData)
+// ResetData は uiv1connect.ClusterServiceHandler を満たす。
+func (s *Server) ResetData(context.Context, *connect.Request[uiv1.ResetDataRequest]) (*connect.Response[uiv1.ResetDataResponse], error) {
+	if err := s.accept("reset-data", s.cfg.Cluster.ResetData); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&uiv1.ResetDataResponse{}), nil
 }
 
-// accept は、長くかかる操作を裏で始めて 202 を返す。進み具合は cluster-progress と component-state の
-// イベントで UI に届く。操作が進行中なら、重ねて始めずに 409 を返す（起動ボタンの二重押し）。
-func (s *Server) accept(w http.ResponseWriter, op string, fn func(ctx context.Context) error) {
+// errBusy は、別の操作が進行中であること（起動ボタンの二重押し）。
+var errBusy = errors.New("another cluster operation is in progress")
+
+// accept は、長くかかる操作を裏で始めてすぐに戻る。進み具合は cluster-progress と component-state の
+// イベントで UI に届く。操作が進行中なら、重ねて始めずに aborted の誤りを返す。
+func (s *Server) accept(op string, fn func(ctx context.Context) error) error {
 	if !s.busy.CompareAndSwap(false, true) {
-		writeError(w, http.StatusConflict, "another cluster operation is in progress")
-		return
+		return connect.NewError(connect.CodeAborted, errBusy)
 	}
 	s.pending.Add(1)
 	go func() {
@@ -167,7 +169,7 @@ func (s *Server) accept(w http.ResponseWriter, op string, fn func(ctx context.Co
 			s.reportFailure(op, err)
 		}
 	}()
-	writeJSON(w, http.StatusAccepted, map[string]string{"operation": op, "status": "accepted"})
+	return nil
 }
 
 // reportFailure は、操作の失敗を、操作の名前の手順の失敗として UI に配信する。
@@ -215,24 +217,14 @@ func (s *Server) ui(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, name, info.ModTime(), rs)
 }
 
-func statusOf(err error) int {
+// toConnectError は、domain の誤りを Connect の誤りの種類にする。
+func toConnectError(err error) error {
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
-		return http.StatusNotFound
+		return connect.NewError(connect.CodeNotFound, err)
 	case errors.Is(err, domain.ErrInvalidArgument):
-		return http.StatusBadRequest
+		return connect.NewError(connect.CodeInvalidArgument, err)
 	default:
-		return http.StatusInternalServerError
+		return connect.NewError(connect.CodeInternal, err)
 	}
-}
-
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-func writeError(w http.ResponseWriter, code int, msg string) {
-	writeJSON(w, code, map[string]string{"error": msg})
 }
