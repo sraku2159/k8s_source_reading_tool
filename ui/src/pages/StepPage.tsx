@@ -1,30 +1,47 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
+import type { FrameValues, Value } from "../gen/common/v1/common_pb";
 import type { CorrelationKey } from "../gen/trace/v1/trace_pb";
 import { callFlow, describeFolded, shortFunction, toggleOpened, type FlowFrame } from "./trace/stepFlow";
+import {
+  describeValueText,
+  describeValueType,
+  frameValuesAt,
+  hasChildren,
+  hasUnreadContent,
+  stackIndex,
+  type StepValuesState,
+} from "./trace/stepValues";
 import { buildStepView, describeBasis, type StepLinkView, type StepView } from "./trace/stepView";
 import type { TraceState } from "./trace/traceState";
 import { useTraceOutlet } from "./trace/traceOutlet";
 import { describeStep, formatClock } from "./trace/traceView";
+import { useStepValues } from "./trace/useStepValues";
 
 /**
  * トレースの1つのステップ。ほかのステップとの関連付けと、その根拠になった値の種類と値、ステップの中で呼ばれた
- * 関数の流れ（主要な関数を出し、標準ライブラリと vendor の関数は折りたたむ）を出す。トレースは親のトレースの
- * ページが読んだものを使う。
+ * 関数の流れ（主要な関数を出し、標準ライブラリと vendor の関数は折りたたむ）と、各フレームの引数とローカル変数を出す。
+ * トレースは親のトレースのページが読んだものを使い、値はステップごとに GetStepValues で読む。
  */
 export function StepPage() {
-  const { stepId = "" } = useParams();
+  const { traceId = "", stepId = "" } = useParams();
   const outlet = useTraceOutlet();
   return (
     <section aria-label="ステップ">
       <h2>ステップ {stepId}</h2>
       {/* 別のステップに移ったら、折りたたみの状態を新しくする。 */}
-      <StepBody key={stepId} stepId={stepId} trace={outlet?.trace} />
+      <StepBody key={stepId} traceId={traceId} stepId={stepId} trace={outlet?.trace} />
     </section>
   );
 }
 
-function StepBody({ stepId, trace }: { stepId: string; trace: TraceState | undefined }) {
+interface StepBodyProps {
+  traceId: string;
+  stepId: string;
+  trace: TraceState | undefined;
+}
+
+function StepBody({ traceId, stepId, trace }: StepBodyProps) {
   // 取得中と取得の失敗は、親のトレースのページが出す。
   if (trace?.state !== "loaded") {
     return null;
@@ -37,7 +54,7 @@ function StepBody({ stepId, trace }: { stepId: string; trace: TraceState | undef
     <>
       <StepSummary view={view} />
       <LinkSection view={view} />
-      <FlowSection view={view} />
+      <FlowSection view={view} traceId={traceId} />
     </>
   );
 }
@@ -110,13 +127,18 @@ function BasisList({ label, basis }: { label: string; basis: readonly Correlatio
   );
 }
 
-function FlowSection({ view }: { view: StepView }) {
+function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
   const { step } = view;
   const blocks = callFlow(step.stack);
+  const values = useStepValues(traceId, step.id, view.recording);
+  // フレームの値。値のないフレームと、まだ読めていないときは undefined。
+  const valuesOf = (flow: FlowFrame) =>
+    values.state === "loaded" ? frameValuesAt(values.values, stackIndex(flow.depth, step.stack.length)) : undefined;
   return (
     <section aria-label="関数の流れ">
       <h3>関数の流れ</h3>
+      {step.lost > 0n || blocks.length === 0 ? null : <ValuesNote values={values} />}
       {step.lost > 0n ? (
         <p>追跡の方式が捨てたイベントのステップには、スタックがありません。</p>
       ) : blocks.length === 0 ? (
@@ -125,7 +147,7 @@ function FlowSection({ view }: { view: StepView }) {
         <ol aria-label="呼び出し元から順の関数" style={{ listStyle: "none", padding: 0 }}>
           {blocks.map((block, i) => {
             if (block.kind === "main") {
-              return <FrameItem key={i} flow={block.frame} />;
+              return <FrameItem key={i} flow={block.frame} values={valuesOf(block.frame)} />;
             }
             const open = opened.has(i);
             return (
@@ -137,7 +159,7 @@ function FlowSection({ view }: { view: StepView }) {
                 {open ? (
                   <ol aria-label="折りたたんだ関数" style={{ listStyle: "none" }}>
                     {block.frames.map((flow) => (
-                      <FrameItem key={flow.depth} flow={flow} />
+                      <FrameItem key={flow.depth} flow={flow} values={valuesOf(flow)} />
                     ))}
                   </ol>
                 ) : null}
@@ -150,12 +172,108 @@ function FlowSection({ view }: { view: StepView }) {
   );
 }
 
-function FrameItem({ flow }: { flow: FlowFrame }) {
+/** 値の読み込みの状態の一言。読めたときは、値のあるフレームに「引数とローカル変数」の切り替えを出すので何も出さない。 */
+function ValuesNote({ values }: { values: StepValuesState }) {
+  switch (values.state) {
+    case "loading":
+      return <p>引数とローカル変数を読んでいます。</p>;
+    case "recording":
+      return <p>引数とローカル変数は、記録が完了してから見られます。</p>;
+    case "none":
+      return <p>このステップには、引数とローカル変数が記録されていません。</p>;
+    case "failed":
+      return <p role="alert">{values.message}</p>;
+    case "loaded":
+      return null;
+  }
+}
+
+function FrameItem({ flow, values }: { flow: FlowFrame; values: FrameValues | undefined }) {
+  const [open, setOpen] = useState(false);
   const { frame } = flow;
+  const name = shortFunction(frame.function) || "（分からない関数）";
   return (
     <li>
-      <code title={frame.function}>{shortFunction(frame.function) || "（分からない関数）"}</code>
+      <code title={frame.function}>{name}</code>
       {frame.file ? ` ${frame.file}:${frame.line}` : null}
+      {values ? (
+        <>
+          {" "}
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={`${name} の引数とローカル変数`}
+            onClick={() => setOpen((o) => !o)}
+          >
+            {open ? "▾" : "▸"} 引数とローカル変数
+          </button>
+          {open ? (
+            <div>
+              <ValueList label="引数" values={values.args} />
+              <ValueList label="ローカル変数" values={values.locals} />
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </li>
+  );
+}
+
+function ValueList({ label, values }: { label: string; values: readonly Value[] }) {
+  if (values.length === 0) {
+    return null;
+  }
+  return (
+    <div>
+      {label}
+      <ul aria-label={label} style={{ listStyle: "none" }}>
+        {values.map((value, i) => (
+          <ValueItem key={i} value={value} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** 値の木の1つ。子の値（構造体のフィールド、ポインタの先など）があれば、開いて出す。 */
+function ValueItem({ value }: { value: Value }) {
+  const [open, setOpen] = useState(false);
+  const type = describeValueType(value);
+  const text = describeValueText(value);
+  const line = (
+    <>
+      <code>{value.name || "（名前なし）"}</code>
+      {type ? (
+        <>
+          {" "}
+          <code>{type}</code>
+        </>
+      ) : null}
+      {text ? (
+        <>
+          {" "}
+          = <code>{text}</code>
+        </>
+      ) : null}
+      {hasUnreadContent(value) ? "（中身はまだ読んでいません）" : null}
+    </>
+  );
+  if (!hasChildren(value)) {
+    return <li aria-label={value.name}>{line}</li>;
+  }
+  return (
+    <li aria-label={value.name}>
+      <button type="button" aria-expanded={open} aria-label={`${value.name} を開く`} onClick={() => setOpen((o) => !o)}>
+        {open ? "▾" : "▸"}
+      </button>{" "}
+      {line}
+      {open ? (
+        <ul aria-label={`${value.name} の中身`} style={{ listStyle: "none" }}>
+          {value.children.map((child, i) => (
+            <ValueItem key={i} value={child} />
+          ))}
+        </ul>
+      ) : null}
     </li>
   );
 }
