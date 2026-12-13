@@ -232,55 +232,103 @@ const (
 // レジスタからの位置、それらを DW_OP_piece でつないだもの）だけを読み、ほかは ErrNoLocation にする。
 // フレームの基準は、Go では常に DW_OP_call_frame_cfa なので、pc での CFA に直す。
 func (b *Binary) decode(expr []byte, pc uint64) (Location, error) {
+	return decodeLocation(expr, func() (int, int64, error) { return b.CFA(pc) })
+}
+
+// cfaFunc はフレームの基準（CFA）をレジスタと足す数で返す。decodeLocation は、式がフレームの基準を使うときだけ呼ぶ。
+type cfaFunc func() (reg int, off int64, err error)
+
+var (
+	// errUnsupportedOp は decodeOp が知らない命令に出会ったこと、errUnsupportedForm は知っている命令が読めない形で
+	// 並んでいることを表す。decodeLocation が式を添えた ErrNoLocation に直す。
+	errUnsupportedOp   = errors.New("unsupported op")
+	errUnsupportedForm = errors.New("unsupported form")
+)
+
+// decodeLocation は場所の式 expr を Pieces に直す。読み終えた部分は DW_OP_piece で区切り、最後に区切りのない
+// 部分が1つだけ残るのは、値の全体が1か所にある式。
+func decodeLocation(expr []byte, cfa cfaFunc) (Location, error) {
 	buf := bytes.NewBuffer(expr)
 	var loc Location
 	var cur *Piece
 	for buf.Len() > 0 {
 		op, _ := buf.ReadByte()
-		switch {
-		case op >= opReg0 && op <= opReg31:
-			cur = &Piece{InReg: true, Reg: int(op - opReg0)}
-		case op == opRegx:
-			n, _ := leb128.DecodeUnsigned(buf)
-			cur = &Piece{InReg: true, Reg: int(n)}
-		case op >= opBreg0 && op <= opBreg31:
-			n, _ := leb128.DecodeSigned(buf)
-			cur = &Piece{Reg: int(op - opBreg0), Offset: n}
-		case op == opFbreg || op == opCallFrameCFA:
-			var n int64
-			if op == opFbreg {
-				n, _ = leb128.DecodeSigned(buf)
-			}
-			reg, off, err := b.CFA(pc)
-			if err != nil {
-				return Location{}, err
-			}
-			cur = &Piece{Reg: reg, Offset: off + n}
-		case op == opConsts:
-			n, _ := leb128.DecodeSigned(buf)
-			if buf.Len() == 0 || buf.Next(1)[0] != opPlus || cur == nil || cur.InReg {
-				return Location{}, fmt.Errorf("unsupported location expression %x: %w", expr, ErrNoLocation)
-			}
-			cur.Offset += n
-		case op == opPlusUconst:
-			n, _ := leb128.DecodeUnsigned(buf)
-			if cur == nil || cur.InReg {
-				return Location{}, fmt.Errorf("unsupported location expression %x: %w", expr, ErrNoLocation)
-			}
-			cur.Offset += int64(n)
-		case op == opPiece:
+		if op == opPiece {
 			n, _ := leb128.DecodeUnsigned(buf)
 			if cur == nil {
 				// 場所のない部分（最適化で消えた一部）。値の全体を読めないので、場所がないとする。
 				return Location{}, ErrNoLocation
 			}
-			cur.Size = int(n)
-			loc.Pieces = append(loc.Pieces, *cur)
+			p := *cur
+			p.Size = int(n)
+			loc.Pieces = append(loc.Pieces, p)
 			cur = nil
-		default:
-			return Location{}, fmt.Errorf("unsupported location expression %x (op %#x): %w", expr, op, ErrNoLocation)
+			continue
 		}
+		next, err := decodeOp(op, buf, cur, cfa)
+		switch {
+		case errors.Is(err, errUnsupportedOp):
+			return Location{}, fmt.Errorf("unsupported location expression %x (op %#x): %w", expr, op, ErrNoLocation)
+		case errors.Is(err, errUnsupportedForm):
+			return Location{}, fmt.Errorf("unsupported location expression %x: %w", expr, ErrNoLocation)
+		case err != nil:
+			return Location{}, err
+		}
+		cur = next
 	}
+	return finishLocation(expr, loc, cur)
+}
+
+// decodeOp は、DW_OP_piece 以外の命令 op を1つ読み、組み立て中の部分 cur から次の部分を返す。cur は変えない。
+// op の引数は buf から読む。
+func decodeOp(op byte, buf *bytes.Buffer, cur *Piece, cfa cfaFunc) (*Piece, error) {
+	switch {
+	case op >= opReg0 && op <= opReg31:
+		return &Piece{InReg: true, Reg: int(op - opReg0)}, nil
+	case op == opRegx:
+		n, _ := leb128.DecodeUnsigned(buf)
+		return &Piece{InReg: true, Reg: int(n)}, nil
+	case op >= opBreg0 && op <= opBreg31:
+		n, _ := leb128.DecodeSigned(buf)
+		return &Piece{Reg: int(op - opBreg0), Offset: n}, nil
+	case op == opFbreg || op == opCallFrameCFA:
+		var n int64
+		if op == opFbreg {
+			n, _ = leb128.DecodeSigned(buf)
+		}
+		reg, off, err := cfa()
+		if err != nil {
+			return nil, err
+		}
+		return &Piece{Reg: reg, Offset: off + n}, nil
+	case op == opConsts:
+		n, _ := leb128.DecodeSigned(buf)
+		if buf.Len() == 0 || buf.Next(1)[0] != opPlus {
+			return nil, errUnsupportedForm
+		}
+		return addOffset(cur, n)
+	case op == opPlusUconst:
+		n, _ := leb128.DecodeUnsigned(buf)
+		return addOffset(cur, int64(n))
+	default:
+		return nil, errUnsupportedOp
+	}
+}
+
+// addOffset は、メモリにある部分 cur の位置を n だけずらした部分を返す。レジスタにある部分や、まだ部分がないときは
+// 足せない。
+func addOffset(cur *Piece, n int64) (*Piece, error) {
+	if cur == nil || cur.InReg {
+		return nil, errUnsupportedForm
+	}
+	p := *cur
+	p.Offset += n
+	return &p, nil
+}
+
+// finishLocation は、最後に区切りのない部分 cur が残っていればそれを足して、場所を仕上げる。区切った部分と
+// 区切りのない部分が混ざる式や、部分が1つもない式は読まない。
+func finishLocation(expr []byte, loc Location, cur *Piece) (Location, error) {
 	if cur != nil {
 		if len(loc.Pieces) > 0 {
 			return Location{}, fmt.Errorf("location expression %x mixes pieces: %w", expr, ErrNoLocation)
