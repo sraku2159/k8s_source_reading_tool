@@ -17,6 +17,7 @@ import (
 var sessionInterfaces = map[string]string{
 	"TraceSession": "Tracer",
 	"DebugSession": "Debugger",
+	"SnapshotView": "SnapshotReader",
 }
 
 // TestEveryExtensionPointHasContractAndFake は、CLAUDE.md の「拡張点ごとに、共通の契約テスト、
