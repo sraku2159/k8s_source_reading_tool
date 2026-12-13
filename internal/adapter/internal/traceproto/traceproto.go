@@ -1,0 +1,280 @@
+// Package traceproto は、api/trace/v1 のメッセージと domain のトレースの型を行き来する変換を持つ
+// （docs/decisions/0012-portable-formats.md）。トレースの保存形式（tracestore/file、版 4）と UI の API（httpapi）のように、
+// 同じメッセージを使うアダプターが共有する。アダプターどうしで import しないよう、ここに置く。
+//
+// どの変換も I/O を持たない純粋な関数で、往復で reflect.DeepEqual が成り立つように、ゼロ値と空の並びを nil に、
+// nil をゼロ値に戻す（commonproto と同じ決まり）。
+package traceproto
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"google.golang.org/protobuf/types/known/durationpb"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	commonv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/common/v1"
+	tracev1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1"
+)
+
+// ErrUnknownOperation は、送信の操作が作成、更新、削除のどれでもないこと。どの domain の誤りに当てるかは、使う側が決める
+// （保存形式では受け付けない入力、UI の API では保存先の中身の誤り）。
+var ErrUnknownOperation = errors.New("unknown operation")
+
+var operations = map[domain.Operation]tracev1.Operation{
+	domain.OperationCreate: tracev1.Operation_OPERATION_CREATE,
+	domain.OperationUpdate: tracev1.Operation_OPERATION_UPDATE,
+	domain.OperationDelete: tracev1.Operation_OPERATION_DELETE,
+}
+
+// OperationToProto は、空の操作を UNSPECIFIED にする。知らない操作なら ErrUnknownOperation を包んだ誤りを返す。
+func OperationToProto(op domain.Operation) (tracev1.Operation, error) {
+	if op == "" {
+		return tracev1.Operation_OPERATION_UNSPECIFIED, nil
+	}
+	p, ok := operations[op]
+	if !ok {
+		return 0, fmt.Errorf("%w %q", ErrUnknownOperation, op)
+	}
+	return p, nil
+}
+
+// OperationFromProto は OperationToProto の逆。
+func OperationFromProto(p tracev1.Operation) (domain.Operation, error) {
+	if p == tracev1.Operation_OPERATION_UNSPECIFIED {
+		return "", nil
+	}
+	for op, q := range operations {
+		if q == p {
+			return op, nil
+		}
+	}
+	return "", fmt.Errorf("%w %v", ErrUnknownOperation, p)
+}
+
+// HeaderToProto は、トレースの頭の情報を変換する。知らない操作なら ErrUnknownOperation を包んだ誤りを返す。
+func HeaderToProto(h domain.TraceHeader) (*tracev1.Header, error) {
+	obj, err := SubmittedObjectToProto(h.Object)
+	if err != nil {
+		return nil, err
+	}
+	var settings map[string]*commonv1.Settings
+	if len(h.Settings) > 0 {
+		settings = make(map[string]*commonv1.Settings, len(h.Settings))
+		for name, st := range h.Settings {
+			settings[string(name)] = commonproto.SettingsToProto(st)
+		}
+	}
+	return &tracev1.Header{
+		Object:    obj,
+		Source:    commonproto.ResolvedSourceToProto(h.Source),
+		Settings:  settings,
+		StartedAt: commonproto.TimeToProto(h.StartedAt),
+	}, nil
+}
+
+// SubmittedObjectToProto は、送信したオブジェクトを変換する。知らない操作なら ErrUnknownOperation を包んだ誤りを返す。
+func SubmittedObjectToProto(o domain.SubmittedObject) (*tracev1.SubmittedObject, error) {
+	op, err := OperationToProto(o.Operation)
+	if err != nil {
+		return nil, err
+	}
+	return &tracev1.SubmittedObject{
+		Gvk:       &tracev1.GroupVersionKind{Group: o.GVK.Group, Version: o.GVK.Version, Kind: o.GVK.Kind},
+		Namespace: o.Namespace,
+		Name:      o.Name,
+		Operation: op,
+	}, nil
+}
+
+// HeaderFromProto は HeaderToProto の逆。知らない操作なら ErrUnknownOperation を包んだ誤りを返す。
+func HeaderFromProto(p *tracev1.Header) (domain.TraceHeader, error) {
+	obj, err := SubmittedObjectFromProto(p.GetObject())
+	if err != nil {
+		return domain.TraceHeader{}, err
+	}
+	var settings map[domain.ComponentName]domain.Settings
+	if len(p.GetSettings()) > 0 {
+		settings = make(map[domain.ComponentName]domain.Settings, len(p.GetSettings()))
+		for name, st := range p.GetSettings() {
+			settings[domain.ComponentName(name)] = commonproto.SettingsFromProto(st)
+		}
+	}
+	return domain.TraceHeader{
+		Object:    obj,
+		Source:    commonproto.ResolvedSourceFromProto(p.GetSource()),
+		Settings:  settings,
+		StartedAt: commonproto.TimeFromProto(p.GetStartedAt()),
+	}, nil
+}
+
+// SubmittedObjectFromProto は SubmittedObjectToProto の逆。
+func SubmittedObjectFromProto(p *tracev1.SubmittedObject) (domain.SubmittedObject, error) {
+	op, err := OperationFromProto(p.GetOperation())
+	if err != nil {
+		return domain.SubmittedObject{}, err
+	}
+	gvk := p.GetGvk()
+	return domain.SubmittedObject{
+		GVK:       domain.GroupVersionKind{Group: gvk.GetGroup(), Version: gvk.GetVersion(), Kind: gvk.GetKind()},
+		Namespace: p.GetNamespace(),
+		Name:      p.GetName(),
+		Operation: op,
+	}, nil
+}
+
+// KeyToProto は、関連付けのキーを変換する。
+func KeyToProto(k domain.CorrelationKey) *tracev1.CorrelationKey {
+	return &tracev1.CorrelationKey{Kind: string(k.Kind), Value: k.Value}
+}
+
+// KeyFromProto は KeyToProto の逆。nil はゼロ値にする。
+func KeyFromProto(k *tracev1.CorrelationKey) domain.CorrelationKey {
+	return domain.CorrelationKey{Kind: domain.CorrelationKeyKind(k.GetKind()), Value: k.GetValue()}
+}
+
+// KeyToProtoOrNil は、ゼロ値のキーを nil にする（MergeGroup.Key のように、ないことがありうる項目のため）。
+func KeyToProtoOrNil(k domain.CorrelationKey) *tracev1.CorrelationKey {
+	if k == (domain.CorrelationKey{}) {
+		return nil
+	}
+	return KeyToProto(k)
+}
+
+// StepToProto は、ステップを変換する（値は含めない）。
+func StepToProto(s domain.Step) *tracev1.Step {
+	return &tracev1.Step{
+		Id:        string(s.ID),
+		Probe:     string(s.Probe),
+		Component: string(s.Component),
+		Kind:      s.Kind,
+		Function:  s.Function,
+		Goroutine: int64(s.Goroutine),
+		Time:      commonproto.TimeToProto(s.Time),
+		Stack:     commonproto.FramesToProto(s.Stack),
+		Keys:      commonproto.Map(s.Keys, KeyToProto),
+		Lost:      int64(s.Lost),
+	}
+}
+
+// StepFromProto は StepToProto の逆。
+func StepFromProto(p *tracev1.Step) domain.Step {
+	return domain.Step{
+		ID:        domain.StepID(p.GetId()),
+		Probe:     domain.ProbeID(p.GetProbe()),
+		Component: domain.ComponentName(p.GetComponent()),
+		Kind:      p.GetKind(),
+		Function:  p.GetFunction(),
+		Goroutine: domain.GoroutineID(p.GetGoroutine()),
+		Time:      commonproto.TimeFromProto(p.GetTime()),
+		Stack:     commonproto.FramesFromProto(p.GetStack()),
+		Keys:      commonproto.Map(p.GetKeys(), KeyFromProto),
+		Lost:      int(p.GetLost()),
+	}
+}
+
+// SnapshotMarkToProto は、スナップショットの印を変換する。
+func SnapshotMarkToProto(m domain.SnapshotMark) *tracev1.SnapshotMark {
+	return &tracev1.SnapshotMark{Id: string(m.ID), TakenAt: commonproto.TimeToProto(m.TakenAt)}
+}
+
+// SnapshotMarkFromProto は SnapshotMarkToProto の逆。
+func SnapshotMarkFromProto(p *tracev1.SnapshotMark) domain.SnapshotMark {
+	return domain.SnapshotMark{ID: domain.SnapshotID(p.GetId()), TakenAt: commonproto.TimeFromProto(p.GetTakenAt())}
+}
+
+// RestartMarkToProto は、起動し直したことの印を変換する。
+func RestartMarkToProto(m domain.RestartMark) *tracev1.RestartMark {
+	return &tracev1.RestartMark{Component: string(m.Component), At: commonproto.TimeToProto(m.At), Reason: string(m.Reason)}
+}
+
+// RestartMarkFromProto は RestartMarkToProto の逆。
+func RestartMarkFromProto(p *tracev1.RestartMark) domain.RestartMark {
+	return domain.RestartMark{
+		Component: domain.ComponentName(p.GetComponent()),
+		At:        commonproto.TimeFromProto(p.GetAt()),
+		Reason:    domain.RestartReason(p.GetReason()),
+	}
+}
+
+// StepIDsToProto は、ステップの ID の並びを変換する。
+func StepIDsToProto(ids []domain.StepID) []string {
+	return commonproto.Map(ids, func(id domain.StepID) string { return string(id) })
+}
+
+// StepIDsFromProto は StepIDsToProto の逆。
+func StepIDsFromProto(ids []string) []domain.StepID {
+	return commonproto.Map(ids, func(id string) domain.StepID { return domain.StepID(id) })
+}
+
+// ResultToProto は、関連付けの結果を変換する。
+func ResultToProto(r domain.TraceResult) *tracev1.Result {
+	var overhead *tracev1.Overhead
+	if r.Overhead != nil {
+		overhead = &tracev1.Overhead{
+			WithTracing:    durationpb.New(r.Overhead.WithTracing),
+			WithoutTracing: durationpb.New(r.Overhead.WithoutTracing),
+			Runs: commonproto.Map(r.Overhead.Runs, func(run domain.OverheadRun) *tracev1.OverheadRun {
+				return &tracev1.OverheadRun{WithTracing: durationpb.New(run.WithTracing), WithoutTracing: durationpb.New(run.WithoutTracing)}
+			}),
+		}
+	}
+	return &tracev1.Result{
+		Links: commonproto.Map(r.Links, func(l domain.Link) *tracev1.Link {
+			return &tracev1.Link{From: string(l.From), To: string(l.To), Rule: l.Rule, Basis: commonproto.Map(l.Basis, KeyToProto)}
+		}),
+		Merges: commonproto.Map(r.Merges, func(m domain.MergeGroup) *tracev1.MergeGroup {
+			return &tracev1.MergeGroup{Steps: StepIDsToProto(m.Steps), Key: KeyToProtoOrNil(m.Key)}
+		}),
+		Uncorrelated: StepIDsToProto(r.Uncorrelated),
+		Unrelated:    StepIDsToProto(r.Unrelated),
+		Overhead:     overhead,
+		FinishedAt:   commonproto.TimeToProto(r.FinishedAt),
+	}
+}
+
+// ResultFromProto は ResultToProto の逆。
+func ResultFromProto(p *tracev1.Result) domain.TraceResult {
+	var overhead *domain.Overhead
+	if o := p.GetOverhead(); o != nil {
+		overhead = &domain.Overhead{
+			WithTracing:    DurationFromProto(o.GetWithTracing()),
+			WithoutTracing: DurationFromProto(o.GetWithoutTracing()),
+			Runs: commonproto.Map(o.GetRuns(), func(run *tracev1.OverheadRun) domain.OverheadRun {
+				return domain.OverheadRun{WithTracing: DurationFromProto(run.GetWithTracing()), WithoutTracing: DurationFromProto(run.GetWithoutTracing())}
+			}),
+		}
+	}
+	return domain.TraceResult{
+		Links: commonproto.Map(p.GetLinks(), func(l *tracev1.Link) domain.Link {
+			return domain.Link{From: domain.StepID(l.GetFrom()), To: domain.StepID(l.GetTo()), Rule: l.GetRule(), Basis: commonproto.Map(l.GetBasis(), KeyFromProto)}
+		}),
+		Merges: commonproto.Map(p.GetMerges(), func(m *tracev1.MergeGroup) domain.MergeGroup {
+			return domain.MergeGroup{Steps: StepIDsFromProto(m.GetSteps()), Key: KeyFromProto(m.GetKey())}
+		}),
+		Uncorrelated: StepIDsFromProto(p.GetUncorrelated()),
+		Unrelated:    StepIDsFromProto(p.GetUnrelated()),
+		Overhead:     overhead,
+		FinishedAt:   commonproto.TimeFromProto(p.GetFinishedAt()),
+	}
+}
+
+// DurationFromProto は、nil を 0 にする。
+func DurationFromProto(d *durationpb.Duration) time.Duration {
+	if d == nil {
+		return 0
+	}
+	return d.AsDuration()
+}
+
+// StepValuesToProto は、ステップの各フレームの値を変換する。
+func StepValuesToProto(v domain.StepValues) *tracev1.StepValues {
+	return &tracev1.StepValues{Frames: commonproto.FrameValuesToProto(v.Frames)}
+}
+
+// StepValuesFromProto は StepValuesToProto の逆。
+func StepValuesFromProto(p *tracev1.StepValues) domain.StepValues {
+	return domain.StepValues{Frames: commonproto.FrameValuesFromProto(p.GetFrames())}
+}
