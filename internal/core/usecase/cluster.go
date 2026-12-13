@@ -471,16 +471,17 @@ func (c *Cluster) plan(def domain.ComponentDefinition, src domain.BuildSource) (
 	return b.Plan(src, def.BuildTarget)
 }
 
-// buildOrReuse は、def を src からビルドする。前に成功したビルドと同じ計画で、そのビルドがまだ最後のビルドで、
-// 計画のバイナリが残っていれば、ビルドを省いて前のビルドの結果を使う。SourceFetcher.Fetch は、取り出し済みの
-// ディレクトリの生成物を残すとは限らない（port の doc）ので、バイナリがなければビルドし直す。
+// buildOrReuse は、def を src からビルドする。前に成功したビルドと同じ計画で、そのビルドがまだ最後のビルドなら、
+// ビルドを省いて前のビルドの結果を使う。計画の Binary（ビルドの出力）が残っているかは見ない。起動するのは
+// BuildRunner が自分の置き場に複製したもので、成功したビルドの複製は次に成功するまで残る（port.BuildRunner.Build の
+// doc）。ビルドの出力は、別の箱の中にあって、ここからは見えないこともある。
 func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefinition, src domain.BuildSource, settings domain.Settings) error {
 	name := def.Name
 	plan, err := c.plan(def, src)
 	if err != nil {
 		return c.step(ctx, StepBuild, string(name), func() error { return err })
 	}
-	if prev, ok := c.plans[name]; ok && prev.SameBuild(plan) && isFile(plan.Binary) {
+	if prev, ok := c.plans[name]; ok && prev.SameBuild(plan) {
 		last, err := c.builds.LastBuild(ctx, name)
 		if err != nil {
 			return fmt.Errorf("last build of %s: %w", name, err)
@@ -490,12 +491,6 @@ func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefiniti
 		}
 	}
 	return c.build(ctx, name, plan, settings)
-}
-
-// isFile は、path に通常のファイルがあるかを返す。
-func isFile(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular()
 }
 
 // build は計画どおりにビルドし、成功したら計画を覚える。
