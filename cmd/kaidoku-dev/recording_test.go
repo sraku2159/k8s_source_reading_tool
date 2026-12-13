@@ -20,7 +20,8 @@ import (
 )
 
 // 記録は、追跡の方式を選んだときだけ組み立てる。選ばなければ記録の操作は「組み立てていない」で断り、選べば
-// Cluster の起動の結果を待つ（動いているコンポーネントがなければ断る）。
+// Cluster の起動の結果を待つ（動いているコンポーネントがなければ断る）。追跡の重さの測定も、記録を組み立てた
+// ときだけ組み立てる（#396）。
 func TestRecordingIsBuiltOnlyWithTracer(t *testing.T) {
 	withTracer := useFakes()
 	maps.Copy(withTracer, map[string]string{"tracer": Fake, "probecatalog": Fake, "correlationrule": Fake, "objectidentifier": Fake})
@@ -28,9 +29,12 @@ func TestRecordingIsBuiltOnlyWithTracer(t *testing.T) {
 		name    string
 		use     map[string]string
 		wantErr string
+		// wantMeasure は、読めないマニフェストで測る要求を送ったときの誤りの種類。組み立てていなければ
+		// failed_precondition、組み立てていればマニフェストを読む段で invalid_argument。
+		wantMeasure connect.Code
 	}{
-		{name: "without tracer", use: useFakes(), wantErr: "recording is not configured"},
-		{name: "with tracer", use: withTracer, wantErr: "no running components"},
+		{name: "without tracer", use: useFakes(), wantErr: "recording is not configured", wantMeasure: connect.CodeFailedPrecondition},
+		{name: "with tracer", use: withTracer, wantErr: "no running components", wantMeasure: connect.CodeInvalidArgument},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -45,6 +49,10 @@ func TestRecordingIsBuiltOnlyWithTracer(t *testing.T) {
 			state, err := traces.GetRecording(ctx, connect.NewRequest(&uiv1.GetRecordingRequest{}))
 			if err != nil || state.Msg.GetRecording() {
 				t.Errorf("GetRecording = %v, %v, want not recording", state, err)
+			}
+			_, err = traces.MeasureOverhead(ctx, connect.NewRequest(&uiv1.MeasureOverheadRequest{Manifest: "kind: ConfigMap"}))
+			if got := connect.CodeOf(err); got != c.wantMeasure {
+				t.Errorf("MeasureOverhead = %v, want %v", err, c.wantMeasure)
 			}
 		})
 	}

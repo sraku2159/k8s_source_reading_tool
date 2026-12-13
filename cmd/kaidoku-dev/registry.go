@@ -201,6 +201,9 @@ var (
 	// （kubernetes）は internal/adapter/kubernetes にあり、2つで同じ kubeconfig を読む。
 	objectTypeSources = newRegistry[port.ObjectTypeSource]("objecttypesource")
 	objectSubmitters  = newRegistry[port.ObjectSubmitter]("objectsubmitter")
+	// objectWatchers は、追跡の重さの測定（usecase.OverheadMeter、#396）が、送信したオブジェクトの変更が落ち着くのを
+	// 待つのに使う。本物の実装（kubernetes）は objectSubmitters と同じ kubeconfig を読む。
+	objectWatchers = newRegistry[port.ObjectWatcher]("objectwatcher")
 	// nodeSimulators は、kubelet を動かさないフェーズ1で Node を模擬する実装。
 	nodeSimulators = newRegistry[port.NodeSimulator]("nodesimulator")
 	// leaseRemovers は、leader election に加わるコンポーネントを起動する前に、前のプロセスの Lease を消す実装

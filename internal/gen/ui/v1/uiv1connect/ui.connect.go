@@ -108,6 +108,12 @@ const (
 	// TraceServiceGetRecordingProcedure is the fully-qualified name of the TraceService's GetRecording
 	// RPC.
 	TraceServiceGetRecordingProcedure = "/kaidoku.ui.v1.TraceService/GetRecording"
+	// TraceServiceMeasureOverheadProcedure is the fully-qualified name of the TraceService's
+	// MeasureOverhead RPC.
+	TraceServiceMeasureOverheadProcedure = "/kaidoku.ui.v1.TraceService/MeasureOverhead"
+	// TraceServiceGetOverheadMeasurementProcedure is the fully-qualified name of the TraceService's
+	// GetOverheadMeasurement RPC.
+	TraceServiceGetOverheadMeasurementProcedure = "/kaidoku.ui.v1.TraceService/GetOverheadMeasurement"
 	// SnapshotServiceTakeSnapshotProcedure is the fully-qualified name of the SnapshotService's
 	// TakeSnapshot RPC.
 	SnapshotServiceTakeSnapshotProcedure = "/kaidoku.ui.v1.SnapshotService/TakeSnapshot"
@@ -661,6 +667,16 @@ type TraceServiceClient interface {
 	StopRecording(context.Context, *connect.Request[v1.StopRecordingRequest]) (*connect.Response[v1.StopRecordingResponse], error)
 	// GetRecording は、記録の途中のトレースの ID を返す。記録していなければ recording は false。
 	GetRecording(context.Context, *connect.Request[v1.GetRecordingRequest]) (*connect.Response[v1.GetRecordingResponse], error)
+	// MeasureOverhead は、追跡の重さ（docs/requirements.md の手順2）を測り始め、終わるのを待たずに返す。manifest の
+	// オブジェクトを、追跡しないで runs 回、追跡して runs 回送り、どちらも watch で変化が落ち着くまでの時間を測る
+	// （docs/experiments/0020-watch-settle.md）。追跡したときの1回目だけを残して記録し、ほかに作ったオブジェクトは消す。
+	// 名前は、追跡しない回が untraced-<回>-<名前>、追跡する回の2回目からが traced-<回>-<名前>。結果は記録した
+	// トレースの result.overhead に入り、進み具合は GetOverheadMeasurement で読む。
+	// runs が 0 なら15回。manifest が読めないとき、runs が負か100より大きいときは invalid_argument、測っている途中か
+	// 記録の途中なら already_exists、測る準備がなければ failed_precondition を返す。
+	MeasureOverhead(context.Context, *connect.Request[v1.MeasureOverheadRequest]) (*connect.Response[v1.MeasureOverheadResponse], error)
+	// GetOverheadMeasurement は、最後に始めた重さの測定の状態を返す。一度も測っていなければ state は IDLE。
+	GetOverheadMeasurement(context.Context, *connect.Request[v1.GetOverheadMeasurementRequest]) (*connect.Response[v1.GetOverheadMeasurementResponse], error)
 }
 
 // NewTraceServiceClient constructs a client for the kaidoku.ui.v1.TraceService service. By default,
@@ -710,17 +726,31 @@ func NewTraceServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(traceServiceMethods.ByName("GetRecording")),
 			connect.WithClientOptions(opts...),
 		),
+		measureOverhead: connect.NewClient[v1.MeasureOverheadRequest, v1.MeasureOverheadResponse](
+			httpClient,
+			baseURL+TraceServiceMeasureOverheadProcedure,
+			connect.WithSchema(traceServiceMethods.ByName("MeasureOverhead")),
+			connect.WithClientOptions(opts...),
+		),
+		getOverheadMeasurement: connect.NewClient[v1.GetOverheadMeasurementRequest, v1.GetOverheadMeasurementResponse](
+			httpClient,
+			baseURL+TraceServiceGetOverheadMeasurementProcedure,
+			connect.WithSchema(traceServiceMethods.ByName("GetOverheadMeasurement")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // traceServiceClient implements TraceServiceClient.
 type traceServiceClient struct {
-	listTraces     *connect.Client[v1.ListTracesRequest, v1.ListTracesResponse]
-	getTrace       *connect.Client[v1.GetTraceRequest, v1.GetTraceResponse]
-	getStepValues  *connect.Client[v1.GetStepValuesRequest, v1.GetStepValuesResponse]
-	startRecording *connect.Client[v1.StartRecordingRequest, v1.StartRecordingResponse]
-	stopRecording  *connect.Client[v1.StopRecordingRequest, v1.StopRecordingResponse]
-	getRecording   *connect.Client[v1.GetRecordingRequest, v1.GetRecordingResponse]
+	listTraces             *connect.Client[v1.ListTracesRequest, v1.ListTracesResponse]
+	getTrace               *connect.Client[v1.GetTraceRequest, v1.GetTraceResponse]
+	getStepValues          *connect.Client[v1.GetStepValuesRequest, v1.GetStepValuesResponse]
+	startRecording         *connect.Client[v1.StartRecordingRequest, v1.StartRecordingResponse]
+	stopRecording          *connect.Client[v1.StopRecordingRequest, v1.StopRecordingResponse]
+	getRecording           *connect.Client[v1.GetRecordingRequest, v1.GetRecordingResponse]
+	measureOverhead        *connect.Client[v1.MeasureOverheadRequest, v1.MeasureOverheadResponse]
+	getOverheadMeasurement *connect.Client[v1.GetOverheadMeasurementRequest, v1.GetOverheadMeasurementResponse]
 }
 
 // ListTraces calls kaidoku.ui.v1.TraceService.ListTraces.
@@ -753,6 +783,16 @@ func (c *traceServiceClient) GetRecording(ctx context.Context, req *connect.Requ
 	return c.getRecording.CallUnary(ctx, req)
 }
 
+// MeasureOverhead calls kaidoku.ui.v1.TraceService.MeasureOverhead.
+func (c *traceServiceClient) MeasureOverhead(ctx context.Context, req *connect.Request[v1.MeasureOverheadRequest]) (*connect.Response[v1.MeasureOverheadResponse], error) {
+	return c.measureOverhead.CallUnary(ctx, req)
+}
+
+// GetOverheadMeasurement calls kaidoku.ui.v1.TraceService.GetOverheadMeasurement.
+func (c *traceServiceClient) GetOverheadMeasurement(ctx context.Context, req *connect.Request[v1.GetOverheadMeasurementRequest]) (*connect.Response[v1.GetOverheadMeasurementResponse], error) {
+	return c.getOverheadMeasurement.CallUnary(ctx, req)
+}
+
 // TraceServiceHandler is an implementation of the kaidoku.ui.v1.TraceService service.
 type TraceServiceHandler interface {
 	// ListTraces は、条件に合うトレースの要約を、送信した時刻の新しいものから順に返す。
@@ -773,6 +813,16 @@ type TraceServiceHandler interface {
 	StopRecording(context.Context, *connect.Request[v1.StopRecordingRequest]) (*connect.Response[v1.StopRecordingResponse], error)
 	// GetRecording は、記録の途中のトレースの ID を返す。記録していなければ recording は false。
 	GetRecording(context.Context, *connect.Request[v1.GetRecordingRequest]) (*connect.Response[v1.GetRecordingResponse], error)
+	// MeasureOverhead は、追跡の重さ（docs/requirements.md の手順2）を測り始め、終わるのを待たずに返す。manifest の
+	// オブジェクトを、追跡しないで runs 回、追跡して runs 回送り、どちらも watch で変化が落ち着くまでの時間を測る
+	// （docs/experiments/0020-watch-settle.md）。追跡したときの1回目だけを残して記録し、ほかに作ったオブジェクトは消す。
+	// 名前は、追跡しない回が untraced-<回>-<名前>、追跡する回の2回目からが traced-<回>-<名前>。結果は記録した
+	// トレースの result.overhead に入り、進み具合は GetOverheadMeasurement で読む。
+	// runs が 0 なら15回。manifest が読めないとき、runs が負か100より大きいときは invalid_argument、測っている途中か
+	// 記録の途中なら already_exists、測る準備がなければ failed_precondition を返す。
+	MeasureOverhead(context.Context, *connect.Request[v1.MeasureOverheadRequest]) (*connect.Response[v1.MeasureOverheadResponse], error)
+	// GetOverheadMeasurement は、最後に始めた重さの測定の状態を返す。一度も測っていなければ state は IDLE。
+	GetOverheadMeasurement(context.Context, *connect.Request[v1.GetOverheadMeasurementRequest]) (*connect.Response[v1.GetOverheadMeasurementResponse], error)
 }
 
 // NewTraceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -818,6 +868,18 @@ func NewTraceServiceHandler(svc TraceServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(traceServiceMethods.ByName("GetRecording")),
 		connect.WithHandlerOptions(opts...),
 	)
+	traceServiceMeasureOverheadHandler := connect.NewUnaryHandler(
+		TraceServiceMeasureOverheadProcedure,
+		svc.MeasureOverhead,
+		connect.WithSchema(traceServiceMethods.ByName("MeasureOverhead")),
+		connect.WithHandlerOptions(opts...),
+	)
+	traceServiceGetOverheadMeasurementHandler := connect.NewUnaryHandler(
+		TraceServiceGetOverheadMeasurementProcedure,
+		svc.GetOverheadMeasurement,
+		connect.WithSchema(traceServiceMethods.ByName("GetOverheadMeasurement")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/kaidoku.ui.v1.TraceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case TraceServiceListTracesProcedure:
@@ -832,6 +894,10 @@ func NewTraceServiceHandler(svc TraceServiceHandler, opts ...connect.HandlerOpti
 			traceServiceStopRecordingHandler.ServeHTTP(w, r)
 		case TraceServiceGetRecordingProcedure:
 			traceServiceGetRecordingHandler.ServeHTTP(w, r)
+		case TraceServiceMeasureOverheadProcedure:
+			traceServiceMeasureOverheadHandler.ServeHTTP(w, r)
+		case TraceServiceGetOverheadMeasurementProcedure:
+			traceServiceGetOverheadMeasurementHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -863,6 +929,14 @@ func (UnimplementedTraceServiceHandler) StopRecording(context.Context, *connect.
 
 func (UnimplementedTraceServiceHandler) GetRecording(context.Context, *connect.Request[v1.GetRecordingRequest]) (*connect.Response[v1.GetRecordingResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.TraceService.GetRecording is not implemented"))
+}
+
+func (UnimplementedTraceServiceHandler) MeasureOverhead(context.Context, *connect.Request[v1.MeasureOverheadRequest]) (*connect.Response[v1.MeasureOverheadResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.TraceService.MeasureOverhead is not implemented"))
+}
+
+func (UnimplementedTraceServiceHandler) GetOverheadMeasurement(context.Context, *connect.Request[v1.GetOverheadMeasurementRequest]) (*connect.Response[v1.GetOverheadMeasurementResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.TraceService.GetOverheadMeasurement is not implemented"))
 }
 
 // SnapshotServiceClient is a client for the kaidoku.ui.v1.SnapshotService service.
