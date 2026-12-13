@@ -165,6 +165,15 @@ service SourceService {
   // FindImplementations は、開いたファイルの位置にある interface（またはそのメソッド）の実装の位置を返す。
   // リポジトリの外の位置は含めない。
   rpc FindImplementations(FindImplementationsRequest) returns (FindImplementationsResponse);
+  // FindCallers は、開いたファイルの位置にある関数を呼んでいる箇所を返す。リポジトリの外の位置は含めない。
+  rpc FindCallers(FindCallersRequest) returns (FindCallersResponse);
+  // GetLineInfo は、開いたファイル（path はリポジトリからの相対パス、OpenSourceResponse.path）の line 行目を
+  // 変更した PR と、その PR に書かれた KEP を返す。取得元が失敗したとき（GitHub の認証情報がないなど）は誤りを返す。
+  // GetLineFeatureGates とは別に呼べる。
+  rpc GetLineInfo(GetLineInfoRequest) returns (GetLineInfoResponse);
+  // GetLineFeatureGates は、開いたファイルの line 行目が判定している feature gate の、参照先でのデフォルト値、段階、
+  // KEP を返す。判定していなければ空を返す。行がファイルの外なら invalid_argument を返す。
+  rpc GetLineFeatureGates(GetLineFeatureGatesRequest) returns (GetLineFeatureGatesResponse);
 }
 
 // EventService は、UI へのイベントの配信。ブラウザのタブごとに1本の流れを張り、イベントの種類で分ける
@@ -828,4 +837,65 @@ message FindImplementationsRequest {
 }
 message FindImplementationsResponse {
   repeated SourceLink links = 1;
+}
+
+message FindCallersRequest {
+  string component = 1;
+  SourcePosition position = 2;
+}
+message FindCallersResponse {
+  repeated SourceLink links = 1;
+}
+
+message GetLineInfoRequest {
+  string component = 1;
+  // path は、リポジトリからの相対パス（OpenSourceResponse.path）。
+  string path = 2;
+  // line は 1 から数える。
+  int64 line = 3;
+}
+message GetLineInfoResponse {
+  // pull_requests は、その行を変更した PR（domain.LineInfo.PullRequests）。取得元が返した順。
+  repeated PullRequest pull_requests = 1;
+  // docs は、公式ドキュメントへのリンク（domain.LineInfo.Docs）。返す取得元はまだない。
+  repeated DocLink docs = 2;
+}
+
+// PullRequest は、行を変更した PR（domain.PullRequest）。
+message PullRequest {
+  int64 number = 1;
+  string title = 2;
+  string url = 3;
+  // merged_at は、マージした時刻。分からなければ持たない。
+  google.protobuf.Timestamp merged_at = 4;
+  // keps は、PR に書かれた KEP。
+  repeated KEP keps = 5;
+}
+
+// DocLink は、公式ドキュメントへのリンク（domain.DocLink）。
+message DocLink {
+  string title = 1;
+  string url = 2;
+}
+
+message GetLineFeatureGatesRequest {
+  string component = 1;
+  string path = 2;
+  int64 line = 3;
+}
+message GetLineFeatureGatesResponse {
+  // gates は、行で判定している feature gate。行に出てくる順。
+  repeated FeatureGate gates = 1;
+}
+
+// FeatureGate は、参照先での feature gate（domain.FeatureGate）。設定値で指定した値は持たない
+// （それは詳細ページの FeatureGateSetting）。
+message FeatureGate {
+  string name = 1;
+  bool default = 2;
+  // stage は段階（domain.FeatureStage の値）。
+  string stage = 3;
+  bool lock_to_default = 4;
+  // kep は、関係する KEP。分からなければ持たない。
+  KEP kep = 5;
 }

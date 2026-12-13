@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -39,6 +40,11 @@ func (s *stubSources) Definition(_ context.Context, _ domain.ComponentName, pos 
 }
 
 func (s *stubSources) Implementations(_ context.Context, _ domain.ComponentName, pos domain.Position) ([]usecase.SourceLink, error) {
+	s.navigated = append(s.navigated, pos)
+	return append([]usecase.SourceLink{}, s.links...), s.err
+}
+
+func (s *stubSources) Callers(_ context.Context, _ domain.ComponentName, pos domain.Position) ([]usecase.SourceLink, error) {
 	s.navigated = append(s.navigated, pos)
 	return append([]usecase.SourceLink{}, s.links...), s.err
 }
@@ -97,9 +103,16 @@ func TestSourceService(t *testing.T) {
 	if got := impl.Msg.GetLinks(); len(got) != 1 || !proto.Equal(got[0], wantLink) {
 		t.Errorf("FindImplementations = %v, want [%v]", got, wantLink)
 	}
+	callers, err := client.FindCallers(ctx, connect.NewRequest(&uiv1.FindCallersRequest{Component: "kube-controller-manager", Position: pos}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := callers.Msg.GetLinks(); len(got) != 1 || !proto.Equal(got[0], wantLink) {
+		t.Errorf("FindCallers = %v, want [%v]", got, wantLink)
+	}
 	wantPos := domain.Position{File: "pkg/controller/deployment/sync.go", Line: 233, Column: 12}
-	if len(stub.navigated) != 2 || stub.navigated[0] != wantPos || stub.navigated[1] != wantPos {
-		t.Errorf("navigated positions = %v, want [%v %v]", stub.navigated, wantPos, wantPos)
+	if len(stub.navigated) != 3 || slices.ContainsFunc(stub.navigated, func(p domain.Position) bool { return p != wantPos }) {
+		t.Errorf("navigated positions = %v, want three of %v", stub.navigated, wantPos)
 	}
 }
 
@@ -159,5 +172,10 @@ func TestSourceServiceErrors(t *testing.T) {
 		Component: "etcd", Position: &uiv1.SourcePosition{Path: "pkg/a.go", Line: 1, Column: 1},
 	})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("implementations without sources: code = %v, want failed_precondition", connect.CodeOf(err))
+	}
+	if _, err := unset.FindCallers(ctx, connect.NewRequest(&uiv1.FindCallersRequest{
+		Component: "etcd", Position: &uiv1.SourcePosition{Path: "pkg/a.go", Line: 1, Column: 1},
+	})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("callers without sources: code = %v, want failed_precondition", connect.CodeOf(err))
 	}
 }

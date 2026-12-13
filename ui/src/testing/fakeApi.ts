@@ -75,6 +75,9 @@ const emptySources: ServiceImpl<typeof SourceService> = {
   openSource: () => ({}),
   findDefinition: () => ({}),
   findImplementations: () => ({}),
+  findCallers: () => ({}),
+  getLineInfo: () => ({}),
+  getLineFeatureGates: () => ({}),
 };
 
 const emptyBreakpoints: ServiceImpl<typeof BreakpointService> = {

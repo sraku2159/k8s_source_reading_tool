@@ -16,7 +16,7 @@
 - 要件: フェーズ1は、コンポーネントごとのコンテナで、Mac では OrbStack などのコンテナのランタイムで動かす（[要件](../requirements.md)の「フェーズ1」）。Apple Silicon の Mac では、箱は linux/arm64 になる。
 - 箱に要る道具（いまの実装から）:
   - どの箱にも: `kaidoku-dev`（PID 1 のエージェント、バックエンドの箱ではバックエンドも）。
-  - バックエンドの箱: git（ソースの取得 sourcefetcher=git と行の履歴 lineinfosource=git が呼ぶ。決めた時点では見落としていて、#327 で足した）。
+  - バックエンドの箱: git（ソースの取得 sourcefetcher=git と行の履歴 lineinfosource=git が呼ぶ。決めた時点では見落としていて、#327 で足した）。gopls と mise（定義、実装、呼び出し元 codenavigator=gopls が呼び、参照先の Go はビルドの箱が共有の置き場に入れたものを mise で引く。これも見落としていて、#389 で足した）。
   - ビルドの箱: mise、git、make と、Kubernetes と etcd のビルドに要るもの。Go は、ビルドの方法がすでに `mise exec go@<版> -- ...` で呼ぶので、版ごとに mise が入れる。入れた Go は共有の置き場に置けば、作り直しても入れ直さない。
   - コンポーネントの箱: gdb（gcore でスナップショットのダンプを取る）、Delve。Delve は、ビルドした Go の版に合う版が要る。`internal/adapter/delve/version.go` の表では、Go 1.25〜1.27 は v1.27.2、Go 1.24〜1.26 は v1.26.3。実験 0016 で、etcd v3.6.8（Go 1.24.13）は v1.27.2 では開けなかった。参照先を変えると Go の版も変わるので、表にあるすべての版を入れておく必要がある。
   - eBPF の記録は `kaidoku-dev` の中（cilium/ebpf）で行うので、道具は要らない（権限は 0007、#125）。
@@ -76,6 +76,6 @@
 2. イメージはコンポーネントごとに分ける（本人「コンポーネントごとにして」「それでいこう」、2026-12-13。案1、案2 のどちらでもない形）。
    - コンポーネントの箱: コンポーネントごとに1つ（etcd、kube-apiserver、kube-controller-manager、kube-scheduler）。`kaidoku-dev`、gdb と、そのコンポーネントの Go の版に合う Delve を1つ入れる（2026-12-13 の時点では、etcd が v1.26.3、kube-* が v1.27.2）。
    - ビルドの箱: 1つ。`kaidoku-dev`、mise、git、make、gcc を入れる。
-   - バックエンドの箱: 1つ。`kaidoku-dev` と git（ソースの取得と行の履歴が呼ぶ。#327 で足した）を入れる。
+   - バックエンドの箱: 1つ。`kaidoku-dev` と git（ソースの取得と行の履歴が呼ぶ。#327 で足した）、gopls と mise（定義、実装、呼び出し元が呼ぶ。#389 で足した）を入れる。
    - Dockerfile は1つにし、共通の土台の段の上に、ビルド用、バックエンド用、コンポーネント用の段を置く。コンポーネント用の段は Delve の版を引数にして、コンポーネントの数だけ作る。
    - Delve の版は、起動のコマンドが、その時点の参照先のソースの Go の版から（`internal/adapter/delve/version.go` の表で）選ぶ。参照先を変えて Go の版が変わったときだけ、そのコンポーネントのイメージを作り直す。

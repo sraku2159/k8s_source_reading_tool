@@ -194,8 +194,7 @@ var (
 	objectIdentifiers = newRegistry[port.ObjectIdentifier]("objectidentifier")
 	// probeCatalogs は、観測する箇所の定義。トレースの記録に渡す。
 	probeCatalogs = newRegistry[port.ProbeCatalog]("probecatalog")
-	// lineInfoSources は、まだどのユースケースも使わない（ソースコードの行の周辺情報を返すユースケースの Issue で
-	// run に渡す）。
+	// lineInfoSources は、ソースコードで選んだ行の周辺情報（usecase.LineDetails、#380）に渡す。
 	lineInfoSources = newRegistry[port.LineInfoSource]("lineinfosource")
 
 	// objectTypeSources と objectSubmitters は、UI のデータの送信（httpapi の ObjectService）に渡す。本物の実装

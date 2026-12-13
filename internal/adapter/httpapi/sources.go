@@ -14,11 +14,12 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
 
-// Sources は、スタックのフレームからソースコードを開き、定義と実装の一覧を返す（usecase.SourceView が満たす）。
+// Sources は、スタックのフレームからソースコードを開き、定義と実装と呼び出し元の一覧を返す（usecase.SourceView が満たす）。
 type Sources interface {
 	Open(ctx context.Context, req usecase.SourceRequest) (usecase.SourcePage, error)
 	Definition(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]usecase.SourceLink, error)
 	Implementations(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]usecase.SourceLink, error)
+	Callers(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]usecase.SourceLink, error)
 }
 
 var _ Sources = (*usecase.SourceView)(nil)
@@ -26,6 +27,8 @@ var _ Sources = (*usecase.SourceView)(nil)
 // sourceService は SourceService の実装。
 type sourceService struct {
 	sources Sources
+	// lines は、選んだ行の周辺情報（行を変更した PR と、行で判定している feature gate）。nil なら failed_precondition。
+	lines LineDetails
 }
 
 var _ uiv1connect.SourceServiceHandler = sourceService{}
@@ -93,7 +96,16 @@ func (s sourceService) FindImplementations(ctx context.Context, req *connect.Req
 	return connect.NewResponse(&uiv1.FindImplementationsResponse{Links: links}), nil
 }
 
-// navigate は、component の pos から find（定義か実装）で位置を引き、proto の形にして返す。
+// FindCallers は uiv1connect.SourceServiceHandler を満たす。
+func (s sourceService) FindCallers(ctx context.Context, req *connect.Request[uiv1.FindCallersRequest]) (*connect.Response[uiv1.FindCallersResponse], error) {
+	links, err := s.navigate(ctx, req.Msg.GetComponent(), req.Msg.GetPosition(), Sources.Callers)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&uiv1.FindCallersResponse{Links: links}), nil
+}
+
+// navigate は、component の pos から find（定義か実装か呼び出し元）で位置を引き、proto の形にして返す。
 func (s sourceService) navigate(
 	ctx context.Context, component string, pos *uiv1.SourcePosition,
 	find func(Sources, context.Context, domain.ComponentName, domain.Position) ([]usecase.SourceLink, error),
