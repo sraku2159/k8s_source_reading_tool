@@ -12,7 +12,7 @@ import {
   type DepthRange,
 } from "./detailed/detailed";
 import { useDetailedFunctions, type DetailedList } from "./detailed/useDetailedFunctions";
-import { useComponentList } from "./overview/useComponentList";
+import { ComponentListError, ComponentSelect, useComponentChoice } from "./overview/ComponentSelect";
 import { shortFunction } from "./trace/stepFlow";
 
 /**
@@ -72,16 +72,12 @@ function SetForm({
   onSet: (component: string, fn: string, depth: number) => Promise<boolean>;
 }) {
   const [params] = useSearchParams();
-  const components = useComponentList();
-  const [component, setComponent] = useState(params.get("component") ?? "");
+  const choice = useComponentChoice(params.get("component") ?? "");
   const [text, setText] = useState(params.get("function") ?? "");
   const [depth, setDepth] = useState(defaultDepth(range));
   const [inputError, setInputError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const names = components.state === "loaded" ? components.components.map((c) => c.name) : [];
-  // 渡されたコンポーネントが一覧にまだないときも、選んだままにする（一覧を読む前に開いたときなど）。
-  const options = component !== "" && !names.includes(component) ? [component, ...names] : names;
-  const selected = component || names[0] || "";
+  const { selected } = choice;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -102,16 +98,7 @@ function SetForm({
 
   return (
     <form aria-label="詳しく記録する関数を指定する" onSubmit={submit}>
-      <label>
-        コンポーネント{" "}
-        <select value={selected} onChange={(e) => setComponent(e.target.value)} disabled={options.length === 0}>
-          {options.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-      </label>{" "}
+      <ComponentSelect choice={choice} />{" "}
       <label>
         関数{" "}
         <input
@@ -126,9 +113,7 @@ function SetForm({
       <button type="submit" disabled={busy || selected === ""}>
         指定する
       </button>
-      {components.state === "failed" ? (
-        <p role="alert">コンポーネントの一覧を読めませんでした: {components.message}</p>
-      ) : null}
+      <ComponentListError choice={choice} />
       {inputError ? (
         <p role="alert" aria-label="関数の指定の誤り">
           {inputError}
