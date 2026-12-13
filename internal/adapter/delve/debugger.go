@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-delve/delve/service/api"
+	"github.com/go-delve/delve/service/rpc2"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcepath"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -226,12 +227,22 @@ func (s *debugSession) Stack(_ context.Context, g domain.GoroutineID, depth int)
 	if err := s.ready(); err != nil {
 		return nil, nil, err
 	}
+	return readStack(s.srv.client, s.root, g, depth, s.refFunc(int64(g)))
+}
+
+// readStack は、goroutine g のスタックと値を読む（DebugSession.Stack と、ダンプの SnapshotView.Stack で共通）。
+// 知らない goroutine には domain.ErrNotFound を返す。
+func readStack(c *rpc2.RPCClient, root string, g domain.GoroutineID, depth int, ref refFunc) ([]domain.Frame, []domain.FrameValues, error) {
+	// Go の goroutine の ID は 1 から。Delve は -1 を「いまの goroutine」と読むので、渡す前に断る。
+	if g <= 0 {
+		return nil, nil, fmt.Errorf("delve: goroutine %d: %w", g, domain.ErrNotFound)
+	}
 	n := depth
 	if n <= 0 {
 		n = allFrames
 	}
 	cfg := debugLoadConfig
-	frames, err := s.srv.client.Stacktrace(int64(g), n, 0, 0, &cfg)
+	frames, err := c.Stacktrace(int64(g), n, 0, 0, &cfg)
 	if err != nil {
 		if strings.Contains(err.Error(), "unknown goroutine") {
 			return nil, nil, fmt.Errorf("delve: goroutine %d: %w", g, domain.ErrNotFound)
@@ -239,12 +250,11 @@ func (s *debugSession) Stack(_ context.Context, g domain.GoroutineID, depth int)
 		return nil, nil, fmt.Errorf("delve: stack of goroutine %d: %w", g, err)
 	}
 	frames = frames[:min(len(frames), n)] // Delve は depth より1つ多く返す
-	ref := s.refFunc(int64(g))
 	values := make([]domain.FrameValues, 0, len(frames))
 	for _, f := range frames {
 		values = append(values, domain.FrameValues{Args: convertValues(f.Arguments, ref), Locals: convertValues(f.Locals, ref)})
 	}
-	return convertFrames(s.root, frames), values, nil
+	return convertFrames(root, frames), values, nil
 }
 
 // refFunc は、goroutine g のスコープで続きを読む参照を作る関数を返す。mu を持って使う。
@@ -269,11 +279,16 @@ func (s *debugSession) LoadValue(_ context.Context, ref domain.ValueRef) (domain
 	if err := s.ready(); err != nil {
 		return domain.Value{}, err
 	}
-	v, err := s.srv.client.EvalVariable(api.EvalScope{GoroutineID: r.goroutine}, r.expr, debugLoadConfig)
+	return loadValue(s.srv.client, ref, r, s.refFunc(r.goroutine))
+}
+
+// loadValue は、参照 id が指す値 r の中身を読む（DebugSession.LoadValue と、ダンプの SnapshotView.LoadValue で共通）。
+func loadValue(c *rpc2.RPCClient, id domain.ValueRef, r valueRef, ref refFunc) (domain.Value, error) {
+	v, err := c.EvalVariable(api.EvalScope{GoroutineID: r.goroutine}, r.expr, debugLoadConfig)
 	if err != nil {
-		return domain.Value{}, fmt.Errorf("delve: load value %q (%s): %w", ref, r.expr, err)
+		return domain.Value{}, fmt.Errorf("delve: load value %q (%s): %w", id, r.expr, err)
 	}
-	out := convertValue(v, s.refFunc(r.goroutine))
+	out := convertValue(v, ref)
 	out.Name = r.name
 	return out, nil
 }

@@ -83,7 +83,6 @@ type server struct {
 
 // startServer は p に dlv を取り付け、接続する。
 func startServer(ctx context.Context, cfg Config, p domain.Process) (*server, error) {
-	cfg = cfg.withDefaults()
 	if p.PID <= 0 {
 		return nil, fmt.Errorf("delve: pid %d: %w", p.PID, domain.ErrInvalidArgument)
 	}
@@ -94,9 +93,20 @@ func startServer(ctx context.Context, cfg Config, p domain.Process) (*server, er
 	if err != nil {
 		return nil, fmt.Errorf("delve: read the Go version of process %d: %w", p.PID, err)
 	}
-	version, err := DelveVersionFor(info.GoVersion)
+	s, err := launch(ctx, cfg, info, "attach", strconv.Itoa(p.PID))
 	if err != nil {
 		return nil, fmt.Errorf("delve: process %d: %w", p.PID, err)
+	}
+	return s, nil
+}
+
+// launch は、info の Go の版に合う dlv を、dlv の引数 args（attach や core とその対象）とヘッドレスの設定で動かし、
+// 接続する。誤りには「delve:」を付けない（呼び出し元が対象を添えて付ける）。
+func launch(ctx context.Context, cfg Config, info *buildinfo.BuildInfo, args ...string) (*server, error) {
+	cfg = cfg.withDefaults()
+	version, err := DelveVersionFor(info.GoVersion)
+	if err != nil {
+		return nil, err
 	}
 	dir, err := os.MkdirTemp(cfg.SocketParent, "kaidoku-dlv-")
 	if err != nil {
@@ -108,8 +118,7 @@ func startServer(ctx context.Context, cfg Config, p domain.Process) (*server, er
 		return nil, err
 	}
 	sock := filepath.Join(dir, "dlv.sock")
-	argv := append(cfg.Launcher(version),
-		"attach", strconv.Itoa(p.PID), "--headless", "--api-version=2", "--listen=unix:"+sock)
+	argv := append(append(cfg.Launcher(version), args...), "--headless", "--api-version=2", "--listen=unix:"+sock)
 	s := &server{dir: dir, info: info, exited: make(chan struct{}), output: &tail{max: 4096}}
 	s.cmd = exec.Command(argv[0], argv[1:]...)
 	s.cmd.Stdout, s.cmd.Stderr = s.output, s.output
@@ -117,7 +126,7 @@ func startServer(ctx context.Context, cfg Config, p domain.Process) (*server, er
 	s.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := s.cmd.Start(); err != nil {
 		_ = os.RemoveAll(dir)
-		return nil, fmt.Errorf("delve: start %s: %w", strings.Join(argv, " "), err)
+		return nil, fmt.Errorf("start %s: %w", strings.Join(argv, " "), err)
 	}
 	go func() {
 		_ = s.cmd.Wait()
@@ -126,7 +135,7 @@ func startServer(ctx context.Context, cfg Config, p domain.Process) (*server, er
 	conn, err := s.dial(ctx, sock, cfg.StartTimeout)
 	if err != nil {
 		s.kill()
-		return nil, fmt.Errorf("delve: attach to process %d with Delve %s: %w (dlv output: %s)", p.PID, version, err, s.output)
+		return nil, fmt.Errorf("%s with Delve %s: %w (dlv output: %s)", args[0], version, err, s.output)
 	}
 	s.conn = conn
 	s.client = rpc2.NewClientFromConn(conn)
