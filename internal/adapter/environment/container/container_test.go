@@ -372,6 +372,38 @@ func TestCreateRecreatesABoxWhoseCredentialsChanged(t *testing.T) {
 	}
 }
 
+// 証明書と鍵を置けなかったコンテナは消す。残すと、ハッシュのラベルが一致するので次の Create で変わっていない
+// コンテナと見なされ、証明書と鍵がないまま起動する（PR #471 のレビュー）。
+func TestCreateRemovesABoxWhoseCredentialsCouldNotBeCopied(t *testing.T) {
+	d := newFakeDocker()
+	broken := true
+	write := func(dir string, c domain.AgentCredentials) error {
+		if broken && string(c.Key) == "etcd-key" {
+			return errors.New("disk full")
+		}
+		return writeCredentials(dir, c)
+	}
+	env, err := container.New(container.Config{Run: d.run, Command: agentCommand, WriteCredentials: write})
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := testSet()
+	if _, err := env.Create(t.Context(), set); err == nil {
+		t.Fatal("Create succeeded, want the error of writing the credentials")
+	}
+	if _, ok := d.container("kaidoku-test-etcd-0"); ok {
+		t.Error("etcd-0 is left without its credentials, want it removed")
+	}
+	broken = false
+	if _, err := env.Create(t.Context(), set); err != nil {
+		t.Fatalf("second Create: %v", err)
+	}
+	etcd, ok := d.container("kaidoku-test-etcd-0")
+	if !ok || !etcd.running || etcd.files[container.CredentialsDir+"/agent.key"] != "etcd-key" {
+		t.Errorf("etcd-0 after the second Create: %+v, want running with its key", etcd)
+	}
+}
+
 // 定義が変わった箱だけを消して作り直し、ほかの箱と volume はそのまま使う。
 func TestCreateRecreatesOnlyTheChangedBox(t *testing.T) {
 	d := newFakeDocker()

@@ -187,7 +187,11 @@ func (e *Environment) up(ctx context.Context, set domain.BoxSet, b domain.Box, s
 		}
 		if creds, ok := set.Credentials[b.Name]; ok {
 			if err := e.copyCredentials(ctx, name, creds); err != nil {
-				return err
+				// 作ったコンテナには今回の証明書と鍵のハッシュのラベルが付いているので、残すと次の up で
+				// 変わっていないコンテナと見なし、証明書と鍵がないまま起動してしまう。消して次の up で作り直す。
+				// 呼び出し側の ctx が切れていても消せるように、切れない ctx で消す。
+				_, rmErr := e.run(context.WithoutCancel(ctx), "container", "rm", "--force", name)
+				return errors.Join(err, rmErr)
 			}
 		}
 	}
