@@ -11,6 +11,7 @@ syntax = "proto3";
 package kaidoku.ui.v1;
 
 import "common/v1/common.proto";
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "trace/v1/trace.proto";
 
@@ -80,6 +81,19 @@ service TraceService {
   rpc StopRecording(StopRecordingRequest) returns (StopRecordingResponse);
   // GetRecording は、記録の途中のトレースの ID を返す。記録していなければ recording は false。
   rpc GetRecording(GetRecordingRequest) returns (GetRecordingResponse);
+}
+
+// SnapshotService は、すべてのコンポーネントの同じ瞬間のスナップショット（コアダンプ）を取り、一覧し、消す
+// （docs/decisions/0011-snapshot-storage.md）。ダンプはコンポーネントの箱に置き、ここでは目録だけを返す。
+service SnapshotService {
+  // TakeSnapshot は、動いているすべてのコンポーネントを止めてダンプを取り、動かす。記録の途中なら、そのトレースに
+  // 印を足し、trace_id で返す。動いているコンポーネントがなければ failed_precondition、スナップショットの操作を
+  // 組み立てていなければ failed_precondition を返す。
+  rpc TakeSnapshot(TakeSnapshotRequest) returns (TakeSnapshotResponse);
+  // ListSnapshots は、スナップショットを取った時刻の新しいものから順に返す。
+  rpc ListSnapshots(ListSnapshotsRequest) returns (ListSnapshotsResponse);
+  // DeleteSnapshot は、ダンプを消して目録から除く。id が空なら invalid_argument、知らない ID は not_found を返す。
+  rpc DeleteSnapshot(DeleteSnapshotRequest) returns (DeleteSnapshotResponse);
 }
 
 // EventService は、UI へのイベントの配信。ブラウザのタブごとに1本の流れを張り、イベントの種類で分ける
@@ -476,3 +490,40 @@ message EventsDropped {
 
 // Heartbeat は、流れが生きていることを知らせる空のメッセージ。
 message Heartbeat {}
+
+message TakeSnapshotRequest {}
+message TakeSnapshotResponse {
+  Snapshot snapshot = 1;
+  // trace_id は、印を足したトレースの ID。記録していなかったときは空。
+  string trace_id = 2;
+}
+
+message ListSnapshotsRequest {}
+message ListSnapshotsResponse {
+  repeated Snapshot snapshots = 1;
+}
+
+message DeleteSnapshotRequest {
+  string id = 1;
+}
+message DeleteSnapshotResponse {}
+
+// Snapshot は、取ったスナップショット（domain.Snapshot）の目録の1行。
+message Snapshot {
+  string id = 1;
+  // taken_at は、プロセスを止めた時刻。
+  google.protobuf.Timestamp taken_at = 2;
+  // paused は、プロセスを止めていた時間。
+  google.protobuf.Duration paused = 3;
+  repeated SnapshotDump dumps = 4;
+}
+
+// SnapshotDump は、1つのコンポーネントのダンプ（domain.ComponentDump）。
+message SnapshotDump {
+  string component = 1;
+  int64 pid = 2;
+  // size は、ダンプのファイルの見かけの大きさ（バイト）。疎なファイルなのでディスクの使用より大きい。
+  int64 size = 3;
+  // disk_usage は、ダンプのファイルがディスクで実際に使っている大きさ（バイト）。分からなければ 0。
+  int64 disk_usage = 4;
+}
