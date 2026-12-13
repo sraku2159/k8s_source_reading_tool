@@ -30,12 +30,16 @@ func Start(t *testing.T, tracer port.Tracer, debugger port.Debugger) (*agent.Age
 // 渡したもの）をくるんだものにする。
 func StartWith(t *testing.T, runtime port.ComponentRuntime, tracer port.Tracer, debugger port.Debugger) (*agent.Agent, domain.Process) {
 	t.Helper()
-	a, err := agent.New(agent.Config{
-		Components: []domain.ComponentName{Component},
-		Runtime:    runtime,
-		Tracer:     tracer,
-		Debugger:   debugger,
-	})
+	return StartWithConfig(t, runtime, agent.Config{Tracer: tracer, Debugger: debugger})
+}
+
+// StartWithConfig は StartWith と同じことを、cfg の Tracer、Debugger、Snapshots で行う。cfg の Components と Runtime
+// は、Component と runtime で上書きする。
+func StartWithConfig(t *testing.T, runtime port.ComponentRuntime, cfg agent.Config) (*agent.Agent, domain.Process) {
+	t.Helper()
+	cfg.Components = []domain.ComponentName{Component}
+	cfg.Runtime = runtime
+	a, err := agent.New(cfg)
 	if err != nil {
 		t.Fatalf("agent.New: %v", err)
 	}
