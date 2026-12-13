@@ -59,6 +59,9 @@ const (
 	// ClusterServiceRebuildComponentProcedure is the fully-qualified name of the ClusterService's
 	// RebuildComponent RPC.
 	ClusterServiceRebuildComponentProcedure = "/kaidoku.ui.v1.ClusterService/RebuildComponent"
+	// ClusterServiceWatchLogsProcedure is the fully-qualified name of the ClusterService's WatchLogs
+	// RPC.
+	ClusterServiceWatchLogsProcedure = "/kaidoku.ui.v1.ClusterService/WatchLogs"
 	// ClusterServiceStartClusterProcedure is the fully-qualified name of the ClusterService's
 	// StartCluster RPC.
 	ClusterServiceStartClusterProcedure = "/kaidoku.ui.v1.ClusterService/StartCluster"
@@ -89,6 +92,12 @@ type ClusterServiceClient interface {
 	// 進み具合は component-state のイベントで、失敗は cluster-progress のイベント（手順の名前は rebuild）で届く。
 	// 別の操作が進行中なら aborted を、まだビルドしていなければ failed_precondition を返す。
 	RebuildComponent(context.Context, *connect.Request[v1.RebuildComponentRequest]) (*connect.Response[v1.RebuildComponentResponse], error)
+	// WatchLogs は、コンポーネントのビルドのログか実行のログを、開いた時点までの分を流したあと、増える分を流し続ける。
+	// ログのページを開いているあいだだけ張る流れで、EventService の流れには載せない（ログは量が多く、開いていない
+	// タブにまで配ると無駄になるため。同時の接続は、タブごとにイベントの流れとこの流れの2本まで）。
+	// 最初に lines が空の応答を送り、そのあとも、つないだままにするため一定の間隔で空の応答を送る。
+	// 知らないコンポーネントは not_found、kind が build でも run でもなければ invalid_argument を返す。
+	WatchLogs(context.Context, *connect.Request[v1.WatchLogsRequest]) (*connect.ServerStreamForClient[v1.WatchLogsResponse], error)
 	// StartCluster は、クラスタの起動を裏で始めて、すぐに返す。進み具合は EventService の cluster-progress と
 	// component-state のイベントで届く。別の操作が進行中なら aborted を返す。
 	StartCluster(context.Context, *connect.Request[v1.StartClusterRequest]) (*connect.Response[v1.StartClusterResponse], error)
@@ -139,6 +148,12 @@ func NewClusterServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(clusterServiceMethods.ByName("RebuildComponent")),
 			connect.WithClientOptions(opts...),
 		),
+		watchLogs: connect.NewClient[v1.WatchLogsRequest, v1.WatchLogsResponse](
+			httpClient,
+			baseURL+ClusterServiceWatchLogsProcedure,
+			connect.WithSchema(clusterServiceMethods.ByName("WatchLogs")),
+			connect.WithClientOptions(opts...),
+		),
 		startCluster: connect.NewClient[v1.StartClusterRequest, v1.StartClusterResponse](
 			httpClient,
 			baseURL+ClusterServiceStartClusterProcedure,
@@ -167,6 +182,7 @@ type clusterServiceClient struct {
 	listSources          *connect.Client[v1.ListSourcesRequest, v1.ListSourcesResponse]
 	getComponentSettings *connect.Client[v1.GetComponentSettingsRequest, v1.GetComponentSettingsResponse]
 	rebuildComponent     *connect.Client[v1.RebuildComponentRequest, v1.RebuildComponentResponse]
+	watchLogs            *connect.Client[v1.WatchLogsRequest, v1.WatchLogsResponse]
 	startCluster         *connect.Client[v1.StartClusterRequest, v1.StartClusterResponse]
 	stopCluster          *connect.Client[v1.StopClusterRequest, v1.StopClusterResponse]
 	resetData            *connect.Client[v1.ResetDataRequest, v1.ResetDataResponse]
@@ -195,6 +211,11 @@ func (c *clusterServiceClient) GetComponentSettings(ctx context.Context, req *co
 // RebuildComponent calls kaidoku.ui.v1.ClusterService.RebuildComponent.
 func (c *clusterServiceClient) RebuildComponent(ctx context.Context, req *connect.Request[v1.RebuildComponentRequest]) (*connect.Response[v1.RebuildComponentResponse], error) {
 	return c.rebuildComponent.CallUnary(ctx, req)
+}
+
+// WatchLogs calls kaidoku.ui.v1.ClusterService.WatchLogs.
+func (c *clusterServiceClient) WatchLogs(ctx context.Context, req *connect.Request[v1.WatchLogsRequest]) (*connect.ServerStreamForClient[v1.WatchLogsResponse], error) {
+	return c.watchLogs.CallServerStream(ctx, req)
 }
 
 // StartCluster calls kaidoku.ui.v1.ClusterService.StartCluster.
@@ -228,6 +249,12 @@ type ClusterServiceHandler interface {
 	// 進み具合は component-state のイベントで、失敗は cluster-progress のイベント（手順の名前は rebuild）で届く。
 	// 別の操作が進行中なら aborted を、まだビルドしていなければ failed_precondition を返す。
 	RebuildComponent(context.Context, *connect.Request[v1.RebuildComponentRequest]) (*connect.Response[v1.RebuildComponentResponse], error)
+	// WatchLogs は、コンポーネントのビルドのログか実行のログを、開いた時点までの分を流したあと、増える分を流し続ける。
+	// ログのページを開いているあいだだけ張る流れで、EventService の流れには載せない（ログは量が多く、開いていない
+	// タブにまで配ると無駄になるため。同時の接続は、タブごとにイベントの流れとこの流れの2本まで）。
+	// 最初に lines が空の応答を送り、そのあとも、つないだままにするため一定の間隔で空の応答を送る。
+	// 知らないコンポーネントは not_found、kind が build でも run でもなければ invalid_argument を返す。
+	WatchLogs(context.Context, *connect.Request[v1.WatchLogsRequest], *connect.ServerStream[v1.WatchLogsResponse]) error
 	// StartCluster は、クラスタの起動を裏で始めて、すぐに返す。進み具合は EventService の cluster-progress と
 	// component-state のイベントで届く。別の操作が進行中なら aborted を返す。
 	StartCluster(context.Context, *connect.Request[v1.StartClusterRequest]) (*connect.Response[v1.StartClusterResponse], error)
@@ -274,6 +301,12 @@ func NewClusterServiceHandler(svc ClusterServiceHandler, opts ...connect.Handler
 		connect.WithSchema(clusterServiceMethods.ByName("RebuildComponent")),
 		connect.WithHandlerOptions(opts...),
 	)
+	clusterServiceWatchLogsHandler := connect.NewServerStreamHandler(
+		ClusterServiceWatchLogsProcedure,
+		svc.WatchLogs,
+		connect.WithSchema(clusterServiceMethods.ByName("WatchLogs")),
+		connect.WithHandlerOptions(opts...),
+	)
 	clusterServiceStartClusterHandler := connect.NewUnaryHandler(
 		ClusterServiceStartClusterProcedure,
 		svc.StartCluster,
@@ -304,6 +337,8 @@ func NewClusterServiceHandler(svc ClusterServiceHandler, opts ...connect.Handler
 			clusterServiceGetComponentSettingsHandler.ServeHTTP(w, r)
 		case ClusterServiceRebuildComponentProcedure:
 			clusterServiceRebuildComponentHandler.ServeHTTP(w, r)
+		case ClusterServiceWatchLogsProcedure:
+			clusterServiceWatchLogsHandler.ServeHTTP(w, r)
 		case ClusterServiceStartClusterProcedure:
 			clusterServiceStartClusterHandler.ServeHTTP(w, r)
 		case ClusterServiceStopClusterProcedure:
@@ -337,6 +372,10 @@ func (UnimplementedClusterServiceHandler) GetComponentSettings(context.Context, 
 
 func (UnimplementedClusterServiceHandler) RebuildComponent(context.Context, *connect.Request[v1.RebuildComponentRequest]) (*connect.Response[v1.RebuildComponentResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ClusterService.RebuildComponent is not implemented"))
+}
+
+func (UnimplementedClusterServiceHandler) WatchLogs(context.Context, *connect.Request[v1.WatchLogsRequest], *connect.ServerStream[v1.WatchLogsResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ClusterService.WatchLogs is not implemented"))
 }
 
 func (UnimplementedClusterServiceHandler) StartCluster(context.Context, *connect.Request[v1.StartClusterRequest]) (*connect.Response[v1.StartClusterResponse], error) {

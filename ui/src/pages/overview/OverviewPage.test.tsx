@@ -1,0 +1,154 @@
+import type { MessageInitShape } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { ComponentSchema } from "../../gen/ui/v1/ui_pb";
+import { routes } from "../../routes";
+import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
+import { renderAt } from "../../testing/routeContract";
+
+// React Flow は ResizeObserver と DOMMatrixReadOnly を使うが、jsdom にはないので、何もしないものを置く。
+beforeAll(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal(
+    "DOMMatrixReadOnly",
+    class {
+      m22 = 1;
+    },
+  );
+});
+afterAll(() => vi.unstubAllGlobals());
+afterEach(cleanup);
+
+const components: MessageInitShape<typeof ComponentSchema>[] = [
+  { name: "etcd" },
+  { name: "kube-apiserver", dependsOn: ["etcd"], connections: [{ to: "etcd", label: "storage" }] },
+  { name: "kube-scheduler", dependsOn: ["kube-apiserver"], connections: [{ to: "kube-apiserver", label: "watch" }] },
+];
+
+function open(cluster: FakeServices["cluster"] = {}) {
+  const feed = createEventFeed();
+  const transport = createFakeTransport({
+    cluster: { listComponents: () => ({ components }), ...cluster },
+    watchEvents: feed.watchEvents,
+  });
+  const { router } = renderAt(routes, "/", transport);
+  return { feed, router };
+}
+
+describe("OverviewPage diagram", () => {
+  it("draws every component with its state and follows component-state events", async () => {
+    const { feed } = open({
+      getStatus: () => ({
+        components: [
+          { component: "etcd", state: "running" },
+          { component: "kube-apiserver", state: "building" },
+        ],
+      }),
+    });
+    expect((await screen.findByLabelText("kube-apiserver の状態")).textContent).toBe("ビルド中");
+    expect(screen.getByLabelText("etcd の状態").textContent).toBe("起動中");
+    expect(screen.getByLabelText("kube-scheduler の状態").textContent).toBe("状態を取得中");
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    act(() => feed.push("component-state", { component: "kube-apiserver", state: "initializing" }));
+    await vi.waitFor(() => expect(screen.getByLabelText("kube-apiserver の状態").textContent).toBe("初期化中"));
+    act(() => feed.push("component-state", { component: "kube-scheduler", state: "failed" }));
+    await vi.waitFor(() => expect(screen.getByLabelText("kube-scheduler の状態").textContent).toBe("失敗"));
+  });
+
+  it("reloads the states when events were dropped", async () => {
+    let state = "shutting-down";
+    const { feed } = open({ getStatus: () => ({ components: [{ component: "etcd", state }] }) });
+    await screen.findByText("シャットダウン中");
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    state = "stopped";
+    act(() => feed.drop(1n, 9n));
+    await vi.waitFor(() => expect(screen.getByLabelText("etcd の状態").textContent).toBe("停止"));
+  });
+
+  it("moves to the component page when a component is clicked", async () => {
+    const { router } = open();
+    fireEvent.click(await screen.findByRole("link", { name: /^kube-apiserver/ }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/components/kube-apiserver"));
+  });
+
+  it("shows when the components cannot be read", async () => {
+    open({
+      listComponents: () => {
+        throw new ConnectError("catalog is broken", Code.Internal);
+      },
+    });
+    expect((await screen.findByText(/コンポーネントを読めませんでした/)).textContent).toContain("catalog is broken");
+  });
+});
+
+describe("OverviewPage cluster controls", () => {
+  it("calls the API for each button", async () => {
+    const startCluster = vi.fn(() => ({}));
+    const stopCluster = vi.fn(() => ({}));
+    const resetData = vi.fn(() => ({}));
+    open({ startCluster, stopCluster, resetData });
+    for (const [label, rpc] of [
+      ["クラスタを起動", startCluster],
+      ["クラスタを停止", stopCluster],
+      ["データを初期化", resetData],
+    ] as const) {
+      const button = await screen.findByRole("button", { name: label });
+      await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(button);
+      await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
+    }
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says another operation is running when the API aborts", async () => {
+    open({
+      stopCluster: () => {
+        throw new ConnectError("busy", Code.Aborted);
+      },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "クラスタを停止" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "クラスタの停止を始められませんでした。別の操作が進行中です。終わってからもう一度試してください。",
+    );
+  });
+
+  it("shows other failures with their reason, and clears them on the next try", async () => {
+    let fail = true;
+    open({
+      resetData: () => {
+        if (fail) {
+          throw new ConnectError("disk full", Code.Internal);
+        }
+        return {};
+      },
+    });
+    const button = await screen.findByRole("button", { name: "データを初期化" });
+    fireEvent.click(button);
+    expect((await screen.findByRole("alert")).textContent).toBe("データの初期化を始められませんでした: disk full");
+    fail = false;
+    await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("shows the latest step of cluster-progress and the error of a failed step", async () => {
+    const { feed } = open();
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    act(() => feed.push("cluster-progress", { step: "build", target: "etcd", status: "started" }));
+    expect((await screen.findByLabelText("手順")).textContent).toBe("build（etcd）: 実行中");
+    act(() => feed.push("cluster-progress", { step: "build", target: "etcd", status: "failed", error: "exit 1" }));
+    await vi.waitFor(() => expect(screen.getByLabelText("手順").textContent).toBe("build（etcd）: 失敗"));
+    expect(screen.getByLabelText("手順の失敗").textContent).toBe("build に失敗しました: exit 1");
+    act(() => feed.push("cluster-progress", { step: "start", status: "succeeded" }));
+    await vi.waitFor(() => expect(screen.getByLabelText("手順").textContent).toBe("start: 完了"));
+    expect(screen.queryByLabelText("手順の失敗")).toBeNull();
+  });
+});

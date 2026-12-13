@@ -25,6 +25,8 @@ const emptyCluster: ServiceImpl<typeof ClusterService> = {
   startCluster: () => ({}),
   stopCluster: () => ({}),
   resetData: () => ({}),
+  // 書かなければ、何も流さずにすぐ終える。
+  watchLogs: async function* () {},
 };
 
 const heartbeat = (): WatchEventsResponse =>

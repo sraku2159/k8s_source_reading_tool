@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -62,6 +63,10 @@ type Config struct {
 	Components port.ComponentCatalog
 	// Settings は、詳細ページに並べる設定値と feature gate。
 	Settings SettingsView
+	// Logs は、詳細ページのログ（ビルドのログと実行のログ）。
+	Logs port.LogSource
+	// LogHeartbeat は、ログの流れで空の応答を送る間隔。0 なら DefaultLogHeartbeat。
+	LogHeartbeat time.Duration
 	// Events は EventService の実装（eventpublisher/eventrpc の Publisher）。
 	Events uiv1connect.EventServiceHandler
 	// Publisher は、操作が失敗したときの結果を cluster-progress のイベントで UI に届ける先。
@@ -79,11 +84,13 @@ type Config struct {
 
 // Server は API と UI を配信する。API の ClusterService を実装する。
 type Server struct {
-	cfg     Config
-	log     *slog.Logger
-	mux     *http.ServeMux
-	busy    atomic.Bool
-	pending sync.WaitGroup
+	cfg  Config
+	log  *slog.Logger
+	mux  *http.ServeMux
+	busy atomic.Bool
+	// logHeartbeat は、cfg.LogHeartbeat に既定を当てたもの。
+	logHeartbeat time.Duration
+	pending      sync.WaitGroup
 }
 
 var _ uiv1connect.ClusterServiceHandler = (*Server)(nil)
@@ -97,6 +104,8 @@ func New(cfg Config) (*Server, error) {
 		return nil, errors.New("httpapi: Components is required")
 	case cfg.Settings == nil:
 		return nil, errors.New("httpapi: Settings is required")
+	case cfg.Logs == nil:
+		return nil, errors.New("httpapi: Logs is required")
 	case cfg.Events == nil:
 		return nil, errors.New("httpapi: Events is required")
 	case cfg.Publisher == nil:
@@ -108,7 +117,10 @@ func New(cfg Config) (*Server, error) {
 	case cfg.Context == nil:
 		return nil, errors.New("httpapi: Context is required")
 	}
-	s := &Server{cfg: cfg, log: cfg.Logger, mux: http.NewServeMux()}
+	s := &Server{cfg: cfg, log: cfg.Logger, mux: http.NewServeMux(), logHeartbeat: cfg.LogHeartbeat}
+	if s.logHeartbeat <= 0 {
+		s.logHeartbeat = DefaultLogHeartbeat
+	}
 	if s.log == nil {
 		s.log = slog.Default()
 	}

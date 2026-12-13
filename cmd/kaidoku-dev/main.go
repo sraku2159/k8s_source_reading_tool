@@ -239,6 +239,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		Cluster:    cluster,
 		Components: catalog,
 		Settings:   settings,
+		Logs:       runtime,
 		Events:     events,
 		Publisher:  events,
 		UI:         web.UI(),
