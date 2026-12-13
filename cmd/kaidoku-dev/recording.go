@@ -117,8 +117,8 @@ type overheadRecording struct {
 
 func (r overheadRecording) Current() (domain.TraceID, bool) { return r.tracing.Current() }
 
-func (r overheadRecording) Start(ctx context.Context, header domain.TraceHeader) (domain.TraceID, error) {
-	return r.tracing.Start(ctx, traceHeader(header.Object, r.cluster.Targets(), r.cluster.ComponentSettings))
+func (r overheadRecording) StartHeld(ctx context.Context, header domain.TraceHeader) (domain.TraceID, error) {
+	return r.tracing.StartHeld(ctx, traceHeader(header.Object, r.cluster.Targets(), r.cluster.ComponentSettings))
 }
 
 func (r overheadRecording) SetOverhead(id domain.TraceID, o domain.Overhead) error {
