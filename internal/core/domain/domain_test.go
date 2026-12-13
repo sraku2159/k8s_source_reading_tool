@@ -32,6 +32,18 @@ func TestValidateCatalog(t *testing.T) {
 			{Name: "a", Connections: []domain.Connection{{To: "b"}}},
 			{Name: "b", Connections: []domain.Connection{{To: "a"}}},
 		}, true},
+		{"leader election", []domain.ComponentDefinition{{Name: "a", LeaderElection: &domain.LeaderElection{
+			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"}, LostLog: "leaderelection lost",
+		}}}, true},
+		{"leader election without a lease name", []domain.ComponentDefinition{{Name: "a", LeaderElection: &domain.LeaderElection{
+			Lease: domain.LeaseRef{Namespace: "kube-system"}, LostLog: "leaderelection lost",
+		}}}, false},
+		{"leader election without a lease namespace", []domain.ComponentDefinition{{Name: "a", LeaderElection: &domain.LeaderElection{
+			Lease: domain.LeaseRef{Name: "a"}, LostLog: "leaderelection lost",
+		}}}, false},
+		{"leader election without the lost log", []domain.ComponentDefinition{{Name: "a", LeaderElection: &domain.LeaderElection{
+			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"},
+		}}}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
