@@ -21,6 +21,16 @@ func TestDefinitionsLoad(t *testing.T) {
 	}
 }
 
+// 組み込みの定義（rules.yaml）が etcd のキーと revision のルールに付ける種類は、KeyEtcdKeyRevision と同じ。
+func TestEtcdKeyRevisionKind(t *testing.T) {
+	for _, d := range builtin.Definitions() {
+		if d.Kind == builtin.KeyEtcdKeyRevision {
+			return
+		}
+	}
+	t.Errorf("no rule in Definitions() has the kind %q", builtin.KeyEtcdKeyRevision)
+}
+
 // 呼ぶたびに新しい値を返すので、返した値を書き換えても次の呼び出しは変わらない。
 func TestDefinitionsFresh(t *testing.T) {
 	a := builtin.Definitions()

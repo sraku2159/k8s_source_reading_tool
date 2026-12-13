@@ -366,12 +366,8 @@ func (s *Server) ui(w http.ResponseWriter, r *http.Request) {
 
 // toConnectError は、domain の誤りを Connect の誤りの種類にする（エージェントの API と同じ対応、Issue #480）。
 // 呼び出しの取り消しと期限切れはその種類にし、対応表にない誤りはサーバーの不具合として internal にする。
+// 対応表にある誤りは、誤りのメタデータの connecterr.Header に種類の名前（tracefs-missing など）を載せる。画面は
+// この名前で誤りを見分ける。
 func toConnectError(err error) error {
-	if code, ok := connecterr.ContextCode(err); ok {
-		return connect.NewError(code, err)
-	}
-	if k, ok := connecterr.Classify(err); ok {
-		return connect.NewError(k.Code, err)
-	}
-	return connect.NewError(connect.CodeInternal, err)
+	return connecterr.New(err, connect.CodeInternal)
 }

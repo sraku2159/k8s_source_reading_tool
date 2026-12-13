@@ -56,3 +56,37 @@ func TestContextCode(t *testing.T) {
 		}
 	}
 }
+
+// New は対応表の誤りに名前を載せ、Name で同じ種類に戻せる。取り消し・期限切れと表にない誤りには載せない。
+func TestNew(t *testing.T) {
+	for _, k := range connecterr.Kinds() {
+		ce := connecterr.New(fmt.Errorf("op: %w", k.Err), connect.CodeInternal)
+		if ce.Code() != k.Code || ce.Meta().Get(connecterr.Header) != k.Name {
+			t.Errorf("New(%v) = %v %q, want %v %q", k.Err, ce.Code(), ce.Meta().Get(connecterr.Header), k.Code, k.Name)
+		}
+		if back, ok := connecterr.Name(ce); !ok || back.Err != k.Err {
+			t.Errorf("Name(New(%v)) = %+v, %v, want %v", k.Err, back, ok, k.Err)
+		}
+	}
+	for _, c := range []struct {
+		err  error
+		code connect.Code
+	}{
+		{context.Canceled, connect.CodeCanceled},
+		{errors.Join(context.DeadlineExceeded, domain.ErrNotFound), connect.CodeDeadlineExceeded},
+		{errors.New("disk full"), connect.CodeUnknown},
+	} {
+		ce := connecterr.New(c.err, connect.CodeUnknown)
+		if ce.Code() != c.code || ce.Meta().Get(connecterr.Header) != "" {
+			t.Errorf("New(%v) = %v %q, want %v and no name", c.err, ce.Code(), ce.Meta().Get(connecterr.Header), c.code)
+		}
+		if k, ok := connecterr.Name(ce); ok {
+			t.Errorf("Name(New(%v)) = %+v, want false", c.err, k)
+		}
+	}
+	unknown := connect.NewError(connect.CodeFailedPrecondition, errors.New("x"))
+	unknown.Meta().Set(connecterr.Header, "no-such-kind")
+	if k, ok := connecterr.Name(unknown); ok {
+		t.Errorf("Name(an unknown name) = %+v, want false", k)
+	}
+}

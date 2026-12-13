@@ -10,6 +10,7 @@ const Name = "builtin"
 
 // KeyEtcdKeyRevision は、etcd のキーと revision の組を表すキーの種類。値は `<キー>@<revision>`
 // （例: `/registry/deployments/default/web@124`）。中心のパッケージの種類の定数にはないので、ここで決める。
+// 組み込みのルールの定義（rules.yaml）はこの値を文字列で書く（load_test.go の TestEtcdKeyRevisionKind が照合する）。
 const KeyEtcdKeyRevision domain.CorrelationKeyKind = "etcd-key-revision"
 
 // 取り出す値の名前（domain.Extraction.Name）。組み込みの観測する箇所の定義（#31）と同じ名前にする。組み込みのルールの
