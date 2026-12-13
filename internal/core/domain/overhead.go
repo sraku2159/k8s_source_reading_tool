@@ -24,7 +24,7 @@ type OverheadRun struct {
 // Gap は、この組の追跡ありとなしの差（あり − なし）。
 func (r OverheadRun) Gap() time.Duration { return r.WithTracing - r.WithoutTracing }
 
-// NewOverhead は、測った組から計測値を作る。両側の値は組の中央値にする。runs は写して持つ。
+// NewOverhead は、測った組から計測値を作る。両側の値は組の中央値にする。runs はコピーして持つ。
 func NewOverhead(runs []OverheadRun) Overhead {
 	side := func(f func(OverheadRun) time.Duration) time.Duration {
 		return quantile(sortedDurations(runs, f), 0.5)
