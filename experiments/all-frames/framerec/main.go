@@ -10,6 +10,7 @@
 //	frames  フレームの番地だけ（関数名と位置）
 //	raw     スタックを丸ごと写し、ユーザー空間で DWARF の位置から値を読む。string などの中身はスタックの外なので読めない
 //	kernel  関数ごとの変数の位置の表を map に入れ、カーネルが各フレームの決まった場所を読む。string は中身も読む
+//	deep    kernel に加え、値の中のポインタを型の表に沿って -depth の深さまでカーネルの中でたどる（#372 の試作）
 package main
 
 import (
@@ -53,6 +54,9 @@ type cfgT struct {
 	NFuncs     uint32
 	RBFlags    uint64
 	StackHiOff uint64
+	MaxDepth   uint32
+	NEnt       uint32
+	Ent        [8]entT
 }
 
 type fnT struct {
@@ -66,6 +70,8 @@ type slotT struct {
 	Size uint16
 	Kind uint8
 	_    uint8
+	Tid  uint32
+	_    uint32
 }
 
 type tblT struct {
@@ -85,6 +91,17 @@ type hdrT struct {
 	Truncated uint32
 	NVals     uint32
 	Copied    uint32
+	NWork     uint32
+	DurNS     uint64
+	Followed  uint32
+	AtDepth   uint32
+	CutWFull  uint32
+	CutSize   uint32
+	CutNP     uint32
+	CutType   uint32
+	CutSlice  uint32
+	ReadErr   uint32
+	NilP      uint32
 	_         uint32
 	PC        [maxF]uint64
 	CFA       [maxF]uint64
@@ -113,9 +130,11 @@ func main() {
 	noDecode := flag.Bool("nodecode", false, "イベントを数えるだけで読み解かない（カーネルの側の負荷を測る用）")
 	noWake := flag.Bool("nowakeup", false, "ring buffer に出すたびに読み手を起こさず、読み手が 10 ミリ秒ごとに見に行く")
 	noDecl := flag.Bool("no-decl-filter", false, "宣言の行より前の変数も読む（Delve と同じ隠し方をしない）")
+	depth := flag.Int("depth", 1, "deep: ポインタをたどる深さ")
+	check := flag.String("check", "", "deep: 入口の引数から文字列のフィールドをたどって記録に残す（例 d.ObjectMeta.Name）")
 	flag.Parse()
 
-	modes := map[string]uint32{"frames": 0, "raw": 1, "kernel": 2, "entry": 3}
+	modes := map[string]uint32{"frames": 0, "raw": 1, "kernel": 2, "entry": 3, "deep": 4}
 	m, ok := modes[*mode]
 	if !ok {
 		log.Fatalf("mode: %s", *mode)
@@ -144,6 +163,7 @@ func main() {
 	slotOf := map[*variable]int{} // 変数 → 表の中の番号
 	tblVars := 0
 	notInTbl := 0
+	tt := newTypeTable()
 	for i, g := range gf {
 		fns[i] = fnT{Start: g.Entry, Tbl: noTbl}
 		f := byLo[g.Entry]
@@ -161,8 +181,13 @@ func main() {
 				continue
 			}
 			s := slotT{Off: int32(off), Size: uint16(min(v.size, vmax))}
+			s.Tid = noTbl
 			if v.tkind == "string" {
 				s.Kind, s.Size = 1, 16
+			} else if m == 4 {
+				if id, ok := tt.tid(v.typ); ok && tt.hasPtr(id) {
+					s.Tid = id
+				}
 			}
 			slotOf[v] = int(t.N)
 			t.S[t.N] = s
@@ -172,6 +197,41 @@ func main() {
 		if t.N > 0 {
 			fns[i].Tbl = uint32(len(tbls))
 			tbls = append(tbls, t)
+		}
+	}
+	// deep: 入口のフレームの、レジスタにある引数と、インターフェースの中身の型
+	var ents []entT
+	entNames := map[string]int{}
+	var rts map[uint64]uint32
+	if m == 4 {
+		var entry uint64
+		for _, g := range gf {
+			if g.Name == *sym {
+				entry = g.Entry
+			}
+		}
+		if f := byLo[entry]; f != nil {
+			for _, v := range f.vars {
+				if !v.param || v.ret {
+					continue
+				}
+				lc, ok := v.at(entry)
+				if !ok {
+					continue
+				}
+				if e, ok := tt.entSlot(v, lc); ok && len(ents) < 8 {
+					entNames[v.name] = len(ents)
+					ents = append(ents, e)
+				}
+			}
+		}
+		base, err := typesBase(*bin)
+		if err != nil {
+			log.Fatal(err)
+		}
+		rts, err = tt.runtimeTypes(di.d, base)
+		if err != nil {
+			log.Fatal(err)
 		}
 	}
 	prep := time.Since(t0)
@@ -187,7 +247,9 @@ func main() {
 	spec.Maps["bufs"].MaxEntries = uint32(ncpu)
 	spec.Maps["funcs"].MaxEntries = uint32(max(len(fns), 1))
 	spec.Maps["tables"].MaxEntries = uint32(max(len(tbls), 1))
-	coll, err := ebpf.NewCollection(spec)
+	spec.Maps["types"].MaxEntries = uint32(max(len(tt.types), 1))
+	spec.Maps["rtypes"].MaxEntries = uint32(max(len(rts), 1))
+	coll, err := ebpf.NewCollectionWithOptions(spec, ebpf.CollectionOptions{Programs: ebpf.ProgramOptions{LogLevel: ebpf.LogLevelStats}})
 	if err != nil {
 		var ve *ebpf.VerifierError
 		if errors.As(err, &ve) {
@@ -196,7 +258,10 @@ func main() {
 		log.Fatal(err)
 	}
 	defer coll.Close()
-	c := cfgT{Mode: m, NFuncs: uint32(len(fns)), StackHiOff: uint64(di.gStackHiOff)}
+	verifierLog := coll.Programs["on_enter"].VerifierLog
+	fmt.Fprintf(os.Stderr, "verifier: %s\n", strings.TrimSpace(verifierLog))
+	c := cfgT{Mode: m, NFuncs: uint32(len(fns)), StackHiOff: uint64(di.gStackHiOff), MaxDepth: uint32(*depth), NEnt: uint32(len(ents))}
+	copy(c.Ent[:], ents)
 	if *noWake {
 		c.RBFlags = 1 // BPF_RB_NO_WAKEUP
 	}
@@ -204,7 +269,27 @@ func main() {
 		log.Fatal(err)
 	}
 	t1 := time.Now()
-	if m == 2 {
+	if m == 4 {
+		tk := make([]uint32, len(tt.types))
+		for i := range tk {
+			tk[i] = uint32(i)
+		}
+		if _, err := coll.Maps["types"].BatchUpdate(tk, tt.types, nil); err != nil {
+			log.Fatal(err)
+		}
+		rk := make([]uint64, 0, len(rts))
+		rv := make([]uint32, 0, len(rts))
+		for k, v := range rts {
+			rk = append(rk, k)
+			rv = append(rv, v)
+		}
+		if len(rk) > 0 {
+			if _, err := coll.Maps["rtypes"].BatchUpdate(rk, rv, nil); err != nil {
+				log.Fatal(err)
+			}
+		}
+	}
+	if m == 2 || m == 4 {
 		keys := make([]uint32, len(fns))
 		for i := range keys {
 			keys[i] = uint32(i)
@@ -294,7 +379,7 @@ func main() {
 		}
 		body := raw[hsz:]
 		vals := map[[2]int]valT{}
-		if h.Mode == 2 {
+		if h.Mode == 2 || h.Mode == 4 {
 			for i := 0; i < int(h.NVals) && (i+1)*vsz <= len(body); i++ {
 				var v valT
 				binary.Read(bytes.NewReader(body[i*vsz:(i+1)*vsz]), binary.LittleEndian, &v)
@@ -305,6 +390,34 @@ func main() {
 			"stack_bytes": int64(h.StackHi) - int64(h.RSP), "event_bytes": len(raw)}
 		if h.Mode == 1 {
 			ev["copied"] = h.Copied
+		}
+		ev["dur_ns"] = h.DurNS
+		if h.Mode == 4 {
+			hvs := parseHvals(body[maxV*vsz:], int(h.NWork))
+			eff := hsz + int(h.NVals)*vsz + int(h.NWork)*binary.Size(hvalT{})
+			ev["deep"] = map[string]any{"nwork": h.NWork, "followed": h.Followed, "at_depth": h.AtDepth, "cut_wfull": h.CutWFull,
+				"cut_size": h.CutSize, "cut_np": h.CutNP, "cut_type": h.CutType, "cut_slice": h.CutSlice, "read_err": h.ReadErr,
+				"nil": h.NilP, "effective_bytes": eff}
+			st.deepEvent(&h, eff)
+			var strs []string
+			var errs []string
+			for _, x := range hvs {
+				if x.Tid == strTid && x.Err == 0 && len(strs) < 20 {
+					strs = append(strs, fmt.Sprintf("%d:%s", x.Depth, x.Data[:x.Len]))
+				}
+				if x.Err != 0 && len(errs) < 10 {
+					n := "string"
+					if x.Tid != strTid {
+						n = tt.names[x.Tid]
+					}
+					errs = append(errs, fmt.Sprintf("%d:%s@0x%x", x.Depth, n, x.Addr))
+				}
+			}
+			ev["deep_strings"] = strs
+			ev["deep_read_errors"] = errs
+			if *check != "" {
+				ev["check"] = checkPath(tt, ents, entNames, &h, hvs, *check)
+			}
 		}
 		st.event(&h, len(raw))
 		var frames []map[string]any
@@ -386,7 +499,7 @@ func main() {
 					vars[label] = decode(v, body[o:o+sz], nil, false)
 					nread++
 					st.v(okName(v))
-				case 2:
+				case 2, 4:
 					si, ok := slotOf[v]
 					if !ok {
 						miss[label] = "表に入らない"
@@ -452,6 +565,13 @@ func main() {
 	sum["vars_not_in_table"] = notInTbl
 	sum["prep_ms"] = prep.Milliseconds()
 	sum["map_load_ms"] = load.Milliseconds()
+	if m == 4 {
+		sum["types"] = len(tt.types)
+		sum["runtime_types"] = len(rts)
+		sum["entry_args"] = len(ents)
+		sum["verifier"] = strings.TrimSpace(verifierLog)
+		sum["insns"] = len(spec.Programs["on_enter"].Instructions)
+	}
 	e := json.NewEncoder(os.Stdout)
 	e.SetEscapeHTML(false)
 	e.Encode(sum)
@@ -555,6 +675,8 @@ func decode(v *variable, b []byte, str []byte, strErr bool) any {
 }
 
 type stats struct {
+	durs, nworks, effs             []int
+	deepSum                        map[string]int
 	events, truncated              int
 	frames, varsN                  map[string]int
 	depths, stackBytes, eventBytes []int
@@ -571,6 +693,7 @@ func (s *stats) event(h *hdrT, n int) {
 		s.truncated++
 	}
 	s.depths = append(s.depths, int(h.NFrames))
+	s.durs = append(s.durs, int(h.DurNS))
 	s.stackBytes = append(s.stackBytes, int(int64(h.StackHi)-int64(h.RSP)))
 	s.eventBytes = append(s.eventBytes, n)
 }
@@ -594,8 +717,77 @@ func dist(d []int) map[string]int {
 }
 
 func (s *stats) summary() map[string]any {
-	return map[string]any{"events": s.events, "truncated_at_64_frames": s.truncated, "frames": s.frames, "vars": s.varsN,
+	return map[string]any{"dur_ns": dist(s.durs), "nwork": dist(s.nworks), "effective_bytes": dist(s.effs), "deep_totals": s.deepSum,
+		"events": s.events, "truncated_at_64_frames": s.truncated, "frames": s.frames, "vars": s.varsN,
 		"depth": dist(s.depths), "stack_bytes": dist(s.stackBytes), "event_bytes": dist(s.eventBytes), "no_dwarf_funcs": s.noDwarfFns}
 }
 
 var _ = elf.Open
+
+func (s *stats) deepEvent(h *hdrT, eff int) {
+	if s.deepSum == nil {
+		s.deepSum = map[string]int{}
+	}
+	s.nworks = append(s.nworks, int(h.NWork))
+	s.effs = append(s.effs, eff)
+	for k, v := range map[string]uint32{"followed": h.Followed, "at_depth": h.AtDepth, "cut_wfull": h.CutWFull, "cut_size": h.CutSize,
+		"cut_np": h.CutNP, "cut_type": h.CutType, "cut_slice": h.CutSlice, "read_err": h.ReadErr, "nil": h.NilP} {
+		s.deepSum[k] += int(v)
+	}
+}
+
+func parseHvals(b []byte, n int) []hvalT {
+	sz := binary.Size(hvalT{})
+	out := make([]hvalT, 0, n)
+	for i := 0; i < n && (i+1)*sz <= len(b); i++ {
+		var v hvalT
+		binary.Read(bytes.NewReader(b[i*sz:(i+1)*sz]), binary.LittleEndian, &v)
+		out = append(out, v)
+	}
+	return out
+}
+
+// checkPath は、入口の引数（ポインタ）から、フィールドをたどって文字列を読み、記録の読んだ対象から中身を引く。
+func checkPath(tt *typeTable, ents []entT, names map[string]int, h *hdrT, hvs []hvalT, path string) any {
+	parts := strings.Split(path, ".")
+	ei, ok := names[parts[0]]
+	if !ok {
+		return "<引数がない>"
+	}
+	e := ents[ei]
+	addr := h.Regs[e.R0]
+	var rec *hvalT
+	for i := range hvs {
+		if hvs[i].Depth == 1 && hvs[i].Addr == addr && hvs[i].Tid == e.Tid {
+			rec = &hvs[i]
+			break
+		}
+	}
+	if rec == nil {
+		return "<対象を読んでいない>"
+	}
+	tid, off := e.Tid, uint32(0)
+	for _, f := range parts[1:] {
+		fo, ok := tt.fields[tid][f]
+		if !ok {
+			return "<フィールドがない " + f + ">"
+		}
+		off += fo
+		nt, ok := tt.tid(tt.ftype[tid][f])
+		if !ok {
+			return "<型がない>"
+		}
+		tid = nt
+	}
+	if off+16 > rec.Len {
+		return "<読んだ範囲の外>"
+	}
+	p := binary.LittleEndian.Uint64(rec.Data[off:])
+	n := binary.LittleEndian.Uint64(rec.Data[off+8:])
+	for i := range hvs {
+		if hvs[i].Tid == strTid && hvs[i].Addr == p {
+			return string(hvs[i].Data[:hvs[i].Len])
+		}
+	}
+	return fmt.Sprintf("<中身を読んでいない len=%d>", n)
+}
