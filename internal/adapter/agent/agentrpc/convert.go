@@ -9,11 +9,8 @@ package agentrpc
 
 import (
 	"fmt"
-	"maps"
-	"time"
 
-	"google.golang.org/protobuf/types/known/timestamppb"
-
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
 )
@@ -70,40 +67,10 @@ var (
 	}
 )
 
-// timeToProto は、ゼロの時刻を nil にする（ゼロのまま戻すため）。
-func timeToProto(t time.Time) *timestamppb.Timestamp {
-	if t.IsZero() {
-		return nil
-	}
-	return timestamppb.New(t)
-}
-
-// timeFromProto は、nil をゼロの時刻にする。
-func timeFromProto(t *timestamppb.Timestamp) time.Time {
-	if t == nil {
-		return time.Time{}
-	}
-	return t.AsTime()
-}
-
-func cloneMap[K comparable, V any](m map[K]V) map[K]V {
-	if m == nil {
-		return nil
-	}
-	return maps.Clone(m)
-}
-
 func buildPlanToProto(p domain.BuildPlan) *agentv1.BuildPlan {
-	r := p.Source.Resolved
 	return &agentv1.BuildPlan{
 		Source: &agentv1.BuildSource{
-			Resolved: &agentv1.ResolvedSource{
-				Spec:      &agentv1.SourceSpec{Location: r.Spec.Location, Ref: r.Spec.Ref, WorkingTree: r.Spec.WorkingTree},
-				Commit:    r.Commit,
-				RemoteUrl: r.RemoteURL,
-				WorkTree:  r.WorkTree,
-				Dirty:     r.Dirty,
-			},
+			Resolved:  commonproto.ResolvedSourceToProto(p.Source.Resolved),
 			Dir:       p.Source.Dir,
 			GoVersion: p.Source.GoVersion,
 		},
@@ -114,20 +81,9 @@ func buildPlanToProto(p domain.BuildPlan) *agentv1.BuildPlan {
 }
 
 func buildPlanFromProto(p *agentv1.BuildPlan) domain.BuildPlan {
-	r := p.GetSource().GetResolved()
 	return domain.BuildPlan{
 		Source: domain.BuildSource{
-			Resolved: domain.ResolvedSource{
-				Spec: domain.SourceSpec{
-					Location:    r.GetSpec().GetLocation(),
-					Ref:         r.GetSpec().GetRef(),
-					WorkingTree: r.GetSpec().GetWorkingTree(),
-				},
-				Commit:    r.GetCommit(),
-				RemoteURL: r.GetRemoteUrl(),
-				WorkTree:  r.GetWorkTree(),
-				Dirty:     r.GetDirty(),
-			},
+			Resolved:  commonproto.ResolvedSourceFromProto(p.GetSource().GetResolved()),
 			Dir:       p.GetSource().GetDir(),
 			GoVersion: p.GetSource().GetGoVersion(),
 		},
@@ -137,20 +93,12 @@ func buildPlanFromProto(p *agentv1.BuildPlan) domain.BuildPlan {
 	}
 }
 
-func settingsToProto(s domain.Settings) *agentv1.Settings {
-	return &agentv1.Settings{Flags: cloneMap(s.Flags), FeatureGates: cloneMap(s.FeatureGates)}
-}
-
-func settingsFromProto(s *agentv1.Settings) domain.Settings {
-	return domain.Settings{Flags: cloneMap(s.GetFlags()), FeatureGates: cloneMap(s.GetFeatureGates())}
-}
-
 func buildStatusToProto(s domain.BuildStatus) (*agentv1.BuildStatus, error) {
 	phase, err := buildPhases.toProto(s.Phase)
 	if err != nil {
 		return nil, err
 	}
-	return &agentv1.BuildStatus{Phase: phase, Time: timeToProto(s.Time), Reason: s.Reason, StartedAfter: s.StartedAfter}, nil
+	return &agentv1.BuildStatus{Phase: phase, Time: commonproto.TimeToProto(s.Time), Reason: s.Reason, StartedAfter: s.StartedAfter}, nil
 }
 
 func buildStatusFromProto(s *agentv1.BuildStatus) (domain.BuildStatus, error) {
@@ -158,7 +106,7 @@ func buildStatusFromProto(s *agentv1.BuildStatus) (domain.BuildStatus, error) {
 	if err != nil {
 		return domain.BuildStatus{}, err
 	}
-	return domain.BuildStatus{Phase: phase, Time: timeFromProto(s.GetTime()), Reason: s.GetReason(), StartedAfter: s.GetStartedAfter()}, nil
+	return domain.BuildStatus{Phase: phase, Time: commonproto.TimeFromProto(s.GetTime()), Reason: s.GetReason(), StartedAfter: s.GetStartedAfter()}, nil
 }
 
 func processToProto(p domain.Process) *agentv1.Process {
@@ -178,7 +126,7 @@ func stateChangeToProto(c domain.StateChange) (*agentv1.StateChange, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &agentv1.StateChange{Component: string(c.Component), State: state, Build: build, Time: timeToProto(c.Time), Reason: c.Reason}, nil
+	return &agentv1.StateChange{Component: string(c.Component), State: state, Build: build, Time: commonproto.TimeToProto(c.Time), Reason: c.Reason}, nil
 }
 
 func stateChangeFromProto(c *agentv1.StateChange) (domain.StateChange, error) {
@@ -194,7 +142,7 @@ func stateChangeFromProto(c *agentv1.StateChange) (domain.StateChange, error) {
 		Component: domain.ComponentName(c.GetComponent()),
 		State:     state,
 		Build:     build,
-		Time:      timeFromProto(c.GetTime()),
+		Time:      commonproto.TimeFromProto(c.GetTime()),
 		Reason:    c.GetReason(),
 	}, nil
 }
@@ -204,7 +152,7 @@ func logLineToProto(l domain.LogLine) (*agentv1.LogLine, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &agentv1.LogLine{Component: string(l.Component), Kind: kind, Time: timeToProto(l.Time), Text: l.Text}, nil
+	return &agentv1.LogLine{Component: string(l.Component), Kind: kind, Time: commonproto.TimeToProto(l.Time), Text: l.Text}, nil
 }
 
 func logLineFromProto(l *agentv1.LogLine) (domain.LogLine, error) {
@@ -212,7 +160,7 @@ func logLineFromProto(l *agentv1.LogLine) (domain.LogLine, error) {
 	if err != nil {
 		return domain.LogLine{}, err
 	}
-	return domain.LogLine{Component: domain.ComponentName(l.GetComponent()), Kind: kind, Time: timeFromProto(l.GetTime()), Text: l.GetText()}, nil
+	return domain.LogLine{Component: domain.ComponentName(l.GetComponent()), Kind: kind, Time: commonproto.TimeFromProto(l.GetTime()), Text: l.GetText()}, nil
 }
 
 func probeToProto(p domain.Probe) (*agentv1.Probe, error) {
@@ -285,91 +233,16 @@ func probesFromProto(ps []*agentv1.Probe) ([]domain.Probe, error) {
 	return out, nil
 }
 
-func framesToProto(fs []domain.Frame) []*agentv1.Frame {
-	out := make([]*agentv1.Frame, 0, len(fs))
-	for _, f := range fs {
-		out = append(out, frameToProto(f))
-	}
-	return out
-}
-
-func framesFromProto(fs []*agentv1.Frame) []domain.Frame {
-	var out []domain.Frame
-	for _, f := range fs {
-		out = append(out, frameFromProto(f))
-	}
-	return out
-}
-
-func valueToProto(v domain.Value) *agentv1.Value {
-	return &agentv1.Value{
-		Name:         v.Name,
-		Type:         v.Type,
-		ConcreteType: v.ConcreteType,
-		Text:         v.Text,
-		Children:     valuesToProto(v.Children),
-		Ref:          string(v.Ref),
-		Unreadable:   v.Unreadable,
-	}
-}
-
-func valueFromProto(v *agentv1.Value) domain.Value {
-	return domain.Value{
-		Name:         v.GetName(),
-		Type:         v.GetType(),
-		ConcreteType: v.GetConcreteType(),
-		Text:         v.GetText(),
-		Children:     valuesFromProto(v.GetChildren()),
-		Ref:          domain.ValueRef(v.GetRef()),
-		Unreadable:   v.GetUnreadable(),
-	}
-}
-
-func valuesToProto(vs []domain.Value) []*agentv1.Value {
-	if vs == nil {
-		return nil
-	}
-	out := make([]*agentv1.Value, 0, len(vs))
-	for _, v := range vs {
-		out = append(out, valueToProto(v))
-	}
-	return out
-}
-
-func valuesFromProto(vs []*agentv1.Value) []domain.Value {
-	var out []domain.Value
-	for _, v := range vs {
-		out = append(out, valueFromProto(v))
-	}
-	return out
-}
-
-func frameValuesToProto(fvs []domain.FrameValues) []*agentv1.FrameValues {
-	out := make([]*agentv1.FrameValues, 0, len(fvs))
-	for _, fv := range fvs {
-		out = append(out, &agentv1.FrameValues{Args: valuesToProto(fv.Args), Locals: valuesToProto(fv.Locals)})
-	}
-	return out
-}
-
-func frameValuesFromProto(fvs []*agentv1.FrameValues) []domain.FrameValues {
-	var out []domain.FrameValues
-	for _, fv := range fvs {
-		out = append(out, domain.FrameValues{Args: valuesFromProto(fv.GetArgs()), Locals: valuesFromProto(fv.GetLocals())})
-	}
-	return out
-}
-
 func eventToProto(e domain.Event) *agentv1.Event {
 	return &agentv1.Event{
 		Probe:     string(e.Probe),
 		Component: string(e.Component),
 		Function:  e.Function,
 		Goroutine: int64(e.Goroutine),
-		Time:      timeToProto(e.Time),
-		Stack:     framesToProto(e.Stack),
-		Values:    frameValuesToProto(e.Values),
-		Extracted: cloneMap(e.Extracted),
+		Time:      commonproto.TimeToProto(e.Time),
+		Stack:     commonproto.FramesToProto(e.Stack),
+		Values:    commonproto.FrameValuesToProto(e.Values),
+		Extracted: commonproto.CloneMap(e.Extracted),
 		Lost:      int64(e.Lost),
 	}
 }
@@ -380,10 +253,10 @@ func eventFromProto(e *agentv1.Event) domain.Event {
 		Component: domain.ComponentName(e.GetComponent()),
 		Function:  e.GetFunction(),
 		Goroutine: domain.GoroutineID(e.GetGoroutine()),
-		Time:      timeFromProto(e.GetTime()),
-		Stack:     framesFromProto(e.GetStack()),
-		Values:    frameValuesFromProto(e.GetValues()),
-		Extracted: cloneMap(e.GetExtracted()),
+		Time:      commonproto.TimeFromProto(e.GetTime()),
+		Stack:     commonproto.FramesFromProto(e.GetStack()),
+		Values:    commonproto.FrameValuesFromProto(e.GetValues()),
+		Extracted: commonproto.CloneMap(e.GetExtracted()),
 		Lost:      int(e.GetLost()),
 	}
 }
@@ -405,11 +278,11 @@ func breakpointFromProto(b *agentv1.Breakpoint) domain.Breakpoint {
 }
 
 func stopEventToProto(s domain.StopEvent) *agentv1.StopEvent {
-	return &agentv1.StopEvent{Breakpoint: string(s.Breakpoint), Goroutine: int64(s.Goroutine), Time: timeToProto(s.Time)}
+	return &agentv1.StopEvent{Breakpoint: string(s.Breakpoint), Goroutine: int64(s.Goroutine), Time: commonproto.TimeToProto(s.Time)}
 }
 
 func stopEventFromProto(s *agentv1.StopEvent) domain.StopEvent {
-	return domain.StopEvent{Breakpoint: domain.BreakpointID(s.GetBreakpoint()), Goroutine: domain.GoroutineID(s.GetGoroutine()), Time: timeFromProto(s.GetTime())}
+	return domain.StopEvent{Breakpoint: domain.BreakpointID(s.GetBreakpoint()), Goroutine: domain.GoroutineID(s.GetGoroutine()), Time: commonproto.TimeFromProto(s.GetTime())}
 }
 
 func componentDumpToProto(d domain.ComponentDump) *agentv1.ComponentDump {
@@ -436,18 +309,10 @@ func processesFromProto(ps []*agentv1.Process) []domain.Process {
 	return out
 }
 
-func frameToProto(f domain.Frame) *agentv1.Frame {
-	return &agentv1.Frame{Function: f.Function, File: f.File, Line: int64(f.Line)}
-}
-
-func frameFromProto(f *agentv1.Frame) domain.Frame {
-	return domain.Frame{Function: f.GetFunction(), File: f.GetFile(), Line: int(f.GetLine())}
-}
-
 func goroutinesToProto(gs []domain.Goroutine) []*agentv1.Goroutine {
 	out := make([]*agentv1.Goroutine, 0, len(gs))
 	for _, g := range gs {
-		out = append(out, &agentv1.Goroutine{Id: int64(g.ID), Current: frameToProto(g.Current), Start: g.Start})
+		out = append(out, &agentv1.Goroutine{Id: int64(g.ID), Current: commonproto.FrameToProto(g.Current), Start: g.Start})
 	}
 	return out
 }
@@ -455,7 +320,7 @@ func goroutinesToProto(gs []domain.Goroutine) []*agentv1.Goroutine {
 func goroutinesFromProto(gs []*agentv1.Goroutine) []domain.Goroutine {
 	var out []domain.Goroutine
 	for _, g := range gs {
-		out = append(out, domain.Goroutine{ID: domain.GoroutineID(g.GetId()), Current: frameFromProto(g.GetCurrent()), Start: g.GetStart()})
+		out = append(out, domain.Goroutine{ID: domain.GoroutineID(g.GetId()), Current: commonproto.FrameFromProto(g.GetCurrent()), Start: g.GetStart()})
 	}
 	return out
 }

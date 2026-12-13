@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1/agentv1connect"
@@ -57,7 +58,7 @@ var errUnknownMessage = errors.New("agent client: unknown stream message")
 
 // Build は port.BuildRunner を満たす。
 func (c *Client) Build(ctx context.Context, name domain.ComponentName, plan domain.BuildPlan, settings domain.Settings) error {
-	_, err := call(ctx, c.rpc.Build, &agentv1.BuildRequest{Component: string(name), Plan: buildPlanToProto(plan), Settings: settingsToProto(settings)})
+	_, err := call(ctx, c.rpc.Build, &agentv1.BuildRequest{Component: string(name), Plan: buildPlanToProto(plan), Settings: commonproto.SettingsToProto(settings)})
 	return err
 }
 
@@ -127,7 +128,7 @@ func (c *Client) LoadedSettings(ctx context.Context, name domain.ComponentName) 
 	if err != nil {
 		return domain.Settings{}, err
 	}
-	return settingsFromProto(res.GetSettings()), nil
+	return commonproto.SettingsFromProto(res.GetSettings()), nil
 }
 
 // Logs は port.LogSource を満たす。
@@ -230,7 +231,7 @@ func (c *Client) Stack(ctx context.Context, id agent.DebugID, g domain.Goroutine
 	if err != nil {
 		return nil, nil, err
 	}
-	return framesFromProto(res.GetFrames()), frameValuesFromProto(res.GetValues()), nil
+	return commonproto.FramesFromProto(res.GetFrames()), commonproto.FrameValuesFromProto(res.GetValues()), nil
 }
 
 // LoadValue は agent.API を満たす。
@@ -239,7 +240,7 @@ func (c *Client) LoadValue(ctx context.Context, id agent.DebugID, ref domain.Val
 	if err != nil {
 		return domain.Value{}, err
 	}
-	return valueFromProto(res.GetValue()), nil
+	return commonproto.ValueFromProto(res.GetValue()), nil
 }
 
 // Continue は agent.API を満たす。
@@ -322,7 +323,7 @@ func (c *Client) SnapshotStack(ctx context.Context, id agent.SnapshotViewID, g d
 	if err != nil {
 		return nil, nil, err
 	}
-	return framesFromProto(res.GetFrames()), frameValuesFromProto(res.GetValues()), nil
+	return commonproto.FramesFromProto(res.GetFrames()), commonproto.FrameValuesFromProto(res.GetValues()), nil
 }
 
 // SnapshotLoadValue は agent.API を満たす。
@@ -331,7 +332,7 @@ func (c *Client) SnapshotLoadValue(ctx context.Context, id agent.SnapshotViewID,
 	if err != nil {
 		return domain.Value{}, err
 	}
-	return valueFromProto(res.GetValue()), nil
+	return commonproto.ValueFromProto(res.GetValue()), nil
 }
 
 // CloseSnapshot は agent.API を満たす。
