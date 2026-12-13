@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
 import { FeatureGateSchema, KEPSchema, PullRequestSchema } from "../../gen/ui/v1/ui_pb";
-import { describeGate, kepName, mergedDay, pullRequestName, stageLabel } from "./lineDetails";
+import { describeGate, kepName, mergedDay, pullRequestName, stageLabel } from "./lineDetailLabels";
 
 describe("line details", () => {
   it("names a KEP by its number and title", () => {
