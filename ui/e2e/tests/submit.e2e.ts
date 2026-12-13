@@ -39,6 +39,12 @@ async function openPodEditor(page: Page) {
 const token = (editor: ReturnType<Page["getByRole"]>, text: string) =>
   editor.locator(".view-line span span").filter({ hasText: new RegExp(`^\\s*${text}$`) });
 
+/**
+ * 出ているホバー。Monaco はホバーの要素を2つ（ふつうのホバーと、行の左の印のホバー）持ち、出ていないものには
+ * hidden を付ける。
+ */
+const shownHover = (page: Page) => page.locator(".monaco-hover:not(.hidden)");
+
 /** 補完の一覧を開く。 */
 async function triggerSuggest(page: Page) {
   await page.keyboard.press("Escape");
@@ -51,7 +57,7 @@ test("starts both workers, makes no external request and logs no error", async (
   const editor = await openPodEditor(page);
   // ホバーの説明が出れば、yaml.worker がスキーマを読んで応えている。
   await token(editor, "kind").hover();
-  await expect(page.locator(".monaco-hover")).toContainText("Kind is a string value");
+  await expect(shownHover(page)).toContainText("Kind is a string value");
 
   await expect.poll(() => seen.workers.some((u) => u.includes("editor.worker"))).toBe(true);
   await expect.poll(() => seen.workers.some((u) => u.includes("yaml.worker"))).toBe(true);
@@ -62,7 +68,7 @@ test("starts both workers, makes no external request and logs no error", async (
 test("shows the description of a nested field on hover", async ({ page }) => {
   const editor = await openPodEditor(page);
   await token(editor, "restartPolicy").hover();
-  await expect(page.locator(".monaco-hover")).toContainText("Restart policy for all containers within the pod.");
+  await expect(shownHover(page)).toContainText("Restart policy for all containers within the pod.");
 });
 
 test("suggests the fields of spec and the choices of an enum", async ({ page }) => {

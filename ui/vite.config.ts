@@ -29,5 +29,8 @@ export default defineConfig({
   preview: { host: "127.0.0.1", strictPort: true },
   test: {
     environment: "jsdom",
+    // monaco-worker-manager は monaco-editor の古いパスを import するので、Node で読むときも上の読み替えを通す
+    // （yamlWorker.contract.test.ts）。
+    server: { deps: { inline: ["monaco-worker-manager", "monaco-yaml"] } },
   },
 });
