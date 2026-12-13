@@ -11,8 +11,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
-func detailed(component domain.ComponentName, function string, depth int) domain.DetailedFunction {
-	return domain.DetailedFunction{Component: component, Function: function, Depth: depth}
+func detailed(component domain.ComponentName, function string, limit int) domain.DetailedFunction {
+	return domain.DetailedFunction{Component: component, Function: function, Limit: limit}
 }
 
 func TestDetailedFunctionsSetListRemove(t *testing.T) {
@@ -34,13 +34,13 @@ func TestDetailedFunctionsSetListRemove(t *testing.T) {
 		t.Errorf("List = %+v, want %+v", got, want)
 	}
 
-	// 同じ関数を Set すると深さだけ変わる。
+	// 同じ関数を Set すると写す回数だけ変わる。
 	if err := d.Set(t.Context(), detailed("kube-controller-manager", fnSyncDeployment, 4)); err != nil {
 		t.Fatal(err)
 	}
-	want[0].Depth = 4
+	want[0].Limit = 4
 	if got := d.List(); !slices.Equal(got, want) {
-		t.Errorf("List after changing the depth = %+v, want %+v", got, want)
+		t.Errorf("List after changing the limit = %+v, want %+v", got, want)
 	}
 
 	if err := d.Remove(t.Context(), "kube-controller-manager", fnSyncDeployment); err != nil {
@@ -57,8 +57,8 @@ func TestDetailedFunctionsListIsACopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := d.List()
-	got[0].Depth = 5
-	if d.List()[0].Depth != 2 {
+	got[0].Limit = 5
+	if d.List()[0].Limit != 2 {
 		t.Error("changing the slice from List changed the list")
 	}
 }
@@ -68,8 +68,8 @@ func TestDetailedFunctionsErrors(t *testing.T) {
 	for _, f := range []domain.DetailedFunction{
 		detailed("", fnSyncDeployment, 1),
 		detailed("kube-controller-manager", "", 1),
-		detailed("kube-controller-manager", fnSyncDeployment, domain.MinDetailDepth-1),
-		detailed("kube-controller-manager", fnSyncDeployment, domain.MaxDetailDepth+1),
+		detailed("kube-controller-manager", fnSyncDeployment, -1),
+		detailed("kube-controller-manager", fnSyncDeployment, domain.MaxCaptureLimit+1),
 	} {
 		if err := d.Set(t.Context(), f); !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("Set(%+v) = %v, want ErrInvalidArgument", f, err)
@@ -92,7 +92,7 @@ func TestDetailedFunctionsConcurrentUse(t *testing.T) {
 	for i := range 20 {
 		wg.Go(func() {
 			fn := fnSyncDeployment + strings.Repeat("x", i)
-			if err := d.Set(t.Context(), detailed("kube-controller-manager", fn, 1+i%domain.MaxDetailDepth)); err != nil {
+			if err := d.Set(t.Context(), detailed("kube-controller-manager", fn, i%domain.MaxCaptureLimit)); err != nil {
 				t.Error(err)
 			}
 			_ = d.List()

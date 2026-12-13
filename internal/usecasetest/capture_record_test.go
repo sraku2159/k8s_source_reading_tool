@@ -69,7 +69,7 @@ var kcmCaptureProcess = capturesfake.Process{Process: kcmProcess, Functions: []s
 // 詳しく記録する関数の入口で写した印が、同じ呼び出しのステップと結びついてトレースに残る。回数は関数ごとの上限まで。
 func TestRecordCapturesDetailedFunctions(t *testing.T) {
 	w := newCaptureWorld(t, 0, kcmCaptureProcess,
-		domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment, Depth: domain.MinDetailDepth, Limit: 2})
+		domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment, Limit: 2})
 	rec := w.start(t)
 	w.syncAndHit("default/web")
 	w.tracer.Run(kcmProcess, workqueueAdd("default/web"))
@@ -104,7 +104,7 @@ func TestRecordCapturesDetailedFunctions(t *testing.T) {
 // 上限に達したら写さず、写さなかった印を残す。残している写しで上限に達していれば、取り付けずに印だけ残す。
 func TestRecordCaptureBudget(t *testing.T) {
 	w := newCaptureWorld(t, 1<<20, kcmCaptureProcess, // 写し1つぶん
-		domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment, Depth: domain.MinDetailDepth})
+		domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment})
 	rec := w.start(t)
 	w.syncAndHit("default/web")
 	w.syncAndHit("default/web")
@@ -149,7 +149,7 @@ func TestRecordCaptureFailuresDoNotStopRecording(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newCaptureWorld(t, 0, process,
-				domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment, Depth: domain.MinDetailDepth})
+				domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment})
 			rec := w.start(t)
 			w.syncAndHit("default/web")
 			tr := stop(t, rec)

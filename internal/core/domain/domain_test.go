@@ -574,22 +574,15 @@ func TestNearestInComponent(t *testing.T) {
 }
 
 func TestDetailedFunctionValidate(t *testing.T) {
-	ok := domain.DetailedFunction{Component: "kube-controller-manager", Function: "pkg.f", Depth: domain.MinDetailDepth}
+	ok := domain.DetailedFunction{Component: "kube-controller-manager", Function: "pkg.f"}
 	if err := ok.Validate(); err != nil {
 		t.Errorf("Validate(%+v) = %v", ok, err)
 	}
-	top := ok
-	top.Depth = domain.MaxDetailDepth
-	if err := top.Validate(); err != nil {
-		t.Errorf("Validate(%+v) = %v", top, err)
-	}
 	for _, f := range []domain.DetailedFunction{
-		{Function: "pkg.f", Depth: 1},
-		{Component: "kube-controller-manager", Depth: 1},
-		{Component: "kube-controller-manager", Function: "pkg.f", Depth: 0},
-		{Component: "kube-controller-manager", Function: "pkg.f", Depth: domain.MaxDetailDepth + 1},
-		{Component: "kube-controller-manager", Function: "pkg.f", Depth: 1, Limit: -1},
-		{Component: "kube-controller-manager", Function: "pkg.f", Depth: 1, Limit: domain.MaxCaptureLimit + 1},
+		{Function: "pkg.f"},
+		{Component: "kube-controller-manager"},
+		{Component: "kube-controller-manager", Function: "pkg.f", Limit: -1},
+		{Component: "kube-controller-manager", Function: "pkg.f", Limit: domain.MaxCaptureLimit + 1},
 	} {
 		if err := f.Validate(); !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("Validate(%+v) = %v, want ErrInvalidArgument", f, err)
@@ -602,7 +595,7 @@ func TestDetailedFunctionValidate(t *testing.T) {
 
 // 写す回数は、0 なら既定の 3、1 から MaxCaptureLimit まではその数。
 func TestDetailedFunctionCaptureLimit(t *testing.T) {
-	f := domain.DetailedFunction{Component: "kube-controller-manager", Function: "pkg.f", Depth: 1}
+	f := domain.DetailedFunction{Component: "kube-controller-manager", Function: "pkg.f"}
 	if got := f.CaptureLimit(); got != domain.DefaultCaptureLimit {
 		t.Errorf("CaptureLimit with no limit = %d, want %d", got, domain.DefaultCaptureLimit)
 	}
