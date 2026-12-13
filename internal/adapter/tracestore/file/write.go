@@ -5,46 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 )
-
-// writeFileAtomic は、data を dir/name に置き換えの形で書く。
-// 一時ファイルに書いて fsync してから rename するので、読む側には書く前か書いたあとの中身だけが見える。
-func writeFileAtomic(dir, name string, data []byte) (err error) {
-	f, err := os.CreateTemp(dir, "."+name+".tmp-")
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err != nil {
-			f.Close()
-			os.Remove(f.Name())
-		}
-	}()
-	if _, err = f.Write(data); err != nil {
-		return err
-	}
-	if err = f.Sync(); err != nil {
-		return err
-	}
-	if err = f.Close(); err != nil {
-		return err
-	}
-	if err = os.Rename(f.Name(), filepath.Join(dir, name)); err != nil {
-		return err
-	}
-	return syncDir(dir)
-}
-
-// syncDir は、ディレクトリの項目（作った名前や rename）をディスクに書き出す。
-func syncDir(dir string) error {
-	d, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	return d.Sync()
-}
 
 // appendLine は、line と改行を1回の write で path の末尾に足す。呼び出し側は書き込みのロックを持つ。
 // 前の書き込みが落ちて改行で終わらない末尾が残っていたら、先に切り詰める。書き込みに失敗したら、
