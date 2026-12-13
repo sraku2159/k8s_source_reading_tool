@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -64,6 +65,10 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 	if err != nil {
 		return nil, fmt.Errorf("ebpf: read the debug information of process %d: %w", p.PID, err)
 	}
+	// binfo.Open は読むあいだに一時的に大きく割り当てる（-N -l の kube-apiserver で合計約 890MB、残るのは約 260MB）。
+	// 箱の中のエージェントの RSS を抑えるため、読み終えたら使い終わった分を OS に返す（#204。kube-apiserver で
+	// 開いた直後の VmRSS が約 479MB から約 287MB になった）。GC が1回走るが、取り付けごとに1回だけ。
+	debug.FreeOSMemory()
 	bias, err := loadBias(p.PID, path)
 	if err != nil {
 		bin.Close()
