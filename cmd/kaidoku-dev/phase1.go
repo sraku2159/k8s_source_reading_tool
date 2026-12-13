@@ -29,10 +29,6 @@ const (
 
 	buildBox   = "build"
 	backendBox = "backend"
-
-	// backendBoxCommand は、バックエンドの箱でバックエンドとエージェントを1つのプロセスで動かすサブコマンドの名前。
-	// サブコマンドそのものは #247 で足す。
-	backendBoxCommand = "backend-box"
 )
 
 // phase1Images は、フェーズ1の箱のイメージ（0013 の「決めたこと」の2、0015 の「決めたこと」の1）。
@@ -137,11 +133,17 @@ func boxCommand(set domain.BoxSet, box domain.Box) []string {
 	case domain.WorkloadBuild:
 		return agentArgs(path.Join(sharedDir, buildBox), slices.Sorted(maps.Keys(hosts)))
 	default:
-		return []string{kaidokuBinary, backendBoxCommand,
+		args := []string{kaidokuBinary, backendBoxCommand,
 			"-listen", ":" + strconv.Itoa(set.AgentPort),
 			"-ui", ":" + strconv.Itoa(set.UIPort),
 			"-credentials", container.CredentialsDir,
 			"-workdir", path.Join(sharedDir, backendBox),
+			"-agent-port", strconv.Itoa(set.AgentPort),
+			"-build-box", buildBox,
 		}
+		for _, c := range slices.Sorted(maps.Keys(hosts)) {
+			args = append(args, "-component-box", string(c)+"="+hosts[c])
+		}
+		return args
 	}
 }

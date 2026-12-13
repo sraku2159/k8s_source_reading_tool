@@ -80,9 +80,11 @@ type API interface {
 
 // Config は Agent の設定。
 type Config struct {
-	// Components は、この箱に置いたコンポーネント。1つ以上。
+	// Components は、この箱に置いたコンポーネント。空なら、コンポーネントを置かない箱（バックエンドの箱）の
+	// エージェントで、どのコンポーネントの操作にも domain.ErrNotFound を返す。
 	Components []domain.ComponentName
 	// Runtime は、箱の中でコンポーネントを子のプロセスとして動かす実装（componentruntime/process など）。
+	// Components が空のときだけ nil にできる。
 	Runtime port.ComponentRuntime
 	// Tracer と Debugger は、箱の中のプロセスに取り付ける実装。nil なら、その取り付けに domain.ErrNotReady を返す
 	// （箱に権限を与えていないときなど）。
@@ -110,8 +112,8 @@ var _ API = (*Agent)(nil)
 
 // New は Agent を返す。
 func New(cfg Config) (*Agent, error) {
-	if len(cfg.Components) == 0 || cfg.Runtime == nil {
-		return nil, fmt.Errorf("agent: no components or no runtime: %w", domain.ErrInvalidArgument)
+	if len(cfg.Components) > 0 && cfg.Runtime == nil {
+		return nil, fmt.Errorf("agent: components without a runtime: %w", domain.ErrInvalidArgument)
 	}
 	seen := map[domain.ComponentName]bool{}
 	for _, c := range cfg.Components {
@@ -212,21 +214,22 @@ func (a *Agent) LastBuild(ctx context.Context, name domain.ComponentName) (domai
 
 // Start は port.ProcessSupervisor を満たす。
 func (a *Agent) Start(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
-	return a.launch(ctx, name, a.cfg.Runtime.Start)
+	return a.launch(ctx, name, port.ComponentRuntime.Start)
 }
 
 // Restart は port.ProcessSupervisor を満たす。
 func (a *Agent) Restart(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
-	return a.launch(ctx, name, a.cfg.Runtime.Restart)
+	return a.launch(ctx, name, port.ComponentRuntime.Restart)
 }
 
-func (a *Agent) launch(ctx context.Context, name domain.ComponentName, f func(context.Context, domain.ComponentName) (domain.Process, error)) (domain.Process, error) {
+// launch は、箱に置いたコンポーネント name を f（port.ComponentRuntime の Start か Restart）で動かし、覚える。
+func (a *Agent) launch(ctx context.Context, name domain.ComponentName, f func(port.ComponentRuntime, context.Context, domain.ComponentName) (domain.Process, error)) (domain.Process, error) {
 	if err := a.check(name); err != nil {
 		return domain.Process{}, err
 	}
 	// Restart は先に止めるので、失敗しても前のプロセスは忘れる。
 	a.forget(name)
-	p, err := f(ctx, name)
+	p, err := f(a.cfg.Runtime, ctx, name)
 	if err != nil {
 		return domain.Process{}, err
 	}
@@ -261,6 +264,14 @@ func (a *Agent) State(ctx context.Context, name domain.ComponentName) (domain.Co
 
 // States は port.ProcessSupervisor を満たす。箱に置いたコンポーネントの変化だけを流す。
 func (a *Agent) States(ctx context.Context) (<-chan domain.StateChange, error) {
+	if len(a.cfg.Components) == 0 {
+		out := make(chan domain.StateChange)
+		go func() {
+			<-ctx.Done()
+			close(out)
+		}()
+		return out, nil
+	}
 	in, err := a.cfg.Runtime.States(ctx)
 	if err != nil {
 		return nil, err
