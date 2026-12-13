@@ -233,6 +233,10 @@ func (s *debugSession) Stack(_ context.Context, g domain.GoroutineID, depth int)
 // readStack は、goroutine g のスタックと値を読む（DebugSession.Stack と、ダンプの SnapshotView.Stack で共通）。
 // 知らない goroutine には domain.ErrNotFound を返す。
 func readStack(c *rpc2.RPCClient, root string, g domain.GoroutineID, depth int, ref refFunc) ([]domain.Frame, []domain.FrameValues, error) {
+	// Go の goroutine の ID は 1 から。Delve は -1 を「いまの goroutine」と読むので、渡す前に断る。
+	if g <= 0 {
+		return nil, nil, fmt.Errorf("delve: goroutine %d: %w", g, domain.ErrNotFound)
+	}
 	n := depth
 	if n <= 0 {
 		n = allFrames

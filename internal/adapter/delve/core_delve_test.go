@@ -132,6 +132,8 @@ func TestCoreOpenerContract(t *testing.T) {
 	dlv := dlvPath(t)
 	newFixture := func(t *testing.T) contract.SnapshotsFixture {
 		tg := startTarget(t)
+		// 答えるまで待つ（起動の直後に止めると、ランタイムがヒープを作る前のダンプになり、goroutine がない）。
+		tg.send(t, "ready")
 		return contract.SnapshotsFixture{
 			Snapshots: &localSnapshots{
 				dir:    t.TempDir(),
