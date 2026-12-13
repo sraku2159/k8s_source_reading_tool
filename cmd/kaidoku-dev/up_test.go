@@ -1,0 +1,117 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	environmentfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/fake"
+)
+
+func upTestOptions(t *testing.T) upOptions {
+	return upOptions{docker: "docker", context: t.TempDir(), state: t.TempDir()}
+}
+
+// up は3つのイメージを作り、フェーズ1の箱をすべて用意して UI のアドレスを出す。
+// 置いた箱には、コンポーネントとバックエンドの箱にだけ Kubernetes の認証局が届く。down で箱が消える。
+func TestUpAndDown(t *testing.T) {
+	opts := upTestOptions(t)
+	env := environmentfake.New()
+	var built []string
+	build := func(_ context.Context, target, tag string) error {
+		built = append(built, target+"="+tag)
+		return nil
+	}
+	var out strings.Builder
+	if err := up(t.Context(), opts, build, env, &out); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	slices.Sort(built)
+	want := []string{
+		"backend=kaidoku-dev-backend:local",
+		"build=kaidoku-dev-build:local",
+		"component=kaidoku-dev-component:local",
+	}
+	if !slices.Equal(built, want) {
+		t.Errorf("built images %v, want %v", built, want)
+	}
+	boxes := env.Boxes()
+	wantBoxes := []string{"backend", "build", "etcd-0", "kube-apiserver-0", "kube-controller-manager-0", "kube-scheduler-0"}
+	if !slices.Equal(boxes, wantBoxes) {
+		t.Errorf("boxes %v, want %v", boxes, wantBoxes)
+	}
+	for _, b := range boxes {
+		creds, ok := env.Credentials(b)
+		if !ok {
+			t.Errorf("box %s has no agent credentials", b)
+			continue
+		}
+		if hasCA := len(creds.Kubernetes["ca.crt"]) > 0; hasCA == (b == "build") {
+			t.Errorf("box %s: Kubernetes CA placed = %v", b, hasCA)
+		}
+	}
+	if !strings.Contains(out.String(), "UI: http://127.0.0.1:8080/\n") {
+		t.Errorf("up output %q has no UI address", out.String())
+	}
+	if _, err := os.Stat(filepath.Join(opts.state, "kubernetes")); err != nil {
+		t.Errorf("the Kubernetes CA is not kept on the Mac: %v", err)
+	}
+
+	if err := down(t.Context(), opts, env, io.Discard); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+	if left := env.Boxes(); len(left) != 0 {
+		t.Errorf("boxes after down: %v", left)
+	}
+}
+
+// イメージを作れなければ、箱を作らずに失敗する。
+func TestUpStopsWhenAnImageFails(t *testing.T) {
+	env := environmentfake.New()
+	build := func(_ context.Context, target, _ string) error {
+		if target == stageComponent {
+			return errors.New("no network")
+		}
+		return nil
+	}
+	if err := up(t.Context(), upTestOptions(t), build, env, io.Discard); err == nil {
+		t.Fatal("up succeeded though an image failed")
+	}
+	if boxes := env.Boxes(); len(boxes) != 0 {
+		t.Errorf("up made boxes %v without the images", boxes)
+	}
+}
+
+func TestParseUpOptions(t *testing.T) {
+	repo := t.TempDir()
+	if err := os.WriteFile(filepath.Join(repo, "Dockerfile"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opts, err := parseUpOptions(upCommand, []string{"-context", repo, "-state", "rel", "-docker", "/usr/local/bin/docker"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !filepath.IsAbs(opts.state) || filepath.Base(opts.state) != "rel" || opts.context != repo || opts.docker != "/usr/local/bin/docker" {
+		t.Errorf("options = %+v", opts)
+	}
+	for name, args := range map[string][]string{
+		"no Dockerfile":  {"-context", t.TempDir()},
+		"empty docker":   {"-context", repo, "-docker", ""},
+		"extra argument": {"-context", repo, "now"},
+	} {
+		if _, err := parseUpOptions(upCommand, args, io.Discard); err == nil {
+			t.Errorf("%s: parseUpOptions accepted %q", name, args)
+		}
+	}
+	if _, err := parseUpOptions(downCommand, []string{"-state", t.TempDir()}, io.Discard); err != nil {
+		t.Errorf("down without a Dockerfile: %v", err)
+	}
+	if _, err := parseUpOptions(downCommand, []string{"-context", repo}, io.Discard); err == nil {
+		t.Error("down accepted -context")
+	}
+}

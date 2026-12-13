@@ -24,6 +24,9 @@ const (
 	sharedDir    = "/srv/kaidoku"
 	// boxDir は、箱の中だけの作業用のディレクトリ（コンポーネントのデータ、証明書、スナップショット）。
 	boxDir = "/var/lib/kaidoku"
+	// delveDir は Delve の置き場（docs/decisions/0015-delve-in-shared-volume.md）。共有の置き場の中に置き、
+	// ビルドの箱が入れ、コンポーネントの箱が読む。
+	delveDir = sharedDir + "/tools/delve"
 	// kaidokuBinary は、イメージの中の kaidoku-dev のパス。
 	kaidokuBinary = "/usr/local/bin/kaidoku-dev"
 
@@ -107,6 +110,7 @@ func boxCommand(set domain.BoxSet, box domain.Box) []string {
 			"-workdir", workDir,
 			"-use", "componentcatalog=builtin",
 			"-use", "componentruntime=process",
+			"-delve-dir", delveDir,
 		}
 		for _, c := range components {
 			args = append(args, "-component", string(c))

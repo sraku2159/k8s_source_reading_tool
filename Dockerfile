@@ -1,0 +1,62 @@
+# syntax=docker/dockerfile:1
+#
+# 箱のイメージ（docs/decisions/0013-container-images.md の「決めたこと」）。
+# 1つの Dockerfile に、共通の土台の段（kaidoku-dev を中でビルドして入れる）と、その上の役割ごとの段を置く。
+#   - build:     ビルドの箱。mise、git、make、gcc。Go は mise が共有の置き場（/srv/kaidoku/mise）に入れる。
+#   - backend:   バックエンドの箱。kaidoku-dev だけ。
+#   - component: コンポーネントの箱（4つの箱で1つ）。gdb（gcore でスナップショットのダンプを取る）。Delve は入れず、
+#                ビルドの箱が共有の置き場に入れたものを使う（0015）。
+# 作るのは起動のコマンド（kaidoku-dev up）で、`docker build --target <段>` で段ごとに作る。
+# どの段も、起動のコマンドは構成の定義（cmd/kaidoku-dev/phase1.go の boxCommand）が渡す。
+#
+# 版は mise.toml と合わせる。
+
+ARG GO_VERSION=1.27.4
+ARG NODE_VERSION=26.13.1
+ARG MISE_VERSION=2026.11.14
+ARG DEBIAN=trixie
+
+# UI をビルドする。出力は internal/adapter/httpapi/web/dist で、kaidoku-dev が go:embed する。
+FROM node:${NODE_VERSION}-${DEBIAN}-slim AS ui
+WORKDIR /src/ui
+COPY ui/package.json ui/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci
+COPY ui/ ./
+COPY internal/adapter/httpapi/web/ /src/internal/adapter/httpapi/web/
+RUN npm run build
+
+# kaidoku-dev を linux 向けにビルドする（決めたことの1、案A）。モジュールとビルドのキャッシュは BuildKit に置く。
+FROM golang:${GO_VERSION}-${DEBIAN} AS kaidoku
+WORKDIR /src
+ENV GOTOOLCHAIN=local CGO_ENABLED=0
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY . .
+COPY --from=ui /src/internal/adapter/httpapi/web/dist/ internal/adapter/httpapi/web/dist/
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    go build -trimpath -o /out/kaidoku-dev ./cmd/kaidoku-dev
+
+FROM jdxcode/mise:${MISE_VERSION} AS mise
+
+# 共通の土台。tini を PID 1 にして、エージェントが動かしたプロセスの孫が残っても回収する。
+FROM debian:${DEBIAN}-slim AS base
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates tini \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=kaidoku /out/kaidoku-dev /usr/local/bin/kaidoku-dev
+ENTRYPOINT ["/usr/bin/tini", "--"]
+
+FROM base AS backend
+
+FROM base AS build
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git make gcc libc6-dev bash \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
+# Go などのツールは共有の置き場に入れ、箱を作り直しても入れ直さない。
+ENV MISE_DATA_DIR=/srv/kaidoku/mise MISE_CACHE_DIR=/srv/kaidoku/mise/cache
+
+FROM base AS component
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gdb \
+    && rm -rf /var/lib/apt/lists/*

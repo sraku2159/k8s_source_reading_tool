@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strings"
 	"testing"
 
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
@@ -127,6 +128,10 @@ func TestBoxCommandsAreAgentOptions(t *testing.T) {
 		}
 		if opts.credentials != container.CredentialsDir {
 			t.Errorf("box %s credentials %q, want %s", b.Name, opts.credentials, container.CredentialsDir)
+		}
+		// ビルドの箱が入れた Delve を、コンポーネントの箱が同じパスで読む（0015）。
+		if opts.delveDir != delveDir || !strings.HasPrefix(opts.delveDir, sharedDir+"/") {
+			t.Errorf("box %s delve dir %q, want %s on the shared volume", b.Name, opts.delveDir, delveDir)
 		}
 		switch w.Kind {
 		case domain.WorkloadComponent:
