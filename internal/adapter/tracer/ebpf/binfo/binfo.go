@@ -123,17 +123,46 @@ func Open(path string) (*Binary, error) {
 func (b *Binary) Close() error { return b.f.Close() }
 
 func (b *Binary) load(path string) error {
-	switch b.f.Machine {
-	case elf.EM_X86_64:
-		b.Arch = AMD64
-	case elf.EM_AARCH64:
-		b.Arch = ARM64
-	default:
-		return fmt.Errorf("unsupported machine %s", b.f.Machine)
+	arch, err := archOf(b.f.Machine)
+	if err != nil {
+		return err
 	}
+	b.Arch = arch
 	if info, err := buildinfo.ReadFile(path); err == nil {
 		b.GoVersion = info.GoVersion
 	}
+	if err := b.loadDWARF(); err != nil {
+		return err
+	}
+	if err := b.loadPCLine(); err != nil {
+		return err
+	}
+	ix, err := b.buildIndex()
+	if err != nil {
+		return err
+	}
+	b.funcs, b.inlined, b.types, b.rtypes, b.files = ix.funcs, ix.inlined, ix.types, ix.rtypes, ix.files
+	if syms, err := b.f.Symbols(); err == nil {
+		b.typesBase = symbolValue(syms, "runtime.types")
+	}
+	return nil
+}
+
+// archOf は ELF の machine をアーキテクチャにする。amd64 と arm64 のほかは誤り。
+func archOf(m elf.Machine) (Arch, error) {
+	switch m {
+	case elf.EM_X86_64:
+		return AMD64, nil
+	case elf.EM_AARCH64:
+		return ARM64, nil
+	default:
+		return "", fmt.Errorf("unsupported machine %s", m)
+	}
+}
+
+// loadDWARF は DWARF と、変数の場所や呼び出し元をたどるのに使う節（.debug_frame、.debug_loc、
+// .debug_loclists、.debug_addr）を読む。DWARF のほかの節は、ない節を飛ばす。
+func (b *Binary) loadDWARF() error {
 	dw, err := b.f.DWARF()
 	if err != nil {
 		return fmt.Errorf("no DWARF (build without -ldflags=-w): %w", err)
@@ -153,22 +182,18 @@ func (b *Binary) load(path string) error {
 	if data := b.section(".debug_addr"); data != nil {
 		b.debugAddr = godwarf.ParseAddr(data)
 	}
-	if err := b.loadPCLine(); err != nil {
-		return err
-	}
-	ix, err := b.buildIndex()
-	if err != nil {
-		return err
-	}
-	b.funcs, b.inlined, b.types, b.rtypes, b.files = ix.funcs, ix.inlined, ix.types, ix.rtypes, ix.files
-	if syms, err := b.f.Symbols(); err == nil {
-		for _, s := range syms {
-			if s.Name == "runtime.types" {
-				b.typesBase = s.Value
-			}
+	return nil
+}
+
+// symbolValue は name の記号の値を返す。同じ名前が複数あれば最後のもの、なければ 0。
+func symbolValue(syms []elf.Symbol, name string) uint64 {
+	var v uint64
+	for _, s := range syms {
+		if s.Name == name {
+			v = s.Value
 		}
 	}
-	return nil
+	return v
 }
 
 // section は ELF の節の中身を返す（圧縮された DWARF の節は展開する）。ない節は nil。
