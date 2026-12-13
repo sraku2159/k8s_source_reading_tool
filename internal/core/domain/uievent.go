@@ -12,6 +12,10 @@ const (
 	UIEventCurrentPosition UIEventKind = "current-position"
 	// UIEventClusterProgress は、実行環境の用意、ソースコードの取得、ビルド、起動などの手順の進み具合。
 	UIEventClusterProgress UIEventKind = "cluster-progress"
+	// UIEventBreakpointStopped は、ブレークポイントで処理が止まったこと。
+	UIEventBreakpointStopped UIEventKind = "breakpoint-stopped"
+	// UIEventBreakpointContinued は、止まっていた処理が続きを実行し始めたこと（デバッガを外して動き出したときも含む）。
+	UIEventBreakpointContinued UIEventKind = "breakpoint-continued"
 )
 
 // UIEventID は配信の中でのイベントの番号。続きから受け取るときに使う。1から増やす。

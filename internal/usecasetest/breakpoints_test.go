@@ -1,0 +1,384 @@
+package usecasetest_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
+	publisherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+)
+
+// swappableTargets は、テストが入れ替えられる動いているプロセスの一覧。起動し直しを模す。
+type swappableTargets struct {
+	mu      sync.Mutex
+	targets []usecase.Target
+}
+
+func (s *swappableTargets) Targets() []usecase.Target {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.targets)
+}
+
+func (s *swappableTargets) set(processes ...domain.Process) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.targets = nil
+	for _, p := range processes {
+		s.targets = append(s.targets, usecase.Target{Process: p})
+	}
+}
+
+// countingDebugger は、取り付けと取り外しの回数を数える。
+type countingDebugger struct {
+	port.Debugger
+	mu       sync.Mutex
+	attaches []domain.Process
+	detaches int
+}
+
+func (d *countingDebugger) Attach(ctx context.Context, p domain.Process) (port.DebugSession, error) {
+	s, err := d.Debugger.Attach(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.attaches = append(d.attaches, p)
+	return &countingSession{DebugSession: s, d: d}, nil
+}
+
+func (d *countingDebugger) counts() (attaches []domain.Process, detaches int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.attaches), d.detaches
+}
+
+type countingSession struct {
+	port.DebugSession
+	d *countingDebugger
+}
+
+func (s *countingSession) Detach(ctx context.Context) error {
+	s.d.mu.Lock()
+	s.d.detaches++
+	s.d.mu.Unlock()
+	return s.DebugSession.Detach(ctx)
+}
+
+var (
+	bpKCM          = domain.Process{Component: kcm, PID: 10}
+	bpKCMRestarted = domain.Process{Component: kcm, PID: 11}
+	bpEtcd         = domain.Process{Component: etcd, PID: 20}
+	bpLocation     = domain.Location{Function: "bpLocation"}
+	bpFrame        = domain.Frame{Function: "bpLocation", File: "pkg/controller/deployment/deployment_controller.go", Line: 590}
+)
+
+// breakpointsSetup は、kube-controller-manager と etcd の偽のプロセスに取り付ける Breakpoints と、その部品。
+type breakpointsSetup struct {
+	b        *usecase.Breakpoints
+	debugger *debuggerfake.Debugger
+	counting *countingDebugger
+	targets  *swappableTargets
+	events   <-chan domain.UIEvent
+	errs     chan error
+}
+
+func newBreakpointsSetup(t *testing.T) *breakpointsSetup {
+	t.Helper()
+	s := &breakpointsSetup{
+		debugger: debuggerfake.New(bpKCM, bpKCMRestarted, bpEtcd),
+		targets:  &swappableTargets{},
+		errs:     make(chan error, 16),
+	}
+	s.counting = &countingDebugger{Debugger: s.debugger}
+	s.targets.set(bpKCM, bpEtcd)
+	publisher := publisherfake.New()
+	events, err := publisher.Subscribe(t.Context(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.events = events
+	s.b, err = usecase.NewBreakpoints(usecase.BreakpointsConfig{
+		Debugger: s.counting,
+		Targets:  s.targets,
+		Events:   publisher,
+		Now:      func() time.Time { return deploymentHeader.StartedAt },
+		OnError:  func(err error) { s.errs <- err },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.b.Close(context.Background()); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	})
+	return s
+}
+
+// next は、次のイベントを待って、その種類と Data を v に読んで返す。
+func (s *breakpointsSetup) next(t *testing.T, v any) domain.UIEventKind {
+	t.Helper()
+	select {
+	case e := <-s.events:
+		if err := json.Unmarshal(e.Data, v); err != nil {
+			t.Fatalf("decode %s event: %v", e.Kind, err)
+		}
+		return e.Kind
+	case err := <-s.errs:
+		t.Fatalf("breakpoints reported %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("no breakpoint event within 5s")
+	}
+	return ""
+}
+
+func (s *breakpointsSetup) set(t *testing.T, c domain.ComponentName, loc domain.Location) usecase.BreakpointInfo {
+	t.Helper()
+	info, err := s.b.Set(t.Context(), c, loc)
+	if err != nil {
+		t.Fatalf("Set(%s, %+v): %v", c, loc, err)
+	}
+	return info
+}
+
+func (s *breakpointsSetup) waitStopped(t *testing.T) usecase.BreakpointStoppedEvent {
+	t.Helper()
+	var ev usecase.BreakpointStoppedEvent
+	if kind := s.next(t, &ev); kind != domain.UIEventBreakpointStopped {
+		t.Fatalf("event = %s, want %s", kind, domain.UIEventBreakpointStopped)
+	}
+	return ev
+}
+
+func (s *breakpointsSetup) waitContinued(t *testing.T) usecase.BreakpointContinuedEvent {
+	t.Helper()
+	var ev usecase.BreakpointContinuedEvent
+	if kind := s.next(t, &ev); kind != domain.UIEventBreakpointContinued {
+		t.Fatalf("event = %s, want %s", kind, domain.UIEventBreakpointContinued)
+	}
+	return ev
+}
+
+func waitClosed(t *testing.T, ch <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("%s within 5s", what)
+	}
+}
+
+// 置いたブレークポイントで止まったら知らせ、止まっているあいだはスタックと値を返し、続きを実行したら知らせる。
+func TestBreakpointsStopInspectContinue(t *testing.T) {
+	s := newBreakpointsSetup(t)
+	ctx := t.Context()
+	info := s.set(t, kcm, bpLocation)
+	if info.Component != kcm || info.Location != bpLocation || info.ID == "" {
+		t.Fatalf("Set = %+v", info)
+	}
+
+	deployment := domain.Value{Name: "d", Type: "*apps.Deployment", Ref: "ref-d"}
+	resumed := s.debugger.Hit(bpKCM, debuggerfake.Call{
+		Goroutine: 7,
+		Stack:     []domain.Frame{bpFrame, {Function: "processNextWorkItem"}},
+		Values:    []domain.FrameValues{{Args: []domain.Value{deployment}}, {}},
+		Refs:      map[domain.ValueRef]domain.Value{"ref-d": {Name: "d", Text: "nginx"}},
+	})
+	stopped := s.waitStopped(t)
+	want := usecase.BreakpointStoppedEvent{BreakpointID: string(info.ID), Component: string(kcm), Goroutine: 7}
+	stopped.Time = time.Time{}
+	if stopped != want {
+		t.Fatalf("stopped event = %+v, want %+v", stopped, want)
+	}
+	if stops := s.b.Stops(); len(stops) != 1 || stops[0].Breakpoint != info.ID || stops[0].Component != kcm || stops[0].Goroutine != 7 {
+		t.Fatalf("Stops = %+v", stops)
+	}
+
+	frames, values, err := s.b.Stack(ctx, kcm, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(frames) != 2 || frames[0] != bpFrame || len(values) != 2 || values[0].Args[0].Name != "d" {
+		t.Fatalf("Stack = %+v, %+v", frames, values)
+	}
+	if frames, _, err := s.b.Stack(ctx, kcm, 1); err != nil || len(frames) != 1 {
+		t.Fatalf("Stack(depth 1) = %+v, %v", frames, err)
+	}
+	if v, err := s.b.LoadValue(ctx, kcm, "ref-d"); err != nil || v.Text != "nginx" {
+		t.Fatalf("LoadValue = %+v, %v", v, err)
+	}
+	if _, _, err := s.b.Stack(ctx, etcd, 0); !errors.Is(err, domain.ErrNotReady) {
+		t.Fatalf("Stack(etcd) error = %v, want ErrNotReady", err)
+	}
+
+	if err := s.b.Continue(ctx, kcm); err != nil {
+		t.Fatal(err)
+	}
+	waitClosed(t, resumed, "the process did not resume")
+	if ev := s.waitContinued(t); ev.Component != string(kcm) || !ev.Time.Equal(deploymentHeader.StartedAt) {
+		t.Fatalf("continued event = %+v", ev)
+	}
+	if stops := s.b.Stops(); len(stops) != 0 {
+		t.Fatalf("Stops after Continue = %+v", stops)
+	}
+	if err := s.b.Continue(ctx, kcm); !errors.Is(err, domain.ErrNotReady) {
+		t.Fatalf("second Continue error = %v, want ErrNotReady", err)
+	}
+
+	// 続きを実行したあとも、同じブレークポイントでまた止まる。
+	s.debugger.Hit(bpKCM, debuggerfake.Call{Goroutine: 8, Stack: []domain.Frame{bpFrame}})
+	if ev := s.waitStopped(t); ev.Goroutine != 8 {
+		t.Fatalf("second stop = %+v", ev)
+	}
+}
+
+// デバッガは、そのコンポーネントで最初のブレークポイントを置いたときに取り付け、最後のものを外したら外す。
+// 止まっているときに最後のものを外すと、動き出したことを知らせる。
+func TestBreakpointsAttachLifetime(t *testing.T) {
+	s := newBreakpointsSetup(t)
+	ctx := t.Context()
+	first := s.set(t, kcm, bpLocation)
+	second := s.set(t, kcm, domain.Location{File: "pkg/controller/deployment/sync.go", Line: 42})
+	third := s.set(t, etcd, domain.Location{Function: "(*EtcdServer).Txn"})
+	if first.ID == second.ID || second.ID == third.ID {
+		t.Fatalf("IDs are not unique: %s %s %s", first.ID, second.ID, third.ID)
+	}
+	if got := s.b.List(); !slices.Equal(got, []usecase.BreakpointInfo{first, second, third}) {
+		t.Fatalf("List = %+v", got)
+	}
+	if attaches, detaches := s.counting.counts(); !slices.Equal(attaches, []domain.Process{bpKCM, bpEtcd}) || detaches != 0 {
+		t.Fatalf("attaches = %v, detaches = %d", attaches, detaches)
+	}
+
+	resumed := s.debugger.Hit(bpKCM, debuggerfake.Call{Goroutine: 3, Stack: []domain.Frame{bpFrame}})
+	s.waitStopped(t)
+	if err := s.b.Clear(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, detaches := s.counting.counts(); detaches != 0 {
+		t.Fatalf("detached while a breakpoint remains")
+	}
+	if err := s.b.Clear(ctx, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitClosed(t, resumed, "the process did not resume after the last breakpoint was cleared")
+	if ev := s.waitContinued(t); ev.Component != string(kcm) {
+		t.Fatalf("continued event = %+v", ev)
+	}
+	if _, detaches := s.counting.counts(); detaches != 1 {
+		t.Fatalf("detaches = %d, want 1", detaches)
+	}
+	if got := s.b.List(); !slices.Equal(got, []usecase.BreakpointInfo{third}) {
+		t.Fatalf("List after Clear = %+v", got)
+	}
+	if err := s.b.Clear(ctx, first.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Clear(cleared) error = %v, want ErrNotFound", err)
+	}
+}
+
+// プロセスが起動し直されたら、Refresh で取り付け直し、同じ ID のブレークポイントを置き直す。
+func TestBreakpointsFollowRestartedProcess(t *testing.T) {
+	s := newBreakpointsSetup(t)
+	info := s.set(t, kcm, bpLocation)
+
+	s.targets.set(bpEtcd)
+	if err := s.b.Refresh(t.Context()); err != nil {
+		t.Fatalf("Refresh while stopped: %v", err)
+	}
+	if got := s.b.List(); !slices.Equal(got, []usecase.BreakpointInfo{info}) {
+		t.Fatalf("List while not running = %+v", got)
+	}
+
+	s.targets.set(bpKCMRestarted, bpEtcd)
+	if err := s.b.Refresh(t.Context()); err != nil {
+		t.Fatalf("Refresh: %v", err)
+	}
+	if attaches, detaches := s.counting.counts(); !slices.Equal(attaches, []domain.Process{bpKCM, bpKCMRestarted}) || detaches != 1 {
+		t.Fatalf("attaches = %v, detaches = %d", attaches, detaches)
+	}
+	s.debugger.Hit(bpKCMRestarted, debuggerfake.Call{Goroutine: 5, Stack: []domain.Frame{bpFrame}})
+	if ev := s.waitStopped(t); ev.BreakpointID != string(info.ID) || ev.Goroutine != 5 {
+		t.Fatalf("stop after restart = %+v", ev)
+	}
+}
+
+// Set も、起動し直したプロセスに取り付け直して、前のブレークポイントを置き直す。
+func TestBreakpointsSetAfterRestart(t *testing.T) {
+	s := newBreakpointsSetup(t)
+	old := s.set(t, kcm, bpLocation)
+	s.targets.set(bpKCMRestarted, bpEtcd)
+	s.set(t, kcm, domain.Location{Function: "syncReplicaSet"})
+	s.debugger.Hit(bpKCMRestarted, debuggerfake.Call{Goroutine: 9, Stack: []domain.Frame{bpFrame}})
+	if ev := s.waitStopped(t); ev.BreakpointID != string(old.ID) {
+		t.Fatalf("stop after restart = %+v, want breakpoint %s", ev, old.ID)
+	}
+}
+
+// 受け付けない入力、動いていないコンポーネント、取り付けられないプロセスは、それぞれの誤りを返し、何も残さない。
+func TestBreakpointsErrors(t *testing.T) {
+	s := newBreakpointsSetup(t)
+	ctx := t.Context()
+	cases := []struct {
+		name      string
+		component domain.ComponentName
+		loc       domain.Location
+		want      error
+	}{
+		{name: "no location", component: kcm, want: domain.ErrInvalidArgument},
+		{name: "file without line", component: kcm, loc: domain.Location{File: "a.go"}, want: domain.ErrInvalidArgument},
+		{name: "not running", component: "kube-scheduler", loc: bpLocation, want: domain.ErrNotReady},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if _, err := s.b.Set(ctx, c.component, c.loc); !errors.Is(err, c.want) {
+				t.Fatalf("Set error = %v, want %v", err, c.want)
+			}
+		})
+	}
+	s.targets.set(domain.Process{Component: kcm, PID: 99}, bpEtcd)
+	if _, err := s.b.Set(ctx, kcm, bpLocation); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Set on an unknown process error = %v, want ErrNotFound", err)
+	}
+	if got := s.b.List(); len(got) != 0 {
+		t.Fatalf("List = %+v, want none", got)
+	}
+	if err := s.b.Clear(ctx, "bp-404"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Clear error = %v, want ErrNotFound", err)
+	}
+	if _, err := s.b.LoadValue(ctx, kcm, "ref"); !errors.Is(err, domain.ErrNotReady) {
+		t.Fatalf("LoadValue error = %v, want ErrNotReady", err)
+	}
+	if _, err := usecase.NewBreakpoints(usecase.BreakpointsConfig{}); err == nil {
+		t.Fatal("NewBreakpoints without inputs succeeded")
+	}
+}
+
+// Close はすべてのデバッガを外し、止まっていたものは動き出す。
+func TestBreakpointsClose(t *testing.T) {
+	s := newBreakpointsSetup(t)
+	s.set(t, kcm, bpLocation)
+	s.set(t, etcd, domain.Location{Function: "(*EtcdServer).Txn"})
+	resumed := s.debugger.Hit(bpKCM, debuggerfake.Call{Goroutine: 1, Stack: []domain.Frame{bpFrame}})
+	s.waitStopped(t)
+	if err := s.b.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	waitClosed(t, resumed, "the process did not resume on Close")
+	s.waitContinued(t)
+	if _, detaches := s.counting.counts(); detaches != 2 {
+		t.Fatalf("detaches = %d, want 2", detaches)
+	}
+	if got := s.b.List(); len(got) != 0 {
+		t.Fatalf("List after Close = %+v", got)
+	}
+}

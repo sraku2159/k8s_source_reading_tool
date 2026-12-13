@@ -1,0 +1,425 @@
+package usecase
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// BreakpointsConfig は Breakpoints の入力。
+type BreakpointsConfig struct {
+	Debugger port.Debugger
+	// Targets は、取り付けるプロセス（Cluster が満たす）。コンポーネントの名前でプロセスを選ぶ。
+	Targets TargetSource
+	// Events は、止まったこと、続きを実行し始めたことの配信先。
+	Events port.EventPublisher
+	// Now は今の時刻。nil なら time.Now。
+	Now func() time.Time
+	// OnError は、止まったことを見張るゴルーチンが配信に失敗したときに呼ぶ。nil なら捨てる。
+	OnError func(error)
+}
+
+// BreakpointInfo は置いたブレークポイント。
+type BreakpointInfo struct {
+	// ID はコンポーネントをまたいで一意。
+	ID        domain.BreakpointID
+	Component domain.ComponentName
+	// Location は指定した位置。
+	Location domain.Location
+}
+
+// BreakpointStop は、ブレークポイントで止まっているコンポーネント。
+type BreakpointStop struct {
+	// Breakpoint は止まったブレークポイントの ID。止まった通知が届く前に外していたら空。
+	Breakpoint domain.BreakpointID
+	Component  domain.ComponentName
+	Goroutine  domain.GoroutineID
+	Time       time.Time
+}
+
+// BreakpointStoppedEvent は domain.UIEventBreakpointStopped のイベントの Data。
+type BreakpointStoppedEvent struct {
+	BreakpointID string    `json:"breakpointId,omitempty"`
+	Component    string    `json:"component"`
+	Goroutine    int64     `json:"goroutine,string"`
+	Time         time.Time `json:"time"`
+}
+
+// BreakpointContinuedEvent は domain.UIEventBreakpointContinued のイベントの Data。
+type BreakpointContinuedEvent struct {
+	Component string    `json:"component"`
+	Time      time.Time `json:"time"`
+}
+
+// Breakpoints は、コンポーネントをまたいでブレークポイントを置き、止まったら知らせ、止まっているコンポーネントの
+// スタックと値を返し、続きを実行するユースケース。デバッガは、そのコンポーネントで最初のブレークポイントを置いた
+// ときに取り付け、最後のものを外したら外す（docs/decisions/0007-ebpf-main-tracing.md の「決めたこと」の4）。
+//
+// プロセスが起動し直されていたら（Targets のプロセスが取り付けたときと違えば）、Set か Refresh のときに
+// 取り付け直し、そのコンポーネントのブレークポイントを置き直す。
+type Breakpoints struct {
+	debugger port.Debugger
+	targets  TargetSource
+	events   port.EventPublisher
+	now      func() time.Time
+	onError  func(error)
+
+	// mu は下のすべてを守る。デバッガの操作（取り付け、置く、外す、続き）も mu を持ったまま行い、操作と配信の
+	// 順序をそろえる。スタックと値の読み込みは時間がかかりうるので、mu を放してから行う。
+	mu       sync.Mutex
+	seq      int
+	entries  map[domain.BreakpointID]*breakpointEntry
+	attached map[domain.ComponentName]*attachment
+}
+
+type breakpointEntry struct {
+	info BreakpointInfo
+	seq  int
+	// local は、取り付けたデバッガの中での ID。置き直せていなければ空。
+	local domain.BreakpointID
+}
+
+type attachment struct {
+	process domain.Process
+	session port.DebugSession
+	// global は、デバッガの中での ID から Breakpoints の ID を引く。
+	global map[domain.BreakpointID]domain.BreakpointID
+	stop   *BreakpointStop
+}
+
+// NewBreakpoints は Breakpoints を返す。Debugger、Targets、Events のどれかがなければ error を返す。
+func NewBreakpoints(cfg BreakpointsConfig) (*Breakpoints, error) {
+	switch {
+	case cfg.Debugger == nil:
+		return nil, errors.New("breakpoints: missing Debugger")
+	case cfg.Targets == nil:
+		return nil, errors.New("breakpoints: missing Targets")
+	case cfg.Events == nil:
+		return nil, errors.New("breakpoints: missing Events")
+	}
+	b := &Breakpoints{
+		debugger: cfg.Debugger,
+		targets:  cfg.Targets,
+		events:   cfg.Events,
+		now:      cfg.Now,
+		onError:  cfg.OnError,
+		entries:  map[domain.BreakpointID]*breakpointEntry{},
+		attached: map[domain.ComponentName]*attachment{},
+	}
+	if b.now == nil {
+		b.now = time.Now
+	}
+	if b.onError == nil {
+		b.onError = func(error) {}
+	}
+	return b, nil
+}
+
+// Set は component の loc にブレークポイントを置く。loc は関数の名前か、ファイルと行を指定する（どちらもなければ
+// domain.ErrInvalidArgument）。component が動いていなければ domain.ErrNotReady を返す。
+func (b *Breakpoints) Set(ctx context.Context, component domain.ComponentName, loc domain.Location) (BreakpointInfo, error) {
+	if loc.Function == "" && (loc.File == "" || loc.Line <= 0) {
+		return BreakpointInfo{}, fmt.Errorf("set breakpoint: need a function or a file and line: %w", domain.ErrInvalidArgument)
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	a, err := b.attach(ctx, component)
+	if a == nil {
+		return BreakpointInfo{}, fmt.Errorf("set breakpoint in %s: %w", component, err)
+	}
+	if err != nil {
+		// 起動し直したプロセスに、ほかのブレークポイントを置き直せなかった。この Set の成否とは分けて知らせる。
+		b.onError(err)
+	}
+	bp, err := a.session.SetBreakpoint(ctx, loc)
+	if err != nil {
+		if !b.hasEntries(component) {
+			b.detach(ctx, component, a)
+		}
+		return BreakpointInfo{}, fmt.Errorf("set breakpoint in %s: %w", component, err)
+	}
+	b.seq++
+	e := &breakpointEntry{
+		info:  BreakpointInfo{ID: domain.BreakpointID(fmt.Sprintf("bp-%d", b.seq)), Component: component, Location: loc},
+		seq:   b.seq,
+		local: bp.ID,
+	}
+	b.entries[e.info.ID] = e
+	a.global[bp.ID] = e.info.ID
+	return e.info, nil
+}
+
+// Clear はブレークポイントを外す。知らない ID には domain.ErrNotFound を返す。そのコンポーネントの最後のものなら
+// デバッガも外す（止まっていれば、そこで動き出す）。
+func (b *Breakpoints) Clear(ctx context.Context, id domain.BreakpointID) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	e, ok := b.entries[id]
+	if !ok {
+		return fmt.Errorf("clear breakpoint %s: %w", id, domain.ErrNotFound)
+	}
+	c := e.info.Component
+	a := b.attached[c]
+	if process, ok := b.process(c); a != nil && (!ok || a.process != process) {
+		// 取り付けたプロセスはもう終わっている。外すときの誤りは問わない。
+		_ = b.detach(ctx, c, a)
+		a = nil
+	}
+	if a != nil && e.local != "" {
+		if err := a.session.ClearBreakpoint(ctx, e.local); err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return fmt.Errorf("clear breakpoint %s in %s: %w", id, c, err)
+		}
+		delete(a.global, e.local)
+	}
+	delete(b.entries, id)
+	if a != nil && !b.hasEntries(c) {
+		if err := b.detach(ctx, c, a); err != nil {
+			return fmt.Errorf("clear breakpoint %s: detach from %s: %w", id, c, err)
+		}
+	}
+	return nil
+}
+
+// List は置いたブレークポイントを、置いた順に返す。
+func (b *Breakpoints) List() []BreakpointInfo {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	entries := make([]*breakpointEntry, 0, len(b.entries))
+	for _, e := range b.entries {
+		entries = append(entries, e)
+	}
+	slices.SortFunc(entries, func(x, y *breakpointEntry) int { return cmp.Compare(x.seq, y.seq) })
+	out := make([]BreakpointInfo, len(entries))
+	for i, e := range entries {
+		out[i] = e.info
+	}
+	return out
+}
+
+// Stops は、今止まっているコンポーネントを名前の順に返す。ページを開き直したときに、配信を待たずに表示を出すのに使う。
+func (b *Breakpoints) Stops() []BreakpointStop {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var out []BreakpointStop
+	for _, a := range b.attached {
+		if a.stop != nil {
+			out = append(out, *a.stop)
+		}
+	}
+	slices.SortFunc(out, func(x, y BreakpointStop) int { return cmp.Compare(x.Component, y.Component) })
+	return out
+}
+
+// Stack は、止まっているコンポーネントの、止まった goroutine のスタックと引数・ローカル変数を返す。
+// depth が 0 以下なら、すべてのフレームを返す。止まっていなければ domain.ErrNotReady を返す。
+func (b *Breakpoints) Stack(ctx context.Context, component domain.ComponentName, depth int) ([]domain.Frame, []domain.FrameValues, error) {
+	session, stop, err := b.stopped(component)
+	if err != nil {
+		return nil, nil, fmt.Errorf("stack of %s: %w", component, err)
+	}
+	frames, values, err := session.Stack(ctx, stop.Goroutine, depth)
+	if err != nil {
+		return nil, nil, fmt.Errorf("stack of %s: %w", component, err)
+	}
+	return frames, values, nil
+}
+
+// LoadValue は、止まっているコンポーネントの、まだ開いていない値の中身を開く。止まっていなければ domain.ErrNotReady を返す。
+func (b *Breakpoints) LoadValue(ctx context.Context, component domain.ComponentName, ref domain.ValueRef) (domain.Value, error) {
+	session, _, err := b.stopped(component)
+	if err != nil {
+		return domain.Value{}, fmt.Errorf("load value in %s: %w", component, err)
+	}
+	v, err := session.LoadValue(ctx, ref)
+	if err != nil {
+		return domain.Value{}, fmt.Errorf("load value in %s: %w", component, err)
+	}
+	return v, nil
+}
+
+// Continue は、止まっているコンポーネントの続きを実行する。止まっていなければ domain.ErrNotReady を返す。
+func (b *Breakpoints) Continue(ctx context.Context, component domain.ComponentName) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	a := b.attached[component]
+	if a == nil || a.stop == nil {
+		return fmt.Errorf("continue %s: not stopped: %w", component, domain.ErrNotReady)
+	}
+	if err := a.session.Continue(ctx); err != nil {
+		return fmt.Errorf("continue %s: %w", component, err)
+	}
+	b.resumed(ctx, component, a)
+	return nil
+}
+
+// Refresh は、取り付けたコンポーネントのプロセスが起動し直されていたら取り付け直し、ブレークポイントを置き直す。
+// 動いていないコンポーネントからはデバッガを外し、ブレークポイントは、次に動いたときの Set か Refresh まで残す。
+// 置き直せなかったブレークポイントの誤りを、まとめて返す。
+func (b *Breakpoints) Refresh(ctx context.Context) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var errs []error
+	for _, c := range b.components() {
+		if _, err := b.attach(ctx, c); err != nil && !errors.Is(err, domain.ErrNotReady) {
+			errs = append(errs, fmt.Errorf("refresh breakpoints in %s: %w", c, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// Close は、すべてのコンポーネントからデバッガを外し、ブレークポイントを忘れる。止まっていたものは動き出す。
+func (b *Breakpoints) Close(ctx context.Context) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var errs []error
+	for c, a := range b.attached {
+		if err := b.detach(ctx, c, a); err != nil {
+			errs = append(errs, fmt.Errorf("detach from %s: %w", c, err))
+		}
+	}
+	clear(b.entries)
+	return errors.Join(errs...)
+}
+
+// stopped は、止まっているコンポーネントの取り付けと止まった位置を返す。
+func (b *Breakpoints) stopped(component domain.ComponentName) (port.DebugSession, BreakpointStop, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	a := b.attached[component]
+	if a == nil || a.stop == nil {
+		return nil, BreakpointStop{}, fmt.Errorf("not stopped: %w", domain.ErrNotReady)
+	}
+	return a.session, *a.stop, nil
+}
+
+// attach は、component の今のプロセスに取り付けた状態にして返す（mu を持って呼ぶ）。取り付けたときと
+// プロセスが違えば外して取り付け直し、そのコンポーネントのブレークポイントを置き直す。動いていなければ、
+// 取り付けを外して nil と domain.ErrNotReady を返す。取り付けられたのに置き直せないブレークポイントがあれば、
+// 取り付けとともに、その誤りを返す。
+func (b *Breakpoints) attach(ctx context.Context, component domain.ComponentName) (*attachment, error) {
+	process, ok := b.process(component)
+	a := b.attached[component]
+	if a != nil && ok && a.process == process {
+		return a, nil
+	}
+	if a != nil {
+		// 前のプロセスはもう終わっているはずなので、外すときの誤りは問わない。
+		_ = b.detach(ctx, component, a)
+	}
+	if !ok {
+		return nil, fmt.Errorf("component %s is not running: %w", component, domain.ErrNotReady)
+	}
+	session, err := b.debugger.Attach(ctx, process)
+	if err != nil {
+		return nil, fmt.Errorf("attach debugger: %w", err)
+	}
+	a = &attachment{process: process, session: session, global: map[domain.BreakpointID]domain.BreakpointID{}}
+	b.attached[component] = a
+	go b.watch(context.WithoutCancel(ctx), component, a)
+
+	var errs []error
+	for _, e := range b.entries {
+		if e.info.Component != component {
+			continue
+		}
+		bp, err := session.SetBreakpoint(ctx, e.info.Location)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("set breakpoint %s again: %w", e.info.ID, err))
+			continue
+		}
+		e.local = bp.ID
+		a.global[bp.ID] = e.info.ID
+	}
+	return a, errors.Join(errs...)
+}
+
+// detach は component からデバッガを外す（mu を持って呼ぶ）。止まっていれば、続きを実行し始めたことを配信する。
+func (b *Breakpoints) detach(ctx context.Context, component domain.ComponentName, a *attachment) error {
+	delete(b.attached, component)
+	for _, e := range b.entries {
+		if e.info.Component == component {
+			e.local = ""
+		}
+	}
+	err := a.session.Detach(ctx)
+	if a.stop != nil {
+		b.resumed(ctx, component, a)
+	}
+	return err
+}
+
+// resumed は、a が動き出したことを記録して配信する（mu を持って呼ぶ）。
+func (b *Breakpoints) resumed(ctx context.Context, component domain.ComponentName, a *attachment) {
+	a.stop = nil
+	err := publish(ctx, b.events, domain.UIEventBreakpointContinued,
+		BreakpointContinuedEvent{Component: string(component), Time: b.now()})
+	if err != nil {
+		b.onError(err)
+	}
+}
+
+// watch は、a の止まった通知を読み、止まったことを記録して配信する。通知のチャネルが閉じたら（外した、
+// プロセスが終わった）終わる。
+func (b *Breakpoints) watch(ctx context.Context, component domain.ComponentName, a *attachment) {
+	for ev := range a.session.Stopped() {
+		b.mu.Lock()
+		if b.attached[component] == a {
+			a.stop = &BreakpointStop{Breakpoint: a.global[ev.Breakpoint], Component: component, Goroutine: ev.Goroutine, Time: ev.Time}
+			err := publish(ctx, b.events, domain.UIEventBreakpointStopped, BreakpointStoppedEvent{
+				BreakpointID: string(a.stop.Breakpoint),
+				Component:    string(component),
+				Goroutine:    int64(ev.Goroutine),
+				Time:         ev.Time,
+			})
+			if err != nil {
+				b.onError(err)
+			}
+		}
+		b.mu.Unlock()
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.attached[component] == a && a.stop != nil {
+		b.resumed(ctx, component, a)
+	}
+}
+
+// process は、component の今のプロセスを返す。
+func (b *Breakpoints) process(component domain.ComponentName) (domain.Process, bool) {
+	for _, t := range b.targets.Targets() {
+		if t.Process.Component == component {
+			return t.Process, true
+		}
+	}
+	return domain.Process{}, false
+}
+
+// hasEntries は、component にブレークポイントが残っているかを返す（mu を持って呼ぶ）。
+func (b *Breakpoints) hasEntries(component domain.ComponentName) bool {
+	for _, e := range b.entries {
+		if e.info.Component == component {
+			return true
+		}
+	}
+	return false
+}
+
+// components は、ブレークポイントのあるコンポーネントと取り付けたコンポーネントを、名前の順に返す（mu を持って呼ぶ）。
+func (b *Breakpoints) components() []domain.ComponentName {
+	var out []domain.ComponentName
+	for _, e := range b.entries {
+		out = append(out, e.info.Component)
+	}
+	for c := range b.attached {
+		out = append(out, c)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
