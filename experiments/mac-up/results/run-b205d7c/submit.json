@@ -1,0 +1,1 @@
+{"kind":{"group":"apps", "version":"v1", "kind":"Deployment"}, "namespace":"default", "name":"hello", "uid":"5fcc008e-fddd-4e59-95aa-bc605dc79cbb", "resourceVersion":"313"}

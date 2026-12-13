@@ -1,0 +1,7 @@
+       0
+kaidoku-data-backend
+kaidoku-data-etcd-0
+kaidoku-data-kube-apiserver-0
+kaidoku-data-kube-controller-manager-0
+kaidoku-data-kube-scheduler-0
+kaidoku-shared

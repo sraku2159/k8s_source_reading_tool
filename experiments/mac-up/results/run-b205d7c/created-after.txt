@@ -1,0 +1,6 @@
+kaidoku-backend	2026-12-13 22:27:23 +0900 JST
+kaidoku-build	2026-12-13 22:27:23 +0900 JST
+kaidoku-etcd-0	2026-12-13 22:27:22 +0900 JST
+kaidoku-kube-apiserver-0	2026-12-13 22:27:22 +0900 JST
+kaidoku-kube-controller-manager-0	2026-12-13 22:27:22 +0900 JST
+kaidoku-kube-scheduler-0	2026-12-13 22:27:23 +0900 JST

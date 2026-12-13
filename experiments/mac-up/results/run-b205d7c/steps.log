@@ -1,0 +1,16 @@
+=== 1 build 22:25:24
+=== pre: down -data (前回の置き場を消す) 22:25:29
+=== 2 up 22:25:32
+=== 3 boxes 22:27:23
+=== 4 status 22:27:23
+=== 4a start 22:27:23
+=== 4b uprobe names 22:41:51
+=== 5 up2 22:42:21
+=== 5a restart 22:42:52
+=== A done 22:43:43
+=== 6 down-keep 22:48:02
+=== 6a up-keep 22:48:06
+=== 6b down-data 22:49:20
+=== 6c recreate 22:49:24
+=== final down -data 23:07:01
+=== C done 23:07:03

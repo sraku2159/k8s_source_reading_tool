@@ -1,0 +1,6 @@
+UI と API: http://[::]:8080/
+エージェント: [::]:7070
+time=2026-12-13T13:42:51.002Z level=ERROR msg="finish trace" trace=20261213T134148.908Z-8c30a11714c6 reason=quiet err="detach: agent: tls: failed to verify certificate: x509: certificate signed by unknown authority (possibly because of \"x509: ECDSA verification failure\" while trying to verify candidate authority certificate \"kaidoku-dev agent CA (kaidoku)\"): agent is unreachable\ndetach: agent: dial tcp 192.168.107.3:7070: connect: connection refused: agent is unreachable"
+time=2026-12-13T13:42:51.686Z level=ERROR msg="restart a component that lost leadership" err="restart kube-controller-manager after losing leadership: start kube-controller-manager: agent: unknown: process runtime: start \"kube-controller-manager\": exited before it became ready"
+UI と API: http://[::]:8080/
+エージェント: [::]:7070

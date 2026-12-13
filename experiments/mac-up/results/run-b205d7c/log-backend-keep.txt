@@ -1,0 +1,4 @@
+UI と API: http://[::]:8080/
+エージェント: [::]:7070
+time=2026-12-13T13:49:09.289Z level=WARN msg="keep simulated node: Pods may not be scheduled once the node lease expires" err="kubernetes: get node kaidoku-node-0: Get \"https://kube-apiserver-0:6443/api/v1/nodes/kaidoku-node-0?timeout=30s\": dial tcp 192.168.107.3:6443: connect: connection refused"
+time=2026-12-13T13:49:19.286Z level=INFO msg="keep simulated node: recovered"

@@ -1,0 +1,9 @@
+trace link: /traces/20261213T134148.908Z-8c30a11714c6
+steps: 209
+step: /traces/20261213T134148.908Z-8c30a11714c6/steps/s15 source buttons: 7 first: etcdserverpb._KV_Txn_Handler のソースコード
+header: api/etcdserverpb/rpc.pb.go:6811 （etcd、コミット 4e814e204934）
+tokens on line: ["return","interceptor","ctx","in","info","handler"]
+selected: interceptor
+definition took ms: 28715 moved: true alerts: []
+now at: api/etcdserverpb/rpc.pb.go:6796 （etcd、コミット 4e814e204934）
+opened: true console errors: []

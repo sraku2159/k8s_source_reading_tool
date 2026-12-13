@@ -1,0 +1,298 @@
+#0 building with "orbstack" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 4.41kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.8s
+
+#3 docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/golang:1.27.4-trixie
+#4 DONE 0.7s
+
+#5 [internal] load metadata for docker.io/jdxcode/mise:2026.11.14
+#5 DONE 0.7s
+
+#6 [internal] load metadata for docker.io/library/node:26.13.1-trixie-slim
+#6 DONE 0.7s
+
+#7 [internal] load metadata for docker.io/library/debian:trixie-slim
+#7 DONE 2.0s
+
+#8 [internal] load .dockerignore
+#8 transferring context: 194B done
+#8 DONE 0.0s
+
+#9 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#9 DONE 0.0s
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 DONE 0.0s
+
+#11 [base 1/3] FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+#11 DONE 0.0s
+
+#12 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#12 DONE 0.0s
+
+#13 [internal] load build context
+#13 transferring context: 183.78kB 0.1s done
+#13 DONE 0.1s
+
+#14 [kaidoku 3/7] COPY go.mod go.sum ./
+#14 CACHED
+
+#15 [kaidoku 2/7] WORKDIR /src
+#15 CACHED
+
+#16 [kaidoku 4/7] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#16 CACHED
+
+#17 [ui 4/7] RUN --mount=type=cache,target=/root/.npm npm ci
+#17 CACHED
+
+#18 [ui 3/7] COPY ui/package.json ui/package-lock.json ./
+#18 CACHED
+
+#19 [ui 5/7] COPY ui/ ./
+#19 CACHED
+
+#20 [ui 2/7] WORKDIR /src/ui
+#20 CACHED
+
+#21 [ui 6/7] COPY internal/adapter/httpapi/web/ /src/internal/adapter/httpapi/web/
+#21 CACHED
+
+#22 [ui 7/7] RUN npm run build
+#22 CACHED
+
+#23 [kaidoku 5/7] COPY . .
+#23 DONE 0.2s
+
+#24 [kaidoku 6/7] COPY --from=ui /src/internal/adapter/httpapi/web/dist/ internal/adapter/httpapi/web/dist/
+#24 DONE 0.0s
+
+#25 [kaidoku 7/7] RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build     go build -trimpath -o /out/kaidoku-dev ./cmd/kaidoku-dev
+#25 DONE 1.4s
+
+#26 [build 1/2] RUN apt-get update     && apt-get install -y --no-install-recommends git make gcc libc6-dev bash     && rm -rf /var/lib/apt/lists/*
+#26 CACHED
+
+#27 [base 3/3] COPY --from=kaidoku /out/kaidoku-dev /usr/local/bin/kaidoku-dev
+#27 CACHED
+
+#28 [base 2/3] RUN apt-get update     && apt-get install -y --no-install-recommends ca-certificates tini     && rm -rf /var/lib/apt/lists/*
+#28 CACHED
+
+#29 [build 2/2] COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
+#29 CACHED
+
+#30 exporting to image
+#30 exporting layers done
+#30 writing image sha256:98ff63c071192b4b27b0f6bd68a0dd5558e2aa63ff1b2a33c74b56acb1a8bfa5 done
+#30 naming to docker.io/library/kaidoku-dev-build:local done
+#30 DONE 0.0s
+#0 building with "orbstack" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 4.41kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.3s
+
+#3 docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/node:26.13.1-trixie-slim
+#4 ...
+
+#5 [internal] load metadata for docker.io/library/debian:trixie-slim
+#5 DONE 0.3s
+
+#6 [internal] load metadata for docker.io/jdxcode/mise:2026.11.14
+#6 DONE 0.3s
+
+#4 [internal] load metadata for docker.io/library/node:26.13.1-trixie-slim
+#4 DONE 0.3s
+
+#7 [internal] load metadata for docker.io/library/golang:1.27.4-trixie
+#7 DONE 0.3s
+
+#8 [internal] load .dockerignore
+#8 transferring context: 194B done
+#8 DONE 0.0s
+
+#9 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#9 DONE 0.0s
+
+#10 [mise 1/1] FROM docker.io/jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53
+#10 DONE 0.0s
+
+#11 [gopls 1/2] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#11 DONE 0.0s
+
+#12 [base 1/3] FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+#12 DONE 0.0s
+
+#13 [internal] load build context
+#13 transferring context: 174.21kB 0.0s done
+#13 DONE 0.1s
+
+#14 [ui 3/7] COPY ui/package.json ui/package-lock.json ./
+#14 CACHED
+
+#15 [ui 4/7] RUN --mount=type=cache,target=/root/.npm npm ci
+#15 CACHED
+
+#16 [ui 5/7] COPY ui/ ./
+#16 CACHED
+
+#17 [ui 2/7] WORKDIR /src/ui
+#17 CACHED
+
+#18 [ui 6/7] COPY internal/adapter/httpapi/web/ /src/internal/adapter/httpapi/web/
+#18 CACHED
+
+#19 [ui 7/7] RUN npm run build
+#19 CACHED
+
+#20 [kaidoku 3/7] COPY go.mod go.sum ./
+#20 CACHED
+
+#21 [kaidoku 2/7] WORKDIR /src
+#21 CACHED
+
+#22 [kaidoku 4/7] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#22 CACHED
+
+#23 [kaidoku 5/7] COPY . .
+#23 DONE 0.1s
+
+#24 [kaidoku 6/7] COPY --from=ui /src/internal/adapter/httpapi/web/dist/ internal/adapter/httpapi/web/dist/
+#24 DONE 0.0s
+
+#25 [kaidoku 7/7] RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build     go build -trimpath -o /out/kaidoku-dev ./cmd/kaidoku-dev
+#25 DONE 0.9s
+
+#26 [base 3/3] COPY --from=kaidoku /out/kaidoku-dev /usr/local/bin/kaidoku-dev
+#26 CACHED
+
+#27 [backend 1/3] RUN apt-get update     && apt-get install -y --no-install-recommends git     && rm -rf /var/lib/apt/lists/*
+#27 CACHED
+
+#28 [gopls 2/2] RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build     GOBIN=/out go install golang.org/x/tools/gopls@v0.24.0
+#28 CACHED
+
+#29 [backend 2/3] COPY --from=gopls /out/gopls /usr/local/bin/gopls
+#29 CACHED
+
+#30 [base 2/3] RUN apt-get update     && apt-get install -y --no-install-recommends ca-certificates tini     && rm -rf /var/lib/apt/lists/*
+#30 CACHED
+
+#31 [backend 3/3] COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
+#31 CACHED
+
+#32 exporting to image
+#32 exporting layers done
+#32 writing image sha256:4e0ef2d48cc8c646ae991620ee2873ec7aac844f9774abde032ad17dc4c1a900 done
+#32 naming to docker.io/library/kaidoku-dev-backend:local done
+#32 DONE 0.0s
+#0 building with "orbstack" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 4.41kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.3s
+
+#3 docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/node:26.13.1-trixie-slim
+#4 ...
+
+#5 [internal] load metadata for docker.io/library/debian:trixie-slim
+#5 DONE 0.3s
+
+#6 [internal] load metadata for docker.io/library/golang:1.27.4-trixie
+#6 DONE 0.3s
+
+#4 [internal] load metadata for docker.io/library/node:26.13.1-trixie-slim
+#4 DONE 0.3s
+
+#7 [internal] load .dockerignore
+#7 transferring context: 194B done
+#7 DONE 0.0s
+
+#8 [ui 1/7] FROM docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+#8 DONE 0.0s
+
+#9 [base 1/3] FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+#9 DONE 0.0s
+
+#10 [kaidoku 1/7] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#10 DONE 0.0s
+
+#11 [internal] load build context
+#11 transferring context: 177.60kB 0.1s done
+#11 DONE 0.1s
+
+#12 [ui 3/7] COPY ui/package.json ui/package-lock.json ./
+#12 CACHED
+
+#13 [ui 5/7] COPY ui/ ./
+#13 CACHED
+
+#14 [ui 6/7] COPY internal/adapter/httpapi/web/ /src/internal/adapter/httpapi/web/
+#14 CACHED
+
+#15 [ui 2/7] WORKDIR /src/ui
+#15 CACHED
+
+#16 [ui 4/7] RUN --mount=type=cache,target=/root/.npm npm ci
+#16 CACHED
+
+#17 [ui 7/7] RUN npm run build
+#17 CACHED
+
+#18 [kaidoku 2/7] WORKDIR /src
+#18 CACHED
+
+#19 [kaidoku 3/7] COPY go.mod go.sum ./
+#19 CACHED
+
+#20 [kaidoku 4/7] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#20 CACHED
+
+#21 [kaidoku 5/7] COPY . .
+#21 DONE 0.1s
+
+#22 [kaidoku 6/7] COPY --from=ui /src/internal/adapter/httpapi/web/dist/ internal/adapter/httpapi/web/dist/
+#22 DONE 0.0s
+
+#23 [kaidoku 7/7] RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build     go build -trimpath -o /out/kaidoku-dev ./cmd/kaidoku-dev
+#23 DONE 0.9s
+
+#24 [base 2/3] RUN apt-get update     && apt-get install -y --no-install-recommends ca-certificates tini     && rm -rf /var/lib/apt/lists/*
+#24 CACHED
+
+#25 [base 3/3] COPY --from=kaidoku /out/kaidoku-dev /usr/local/bin/kaidoku-dev
+#25 CACHED
+
+#26 [component 1/1] RUN apt-get update     && apt-get install -y --no-install-recommends gdb     && rm -rf /var/lib/apt/lists/*
+#26 CACHED
+
+#27 exporting to image
+#27 exporting layers done
+#27 writing image sha256:e15542376cc4bb4563dd90459575e5692d1bf787fdee5afead41d4649f3fb444 done
+#27 naming to docker.io/library/kaidoku-dev-component:local done
+#27 DONE 0.0s
+create-boxes container: etcd-0,kube-apiserver-0,kube-controller-manager-0,kube-scheduler-0,build,backend: started
+create-boxes container: etcd-0,kube-apiserver-0,kube-controller-manager-0,kube-scheduler-0,build,backend: succeeded
+UI: http://127.0.0.1:8080/
+$KD up  0.66s user 0.68s system 11% cpu 11.537 total

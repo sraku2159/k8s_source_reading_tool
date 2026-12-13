@@ -1,0 +1,9 @@
+trace link: /traces/20261213T134148.908Z-8c30a11714c6
+steps: 1
+step: /traces/20261213T134148.908Z-8c30a11714c6/steps/s16 source buttons: 3 first: etcd3.(*watchChan).run.func1 のソースコード
+header: staging/src/k8s.io/apiserver/pkg/storage/etcd3/watcher.go:238 （kube-apiserver、コミット ecf6decece6a）
+tokens on line: ["wc","startWatching","watchClosedCh","initialEventsEndBookmarkRequired","forceInitialEvents"]
+selected: startWatching
+definition took ms: 1568 moved: true alerts: []
+now at: staging/src/k8s.io/apiserver/pkg/storage/etcd3/watcher.go:355 （kube-apiserver、コミット ecf6decece6a）
+opened: true console errors: []

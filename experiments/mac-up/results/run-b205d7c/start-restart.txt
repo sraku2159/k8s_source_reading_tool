@@ -1,0 +1,5 @@
+{}
+22:43:02  4 "state":"stopped" 
+22:43:23  1 "state":"building" 3 "state":"stopped" 
+22:43:43  4 "state":"running" 
+elapsed 41 s

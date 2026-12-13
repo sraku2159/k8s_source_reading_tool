@@ -1,0 +1,6 @@
+kaidoku-backend	Up Less than a second	kaidoku-dev-backend:local
+kaidoku-build	Up Less than a second	kaidoku-dev-build:local
+kaidoku-etcd-0	Up Less than a second	kaidoku-dev-component:local
+kaidoku-kube-apiserver-0	Up Less than a second	kaidoku-dev-component:local
+kaidoku-kube-controller-manager-0	Up Less than a second	kaidoku-dev-component:local
+kaidoku-kube-scheduler-0	Up Less than a second	kaidoku-dev-component:local

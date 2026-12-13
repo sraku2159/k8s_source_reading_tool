@@ -1,0 +1,9 @@
+NAME             STATUS   ROLES    AGE    VERSION
+kaidoku-node-0   Ready    <none>   8m3s   
+NAME                    READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS   IMAGES                       SELECTOR
+deployment.apps/hello   0/3     3            0           7m29s   hello        registry.k8s.io/pause:3.10   app=hello
+
+NAME                         READY   STATUS    RESTARTS   AGE     IP       NODE             NOMINATED NODE   READINESS GATES
+pod/hello-69bf78564d-2j7cp   0/1     Pending   0          7m29s   <none>   kaidoku-node-0   <none>           <none>
+pod/hello-69bf78564d-hgq56   0/1     Pending   0          7m29s   <none>   kaidoku-node-0   <none>           <none>
+pod/hello-69bf78564d-jtn8w   0/1     Pending   0          7m29s   <none>   kaidoku-node-0   <none>           <none>

@@ -1,0 +1,4 @@
+NAME                     READY   STATUS    RESTARTS   AGE   IP       NODE             NOMINATED NODE   READINESS GATES
+hello-69bf78564d-2j7cp   0/1     Pending   0          30s   <none>   kaidoku-node-0   <none>           <none>
+hello-69bf78564d-hgq56   0/1     Pending   0          30s   <none>   kaidoku-node-0   <none>           <none>
+hello-69bf78564d-jtn8w   0/1     Pending   0          30s   <none>   kaidoku-node-0   <none>           <none>
