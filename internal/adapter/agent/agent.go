@@ -142,14 +142,16 @@ func New(cfg Config) (*Agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Agent{
+	a := &Agent{
 		cfg:     cfg,
 		started: map[domain.ComponentName]domain.Process{},
 		traces:  map[TraceID]*traceEntry{},
 		debugs:  map[DebugID]*debugEntry{},
 		snap:    snap,
 		caps:    newCaptures(cfg.Captures),
-	}, nil
+	}
+	snap.thawed = a.resumeCaptures
+	return a, nil
 }
 
 func (a *Agent) check(name domain.ComponentName) error {
@@ -455,10 +457,7 @@ func (a *Agent) AttachDebug(ctx context.Context, p domain.Process) (DebugID, err
 	}
 	s, err := a.cfg.Debugger.Attach(ctx, p)
 	if err != nil {
-		if a.debugging(p.PID) {
-			return "", err
-		}
-		return "", errors.Join(err, a.caps.resume(ctx, p.PID))
+		return "", errors.Join(err, a.resumeCapturesLocked(ctx, p.PID))
 	}
 	id := DebugID(newID())
 	a.mu.Lock()
@@ -543,7 +542,8 @@ func (a *Agent) Stopped(_ context.Context, id DebugID) (<-chan domain.StopEvent,
 	return s.Stopped(), nil
 }
 
-// DetachDebug は API を満たす。同じプロセスのデバッガがほかになければ、止めていたスナップショットを取る仕組みを再開する。
+// DetachDebug は API を満たす。同じプロセスにほかのデバッガがなく、スナップショットのために止めてもいなければ、
+// 止めていたスナップショットを取る仕組みを再開する。
 func (a *Agent) DetachDebug(ctx context.Context, id DebugID) error {
 	a.ptrace.Lock()
 	defer a.ptrace.Unlock()
@@ -557,10 +557,7 @@ func (a *Agent) DetachDebug(ctx context.Context, id DebugID) error {
 	err := e.session.Detach(ctx)
 	// 外すのに失敗しても、命令の一部はもう元に戻っているかもしれないので置き直す。
 	a.reprobe(ctx, e.pid)
-	if a.debugging(e.pid) {
-		return err
-	}
-	return errors.Join(err, a.caps.resume(ctx, e.pid))
+	return errors.Join(err, a.resumeCapturesLocked(ctx, e.pid))
 }
 
 // debugging は、プロセス pid にデバッガを付けているかを返す。
