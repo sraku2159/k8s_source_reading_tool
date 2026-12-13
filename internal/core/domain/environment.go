@@ -314,12 +314,17 @@ type AgentCredentials struct {
 	// （名前は BackendClientName）と秘密鍵。ほかの箱では空。
 	ClientCert []byte
 	ClientKey  []byte
+	// Kubernetes は、構成で1つの Kubernetes の認証局と、複数のコンポーネントが共有する鍵のファイル
+	// （docs/decisions/0014-cluster-ca-across-boxes.md）。ファイルの名前（ca.crt、ca.key、service-account.key
+	// など。ディレクトリを含まない）から中身へ。コンポーネントかバックエンドを置いた箱だけが持ち、ほかの箱では空。
+	// エージェントは、コンポーネントの証明書のディレクトリにこのファイルを置いてから、証明書を発行させる。
+	Kubernetes map[string][]byte
 }
 
 // String は、秘密鍵を出さずに、持っているものだけを示す。
 func (c AgentCredentials) String() string {
-	return fmt.Sprintf("AgentCredentials{CA: %t, Cert: %t, Key: redacted, ClientCert: %t, ClientKey: redacted}",
-		len(c.CA) > 0, len(c.Cert) > 0, len(c.ClientCert) > 0)
+	return fmt.Sprintf("AgentCredentials{CA: %t, Cert: %t, Key: redacted, ClientCert: %t, ClientKey: redacted, Kubernetes: %d files redacted}",
+		len(c.CA) > 0, len(c.Cert) > 0, len(c.ClientCert) > 0, len(c.Kubernetes))
 }
 
 // GoString は String と同じ（%#v でも秘密鍵を出さない）。
