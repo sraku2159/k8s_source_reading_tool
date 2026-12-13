@@ -27,6 +27,15 @@ type RecorderConfig struct {
 	// Events は、保存したステップを UI に配信する先（PublishStep）。nil なら配信しない。配信に失敗しても記録は
 	// 続ける（UI は TraceService で読み直せる）。
 	Events port.EventPublisher
+	// Captures は、詳しく記録する関数の入口でプロセスを写す先（docs/decisions/0019-detailed-functions.md の案G）。
+	// Captures か DetailedFunctions が nil なら写さない。写しの取り付けや計画に失敗しても記録は止めない
+	// （TraceResult.CaptureSkips に写さなかった印を残す）。
+	Captures port.Captures
+	// DetailedFunctions は、写す関数の一覧。Start のときに読む。
+	DetailedFunctions DetailedFunctionLister
+	// CaptureBudget は、コンポーネントのコンテナごとに残す写しの DiskUsage の合計の上限（バイト）。
+	// 0 なら DefaultCaptureBudget。負なら error。
+	CaptureBudget int64
 	// Now はトレースを完了する時刻を返す。nil なら time.Now。
 	Now func() time.Time
 }
@@ -42,6 +51,10 @@ type Recorder struct {
 	objects port.ObjectIdentifier
 	events  port.EventPublisher
 	now     func() time.Time
+
+	captures      port.Captures
+	detailed      DetailedFunctionLister
+	captureBudget int64
 }
 
 // NewRecorder は Recorder を返す。入力に欠けがあれば error を返す。
@@ -65,6 +78,13 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("recorder: missing %s", strings.Join(missing, ", "))
 	}
+	if cfg.CaptureBudget < 0 {
+		return nil, fmt.Errorf("recorder: capture budget %d is negative: %w", cfg.CaptureBudget, domain.ErrInvalidArgument)
+	}
+	budget := cfg.CaptureBudget
+	if budget == 0 {
+		budget = DefaultCaptureBudget
+	}
 	now := cfg.Now
 	if now == nil {
 		now = time.Now
@@ -77,6 +97,10 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 		objects: cfg.Objects,
 		events:  cfg.Events,
 		now:     now,
+
+		captures:      cfg.Captures,
+		detailed:      cfg.DetailedFunctions,
+		captureBudget: budget,
 	}, nil
 }
 
@@ -114,6 +138,8 @@ type Recording struct {
 	closed, inClosed bool
 	// overhead は、完了するときにトレースに入れる追跡の負荷の計測値（SetOverhead）。
 	overhead *domain.Overhead
+	// captures は、Start で取り付けた写しの取り付けと、届いた印。
+	captures *captureRun
 
 	// done は、すべてのセッションのイベントを読み終えて、書き手が終わったら閉じる。
 	done chan struct{}
@@ -139,6 +165,8 @@ func (rec *Recording) ID() domain.TraceID { return rec.id }
 // 観測する箇所の定義がないプロセスには取り付けない。どのプロセスにも定義がなければ domain.ErrInvalidArgument を返す。
 // 定義の取得、取り付け、観測する箇所の設定、トレースの作成のどれかに失敗したら、取り付けたものを外し、
 // トレースを作らずにエラーを返す（トレースの作成が最後なので、作りかけのトレースは残らない）。
+// トレースを作ったあと、詳しく記録する関数があるプロセスに写しの取り付けをする（RecorderConfig.Captures）。
+// 写しは Start のときのプロセスにだけ取り付ける（記録の途中の Attach では取り付けない）。
 // ctx は準備のあいだだけ使う。記録は Stop を呼ぶまで続ける（ステップの保存には ctx の値だけを引き継ぐ）。
 func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets []Target) (*Recording, error) {
 	kinds := map[probeRef]string{}
@@ -190,7 +218,8 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 
 	rec := &Recording{
 		r: r, id: id, object: header.Object, in: make(chan domain.Event), kinds: kinds,
-		idle: make(chan struct{}), attached: make(chan struct{}, 1),
+		captures: r.startCaptures(ctx, targets),
+		idle:     make(chan struct{}), attached: make(chan struct{}, 1),
 		done: make(chan struct{}), stepped: make(chan struct{}, 1),
 	}
 	rec.mu.Lock()
@@ -480,7 +509,8 @@ func (rec *Recording) SetOverhead(o domain.Overhead) error {
 //
 // ステップの保存に失敗していたら、トレースを完了せずにそのエラーを返す（保存できなかったステップを含まない関連付けで
 // 完了すると、取りこぼしを隠すことになる）。取り外しに失敗しても、残りのセッションは外し、イベントを読み終えて
-// トレースを完了してから、取り外しのエラーを返す。
+// トレースを完了してから、取り外しのエラーを返す。写しの取り付けも、追跡を外したあとに外し、届いた印を
+// TraceResult.Captures と CaptureSkips に入れる（外すのに失敗したときも、取り外しのエラーと同じく扱う）。
 func (rec *Recording) Stop(ctx context.Context) (domain.Trace, error) {
 	rec.stopOnce.Do(func() { rec.trace, rec.stopErr = rec.stop(ctx) })
 	return rec.trace, rec.stopErr
@@ -501,6 +531,9 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 			detachErr = errors.Join(detachErr, fmt.Errorf("detach: %w", err))
 		}
 	}
+	if err := rec.captures.close(ctx); err != nil {
+		detachErr = errors.Join(detachErr, err)
+	}
 	select {
 	case <-rec.done:
 	case <-ctx.Done():
@@ -519,6 +552,7 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 		}
 		result = narrow(rec.object, rec.events, rec.steps, objects, result)
 	}
+	result.Captures, result.CaptureSkips = linkCaptureMarks(rec.captures.marks, rec.captures.skips, linkSteps(rec.events, rec.steps))
 	result.Overhead = overhead
 	result.FinishedAt = rec.r.now()
 	if err := rec.r.store.Finish(ctx, rec.id, result); err != nil {

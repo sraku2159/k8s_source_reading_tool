@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/atomicfile"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -256,10 +257,10 @@ func (i *X509Issuer) create(dir, name string, tmpl *x509.Certificate, parent *ke
 	}
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 	// 鍵を先に書く。証明書を書く前に止まっても、次の Issue で鍵と証明書が合わないので作り直す。
-	if err := writeFileAtomic(filepath.Join(dir, name+".key"), pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})); err != nil {
+	if err := atomicfile.Write(filepath.Join(dir, name+".key"), pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})); err != nil {
 		return keyPair{}, err
 	}
-	if err := writeFileAtomic(filepath.Join(dir, name+".crt"), certPEM); err != nil {
+	if err := atomicfile.Write(filepath.Join(dir, name+".crt"), certPEM); err != nil {
 		return keyPair{}, err
 	}
 	return keyPair{cert: cert, certPEM: certPEM, key: key}, nil
@@ -331,27 +332,5 @@ current-context: %[1]s
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, []byte(content)) {
 		return nil
 	}
-	return writeFileAtomic(path, []byte(content))
-}
-
-// writeFileAtomic は、path と同じディレクトリの一時ファイル（0600）に書いてから名前を変える。
-func writeFileAtomic(path string, data []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer os.Remove(tmp) // 名前を変えたあとは何もしない。
-	if err := f.Chmod(0o600); err != nil {
-		f.Close()
-		return err
-	}
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return atomicfile.Write(path, []byte(content))
 }

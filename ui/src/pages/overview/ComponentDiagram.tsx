@@ -26,12 +26,16 @@ const positionLabels: Record<NodePosition, string> = { current: "処理が通過
  */
 function ComponentBox({ data }: NodeProps<ComponentNode>) {
   const label = data.state === undefined ? "状態を取得中" : stateLabel(data.state);
+  // 箱を選ばせも動かさせもしないので、React Flow は箱の外側に pointer-events: none を付け、押すと下の pane が受け取る。
+  // リンクを押せるよう、箱の中だけ pointer-events を戻す。nopan で、箱の上を押したときに図が動かないようにする。
   return (
     <div
+      className="nopan"
       data-state={data.state}
       data-position={data.position}
       style={{
         boxSizing: "border-box",
+        pointerEvents: "all",
         width: "100%",
         height: "100%",
         border: `2px solid ${stateColors[data.state ?? ""] ?? "#718096"}`,
