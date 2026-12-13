@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1/agentv1connect"
@@ -61,7 +62,7 @@ func reply[T any](msg *T, err error) (*connect.Response[T], error) {
 
 func (s *server) Build(ctx context.Context, req *connect.Request[agentv1.BuildRequest]) (*connect.Response[agentv1.BuildResponse], error) {
 	m := req.Msg
-	err := s.api.Build(ctx, domain.ComponentName(m.GetComponent()), buildPlanFromProto(m.GetPlan()), settingsFromProto(m.GetSettings()))
+	err := s.api.Build(ctx, domain.ComponentName(m.GetComponent()), buildPlanFromProto(m.GetPlan()), commonproto.SettingsFromProto(m.GetSettings()))
 	return reply(&agentv1.BuildResponse{}, err)
 }
 
@@ -114,7 +115,7 @@ func (s *server) States(ctx context.Context, _ *connect.Request[agentv1.StatesRe
 
 func (s *server) LoadedSettings(ctx context.Context, req *connect.Request[agentv1.LoadedSettingsRequest]) (*connect.Response[agentv1.LoadedSettingsResponse], error) {
 	st, err := s.api.LoadedSettings(ctx, domain.ComponentName(req.Msg.GetComponent()))
-	return reply(&agentv1.LoadedSettingsResponse{Settings: settingsToProto(st)}, err)
+	return reply(&agentv1.LoadedSettingsResponse{Settings: commonproto.SettingsToProto(st)}, err)
 }
 
 func (s *server) Logs(ctx context.Context, req *connect.Request[agentv1.LogsRequest], stream *connect.ServerStream[agentv1.LogsResponse]) error {
@@ -188,12 +189,12 @@ func (s *server) ClearBreakpoint(ctx context.Context, req *connect.Request[agent
 
 func (s *server) Stack(ctx context.Context, req *connect.Request[agentv1.StackRequest]) (*connect.Response[agentv1.StackResponse], error) {
 	frames, values, err := s.api.Stack(ctx, agent.DebugID(req.Msg.GetDebugId()), domain.GoroutineID(req.Msg.GetGoroutine()), int(req.Msg.GetDepth()))
-	return reply(&agentv1.StackResponse{Frames: framesToProto(frames), Values: frameValuesToProto(values)}, err)
+	return reply(&agentv1.StackResponse{Frames: commonproto.FramesToProto(frames), Values: commonproto.FrameValuesToProto(values)}, err)
 }
 
 func (s *server) LoadValue(ctx context.Context, req *connect.Request[agentv1.LoadValueRequest]) (*connect.Response[agentv1.LoadValueResponse], error) {
 	v, err := s.api.LoadValue(ctx, agent.DebugID(req.Msg.GetDebugId()), domain.ValueRef(req.Msg.GetRef()))
-	return reply(&agentv1.LoadValueResponse{Value: valueToProto(v)}, err)
+	return reply(&agentv1.LoadValueResponse{Value: commonproto.ValueToProto(v)}, err)
 }
 
 func (s *server) Continue(ctx context.Context, req *connect.Request[agentv1.ContinueRequest]) (*connect.Response[agentv1.ContinueResponse], error) {
@@ -247,12 +248,12 @@ func (s *server) SnapshotGoroutines(ctx context.Context, req *connect.Request[ag
 
 func (s *server) SnapshotStack(ctx context.Context, req *connect.Request[agentv1.SnapshotStackRequest]) (*connect.Response[agentv1.SnapshotStackResponse], error) {
 	frames, values, err := s.api.SnapshotStack(ctx, agent.SnapshotViewID(req.Msg.GetViewId()), domain.GoroutineID(req.Msg.GetGoroutine()), int(req.Msg.GetDepth()))
-	return reply(&agentv1.SnapshotStackResponse{Frames: framesToProto(frames), Values: frameValuesToProto(values)}, err)
+	return reply(&agentv1.SnapshotStackResponse{Frames: commonproto.FramesToProto(frames), Values: commonproto.FrameValuesToProto(values)}, err)
 }
 
 func (s *server) SnapshotLoadValue(ctx context.Context, req *connect.Request[agentv1.SnapshotLoadValueRequest]) (*connect.Response[agentv1.SnapshotLoadValueResponse], error) {
 	v, err := s.api.SnapshotLoadValue(ctx, agent.SnapshotViewID(req.Msg.GetViewId()), domain.ValueRef(req.Msg.GetRef()))
-	return reply(&agentv1.SnapshotLoadValueResponse{Value: valueToProto(v)}, err)
+	return reply(&agentv1.SnapshotLoadValueResponse{Value: commonproto.ValueToProto(v)}, err)
 }
 
 func (s *server) CloseSnapshot(ctx context.Context, req *connect.Request[agentv1.CloseSnapshotRequest]) (*connect.Response[agentv1.CloseSnapshotResponse], error) {

@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
 )
@@ -39,7 +40,9 @@ func TestRoundTrip(t *testing.T) {
 		{"BuildPlan", plan, func(v any) (any, error) { return buildPlanFromProto(buildPlanToProto(v.(domain.BuildPlan))), nil }},
 		{"BuildPlan zero", domain.BuildPlan{}, func(v any) (any, error) { return buildPlanFromProto(buildPlanToProto(v.(domain.BuildPlan))), nil }},
 		{"Settings", domain.Settings{Flags: map[string]string{"v": "4"}, FeatureGates: map[string]bool{"G": true}},
-			func(v any) (any, error) { return settingsFromProto(settingsToProto(v.(domain.Settings))), nil }},
+			func(v any) (any, error) {
+				return commonproto.SettingsFromProto(commonproto.SettingsToProto(v.(domain.Settings))), nil
+			}},
 		{"BuildStatus", domain.BuildStatus{Phase: domain.BuildFailed, Time: at, Reason: "exit 2", StartedAfter: true}, func(v any) (any, error) {
 			p, err := buildStatusToProto(v.(domain.BuildStatus))
 			if err != nil {
@@ -80,7 +83,9 @@ func TestRoundTrip(t *testing.T) {
 			Values:    []domain.FrameValues{{Args: []domain.Value{value}, Locals: []domain.Value{{Name: "l"}}}},
 			Extracted: map[string]string{"k": "v"}, Lost: 3},
 			func(v any) (any, error) { return eventFromProto(eventToProto(v.(domain.Event))), nil }},
-		{"Value", value, func(v any) (any, error) { return valueFromProto(valueToProto(v.(domain.Value))), nil }},
+		{"Value", value, func(v any) (any, error) {
+			return commonproto.ValueFromProto(commonproto.ValueToProto(v.(domain.Value))), nil
+		}},
 		{"Breakpoint", domain.Breakpoint{ID: "b1", Location: domain.Location{File: "a.go", Line: 3, Function: "f"}},
 			func(v any) (any, error) { return breakpointFromProto(breakpointToProto(v.(domain.Breakpoint))), nil }},
 		{"StopEvent", domain.StopEvent{Breakpoint: "b1", Goroutine: 9, Time: at},
