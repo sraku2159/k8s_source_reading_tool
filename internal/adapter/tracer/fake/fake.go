@@ -20,7 +20,8 @@ type Call struct {
 	Function  string
 	Goroutine domain.GoroutineID
 	// Stack は観測した関数のフレームから順に並べる。空なら Function だけのフレームを1つ作る。
-	Stack  []domain.Frame
+	Stack []domain.Frame
+	// Values はフレームの値。追跡のイベントの値は開けないので（port.TraceSession.Events）、Ref は外して流す。
 	Values []domain.FrameValues
 	// Extracted は Probe.Extract の名前から値。Extract にない名前は無視する。入口、行、戻りで同じ値を使う。
 	Extracted map[string]string
@@ -184,7 +185,7 @@ func (s *session) event(probe domain.Probe, call Call, stack []domain.Frame, at 
 		Goroutine: call.Goroutine,
 		Time:      at,
 		Stack:     stack,
-		Values:    call.Values,
+		Values:    unopenable(call.Values),
 		Extracted: extracted,
 	}
 }
@@ -200,4 +201,29 @@ func (s *session) send(e domain.Event) {
 	default:
 		s.lost++
 	}
+}
+
+// unopenable は、Ref を Children の中まで外した写しを返す。元の値は変えない。
+func unopenable(frames []domain.FrameValues) []domain.FrameValues {
+	if frames == nil {
+		return nil
+	}
+	out := make([]domain.FrameValues, len(frames))
+	for i, f := range frames {
+		out[i] = domain.FrameValues{Args: unopenableValues(f.Args), Locals: unopenableValues(f.Locals)}
+	}
+	return out
+}
+
+func unopenableValues(vs []domain.Value) []domain.Value {
+	if vs == nil {
+		return nil
+	}
+	out := make([]domain.Value, len(vs))
+	for i, v := range vs {
+		v.Ref = ""
+		v.Children = unopenableValues(v.Children)
+		out[i] = v
+	}
+	return out
 }

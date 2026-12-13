@@ -14,6 +14,8 @@ func TestContract(t *testing.T) {
 		tracer := fake.New(target)
 		const fn = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment"
 		const syncFile = "pkg/controller/deployment/deployment_controller.go"
+		// inlined は、syncDeployment に埋め込まれた関数として扱う（偽のプロセスなので、スタックで表す）。
+		const inlined = "k8s.io/kubernetes/pkg/controller/deployment/util.GetDeploymentCondition"
 		return contract.TracerFixture{
 			Tracer: tracer,
 			Target: target,
@@ -32,11 +34,23 @@ func TestContract(t *testing.T) {
 				Return: true, Detail: domain.DetailStep, StepKind: "controller-sync-done",
 				Extract: []domain.Extraction{{Name: "err", Expr: "err"}},
 			},
+			InlinedProbe: &domain.Probe{
+				ID: "deployment-condition", Component: target.Component, Function: inlined,
+				Detail: domain.DetailStep, StepKind: "controller-condition",
+			},
 			Trigger: func(*testing.T) {
 				tracer.Run(target, fake.Call{
 					Function: fn, Goroutine: 7,
 					Extracted: map[string]string{"key": "default/web", "err": "nil"},
 					Lines:     []fake.Line{{File: syncFile, Line: 580}, {File: syncFile, Line: 590}},
+					Values: []domain.FrameValues{{Args: []domain.Value{
+						{Name: "key", Type: "string", Text: `"default/web"`},
+						{Name: "dc", Type: "*DeploymentController", Text: "0xc000123000", Ref: "dc"},
+					}}},
+				})
+				tracer.Run(target, fake.Call{
+					Function: inlined, Goroutine: 7,
+					Stack: []domain.Frame{{Function: inlined}, {Function: fn, File: syncFile, Line: 600}},
 				})
 			},
 			Missing: domain.Process{Component: "kube-controller-manager", PID: 999},
