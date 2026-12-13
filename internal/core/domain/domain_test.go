@@ -588,6 +588,8 @@ func TestDetailedFunctionValidate(t *testing.T) {
 		{Component: "kube-controller-manager", Depth: 1},
 		{Component: "kube-controller-manager", Function: "pkg.f", Depth: 0},
 		{Component: "kube-controller-manager", Function: "pkg.f", Depth: domain.MaxDetailDepth + 1},
+		{Component: "kube-controller-manager", Function: "pkg.f", Depth: 1, Limit: -1},
+		{Component: "kube-controller-manager", Function: "pkg.f", Depth: 1, Limit: domain.MaxCaptureLimit + 1},
 	} {
 		if err := f.Validate(); !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("Validate(%+v) = %v, want ErrInvalidArgument", f, err)
@@ -595,5 +597,22 @@ func TestDetailedFunctionValidate(t *testing.T) {
 	}
 	if ok.Key() != (domain.DetailedFunctionKey{Component: ok.Component, Function: ok.Function}) {
 		t.Errorf("Key() = %+v", ok.Key())
+	}
+}
+
+// 写す回数は、0 なら既定の 3、1 から MaxCaptureLimit まではその数。
+func TestDetailedFunctionCaptureLimit(t *testing.T) {
+	f := domain.DetailedFunction{Component: "kube-controller-manager", Function: "pkg.f", Depth: 1}
+	if got := f.CaptureLimit(); got != domain.DefaultCaptureLimit {
+		t.Errorf("CaptureLimit with no limit = %d, want %d", got, domain.DefaultCaptureLimit)
+	}
+	for _, n := range []int{1, domain.MaxCaptureLimit} {
+		f.Limit = n
+		if err := f.Validate(); err != nil {
+			t.Errorf("Validate with limit %d: %v", n, err)
+		}
+		if got := f.CaptureLimit(); got != n {
+			t.Errorf("CaptureLimit = %d, want %d", got, n)
+		}
 	}
 }

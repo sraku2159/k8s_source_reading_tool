@@ -170,6 +170,35 @@ func restartFromProto(p *tracev1.RestartMark) domain.RestartMark {
 	}
 }
 
+func captureToProto(m domain.CaptureMark) *tracev1.CaptureMark {
+	return &tracev1.CaptureMark{
+		Capture: string(m.Capture), Component: string(m.Component), Function: m.Function, Goroutine: int64(m.Goroutine),
+		At: commonproto.TimeToProto(m.At), Paused: durationpb.New(m.Paused), Step: string(m.Step),
+	}
+}
+
+func captureFromProto(p *tracev1.CaptureMark) domain.CaptureMark {
+	return domain.CaptureMark{
+		Capture: domain.CaptureID(p.GetCapture()), Component: domain.ComponentName(p.GetComponent()), Function: p.GetFunction(),
+		Goroutine: domain.GoroutineID(p.GetGoroutine()), At: commonproto.TimeFromProto(p.GetAt()),
+		Paused: durationFromProto(p.GetPaused()), Step: domain.StepID(p.GetStep()),
+	}
+}
+
+func captureSkipToProto(m domain.CaptureSkipMark) *tracev1.CaptureSkipMark {
+	return &tracev1.CaptureSkipMark{
+		Component: string(m.Component), Function: m.Function, Goroutine: int64(m.Goroutine),
+		At: commonproto.TimeToProto(m.At), Reason: string(m.Reason), Step: string(m.Step),
+	}
+}
+
+func captureSkipFromProto(p *tracev1.CaptureSkipMark) domain.CaptureSkipMark {
+	return domain.CaptureSkipMark{
+		Component: domain.ComponentName(p.GetComponent()), Function: p.GetFunction(), Goroutine: domain.GoroutineID(p.GetGoroutine()),
+		At: commonproto.TimeFromProto(p.GetAt()), Reason: domain.CaptureSkipReason(p.GetReason()), Step: domain.StepID(p.GetStep()),
+	}
+}
+
 func stepIDs(ids []domain.StepID) []string {
 	return commonproto.Map(ids, func(id domain.StepID) string { return string(id) })
 }
@@ -198,6 +227,8 @@ func resultToProto(r domain.TraceResult) *tracev1.Result {
 		}),
 		Uncorrelated: stepIDs(r.Uncorrelated),
 		Unrelated:    stepIDs(r.Unrelated),
+		Captures:     commonproto.Map(r.Captures, captureToProto),
+		CaptureSkips: commonproto.Map(r.CaptureSkips, captureSkipToProto),
 		Overhead:     overhead,
 		FinishedAt:   commonproto.TimeToProto(r.FinishedAt),
 	}
@@ -223,6 +254,8 @@ func resultFromProto(p *tracev1.Result) domain.TraceResult {
 		}),
 		Uncorrelated: stepIDsFromProto(p.GetUncorrelated()),
 		Unrelated:    stepIDsFromProto(p.GetUnrelated()),
+		Captures:     commonproto.Map(p.GetCaptures(), captureFromProto),
+		CaptureSkips: commonproto.Map(p.GetCaptureSkips(), captureSkipFromProto),
 		Overhead:     overhead,
 		FinishedAt:   commonproto.TimeFromProto(p.GetFinishedAt()),
 	}
