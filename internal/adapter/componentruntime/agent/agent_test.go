@@ -33,13 +33,9 @@ func newAgentWithRuntime(t *testing.T, components ...fake.Component) (*boxagent.
 	return a, r
 }
 
-// コンポーネントを2つの箱に分け、箱ごとのエージェントは偽の実装でビルドと起動をする。
-func newFixture(t *testing.T) contract.ComponentRuntimeFixture {
-	return newFixtureWith(t, transports[0].wrap, false)
-}
-
-// newFixtureWith は、エージェントを wrap でつないだ newFixture。buildBox なら、ビルドはビルドの箱のエージェントで行い、
-// コンポーネントの箱のエージェントはビルドの結果を取り込んで起動する（NewWithBuildBox）。
+// newFixtureWith は、コンポーネントを2つのコンテナに分け、コンテナごとのエージェントを wrap でつないだ組を作る。
+// エージェントは偽の実装でビルドと起動をする。buildBox なら、ビルドはビルド用のコンテナのエージェントで行い、
+// コンポーネントのコンテナのエージェントはビルドの結果を取り込んで起動する（NewWithBuildBox）。
 func newFixtureWith(t *testing.T, wrap func(*testing.T, boxagent.API) boxagent.API, buildBox bool) contract.ComponentRuntimeFixture {
 	const brokenCommit = "badbadbadbadbadbadbadbadbadbadbadbadbad0"
 	failOnBrokenCommit := func(src domain.BuildSource) bool { return src.Resolved.Commit == brokenCommit }
