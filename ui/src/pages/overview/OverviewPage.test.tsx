@@ -155,7 +155,7 @@ describe("OverviewPage cluster controls", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "クラスタを停止" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "クラスタの停止を始められませんでした。別の操作が進行中です。終わってからもう一度試してください。",
+      "クラスタの停止の開始に失敗しました。別の操作が進行中です。終わってからもう一度試してください（aborted）: busy",
     );
   });
 
@@ -171,7 +171,9 @@ describe("OverviewPage cluster controls", () => {
     });
     const button = await screen.findByRole("button", { name: "データを初期化" });
     fireEvent.click(button);
-    expect((await screen.findByRole("alert")).textContent).toBe("データの初期化を始められませんでした: disk full");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "データの初期化の開始に失敗しました（internal）: disk full",
+    );
     fail = false;
     await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(button);

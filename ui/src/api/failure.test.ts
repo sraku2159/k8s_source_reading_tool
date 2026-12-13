@@ -1,6 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
-import { codeName, errorText, failureMessage } from "./failure";
+import { codeName, domainErrorHeader, domainErrorKind, errorText, failureMessage } from "./failure";
 
 describe("codeName", () => {
   it.each([
@@ -27,23 +27,29 @@ describe("failureMessage", () => {
     );
   });
 
-  it("tells tracefs missing and a finished trace apart from the page's failed_precondition reason", () => {
+  it("tells tracefs missing and a finished trace apart from the page's failed_precondition reason by the kind", () => {
     const page = { [Code.FailedPrecondition]: "この起動のしかたでは使えません" };
-    expect(
-      failureMessage(
-        "観測する箇所の変更",
-        new ConnectError("attach: x (tracefs is missing)", Code.FailedPrecondition),
-        page,
-      ),
-    ).toBe(
-      "観測する箇所の変更に失敗しました。コンポーネントのコンテナに tracefs がないため、追跡を取り付けられません（failed_precondition）: attach: x (tracefs is missing)",
+    const withKind = (message: string, kind: string) =>
+      new ConnectError(message, Code.FailedPrecondition, { [domainErrorHeader]: kind });
+    expect(failureMessage("観測する箇所の変更", withKind("attach: x", "tracefs-missing"), page)).toBe(
+      "観測する箇所の変更に失敗しました。コンポーネントのコンテナに tracefs がないため、追跡を取り付けられません（failed_precondition）: attach: x",
     );
-    expect(
-      failureMessage("停止", new ConnectError("trace t1: trace already finished", Code.FailedPrecondition), page),
-    ).toBe("停止に失敗しました。記録はもう終わっています（failed_precondition）: trace t1: trace already finished");
-    expect(failureMessage("取得", new ConnectError("no cluster", Code.FailedPrecondition), page)).toBe(
+    expect(failureMessage("停止", withKind("trace t1", "trace-finished"), page)).toBe(
+      "停止に失敗しました。記録はもう終わっています（failed_precondition）: trace t1",
+    );
+    expect(failureMessage("取得", withKind("no cluster", "not-ready"), page)).toBe(
       "取得に失敗しました。この起動のしかたでは使えません（failed_precondition）: no cluster",
     );
+    expect(failureMessage("取得", new ConnectError("tracefs is missing", Code.FailedPrecondition), page)).toBe(
+      "取得に失敗しました。この起動のしかたでは使えません（failed_precondition）: tracefs is missing",
+    );
+  });
+
+  it("reads the kind from the error's metadata", () => {
+    expect(domainErrorKind(new ConnectError("x", Code.NotFound, { [domainErrorHeader]: "not-found" }))).toBe(
+      "not-found",
+    );
+    expect(domainErrorKind(new ConnectError("x", Code.Internal))).toBeUndefined();
   });
 
   it("explains permission_denied as the tracing permission", () => {

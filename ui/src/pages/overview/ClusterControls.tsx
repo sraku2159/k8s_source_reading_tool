@@ -1,4 +1,5 @@
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
+import { failureMessage } from "../../api/failure";
 import { useState } from "react";
 import { useApi, useEvents } from "../../api/ApiProvider";
 import type { ClusterClient } from "../../api/client";
@@ -8,7 +9,7 @@ import type { ClusterProgress } from "../../gen/ui/v1/ui_pb";
 type Operation = { label: string; name: string; call: (cluster: ClusterClient) => Promise<unknown> };
 
 const operations: readonly Operation[] = [
-  // 参照先の指定（pins）はまだ出さず、定義の既定で起動する。
+  // 参照先の指定（pins）はまだ出さず、定義のデフォルトで起動する。
   { label: "クラスタを起動", name: "クラスタの起動", call: (c) => c.startCluster({}) },
   { label: "クラスタを停止", name: "クラスタの停止", call: (c) => c.stopCluster({}) },
   { label: "データを初期化", name: "データの初期化", call: (c) => c.resetData({}) },
@@ -19,10 +20,9 @@ const progressLabels: Record<string, string> = { started: "実行中", succeeded
 
 /** 操作を始められなかったときの文。別の操作が進行中（aborted）なら、そのことを伝える。 */
 export function describeFailure(name: string, err: unknown): string {
-  const e = ConnectError.from(err);
-  return e.code === Code.Aborted
-    ? `${name}を始められませんでした。別の操作が進行中です。終わってからもう一度試してください。`
-    : `${name}を始められませんでした: ${e.rawMessage}`;
+  return failureMessage(`${name}の開始`, err, {
+    [Code.Aborted]: "別の操作が進行中です。終わってからもう一度試してください",
+  });
 }
 
 /** 手順の進み具合を1行で表す（例: build（etcd）: 実行中）。 */

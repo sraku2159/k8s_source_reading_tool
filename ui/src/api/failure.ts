@@ -15,24 +15,28 @@ export const commonReasons: FailureReasons = {
   [Code.PermissionDenied]: "権限が足りず、eBPF の読み込みか uprobe の取り付けを断られました",
 };
 
+/** 画面の API が誤りのメタデータで domain の誤りの種類の名前を運ぶ見出し（internal/adapter/internal/connecterr の Header）。 */
+export const domainErrorHeader = "Kaidoku-Domain-Error";
+
+/** 誤りが運ぶ domain の誤りの種類の名前（例: tracefs-missing）。載っていなければ undefined。 */
+export function domainErrorKind(err: unknown): string | undefined {
+  return ConnectError.from(err).metadata.get(domainErrorHeader) ?? undefined;
+}
+
 /**
- * failed_precondition のうち、ページの理由より先に見分ける誤り。画面の API は failed_precondition に、ページごとの理由
+ * ページの理由より先に見分ける domain の誤りの種類。画面の API は failed_precondition に、ページごとの理由
  * （起動のしかたが違う、クラスタが動いていないなど）のほかに、この2つも返す（Issue #480）。種類だけでは分けられないので、
- * バックエンドの文に含まれる domain の誤りの文（internal/core/domain/errors.go）で見分ける。
+ * 誤りのメタデータの名前で見分ける。
  */
-const preconditionReasons: readonly { text: string; reason: string }[] = [
-  { text: "tracefs is missing", reason: "コンポーネントのコンテナに tracefs がないため、追跡を取り付けられません" },
-  { text: "trace already finished", reason: "記録はもう終わっています" },
-];
+const domainReasons: Readonly<Record<string, string>> = {
+  "tracefs-missing": "コンポーネントのコンテナに tracefs がないため、追跡を取り付けられません",
+  "trace-finished": "記録はもう終わっています",
+};
 
 function reasonFor(e: ConnectError, reasons: FailureReasons): string | undefined {
-  if (e.code === Code.FailedPrecondition) {
-    const known = preconditionReasons.find((r) => e.rawMessage.includes(r.text));
-    if (known) {
-      return known.reason;
-    }
-  }
-  return reasons[e.code] ?? commonReasons[e.code];
+  const kind = e.metadata.get(domainErrorHeader);
+  const known = kind === null ? undefined : domainReasons[kind];
+  return known ?? reasons[e.code] ?? commonReasons[e.code];
 }
 
 /** Connect の誤りの種類の名前（例: Code.AlreadyExists は already_exists）。 */
@@ -41,7 +45,7 @@ export function codeName(code: Code): string {
 }
 
 /**
- * 操作 action（例: 送信）に失敗したときの文。誤りに preconditionReasons、reasons、commonReasons の順に理由があれば添え、種類の名前と
+ * 操作 action（例: 送信）に失敗したときの文。誤りに domainReasons、reasons、commonReasons の順に理由があれば添え、種類の名前と
  * バックエンドの文を含める（例: 送信に失敗しました。同じ名前のオブジェクトがすでにあります（already_exists）: ...）。
  */
 export function failureMessage(action: string, err: unknown, reasons: FailureReasons = {}): string {
