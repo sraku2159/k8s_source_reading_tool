@@ -18,6 +18,8 @@ on:
       - internal/adapter/delve/**
       - internal/adapter/internal/sourcepath/**
       - internal/adapter/agent/procdump/**
+      - internal/adapter/agent/forksnap/**
+      - internal/adapter/tracer/ebpf/binfo/**
       - internal/core/contract/**
       - internal/core/domain/**
       - internal/core/port/**
@@ -31,6 +33,8 @@ on:
       - internal/adapter/delve/**
       - internal/adapter/internal/sourcepath/**
       - internal/adapter/agent/procdump/**
+      - internal/adapter/agent/forksnap/**
+      - internal/adapter/tracer/ebpf/binfo/**
       - internal/core/contract/**
       - internal/core/domain/**
       - internal/core/port/**
@@ -97,3 +101,4 @@ jobs:
             exit 1
           fi
           grep -q -e '--- PASS: TestCoreOpenerContract' "$log" || { echo "::error::CoreOpener の契約テストが動いていません。"; exit 1; }
+          grep -q -e '--- PASS: TestForkSnapshotOpensWithDelve' "$log" || { echo "::error::fork の写しを Delve で開くテストが動いていません。"; exit 1; }
