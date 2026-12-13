@@ -30,6 +30,9 @@ const (
 	StepStop       Step = "stop"
 	StepResetData  Step = "reset-data"
 	StepStart      Step = "start"
+	// StepRemoveLease は、leader election に加わるコンポーネントを起動する前に、前のプロセスの Lease を消すこと。
+	// 失敗しても起動は続ける（失敗の配信だけをする）。
+	StepRemoveLease Step = "remove-lease"
 	// StepPrepareNodes は、すべて起動したあとに、kubelet の代わりに模擬する Node をそろえること。
 	StepPrepareNodes Step = "prepare-nodes"
 )
