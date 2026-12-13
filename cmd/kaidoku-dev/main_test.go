@@ -13,7 +13,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/codenavigator/gopls"
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
 	correlationbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
@@ -406,12 +405,10 @@ func TestCodeNavigatorRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, err := newNavigator(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := n.(*gopls.Navigator); !ok {
-		t.Errorf("default code navigator is %T, want *gopls.Navigator", n)
+	// 参照先の Go の版が分からない作業ツリーでは作らない（gopls に渡す Go がない）。版があるときは
+	// register_codenavigator_gopls_test.go で確かめる。
+	if _, err := newNavigator(t.TempDir()); err == nil || !strings.Contains(err.Error(), "Go version") {
+		t.Errorf("default code navigator without a Go version: err = %v", err)
 	}
 	newFake, err := codeNavigators.Select(Env{}, map[string]string{"codenavigator": Fake})
 	if err != nil {
