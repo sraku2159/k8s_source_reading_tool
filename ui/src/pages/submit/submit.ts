@@ -5,6 +5,7 @@ import {
   type ObjectKind,
   type RecordingStartFailure,
 } from "../../gen/ui/v1/ui_pb";
+import { failureMessage, type FailureReasons } from "../../api/failure";
 
 /** 送信の操作（SubmitObjectRequest.operation、domain.Operation）。 */
 export type Operation = "create" | "update" | "delete";
@@ -33,7 +34,7 @@ export function sortKinds(kinds: readonly ObjectKind[]): ObjectKind[] {
 }
 
 /** Connect の誤りの種類ごとの説明。ここにない種類は、種類の名前と文だけを出す。 */
-const codeDescriptions: Partial<Record<Code, string>> = {
+const codeDescriptions: FailureReasons = {
   [Code.InvalidArgument]: "マニフェストに誤りがあるか、kube-apiserver が受け付けませんでした",
   [Code.AlreadyExists]: "同じ名前のオブジェクトがすでにあります",
   [Code.NotFound]: "対象が見つかりません",
@@ -42,17 +43,9 @@ const codeDescriptions: Partial<Record<Code, string>> = {
   [Code.Internal]: "バックエンドで誤りが起きました",
 };
 
-/** Connect の誤りの種類の名前（例: Code.AlreadyExists は already_exists）。 */
-export function codeName(code: Code): string {
-  return Code[code].replace(/(?<!^)([A-Z])/g, "_$1").toLowerCase();
-}
-
 /** 操作 action（例: 送信）に失敗したときの文。Connect の誤りの種類と、バックエンドの文を含める。 */
 export function describeFailure(action: string, err: unknown): string {
-  const e = ConnectError.from(err);
-  const reason = codeDescriptions[e.code];
-  const head = reason ? `${action}に失敗しました。${reason}` : `${action}に失敗しました`;
-  return `${head}（${codeName(e.code)}）: ${e.rawMessage}`;
+  return failureMessage(action, err, codeDescriptions);
 }
 
 /** 記録を始められなかった理由の種類ごとの説明（docs/decisions/0017-submit-when-recording-fails.md）。 */

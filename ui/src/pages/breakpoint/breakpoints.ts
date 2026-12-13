@@ -1,12 +1,12 @@
 import { create } from "@bufbuild/protobuf";
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
 import {
   BreakpointLocationSchema,
   type Breakpoint,
   type BreakpointLocation,
   type BreakpointStopped,
 } from "../../gen/ui/v1/ui_pb";
-import { codeName } from "../submit/submit";
+import { failureMessage, type FailureReasons } from "../../api/failure";
 
 /** 位置の指定を読んだ結果。 */
 export type ParsedLocation = { ok: true; location: BreakpointLocation } | { ok: false; message: string };
@@ -105,7 +105,7 @@ export function stopKey(stop: BreakpointStopped): string {
 }
 
 /** ブレークポイントの操作の誤りの種類ごとの説明。 */
-const codeDescriptions: Partial<Record<Code, string>> = {
+const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:
     "コンポーネントが動いていないか、止まっていないか、ブレークポイントを使えない起動のしかたです（コンポーネントの箱を使っていないなど）",
   [Code.InvalidArgument]: "指定が正しくありません",
@@ -115,8 +115,5 @@ const codeDescriptions: Partial<Record<Code, string>> = {
 
 /** ブレークポイントの操作 action（例: ブレークポイントを置くこと）に失敗したときの文。 */
 export function describeBreakpointError(action: string, err: unknown): string {
-  const e = ConnectError.from(err);
-  const reason = codeDescriptions[e.code];
-  const head = reason ? `${action}に失敗しました。${reason}` : `${action}に失敗しました`;
-  return `${head}（${codeName(e.code)}）: ${e.rawMessage}`;
+  return failureMessage(action, err, codeDescriptions);
 }
