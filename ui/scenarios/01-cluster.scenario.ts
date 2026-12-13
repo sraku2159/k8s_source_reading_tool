@@ -227,25 +227,25 @@ test("etcd の参照先の決め方をデフォルトのままにしてクラス
   await expect(page.getByLabel("状態", { exact: true })).toHaveText("起動中");
   const region = page.getByRole("region", { name: "参照先" });
   await expect(definitionOf(region, "決め方")).toHaveText("依存に従う");
-  // 依存の情報の版に v を付けたタグを、etcd のリポジトリから取り出してビルドしている。
+  // 依存の情報のバージョンに v を付けたタグを、etcd のリポジトリから取り出してビルドしている。
   await expect(definitionOf(region, "参照先")).toHaveText(`https://github.com/etcd-io/etcd v${version}`);
   await expect(definitionOf(region, "コミット")).not.toBeEmpty();
-  // 根拠: Kubernetes の参照先の build/dependencies.yaml にある etcd の版。
+  // 根拠: Kubernetes の参照先の build/dependencies.yaml にある etcd のバージョン。
   const evidence = page.getByLabel("根拠", { exact: true });
   await expect(evidence).toContainText(`${dep?.from} の build/dependencies.yaml:${dep?.version?.line}`);
-  await expect(evidence).toContainText(`etcd の版 ${version}`);
+  await expect(evidence).toContainText(`etcd のバージョン ${version}`);
   await expect(page.getByLabel("依存の情報との違い")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
 // 参照先を v1.37.0 に変える入力項目が画面になく、v1.37.0 のソースの取得と4つのビルドに長くかかるため、手で確かめる。
 // 手で確かめる手順: クラスタを止め、{"pins":{"kubernetes":{"location":"https://github.com/kubernetes/kubernetes","ref":"v1.37.0"}}}
-// で起動する（上の curl と同じ）。etcd の「参照先」のページで、参照先が v1.37.0 の build/dependencies.yaml の etcd の版に
-// なり、根拠のコミットが v1.37.0 のものになることを見る。etcd の版が v1.36.0 と同じなら、「ビルドのログ」に
+// で起動する（上の curl と同じ）。etcd の「参照先」のページで、参照先が v1.37.0 の build/dependencies.yaml の etcd のバージョンに
+// なり、根拠のコミットが v1.37.0 のものになることを見る。etcd のバージョンが v1.36.0 と同じなら、「ビルドのログ」に
 // use the last successful build が出て（reuse-build）、違うときだけ build の行が出ることを見る。最後に pins なしで起動し直す。
 test.fixme("etcd の参照先の決め方をデフォルトのままにして、Kubernetes の参照先を v1.36.0 から v1.37.0 に変えて起動する", () => {});
 
-// 画面に参照先を指定する入力項目がない（pins、Issue はまだない）。etcd の版を変えると、残っているデータを古い版で読めない
+// 画面に参照先を指定する入力項目がない（pins、Issue はまだない）。etcd のバージョンを変えると、残っているデータを古いバージョンで読めない
 // こともあるので、自動では回さない。
 // 手で確かめる手順: クラスタを止め、{"pins":{"etcd":{"location":"https://github.com/etcd-io/etcd","ref":"<別のタグ（例: v3.6.7）>"}}}
 // で起動する。etcd の「参照先」のページで、決め方が「指定」、参照先が指定したタグになり、「依存の情報では … ですが、
@@ -367,7 +367,7 @@ test("実行環境にコンテナを選び、クラスタを起動する", async
   for (const name of components) {
     const build = sources.get(name)?.build;
     expect(build?.resolved?.commit, `${name} のコミット`).toBeTruthy();
-    expect(build?.goVersion, `${name} の Go の版`).toBeTruthy();
+    expect(build?.goVersion, `${name} の Go のバージョン`).toBeTruthy();
     const go = execInBox(buildBox, ["mise", "exec", `go@${build?.goVersion}`, "--", "go", "version"]);
     expect(go).toContain(`go${build?.goVersion}`);
   }

@@ -17,9 +17,12 @@ export const manifestForm = (page: Page) => page.getByRole("region", { name: "�
 /** フォームの、path（例: spec.replicas）の値を入れる入力。 */
 export const formField = (page: Page, path: string) => manifestForm(page).getByLabel(path, { exact: true });
 
-/** フォームの、path の入力を囲むラベル。ラベルの title がフィールドの説明。 */
+/**
+ * フォームの、path の入力を囲むラベル。ラベルの title がフィールドの説明。has の locator は絞り込む要素（label）の
+ * 中から探すので、フォームから始めずにページから作る。
+ */
 export const formFieldLabel = (page: Page, path: string) =>
-  manifestForm(page).locator("label", { has: formField(page, path) });
+  manifestForm(page).locator("label", { has: page.getByLabel(path, { exact: true }) });
 
 /** エディタの中の、ちょうど text の字句（YAML のキーなど）。ui/e2e/tests/submit.e2e.ts と同じ見つけ方。 */
 export const editorToken = (page: Page, text: string) =>
