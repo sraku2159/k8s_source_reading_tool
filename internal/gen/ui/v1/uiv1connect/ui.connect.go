@@ -40,6 +40,8 @@ const (
 	SnapshotServiceName = "kaidoku.ui.v1.SnapshotService"
 	// BreakpointServiceName is the fully-qualified name of the BreakpointService service.
 	BreakpointServiceName = "kaidoku.ui.v1.BreakpointService"
+	// DetailedFunctionServiceName is the fully-qualified name of the DetailedFunctionService service.
+	DetailedFunctionServiceName = "kaidoku.ui.v1.DetailedFunctionService"
 	// EventServiceName is the fully-qualified name of the EventService service.
 	EventServiceName = "kaidoku.ui.v1.EventService"
 )
@@ -138,6 +140,15 @@ const (
 	// BreakpointServiceContinueBreakpointProcedure is the fully-qualified name of the
 	// BreakpointService's ContinueBreakpoint RPC.
 	BreakpointServiceContinueBreakpointProcedure = "/kaidoku.ui.v1.BreakpointService/ContinueBreakpoint"
+	// DetailedFunctionServiceListDetailedFunctionsProcedure is the fully-qualified name of the
+	// DetailedFunctionService's ListDetailedFunctions RPC.
+	DetailedFunctionServiceListDetailedFunctionsProcedure = "/kaidoku.ui.v1.DetailedFunctionService/ListDetailedFunctions"
+	// DetailedFunctionServiceSetDetailedFunctionProcedure is the fully-qualified name of the
+	// DetailedFunctionService's SetDetailedFunction RPC.
+	DetailedFunctionServiceSetDetailedFunctionProcedure = "/kaidoku.ui.v1.DetailedFunctionService/SetDetailedFunction"
+	// DetailedFunctionServiceRemoveDetailedFunctionProcedure is the fully-qualified name of the
+	// DetailedFunctionService's RemoveDetailedFunction RPC.
+	DetailedFunctionServiceRemoveDetailedFunctionProcedure = "/kaidoku.ui.v1.DetailedFunctionService/RemoveDetailedFunction"
 	// EventServiceWatchEventsProcedure is the fully-qualified name of the EventService's WatchEvents
 	// RPC.
 	EventServiceWatchEventsProcedure = "/kaidoku.ui.v1.EventService/WatchEvents"
@@ -1271,6 +1282,137 @@ func (UnimplementedBreakpointServiceHandler) LoadBreakpointValue(context.Context
 
 func (UnimplementedBreakpointServiceHandler) ContinueBreakpoint(context.Context, *connect.Request[v1.ContinueBreakpointRequest]) (*connect.Response[v1.ContinueBreakpointResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.BreakpointService.ContinueBreakpoint is not implemented"))
+}
+
+// DetailedFunctionServiceClient is a client for the kaidoku.ui.v1.DetailedFunctionService service.
+type DetailedFunctionServiceClient interface {
+	// ListDetailedFunctions は、指定された関数をコンポーネント、関数の順に返す。指定できる深さの範囲も返す。
+	ListDetailedFunctions(context.Context, *connect.Request[v1.ListDetailedFunctionsRequest]) (*connect.Response[v1.ListDetailedFunctionsResponse], error)
+	// SetDetailedFunction は、関数を詳しく記録する関数にする。すでにあれば深さを変える。コンポーネントか関数が空、
+	// または深さが範囲の外なら invalid_argument を返す。
+	SetDetailedFunction(context.Context, *connect.Request[v1.SetDetailedFunctionRequest]) (*connect.Response[v1.SetDetailedFunctionResponse], error)
+	// RemoveDetailedFunction は、関数を詳しく記録する関数から外す。指定されていなければ not_found を返す。
+	RemoveDetailedFunction(context.Context, *connect.Request[v1.RemoveDetailedFunctionRequest]) (*connect.Response[v1.RemoveDetailedFunctionResponse], error)
+}
+
+// NewDetailedFunctionServiceClient constructs a client for the
+// kaidoku.ui.v1.DetailedFunctionService service. By default, it uses the Connect protocol with the
+// binary Protobuf Codec, asks for gzipped responses, and sends uncompressed requests. To use the
+// gRPC or gRPC-Web protocols, supply the connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewDetailedFunctionServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) DetailedFunctionServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	detailedFunctionServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("DetailedFunctionService").Methods()
+	return &detailedFunctionServiceClient{
+		listDetailedFunctions: connect.NewClient[v1.ListDetailedFunctionsRequest, v1.ListDetailedFunctionsResponse](
+			httpClient,
+			baseURL+DetailedFunctionServiceListDetailedFunctionsProcedure,
+			connect.WithSchema(detailedFunctionServiceMethods.ByName("ListDetailedFunctions")),
+			connect.WithClientOptions(opts...),
+		),
+		setDetailedFunction: connect.NewClient[v1.SetDetailedFunctionRequest, v1.SetDetailedFunctionResponse](
+			httpClient,
+			baseURL+DetailedFunctionServiceSetDetailedFunctionProcedure,
+			connect.WithSchema(detailedFunctionServiceMethods.ByName("SetDetailedFunction")),
+			connect.WithClientOptions(opts...),
+		),
+		removeDetailedFunction: connect.NewClient[v1.RemoveDetailedFunctionRequest, v1.RemoveDetailedFunctionResponse](
+			httpClient,
+			baseURL+DetailedFunctionServiceRemoveDetailedFunctionProcedure,
+			connect.WithSchema(detailedFunctionServiceMethods.ByName("RemoveDetailedFunction")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// detailedFunctionServiceClient implements DetailedFunctionServiceClient.
+type detailedFunctionServiceClient struct {
+	listDetailedFunctions  *connect.Client[v1.ListDetailedFunctionsRequest, v1.ListDetailedFunctionsResponse]
+	setDetailedFunction    *connect.Client[v1.SetDetailedFunctionRequest, v1.SetDetailedFunctionResponse]
+	removeDetailedFunction *connect.Client[v1.RemoveDetailedFunctionRequest, v1.RemoveDetailedFunctionResponse]
+}
+
+// ListDetailedFunctions calls kaidoku.ui.v1.DetailedFunctionService.ListDetailedFunctions.
+func (c *detailedFunctionServiceClient) ListDetailedFunctions(ctx context.Context, req *connect.Request[v1.ListDetailedFunctionsRequest]) (*connect.Response[v1.ListDetailedFunctionsResponse], error) {
+	return c.listDetailedFunctions.CallUnary(ctx, req)
+}
+
+// SetDetailedFunction calls kaidoku.ui.v1.DetailedFunctionService.SetDetailedFunction.
+func (c *detailedFunctionServiceClient) SetDetailedFunction(ctx context.Context, req *connect.Request[v1.SetDetailedFunctionRequest]) (*connect.Response[v1.SetDetailedFunctionResponse], error) {
+	return c.setDetailedFunction.CallUnary(ctx, req)
+}
+
+// RemoveDetailedFunction calls kaidoku.ui.v1.DetailedFunctionService.RemoveDetailedFunction.
+func (c *detailedFunctionServiceClient) RemoveDetailedFunction(ctx context.Context, req *connect.Request[v1.RemoveDetailedFunctionRequest]) (*connect.Response[v1.RemoveDetailedFunctionResponse], error) {
+	return c.removeDetailedFunction.CallUnary(ctx, req)
+}
+
+// DetailedFunctionServiceHandler is an implementation of the kaidoku.ui.v1.DetailedFunctionService
+// service.
+type DetailedFunctionServiceHandler interface {
+	// ListDetailedFunctions は、指定された関数をコンポーネント、関数の順に返す。指定できる深さの範囲も返す。
+	ListDetailedFunctions(context.Context, *connect.Request[v1.ListDetailedFunctionsRequest]) (*connect.Response[v1.ListDetailedFunctionsResponse], error)
+	// SetDetailedFunction は、関数を詳しく記録する関数にする。すでにあれば深さを変える。コンポーネントか関数が空、
+	// または深さが範囲の外なら invalid_argument を返す。
+	SetDetailedFunction(context.Context, *connect.Request[v1.SetDetailedFunctionRequest]) (*connect.Response[v1.SetDetailedFunctionResponse], error)
+	// RemoveDetailedFunction は、関数を詳しく記録する関数から外す。指定されていなければ not_found を返す。
+	RemoveDetailedFunction(context.Context, *connect.Request[v1.RemoveDetailedFunctionRequest]) (*connect.Response[v1.RemoveDetailedFunctionResponse], error)
+}
+
+// NewDetailedFunctionServiceHandler builds an HTTP handler from the service implementation. It
+// returns the path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewDetailedFunctionServiceHandler(svc DetailedFunctionServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	detailedFunctionServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("DetailedFunctionService").Methods()
+	detailedFunctionServiceListDetailedFunctionsHandler := connect.NewUnaryHandler(
+		DetailedFunctionServiceListDetailedFunctionsProcedure,
+		svc.ListDetailedFunctions,
+		connect.WithSchema(detailedFunctionServiceMethods.ByName("ListDetailedFunctions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	detailedFunctionServiceSetDetailedFunctionHandler := connect.NewUnaryHandler(
+		DetailedFunctionServiceSetDetailedFunctionProcedure,
+		svc.SetDetailedFunction,
+		connect.WithSchema(detailedFunctionServiceMethods.ByName("SetDetailedFunction")),
+		connect.WithHandlerOptions(opts...),
+	)
+	detailedFunctionServiceRemoveDetailedFunctionHandler := connect.NewUnaryHandler(
+		DetailedFunctionServiceRemoveDetailedFunctionProcedure,
+		svc.RemoveDetailedFunction,
+		connect.WithSchema(detailedFunctionServiceMethods.ByName("RemoveDetailedFunction")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/kaidoku.ui.v1.DetailedFunctionService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case DetailedFunctionServiceListDetailedFunctionsProcedure:
+			detailedFunctionServiceListDetailedFunctionsHandler.ServeHTTP(w, r)
+		case DetailedFunctionServiceSetDetailedFunctionProcedure:
+			detailedFunctionServiceSetDetailedFunctionHandler.ServeHTTP(w, r)
+		case DetailedFunctionServiceRemoveDetailedFunctionProcedure:
+			detailedFunctionServiceRemoveDetailedFunctionHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedDetailedFunctionServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedDetailedFunctionServiceHandler struct{}
+
+func (UnimplementedDetailedFunctionServiceHandler) ListDetailedFunctions(context.Context, *connect.Request[v1.ListDetailedFunctionsRequest]) (*connect.Response[v1.ListDetailedFunctionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.DetailedFunctionService.ListDetailedFunctions is not implemented"))
+}
+
+func (UnimplementedDetailedFunctionServiceHandler) SetDetailedFunction(context.Context, *connect.Request[v1.SetDetailedFunctionRequest]) (*connect.Response[v1.SetDetailedFunctionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.DetailedFunctionService.SetDetailedFunction is not implemented"))
+}
+
+func (UnimplementedDetailedFunctionServiceHandler) RemoveDetailedFunction(context.Context, *connect.Request[v1.RemoveDetailedFunctionRequest]) (*connect.Response[v1.RemoveDetailedFunctionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.DetailedFunctionService.RemoveDetailedFunction is not implemented"))
 }
 
 // EventServiceClient is a client for the kaidoku.ui.v1.EventService service.

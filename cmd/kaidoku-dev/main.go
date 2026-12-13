@@ -312,6 +312,9 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		Port:           port,
 		Context:        ctx,
 		Logger:         log,
+
+		// 詳しく記録する関数の一覧（#372）。記録を始めるときに読む配線は別の PR で、同じ一覧を渡す。
+		DetailedFunctions: usecase.NewDetailedFunctions(),
 	})
 	if err != nil {
 		return nil, err

@@ -43,6 +43,7 @@ export function Layout() {
         <Link to="/traces">トレース</Link>
         <Link to="/snapshots">スナップショット</Link>
         <Link to="/breakpoints">ブレークポイント</Link>
+        <Link to="/detailed-functions">詳しく記録する関数</Link>
       </header>
       <Breadcrumbs />
       <main>

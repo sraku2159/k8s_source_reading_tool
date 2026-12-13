@@ -2,6 +2,7 @@ import { createClient, type Client, type Transport } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 import {
   BreakpointService,
+  DetailedFunctionService,
   ClusterService,
   EventService,
   ObjectService,
@@ -32,6 +33,9 @@ export type SnapshotClient = Client<typeof SnapshotService>;
 /** ブレークポイント（api/ui/v1 の BreakpointService）。置く、外す、一覧、止まったところのスタックと値、続き。 */
 export type BreakpointClient = Client<typeof BreakpointService>;
 
+/** 詳しく記録する関数（api/ui/v1 の DetailedFunctionService）。一覧、指定（深さの変更）、解除。 */
+export type DetailedFunctionClient = Client<typeof DetailedFunctionService>;
+
 /** UI へのイベントの配信（api/ui/v1 の EventService）。流れは watchEvents で読む。 */
 export type EventClient = Client<typeof EventService>;
 
@@ -57,4 +61,8 @@ export function createSnapshotClient(transport: Transport): SnapshotClient {
 
 export function createBreakpointClient(transport: Transport): BreakpointClient {
   return createClient(BreakpointService, transport);
+}
+
+export function createDetailedFunctionClient(transport: Transport): DetailedFunctionClient {
+  return createClient(DetailedFunctionService, transport);
 }
