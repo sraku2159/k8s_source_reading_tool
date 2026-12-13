@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -34,6 +35,8 @@ type ClusterConfig struct {
 	// WorkDir は、参照先のファイルを取り出すディレクトリの親（絶対パス）。
 	// ソースとコミットごとに <WorkDir>/source/<ソースの名前>/<コミット> に取り出す。
 	WorkDir string
+	// Now は、Status が返す状態の時刻を返す。nil なら time.Now。
+	Now func() time.Time
 }
 
 // Cluster は、バックエンドで、ソースコードの取得、コンポーネントのビルドと起動、停止、データの初期化を行う
@@ -47,6 +50,7 @@ type ClusterConfig struct {
 // どの操作も、進み具合の UI への配信に失敗したら、その時点で止めてエラーを返す。止める手順の途中なら、
 // それまでに止めたコンポーネントは止まったままになる。
 type Cluster struct {
+	now           func() time.Time
 	fetcher       port.SourceFetcher
 	catalog       port.ComponentCatalog
 	sourceCatalog port.SourceCatalog
@@ -99,7 +103,12 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 	if !filepath.IsAbs(cfg.WorkDir) {
 		return nil, fmt.Errorf("cluster: WorkDir %q is not an absolute path", cfg.WorkDir)
 	}
+	now := cfg.Now
+	if now == nil {
+		now = time.Now
+	}
 	return &Cluster{
+		now:           now,
 		fetcher:       cfg.Fetcher,
 		catalog:       cfg.Catalog,
 		sourceCatalog: cfg.SourceCatalog,

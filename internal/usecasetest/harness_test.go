@@ -290,6 +290,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Builders:          map[string]port.Builder{catalogfake.Builder: builderfake.Builder{}},
 		DependencyReaders: map[string]port.DependencyReader{sourcecatalogfake.DependencyReader: dependencyfake.Reader{}},
 		WorkDir:           h.workDir,
+		Now:               func() time.Time { return statusTime },
 	})
 	if err != nil {
 		t.Fatalf("NewCluster: %v", err)
@@ -417,6 +418,9 @@ func (w *watch) transitionsIn(changes []domain.StateChange) map[domain.Component
 	return out
 }
 
+// statusTime は、Cluster.Status が状態に付ける時刻（ClusterConfig.Now で固定する）。
+var statusTime = time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+
 // expectStatus は、Cluster.Status が返す全体図の状態を確かめる。want にないコンポーネントは running を期待する。
 func (h *harness) expectStatus(ctx context.Context, want map[domain.ComponentName]domain.ComponentState) []usecase.ComponentStateEvent {
 	h.t.Helper()
@@ -433,8 +437,8 @@ func (h *harness) expectStatus(ctx context.Context, want map[domain.ComponentNam
 		if !ok {
 			w = domain.StateRunning
 		}
-		if s.Component != string(n) || s.State != string(w) {
-			h.t.Errorf("Status[%d] = %+v, want %q to be %q", i, s, n, w)
+		if s.Component != string(n) || s.State != string(w) || !s.Time.Equal(statusTime) {
+			h.t.Errorf("Status[%d] = %+v, want %q to be %q at %v", i, s, n, w, statusTime)
 		}
 	}
 	return status
