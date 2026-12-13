@@ -31,14 +31,21 @@ run = [
   "changed=$(git diff --name-only -- internal/gen ui/src/gen; git ls-files --others --exclude-standard -- internal/gen ui/src/gen); test -z \"$changed\" || { echo \"生成したコードがリポジトリと違います。mise run proto をかけてコミットしてください: $changed\"; exit 1; }",
 ]
 
+# lint、build、test は Go と UI の両方を動かす。CI は変えたものに合わせて :go と :ui を分けて動かす。
 [tasks.lint]
 description = "フォーマットと lint（gofmt、go vet、ESLint、Prettier、.proto）"
+run = ["mise run proto:check", "mise run lint:go", "mise run lint:ui"]
+
+[tasks."lint:go"]
+description = "Go のフォーマットと lint（gofmt、go vet）"
 run = [
-  "mise run proto:check",
   "files=$(git ls-files --cached --others --exclude-standard -- '*.go' ':!:ui/'); unformatted=$(gofmt -l $files); test -z \"$unformatted\" || { echo \"gofmt をかけてください: $unformatted\"; exit 1; }",
   "go vet ./...",
-  "npm --prefix ui run lint",
 ]
+
+[tasks."lint:ui"]
+description = "UI のフォーマットと lint（ESLint、Prettier）"
+run = "npm --prefix ui run lint"
 
 [tasks.typecheck]
 description = "型の検査（UI の tsc。Go の型の検査は build と vet に含む）"
@@ -46,11 +53,27 @@ run = "npm --prefix ui run typecheck"
 
 [tasks.build]
 description = "ビルド（UI、Go のすべてのパッケージの順。UI の出力を go:embed するので、UI を先にする）"
-run = ["npm --prefix ui run build", "go build ./..."]
+run = ["mise run build:ui", "mise run build:go"]
+
+[tasks."build:ui"]
+description = "UI のビルド（vite build）"
+run = "npm --prefix ui run build"
+
+[tasks."build:go"]
+description = "Go のすべてのパッケージのビルド（UI の出力がなくても通る。go:embed の .gitkeep）"
+run = "go build ./..."
 
 [tasks.test]
 description = "単体テストと契約テスト（Go と UI）"
-run = ["go test -race -count=1 ./...", "npm --prefix ui test"]
+run = ["mise run test:go", "mise run test:ui"]
+
+[tasks."test:go"]
+description = "Go の単体テストと契約テスト"
+run = "go test -race -count=1 ./..."
+
+[tasks."test:ui"]
+description = "UI の単体テスト（vitest）"
+run = "npm --prefix ui test"
 
 [tasks.deps]
 description = "依存の向きと、拡張点ごとの契約テストと偽の実装がそろっているかの検査"

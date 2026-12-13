@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forkcapture"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -49,7 +50,7 @@ type Env struct {
 	// Mac の上で動かすときは nil（カタログのすべてを受け持つ）。
 	Components []domain.ComponentName
 	// Hosts、BindAddress、AdvertiseAddress は、箱のエージェントのとき、起動の引数のひな形の {{host:<名前>}}、
-	// {{bind}}、{{advertise}} の値（-host、-bind、-advertise）。空なら componentruntime の既定（127.0.0.1）。
+	// {{bind}}、{{advertise}} の値（-host、-bind、-advertise）。空なら componentruntime のデフォルト（127.0.0.1）。
 	Hosts            map[domain.ComponentName]string
 	BindAddress      string
 	AdvertiseAddress string
@@ -106,7 +107,7 @@ func (r *registry[T]) Names() []string {
 	return names
 }
 
-// Select は、use で指定された、なければ既定の実装を作って返す。
+// Select は、use で指定された、なければデフォルトの実装を作って返す。
 func (r *registry[T]) Select(env Env, use map[string]string) (T, error) {
 	var zero T
 	name, ok := use[r.point]
@@ -130,7 +131,7 @@ func (r *registry[T]) Select(env Env, use map[string]string) (T, error) {
 }
 
 // selectIfUsed は、env.Use で r の拡張点が指定されているときだけ実装を選ぶ。指定がなければゼロ値を返す。
-// 指定がないときに既定の実装を選ばない拡張点（エージェントの取り付けなど）に使う。
+// 指定がないときにデフォルトの実装を選ばない拡張点（エージェントの取り付けなど）に使う。
 func selectIfUsed[T any](r *registry[T], env Env) (T, error) {
 	if _, ok := env.Use[r.point]; !ok {
 		var zero T
@@ -232,4 +233,9 @@ var (
 	// dumpOpeners は、箱のエージェントだけが使う、ダンプの開き方（agent.DumpOpener、delve.CoreOpener の dlv core）。
 	// 箱に dlv（mise exec で版を選ぶ）が要るので、-use で選んだときだけ使う。
 	dumpOpeners = newRegistry[agent.DumpOpener]("dumpopener")
+
+	// forkers は、箱のエージェントだけが使う、詳しく記録する関数のスナップショットの作り方（forkcapture.Forker、
+	// forksnap のヘルパー。docs/decisions/0019-detailed-functions.md の案G）。ptrace をするので箱に権限が要り、
+	// -use で選んだときだけ使う。ダンプの取り方（dumper）と開き方（dumpopener）も選んでいること。
+	forkers = newRegistry[forkcapture.Forker]("forker")
 )

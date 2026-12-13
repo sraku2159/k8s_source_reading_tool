@@ -4,7 +4,7 @@ import type { Snapshot } from "../../gen/ui/v1/ui_pb";
 import { durationMs, formatMs } from "../../api/duration";
 import { failureMessage, type FailureReasons } from "../../api/failure";
 
-/** スナップショットのページの URL。id があれば、その行への印（#）を付ける。 */
+/** スナップショットのページの URL。id があれば、その行へのアンカー（#）を付ける。 */
 export function snapshotsUrl(id?: string): string {
   return id ? `/snapshots#${snapshotAnchor(id)}` : "/snapshots";
 }

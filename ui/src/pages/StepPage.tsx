@@ -135,7 +135,7 @@ function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
       <h3>関数の流れ</h3>
       {step.lost > 0n || blocks.length === 0 ? null : <ValuesNote values={values} />}
       {step.lost > 0n ? (
-        <p>追跡の方式が捨てたイベントのステップには、スタックがありません。</p>
+        <p>取りこぼしたイベントのステップには、スタックがありません。</p>
       ) : blocks.length === 0 ? (
         <p>スタックがありません。</p>
       ) : (
@@ -194,7 +194,7 @@ function FrameItem({
 }) {
   const [open, setOpen] = useState(false);
   const { frame } = flow;
-  const name = shortFunction(frame.function) || "（分からない関数）";
+  const name = shortFunction(frame.function) || "（名前の分からない関数）";
   return (
     <li>
       <code title={frame.function}>{name}</code>

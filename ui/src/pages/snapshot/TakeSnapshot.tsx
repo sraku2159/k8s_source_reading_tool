@@ -5,7 +5,7 @@ import { useTakeSnapshot } from "./useTakeSnapshot";
 
 /**
  * スナップショットを取るボタンと、その結果。取るあいだは、すべてのコンポーネントをまとめて短く止める。
- * 結果には止めた時間と、記録の途中なら印を足したトレースへのリンクを出す。onDone は取り終えたあとに呼ぶ。
+ * 結果には止めた時間と、記録の途中ならマークを足したトレースへのリンクを出す。onDone は取り終えたあとに呼ぶ。
  * linkToList は、結果からスナップショットのページへのリンクを出すか（スナップショットのページの中では出さない）。
  */
 export function TakeSnapshot({ onDone, linkToList = false }: { onDone?: () => void; linkToList?: boolean }) {
@@ -38,7 +38,8 @@ function TakeResult({ take, linkToList }: { take: ReturnType<typeof useTakeSnaps
           {take.traceId ? (
             <>
               {" "}
-              記録中のトレース <Link to={traceUrl(take.traceId)}>{take.traceId}</Link> に印を付けました。
+              記録中のトレース <Link to={traceUrl(take.traceId)}>{take.traceId}</Link>{" "}
+              にスナップショットのマークを付けました。
             </>
           ) : null}
           {linkToList ? (

@@ -21,7 +21,7 @@ const workqueueKey = "workqueue-key";
 /**
  * 同じ観測する箇所（コンポーネントと probe）を、同じ workqueue のキーについて2回以上通ったステップの組を、組の
  * 最初のステップの順に返す。バックエンドの domain.Trace.Repetitions と同じ決まりで、別のキー（別の対象）の処理、
- * workqueue のキーを持たないステップ、捨てたイベントのステップ（lost）は数えない。
+ * workqueue のキーを持たないステップ、取りこぼしたイベントのステップ（lost）は数えない。
  * 記録の途中にイベントで足したステップの分を、GetTrace を取り直さずに表示するために使う。
  */
 export function repetitionsOf(steps: readonly Step[]): Repetition[] {

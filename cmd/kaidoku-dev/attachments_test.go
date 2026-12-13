@@ -1,10 +1,17 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forkcapture"
+	dumperfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/procdump/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
 func TestSelectIfUsed(t *testing.T) {
@@ -70,6 +77,46 @@ func TestWithAttachments(t *testing.T) {
 	t.Run("選べなければ誤り", func(t *testing.T) {
 		if _, err := withAttachments(agent.Config{}, Env{Use: map[string]string{"debugger": "nope"}}, agentOptions{}); err == nil {
 			t.Error("got nil, want an error")
+		}
+	})
+}
+
+// openerStub は、開くことのない agent.DumpOpener。
+type openerStub struct{}
+
+func (openerStub) OpenDump(context.Context, string, string) (port.SnapshotView, error) {
+	return nil, domain.ErrNotReady
+}
+
+func TestNewCaptures(t *testing.T) {
+	forker := forkcapture.ForkerFunc(func(context.Context, domain.Process) (forkcapture.ForkSession, error) {
+		return nil, domain.ErrNotFound
+	})
+	full := agent.SnapshotConfig{Dumper: dumperfake.New(), Opener: openerStub{}}
+	t.Run("作り方を選ばなければ入れない", func(t *testing.T) {
+		c, err := newCaptures(nil, full, t.TempDir())
+		if err != nil || c != nil {
+			t.Errorf("got %v, %v; want nil, nil", c, err)
+		}
+	})
+	t.Run("ダンプの取り方か開き方がなければ誤り", func(t *testing.T) {
+		for _, snaps := range []agent.SnapshotConfig{{Opener: openerStub{}}, {Dumper: dumperfake.New()}} {
+			if _, err := newCaptures(forker, snaps, t.TempDir()); !errors.Is(err, domain.ErrInvalidArgument) {
+				t.Errorf("snaps %+v: err = %v, want ErrInvalidArgument", snaps, err)
+			}
+		}
+	})
+	t.Run("そろっていれば置き場を作って組み立てる", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "captures")
+		c, err := newCaptures(forker, full, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c == nil {
+			t.Fatal("got nil captures")
+		}
+		if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+			t.Errorf("captures dir %s: %v", dir, err)
 		}
 	})
 }

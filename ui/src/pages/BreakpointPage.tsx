@@ -125,7 +125,7 @@ function StopItem({
   const stack = useBreakpointStack(stop.component, stopKey(stop));
   const load = useLoadBreakpointValue(stop.component);
   return (
-    <li aria-label={`${stop.component} の止まり`}>
+    <li aria-label={`止まっている ${stop.component}`}>
       <strong>{stop.component}</strong> が <code>{describeStopLocation(stop, breakpoints)}</code>{" "}
       で止まっています（goroutine {stop.goroutine.toString()}、{formatClock(stop.time)}）{" "}
       <button

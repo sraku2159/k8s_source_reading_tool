@@ -24,12 +24,12 @@ const syncDeployment = "k8s.io/kubernetes/pkg/controller/deployment.(*Deployment
 
 var target = domain.Process{Component: "kube-controller-manager", PID: 101, BinaryPath: "/kaidoku/bin/kube-controller-manager"}
 
-// world は、偽のヘルパーと gcore と Delve が共有する、偽のプロセスと写し。
+// world は、偽のヘルパーと gcore と Delve が共有する、偽のプロセスとスナップショット。
 type world struct {
 	mu       sync.Mutex
 	nextPID  int
-	children map[int]forksnap.Hit // 写しの pid から、写したときの当たり
-	alive    map[int]bool         // 捨てていない写し
+	children map[int]forksnap.Hit // スナップショットの pid から、スナップショットを取ったときの当たり
+	alive    map[int]bool         // 捨てていないスナップショット
 	sessions map[int]*forkSession
 	// dumpErr は Dump が返す誤り。gate は、閉じるまで Dump を待たせる。
 	dumpErr error
@@ -53,7 +53,7 @@ func (w *world) Fork(_ context.Context, p domain.Process) (forkcapture.ForkSessi
 	return s, nil
 }
 
-// hit は、target が function の入口に当たったことにする（ヘルパーと同じく、計画にあって上限に達していなければ写す）。
+// hit は、target が function の入口に当たったことにする（ヘルパーと同じく、計画にあって上限に達していなければスナップショットを取る）。
 func (w *world) hit(function string, g int64) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -83,7 +83,7 @@ func (w *world) discard(pid int) error {
 	return nil
 }
 
-// Dump は forkcapture.Dumper を満たす。写しのときの関数と goroutine を書く（大きさを見るため、同じ文字で水増しする）。
+// Dump は forkcapture.Dumper を満たす。スナップショットを取ったときの関数と goroutine を書く（大きさを見るため、同じ文字で水増しする）。
 func (w *world) Dump(_ context.Context, pid int, core string) error {
 	w.mu.Lock()
 	h, ok := w.children[pid]
@@ -237,7 +237,7 @@ func kinds(events []domain.CaptureEvent) []string {
 	return out
 }
 
-// 写しは縮めて置き、捨て、権限は持ち主だけ。起動し直しても一覧に残り、開ける。開いて伸ばしたファイルは閉じると消える。
+// スナップショットは縮めて置き、捨て、権限は持ち主だけ。起動し直しても一覧に残り、開ける。開いて伸ばしたファイルは閉じると消える。
 func TestStoresCompressedAndSurvivesRestart(t *testing.T) {
 	w := newWorld()
 	dir := t.TempDir()
@@ -297,7 +297,7 @@ func TestStoresCompressedAndSurvivesRestart(t *testing.T) {
 	}
 }
 
-// MaxBytes に達したら、写しを捨てて domain.CaptureOverBudget で知らせる。
+// MaxBytes に達したら、スナップショットを捨てて domain.CaptureOverBudget で知らせる。
 func TestOverBudget(t *testing.T) {
 	w := newWorld()
 	c := newCaptures(t, w, t.TempDir())
@@ -319,7 +319,7 @@ func TestOverBudget(t *testing.T) {
 	}
 }
 
-// コアダンプを取っているあいだに待たせる数（Pending）を超えた当たりは、写しを捨てて domain.CaptureBusy で知らせる。
+// コアダンプを取っているあいだに待たせる数（Pending）を超えた当たりは、スナップショットを捨てて domain.CaptureBusy で知らせる。
 func TestBusyWhileDumping(t *testing.T) {
 	w := newWorld()
 	w.gate = make(chan struct{})
@@ -375,7 +375,7 @@ func waitFor(t *testing.T, events <-chan domain.CaptureEvent, kind domain.Captur
 	}
 }
 
-// コアダンプを取れなかったら、写しを捨てて domain.CaptureFailed で理由を知らせ、ファイルを残さない。
+// コアダンプを取れなかったら、スナップショットを捨てて domain.CaptureFailed で理由を知らせ、ファイルを残さない。
 func TestDumpFails(t *testing.T) {
 	w := newWorld()
 	w.dumpErr = errors.New("gcore: ptrace: Operation not permitted")
@@ -401,7 +401,7 @@ func TestDumpFails(t *testing.T) {
 	}
 }
 
-// ファイルの名前にできない ID は、そういう写しはないものとして扱う（データ置き場の外を読まない）。
+// ファイルの名前にできない ID は、そういうスナップショットはないものとして扱う（データ置き場の外を読まない）。
 func TestRejectsPathLikeIDs(t *testing.T) {
 	c := newCaptures(t, newWorld(), t.TempDir())
 	for _, id := range []domain.CaptureID{"../x", "a/b", ".hidden", ""} {

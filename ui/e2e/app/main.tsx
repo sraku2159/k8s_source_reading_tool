@@ -1,6 +1,7 @@
 // ブラウザのテスト用の入口。本物の入口（src/main.tsx）と同じページを、偽のバックエンドにつないで出す。
 // バックエンドを立てずに済むよう、通り道は createFakeTransport（ブラウザの中で応答する）にする。
-// URL はテスト用の HTML のものなので、ルーターはメモリーに持ち、データの送信のページから始める。
+// URL はテスト用の HTML のものなので、ルーターはメモリーに持つ。始めるページは ?route= で選び（例:
+// ?route=/breakpoints）、なければデータの送信のページから始める。
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createMemoryRouter } from "react-router";
@@ -9,10 +10,11 @@ import { ApiProvider } from "../../src/api/ApiProvider";
 import { routes } from "../../src/routes";
 import { toRouteObjects } from "../../src/routing";
 import { createFakeTransport } from "../../src/testing/fakeApi";
-import { fakeObjects } from "./fakeBackend";
+import { fakeServices } from "./fakeServices";
 
-const router = createMemoryRouter(toRouteObjects(routes), { initialEntries: ["/submit"] });
-const transport = createFakeTransport({ objects: fakeObjects });
+const start = new URLSearchParams(window.location.search).get("route") ?? "/submit";
+const router = createMemoryRouter(toRouteObjects(routes), { initialEntries: [start] });
+const transport = createFakeTransport(fakeServices());
 
 const root = document.getElementById("root");
 if (!root) {

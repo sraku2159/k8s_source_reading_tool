@@ -194,7 +194,7 @@ func TestIssueBackendKubeconfigRejectsMissingInputs(t *testing.T) {
 	}
 }
 
-// kube-apiserver の定義が admin を頼まなければ（偽のカタログ）、何も作らず、既定の場所のままにする。
+// kube-apiserver の定義が admin を頼まなければ（偽のカタログ）、何も作らず、デフォルトの場所のままにする。
 func TestIssueBackendKubeconfigWithoutAdminRequest(t *testing.T) {
 	catalog, err := catalogfake.New(catalogfake.ControlPlane()...)
 	if err != nil {
@@ -220,7 +220,7 @@ func TestKubernetesConfig(t *testing.T) {
 	}
 }
 
-// バックエンドの箱の指定から、選んだカタログ（既定は builtin）の kube-apiserver の定義で、-kube-dir に作る。
+// バックエンドの箱の指定から、選んだカタログ（デフォルトは builtin）の kube-apiserver の定義で、-kube-dir に作る。
 func TestBackendKubeconfigFromOptions(t *testing.T) {
 	kubeDir := filepath.Join(t.TempDir(), "kube")
 	opts, err := parseBackendBoxOptions([]string{

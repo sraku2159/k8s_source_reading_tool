@@ -60,14 +60,16 @@ function CompareContent({ a, b, comparison }: { a: Trace; b: Trace; comparison: 
     <>
       <Headers a={a} b={b} />
       <p aria-label="比べた結果">
-        {comparison.same ? "同じ形です。" : `形が違います（${differing.length} 種類のステップで数が違います）。`}
+        {comparison.same
+          ? "ステップの種類ごとの数がすべて同じです。"
+          : `数が違うステップの種類が ${differing.length} 個あります。`}
       </p>
       {recording ? <p>記録中のトレースがあります。ステップが加わると、比べた結果も変わります。</p> : null}
       <p>
         ID、時刻、ステップの順序は比べず、コンポーネントとステップの種類ごとの数を比べます。controller の sync
         の繰り返しと workqueue の中の処理は、1回以上あるかだけを比べます。
         {excluded.a + excluded.b > 0
-          ? `関係しない処理、関連付けられなかった処理と捨てたイベント（A ${excluded.a} 件、B ${excluded.b} 件）は比べません。`
+          ? `関係しない処理、関連付けられなかった処理と、取りこぼしたイベント（A ${excluded.a} 件、B ${excluded.b} 件）は比べません。`
           : null}
       </p>
       <CountTable comparison={comparison} />

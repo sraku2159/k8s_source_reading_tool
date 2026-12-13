@@ -30,7 +30,7 @@ func (d *DetailedFunctions) List() []domain.DetailedFunction {
 	return slices.Clone(d.fns)
 }
 
-// Set は、関数を詳しく記録する関数にする。すでにあれば深さを変える。f が domain.DetailedFunction.Validate を
+// Set は、関数を詳しく記録する関数にする。すでにあればスナップショットを取る回数を変える。f が domain.DetailedFunction.Validate を
 // 満たさなければ domain.ErrInvalidArgument を包んで返す。
 func (d *DetailedFunctions) Set(_ context.Context, f domain.DetailedFunction) error {
 	if err := f.Validate(); err != nil {
