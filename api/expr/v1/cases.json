@@ -1,0 +1,966 @@
+{
+  "cases": [
+    {
+      "rule": "extraction",
+      "input": "item",
+      "valid": true,
+      "note": "変数の名前"
+    },
+    {
+      "rule": "extraction",
+      "input": "pod.ObjectMeta.UID",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "podInfo.PodInfo.Pod.ObjectMeta.ResourceVersion",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "status.code",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "pod.ObjectMeta.OwnerReferences[0].UID",
+      "valid": true,
+      "note": "定数の添字"
+    },
+    {
+      "rule": "extraction",
+      "input": "runtime.curg.parentGoid",
+      "valid": true,
+      "note": "今の goroutine"
+    },
+    {
+      "rule": "extraction",
+      "input": "runtime.curg",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "runtime",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "string(e.Kv.Key)",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "string(r.Compare[0].Key)",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "string(evs[i].Kv.Key)",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "evs[i].Kv.ModRevision",
+      "valid": true,
+      "note": "変数の添字"
+    },
+    {
+      "rule": "extraction",
+      "input": "tw.beginRev+1",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "tw.beginRev - 1 + n",
+      "valid": true,
+      "note": "+ と - は左から結ぶ"
+    },
+    {
+      "rule": "extraction",
+      "input": "resp.(*etcdserverpb.TxnResponse).Header.Revision",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "resp.(T).X",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "x.(**T)",
+      "valid": true,
+      "note": "ポインタは何段でも"
+    },
+    {
+      "rule": "extraction",
+      "input": "x.(T).(U)",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "x.(any)",
+      "valid": true,
+      "note": "型の名前は予約した名前の検査をしない"
+    },
+    {
+      "rule": "extraction",
+      "input": "x.(nil)",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "x.(a.true)",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "len(r.Compare)",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "len (x)",
+      "valid": true,
+      "note": "字句のあいだの空白"
+    },
+    {
+      "rule": "extraction",
+      "input": "len(x) + 1",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "a[b.c[0]].d",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "x.y[z.(T).w]",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "x.Y[0].(T)[1]",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "a[0][1]",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "x.y.z.w",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "x.true",
+      "valid": true,
+      "note": "\".\" の後ろの名前は予約した名前でもよい"
+    },
+    {
+      "rule": "extraction",
+      "input": "x._",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "_x",
+      "valid": true,
+      "note": "_ で始まる名前"
+    },
+    {
+      "rule": "extraction",
+      "input": "名前.x",
+      "valid": true,
+      "note": "Unicode の文字の名前"
+    },
+    {
+      "rule": "extraction",
+      "input": "x . y",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "x. y",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "x [0]",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "x .(T)",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": " x ",
+      "valid": true,
+      "note": "前後の空白"
+    },
+    {
+      "rule": "extraction",
+      "input": "\tx\t",
+      "valid": true,
+      "note": "タブ"
+    },
+    {
+      "rule": "extraction",
+      "input": "42",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "0",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "0x1F",
+      "valid": true,
+      "note": "16進数"
+    },
+    {
+      "rule": "extraction",
+      "input": "0o17",
+      "valid": true,
+      "note": "8進数"
+    },
+    {
+      "rule": "extraction",
+      "input": "07",
+      "valid": true,
+      "note": "0 で始まる8進数"
+    },
+    {
+      "rule": "extraction",
+      "input": "0b1",
+      "valid": true,
+      "note": "2進数"
+    },
+    {
+      "rule": "extraction",
+      "input": "1_000",
+      "valid": true,
+      "note": "数字の区切り"
+    },
+    {
+      "rule": "extraction",
+      "input": "0_7",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "0x_1F",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "x[0x1]",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "99999999999999999999",
+      "valid": true,
+      "note": "範囲は構文では確かめない"
+    },
+    {
+      "rule": "extraction",
+      "input": "\"literal\"",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "\"\"",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "`raw`",
+      "valid": true,
+      "note": "生の文字列"
+    },
+    {
+      "rule": "extraction",
+      "input": "`a\"b`",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "\"\\x41\"",
+      "valid": true,
+      "note": "16進のエスケープ"
+    },
+    {
+      "rule": "extraction",
+      "input": "\"\\101\"",
+      "valid": true,
+      "note": "8進のエスケープ"
+    },
+    {
+      "rule": "extraction",
+      "input": "\"a\\n\"",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "1 + 2",
+      "valid": true,
+      "note": "定数どうし（型の検査は追跡の実装）"
+    },
+    {
+      "rule": "extraction",
+      "input": "\"a\" + \"b\"",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "true + 1",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "true",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "false",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "nil",
+      "valid": true
+    },
+    {
+      "rule": "extraction",
+      "input": "",
+      "valid": false,
+      "note": "取り出す式は空にできない"
+    },
+    {
+      "rule": "extraction",
+      "input": "x == 1",
+      "valid": false,
+      "note": "比べる式は取り出す式にならない"
+    },
+    {
+      "rule": "extraction",
+      "input": "x && y",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "f(x)",
+      "valid": false,
+      "note": "len と string 以外の呼び出し"
+    },
+    {
+      "rule": "extraction",
+      "input": "x.String()",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "len(x, y)",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "len(f(x))",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "len(x...)",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "string(x + 1)",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "string(len(x))",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "len(x).y",
+      "valid": false,
+      "note": "呼び出しの後ろは道筋にならない"
+    },
+    {
+      "rule": "extraction",
+      "input": "string(x)[0]",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x[len(y)]",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "m[\"k\"]",
+      "valid": false,
+      "note": "文字列の添字（map）"
+    },
+    {
+      "rule": "extraction",
+      "input": "s[1:2]",
+      "valid": false,
+      "note": "切り出し"
+    },
+    {
+      "rule": "extraction",
+      "input": "x[a, b]",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x[1+1]",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x[-1]",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x[(0)]",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x[_]",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "&x",
+      "valid": false,
+      "note": "単項の演算子"
+    },
+    {
+      "rule": "extraction",
+      "input": "*p",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "-x",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "-1",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "+x",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "!x",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x * 2",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x / 2",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x % 2",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x << 1",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x | y",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "(x + 1)",
+      "valid": false,
+      "note": "値の中の括弧"
+    },
+    {
+      "rule": "extraction",
+      "input": "x + (y)",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "(x)",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x[1.5]",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "1.5",
+      "valid": false,
+      "note": "小数"
+    },
+    {
+      "rule": "extraction",
+      "input": "1e3",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "'c'",
+      "valid": false,
+      "note": "文字の定数"
+    },
+    {
+      "rule": "extraction",
+      "input": "[]int{1}",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "func() {}",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x.([]int)",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x.(struct{})",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x.(map[int]int)",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x.(func())",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x.(chan int)",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x.(interface{})",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x.(T[int])",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x.(a.b.C)",
+      "valid": false,
+      "note": "型はパッケージの名前.名前まで"
+    },
+    {
+      "rule": "extraction",
+      "input": "x.(type)",
+      "valid": false,
+      "note": "型の switch"
+    },
+    {
+      "rule": "extraction",
+      "input": "nil.x",
+      "valid": false,
+      "note": "予約した名前は道筋の始まりにならない"
+    },
+    {
+      "rule": "extraction",
+      "input": "false.x",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "len.x",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "len",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "string",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "_",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "_.x",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x +",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x; y",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x...",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "08",
+      "valid": false,
+      "note": "8進数に 8 は書けない"
+    },
+    {
+      "rule": "extraction",
+      "input": "1__0",
+      "valid": false,
+      "note": "区切りは1つずつ"
+    },
+    {
+      "rule": "extraction",
+      "input": "\"\\'\"",
+      "valid": false,
+      "note": "\\' は解釈する文字列に書けない"
+    },
+    {
+      "rule": "extraction",
+      "input": "\"\\q\"",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "\"\\uD800\"",
+      "valid": false,
+      "note": "サロゲートの符号位置"
+    },
+    {
+      "rule": "extraction",
+      "input": "a /* c */ + b",
+      "valid": false,
+      "note": "コメントは書けない"
+    },
+    {
+      "rule": "extraction",
+      "input": "a // c",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x /**/",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "\"a\" + /* c */ \"b\"",
+      "valid": false,
+      "note": "コメントは書けない"
+    },
+    {
+      "rule": "extraction",
+      "input": "x\n",
+      "valid": false,
+      "note": "改行は書けない"
+    },
+    {
+      "rule": "extraction",
+      "input": "a +\nb",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "a\n+ b",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x\r\n",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "`a\nb`",
+      "valid": false,
+      "note": "生の文字列の中にも改行は書けない"
+    },
+    {
+      "rule": "extraction",
+      "input": " x",
+      "valid": false,
+      "note": "空白とタブ以外の空白の文字"
+    },
+    {
+      "rule": "extraction",
+      "input": "x\fy",
+      "valid": false
+    },
+    {
+      "rule": "extraction",
+      "input": "x\u0000",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "",
+      "valid": true,
+      "note": "空の条件は常に観測する"
+    },
+    {
+      "rule": "condition",
+      "input": "len(r.Compare) > 0",
+      "valid": true
+    },
+    {
+      "rule": "condition",
+      "input": "err == nil",
+      "valid": true
+    },
+    {
+      "rule": "condition",
+      "input": "resp.Succeeded",
+      "valid": true,
+      "note": "比べる記号のない値"
+    },
+    {
+      "rule": "condition",
+      "input": "x != 1 && (y < 2 || z >= 3)",
+      "valid": true
+    },
+    {
+      "rule": "condition",
+      "input": "name == \"web-1\"",
+      "valid": true
+    },
+    {
+      "rule": "condition",
+      "input": "a.b <= c.d - 1",
+      "valid": true
+    },
+    {
+      "rule": "condition",
+      "input": "ok == true",
+      "valid": true
+    },
+    {
+      "rule": "condition",
+      "input": "((a))",
+      "valid": true,
+      "note": "条件を囲む括弧"
+    },
+    {
+      "rule": "condition",
+      "input": "a > 1 && b",
+      "valid": true
+    },
+    {
+      "rule": "condition",
+      "input": "a && (b)",
+      "valid": true
+    },
+    {
+      "rule": "condition",
+      "input": "a < b || c && d",
+      "valid": true,
+      "note": "&& は || より強く結び付く"
+    },
+    {
+      "rule": "condition",
+      "input": "nil == nil",
+      "valid": true
+    },
+    {
+      "rule": "condition",
+      "input": "a == 1 + 2",
+      "valid": true,
+      "note": "+ と - は比べる記号より強く結び付く"
+    },
+    {
+      "rule": "condition",
+      "input": "1 + 2 == a - b",
+      "valid": true
+    },
+    {
+      "rule": "condition",
+      "input": "a == b && c",
+      "valid": true
+    },
+    {
+      "rule": "condition",
+      "input": "((a == 1) || (b == 2)) && c",
+      "valid": true
+    },
+    {
+      "rule": "condition",
+      "input": "len(x) >= 0 && string(y) == \"z\"",
+      "valid": true
+    },
+    {
+      "rule": "condition",
+      "input": "a&&b||c",
+      "valid": true
+    },
+    {
+      "rule": "condition",
+      "input": "f(x) == 1",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "x == y == z",
+      "valid": false,
+      "note": "比べる記号はつなげない"
+    },
+    {
+      "rule": "condition",
+      "input": "a < b < c",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "!ok",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "!(a)",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "x = 1",
+      "valid": false,
+      "note": "代入"
+    },
+    {
+      "rule": "condition",
+      "input": "(x == 1",
+      "valid": false,
+      "note": "閉じない括弧"
+    },
+    {
+      "rule": "condition",
+      "input": "x * 2 > 1",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "m[\"k\"] != nil",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "(a + b) > 1",
+      "valid": false,
+      "note": "値の中の括弧"
+    },
+    {
+      "rule": "condition",
+      "input": "(a) == 1",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "a == (1)",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "(a == 1) == true",
+      "valid": false,
+      "note": "括弧で囲んだ条件は比べられない"
+    },
+    {
+      "rule": "condition",
+      "input": "a == -1",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "a & b",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "a ^ b",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "a &^ b",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "a <- b",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "a ||",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "a &&& b",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "a\n&& b",
+      "valid": false,
+      "note": "改行は書けない"
+    },
+    {
+      "rule": "condition",
+      "input": "a &&\nb",
+      "valid": false
+    },
+    {
+      "rule": "condition",
+      "input": "a == 1 // c",
+      "valid": false,
+      "note": "コメントは書けない"
+    }
+  ]
+}
