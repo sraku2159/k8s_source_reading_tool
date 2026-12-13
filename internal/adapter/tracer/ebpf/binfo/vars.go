@@ -41,14 +41,6 @@ type Piece struct {
 	Size   int
 }
 
-// spReg は、アーキテクチャのスタックポインタの DWARF の番号。
-func (a Arch) spReg() int {
-	if a == ARM64 {
-		return 31
-	}
-	return 7
-}
-
 // Vars は、関数 f の番地 pc で見える引数とローカル変数を、宣言の順に返す。line が 0 より大きいときは、
 // その行より後で宣言したローカル変数を除く（Delve と同じく、まだ値の入っていない変数を見せない）。
 func (b *Binary) Vars(f *Func, pc uint64, line int) ([]Var, error) {

@@ -137,4 +137,8 @@ v7.2 の [`kernel/trace/trace_uprobe.c`](https://github.com/torvalds/linux/blob/
 
 ## OrbStack への報告
 
-本人が決めることにしています（#360）。報告するなら、上の再現の手順と、修正が stable の 7.3.7 と 6.18.66 に入っていることが材料になります。
+報告しないことにしました（本人が決めました。#360）。
+
+## 記録
+
+比べた案と選んだ理由は [docs/experiments/0022](../../docs/experiments/0022-tracefs-uprobe-panic.md) にまとめました。

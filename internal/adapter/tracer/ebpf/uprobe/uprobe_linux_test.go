@@ -135,7 +135,7 @@ func run(t *testing.T, b testtarget.Build, how uprobe.Method, line int) {
 	progs := make([]*expr.Program, len(probes))
 	dup := map[uint64]int{}
 	for i, p := range probes {
-		if progs[i], err = expr.Compile(bin, p.vars, p.cond, p.extract); err != nil {
+		if progs[i], err = expr.CompileWithValues(bin, p.vars, p.cond, p.extract); err != nil {
 			t.Fatal(err)
 		}
 		if err := o.Set(p.addr, dup[p.addr], uint32(i), p.flags, progs[i]); err != nil {
