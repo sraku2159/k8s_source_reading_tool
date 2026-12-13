@@ -1,0 +1,5 @@
+steps 209
+kube-controller-manager 83
+etcd 70
+kube-apiserver 32
+kube-scheduler 24

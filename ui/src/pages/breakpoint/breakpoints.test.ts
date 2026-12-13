@@ -6,6 +6,7 @@ import {
   describeBreakpointError,
   describeLocation,
   describeStopLocation,
+  overlapNotice,
   parseLocation,
   reduceStops,
   sortedStops,
@@ -56,6 +57,15 @@ describe("describing locations", () => {
     expect(describeStopLocation(stop("etcd", 1n), [bp])).toBe("a.go:3");
     expect(describeStopLocation(stop("etcd", 1n, ""), [bp])).toBe("（外したブレークポイント）");
     expect(describeStopLocation(stop("etcd", 1n, "b9"), [bp])).toBe("b9");
+  });
+});
+
+describe("overlapNotice", () => {
+  it("says the line does not stop and names the probes, only when they overlap", () => {
+    expect(overlapNotice(create(BreakpointSchema, { id: "b1", overlaps: ["kcm-line", "kcm-other"] }))).toBe(
+      "この行には観測する箇所があるので止まりません。1行ずらしてください（観測する箇所: kcm-line, kcm-other）",
+    );
+    expect(overlapNotice(create(BreakpointSchema, { id: "b1" }))).toBeUndefined();
   });
 });
 

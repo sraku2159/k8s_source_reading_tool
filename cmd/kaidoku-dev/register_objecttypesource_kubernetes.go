@@ -14,10 +14,14 @@ func init() {
 	})
 }
 
-// kubernetesConfig は、子プロセスで起動したクラスタの admin の kubeconfig を指す。証明書のディレクトリは
-// register_componentruntime_process.go の Dir（<WorkDir>/components）の certs で、admin.kubeconfig は
-// componentcatalog/builtin の kube-apiserver の定義が頼む証明書 admin から書き出される。kubeconfig は呼ぶたびに
-// 読むので、クラスタがまだ起動していなくても作れる。
+// kubernetesConfig は、クラスタの admin の kubeconfig を指す。env.Kubeconfig があればそれ（バックエンドの箱が、
+// 置かれた認証局で作ったもの。backendkubeconfig.go）を指す。なければ、子プロセスで起動したクラスタのもので、
+// 証明書のディレクトリは register_componentruntime_process.go の Dir（<WorkDir>/components）の certs、
+// admin.kubeconfig は componentcatalog/builtin の kube-apiserver の定義が頼む証明書 admin から書き出される。
+// kubeconfig は呼ぶたびに読むので、クラスタがまだ起動していなくても作れる。
 func kubernetesConfig(env Env) kubernetes.Config {
-	return kubernetes.Config{Kubeconfig: filepath.Join(env.WorkDir, "components", "certs", "admin.kubeconfig")}
+	if env.Kubeconfig != "" {
+		return kubernetes.Config{Kubeconfig: env.Kubeconfig}
+	}
+	return kubernetes.Config{Kubeconfig: filepath.Join(env.WorkDir, "components", "certs", adminCertificate+".kubeconfig")}
 }

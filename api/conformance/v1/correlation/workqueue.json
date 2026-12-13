@@ -1,0 +1,24 @@
+{
+  "name": "workqueue",
+  "note": "0002 の kube-controller-manager の workqueue。処理されていない web の追加が2回、db の追加が1回あり、そのあとで web を1回取り出す。sync の最中の追加は次の取り出しの処理になる。関係のないコンポーネントの同じキーと、同じ goroutine の ID は結ばない。取り出しまでの同じキーの追加は1つのまとまりになる。",
+  "checkTruth": true,
+  "events": [
+    {"id":"e0","truth":"web-1","event":{"probe":"kcm-workqueue-add","component":"kube-controller-manager","goroutine":"120","time":"2023-11-14T22:13:20Z","extracted":{"key":"default/web"}}},
+    {"id":"e1","truth":"db-1","event":{"probe":"kcm-workqueue-add","component":"kube-controller-manager","goroutine":"121","time":"2023-11-14T22:13:20.001Z","extracted":{"key":"default/db"}}},
+    {"id":"e2","truth":"web-1","event":{"probe":"kcm-workqueue-add","component":"kube-controller-manager","goroutine":"122","time":"2023-11-14T22:13:20.002Z","extracted":{"key":"default/web"}}},
+    {"id":"e3","truth":"web-1","event":{"probe":"kcm-deployment-sync","component":"kube-controller-manager","goroutine":"300","time":"2023-11-14T22:13:20.003Z","extracted":{"key":"default/web"}}},
+    {"id":"e4","truth":"web-2","event":{"probe":"kcm-workqueue-add","component":"kube-controller-manager","goroutine":"120","time":"2023-11-14T22:13:20.004Z","extracted":{"key":"default/web"}}},
+    {"id":"e5","event":{"probe":"kcm-deployment-sync","component":"kube-scheduler","goroutine":"300","time":"2023-11-14T22:13:20.005Z","extracted":{"key":"default/web"}}},
+    {"id":"e6","truth":"db-1","event":{"probe":"kcm-deployment-sync","component":"kube-controller-manager","goroutine":"301","time":"2023-11-14T22:13:20.006Z","extracted":{"key":"default/db"}}},
+    {"id":"e7","truth":"web-2","event":{"probe":"kcm-deployment-sync","component":"kube-controller-manager","goroutine":"300","time":"2023-11-14T22:13:20.007Z","extracted":{"key":"default/web"}}}
+  ],
+  "wantLinks": [
+    {"rule":"workqueue-key","from":"e0","to":"e3","basis":[{"kind":"workqueue-key","value":"kube-controller-manager/default/web"}]},
+    {"rule":"workqueue-key","from":"e1","to":"e6","basis":[{"kind":"workqueue-key","value":"kube-controller-manager/default/db"}]},
+    {"rule":"workqueue-key","from":"e2","to":"e3","basis":[{"kind":"workqueue-key","value":"kube-controller-manager/default/web"}]},
+    {"rule":"workqueue-key","from":"e4","to":"e7","basis":[{"kind":"workqueue-key","value":"kube-controller-manager/default/web"}]}
+  ],
+  "wantMerges": [
+    {"rule":"workqueue-key","events":["e0","e2"],"key":{"kind":"workqueue-key","value":"kube-controller-manager/default/web"}}
+  ]
+}

@@ -1,0 +1,58 @@
+// 関連付けのルールの場面のデータ（docs/decisions/0012-portable-formats.md の移す順番の5、#349）。
+//
+// api/conformance/v1/correlation/*.json は、1つのファイルに1つの CorrelationScenario を protobuf の JSON の形
+// （protojson、項目の名前は lowerCamel）で書く。ほかの言語で関連付けを実装したときも、同じファイルで答え合わせが
+// できるようにする。Go では internal/adapter/correlationrule/builtin のテストが読む。
+//
+// 答え合わせの手順: 組み込みのすべてのルールについて、events のすべての順序付きの組（同じイベントどうしは除く）を
+// Link で判定して候補を作り、Select で絞る。残った関連付けの全体が want_links と（並びによらず）一致し、Merges の
+// 結果の全体が want_merges と一致すること。check_truth が true なら、want_links はどれも、truth が空でなく等しい
+// イベントどうしを結んでいること（データの側の確かめ）。
+syntax = "proto3";
+
+package kaidoku.conformance.v1;
+
+import "agent/v1/agent.proto";
+import "trace/v1/trace.proto";
+
+// CorrelationScenario は、1つの場面。
+message CorrelationScenario {
+  // name は場面の名前（ファイルの名前と同じ）。
+  string name = 1;
+  // note は、場面に入れた揺れと、確かめたいこと。
+  string note = 2;
+  // events は観測した順のイベント。
+  repeated ScenarioEvent events = 3;
+  // want_links は、組み込みのルールが残すべき関連付けのすべて。
+  repeated ScenarioLink want_links = 4;
+  // want_merges は、組み込みのルールの Merges が返すべきまとまりのすべて。
+  repeated ScenarioMerge want_merges = 5;
+  // check_truth が true なら、want_links はどれも同じ処理（truth）のイベントどうしを結ぶ。
+  bool check_truth = 6;
+}
+
+// ScenarioEvent は、場面の中の1つのイベント。
+message ScenarioEvent {
+  // id は場面の中で一意の名前。want_links と want_merges はこの名前で指す。
+  string id = 1;
+  // truth は、データを作る側が付けた「どの処理のイベントか」の印。ルールの入力ではない。空はどの処理でもない。
+  string truth = 2;
+  kaidoku.agent.v1.Event event = 3;
+}
+
+// ScenarioLink は、残すべき関連付け1つ。
+message ScenarioLink {
+  string rule = 1;
+  string from = 2;
+  string to = 3;
+  // basis は Link が返す根拠のキー（並びも含めて一致すること）。
+  repeated kaidoku.trace.v1.CorrelationKey basis = 4;
+}
+
+// ScenarioMerge は、Merges が返すべきまとまり1つ。
+message ScenarioMerge {
+  string rule = 1;
+  // events は、まとまりに入るイベントの id（観測した順）。
+  repeated string events = 2;
+  kaidoku.trace.v1.CorrelationKey key = 3;
+}

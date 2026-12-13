@@ -151,7 +151,16 @@ func locationToProto(l domain.Location) *uiv1.BreakpointLocation {
 }
 
 func breakpointToProto(b usecase.BreakpointInfo) *uiv1.Breakpoint {
-	return &uiv1.Breakpoint{Id: string(b.ID), Component: string(b.Component), Location: locationToProto(b.Location)}
+	overlaps := make([]string, len(b.Overlaps))
+	for i, id := range b.Overlaps {
+		overlaps[i] = string(id)
+	}
+	return &uiv1.Breakpoint{
+		Id:        string(b.ID),
+		Component: string(b.Component),
+		Location:  locationToProto(b.Location),
+		Overlaps:  overlaps,
+	}
 }
 
 func breakpointStopToProto(s usecase.BreakpointStop) *uiv1.BreakpointStopped {

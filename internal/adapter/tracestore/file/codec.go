@@ -23,6 +23,8 @@ type codec struct {
 	result func([]byte) (domain.TraceResult, error)
 	// mark は、スナップショットの印の1行を読む。印のない版（2、3）では nil にし、snapshots.jsonl を読まない。
 	mark func([]byte) (domain.SnapshotMark, error)
+	// restart は、起動し直した印の1行を読む。印のない版（2、3）では nil にし、restarts.jsonl を読まない。
+	restart func([]byte) (domain.RestartMark, error)
 }
 
 // codecs は、読める版ごとの読み方。版を上げるときは、古い版を読めるならここに残し、読めないなら除く。
@@ -38,6 +40,9 @@ var codecs = map[int]codec{
 		values: decodeProto(func(p *tracev1.ValuesLine) (domain.StepValues, error) { return valuesFromProto(p), nil }),
 		result: decodeProto(func(p *tracev1.Result) (domain.TraceResult, error) { return resultFromProto(p), nil }),
 		mark:   decodeProto(func(p *tracev1.SnapshotMark) (domain.SnapshotMark, error) { return markFromProto(p), nil }),
+		restart: decodeProto(func(p *tracev1.RestartMark) (domain.RestartMark, error) {
+			return restartFromProto(p), nil
+		}),
 	},
 }
 

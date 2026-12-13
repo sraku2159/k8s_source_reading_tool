@@ -52,10 +52,15 @@ export function describeStopLocation(stop: BreakpointStopped, breakpoints: reado
 }
 
 /**
- * 観測している行と同じ行に置こうとしたときに出す文。その行では止まらないので、1行ずらしてもらう
- * （本人の決めた案A）。バックエンドが重なりを返すようになったら、その結果からこの文を出す。
+ * 観測する箇所と同じ行に置いたときに出す文（本人の決めた案A）。その行では止まらないので、1行ずらしてもらう。
+ * ブレークポイントは置いたままにする。
  */
-export const noStopNotice = "ここは止まりません。観測している行と同じ行なので、1行ずらしてください";
+export const noStopNotice = "この行には観測する箇所があるので止まりません。1行ずらしてください";
+
+/** ブレークポイントが観測する箇所と重なっているときの知らせ。重なっていなければ undefined。 */
+export function overlapNotice(bp: Breakpoint): string | undefined {
+  return bp.overlaps.length === 0 ? undefined : `${noStopNotice}（観測する箇所: ${bp.overlaps.join(", ")}）`;
+}
 
 /** 止まっているコンポーネントの集まり（コンポーネントの名前から止まった位置）。 */
 export type Stops = ReadonlyMap<string, BreakpointStopped>;

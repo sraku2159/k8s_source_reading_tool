@@ -2,8 +2,9 @@
 
 [#282](https://github.com/sraku2159/k8s_source_reading_tool/issues/282)。Mac（Apple Silicon、OrbStack）で `kaidoku-dev up` を打ち、フェーズ1の箱（コンポーネント4つ、ビルド、バックエンド）がそろって UI が開くかを確かめます。上から順にコピーして貼るだけで動かせるようにまとめました。
 
-- 所要時間: 30分ほど（初回のイメージのビルドが大半）。
+- 所要時間: 50分ほど（初回のイメージのビルドと、手順 4a のクラスタのビルドが大半）。
 - この手順は Mac では試していません。ここの Linux の VM で、Dockerfile を使わない簡単なイメージに置き換えて、`up`、2回目の `up`、`down` を確かめました。Dockerfile の apt と Go の段は、ここではネットワークが届かず通せていません。この手順で初めて通します。
+- クラスタの起動（手順 4a）は、ここの VM で代わりのイメージを使って通しました（実験 0018）。Mac では初めてです。
 - 1つの手順が失敗しても、次の手順へ進んでかまいません。失敗した出力も結果として残します。
 - 結果は `experiments/mac-up/results/` にまとまります。最後に push して Claude Duet で知らせます（[手順 7](#7-結果を送る)）。
 
@@ -75,6 +76,50 @@ curl -sS -H 'Content-Type: application/json' -d '{}' \
 
 画面の見た目に気づいたことがあれば、Claude Duet に一言送ってください。
 
+## 4a. クラスタを起動して Node を見る
+
+main に #325、#326、#327 の直しが入っていることが前提です（入る前の版では起動の途中で止まります）。20分ほどかかります（Kubernetes と etcd のソースの取得と、4つのビルド）。ここの Linux の VM では、同じ流れで4つとも起動し、模擬の Node が Ready になりました（[実験 0018](../../docs/experiments/0018-phase1-cluster-e2e.md)）。
+
+```sh
+curl -sS -H 'Content-Type: application/json' -d '{}' \
+  http://127.0.0.1:8080/api/kaidoku.ui.v1.ClusterService/StartCluster; echo
+for i in $(seq 1 90); do
+  curl -sS -H 'Content-Type: application/json' -d '{}' \
+    http://127.0.0.1:8080/api/kaidoku.ui.v1.ClusterService/GetStatus > $R/status-start.json
+  echo "$(date +%T) $(grep -o '"state":"[a-z]*"' $R/status-start.json | sort | uniq -c | tr -s ' \n' ' ')"
+  [ "$(grep -o '"state":"running"' $R/status-start.json | wc -l)" -eq 4 ] && break
+  sleep 20
+done | tee $R/start.txt
+docker logs --tail 50 kaidoku-backend > $R/log-backend-start.txt 2>&1
+```
+
+見込み: 最後の行が `4 "state":"running"`。UI の全体図でも4つが動いている表示になります。30分たっても running にならないときは、`log-backend-start.txt` に理由が出ています。そのまま次へ進んでかまいません。
+
+続けて、Node と、Deployment を送ったときの Pod の割り当てを見ます。kube-apiserver は Mac に出していないので、admin の kubeconfig を箱から写し、kubectl のイメージを箱と同じネットワークで動かします（この kubectl のイメージは、ここでは取れず試していません）。
+
+```sh
+K=$(mktemp -d)
+for f in admin.kubeconfig admin.crt admin.key; do docker cp kaidoku-backend:/var/lib/kaidoku/kube/$f $K/; done
+kc() { docker run --rm --network kaidoku-kaidoku -v "$K:/var/lib/kaidoku/kube:ro" \
+  -e KUBECONFIG=/var/lib/kaidoku/kube/admin.kubeconfig registry.k8s.io/kubectl:v1.36.0 "$@"; }
+kc get nodes 2>&1 | tee $R/nodes.txt
+for i in 1 2; do kc -n kube-node-lease get lease kaidoku-node-0 -o jsonpath='{.spec.renewTime}{"\n"}'; sleep 10; done 2>&1 | tee $R/lease.txt
+curl -sS -H 'Content-Type: application/json' -d @experiments/phase1-cluster-e2e/deployment.json \
+  http://127.0.0.1:8080/api/kaidoku.ui.v1.ObjectService/SubmitObject | tee $R/submit.json; echo
+sleep 30
+kc get pods -o wide 2>&1 | tee $R/pods.txt
+rm -rf "$K"
+```
+
+見込み:
+
+- `nodes.txt`: `kaidoku-node-0` が `Ready`。
+- `lease.txt`: 2行の時刻が10秒ほど離れている。
+- `submit.json`: Deployment の `uid` が返る。
+- `pods.txt`: `hello-` で始まる Pod が3つ、どれも NODE が `kaidoku-node-0` で `Pending`（kubelet がいないので動きはしません）。
+
+ブラウザでトレースのページを開くと、送信したときの記録が1つ増えています。`submit.json` が `no tracefs` などの記録の開始の誤りなら、eBPF の権限の問題です。結果に残して次へ進んでください。
+
 ## 5. 2回目の up
 
 ```sh
@@ -120,5 +165,4 @@ rm -rf $HOME/kaidoku-up
 
 ## この手順に入れていないこと
 
-- コンポーネントのビルドと起動。初回のビルドは Kubernetes のソースを取ってくるので時間がかかります。up が通ったら、別の手順で試します。Delve は最初のビルドが成功した後に共有の置き場に入ります（[0015](../../docs/decisions/0015-delve-in-shared-volume.md)）。
 - eBPF での追跡とスナップショット。権限と arm64 での読み方は [mac-check](../mac-check/README.md) で確かめます。
