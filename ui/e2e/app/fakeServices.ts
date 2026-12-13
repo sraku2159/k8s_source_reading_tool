@@ -48,7 +48,7 @@ function builtinProbes(): ListedProbeInit[] {
   ];
 }
 
-/** 重さを測ったトレースの ID。測り始めてから2回目の状態の読み取りで、測り終えたことにする。 */
+/** オーバーヘッドを測ったトレースの ID。測り始めてから2回目の状態の読み取りで、測り終えたことにする。 */
 export const overheadTraceId = "t-overhead";
 
 /** Duration の初期値（ミリ秒から）。 */
@@ -198,7 +198,7 @@ export function fakeServices(): FakeServices {
       },
     },
     detailed: {
-      listDetailedFunctions: () => ({ functions: detailed, minDepth: 1, maxDepth: 5 }),
+      listDetailedFunctions: () => ({ functions: detailed, defaultLimit: 3, maxLimit: 20 }),
       setDetailedFunction: (req) => {
         const f = req.function;
         if (!f) {

@@ -12,8 +12,8 @@ test("スナップショットを取ると一覧に出て、確かめてから�
     "スナップショット s1 を取りました。止めた時間: 85 ミリ秒。",
   );
   const s1 = page.getByRole("listitem", { name: "スナップショット s1" });
-  await expect(s1).toContainText("ディスクの使用 500.0 MiB（見かけ 3.0 GiB）");
-  await expect(s1.getByRole("link", { name: "kube-apiserver のダンプの中を見る" })).toBeVisible();
+  await expect(s1).toContainText("ディスクの使用量 500.0 MiB（ファイルの大きさ 3.0 GiB）");
+  await expect(s1.getByRole("link", { name: "kube-apiserver のダンプの goroutine を見る" })).toBeVisible();
 
   await page.getByRole("button", { name: "スナップショットを取る" }).click();
   await expect(page.getByRole("listitem", { name: "スナップショット s2" })).toBeVisible();

@@ -19,10 +19,10 @@ test("組み込みの観測する箇所を外して戻せる", async ({ page }) 
   expect(errors).toEqual([]);
 });
 
-test("組み込みのものをもとに、ID とステップの種類を変えて足し、足したものを外せる", async ({ page }) => {
+test("組み込みのものをコピーして、ID とステップの種類を変えて足し、足したものを外せる", async ({ page }) => {
   const errors = collectErrors(page);
   await openAt(page, probesPage);
-  await page.getByRole("button", { name: "kcm-deployment-sync をもとに足す" }).click();
+  await page.getByRole("button", { name: "kcm-deployment-sync をコピーして足す" }).click();
   const form = page.getByRole("form", { name: "観測する箇所を足す" });
   await expect(form.getByRole("textbox", { name: "ID" })).toHaveValue("kcm-deployment-sync");
   await form.getByRole("textbox", { name: "ID" }).fill("manual-sync");
