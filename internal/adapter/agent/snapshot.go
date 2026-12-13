@@ -98,7 +98,8 @@ type snapshots struct {
 	frozen map[domain.ComponentName]domain.Process
 	// timer は、止めたプロセスを自動で動かす。
 	timer *time.Timer
-	views map[SnapshotViewID]port.SnapshotView
+	// views は、開いたダンプ（スナップショットと、詳しく記録する関数のスナップショット）。mu とは別の鍵で守る。
+	views *registry[SnapshotViewID, port.SnapshotView]
 	// thawed は、止めていたプロセスを動かしたあとに、その PID で呼ぶ（止めていたスナップショットを取る仕組みの再開）。
 	// nil なら呼ばない。
 	thawed func(ctx context.Context, pids []int) error
@@ -111,7 +112,7 @@ func newSnapshots(cfg SnapshotConfig) (*snapshots, error) {
 	if cfg.MaxFreeze <= 0 {
 		cfg.MaxFreeze = DefaultMaxFreeze
 	}
-	return &snapshots{cfg: cfg, views: map[SnapshotViewID]port.SnapshotView{}}, nil
+	return &snapshots{cfg: cfg, views: newRegistry[SnapshotViewID, port.SnapshotView]("snapshot view")}, nil
 }
 
 // pathElement は、s が1つのパスの要素として使えるかを確かめる。
@@ -193,11 +194,7 @@ func (s *snapshots) close(ctx context.Context) error {
 	if s.cfg.Dumper != nil {
 		errs = append(errs, s.thaw(ctx))
 	}
-	s.mu.Lock()
-	views := s.views
-	s.views = map[SnapshotViewID]port.SnapshotView{}
-	s.mu.Unlock()
-	for _, v := range views {
+	for _, v := range s.views.drain() {
 		errs = append(errs, v.Close(ctx))
 	}
 	return errors.Join(errs...)
@@ -417,31 +414,12 @@ func (a *Agent) OpenSnapshot(ctx context.Context, id domain.SnapshotID, componen
 	if err != nil {
 		return "", err
 	}
-	return s.addView(v), nil
-}
-
-// addView は、開いたダンプ v を表に置き、その ID を返す。
-func (s *snapshots) addView(v port.SnapshotView) SnapshotViewID {
-	id := SnapshotViewID(newID())
-	s.mu.Lock()
-	s.views[id] = v
-	s.mu.Unlock()
-	return id
-}
-
-func (s *snapshots) view(id SnapshotViewID) (port.SnapshotView, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	v, ok := s.views[id]
-	if !ok {
-		return nil, fmt.Errorf("agent: snapshot view %q: %w", id, domain.ErrNotFound)
-	}
-	return v, nil
+	return s.views.add(v), nil
 }
 
 // SnapshotGoroutines は SnapshotAPI を満たす。
 func (a *Agent) SnapshotGoroutines(ctx context.Context, id SnapshotViewID) ([]domain.Goroutine, error) {
-	v, err := a.snap.view(id)
+	v, err := a.snap.views.get(id)
 	if err != nil {
 		return nil, err
 	}
@@ -450,7 +428,7 @@ func (a *Agent) SnapshotGoroutines(ctx context.Context, id SnapshotViewID) ([]do
 
 // SnapshotStack は SnapshotAPI を満たす。
 func (a *Agent) SnapshotStack(ctx context.Context, id SnapshotViewID, g domain.GoroutineID, depth int) ([]domain.Frame, []domain.FrameValues, error) {
-	v, err := a.snap.view(id)
+	v, err := a.snap.views.get(id)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -459,7 +437,7 @@ func (a *Agent) SnapshotStack(ctx context.Context, id SnapshotViewID, g domain.G
 
 // SnapshotLoadValue は SnapshotAPI を満たす。
 func (a *Agent) SnapshotLoadValue(ctx context.Context, id SnapshotViewID, ref domain.ValueRef) (domain.Value, error) {
-	v, err := a.snap.view(id)
+	v, err := a.snap.views.get(id)
 	if err != nil {
 		return domain.Value{}, err
 	}
@@ -468,13 +446,9 @@ func (a *Agent) SnapshotLoadValue(ctx context.Context, id SnapshotViewID, ref do
 
 // CloseSnapshot は SnapshotAPI を満たす。
 func (a *Agent) CloseSnapshot(ctx context.Context, id SnapshotViewID) error {
-	s := a.snap
-	s.mu.Lock()
-	v, ok := s.views[id]
-	delete(s.views, id)
-	s.mu.Unlock()
-	if !ok {
-		return fmt.Errorf("agent: snapshot view %q: %w", id, domain.ErrNotFound)
+	v, err := a.snap.views.take(id)
+	if err != nil {
+		return err
 	}
 	return v.Close(ctx)
 }
