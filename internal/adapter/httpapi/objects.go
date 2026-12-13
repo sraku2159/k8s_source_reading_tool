@@ -22,6 +22,7 @@ import (
 type objectService struct {
 	types     port.ObjectTypeSource
 	submitter port.ObjectSubmitter
+	recording Recording
 }
 
 var _ uiv1connect.ObjectServiceHandler = objectService{}
@@ -60,6 +61,9 @@ func (o objectService) SubmitObject(ctx context.Context, req *connect.Request[ui
 	}
 	obj, err := objectFromManifest([]byte(req.Msg.GetManifest()))
 	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := startRecordingFor(ctx, o.recording, obj, op); err != nil {
 		return nil, toConnectError(err)
 	}
 	res, err := o.submitter.Submit(ctx, obj, op)

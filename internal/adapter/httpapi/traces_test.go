@@ -164,7 +164,7 @@ func TestGetTraceReturnsStepsLinksMergesAndRepetitions(t *testing.T) {
 	marks := []domain.SnapshotMark{{ID: "snap-1", TakenAt: at(3)}}
 	id := addTrace(t, f.traces, deploymentHeader("web", "aaa", traceStart), steps, nil, marks, result)
 
-	res, err := f.traceClient().GetTrace(t.Context(), connect.NewRequest(&uiv1.GetTraceRequest{Id: string(id)}))
+	res, err := f.traceClient().GetTrace(t.Context(), connect.NewRequest(&uiv1.GetTraceRequest{Id: string(id), IncludeUnrelated: true}))
 	if err != nil {
 		t.Fatal(err)
 	}

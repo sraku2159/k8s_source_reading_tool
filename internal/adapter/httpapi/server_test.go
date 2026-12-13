@@ -117,8 +117,9 @@ func newFixture(t *testing.T) *fixture {
 	return newFixtureWith(t, nil)
 }
 
-// newFixtureWith は送信先を submitter に差し替えた fixture を返す。nil なら偽の送信先を使う。
-func newFixtureWith(t *testing.T, submitter coreport.ObjectSubmitter) *fixture {
+// newFixtureWith は送信先を submitter に差し替えた fixture を返す。nil なら偽の送信先を使う。opts は、サーバーを作る
+// 前に設定を変える（記録の操作を足すときなど）。
+func newFixtureWith(t *testing.T, submitter coreport.ObjectSubmitter, opts ...func(*httpapi.Config)) *fixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	f := &fixture{cluster: newStub(), settings: &stubSettings{}, logs: newStubLogs(), objects: objecttypesourcefake.New(), submitter: objectsubmitterfake.New(), traces: tracestorefake.New(), events: eventrpc.New(eventrpc.Config{})}
@@ -145,7 +146,7 @@ func newFixtureWith(t *testing.T, submitter coreport.ObjectSubmitter) *fixture {
 	}
 	// テストは f.traces に書き、サーバーはそれを開き直したものから読む（保存してから開き直しても同じに読める。
 	// 拡張性の受入条件のうち API の部分）。
-	f.server, err = httpapi.New(httpapi.Config{
+	cfg := httpapi.Config{
 		Cluster:      f.cluster,
 		Components:   catalog,
 		Settings:     f.settings,
@@ -159,7 +160,11 @@ func newFixtureWith(t *testing.T, submitter coreport.ObjectSubmitter) *fixture {
 		UI:           fstest.MapFS{"index.html": {Data: []byte("<html>index</html>")}, "assets/app.js": {Data: []byte("js")}},
 		Port:         port,
 		Context:      ctx,
-	})
+	}
+	for _, o := range opts {
+		o(&cfg)
+	}
+	f.server, err = httpapi.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

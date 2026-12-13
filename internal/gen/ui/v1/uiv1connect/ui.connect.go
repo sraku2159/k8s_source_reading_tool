@@ -89,6 +89,15 @@ const (
 	// TraceServiceGetStepValuesProcedure is the fully-qualified name of the TraceService's
 	// GetStepValues RPC.
 	TraceServiceGetStepValuesProcedure = "/kaidoku.ui.v1.TraceService/GetStepValues"
+	// TraceServiceStartRecordingProcedure is the fully-qualified name of the TraceService's
+	// StartRecording RPC.
+	TraceServiceStartRecordingProcedure = "/kaidoku.ui.v1.TraceService/StartRecording"
+	// TraceServiceStopRecordingProcedure is the fully-qualified name of the TraceService's
+	// StopRecording RPC.
+	TraceServiceStopRecordingProcedure = "/kaidoku.ui.v1.TraceService/StopRecording"
+	// TraceServiceGetRecordingProcedure is the fully-qualified name of the TraceService's GetRecording
+	// RPC.
+	TraceServiceGetRecordingProcedure = "/kaidoku.ui.v1.TraceService/GetRecording"
 	// EventServiceWatchEventsProcedure is the fully-qualified name of the EventService's WatchEvents
 	// RPC.
 	EventServiceWatchEventsProcedure = "/kaidoku.ui.v1.EventService/WatchEvents"
@@ -545,11 +554,21 @@ type TraceServiceClient interface {
 	// ListTraces は、条件に合うトレースの要約を、送信した時刻の新しいものから順に返す。
 	ListTraces(context.Context, *connect.Request[v1.ListTracesRequest]) (*connect.Response[v1.ListTracesResponse], error)
 	// GetTrace は、1つのトレースを返す。ステップの値は含めない（GetStepValues で読む）。id が空なら invalid_argument、
-	// 知らない ID は not_found を返す。
+	// 知らない ID は not_found を返す。既定では、送信したデータに関係しない処理（Result.unrelated）のステップを除いて返す
+	// （docs/decisions/0016-trace-filtering.md の扱い1）。
 	GetTrace(context.Context, *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error)
 	// GetStepValues は、ステップのスタックの各フレームの引数とローカル変数の値を返す。trace_id か step_id が空なら
 	// invalid_argument、知らないトレースやステップは not_found を返す。
 	GetStepValues(context.Context, *connect.Request[v1.GetStepValuesRequest]) (*connect.Response[v1.GetStepValuesResponse], error)
+	// StartRecording は、送信を待たずに記録を始める（kubectl など UI 以外から送るとき）。送信したオブジェクトが分からないので、
+	// 関係する処理には絞らない。記録の途中なら already_exists、動いているコンポーネントがなければ failed_precondition を返す。
+	// UI から送信したとき（ObjectService.SubmitObject）は、記録の途中でなければ、送信したオブジェクトで自動で記録を始める。
+	StartRecording(context.Context, *connect.Request[v1.StartRecordingRequest]) (*connect.Response[v1.StartRecordingResponse], error)
+	// StopRecording は記録を終えて、完了したトレースの ID を返す。記録していなければ not_found を返す。記録は、新しい
+	// ステップが一定時間届かないとき、上限の時間に達したとき、コンポーネントが止まったときにも自動で終わる。
+	StopRecording(context.Context, *connect.Request[v1.StopRecordingRequest]) (*connect.Response[v1.StopRecordingResponse], error)
+	// GetRecording は、記録の途中のトレースの ID を返す。記録していなければ recording は false。
+	GetRecording(context.Context, *connect.Request[v1.GetRecordingRequest]) (*connect.Response[v1.GetRecordingResponse], error)
 }
 
 // NewTraceServiceClient constructs a client for the kaidoku.ui.v1.TraceService service. By default,
@@ -581,14 +600,35 @@ func NewTraceServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(traceServiceMethods.ByName("GetStepValues")),
 			connect.WithClientOptions(opts...),
 		),
+		startRecording: connect.NewClient[v1.StartRecordingRequest, v1.StartRecordingResponse](
+			httpClient,
+			baseURL+TraceServiceStartRecordingProcedure,
+			connect.WithSchema(traceServiceMethods.ByName("StartRecording")),
+			connect.WithClientOptions(opts...),
+		),
+		stopRecording: connect.NewClient[v1.StopRecordingRequest, v1.StopRecordingResponse](
+			httpClient,
+			baseURL+TraceServiceStopRecordingProcedure,
+			connect.WithSchema(traceServiceMethods.ByName("StopRecording")),
+			connect.WithClientOptions(opts...),
+		),
+		getRecording: connect.NewClient[v1.GetRecordingRequest, v1.GetRecordingResponse](
+			httpClient,
+			baseURL+TraceServiceGetRecordingProcedure,
+			connect.WithSchema(traceServiceMethods.ByName("GetRecording")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // traceServiceClient implements TraceServiceClient.
 type traceServiceClient struct {
-	listTraces    *connect.Client[v1.ListTracesRequest, v1.ListTracesResponse]
-	getTrace      *connect.Client[v1.GetTraceRequest, v1.GetTraceResponse]
-	getStepValues *connect.Client[v1.GetStepValuesRequest, v1.GetStepValuesResponse]
+	listTraces     *connect.Client[v1.ListTracesRequest, v1.ListTracesResponse]
+	getTrace       *connect.Client[v1.GetTraceRequest, v1.GetTraceResponse]
+	getStepValues  *connect.Client[v1.GetStepValuesRequest, v1.GetStepValuesResponse]
+	startRecording *connect.Client[v1.StartRecordingRequest, v1.StartRecordingResponse]
+	stopRecording  *connect.Client[v1.StopRecordingRequest, v1.StopRecordingResponse]
+	getRecording   *connect.Client[v1.GetRecordingRequest, v1.GetRecordingResponse]
 }
 
 // ListTraces calls kaidoku.ui.v1.TraceService.ListTraces.
@@ -606,16 +646,41 @@ func (c *traceServiceClient) GetStepValues(ctx context.Context, req *connect.Req
 	return c.getStepValues.CallUnary(ctx, req)
 }
 
+// StartRecording calls kaidoku.ui.v1.TraceService.StartRecording.
+func (c *traceServiceClient) StartRecording(ctx context.Context, req *connect.Request[v1.StartRecordingRequest]) (*connect.Response[v1.StartRecordingResponse], error) {
+	return c.startRecording.CallUnary(ctx, req)
+}
+
+// StopRecording calls kaidoku.ui.v1.TraceService.StopRecording.
+func (c *traceServiceClient) StopRecording(ctx context.Context, req *connect.Request[v1.StopRecordingRequest]) (*connect.Response[v1.StopRecordingResponse], error) {
+	return c.stopRecording.CallUnary(ctx, req)
+}
+
+// GetRecording calls kaidoku.ui.v1.TraceService.GetRecording.
+func (c *traceServiceClient) GetRecording(ctx context.Context, req *connect.Request[v1.GetRecordingRequest]) (*connect.Response[v1.GetRecordingResponse], error) {
+	return c.getRecording.CallUnary(ctx, req)
+}
+
 // TraceServiceHandler is an implementation of the kaidoku.ui.v1.TraceService service.
 type TraceServiceHandler interface {
 	// ListTraces は、条件に合うトレースの要約を、送信した時刻の新しいものから順に返す。
 	ListTraces(context.Context, *connect.Request[v1.ListTracesRequest]) (*connect.Response[v1.ListTracesResponse], error)
 	// GetTrace は、1つのトレースを返す。ステップの値は含めない（GetStepValues で読む）。id が空なら invalid_argument、
-	// 知らない ID は not_found を返す。
+	// 知らない ID は not_found を返す。既定では、送信したデータに関係しない処理（Result.unrelated）のステップを除いて返す
+	// （docs/decisions/0016-trace-filtering.md の扱い1）。
 	GetTrace(context.Context, *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error)
 	// GetStepValues は、ステップのスタックの各フレームの引数とローカル変数の値を返す。trace_id か step_id が空なら
 	// invalid_argument、知らないトレースやステップは not_found を返す。
 	GetStepValues(context.Context, *connect.Request[v1.GetStepValuesRequest]) (*connect.Response[v1.GetStepValuesResponse], error)
+	// StartRecording は、送信を待たずに記録を始める（kubectl など UI 以外から送るとき）。送信したオブジェクトが分からないので、
+	// 関係する処理には絞らない。記録の途中なら already_exists、動いているコンポーネントがなければ failed_precondition を返す。
+	// UI から送信したとき（ObjectService.SubmitObject）は、記録の途中でなければ、送信したオブジェクトで自動で記録を始める。
+	StartRecording(context.Context, *connect.Request[v1.StartRecordingRequest]) (*connect.Response[v1.StartRecordingResponse], error)
+	// StopRecording は記録を終えて、完了したトレースの ID を返す。記録していなければ not_found を返す。記録は、新しい
+	// ステップが一定時間届かないとき、上限の時間に達したとき、コンポーネントが止まったときにも自動で終わる。
+	StopRecording(context.Context, *connect.Request[v1.StopRecordingRequest]) (*connect.Response[v1.StopRecordingResponse], error)
+	// GetRecording は、記録の途中のトレースの ID を返す。記録していなければ recording は false。
+	GetRecording(context.Context, *connect.Request[v1.GetRecordingRequest]) (*connect.Response[v1.GetRecordingResponse], error)
 }
 
 // NewTraceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -643,6 +708,24 @@ func NewTraceServiceHandler(svc TraceServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(traceServiceMethods.ByName("GetStepValues")),
 		connect.WithHandlerOptions(opts...),
 	)
+	traceServiceStartRecordingHandler := connect.NewUnaryHandler(
+		TraceServiceStartRecordingProcedure,
+		svc.StartRecording,
+		connect.WithSchema(traceServiceMethods.ByName("StartRecording")),
+		connect.WithHandlerOptions(opts...),
+	)
+	traceServiceStopRecordingHandler := connect.NewUnaryHandler(
+		TraceServiceStopRecordingProcedure,
+		svc.StopRecording,
+		connect.WithSchema(traceServiceMethods.ByName("StopRecording")),
+		connect.WithHandlerOptions(opts...),
+	)
+	traceServiceGetRecordingHandler := connect.NewUnaryHandler(
+		TraceServiceGetRecordingProcedure,
+		svc.GetRecording,
+		connect.WithSchema(traceServiceMethods.ByName("GetRecording")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/kaidoku.ui.v1.TraceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case TraceServiceListTracesProcedure:
@@ -651,6 +734,12 @@ func NewTraceServiceHandler(svc TraceServiceHandler, opts ...connect.HandlerOpti
 			traceServiceGetTraceHandler.ServeHTTP(w, r)
 		case TraceServiceGetStepValuesProcedure:
 			traceServiceGetStepValuesHandler.ServeHTTP(w, r)
+		case TraceServiceStartRecordingProcedure:
+			traceServiceStartRecordingHandler.ServeHTTP(w, r)
+		case TraceServiceStopRecordingProcedure:
+			traceServiceStopRecordingHandler.ServeHTTP(w, r)
+		case TraceServiceGetRecordingProcedure:
+			traceServiceGetRecordingHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -670,6 +759,18 @@ func (UnimplementedTraceServiceHandler) GetTrace(context.Context, *connect.Reque
 
 func (UnimplementedTraceServiceHandler) GetStepValues(context.Context, *connect.Request[v1.GetStepValuesRequest]) (*connect.Response[v1.GetStepValuesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.TraceService.GetStepValues is not implemented"))
+}
+
+func (UnimplementedTraceServiceHandler) StartRecording(context.Context, *connect.Request[v1.StartRecordingRequest]) (*connect.Response[v1.StartRecordingResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.TraceService.StartRecording is not implemented"))
+}
+
+func (UnimplementedTraceServiceHandler) StopRecording(context.Context, *connect.Request[v1.StopRecordingRequest]) (*connect.Response[v1.StopRecordingResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.TraceService.StopRecording is not implemented"))
+}
+
+func (UnimplementedTraceServiceHandler) GetRecording(context.Context, *connect.Request[v1.GetRecordingRequest]) (*connect.Response[v1.GetRecordingResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.TraceService.GetRecording is not implemented"))
 }
 
 // EventServiceClient is a client for the kaidoku.ui.v1.EventService service.

@@ -65,11 +65,21 @@ service TraceService {
   // ListTraces は、条件に合うトレースの要約を、送信した時刻の新しいものから順に返す。
   rpc ListTraces(ListTracesRequest) returns (ListTracesResponse);
   // GetTrace は、1つのトレースを返す。ステップの値は含めない（GetStepValues で読む）。id が空なら invalid_argument、
-  // 知らない ID は not_found を返す。
+  // 知らない ID は not_found を返す。既定では、送信したデータに関係しない処理（Result.unrelated）のステップを除いて返す
+  // （docs/decisions/0016-trace-filtering.md の扱い1）。
   rpc GetTrace(GetTraceRequest) returns (GetTraceResponse);
   // GetStepValues は、ステップのスタックの各フレームの引数とローカル変数の値を返す。trace_id か step_id が空なら
   // invalid_argument、知らないトレースやステップは not_found を返す。
   rpc GetStepValues(GetStepValuesRequest) returns (GetStepValuesResponse);
+  // StartRecording は、送信を待たずに記録を始める（kubectl など UI 以外から送るとき）。送信したオブジェクトが分からないので、
+  // 関係する処理には絞らない。記録の途中なら already_exists、動いているコンポーネントがなければ failed_precondition を返す。
+  // UI から送信したとき（ObjectService.SubmitObject）は、記録の途中でなければ、送信したオブジェクトで自動で記録を始める。
+  rpc StartRecording(StartRecordingRequest) returns (StartRecordingResponse);
+  // StopRecording は記録を終えて、完了したトレースの ID を返す。記録していなければ not_found を返す。記録は、新しい
+  // ステップが一定時間届かないとき、上限の時間に達したとき、コンポーネントが止まったときにも自動で終わる。
+  rpc StopRecording(StopRecordingRequest) returns (StopRecordingResponse);
+  // GetRecording は、記録の途中のトレースの ID を返す。記録していなければ recording は false。
+  rpc GetRecording(GetRecordingRequest) returns (GetRecordingResponse);
 }
 
 // EventService は、UI へのイベントの配信。ブラウザのタブごとに1本の流れを張り、イベントの種類で分ける
@@ -323,9 +333,28 @@ message TraceSummary {
 
 message GetTraceRequest {
   string id = 1;
+  // include_unrelated は、送信したデータに関係しない処理のステップも含めること。既定では除く。
+  bool include_unrelated = 2;
 }
 message GetTraceResponse {
   Trace trace = 1;
+}
+
+message StartRecordingRequest {}
+message StartRecordingResponse {
+  string trace_id = 1;
+}
+
+message StopRecordingRequest {}
+message StopRecordingResponse {
+  string trace_id = 1;
+}
+
+message GetRecordingRequest {}
+message GetRecordingResponse {
+  bool recording = 1;
+  // trace_id は記録の途中のトレースの ID。記録していなければ空。
+  string trace_id = 2;
 }
 
 // Trace は、保存したトレース（domain.Trace）と、表示のために計算した繰り返し。

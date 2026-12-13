@@ -19,7 +19,8 @@ import (
 
 // traceService は TraceService の実装。一覧、取得、ステップの値を、トレースの保存先にそのまま問い合わせる。
 type traceService struct {
-	store port.TraceStore
+	store     port.TraceStore
+	recording Recording
 }
 
 var _ uiv1connect.TraceServiceHandler = traceService{}
@@ -49,6 +50,9 @@ func (t traceService) GetTrace(ctx context.Context, req *connect.Request[uiv1.Ge
 	tr, err := t.store.Get(ctx, domain.TraceID(req.Msg.GetId()))
 	if err != nil {
 		return nil, toConnectError(err)
+	}
+	if !req.Msg.GetIncludeUnrelated() {
+		tr = withoutUnrelated(tr)
 	}
 	p, err := traceToProto(tr)
 	if err != nil {
