@@ -286,11 +286,11 @@ func stopEventFromProto(s *agentv1.StopEvent) domain.StopEvent {
 }
 
 func componentDumpToProto(d domain.ComponentDump) *agentv1.ComponentDump {
-	return &agentv1.ComponentDump{Component: string(d.Component), Pid: int64(d.PID), Size: d.Size}
+	return &agentv1.ComponentDump{Component: string(d.Component), Pid: int64(d.PID), Size: d.Size, DiskUsage: d.DiskUsage}
 }
 
 func componentDumpFromProto(d *agentv1.ComponentDump) domain.ComponentDump {
-	return domain.ComponentDump{Component: domain.ComponentName(d.GetComponent()), PID: int(d.GetPid()), Size: d.GetSize()}
+	return domain.ComponentDump{Component: domain.ComponentName(d.GetComponent()), PID: int(d.GetPid()), Size: d.GetSize(), DiskUsage: d.GetDiskUsage()}
 }
 
 func processesToProto(ps []domain.Process) []*agentv1.Process {

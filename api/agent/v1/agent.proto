@@ -240,8 +240,10 @@ message ComponentDump {
   string component = 1;
   // pid は、ダンプを取ったプロセスの、箱の中の PID。
   int64 pid = 2;
-  // size は、ダンプのファイルの大きさ（バイト）。
+  // size は、ダンプのファイルの見かけの大きさ（バイト、st_size）。疎なファイルなのでディスクの使用より大きい。
   int64 size = 3;
+  // disk_usage は、ダンプのファイルがディスクで実際に使っている大きさ（バイト、st_blocks × 512）。分からなければ 0。
+  int64 disk_usage = 4;
 }
 
 // Goroutine は、スナップショットの中の goroutine の1つ（domain.Goroutine）。

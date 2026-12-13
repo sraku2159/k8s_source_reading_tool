@@ -1154,8 +1154,10 @@ type ComponentDump struct {
 	Component string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
 	// pid は、ダンプを取ったプロセスの、箱の中の PID。
 	Pid int64 `protobuf:"varint,2,opt,name=pid,proto3" json:"pid,omitempty"`
-	// size は、ダンプのファイルの大きさ（バイト）。
-	Size          int64 `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
+	// size は、ダンプのファイルの見かけの大きさ（バイト、st_size）。疎なファイルなのでディスクの使用より大きい。
+	Size int64 `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
+	// disk_usage は、ダンプのファイルがディスクで実際に使っている大きさ（バイト、st_blocks × 512）。分からなければ 0。
+	DiskUsage     int64 `protobuf:"varint,4,opt,name=disk_usage,json=diskUsage,proto3" json:"disk_usage,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1207,6 +1209,13 @@ func (x *ComponentDump) GetPid() int64 {
 func (x *ComponentDump) GetSize() int64 {
 	if x != nil {
 		return x.Size
+	}
+	return 0
+}
+
+func (x *ComponentDump) GetDiskUsage() int64 {
+	if x != nil {
+		return x.DiskUsage
 	}
 	return 0
 }
@@ -4572,11 +4581,13 @@ const file_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"Breakpoint\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x126\n" +
-	"\blocation\x18\x02 \x01(\v2\x1a.kaidoku.agent.v1.LocationR\blocation\"S\n" +
+	"\blocation\x18\x02 \x01(\v2\x1a.kaidoku.agent.v1.LocationR\blocation\"r\n" +
 	"\rComponentDump\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x10\n" +
 	"\x03pid\x18\x02 \x01(\x03R\x03pid\x12\x12\n" +
-	"\x04size\x18\x03 \x01(\x03R\x04size\"e\n" +
+	"\x04size\x18\x03 \x01(\x03R\x04size\x12\x1d\n" +
+	"\n" +
+	"disk_usage\x18\x04 \x01(\x03R\tdiskUsage\"e\n" +
 	"\tGoroutine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x122\n" +
 	"\acurrent\x18\x02 \x01(\v2\x18.kaidoku.common.v1.FrameR\acurrent\x12\x14\n" +
