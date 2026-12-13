@@ -3,6 +3,8 @@ import { Link } from "react-router";
 import type { ObjectKind, SubmitObjectResponse } from "../../gen/ui/v1/ui_pb";
 import { traceListUrl, traceUrl } from "../trace/traceList";
 import { useRecording, type RecordingStatus } from "../trace/useRecording";
+import { OverheadMeasure } from "../overhead/OverheadMeasure";
+import { useOverheadMeasurement } from "../overhead/useOverheadMeasurement";
 import { ManifestForm } from "./ManifestForm";
 import { describeRecordingFailure, kindKey, kindLabel, operations, type Operation } from "./submit";
 import { useKindTemplate } from "./useKindTemplate";
@@ -15,6 +17,7 @@ import { YamlEditor } from "./YamlEditor";
  * 送信する。CRD の種類も同じに扱う。種類を選び直すと、エディタの中身はその種類のテンプレートに入れ替わる。
  * YAML のエディタとフォームは、どちらも同じ YAML の文字（manifest）を編集する。フォームは YAML から読んで出すので、
  * 片方の変更はもう片方にそのまま出る。
+ * 同じマニフェストで、追跡の重さも測れる（OverheadMeasure）。
  */
 export function SubmitPage() {
   const list = useObjectKinds();
@@ -24,7 +27,10 @@ export function SubmitPage() {
   const { template, load } = useKindTemplate(setManifest);
   const { submission, submit } = useSubmission();
   const recording = useRecording({ active: selected !== undefined || submission.state !== "idle" });
-  const busy = recording.status.state === "recording";
+  const measurement = useOverheadMeasurement();
+  const recordingBusy = recording.status.state === "recording";
+  // 重さを測っている途中は、測るための送信と混ざらないよう送信を待つ。
+  const busy = recordingBusy || measurement.status.state === "running";
   // 送信で記録が始まるので、送信が終わったらすぐ読み直す（間隔を待たずに送信を待たせ、トレースへのリンクを出す）。
   const refreshRecording = useEffectEvent(recording.refresh);
   useEffect(() => {
@@ -51,20 +57,23 @@ export function SubmitPage() {
       {template.state === "error" ? <p role="alert">{template.message}</p> : null}
       {selected ? (
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 3fr) minmax(0, 2fr)", gap: "1rem" }}>
-          <form aria-label="送信" onSubmit={onSubmit}>
-            <YamlEditor
-              label="マニフェスト"
-              value={manifest}
-              onChange={setManifest}
-              schema={schema}
-              schemaId={kindKey(selected)}
-            />
-            <OperationPicker value={operation} onChange={setOperation} />
-            <button type="submit" disabled={busy || submission.state === "submitting" || manifest.trim() === ""}>
-              送信
-            </button>
-            <RecordingNotice status={recording.status} stop={recording.stop} stopError={recording.stopError} />
-          </form>
+          <div>
+            <form aria-label="送信" onSubmit={onSubmit}>
+              <YamlEditor
+                label="マニフェスト"
+                value={manifest}
+                onChange={setManifest}
+                schema={schema}
+                schemaId={kindKey(selected)}
+              />
+              <OperationPicker value={operation} onChange={setOperation} />
+              <button type="submit" disabled={busy || submission.state === "submitting" || manifest.trim() === ""}>
+                送信
+              </button>
+              <RecordingNotice status={recording.status} stop={recording.stop} stopError={recording.stopError} />
+            </form>
+            <OverheadMeasure manifest={manifest} busy={recordingBusy} measurement={measurement} />
+          </div>
           {/* フォームの欄で Enter を押しても送信しないよう、送信の form の外に置く。 */}
           <ManifestForm label="フォーム" value={manifest} onChange={setManifest} schema={schema} />
         </div>

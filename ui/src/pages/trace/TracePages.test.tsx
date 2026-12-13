@@ -376,3 +376,54 @@ describe("TracePage snapshots", () => {
     await vi.waitFor(() => expect(stepTexts(steps).at(-1)).toBe("［スナップショット］ snap2"));
   });
 });
+
+describe("TracePage overhead", () => {
+  const ms = (n: number) => ({ seconds: BigInt(Math.trunc(n / 1000)), nanos: (n % 1000) * 1_000_000 });
+
+  it("shows the summary of a measured trace, telling the two ranges apart", async () => {
+    open("/traces/t1", {
+      getTrace: () => ({
+        trace: {
+          ...finishedTrace,
+          result: {
+            finishedAt: { seconds: 160n },
+            overhead: {
+              withTracing: ms(1500),
+              withoutTracing: ms(1200),
+              runs: Array.from({ length: 6 }, () => ({ withTracing: ms(1500), withoutTracing: ms(1200) })),
+            },
+          },
+          overheadSummary: {
+            median: ms(300),
+            q1: ms(250),
+            q3: ms(400),
+            medianLow: ms(200),
+            medianHigh: ms(450),
+            hasMedianRange: true,
+          },
+        },
+      }),
+    });
+    const region = await screen.findByRole("region", { name: "追跡の重さ" });
+    const terms = within(region)
+      .getAllByRole("term")
+      .map((t) => t.textContent);
+    const values = within(region)
+      .getAllByRole("definition")
+      .map((d) => d.textContent);
+    expect(Object.fromEntries(terms.map((t, i) => [t, values[i]]))).toEqual({
+      組の数: "6 組",
+      差の中央値: "+300 ミリ秒",
+      "中央値の95%範囲": "+200 ミリ秒 〜 +450 ミリ秒",
+      "差の25%〜75%": "+250 ミリ秒 〜 +400 ミリ秒",
+      追跡したときの中央値: "1.50 秒",
+      追跡しないときの中央値: "1.20 秒",
+    });
+  });
+
+  it("shows nothing for a trace that was not measured", async () => {
+    open("/traces/t1", { getTrace: () => ({ trace: finishedTrace }) });
+    await screen.findByRole("list", { name: "ステップ" });
+    expect(screen.queryByRole("region", { name: "追跡の重さ" })).toBeNull();
+  });
+});
