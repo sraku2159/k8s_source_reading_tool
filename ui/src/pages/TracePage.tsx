@@ -11,12 +11,13 @@ import {
   type StepRow,
   type TraceView,
 } from "./trace/traceView";
+import type { TraceOutlet } from "./trace/traceOutlet";
 import { useTrace } from "./trace/useTrace";
 
 /**
  * 1つのトレース。コンポーネントをまたいだ処理のステップを記録した順に並べ、workqueue で1回の処理にまとまった
  * ステップと、繰り返したステップの回数を示し、最後に関連付けられなかった処理を出す。記録の途中は、加わった
- * ステップを足していく。子のページ（ステップ）も表示する。
+ * ステップを足していく。子のページ（ステップ）も表示し、読んだトレースを子のページに渡す（TraceOutlet）。
  */
 export function TracePage() {
   const { traceId = "" } = useParams();
@@ -25,13 +26,21 @@ export function TracePage() {
       <h1>トレース {traceId}</h1>
       {/* 別のトレースに移ったら、状態を新しくする。 */}
       <TraceBody key={traceId} traceId={traceId} />
-      <Outlet />
     </section>
   );
 }
 
 function TraceBody({ traceId }: { traceId: string }) {
   const { trace, reload } = useTrace(traceId);
+  return (
+    <>
+      <TraceSummary trace={trace} reload={reload} />
+      <Outlet context={{ trace } satisfies TraceOutlet} />
+    </>
+  );
+}
+
+function TraceSummary({ trace, reload }: ReturnType<typeof useTrace>) {
   switch (trace.state) {
     case "loading":
       return <p>トレースを取得中</p>;
