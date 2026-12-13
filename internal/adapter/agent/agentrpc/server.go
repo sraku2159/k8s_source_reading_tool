@@ -66,6 +66,12 @@ func (s *server) Build(ctx context.Context, req *connect.Request[agentv1.BuildRe
 	return reply(&agentv1.BuildResponse{}, err)
 }
 
+func (s *server) InstallBuild(ctx context.Context, req *connect.Request[agentv1.InstallBuildRequest]) (*connect.Response[agentv1.InstallBuildResponse], error) {
+	m := req.Msg
+	err := s.api.InstallBuild(ctx, domain.ComponentName(m.GetComponent()), m.GetBinary(), commonproto.SettingsFromProto(m.GetSettings()))
+	return reply(&agentv1.InstallBuildResponse{}, err)
+}
+
 func (s *server) LastBuild(ctx context.Context, req *connect.Request[agentv1.LastBuildRequest]) (*connect.Response[agentv1.LastBuildResponse], error) {
 	st, err := s.api.LastBuild(ctx, domain.ComponentName(req.Msg.GetComponent()))
 	if err != nil {

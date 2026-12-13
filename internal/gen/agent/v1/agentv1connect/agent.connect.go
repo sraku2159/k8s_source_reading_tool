@@ -47,6 +47,9 @@ const (
 	AgentServiceBuildProcedure = "/kaidoku.agent.v1.AgentService/Build"
 	// AgentServiceLastBuildProcedure is the fully-qualified name of the AgentService's LastBuild RPC.
 	AgentServiceLastBuildProcedure = "/kaidoku.agent.v1.AgentService/LastBuild"
+	// AgentServiceInstallBuildProcedure is the fully-qualified name of the AgentService's InstallBuild
+	// RPC.
+	AgentServiceInstallBuildProcedure = "/kaidoku.agent.v1.AgentService/InstallBuild"
 	// AgentServiceStartProcedure is the fully-qualified name of the AgentService's Start RPC.
 	AgentServiceStartProcedure = "/kaidoku.agent.v1.AgentService/Start"
 	// AgentServiceStopProcedure is the fully-qualified name of the AgentService's Stop RPC.
@@ -130,6 +133,10 @@ type AgentServiceClient interface {
 	Build(context.Context, *connect.Request[v1.BuildRequest]) (*connect.Response[v1.BuildResponse], error)
 	// LastBuild は、最後のビルドの結果を返す。
 	LastBuild(context.Context, *connect.Request[v1.LastBuildRequest]) (*connect.Response[v1.LastBuildResponse], error)
+	// InstallBuild は、ほかの箱（ビルドの箱）がビルドし、共有の置き場に置いたバイナリを、箱に置いたコンポーネントの
+	// ビルドの結果として取り込む。ビルドのコマンドを実行しないことのほかは Build と同じで、成功したら次の Start と
+	// Restart はその複製と settings で起動し、失敗したら前のビルドの結果を使い続ける。
+	InstallBuild(context.Context, *connect.Request[v1.InstallBuildRequest]) (*connect.Response[v1.InstallBuildResponse], error)
 	// Start は、コンポーネントを起動する。
 	Start(context.Context, *connect.Request[v1.StartRequest]) (*connect.Response[v1.StartResponse], error)
 	// Stop は、コンポーネントを止める。
@@ -213,6 +220,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+AgentServiceLastBuildProcedure,
 			connect.WithSchema(agentServiceMethods.ByName("LastBuild")),
+			connect.WithClientOptions(opts...),
+		),
+		installBuild: connect.NewClient[v1.InstallBuildRequest, v1.InstallBuildResponse](
+			httpClient,
+			baseURL+AgentServiceInstallBuildProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("InstallBuild")),
 			connect.WithClientOptions(opts...),
 		),
 		start: connect.NewClient[v1.StartRequest, v1.StartResponse](
@@ -396,6 +409,7 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 type agentServiceClient struct {
 	build              *connect.Client[v1.BuildRequest, v1.BuildResponse]
 	lastBuild          *connect.Client[v1.LastBuildRequest, v1.LastBuildResponse]
+	installBuild       *connect.Client[v1.InstallBuildRequest, v1.InstallBuildResponse]
 	start              *connect.Client[v1.StartRequest, v1.StartResponse]
 	stop               *connect.Client[v1.StopRequest, v1.StopResponse]
 	restart            *connect.Client[v1.RestartRequest, v1.RestartResponse]
@@ -435,6 +449,11 @@ func (c *agentServiceClient) Build(ctx context.Context, req *connect.Request[v1.
 // LastBuild calls kaidoku.agent.v1.AgentService.LastBuild.
 func (c *agentServiceClient) LastBuild(ctx context.Context, req *connect.Request[v1.LastBuildRequest]) (*connect.Response[v1.LastBuildResponse], error) {
 	return c.lastBuild.CallUnary(ctx, req)
+}
+
+// InstallBuild calls kaidoku.agent.v1.AgentService.InstallBuild.
+func (c *agentServiceClient) InstallBuild(ctx context.Context, req *connect.Request[v1.InstallBuildRequest]) (*connect.Response[v1.InstallBuildResponse], error) {
+	return c.installBuild.CallUnary(ctx, req)
 }
 
 // Start calls kaidoku.agent.v1.AgentService.Start.
@@ -588,6 +607,10 @@ type AgentServiceHandler interface {
 	Build(context.Context, *connect.Request[v1.BuildRequest]) (*connect.Response[v1.BuildResponse], error)
 	// LastBuild は、最後のビルドの結果を返す。
 	LastBuild(context.Context, *connect.Request[v1.LastBuildRequest]) (*connect.Response[v1.LastBuildResponse], error)
+	// InstallBuild は、ほかの箱（ビルドの箱）がビルドし、共有の置き場に置いたバイナリを、箱に置いたコンポーネントの
+	// ビルドの結果として取り込む。ビルドのコマンドを実行しないことのほかは Build と同じで、成功したら次の Start と
+	// Restart はその複製と settings で起動し、失敗したら前のビルドの結果を使い続ける。
+	InstallBuild(context.Context, *connect.Request[v1.InstallBuildRequest]) (*connect.Response[v1.InstallBuildResponse], error)
 	// Start は、コンポーネントを起動する。
 	Start(context.Context, *connect.Request[v1.StartRequest]) (*connect.Response[v1.StartResponse], error)
 	// Stop は、コンポーネントを止める。
@@ -667,6 +690,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		AgentServiceLastBuildProcedure,
 		svc.LastBuild,
 		connect.WithSchema(agentServiceMethods.ByName("LastBuild")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceInstallBuildHandler := connect.NewUnaryHandler(
+		AgentServiceInstallBuildProcedure,
+		svc.InstallBuild,
+		connect.WithSchema(agentServiceMethods.ByName("InstallBuild")),
 		connect.WithHandlerOptions(opts...),
 	)
 	agentServiceStartHandler := connect.NewUnaryHandler(
@@ -849,6 +878,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceBuildHandler.ServeHTTP(w, r)
 		case AgentServiceLastBuildProcedure:
 			agentServiceLastBuildHandler.ServeHTTP(w, r)
+		case AgentServiceInstallBuildProcedure:
+			agentServiceInstallBuildHandler.ServeHTTP(w, r)
 		case AgentServiceStartProcedure:
 			agentServiceStartHandler.ServeHTTP(w, r)
 		case AgentServiceStopProcedure:
@@ -922,6 +953,10 @@ func (UnimplementedAgentServiceHandler) Build(context.Context, *connect.Request[
 
 func (UnimplementedAgentServiceHandler) LastBuild(context.Context, *connect.Request[v1.LastBuildRequest]) (*connect.Response[v1.LastBuildResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.LastBuild is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) InstallBuild(context.Context, *connect.Request[v1.InstallBuildRequest]) (*connect.Response[v1.InstallBuildResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.InstallBuild is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) Start(context.Context, *connect.Request[v1.StartRequest]) (*connect.Response[v1.StartResponse], error) {

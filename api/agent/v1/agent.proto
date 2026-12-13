@@ -20,6 +20,10 @@ service AgentService {
   rpc Build(BuildRequest) returns (BuildResponse);
   // LastBuild は、最後のビルドの結果を返す。
   rpc LastBuild(LastBuildRequest) returns (LastBuildResponse);
+  // InstallBuild は、ほかの箱（ビルドの箱）がビルドし、共有の置き場に置いたバイナリを、箱に置いたコンポーネントの
+  // ビルドの結果として取り込む。ビルドのコマンドを実行しないことのほかは Build と同じで、成功したら次の Start と
+  // Restart はその複製と settings で起動し、失敗したら前のビルドの結果を使い続ける。
+  rpc InstallBuild(InstallBuildRequest) returns (InstallBuildResponse);
   // Start は、コンポーネントを起動する。
   rpc Start(StartRequest) returns (StartResponse);
   // Stop は、コンポーネントを止める。
@@ -264,6 +268,14 @@ message LastBuildRequest {
 message LastBuildResponse {
   BuildStatus status = 1;
 }
+
+message InstallBuildRequest {
+  string component = 1;
+  // binary は、箱の中のバイナリの絶対パス（共有の置き場の中）。
+  string binary = 2;
+  kaidoku.common.v1.Settings settings = 3;
+}
+message InstallBuildResponse {}
 
 message StartRequest {
   string component = 1;

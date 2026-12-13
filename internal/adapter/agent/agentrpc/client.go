@@ -62,6 +62,12 @@ func (c *Client) Build(ctx context.Context, name domain.ComponentName, plan doma
 	return err
 }
 
+// InstallBuild は agent.API を満たす。
+func (c *Client) InstallBuild(ctx context.Context, name domain.ComponentName, binary string, settings domain.Settings) error {
+	_, err := call(ctx, c.rpc.InstallBuild, &agentv1.InstallBuildRequest{Component: string(name), Binary: binary, Settings: commonproto.SettingsToProto(settings)})
+	return err
+}
+
 // LastBuild は port.BuildRunner を満たす。
 func (c *Client) LastBuild(ctx context.Context, name domain.ComponentName) (domain.BuildStatus, error) {
 	res, err := call(ctx, c.rpc.LastBuild, &agentv1.LastBuildRequest{Component: string(name)})
