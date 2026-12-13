@@ -1,0 +1,245 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"maps"
+	"net"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc"
+	agentruntime "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+// backendBoxCommand は、バックエンドの箱でバックエンドとその箱のエージェントを1つのプロセスで動かすサブコマンドの名前
+// （docs/decisions/0006-runtime-topology.md の「決めたこと」の2と3）。
+const backendBoxCommand = "backend-box"
+
+// backendBoxOptions は、バックエンドの箱の起動のときの設定。
+type backendBoxOptions struct {
+	// listen はこの箱のエージェントの API、ui は UI と API を待ち受けるアドレス。ui は箱の中では localhost に
+	// 限らない（箱の提供者が、Mac の localhost だけに出す）。
+	listen      string
+	ui          string
+	credentials string
+	workDir     string
+	// agentPort は、ほかの箱のエージェントが待ち受けるポート。componentBoxes はコンポーネントの名前から、それを
+	// 置いた箱の名前へ。buildBox はビルドの箱の名前。どれも内側のネットワークで箱の名前で引く。
+	agentPort      int
+	componentBoxes map[domain.ComponentName]string
+	buildBox       string
+	use            map[string]string
+}
+
+func parseBackendBoxOptions(args []string, stderr io.Writer) (backendBoxOptions, error) {
+	opts := backendBoxOptions{use: map[string]string{}, componentBoxes: map[domain.ComponentName]string{}}
+	fs := flag.NewFlagSet("kaidoku-dev "+backendBoxCommand, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.StringVar(&opts.listen, "listen", ":7070", "この箱のエージェントの API を待ち受けるアドレス（構成の内側のネットワーク）")
+	fs.StringVar(&opts.ui, "ui", ":8080", "UI と API を待ち受けるアドレス（箱の提供者が Mac の localhost だけに出す）")
+	fs.StringVar(&opts.credentials, "credentials", "", "箱の証明書と鍵を置いたディレクトリ（必須。バックエンドのクライアントの証明書を含む）")
+	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（共有の置き場。既定はユーザーのキャッシュのディレクトリの下）")
+	fs.IntVar(&opts.agentPort, "agent-port", 7070, "ほかの箱のエージェントが待ち受けるポート")
+	fs.Func("component-box", "<コンポーネント>=<箱の名前>: コンポーネントを置いた箱（必須、複数回指定できる）", func(s string) error {
+		name, box, ok := strings.Cut(s, "=")
+		if !ok || name == "" || box == "" {
+			return fmt.Errorf("want <component>=<box>, got %q", s)
+		}
+		opts.componentBoxes[domain.ComponentName(name)] = box
+		return nil
+	})
+	fs.StringVar(&opts.buildBox, "build-box", "", "ビルドの箱の名前（必須）")
+	useFlag(fs, opts.use)
+	if err := fs.Parse(args); err != nil {
+		return backendBoxOptions{}, err
+	}
+	switch {
+	case fs.NArg() > 0:
+		return backendBoxOptions{}, fmt.Errorf("%s: unexpected arguments %q", backendBoxCommand, fs.Args())
+	case opts.credentials == "":
+		return backendBoxOptions{}, fmt.Errorf("%s: -credentials is required", backendBoxCommand)
+	case len(opts.componentBoxes) == 0 || opts.buildBox == "":
+		return backendBoxOptions{}, fmt.Errorf("%s: -component-box and -build-box are required", backendBoxCommand)
+	case opts.agentPort < 1 || opts.agentPort > 65535:
+		return backendBoxOptions{}, fmt.Errorf("%s: -agent-port %d is out of range", backendBoxCommand, opts.agentPort)
+	}
+	if _, ok := opts.use[componentRuntimes.point]; ok {
+		return backendBoxOptions{}, fmt.Errorf("%s: componentruntime is the agents of the boxes and cannot be chosen", backendBoxCommand)
+	}
+	dir, err := workDir(opts.workDir)
+	if err != nil {
+		return backendBoxOptions{}, err
+	}
+	opts.workDir = dir
+	return opts, nil
+}
+
+// dialAgent は、箱の名前から、その箱のエージェントのクライアントを作る。
+type dialAgent func(box string) (agent.API, error)
+
+// agentDialer は、creds のバックエンドのクライアントの証明書で、箱の名前を確かめて addr(box) のエージェントにつなぐ。
+func agentDialer(creds domain.AgentCredentials, addr func(box string) string) dialAgent {
+	return func(box string) (agent.API, error) {
+		tlsConfig, err := agentrpc.ClientTLSConfig(creds, box)
+		if err != nil {
+			return nil, err
+		}
+		transport := &http.Transport{TLSClientConfig: tlsConfig, ForceAttemptHTTP2: true}
+		return agentrpc.NewClient(agentrpc.ClientConfig{
+			HTTPClient: &http.Client{Transport: transport},
+			BaseURL:    "https://" + addr(box),
+		})
+	}
+}
+
+// boxesRuntime は、componentBoxes の箱のエージェントに起動などを、buildBox のエージェントにビルドを振り分ける
+// ComponentRuntime を作る。同じ箱には1つのクライアントでつなぐ。
+func boxesRuntime(dial dialAgent, componentBoxes map[domain.ComponentName]string, buildBox string) (*agentruntime.Runtime, error) {
+	byBox := map[string][]domain.ComponentName{}
+	for _, c := range slices.Sorted(maps.Keys(componentBoxes)) {
+		byBox[componentBoxes[c]] = append(byBox[componentBoxes[c]], c)
+	}
+	clients := map[string]agent.API{}
+	client := func(box string) (agent.API, error) {
+		if c, ok := clients[box]; ok {
+			return c, nil
+		}
+		c, err := dial(box)
+		if err != nil {
+			return nil, fmt.Errorf("agent of box %q: %w", box, err)
+		}
+		clients[box] = c
+		return c, nil
+	}
+	var boxes []agentruntime.Box
+	for _, name := range slices.Sorted(maps.Keys(byBox)) {
+		c, err := client(name)
+		if err != nil {
+			return nil, err
+		}
+		boxes = append(boxes, agentruntime.Box{Agent: c, Components: byBox[name]})
+	}
+	build, err := client(buildBox)
+	if err != nil {
+		return nil, err
+	}
+	return agentruntime.NewWithBuildBox(build, boxes...)
+}
+
+// runBackendBox は、ctx が終わるまで、UI と API と、この箱のエージェントの API（コンポーネントを置かない）を
+// 受け付ける。コンポーネントのビルドと起動は、ほかの箱のエージェント越しに行う。
+func runBackendBox(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	opts, err := parseBackendBoxOptions(args, stderr)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	creds, err := agentrpc.ReadCredentials(opts.credentials)
+	if err != nil {
+		return err
+	}
+	dial := agentDialer(creds, func(box string) string { return net.JoinHostPort(box, strconv.Itoa(opts.agentPort)) })
+	return serveBackendBox(ctx, opts, creds, dial, stdout, stderr)
+}
+
+// agentsWaitTimeout は、起動のときに、ほかの箱のエージェントが応えるまで待つ上限。箱は同時に作るので、
+// バックエンドの箱が先に動き出すことがある。
+const agentsWaitTimeout = 2 * time.Minute
+
+// waitForAgents は、すべてのコンポーネントの状態を、それを置いた箱のエージェントから読めるまで待つ。
+func waitForAgents(ctx context.Context, runtime *agentruntime.Runtime, components []domain.ComponentName, timeout, interval time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	for _, c := range components {
+		for {
+			_, err := runtime.State(ctx, c)
+			if err == nil {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return fmt.Errorf("%s: the agent of %q did not answer: %w", backendBoxCommand, c, err)
+			case <-time.After(interval):
+			}
+		}
+	}
+	return nil
+}
+
+// serveBackendBox は runBackendBox の本体。dial で、ほかの箱のエージェントにつなぐ。
+func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.AgentCredentials, dial dialAgent, stdout, stderr io.Writer) error {
+	runtime, err := boxesRuntime(dial, opts.componentBoxes, opts.buildBox)
+	if err != nil {
+		return err
+	}
+	if err := waitForAgents(ctx, runtime, slices.Sorted(maps.Keys(opts.componentBoxes)), agentsWaitTimeout, time.Second); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	log := slog.New(slog.NewTextHandler(stderr, nil))
+
+	ui, err := net.Listen("tcp", opts.ui)
+	if err != nil {
+		return err
+	}
+	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime}, ui, log)
+	if err != nil {
+		ui.Close()
+		return err
+	}
+	defer func() {
+		if err := a.Close(); err != nil {
+			log.Error("close", "err", err)
+		}
+	}()
+	own, err := agent.New(agent.Config{})
+	if err != nil {
+		ui.Close()
+		return err
+	}
+	srv, err := agentrpc.NewServer(own, creds, agentrpc.ServerConfig{})
+	if err != nil {
+		ui.Close()
+		return err
+	}
+	srv.BaseContext = func(net.Listener) context.Context { return ctx }
+	agentLn, err := net.Listen("tcp", opts.listen)
+	if err != nil {
+		ui.Close()
+		return err
+	}
+	fmt.Fprintf(stdout, "UI と API: http://%s/\nエージェント: %s\n", a.address, agentLn.Addr())
+
+	errc := make(chan error, 2)
+	go func() { errc <- a.server.Serve(ui) }()
+	go func() { errc <- srv.ServeTLS(agentLn, "", "") }()
+	select {
+	case err = <-errc:
+		cancel()
+	case <-ctx.Done():
+	}
+	shutdownCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	err = errors.Join(err, a.server.Shutdown(shutdownCtx), srv.Shutdown(shutdownCtx))
+	a.api.Wait()
+	if relayErr := <-a.relay; relayErr != nil {
+		log.Error("relay component states", "err", relayErr)
+	}
+	if errors.Is(err, http.ErrServerClosed) {
+		err = nil
+	}
+	return err
+}

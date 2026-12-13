@@ -1,0 +1,194 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"io"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc/agentrpctest"
+	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+func TestBackendBoxOptions(t *testing.T) {
+	base := []string{"-credentials", "/c", "-component-box", "etcd=etcd-0", "-build-box", "build", "-workdir", t.TempDir()}
+	opts, err := parseBackendBoxOptions(append(base, "-component-box", "kube-apiserver=kube-apiserver-0"), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.componentBoxes["etcd"] != "etcd-0" || opts.componentBoxes["kube-apiserver"] != "kube-apiserver-0" || opts.buildBox != "build" {
+		t.Errorf("boxes = %v, build %q", opts.componentBoxes, opts.buildBox)
+	}
+	for name, args := range map[string][]string{
+		"no credentials":          {"-component-box", "etcd=etcd-0", "-build-box", "build"},
+		"no component box":        {"-credentials", "/c", "-build-box", "build"},
+		"no build box":            {"-credentials", "/c", "-component-box", "etcd=etcd-0"},
+		"component box without =": append(cloneArgs(base), "-component-box", "etcd"),
+		"agent port out of range": append(cloneArgs(base), "-agent-port", "0"),
+		"chosen runtime":          append(cloneArgs(base), "-use", "componentruntime="+Fake),
+		"stray argument":          append(cloneArgs(base), "extra"),
+	} {
+		if _, err := parseBackendBoxOptions(args, io.Discard); err == nil {
+			t.Errorf("%s: parseBackendBoxOptions succeeded, want an error", name)
+		}
+	}
+}
+
+func cloneArgs(s []string) []string { return append([]string(nil), s...) }
+
+// serveBox は api を、agentrpctest.Box の名前の証明書で受け付け、そのアドレスとバックエンドの鍵を返す。
+func serveBox(t *testing.T, api agent.API) (string, domain.AgentCredentials) {
+	t.Helper()
+	box, backend := agentrpctest.Credentials(t)
+	srv, err := agentrpc.NewServer(api, box, agentrpc.ServerConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(agentrpctest.Start(t, srv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.Host, backend
+}
+
+// バックエンドの箱の ComponentRuntime は、コンポーネントをそれを置いた箱のエージェント越しに動かし、同じ箱には
+// 1つのクライアントでつなぐ。
+func TestBoxesRuntimeReachesTheAgents(t *testing.T) {
+	rt := runtimefake.New(runtimefake.Component{Name: "etcd"}, runtimefake.Component{Name: "kube-apiserver"})
+	api, err := agent.New(agent.Config{Components: []domain.ComponentName{"etcd", "kube-apiserver"}, Runtime: rt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr, backend := serveBox(t, api)
+	var dialed []string
+	dial := agentDialer(backend, func(string) string { return addr })
+	counting := func(box string) (agent.API, error) {
+		dialed = append(dialed, box)
+		return dial(box)
+	}
+	runtime, err := boxesRuntime(counting, map[domain.ComponentName]string{"etcd": agentrpctest.Box, "kube-apiserver": agentrpctest.Box}, agentrpctest.Box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dialed) != 1 {
+		t.Errorf("dialed %v, want one client for the one box", dialed)
+	}
+	if st, err := runtime.State(t.Context(), "etcd"); err != nil || st != domain.StateStopped {
+		t.Errorf("State through the agent = %v, %v, want stopped", st, err)
+	}
+}
+
+// エージェントは箱の名前を証明書で確かめるので、ほかの箱の名前ではつながらない。
+func TestBoxesRuntimeChecksTheBoxName(t *testing.T) {
+	rt := runtimefake.New(runtimefake.Component{Name: "etcd"})
+	api, err := agent.New(agent.Config{Components: []domain.ComponentName{"etcd"}, Runtime: rt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr, backend := serveBox(t, api)
+	runtime, err := boxesRuntime(agentDialer(backend, func(string) string { return addr }),
+		map[domain.ComponentName]string{"etcd": "other-box"}, "other-box")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runtime.State(t.Context(), "etcd"); err == nil {
+		t.Error("State reached an agent whose certificate names another box")
+	}
+}
+
+// バックエンドの箱は、UI と API と、コンポーネントを置かないこの箱のエージェントの API を受け付け、コンポーネントは
+// それを置いた箱のエージェント越しに読む。
+func TestServeBackendBox(t *testing.T) {
+	names := []domain.ComponentName{"etcd", "kube-apiserver", "kube-controller-manager", "kube-scheduler"}
+	fakes := make([]runtimefake.Component, len(names))
+	for i, n := range names {
+		fakes[i] = runtimefake.Component{Name: n}
+	}
+	api, err := agent.New(agent.Config{Components: names, Runtime: runtimefake.New(fakes...)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	boxAddr, backend := serveBox(t, api)
+	opts, err := parseBackendBoxOptions([]string{
+		"-listen", "127.0.0.1:0", "-ui", "127.0.0.1:0",
+		"-credentials", "/unused", "-workdir", t.TempDir(),
+		"-component-box", "etcd=" + agentrpctest.Box, "-component-box", "kube-apiserver=" + agentrpctest.Box,
+		"-component-box", "kube-controller-manager=" + agentrpctest.Box, "-component-box", "kube-scheduler=" + agentrpctest.Box,
+		"-build-box", agentrpctest.Box,
+		"-use", "sourcefetcher=" + Fake, "-use", "componentcatalog=" + Fake, "-use", "sourcecatalog=" + Fake,
+	}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	out, w := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := serveBackendBox(ctx, opts, backend, agentDialer(backend, func(string) string { return boxAddr }), w, io.Discard)
+		w.CloseWithError(errors.New("backend box stopped"))
+		done <- err
+	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("serveBackendBox: %v", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Error("serveBackendBox did not stop")
+		}
+	})
+	r := bufio.NewReader(out)
+	uiLine, err := r.ReadString('\n')
+	if err != nil {
+		t.Fatalf("read the UI address: %v", err)
+	}
+	agentLine, err := r.ReadString('\n')
+	if err != nil {
+		t.Fatalf("read the agent address: %v", err)
+	}
+	go func() { _, _ = io.Copy(io.Discard, out) }()
+
+	expectControlPlane(t, strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(uiLine, "UI と API: ")), "/"))
+
+	agentAddr := strings.TrimSpace(strings.TrimPrefix(agentLine, "エージェント: "))
+	own, err := agentDialer(backend, func(string) string { return agentAddr })("backend")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := own.State(t.Context(), "etcd"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("State on the backend box's agent = %v, want ErrNotFound", err)
+	}
+}
+
+// ほかの箱のエージェントが応えるまで待ち、応えなければ上限で諦める。
+func TestWaitForAgents(t *testing.T) {
+	rt := runtimefake.New(runtimefake.Component{Name: "etcd"})
+	api, err := agent.New(agent.Config{Components: []domain.ComponentName{"etcd"}, Runtime: rt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr, backend := serveBox(t, api)
+	up, err := boxesRuntime(agentDialer(backend, func(string) string { return addr }), map[domain.ComponentName]string{"etcd": agentrpctest.Box}, agentrpctest.Box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := waitForAgents(t.Context(), up, []domain.ComponentName{"etcd"}, 5*time.Second, 10*time.Millisecond); err != nil {
+		t.Errorf("waitForAgents with a running agent: %v", err)
+	}
+	down, err := boxesRuntime(agentDialer(backend, func(string) string { return "127.0.0.1:1" }), map[domain.ComponentName]string{"etcd": agentrpctest.Box}, agentrpctest.Box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := waitForAgents(t.Context(), down, []domain.ComponentName{"etcd"}, 100*time.Millisecond, 10*time.Millisecond); err == nil {
+		t.Error("waitForAgents succeeded without an agent")
+	}
+}

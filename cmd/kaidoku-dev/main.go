@@ -42,6 +42,9 @@ type options struct {
 	listen  string
 	workDir string
 	use     map[string]string
+	// runtime は、登録された componentruntime の代わりに使う実装（バックエンドの箱の、箱のエージェント越しの実装）。
+	// nil なら use で選ぶ。
+	runtime port.ComponentRuntime
 }
 
 func parseOptions(args []string, stderr io.Writer) (options, error) {
@@ -174,9 +177,11 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
-	runtime, err := componentRuntimes.Select(env, opts.use)
-	if err != nil {
-		return nil, err
+	runtime := opts.runtime
+	if runtime == nil {
+		if runtime, err = componentRuntimes.Select(env, opts.use); err != nil {
+			return nil, err
+		}
 	}
 	if c, ok := runtime.(io.Closer); ok {
 		closers = append(closers, c)
@@ -279,6 +284,9 @@ func validateDefinitions(ctx context.Context, catalog port.ComponentCatalog, sou
 func run(ctx context.Context, args []string, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == agentCommand {
 		return runAgent(ctx, args[1:], stdout, os.Stderr)
+	}
+	if len(args) > 0 && args[0] == backendBoxCommand {
+		return runBackendBox(ctx, args[1:], stdout, os.Stderr)
 	}
 	opts, err := parseOptions(args, os.Stderr)
 	if err != nil {

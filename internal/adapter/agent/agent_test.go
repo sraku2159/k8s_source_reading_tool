@@ -19,14 +19,47 @@ import (
 func TestNewRejectsInvalidConfig(t *testing.T) {
 	rt := runtimefake.New(runtimefake.Component{Name: "etcd"})
 	for name, cfg := range map[string]agent.Config{
-		"no components": {Runtime: rt},
-		"no runtime":    {Components: []domain.ComponentName{"etcd"}},
-		"empty name":    {Components: []domain.ComponentName{""}, Runtime: rt},
-		"listed twice":  {Components: []domain.ComponentName{"etcd", "etcd"}, Runtime: rt},
+		"no runtime":   {Components: []domain.ComponentName{"etcd"}},
+		"empty name":   {Components: []domain.ComponentName{""}, Runtime: rt},
+		"listed twice": {Components: []domain.ComponentName{"etcd", "etcd"}, Runtime: rt},
 	} {
 		if _, err := agent.New(cfg); !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("%s: %v, want ErrInvalidArgument", name, err)
 		}
+	}
+}
+
+// コンポーネントを置かない箱（バックエンドの箱）のエージェントは、実装なしで作れ、どのコンポーネントも操作せず、
+// 状態の流れは ctx が終わるまで何も流さない。
+func TestAgentWithoutComponents(t *testing.T) {
+	a, err := agent.New(agent.Config{})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if _, err := a.Start(t.Context(), "etcd"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Start = %v, want ErrNotFound", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	states, err := a.States(ctx)
+	if err != nil {
+		t.Fatalf("States: %v", err)
+	}
+	select {
+	case c, ok := <-states:
+		t.Fatalf("States sent %v, %v before the context ended", c, ok)
+	case <-time.After(50 * time.Millisecond):
+	}
+	cancel()
+	select {
+	case _, ok := <-states:
+		if ok {
+			t.Error("States sent a change after the context ended")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("States did not close after the context ended")
+	}
+	if err := a.Close(t.Context()); err != nil {
+		t.Errorf("Close: %v", err)
 	}
 }
 
