@@ -45,9 +45,6 @@ type options struct {
 	// runtime は、登録された componentruntime の代わりに使う実装（バックエンドの箱の、箱のエージェント越しの実装）。
 	// nil なら use で選ぶ。
 	runtime port.ComponentRuntime
-	// tracer は、登録された tracer の代わりに使う追跡の方式（バックエンドの箱の、箱のエージェント越しの実装）。
-	// nil なら、-use で tracer を選んだときだけ記録を組み立てる。
-	tracer port.Tracer
 }
 
 func parseOptions(args []string, stderr io.Writer) (options, error) {
@@ -242,10 +239,6 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
-	recording, err := newRecording(env, opts, cluster, traces, events, log)
-	if err != nil {
-		return nil, err
-	}
 	relay, err := cluster.RelayStates(ctx)
 	if err != nil {
 		return nil, err
@@ -262,7 +255,6 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		Objects:    objectTypes,
 		Submitter:  submitter,
 		Traces:     traces,
-		Recording:  recording,
 		Events:     events,
 		Publisher:  events,
 		UI:         web.UI(),
