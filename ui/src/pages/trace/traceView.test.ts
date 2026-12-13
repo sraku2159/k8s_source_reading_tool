@@ -146,7 +146,7 @@ describe("describeStep", () => {
   it("shows the function, else the probe, and the count of dropped events", () => {
     expect(describeStep(create(StepSchema, { function: "f", probe: "p" }))).toBe("f");
     expect(describeStep(create(StepSchema, { probe: "p" }))).toBe("p");
-    expect(describeStep(create(StepSchema, { lost: 4n }))).toBe("追跡の方式が捨てたイベント 4 件");
+    expect(describeStep(create(StepSchema, { lost: 4n }))).toBe("取りこぼしたイベント 4 件");
   });
 });
 

@@ -279,7 +279,7 @@ test("ブラウザから syncDeployment にブレークポイントを設定し�
     await waitStopMatching(request, kcm, (stack) => topArgText(stack, "key").includes(`default/${name}`));
 
     // 止まった場所、スタック、値をその場で確かめる。
-    const stop = page.getByRole("listitem", { name: `${kcm} の止まり` });
+    const stop = page.getByRole("listitem", { name: `止まっている ${kcm}` });
     await expect(stop).toContainText(syncDeploymentFn);
     const stack = stop.getByRole("list", { name: `${kcm} のスタック` });
     await expect(stack).toBeVisible({ timeout: 60_000 });
@@ -319,7 +319,7 @@ test("ブラウザから etcd の `(*EtcdServer).Txn` にブレークポイン�
     await waitStopMatching(request, "etcd", () => true);
 
     // etcd の中で止まり、etcd のソースコード、スタック、値をその場で確かめる。
-    const stop = page.getByRole("listitem", { name: "etcd の止まり" });
+    const stop = page.getByRole("listitem", { name: "止まっている etcd" });
     await expect(stop).toContainText(etcdTxnFn);
     const stack = stop.getByRole("list", { name: "etcd のスタック" });
     await expect(stack).toBeVisible({ timeout: 60_000 });

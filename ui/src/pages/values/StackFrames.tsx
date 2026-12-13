@@ -6,7 +6,7 @@ import { ValueList, type LoadValue } from "./ValueTree";
 
 /** フレームの関数と位置の1行（関数は短い名前で、完全な名前は title に出す）。 */
 export function FramePosition({ frame }: { frame: Frame | undefined }) {
-  const name = shortFunction(frame?.function ?? "") || "（分からない関数）";
+  const name = shortFunction(frame?.function ?? "") || "（名前の分からない関数）";
   return (
     <>
       <code title={frame?.function}>{name}</code>
@@ -54,7 +54,7 @@ function FrameItem({
   component?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const name = shortFunction(frame.function) || "（分からない関数）";
+  const name = shortFunction(frame.function) || "（名前の分からない関数）";
   const hasValues = values !== undefined && values.args.length + values.locals.length > 0;
   return (
     <li>

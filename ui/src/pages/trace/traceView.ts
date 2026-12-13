@@ -117,7 +117,7 @@ export function buildTraceView(trace: Trace, { showUnrelated = false }: TraceVie
 /** ステップで何をしたかの短い説明。捨てたイベントのステップは、捨てた数を出す。 */
 export function describeStep(step: Step): string {
   if (step.lost > 0n) {
-    return `追跡の方式が捨てたイベント ${step.lost} 件`;
+    return `取りこぼしたイベント ${step.lost} 件`;
   }
   return step.function || step.probe || step.kind;
 }

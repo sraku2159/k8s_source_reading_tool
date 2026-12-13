@@ -97,7 +97,7 @@ function TraceContent({ trace, view, reload }: { trace: Trace; view: TraceView; 
           <>
             <span aria-label="記録の状態">記録中</span>{" "}
             <button type="button" onClick={reload}>
-              取り直す
+              トレースを読み直す
             </button>
           </>
         ) : (
@@ -169,7 +169,7 @@ function StepItem({ row }: { row: StepRow }) {
       {merge ? (
         <span aria-label="まとまり">
           {" "}
-          ［まとまり {merge.group}: {merge.size} 件を1回の処理に］
+          ［まとまり {merge.group}: {merge.size} 件を workqueue が1回で処理］
         </span>
       ) : null}
       {repetition ? (
@@ -215,8 +215,7 @@ function MergeList({ view }: { view: TraceView }) {
       <ul>
         {view.merges.map((m) => (
           <li key={m.group}>
-            まとまり {m.group}: ステップ {formatOrders(m.rows)} の {m.rows.length} 件が、workqueue
-            で1回の処理にまとまりました
+            まとまり {m.group}: ステップ {formatOrders(m.rows)} の {m.rows.length} 件を、workqueue が1回で処理しました
             {m.key ? `（${formatKey(m.key)}）` : ""}
           </li>
         ))}
