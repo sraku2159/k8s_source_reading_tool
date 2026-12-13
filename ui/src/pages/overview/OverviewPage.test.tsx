@@ -73,6 +73,45 @@ describe("OverviewPage diagram", () => {
     await vi.waitFor(() => expect(screen.getByLabelText("etcd の状態").textContent).toBe("停止"));
   });
 
+  it("highlights where the processing passes, in the order of current-position events", async () => {
+    const { feed } = open();
+    await screen.findByLabelText("etcd の状態");
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    expect(screen.getByLabelText("処理の現在地").textContent).toBe("処理の現在地: なし");
+    const marks = () =>
+      ["etcd", "kube-apiserver", "kube-scheduler"].map((name) => [
+        name,
+        screen.queryByLabelText(`${name} の処理`)?.textContent,
+      ]);
+    const passes: [string, string, (string | undefined)[]][] = [
+      ["kube-scheduler", "scheduler.Schedule", [undefined, undefined, "処理が通過中"]],
+      ["kube-apiserver", "handler.Create", [undefined, "処理が通過中", "直前に通過"]],
+      ["etcd", "kv.Put", ["処理が通過中", "直前に通過", undefined]],
+    ];
+    for (const [component, fn, want] of passes) {
+      act(() => feed.push("current-position", { traceId: "t1", component, frame: { function: fn } }));
+      await vi.waitFor(() =>
+        expect(screen.getByLabelText("処理の現在地").textContent).toBe(`処理の現在地: ${component}${fn}`),
+      );
+      expect(marks()).toEqual(["etcd", "kube-apiserver", "kube-scheduler"].map((name, i) => [name, want[i]]));
+    }
+  });
+
+  it("follows the newest trace when traces interleave", async () => {
+    const { feed } = open();
+    await screen.findByLabelText("etcd の状態");
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    act(() => feed.push("current-position", { traceId: "t1", component: "kube-apiserver" }));
+    act(() => feed.push("current-position", { traceId: "t2", component: "kube-scheduler" }));
+    act(() => feed.push("current-position", { traceId: "t1", component: "etcd" }));
+    act(() => feed.push("current-position", { traceId: "t2", component: "kube-apiserver" }));
+    await vi.waitFor(() =>
+      expect(screen.getByLabelText("処理の現在地").textContent).toBe("処理の現在地: kube-apiserver"),
+    );
+    expect(screen.getByLabelText("kube-scheduler の処理").textContent).toBe("直前に通過");
+    expect(screen.queryByLabelText("etcd の処理")).toBeNull();
+  });
+
   it("moves to the component page when a component is clicked", async () => {
     const { router } = open();
     fireEvent.click(await screen.findByRole("link", { name: /^kube-apiserver/ }));
