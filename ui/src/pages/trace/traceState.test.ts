@@ -4,8 +4,14 @@ import { StepSchema, type Step } from "../../gen/trace/v1/trace_pb";
 import { TraceSchema } from "../../gen/ui/v1/ui_pb";
 import { appendSteps, initialTraceState, mergeSteps, repetitionsOf, traceReducer, type TraceState } from "./traceState";
 
-const step = (id: string, component = "kube-apiserver", probe = "handler", lost = 0n): Step =>
-  create(StepSchema, { id, component, probe, lost });
+const step = (id: string, component = "kube-apiserver", probe = "handler", lost = 0n, workqueueKey?: string): Step =>
+  create(StepSchema, {
+    id,
+    component,
+    probe,
+    lost,
+    keys: workqueueKey === undefined ? [] : [{ kind: "workqueue-key", value: workqueueKey }],
+  });
 
 const ids = (steps: readonly Step[]) => steps.map((s) => s.id);
 
@@ -23,23 +29,33 @@ describe("mergeSteps", () => {
 });
 
 describe("repetitionsOf", () => {
-  it("groups the steps at the same component and probe, in the order of the first step", () => {
+  it("groups the steps at the same component, probe and workqueue key, in the order of the first step", () => {
     const got = repetitionsOf([
-      step("a", "etcd", "put"),
-      step("b", "kube-controller-manager", "sync"),
-      step("c", "etcd", "put"),
-      step("d", "kube-controller-manager", "sync"),
-      step("e", "kube-controller-manager", "sync"),
-      step("f", "kube-scheduler", "sync"),
+      step("a", "kube-scheduler", "schedule-one", 0n, "default/web-1"),
+      step("b", "kube-controller-manager", "sync", 0n, "default/web"),
+      step("c", "kube-scheduler", "schedule-one", 0n, "default/web-1"),
+      step("d", "kube-controller-manager", "sync", 0n, "default/web"),
+      step("e", "kube-controller-manager", "sync", 0n, "default/web"),
+      step("f", "kube-scheduler", "sync", 0n, "default/web"),
     ]);
-    expect(got.map((r) => [r.component, r.probe, r.steps])).toEqual([
-      ["etcd", "put", ["a", "c"]],
-      ["kube-controller-manager", "sync", ["b", "d", "e"]],
+    expect(got.map((r) => [r.component, r.probe, r.key, r.steps])).toEqual([
+      ["kube-scheduler", "schedule-one", "default/web-1", ["a", "c"]],
+      ["kube-controller-manager", "sync", "default/web", ["b", "d", "e"]],
     ]);
   });
 
+  it("does not count the same point with other workqueue keys, or steps without one", () => {
+    const got = repetitionsOf([
+      step("a", "kube-scheduler", "schedule-one", 0n, "default/web-1"),
+      step("b", "kube-scheduler", "schedule-one", 0n, "default/web-2"),
+      step("c", "etcd", "put"),
+      step("d", "etcd", "put"),
+    ]);
+    expect(got).toEqual([]);
+  });
+
   it("does not count the steps of dropped events", () => {
-    expect(repetitionsOf([step("a", "etcd", "", 2n), step("b", "etcd", "", 3n)])).toEqual([]);
+    expect(repetitionsOf([step("a", "kcm", "sync", 2n, "k"), step("b", "kcm", "sync", 3n, "k")])).toEqual([]);
   });
 });
 
@@ -50,8 +66,8 @@ describe("appendSteps", () => {
   });
 
   it("recounts the repetitions with the added steps", () => {
-    const trace = create(TraceSchema, { id: "t", steps: [step("a", "kcm", "sync")] });
-    const got = appendSteps(trace, [step("b", "kcm", "sync")]);
+    const trace = create(TraceSchema, { id: "t", steps: [step("a", "kcm", "sync", 0n, "k")] });
+    const got = appendSteps(trace, [step("b", "kcm", "sync", 0n, "k")]);
     expect(ids(got.steps)).toEqual(["a", "b"]);
     expect(got.repetitions.map((r) => r.steps)).toEqual([["a", "b"]]);
   });

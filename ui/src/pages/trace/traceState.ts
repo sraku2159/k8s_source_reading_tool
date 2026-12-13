@@ -15,19 +15,24 @@ export function mergeSteps(steps: readonly Step[], incoming: readonly Step[]): S
   return merged;
 }
 
+/** workqueue のキーの関連付けのキーの種類（domain.KeyWorkqueueKey）。 */
+const workqueueKey = "workqueue-key";
+
 /**
- * 同じ観測する箇所（コンポーネントと probe）を2回以上通ったステップの組を、組の最初のステップの順に返す。
- * バックエンドの domain.Trace.Repetitions と同じ決まりで、捨てたイベントのステップ（lost）は数えない。
+ * 同じ観測する箇所（コンポーネントと probe）を、同じ workqueue のキーについて2回以上通ったステップの組を、組の
+ * 最初のステップの順に返す。バックエンドの domain.Trace.Repetitions と同じ決まりで、別のキー（別の対象）の処理、
+ * workqueue のキーを持たないステップ、捨てたイベントのステップ（lost）は数えない。
  * 記録の途中にイベントで足したステップの分を、GetTrace を取り直さずに表示するために使う。
  */
 export function repetitionsOf(steps: readonly Step[]): Repetition[] {
-  const groups = new Map<string, { component: string; probe: string; steps: string[] }>();
+  const groups = new Map<string, { component: string; probe: string; key: string; steps: string[] }>();
   for (const s of steps) {
-    if (s.lost > 0n) {
+    const key = s.keys.find((k) => k.kind === workqueueKey)?.value;
+    if (s.lost > 0n || key === undefined) {
       continue;
     }
-    const point = JSON.stringify([s.component, s.probe]);
-    const group = groups.get(point) ?? { component: s.component, probe: s.probe, steps: [] };
+    const point = JSON.stringify([s.component, s.probe, key]);
+    const group = groups.get(point) ?? { component: s.component, probe: s.probe, key, steps: [] };
     groups.set(point, { ...group, steps: [...group.steps, s.id] });
   }
   // Map は最初に足した順を保つので、組の最初のステップの順になる。

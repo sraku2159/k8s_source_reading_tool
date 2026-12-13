@@ -166,7 +166,13 @@ describe("TracePage", () => {
             header: { object: deployment },
             steps: [
               { id: "s1", component: "kube-apiserver", function: "createHandler" },
-              { id: "s2", component: "kube-controller-manager", function: "syncDeployment", probe: "sync" },
+              {
+                id: "s2",
+                component: "kube-controller-manager",
+                function: "syncDeployment",
+                probe: "sync",
+                keys: [{ kind: "workqueue-key", value: "default/web" }],
+              },
             ],
           },
         };
@@ -179,7 +185,13 @@ describe("TracePage", () => {
       feed.push("trace-step", { traceId: "t1", step: { id: "s2", component: "kube-controller-manager" } });
       feed.push("trace-step", {
         traceId: "t1",
-        step: { id: "s3", component: "kube-controller-manager", function: "syncDeployment", probe: "sync" },
+        step: {
+          id: "s3",
+          component: "kube-controller-manager",
+          function: "syncDeployment",
+          probe: "sync",
+          keys: [{ kind: "workqueue-key", value: "default/web" }],
+        },
       });
     });
     await act(async () => release());
