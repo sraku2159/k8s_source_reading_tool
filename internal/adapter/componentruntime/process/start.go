@@ -22,25 +22,66 @@ import (
 
 var placeholder = regexp.MustCompile(`\{\{[^{}]*\}\}`)
 
-// expandArgs は、ひな形の {{名前}} を values の値に置き換える（パッケージの doc の「起動の引数」）。
-func expandArgs(tmpl []string, values map[string]string) ([]string, error) {
+// loopback は、ひな形の {{host:...}}、{{bind}}、{{advertise}} の既定の値。
+const loopback = "127.0.0.1"
+
+// expand は、s の中の {{名前}} を lookup で引いた値に置き換える。引けない名前があれば error を返す。
+func expand(s string, lookup func(string) (string, bool)) (string, error) {
+	var unknown string
+	out := placeholder.ReplaceAllStringFunc(s, func(m string) string {
+		v, ok := lookup(strings.TrimSpace(m[2 : len(m)-2]))
+		if !ok {
+			unknown = m
+			return m
+		}
+		return v
+	})
+	if unknown != "" {
+		return "", fmt.Errorf("%q has an unknown placeholder %s: %w", s, unknown, domain.ErrInvalidArgument)
+	}
+	return out, nil
+}
+
+// expandArgs は、ひな形の {{名前}} を lookup の値に置き換える（パッケージの doc の「起動の引数」）。
+func expandArgs(tmpl []string, lookup func(string) (string, bool)) ([]string, error) {
 	out := make([]string, 0, len(tmpl))
 	for _, a := range tmpl {
-		var unknown string
-		s := placeholder.ReplaceAllStringFunc(a, func(m string) string {
-			v, ok := values[strings.TrimSpace(m[2:len(m)-2])]
-			if !ok {
-				unknown = m
-				return m
-			}
-			return v
-		})
-		if unknown != "" {
-			return nil, fmt.Errorf("argument %q has an unknown placeholder %s: %w", a, unknown, domain.ErrInvalidArgument)
+		s, err := expand(a, lookup)
+		if err != nil {
+			return nil, fmt.Errorf("argument: %w", err)
 		}
 		out = append(out, s)
 	}
 	return out, nil
+}
+
+// expandRequests は、証明書の要求の DNSNames と IPAddresses のひな形を置き換え、IP アドレスは IPAddresses に、
+// ほかは DNSNames に入れ、同じ値を1つにする（パッケージの doc の「起動の引数」）。ひな形のない要求は変えない。
+func expandRequests(reqs []domain.CertificateRequest, lookup func(string) (string, bool)) ([]domain.CertificateRequest, error) {
+	out := slices.Clone(reqs)
+	for i, req := range reqs {
+		var dns, ips []string
+		for _, v := range slices.Concat(req.DNSNames, req.IPAddresses) {
+			s, err := expand(v, lookup)
+			if err != nil {
+				return nil, fmt.Errorf("certificate %q: %w", req.Name, err)
+			}
+			if net.ParseIP(s) != nil {
+				ips = appendNew(ips, s)
+			} else {
+				dns = appendNew(dns, s)
+			}
+		}
+		out[i].DNSNames, out[i].IPAddresses = dns, ips
+	}
+	return out, nil
+}
+
+func appendNew(s []string, v string) []string {
+	if slices.Contains(s, v) {
+		return s
+	}
+	return append(s, v)
 }
 
 // settingsArgs は、設定値をフラグにする（パッケージの doc の「起動の引数」）。

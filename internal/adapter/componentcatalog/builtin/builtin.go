@@ -15,6 +15,10 @@
 //     --enable-admission-plugins、監査のログ、--feature-gates など）は付けない。設定値は、process が
 //     ひな形の後ろに足す。kube-scheduler は設定ファイル（--config）の代わりに --kubeconfig で接続先を渡す。
 //   - kubelet を起動しないので、kube-apiserver の kubelet 向けのクライアントの証明書は付けない。
+//   - 待ち受けとつなぎ先のアドレスは、127.0.0.1 を直に書かずに process のひな形（{{bind}}、{{advertise}}、
+//     {{host:<コンポーネント>}}）で書き、コンポーネントを箱に分けても同じ定義を使えるようにする（#240）。
+//     既定の値はどれも 127.0.0.1 で、1つのマシンでは local-up-cluster.sh と同じアドレスになる。準備の確認
+//     （ReadyURL）は、そのコンポーネントの箱の中から 127.0.0.1 で確かめる。
 //
 // etcd は local-up-cluster.sh と同じく http で待ち受ける。kube-controller-manager と kube-scheduler の
 // 待ち受けには X509Issuer の CA が署名した証明書を渡し、準備の確認（https の ReadyURL）をその CA で確かめられる
@@ -45,8 +49,12 @@ const (
 )
 
 const (
-	// etcdURL は etcd のクライアントの待ち受け（hack/lib/etcd.sh の ETCD_HOST と ETCD_PORT）。
-	etcdURL = "http://127.0.0.1:2379"
+	// etcdURL は、ほかのコンポーネントが etcd につなぐ URL（hack/lib/etcd.sh の ETCD_HOST と ETCD_PORT）。
+	// ホストは componentruntime/process のひな形で、1つのマシンでは 127.0.0.1、箱に分けたときは etcd の箱の名前。
+	etcdURL = "http://{{host:etcd}}:2379"
+	// etcdListenURL は etcd の待ち受け、etcdReadyURL は etcd の箱の中から準備を確かめる URL。
+	etcdListenURL = "http://{{bind}}:2379"
+	etcdReadyURL  = "http://127.0.0.1:2379/health"
 	// serviceClusterIPRange は local-up-cluster.sh の SERVICE_CLUSTER_IP_RANGE の既定。
 	// firstServiceIP はその最初のアドレスで、kubernetes の Service の ClusterIP になる。
 	serviceClusterIPRange = "10.0.0.0/24"
@@ -107,10 +115,10 @@ func etcd() domain.ComponentDefinition {
 		BuildTarget: etcdbuilder.Target,
 		Args: []string{
 			"--data-dir={{data}}",
-			"--listen-client-urls=" + etcdURL,
+			"--listen-client-urls=" + etcdListenURL,
 			"--advertise-client-urls=" + etcdURL,
 		},
-		ReadyURL: etcdURL + "/health",
+		ReadyURL: etcdReadyURL,
 	}
 }
 
@@ -122,8 +130,8 @@ func kubeAPIServer() domain.ComponentDefinition {
 		BuildTarget: "cmd/kube-apiserver",
 		Args: []string{
 			"--etcd-servers=" + etcdURL,
-			"--bind-address=127.0.0.1",
-			"--advertise-address=127.0.0.1",
+			"--bind-address={{bind}}",
+			"--advertise-address={{advertise}}",
 			"--secure-port=6443",
 			"--authorization-mode=Node,RBAC",
 			"--allow-privileged=true",
@@ -148,7 +156,7 @@ func kubeAPIServer() domain.ComponentDefinition {
 			{
 				Name:        "kube-apiserver",
 				CommonName:  "kube-apiserver",
-				DNSNames:    []string{"kubernetes", "kubernetes.default", "kubernetes.default.svc", "kubernetes.default.svc.cluster.local", "localhost"},
+				DNSNames:    []string{"kubernetes", "kubernetes.default", "kubernetes.default.svc", "kubernetes.default.svc.cluster.local", "localhost", "{{host:kube-apiserver}}"},
 				IPAddresses: []string{"127.0.0.1", firstServiceIP},
 				Usage:       domain.CertificateServer,
 			},
@@ -207,7 +215,7 @@ func controlLoopArgs(name domain.ComponentName, port int) []string {
 		"--kubeconfig=" + kubeconfig,
 		"--authentication-kubeconfig=" + kubeconfig,
 		"--authorization-kubeconfig=" + kubeconfig,
-		"--bind-address=127.0.0.1",
+		"--bind-address={{bind}}",
 		fmt.Sprintf("--secure-port=%d", port),
 		"--tls-cert-file={{certs}}/" + string(name) + "-serving.crt",
 		"--tls-private-key-file={{certs}}/" + string(name) + "-serving.key",
@@ -222,7 +230,7 @@ func controlLoopCertificates(name domain.ComponentName) []domain.CertificateRequ
 		{
 			Name:        string(name) + "-serving",
 			CommonName:  string(name),
-			DNSNames:    []string{"localhost"},
+			DNSNames:    []string{"localhost", "{{host:" + string(name) + "}}"},
 			IPAddresses: []string{"127.0.0.1"},
 			Usage:       domain.CertificateServer,
 		},

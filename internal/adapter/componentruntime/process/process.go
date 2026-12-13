@@ -23,6 +23,16 @@
 //	{{name}}   コンポーネントの名前
 //	{{data}}   コンポーネントのデータのディレクトリ（絶対パス。起動の前に作り、ResetData で消す）
 //	{{certs}}  証明書のディレクトリ（絶対パス。すべてのコンポーネントで共通）
+//	{{host:<コンポーネント>}}  そのコンポーネントにつなぎに行くときのホスト（Config.Hosts。既定は 127.0.0.1）
+//	{{bind}}       待ち受けのアドレス（Config.BindAddress。既定は 127.0.0.1）
+//	{{advertise}}  ほかに知らせる自分の IP アドレス（Config.AdvertiseAddress。既定は 127.0.0.1）
+//
+// 既定の値は、すべてのコンポーネントを1つのマシンに置く配置のもの。コンポーネントを箱に分けるときは、Hosts に
+// 箱の名前を、BindAddress に 0.0.0.0 を、AdvertiseAddress に箱の IP アドレスを渡す。
+//
+// 定義の Certificates の DNSNames と IPAddresses にも {{host:<コンポーネント>}} を書ける。置き換えた値は、
+// IP アドレスなら IPAddresses に、そうでなければ DNSNames に入れ、同じ値は1つにする（既定の 127.0.0.1 は
+// IPAddresses に入る）。
 //
 // 知らない名前のプレースホルダーがあると、Start は domain.ErrInvalidArgument を返す。設定値は、Flags を
 // 名前の順に --<名前>=<値> の形で、FeatureGates を --feature-gates=<名前>=true,<名前>=false の形（名前の順）で
@@ -78,6 +88,7 @@
 package process
 
 import (
+	"cmp"
 	"context"
 	"crypto/x509"
 	"errors"
@@ -130,6 +141,11 @@ type Config struct {
 	// 0 なら既定の値を使う。
 	ReadyTimeout time.Duration
 	StopTimeout  time.Duration
+	// Hosts は、ひな形の {{host:<コンポーネント>}} の値。ない名前は 127.0.0.1。
+	Hosts map[domain.ComponentName]string
+	// BindAddress は {{bind}} の値、AdvertiseAddress は {{advertise}} の値。空なら 127.0.0.1。
+	BindAddress      string
+	AdvertiseAddress string
 }
 
 type component struct {
@@ -225,6 +241,26 @@ func (r *Runtime) dataDir(name domain.ComponentName) string {
 
 func (r *Runtime) certsDir() string { return filepath.Join(r.cfg.Dir, "certs") }
 
+// placeholders は、name の起動の引数のひな形の値を引く関数を返す（パッケージの doc の「起動の引数」）。
+func (r *Runtime) placeholders(name domain.ComponentName) func(string) (string, bool) {
+	fixed := map[string]string{
+		"name":      string(name),
+		"data":      r.dataDir(name),
+		"certs":     r.certsDir(),
+		"bind":      cmp.Or(r.cfg.BindAddress, loopback),
+		"advertise": cmp.Or(r.cfg.AdvertiseAddress, loopback),
+	}
+	return func(key string) (string, bool) {
+		if v, ok := fixed[key]; ok {
+			return v, true
+		}
+		if other, ok := strings.CutPrefix(key, "host:"); ok && other != "" {
+			return cmp.Or(r.cfg.Hosts[domain.ComponentName(other)], loopback), true
+		}
+		return "", false
+	}
+}
+
 // setState は r.mu を持った状態で呼ぶ。
 func (r *Runtime) setState(c *component, st domain.ComponentState, reason string) {
 	c.state = st
@@ -258,11 +294,12 @@ func (r *Runtime) start(ctx context.Context, c *component) (domain.Process, erro
 	if err := r.checkDependencies(c); err != nil {
 		return domain.Process{}, err
 	}
-	args, err := expandArgs(c.def.Args, map[string]string{
-		"name":  string(name),
-		"data":  r.dataDir(name),
-		"certs": r.certsDir(),
-	})
+	lookup := r.placeholders(name)
+	args, err := expandArgs(c.def.Args, lookup)
+	if err != nil {
+		return domain.Process{}, fmt.Errorf("process runtime: %q: %w", name, err)
+	}
+	reqs, err := expandRequests(c.def.Certificates, lookup)
 	if err != nil {
 		return domain.Process{}, fmt.Errorf("process runtime: %q: %w", name, err)
 	}
@@ -274,7 +311,7 @@ func (r *Runtime) start(ctx context.Context, c *component) (domain.Process, erro
 		if err := os.MkdirAll(r.certsDir(), 0o700); err != nil {
 			return domain.Process{}, fmt.Errorf("process runtime: %w", err)
 		}
-		if err := r.cfg.Certificates.Issue(ctx, name, c.def.Certificates, r.certsDir()); err != nil {
+		if err := r.cfg.Certificates.Issue(ctx, name, reqs, r.certsDir()); err != nil {
 			return domain.Process{}, fmt.Errorf("process runtime: issue certificates for %q: %w", name, err)
 		}
 	}
