@@ -88,16 +88,6 @@ func RunAgentCredentialIssuer(t *testing.T, newFixture func(t *testing.T) AgentC
 		}
 	})
 
-	t.Run("EachIssueMakesANewCA", func(t *testing.T) {
-		f, first := issue(t)
-		second, err := f.Issuer.Issue(testContext(t), f.Definition)
-		must(t, err, "second Issue")
-		name := f.Definition.Placement[0].Name
-		if bytes.Equal(first[name].CA, second[name].CA) {
-			t.Error("two Issue calls returned the same CA")
-		}
-	})
-
 	t.Run("RejectInvalidDefinition", func(t *testing.T) {
 		f := newFixture(t)
 		def := f.Definition

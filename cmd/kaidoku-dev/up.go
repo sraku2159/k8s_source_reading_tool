@@ -49,7 +49,8 @@ type upOptions struct {
 	docker string
 	// context は、Dockerfile のあるディレクトリ（kaidoku-dev のリポジトリ）。up だけが使う。
 	context string
-	// state は、Mac に残すもの（Kubernetes の認証局と鍵、0014）を置くディレクトリ（絶対パス）。
+	// state は、Mac に残すもの（Kubernetes の認証局と鍵（0014）と、エージェントの通信の認証局と証明書と鍵（0010））を
+	// 置くディレクトリ（絶対パス）。
 	state string
 	// data は、down で置き場（ソース、ビルドの出力、箱ごとのデータ）も消すか。down だけが使う。
 	data bool
@@ -66,7 +67,7 @@ func parseUpOptions(command string, args []string, stderr io.Writer) (upOptions,
 	if command == downCommand {
 		fs.BoolVar(&opts.data, "data", false, "置き場（ソース、ビルドの出力、etcd のデータ、スナップショットなど）も消す")
 	}
-	fs.StringVar(&opts.state, "state", "", "Kubernetes の認証局と鍵を残すディレクトリ（既定はユーザーの設定のディレクトリの下の kaidoku-dev）")
+	fs.StringVar(&opts.state, "state", "", "Kubernetes とエージェントの通信の認証局と鍵を残すディレクトリ（デフォルトはユーザーの設定のディレクトリの下の kaidoku-dev）")
 	if err := fs.Parse(args); err != nil {
 		return upOptions{}, err
 	}
@@ -157,7 +158,7 @@ func newProvisioner(state string, env port.Environment, catalog port.ComponentCa
 	}
 	return usecase.NewProvisioner(usecase.ProvisionerConfig{
 		Environments: map[string]port.Environment{container.Name: env},
-		Credentials:  agentx509.New(agentx509.Config{}),
+		Credentials:  agentx509.New(agentx509.Config{Dir: filepath.Join(state, "agent")}),
 		Kubernetes:   kube,
 		Report:       func(e usecase.ProgressEvent) { fmt.Fprintln(out, progressLine(e)) },
 	})
@@ -195,8 +196,8 @@ func up(ctx context.Context, opts upOptions, build imageBuilder, env port.Enviro
 }
 
 // down は、フェーズ1の箱と内側のネットワークを消す。opts.data なら置き場（共有の置き場と箱ごとのデータの置き場、
-// 保存したデータを含む）も消し、そうでなければ残す（次の up がそのまま使う）。イメージと、Mac に残した Kubernetes の
-// 認証局は消さない。
+// 保存したデータを含む）も消し、そうでなければ残す（次の up がそのまま使う）。イメージと、Mac に残した Kubernetes と
+// エージェントの通信の認証局は消さない。
 func down(ctx context.Context, opts upOptions, env port.Environment, out io.Writer) error {
 	def, catalog, err := phase1(phase1ImageNames())
 	if err != nil {

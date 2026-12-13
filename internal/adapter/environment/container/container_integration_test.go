@@ -72,6 +72,22 @@ func TestContractWithDocker(t *testing.T) {
 		if err != nil || strings.TrimSpace(out) != "root 600" {
 			t.Errorf("agent.key in etcd-0 is %q, %v, want owned by root with mode 600", out, err)
 		}
+
+		// 同じ組でもう一度 Create しても、動いている箱を起動し直さない（Issue #443）。
+		startedAt := func() string {
+			out, err := runDocker(t, docker, "container", "inspect", "--format", "{{.State.StartedAt}}", set.Name+"-etcd-0")
+			if err != nil {
+				t.Fatalf("inspect etcd-0: %v: %s", err, out)
+			}
+			return strings.TrimSpace(out)
+		}
+		before := startedAt()
+		if _, err := env.Create(t.Context(), set); err != nil {
+			t.Fatalf("second Create: %v", err)
+		}
+		if after := startedAt(); after != before {
+			t.Errorf("etcd-0 was started again by the second Create: started at %s, then %s", before, after)
+		}
 	})
 }
 

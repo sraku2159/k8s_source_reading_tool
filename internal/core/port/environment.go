@@ -41,19 +41,19 @@ type Environment interface {
 
 // AgentCredentialIssuer は、構成ごとの認証局を作り、各箱のエージェントの証明書と、バックエンドのクライアントの
 // 証明書を発行する（docs/decisions/0010-agent-api.md の「決めたこと」の2）。使うのは Mac の側の起動のコマンド
-// （usecase.Provisioner）だけで、起動のたびに作り直す。認証局の秘密鍵は返さず、呼び出しのあとに残さない。
+// （usecase.Provisioner）だけ。認証局の秘密鍵は返さない。実装は、作ったものを Mac の側に置いておき、期限まで
+// 余裕があるうちは使い回してよい（同じ構成の2回目の起動で箱の証明書を変えず、箱を起動し直さないため。Issue #443）。
 type AgentCredentialIssuer interface {
 	// Issue は、def の配置の箱ごとに証明書と鍵を返す（箱の名前で引ける）。どの箱にも同じ認証局の証明書を入れ、
 	// サーバーの証明書の SAN は箱の名前にする。バックエンドを置いた箱だけに、バックエンドのクライアントの証明書
-	// （名前は domain.BackendClientName）を入れる。呼ぶたびに新しい認証局を作る。
+	// （名前は domain.BackendClientName）を入れる。
 	// def が domain.RuntimeDefinition.Validate を通らなければ domain.ErrInvalidArgument を返す。
 	Issue(ctx context.Context, def domain.RuntimeDefinition) (map[string]domain.AgentCredentials, error)
 }
 
 // KubernetesCredentialSource は、構成で1つの Kubernetes の認証局と、複数のコンポーネントが共有する鍵のファイルを
 // 返す（docs/decisions/0014-cluster-ca-across-boxes.md）。使うのは Mac の側の起動のコマンド（usecase.Provisioner）
-// だけ。エージェントの鍵（AgentCredentialIssuer）と違い、まだ新しいものがあれば使い回し、箱を作り直しても
-// クラスタの証明書の信頼が続くようにする。
+// だけ。まだ新しいものがあれば使い回し、箱を作り直してもクラスタの証明書の信頼が続くようにする。
 type KubernetesCredentialSource interface {
 	// Files は、ファイルの名前（ディレクトリを含まない）から中身へを返す（domain.AgentCredentials.Kubernetes）。
 	// def が domain.RuntimeDefinition.Validate を通らなければ domain.ErrInvalidArgument を返す。

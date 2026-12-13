@@ -49,6 +49,9 @@ const (
 	labelSet        = "io.kaidoku.set"
 	labelBox        = "io.kaidoku.box"
 	labelDefinition = "io.kaidoku.definition"
+	// labelCredentials は、作ったときに置いた証明書と鍵のハッシュ。変わったら作り直す（コンテナのラベルはあとから
+	// 変えられないので、置き換えて起動し直すのではなく、作り直してラベルも新しくする）。
+	labelCredentials = "io.kaidoku.credentials"
 )
 
 // Runner は docker のコマンドを1つ実行し、標準出力を返す。失敗したら、標準エラーの中身を含むエラーを返す。
@@ -103,8 +106,9 @@ func execRunner(docker string) Runner {
 // Create は port.Environment を満たす。すべての箱をコンテナで作る。ほかの種類の箱や、「-」で始まるイメージの
 // 名前の箱があれば、docker を呼ばず、何も作らずに domain.ErrInvalidArgument を返す。同じ名前のコンテナが
 // この組のものでなければ、何も変えずに domain.ErrAlreadyExists を返す。コンテナが別の定義で残っているか、
-// 作ったときのイメージがいまのイメージ（同じ名前で作り直したもの）と違えば、そのコンテナを消して作り直す。
-// volume は残すので、置き場の中のデータは続けて使える。
+// 作ったときのイメージがいまのイメージ（同じ名前で作り直したもの）と違うか、証明書と鍵が作ったときと違えば、
+// そのコンテナを消して作り直す。どれも変わらないコンテナは、動いていればそのままにし、止まっていれば起動する
+// （2回目の `up` でクラスタを止めない。Issue #443）。volume は残すので、置き場の中のデータは続けて使える。
 func (e *Environment) Create(ctx context.Context, set domain.BoxSet) (domain.Endpoints, error) {
 	if err := validate(set); err != nil {
 		return domain.Endpoints{}, err
@@ -127,7 +131,8 @@ func (e *Environment) Create(ctx context.Context, set domain.BoxSet) (domain.End
 				}
 				images[b.Image] = id
 			}
-			st.stale = st.definition != e.definition(set, b) || st.image != images[b.Image]
+			st.stale = st.definition != e.definition(set, b) || st.image != images[b.Image] ||
+				st.credentials != credentialsHash(set.Credentials[b.Name])
 		}
 		current[i] = st
 	}
@@ -163,8 +168,9 @@ func validate(set domain.BoxSet) error {
 	return nil
 }
 
-// up は、箱のコンテナがなければ作り、証明書と鍵を置き、起動する。古い（定義かイメージが違う）コンテナは消して
-// 作り直す。動いていれば、証明書と鍵を置き換えてから起動し直す（エージェントは起動のときに読む）。
+// up は、箱のコンテナがなければ作って証明書と鍵を置き、起動する。古い（定義、イメージ、証明書と鍵のどれかが
+// 違う）コンテナは消して作り直す。変わっていないコンテナは、動いていれば何もしない（起動し直さない）。止まって
+// いれば起動する（証明書と鍵は作ったときに置いたものがコンテナの中に残っている）。
 func (e *Environment) up(ctx context.Context, set domain.BoxSet, b domain.Box, st containerState) error {
 	name := containerName(set, b)
 	if st.stale {
@@ -179,23 +185,28 @@ func (e *Environment) up(ctx context.Context, set domain.BoxSet, b domain.Box, s
 		if _, err := e.run(ctx, args...); err != nil {
 			return err
 		}
-	}
-	if creds, ok := set.Credentials[b.Name]; ok {
-		if err := e.copyCredentials(ctx, name, creds); err != nil {
-			return err
+		if creds, ok := set.Credentials[b.Name]; ok {
+			if err := e.copyCredentials(ctx, name, creds); err != nil {
+				// 作ったコンテナには今回の証明書と鍵のハッシュのラベルが付いているので、残すと次の up で
+				// 変わっていないコンテナと見なし、証明書と鍵がないまま起動してしまう。消して次の up で作り直す。
+				// 呼び出し側の ctx が切れていても消せるように、切れない ctx で消す。
+				_, rmErr := e.run(context.WithoutCancel(ctx), "container", "rm", "--force", name)
+				return errors.Join(err, rmErr)
+			}
 		}
 	}
-	verb := "start"
 	if st.running {
-		verb = "restart"
+		return nil
 	}
-	_, err := e.run(ctx, "container", verb, name)
+	_, err := e.run(ctx, "container", "start", name)
 	return err
 }
 
 // createOptions は、箱のコンテナを作るときの docker の引数（イメージの前まで）を返す。
 func (e *Environment) createOptions(set domain.BoxSet, b domain.Box) []string {
-	return append(boxOptions(set, b), "--label", labelDefinition+"="+e.definition(set, b))
+	return append(boxOptions(set, b),
+		"--label", labelDefinition+"="+e.definition(set, b),
+		"--label", labelCredentials+"="+credentialsHash(set.Credentials[b.Name]))
 }
 
 // boxOptions は、定義のラベルを除いた、箱のコンテナを作るときの docker の引数を返す。箱の定義だけで決まる。
@@ -309,9 +320,10 @@ func (e *Environment) Status(ctx context.Context, set domain.BoxSet) (map[string
 // containerState は、1つのコンテナの見つけた状態。
 type containerState struct {
 	exists, running bool
-	// set と definition はラベルの値（組の名前と、定義のハッシュ）。image は作ったときのイメージの ID。
-	set, definition, image string
-	// stale は、定義かイメージがいまの箱と違い、作り直すコンテナであること（Create が決める）。
+	// set、definition、credentials はラベルの値（組の名前、定義のハッシュ、証明書と鍵のハッシュ）。image は
+	// 作ったときのイメージの ID。
+	set, definition, credentials, image string
+	// stale は、定義、イメージ、証明書と鍵のどれかがいまの箱と違い、作り直すコンテナであること（Create が決める）。
 	stale bool
 }
 
@@ -346,7 +358,7 @@ func (e *Environment) inspect(ctx context.Context, name string) (containerState,
 	if err := json.Unmarshal([]byte(fields[2]), &l); err != nil {
 		return containerState{}, fmt.Errorf("container: labels of %s: %w", name, err)
 	}
-	return containerState{exists: true, running: fields[0] == "true", set: l[labelSet], definition: l[labelDefinition], image: image}, nil
+	return containerState{exists: true, running: fields[0] == "true", set: l[labelSet], definition: l[labelDefinition], credentials: l[labelCredentials], image: image}, nil
 }
 
 // imageID は、いまの image（名前）の ID を返す。イメージがなければ空を返す（作り直すときに docker が取りに行くか、
@@ -380,6 +392,17 @@ func (e *Environment) definition(set domain.BoxSet, b domain.Box) string {
 	data, err := json.Marshal([][]string{boxOptions(set, b), {b.Image}, e.command(set, b)})
 	if err != nil {
 		panic(err) // 文字列のスライスの JSON は失敗しない。
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:16])
+}
+
+// credentialsHash は、箱に置く証明書と鍵のハッシュ。中身が同じなら同じ値になる（JSON の map のキーは並べ替えられる）。
+// ハッシュから鍵は戻せないので、ラベルに置いてよい。
+func credentialsHash(c domain.AgentCredentials) string {
+	data, err := json.Marshal(c)
+	if err != nil {
+		panic(err) // バイト列と文字列の map だけの構造体の JSON は失敗しない。
 	}
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:16])

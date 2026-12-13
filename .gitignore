@@ -5,6 +5,12 @@ CLAUDE.local.md
 # 認証情報
 .env
 .env.*
+# kaidoku-dev up が Mac に残す認証局と証明書と鍵（Kubernetes とエージェントの通信、0010 と 0014）。デフォルトの置き場は
+# ユーザーの設定のディレクトリでリポジトリの外だが、-state でリポジトリの中を指したときに入らないようにする。
+/.kaidoku-dev/
+*.key
+*.crt
+*.pem
 
 # 並行作業の worktree
 /wt/
