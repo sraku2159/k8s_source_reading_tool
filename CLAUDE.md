@@ -46,6 +46,7 @@ K8s解読室の執筆者が Kubernetes のソースコードを読むための�
 - 型の検査: `mise run typecheck`（UI の `tsc`。Go の型の検査はビルドと `go vet` に含む）
 - ビルド: `mise run build`（`go build ./...` と UI の `vite build`）
 - 単体テストと契約テスト: `mise run test`（`go test -race ./...` と UI の `vitest run`）
+- ブラウザのテスト（手動。通常の CI では回さない）: `ui/` で `npx playwright install chromium webkit`（初めの1回）と `npm run test:e2e`（Playwright の Chromium と WebKit で送信ページのエディタを確かめる。`ui/e2e/README.md`）
 - 依存の向きの検査: `mise run deps`（`internal/archtest`。中心のパッケージの import と、拡張点ごとに契約テストと偽の実装がそろっているかを確かめる）
 - 受入テスト（区切りごと）: まだない。区切り1の Issue で足す
 
