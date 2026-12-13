@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	dumperfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/procdump/fake"
 	builderfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/fake"
 	codenavigatorfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/codenavigator/fake"
 	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
@@ -51,6 +53,7 @@ func init() {
 	})
 	tracers.Register(Fake, func(Env) (port.Tracer, error) { return tracerfake.New(), nil })
 	debuggers.Register(Fake, func(Env) (port.Debugger, error) { return debuggerfake.New(), nil })
+	dumpers.Register(Fake, func(Env) (agent.Dumper, error) { return dumperfake.New(), nil })
 	environments.Register(Fake, func(Env) (port.Environment, error) { return environmentfake.New(), nil })
 	correlationRules.Register(Fake, func(Env) ([]port.CorrelationRule, error) {
 		return []port.CorrelationRule{correlationrulefake.Rule{

@@ -108,6 +108,51 @@ func TestAgentCommandWithTracer(t *testing.T) {
 	}
 }
 
+// -use で選んだダンプの取り方で、箱のプロセスを止めて動かせる。選ばなければ、スナップショットの操作は ErrNotReady。
+func TestAgentCommandWithSnapshots(t *testing.T) {
+	ctx := t.Context()
+	c := startAgent(t, "-use", "dumper="+Fake)
+	p := buildAndStart(t, c)
+	if err := c.FreezeForSnapshot(ctx, []domain.Process{p}); err != nil {
+		t.Fatalf("FreezeForSnapshot: %v", err)
+	}
+	if err := c.FreezeForSnapshot(ctx, []domain.Process{p}); !errors.Is(err, domain.ErrAlreadyExists) {
+		t.Errorf("freeze twice: got %v, want ErrAlreadyExists", err)
+	}
+	if err := c.ThawAfterSnapshot(ctx); err != nil {
+		t.Fatalf("ThawAfterSnapshot: %v", err)
+	}
+	// ダンプを開く実装はまだない。
+	if _, err := c.OpenSnapshot(ctx, "snap1", "etcd"); !errors.Is(err, domain.ErrNotReady) {
+		t.Errorf("OpenSnapshot: got %v, want ErrNotReady", err)
+	}
+
+	without := startAgent(t)
+	p = buildAndStart(t, without)
+	if err := without.FreezeForSnapshot(ctx, []domain.Process{p}); !errors.Is(err, domain.ErrNotReady) {
+		t.Errorf("FreezeForSnapshot without a dumper: got %v, want ErrNotReady", err)
+	}
+}
+
+// スナップショットの置き場所は、指定がなければ作業用のディレクトリの下。相対パスは絶対パスにする。
+func TestAgentSnapshotDirectory(t *testing.T) {
+	work := t.TempDir()
+	opts, err := parseAgentOptions([]string{"-credentials", "/c", "-component", "etcd", "-workdir", work}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(work, "snapshots"); opts.snapshots != want {
+		t.Errorf("default snapshots = %q, want %q", opts.snapshots, want)
+	}
+	opts, err = parseAgentOptions([]string{"-credentials", "/c", "-component", "etcd", "-workdir", work, "-snapshots", "data/snap"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !filepath.IsAbs(opts.snapshots) || filepath.Base(opts.snapshots) != "snap" {
+		t.Errorf("snapshots = %q, want an absolute path ending in data/snap", opts.snapshots)
+	}
+}
+
 func TestAgentOptions(t *testing.T) {
 	tests := []struct {
 		name string
