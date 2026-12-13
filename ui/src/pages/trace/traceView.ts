@@ -168,29 +168,90 @@ export interface SnapshotMarkRow {
   takenAt?: Timestamp;
 }
 
-/** ステップの並びの1行。ステップか、スナップショットの印。 */
-export type TraceLine = { kind: "step"; row: StepRow } | { kind: "snapshot"; mark: SnapshotMarkRow };
+/** トレースのステップの並びに差し込む、記録の途中にコンポーネントを起動し直した印。 */
+export interface RestartMarkRow {
+  component: string;
+  at?: Timestamp;
+  /** 起動し直した理由。"leader-lost" のほかは、理由の分からない起動し直しとして読む。 */
+  reason: string;
+}
+
+export type StepLine = { kind: "step"; row: StepRow };
+export type SnapshotLine = { kind: "snapshot"; mark: SnapshotMarkRow };
+export type RestartLine = { kind: "restart"; mark: RestartMarkRow };
+/** ステップの並びに差し込む印。 */
+export type MarkLine = SnapshotLine | RestartLine;
+/** ステップの並びの1行。ステップか、スナップショットの印か、起動し直した印。 */
+export type TraceLine = StepLine | MarkLine;
 
 /** 時刻をナノ秒にしたもの（比べるため）。 */
 const toNanos = (t: Timestamp): bigint => t.seconds * 1_000_000_000n + BigInt(t.nanos);
 
+/** 印の時刻（スナップショットは取った時刻、起動し直しは起動し直した時刻）。 */
+const markTime = (line: MarkLine): Timestamp | undefined =>
+  line.kind === "snapshot" ? line.mark.takenAt : line.mark.at;
+
 /**
- * ステップの並びに、スナップショットの印を取った時刻の位置で差し込む。印は、取った時刻より後の時刻を持つ
- * 最初のステップの前に置く（時刻のないステップは、その印より前とみなす）。後のステップがなければ最後に置く。
- * 取った時刻のない印も最後に置く。印どうしは渡された順（取った順）を保つ。
+ * ステップの並びに、印をその時刻の位置で差し込む。印は、その時刻より後の時刻を持つ最初のステップの前に置く
+ * （時刻のないステップは、その印より前とみなす）。後のステップがなければ最後に置く。時刻のない印も最後に置く。
+ * 印どうしは渡された順を保つ。
  */
-export function interleaveSnapshots(rows: readonly StepRow[], marks: readonly SnapshotMarkRow[]): TraceLine[] {
-  const position = (mark: SnapshotMarkRow): number => {
-    const taken = mark.takenAt;
-    if (!taken) {
+export function interleaveMarks<M extends MarkLine>(rows: readonly StepRow[], marks: readonly M[]): (StepLine | M)[] {
+  const position = (mark: M): number => {
+    const t = markTime(mark);
+    if (!t) {
       return rows.length;
     }
-    const at = toNanos(taken);
+    const at = toNanos(t);
     const i = rows.findIndex((r) => r.step.time !== undefined && toNanos(r.step.time) > at);
     return i === -1 ? rows.length : i;
   };
   const placed = marks.map((mark) => ({ mark, at: position(mark) }));
-  const marksAt = (i: number): TraceLine[] =>
-    placed.filter((p) => p.at === i).map((p) => ({ kind: "snapshot", mark: p.mark }));
-  return [...rows.flatMap((row, i): TraceLine[] => [...marksAt(i), { kind: "step", row }]), ...marksAt(rows.length)];
+  const marksAt = (i: number): M[] => placed.filter((p) => p.at === i).map((p) => p.mark);
+  return [
+    ...rows.flatMap((row, i): (StepLine | M)[] => [...marksAt(i), { kind: "step", row }]),
+    ...marksAt(rows.length),
+  ];
+}
+
+/**
+ * ステップの並びに、スナップショットの印を取った時刻の位置で差し込む（interleaveMarks）。印どうしは渡された順
+ * （取った順）を保つ。
+ */
+export function interleaveSnapshots(
+  rows: readonly StepRow[],
+  marks: readonly SnapshotMarkRow[],
+): (StepLine | SnapshotLine)[] {
+  return interleaveMarks(
+    rows,
+    marks.map((mark): SnapshotLine => ({ kind: "snapshot", mark })),
+  );
+}
+
+/**
+ * スナップショットの印と起動し直した印を、時刻の順に1つの並びにする。時刻の同じ印と時刻のない印は、
+ * スナップショット、起動し直しの順で、それぞれ渡された順を保つ（時刻のない印は最後）。
+ */
+export function mergeMarks(snapshots: readonly SnapshotMarkRow[], restarts: readonly RestartMarkRow[]): MarkLine[] {
+  const lines: MarkLine[] = [
+    ...snapshots.map((mark): MarkLine => ({ kind: "snapshot", mark })),
+    ...restarts.map((mark): MarkLine => ({ kind: "restart", mark })),
+  ];
+  const key = (l: MarkLine): bigint | undefined => {
+    const t = markTime(l);
+    return t ? toNanos(t) : undefined;
+  };
+  return lines.toSorted((a, b) => {
+    const ka = key(a);
+    const kb = key(b);
+    if (ka === undefined || kb === undefined) {
+      return ka === kb ? 0 : ka === undefined ? 1 : -1;
+    }
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
+}
+
+/** 起動し直した理由の表示。知らない理由と空は、理由を出さない。 */
+export function describeRestartReason(reason: string): string {
+  return reason === "leader-lost" ? "止めているあいだにリーダーを失って終わったため" : "";
 }

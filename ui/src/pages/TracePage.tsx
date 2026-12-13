@@ -11,7 +11,10 @@ import {
   formatDateTime,
   formatKey,
   formatOrders,
-  interleaveSnapshots,
+  describeRestartReason,
+  interleaveMarks,
+  mergeMarks,
+  type RestartMarkRow,
   type SnapshotMarkRow,
   type StepRow,
   type TraceView,
@@ -27,7 +30,8 @@ import { useTrace } from "./trace/useTrace";
  * 送信したデータに関係しない処理は既定で隠し、URL の unrelated=show で出す（リンクで同じ表示を渡せるように）。
  * 記録の途中は記録の状態を読み、記録が終わったら取り直して、関連付けと関係しない処理の分け方を出す。
  * 記録の途中に取ったスナップショットは、ステップの並びの取った時刻の位置に印として出す。記録の途中は、
- * このページからもスナップショットを取れる（取ったら、印が付いたトレースを取り直す）。
+ * このページからもスナップショットを取れる（取ったら、印が付いたトレースを取り直す）。記録の途中にコンポーネントを
+ * 起動し直したときも、その時刻の位置に印を出す（その後のステップは新しいプロセスのもの）。
  */
 export function TracePage() {
   const { traceId = "" } = useParams();
@@ -102,15 +106,18 @@ function TraceContent({ trace, view, reload }: { trace: Trace; view: TraceView; 
       {view.recording ? <TakeSnapshot onDone={reload} linkToList /> : null}
       <UnrelatedToggle view={view} />
       {view.rows.length === 0 ? <p>まだステップがありません。</p> : null}
-      {view.rows.length > 0 || trace.snapshots.length > 0 ? (
+      {view.rows.length > 0 || trace.snapshots.length > 0 || trace.restarts.length > 0 ? (
         <ol aria-label="ステップ" style={{ listStyle: "none", padding: 0 }}>
-          {interleaveSnapshots(view.rows, trace.snapshots).map((line) =>
-            line.kind === "step" ? (
-              <StepItem key={line.row.step.id} row={line.row} />
-            ) : (
-              <SnapshotMarkItem key={`snapshot-${line.mark.id}`} mark={line.mark} />
-            ),
-          )}
+          {interleaveMarks(view.rows, mergeMarks(trace.snapshots, trace.restarts)).map((line, i) => {
+            switch (line.kind) {
+              case "step":
+                return <StepItem key={line.row.step.id} row={line.row} />;
+              case "snapshot":
+                return <SnapshotMarkItem key={`snapshot-${line.mark.id}`} mark={line.mark} />;
+              case "restart":
+                return <RestartMarkItem key={`restart-${i}`} mark={line.mark} />;
+            }
+          })}
         </ol>
       ) : null}
       <MergeList view={view} />
@@ -180,6 +187,18 @@ function SnapshotMarkItem({ mark }: { mark: SnapshotMarkRow }) {
     <li aria-label={`スナップショット ${mark.id}`}>
       ［スナップショット］ {mark.takenAt ? <time>{formatClock(mark.takenAt)} </time> : null}
       <Link to={snapshotsUrl(mark.id)}>{mark.id}</Link>
+    </li>
+  );
+}
+
+/** ステップの並びの中の、コンポーネントを起動し直した印。これより後の、そのコンポーネントのステップは新しいプロセスのもの。 */
+function RestartMarkItem({ mark }: { mark: RestartMarkRow }) {
+  const reason = describeRestartReason(mark.reason);
+  return (
+    <li aria-label={`${mark.component} の起動し直し`}>
+      ［起動し直し］ {mark.at ? <time>{formatClock(mark.at)} </time> : null}
+      {mark.component} を起動し直しました{reason ? `（${reason}）` : ""}。ここから後の {mark.component}{" "}
+      のステップは、新しいプロセスのものです
     </li>
   );
 }
