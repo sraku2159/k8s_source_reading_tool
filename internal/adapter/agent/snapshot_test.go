@@ -166,7 +166,7 @@ func testSnapshotInTheBox(t *testing.T, tr transport) {
 	if err != nil {
 		t.Fatalf("DumpForSnapshot: %v", err)
 	}
-	if d.Component != f.p.Component || d.PID != f.p.PID || d.Size == 0 {
+	if d.Component != f.p.Component || d.PID != f.p.PID || d.Size == 0 || d.DiskUsage == 0 {
 		t.Errorf("dump = %+v", d)
 	}
 	if _, err := f.api.DumpForSnapshot(ctx, "snap1", f.p); !errors.Is(err, domain.ErrAlreadyExists) {

@@ -110,7 +110,9 @@ func (s *Snapshots) Take(_ context.Context, ps []domain.Process) (domain.Snapsho
 			}
 		}
 		st.dumps[q.Component] = d
-		snap.Dumps = append(snap.Dumps, domain.ComponentDump{Component: q.Component, PID: q.PID, Size: int64(1024 * (1 + len(q.Goroutines)))})
+		// 本物のダンプと同じく、ディスクの使用は見かけの大きさより小さくする（疎なファイル）。
+		size := int64(1024 * (1 + len(q.Goroutines)))
+		snap.Dumps = append(snap.Dumps, domain.ComponentDump{Component: q.Component, PID: q.PID, Size: size, DiskUsage: size / 8})
 	}
 	for _, q := range targets {
 		q.stopped = false
