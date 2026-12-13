@@ -221,13 +221,15 @@ test.describe("データの追跡とソースコードリーディング", () =>
 
       // フレームを選ぶと、そのフレームのファイルと行のソースコードが出る。
       const flow = page.getByRole("region", { name: "関数の流れ", exact: true });
-      const sourceButton = flow.getByRole("button", { name: `${syncDeploymentFrame} のソースコード`, exact: true });
-      await sourceButton.click();
+      const sourceButton = (root: Page | Locator) =>
+        root.getByRole("button", { name: `${syncDeploymentFrame} のソースコード`, exact: true });
+      await sourceButton(flow).click();
       const pane = sourcePane(flow);
       await expect(currentLine(pane)).toBeVisible();
       const frameLine = await shownLine(pane);
       await expect(pane.getByText(`${controllerFile}:${frameLine}`, { exact: true })).toBeVisible();
-      await expect(flow.getByRole("listitem").filter({ has: sourceButton })).toContainText(
+      // has の locator は絞り込む要素（listitem）の中から探すので、関数の流れから始めずにページから作る。
+      await expect(flow.getByRole("listitem").filter({ has: sourceButton(page) })).toContainText(
         `deployment_controller.go:${frameLine}`,
       );
       await expect(pane).toContainText(

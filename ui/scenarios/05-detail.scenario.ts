@@ -443,7 +443,10 @@ test("追跡したまま、観測する箇所を1つ足して、Deployment を�
     await expect(stepRows(page).filter({ hasText: addedFn }).first()).toBeVisible({ timeout: 5 * 60_000 });
     await tryCall(request, "TraceService", "StopRecording");
     await openFinishedTrace(page, traceId);
-    await expect(stepRows(page).filter({ hasText: addedFn }).first()).toBeVisible();
+    // 足した箇所には関連付けのルールがないので、記録を止めて関連付けが決まると「ステップ」の一覧から外れ、
+    // 最後の「関連付けられなかった処理」に入る（docs/requirements.md の「関連付けられなかった処理」）。
+    const unmatched = page.getByRole("region", { name: "関連付けられなかった処理" });
+    await expect(unmatched.getByRole("listitem").filter({ hasText: addedFn }).first()).toBeVisible();
 
     // プロセスを止めず、起動し直していない（起動し直しのマークがなく、状態も変わっていない）。
     await expect(restartMarks(page)).toHaveCount(0);
@@ -494,9 +497,9 @@ test("観測する箇所を1つ外して、Deployment を送信する", async ({
 
 // 追跡の負荷（#396）。送信の画面の「追跡のオーバーヘッドを測る」で、同じマニフェストを追跡しないで N 回、追跡して N 回送り、
 // 結果のトレースに差の中央値と幅が出ることを確かめる。閾値はフェーズ1の計測結果で決めるので、ここでは値が出ることと、
-// 測るために作ったオブジェクトが残らないことだけを見る。それぞれ送る回数は KAIDOKU_OVERHEAD_RUNS（デフォルト 6。差の中央値の
-// 95%信頼区間が出る最小の回数）。1回ごとに作成と削除を追跡なしとありで4回待つので、回数に比例して長くなる。
-const overheadRuns = Number(process.env.KAIDOKU_OVERHEAD_RUNS ?? 6);
+// 測るために作ったオブジェクトが残らないことだけを見る。それぞれ送る回数は KAIDOKU_OVERHEAD_RUNS（デフォルト 15。#396 で
+// 決めた組の数。6 回以上で差の中央値の95%信頼区間が出る）。1回ごとに作成と削除を追跡なしとありで4回待つので、回数に比例して長くなる。
+const overheadRuns = Number(process.env.KAIDOKU_OVERHEAD_RUNS ?? 15);
 
 test("追跡を有効にした状態と無効にした状態で、同じデータを送信する", async ({ page, request }) => {
   test.setTimeout(10 * 60_000 + overheadRuns * 4 * 60_000);
