@@ -19,7 +19,6 @@ func (f *fixture) captureClient() uiv1connect.CaptureServiceClient {
 	return uiv1connect.NewCaptureServiceClient(f.httpClient(), f.srv.URL+httpapi.APIPrefix)
 }
 
-
 // takenCaptures は、kube-controller-manager の goroutine 9 と 12 が syncDeployment の入口に当たったスナップショットを
 // 2つ取った Capturer を返す。goroutine 9 の呼び出し元には、まだ開いていない値 r1 がある。
 func takenCaptures(t *testing.T) *capturefake.Capturer {
