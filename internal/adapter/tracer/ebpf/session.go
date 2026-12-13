@@ -150,6 +150,19 @@ func (s *session) resolveFile(p domain.Probe) (string, error) {
 // apply は、置いた観測をすべて外してから plan を置く。番地ごとに読む手順を先に置き、それから uprobe を付ける
 // （付けた直後の発火でも手順が見つかるように）。
 func (s *session) apply(plan []planned) error {
+	sites := make(map[uint32]site, len(plan))
+	if err := s.removeAll(sites); err != nil {
+		return err
+	}
+	if err := s.setSteps(plan, sites); err != nil {
+		return err
+	}
+	return s.attach(plan)
+}
+
+// removeAll は、付けた uprobe と、番地ごとに置いた読む手順をすべて外し、引けるイベントの番号を sites に差し替える
+// （それまでのものは prev に残す）。外すのに失敗しても最後まで外し、最初のエラーを返す。
+func (s *session) removeAll(sites map[uint32]site) error {
 	var firstErr error
 	keep := func(err error) {
 		if err != nil && firstErr == nil {
@@ -166,14 +179,17 @@ func (s *session) apply(plan []planned) error {
 		}
 		delete(s.slots, ip)
 	}
-	sites := make(map[uint32]site, len(plan))
 	s.sitesMu.Lock()
 	s.prev, s.sites = s.sites, sites
 	s.sitesMu.Unlock()
 	if firstErr != nil {
 		return fmt.Errorf("ebpf: remove probes: %w", firstErr)
 	}
+	return nil
+}
 
+// setSteps は、plan の観測ごとに番号を振って sites に入れ、番地ごとの読む手順を置く。
+func (s *session) setSteps(plan []planned, sites map[uint32]site) error {
 	for _, x := range plan {
 		ip := x.addr + s.bias
 		s.next++
@@ -186,6 +202,11 @@ func (s *session) apply(plan []planned) error {
 		}
 		s.slots[ip] = append(s.slots[ip], num)
 	}
+	return nil
+}
+
+// attach は、plan の番地ごとに uprobe を1つ付ける。同じ番地に付いていれば付けない。
+func (s *session) attach(plan []planned) error {
 	for _, x := range plan {
 		ip := x.addr + s.bias
 		if _, ok := s.links[ip]; ok {
