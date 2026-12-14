@@ -142,7 +142,7 @@ type BoxTemplate struct {
 	Image string `protobuf:"bytes,4,opt,name=image,proto3" json:"image,omitempty"`
 	// mounts は、箱の中に置く置き場。
 	Mounts []*MountTemplate `protobuf:"bytes,5,rep,name=mounts,proto3" json:"mounts,omitempty"`
-	// permissions は権限（ebpf か ptrace）。
+	// permissions は権限（ebpf、ptrace、pod-network のどれか。domain.Permission）。
 	Permissions   []string `protobuf:"bytes,6,rep,name=permissions,proto3" json:"permissions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

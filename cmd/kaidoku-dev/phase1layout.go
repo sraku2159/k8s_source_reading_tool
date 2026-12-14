@@ -223,7 +223,7 @@ func boxFromProto(p *catalogv1.BoxTemplate) (boxTemplate, error) {
 	var perms []domain.Permission
 	for _, s := range p.GetPermissions() {
 		perm := domain.Permission(s)
-		if perm != domain.PermissionEBPF && perm != domain.PermissionPtrace {
+		if !perm.Valid() {
 			return boxTemplate{}, fmt.Errorf("unknown permission %q", s)
 		}
 		perms = append(perms, perm)
