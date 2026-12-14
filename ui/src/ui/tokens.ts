@@ -11,7 +11,7 @@ import { grayRamp, oklchToHex, rampFromColor } from "./color";
  *   themeFromTokens（theme.ts）に渡す。
  * - 役割を足すときは、colorRoles に名前を、colorRoleDescriptions にその説明を、defaultTokens.colors にその色
  *   （10 個の色の並び）を足す。型の検査が、説明や色のない役割と、役割にない色の名前を見つける。
- * - 画面の決まりは docs/decisions/0025-ui-design-rules.md に従う。背景は灰色の濃淡で作り、強い色は accent の1色だけ
+ * - 画面の決まりは docs/decisions/0028-ui-design-rules.md に従う。背景は灰色の濃淡で作り、強い色は accent の1色だけ
  *   にする。区切りは太い枠でなく、背景の明るさの差（surface）と薄い1px の線で出す。
  * - 部品の一覧は /dev/components で見る。同じ部品を明るい色と暗い色で並べるので、トークンやテーマを変えたら
  *   ここで見え方を確かめる（ナビには出さない開発者向けのページ）。
@@ -72,7 +72,7 @@ export type BaseColors = { gray: MantineColorsTuple; dark: MantineColorsTuple };
 
 /**
  * 画面の背景の明るさと線の色（CSS の色）。区切りを枠でなく背景の明るさの差で出すため、奥の背景、パネル、浮かぶものの
- * 3つの明るさを持つ（docs/decisions/0025-ui-design-rules.md の「区切り」）。theme.ts の cssVariablesFromTokens が
+ * 3つの明るさを持つ（docs/decisions/0028-ui-design-rules.md の「区切り」）。theme.ts の cssVariablesFromTokens が
  * --kd-surface-app などの CSS 変数にし、Mantine の背景と枠の CSS 変数もこれに合わせる。
  */
 export type SurfaceTokens = {
@@ -137,7 +137,7 @@ export type DesignTokens = {
  * 純粋な灰色（鮮やかさ 0）より少し冷たく見え、Zed や Linear の暗い画面に近い。
  *
  * 暗い色の画面の明るさ（OKLCH の L）: 奥の背景 0.232（#1b1d22）、パネル 0.268、浮かぶもの 0.305、線 0.335。
- * 1つずつ 0.03 ほど明るくし、差は見えるが目立ちすぎないようにする。明るい色の画面は 0025 の決まりのとおり、
+ * 1つずつ 0.03 ほど明るくし、差は見えるが目立ちすぎないようにする。明るい色の画面は 0028 の決まりのとおり、
  * 外へ行くほど少し暗くする（奥の背景 0.99、パネル 0.97、浮かぶもの 0.95）。
  */
 

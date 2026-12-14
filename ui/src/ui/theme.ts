@@ -54,7 +54,7 @@ const surfaceClass = { app: "kd-surface-app", panel: "kd-surface-panel", raised:
  * コードは等幅のフォントで出す。開発ツールの密な画面なので、部品の大きさはやや小さめにそろえる。動きを減らす設定
  * （prefers-reduced-motion）のときは、Mantine の部品の動きを止める（自前の動きは motion.css で止める）。
  *
- * 区切りは 0025 の決まりのとおり、枠でなく背景の明るさの差と薄い線で出す。ヘッダーと左のメニューは奥の背景のままにし、
+ * 区切りは 0028 の決まりのとおり、枠でなく背景の明るさの差と薄い線で出す。ヘッダーと左のメニューは奥の背景のままにし、
  * 線を薄くする。Paper と Card はパネルの背景に、モーダルとポップオーバーは浮かぶものの背景にする。
  */
 export function themeFromTokens(tokens: DesignTokens): MantineThemeOverride {
