@@ -17,7 +17,7 @@ import (
 // 使わない。docker compose などの特定のツールを使うかは、実装の中の選択にする。
 //
 // 権限（domain.Permission）は、実装がその Box の種類の Linux の権限（capability、seccomp、tracefs のマウントなど）に
-// 読み替える。外に出すポートは UI（set.UIPort）だけで、Mac の localhost だけに出す。
+// 読み替える。外に出すポートは UI（set.UIPort）と Box.HostPorts だけで、Mac の localhost だけに出す。
 type Environment interface {
 	// Create は set の Box、共有の置き場、内側のネットワークを作って起動し、つなぎ先を返す。すでに同じ定義で
 	// あれば作り直さず、止まっていれば起動する。set.Credentials は同じ定義かどうかの比べに含めない。各 Box には、
@@ -29,7 +29,8 @@ type Environment interface {
 	// 同じ名前のものがこの組の Box でなければ、何も変えずに domain.ErrAlreadyExists を返す。
 	// 作れない Box の種類や定義には domain.ErrInvalidArgument を返す。
 	// 返す Endpoints.Agents は set の Box をすべて含み、Endpoints.UI は set.UIPort が 0 でなければループバックの
-	// アドレスにする。
+	// アドレスにする。Endpoints.HostPorts は set の Box の HostPorts をすべて含み、どれもループバックの同じ番号の
+	// ポートにする。
 	Create(ctx context.Context, set domain.BoxSet) (domain.Endpoints, error)
 	// Destroy は set の Box と内側のネットワークを削除する。scope が domain.DestroyWithData なら、置き場（保存した
 	// データを含む）も削除する。domain.DestroyBoxes なら置き場を残す。ないものは飛ばす。置き場を持たない提供者は

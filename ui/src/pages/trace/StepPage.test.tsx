@@ -285,18 +285,22 @@ describe("StepPage", () => {
     fireEvent.click(sync);
     expect(sync.getAttribute("aria-expanded")).toBe("true");
     const args = within(flow).getByRole("list", { name: "引数" });
-    expect(within(args).getByLabelText("obj").textContent).toBe("▸ obj interface {}(*apps.Deployment) = 0xc000");
-    expect(within(flow).getByLabelText("err").textContent).toBe("err error = 読めませんでした（optimized away）");
+    expect(within(args).getByLabelText("obj").textContent).toBe("▸ obj interface {}(*apps.Deployment) → {Name, Spec}");
+    expect(within(flow).getByLabelText("err").textContent).toBe("err error 読めません");
 
     fireEvent.click(within(args).getByRole("button", { name: "obj を開く" }));
     const objContent = within(args).getByRole("list", { name: "obj の中身" });
-    expect(within(objContent).getByLabelText("Name").textContent).toBe('Name string = "web"');
+    expect(within(objContent).getByLabelText("Name").textContent).toBe('Name string "web"');
     fireEvent.click(within(objContent).getByRole("button", { name: "Spec を開く" }));
-    expect(within(objContent).getByLabelText("Replicas").textContent).toBe("Replicas int32 = 3");
+    expect(within(objContent).getByLabelText("Replicas").textContent).toBe("Replicas int32 3");
 
     fireEvent.click(within(flow).getByRole("button", { name: "workqueue.(*Typed[...]).Get の引数とローカル変数" }));
-    expect(within(flow).getByLabelText("item").textContent).toBe(
-      "item *string = 0xc100（記録したときには中身を読んでいません。スナップショットかブレークポイントで開けます）",
+    // 記録したときに中身を読まなかった値は薄く出し、押すと理由を出す（記録した値は、あとから開けない）。
+    expect(within(flow).getByLabelText("item").textContent).toBe("item *string → 0xc100");
+    expect(within(flow).queryByRole("button", { name: "item を開く" })).toBeNull();
+    fireEvent.click(within(flow).getByRole("button", { name: "item の中身を読んでいない理由" }));
+    expect(within(flow).getByRole("note", { name: "item の中身を読んでいない理由" }).textContent).toBe(
+      "記録したときには中身を読んでいません。スナップショットかブレークポイントで開けます。",
     );
   });
 
@@ -314,7 +318,7 @@ describe("StepPage", () => {
     expect(within(flow).queryByRole("button", { name: /の引数とローカル変数$/ })).toBeNull();
 
     await act(() => router.navigate("/traces/t1/steps/s2"));
-    expect((await screen.findByRole("alert")).textContent).toBe("値の取得に失敗しました（internal）: disk");
+    expect((await screen.findByRole("alert")).textContent).toBe("変数の取得に失敗しました（internal）: disk");
   });
 
   it("shows a step that arrives while recording, and waits for the links until the trace is finished", async () => {

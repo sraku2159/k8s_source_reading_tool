@@ -1,4 +1,4 @@
-import { Alert, Anchor, Box, Code, Divider, Group, Stack, Tabs, Text } from "@mantine/core";
+import { Alert, Anchor, Code, Divider, Group, Stack, Tabs, Text } from "@mantine/core";
 import type { CSSProperties } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Group as PanelGroup, Panel, Separator } from "react-resizable-panels";
@@ -15,11 +15,11 @@ import { buildStepView, type StepView } from "./trace/stepView";
 import { describeStep } from "./trace/traceView";
 import { useStepValues } from "./trace/useStepValues";
 import { useTrace } from "./trace/useTrace";
-import { ValueList } from "./values/ValueTree";
+import { FrameVariables } from "./values/ValueTree";
 
 /**
  * 読む画面（docs/decisions/0023-goal-driven-reading.md の 2 と 7）。真ん中に今のステップのいちばん上のフレームの
- * ソースを出し、横のパネルに値と前後のステップをタブで出す。横のパネルは開いたままで、幅を変えられる。
+ * ソースを出し、横のパネルに変数と前後のステップをタブで出す。横のパネルは開いたままで、幅を変えられる。
  * 開いているタブは URL のクエリ（panel）に持つので、ブラウザで戻ったときと URL を渡したときも同じタブが開く。
  */
 export function ReadPage() {
@@ -99,7 +99,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
               </Tabs.Tab>
             ))}
           </Tabs.List>
-          <Tabs.Panel value="values" pt="xs">
+          <Tabs.Panel value="variables" pt="xs">
             <TopFrameValues key={view.step.id} traceId={traceId} view={view} />
           </Tabs.Panel>
           <Tabs.Panel value="steps" pt="xs">
@@ -114,7 +114,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
   );
 }
 
-const panelLabels: Record<SidePanel, string> = { values: "値", steps: "前後のステップ" };
+const panelLabels: Record<SidePanel, string> = { variables: "変数", steps: "前後のステップ" };
 
 /** 今のステップの一言と、トレースのページで同じステップを開くリンク。 */
 function StepHeading({ traceId, total, view }: { traceId: string; total: number; view: StepView }) {
@@ -164,12 +164,12 @@ function TopFrameValues({ traceId, view }: { traceId: string; view: StepView }) 
   const values = useStepValues(traceId, step.id, view.recording);
   const frame = step.stack[0];
   if (step.lost > 0n || !frame) {
-    return <Text size="sm">スタックがないので、値はありません。</Text>;
+    return <Text size="sm">スタックがないので、変数はありません。</Text>;
   }
   const name = shortFunction(frame.function) || "（名前の分からない関数）";
   const frameValues = values.state === "loaded" ? frameValuesAt(values.values, 0) : undefined;
   return (
-    <Stack component="section" aria-label="今のフレームの値" gap="xs">
+    <Stack component="section" aria-label="今のフレームの変数" gap="xs">
       <Text size="sm">
         <Code title={frame.function}>{name}</Code> の引数とローカル変数
       </Text>
@@ -179,12 +179,7 @@ function TopFrameValues({ traceId, view }: { traceId: string; view: StepView }) 
           この関数には、引数とローカル変数が記録されていません。
         </Text>
       ) : null}
-      {frameValues ? (
-        <Box>
-          <ValueList label="引数" values={frameValues.args} />
-          <ValueList label="ローカル変数" values={frameValues.locals} />
-        </Box>
-      ) : null}
+      {frameValues ? <FrameVariables values={frameValues} /> : null}
     </Stack>
   );
 }

@@ -1,10 +1,34 @@
-import { Anchor, AppShell, Burger, Group, NavLink, Stack, Text } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
+import {
+  ActionIcon,
+  Anchor,
+  AppShell,
+  Burger,
+  Group,
+  NavLink,
+  Stack,
+  Text,
+  em,
+  getBreakpointValue,
+  useMantineTheme,
+  type AppShellProps,
+  type NavLinkProps,
+} from "@mantine/core";
+import { useDisclosure, useMediaQuery } from "@mantine/hooks";
+import type { TablerIcon } from "@tabler/icons-react";
+import IconCamera from "@tabler/icons-react/icons/IconCamera";
+import IconLayoutSidebarLeftCollapse from "@tabler/icons-react/icons/IconLayoutSidebarLeftCollapse";
+import IconLayoutSidebarLeftExpand from "@tabler/icons-react/icons/IconLayoutSidebarLeftExpand";
+import IconPlayerPause from "@tabler/icons-react/icons/IconPlayerPause";
+import IconRoute from "@tabler/icons-react/icons/IconRoute";
+import IconSend from "@tabler/icons-react/icons/IconSend";
+import IconTopologyStar3 from "@tabler/icons-react/icons/IconTopologyStar3";
+import IconZoomCode from "@tabler/icons-react/icons/IconZoomCode";
 import { Fragment, type CSSProperties } from "react";
 import { Link, Outlet, useLocation, useMatches } from "react-router";
 import { goalTrail } from "./goals";
 import { ColorSchemeControl } from "./ui/ColorSchemeControl";
-import { goalBarHeight, headerHeight } from "./ui/chrome";
+import { goalBarHeight, headerHeight, navRailWidth, navWidth } from "./ui/chrome";
+import { useNavCollapsed } from "./ui/navCollapse";
 
 const goalBarStyle: CSSProperties = {
   position: "sticky",
@@ -27,7 +51,7 @@ export function GoalBar() {
   const outer = goals.slice(0, -1);
   return (
     <nav aria-label="ゴール" style={goalBarStyle}>
-      <Text component="div" size="xs" c="dimmed" truncate="end" mih="1.5em">
+      <Text component="div" size="xs" lh={1.3} c="dimmed" truncate="end" mih="1.3em">
         {outer.map((g, i) => (
           <Fragment key={g.id}>
             {i > 0 && " › "}
@@ -38,7 +62,7 @@ export function GoalBar() {
         ))}
       </Text>
       {current && (
-        <Text component="div" fw={700} size="lg" truncate="end" aria-current="page">
+        <Text component="div" fw={700} size="lg" lh={1.3} truncate="end" aria-current="page">
           {current.label}
         </Text>
       )}
@@ -46,14 +70,17 @@ export function GoalBar() {
   );
 }
 
-/** サイドバーのナビに並べるページ。to の下のページを開いているあいだは、その項目を選んでいる形で出す。 */
-export const navItems: readonly { to: string; label: string }[] = [
-  { to: "/", label: "全体図" },
-  { to: "/submit", label: "データの送信" },
-  { to: "/traces", label: "トレース" },
-  { to: "/snapshots", label: "スナップショット" },
-  { to: "/breakpoints", label: "ブレークポイント" },
-  { to: "/detailed-functions", label: "詳しく記録する関数" },
+/**
+ * サイドバーのナビに並べるページ。to の下のページを開いているあいだは、その項目を選んでいる形で出す。icon は
+ * メニューを畳んだときにも出すアイコン（@tabler/icons-react、docs/decisions/0022-ui-goal-motion-look.md）。
+ */
+export const navItems: readonly { to: string; label: string; icon: TablerIcon }[] = [
+  { to: "/", label: "全体図", icon: IconTopologyStar3 },
+  { to: "/submit", label: "データの送信", icon: IconSend },
+  { to: "/traces", label: "トレース", icon: IconRoute },
+  { to: "/snapshots", label: "スナップショット", icon: IconCamera },
+  { to: "/breakpoints", label: "ブレークポイント", icon: IconPlayerPause },
+  { to: "/detailed-functions", label: "詳しく記録する関数", icon: IconZoomCode },
 ];
 
 /**
@@ -65,19 +92,65 @@ export function activeNavItem(pathname: string): string {
   return navItems.find((item) => item.to !== "/" && under(item.to))?.to ?? "/";
 }
 
-/** すべてのページの外枠。上にヘッダー（右端に画面の色の切り替え）、左にナビ、本文の頭にゴールの一覧を置く。 */
+/**
+ * AppShell の動きの時間を、トークンの動きの時間にそろえる。メニューの幅（motion.css の .kd-shell-navbar）と本文の
+ * 左の余白が、同じ時間で動く。
+ */
+const shellVars: AppShellProps["vars"] = () => ({
+  root: { "--app-shell-transition-duration": "var(--kd-motion-transition)" },
+});
+
+/** 畳んだメニューの項目。ラベルを出さず、アイコンだけを幅の真ん中に置く。 */
+const railLinkStyles: NavLinkProps["styles"] = {
+  root: { justifyContent: "center" },
+  section: { marginInlineEnd: 0 },
+  body: { display: "none" },
+};
+
+/**
+ * メニューのアイコンの大きさ（px）。広げたときは、ナビの余白 8px と項目の余白 10px の右にアイコンを置く。畳んだときは
+ * 項目の余白をなくしてアイコンを真ん中に置くので、アイコンの位置は畳む前とほとんど変わらない（navRailWidth の 56px は
+ * 余白 8px の2つ分と、アイコンとそのまわりの選んだ形の背景の分）。
+ */
+const navIconSize = 20;
+
+/**
+ * すべてのページの外枠。上にヘッダー（左にメニューの開閉、右端に画面の色の切り替え）、左にナビ、本文の頭にゴールの
+ * 一覧を置く。広い画面では、ナビをアイコンだけに畳んで本文を広く使える。畳んだかどうかはブラウザに残す。狭い画面では
+ * ナビをヘッダーのボタンで開き、ラベルを付けて出す。
+ */
 export function Layout() {
   const [opened, { toggle, close }] = useDisclosure();
+  const [collapsed, toggleCollapsed] = useNavCollapsed();
+  const { breakpoints } = useMantineTheme();
+  // AppShell と同じく、sm の幅より狭い画面ではナビを上に重ねて出すので、畳まずにラベルを付ける。
+  const narrow = useMediaQuery(`(max-width: ${em(getBreakpointValue("sm", breakpoints) - 0.1)})`);
+  const railed = collapsed && !narrow;
   const active = activeNavItem(useLocation().pathname);
+  const collapseLabel = collapsed ? "メニューを広げる" : "メニューを畳む";
+  const CollapseIcon = collapsed ? IconLayoutSidebarLeftExpand : IconLayoutSidebarLeftCollapse;
   return (
     <AppShell
       header={{ height: headerHeight }}
-      navbar={{ width: 220, breakpoint: "sm", collapsed: { mobile: !opened } }}
+      navbar={{ width: railed ? navRailWidth : navWidth, breakpoint: "sm", collapsed: { mobile: !opened } }}
       padding="md"
+      vars={shellVars}
     >
       <AppShell.Header>
         <Group h="100%" px="md" gap="sm">
           <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="ナビを開く" />
+          <ActionIcon
+            visibleFrom="sm"
+            color="neutral"
+            size="md"
+            onClick={toggleCollapsed}
+            aria-label={collapseLabel}
+            aria-expanded={!collapsed}
+            aria-controls="kd-nav"
+            title={collapseLabel}
+          >
+            <CollapseIcon size={navIconSize} stroke={1.6} aria-hidden />
+          </ActionIcon>
           <Anchor component={Link} to="/" fw={700} c="inherit" underline="never">
             kaidoku-dev
           </Anchor>
@@ -86,21 +159,34 @@ export function Layout() {
           </Group>
         </Group>
       </AppShell.Header>
-      <AppShell.Navbar p="xs" component="nav" aria-label="ページ">
+      <AppShell.Navbar
+        id="kd-nav"
+        className="kd-shell-navbar"
+        p={8}
+        component="nav"
+        aria-label="ページ"
+        data-rail={railed || undefined}
+      >
         {navItems.map((item) => (
           <NavLink
             key={item.to}
             component={Link}
             to={item.to}
             viewTransition
-            label={item.label}
+            px={railed ? 0 : 10}
+            noWrap
+            leftSection={<item.icon size={navIconSize} stroke={1.6} aria-hidden />}
+            label={railed ? undefined : item.label}
+            aria-label={railed ? item.label : undefined}
+            title={railed ? item.label : undefined}
+            styles={railed ? railLinkStyles : undefined}
             active={item.to === active}
             aria-current={item.to === active ? "page" : undefined}
             onClick={close}
           />
         ))}
       </AppShell.Navbar>
-      <AppShell.Main>
+      <AppShell.Main className="kd-shell-main">
         <Stack gap="sm">
           <GoalBar />
           <Outlet />

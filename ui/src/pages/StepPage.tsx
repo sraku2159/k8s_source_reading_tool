@@ -13,7 +13,7 @@ import type { TraceState } from "./trace/traceState";
 import { useTraceOutlet } from "./trace/traceOutlet";
 import { describeStep, formatClock } from "./trace/traceView";
 import { useStepValues } from "./trace/useStepValues";
-import { ValueList } from "./values/ValueTree";
+import { FrameVariables } from "./values/ValueTree";
 
 /**
  * トレースの1つのステップ。ほかのステップとの関連付けと、その根拠になった値の種類と値、ステップの中で呼ばれた
@@ -201,9 +201,8 @@ function FrameItem({
         ) : null}
       </div>
       {values && open ? (
-        <Paper withBorder p="xs" mt={4} radius="sm">
-          <ValueList label="引数" values={values.args} />
-          <ValueList label="ローカル変数" values={values.locals} />
+        <Paper bg="var(--mantine-color-neutral-light)" p="xs" mt={4} radius="sm">
+          <FrameVariables values={values} />
         </Paper>
       ) : null}
     </li>
