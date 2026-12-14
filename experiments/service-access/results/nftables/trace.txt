@@ -1,0 +1,245 @@
+trace id 46b6cdf5 ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34107 ip length 60 tcp sport 53346 tcp dport 80 tcp flags == syn tcp window 64240 
+trace id 46b6cdf5 ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id 46b6cdf5 ip kaidoku_trace pre policy accept 
+trace id 46b6cdf5 ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34107 ip length 60 tcp sport 53346 tcp dport 80 tcp flags == syn tcp window 64240 
+trace id 46b6cdf5 ip raw PREROUTING policy accept 
+trace id 46b6cdf5 ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34107 ip length 60 tcp sport 53346 tcp dport 80 tcp flags == syn tcp window 64240 
+trace id 46b6cdf5 ip kube-proxy filter-prerouting-pre-dnat rule ct state new jump firewall-check (verdict jump firewall-check)
+trace id 46b6cdf5 ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id 46b6cdf5 ip kube-proxy nat-prerouting packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34107 ip length 60 tcp sport 53346 tcp dport 80 tcp flags == syn tcp window 64240 
+trace id 46b6cdf5 ip kube-proxy nat-prerouting rule jump services (verdict jump services)
+trace id 46b6cdf5 ip kube-proxy services rule ip daddr . meta l4proto . th dport vmap @service-ips (verdict goto service-SUSTUHLJ-default/web/tcp/http)
+trace id 46b6cdf5 ip kube-proxy service-SUSTUHLJ-default/web/tcp/http rule meta l4proto tcp dnat ip to numgen random mod 2 map { 0 : 10.244.0.11 . 8080, 1 : 10.244.0.12 . 8080 } (verdict accept)
+trace id 46b6cdf5 ip kube-proxy filter-forward packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 34107 ip length 60 tcp sport 53346 tcp dport 8080 tcp flags == syn tcp window 64240 
+trace id 46b6cdf5 ip kube-proxy filter-forward rule ct state new jump service-endpoints-check (verdict jump service-endpoints-check)
+trace id 46b6cdf5 ip kube-proxy filter-forward rule ct state new jump cluster-ips-check (verdict jump cluster-ips-check)
+trace id 46b6cdf5 ip kube-proxy filter-forward policy accept 
+trace id 46b6cdf5 ip filter FORWARD packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 34107 ip length 60 tcp sport 53346 tcp dport 8080 tcp flags == syn tcp window 64240 
+trace id 46b6cdf5 ip filter FORWARD policy accept 
+trace id 46b6cdf5 ip kube-proxy nat-postrouting packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 34107 ip length 60 tcp sport 53346 tcp dport 8080 tcp flags == syn tcp window 64240 
+trace id 46b6cdf5 ip kube-proxy nat-postrouting rule jump masquerading (verdict jump masquerading)
+trace id 46b6cdf5 ip kube-proxy nat-postrouting policy accept 
+trace id 46b6cdf5 ip nat POSTROUTING packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 34107 ip length 60 tcp sport 53346 tcp dport 8080 tcp flags == syn tcp window 64240 
+trace id 46b6cdf5 ip nat POSTROUTING policy accept 
+trace id ea8ac33d ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34108 ip length 52 tcp sport 53346 tcp dport 80 tcp flags == ack tcp window 63 
+trace id ea8ac33d ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id ea8ac33d ip kaidoku_trace pre policy accept 
+trace id ea8ac33d ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34108 ip length 52 tcp sport 53346 tcp dport 80 tcp flags == ack tcp window 63 
+trace id ea8ac33d ip raw PREROUTING policy accept 
+trace id ea8ac33d ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34108 ip length 52 tcp sport 53346 tcp dport 80 tcp flags == ack tcp window 63 
+trace id ea8ac33d ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id ea8ac33d ip kube-proxy filter-forward packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 34108 ip length 52 tcp sport 53346 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id ea8ac33d ip kube-proxy filter-forward policy accept 
+trace id ea8ac33d ip filter FORWARD packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 34108 ip length 52 tcp sport 53346 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id ea8ac33d ip filter FORWARD policy accept 
+trace id 46b6cdf5 ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34109 ip length 126 tcp sport 53346 tcp dport 80 tcp flags == 0x18 tcp window 63 
+trace id 46b6cdf5 ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id 46b6cdf5 ip kaidoku_trace pre policy accept 
+trace id 46b6cdf5 ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34109 ip length 126 tcp sport 53346 tcp dport 80 tcp flags == 0x18 tcp window 63 
+trace id 46b6cdf5 ip raw PREROUTING policy accept 
+trace id 46b6cdf5 ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34109 ip length 126 tcp sport 53346 tcp dport 80 tcp flags == 0x18 tcp window 63 
+trace id 46b6cdf5 ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id 46b6cdf5 ip kube-proxy filter-forward packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 34109 ip length 126 tcp sport 53346 tcp dport 8080 tcp flags == 0x18 tcp window 63 
+trace id 46b6cdf5 ip kube-proxy filter-forward policy accept 
+trace id 46b6cdf5 ip filter FORWARD packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 34109 ip length 126 tcp sport 53346 tcp dport 8080 tcp flags == 0x18 tcp window 63 
+trace id 46b6cdf5 ip filter FORWARD policy accept 
+trace id 5bfa6c9c ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34110 ip length 52 tcp sport 53346 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 5bfa6c9c ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id 5bfa6c9c ip kaidoku_trace pre policy accept 
+trace id 5bfa6c9c ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34110 ip length 52 tcp sport 53346 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 5bfa6c9c ip raw PREROUTING policy accept 
+trace id 5bfa6c9c ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34110 ip length 52 tcp sport 53346 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 5bfa6c9c ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id 5bfa6c9c ip kube-proxy filter-forward packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 34110 ip length 52 tcp sport 53346 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id 5bfa6c9c ip kube-proxy filter-forward policy accept 
+trace id 5bfa6c9c ip filter FORWARD packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 34110 ip length 52 tcp sport 53346 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id 5bfa6c9c ip filter FORWARD policy accept 
+trace id 5bfa6c9c ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34111 ip length 52 tcp sport 53346 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 5bfa6c9c ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id 5bfa6c9c ip kaidoku_trace pre policy accept 
+trace id 5bfa6c9c ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34111 ip length 52 tcp sport 53346 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 5bfa6c9c ip raw PREROUTING policy accept 
+trace id 5bfa6c9c ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34111 ip length 52 tcp sport 53346 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 5bfa6c9c ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id 5bfa6c9c ip kube-proxy filter-forward packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 34111 ip length 52 tcp sport 53346 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id 5bfa6c9c ip kube-proxy filter-forward policy accept 
+trace id 5bfa6c9c ip filter FORWARD packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 34111 ip length 52 tcp sport 53346 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id 5bfa6c9c ip filter FORWARD policy accept 
+trace id 784d670d ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34112 ip length 52 tcp sport 53346 tcp dport 80 tcp flags == 0x11 tcp window 63 
+trace id 784d670d ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id 784d670d ip kaidoku_trace pre policy accept 
+trace id 784d670d ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34112 ip length 52 tcp sport 53346 tcp dport 80 tcp flags == 0x11 tcp window 63 
+trace id 784d670d ip raw PREROUTING policy accept 
+trace id 784d670d ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34112 ip length 52 tcp sport 53346 tcp dport 80 tcp flags == 0x11 tcp window 63 
+trace id 784d670d ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id 784d670d ip kube-proxy filter-forward packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 34112 ip length 52 tcp sport 53346 tcp dport 8080 tcp flags == 0x11 tcp window 63 
+trace id 784d670d ip kube-proxy filter-forward policy accept 
+trace id 784d670d ip filter FORWARD packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 34112 ip length 52 tcp sport 53346 tcp dport 8080 tcp flags == 0x11 tcp window 63 
+trace id 784d670d ip filter FORWARD policy accept 
+trace id bede06ad ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34113 ip length 52 tcp sport 53346 tcp dport 80 tcp flags == ack tcp window 63 
+trace id bede06ad ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id bede06ad ip kaidoku_trace pre policy accept 
+trace id bede06ad ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34113 ip length 52 tcp sport 53346 tcp dport 80 tcp flags == ack tcp window 63 
+trace id bede06ad ip raw PREROUTING policy accept 
+trace id bede06ad ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 34113 ip length 52 tcp sport 53346 tcp dport 80 tcp flags == ack tcp window 63 
+trace id bede06ad ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id bede06ad ip kube-proxy filter-forward packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 34113 ip length 52 tcp sport 53346 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id bede06ad ip kube-proxy filter-forward policy accept 
+trace id bede06ad ip filter FORWARD packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 34113 ip length 52 tcp sport 53346 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id bede06ad ip filter FORWARD policy accept 
+trace id 1f1220de ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62888 ip length 60 tcp sport 53352 tcp dport 80 tcp flags == syn tcp window 64240 
+trace id 1f1220de ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id 1f1220de ip kaidoku_trace pre policy accept 
+trace id 1f1220de ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62888 ip length 60 tcp sport 53352 tcp dport 80 tcp flags == syn tcp window 64240 
+trace id 1f1220de ip raw PREROUTING policy accept 
+trace id 1f1220de ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62888 ip length 60 tcp sport 53352 tcp dport 80 tcp flags == syn tcp window 64240 
+trace id 1f1220de ip kube-proxy filter-prerouting-pre-dnat rule ct state new jump firewall-check (verdict jump firewall-check)
+trace id 1f1220de ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id 1f1220de ip kube-proxy nat-prerouting packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62888 ip length 60 tcp sport 53352 tcp dport 80 tcp flags == syn tcp window 64240 
+trace id 1f1220de ip kube-proxy nat-prerouting rule jump services (verdict jump services)
+trace id 1f1220de ip kube-proxy services rule ip daddr . meta l4proto . th dport vmap @service-ips (verdict goto service-SUSTUHLJ-default/web/tcp/http)
+trace id 1f1220de ip kube-proxy service-SUSTUHLJ-default/web/tcp/http rule meta l4proto tcp dnat ip to numgen random mod 2 map { 0 : 10.244.0.11 . 8080, 1 : 10.244.0.12 . 8080 } (verdict accept)
+trace id 1f1220de ip kube-proxy filter-forward packet: iif "h-c" oif "h-a" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.11 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 62888 ip length 60 tcp sport 53352 tcp dport 8080 tcp flags == syn tcp window 64240 
+trace id 1f1220de ip kube-proxy filter-forward rule ct state new jump service-endpoints-check (verdict jump service-endpoints-check)
+trace id 1f1220de ip kube-proxy filter-forward rule ct state new jump cluster-ips-check (verdict jump cluster-ips-check)
+trace id 1f1220de ip kube-proxy filter-forward policy accept 
+trace id 1f1220de ip filter FORWARD packet: iif "h-c" oif "h-a" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.11 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 62888 ip length 60 tcp sport 53352 tcp dport 8080 tcp flags == syn tcp window 64240 
+trace id 1f1220de ip filter FORWARD policy accept 
+trace id 1f1220de ip kube-proxy nat-postrouting packet: iif "h-c" oif "h-a" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.11 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 62888 ip length 60 tcp sport 53352 tcp dport 8080 tcp flags == syn tcp window 64240 
+trace id 1f1220de ip kube-proxy nat-postrouting rule jump masquerading (verdict jump masquerading)
+trace id 1f1220de ip kube-proxy nat-postrouting policy accept 
+trace id 1f1220de ip nat POSTROUTING packet: iif "h-c" oif "h-a" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.11 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 62888 ip length 60 tcp sport 53352 tcp dport 8080 tcp flags == syn tcp window 64240 
+trace id 1f1220de ip nat POSTROUTING policy accept 
+trace id 3250de8c ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62889 ip length 52 tcp sport 53352 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 3250de8c ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id 3250de8c ip kaidoku_trace pre policy accept 
+trace id 3250de8c ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62889 ip length 52 tcp sport 53352 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 3250de8c ip raw PREROUTING policy accept 
+trace id 3250de8c ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62889 ip length 52 tcp sport 53352 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 3250de8c ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id 3250de8c ip kube-proxy filter-forward packet: iif "h-c" oif "h-a" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.11 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 62889 ip length 52 tcp sport 53352 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id 3250de8c ip kube-proxy filter-forward policy accept 
+trace id 3250de8c ip filter FORWARD packet: iif "h-c" oif "h-a" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.11 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 62889 ip length 52 tcp sport 53352 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id 3250de8c ip filter FORWARD policy accept 
+trace id 1f1220de ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62890 ip length 126 tcp sport 53352 tcp dport 80 tcp flags == 0x18 tcp window 63 
+trace id 1f1220de ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id 1f1220de ip kaidoku_trace pre policy accept 
+trace id 1f1220de ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62890 ip length 126 tcp sport 53352 tcp dport 80 tcp flags == 0x18 tcp window 63 
+trace id 1f1220de ip raw PREROUTING policy accept 
+trace id 1f1220de ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62890 ip length 126 tcp sport 53352 tcp dport 80 tcp flags == 0x18 tcp window 63 
+trace id 1f1220de ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id 1f1220de ip kube-proxy filter-forward packet: iif "h-c" oif "h-a" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.11 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 62890 ip length 126 tcp sport 53352 tcp dport 8080 tcp flags == 0x18 tcp window 63 
+trace id 1f1220de ip kube-proxy filter-forward policy accept 
+trace id 1f1220de ip filter FORWARD packet: iif "h-c" oif "h-a" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.11 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 62890 ip length 126 tcp sport 53352 tcp dport 8080 tcp flags == 0x18 tcp window 63 
+trace id 1f1220de ip filter FORWARD policy accept 
+trace id 84415eb2 ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62891 ip length 52 tcp sport 53352 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 84415eb2 ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id 84415eb2 ip kaidoku_trace pre policy accept 
+trace id 84415eb2 ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62891 ip length 52 tcp sport 53352 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 84415eb2 ip raw PREROUTING policy accept 
+trace id 84415eb2 ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62891 ip length 52 tcp sport 53352 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 84415eb2 ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id 84415eb2 ip kube-proxy filter-forward packet: iif "h-c" oif "h-a" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.11 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 62891 ip length 52 tcp sport 53352 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id 84415eb2 ip kube-proxy filter-forward policy accept 
+trace id 84415eb2 ip filter FORWARD packet: iif "h-c" oif "h-a" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.11 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 62891 ip length 52 tcp sport 53352 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id 84415eb2 ip filter FORWARD policy accept 
+trace id 84415eb2 ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62892 ip length 52 tcp sport 53352 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 84415eb2 ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id 84415eb2 ip kaidoku_trace pre policy accept 
+trace id 84415eb2 ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62892 ip length 52 tcp sport 53352 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 84415eb2 ip raw PREROUTING policy accept 
+trace id 84415eb2 ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62892 ip length 52 tcp sport 53352 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 84415eb2 ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id 84415eb2 ip kube-proxy filter-forward packet: iif "h-c" oif "h-a" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.11 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 62892 ip length 52 tcp sport 53352 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id 84415eb2 ip kube-proxy filter-forward policy accept 
+trace id 84415eb2 ip filter FORWARD packet: iif "h-c" oif "h-a" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.11 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 62892 ip length 52 tcp sport 53352 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id 84415eb2 ip filter FORWARD policy accept 
+trace id ed1c6793 ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62893 ip length 52 tcp sport 53352 tcp dport 80 tcp flags == 0x11 tcp window 63 
+trace id ed1c6793 ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id ed1c6793 ip kaidoku_trace pre policy accept 
+trace id ed1c6793 ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62893 ip length 52 tcp sport 53352 tcp dport 80 tcp flags == 0x11 tcp window 63 
+trace id ed1c6793 ip raw PREROUTING policy accept 
+trace id ed1c6793 ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 62893 ip length 52 tcp sport 53352 tcp dport 80 tcp flags == 0x11 tcp window 63 
+trace id ed1c6793 ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id ed1c6793 ip kube-proxy filter-forward packet: iif "h-c" oif "h-a" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.11 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 62893 ip length 52 tcp sport 53352 tcp dport 8080 tcp flags == 0x11 tcp window 63 
+trace id ed1c6793 ip kube-proxy filter-forward policy accept 
+trace id ed1c6793 ip filter FORWARD packet: iif "h-c" oif "h-a" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.11 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 62893 ip length 52 tcp sport 53352 tcp dport 8080 tcp flags == 0x11 tcp window 63 
+trace id ed1c6793 ip filter FORWARD policy accept 
+trace id 700949c4 ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49106 ip length 60 tcp sport 53356 tcp dport 80 tcp flags == syn tcp window 64240 
+trace id 700949c4 ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id 700949c4 ip kaidoku_trace pre policy accept 
+trace id 700949c4 ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49106 ip length 60 tcp sport 53356 tcp dport 80 tcp flags == syn tcp window 64240 
+trace id 700949c4 ip raw PREROUTING policy accept 
+trace id 700949c4 ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49106 ip length 60 tcp sport 53356 tcp dport 80 tcp flags == syn tcp window 64240 
+trace id 700949c4 ip kube-proxy filter-prerouting-pre-dnat rule ct state new jump firewall-check (verdict jump firewall-check)
+trace id 700949c4 ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id 700949c4 ip kube-proxy nat-prerouting packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49106 ip length 60 tcp sport 53356 tcp dport 80 tcp flags == syn tcp window 64240 
+trace id 700949c4 ip kube-proxy nat-prerouting rule jump services (verdict jump services)
+trace id 700949c4 ip kube-proxy services rule ip daddr . meta l4proto . th dport vmap @service-ips (verdict goto service-SUSTUHLJ-default/web/tcp/http)
+trace id 700949c4 ip kube-proxy service-SUSTUHLJ-default/web/tcp/http rule meta l4proto tcp dnat ip to numgen random mod 2 map { 0 : 10.244.0.11 . 8080, 1 : 10.244.0.12 . 8080 } (verdict accept)
+trace id 700949c4 ip kube-proxy filter-forward packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 49106 ip length 60 tcp sport 53356 tcp dport 8080 tcp flags == syn tcp window 64240 
+trace id 700949c4 ip kube-proxy filter-forward rule ct state new jump service-endpoints-check (verdict jump service-endpoints-check)
+trace id 700949c4 ip kube-proxy filter-forward rule ct state new jump cluster-ips-check (verdict jump cluster-ips-check)
+trace id 700949c4 ip kube-proxy filter-forward policy accept 
+trace id 700949c4 ip filter FORWARD packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 49106 ip length 60 tcp sport 53356 tcp dport 8080 tcp flags == syn tcp window 64240 
+trace id 700949c4 ip filter FORWARD policy accept 
+trace id 700949c4 ip kube-proxy nat-postrouting packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 49106 ip length 60 tcp sport 53356 tcp dport 8080 tcp flags == syn tcp window 64240 
+trace id 700949c4 ip kube-proxy nat-postrouting rule jump masquerading (verdict jump masquerading)
+trace id 700949c4 ip kube-proxy nat-postrouting policy accept 
+trace id 700949c4 ip nat POSTROUTING packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 49106 ip length 60 tcp sport 53356 tcp dport 8080 tcp flags == syn tcp window 64240 
+trace id 700949c4 ip nat POSTROUTING policy accept 
+trace id 3a167f2e ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49107 ip length 52 tcp sport 53356 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 3a167f2e ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id 3a167f2e ip kaidoku_trace pre policy accept 
+trace id 3a167f2e ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49107 ip length 52 tcp sport 53356 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 3a167f2e ip raw PREROUTING policy accept 
+trace id 3a167f2e ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49107 ip length 52 tcp sport 53356 tcp dport 80 tcp flags == ack tcp window 63 
+trace id 3a167f2e ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id 3a167f2e ip kube-proxy filter-forward packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 49107 ip length 52 tcp sport 53356 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id 3a167f2e ip kube-proxy filter-forward policy accept 
+trace id 3a167f2e ip filter FORWARD packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 49107 ip length 52 tcp sport 53356 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id 3a167f2e ip filter FORWARD policy accept 
+trace id 700949c4 ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49108 ip length 126 tcp sport 53356 tcp dport 80 tcp flags == 0x18 tcp window 63 
+trace id 700949c4 ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id 700949c4 ip kaidoku_trace pre policy accept 
+trace id 700949c4 ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49108 ip length 126 tcp sport 53356 tcp dport 80 tcp flags == 0x18 tcp window 63 
+trace id 700949c4 ip raw PREROUTING policy accept 
+trace id 700949c4 ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49108 ip length 126 tcp sport 53356 tcp dport 80 tcp flags == 0x18 tcp window 63 
+trace id 700949c4 ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id 700949c4 ip kube-proxy filter-forward packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 49108 ip length 126 tcp sport 53356 tcp dport 8080 tcp flags == 0x18 tcp window 63 
+trace id 700949c4 ip kube-proxy filter-forward policy accept 
+trace id 700949c4 ip filter FORWARD packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 49108 ip length 126 tcp sport 53356 tcp dport 8080 tcp flags == 0x18 tcp window 63 
+trace id 700949c4 ip filter FORWARD policy accept 
+trace id d50e6a57 ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49109 ip length 52 tcp sport 53356 tcp dport 80 tcp flags == ack tcp window 63 
+trace id d50e6a57 ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id d50e6a57 ip kaidoku_trace pre policy accept 
+trace id d50e6a57 ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49109 ip length 52 tcp sport 53356 tcp dport 80 tcp flags == ack tcp window 63 
+trace id d50e6a57 ip raw PREROUTING policy accept 
+trace id d50e6a57 ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49109 ip length 52 tcp sport 53356 tcp dport 80 tcp flags == ack tcp window 63 
+trace id d50e6a57 ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id d50e6a57 ip kube-proxy filter-forward packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 49109 ip length 52 tcp sport 53356 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id d50e6a57 ip kube-proxy filter-forward policy accept 
+trace id d50e6a57 ip filter FORWARD packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 49109 ip length 52 tcp sport 53356 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id d50e6a57 ip filter FORWARD policy accept 
+trace id d50e6a57 ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49110 ip length 52 tcp sport 53356 tcp dport 80 tcp flags == ack tcp window 63 
+trace id d50e6a57 ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id d50e6a57 ip kaidoku_trace pre policy accept 
+trace id d50e6a57 ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49110 ip length 52 tcp sport 53356 tcp dport 80 tcp flags == ack tcp window 63 
+trace id d50e6a57 ip raw PREROUTING policy accept 
+trace id d50e6a57 ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49110 ip length 52 tcp sport 53356 tcp dport 80 tcp flags == ack tcp window 63 
+trace id d50e6a57 ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id d50e6a57 ip kube-proxy filter-forward packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 49110 ip length 52 tcp sport 53356 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id d50e6a57 ip kube-proxy filter-forward policy accept 
+trace id d50e6a57 ip filter FORWARD packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 49110 ip length 52 tcp sport 53356 tcp dport 8080 tcp flags == ack tcp window 63 
+trace id d50e6a57 ip filter FORWARD policy accept 
+trace id ea062a60 ip kaidoku_trace pre packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49111 ip length 52 tcp sport 53356 tcp dport 80 tcp flags == 0x11 tcp window 63 
+trace id ea062a60 ip kaidoku_trace pre rule ip daddr 10.96.0.0/16 meta nftrace set 1 (verdict continue)
+trace id ea062a60 ip kaidoku_trace pre policy accept 
+trace id ea062a60 ip raw PREROUTING packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49111 ip length 52 tcp sport 53356 tcp dport 80 tcp flags == 0x11 tcp window 63 
+trace id ea062a60 ip raw PREROUTING policy accept 
+trace id ea062a60 ip kube-proxy filter-prerouting-pre-dnat packet: iif "h-c" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.96.0.100 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 49111 ip length 52 tcp sport 53356 tcp dport 80 tcp flags == 0x11 tcp window 63 
+trace id ea062a60 ip kube-proxy filter-prerouting-pre-dnat policy accept 
+trace id ea062a60 ip kube-proxy filter-forward packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 49111 ip length 52 tcp sport 53356 tcp dport 8080 tcp flags == 0x11 tcp window 63 
+trace id ea062a60 ip kube-proxy filter-forward policy accept 
+trace id ea062a60 ip filter FORWARD packet: iif "h-c" oif "h-b" ether saddr da:10:fd:6e:69:ce ether daddr 1a:3c:02:3a:af:93 ip saddr 10.244.0.20 ip daddr 10.244.0.12 ip dscp cs0 ip ecn not-ect ip ttl 63 ip id 49111 ip length 52 tcp sport 53356 tcp dport 8080 tcp flags == 0x11 tcp window 63 
+trace id ea062a60 ip filter FORWARD policy accept 

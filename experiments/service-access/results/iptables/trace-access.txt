@@ -1,0 +1,3 @@
+pod-c -> web: pod-a
+pod-c -> web: pod-b
+pod-c -> web: pod-a

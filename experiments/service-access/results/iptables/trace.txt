@@ -1,0 +1,162 @@
+PACKET: 2 481629c6 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=60 TOS=0x0 TTL=64 ID=9710 DF SPORT=55346 DPORT=80 SYN 
+ TRACE: 2 481629c6 raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 481629c6 raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 481629c6 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=60 TOS=0x0 TTL=64 ID=9710 DF SPORT=55346 DPORT=80 SYN 
+ TRACE: 2 481629c6 nat:PREROUTING:rule:0x34:JUMP:KUBE-SERVICES  -4 -t nat -A PREROUTING -m comment --comment "kubernetes service portals" -j KUBE-SERVICES
+ TRACE: 2 481629c6 nat:KUBE-SERVICES:rule:0x4b:JUMP:KUBE-SVC-CDGGSHYLG3RE2FKL  -4 -t nat -A KUBE-SERVICES -d 10.96.0.100/32 -p tcp -m comment --comment "default/web:http cluster IP" -m tcp --dport 80 -j KUBE-SVC-CDGGSHYLG3RE2FKL
+ TRACE: 2 481629c6 nat:KUBE-SVC-CDGGSHYLG3RE2FKL:rule:0x4d:JUMP:KUBE-SEP-QZSIC2ZS53EHPBVZ  -4 -t nat -A KUBE-SVC-CDGGSHYLG3RE2FKL -m comment --comment "default/web:http -> 10.244.0.11:8080" -m statistic --mode random --probability 0.50000000000 -j KUBE-SEP-QZSIC2ZS53EHPBVZ
+ TRACE: 2 481629c6 nat:KUBE-SEP-QZSIC2ZS53EHPBVZ:rule:0x50:ACCEPT  -4 -t nat -A KUBE-SEP-QZSIC2ZS53EHPBVZ -p tcp -m comment --comment "default/web:http" -m tcp -j DNAT --to-destination 10.244.0.11:8080
+PACKET: 2 481629c6 IN=h-c OUT=h-a MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.11 LEN=60 TOS=0x0 TTL=63 ID=9710 DF SPORT=55346 DPORT=8080 SYN 
+ TRACE: 2 481629c6 filter:FORWARD:rule:0x28:JUMP:KUBE-PROXY-FIREWALL  -4 -t filter -A FORWARD -m conntrack --ctstate NEW -m comment --comment "kubernetes load balancer firewall" -j KUBE-PROXY-FIREWALL
+ TRACE: 2 481629c6 filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 481629c6 filter:FORWARD:rule:0x21:JUMP:KUBE-SERVICES  -4 -t filter -A FORWARD -m conntrack --ctstate NEW -m comment --comment "kubernetes service portals" -j KUBE-SERVICES
+ TRACE: 2 481629c6 filter:FORWARD:rule:0x1d:JUMP:KUBE-EXTERNAL-SERVICES  -4 -t filter -A FORWARD -m conntrack --ctstate NEW -m comment --comment "kubernetes externally-visible service portals" -j KUBE-EXTERNAL-SERVICES
+ TRACE: 2 481629c6 filter:FORWARD:policy:ACCEPT 
+PACKET: 2 481629c6 IN=h-c OUT=h-a MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.11 LEN=60 TOS=0x0 TTL=63 ID=9710 DF SPORT=55346 DPORT=8080 SYN 
+ TRACE: 2 481629c6 nat:POSTROUTING:rule:0x36:JUMP:KUBE-POSTROUTING  -4 -t nat -A POSTROUTING -m comment --comment "kubernetes postrouting rules" -j KUBE-POSTROUTING
+ TRACE: 2 481629c6 nat:KUBE-POSTROUTING:rule:0x42:0xfffffffb  -4 -t nat -A KUBE-POSTROUTING -m mark ! --mark 0x4000/0x4000 -j RETURN
+ TRACE: 2 481629c6 nat:POSTROUTING:policy:ACCEPT 
+PACKET: 2 9f307f0f IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=52 TOS=0x0 TTL=64 ID=9711 DF SPORT=55346 DPORT=80 ACK 
+ TRACE: 2 9f307f0f raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 9f307f0f raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 9f307f0f IN=h-c OUT=h-a MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.11 LEN=52 TOS=0x0 TTL=63 ID=9711 DF SPORT=55346 DPORT=8080 ACK 
+ TRACE: 2 9f307f0f filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 9f307f0f filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 481629c6 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=126 TOS=0x0 TTL=64 ID=9712 DF SPORT=55346 DPORT=80 ACK PSH 
+ TRACE: 2 481629c6 raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 481629c6 raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 481629c6 IN=h-c OUT=h-a MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.11 LEN=126 TOS=0x0 TTL=63 ID=9712 DF SPORT=55346 DPORT=8080 ACK PSH 
+ TRACE: 2 481629c6 filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 481629c6 filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 b2a7e7c8 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=52 TOS=0x0 TTL=64 ID=9713 DF SPORT=55346 DPORT=80 ACK 
+ TRACE: 2 b2a7e7c8 raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 b2a7e7c8 raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 b2a7e7c8 IN=h-c OUT=h-a MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.11 LEN=52 TOS=0x0 TTL=63 ID=9713 DF SPORT=55346 DPORT=8080 ACK 
+ TRACE: 2 b2a7e7c8 filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 b2a7e7c8 filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 b2a7e7c8 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=52 TOS=0x0 TTL=64 ID=9714 DF SPORT=55346 DPORT=80 ACK 
+ TRACE: 2 b2a7e7c8 raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 b2a7e7c8 raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 b2a7e7c8 IN=h-c OUT=h-a MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.11 LEN=52 TOS=0x0 TTL=63 ID=9714 DF SPORT=55346 DPORT=8080 ACK 
+ TRACE: 2 b2a7e7c8 filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 b2a7e7c8 filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 080143a7 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=52 TOS=0x0 TTL=64 ID=9715 DF SPORT=55346 DPORT=80 ACK FIN 
+ TRACE: 2 080143a7 raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 080143a7 raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 080143a7 IN=h-c OUT=h-a MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.11 LEN=52 TOS=0x0 TTL=63 ID=9715 DF SPORT=55346 DPORT=8080 ACK FIN 
+ TRACE: 2 080143a7 filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 080143a7 filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 82eea6b7 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=52 TOS=0x0 TTL=64 ID=9716 DF SPORT=55346 DPORT=80 ACK 
+ TRACE: 2 82eea6b7 raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 82eea6b7 raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 82eea6b7 IN=h-c OUT=h-a MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.11 LEN=52 TOS=0x0 TTL=63 ID=9716 DF SPORT=55346 DPORT=8080 ACK 
+ TRACE: 2 82eea6b7 filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 82eea6b7 filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 1fe8dcd1 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=60 TOS=0x0 TTL=64 ID=42130 DF SPORT=55352 DPORT=80 SYN 
+ TRACE: 2 1fe8dcd1 raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 1fe8dcd1 raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 1fe8dcd1 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=60 TOS=0x0 TTL=64 ID=42130 DF SPORT=55352 DPORT=80 SYN 
+ TRACE: 2 1fe8dcd1 nat:PREROUTING:rule:0x34:JUMP:KUBE-SERVICES  -4 -t nat -A PREROUTING -m comment --comment "kubernetes service portals" -j KUBE-SERVICES
+ TRACE: 2 1fe8dcd1 nat:KUBE-SERVICES:rule:0x4b:JUMP:KUBE-SVC-CDGGSHYLG3RE2FKL  -4 -t nat -A KUBE-SERVICES -d 10.96.0.100/32 -p tcp -m comment --comment "default/web:http cluster IP" -m tcp --dport 80 -j KUBE-SVC-CDGGSHYLG3RE2FKL
+ TRACE: 2 1fe8dcd1 nat:KUBE-SVC-CDGGSHYLG3RE2FKL:rule:0x4e:JUMP:KUBE-SEP-GFGX6LKJVO6TG6Y4  -4 -t nat -A KUBE-SVC-CDGGSHYLG3RE2FKL -m comment --comment "default/web:http -> 10.244.0.12:8080" -j KUBE-SEP-GFGX6LKJVO6TG6Y4
+ TRACE: 2 1fe8dcd1 nat:KUBE-SEP-GFGX6LKJVO6TG6Y4:rule:0x52:ACCEPT  -4 -t nat -A KUBE-SEP-GFGX6LKJVO6TG6Y4 -p tcp -m comment --comment "default/web:http" -m tcp -j DNAT --to-destination 10.244.0.12:8080
+PACKET: 2 1fe8dcd1 IN=h-c OUT=h-b MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.12 LEN=60 TOS=0x0 TTL=63 ID=42130 DF SPORT=55352 DPORT=8080 SYN 
+ TRACE: 2 1fe8dcd1 filter:FORWARD:rule:0x28:JUMP:KUBE-PROXY-FIREWALL  -4 -t filter -A FORWARD -m conntrack --ctstate NEW -m comment --comment "kubernetes load balancer firewall" -j KUBE-PROXY-FIREWALL
+ TRACE: 2 1fe8dcd1 filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 1fe8dcd1 filter:FORWARD:rule:0x21:JUMP:KUBE-SERVICES  -4 -t filter -A FORWARD -m conntrack --ctstate NEW -m comment --comment "kubernetes service portals" -j KUBE-SERVICES
+ TRACE: 2 1fe8dcd1 filter:FORWARD:rule:0x1d:JUMP:KUBE-EXTERNAL-SERVICES  -4 -t filter -A FORWARD -m conntrack --ctstate NEW -m comment --comment "kubernetes externally-visible service portals" -j KUBE-EXTERNAL-SERVICES
+ TRACE: 2 1fe8dcd1 filter:FORWARD:policy:ACCEPT 
+PACKET: 2 1fe8dcd1 IN=h-c OUT=h-b MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.12 LEN=60 TOS=0x0 TTL=63 ID=42130 DF SPORT=55352 DPORT=8080 SYN 
+ TRACE: 2 1fe8dcd1 nat:POSTROUTING:rule:0x36:JUMP:KUBE-POSTROUTING  -4 -t nat -A POSTROUTING -m comment --comment "kubernetes postrouting rules" -j KUBE-POSTROUTING
+ TRACE: 2 1fe8dcd1 nat:KUBE-POSTROUTING:rule:0x42:0xfffffffb  -4 -t nat -A KUBE-POSTROUTING -m mark ! --mark 0x4000/0x4000 -j RETURN
+ TRACE: 2 1fe8dcd1 nat:POSTROUTING:policy:ACCEPT 
+PACKET: 2 e6d3b921 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=52 TOS=0x0 TTL=64 ID=42131 DF SPORT=55352 DPORT=80 ACK 
+ TRACE: 2 e6d3b921 raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 e6d3b921 raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 e6d3b921 IN=h-c OUT=h-b MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.12 LEN=52 TOS=0x0 TTL=63 ID=42131 DF SPORT=55352 DPORT=8080 ACK 
+ TRACE: 2 e6d3b921 filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 e6d3b921 filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 1fe8dcd1 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=126 TOS=0x0 TTL=64 ID=42132 DF SPORT=55352 DPORT=80 ACK PSH 
+ TRACE: 2 1fe8dcd1 raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 1fe8dcd1 raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 1fe8dcd1 IN=h-c OUT=h-b MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.12 LEN=126 TOS=0x0 TTL=63 ID=42132 DF SPORT=55352 DPORT=8080 ACK PSH 
+ TRACE: 2 1fe8dcd1 filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 1fe8dcd1 filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 11c7babe IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=52 TOS=0x0 TTL=64 ID=42133 DF SPORT=55352 DPORT=80 ACK 
+ TRACE: 2 11c7babe raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 11c7babe raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 11c7babe IN=h-c OUT=h-b MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.12 LEN=52 TOS=0x0 TTL=63 ID=42133 DF SPORT=55352 DPORT=8080 ACK 
+ TRACE: 2 11c7babe filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 11c7babe filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 11c7babe IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=52 TOS=0x0 TTL=64 ID=42134 DF SPORT=55352 DPORT=80 ACK 
+ TRACE: 2 11c7babe raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 11c7babe raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 11c7babe IN=h-c OUT=h-b MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.12 LEN=52 TOS=0x0 TTL=63 ID=42134 DF SPORT=55352 DPORT=8080 ACK 
+ TRACE: 2 11c7babe filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 11c7babe filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 282bf85a IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=52 TOS=0x0 TTL=64 ID=42135 DF SPORT=55352 DPORT=80 ACK FIN 
+ TRACE: 2 282bf85a raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 282bf85a raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 282bf85a IN=h-c OUT=h-b MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.12 LEN=52 TOS=0x0 TTL=63 ID=42135 DF SPORT=55352 DPORT=8080 ACK FIN 
+ TRACE: 2 282bf85a filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 282bf85a filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 9547bf72 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=52 TOS=0x0 TTL=64 ID=42136 DF SPORT=55352 DPORT=80 ACK 
+ TRACE: 2 9547bf72 raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 9547bf72 raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 9547bf72 IN=h-c OUT=h-b MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.12 LEN=52 TOS=0x0 TTL=63 ID=42136 DF SPORT=55352 DPORT=8080 ACK 
+ TRACE: 2 9547bf72 filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 9547bf72 filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 643a4598 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=60 TOS=0x0 TTL=64 ID=11003 DF SPORT=55356 DPORT=80 SYN 
+ TRACE: 2 643a4598 raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 643a4598 raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 643a4598 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=60 TOS=0x0 TTL=64 ID=11003 DF SPORT=55356 DPORT=80 SYN 
+ TRACE: 2 643a4598 nat:PREROUTING:rule:0x34:JUMP:KUBE-SERVICES  -4 -t nat -A PREROUTING -m comment --comment "kubernetes service portals" -j KUBE-SERVICES
+ TRACE: 2 643a4598 nat:KUBE-SERVICES:rule:0x4b:JUMP:KUBE-SVC-CDGGSHYLG3RE2FKL  -4 -t nat -A KUBE-SERVICES -d 10.96.0.100/32 -p tcp -m comment --comment "default/web:http cluster IP" -m tcp --dport 80 -j KUBE-SVC-CDGGSHYLG3RE2FKL
+ TRACE: 2 643a4598 nat:KUBE-SVC-CDGGSHYLG3RE2FKL:rule:0x4d:JUMP:KUBE-SEP-QZSIC2ZS53EHPBVZ  -4 -t nat -A KUBE-SVC-CDGGSHYLG3RE2FKL -m comment --comment "default/web:http -> 10.244.0.11:8080" -m statistic --mode random --probability 0.50000000000 -j KUBE-SEP-QZSIC2ZS53EHPBVZ
+ TRACE: 2 643a4598 nat:KUBE-SEP-QZSIC2ZS53EHPBVZ:rule:0x50:ACCEPT  -4 -t nat -A KUBE-SEP-QZSIC2ZS53EHPBVZ -p tcp -m comment --comment "default/web:http" -m tcp -j DNAT --to-destination 10.244.0.11:8080
+PACKET: 2 643a4598 IN=h-c OUT=h-a MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.11 LEN=60 TOS=0x0 TTL=63 ID=11003 DF SPORT=55356 DPORT=8080 SYN 
+ TRACE: 2 643a4598 filter:FORWARD:rule:0x28:JUMP:KUBE-PROXY-FIREWALL  -4 -t filter -A FORWARD -m conntrack --ctstate NEW -m comment --comment "kubernetes load balancer firewall" -j KUBE-PROXY-FIREWALL
+ TRACE: 2 643a4598 filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 643a4598 filter:FORWARD:rule:0x21:JUMP:KUBE-SERVICES  -4 -t filter -A FORWARD -m conntrack --ctstate NEW -m comment --comment "kubernetes service portals" -j KUBE-SERVICES
+ TRACE: 2 643a4598 filter:FORWARD:rule:0x1d:JUMP:KUBE-EXTERNAL-SERVICES  -4 -t filter -A FORWARD -m conntrack --ctstate NEW -m comment --comment "kubernetes externally-visible service portals" -j KUBE-EXTERNAL-SERVICES
+ TRACE: 2 643a4598 filter:FORWARD:policy:ACCEPT 
+PACKET: 2 643a4598 IN=h-c OUT=h-a MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.11 LEN=60 TOS=0x0 TTL=63 ID=11003 DF SPORT=55356 DPORT=8080 SYN 
+ TRACE: 2 643a4598 nat:POSTROUTING:rule:0x36:JUMP:KUBE-POSTROUTING  -4 -t nat -A POSTROUTING -m comment --comment "kubernetes postrouting rules" -j KUBE-POSTROUTING
+ TRACE: 2 643a4598 nat:KUBE-POSTROUTING:rule:0x42:0xfffffffb  -4 -t nat -A KUBE-POSTROUTING -m mark ! --mark 0x4000/0x4000 -j RETURN
+ TRACE: 2 643a4598 nat:POSTROUTING:policy:ACCEPT 
+PACKET: 2 ab63fa4b IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=52 TOS=0x0 TTL=64 ID=11004 DF SPORT=55356 DPORT=80 ACK 
+ TRACE: 2 ab63fa4b raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 ab63fa4b raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 ab63fa4b IN=h-c OUT=h-a MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.11 LEN=52 TOS=0x0 TTL=63 ID=11004 DF SPORT=55356 DPORT=8080 ACK 
+ TRACE: 2 ab63fa4b filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 ab63fa4b filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 643a4598 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=126 TOS=0x0 TTL=64 ID=11005 DF SPORT=55356 DPORT=80 ACK PSH 
+ TRACE: 2 643a4598 raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 643a4598 raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 643a4598 IN=h-c OUT=h-a MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.11 LEN=126 TOS=0x0 TTL=63 ID=11005 DF SPORT=55356 DPORT=8080 ACK PSH 
+ TRACE: 2 643a4598 filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 643a4598 filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 6a49cd07 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=52 TOS=0x0 TTL=64 ID=11006 DF SPORT=55356 DPORT=80 ACK 
+ TRACE: 2 6a49cd07 raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 6a49cd07 raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 6a49cd07 IN=h-c OUT=h-a MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.11 LEN=52 TOS=0x0 TTL=63 ID=11006 DF SPORT=55356 DPORT=8080 ACK 
+ TRACE: 2 6a49cd07 filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 6a49cd07 filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 6a49cd07 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=52 TOS=0x0 TTL=64 ID=11007 DF SPORT=55356 DPORT=80 ACK 
+ TRACE: 2 6a49cd07 raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 6a49cd07 raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 6a49cd07 IN=h-c OUT=h-a MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.11 LEN=52 TOS=0x0 TTL=63 ID=11007 DF SPORT=55356 DPORT=8080 ACK 
+ TRACE: 2 6a49cd07 filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 6a49cd07 filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 e646049b IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=52 TOS=0x0 TTL=64 ID=11008 DF SPORT=55356 DPORT=80 ACK FIN 
+ TRACE: 2 e646049b raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 e646049b raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 e646049b IN=h-c OUT=h-a MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.11 LEN=52 TOS=0x0 TTL=63 ID=11008 DF SPORT=55356 DPORT=8080 ACK FIN 
+ TRACE: 2 e646049b filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 e646049b filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PACKET: 2 be7118c6 IN=h-c MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.96.0.100 LEN=52 TOS=0x0 TTL=64 ID=11009 DF SPORT=55356 DPORT=80 ACK 
+ TRACE: 2 be7118c6 raw:PREROUTING:rule:0x2:CONTINUE  -4 -t raw -A PREROUTING -d 10.96.0.0/16 -j TRACE
+ TRACE: 2 be7118c6 raw:PREROUTING:policy:ACCEPT 
+PACKET: 2 be7118c6 IN=h-c OUT=h-a MACSRC=da:10:fd:6e:69:ce MACDST=1a:3c:2:3a:af:93 MACPROTO=0800 SRC=10.244.0.20 DST=10.244.0.11 LEN=52 TOS=0x0 TTL=63 ID=11009 DF SPORT=55356 DPORT=8080 ACK 
+ TRACE: 2 be7118c6 filter:FORWARD:rule:0x24:JUMP:KUBE-FORWARD  -4 -t filter -A FORWARD -m comment --comment "kubernetes forwarding rules" -j KUBE-FORWARD
+ TRACE: 2 be7118c6 filter:KUBE-FORWARD:rule:0x2c:ACCEPT  -4 -t filter -A KUBE-FORWARD -m comment --comment "kubernetes forwarding conntrack rule" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT

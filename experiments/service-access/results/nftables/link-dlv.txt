@@ -1,0 +1,2 @@
+> goroutine(292): k8s.io/kubernetes/pkg/proxy/nftables.(*Proxier).writeServiceToEndpointDNATs(("*k8s.io/kubernetes/pkg/proxy/nftables.Proxier")(0x26566e6684e0), ("*sigs.k8s.io/knftables.Transaction")(0x26566eb77950), ("*k8s.io/kubernetes/pkg/proxy/nftables.servicePortInfo")(0x26566e6a68a0), "service-SUSTUHLJ-default/web/tcp/http", []k8s.io/kubernetes/pkg/proxy.Endpoint len: 1, cap: 1, [...])
+>> goroutine(292): k8s.io/kubernetes/pkg/proxy/nftables.(*Proxier).writeServiceToEndpointDNATs => ()

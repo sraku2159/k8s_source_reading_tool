@@ -1,0 +1,5 @@
+verifier: verification time 36087 usec
+stack depth 128+136+88+40+0
+processed 45403 insns (limit 1000000) max_states_per_insn 23 total_states 1420 peak_states 2434 mark_read 0
+funcs=110174 tables=107128 table_vars=432038 not_in_table=14556 prep=1.697182111s load=25.979797ms
+{"deep_totals":null,"depth":{"max":8,"min":8,"p50":8,"p99":8},"dur_ns":{"max":11958,"min":11958,"p50":11958,"p99":11958},"effective_bytes":null,"event_bytes":{"max":4224,"min":4224,"p50":4224,"p99":4224},"events":1,"frames":{"all_read":6,"no_vars":1,"some_read":1},"funcs":110174,"lost":0,"map_load_ms":25,"mode":"kernel","no_dwarf_funcs":{},"nwork":null,"prep_ms":1697,"stack_bytes":{"max":7616,"min":7616,"p50":7616,"p99":7616},"table_vars":432038,"tables":107128,"truncated_at_64_frames":0,"vars":{"before_decl":3,"not_in_table":24,"ok":29,"ok_reg_entry":5,"ok_ret":2,"out_of_scope":40},"vars_not_in_table":14556}
