@@ -11,6 +11,7 @@ import {
 } from "../../src/gen/ui/v1/ui_pb";
 import type { FakeServices } from "../../src/testing/fakeApi";
 import { fakeObjects } from "./fakeBackend";
+import { fakeReadSources, readStepValues, readTrace } from "./fakeRead";
 
 type ListedProbeInit = MessageInitShape<typeof ListedProbeSchema>;
 type BreakpointInit = MessageInitShape<typeof BreakpointSchema>;
@@ -75,6 +76,7 @@ export function fakeServices(): FakeServices {
     objects: fakeObjects,
     traces: {
       getRecording: () => ({ recording: false }),
+      getStepValues: (req) => readStepValues(req.traceId),
       measureOverhead: (req) => {
         const runs = req.runs === 0 ? 15 : req.runs;
         measurement = { name: manifestName(req.manifest), runs, reads: 0 };
@@ -91,6 +93,10 @@ export function fakeServices(): FakeServices {
           : { state: OverheadMeasurementState.SUCCEEDED, name, runs, traceId: overheadTraceId };
       },
       getTrace: (req) => {
+        const read = readTrace(req.id);
+        if (read) {
+          return read;
+        }
         if (req.id !== overheadTraceId || !measurement) {
           throw new ConnectError(`trace ${req.id} not found`, Code.NotFound);
         }
@@ -118,6 +124,7 @@ export function fakeServices(): FakeServices {
         };
       },
     },
+    sources: fakeReadSources,
     cluster: {
       listComponents: () => ({
         components: [
