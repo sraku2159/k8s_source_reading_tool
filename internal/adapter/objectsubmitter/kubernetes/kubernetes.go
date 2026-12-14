@@ -1,5 +1,5 @@
 // Package kubernetes は、port.ObjectSubmitter を client-go の dynamic client で実装する。作成は POST、更新は PUT、
-// 削除は DELETE で送る。Audit-ID は送信ごとに作ってリクエストのヘッダーに付け、kube-apiserver が返したヘッダーの
+// 削除は DELETE、patch と apply は PATCH で送る。Audit-ID は送信ごとに作ってリクエストのヘッダーに付け、kube-apiserver が返したヘッダーの
 // 値を結果にする。クラスタへの接続は internal/adapter/internal/kubeclient と共有する。
 package kubernetes
 
@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"fmt"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/yaml"
 
@@ -21,6 +23,9 @@ import (
 // Name は登録名。
 const Name = "kubernetes"
 
+// FieldManager は、apply で送るときの fieldManager。
+const FieldManager = "kaidoku"
+
 // Config は、クラスタへの接続の設定。
 type Config = kubeclient.Config
 
@@ -29,6 +34,16 @@ type Config = kubeclient.Config
 // 作成は POST、更新は PUT、削除は DELETE で、kubectl create、replace、delete と同じリクエストになる。
 // 更新は、マニフェストに resourceVersion がなければ条件を付けずに置き換える。kube-apiserver が PUT での作成を
 // 許す種類（Lease など）では、対象がなくても更新で作成される。
+//
+// patch は、kubectl patch のデフォルトと同じ strategic merge patch で送る。CRD のように kube-apiserver が
+// strategic merge patch を受け付けない種類（415 Unsupported Media Type。v1.36.0
+// staging/src/k8s.io/apiextensions-apiserver/pkg/apiserver/customresource_handler.go:327 と
+// staging/src/k8s.io/apiserver/pkg/endpoints/handlers/patch.go:86）では、merge patch で送り直す。
+//
+// apply は server-side apply（kubectl apply --server-side --force-conflicts と同じ）で送る。fieldManager は
+// FieldManager（v1.36.0 staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/validation/validation.go:194 で必須）。
+// 作成や更新で書いたフィールドはほかの manager の持ち物になり、値を変えると衝突するので、衝突しても上書きする。
+// 対象がなければ作成される（v1.36.0 staging/src/k8s.io/apiserver/pkg/endpoints/handlers/patch.go:674）。
 type Submitter struct {
 	conn *kubeclient.Connection
 }
@@ -76,6 +91,10 @@ func submit(ctx context.Context, cl *kubeclient.Clients, obj domain.Object, op d
 		out, err = client.Update(ctx, u, metav1.UpdateOptions{})
 	case domain.OperationDelete:
 		err = client.Delete(ctx, u.GetName(), metav1.DeleteOptions{})
+	case domain.OperationPatch:
+		out, err = patch(ctx, client, u)
+	case domain.OperationApply:
+		out, err = apply(ctx, client, u)
 	default:
 		return domain.SubmitResult{}, fmt.Errorf("kubernetes: operation %q: %w", op, domain.ErrInvalidArgument)
 	}
@@ -88,6 +107,24 @@ func submit(ctx context.Context, cl *kubeclient.Clients, obj domain.Object, op d
 		result.ResourceVersion = out.GetResourceVersion()
 	}
 	return result, nil
+}
+
+// patch は u を strategic merge patch で送り、kube-apiserver が受け付けなければ merge patch で送り直す。
+func patch(ctx context.Context, client dynamic.ResourceInterface, u *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+	body, err := u.MarshalJSON()
+	if err != nil {
+		return nil, fmt.Errorf("encode patch: %w: %w", domain.ErrInvalidArgument, err)
+	}
+	out, err := client.Patch(ctx, u.GetName(), types.StrategicMergePatchType, body, metav1.PatchOptions{})
+	if apierrors.IsUnsupportedMediaType(err) {
+		return client.Patch(ctx, u.GetName(), types.MergePatchType, body, metav1.PatchOptions{})
+	}
+	return out, err
+}
+
+// apply は u を server-side apply で送る。衝突しても上書きする。
+func apply(ctx context.Context, client dynamic.ResourceInterface, u *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+	return client.Apply(ctx, u.GetName(), u, metav1.ApplyOptions{FieldManager: FieldManager, Force: true})
 }
 
 // toUnstructured は、マニフェスト（YAML か JSON）を送信する形にする。マニフェストにない apiVersion、kind、

@@ -65,6 +65,8 @@ type ObjectSubmitterFixture struct {
 	Object domain.Object
 	// Updated は Object と同じ名前で中身を変えたもの。
 	Updated domain.Object
+	// Patch は Object と同じ名前の差分（Manifest は Object の一部の値を変えるもの）。
+	Patch domain.Object
 }
 
 // RunObjectSubmitter は ObjectSubmitter の契約テスト。
@@ -105,4 +107,54 @@ func RunObjectSubmitter(t *testing.T, newFixture func(t *testing.T) ObjectSubmit
 	}
 	_, err = s.Submit(ctx, f.Updated, domain.OperationUpdate)
 	expectErrorIs(t, err, domain.ErrNotFound, "update after delete")
+
+	runPatchAndApply(t, f)
+}
+
+// runPatchAndApply は、patch と apply を確かめる。f.Object がない状態から始め、最後に消す。
+func runPatchAndApply(t *testing.T, f ObjectSubmitterFixture) {
+	t.Helper()
+	if len(f.Patch.Manifest) == 0 {
+		t.Fatal("fixture lacks Patch")
+	}
+	s := f.Submitter
+	ctx := testContext(t)
+
+	_, err := s.Submit(ctx, f.Patch, domain.OperationPatch)
+	expectErrorIs(t, err, domain.ErrNotFound, "patch before create")
+
+	applied, err := s.Submit(ctx, f.Object, domain.OperationApply)
+	must(t, err, "apply to create")
+	if applied.UID == "" || applied.ResourceVersion == "" || applied.AuditID == "" {
+		t.Errorf("apply result %+v lacks UID, resourceVersion, or Audit-ID", applied)
+	}
+	again, err := s.Submit(ctx, f.Object, domain.OperationApply)
+	must(t, err, "second apply of the same object")
+	if again.UID != applied.UID {
+		t.Errorf("second apply changed UID from %q to %q", applied.UID, again.UID)
+	}
+
+	patched, err := s.Submit(ctx, f.Patch, domain.OperationPatch)
+	must(t, err, "patch")
+	if patched.UID != applied.UID {
+		t.Errorf("patch changed UID from %q to %q", applied.UID, patched.UID)
+	}
+	if patched.ResourceVersion == again.ResourceVersion {
+		t.Errorf("patch kept resourceVersion %q", again.ResourceVersion)
+	}
+	if patched.AuditID == "" || patched.AuditID == again.AuditID {
+		t.Errorf("patch Audit-ID %q is empty or the same as apply", patched.AuditID)
+	}
+
+	updated, err := s.Submit(ctx, f.Updated, domain.OperationApply)
+	must(t, err, "apply to update")
+	if updated.UID != applied.UID {
+		t.Errorf("apply to update changed UID from %q to %q", applied.UID, updated.UID)
+	}
+	if updated.ResourceVersion == patched.ResourceVersion {
+		t.Errorf("apply to update kept resourceVersion %q", patched.ResourceVersion)
+	}
+
+	_, err = s.Submit(ctx, f.Object, domain.OperationDelete)
+	must(t, err, "delete after apply")
 }

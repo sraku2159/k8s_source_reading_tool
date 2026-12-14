@@ -3,6 +3,7 @@ package kubernetes_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 
@@ -32,6 +33,7 @@ func TestContractObjectSubmitter(t *testing.T) {
 			Submitter: newSubmitter(t, kubeclienttest.NewFakeAPIServer(t).Kubeconfig(t)),
 			Object:    domain.Object{GVK: configMap, Namespace: "default", Name: "settings", Manifest: []byte("data:\n  mode: a\n")},
 			Updated:   domain.Object{GVK: configMap, Namespace: "default", Name: "settings", Manifest: []byte("data:\n  mode: b\n")},
+			Patch:     domain.Object{GVK: configMap, Namespace: "default", Name: "settings", Manifest: []byte("data:\n  mode: c\n")},
 		}
 	})
 }
@@ -88,6 +90,42 @@ func TestSubmitManifestFields(t *testing.T) {
 			_, err := s.Submit(ctx, tc.obj, domain.OperationCreate)
 			if tc.want == nil && err != nil || tc.want != nil && !errors.Is(err, tc.want) {
 				t.Errorf("Submit = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+// patch は差分だけを重ね、strategic merge patch を受け付けない種類（CRD の形の Widget）では merge patch で送り直す。
+// apply は fieldManager を付けて送る（ないと偽のサーバーは 422 を返す）。
+func TestSubmitPatchAndApply(t *testing.T) {
+	srv := kubeclienttest.NewFakeAPIServer(t)
+	s := newSubmitter(t, srv.Kubeconfig(t))
+	ctx := context.Background()
+	for name, tc := range map[string]struct {
+		gvk      domain.GroupVersionKind
+		resource string
+		ns       string
+		create   string
+		patch    string
+		field    string
+		want     map[string]any
+	}{
+		"built-in kind uses strategic merge patch": {configMap, "configmaps", "default",
+			"data:\n  mode: a\n  size: s\n", "data:\n  mode: b\n", "data", map[string]any{"mode": "b", "size": "s"}},
+		"CRD falls back to merge patch": {widget, "widgets", "",
+			"spec:\n  size: small\n  color: red\n", "spec:\n  size: large\n", "spec", map[string]any{"size": "large", "color": "red"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			obj := domain.Object{GVK: tc.gvk, Namespace: tc.ns, Name: "p1", Manifest: []byte(tc.create)}
+			if _, err := s.Submit(ctx, obj, domain.OperationApply); err != nil {
+				t.Fatalf("apply: %v", err)
+			}
+			if _, err := s.Submit(ctx, domain.Object{GVK: tc.gvk, Namespace: tc.ns, Name: "p1", Manifest: []byte(tc.patch)}, domain.OperationPatch); err != nil {
+				t.Fatalf("patch: %v", err)
+			}
+			got, _ := srv.StoredObject(tc.resource, tc.ns, "p1")[tc.field].(map[string]any)
+			if !maps.Equal(got, tc.want) {
+				t.Errorf("%s after patch = %v, want %v", tc.field, got, tc.want)
 			}
 		})
 	}

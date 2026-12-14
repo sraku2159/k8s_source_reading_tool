@@ -27,6 +27,7 @@ func TestAPIServerContractObjectSubmitter(t *testing.T) {
 			Submitter: newSubmitter(t, kubeconfig),
 			Object:    domain.Object{GVK: configMap, Namespace: "default", Name: name, Manifest: []byte("data:\n  mode: a\n")},
 			Updated:   domain.Object{GVK: configMap, Namespace: "default", Name: name, Manifest: []byte("data:\n  mode: b\n")},
+			Patch:     domain.Object{GVK: configMap, Namespace: "default", Name: name, Manifest: []byte("data:\n  mode: c\n")},
 		}
 	})
 }

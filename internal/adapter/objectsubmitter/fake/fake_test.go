@@ -15,6 +15,7 @@ func TestContract(t *testing.T) {
 			Submitter: fake.New(),
 			Object:    domain.Object{GVK: gvk, Namespace: "default", Name: "web", Manifest: []byte("spec:\n  replicas: 3\n")},
 			Updated:   domain.Object{GVK: gvk, Namespace: "default", Name: "web", Manifest: []byte("spec:\n  replicas: 5\n")},
+			Patch:     domain.Object{GVK: gvk, Namespace: "default", Name: "web", Manifest: []byte("spec:\n  replicas: 4\n")},
 		}
 	})
 }
