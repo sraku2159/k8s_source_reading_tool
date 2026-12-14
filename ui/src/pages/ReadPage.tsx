@@ -34,7 +34,7 @@ function ReadBody({ traceId, stepId }: { traceId: string; stepId: string }) {
     case "loading":
       return <Loading>トレースを取得中</Loading>;
     case "failed":
-      return <Alert color="red">{trace.message}</Alert>;
+      return <Alert color="danger">{trace.message}</Alert>;
     case "loaded": {
       const view = buildStepView(trace.trace, stepId);
       if (!view) {

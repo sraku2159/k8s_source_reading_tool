@@ -122,7 +122,7 @@ function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
               <li key={i} style={frameRowStyle}>
                 <Button
                   variant="subtle"
-                  color="gray"
+                  color="neutral"
                   size="compact-xs"
                   aria-expanded={open}
                   onClick={() => setOpened((o) => toggleOpened(o, i))}

@@ -1,12 +1,10 @@
 import { useReducedMotion } from "@mantine/hooks";
 import { BaseEdge, getBezierPath, type Edge, type EdgeProps } from "@xyflow/react";
+import { useDesignTokens } from "../../ui/useDesignTokens";
 import type { FlowDirection, PassingEdgeData } from "./flow";
 
 /** 処理が通っているつながりの線。 */
 export type PassingEdgeType = Edge<PassingEdgeData, "passing">;
-
-/** 点が線を1回流れきる時間。ゆっくり流して、目で追えるようにする。 */
-const flowDuration = "1.8s";
 
 /** animateMotion の keyPoints。backward では線の終わりから始まりへ流す。 */
 const keyPoints: Record<FlowDirection, string> = { forward: "0;1", backward: "1;0" };
@@ -68,10 +66,12 @@ export function PassingEdge({
 
 /** 線 path の上を direction の向きにくり返し流れる点。 */
 function FlowDot({ path, direction }: { path: string; direction: FlowDirection }) {
+  // 点が線を1回流れきる時間（トークンの motion.flowDot）。ゆっくり流して、目で追えるようにする。
+  const duration = useDesignTokens().motion.flowDot;
   return (
     <circle className="kd-flow-dot" r={4} data-direction={direction}>
       <animateMotion
-        dur={flowDuration}
+        dur={duration}
         repeatCount="indefinite"
         path={path}
         keyPoints={keyPoints[direction]}

@@ -31,14 +31,14 @@ export function ComponentPage() {
         </Badge>
       </Group>
       {state?.buildError ? (
-        <Alert color="red" aria-label="ビルドの失敗">
+        <Alert color="danger" aria-label="ビルドの失敗">
           ビルドに失敗しました: {state.buildError}{" "}
           <Anchor component={Link} to="logs?kind=build" inherit>
             ビルドのログを見る
           </Anchor>
         </Alert>
       ) : null}
-      {error ? <Alert color="red">状態を読めませんでした: {error}</Alert> : null}
+      {error ? <Alert color="danger">状態を読めませんでした: {error}</Alert> : null}
       <SubPageTabs />
       <Outlet />
     </Stack>

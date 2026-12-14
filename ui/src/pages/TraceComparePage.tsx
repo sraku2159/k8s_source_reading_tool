@@ -50,8 +50,8 @@ function CompareBody({ a, b }: { a: string; b: string }) {
   if (ta.state === "failed" || tb.state === "failed") {
     return (
       <>
-        {ta.state === "failed" ? <Alert color="red">トレース A: {ta.message}</Alert> : null}
-        {tb.state === "failed" ? <Alert color="red">トレース B: {tb.message}</Alert> : null}
+        {ta.state === "failed" ? <Alert color="danger">トレース A: {ta.message}</Alert> : null}
+        {tb.state === "failed" ? <Alert color="danger">トレース B: {tb.message}</Alert> : null}
       </>
     );
   }
@@ -68,11 +68,7 @@ function CompareContent({ a, b, comparison }: { a: Trace; b: Trace; comparison: 
   return (
     <>
       <Headers a={a} b={b} />
-      <Text
-        fw={500}
-        aria-label="比べた結果"
-        c={comparison.same ? "var(--mantine-color-green-text)" : "var(--mantine-color-orange-text)"}
-      >
+      <Text fw={500} aria-label="比べた結果" c={comparison.same ? "success" : "mismatch"}>
         {comparison.same
           ? "ステップの種類ごとの数がすべて同じです。"
           : `数が違うステップの種類が ${differing.length} 個あります。`}
@@ -147,7 +143,7 @@ function Headers({ a, b }: { a: Trace; b: Trace }) {
                   <time>{formatDateTime(trace.header?.startedAt)}</time>
                 </Table.Td>
                 <Table.Td>
-                  <Badge variant="light" color={trace.result ? "green" : "yellow"}>
+                  <Badge variant="light" color={trace.result ? "success" : "recording"}>
                     {trace.result ? "完了" : "記録中"}
                   </Badge>
                 </Table.Td>
@@ -161,7 +157,7 @@ function Headers({ a, b }: { a: Trace; b: Trace }) {
 }
 
 /** 違いのある行の背景。 */
-const differs = { background: "var(--mantine-color-yellow-light)" };
+const differs = { background: "var(--mantine-color-highlight-light)" };
 
 function CountTable({ comparison }: { comparison: TraceComparison }) {
   if (comparison.groups.length === 0) {

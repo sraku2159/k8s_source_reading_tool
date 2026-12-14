@@ -32,7 +32,7 @@ export function CaptureDumpPage() {
         </Group>
       </Stack>
       {list.state === "loading" ? <Loading>スナップショットの情報を取得中</Loading> : null}
-      {list.state === "failed" ? <Alert color="red">{list.message}</Alert> : null}
+      {list.state === "failed" ? <Alert color="danger">{list.message}</Alert> : null}
       {list.state === "loaded" ? (
         <CaptureView captureId={captureId} capture={list.captures.find((c) => c.id === captureId)} />
       ) : null}
@@ -43,7 +43,9 @@ export function CaptureDumpPage() {
 function CaptureView({ captureId, capture }: { captureId: string; capture: Capture | undefined }) {
   const reader = useCaptureDumpReader(captureId, capture?.component ?? "");
   if (!capture) {
-    return <Alert color="red">スナップショット {captureId} は一覧にありません。すでに消えているかもしれません。</Alert>;
+    return (
+      <Alert color="danger">スナップショット {captureId} は一覧にありません。すでに消えているかもしれません。</Alert>
+    );
   }
   return (
     <>

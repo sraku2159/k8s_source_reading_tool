@@ -1,6 +1,8 @@
 import { cleanup, render } from "@testing-library/react";
 import { Position } from "@xyflow/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { defaultTokens } from "../../ui/tokens";
+import { UiProvider } from "../../ui/UiProvider";
 import type { FlowDirection } from "./flow";
 import { PassingEdge } from "./PassingEdge";
 
@@ -25,20 +27,22 @@ function stubReducedMotion(reduce: boolean) {
 
 function renderEdge(direction: FlowDirection = "forward") {
   return render(
-    <svg>
-      <PassingEdge
-        id="kube-apiserver->etcd"
-        source="kube-apiserver"
-        target="etcd"
-        sourceX={0}
-        sourceY={0}
-        sourcePosition={Position.Left}
-        targetX={-100}
-        targetY={40}
-        targetPosition={Position.Right}
-        data={{ passed: true, direction }}
-      />
-    </svg>,
+    <UiProvider>
+      <svg>
+        <PassingEdge
+          id="kube-apiserver->etcd"
+          source="kube-apiserver"
+          target="etcd"
+          sourceX={0}
+          sourceY={0}
+          sourcePosition={Position.Left}
+          targetX={-100}
+          targetY={40}
+          targetPosition={Position.Right}
+          data={{ passed: true, direction }}
+        />
+      </svg>
+    </UiProvider>,
   );
 }
 
@@ -51,6 +55,7 @@ describe("PassingEdge", () => {
     expect(motion?.getAttribute("path")).toBe(path);
     expect(motion?.getAttribute("keyPoints")).toBe("1;0");
     expect(motion?.getAttribute("repeatCount")).toBe("indefinite");
+    expect(motion?.getAttribute("dur")).toBe(defaultTokens.motion.flowDot);
   });
 
   it("flows from the start of the line to its end when processing goes the way the line is drawn", () => {

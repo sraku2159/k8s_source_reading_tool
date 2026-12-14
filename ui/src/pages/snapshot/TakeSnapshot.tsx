@@ -30,13 +30,13 @@ function TakeResult({ take, linkToList }: { take: ReturnType<typeof useTakeSnaps
       return null;
     case "failed":
       return (
-        <Alert color="red" aria-label="スナップショットの失敗">
+        <Alert color="danger" aria-label="スナップショットの失敗">
           {take.message}
         </Alert>
       );
     case "taken":
       return (
-        <Paper aria-label="スナップショットの結果" p="xs" radius="sm" bg="var(--mantine-color-green-light)">
+        <Paper aria-label="スナップショットの結果" p="xs" radius="sm" bg="var(--mantine-color-success-light)">
           <Group gap="sm">
             <Text size="sm" style={{ flex: "1 1 20em" }}>
               スナップショット {take.snapshot.id} を取りました。止めた時間: {formatPaused(take.snapshot.paused)}。

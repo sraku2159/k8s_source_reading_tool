@@ -25,7 +25,7 @@ export function CaptureList() {
         詳しく記録する関数を指定して記録すると、その関数の入口に当たったときに、コンポーネントのスナップショットを取ります。取る回数は関数ごとに決めます。
       </Text>
       {removeError ? (
-        <Alert color="red" aria-label="関数の入口で取ったスナップショットの削除の失敗">
+        <Alert color="danger" aria-label="関数の入口で取ったスナップショットの削除の失敗">
           {removeError}
         </Alert>
       ) : null}
@@ -45,7 +45,7 @@ function CaptureListView({
     case "loading":
       return <Loading>関数の入口で取ったスナップショットの一覧を取得中</Loading>;
     case "failed":
-      return <Alert color="red">{list.message}</Alert>;
+      return <Alert color="danger">{list.message}</Alert>;
     case "loaded":
       if (list.captures.length === 0) {
         return <Text size="sm">関数の入口で取ったスナップショットはまだありません。</Text>;

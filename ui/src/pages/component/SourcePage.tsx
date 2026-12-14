@@ -30,7 +30,7 @@ export function SourcePage() {
     case "loading":
       return <Loading>参照先を取得中</Loading>;
     case "failed":
-      return <Alert color="red">参照先を読めませんでした: {loaded.message}</Alert>;
+      return <Alert color="danger">参照先を読めませんでした: {loaded.message}</Alert>;
     case "loaded":
       return loaded.source ? (
         <SourceView source={loaded.source} />
@@ -96,9 +96,9 @@ function SourceView({ source }: { source: PreparedSource }) {
               {dep.from} の {dep.version?.file}:{String(dep.version?.line ?? "")} にある {dep.version?.name}{" "}
               のバージョン {dep.version?.version}（{dep.from} のコミット {dep.fromCommit}）
             </Text>
-            {dep.checkError ? <Alert color="red">依存の情報を読めませんでした: {dep.checkError}</Alert> : null}
+            {dep.checkError ? <Alert color="danger">依存の情報を読めませんでした: {dep.checkError}</Alert> : null}
             {dep.differs ? (
-              <Alert color="red" aria-label="依存の情報との違い">
+              <Alert color="danger" aria-label="依存の情報との違い">
                 依存の情報では {describeSpec(dep.expected)} ですが、{describeSpec(resolved?.spec)} を使っています。
               </Alert>
             ) : null}

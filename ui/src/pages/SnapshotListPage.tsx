@@ -32,7 +32,7 @@ export function SnapshotListPage() {
         </Stack>
       </Paper>
       {removeError ? (
-        <Alert color="red" aria-label="削除の失敗">
+        <Alert color="danger" aria-label="削除の失敗">
           {removeError}
         </Alert>
       ) : null}
@@ -53,7 +53,7 @@ function SnapshotListView({
     case "loading":
       return <Loading>スナップショットの一覧を取得中</Loading>;
     case "failed":
-      return <Alert color="red">{list.message}</Alert>;
+      return <Alert color="danger">{list.message}</Alert>;
     case "loaded":
       if (list.snapshots.length === 0) {
         return (

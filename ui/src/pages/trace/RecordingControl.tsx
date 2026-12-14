@@ -57,7 +57,7 @@ function RecordingControlView({ status, start, stop, error, pending }: Recording
         <Text size="xs" c="dimmed">
           この記録では、送ったオブジェクトが分からないので、関係する処理への絞り込みはしません。
         </Text>
-        {error ? <Alert color="red">{error}</Alert> : null}
+        {error ? <Alert color="danger">{error}</Alert> : null}
       </Stack>
     </Paper>
   );

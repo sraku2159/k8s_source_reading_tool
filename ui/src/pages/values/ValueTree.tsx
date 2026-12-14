@@ -116,7 +116,7 @@ function ValueItem({ value, load }: { value: Value; load?: LoadValue }) {
         </>
       ) : null}
       {loading.state === "failed" ? (
-        <Text span size="sm" c="red" role="alert" aria-label={`${shown.name} の読み込みの失敗`}>
+        <Text span size="sm" c="danger" role="alert" aria-label={`${shown.name} の読み込みの失敗`}>
           {" "}
           {loading.message}
         </Text>

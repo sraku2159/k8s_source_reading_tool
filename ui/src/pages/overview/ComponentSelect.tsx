@@ -47,6 +47,6 @@ export function ComponentSelect({ choice }: { choice: ComponentChoice }) {
 /** コンポーネントの一覧を読めなかったときの知らせ。読めていれば何も出さない。 */
 export function ComponentListError({ choice }: { choice: ComponentChoice }) {
   return choice.listError ? (
-    <Alert color="red">コンポーネントの一覧を読めませんでした: {choice.listError}</Alert>
+    <Alert color="danger">コンポーネントの一覧を読めませんでした: {choice.listError}</Alert>
   ) : null;
 }

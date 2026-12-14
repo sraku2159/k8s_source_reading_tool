@@ -22,7 +22,7 @@ export function OverviewPage() {
         全体図
       </Title>
       <ClusterControls />
-      {error ? <Alert color="red">状態を読めませんでした: {error}</Alert> : null}
+      {error ? <Alert color="danger">状態を読めませんでした: {error}</Alert> : null}
       <Diagram list={list} states={states} position={position} />
     </Stack>
   );
@@ -46,7 +46,7 @@ function Diagram({
         </Group>
       );
     case "failed":
-      return <Alert color="red">コンポーネントを読めませんでした: {list.message}</Alert>;
+      return <Alert color="danger">コンポーネントを読めませんでした: {list.message}</Alert>;
     case "loaded":
       return list.components.length > 0 ? (
         <ComponentDiagram components={list.components} states={states} position={position} />

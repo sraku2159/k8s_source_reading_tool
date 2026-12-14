@@ -1,5 +1,6 @@
 import { useComputedColorScheme } from "@mantine/core";
 import { useEffect, useEffectEvent, useRef } from "react";
+import { useDesignTokens } from "../../ui/useDesignTokens";
 import { manifestUri, monaco, setManifestSchema } from "./monaco";
 import { changedRange } from "./textDiff";
 import type { YamlEditorProps } from "./YamlEditor";
@@ -40,11 +41,13 @@ export default function MonacoYamlEditor({ label, value, onChange, schema, schem
     editor.current?.updateOptions({ ariaLabel: label });
   }, [label]);
 
-  // エディタの色を、画面の色（明るい・暗い）に合わせる。Monaco のテーマはページの中のすべてのエディタに効く。
+  // エディタの色を、画面の色（明るい・暗い）に合わせる。テーマの名前はトークン（editor）から選ぶ。Monaco のテーマは
+  // ページの中のすべてのエディタに効く。
   const colorScheme = useComputedColorScheme("light");
+  const editorTheme = useDesignTokens().editor[colorScheme];
   useEffect(() => {
-    monaco.editor.setTheme(colorScheme === "dark" ? "vs-dark" : "vs");
-  }, [colorScheme]);
+    monaco.editor.setTheme(editorTheme);
+  }, [editorTheme]);
 
   // 親の値が変わったら（テンプレートを読んだときと、フォームで編集したとき）、変わった部分だけを置き換える。
   // 全部を入れ替えないので、カーソルとスクロールの位置が残り、置き換えも元に戻せる。自分の編集で返した値なら何もしない。
