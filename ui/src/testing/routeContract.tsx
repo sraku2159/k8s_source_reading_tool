@@ -74,15 +74,15 @@ export function runPageRouteContract(name: string, routes: PageRoute[]) {
     });
 
     for (const { route, path } of all) {
-      it(`opens ${route.id} at its URL with a breadcrumb`, async () => {
+      it(`opens ${route.id} at its URL with its goal`, async () => {
         const url = sampleUrl(urlPattern(path));
         const { router, view } = renderAt(routes, url);
         await act(async () => {});
         const matches = router.state.matches;
         expect(router.state.errors).toBeNull();
         expect(matches.at(-1)?.route.id).toBe(deepestRoute(route).id);
-        const current = view.getByRole("navigation", { name: "パンくず" }).querySelector('[aria-current="page"]');
-        const expected = deepestRoute(route).crumb(matches.at(-1)?.params ?? {});
+        const current = view.getByRole("navigation", { name: "ゴール" }).querySelector('[aria-current="page"]');
+        const expected = deepestRoute(route).goal(matches.at(-1)?.params ?? {});
         expect(current?.textContent).toBe(expected);
       });
     }

@@ -134,11 +134,11 @@ describe("SnapshotDumpPage", () => {
     );
   });
 
-  it("shows the breadcrumb under the snapshots", async () => {
+  it("shows the goal under the snapshots", async () => {
     open(fakeDump().service);
     await screen.findByRole("list", { name: "goroutine" });
-    const nav = screen.getByRole("navigation", { name: /パンくず|breadcrumb/i });
-    expect(nav.textContent).toContain("スナップショット");
-    expect(nav.textContent).toContain("s1 の kube-apiserver");
+    const nav = screen.getByRole("navigation", { name: "ゴール" });
+    expect(nav.textContent).toContain("スナップショットを選ぶ");
+    expect(nav.textContent).toContain("スナップショット s1 の kube-apiserver を見る");
   });
 });

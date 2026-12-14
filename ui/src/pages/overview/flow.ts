@@ -76,10 +76,28 @@ function nodePosition(name: string, { current, previous }: PositionState): NodeP
 /** 処理が通ったつながりの線の見た目。 */
 const passedEdgeStyle = { stroke: "var(--mantine-color-orange-filled)", strokeWidth: 3 };
 
+/** 処理が通っているつながりの線の種類の名前。図はこの種類の線を、点が流れる線で描く（PassingEdge）。 */
+export const passingEdgeType = "passing";
+
+/**
+ * 処理が線を流れる向き。forward は線を引いた向き（つながる元からつながる先）、backward はその逆。
+ * 処理は直前のコンポーネントから今のコンポーネントへ流れるので、線の元が直前のコンポーネントなら forward にする。
+ */
+export type FlowDirection = "forward" | "backward";
+
+/** 処理が通っているつながりの線に付けるもの。 */
+export type PassingEdgeData = { passed: true; direction: FlowDirection };
+
+/** 直前のコンポーネント previous から処理が来たとき、線 edge の上を処理が流れる向きを返す。 */
+export function flowDirection(edge: Pick<Edge, "source">, previous: string): FlowDirection {
+  return edge.source === previous ? "forward" : "backward";
+}
+
 /**
  * 直前に通ったコンポーネントと今のコンポーネントを結ぶ線を強調した、新しい線の一覧を返す。線の向きは問わない
  * （つながりは依存する側から引くが、処理はどちら向きにも流れる。たとえば watch で kube-apiserver から
  * kube-scheduler へ届く処理は、kube-scheduler から kube-apiserver への線を通る）。両向きの線があれば両方を強調する。
+ * 強調した線には、処理が流れる向きを付け、点が流れる線の種類にする。
  */
 export function highlightEdges(edges: readonly Edge[], { current, previous }: PositionState): Edge[] {
   if (current === undefined || previous === undefined) {
@@ -88,7 +106,13 @@ export function highlightEdges(edges: readonly Edge[], { current, previous }: Po
   const ends = new Set([current.component, previous]);
   return edges.map((e) =>
     ends.has(e.source) && ends.has(e.target) && e.source !== e.target
-      ? { ...e, animated: true, className: "passed", style: passedEdgeStyle, data: { ...e.data, passed: true } }
+      ? {
+          ...e,
+          type: passingEdgeType,
+          className: "passed",
+          style: passedEdgeStyle,
+          data: { ...e.data, passed: true, direction: flowDirection(e, previous) } satisfies PassingEdgeData,
+        }
       : e,
   );
 }

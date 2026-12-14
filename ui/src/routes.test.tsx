@@ -9,7 +9,7 @@ const fakeRoute: PageRoute = {
   id: "fake",
   path: "fake",
   Component: FakePage,
-  crumb: () => "試験用",
+  goal: () => "試験用のページを見る",
 };
 
 // 本物のルーティングのツリーが契約を守る。
@@ -33,7 +33,7 @@ describe("adding a page in the middle of the tree", () => {
   });
 
   it("leaves the original tree unchanged", () => {
-    const ids = JSON.stringify(routes, (k, v: unknown) => (k === "Component" || k === "crumb" ? undefined : v));
+    const ids = JSON.stringify(routes, (k, v: unknown) => (k === "Component" || k === "goal" ? undefined : v));
     expect(ids).not.toContain('"fake"');
   });
 });
