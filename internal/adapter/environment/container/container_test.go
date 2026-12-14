@@ -242,6 +242,8 @@ func newEnvironment(t *testing.T, d *fakeDocker) *container.Environment {
 func TestContract(t *testing.T) {
 	contract.RunEnvironment(t, func(t *testing.T) contract.EnvironmentFixture {
 		set := testSet()
+		set.Boxes = slices.Clone(set.Boxes)
+		set.Boxes[1].HostPorts = []int{2379}
 		changed := set
 		changed.Boxes = slices.Clone(set.Boxes)
 		changed.Boxes[1].Image = "kaidoku-dev:other"

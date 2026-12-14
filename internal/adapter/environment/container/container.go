@@ -421,6 +421,14 @@ func endpoints(set domain.BoxSet) domain.Endpoints {
 	if set.UIPort > 0 {
 		ep.UI = net.JoinHostPort("127.0.0.1", strconv.Itoa(set.UIPort))
 	}
+	for _, b := range set.Boxes {
+		for _, p := range b.HostPorts {
+			if ep.HostPorts == nil {
+				ep.HostPorts = map[int]string{}
+			}
+			ep.HostPorts[p] = net.JoinHostPort("127.0.0.1", strconv.Itoa(p))
+		}
+	}
 	return ep
 }
 
