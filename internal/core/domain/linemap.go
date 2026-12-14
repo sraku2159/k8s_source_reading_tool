@@ -18,7 +18,7 @@ type LineMap struct {
 const lineMapDiffLimit = 1000
 
 // NewLineMap は、書き換えの前の中身 before と後の中身 after から LineMap を作る。行は "\n" で分け、最後の "\n" は
-// 最後の行の終わりとみなす（空の中身は行がない）。
+// 最後の行の終わりとみなす（空の中身は行がない）。"\r" は行の中身に残すので、改行を CRLF から LF に変えた行は対応しない。
 // 対応づけは、前と後で順を保ったまま、できるだけ多くの同じ行を組にする（Myers の差分）。
 func NewLineMap(before, after []byte) LineMap {
 	a, b := splitLines(before), splitLines(after)
@@ -74,11 +74,13 @@ func matchLines(a, b []string, limit int) [][2]int {
 	if n == 0 || m == 0 {
 		return nil
 	}
-	off := n + m
-	v := make([]int, 2*off+2) // v[off+k] は、対角線 k（x - y）で届いた最も遠い x
-	// trace[d] は、d 回目の歩みを終えたときの v の、対角線 -d から d の分。
+	maxD := min(limit, n+m)
+	off := maxD + 1
+	v := make([]int, 2*off+1) // v[off+k] は、対角線 k（x - y）で届いた最も遠い x
+	// trace[d] は、d 回目の歩みでの v の、対角線 -d から d の分。最後の要素だけは、終わりに届いた歩みの途中のもの
+	// （backtrackLines は最後の要素を読まない）。
 	var trace [][]int
-	for d := 0; d <= min(limit, n+m); d++ {
+	for d := 0; d <= maxD; d++ {
 		for k := -d; k <= d; k += 2 {
 			var x int
 			if k == -d || (k != d && v[off+k-1] < v[off+k+1]) {

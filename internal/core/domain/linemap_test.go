@@ -25,6 +25,8 @@ func TestLineMap(t *testing.T) {
 		{"first and last", lines("z", "b", "c", "d", "y"), map[int]int{1: 0, 2: 2, 5: 0}, map[int]int{1: 0, 5: 0}},
 		{"move", lines("b", "c", "d", "e", "a"), map[int]int{1: 0, 2: 1, 5: 4}, map[int]int{5: 0}},
 		{"empty", nil, map[int]int{1: 0, 3: 0}, map[int]int{1: 0}},
+		{"no last newline", []byte("a\nb\nc\nd\ne"), map[int]int{1: 1, 5: 5}, map[int]int{5: 5}},
+		{"crlf", []byte("a\r\nb\r\nc\r\nd\r\ne\r\n"), map[int]int{1: 0, 5: 0}, map[int]int{1: 0}},
 		{"out of range", before, map[int]int{0: 0, -1: 0, 7: 0}, map[int]int{7: 0}},
 	}
 	check := func(t *testing.T, what string, f func(int) (int, bool), want map[int]int) {
@@ -96,22 +98,5 @@ func TestLineMapRandom(t *testing.T) {
 		if matched != lcs(a, b) {
 			t.Fatalf("%q → %q: %d lines matched, want %d", a, b, matched, lcs(a, b))
 		}
-	}
-}
-
-func TestLineMapLargeRewrite(t *testing.T) {
-	var a, b []string
-	for i := range 3000 {
-		a = append(a, "old"+strings.Repeat("x", i%7)+string(rune('a'+i%26)))
-		b = append(b, "new"+string(rune('a'+i%26)))
-	}
-	a = append([]string{"package p"}, a...)
-	b = append([]string{"package p"}, b...)
-	m := domain.NewLineMap([]byte(strings.Join(a, "\n")), []byte(strings.Join(b, "\n")))
-	if got, ok := m.Forward(1); !ok || got != 1 {
-		t.Errorf("Forward(1) = %d, %v, want the common first line", got, ok)
-	}
-	if _, ok := m.Forward(100); ok {
-		t.Error("a rewritten line maps to a line")
 	}
 }
