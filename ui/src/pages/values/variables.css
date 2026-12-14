@@ -1,0 +1,20 @@
+/*
+ * 変数の一覧（ValueTree.tsx）の行。行の上にマウスを置くと背景を薄く替え、どの行を見ているかを分かるようにする。
+ * 枠の線は引かず、子の並びは字下げだけで表す。
+ */
+
+:root {
+  /* 開くボタンの幅。開けない行の空きと、子の並びの字下げに使う。 */
+  --kd-var-indent: 22px;
+}
+
+.kd-var-row {
+  min-height: 24px;
+  padding-inline-end: 4px;
+  border-radius: var(--mantine-radius-sm);
+  transition: background-color var(--kd-motion-transition) ease;
+}
+
+.kd-var-row:hover {
+  background-color: var(--mantine-color-default-hover);
+}
