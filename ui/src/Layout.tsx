@@ -1,6 +1,7 @@
 import { Anchor, AppShell, Breadcrumbs as Trail, Burger, Group, NavLink, Stack, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { Link, Outlet, useLocation, useMatches, type Params } from "react-router";
+import { ColorSchemeControl } from "./ui/ColorSchemeControl";
 
 interface CrumbHandle {
   crumb: (params: Params) => string;
@@ -56,7 +57,7 @@ export function activeNavItem(pathname: string): string {
   return navItems.find((item) => item.to !== "/" && under(item.to))?.to ?? "/";
 }
 
-/** すべてのページの外枠。上にヘッダー、左にナビ、本文の頭にパンくずを置く。 */
+/** すべてのページの外枠。上にヘッダー（右端に画面の色の切り替え）、左にナビ、本文の頭にパンくずを置く。 */
 export function Layout() {
   const [opened, { toggle, close }] = useDisclosure();
   const active = activeNavItem(useLocation().pathname);
@@ -72,6 +73,9 @@ export function Layout() {
           <Anchor component={Link} to="/" fw={700} c="inherit" underline="never">
             kaidoku-dev
           </Anchor>
+          <Group ml="auto" gap="xs">
+            <ColorSchemeControl />
+          </Group>
         </Group>
       </AppShell.Header>
       <AppShell.Navbar p="xs" component="nav" aria-label="ページ">

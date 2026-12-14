@@ -68,7 +68,11 @@ function CompareContent({ a, b, comparison }: { a: Trace; b: Trace; comparison: 
   return (
     <>
       <Headers a={a} b={b} />
-      <Text fw={500} aria-label="比べた結果" c={comparison.same ? "green.8" : "orange.8"}>
+      <Text
+        fw={500}
+        aria-label="比べた結果"
+        c={comparison.same ? "var(--mantine-color-green-text)" : "var(--mantine-color-orange-text)"}
+      >
         {comparison.same
           ? "ステップの種類ごとの数がすべて同じです。"
           : `数が違うステップの種類が ${differing.length} 個あります。`}
