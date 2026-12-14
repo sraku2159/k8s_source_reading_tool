@@ -38,7 +38,7 @@
 `git worktree add` でゴールごとに別のディレクトリの作業ツリーを作って書き換え、`SourceSpec.WorkingTree` の参照先として `Rebuild` でビルドする。
 
 - 今の `Rebuild` の作業ツリーの扱いをそのまま使える。
-- 新しいディレクトリでの最初のビルドが遅い。Kubernetes の make はビルドのキャッシュを作業ツリーの中（`_output/local/go/cache/build`、[hack/lib/golang.sh](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L612)）に置くので、新しい作業ツリーではキャッシュが空になる。元の作業ツリーのキャッシュを `GOCACHE` で共有しても、kube-scheduler で 67.9 秒、kube-apiserver で 93.7 秒かかり、キャッシュなし（75.5 秒と 97.9 秒）の9割を超えた。`DBG=1` のビルドは `-trimpath` を付けず、ソースの絶対パスがデバッグ情報に入るので、ディレクトリが変わると kubernetes と staging のパッケージがすべてコンパイルし直しになるためと考える（推測。標準ライブラリなどディレクトリの外のものだけがキャッシュに当たる）。
+- 新しいディレクトリでの最初のビルドが遅い。Kubernetes の make はビルドのキャッシュを作業ツリーの中（`_output/local/go/cache/build`、[hack/lib/golang.sh](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L612)）に置くので、新しい作業ツリーではキャッシュが空になる。元の作業ツリーのキャッシュを `GOCACHE` で共有しても、kube-scheduler で 67.9 秒、kube-apiserver で 93.7 秒かかり、キャッシュなし（75.5 秒と 97.9 秒）の約90%と約96%だった。`DBG=1` のビルドは `-trimpath` を付けず、ソースの絶対パスがデバッグ情報に入るので、ディレクトリが変わると kubernetes と staging のパッケージがすべてコンパイルし直しになるためと考える（推測。標準ライブラリなどディレクトリの外のものだけがキャッシュに当たる）。
 - ゴールの数だけ作業ツリー（約30,000ファイル）と `_output` ができる。
 - 定義へのジャンプでは、作業ツリーごとに gopls を動かすことになる（`codenavigator/gopls` は1つの Navigator が1つの作業ツリーを受け持つ）。
 
