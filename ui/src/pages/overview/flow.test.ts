@@ -2,7 +2,7 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { ComponentSchema, ComponentStateSchema } from "../../gen/ui/v1/ui_pb";
 import type { PositionState } from "./currentPosition";
-import { highlightEdges, highlightNodes, toEdges, toNodes } from "./flow";
+import { flowDirection, highlightEdges, highlightNodes, passingEdgeType, toEdges, toNodes } from "./flow";
 
 const component = (c: MessageInitShape<typeof ComponentSchema>) => create(ComponentSchema, c);
 
@@ -70,7 +70,7 @@ describe("highlightEdges", () => {
   ]);
   const passed = (position: PositionState) =>
     highlightEdges(edges, position)
-      .filter((e) => e.animated)
+      .filter((e) => e.data?.passed === true)
       .map((e) => e.id);
   const moved = (previous: string | undefined, current: string): PositionState => ({
     traceId: "t1",
@@ -94,7 +94,41 @@ describe("highlightEdges", () => {
   });
 
   it("marks the highlighted line so that it can be told apart", () => {
-    const [line] = highlightEdges(edges, moved("etcd", "kube-apiserver")).filter((e) => e.animated);
-    expect(line).toMatchObject({ className: "passed", data: { passed: true } });
+    const [line] = highlightEdges(edges, moved("etcd", "kube-apiserver")).filter((e) => e.data?.passed === true);
+    expect(line).toMatchObject({ type: passingEdgeType, className: "passed", data: { passed: true } });
+  });
+
+  it("gives the direction processing flows along the line, from the previous component to the current one", () => {
+    const direction = (position: PositionState) =>
+      highlightEdges(edges, position)
+        .filter((e) => e.data?.passed === true)
+        .map((e) => [e.id, e.data?.direction]);
+    expect(direction(moved("kube-apiserver", "etcd"))).toEqual([["kube-apiserver->etcd", "forward"]]);
+    expect(direction(moved("etcd", "kube-apiserver"))).toEqual([["kube-apiserver->etcd", "backward"]]);
+  });
+
+  it("gives each of two lines drawn both ways its own direction", () => {
+    const both = [...edges, { id: "etcd->kube-apiserver", source: "etcd", target: "kube-apiserver" }];
+    const got = highlightEdges(both, moved("etcd", "kube-apiserver"))
+      .filter((e) => e.data?.passed === true)
+      .map((e) => [e.id, e.data?.direction]);
+    expect(got).toEqual([
+      ["kube-apiserver->etcd", "backward"],
+      ["etcd->kube-apiserver", "forward"],
+    ]);
+  });
+
+  it("leaves the other lines as they are", () => {
+    const got = highlightEdges(edges, moved("kube-apiserver", "etcd"));
+    expect(got[1]).toBe(edges[1]);
+  });
+});
+
+describe("flowDirection", () => {
+  it.each([
+    { source: "a", previous: "a", want: "forward" },
+    { source: "a", previous: "b", want: "backward" },
+  ])("is $want when the line starts at $source and processing came from $previous", ({ source, previous, want }) => {
+    expect(flowDirection({ source }, previous)).toBe(want);
   });
 });
