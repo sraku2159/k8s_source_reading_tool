@@ -1,3 +1,4 @@
+import { Alert, Group, Loader, Paper, Stack, Text, Title } from "@mantine/core";
 import { useComponentStates } from "../cluster/useComponentStates";
 import { ClusterControls } from "./overview/ClusterControls";
 import { ComponentDiagram } from "./overview/ComponentDiagram";
@@ -15,12 +16,15 @@ export function OverviewPage() {
   const { states, error } = useComponentStates();
   const position = useCurrentPosition();
   return (
-    <section>
-      <h1>全体図</h1>
+    <Stack component="section" gap="md">
+      {/* ページの見出しは h1 のまま、見た目の大きさだけを h2 にそろえる。 */}
+      <Title order={1} size="h2">
+        全体図
+      </Title>
       <ClusterControls />
-      {error ? <p role="alert">状態を読めませんでした: {error}</p> : null}
+      {error ? <Alert color="red">状態を読めませんでした: {error}</Alert> : null}
       <Diagram list={list} states={states} position={position} />
-    </section>
+    </Stack>
   );
 }
 
@@ -35,14 +39,21 @@ function Diagram({
 }) {
   switch (list.state) {
     case "loading":
-      return <p>コンポーネントを取得中</p>;
+      return (
+        <Group gap="xs">
+          <Loader size="sm" />
+          <Text size="sm">コンポーネントを取得中</Text>
+        </Group>
+      );
     case "failed":
-      return <p role="alert">コンポーネントを読めませんでした: {list.message}</p>;
+      return <Alert color="red">コンポーネントを読めませんでした: {list.message}</Alert>;
     case "loaded":
       return list.components.length > 0 ? (
         <ComponentDiagram components={list.components} states={states} position={position} />
       ) : (
-        <p>コンポーネントがありません。</p>
+        <Paper withBorder p="sm" radius="sm">
+          <Text size="sm">コンポーネントがありません。</Text>
+        </Paper>
       );
   }
 }

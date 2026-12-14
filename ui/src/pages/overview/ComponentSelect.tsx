@@ -1,7 +1,8 @@
+import { Alert, NativeSelect } from "@mantine/core";
 import { useState } from "react";
 import { useComponentList } from "./useComponentList";
 
-/** コンポーネントを選ぶ欄の状態。 */
+/** コンポーネントを選ぶ入力の状態。 */
 export interface ComponentChoice {
   /** 選んでいるコンポーネント。選んでいなければ一覧の先頭、一覧が空なら空文字。 */
   selected: string;
@@ -29,27 +30,23 @@ export function useComponentChoice(initial = ""): ComponentChoice {
   };
 }
 
-/** コンポーネントを選ぶ欄。 */
+/** コンポーネントを選ぶ入力。 */
 export function ComponentSelect({ choice }: { choice: ComponentChoice }) {
   return (
-    <label>
-      コンポーネント{" "}
-      <select
-        value={choice.selected}
-        onChange={(e) => choice.choose(e.target.value)}
-        disabled={choice.options.length === 0}
-      >
-        {choice.options.map((n) => (
-          <option key={n} value={n}>
-            {n}
-          </option>
-        ))}
-      </select>
-    </label>
+    <NativeSelect
+      label="コンポーネント"
+      size="xs"
+      value={choice.selected}
+      onChange={(e) => choice.choose(e.currentTarget.value)}
+      disabled={choice.options.length === 0}
+      data={choice.options}
+    />
   );
 }
 
 /** コンポーネントの一覧を読めなかったときの知らせ。読めていれば何も出さない。 */
 export function ComponentListError({ choice }: { choice: ComponentChoice }) {
-  return choice.listError ? <p role="alert">コンポーネントの一覧を読めませんでした: {choice.listError}</p> : null;
+  return choice.listError ? (
+    <Alert color="red">コンポーネントの一覧を読めませんでした: {choice.listError}</Alert>
+  ) : null;
 }
