@@ -1,3 +1,4 @@
+import { Alert, Box, Button, Code, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useState } from "react";
 import type { Breakpoint, BreakpointStopped } from "../gen/ui/v1/ui_pb";
 import {
@@ -11,6 +12,7 @@ import {
 import { useBreakpointStack, useLoadBreakpointValue } from "./breakpoint/useBreakpointStack";
 import { useBreakpoints } from "./breakpoint/useBreakpoints";
 import { useParsedForm } from "./breakpoint/useParsedForm";
+import { Loading } from "./component/Loading";
 import { ComponentListError, ComponentSelect, useComponentChoice } from "./overview/ComponentSelect";
 import { formatClock } from "./trace/traceView";
 import { StackFrames } from "./values/StackFrames";
@@ -24,21 +26,25 @@ export function BreakpointPage() {
   const { list, stops, actionError, set, clear, resume } = useBreakpoints();
   const breakpoints = list.state === "loaded" ? list.breakpoints : [];
   return (
-    <section>
-      <h1>ブレークポイント</h1>
-      <p>
+    <Stack component="section" gap="md">
+      <Title order={1} size="h2">
+        ブレークポイント
+      </Title>
+      <Text size="sm" c="dimmed">
         止めたいコンポーネントと位置を選んで置きます。処理がそこを通るとコンポーネントが止まり、スタックと値を見られます。止まっているあいだ、そのコンポーネントは応答しません。
-      </p>
+      </Text>
       <SetForm onSet={set} />
       {actionError ? (
-        <p role="alert" aria-label="操作の失敗">
+        <Alert color="red" aria-label="操作の失敗">
           {actionError}
-        </p>
+        </Alert>
       ) : null}
       <StopsSection stops={sortedStops(stops)} breakpoints={breakpoints} onResume={resume} />
-      <h2>置いたブレークポイント</h2>
+      <Title order={2} size="h3">
+        置いたブレークポイント
+      </Title>
       <BreakpointListView list={list} onClear={clear} />
-    </section>
+    </Stack>
   );
 }
 
@@ -54,28 +60,41 @@ function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] })
   );
 
   return (
-    <form aria-label="ブレークポイントを置く" onSubmit={submit}>
-      <ComponentSelect choice={choice} />{" "}
-      <label>
-        位置{" "}
-        <input
-          type="text"
-          value={text}
-          size={60}
-          placeholder="関数の名前か ファイル:行（例: pkg/controller/deployment/deployment_controller.go:590）"
-          onChange={(e) => setText(e.target.value)}
-        />
-      </label>{" "}
-      <button type="submit" disabled={busy || selected === ""}>
-        置く
-      </button>
-      <ComponentListError choice={choice} />
-      {inputError ? (
-        <p role="alert" aria-label="位置の指定の誤り">
-          {inputError}
-        </p>
-      ) : null}
-    </form>
+    <Paper withBorder p="sm" radius="sm">
+      <form aria-label="ブレークポイントを置く" onSubmit={submit}>
+        <Stack gap="xs">
+          <Group gap="sm" align="flex-start" wrap="wrap">
+            <ComponentSelect choice={choice} />
+            <TextInput
+              label="位置"
+              size="xs"
+              style={{ flex: "1 1 28em" }}
+              value={text}
+              placeholder="関数の名前か ファイル:行（例: pkg/controller/deployment/deployment_controller.go:590）"
+              onChange={(e) => setText(e.currentTarget.value)}
+              styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
+              error={
+                inputError ? (
+                  <span role="alert" aria-label="位置の指定の誤り">
+                    {inputError}
+                  </span>
+                ) : undefined
+              }
+              // ボタンを入力の右に並べ、誤りの文は入力の下に出す。
+              inputContainer={(input) => (
+                <Group gap="xs" wrap="nowrap">
+                  <Box style={{ flex: 1 }}>{input}</Box>
+                  <Button type="submit" disabled={busy || selected === ""}>
+                    置く
+                  </Button>
+                </Group>
+              )}
+            />
+          </Group>
+          <ComponentListError choice={choice} />
+        </Stack>
+      </form>
+    </Paper>
   );
 }
 
@@ -89,14 +108,18 @@ function StopsSection({
   onResume: (component: string) => Promise<boolean>;
 }) {
   if (stops.length === 0) {
-    return <p aria-label="止まっているコンポーネント">止まっているコンポーネントはありません</p>;
+    return (
+      <Text size="sm" c="dimmed" aria-label="止まっているコンポーネント">
+        止まっているコンポーネントはありません
+      </Text>
+    );
   }
   return (
-    <ol aria-label="止まっているコンポーネント" style={{ listStyle: "none" }}>
+    <Stack component="ol" aria-label="止まっているコンポーネント" gap="sm" m={0} p={0} style={{ listStyle: "none" }}>
       {stops.map((s) => (
         <StopItem key={stopKey(s)} stop={s} breakpoints={breakpoints} onResume={onResume} />
       ))}
-    </ol>
+    </Stack>
   );
 }
 
@@ -113,31 +136,46 @@ function StopItem({
   const stack = useBreakpointStack(stop.component, stopKey(stop));
   const load = useLoadBreakpointValue(stop.component);
   return (
-    <li aria-label={`止まっている ${stop.component}`}>
-      <strong>{stop.component}</strong> が <code>{describeStopLocation(stop, breakpoints)}</code>{" "}
-      で止まっています（goroutine {stop.goroutine.toString()}、{formatClock(stop.time)}）{" "}
-      <button
-        type="button"
-        disabled={resuming}
-        onClick={() => {
-          setResuming(true);
-          void onResume(stop.component).then(() => setResuming(false));
-        }}
-      >
-        続ける
-      </button>
-      {stack.state === "loading" ? <p>スタックを取得中</p> : null}
-      {stack.state === "failed" ? <p role="alert">{stack.message}</p> : null}
-      {stack.state === "loaded" ? (
-        <StackFrames
-          label={`${stop.component} のスタック`}
-          frames={stack.frames}
-          values={stack.values}
-          load={load}
-          component={stop.component}
-        />
-      ) : null}
-    </li>
+    <Paper
+      component="li"
+      aria-label={`止まっている ${stop.component}`}
+      withBorder
+      p="sm"
+      radius="sm"
+      style={{ borderLeft: "4px solid var(--mantine-color-orange-filled)" }}
+    >
+      <Stack gap="xs">
+        <Group justify="space-between" align="flex-start" gap="xs">
+          <Text size="sm" style={{ flex: "1 1 24em" }}>
+            <Text span fw={600} inherit>
+              {stop.component}
+            </Text>{" "}
+            が <Code style={{ wordBreak: "break-all" }}>{describeStopLocation(stop, breakpoints)}</Code>{" "}
+            で止まっています（goroutine {stop.goroutine.toString()}、{formatClock(stop.time)}）
+          </Text>
+          <Button
+            disabled={resuming}
+            onClick={() => {
+              setResuming(true);
+              void onResume(stop.component).then(() => setResuming(false));
+            }}
+          >
+            続ける
+          </Button>
+        </Group>
+        {stack.state === "loading" ? <Loading>スタックを取得中</Loading> : null}
+        {stack.state === "failed" ? <Alert color="red">{stack.message}</Alert> : null}
+        {stack.state === "loaded" ? (
+          <StackFrames
+            label={`${stop.component} のスタック`}
+            frames={stack.frames}
+            values={stack.values}
+            load={load}
+            component={stop.component}
+          />
+        ) : null}
+      </Stack>
+    </Paper>
   );
 }
 
@@ -150,25 +188,45 @@ function BreakpointListView({
 }) {
   switch (list.state) {
     case "loading":
-      return <p>ブレークポイントの一覧を取得中</p>;
+      return <Loading>ブレークポイントの一覧を取得中</Loading>;
     case "failed":
-      return <p role="alert">{list.message}</p>;
+      return <Alert color="red">{list.message}</Alert>;
     case "loaded":
       if (list.breakpoints.length === 0) {
-        return <p>ブレークポイントはまだありません</p>;
+        return <Text size="sm">ブレークポイントはまだありません</Text>;
       }
       return (
-        <ul aria-label="置いたブレークポイント">
-          {list.breakpoints.map((b) => (
-            <li key={b.id} aria-label={`ブレークポイント ${b.id}`}>
-              {b.component}: <code>{describeLocation(b.location)}</code>{" "}
-              <button type="button" aria-label={`ブレークポイント ${b.id} を外す`} onClick={() => void onClear(b.id)}>
-                外す
-              </button>
-              <OverlapNote breakpoint={b} />
-            </li>
-          ))}
-        </ul>
+        <Paper withBorder radius="sm">
+          <Box component="ul" aria-label="置いたブレークポイント" m={0} p={0} style={{ listStyle: "none" }}>
+            {list.breakpoints.map((b, i) => (
+              <Box
+                component="li"
+                key={b.id}
+                aria-label={`ブレークポイント ${b.id}`}
+                px="sm"
+                py="xs"
+                style={i > 0 ? { borderTop: "1px solid var(--mantine-color-default-border)" } : undefined}
+              >
+                <Stack gap={4}>
+                  <Group justify="space-between" gap="xs" wrap="nowrap">
+                    <Text size="sm" style={{ minWidth: 0 }}>
+                      {b.component}: <Code style={{ wordBreak: "break-all" }}>{describeLocation(b.location)}</Code>
+                    </Text>
+                    <Button
+                      color="red"
+                      variant="light"
+                      aria-label={`ブレークポイント ${b.id} を外す`}
+                      onClick={() => void onClear(b.id)}
+                    >
+                      外す
+                    </Button>
+                  </Group>
+                  <OverlapNote breakpoint={b} />
+                </Stack>
+              </Box>
+            ))}
+          </Box>
+        </Paper>
       );
   }
 }
@@ -177,8 +235,8 @@ function BreakpointListView({
 function OverlapNote({ breakpoint }: { breakpoint: Breakpoint }) {
   const notice = overlapNotice(breakpoint);
   return notice ? (
-    <p role="note" aria-label={`ブレークポイント ${breakpoint.id} の知らせ`}>
+    <Alert color="yellow" role="note" aria-label={`ブレークポイント ${breakpoint.id} の知らせ`}>
       {notice}
-    </p>
+    </Alert>
   ) : null;
 }

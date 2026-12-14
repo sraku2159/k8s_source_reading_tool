@@ -153,7 +153,7 @@ describe("CaptureDumpPage", () => {
     const list = await screen.findByRole("list", { name: "goroutine" });
     const items = within(list).getAllByRole("listitem", { name: /^goroutine \d+$/ });
     expect(items.map((li) => li.getAttribute("aria-label"))).toEqual(["goroutine 9", "goroutine 1"]);
-    expect(items[0]?.textContent).toContain("（この関数を呼んだ goroutine）");
+    expect(items[0]?.textContent).toContain("この関数を呼んだ goroutine");
     await screen.findByRole("list", { name: "goroutine 9 のスタック" });
     expect(fake.stacks.map((r) => [r.captureId, r.goroutine])).toEqual([["c1", 9n]]);
     fireEvent.click(screen.getByRole("button", { name: /syncDeployment の引数とローカル変数/ }));

@@ -1,3 +1,4 @@
+import { Box, Button, Code, Paper, Stack, Text } from "@mantine/core";
 import { useState } from "react";
 import type { Frame, FrameValues } from "../../gen/common/v1/common_pb";
 import { FrameSource } from "../source/FrameSource";
@@ -9,8 +10,14 @@ export function FramePosition({ frame }: { frame: Frame | undefined }) {
   const name = shortFunction(frame?.function ?? "") || "（名前の分からない関数）";
   return (
     <>
-      <code title={frame?.function}>{name}</code>
-      {frame?.file ? ` ${frame.file}:${frame.line}` : null}
+      <Code fw={600} title={frame?.function} style={{ wordBreak: "break-all" }}>
+        {name}
+      </Code>
+      {frame?.file ? (
+        <Text span size="xs" c="dimmed" ff="monospace" style={{ wordBreak: "break-all" }}>
+          {` ${frame.file}:${frame.line}`}
+        </Text>
+      ) : null}
     </>
   );
 }
@@ -34,11 +41,11 @@ export function StackFrames({
   component?: string;
 }) {
   return (
-    <ol aria-label={label}>
+    <Box component="ol" aria-label={label} m={0} pl="xl">
       {frames.map((frame, i) => (
         <FrameItem key={i} frame={frame} values={values[i]} load={load} component={component} />
       ))}
-    </ol>
+    </Box>
   );
 }
 
@@ -57,28 +64,31 @@ function FrameItem({
   const name = shortFunction(frame.function) || "（名前の分からない関数）";
   const hasValues = values !== undefined && values.args.length + values.locals.length > 0;
   return (
-    <li>
+    <Box component="li" py={4} style={{ borderBottom: "1px solid var(--mantine-color-default-border)" }}>
       <FramePosition frame={frame} />
       <FrameSource component={component} name={name} file={frame.file} line={frame.line} />
       {hasValues ? (
         <>
           {" "}
-          <button
-            type="button"
+          <Button
+            size="compact-xs"
+            variant="subtle"
             aria-expanded={open}
             aria-label={`${name} の引数とローカル変数`}
             onClick={() => setOpen((o) => !o)}
           >
             {open ? "▾" : "▸"} 引数とローカル変数
-          </button>
+          </Button>
           {open ? (
-            <div>
-              <ValueList label="引数" values={values.args} load={load} />
-              <ValueList label="ローカル変数" values={values.locals} load={load} />
-            </div>
+            <Paper bg="var(--mantine-color-gray-light)" p="xs" mt={4} radius="sm">
+              <Stack gap="xs">
+                <ValueList label="引数" values={values.args} load={load} />
+                <ValueList label="ローカル変数" values={values.locals} load={load} />
+              </Stack>
+            </Paper>
           ) : null}
         </>
       ) : null}
-    </li>
+    </Box>
   );
 }

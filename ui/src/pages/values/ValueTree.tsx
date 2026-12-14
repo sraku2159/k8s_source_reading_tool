@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { Box, Button, Code, Text } from "@mantine/core";
+import { useState, type ReactNode } from "react";
 import { errorText } from "../../api/failure";
 import type { Value } from "../../gen/common/v1/common_pb";
 import {
@@ -8,6 +9,7 @@ import {
   hasChildren,
   hasUnreadContent,
 } from "../trace/stepValues";
+import { ExpandToggle } from "./ExpandToggle";
 
 /**
  * まだ読んでいない値の中身（Value.ref）を読む関数。失敗したときは、表示する文を message に持つ Error で reject する。
@@ -21,14 +23,35 @@ export function ValueList({ label, values, load }: { label: string; values: read
     return null;
   }
   return (
-    <div>
-      {label}
-      <ul aria-label={label} style={{ listStyle: "none" }}>
+    <Box>
+      <Text size="xs" fw={600} c="dimmed">
+        {label}
+      </Text>
+      <ValueItems label={label}>
         {values.map((value, i) => (
           <ValueItem key={i} value={value} load={load} />
         ))}
-      </ul>
-    </div>
+      </ValueItems>
+    </Box>
+  );
+}
+
+/** 値の並び。子の並びは左に線を引いて字下げし、どの値の中かを分かるようにする。 */
+function ValueItems({ label, nested = false, children }: { label: string; nested?: boolean; children: ReactNode }) {
+  return (
+    <Box
+      component="ul"
+      aria-label={label}
+      m={0}
+      pl={nested ? "md" : 0}
+      ml={nested ? 10 : 0}
+      style={{
+        listStyle: "none",
+        borderLeft: nested ? "1px solid var(--mantine-color-default-border)" : undefined,
+      }}
+    >
+      {children}
+    </Box>
   );
 }
 
@@ -57,60 +80,67 @@ function ValueItem({ value, load }: { value: Value; load?: LoadValue }) {
       (err: unknown) => setLoading({ state: "failed", message: errorText(err) }),
     );
   };
+  // 行の文字（textContent）は「名前 型 = 値」の並びのままにする（ステップのページのテストが読む）。
   const line = (
     <>
-      <code>{shown.name || "（名前なし）"}</code>
+      <Code fw={600}>{shown.name || "（名前なし）"}</Code>
       {type ? (
         <>
           {" "}
-          <code>{type}</code>
+          <Code c="dimmed">{type}</Code>
         </>
       ) : null}
       {text ? (
         <>
           {" "}
-          = <code>{text}</code>
+          = <Code style={{ wordBreak: "break-all" }}>{text}</Code>
         </>
       ) : null}
-      {unread && !load ? beyondRecordedDepthNote : null}
+      {unread && !load ? (
+        <Text span size="xs" c="dimmed">
+          {beyondRecordedDepthNote}
+        </Text>
+      ) : null}
       {unread && load ? (
         <>
           {" "}
-          <button
-            type="button"
+          <Button
+            size="compact-xs"
+            variant="light"
             disabled={loading.state === "loading"}
             aria-label={`${shown.name} の中身を読む`}
             onClick={() => readContent(shown.ref, load)}
           >
             {loading.state === "loading" ? "中身を読んでいます" : "中身を読む"}
-          </button>
+          </Button>
         </>
       ) : null}
       {loading.state === "failed" ? (
-        <span role="alert" aria-label={`${shown.name} の読み込みの失敗`}>
+        <Text span size="sm" c="red" role="alert" aria-label={`${shown.name} の読み込みの失敗`}>
           {" "}
           {loading.message}
-        </span>
+        </Text>
       ) : null}
     </>
   );
   if (!hasChildren(shown)) {
-    return <li aria-label={shown.name}>{line}</li>;
+    return (
+      <Box component="li" aria-label={shown.name} py={2} pl={26}>
+        {line}
+      </Box>
+    );
   }
   return (
-    <li aria-label={shown.name}>
-      <button type="button" aria-expanded={open} aria-label={`${shown.name} を開く`} onClick={() => setOpen((o) => !o)}>
-        {open ? "▾" : "▸"}
-      </button>{" "}
-      {line}
+    <Box component="li" aria-label={shown.name} py={2}>
+      <ExpandToggle open={open} label={`${shown.name} を開く`} onToggle={() => setOpen((o) => !o)} /> {line}
       {open ? (
-        <ul aria-label={`${shown.name} の中身`} style={{ listStyle: "none" }}>
+        <ValueItems label={`${shown.name} の中身`} nested>
           {shown.children.map((child, i) => (
             <ValueItem key={i} value={child} load={load} />
           ))}
-        </ul>
+        </ValueItems>
       ) : null}
-    </li>
+    </Box>
   );
 }
 

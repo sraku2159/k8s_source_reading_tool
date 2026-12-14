@@ -1,6 +1,8 @@
+import { Alert, Anchor, Code, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { Link, useParams } from "react-router";
 import type { Capture } from "../gen/ui/v1/ui_pb";
 import { captureListUrl } from "./capture/captures";
+import { Loading } from "./component/Loading";
 import { useCaptureDumpReader, useCaptures } from "./capture/useCaptures";
 import { DumpGoroutines } from "./dump/DumpGoroutines";
 import { formatPaused } from "./snapshot/snapshots";
@@ -15,35 +17,47 @@ export function CaptureDumpPage() {
   const { captureId = "" } = useParams();
   const { list } = useCaptures();
   return (
-    <section>
-      <h1>関数の入口で取ったスナップショット {captureId}</h1>
-      <p>
-        スナップショットを取った瞬間の goroutine です。開くと、そのスタックと引数・ローカル変数を出します。
-        <Link to={captureListUrl(captureId)}>スナップショットの一覧に戻る</Link>
-      </p>
-      {list.state === "loading" ? <p>スナップショットの情報を取得中</p> : null}
-      {list.state === "failed" ? <p role="alert">{list.message}</p> : null}
+    <Stack component="section" gap="md">
+      <Title order={1} size="h2">
+        関数の入口で取ったスナップショット {captureId}
+      </Title>
+      <Stack gap={4}>
+        <Text size="sm" c="dimmed">
+          スナップショットを取った瞬間の goroutine です。開くと、そのスタックと引数・ローカル変数を出します。
+        </Text>
+        <Group>
+          <Anchor component={Link} to={captureListUrl(captureId)} size="sm">
+            スナップショットの一覧に戻る
+          </Anchor>
+        </Group>
+      </Stack>
+      {list.state === "loading" ? <Loading>スナップショットの情報を取得中</Loading> : null}
+      {list.state === "failed" ? <Alert color="red">{list.message}</Alert> : null}
       {list.state === "loaded" ? (
         <CaptureView captureId={captureId} capture={list.captures.find((c) => c.id === captureId)} />
       ) : null}
-    </section>
+    </Stack>
   );
 }
 
 function CaptureView({ captureId, capture }: { captureId: string; capture: Capture | undefined }) {
   const reader = useCaptureDumpReader(captureId, capture?.component ?? "");
+  if (!capture) {
+    return <Alert color="red">スナップショット {captureId} は一覧にありません。すでに消えているかもしれません。</Alert>;
+  }
   return (
     <>
-      {capture ? (
-        <p aria-label="スナップショットを取ったところ">
+      <Paper withBorder p="sm" radius="sm" aria-label="スナップショットを取ったところ">
+        <Text size="sm">
           goroutine {capture.goroutine.toString()} が <time>{formatDateTime(capture.at)}</time> に {capture.component}{" "}
-          の <code title={capture.function}>{shortFunction(capture.function)}</code>{" "}
+          の{" "}
+          <Code fw={600} title={capture.function}>
+            {shortFunction(capture.function)}
+          </Code>{" "}
           を呼んだときに取りました。止めた時間は {formatPaused(capture.paused)}です。
-        </p>
-      ) : (
-        <p role="alert">スナップショット {captureId} は一覧にありません。すでに消えているかもしれません。</p>
-      )}
-      {capture ? <DumpGoroutines key={reader.key} reader={reader} entry={capture.goroutine} /> : null}
+        </Text>
+      </Paper>
+      <DumpGoroutines key={reader.key} reader={reader} entry={capture.goroutine} />
     </>
   );
 }

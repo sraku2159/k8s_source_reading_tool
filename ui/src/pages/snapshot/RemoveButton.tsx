@@ -1,32 +1,40 @@
+import { Button, Group, Paper, Text } from "@mantine/core";
 import { useState } from "react";
 
 /**
  * 消すボタン。押し間違えで消さないよう、1度押すと confirm の文と確かめるボタンに変わり、もう1度押すと消す。
+ * 確かめるあいだは、並んでいる行の幅いっぱいに出す（折り返す Group の中に置くと、次の行に回る）。
  */
 export function RemoveButton({ confirm, onRemove }: { confirm: string; onRemove: () => void }) {
   const [confirming, setConfirming] = useState(false);
   if (!confirming) {
     return (
-      <button type="button" onClick={() => setConfirming(true)}>
+      <Button color="red" variant="light" onClick={() => setConfirming(true)}>
         消す
-      </button>
+      </Button>
     );
   }
   return (
-    <span aria-label="削除の確認">
-      {confirm}{" "}
-      <button
-        type="button"
-        onClick={() => {
-          setConfirming(false);
-          onRemove();
-        }}
-      >
-        消してよい
-      </button>{" "}
-      <button type="button" onClick={() => setConfirming(false)}>
-        やめる
-      </button>
-    </span>
+    <Paper aria-label="削除の確認" p="xs" radius="sm" bg="var(--mantine-color-red-light)" style={{ flexBasis: "100%" }}>
+      <Group gap="xs">
+        <Text component="span" size="sm" style={{ flex: "1 1 20em" }}>
+          {confirm}
+        </Text>
+        <Group gap="xs">
+          <Button
+            color="red"
+            onClick={() => {
+              setConfirming(false);
+              onRemove();
+            }}
+          >
+            消してよい
+          </Button>
+          <Button variant="default" onClick={() => setConfirming(false)}>
+            やめる
+          </Button>
+        </Group>
+      </Group>
+    </Paper>
   );
 }

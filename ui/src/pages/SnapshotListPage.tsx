@@ -1,6 +1,9 @@
+import { Alert, Anchor, Code, Group, Paper, Stack, Table, Text, Title } from "@mantine/core";
 import { Link } from "react-router";
 import type { Snapshot } from "../gen/ui/v1/ui_pb";
 import { CaptureList } from "./capture/CaptureList";
+import { Loading } from "./component/Loading";
+import { LabeledValue } from "./snapshot/LabeledValue";
 import { formatBytes, formatPaused, snapshotAnchor, totalSize } from "./snapshot/snapshots";
 import { snapshotDumpUrl } from "./snapshot/snapshotDump";
 import { RemoveButton } from "./snapshot/RemoveButton";
@@ -16,20 +19,26 @@ import { formatDateTime } from "./trace/traceView";
 export function SnapshotListPage() {
   const { list, reload, remove, removeError } = useSnapshots();
   return (
-    <section>
-      <h1>スナップショット</h1>
-      <p>
-        すべてのコンポーネントを短く止めて、同じ瞬間のスナップショットを取ります。記録の途中に取ると、そのトレースにスナップショットのマークが付きます。
-      </p>
-      <TakeSnapshot onDone={reload} />
+    <Stack component="section" gap="md">
+      <Title order={1} size="h2">
+        スナップショット
+      </Title>
+      <Paper withBorder p="sm" radius="sm">
+        <Stack gap="xs">
+          <Text size="sm" c="dimmed">
+            すべてのコンポーネントを短く止めて、同じ瞬間のスナップショットを取ります。記録の途中に取ると、そのトレースにスナップショットのマークが付きます。
+          </Text>
+          <TakeSnapshot onDone={reload} />
+        </Stack>
+      </Paper>
       {removeError ? (
-        <p role="alert" aria-label="削除の失敗">
+        <Alert color="red" aria-label="削除の失敗">
           {removeError}
-        </p>
+        </Alert>
       ) : null}
       <SnapshotListView list={list} onRemove={remove} />
       <CaptureList />
-    </section>
+    </Stack>
   );
 }
 
@@ -42,23 +51,23 @@ function SnapshotListView({
 }) {
   switch (list.state) {
     case "loading":
-      return <p>スナップショットの一覧を取得中</p>;
+      return <Loading>スナップショットの一覧を取得中</Loading>;
     case "failed":
-      return <p role="alert">{list.message}</p>;
+      return <Alert color="red">{list.message}</Alert>;
     case "loaded":
       if (list.snapshots.length === 0) {
         return (
-          <p>
+          <Text size="sm">
             スナップショットはまだありません。コンポーネントごとのコンテナを使わずに起動しているときは、スナップショットを取れないので、一覧は空のままです。
-          </p>
+          </Text>
         );
       }
       return (
-        <ol aria-label="スナップショット">
+        <Stack component="ol" aria-label="スナップショット" gap="xs" m={0} p={0} style={{ listStyle: "none" }}>
           {list.snapshots.map((s) => (
             <SnapshotItem key={s.id} snapshot={s} onRemove={() => onRemove(s.id)} />
           ))}
-        </ol>
+        </Stack>
       );
   }
 }
@@ -66,32 +75,76 @@ function SnapshotListView({
 function SnapshotItem({ snapshot, onRemove }: { snapshot: Snapshot; onRemove: () => void }) {
   const total = totalSize(snapshot);
   return (
-    <li id={snapshotAnchor(snapshot.id)} aria-label={`スナップショット ${snapshot.id}`}>
-      <strong>{snapshot.id}</strong>
-      {" ・ "}
-      <time>{formatDateTime(snapshot.takenAt)}</time>
-      {" ・ "}止めた時間 {formatPaused(snapshot.paused)}
-      {" ・ "}ディスクの使用量 {formatBytes(total.diskUsage)}（ファイルの大きさ {formatBytes(total.size)}）{" "}
-      <RemoveButton
-        confirm={`スナップショット ${snapshot.id} のダンプを、各コンポーネントのコンテナから消します（トレースは残ります）。`}
-        onRemove={onRemove}
-      />
-      {snapshot.dumps.length > 0 ? (
-        <ul aria-label="ダンプ">
-          {snapshot.dumps.map((d) => (
-            <li key={d.component}>
-              {d.component}（PID {d.pid.toString()}）: ディスクの使用量 {formatBytes(d.diskUsage)}（ファイルの大きさ{" "}
-              {formatBytes(d.size)}）{" "}
-              <Link
-                to={snapshotDumpUrl(snapshot.id, d.component)}
-                aria-label={`${d.component} のダンプの goroutine を見る`}
-              >
-                goroutine を見る
-              </Link>
-            </li>
+    <Paper
+      component="li"
+      id={snapshotAnchor(snapshot.id)}
+      aria-label={`スナップショット ${snapshot.id}`}
+      withBorder
+      p="sm"
+      radius="sm"
+    >
+      <Stack gap="xs">
+        <Group justify="space-between" gap="xs">
+          <Group gap="sm">
+            <Code fw={600}>{snapshot.id}</Code>
+            <Text size="sm" c="dimmed">
+              <time>{formatDateTime(snapshot.takenAt)}</time>
+            </Text>
+          </Group>
+          <RemoveButton
+            confirm={`スナップショット ${snapshot.id} のダンプを、各コンポーネントのコンテナから消します（トレースは残ります）。`}
+            onRemove={onRemove}
+          />
+        </Group>
+        <Group gap="lg">
+          <LabeledValue label="止めた時間">{formatPaused(snapshot.paused)}</LabeledValue>
+          <LabeledValue label="ディスクの使用量">
+            {formatBytes(total.diskUsage)}（ファイルの大きさ {formatBytes(total.size)}）
+          </LabeledValue>
+        </Group>
+        {snapshot.dumps.length > 0 ? <DumpTable snapshotId={snapshot.id} dumps={snapshot.dumps} /> : null}
+      </Stack>
+    </Paper>
+  );
+}
+
+/** スナップショットに入っている、コンポーネントごとのダンプの表。 */
+function DumpTable({ snapshotId, dumps }: { snapshotId: string; dumps: Snapshot["dumps"] }) {
+  return (
+    <Table.ScrollContainer minWidth={520}>
+      <Table aria-label="ダンプ" striped highlightOnHover>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th scope="col">コンポーネント</Table.Th>
+            <Table.Th scope="col">PID</Table.Th>
+            <Table.Th scope="col">ディスクの使用量</Table.Th>
+            <Table.Th scope="col">ファイルの大きさ</Table.Th>
+            <Table.Th scope="col">goroutine</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {dumps.map((d) => (
+            <Table.Tr key={d.component}>
+              <Table.Th scope="row" ff="monospace" fw={500}>
+                {d.component}
+              </Table.Th>
+              <Table.Td ff="monospace">{d.pid.toString()}</Table.Td>
+              <Table.Td>{formatBytes(d.diskUsage)}</Table.Td>
+              <Table.Td>{formatBytes(d.size)}</Table.Td>
+              <Table.Td>
+                <Anchor
+                  component={Link}
+                  to={snapshotDumpUrl(snapshotId, d.component)}
+                  size="sm"
+                  aria-label={`${d.component} のダンプの goroutine を見る`}
+                >
+                  goroutine を見る
+                </Anchor>
+              </Table.Td>
+            </Table.Tr>
           ))}
-        </ul>
-      ) : null}
-    </li>
+        </Table.Tbody>
+      </Table>
+    </Table.ScrollContainer>
   );
 }
