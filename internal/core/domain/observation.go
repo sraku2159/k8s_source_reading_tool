@@ -35,6 +35,14 @@ type Value struct {
 	// 空でなければ、Text、Children、Ref は空にする。名前と型は分かる範囲で埋める
 	// （docs/decisions/0007-ebpf-main-tracing.md の「中心のパッケージへの影響」）。
 	Unreadable string
+	// Space は、この値そのものが置かれているメモリの空間。分からなければ SpaceUnknown（古い記録もこれになる）。
+	Space Space
+	// Address は、この値そのものの番地。レジスタにあるとき（SpaceRegister）と分からないときは 0。
+	// 番地が分かっても空間を決められないときは、Space を SpaceUnknown にして Address だけ埋めてよい。
+	Address uint64
+	// PointsTo は、ポインタ、スライス、文字列、マップ、チャネル、関数、インターフェースの値が指す先の空間。
+	// 指す値でないとき、nil のとき、分からないときは SpaceUnknown。
+	PointsTo Space
 }
 
 // FrameValues は1つのフレームの引数とローカル変数。
