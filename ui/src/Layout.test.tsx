@@ -94,17 +94,19 @@ describe("Layout", () => {
     expect((await screen.findByRole("link", { name: "kaidoku-dev" })).getAttribute("href")).toBe("/");
   });
 
-  it("follows the OS by default and switches the colors of the screen to the chosen one", async () => {
+  it("shows the dark colors by default and switches the colors of the screen to the chosen one", async () => {
     localStorage.clear();
     renderAt(routes, "/traces");
     const scheme = () => document.documentElement.getAttribute("data-mantine-color-scheme");
     const control = await screen.findByRole("radiogroup", { name: "画面の色" });
-    expect(within(control).getByRole("radio", { name: "OS に合わせる" })).toHaveProperty("checked", true);
-    // テストの OS の設定は明るい色（matchMedia の代わりは、どの条件にも当たらない）。
-    expect(scheme()).toBe("light");
-    fireEvent.click(within(control).getByRole("radio", { name: "暗い" }));
+    expect(within(control).getByRole("radio", { name: "暗い" })).toHaveProperty("checked", true);
     expect(scheme()).toBe("dark");
     fireEvent.click(within(control).getByRole("radio", { name: "明るい" }));
+    expect(scheme()).toBe("light");
+    // OS に合わせるときは、テストの OS の設定の明るい色になる（matchMedia の代わりは、どの条件にも当たらない）。
+    fireEvent.click(within(control).getByRole("radio", { name: "暗い" }));
+    expect(scheme()).toBe("dark");
+    fireEvent.click(within(control).getByRole("radio", { name: "OS に合わせる" }));
     expect(scheme()).toBe("light");
     localStorage.clear();
   });

@@ -17,12 +17,19 @@ import {
   Text,
   TextInput,
   Title,
+  useComputedColorScheme,
   type MantineSize,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import type { ComponentType } from "react";
 import { useDesignTokens } from "../../ui/useDesignTokens";
-import { colorRoleDescriptions, colorRoles, type ColorRole, type MotionTokens } from "../../ui/tokens";
+import {
+  colorRoleDescriptions,
+  colorRoles,
+  type ColorRole,
+  type MotionTokens,
+  type SurfaceTokens,
+} from "../../ui/tokens";
 
 /** 部品の一覧の節。title は見出しと読み上げの名前に使う。 */
 export interface GallerySection {
@@ -64,6 +71,83 @@ function ColorRoleRow({ role }: { role: ColorRole }) {
           />
         ))}
       </Group>
+    </Stack>
+  );
+}
+
+/** 背景と線のトークン1つ分。name は CSS 変数の名前。 */
+const surfaceRows = [
+  { key: "app", name: "--kd-surface-app", label: "奥の背景（ページ、ヘッダー、左のメニュー）" },
+  { key: "panel", name: "--kd-surface-panel", label: "パネル（Paper、Card、エディタ）" },
+  { key: "raised", name: "--kd-surface-raised", label: "浮かぶもの（モーダル、ポップオーバー、今の行）" },
+  { key: "line", name: "--kd-line", label: "薄い線（パネルの縁、表の行の間）" },
+  { key: "lineStrong", name: "--kd-line-strong", label: "少しはっきりした線（入力の枠）" },
+] as const satisfies readonly { key: keyof SurfaceTokens; name: string; label: string }[];
+
+/**
+ * 背景の明るさと線。奥の背景の上にパネルを、パネルの上に浮かぶものを重ねて、明るさの差だけで区切れて見えるかを
+ * 確かめる。下に、それぞれの CSS 変数と、この列の画面の色での値を並べる。
+ */
+function SurfacesSection() {
+  const { surface } = useDesignTokens();
+  const values = surface[useComputedColorScheme("dark")];
+  return (
+    <Stack gap="sm">
+      <Box p="sm" style={{ backgroundColor: "var(--kd-surface-app)", border: "1px solid var(--kd-line)" }}>
+        <Text size="xs" c="dimmed" mb={6}>
+          奥の背景
+        </Text>
+        <Paper withBorder p="sm">
+          <Text size="sm" mb={6}>
+            パネル
+          </Text>
+          <Text size="xs" c="dimmed" mb={6}>
+            パネルの中の薄い文字は 4.5:1 以上の差にする。
+          </Text>
+          <Box
+            p="xs"
+            style={{
+              backgroundColor: "var(--kd-surface-raised)",
+              borderRadius: "var(--mantine-radius-sm)",
+            }}
+          >
+            <Text size="sm">浮かぶもの</Text>
+          </Box>
+          <Box mt={6} px="xs" py={2} style={{ backgroundColor: "var(--mantine-color-highlight-light)" }}>
+            <Text size="sm" ff="monospace">
+              ソースの今の行（highlight の淡い色）
+            </Text>
+          </Box>
+        </Paper>
+      </Box>
+      <Table>
+        <Table.Tbody>
+          {surfaceRows.map((r) => (
+            <Table.Tr key={r.key}>
+              <Table.Td w={28}>
+                <Box
+                  w={18}
+                  h={18}
+                  style={{
+                    borderRadius: "var(--mantine-radius-xs)",
+                    backgroundColor: `var(${r.name})`,
+                    border: "1px solid var(--kd-line-strong)",
+                  }}
+                />
+              </Table.Td>
+              <Table.Td>
+                <Code>{r.name}</Code>
+                <Text size="xs" c="dimmed">
+                  {r.label}
+                </Text>
+              </Table.Td>
+              <Table.Td>
+                <Code>{values[r.key]}</Code>
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
     </Stack>
   );
 }
@@ -306,6 +390,7 @@ function MotionSection() {
 
 /** 部品の一覧に並べる節。足すときは、ここに1つ足す。 */
 export const gallerySections: readonly GallerySection[] = [
+  { title: "背景と線", Content: SurfacesSection },
   { title: "色の役割", Content: ColorRolesSection },
   { title: "文字", Content: TypographySection },
   { title: "角の丸みと影", Content: RadiusAndShadowSection },

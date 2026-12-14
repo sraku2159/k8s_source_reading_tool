@@ -89,19 +89,33 @@ func Start(t testing.TB, srv *http.Server) string {
 // Dial は、url のエージェントに、backend の証明書で Box の名前を確かめてつなぐクライアントを返す。
 func Dial(t testing.TB, url string, backend domain.AgentCredentials, heartbeatTimeout time.Duration) *agentrpc.Client {
 	t.Helper()
+	cfg := clientConfig(t, url, backend)
+	cfg.HeartbeatTimeout = heartbeatTimeout
+	c, err := agentrpc.NewClient(cfg)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	return c
+}
+
+// DialSandbox は、Dial と同じつなぎ方で、url の Box のエージェントの Pod のサンドボックスのクライアントを返す。
+func DialSandbox(t testing.TB, url string, backend domain.AgentCredentials) *agentrpc.SandboxClient {
+	t.Helper()
+	c, err := agentrpc.NewSandboxClient(clientConfig(t, url, backend))
+	if err != nil {
+		t.Fatalf("NewSandboxClient: %v", err)
+	}
+	return c
+}
+
+// clientConfig は、backend の証明書で Box の名前を確かめて url につなぐ設定を返す。
+func clientConfig(t testing.TB, url string, backend domain.AgentCredentials) agentrpc.ClientConfig {
+	t.Helper()
 	clientTLS, err := agentrpc.ClientTLSConfig(backend, Box)
 	if err != nil {
 		t.Fatalf("ClientTLSConfig: %v", err)
 	}
 	transport := &http.Transport{TLSClientConfig: clientTLS, ForceAttemptHTTP2: true}
 	t.Cleanup(transport.CloseIdleConnections)
-	c, err := agentrpc.NewClient(agentrpc.ClientConfig{
-		HTTPClient:       &http.Client{Transport: transport},
-		BaseURL:          url,
-		HeartbeatTimeout: heartbeatTimeout,
-	})
-	if err != nil {
-		t.Fatalf("NewClient: %v", err)
-	}
-	return c
+	return agentrpc.ClientConfig{HTTPClient: &http.Client{Transport: transport}, BaseURL: url}
 }

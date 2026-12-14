@@ -36,10 +36,11 @@ const scopeStyle: CSSProperties = {
  * 色の役割、背景、文字、枠の CSS 変数は、近い祖先の値が勝つので、範囲の中ではこの範囲の値になる。getRootElement は
  * 何も返さないようにして、入れ子の Provider がページの html の data-mantine-color-scheme を書き換えないようにする。
  *
- * 限界: Mantine の部品の CSS の一部（入力の背景、Paper の縁の色、hover の色など）は CSS 変数ではなく
+ * 限界: Mantine の部品の CSS の一部（入力の背景、hover の色など）は CSS 変数ではなく
  * `:where([data-mantine-color-scheme='dark']) .部品` の形の祖先の属性で決まり、暗い色の規則が後に書かれている。
  * そのため、ページの画面の色が暗いときは、明るい色の範囲の中でもこれらは暗い色の見た目になる。ページが明るい色の
- * ときは、どちらの範囲も正しく出る。
+ * ときは、どちらの範囲も正しく出る。パネル、浮かぶもの、表の背景と線は surfaces.css が CSS 変数で上書きするので、
+ * どちらの範囲でも正しく出る。
  */
 export function ThemeScope({
   tokens,

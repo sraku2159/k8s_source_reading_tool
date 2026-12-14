@@ -79,7 +79,7 @@ const (
 	BoxMachine BoxKind = "machine"
 )
 
-// Permission は、Box の中のエージェントが追跡の取り付けに使う権限。用途で書き、Linux の権限（capability、
+// Permission は、Box の中のエージェントが追跡の取り付けや Pod の模擬に使う権限。用途で書き、Linux の権限（capability、
 // seccomp、マウント）への読み替えは Box の提供者の実装が行う（docs/decisions/0007-ebpf-main-tracing.md）。
 type Permission string
 
@@ -90,7 +90,20 @@ const (
 	// PermissionPtrace は、Delve のブレークポイントとコアダンプのためにプロセスに取り付ける権限
 	// （CAP_SYS_PTRACE と、それを妨げない seccomp の設定など）。
 	PermissionPtrace Permission = "ptrace"
+	// PermissionPodNetwork は、模擬する Node の Box の中に Pod のサンドボックス（network namespace、veth、経路）を作り、
+	// kube-proxy に iptables か nftables の規則を書かせる権限（CAP_NET_ADMIN、namespace を作って入る CAP_SYS_ADMIN、
+	// Box の net.ipv4.ip_forward を 1 にすることなど。docs/decisions/0024-pod-sandbox-and-node-runtime.md）。
+	PermissionPodNetwork Permission = "pod-network"
 )
+
+// Valid は、p が知っている権限かを返す。
+func (p Permission) Valid() bool {
+	switch p {
+	case PermissionEBPF, PermissionPtrace, PermissionPodNetwork:
+		return true
+	}
+	return false
+}
 
 // Mount は、共有の置き場を Box の中のパスに置くこと。1つの共有の置き場は、どの Box でも同じパスに置く。
 type Mount struct {
@@ -290,7 +303,7 @@ func (b Box) validate() error {
 		}
 	}
 	for _, p := range b.Permissions {
-		if p != PermissionEBPF && p != PermissionPtrace {
+		if !p.Valid() {
 			return fmt.Errorf("unknown permission %q", p)
 		}
 	}
