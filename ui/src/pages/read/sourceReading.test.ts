@@ -3,6 +3,7 @@ import {
   canGoBack,
   currentLineSpan,
   currentLocation,
+  sourceEditorOptions,
   editorLanguage,
   formatWrap,
   identifierAt,
@@ -150,5 +151,13 @@ describe("sameSelection", () => {
     expect(sameSelection(a, { ...a, line: 4 })).toBe(false);
     expect(sameSelection(undefined, a)).toBe(false);
     expect(sameSelection(undefined, undefined)).toBe(false);
+  });
+});
+
+describe("sourceEditorOptions", () => {
+  it("shows the source read-only, without pinning the outer lines to the top", () => {
+    const options = sourceEditorOptions("pkg/a.go", "monospace");
+    expect(options.stickyScroll).toEqual({ enabled: false });
+    expect([options.readOnly, options.domReadOnly, options.ariaLabel]).toEqual([true, true, "pkg/a.go のソース"]);
   });
 });
