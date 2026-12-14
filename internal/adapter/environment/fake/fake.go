@@ -14,7 +14,7 @@ import (
 )
 
 // Environment は port.Environment の偽の実装。コンテナとマシンのどちらの箱も作ったことにする。
-// エージェントのつなぎ先は <箱の名前>:<AgentPort>、UI は 127.0.0.1:<UIPort> にする。
+// エージェントのつなぎ先は <箱の名前>:<AgentPort>、UI は 127.0.0.1:<UIPort>、Box.HostPorts は 127.0.0.1:<ポート> にする。
 type Environment struct {
 	mu        sync.Mutex
 	boxes     map[string]domain.Box
@@ -71,6 +71,12 @@ func (e *Environment) Create(_ context.Context, set domain.BoxSet) (domain.Endpo
 	}
 	ep := domain.Endpoints{Agents: map[string]string{}}
 	for _, b := range set.Boxes {
+		for _, p := range b.HostPorts {
+			if ep.HostPorts == nil {
+				ep.HostPorts = map[int]string{}
+			}
+			ep.HostPorts[p] = net.JoinHostPort("127.0.0.1", strconv.Itoa(p))
+		}
 		e.boxes[b.Name] = b
 		if c, ok := set.Credentials[b.Name]; ok {
 			e.creds[b.Name] = c

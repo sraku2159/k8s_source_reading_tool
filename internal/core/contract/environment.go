@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -16,6 +17,7 @@ import (
 type EnvironmentFixture struct {
 	Environment port.Environment
 	// Set は、実装が作れる Box の組。UIPort を持つ（バックエンドの Box を含む）組にする。テストのあとで削除する。
+	// Box.HostPorts を扱える実装では、少なくとも1つの Box に HostPorts を持たせる。
 	Set domain.BoxSet
 	// Changed は、Set と同じ名前の Box の定義を変えた組（イメージ、OS の版、上限など）。Set の Box が残っているときの
 	// Create が Box を作り直すこと（RefusesChanged なら domain.ErrAlreadyExists になること）を確かめる。実装が定義の
@@ -70,9 +72,10 @@ func RunEnvironment(t *testing.T, newFixture func(t *testing.T) EnvironmentFixtu
 			t.Fatalf("%s: UI = %q is not host:port: %v", what, ep.UI, err)
 		}
 		// UI と API は localhost だけで待ち受ける（CLAUDE.md の「構造の決まり」）。
-		if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		if !isLoopback(host) {
 			t.Errorf("%s: UI = %q is not a loopback address", what, ep.UI)
 		}
+		checkHostPorts(t, what, set, ep)
 		return ep
 	}
 
@@ -133,4 +136,29 @@ func RunEnvironment(t *testing.T, newFixture func(t *testing.T) EnvironmentFixtu
 		create(t, "Create after Destroy")
 		expectStates(t, domain.BoxRunning, "Status after recreating")
 	})
+}
+
+// isLoopback は、host が localhost かループバックの IP アドレスかを返す。
+func isLoopback(host string) bool {
+	ip := net.ParseIP(host)
+	return host == "localhost" || (ip != nil && ip.IsLoopback())
+}
+
+// checkHostPorts は、ep.HostPorts が set の Box の HostPorts をちょうど含み、どれもループバックの同じ番号の
+// ポートであることを確かめる。
+func checkHostPorts(t *testing.T, what string, set domain.BoxSet, ep domain.Endpoints) {
+	t.Helper()
+	var want []int
+	for _, b := range set.Boxes {
+		want = append(want, b.HostPorts...)
+	}
+	if got := slices.Sorted(maps.Keys(ep.HostPorts)); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+		t.Errorf("%s: host ports %v, want %v", what, got, want)
+	}
+	for p, addr := range ep.HostPorts {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil || !isLoopback(host) || port != strconv.Itoa(p) {
+			t.Errorf("%s: host port %d = %q, want a loopback address with the same port", what, p, addr)
+		}
+	}
 }
