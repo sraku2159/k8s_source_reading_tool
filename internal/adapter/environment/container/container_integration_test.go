@@ -40,6 +40,8 @@ func TestContractWithDocker(t *testing.T) {
 	set := testSet()
 	set.Name = "kaidoku-contract-container"
 	set.UIPort = 18080
+	set.Boxes = slices.Clone(set.Boxes)
+	set.Boxes[1].HostPorts = []int{18081} // ほかで使われにくい番号
 	for i := range set.Boxes {
 		set.Boxes[i].Image = integrationImage
 		set.Boxes[i].CPUs, set.Boxes[i].MemoryMiB = 0, 0
