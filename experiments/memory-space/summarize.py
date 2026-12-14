@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""記録 0026 の表の値を results/ から作り直す。"""
+"""記録 0027 の表の値を results/ から作り直す。"""
 import json, glob, os, statistics
 here = os.path.dirname(os.path.abspath(__file__)); R = os.path.join(here, "results")
 print("## 判定の正しさ（check）")

@@ -1,6 +1,6 @@
 # memory-space: 記録した値がどの空間にあるかを決める
 
-[実験の記録 0026](../../docs/experiments/0026-memory-space.md)（Issue #555）の道具とデータです。
+[実験の記録 0027](../../docs/experiments/0027-memory-space.md)（Issue #555）の道具とデータです。
 
 ## 中身
 
