@@ -144,6 +144,12 @@ describe("StepPage", () => {
       "deployment.(*DeploymentController).syncDeployment pkg/controller/deployment/deployment_controller.go:590 ▸ ソース 詳しく記録する",
     ]);
     expect(screen.queryByText("sync.(*Once).Do")).toBeNull();
+    // 関数の行は「関数 名前」で探せる（ui/scenarios はこの名前で関数の行を探す）。
+    expect(
+      within(list)
+        .getAllByRole("listitem", { name: /^関数 / })
+        .map((li) => li.getAttribute("aria-label")),
+    ).toEqual(["関数 workqueue.(*Typed[...]).Get", "関数 deployment.(*DeploymentController).syncDeployment"]);
 
     const middle = within(list).getByRole("button", { name: /関数 2 個/ });
     expect(middle.getAttribute("aria-expanded")).toBe("false");
