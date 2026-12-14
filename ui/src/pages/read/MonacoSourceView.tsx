@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import { useDesignTokens } from "../../ui/useDesignTokens";
 import { defineEditorThemes, monaco } from "../submit/monaco";
 import "./currentLine.css";
-import { currentLineSpan, editorLanguage, identifierAt, isDefinitionClick } from "./sourceReading";
+import { currentLineSpan, editorLanguage, identifierAt, isDefinitionClick, sourceEditorOptions } from "./sourceReading";
 import type { SourceViewProps } from "./SourceView";
 
 /**
@@ -25,21 +25,7 @@ export default function MonacoSourceView({ path, content, line, wrap, onSelect, 
       return;
     }
     const model = monaco.editor.createModel(content, editorLanguage(path));
-    const e = monaco.editor.create(host.current, {
-      model,
-      readOnly: true,
-      domReadOnly: true,
-      ariaLabel: `${path} のソース`,
-      automaticLayout: true,
-      minimap: { enabled: false },
-      scrollBeyondLastLine: false,
-      // 今の行の色と紛れないよう、カーソルの行は行番号のところだけに色を付ける。
-      renderLineHighlight: "gutter",
-      // 外側の関数や if の行を上に固定する表示（sticky scroll）は、その下の行を半分隠し、真ん中に出した今の行の
-      // 前後を読みにくくするので使わない。
-      stickyScroll: { enabled: false },
-      fontFamily,
-    });
+    const e = monaco.editor.create(host.current, { model, ...sourceEditorOptions(path, fontFamily) });
     const span = currentLineSpan(line, model.getLineCount());
     const current = e.createDecorationsCollection([
       {

@@ -130,3 +130,24 @@ export function saveWrap(storage: WrapStorage | undefined, wrap: boolean): void 
 export function sameSelection(a: SourceSelection | undefined, b: SourceSelection | undefined): boolean {
   return a !== undefined && b !== undefined && a.line === b.line && a.column === b.column;
 }
+
+/**
+ * 読む画面のソースの Monaco Editor の見せ方（モデルと折り返しは呼ぶ側が渡す）。Monaco の
+ * IStandaloneEditorConstructionOptions の一部と同じ形にしてあり、そのまま editor.create に渡せる。
+ */
+export function sourceEditorOptions(path: string, fontFamily: string) {
+  return {
+    readOnly: true,
+    domReadOnly: true,
+    ariaLabel: `${path} のソース`,
+    automaticLayout: true,
+    minimap: { enabled: false },
+    scrollBeyondLastLine: false,
+    // 今の行の色と紛れないよう、カーソルの行は行番号のところだけに色を付ける。
+    renderLineHighlight: "gutter",
+    // 外側の関数や if の行を上に固定する表示（sticky scroll）は、その下の行を半分隠し、真ん中に出した今の行の
+    // 前後を読みにくくするので使わない。
+    stickyScroll: { enabled: false },
+    fontFamily,
+  } as const;
+}
