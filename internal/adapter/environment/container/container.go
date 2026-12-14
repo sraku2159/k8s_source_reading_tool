@@ -27,6 +27,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -247,9 +248,13 @@ func boxOptions(set domain.BoxSet, b domain.Box) []string {
 			args = append(args, "--cap-add", "NET_ADMIN", "--cap-add", "SYS_ADMIN", "--sysctl", "net.ipv4.ip_forward=1")
 		}
 	}
+	// 外に出すポートは、UI と Box.HostPorts だけで、Mac の localhost だけに出す（CLAUDE.md の「構造の決まり」）。
+	ports := slices.Clone(b.HostPorts)
 	if ui := uiPort(set, b); ui > 0 {
-		// 外に出すポートは UI だけで、Mac の localhost だけに出す（CLAUDE.md の「構造の決まり」）。
-		args = append(args, "--publish", "127.0.0.1:"+strconv.Itoa(ui)+":"+strconv.Itoa(ui))
+		ports = append(ports, ui)
+	}
+	for _, p := range ports {
+		args = append(args, "--publish", "127.0.0.1:"+strconv.Itoa(p)+":"+strconv.Itoa(p))
 	}
 	return args
 }
@@ -419,6 +424,14 @@ func endpoints(set domain.BoxSet) domain.Endpoints {
 	}
 	if set.UIPort > 0 {
 		ep.UI = net.JoinHostPort("127.0.0.1", strconv.Itoa(set.UIPort))
+	}
+	for _, b := range set.Boxes {
+		for _, p := range b.HostPorts {
+			if ep.HostPorts == nil {
+				ep.HostPorts = map[int]string{}
+			}
+			ep.HostPorts[p] = net.JoinHostPort("127.0.0.1", strconv.Itoa(p))
+		}
 	}
 	return ep
 }

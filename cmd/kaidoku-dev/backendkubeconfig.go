@@ -94,9 +94,16 @@ func issueBackendKubeconfig(ctx context.Context, catalog port.ComponentCatalog, 
 	if err != nil || !ok {
 		return "", err
 	}
+	return issueAdminKubeconfig(ctx, backendBoxCommand, plan, placed, dir)
+}
+
+// issueAdminKubeconfig は、placed（Kubernetes の認証局の証明書と鍵）の認証局で、dir に plan の admin の証明書と鍵と
+// kubeconfig を作り、kubeconfig のパスを返す。owner は X509Issuer に渡す持ち主の名前。dir には認証局の鍵を書くので、
+// 持ち主だけが読める置き場にする。
+func issueAdminKubeconfig(ctx context.Context, owner domain.ComponentName, plan adminKubeconfigPlan, placed map[string][]byte, dir string) (string, error) {
 	caCert, caKey := placed[kubeCACert], placed[kubeCAKey]
 	if len(caCert) == 0 || len(caKey) == 0 {
-		return "", fmt.Errorf("admin kubeconfig: no Kubernetes CA was placed in the box: %w", domain.ErrInvalidArgument)
+		return "", fmt.Errorf("admin kubeconfig: no Kubernetes CA was given: %w", domain.ErrInvalidArgument)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("admin kubeconfig: %w", err)
@@ -110,7 +117,7 @@ func issueBackendKubeconfig(ctx context.Context, catalog port.ComponentCatalog, 
 	if err != nil {
 		return "", fmt.Errorf("admin kubeconfig: %w", err)
 	}
-	if err := issuer.Issue(ctx, backendBoxCommand, []domain.CertificateRequest{plan.request}, dir); err != nil {
+	if err := issuer.Issue(ctx, owner, []domain.CertificateRequest{plan.request}, dir); err != nil {
 		return "", fmt.Errorf("admin kubeconfig: %w", err)
 	}
 	// X509Issuer は、認証局が古ければ作り直す。作り直した認証局の証明書は kube-apiserver が信じないので、断る。
@@ -119,7 +126,7 @@ func issueBackendKubeconfig(ctx context.Context, catalog port.ComponentCatalog, 
 		return "", fmt.Errorf("admin kubeconfig: %w", err)
 	}
 	if !bytes.Equal(got, caCert) {
-		return "", fmt.Errorf("admin kubeconfig: the placed Kubernetes CA was not usable and was replaced: %w", domain.ErrInvalidArgument)
+		return "", fmt.Errorf("admin kubeconfig: the Kubernetes CA was not usable and was replaced: %w", domain.ErrInvalidArgument)
 	}
 	return filepath.Join(dir, adminCertificate+".kubeconfig"), nil
 }

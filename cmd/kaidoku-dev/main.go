@@ -473,6 +473,12 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	if len(args) > 0 && (args[0] == upCommand || args[0] == downCommand) {
 		return runUpDown(ctx, args[0], args[1:], stdout, os.Stderr)
 	}
+	if len(args) > 0 && args[0] == kubeconfigCommand {
+		if err := runKubeconfig(ctx, args[1:], stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+			return err
+		}
+		return nil
+	}
 	if len(args) > 0 && args[0] == layoutCommand {
 		if err := runLayout(args[1:], stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
 			return err

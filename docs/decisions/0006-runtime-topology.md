@@ -179,3 +179,10 @@
 4. ビルドの箱と共有の置き場。
 5. コンテナの実行環境の実装と、Mac の側の起動のコマンド（#98 の後継）。
 
+
+## 2026-12-14 追記（#541）: kube-apiserver のポートも Mac の localhost に出す
+
+本人の決定（2026-12-14）で、Mac の kubectl からクラスタに触れるようにする。外に出すポートは、UI に加えて kube-apiserver の https のポート（6443）にする。どちらも Mac の localhost（127.0.0.1）だけに出す。
+
+- `domain.Box.HostPorts` に、Box の提供者が Mac の localhost だけに同じ番号で出すポートを書く。フェーズ1では kube-apiserver の箱に 6443 を書く。
+- `kaidoku-dev kubeconfig` が、up と同じ Kubernetes の認証局（0014 の案A）で admin のクライアントの証明書を発行し、宛先を `https://127.0.0.1:6443` にした kubeconfig を `<state>/kubectl/<構成の名前>/` に書く。kube-apiserver の証明書の SAN には、もとから `localhost` と `127.0.0.1` がある。
