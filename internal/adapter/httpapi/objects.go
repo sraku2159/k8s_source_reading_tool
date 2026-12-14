@@ -64,7 +64,7 @@ func (o objectService) SubmitObject(ctx context.Context, req *connect.Request[ui
 		return nil, toConnectError(err)
 	}
 	// デフォルトでは、記録を始められなければ送信しない。without_recording なら記録を始めずに送信する
-	// （docs/decisions/0017-submit-when-recording-fails.md）。
+	// （docs/decisions/0020-submit-when-recording-fails.md）。
 	if !req.Msg.GetWithoutRecording() {
 		if err := startRecordingFor(ctx, o.recording, obj, op); err != nil {
 			return nil, recordingStartError(err)

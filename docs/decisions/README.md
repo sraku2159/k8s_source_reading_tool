@@ -3,6 +3,7 @@
 判断が分かれる設計は、決める前にここへ1つのファイルとして書き、Issue に `needs-decision` を付けて相談します。決まったら「決めたこと」を書き足します。
 
 ファイル名は `NNNN-短い名前.md`（例: `0001-language-and-framework.md`）にします。
+番号は、マージするときの main で使われていない次の番号にします。並べて出した PR が同じ番号を使ったときは、後からマージする方が振り直します（`internal/archtest` の TestRecordNumbersAreUnique が重なりを見つけます）。
 
 ## 書く形
 

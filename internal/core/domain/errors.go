@@ -18,7 +18,7 @@ var (
 	ErrNotReady = errors.New("not ready")
 )
 
-// 追跡を取り付けられなかった理由を表すエラー（docs/decisions/0017-submit-when-recording-fails.md）。port.Tracer の実装は、
+// 追跡を取り付けられなかった理由を表すエラー（docs/decisions/0020-submit-when-recording-fails.md）。port.Tracer の実装は、
 // 理由が分かるときにこれらを包んで返す。
 var (
 	// ErrTracefsMissing は、追跡に使う tracefs がない（マウントされていない）ことを表す。

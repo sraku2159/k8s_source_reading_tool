@@ -13,7 +13,7 @@ export type Submission =
   | { state: "submitting" }
   | { state: "done"; operation: Operation; withoutRecording: boolean; result: SubmitObjectResponse }
   | { state: "failed"; message: string }
-  // 記録を始められなかったので送らなかった（docs/decisions/0017-submit-when-recording-fails.md の案3）。
+  // 記録を始められなかったので送らなかった（docs/decisions/0020-submit-when-recording-fails.md の案3）。
   // message はバックエンドの誤りの文そのまま。
   | { state: "notRecorded"; failures: RecordingStartFailure[]; message: string; submitted: SubmittedManifest };
 

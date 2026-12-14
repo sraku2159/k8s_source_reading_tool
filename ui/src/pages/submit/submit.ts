@@ -47,7 +47,7 @@ export function describeFailure(action: string, err: unknown): string {
   return failureMessage(action, err, codeDescriptions);
 }
 
-/** 記録を始められなかった理由の種類ごとの説明（docs/decisions/0017-submit-when-recording-fails.md）。 */
+/** 記録を始められなかった理由の種類ごとの説明（docs/decisions/0020-submit-when-recording-fails.md）。 */
 const recordingReasonLabels: Record<RecordingFailureReason, string> = {
   [RecordingFailureReason.UNSPECIFIED]: "理由が分かりません",
   [RecordingFailureReason.TRACEFS_MISSING]:

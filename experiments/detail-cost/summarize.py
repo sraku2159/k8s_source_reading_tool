@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""results/ から 0019 の表の値を作り直す。"""
+"""results/ から実験 0024 の表の値を作り直す。"""
 import json
 import os
 

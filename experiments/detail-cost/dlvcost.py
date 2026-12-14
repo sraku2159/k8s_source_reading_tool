@@ -71,7 +71,7 @@ class Run:
                 rec = {"t": time.time(), "depth": depth, "running_s": round(t0 - t_send, 4)}
                 tr = time.monotonic()
                 rec["gid"] = g
-                if depth < 0:  # コアダンプを書き出す（実験 0019 の続き）
+                if depth < 0:  # コアダンプを書き出す（実験 0024 の続き）
                     v = self.d.call("Eval", {"Scope": {"GoroutineID": g, "Frame": 0}, "Expr": "key",
                                              "Cfg": {"MaxStringLen": 200}})["Variable"]
                     rec["key"] = v.get("value")

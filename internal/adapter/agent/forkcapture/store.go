@@ -34,7 +34,7 @@ type meta struct {
 	Binary string `json:"binary"`
 }
 
-// zstdLevel は縮める強さ。zstd の -3 にあたる（0019 の実験で、1つ 0.5〜0.6 秒で約 1/8 になった強さ）。
+// zstdLevel は縮める強さ。zstd の -3 にあたる（実験 0024 で、1つ 0.5〜0.6 秒で約 1/8 になった強さ）。
 const zstdLevel = zstd.SpeedDefault
 
 // store は、止まっているスナップショット child のコアダンプを取ってスナップショットを捨て、縮めて置き、目録を書く。返す Capture には
