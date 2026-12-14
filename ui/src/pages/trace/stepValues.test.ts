@@ -3,15 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
 import { ValueSchema } from "../../gen/common/v1/common_pb";
 import { StepValuesSchema } from "../../gen/trace/v1/trace_pb";
-import {
-  describeValueText,
-  describeValueType,
-  frameValuesAt,
-  hasChildren,
-  hasUnreadContent,
-  stackIndex,
-  stepValuesErrorState,
-} from "./stepValues";
+import { describeValueType, frameValuesAt, hasUnreadContent, stackIndex, stepValuesErrorState } from "./stepValues";
 
 const value = (init: Parameters<typeof create<typeof ValueSchema>>[1]) => create(ValueSchema, init);
 
@@ -56,22 +48,13 @@ describe("describeValueType", () => {
   });
 });
 
-describe("describeValueText", () => {
-  it("shows the text, or why the value could not be read", () => {
-    expect(describeValueText({ text: '"web"', unreadable: "" })).toBe('"web"');
-    expect(describeValueText({ text: "", unreadable: "optimized away" })).toBe("読めませんでした（optimized away）");
-  });
-});
-
-describe("hasUnreadContent and hasChildren", () => {
+describe("hasUnreadContent", () => {
   it("tells a value with only a reference to its content from an opened one", () => {
     const pointer = value({ name: "d", text: "0xc000", ref: "0xc000" });
     expect(hasUnreadContent(pointer)).toBe(true);
-    expect(hasChildren(pointer)).toBe(false);
 
     const opened = value({ name: "d", ref: "0xc000", children: [{ name: "Name", text: '"web"' }] });
     expect(hasUnreadContent(opened)).toBe(false);
-    expect(hasChildren(opened)).toBe(true);
 
     expect(hasUnreadContent(value({ name: "err", ref: "0xc001", unreadable: "bad memory" }))).toBe(false);
   });
@@ -82,7 +65,7 @@ describe("stepValuesErrorState", () => {
     expect(stepValuesErrorState(new ConnectError("no values", Code.NotFound))).toEqual({ state: "none" });
     expect(stepValuesErrorState(new ConnectError("disk", Code.Internal))).toEqual({
       state: "failed",
-      message: "値の取得に失敗しました（internal）: disk",
+      message: "変数の取得に失敗しました（internal）: disk",
     });
   });
 });

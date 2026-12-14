@@ -1,9 +1,9 @@
-import { Box, Button, Code, Paper, Stack, Text } from "@mantine/core";
+import { Box, Button, Code, Paper, Text } from "@mantine/core";
 import { useState } from "react";
 import type { Frame, FrameValues } from "../../gen/common/v1/common_pb";
 import { FrameSource } from "../source/FrameSource";
 import { shortFunction } from "../trace/stepFlow";
-import { ValueList, type LoadValue } from "./ValueTree";
+import { FrameVariables, type LoadValue } from "./ValueTree";
 
 /** フレームの関数と位置の1行（関数は短い名前で、完全な名前は title に出す）。 */
 export function FramePosition({ frame }: { frame: Frame | undefined }) {
@@ -24,7 +24,7 @@ export function FramePosition({ frame }: { frame: Frame | undefined }) {
 
 /**
  * 止まったところやダンプの中の、1つの goroutine のスタック。frames は止まった関数から呼び出し元へ順に並び、
- * values は同じ順の各フレームの引数とローカル変数。値のあるフレームは、開いて値の木を出す。component を渡すと、
+ * values は同じ順の各フレームの引数とローカル変数。変数のあるフレームは、開いて変数の一覧を出す。component を渡すと、
  * 各フレームからそのコンポーネントのソースコードを開ける。
  */
 export function StackFrames({
@@ -81,10 +81,7 @@ function FrameItem({
           </Button>
           {open ? (
             <Paper bg="var(--mantine-color-neutral-light)" p="xs" mt={4} radius="sm">
-              <Stack gap="xs">
-                <ValueList label="引数" values={values.args} load={load} />
-                <ValueList label="ローカル変数" values={values.locals} load={load} />
-              </Stack>
+              <FrameVariables values={values} load={load} />
             </Paper>
           ) : null}
         </>
