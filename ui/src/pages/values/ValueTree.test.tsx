@@ -142,7 +142,7 @@ describe("FrameVariables", () => {
 describe("VariableLine", () => {
   const value = create(ValueSchema, { name: "pod", type: "*v1.Pod", text: "nil" });
 
-  it("shows no location badge while the location is not known", () => {
+  it("shows no space badge while the space is not known", () => {
     render(
       <UiProvider>
         <VariableLine row={variableRow(value, "pod", false)} />
@@ -151,12 +151,15 @@ describe("VariableLine", () => {
     expect(screen.getByText("pod").parentElement?.textContent).toBe("pod *v1.Pod nil");
   });
 
-  it("shows the location as a small badge when it is known", () => {
+  it("shows the space and the space it points to as small badges, with the address on hover", () => {
+    const place = { space: "stack", address: "0xc000123450", pointsTo: "heap" } as const;
     render(
       <UiProvider>
-        <VariableLine row={{ ...variableRow(value, "pod", false), location: "heap" }} />
+        <VariableLine row={{ ...variableRow(value, "pod", false), place }} />
       </UiProvider>,
     );
-    expect(screen.getByText("pod").parentElement?.textContent).toBe("pod *v1.Pod nil ヒープ");
+    expect(screen.getByText("pod").parentElement?.textContent).toBe("pod *v1.Pod nil スタック → ヒープ");
+    expect(screen.getByTitle("この値がある空間: スタック（番地 0xc000123450）")).toBeTruthy();
+    expect(screen.getByTitle("指す先の空間: ヒープ")).toBeTruthy();
   });
 });
