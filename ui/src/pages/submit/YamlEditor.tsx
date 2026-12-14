@@ -1,3 +1,4 @@
+import { Loading } from "../component/Loading";
 import { createContext, lazy, Suspense, use, type ReactNode } from "react";
 import type { JsonSchema } from "./schema";
 
@@ -19,7 +20,7 @@ export type RenderYamlEditor = (props: YamlEditorProps) => ReactNode;
 // Monaco は数 MB あるので、データの送信のページで初めてエディタを出すときに読む。
 const MonacoYamlEditor = lazy(() => import("./MonacoYamlEditor"));
 
-/** 使う YAML のエディタ。既定は Monaco。jsdom で Monaco は動かないので、テストでは差し替える。 */
+/** 使う YAML のエディタ。デフォルトは Monaco。jsdom で Monaco は動かないので、テストでは差し替える。 */
 const YamlEditorContext = createContext<RenderYamlEditor>((props) => <MonacoYamlEditor {...props} />);
 
 /** 子が使う YAML のエディタを、render が描くものに差し替える。 */
@@ -30,5 +31,5 @@ export function YamlEditorProvider({ render, children }: { render: RenderYamlEdi
 /** YAML のエディタ。YamlEditorProvider で決めた部品を出す（読み込むあいだは、そのことを出す）。 */
 export function YamlEditor(props: YamlEditorProps) {
   const render = use(YamlEditorContext);
-  return <Suspense fallback={<p>エディタを読み込み中</p>}>{render(props)}</Suspense>;
+  return <Suspense fallback={<Loading>エディタを読み込み中</Loading>}>{render(props)}</Suspense>;
 }

@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { Alert, Anchor, Box, Button, Group, Loader, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { traceUrl } from "../trace/traceList";
 import { defaultRuns, maxRuns, parseRuns, type MeasurementStatus } from "./overhead";
@@ -29,30 +30,85 @@ export function OverheadMeasure({
     }
   };
   return (
-    <form aria-label="追跡のオーバーヘッドを測る" onSubmit={onSubmit}>
-      <h2>追跡のオーバーヘッドを測る</h2>
-      <p>
-        エディタのマニフェストを、追跡しないときと追跡するときに同じ回数ずつ送ります。送ってから watch
-        で新しい変化が来なくなるまでの時間を測り、2つの時間の差を出します。追跡するときの1回目だけをトレースに残し、ほかに作ったオブジェクトは消します。
-      </p>
-      <label>
-        それぞれ送る回数（1〜{maxRuns}、デフォルト {defaultRuns}）
-        <input
-          type="number"
-          min={1}
-          max={maxRuns}
-          value={runsText}
-          onChange={(e) => setRunsText(e.target.value)}
-          aria-invalid={runs === undefined}
-        />
-      </label>
-      {runs === undefined ? <p role="alert">送る回数は 1〜{maxRuns} の整数で入れてください。</p> : null}
-      <button type="submit" disabled={busy || running || starting || runs === undefined || manifest.trim() === ""}>
-        測る
-      </button>
-      {startError ? <p role="alert">{startError}</p> : null}
-      <MeasurementView status={status} refresh={refresh} />
-    </form>
+    <Paper withBorder p="sm" radius="sm">
+      <form aria-label="追跡のオーバーヘッドを測る" onSubmit={onSubmit}>
+        <Stack gap="sm">
+          <Title order={2} size="h3">
+            追跡のオーバーヘッドを測る
+          </Title>
+          <Text size="sm" c="dimmed">
+            エディタのマニフェストを、追跡しないときと追跡するときに同じ回数ずつ送ります。送ってから watch
+            で新しい変化が来なくなるまでの時間を測り、2つの時間の差を出します。追跡するときの1回目だけをトレースに残し、ほかに作ったオブジェクトは消します。
+          </Text>
+          <TextInput
+            label={`それぞれ送る回数（1〜${maxRuns}、デフォルト ${defaultRuns}）`}
+            size="xs"
+            type="number"
+            min={1}
+            max={maxRuns}
+            value={runsText}
+            onChange={(e) => setRunsText(e.currentTarget.value)}
+            aria-invalid={runs === undefined}
+            error={
+              runs === undefined ? (
+                <span role="alert">送る回数は 1〜{maxRuns} の整数で入れてください。</span>
+              ) : undefined
+            }
+            // ボタンを入力の右に並べ、ラベルとエラーは入力の上と下に出す。
+            inputContainer={(input) => (
+              <Group gap="xs" wrap="nowrap">
+                <Box w={120}>{input}</Box>
+                <Button
+                  type="submit"
+                  disabled={busy || running || starting || runs === undefined || manifest.trim() === ""}
+                >
+                  測る
+                </Button>
+              </Group>
+            )}
+          />
+          {startError ? <Alert color="red">{startError}</Alert> : null}
+          <MeasurementView status={status} refresh={refresh} />
+        </Stack>
+      </form>
+    </Paper>
+  );
+}
+
+/** 測定の状態の文と、そのあとに並べるリンクやボタン。 */
+function StatusLine({
+  alert = false,
+  children,
+  actions,
+}: {
+  alert?: boolean;
+  children: ReactNode;
+  actions?: ReactNode;
+}) {
+  const content = (
+    <Group gap="sm">
+      <Text size="sm" style={{ flex: "1 1 20em" }}>
+        {children}
+      </Text>
+      {actions}
+    </Group>
+  );
+  return alert ? (
+    <Alert color="red" aria-label="オーバーヘッドの測定の状態">
+      {content}
+    </Alert>
+  ) : (
+    <Paper aria-label="オーバーヘッドの測定の状態" p="xs" radius="sm" bg="var(--mantine-color-gray-light)">
+      {content}
+    </Paper>
+  );
+}
+
+function TraceLink({ traceId, children }: { traceId: string; children: ReactNode }) {
+  return (
+    <Anchor component={Link} to={traceUrl(traceId)} size="sm">
+      {children}
+    </Anchor>
   );
 }
 
@@ -60,39 +116,41 @@ function MeasurementView({ status, refresh }: { status: MeasurementStatus; refre
   switch (status.state) {
     case "unknown":
       return status.message ? (
-        <p role="alert" aria-label="オーバーヘッドの測定の状態">
-          {status.message}{" "}
-          <button type="button" onClick={refresh}>
-            読み直す
-          </button>
-        </p>
+        <StatusLine
+          alert
+          actions={
+            <Button variant="default" onClick={refresh}>
+              読み直す
+            </Button>
+          }
+        >
+          {status.message}
+        </StatusLine>
       ) : null;
     case "idle":
       return null;
     case "running":
       return (
-        <p aria-label="オーバーヘッドの測定の状態">
+        <StatusLine actions={<Loader size="sm" />}>
           {status.name} を {status.runs} 回ずつ送って測っています。終わるまで、送信と測定はできません。
-        </p>
+        </StatusLine>
       );
     case "succeeded":
       return (
-        <p aria-label="オーバーヘッドの測定の状態">
-          {status.name} を {status.runs} 回ずつ送って測り終えました。{" "}
-          <Link to={traceUrl(status.traceId)}>結果のトレース {status.traceId}</Link>
-        </p>
+        <StatusLine actions={<TraceLink traceId={status.traceId}>結果のトレース {status.traceId}</TraceLink>}>
+          {status.name} を {status.runs} 回ずつ送って測り終えました。
+        </StatusLine>
       );
     case "failed":
       return (
-        <p role="alert" aria-label="オーバーヘッドの測定の状態">
+        <StatusLine
+          alert
+          actions={
+            status.traceId ? <TraceLink traceId={status.traceId}>記録したトレース {status.traceId}</TraceLink> : null
+          }
+        >
           {status.name} のオーバーヘッドの測定に失敗しました: {status.error}
-          {status.traceId ? (
-            <>
-              {" "}
-              <Link to={traceUrl(status.traceId)}>記録したトレース {status.traceId}</Link>
-            </>
-          ) : null}
-        </p>
+        </StatusLine>
       );
   }
 }

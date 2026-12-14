@@ -13,6 +13,7 @@ import {
 } from "../../gen/ui/v1/ui_pb";
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { PlainYamlEditor } from "../../testing/PlainYamlEditor";
+import { UiProvider } from "../../ui/UiProvider";
 import { SubmitPage } from "./SubmitPage";
 import { YamlEditorProvider, type RenderYamlEditor, type YamlEditorProps } from "./YamlEditor";
 
@@ -22,13 +23,15 @@ const plainEditor: RenderYamlEditor = (props) => <PlainYamlEditor {...props} />;
 
 function renderPage(services: FakeServices, editor: RenderYamlEditor = plainEditor) {
   return render(
-    <ApiProvider transport={createFakeTransport(services)}>
-      <YamlEditorProvider render={editor}>
-        <MemoryRouter>
-          <SubmitPage />
-        </MemoryRouter>
-      </YamlEditorProvider>
-    </ApiProvider>,
+    <UiProvider>
+      <ApiProvider transport={createFakeTransport(services)}>
+        <YamlEditorProvider render={editor}>
+          <MemoryRouter>
+            <SubmitPage />
+          </MemoryRouter>
+        </YamlEditorProvider>
+      </ApiProvider>
+    </UiProvider>,
   );
 }
 

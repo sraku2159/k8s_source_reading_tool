@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiProvider } from "../../api/ApiProvider";
 import { OverheadMeasurementState, type MeasureOverheadRequest } from "../../gen/ui/v1/ui_pb";
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
+import { UiProvider } from "../../ui/UiProvider";
 import { OverheadMeasure } from "./OverheadMeasure";
 import { useOverheadMeasurement } from "./useOverheadMeasurement";
 
@@ -20,11 +21,13 @@ function Harness({ manifest, busy = false }: { manifest: string; busy?: boolean 
 
 function renderMeasure(traces: FakeServices["traces"], manifest = "kind: Pod\n", busy = false) {
   return render(
-    <ApiProvider transport={createFakeTransport({ traces })}>
-      <MemoryRouter>
-        <Harness manifest={manifest} busy={busy} />
-      </MemoryRouter>
-    </ApiProvider>,
+    <UiProvider>
+      <ApiProvider transport={createFakeTransport({ traces })}>
+        <MemoryRouter>
+          <Harness manifest={manifest} busy={busy} />
+        </MemoryRouter>
+      </ApiProvider>
+    </UiProvider>,
   );
 }
 

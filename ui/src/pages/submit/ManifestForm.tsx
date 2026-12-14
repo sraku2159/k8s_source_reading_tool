@@ -1,4 +1,17 @@
-import { useMemo, useState } from "react";
+import {
+  Alert,
+  Box,
+  Button,
+  Group,
+  NativeSelect,
+  Paper,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+  UnstyledButton,
+} from "@mantine/core";
+import { useMemo, useState, type ReactNode } from "react";
 import { childSchema, initialValue, missingFields, pathLabel } from "./fields";
 import { FieldInput } from "./FieldInput";
 import { readManifest, updateManifest, type FieldPath, type JsonObject, type ManifestEdit } from "./manifest";
@@ -31,19 +44,32 @@ export function ManifestForm({ label, value, onChange, schema }: ManifestFormPro
   };
 
   return (
-    <section aria-label={label}>
-      <h2>{label}</h2>
-      {read.state === "invalid" ? (
-        <p role="status">YAML を読めないので、フォームと同期できません。YAML を直すと同期します（{read.message}）</p>
-      ) : null}
-      {read.state === "not-object" ? (
-        <p role="status">YAML の一番上がオブジェクトでないので、フォームでは編集できません</p>
-      ) : null}
-      {failure?.text === value ? (
-        <p role="alert">フォームの変更を YAML に反映できませんでした: {failure.message}</p>
-      ) : null}
-      {read.state === "ok" ? <ObjectFields path={[]} value={read.value} schema={schema} onEdit={edit} /> : null}
-    </section>
+    <Paper component="section" aria-label={label} withBorder p="sm" radius="sm">
+      <Stack gap="sm">
+        <Title order={2} size="h3">
+          {label}
+        </Title>
+        {read.state === "invalid" ? (
+          <Alert color="yellow" role="status">
+            YAML を読めないので、フォームと同期できません。YAML を直すと同期します（{read.message}）
+          </Alert>
+        ) : null}
+        {read.state === "not-object" ? (
+          <Alert color="yellow" role="status">
+            YAML の一番上がオブジェクトでないので、フォームでは編集できません
+          </Alert>
+        ) : null}
+        {failure?.text === value ? (
+          <Alert color="red">フォームの変更を YAML に反映できませんでした: {failure.message}</Alert>
+        ) : null}
+        {read.state === "ok" ? (
+          // フィールドが多いと縦に長くなるので、枠の中で送る。
+          <Box mah="70vh" style={{ overflowY: "auto" }}>
+            <ObjectFields path={[]} value={read.value} schema={schema} onEdit={edit} />
+          </Box>
+        ) : null}
+      </Stack>
+    </Paper>
   );
 }
 
@@ -54,17 +80,35 @@ interface NodeProps<T extends JsonValue> {
   onEdit: (edit: ManifestEdit) => void;
 }
 
-/** オブジェクトの今あるフィールドと、フィールドを足す欄。 */
+/** 子のフィールドや要素の並び。左に線を引いて字下げし、どのフィールドの中かを分かるようにする。 */
+function Children({ component, children }: { component: "ul" | "ol"; children: ReactNode }) {
+  return (
+    <Stack component={component} gap={4} m={0} p={0} style={{ listStyle: "none" }}>
+      {children}
+    </Stack>
+  );
+}
+
+/** 中身を出すフィールドの下に置く、字下げした枠。 */
+function Nested({ children }: { children: ReactNode }) {
+  return (
+    <Stack gap={4} mt={4} ml={6} pl="sm" style={{ borderLeft: "1px solid var(--mantine-color-default-border)" }}>
+      {children}
+    </Stack>
+  );
+}
+
+/** オブジェクトの今あるフィールドと、フィールドを足す入力。 */
 function ObjectFields({ path, value, schema, onEdit }: NodeProps<JsonObject>) {
   return (
     <>
-      <ul>
+      <Children component="ul">
         {Object.entries(value).map(([k, v]) => (
           <li key={k}>
             <Field name={k} path={[...path, k]} value={v} schema={childSchema(schema, k)} onEdit={onEdit} />
           </li>
         ))}
-      </ul>
+      </Children>
       {schema?.properties ? (
         <AddField path={path} value={value} schema={schema} onEdit={onEdit} />
       ) : (
@@ -78,63 +122,106 @@ function ObjectFields({ path, value, schema, onEdit }: NodeProps<JsonObject>) {
 function ArrayItems({ path, value, schema, onEdit }: NodeProps<JsonValue[]>) {
   return (
     <>
-      <ol start={0}>
+      <Children component="ol">
         {value.map((v, i) => (
           <li key={i}>
             <Field name={`[${i}]`} path={[...path, i]} value={v} schema={childSchema(schema, i)} onEdit={onEdit} />
           </li>
         ))}
-      </ol>
-      <button
-        type="button"
-        aria-label={`${pathLabel(path)} に要素を足す`}
-        onClick={() => onEdit({ kind: "set", path: [...path, value.length], value: initialValue(schema?.items) })}
-      >
-        要素を足す
-      </button>
+      </Children>
+      <Group>
+        <Button
+          variant="default"
+          size="compact-xs"
+          aria-label={`${pathLabel(path)} に要素を足す`}
+          onClick={() => onEdit({ kind: "set", path: [...path, value.length], value: initialValue(schema?.items) })}
+        >
+          要素を足す
+        </Button>
+      </Group>
     </>
   );
 }
 
-/** 1つのフィールドか要素。オブジェクトと配列は折りたためる形で、中を続けて出す。説明はホバーで出す。 */
+/** フィールドの名前。等幅で出し、長い名前は折り返す。 */
+function FieldName({ children, bold = false }: { children: ReactNode; bold?: boolean }) {
+  return (
+    <Text span ff="monospace" size="sm" fw={bold ? 600 : undefined} style={{ wordBreak: "break-all" }}>
+      {children}
+    </Text>
+  );
+}
+
+/**
+ * 1つのフィールドか要素。オブジェクトと配列は名前を押すと中を隠せる形で、中を字下げして続けて出す（はじめは開いておく）。
+ * 説明はホバーで出す。
+ */
 function Field({ name, ...node }: NodeProps<JsonValue> & { name: string }) {
   const { path, value, schema, onEdit } = node;
+  const [open, setOpen] = useState(true);
   const remove = (
-    <button type="button" aria-label={`${pathLabel(path)} を消す`} onClick={() => onEdit({ kind: "delete", path })}>
+    <Button
+      color="red"
+      variant="light"
+      size="compact-xs"
+      aria-label={`${pathLabel(path)} を消す`}
+      onClick={() => onEdit({ kind: "delete", path })}
+    >
       消す
-    </button>
+    </Button>
   );
   if (value !== null && typeof value === "object") {
     return (
-      <details open>
-        <summary title={schema?.description}>{name}</summary>
-        {remove}
-        {Array.isArray(value) ? <ArrayItems {...node} value={value} /> : <ObjectFields {...node} value={value} />}
-      </details>
+      <>
+        <Group gap="xs" wrap="nowrap">
+          <UnstyledButton aria-expanded={open} title={schema?.description} onClick={() => setOpen((o) => !o)}>
+            <Group gap={4} wrap="nowrap">
+              <Text span size="xs" c="dimmed" aria-hidden w="1em">
+                {open ? "▾" : "▸"}
+              </Text>
+              <FieldName bold>{name}</FieldName>
+            </Group>
+          </UnstyledButton>
+          {remove}
+        </Group>
+        {open ? (
+          <Nested>
+            {Array.isArray(value) ? <ArrayItems {...node} value={value} /> : <ObjectFields {...node} value={value} />}
+          </Nested>
+        ) : null}
+      </>
     );
   }
   return (
-    <>
-      <label title={schema?.description}>
-        {name} <FieldInput path={path} value={value} schema={schema} onEdit={onEdit} />
-      </label>
+    <Group gap="xs" wrap="nowrap">
+      {/* ラベルで入力を囲む。ラベルの title がフィールドの説明（シナリオはこの title を読む）。 */}
+      <Group component="label" title={schema?.description} gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
+        <Box style={{ flex: "0 0 auto", minWidth: "6em", maxWidth: "45%" }}>
+          <FieldName>{name}</FieldName>
+        </Box>
+        <Box style={{ flex: 1, minWidth: 0 }}>
+          <FieldInput path={path} value={value} schema={schema} onEdit={onEdit} />
+        </Box>
+      </Group>
       {remove}
-    </>
+    </Group>
   );
 }
 
-/** スキーマにあって、まだないフィールドを選んで足す。足す値は既定値か型の空の値。 */
+/** スキーマにあって、まだないフィールドを選んで足す。足す値はデフォルト値か型の空の値。 */
 function AddField({ path, value, schema, onEdit }: NodeProps<JsonObject>) {
   const names = missingFields(schema, value);
   if (names.length === 0) {
     return null;
   }
   return (
-    <select
+    <NativeSelect
+      size="xs"
+      maw={240}
       aria-label={`${pathLabel(path) || "一番上"} にフィールドを足す`}
       value=""
       onChange={(e) => {
-        const name = e.target.value;
+        const name = e.currentTarget.value;
         onEdit({ kind: "set", path: [...path, name], value: initialValue(childSchema(schema, name)) });
       }}
     >
@@ -146,7 +233,7 @@ function AddField({ path, value, schema, onEdit }: NodeProps<JsonObject>) {
           {n}
         </option>
       ))}
-    </select>
+    </NativeSelect>
   );
 }
 
@@ -155,10 +242,19 @@ function AddKey({ path, value, onEdit }: Omit<NodeProps<JsonObject>, "schema">) 
   const [name, setName] = useState("");
   const where = pathLabel(path) || "一番上";
   return (
-    <span>
-      <input aria-label={`${where} に足すキー`} value={name} onChange={(e) => setName(e.target.value)} />
-      <button
-        type="button"
+    <Group gap="xs" wrap="nowrap">
+      <TextInput
+        size="xs"
+        maw={200}
+        placeholder="キー"
+        aria-label={`${where} に足すキー`}
+        value={name}
+        onChange={(e) => setName(e.currentTarget.value)}
+        styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
+      />
+      <Button
+        variant="default"
+        size="compact-xs"
         aria-label={`${where} にキーを足す`}
         disabled={name === "" || Object.hasOwn(value, name)}
         onClick={() => {
@@ -167,7 +263,7 @@ function AddKey({ path, value, onEdit }: Omit<NodeProps<JsonObject>, "schema">) 
         }}
       >
         キーを足す
-      </button>
-    </span>
+      </Button>
+    </Group>
   );
 }

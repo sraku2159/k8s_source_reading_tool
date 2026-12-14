@@ -1,15 +1,18 @@
+import { Alert, Anchor, Button, Grid, Group, NativeSelect, Paper, Radio, Stack, Text, Title } from "@mantine/core";
 import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import type { ObjectKind, SubmitObjectResponse } from "../../gen/ui/v1/ui_pb";
-import { traceListUrl, traceUrl } from "../trace/traceList";
+import type { ObjectKind } from "../../gen/ui/v1/ui_pb";
+import { traceUrl } from "../trace/traceList";
 import { useRecording, type RecordingStatus } from "../trace/useRecording";
 import { OverheadMeasure } from "../overhead/OverheadMeasure";
 import { useOverheadMeasurement } from "../overhead/useOverheadMeasurement";
+import { Loading } from "../component/Loading";
 import { ManifestForm } from "./ManifestForm";
-import { describeRecordingFailure, kindKey, kindLabel, operations, type Operation } from "./submit";
+import { SubmissionView } from "./SubmissionView";
+import { kindKey, kindLabel, operations, type Operation } from "./submit";
 import { useKindTemplate } from "./useKindTemplate";
 import { useObjectKinds, type KindList } from "./useObjectKinds";
-import { useSubmission, type Submission, type SubmittedManifest } from "./useSubmission";
+import { useSubmission } from "./useSubmission";
 import { YamlEditor } from "./YamlEditor";
 
 /**
@@ -50,40 +53,55 @@ export function SubmitPage() {
   };
 
   return (
-    <section>
-      <h1>データの送信</h1>
+    <Stack component="section" gap="md">
+      <Title order={1} size="h2">
+        データの送信
+      </Title>
       <KindPicker list={list} selected={selected} onChoose={choose} />
-      {template.state === "loading" ? <p>テンプレートを取得中</p> : null}
-      {template.state === "error" ? <p role="alert">{template.message}</p> : null}
+      {template.state === "loading" ? <Loading>テンプレートを取得中</Loading> : null}
+      {template.state === "error" ? <Alert color="red">{template.message}</Alert> : null}
       {selected ? (
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 3fr) minmax(0, 2fr)", gap: "1rem" }}>
-          <div>
-            <form aria-label="送信" onSubmit={onSubmit}>
-              <YamlEditor
-                label="マニフェスト"
-                value={manifest}
-                onChange={setManifest}
-                schema={schema}
-                schemaId={kindKey(selected)}
-              />
-              <OperationPicker value={operation} onChange={setOperation} />
-              <button type="submit" disabled={busy || submission.state === "submitting" || manifest.trim() === ""}>
-                送信
-              </button>
-              <RecordingNotice status={recording.status} stop={recording.stop} stopError={recording.stopError} />
-            </form>
-            <OverheadMeasure manifest={manifest} busy={recordingBusy} measurement={measurement} />
-          </div>
-          {/* フォームのフィールドで Enter を押しても送信しないよう、送信の form の外に置く。 */}
-          <ManifestForm label="フォーム" value={manifest} onChange={setManifest} schema={schema} />
-        </div>
+        <Grid gap="md">
+          <Grid.Col span={{ base: 12, md: 7 }}>
+            <Stack gap="md">
+              <Paper withBorder p="sm" radius="sm">
+                <form aria-label="送信" onSubmit={onSubmit}>
+                  <Stack gap="sm">
+                    <YamlEditor
+                      label="マニフェスト"
+                      value={manifest}
+                      onChange={setManifest}
+                      schema={schema}
+                      schemaId={kindKey(selected)}
+                    />
+                    <Group justify="space-between" align="flex-end" gap="sm">
+                      <OperationPicker value={operation} onChange={setOperation} />
+                      <Button
+                        type="submit"
+                        disabled={busy || submission.state === "submitting" || manifest.trim() === ""}
+                      >
+                        送信
+                      </Button>
+                    </Group>
+                    <RecordingNotice status={recording.status} stop={recording.stop} stopError={recording.stopError} />
+                  </Stack>
+                </form>
+              </Paper>
+              <OverheadMeasure manifest={manifest} busy={recordingBusy} measurement={measurement} />
+            </Stack>
+          </Grid.Col>
+          <Grid.Col span={{ base: 12, md: 5 }}>
+            {/* フォームのフィールドで Enter を押しても送信しないよう、送信の form の外に置く。 */}
+            <ManifestForm label="フォーム" value={manifest} onChange={setManifest} schema={schema} />
+          </Grid.Col>
+        </Grid>
       ) : null}
       <SubmissionView
         submission={submission}
         recording={recording.status}
         resendWithoutRecording={(s) => submit(s.operation, s.manifest, true)}
       />
-    </section>
+    </Stack>
   );
 }
 
@@ -103,15 +121,22 @@ function RecordingNotice({
   return (
     <>
       {status.state === "recording" ? (
-        <p aria-label="記録の状態">
-          記録中です（<Link to={traceUrl(status.traceId)}>トレース {status.traceId}</Link>
-          ）。続けて送ると同じトレースに入るので、記録が終わるまで送信を待ちます。{" "}
-          <button type="button" onClick={stop}>
-            記録を止める
-          </button>
-        </p>
+        <Paper aria-label="記録の状態" p="xs" radius="sm" bg="var(--mantine-color-blue-light)">
+          <Group justify="space-between" gap="xs">
+            <Text size="sm" style={{ flex: "1 1 20em" }}>
+              記録中です（
+              <Anchor component={Link} to={traceUrl(status.traceId)} inherit>
+                トレース {status.traceId}
+              </Anchor>
+              ）。続けて送ると同じトレースに入るので、記録が終わるまで送信を待ちます。
+            </Text>
+            <Button variant="default" onClick={stop}>
+              記録を止める
+            </Button>
+          </Group>
+        </Paper>
       ) : null}
-      {stopError ? <p role="alert">{stopError}</p> : null}
+      {stopError ? <Alert color="red">{stopError}</Alert> : null}
     </>
   );
 }
@@ -127,151 +152,53 @@ function KindPicker({
 }) {
   switch (list.state) {
     case "loading":
-      return <p>種類を取得中</p>;
+      return <Loading>種類を取得中</Loading>;
     case "failed":
-      return <p role="alert">{list.message}</p>;
+      return <Alert color="red">{list.message}</Alert>;
     case "loaded":
       if (list.kinds.length === 0) {
-        return <p>送信できる種類がありません。クラスタが動いているか確かめてください。</p>;
+        return <Text size="sm">送信できる種類がありません。クラスタが動いているか確かめてください。</Text>;
       }
       return (
-        <label>
-          種類
-          <select
-            value={selected ? kindKey(selected) : ""}
-            onChange={(e) => {
-              const kind = list.kinds.find((k) => kindKey(k) === e.target.value);
-              if (kind) {
-                onChoose(kind);
-              }
-            }}
-          >
-            <option value="" disabled>
-              種類を選んでください
-            </option>
-            {list.kinds.map((k) => (
-              <option key={kindKey(k)} value={kindKey(k)}>
-                {kindLabel(k)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <NativeSelect
+          label="種類"
+          size="xs"
+          maw={360}
+          value={selected ? kindKey(selected) : ""}
+          onChange={(e) => {
+            const kind = list.kinds.find((k) => kindKey(k) === e.currentTarget.value);
+            if (kind) {
+              onChoose(kind);
+            }
+          }}
+          data={[
+            { value: "", label: "種類を選んでください", disabled: true },
+            ...list.kinds.map((k) => ({ value: kindKey(k), label: kindLabel(k) })),
+          ]}
+        />
       );
   }
 }
 
 function OperationPicker({ value, onChange }: { value: Operation; onChange: (op: Operation) => void }) {
   return (
-    <fieldset>
-      <legend>操作</legend>
-      {operations.map((op) => (
-        <label key={op.value}>
-          <input
-            type="radio"
-            name="operation"
-            value={op.value}
-            checked={value === op.value}
-            onChange={() => onChange(op.value)}
-          />
-          {op.label}
-        </label>
-      ))}
-    </fieldset>
-  );
-}
-
-function SubmissionView({
-  submission,
-  recording,
-  resendWithoutRecording,
-}: {
-  submission: Submission;
-  recording: RecordingStatus;
-  resendWithoutRecording: (submitted: SubmittedManifest) => void;
-}) {
-  switch (submission.state) {
-    case "idle":
-      return null;
-    case "submitting":
-      return <p>送信中</p>;
-    case "failed":
-      return (
-        <p role="alert" aria-label="送信の失敗">
-          {submission.message}
-        </p>
-      );
-    case "notRecorded":
-      return (
-        <section role="alert" aria-label="記録を始められなかった">
-          <p>記録を始められなかったので、送信しませんでした。</p>
-          <ul aria-label="記録を始められなかった理由">
-            {submission.failures.map((f, i) => (
-              <li key={i}>{describeRecordingFailure(f)}</li>
-            ))}
-          </ul>
-          <p>詳しく: {submission.message}</p>
-          {/* 送った同じマニフェストを、記録なしで送り直す。エディタの今の中身ではない（送ったものと理由を対にするため）。 */}
-          <p>
-            記録しないで送ると、この送信のトレースは残りません。{" "}
-            <button type="button" onClick={() => resendWithoutRecording(submission.submitted)}>
-              記録なしで送る
-            </button>
-          </p>
-        </section>
-      );
-    case "done":
-      return (
-        <SubmitResult
-          operation={submission.operation}
-          withoutRecording={submission.withoutRecording}
-          result={submission.result}
-          recording={recording}
-        />
-      );
-  }
-}
-
-function SubmitResult({
-  operation,
-  withoutRecording,
-  result,
-  recording,
-}: {
-  operation: Operation;
-  withoutRecording: boolean;
-  result: SubmitObjectResponse;
-  recording: RecordingStatus;
-}) {
-  const label = operations.find((op) => op.value === operation)?.label ?? operation;
-  return (
-    <section aria-label="送信の結果">
-      <h2>{label}しました</h2>
-      {withoutRecording ? <p>記録なしで送ったので、この送信のトレースはありません。</p> : null}
-      <dl>
-        <dt>種類</dt>
-        <dd>{result.kind ? kindLabel(result.kind) : ""}</dd>
-        <dt>namespace</dt>
-        <dd>{result.namespace || "（なし）"}</dd>
-        <dt>名前</dt>
-        <dd>{result.name}</dd>
-        <dt>uid</dt>
-        <dd>{result.uid}</dd>
-        <dt>resourceVersion</dt>
-        <dd>{result.resourceVersion}</dd>
-      </dl>
-      {/* 送信とトレースの対応は応答にないので、記録の途中ならそのトレースを、そうでなければ送信した種類で絞った
-          トレースの一覧を開く。送信の直後は、送信で始まった記録の途中のはず。 */}
-      {withoutRecording ? null : (
-        <p>
-          {recording.state === "recording" ? (
-            <>
-              <Link to={traceUrl(recording.traceId)}>記録中のトレースを見る</Link>
-              {" ・ "}
-            </>
-          ) : null}
-          <Link to={traceListUrl(result.kind?.kind)}>この種類のトレースを見る</Link>
-        </p>
-      )}
-    </section>
+    <Radio.Group
+      label="操作"
+      name="operation"
+      size="xs"
+      value={value}
+      onChange={(v) => {
+        const op = operations.find((o) => o.value === v);
+        if (op) {
+          onChange(op.value);
+        }
+      }}
+    >
+      <Group gap="md" mt={4}>
+        {operations.map((op) => (
+          <Radio key={op.value} value={op.value} label={op.label} />
+        ))}
+      </Group>
+    </Radio.Group>
   );
 }

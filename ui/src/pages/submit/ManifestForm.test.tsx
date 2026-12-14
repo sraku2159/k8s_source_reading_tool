@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { PlainYamlEditor } from "../../testing/PlainYamlEditor";
+import { UiProvider } from "../../ui/UiProvider";
 import { ManifestForm } from "./ManifestForm";
 import type { JsonSchema } from "./schema";
 
@@ -74,10 +75,10 @@ spec:
 function Harness({ initial }: { initial: string }) {
   const [text, setText] = useState(initial);
   return (
-    <>
+    <UiProvider>
       <PlainYamlEditor label="マニフェスト" value={text} onChange={setText} />
       <ManifestForm label="フォーム" value={text} onChange={setText} schema={schema} />
-    </>
+    </UiProvider>
   );
 }
 

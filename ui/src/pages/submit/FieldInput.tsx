@@ -1,3 +1,4 @@
+import { Checkbox, NativeSelect, TextInput } from "@mantine/core";
 import { useState } from "react";
 import { formatInput, inputKind, parseInput, pathLabel, type InputKind } from "./fields";
 import type { FieldPath, ManifestEdit } from "./manifest";
@@ -19,15 +20,15 @@ export function FieldInput(props: FieldInputProps) {
       return <EnumInput {...props} />;
     case "boolean":
       return (
-        <input
-          type="checkbox"
+        <Checkbox
+          size="xs"
           aria-label={pathLabel(props.path)}
           checked={props.value === true}
-          onChange={(e) => props.onEdit({ kind: "set", path: props.path, value: e.target.checked })}
+          onChange={(e) => props.onEdit({ kind: "set", path: props.path, value: e.currentTarget.checked })}
         />
       );
     default:
-      return <TextInput {...props} kind={kind} />;
+      return <TypedInput {...props} kind={kind} />;
   }
 }
 
@@ -36,40 +37,44 @@ function EnumInput({ path, value, schema, onEdit }: FieldInputProps) {
   const choices = schema?.enum ?? [];
   const options = choices.some((c) => c === value) ? choices : [value, ...choices];
   return (
-    <select
+    <NativeSelect
+      size="xs"
       aria-label={pathLabel(path)}
       value={String(options.findIndex((o) => o === value))}
-      onChange={(e) => onEdit({ kind: "set", path, value: options[Number(e.target.value)] })}
+      onChange={(e) => onEdit({ kind: "set", path, value: options[Number(e.currentTarget.value)] })}
     >
       {options.map((o, i) => (
         <option key={i} value={String(i)}>
           {formatInput(o)}
         </option>
       ))}
-    </select>
+    </NativeSelect>
   );
 }
 
 /**
- * 文字か数を打って編集する。型に合う文字になるたびに値を返す。数の欄で途中まで打った文字（空や - など）は
- * YAML に返さず、欄を離れるまで打ったまま出す。
+ * 文字か数を打って編集する。型に合う文字になるたびに値を返す。数の入力で途中まで打った文字（空や - など）は
+ * YAML に返さず、入力から離れるまで打ったまま出す。
  */
-function TextInput({ path, value, onEdit, kind }: FieldInputProps & { kind: Exclude<InputKind, "enum" | "boolean"> }) {
+function TypedInput({ path, value, onEdit, kind }: FieldInputProps & { kind: Exclude<InputKind, "enum" | "boolean"> }) {
   const [draft, setDraft] = useState<string | null>(null);
   const numeric = kind === "integer" || kind === "number";
   return (
-    <input
+    <TextInput
+      size="xs"
       type={numeric ? "number" : "text"}
       aria-label={pathLabel(path)}
       value={draft ?? formatInput(value)}
       onChange={(e) => {
-        setDraft(e.target.value);
-        const parsed = parseInput(kind, e.target.value);
+        const text = e.currentTarget.value;
+        setDraft(text);
+        const parsed = parseInput(kind, text);
         if (parsed !== undefined) {
           onEdit({ kind: "set", path, value: parsed });
         }
       }}
       onBlur={() => setDraft(null)}
+      styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
     />
   );
 }

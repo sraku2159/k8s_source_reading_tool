@@ -1,0 +1,122 @@
+import { Alert, Anchor, Button, Code, Group, List, Paper, Stack, Text, Title } from "@mantine/core";
+import { Link } from "react-router";
+import type { SubmitObjectResponse } from "../../gen/ui/v1/ui_pb";
+import { Loading } from "../component/Loading";
+import { traceListUrl, traceUrl } from "../trace/traceList";
+import type { RecordingStatus } from "../trace/useRecording";
+import { FactList } from "./FactList";
+import { describeRecordingFailure, kindLabel, operations, type Operation } from "./submit";
+import type { Submission, SubmittedManifest } from "./useSubmission";
+
+/**
+ * 送信の進み具合と結果。記録を始められなかったときは理由と、同じマニフェストを記録なしで送り直すボタンを出す。
+ * 送り終えたら、送ったオブジェクトとトレースへのリンクを出す。
+ */
+export function SubmissionView({
+  submission,
+  recording,
+  resendWithoutRecording,
+}: {
+  submission: Submission;
+  recording: RecordingStatus;
+  resendWithoutRecording: (submitted: SubmittedManifest) => void;
+}) {
+  switch (submission.state) {
+    case "idle":
+      return null;
+    case "submitting":
+      return <Loading>送信中</Loading>;
+    case "failed":
+      return (
+        <Alert color="red" aria-label="送信の失敗">
+          {submission.message}
+        </Alert>
+      );
+    case "notRecorded":
+      return (
+        <Alert color="red" aria-label="記録を始められなかった">
+          <Stack gap="xs">
+            <Text size="sm" fw={600}>
+              記録を始められなかったので、送信しませんでした。
+            </Text>
+            <List size="sm" aria-label="記録を始められなかった理由">
+              {submission.failures.map((f, i) => (
+                <List.Item key={i}>{describeRecordingFailure(f)}</List.Item>
+              ))}
+            </List>
+            <Text size="sm">
+              詳しく: <Code style={{ wordBreak: "break-all" }}>{submission.message}</Code>
+            </Text>
+            {/* 送った同じマニフェストを、記録なしで送り直す。エディタの今の中身ではない（送ったものと理由を対にするため）。 */}
+            <Group gap="sm">
+              <Text size="sm">記録しないで送ると、この送信のトレースは残りません。</Text>
+              <Button variant="default" onClick={() => resendWithoutRecording(submission.submitted)}>
+                記録なしで送る
+              </Button>
+            </Group>
+          </Stack>
+        </Alert>
+      );
+    case "done":
+      return (
+        <SubmitResult
+          operation={submission.operation}
+          withoutRecording={submission.withoutRecording}
+          result={submission.result}
+          recording={recording}
+        />
+      );
+  }
+}
+
+function SubmitResult({
+  operation,
+  withoutRecording,
+  result,
+  recording,
+}: {
+  operation: Operation;
+  withoutRecording: boolean;
+  result: SubmitObjectResponse;
+  recording: RecordingStatus;
+}) {
+  const label = operations.find((op) => op.value === operation)?.label ?? operation;
+  return (
+    <Paper component="section" aria-label="送信の結果" withBorder p="sm" radius="sm">
+      <Stack gap="sm">
+        <Title order={2} size="h3">
+          {label}しました
+        </Title>
+        {withoutRecording ? (
+          <Text size="sm" c="dimmed">
+            記録なしで送ったので、この送信のトレースはありません。
+          </Text>
+        ) : null}
+        <FactList
+          monospace
+          facts={[
+            { label: "種類", value: result.kind ? kindLabel(result.kind) : "" },
+            { label: "namespace", value: result.namespace || "（なし）" },
+            { label: "名前", value: result.name },
+            { label: "uid", value: result.uid },
+            { label: "resourceVersion", value: result.resourceVersion },
+          ]}
+        />
+        {/* 送信とトレースの対応は応答にないので、記録の途中ならそのトレースを、そうでなければ送信した種類で絞った
+            トレースの一覧を開く。送信の直後は、送信で始まった記録の途中のはず。 */}
+        {withoutRecording ? null : (
+          <Group gap="md">
+            {recording.state === "recording" ? (
+              <Anchor component={Link} to={traceUrl(recording.traceId)} size="sm">
+                記録中のトレースを見る
+              </Anchor>
+            ) : null}
+            <Anchor component={Link} to={traceListUrl(result.kind?.kind)} size="sm">
+              この種類のトレースを見る
+            </Anchor>
+          </Group>
+        )}
+      </Stack>
+    </Paper>
+  );
+}
