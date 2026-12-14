@@ -61,11 +61,22 @@ func (Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, er
 	if err != nil {
 		return domain.BuildPlan{}, err
 	}
+	overlay, err := src.OverlayFlag()
+	if err != nil {
+		return domain.BuildPlan{}, fmt.Errorf("kubernetes builder: %w", err)
+	}
+	var env []string
+	if overlay != "" {
+		// make は GOFLAGS を go のコマンドに渡す（build/root/Makefile の「GOFLAGS: Extra flags to pass to 'go' when building.」）。
+		// 呼ぶ側の環境の GOFLAGS は、この値で置き換わる。
+		env = []string{"GOFLAGS=" + overlay}
+	}
 	return domain.BuildPlan{
 		Source: src,
 		Target: target,
 		Command: domain.Command{
 			Args: []string{"mise", "exec", "go@" + src.GoVersion, "--", "make", "WHAT=" + target, "DBG=1"},
+			Env:  env,
 			Dir:  src.Dir,
 		},
 		Binary: filepath.Join(src.Dir, "_output", "bin", name),

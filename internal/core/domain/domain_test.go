@@ -492,6 +492,7 @@ func TestBuildPlanSameBuild(t *testing.T) {
 	for name, change := range map[string]func(*domain.BuildPlan){
 		"commit":     func(p *domain.BuildPlan) { p.Source.Resolved.Commit = "e369e369" },
 		"go version": func(p *domain.BuildPlan) { p.Source.GoVersion = "1.25.4" },
+		"edit":       func(p *domain.BuildPlan) { p.Source.Edit = "abc" },
 		"target":     func(p *domain.BuildPlan) { p.Target = "etcdutl" },
 		"args":       func(p *domain.BuildPlan) { p.Command.Args = []string{"go", "build"} },
 		"env":        func(p *domain.BuildPlan) { p.Command.Env = []string{"GOFLAGS=-mod=mod"} },
@@ -505,6 +506,28 @@ func TestBuildPlanSameBuild(t *testing.T) {
 		if base.SameBuild(other) && other.SameBuild(base) {
 			t.Errorf("plans that differ in %s are the same build", name)
 		}
+	}
+}
+
+func TestBuildSourceOverlayFlag(t *testing.T) {
+	for name, c := range map[string]struct {
+		src  domain.BuildSource
+		want string
+		err  error
+	}{
+		"no edit":          {domain.BuildSource{}, "", nil},
+		"edit":             {domain.BuildSource{Edit: "abc", Overlay: "/work/edits/abc/overlay.json"}, "-overlay=/work/edits/abc/overlay.json", nil},
+		"relative overlay": {domain.BuildSource{Edit: "abc", Overlay: "edits/overlay.json"}, "", domain.ErrInvalidPath},
+		"space":            {domain.BuildSource{Edit: "abc", Overlay: "/work/my edits/overlay.json"}, "", domain.ErrInvalidPath},
+		"edit only":        {domain.BuildSource{Edit: "abc"}, "", domain.ErrInvalidArgument},
+		"overlay only":     {domain.BuildSource{Overlay: "/work/edits/abc/overlay.json"}, "", domain.ErrInvalidArgument},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := c.src.OverlayFlag()
+			if got != c.want || !errors.Is(err, c.err) {
+				t.Errorf("OverlayFlag = %q, %v, want %q, %v", got, err, c.want, c.err)
+			}
+		})
 	}
 }
 

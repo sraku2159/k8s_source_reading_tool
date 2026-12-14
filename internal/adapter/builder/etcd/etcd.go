@@ -56,6 +56,10 @@ func (Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, er
 	if src.GoVersion == "" {
 		return domain.BuildPlan{}, fmt.Errorf("etcd builder: no Go version: %w", domain.ErrInvalidArgument)
 	}
+	overlay, err := src.OverlayFlag()
+	if err != nil {
+		return domain.BuildPlan{}, fmt.Errorf("etcd builder: %w", err)
+	}
 	if target != Target {
 		return domain.BuildPlan{}, fmt.Errorf("etcd builder: target %q (only %q can be built): %w", target, Target, domain.ErrInvalidArgument)
 	}
@@ -68,6 +72,9 @@ func (Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, er
 	if c := src.Resolved.Commit; c != "" {
 		c = c[:min(len(c), shortSHALen)]
 		args = append(args, "-ldflags=-X="+gitSHAVariable+"="+c)
+	}
+	if overlay != "" {
+		args = append(args, overlay)
 	}
 	args = append(args, "-o", binary, ".")
 	return domain.BuildPlan{
