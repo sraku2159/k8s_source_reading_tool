@@ -17,7 +17,7 @@
 | `trace-rules.sh` | 追跡用のルール（iptables の TRACE か nftables の nftrace）を足してアクセスし、当たったルールを記録する。終わったら足したルールを消す |
 | `link-write.sh` | Delve の `dlv trace` を kube-proxy のルールを書く関数に付け、EndpointSlice から pod-b を外して、呼び出しとそのあとのアクセスを記録する。最後に EndpointSlice を元に戻す |
 | `dns-tap.sh` | CoreDNS を dnstap つきで動かし直し、問い合わせと答えを記録する |
-| `verify.py` | `results/` の記録を、サーバーの答え（別の観測）と kube-proxy のルールの名前の計算に照らす。`--mutate` で Pod の IP と名前の対応を入れ替え、落ちることを確かめる |
+| `verify.py` | `results/` の記録を、サーバーの答え（別の観測）と kube-proxy のルールの名前の計算に照らす。`--mutate` で Pod の IP と名前の対応を入れ替え、`--mutate-name` でルールの名前の計算の入力を変え、落ちることを確かめる |
 | `teardown.sh` | 動かしたものを止め、network namespace を消す |
 | `results/` | このときの記録。kubeconfig、証明書、トークンは入れていない（作業用のディレクトリに残る） |
 
@@ -56,7 +56,8 @@ MODE=nftables ./link-write.sh   # dlv が終わるとき kube-proxy も終わる
 ./dns-tap.sh
 
 python3 -I verify.py            # すべて通る
-python3 -I verify.py --mutate   # AssertionError で落ちる
+python3 -I verify.py --mutate        # AssertionError で落ちる
+python3 -I verify.py --mutate-name   # AssertionError で落ちる
 
 ./teardown.sh
 ```

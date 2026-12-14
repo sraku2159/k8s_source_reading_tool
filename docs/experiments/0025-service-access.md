@@ -65,14 +65,17 @@ Service `default/web`（ClusterIP 10.96.0.100:80 → 8080）と `kube-system/kub
 | iptables | node から6回、pod-c から6回 | TCP 12（node は LOCAL_OUT、pod-c は PREROUTING）、DNS の UDP 1 | 12 件すべて一致 |
 | nftables | 同じ | 同じ | 12 件すべて一致 |
 
-正しさの根拠は Pod の代わりのサーバーが返した自分の名前（`results/<モード>/access.txt`）で、natwatch の入力とは別の観測である。届いた Pod の IP から kube-proxy と同じ計算でルールの名前を作ると、`rules.txt` にそのルールがあった（iptables は `KUBE-SEP-<ハッシュ>` の DNAT、nftables は `service-<ハッシュ>-default/web/tcp/http` の chain）。確かめ直しは `python3 -I verify.py`。Pod の IP と名前の対応を入れ替える `--mutate` では落ちる。
+正しさの根拠は Pod の代わりのサーバーが返した自分の名前（`results/<モード>/access.txt`）で、natwatch の入力とは別の観測である。iptables では、届いた Pod の endpoint から kube-proxy と同じ計算で `KUBE-SEP-<ハッシュ>` の名前を作ると、`rules.txt` にその endpoint への DNAT の chain があった。nftables では、ClusterIP:port から `services` の map で行き先の chain を読むと、その chain の map に届いた Pod の endpoint があった（どの要素に当たったかは決まらない）。確かめ直しは `python3 -I verify.py`。Pod の IP と名前の対応を入れ替える `--mutate`、ルールの名前の計算の入力を変える `--mutate-name` では落ちる。
 
 ### 当たったルール
 
 - **iptables:** TRACE で、`KUBE-SVC-CDGGSHYLG3RE2FKL` の確率のルール（コメント `default/web:http -> 10.244.0.11:8080`）から `KUBE-SEP-QZSIC2ZS53EHPBVZ` の DNAT へ進むのが見えた。3回のアクセスで、当たった KUBE-SEP とサーバーの答えが一致した（`results/iptables/trace.txt`）。
 - **nftables:** nftrace で、`services` の vmap から `service-SUSTUHLJ-default/web/tcp/http` の `dnat ip to numgen random mod 2 map { 0 : 10.244.0.11 . 8080, 1 : 10.244.0.12 . 8080 }` に当たったのが見えた。ただし、map のどの要素を選んだかは出ない（`results/nftables/trace.txt`）。選んだ Pod は conntrack にしかない。
 
-どちらのモードでも、ルールの名前は「Service のポートの名前、プロトコル、endpoint」のハッシュから決まる（`pkg/proxy/iptables/proxier.go` の `servicePortEndpointChainName`、`pkg/proxy/nftables/proxier.go` の `servicePortChainNameBase`）。このため、natwatch で取った「ClusterIP:port → Pod の IP:port」から、当たったルールを一意に決められる。TRACE や nftrace のようにルールを足さなくてよい。
+ルールの名前の決まり方はモードで違う。
+
+- **iptables:** endpoint ごとの chain の名前は「Service のポートの名前、プロトコル、endpoint」のハッシュから決まる（`pkg/proxy/iptables/proxier.go` の `servicePortEndpointChainName`）。natwatch で取った「ClusterIP:port → Pod の IP:port」から、当たった KUBE-SEP のルールまで一意に決められる。TRACE のようにルールを足さなくてよい。
+- **nftables:** chain の名前は「名前空間、Service の名前、プロトコル、ポートの名前」のハッシュから決まり、endpoint は入らない（`pkg/proxy/nftables/proxier.go` の `servicePortChainNameBase`）。natwatch から決まるのは Service の chain までで、その中の map のどの要素に当たったかは決まらない。届いた Pod の endpoint がその map にあることは確かめられる。
 
 ### 名前の解決
 
@@ -98,7 +101,7 @@ eBPF の uprobe でも、nftables のモードの `writeServiceToEndpointDNATs` 
 
 つなぐ鍵は次のとおり。
 
-- **アクセス → ルール:** natwatch の「ClusterIP:port → Pod の IP:port」。ルールの名前は上のハッシュで決まる。
+- **アクセス → ルール:** natwatch の「ClusterIP:port → Pod の IP:port」。iptables では endpoint の chain まで、nftables では Service の chain まで、上のハッシュで決まる。
 - **ルール → kube-proxy の書き込み:** Service のポートの名前と endpoint。アクセスより前で最も近い書き込みを選ぶ。iptables では、`discardLineBuffer` の呼び出し（書いていない）を除く必要がある。そのために、引数の interface の動的な型を記録に残す必要がある。
 - **kube-proxy の書き込み → EndpointSlice:** kube-proxy の `OnEndpointSliceUpdate` などで受け取った watch のイベント。今の関連付け（キーと resourceVersion、0009）と同じ考えで、kube-apiserver と kube-controller-manager の EndpointSlice のコントローラーへつなげる見込み（未確認）。
 
@@ -123,7 +126,7 @@ Service のアクセスを見るには、IP を持って Ready になる Pod、k
 
 ## 選んだ案と理由
 
-アクセスの瞬間の観測は **netfilter のフックに置く BPF（natwatch の形）で取れる**。iptables と nftables の両方で、届いた Pod を取れ、ルールの名前からルールを一意に決められ、ルールを書いた kube-proxy の関数にもつなげられた。名前の解決の答えは CoreDNS の dnstap で取れる。kprobe と fentry は使わない（この VM では使えず、使わなくても足りた）。
+アクセスの瞬間の観測は **netfilter のフックに置く BPF（natwatch の形）で取れる**。iptables と nftables の両方で届いた Pod を取れ、ルールを書いた kube-proxy の関数にもつなげられた。当たったルールは、iptables では endpoint の chain まで、nftables では Service の chain まで、ルールの名前から決められる。名前の解決の答えは CoreDNS の dnstap で取れる。kprobe と fentry は使わない（この VM では使えず、使わなくても足りた）。
 
 決めてほしい点は Pod をどう用意するかである。
 
