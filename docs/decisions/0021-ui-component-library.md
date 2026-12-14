@@ -35,7 +35,7 @@ UI には CSS がほとんどなく、ブラウザの標準の見た目のまま
 - 内容: `@mantine/core` と `@mantine/hooks` を入れる。v7 から CSS-in-JS をやめ、ふつうの CSS ファイルで色や余白を当てる。CSS を `@layer mantine` に入れたファイル（`styles.layer.css`）があり、これを読めばレイヤーのない React Flow と Monaco の CSS が優先される。
 - 要件を満たすか:
   - 部品: AppShell（ヘッダー、サイドバー、本文の枠）、NavLink、Breadcrumbs、Table、Tabs、Tree、Code、JsonInput、Badge、Tooltip、Alert、Notification、ScrollArea、Splitter などがそろい、開発ツールの密な画面に向く。
-  - ダークモード: `MantineProvider` が色の切り替えを持ち、OS の設定に合わせることもできる。今の色を `useComputedColorScheme` で読めるので、React Flow の `colorMode` と Monaco の `setTheme` を同じ値で切り替えられる。
+  - ダークモード: `MantineProvider` が色の切り替えを持ち、OS の設定に合わせることもできる。今の色を `useComputedColorScheme` で読めるので、React Flow（使っている 13.1 には `colorMode` がないので、class の `light` と `dark`）と Monaco の `setTheme` を同じ値で切り替えられる。
   - React 19.2 以上を前提にしており（peerDependencies）、今の React 19.3.1 で動く。
   - 依存: clsx、@floating-ui/react、react-remove-scroll、react-number-format、type-fest。CSS-in-JS の実行時のライブラリは入らない。
 - 実装と保守の手間:
@@ -65,6 +65,6 @@ UI には CSS がほとんどなく、ブラウザの標準の見た目のまま
 
 1. 共通の部分: `MantineProvider` とテーマ、AppShell のヘッダーとサイドバー、ナビ、パンくずを作り、テストと e2e の入口を包む。色はまず明るい色だけにする。
 2. 画面ごとに作り直す: 全体図、コンポーネントのページ、ソースコード、データの送信、トレース（一覧、トレース、ステップ、比較）、スナップショットとブレークポイントと詳しく記録する関数。直書きの色は Mantine の CSS 変数に置き換える。
-3. ダークモード: 全部の画面が CSS 変数に移ったあとで、切り替えのボタンを足し、Monaco と React Flow のテーマを合わせる。
+3. ダークモード: 全部の画面が CSS 変数に移ったあとで、切り替えのボタンを足し、Monaco と React Flow のテーマを合わせる。デフォルトは OS の設定に合わせ、ヘッダーで「OS に合わせる・明るい・暗い」から選べるようにした（#509）。選んだものはブラウザの localStorage に残る。
 
 未確認の点: Mac の実際のブラウザで、Mantine の全体のリセット（`box-sizing` など）が Monaco と React Flow の見た目に影響しないかは、共通の部分の PR のあとに確かめる。

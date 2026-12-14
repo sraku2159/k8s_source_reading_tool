@@ -1,7 +1,7 @@
-import { Badge, Code, Paper, Text } from "@mantine/core";
+import { Badge, Code, Paper, Text, useComputedColorScheme } from "@mantine/core";
 import { Handle, Position, ReactFlow, type NodeProps, type NodeTypes } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { Link } from "react-router";
 import { stateLabel } from "../../cluster/componentState";
 import type { Component, ComponentState } from "../../gen/ui/v1/ui_pb";
@@ -103,6 +103,8 @@ export function ComponentDiagram({
   const nodes = useMemo(() => highlightNodes(placed, position), [placed, position]);
   const lines = useMemo(() => toEdges(components), [components]);
   const edges = useMemo(() => highlightEdges(lines, position), [lines, position]);
+  // 図の線の色を、画面の色（明るい・暗い）に合わせる。React Flow は class の light と dark で色を決める。
+  const colorScheme = useComputedColorScheme("light");
   return (
     <Paper withBorder radius="sm">
       <PositionCaption position={position} />
@@ -120,11 +122,16 @@ export function ComponentDiagram({
           edgesFocusable={false}
           elementsSelectable={false}
           fitView
+          className={colorScheme}
+          style={transparentBackground}
         />
       </div>
     </Paper>
   );
 }
+
+/** 図の背景を透かして、まわりの枠（Paper）と同じ色にする。React Flow の暗い色の背景は Mantine の暗い色と少し違うため。 */
+const transparentBackground = { "--xy-background-color": "transparent" } as CSSProperties;
 
 /** 処理が今通っているコンポーネントと関数。強調が出たり消えたりしても図がずれないよう、通っていなくても行を残す。 */
 function PositionCaption({ position: { current } }: { position: PositionState }) {

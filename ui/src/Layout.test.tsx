@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { activeNavItem, navItems } from "./Layout";
 import { routes } from "./routes";
@@ -34,5 +34,20 @@ describe("Layout", () => {
   it("links the product name to the overview", async () => {
     renderAt(routes, "/traces");
     expect((await screen.findByRole("link", { name: "kaidoku-dev" })).getAttribute("href")).toBe("/");
+  });
+
+  it("follows the OS by default and switches the colors of the screen to the chosen one", async () => {
+    localStorage.clear();
+    renderAt(routes, "/traces");
+    const scheme = () => document.documentElement.getAttribute("data-mantine-color-scheme");
+    const control = await screen.findByRole("radiogroup", { name: "画面の色" });
+    expect(within(control).getByRole("radio", { name: "OS に合わせる" })).toHaveProperty("checked", true);
+    // テストの OS の設定は明るい色（matchMedia の代わりは、どの条件にも当たらない）。
+    expect(scheme()).toBe("light");
+    fireEvent.click(within(control).getByRole("radio", { name: "暗い" }));
+    expect(scheme()).toBe("dark");
+    fireEvent.click(within(control).getByRole("radio", { name: "明るい" }));
+    expect(scheme()).toBe("light");
+    localStorage.clear();
   });
 });
