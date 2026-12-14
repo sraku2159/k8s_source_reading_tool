@@ -11,7 +11,7 @@
 | `spacerec/bpf/space.bpf.c` | BPF の側。`space.bpf.o` はこれを clang でビルドしたもので、Go に埋め込む |
 | `verify.py` | bench の正解と spacerec の記録を、呼んだ順に照らす |
 | `check.sh` | Go の版 × 読み方で bench と spacerec を動かし、`verify.py` で照らす。full のときは `l2check.py` でアリーナの表のページが触れられているかも見る |
-| `mutate.sh` | 判定の要に変異（`MUT_*`）を入れてビルドし直し、`verify.py` が落ちることを確かめる。作業用の写しでビルドするので、元のファイルは変わらない |
+| `mutate.sh` | 判定の要に変異を入れてビルドし直し、`verify.py` が落ちることを確かめる。`full`（案A）には BPF の `MUT_*`、`hybrid`（案B）には BPF の `MUT_*` と `arena.go` の `GO_*` を入れる。作業用の写しでビルドするので、元のファイルは変わらない |
 | `cost.sh` | bench cost の時間と、カーネルの判定時間を、記録なし、entry、stack、full、hybrid で比べる |
 | `dlvloc.sh` | Delve で、`probe` の引数そのものの場所（DWARF の場所の式）を入口と本体で出す |
 | `summarize.py` | 記録の表の値を `results/` から作り直す |
@@ -57,7 +57,7 @@ SYM='k8s.io/apiserver/pkg/registry/generic/registry.(*Store).Create'
 | --- | --- |
 | `check/<ビルド>-<読み方>/` | `summary.json`（spacerec の集計）、`verify.json`（照らした結果）、`events-first3.jsonl`、`truth-first3.jsonl`、`l2check.jsonl`（full だけ）、`spacerec.log` |
 | `check/layout-<ビルド>.json` | DWARF から読んだランタイムの構造体の位置と、セクションの範囲 |
-| `mutate.jsonl` | 変異ごとの照らし合わせの結果 |
+| `mutate.jsonl` | 読み方（`mode`）と変異ごとの照らし合わせの結果 |
 | `cost/result.jsonl` | 読み方と周ごとの、1回の呼び出しの時間（中央値）とカーネルの判定時間 |
 | `dlv-locations.txt` | Delve が出した、引数そのものの場所 |
 | `escape.txt` | bench のエスケープ解析の出力 |

@@ -8,7 +8,8 @@ stack の番地は、bench が出したあと probe を呼ぶまでにスタッ�
 mode が stack のときは、ヒープのアリーナを引かないので heap と other-stack は other になるのが正しい。
 mode が hybrid のときは full と同じ正解で照らす（span の state を見ないので other-stack を heap とする。その食い違いは
 mismatch_by_label に出る）。
-使い方: verify.py truth.jsonl events.jsonl stack|full|hybrid
+mode が b のときは、hybrid の記録を案B の決まり（ほかの goroutine のスタックはヒープの中なので heap）で照らす。
+使い方: verify.py truth.jsonl events.jsonl stack|full|hybrid|b
 """
 import json, sys
 truth = [json.loads(l) for l in open(sys.argv[1])]
@@ -17,7 +18,8 @@ mode = sys.argv[3]
 want_full = {"data": "data", "bss": "bss", "heap": "heap", "stack": "stack", "rodata": "rodata",
              "text": "text", "other": "other", "other-stack": "manual", "nil": "nil"}
 want_stack = dict(want_full, heap="other", **{"other-stack": "other"})
-want = want_stack if mode == "stack" else want_full
+want_b = dict(want_full, **{"other-stack": "heap"})
+want = {"stack": want_stack, "b": want_b}.get(mode, want_full)
 ok = 0; mismatch = []; addr_diff = 0
 for t, e in zip(truth, ev):
     good = True
