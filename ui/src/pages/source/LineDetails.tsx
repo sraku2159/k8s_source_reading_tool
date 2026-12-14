@@ -100,7 +100,7 @@ function InfoPart({ part }: { part: Part<GetLineInfoResponse> }) {
           {docs.length > 0 ? (
             <DetailList label="公式ドキュメント">
               {docs.map((d) => (
-                <li key={d.url} style={{ wordBreak: "break-all" }}>
+                <li key={d.url} style={{ overflowWrap: "anywhere" }}>
                   <Anchor href={d.url} target="_blank" rel="noopener noreferrer" inherit>
                     {d.title || d.url}
                   </Anchor>

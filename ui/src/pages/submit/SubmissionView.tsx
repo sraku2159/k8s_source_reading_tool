@@ -45,7 +45,7 @@ export function SubmissionView({
               ))}
             </List>
             <Text size="sm">
-              詳しく: <Code style={{ wordBreak: "break-all" }}>{submission.message}</Code>
+              詳しく: <Code style={{ overflowWrap: "anywhere" }}>{submission.message}</Code>
             </Text>
             {/* 送った同じマニフェストを、記録なしで送り直す。エディタの今の中身ではない（送ったものと理由を対にするため）。 */}
             <Group gap="sm">

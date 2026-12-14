@@ -74,7 +74,7 @@ function DirListing({ component, dir, openFile }: { component: string; dir: stri
           {listing.entries.map((e) => {
             const path = joinPath(dir, e.name);
             return (
-              <li key={e.name} style={{ wordBreak: "break-all" }}>
+              <li key={e.name} style={{ overflowWrap: "anywhere" }}>
                 {e.dir ? (
                   <Anchor component={Link} to={codeSearch(path)} inherit fw={600}>
                     {e.name}/

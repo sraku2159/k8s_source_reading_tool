@@ -93,7 +93,7 @@ function ValueItem({ value, load }: { value: Value; load?: LoadValue }) {
       {text ? (
         <>
           {" "}
-          = <Code style={{ wordBreak: "break-all" }}>{text}</Code>
+          = <Code style={{ overflowWrap: "anywhere" }}>{text}</Code>
         </>
       ) : null}
       {unread && !load ? (

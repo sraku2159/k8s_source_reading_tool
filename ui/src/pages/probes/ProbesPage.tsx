@@ -156,10 +156,10 @@ function ProbeItem({
               （{probeLabels(probe).join("、")}）
             </Text>
           </Group>
-          <Text size="sm" style={{ wordBreak: "break-all" }}>
+          <Text size="sm" style={{ overflowWrap: "anywhere" }}>
             <Code title={d.function}>{shortFunction(d.function)}</Code> の{describePoint(d)}
           </Text>
-          <Text size="sm" c="dimmed" style={{ wordBreak: "break-all" }}>
+          <Text size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>
             ステップの種類 <Code>{d.stepKind}</Code>
             {d.condition !== "" ? (
               <>

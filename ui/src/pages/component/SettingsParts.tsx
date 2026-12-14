@@ -88,12 +88,30 @@ export function LoadedCell({ running, loaded, pending }: { running: boolean; loa
   );
 }
 
-/** 設定値と feature gate の表を、枠の中で横に送れるようにして出す。 */
-export function SettingsTable({ minWidth, children }: { minWidth: number; children: ReactNode }) {
+/**
+ * 設定値と feature gate の表を、枠の中で横に送れるようにして出す。columns は列ごとの幅（表の幅に対する割合など）で、
+ * 列の幅を中身の長さで決めないようにする。中身で決めると、長い説明の列に押されてほかの列が1文字の幅まで狭くなる。
+ * 長い値は、列の幅に収まらないときだけ単語の途中で折り返す。
+ */
+export function SettingsTable({
+  minWidth,
+  columns,
+  children,
+}: {
+  minWidth: number;
+  columns: readonly string[];
+  children: ReactNode;
+}) {
+  const cell = { verticalAlign: "top", overflowWrap: "anywhere" } as const;
   return (
     <Paper withBorder radius="sm">
       <Table.ScrollContainer minWidth={minWidth} type="native">
-        <Table striped highlightOnHover styles={{ th: { verticalAlign: "top" }, td: { verticalAlign: "top" } }}>
+        <Table striped highlightOnHover layout="fixed" styles={{ th: cell, td: cell }}>
+          <colgroup>
+            {columns.map((width, i) => (
+              <col key={i} style={{ width }} />
+            ))}
+          </colgroup>
           {children}
         </Table>
       </Table.ScrollContainer>

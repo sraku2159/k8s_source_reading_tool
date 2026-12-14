@@ -102,7 +102,7 @@ function CaptureItem({ capture, onRemove }: { capture: Capture; onRemove: () => 
         </Group>
         <Text size="sm">
           {capture.component} の{" "}
-          <Code title={capture.function} style={{ wordBreak: "break-all" }}>
+          <Code title={capture.function} style={{ overflowWrap: "anywhere" }}>
             {shortFunction(capture.function)}
           </Code>
         </Text>

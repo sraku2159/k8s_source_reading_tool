@@ -4,25 +4,25 @@ import type { Component, ComponentState } from "../../gen/ui/v1/ui_pb";
 import type { PositionState } from "./currentPosition";
 import { layoutComponents } from "./layout";
 
-/** 処理の位置から見た箱の役割。current は今通っている箱、previous はその前に通った箱。 */
+/** 処理の位置から見たノードの役割。current は今通っているノード、previous はその前に通ったノード。 */
 export type NodePosition = "current" | "previous";
 
 /**
- * 全体図のコンポーネントの箱に渡すもの。state は、まだ状態が届いていなければ undefined。position は、処理が今
- * 通っているか直前に通った箱なら、その役割。
+ * 全体図のコンポーネントのノードに渡すもの。state は、まだ状態が届いていなければ undefined。position は、処理が今
+ * 通っているか直前に通ったノードなら、その役割。
  */
 export type ComponentNodeData = { name: string; state?: string; position?: NodePosition };
 
-/** 全体図のコンポーネントの箱。 */
+/** 全体図のコンポーネントのノード。 */
 export type ComponentNode = Node<ComponentNodeData, "component">;
 
-/** 箱の大きさと、列と行の間隔（px）。大きさを決めておくと、測る前から箱を描ける。 */
+/** ノードの大きさと、列と行の間隔（px）。大きさを決めておくと、測る前からノードを描ける。中身は約60px なので、上下に余白が残る高さにする。 */
 export const nodeWidth = 200;
-export const nodeHeight = 64;
+export const nodeHeight = 76;
 const columnGap = 280;
 const rowGap = 110;
 
-/** コンポーネントを、依存の順の配置と今の状態を持つ箱にする。 */
+/** コンポーネントを、依存の順の配置と今の状態を持つノードにする。 */
 export function toNodes(components: readonly Component[], states: readonly ComponentState[]): ComponentNode[] {
   return layoutComponents(components).map((cell) => ({
     id: cell.name,
@@ -58,7 +58,7 @@ export function toEdges(components: readonly Component[]): Edge[] {
   return [...edges.values()];
 }
 
-/** 処理の位置にあたる箱に、その役割を付けた新しい箱の一覧を返す。 */
+/** 処理の位置にあたるノードに、その役割を付けた新しいノードの一覧を返す。 */
 export function highlightNodes(nodes: readonly ComponentNode[], position: PositionState): ComponentNode[] {
   return nodes.map((n) => {
     const role = nodePosition(n.id, position);

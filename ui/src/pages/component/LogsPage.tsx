@@ -115,7 +115,7 @@ function LogView({ component, kind }: { component: string; kind: LogKind }) {
             size="xs"
             m={0}
             p="xs"
-            style={{ listStyle: "none", whiteSpace: "pre-wrap", wordBreak: "break-all" }}
+            style={{ listStyle: "none", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
           >
             {logs.lines.map((line, i) => (
               <li key={logs.dropped + i} style={{ display: "flex", gap: "1ch" }}>

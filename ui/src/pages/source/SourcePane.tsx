@@ -145,7 +145,7 @@ function SourceBody({
     <>
       <Group justify="space-between" align="flex-start" gap="xs">
         <Stack gap={2} style={{ minWidth: 0 }}>
-          <Code fw={600} style={{ wordBreak: "break-all" }}>
+          <Code fw={600} style={{ overflowWrap: "anywhere" }}>
             {page.path}:{target}
           </Code>
           <Text size="xs" c="dimmed">
@@ -332,7 +332,7 @@ function NavigationResult({ nav, onOpen }: { nav: Navigation; onOpen: (link: Sou
                   variant="subtle"
                   ff="monospace"
                   onClick={() => onOpen(link)}
-                  styles={{ label: { whiteSpace: "normal", wordBreak: "break-all", textAlign: "left" } }}
+                  styles={{ label: { whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left" } }}
                   h="auto"
                 >
                   {where}

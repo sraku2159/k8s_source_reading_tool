@@ -33,7 +33,7 @@ export function FactList({ facts, monospace = false }: { facts: Fact[]; monospac
           size="sm"
           m={0}
           ff={monospace ? "monospace" : undefined}
-          style={{ wordBreak: "break-all" }}
+          style={{ overflowWrap: "anywhere" }}
         >
           {value}
         </Text>,

@@ -46,7 +46,7 @@ function GatesView({
         count={countEdits(res, settings.edits)}
         onRebuild={() => rebuild.rebuild(mergeSettings(res, settings.edits))}
       />
-      <SettingsTable minWidth={720}>
+      <SettingsTable minWidth={760} columns={gateColumns}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th scope="col">名前</Table.Th>
@@ -67,6 +67,9 @@ function GatesView({
   );
 }
 
+/** feature gate の表の列の幅（名前、有効、デフォルト値、ステージ、起動時に読んだ値、KEP）。 */
+const gateColumns = ["30%", "14%", "11%", "10%", "15%", "20%"] as const;
+
 function GateRow({
   gate,
   running,
@@ -81,7 +84,7 @@ function GateRow({
     : gateEnabled(gate);
   return (
     <Table.Tr>
-      <Table.Th scope="row" ff="monospace" fw={500} style={{ wordBreak: "break-all" }}>
+      <Table.Th scope="row" ff="monospace" fw={500}>
         {gate.name}
       </Table.Th>
       <Table.Td>

@@ -46,7 +46,7 @@ function FlagsView({
         count={countEdits(res, settings.edits)}
         onRebuild={() => rebuild.rebuild(mergeSettings(res, settings.edits))}
       />
-      <SettingsTable minWidth={960}>
+      <SettingsTable minWidth={1040} columns={flagColumns}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th scope="col">名前</Table.Th>
@@ -75,12 +75,15 @@ function FlagsView({
   );
 }
 
+/** 設定値の表の列の幅（名前、値、デフォルト値、起動時に読んだ値、説明）。 */
+const flagColumns = ["22%", "18%", "16%", "14%", "30%"] as const;
+
 function FlagRow({ flag, running, settings }: { flag: FlagSetting; running: boolean; settings: ComponentSettings }) {
   const text = Object.hasOwn(settings.edits.flags, flag.name) ? settings.edits.flags[flag.name] : flagText(flag);
   return (
     <Table.Tr>
       <Table.Th scope="row">
-        <Code style={{ wordBreak: "break-all" }}>--{flag.name}</Code>{" "}
+        <Code>--{flag.name}</Code>{" "}
         <Text component="span" size="xs" c="dimmed">
           {flag.type}
         </Text>
@@ -88,14 +91,15 @@ function FlagRow({ flag, running, settings }: { flag: FlagSetting; running: bool
       <Table.Td>
         <TextInput
           size="xs"
-          miw="12em"
           aria-label={`--${flag.name} の値`}
           value={text}
           placeholder={flag.default}
           onChange={(e) => settings.editFlag(flag.name, e.currentTarget.value)}
         />
       </Table.Td>
-      <Table.Td style={{ wordBreak: "break-all" }}>{flag.default}</Table.Td>
+      <Table.Td ff="monospace" fz="xs">
+        {flag.default}
+      </Table.Td>
       <LoadedCell running={running} loaded={flag.loaded} pending={flagPending(flag)} />
       <Table.Td>
         <Text size="xs">{flag.description}</Text>
