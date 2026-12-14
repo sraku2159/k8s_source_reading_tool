@@ -2,7 +2,9 @@ package contract
 
 import (
 	"bytes"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +17,8 @@ type SourceEditsFixture struct {
 	Edits port.SourceEdits
 	// Dir は、Export に渡す、まだないか空の絶対パスのディレクトリ。テストごとに別のもの。
 	Dir string
+	// Clock は、Save が使う時刻を決める（nil なら実装の時計のまま）。契約テストは同じ時刻を返して、同じ時刻の版の並びを確かめる。
+	Clock func(now time.Time)
 	// ReadFile は、Export が返した File（ビルドを行うマシンの中の絶対パス）の中身を返す。
 	ReadFile func(t *testing.T, file string) []byte
 }
@@ -45,8 +49,20 @@ func listIDs(vs []domain.EditVersion) []domain.EditVersionID {
 	return ids
 }
 
+// sameFiles は、a と b が順を問わず同じパスと中身のファイルを持つかを返す。
 func sameFiles(a, b []domain.EditedFile) bool {
-	return slices.EqualFunc(a, b, func(x, y domain.EditedFile) bool { return x.Path == y.Path && bytes.Equal(x.Content, y.Content) })
+	return len(a) == len(b) && !slices.ContainsFunc(a, func(x domain.EditedFile) bool {
+		return !slices.ContainsFunc(b, func(y domain.EditedFile) bool { return x.Path == y.Path && bytes.Equal(x.Content, y.Content) })
+	})
+}
+
+// cloneEdit は、版のファイルの中身まで写す。
+func cloneEdit(v domain.EditVersion) domain.EditVersion {
+	v.Files = slices.Clone(v.Files)
+	for i := range v.Files {
+		v.Files[i].Content = slices.Clone(v.Files[i].Content)
+	}
+	return v
 }
 
 // RunSourceEdits は SourceEdits の契約テスト。
@@ -55,7 +71,13 @@ func RunSourceEdits(t *testing.T, newFixture func(t *testing.T) SourceEditsFixtu
 		f := newFixture(t)
 		v := newEdit("kubernetes", "", domain.EditByAgent, "package scheduler // a\n", "package noderesources // a\n")
 		v.ID, v.CreatedAt = "given", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+		before := cloneEdit(v)
 		id := saveEdit(t, f, v)
+		if !slices.EqualFunc(v.Files, before.Files, func(x, y domain.EditedFile) bool {
+			return x.Path == y.Path && bytes.Equal(x.Content, y.Content)
+		}) || v.ID != before.ID || !v.CreatedAt.Equal(before.CreatedAt) {
+			t.Errorf("Save changed its argument to %+v, want %+v", v, before)
+		}
 		if want := domain.NewEditVersionID(v.Source, v.Commit, v.Files); id != want {
 			t.Errorf("Save returned %s, want %s", id, want)
 		}
@@ -137,6 +159,10 @@ func RunSourceEdits(t *testing.T, newFixture func(t *testing.T) SourceEditsFixtu
 
 	t.Run("ListNewestFirstWithoutContent", func(t *testing.T) {
 		f := newFixture(t)
+		if f.Clock != nil {
+			// 同じ時刻の版は、後に残したものが先に並ぶ。
+			f.Clock(time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC))
+		}
 		a := saveEdit(t, f, newEdit("kubernetes", "", domain.EditByHuman, "package scheduler // 1\n"))
 		b := saveEdit(t, f, newEdit("kubernetes", a, domain.EditByAgent, "package scheduler // 2\n", "package noderesources // 2\n"))
 		saveEdit(t, f, newEdit("etcd", "", domain.EditByHuman, "package etcd\n"))
@@ -192,6 +218,17 @@ func RunSourceEdits(t *testing.T, newFixture func(t *testing.T) SourceEditsFixtu
 		must(t, err, "Export")
 		if len(overlay) != len(v.Files) {
 			t.Fatalf("Export returned %d files, want %d", len(overlay), len(v.Files))
+		}
+		seen := map[string]bool{}
+		for _, o := range overlay {
+			rel, err := filepath.Rel(f.Dir, o.File)
+			if !filepath.IsAbs(o.File) || err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, "../") {
+				t.Errorf("Export wrote %s to %q, want an absolute path inside %s", o.Path, o.File, f.Dir)
+			}
+			if seen[o.File] {
+				t.Errorf("Export wrote two files to %s", o.File)
+			}
+			seen[o.File] = true
 		}
 		for _, file := range v.Files {
 			i := slices.IndexFunc(overlay, func(o domain.OverlayFile) bool { return o.Path == file.Path })

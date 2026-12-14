@@ -113,13 +113,13 @@ func (v EditVersion) Validate() error {
 	return nil
 }
 
-// File は、版の中で path のファイルを返す。
-func (v EditVersion) File(path string) (EditedFile, bool) {
-	i := slices.IndexFunc(v.Files, func(f EditedFile) bool { return f.Path == path })
+// File は、版の中で p のファイルを返す。中身は写して返す。
+func (v EditVersion) File(p string) (EditedFile, bool) {
+	i := slices.IndexFunc(v.Files, func(f EditedFile) bool { return f.Path == p })
 	if i < 0 {
 		return EditedFile{}, false
 	}
-	return v.Files[i], true
+	return EditedFile{Path: v.Files[i].Path, Content: slices.Clone(v.Files[i].Content)}, true
 }
 
 // OverlayFile は、ビルドに重ねる1つのファイル。Path はリポジトリからの相対パス、File は書き換えた中身を置いた、
