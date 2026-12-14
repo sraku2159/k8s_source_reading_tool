@@ -79,14 +79,16 @@ describe("ReadPage", () => {
     );
   });
 
-  it("has a resizable side panel whose values tab shows the arguments and locals of the top frame", async () => {
+  it("has a resizable side panel whose variables tab shows the arguments and locals of the top frame", async () => {
     const { getStepValues } = open("/traces/t1/read/s2");
     const handle = await screen.findByRole("separator", { name: "横のパネルの幅を変える" });
     expect(handle.getAttribute("aria-orientation")).toBe("vertical");
-    expect(screen.getByRole("tab", { name: "値" }).getAttribute("aria-selected")).toBe("true");
-    const frame = await screen.findByRole("region", { name: "今のフレームの値" });
+    expect(screen.getByRole("tab", { name: "変数" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("tab", { name: "値" })).toBeNull();
+    const frame = await screen.findByRole("region", { name: "今のフレームの変数" });
     const args = await within(frame).findByRole("list", { name: "引数" });
-    expect(within(args).getByLabelText("key").textContent).toBe('key string = "default/web"');
+    expect(within(args).getByLabelText("key").textContent).toBe('key string "default/web"');
+    expect(within(frame).queryByRole("list", { name: "ローカル変数" })).toBeNull();
     expect(getStepValues).toHaveBeenCalledWith(
       expect.objectContaining({ traceId: "t1", stepId: "s2" }),
       expect.anything(),
@@ -124,7 +126,17 @@ describe("ReadPage", () => {
     expect(router.state.location.search).toBe("?panel=steps");
     await act(() => router.navigate(-1));
     expect(router.state.location.search).toBe("");
-    expect(screen.getByRole("tab", { name: "値" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "変数" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("opens the variables tab from links made with the old name of the tab (panel=values)", async () => {
+    const { router } = open("/traces/t1/read/s2?panel=values");
+    expect((await screen.findByRole("tab", { name: "変数" })).getAttribute("aria-selected")).toBe("true");
+    expect(await screen.findByRole("region", { name: "今のフレームの変数" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "前後のステップ" }));
+    await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=steps"));
+    fireEvent.click(screen.getByRole("tab", { name: "変数" }));
+    await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=variables"));
   });
 
   it("opens the tab named in the URL and says when the step is not in the trace", async () => {

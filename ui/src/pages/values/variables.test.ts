@@ -1,0 +1,291 @@
+import { create } from "@bufbuild/protobuf";
+import { describe, expect, it } from "vitest";
+import { FrameValuesSchema, ValueSchema } from "../../gen/common/v1/common_pb";
+import {
+  childEntries,
+  frameVariableGroups,
+  maxSummaryLength,
+  notReadReason,
+  shortTypeName,
+  summarizeValue,
+  truncate,
+  variableRow,
+} from "./variables";
+
+const value = (init: Parameters<typeof create<typeof ValueSchema>>[1]) => create(ValueSchema, init);
+
+describe("shortTypeName", () => {
+  it.each([
+    ["*k8s.io/api/core/v1.Pod", "*v1.Pod"],
+    ["k8s.io/api/core/v1.Pod", "v1.Pod"],
+    ["k8s.io/kubernetes/vendor/k8s.io/api/apps/v1.Deployment", "v1.Deployment"],
+    ["[]*k8s.io/api/core/v1.Pod", "[]*v1.Pod"],
+    ["[4]k8s.io/apimachinery/pkg/types.UID", "[4]types.UID"],
+    ["map[string]*k8s.io/api/core/v1.Pod", "map[string]*v1.Pod"],
+    ["map[k8s.io/apimachinery/pkg/types.UID][]k8s.io/api/core/v1.Pod", "map[types.UID][]v1.Pod"],
+    [
+      "*k8s.io/client-go/util/workqueue.Typed[k8s.io/apimachinery/pkg/types.NamespacedName]",
+      "*workqueue.Typed[types.NamespacedName]",
+    ],
+    ["sigs.k8s.io/structured-merge-diff/v4/fieldpath.Set[string,int]", "fieldpath.Set[string,int]"],
+    [
+      "func(context.Context, *k8s.io/api/core/v1.Pod) (k8s.io/apimachinery/pkg/runtime.Object, error)",
+      "func(context.Context, *v1.Pod) (runtime.Object, error)",
+    ],
+    ["chan k8s.io/apimachinery/pkg/watch.Event", "chan watch.Event"],
+    ["<-chan struct {}", "<-chan struct {}"],
+    ["chan<- *k8s.io/client-go/tools/cache.Delta", "chan<- *cache.Delta"],
+    ["interface {}(*k8s.io/api/apps/v1.Deployment)", "interface {}(*v1.Deployment)"],
+    ["context.Context", "context.Context"],
+    ["main.T", "main.T"],
+    ["string", "string"],
+    ["", ""],
+  ])("shortens %s to %s", (type, want) => {
+    expect(shortTypeName(type)).toBe(want);
+  });
+});
+
+describe("summarizeValue", () => {
+  it.each([
+    ["an int", value({ type: "int", text: "3" }), "3"],
+    ["a bool", value({ type: "bool", text: "true" }), "true"],
+    ["a float", value({ type: "float64", text: "0.5" }), "0.5"],
+    ["a string, quoted", value({ type: "string", text: '"default/web"' }), '"default/web"'],
+    ["a nil pointer", value({ type: "*v1.Pod", text: "nil" }), "nil"],
+    ["a nil slice (eBPF)", value({ type: "[]string", text: "[]string len: 0, cap: 0, nil" }), "nil"],
+    ["a nil map (Delve)", value({ type: "map[string]string", text: "map[string]string nil" }), "nil"],
+    ["a nil interface", value({ type: "error", text: "nil" }), "nil"],
+    [
+      "a slice, by its length",
+      value({ type: "[]string", text: '[]string len: 3, cap: 4, ["a","b","c"]', children: [{}, {}, {}] }),
+      "len=3",
+    ],
+    [
+      "a slice whose elements were not all read, by its whole length",
+      value({ type: "[]int", text: "[]int len: 20, cap: 20, [1,2,...+18 more]", children: [{}, {}] }),
+      "len=20",
+    ],
+    ["an array, by the length in its type", value({ type: "[4]uint8", text: "[1,2,3,4]" }), "len=4"],
+    [
+      "a map, by its pairs of key and element",
+      value({
+        type: "map[string]string",
+        text: 'map[string]string ["app": "web", "tier": "front", ]',
+        children: [{}, {}, {}, {}],
+      }),
+      "len=2",
+    ],
+    [
+      "a map whose pairs were not all read",
+      value({ type: "map[string]int", text: 'map[string]int ["a": 1, ...+9 more]', children: [{}, {}] }),
+      "len=10",
+    ],
+    [
+      "a struct, by its first field names and the number of the rest",
+      value({
+        type: "v1.Pod",
+        text: "v1.Pod {…}",
+        children: [{ name: "TypeMeta" }, { name: "ObjectMeta" }, { name: "Spec" }, { name: "Status" }],
+      }),
+      "{TypeMeta, ObjectMeta, Spec, +1}",
+    ],
+    [
+      "a small struct, with all field names",
+      value({ type: "types.NamespacedName", children: [{ name: "Namespace" }, { name: "Name" }] }),
+      "{Namespace, Name}",
+    ],
+    ["a struct whose fields were not read", value({ type: "v1.Pod", text: "k8s.io/api/core/v1.Pod {...}" }), "{…}"],
+    [
+      "a pointer, by what it points to",
+      value({ type: "*v1.Pod", children: [{ type: "v1.Pod", children: [{ name: "TypeMeta" }] }] }),
+      "→ {TypeMeta}",
+    ],
+    ["a pointer to an int", value({ type: "*int", text: "*3", children: [{ type: "int", text: "3" }] }), "→ 3"],
+    ["a pointer whose target was not read, by its address", value({ type: "*string", text: "0xc100" }), "→ 0xc100"],
+    [
+      "a pointer written in Delve's address form",
+      value({ type: "*v1.Pod", text: "(*k8s.io/api/core/v1.Pod)(0xc000123400)" }),
+      "→ 0xc000123400",
+    ],
+    ["a pointer without an address", value({ type: "*v1.Pod", ref: "r1" }), "→ …"],
+    ["a pointer to a value without text", value({ type: "*v1.Pod", children: [{ type: "v1.Pod" }] }), "→ …"],
+    [
+      "a pointer whose children are the fields of the target",
+      value({ type: "*apps.Deployment", children: [{ name: "Name" }, { name: "Spec" }] }),
+      "→ {Name, Spec}",
+    ],
+    [
+      "an interface, by the value it holds",
+      value({
+        type: "runtime.Object",
+        concreteType: "*v1.Pod",
+        children: [{ name: "data", type: "*v1.Pod", children: [{ type: "v1.Pod", children: [{ name: "Spec" }] }] }],
+      }),
+      "→ {Spec}",
+    ],
+    [
+      "a map that was not opened (eBPF), by its address",
+      value({ type: "map[string]int", text: "map[string]int 0xc0001" }),
+      "0xc0001",
+    ],
+    [
+      "a func, without its type in front and with short type names",
+      value({ type: "func(*k8s.io/api/core/v1.Pod)", text: "func(*k8s.io/api/core/v1.Pod) 0x1234" }),
+      "0x1234",
+    ],
+    ["an unreadable value", value({ type: "error", unreadable: "optimized away" }), "読めません"],
+  ])("summarizes %s", (_, v, want) => {
+    expect(summarizeValue(v)).toBe(want);
+  });
+
+  it("cuts a long string and keeps it quoted", () => {
+    const long = `"${"a".repeat(200)}"`;
+    const got = summarizeValue(value({ type: "string", text: long }));
+    expect(Array.from(got)).toHaveLength(maxSummaryLength + 1);
+    expect(got.startsWith('"aaa')).toBe(true);
+    expect(got.endsWith('a…"')).toBe(true);
+  });
+});
+
+describe("truncate", () => {
+  it("keeps short text and cuts long text by characters, not code units", () => {
+    expect(truncate("short")).toBe("short");
+    const long = "あ".repeat(maxSummaryLength + 5);
+    expect(truncate(long)).toBe(`${"あ".repeat(maxSummaryLength - 1)}…`);
+  });
+});
+
+describe("variableRow", () => {
+  it("builds a row with a short type, the summary and the full texts for the title", () => {
+    const row = variableRow(
+      value({
+        name: "pod",
+        type: "*k8s.io/api/core/v1.Pod",
+        text: "*{...}",
+        children: [{ type: "v1.Pod", text: "{...}" }],
+      }),
+      "pod",
+      false,
+    );
+    expect(row).toEqual({
+      name: "pod",
+      type: "*v1.Pod",
+      fullType: "*k8s.io/api/core/v1.Pod",
+      summary: "→ {…}",
+      fullText: "*{...}",
+      state: "read",
+      reason: "",
+      expandable: true,
+      loadable: false,
+    });
+    expect(row.location).toBeUndefined();
+  });
+
+  it("puts the held type of an interface in parentheses, with short names", () => {
+    const row = variableRow(
+      value({
+        name: "obj",
+        type: "k8s.io/apimachinery/pkg/runtime.Object",
+        concreteType: "*k8s.io/api/apps/v1.Deployment",
+      }),
+      "obj",
+      false,
+    );
+    expect(row.type).toBe("runtime.Object(*v1.Deployment)");
+  });
+
+  it("marks an unreadable value with its reason", () => {
+    const row = variableRow(value({ name: "err", type: "error", unreadable: "optimized away" }), "err", true);
+    expect([row.state, row.summary, row.reason, row.expandable]).toEqual([
+      "unreadable",
+      "読めません",
+      "optimized away",
+      false,
+    ]);
+  });
+
+  it("marks a value whose content was not read when recording", () => {
+    const row = variableRow(value({ name: "s", type: "string", text: "(string len 12, not read)" }), "s", false);
+    expect([row.state, row.summary, row.reason]).toEqual(["notRead", "読んでいません", notReadReason]);
+  });
+
+  it("opens unread content by reading it when it can be read later, and marks it as not read otherwise", () => {
+    const pointer = value({ name: "item", type: "*string", text: "0xc100", ref: "0xc100" });
+    const later = variableRow(pointer, "item", true);
+    expect([later.state, later.expandable, later.loadable]).toEqual(["read", true, true]);
+    const recorded = variableRow(pointer, "item", false);
+    expect([recorded.state, recorded.summary, recorded.reason, recorded.expandable, recorded.loadable]).toEqual([
+      "notRead",
+      "→ 0xc100",
+      notReadReason,
+      false,
+      false,
+    ]);
+  });
+});
+
+describe("frameVariableGroups", () => {
+  it("puts the arguments before the locals and leaves out empty groups", () => {
+    const frame = create(FrameValuesSchema, { args: [{ name: "key" }], locals: [{ name: "err" }] });
+    expect(frameVariableGroups(frame).map((g) => [g.kind, g.label, g.values.length])).toEqual([
+      ["args", "引数", 1],
+      ["locals", "ローカル変数", 1],
+    ]);
+    const onlyLocals = create(FrameValuesSchema, { locals: [{ name: "err" }] });
+    expect(frameVariableGroups(onlyLocals).map((g) => g.label)).toEqual(["ローカル変数"]);
+    expect(frameVariableGroups(create(FrameValuesSchema, {}))).toEqual([]);
+  });
+});
+
+describe("childEntries", () => {
+  const names = (parent: ReturnType<typeof value>, name: string) => childEntries(parent, name).map((c) => c.name);
+
+  it("uses the field names of a struct", () => {
+    expect(names(value({ type: "v1.Pod", children: [{ name: "Spec" }, { name: "Status" }] }), "pod")).toEqual([
+      "Spec",
+      "Status",
+    ]);
+  });
+
+  it("names the target of a pointer after the pointer", () => {
+    expect(names(value({ type: "*v1.Pod", children: [{ type: "v1.Pod" }] }), "pod")).toEqual(["*pod"]);
+  });
+
+  it("names the value held by an interface after its type", () => {
+    expect(
+      names(value({ type: "runtime.Object", concreteType: "*k8s.io/api/core/v1.Pod", children: [{}] }), "obj"),
+    ).toEqual(["(*v1.Pod)"]);
+  });
+
+  it("numbers the elements of a slice", () => {
+    expect(names(value({ type: "[]string", children: [{}, {}] }), "names")).toEqual(["[0]", "[1]"]);
+  });
+
+  it("names the elements of a map after their keys", () => {
+    const labels = value({
+      type: "map[string]string",
+      children: [
+        { type: "string", text: '"app"' },
+        { type: "string", text: '"web"' },
+        { type: "string", text: '"tier"' },
+        { type: "string", text: '"front"' },
+      ],
+    });
+    const entries = childEntries(labels, "labels");
+    expect(entries.map((e) => [e.name, e.value.text])).toEqual([
+      ['"app"', '"web"'],
+      ['"tier"', '"front"'],
+    ]);
+  });
+
+  it("shows both the key and the element of a map whose keys have fields", () => {
+    const byName = value({
+      type: "map[types.NamespacedName]int",
+      children: [
+        { type: "types.NamespacedName", children: [{ name: "Name" }] },
+        { type: "int", text: "1" },
+      ],
+    });
+    expect(names(byName, "m")).toEqual(["[0] キー", "[0]"]);
+  });
+});
