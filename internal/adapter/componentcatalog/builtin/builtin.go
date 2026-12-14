@@ -1,5 +1,5 @@
 // Package builtin は port.ComponentCatalog の本物の実装。フェーズ1のコントロールプレーン（etcd、kube-apiserver、
-// kube-controller-manager、kube-scheduler）を定義する。
+// kube-controller-manager、kube-scheduler）と kube-proxy を定義する。
 //
 // 定義は components.yaml（api/catalog/v1/component.proto の ComponentCatalog を YAML で書いたもの）に置き、
 // //go:embed で組み込む（docs/decisions/0012-portable-formats.md の移す順番の4）。起動の引数をどう決めたかは、
@@ -24,6 +24,7 @@ const (
 	KubeAPIServer         domain.ComponentName = "kube-apiserver"
 	KubeControllerManager domain.ComponentName = "kube-controller-manager"
 	KubeScheduler         domain.ComponentName = "kube-scheduler"
+	KubeProxy             domain.ComponentName = "kube-proxy"
 )
 
 // KubeAPIServerSecurePort は、kube-apiserver が https で待ち受けるポート（local-up-cluster.sh の

@@ -45,9 +45,12 @@ type RuntimeLayout struct {
 	// 名前（例: etcd-0）になる。
 	ComponentBox *BoxTemplate `protobuf:"bytes,6,opt,name=component_box,json=componentBox,proto3" json:"component_box,omitempty"`
 	// other_boxes は、コンポーネントのほかに置く箱。コンポーネントの箱のあとに、書いた順に置く。
-	OtherBoxes    []*BoxTemplate `protobuf:"bytes,7,rep,name=other_boxes,json=otherBoxes,proto3" json:"other_boxes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	OtherBoxes []*BoxTemplate `protobuf:"bytes,7,rep,name=other_boxes,json=otherBoxes,proto3" json:"other_boxes,omitempty"`
+	// component_permissions は、特定のコンポーネントの箱に、component_box の権限に足して付ける権限。並べるコンポーネントに
+	// ないものは使わない。同じコンポーネントを2回書くことはできない。
+	ComponentPermissions []*ComponentPermissions `protobuf:"bytes,8,rep,name=component_permissions,json=componentPermissions,proto3" json:"component_permissions,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *RuntimeLayout) Reset() {
@@ -129,6 +132,68 @@ func (x *RuntimeLayout) GetOtherBoxes() []*BoxTemplate {
 	return nil
 }
 
+func (x *RuntimeLayout) GetComponentPermissions() []*ComponentPermissions {
+	if x != nil {
+		return x.ComponentPermissions
+	}
+	return nil
+}
+
+// ComponentPermissions は、1つのコンポーネントの箱に足す権限。
+type ComponentPermissions struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// component はコンポーネントの名前（例: kube-proxy）。
+	Component string `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
+	// permissions は足す権限（BoxTemplate.permissions と同じ値）。
+	Permissions   []string `protobuf:"bytes,2,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ComponentPermissions) Reset() {
+	*x = ComponentPermissions{}
+	mi := &file_catalog_v1_layout_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ComponentPermissions) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ComponentPermissions) ProtoMessage() {}
+
+func (x *ComponentPermissions) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_layout_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ComponentPermissions.ProtoReflect.Descriptor instead.
+func (*ComponentPermissions) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_layout_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ComponentPermissions) GetComponent() string {
+	if x != nil {
+		return x.Component
+	}
+	return ""
+}
+
+func (x *ComponentPermissions) GetPermissions() []string {
+	if x != nil {
+		return x.Permissions
+	}
+	return nil
+}
+
 // BoxTemplate は箱の形。
 type BoxTemplate struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -150,7 +215,7 @@ type BoxTemplate struct {
 
 func (x *BoxTemplate) Reset() {
 	*x = BoxTemplate{}
-	mi := &file_catalog_v1_layout_proto_msgTypes[1]
+	mi := &file_catalog_v1_layout_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -162,7 +227,7 @@ func (x *BoxTemplate) String() string {
 func (*BoxTemplate) ProtoMessage() {}
 
 func (x *BoxTemplate) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_layout_proto_msgTypes[1]
+	mi := &file_catalog_v1_layout_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -175,7 +240,7 @@ func (x *BoxTemplate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BoxTemplate.ProtoReflect.Descriptor instead.
 func (*BoxTemplate) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_layout_proto_rawDescGZIP(), []int{1}
+	return file_catalog_v1_layout_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *BoxTemplate) GetName() string {
@@ -236,7 +301,7 @@ type MountTemplate struct {
 
 func (x *MountTemplate) Reset() {
 	*x = MountTemplate{}
-	mi := &file_catalog_v1_layout_proto_msgTypes[2]
+	mi := &file_catalog_v1_layout_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -248,7 +313,7 @@ func (x *MountTemplate) String() string {
 func (*MountTemplate) ProtoMessage() {}
 
 func (x *MountTemplate) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_layout_proto_msgTypes[2]
+	mi := &file_catalog_v1_layout_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -261,7 +326,7 @@ func (x *MountTemplate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MountTemplate.ProtoReflect.Descriptor instead.
 func (*MountTemplate) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_layout_proto_rawDescGZIP(), []int{2}
+	return file_catalog_v1_layout_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *MountTemplate) GetVolume() string {
@@ -296,7 +361,7 @@ var File_catalog_v1_layout_proto protoreflect.FileDescriptor
 
 const file_catalog_v1_layout_proto_rawDesc = "" +
 	"\n" +
-	"\x17catalog/v1/layout.proto\x12\x12kaidoku.catalog.v1\"\x97\x02\n" +
+	"\x17catalog/v1/layout.proto\x12\x12kaidoku.catalog.v1\"\xf6\x02\n" +
 	"\rRuntimeLayout\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\anetwork\x18\x02 \x01(\tR\anetwork\x12\x1d\n" +
@@ -306,7 +371,11 @@ const file_catalog_v1_layout_proto_rawDesc = "" +
 	"\avolumes\x18\x05 \x03(\tR\avolumes\x12D\n" +
 	"\rcomponent_box\x18\x06 \x01(\v2\x1f.kaidoku.catalog.v1.BoxTemplateR\fcomponentBox\x12@\n" +
 	"\vother_boxes\x18\a \x03(\v2\x1f.kaidoku.catalog.v1.BoxTemplateR\n" +
-	"otherBoxes\"\xcc\x01\n" +
+	"otherBoxes\x12]\n" +
+	"\x15component_permissions\x18\b \x03(\v2(.kaidoku.catalog.v1.ComponentPermissionsR\x14componentPermissions\"V\n" +
+	"\x14ComponentPermissions\x12\x1c\n" +
+	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12 \n" +
+	"\vpermissions\x18\x02 \x03(\tR\vpermissions\"\xcc\x01\n" +
 	"\vBoxTemplate\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\bworkload\x18\x02 \x01(\tR\bworkload\x12\x1a\n" +
@@ -333,21 +402,23 @@ func file_catalog_v1_layout_proto_rawDescGZIP() []byte {
 	return file_catalog_v1_layout_proto_rawDescData
 }
 
-var file_catalog_v1_layout_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_catalog_v1_layout_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_catalog_v1_layout_proto_goTypes = []any{
-	(*RuntimeLayout)(nil), // 0: kaidoku.catalog.v1.RuntimeLayout
-	(*BoxTemplate)(nil),   // 1: kaidoku.catalog.v1.BoxTemplate
-	(*MountTemplate)(nil), // 2: kaidoku.catalog.v1.MountTemplate
+	(*RuntimeLayout)(nil),        // 0: kaidoku.catalog.v1.RuntimeLayout
+	(*ComponentPermissions)(nil), // 1: kaidoku.catalog.v1.ComponentPermissions
+	(*BoxTemplate)(nil),          // 2: kaidoku.catalog.v1.BoxTemplate
+	(*MountTemplate)(nil),        // 3: kaidoku.catalog.v1.MountTemplate
 }
 var file_catalog_v1_layout_proto_depIdxs = []int32{
-	1, // 0: kaidoku.catalog.v1.RuntimeLayout.component_box:type_name -> kaidoku.catalog.v1.BoxTemplate
-	1, // 1: kaidoku.catalog.v1.RuntimeLayout.other_boxes:type_name -> kaidoku.catalog.v1.BoxTemplate
-	2, // 2: kaidoku.catalog.v1.BoxTemplate.mounts:type_name -> kaidoku.catalog.v1.MountTemplate
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	2, // 0: kaidoku.catalog.v1.RuntimeLayout.component_box:type_name -> kaidoku.catalog.v1.BoxTemplate
+	2, // 1: kaidoku.catalog.v1.RuntimeLayout.other_boxes:type_name -> kaidoku.catalog.v1.BoxTemplate
+	1, // 2: kaidoku.catalog.v1.RuntimeLayout.component_permissions:type_name -> kaidoku.catalog.v1.ComponentPermissions
+	3, // 3: kaidoku.catalog.v1.BoxTemplate.mounts:type_name -> kaidoku.catalog.v1.MountTemplate
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_catalog_v1_layout_proto_init() }
@@ -361,7 +432,7 @@ func file_catalog_v1_layout_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_catalog_v1_layout_proto_rawDesc), len(file_catalog_v1_layout_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
