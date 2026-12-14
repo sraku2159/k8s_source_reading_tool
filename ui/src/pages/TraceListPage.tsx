@@ -5,6 +5,7 @@ import type { TraceSummary } from "../gen/ui/v1/ui_pb";
 import { Loading } from "./component/Loading";
 import { compareCount, comparePair, toggleSelection, traceCompareUrl } from "./trace/compareSelection";
 import { RecordingBadge } from "./trace/RecordingBadge";
+import { RecordingControl } from "./trace/RecordingControl";
 import { kindParam, objectLabel, operationLabel, traceListUrl } from "./trace/traceList";
 import { formatDateTime } from "./trace/traceView";
 import { useTraceList } from "./trace/useTraceList";
@@ -12,6 +13,7 @@ import { useTraceList } from "./trace/useTraceList";
 /**
  * 保存したトレースの一覧。送信した時刻の新しいものから順に並べ、押すとそのトレースを開く。URL の kind
  * （例: ?kind=Deployment）で、送信したオブジェクトの種類を絞る。2つ選ぶと、並べて比べるページを開ける。
+ * 上には、kubectl など画面の外から送るときに記録を始めるボタンを置く（RecordingControl）。
  */
 export function TraceListPage() {
   const [params] = useSearchParams();
@@ -21,6 +23,7 @@ export function TraceListPage() {
       <Title order={1} size="h2">
         トレースの一覧
       </Title>
+      <RecordingControl />
       {kind ? (
         <Text size="sm" aria-label="絞り込み">
           種類が {kind} のトレースだけを出しています。

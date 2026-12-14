@@ -1,0 +1,64 @@
+import { Alert, Anchor, Button, Group, Paper, Stack, Text } from "@mantine/core";
+import { useId } from "react";
+import { Link } from "react-router";
+import { RecordingBadge } from "./RecordingBadge";
+import { traceUrl } from "./traceList";
+import { useRecording, type RecordingStatus } from "./useRecording";
+
+/**
+ * 送信を待たずに記録を始めるボタンと、記録の途中ならその記録へのリンクと終えるボタン。kubectl など、画面の外から
+ * オブジェクトを送るときに使う（TraceService.StartRecording）。置く場所に依らないよう、記録の状態はここで読む。
+ */
+export function RecordingControl() {
+  const { status, start, stop, startError, stopError, pending } = useRecording();
+  return (
+    <RecordingControlView status={status} start={start} stop={stop} error={startError ?? stopError} pending={pending} />
+  );
+}
+
+interface RecordingControlViewProps {
+  status: RecordingStatus;
+  start: () => void;
+  stop: () => void;
+  /** 始めるか終えるのに失敗したときの文。 */
+  error: string | undefined;
+  /** 始めるか終える応答を待っているか。 */
+  pending: boolean;
+}
+
+/** RecordingControl の表示。記録の状態が分からないときも、始めるボタンを出す（押して失敗すれば理由を出す）。 */
+function RecordingControlView({ status, start, stop, error, pending }: RecordingControlViewProps) {
+  const hintId = useId();
+  return (
+    <Paper component="section" aria-label="画面の外から送るときの記録" withBorder p="sm" radius="sm">
+      <Stack gap="xs">
+        {status.state === "recording" ? (
+          <Group justify="space-between" gap="xs">
+            <Group gap="xs">
+              <RecordingBadge finished={false} />
+              <Anchor component={Link} to={traceUrl(status.traceId)} viewTransition size="sm">
+                記録中のトレースを見る
+              </Anchor>
+            </Group>
+            <Button variant="default" onClick={stop} loading={pending}>
+              記録を終える
+            </Button>
+          </Group>
+        ) : (
+          <Group gap="sm">
+            <Button onClick={start} loading={pending} aria-describedby={hintId}>
+              記録を始める
+            </Button>
+            <Text id={hintId} size="sm">
+              kubectl など、この画面の外から送る前に押します
+            </Text>
+          </Group>
+        )}
+        <Text size="xs" c="dimmed">
+          この記録では、送ったオブジェクトが分からないので、関係する処理への絞り込みはしません。
+        </Text>
+        {error ? <Alert color="red">{error}</Alert> : null}
+      </Stack>
+    </Paper>
+  );
+}
