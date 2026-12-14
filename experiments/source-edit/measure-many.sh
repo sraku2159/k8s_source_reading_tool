@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # measure-many.sh は、書き換えを何回も重ねたときのビルドの時間とビルドのキャッシュの増え方を測る
-# （docs/experiments/0026-source-edit.md の「何回も書き換えたとき」）。
+# （docs/decisions/0029-source-edit-versions.md の「前提と制約」）。
 #
 # 使い方: measure-many.sh <Kubernetes の作業ツリー> <結果の CSV>
 #
