@@ -100,10 +100,13 @@ describe("SnapshotDumpPage", () => {
     expect(dump.stacks.map((r) => [r.snapshotId, r.component, r.goroutine])).toEqual([["s1", "kube-apiserver", 7n]]);
     const args = screen.getByRole("list", { name: "引数" });
     const obj = within(args).getByRole("listitem", { name: "obj" });
-    expect(obj.textContent).toContain("obj runtime.Object(*apps.Deployment)");
-    fireEvent.click(within(obj).getByRole("button", { name: "obj の中身を読む" }));
+    // まだ読んでいない中身は、開くときに読む。
+    expect(obj.textContent).toBe("▸ obj runtime.Object(*apps.Deployment) → …");
+    fireEvent.click(within(obj).getByRole("button", { name: "obj を開く" }));
     const content = await screen.findByRole("list", { name: "obj の中身" });
-    expect(within(content).getByRole("listitem", { name: "Name" }).textContent).toBe('Name string = "web"');
+    expect(within(content).getByRole("listitem", { name: "Name" }).textContent).toBe('Name string "web"');
+    expect(within(obj).getByRole("button", { name: "obj を開く" }).getAttribute("aria-expanded")).toBe("true");
+    expect(obj.textContent).toContain("obj *apps.Deployment → {Name}");
     expect(dump.loads.map((r) => [r.snapshotId, r.component, r.ref])).toEqual([["s1", "kube-apiserver", "r1"]]);
   });
 
@@ -115,7 +118,7 @@ describe("SnapshotDumpPage", () => {
     });
     open(dump.service);
     await openStackOf7();
-    fireEvent.click(screen.getByRole("button", { name: "obj の中身を読む" }));
+    fireEvent.click(screen.getByRole("button", { name: "obj を開く" }));
     const alert = await screen.findByRole("alert", { name: "obj の読み込みの失敗" });
     expect(alert.textContent).toContain("スタックを開き直してください");
     fireEvent.click(screen.getByRole("button", { name: "スタックを開き直す" }));

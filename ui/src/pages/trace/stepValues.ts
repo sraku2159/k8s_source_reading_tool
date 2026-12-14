@@ -40,11 +40,6 @@ export function describeValueType(value: Pick<Value, "type" | "concreteType">): 
   return value.type === "" ? value.concreteType : `${value.type}(${value.concreteType})`;
 }
 
-/** 値の1行の表示。読めなかった値は理由を出す。 */
-export function describeValueText(value: Pick<Value, "text" | "unreadable">): string {
-  return value.unreadable === "" ? value.text : `読めませんでした（${value.unreadable}）`;
-}
-
 /**
  * まだ読んでいない中身がある値か。ポインタの先などは、記録のときに開ききれなかったら ref だけを持つ（domain.Value.Ref）。
  * 開いた子の値があるなら、そちらを出す。
@@ -53,23 +48,11 @@ export function hasUnreadContent(value: Pick<Value, "ref" | "children" | "unread
   return value.ref !== "" && value.children.length === 0 && value.unreadable === "";
 }
 
-/**
- * 記録した値で、記録した深さより先にある中身の知らせ。記録した値は記録のあとからは読めないので、
- * スナップショットかブレークポイントで開くよう伝える（docs/requirements.md の「詳しく記録する関数」）。
- */
-export const beyondRecordedDepthNote =
-  "（記録したときには中身を読んでいません。スナップショットかブレークポイントで開けます）";
-
-/** 値の木を開けるか（子の値があるか）。 */
-export function hasChildren(value: Pick<Value, "children">): boolean {
-  return value.children.length > 0;
-}
-
 /** GetStepValues の失敗を状態にする。not_found は、そのステップに値が記録されていないことを表す。 */
 export function stepValuesErrorState(err: unknown): StepValuesState {
   const e = ConnectError.from(err);
   if (e.code === Code.NotFound) {
     return { state: "none" };
   }
-  return { state: "failed", message: failureMessage("値の取得", e) };
+  return { state: "failed", message: failureMessage("変数の取得", e) };
 }
