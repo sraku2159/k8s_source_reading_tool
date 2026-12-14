@@ -36,18 +36,71 @@ export function frameVariableGroups(values: Pick<FrameValues, "args" | "locals">
 }
 
 /**
- * 変数が置かれている場所。まだ値（common.v1.Value）にはなく（#127 で試している）、分かるようになったら行に付ける。
- * static は、パッケージの変数を置く data と BSS の領域。
+ * 値が置かれている空間。core の値（domain.Value）の Space と PointsTo に合わせる（実験 0027、#555）。値（common.v1.Value）に
+ * 空間の項目が入ったら、そこから行に付ける。分からない空間（proto の SPACE_UNSPECIFIED、古い記録）は undefined にする。
+ *
+ * - register: 変数そのものがレジスタにある
+ * - stack: その goroutine のスタック
+ * - heap: ヒープ
+ * - data: 初期値のあるグローバル変数（.data、.noptrdata）
+ * - bss: 初期値のないグローバル変数（.bss、.noptrbss）
+ * - rodata: 読み出し専用のデータ
+ * - text: コード
+ * - runtime: ランタイムが自分で管理するメモリ（ほかの goroutine のスタックなど）
+ * - other: そのほか（mmap、C のメモリ）
  */
-export type VariableLocation = "stack" | "heap" | "register" | "static";
+export type VariableSpace = "register" | "stack" | "heap" | "data" | "bss" | "rodata" | "text" | "runtime" | "other";
 
-/** 置き場所のバッジの文字。 */
-export const variableLocationLabels: Record<VariableLocation, string> = {
+/** 空間のバッジの文字。 */
+export const variableSpaceLabels: Record<VariableSpace, string> = {
+  register: "レジスタ",
   stack: "スタック",
   heap: "ヒープ",
-  register: "レジスタ",
-  static: "data・BSS",
+  data: "data",
+  bss: "BSS",
+  rodata: "rodata",
+  text: "コード",
+  runtime: "ランタイム",
+  other: "そのほか",
 };
+
+/** 1行の変数が置かれている空間と番地、指す先の空間。core の値の Space、Address、PointsTo に対応する。 */
+export interface VariablePlace {
+  /** この値そのものがある空間。 */
+  space?: VariableSpace;
+  /** この値の番地（`0xc000…` の形）。レジスタにあるときと、分からないときは undefined。 */
+  address?: string;
+  /** ポインタ、スライス、文字列、map、チャネル、関数、interface の値が指す先の空間。 */
+  pointsTo?: VariableSpace;
+}
+
+/** 空間のバッジ1つ。label はバッジの文字、title はマウスを置いたときに出す説明。 */
+export interface SpaceBadge {
+  kind: "space" | "pointsTo";
+  label: string;
+  title: string;
+}
+
+/**
+ * 行に出す空間のバッジ。この値がある空間、指す先の空間の順に並べる。分からない空間のバッジは出さない。
+ * 指す先のバッジは、要約の「→」と同じ向きの記号で始める。
+ */
+export function spaceBadges({ space, address, pointsTo }: VariablePlace): SpaceBadge[] {
+  const badges: SpaceBadge[] = [];
+  if (space) {
+    const label = variableSpaceLabels[space];
+    badges.push({
+      kind: "space",
+      label,
+      title: address ? `この値がある空間: ${label}（番地 ${address}）` : `この値がある空間: ${label}`,
+    });
+  }
+  if (pointsTo) {
+    const label = variableSpaceLabels[pointsTo];
+    badges.push({ kind: "pointsTo", label: `→ ${label}`, title: `指す先の空間: ${label}` });
+  }
+  return badges;
+}
 
 /**
  * 型の名前から、パッケージのパスを除く。修飾された名前は、パスの最後の要素（パッケージの名前）と型の名前だけを残す
@@ -104,8 +157,8 @@ export interface VariableRow {
   expandable: boolean;
   /** まだ読んでいない中身があり、開くと読みに行くか。 */
   loadable: boolean;
-  /** 置き場所。分からなければ undefined で、バッジを出さない。 */
-  location?: VariableLocation;
+  /** 置かれている空間と番地、指す先の空間。分からなければ空で、バッジを出さない。 */
+  place: VariablePlace;
 }
 
 /**
@@ -122,6 +175,7 @@ export function variableRow(value: Value, name: string, canLoad: boolean): Varia
     fullText: value.text,
     expandable: value.children.length > 0 || (unread && canLoad),
     loadable: unread && canLoad,
+    place: {},
   };
   if (value.unreadable !== "") {
     return { ...base, summary: unreadableSummary, state: "unreadable", reason: value.unreadable };
