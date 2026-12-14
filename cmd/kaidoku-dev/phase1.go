@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 
+	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/container"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -43,9 +44,34 @@ func (i phase1Images) byRole() map[string]string {
 }
 
 // phase1Definition は、フェーズ1の並べ方の型（phase1Layout）に沿って、components を1台ずつ別々のコンテナに置く
-// 構成を返す。
+// 構成を返す。kube-apiserver の箱は、https のポートを Mac の localhost に出す（Mac の kubectl から触れるため。
+// Issue #541）。
 func phase1Definition(components []domain.ComponentName, images phase1Images) (domain.RuntimeDefinition, error) {
-	return expandLayout(phase1Layout(), components, images.byRole())
+	def, err := expandLayout(phase1Layout(), components, images.byRole())
+	if err != nil {
+		return domain.RuntimeDefinition{}, err
+	}
+	return publishComponentPorts(def, map[domain.ComponentName][]int{
+		componentbuiltin.KubeAPIServer: {componentbuiltin.KubeAPIServerSecurePort},
+	})
+}
+
+// publishComponentPorts は、def の箱のうち ports にあるコンポーネントを置いた箱に、Mac の localhost に出すポートを
+// 足した定義を返す。def は変えない。ポートが重なれば Validate の誤りを返す。
+func publishComponentPorts(def domain.RuntimeDefinition, ports map[domain.ComponentName][]int) (domain.RuntimeDefinition, error) {
+	boxes := slices.Clone(def.Placement)
+	for i, b := range boxes {
+		for _, w := range b.Workloads {
+			if w.Kind == domain.WorkloadComponent {
+				boxes[i].HostPorts = slices.Concat(b.HostPorts, ports[w.Component])
+			}
+		}
+	}
+	def.Placement = boxes
+	if err := def.Validate(); err != nil {
+		return domain.RuntimeDefinition{}, err
+	}
+	return def, nil
 }
 
 // boxCommand は、フェーズ1の箱のコンテナで PID 1 として動かすコマンド（container.Config.Command）を返す。

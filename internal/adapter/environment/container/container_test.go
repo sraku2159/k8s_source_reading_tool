@@ -294,6 +294,25 @@ func TestCreateTranslatesTheBox(t *testing.T) {
 
 // 同じ定義と同じ証明書と鍵で2回目の Create をしても、動いているコンテナには何もしない（起動し直さず、証明書と鍵も
 // 置き直さない）。2回目の `up` でクラスタを止めないため（Issue #443）。
+// Box.HostPorts のポートは Mac の localhost だけに同じ番号で出し、変えると箱を作り直す（Issue #541）。
+func TestCreatePublishesHostPortsOnTheLoopback(t *testing.T) {
+	d := newFakeDocker()
+	env := newEnvironment(t, d)
+	if _, err := env.Create(t.Context(), testSet()); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	set := testSet()
+	set.Boxes[1].HostPorts = []int{2379}
+	if _, err := env.Create(t.Context(), set); err != nil {
+		t.Fatalf("Create with a host port: %v", err)
+	}
+	etcd, _ := d.container("kaidoku-test-etcd-0")
+	got := strings.Join(etcd.args, " ")
+	if !strings.Contains(got, "--publish 127.0.0.1:2379:2379") || strings.Contains(got, "8080") {
+		t.Errorf("etcd-0 was not made again to publish only its host port on the loopback:\n%s", got)
+	}
+}
+
 func TestCreateAgainLeavesUnchangedBoxesRunning(t *testing.T) {
 	d := newFakeDocker()
 	env := newEnvironment(t, d)

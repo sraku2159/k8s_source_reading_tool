@@ -60,7 +60,9 @@ func parseUpOptions(command string, args []string, stderr io.Writer) (upOptions,
 	opts := upOptions{}
 	fs := flag.NewFlagSet("kaidoku-dev "+command, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.StringVar(&opts.docker, "docker", "docker", "docker 互換の CLI（OrbStack の docker など）")
+	if command != kubeconfigCommand {
+		fs.StringVar(&opts.docker, "docker", "docker", "docker 互換の CLI（OrbStack の docker など）")
+	}
 	if command == upCommand {
 		fs.StringVar(&opts.context, "context", ".", "Dockerfile のあるディレクトリ（kaidoku-dev のリポジトリ）")
 	}
@@ -74,7 +76,7 @@ func parseUpOptions(command string, args []string, stderr io.Writer) (upOptions,
 	if fs.NArg() > 0 {
 		return upOptions{}, fmt.Errorf("%s: unexpected arguments %q", command, fs.Args())
 	}
-	if opts.docker == "" {
+	if opts.docker == "" && command != kubeconfigCommand {
 		return upOptions{}, fmt.Errorf("%s: -docker must not be empty", command)
 	}
 	if opts.state == "" {

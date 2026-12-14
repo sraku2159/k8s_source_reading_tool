@@ -62,6 +62,14 @@ func TestPhase1Definition(t *testing.T) {
 			t.Errorf("box %s mounts %v, want a data volume at %s: %v", b.Name, b.Mounts, boxDir, wantData)
 		}
 		w := b.Workloads[0]
+		// Mac の localhost に出すのは kube-apiserver の https のポートだけ（UI のポートは定義の UIPort）。
+		wantPorts := []int(nil)
+		if w.Kind == domain.WorkloadComponent && w.Component == componentbuiltin.KubeAPIServer {
+			wantPorts = []int{componentbuiltin.KubeAPIServerSecurePort}
+		}
+		if !slices.Equal(b.HostPorts, wantPorts) {
+			t.Errorf("box %s publishes %v, want %v", b.Name, b.HostPorts, wantPorts)
+		}
 		switch w.Kind {
 		case domain.WorkloadComponent:
 			placed[w.Component] = true

@@ -17,7 +17,7 @@ import (
 // 使わない。docker compose などの特定のツールを使うかは、実装の中の選択にする。
 //
 // 権限（domain.Permission）は、実装がその Box の種類の Linux の権限（capability、seccomp、tracefs のマウントなど）に
-// 読み替える。外に出すポートは UI（set.UIPort）だけで、Mac の localhost だけに出す。
+// 読み替える。外に出すポートは UI（set.UIPort）と Box.HostPorts だけで、Mac の localhost だけに出す。
 type Environment interface {
 	// Create は set の Box、共有の置き場、内側のネットワークを作って起動し、つなぎ先を返す。すでに同じ定義で
 	// あれば作り直さず、止まっていれば起動する。set.Credentials は同じ定義かどうかの比べに含めない。各 Box には、

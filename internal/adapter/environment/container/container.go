@@ -27,6 +27,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -243,9 +244,13 @@ func boxOptions(set domain.BoxSet, b domain.Box) []string {
 			args = append(args, "--cap-add", "SYS_PTRACE")
 		}
 	}
+	// 外に出すポートは、UI と Box.HostPorts だけで、Mac の localhost だけに出す（CLAUDE.md の「構造の決まり」）。
+	ports := slices.Clone(b.HostPorts)
 	if ui := uiPort(set, b); ui > 0 {
-		// 外に出すポートは UI だけで、Mac の localhost だけに出す（CLAUDE.md の「構造の決まり」）。
-		args = append(args, "--publish", "127.0.0.1:"+strconv.Itoa(ui)+":"+strconv.Itoa(ui))
+		ports = append(ports, ui)
+	}
+	for _, p := range ports {
+		args = append(args, "--publish", "127.0.0.1:"+strconv.Itoa(p)+":"+strconv.Itoa(p))
 	}
 	return args
 }
