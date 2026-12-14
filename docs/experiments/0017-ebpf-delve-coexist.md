@@ -76,3 +76,12 @@ eBPF は `main.handle` の入口、行（`-N -l` では2つめの文、最適化
 - エージェントが、デバッガを外したあと、同じプロセスの追跡の観測する箇所を置き直す（Delve が先のときに消えた uprobe を戻す）。
 
 残ること: 確かめたのは x86_64 の開発環境だけで、Apple Silicon（arm64 の割り込みの命令は brk）と、実際の Kubernetes のコンポーネントでは試していない。原因の説明は推測のまま。
+
+## 追記: arm64 では関数の名前で置いても番地が重なる（2026-12-14、Issue #531）
+
+Mac（Apple Silicon）の通しテストで、kube-controller-manager の syncDeployment に関数の名前で置いたブレークポイントで一度も止まらなかった（#438）。Go 1.27.4 で同じ形の関数を amd64 と arm64 でビルドして比べると、Delve が関数の名前で置く番地（DWARF の prologue_end。Delve v1.27.2 `pkg/proc/bininfo.go:389` FirstPCAfterPrologue）は、amd64 では eBPF の入口の uprobe（スタックの確かめの次）よりフレームを作る命令のぶん後ろにあるが、arm64 では同じ番地だった。上の「関数の名前で置くと番地がずれる」は amd64 だけで成り立つ。
+
+Delve のアダプタで、関数の名前で置いた番地が eBPF の入口の uprobe と同じなら、次の命令に置き直す（`internal/adapter/delve/probeentry.go`）。行で置くブレークポイントは、これまでどおり案A のまま。
+
+05-detail:306（etcd の Txn）が Mac でも通ったのは、Txn が絶えず呼ばれ、送信で記録が始まって uprobe が付く前に止まったためと見ている（推測）。
+
