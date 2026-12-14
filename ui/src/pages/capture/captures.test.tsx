@@ -157,7 +157,7 @@ describe("CaptureDumpPage", () => {
     await screen.findByRole("list", { name: "goroutine 9 のスタック" });
     expect(fake.stacks.map((r) => [r.captureId, r.goroutine])).toEqual([["c1", 9n]]);
     fireEvent.click(screen.getByRole("button", { name: /syncDeployment の引数とローカル変数/ }));
-    fireEvent.click(await screen.findByRole("button", { name: /中身を読む/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "key を開く" }));
     await screen.findByText('"default/web"');
     expect(fake.loads.map((r) => [r.captureId, r.ref])).toEqual([["c1", "r1"]]);
   });

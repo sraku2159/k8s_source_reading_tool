@@ -1,0 +1,162 @@
+import { create } from "@bufbuild/protobuf";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FrameValuesSchema, ValueSchema, type Value } from "../../gen/common/v1/common_pb";
+import { UiProvider } from "../../ui/UiProvider";
+import { FrameVariables, VariableLine, type LoadValue } from "./ValueTree";
+import { variableRow } from "./variables";
+
+afterEach(cleanup);
+
+const frame = create(FrameValuesSchema, {
+  args: [
+    {
+      name: "pod",
+      type: "*k8s.io/api/core/v1.Pod",
+      text: "*k8s.io/api/core/v1.Pod {...}",
+      children: [
+        {
+          type: "k8s.io/api/core/v1.Pod",
+          text: "k8s.io/api/core/v1.Pod {...}",
+          children: [
+            {
+              name: "ObjectMeta",
+              type: "k8s.io/apimachinery/pkg/apis/meta/v1.ObjectMeta",
+              children: [{ name: "Name", type: "string", text: '"web"' }],
+            },
+            { name: "Replicas", type: "int32", text: "3" },
+          ],
+        },
+      ],
+    },
+    { name: "key", type: "string", text: '"default/web"' },
+  ],
+  locals: [
+    { name: "err", type: "error", unreadable: "optimized away" },
+    { name: "item", type: "*string", text: "0xc100", ref: "0xc100" },
+  ],
+});
+
+function renderVariables(load?: LoadValue) {
+  return render(
+    <UiProvider>
+      <FrameVariables values={frame} load={load} />
+    </UiProvider>,
+  );
+}
+
+describe("FrameVariables", () => {
+  it("shows the arguments and the locals as groups, one row per variable with a short type and a summary", () => {
+    renderVariables();
+    const args = screen.getByRole("list", { name: "引数" });
+    expect(within(args).getByLabelText("pod").textContent).toBe("▸ pod *v1.Pod → {ObjectMeta, Replicas}");
+    expect(within(args).getByLabelText("key").textContent).toBe('key string "default/web"');
+    expect(within(args).getByText("*v1.Pod").getAttribute("title")).toBe("*k8s.io/api/core/v1.Pod");
+    expect(within(args).getByText('"default/web"').getAttribute("title")).toBe('"default/web"');
+    const locals = screen.getByRole("list", { name: "ローカル変数" });
+    expect(
+      within(locals)
+        .getAllByRole("listitem")
+        .map((li) => li.getAttribute("aria-label")),
+    ).toEqual(["err", "item"]);
+  });
+
+  it("opens and closes one level at a time", () => {
+    renderVariables();
+    const pod = screen.getByLabelText("pod");
+    const toggle = within(pod).getByRole("button", { name: "pod を開く" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(within(pod).queryByRole("list", { name: "pod の中身" })).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const target = within(pod).getByRole("list", { name: "pod の中身" });
+    const deref = within(target).getByLabelText("*pod");
+    expect(deref.textContent).toBe("▸ *pod v1.Pod {ObjectMeta, Replicas}");
+    // 1つ下だけを開き、その下は閉じたまま。
+    expect(within(deref).queryByRole("list", { name: "*pod の中身" })).toBeNull();
+
+    fireEvent.click(within(deref).getByRole("button", { name: "*pod を開く" }));
+    const fields = within(deref).getByRole("list", { name: "*pod の中身" });
+    expect(within(fields).getByLabelText("ObjectMeta").textContent).toBe("▸ ObjectMeta v1.ObjectMeta {Name}");
+    expect(within(fields).getByLabelText("Replicas").textContent).toBe("Replicas int32 3");
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(within(pod).queryByRole("list", { name: "pod の中身" })).toBeNull();
+  });
+
+  it("dims a value that could not be read and shows the reason when it is pressed", () => {
+    renderVariables();
+    const err = screen.getByLabelText("err");
+    expect(err.textContent).toBe("err error 読めません");
+    const reason = within(err).getByRole("button", { name: "err を読めなかった理由" });
+    expect(reason.getAttribute("title")).toBe("読めませんでした: optimized away");
+    expect(within(err).queryByRole("note")).toBeNull();
+
+    fireEvent.click(reason);
+    expect(reason.getAttribute("aria-expanded")).toBe("true");
+    expect(within(err).getByRole("note", { name: "err を読めなかった理由" }).textContent).toBe(
+      "読めませんでした: optimized away",
+    );
+    fireEvent.keyDown(reason, { key: "Escape" });
+    expect(within(err).queryByRole("note")).toBeNull();
+  });
+
+  it("dims recorded content that was not read, and reads it on opening when it can be read later", async () => {
+    const loaded = create(ValueSchema, {
+      type: "*string",
+      text: '*"web"',
+      children: [{ type: "string", text: '"web"' }],
+    });
+    const load = vi.fn((): Promise<Value> => Promise.resolve(loaded));
+
+    renderVariables();
+    const recorded = screen.getByLabelText("item");
+    expect(within(recorded).queryByRole("button", { name: "item を開く" })).toBeNull();
+    fireEvent.click(within(recorded).getByRole("button", { name: "item の中身を読んでいない理由" }));
+    expect(within(recorded).getByRole("note").textContent).toBe(
+      "記録したときには中身を読んでいません。スナップショットかブレークポイントで開けます。",
+    );
+    cleanup();
+
+    renderVariables(load);
+    const item = screen.getByLabelText("item");
+    expect(item.textContent).toBe("▸ item *string → 0xc100");
+    fireEvent.click(within(item).getByRole("button", { name: "item を開く" }));
+    expect(load).toHaveBeenCalledWith("0xc100");
+    const content = await within(item).findByRole("list", { name: "item の中身" });
+    expect(within(content).getByLabelText("*item").textContent).toBe('*item string "web"');
+    expect(item.firstElementChild?.textContent).toBe('▾ item *string → "web"');
+  });
+
+  it("says why the content could not be read", async () => {
+    renderVariables(() => Promise.reject(new Error("中身を読めませんでした（空の応答）")));
+    fireEvent.click(screen.getByRole("button", { name: "item を開く" }));
+    expect((await screen.findByRole("alert", { name: "item の読み込みの失敗" })).textContent).toBe(
+      "中身を読めませんでした（空の応答）",
+    );
+  });
+});
+
+describe("VariableLine", () => {
+  const value = create(ValueSchema, { name: "pod", type: "*v1.Pod", text: "nil" });
+
+  it("shows no location badge while the location is not known", () => {
+    render(
+      <UiProvider>
+        <VariableLine row={variableRow(value, "pod", false)} />
+      </UiProvider>,
+    );
+    expect(screen.getByText("pod").parentElement?.textContent).toBe("pod *v1.Pod nil");
+  });
+
+  it("shows the location as a small badge when it is known", () => {
+    render(
+      <UiProvider>
+        <VariableLine row={{ ...variableRow(value, "pod", false), location: "heap" }} />
+      </UiProvider>,
+    );
+    expect(screen.getByText("pod").parentElement?.textContent).toBe("pod *v1.Pod nil ヒープ");
+  });
+});
