@@ -1,10 +1,13 @@
-import { useEffect, useEffectEvent } from "react";
-import { Link, Outlet, useParams, useSearchParams } from "react-router";
+import { Alert, Anchor, Badge, Button, Code, Grid, Group, Paper, Stack, Text, Title } from "@mantine/core";
+import { useEffect, useEffectEvent, type CSSProperties, type ReactNode } from "react";
+import { Link, useOutlet, useParams, useSearchParams } from "react-router";
 import type { Trace } from "../gen/ui/v1/ui_pb";
+import { Loading } from "./component/Loading";
 import { OverheadSummaryView } from "./overhead/OverheadSummaryView";
 import { snapshotsUrl } from "./snapshot/snapshots";
 import { TakeSnapshot } from "./snapshot/TakeSnapshot";
 import { CaptureMarkList } from "./trace/CaptureMarkList";
+import { RecordingBadge } from "./trace/RecordingBadge";
 import { objectLabel, operationLabel } from "./trace/traceList";
 import {
   buildTraceView,
@@ -29,6 +32,7 @@ import { useTrace } from "./trace/useTrace";
  * 1つのトレース。コンポーネントをまたいだ処理のステップを記録した順に並べ、workqueue で1回の処理にまとまった
  * ステップと、繰り返したステップの回数を示し、最後に関連付けられなかった処理を出す。記録の途中は、加わった
  * ステップを足していく。子のページ（ステップ）も表示し、読んだトレースを子のページに渡す（TraceOutlet）。
+ * ステップを開いているときは、広い画面ではトレースとステップを左右に並べる。
  * 送信したデータに関係しない処理はデフォルトで隠し、URL の unrelated=show で出す（リンクで同じ表示を渡せるように）。
  * 記録の途中は記録の状態を読み、記録が終わったら取り直して、関連付けと関係しない処理の分け方を出す。
  * 記録の途中に取ったスナップショットは、ステップの並びの取った時刻の位置にマークとして出す。記録の途中は、
@@ -39,16 +43,28 @@ import { useTrace } from "./trace/useTrace";
 export function TracePage() {
   const { traceId = "" } = useParams();
   return (
-    <section>
-      <h1>トレース {traceId}</h1>
+    <Stack component="section" gap="md">
+      <Title order={1} size="h2" style={{ overflowWrap: "anywhere" }}>
+        トレース {traceId}
+      </Title>
       {/* 別のトレースに移ったら、状態を新しくする。 */}
       <TraceBody key={traceId} traceId={traceId} />
-    </section>
+    </Stack>
   );
 }
 
+/** 右に並べたステップを、ページを下へ動かしても見えたままにする（ヘッダーの高さ 48px の下に止める）。 */
+const stepPaneStyle: CSSProperties = {
+  position: "sticky",
+  top: "calc(48px + var(--mantine-spacing-md))",
+  maxHeight: "calc(100dvh - 48px - 2 * var(--mantine-spacing-md))",
+  overflowY: "auto",
+};
+
 function TraceBody({ traceId }: { traceId: string }) {
   const { trace, reload } = useTrace(traceId);
+  // 開いているステップ（子のページの URL の stepId）。並びの中のその行を目立たせる。
+  const { stepId } = useParams();
   const recording = trace.state === "loaded" && trace.trace.result === undefined;
   const { status } = useRecording({ active: recording });
   // 終わったと分かったときに1回だけ取り直す（状態を読み直すたびには取り直さない）。
@@ -59,76 +75,127 @@ function TraceBody({ traceId }: { traceId: string }) {
       onEnded();
     }
   }, [ended]);
+  const step = useOutlet({ trace } satisfies TraceOutlet);
+  const summary = <TraceSummary trace={trace} reload={reload} selected={stepId} />;
+  if (!step) {
+    return summary;
+  }
   return (
-    <>
-      <TraceSummary trace={trace} reload={reload} />
-      <Outlet context={{ trace } satisfies TraceOutlet} />
-    </>
+    <Grid gap="md" align="flex-start">
+      <Grid.Col span={{ base: 12, lg: 6 }}>{summary}</Grid.Col>
+      <Grid.Col span={{ base: 12, lg: 6 }} style={stepPaneStyle}>
+        {step}
+      </Grid.Col>
+    </Grid>
   );
 }
 
-function TraceSummary({ trace, reload }: ReturnType<typeof useTrace>) {
+function TraceSummary({ trace, reload, selected }: ReturnType<typeof useTrace> & { selected: string | undefined }) {
   const [params] = useSearchParams();
   const showUnrelated = params.get(unrelatedParam) === "show";
   switch (trace.state) {
     case "loading":
-      return <p>トレースを取得中</p>;
+      return <Loading>トレースを取得中</Loading>;
     case "failed":
-      return <p role="alert">{trace.message}</p>;
+      return <Alert color="red">{trace.message}</Alert>;
     case "loaded":
       return (
-        <>
-          {trace.reloadError ? <p role="alert">{trace.reloadError}</p> : null}
-          <TraceContent trace={trace.trace} view={buildTraceView(trace.trace, { showUnrelated })} reload={reload} />
-        </>
+        <Stack gap="md">
+          {trace.reloadError ? <Alert color="red">{trace.reloadError}</Alert> : null}
+          <TraceContent
+            trace={trace.trace}
+            view={buildTraceView(trace.trace, { showUnrelated })}
+            reload={reload}
+            selected={selected}
+          />
+        </Stack>
       );
   }
 }
 
-function TraceContent({ trace, view, reload }: { trace: Trace; view: TraceView; reload: () => void }) {
+interface TraceContentProps {
+  trace: Trace;
+  view: TraceView;
+  reload: () => void;
+  selected: string | undefined;
+}
+
+function TraceContent({ trace, view, reload, selected }: TraceContentProps) {
   const op = operationLabel(trace.header?.object?.operation);
   return (
     <>
-      <p>
-        {objectLabel(trace.header?.object)}
-        {op ? ` の${op}` : null}
-        {" ・ "}
-        <time>{formatDateTime(trace.header?.startedAt)}</time>
-        {" ・ "}
+      <Group gap="xs" wrap="wrap">
+        <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+          {objectLabel(trace.header?.object)}
+          {op ? ` の${op}` : null}
+          {" ・ "}
+          <time>{formatDateTime(trace.header?.startedAt)}</time>
+        </Text>
+        <Text size="sm" span>
+          <RecordingBadge finished={!view.recording}>
+            <time>{formatDateTime(trace.result?.finishedAt)}</time>
+          </RecordingBadge>
+        </Text>
         {view.recording ? (
-          <>
-            <span aria-label="記録の状態">記録中</span>{" "}
-            <button type="button" onClick={reload}>
-              トレースを読み直す
-            </button>
-          </>
-        ) : (
-          <span aria-label="記録の状態">完了 {formatDateTime(trace.result?.finishedAt)}</span>
-        )}
-      </p>
+          <Button variant="default" onClick={reload}>
+            トレースを読み直す
+          </Button>
+        ) : null}
+      </Group>
       {view.recording ? <TakeSnapshot onDone={reload} linkToList /> : null}
       <OverheadSummaryView trace={trace} />
       <UnrelatedToggle view={view} />
-      {view.rows.length === 0 ? <p>まだステップがありません。</p> : null}
+      {view.rows.length === 0 ? <Text size="sm">まだステップがありません。</Text> : null}
       {view.rows.length > 0 || trace.snapshots.length > 0 || trace.restarts.length > 0 ? (
-        <ol aria-label="ステップ" style={{ listStyle: "none", padding: 0 }}>
+        <RowList label="ステップ">
           {interleaveMarks(view.rows, mergeMarks(trace.snapshots, trace.restarts)).map((line, i) => {
             switch (line.kind) {
               case "step":
-                return <StepItem key={line.row.step.id} row={line.row} />;
+                return <StepItem key={line.row.step.id} row={line.row} selected={line.row.step.id === selected} />;
               case "snapshot":
                 return <SnapshotMarkItem key={`snapshot-${line.mark.id}`} mark={line.mark} />;
               case "restart":
                 return <RestartMarkItem key={`restart-${i}`} mark={line.mark} />;
             }
           })}
-        </ol>
+        </RowList>
       ) : null}
       <CaptureMarkList trace={trace} view={view} />
       <MergeList view={view} />
       <RepetitionList view={view} />
-      <UnmatchedList view={view} />
+      <UnmatchedList view={view} selected={selected} />
     </>
+  );
+}
+
+/** 枠で囲んだ行の並び。行のあいだに区切り線を引く。 */
+function RowList({ label, children }: { label?: string; children: ReactNode }) {
+  return (
+    <Paper withBorder radius="sm">
+      <ol aria-label={label} style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {children}
+      </ol>
+    </Paper>
+  );
+}
+
+/**
+ * RowList の1行。上に区切り線を引く（最初の行の線は、上に1px ずらして枠の線に重ねる）。label は行の
+ * aria-label、style は行ごとの背景や薄さ。
+ */
+function Row({ label, style, children }: { label: string; style?: CSSProperties; children: ReactNode }) {
+  return (
+    <Group
+      component="li"
+      aria-label={label}
+      gap={6}
+      px="sm"
+      py={4}
+      wrap="wrap"
+      style={{ borderTop: "1px solid var(--mantine-color-default-border)", marginTop: -1, ...style }}
+    >
+      {children}
+    </Group>
   );
 }
 
@@ -152,47 +219,101 @@ function UnrelatedToggle({ view }: { view: TraceView }) {
       return next;
     });
   return (
-    <p aria-label="関係しない処理">
-      {shown
-        ? `送信したデータに関係しない処理 ${view.unrelatedCount} 件も、薄い行で出しています。`
-        : `送信したデータに関係しない処理 ${view.unrelatedCount} 件を隠しています。`}{" "}
-      <button type="button" onClick={toggle}>
+    <Group gap="xs" aria-label="関係しない処理">
+      <Text size="sm" c="dimmed">
+        {shown
+          ? `送信したデータに関係しない処理 ${view.unrelatedCount} 件も、薄い行で出しています。`
+          : `送信したデータに関係しない処理 ${view.unrelatedCount} 件を隠しています。`}
+      </Text>{" "}
+      <Button variant="default" onClick={toggle}>
         {shown ? "関係しない処理を隠す" : "関係しない処理も出す"}
-      </button>
-    </p>
+      </Button>
+    </Group>
   );
 }
 
-function StepItem({ row }: { row: StepRow }) {
+/** 行の頭の、薄い色の等幅の文字（順番と時刻）。 */
+function Dim({ children }: { children: ReactNode }) {
+  return (
+    <Text span size="xs" c="dimmed" ff="monospace">
+      {children}
+    </Text>
+  );
+}
+
+function StepItem({ row, selected = false }: { row: StepRow; selected?: boolean }) {
   const { step, merge, repetition } = row;
   return (
-    <li aria-label={`ステップ ${row.order}`} style={row.unrelated ? { opacity: 0.55 } : undefined}>
-      {row.order}. {step.time ? <time>{formatClock(step.time)} </time> : null}
-      <Link to={`steps/${encodeURIComponent(step.id)}`}>{step.component}</Link> {describeStep(step)}
+    <Row
+      label={`ステップ ${row.order}`}
+      style={{
+        opacity: row.unrelated ? 0.55 : undefined,
+        background: selected ? "var(--mantine-color-blue-light)" : undefined,
+      }}
+    >
+      <Dim>{row.order}.</Dim>{" "}
+      {step.time ? (
+        <>
+          <Dim>
+            <time>{formatClock(step.time)}</time>
+          </Dim>{" "}
+        </>
+      ) : null}
+      <Anchor component={Link} to={`steps/${encodeURIComponent(step.id)}`} size="sm" fw={500}>
+        {step.component}
+      </Anchor>{" "}
+      <Code style={{ overflowWrap: "anywhere" }}>{describeStep(step)}</Code>
       {merge ? (
-        <span aria-label="まとまり">
+        <>
           {" "}
-          ［まとまり {merge.group}: {merge.size} 件を workqueue が1回で処理］
-        </span>
+          <Badge
+            aria-label="まとまり"
+            variant="light"
+            color="blue"
+            title={`${merge.size} 件を workqueue が1回で処理しました`}
+          >
+            まとまり {merge.group}（{merge.size} 件）
+          </Badge>
+        </>
       ) : null}
       {repetition ? (
-        <span aria-label="繰り返し">
+        <>
           {" "}
-          ［繰り返し {repetition.nth}/{repetition.count} 回目］
-        </span>
+          <Badge aria-label="繰り返し" variant="light" color="grape">
+            繰り返し {repetition.nth}/{repetition.count} 回目
+          </Badge>
+        </>
       ) : null}
-      {row.unrelated ? <span aria-label="関係しない"> ［関係しない］</span> : null}
-    </li>
+      {row.unrelated ? (
+        <>
+          {" "}
+          <Badge aria-label="関係しない" variant="light" color="gray">
+            関係しない
+          </Badge>
+        </>
+      ) : null}
+    </Row>
   );
 }
 
 /** ステップの並びの中の、スナップショットのマーク。押すとスナップショットの一覧のその行を開く。 */
 function SnapshotMarkItem({ mark }: { mark: SnapshotMarkRow }) {
   return (
-    <li aria-label={`スナップショット ${mark.id}`}>
-      ［スナップショット］ {mark.takenAt ? <time>{formatClock(mark.takenAt)} </time> : null}
-      <Link to={snapshotsUrl(mark.id)}>{mark.id}</Link>
-    </li>
+    <Row label={`スナップショット ${mark.id}`} style={{ background: "var(--mantine-color-teal-light)" }}>
+      <Badge variant="filled" color="teal">
+        スナップショット
+      </Badge>{" "}
+      {mark.takenAt ? (
+        <>
+          <Dim>
+            <time>{formatClock(mark.takenAt)}</time>
+          </Dim>{" "}
+        </>
+      ) : null}
+      <Anchor component={Link} to={snapshotsUrl(mark.id)} size="sm">
+        {mark.id}
+      </Anchor>
+    </Row>
   );
 }
 
@@ -200,11 +321,34 @@ function SnapshotMarkItem({ mark }: { mark: SnapshotMarkRow }) {
 function RestartMarkItem({ mark }: { mark: RestartMarkRow }) {
   const reason = describeRestartReason(mark.reason);
   return (
-    <li aria-label={`${mark.component} の起動し直し`}>
-      ［起動し直し］ {mark.at ? <time>{formatClock(mark.at)} </time> : null}
-      {mark.component} を起動し直しました{reason ? `（${reason}）` : ""}。ここから後の {mark.component}{" "}
-      のステップは、新しいプロセスのものです
-    </li>
+    <Row label={`${mark.component} の起動し直し`} style={{ background: "var(--mantine-color-orange-light)" }}>
+      <Badge variant="filled" color="orange">
+        起動し直し
+      </Badge>{" "}
+      {mark.at ? (
+        <>
+          <Dim>
+            <time>{formatClock(mark.at)}</time>
+          </Dim>{" "}
+        </>
+      ) : null}
+      <Text span size="sm">
+        {mark.component} を起動し直しました{reason ? `（${reason}）` : ""}。ここから後の {mark.component}{" "}
+        のステップは、新しいプロセスのものです
+      </Text>
+    </Row>
+  );
+}
+
+/** 見出しと、枠で囲んだ中身の1区切り。 */
+function TraceSection({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Stack component="section" aria-label={label} gap="xs">
+      <Title order={2} size="h3">
+        {label}
+      </Title>
+      {children}
+    </Stack>
   );
 }
 
@@ -213,17 +357,16 @@ function MergeList({ view }: { view: TraceView }) {
     return null;
   }
   return (
-    <section aria-label="1回の処理にまとまったステップ">
-      <h2>1回の処理にまとまったステップ</h2>
-      <ul>
+    <TraceSection label="1回の処理にまとまったステップ">
+      <Stack component="ul" gap={4} m={0} pl="md">
         {view.merges.map((m) => (
-          <li key={m.group}>
+          <Text component="li" size="sm" key={m.group}>
             まとまり {m.group}: ステップ {formatOrders(m.rows)} の {m.rows.length} 件を、workqueue が1回で処理しました
             {m.key ? `（${formatKey(m.key)}）` : ""}
-          </li>
+          </Text>
         ))}
-      </ul>
-    </section>
+      </Stack>
+    </TraceSection>
   );
 }
 
@@ -232,36 +375,34 @@ function RepetitionList({ view }: { view: TraceView }) {
     return null;
   }
   return (
-    <section aria-label="繰り返したステップ">
-      <h2>繰り返したステップ</h2>
-      <ul>
+    <TraceSection label="繰り返したステップ">
+      <Stack component="ul" gap={4} m={0} pl="md">
         {view.repetitions.map((r) => (
-          <li key={`${r.component}/${r.probe}`}>
+          <Text component="li" size="sm" key={`${r.component}/${r.probe}`}>
             {r.component} の {r.probe}: {r.rows.length} 回（ステップ {formatOrders(r.rows)}）
-          </li>
+          </Text>
         ))}
-      </ul>
-    </section>
+      </Stack>
+    </TraceSection>
   );
 }
 
-function UnmatchedList({ view }: { view: TraceView }) {
+function UnmatchedList({ view, selected }: { view: TraceView; selected: string | undefined }) {
   // 関連付けは完了したときに決まるので、記録の途中は出さない。
   if (view.recording) {
     return null;
   }
   return (
-    <section aria-label="関連付けられなかった処理">
-      <h2>関連付けられなかった処理</h2>
+    <TraceSection label="関連付けられなかった処理">
       {view.unmatched.length === 0 ? (
-        <p>ありません。</p>
+        <Text size="sm">ありません。</Text>
       ) : (
-        <ol style={{ listStyle: "none", padding: 0 }}>
+        <RowList>
           {view.unmatched.map((row) => (
-            <StepItem key={row.step.id} row={row} />
+            <StepItem key={row.step.id} row={row} selected={row.step.id === selected} />
           ))}
-        </ol>
+        </RowList>
       )}
-    </section>
+    </TraceSection>
   );
 }

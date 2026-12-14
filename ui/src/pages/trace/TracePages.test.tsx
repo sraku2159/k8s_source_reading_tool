@@ -120,11 +120,11 @@ describe("TracePage", () => {
     const steps = await screen.findByRole("list", { name: "ステップ" });
     expect(stepTexts(steps)).toEqual([
       "1. kube-apiserver createHandler",
-      "2. kube-controller-manager workqueue-add ［まとまり 1: 2 件を workqueue が1回で処理］ ［繰り返し 1/2 回目］",
-      "3. kube-controller-manager workqueue-add ［まとまり 1: 2 件を workqueue が1回で処理］ ［繰り返し 2/2 回目］",
-      "4. kube-controller-manager syncDeployment ［繰り返し 1/3 回目］",
-      "5. kube-controller-manager syncDeployment ［繰り返し 2/3 回目］",
-      "6. kube-controller-manager syncDeployment ［繰り返し 3/3 回目］",
+      "2. kube-controller-manager workqueue-add まとまり 1（2 件） 繰り返し 1/2 回目",
+      "3. kube-controller-manager workqueue-add まとまり 1（2 件） 繰り返し 2/2 回目",
+      "4. kube-controller-manager syncDeployment 繰り返し 1/3 回目",
+      "5. kube-controller-manager syncDeployment 繰り返し 2/3 回目",
+      "6. kube-controller-manager syncDeployment 繰り返し 3/3 回目",
     ]);
     expect(screen.getByLabelText("記録の状態").textContent).toMatch(/^完了 /);
     const merges = screen.getByRole("region", { name: "1回の処理にまとまったステップ" });
@@ -201,8 +201,8 @@ describe("TracePage", () => {
     expect(screen.queryByRole("region", { name: "関連付けられなかった処理" })).toBeNull();
     expect(stepTexts(steps)).toEqual([
       "1. kube-apiserver createHandler",
-      "2. kube-controller-manager syncDeployment ［繰り返し 1/2 回目］",
-      "3. kube-controller-manager syncDeployment ［繰り返し 2/2 回目］",
+      "2. kube-controller-manager syncDeployment 繰り返し 1/2 回目",
+      "3. kube-controller-manager syncDeployment 繰り返し 2/2 回目",
     ]);
 
     act(() => {
@@ -267,7 +267,7 @@ describe("TracePage", () => {
     fireEvent.click(screen.getByRole("button", { name: "関係しない処理も出す" }));
     await vi.waitFor(() => expect(router.state.location.search).toBe("?unrelated=show"));
     await vi.waitFor(() => expect(within(steps).getAllByRole("listitem")).toHaveLength(7));
-    expect(stepTexts(steps).at(-1)).toBe("9. kube-controller-manager renewLease ［関係しない］");
+    expect(stepTexts(steps).at(-1)).toBe("9. kube-controller-manager renewLease 関係しない");
     // 切り替えでは取り直さない。
     expect(requests).toEqual([true]);
 
@@ -317,10 +317,10 @@ describe("TracePage restarts", () => {
     const steps = await screen.findByRole("list", { name: "ステップ" });
     expect(stepTexts(steps)).toEqual([
       "1. kube-scheduler schedulePod",
-      "［スナップショット］ snap1",
-      "［起動し直し］ kube-scheduler を起動し直しました（止めているあいだにリーダーを失って終わったため）。ここから後の kube-scheduler のステップは、新しいプロセスのものです",
+      "スナップショット snap1",
+      "起動し直し kube-scheduler を起動し直しました（止めているあいだにリーダーを失って終わったため）。ここから後の kube-scheduler のステップは、新しいプロセスのものです",
       "2. kube-scheduler schedulePod",
-      "［起動し直し］ kube-controller-manager を起動し直しました。ここから後の kube-controller-manager のステップは、新しいプロセスのものです",
+      "起動し直し kube-controller-manager を起動し直しました。ここから後の kube-controller-manager のステップは、新しいプロセスのものです",
     ]);
     expect(within(steps).getByRole("listitem", { name: "kube-scheduler の起動し直し" })).toBeTruthy();
   });
@@ -343,7 +343,7 @@ describe("TracePage snapshots", () => {
     const steps = await screen.findByRole("list", { name: "ステップ" });
     expect(stepTexts(steps)).toEqual([
       "1. kube-apiserver createHandler",
-      "［スナップショット］ snap1",
+      "スナップショット snap1",
       "2. kube-scheduler schedulePod",
     ]);
     // 記録が終わったトレースでは、取るボタンを出さない。
@@ -375,7 +375,7 @@ describe("TracePage snapshots", () => {
       "/snapshots#snapshot-snap2",
     );
     const steps = screen.getByRole("list", { name: "ステップ" });
-    await vi.waitFor(() => expect(stepTexts(steps).at(-1)).toBe("［スナップショット］ snap2"));
+    await vi.waitFor(() => expect(stepTexts(steps).at(-1)).toBe("スナップショット snap2"));
   });
 });
 
