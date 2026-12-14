@@ -19,6 +19,7 @@ func TestContract(t *testing.T) {
 			Name: "etcd-0", Kind: domain.BoxContainer, Provider: "fake", Image: "kaidoku-dev:test",
 			Workloads:   []domain.Workload{domain.ComponentWorkload("etcd", 0)},
 			Permissions: []domain.Permission{domain.PermissionEBPF, domain.PermissionPtrace},
+			HostPorts:   []int{2379},
 		}
 		set := domain.BoxSet{
 			Name: "kaidoku-contract", Provider: "fake", Network: "kaidoku-contract", AgentPort: 7070, UIPort: 8080,

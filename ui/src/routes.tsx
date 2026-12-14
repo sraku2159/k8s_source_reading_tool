@@ -2,6 +2,7 @@ import { Layout } from "./Layout";
 import { BreakpointPage } from "./pages/BreakpointPage";
 import { CaptureDumpPage } from "./pages/CaptureDumpPage";
 import { DetailedFunctionPage } from "./pages/DetailedFunctionPage";
+import { DevComponentsRoute } from "./pages/dev/DevComponentsRoute";
 import { ComponentPage } from "./pages/ComponentPage";
 import { ComponentSettingsPage } from "./pages/ComponentSettingsPage";
 import { OverviewPage } from "./pages/OverviewPage";
@@ -119,6 +120,13 @@ export const routes: PageRoute[] = [
             goal: (p) => `ステップ ${p.stepId ?? ""} を読む`,
           },
         ],
+      },
+      // 開発者が部品の見え方を確かめるページ。ナビ（Layout の navItems）には出さず、URL を開いて見る。
+      {
+        id: "dev-components",
+        path: "dev/components",
+        Component: DevComponentsRoute,
+        goal: () => "部品の一覧を見る",
       },
     ],
   },

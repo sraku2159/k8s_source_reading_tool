@@ -393,6 +393,9 @@ type Endpoints struct {
 	// UI は、Mac のブラウザから UI を開くアドレス（host:port）。ホストはループバックにする。
 	// 組にバックエンドの Box がなければ空。
 	UI string
+	// HostPorts は、Box.HostPorts のポートから、Mac からそのポートを開くアドレス（host:port）へ。ホストは
+	// ループバックで、ポートは同じ番号にする。HostPorts を持つ Box がなければ空。
+	HostPorts map[int]string
 }
 
 // BoxState は Box の状態。
