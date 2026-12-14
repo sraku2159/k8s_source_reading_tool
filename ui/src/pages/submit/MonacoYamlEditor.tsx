@@ -5,7 +5,7 @@ import type { YamlEditorProps } from "./YamlEditor";
 
 /**
  * Monaco Editor と monaco-yaml の YAML のエディタ。スキーマを monaco-yaml に渡し、フィールドにホバーすると説明を、
- * 補完でフィールドと選択肢を出す。React.lazy で読むので、既定の export にする。
+ * 補完でフィールドと選択肢を出す。React.lazy で読むので、default export にする。
  */
 export default function MonacoYamlEditor({ label, value, onChange, schema, schemaId }: YamlEditorProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -56,5 +56,17 @@ export default function MonacoYamlEditor({ label, value, onChange, schema, schem
     void setManifestSchema(schemaId, schema);
   }, [schemaId, schema]);
 
-  return <div ref={host} role="group" aria-label={label} style={{ height: "60vh", border: "1px solid #ccc" }} />;
+  // 枠の色と角の丸みは Mantine の CSS 変数で決める（ダークモードで色が変わるように）。ホバーと補完の表示が枠の外へはみ出せるよう、overflow は変えない。
+  return (
+    <div
+      ref={host}
+      role="group"
+      aria-label={label}
+      style={{
+        height: "60vh",
+        border: "1px solid var(--mantine-color-default-border)",
+        borderRadius: "var(--mantine-radius-sm)",
+      }}
+    />
+  );
 }

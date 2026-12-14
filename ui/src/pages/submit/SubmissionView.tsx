@@ -1,7 +1,10 @@
+import { Alert, Anchor, Button, Code, Group, List, Paper, Stack, Text, Title } from "@mantine/core";
 import { Link } from "react-router";
 import type { SubmitObjectResponse } from "../../gen/ui/v1/ui_pb";
+import { Loading } from "../component/Loading";
 import { traceListUrl, traceUrl } from "../trace/traceList";
 import type { RecordingStatus } from "../trace/useRecording";
+import { FactList } from "./FactList";
 import { describeRecordingFailure, kindLabel, operations, type Operation } from "./submit";
 import type { Submission, SubmittedManifest } from "./useSubmission";
 
@@ -22,31 +25,37 @@ export function SubmissionView({
     case "idle":
       return null;
     case "submitting":
-      return <p>送信中</p>;
+      return <Loading>送信中</Loading>;
     case "failed":
       return (
-        <p role="alert" aria-label="送信の失敗">
+        <Alert color="red" aria-label="送信の失敗">
           {submission.message}
-        </p>
+        </Alert>
       );
     case "notRecorded":
       return (
-        <section role="alert" aria-label="記録を始められなかった">
-          <p>記録を始められなかったので、送信しませんでした。</p>
-          <ul aria-label="記録を始められなかった理由">
-            {submission.failures.map((f, i) => (
-              <li key={i}>{describeRecordingFailure(f)}</li>
-            ))}
-          </ul>
-          <p>詳しく: {submission.message}</p>
-          {/* 送った同じマニフェストを、記録なしで送り直す。エディタの今の中身ではない（送ったものと理由を対にするため）。 */}
-          <p>
-            記録しないで送ると、この送信のトレースは残りません。{" "}
-            <button type="button" onClick={() => resendWithoutRecording(submission.submitted)}>
-              記録なしで送る
-            </button>
-          </p>
-        </section>
+        <Alert color="red" aria-label="記録を始められなかった">
+          <Stack gap="xs">
+            <Text size="sm" fw={600}>
+              記録を始められなかったので、送信しませんでした。
+            </Text>
+            <List size="sm" aria-label="記録を始められなかった理由">
+              {submission.failures.map((f, i) => (
+                <List.Item key={i}>{describeRecordingFailure(f)}</List.Item>
+              ))}
+            </List>
+            <Text size="sm">
+              詳しく: <Code style={{ wordBreak: "break-all" }}>{submission.message}</Code>
+            </Text>
+            {/* 送った同じマニフェストを、記録なしで送り直す。エディタの今の中身ではない（送ったものと理由を対にするため）。 */}
+            <Group gap="sm">
+              <Text size="sm">記録しないで送ると、この送信のトレースは残りません。</Text>
+              <Button variant="default" onClick={() => resendWithoutRecording(submission.submitted)}>
+                記録なしで送る
+              </Button>
+            </Group>
+          </Stack>
+        </Alert>
       );
     case "done":
       return (
@@ -73,34 +82,41 @@ function SubmitResult({
 }) {
   const label = operations.find((op) => op.value === operation)?.label ?? operation;
   return (
-    <section aria-label="送信の結果">
-      <h2>{label}しました</h2>
-      {withoutRecording ? <p>記録なしで送ったので、この送信のトレースはありません。</p> : null}
-      <dl>
-        <dt>種類</dt>
-        <dd>{result.kind ? kindLabel(result.kind) : ""}</dd>
-        <dt>namespace</dt>
-        <dd>{result.namespace || "（なし）"}</dd>
-        <dt>名前</dt>
-        <dd>{result.name}</dd>
-        <dt>uid</dt>
-        <dd>{result.uid}</dd>
-        <dt>resourceVersion</dt>
-        <dd>{result.resourceVersion}</dd>
-      </dl>
-      {/* 送信とトレースの対応は応答にないので、記録の途中ならそのトレースを、そうでなければ送信した種類で絞った
-          トレースの一覧を開く。送信の直後は、送信で始まった記録の途中のはず。 */}
-      {withoutRecording ? null : (
-        <p>
-          {recording.state === "recording" ? (
-            <>
-              <Link to={traceUrl(recording.traceId)}>記録中のトレースを見る</Link>
-              {" ・ "}
-            </>
-          ) : null}
-          <Link to={traceListUrl(result.kind?.kind)}>この種類のトレースを見る</Link>
-        </p>
-      )}
-    </section>
+    <Paper component="section" aria-label="送信の結果" withBorder p="sm" radius="sm">
+      <Stack gap="sm">
+        <Title order={2} size="h3">
+          {label}しました
+        </Title>
+        {withoutRecording ? (
+          <Text size="sm" c="dimmed">
+            記録なしで送ったので、この送信のトレースはありません。
+          </Text>
+        ) : null}
+        <FactList
+          monospace
+          facts={[
+            { label: "種類", value: result.kind ? kindLabel(result.kind) : "" },
+            { label: "namespace", value: result.namespace || "（なし）" },
+            { label: "名前", value: result.name },
+            { label: "uid", value: result.uid },
+            { label: "resourceVersion", value: result.resourceVersion },
+          ]}
+        />
+        {/* 送信とトレースの対応は応答にないので、記録の途中ならそのトレースを、そうでなければ送信した種類で絞った
+            トレースの一覧を開く。送信の直後は、送信で始まった記録の途中のはず。 */}
+        {withoutRecording ? null : (
+          <Group gap="md">
+            {recording.state === "recording" ? (
+              <Anchor component={Link} to={traceUrl(recording.traceId)} size="sm">
+                記録中のトレースを見る
+              </Anchor>
+            ) : null}
+            <Anchor component={Link} to={traceListUrl(result.kind?.kind)} size="sm">
+              この種類のトレースを見る
+            </Anchor>
+          </Group>
+        )}
+      </Stack>
+    </Paper>
   );
 }
