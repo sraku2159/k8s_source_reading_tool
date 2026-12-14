@@ -1,15 +1,15 @@
 import { Badge, Box, Group, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useClickOutside } from "@mantine/hooks";
-import { useId, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { Fragment, useId, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { errorText } from "../../api/failure";
 import type { FrameValues, Value } from "../../gen/common/v1/common_pb";
 import { ExpandToggle } from "./ExpandToggle";
 import {
   childEntries,
   frameVariableGroups,
-  variableLocationLabels,
+  spaceBadges,
   variableRow,
-  type VariableLocation,
+  type VariablePlace,
   type VariableRow,
 } from "./variables";
 import "./variables.css";
@@ -102,7 +102,7 @@ function VariableItem({ value, name, load }: { value: Value; name: string; load?
 }
 
 /**
- * 変数の1行。開くボタン、名前、短い型の名前、中身の要約、置き場所のバッジを横に並べる。行の文字（textContent）は
+ * 変数の1行。開くボタン、名前、短い型の名前、中身の要約、空間のバッジを横に並べる。行の文字（textContent）は
  * 「名前 型 要約」の並びにする。読めなかった値は要約を薄く出し、押すと理由を出す。
  */
 export function VariableLine({
@@ -142,7 +142,7 @@ export function VariableLine({
       ) : (
         <Summary row={row} />
       )}
-      <LocationBadge location={row.location} />
+      <SpaceBadges place={row.place} />
     </Group>
   );
 }
@@ -207,17 +207,21 @@ function ReasonPopover({ label, summary, reason }: { label: string; summary: str
 
 const popoverStyle: CSSProperties = { position: "absolute", top: "100%", left: 0, zIndex: 10, width: 280 };
 
-/** 変数の置き場所の小さなバッジ。置き場所が分からなければ何も出さない。 */
-export function LocationBadge({ location }: { location: VariableLocation | undefined }) {
-  if (!location) {
-    return null;
-  }
-  return (
-    <>
+/** 変数が置かれている空間と、指す先の空間の小さなバッジ。空間が分からなければ何も出さない。 */
+export function SpaceBadges({ place }: { place: VariablePlace }) {
+  return spaceBadges(place).map((badge) => (
+    <Fragment key={badge.kind}>
       {" "}
-      <Badge size="xs" variant="light" color="neutral" radius="sm" style={{ flexShrink: 0 }}>
-        {variableLocationLabels[location]}
+      <Badge
+        size="xs"
+        variant="light"
+        color="neutral"
+        radius="sm"
+        title={badge.title}
+        style={{ flexShrink: 0, textTransform: "none" }}
+      >
+        {badge.label}
       </Badge>
-    </>
-  );
+    </Fragment>
+  ));
 }
