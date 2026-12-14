@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agenttest"
 	dumperfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/procdump/fake"
 	builderfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/fake"
 	codenavigatorfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/codenavigator/fake"
@@ -98,6 +99,7 @@ func init() {
 	tracers.Register(Fake, func(Env) (port.Tracer, error) { return tracerfake.New(), nil })
 	debuggers.Register(Fake, func(Env) (port.Debugger, error) { return debuggerfake.New(), nil })
 	dumpers.Register(Fake, func(Env) (agent.Dumper, error) { return dumperfake.New(), nil })
+	sandboxes.Register(Fake, func(Env) (agent.SandboxAPI, error) { return agenttest.NewSandboxes(), nil })
 	correlationRules.Register(Fake, func(Env) ([]port.CorrelationRule, error) {
 		return []port.CorrelationRule{correlationrulefake.Rule{
 			RuleName: "workqueue-key", Kind: domain.KeyWorkqueueKey, Field: "key", MergeProbe: "workqueue-add",

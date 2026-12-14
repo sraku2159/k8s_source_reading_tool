@@ -18,6 +18,9 @@ import (
 type ServerConfig struct {
 	// Heartbeat は、流れの中で空のメッセージを送る間隔。0 なら DefaultHeartbeat。
 	Heartbeat time.Duration
+	// Sandboxes は、NewServer が SandboxService で受け付ける Pod のサンドボックス（模擬する Node の Box だけ。
+	// docs/decisions/0024-pod-sandbox-and-node-runtime.md）。nil なら受け付けない（呼び出し側には CodeUnimplemented）。
+	Sandboxes agent.SandboxAPI
 }
 
 // NewHandler は、api を Connect で受け付けるハンドラと、それを置くパスを返す。相手の確かめ方（mTLS）は、
@@ -39,6 +42,9 @@ func NewServer(api agent.API, creds domain.AgentCredentials, cfg ServerConfig) (
 	}
 	mux := http.NewServeMux()
 	mux.Handle(NewHandler(api, cfg))
+	if cfg.Sandboxes != nil {
+		mux.Handle(NewSandboxHandler(cfg.Sandboxes))
+	}
 	return &http.Server{
 		Handler:           mux,
 		TLSConfig:         tlsConfig,
