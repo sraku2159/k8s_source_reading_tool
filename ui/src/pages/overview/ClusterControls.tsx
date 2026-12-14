@@ -1,18 +1,32 @@
 import { Code } from "@connectrpc/connect";
+import { Alert, Button, Group, Loader, Paper, Stack, Text, Title, type ButtonProps } from "@mantine/core";
 import { failureMessage } from "../../api/failure";
 import { useState } from "react";
 import { useApi, useEvents } from "../../api/ApiProvider";
 import type { ClusterClient } from "../../api/client";
 import type { ClusterProgress } from "../../gen/ui/v1/ui_pb";
 
-/** クラスタの操作。label はボタンの文字、name は失敗の文に入れる操作の名前、call は呼ぶ RPC。 */
-type Operation = { label: string; name: string; call: (cluster: ClusterClient) => Promise<unknown> };
+/**
+ * クラスタの操作。label はボタンの文字、name は失敗の文に入れる操作の名前、call は呼ぶ RPC、look はボタンの見た目。
+ * データを消す初期化は、取り消せない操作なので赤くする。
+ */
+type Operation = {
+  label: string;
+  name: string;
+  call: (cluster: ClusterClient) => Promise<unknown>;
+  look: Pick<ButtonProps, "color" | "variant">;
+};
 
 const operations: readonly Operation[] = [
   // 参照先の指定（pins）はまだ出さず、定義のデフォルトで起動する。
-  { label: "クラスタを起動", name: "クラスタの起動", call: (c) => c.startCluster({}) },
-  { label: "クラスタを停止", name: "クラスタの停止", call: (c) => c.stopCluster({}) },
-  { label: "データを初期化", name: "データの初期化", call: (c) => c.resetData({}) },
+  { label: "クラスタを起動", name: "クラスタの起動", call: (c) => c.startCluster({}), look: {} },
+  { label: "クラスタを停止", name: "クラスタの停止", call: (c) => c.stopCluster({}), look: { variant: "default" } },
+  {
+    label: "データを初期化",
+    name: "データの初期化",
+    call: (c) => c.resetData({}),
+    look: { color: "red", variant: "light" },
+  },
 ];
 
 /** 手順の状態の表示名（ClusterProgress.status）。知らない値はそのまま出す。 */
@@ -55,23 +69,40 @@ export function ClusterControls() {
   };
 
   return (
-    <section aria-label="クラスタの操作">
-      {operations.map((op) => (
-        <button key={op.label} type="button" disabled={pending} onClick={() => run(op)}>
-          {op.label}
-        </button>
-      ))}
-      {failure ? <p role="alert">{failure}</p> : null}
-      {progress ? (
-        <>
-          <p aria-label="手順">{describeProgress(progress)}</p>
-          {progress.status === "failed" ? (
-            <p role="alert" aria-label="手順の失敗">
-              {progress.step} に失敗しました: {progress.error}
-            </p>
-          ) : null}
-        </>
+    <Paper component="section" aria-label="クラスタの操作" withBorder p="sm" radius="sm">
+      <Stack gap="xs">
+        <Title order={2} size="h3">
+          クラスタの操作
+        </Title>
+        <Group gap="xs">
+          {operations.map((op) => (
+            <Button key={op.label} {...op.look} disabled={pending} onClick={() => run(op)}>
+              {op.label}
+            </Button>
+          ))}
+        </Group>
+        {failure ? <Alert color="red">{failure}</Alert> : null}
+        {progress ? <Progress progress={progress} /> : null}
+      </Stack>
+    </Paper>
+  );
+}
+
+/** 届いた最新の手順。実行中は読み込み中の表示を添え、失敗したらその理由を出す。 */
+function Progress({ progress }: { progress: ClusterProgress }) {
+  return (
+    <>
+      <Group gap="xs">
+        {progress.status === "started" ? <Loader size="xs" /> : null}
+        <Text size="sm" aria-label="手順">
+          {describeProgress(progress)}
+        </Text>
+      </Group>
+      {progress.status === "failed" ? (
+        <Alert color="red" aria-label="手順の失敗">
+          {progress.step} に失敗しました: {progress.error}
+        </Alert>
       ) : null}
-    </section>
+    </>
   );
 }

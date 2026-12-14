@@ -74,7 +74,7 @@ function nodePosition(name: string, { current, previous }: PositionState): NodeP
 }
 
 /** 処理が通ったつながりの線の見た目。 */
-const passedEdgeStyle = { stroke: "#dd6b20", strokeWidth: 3 };
+const passedEdgeStyle = { stroke: "var(--mantine-color-orange-filled)", strokeWidth: 3 };
 
 /**
  * 直前に通ったコンポーネントと今のコンポーネントを結ぶ線を強調した、新しい線の一覧を返す。線の向きは問わない
