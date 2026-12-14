@@ -56,7 +56,7 @@ function DirListing({ component, dir, openFile }: { component: string; dir: stri
     case "loading":
       return <Loading>ディレクトリを読んでいます。</Loading>;
     case "failed":
-      return <Alert color="red">{listing.message}</Alert>;
+      return <Alert color="danger">{listing.message}</Alert>;
     case "loaded":
       if (listing.entries.length === 0) {
         return <Text size="sm">このディレクトリは空です。</Text>;

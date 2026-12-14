@@ -98,7 +98,7 @@ function LogView({ component, kind }: { component: string; kind: LogKind }) {
 
   return (
     <>
-      {logs.error ? <Alert color="red">{describeLogError(component, logs.error)}</Alert> : null}
+      {logs.error ? <Alert color="danger">{describeLogError(component, logs.error)}</Alert> : null}
       {logs.dropped > 0 ? (
         <Text size="sm" c="dimmed" aria-label="省いた行">
           古い {logs.dropped} 行は省いています。新しい {maxLogLines} 行だけを表示しています。

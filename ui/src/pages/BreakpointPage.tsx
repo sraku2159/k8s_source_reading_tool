@@ -35,7 +35,7 @@ export function BreakpointPage() {
       </Text>
       <SetForm onSet={set} />
       {actionError ? (
-        <Alert color="red" aria-label="操作の失敗">
+        <Alert color="danger" aria-label="操作の失敗">
           {actionError}
         </Alert>
       ) : null}
@@ -142,7 +142,7 @@ function StopItem({
       withBorder
       p="sm"
       radius="sm"
-      style={{ borderLeft: "4px solid var(--mantine-color-orange-filled)" }}
+      style={{ borderLeft: "4px solid var(--mantine-color-flow-filled)" }}
     >
       <Stack gap="xs">
         <Group justify="space-between" align="flex-start" gap="xs">
@@ -164,7 +164,7 @@ function StopItem({
           </Button>
         </Group>
         {stack.state === "loading" ? <Loading>スタックを取得中</Loading> : null}
-        {stack.state === "failed" ? <Alert color="red">{stack.message}</Alert> : null}
+        {stack.state === "failed" ? <Alert color="danger">{stack.message}</Alert> : null}
         {stack.state === "loaded" ? (
           <StackFrames
             label={`${stop.component} のスタック`}
@@ -190,7 +190,7 @@ function BreakpointListView({
     case "loading":
       return <Loading>ブレークポイントの一覧を取得中</Loading>;
     case "failed":
-      return <Alert color="red">{list.message}</Alert>;
+      return <Alert color="danger">{list.message}</Alert>;
     case "loaded":
       if (list.breakpoints.length === 0) {
         return <Text size="sm">ブレークポイントはまだありません</Text>;
@@ -213,7 +213,7 @@ function BreakpointListView({
                       {b.component}: <Code style={{ overflowWrap: "anywhere" }}>{describeLocation(b.location)}</Code>
                     </Text>
                     <Button
-                      color="red"
+                      color="danger"
                       variant="light"
                       aria-label={`ブレークポイント ${b.id} を外す`}
                       onClick={() => void onClear(b.id)}
@@ -235,7 +235,7 @@ function BreakpointListView({
 function OverlapNote({ breakpoint }: { breakpoint: Breakpoint }) {
   const notice = overlapNotice(breakpoint);
   return notice ? (
-    <Alert color="yellow" role="note" aria-label={`ブレークポイント ${breakpoint.id} の知らせ`}>
+    <Alert color="warning" role="note" aria-label={`ブレークポイント ${breakpoint.id} の知らせ`}>
       {notice}
     </Alert>
   ) : null;

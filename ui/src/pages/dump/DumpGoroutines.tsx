@@ -20,7 +20,7 @@ export function DumpGoroutines({ reader, entry }: { reader: DumpReader; entry?: 
     case "loading":
       return <Loading>ダンプを開いて goroutine の一覧を取得中です。初めて開くときは時間がかかることがあります</Loading>;
     case "failed":
-      return <Alert color="red">{goroutines.message}</Alert>;
+      return <Alert color="danger">{goroutines.message}</Alert>;
     case "loaded": {
       const matched = putFirst(filterGoroutines(goroutines.goroutines, query), entry);
       const shown = matched.slice(0, goroutineLimit);
@@ -75,7 +75,7 @@ function GoroutineItem({
               {label}
             </Text>
             {isEntry ? (
-              <Badge size="sm" variant="light" color="grape">
+              <Badge size="sm" variant="light" color="tag">
                 この関数を呼んだ goroutine
               </Badge>
             ) : null}
@@ -110,7 +110,7 @@ function StackView({ reader, goroutine }: { reader: DumpReader; goroutine: bigin
     case "loading":
       return <Loading>スタックを取得中</Loading>;
     case "failed":
-      return <Alert color="red">{stack.message}</Alert>;
+      return <Alert color="danger">{stack.message}</Alert>;
     case "loaded":
       return (
         <Stack gap="xs">

@@ -98,11 +98,11 @@ function TraceSummary({ trace, reload, selected }: ReturnType<typeof useTrace> &
     case "loading":
       return <Loading>トレースを取得中</Loading>;
     case "failed":
-      return <Alert color="red">{trace.message}</Alert>;
+      return <Alert color="danger">{trace.message}</Alert>;
     case "loaded":
       return (
         <Stack gap="md">
-          {trace.reloadError ? <Alert color="red">{trace.reloadError}</Alert> : null}
+          {trace.reloadError ? <Alert color="danger">{trace.reloadError}</Alert> : null}
           <TraceContent
             trace={trace.trace}
             view={buildTraceView(trace.trace, { showUnrelated })}
@@ -249,7 +249,7 @@ function StepItem({ row, selected = false }: { row: StepRow; selected?: boolean 
       label={`ステップ ${row.order}`}
       style={{
         opacity: row.unrelated ? 0.55 : undefined,
-        background: selected ? "var(--mantine-color-blue-light)" : undefined,
+        background: selected ? "var(--mantine-color-accent-light)" : undefined,
       }}
     >
       <Dim>{row.order}.</Dim>{" "}
@@ -270,7 +270,7 @@ function StepItem({ row, selected = false }: { row: StepRow; selected?: boolean 
           <Badge
             aria-label="まとまり"
             variant="light"
-            color="blue"
+            color="info"
             title={`${merge.size} 件を workqueue が1回で処理しました`}
           >
             まとまり {merge.group}（{merge.size} 件）
@@ -280,7 +280,7 @@ function StepItem({ row, selected = false }: { row: StepRow; selected?: boolean 
       {repetition ? (
         <>
           {" "}
-          <Badge aria-label="繰り返し" variant="light" color="grape">
+          <Badge aria-label="繰り返し" variant="light" color="tag">
             繰り返し {repetition.nth}/{repetition.count} 回目
           </Badge>
         </>
@@ -288,7 +288,7 @@ function StepItem({ row, selected = false }: { row: StepRow; selected?: boolean 
       {row.unrelated ? (
         <>
           {" "}
-          <Badge aria-label="関係しない" variant="light" color="gray">
+          <Badge aria-label="関係しない" variant="light" color="neutral">
             関係しない
           </Badge>
         </>
@@ -300,8 +300,8 @@ function StepItem({ row, selected = false }: { row: StepRow; selected?: boolean 
 /** ステップの並びの中の、スナップショットのマーク。押すとスナップショットの一覧のその行を開く。 */
 function SnapshotMarkItem({ mark }: { mark: SnapshotMarkRow }) {
   return (
-    <Row label={`スナップショット ${mark.id}`} style={{ background: "var(--mantine-color-teal-light)" }}>
-      <Badge variant="filled" color="teal">
+    <Row label={`スナップショット ${mark.id}`} style={{ background: "var(--mantine-color-snapshot-light)" }}>
+      <Badge variant="filled" color="snapshot">
         スナップショット
       </Badge>{" "}
       {mark.takenAt ? (
@@ -322,8 +322,8 @@ function SnapshotMarkItem({ mark }: { mark: SnapshotMarkRow }) {
 function RestartMarkItem({ mark }: { mark: RestartMarkRow }) {
   const reason = describeRestartReason(mark.reason);
   return (
-    <Row label={`${mark.component} の起動し直し`} style={{ background: "var(--mantine-color-orange-light)" }}>
-      <Badge variant="filled" color="orange">
+    <Row label={`${mark.component} の起動し直し`} style={{ background: "var(--mantine-color-restart-light)" }}>
+      <Badge variant="filled" color="restart">
         起動し直し
       </Badge>{" "}
       {mark.at ? (

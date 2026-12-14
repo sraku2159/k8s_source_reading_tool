@@ -9,20 +9,26 @@ export function RemoveButton({ confirm, onRemove }: { confirm: string; onRemove:
   const [confirming, setConfirming] = useState(false);
   if (!confirming) {
     return (
-      <Button color="red" variant="light" onClick={() => setConfirming(true)}>
+      <Button color="danger" variant="light" onClick={() => setConfirming(true)}>
         消す
       </Button>
     );
   }
   return (
-    <Paper aria-label="削除の確認" p="xs" radius="sm" bg="var(--mantine-color-red-light)" style={{ flexBasis: "100%" }}>
+    <Paper
+      aria-label="削除の確認"
+      p="xs"
+      radius="sm"
+      bg="var(--mantine-color-danger-light)"
+      style={{ flexBasis: "100%" }}
+    >
       <Group gap="xs">
         <Text component="span" size="sm" style={{ flex: "1 1 20em" }}>
           {confirm}
         </Text>
         <Group gap="xs">
           <Button
-            color="red"
+            color="danger"
             onClick={() => {
               setConfirming(false);
               onRemove();

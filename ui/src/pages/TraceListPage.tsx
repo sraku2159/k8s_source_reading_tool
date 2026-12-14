@@ -45,7 +45,7 @@ function TraceListView({ kind }: { kind: string }) {
     case "loading":
       return <Loading>トレースを取得中</Loading>;
     case "failed":
-      return <Alert color="red">{list.message}</Alert>;
+      return <Alert color="danger">{list.message}</Alert>;
     case "loaded":
       if (list.traces.length === 0) {
         return (

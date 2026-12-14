@@ -67,7 +67,7 @@ export function OverheadMeasure({
               </Group>
             )}
           />
-          {startError ? <Alert color="red">{startError}</Alert> : null}
+          {startError ? <Alert color="danger">{startError}</Alert> : null}
           <MeasurementView status={status} refresh={refresh} />
         </Stack>
       </form>
@@ -94,11 +94,11 @@ function StatusLine({
     </Group>
   );
   return alert ? (
-    <Alert color="red" aria-label="オーバーヘッドの測定の状態">
+    <Alert color="danger" aria-label="オーバーヘッドの測定の状態">
       {content}
     </Alert>
   ) : (
-    <Paper aria-label="オーバーヘッドの測定の状態" p="xs" radius="sm" bg="var(--mantine-color-gray-light)">
+    <Paper aria-label="オーバーヘッドの測定の状態" p="xs" radius="sm" bg="var(--mantine-color-neutral-light)">
       {content}
     </Paper>
   );

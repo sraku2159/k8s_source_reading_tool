@@ -64,7 +64,7 @@ function ProbesView({ component }: { component: string }) {
         {whenEffectiveNote}
       </Text>
       {actionError ? (
-        <Alert color="red" aria-label="操作の失敗">
+        <Alert color="danger" aria-label="操作の失敗">
           {actionError}
         </Alert>
       ) : null}
@@ -74,7 +74,7 @@ function ProbesView({ component }: { component: string }) {
         </Text>
       ) : null}
       {note ? (
-        <Alert color="yellow" aria-label="反映できなかった変更">
+        <Alert color="warning" aria-label="反映できなかった変更">
           {note}
         </Alert>
       ) : null}
@@ -116,7 +116,7 @@ function ProbeListView({
     case "loading":
       return <Loading>一覧を読んでいます。</Loading>;
     case "failed":
-      return <Alert color="red">{list.message}</Alert>;
+      return <Alert color="danger">{list.message}</Alert>;
     case "loaded":
       if (list.probes.length === 0) {
         return <Text size="sm">このコンポーネントには観測する箇所がありません。</Text>;
@@ -187,7 +187,7 @@ function ProbeItem({
               戻す
             </Button>
           ) : (
-            <Button color="red" variant="light" aria-label={`${d.id} を外す`} onClick={() => onRemove(d)}>
+            <Button color="danger" variant="light" aria-label={`${d.id} を外す`} onClick={() => onRemove(d)}>
               外す
             </Button>
           )}
@@ -337,7 +337,7 @@ function AddForm({
                   style={{ flex: "1 1 20em", maxWidth: "32em" }}
                 />
                 <Button
-                  color="red"
+                  color="danger"
                   variant="subtle"
                   aria-label={`取り出す値 ${i + 1} を消す`}
                   onClick={() => setForm((f) => ({ ...f, extract: f.extract.filter((_, j) => j !== i) }))}
@@ -359,7 +359,7 @@ function AddForm({
           </Button>
         </Group>
         {inputError ? (
-          <Alert color="red" aria-label="定義の誤り">
+          <Alert color="danger" aria-label="定義の誤り">
             {inputError}
           </Alert>
         ) : null}

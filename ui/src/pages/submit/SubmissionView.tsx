@@ -28,13 +28,13 @@ export function SubmissionView({
       return <Loading>送信中</Loading>;
     case "failed":
       return (
-        <Alert color="red" aria-label="送信の失敗">
+        <Alert color="danger" aria-label="送信の失敗">
           {submission.message}
         </Alert>
       );
     case "notRecorded":
       return (
-        <Alert color="red" aria-label="記録を始められなかった">
+        <Alert color="danger" aria-label="記録を始められなかった">
           <Stack gap="xs">
             <Text size="sm" fw={600}>
               記録を始められなかったので、送信しませんでした。

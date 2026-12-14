@@ -50,17 +50,17 @@ export function ManifestForm({ label, value, onChange, schema }: ManifestFormPro
           {label}
         </Title>
         {read.state === "invalid" ? (
-          <Alert color="yellow" role="status">
+          <Alert color="warning" role="status">
             YAML を読めないので、フォームと同期できません。YAML を直すと同期します（{read.message}）
           </Alert>
         ) : null}
         {read.state === "not-object" ? (
-          <Alert color="yellow" role="status">
+          <Alert color="warning" role="status">
             YAML の一番上がオブジェクトでないので、フォームでは編集できません
           </Alert>
         ) : null}
         {failure?.text === value ? (
-          <Alert color="red">フォームの変更を YAML に反映できませんでした: {failure.message}</Alert>
+          <Alert color="danger">フォームの変更を YAML に反映できませんでした: {failure.message}</Alert>
         ) : null}
         {read.state === "ok" ? (
           // フィールドが多いと縦に長くなるので、枠の中で送る。
@@ -161,7 +161,7 @@ function Field({ name, ...node }: NodeProps<JsonValue> & { name: string }) {
   const [open, setOpen] = useState(true);
   const remove = (
     <Button
-      color="red"
+      color="danger"
       variant="light"
       size="compact-xs"
       aria-label={`${pathLabel(path)} を消す`}

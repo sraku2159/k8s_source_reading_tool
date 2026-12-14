@@ -17,7 +17,7 @@ export function SettingsLoad({
   settings: ComponentSettings;
   children: (res: GetComponentSettingsResponse) => ReactNode;
 }) {
-  const alert = settings.error ? <Alert color="red">{settings.error}</Alert> : null;
+  const alert = settings.error ? <Alert color="danger">{settings.error}</Alert> : null;
   if (!settings.res) {
     return alert ?? <Loading>設定値を取得中</Loading>;
   }
@@ -66,7 +66,7 @@ export function RebuildControls({
           </Text>
         ) : null}
         {rebuild.error ? (
-          <Alert color="red" aria-label="ビルドし直しの失敗">
+          <Alert color="danger" aria-label="ビルドし直しの失敗">
             {rebuild.error}
           </Alert>
         ) : null}
@@ -81,7 +81,7 @@ export function LoadedValue({ running, loaded, pending }: { running: boolean; lo
     <>
       {running && loaded !== undefined ? loaded : "—"}
       {pending ? (
-        <Text component="strong" size="sm" fw={700} c="var(--mantine-color-orange-text)">
+        <Text component="strong" size="sm" fw={700} c="mismatch">
           （指定と違います。まだ反映されていません）
         </Text>
       ) : null}

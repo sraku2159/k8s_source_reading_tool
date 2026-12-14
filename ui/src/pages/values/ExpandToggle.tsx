@@ -9,7 +9,7 @@ export function ExpandToggle({ open, label, onToggle }: { open: boolean; label: 
     <ActionIcon
       size="sm"
       variant="subtle"
-      color="gray"
+      color="neutral"
       aria-expanded={open}
       aria-label={label}
       onClick={onToggle}
