@@ -67,6 +67,8 @@ var (
 	}
 )
 
+// buildPlanToProto は計画を .proto の形にする。BuildSource の Edit と Overlay は、.proto に項目を足すまで（#582 の
+// エージェントの API の PR）渡さない。-overlay は Command に入っているので、エージェントのビルドには重なる。
 func buildPlanToProto(p domain.BuildPlan) *agentv1.BuildPlan {
 	return &agentv1.BuildPlan{
 		Source: &agentv1.BuildSource{

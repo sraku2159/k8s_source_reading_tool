@@ -82,7 +82,7 @@ func RunBuilder(t *testing.T, newFixture func(t *testing.T) BuilderFixture) {
 		edited.Edit, edited.Overlay = "abc", filepath.Join(f.Source.Dir, "_kaidoku", "edits", "abc", "overlay.json")
 		p, err = f.Builder.Plan(edited, f.Target)
 		must(t, err, "Plan with an edit")
-		if !mentions(p.Command, "-overlay="+edited.Overlay) {
+		if !passesFlag(p.Command, "-overlay="+edited.Overlay) {
 			t.Errorf("command %q with env %q does not pass -overlay=%s", p.Command.Args, p.Command.Env, edited.Overlay)
 		}
 		relative := edited
@@ -123,6 +123,17 @@ func within(dir, path string) bool {
 }
 
 // mentions は、コマンドの引数か環境変数のどれかが、Go の版 v を含むかを返す。
+// passesFlag は、flag が引数の1つそのものか、GOFLAGS の環境変数の、空白で区切った1つかを返す。
+func passesFlag(c domain.Command, flag string) bool {
+	if slices.Contains(c.Args, flag) {
+		return true
+	}
+	return slices.ContainsFunc(c.Env, func(e string) bool {
+		v, ok := strings.CutPrefix(e, "GOFLAGS=")
+		return ok && slices.Contains(strings.Fields(v), flag)
+	})
+}
+
 func mentions(c domain.Command, v string) bool {
 	return slices.ContainsFunc(slices.Concat(c.Args, c.Env), func(s string) bool { return strings.Contains(s, v) })
 }

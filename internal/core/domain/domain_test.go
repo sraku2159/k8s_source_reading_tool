@@ -518,6 +518,7 @@ func TestBuildSourceOverlayFlag(t *testing.T) {
 		"no edit":          {domain.BuildSource{}, "", nil},
 		"edit":             {domain.BuildSource{Edit: "abc", Overlay: "/work/edits/abc/overlay.json"}, "-overlay=/work/edits/abc/overlay.json", nil},
 		"relative overlay": {domain.BuildSource{Edit: "abc", Overlay: "edits/overlay.json"}, "", domain.ErrInvalidPath},
+		"space":            {domain.BuildSource{Edit: "abc", Overlay: "/work/my edits/overlay.json"}, "", domain.ErrInvalidPath},
 		"edit only":        {domain.BuildSource{Edit: "abc"}, "", domain.ErrInvalidArgument},
 		"overlay only":     {domain.BuildSource{Overlay: "/work/edits/abc/overlay.json"}, "", domain.ErrInvalidArgument},
 	} {

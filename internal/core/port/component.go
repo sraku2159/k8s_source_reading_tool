@@ -36,7 +36,7 @@ type Builder interface {
 	//   - src.Overlay が空でなければ、src.OverlayFlag（-overlay=<Overlay>）を go のコマンドに渡す（引数か、GOFLAGS の
 	//     環境変数で）。空なら -overlay を渡さない。
 	//
-	// src.OverlayFlag が誤りを返すときはその誤りを、src.Dir が絶対パスでないときは domain.ErrInvalidPath を、src.GoVersion が空のとき、target が空か、
+	// src.Dir が絶対パスでないときは domain.ErrInvalidPath を、src.OverlayFlag が誤りを返すときはその誤りを、src.GoVersion が空のとき、target が空か、
 	// この方法でビルドできない形のときは domain.ErrInvalidArgument を包んだ error を返す。
 	Plan(src domain.BuildSource, target string) (domain.BuildPlan, error)
 }
