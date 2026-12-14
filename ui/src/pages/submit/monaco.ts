@@ -1,8 +1,11 @@
 // Monaco Editor と monaco-yaml の準備。CDN からは読まず、手元のパッケージをまとめる（オフラインでも動かすため）。
-// Monaco の設定はページ全体で1つなので、このモジュールを初めて読んだときに1度だけ行う。
+// Monaco の設定（worker の作り方など）はページ全体で1つなので、このモジュールを初めて読んだときに1度だけ行う。
+// データの送信のページの YAML のエディタのほか、読む画面のソース（read/MonacoSourceView.tsx）もこのモジュールの
+// monaco を使う。Go の色付けは、読む画面のために登録する（言語の定義は、使うときに別のチャンクから読む）。
 import * as monaco from "monaco-editor/editor";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import "monaco-editor/features/register.all";
+import "monaco-editor/languages/definitions/go/register";
 import "monaco-editor/languages/definitions/yaml/register";
 import { configureMonacoYaml } from "monaco-yaml";
 import { acceptLegacyWebWorkerOptions } from "./legacyWorker";
