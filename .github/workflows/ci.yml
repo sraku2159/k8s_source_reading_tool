@@ -7,11 +7,14 @@
 #   go:embed の対象でもあるので、どのファイルが入力かを一覧で持つと漏れるため。
 # - Go の側だけを変えたときは UI の lint、型の検査、ビルド、テストを飛ばし、UI だけを変えたときは Go のものを飛ばす。
 #   .proto と生成の設定、mise.toml、このファイルを変えたときは両方を動かす。.proto の生成の検査はいつも動かす。
+# - draft の PR では動かさない（types と if）。作業中は draft にし、手元でテストとビルドを通してから draft を外す。
 # - 同じ PR（main は main）の古い実行は止める（concurrency）。
 name: CI
 
 on:
   pull_request:
+    # draft の PR では動かさない。draft を外したとき（ready_for_review）に動く。
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "**"
       - "!docs/**"
@@ -36,6 +39,7 @@ concurrency:
 
 jobs:
   check:
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
