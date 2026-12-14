@@ -10,6 +10,18 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
+// Placement は、Pod の割り当て先。
+type Placement int
+
+const (
+	// Unassigned は、どの Node にも割り当てない。
+	Unassigned Placement = iota
+	// OnNode は、模擬する Node に割り当てる。
+	OnNode
+	// OnOtherNode は、模擬する Node とは別の Node に割り当てる。
+	OnOtherNode
+)
+
 // Status は、Pod の status。
 type Status struct {
 	IP      string
@@ -18,8 +30,8 @@ type Status struct {
 }
 
 type pod struct {
-	onNode bool
-	status Status
+	placement Placement
+	status    Status
 }
 
 // Simulator は port.PodSimulator の偽の実装。
@@ -52,12 +64,12 @@ func (s *Simulator) Sync(context.Context) error {
 		return s.err
 	}
 	for name := range s.sandboxes {
-		if p, ok := s.pods[name]; !ok || !p.onNode {
+		if p, ok := s.pods[name]; !ok || p.placement != OnNode {
 			delete(s.sandboxes, name)
 		}
 	}
 	for name, p := range s.pods {
-		if !p.onNode {
+		if p.placement != OnNode {
 			continue
 		}
 		ip, ok := s.sandboxes[name]
@@ -85,11 +97,11 @@ func (s *Simulator) Syncs() int {
 	return s.syncs
 }
 
-// AddPod は、status の空の Pod を作る。onNode が true なら模擬する Node に割り当てる。
-func (s *Simulator) AddPod(_ context.Context, name string, onNode bool) {
+// AddPod は、status の空の Pod を、placement の Node に割り当てて作る。
+func (s *Simulator) AddPod(_ context.Context, name string, placement Placement) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.pods[name] = &pod{onNode: onNode}
+	s.pods[name] = &pod{placement: placement}
 }
 
 // DeletePod は Pod を消す。サンドボックスは次の Sync で消える。

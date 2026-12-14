@@ -14,7 +14,9 @@ func TestContract(t *testing.T) {
 		s := fake.New()
 		return contract.PodSimulatorFixture{
 			Simulator: s,
-			AddPod:    s.AddPod,
+			AddPod: func(ctx context.Context, name string, p contract.Placement) {
+				s.AddPod(ctx, name, fake.Placement(p))
+			},
 			DeletePod: s.DeletePod,
 			Observe: func(ctx context.Context, name string) (contract.PodObservation, bool) {
 				st, ok := s.Observe(ctx, name)
@@ -28,7 +30,7 @@ func TestContract(t *testing.T) {
 func TestFailLeavesStateUnchanged(t *testing.T) {
 	ctx := context.Background()
 	s := fake.New()
-	s.AddPod(ctx, "a", true)
+	s.AddPod(ctx, "a", fake.OnNode)
 	want := errors.New("boom")
 	s.Fail(want)
 	if err := s.Sync(ctx); !errors.Is(err, want) {

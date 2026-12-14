@@ -18,12 +18,25 @@ type PodObservation struct {
 	Ready bool
 }
 
+// Placement は、契約テストが作る Pod の割り当て先。
+type Placement int
+
+const (
+	// Unassigned は、どの Node にも割り当てない（kube-scheduler がまだ割り当てていない）。
+	Unassigned Placement = iota
+	// OnNode は、模擬する Node に割り当てる。
+	OnNode
+	// OnOtherNode は、模擬する Node とは別の Node に割り当てる。
+	OnOtherNode
+)
+
 // PodSimulatorFixture は PodSimulator の契約テストの入力。AddPod、DeletePod、Observe、HasSandbox は、
 // Sync の結果を実装の外（kube-apiserver と Node のエージェントか、偽の実装の中）から読み書きする。
 type PodSimulatorFixture struct {
 	Simulator port.PodSimulator
-	// AddPod は、Pod を作る。onNode が true なら模擬する Node に割り当て、false ならどの Node にも割り当てない。
-	AddPod func(ctx context.Context, name string, onNode bool)
+	// AddPod は、status の空の Pod を、placement の Node に割り当てて作る。割り当て先は作ったあとで変えない
+	// （Pod の spec.nodeName は一度決まると変わらないため）。
+	AddPod func(ctx context.Context, name string, placement Placement)
 	// DeletePod は、Pod を消す。
 	DeletePod func(ctx context.Context, name string)
 	// Observe は、Pod の今の status を返す。Pod がなければ false。
@@ -61,7 +74,7 @@ func RunPodSimulator(t *testing.T, newFixture func(t *testing.T) PodSimulatorFix
 	t.Run("RunsPodOnNode", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
-		f.AddPod(ctx, "a", true)
+		f.AddPod(ctx, "a", OnNode)
 		if f.HasSandbox(ctx, "a") {
 			t.Fatal("sandbox exists before Sync")
 		}
@@ -72,8 +85,8 @@ func RunPodSimulator(t *testing.T, newFixture func(t *testing.T) PodSimulatorFix
 	t.Run("GivesEachPodItsOwnIP", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
-		f.AddPod(ctx, "a", true)
-		f.AddPod(ctx, "b", true)
+		f.AddPod(ctx, "a", OnNode)
+		f.AddPod(ctx, "b", OnNode)
 		sync(t, ctx, f, "Sync")
 		if a, b := running(t, ctx, f, "a"), running(t, ctx, f, "b"); a == b {
 			t.Errorf("pods a and b share the IP %v", a)
@@ -83,10 +96,10 @@ func RunPodSimulator(t *testing.T, newFixture func(t *testing.T) PodSimulatorFix
 	t.Run("KeepsIPAcrossSyncs", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
-		f.AddPod(ctx, "a", true)
+		f.AddPod(ctx, "a", OnNode)
 		sync(t, ctx, f, "first Sync")
 		first := running(t, ctx, f, "a")
-		f.AddPod(ctx, "b", true)
+		f.AddPod(ctx, "b", OnNode)
 		sync(t, ctx, f, "second Sync")
 		if second := running(t, ctx, f, "a"); second != first {
 			t.Errorf("pod a had IP %v, then %v; want Sync to keep it", first, second)
@@ -96,7 +109,7 @@ func RunPodSimulator(t *testing.T, newFixture func(t *testing.T) PodSimulatorFix
 	t.Run("LeavesUnassignedPodAlone", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
-		f.AddPod(ctx, "a", false)
+		f.AddPod(ctx, "a", Unassigned)
 		sync(t, ctx, f, "Sync")
 		if f.HasSandbox(ctx, "a") {
 			t.Error("unassigned pod has a sandbox")
@@ -110,11 +123,42 @@ func RunPodSimulator(t *testing.T, newFixture func(t *testing.T) PodSimulatorFix
 		}
 	})
 
+	t.Run("LeavesPodOnOtherNodeAlone", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		f.AddPod(ctx, "a", OnOtherNode)
+		sync(t, ctx, f, "Sync")
+		if f.HasSandbox(ctx, "a") {
+			t.Error("pod on another node has a sandbox")
+		}
+		if got, ok := f.Observe(ctx, "a"); !ok || got != (PodObservation{}) {
+			t.Errorf("pod on another node = %+v, %v; want an empty status", got, ok)
+		}
+	})
+
+	t.Run("RemovesSandboxWhenPodMovesToOtherNode", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		f.AddPod(ctx, "a", OnNode)
+		sync(t, ctx, f, "Sync")
+		running(t, ctx, f, "a")
+		// 同じ名前の Pod を、ほかの Node に割り当てて作り直す（Deployment などが作り直したときの模擬）。
+		f.DeletePod(ctx, "a")
+		f.AddPod(ctx, "a", OnOtherNode)
+		sync(t, ctx, f, "Sync after moving the pod")
+		if f.HasSandbox(ctx, "a") {
+			t.Error("sandbox remains after the pod moved to another node")
+		}
+		if got, ok := f.Observe(ctx, "a"); !ok || got != (PodObservation{}) {
+			t.Errorf("moved pod = %+v, %v; want an empty status", got, ok)
+		}
+	})
+
 	t.Run("RemovesSandboxOfDeletedPod", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
-		f.AddPod(ctx, "a", true)
-		f.AddPod(ctx, "b", true)
+		f.AddPod(ctx, "a", OnNode)
+		f.AddPod(ctx, "b", OnNode)
 		sync(t, ctx, f, "Sync")
 		f.DeletePod(ctx, "a")
 		sync(t, ctx, f, "Sync after DeletePod")
