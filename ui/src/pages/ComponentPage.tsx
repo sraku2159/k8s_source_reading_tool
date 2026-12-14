@@ -23,7 +23,7 @@ export function ComponentPage() {
     <Stack component="section" gap="md">
       <Group gap="sm" align="center">
         {/* ページの見出しは h1 のまま、見た目の大きさだけを h2 にそろえる。 */}
-        <Title order={1} size="h2" style={{ wordBreak: "break-all" }}>
+        <Title order={1} size="h2" style={{ overflowWrap: "anywhere" }}>
           {component}
         </Title>
         <Badge variant="light" color={stateColor(state?.state)} aria-label="状態">

@@ -146,7 +146,7 @@ function ArrayItems({ path, value, schema, onEdit }: NodeProps<JsonValue[]>) {
 /** フィールドの名前。等幅で出し、長い名前は折り返す。 */
 function FieldName({ children, bold = false }: { children: ReactNode; bold?: boolean }) {
   return (
-    <Text span ff="monospace" size="sm" fw={bold ? 600 : undefined} style={{ wordBreak: "break-all" }}>
+    <Text span ff="monospace" size="sm" fw={bold ? 600 : undefined} style={{ overflowWrap: "anywhere" }}>
       {children}
     </Text>
   );

@@ -59,7 +59,7 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
           textDecoration: "none",
         }}
       >
-        <Text component="strong" size="sm" fw={700} lh={1.2} style={{ wordBreak: "break-all" }}>
+        <Text component="strong" size="sm" fw={700} lh={1.2} style={{ overflowWrap: "anywhere" }}>
           {data.name}
         </Text>
         <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -123,15 +123,23 @@ export function ComponentDiagram({
           elementsSelectable={false}
           fitView
           className={colorScheme}
-          style={transparentBackground}
+          style={flowColors}
         />
       </div>
     </Paper>
   );
 }
 
-/** 図の背景を透かして、まわりの枠（Paper）と同じ色にする。React Flow の暗い色の背景は Mantine の暗い色と少し違うため。 */
-const transparentBackground = { "--xy-background-color": "transparent" } as CSSProperties;
+/**
+ * 図の色を Mantine の色に合わせる。背景は透かして、まわりの枠（Paper）と同じ色にする（React Flow の暗い色の背景は
+ * Mantine の暗い色と少し違う）。通っていない線は、暗い色でも見えるよう、明るい色と暗い色のどちらでも読める灰色にする。
+ * 右下の React Flow の表示の背景も、画面の背景の色にする。
+ */
+const flowColors = {
+  "--xy-background-color": "transparent",
+  "--xy-edge-stroke": "var(--mantine-color-gray-5)",
+  "--xy-attribution-background-color": "var(--mantine-color-body)",
+} as CSSProperties;
 
 /** 処理が今通っているコンポーネントと関数。強調が出たり消えたりしても図がずれないよう、通っていなくても行を残す。 */
 function PositionCaption({ position: { current } }: { position: PositionState }) {
@@ -139,7 +147,7 @@ function PositionCaption({ position: { current } }: { position: PositionState })
     <Text component="div" size="sm" aria-label="処理の現在地" px="sm" py={6}>
       {current === undefined ? "処理の現在地: なし" : `処理の現在地: ${current.component}`}
       {current === undefined || current.function === "" ? null : (
-        <Code ml="xs" style={{ wordBreak: "break-all" }}>
+        <Code ml="xs" style={{ overflowWrap: "anywhere" }}>
           {current.function}
         </Code>
       )}

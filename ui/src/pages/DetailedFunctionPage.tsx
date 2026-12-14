@@ -224,7 +224,7 @@ function DetailedListView({
                       <Text size="xs" c="dimmed">
                         {f.component}
                       </Text>
-                      <Code fw={600} title={f.function} style={{ wordBreak: "break-all" }}>
+                      <Code fw={600} title={f.function} style={{ overflowWrap: "anywhere" }}>
                         {name}
                       </Code>
                     </Stack>

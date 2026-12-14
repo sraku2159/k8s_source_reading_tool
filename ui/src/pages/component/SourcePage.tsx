@@ -55,7 +55,7 @@ function Fact({ term, children }: { term: string; children: ReactNode }) {
   return (
     <>
       <dt style={{ color: "var(--mantine-color-dimmed)" }}>{term}</dt>
-      <dd style={{ margin: 0, wordBreak: "break-all" }}>{children}</dd>
+      <dd style={{ margin: 0, overflowWrap: "anywhere" }}>{children}</dd>
     </>
   );
 }
@@ -92,7 +92,7 @@ function SourceView({ source }: { source: PreparedSource }) {
             <Title order={3} size="h4">
               根拠
             </Title>
-            <Text size="sm" aria-label="根拠" style={{ wordBreak: "break-all" }}>
+            <Text size="sm" aria-label="根拠" style={{ overflowWrap: "anywhere" }}>
               {dep.from} の {dep.version?.file}:{String(dep.version?.line ?? "")} にある {dep.version?.name}{" "}
               のバージョン {dep.version?.version}（{dep.from} のコミット {dep.fromCommit}）
             </Text>
