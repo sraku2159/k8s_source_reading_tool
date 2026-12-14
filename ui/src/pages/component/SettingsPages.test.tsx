@@ -285,7 +285,7 @@ describe("FeatureGatesPage", () => {
     const locked = within(row("LegacyThing"));
     expect((locked.getByRole("checkbox") as HTMLInputElement).disabled).toBe(true);
     expect(locked.getByText(/デフォルト値に固定/)).toBeTruthy();
-    expect(screen.getByRole("navigation", { name: "パンくず" }).textContent).toContain("feature gate");
+    expect(screen.getByRole("navigation", { name: "ゴール" }).textContent).toContain("feature gate を見る");
   });
 
   it("rebuilds with the changed gates over every configured value", async () => {

@@ -162,8 +162,8 @@ describe("the compare route", () => {
     const { router } = open("/traces/compare?a=r2&b=r3", { getTrace });
     await screen.findByLabelText("比べた結果");
     expect(router.state.matches.map((m) => m.route.id)).toEqual(["root", "traces", "trace-compare"]);
-    const current = screen.getByRole("navigation", { name: "パンくず" }).querySelector('[aria-current="page"]');
-    expect(current?.textContent).toBe("比較");
+    const current = screen.getByRole("navigation", { name: "ゴール" }).querySelector('[aria-current="page"]');
+    expect(current?.textContent).toBe("2つのトレースを比べる");
   });
 
   it("leaves the other trace IDs to the trace page", async () => {

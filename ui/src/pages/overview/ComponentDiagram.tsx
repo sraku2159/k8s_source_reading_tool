@@ -1,12 +1,21 @@
 import { Badge, Code, Paper, Text, useComputedColorScheme } from "@mantine/core";
-import { Handle, Position, ReactFlow, type NodeProps, type NodeTypes } from "@xyflow/react";
+import { Handle, Position, ReactFlow, type EdgeTypes, type NodeProps, type NodeTypes } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useMemo, type CSSProperties } from "react";
 import { Link } from "react-router";
 import { stateLabel } from "../../cluster/componentState";
 import type { Component, ComponentState } from "../../gen/ui/v1/ui_pb";
 import type { PositionState } from "./currentPosition";
-import { highlightEdges, highlightNodes, toEdges, toNodes, type ComponentNode, type NodePosition } from "./flow";
+import {
+  highlightEdges,
+  highlightNodes,
+  passingEdgeType,
+  toEdges,
+  toNodes,
+  type ComponentNode,
+  type NodePosition,
+} from "./flow";
+import { PassingEdge } from "./PassingEdge";
 import { stateColor } from "./stateColor";
 
 /**
@@ -20,6 +29,14 @@ const positionBackgrounds: Record<NodePosition, string> = {
 const positionLabels: Record<NodePosition, string> = { current: "処理が通過中", previous: "直前に通過" };
 
 /**
+ * ノードの class。kd-node で色が替わるときに滑らかに移り、今通っているノードは kd-glow でゆっくり光らせる
+ * （ui/motion.css）。
+ */
+function nodeClassName(position: NodePosition | undefined): string {
+  return position === "current" ? "nopan kd-node kd-glow" : "nopan kd-node";
+}
+
+/**
  * コンポーネントのノード。名前と今の状態を出し、押すと詳細ページに移る。処理が今通っているか直前に通ったノードは、背景の
  * 色を替え、そのことを書く。つながりの線は、依存する側の左から出て、つながる先の右に入る（依存先ほど左の列に置くため）。
  */
@@ -31,7 +48,7 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
   // ようにする。
   return (
     <div
-      className="nopan"
+      className={nodeClassName(data.position)}
       data-state={data.state}
       data-position={data.position}
       style={{
@@ -47,6 +64,7 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
       <Handle type="target" position={Position.Right} isConnectable={false} />
       <Link
         to={`/components/${data.name}`}
+        viewTransition
         style={{
           display: "flex",
           flexDirection: "column",
@@ -85,6 +103,7 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
 }
 
 const nodeTypes: NodeTypes = { component: ComponentBox };
+const edgeTypes: EdgeTypes = { [passingEdgeType]: PassingEdge };
 
 /**
  * コンポーネントとそのつながりの図。配置は依存の順から決め、利用者には動かさせない。処理が今通っているコンポーネントと、
@@ -116,6 +135,7 @@ export function ComponentDiagram({
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
           nodesDraggable={false}
           nodesConnectable={false}
           nodesFocusable={false}

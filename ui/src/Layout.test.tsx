@@ -31,6 +31,14 @@ describe("Layout", () => {
     expect(within(nav).getByRole("link", { name: "全体図" }).getAttribute("aria-current")).toBeNull();
   });
 
+  it("shows the current goal under its outer goals, which link back to their pages", async () => {
+    renderAt(routes, "/components/etcd/logs");
+    const goals = await screen.findByRole("navigation", { name: "ゴール" });
+    expect(within(goals).getByRole("link", { name: "etcd を調べる" }).getAttribute("href")).toBe("/components/etcd");
+    expect(goals.querySelector('[aria-current="page"]')?.textContent).toBe("ログを読む");
+    expect(goals.textContent).not.toContain("クラスタの様子を見る");
+  });
+
   it("links the product name to the overview", async () => {
     renderAt(routes, "/traces");
     expect((await screen.findByRole("link", { name: "kaidoku-dev" })).getAttribute("href")).toBe("/");
