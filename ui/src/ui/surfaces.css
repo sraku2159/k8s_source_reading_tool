@@ -1,0 +1,41 @@
+/*
+ * 背景の明るさと薄い線（docs/decisions/0025-ui-design-rules.md の「区切り」）。
+ * クラスはテーマの classNames（ui/theme.ts の themeFromTokens）で Mantine の部品に付ける。色はトークンの CSS 変数
+ * （--kd-surface-*、--kd-line、ui/theme.ts の cssVariablesFromTokens）で指定し、明るい色と暗い色の画面で替わる。
+ *
+ * Mantine の CSS は @layer mantine にあり、ここは後に宣言する @layer kd に置く。後のレイヤーが勝つので、Mantine が
+ * 灰色の番号で書いた背景と枠の色を上書きできる。部品に書いた bg や style はインラインのスタイルなので、こちらより勝つ。
+ * レイヤーのない CSS（React Flow、Monaco）には負けるので、それらの見た目は変えない。
+ */
+@layer kd {
+  /* ヘッダーと左のメニュー。奥の背景のままにし、本文との境は薄い線だけにする。 */
+  .kd-shell {
+    --app-shell-border-color: var(--kd-line);
+  }
+
+  .kd-surface-app {
+    background-color: var(--kd-surface-app);
+  }
+
+  /* パネル（Paper、Card）。奥の背景より一歩明るく（明るい色の画面では一歩暗く）し、縁は薄い線にする。 */
+  .kd-surface-panel {
+    --paper-border-color: var(--kd-line);
+    --border-color: var(--kd-line);
+    background-color: var(--kd-surface-panel);
+  }
+
+  /* 浮かぶもの（モーダル、ポップオーバー）。パネルよりもう一歩明るくする。Modal の中身は Paper でもあるので、
+     .kd-surface-panel より後に書き、こちらを勝たせる。 */
+  .kd-surface-raised {
+    --popover-border-color: var(--kd-line);
+    background-color: var(--kd-surface-raised);
+  }
+
+  /* 表。縁と行の間は薄い線にする。縞と hover の背景は、文字の色をごく薄く重ねて、パネルの上でも奥の背景の上でも
+     同じ薄さで見えるようにする（Mantine のデフォルトは灰色の番号で、暗い色の画面ではパネルの色と同じになり見えない）。 */
+  .kd-table {
+    --table-border-color: var(--kd-line);
+    --table-striped-color: color-mix(in srgb, var(--mantine-color-text) 4%, transparent);
+    --table-hover-color: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
+  }
+}
