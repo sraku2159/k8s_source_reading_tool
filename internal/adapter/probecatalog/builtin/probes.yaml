@@ -31,10 +31,19 @@ sources:
 probes:
   # ---- 関数の入口と戻りの定義（参照先の版によらない）----
   # kube-controller-manager: 0002 の案C（docs/experiments/0002-goroutine-correlation.md）のうち、関数の入口に置いた5か所。
-  # workqueue の Add。0002 ではこの名前で置けた（Delve は型引数を具体的な型で書いた名前を受け付ける）。
+  # workqueue の Add。controller のコードが呼んだ Add だけを観測するため、rate limit つきの workqueue が埋め込んだ
+  # delayingType の Add（コンパイラが作る、埋め込んだ interface に渡すだけの関数）に置く（#438）。workqueue 自身が
+  # 待ちの時間のあとに積み直す Add（sync が失敗して AddRateLimited したときなど。Kubernetes v1.36.0
+  # staging/src/k8s.io/client-go/util/workqueue/rate_limiting_queue.go:138 の AddAfter から、delaying_queue.go:305 の
+  # waitingLoop）は、中の (*Typed[string]).Add を直接呼ぶので、ここでは観測しない。AddAfter に 0 以下の時間を渡した
+  # ときの Add（delaying_queue.go:259）も同じ。その Add の中の分岐（kcm-workqueue-insert など）は
+  # 観測するので、積み直したことはトレースに残る。要件の「同じ形のトレース」は、積み直す処理を数でなく「少なくとも
+  # 1回」で比べる。0002 では (*Typed[string]).Add に置いていた（Delve は型引数を具体的な型で書いた名前を受け付ける）。
+  # rate limit のない workqueue（delayingType を通らない）の Add は観測しない。いまの組み込みの観測する箇所が見る
+  # Deployment controller と ReplicaSet controller の workqueue は、どちらも rate limit つき。
   - id: kcm-workqueue-add
     component: kube-controller-manager
-    function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Add"
+    function: "k8s.io/client-go/util/workqueue.(*delayingType[string]).Add"
     stepKind: workqueue-add
     extract:
       - {name: key, expr: item}

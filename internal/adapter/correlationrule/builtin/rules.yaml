@@ -52,7 +52,7 @@ rules:
   # - 待ちに入れ（L244）、列に積んだ（L249）: 次の sync で処理する。
   # - 待ちに入れたが、処理中だった（積まない）: Done が積み直したあとの sync で処理する。
   # 同じキーの Deployment と ReplicaSet（名前が同じ）があると、2つの controller の workqueue を見分けられない
-  # （観測する箇所が同じ Typed[string].Add のため）。workqueue-key と同じ限界。
+  # （観測する箇所が同じ workqueue の Add のため）。workqueue-key と同じ限界。
   - name: workqueue-branch
     kind: workqueue-key
     sameComponent: true
@@ -138,13 +138,14 @@ rules:
     edges:
       - {from: {probe: kcm-replicaset-created, fields: [uid, resourceVersion]}, to: {probe: kcm-deployment-rs-add-event, fields: [uid, resourceVersion]}}
       - {from: {probe: kcm-replicaset-created, fields: [uid, resourceVersion]}, to: {probe: kcm-replicaset-add-event, fields: [uid, resourceVersion]}}
-  # #438: 作った ReplicaSet と、そのキーの Add をすべて結ぶ。次の Add には、それまでの処理に結ぶ値がない。
+  # #438: 作った ReplicaSet と、そのキーの Add と Add の中の分岐をすべて結ぶ。次の Add には、それまでの処理に結ぶ値がない。
   # - ReplicaSet の更新を受けた handler の Add（Kubernetes v1.36.0 pkg/controller/replicaset/replica_set.go:394 の
   #   updateRS から enqueueRS、replica_set.go:374）と、Pod の更新を受けた handler の Add（replica_set.go:506 の
   #   updatePod から replica_set.go:459）。
   # - 失敗した sync を積み直す Add。sync は、controller が書いたものがまだ informer のキャッシュに届いていなければ
   #   誤りを返し（replica_set.go:767）、processNextWorkItem が AddRateLimited で積み直す（replica_set.go:641）。
   #   待ちの時間のあと、workqueue が Add する（staging/src/k8s.io/client-go/util/workqueue/delaying_queue.go:305）。
+  #   この Add は kcm-workqueue-add では観測しない（probecatalog の kcm-workqueue-add）ので、Add の中の分岐の行を結ぶ。
   # そのまま sync まで進むと、ほかの Add とまとめられたかどうかでたどれるかが変わり、名前だけを変えて送っても、関係する
   # 処理の数が送るたびに変わっていた。ReplicaSet の名前は Deployment の名前と Pod のテンプレートのハッシュで作る
   # （pkg/controller/deployment/sync.go:198、sync.go:207）ので、ほかの ReplicaSet のキーとは重ならない。
@@ -154,6 +155,8 @@ rules:
     sameComponent: true
     edges:
       - {from: {probe: kcm-replicaset-created, fields: [namespace, name], sep: "/"}, to: {probe: kcm-workqueue-add, fields: [key]}}
+      - {from: {probe: kcm-replicaset-created, fields: [namespace, name], sep: "/"}, to: {probe: kcm-workqueue-merged, fields: [key]}}
+      - {from: {probe: kcm-replicaset-created, fields: [namespace, name], sep: "/"}, to: {probe: kcm-workqueue-insert, fields: [key]}}
   # 0002 の案C: controller が書き込んだ Pod の resourceVersion と持ち主の UID で、その Pod を受け取った handler に結ぶ。
   - name: kcm-pod-written
     kind: resourceVersion
