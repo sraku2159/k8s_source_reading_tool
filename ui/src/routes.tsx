@@ -5,6 +5,7 @@ import { DetailedFunctionPage } from "./pages/DetailedFunctionPage";
 import { ComponentPage } from "./pages/ComponentPage";
 import { ComponentSettingsPage } from "./pages/ComponentSettingsPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { ReadPage } from "./pages/ReadPage";
 import { Section } from "./pages/Section";
 import { CodePage } from "./pages/component/CodePage";
 import { ProbesPage } from "./pages/probes/ProbesPage";
@@ -109,6 +110,13 @@ export const routes: PageRoute[] = [
                 goal: (p) => `ステップ ${p.stepId ?? ""} を調べる`,
               },
             ],
+          },
+          // 読む画面は、トレースのページの中ではなく、画面の幅をすべて使う（docs/decisions/0023-goal-driven-reading.md）。
+          {
+            id: "read",
+            path: ":traceId/read/:stepId",
+            Component: ReadPage,
+            goal: (p) => `ステップ ${p.stepId ?? ""} を読む`,
           },
         ],
       },
