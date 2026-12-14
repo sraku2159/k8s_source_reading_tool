@@ -1,3 +1,4 @@
+import { Alert, Anchor, Button, Code, Group, Paper, Stack, Text } from "@mantine/core";
 import { useState, type CSSProperties } from "react";
 import { useApi } from "../../api/ApiProvider";
 import type { OpenSourceResponse, SourceLink } from "../../gen/ui/v1/ui_pb";
@@ -11,10 +12,11 @@ import {
   widen,
   type LineRange,
 } from "./source";
+import { Loading } from "../component/Loading";
 import { LineDetails } from "./LineDetails";
 import { useSourcePage } from "./useSourcePage";
 
-/** 開いている位置。file はフレームのファイル（箱の中の絶対パスでもよい）か、リポジトリからの相対パス。 */
+/** 開いている位置。file はフレームのファイル（ビルドするコンテナの中の絶対パスでもよい）か、リポジトリからの相対パス。 */
 interface SourceLocation {
   file: string;
   line: number;
@@ -32,19 +34,23 @@ export function SourcePane({ component, file, line }: { component: string; file:
     setHistory((h) => [...h, { file: link.position?.path ?? "", line: Number(link.position?.line ?? 1n) }]);
   const back = history.length > 1 ? () => setHistory((h) => h.slice(0, -1)) : undefined;
   return (
-    <section aria-label="ソースコード" style={{ border: "1px solid #ccc", padding: "0.5em", margin: "0.5em 0" }}>
-      {back ? (
-        <button type="button" onClick={back}>
-          ← 前の位置に戻る
-        </button>
-      ) : null}
-      <SourceAt
-        key={`${history.length}\n${current.file}\n${current.line}`}
-        component={component}
-        location={current}
-        onOpen={open}
-      />
-    </section>
+    <Paper component="section" aria-label="ソースコード" withBorder p="sm" radius="sm">
+      <Stack gap="xs">
+        {back ? (
+          <Group>
+            <Button variant="default" onClick={back}>
+              ← 前の位置に戻る
+            </Button>
+          </Group>
+        ) : null}
+        <SourceAt
+          key={`${history.length}\n${current.file}\n${current.line}`}
+          component={component}
+          location={current}
+          onOpen={open}
+        />
+      </Stack>
+    </Paper>
   );
 }
 
@@ -61,11 +67,11 @@ function SourceAt({
   const page = useSourcePage(component, location.file, location.line);
   switch (page.state) {
     case "loading":
-      return <p>ソースコードを読んでいます。</p>;
+      return <Loading>ソースコードを読んでいます。</Loading>;
     case "failed":
-      return <p role="alert">{page.message}</p>;
+      return <Alert color="red">{page.message}</Alert>;
     case "outside":
-      return <p>{outsideRepositoryNote}</p>;
+      return <Text size="sm">{outsideRepositoryNote}</Text>;
     case "loaded":
       return <SourceBody component={component} page={page.page} lines={page.lines} onOpen={onOpen} />;
   }
@@ -137,82 +143,115 @@ function SourceBody({
   const shown = lines.slice(range.first - 1, range.last);
   return (
     <>
-      <p>
-        <code>
-          {page.path}:{target}
-        </code>{" "}
-        （{component}、コミット <code title={page.commit}>{shortCommit(page.commit)}</code>）
-      </p>
-      <PermalinkLine permalink={page.permalink} />
-      {page.dirty ? <p role="note">{dirtyNote}</p> : null}
-      {range.first > 1 ? (
-        <button type="button" onClick={() => setRange((r) => widen(r, lines.length, "before"))}>
-          前の行を出す
-        </button>
+      <Group justify="space-between" align="flex-start" gap="xs">
+        <Stack gap={2} style={{ minWidth: 0 }}>
+          <Code fw={600} style={{ wordBreak: "break-all" }}>
+            {page.path}:{target}
+          </Code>
+          <Text size="xs" c="dimmed">
+            （{component}、コミット <Code title={page.commit}>{shortCommit(page.commit)}</Code>）
+          </Text>
+        </Stack>
+        <PermalinkLine permalink={page.permalink} />
+      </Group>
+      {page.dirty ? (
+        <Alert color="yellow" role="note">
+          {dirtyNote}
+        </Alert>
       ) : null}
-      <ol
-        aria-label={`${page.path} の ${range.first} 行目から ${range.last} 行目`}
-        start={range.first}
-        style={{ fontFamily: "monospace", whiteSpace: "pre", overflowX: "auto" }}
-      >
-        {shown.map((text, i) => {
-          const n = range.first + i;
-          return (
-            <li
-              key={n}
-              aria-label={`${n} 行目`}
-              aria-current={n === target ? "true" : undefined}
-              style={n === target ? { background: "#fff3c4" } : undefined}
-            >
-              {tokenize(text).map((t, j) =>
-                t.kind === "text" ? (
-                  <span key={j}>{t.text}</span>
-                ) : (
-                  <button
-                    key={j}
-                    type="button"
-                    tabIndex={-1}
-                    aria-pressed={selection?.line === n && selection.column === t.column}
-                    style={tokenStyle(selection?.line === n && selection.column === t.column)}
-                    onClick={() => {
-                      setSelection({ line: n, column: t.column, name: t.text });
-                      setNav({ state: "idle" });
-                    }}
-                  >
-                    {t.text}
-                  </button>
-                ),
-              )}
-            </li>
-          );
-        })}
-      </ol>
+      {range.first > 1 ? (
+        <WidenButton onClick={() => setRange((r) => widen(r, lines.length, "before"))}>前の行を出す</WidenButton>
+      ) : null}
+      <Paper bg="var(--mantine-color-gray-light)" radius="sm" style={{ overflowX: "auto" }}>
+        <Text
+          component="ol"
+          aria-label={`${page.path} の ${range.first} 行目から ${range.last} 行目`}
+          start={range.first}
+          ff="monospace"
+          size="xs"
+          lh={1.6}
+          my={4}
+          style={{ whiteSpace: "pre", paddingLeft: "7ch", width: "max-content", minWidth: "100%" }}
+        >
+          {shown.map((text, i) => {
+            const n = range.first + i;
+            return (
+              <li
+                key={n}
+                aria-label={`${n} 行目`}
+                aria-current={n === target ? "true" : undefined}
+                style={n === target ? { background: "var(--mantine-color-yellow-light)" } : undefined}
+              >
+                {tokenize(text).map((t, j) =>
+                  t.kind === "text" ? (
+                    <span key={j}>{t.text}</span>
+                  ) : (
+                    <button
+                      key={j}
+                      type="button"
+                      tabIndex={-1}
+                      aria-pressed={selection?.line === n && selection.column === t.column}
+                      style={tokenStyle(selection?.line === n && selection.column === t.column)}
+                      onClick={() => {
+                        setSelection({ line: n, column: t.column, name: t.text });
+                        setNav({ state: "idle" });
+                      }}
+                    >
+                      {t.text}
+                    </button>
+                  ),
+                )}
+              </li>
+            );
+          })}
+        </Text>
+      </Paper>
       {range.last < lines.length ? (
-        <button type="button" onClick={() => setRange((r) => widen(r, lines.length, "after"))}>
-          後ろの行を出す
-        </button>
+        <WidenButton onClick={() => setRange((r) => widen(r, lines.length, "after"))}>後ろの行を出す</WidenButton>
       ) : null}
       {selection ? (
-        <div role="group" aria-label="選んだ識別子">
-          選んだ識別子: <code>{selection.name}</code>（{selection.line} 行目）{" "}
-          <button type="button" disabled={nav.state === "loading"} onClick={() => find("definition", selection)}>
-            定義へ
-          </button>{" "}
-          <button type="button" disabled={nav.state === "loading"} onClick={() => find("implementations", selection)}>
-            実装の一覧
-          </button>{" "}
-          <button type="button" disabled={nav.state === "loading"} onClick={() => find("callers", selection)}>
-            呼び出し元
-          </button>
-        </div>
+        <Group role="group" aria-label="選んだ識別子" gap="xs">
+          <Text size="sm">
+            選んだ識別子: <Code>{selection.name}</Code>（{selection.line} 行目）
+          </Text>
+          <Group gap="xs">
+            {(
+              [
+                ["definition", "定義へ"],
+                ["implementations", "実装の一覧"],
+                ["callers", "呼び出し元"],
+              ] as const
+            ).map(([kind, label]) => (
+              <Button
+                key={kind}
+                variant="default"
+                disabled={nav.state === "loading"}
+                onClick={() => find(kind, selection)}
+              >
+                {label}
+              </Button>
+            ))}
+          </Group>
+        </Group>
       ) : (
-        <p>
+        <Text size="sm" c="dimmed">
           識別子を選ぶと、定義へジャンプしたり、実装や呼び出し元の一覧を出したりできます。その行の周辺情報も出します。
-        </p>
+        </Text>
       )}
       <NavigationResult nav={nav} onOpen={onOpen} />
       <LineDetails key={detailLine} component={component} path={page.path} line={detailLine} />
     </>
+  );
+}
+
+/** 表示する行を前か後ろに広げるボタン。 */
+function WidenButton({ onClick, children }: { onClick: () => void; children: string }) {
+  return (
+    <Group>
+      <Button variant="subtle" onClick={onClick}>
+        {children}
+      </Button>
+    </Group>
   );
 }
 
@@ -224,7 +263,8 @@ function tokenStyle(selected: boolean): CSSProperties {
     font: "inherit",
     color: "inherit",
     cursor: "pointer",
-    background: selected ? "#cde" : "none",
+    background: selected ? "var(--mantine-color-blue-light)" : "none",
+    borderRadius: 2,
   };
 }
 
@@ -232,7 +272,11 @@ function tokenStyle(selected: boolean): CSSProperties {
 function PermalinkLine({ permalink }: { permalink: string }) {
   const [copied, setCopied] = useState<string>();
   if (permalink === "") {
-    return <p>参照先に https のリモートがないので、permalink はありません。</p>;
+    return (
+      <Text size="xs" c="dimmed">
+        参照先に https のリモートがないので、permalink はありません。
+      </Text>
+    );
   }
   const copy = () => {
     const done = (message: string) => () => setCopied(message);
@@ -249,15 +293,20 @@ function PermalinkLine({ permalink }: { permalink: string }) {
       );
   };
   return (
-    <p>
-      <a href={permalink} target="_blank" rel="noopener noreferrer">
+    <Group gap="xs">
+      <Anchor href={permalink} target="_blank" rel="noopener noreferrer" size="sm">
         permalink
-      </a>{" "}
-      <button type="button" onClick={copy}>
+      </Anchor>
+      <Button variant="default" onClick={copy}>
         permalink をコピー
-      </button>
-      {copied ? <span role="status"> {copied}</span> : null}
-    </p>
+      </Button>
+      {copied ? (
+        <Text component="span" size="xs" role="status">
+          {" "}
+          {copied}
+        </Text>
+      ) : null}
+    </Group>
   );
 }
 
@@ -266,39 +315,46 @@ function NavigationResult({ nav, onOpen }: { nav: Navigation; onOpen: (link: Sou
     case "idle":
       return null;
     case "loading":
-      return <p>探しています。</p>;
+      return <Loading>探しています。</Loading>;
     case "failed":
-      return <p role="alert">{nav.message}</p>;
+      return <Alert color="red">{nav.message}</Alert>;
     case "loaded":
       if (nav.links.length === 0) {
-        return <p>{nav.title}は、参照先のリポジトリの中に見つかりませんでした。</p>;
+        return <Text size="sm">{nav.title}は、参照先のリポジトリの中に見つかりませんでした。</Text>;
       }
       return (
-        <ul aria-label={nav.title}>
+        <Stack component="ul" aria-label={nav.title} gap={2} m={0} p={0} style={{ listStyle: "none" }}>
           {nav.links.map((link, i) => {
             const where = `${link.position?.path ?? ""}:${(link.position?.line ?? 0n).toString()}`;
             return (
-              <li key={i}>
-                <button type="button" onClick={() => onOpen(link)}>
+              <Group component="li" key={i} gap="xs" wrap="nowrap">
+                <Button
+                  variant="subtle"
+                  ff="monospace"
+                  onClick={() => onOpen(link)}
+                  styles={{ label: { whiteSpace: "normal", wordBreak: "break-all", textAlign: "left" } }}
+                  h="auto"
+                >
                   {where}
-                </button>
+                </Button>
                 {link.permalink ? (
                   <>
                     {" "}
-                    <a
+                    <Anchor
                       href={link.permalink}
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label={`${where} の permalink`}
+                      size="xs"
                     >
                       permalink
-                    </a>
+                    </Anchor>
                   </>
                 ) : null}
-              </li>
+              </Group>
             );
           })}
-        </ul>
+        </Stack>
       );
   }
 }

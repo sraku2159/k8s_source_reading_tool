@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router";
 import { ApiProvider } from "../../api/ApiProvider";
 import type { FindDefinitionRequest, OpenSourceRequest } from "../../gen/ui/v1/ui_pb";
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
+import { UiProvider } from "../../ui/UiProvider";
 import { SourcePane } from "./SourcePane";
 
 afterEach(() => {
@@ -64,11 +65,13 @@ function fakeSources(overrides: FakeServices["sources"] = {}) {
 
 function show(sources: FakeServices["sources"], file = "/src/kubernetes/pkg/controller/deployment/sync.go", line = 5) {
   render(
-    <MemoryRouter>
-      <ApiProvider transport={createFakeTransport({ sources })}>
-        <SourcePane component="kube-controller-manager" file={file} line={line} />
-      </ApiProvider>
-    </MemoryRouter>,
+    <UiProvider>
+      <MemoryRouter>
+        <ApiProvider transport={createFakeTransport({ sources })}>
+          <SourcePane component="kube-controller-manager" file={file} line={line} />
+        </ApiProvider>
+      </MemoryRouter>
+    </UiProvider>,
   );
 }
 

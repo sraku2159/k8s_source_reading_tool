@@ -1,3 +1,4 @@
+import { Button } from "@mantine/core";
 import { useState, type ReactNode } from "react";
 import { SourcePane } from "./SourcePane";
 
@@ -26,14 +27,15 @@ export function FrameSource({
       {available ? (
         <>
           {" "}
-          <button
-            type="button"
+          <Button
+            size="compact-xs"
+            variant="light"
             aria-expanded={open}
             aria-label={`${name} のソースコード`}
             onClick={() => setOpen((o) => !o)}
           >
             {open ? "▾" : "▸"} ソース
-          </button>
+          </Button>
         </>
       ) : null}
       {children}
