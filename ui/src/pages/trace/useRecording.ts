@@ -11,6 +11,36 @@ const stopReasons: FailureReasons = {
   [Code.DeadlineExceeded]: "記録が終わるのを待つあいだに時間が切れました。記録はこのあと終わります",
 };
 
+/**
+ * 記録の開始の誤りの種類ごとの理由。failed_precondition は、追跡するプロセスがないこと（domain.ErrNotReady）。
+ * tracefs がないときも failed_precondition だが、それは誤りのメタデータで見分ける（failure.ts の domainReasons）。
+ */
+const startReasons: FailureReasons = {
+  [Code.FailedPrecondition]: "動いているコンポーネントがないので、記録を始められません",
+};
+
+/**
+ * 記録の開始（StartRecording）の誤りを、画面に出す文にする。ほかの記録が途中のとき（already_exists）は、その記録を
+ * 出せばよいので失敗とせず、undefined を返す。
+ */
+export function startFailureMessage(err: unknown): string | undefined {
+  if (ConnectError.from(err).code === Code.AlreadyExists) {
+    return undefined;
+  }
+  return failureMessage("記録の開始", err, startReasons);
+}
+
+/**
+ * 記録の停止（StopRecording）の誤りを、画面に出す文にする。止める前に記録が終わっていたとき（not_found）は、
+ * 止まっているので失敗とせず、undefined を返す。
+ */
+export function stopFailureMessage(err: unknown): string | undefined {
+  if (ConnectError.from(err).code === Code.NotFound) {
+    return undefined;
+  }
+  return failureMessage("記録の停止", err, stopReasons);
+}
+
 /** 記録の状態。unknown は、まだ読んでいないか、読めなかったこと。 */
 export type RecordingStatus =
   { state: "unknown"; message?: string } | { state: "idle" } | { state: "recording"; traceId: string };
@@ -40,14 +70,17 @@ export interface UseRecordingOptions {
 }
 
 /**
- * 記録の途中かどうかを、GetRecording で間隔を置いて読む。refresh はすぐ読み直し、stop は記録を止めて
- * （StopRecording）読み直す。
+ * 記録の途中かどうかを、GetRecording で間隔を置いて読む。refresh はすぐ読み直し、start は送信を待たずに記録を始めて
+ * （StartRecording）読み直し、stop は記録を止めて（StopRecording）読み直す。pending は、start か stop の応答を
+ * 待っているあいだ true になる。
  * 読めなかったときは unknown にし、読み直しは続ける（古いバックエンドでも、送信を止めたままにしないため）。
  */
 export function useRecording({ active = true, intervalMs = 2000 }: UseRecordingOptions = {}) {
   const { traces } = useApi();
   const [status, setStatus] = useState<RecordingStatus>({ state: "unknown" });
+  const [startError, setStartError] = useState<string>();
   const [stopError, setStopError] = useState<string>();
+  const [pending, setPending] = useState(false);
   const [tick, setTick] = useState(0);
 
   const read = useCallback(
@@ -87,19 +120,28 @@ export function useRecording({ active = true, intervalMs = 2000 }: UseRecordingO
     };
   }, [active, intervalMs, read, tick]);
 
-  const stop = () => {
+  /** request を送り、誤りを failure で文にして返す（失敗でなければ undefined）。応答を待つあいだは pending にし、終わったら読み直す。 */
+  const send = (request: () => Promise<unknown>, failure: (err: unknown) => string | undefined) => {
+    setStartError(undefined);
     setStopError(undefined);
-    traces.stopRecording({}).then(
-      () => setTick((t) => t + 1),
-      (err: unknown) => {
-        // 止める前に記録が終わっていたとき（not_found）は、止まっているので失敗とはしない。
-        if (ConnectError.from(err).code !== Code.NotFound) {
-          setStopError(failureMessage("記録の停止", err, stopReasons));
-        }
+    setPending(true);
+    return request()
+      .then(
+        () => undefined,
+        (err: unknown) => failure(err),
+      )
+      .then((message) => {
+        setPending(false);
         setTick((t) => t + 1);
-      },
-    );
+        return message;
+      });
+  };
+  const start = () => {
+    void send(() => traces.startRecording({}), startFailureMessage).then(setStartError);
+  };
+  const stop = () => {
+    void send(() => traces.stopRecording({}), stopFailureMessage).then(setStopError);
   };
   const refresh = () => setTick((t) => t + 1);
-  return { status, refresh, stop, stopError };
+  return { status, refresh, start, stop, startError, stopError, pending };
 }
