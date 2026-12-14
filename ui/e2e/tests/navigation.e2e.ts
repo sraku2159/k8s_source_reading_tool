@@ -16,6 +16,8 @@ test("全体図からコンポーネントのページに入り、タブを順�
 
   await nav.getByRole("link", { name: "feature gate" }).click();
   await expect(page.getByRole("heading", { name: "feature gate" })).toBeVisible();
+  // 最初はデフォルトから変えたものだけを出すので、デフォルト値のままの LegacyThing を出すには切り替える。
+  await page.getByRole("switch", { name: "デフォルトから変えたものだけ" }).setChecked(false);
   await expect(page.getByRole("checkbox", { name: "LegacyThing を有効にする" })).toBeDisabled();
 
   await nav.getByRole("link", { name: "参照先" }).click();
@@ -50,8 +52,25 @@ test("上の案内からほかのページに移れる", async ({ page }) => {
 
 test("設定値を変えるとビルドし直しを始められる", async ({ page }) => {
   await openAt(page, "/components/kube-apiserver");
+  await page.getByRole("switch", { name: "デフォルトから変えたものだけ" }).setChecked(false);
   await page.getByRole("textbox", { name: "--address の値" }).fill("127.0.0.1");
   await expect(page.getByLabel("変えた値")).toContainText("1 件の値を変えています。");
   await page.getByRole("button", { name: "ビルドし直す" }).click();
   await expect(page.getByRole("status")).toContainText("ビルドし直しを始めました");
+});
+
+test("設定値の名前を押すと、説明の全文と値をモーダルで読める", async ({ page }) => {
+  const errors = collectErrors(page);
+  await openAt(page, "/components/kube-apiserver");
+  await page.getByRole("textbox", { name: "絞り込み" }).fill("verbosity");
+  await expect(page.getByLabel("表示している件数")).toHaveText("2 件中 1 件");
+  await page.getByRole("button", { name: "--v", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "--v" });
+  await expect(dialog).toContainText("number for the log level verbosity");
+  await dialog.getByRole("textbox", { name: "値を変える" }).fill("4");
+  await expect(page.getByLabel("変えた値")).toContainText("1 件の値を変えています。");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("textbox", { name: "--v の値" })).toHaveValue("4");
+  expect(errors).toEqual([]);
 });

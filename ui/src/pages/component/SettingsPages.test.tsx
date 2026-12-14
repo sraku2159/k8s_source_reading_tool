@@ -104,9 +104,17 @@ function fakeServer(initial: GetComponentSettingsResponse, rebuildError?: Connec
 
 const row = (name: string) => screen.getByRole("row", { name: new RegExp(`^${name}\\b`) });
 
+/** 「デフォルトから変えたものだけ」をオフにして、すべての行を出す。 */
+async function showAll() {
+  const changedOnly = await screen.findByRole("switch", { name: "デフォルトから変えたものだけ" });
+  expect((changedOnly as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(changedOnly);
+}
+
 describe("ComponentSettingsPage", () => {
   it("lists the flags with their value, default, loaded value and description", async () => {
     renderAt(routes, "/components/kube-apiserver", fakeServer(settings()).transport);
+    await showAll();
     const v = within(await screen.findByRole("row", { name: /^--v Level/ }));
     expect((v.getByRole("textbox", { name: "--v の値" }) as HTMLInputElement).value).toBe("2");
     expect(v.getByRole("cell", { name: "number for the log level verbosity" })).toBeTruthy();
@@ -126,6 +134,7 @@ describe("ComponentSettingsPage", () => {
   it("rebuilds with the changed values over every configured value", async () => {
     const server = fakeServer(settings());
     renderAt(routes, "/components/kube-apiserver", server.transport);
+    await showAll();
     fireEvent.change(await screen.findByRole("textbox", { name: "--address の値" }), {
       target: { value: "127.0.0.1" },
     });
@@ -144,6 +153,7 @@ describe("ComponentSettingsPage", () => {
   it("reloads when the rebuild finishes and keeps only the changes not applied", async () => {
     const server = fakeServer(settings());
     renderAt(routes, "/components/kube-apiserver", server.transport);
+    await showAll();
     fireEvent.change(await screen.findByRole("textbox", { name: "--address の値" }), {
       target: { value: "127.0.0.1" },
     });
@@ -184,6 +194,7 @@ describe("ComponentSettingsPage", () => {
   it("shows why the rebuild failed and keeps the changes", async () => {
     const server = fakeServer(settings());
     renderAt(routes, "/components/kube-apiserver", server.transport);
+    await showAll();
     fireEvent.change(await screen.findByRole("textbox", { name: "--address の値" }), {
       target: { value: "bad" },
     });
@@ -261,6 +272,7 @@ describe("FeatureGatesPage", () => {
   it("lists the gates with whether enabled, their default, stage, loaded value and KEP", async () => {
     renderAt(routes, "/components/kube-apiserver/feature-gates", fakeServer(settings()).transport);
     expect(await screen.findByRole("heading", { name: "feature gate" })).toBeTruthy();
+    await showAll();
     const alpha = within(await screen.findByRole("row", { name: /^AllAlpha/ }));
     expect((alpha.getByRole("checkbox", { name: "AllAlpha を有効にする" }) as HTMLInputElement).checked).toBe(false);
     expect(alpha.getByRole("cell", { name: "alpha" })).toBeTruthy();
@@ -279,6 +291,7 @@ describe("FeatureGatesPage", () => {
   it("rebuilds with the changed gates over every configured value", async () => {
     const server = fakeServer(settings());
     renderAt(routes, "/components/kube-apiserver/feature-gates", server.transport);
+    await showAll();
     fireEvent.click(await screen.findByRole("checkbox", { name: "AllAlpha を有効にする" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "CBORServingAndStorage を有効にする" }));
     expect((screen.getByRole("checkbox", { name: "AllAlpha を有効にする" }) as HTMLInputElement).checked).toBe(true);
@@ -296,5 +309,85 @@ describe("FeatureGatesPage", () => {
     fireEvent.click(within(nav).getByRole("link", { name: "feature gate" }));
     await screen.findByRole("heading", { name: "feature gate" });
     expect(router.state.location.pathname).toBe("/components/kube-apiserver/feature-gates");
+  });
+});
+
+describe("filtering and the detail of the settings", () => {
+  const count = () => screen.getByLabelText("表示している件数").textContent;
+
+  it("shows only the flags changed from the default at first, and filters by name and description", async () => {
+    renderAt(routes, "/components/kube-apiserver", fakeServer(settings()).transport);
+    await screen.findByRole("row", { name: /^--v Level/ });
+    // --v は指定した値がデフォルト値と違い、--profiling は起動時に読んだ値が指定と違う。--address はデフォルト値のまま。
+    expect(row("--profiling")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "--address の値" })).toBeNull();
+    expect(count()).toBe("3 件中 2 件");
+
+    const query = screen.getByRole("textbox", { name: "絞り込み" });
+    fireEvent.change(query, { target: { value: "VERBOSITY" } });
+    expect(count()).toBe("3 件中 1 件");
+    expect(screen.queryByRole("textbox", { name: "--profiling の値" })).toBeNull();
+
+    fireEvent.change(query, { target: { value: "listen" } });
+    expect(screen.getByLabelText("絞り込みの結果").textContent).toContain(
+      "デフォルトから変えたものの中に、「listen」を含むものはありません。",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "すべて表示する" }));
+    expect((screen.getByRole("switch", { name: "デフォルトから変えたものだけ" }) as HTMLInputElement).checked).toBe(
+      false,
+    );
+    expect(screen.getByRole("textbox", { name: "--address の値" })).toBeTruthy();
+    expect(count()).toBe("3 件中 1 件");
+  });
+
+  it("says nothing is changed and how to show every flag", async () => {
+    const flags = settings().flags.map((f) => ({ ...f, value: undefined, loaded: f.default }));
+    renderAt(routes, "/components/kube-apiserver", fakeServer(settings({ flags })).transport);
+    const empty = await screen.findByLabelText("絞り込みの結果");
+    expect(empty.textContent).toContain("デフォルトから変えたものはありません。");
+    expect(empty.textContent).toContain("「デフォルトから変えたものだけ」をオフにすると");
+    expect(screen.queryByRole("table")).toBeNull();
+    fireEvent.click(within(empty).getByRole("button", { name: "すべて表示する" }));
+    expect(screen.getAllByRole("textbox", { name: /^--.+ の値$/ })).toHaveLength(3);
+    expect(count()).toBe("3 件中 3 件");
+  });
+
+  it("keeps a row being edited even when its value goes back to the default", async () => {
+    renderAt(routes, "/components/kube-apiserver", fakeServer(settings()).transport);
+    fireEvent.change(await screen.findByRole("textbox", { name: "--v の値" }), { target: { value: "" } });
+    expect(screen.getByRole("textbox", { name: "--v の値" })).toBeTruthy();
+  });
+
+  it("opens the full description and the values of a flag in a dialog", async () => {
+    renderAt(routes, "/components/kube-apiserver", fakeServer(settings()).transport);
+    fireEvent.click(await screen.findByRole("button", { name: "--profiling" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "--profiling" }));
+    expect(dialog.getByText("Enable profiling via web interface.")).toBeTruthy();
+    expect(dialog.getByText("bool")).toBeTruthy();
+    expect(dialog.getByText("Generic flags")).toBeTruthy();
+    expect(dialog.getByText(/まだ反映されていません/)).toBeTruthy();
+    // モーダルで変えた値は、表の行の入力にも出る。
+    fireEvent.change(dialog.getByRole("textbox", { name: "値を変える" }), { target: { value: "true" } });
+    expect((screen.getByRole("textbox", { name: "--profiling の値" }) as HTMLInputElement).value).toBe("true");
+    expect(screen.getByLabelText("変えた値").textContent).toContain("1 件の値を変えています。");
+  });
+
+  it("filters the feature gates and opens one in a dialog", async () => {
+    renderAt(routes, "/components/kube-apiserver/feature-gates", fakeServer(settings()).transport);
+    await screen.findByRole("row", { name: /^CBORServingAndStorage/ });
+    expect(screen.queryByRole("checkbox", { name: "AllAlpha を有効にする" })).toBeNull();
+    expect(count()).toBe("3 件中 1 件");
+    await showAll();
+    fireEvent.change(screen.getByRole("textbox", { name: "絞り込み" }), { target: { value: "serializer" } });
+    expect(count()).toBe("3 件中 1 件");
+
+    fireEvent.click(screen.getByRole("button", { name: "CBORServingAndStorage" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "CBORServingAndStorage" }));
+    expect(dialog.getByRole("link", { name: "CBOR Serializer" })).toBeTruthy();
+    expect(dialog.getByText("beta")).toBeTruthy();
+    fireEvent.click(dialog.getByRole("checkbox", { name: "有効にする" }));
+    expect(
+      (screen.getByRole("checkbox", { name: "CBORServingAndStorage を有効にする" }) as HTMLInputElement).checked,
+    ).toBe(false);
   });
 });
