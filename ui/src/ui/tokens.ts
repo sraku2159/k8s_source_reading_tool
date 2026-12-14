@@ -8,50 +8,57 @@ import { DEFAULT_THEME, type MantineColorsTuple, type MantineRadius, type Mantin
  *   `var(--mantine-color-flow-filled)` のように書ける。色相の名前を書くと型の検査で誤りになる。
  * - テーマは DesignTokens の値1つで決まる。defaultTokens が今の見た目で、別のテーマは別の DesignTokens の値を作り、
  *   themeFromTokens（theme.ts）に渡す。
- * - 役割を足すときは、colorRoles に名前を足し、defaultTokens.colors にその色（10 個の色の並び）を足す。
- *   型の検査が、色のない役割と、役割にない色の名前を見つける。
+ * - 役割を足すときは、colorRoles に名前を、colorRoleDescriptions にその説明を、defaultTokens.colors にその色
+ *   （10 個の色の並び）を足す。型の検査が、説明や色のない役割と、役割にない色の名前を見つける。
+ * - 部品の一覧は /dev/components で見る。同じ部品を明るい色と暗い色で並べるので、トークンやテーマを変えたら
+ *   ここで見え方を確かめる（ナビには出さない開発者向けのページ）。
  *
  * このファイルは値だけを持ち、React に依存しない。
  */
 
-/** 部品が使う色の役割。名前は見た目の色ではなく、画面で何を表すかで付ける。 */
+/** 部品が使う色の役割。名前は見た目の色ではなく、画面で何を表すかで付ける。意味は colorRoleDescriptions に書く。 */
 export const colorRoles = [
-  /** 主な操作とリンクの色（Mantine の primaryColor）。選んでいる行やトークンの背景にも使う。 */
   "accent",
-  /** 知らせるだけの情報（workqueue のまとまり、記録中の知らせ、初期化中のコンポーネント）。 */
   "info",
-  /** うまくいったこと（記録の完了、操作の完了、動いているコンポーネント）。 */
   "success",
-  /** 失敗と、消すなどの取り消せない操作。 */
   "danger",
-  /** 注意を促す知らせ（反映できなかった変更、同期できない YAML など）。 */
   "warning",
-  /** トレースを記録している最中を示すバッジと、明滅する点。 */
   "recording",
-  /** 見てほしい行の背景（ソースの指した行、比べて違いのある行）。 */
   "highlight",
-  /** 処理が今通っているところ（全体図のノードの光、線を流れる点、通った線、止まっているブレークポイント）。 */
   "flow",
-  /** 処理が直前に通ったところ（全体図のノードの背景）。 */
   "flowTrail",
-  /** 指定や相手と値が違うこと（反映されていない設定、数が違うトレースの比較）。 */
   "mismatch",
-  /** トレースの並びの中の、コンポーネントを起動し直したところ。 */
   "restart",
-  /** トレースの並びの中の、スナップショットを取ったところ。 */
   "snapshot",
-  /** 項目に付け足す性質のラベル（繰り返し、この関数を呼んだ goroutine）。 */
   "tag",
-  /** ビルド中のコンポーネント。 */
   "progress",
-  /** 止めている最中のコンポーネント。 */
   "stopping",
-  /** 目立たせない部品（関係しないステップ、開閉のボタン、薄い背景のパネル、処理が通っていない線、止まっているコンポーネント）。 */
   "neutral",
 ] as const;
 
 /** 色の役割の名前。 */
 export type ColorRole = (typeof colorRoles)[number];
+
+/** 色の役割ごとの、何を表すかの説明。部品の一覧のページ（/dev/components）にも出す。 */
+export const colorRoleDescriptions: Readonly<Record<ColorRole, string>> = {
+  accent: "主な操作とリンクの色（Mantine の primaryColor）。選んでいる行やトークンの背景にも使う。",
+  info: "知らせるだけの情報（workqueue のまとまり、記録中の知らせ、初期化中のコンポーネント）。",
+  success: "うまくいったこと（記録の完了、操作の完了、動いているコンポーネント）。",
+  danger: "失敗と、消すなどの取り消せない操作。",
+  warning: "注意を促す知らせ（反映できなかった変更、同期できない YAML など）。",
+  recording: "トレースを記録している最中を示すバッジと、明滅する点。",
+  highlight: "見てほしい行の背景（ソースの指した行、比べて違いのある行）。",
+  flow: "処理が今通っているところ（全体図のノードの光、線を流れる点、通った線、止まっているブレークポイント）。",
+  flowTrail: "処理が直前に通ったところ（全体図のノードの背景）。",
+  mismatch: "指定や相手と値が違うこと（反映されていない設定、数が違うトレースの比較）。",
+  restart: "トレースの並びの中の、コンポーネントを起動し直したところ。",
+  snapshot: "トレースの並びの中の、スナップショットを取ったところ。",
+  tag: "項目に付け足す性質のラベル（繰り返し、この関数を呼んだ goroutine）。",
+  progress: "ビルド中のコンポーネント。",
+  stopping: "止めている最中のコンポーネント。",
+  neutral:
+    "目立たせない部品（関係しないステップ、開閉のボタン、薄い背景のパネル、処理が通っていない線、止まっているコンポーネント）。",
+};
 
 /** 画面の土台の色。Mantine は明るい色のときに gray を、暗い色のときに dark を、背景、文字、枠の色に使う。 */
 export type BaseColors = { gray: MantineColorsTuple; dark: MantineColorsTuple };
