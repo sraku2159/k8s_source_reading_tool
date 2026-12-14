@@ -15,3 +15,16 @@ KAIDOKU_DLV=$(command -v dlv) go test -tags experiment -run TestCoexistWithDelve
 ```
 
 `results/run1.log` は、2026-12-13 に Go 1.27.4、Delve v1.27.2、カーネル 6.18.44（x86_64）で動かした出力。
+
+## 追記: 関数の名前で置く番地と入口の uprobe の番地（Issue #531）
+
+`results/prologue-addrs.log` は、`internal/adapter/delve/testdata/prologue` を amd64 と arm64 向けにクロスビルドし、
+DWARF の prologue_end（Delve が関数の名前で置く番地）と、eBPF の入口の uprobe の番地、置き直したあとの番地を並べた出力。
+2026-12-14 に Go 1.27.4（linux/amd64 の上でクロスビルド）で作った。実機では動かしていない。
+
+```
+go test -count=1 -run TestEntryShiftsAvoidPrologueEnd -v ./internal/adapter/delve/ \
+  > experiments/ebpf-delve-coexist/results/prologue-addrs.log 2>&1
+```
+
+各行の `prologue_end` が Delve の番地、`entry probes` の左が uprobe の番地で右が置き直す先、`breakpoint` が置き直したあとの番地。

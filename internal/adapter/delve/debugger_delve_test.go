@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -201,4 +202,72 @@ func findPath(v *domain.Value, names ...string) *domain.Value {
 		v = findValue(v.Children, n)
 	}
 	return v
+}
+
+// 関数の名前で置いた番地を直すと（arm64 で eBPF の入口の uprobe と重なるとき。Issue #531）、外して直した番地に
+// 置き直し、そこで止まって、関数の名前、引数を読め、続きを実行できる。amd64 では重ならないので、直し方を替えて
+// prologue_end の次の命令に置き直させる。
+func TestDelveDebuggerMovesFunctionBreakpoint(t *testing.T) {
+	tg := startTarget(t)
+	bin, err := binfo.Open(tg.process.BinaryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bin.Close()
+	fs, err := bin.Funcs(probeFunction)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var moved []uint64
+	next := func(domain.Process, string) (func([]uint64) ([]uint64, bool), error) {
+		return func(addrs []uint64) ([]uint64, bool) {
+			out := make([]uint64, len(addrs))
+			for i, a := range addrs {
+				n, err := bin.InsnAfter(fs[0], a)
+				if err != nil {
+					t.Errorf("InsnAfter(%#x): %v", a, err)
+					return addrs, false
+				}
+				out[i] = n
+			}
+			moved = out
+			return out, true
+		}, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	s, err := newDebugger(t, t.TempDir()).WithProbeShifts(next).Attach(ctx, tg.process)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Detach(ctx)
+	bp, err := s.SetBreakpoint(ctx, domain.Location{Function: probeFunction})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(moved) == 0 {
+		t.Fatal("the breakpoint was not moved")
+	}
+
+	tg.write(t, "moved")
+	stop := waitStop(t, s)
+	if stop.Breakpoint != bp.ID {
+		t.Errorf("stop = %+v, want breakpoint %q", stop, bp.ID)
+	}
+	frames, values, err := s.Stack(ctx, stop.Goroutine, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(frames) < 2 || frames[0].Function != probeFunction || frames[1].Function != "main.main" {
+		t.Fatalf("stack must start with %s, then main.main, got %+v", probeFunction, frames)
+	}
+	if name := findPath(findValue(values[0].Args, "r"), "Name"); name == nil || !strings.Contains(name.Text, "moved") {
+		t.Errorf("r.Name at %#x = %+v, want moved", moved, name)
+	}
+	if err := s.Continue(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := tg.answer(t); got != "handled moved 6" {
+		t.Errorf("target answered %q after Continue", got)
+	}
 }

@@ -33,12 +33,14 @@ var debugLoadConfig = api.LoadConfig{FollowPointers: true, MaxVariableRecurse: 1
 // Debugger は port.Debugger の Delve の実装。
 type Debugger struct {
 	cfg Config
+	// shifts は、関数の名前で置いたブレークポイントの番地の直し方（probeShifts）。
+	shifts shiftSource
 }
 
 var _ port.Debugger = (*Debugger)(nil)
 
 // NewDebugger は Debugger を返す。cfg.EventBuffer は使わない。
-func NewDebugger(cfg Config) *Debugger { return &Debugger{cfg: cfg} }
+func NewDebugger(cfg Config) *Debugger { return &Debugger{cfg: cfg, shifts: probeShifts} }
 
 // Attach は port.Debugger を満たす。対象の Go の版に合う版の dlv を取り付ける。
 // ptrace で取り付けるので、同じプロセスに Tracer と同時には取り付けられない。
@@ -50,6 +52,7 @@ func (d *Debugger) Attach(ctx context.Context, p domain.Process) (port.DebugSess
 	s := &debugSession{
 		srv:         srv,
 		process:     p,
+		shifts:      d.shifts,
 		root:        srv.sourceRoot(),
 		stopped:     make(chan domain.StopEvent, stopBuffer),
 		ops:         make(chan *debugOp, 1),
@@ -88,6 +91,7 @@ type valueRef struct {
 type debugSession struct {
 	srv     *server
 	process domain.Process
+	shifts  shiftSource
 	root    string
 	stopped chan domain.StopEvent
 
@@ -117,11 +121,17 @@ type debugSession struct {
 
 // SetBreakpoint は port.DebugSession を満たす。Location は Function を優先し、なければ File と Line を使う。
 // File はリポジトリからの相対パス（domain.Frame.File と同じ）でも、デバッグ情報の絶対パスでもよい。
+// Function で置いた番地が eBPF の入口の uprobe と同じなら、次の命令に置き直す（probeentry.go）。
 // ctx が先に終わったとき、run が受け取る前なら取り下げ、受け取ったあとならブレークポイントはそのまま置かれる。
 func (s *debugSession) SetBreakpoint(ctx context.Context, loc domain.Location) (domain.Breakpoint, error) {
 	req := &api.Breakpoint{FunctionName: loc.Function}
+	shift := shiftFunc(keepAddrs)
 	switch {
 	case loc.Function != "":
+		var err error
+		if shift, err = s.shifts(s.process, loc.Function); err != nil {
+			return domain.Breakpoint{}, err
+		}
 	case loc.File != "" && loc.Line > 0:
 		req.File, req.Line = sourcepath.Abs(s.root, loc.File), loc.Line
 	default:
@@ -131,7 +141,7 @@ func (s *debugSession) SetBreakpoint(ctx context.Context, loc domain.Location) (
 	defer s.mu.Unlock()
 	var id int
 	err := s.call(ctx, func() error {
-		bp, err := s.srv.client.CreateBreakpoint(req)
+		bp, err := s.create(req, shift)
 		if err != nil {
 			return fmt.Errorf("delve: set breakpoint at %+v: %w", loc, err)
 		}
@@ -145,6 +155,23 @@ func (s *debugSession) SetBreakpoint(ctx context.Context, loc domain.Location) (
 		return domain.Breakpoint{}, err
 	}
 	return domain.Breakpoint{ID: domain.BreakpointID(strconv.Itoa(id)), Location: loc}, nil
+}
+
+// create は req のブレークポイントを置き、置いた番地を shift が変えたら、外して変えた番地に置き直す。run の goroutine で
+// 呼ぶ（対象が止まっているあいだ）。
+func (s *debugSession) create(req *api.Breakpoint, shift shiftFunc) (*api.Breakpoint, error) {
+	bp, err := s.srv.client.CreateBreakpoint(req)
+	if err != nil {
+		return nil, err
+	}
+	addrs, changed := shift(bp.Addrs)
+	if !changed {
+		return bp, nil
+	}
+	if _, err := s.srv.client.ClearBreakpoint(bp.ID); err != nil {
+		return nil, fmt.Errorf("clear %d to move it off the entry probes: %w", bp.ID, err)
+	}
+	return s.srv.client.CreateBreakpoint(&api.Breakpoint{Addrs: addrs})
 }
 
 // ClearBreakpoint は port.DebugSession を満たす。

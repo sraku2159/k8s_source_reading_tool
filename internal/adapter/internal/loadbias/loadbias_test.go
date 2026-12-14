@@ -1,12 +1,10 @@
-//go:build linux
-
-package ebpf
+package loadbias_test
 
 import (
 	"debug/elf"
 	"testing"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/loadbias"
 )
 
 func TestBiasFromMaps(t *testing.T) {
@@ -32,9 +30,9 @@ func TestBiasFromMaps(t *testing.T) {
 		{"空", "", first, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := biasFromMaps(tc.maps, exe, tc.first)
+			got, ok := loadbias.FromMaps(tc.maps, exe, tc.first)
 			if got != tc.want || ok != tc.ok {
-				t.Errorf("biasFromMaps = %#x, %v, want %#x, %v", got, ok, tc.want, tc.ok)
+				t.Errorf("FromMaps = %#x, %v, want %#x, %v", got, ok, tc.want, tc.ok)
 			}
 		})
 	}
@@ -44,19 +42,10 @@ func TestFirstLoad(t *testing.T) {
 	note := &elf.Prog{ProgHeader: elf.ProgHeader{Type: elf.PT_NOTE}}
 	load1 := &elf.Prog{ProgHeader: elf.ProgHeader{Type: elf.PT_LOAD, Off: 1}}
 	load2 := &elf.Prog{ProgHeader: elf.ProgHeader{Type: elf.PT_LOAD, Off: 2}}
-	if got := firstLoad([]*elf.Prog{note, load1, load2}); got != load1 {
-		t.Errorf("firstLoad = %+v, want the first PT_LOAD", got)
+	if got := loadbias.FirstLoad([]*elf.Prog{note, load1, load2}); got != load1 {
+		t.Errorf("FirstLoad = %+v, want the first PT_LOAD", got)
 	}
-	if got := firstLoad([]*elf.Prog{note}); got != nil {
-		t.Errorf("firstLoad without PT_LOAD = %+v", got)
-	}
-}
-
-func TestBinaryPath(t *testing.T) {
-	if got := binaryPath(domain.Process{PID: 42, BinaryPath: "/bin/x"}); got != "/bin/x" {
-		t.Errorf("with BinaryPath: %q", got)
-	}
-	if got := binaryPath(domain.Process{PID: 42}); got != "/proc/42/exe" {
-		t.Errorf("without BinaryPath: %q", got)
+	if got := loadbias.FirstLoad([]*elf.Prog{note}); got != nil {
+		t.Errorf("FirstLoad without PT_LOAD = %+v", got)
 	}
 }
