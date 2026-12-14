@@ -83,12 +83,19 @@ export const navItems: readonly { to: string; label: string; icon: TablerIcon }[
   { to: "/detailed-functions", label: "詳しく記録する関数", icon: IconZoomCode },
 ];
 
+/** メニューに項目のない、開発者向けのページ（部品の一覧など）のパス。 */
+const devPath = "/dev";
+
 /**
  * pathname を開いているとき、ナビのどの項目を選んでいる形にするか。最も長く一致する to を選ぶ。全体図（/）は、ほかの
- * どの項目にも当たらないページ（コンポーネントのページなど）で選ぶ。
+ * どの項目にも当たらないページ（コンポーネントのページなど）で選ぶ。開発者向けのページ（/dev 以下）では、どの項目も
+ * 選ばない（undefined）。
  */
-export function activeNavItem(pathname: string): string {
+export function activeNavItem(pathname: string): string | undefined {
   const under = (to: string) => pathname === to || pathname.startsWith(`${to}/`);
+  if (under(devPath)) {
+    return undefined;
+  }
   return navItems.find((item) => item.to !== "/" && under(item.to))?.to ?? "/";
 }
 
