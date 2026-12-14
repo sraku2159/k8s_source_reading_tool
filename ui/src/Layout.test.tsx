@@ -17,6 +17,12 @@ describe("activeNavItem", () => {
     expect(activeNavItem("/components/etcd/settings")).toBe("/");
     expect(activeNavItem("/tracesx")).toBe("/");
   });
+
+  it("selects no item on the developer pages", () => {
+    expect(activeNavItem("/dev/components")).toBeUndefined();
+    expect(activeNavItem("/dev")).toBeUndefined();
+    expect(activeNavItem("/devices")).toBe("/");
+  });
 });
 
 describe("Layout", () => {

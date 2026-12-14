@@ -38,4 +38,11 @@
     --table-striped-color: color-mix(in srgb, var(--mantine-color-text) 4%, transparent);
     --table-hover-color: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
   }
+
+  /* 部品の一覧（ThemeScope）の明るい色の範囲。Mantine の Code の背景は、暗い色の画面では祖先の属性の規則
+     （:where([data-mantine-color-scheme='dark']) .部品）で暗い灰色になり、範囲の明るい文字の色と合わず読めない。
+     Code の背景は --code-bg を先に見るので、明るい色の範囲ではそれを明るい灰色にする。 */
+  [data-kd-theme-scope][data-mantine-color-scheme="light"] {
+    --code-bg: var(--mantine-color-gray-0);
+  }
 }

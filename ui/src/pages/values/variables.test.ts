@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { FrameValuesSchema, ValueSchema } from "../../gen/common/v1/common_pb";
 import {
   childEntries,
+  fieldsNotKeptReason,
   frameVariableGroups,
   maxSummaryLength,
   notReadReason,
@@ -222,6 +223,25 @@ describe("variableRow", () => {
       false,
       false,
     ]);
+  });
+
+  it("marks a struct whose fields were not read and that cannot be opened as not read", () => {
+    const meta = value({ name: "ObjectMeta", type: "v1.ObjectMeta", text: "{...}" });
+    const recorded = variableRow(meta, "ObjectMeta", false);
+    expect([recorded.state, recorded.summary, recorded.reason, recorded.expandable]).toEqual([
+      "notRead",
+      "{…}",
+      notReadReason,
+      false,
+    ]);
+    const snapshot = variableRow(meta, "ObjectMeta", true);
+    expect([snapshot.state, snapshot.reason]).toEqual(["notRead", fieldsNotKeptReason]);
+  });
+
+  it("keeps a struct whose fields can be read later as a value to open", () => {
+    const meta = value({ name: "ObjectMeta", type: "v1.ObjectMeta", text: "{...}", ref: "0xc200" });
+    const row = variableRow(meta, "ObjectMeta", true);
+    expect([row.state, row.summary, row.expandable, row.loadable]).toEqual(["read", "{…}", true, true]);
   });
 });
 

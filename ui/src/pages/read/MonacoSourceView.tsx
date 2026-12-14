@@ -35,6 +35,9 @@ export default function MonacoSourceView({ path, content, line, wrap, onSelect, 
       scrollBeyondLastLine: false,
       // 今の行の色と紛れないよう、カーソルの行は行番号のところだけに色を付ける。
       renderLineHighlight: "gutter",
+      // 外側の関数や if の行を上に固定する表示（sticky scroll）は、その下の行を半分隠し、真ん中に出した今の行の
+      // 前後を読みにくくするので使わない。
+      stickyScroll: { enabled: false },
       fontFamily,
     });
     const span = currentLineSpan(line, model.getLineCount());
