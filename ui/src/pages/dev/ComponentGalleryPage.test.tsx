@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { routes } from "../../routes";
 import { renderAt } from "../../testing/routeContract";
 import { otherTokens } from "../../testing/tokens";
-import { colorRoles } from "../../ui/tokens";
+import { colorRoles, defaultTokens } from "../../ui/tokens";
 import { UiProvider } from "../../ui/UiProvider";
 import { ComponentGalleryPage } from "./ComponentGalleryPage";
 import { gallerySections } from "./gallerySections";
@@ -38,8 +38,8 @@ describe("ComponentGalleryPage", () => {
       await router.navigate("/dev/components");
     });
     await screen.findByRole("region", { name: "暗い色" });
-    // ページの画面の色は、matchMedia が暗い色を返さないので明るい色のまま。
-    expect(document.documentElement.getAttribute("data-mantine-color-scheme")).toBe("light");
+    // ページの画面の色は、デフォルトの暗い色のまま。
+    expect(document.documentElement.getAttribute("data-mantine-color-scheme")).toBe("dark");
     const css = pageCss();
     for (const [name, scheme] of [
       ["明るい色", "light"],
@@ -51,6 +51,22 @@ describe("ComponentGalleryPage", () => {
       // 列の要素に、その列の画面の色の CSS 変数が付く。
       expect(css).toContain(`${selector}[data-mantine-color-scheme="${scheme}"]{`);
       expect(getComputedStyle(column).getPropertyValue("--mantine-color-scheme").trim()).toBe(scheme);
+    }
+  });
+
+  it("shows the surfaces and lines of each column's color scheme", async () => {
+    renderAt(routes, "/dev/components");
+    for (const [name, scheme] of [
+      ["明るい色", "light"],
+      ["暗い色", "dark"],
+    ] as const) {
+      const column = await screen.findByRole("region", { name });
+      const section = within(column).getByRole("region", { name: "背景と線" });
+      expect(within(section).getByText(defaultTokens.surface[scheme].app)).toBeTruthy();
+      expect(within(section).getByText("--kd-line")).toBeTruthy();
+      expect(getComputedStyle(column).getPropertyValue("--kd-surface-panel").trim()).toBe(
+        defaultTokens.surface[scheme].panel,
+      );
     }
   });
 

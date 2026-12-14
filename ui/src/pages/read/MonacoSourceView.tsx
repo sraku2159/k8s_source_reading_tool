@@ -1,7 +1,7 @@
 import { useComputedColorScheme } from "@mantine/core";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { useDesignTokens } from "../../ui/useDesignTokens";
-import { monaco } from "../submit/monaco";
+import { defineEditorThemes, monaco } from "../submit/monaco";
 import "./currentLine.css";
 import { currentLineSpan, editorLanguage, identifierAt, isDefinitionClick } from "./sourceReading";
 import type { SourceViewProps } from "./SourceView";
@@ -96,12 +96,14 @@ export default function MonacoSourceView({ path, content, line, wrap, onSelect, 
     editor.current?.updateOptions({ wordWrap: wrap ? "on" : "off" });
   }, [wrap]);
 
-  // エディタの色を、画面の色（明るい・暗い）に合わせる。テーマの名前はトークン（editor）から選ぶ。
+  // エディタの色を、画面の色（明るい・暗い）に合わせる。テーマはトークンから作って登録し（defineEditorThemes）、
+  // 名前はトークン（editor）から選ぶ。
   const colorScheme = useComputedColorScheme("light");
   const editorTheme = tokens.editor[colorScheme];
   useEffect(() => {
+    defineEditorThemes(tokens);
     monaco.editor.setTheme(editorTheme);
-  }, [editorTheme]);
+  }, [tokens, editorTheme]);
 
   // 親の大きさいっぱいに出す。親（ReadSource）が、真ん中のパネルの残りの高さを渡す。パネルの幅や高さが変わったら、
   // automaticLayout で描き直す。
