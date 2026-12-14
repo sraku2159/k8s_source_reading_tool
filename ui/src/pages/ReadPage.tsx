@@ -20,7 +20,7 @@ import { ValueList } from "./values/ValueTree";
 /**
  * 読む画面（docs/decisions/0023-goal-driven-reading.md の 2 と 7）。真ん中に今のステップのいちばん上のフレームの
  * ソースを出し、横のパネルに値と前後のステップをタブで出す。横のパネルは開いたままで、幅を変えられる。
- * 開いているタブは URL のクエリ（panel）に持ち、戻ると共有に使う。トレースはこのページで読む。
+ * 開いているタブは URL のクエリ（panel）に持つので、ブラウザで戻ったときと URL を渡したときも同じタブが開く。
  */
 export function ReadPage() {
   const { traceId = "", stepId = "" } = useParams();
@@ -40,8 +40,8 @@ function ReadBody({ traceId, stepId }: { traceId: string; stepId: string }) {
       if (!view) {
         return <Text size="sm">このトレースに、ステップ {stepId} はありません。</Text>;
       }
-      // 別のステップに移ったら、ソースの位置と値を新しくする。
-      return <ReadContent key={stepId} traceId={traceId} trace={trace.trace} view={view} />;
+      // 別のステップに移っても横のパネルの幅を保つため、作り直すのはソースと値だけにする（key）。
+      return <ReadContent traceId={traceId} trace={trace.trace} view={view} />;
     }
   }
 }
@@ -83,7 +83,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
       <Panel id="reading-source" minSize={centerMinSize} style={scrollStyle}>
         <Stack component="section" aria-label="今のステップのソース" gap="xs" pr="xs">
           <StepHeading traceId={traceId} total={trace.steps.length} view={view} />
-          <TopFrameSource view={view} />
+          <TopFrameSource key={view.step.id} view={view} />
         </Stack>
       </Panel>
       <Separator aria-label="横のパネルの幅を変える" style={separatorStyle}>
@@ -99,7 +99,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
             ))}
           </Tabs.List>
           <Tabs.Panel value="values" pt="xs">
-            <TopFrameValues traceId={traceId} view={view} />
+            <TopFrameValues key={view.step.id} traceId={traceId} view={view} />
           </Tabs.Panel>
           <Tabs.Panel value="steps" pt="xs">
             <Stack gap="sm">
