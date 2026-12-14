@@ -159,3 +159,16 @@ func TestAgentCredentialsDoNotPrintKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestPermissionValid(t *testing.T) {
+	for _, p := range []domain.Permission{domain.PermissionEBPF, domain.PermissionPtrace, domain.PermissionPodNetwork} {
+		if !p.Valid() {
+			t.Errorf("%q is not valid", p)
+		}
+	}
+	for _, p := range []domain.Permission{"", "root", "privileged"} {
+		if p.Valid() {
+			t.Errorf("%q is valid", p)
+		}
+	}
+}
