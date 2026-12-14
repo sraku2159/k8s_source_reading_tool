@@ -1,0 +1,7 @@
+.:53 {
+    errors
+    log
+    kubernetes cluster.local in-addr.arpa {
+        kubeconfig @KUBECONFIG@
+    }
+}

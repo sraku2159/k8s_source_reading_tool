@@ -1,0 +1,50 @@
+
+; <<>> DiG 9.18.39-0ubuntu0.24.04.9-Ubuntu <<>> +tries=1 +time=2 @10.96.0.10 web.default.svc.cluster.local A
+; (1 server found)
+;; global options: +cmd
+;; Got answer:
+;; WARNING: .local is reserved for Multicast DNS
+;; You are currently testing what happens when an mDNS query is leaked to DNS
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 7149
+;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
+;; WARNING: recursion requested but not available
+
+;; OPT PSEUDOSECTION:
+; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: f5dff11e565a412e (echoed)
+;; QUESTION SECTION:
+;web.default.svc.cluster.local.	IN	A
+
+;; ANSWER SECTION:
+web.default.svc.cluster.local. 5 IN	A	10.96.0.100
+
+;; Query time: 0 msec
+;; SERVER: 10.96.0.10#53(10.96.0.10) (UDP)
+;; WHEN: Mon Dec 14 06:31:27 UTC 2026
+;; MSG SIZE  rcvd: 115
+
+
+; <<>> DiG 9.18.39-0ubuntu0.24.04.9-Ubuntu <<>> +tries=1 +time=2 @10.96.0.10 nothere.default.svc.cluster.local A
+; (1 server found)
+;; global options: +cmd
+;; Got answer:
+;; WARNING: .local is reserved for Multicast DNS
+;; You are currently testing what happens when an mDNS query is leaked to DNS
+;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 56721
+;; flags: qr aa rd; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1
+;; WARNING: recursion requested but not available
+
+;; OPT PSEUDOSECTION:
+; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 5146d805a3a81af2 (echoed)
+;; QUESTION SECTION:
+;nothere.default.svc.cluster.local. IN	A
+
+;; AUTHORITY SECTION:
+cluster.local.		5	IN	SOA	ns.dns.cluster.local. hostmaster.cluster.local. 1797229884 7200 1800 86400 5
+
+;; Query time: 4 msec
+;; SERVER: 10.96.0.10#53(10.96.0.10) (UDP)
+;; WHEN: Mon Dec 14 06:31:27 UTC 2026
+;; MSG SIZE  rcvd: 167
+
