@@ -139,7 +139,7 @@ describe("LogsPage", () => {
         },
       }),
     );
-    expect((await screen.findByText("nope は定義にないコンポーネントです。")).getAttribute("role")).toBe("alert");
+    expect((await screen.findByRole("alert")).textContent).toBe("nope は定義にないコンポーネントです。");
   });
 });
 

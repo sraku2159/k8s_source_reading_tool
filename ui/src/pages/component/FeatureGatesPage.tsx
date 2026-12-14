@@ -1,6 +1,7 @@
+import { Anchor, Checkbox, Group, Stack, Table, Text, Title } from "@mantine/core";
 import { useParams } from "react-router";
 import type { FeatureGateSetting, GetComponentSettingsResponse } from "../../gen/ui/v1/ui_pb";
-import { LoadedCell, NotRunningNote, RebuildControls, SettingsLoad } from "./SettingsParts";
+import { LoadedCell, NotRunningNote, RebuildControls, SettingsLoad, SettingsTable } from "./SettingsParts";
 import { countEdits, enabledLabel, gateEnabled, gatePending, kepLabel, mergeSettings } from "./settings";
 import { useComponentSettings, type ComponentSettings } from "./useComponentSettings";
 import { useRebuild, type Rebuild } from "./useRebuild";
@@ -14,12 +15,14 @@ export function FeatureGatesPage() {
   const settings = useComponentSettings(component);
   const rebuild = useRebuild(component);
   return (
-    <section aria-label="feature gate">
-      <h2>feature gate</h2>
+    <Stack component="section" aria-label="feature gate" gap="sm">
+      <Title order={2} size="h3">
+        feature gate
+      </Title>
       <SettingsLoad settings={settings}>
         {(res) => <GatesView res={res} settings={settings} rebuild={rebuild} />}
       </SettingsLoad>
-    </section>
+    </Stack>
   );
 }
 
@@ -33,7 +36,7 @@ function GatesView({
   rebuild: Rebuild;
 }) {
   if (res.featureGates.length === 0) {
-    return <p>このコンポーネントには feature gate がありません。</p>;
+    return <Text size="sm">このコンポーネントには feature gate がありません。</Text>;
   }
   return (
     <>
@@ -43,23 +46,23 @@ function GatesView({
         count={countEdits(res, settings.edits)}
         onRebuild={() => rebuild.rebuild(mergeSettings(res, settings.edits))}
       />
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">名前</th>
-            <th scope="col">有効</th>
-            <th scope="col">デフォルト値</th>
-            <th scope="col">ステージ</th>
-            <th scope="col">起動時に読んだ値</th>
-            <th scope="col">KEP</th>
-          </tr>
-        </thead>
-        <tbody>
+      <SettingsTable minWidth={720}>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th scope="col">名前</Table.Th>
+            <Table.Th scope="col">有効</Table.Th>
+            <Table.Th scope="col">デフォルト値</Table.Th>
+            <Table.Th scope="col">ステージ</Table.Th>
+            <Table.Th scope="col">起動時に読んだ値</Table.Th>
+            <Table.Th scope="col">KEP</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
           {res.featureGates.map((g) => (
             <GateRow key={g.name} gate={g} running={res.running} settings={settings} />
           ))}
-        </tbody>
-      </table>
+        </Table.Tbody>
+      </SettingsTable>
     </>
   );
 }
@@ -77,36 +80,44 @@ function GateRow({
     ? settings.edits.featureGates[gate.name]
     : gateEnabled(gate);
   return (
-    <tr>
-      <th scope="row">{gate.name}</th>
-      <td>
-        <input
-          type="checkbox"
-          aria-label={`${gate.name} を有効にする`}
-          checked={enabled}
-          disabled={gate.lockToDefault}
-          onChange={(e) => settings.editGate(gate.name, e.target.checked)}
-        />
-        {gate.lockToDefault ? "（デフォルト値に固定）" : null}
-      </td>
-      <td>{enabledLabel(gate.default)}</td>
-      <td>{gate.stage}</td>
+    <Table.Tr>
+      <Table.Th scope="row" ff="monospace" fw={500} style={{ wordBreak: "break-all" }}>
+        {gate.name}
+      </Table.Th>
+      <Table.Td>
+        <Group gap={6} wrap="nowrap">
+          <Checkbox
+            size="xs"
+            aria-label={`${gate.name} を有効にする`}
+            checked={enabled}
+            disabled={gate.lockToDefault}
+            onChange={(e) => settings.editGate(gate.name, e.currentTarget.checked)}
+          />
+          {gate.lockToDefault ? (
+            <Text component="span" size="xs" c="dimmed">
+              （デフォルト値に固定）
+            </Text>
+          ) : null}
+        </Group>
+      </Table.Td>
+      <Table.Td>{enabledLabel(gate.default)}</Table.Td>
+      <Table.Td>{gate.stage}</Table.Td>
       <LoadedCell
         running={running}
         loaded={gate.loaded === undefined ? undefined : enabledLabel(gate.loaded)}
         pending={gatePending(gate)}
       />
-      <td>{gate.kep ? <KepLink kep={gate.kep} /> : null}</td>
-    </tr>
+      <Table.Td>{gate.kep ? <KepLink kep={gate.kep} /> : null}</Table.Td>
+    </Table.Tr>
   );
 }
 
 function KepLink({ kep }: { kep: NonNullable<FeatureGateSetting["kep"]> }) {
   const label = kepLabel(kep);
   return kep.url ? (
-    <a href={kep.url} target="_blank" rel="noreferrer">
+    <Anchor href={kep.url} target="_blank" rel="noreferrer" size="sm">
       {label}
-    </a>
+    </Anchor>
   ) : (
     <>{label}</>
   );
