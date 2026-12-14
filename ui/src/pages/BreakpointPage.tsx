@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import type { Breakpoint, BreakpointStopped } from "../gen/ui/v1/ui_pb";
 import {
   describeLocation,
@@ -10,6 +10,7 @@ import {
 } from "./breakpoint/breakpoints";
 import { useBreakpointStack, useLoadBreakpointValue } from "./breakpoint/useBreakpointStack";
 import { useBreakpoints } from "./breakpoint/useBreakpoints";
+import { useParsedForm } from "./breakpoint/useParsedForm";
 import { ComponentListError, ComponentSelect, useComponentChoice } from "./overview/ComponentSelect";
 import { formatClock } from "./trace/traceView";
 import { StackFrames } from "./values/StackFrames";
@@ -43,27 +44,14 @@ export function BreakpointPage() {
 
 function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] }) {
   const choice = useComponentChoice();
-  const [text, setText] = useState("");
-  const [inputError, setInputError] = useState<string>();
-  const [busy, setBusy] = useState(false);
   const { selected } = choice;
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const parsed = parseLocation(text);
-    if (!parsed.ok) {
-      setInputError(parsed.message);
-      return;
-    }
-    setInputError(undefined);
-    setBusy(true);
-    void onSet(selected, parsed.location).then((ok) => {
-      setBusy(false);
-      if (ok) {
-        setText("");
-      }
-    });
-  };
+  const { text, setText, inputError, busy, submit } = useParsedForm(
+    (t) => {
+      const parsed = parseLocation(t);
+      return parsed.ok ? { ok: true, value: parsed.location } : parsed;
+    },
+    (location) => onSet(selected, location),
+  );
 
   return (
     <form aria-label="ブレークポイントを置く" onSubmit={submit}>

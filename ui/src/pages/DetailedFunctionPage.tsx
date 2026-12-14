@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useSearchParams } from "react-router";
 import type { DetailedFunction } from "../gen/ui/v1/ui_pb";
 import {
@@ -11,6 +11,7 @@ import {
   whenEffectiveNote,
   type CaptureLimits,
 } from "./detailed/detailed";
+import { useParsedForm } from "./breakpoint/useParsedForm";
 import { useDetailedFunctions, type DetailedList } from "./detailed/useDetailedFunctions";
 import { ComponentListError, ComponentSelect, useComponentChoice } from "./overview/ComponentSelect";
 import { shortFunction } from "./trace/stepFlow";
@@ -79,28 +80,16 @@ function SetForm({
 }) {
   const [params] = useSearchParams();
   const choice = useComponentChoice(params.get("component") ?? "");
-  const [text, setText] = useState(params.get("function") ?? "");
   const [limit, setLimit] = useState(limits.defaultLimit);
-  const [inputError, setInputError] = useState<string>();
-  const [busy, setBusy] = useState(false);
   const { selected } = choice;
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const parsed = parseFunctionName(text);
-    if (!parsed.ok) {
-      setInputError(parsed.message);
-      return;
-    }
-    setInputError(undefined);
-    setBusy(true);
-    void onSet(selected, parsed.function, limit).then((ok) => {
-      setBusy(false);
-      if (ok) {
-        setText("");
-      }
-    });
-  };
+  const { text, setText, inputError, busy, submit } = useParsedForm(
+    (t) => {
+      const parsed = parseFunctionName(t);
+      return parsed.ok ? { ok: true, value: parsed.function } : parsed;
+    },
+    (fn) => onSet(selected, fn, limit),
+    params.get("function") ?? "",
+  );
 
   return (
     <form aria-label="詳しく記録する関数を指定する" onSubmit={submit}>
