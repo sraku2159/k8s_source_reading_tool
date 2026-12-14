@@ -69,7 +69,7 @@ function SourceAt({
     case "loading":
       return <Loading>ソースコードを読んでいます。</Loading>;
     case "failed":
-      return <Alert color="red">{page.message}</Alert>;
+      return <Alert color="danger">{page.message}</Alert>;
     case "outside":
       return <Text size="sm">{outsideRepositoryNote}</Text>;
     case "loaded":
@@ -155,14 +155,14 @@ function SourceBody({
         <PermalinkLine permalink={page.permalink} />
       </Group>
       {page.dirty ? (
-        <Alert color="yellow" role="note">
+        <Alert color="warning" role="note">
           {dirtyNote}
         </Alert>
       ) : null}
       {range.first > 1 ? (
         <WidenButton onClick={() => setRange((r) => widen(r, lines.length, "before"))}>前の行を出す</WidenButton>
       ) : null}
-      <Paper bg="var(--mantine-color-gray-light)" radius="sm" style={{ overflowX: "auto" }}>
+      <Paper bg="var(--mantine-color-neutral-light)" radius="sm" style={{ overflowX: "auto" }}>
         <Text
           component="ol"
           aria-label={`${page.path} の ${range.first} 行目から ${range.last} 行目`}
@@ -180,7 +180,7 @@ function SourceBody({
                 key={n}
                 aria-label={`${n} 行目`}
                 aria-current={n === target ? "true" : undefined}
-                style={n === target ? { background: "var(--mantine-color-yellow-light)" } : undefined}
+                style={n === target ? { background: "var(--mantine-color-highlight-light)" } : undefined}
               >
                 {tokenize(text).map((t, j) =>
                   t.kind === "text" ? (
@@ -263,7 +263,7 @@ function tokenStyle(selected: boolean): CSSProperties {
     font: "inherit",
     color: "inherit",
     cursor: "pointer",
-    background: selected ? "var(--mantine-color-blue-light)" : "none",
+    background: selected ? "var(--mantine-color-accent-light)" : "none",
     borderRadius: 2,
   };
 }
@@ -317,7 +317,7 @@ function NavigationResult({ nav, onOpen }: { nav: Navigation; onOpen: (link: Sou
     case "loading":
       return <Loading>探しています。</Loading>;
     case "failed":
-      return <Alert color="red">{nav.message}</Alert>;
+      return <Alert color="danger">{nav.message}</Alert>;
     case "loaded":
       if (nav.links.length === 0) {
         return <Text size="sm">{nav.title}は、参照先のリポジトリの中に見つかりませんでした。</Text>;

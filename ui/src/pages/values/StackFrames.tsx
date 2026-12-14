@@ -80,7 +80,7 @@ function FrameItem({
             {open ? "▾" : "▸"} 引数とローカル変数
           </Button>
           {open ? (
-            <Paper bg="var(--mantine-color-gray-light)" p="xs" mt={4} radius="sm">
+            <Paper bg="var(--mantine-color-neutral-light)" p="xs" mt={4} radius="sm">
               <Stack gap="xs">
                 <ValueList label="引数" values={values.args} load={load} />
                 <ValueList label="ローカル変数" values={values.locals} load={load} />

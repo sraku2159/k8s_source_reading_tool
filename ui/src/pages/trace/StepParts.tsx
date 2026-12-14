@@ -99,7 +99,7 @@ export function ValuesNote({ values }: { values: StepValuesState }) {
         </Text>
       );
     case "failed":
-      return <Alert color="red">{values.message}</Alert>;
+      return <Alert color="danger">{values.message}</Alert>;
     case "loaded":
       return null;
   }

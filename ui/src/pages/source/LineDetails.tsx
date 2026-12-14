@@ -35,7 +35,7 @@ function GatesPart({ part }: { part: Part<FeatureGate[]> }) {
     case "loading":
       return <Loading>この行の feature gate を調べています。</Loading>;
     case "failed":
-      return <Alert color="red">{part.message}</Alert>;
+      return <Alert color="danger">{part.message}</Alert>;
     case "loaded":
       if (part.value.length === 0) {
         return null;
@@ -63,7 +63,7 @@ function InfoPart({ part }: { part: Part<GetLineInfoResponse> }) {
     case "loading":
       return <Loading>この行を変更した PR を調べています。</Loading>;
     case "failed":
-      return <Alert color="red">{part.message}</Alert>;
+      return <Alert color="danger">{part.message}</Alert>;
     case "loaded": {
       const { pullRequests, docs } = part.value;
       return (

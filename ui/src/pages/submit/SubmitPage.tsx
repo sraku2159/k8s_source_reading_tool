@@ -59,7 +59,7 @@ export function SubmitPage() {
       </Title>
       <KindPicker list={list} selected={selected} onChoose={choose} />
       {template.state === "loading" ? <Loading>テンプレートを取得中</Loading> : null}
-      {template.state === "error" ? <Alert color="red">{template.message}</Alert> : null}
+      {template.state === "error" ? <Alert color="danger">{template.message}</Alert> : null}
       {selected ? (
         <Grid gap="md">
           <Grid.Col span={{ base: 12, md: 7 }}>
@@ -121,7 +121,7 @@ function RecordingNotice({
   return (
     <>
       {status.state === "recording" ? (
-        <Paper aria-label="記録の状態" p="xs" radius="sm" bg="var(--mantine-color-blue-light)">
+        <Paper aria-label="記録の状態" p="xs" radius="sm" bg="var(--mantine-color-info-light)">
           <Group justify="space-between" gap="xs">
             <Text size="sm" style={{ flex: "1 1 20em" }}>
               記録中です（
@@ -136,7 +136,7 @@ function RecordingNotice({
           </Group>
         </Paper>
       ) : null}
-      {stopError ? <Alert color="red">{stopError}</Alert> : null}
+      {stopError ? <Alert color="danger">{stopError}</Alert> : null}
     </>
   );
 }
@@ -154,7 +154,7 @@ function KindPicker({
     case "loading":
       return <Loading>種類を取得中</Loading>;
     case "failed":
-      return <Alert color="red">{list.message}</Alert>;
+      return <Alert color="danger">{list.message}</Alert>;
     case "loaded":
       if (list.kinds.length === 0) {
         return <Text size="sm">送信できる種類がありません。クラスタが動いているか確かめてください。</Text>;

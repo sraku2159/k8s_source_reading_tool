@@ -122,10 +122,10 @@ describe("StepPage", () => {
     const steps = await screen.findByRole("list", { name: "ステップ" });
     const background = (order: number) =>
       within(steps).getByRole("listitem", { name: `ステップ ${order}` }).style.background;
-    expect(background(2)).toContain("--mantine-color-blue-light");
+    expect(background(2)).toContain("--mantine-color-accent-light");
     expect(background(1)).toBe("");
     await act(() => router.navigate("/traces/t1/steps/s3"));
-    expect(background(3)).toContain("--mantine-color-blue-light");
+    expect(background(3)).toContain("--mantine-color-accent-light");
     expect(background(2)).toBe("");
   });
 

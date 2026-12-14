@@ -25,7 +25,7 @@ const operations: readonly Operation[] = [
     label: "データを初期化",
     name: "データの初期化",
     call: (c) => c.resetData({}),
-    look: { color: "red", variant: "light" },
+    look: { color: "danger", variant: "light" },
   },
 ];
 
@@ -81,7 +81,7 @@ export function ClusterControls() {
             </Button>
           ))}
         </Group>
-        {failure ? <Alert color="red">{failure}</Alert> : null}
+        {failure ? <Alert color="danger">{failure}</Alert> : null}
         {progress ? <Progress progress={progress} /> : null}
       </Stack>
     </Paper>
@@ -99,7 +99,7 @@ function Progress({ progress }: { progress: ClusterProgress }) {
         </Text>
       </Group>
       {progress.status === "failed" ? (
-        <Alert color="red" aria-label="手順の失敗">
+        <Alert color="danger" aria-label="手順の失敗">
           {progress.step} に失敗しました: {progress.error}
         </Alert>
       ) : null}

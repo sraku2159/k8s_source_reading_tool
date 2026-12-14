@@ -63,12 +63,12 @@ export function DetailedFunctionPage() {
         />
       ) : null}
       {actionError ? (
-        <Alert color="red" aria-label="操作の失敗">
+        <Alert color="danger" aria-label="操作の失敗">
           {actionError}
         </Alert>
       ) : null}
       {done ? (
-        <Alert color="green" role="status">
+        <Alert color="success" role="status">
           {done}
         </Alert>
       ) : null}
@@ -200,7 +200,7 @@ function DetailedListView({
     case "loading":
       return <Loading>一覧を読んでいます。</Loading>;
     case "failed":
-      return <Alert color="red">{list.message}</Alert>;
+      return <Alert color="danger">{list.message}</Alert>;
     case "loaded":
       if (list.functions.length === 0) {
         return <Text size="sm">まだ指定していません。</Text>;
@@ -235,7 +235,7 @@ function DetailedListView({
                         value={effectiveLimit(f, list.limits)}
                         onChange={(n) => onLimit(f, n)}
                       />
-                      <Button color="red" variant="light" aria-label={`${name} を外す`} onClick={() => onRemove(f)}>
+                      <Button color="danger" variant="light" aria-label={`${name} を外す`} onClick={() => onRemove(f)}>
                         外す
                       </Button>
                     </Group>

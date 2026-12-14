@@ -11,7 +11,7 @@ export function RecordingBadge({ finished, children }: { finished: boolean; chil
     <span aria-label="記録の状態" style={{ whiteSpace: "nowrap" }}>
       <Badge
         variant="light"
-        color={finished ? "green" : "yellow"}
+        color={finished ? "success" : "recording"}
         leftSection={finished ? null : <span className="kd-recording-dot" aria-hidden="true" />}
       >
         {finished ? "完了" : "記録中"}

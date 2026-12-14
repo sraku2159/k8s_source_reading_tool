@@ -74,7 +74,7 @@ function nodePosition(name: string, { current, previous }: PositionState): NodeP
 }
 
 /** 処理が通ったつながりの線の見た目。 */
-const passedEdgeStyle = { stroke: "var(--mantine-color-orange-filled)", strokeWidth: 3 };
+const passedEdgeStyle = { stroke: "var(--mantine-color-flow-filled)", strokeWidth: 3 };
 
 /** 処理が通っているつながりの線の種類の名前。図はこの種類の線を、点が流れる線で描く（PassingEdge）。 */
 export const passingEdgeType = "passing";

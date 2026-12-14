@@ -23,8 +23,8 @@ import { stateColor } from "./stateColor";
  * 合わせて変わるようにする。
  */
 const positionBackgrounds: Record<NodePosition, string> = {
-  current: "var(--mantine-color-orange-light)",
-  previous: "var(--mantine-color-yellow-light)",
+  current: "var(--mantine-color-flow-light)",
+  previous: "var(--mantine-color-flowTrail-light)",
 };
 const positionLabels: Record<NodePosition, string> = { current: "処理が通過中", previous: "直前に通過" };
 
@@ -85,13 +85,7 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
             {label}
           </Badge>
           {data.position === undefined ? null : (
-            <Text
-              component="span"
-              size="xs"
-              fw={600}
-              c="var(--mantine-color-orange-text)"
-              aria-label={`${data.name} の処理`}
-            >
+            <Text component="span" size="xs" fw={600} c="flow" aria-label={`${data.name} の処理`}>
               {positionLabels[data.position]}
             </Text>
           )}
@@ -157,7 +151,7 @@ export function ComponentDiagram({
  */
 const flowColors = {
   "--xy-background-color": "transparent",
-  "--xy-edge-stroke": "var(--mantine-color-gray-5)",
+  "--xy-edge-stroke": "var(--mantine-color-neutral-5)",
   "--xy-attribution-background-color": "var(--mantine-color-body)",
 } as CSSProperties;
 
