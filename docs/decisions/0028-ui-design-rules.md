@@ -1,4 +1,4 @@
-# 0025 画面のデザインの決まり（Zed と Linear を手本に）
+# 0028 画面のデザインの決まり（Zed と Linear を手本に）
 
 - 状態: 決定（2026-12-14）
 - 関係する記録: [0021](0021-ui-component-library.md)（Mantine）、[0022](0022-ui-goal-motion-look.md)（動きと見た目の方向）、[0023](0023-goal-driven-reading.md)（ゴールから始める読み方）
