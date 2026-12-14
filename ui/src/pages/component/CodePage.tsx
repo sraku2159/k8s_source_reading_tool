@@ -1,7 +1,9 @@
+import { Alert, Anchor, Button, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { SourcePane } from "../source/SourcePane";
 import { codeSearch, dirCrumbs, joinPath, normalizePath, parentDir, parseLine, repositoryRoot } from "./code";
+import { Loading } from "./Loading";
 import { useSourceDir } from "./useSourceDir";
 
 /**
@@ -16,25 +18,35 @@ export function CodePage() {
   const file = normalizePath(params.get("file") ?? "");
   const line = parseLine(params.get("line"));
   return (
-    <section aria-label="参照先のファイル">
-      <h2>ソースコード</h2>
-      <p>最後にビルドした参照先のファイルを開きます。</p>
+    <Stack component="section" aria-label="参照先のファイル" gap="sm">
+      <Title order={2} size="h3">
+        ソースコード
+      </Title>
+      <Text size="sm" c="dimmed">
+        最後にビルドした参照先のファイルを開きます。
+      </Text>
       <OpenByPath key={file} file={file} />
-      <nav aria-label="ディレクトリのたどり方">
-        {dirCrumbs(dir).map((c, i, all) => (
-          <span key={c.path}>
-            {i > 0 ? " / " : null}
-            {i === all.length - 1 ? (
-              <span aria-current="location">{c.name}</span>
-            ) : (
-              <Link to={codeSearch(c.path)}>{c.name}</Link>
-            )}
-          </span>
-        ))}
-      </nav>
-      <DirListing key={dir} component={component} dir={dir} openFile={file} />
+      <Paper withBorder p="sm" radius="sm">
+        <Stack gap="xs">
+          <Text component="nav" aria-label="ディレクトリのたどり方" ff="monospace" size="sm" fw={600}>
+            {dirCrumbs(dir).map((c, i, all) => (
+              <span key={c.path}>
+                {i > 0 ? " / " : null}
+                {i === all.length - 1 ? (
+                  <span aria-current="location">{c.name}</span>
+                ) : (
+                  <Anchor component={Link} to={codeSearch(c.path)} inherit>
+                    {c.name}
+                  </Anchor>
+                )}
+              </span>
+            ))}
+          </Text>
+          <DirListing key={dir} component={component} dir={dir} openFile={file} />
+        </Stack>
+      </Paper>
       {file !== "" ? <SourcePane key={`${file}\n${line}`} component={component} file={file} line={line} /> : null}
-    </section>
+    </Stack>
   );
 }
 
@@ -42,38 +54,52 @@ function DirListing({ component, dir, openFile }: { component: string; dir: stri
   const listing = useSourceDir(component, dir);
   switch (listing.state) {
     case "loading":
-      return <p>ディレクトリを読んでいます。</p>;
+      return <Loading>ディレクトリを読んでいます。</Loading>;
     case "failed":
-      return <p role="alert">{listing.message}</p>;
+      return <Alert color="red">{listing.message}</Alert>;
     case "loaded":
       if (listing.entries.length === 0) {
-        return <p>このディレクトリは空です。</p>;
+        return <Text size="sm">このディレクトリは空です。</Text>;
       }
       return (
-        <ul
+        <Text
+          component="ul"
           aria-label={`${dir === "" ? repositoryRoot : dir} の中身`}
-          style={{ columns: "16em", listStyle: "none", padding: 0 }}
+          ff="monospace"
+          size="sm"
+          m={0}
+          p={0}
+          style={{ columns: "16em", listStyle: "none" }}
         >
           {listing.entries.map((e) => {
             const path = joinPath(dir, e.name);
             return (
-              <li key={e.name}>
+              <li key={e.name} style={{ wordBreak: "break-all" }}>
                 {e.dir ? (
-                  <Link to={codeSearch(path)}>{e.name}/</Link>
+                  <Anchor component={Link} to={codeSearch(path)} inherit fw={600}>
+                    {e.name}/
+                  </Anchor>
                 ) : (
-                  <Link to={codeSearch(dir, path)} aria-current={path === openFile ? "page" : undefined}>
+                  <Anchor
+                    component={Link}
+                    to={codeSearch(dir, path)}
+                    inherit
+                    aria-current={path === openFile ? "page" : undefined}
+                    fw={path === openFile ? 700 : undefined}
+                    underline={path === openFile ? "always" : "hover"}
+                  >
                     {e.name}
-                  </Link>
+                  </Anchor>
                 )}
               </li>
             );
           })}
-        </ul>
+        </Text>
       );
   }
 }
 
-/** パスを打ち込んでファイルを開く欄。開くと、そのファイルのディレクトリも一覧する。 */
+/** パスを打ち込んでファイルを開く入力。開くと、そのファイルのディレクトリも一覧する。 */
 function OpenByPath({ file }: { file: string }) {
   const navigate = useNavigate();
   const [input, setInput] = useState(file);
@@ -86,18 +112,20 @@ function OpenByPath({ file }: { file: string }) {
   };
   return (
     <form onSubmit={submit}>
-      <label>
-        パスで開く{" "}
-        <input
+      <Group gap="xs" align="flex-end">
+        <TextInput
+          label="パスで開く"
+          size="xs"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => setInput(e.currentTarget.value)}
           placeholder="pkg/controller/deployment/sync.go"
-          size={50}
+          styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
+          style={{ flex: "1 1 24em", maxWidth: "40em" }}
         />
-      </label>{" "}
-      <button type="submit" disabled={normalizePath(input) === ""}>
-        開く
-      </button>
+        <Button type="submit" disabled={normalizePath(input) === ""}>
+          開く
+        </Button>
+      </Group>
     </form>
   );
 }

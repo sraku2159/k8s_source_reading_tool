@@ -1,7 +1,9 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import { useState, type FormEvent } from "react";
+import { Alert, Button, Code, Fieldset, Group, Paper, Radio, Stack, Text, TextInput, Title } from "@mantine/core";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
 import type { ListedProbe, ProbeDefinition, ProbeDefinitionSchema } from "../../gen/ui/v1/ui_pb";
+import { Loading } from "../component/Loading";
 import { shortFunction } from "../trace/stepFlow";
 import {
   describePoint,
@@ -51,20 +53,30 @@ function ProbesView({ component }: { component: string }) {
   };
 
   return (
-    <section>
-      <h2>観測する箇所</h2>
-      <p>記録で値を取る位置です。追跡したまま、足したり外したりできます。</p>
-      <p>{whenEffectiveNote}</p>
+    <Stack component="section" gap="sm">
+      <Title order={2} size="h3">
+        観測する箇所
+      </Title>
+      <Text size="sm" c="dimmed">
+        記録で値を取る位置です。追跡したまま、足したり外したりできます。
+      </Text>
+      <Text size="sm" c="dimmed">
+        {whenEffectiveNote}
+      </Text>
       {actionError ? (
-        <p role="alert" aria-label="操作の失敗">
+        <Alert color="red" aria-label="操作の失敗">
           {actionError}
-        </p>
+        </Alert>
       ) : null}
-      {done ? <p role="status">{done}</p> : null}
+      {done ? (
+        <Text size="sm" role="status">
+          {done}
+        </Text>
+      ) : null}
       {note ? (
-        <p role="alert" aria-label="反映できなかった変更">
+        <Alert color="yellow" aria-label="反映できなかった変更">
           {note}
-        </p>
+        </Alert>
       ) : null}
       <ProbeListView
         list={list}
@@ -78,7 +90,7 @@ function ProbesView({ component }: { component: string }) {
         initial={form}
         onSet={(definition) => run(set(definition), `${definition.id ?? ""} を足しました。`)}
       />
-    </section>
+    </Stack>
   );
 }
 
@@ -102,19 +114,19 @@ function ProbeListView({
 }) {
   switch (list.state) {
     case "loading":
-      return <p>一覧を読んでいます。</p>;
+      return <Loading>一覧を読んでいます。</Loading>;
     case "failed":
-      return <p role="alert">{list.message}</p>;
+      return <Alert color="red">{list.message}</Alert>;
     case "loaded":
       if (list.probes.length === 0) {
-        return <p>このコンポーネントには観測する箇所がありません。</p>;
+        return <Text size="sm">このコンポーネントには観測する箇所がありません。</Text>;
       }
       return (
-        <ul aria-label="観測する箇所の一覧">
+        <Stack component="ul" aria-label="観測する箇所の一覧" gap="xs" m={0} p={0} style={{ listStyle: "none" }}>
           {list.probes.map((p) => (
             <ProbeItem key={probeKey(p)} probe={p} onRemove={onRemove} onRestore={onRestore} onEdit={onEdit} />
           ))}
-        </ul>
+        </Stack>
       );
   }
 }
@@ -135,38 +147,56 @@ function ProbeItem({
     return null;
   }
   return (
-    <li aria-label={d.id}>
-      <code>{d.id}</code>（{probeLabels(probe).join("、")}）:{" "}
-      <code title={d.function}>{shortFunction(d.function)}</code> の{describePoint(d)}、ステップの種類{" "}
-      <code>{d.stepKind}</code>
-      {d.condition !== "" ? (
-        <>
-          、条件 <code>{d.condition}</code>
-        </>
-      ) : null}
-      {d.extract.length > 0 ? (
-        <>
-          、取り出す値{" "}
-          {d.extract.map((e) => (
-            <code key={e.name}>
-              {e.name}={e.expr}{" "}
-            </code>
-          ))}
-        </>
-      ) : null}{" "}
-      {probe.removed ? (
-        <button type="button" aria-label={`${d.id} を戻す`} onClick={() => onRestore(d)}>
-          戻す
-        </button>
-      ) : (
-        <button type="button" aria-label={`${d.id} を外す`} onClick={() => onRemove(d)}>
-          外す
-        </button>
-      )}{" "}
-      <button type="button" aria-label={`${d.id} をコピーして足す`} onClick={() => onEdit(d)}>
-        {probe.added ? "直す" : "コピーして足す"}
-      </button>
-    </li>
+    <Paper component="li" aria-label={d.id} withBorder p="sm" radius="sm">
+      <Group justify="space-between" align="flex-start" gap="sm">
+        <Stack gap={4} style={{ flex: "1 1 24em", minWidth: 0 }}>
+          <Group gap="xs">
+            <Code fw={600}>{d.id}</Code>
+            <Text component="span" size="xs" c="dimmed">
+              （{probeLabels(probe).join("、")}）
+            </Text>
+          </Group>
+          <Text size="sm" style={{ wordBreak: "break-all" }}>
+            <Code title={d.function}>{shortFunction(d.function)}</Code> の{describePoint(d)}
+          </Text>
+          <Text size="sm" c="dimmed" style={{ wordBreak: "break-all" }}>
+            ステップの種類 <Code>{d.stepKind}</Code>
+            {d.condition !== "" ? (
+              <>
+                、条件 <Code>{d.condition}</Code>
+              </>
+            ) : null}
+            {d.extract.length > 0 ? (
+              <>
+                、取り出す値{" "}
+                {d.extract.map((e, i) => (
+                  <span key={e.name}>
+                    {i > 0 ? " " : null}
+                    <Code>
+                      {e.name}={e.expr}
+                    </Code>
+                  </span>
+                ))}
+              </>
+            ) : null}
+          </Text>
+        </Stack>
+        <Group gap="xs">
+          {probe.removed ? (
+            <Button variant="default" aria-label={`${d.id} を戻す`} onClick={() => onRestore(d)}>
+              戻す
+            </Button>
+          ) : (
+            <Button color="red" variant="light" aria-label={`${d.id} を外す`} onClick={() => onRemove(d)}>
+              外す
+            </Button>
+          )}
+          <Button variant="default" aria-label={`${d.id} をコピーして足す`} onClick={() => onEdit(d)}>
+            {probe.added ? "直す" : "コピーして足す"}
+          </Button>
+        </Group>
+      </Group>
+    </Paper>
   );
 }
 
@@ -210,123 +240,170 @@ function AddForm({
   };
 
   return (
-    <form aria-label="観測する箇所を足す" onSubmit={submit}>
-      <h3>観測する箇所を足す</h3>
-      <p>同じ ID の組み込みの定義があれば、その代わりになります。{linePinNote}</p>
-      <label>
-        ID <input type="text" value={form.id} onChange={(e) => update({ id: e.target.value })} />
-      </label>{" "}
-      <label>
-        関数{" "}
-        <input
-          type="text"
-          value={form.function}
-          size={70}
-          placeholder="関数の完全な名前（例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）"
-          onChange={(e) => update({ function: e.target.value })}
-        />
-      </label>
-      <fieldset>
-        <legend>観測する位置</legend>
-        {pointChoices.map((c) => (
-          <label key={c.value}>
-            <input
-              type="radio"
-              name="point"
-              value={c.value}
-              checked={form.point === c.value}
-              onChange={() => update({ point: c.value })}
-            />
-            {c.label}{" "}
-          </label>
-        ))}
-        {form.point === "line" ? (
-          <>
-            <label>
-              ファイル{" "}
-              <input
-                type="text"
-                value={form.file}
-                size={50}
-                placeholder="リポジトリからの相対パス"
-                onChange={(e) => update({ file: e.target.value })}
-              />
-            </label>{" "}
-            <label>
-              行{" "}
-              <input
-                type="text"
-                inputMode="numeric"
-                value={form.line}
-                size={6}
-                onChange={(e) => update({ line: e.target.value })}
-              />
-            </label>
-          </>
+    <Paper component="form" aria-label="観測する箇所を足す" onSubmit={submit} withBorder p="sm" radius="sm">
+      <Stack gap="sm">
+        <Title order={3} size="h4">
+          観測する箇所を足す
+        </Title>
+        <Text size="sm" c="dimmed">
+          同じ ID の組み込みの定義があれば、その代わりになります。{linePinNote}
+        </Text>
+        <Group gap="sm" align="flex-start">
+          <Field label="ID" value={form.id} onChange={(id) => update({ id })} width="14em" />
+          <Field
+            label="関数"
+            value={form.function}
+            placeholder="関数の完全な名前（例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）"
+            onChange={(fn) => update({ function: fn })}
+            width="40em"
+            grow
+            mono
+          />
+        </Group>
+        <Fieldset legend="観測する位置" variant="unstyled">
+          <Stack gap="xs">
+            <Group gap="md">
+              {pointChoices.map((c) => (
+                <Radio
+                  key={c.value}
+                  name="point"
+                  value={c.value}
+                  label={c.label}
+                  size="xs"
+                  checked={form.point === c.value}
+                  onChange={() => update({ point: c.value })}
+                />
+              ))}
+            </Group>
+            {form.point === "line" ? (
+              <Group gap="sm" align="flex-start">
+                <Field
+                  label="ファイル"
+                  value={form.file}
+                  placeholder="リポジトリからの相対パス"
+                  onChange={(file) => update({ file })}
+                  width="28em"
+                  grow
+                  mono
+                />
+                <Field
+                  label="行"
+                  value={form.line}
+                  inputMode="numeric"
+                  onChange={(line) => update({ line })}
+                  width="6em"
+                />
+              </Group>
+            ) : null}
+          </Stack>
+        </Fieldset>
+        <Group gap="sm" align="flex-start">
+          <Field
+            label="条件"
+            value={form.condition}
+            placeholder="空なら常に観測する"
+            onChange={(condition) => update({ condition })}
+            width="28em"
+            grow
+            mono
+          />
+          <Field
+            label="ステップの種類"
+            value={form.stepKind}
+            placeholder="例: controller-sync"
+            onChange={(stepKind) => update({ stepKind })}
+            width="14em"
+          />
+        </Group>
+        <Fieldset legend="取り出す値" variant="unstyled">
+          <Stack gap="xs">
+            {form.extract.map((r, i) => (
+              <Group key={i} gap="xs" align="center">
+                <TextInput
+                  size="xs"
+                  aria-label={`取り出す値 ${i + 1} の名前`}
+                  placeholder="名前"
+                  value={r.name}
+                  onChange={(e) => updateRow(i, { name: e.currentTarget.value })}
+                  w="12em"
+                />
+                <TextInput
+                  size="xs"
+                  aria-label={`取り出す値 ${i + 1} の式`}
+                  placeholder="式"
+                  value={r.expr}
+                  onChange={(e) => updateRow(i, { expr: e.currentTarget.value })}
+                  styles={monoInput}
+                  style={{ flex: "1 1 20em", maxWidth: "32em" }}
+                />
+                <Button
+                  color="red"
+                  variant="subtle"
+                  aria-label={`取り出す値 ${i + 1} を消す`}
+                  onClick={() => setForm((f) => ({ ...f, extract: f.extract.filter((_, j) => j !== i) }))}
+                >
+                  消す
+                </Button>
+              </Group>
+            ))}
+            <Group>
+              <Button variant="default" onClick={() => update({ extract: [...form.extract, { name: "", expr: "" }] })}>
+                取り出す値を増やす
+              </Button>
+            </Group>
+          </Stack>
+        </Fieldset>
+        <Group>
+          <Button type="submit" disabled={busy}>
+            足す
+          </Button>
+        </Group>
+        {inputError ? (
+          <Alert color="red" aria-label="定義の誤り">
+            {inputError}
+          </Alert>
         ) : null}
-      </fieldset>
-      <label>
-        条件{" "}
-        <input
-          type="text"
-          value={form.condition}
-          size={50}
-          placeholder="空なら常に観測する"
-          onChange={(e) => update({ condition: e.target.value })}
-        />
-      </label>{" "}
-      <label>
-        ステップの種類{" "}
-        <input
-          type="text"
-          value={form.stepKind}
-          placeholder="例: controller-sync"
-          onChange={(e) => update({ stepKind: e.target.value })}
-        />
-      </label>
-      <fieldset>
-        <legend>取り出す値</legend>
-        {form.extract.map((r, i) => (
-          <div key={i}>
-            <label>
-              名前{" "}
-              <input
-                type="text"
-                aria-label={`取り出す値 ${i + 1} の名前`}
-                value={r.name}
-                onChange={(e) => updateRow(i, { name: e.target.value })}
-              />
-            </label>{" "}
-            <label>
-              式{" "}
-              <input
-                type="text"
-                aria-label={`取り出す値 ${i + 1} の式`}
-                value={r.expr}
-                onChange={(e) => updateRow(i, { expr: e.target.value })}
-              />
-            </label>{" "}
-            <button
-              type="button"
-              aria-label={`取り出す値 ${i + 1} を消す`}
-              onClick={() => setForm((f) => ({ ...f, extract: f.extract.filter((_, j) => j !== i) }))}
-            >
-              消す
-            </button>
-          </div>
-        ))}
-        <button type="button" onClick={() => update({ extract: [...form.extract, { name: "", expr: "" }] })}>
-          取り出す値を増やす
-        </button>
-      </fieldset>
-      <button type="submit" disabled={busy}>
-        足す
-      </button>
-      {inputError ? (
-        <p role="alert" aria-label="定義の誤り">
-          {inputError}
-        </p>
-      ) : null}
-    </form>
+      </Stack>
+    </Paper>
+  );
+}
+
+/** コードを書く入力の文字を等幅にする。 */
+const monoInput = { input: { fontFamily: "var(--mantine-font-family-monospace)" } };
+
+/**
+ * フォームの1つの文字の入力。label がそのまま入力の名前になる。width は入力の幅の目安で、grow なら横に余りがあるときに
+ * 広がる。mono なら等幅の文字で出す（関数名、パス、式）。
+ */
+function Field({
+  label,
+  value,
+  onChange,
+  placeholder,
+  inputMode,
+  width,
+  grow = false,
+  mono = false,
+}: {
+  label: ReactNode;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  inputMode?: "numeric";
+  width: string;
+  grow?: boolean;
+  mono?: boolean;
+}) {
+  return (
+    <TextInput
+      size="xs"
+      label={label}
+      value={value}
+      placeholder={placeholder}
+      inputMode={inputMode}
+      onChange={(e) => onChange(e.currentTarget.value)}
+      styles={mono ? monoInput : undefined}
+      style={grow ? { flex: `1 1 ${width}`, maxWidth: "60em" } : { width }}
+    />
   );
 }

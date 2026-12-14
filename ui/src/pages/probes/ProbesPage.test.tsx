@@ -87,9 +87,9 @@ describe("ProbesPage", () => {
     open(`/components/${kcm}`, fake.service);
     fireEvent.click(await screen.findByRole("link", { name: "観測する箇所" }));
     const item = await screen.findByRole("listitem", { name: "kcm-deployment-sync" });
-    expect(item.textContent).toContain(
-      "（組み込み）: deployment.(*DeploymentController).syncDeployment の入口、ステップの種類 controller-sync、取り出す値 key=key",
-    );
+    expect(item.textContent).toContain("（組み込み）");
+    expect(item.textContent).toContain("deployment.(*DeploymentController).syncDeployment の入口");
+    expect(item.textContent).toContain("ステップの種類 controller-sync、取り出す値 key=key");
 
     fireEvent.click(within(item).getByRole("button", { name: "kcm-deployment-sync を外す" }));
     expect((await screen.findByRole("status")).textContent).toBe("kcm-deployment-sync を外しました。");

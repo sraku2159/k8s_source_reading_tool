@@ -1,6 +1,8 @@
+import { Alert, Button, Group, Paper, Stack, Table, Text } from "@mantine/core";
 import type { ReactNode } from "react";
 import type { GetComponentSettingsResponse } from "../../gen/ui/v1/ui_pb";
 import type { ComponentSettings } from "./useComponentSettings";
+import { Loading } from "./Loading";
 import type { Rebuild } from "./useRebuild";
 
 /**
@@ -14,9 +16,9 @@ export function SettingsLoad({
   settings: ComponentSettings;
   children: (res: GetComponentSettingsResponse) => ReactNode;
 }) {
-  const alert = settings.error ? <p role="alert">{settings.error}</p> : null;
+  const alert = settings.error ? <Alert color="red">{settings.error}</Alert> : null;
   if (!settings.res) {
-    return alert ?? <p>設定値を取得中</p>;
+    return alert ?? <Loading>設定値を取得中</Loading>;
   }
   return (
     <>
@@ -28,7 +30,11 @@ export function SettingsLoad({
 
 /** 動いていないときの、起動時に読んだ値がないことの断り。 */
 export function NotRunningNote({ running }: { running: boolean }) {
-  return running ? null : <p>コンポーネントが動いていないので、起動時に読んだ値はありません。</p>;
+  return running ? null : (
+    <Text size="sm" c="dimmed">
+      コンポーネントが動いていないので、起動時に読んだ値はありません。
+    </Text>
+  );
 }
 
 /** ビルドし直すボタンと、変えた値の数、ビルドし直しの結果。 */
@@ -42,30 +48,55 @@ export function RebuildControls({
   onRebuild: () => void;
 }) {
   return (
-    <div>
-      <p aria-label="変えた値">
-        {count > 0 ? `${count} 件の値を変えています。` : "値は変えていません。"}
-        ほかの値は、最後のビルドの指定のままビルドし直します。
-      </p>
-      <button type="button" onClick={onRebuild} disabled={rebuild.sending}>
-        ビルドし直す
-      </button>
-      {rebuild.notice ? <p role="status">{rebuild.notice}</p> : null}
-      {rebuild.error ? (
-        <p role="alert" aria-label="ビルドし直しの失敗">
-          {rebuild.error}
-        </p>
-      ) : null}
-    </div>
+    <Paper withBorder p="sm" radius="sm">
+      <Stack gap="xs">
+        <Group gap="sm" justify="space-between" wrap="nowrap" align="center">
+          <Text size="sm" aria-label="変えた値">
+            {count > 0 ? `${count} 件の値を変えています。` : "値は変えていません。"}
+            ほかの値は、最後のビルドの指定のままビルドし直します。
+          </Text>
+          <Button onClick={onRebuild} disabled={rebuild.sending} style={{ flex: "none" }}>
+            ビルドし直す
+          </Button>
+        </Group>
+        {rebuild.notice ? (
+          <Text size="sm" role="status">
+            {rebuild.notice}
+          </Text>
+        ) : null}
+        {rebuild.error ? (
+          <Alert color="red" aria-label="ビルドし直しの失敗">
+            {rebuild.error}
+          </Alert>
+        ) : null}
+      </Stack>
+    </Paper>
   );
 }
 
 /** 起動時に読んだ値と、それが指定と違うときの断り（色だけに頼らず文で示す）。 */
 export function LoadedCell({ running, loaded, pending }: { running: boolean; loaded?: string; pending: boolean }) {
   return (
-    <td>
+    <Table.Td>
       {running && loaded !== undefined ? loaded : "—"}
-      {pending ? <strong>（指定と違います。まだ反映されていません）</strong> : null}
-    </td>
+      {pending ? (
+        <Text component="strong" size="sm" fw={700} c="var(--mantine-color-orange-text)">
+          （指定と違います。まだ反映されていません）
+        </Text>
+      ) : null}
+    </Table.Td>
+  );
+}
+
+/** 設定値と feature gate の表を、枠の中で横に送れるようにして出す。 */
+export function SettingsTable({ minWidth, children }: { minWidth: number; children: ReactNode }) {
+  return (
+    <Paper withBorder radius="sm">
+      <Table.ScrollContainer minWidth={minWidth} type="native">
+        <Table striped highlightOnHover styles={{ th: { verticalAlign: "top" }, td: { verticalAlign: "top" } }}>
+          {children}
+        </Table>
+      </Table.ScrollContainer>
+    </Paper>
   );
 }

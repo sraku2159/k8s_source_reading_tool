@@ -1,6 +1,7 @@
+import { Code, Stack, Table, Text, TextInput, Title } from "@mantine/core";
 import { useParams } from "react-router";
 import type { FlagSetting, GetComponentSettingsResponse } from "../gen/ui/v1/ui_pb";
-import { LoadedCell, NotRunningNote, RebuildControls, SettingsLoad } from "./component/SettingsParts";
+import { LoadedCell, NotRunningNote, RebuildControls, SettingsLoad, SettingsTable } from "./component/SettingsParts";
 import { countEdits, flagPending, flagText, groupBySection, mergeSettings } from "./component/settings";
 import { useComponentSettings, type ComponentSettings } from "./component/useComponentSettings";
 import { useRebuild, type Rebuild } from "./component/useRebuild";
@@ -14,12 +15,14 @@ export function ComponentSettingsPage() {
   const settings = useComponentSettings(component);
   const rebuild = useRebuild(component);
   return (
-    <section aria-label="設定値">
-      <h2>設定値</h2>
+    <Stack component="section" aria-label="設定値" gap="sm">
+      <Title order={2} size="h3">
+        設定値
+      </Title>
       <SettingsLoad settings={settings}>
         {(res) => <FlagsView res={res} settings={settings} rebuild={rebuild} />}
       </SettingsLoad>
-    </section>
+    </Stack>
   );
 }
 
@@ -35,37 +38,39 @@ function FlagsView({
   return (
     <>
       <NotRunningNote running={res.running} />
-      <p>値を空にすると、デフォルト値に戻ります。</p>
+      <Text size="sm" c="dimmed">
+        値を空にすると、デフォルト値に戻ります。
+      </Text>
       <RebuildControls
         rebuild={rebuild}
         count={countEdits(res, settings.edits)}
         onRebuild={() => rebuild.rebuild(mergeSettings(res, settings.edits))}
       />
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">名前</th>
-            <th scope="col">値</th>
-            <th scope="col">デフォルト値</th>
-            <th scope="col">起動時に読んだ値</th>
-            <th scope="col">説明</th>
-          </tr>
-        </thead>
+      <SettingsTable minWidth={960}>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th scope="col">名前</Table.Th>
+            <Table.Th scope="col">値</Table.Th>
+            <Table.Th scope="col">デフォルト値</Table.Th>
+            <Table.Th scope="col">起動時に読んだ値</Table.Th>
+            <Table.Th scope="col">説明</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
         {groupBySection(res.flags).map((group, i) => (
-          <tbody key={`${i}-${group.section}`}>
+          <Table.Tbody key={`${i}-${group.section}`}>
             {group.section ? (
-              <tr>
-                <th scope="colgroup" colSpan={5}>
+              <Table.Tr>
+                <Table.Th scope="colgroup" colSpan={5} bg="var(--mantine-color-default-hover)">
                   {group.section}
-                </th>
-              </tr>
+                </Table.Th>
+              </Table.Tr>
             ) : null}
             {group.flags.map((f) => (
               <FlagRow key={f.name} flag={f} running={res.running} settings={settings} />
             ))}
-          </tbody>
+          </Table.Tbody>
         ))}
-      </table>
+      </SettingsTable>
     </>
   );
 }
@@ -73,22 +78,28 @@ function FlagsView({
 function FlagRow({ flag, running, settings }: { flag: FlagSetting; running: boolean; settings: ComponentSettings }) {
   const text = Object.hasOwn(settings.edits.flags, flag.name) ? settings.edits.flags[flag.name] : flagText(flag);
   return (
-    <tr>
-      <th scope="row">
-        <code>--{flag.name}</code> {flag.type}
-      </th>
-      <td>
-        <input
-          type="text"
+    <Table.Tr>
+      <Table.Th scope="row">
+        <Code style={{ wordBreak: "break-all" }}>--{flag.name}</Code>{" "}
+        <Text component="span" size="xs" c="dimmed">
+          {flag.type}
+        </Text>
+      </Table.Th>
+      <Table.Td>
+        <TextInput
+          size="xs"
+          miw="12em"
           aria-label={`--${flag.name} の値`}
           value={text}
           placeholder={flag.default}
-          onChange={(e) => settings.editFlag(flag.name, e.target.value)}
+          onChange={(e) => settings.editFlag(flag.name, e.currentTarget.value)}
         />
-      </td>
-      <td>{flag.default}</td>
+      </Table.Td>
+      <Table.Td style={{ wordBreak: "break-all" }}>{flag.default}</Table.Td>
       <LoadedCell running={running} loaded={flag.loaded} pending={flagPending(flag)} />
-      <td>{flag.description}</td>
-    </tr>
+      <Table.Td>
+        <Text size="xs">{flag.description}</Text>
+      </Table.Td>
+    </Table.Tr>
   );
 }
