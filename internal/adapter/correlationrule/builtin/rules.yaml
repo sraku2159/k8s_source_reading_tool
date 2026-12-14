@@ -138,11 +138,17 @@ rules:
     edges:
       - {from: {probe: kcm-replicaset-created, fields: [uid, resourceVersion]}, to: {probe: kcm-deployment-rs-add-event, fields: [uid, resourceVersion]}}
       - {from: {probe: kcm-replicaset-created, fields: [uid, resourceVersion]}, to: {probe: kcm-replicaset-add-event, fields: [uid, resourceVersion]}}
-  # #438: 作った ReplicaSet と、そのキーの Add をすべて結ぶ。ReplicaSet の更新や Pod の更新を受けた handler の Add と、
-  # 失敗した sync を積み直す Add には、それまでの処理に結ぶ値がない。そのまま sync まで進むと、ほかの Add とまとめられた
-  # かどうかでたどれるかが変わり、名前だけを変えて送っても、関係する処理の数が送るたびに変わっていた。ReplicaSet の
-  # キーには作った ReplicaSet の名前（Deployment の名前とハッシュ）が入るので、ほかの ReplicaSet のキーとは重ならない。
-  # 作成の応答より先に informer の通知から Add されることがあるので、前後は見ない。
+  # #438: 作った ReplicaSet と、そのキーの Add をすべて結ぶ。次の Add には、それまでの処理に結ぶ値がない。
+  # - ReplicaSet の更新を受けた handler の Add（Kubernetes v1.36.0 pkg/controller/replicaset/replica_set.go:394 の
+  #   updateRS から enqueueRS、replica_set.go:374）と、Pod の更新を受けた handler の Add（replica_set.go:506 の
+  #   updatePod から replica_set.go:459）。
+  # - 失敗した sync を積み直す Add。sync は、controller が書いたものがまだ informer のキャッシュに届いていなければ
+  #   誤りを返し（replica_set.go:767）、processNextWorkItem が AddRateLimited で積み直す（replica_set.go:641）。
+  #   待ちの時間のあと、workqueue が Add する（staging/src/k8s.io/client-go/util/workqueue/delaying_queue.go:305）。
+  # そのまま sync まで進むと、ほかの Add とまとめられたかどうかでたどれるかが変わり、名前だけを変えて送っても、関係する
+  # 処理の数が送るたびに変わっていた。ReplicaSet の名前は Deployment の名前と Pod のテンプレートのハッシュで作る
+  # （pkg/controller/deployment/sync.go:198、sync.go:207）ので、ほかの ReplicaSet のキーとは重ならない。
+  # kcm-created-object と同じく、作成の応答と informer の通知から Add するのはどちらが先か決まらないので、前後は見ない。
   - name: kcm-replicaset-key
     kind: workqueue-key
     sameComponent: true
