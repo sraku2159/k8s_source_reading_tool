@@ -149,6 +149,10 @@ func TestBoxCommandsAreAgentOptions(t *testing.T) {
 			if opts.componentBoxes["kube-apiserver"] != wantHosts["kube-apiserver"] {
 				t.Errorf("backend box kube-apiserver box %q, want %q", opts.componentBoxes["kube-apiserver"], wantHosts["kube-apiserver"])
 			}
+			// Pod は、模擬する Node（pod-network の権限を持つ kube-proxy の箱）で動かす。
+			if opts.nodeBox != wantHosts[componentbuiltin.KubeProxy] {
+				t.Errorf("backend box node box %q, want the kube-proxy box %q", opts.nodeBox, wantHosts[componentbuiltin.KubeProxy])
+			}
 			continue
 		}
 		if cmd[1] != agentCommand {

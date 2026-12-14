@@ -59,6 +59,9 @@ type options struct {
 	// debugger は、登録された debugger の代わりに使うデバッガ（バックエンドの箱の、箱のエージェント越しの実装）。
 	// nil なら、-use で debugger を選んだときだけブレークポイントの操作を組み立てる。
 	debugger port.Debugger
+	// pods は、模擬する Node に割り当てられた Pod を動かす実装（バックエンドの箱の、模擬する Node の箱のエージェントの
+	// サンドボックス越しの実装。docs/decisions/0024-pod-sandbox-and-node-runtime.md）。nil なら Pod は動かさない。
+	pods port.PodSimulator
 }
 
 func parseOptions(args []string, stderr io.Writer) (options, error) {
@@ -324,11 +327,12 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
-	// 起動したあとも、kubelet と同じく10秒ごとに Node の Lease を更新し、外れた Ready を書き戻す。
+	// 起動したあとも、kubelet と同じく10秒ごとに Node の Lease を更新し、外れた Ready を書き戻す。opts.pods があれば、
+	// 続けて Node に割り当てられた Pod を動かす。
 	keeping := make(chan struct{})
 	go func() {
 		defer close(keeping)
-		usecase.KeepNodes(ctx, usecase.NodeKeepingConfig{Nodes: nodes, Targets: cluster, OnChange: logNodeChange(log)})
+		usecase.KeepNodes(ctx, usecase.NodeKeepingConfig{Nodes: nodes, Pods: opts.pods, Targets: cluster, OnChange: logNodeChange(log)})
 	}()
 	return &app{
 		server: &http.Server{
@@ -529,7 +533,7 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 func logNodeChange(log *slog.Logger) func(error) {
 	return func(err error) {
 		if err != nil {
-			log.Warn("keep simulated node: Pods may not be scheduled once the node lease expires", "err", err)
+			log.Warn("keep simulated node: Pods may not be scheduled once the node lease expires, and Pods on the node may not run", "err", err)
 			return
 		}
 		log.Info("keep simulated node: recovered")

@@ -85,7 +85,8 @@ func publishComponentPorts(def domain.RuntimeDefinition, ports map[domain.Compon
 //     pod-network の権限を持つ箱（模擬する Node）では、Pod のサンドボックスも作る（nodePodCIDR から IP を配る）。
 //   - ビルドの箱: すべてのコンポーネントをビルドするエージェント。作業用のディレクトリは共有の置き場に置き、
 //     できたバイナリをコンポーネントの箱から読めるようにする。
-//   - バックエンドの箱: バックエンドの箱のサブコマンド（backendBoxCommand）。
+//   - バックエンドの箱: バックエンドの箱のサブコマンド（backendBoxCommand）。模擬する Node の箱があれば、その箱で
+//     Node に割り当てられた Pod を動かす（-node-box）。
 func boxCommand(set domain.BoxSet, box domain.Box) []string {
 	hosts := map[domain.ComponentName]string{}
 	for _, b := range set.Boxes {
@@ -146,6 +147,19 @@ func boxCommand(set domain.BoxSet, box domain.Box) []string {
 		for _, c := range slices.Sorted(maps.Keys(hosts)) {
 			args = append(args, "-component-box", string(c)+"="+hosts[c])
 		}
+		if node, ok := nodeBox(set); ok {
+			args = append(args, "-node-box", node)
+		}
 		return args
 	}
+}
+
+// nodeBox は、模擬する Node の箱（pod-network の権限を持つ最初のコンポーネントの箱）の名前を返す。
+func nodeBox(set domain.BoxSet) (string, bool) {
+	for _, b := range set.Boxes {
+		if slices.Contains(b.Permissions, domain.PermissionPodNetwork) && len(b.Workloads) > 0 && b.Workloads[0].Kind == domain.WorkloadComponent {
+			return b.Name, true
+		}
+	}
+	return "", false
 }

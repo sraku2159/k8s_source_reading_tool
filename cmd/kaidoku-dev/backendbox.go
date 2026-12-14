@@ -22,9 +22,12 @@ import (
 	agentcaptures "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/captures/agent"
 	agentruntime "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/agent"
 	agentdebugger "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/agent"
+	kubenodes "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/nodesimulator/kubernetes"
+	kubepods "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/podsimulator/kubernetes"
 	agentsnapshots "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/snapshots/agent"
 	agenttracer "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
 // backendBoxCommand は、バックエンドの箱でバックエンドとその箱のエージェントを1つのプロセスで動かすサブコマンドの名前
@@ -47,7 +50,10 @@ type backendBoxOptions struct {
 	agentPort      int
 	componentBoxes map[domain.ComponentName]string
 	buildBox       string
-	use            map[string]string
+	// nodeBox は、模擬する Node の箱の名前（pod-network の権限を持つ箱）。空でなければ、その箱のエージェントに
+	// Pod のサンドボックスを作らせて、Node に割り当てられた Pod を動かす（docs/decisions/0024-pod-sandbox-and-node-runtime.md）。
+	nodeBox string
+	use     map[string]string
 }
 
 func parseBackendBoxOptions(args []string, stderr io.Writer) (backendBoxOptions, error) {
@@ -69,6 +75,7 @@ func parseBackendBoxOptions(args []string, stderr io.Writer) (backendBoxOptions,
 		return nil
 	})
 	fs.StringVar(&opts.buildBox, "build-box", "", "ビルドの箱の名前（必須）")
+	fs.StringVar(&opts.nodeBox, "node-box", "", "模擬する Node の箱の名前。指定すると、その箱で Node に割り当てられた Pod を動かす")
 	useFlag(fs, opts.use)
 	if err := fs.Parse(args); err != nil {
 		return backendBoxOptions{}, err
@@ -114,19 +121,39 @@ func within(dir, parent string) bool {
 // dialAgent は、箱の名前から、その箱のエージェントのクライアントを作る。
 type dialAgent func(box string) (agent.API, error)
 
+// dialSandboxes は、箱の名前から、その箱のエージェントの Pod のサンドボックスの操作のクライアントを作る。
+type dialSandboxes func(box string) (agent.SandboxAPI, error)
+
 // agentDialer は、creds のバックエンドのクライアントの証明書で、箱の名前を確かめて addr(box) のエージェントにつなぐ。
 func agentDialer(creds domain.AgentCredentials, addr func(box string) string) dialAgent {
 	return func(box string) (agent.API, error) {
-		tlsConfig, err := agentrpc.ClientTLSConfig(creds, box)
+		cfg, err := agentClientConfig(creds, addr, box)
 		if err != nil {
 			return nil, err
 		}
-		transport := &http.Transport{TLSClientConfig: tlsConfig, ForceAttemptHTTP2: true}
-		return agentrpc.NewClient(agentrpc.ClientConfig{
-			HTTPClient: &http.Client{Transport: transport},
-			BaseURL:    "https://" + addr(box),
-		})
+		return agentrpc.NewClient(cfg)
 	}
+}
+
+// sandboxDialer は、agentDialer と同じつなぎ方で、箱のエージェントのサンドボックスの操作につなぐ。
+func sandboxDialer(creds domain.AgentCredentials, addr func(box string) string) dialSandboxes {
+	return func(box string) (agent.SandboxAPI, error) {
+		cfg, err := agentClientConfig(creds, addr, box)
+		if err != nil {
+			return nil, err
+		}
+		return agentrpc.NewSandboxClient(cfg)
+	}
+}
+
+// agentClientConfig は、creds のバックエンドのクライアントの証明書で、箱の名前を確かめて addr(box) につなぐ設定を返す。
+func agentClientConfig(creds domain.AgentCredentials, addr func(box string) string, box string) (agentrpc.ClientConfig, error) {
+	tlsConfig, err := agentrpc.ClientTLSConfig(creds, box)
+	if err != nil {
+		return agentrpc.ClientConfig{}, err
+	}
+	transport := &http.Transport{TLSClientConfig: tlsConfig, ForceAttemptHTTP2: true}
+	return agentrpc.ClientConfig{HTTPClient: &http.Client{Transport: transport}, BaseURL: "https://" + addr(box)}, nil
 }
 
 // boxesRuntime は、componentBoxes の箱のエージェントに起動などを、buildBox のエージェントにビルドを振り分ける
@@ -186,8 +213,8 @@ func runBackendBox(ctx context.Context, args []string, stdout, stderr io.Writer)
 	if err != nil {
 		return err
 	}
-	dial := agentDialer(creds, func(box string) string { return net.JoinHostPort(box, strconv.Itoa(opts.agentPort)) })
-	return serveBackendBox(ctx, opts, creds, dial, stdout, stderr)
+	addr := func(box string) string { return net.JoinHostPort(box, strconv.Itoa(opts.agentPort)) }
+	return serveBackendBox(ctx, opts, creds, agentDialer(creds, addr), sandboxDialer(creds, addr), stdout, stderr)
 }
 
 // agentsWaitTimeout は、起動のときに、ほかの箱のエージェントが応えるまで待つ上限。箱は同時に作るので、
@@ -225,7 +252,7 @@ func backendKubeconfig(ctx context.Context, opts backendBoxOptions, placed map[s
 }
 
 // serveBackendBox は runBackendBox の本体。dial で、ほかの箱のエージェントにつなぐ。
-func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.AgentCredentials, dial dialAgent, stdout, stderr io.Writer) (err error) {
+func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.AgentCredentials, dial dialAgent, dialSandbox dialSandboxes, stdout, stderr io.Writer) (err error) {
 	runtime, agents, err := boxesRuntime(dial, opts.componentBoxes, opts.buildBox)
 	if err != nil {
 		return err
@@ -234,6 +261,10 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 		return err
 	}
 	kubeconfig, err := backendKubeconfig(ctx, opts, creds.Kubernetes)
+	if err != nil {
+		return err
+	}
+	pods, err := nodePods(opts.nodeBox, dialSandbox, kubeconfig)
 	if err != nil {
 		return err
 	}
@@ -253,7 +284,7 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	}()
 	// 追跡は、コンポーネントを置いた箱のエージェントが、箱の中で eBPF で行う（docs/decisions/0006-runtime-topology.md、
 	// 0007）。
-	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime, tracer: agenttracer.New(agents), snapshots: agentsnapshots.New(agents), captures: agentcaptures.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig}, ui, log)
+	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime, tracer: agenttracer.New(agents), snapshots: agentsnapshots.New(agents), captures: agentcaptures.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig, pods: pods}, ui, log)
 	if err != nil {
 		return err
 	}
@@ -269,6 +300,23 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	served = true
 	fmt.Fprintf(stdout, "UI と API: http://%s/\nエージェント: %s\n", a.address, agentLn.Addr())
 	return serveBackendAndAgent(ctx, cancel, a, ui, srv, agentLn, log)
+}
+
+// nodePods は、nodeBox の箱のエージェントのサンドボックスで、模擬する Node に割り当てられた Pod を動かす実装を返す。
+// nodeBox が空なら nil（Pod は動かさない）。
+func nodePods(nodeBox string, dial dialSandboxes, kubeconfig string) (port.PodSimulator, error) {
+	if nodeBox == "" {
+		return nil, nil
+	}
+	sandboxes, err := dial(nodeBox)
+	if err != nil {
+		return nil, fmt.Errorf("sandboxes of box %q: %w", nodeBox, err)
+	}
+	return kubepods.NewPodSimulator(kubepods.PodSimulatorConfig{
+		Config:    kubepods.Config{Kubeconfig: kubeconfig},
+		NodeName:  kubenodes.DefaultNodeName,
+		Sandboxes: sandboxes,
+	})
 }
 
 // serveBackendAndAgent は、UI と API のサーバー（ui）と箱のエージェントのサーバー（agentLn）を動かす。どちらかが
