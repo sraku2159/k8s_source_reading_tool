@@ -49,14 +49,15 @@ describe("SnapshotListPage", () => {
     expect(items[0]?.id).toBe("snapshot-s2");
     expect(items[0]?.textContent).toContain("止めた時間 85 ミリ秒");
     expect(items[0]?.textContent).toContain("ディスクの使用量 500.0 MiB（ファイルの大きさ 3.0 GiB）");
-    const dumps = within(items[0] as HTMLElement).getByRole("list", { name: "ダンプ" });
+    const dumps = within(items[0] as HTMLElement).getByRole("table", { name: "ダンプ" });
     expect(
       within(dumps)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => Array.from(row.children, (c) => c.textContent)),
     ).toEqual([
-      "etcd（PID 12）: ディスクの使用量 300.0 MiB（ファイルの大きさ 2.0 GiB） goroutine を見る",
-      "kube-apiserver（PID 34）: ディスクの使用量 200.0 MiB（ファイルの大きさ 1.0 GiB） goroutine を見る",
+      ["etcd", "12", "300.0 MiB", "2.0 GiB", "goroutine を見る"],
+      ["kube-apiserver", "34", "200.0 MiB", "1.0 GiB", "goroutine を見る"],
     ]);
     expect(
       within(dumps).getByRole("link", { name: "kube-apiserver のダンプの goroutine を見る" }).getAttribute("href"),

@@ -1,3 +1,4 @@
+import { Alert, Anchor, Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { Link } from "react-router";
 import { traceUrl } from "../trace/traceList";
 import { formatPaused, snapshotsUrl } from "./snapshots";
@@ -11,12 +12,14 @@ import { useTakeSnapshot } from "./useTakeSnapshot";
 export function TakeSnapshot({ onDone, linkToList = false }: { onDone?: () => void; linkToList?: boolean }) {
   const { take, run } = useTakeSnapshot(onDone);
   return (
-    <div aria-label="スナップショットを取る">
-      <button type="button" onClick={run} disabled={take.state === "taking"}>
-        {take.state === "taking" ? "スナップショットを取っています" : "スナップショットを取る"}
-      </button>
+    <Stack aria-label="スナップショットを取る" gap="xs">
+      <Group>
+        <Button onClick={run} disabled={take.state === "taking"}>
+          {take.state === "taking" ? "スナップショットを取っています" : "スナップショットを取る"}
+        </Button>
+      </Group>
       <TakeResult take={take} linkToList={linkToList} />
-    </div>
+    </Stack>
   );
 }
 
@@ -27,28 +30,34 @@ function TakeResult({ take, linkToList }: { take: ReturnType<typeof useTakeSnaps
       return null;
     case "failed":
       return (
-        <p role="alert" aria-label="スナップショットの失敗">
+        <Alert color="red" aria-label="スナップショットの失敗">
           {take.message}
-        </p>
+        </Alert>
       );
     case "taken":
       return (
-        <p aria-label="スナップショットの結果">
-          スナップショット {take.snapshot.id} を取りました。止めた時間: {formatPaused(take.snapshot.paused)}。
-          {take.traceId ? (
-            <>
-              {" "}
-              記録中のトレース <Link to={traceUrl(take.traceId)}>{take.traceId}</Link>{" "}
-              にスナップショットのマークを付けました。
-            </>
-          ) : null}
-          {linkToList ? (
-            <>
-              {" "}
-              <Link to={snapshotsUrl(take.snapshot.id)}>スナップショットの一覧で見る</Link>
-            </>
-          ) : null}
-        </p>
+        <Paper aria-label="スナップショットの結果" p="xs" radius="sm" bg="var(--mantine-color-green-light)">
+          <Group gap="sm">
+            <Text size="sm" style={{ flex: "1 1 20em" }}>
+              スナップショット {take.snapshot.id} を取りました。止めた時間: {formatPaused(take.snapshot.paused)}。
+              {take.traceId ? (
+                <>
+                  {" "}
+                  記録中のトレース{" "}
+                  <Anchor component={Link} to={traceUrl(take.traceId)} inherit>
+                    {take.traceId}
+                  </Anchor>{" "}
+                  にスナップショットのマークを付けました。
+                </>
+              ) : null}
+            </Text>
+            {linkToList ? (
+              <Anchor component={Link} to={snapshotsUrl(take.snapshot.id)} size="sm">
+                スナップショットの一覧で見る
+              </Anchor>
+            ) : null}
+          </Group>
+        </Paper>
       );
   }
 }

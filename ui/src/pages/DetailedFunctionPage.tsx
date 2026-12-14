@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { Alert, Box, Button, Code, Group, NativeSelect, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
+import { useState } from "react";
 import { useSearchParams } from "react-router";
 import type { DetailedFunction } from "../gen/ui/v1/ui_pb";
 import {
@@ -11,6 +12,8 @@ import {
   whenEffectiveNote,
   type CaptureLimits,
 } from "./detailed/detailed";
+import { useParsedForm } from "./breakpoint/useParsedForm";
+import { Loading } from "./component/Loading";
 import { useDetailedFunctions, type DetailedList } from "./detailed/useDetailedFunctions";
 import { ComponentListError, ComponentSelect, useComponentChoice } from "./overview/ComponentSelect";
 import { shortFunction } from "./trace/stepFlow";
@@ -30,14 +33,24 @@ export function DetailedFunctionPage() {
       return ok;
     });
   return (
-    <section>
-      <h1>詳しく記録する関数</h1>
-      <p>
-        指定した関数を通ったステップでは、スタックのすべてのフレームの引数とローカル変数を記録します。interface
-        の値は、入っている値の型も記録します。
-      </p>
-      {limits ? <p>{limitExplanation(limits)}</p> : null}
-      <p>{whenEffectiveNote}</p>
+    <Stack component="section" gap="md">
+      <Title order={1} size="h2">
+        詳しく記録する関数
+      </Title>
+      <Stack gap={4}>
+        <Text size="sm" c="dimmed">
+          指定した関数を通ったステップでは、スタックのすべてのフレームの引数とローカル変数を記録します。interface
+          の値は、入っている値の型も記録します。
+        </Text>
+        {limits ? (
+          <Text size="sm" c="dimmed">
+            {limitExplanation(limits)}
+          </Text>
+        ) : null}
+        <Text size="sm" c="dimmed">
+          {whenEffectiveNote}
+        </Text>
+      </Stack>
       {limits ? (
         <SetForm
           limits={limits}
@@ -50,12 +63,18 @@ export function DetailedFunctionPage() {
         />
       ) : null}
       {actionError ? (
-        <p role="alert" aria-label="操作の失敗">
+        <Alert color="red" aria-label="操作の失敗">
           {actionError}
-        </p>
+        </Alert>
       ) : null}
-      {done ? <p role="status">{done}</p> : null}
-      <h2>指定した関数</h2>
+      {done ? (
+        <Alert color="green" role="status">
+          {done}
+        </Alert>
+      ) : null}
+      <Title order={2} size="h3">
+        指定した関数
+      </Title>
       <DetailedListView
         list={list}
         onLimit={(f, limit) =>
@@ -66,7 +85,7 @@ export function DetailedFunctionPage() {
         }
         onRemove={(f) => void run(remove(f.component, f.function), `${shortFunction(f.function)} を外しました。`)}
       />
-    </section>
+    </Stack>
   );
 }
 
@@ -79,79 +98,92 @@ function SetForm({
 }) {
   const [params] = useSearchParams();
   const choice = useComponentChoice(params.get("component") ?? "");
-  const [text, setText] = useState(params.get("function") ?? "");
   const [limit, setLimit] = useState(limits.defaultLimit);
-  const [inputError, setInputError] = useState<string>();
-  const [busy, setBusy] = useState(false);
   const { selected } = choice;
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const parsed = parseFunctionName(text);
-    if (!parsed.ok) {
-      setInputError(parsed.message);
-      return;
-    }
-    setInputError(undefined);
-    setBusy(true);
-    void onSet(selected, parsed.function, limit).then((ok) => {
-      setBusy(false);
-      if (ok) {
-        setText("");
-      }
-    });
-  };
+  const { text, setText, inputError, busy, submit } = useParsedForm(
+    (t) => {
+      const parsed = parseFunctionName(t);
+      return parsed.ok ? { ok: true, value: parsed.function } : parsed;
+    },
+    (fn) => onSet(selected, fn, limit),
+    params.get("function") ?? "",
+  );
 
   return (
-    <form aria-label="詳しく記録する関数を指定する" onSubmit={submit}>
-      <ComponentSelect choice={choice} />{" "}
-      <label>
-        関数{" "}
-        <input
-          type="text"
-          value={text}
-          size={70}
-          placeholder="関数の完全な名前（例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）"
-          onChange={(e) => setText(e.target.value)}
-        />
-      </label>{" "}
-      <LimitSelect name="スナップショットを取る回数" limits={limits} value={limit} onChange={setLimit} />{" "}
-      <button type="submit" disabled={busy || selected === ""}>
-        指定する
-      </button>
-      <ComponentListError choice={choice} />
-      {inputError ? (
-        <p role="alert" aria-label="関数の指定の誤り">
-          {inputError}
-        </p>
-      ) : null}
-    </form>
+    <Paper withBorder p="sm" radius="sm">
+      <form aria-label="詳しく記録する関数を指定する" onSubmit={submit}>
+        <Stack gap="xs">
+          <Group gap="sm" align="flex-start">
+            <ComponentSelect choice={choice} />
+            <LimitSelect name="スナップショットを取る回数" limits={limits} value={limit} onChange={setLimit} labeled />
+          </Group>
+          <TextInput
+            label="関数"
+            size="xs"
+            value={text}
+            placeholder="関数の完全な名前（例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）"
+            onChange={(e) => setText(e.currentTarget.value)}
+            styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
+            error={
+              inputError ? (
+                <span role="alert" aria-label="関数の指定の誤り">
+                  {inputError}
+                </span>
+              ) : undefined
+            }
+            // ボタンを入力の右に並べ、誤りの文は入力の下に出す。
+            inputContainer={(input) => (
+              <Group gap="xs" wrap="nowrap">
+                <Box style={{ flex: 1 }}>{input}</Box>
+                <Button type="submit" disabled={busy || selected === ""}>
+                  指定する
+                </Button>
+              </Group>
+            )}
+          />
+          <ComponentListError choice={choice} />
+        </Stack>
+      </form>
+    </Paper>
   );
 }
 
-/** スナップショットを取る回数を選ぶフィールド。name は読み上げの名前（例: syncDeployment のスナップショットを取る回数）。 */
+/**
+ * スナップショットを取る回数を選ぶ入力。name は読み上げの名前（例: syncDeployment のスナップショットを取る回数）。
+ * labeled なら入力の上に項目名を出し、そうでなければ左に小さく出す（一覧の行の中で使う）。
+ */
 function LimitSelect({
   name,
   limits,
   value,
   onChange,
+  labeled = false,
 }: {
   name: string;
   limits: CaptureLimits;
   value: number;
   onChange: (limit: number) => void;
+  labeled?: boolean;
 }) {
-  return (
-    <label>
-      スナップショットを取る回数{" "}
-      <select aria-label={name} value={value} onChange={(e) => onChange(Number(e.target.value))}>
-        {limitChoices(limits).map((n) => (
-          <option key={n} value={n}>
-            {limitLabel(n, limits)}
-          </option>
-        ))}
-      </select>
-    </label>
+  const select = (
+    <NativeSelect
+      label={labeled ? "スナップショットを取る回数" : undefined}
+      aria-label={name}
+      size="xs"
+      value={String(value)}
+      onChange={(e) => onChange(Number(e.currentTarget.value))}
+      data={limitChoices(limits).map((n) => ({ value: String(n), label: limitLabel(n, limits) }))}
+    />
+  );
+  return labeled ? (
+    select
+  ) : (
+    <Group gap={6} wrap="nowrap">
+      <Text size="xs" c="dimmed">
+        スナップショットを取る回数
+      </Text>
+      {select}
+    </Group>
   );
 }
 
@@ -166,33 +198,53 @@ function DetailedListView({
 }) {
   switch (list.state) {
     case "loading":
-      return <p>一覧を読んでいます。</p>;
+      return <Loading>一覧を読んでいます。</Loading>;
     case "failed":
-      return <p role="alert">{list.message}</p>;
+      return <Alert color="red">{list.message}</Alert>;
     case "loaded":
       if (list.functions.length === 0) {
-        return <p>まだ指定していません。</p>;
+        return <Text size="sm">まだ指定していません。</Text>;
       }
       return (
-        <ul aria-label="指定した関数">
-          {list.functions.map((f) => {
-            const name = shortFunction(f.function);
-            return (
-              <li key={detailedKey(f)} aria-label={`${f.component} の ${name}`}>
-                {f.component} <code title={f.function}>{name}</code>{" "}
-                <LimitSelect
-                  name={`${name} のスナップショットを取る回数`}
-                  limits={list.limits}
-                  value={effectiveLimit(f, list.limits)}
-                  onChange={(n) => onLimit(f, n)}
-                />{" "}
-                <button type="button" aria-label={`${name} を外す`} onClick={() => onRemove(f)}>
-                  外す
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <Paper withBorder radius="sm">
+          <Box component="ul" aria-label="指定した関数" m={0} p={0} style={{ listStyle: "none" }}>
+            {list.functions.map((f, i) => {
+              const name = shortFunction(f.function);
+              return (
+                <Box
+                  component="li"
+                  key={detailedKey(f)}
+                  aria-label={`${f.component} の ${name}`}
+                  px="sm"
+                  py="xs"
+                  style={i > 0 ? { borderTop: "1px solid var(--mantine-color-default-border)" } : undefined}
+                >
+                  <Group justify="space-between" gap="xs">
+                    <Stack gap={0} style={{ minWidth: 0, flex: "1 1 20em" }}>
+                      <Text size="xs" c="dimmed">
+                        {f.component}
+                      </Text>
+                      <Code fw={600} title={f.function} style={{ wordBreak: "break-all" }}>
+                        {name}
+                      </Code>
+                    </Stack>
+                    <Group gap="sm" wrap="nowrap">
+                      <LimitSelect
+                        name={`${name} のスナップショットを取る回数`}
+                        limits={list.limits}
+                        value={effectiveLimit(f, list.limits)}
+                        onChange={(n) => onLimit(f, n)}
+                      />
+                      <Button color="red" variant="light" aria-label={`${name} を外す`} onClick={() => onRemove(f)}>
+                        外す
+                      </Button>
+                    </Group>
+                  </Group>
+                </Box>
+              );
+            })}
+          </Box>
+        </Paper>
       );
   }
 }
