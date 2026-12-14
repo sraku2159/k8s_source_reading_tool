@@ -1,5 +1,5 @@
 /*
- * 背景の明るさと薄い線（docs/decisions/0025-ui-design-rules.md の「区切り」）。
+ * 背景の明るさと薄い線（docs/decisions/0028-ui-design-rules.md の「区切り」）。
  * クラスはテーマの classNames（ui/theme.ts の themeFromTokens）で Mantine の部品に付ける。色はトークンの CSS 変数
  * （--kd-surface-*、--kd-line、ui/theme.ts の cssVariablesFromTokens）で指定し、明るい色と暗い色の画面で替わる。
  *

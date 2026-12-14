@@ -1,0 +1,5 @@
+# sample/ を go build -gcflags='all=-N -l' でビルドし、dwarfline で main.target の入口を読んだ結果（Go 1.26.2、2026-12-14）。
+# -overlay で src/main.go を edits/main.go に差し替えても、デバッグ情報のファイル名は元のパス（src/main.go）のままで、
+# 行は書き換えたあとの中身の行（関数の前に3行足したので 5 → 8）になる。
+bin-ovl  (go build -overlay overlay.json): main.target entry file=.../sample/src/main.go line=8
+bin-orig (go build):                       main.target entry file=.../sample/src/main.go line=5
