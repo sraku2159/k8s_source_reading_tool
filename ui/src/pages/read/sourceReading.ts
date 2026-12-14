@@ -1,4 +1,3 @@
-import type { SourceLink } from "../../gen/ui/v1/ui_pb";
 import { byteColumn, identifierPattern } from "../source/source";
 import type { SourceSelection } from "../source/useSourceNavigation";
 
@@ -12,7 +11,10 @@ export interface SourceLocation {
   line: number;
 }
 
-/** 開いた位置の並び。最後が今の位置。定義や実装を開くたびに足し、「前の位置に戻る」で最後を外す。空にはしない。 */
+/**
+ * 開いた位置の並び。最後が今の位置。横のパネルの「定義」タブから「真ん中で開く」たびに足し、「前の位置に戻る」で
+ * 最後を外す。空にはしない。
+ */
 export type LocationStack = readonly [SourceLocation, ...SourceLocation[]];
 
 /** 最初の位置だけの並び。 */
@@ -25,9 +27,9 @@ export function currentLocation(stack: LocationStack): SourceLocation {
   return stack[stack.length - 1] ?? stack[0];
 }
 
-/** 定義や実装の位置 link を開いた並び。 */
-export function pushLink(stack: LocationStack, link: SourceLink): LocationStack {
-  return [...stack, { file: link.position?.path ?? "", line: Number(link.position?.line ?? 1n) }];
+/** 位置 location を開いた並び。 */
+export function pushLocation(stack: LocationStack, location: SourceLocation): LocationStack {
+  return [...stack, location];
 }
 
 /** 前の位置に戻れるか（並びに2つ以上あるか）。 */

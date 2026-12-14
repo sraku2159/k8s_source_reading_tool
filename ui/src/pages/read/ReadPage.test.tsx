@@ -153,6 +153,159 @@ describe("ReadPage", () => {
     expect(await screen.findByText("このトレースに、ステップ nope はありません。")).toBeTruthy();
   });
 
+  describe("definition tab", () => {
+    const definitionSources = {
+      findDefinition: (req: { position?: { path: string } }) => ({
+        links: [
+          req.position?.path === "pkg/controller/utils.go"
+            ? { position: { path: "pkg/apis/types.go", line: 12n, column: 6n } }
+            : { position: { path: "pkg/controller/utils.go", line: 60n, column: 6n } },
+        ],
+      }),
+      findImplementations: () => ({
+        links: [
+          { position: { path: "pkg/controller/a.go", line: 10n, column: 1n } },
+          { position: { path: "pkg/controller/b.go", line: 20n, column: 1n } },
+        ],
+      }),
+    };
+
+    /** 偽の openSource の上に、定義と実装を探す偽の RPC を足して開く。 */
+    function openWithDefinitions(url: string) {
+      const opened: { file: string; line: bigint }[] = [];
+      const result = open(url, {
+        sources: {
+          openSource: (req) => {
+            opened.push({ file: req.file, line: req.line });
+            return { component: req.component, path: req.file, line: req.line, content: "package deployment\n" };
+          },
+          ...definitionSources,
+        },
+      });
+      return { ...result, opened };
+    }
+
+    const center = () => screen.getByRole("region", { name: "今のステップのソース" });
+    const definition = () => screen.getByRole("region", { name: "定義のソース" });
+    const defQuery = (path: string, line: number) =>
+      new URLSearchParams({ def: `kube-controller-manager:${path}:${line}` }).get("def");
+
+    it("says how to open a definition while nothing is open", async () => {
+      open("/traces/t1/read/s2?panel=definition");
+      expect((await screen.findByRole("tab", { name: "定義" })).getAttribute("aria-selected")).toBe("true");
+      expect(screen.getByText(/「定義へ」を押すと、その定義をここに開きます。/)).toBeTruthy();
+      expect(screen.queryByRole("region", { name: "定義のソース" })).toBeNull();
+    });
+
+    it("opens the definition from 「定義へ」 in the tab and keeps the source in the middle", async () => {
+      const { router } = openWithDefinitions("/traces/t1/read/s2");
+      const line = await within(await screen.findByRole("region", { name: "今のステップのソース" })).findByRole(
+        "listitem",
+        { name: "1 行目" },
+      );
+      fireEvent.click(within(line).getByRole("button", { name: "deployment" }));
+      fireEvent.click(within(center()).getByRole("button", { name: "定義へ" }));
+
+      await vi.waitFor(() =>
+        expect(screen.getByRole("tab", { name: "定義" }).getAttribute("aria-selected")).toBe("true"),
+      );
+      expect(await within(definition()).findByText("pkg/controller/utils.go:60")).toBeTruthy();
+      const editor = within(definition()).getByRole("list", { name: "pkg/controller/utils.go のソース" });
+      expect(editor).toBeTruthy();
+      expect(router.state.location.search).toContain("panel=definition");
+      expect(new URLSearchParams(router.state.location.search).get("def")).toBe(
+        defQuery("pkg/controller/utils.go", 60),
+      );
+
+      // 真ん中のソースは、今のステップの行のまま。
+      expect(within(center()).getByText("pkg/controller/deployment/deployment_controller.go:590")).toBeTruthy();
+      expect(within(center()).queryByRole("button", { name: "← 前の位置に戻る" })).toBeNull();
+      expect(within(definition()).getByRole("button", { name: "定義の前へ" })).toHaveProperty("disabled", true);
+      expect(within(definition()).getByRole("button", { name: "定義の次へ" })).toHaveProperty("disabled", true);
+    });
+
+    it("opens the next definition in the tab on a Cmd or Ctrl click and goes back and forward", async () => {
+      const { router } = openWithDefinitions("/traces/t1/read/s2");
+      const line = await within(await screen.findByRole("region", { name: "今のステップのソース" })).findByRole(
+        "listitem",
+        { name: "1 行目" },
+      );
+      fireEvent.click(within(line).getByRole("button", { name: "deployment" }), { metaKey: true });
+      await within(await screen.findByRole("region", { name: "定義のソース" })).findByText(
+        "pkg/controller/utils.go:60",
+      );
+
+      const inTab = await within(definition()).findByRole("listitem", { name: "1 行目" });
+      fireEvent.click(within(inTab).getByRole("button", { name: "deployment" }), { ctrlKey: true });
+      await within(definition()).findByText("pkg/apis/types.go:12");
+      expect(new URLSearchParams(router.state.location.search).get("def")).toBe(defQuery("pkg/apis/types.go", 12));
+
+      fireEvent.click(within(definition()).getByRole("button", { name: "定義の前へ" }));
+      await within(definition()).findByText("pkg/controller/utils.go:60");
+      expect(new URLSearchParams(router.state.location.search).get("def")).toBe(
+        defQuery("pkg/controller/utils.go", 60),
+      );
+      fireEvent.click(within(definition()).getByRole("button", { name: "定義の次へ" }));
+      await within(definition()).findByText("pkg/apis/types.go:12");
+
+      // ブラウザで戻ると、タブの中の前の定義に戻り、最初まで戻ると何も開いていない状態になる。
+      await act(() => router.navigate(-1));
+      await within(definition()).findByText("pkg/controller/utils.go:60");
+      expect(within(definition()).getByRole("button", { name: "定義の次へ" })).toHaveProperty("disabled", false);
+      await act(() => router.navigate(-3));
+      expect(router.state.location.search).toBe("");
+      fireEvent.click(screen.getByRole("tab", { name: "定義" }));
+      expect(await screen.findByText(/その定義をここに開きます。/)).toBeTruthy();
+      expect(within(center()).getByText("pkg/controller/deployment/deployment_controller.go:590")).toBeTruthy();
+    });
+
+    it("opens an implementation from the list in the tab", async () => {
+      openWithDefinitions("/traces/t1/read/s2");
+      const line = await within(await screen.findByRole("region", { name: "今のステップのソース" })).findByRole(
+        "listitem",
+        { name: "1 行目" },
+      );
+      fireEvent.click(within(line).getByRole("button", { name: "package" }));
+      fireEvent.click(within(center()).getByRole("button", { name: "実装の一覧" }));
+      const list = await within(center()).findByRole("list", { name: "package の実装" });
+      fireEvent.click(within(list).getByRole("button", { name: "pkg/controller/b.go:20" }));
+      expect(
+        await within(await screen.findByRole("region", { name: "定義のソース" })).findByText("pkg/controller/b.go:20"),
+      ).toBeTruthy();
+    });
+
+    it("moves the definition to the middle and goes back to the step's line", async () => {
+      const { opened } = openWithDefinitions(
+        `/traces/t1/read/s2?panel=definition&def=${encodeURIComponent("kube-controller-manager:pkg/controller/utils.go:60")}`,
+      );
+      // URL から開き直す。
+      const side = await screen.findByRole("region", { name: "定義のソース" });
+      await within(side).findByText("pkg/controller/utils.go:60");
+      fireEvent.click(within(side).getByRole("button", { name: "真ん中で開く" }));
+
+      await within(center()).findByText("pkg/controller/utils.go:60");
+      expect(opened).toContainEqual({ file: "pkg/controller/utils.go", line: 60n });
+      fireEvent.click(within(center()).getByRole("button", { name: "← 前の位置に戻る" }));
+      await within(center()).findByText("pkg/controller/deployment/deployment_controller.go:590");
+      expect(within(center()).queryByRole("button", { name: "← 前の位置に戻る" })).toBeNull();
+      // 定義のタブは、そのまま残る。
+      expect(within(definition()).getByText("pkg/controller/utils.go:60")).toBeTruthy();
+    });
+
+    it("cannot move a definition of another component to the middle", async () => {
+      open(`/traces/t1/read/s2?panel=definition&def=${encodeURIComponent("etcd:server/etcdserver/server.go:10")}`);
+      const side = await screen.findByRole("region", { name: "定義のソース" });
+      await within(side).findByText("server/etcdserver/server.go:10");
+      expect(within(side).getByRole("button", { name: "真ん中で開く" })).toHaveProperty("disabled", true);
+      expect(within(side).getByText(/真ん中では開けません。/)).toBeTruthy();
+    });
+
+    it("ignores a malformed definition in the URL", async () => {
+      open("/traces/t1/read/s2?panel=definition&def=nope");
+      expect(await screen.findByText(/その定義をここに開きます。/)).toBeTruthy();
+    });
+  });
+
   it("is reached from the step page", async () => {
     const { router } = open("/traces/t1/steps/s2");
     const step = await screen.findByRole("region", { name: "ステップ" });

@@ -1,14 +1,14 @@
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 import type { StepRef } from "../trace/stepView";
 
-/** 読む画面の横のパネルのタブ。variables は今のフレームの変数、steps は前後のステップ。 */
-export type SidePanel = "variables" | "steps";
+/** 読む画面の横のパネルのタブ。variables は今のフレームの変数、steps は前後のステップ、definition は開いた定義のソース。 */
+export type SidePanel = "variables" | "steps" | "definition";
 
 /** 開いているタブを持つ URL のクエリの名前。 */
 export const panelParam = "panel";
 
 /** タブの並び（表示する順）。 */
-export const sidePanels: readonly SidePanel[] = ["variables", "steps"];
+export const sidePanels: readonly SidePanel[] = ["variables", "steps", "definition"];
 
 /** タブの前の名前。前の名前で作った URL（panel=values）も開けるよう、今のタブに読み替える。 */
 const sidePanelAliases: Readonly<Record<string, SidePanel>> = { values: "variables" };
