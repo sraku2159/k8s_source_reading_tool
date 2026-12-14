@@ -100,7 +100,7 @@ func GoOverlayJSON(dir string, files []OverlayFile) []byte
 ### 既存の型に足すもの
 
 - `BuildSource` に `Edit EditVersionID` と `Overlay string`（overlay の JSON の、ビルドを行うマシンの中の絶対パス）を足す。`BuildPlan.SameBuild` は `Edit` が違えば違うビルドとみなす。
-- `builder/kubernetes` は、`Overlay` が空でなければ計画のコマンドの環境変数に `GOFLAGS=-overlay=<Overlay>` を足す（今の `GOFLAGS` があれば後ろに足す）。etcd の builder は同じことができるかを確かめてから足す。
+- `builder/kubernetes` は、`Overlay` が空でなければ計画のコマンドの環境変数に `GOFLAGS=-overlay=<Overlay>` を足す（計画は環境を読めないので、呼ぶ側の `GOFLAGS` は置き換わる。エージェントの環境に `GOFLAGS` は設定していない）。etcd と偽の builder は `go build` を直接呼ぶので、引数に `-overlay=<Overlay>` を足す。
 - `TraceHeader` に `Edits map[ComponentName]EditVersionID`（書き換えで動いていたコンポーネントだけ）を足す。
 
 ### port
@@ -146,7 +146,7 @@ type BufferOverrider interface {
 
 ### PR の分け方（小さく、毎回動く状態でマージする）
 
-1. interface（domain の型と `GoOverlayJSON`、`LineMap`、port、`BuildSource` と `TraceHeader` への追加、builder の `GOFLAGS`）
+1. interface（domain の型と `GoOverlayJSON`、`LineMap`、port、`BuildSource` と `TraceHeader` への追加、builder の `GOFLAGS`）。実際には、版の型と置き場の口（#584）、`LineMap`（#585）、ビルドに重ねる部分の3本に分けた。`TraceHeader` への追加はユースケースの PR で入れる
 2. 置き場の adapter
 3. ユースケース（`RebuildEdited`、ソースを読むときの重ね合わせ、トレースの版）
 4. エージェントの API と .proto
