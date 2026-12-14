@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { submit, waitForTrace } from "./support/api";
 import { ensureClusterRunning } from "./support/cluster";
 import {
+  expectPageFitsScreen,
   callWhenIdle,
   clickClusterButton,
   currentSettings,
@@ -265,6 +266,7 @@ test("任意のコンポーネントの設定値の一覧を開く", async ({ pa
     const res = await getSettings(request, component);
     expect(res.flags.length, `${component} の設定値の数`).toBeGreaterThan(0);
     await openSettings(page, component);
+    await expectPageFitsScreen(page, `${component} の設定値`);
     const rows = await readFlagTable(page);
     // すべての設定値が、値（指定した値か空）、デフォルト値、説明とともに出ている。
     expect(rows.map((r) => r.name)).toEqual(res.flags.map((f) => f.name));
@@ -300,6 +302,7 @@ test("kube-apiserver の詳細ページで feature gate の一覧を開く", asy
   const before = await getSettings(request, component);
   expect(before.featureGates.length).toBeGreaterThan(0);
   await openSettings(page, component, "feature-gates");
+  await expectPageFitsScreen(page, `${component} の feature gate`);
   // 各 feature gate の有効かどうか、参照先でのデフォルト値、ステージが出ている。
   const rows = await readGateTable(page);
   expect(rows.map((r) => r.name)).toEqual(before.featureGates.map((g) => g.name));
@@ -344,6 +347,7 @@ test("コンポーネントの詳細ページでログを開く", async ({ page 
   await expect(page).toHaveURL(/\/components\/etcd\/logs$/);
   await expect(lines.getByRole("listitem").first()).toBeVisible();
   // 開いたまま、新しい行が下に足される（開き直さずに、最後の行が変わる）。
+  await expectPageFitsScreen(page, "etcd の実行のログ");
   const last = lines.getByRole("listitem").last();
   const first = await last.textContent();
   await expect.poll(() => last.textContent(), { timeout: newLogTimeoutMs, intervals: [5_000] }).not.toBe(first);

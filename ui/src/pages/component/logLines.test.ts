@@ -6,6 +6,7 @@ import { LogLineSchema, type LogLine } from "../../gen/ui/v1/ui_pb";
 import {
   appendCapped,
   describeLogError,
+  filterLogLines,
   formatLogTime,
   initialLogs,
   logsReducer,
@@ -95,6 +96,20 @@ describe("logsReducer", () => {
     const reopened = run([{ type: "opened" }, received("x")], s);
     expect(texts(reopened)).toEqual(["x"]);
     expect(reopened.dropped).toBe(0);
+  });
+});
+
+describe("filterLogLines", () => {
+  const lines = ["starting etcd", "Listening on 127.0.0.1:2379", "ready to serve", "listening on peer"].map(line);
+  it.each([
+    { query: "", want: [0, 1, 2, 3] },
+    { query: "listening", want: [1, 3] },
+    { query: " READY ", want: [2] },
+    { query: "nothing", want: [] },
+  ])("query $query keeps the lines $want with their original positions", ({ query, want }) => {
+    const got = filterLogLines(lines, query);
+    expect(got.map((s) => s.index)).toEqual(want);
+    expect(got.map((s) => s.line)).toEqual(want.map((i) => lines[i]));
   });
 });
 

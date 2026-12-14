@@ -11,6 +11,7 @@ import {
   rebuildTimeoutMs,
   sampleStates,
   settingsRegion,
+  showAllSettings,
   statesOf,
   type StateSample,
 } from "./support/component";
@@ -185,11 +186,11 @@ test("全体図でコンポーネントをクリックする", async ({ page }) 
   await expect(page).toHaveURL(new RegExp(`/components/${target}$`));
   await expect(page.getByRole("heading", { level: 1, name: target })).toBeVisible();
   const region = settingsRegion(page, "設定値");
-  await expect(region.getByRole("table")).toBeVisible();
-  await expect(region.getByRole("textbox").first()).toBeVisible();
+  await showAllSettings(region);
+  const input = region.getByRole("table").getByRole("textbox").first();
+  await expect(input).toBeVisible();
 
   // 変更できる: 値を変えると変えた値の数が出て、元に戻すと消える。
-  const input = region.getByRole("textbox").first();
   const original = await input.inputValue();
   await input.fill(`${original}1`);
   await expect(region.getByLabel("変えた値")).toContainText("1 件の値を変えています。");
@@ -204,7 +205,7 @@ test("全体図でコンポーネントをクリックする", async ({ page }) 
   await page.goto(url);
   await expect(page).toHaveURL(url);
   await expect(page.getByRole("heading", { level: 1, name: target })).toBeVisible();
-  await expect(settingsRegion(page, "設定値").getByRole("table")).toBeVisible();
+  await showAllSettings(settingsRegion(page, "設定値"));
   await expect(page.getByLabel("状態", { exact: true })).toHaveText("起動中");
   expect(errors).toEqual([]);
 });

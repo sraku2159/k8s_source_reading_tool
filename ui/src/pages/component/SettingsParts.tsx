@@ -1,8 +1,9 @@
-import { Alert, Button, Group, Paper, Stack, Table, Text } from "@mantine/core";
+import { Alert, Anchor, Button, Group, Modal, Paper, Stack, Switch, Table, Text, TextInput } from "@mantine/core";
 import type { ReactNode } from "react";
 import type { GetComponentSettingsResponse } from "../../gen/ui/v1/ui_pb";
 import type { ComponentSettings } from "./useComponentSettings";
 import { Loading } from "./Loading";
+import type { EmptyReason, Filtered, SettingsFilter } from "./settingsFilter";
 import type { Rebuild } from "./useRebuild";
 
 /**
@@ -75,21 +76,139 @@ export function RebuildControls({
 }
 
 /** 起動時に読んだ値と、それが指定と違うときの断り（色だけに頼らず文で示す）。 */
-export function LoadedCell({ running, loaded, pending }: { running: boolean; loaded?: string; pending: boolean }) {
+export function LoadedValue({ running, loaded, pending }: { running: boolean; loaded?: string; pending: boolean }) {
   return (
-    <Table.Td>
+    <>
       {running && loaded !== undefined ? loaded : "—"}
       {pending ? (
         <Text component="strong" size="sm" fw={700} c="var(--mantine-color-orange-text)">
           （指定と違います。まだ反映されていません）
         </Text>
       ) : null}
+    </>
+  );
+}
+
+/** 表の「起動時に読んだ値」の列。 */
+export function LoadedCell(props: { running: boolean; loaded?: string; pending: boolean }) {
+  return (
+    <Table.Td>
+      <LoadedValue {...props} />
     </Table.Td>
   );
 }
 
 /**
- * 設定値と feature gate の表を、枠の中で横に送れるようにして出す。columns は列ごとの幅（表の幅に対する割合など）で、
+ * 表の上の絞り込み。名前と説明の一部を入れる入力と、デフォルトから変えたものだけを出すかの切り替えと、
+ * 出している数を並べる。onChange には、変えた項目だけを渡す。
+ */
+export function SettingsFilterBar({
+  filter,
+  filtered,
+  placeholder,
+  onChange,
+}: {
+  filter: SettingsFilter;
+  filtered: Filtered<unknown>;
+  placeholder: string;
+  onChange: (patch: Partial<SettingsFilter>) => void;
+}) {
+  return (
+    <Group gap="md" align="center" wrap="wrap">
+      <TextInput
+        aria-label="絞り込み"
+        placeholder={placeholder}
+        value={filter.query}
+        onChange={(e) => onChange({ query: e.currentTarget.value })}
+        style={{ flex: "1 1 260px", maxWidth: 440 }}
+      />
+      <Switch
+        label="デフォルトから変えたものだけ"
+        checked={filter.changedOnly}
+        onChange={(e) => onChange({ changedOnly: e.currentTarget.checked })}
+      />
+      <Text size="sm" c="dimmed" aria-label="表示している件数">
+        {filtered.total} 件中 {filtered.shown.length} 件
+      </Text>
+    </Group>
+  );
+}
+
+/** 絞り込んだ結果が0件のときの断りと、すべてを出すボタン。 */
+export function FilterEmpty({
+  reason,
+  query,
+  onShowAll,
+}: {
+  reason: EmptyReason;
+  query: string;
+  onShowAll: () => void;
+}) {
+  const q = query.trim();
+  const message = {
+    "none-changed": "デフォルトから変えたものはありません。",
+    "no-match-changed": `デフォルトから変えたものの中に、「${q}」を含むものはありません。`,
+    "no-match": `「${q}」を含むものはありません。`,
+  }[reason];
+  return (
+    <Paper withBorder radius="sm" p="md" aria-label="絞り込みの結果">
+      <Stack gap="xs" align="flex-start">
+        <Text size="sm">{message}</Text>
+        {reason === "no-match" ? null : (
+          <>
+            <Text size="sm" c="dimmed">
+              「デフォルトから変えたものだけ」をオフにすると、デフォルト値のままのものも表示します。
+            </Text>
+            <Button variant="light" size="xs" onClick={onShowAll}>
+              すべて表示する
+            </Button>
+          </>
+        )}
+      </Stack>
+    </Paper>
+  );
+}
+
+/** 表の行の名前。押すと、その項目の詳しい内容をモーダルで開く。 */
+export function DetailButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <Anchor component="button" type="button" aria-haspopup="dialog" onClick={onClick} ta="left" fz="inherit">
+      {children}
+    </Anchor>
+  );
+}
+
+/** 1つの設定値か feature gate の詳しい内容を出すモーダル。title は項目の名前で、モーダルの名前にもなる。 */
+export function DetailModal({
+  opened,
+  title,
+  onClose,
+  children,
+}: {
+  opened: boolean;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title={title}
+      size="lg"
+      centered
+      radius="md"
+      transitionProps={{ transition: "pop", duration: 160 }}
+      styles={{ title: { fontFamily: "var(--mantine-font-family-monospace)", fontWeight: 600 } }}
+    >
+      <Stack gap="md">{children}</Stack>
+    </Modal>
+  );
+}
+
+/**
+ * 設定値と feature gate の表を、枠の中で縦と横に送れるようにして出す。行が多くてもページが縦に伸びないよう、
+ * 枠の高さを画面の高さで切り、見出しの行は上に残す。columns は列ごとの幅（表の幅に対する割合など）で、
  * 列の幅を中身の長さで決めないようにする。中身で決めると、長い説明の列に押されてほかの列が1文字の幅まで狭くなる。
  * 長い値は、列の幅に収まらないときだけ単語の途中で折り返す。
  */
@@ -105,8 +224,8 @@ export function SettingsTable({
   const cell = { verticalAlign: "top", overflowWrap: "anywhere" } as const;
   return (
     <Paper withBorder radius="sm">
-      <Table.ScrollContainer minWidth={minWidth} type="native">
-        <Table striped highlightOnHover layout="fixed" styles={{ th: cell, td: cell }}>
+      <Table.ScrollContainer minWidth={minWidth} type="native" style={{ maxHeight: "70vh", overflowY: "auto" }}>
+        <Table striped highlightOnHover stickyHeader layout="fixed" styles={{ th: cell, td: cell }}>
           <colgroup>
             {columns.map((width, i) => (
               <col key={i} style={{ width }} />
