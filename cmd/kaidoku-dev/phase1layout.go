@@ -32,6 +32,8 @@ type runtimeLayout struct {
 	ComponentBox boxTemplate
 	// OtherBoxes は、コンポーネントのほかに置く箱。
 	OtherBoxes []boxTemplate
+	// ComponentPermissions は、コンポーネントの名前から、その箱に ComponentBox の権限に足して付ける権限。
+	ComponentPermissions map[domain.ComponentName][]domain.Permission
 }
 
 // boxTemplate は箱の形。
@@ -98,7 +100,7 @@ func expandLayout(l runtimeLayout, components []domain.ComponentName, images map
 	for _, name := range sorted {
 		w := domain.ComponentWorkload(name, 0)
 		replicas[name] = 1
-		b, err := boxFromTemplate(l.ComponentBox, w.String(), w, images)
+		b, err := boxFromTemplate(withPermissions(l.ComponentBox, l.ComponentPermissions[name]), w.String(), w, images)
 		if err != nil {
 			return domain.RuntimeDefinition{}, fmt.Errorf("layout %s: %w", l.Name, err)
 		}
@@ -145,6 +147,18 @@ func boxFromTemplate(t boxTemplate, name string, w domain.Workload, images map[s
 		Mounts:      mounts,
 		Permissions: slices.Clone(t.Permissions),
 	}, nil
+}
+
+// withPermissions は、t の権限の後ろに、t にない extra の権限を足した型を返す。t は変えない。
+func withPermissions(t boxTemplate, extra []domain.Permission) boxTemplate {
+	perms := slices.Clone(t.Permissions)
+	for _, p := range extra {
+		if !slices.Contains(perms, p) {
+			perms = append(perms, p)
+		}
+	}
+	t.Permissions = perms
+	return t
 }
 
 // volumeName は、箱 box に m で当てる置き場の名前。
@@ -205,28 +219,54 @@ func layoutFromProto(p *catalogv1.RuntimeLayout) (runtimeLayout, error) {
 		}
 		others = append(others, b)
 	}
+	extra, err := componentPermissionsFromProto(p.GetComponentPermissions())
+	if err != nil {
+		return runtimeLayout{}, err
+	}
 	return runtimeLayout{
-		Name:         p.GetName(),
-		Network:      p.GetNetwork(),
-		AgentPort:    int(p.GetAgentPort()),
-		UIPort:       int(p.GetUiPort()),
-		Volumes:      cloneNonEmpty(p.GetVolumes()),
-		ComponentBox: cb,
-		OtherBoxes:   others,
+		Name:                 p.GetName(),
+		Network:              p.GetNetwork(),
+		AgentPort:            int(p.GetAgentPort()),
+		UIPort:               int(p.GetUiPort()),
+		Volumes:              cloneNonEmpty(p.GetVolumes()),
+		ComponentBox:         cb,
+		OtherBoxes:           others,
+		ComponentPermissions: extra,
 	}, nil
+}
+
+func componentPermissionsFromProto(ps []*catalogv1.ComponentPermissions) (map[domain.ComponentName][]domain.Permission, error) {
+	if len(ps) == 0 {
+		return nil, nil
+	}
+	out := make(map[domain.ComponentName][]domain.Permission, len(ps))
+	for _, p := range ps {
+		name := domain.ComponentName(p.GetComponent())
+		if name == "" {
+			return nil, fmt.Errorf("component permissions: no component")
+		}
+		if _, ok := out[name]; ok {
+			return nil, fmt.Errorf("component permissions: %q appears twice", name)
+		}
+		perms, err := permissionsFromProto(p.GetPermissions())
+		if err != nil {
+			return nil, fmt.Errorf("component permissions %q: %w", name, err)
+		}
+		if len(perms) == 0 {
+			return nil, fmt.Errorf("component permissions %q: no permissions", name)
+		}
+		out[name] = perms
+	}
+	return out, nil
 }
 
 func boxFromProto(p *catalogv1.BoxTemplate) (boxTemplate, error) {
 	if p.GetProvider() == "" || p.GetImage() == "" {
 		return boxTemplate{}, fmt.Errorf("provider %q and image role %q must not be empty", p.GetProvider(), p.GetImage())
 	}
-	var perms []domain.Permission
-	for _, s := range p.GetPermissions() {
-		perm := domain.Permission(s)
-		if !perm.Valid() {
-			return boxTemplate{}, fmt.Errorf("unknown permission %q", s)
-		}
-		perms = append(perms, perm)
+	perms, err := permissionsFromProto(p.GetPermissions())
+	if err != nil {
+		return boxTemplate{}, err
 	}
 	var mounts []mountTemplate
 	for _, m := range p.GetMounts() {
@@ -240,6 +280,19 @@ func boxFromProto(p *catalogv1.BoxTemplate) (boxTemplate, error) {
 		Mounts:      mounts,
 		Permissions: perms,
 	}, nil
+}
+
+// permissionsFromProto は、権限の名前を権限に直す。知らない名前は誤り。空なら nil。
+func permissionsFromProto(names []string) ([]domain.Permission, error) {
+	var perms []domain.Permission
+	for _, s := range names {
+		perm := domain.Permission(s)
+		if !perm.Valid() {
+			return nil, fmt.Errorf("unknown permission %q", s)
+		}
+		perms = append(perms, perm)
+	}
+	return perms, nil
 }
 
 func cloneNonEmpty(s []string) []string {

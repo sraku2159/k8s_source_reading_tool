@@ -25,6 +25,17 @@ message RuntimeLayout {
   BoxTemplate component_box = 6;
   // other_boxes は、コンポーネントのほかに置く箱。コンポーネントの箱のあとに、書いた順に置く。
   repeated BoxTemplate other_boxes = 7;
+  // component_permissions は、特定のコンポーネントの箱に、component_box の権限に足して付ける権限。並べるコンポーネントに
+  // ないものは使わない。同じコンポーネントを2回書くことはできない。
+  repeated ComponentPermissions component_permissions = 8;
+}
+
+// ComponentPermissions は、1つのコンポーネントの箱に足す権限。
+message ComponentPermissions {
+  // component はコンポーネントの名前（例: kube-proxy）。
+  string component = 1;
+  // permissions は足す権限（BoxTemplate.permissions と同じ値）。
+  repeated string permissions = 2;
 }
 
 // BoxTemplate は箱の形。

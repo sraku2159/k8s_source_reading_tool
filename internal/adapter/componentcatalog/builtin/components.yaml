@@ -1,4 +1,4 @@
-# フェーズ1のコントロールプレーン（etcd、kube-apiserver、kube-controller-manager、kube-scheduler）の定義。
+# フェーズ1のコントロールプレーン（etcd、kube-apiserver、kube-controller-manager、kube-scheduler）と kube-proxy の定義。
 # 形は api/catalog/v1/component.proto の ComponentCatalog。並びは起動の順（local-up-cluster.sh と同じ）。
 #
 # 起動の引数は、Kubernetes v1.36.0 の hack/local-up-cluster.sh（START_MODE=nokubelet,nokubeproxy）が起動するときの
@@ -167,3 +167,34 @@ components:
     leaderElection:
       lease: {namespace: kube-system, name: kube-scheduler}
       lostLog: leaderelection lost
+
+  # kube-proxy は、Node を模擬する箱で動かす（docs/decisions/0024-pod-sandbox-and-node-runtime.md）。local-up-cluster.sh
+  # は kube-proxy を設定ファイルで起動するが、ここでは同じ値を引数で渡す（kube-scheduler と同じく --kubeconfig で接続先を
+  # 渡す）。規則の書き方（--proxy-mode）はデフォルト（iptables）のままにする。箱の /proc/sys は書けないので、次の2つを
+  # 変える（kind と同じ）。
+  #   - --conntrack-max-per-core=0: nf_conntrack_max はホストの値で、箱の中からは変えられない。
+  #   - --conntrack-tcp-timeout-established=0s と --conntrack-tcp-timeout-close-wait=0s: カーネルの値のまま使う
+  #     （デフォルトの 24h と 1h に書き換えようとして、起動に失敗するため）。
+  # route_localnet と ip_forward は、箱を作るときに 1 にする（pod-network の権限）。
+  # --hostname-override は模擬する Node の名前（nodesimulator/kubernetes の DefaultNodeName）、--cluster-cidr は Pod の
+  # IP の範囲で、模擬する Node が Pod に配る範囲（cmd/kaidoku-dev の nodePodCIDR）を含む（cmd/kaidoku-dev のテストで
+  # 確かめる）。クライアントの証明書の commonName は、RBAC の既定のロール（system:node-proxier）が待つユーザー名にする。
+  - name: kube-proxy
+    source: kubernetes
+    builder: kubernetes
+    buildTarget: cmd/kube-proxy
+    args:
+      - "--kubeconfig={{certs}}/kube-proxy.kubeconfig"
+      - "--hostname-override=kaidoku-node-0"
+      - "--cluster-cidr=10.244.0.0/16"
+      - "--conntrack-max-per-core=0"
+      - "--conntrack-tcp-timeout-established=0s"
+      - "--conntrack-tcp-timeout-close-wait=0s"
+    dependsOn: [kube-apiserver]
+    readyUrl: http://127.0.0.1:10256/livez
+    certificates:
+      - name: kube-proxy
+        commonName: system:kube-proxy
+        usage: client
+    connections:
+      - {to: kube-apiserver, label: watch}

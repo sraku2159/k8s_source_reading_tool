@@ -33,8 +33,13 @@ const controllerFile = "pkg/controller/deployment/deployment_controller.go";
  * syncDeployment の入口のステップでは、真ん中にこの行のあたりが出る。
  */
 const syncDeploymentFuncLine = 589;
+// Monaco Editor は空白を改行しない空白（U+00A0）で描き、正規表現の toContainText は空白をそろえずに比べるので、
+// 空白は \s で書く（\s は U+00A0 にも合う）。
 const syncDeploymentSignature =
-  /func \(dc \*DeploymentController\) syncDeployment\(ctx context\.Context, key string\) error \{/;
+  /func\s\(dc\s\*DeploymentController\)\ssyncDeployment\(ctx\scontext\.Context,\skey\sstring\)\serror\s\{/;
+
+/** type DeploymentController struct { の行（DeploymentController の定義）。空白は上と同じく \s で書く。 */
+const typeDeclaration = /type\sDeploymentController\sstruct/;
 
 /** このファイルで作った Deployment の名前。最後に kubectl で消す。 */
 const created: string[] = [];
@@ -134,7 +139,7 @@ test("読む画面で Cmd か Ctrl を押しながら定義を開き、前へ、
   // 受け手の型 DeploymentController の定義を開く。横のパネルが「定義」タブに切り替わり、真ん中はそのまま。
   await clickIdentifier(center, syncDeploymentSignature, "DeploymentController", { definition: true });
   await expect(sideTab(page, "定義")).toHaveAttribute("aria-selected", "true");
-  await expect(editorLines(side)).toContainText("type DeploymentController struct", { timeout: goplsTimeoutMs });
+  await expect(editorLines(side)).toContainText(typeDeclaration, { timeout: goplsTimeoutMs });
   await expect(shownLocation(center, controllerFile, frameLine)).toBeVisible();
 
   // 同じ行の syncDeployment の定義（この関数そのもの）を開く。タブの中の定義が2つになる。
@@ -146,7 +151,7 @@ test("読む画面で Cmd か Ctrl を押しながら定義を開き、前へ、
   const back = side.getByRole("button", { name: "定義の前へ" });
   const forward = side.getByRole("button", { name: "定義の次へ" });
   await back.click();
-  await expect(editorLines(side)).toContainText("type DeploymentController struct");
+  await expect(editorLines(side)).toContainText(typeDeclaration);
   await expect(forward).toBeEnabled();
   await forward.click();
   await expect(shownLocation(side, controllerFile, syncDeploymentFuncLine)).toBeVisible();
@@ -154,9 +159,9 @@ test("読む画面で Cmd か Ctrl を押しながら定義を開き、前へ、
 
   // 真ん中で開くと、真ん中のソースがその定義に移り、前の位置に戻れる。
   await back.click();
-  await expect(editorLines(side)).toContainText("type DeploymentController struct");
+  await expect(editorLines(side)).toContainText(typeDeclaration);
   await side.getByRole("button", { name: "真ん中で開く" }).click();
-  await expect(editorLines(center)).toContainText("type DeploymentController struct");
+  await expect(editorLines(center)).toContainText(typeDeclaration);
   await expectCurrentLineCentered(center);
   await center.getByRole("button", { name: "← 前の位置に戻る" }).click();
   await expect(shownLocation(center, controllerFile, frameLine)).toBeVisible();

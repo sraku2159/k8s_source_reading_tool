@@ -41,7 +41,7 @@ func TestUpAndDown(t *testing.T) {
 		t.Errorf("built images %v, want %v", built, want)
 	}
 	boxes := env.Boxes()
-	wantBoxes := []string{"backend", "build", "etcd-0", "kube-apiserver-0", "kube-controller-manager-0", "kube-scheduler-0"}
+	wantBoxes := []string{"backend", "build", "etcd-0", "kube-apiserver-0", "kube-controller-manager-0", "kube-proxy-0", "kube-scheduler-0"}
 	if !slices.Equal(boxes, wantBoxes) {
 		t.Errorf("boxes %v, want %v", boxes, wantBoxes)
 	}

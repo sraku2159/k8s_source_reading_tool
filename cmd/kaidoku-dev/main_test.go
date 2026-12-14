@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect"
 
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
+	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
 	correlationbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
@@ -81,7 +82,7 @@ func startApp(t *testing.T, use map[string]string) string {
 
 // 偽の実装だけでも組み立てられ、UI と API が答える。
 func TestAppWithFakes(t *testing.T) {
-	expectControlPlane(t, startApp(t, useFakes()))
+	expectControlPlane(t, startApp(t, useFakes()), len(catalogfake.ControlPlane()))
 }
 
 // 指定がなければ本物の実装（git、builtin の定義、子プロセス）を組み立てる。組み立てるだけでは、ソースの取得も
@@ -97,7 +98,7 @@ func TestAppWithRealImplementationsByDefault(t *testing.T) {
 			t.Errorf("default %s = %q, %v; want %q", point, got, err, want)
 		}
 	}
-	expectControlPlane(t, startApp(t, nil))
+	expectControlPlane(t, startApp(t, nil), len(componentbuiltin.ControlPlane()))
 }
 
 func registryDefault(point string) (string, error) {
@@ -113,15 +114,16 @@ func registryDefault(point string) (string, error) {
 	}
 }
 
-func expectControlPlane(t *testing.T, base string) {
+// expectControlPlane は、UI の API が want 個のコンポーネントを返すことを確かめる。
+func expectControlPlane(t *testing.T, base string, want int) {
 	t.Helper()
 	client := uiv1connect.NewClusterServiceClient(http.DefaultClient, base+"/api")
 	resp, err := client.GetStatus(t.Context(), connect.NewRequest(&uiv1.GetStatusRequest{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := resp.Msg.GetComponents(); len(got) != 4 {
-		t.Fatalf("components = %v, want the 4 control plane components", got)
+	if got := resp.Msg.GetComponents(); len(got) != want {
+		t.Fatalf("components = %v, want %d", got, want)
 	}
 }
 
