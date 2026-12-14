@@ -27,6 +27,7 @@ import {
 import type { TraceOutlet } from "./trace/traceOutlet";
 import { recordingEnded, useRecording } from "./trace/useRecording";
 import { useTrace } from "./trace/useTrace";
+import { belowGoalBar, goalBarHeight, headerHeight } from "../ui/chrome";
 
 /**
  * 1つのトレース。コンポーネントをまたいだ処理のステップを記録した順に並べ、workqueue で1回の処理にまとまった
@@ -56,8 +57,8 @@ export function TracePage() {
 /** 右に並べたステップを、ページを下へ動かしても見えたままにする（ヘッダーの高さ 48px の下に止める）。 */
 const stepPaneStyle: CSSProperties = {
   position: "sticky",
-  top: "calc(48px + var(--mantine-spacing-md))",
-  maxHeight: "calc(100dvh - 48px - 2 * var(--mantine-spacing-md))",
+  top: belowGoalBar,
+  maxHeight: `calc(100dvh - ${headerHeight + goalBarHeight}px - 2 * var(--mantine-spacing-md))`,
   overflowY: "auto",
 };
 

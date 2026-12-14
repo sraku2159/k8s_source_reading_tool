@@ -14,15 +14,18 @@ export interface PageRoute {
   index?: boolean;
   /** ページの部品。子のルートを持つなら <Outlet /> で子のページを表示する。 */
   Component: ComponentType;
-  /** パンくずに出す名前。 */
-  crumb: (params: Params) => string;
+  /**
+   * ゴールの一覧に出す、このページで読み手がしていること。「トレース T を読む」のように動詞で終える。
+   * 親と同じ URL のページ（index）では、親のゴールの代わりにこちらを出す。
+   */
+  goal: (params: Params) => string;
   children?: PageRoute[];
 }
 
 /** ルートの定義のツリーを React Router のルートに直す。 */
 export function toRouteObjects(routes: PageRoute[]): RouteObject[] {
   return routes.map((r): RouteObject => {
-    const handle = { crumb: r.crumb };
+    const handle = { goal: r.goal };
     if (r.index) {
       return { id: r.id, index: true, Component: r.Component, handle };
     }

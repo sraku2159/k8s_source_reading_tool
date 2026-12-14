@@ -1,39 +1,47 @@
-import { Anchor, AppShell, Breadcrumbs as Trail, Burger, Group, NavLink, Stack, Text } from "@mantine/core";
+import { Anchor, AppShell, Burger, Group, NavLink, Stack, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { Link, Outlet, useLocation, useMatches, type Params } from "react-router";
+import { Fragment, type CSSProperties } from "react";
+import { Link, Outlet, useLocation, useMatches } from "react-router";
+import { goalTrail } from "./goals";
 import { ColorSchemeControl } from "./ui/ColorSchemeControl";
+import { goalBarHeight, headerHeight } from "./ui/chrome";
 
-interface CrumbHandle {
-  crumb: (params: Params) => string;
-}
+const goalBarStyle: CSSProperties = {
+  position: "sticky",
+  top: headerHeight,
+  zIndex: 2,
+  height: goalBarHeight,
+  display: "flex",
+  flexDirection: "column",
+  justifyContent: "center",
+  backgroundColor: "var(--mantine-color-body)",
+};
 
-function hasCrumb(handle: unknown): handle is CrumbHandle {
-  return typeof (handle as CrumbHandle | undefined)?.crumb === "function";
-}
-
-/** パンくず。表示しているページまでの経路を、ルートの定義の crumb で並べる。 */
-export function Breadcrumbs() {
-  const matches = useMatches().filter((m) => hasCrumb(m.handle));
-  // index のルートは親と同じ URL なので、同じ URL のうち最後のものだけを出す。
-  const crumbs = matches.filter((m, i) => matches[i + 1]?.pathname !== m.pathname);
+/**
+ * ゴールの一覧。Lean の証明の画面のように、読み手が今していること（今のゴール）を大きく出し、その外側のゴールを
+ * 上に小さく並べる。外側のゴールを押すと、そのゴールのページに戻る。ルートの定義の goal から作る。
+ */
+export function GoalBar() {
+  const goals = goalTrail(useMatches());
+  const current = goals.at(-1);
+  const outer = goals.slice(0, -1);
   return (
-    <nav aria-label="パンくず">
-      <Trail component="ol" separator="/" separatorMargin={6} m={0} p={0} style={{ listStyle: "none" }}>
-        {crumbs.map((m, i) => {
-          const label = (m.handle as CrumbHandle).crumb(m.params);
-          return (
-            <Text component="li" key={m.id} size="sm">
-              {i === crumbs.length - 1 ? (
-                <span aria-current="page">{label}</span>
-              ) : (
-                <Anchor component={Link} to={m.pathname} inherit>
-                  {label}
-                </Anchor>
-              )}
-            </Text>
-          );
-        })}
-      </Trail>
+    <nav aria-label="ゴール" style={goalBarStyle}>
+      <Text component="div" size="xs" c="dimmed" truncate="end" mih="1.5em">
+        {outer.map((g, i) => (
+          <Fragment key={g.id}>
+            {i > 0 && " › "}
+            <Anchor component={Link} to={g.to} viewTransition inherit>
+              {g.label}
+            </Anchor>
+          </Fragment>
+        ))}
+      </Text>
+      {current && (
+        <Text component="div" fw={700} size="lg" truncate="end" aria-current="page">
+          {current.label}
+        </Text>
+      )}
     </nav>
   );
 }
@@ -57,13 +65,13 @@ export function activeNavItem(pathname: string): string {
   return navItems.find((item) => item.to !== "/" && under(item.to))?.to ?? "/";
 }
 
-/** すべてのページの外枠。上にヘッダー（右端に画面の色の切り替え）、左にナビ、本文の頭にパンくずを置く。 */
+/** すべてのページの外枠。上にヘッダー（右端に画面の色の切り替え）、左にナビ、本文の頭にゴールの一覧を置く。 */
 export function Layout() {
   const [opened, { toggle, close }] = useDisclosure();
   const active = activeNavItem(useLocation().pathname);
   return (
     <AppShell
-      header={{ height: 48 }}
+      header={{ height: headerHeight }}
       navbar={{ width: 220, breakpoint: "sm", collapsed: { mobile: !opened } }}
       padding="md"
     >
@@ -84,6 +92,7 @@ export function Layout() {
             key={item.to}
             component={Link}
             to={item.to}
+            viewTransition
             label={item.label}
             active={item.to === active}
             aria-current={item.to === active ? "page" : undefined}
@@ -93,7 +102,7 @@ export function Layout() {
       </AppShell.Navbar>
       <AppShell.Main>
         <Stack gap="sm">
-          <Breadcrumbs />
+          <GoalBar />
           <Outlet />
         </Stack>
       </AppShell.Main>
