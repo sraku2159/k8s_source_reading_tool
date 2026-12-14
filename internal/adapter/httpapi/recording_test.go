@@ -130,7 +130,7 @@ func TestRecordingNotConfigured(t *testing.T) {
 
 // UI から送信したとき、記録の途中でなければ、送信したオブジェクトを起点に記録を始めてから送る。記録の途中なら
 // その記録に任せる。記録を始められなければ送らず、理由を誤りの詳細で返す。without_recording なら記録を始めずに送る
-// （docs/decisions/0017-submit-when-recording-fails.md）。
+// （docs/decisions/0020-submit-when-recording-fails.md）。
 func TestSubmitObjectStartsRecording(t *testing.T) {
 	manifest := "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  namespace: default\n"
 	web := domain.SubmittedObject{GVK: deployment, Namespace: "default", Name: "web", Operation: domain.OperationCreate}

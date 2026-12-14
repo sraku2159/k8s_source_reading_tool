@@ -29,7 +29,7 @@ type Kind struct {
 
 // kinds は対応表。上から順に調べるので、ほかの誤りと一緒に包まれていても落としたくない理由を先に置く。
 var kinds = []Kind{
-	// 追跡を取り付けられなかった理由（docs/decisions/0017-submit-when-recording-fails.md）。
+	// 追跡を取り付けられなかった理由（docs/decisions/0020-submit-when-recording-fails.md）。
 	{domain.ErrTracefsMissing, connect.CodeFailedPrecondition, "tracefs-missing"},
 	{domain.ErrTracingPermission, connect.CodePermissionDenied, "tracing-permission"},
 	{domain.ErrNotFound, connect.CodeNotFound, "not-found"},

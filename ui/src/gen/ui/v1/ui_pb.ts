@@ -4031,7 +4031,7 @@ export const ObjectService: GenService<{
    * kube-apiserver が受け付けなかったときは invalid_argument を返す。
    * 記録の途中でなければ、送信する前に、送信するオブジェクトで記録を始める（TraceService.StartRecording）。記録を始められ
    * なければ送信せず、failed_precondition を返し、誤りの詳細（Connect の error detail）に RecordingStartFailure を1つ付ける。
-   * without_recording を true にすると、記録を始めずに送信する（docs/decisions/0017-submit-when-recording-fails.md）。
+   * without_recording を true にすると、記録を始めずに送信する（docs/decisions/0020-submit-when-recording-fails.md）。
    *
    * @generated from rpc kaidoku.ui.v1.ObjectService.SubmitObject
    */

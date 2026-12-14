@@ -34,7 +34,7 @@ func New(agents map[domain.ComponentName]boxagent.API) *Tracer {
 }
 
 // Attach は port.Tracer を満たす。誤りは、どのコンポーネントで起きたかが分かるよう domain.ComponentError で包む
-// （docs/decisions/0017-submit-when-recording-fails.md）。
+// （docs/decisions/0020-submit-when-recording-fails.md）。
 func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSession, error) {
 	a, ok := t.byName[p.Component]
 	if !ok {

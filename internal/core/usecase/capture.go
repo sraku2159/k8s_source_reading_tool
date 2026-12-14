@@ -14,7 +14,7 @@ import (
 )
 
 // DefaultCaptureBudget は、コンポーネントのコンテナごとに残すスナップショットの DiskUsage の合計のデフォルトの上限（2 GiB）。
-// スナップショット1つは圧縮して約 29MB（docs/experiments/0019 の #420: zstd -3 で 232〜236MB が 28.8MB）なので、
+// スナップショット1つは圧縮して約 29MB（docs/experiments/0024-detail-cost.md の #420: zstd -3 で 232〜236MB が 28.8MB）なので、
 // デフォルトの回数（関数ごとに3回）で関数を20個ほど指定しても収まる。
 const DefaultCaptureBudget int64 = 2 << 30
 

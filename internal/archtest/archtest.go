@@ -3,10 +3,13 @@
 //   - 依存の向き: 中心のパッケージ（internal/core 配下）が import するのは、標準ライブラリと
 //     中心のパッケージだけにする。テストのファイルも同じ決まりに従う。
 //   - 拡張点ごとの3つのテスト: internal/core/port の interface ごとに、契約テストと偽の実装がそろっている。
+//   - 記録の番号: docs/decisions と docs/experiments のファイル名の頭の番号（NNNN）は、それぞれの中で重ならない。
+//     並べて出した PR が同じ番号を使うと、番号で呼んだときにどちらか分からなくなるため。
 package archtest
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -50,6 +53,27 @@ func (r Rules) Violations(pkgs []Package) []string {
 			if !r.IsStandard(imp) && !r.IsCore(imp) {
 				out = append(out, fmt.Sprintf("%s (test) imports %s", p.ImportPath, imp))
 			}
+		}
+	}
+	return out
+}
+
+// DuplicateRecordNumbers は、記録のファイル名（`NNNN-短い名前.md`）のうち、頭の番号が重なるものを番号ごとに返す。
+// 番号の形でない名前（README.md など）は数えない。重なりがなければ空の map を返す。
+func DuplicateRecordNumbers(names []string) map[string][]string {
+	byNumber := map[string][]string{}
+	for _, n := range names {
+		num, _, ok := strings.Cut(n, "-")
+		if !ok || len(num) != 4 || strings.Trim(num, "0123456789") != "" || !strings.HasSuffix(n, ".md") {
+			continue
+		}
+		byNumber[num] = append(byNumber[num], n)
+	}
+	out := map[string][]string{}
+	for num, ns := range byNumber {
+		if len(ns) > 1 {
+			slices.Sort(ns)
+			out[num] = ns
 		}
 	}
 	return out

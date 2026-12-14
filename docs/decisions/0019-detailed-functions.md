@@ -2,7 +2,7 @@
 
 - 状態: 決定（2026-12-13、案G。写しを残す数は関数ごとに最初の N 回＋ディスクの合計の上限）
 - 関係する Issue: #372
-- 関係する記録: [0006](0006-runtime-topology.md)（コンテナの PID 1 はエージェント）、[0011](0011-snapshot-storage.md)（スナップショットはコンテナの中、版4）、[0007](0007-ebpf-main-tracing.md)（追跡の主は eBPF、Delve は止めて見るときとコアダンプだけ）、[0009](0009-ebpf-frame-values.md)（eBPF で読むフレームの値。案A に決め、不足したら案B、案C の順）、[実験 0012](../experiments/0012-all-frames.md)（すべてのフレームの値を eBPF で読む）、[実験 0017](../experiments/0017-ebpf-delve-coexist.md)（eBPF と Delve を同じプロセスに付ける）、[実験 0019](../experiments/0019-detail-cost.md)（この記録の案B と案C を測った）
+- 関係する記録: [0006](0006-runtime-topology.md)（コンテナの PID 1 はエージェント）、[0011](0011-snapshot-storage.md)（スナップショットはコンテナの中、版4）、[0007](0007-ebpf-main-tracing.md)（追跡の主は eBPF、Delve は止めて見るときとコアダンプだけ）、[0009](0009-ebpf-frame-values.md)（eBPF で読むフレームの値。案A に決め、不足したら案B、案C の順）、[実験 0012](../experiments/0012-all-frames.md)（すべてのフレームの値を eBPF で読む）、[実験 0017](../experiments/0017-ebpf-delve-coexist.md)（eBPF と Delve を同じプロセスに付ける）、[実験 0024](../experiments/0024-detail-cost.md)（この記録の案B と案C を測った）
 
 ## 決めること
 
@@ -60,9 +60,9 @@ Delve の下で入口に止め、`DumpStart` でコアダンプを書いて続�
 写しは当たった瞬間のまま止めておき、コアダンプにしてから殺す（元のプロセスは止まらない）。読むのは案F と同じく後で開いた所だけ。
 対象に Delve を付けない（ptrace は付ける）。CPU ごとの作り（amd64 と arm64）を持つ必要がある。
 
-## 測った結果（実験 0019、2026-12-13）
+## 測った結果（実験 0024、2026-12-13）
 
-kube-controller-manager の syncDeployment（ほかに rolloutRolling）で測った。くわしくは[実験 0019](../experiments/0019-detail-cost.md)。
+kube-controller-manager の syncDeployment（ほかに rolloutRolling）で測った。くわしくは[実験 0024](../experiments/0024-detail-cost.md)。
 
 - 案C: 1回の送信（Deployment を1つ作る）で syncDeployment に 5〜7 回止まる。1回の止まる時間（中央値）は、深さ 1 で 27 ミリ秒、2 で 0.19 秒、3 で 0.67 秒、4 で 4.0 秒（最大 7.5 秒）、5 で 約 18 秒。Lease の更新の間隔の最大は、深さ 3 まで 3.4 秒以下（renew deadline 10 秒）、4 で 15.3 秒、5 では間隔が 22.3 秒（lease duration 15 秒を超える）まで延び、そのあと当たりも更新も記録されなくなった（leader を失ったと見ているが、ログは残していない）。時間は開く値の数に比例し、DeploymentController のような大きな構造では、深さを1増やすたびに 3〜5 倍になる。
 - 案B: 試作は検証器を通った（処理した命令 約 4.5 万）。止めないので Lease に響かず、1回 33〜50 マイクロ秒。ただし、1件で読む対象を 64、型ごとのポインタを 16 までにした試作では、深さ 2 以上で 8〜9 割が切れた。要件どおり「すべて」を読むには、深さ 2 で 1 万前後の対象を読むことになり、1回 数ミリ秒〜十数ミリ秒、1件 数 MB になる見込み（測っていない）。

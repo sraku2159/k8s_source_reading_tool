@@ -80,7 +80,7 @@ func startRecordingFor(ctx context.Context, r Recording, obj domain.Object, op d
 }
 
 // recordingStartError は、送信の前に記録を始められなかった誤り err を、failed_precondition の Connect の誤りにし、
-// 理由（uiv1.RecordingStartFailure）を誤りの詳細に付ける（docs/decisions/0017-submit-when-recording-fails.md）。
+// 理由（uiv1.RecordingStartFailure）を誤りの詳細に付ける（docs/decisions/0020-submit-when-recording-fails.md）。
 // 呼び出しの取り消しと期限切れは、記録の失敗ではないので、ほかの誤りと同じに返す。
 func recordingStartError(err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {

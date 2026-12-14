@@ -112,7 +112,7 @@ func (s failingSession) Events() <-chan domain.Event                     { retur
 func (s failingSession) Detach(context.Context) error                    { return nil }
 
 // 箱の中の Tracer の誤りは、通信越しでも理由（domain の誤り）を保ち、どのコンポーネントで起きたかを
-// domain.ComponentError で添える（docs/decisions/0017-submit-when-recording-fails.md）。
+// domain.ComponentError で添える（docs/decisions/0020-submit-when-recording-fails.md）。
 func TestErrorsCarryComponentAndReason(t *testing.T) {
 	for _, tr := range transports {
 		t.Run(tr.name, func(t *testing.T) {

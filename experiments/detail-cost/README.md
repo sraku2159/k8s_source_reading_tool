@@ -1,6 +1,6 @@
 # detail-cost: 詳しく記録する関数を読む方式の負荷（#372）
 
-[実験の記録 0019](../../docs/experiments/0019-detail-cost.md)と、判断の記録 [0019](../../docs/decisions/0019-detailed-functions.md)の材料です。
+[実験の記録 0024](../../docs/experiments/0024-detail-cost.md)と、判断の記録 [0019](../../docs/decisions/0019-detailed-functions.md)の材料です。
 
 ## 中身
 
