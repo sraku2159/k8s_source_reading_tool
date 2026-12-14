@@ -1,4 +1,5 @@
-// Package fake は port.ObjectSubmitter の偽の実装。オブジェクトをメモリに持つ。
+// Package fake は port.ObjectSubmitter の偽の実装。オブジェクトをメモリに持つ。マニフェストは読まないので、
+// patch と apply は中身を重ねず、patch は今のマニフェストを残し、apply は送られたマニフェストに置き換える。
 package fake
 
 import (
@@ -72,6 +73,19 @@ func (s *Submitter) Submit(_ context.Context, obj domain.Object, op domain.Opera
 	case domain.OperationUpdate:
 		if !exists {
 			return res, fmt.Errorf("fake submitter: %s %s/%s: %w", obj.GVK.Kind, obj.Namespace, obj.Name, domain.ErrNotFound)
+		}
+		cur.resourceVersion = s.next()
+		cur.manifest = append([]byte(nil), obj.Manifest...)
+		s.objects[k] = cur
+	case domain.OperationPatch:
+		if !exists {
+			return res, fmt.Errorf("fake submitter: %s %s/%s: %w", obj.GVK.Kind, obj.Namespace, obj.Name, domain.ErrNotFound)
+		}
+		cur.resourceVersion = s.next()
+		s.objects[k] = cur
+	case domain.OperationApply:
+		if !exists {
+			cur = stored{uid: "uid-" + s.next()}
 		}
 		cur.resourceVersion = s.next()
 		cur.manifest = append([]byte(nil), obj.Manifest...)

@@ -34,12 +34,21 @@ type FieldSchema struct {
 type Operation string
 
 const (
+	// OperationCreate は作成。同じ名前のものがあれば ErrAlreadyExists。
 	OperationCreate Operation = "create"
+	// OperationUpdate は置き換え。なければ ErrNotFound。
 	OperationUpdate Operation = "update"
+	// OperationDelete は削除。なければ ErrNotFound。
 	OperationDelete Operation = "delete"
+	// OperationPatch は、Manifest を差分として今のオブジェクトに重ねる（kubectl patch）。なければ ErrNotFound。
+	// 差分の形（strategic merge patch か merge patch か）は実装が決める。
+	OperationPatch Operation = "patch"
+	// OperationApply は、Manifest を望む状態として送る（kubectl apply）。なければ作成し、あれば重ねて更新する。
+	// 同じものを何度送ってもエラーにならない。
+	OperationApply Operation = "apply"
 )
 
-// Object は送信するオブジェクト。Manifest は YAML か JSON。
+// Object は送信するオブジェクト。Manifest は YAML か JSON。OperationPatch では差分を入れる。
 type Object struct {
 	GVK       GroupVersionKind
 	Namespace string

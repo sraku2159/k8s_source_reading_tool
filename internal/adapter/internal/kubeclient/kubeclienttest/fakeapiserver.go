@@ -27,7 +27,7 @@ var (
 )
 
 // FakeAPIServer は、テストのための小さな kube-apiserver。discovery（legacy の形）、OpenAPI v3、
-// 3つのリソースの作成、置き換え、削除だけに答える。
+// 3つのリソースの作成、置き換え、削除、patch、apply だけに答える（patch と apply は fakepatch.go）。
 //
 //   - v1 ConfigMap（configmaps、namespace あり）
 //   - apps/v1 Deployment（deployments、namespace あり。サブリソース deployments/status もある）
@@ -55,11 +55,11 @@ type fakeResource struct {
 }
 
 var fakeResources = []fakeResource{
-	{"v1", "configmaps", "ConfigMap", true, []string{"create", "delete", "get", "list", "update"}},
+	{"v1", "configmaps", "ConfigMap", true, []string{"create", "delete", "get", "list", "patch", "update"}},
 	{"v1", "componentstatuses", "ComponentStatus", false, []string{"get", "list"}},
-	{"apps/v1", "deployments", "Deployment", true, []string{"create", "delete", "get", "list", "update"}},
+	{"apps/v1", "deployments", "Deployment", true, []string{"create", "delete", "get", "list", "patch", "update"}},
 	{"apps/v1", "deployments/status", "Deployment", true, []string{"get", "update"}},
-	{"example.com/v1alpha1", "widgets", "Widget", false, []string{"create", "delete", "get", "list", "update"}},
+	{"example.com/v1alpha1", "widgets", "Widget", false, []string{"create", "delete", "get", "list", "patch", "update"}},
 }
 
 // NewFakeAPIServer は FakeAPIServer を起動する。テストが終わると止める。
@@ -219,6 +219,10 @@ func (s *FakeAPIServer) serveObject(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *FakeAPIServer) handleObject(w http.ResponseWriter, r *http.Request, res fakeResource, ns, name string) {
+	if r.Method == http.MethodPatch && name != "" {
+		s.patchObject(w, r, res, ns, name)
+		return
+	}
 	var body map[string]any
 	if r.Method == http.MethodPost || r.Method == http.MethodPut {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
