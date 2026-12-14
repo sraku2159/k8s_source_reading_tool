@@ -18,7 +18,8 @@ import (
 
 var at = time.Date(2026, 12, 13, 9, 30, 15, 123456789, time.UTC)
 
-// 行き帰りで同じ値に戻ることを、項目をすべて埋めた値とゼロの値で確かめる。
+// 行き帰りで同じ値に戻ることを、項目をすべて埋めた値とゼロの値で確かめる（BuildSource の Edit と Overlay は
+// .proto に項目を足すまで渡さないので、埋めない）。
 func TestRoundTrip(t *testing.T) {
 	plan := domain.BuildPlan{
 		Source: domain.BuildSource{

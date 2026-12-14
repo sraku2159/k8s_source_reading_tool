@@ -71,6 +71,30 @@ func RunBuilder(t *testing.T, newFixture func(t *testing.T) BuilderFixture) {
 		}
 	})
 
+	t.Run("AppliesTheOverlay", func(t *testing.T) {
+		f := newFixture(t)
+		p, err := f.Builder.Plan(f.Source, f.Target)
+		must(t, err, "Plan")
+		if mentions(p.Command, "-overlay") {
+			t.Errorf("command %q with env %q passes -overlay without an edit", p.Command.Args, p.Command.Env)
+		}
+		edited := f.Source
+		edited.Edit, edited.Overlay = "abc", filepath.Join(f.Source.Dir, "_kaidoku", "edits", "abc", "overlay.json")
+		p, err = f.Builder.Plan(edited, f.Target)
+		must(t, err, "Plan with an edit")
+		if !passesFlag(p.Command, "-overlay="+edited.Overlay) {
+			t.Errorf("command %q with env %q does not pass -overlay=%s", p.Command.Args, p.Command.Env, edited.Overlay)
+		}
+		relative := edited
+		relative.Overlay = "edits/overlay.json"
+		_, err = f.Builder.Plan(relative, f.Target)
+		expectErrorIs(t, err, domain.ErrInvalidPath, "Plan with a relative overlay")
+		half := f.Source
+		half.Edit = "abc"
+		_, err = f.Builder.Plan(half, f.Target)
+		expectErrorIs(t, err, domain.ErrInvalidArgument, "Plan with an edit but no overlay")
+	})
+
 	t.Run("InvalidInput", func(t *testing.T) {
 		f := newFixture(t)
 		relative := f.Source
@@ -99,6 +123,17 @@ func within(dir, path string) bool {
 }
 
 // mentions は、コマンドの引数か環境変数のどれかが、Go の版 v を含むかを返す。
+// passesFlag は、flag が引数の1つそのものか、GOFLAGS の環境変数の、空白で区切った1つかを返す。
+func passesFlag(c domain.Command, flag string) bool {
+	if slices.Contains(c.Args, flag) {
+		return true
+	}
+	return slices.ContainsFunc(c.Env, func(e string) bool {
+		v, ok := strings.CutPrefix(e, "GOFLAGS=")
+		return ok && slices.Contains(strings.Fields(v), flag)
+	})
+}
+
 func mentions(c domain.Command, v string) bool {
 	return slices.ContainsFunc(slices.Concat(c.Args, c.Env), func(s string) bool { return strings.Contains(s, v) })
 }
