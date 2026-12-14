@@ -1,4 +1,4 @@
-// goplsoverlay は、ディスクのファイルとは違う中身を textDocument/didOpen で gopls に渡したとき、定義へのジャンプが
+// goplsoverlay は、ディスクのファイルとは違う中身を textDocument/didChange で gopls に渡したとき、定義へのジャンプが
 // 渡した中身（書き換えのあと）の行を返すかを確かめる（docs/experiments/0026-source-edit.md）。
 //
 // 使い方: goplsoverlay <gopls> <モジュールのディレクトリ> <ファイル> <書き換えたあとの中身のファイル> <行> <列>

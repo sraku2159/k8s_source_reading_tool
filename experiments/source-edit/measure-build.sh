@@ -4,8 +4,8 @@
 # 使い方: measure-build.sh <Kubernetes の作業ツリー> <WHAT（例: cmd/kube-scheduler）> <結果の CSV>
 #
 # 測る組み合わせ（どれも make WHAT=<WHAT> DBG=1、kaidoku-dev の builder/kubernetes と同じ）:
-#   cold        : ビルドのキャッシュを消したあとで、書き換えなし。Kubernetes の make はキャッシュを作業ツリーの中
-#                 （_output/local/go/cache/build、hack/lib/golang.sh の GOCACHE）に置くので、そこを消す
+#   cold        : ビルドのキャッシュを消したあとで、書き換えなし。Kubernetes の make はビルドのキャッシュを作業ツリーの中
+#                 （_output/local/go/cache/build、hack/lib/golang.sh の GOCACHE）に置くので、そこだけを消す
 #   warm        : 続けて、書き換えなし
 #   edit-leaf   : コンポーネントだけが使うファイル（デフォルトは pkg/scheduler/schedule_one.go の ScheduleOne）の関数の前に
 #                 コメントを1行足す（ソースを直接書き換える。案A・案B）
@@ -14,20 +14,31 @@
 #   worktree-shared-cache: git worktree で別のディレクトリに作業ツリーを作り（案B）、コメントを3行足して、元の作業ツリーの
 #                 キャッシュを GOCACHE で共有してビルドする。共有しなければ、新しい作業ツリーのキャッシュは空なので cold と同じ
 # 書き換えたファイルは測るたびに git checkout で戻す。環境変数 DWARFLINE に dwarfline/ をビルドしたバイナリを渡す。Go は GOTOOLCHAIN で .go-version の版を使う。
+# モジュールのキャッシュ（GOTOOLCHAIN で取ってくる Go 本体が入る）は作業ツリーの外の GOMODCACHE に固定し、測る前に取っておく。
+# Kubernetes の make は GOMODCACHE が未設定だと作業ツリーの中（_output/local/go/cache/mod）に置くので、そのままだと cold と
+# 案Bの値に Go 本体のダウンロードの時間が入ってしまう。
 set -euo pipefail
 
 tree=$1
 what=$2
 out=$3
 overlay_dir=$(mktemp -d)
-trap 'rm -rf "$overlay_dir"; git -C "$tree" checkout -q -- .' EXIT
+wt="$tree-wt-$$"
+cleanup() {
+	rm -rf "$overlay_dir"
+	if [[ -d $wt ]]; then git -C "$tree" worktree remove --force "$wt"; fi
+	git -C "$tree" checkout -q -- "$leaf" "$deep"
+}
 
 export GOTOOLCHAIN="go$(cat "$tree/.go-version")"
+export GOMODCACHE=${GOMODCACHE:-$HOME/.cache/kaidoku-source-edit/mod}
+(cd "$tree" && go version >/dev/null)
 # 書き換えるコンポーネントのファイルと関数。kube-apiserver では LEAF などを環境変数で渡す（README の手順）。
 leaf=${LEAF:-pkg/scheduler/schedule_one.go}
 leaf_func=${LEAF_FUNC:-'func (sched *Scheduler) ScheduleOne('}
 leaf_symbol=${LEAF_SYMBOL:-'k8s.io/kubernetes/pkg/scheduler.(*Scheduler).ScheduleOne'}
 deep=staging/src/k8s.io/apimachinery/pkg/runtime/scheme.go
+trap cleanup EXIT
 
 # insert_before <ファイル> <関数の宣言の行に含まれる文字列> <足す行> <出力先>: 関数の宣言の前に1行足したファイルを書く。
 # 足すのはコメントの行にし、動きは変えずに関数の行だけを1つずらす（ビルドに入ったかをデバッグ情報の行で確かめるため）。
@@ -49,7 +60,7 @@ measure() {
 
 [[ -f $out ]] || echo "what,case,seconds,leaf_line" >"$out"
 
-rm -rf "$tree/_output/local/go/cache"
+rm -rf "$tree/_output/local/go/cache/build"
 measure cold
 measure warm
 
@@ -73,8 +84,7 @@ printf '{"Replace":{"%s":"%s"}}\n' "$tree/$leaf" "$overlay_dir/leaf.go" >"$overl
 GOFLAGS="-overlay=$overlay_dir/overlay.json" measure overlay-leaf
 measure warm-after-overlay
 
-# 案B: 別のディレクトリの作業ツリー。キャッシュは元の作業ツリーのものを共有する。
-wt="$tree-wt-$$"
+# 案B: 別のディレクトリの作業ツリー。ビルドのキャッシュは元の作業ツリーのものを共有する（モジュールのキャッシュは上で固定済み）。
 git -C "$tree" worktree add -q --detach "$wt"
 insert_before "$wt/$leaf" "$leaf_func" '// kaidoku-worktree
 // kaidoku-worktree

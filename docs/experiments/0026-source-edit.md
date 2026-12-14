@@ -38,7 +38,7 @@
 `git worktree add` でゴールごとに別のディレクトリの作業ツリーを作って書き換え、`SourceSpec.WorkingTree` の参照先として `Rebuild` でビルドする。
 
 - 今の `Rebuild` の作業ツリーの扱いをそのまま使える。
-- 新しいディレクトリでの最初のビルドが遅い。Kubernetes の make はビルドのキャッシュを作業ツリーの中（`_output/local/go/cache/build`、[hack/lib/golang.sh](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L612)）に置くので、新しい作業ツリーではキャッシュが空になる。元の作業ツリーのキャッシュを `GOCACHE` で共有しても、kube-scheduler で 73.9 秒、kube-apiserver で 117.6 秒かかった（キャッシュなしは 101.5 秒と 107.3 秒。kube-apiserver はキャッシュなしより遅かったが、1回ずつの値なので揺れの範囲と見る）。`DBG=1` のビルドは `-trimpath` を付けず、ソースの絶対パスがデバッグ情報に入るので、ディレクトリが変わると kubernetes と staging のパッケージがすべてコンパイルし直しになるためと考える（推測。標準ライブラリなどディレクトリの外のものだけがキャッシュに当たる）。
+- 新しいディレクトリでの最初のビルドが遅い。Kubernetes の make はビルドのキャッシュを作業ツリーの中（`_output/local/go/cache/build`、[hack/lib/golang.sh](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L612)）に置くので、新しい作業ツリーではキャッシュが空になる。元の作業ツリーのキャッシュを `GOCACHE` で共有しても、kube-scheduler で 67.9 秒、kube-apiserver で 93.7 秒かかり、キャッシュなし（75.5 秒と 97.9 秒）の9割を超えた。`DBG=1` のビルドは `-trimpath` を付けず、ソースの絶対パスがデバッグ情報に入るので、ディレクトリが変わると kubernetes と staging のパッケージがすべてコンパイルし直しになるためと考える（推測。標準ライブラリなどディレクトリの外のものだけがキャッシュに当たる）。
 - ゴールの数だけ作業ツリー（約30,000ファイル）と `_output` ができる。
 - 定義へのジャンプでは、作業ツリーごとに gopls を動かすことになる（`codenavigator/gopls` は1つの Navigator が1つの作業ツリーを受け持つ）。
 
@@ -54,29 +54,29 @@
 
 ## ビルドし直す時間
 
-測り方: [experiments/source-edit/measure-build.sh](../../experiments/source-edit/measure-build.sh)。1回ずつの値で、繰り返しは測っていない。データは [results/build-times.csv](../../experiments/source-edit/results/build-times.csv)。「行」はビルドしたバイナリのデバッグ情報から読んだ、書き換えたファイルの関数の入口の行で、書き換えが入ったことを確かめるために読んだ。
+測り方: [experiments/source-edit/measure-build.sh](../../experiments/source-edit/measure-build.sh)。1回ずつの値で、繰り返しは測っていない。モジュールのキャッシュは作業ツリーの外に固定し、GOTOOLCHAIN で取ってくる Go 本体のダウンロードの時間は値に入れていない（最初の測り方ではキャッシュなしと案Bの値に入っていたので、測り直した）。データは [results/build-times.csv](../../experiments/source-edit/results/build-times.csv)。「行」はビルドしたバイナリのデバッグ情報から読んだ、書き換えたファイルの関数の入口の行で、書き換えが入ったことを確かめるために読んだ。
 
 | 組み合わせ | kube-scheduler | kube-apiserver |
 | --- | --- | --- |
-| cold: キャッシュを消してビルド | 101.5 秒 | 107.3 秒 |
-| warm: 変更なしでもう一度 | 5.1 秒 | 5.8 秒 |
-| edit-leaf: そのコンポーネントだけが使うファイルにコメントを1行足す（案A・案B） | 7.4 秒（行 67→68） | 7.6 秒（行 87→88） |
-| edit-deep: apimachinery の `runtime/scheme.go` にコメントを1行足す | 52.4 秒 | 78.7 秒 |
-| overlay-leaf: 同じファイルに2行足したものを `-overlay` で重ねる（案C） | 6.7 秒（行 67→69） | 7.5 秒（行 87→89） |
-| worktree-shared-cache: 別のディレクトリの作業ツリーで、キャッシュを共有して3行足す（案B） | 73.9 秒（行 67→70） | 117.6 秒（行 87→90） |
+| cold: ビルドのキャッシュを消してビルド | 75.5 秒 | 97.9 秒 |
+| warm: 変更なしでもう一度 | 4.4 秒 | 5.4 秒 |
+| edit-leaf: そのコンポーネントだけが使うファイルにコメントを1行足す（案A・案B） | 5.9 秒（行 67→68） | 7.3 秒（行 87→88） |
+| edit-deep: apimachinery の `runtime/scheme.go` にコメントを1行足す | 50.9 秒 | 70.0 秒 |
+| overlay-leaf: 同じファイルに2行足したものを `-overlay` で重ねる（案C） | 6.3 秒（行 67→69） | 8.2 秒（行 87→89） |
+| worktree-shared-cache: 別のディレクトリの作業ツリーで、キャッシュを共有して3行足す（案B） | 67.9 秒（行 67→70） | 93.7 秒（行 87→90） |
 
 書き換えたファイルは kube-scheduler では `pkg/scheduler/schedule_one.go` の `ScheduleOne`、kube-apiserver では `pkg/registry/core/pod/strategy.go` の `PrepareForCreate`。
 
-- 変更がなくても約5秒かかる。make が go コマンドの前に行う準備の時間である（ビルドそのものはキャッシュに当たる）。
-- コンポーネントだけが使うファイルなら、書き換えてから動かし直せるまでのビルドは約7秒（make の約5秒を含む）。
-- 多くのパッケージが import するライブラリ（apimachinery、client-go など）を書き換えると、import しているパッケージがすべてコンパイルし直しになり、50〜80秒かかる。
+- 変更がなくても4〜6秒かかる。make が go コマンドの前に行う準備の時間である（ビルドそのものはキャッシュに当たる）。
+- コンポーネントだけが使うファイルなら、書き換えてから動かし直せるまでのビルドは6〜8秒（変更がないときの4〜6秒を含む）。
+- 多くのパッケージが import するライブラリ（apimachinery、client-go など）を書き換えると、import しているパッケージがすべてコンパイルし直しになり、50〜70秒かかる。
 - この VM は 4 CPU である。本人の Mac（Apple Silicon）では短くなると見込むが、測っていない。
 
 ## デバッグ情報の位置
 
 `-overlay` で重ねたファイルの位置がデバッグ情報にどう入るかを、小さなプログラム（[experiments/source-edit/sample](../../experiments/source-edit/sample)）で確かめた（[results/overlay-dwarf.txt](../../experiments/source-edit/results/overlay-dwarf.txt)）。
 
-- DWARF の行の表と `go tool objdump` のどちらでも、ファイル名は元のパス（`src/main.go`）のままで、行は書き換えたあとの中身の行になる。関数の前に3行足すと、関数の入口の行が 5 から 8 になった。
+- DWARF の行の表では、ファイル名は元のパス（`src/main.go`）のままで、行は書き換えたあとの中身の行になる。関数の前に3行足すと、関数の入口の行が 5 から 8 になった。
 - kube-scheduler と kube-apiserver でも同じだった（上の表の overlay-leaf の行）。
 
 eBPF の追跡は、関数の入口と戻りを DWARF の関数の名前から番地を引いて置く。行を観測するときは、リポジトリからの相対パスの末尾で行の表のファイルを選び（`binfo.SourceFiles`）、そのファイルの行の番地を引く（`binfo.LineAddr`）。このため、案Cでも次のようになる。
@@ -99,7 +99,7 @@ eBPF の追跡は、関数の入口と戻りを DWARF の関数の名前から�
 
 ## 定義へのジャンプ
 
-`codenavigator/gopls` は、問い合わせのたびに、ディスクのファイルの中身を `textDocument/didOpen` で gopls に渡している。ディスクとは違う中身を渡したときの答えを、小さなプログラムで確かめた（[experiments/source-edit/goplsoverlay](../../experiments/source-edit/goplsoverlay)、[results/gopls-overlay.txt](../../experiments/source-edit/results/gopls-overlay.txt)）。
+`codenavigator/gopls` は、ファイルを最初に問い合わせたときにディスクの中身を `textDocument/didOpen` で gopls に渡し、その中身を開いたまま持ち続ける（[gopls.go](../../internal/adapter/codenavigator/gopls/gopls.go) の `session.open`）。ディスクとは違う中身を渡したときの答えを、小さなプログラムで確かめた（[experiments/source-edit/goplsoverlay](../../experiments/source-edit/goplsoverlay)、[results/gopls-overlay.txt](../../experiments/source-edit/results/gopls-overlay.txt)）。
 
 - ディスクの中身のままでは、書き換えたあとの位置（14行目）はファイルにないので、答えは null だった。
 - 書き換えたあとの中身を `textDocument/didChange` で渡すと（ディスクのファイルは変えない）、定義の位置として書き換えたあとの中身の行（関数の前に3行足したので8行目）が返った。
@@ -110,11 +110,11 @@ eBPF の追跡は、関数の入口と戻りを DWARF の関数の名前から�
 
 案Cで作るときの、中心のパッケージの変更の案。この PR では実装しない。
 
-- 書き換えの保存（新しい拡張点の候補 `port.SourceEdits`）: ゴールごとに、ソースの名前、もとのコミット、リポジトリからの相対パスごとの書き換えたあとの中身を保存し、読み出し、消す。保存先は 0023 の C1（`state/goals/`）の下。書き換えの識別子は中身のハッシュにする。差分（unified diff）はもとのコミットの中身と比べてその場で作る。差分の形で書き出せば、upstream に出す patch にもできる。
-- ビルドに重ねるファイルの渡し方: `domain.BuildSource` に重ねるファイルの一覧（リポジトリからの相対パスと、置き場の絶対パス）を足し、`builder/kubernetes` が `GOFLAGS=-overlay=<file>` を計画のコマンドの環境変数に足す。重ねるファイルはビルドのコンテナから読める共有の置き場（0015）に置く。`Cluster` が前のビルドを使い回すかの判定（`BuildPlan.SameBuild`）にも、重ねるファイルの中身を含める。etcd の builder が `GOFLAGS` をそのまま go コマンドに渡すかは確かめていない。
+- 書き換えの保存（新しい拡張点の候補 `port.SourceEdits`）: ゴールごとに、ソースの名前、もとのコミット、リポジトリからの相対パスごとの書き換えたあとの中身を保存し、読み出し、消す。保存先は [0023 ゴールから始めて読む画面](../decisions/0023-goal-driven-reading.md) で決めた `state/goals/` の下。書き換えの識別子は中身のハッシュにする。差分（unified diff）はもとのコミットの中身と比べてその場で作る。差分の形で書き出せば、upstream に出す patch にもできる。
+- ビルドに重ねるファイルの渡し方: `domain.BuildSource` に重ねるファイルの一覧（リポジトリからの相対パスと、置き場の絶対パス）を足し、`builder/kubernetes` が `GOFLAGS=-overlay=<file>` を計画のコマンドの環境変数に足す。重ねるファイルはビルドのコンテナから読める共有の置き場（[0015](../decisions/0015-delve-in-shared-volume.md) で決めた置き場）に置く。`Cluster` が前のビルドを使い回すかの判定（`BuildPlan.SameBuild`）にも、重ねるファイルの中身を含める。etcd の builder が `GOFLAGS` をそのまま go コマンドに渡すかは確かめていない。
 - ビルドし直すメソッド: `Cluster.Rebuild` に書き換えの識別子を受け取る形を足す（または別のメソッド）。書き換えは指定したコンポーネントのビルドにだけ重ねる。共通のライブラリを書き換えても、ほかのコンポーネントは前のビルドのまま動くので、どのコンポーネントが書き換えで動いているかを全体図に出す。
 - トレース: `TraceHeader` に、コンポーネントごとの書き換えの識別子を足す。トレースを開いたときは、もとのコミットの中身にその書き換えを重ねたソースを見せる（`SourceBrowser.ReadFile` の答えに、ユースケースで重ねる。port の変更は要らない）。
-- 定義へのジャンプ: gopls に渡す中身を差し替える仕組み（`codenavigator` の新しい interface の候補。例: ファイルの中身を指定する、指定を外す）。
+- 定義へのジャンプ: gopls に渡す中身を差し替える仕組み（`codenavigator` の新しい interface の候補。例: ファイルの中身を指定する、指定を外す）。差し替えたときは `didChange` を送り、`session` が持ち続けている中身も更新する。
 - 要件: 要件の「手元のソースコードを書き換えたときも…」を、読む画面での書き換えにも広げる変更を、`docs/requirements.md` の PR で提案する（人間の承認が要る）。
 
 ### フェーズ分けの案
@@ -129,7 +129,7 @@ eBPF の追跡は、関数の入口と戻りを DWARF の関数の名前から�
 
 案Cを推す。
 
-- ビルドの時間は案Aと同じで、案Bより大きく短い（そのコンポーネントだけが使うファイルの書き換えで約7秒。案Bは新しいディレクトリで約74〜118秒）。
+- ビルドの時間は案Aと同じで、案Bより大きく短い（そのコンポーネントだけが使うファイルの書き換えで6〜8秒。案Bは新しいディレクトリで約68〜94秒）。
 - 取り出したディレクトリを書き換えないので、ほかのコンポーネントにもほかのゴールにも書き換えが漏れない。元に戻すのは置き場のファイルを消すだけで、`Fetch` の扱いも今のまま。
 - デバッグ情報のファイル名が元のパスのままなので、観測の置き方、トレースのフレームのパス、gopls に渡すパスを変えずに済む。変わるのは行の番号だけで、差分から対応づけられる。
 
@@ -142,4 +142,4 @@ eBPF の追跡は、関数の入口と戻りを DWARF の関数の名前から�
 - etcd のビルドで `GOFLAGS=-overlay` が効くか。
 - 複数のファイルにまたがる書き換えでの gopls の答えと、Kubernetes のリポジトリでの応答時間。
 - `go build -overlay` は、ファイルを足すことと消すこともできる（JSON の置き換え先を空の文字列にすると、そのファイルがないものとしてビルドする）。新しいファイルを足す書き換えは試していない。
-- make を通さず go コマンドを直接動かせば、変更がないときの約5秒を縮められるかもしれない（推測）。
+- make を通さず go コマンドを直接動かせば、変更がないときの4〜6秒を縮められるかもしれない（推測）。

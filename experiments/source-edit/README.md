@@ -37,4 +37,4 @@ GOTOOLCHAIN=go1.26.2 sample/run.sh /tmp/bin/gopls
 (cd linemap && GOTOOLCHAIN=go1.26.2 go test ./... && GOTOOLCHAIN=go1.26.2 ./mutate.sh)
 ```
 
-`measure-build.sh` は、作業ツリーの中のビルドのキャッシュ（`_output/local/go/cache`）を最初に消します。書き換えたファイルは終わったときに `git checkout` で戻し、別のディレクトリの作業ツリーは `git worktree remove` で消します。
+`measure-build.sh` は、作業ツリーの中のビルドのキャッシュ（`_output/local/go/cache/build`）を最初に消します。モジュールのキャッシュ（GOTOOLCHAIN で取ってくる Go 本体が入る）は作業ツリーの外の `GOMODCACHE`（デフォルトは `~/.cache/kaidoku-source-edit/mod`）に固定し、測る前に取っておくので、Go 本体のダウンロードの時間は値に入りません。終わったとき（途中で失敗したときも）、書き換えた2つのファイルを `git checkout` で戻し、別のディレクトリの作業ツリーを `git worktree remove` で消します。
