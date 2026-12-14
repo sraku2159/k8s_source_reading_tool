@@ -57,6 +57,16 @@
   }
 }
 
+/*
+ * 左のメニュー（Layout の AppShell.Navbar）。畳む・広げるときに、幅が滑らかに変わる。AppShell は幅を動かさないので
+ * width を足す。時間は AppShell の --app-shell-transition-duration で、Layout がトークンの時間にそろえる。
+ * 広げている途中のラベルは、メニューの幅で切って出す。
+ */
+.kd-shell-navbar {
+  transition-property: transform, top, height, width;
+  overflow-x: hidden;
+}
+
 /* ページを移るときのブラウザのクロスフェード（View Transitions）。デフォルトより短くする。 */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -65,6 +75,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   .kd-node {
+    transition: none;
+  }
+
+  /* メニューの幅と、それに合わせて動く本文の左の余白は、すぐに替える。 */
+  .kd-shell-navbar,
+  .kd-shell-main {
     transition: none;
   }
 

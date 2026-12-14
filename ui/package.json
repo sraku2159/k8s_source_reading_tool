@@ -17,6 +17,7 @@
     "@connectrpc/connect-web": "2.4.1",
     "@mantine/core": "9.9.1",
     "@mantine/hooks": "9.9.1",
+    "@tabler/icons-react": "3.58.0",
     "@xyflow/react": "13.1.0",
     "monaco-editor": "0.58.0",
     "monaco-yaml": "5.5.1",
