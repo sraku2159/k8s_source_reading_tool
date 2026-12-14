@@ -1,0 +1,24 @@
+== bench-go1.27.4 main.probe
+Breakpoint 1 set at 0x523c84 for main.probe() bench/main.go:46
+location: [0x4a:0x523c84] DW_OP_reg0(Rax) 
+location: [0x94:0x523c84] DW_OP_reg8(R8) 
+location: [0xc1:0x523c84] DW_OP_reg11(R11) 
+(*unsafe.Pointer)(0xbeef000000000000)
+== bench-go1.27.4 main.go:47
+Breakpoint 1 set at 0x523cbd for main.probe() bench/main.go:47
+location: [0x4a:0x523cbd] DW_OP_call_frame_cfa 
+location: [0x94:0x523cbd] DW_OP_fbreg 0x28 
+location: [0xc1:0x523cbd] DW_OP_fbreg 0x40 
+(*unsafe.Pointer)(0x6ce1b21708)
+== bench-opt-go1.27.4 main.probe
+Breakpoint 1 set at 0x523940 for main.probe() bench/main.go:47
+location: [0x80:0x523940] DW_OP_reg0(Rax) 
+location: [0xad:0x523940] DW_OP_reg8(R8) 
+location: [0xc8:0x523940] DW_OP_reg11(R11) 
+(*unsafe.Pointer)(0xbeef000000000000)
+== bench-opt-go1.27.4 main.go:47
+Breakpoint 1 set at 0x523940 for main.probe() bench/main.go:47
+location: [0x80:0x523940] DW_OP_reg0(Rax) 
+location: [0xad:0x523940] DW_OP_reg8(R8) 
+location: [0xc8:0x523940] DW_OP_reg11(R11) 
+(*unsafe.Pointer)(0xbeef000000000000)
