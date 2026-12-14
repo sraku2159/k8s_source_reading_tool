@@ -121,6 +121,10 @@ type Box struct {
 	Workloads   []Workload
 	Mounts      []Mount
 	Permissions []Permission
+	// HostPorts は、Box の中のポートのうち、Box の提供者が Mac の localhost（127.0.0.1）だけに同じ番号で出すもの。
+	// Mac の kubectl から kube-apiserver に触れるのに使う（Issue #541）。UIPort はここに書かず、バックエンドの
+	// Box の提供者が出す。
+	HostPorts []int
 }
 
 // Holds は、Box に w が置かれているかを返す。
@@ -145,8 +149,8 @@ type RuntimeDefinition struct {
 	Network string
 	// AgentPort は、各 Box のエージェントが内側のネットワークで待ち受けるポート。
 	AgentPort int
-	// UIPort は、バックエンドが UI と API を待ち受ける Box の中のポート。外に出すポートはこれだけで、
-	// バックエンドの Box の提供者が Mac の localhost だけに出す（CLAUDE.md の「構造の決まり」）。
+	// UIPort は、バックエンドが UI と API を待ち受ける Box の中のポート。バックエンドの Box の提供者が
+	// Mac の localhost だけに出す（CLAUDE.md の「構造の決まり」）。ほかに出すポートは Box.HostPorts に書く。
 	UIPort int
 	// Sources は、バックエンドが最初にクラスタを起動するときの、ソースの名前ごとの参照先の指定。
 	// 指定のないソースは、定義のデフォルト（SourceDefinition）に従う。
@@ -197,9 +201,20 @@ func (d RuntimeDefinition) validate() error {
 	workloads := d.Topology.Workloads()
 	placed := map[Workload]string{}
 	boxes := map[string]bool{}
+	// hostPorts は、Mac の localhost に出すポートから、それを出す Box へ。UIPort はバックエンドの Box が出す。
+	hostPorts := map[int]string{d.UIPort: "the UI"}
 	for _, b := range d.Placement {
 		if err := b.validate(); err != nil {
 			return fmt.Errorf("box %q: %w", b.Name, err)
+		}
+		for _, p := range b.HostPorts {
+			if !validPort(p) {
+				return fmt.Errorf("box %q publishes port %d, which is not between 1 and 65535", b.Name, p)
+			}
+			if other, dup := hostPorts[p]; dup {
+				return fmt.Errorf("port %d is published by both %s and box %q", p, other, b.Name)
+			}
+			hostPorts[p] = fmt.Sprintf("box %q", b.Name)
 		}
 		if boxes[b.Name] {
 			return fmt.Errorf("box %q is defined twice", b.Name)
@@ -378,6 +393,9 @@ type Endpoints struct {
 	// UI は、Mac のブラウザから UI を開くアドレス（host:port）。ホストはループバックにする。
 	// 組にバックエンドの Box がなければ空。
 	UI string
+	// HostPorts は、Box.HostPorts のポートから、Mac からそのポートを開くアドレス（host:port）へ。ホストは
+	// ループバックで、ポートは同じ番号にする。HostPorts を持つ Box がなければ空。
+	HostPorts map[int]string
 }
 
 // BoxState は Box の状態。

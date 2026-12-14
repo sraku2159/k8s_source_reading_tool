@@ -61,6 +61,11 @@ func TestRuntimeDefinitionValidate(t *testing.T) {
 	if err := vm.Validate(); err != nil {
 		t.Errorf("Validate of an all-in-one machine: %v", err)
 	}
+	published := phase1()
+	published.Placement[0].HostPorts = []int{6443}
+	if err := published.Validate(); err != nil {
+		t.Errorf("Validate of a box that publishes a port: %v", err)
+	}
 
 	cases := map[string]func(d *domain.RuntimeDefinition){
 		"multiple instances": func(d *domain.RuntimeDefinition) {
@@ -79,9 +84,14 @@ func TestRuntimeDefinitionValidate(t *testing.T) {
 		"two in a container": func(d *domain.RuntimeDefinition) {
 			d.Placement[2].Workloads = append(d.Placement[2].Workloads, d.Placement[3].Workloads...)
 		},
-		"duplicate box":           func(d *domain.RuntimeDefinition) { d.Placement[1].Name = "etcd-0" },
-		"box name not a label":    func(d *domain.RuntimeDefinition) { d.Placement[0].Name = "Etcd_0" },
-		"container without image": func(d *domain.RuntimeDefinition) { d.Placement[0].Image = "" },
+		"duplicate box":        func(d *domain.RuntimeDefinition) { d.Placement[1].Name = "etcd-0" },
+		"host port not a port": func(d *domain.RuntimeDefinition) { d.Placement[0].HostPorts = []int{70000} },
+		"host port twice": func(d *domain.RuntimeDefinition) {
+			d.Placement[0].HostPorts, d.Placement[1].HostPorts = []int{6443}, []int{6443}
+		},
+		"host port is the UI port": func(d *domain.RuntimeDefinition) { d.Placement[0].HostPorts = []int{d.UIPort} },
+		"box name not a label":     func(d *domain.RuntimeDefinition) { d.Placement[0].Name = "Etcd_0" },
+		"container without image":  func(d *domain.RuntimeDefinition) { d.Placement[0].Image = "" },
 		"machine without version": func(d *domain.RuntimeDefinition) {
 			d.Placement[0].Kind, d.Placement[0].Image, d.Placement[0].OS = domain.BoxMachine, "", "ubuntu"
 		},
