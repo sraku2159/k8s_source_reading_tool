@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { create } from "@bufbuild/protobuf";
-import { SourceLinkSchema } from "../../gen/ui/v1/ui_pb";
 import {
   canGoBack,
   currentLineSpan,
@@ -12,7 +10,7 @@ import {
   loadWrap,
   parseWrap,
   popLocation,
-  pushLink,
+  pushLocation,
   sameSelection,
   saveWrap,
   startStack,
@@ -54,27 +52,18 @@ describe("identifierAt", () => {
 });
 
 describe("location stack", () => {
-  const link = create(SourceLinkSchema, { position: { path: "pkg/controller/utils.go", line: 60n, column: 6n } });
-
-  it("pushes opened links and pops back to the first location, never past it", () => {
+  it("pushes opened locations and pops back to the first location, never past it", () => {
     const first = { file: "/src/kubernetes/pkg/a.go", line: 10 };
     const start = startStack(first);
     expect(currentLocation(start)).toEqual(first);
     expect(canGoBack(start)).toBe(false);
     expect(popLocation(start)).toEqual([first]);
 
-    const opened = pushLink(start, link);
+    const opened = pushLocation(start, { file: "pkg/controller/utils.go", line: 60 });
     expect(currentLocation(opened)).toEqual({ file: "pkg/controller/utils.go", line: 60 });
     expect(canGoBack(opened)).toBe(true);
     expect(start).toEqual([first]); // 元の並びは書き換えない
     expect(popLocation(opened)).toEqual([first]);
-  });
-
-  it("opens line 1 of an empty path when the link has no position", () => {
-    expect(currentLocation(pushLink(startStack({ file: "a.go", line: 2 }), create(SourceLinkSchema)))).toEqual({
-      file: "",
-      line: 1,
-    });
   });
 });
 

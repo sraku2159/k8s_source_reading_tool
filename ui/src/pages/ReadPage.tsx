@@ -1,13 +1,17 @@
 import { Alert, Anchor, Code, Divider, Group, Stack, Tabs, Text } from "@mantine/core";
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Group as PanelGroup, Panel, Separator } from "react-resizable-panels";
 import type { Trace } from "../gen/ui/v1/ui_pb";
 import { goalBarHeight, headerHeight } from "../ui/chrome";
 import { Loading } from "./component/Loading";
+import { DefinitionPanel } from "./read/DefinitionPanel";
+import { definitionAt, type DefinitionLocation } from "./read/definitionView";
 import { NeighborList } from "./read/NeighborList";
 import { panelParam, parseSidePanel, readUrl, sidePanels, type SidePanel } from "./read/readView";
-import { ReadSource } from "./read/ReadSource";
+import { ReadSource, useWrapPreference } from "./read/ReadSource";
+import { popLocation, pushLocation, startStack, type LocationStack, type SourceLocation } from "./read/sourceReading";
+import { useDefinitionHistory, type DefinitionHistoryControls } from "./read/useDefinitionHistory";
 import { StepLinks, ValuesNote } from "./trace/StepParts";
 import { shortFunction } from "./trace/stepFlow";
 import { frameValuesAt } from "./trace/stepValues";
@@ -19,8 +23,9 @@ import { FrameVariables } from "./values/ValueTree";
 
 /**
  * 読む画面（docs/decisions/0023-goal-driven-reading.md の 2 と 7）。真ん中に今のステップのいちばん上のフレームの
- * ソースを出し、横のパネルに変数と前後のステップをタブで出す。横のパネルは開いたままで、幅を変えられる。
- * 開いているタブは URL のクエリ（panel）に持つので、ブラウザで戻ったときと URL を渡したときも同じタブが開く。
+ * ソースを出し、横のパネルに変数、前後のステップ、開いた定義をタブで出す。横のパネルは開いたままで、幅を変えられる。
+ * 真ん中のソースから定義を開くと、真ん中のソースはそのままにして、横のパネルの「定義」タブに開く。
+ * 開いているタブと定義は URL のクエリ（panel と def）に持つので、ブラウザで戻ったときと URL を渡したときも同じに開く。
  */
 export function ReadPage() {
   const { traceId = "", stepId = "" } = useParams();
@@ -57,6 +62,12 @@ const centerMinSize = "30%";
 
 const scrollStyle: CSSProperties = { overflow: "auto" };
 
+/** 横のパネルのタブ。「定義」タブのエディタがパネルの高さいっぱいに広がるよう、パネルの高さに合わせる。 */
+const tabsStyle: CSSProperties = { height: "100%", display: "flex", flexDirection: "column" };
+
+/** 「定義」タブの中身。タブの見出しの残りの高さを取る。 */
+const definitionTabStyle: CSSProperties = { flex: "1 1 auto", minHeight: 0, display: "flex", flexDirection: "column" };
+
 const separatorStyle: CSSProperties = {
   display: "flex",
   justifyContent: "center",
@@ -78,43 +89,120 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
       next.set(panelParam, parseSidePanel(value));
       return next;
     });
+  const { step } = view;
+  const definitions = useDefinitionHistory(step.id);
+  const [wrap, setWrap] = useWrapPreference();
+  const start = topFrameStart(view);
+  const center = useCenterStack(step.id, "location" in start ? start.location : undefined);
+  const openInCenter =
+    center && definitions.current?.component === step.component
+      ? (location: DefinitionLocation) => center.push({ file: location.path, line: location.line })
+      : undefined;
   return (
     <PanelGroup orientation="horizontal" style={{ height: readingHeight }}>
       <Panel id="reading-source" minSize={centerMinSize} style={scrollStyle}>
         {/* ソースのエディタがパネルの残りの高さいっぱいに広がるよう、パネルの高さに合わせる。 */}
         <Stack component="section" aria-label="今のステップのソース" gap="xs" pr="xs" h="100%">
           <StepHeading traceId={traceId} total={trace.steps.length} view={view} />
-          <TopFrameSource key={view.step.id} view={view} />
+          {"reason" in start ? <Text size="sm">{start.reason}</Text> : null}
+          {center ? (
+            <ReadSource
+              key={step.id}
+              component={step.component}
+              stack={center.stack}
+              onBack={center.pop}
+              wrap={wrap}
+              onWrap={setWrap}
+              onOpen={(link) => {
+                const location = definitionAt(step.component, link);
+                if (location) {
+                  definitions.open(location);
+                }
+              }}
+            />
+          ) : null}
         </Stack>
       </Panel>
       <Separator aria-label="横のパネルの幅を変える" style={separatorStyle}>
         <Divider orientation="vertical" />
       </Separator>
       <Panel id="reading-side" {...sideSize} style={scrollStyle}>
-        <Tabs value={panel} onChange={select} keepMounted={false} pl="xs">
-          <Tabs.List aria-label="横のパネル">
-            {sidePanels.map((p) => (
-              <Tabs.Tab key={p} value={p}>
-                {panelLabels[p]}
-              </Tabs.Tab>
-            ))}
-          </Tabs.List>
-          <Tabs.Panel value="variables" pt="xs">
-            <TopFrameValues key={view.step.id} traceId={traceId} view={view} />
-          </Tabs.Panel>
-          <Tabs.Panel value="steps" pt="xs">
-            <Stack gap="sm">
-              <NeighborList trace={trace} stepId={view.step.id} linkTo={(id) => readUrl(traceId, id, panel)} />
-              <StepLinks view={view} linkTo={(id) => readUrl(traceId, id, panel)} />
-            </Stack>
-          </Tabs.Panel>
-        </Tabs>
+        <SideTabs
+          traceId={traceId}
+          trace={trace}
+          view={view}
+          panel={panel}
+          onSelect={select}
+          definitions={definitions}
+          wrap={wrap}
+          onOpenInCenter={openInCenter}
+        />
       </Panel>
     </PanelGroup>
   );
 }
 
-const panelLabels: Record<SidePanel, string> = { variables: "変数", steps: "前後のステップ" };
+interface SideTabsProps extends ReadContentProps {
+  panel: SidePanel;
+  onSelect: (value: string | null) => void;
+  definitions: DefinitionHistoryControls;
+  wrap: boolean;
+  onOpenInCenter: ((location: DefinitionLocation) => void) | undefined;
+}
+
+/** 横のパネルのタブ（変数、前後のステップ、定義）。 */
+function SideTabs({ traceId, trace, view, panel, onSelect, definitions, wrap, onOpenInCenter }: SideTabsProps) {
+  const { step } = view;
+  return (
+    <Tabs value={panel} onChange={onSelect} keepMounted={false} pl="xs" style={tabsStyle}>
+      <Tabs.List aria-label="横のパネル">
+        {sidePanels.map((p) => (
+          <Tabs.Tab key={p} value={p}>
+            {panelLabels[p]}
+          </Tabs.Tab>
+        ))}
+      </Tabs.List>
+      <Tabs.Panel value="variables" pt="xs">
+        <TopFrameValues key={step.id} traceId={traceId} view={view} />
+      </Tabs.Panel>
+      <Tabs.Panel value="steps" pt="xs">
+        <Stack gap="sm">
+          <NeighborList trace={trace} stepId={step.id} linkTo={(id) => readUrl(traceId, id, panel)} />
+          <StepLinks view={view} linkTo={(id) => readUrl(traceId, id, panel)} />
+        </Stack>
+      </Tabs.Panel>
+      <Tabs.Panel value="definition" pt="xs" style={definitionTabStyle}>
+        <DefinitionPanel definitions={definitions} wrap={wrap} onOpenInCenter={onOpenInCenter} />
+      </Tabs.Panel>
+    </Tabs>
+  );
+}
+
+/** 真ん中のソースの、開いた位置の並びと、それを動かす操作。 */
+interface CenterStack {
+  stack: LocationStack;
+  push: (location: SourceLocation) => void;
+  pop: () => void;
+}
+
+/**
+ * ステップ stepId の真ん中のソースの、開いた位置の並び。start（いちばん上のフレーム）から始め、「真ん中で開く」で
+ * 足し、「前の位置に戻る」で外す。別のステップに移ったら start からやり直す。start がなければ undefined。
+ */
+function useCenterStack(stepId: string, start: SourceLocation | undefined): CenterStack | undefined {
+  const [opened, setOpened] = useState<{ stepId: string; stack: LocationStack }>();
+  if (!start) {
+    return undefined;
+  }
+  const stack = opened?.stepId === stepId ? opened.stack : startStack(start);
+  return {
+    stack,
+    push: (location) => setOpened({ stepId, stack: pushLocation(stack, location) }),
+    pop: () => setOpened({ stepId, stack: popLocation(stack) }),
+  };
+}
+
+const panelLabels: Record<SidePanel, string> = { variables: "変数", steps: "前後のステップ", definition: "定義" };
 
 /** 今のステップの一言と、トレースのページで同じステップを開くリンク。 */
 function StepHeading({ traceId, total, view }: { traceId: string; total: number; view: StepView }) {
@@ -142,20 +230,23 @@ function StepHeading({ traceId, total, view }: { traceId: string; total: number;
   );
 }
 
-/** ステップのいちばん上のフレーム（観測した関数）のソース。ファイルが分からないときは、その旨を出す。 */
-function TopFrameSource({ view }: { view: StepView }) {
+/**
+ * ステップのいちばん上のフレーム（観測した関数）のソースの位置。ファイルが分からないときは、ソースを出せない理由を
+ * 返す。
+ */
+function topFrameStart(view: StepView): { location: SourceLocation } | { reason: string } {
   const { step } = view;
   const frame = step.stack[0];
   if (step.lost > 0n) {
-    return <Text size="sm">取りこぼしたイベントのステップには、スタックがありません。</Text>;
+    return { reason: "取りこぼしたイベントのステップには、スタックがありません。" };
   }
   if (!frame) {
-    return <Text size="sm">スタックがないので、ソースを出せません。</Text>;
+    return { reason: "スタックがないので、ソースを出せません。" };
   }
   if (frame.file === "" || step.component === "") {
-    return <Text size="sm">このフレームのファイルが分からないので、ソースを出せません。</Text>;
+    return { reason: "このフレームのファイルが分からないので、ソースを出せません。" };
   }
-  return <ReadSource component={step.component} file={frame.file} line={Number(frame.line)} />;
+  return { location: { file: frame.file, line: Number(frame.line) } };
 }
 
 /** いちばん上のフレームの引数とローカル変数。 */

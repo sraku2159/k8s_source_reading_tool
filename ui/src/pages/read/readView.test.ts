@@ -8,6 +8,7 @@ describe("parseSidePanel", () => {
     ["variables", "variables"],
     ["values", "variables"],
     ["steps", "steps"],
+    ["definition", "definition"],
     [null, "variables"],
     ["", "variables"],
     ["unknown", "variables"],
