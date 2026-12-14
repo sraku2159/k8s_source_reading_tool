@@ -1,8 +1,8 @@
 # eBPF の Tracer のテスト（uprobe の読み込み、契約テスト、TestSession）を root で動かす。
 # これらは root でないと skip するので、ci.yml の check では動かない。
 #
-# Actions の分数を使うので、eBPF の adapter と、そのテストが頼るもの（go list -test -deps で調べた）を変えた PR と
-# main だけで動かす。
+# Actions の分数を使うので、eBPF の adapter と、そのテストが頼るもの（go list -test -deps で調べた）を変えた PR だけで
+# 動かす（main への push では動かさない）。
 #
 # 権限は最小にする:
 # - フォークからの PR では動かさない（sudo を使うジョブに外のコードを渡さない）。
@@ -26,19 +26,6 @@ on:
       - go.sum
       - mise.toml
       - .github/workflows/ebpf.yml
-  push:
-    branches: [main]
-    paths:
-      - internal/adapter/tracer/ebpf/**
-      - internal/adapter/internal/sourcepath/**
-      - internal/adapter/agent/forksnap/**
-      - internal/core/contract/**
-      - internal/core/domain/**
-      - internal/core/port/**
-      - go.mod
-      - go.sum
-      - mise.toml
-      - .github/workflows/ebpf.yml
 
 permissions:
   contents: read
@@ -49,7 +36,7 @@ concurrency:
 
 jobs:
   ebpf:
-    if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false)
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
