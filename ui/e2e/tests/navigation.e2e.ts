@@ -27,7 +27,7 @@ test("全体図からコンポーネントのページに入り、タブを順�
   await nav.getByRole("link", { name: "ログ" }).click();
   await expect(page.getByRole("link", { name: "ビルドのログ" })).toBeVisible();
 
-  await expect(page.getByRole("navigation", { name: "パンくず" })).toContainText("kube-controller-manager");
+  await expect(page.getByRole("navigation", { name: "ゴール" })).toContainText("kube-controller-manager を調べる");
   expect(errors).toEqual([]);
 });
 
@@ -35,15 +35,15 @@ test("上の案内からほかのページに移れる", async ({ page }) => {
   const errors = collectErrors(page);
   await openAt(page, "/");
   const pages: [string, RegExp][] = [
-    ["データの送信", /データの送信/],
-    ["トレース", /トレース/],
-    ["スナップショット", /スナップショット/],
-    ["ブレークポイント", /ブレークポイント/],
-    ["詳しく記録する関数", /詳しく記録する関数/],
+    ["データの送信", /データを送る/],
+    ["トレース", /読むトレースを選ぶ/],
+    ["スナップショット", /スナップショットを選ぶ/],
+    ["ブレークポイント", /ブレークポイントを置く/],
+    ["詳しく記録する関数", /詳しく記録する関数を選ぶ/],
   ];
-  for (const [link, crumb] of pages) {
+  for (const [link, goal] of pages) {
     await page.getByRole("link", { name: link, exact: true }).first().click();
-    await expect(page.getByRole("navigation", { name: "パンくず" })).toContainText(crumb);
+    await expect(page.getByRole("navigation", { name: "ゴール" })).toContainText(goal);
   }
   expect(errors).toEqual([]);
 });
