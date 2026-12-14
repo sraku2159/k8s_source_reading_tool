@@ -1,13 +1,14 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiProvider } from "../../api/ApiProvider";
-import type { FindDefinitionRequest, OpenSourceRequest } from "../../gen/ui/v1/ui_pb";
+import type { FindDefinitionRequest, OpenSourceRequest, SourceLink } from "../../gen/ui/v1/ui_pb";
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { UiProvider } from "../../ui/UiProvider";
-import { ReadSource } from "./ReadSource";
-import { wrapStorageKey } from "./sourceReading";
+import { ReadSource, useWrapPreference } from "./ReadSource";
+import { popLocation, startStack, wrapStorageKey, type LocationStack, type SourceLocation } from "./sourceReading";
 
 // jsdom で Monaco は動かないので、エディタを、識別子をボタンにした偽のエディタに替える。
 vi.mock("./MonacoSourceView", async () => ({ default: (await import("../../testing/FakeSourceView")).FakeSourceView }));
@@ -59,21 +60,41 @@ function fakeSources(overrides: FakeServices["sources"] = {}) {
   return { service, opened, definitions };
 }
 
-function show(sources: FakeServices["sources"]) {
+const first: SourceLocation = { file: "/src/kubernetes/pkg/controller/deployment/sync.go", line: 5 };
+
+/** 読む画面の本体の代わりに、開いた位置の並びと折り返しを持ち、onOpen に渡した位置を opened に残す。 */
+function Harness({ initial, opened }: { initial: LocationStack; opened: SourceLink[] }) {
+  const [stack, setStack] = useState(initial);
+  const [wrap, setWrap] = useWrapPreference();
+  return (
+    <ReadSource
+      component="kube-controller-manager"
+      stack={stack}
+      onBack={() => setStack(popLocation)}
+      wrap={wrap}
+      onWrap={setWrap}
+      onOpen={(link) => opened.push(link)}
+    />
+  );
+}
+
+function show(sources: FakeServices["sources"], initial: LocationStack = startStack(first)) {
+  const opened: SourceLink[] = [];
   render(
     <UiProvider>
       <MemoryRouter>
         <ApiProvider transport={createFakeTransport({ sources })}>
-          <ReadSource
-            component="kube-controller-manager"
-            file="/src/kubernetes/pkg/controller/deployment/sync.go"
-            line={5}
-          />
+          <Harness initial={initial} opened={opened} />
         </ApiProvider>
       </MemoryRouter>
     </UiProvider>,
   );
+  return { opened };
 }
+
+/** 開くように渡した位置（path:line）。 */
+const where = (links: SourceLink[]) =>
+  links.map((l) => `${l.position?.path ?? ""}:${(l.position?.line ?? 0n).toString()}`);
 
 const editorName = (path: string) => `${path} のソース`;
 
@@ -94,14 +115,16 @@ describe("ReadSource", () => {
     expect(screen.getByRole("link", { name: "permalink" }).getAttribute("href")).toBe(
       `${remote}/pkg/controller/deployment/sync.go#L5`,
     );
-    expect(screen.getByText(/Ctrl を押しながら識別子をクリックすると/)).toBeTruthy();
+    expect(
+      screen.getByText(/Ctrl を押しながら識別子をクリックすると、横のパネルの「定義」タブに定義を開きます/),
+    ).toBeTruthy();
     expect(screen.getByRole("region", { name: "5 行目について" })).toBeTruthy();
     expect(screen.queryByRole("note")).toBeNull();
   });
 
-  it("finds the definition of the identifier under the cursor with its byte column, opens it and goes back", async () => {
+  it("finds the definition of the identifier under the cursor with its byte column and passes it on, keeping the source", async () => {
     const fake = fakeSources();
-    show(fake.service);
+    const { opened } = show(fake.service);
     const line = await screen.findByRole("listitem", { name: "5 行目" });
     fireEvent.click(within(line).getByRole("button", { name: "syncStatusOnly" }));
     const selected = screen.getByRole("group", { name: "選んだ識別子" });
@@ -109,32 +132,39 @@ describe("ReadSource", () => {
     expect(screen.getByRole("region", { name: "5 行目について" })).toBeTruthy();
     fireEvent.click(within(selected).getByRole("button", { name: "定義へ" }));
 
-    await screen.findByText("pkg/controller/utils.go:60");
+    await waitFor(() => expect(where(opened)).toEqual(["pkg/controller/utils.go:60"]));
     expect(fake.definitions[0]).toMatchObject({
       component: "kube-controller-manager",
       position: { path: "pkg/controller/deployment/sync.go", line: 5n, column: 12n },
     });
-    expect(fake.opened[1]).toMatchObject({ file: "pkg/controller/utils.go", line: 60n });
-    const editor = screen.getByRole("list", { name: editorName("pkg/controller/utils.go") });
-    expect(within(editor).getByRole("listitem", { name: "60 行目" }).getAttribute("aria-current")).toBe("true");
+    // 真ん中のソースは、元の位置のまま。
+    expect(fake.opened).toHaveLength(1);
+    expect(screen.getByText("pkg/controller/deployment/sync.go:5")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "← 前の位置に戻る" })).toBeNull();
+  });
 
+  it("passes on the definition on a Cmd or Ctrl click", async () => {
+    const fake = fakeSources();
+    const { opened } = show(fake.service);
+    const line = await screen.findByRole("listitem", { name: "4 行目" });
+    fireEvent.click(within(line).getByRole("button", { name: "dLister" }), { metaKey: true });
+    await waitFor(() => expect(where(opened)).toEqual(["pkg/controller/utils.go:60"]));
+    expect(fake.definitions[0]?.position).toMatchObject({ line: 4n, column: 24n });
+  });
+
+  it("shows the last opened location and goes back to the one before it", async () => {
+    const fake = fakeSources();
+    show(fake.service, [first, { file: "pkg/controller/utils.go", line: 60 }]);
+    const editor = await screen.findByRole("list", { name: editorName("pkg/controller/utils.go") });
+    expect(within(editor).getByRole("listitem", { name: "60 行目" }).getAttribute("aria-current")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "← 前の位置に戻る" }));
     await screen.findByText("pkg/controller/deployment/sync.go:5");
     expect(screen.queryByRole("button", { name: "← 前の位置に戻る" })).toBeNull();
   });
 
-  it("jumps to the definition on a Cmd or Ctrl click", async () => {
+  it("lists the implementations, clears them when another identifier is chosen, and passes one on", async () => {
     const fake = fakeSources();
-    show(fake.service);
-    const line = await screen.findByRole("listitem", { name: "4 行目" });
-    fireEvent.click(within(line).getByRole("button", { name: "dLister" }), { metaKey: true });
-    await screen.findByText("pkg/controller/utils.go:60");
-    expect(fake.definitions[0]?.position).toMatchObject({ line: 4n, column: 24n });
-  });
-
-  it("lists the implementations, clears them when another identifier is chosen, and opens one", async () => {
-    const fake = fakeSources();
-    show(fake.service);
+    const { opened } = show(fake.service);
     const line = await screen.findByRole("listitem", { name: "3 行目" });
     fireEvent.click(within(line).getByRole("button", { name: "syncDeployment" }));
     fireEvent.click(screen.getByRole("button", { name: "実装の一覧" }));
@@ -154,23 +184,21 @@ describe("ReadSource", () => {
         name: "pkg/controller/utils.go:90",
       }),
     );
-    await screen.findByText("pkg/controller/utils.go:90");
-    expect(fake.opened[1]).toMatchObject({ file: "pkg/controller/utils.go", line: 90n });
+    expect(where(opened)).toEqual(["pkg/controller/utils.go:90"]);
   });
 
-  it("toggles wrapping long lines, remembers it, and keeps it after opening another location", async () => {
-    show(fakeSources().service);
-    const editor = await screen.findByRole("list", { name: editorName("pkg/controller/deployment/sync.go") });
+  it("toggles wrapping long lines, remembers it, and keeps it after going back to another location", async () => {
+    show(fakeSources().service, [first, { file: "pkg/controller/utils.go", line: 60 }]);
+    const editor = await screen.findByRole("list", { name: editorName("pkg/controller/utils.go") });
     expect(editor.getAttribute("data-wrap")).toBe("off");
     const wrap = screen.getByRole("switch", { name: "長い行を折り返す" });
     fireEvent.click(wrap);
     expect(editor.getAttribute("data-wrap")).toBe("on");
     expect(localStorage.getItem(wrapStorageKey)).toBe("on");
 
-    const line = screen.getByRole("listitem", { name: "5 行目" });
-    fireEvent.click(within(line).getByRole("button", { name: "syncStatusOnly" }), { ctrlKey: true });
-    const opened = await screen.findByRole("list", { name: editorName("pkg/controller/utils.go") });
-    expect(opened.getAttribute("data-wrap")).toBe("on");
+    fireEvent.click(screen.getByRole("button", { name: "← 前の位置に戻る" }));
+    const back = await screen.findByRole("list", { name: editorName("pkg/controller/deployment/sync.go") });
+    expect(back.getAttribute("data-wrap")).toBe("on");
 
     cleanup();
     show(fakeSources().service);
