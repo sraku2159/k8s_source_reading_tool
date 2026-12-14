@@ -6,6 +6,7 @@ import { ApiProvider } from "./api/ApiProvider";
 import { createApiTransport } from "./api/client";
 import { routes } from "./routes";
 import { toRouteObjects } from "./routing";
+import { UiProvider } from "./ui/UiProvider";
 
 const router = createBrowserRouter(toRouteObjects(routes));
 const transport = createApiTransport();
@@ -16,8 +17,10 @@ if (!root) {
 }
 createRoot(root).render(
   <StrictMode>
-    <ApiProvider transport={transport}>
-      <RouterProvider router={router} />
-    </ApiProvider>
+    <UiProvider>
+      <ApiProvider transport={transport}>
+        <RouterProvider router={router} />
+      </ApiProvider>
+    </UiProvider>
   </StrictMode>,
 );

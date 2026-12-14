@@ -1,4 +1,6 @@
-import { Link, Outlet, useMatches, type Params } from "react-router";
+import { Anchor, AppShell, Breadcrumbs as Trail, Burger, Group, NavLink, Stack, Text } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
+import { Link, Outlet, useLocation, useMatches, type Params } from "react-router";
 
 interface CrumbHandle {
   crumb: (params: Params) => string;
@@ -15,40 +17,82 @@ export function Breadcrumbs() {
   const crumbs = matches.filter((m, i) => matches[i + 1]?.pathname !== m.pathname);
   return (
     <nav aria-label="パンくず">
-      <ol>
+      <Trail component="ol" separator="/" separatorMargin={6} m={0} p={0} style={{ listStyle: "none" }}>
         {crumbs.map((m, i) => {
           const label = (m.handle as CrumbHandle).crumb(m.params);
           return (
-            <li key={m.id}>
+            <Text component="li" key={m.id} size="sm">
               {i === crumbs.length - 1 ? (
                 <span aria-current="page">{label}</span>
               ) : (
-                <Link to={m.pathname}>{label}</Link>
+                <Anchor component={Link} to={m.pathname} inherit>
+                  {label}
+                </Anchor>
               )}
-            </li>
+            </Text>
           );
         })}
-      </ol>
+      </Trail>
     </nav>
   );
 }
 
-/** すべてのページの外枠。 */
+/** サイドバーのナビに並べるページ。to の下のページを開いているあいだは、その項目を選んでいる形で出す。 */
+export const navItems: readonly { to: string; label: string }[] = [
+  { to: "/", label: "全体図" },
+  { to: "/submit", label: "データの送信" },
+  { to: "/traces", label: "トレース" },
+  { to: "/snapshots", label: "スナップショット" },
+  { to: "/breakpoints", label: "ブレークポイント" },
+  { to: "/detailed-functions", label: "詳しく記録する関数" },
+];
+
+/**
+ * pathname を開いているとき、ナビのどの項目を選んでいる形にするか。最も長く一致する to を選ぶ。全体図（/）は、ほかの
+ * どの項目にも当たらないページ（コンポーネントのページなど）で選ぶ。
+ */
+export function activeNavItem(pathname: string): string {
+  const under = (to: string) => pathname === to || pathname.startsWith(`${to}/`);
+  return navItems.find((item) => item.to !== "/" && under(item.to))?.to ?? "/";
+}
+
+/** すべてのページの外枠。上にヘッダー、左にナビ、本文の頭にパンくずを置く。 */
 export function Layout() {
+  const [opened, { toggle, close }] = useDisclosure();
+  const active = activeNavItem(useLocation().pathname);
   return (
-    <>
-      <header>
-        <Link to="/">kaidoku-dev</Link>
-        <Link to="/submit">データの送信</Link>
-        <Link to="/traces">トレース</Link>
-        <Link to="/snapshots">スナップショット</Link>
-        <Link to="/breakpoints">ブレークポイント</Link>
-        <Link to="/detailed-functions">詳しく記録する関数</Link>
-      </header>
-      <Breadcrumbs />
-      <main>
-        <Outlet />
-      </main>
-    </>
+    <AppShell
+      header={{ height: 48 }}
+      navbar={{ width: 220, breakpoint: "sm", collapsed: { mobile: !opened } }}
+      padding="md"
+    >
+      <AppShell.Header>
+        <Group h="100%" px="md" gap="sm">
+          <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="ナビを開く" />
+          <Anchor component={Link} to="/" fw={700} c="inherit" underline="never">
+            kaidoku-dev
+          </Anchor>
+        </Group>
+      </AppShell.Header>
+      <AppShell.Navbar p="xs" component="nav" aria-label="ページ">
+        {navItems.map((item) => (
+          <NavLink
+            key={item.to}
+            component={Link}
+            to={item.to}
+            label={item.label}
+            active={item.to === active}
+            aria-current={item.to === active ? "page" : undefined}
+            onClick={close}
+          />
+        ))}
+      </AppShell.Navbar>
+      <AppShell.Main>
+        <Stack gap="sm">
+          <Breadcrumbs />
+          <Outlet />
+        </Stack>
+      </AppShell.Main>
+    </AppShell>
   );
 }

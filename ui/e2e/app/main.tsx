@@ -10,6 +10,7 @@ import { ApiProvider } from "../../src/api/ApiProvider";
 import { routes } from "../../src/routes";
 import { toRouteObjects } from "../../src/routing";
 import { createFakeTransport } from "../../src/testing/fakeApi";
+import { UiProvider } from "../../src/ui/UiProvider";
 import { fakeServices } from "./fakeServices";
 
 const start = new URLSearchParams(window.location.search).get("route") ?? "/submit";
@@ -22,8 +23,10 @@ if (!root) {
 }
 createRoot(root).render(
   <StrictMode>
-    <ApiProvider transport={transport}>
-      <RouterProvider router={router} />
-    </ApiProvider>
+    <UiProvider>
+      <ApiProvider transport={transport}>
+        <RouterProvider router={router} />
+      </ApiProvider>
+    </UiProvider>
   </StrictMode>,
 );

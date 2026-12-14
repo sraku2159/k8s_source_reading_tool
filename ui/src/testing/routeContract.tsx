@@ -4,6 +4,7 @@ import { createMemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiProvider } from "../api/ApiProvider";
+import { UiProvider } from "../ui/UiProvider";
 import { flattenRoutes, toRouteObjects, urlPattern, type PageRoute } from "../routing";
 import { createFakeTransport } from "./fakeApi";
 
@@ -28,14 +29,16 @@ export function insertRoute(routes: PageRoute[], parentId: string, route: PageRo
 
 /**
  * URL を開いたメモリ上のルーターを描画する。ページは transport の偽のサーバーと話す
- * （既定は、どの RPC も空の応答を返し、イベントを流さないサーバー）。
+ * （デフォルトは、どの RPC も空の応答を返し、イベントを流さないサーバー）。
  */
 export function renderAt(routes: PageRoute[], url: string, transport: Transport = createFakeTransport()) {
   const router = createMemoryRouter(toRouteObjects(routes), { initialEntries: [url] });
   const view = render(
-    <ApiProvider transport={transport}>
-      <RouterProvider router={router} />
-    </ApiProvider>,
+    <UiProvider>
+      <ApiProvider transport={transport}>
+        <RouterProvider router={router} />
+      </ApiProvider>
+    </UiProvider>,
   );
   return { router, view };
 }
