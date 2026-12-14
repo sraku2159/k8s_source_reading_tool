@@ -148,43 +148,58 @@ func create(spec agent.SandboxSpec, ip netip.Addr) (_ *sandbox, err error) {
 	return s, nil
 }
 
-// newNamespace は、名前のない network namespace を作り、その handle を返す。呼んだスレッドの namespace は戻す。
-func newNamespace() (netns.NsHandle, error) {
-	runtime.LockOSThread()
-	orig, err := netns.Get()
-	if err != nil {
-		runtime.UnlockOSThread()
-		return netns.None(), err
-	}
-	defer orig.Close()
-	ns, err := netns.New() // 呼んだスレッドが新しい namespace に入る
+// onLockedThread は、新しい goroutine を1つの OS スレッドに固定して fn を呼ぶ。fn は、スレッドの network namespace を
+// 元に戻せたかを返す。戻せなければスレッドの固定を外さずに goroutine を終え、Go の runtime にスレッドを捨てさせる
+// （ほかの goroutine が違う namespace のスレッドで動かないように）。
+func onLockedThread(fn func() (restored bool, err error)) error {
+	done := make(chan error, 1)
+	go func() {
+		runtime.LockOSThread()
+		restored, err := fn()
+		if restored {
+			runtime.UnlockOSThread()
+		}
+		done <- err
+	}()
+	return <-done
+}
+
+// switchBack は、スレッドの namespace を orig に戻し、戻せたかと誤りを返す。
+func switchBack(orig netns.NsHandle, err error) (bool, error) {
 	if restoreErr := netns.Set(orig); restoreErr != nil {
-		// スレッドの namespace を戻せなければ、スレッドを捨てる（Unlock しないまま goroutine を終えると捨てられる）。
-		return netns.None(), errors.Join(err, fmt.Errorf("restore network namespace: %w", restoreErr))
+		return false, errors.Join(err, fmt.Errorf("restore network namespace: %w", restoreErr))
 	}
-	runtime.UnlockOSThread()
+	return true, err
+}
+
+// newNamespace は、名前のない network namespace を作り、その handle を返す。
+func newNamespace() (netns.NsHandle, error) {
+	ns := netns.None()
+	err := onLockedThread(func() (bool, error) {
+		orig, err := netns.Get()
+		if err != nil {
+			return true, err
+		}
+		defer orig.Close()
+		ns, err = netns.New() // このスレッドが新しい namespace に入る
+		return switchBack(orig, err)
+	})
 	return ns, err
 }
 
-// inNamespace は、呼んだスレッドを s.ns に入れて fn を呼び、元に戻す。fn の中で開いたソケットは s.ns に残る。
+// inNamespace は、s.ns に入れたスレッドで fn を呼ぶ。fn の中で開いたソケットは s.ns に残る。
 func (s *sandbox) inNamespace(fn func() error) error {
-	runtime.LockOSThread()
-	orig, err := netns.Get()
-	if err != nil {
-		runtime.UnlockOSThread()
-		return err
-	}
-	defer orig.Close()
-	if err := netns.Set(s.ns); err != nil {
-		runtime.UnlockOSThread()
-		return err
-	}
-	fnErr := fn()
-	if err := netns.Set(orig); err != nil {
-		return errors.Join(fnErr, fmt.Errorf("restore network namespace: %w", err))
-	}
-	runtime.UnlockOSThread()
-	return fnErr
+	return onLockedThread(func() (bool, error) {
+		orig, err := netns.Get()
+		if err != nil {
+			return true, err
+		}
+		defer orig.Close()
+		if err := netns.Set(s.ns); err != nil {
+			return true, err
+		}
+		return switchBack(orig, fn())
+	})
 }
 
 // wire は、veth を作り、両側の IP と経路を置く。
