@@ -10,11 +10,11 @@ export function FramePosition({ frame }: { frame: Frame | undefined }) {
   const name = shortFunction(frame?.function ?? "") || "（名前の分からない関数）";
   return (
     <>
-      <Code fw={600} title={frame?.function} style={{ wordBreak: "break-all" }}>
+      <Code fw={600} title={frame?.function} style={{ overflowWrap: "anywhere" }}>
         {name}
       </Code>
       {frame?.file ? (
-        <Text span size="xs" c="dimmed" ff="monospace" style={{ wordBreak: "break-all" }}>
+        <Text span size="xs" c="dimmed" ff="monospace" style={{ overflowWrap: "anywhere" }}>
           {` ${frame.file}:${frame.line}`}
         </Text>
       ) : null}

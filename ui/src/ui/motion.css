@@ -1,0 +1,85 @@
+/*
+ * 画面の動き（Issue #521）。動きのライブラリは使わず、CSS のアニメーションとトランジションだけで出す。
+ * 色は Mantine の CSS 変数で指定し、明るい色と暗い色のどちらでも見えるようにする。
+ * 切り替えは 150〜250ms、続く動きは 1.5〜2.5s でゆっくり、控えめにする。
+ * 動きを減らす設定（prefers-reduced-motion: reduce）のときは、ここで足した動きをすべて止める。
+ */
+
+/* 全体図のノード。強調の色が替わるときに、ぱっと替わらず滑らかに移る。 */
+.kd-node {
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease;
+}
+
+/* 全体図で処理が今通っているノード。まわりがゆっくり光る。 */
+.kd-glow {
+  animation: kd-glow 2.2s ease-in-out infinite;
+}
+
+@keyframes kd-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--mantine-color-orange-filled) 0%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 14px 3px color-mix(in srgb, var(--mantine-color-orange-filled) 45%, transparent);
+  }
+}
+
+/* 全体図で処理が通っている線の上を流れる点（PassingEdge）。動きは SVG の animateMotion で付ける。 */
+.kd-flow-dot {
+  fill: var(--mantine-color-orange-filled);
+  stroke: var(--mantine-color-body);
+  stroke-width: 1.5;
+}
+
+/* 記録中のバッジの前の点。ゆっくり明滅する。 */
+.kd-recording-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--mantine-color-yellow-filled);
+  animation: kd-recording 1.8s ease-in-out infinite;
+}
+
+@keyframes kd-recording {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+
+/* ページを移るときのブラウザのクロスフェード（View Transitions）。デフォルトより短くする。 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kd-node {
+    transition: none;
+  }
+
+  .kd-glow,
+  .kd-recording-dot {
+    animation: none;
+  }
+
+  /* animateMotion は CSS では止まらないので、点そのものを隠す（PassingEdge も点を描かない）。 */
+  .kd-flow-dot {
+    display: none;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}

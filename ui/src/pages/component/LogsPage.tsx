@@ -1,9 +1,10 @@
-import { Alert, Paper, Stack, Text, Title } from "@mantine/core";
-import { useEffect, useLayoutEffect, useReducer, useRef, type CSSProperties } from "react";
+import { Alert, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useApi } from "../../api/ApiProvider";
 import {
   describeLogError,
+  filterLogLines,
   formatLogTime,
   initialLogs,
   logsReducer,
@@ -19,7 +20,8 @@ const bottomSlackPx = 8;
 
 /**
  * コンポーネントのログのページ。ビルドのログと実行のログを切り替えて読む（URL の kind=build がビルド、
- * デフォルトは実行）。開いているあいだは、新しいログが下に足されていく。
+ * デフォルトは実行）。開いているあいだは、新しいログが下に足されていく。一覧は画面の高さで切って中を送り、
+ * 文に含む文字列で行を絞り込める。
  */
 export function LogsPage() {
   const { component = "" } = useParams();
@@ -67,6 +69,8 @@ function LogView({ component, kind }: { component: string; kind: LogKind }) {
   const [logs, dispatch] = useReducer(logsReducer, initialLogs);
   const box = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
+  const [query, setQuery] = useState("");
+  const shown = useMemo(() => filterLogLines(logs.lines, query), [logs.lines, query]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -78,13 +82,13 @@ function LogView({ component, kind }: { component: string; kind: LogKind }) {
     return () => controller.abort();
   }, [cluster, component, kind]);
 
-  // 一番下を見ているあいだだけ、新しい行に合わせて下まで送る（上に戻って読んでいるときは動かさない）。
+  // 一番下を見ているあいだだけ、新しい行や絞り込みに合わせて下まで送る（上に戻って読んでいるときは動かさない）。
   useLayoutEffect(() => {
     const el = box.current;
     if (el && atBottom.current) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [logs.lines]);
+  }, [shown]);
   const onScroll = () => {
     const el = box.current;
     if (el) {
@@ -107,24 +111,46 @@ function LogView({ component, kind }: { component: string; kind: LogKind }) {
       ) : logs.lines.length === 0 ? (
         <Text size="sm">まだログがありません。</Text>
       ) : (
-        <Paper withBorder radius="sm" ref={box} onScroll={onScroll} style={{ maxHeight: "70vh", overflow: "auto" }}>
-          <Text
-            component="ol"
-            aria-label="ログの行"
-            ff="monospace"
-            size="xs"
-            m={0}
-            p="xs"
-            style={{ listStyle: "none", whiteSpace: "pre-wrap", wordBreak: "break-all" }}
-          >
-            {logs.lines.map((line, i) => (
-              <li key={logs.dropped + i} style={{ display: "flex", gap: "1ch" }}>
-                <time style={{ flex: "none", color: "var(--mantine-color-dimmed)" }}>{formatLogTime(line.time)}</time>
-                <span>{line.text}</span>
-              </li>
-            ))}
-          </Text>
-        </Paper>
+        <>
+          <Group gap="md" align="center" wrap="wrap">
+            <TextInput
+              aria-label="ログの絞り込み"
+              placeholder="文字列で行を絞り込む（例: error）"
+              value={query}
+              onChange={(e) => setQuery(e.currentTarget.value)}
+              style={{ flex: "1 1 260px", maxWidth: 440 }}
+            />
+            <Text size="sm" c="dimmed" aria-label="表示している行数">
+              {logs.lines.length} 行中 {shown.length} 行
+            </Text>
+          </Group>
+          <Paper withBorder radius="sm" ref={box} onScroll={onScroll} style={{ maxHeight: "70vh", overflow: "auto" }}>
+            {shown.length === 0 ? (
+              <Text size="sm" p="xs">
+                「{query.trim()}」を含む行はありません。
+              </Text>
+            ) : (
+              <Text
+                component="ol"
+                aria-label="ログの行"
+                ff="monospace"
+                size="xs"
+                m={0}
+                p="xs"
+                style={{ listStyle: "none", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+              >
+                {shown.map(({ line, index }) => (
+                  <li key={logs.dropped + index} style={{ display: "flex", gap: "1ch" }}>
+                    <time style={{ flex: "none", color: "var(--mantine-color-dimmed)" }}>
+                      {formatLogTime(line.time)}
+                    </time>
+                    <span>{line.text}</span>
+                  </li>
+                ))}
+              </Text>
+            )}
+          </Paper>
+        </>
       )}
     </>
   );

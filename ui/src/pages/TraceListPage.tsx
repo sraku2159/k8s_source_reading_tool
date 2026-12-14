@@ -5,6 +5,7 @@ import type { TraceSummary } from "../gen/ui/v1/ui_pb";
 import { Loading } from "./component/Loading";
 import { compareCount, comparePair, toggleSelection, traceCompareUrl } from "./trace/compareSelection";
 import { RecordingBadge } from "./trace/RecordingBadge";
+import { RecordingControl } from "./trace/RecordingControl";
 import { kindParam, objectLabel, operationLabel, traceListUrl } from "./trace/traceList";
 import { formatDateTime } from "./trace/traceView";
 import { useTraceList } from "./trace/useTraceList";
@@ -12,6 +13,7 @@ import { useTraceList } from "./trace/useTraceList";
 /**
  * 保存したトレースの一覧。送信した時刻の新しいものから順に並べ、押すとそのトレースを開く。URL の kind
  * （例: ?kind=Deployment）で、送信したオブジェクトの種類を絞る。2つ選ぶと、並べて比べるページを開ける。
+ * 上には、kubectl など画面の外から送るときに記録を始めるボタンを置く（RecordingControl）。
  */
 export function TraceListPage() {
   const [params] = useSearchParams();
@@ -21,10 +23,11 @@ export function TraceListPage() {
       <Title order={1} size="h2">
         トレースの一覧
       </Title>
+      <RecordingControl />
       {kind ? (
         <Text size="sm" aria-label="絞り込み">
           種類が {kind} のトレースだけを出しています。
-          <Anchor component={Link} to={traceListUrl()} inherit>
+          <Anchor component={Link} to={traceListUrl()} viewTransition inherit>
             すべて出す
           </Anchor>
         </Text>
@@ -85,7 +88,7 @@ function CompareLink({ pair, count }: { pair: { a: string; b: string } | undefin
   }
   return (
     <Group>
-      <Button component={Link} to={traceCompareUrl(pair.a, pair.b)}>
+      <Button component={Link} to={traceCompareUrl(pair.a, pair.b)} viewTransition>
         選んだ2つを比較する
       </Button>
     </Group>
@@ -123,7 +126,7 @@ function TraceItem({ trace, first, selected, selectable, onToggle }: TraceItemPr
       />
       <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
         <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-          <Anchor component={Link} to={encodeURIComponent(trace.id)} inherit fw={500}>
+          <Anchor component={Link} to={encodeURIComponent(trace.id)} viewTransition inherit fw={500}>
             {label}
           </Anchor>
           {op ? ` の${op}` : null}

@@ -150,7 +150,7 @@ function StopItem({
             <Text span fw={600} inherit>
               {stop.component}
             </Text>{" "}
-            が <Code style={{ wordBreak: "break-all" }}>{describeStopLocation(stop, breakpoints)}</Code>{" "}
+            が <Code style={{ overflowWrap: "anywhere" }}>{describeStopLocation(stop, breakpoints)}</Code>{" "}
             で止まっています（goroutine {stop.goroutine.toString()}、{formatClock(stop.time)}）
           </Text>
           <Button
@@ -210,7 +210,7 @@ function BreakpointListView({
                 <Stack gap={4}>
                   <Group justify="space-between" gap="xs" wrap="nowrap">
                     <Text size="sm" style={{ minWidth: 0 }}>
-                      {b.component}: <Code style={{ wordBreak: "break-all" }}>{describeLocation(b.location)}</Code>
+                      {b.component}: <Code style={{ overflowWrap: "anywhere" }}>{describeLocation(b.location)}</Code>
                     </Text>
                     <Button
                       color="red"

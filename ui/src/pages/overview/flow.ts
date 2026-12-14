@@ -4,25 +4,25 @@ import type { Component, ComponentState } from "../../gen/ui/v1/ui_pb";
 import type { PositionState } from "./currentPosition";
 import { layoutComponents } from "./layout";
 
-/** 処理の位置から見た箱の役割。current は今通っている箱、previous はその前に通った箱。 */
+/** 処理の位置から見たノードの役割。current は今通っているノード、previous はその前に通ったノード。 */
 export type NodePosition = "current" | "previous";
 
 /**
- * 全体図のコンポーネントの箱に渡すもの。state は、まだ状態が届いていなければ undefined。position は、処理が今
- * 通っているか直前に通った箱なら、その役割。
+ * 全体図のコンポーネントのノードに渡すもの。state は、まだ状態が届いていなければ undefined。position は、処理が今
+ * 通っているか直前に通ったノードなら、その役割。
  */
 export type ComponentNodeData = { name: string; state?: string; position?: NodePosition };
 
-/** 全体図のコンポーネントの箱。 */
+/** 全体図のコンポーネントのノード。 */
 export type ComponentNode = Node<ComponentNodeData, "component">;
 
-/** 箱の大きさと、列と行の間隔（px）。大きさを決めておくと、測る前から箱を描ける。 */
+/** ノードの大きさと、列と行の間隔（px）。大きさを決めておくと、測る前からノードを描ける。中身は約60px なので、上下に余白が残る高さにする。 */
 export const nodeWidth = 200;
-export const nodeHeight = 64;
+export const nodeHeight = 76;
 const columnGap = 280;
 const rowGap = 110;
 
-/** コンポーネントを、依存の順の配置と今の状態を持つ箱にする。 */
+/** コンポーネントを、依存の順の配置と今の状態を持つノードにする。 */
 export function toNodes(components: readonly Component[], states: readonly ComponentState[]): ComponentNode[] {
   return layoutComponents(components).map((cell) => ({
     id: cell.name,
@@ -58,7 +58,7 @@ export function toEdges(components: readonly Component[]): Edge[] {
   return [...edges.values()];
 }
 
-/** 処理の位置にあたる箱に、その役割を付けた新しい箱の一覧を返す。 */
+/** 処理の位置にあたるノードに、その役割を付けた新しいノードの一覧を返す。 */
 export function highlightNodes(nodes: readonly ComponentNode[], position: PositionState): ComponentNode[] {
   return nodes.map((n) => {
     const role = nodePosition(n.id, position);
@@ -76,10 +76,28 @@ function nodePosition(name: string, { current, previous }: PositionState): NodeP
 /** 処理が通ったつながりの線の見た目。 */
 const passedEdgeStyle = { stroke: "var(--mantine-color-orange-filled)", strokeWidth: 3 };
 
+/** 処理が通っているつながりの線の種類の名前。図はこの種類の線を、点が流れる線で描く（PassingEdge）。 */
+export const passingEdgeType = "passing";
+
+/**
+ * 処理が線を流れる向き。forward は線を引いた向き（つながる元からつながる先）、backward はその逆。
+ * 処理は直前のコンポーネントから今のコンポーネントへ流れるので、線の元が直前のコンポーネントなら forward にする。
+ */
+export type FlowDirection = "forward" | "backward";
+
+/** 処理が通っているつながりの線に付けるもの。 */
+export type PassingEdgeData = { passed: true; direction: FlowDirection };
+
+/** 直前のコンポーネント previous から処理が来たとき、線 edge の上を処理が流れる向きを返す。 */
+export function flowDirection(edge: Pick<Edge, "source">, previous: string): FlowDirection {
+  return edge.source === previous ? "forward" : "backward";
+}
+
 /**
  * 直前に通ったコンポーネントと今のコンポーネントを結ぶ線を強調した、新しい線の一覧を返す。線の向きは問わない
  * （つながりは依存する側から引くが、処理はどちら向きにも流れる。たとえば watch で kube-apiserver から
  * kube-scheduler へ届く処理は、kube-scheduler から kube-apiserver への線を通る）。両向きの線があれば両方を強調する。
+ * 強調した線には、処理が流れる向きを付け、点が流れる線の種類にする。
  */
 export function highlightEdges(edges: readonly Edge[], { current, previous }: PositionState): Edge[] {
   if (current === undefined || previous === undefined) {
@@ -88,7 +106,13 @@ export function highlightEdges(edges: readonly Edge[], { current, previous }: Po
   const ends = new Set([current.component, previous]);
   return edges.map((e) =>
     ends.has(e.source) && ends.has(e.target) && e.source !== e.target
-      ? { ...e, animated: true, className: "passed", style: passedEdgeStyle, data: { ...e.data, passed: true } }
+      ? {
+          ...e,
+          type: passingEdgeType,
+          className: "passed",
+          style: passedEdgeStyle,
+          data: { ...e.data, passed: true, direction: flowDirection(e, previous) } satisfies PassingEdgeData,
+        }
       : e,
   );
 }

@@ -86,7 +86,7 @@ function GoroutineItem({
           {goroutine.start ? (
             <Text size="xs" c="dimmed">
               goroutine を始めた関数{" "}
-              <Code title={goroutine.start} style={{ wordBreak: "break-all" }}>
+              <Code title={goroutine.start} style={{ overflowWrap: "anywhere" }}>
                 {shortFunction(goroutine.start)}
               </Code>
             </Text>
@@ -122,7 +122,8 @@ function StackView({ reader, goroutine }: { reader: DumpReader; goroutine: bigin
             load={load}
             component={reader.component}
           />
-          <Group>
+          {/* フレームの並び（左に xl の余白）と左をそろえる。 */}
+          <Group pl="xl">
             <Button variant="default" onClick={() => setTick((t) => t + 1)}>
               スタックを開き直す
             </Button>

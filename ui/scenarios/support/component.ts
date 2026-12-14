@@ -182,11 +182,32 @@ export const flagLoadedCell = (row: Locator) => row.getByRole("cell").nth(2);
 /** feature gate の行の「起動時に読んだ値」の列（有効、デフォルト値、ステージ、起動時に読んだ値、KEP の4つめ）。 */
 export const gateLoadedCell = (row: Locator) => row.getByRole("cell").nth(3);
 
-/** component の設定値のページを開き、一覧が出るまで待つ。 */
+/**
+ * 設定値の一覧（または feature gate の一覧）で「デフォルトから変えたものだけ」をオフにし、すべての行を表に出す
+ * （ページを開いた直後は、デフォルトから変えたものだけを出す）。
+ */
+export async function showAllSettings(region: Locator): Promise<void> {
+  await region.getByRole("switch", { name: "デフォルトから変えたものだけ" }).setChecked(false);
+  await expect(region.getByRole("table")).toBeVisible();
+}
+
+/**
+ * ページ全体が画面の高さの 1.6 倍までに収まっていることを確かめる。設定値、feature gate、ログの一覧は 70vh で切って中を
+ * スクロールさせるので、すべての行を出してもページは縦に伸びない（#523。Mac の確認では設定値のページが約 14,000px あった）。
+ */
+export async function expectPageFitsScreen(page: Page, what: string): Promise<void> {
+  const { scroll, inner } = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollHeight,
+    inner: window.innerHeight,
+  }));
+  expect(scroll, `${what} のページの高さ（画面の高さ ${inner}px）`).toBeLessThanOrEqual(inner * 1.6);
+}
+
+/** component の設定値のページを開き、すべての行を出した一覧が出るまで待つ。 */
 export async function openSettings(page: Page, component: string, sub = ""): Promise<Locator> {
   await page.goto(`/components/${component}${sub ? `/${sub}` : ""}`);
   const region = settingsRegion(page, sub === "feature-gates" ? "feature gate" : "設定値");
-  await expect(region.getByRole("table")).toBeVisible();
+  await showAllSettings(region);
   return region;
 }
 

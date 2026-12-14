@@ -237,7 +237,7 @@ function FrameItem({
   const { frame } = flow;
   const name = shortFunction(frame.function) || "（名前の分からない関数）";
   return (
-    <li style={frameRowStyle}>
+    <li style={frameRowStyle} aria-label={`関数 ${name}`}>
       <Text size="sm" style={{ overflowWrap: "anywhere" }}>
         <Code title={frame.function}>{name}</Code>
         {frame.file ? (

@@ -68,11 +68,18 @@ async function deploymentSyncStep(request: APIRequestContext) {
 /** ステップのページの、呼び出し元から順の関数の並び。 */
 const callerFirstList = (page: Page) => page.getByRole("list", { name: "呼び出し元から順の関数" });
 
-/** 関数の流れのうち、主要な関数（折りたたまない行）の名前を順に返す。 */
+/** 関数の流れの、関数の行（aria-label が「関数 名前」）。行の中の HTML の作りには頼らない。 */
+const frameItems = (scope: Locator) => scope.getByRole("listitem", { name: /^関数 / });
+
+/**
+ * 関数の流れのうち、主要な関数（折りたたまない行）の名前を順に返す。折りたたんだ関数を開く前に呼ぶ（開くと、
+ * その中の関数の行も数に入る）。
+ */
 async function mainFrameNames(flow: Locator): Promise<string[]> {
-  const codes = flow.locator(":scope > li > code");
-  await expect(codes.first()).toBeVisible();
-  return codes.allTextContents();
+  const items = frameItems(flow);
+  await expect(items.first()).toBeVisible();
+  const labels = await items.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? ""));
+  return labels.map((label) => label.replace(/^関数 /, ""));
 }
 
 /** frame の短い名前のフレームの「引数とローカル変数」を開く。値を読み終えるまでボタンは出ない。 */
@@ -211,7 +218,7 @@ test("ステップの中の関数の流れを開く", async ({ page, request }) 
   await folded.click();
   await expect(folded).toHaveAttribute("aria-expanded", "true");
   const inner = flow.getByRole("list", { name: "折りたたんだ関数" }).first();
-  await expect(inner.locator(":scope > li > code").first()).toBeVisible();
+  await expect(frameItems(inner).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 

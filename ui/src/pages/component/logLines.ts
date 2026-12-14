@@ -1,11 +1,12 @@
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { Code } from "@connectrpc/connect";
 import type { LogLine } from "../../gen/ui/v1/ui_pb";
+import { matchesQuery } from "./textQuery";
 
 /** ログの種類（api/ui/v1 の WatchLogsRequest.kind）。 */
 export type LogKind = "build" | "run";
 
-/** URL の kind の値からログの種類を決める。build のほかは、既定の run にする。 */
+/** URL の kind の値からログの種類を決める。build のほかは、デフォルトの run にする。 */
 export function parseLogKind(value: string | null): LogKind {
   return value === "build" ? "build" : "run";
 }
@@ -72,6 +73,17 @@ export function logsReducer(state: LogsState, event: LogStreamEvent): LogsState 
     case "failed":
       return { ...state, error: event.error };
   }
+}
+
+/** 絞り込んだログの1行。index は、絞り込む前の行の並びでの位置（表示の key に使う）。 */
+export interface ShownLogLine {
+  line: LogLine;
+  index: number;
+}
+
+/** 文に query を含む行だけを、並びを保って返す（大文字と小文字は区別しない）。query が空なら、すべての行を返す。 */
+export function filterLogLines(lines: readonly LogLine[], query: string): ShownLogLine[] {
+  return lines.map((line, index) => ({ line, index })).filter(({ line }) => matchesQuery(query, [line.text]));
 }
 
 /** ログの時刻を、ブラウザの地域の時刻で HH:MM:SS にする。 */

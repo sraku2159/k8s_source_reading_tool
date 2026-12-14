@@ -1,12 +1,21 @@
 import { Badge, Code, Paper, Text, useComputedColorScheme } from "@mantine/core";
-import { Handle, Position, ReactFlow, type NodeProps, type NodeTypes } from "@xyflow/react";
+import { Handle, Position, ReactFlow, type EdgeTypes, type NodeProps, type NodeTypes } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useMemo, type CSSProperties } from "react";
 import { Link } from "react-router";
 import { stateLabel } from "../../cluster/componentState";
 import type { Component, ComponentState } from "../../gen/ui/v1/ui_pb";
 import type { PositionState } from "./currentPosition";
-import { highlightEdges, highlightNodes, toEdges, toNodes, type ComponentNode, type NodePosition } from "./flow";
+import {
+  highlightEdges,
+  highlightNodes,
+  passingEdgeType,
+  toEdges,
+  toNodes,
+  type ComponentNode,
+  type NodePosition,
+} from "./flow";
+import { PassingEdge } from "./PassingEdge";
 import { stateColor } from "./stateColor";
 
 /**
@@ -20,6 +29,14 @@ const positionBackgrounds: Record<NodePosition, string> = {
 const positionLabels: Record<NodePosition, string> = { current: "処理が通過中", previous: "直前に通過" };
 
 /**
+ * ノードの class。kd-node で色が替わるときに滑らかに移り、今通っているノードは kd-glow でゆっくり光らせる
+ * （ui/motion.css）。
+ */
+function nodeClassName(position: NodePosition | undefined): string {
+  return position === "current" ? "nopan kd-node kd-glow" : "nopan kd-node";
+}
+
+/**
  * コンポーネントのノード。名前と今の状態を出し、押すと詳細ページに移る。処理が今通っているか直前に通ったノードは、背景の
  * 色を替え、そのことを書く。つながりの線は、依存する側の左から出て、つながる先の右に入る（依存先ほど左の列に置くため）。
  */
@@ -31,7 +48,7 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
   // ようにする。
   return (
     <div
-      className="nopan"
+      className={nodeClassName(data.position)}
       data-state={data.state}
       data-position={data.position}
       style={{
@@ -47,6 +64,7 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
       <Handle type="target" position={Position.Right} isConnectable={false} />
       <Link
         to={`/components/${data.name}`}
+        viewTransition
         style={{
           display: "flex",
           flexDirection: "column",
@@ -59,7 +77,7 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
           textDecoration: "none",
         }}
       >
-        <Text component="strong" size="sm" fw={700} lh={1.2} style={{ wordBreak: "break-all" }}>
+        <Text component="strong" size="sm" fw={700} lh={1.2} style={{ overflowWrap: "anywhere" }}>
           {data.name}
         </Text>
         <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -85,6 +103,7 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
 }
 
 const nodeTypes: NodeTypes = { component: ComponentBox };
+const edgeTypes: EdgeTypes = { [passingEdgeType]: PassingEdge };
 
 /**
  * コンポーネントとそのつながりの図。配置は依存の順から決め、利用者には動かさせない。処理が今通っているコンポーネントと、
@@ -116,6 +135,7 @@ export function ComponentDiagram({
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
           nodesDraggable={false}
           nodesConnectable={false}
           nodesFocusable={false}
@@ -123,15 +143,23 @@ export function ComponentDiagram({
           elementsSelectable={false}
           fitView
           className={colorScheme}
-          style={transparentBackground}
+          style={flowColors}
         />
       </div>
     </Paper>
   );
 }
 
-/** 図の背景を透かして、まわりの枠（Paper）と同じ色にする。React Flow の暗い色の背景は Mantine の暗い色と少し違うため。 */
-const transparentBackground = { "--xy-background-color": "transparent" } as CSSProperties;
+/**
+ * 図の色を Mantine の色に合わせる。背景は透かして、まわりの枠（Paper）と同じ色にする（React Flow の暗い色の背景は
+ * Mantine の暗い色と少し違う）。通っていない線は、暗い色でも見えるよう、明るい色と暗い色のどちらでも読める灰色にする。
+ * 右下の React Flow の表示の背景も、画面の背景の色にする。
+ */
+const flowColors = {
+  "--xy-background-color": "transparent",
+  "--xy-edge-stroke": "var(--mantine-color-gray-5)",
+  "--xy-attribution-background-color": "var(--mantine-color-body)",
+} as CSSProperties;
 
 /** 処理が今通っているコンポーネントと関数。強調が出たり消えたりしても図がずれないよう、通っていなくても行を残す。 */
 function PositionCaption({ position: { current } }: { position: PositionState }) {
@@ -139,7 +167,7 @@ function PositionCaption({ position: { current } }: { position: PositionState })
     <Text component="div" size="sm" aria-label="処理の現在地" px="sm" py={6}>
       {current === undefined ? "処理の現在地: なし" : `処理の現在地: ${current.component}`}
       {current === undefined || current.function === "" ? null : (
-        <Code ml="xs" style={{ wordBreak: "break-all" }}>
+        <Code ml="xs" style={{ overflowWrap: "anywhere" }}>
           {current.function}
         </Code>
       )}

@@ -169,3 +169,24 @@ describe("ComponentPage links to the logs", () => {
     expect(router.state.location.search).toBe("?kind=build");
   });
 });
+
+describe("LogsPage filtering", () => {
+  it("keeps only the lines containing the text and keeps adding new matching lines", async () => {
+    const feed = createLogFeed(() => [
+      { time: at(9, 0, 1), text: "starting etcd" },
+      { time: at(9, 0, 2), text: "Listening on 127.0.0.1:2379" },
+    ]);
+    renderAt(routes, "/components/etcd/logs", createFakeTransport({ cluster: { watchLogs: feed.watchLogs } }));
+    await screen.findByText("Listening on 127.0.0.1:2379");
+    fireEvent.change(screen.getByRole("textbox", { name: "ログの絞り込み" }), { target: { value: "listening" } });
+    expect(shownLines()).toEqual(["09:00:02 Listening on 127.0.0.1:2379"]);
+    expect(screen.getByLabelText("表示している行数").textContent).toBe("2 行中 1 行");
+
+    act(() => feed.push({ time: at(9, 0, 3), text: "ready" }, { time: at(9, 0, 4), text: "listening on peer" }));
+    await screen.findByText("listening on peer");
+    expect(shownLines()).toEqual(["09:00:02 Listening on 127.0.0.1:2379", "09:00:04 listening on peer"]);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "ログの絞り込み" }), { target: { value: "nothing" } });
+    expect(screen.getByText("「nothing」を含む行はありません。")).toBeTruthy();
+  });
+});
