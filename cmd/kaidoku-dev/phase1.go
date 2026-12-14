@@ -26,6 +26,11 @@ const (
 
 	buildBox   = "build"
 	backendBox = "backend"
+
+	// nodePodCIDR は、模擬する Node が Pod に IP を配る範囲（Node の spec.podCIDR）。pod-network の権限を持つ箱の
+	// エージェントが、Pod のサンドボックスにこの範囲から IP を配る（docs/decisions/0024-pod-sandbox-and-node-runtime.md）。
+	// kube-proxy の --cluster-cidr（components.yaml）の中にあることはテストで確かめる。
+	nodePodCIDR = "10.244.0.0/24"
 )
 
 // phase1Images は、フェーズ1の箱のイメージ（0013 の「決めたこと」の2、0015 の「決めたこと」の1）。
@@ -51,6 +56,7 @@ func phase1Definition(components []domain.ComponentName, images phase1Images) (d
 // boxCommand は、フェーズ1の箱のコンテナで PID 1 として動かすコマンド（container.Config.Command）を返す。
 //   - コンポーネントの箱: そのコンポーネントを置いたエージェント。コンポーネントは 0.0.0.0 で待ち受け、箱の IP を
 //     広告し、ほかのコンポーネントを箱の名前で引く。追跡は eBPF、デバッガとダンプの開き方は Delve、ダンプは gcore。
+//     pod-network の権限を持つ箱（模擬する Node）では、Pod のサンドボックスも作る（nodePodCIDR から IP を配る）。
 //   - ビルドの箱: すべてのコンポーネントをビルドするエージェント。作業用のディレクトリは共有の置き場に置き、
 //     できたバイナリをコンポーネントの箱から読めるようにする。
 //   - バックエンドの箱: バックエンドの箱のサブコマンド（backendBoxCommand）。
@@ -94,6 +100,9 @@ func boxCommand(set domain.BoxSet, box domain.Box) []string {
 		)
 		for _, c := range slices.Sorted(maps.Keys(hosts)) {
 			args = append(args, "-host", string(c)+"="+hosts[c])
+		}
+		if slices.Contains(box.Permissions, domain.PermissionPodNetwork) {
+			args = append(args, "-use", "sandbox=netns", "-pod-cidr", nodePodCIDR)
 		}
 		return args
 	case domain.WorkloadBuild:

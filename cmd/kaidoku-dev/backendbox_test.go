@@ -16,6 +16,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc/agentrpctest"
+	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
@@ -172,7 +173,7 @@ func TestServeBackendBox(t *testing.T) {
 	go func() { _, _ = io.Copy(io.Discard, out) }()
 
 	base := strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(uiLine, "UI と API: ")), "/")
-	expectControlPlane(t, base)
+	expectControlPlane(t, base, len(catalogfake.ControlPlane()))
 	// 記録は、箱のエージェント越しの追跡の方式で組み立てる。起動する前は、動いているコンポーネントがないので断る。
 	traces := uiv1connect.NewTraceServiceClient(http.DefaultClient, base+"/api")
 	if _, err := traces.StartRecording(t.Context(), connect.NewRequest(&uiv1.StartRecordingRequest{})); connect.CodeOf(err) != connect.CodeFailedPrecondition ||

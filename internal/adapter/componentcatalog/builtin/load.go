@@ -17,8 +17,8 @@ import (
 //go:embed components.yaml
 var componentsYAML []byte
 
-// ControlPlane は、フェーズ1のコントロールプレーンの定義を返す。起動の順番は etcd、kube-apiserver、
-// kube-controller-manager と kube-scheduler（local-up-cluster.sh と同じ）。呼ぶたびに新しい値を返す。組み込みの定義が
+// ControlPlane は、フェーズ1のコントロールプレーンと kube-proxy の定義を返す。起動の順番は etcd、kube-apiserver、
+// kube-controller-manager と kube-scheduler と kube-proxy（local-up-cluster.sh と同じ）。呼ぶたびに新しい値を返す。組み込みの定義が
 // 読めないのはプログラムの誤りなので（テストで確かめる）、そのときは panic する。
 func ControlPlane() []domain.ComponentDefinition {
 	defs, err := Load(componentsYAML)

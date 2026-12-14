@@ -75,6 +75,7 @@ COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
 ENV MISE_DATA_DIR=/srv/kaidoku/mise MISE_CACHE_DIR=/srv/kaidoku/mise/cache
 
 FROM base AS component
+# iptables と nftables は、kube-proxy が規則を書くのに使う（kube-proxy の箱、docs/decisions/0024-pod-sandbox-and-node-runtime.md）。
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends gdb \
+    && apt-get install -y --no-install-recommends gdb iptables nftables \
     && rm -rf /var/lib/apt/lists/*

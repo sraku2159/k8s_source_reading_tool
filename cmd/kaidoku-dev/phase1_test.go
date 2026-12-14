@@ -3,19 +3,21 @@ package main
 import (
 	"errors"
 	"io"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
 
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/container"
+	kubenodes "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/nodesimulator/kubernetes"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 func phase1TestComponents() []domain.ComponentName {
 	return []domain.ComponentName{
 		componentbuiltin.KubeScheduler, componentbuiltin.Etcd,
-		componentbuiltin.KubeAPIServer, componentbuiltin.KubeControllerManager,
+		componentbuiltin.KubeAPIServer, componentbuiltin.KubeControllerManager, componentbuiltin.KubeProxy,
 	}
 }
 
@@ -71,8 +73,13 @@ func TestPhase1Definition(t *testing.T) {
 			if !b.Mounts[0].ReadOnly {
 				t.Errorf("box %s writes the shared volume", b.Name)
 			}
-			if !slices.Equal(b.Permissions, []domain.Permission{domain.PermissionEBPF, domain.PermissionPtrace}) {
-				t.Errorf("box %s permissions %v, want ebpf and ptrace", b.Name, b.Permissions)
+			// kube-proxy の箱（模擬する Node）だけが、Pod のサンドボックスを作る pod-network の権限も持つ（0024）。
+			want := []domain.Permission{domain.PermissionEBPF, domain.PermissionPtrace}
+			if w.Component == componentbuiltin.KubeProxy {
+				want = append(want, domain.PermissionPodNetwork)
+			}
+			if !slices.Equal(b.Permissions, want) {
+				t.Errorf("box %s permissions %v, want %v", b.Name, b.Permissions, want)
 			}
 		default:
 			if b.Mounts[0].ReadOnly || len(b.Permissions) > 0 {
@@ -171,6 +178,14 @@ func TestBoxCommandsAreAgentOptions(t *testing.T) {
 					t.Errorf("box %s uses %s=%q, want %s", b.Name, point, opts.use[point], impl)
 				}
 			}
+			// Pod のサンドボックスは、pod-network の権限を持つ箱（kube-proxy、模擬する Node）だけが作る。
+			node := w.Component == componentbuiltin.KubeProxy
+			if got := slices.Contains(b.Permissions, domain.PermissionPodNetwork); got != node {
+				t.Errorf("box %s has pod-network %v, want %v", b.Name, got, node)
+			}
+			if got := opts.use["sandbox"] == "netns" && opts.podCIDR == nodePodCIDR; got != node {
+				t.Errorf("box %s sandbox %q pod CIDR %q, want sandboxes from %s: %v", b.Name, opts.use["sandbox"], opts.podCIDR, nodePodCIDR, node)
+			}
 		case domain.WorkloadBuild:
 			if len(opts.components) != len(def.Topology.Replicas) {
 				t.Errorf("build box components %v, want all of %v", opts.components, def.Topology.Replicas)
@@ -179,5 +194,37 @@ func TestBoxCommandsAreAgentOptions(t *testing.T) {
 				t.Errorf("build box work dir %q, want it on the shared volume", opts.workDir)
 			}
 		}
+	}
+}
+
+// kube-proxy は模擬する Node の名前で動き、その Node が Pod に配る範囲は kube-proxy の --cluster-cidr の中にある。
+func TestKubeProxyMatchesSimulatedNode(t *testing.T) {
+	var args []string
+	for _, d := range componentbuiltin.ControlPlane() {
+		if d.Name == componentbuiltin.KubeProxy {
+			args = d.Args
+		}
+	}
+	if args == nil {
+		t.Fatal("no kube-proxy in the built-in components")
+	}
+	flag := func(name string) string {
+		for _, a := range args {
+			if v, ok := strings.CutPrefix(a, "--"+name+"="); ok {
+				return v
+			}
+		}
+		return ""
+	}
+	if got := flag("hostname-override"); got != kubenodes.DefaultNodeName {
+		t.Errorf("kube-proxy --hostname-override=%q, want the simulated node %q", got, kubenodes.DefaultNodeName)
+	}
+	cluster, err := netip.ParsePrefix(flag("cluster-cidr"))
+	if err != nil {
+		t.Fatalf("kube-proxy --cluster-cidr: %v", err)
+	}
+	pods := netip.MustParsePrefix(nodePodCIDR)
+	if !cluster.Contains(pods.Addr()) || pods.Bits() < cluster.Bits() {
+		t.Errorf("node pod CIDR %s is not inside kube-proxy's --cluster-cidr %s", pods, cluster)
 	}
 }

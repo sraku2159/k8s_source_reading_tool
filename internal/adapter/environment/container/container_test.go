@@ -534,7 +534,7 @@ func TestNewNeedsTheCommandAndCredentialWriter(t *testing.T) {
 	}
 }
 
-// Pod を模擬する Node の箱だけが、ネットワークの権限と ip_forward を持つ。
+// Pod を模擬する Node の箱だけが、ネットワークの権限と ip_forward、route_localnet を持つ。
 func TestCreateGivesPodNetworkToNodeBox(t *testing.T) {
 	d := newFakeDocker()
 	env := newEnvironment(t, d)
@@ -550,7 +550,7 @@ func TestCreateGivesPodNetworkToNodeBox(t *testing.T) {
 	if !ok {
 		t.Fatal("no container kaidoku-test-node-0")
 	}
-	want := "--cap-add NET_ADMIN --cap-add SYS_ADMIN --sysctl net.ipv4.ip_forward=1"
+	want := "--cap-add NET_ADMIN --cap-add SYS_ADMIN --sysctl net.ipv4.ip_forward=1 --sysctl net.ipv4.conf.all.route_localnet=1"
 	if got := strings.Join(node.args, " "); !strings.Contains(got, want) {
 		t.Errorf("create of node-0 lacks %q:\n%s", want, got)
 	}

@@ -85,6 +85,7 @@ func TestDataMatchesGoNames(t *testing.T) {
 		builtin.KubeAPIServer:         {sourcebuiltin.SourceKubernetes, kubebuilder.Name},
 		builtin.KubeControllerManager: {sourcebuiltin.SourceKubernetes, kubebuilder.Name},
 		builtin.KubeScheduler:         {sourcebuiltin.SourceKubernetes, kubebuilder.Name},
+		builtin.KubeProxy:             {sourcebuiltin.SourceKubernetes, kubebuilder.Name},
 	}
 	defs := builtin.ControlPlane()
 	if len(defs) != len(want) {

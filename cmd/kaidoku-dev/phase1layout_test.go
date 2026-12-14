@@ -45,6 +45,8 @@ otherBoxes:
     workload: backend
     provider: other
     image: bk
+componentPermissions:
+  - {component: kube-apiserver, permissions: [ptrace, pod-network]}
 `
 
 func layoutTestFull() runtimeLayout {
@@ -64,6 +66,9 @@ func layoutTestFull() runtimeLayout {
 				Mounts: []mountTemplate{{Volume: "cache", Path: "/cache"}}},
 			{Name: "backend", Workload: domain.WorkloadBackend, Provider: "other", Image: "bk"},
 		},
+		ComponentPermissions: map[domain.ComponentName][]domain.Permission{
+			"kube-apiserver": {domain.PermissionPtrace, domain.PermissionPodNetwork},
+		},
 	}
 }
 
@@ -73,7 +78,8 @@ func TestLoadLayout(t *testing.T) {
 "componentBox":{"provider":"container","image":"comp","mounts":[{"volume":"shared","path":"/srv","readOnly":true},
 {"volume":"data","path":"/var/lib/x","perBox":true}],"permissions":["ebpf","ptrace"]},
 "otherBoxes":[{"name":"build","workload":"build","provider":"container","image":"bld","mounts":[{"volume":"cache","path":"/cache"}]},
-{"name":"backend","workload":"backend","provider":"other","image":"bk"}]}`
+{"name":"backend","workload":"backend","provider":"other","image":"bk"}],
+"componentPermissions":[{"component":"kube-apiserver","permissions":["ptrace","pod-network"]}]}`
 	for name, in := range map[string]string{"yaml": layoutTestYAML, "json": asJSON} {
 		t.Run(name, func(t *testing.T) {
 			got, err := loadLayout([]byte(in))
@@ -105,6 +111,11 @@ func TestLoadLayoutRejects(t *testing.T) {
 		"empty provider":           {"provider: other", "provider: \"\"", true},
 		"empty image":              {"image: bk", "image: \"\"", true},
 		"no component box":         {"componentBox:", "unusedBox:", false},
+		"unknown extra permission": {"[ptrace, pod-network]", "[ptrace, root]", true},
+		"no extra permissions":     {"[ptrace, pod-network]", "[]", true},
+		"extra without component":  {"component: kube-apiserver,", "", true},
+		"extra twice": {"  - {component: kube-apiserver, permissions: [ptrace, pod-network]}\n",
+			"  - {component: kube-apiserver, permissions: [ptrace, pod-network]}\n  - {component: kube-apiserver, permissions: [ebpf]}\n", true},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -140,18 +151,19 @@ func TestExpandLayout(t *testing.T) {
 		return domain.Box{Name: name, Kind: domain.BoxContainer, Provider: "container", Image: image,
 			Workloads: []domain.Workload{w}, Mounts: mounts, Permissions: perms}
 	}
-	comp := func(name domain.ComponentName) domain.Box {
+	comp := func(name domain.ComponentName, extra ...domain.Permission) domain.Box {
 		w := domain.ComponentWorkload(name, 0)
 		return box(w.String(), "img-comp", w, []domain.Mount{
 			{Volume: "shared", Path: "/srv", ReadOnly: true},
 			{Volume: "data-" + w.String(), Path: "/var/lib/x"},
-		}, domain.PermissionEBPF, domain.PermissionPtrace)
+		}, append([]domain.Permission{domain.PermissionEBPF, domain.PermissionPtrace}, extra...)...)
 	}
 	want := domain.RuntimeDefinition{
 		Name:     "lab",
 		Topology: domain.Topology{Replicas: map[domain.ComponentName]int{"etcd": 1, "kube-apiserver": 1}},
 		Placement: []domain.Box{
-			comp("etcd"), comp("kube-apiserver"),
+			// kube-apiserver の箱には、型の権限のあとに、まだない pod-network だけを足す。
+			comp("etcd"), comp("kube-apiserver", domain.PermissionPodNetwork),
 			box("build", "img-bld", domain.Workload{Kind: domain.WorkloadBuild}, []domain.Mount{{Volume: "cache", Path: "/cache"}}),
 			box("backend", "img-bk", domain.Workload{Kind: domain.WorkloadBackend}, []domain.Mount{}),
 		},
@@ -162,6 +174,9 @@ func TestExpandLayout(t *testing.T) {
 	}
 	if !reflect.DeepEqual(def, want) {
 		t.Errorf("expandLayout =\n%+v\nwant\n%+v", def, want)
+	}
+	if !slices.Equal(l.ComponentBox.Permissions, []domain.Permission{domain.PermissionEBPF, domain.PermissionPtrace}) {
+		t.Errorf("expandLayout changed the component box's permissions to %v", l.ComponentBox.Permissions)
 	}
 	if !slices.Equal(in, []domain.ComponentName{"kube-apiserver", "etcd"}) {
 		t.Errorf("expandLayout changed its input to %v", in)

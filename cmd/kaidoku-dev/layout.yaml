@@ -42,3 +42,8 @@ otherBoxes:
     mounts:
       - {volume: shared, path: /srv/kaidoku}
       - {volume: data, path: /var/lib/kaidoku, perBox: true}
+
+# kube-proxy の箱は Node を模擬する（docs/decisions/0024-pod-sandbox-and-node-runtime.md）。kube-proxy が iptables か
+# nftables の規則を書き、エージェントが Pod のサンドボックスを作るので、pod-network の権限を足す。
+componentPermissions:
+  - {component: kube-proxy, permissions: [pod-network]}

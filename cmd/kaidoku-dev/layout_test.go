@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/container"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -52,6 +53,19 @@ func TestLayoutMatchesBoxCommand(t *testing.T) {
 		t.Errorf("backend box %+v, want one named %q", b, backendBox)
 	} else {
 		check("backend box", b, true)
+	}
+}
+
+// 組み込みの型で権限を足すコンポーネントは、組み込みのコンポーネントにある（名前の書き間違いで黙って使われなくならない）。
+func TestLayoutComponentPermissionsNameBuiltinComponents(t *testing.T) {
+	names := map[domain.ComponentName]bool{}
+	for _, d := range componentbuiltin.ControlPlane() {
+		names[d.Name] = true
+	}
+	for c := range phase1Layout().ComponentPermissions {
+		if !names[c] {
+			t.Errorf("layout.yaml gives permissions to %q, which is not a built-in component", c)
+		}
 	}
 }
 
