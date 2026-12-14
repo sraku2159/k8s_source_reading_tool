@@ -1,0 +1,15 @@
+package main
+
+import "fmt"
+
+// 書き換えで足した3行
+// 2行目
+// 3行目
+func target(n int) int {
+	fmt.Println("edited", n)
+	return n * 3
+}
+
+func main() {
+	fmt.Println(target(21))
+}

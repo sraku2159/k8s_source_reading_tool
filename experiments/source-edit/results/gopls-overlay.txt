@@ -1,0 +1,5 @@
+# goplsoverlay の出力（gopls v0.24.0、Go 1.26.2、2026-12-14）。
+# 呼び出し: goplsoverlay gopls sample/src sample/src/main.go sample/edits/main.go.edited 14 14
+# 行と列は書き換えたあとの中身（sample/edits/main.go.edited）の target(21) の呼び出し。LSP の line は0から数える。
+disk: null
+edited: [{"range":{"end":{"character":11,"line":7},"start":{"character":5,"line":7}},"uri":"file:///.../sample/src/main.go"}]
