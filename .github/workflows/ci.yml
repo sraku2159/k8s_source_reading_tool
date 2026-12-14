@@ -7,19 +7,15 @@
 #   go:embed の対象でもあるので、どのファイルが入力かを一覧で持つと漏れるため。
 # - Go の側だけを変えたときは UI の lint、型の検査、ビルド、テストを飛ばし、UI だけを変えたときは Go のものを飛ばす。
 #   .proto と生成の設定、mise.toml、このファイルを変えたときは両方を動かす。.proto の生成の検査はいつも動かす。
-# - 同じ PR（main は main）の古い実行は止める（concurrency）。
+# - draft の PR では動かさない（types と if）。作業中は draft にし、手元でテストとビルドを通してから draft を外す。
+# - main への push では動かさない。マージの前に PR を main に追いつかせ、手元で検証を通す（docs/development/workflow.md）。
+# - 同じ PR の古い実行は止める（concurrency）。
 name: CI
 
 on:
   pull_request:
-    paths:
-      - "**"
-      - "!docs/**"
-      - "!**.md"
-      # ui/ の .md は prettier の検査の対象。
-      - "ui/**.md"
-  push:
-    branches: [main]
+    # draft の PR では動かさない。draft を外したとき（ready_for_review）に動く。
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "**"
       - "!docs/**"
@@ -36,6 +32,7 @@ concurrency:
 
 jobs:
   check:
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -46,20 +43,10 @@ jobs:
 
       - name: 変えたものを調べる
         id: changes
-        env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           all() { echo "go=true" >> "$GITHUB_OUTPUT"; echo "ui=true" >> "$GITHUB_OUTPUT"; echo "比べる相手がないので、全部を動かす"; exit 0; }
-          if [ "$EVENT" = pull_request ]; then
-            files=$(git -c core.quotePath=false diff --name-only HEAD^1 HEAD) || all
-          else
-            # main への push。前の先頭を取れなければ（初めての push など）全部を動かす。
-            case "$BEFORE" in ""|0000000000000000000000000000000000000000) all ;; esac
-            git fetch --depth=1 origin "$BEFORE" 2>/dev/null || all
-            files=$(git -c core.quotePath=false diff --name-only "$BEFORE" HEAD) || all
-          fi
+          files=$(git -c core.quotePath=false diff --name-only HEAD^1 HEAD) || all
           printf '%s\n' "$files"
           both='^(api/|buf\.yaml$|buf\.gen\.yaml$|mise\.toml$|\.github/workflows/ci\.yml$)'
           ui=false; go=false
