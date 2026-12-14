@@ -45,4 +45,14 @@
   [data-kd-theme-scope][data-mantine-color-scheme="light"] {
     --code-bg: var(--mantine-color-gray-0);
   }
+
+  /* 同じ範囲の Notification の本文。Mantine は暗い色の画面の祖先の属性の規則で、暗い背景向けの明るい灰色
+     （dark-0、題のあるときは dark-2）にし、明るい色の範囲では薄くて読めない。明るい色の画面と同じ色にする。 */
+  [data-kd-theme-scope][data-mantine-color-scheme="light"] .mantine-Notification-description {
+    color: var(--mantine-color-black);
+  }
+
+  [data-kd-theme-scope][data-mantine-color-scheme="light"] .mantine-Notification-description[data-with-title] {
+    color: var(--mantine-color-gray-6);
+  }
 }
