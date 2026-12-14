@@ -221,10 +221,28 @@ func (tp tracepoint) matches(p domain.Probe) bool {
 	return strconv.Itoa(p.Line) == line && (path == p.File || strings.HasSuffix("/"+p.File, "/"+path) || strings.HasSuffix(path, "/"+p.File))
 }
 
+// movedFromExperiment は、実験のあとで関数を変えた観測する箇所と、実験で置いた関数。取り出す値の式は実験と同じ。
+// kcm-workqueue-add は、workqueue 自身が積み直す Add を観測しないよう、controller が呼ぶ delayingType の Add に
+// 移した（#438。引数の名前 item は同じ）。
+var movedFromExperiment = map[domain.ProbeID]string{
+	"kcm-workqueue-add": "k8s.io/client-go/util/workqueue.(*Typed[string]).Add",
+}
+
+// asInExperiment は、movedFromExperiment の観測する箇所の関数を、実験で置いた関数に戻した probes を返す。
+func asInExperiment(probes []domain.Probe) []domain.Probe {
+	out := slices.Clone(probes)
+	for i, p := range out {
+		if fn, ok := movedFromExperiment[p.ID]; ok {
+			out[i].Function = fn
+		}
+	}
+	return out
+}
+
 // TestCoversChosenExperimentProbes は、選んだ案の tracepoint をすべて定義が同じ位置で含み、定義の式が実験で読んだ
 // 式のどれかであることを確かめる。行と戻りの式は、同じ関数の入口の tracepoint で読んだ式でもよい（etcd の Txn の
 // 戻りの行のキーは、実験では入口で読んだ）。実験の行は Kubernetes v1.36.0 と etcd v3.6.8 のもの。定義は、ここに
-// 挙げた実験の tracepoint のほかには何も持たない。
+// 挙げた実験の tracepoint のほかには何も持たない。実験のあとで関数を変えたものは movedFromExperiment で照らす。
 func TestCoversChosenExperimentProbes(t *testing.T) {
 	for _, tc := range []struct {
 		file      string
@@ -242,7 +260,7 @@ func TestCoversChosenExperimentProbes(t *testing.T) {
 	} {
 		t.Run(tc.file, func(t *testing.T) {
 			tps := readTracepoints(t, tc.file)
-			probes := probesFor(t, tc.component, tc.source)
+			probes := asInExperiment(probesFor(t, tc.component, tc.source))
 			entryVars := map[string][]string{}
 			for _, tp := range tps {
 				if tp.point() == domain.ProbeEntry {
