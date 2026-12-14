@@ -7,6 +7,7 @@ import {
   maxSummaryLength,
   notReadReason,
   shortTypeName,
+  spaceBadges,
   summarizeValue,
   truncate,
   variableRow,
@@ -177,8 +178,8 @@ describe("variableRow", () => {
       reason: "",
       expandable: true,
       loadable: false,
+      place: {},
     });
-    expect(row.location).toBeUndefined();
   });
 
   it("puts the held type of an interface in parentheses, with short names", () => {
@@ -287,5 +288,31 @@ describe("childEntries", () => {
       ],
     });
     expect(names(byName, "m")).toEqual(["[0] キー", "[0]"]);
+  });
+});
+
+describe("spaceBadges", () => {
+  it("shows nothing when the space is not known", () => {
+    expect(spaceBadges({})).toEqual([]);
+  });
+
+  it("shows the space with its address, then the space it points to", () => {
+    expect(spaceBadges({ space: "stack", address: "0xc000123450", pointsTo: "heap" })).toEqual([
+      { kind: "space", label: "スタック", title: "この値がある空間: スタック（番地 0xc000123450）" },
+      { kind: "pointsTo", label: "→ ヒープ", title: "指す先の空間: ヒープ" },
+    ]);
+  });
+
+  it("leaves out the address for a value in a register", () => {
+    expect(spaceBadges({ space: "register", pointsTo: "bss" })).toEqual([
+      { kind: "space", label: "レジスタ", title: "この値がある空間: レジスタ" },
+      { kind: "pointsTo", label: "→ BSS", title: "指す先の空間: BSS" },
+    ]);
+  });
+
+  it("shows only where a value points when its own space is not known", () => {
+    expect(spaceBadges({ pointsTo: "text" })).toEqual([
+      { kind: "pointsTo", label: "→ コード", title: "指す先の空間: コード" },
+    ]);
   });
 });
