@@ -123,9 +123,15 @@ export function breakpointStack(request: APIRequestContext, component: string): 
   return call<StackJson>(request, "BreakpointService", "GetBreakpointStack", { component });
 }
 
+/** 止まったところを1行で表す。止まった関数と、その引数 key の値（ないときは空）。 */
+export function describeStop(stack: StackJson): string {
+  return `${stack.frames?.[0]?.function ?? "（関数が分かりません）"} key=${JSON.stringify(topArgText(stack, "key"))}`;
+}
+
 /**
  * component が止まり、そのスタックが wanted を満たすまで待つ。満たさない止まり（ほかのオブジェクトの処理など）は
- * 続きを実行して、次の止まりを待つ。
+ * 続きを実行して、次の止まりを待つ。止まるたびに、止まった関数と引数 key の値をログに出す。待ちきれずに落ちたとき、
+ * 一度も止まらなかったのか、別のもので止まったのかを分けるため。止まった回数は落ちたときの文にも出す。
  */
 export async function waitStopMatching(
   request: APIRequestContext,
@@ -133,21 +139,36 @@ export async function waitStopMatching(
   wanted: (stack: StackJson) => boolean,
   timeout = 5 * 60_000,
 ): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        if (!(await stoppedComponents(request)).includes(component)) {
+  let stops = 0;
+  try {
+    await expect
+      .poll(
+        async () => {
+          if (!(await stoppedComponents(request)).includes(component)) {
+            return false;
+          }
+          const stack = await breakpointStack(request, component);
+          stops += 1;
+          const matched = wanted(stack);
+          console.log(
+            `[waitStopMatching] ${component} が止まった（${stops} 回目、${matched ? "合う" : "合わない"}）: ${describeStop(stack)}`,
+          );
+          if (matched) {
+            return true;
+          }
+          await tryCall(request, "BreakpointService", "ContinueBreakpoint", { component });
           return false;
-        }
-        if (wanted(await breakpointStack(request, component))) {
-          return true;
-        }
-        await tryCall(request, "BreakpointService", "ContinueBreakpoint", { component });
-        return false;
-      },
-      { timeout, intervals: [1_000, 2_000] },
-    )
-    .toBe(true);
+        },
+        { timeout, intervals: [1_000, 2_000] },
+      )
+      .toBe(true);
+  } catch (e) {
+    // 止まった回数は待ち終わってから分かるので、落ちたときの文にあとから足す。元の文も残す。
+    const original = e instanceof Error ? e.message : String(e);
+    throw new Error(`${component} が条件に合うところで止まりませんでした（止まった回数 ${stops}）\n${original}`, {
+      cause: e,
+    });
+  }
 }
 
 /** スタックの先頭のフレーム（止まった関数）の引数 name の値の文字。 */
