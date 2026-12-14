@@ -79,9 +79,12 @@ eBPF は `main.handle` の入口、行（`-N -l` では2つめの文、最適化
 
 ## 追記: arm64 では関数の名前で置いても番地が重なる（2026-12-14、Issue #531）
 
-Mac（Apple Silicon）の通しテストで、kube-controller-manager の syncDeployment に関数の名前で置いたブレークポイントで一度も止まらなかった（#438）。Go 1.27.4 で同じ形の関数を amd64 と arm64 でビルドして比べると、Delve が関数の名前で置く番地（DWARF の prologue_end。Delve v1.27.2 `pkg/proc/bininfo.go:389` FirstPCAfterPrologue）は、amd64 では eBPF の入口の uprobe（スタックの確かめの次）よりフレームを作る命令のぶん後ろにあるが、arm64 では同じ番地だった。上の「関数の名前で置くと番地がずれる」は amd64 だけで成り立つ。
+実機で確かめたこと: Mac（Apple Silicon）の通しテストで、kube-controller-manager の syncDeployment に関数の名前で置いたブレークポイントで一度も止まらなかった（#438）。
 
-Delve のアダプタで、関数の名前で置いた番地が eBPF の入口の uprobe と同じなら、次の命令に置き直す（`internal/adapter/delve/probeentry.go`）。行で置くブレークポイントは、これまでどおり案A のまま。
+クロスビルドで確かめたこと（実機では動かしていない）: Go 1.27.4 で同じ形の関数（`internal/adapter/delve/testdata/prologue`）を amd64 と arm64 向けにビルドし、DWARF を読んで比べた。Delve が関数の名前で置く番地（DWARF の prologue_end。Delve v1.27.2 `pkg/proc/bininfo.go:389` FirstPCAfterPrologue）は、amd64 では eBPF の入口の uprobe（スタックの確かめの次）より4バイト後ろ、arm64 では同じ番地だった。最適化ありと `-N -l` の両方で同じ。値は `experiments/ebpf-delve-coexist/results/prologue-addrs.log`、作り直す手順は同じフォルダの README。上の「関数の名前で置くと番地がずれる」は amd64 だけで成り立つ。
+
+推測: Mac で止まらなかったのは、この番地の重なりで、上の結果の「同じ番地では uprobe が取り、Delve は止まらない」が起きたため。この推測は、置き直した版を Mac で動かして確かめる（05-detail:270 の再実行）。それまで、arm64 で止まるようになったとは言えない。`TestEntryShiftsAvoidPrologueEnd` は番地が重ならないことを見るだけで、止まることの根拠にはならない（規則の入力と同じ DWARF の値で確かめているため）。
+
+Delve のアダプタで、関数の名前で置いた番地が eBPF の入口の uprobe と同じなら、次の命令に置き直す（`internal/adapter/delve/probeentry.go`）。置き直した番地で止まることは、x86_64 の開発環境で、置き直しを強めたテスト（`TestDelveDebuggerMovesFunctionBreakpoint`）で確かめた。行で置くブレークポイントは、これまでどおり案A のまま。
 
 05-detail:306（etcd の Txn）が Mac でも通ったのは、Txn が絶えず呼ばれ、送信で記録が始まって uprobe が付く前に止まったためと見ている（推測）。
-
