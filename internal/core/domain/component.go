@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"path"
 	"slices"
 	"time"
 )
@@ -193,6 +194,26 @@ type BuildSource struct {
 	Dir string
 	// GoVersion は、ビルドに使う Go の版（ParseGoVersion で Dir から読んだもの）。参照先ごとに違う。
 	GoVersion string
+	// Edit は、ソースに重ねる書き換えの版。書き換えがなければ空。Overlay は、その版を書き出したファイルを元のファイルに
+	// 重ねる go build -overlay の JSON（GoOverlayJSON）の、ビルドを行うマシンの中の絶対パス。Edit が空なら空
+	// （docs/decisions/0029-source-edit-versions.md）。
+	Edit    EditVersionID
+	Overlay string
+}
+
+// OverlayFlag は、Overlay を go のコマンドに渡すフラグ（-overlay=<Overlay>）を返す。Overlay が空なら空を返す。
+// Overlay が絶対パスでないとき、Edit と Overlay の片方だけが空のときは、ErrInvalidPath か ErrInvalidArgument を返す。
+func (s BuildSource) OverlayFlag() (string, error) {
+	if (s.Edit == "") != (s.Overlay == "") {
+		return "", fmt.Errorf("%w: edit %q and overlay %q must be both set or both empty", ErrInvalidArgument, s.Edit, s.Overlay)
+	}
+	if s.Overlay == "" {
+		return "", nil
+	}
+	if !path.IsAbs(s.Overlay) {
+		return "", fmt.Errorf("%w: overlay %q is not absolute", ErrInvalidPath, s.Overlay)
+	}
+	return "-overlay=" + s.Overlay, nil
 }
 
 // BuildPlan は、コンポーネントを1つビルドする計画。ビルドの方法（port.Builder）が作り、
@@ -208,8 +229,8 @@ type BuildPlan struct {
 	Binary string
 }
 
-// SameBuild は、p と q が同じビルドの結果になる計画かを返す。同じコミット、ディレクトリ、Go の版、対象、
-// コマンド、バイナリで、どちらも作業ツリーを使わないときに true。作業ツリーは中身が変わりうるので、常に false。
+// SameBuild は、p と q が同じビルドの結果になる計画かを返す。同じコミット、ディレクトリ、Go の版、書き換えの版、
+// 対象、コマンド、バイナリで、どちらも作業ツリーを使わないときに true。作業ツリーは中身が変わりうるので、常に false。
 func (p BuildPlan) SameBuild(q BuildPlan) bool {
 	if p.Source.Resolved.WorkTree != "" || q.Source.Resolved.WorkTree != "" {
 		return false
@@ -218,6 +239,7 @@ func (p BuildPlan) SameBuild(q BuildPlan) bool {
 		p.Source.Resolved.Commit == q.Source.Resolved.Commit &&
 		p.Source.Dir == q.Source.Dir &&
 		p.Source.GoVersion == q.Source.GoVersion &&
+		p.Source.Edit == q.Source.Edit &&
 		p.Target == q.Target &&
 		slices.Equal(p.Command.Args, q.Command.Args) &&
 		slices.Equal(p.Command.Env, q.Command.Env) &&

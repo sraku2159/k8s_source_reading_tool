@@ -33,8 +33,10 @@ type Builder interface {
 	//     `mise exec` は足りない版を先に入れる）。デバッガで追える形（最適化とインライン化を無効にし、デバッグ情報を
 	//     残す）でビルドする。同じ入力には同じ計画を返す。
 	//   - Binary は、ビルドでできるバイナリの絶対パスで、src.Dir の中にする。
+	//   - src.Overlay が空でなければ、src.OverlayFlag（-overlay=<Overlay>）を go のコマンドに渡す（引数か、GOFLAGS の
+	//     環境変数で）。空なら -overlay を渡さない。
 	//
-	// src.Dir が絶対パスでないときは domain.ErrInvalidPath を、src.GoVersion が空のとき、target が空か、
+	// src.OverlayFlag が誤りを返すときはその誤りを、src.Dir が絶対パスでないときは domain.ErrInvalidPath を、src.GoVersion が空のとき、target が空か、
 	// この方法でビルドできない形のときは domain.ErrInvalidArgument を包んだ error を返す。
 	Plan(src domain.BuildSource, target string) (domain.BuildPlan, error)
 }

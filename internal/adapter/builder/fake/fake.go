@@ -25,16 +25,24 @@ func (Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, er
 	if src.GoVersion == "" {
 		return domain.BuildPlan{}, fmt.Errorf("fake builder: no Go version: %w", domain.ErrInvalidArgument)
 	}
+	overlay, err := src.OverlayFlag()
+	if err != nil {
+		return domain.BuildPlan{}, fmt.Errorf("fake builder: %w", err)
+	}
 	pkg, err := domain.CleanRepoPath(target)
 	if err != nil {
 		return domain.BuildPlan{}, fmt.Errorf("fake builder: target %q: %w", target, domain.ErrInvalidArgument)
 	}
 	binary := filepath.Join(src.Dir, "_kaidoku", "bin", path.Base(pkg))
+	args := []string{"mise", "exec", "go@" + src.GoVersion, "--", "go", "build", "-gcflags=all=-N -l"}
+	if overlay != "" {
+		args = append(args, overlay)
+	}
 	return domain.BuildPlan{
 		Source: src,
 		Target: target,
 		Command: domain.Command{
-			Args: []string{"mise", "exec", "go@" + src.GoVersion, "--", "go", "build", "-gcflags=all=-N -l", "-o", binary, "./" + pkg},
+			Args: append(args, "-o", binary, "./"+pkg),
 			Dir:  src.Dir,
 		},
 		Binary: binary,
