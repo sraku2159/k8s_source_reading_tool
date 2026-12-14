@@ -4,7 +4,8 @@ import { failureMessage, type FailureReasons } from "../../api/failure";
 /** ソースコードの1行の、識別子とそれ以外の部分。column は識別子の頭の、行の頭からのバイトの位置（1 から）。 */
 export type SourceToken = { kind: "text"; text: string } | { kind: "ident"; text: string; column: number };
 
-const identifier = /[A-Za-z_][A-Za-z0-9_]*/g;
+/** 識別子の形（ASCII の英字か _ で始まり、英数字か _ が続く）。tokenize と、読む画面のエディタで共通に使う。 */
+export const identifierPattern = /[A-Za-z_][A-Za-z0-9_]*/g;
 const encoder = new TextEncoder();
 
 /** 行の頭から index 文字目（UTF-16 の位置）までのバイト数に 1 を足した、1 から数えるバイトの列。 */
@@ -19,7 +20,7 @@ export function byteColumn(line: string, index: number): number {
 export function tokenize(line: string): SourceToken[] {
   const tokens: SourceToken[] = [];
   let last = 0;
-  for (const m of line.matchAll(identifier)) {
+  for (const m of line.matchAll(identifierPattern)) {
     if (m.index > last) {
       tokens.push({ kind: "text", text: line.slice(last, m.index) });
     }

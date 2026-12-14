@@ -1,77 +1,79 @@
-import { Box, Button, Code, Text } from "@mantine/core";
-import { useState, type ReactNode } from "react";
+import { Badge, Box, Group, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
+import { useClickOutside } from "@mantine/hooks";
+import { useId, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { errorText } from "../../api/failure";
-import type { Value } from "../../gen/common/v1/common_pb";
-import {
-  beyondRecordedDepthNote,
-  describeValueText,
-  describeValueType,
-  hasChildren,
-  hasUnreadContent,
-} from "../trace/stepValues";
+import type { FrameValues, Value } from "../../gen/common/v1/common_pb";
 import { ExpandToggle } from "./ExpandToggle";
+import {
+  childEntries,
+  frameVariableGroups,
+  variableLocationLabels,
+  variableRow,
+  type VariableLocation,
+  type VariableRow,
+} from "./variables";
+import "./variables.css";
 
 /**
  * まだ読んでいない値の中身（Value.ref）を読む関数。失敗したときは、表示する文を message に持つ Error で reject する。
- * 渡さなければ、中身を読むボタンを出さず、記録したときに読んだところより先だと知らせる（記録した値は、記録のあとからは読めない）。
+ * 渡さなければ、まだ読んでいない中身は、記録したときに読まなかった値として薄く出す（記録した値は、記録のあとからは読めない）。
  */
 export type LoadValue = (ref: string) => Promise<Value>;
 
-/** 引数やローカル変数のような値の並び。空なら何も出さない。 */
+/** 1つのフレームの変数を、引数、ローカル変数のまとまりに分けて出す（デバッガの Variables のような一覧）。 */
+export function FrameVariables({ values, load }: { values: Pick<FrameValues, "args" | "locals">; load?: LoadValue }) {
+  return (
+    <Stack gap="xs">
+      {frameVariableGroups(values).map((g) => (
+        <ValueList key={g.kind} label={g.label} values={g.values} load={load} />
+      ))}
+    </Stack>
+  );
+}
+
+/** 変数のまとまり1つ（引数、ローカル変数など）。空なら何も出さない。 */
 export function ValueList({ label, values, load }: { label: string; values: readonly Value[]; load?: LoadValue }) {
   if (values.length === 0) {
     return null;
   }
   return (
     <Box>
-      <Text size="xs" fw={600} c="dimmed">
+      <Text size="xs" fw={600} c="dimmed" mb={2}>
         {label}
       </Text>
-      <ValueItems label={label}>
+      <Box component="ul" aria-label={label} style={listStyle}>
         {values.map((value, i) => (
-          <ValueItem key={i} value={value} load={load} />
+          <VariableItem key={i} value={value} name={value.name || `[${i}]`} load={load} />
         ))}
-      </ValueItems>
+      </Box>
     </Box>
   );
 }
 
-/** 値の並び。子の並びは左に線を引いて字下げし、どの値の中かを分かるようにする。 */
-function ValueItems({ label, nested = false, children }: { label: string; nested?: boolean; children: ReactNode }) {
-  return (
-    <Box
-      component="ul"
-      aria-label={label}
-      m={0}
-      pl={nested ? "md" : 0}
-      ml={nested ? 10 : 0}
-      style={{
-        listStyle: "none",
-        borderLeft: nested ? "1px solid var(--mantine-color-default-border)" : undefined,
-      }}
-    >
-      {children}
-    </Box>
-  );
-}
+const listStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0 };
+
+/** 子の並びの字下げ。開くボタンの幅と同じだけ右にずらし、どの値の中かを分かるようにする。 */
+const nestedListStyle: CSSProperties = { ...listStyle, paddingLeft: "var(--kd-var-indent)" };
 
 type Loading = { state: "idle" } | { state: "loading" } | { state: "failed"; message: string };
 
 /**
- * 値の木の1つ。子の値（構造体のフィールド、ポインタの先など）があれば、開いて出す。まだ読んでいない中身があり、
- * load があれば、中身を読むボタンを出し、読めたら読んだ値に置き換えて開く。
+ * 変数の1行と、開いたときの子の並び。子の値（構造体のフィールド、ポインタの先など）があれば、▸ で1つ下だけを開く。
+ * まだ読んでいない中身があり、load があれば、▸ を押したときに中身を読み、読めたら読んだ値に置き換えて開く。
  */
-function ValueItem({ value, load }: { value: Value; load?: LoadValue }) {
+function VariableItem({ value, name, load }: { value: Value; name: string; load?: LoadValue }) {
   const [open, setOpen] = useState(false);
   const [loaded, setLoaded] = useState<Value>();
   const [loading, setLoading] = useState<Loading>({ state: "idle" });
-  const shown = loaded ? withName(loaded, value.name) : value;
-  const type = describeValueType(shown);
-  const text = describeValueText(shown);
-  const unread = hasUnreadContent(shown);
-  const readContent = (ref: string, read: LoadValue) => {
+  const shown = loaded ?? value;
+  const row = variableRow(shown, name, load !== undefined);
+  const toggle = () => {
+    if (!row.loadable || !load) {
+      setOpen((o) => !o);
+      return;
+    }
     setLoading({ state: "loading" });
-    read(ref).then(
+    load(shown.ref).then(
       (v) => {
         setLoaded(v);
         setLoading({ state: "idle" });
@@ -80,71 +82,142 @@ function ValueItem({ value, load }: { value: Value; load?: LoadValue }) {
       (err: unknown) => setLoading({ state: "failed", message: errorText(err) }),
     );
   };
-  // 行の文字（textContent）は「名前 型 = 値」の並びのままにする（ステップのページのテストが読む）。
-  const line = (
-    <>
-      <Code fw={600}>{shown.name || "（名前なし）"}</Code>
-      {type ? (
-        <>
-          {" "}
-          <Code c="dimmed">{type}</Code>
-        </>
-      ) : null}
-      {text ? (
-        <>
-          {" "}
-          = <Code style={{ overflowWrap: "anywhere" }}>{text}</Code>
-        </>
-      ) : null}
-      {unread && !load ? (
-        <Text span size="xs" c="dimmed">
-          {beyondRecordedDepthNote}
-        </Text>
-      ) : null}
-      {unread && load ? (
-        <>
-          {" "}
-          <Button
-            size="compact-xs"
-            variant="light"
-            disabled={loading.state === "loading"}
-            aria-label={`${shown.name} の中身を読む`}
-            onClick={() => readContent(shown.ref, load)}
-          >
-            {loading.state === "loading" ? "中身を読んでいます" : "中身を読む"}
-          </Button>
-        </>
-      ) : null}
+  return (
+    <Box component="li" aria-label={name} aria-busy={loading.state === "loading" || undefined}>
+      <VariableLine row={row} open={open} loading={loading.state === "loading"} onToggle={toggle} />
       {loading.state === "failed" ? (
-        <Text span size="sm" c="danger" role="alert" aria-label={`${shown.name} の読み込みの失敗`}>
-          {" "}
+        <Text size="xs" c="danger" role="alert" aria-label={`${name} の読み込みの失敗`} pl="var(--kd-var-indent)">
           {loading.message}
         </Text>
       ) : null}
-    </>
-  );
-  if (!hasChildren(shown)) {
-    return (
-      <Box component="li" aria-label={shown.name} py={2} pl={26}>
-        {line}
-      </Box>
-    );
-  }
-  return (
-    <Box component="li" aria-label={shown.name} py={2}>
-      <ExpandToggle open={open} label={`${shown.name} を開く`} onToggle={() => setOpen((o) => !o)} /> {line}
-      {open ? (
-        <ValueItems label={`${shown.name} の中身`} nested>
-          {shown.children.map((child, i) => (
-            <ValueItem key={i} value={child} load={load} />
+      {open && shown.children.length > 0 ? (
+        <Box component="ul" aria-label={`${name} の中身`} style={nestedListStyle}>
+          {childEntries(shown, name).map((child, i) => (
+            <VariableItem key={i} value={child.value} name={child.name} load={load} />
           ))}
-        </ValueItems>
+        </Box>
       ) : null}
     </Box>
   );
 }
 
-/** 読んだ値に名前がなければ、元の値の名前を付ける（ポインタの先は名前を持たないことがある）。 */
-function withName(v: Value, name: string): Value {
-  return v.name === "" ? { ...v, name } : v;
+/**
+ * 変数の1行。開くボタン、名前、短い型の名前、中身の要約、置き場所のバッジを横に並べる。行の文字（textContent）は
+ * 「名前 型 要約」の並びにする。読めなかった値は要約を薄く出し、押すと理由を出す。
+ */
+export function VariableLine({
+  row,
+  open = false,
+  loading = false,
+  onToggle = () => {},
+}: {
+  row: VariableRow;
+  open?: boolean;
+  loading?: boolean;
+  onToggle?: () => void;
+}) {
+  return (
+    <Group className="kd-var-row" gap={6} wrap="nowrap">
+      {row.expandable ? (
+        <>
+          <ExpandToggle open={open} label={`${row.name} を開く`} onToggle={onToggle} />{" "}
+        </>
+      ) : (
+        <Box w="var(--kd-var-indent)" style={{ flexShrink: 0 }} />
+      )}
+      <Text span size="sm" ff="monospace" fw={500} style={{ flexShrink: 0 }}>
+        {row.name}
+      </Text>{" "}
+      {row.type ? (
+        <>
+          <Text span size="xs" ff="monospace" c="dimmed" title={row.fullType} style={typeStyle}>
+            {row.type}
+          </Text>{" "}
+        </>
+      ) : null}
+      {loading ? (
+        <Text span size="xs" c="dimmed">
+          中身を読んでいます
+        </Text>
+      ) : (
+        <Summary row={row} />
+      )}
+      <LocationBadge location={row.location} />
+    </Group>
+  );
+}
+
+/** 長い文字を1行に収め、はみ出す分を「…」にする。 */
+const ellipsis: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 };
+
+const typeStyle: CSSProperties = { ...ellipsis, maxWidth: "40%", flexShrink: 1 };
+
+const summaryStyle: CSSProperties = { ...ellipsis, flex: 1 };
+
+/** 中身の要約。読めた値はそのまま出し、読めなかった値は薄く出して、押すと理由を出す。 */
+function Summary({ row }: { row: VariableRow }) {
+  if (row.state === "read") {
+    return (
+      <Text span size="sm" ff="monospace" title={row.fullText || undefined} style={summaryStyle}>
+        {row.summary}
+      </Text>
+    );
+  }
+  const label = row.state === "unreadable" ? `${row.name} を読めなかった理由` : `${row.name} の中身を読んでいない理由`;
+  const reason = row.state === "unreadable" ? `読めませんでした: ${row.reason}` : row.reason;
+  return <ReasonPopover label={label} summary={row.summary} reason={reason} />;
+}
+
+/**
+ * 薄く出した要約と、押すと下に出る理由の小さな吹き出し。マウスを置いたときは title で理由を出す。
+ * Mantine の Popover は位置の計算のライブラリ（@floating-ui）を引き込み、最初に読む JavaScript が 16 kB（gzip）ほど
+ * 増えるので使わず、行の下に重ねて出すだけにする。外を押すか Esc で閉じる。
+ */
+function ReasonPopover({ label, summary, reason }: { label: string; summary: string; reason: string }) {
+  const [opened, setOpened] = useState(false);
+  const id = useId();
+  const ref = useClickOutside(() => setOpened(false));
+  const closeOnEscape = (e: KeyboardEvent) => {
+    if (e.key === "Escape") {
+      setOpened(false);
+    }
+  };
+  return (
+    <Box ref={ref} style={{ position: "relative", minWidth: 0 }} onKeyDown={closeOnEscape}>
+      <UnstyledButton
+        aria-label={label}
+        aria-expanded={opened}
+        aria-controls={opened ? id : undefined}
+        title={reason}
+        onClick={() => setOpened((o) => !o)}
+        style={{ ...ellipsis, display: "block", maxWidth: "100%" }}
+      >
+        <Text span size="sm" ff="monospace" c="dimmed" fs="italic">
+          {summary}
+        </Text>
+      </UnstyledButton>
+      {opened ? (
+        <Paper id={id} role="note" aria-label={label} shadow="sm" p="xs" radius="sm" style={popoverStyle}>
+          <Text size="xs">{reason}</Text>
+        </Paper>
+      ) : null}
+    </Box>
+  );
+}
+
+const popoverStyle: CSSProperties = { position: "absolute", top: "100%", left: 0, zIndex: 10, width: 280 };
+
+/** 変数の置き場所の小さなバッジ。置き場所が分からなければ何も出さない。 */
+export function LocationBadge({ location }: { location: VariableLocation | undefined }) {
+  if (!location) {
+    return null;
+  }
+  return (
+    <>
+      {" "}
+      <Badge size="xs" variant="light" color="neutral" radius="sm" style={{ flexShrink: 0 }}>
+        {variableLocationLabels[location]}
+      </Badge>
+    </>
+  );
 }
