@@ -191,6 +191,18 @@ export async function showAllSettings(region: Locator): Promise<void> {
   await expect(region.getByRole("table")).toBeVisible();
 }
 
+/**
+ * ページ全体が画面の高さの 1.6 倍までに収まっていることを確かめる。設定値、feature gate、ログの一覧は 70vh で切って中を
+ * スクロールさせるので、すべての行を出してもページは縦に伸びない（#523。Mac の確認では設定値のページが約 14,000px あった）。
+ */
+export async function expectPageFitsScreen(page: Page, what: string): Promise<void> {
+  const { scroll, inner } = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollHeight,
+    inner: window.innerHeight,
+  }));
+  expect(scroll, `${what} のページの高さ（画面の高さ ${inner}px）`).toBeLessThanOrEqual(inner * 1.6);
+}
+
 /** component の設定値のページを開き、すべての行を出した一覧が出るまで待つ。 */
 export async function openSettings(page: Page, component: string, sub = ""): Promise<Locator> {
   await page.goto(`/components/${component}${sub ? `/${sub}` : ""}`);
