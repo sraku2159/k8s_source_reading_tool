@@ -1,0 +1,5 @@
+/* 読む画面のソースの、今のステップの行。色の役割 highlight の薄い色にする（SourcePane の指した行と同じ色）。 */
+.kaidoku-current-line,
+.kaidoku-current-line-margin {
+  background: var(--mantine-color-highlight-light);
+}

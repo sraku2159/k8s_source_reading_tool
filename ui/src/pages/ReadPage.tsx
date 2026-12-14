@@ -7,7 +7,7 @@ import { goalBarHeight, headerHeight } from "../ui/chrome";
 import { Loading } from "./component/Loading";
 import { NeighborList } from "./read/NeighborList";
 import { panelParam, parseSidePanel, readUrl, sidePanels, type SidePanel } from "./read/readView";
-import { SourcePane } from "./source/SourcePane";
+import { ReadSource } from "./read/ReadSource";
 import { StepLinks, ValuesNote } from "./trace/StepParts";
 import { shortFunction } from "./trace/stepFlow";
 import { frameValuesAt } from "./trace/stepValues";
@@ -81,7 +81,8 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
   return (
     <PanelGroup orientation="horizontal" style={{ height: readingHeight }}>
       <Panel id="reading-source" minSize={centerMinSize} style={scrollStyle}>
-        <Stack component="section" aria-label="今のステップのソース" gap="xs" pr="xs">
+        {/* ソースのエディタがパネルの残りの高さいっぱいに広がるよう、パネルの高さに合わせる。 */}
+        <Stack component="section" aria-label="今のステップのソース" gap="xs" pr="xs" h="100%">
           <StepHeading traceId={traceId} total={trace.steps.length} view={view} />
           <TopFrameSource key={view.step.id} view={view} />
         </Stack>
@@ -154,7 +155,7 @@ function TopFrameSource({ view }: { view: StepView }) {
   if (frame.file === "" || step.component === "") {
     return <Text size="sm">このフレームのファイルが分からないので、ソースを出せません。</Text>;
   }
-  return <SourcePane component={step.component} file={frame.file} line={Number(frame.line)} />;
+  return <ReadSource component={step.component} file={frame.file} line={Number(frame.line)} />;
 }
 
 /** いちばん上のフレームの引数とローカル変数。 */
