@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { Alert, Anchor, Button, Code, Paper, Stack, Text, Title } from "@mantine/core";
+import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import type { FrameValues } from "../gen/common/v1/common_pb";
 import type { CorrelationKey } from "../gen/trace/v1/trace_pb";
@@ -22,11 +23,15 @@ export function StepPage() {
   const { traceId = "", stepId = "" } = useParams();
   const outlet = useTraceOutlet();
   return (
-    <section aria-label="ステップ">
-      <h2>ステップ {stepId}</h2>
-      {/* 別のステップに移ったら、折りたたみの状態を新しくする。 */}
-      <StepBody key={stepId} traceId={traceId} stepId={stepId} trace={outlet?.trace} />
-    </section>
+    <Paper component="section" aria-label="ステップ" withBorder p="sm" radius="sm">
+      <Stack gap="sm">
+        <Title order={2} size="h3" style={{ overflowWrap: "anywhere" }}>
+          ステップ {stepId}
+        </Title>
+        {/* 別のステップに移ったら、折りたたみの状態を新しくする。 */}
+        <StepBody key={stepId} traceId={traceId} stepId={stepId} trace={outlet?.trace} />
+      </Stack>
+    </Paper>
   );
 }
 
@@ -43,7 +48,7 @@ function StepBody({ traceId, stepId, trace }: StepBodyProps) {
   }
   const view = buildStepView(trace.trace, stepId);
   if (!view) {
-    return <p>このトレースに、ステップ {stepId} はありません。</p>;
+    return <Text size="sm">このトレースに、ステップ {stepId} はありません。</Text>;
   }
   return (
     <>
@@ -58,14 +63,26 @@ function StepSummary({ view }: { view: StepView }) {
   const { step } = view;
   return (
     <>
-      <p aria-label="ステップの概要">
-        {view.order}. {step.time ? <time>{formatClock(step.time)} </time> : null}
-        {step.component} {describeStep(step)}
+      <Text size="sm" aria-label="ステップの概要" style={{ overflowWrap: "anywhere" }}>
+        <Text span inherit c="dimmed" ff="monospace">
+          {view.order}.{" "}
+        </Text>
+        {step.time ? (
+          <Text span inherit c="dimmed" ff="monospace">
+            <time>{formatClock(step.time)}</time>{" "}
+          </Text>
+        ) : null}
+        <Text span inherit fw={500}>
+          {step.component}
+        </Text>{" "}
+        <Code>{describeStep(step)}</Code>
         {step.goroutine > 0n ? ` ・ goroutine ${step.goroutine}` : null}
-      </p>
+      </Text>
       {step.keys.length > 0 ? (
         <div>
-          このステップのキー
+          <Text size="sm" c="dimmed">
+            このステップのキー
+          </Text>
           <BasisList label="このステップのキー" basis={step.keys} />
         </div>
       ) : null}
@@ -75,24 +92,23 @@ function StepSummary({ view }: { view: StepView }) {
 
 function LinkSection({ view }: { view: StepView }) {
   return (
-    <section aria-label="関連付け">
-      <h3>関連付け</h3>
+    <StepSection label="関連付け">
       {view.recording ? (
-        <p>関連付けは、記録が完了したときに決まります。</p>
+        <Text size="sm">関連付けは、記録が完了したときに決まります。</Text>
       ) : view.links.length === 0 ? (
-        <p>
+        <Text size="sm">
           {view.uncorrelated
             ? "このステップは、ほかのステップと関連付けられませんでした。"
             : "ほかのステップとの関連付けはありません。"}
-        </p>
+        </Text>
       ) : (
-        <ul>
+        <Stack component="ul" gap="xs" m={0} p={0} style={{ listStyle: "none" }}>
           {view.links.map((link, i) => (
             <LinkItem key={i} link={link} />
           ))}
-        </ul>
+        </Stack>
       )}
-    </section>
+    </StepSection>
   );
 }
 
@@ -101,24 +117,31 @@ function LinkItem({ link }: { link: StepLinkView }) {
   const side = link.direction === "from" ? "前のステップ" : "次のステップ";
   const name = `ステップ ${other.order ?? other.id}`;
   return (
-    <li aria-label={`${side} ${name}`}>
-      {side}: <Link to={`../steps/${encodeURIComponent(other.id)}`}>{name}</Link>
-      {other.step ? ` ${other.step.component} ${describeStep(other.step)}` : "（トレースにないステップ）"}
-      {link.rule ? `（ルール ${link.rule}）` : null}
+    <Paper component="li" aria-label={`${side} ${name}`} withBorder p="xs" radius="sm">
+      <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+        <Text span inherit c="dimmed">
+          {side}:
+        </Text>{" "}
+        <Anchor component={Link} to={`../steps/${encodeURIComponent(other.id)}`} inherit fw={500}>
+          {name}
+        </Anchor>
+        {other.step ? ` ${other.step.component} ${describeStep(other.step)}` : "（トレースにないステップ）"}
+        {link.rule ? `（ルール ${link.rule}）` : null}
+      </Text>
       <BasisList label="根拠" basis={link.basis} />
-    </li>
+    </Paper>
   );
 }
 
 function BasisList({ label, basis }: { label: string; basis: readonly CorrelationKey[] }) {
   return (
-    <ul aria-label={label}>
+    <Stack component="ul" aria-label={label} gap={2} mt={4} mb={0} pl="md">
       {basis.flatMap(describeBasis).map((part, i) => (
-        <li key={i}>
-          {part.label}: <code>{part.value}</code>
-        </li>
+        <Text component="li" size="sm" key={i} style={{ overflowWrap: "anywhere" }}>
+          {part.label}: <Code>{part.value}</Code>
+        </Text>
       ))}
-    </ul>
+    </Stack>
   );
 }
 
@@ -131,28 +154,34 @@ function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
   const valuesOf = (flow: FlowFrame) =>
     values.state === "loaded" ? frameValuesAt(values.values, stackIndex(flow.depth, step.stack.length)) : undefined;
   return (
-    <section aria-label="関数の流れ">
-      <h3>関数の流れ</h3>
+    <StepSection label="関数の流れ">
       {step.lost > 0n || blocks.length === 0 ? null : <ValuesNote values={values} />}
       {step.lost > 0n ? (
-        <p>取りこぼしたイベントのステップには、スタックがありません。</p>
+        <Text size="sm">取りこぼしたイベントのステップには、スタックがありません。</Text>
       ) : blocks.length === 0 ? (
-        <p>スタックがありません。</p>
+        <Text size="sm">スタックがありません。</Text>
       ) : (
-        <ol aria-label="呼び出し元から順の関数" style={{ listStyle: "none", padding: 0 }}>
+        <ol aria-label="呼び出し元から順の関数" style={frameListStyle}>
           {blocks.map((block, i) => {
             if (block.kind === "main") {
               return <FrameItem key={i} component={step.component} flow={block.frame} values={valuesOf(block.frame)} />;
             }
             const open = opened.has(i);
             return (
-              <li key={i}>
-                <button type="button" aria-expanded={open} onClick={() => setOpened((o) => toggleOpened(o, i))}>
+              <li key={i} style={frameRowStyle}>
+                <Button
+                  variant="subtle"
+                  color="gray"
+                  size="compact-xs"
+                  aria-expanded={open}
+                  onClick={() => setOpened((o) => toggleOpened(o, i))}
+                  styles={wrappingButton}
+                >
                   {open ? "▾" : "▸"} 標準ライブラリと vendor の関数 {block.frames.length} 個（
                   {describeFolded(block.frames)}）
-                </button>
+                </Button>
                 {open ? (
-                  <ol aria-label="折りたたんだ関数" style={{ listStyle: "none" }}>
+                  <ol aria-label="折りたたんだ関数" style={foldedListStyle}>
                     {block.frames.map((flow) => (
                       <FrameItem key={flow.depth} component={step.component} flow={flow} values={valuesOf(flow)} />
                     ))}
@@ -163,7 +192,7 @@ function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
           })}
         </ol>
       )}
-    </section>
+    </StepSection>
   );
 }
 
@@ -171,13 +200,25 @@ function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
 function ValuesNote({ values }: { values: StepValuesState }) {
   switch (values.state) {
     case "loading":
-      return <p>引数とローカル変数を読んでいます。</p>;
+      return (
+        <Text size="sm" c="dimmed">
+          引数とローカル変数を読んでいます。
+        </Text>
+      );
     case "recording":
-      return <p>引数とローカル変数は、記録が完了してから見られます。</p>;
+      return (
+        <Text size="sm" c="dimmed">
+          引数とローカル変数は、記録が完了してから見られます。
+        </Text>
+      );
     case "none":
-      return <p>このステップには、引数とローカル変数が記録されていません。</p>;
+      return (
+        <Text size="sm" c="dimmed">
+          このステップには、引数とローカル変数が記録されていません。
+        </Text>
+      );
     case "failed":
-      return <p role="alert">{values.message}</p>;
+      return <Alert color="red">{values.message}</Alert>;
     case "loaded":
       return null;
   }
@@ -196,38 +237,84 @@ function FrameItem({
   const { frame } = flow;
   const name = shortFunction(frame.function) || "（名前の分からない関数）";
   return (
-    <li>
-      <code title={frame.function}>{name}</code>
-      {frame.file ? ` ${frame.file}:${frame.line}` : null}
-      <FrameSource component={component} name={name} file={frame.file} line={frame.line}>
-        {frame.function ? (
+    <li style={frameRowStyle}>
+      <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+        <Code title={frame.function}>{name}</Code>
+        {frame.file ? (
+          <Text span size="xs" c="dimmed">
+            {` ${frame.file}:${frame.line}`}
+          </Text>
+        ) : null}
+      </Text>
+      <div>
+        <FrameSource component={component} name={name} file={frame.file} line={frame.line}>
+          {frame.function ? (
+            <>
+              {" "}
+              <Anchor
+                component={Link}
+                to={detailedFunctionLink(component, frame.function)}
+                aria-label={`${name} を詳しく記録する`}
+                size="xs"
+              >
+                詳しく記録する
+              </Anchor>
+            </>
+          ) : null}
+        </FrameSource>
+        {values ? (
           <>
             {" "}
-            <Link to={detailedFunctionLink(component, frame.function)} aria-label={`${name} を詳しく記録する`}>
-              詳しく記録する
-            </Link>
+            <Button
+              size="compact-xs"
+              variant="light"
+              aria-expanded={open}
+              aria-label={`${name} の引数とローカル変数`}
+              onClick={() => setOpen((o) => !o)}
+            >
+              {open ? "▾" : "▸"} 引数とローカル変数
+            </Button>
           </>
         ) : null}
-      </FrameSource>
-      {values ? (
-        <>
-          {" "}
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-label={`${name} の引数とローカル変数`}
-            onClick={() => setOpen((o) => !o)}
-          >
-            {open ? "▾" : "▸"} 引数とローカル変数
-          </button>
-          {open ? (
-            <div>
-              <ValueList label="引数" values={values.args} />
-              <ValueList label="ローカル変数" values={values.locals} />
-            </div>
-          ) : null}
-        </>
+      </div>
+      {values && open ? (
+        <Paper withBorder p="xs" mt={4} radius="sm">
+          <ValueList label="引数" values={values.args} />
+          <ValueList label="ローカル変数" values={values.locals} />
+        </Paper>
       ) : null}
     </li>
   );
 }
+
+/** ステップの中の1区切り（関連付け、関数の流れ）。 */
+function StepSection({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Stack component="section" aria-label={label} gap="xs">
+      <Title order={3} size="h4">
+        {label}
+      </Title>
+      {children}
+    </Stack>
+  );
+}
+
+/** 関数の流れの並び。行のあいだに区切り線を引く。 */
+const frameListStyle = { listStyle: "none", margin: 0, padding: 0 } as const;
+
+/** 関数の流れの1行。上に区切り線を引く。 */
+const frameRowStyle = { borderTop: "1px solid var(--mantine-color-default-border)", padding: "4px 0" } as const;
+
+/** 折りたたんだ関数の並び。左に線を引いて、どこまでが折りたたんだ関数かを分かるようにする。 */
+const foldedListStyle = {
+  listStyle: "none",
+  margin: "4px 0 0",
+  paddingLeft: "var(--mantine-spacing-sm)",
+  borderLeft: "2px solid var(--mantine-color-default-border)",
+} as const;
+
+/** 長い文のボタンを、狭い画面で折り返せるようにする。 */
+const wrappingButton = {
+  root: { height: "auto", paddingBlock: 2 },
+  label: { whiteSpace: "normal", textAlign: "left" },
+} as const;

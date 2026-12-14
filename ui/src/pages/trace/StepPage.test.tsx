@@ -117,6 +117,18 @@ describe("StepPage", () => {
     expect(getTrace).toHaveBeenCalledTimes(1);
   });
 
+  it("marks the open step in the list of steps of the trace", async () => {
+    const { router } = open("/traces/t1/steps/s2", { getTrace: () => ({ trace }) });
+    const steps = await screen.findByRole("list", { name: "ステップ" });
+    const background = (order: number) =>
+      within(steps).getByRole("listitem", { name: `ステップ ${order}` }).style.background;
+    expect(background(2)).toContain("--mantine-color-blue-light");
+    expect(background(1)).toBe("");
+    await act(() => router.navigate("/traces/t1/steps/s3"));
+    expect(background(3)).toContain("--mantine-color-blue-light");
+    expect(background(2)).toBe("");
+  });
+
   it("shows the main functions of the flow and opens and closes the folded stdlib and vendor functions", async () => {
     open("/traces/t1/steps/s3", { getTrace: () => ({ trace }) });
     const flow = await screen.findByRole("region", { name: "関数の流れ" });

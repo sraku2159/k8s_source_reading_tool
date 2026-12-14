@@ -1,5 +1,8 @@
+import { Alert, Anchor, Badge, Button, Paper, Stack, Table, Text, Title } from "@mantine/core";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { Trace } from "../gen/ui/v1/ui_pb";
+import { Loading } from "./component/Loading";
 import {
   compareTraces,
   differingGroups,
@@ -21,17 +24,23 @@ export function TraceComparePage() {
   const [params] = useSearchParams();
   const ids = compareIds(params);
   return (
-    <section>
-      <h1>トレースの比較</h1>
+    <Stack component="section" gap="md">
+      <Title order={1} size="h2">
+        トレースの比較
+      </Title>
       {ids ? (
         // 比べるトレースが変わったら、状態を新しくする。
         <CompareBody key={`${ids.a}\n${ids.b}`} a={ids.a} b={ids.b} />
       ) : (
-        <p>
-          比べるトレースを2つ、<Link to={traceListUrl()}>トレースの一覧</Link>で選んでください。
-        </p>
+        <Text size="sm">
+          比べるトレースを2つ、
+          <Anchor component={Link} to={traceListUrl()} inherit>
+            トレースの一覧
+          </Anchor>
+          で選んでください。
+        </Text>
       )}
-    </section>
+    </Stack>
   );
 }
 
@@ -41,13 +50,13 @@ function CompareBody({ a, b }: { a: string; b: string }) {
   if (ta.state === "failed" || tb.state === "failed") {
     return (
       <>
-        {ta.state === "failed" ? <p role="alert">トレース A: {ta.message}</p> : null}
-        {tb.state === "failed" ? <p role="alert">トレース B: {tb.message}</p> : null}
+        {ta.state === "failed" ? <Alert color="red">トレース A: {ta.message}</Alert> : null}
+        {tb.state === "failed" ? <Alert color="red">トレース B: {tb.message}</Alert> : null}
       </>
     );
   }
   if (ta.state === "loading" || tb.state === "loading") {
-    return <p>トレースを取得中</p>;
+    return <Loading>トレースを取得中</Loading>;
   }
   return <CompareContent a={ta.trace} b={tb.trace} comparison={compareTraces(ta.trace, tb.trace)} />;
 }
@@ -59,35 +68,49 @@ function CompareContent({ a, b, comparison }: { a: Trace; b: Trace; comparison: 
   return (
     <>
       <Headers a={a} b={b} />
-      <p aria-label="比べた結果">
+      <Text fw={500} aria-label="比べた結果" c={comparison.same ? "green.8" : "orange.8"}>
         {comparison.same
           ? "ステップの種類ごとの数がすべて同じです。"
           : `数が違うステップの種類が ${differing.length} 個あります。`}
-      </p>
-      {recording ? <p>記録中のトレースがあります。ステップが加わると、比べた結果も変わります。</p> : null}
-      <p>
+      </Text>
+      {recording ? (
+        <Text size="sm">記録中のトレースがあります。ステップが加わると、比べた結果も変わります。</Text>
+      ) : null}
+      <Text size="sm" c="dimmed">
         ID、時刻、ステップの順序は比べず、コンポーネントとステップの種類ごとの数を比べます。controller の sync
         の繰り返しと workqueue の中の処理は、1回以上あるかだけを比べます。
         {excluded.a + excluded.b > 0
           ? `関係しない処理、関連付けられなかった処理と、取りこぼしたイベント（A ${excluded.a} 件、B ${excluded.b} 件）は比べません。`
           : null}
-      </p>
+      </Text>
       <CountTable comparison={comparison} />
       {differing.length > 0 ? (
-        <section aria-label="違うステップ">
-          <h2>違うステップ</h2>
+        <Stack component="section" aria-label="違うステップ" gap="sm">
+          <Title order={2} size="h3">
+            違うステップ
+          </Title>
           {differing.map((g) => (
             <GroupPairs key={`${g.component}\n${g.kind}`} group={g} a={a.id} b={b.id} />
           ))}
-        </section>
+        </Stack>
       ) : null}
-      <details>
-        <summary>すべてのステップを種類ごとに並べる</summary>
-        {comparison.groups.map((g) => (
-          <GroupPairs key={`${g.component}\n${g.kind}`} group={g} a={a.id} b={b.id} />
-        ))}
-      </details>
+      <AllGroups comparison={comparison} a={a.id} b={b.id} />
     </>
+  );
+}
+
+/** すべての種類の A と B のステップ。長くなるので、押したときだけ出す。 */
+function AllGroups({ comparison, a, b }: { comparison: TraceComparison; a: string; b: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Stack gap="sm" align="flex-start">
+      <Button variant="default" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {open ? "▾" : "▸"} すべてのステップを種類ごとに並べる
+      </Button>
+      {open
+        ? comparison.groups.map((g) => <GroupPairs key={`${g.component}\n${g.kind}`} group={g} a={a} b={b} />)
+        : null}
+    </Stack>
   );
 }
 
@@ -97,65 +120,77 @@ function Headers({ a, b }: { a: Trace; b: Trace }) {
     { label: "B", trace: b },
   ];
   return (
-    <table aria-label="比べたトレース">
-      <tbody>
-        {sides.map(({ label, trace }) => {
-          const op = operationLabel(trace.header?.object?.operation);
-          return (
-            <tr key={label}>
-              <th scope="row">{label}</th>
-              <td>
-                <Link to={`/traces/${encodeURIComponent(trace.id)}`}>{trace.id}</Link>
-              </td>
-              <td>
-                {objectLabel(trace.header?.object)}
-                {op ? ` の${op}` : null}
-              </td>
-              <td>
-                <time>{formatDateTime(trace.header?.startedAt)}</time>
-              </td>
-              <td>{trace.result ? "完了" : "記録中"}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <Paper withBorder radius="sm">
+      <Table aria-label="比べたトレース" fz="sm">
+        <Table.Tbody>
+          {sides.map(({ label, trace }) => {
+            const op = operationLabel(trace.header?.object?.operation);
+            return (
+              <Table.Tr key={label}>
+                <Table.Th scope="row" w={32}>
+                  {label}
+                </Table.Th>
+                <Table.Td style={{ overflowWrap: "anywhere" }}>
+                  <Anchor component={Link} to={`/traces/${encodeURIComponent(trace.id)}`} inherit>
+                    {trace.id}
+                  </Anchor>
+                </Table.Td>
+                <Table.Td style={{ overflowWrap: "anywhere" }}>
+                  {objectLabel(trace.header?.object)}
+                  {op ? ` の${op}` : null}
+                </Table.Td>
+                <Table.Td>
+                  <time>{formatDateTime(trace.header?.startedAt)}</time>
+                </Table.Td>
+                <Table.Td>
+                  <Badge variant="light" color={trace.result ? "green" : "yellow"}>
+                    {trace.result ? "完了" : "記録中"}
+                  </Badge>
+                </Table.Td>
+              </Table.Tr>
+            );
+          })}
+        </Table.Tbody>
+      </Table>
+    </Paper>
   );
 }
 
 /** 違いのある行の背景。 */
-const differs = { background: "#fef3c7" };
+const differs = { background: "var(--mantine-color-yellow-light)" };
 
 function CountTable({ comparison }: { comparison: TraceComparison }) {
   if (comparison.groups.length === 0) {
-    return <p>比べるステップがありません。</p>;
+    return <Text size="sm">比べるステップがありません。</Text>;
   }
   return (
-    <table aria-label="ステップの種類ごとの数">
-      <thead>
-        <tr>
-          <th scope="col">コンポーネント</th>
-          <th scope="col">ステップの種類</th>
-          <th scope="col">A</th>
-          <th scope="col">B</th>
-          <th scope="col">比べた結果</th>
-        </tr>
-      </thead>
-      <tbody>
-        {comparison.groups.map((g) => (
-          <tr key={`${g.component}\n${g.kind}`} style={g.status === "same" ? undefined : differs}>
-            <td>{g.component}</td>
-            <td>
-              {g.kind || "（種類なし）"}
-              {g.atLeastOnce ? "（1回以上あるかだけを比べる）" : null}
-            </td>
-            <td>{g.a.length}</td>
-            <td>{g.b.length}</td>
-            <td>{statusLabel(g.status)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <Paper withBorder radius="sm">
+      <Table aria-label="ステップの種類ごとの数" fz="sm">
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th scope="col">コンポーネント</Table.Th>
+            <Table.Th scope="col">ステップの種類</Table.Th>
+            <Table.Th scope="col">A</Table.Th>
+            <Table.Th scope="col">B</Table.Th>
+            <Table.Th scope="col">比べた結果</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {comparison.groups.map((g) => (
+            <Table.Tr key={`${g.component}\n${g.kind}`} style={g.status === "same" ? undefined : differs}>
+              <Table.Td>{g.component}</Table.Td>
+              <Table.Td style={{ overflowWrap: "anywhere" }}>
+                {g.kind || "（種類なし）"}
+                {g.atLeastOnce ? "（1回以上あるかだけを比べる）" : null}
+              </Table.Td>
+              <Table.Td ff="monospace">{g.a.length}</Table.Td>
+              <Table.Td ff="monospace">{g.b.length}</Table.Td>
+              <Table.Td>{statusLabel(g.status)}</Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Paper>
   );
 }
 
@@ -163,25 +198,27 @@ function CountTable({ comparison }: { comparison: TraceComparison }) {
 function GroupPairs({ group, a, b }: { group: CompareGroup; a: string; b: string }) {
   const title = `${group.component} ${group.kind || "（種類なし）"}`;
   return (
-    <table aria-label={title}>
-      <caption>
-        {title}: A {group.a.length} 件、B {group.b.length} 件（{statusLabel(group.status)}）
-      </caption>
-      <thead>
-        <tr>
-          <th scope="col">A</th>
-          <th scope="col">B</th>
-        </tr>
-      </thead>
-      <tbody>
-        {group.pairs.map((p) => (
-          <tr key={pairKey(p)} style={p.differs ? differs : undefined}>
-            <StepCell traceId={a} row={p.a} />
-            <StepCell traceId={b} row={p.b} />
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <Paper withBorder radius="sm" w="100%">
+      <Table aria-label={title} fz="sm" captionSide="top" layout="fixed">
+        <Table.Caption style={{ textAlign: "left", padding: "4px var(--mantine-spacing-xs)" }}>
+          {title}: A {group.a.length} 件、B {group.b.length} 件（{statusLabel(group.status)}）
+        </Table.Caption>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th scope="col">A</Table.Th>
+            <Table.Th scope="col">B</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {group.pairs.map((p) => (
+            <Table.Tr key={pairKey(p)} style={p.differs ? differs : undefined}>
+              <StepCell traceId={a} row={p.a} />
+              <StepCell traceId={b} row={p.b} />
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Paper>
   );
 }
 
@@ -189,13 +226,17 @@ const pairKey = (p: StepPair) => `${p.a?.step.id ?? ""}\n${p.b?.step.id ?? ""}`;
 
 function StepCell({ traceId, row }: { traceId: string; row: StepRow | undefined }) {
   if (!row) {
-    return <td>—</td>;
+    return <Table.Td c="dimmed">—</Table.Td>;
   }
   return (
-    <td>
-      <Link to={`/traces/${encodeURIComponent(traceId)}/steps/${encodeURIComponent(row.step.id)}`}>
+    <Table.Td style={{ overflowWrap: "anywhere" }}>
+      <Anchor
+        component={Link}
+        to={`/traces/${encodeURIComponent(traceId)}/steps/${encodeURIComponent(row.step.id)}`}
+        inherit
+      >
         {row.order}. {describeStep(row.step)}
-      </Link>
-    </td>
+      </Anchor>
+    </Table.Td>
   );
 }

@@ -1,7 +1,10 @@
+import { Alert, Anchor, Button, Checkbox, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { TraceSummary } from "../gen/ui/v1/ui_pb";
+import { Loading } from "./component/Loading";
 import { compareCount, comparePair, toggleSelection, traceCompareUrl } from "./trace/compareSelection";
+import { RecordingBadge } from "./trace/RecordingBadge";
 import { kindParam, objectLabel, operationLabel, traceListUrl } from "./trace/traceList";
 import { formatDateTime } from "./trace/traceView";
 import { useTraceList } from "./trace/useTraceList";
@@ -14,16 +17,21 @@ export function TraceListPage() {
   const [params] = useSearchParams();
   const kind = params.get(kindParam) ?? "";
   return (
-    <section>
-      <h1>トレースの一覧</h1>
+    <Stack component="section" gap="md">
+      <Title order={1} size="h2">
+        トレースの一覧
+      </Title>
       {kind ? (
-        <p aria-label="絞り込み">
-          種類が {kind} のトレースだけを出しています。<Link to={traceListUrl()}>すべて出す</Link>
-        </p>
+        <Text size="sm" aria-label="絞り込み">
+          種類が {kind} のトレースだけを出しています。
+          <Anchor component={Link} to={traceListUrl()} inherit>
+            すべて出す
+          </Anchor>
+        </Text>
       ) : null}
       {/* 絞る種類を変えたら、一覧を取り直すあいだ前の一覧を出さない。 */}
       <TraceListView key={kind} kind={kind} />
-    </section>
+    </Stack>
   );
 }
 
@@ -32,28 +40,35 @@ function TraceListView({ kind }: { kind: string }) {
   const [selected, setSelected] = useState<string[]>([]);
   switch (list.state) {
     case "loading":
-      return <p>トレースを取得中</p>;
+      return <Loading>トレースを取得中</Loading>;
     case "failed":
-      return <p role="alert">{list.message}</p>;
+      return <Alert color="red">{list.message}</Alert>;
     case "loaded":
       if (list.traces.length === 0) {
-        return <p>保存したトレースはまだありません。データを送信すると、その処理のトレースが記録されます。</p>;
+        return (
+          <Text size="sm">
+            保存したトレースはまだありません。データを送信すると、その処理のトレースが記録されます。
+          </Text>
+        );
       }
       return (
-        <>
-          <ol aria-label="トレース">
-            {list.traces.map((t) => (
-              <TraceItem
-                key={t.id}
-                trace={t}
-                selected={selected.includes(t.id)}
-                selectable={selected.includes(t.id) || selected.length < compareCount}
-                onToggle={() => setSelected((s) => toggleSelection(s, t.id))}
-              />
-            ))}
-          </ol>
+        <Stack gap="xs">
           <CompareLink pair={comparePair(selected, list.traces)} count={selected.length} />
-        </>
+          <Paper withBorder radius="sm">
+            <ol aria-label="トレース" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+              {list.traces.map((t, i) => (
+                <TraceItem
+                  key={t.id}
+                  trace={t}
+                  first={i === 0}
+                  selected={selected.includes(t.id)}
+                  selectable={selected.includes(t.id) || selected.length < compareCount}
+                  onToggle={() => setSelected((s) => toggleSelection(s, t.id))}
+                />
+              ))}
+            </ol>
+          </Paper>
+        </Stack>
       );
   }
 }
@@ -61,43 +76,65 @@ function TraceListView({ kind }: { kind: string }) {
 /** 選んだ2つを比べるページへのリンク。2つ選ぶまでは、選び方と、いくつ選んだかを出す。 */
 function CompareLink({ pair, count }: { pair: { a: string; b: string } | undefined; count: number }) {
   if (!pair) {
-    return <p>{`比べるトレースを${compareCount}つ選ぶと、並べて比べられます（選択中: ${count}）。`}</p>;
+    return (
+      <Text
+        size="sm"
+        c="dimmed"
+      >{`比べるトレースを${compareCount}つ選ぶと、並べて比べられます（選択中: ${count}）。`}</Text>
+    );
   }
   return (
-    <p>
-      <Link to={traceCompareUrl(pair.a, pair.b)}>選んだ2つを比較する</Link>
-    </p>
+    <Group>
+      <Button component={Link} to={traceCompareUrl(pair.a, pair.b)}>
+        選んだ2つを比較する
+      </Button>
+    </Group>
   );
 }
 
 interface TraceItemProps {
   trace: TraceSummary;
+  /** 一覧の最初の行か（最初の行には、上の区切り線を引かない）。 */
+  first: boolean;
   selected: boolean;
   /** まだ選べるか（選んだものか、選んだ数が比べる数に満たないとき）。 */
   selectable: boolean;
   onToggle: () => void;
 }
 
-function TraceItem({ trace, selected, selectable, onToggle }: TraceItemProps) {
+function TraceItem({ trace, first, selected, selectable, onToggle }: TraceItemProps) {
   const op = operationLabel(trace.object?.operation);
   const label = objectLabel(trace.object);
   return (
-    <li>
-      <input
-        type="checkbox"
+    <Group
+      component="li"
+      wrap="nowrap"
+      gap="sm"
+      px="sm"
+      py={6}
+      style={first ? undefined : { borderTop: "1px solid var(--mantine-color-default-border)" }}
+    >
+      <Checkbox
+        size="xs"
         aria-label={`比べる: ${label} ${formatDateTime(trace.startedAt)}`}
         checked={selected}
         disabled={!selectable}
         onChange={onToggle}
-      />{" "}
-      <Link to={encodeURIComponent(trace.id)}>{label}</Link>
-      {op ? ` の${op}` : null}
-      {" ・ "}
-      <time>{formatDateTime(trace.startedAt)}</time>
-      {" ・ "}
-      {trace.stepCount} ステップ
-      {" ・ "}
-      <span aria-label="記録の状態">{trace.finished ? "完了" : "記録中"}</span>
-    </li>
+      />
+      <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
+        <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+          <Anchor component={Link} to={encodeURIComponent(trace.id)} inherit fw={500}>
+            {label}
+          </Anchor>
+          {op ? ` の${op}` : null}
+        </Text>
+        <Text size="xs" c="dimmed">
+          <time>{formatDateTime(trace.startedAt)}</time>
+          {" ・ "}
+          {trace.stepCount} ステップ
+        </Text>
+      </Stack>
+      <RecordingBadge finished={trace.finished} />
+    </Group>
   );
 }
