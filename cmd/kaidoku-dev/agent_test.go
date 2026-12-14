@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc/agentrpctest"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -21,6 +24,13 @@ import (
 // startAgent は、偽の実装で `kaidoku-dev agent` を動かし、バックエンドの証明書でつないだクライアントを返す。
 // テストの終わりに止め、runAgent が誤りなく終わることを確かめる。
 func startAgent(t *testing.T, extra ...string) *agentrpc.Client {
+	t.Helper()
+	url, backend := startAgentAt(t, extra...)
+	return agentrpctest.Dial(t, url, backend, 0)
+}
+
+// startAgentAt は startAgent と同じく動かし、エージェントの URL とバックエンドの証明書を返す。
+func startAgentAt(t *testing.T, extra ...string) (string, domain.AgentCredentials) {
 	t.Helper()
 	box, backend := agentrpctest.Credentials(t)
 	dir := filepath.Join(t.TempDir(), "creds")
@@ -63,7 +73,7 @@ func startAgent(t *testing.T, extra ...string) *agentrpc.Client {
 	if !ok {
 		t.Fatalf("unexpected first line %q", line)
 	}
-	return agentrpctest.Dial(t, "https://"+addr, backend, 0)
+	return "https://" + addr, backend
 }
 
 // buildAndStart は、偽の実装の etcd をビルドして起動する。
@@ -139,6 +149,26 @@ func TestAgentCommandWithSnapshots(t *testing.T) {
 	p = buildAndStart(t, without)
 	if err := without.FreezeForSnapshot(ctx, []domain.Process{p}); !errors.Is(err, domain.ErrNotReady) {
 		t.Errorf("FreezeForSnapshot without a dumper: got %v, want ErrNotReady", err)
+	}
+}
+
+// -use で選んだ作り方で、Pod のサンドボックスを受け付ける。選ばなければ受け付けない（模擬する Node の Box だけが選ぶ）。
+func TestAgentCommandWithSandboxes(t *testing.T) {
+	ctx := t.Context()
+	spec := agent.SandboxSpec{UID: "u1", Namespace: "default", Name: "web-1"}
+	url, backend := startAgentAt(t, "-use", "sandbox="+Fake)
+	with := agentrpctest.DialSandbox(t, url, backend)
+	sb, err := with.CreateSandbox(ctx, spec)
+	if err != nil {
+		t.Fatalf("CreateSandbox: %v", err)
+	}
+	if !sb.IP.IsValid() {
+		t.Errorf("CreateSandbox gave no IP: %+v", sb)
+	}
+	url, backend = startAgentAt(t)
+	without := agentrpctest.DialSandbox(t, url, backend)
+	if _, err := without.CreateSandbox(ctx, spec); connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Errorf("CreateSandbox without -use sandbox=: got %v, want CodeUnimplemented", err)
 	}
 }
 

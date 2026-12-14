@@ -42,6 +42,8 @@ type agentOptions struct {
 	captures string
 	// delveDir は Delve の置き場（絶対パス、docs/decisions/0015-delve-in-shared-volume.md）。空なら mise exec で動かす。
 	delveDir string
+	// podCIDR は、Pod のサンドボックスに IP を配る範囲（-use sandbox= で作り方を選んだときだけ使う）。
+	podCIDR string
 }
 
 func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, error) {
@@ -68,6 +70,7 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, error) {
 	fs.StringVar(&opts.bind, "bind", "", "起動の引数の {{bind}} の値（コンポーネントが待ち受けるアドレス。デフォルトは 127.0.0.1）")
 	fs.StringVar(&opts.advertise, "advertise", "", "起動の引数の {{advertise}} の値。IP かホスト名で、ホスト名なら起動のときに引いた IPv4 を使う（デフォルトは 127.0.0.1）")
 	fs.StringVar(&opts.delveDir, "delve-dir", "", "Delve の置き場（絶対パス）。ビルドが成功したらソースの Go の版に合う Delve をここに入れ、追う・止める・ダンプを開くときはここの dlv を動かす（デフォルトは mise exec で動かす）")
+	fs.StringVar(&opts.podCIDR, "pod-cidr", "", "Pod のサンドボックスに IP を配る範囲（模擬する Node の spec.podCIDR と同じ値）。-use sandbox= で作り方を選んだときだけ使う")
 	useFlag(fs, opts.use)
 	if err := fs.Parse(args); err != nil {
 		return agentOptions{}, err
@@ -160,7 +163,11 @@ func newAgentServer(ctx context.Context, opts agentOptions, onError func(error))
 	if err != nil {
 		return nil, err
 	}
-	srv, err := agentrpc.NewServer(a, creds, agentrpc.ServerConfig{})
+	sandboxAPI, err := selectIfUsed(sandboxes, env)
+	if err != nil {
+		return nil, err
+	}
+	srv, err := agentrpc.NewServer(a, creds, agentrpc.ServerConfig{Sandboxes: sandboxAPI})
 	if err != nil {
 		return nil, err
 	}
@@ -236,6 +243,7 @@ func agentEnv(opts agentOptions, creds domain.AgentCredentials, advertise string
 		BindAddress:           opts.bind,
 		AdvertiseAddress:      advertise,
 		DelveDir:              opts.delveDir,
+		PodCIDR:               opts.podCIDR,
 	}
 }
 

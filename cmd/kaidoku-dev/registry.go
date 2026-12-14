@@ -59,6 +59,9 @@ type Env struct {
 	// componentruntime はビルドのあとにここへ Delve を入れ、Delve を使う拡張点はここの dlv を動かす。空なら
 	// mise exec で動かす。
 	DelveDir string
+	// PodCIDR は、模擬する Node の Box のエージェントのとき、Pod のサンドボックスに IP を配る範囲（-pod-cidr。
+	// Node の spec.podCIDR と同じ値。docs/decisions/0024-pod-sandbox-and-node-runtime.md）。sandbox の実装だけが使う。
+	PodCIDR string
 	// Kubeconfig は、バックエンドがクラスタに接続する admin の kubeconfig のパス。バックエンドの箱のとき、置かれた
 	// 認証局で作ったもの（backendkubeconfig.go）。空なら <WorkDir>/components/certs/admin.kubeconfig
 	// （1つのプロセスで、componentruntime/process が書くもの）。
@@ -237,4 +240,9 @@ var (
 	// forksnap のヘルパー。docs/decisions/0019-detailed-functions.md の案G）。ptrace をするので箱に権限が要り、
 	// -use で選んだときだけ使う。ダンプの取り方（dumper）と開き方（dumpopener）も選んでいること。
 	forkers = newRegistry[forkcapture.Forker]("forker")
+
+	// sandboxes は、模擬する Node の Box のエージェントだけが使う、Pod のサンドボックスの作り方（agent.SandboxAPI、
+	// docs/decisions/0024-pod-sandbox-and-node-runtime.md）。Box に pod-network の権限が要るので、-use で選んだときだけ
+	// 使う。本物の実装は netns（Linux だけ、internal/adapter/agent/sandboxnet）。
+	sandboxes = newRegistry[agent.SandboxAPI]("sandbox")
 )
