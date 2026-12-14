@@ -1,6 +1,6 @@
 # 0024 Service のアクセスを見るための Pod の用意と、フェーズ2の Node の動かし方
 
-- 状態: 相談中
+- 状態: 決めること1は決定（2026-12-14、本人がメインのチャットで案Aを了承した）。決めること2は相談中
 - 関係する Issue: #545（実験は #530）
 - 関係する記録: [実験 0025](../experiments/0025-service-access.md)、[0006](0006-runtime-topology.md)（実行環境の形）、[実験 0001](../experiments/0001-node-simulation.md)（Node の模擬）
 
@@ -106,4 +106,5 @@
 
 ## 決めたこと
 
-（相談中）
+- 決めること1: 案A。Pod の模擬を Node の模擬とは別の port（`PodSimulator`）にし、構成の定義で Node の動かし方（`simulated` か `kubelet`）を選ぶ。理由は、フェーズ2で替える範囲が Node の動かし方の1か所にまとまり、kube-proxy、CoreDNS、アクセスの観測を替えずに使えるから。core の interface の PR と実装の PR は分け、interface の PR を先にマージする。
+- 決めること2: 相談中。
