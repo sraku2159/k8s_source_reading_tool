@@ -1,0 +1,16 @@
+=== RUN   TestEntryShiftsAvoidPrologueEnd
+=== RUN   TestEntryShiftsAvoidPrologueEnd/amd64/optimized
+    probeentry_test.go:71: prologue_end 0x4a4a16, entry probes map[0x4a4a12:0x4a4a13], breakpoint 0x4a4a16
+=== RUN   TestEntryShiftsAvoidPrologueEnd/amd64/N-l
+    probeentry_test.go:71: prologue_end 0x4cba96, entry probes map[0x4cba92:0x4cba93], breakpoint 0x4cba96
+=== RUN   TestEntryShiftsAvoidPrologueEnd/arm64/optimized
+    probeentry_test.go:71: prologue_end 0xab6a0, entry probes map[0xab6a0:0xab6a4], breakpoint 0xab6a4
+=== RUN   TestEntryShiftsAvoidPrologueEnd/arm64/N-l
+    probeentry_test.go:71: prologue_end 0xc5570, entry probes map[0xc5570:0xc5574], breakpoint 0xc5574
+--- PASS: TestEntryShiftsAvoidPrologueEnd (0.76s)
+    --- PASS: TestEntryShiftsAvoidPrologueEnd/amd64/optimized (0.20s)
+    --- PASS: TestEntryShiftsAvoidPrologueEnd/amd64/N-l (0.18s)
+    --- PASS: TestEntryShiftsAvoidPrologueEnd/arm64/optimized (0.20s)
+    --- PASS: TestEntryShiftsAvoidPrologueEnd/arm64/N-l (0.18s)
+PASS
+ok  	github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve	0.766s

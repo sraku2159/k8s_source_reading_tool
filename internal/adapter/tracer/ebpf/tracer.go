@@ -5,18 +5,15 @@ package ebpf
 import (
 	"context"
 	"debug/buildinfo"
-	"debug/elf"
 	"fmt"
 	"io"
-	"os"
 	"runtime/debug"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/sys/unix"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/loadbias"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcepath"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe"
@@ -66,7 +63,7 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 	// 箱の中のエージェントの RSS を抑えるため、読み終えたら使い終わった分を OS に返す（#204。kube-apiserver で
 	// 開いた直後の VmRSS が約 479MB から約 287MB になった）。GC が1回走るが、取り付けごとに1回だけ。
 	debug.FreeOSMemory()
-	bias, err := loadBias(p.PID, path)
+	bias, err := loadbias.Of(p.PID, path)
 	if err != nil {
 		bin.Close()
 		return nil, err
@@ -120,65 +117,6 @@ func sourceRoot(bin *binfo.Binary, path string) string {
 	}
 	info, _ := buildinfo.ReadFile(path)
 	return sourcepath.Root(fr.File, info)
-}
-
-// loadBias は、プロセスがバイナリを読み込んだ番地と、バイナリの番地の差を返す。位置に依存しないビルド（PIE）で
-// なければ 0。PIE なら、/proc/<pid>/maps でファイルの先頭を写した番地から求める。
-func loadBias(pid int, path string) (uint64, error) {
-	f, err := elf.Open(path)
-	if err != nil {
-		return 0, fmt.Errorf("ebpf: open %s: %w", path, err)
-	}
-	defer f.Close()
-	if f.Type != elf.ET_DYN {
-		return 0, nil
-	}
-	first := firstLoad(f.Progs)
-	if first == nil {
-		return 0, fmt.Errorf("ebpf: %s has no loadable segment", path)
-	}
-	exe, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid))
-	if err != nil {
-		return 0, fmt.Errorf("ebpf: process %d: %w", pid, err)
-	}
-	maps, err := os.ReadFile(fmt.Sprintf("/proc/%d/maps", pid))
-	if err != nil {
-		return 0, fmt.Errorf("ebpf: process %d: %w", pid, err)
-	}
-	if bias, ok := biasFromMaps(string(maps), exe, first); ok {
-		return bias, nil
-	}
-	return 0, fmt.Errorf("ebpf: %s is not mapped in process %d", exe, pid)
-}
-
-// firstLoad は、読み込まれるセグメント（PT_LOAD）のうち最初のものを返す。なければ nil。
-func firstLoad(progs []*elf.Prog) *elf.Prog {
-	for _, p := range progs {
-		if p.Type == elf.PT_LOAD {
-			return p
-		}
-	}
-	return nil
-}
-
-// biasFromMaps は、/proc/<pid>/maps の中身 maps から、ファイル exe の最初の PT_LOAD（first）を写した行を探し、
-// 読み込んだ番地とバイナリの番地の差を返す。見つからなければ false。
-func biasFromMaps(maps, exe string, first *elf.Prog) (uint64, bool) {
-	align := first.Align - 1
-	for _, line := range strings.Split(maps, "\n") {
-		// 例: 55d0c8a00000-55d0c8a5c000 r--p 00000000 08:01 1234 /usr/bin/target
-		fields := strings.Fields(line)
-		if len(fields) < 6 || fields[5] != exe {
-			continue
-		}
-		start, err1 := strconv.ParseUint(strings.SplitN(fields[0], "-", 2)[0], 16, 64)
-		off, err2 := strconv.ParseUint(fields[2], 16, 64)
-		if err1 != nil || err2 != nil || off != first.Off&^align {
-			continue
-		}
-		return start - (first.Vaddr &^ align), true
-	}
-	return 0, false
 }
 
 // monotonicToWall は、CLOCK_MONOTONIC のナノ秒（bpf_ktime_get_ns）に足すと壁時計のナノ秒になる差を返す。

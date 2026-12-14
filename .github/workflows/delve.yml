@@ -3,7 +3,7 @@
 # - v1.26.3: 対象を Go 1.24.13（etcd v3.6.8 の版）でビルドする。
 # - v1.27.2: 対象を版の表が選ぶ Go（kube-* の版の範囲）でビルドする。
 #
-# Actions の分数を使うので、Delve の adapter と、その契約やテストが頼るものを変えた PR と main だけで動かす。
+# Actions の分数を使うので、Delve の adapter と、その契約やテストが頼るものを変えた PR だけで動かす（main への push では動かさない）。
 #
 # 権限は最小にする:
 # - フォークからの PR では動かさない（sudo を使うジョブに外のコードを渡さない）。
@@ -14,21 +14,8 @@ name: Delve
 
 on:
   pull_request:
-    paths:
-      - internal/adapter/delve/**
-      - internal/adapter/internal/sourcepath/**
-      - internal/adapter/agent/procdump/**
-      - internal/adapter/agent/forksnap/**
-      - internal/adapter/tracer/ebpf/binfo/**
-      - internal/core/contract/**
-      - internal/core/domain/**
-      - internal/core/port/**
-      - go.mod
-      - go.sum
-      - mise.toml
-      - .github/workflows/delve.yml
-  push:
-    branches: [main]
+    # draft の PR では動かさない。draft を外したとき（ready_for_review）に動く。
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - internal/adapter/delve/**
       - internal/adapter/internal/sourcepath/**
@@ -52,7 +39,7 @@ concurrency:
 
 jobs:
   contract:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
