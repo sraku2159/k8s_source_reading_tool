@@ -1,43 +1,50 @@
+import { Alert, Anchor, Code, Paper, Stack, Text, Title } from "@mantine/core";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { FeatureGate, GetLineInfoResponse, KEP } from "../../gen/ui/v1/ui_pb";
+import { Loading } from "../component/Loading";
 import { probeLineLink } from "../probes/probes";
 import { describeGate, kepName, mergedDay, pullRequestName } from "./lineDetailLabels";
 import { useLineDetails, type Part } from "./useLineDetails";
 
 /**
- * ソースコードで選んだ行の周辺情報。その行で判定している feature gate（参照先でのデフォルト値、段階、KEP）と、
+ * ソースコードで選んだ行の周辺情報。その行で判定している feature gate（参照先でのデフォルト値、ステージ、KEP）と、
  * その行を変更した PR の履歴（PR に書かれた KEP つき）を出す。その行を観測する箇所に足すページへのリンクも出す。
  * 行ごとに key で作り直す。
  */
 export function LineDetails({ component, path, line }: { component: string; path: string; line: number }) {
   const { info, gates } = useLineDetails(component, path, line);
   return (
-    <section aria-label={`${line} 行目について`}>
-      <h4 style={{ margin: "0.5em 0 0.25em" }}>{line} 行目について</h4>
-      <p>
-        <Link to={probeLineLink(component, path, line)}>この行を観測する箇所に足す</Link>
-      </p>
-      <GatesPart part={gates} />
-      <InfoPart part={info} />
-    </section>
+    <Paper component="section" aria-label={`${line} 行目について`} withBorder p="sm" radius="sm">
+      <Stack gap="xs">
+        <Title order={4}>{line} 行目について</Title>
+        <Text size="sm">
+          <Anchor component={Link} to={probeLineLink(component, path, line)} inherit>
+            この行を観測する箇所に足す
+          </Anchor>
+        </Text>
+        <GatesPart part={gates} />
+        <InfoPart part={info} />
+      </Stack>
+    </Paper>
   );
 }
 
 function GatesPart({ part }: { part: Part<FeatureGate[]> }) {
   switch (part.state) {
     case "loading":
-      return <p>この行の feature gate を調べています。</p>;
+      return <Loading>この行の feature gate を調べています。</Loading>;
     case "failed":
-      return <p role="alert">{part.message}</p>;
+      return <Alert color="red">{part.message}</Alert>;
     case "loaded":
       if (part.value.length === 0) {
         return null;
       }
       return (
-        <ul aria-label="この行で判定している feature gate">
+        <DetailList label="この行で判定している feature gate">
           {part.value.map((g) => (
             <li key={g.name}>
-              <code>{g.name}</code>: {describeGate(g)}
+              <Code>{g.name}</Code>: {describeGate(g)}
               {g.kep ? (
                 <>
                   {" "}
@@ -46,7 +53,7 @@ function GatesPart({ part }: { part: Part<FeatureGate[]> }) {
               ) : null}
             </li>
           ))}
-        </ul>
+        </DetailList>
       );
   }
 }
@@ -54,25 +61,27 @@ function GatesPart({ part }: { part: Part<FeatureGate[]> }) {
 function InfoPart({ part }: { part: Part<GetLineInfoResponse> }) {
   switch (part.state) {
     case "loading":
-      return <p>この行を変更した PR を調べています。</p>;
+      return <Loading>この行を変更した PR を調べています。</Loading>;
     case "failed":
-      return <p role="alert">{part.message}</p>;
+      return <Alert color="red">{part.message}</Alert>;
     case "loaded": {
       const { pullRequests, docs } = part.value;
       return (
         <>
           {pullRequests.length === 0 ? (
-            <p>この行を変更した PR は見つかりませんでした。</p>
+            <Text size="sm" c="dimmed">
+              この行を変更した PR は見つかりませんでした。
+            </Text>
           ) : (
-            <ul aria-label="この行を変更した PR">
+            <DetailList label="この行を変更した PR">
               {pullRequests.map((pr) => {
                 const day = mergedDay(pr.mergedAt);
                 return (
                   <li key={pr.number.toString()}>
                     {pr.url ? (
-                      <a href={pr.url} target="_blank" rel="noopener noreferrer">
+                      <Anchor href={pr.url} target="_blank" rel="noopener noreferrer" inherit>
                         {pullRequestName(pr)}
-                      </a>
+                      </Anchor>
                     ) : (
                       pullRequestName(pr)
                     )}
@@ -86,18 +95,18 @@ function InfoPart({ part }: { part: Part<GetLineInfoResponse> }) {
                   </li>
                 );
               })}
-            </ul>
+            </DetailList>
           )}
           {docs.length > 0 ? (
-            <ul aria-label="公式ドキュメント">
+            <DetailList label="公式ドキュメント">
               {docs.map((d) => (
-                <li key={d.url}>
-                  <a href={d.url} target="_blank" rel="noopener noreferrer">
+                <li key={d.url} style={{ wordBreak: "break-all" }}>
+                  <Anchor href={d.url} target="_blank" rel="noopener noreferrer" inherit>
                     {d.title || d.url}
-                  </a>
+                  </Anchor>
                 </li>
               ))}
-            </ul>
+            </DetailList>
           ) : null}
         </>
       );
@@ -108,10 +117,19 @@ function InfoPart({ part }: { part: Part<GetLineInfoResponse> }) {
 function KepLink({ kep }: { kep: KEP }) {
   const name = kepName(kep);
   return kep.url ? (
-    <a href={kep.url} target="_blank" rel="noopener noreferrer">
+    <Anchor href={kep.url} target="_blank" rel="noopener noreferrer" inherit>
       {name}
-    </a>
+    </Anchor>
   ) : (
     <>{name}</>
+  );
+}
+
+/** 周辺情報の1つの一覧。label は一覧の名前（aria-label）。 */
+function DetailList({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Text component="ul" aria-label={label} size="sm" m={0} pl="lg">
+      {children}
+    </Text>
   );
 }
