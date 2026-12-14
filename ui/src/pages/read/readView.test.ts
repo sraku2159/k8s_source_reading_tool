@@ -5,11 +5,14 @@ import { neighborSteps, parseSidePanel, readUrl } from "./readView";
 
 describe("parseSidePanel", () => {
   it.each([
-    ["values", "values"],
+    ["variables", "variables"],
+    ["values", "variables"],
     ["steps", "steps"],
-    [null, "values"],
-    ["", "values"],
-    ["unknown", "values"],
+    ["definition", "definition"],
+    [null, "variables"],
+    ["", "variables"],
+    ["unknown", "variables"],
+    ["toString", "variables"],
   ] as const)("reads %s as %s", (value, want) => {
     expect(parseSidePanel(value)).toBe(want);
   });
@@ -19,6 +22,7 @@ describe("readUrl", () => {
   it("builds the URL of the read page with the panel in the query", () => {
     expect(readUrl("t1", "s2")).toBe("/traces/t1/read/s2");
     expect(readUrl("t 1", "s/2", "steps")).toBe("/traces/t%201/read/s%2F2?panel=steps");
+    expect(readUrl("t1", "s2", "variables")).toBe("/traces/t1/read/s2?panel=variables");
   });
 });
 

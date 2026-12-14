@@ -533,3 +533,28 @@ func TestNewNeedsTheCommandAndCredentialWriter(t *testing.T) {
 		t.Errorf("New without WriteCredentials: %v, want ErrInvalidArgument", err)
 	}
 }
+
+// Pod を模擬する Node の箱だけが、ネットワークの権限と ip_forward を持つ。
+func TestCreateGivesPodNetworkToNodeBox(t *testing.T) {
+	d := newFakeDocker()
+	env := newEnvironment(t, d)
+	set := testSet()
+	set.Boxes = append(slices.Clone(set.Boxes), domain.Box{
+		Name: "node-0", Kind: domain.BoxContainer, Provider: container.Name, Image: "kaidoku-dev:test",
+		Permissions: []domain.Permission{domain.PermissionPodNetwork},
+	})
+	if _, err := env.Create(t.Context(), set); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	node, ok := d.container("kaidoku-test-node-0")
+	if !ok {
+		t.Fatal("no container kaidoku-test-node-0")
+	}
+	want := "--cap-add NET_ADMIN --cap-add SYS_ADMIN --sysctl net.ipv4.ip_forward=1"
+	if got := strings.Join(node.args, " "); !strings.Contains(got, want) {
+		t.Errorf("create of node-0 lacks %q:\n%s", want, got)
+	}
+	if got := strings.Join(node.args, " "); strings.Contains(got, "--privileged") {
+		t.Errorf("create of node-0 is privileged:\n%s", got)
+	}
+}

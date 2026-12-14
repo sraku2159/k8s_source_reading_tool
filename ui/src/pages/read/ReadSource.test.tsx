@@ -1,0 +1,233 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiProvider } from "../../api/ApiProvider";
+import type { FindDefinitionRequest, OpenSourceRequest, SourceLink } from "../../gen/ui/v1/ui_pb";
+import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
+import { UiProvider } from "../../ui/UiProvider";
+import { ReadSource, useWrapPreference } from "./ReadSource";
+import { popLocation, startStack, wrapStorageKey, type LocationStack, type SourceLocation } from "./sourceReading";
+
+// jsdom で Monaco は動かないので、エディタを、識別子をボタンにした偽のエディタに替える。
+vi.mock("./MonacoSourceView", async () => ({ default: (await import("../../testing/FakeSourceView")).FakeSourceView }));
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+const remote = "https://github.com/kubernetes/kubernetes/blob/abc123def4567890";
+const syncGo = [
+  "package deployment",
+  "",
+  "func (dc *DeploymentController) syncDeployment(ctx context.Context, key string) error {",
+  "\tdeployment, err := dc.dLister.Deployments(namespace).Get(name)",
+  "\treturn dc.syncStatusOnly(ctx, deployment)",
+  "}",
+].join("\n");
+const utilsGo = Array.from({ length: 100 }, (_, i) => `// line ${i + 1}`).join("\n") + "\n";
+
+function fakeSources(overrides: FakeServices["sources"] = {}) {
+  const opened: OpenSourceRequest[] = [];
+  const definitions: FindDefinitionRequest[] = [];
+  const service: FakeServices["sources"] = {
+    openSource: (req) => {
+      opened.push(req);
+      const path = req.file.replace(/^\/src\/kubernetes\//, "");
+      return {
+        component: req.component,
+        path,
+        line: req.line,
+        content: path.endsWith("utils.go") ? utilsGo : syncGo,
+        commit: "abc123def4567890",
+        permalink: `${remote}/${path}#L${req.line.toString()}`,
+      };
+    },
+    findDefinition: (req) => {
+      definitions.push(req);
+      return { links: [{ position: { path: "pkg/controller/utils.go", line: 60n, column: 6n } }] };
+    },
+    findImplementations: () => ({
+      links: [
+        { position: { path: "pkg/controller/utils.go", line: 10n, column: 1n } },
+        { position: { path: "pkg/controller/utils.go", line: 90n, column: 1n } },
+      ],
+    }),
+    ...overrides,
+  };
+  return { service, opened, definitions };
+}
+
+const first: SourceLocation = { file: "/src/kubernetes/pkg/controller/deployment/sync.go", line: 5 };
+
+/** 読む画面の本体の代わりに、開いた位置の並びと折り返しを持ち、onOpen に渡した位置を opened に残す。 */
+function Harness({ initial, opened }: { initial: LocationStack; opened: SourceLink[] }) {
+  const [stack, setStack] = useState(initial);
+  const [wrap, setWrap] = useWrapPreference();
+  return (
+    <ReadSource
+      component="kube-controller-manager"
+      stack={stack}
+      onBack={() => setStack(popLocation)}
+      wrap={wrap}
+      onWrap={setWrap}
+      onOpen={(link) => opened.push(link)}
+    />
+  );
+}
+
+function show(sources: FakeServices["sources"], initial: LocationStack = startStack(first)) {
+  const opened: SourceLink[] = [];
+  render(
+    <UiProvider>
+      <MemoryRouter>
+        <ApiProvider transport={createFakeTransport({ sources })}>
+          <Harness initial={initial} opened={opened} />
+        </ApiProvider>
+      </MemoryRouter>
+    </UiProvider>,
+  );
+  return { opened };
+}
+
+/** 開くように渡した位置（path:line）。 */
+const where = (links: SourceLink[]) =>
+  links.map((l) => `${l.position?.path ?? ""}:${(l.position?.line ?? 0n).toString()}`);
+
+const editorName = (path: string) => `${path} のソース`;
+
+describe("ReadSource", () => {
+  it("shows the whole file in the editor with the current line, the commit, the permalink and the line details", async () => {
+    const fake = fakeSources();
+    show(fake.service);
+    const editor = await screen.findByRole("list", { name: editorName("pkg/controller/deployment/sync.go") });
+    expect(fake.opened[0]).toMatchObject({
+      component: "kube-controller-manager",
+      file: "/src/kubernetes/pkg/controller/deployment/sync.go",
+      line: 5n,
+    });
+    expect(within(editor).getAllByRole("listitem")).toHaveLength(6);
+    expect(within(editor).getByRole("listitem", { name: "5 行目" }).getAttribute("aria-current")).toBe("true");
+    expect(screen.getByText("pkg/controller/deployment/sync.go:5")).toBeTruthy();
+    expect(screen.getByText("abc123def456").getAttribute("title")).toBe("abc123def4567890");
+    expect(screen.getByRole("link", { name: "permalink" }).getAttribute("href")).toBe(
+      `${remote}/pkg/controller/deployment/sync.go#L5`,
+    );
+    expect(
+      screen.getByText(/Ctrl を押しながら識別子をクリックすると、横のパネルの「定義」タブに定義を開きます/),
+    ).toBeTruthy();
+    expect(screen.getByRole("region", { name: "5 行目について" })).toBeTruthy();
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("finds the definition of the identifier under the cursor with its byte column and passes it on, keeping the source", async () => {
+    const fake = fakeSources();
+    const { opened } = show(fake.service);
+    const line = await screen.findByRole("listitem", { name: "5 行目" });
+    fireEvent.click(within(line).getByRole("button", { name: "syncStatusOnly" }));
+    const selected = screen.getByRole("group", { name: "選んだ識別子" });
+    expect(selected.textContent).toContain("syncStatusOnly（5 行目）");
+    expect(screen.getByRole("region", { name: "5 行目について" })).toBeTruthy();
+    fireEvent.click(within(selected).getByRole("button", { name: "定義へ" }));
+
+    await waitFor(() => expect(where(opened)).toEqual(["pkg/controller/utils.go:60"]));
+    expect(fake.definitions[0]).toMatchObject({
+      component: "kube-controller-manager",
+      position: { path: "pkg/controller/deployment/sync.go", line: 5n, column: 12n },
+    });
+    // 真ん中のソースは、元の位置のまま。
+    expect(fake.opened).toHaveLength(1);
+    expect(screen.getByText("pkg/controller/deployment/sync.go:5")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "← 前の位置に戻る" })).toBeNull();
+  });
+
+  it("passes on the definition on a Cmd or Ctrl click", async () => {
+    const fake = fakeSources();
+    const { opened } = show(fake.service);
+    const line = await screen.findByRole("listitem", { name: "4 行目" });
+    fireEvent.click(within(line).getByRole("button", { name: "dLister" }), { metaKey: true });
+    await waitFor(() => expect(where(opened)).toEqual(["pkg/controller/utils.go:60"]));
+    expect(fake.definitions[0]?.position).toMatchObject({ line: 4n, column: 24n });
+  });
+
+  it("shows the last opened location and goes back to the one before it", async () => {
+    const fake = fakeSources();
+    show(fake.service, [first, { file: "pkg/controller/utils.go", line: 60 }]);
+    const editor = await screen.findByRole("list", { name: editorName("pkg/controller/utils.go") });
+    expect(within(editor).getByRole("listitem", { name: "60 行目" }).getAttribute("aria-current")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "← 前の位置に戻る" }));
+    await screen.findByText("pkg/controller/deployment/sync.go:5");
+    expect(screen.queryByRole("button", { name: "← 前の位置に戻る" })).toBeNull();
+  });
+
+  it("lists the implementations, clears them when another identifier is chosen, and passes one on", async () => {
+    const fake = fakeSources();
+    const { opened } = show(fake.service);
+    const line = await screen.findByRole("listitem", { name: "3 行目" });
+    fireEvent.click(within(line).getByRole("button", { name: "syncDeployment" }));
+    fireEvent.click(screen.getByRole("button", { name: "実装の一覧" }));
+    const list = await screen.findByRole("list", { name: "syncDeployment の実装" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+
+    // 同じ識別子にカーソルを置き直しても、結果は残る。別の識別子を選ぶと消える。
+    fireEvent.click(within(line).getByRole("button", { name: "syncDeployment" }));
+    expect(screen.getByRole("list", { name: "syncDeployment の実装" })).toBeTruthy();
+    fireEvent.click(within(line).getByRole("button", { name: "ctx" }));
+    expect(screen.queryByRole("list", { name: "syncDeployment の実装" })).toBeNull();
+
+    fireEvent.click(within(line).getByRole("button", { name: "syncDeployment" }));
+    fireEvent.click(screen.getByRole("button", { name: "実装の一覧" }));
+    fireEvent.click(
+      within(await screen.findByRole("list", { name: "syncDeployment の実装" })).getByRole("button", {
+        name: "pkg/controller/utils.go:90",
+      }),
+    );
+    expect(where(opened)).toEqual(["pkg/controller/utils.go:90"]);
+  });
+
+  it("toggles wrapping long lines, remembers it, and keeps it after going back to another location", async () => {
+    show(fakeSources().service, [first, { file: "pkg/controller/utils.go", line: 60 }]);
+    const editor = await screen.findByRole("list", { name: editorName("pkg/controller/utils.go") });
+    expect(editor.getAttribute("data-wrap")).toBe("off");
+    const wrap = screen.getByRole("switch", { name: "長い行を折り返す" });
+    fireEvent.click(wrap);
+    expect(editor.getAttribute("data-wrap")).toBe("on");
+    expect(localStorage.getItem(wrapStorageKey)).toBe("on");
+
+    fireEvent.click(screen.getByRole("button", { name: "← 前の位置に戻る" }));
+    const back = await screen.findByRole("list", { name: editorName("pkg/controller/deployment/sync.go") });
+    expect(back.getAttribute("data-wrap")).toBe("on");
+
+    cleanup();
+    show(fakeSources().service);
+    const remembered = await screen.findByRole("switch", { name: "長い行を折り返す" });
+    expect((remembered as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("shows a dirty work tree, a file outside the repository and a failure", async () => {
+    show(
+      fakeSources({
+        openSource: (req) => ({ component: req.component, path: "a.go", line: 1n, content: "x", dirty: true }),
+      }).service,
+    );
+    expect((await screen.findByRole("note")).textContent).toContain("コミットしていない変更");
+
+    cleanup();
+    show(fakeSources({ openSource: () => ({ outsideRepository: true }) }).service);
+    expect(await screen.findByText(/リポジトリの外/)).toBeTruthy();
+
+    cleanup();
+    show(
+      fakeSources({
+        openSource: () => {
+          throw new ConnectError("kube-controller-manager has not been built", Code.NotFound);
+        },
+      }).service,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toContain("ソースコードの読み込みに失敗しました。"),
+    );
+  });
+});

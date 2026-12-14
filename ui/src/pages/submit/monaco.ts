@@ -1,10 +1,15 @@
 // Monaco Editor と monaco-yaml の準備。CDN からは読まず、手元のパッケージをまとめる（オフラインでも動かすため）。
-// Monaco の設定はページ全体で1つなので、このモジュールを初めて読んだときに1度だけ行う。
+// Monaco の設定（worker の作り方など）はページ全体で1つなので、このモジュールを初めて読んだときに1度だけ行う。
+// データの送信のページの YAML のエディタのほか、読む画面のソース（read/MonacoSourceView.tsx）もこのモジュールの
+// monaco を使う。Go の色付けは、読む画面のために登録する（言語の定義は、使うときに別のチャンクから読む）。
 import * as monaco from "monaco-editor/editor";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import "monaco-editor/features/register.all";
+import "monaco-editor/languages/definitions/go/register";
 import "monaco-editor/languages/definitions/yaml/register";
 import { configureMonacoYaml } from "monaco-yaml";
+import { editorThemesFromTokens } from "../../ui/editorTheme";
+import type { DesignTokens } from "../../ui/tokens";
 import { acceptLegacyWebWorkerOptions } from "./legacyWorker";
 import type { JsonSchema } from "./schema";
 import { schemaUri } from "./schemaUri";
@@ -44,4 +49,15 @@ export function setManifestSchema(id: string | undefined, schema: JsonSchema | u
     enableSchemaRequest: false,
     schemas: id && schema ? [{ uri: schemaUri(id), fileMatch: [`**/${manifestFile}`], schema }] : [],
   });
+}
+
+/**
+ * トークンから作った Monaco のテーマ（tokens.editor の名前の明るい色と暗い色）を登録する。同じ名前で登録し直すと
+ * 上書きになるので、トークンが替わったときに呼び直してよい。Monaco はこのモジュールでだけ読むので、テーマの登録も
+ * ここに置き、本体の JS に Monaco を入れない。
+ */
+export function defineEditorThemes(tokens: DesignTokens): void {
+  for (const { name, data } of editorThemesFromTokens(tokens)) {
+    monaco.editor.defineTheme(name, data);
+  }
 }

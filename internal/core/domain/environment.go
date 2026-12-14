@@ -79,7 +79,7 @@ const (
 	BoxMachine BoxKind = "machine"
 )
 
-// Permission は、Box の中のエージェントが追跡の取り付けに使う権限。用途で書き、Linux の権限（capability、
+// Permission は、Box の中のエージェントが追跡の取り付けや Pod の模擬に使う権限。用途で書き、Linux の権限（capability、
 // seccomp、マウント）への読み替えは Box の提供者の実装が行う（docs/decisions/0007-ebpf-main-tracing.md）。
 type Permission string
 
@@ -90,7 +90,20 @@ const (
 	// PermissionPtrace は、Delve のブレークポイントとコアダンプのためにプロセスに取り付ける権限
 	// （CAP_SYS_PTRACE と、それを妨げない seccomp の設定など）。
 	PermissionPtrace Permission = "ptrace"
+	// PermissionPodNetwork は、模擬する Node の Box の中に Pod のサンドボックス（network namespace、veth、経路）を作り、
+	// kube-proxy に iptables か nftables の規則を書かせる権限（CAP_NET_ADMIN、namespace を作って入る CAP_SYS_ADMIN、
+	// Box の net.ipv4.ip_forward を 1 にすることなど。docs/decisions/0024-pod-sandbox-and-node-runtime.md）。
+	PermissionPodNetwork Permission = "pod-network"
 )
+
+// Valid は、p が知っている権限かを返す。
+func (p Permission) Valid() bool {
+	switch p {
+	case PermissionEBPF, PermissionPtrace, PermissionPodNetwork:
+		return true
+	}
+	return false
+}
 
 // Mount は、共有の置き場を Box の中のパスに置くこと。1つの共有の置き場は、どの Box でも同じパスに置く。
 type Mount struct {
@@ -121,6 +134,10 @@ type Box struct {
 	Workloads   []Workload
 	Mounts      []Mount
 	Permissions []Permission
+	// HostPorts は、Box の中のポートのうち、Box の提供者が Mac の localhost（127.0.0.1）だけに同じ番号で出すもの。
+	// Mac の kubectl から kube-apiserver に触れるのに使う（Issue #541）。UIPort はここに書かず、バックエンドの
+	// Box の提供者が出す。
+	HostPorts []int
 }
 
 // Holds は、Box に w が置かれているかを返す。
@@ -145,8 +162,8 @@ type RuntimeDefinition struct {
 	Network string
 	// AgentPort は、各 Box のエージェントが内側のネットワークで待ち受けるポート。
 	AgentPort int
-	// UIPort は、バックエンドが UI と API を待ち受ける Box の中のポート。外に出すポートはこれだけで、
-	// バックエンドの Box の提供者が Mac の localhost だけに出す（CLAUDE.md の「構造の決まり」）。
+	// UIPort は、バックエンドが UI と API を待ち受ける Box の中のポート。バックエンドの Box の提供者が
+	// Mac の localhost だけに出す（CLAUDE.md の「構造の決まり」）。ほかに出すポートは Box.HostPorts に書く。
 	UIPort int
 	// Sources は、バックエンドが最初にクラスタを起動するときの、ソースの名前ごとの参照先の指定。
 	// 指定のないソースは、定義のデフォルト（SourceDefinition）に従う。
@@ -197,9 +214,20 @@ func (d RuntimeDefinition) validate() error {
 	workloads := d.Topology.Workloads()
 	placed := map[Workload]string{}
 	boxes := map[string]bool{}
+	// hostPorts は、Mac の localhost に出すポートから、それを出す Box へ。UIPort はバックエンドの Box が出す。
+	hostPorts := map[int]string{d.UIPort: "the UI"}
 	for _, b := range d.Placement {
 		if err := b.validate(); err != nil {
 			return fmt.Errorf("box %q: %w", b.Name, err)
+		}
+		for _, p := range b.HostPorts {
+			if !validPort(p) {
+				return fmt.Errorf("box %q publishes port %d, which is not between 1 and 65535", b.Name, p)
+			}
+			if other, dup := hostPorts[p]; dup {
+				return fmt.Errorf("port %d is published by both %s and box %q", p, other, b.Name)
+			}
+			hostPorts[p] = fmt.Sprintf("box %q", b.Name)
 		}
 		if boxes[b.Name] {
 			return fmt.Errorf("box %q is defined twice", b.Name)
@@ -275,7 +303,7 @@ func (b Box) validate() error {
 		}
 	}
 	for _, p := range b.Permissions {
-		if p != PermissionEBPF && p != PermissionPtrace {
+		if !p.Valid() {
 			return fmt.Errorf("unknown permission %q", p)
 		}
 	}
@@ -378,6 +406,9 @@ type Endpoints struct {
 	// UI は、Mac のブラウザから UI を開くアドレス（host:port）。ホストはループバックにする。
 	// 組にバックエンドの Box がなければ空。
 	UI string
+	// HostPorts は、Box.HostPorts のポートから、Mac からそのポートを開くアドレス（host:port）へ。ホストは
+	// ループバックで、ポートは同じ番号にする。HostPorts を持つ Box がなければ空。
+	HostPorts map[int]string
 }
 
 // BoxState は Box の状態。

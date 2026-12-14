@@ -1,18 +1,27 @@
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 import type { StepRef } from "../trace/stepView";
 
-/** 読む画面の横のパネルのタブ。values は今のフレームの値、steps は前後のステップ。 */
-export type SidePanel = "values" | "steps";
+/** 読む画面の横のパネルのタブ。variables は今のフレームの変数、steps は前後のステップ、definition は開いた定義のソース。 */
+export type SidePanel = "variables" | "steps" | "definition";
 
 /** 開いているタブを持つ URL のクエリの名前。 */
 export const panelParam = "panel";
 
 /** タブの並び（表示する順）。 */
-export const sidePanels: readonly SidePanel[] = ["values", "steps"];
+export const sidePanels: readonly SidePanel[] = ["variables", "steps", "definition"];
 
-/** クエリの値をタブにする。知らない値や、ないときは values。 */
+/** タブの前の名前。前の名前で作った URL（panel=values）も開けるよう、今のタブに読み替える。 */
+const sidePanelAliases: Readonly<Record<string, SidePanel>> = { values: "variables" };
+
+/** クエリの値をタブにする。前の名前は今のタブに読み替え、知らない値や、ないときは variables。 */
 export function parseSidePanel(value: string | null): SidePanel {
-  return sidePanels.find((p) => p === value) ?? "values";
+  const found = sidePanels.find((p) => p === value);
+  if (found) {
+    return found;
+  }
+  return (
+    (value !== null && Object.hasOwn(sidePanelAliases, value) ? sidePanelAliases[value] : undefined) ?? "variables"
+  );
 }
 
 /** ステップ stepId の読む画面の URL。panel を渡したら、そのタブを開いた URL にする。 */

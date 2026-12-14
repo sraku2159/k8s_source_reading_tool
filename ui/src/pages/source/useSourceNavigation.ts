@@ -1,0 +1,62 @@
+import { useState } from "react";
+import { useApi } from "../../api/ApiProvider";
+import type { SourceLink } from "../../gen/ui/v1/ui_pb";
+import { describeSourceError } from "./source";
+
+/** 選んだ識別子。line は行番号、column は識別子の頭の、行の頭からのバイトの位置（どちらも 1 から）。 */
+export interface SourceSelection {
+  line: number;
+  column: number;
+  name: string;
+}
+
+/** 識別子から探すもの。definition は定義、implementations は実装、callers は呼び出し元。 */
+export type NavigationKind = "definition" | "implementations" | "callers";
+
+const navigationWords: Record<NavigationKind, { action: string; noun: string }> = {
+  definition: { action: "定義の検索", noun: "定義" },
+  implementations: { action: "実装の検索", noun: "実装" },
+  callers: { action: "呼び出し元の検索", noun: "呼び出し元" },
+};
+
+/** 探した結果の状態。 */
+export type Navigation =
+  | { state: "idle" }
+  | { state: "loading" }
+  | { state: "failed"; message: string }
+  | { state: "loaded"; title: string; links: SourceLink[] };
+
+/**
+ * component の path の中で選んだ識別子から、定義、実装、呼び出し元を探す。定義が1つだけなら、一覧を出さずに
+ * onOpen でそのまま開く。reset で結果を消す。
+ */
+export function useSourceNavigation(component: string, path: string, onOpen: (link: SourceLink) => void) {
+  const { sources } = useApi();
+  const [nav, setNav] = useState<Navigation>({ state: "idle" });
+
+  const find = (kind: NavigationKind, sel: SourceSelection) => {
+    const position = { path, line: BigInt(sel.line), column: BigInt(sel.column) };
+    const { action, noun } = navigationWords[kind];
+    setNav({ state: "loading" });
+    const request = {
+      definition: () => sources.findDefinition({ component, position }),
+      implementations: () => sources.findImplementations({ component, position }),
+      callers: () => sources.findCallers({ component, position }),
+    }[kind]();
+    request.then(
+      ({ links }) => {
+        // 定義が1つだけなら、そのまま開く。
+        if (kind === "definition" && links.length === 1 && links[0]) {
+          setNav({ state: "idle" });
+          onOpen(links[0]);
+          return;
+        }
+        setNav({ state: "loaded", title: `${sel.name} の${noun}`, links });
+      },
+      (err: unknown) => setNav({ state: "failed", message: describeSourceError(action, err) }),
+    );
+  };
+
+  const reset = () => setNav({ state: "idle" });
+  return { nav, find, reset };
+}
