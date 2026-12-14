@@ -1,13 +1,14 @@
-import { Alert, Anchor, Button, Code, Paper, Stack, Text, Title } from "@mantine/core";
-import { useState, type ReactNode } from "react";
+import { Anchor, Button, Code, Group, Paper, Stack, Text, Title } from "@mantine/core";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import type { FrameValues } from "../gen/common/v1/common_pb";
-import type { CorrelationKey } from "../gen/trace/v1/trace_pb";
 import { detailedFunctionLink } from "./detailed/detailed";
+import { readUrl } from "./read/readView";
 import { FrameSource } from "./source/FrameSource";
 import { callFlow, describeFolded, shortFunction, toggleOpened, type FlowFrame } from "./trace/stepFlow";
-import { frameValuesAt, stackIndex, type StepValuesState } from "./trace/stepValues";
-import { buildStepView, describeBasis, type StepLinkView, type StepView } from "./trace/stepView";
+import { BasisList, StepLinks, StepSection, ValuesNote } from "./trace/StepParts";
+import { frameValuesAt, stackIndex } from "./trace/stepValues";
+import { buildStepView, type StepView } from "./trace/stepView";
 import type { TraceState } from "./trace/traceState";
 import { useTraceOutlet } from "./trace/traceOutlet";
 import { describeStep, formatClock } from "./trace/traceView";
@@ -52,8 +53,13 @@ function StepBody({ traceId, stepId, trace }: StepBodyProps) {
   }
   return (
     <>
+      <Group>
+        <Anchor component={Link} to={readUrl(traceId, stepId)} size="sm">
+          読む画面で開く
+        </Anchor>
+      </Group>
       <StepSummary view={view} />
-      <LinkSection view={view} />
+      <StepLinks view={view} linkTo={(id) => `../steps/${encodeURIComponent(id)}`} />
       <FlowSection view={view} traceId={traceId} />
     </>
   );
@@ -87,61 +93,6 @@ function StepSummary({ view }: { view: StepView }) {
         </div>
       ) : null}
     </>
-  );
-}
-
-function LinkSection({ view }: { view: StepView }) {
-  return (
-    <StepSection label="関連付け">
-      {view.recording ? (
-        <Text size="sm">関連付けは、記録が完了したときに決まります。</Text>
-      ) : view.links.length === 0 ? (
-        <Text size="sm">
-          {view.uncorrelated
-            ? "このステップは、ほかのステップと関連付けられませんでした。"
-            : "ほかのステップとの関連付けはありません。"}
-        </Text>
-      ) : (
-        <Stack component="ul" gap="xs" m={0} p={0} style={{ listStyle: "none" }}>
-          {view.links.map((link, i) => (
-            <LinkItem key={i} link={link} />
-          ))}
-        </Stack>
-      )}
-    </StepSection>
-  );
-}
-
-function LinkItem({ link }: { link: StepLinkView }) {
-  const { other } = link;
-  const side = link.direction === "from" ? "前のステップ" : "次のステップ";
-  const name = `ステップ ${other.order ?? other.id}`;
-  return (
-    <Paper component="li" aria-label={`${side} ${name}`} withBorder p="xs" radius="sm">
-      <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-        <Text span inherit c="dimmed">
-          {side}:
-        </Text>{" "}
-        <Anchor component={Link} to={`../steps/${encodeURIComponent(other.id)}`} inherit fw={500}>
-          {name}
-        </Anchor>
-        {other.step ? ` ${other.step.component} ${describeStep(other.step)}` : "（トレースにないステップ）"}
-        {link.rule ? `（ルール ${link.rule}）` : null}
-      </Text>
-      <BasisList label="根拠" basis={link.basis} />
-    </Paper>
-  );
-}
-
-function BasisList({ label, basis }: { label: string; basis: readonly CorrelationKey[] }) {
-  return (
-    <Stack component="ul" aria-label={label} gap={2} mt={4} mb={0} pl="md">
-      {basis.flatMap(describeBasis).map((part, i) => (
-        <Text component="li" size="sm" key={i} style={{ overflowWrap: "anywhere" }}>
-          {part.label}: <Code>{part.value}</Code>
-        </Text>
-      ))}
-    </Stack>
   );
 }
 
@@ -194,34 +145,6 @@ function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
       )}
     </StepSection>
   );
-}
-
-/** 値の読み込みの状態の一言。読めたときは、値のあるフレームに「引数とローカル変数」の切り替えを出すので何も出さない。 */
-function ValuesNote({ values }: { values: StepValuesState }) {
-  switch (values.state) {
-    case "loading":
-      return (
-        <Text size="sm" c="dimmed">
-          引数とローカル変数を読んでいます。
-        </Text>
-      );
-    case "recording":
-      return (
-        <Text size="sm" c="dimmed">
-          引数とローカル変数は、記録が完了してから見られます。
-        </Text>
-      );
-    case "none":
-      return (
-        <Text size="sm" c="dimmed">
-          このステップには、引数とローカル変数が記録されていません。
-        </Text>
-      );
-    case "failed":
-      return <Alert color="red">{values.message}</Alert>;
-    case "loaded":
-      return null;
-  }
 }
 
 function FrameItem({
@@ -284,18 +207,6 @@ function FrameItem({
         </Paper>
       ) : null}
     </li>
-  );
-}
-
-/** ステップの中の1区切り（関連付け、関数の流れ）。 */
-function StepSection({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <Stack component="section" aria-label={label} gap="xs">
-      <Title order={3} size="h4">
-        {label}
-      </Title>
-      {children}
-    </Stack>
   );
 }
 

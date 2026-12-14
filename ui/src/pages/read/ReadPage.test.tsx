@@ -1,0 +1,144 @@
+import type { MessageInitShape } from "@bufbuild/protobuf";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { StepValuesSchema } from "../../gen/trace/v1/trace_pb";
+import type { TraceSchema } from "../../gen/ui/v1/ui_pb";
+import { routes } from "../../routes";
+import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
+import { renderAt } from "../../testing/routeContract";
+
+afterEach(cleanup);
+
+const trace: MessageInitShape<typeof TraceSchema> = {
+  id: "t1",
+  steps: [
+    { id: "s1", component: "kube-apiserver", function: "createHandler" },
+    {
+      id: "s2",
+      component: "kube-controller-manager",
+      function: "syncDeployment",
+      stack: [
+        {
+          function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
+          file: "pkg/controller/deployment/deployment_controller.go",
+          line: 590n,
+        },
+        { function: "runtime.goexit", file: "/usr/local/go/src/runtime/asm_arm64.s", line: 1223n },
+      ],
+    },
+    { id: "s3", component: "kube-scheduler", function: "schedulePod" },
+  ],
+  result: {
+    links: [{ from: "s1", to: "s2", rule: "resource-version", basis: [{ kind: "resourceVersion", value: "12" }] }],
+    finishedAt: { seconds: 160n },
+  },
+};
+
+const values: MessageInitShape<typeof StepValuesSchema> = {
+  frames: [{ args: [{ name: "key", type: "string", text: '"default/web"' }] }, {}],
+};
+
+function open(url: string, services: FakeServices = {}) {
+  const opened: { component: string; file: string; line: bigint }[] = [];
+  const feed = createEventFeed();
+  const getStepValues = vi.fn(() => ({ values }));
+  const { router } = renderAt(
+    routes,
+    url,
+    createFakeTransport({
+      traces: { getTrace: () => ({ trace }), getStepValues },
+      sources: {
+        openSource: (req) => {
+          opened.push({ component: req.component, file: req.file, line: req.line });
+          return { component: req.component, path: req.file, line: req.line, content: "package deployment\n" };
+        },
+      },
+      watchEvents: feed.watchEvents,
+      ...services,
+    }),
+  );
+  return { router, opened, getStepValues };
+}
+
+describe("ReadPage", () => {
+  it("shows the source of the top frame in the middle with the goal of the step", async () => {
+    const { opened } = open("/traces/t1/read/s2");
+    const center = await screen.findByRole("region", { name: "今のステップのソース" });
+    expect(within(center).getByLabelText("ステップの概要").textContent).toBe(
+      "2 / 3 件目 kube-controller-manager syncDeployment",
+    );
+    const source = within(center).getByRole("region", { name: "ソースコード" });
+    expect(await within(source).findByText(/pkg\/controller\/deployment\/deployment_controller\.go:/)).toBeTruthy();
+    expect(opened).toEqual([
+      { component: "kube-controller-manager", file: "pkg/controller/deployment/deployment_controller.go", line: 590n },
+    ]);
+    const goal = screen.getByRole("navigation", { name: "ゴール" }).querySelector('[aria-current="page"]');
+    expect(goal?.textContent).toBe("ステップ s2 を読む");
+    expect(within(center).getByRole("link", { name: "トレースの中で開く" }).getAttribute("href")).toBe(
+      "/traces/t1/steps/s2",
+    );
+  });
+
+  it("has a resizable side panel whose values tab shows the arguments and locals of the top frame", async () => {
+    const { getStepValues } = open("/traces/t1/read/s2");
+    const handle = await screen.findByRole("separator", { name: "横のパネルの幅を変える" });
+    expect(handle.getAttribute("aria-orientation")).toBe("vertical");
+    expect(screen.getByRole("tab", { name: "値" }).getAttribute("aria-selected")).toBe("true");
+    const frame = await screen.findByRole("region", { name: "今のフレームの値" });
+    const args = await within(frame).findByRole("list", { name: "引数" });
+    expect(within(args).getByLabelText("key").textContent).toBe('key string = "default/web"');
+    expect(getStepValues).toHaveBeenCalledWith(
+      expect.objectContaining({ traceId: "t1", stepId: "s2" }),
+      expect.anything(),
+    );
+  });
+
+  it("shows the previous and next steps and the links in the steps tab, and keeps the tab in the URL", async () => {
+    const { router } = open("/traces/t1/read/s2");
+    fireEvent.click(await screen.findByRole("tab", { name: "前後のステップ" }));
+    await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=steps"));
+
+    const neighbors = screen.getByRole("region", { name: "時間の順" });
+    const previous = within(neighbors).getByLabelText("時間の順で前のステップ");
+    expect(previous.textContent).toBe("前へ: ステップ 1 kube-apiserver createHandler");
+    const next = within(neighbors).getByLabelText("時間の順で次のステップ");
+    expect(within(next).getByRole("link", { name: "ステップ 3" }).getAttribute("href")).toBe(
+      "/traces/t1/read/s3?panel=steps",
+    );
+    const links = screen.getByRole("region", { name: "関連付け" });
+    expect(within(links).getByLabelText("前のステップ ステップ 1").textContent).toContain("resourceVersion: 12");
+
+    fireEvent.click(within(next).getByRole("link", { name: "ステップ 3" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/t1/read/s3"));
+    expect(screen.getByRole("tab", { name: "前後のステップ" }).getAttribute("aria-selected")).toBe("true");
+    expect(
+      within(screen.getByRole("region", { name: "時間の順" })).getByText("次のステップはありません。"),
+    ).toBeTruthy();
+    expect(screen.getByRole("region", { name: "今のステップのソース" }).textContent).toContain(
+      "スタックがないので、ソースを出せません。",
+    );
+
+    // 戻ると、前のステップと開いていたタブに戻る。
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/traces/t1/read/s2");
+    expect(router.state.location.search).toBe("?panel=steps");
+    await act(() => router.navigate(-1));
+    expect(router.state.location.search).toBe("");
+    expect(screen.getByRole("tab", { name: "値" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("opens the tab named in the URL and says when the step is not in the trace", async () => {
+    const { router } = open("/traces/t1/read/s1?panel=steps");
+    expect((await screen.findByRole("tab", { name: "前後のステップ" })).getAttribute("aria-selected")).toBe("true");
+    await act(() => router.navigate("/traces/t1/read/nope"));
+    expect(await screen.findByText("このトレースに、ステップ nope はありません。")).toBeTruthy();
+  });
+
+  it("is reached from the step page", async () => {
+    const { router } = open("/traces/t1/steps/s2");
+    const step = await screen.findByRole("region", { name: "ステップ" });
+    fireEvent.click(within(step).getByRole("link", { name: "読む画面で開く" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/t1/read/s2"));
+    expect(await screen.findByRole("region", { name: "今のステップのソース" })).toBeTruthy();
+  });
+});
