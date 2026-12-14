@@ -266,6 +266,22 @@ func TestContract(t *testing.T) {
 			},
 			WantSelected: [][2]int{{0, 1}, {0, 2}},
 		},
+		"kcm-replicaset-key": {
+			Linked: []contract.EventPair{
+				// 作成の応答の行より先に、informer の通知から Add されることがある。
+				{From: ev(kcm, builtin.ProbeKCMReplicaSetCreated, 1, 2, "namespace", "default", "name", "web-abc"), To: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 2, 1, "key", "default/web-abc")},
+			},
+			Unlinked: []contract.EventPair{
+				{From: ev(kcm, builtin.ProbeKCMReplicaSetCreated, 1, 1, "namespace", "default", "name", "web-abc"), To: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 2, 2, "key", "default/web")},
+			},
+			// 積み直す Add も、ほかの handler の Add も、同じキーならすべて作成に結ぶ。
+			SelectEvents: []domain.Event{
+				ev(kcm, builtin.ProbeKCMReplicaSetCreated, 1, 1, "namespace", "default", "name", "web-abc"),
+				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 2, 2, "key", "default/web-abc"),
+				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 3, 3, "key", "default/web-abc"),
+			},
+			WantSelected: [][2]int{{0, 1}, {0, 2}},
+		},
 		"kcm-pod-written": {
 			Linked: []contract.EventPair{
 				{From: ev(kcm, builtin.ProbeKCMWroteAt, 1, 1, "ownerUID", "r1", "resource", "pods", "resourceVersion", "103"), To: ev(kcm, builtin.ProbeKCMReplicaSetPodAddEvent, 2, 2, "ownerUID", "r1", "resourceVersion", "103")},

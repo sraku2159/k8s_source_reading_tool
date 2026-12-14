@@ -138,6 +138,16 @@ rules:
     edges:
       - {from: {probe: kcm-replicaset-created, fields: [uid, resourceVersion]}, to: {probe: kcm-deployment-rs-add-event, fields: [uid, resourceVersion]}}
       - {from: {probe: kcm-replicaset-created, fields: [uid, resourceVersion]}, to: {probe: kcm-replicaset-add-event, fields: [uid, resourceVersion]}}
+  # #438: 作った ReplicaSet と、そのキーの Add をすべて結ぶ。ReplicaSet の更新や Pod の更新を受けた handler の Add と、
+  # 失敗した sync を積み直す Add には、それまでの処理に結ぶ値がない。そのまま sync まで進むと、ほかの Add とまとめられた
+  # かどうかでたどれるかが変わり、名前だけを変えて送っても、関係する処理の数が送るたびに変わっていた。ReplicaSet の
+  # キーには作った ReplicaSet の名前（Deployment の名前とハッシュ）が入るので、ほかの ReplicaSet のキーとは重ならない。
+  # 作成の応答より先に informer の通知から Add されることがあるので、前後は見ない。
+  - name: kcm-replicaset-key
+    kind: workqueue-key
+    sameComponent: true
+    edges:
+      - {from: {probe: kcm-replicaset-created, fields: [namespace, name], sep: "/"}, to: {probe: kcm-workqueue-add, fields: [key]}}
   # 0002 の案C: controller が書き込んだ Pod の resourceVersion と持ち主の UID で、その Pod を受け取った handler に結ぶ。
   - name: kcm-pod-written
     kind: resourceVersion
