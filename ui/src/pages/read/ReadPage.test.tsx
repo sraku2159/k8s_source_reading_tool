@@ -7,6 +7,9 @@ import { routes } from "../../routes";
 import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { renderAt } from "../../testing/routeContract";
 
+// jsdom で Monaco は動かないので、真ん中のソースのエディタを偽のエディタに替える。
+vi.mock("./MonacoSourceView", async () => ({ default: (await import("../../testing/FakeSourceView")).FakeSourceView }));
+
 afterEach(cleanup);
 
 const trace: MessageInitShape<typeof TraceSchema> = {
@@ -67,8 +70,12 @@ describe("ReadPage", () => {
     expect(within(center).getByLabelText("ステップの概要").textContent).toBe(
       "2 / 3 件目 kube-controller-manager syncDeployment",
     );
-    const source = within(center).getByRole("region", { name: "ソースコード" });
-    expect(await within(source).findByText(/pkg\/controller\/deployment\/deployment_controller\.go:/)).toBeTruthy();
+    expect(await within(center).findByText("pkg/controller/deployment/deployment_controller.go:590")).toBeTruthy();
+    const editor = await within(center).findByRole("list", {
+      name: "pkg/controller/deployment/deployment_controller.go のソース",
+    });
+    expect(within(editor).getByRole("listitem", { name: "1 行目" }).textContent).toBe("package deployment");
+    expect(within(center).getByRole("switch", { name: "長い行を折り返す" })).toBeTruthy();
     expect(opened).toEqual([
       { component: "kube-controller-manager", file: "pkg/controller/deployment/deployment_controller.go", line: 590n },
     ]);

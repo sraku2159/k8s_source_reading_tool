@@ -241,6 +241,10 @@ func boxOptions(set domain.BoxSet, b domain.Box) []string {
 			args = append(args, "--cap-add", "BPF", "--cap-add", "PERFMON", "--volume", tracefs+":"+tracefs)
 		case domain.PermissionPtrace:
 			args = append(args, "--cap-add", "SYS_PTRACE")
+		case domain.PermissionPodNetwork:
+			// Box の /proc/sys は書けないので、ip_forward はコンテナを作るときに決める（Pod から Service を通して
+			// ほかの Pod に届けるため）。
+			args = append(args, "--cap-add", "NET_ADMIN", "--cap-add", "SYS_ADMIN", "--sysctl", "net.ipv4.ip_forward=1")
 		}
 	}
 	if ui := uiPort(set, b); ui > 0 {
