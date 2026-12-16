@@ -70,9 +70,9 @@ func TestProtoRoundTrip(t *testing.T) {
 }
 
 func TestUnknownOperation(t *testing.T) {
-	m := meta{Header: domain.TraceHeader{Object: domain.SubmittedObject{Operation: "patch"}}}
+	m := meta{Header: domain.TraceHeader{Object: domain.SubmittedObject{Operation: "scale"}}}
 	if _, err := metaToProto(m); !errors.Is(err, domain.ErrInvalidArgument) {
-		t.Errorf("metaToProto(patch) = %v, want ErrInvalidArgument", err)
+		t.Errorf("metaToProto(scale) = %v, want ErrInvalidArgument", err)
 	}
 	p := &tracev1.Meta{Header: &tracev1.Header{Object: &tracev1.SubmittedObject{Operation: tracev1.Operation(99)}}}
 	if _, err := metaFromProto(p); !errors.Is(err, domain.ErrInvalidArgument) {

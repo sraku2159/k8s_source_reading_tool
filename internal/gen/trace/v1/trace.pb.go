@@ -47,6 +47,10 @@ const (
 	Operation_OPERATION_CREATE      Operation = 1
 	Operation_OPERATION_UPDATE      Operation = 2
 	Operation_OPERATION_DELETE      Operation = 3
+	// OPERATION_PATCH は、差分を今のオブジェクトに重ねる（kubectl patch）。
+	Operation_OPERATION_PATCH Operation = 4
+	// OPERATION_APPLY は、望む状態として送る（kubectl apply、Server-Side Apply）。
+	Operation_OPERATION_APPLY Operation = 5
 )
 
 // Enum value maps for Operation.
@@ -56,12 +60,16 @@ var (
 		1: "OPERATION_CREATE",
 		2: "OPERATION_UPDATE",
 		3: "OPERATION_DELETE",
+		4: "OPERATION_PATCH",
+		5: "OPERATION_APPLY",
 	}
 	Operation_value = map[string]int32{
 		"OPERATION_UNSPECIFIED": 0,
 		"OPERATION_CREATE":      1,
 		"OPERATION_UPDATE":      2,
 		"OPERATION_DELETE":      3,
+		"OPERATION_PATCH":       4,
+		"OPERATION_APPLY":       5,
 	}
 )
 
@@ -1389,12 +1397,14 @@ const file_trace_v1_trace_proto_rawDesc = "" +
 	"\tgoroutine\x18\x03 \x01(\x03R\tgoroutine\x12*\n" +
 	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x16\n" +
 	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x12\n" +
-	"\x04step\x18\x06 \x01(\tR\x04step*h\n" +
+	"\x04step\x18\x06 \x01(\tR\x04step*\x92\x01\n" +
 	"\tOperation\x12\x19\n" +
 	"\x15OPERATION_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10OPERATION_CREATE\x10\x01\x12\x14\n" +
 	"\x10OPERATION_UPDATE\x10\x02\x12\x14\n" +
-	"\x10OPERATION_DELETE\x10\x03B\xd0\x01\n" +
+	"\x10OPERATION_DELETE\x10\x03\x12\x13\n" +
+	"\x0fOPERATION_PATCH\x10\x04\x12\x13\n" +
+	"\x0fOPERATION_APPLY\x10\x05B\xd0\x01\n" +
 	"\x14com.kaidoku.trace.v1B\n" +
 	"TraceProtoP\x01ZJgithub.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1;tracev1\xa2\x02\x03KTX\xaa\x02\x10Kaidoku.Trace.V1\xca\x02\x10Kaidoku\\Trace\\V1\xe2\x02\x1cKaidoku\\Trace\\V1\\GPBMetadata\xea\x02\x12Kaidoku::Trace::V1b\x06proto3"
 

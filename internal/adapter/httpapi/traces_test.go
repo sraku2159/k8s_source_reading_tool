@@ -262,7 +262,7 @@ func TestTraceServiceErrors(t *testing.T) {
 	f := newFixture(t)
 	id := addTrace(t, f.traces, deploymentHeader("web", "aaa", traceStart), []domain.Step{{ID: "s1"}}, nil, nil, nil)
 	badHeader := deploymentHeader("bad", "aaa", traceStart)
-	badHeader.Object.Operation = "patch"
+	badHeader.Object.Operation = "scale"
 	bad := addTrace(t, f.traces, badHeader, nil, nil, nil, nil)
 	client := f.traceClient()
 	cases := []struct {
