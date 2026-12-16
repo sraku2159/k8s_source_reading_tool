@@ -8,6 +8,8 @@ import { OverheadMeasure } from "../overhead/OverheadMeasure";
 import { useOverheadMeasurement } from "../overhead/useOverheadMeasurement";
 import { Loading } from "../component/Loading";
 import { ManifestForm } from "./ManifestForm";
+import { canScale } from "./scale";
+import { ScaleForm } from "./ScaleForm";
 import { SubmissionView } from "./SubmissionView";
 import { kindKey, kindLabel, operations, type Operation } from "./submit";
 import { useKindTemplate } from "./useKindTemplate";
@@ -87,6 +89,13 @@ export function SubmitPage() {
                   </Stack>
                 </form>
               </Paper>
+              {canScale(selected) ? (
+                <ScaleForm
+                  manifest={manifest}
+                  disabled={busy || submission.state === "submitting"}
+                  onScale={(patch) => submit("patch", patch)}
+                />
+              ) : null}
               <OverheadMeasure manifest={manifest} busy={recordingBusy} measurement={measurement} />
             </Stack>
           </Grid.Col>
