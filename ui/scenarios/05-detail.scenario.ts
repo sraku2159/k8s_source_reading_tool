@@ -5,6 +5,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { call, submit, waitForTrace } from "./support/api";
 import { waitRunning } from "./support/cluster";
+import { sampleStates, statesOf } from "./support/component";
 import {
   boxHasSnapshot,
   breakpointIds,
@@ -15,7 +16,6 @@ import {
   releaseBreakpoints,
   snapshotIds,
   snapshotWhileSubmitting,
-  stateTime,
   stepUrl,
   submitAndWait,
   submitSlowly,
@@ -430,9 +430,10 @@ test("追跡したまま、観測する箇所を1つ足して、Deployment を�
   // 組み込みの定義にない、syncDeployment から呼ばれる関数の入口。送った Deployment を指す値を取り出す。
   const addedFn = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).getReplicaSetsForDeployment";
   await waitNoRecording(request);
-  const before = await stateTime(request, kcm);
   // 先に記録を始め、記録の途中に足す（足した変更はその記録にすぐ反映される）。
   const { traceId = "" } = await call<{ traceId?: string }>(request, "TraceService", "StartRecording");
+  // 足してから確かめるまで、kube-controller-manager の状態を1秒ごとに取り続ける（起動し直せば running 以外を通る）。
+  const sampler = sampleStates(request);
   try {
     await page.goto(`/components/${kcm}/probes`);
     await expect(page.getByRole("heading", { name: "観測する箇所", exact: true })).toBeVisible();
@@ -455,9 +456,9 @@ test("追跡したまま、観測する箇所を1つ足して、Deployment を�
     const unmatched = page.getByRole("region", { name: "関連付けられなかった処理" });
     await expect(unmatched.getByRole("listitem").filter({ hasText: addedFn }).first()).toBeVisible();
 
-    // プロセスを止めず、起動し直していない（起動し直しのマークがなく、状態も変わっていない）。
+    // プロセスを止めず、起動し直していない（起動し直しのマークがなく、状態がずっと running のまま）。
     await expect(restartMarks(page)).toHaveCount(0);
-    expect(await stateTime(request, kcm)).toBe(before);
+    expect([...statesOf(await sampler.stop(), kcm)], `${kcm} の状態`).toEqual(["running"]);
 
     // 元に戻す（足した定義は「外す」で消える）。
     await page.goto(`/components/${kcm}/probes`);
@@ -465,6 +466,8 @@ test("追跡したまま、観測する箇所を1つ足して、Deployment を�
     await expect(page.getByRole("status")).toHaveText(`${id} を外しました。`);
     await expect(page.getByRole("listitem", { name: id, exact: true })).toHaveCount(0);
   } finally {
+    // 確かめで止めていれば2回目は何もしない。途中で投げたときも、状態を取り続けないように止める。
+    await sampler.stop().catch(() => []);
     await tryCall(request, "TraceService", "StopRecording");
     await tryCall(request, "ProbeService", "RemoveProbe", { component: kcm, id });
   }

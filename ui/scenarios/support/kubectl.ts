@@ -19,6 +19,8 @@ function kubeconfigDir(): string {
       execFileSync("docker", ["cp", `${kubeSourceBox}:${kubeDir}/${f}`, join(dir, f)]);
     }
     copied = dir;
+    // admin の鍵のコピーを残さない。後片付けを呼ばないシナリオでも、プロセスが終わるときに消す。
+    process.once("exit", cleanupKubeconfig);
   }
   return copied;
 }
