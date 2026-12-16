@@ -74,3 +74,25 @@ test("設定値の名前を押すと、説明の全文と値をモーダルで�
   await expect(page.getByRole("textbox", { name: "--v の値" })).toHaveValue("4");
   expect(errors).toEqual([]);
 });
+
+test("Cmd+K（Ctrl+K）で操作の一覧を開き、名前で絞ってページを移れる", async ({ page }) => {
+  const errors = collectErrors(page);
+  await openAt(page, "/traces");
+  await page.keyboard.press("ControlOrMeta+K");
+  const dialog = page.getByRole("dialog", { name: "操作の一覧" });
+  await expect(dialog).toBeVisible();
+  const search = dialog.getByRole("combobox", { name: "操作を探す" });
+  await expect(search).toBeFocused();
+  await search.fill("スナップ");
+  await expect(dialog.getByRole("option")).toHaveText(["スナップショットを開く"]);
+  await search.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/\/snapshots$/);
+
+  // ヘッダーのボタンからも開け、Escape で閉じる。
+  await page.getByRole("banner").getByRole("button", { name: "操作の一覧を開く" }).click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(errors).toEqual([]);
+});

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { activeNavItem, navItems } from "./Layout";
 import { routes } from "./routes";
@@ -129,5 +129,46 @@ describe("Layout", () => {
     expect(body()).toBe(toneById("warmGray").tokens.surface.dark.app);
     expect(localStorage.getItem(toneKey)).toBe("warmGray");
     localStorage.clear();
+  });
+
+  it("opens the command list with Ctrl+K, narrows it by typing and runs the chosen command", async () => {
+    localStorage.clear();
+    const { router } = renderAt(routes, "/traces");
+    await screen.findByRole("navigation", { name: "ページ" });
+    fireEvent.keyDown(document.documentElement, { key: "k", code: "KeyK", ctrlKey: true });
+    const search = await screen.findByRole("combobox", { name: "操作を探す" });
+    const list = screen.getByRole("listbox", { name: "操作" });
+    expect(within(list).getByRole("option", { name: "全体図を開く" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.change(search, { target: { value: "スナップ" } });
+    expect(
+      within(list)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["スナップショットを開く"]);
+    fireEvent.keyDown(search, { key: "Enter" });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/snapshots"));
+    await waitFor(() => expect(screen.queryByRole("combobox", { name: "操作を探す" })).toBeNull());
+  });
+
+  it("opens the command list from the header button and moves the selection with the arrow keys", async () => {
+    localStorage.clear();
+    renderAt(routes, "/traces");
+    fireEvent.click(await screen.findByRole("button", { name: "操作の一覧を開く" }));
+    const search = await screen.findByRole("combobox", { name: "操作を探す" });
+    fireEvent.change(search, { target: { value: "画面" } });
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    const selected = within(screen.getByRole("listbox", { name: "操作" })).getByRole("option", { selected: true });
+    expect(selected.textContent).toBe("画面を明るい色にする");
+    expect(search.getAttribute("aria-activedescendant")).toBe(selected.id);
+    fireEvent.keyDown(search, { key: "Enter" });
+    await waitFor(() => expect(document.documentElement.getAttribute("data-mantine-color-scheme")).toBe("light"));
+    localStorage.clear();
+  });
+
+  it("says so when no command matches", async () => {
+    renderAt(routes, "/traces");
+    fireEvent.click(await screen.findByRole("button", { name: "操作の一覧を開く" }));
+    fireEvent.change(await screen.findByRole("combobox", { name: "操作を探す" }), { target: { value: "存在しない" } });
+    expect(screen.getByText("当てはまる操作はありません。")).toBeTruthy();
   });
 });
