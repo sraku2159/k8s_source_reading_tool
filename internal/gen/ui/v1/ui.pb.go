@@ -187,8 +187,12 @@ func (*GetStatusRequest) Descriptor() ([]byte, []int) {
 }
 
 type GetStatusResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Components    []*ComponentState      `protobuf:"bytes,1,rep,name=components,proto3" json:"components,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Components []*ComponentState      `protobuf:"bytes,1,rep,name=components,proto3" json:"components,omitempty"`
+	// operation は、進行中のクラスタの操作の名前（start、stop、reset-data、rebuild）。進行中の操作がなければ空。
+	// StartCluster などは操作を裏で始めてすぐに返るので、操作が終わったかはこれで分かる。操作の途中の components は、
+	// 操作が止める前の古い状態のことがある。
+	Operation     string `protobuf:"bytes,2,opt,name=operation,proto3" json:"operation,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -228,6 +232,13 @@ func (x *GetStatusResponse) GetComponents() []*ComponentState {
 		return x.Components
 	}
 	return nil
+}
+
+func (x *GetStatusResponse) GetOperation() string {
+	if x != nil {
+		return x.Operation
+	}
+	return ""
 }
 
 // ComponentState は、コンポーネントの状態（usecase.ComponentStateEvent）。component-state のイベントの data の形。
@@ -8280,11 +8291,12 @@ var File_ui_v1_ui_proto protoreflect.FileDescriptor
 const file_ui_v1_ui_proto_rawDesc = "" +
 	"\n" +
 	"\x0eui/v1/ui.proto\x12\rkaidoku.ui.v1\x1a\x16common/v1/common.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14trace/v1/trace.proto\"\x12\n" +
-	"\x10GetStatusRequest\"R\n" +
+	"\x10GetStatusRequest\"p\n" +
 	"\x11GetStatusResponse\x12=\n" +
 	"\n" +
 	"components\x18\x01 \x03(\v2\x1d.kaidoku.ui.v1.ComponentStateR\n" +
-	"components\"\xdd\x01\n" +
+	"components\x12\x1c\n" +
+	"\toperation\x18\x02 \x01(\tR\toperation\"\xdd\x01\n" +
 	"\x0eComponentState\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x18\n" +

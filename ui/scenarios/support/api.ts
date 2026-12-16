@@ -20,15 +20,34 @@ export interface ComponentState {
   buildError?: string;
 }
 
+/** GetStatus の応答。operation は進行中のクラスタの操作の名前（なければ空）。 */
+export interface ClusterStatus {
+  components: ComponentState[];
+  operation: string;
+}
+
+/** 各コンポーネントの今の状態と、進行中のクラスタの操作。 */
+export async function clusterStatus(request: APIRequestContext): Promise<ClusterStatus> {
+  const res = await call<{ components?: ComponentState[]; operation?: string }>(request, "ClusterService", "GetStatus");
+  return { components: res.components ?? [], operation: res.operation ?? "" };
+}
+
 /** 各コンポーネントの今の状態。 */
 export async function statuses(request: APIRequestContext): Promise<ComponentState[]> {
-  const res = await call<{ components?: ComponentState[] }>(request, "ClusterService", "GetStatus");
-  return res.components ?? [];
+  return (await clusterStatus(request)).components;
 }
 
 /** names のコンポーネントがすべて running なら true。 */
-export function allRunning(states: readonly ComponentState[], names: readonly string[]): boolean {
+function allRunning(states: readonly ComponentState[], names: readonly string[]): boolean {
   return names.every((n) => states.find((s) => s.component === n)?.state === "running");
+}
+
+/**
+ * 進行中のクラスタの操作がなく、names のコンポーネントがすべて running なら true。操作の途中の状態は、
+ * 操作が止める前の古い running のことがあるので、操作が終わるまでは true にしない（#619）。
+ */
+export function settledRunning(status: ClusterStatus, names: readonly string[]): boolean {
+  return status.operation === "" && allRunning(status.components, names);
 }
 
 export interface Submitted {

@@ -1,14 +1,14 @@
 // クラスタを起動して、すべてのコンポーネントが動くまで待つ部品。
 import { expect, type APIRequestContext } from "@playwright/test";
-import { allRunning, call, statuses } from "./api";
+import { call, clusterStatus, settledRunning } from "./api";
 import { components, startTimeoutMs } from "./env";
 
 /**
- * すべてのコンポーネントが running になるまで待つ。running でないものがあれば、先に起動を頼む
+ * 進行中の操作がなく、すべてのコンポーネントが running になるまで待つ。そうでなければ、先に起動を頼む
  * （起動の途中なら aborted が返るので、それは待つ）。
  */
 export async function ensureClusterRunning(request: APIRequestContext, timeout = startTimeoutMs): Promise<void> {
-  if (allRunning(await statuses(request), components)) {
+  if (settledRunning(await clusterStatus(request), components)) {
     return;
   }
   const res = await request.post("/api/kaidoku.ui.v1.ClusterService/StartCluster", { data: {} });
@@ -17,10 +17,13 @@ export async function ensureClusterRunning(request: APIRequestContext, timeout =
   await waitRunning(request, timeout);
 }
 
-/** すべてのコンポーネントが running になるまで待つ。 */
+/** 進行中の操作が終わり、すべてのコンポーネントが running になるまで待つ。 */
 export async function waitRunning(request: APIRequestContext, timeout = startTimeoutMs): Promise<void> {
   await expect
-    .poll(async () => allRunning(await statuses(request), components), { timeout, intervals: [5_000, 20_000] })
+    .poll(async () => settledRunning(await clusterStatus(request), components), {
+      timeout,
+      intervals: [5_000, 20_000],
+    })
     .toBe(true);
 }
 
