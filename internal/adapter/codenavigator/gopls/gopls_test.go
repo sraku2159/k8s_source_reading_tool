@@ -171,3 +171,145 @@ func TestNewRequiresRoot(t *testing.T) {
 		t.Error("New with a missing Root succeeded")
 	}
 }
+
+// SetContent は開いていないファイルを didOpen で、開いたファイルを didChange で渡し、中身が同じなら何も送らない。
+// ClearContent はディスクにあるファイルを didChange で戻し、ディスクにないファイルを didClose で閉じる。
+func TestSetContentAndClearContent(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "requests.log")
+	n := newFake(t, writeModule(t), "utf-8", "", fakeEnv+"_LOG="+log)
+	// probe は、通知のあとに送る要求。通知には返事がないので、要求の返事を待ってから記録を読む。
+	probe := domain.Position{File: "other/other.go", Line: 1, Column: 1}
+	for _, p := range []domain.Position{helloCall, probe} {
+		if _, err := n.Definition(ctx(t), p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seen := len(readLog(t, log))
+	steps := []struct {
+		name string
+		do   func() error
+		want []string // この手順で送る通知
+	}{
+		{"set an opened file", func() error { return n.SetContent(ctx(t), "nav/nav.go", []byte("package nav\n")) }, []string{"textDocument/didChange"}},
+		{"set the same content", func() error { return n.SetContent(ctx(t), "nav/nav.go", []byte("package nav\n")) }, nil},
+		{"set an added file", func() error { return n.SetContent(ctx(t), "nav/extra.go", []byte("package nav\n")) }, []string{"textDocument/didOpen"}},
+		{"query the added file", func() error {
+			_, err := n.Definition(ctx(t), domain.Position{File: "nav/extra.go", Line: 1, Column: 1})
+			return err
+		}, []string{"textDocument/definition"}},
+		{"clear a file on disk", func() error { return n.ClearContent(ctx(t), "nav/nav.go") }, []string{"textDocument/didChange"}},
+		{"clear the added file", func() error { return n.ClearContent(ctx(t), "nav/extra.go") }, []string{"textDocument/didClose"}},
+		{"clear a file not set", func() error { return n.ClearContent(ctx(t), "other/other.go") }, nil},
+	}
+	for _, s := range steps {
+		if err := s.do(); err != nil {
+			t.Fatalf("%s: %v", s.name, err)
+		}
+		if _, err := n.Definition(ctx(t), probe); err != nil {
+			t.Fatal(err)
+		}
+		lines := readLog(t, log)
+		got := lines[seen : len(lines)-1]
+		seen = len(lines)
+		if !slices.Equal(got, s.want) {
+			t.Errorf("%s: sent %q, want %q", s.name, got, s.want)
+		}
+	}
+	if _, err := n.Definition(ctx(t), domain.Position{File: "nav/extra.go", Line: 1, Column: 1}); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Definition in the cleared added file: err = %v, want ErrNotFound", err)
+	}
+}
+
+// gopls を起動し直しても、SetContent で渡した中身を開き直す。開き直すのは initialized を送ったあと。
+func TestSetContentSurvivesRestart(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "requests.log")
+	n := newFake(t, writeModule(t), "utf-8", "", fakeEnv+"_LOG="+log)
+	if err := n.SetContent(ctx(t), "nav/extra.go", []byte("package nav\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.Definition(ctx(t), domain.Position{File: "nav/extra.go", Line: 1, Column: 1}); err != nil {
+		t.Fatalf("Definition in the added file after a restart: %v", err)
+	}
+	lines := readLog(t, log)
+	restart := slices.Index(lines[1:], "initialize") + 1
+	if restart < 1 {
+		t.Fatalf("gopls was not restarted:\n%q", lines)
+	}
+	if got := strings.Count(strings.Join(lines, "\n")+"\n", "textDocument/didOpen\n"); got != 2 {
+		t.Errorf("didOpen was sent %d times, want once per process:\n%q", got, lines)
+	}
+	after := lines[restart:]
+	if open, init := slices.Index(after, "textDocument/didOpen"), slices.Index(after, "initialized"); open < init {
+		t.Errorf("didOpen was sent before initialized after the restart:\n%q", after)
+	}
+}
+
+func TestSetContentRejectsPathsOutside(t *testing.T) {
+	root := writeModule(t)
+	outside := filepath.Join(t.TempDir(), "outside.go")
+	if err := os.WriteFile(outside, []byte("package outside\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	links := map[string]string{
+		"nav/link.go":     outside,                               // 外のファイル
+		"nav/dangling.go": filepath.Join(t.TempDir(), "none.go"), // 宛先のないリンク
+		"outdir":          filepath.Dir(outside),                 // 外のディレクトリ
+	}
+	for name, target := range links {
+		if err := os.Symlink(target, filepath.Join(root, filepath.FromSlash(name))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n := newFake(t, root, "utf-8", "")
+	for _, p := range []string{"../outside.go", "/etc/passwd", "nav/link.go", "nav/dangling.go", "outdir/new.go", "outdir/sub/new.go"} {
+		if err := n.SetContent(ctx(t), p, []byte("package nav\n")); !errors.Is(err, domain.ErrInvalidPath) {
+			t.Errorf("SetContent(%q): err = %v, want ErrInvalidPath", p, err)
+		}
+	}
+	if err := n.ClearContent(ctx(t), "../outside.go"); !errors.Is(err, domain.ErrInvalidPath) {
+		t.Errorf("ClearContent outside: err = %v, want ErrInvalidPath", err)
+	}
+	// 中に足したディレクトリの下のまだないファイルは渡せる。
+	if err := n.SetContent(ctx(t), "nav/sub/new.go", []byte("package sub\n")); err != nil {
+		t.Errorf("SetContent of a new file in a new directory: %v", err)
+	}
+}
+
+// SetContent のあとで外を指すリンクになったファイルは、ClearContent で中身を読まずに閉じる。
+func TestClearContentDoesNotReadOutside(t *testing.T) {
+	root := writeModule(t)
+	outside := filepath.Join(t.TempDir(), "outside.go")
+	if err := os.WriteFile(outside, []byte("package outside\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(t.TempDir(), "requests.log")
+	n := newFake(t, root, "utf-8", "", fakeEnv+"_LOG="+log)
+	if err := n.SetContent(ctx(t), "nav/later.go", []byte("package nav\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "nav", "later.go")); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.ClearContent(ctx(t), "nav/later.go"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.Definition(ctx(t), helloCall); err != nil {
+		t.Fatal(err)
+	}
+	lines := readLog(t, log)
+	if slices.Contains(lines, "textDocument/didChange") || !slices.Contains(lines, "textDocument/didClose") {
+		t.Errorf("ClearContent of a link to outside sent %q, want didClose and no didChange", lines)
+	}
+}
+
+func readLog(t *testing.T, path string) []string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+}
