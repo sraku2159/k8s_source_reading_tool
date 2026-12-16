@@ -1,6 +1,7 @@
 // 受入条件の「データの送信の受入条件」（docs/requirements.md）を、本物の kaidoku-dev を相手に行ごとに試す。
 // 画面で送ったものは kubectl でクラスタの中身を確かめ、後片付けも kubectl で行う。
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { parse } from "yaml";
 import { call } from "./support/api";
 import { kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
@@ -102,6 +103,90 @@ test("フォームで replicas を変え、image を入力して送信する", a
 
   // その内容でオブジェクトが更新される。
   expect(deploymentSpec(name)).toEqual({ replicas: 5, image });
+  expect(errors).toEqual([]);
+});
+
+/** 用意する Deployment（manifests.ts の deployment）のコンテナの image。 */
+const preparedImage = "registry.k8s.io/pause:3.10";
+
+/**
+ * テンプレートの名前、selector、Pod のラベル、コンテナの名前と image を、用意した Deployment にそろえる。
+ * patch と apply はエディタのマニフェストをそのまま送るので、テンプレートのまま（app: web、コンテナ web）だと、
+ * 変えられない selector を変えようとしたり、コンテナが増えたりする。
+ */
+async function matchPreparedDeployment(page: Page, name: string): Promise<void> {
+  await formField(page, "metadata.name").fill(name);
+  await formField(page, "spec.selector.matchLabels.app").fill(name);
+  await formField(page, "spec.template.metadata.labels.app").fill(name);
+  await formField(page, "spec.template.spec.containers[0].name").fill("main");
+  await formField(page, "spec.template.spec.containers[0].image").fill(preparedImage);
+}
+
+/** kubectl で読んだ Deployment の、spec.replicas を持っている持ち主（managedFields の行）。 */
+function replicasOwners(name: string): { manager?: string; operation?: string; subresource?: string }[] {
+  const obj = parse(kubectl(["get", "deployment", name, "-n", "default", "-o", "yaml", "--show-managed-fields"])) as {
+    metadata?: {
+      managedFields?: {
+        manager?: string;
+        operation?: string;
+        subresource?: string;
+        fieldsV1?: { "f:spec"?: Record<string, unknown> };
+      }[];
+    };
+  };
+  return (obj.metadata?.managedFields ?? [])
+    .filter((m) => m.fieldsV1?.["f:spec"] !== undefined && "f:replicas" in (m.fieldsV1["f:spec"] ?? {}))
+    .map(({ manager, operation, subresource }) => ({ manager, operation, subresource }));
+}
+
+test("patch で replicas を変え、マニフェストにないフィールドは残す", async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const name = `scn-patch-${uniqueSuffix()}`;
+  await prepareDeployment(request, name);
+  // 画面のマニフェストにないラベルを kubectl で足しておく。patch は今のオブジェクトに重ねるので、このラベルは残る。
+  kubectl(["label", "deployment", name, "-n", "default", "kaidoku-scenario=kept"]);
+
+  await openKind(page, deploymentKind);
+  await matchPreparedDeployment(page, name);
+  await formField(page, "spec.replicas").fill("4");
+  await expect(editorLines(page)).toContainText(/replicas:\s4/);
+
+  await chooseOperation(page, "patch");
+  await pressSubmit(page, "patch");
+
+  expect(deploymentSpec(name)).toEqual({ replicas: 4, image: preparedImage });
+  const obj = getObject("deployment", name) as {
+    metadata?: { labels?: Record<string, string> };
+    spec?: { template?: { spec?: { containers?: unknown[] } } };
+  };
+  expect(obj.metadata?.labels?.["kaidoku-scenario"]).toBe("kept");
+  // コンテナは名前（main）で今のものに重なるので、増えない。
+  expect(obj.spec?.template?.spec?.containers).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
+
+test("apply で、ほかの持ち主が持つ replicas も上書きする", async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const name = `scn-apply-${uniqueSuffix()}`;
+  await prepareDeployment(request, name);
+  // kubectl scale で replicas を 2 にする。replicas の持ち主が kubectl の scale になるので、apply は持ち主の衝突を
+  // --force-conflicts で押し切って上書きすることになる。
+  kubectl(["scale", "deployment", name, "-n", "default", "--replicas=2"]);
+  expect(replicasOwners(name).some((m) => m.subresource === "scale")).toBe(true);
+
+  await openKind(page, deploymentKind);
+  await matchPreparedDeployment(page, name);
+  await formField(page, "spec.replicas").fill("6");
+  await expect(editorLines(page)).toContainText(/replicas:\s6/);
+
+  await chooseOperation(page, "apply");
+  await pressSubmit(page, "apply");
+
+  expect(deploymentSpec(name)).toEqual({ replicas: 6, image: preparedImage });
+  // replicas の持ち主は kaidoku の Apply になり、scale の持ち主からは外れる。
+  const owners = replicasOwners(name);
+  expect(owners).toContainEqual({ manager: "kaidoku", operation: "Apply", subresource: undefined });
+  expect(owners.some((m) => m.subresource === "scale")).toBe(false);
   expect(errors).toEqual([]);
 });
 

@@ -41,6 +41,9 @@ message Header {
   map<string, kaidoku.common.v1.Settings> settings = 3;
   // started_at は送信した時刻。
   google.protobuf.Timestamp started_at = 4;
+  // edits は、コンポーネントの名前ごとの、ビルドに重ねた書き換えの版の ID（domain.EditVersionID）。版を重ねずに
+  // ビルドしたコンポーネントは入れない（docs/decisions/0029-source-edit-versions.md）。
+  map<string, string> edits = 5;
 }
 
 // GroupVersionKind は、オブジェクトの種類（domain.GroupVersionKind）。

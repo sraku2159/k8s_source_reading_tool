@@ -104,6 +104,16 @@ func TestTraceHeader(t *testing.T) {
 			want:    domain.TraceHeader{Object: web, Source: etcd},
 		},
 		{
+			name: "edited builds",
+			targets: []usecase.Target{
+				target("kube-apiserver", kube),
+				{Process: domain.Process{Component: "kube-scheduler"}, Source: kube, Edit: "e1"},
+			},
+			want: domain.TraceHeader{Object: web, Source: kube,
+				Settings: map[domain.ComponentName]domain.Settings{"kube-apiserver": verbose},
+				Edits:    map[domain.ComponentName]domain.EditVersionID{"kube-scheduler": "e1"}},
+		},
+		{
 			name: "no targets",
 			want: domain.TraceHeader{Object: web},
 		},
