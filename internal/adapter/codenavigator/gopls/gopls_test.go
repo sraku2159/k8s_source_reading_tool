@@ -36,6 +36,12 @@ func TestContractWithFakeGopls(t *testing.T) {
 	}
 }
 
+func TestBufferOverriderContractWithFakeGopls(t *testing.T) {
+	contract.RunBufferOverrider(t, func(t *testing.T) contract.BufferOverriderFixture {
+		return contract.BufferOverriderFixture{Overrider: newFake(t, writeModule(t), "utf-8", ""), Existing: "nav/nav.go"}
+	})
+}
+
 func ctx(t *testing.T) context.Context {
 	t.Helper()
 	c, cancel := context.WithTimeout(context.Background(), 30*time.Second)

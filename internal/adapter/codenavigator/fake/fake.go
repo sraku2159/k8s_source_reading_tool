@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 
+	bufferoverriderfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/bufferoverrider/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -74,4 +75,18 @@ func (n *Navigator) Callers(_ context.Context, pos domain.Position) ([]domain.Po
 // References は port.CodeNavigator を満たす。
 func (n *Navigator) References(_ context.Context, pos domain.Position) ([]domain.Position, error) {
 	return n.lookup(References, pos)
+}
+
+// Overriding は、port.BufferOverrider も満たす偽の CodeNavigator。問い合わせの結果は Navigator と同じく
+// 登録したものを返し（渡された中身では変わらない）、渡された中身は Overrider が覚えておく。
+type Overriding struct {
+	*Navigator
+	*bufferoverriderfake.Overrider
+}
+
+var _ port.BufferOverrider = (*Overriding)(nil)
+
+// NewOverriding は、結果も中身も登録していない Overriding を返す。
+func NewOverriding() *Overriding {
+	return &Overriding{Navigator: New(), Overrider: bufferoverriderfake.New()}
 }
