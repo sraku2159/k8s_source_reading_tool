@@ -26,6 +26,7 @@ import (
 	probecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
 	sourcebrowserfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcebrowser/fake"
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
+	sourceeditsfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourceedits/fake"
 	sourcefetcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/fake"
 	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
 	tracestorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
@@ -130,6 +131,7 @@ func init() {
 	nodeSimulators.Register(Fake, func(Env) (port.NodeSimulator, error) { return nodesimulatorfake.New(), nil })
 	leaseRemovers.Register(Fake, func(Env) (port.LeaseRemover, error) { return leaseremoverfake.New(), nil })
 	traceStores.Register(Fake, func(Env) (port.TraceStore, error) { return tracestorefake.New(), nil })
+	sourceEdits.Register(Fake, func(Env) (port.SourceEdits, error) { return sourceeditsfake.New(), nil })
 	codeNavigators.Register(Fake, func(Env) (codeNavigatorFactory, error) {
 		return func(string) (port.CodeNavigator, error) { return codenavigatorfake.New(), nil }, nil
 	})

@@ -53,6 +53,7 @@ func useFakes() map[string]string {
 		"nodesimulator":     Fake,
 		"leaseremover":      Fake,
 		"tracestore":        Fake,
+		"sourceedits":       Fake,
 	}
 }
 
