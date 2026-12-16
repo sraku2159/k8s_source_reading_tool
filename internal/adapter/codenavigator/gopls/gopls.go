@@ -66,6 +66,9 @@ type Navigator struct {
 
 	mu   sync.Mutex
 	sess *session
+	// overrides は、SetContent で渡した、ディスクと違う中身（リポジトリからの相対パスから中身）。gopls を起動し直したら
+	// 開き直す。mu で守る。
+	overrides map[string]string
 }
 
 var _ port.CodeNavigator = (*Navigator)(nil)
@@ -111,6 +114,115 @@ func (n *Navigator) Close() error {
 		return nil
 	}
 	return s.shutdown()
+}
+
+// SetContent は、作業ツリーのファイル path（リポジトリからの相対パス）を、ディスクの中身の代わりに content として
+// gopls に読ませる。ディスクにないファイルも渡せる（書き換えの版で足したファイル）。ClearContent を呼ぶまで、
+// 以降の問い合わせの位置と結果は content の行と列で数える。gopls を起動し直しても続く。
+func (n *Navigator) SetContent(ctx context.Context, path string, content []byte) error {
+	file, err := domain.CleanRepoPath(path)
+	if err != nil {
+		return err
+	}
+	abs := filepath.Join(n.root, filepath.FromSlash(file))
+	if err := n.checkInside(file, abs, true); err != nil {
+		return err
+	}
+	if _, err := n.ready(ctx); err != nil {
+		return err
+	}
+	// 記録と送信を同じロックの中で、その時点の gopls に行う。起動し直しや同じファイルへの同時の呼び出しで、
+	// 記録と gopls の中身がずれないように。
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.overrides == nil {
+		n.overrides = map[string]string{}
+	}
+	n.overrides[file] = string(content)
+	if n.sess == nil || n.sess.dead() {
+		return nil // 次に起動したときに ready が送る。
+	}
+	return n.sess.set(abs, string(content))
+}
+
+// ClearContent は、SetContent で渡した path の中身を外し、gopls にディスクの中身を読ませ直す。ディスクにない
+// ファイルは閉じる。SetContent で渡していない path には何もしない。
+func (n *Navigator) ClearContent(ctx context.Context, path string) error {
+	file, err := domain.CleanRepoPath(path)
+	if err != nil {
+		return err
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	_, ok := n.overrides[file]
+	delete(n.overrides, file)
+	s := n.sess
+	if !ok || s == nil || s.dead() {
+		// 動いている gopls がなければ、次に起動したときにディスクの中身を読む。
+		return nil
+	}
+	abs := filepath.Join(n.root, filepath.FromSlash(file))
+	// ディスクにないファイルと、作業ツリーの外を指すようになったファイルは、中身を送らずに閉じる。
+	if err := n.checkInside(file, abs, false); err != nil {
+		if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrInvalidPath) {
+			return s.close(abs)
+		}
+		return err
+	}
+	b, err := os.ReadFile(abs)
+	if err != nil {
+		return err
+	}
+	return s.set(abs, string(b))
+}
+
+// checkInside は、作業ツリーの中のシンボリックリンクで外のファイルを読まないことを確かめる。ディスクにない
+// ファイルは、allowMissing なら、あるとしたら作業ツリーの中に置かれるとき（宛先のないシンボリックリンクでなく、
+// いちばん近くにあるディレクトリが作業ツリーの中）だけ通す。allowMissing でなければ domain.ErrNotFound を返す。
+func (n *Navigator) checkInside(file, abs string, allowMissing bool) error {
+	outside := fmt.Errorf("%w: %s points outside the repository", domain.ErrInvalidPath, file)
+	real, err := filepath.EvalSymlinks(abs)
+	if errors.Is(err, os.ErrNotExist) {
+		if !allowMissing {
+			return fmt.Errorf("%w: %s", domain.ErrNotFound, file)
+		}
+		if _, err := os.Lstat(abs); err == nil {
+			return outside // 宛先のないシンボリックリンク
+		}
+		dir, err := existingDir(filepath.Dir(abs))
+		if err != nil {
+			return err
+		}
+		if _, ok := relInside(n.root, dir); !ok && dir != n.root {
+			return outside
+		}
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, ok := relInside(n.root, real); !ok {
+		return outside
+	}
+	return nil
+}
+
+// existingDir は、dir か、その上でいちばん近くにあるディレクトリを、シンボリックリンクをたどった絶対パスで返す。
+func existingDir(dir string) (string, error) {
+	for {
+		real, err := filepath.EvalSymlinks(dir)
+		if err == nil {
+			return real, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", err
+		}
+		dir = parent
+	}
 }
 
 // Definition は port.CodeNavigator を満たす。
@@ -199,14 +311,12 @@ func (n *Navigator) prepare(ctx context.Context, pos domain.Position) (*session,
 		return nil, nil, fmt.Errorf("gopls: position %s:%d:%d: line and column start at 1", file, pos.Line, pos.Column)
 	}
 	abs := filepath.Join(n.root, filepath.FromSlash(file))
-	// 作業ツリーの中のシンボリックリンクで外のファイルを読まない。
-	if real, err := filepath.EvalSymlinks(abs); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil, fmt.Errorf("%w: %s", domain.ErrNotFound, file)
-		}
+	n.mu.Lock()
+	_, overridden := n.overrides[file]
+	n.mu.Unlock()
+	// SetContent で渡したファイルは、ディスクになくてもよい。
+	if err := n.checkInside(file, abs, overridden); err != nil {
 		return nil, nil, err
-	} else if _, ok := relInside(n.root, real); !ok {
-		return nil, nil, fmt.Errorf("%w: %s points outside the repository", domain.ErrInvalidPath, file)
 	}
 	s, err := n.ready(ctx)
 	if err != nil {
@@ -237,6 +347,13 @@ func (n *Navigator) ready(ctx context.Context) (*session, error) {
 			return nil, err
 		}
 		n.sess = s
+		// 起動し直した gopls に、SetContent で渡した中身を開き直す。initialize が終わるまで、session がためておく。
+		for file, text := range n.overrides {
+			if err := s.set(filepath.Join(n.root, filepath.FromSlash(file)), text); err != nil {
+				n.mu.Unlock()
+				return nil, err
+			}
+		}
 	}
 	n.mu.Unlock()
 	if err := s.waitLoaded(ctx); err != nil {
@@ -255,9 +372,13 @@ type session struct {
 	initErr  error         // loaded が閉じたあとに読む
 	exited   chan struct{}
 
-	mu     sync.Mutex
-	opened map[string]string // 開いたファイルの URI から中身
-	cache  map[string]string // 結果の位置の変換に読んだファイルの中身（utf-16 のときだけ）
+	mu       sync.Mutex
+	opened   map[string]string // 開いたファイルの URI から中身
+	versions map[string]int    // 開いたファイルの URI から、gopls に送った中身の版（didChange のたびに増やす）
+	// initialized は、initialized を送ったあと true にする。LSP は initialize の応答の前に通知を送ることを
+	// 禁じているので、それまでは opened だけを書き、initialize が終わったあとでまとめて開く。
+	initialized bool
+	cache       map[string]string // 結果の位置の変換に読んだファイルの中身（utf-16 のときだけ）
 }
 
 func startSession(cfg Config, root string) (*session, error) {
@@ -282,6 +403,7 @@ func startSession(cfg Config, root string) (*session, error) {
 		initDone: make(chan struct{}),
 		exited:   make(chan struct{}),
 		opened:   map[string]string{},
+		versions: map[string]int{},
 		cache:    map[string]string{},
 	}
 	settings := goplsSettings(cfg)
@@ -422,6 +544,16 @@ func (s *session) initialize(root string, settings map[string]any, fail func(err
 	}
 	if err := s.conn.notify("initialized", map[string]any{}); err != nil {
 		fail(fmt.Errorf("gopls: initialized: %w", err))
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.initialized = true
+	for uri, text := range s.opened {
+		if err := s.didOpen(uri, text); err != nil {
+			fail(err)
+			return
+		}
 	}
 }
 
@@ -486,13 +618,73 @@ func (s *session) open(abs string) (string, string, error) {
 		return "", "", err
 	}
 	text := string(b)
+	if err := s.didOpen(uri, text); err != nil {
+		return "", "", err
+	}
+	return uri, text, nil
+}
+
+// set は、ファイル abs の中身を text にして gopls に伝える。開いていなければ開き、開いていれば中身を置き換える。
+func (s *session) set(abs, text string) error {
+	uri := fileURI(abs)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old, ok := s.opened[uri]
+	if !ok || !s.initialized {
+		return s.didOpen(uri, text)
+	}
+	if old == text {
+		return nil
+	}
+	version := s.versions[uri] + 1
+	if err := s.conn.notify("textDocument/didChange", map[string]any{
+		"textDocument":   map[string]any{"uri": uri, "version": version},
+		"contentChanges": []map[string]any{{"text": text}},
+	}); err != nil {
+		return fmt.Errorf("gopls: didChange: %w", err)
+	}
+	s.opened[uri] = text
+	s.versions[uri] = version
+	delete(s.cache, abs)
+	return nil
+}
+
+// close は、ファイル abs を閉じたことを gopls に伝える。開いていなければ何もしない。
+func (s *session) close(abs string) error {
+	uri := fileURI(abs)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.opened[uri]; !ok {
+		return nil
+	}
+	if !s.initialized {
+		delete(s.opened, uri)
+		delete(s.versions, uri)
+		return nil
+	}
+	if err := s.conn.notify("textDocument/didClose", map[string]any{"textDocument": map[string]any{"uri": uri}}); err != nil {
+		return fmt.Errorf("gopls: didClose: %w", err)
+	}
+	delete(s.opened, uri)
+	delete(s.versions, uri)
+	return nil
+}
+
+// didOpen は、uri を text で開いたことを gopls に伝える。initialize が終わる前は opened に書くだけにする。
+// s.mu を持って呼ぶ。
+func (s *session) didOpen(uri, text string) error {
+	if !s.initialized {
+		s.opened[uri] = text
+		return nil
+	}
 	if err := s.conn.notify("textDocument/didOpen", map[string]any{
 		"textDocument": map[string]any{"uri": uri, "languageId": "go", "version": 1, "text": text},
 	}); err != nil {
-		return "", "", fmt.Errorf("gopls: didOpen: %w", err)
+		return fmt.Errorf("gopls: didOpen: %w", err)
 	}
 	s.opened[uri] = text
-	return uri, text, nil
+	s.versions[uri] = 1
+	return nil
 }
 
 // toLSP は1から数える行とバイトの列を、LSP の位置にする。

@@ -3,11 +3,17 @@
 package gopls_test
 
 import (
+	"context"
+	"errors"
 	"os"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/codenavigator/gopls"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 // 本物の gopls での契約テスト。gopls が要るので、通常のテストから build tag で分ける。
@@ -42,4 +48,42 @@ type testWriter struct{ t *testing.T }
 func (w testWriter) Write(b []byte) (int, error) {
 	w.t.Logf("gopls: %s", b)
 	return len(b), nil
+}
+
+// SetContent で渡した中身の行で問い合わせ、ClearContent でディスクの中身に戻る。足したファイルからも辿れる。
+func TestSetContentWithGopls(t *testing.T) {
+	n := newReal(t, writeModule(t))
+	c, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	shift := func(p domain.Position, by int) domain.Position { p.Line += by; return p }
+	definition := func(from domain.Position, want ...domain.Position) {
+		t.Helper()
+		got, err := n.Definition(c, from)
+		if err != nil {
+			t.Fatalf("Definition(%+v): %v", from, err)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("Definition(%+v) = %+v, want %+v", from, got, want)
+		}
+	}
+	// 2行足した版。ディスクの中身は変えない。
+	if err := n.SetContent(c, "nav/nav.go", []byte(strings.Replace(navGo, "package nav\n", "package nav\n\n// added\n", 1))); err != nil {
+		t.Fatal(err)
+	}
+	extra := "package nav\n\nfunc Extra() string { return Hello(english{}) }\n"
+	if err := n.SetContent(c, "nav/extra.go", []byte(extra)); err != nil {
+		t.Fatal(err)
+	}
+	definition(shift(helloCall, 2), shift(helloDecl, 2))
+	definition(domain.Position{File: "nav/extra.go", Line: 3, Column: 30}, shift(helloDecl, 2))
+
+	for _, p := range []string{"nav/nav.go", "nav/extra.go"} {
+		if err := n.ClearContent(c, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	definition(helloCall, helloDecl)
+	if _, err := n.Definition(c, domain.Position{File: "nav/extra.go", Line: 3, Column: 30}); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Definition in the cleared added file: err = %v, want ErrNotFound", err)
+	}
 }
