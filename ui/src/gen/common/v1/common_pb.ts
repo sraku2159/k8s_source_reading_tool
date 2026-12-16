@@ -7,15 +7,15 @@
 // @generated from file common/v1/common.proto (package kaidoku.common.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file common/v1/common.proto.
  */
 export const file_common_v1_common: GenFile = /*@__PURE__*/
-  fileDesc("ChZjb21tb24vdjEvY29tbW9uLnByb3RvEhFrYWlkb2t1LmNvbW1vbi52MSJBCgpTb3VyY2VTcGVjEhAKCGxvY2F0aW9uGAEgASgJEgsKA3JlZhgCIAEoCRIUCgx3b3JraW5nX3RyZWUYAyABKAgigwEKDlJlc29sdmVkU291cmNlEisKBHNwZWMYASABKAsyHS5rYWlkb2t1LmNvbW1vbi52MS5Tb3VyY2VTcGVjEg4KBmNvbW1pdBgCIAEoCRISCgpyZW1vdGVfdXJsGAMgASgJEhEKCXdvcmtfdHJlZRgEIAEoCRINCgVkaXJ0eRgFIAEoCCLqAQoIU2V0dGluZ3MSNQoFZmxhZ3MYASADKAsyJi5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5ncy5GbGFnc0VudHJ5EkQKDWZlYXR1cmVfZ2F0ZXMYAiADKAsyLS5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5ncy5GZWF0dXJlR2F0ZXNFbnRyeRosCgpGbGFnc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaMwoRRmVhdHVyZUdhdGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgIOgI4ASI1CgVGcmFtZRIQCghmdW5jdGlvbhgBIAEoCRIMCgRmaWxlGAIgASgJEgwKBGxpbmUYAyABKAMilQEKBVZhbHVlEgwKBG5hbWUYASABKAkSDAoEdHlwZRgCIAEoCRIVCg1jb25jcmV0ZV90eXBlGAMgASgJEgwKBHRleHQYBCABKAkSKgoIY2hpbGRyZW4YBSADKAsyGC5rYWlkb2t1LmNvbW1vbi52MS5WYWx1ZRILCgNyZWYYBiABKAkSEgoKdW5yZWFkYWJsZRgHIAEoCSJfCgtGcmFtZVZhbHVlcxImCgRhcmdzGAEgAygLMhgua2FpZG9rdS5jb21tb24udjEuVmFsdWUSKAoGbG9jYWxzGAIgAygLMhgua2FpZG9rdS5jb21tb24udjEuVmFsdWVC2AEKFWNvbS5rYWlkb2t1LmNvbW1vbi52MUILQ29tbW9uUHJvdG9QAVpMZ2l0aHViLmNvbS9zcmFrdTIxNTkvazhzX3NvdXJjZV9yZWFkaW5nX3Rvb2wvaW50ZXJuYWwvZ2VuL2NvbW1vbi92MTtjb21tb252MaICA0tDWKoCEUthaWRva3UuQ29tbW9uLlYxygIRS2FpZG9rdVxDb21tb25cVjHiAh1LYWlkb2t1XENvbW1vblxWMVxHUEJNZXRhZGF0YeoCE0thaWRva3U6OkNvbW1vbjo6VjFiBnByb3RvMw");
+  fileDesc("ChZjb21tb24vdjEvY29tbW9uLnByb3RvEhFrYWlkb2t1LmNvbW1vbi52MSJBCgpTb3VyY2VTcGVjEhAKCGxvY2F0aW9uGAEgASgJEgsKA3JlZhgCIAEoCRIUCgx3b3JraW5nX3RyZWUYAyABKAgigwEKDlJlc29sdmVkU291cmNlEisKBHNwZWMYASABKAsyHS5rYWlkb2t1LmNvbW1vbi52MS5Tb3VyY2VTcGVjEg4KBmNvbW1pdBgCIAEoCRISCgpyZW1vdGVfdXJsGAMgASgJEhEKCXdvcmtfdHJlZRgEIAEoCRINCgVkaXJ0eRgFIAEoCCLqAQoIU2V0dGluZ3MSNQoFZmxhZ3MYASADKAsyJi5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5ncy5GbGFnc0VudHJ5EkQKDWZlYXR1cmVfZ2F0ZXMYAiADKAsyLS5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5ncy5GZWF0dXJlR2F0ZXNFbnRyeRosCgpGbGFnc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaMwoRRmVhdHVyZUdhdGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgIOgI4ASI1CgVGcmFtZRIQCghmdW5jdGlvbhgBIAEoCRIMCgRmaWxlGAIgASgJEgwKBGxpbmUYAyABKAMi/AEKBVZhbHVlEgwKBG5hbWUYASABKAkSDAoEdHlwZRgCIAEoCRIVCg1jb25jcmV0ZV90eXBlGAMgASgJEgwKBHRleHQYBCABKAkSKgoIY2hpbGRyZW4YBSADKAsyGC5rYWlkb2t1LmNvbW1vbi52MS5WYWx1ZRILCgNyZWYYBiABKAkSEgoKdW5yZWFkYWJsZRgHIAEoCRInCgVzcGFjZRgIIAEoDjIYLmthaWRva3UuY29tbW9uLnYxLlNwYWNlEg8KB2FkZHJlc3MYCSABKAQSKwoJcG9pbnRzX3RvGAogASgOMhgua2FpZG9rdS5jb21tb24udjEuU3BhY2UiXwoLRnJhbWVWYWx1ZXMSJgoEYXJncxgBIAMoCzIYLmthaWRva3UuY29tbW9uLnYxLlZhbHVlEigKBmxvY2FscxgCIAMoCzIYLmthaWRva3UuY29tbW9uLnYxLlZhbHVlKqUBCgVTcGFjZRIVChFTUEFDRV9VTlNQRUNJRklFRBAAEhIKDlNQQUNFX1JFR0lTVEVSEAESDwoLU1BBQ0VfU1RBQ0sQAhIOCgpTUEFDRV9IRUFQEAMSDgoKU1BBQ0VfREFUQRAEEg0KCVNQQUNFX0JTUxAFEhAKDFNQQUNFX1JPREFUQRAGEg4KClNQQUNFX1RFWFQQBxIPCgtTUEFDRV9PVEhFUhAIQtgBChVjb20ua2FpZG9rdS5jb21tb24udjFCC0NvbW1vblByb3RvUAFaTGdpdGh1Yi5jb20vc3Jha3UyMTU5L2s4c19zb3VyY2VfcmVhZGluZ190b29sL2ludGVybmFsL2dlbi9jb21tb24vdjE7Y29tbW9udjGiAgNLQ1iqAhFLYWlkb2t1LkNvbW1vbi5WMcoCEUthaWRva3VcQ29tbW9uXFYx4gIdS2FpZG9rdVxDb21tb25cVjFcR1BCTWV0YWRhdGHqAhNLYWlkb2t1OjpDb21tb246OlYxYgZwcm90bzM");
 
 /**
  * SourceSpec は、ソースの指定（domain.SourceSpec）。
@@ -110,7 +110,7 @@ export const SettingsSchema: GenMessage<Settings> = /*@__PURE__*/
   messageDesc(file_common_v1_common, 2);
 
 /**
- * Frame は、スタックの1段（domain.Frame）。
+ * Frame は、スタックの1フレーム（domain.Frame）。
  *
  * @generated from message kaidoku.common.v1.Frame
  */
@@ -178,6 +178,28 @@ export type Value = Message<"kaidoku.common.v1.Value"> & {
    * @generated from field: string unreadable = 7;
    */
   unreadable: string;
+
+  /**
+   * space は、値そのものが置かれている空間。分からないとき（古い記録も）は SPACE_UNSPECIFIED。
+   *
+   * @generated from field: kaidoku.common.v1.Space space = 8;
+   */
+  space: Space;
+
+  /**
+   * address は、値の番地。レジスタにあるときと分からないときは 0。
+   *
+   * @generated from field: uint64 address = 9;
+   */
+  address: bigint;
+
+  /**
+   * points_to は、ポインタ、文字列、スライス、map、チャネル、関数、interface の値が指す先の空間。
+   * 指す先がないとき、読めなかったとき、分からないときは SPACE_UNSPECIFIED。
+   *
+   * @generated from field: kaidoku.common.v1.Space points_to = 10;
+   */
+  pointsTo: Space;
 };
 
 /**
@@ -210,4 +232,77 @@ export type FrameValues = Message<"kaidoku.common.v1.FrameValues"> & {
  */
 export const FrameValuesSchema: GenMessage<FrameValues> = /*@__PURE__*/
   messageDesc(file_common_v1_common, 5);
+
+/**
+ * Space は、値が置かれているメモリの空間（domain.Space、docs/experiments/0027-memory-space.md）。
+ * ほかの goroutine のスタックはヒープのアリーナの中にあるので SPACE_HEAP になる。
+ *
+ * @generated from enum kaidoku.common.v1.Space
+ */
+export enum Space {
+  /**
+   * @generated from enum value: SPACE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * SPACE_REGISTER は、値がレジスタにある（番地はない）。
+   *
+   * @generated from enum value: SPACE_REGISTER = 1;
+   */
+  REGISTER = 1,
+
+  /**
+   * SPACE_STACK は、観測した goroutine のスタック。
+   *
+   * @generated from enum value: SPACE_STACK = 2;
+   */
+  STACK = 2,
+
+  /**
+   * @generated from enum value: SPACE_HEAP = 3;
+   */
+  HEAP = 3,
+
+  /**
+   * SPACE_DATA は、初期値のあるグローバル変数（.data、.noptrdata）。
+   *
+   * @generated from enum value: SPACE_DATA = 4;
+   */
+  DATA = 4,
+
+  /**
+   * SPACE_BSS は、初期値のないグローバル変数（.bss、.noptrbss）。
+   *
+   * @generated from enum value: SPACE_BSS = 5;
+   */
+  BSS = 5,
+
+  /**
+   * SPACE_RODATA は、読み出し専用のデータ（.rodata、.gopclntab など）。
+   *
+   * @generated from enum value: SPACE_RODATA = 6;
+   */
+  RODATA = 6,
+
+  /**
+   * SPACE_TEXT は、コード（.text）。
+   *
+   * @generated from enum value: SPACE_TEXT = 7;
+   */
+  TEXT = 7,
+
+  /**
+   * SPACE_OTHER は、どれにも当たらない番地（mmap、C のメモリなど）。
+   *
+   * @generated from enum value: SPACE_OTHER = 8;
+   */
+  OTHER = 8,
+}
+
+/**
+ * Describes the enum kaidoku.common.v1.Space.
+ */
+export const SpaceSchema: GenEnum<Space> = /*@__PURE__*/
+  enumDesc(file_common_v1_common, 0);
 
