@@ -93,6 +93,35 @@ func TestSyncWritesStatusOnlyWhenItChanges(t *testing.T) {
 	}
 }
 
+// Node の IP があれば status.hostIP と status.hostIPs に書く。Node の IP が変われば書き直す。
+func TestSyncWritesHostIP(t *testing.T) {
+	ctx := context.Background()
+	srv := newPodAPIServer(t)
+	sandboxes := agenttest.NewSandboxes()
+	srv.add(podObject("a", nodeName, nil))
+	if err := newSimulatorOn(t, srv, sandboxes, "192.168.107.5").Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	checkHostIP(t, srv, "a", "192.168.107.5")
+	if err := newSimulatorOn(t, srv, sandboxes, "192.168.107.6").Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	checkHostIP(t, srv, "a", "192.168.107.6")
+	if got := srv.statusWrites(); got != 2 {
+		t.Errorf("status writes = %d, want 2", got)
+	}
+}
+
+func checkHostIP(t *testing.T, srv *podAPIServer, name, want string) {
+	t.Helper()
+	pod, _ := srv.get(name)
+	status, _ := pod["status"].(map[string]any)
+	hostIPs, _ := status["hostIPs"].([]any)
+	if status["hostIP"] != want || len(hostIPs) != 1 || hostIPs[0].(map[string]any)["ip"] != want {
+		t.Errorf("pod %s: hostIP = %v, hostIPs = %v, want %s", name, status["hostIP"], hostIPs, want)
+	}
+}
+
 // サンドボックスのポートは、すべてのコンテナの ports（protocol がなければ TCP）。
 func TestSyncGivesContainerPortsToSandbox(t *testing.T) {
 	ctx := context.Background()
@@ -145,6 +174,12 @@ func TestNewPodSimulatorNeedsNodeAndSandboxes(t *testing.T) {
 
 func newSimulator(t *testing.T, srv *podAPIServer, sandboxes agent.SandboxAPI) *kubernetes.PodSimulator {
 	t.Helper()
+	return newSimulatorOn(t, srv, sandboxes, "")
+}
+
+// newSimulatorOn は、IP が hostIP の Node の Pod を動かす PodSimulator を返す。
+func newSimulatorOn(t *testing.T, srv *podAPIServer, sandboxes agent.SandboxAPI, hostIP string) *kubernetes.PodSimulator {
+	t.Helper()
 	path := t.TempDir() + "/admin.kubeconfig"
 	kubeclienttest.WriteKubeconfig(t, path, srv.URL)
 	sim, err := kubernetes.NewPodSimulator(kubernetes.PodSimulatorConfig{
@@ -152,6 +187,7 @@ func newSimulator(t *testing.T, srv *podAPIServer, sandboxes agent.SandboxAPI) *
 		NodeName:  nodeName,
 		Sandboxes: sandboxes,
 		Now:       func() time.Time { return time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC) },
+		HostIP:    hostIP,
 	})
 	if err != nil {
 		t.Fatal(err)

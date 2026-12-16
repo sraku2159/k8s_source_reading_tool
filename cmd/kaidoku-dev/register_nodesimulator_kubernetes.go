@@ -9,6 +9,10 @@ import (
 // 作るだけではクラスタに接続しない。
 func init() {
 	nodeSimulators.Register(kubenodes.Name, func(env Env) (port.NodeSimulator, error) {
-		return kubenodes.NewNodeSimulator(kubenodes.NodeSimulatorConfig{Config: kubernetesConfig(env)})
+		return kubenodes.NewNodeSimulator(kubenodes.NodeSimulatorConfig{
+			Config:     kubernetesConfig(env),
+			InternalIP: env.NodeIP,
+			PodCIDR:    env.PodCIDR,
+		})
 	})
 }

@@ -62,6 +62,14 @@ type options struct {
 	// pods は、模擬する Node に割り当てられた Pod を動かす実装（バックエンドの箱の、模擬する Node の箱のエージェントの
 	// サンドボックス越しの実装。docs/decisions/0024-pod-sandbox-and-node-runtime.md）。nil なら Pod は動かさない。
 	pods port.PodSimulator
+	// node は、模擬する Node に書く IP と Pod の IP の範囲（Env.NodeIP、Env.PodCIDR）。空なら書かない。
+	node simulatedNode
+}
+
+// simulatedNode は、模擬する Node の Box の IP と、その Node が Pod に配る IP の範囲。
+type simulatedNode struct {
+	ip      string
+	podCIDR string
 }
 
 func parseOptions(args []string, stderr io.Writer) (options, error) {
@@ -196,7 +204,7 @@ func closeAll(closers []io.Closer) error {
 // newApp は、登録された実装から選んで組み立てる。ctx は、起動、停止などの操作と配信の寿命。
 // 選んだ実装が io.Closer を満たせば、app の Close で閉じる。
 func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger) (_ *app, err error) {
-	env := Env{WorkDir: opts.workDir, Use: opts.use, Kubeconfig: opts.kubeconfig}
+	env := Env{WorkDir: opts.workDir, Use: opts.use, Kubeconfig: opts.kubeconfig, NodeIP: opts.node.ip, PodCIDR: opts.node.podCIDR}
 	if err := os.MkdirAll(env.WorkDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create work directory: %w", err)
 	}
