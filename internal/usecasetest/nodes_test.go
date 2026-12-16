@@ -8,6 +8,7 @@ import (
 	"time"
 
 	nodesfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/nodesimulator/fake"
+	podsfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/podsimulator/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
@@ -129,6 +130,73 @@ func TestKeepNodes(t *testing.T) {
 	}
 	if len(got) != 2 || !errors.Is(got[0], broken) || got[1] != nil {
 		t.Errorf("changes = %v, want [%v <nil>]", got, broken)
+	}
+}
+
+// Pods があれば、Node をそろえられた回にだけ、続けて Pod をそろえる。Pod の失敗も OnChange で知らせる。
+func TestKeepNodesSyncsPodsAfterNode(t *testing.T) {
+	nodes := nodesfake.New()
+	pods := podsfake.New()
+	pods.AddPod(context.Background(), "a", podsfake.OnNode)
+	// asked は、KeepNodes が動いているコンポーネントを尋ねるたびに、答えを待つ。テストが答えるので、1回ずつ進む。
+	asked := make(chan chan bool)
+	ticks := make(chan time.Time)
+	changes := make(chan error, 10)
+	ctx, cancel := context.WithCancel(testContext(t))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		usecase.KeepNodes(ctx, usecase.NodeKeepingConfig{
+			Nodes: nodes,
+			Pods:  pods,
+			Targets: targetsFunc(func() []usecase.Target {
+				answer := make(chan bool)
+				asked <- answer
+				if <-answer {
+					return []usecase.Target{{Process: domain.Process{Component: "kube-apiserver", PID: 1}}}
+				}
+				return nil
+			}),
+			Ticks:    ticks,
+			OnChange: func(err error) { changes <- err },
+		})
+	}()
+	// round は、そろえる回を1回進め、続けて何もしない回を1回進める（何もしない回が始まれば、前の回の Sync は終わっている）。
+	// 戻ったときには KeepNodes は次の知らせを待っているので、偽の実装の失敗を安全に変えられる。
+	round := func() {
+		for _, running := range []bool{true, false} {
+			ticks <- time.Time{}
+			(<-asked) <- running
+		}
+	}
+
+	round()
+	nodeDown := errors.New("apiserver unreachable")
+	nodes.Fail(nodeDown)
+	round()
+	nodes.Fail(nil)
+	podDown := errors.New("agent unreachable")
+	pods.Fail(podDown)
+	round()
+	pods.Fail(nil)
+	round()
+	cancel()
+	<-done
+
+	if got, ok := pods.Observe(ctx, "a"); !ok || !got.Running {
+		t.Errorf("pod a = %+v, %v; want running", got, ok)
+	}
+	if n := pods.Syncs(); n != 3 {
+		t.Errorf("pod Syncs = %d, want 3 (none in the round the node failed)", n)
+	}
+	close(changes)
+	var got []error
+	for err := range changes {
+		got = append(got, err)
+	}
+	// Node が失敗した次の回は Pod が失敗するので、失敗が続いたまま（知らせない）で、Pod が直った回に nil を知らせる。
+	if len(got) != 2 || !errors.Is(got[0], nodeDown) || got[1] != nil {
+		t.Errorf("changes = %v, want [%v <nil>]", got, nodeDown)
 	}
 }
 
