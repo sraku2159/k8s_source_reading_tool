@@ -209,12 +209,15 @@ func TestSourceViewNavigatesTheEditedVersion(t *testing.T) {
 }
 
 // overridingNavigators は、port.BufferOverrider も満たす偽の CodeNavigator を、作業ツリーごとに1つ作る。
-// failSets の回数だけ、SetContent に errBroken を返す。
+// failSet に path を入れると、その path の SetContent に errBroken を返す（failSets の回数だけ）。
 type overridingNavigators struct {
 	mu       sync.Mutex
 	results  func(n *codenavigatorfake.Navigator)
 	made     []*failingOverriding
+	failSet  string
 	failSets int
+	// failClears の回数だけ、ClearContent に errBroken を返す。
+	failClears int
 }
 
 type failingOverriding struct {
@@ -224,7 +227,7 @@ type failingOverriding struct {
 
 func (n failingOverriding) SetContent(ctx context.Context, path string, content []byte) error {
 	n.f.mu.Lock()
-	fail := n.f.failSets > 0
+	fail := n.f.failSets > 0 && path == n.f.failSet
 	if fail {
 		n.f.failSets--
 	}
@@ -233,6 +236,19 @@ func (n failingOverriding) SetContent(ctx context.Context, path string, content 
 		return errBroken
 	}
 	return n.Overriding.SetContent(ctx, path, content)
+}
+
+func (n failingOverriding) ClearContent(ctx context.Context, path string) error {
+	n.f.mu.Lock()
+	fail := n.f.failClears > 0
+	if fail {
+		n.f.failClears--
+	}
+	n.f.mu.Unlock()
+	if fail {
+		return errBroken
+	}
+	return n.Overriding.ClearContent(ctx, path)
 }
 
 func (f *overridingNavigators) make(string) (port.CodeNavigator, error) {
@@ -321,21 +337,28 @@ func TestSourceViewNavigatesTheEditedVersionWithOverrides(t *testing.T) {
 }
 
 // TestSourceViewOverrideFailure は、版の中身を読ませるのに失敗したとき、コミットの中身で黙って答えずに知らせ、
-// 次の問い合わせで渡し直すことを確かめる。
+// 次の問い合わせで渡し直すことを確かめる。途中まで渡したファイルは、版なしの問い合わせで外す。
 func TestSourceViewOverrideFailure(t *testing.T) {
 	def := domain.Position{File: viewOtherFile, Line: 3, Column: 6}
 	addedLine := domain.Position{File: viewMainFile, Line: 3, Column: 1}
-	navs := &overridingNavigators{failSets: 2, results: func(n *codenavigatorfake.Navigator) {
+	// viewMainFile を渡したあと、viewAddedFile を渡すところで2回失敗する。
+	navs := &overridingNavigators{failSet: viewAddedFile, failSets: 2, results: func(n *codenavigatorfake.Navigator) {
 		n.Set(codenavigatorfake.Definition, addedLine, def)
 	}}
 	edits := sourceeditsfake.New()
 	view, _ := editedView(t, edits, editedSetup{edits: edits, navigators: navs.make})
 	ctx := t.Context()
-	// 2回とも、1つ目のファイルを渡すところで失敗する。
-	for i := range 2 {
-		if _, err := view.Definition(ctx, "kube-apiserver", addedLine); !errors.Is(err, errBroken) {
-			t.Fatalf("Definition #%d: err = %v, want errBroken", i, err)
-		}
+	if _, err := view.Definition(ctx, "kube-apiserver", addedLine); !errors.Is(err, errBroken) {
+		t.Fatalf("Definition: err = %v, want errBroken", err)
+	}
+	if _, err := view.Definition(ctx, "kube-scheduler", addedLine); err != nil {
+		t.Fatalf("Definition without the version: %v", err)
+	}
+	if got := overriddenContents(navs.only(t)); len(got) != 0 {
+		t.Errorf("overridden after a query without the version: got %q, want none", got)
+	}
+	if _, err := view.Definition(ctx, "kube-apiserver", addedLine); !errors.Is(err, errBroken) {
+		t.Fatalf("Definition #2: err = %v, want errBroken", err)
 	}
 	got, err := view.Definition(ctx, "kube-apiserver", addedLine)
 	if err != nil {
@@ -347,6 +370,34 @@ func TestSourceViewOverrideFailure(t *testing.T) {
 	want := map[string]string{viewMainFile: viewEditedMain, viewAddedFile: viewAddedBody, viewEmptiedFile: ""}
 	if got := overriddenContents(navs.only(t)); !maps.Equal(got, want) {
 		t.Errorf("overridden: got %q, want %q", got, want)
+	}
+}
+
+// TestSourceViewOverrideClearFailure は、読ませた中身を外すのに途中で失敗しても、次の問い合わせで残りを外すことを
+// 確かめる。
+func TestSourceViewOverrideClearFailure(t *testing.T) {
+	def := domain.Position{File: viewOtherFile, Line: 3, Column: 6}
+	addedLine := domain.Position{File: viewMainFile, Line: 3, Column: 1}
+	navs := &overridingNavigators{results: func(n *codenavigatorfake.Navigator) {
+		n.Set(codenavigatorfake.Definition, addedLine, def)
+	}}
+	edits := sourceeditsfake.New()
+	view, _ := editedView(t, edits, editedSetup{edits: edits, navigators: navs.make})
+	ctx := t.Context()
+	if _, err := view.Definition(ctx, "kube-apiserver", addedLine); err != nil {
+		t.Fatal(err)
+	}
+	navs.mu.Lock()
+	navs.failClears = 1
+	navs.mu.Unlock()
+	if _, err := view.Definition(ctx, "kube-scheduler", addedLine); !errors.Is(err, errBroken) {
+		t.Fatalf("Definition without the version: err = %v, want errBroken", err)
+	}
+	if _, err := view.Definition(ctx, "kube-scheduler", addedLine); err != nil {
+		t.Fatalf("Definition without the version #2: %v", err)
+	}
+	if got := overriddenContents(navs.only(t)); len(got) != 0 {
+		t.Errorf("overridden: got %q, want none", got)
 	}
 }
 

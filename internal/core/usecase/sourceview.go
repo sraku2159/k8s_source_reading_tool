@@ -317,11 +317,7 @@ func (v *SourceView) navigate(ctx context.Context, component domain.ComponentNam
 	}
 	defer release()
 	if e.overrider != nil {
-		links, err := v.navigateVersion(ctx, e, ver, &lines, build.Resolved, pos, query)
-		if err != nil {
-			return nil, fmt.Errorf("source view: %s: %w", component, err)
-		}
-		return links, nil
+		return v.navigateVersion(ctx, component, e, ver, &lines, build.Resolved, pos, query)
 	}
 	// 問い合わせはコミットの作業ツリーで答えるので、版の中身の行をコミットの行に戻して聞く。
 	// 戻せない行（版で書き換えた行、足した行）は、元のソースに対応する識別子がないので、何も返さない。
@@ -360,23 +356,23 @@ func (v *SourceView) navigate(ctx context.Context, component domain.ComponentNam
 // navigateVersion は、e の CodeNavigator に ver の中身を読ませ、pos（版の中身の行）のまま聞く。返る位置も版の
 // 中身の行。permalink はコミットの行で作るので、コミットの行に戻せない位置（版で書き換えた行、足した行、
 // 足したファイル）では空にする。
-func (v *SourceView) navigateVersion(ctx context.Context, e *navigatorEntry, ver domain.EditVersion, lines *editedLineMaps,
-	src domain.ResolvedSource, pos domain.Position,
+func (v *SourceView) navigateVersion(ctx context.Context, component domain.ComponentName, e *navigatorEntry,
+	ver domain.EditVersion, lines *editedLineMaps, src domain.ResolvedSource, pos domain.Position,
 	query func(port.CodeNavigator, context.Context, domain.Position) ([]domain.Position, error)) ([]SourceLink, error) {
 	done, err := e.use(ctx, ver)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("source view: %s: %w", component, err)
 	}
 	found, err := query(e.nav, ctx, pos)
 	done()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("source view: %s: %w", component, err)
 	}
 	links := make([]SourceLink, 0, len(found))
 	for _, f := range found {
 		line, ok, err := lines.backward(ctx, f.File, f.Line)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("source view: %s: %w", component, err)
 		}
 		link := ""
 		if ok {
@@ -398,6 +394,11 @@ func (e *navigatorEntry) use(ctx context.Context, ver domain.EditVersion) (func(
 	}
 	e.contentMu.RUnlock()
 	e.contentMu.Lock()
+	// 待っているあいだに取り消された問い合わせで、読ませている中身を替えない。
+	if err := ctx.Err(); err != nil {
+		e.contentMu.Unlock()
+		return nil, err
+	}
 	if !e.known || e.edit != ver.ID {
 		if err := e.switchTo(ctx, ver); err != nil {
 			e.contentMu.Unlock()
@@ -414,18 +415,10 @@ func (e *navigatorEntry) switchTo(ctx context.Context, ver domain.EditVersion) e
 	for _, f := range ver.Files {
 		next = append(next, f.Path)
 	}
+	clear, pending := overridePlan(e.applied, next)
 	// 途中で失敗しても、次の切り替えで戻せるように、渡したかもしれないファイルを全部覚えておく。
-	e.known = false
-	prev := e.applied
-	for _, p := range next {
-		if !slices.Contains(e.applied, p) {
-			e.applied = append(e.applied, p)
-		}
-	}
-	for _, p := range prev {
-		if slices.Contains(next, p) {
-			continue
-		}
+	e.known, e.applied = false, pending
+	for _, p := range clear {
 		if err := e.overrider.ClearContent(ctx, p); err != nil {
 			return fmt.Errorf("clear %s: %w", p, err)
 		}
@@ -437,6 +430,24 @@ func (e *navigatorEntry) switchTo(ctx context.Context, ver domain.EditVersion) e
 	}
 	e.edit, e.applied, e.known = ver.ID, next, true
 	return nil
+}
+
+// overridePlan は、いま渡しているファイル applied から next に切り替えるときに、ディスクの中身に戻すファイル
+// （applied にあって next にないもの）と、切り替えのあいだ渡しているかもしれないファイル（applied と next の和、
+// applied の順のあとに next で新しいもの）を返す。
+func overridePlan(applied, next []string) (clear, pending []string) {
+	pending = slices.Clone(applied)
+	for _, p := range next {
+		if !slices.Contains(pending, p) {
+			pending = append(pending, p)
+		}
+	}
+	for _, p := range applied {
+		if !slices.Contains(next, p) {
+			clear = append(clear, p)
+		}
+	}
+	return clear, pending
 }
 
 // editedLineMaps は、1回の問い合わせのあいだ、版で書き換えたファイルの LineMap を作って覚えておく。

@@ -16,6 +16,13 @@ type BufferOverriderFixture struct {
 	Existing string
 	// Content は、いま渡している path の中身と、渡しているかを返す（任意）。nil なら、中身は確かめず、error だけを確かめる。
 	Content func(t *testing.T, path string) ([]byte, bool)
+	// Navigator は、Overrider に渡した中身で答える CodeNavigator（任意。ふつうは Overrider と同じもの）。渡すと、
+	// Definition の From（Existing の中の位置）から To（Existing の中の定義）に辿れることを、ディスクの中身と、
+	// Existing の先頭に1行足した中身とで確かめる。
+	Navigator  port.CodeNavigator
+	Definition struct{ From, To domain.Position }
+	// ReadExisting は、Navigator を渡したときに、ディスクにある Existing の中身を返す。
+	ReadExisting func(t *testing.T) []byte
 }
 
 // RunBufferOverrider は、BufferOverrider の実装が満たすべき性質を確かめる。
@@ -42,6 +49,29 @@ func RunBufferOverrider(t *testing.T, newFixture func(t *testing.T) BufferOverri
 		expect(t, f, f.Existing, nil, false)
 		// 2回目の ClearContent は何もしない。
 		must(t, f.Overrider.ClearContent(ctx, f.Existing), "ClearContent again")
+	})
+
+	t.Run("queries count lines in the content", func(t *testing.T) {
+		f := newFixture(t)
+		if f.Navigator == nil {
+			t.Skip("no Navigator in the fixture")
+		}
+		ctx := testContext(t)
+		down := func(p domain.Position) domain.Position { p.Line++; return p }
+		definition := func(from domain.Position, want domain.Position) {
+			t.Helper()
+			got, err := f.Navigator.Definition(ctx, from)
+			must(t, err, "Definition")
+			if len(got) != 1 || got[0] != want {
+				t.Errorf("Definition(%+v) = %+v, want [%+v]", from, got, want)
+			}
+		}
+		definition(f.Definition.From, f.Definition.To)
+		content := f.ReadExisting(t)
+		must(t, f.Overrider.SetContent(ctx, f.Existing, append([]byte("// added by the contract test\n"), content...)), "SetContent")
+		definition(down(f.Definition.From), down(f.Definition.To))
+		must(t, f.Overrider.ClearContent(ctx, f.Existing), "ClearContent")
+		definition(f.Definition.From, f.Definition.To)
 	})
 
 	t.Run("a file that is not on disk", func(t *testing.T) {
