@@ -60,7 +60,7 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 		return nil, fmt.Errorf("ebpf: read the debug information of process %d: %w", p.PID, err)
 	}
 	// binfo.Open は読むあいだに一時的に大きく割り当てる（-N -l の kube-apiserver で合計約 890MB、残るのは約 260MB）。
-	// 箱の中のエージェントの RSS を抑えるため、読み終えたら使い終わった分を OS に返す（#204。kube-apiserver で
+	// コンテナの中のエージェントの RSS を抑えるため、読み終えたら使い終わった分を OS に返す（#204。kube-apiserver で
 	// 開いた直後の VmRSS が約 479MB から約 287MB になった）。GC が1回走るが、取り付けごとに1回だけ。
 	debug.FreeOSMemory()
 	bias, err := loadbias.Of(p.PID, path)
@@ -73,6 +73,7 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 		bin.Close()
 		return nil, fmt.Errorf("ebpf: %w", withReason(err))
 	}
+	spaces, mem := classifier(bin, p.PID, bias)
 	buffer := t.cfg.EventBuffer
 	if buffer <= 0 {
 		buffer = defaultEventBuffer
@@ -85,6 +86,8 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 		how:     t.cfg.Method,
 		root:    sourceRoot(bin, path),
 		bias:    bias,
+		spaces:  spaces,
+		mem:     mem,
 		clock:   monotonicToWall(),
 		events:  make(chan domain.Event, buffer),
 		stop:    make(chan struct{}),

@@ -132,10 +132,10 @@ export function sameSelection(a: SourceSelection | undefined, b: SourceSelection
 }
 
 /**
- * 読む画面のソースの Monaco Editor の見せ方（モデルと折り返しは呼ぶ側が渡す）。Monaco の
+ * 読む画面のソースの Monaco Editor の見せ方（モデルは呼ぶ側が渡す）。wrap は長い行を折り返すか。Monaco の
  * IStandaloneEditorConstructionOptions の一部と同じ形にしてあり、そのまま editor.create に渡せる。
  */
-export function sourceEditorOptions(path: string, fontFamily: string) {
+export function sourceEditorOptions(path: string, fontFamily: string, wrap: boolean) {
   return {
     readOnly: true,
     domReadOnly: true,
@@ -148,6 +148,8 @@ export function sourceEditorOptions(path: string, fontFamily: string) {
     // 外側の関数や if の行を上に固定する表示（sticky scroll）は、その下の行を半分隠し、真ん中に出した今の行の
     // 前後を読みにくくするので使わない。
     stickyScroll: { enabled: false },
+    // 折り返しは作るときから入れる。作ったあとで入れると、真ん中に出した今の行が折り返した分だけ下にずれる。
+    wordWrap: wrap ? "on" : "off",
     fontFamily,
   } as const;
 }

@@ -192,6 +192,8 @@ var (
 	dependencyReaders = newRegistry[port.DependencyReader]("dependencyreader")
 	// traceStores は、UI のトレースの表示（httpapi の TraceService）と、トレースの記録（usecase.Recorder）に同じ実装を渡す。
 	traceStores = newRegistry[port.TraceStore]("tracestore")
+	// sourceEdits は、読む画面でソースを書き換えた版の置き場。書き換えた版でのビルドし直し（usecase.Cluster）に渡す。
+	sourceEdits = newRegistry[port.SourceEdits]("sourceedits")
 	// featureGateSources と flagDocSources は、詳細ページの設定値と feature gate の一覧（usecase.ComponentSettingsView）に渡す。
 	featureGateSources = newRegistry[port.FeatureGateSource]("featuregatesource")
 	flagDocSources     = newRegistry[port.FlagDocSource]("flagdocsource")

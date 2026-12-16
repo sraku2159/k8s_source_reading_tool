@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/space"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -33,6 +34,9 @@ const (
 type framePlan struct {
 	bin  *binfo.Binary
 	vars []varPlan
+	// stackLo と stackHi は、観測した goroutine のスタックの範囲（runtime.g の stack.lo と stack.hi）を置いた場所。
+	// 値の空間を決めるのに使う（docs/experiments/0027-memory-space.md の案B）。
+	stackLo, stackHi leafRef
 }
 
 // varPlan は1つの変数を読む手順の結果の場所。reason が空でなければ読めない値。
@@ -46,6 +50,16 @@ type varPlan struct {
 	target leafRef // 1段先のバイト（文字列の番号）
 	typ    leafRef // interface の中身の型の記述子の番地
 	elem   leafRef // interface の中身がポインタの形の型のとき、その先のバイト（文字列の番号）
+	// where は、変数そのものがある場所。レジスタか、番地を置いた場所か、分からないか。
+	where varWhere
+}
+
+// varWhere は、変数そのものがある場所。inReg なら全体がレジスタにあり、そうでなく addr.none でなければ、
+// 番地は Slot[addr.slot]+off。
+type varWhere struct {
+	inReg bool
+	addr  leafRef
+	off   int64
 }
 
 // vpart は変数そのものの一部。mem なら写した文字列の番号、そうでなければレジスタの値を置いた場所。
@@ -59,6 +73,7 @@ type vpart struct {
 func (c *compiler) frameValues(vars []binfo.Var) {
 	fp := &framePlan{bin: c.b}
 	saved := c.reads
+	fp.stackLo, fp.stackHi = c.planStack()
 	for _, v := range vars {
 		if hidden(v.Name) {
 			continue
@@ -105,6 +120,7 @@ func (c *compiler) planValue(vp *varPlan, v binfo.Var) error {
 		vp.reason = reasonNoLocation
 		return nil
 	}
+	vp.where = whereOf(x.parts)
 	for _, p := range x.parts {
 		if !p.mem {
 			vp.parts = append(vp.parts, vpart{idx: p.slot, size: min(p.size, 8)})
@@ -122,6 +138,48 @@ func (c *compiler) planValue(vp *varPlan, v binfo.Var) error {
 	}
 	c.reads = 0
 	return c.planFollow(vp, x)
+}
+
+// planStack は、観測した goroutine のスタックの範囲を読む手順を足す。g の型が分からないか、上限に収まらなければ
+// none を返す（そのときスタックの値は空間を決めない）。読むのは g を指すレジスタと、その先の16バイトだけで、
+// 範囲との比べはユーザー空間でする（カーネルではその瞬間にしか取れないものを写すだけにする。0007 の追記）。
+func (c *compiler) planStack() (lo, hi leafRef) {
+	none := leafRef{none: true}
+	f, err := c.b.GoroutineField("stack")
+	if err != nil {
+		return none, none
+	}
+	c.reads = 0
+	nOps, nSlots, nKeys := len(c.p.Ops), c.p.NumSlots, len(c.keys)
+	g, err1 := c.emit(Op{Code: OpReg, A: uint8(c.b.Arch.GReg())})
+	l, err2 := c.emit(Op{Code: OpLoad, A: g, Imm: f.Offset, Size: 8})
+	h, err3 := c.emit(Op{Code: OpLoad, A: g, Imm: f.Offset + 8, Size: 8})
+	c.reads = 0
+	if err1 != nil || err2 != nil || err3 != nil {
+		for _, k := range c.keys[nKeys:] {
+			delete(c.memo, k)
+		}
+		c.p.Ops, c.p.NumSlots, c.keys = c.p.Ops[:nOps], nSlots, c.keys[:nKeys]
+		return none, none
+	}
+	return leafRef{slot: l}, leafRef{slot: h}
+}
+
+// whereOf は、変数そのものの部分の並びから、変数がある場所を決める。先頭がメモリならその番地、すべてレジスタなら
+// レジスタ、先頭がレジスタで残りがメモリなら分からない。
+func whereOf(parts []part) varWhere {
+	if len(parts) == 0 {
+		return varWhere{addr: leafRef{none: true}}
+	}
+	if parts[0].mem {
+		return varWhere{addr: leafRef{slot: parts[0].slot}, off: parts[0].off}
+	}
+	for _, p := range parts {
+		if p.mem {
+			return varWhere{addr: leafRef{none: true}}
+		}
+	}
+	return varWhere{inReg: true, addr: leafRef{none: true}}
 }
 
 // planFollow は、ポインタ、文字列、スライスが指す先を1回だけたどって記録する手順を足す。記録する長さが MaxBytes を超えるときは、MaxBytes で切る。
@@ -262,15 +320,15 @@ func (c *compiler) runtimeField(names ...[2]string) (int64, bool) {
 }
 
 // Values は、読む手順の結果 f から、観測した関数のフレームの値を作る。CompileWithValues で作っていなければ nil。
-// bias は Eval と同じ。
-func (p *Program) Values(f Frame, bias uint64) *domain.FrameValues {
+// bias は Eval と同じ。値の空間は cls で決める（ゼロ値なら、レジスタとスタックのほかは分からない）。
+func (p *Program) Values(f Frame, bias uint64, cls space.Classifier) *domain.FrameValues {
 	if p.frame == nil {
 		return nil
 	}
 	out := &domain.FrameValues{}
 	for i := range p.frame.vars {
 		vp := &p.frame.vars[i]
-		v := p.frame.value(vp, f, bias)
+		v := p.frame.value(vp, f, bias, cls)
 		if vp.param {
 			out.Args = append(out.Args, v)
 		} else {
@@ -280,7 +338,7 @@ func (p *Program) Values(f Frame, bias uint64) *domain.FrameValues {
 	return out
 }
 
-func (fp *framePlan) value(vp *varPlan, f Frame, bias uint64) domain.Value {
+func (fp *framePlan) value(vp *varPlan, f Frame, bias uint64, cls space.Classifier) domain.Value {
 	if vp.reason != "" {
 		return domain.Value{Name: vp.name, Type: typeName(vp.t), Unreadable: vp.reason}
 	}
@@ -305,7 +363,8 @@ func (fp *framePlan) value(vp *varPlan, f Frame, bias uint64) domain.Value {
 			break // 切ったところから先の部分は、位置がずれるので使わない
 		}
 	}
-	d := decoder{bin: fp.bin, bias: bias}
+	stack := fp.stack(f)
+	d := decoder{bin: fp.bin, bias: bias, space: func(a uint64) domain.Space { return cls.Of(a, stack) }}
 	var tg *followed
 	if vp.follow {
 		tg = &followed{bytes: str(f, vp.target.slot), elem: str(f, vp.elem.slot)}
@@ -315,7 +374,35 @@ func (fp *framePlan) value(vp *varPlan, f Frame, bias uint64) domain.Value {
 			}
 		}
 	}
-	return d.value(vp.name, vp.t, buf, 0, tg)
+	return d.value(vp.name, vp.t, buf, 0, tg, fp.loc(vp.where, f, d.space))
+}
+
+// stack は、記録したスタックの範囲。読めなかったら空の範囲。
+func (fp *framePlan) stack(f Frame) space.Range {
+	if fp.stackLo.none || fp.stackHi.none {
+		return space.Range{}
+	}
+	lo, hi := slot(f, fp.stackLo.slot), slot(f, fp.stackHi.slot)
+	if !lo.OK || !hi.OK {
+		return space.Range{}
+	}
+	return space.Range{Lo: lo.V, Hi: hi.V}
+}
+
+// loc は、変数そのものの空間と番地。
+func (fp *framePlan) loc(w varWhere, f Frame, of func(uint64) domain.Space) loc {
+	switch {
+	case w.inReg:
+		return loc{space: domain.SpaceRegister}
+	case w.addr.none:
+		return loc{}
+	}
+	s := slot(f, w.addr.slot)
+	if !s.OK {
+		return loc{}
+	}
+	a := s.V + uint64(w.off)
+	return loc{space: of(a), addr: a}
 }
 
 func str(f Frame, i uint8) []byte {
@@ -336,10 +423,46 @@ type followed struct {
 type decoder struct {
 	bin  *binfo.Binary
 	bias uint64
+	// space は、番地の空間を決める。nil ならいつも分からない。
+	space func(uint64) domain.Space
 }
 
+func (d decoder) spaceOf(a uint64) domain.Space {
+	if d.space == nil {
+		return domain.SpaceUnknown
+	}
+	return d.space(a)
+}
+
+// loc は、値そのものの空間と番地。レジスタにある値と番地の分からない値は addr が 0。
+type loc struct {
+	space domain.Space
+	addr  uint64
+}
+
+// at は、値の off バイト目にある部分の場所。
+func (l loc) at(off int64) loc {
+	if l.addr == 0 {
+		return loc{space: l.space}
+	}
+	return loc{space: l.space, addr: l.addr + uint64(off)}
+}
+
+// to は、番地 p にある値の場所。
+func (d decoder) to(p uint64) loc { return loc{space: d.spaceOf(p), addr: p} }
+
 // value は、型 t の値のバイト b（先頭から切れていることがある）を値にする。tg は変数そのもののときだけ渡す。
-func (d decoder) value(name string, t dwarf.Type, b []byte, depth int, tg *followed) domain.Value {
+// l は値そのものの場所。指す先のある値には、指す先の空間も付ける。
+func (d decoder) value(name string, t dwarf.Type, b []byte, depth int, tg *followed, l loc) domain.Value {
+	out := d.valueAt(name, t, b, depth, tg, l)
+	out.Space, out.Address = l.space, l.addr
+	if out.Unreadable != "" {
+		out.PointsTo = domain.SpaceUnknown
+	}
+	return out
+}
+
+func (d decoder) valueAt(name string, t dwarf.Type, b []byte, depth int, tg *followed, l loc) domain.Value {
 	out := domain.Value{Name: name, Type: typeName(t)}
 	k := kindOf(t)
 	size := t.Size()
@@ -355,18 +478,25 @@ func (d decoder) value(name string, t dwarf.Type, b []byte, depth int, tg *follo
 	case kBool:
 		out.Text = strconv.FormatBool(b[0] != 0)
 	case kPtr:
+		out.PointsTo = d.spaceOf(le(b, 8))
 		d.pointer(&out, t, le(b, 8), depth, tg)
 	case kString:
+		out.PointsTo = d.spaceOf(le(b, 8))
 		d.str(&out, le(b[8:], 8), tg)
 	case kSlice:
+		out.PointsTo = d.spaceOf(le(b, 8))
 		d.slice(&out, t, b, depth, tg)
 	case kIface, kEface:
-		d.iface(&out, k, b, depth, tg)
+		out.PointsTo = d.spaceOf(le(b[8:], 8))
+		d.iface(&out, k, b, depth, tg, l)
 	case kStruct:
-		d.structure(&out, t, b, depth)
+		d.structure(&out, t, b, depth, l)
 	case kArray:
-		d.array(&out, t, b, depth)
+		d.array(&out, t, b, depth, l)
 	default:
+		if pointerShaped(t) {
+			out.PointsTo = d.spaceOf(le(b, 8))
+		}
 		other(&out, t, b, size)
 	}
 	return out
@@ -384,7 +514,7 @@ func (d decoder) pointer(out *domain.Value, t dwarf.Type, p uint64, depth int, t
 	elem := binfo.Underlying(t).(*dwarf.PtrType).Type
 	child := domain.Value{Type: typeName(elem), Unreadable: reasonMemory}
 	if tg.bytes != nil {
-		child = d.value("", elem, tg.bytes, depth+1, nil)
+		child = d.value("", elem, tg.bytes, depth+1, nil, d.to(p))
 	}
 	out.Children = []domain.Value{child}
 	out.Text = "*" + text(child)
@@ -426,18 +556,18 @@ func (d decoder) slice(out *domain.Value, t dwarf.Type, b []byte, depth int, tg 
 		out.Text = head + ", (" + reasonMemory + ")"
 		return
 	}
-	out.Children = d.elems(elemOf(t), tg.bytes, n, depth)
+	out.Children = d.elems(elemOf(t), tg.bytes, n, depth, d.to(p))
 	out.Text = head + ", " + list(out.Children, n)
 }
 
-func (d decoder) array(out *domain.Value, t dwarf.Type, b []byte, depth int) {
+func (d decoder) array(out *domain.Value, t dwarf.Type, b []byte, depth int, l loc) {
 	n := uint64(binfo.Underlying(t).(*dwarf.ArrayType).Count)
-	out.Children = d.elems(elemOf(t), b, n, depth)
+	out.Children = d.elems(elemOf(t), b, n, depth, l)
 	out.Text = list(out.Children, n)
 }
 
-// elems は、b に並んだ要素を、maxElems 個までと写した範囲まで値にする（子は maxDepth まで）。
-func (d decoder) elems(elem dwarf.Type, b []byte, n uint64, depth int) []domain.Value {
+// elems は、b に並んだ要素を、maxElems 個までと写した範囲まで値にする（子は maxDepth まで）。l は先頭の要素の場所。
+func (d decoder) elems(elem dwarf.Type, b []byte, n uint64, depth int, l loc) []domain.Value {
 	es := elem.Size()
 	if es <= 0 || depth+1 >= maxDepth {
 		return nil
@@ -446,10 +576,11 @@ func (d decoder) elems(elem dwarf.Type, b []byte, n uint64, depth int) []domain.
 	for i := uint64(0); i < n && i < maxElems; i++ {
 		lo := int64(i) * es
 		if lo >= int64(len(b)) {
-			out = append(out, domain.Value{Type: typeName(elem), Unreadable: reasonTruncated})
+			el := l.at(lo)
+			out = append(out, domain.Value{Type: typeName(elem), Unreadable: reasonTruncated, Space: el.space, Address: el.addr})
 			continue
 		}
-		out = append(out, d.value("", elem, b[lo:min(lo+es, int64(len(b)))], depth+1, nil))
+		out = append(out, d.value("", elem, b[lo:min(lo+es, int64(len(b)))], depth+1, nil, l.at(lo)))
 	}
 	return out
 }
@@ -469,7 +600,7 @@ func list(children []domain.Value, n uint64) string {
 	return s + "]"
 }
 
-func (d decoder) structure(out *domain.Value, t dwarf.Type, b []byte, depth int) {
+func (d decoder) structure(out *domain.Value, t dwarf.Type, b []byte, depth int, l loc) {
 	st := binfo.Underlying(t).(*dwarf.StructType)
 	if depth+1 >= maxDepth {
 		out.Text = out.Type + " {...}"
@@ -479,9 +610,10 @@ func (d decoder) structure(out *domain.Value, t dwarf.Type, b []byte, depth int)
 	for _, f := range st.Field {
 		var c domain.Value
 		if f.ByteOffset >= int64(len(b)) {
-			c = domain.Value{Name: f.Name, Type: typeName(f.Type), Unreadable: reasonTruncated}
+			fl := l.at(f.ByteOffset)
+			c = domain.Value{Name: f.Name, Type: typeName(f.Type), Unreadable: reasonTruncated, Space: fl.space, Address: fl.addr}
 		} else {
-			c = d.value(f.Name, f.Type, b[f.ByteOffset:min(f.ByteOffset+f.Type.Size(), int64(len(b)))], depth+1, nil)
+			c = d.value(f.Name, f.Type, b[f.ByteOffset:min(f.ByteOffset+f.Type.Size(), int64(len(b)))], depth+1, nil, l.at(f.ByteOffset))
 		}
 		out.Children = append(out.Children, c)
 		parts = append(parts, f.Name+": "+text(c))
@@ -491,7 +623,7 @@ func (d decoder) structure(out *domain.Value, t dwarf.Type, b []byte, depth int)
 
 // iface は interface の値。中身の型は、変数そのものなら記録した記述子の番地から、中の値なら空の interface の
 // 型の欄から引く（空でない interface の中の値は、型の欄が itab なので引かない）。
-func (d decoder) iface(out *domain.Value, k kind, b []byte, depth int, tg *followed) {
+func (d decoder) iface(out *domain.Value, k kind, b []byte, depth int, tg *followed, l loc) {
 	word0, data := le(b, 8), le(b[8:], 8)
 	if word0 == 0 {
 		out.Text = "nil"
@@ -523,13 +655,15 @@ func (d decoder) iface(out *domain.Value, k kind, b []byte, depth int, tg *follo
 	switch {
 	case kindOf(ct) == kPtr:
 		// 中身の欄がポインタそのもの。その先は elem に写してある。
-		child = d.value("", ct, binary.LittleEndian.AppendUint64(nil, data), depth, &followed{bytes: tg.elem})
+		// 中身の欄そのもの（interface の値の 8 バイト目）にある。
+		child = d.value("", ct, binary.LittleEndian.AppendUint64(nil, data), depth, &followed{bytes: tg.elem}, l.at(8))
 	case direct(ct):
-		child = d.value("", ct, binary.LittleEndian.AppendUint64(nil, data), depth, nil)
+		child = d.value("", ct, binary.LittleEndian.AppendUint64(nil, data), depth, nil, l.at(8))
 	case tg.bytes == nil:
-		child = domain.Value{Type: out.ConcreteType, Unreadable: reasonMemory}
+		dl := d.to(data)
+		child = domain.Value{Type: out.ConcreteType, Unreadable: reasonMemory, Space: dl.space, Address: dl.addr}
 	default:
-		child = d.value("", ct, tg.bytes, depth, nil)
+		child = d.value("", ct, tg.bytes, depth, nil, d.to(data))
 	}
 	out.Children = []domain.Value{child}
 	out.Text = fmt.Sprintf("%s(%s) %s", out.Type, out.ConcreteType, text(child))
@@ -606,4 +740,15 @@ func signed(b []byte, size int64) int64 {
 		}
 	}
 	return int64(x)
+}
+
+// pointerShaped は、map、chan、func の値か。どれも指す先の番地を 8 バイトで持つ（kindOf が kOther にする型）。
+func pointerShaped(t dwarf.Type) bool {
+	for td, ok := t.(*dwarf.TypedefType); ok; td, ok = t.(*dwarf.TypedefType) {
+		if n := td.Name; strings.HasPrefix(n, "map[") || strings.HasPrefix(n, "chan ") || strings.HasPrefix(n, "func(") {
+			return t.Size() == 8
+		}
+		t = td.Type
+	}
+	return false
 }
