@@ -235,6 +235,10 @@ type ObjectIdentifierFixture struct {
 	Want  domain.ObjectRef
 	// Unrelated は、どのオブジェクトも指さないイベント（リースの更新の観測など）。
 	Unrelated domain.Event
+	// Creation は、オブジェクト Created を作ったところを表すイベント。Lost は 0 にする。Event は作ったところを
+	// 表さないイベントにする。
+	Creation domain.Event
+	Created  domain.ObjectRef
 }
 
 // RunObjectIdentifier は ObjectIdentifier の契約テスト（docs/decisions/0016-trace-filtering.md）。
@@ -271,6 +275,34 @@ func RunObjectIdentifier(t *testing.T, newFixture func(t *testing.T) ObjectIdent
 		e.Lost = 1
 		if got := f.Identifier.Objects(e); len(got) != 0 {
 			t.Errorf("Objects(lost) = %+v, want none", got)
+		}
+		c := f.Creation
+		c.Lost = 1
+		if got, ok := f.Identifier.Created(c); ok {
+			t.Errorf("Created(lost) = %+v, true; want false", got)
+		}
+	})
+	t.Run("FindsTheCreatedObject", func(t *testing.T) {
+		f := newFixture(t)
+		got, ok := f.Identifier.Created(f.Creation)
+		if !ok || got != f.Created {
+			t.Errorf("Created(creation) = %+v, %v; want %+v, true", got, ok, f.Created)
+		}
+		if got == (domain.ObjectRef{}) {
+			t.Errorf("Created returned an empty reference")
+		}
+		if got, ok := f.Identifier.Created(f.Event); ok {
+			t.Errorf("Created(event that creates nothing) = %+v, true; want false", got)
+		}
+		if got, ok := f.Identifier.Created(f.Unrelated); ok {
+			t.Errorf("Created(unrelated event) = %+v, true; want false", got)
+		}
+		before := maps.Clone(f.Creation.Extracted)
+		if again, _ := f.Identifier.Created(f.Creation); again != got {
+			t.Errorf("Created changed between calls: %+v then %+v", got, again)
+		}
+		if !maps.Equal(before, f.Creation.Extracted) {
+			t.Errorf("Created changed the event's extracted values: %v, want %v", f.Creation.Extracted, before)
 		}
 	})
 }

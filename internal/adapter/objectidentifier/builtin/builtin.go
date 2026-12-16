@@ -48,6 +48,33 @@ func (Identifier) Objects(e domain.Event) []domain.ObjectRef {
 	return out
 }
 
+// eventsPrefix は Event のキーの頭。core の Event と events.k8s.io の Event は同じところに置く。
+const eventsPrefix = etcdPrefix + "events/"
+
+// Created は port.ObjectIdentifier を満たす。etcd のキー（key）への書き込みで、比べた ModRevision
+// （expectedRevision）が 0、つまりキーがまだなく、書き込みが成功した（succeeded が true）なら、キーが指す
+// オブジェクトを作ったとみなす。
+//
+// kube-apiserver の etcd への書き込みは、どれも go.etcd.io/etcd/client/v3/kubernetes.Client.OptimisticPut で、
+// キーの ModRevision が expectedRevision と等しいときだけ書く（etcd client/v3 v3.6.8 kubernetes/client.go:83-88）。
+// ModRevision が 0 なのはキーがないときだけ。作成（store.Create）は 0 を渡し（kubernetes v1.36.0
+// staging/src/k8s.io/apiserver/pkg/storage/etcd3/store.go:317）、更新（GuaranteedUpdate）は読んだオブジェクトの
+// revision を渡す（同 :597）。オブジェクトがなく、更新で作るとき（apply など）は、読んだ revision が 0 のまま
+// （同 :1020-1028）なので、これも作成になる。
+//
+// Event（/registry/events/）の作成は返さない。Event は、コンポーネントが処理の結果として作る記録で、送信した
+// データにはならない。記録の最初に作られたオブジェクトを起点にするとき（0016）、関係しない Event を起点にしないため。
+func (Identifier) Created(e domain.Event) (domain.ObjectRef, bool) {
+	if e.Lost > 0 || e.Extracted[rules.FieldExpectedRevision] != "0" || e.Extracted[rules.FieldSucceeded] != "true" {
+		return domain.ObjectRef{}, false
+	}
+	key := e.Extracted[rules.FieldKey]
+	if !strings.HasPrefix(key, etcdPrefix) || strings.HasPrefix(key, eventsPrefix) {
+		return domain.ObjectRef{}, false
+	}
+	return objectOfKey(key)
+}
+
 // objectOfKey は、etcd のキーか workqueue のキーが指すオブジェクトを返す。
 func objectOfKey(key string) (domain.ObjectRef, bool) {
 	if key == "" {

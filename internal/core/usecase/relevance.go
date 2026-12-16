@@ -19,8 +19,8 @@ import (
 //  3. 捨てたイベントのステップは、関係するかが分からないので Uncorrelated に残す。
 //  4. 残りを関係しないステップ（Unrelated）にし、Uncorrelated から外す。関連付けとまとまりは、元のデータとして残す。
 //
-// 送信したオブジェクトの名前が空（kubectl で送る前に始めた記録）なら絞らない。0016 は「記録の最初に作られた
-// オブジェクトを起点にする」としたが、いまのイベントには作成を見分ける値がないので、その場合の「絞らない」にあたる。
+// 送信したオブジェクトの名前が空なら絞らない。kubectl で送る前に始めた記録では、呼び出す側が startObject で
+// 起点を決めてから渡す。
 func narrow(object domain.SubmittedObject, events []domain.Event, ids []domain.StepID, objects [][]domain.ObjectRef, result domain.TraceResult) domain.TraceResult {
 	if object.Name == "" {
 		return result
@@ -63,6 +63,30 @@ func narrow(object domain.SubmittedObject, events []domain.Event, ids []domain.S
 		}
 	}
 	return out
+}
+
+// startObject は、絞る起点にするオブジェクトを返す。送信したオブジェクト object の名前が分かればそれを、
+// 分からなければ（kubectl で送る前に始めた記録）、記録の中で最初に作られたオブジェクトを返す（0016）。
+// 最初は Time のいちばん早いイベントで、同じ時刻なら events の前のほう。作られたオブジェクトがなければ object を
+// そのまま返す（narrow は絞らない）。created は port.ObjectIdentifier.Created。
+func startObject(object domain.SubmittedObject, events []domain.Event, created func(domain.Event) (domain.ObjectRef, bool)) domain.SubmittedObject {
+	if object.Name != "" {
+		return object
+	}
+	first := -1
+	var ref domain.ObjectRef
+	for i := range events {
+		if first >= 0 && !events[i].Time.Before(events[first].Time) {
+			continue
+		}
+		if o, ok := created(events[i]); ok && o.Name != "" {
+			first, ref = i, o
+		}
+	}
+	if first < 0 {
+		return object
+	}
+	return domain.SubmittedObject{Namespace: ref.Namespace, Name: ref.Name}
 }
 
 // adjacency は、関連付けとまとまりで結ばれたステップの添字を、向きを問わずに返す。

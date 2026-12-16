@@ -1,13 +1,25 @@
 // 読む画面でソースを書き換え、その版を残してビルドし直すこと（docs/decisions/0029-source-edit-versions.md）を、本物の
 // kaidoku-dev で確かめる。kube-controller-manager の syncDeployment の先頭にログを出す行を1行足し、ビルドし直したあと、
-// Deployment を送って、足したログが実行のログに出ること、トレースの見出しにその版が残ることを見る。
+// Deployment を送って、足したログが実行のログに出ること、トレースの見出しにその版が残ることを見る。続けて詳細ページで
+// 設定値を1つ変えてビルドし直し、版が重なったまま残ることを見る。
 // 受入条件の「手元のソースコードにログを出す行を1行追加し、ビルドし直す」（01-cluster.scenario.ts では手で確かめる行）を、
 // 読む画面の書き換えで行うもの。
 // 最後に kube-controller-manager を版を重ねずにビルドし直し、ほかのシナリオに書き換えを残さない。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { editorIn, editorLines, readCenter } from "../e2e/tests/readScreen";
 import { call, clusterStatus, settledRunning } from "./support/api";
-import { callWhenIdle, currentSettings, getSettings, rebuildTimeoutMs, type SettingsInput } from "./support/component";
+import {
+  callWhenIdle,
+  currentSettings,
+  flagLoadedCell,
+  flagRow,
+  getSettings,
+  openSettings,
+  rebuildOnPage,
+  rebuildTimeoutMs,
+  sameSettings,
+  type SettingsInput,
+} from "./support/component";
 import { deleteDeployments, firstStepOf, submitAndWait } from "./support/detail";
 import { components } from "./support/env";
 import { cleanupKubeconfig } from "./support/kubectl";
@@ -28,6 +40,9 @@ const syncDeploymentFuncLine = 589;
 const syncDeploymentSignature =
   /func\s\(dc\s\*DeploymentController\)\ssyncDeployment\(ctx\scontext\.Context,\skey\sstring\)\serror\s\{/;
 
+/** 版を重ねたまま変える設定値（01-cluster.scenario.ts と同じ、動きに大きく響かないもの）。 */
+const controllerFlag = "concurrent-deployment-syncs";
+
 /** このファイルで作った Deployment の名前。最後に kubectl で消す。 */
 const created: string[] = [];
 
@@ -46,18 +61,29 @@ async function currentEdit(request: APIRequestContext): Promise<string> {
   return res.edit ?? "";
 }
 
-/** kube-controller-manager を settings で、版を重ねずにビルドし直し、終わってすべてが動くまで待つ。 */
+/**
+ * kube-controller-manager を settings で、版を重ねずにビルドし直し、終わってすべてが動くまで待つ。もう版を重ねておらず、
+ * 設定値も settings のままなら何もしない。
+ */
 async function rebuildWithoutEdit(request: APIRequestContext, settings: SettingsInput): Promise<void> {
-  if ((await currentEdit(request)) === "") {
+  const restored = async () =>
+    (await currentEdit(request)) === "" && sameSettings(currentSettings(await getSettings(request, kcm)), settings);
+  if (await restored()) {
     return;
   }
   await callWhenIdle(request, "RebuildComponent", { component: kcm, settings, edit: "" });
   await expect
-    .poll(async () => (await currentEdit(request)) === "" && settledRunning(await clusterStatus(request), components), {
+    .poll(async () => (await restored()) && settledRunning(await clusterStatus(request), components), {
       timeout: rebuildTimeoutMs,
       intervals: [5_000, 15_000],
     })
     .toBe(true);
+}
+
+/** GetStatus の、kube-controller-manager の最後に成功したビルドに重ねた版の ID。重ねていなければ空。 */
+async function statusEdit(request: APIRequestContext): Promise<string> {
+  const { components: states } = await clusterStatus(request);
+  return states.find((s) => s.component === kcm)?.edit ?? "";
 }
 
 /** 読む画面の URL。 */
@@ -86,23 +112,24 @@ async function traceEdits(request: APIRequestContext, traceId: string): Promise<
 }
 
 test("読む画面でログを出す行を1行足し、版を残してビルドし直す", async ({ page, request }) => {
-  // ビルドし直しと、そのあとの送信と記録を待つ。
-  test.setTimeout(rebuildTimeoutMs + 15 * 60_000);
+  // 2回のビルドし直しと、そのあいだの送信と記録を待つ。
+  test.setTimeout(2 * rebuildTimeoutMs + 15 * 60_000);
   const errors = collectErrors(page);
   const suffix = uniqueSuffix();
   // 書き換える前の設定値。最後に、この設定値で版を重ねずにビルドし直す。
   const before = currentSettings(await getSettings(request, kcm));
   expect(await currentEdit(request), "書き換える前は版を重ねていない").toBe("");
   try {
-    await editAndRebuild(page, request, suffix);
+    const saved = await editAndRebuild(page, request, suffix);
+    await changeFlagKeepingEdit(page, request, saved);
   } finally {
     await rebuildWithoutEdit(request, before);
   }
   expect(errors).toEqual([]);
 });
 
-/** 読む画面で1行足して版を残し、ビルドし直したあと、版がビルドに入ったことを確かめる。 */
-async function editAndRebuild(page: Page, request: APIRequestContext, suffix: string): Promise<void> {
+/** 読む画面で1行足して版を残し、ビルドし直したあと、版がビルドに入ったことを確かめる。残した版の ID を返す。 */
+async function editAndRebuild(page: Page, request: APIRequestContext, suffix: string): Promise<string> {
   const marker = `edit-${suffix}`;
   const note = `シナリオ ${suffix}`;
 
@@ -137,16 +164,17 @@ async function editAndRebuild(page: Page, request: APIRequestContext, suffix: st
     { component: kcm },
   );
   const saved = edits.find((e) => e.note === note);
-  expect(saved, `メモ「${note}」の版`).toBeDefined();
+  expect(saved?.id, `メモ「${note}」の版`).toBeTruthy();
+  const savedId = saved?.id ?? "";
   expect((saved?.files ?? []).map((f) => f.path)).toEqual([controllerFile]);
-  await expect.poll(() => currentEdit(request), { timeout: rebuildTimeoutMs }).toBe(saved?.id);
+  await expect.poll(() => currentEdit(request), { timeout: rebuildTimeoutMs }).toBe(savedId);
   // 書き換える前に作ったトレースの見出しには、版がない。
   expect(await traceEdits(request, firstTrace)).not.toHaveProperty(kcm);
 
   // 4. Deployment をもう1つ送る。足した行が動き、実行のログに出る。トレースの見出しに、その版が残る。
   const name = `edit-b-${suffix}`;
   const secondTrace = await openSyncDeployment(page, request, name);
-  expect(await traceEdits(request, secondTrace)).toMatchObject({ [kcm]: saved?.id });
+  expect(await traceEdits(request, secondTrace)).toMatchObject({ [kcm]: savedId });
   // 開き直した読む画面のソースも、版の中身（足した行がある）になっている。
   await expect(editorLines(readCenter(page))).toContainText(`"${marker}"`);
   // 足した1行は、コミットのソースから書き換えた行として色が付き、その数が出る。
@@ -168,4 +196,33 @@ async function editAndRebuild(page: Page, request: APIRequestContext, suffix: st
         hasText: `default/${name}`,
       }),
   ).not.toHaveCount(0, { timeout: 2 * 60_000 });
+  return savedId;
+}
+
+/**
+ * 版を重ねたまま、詳細ページで設定値を1つ変えてビルドし直す。RebuildComponent は前の版を引き継がないので、画面が今の版を
+ * 渡して重ねたままにする（#634）。ビルドし直したあとも GetStatus の edit が同じ版で、変えた値が起動時に読まれている。
+ */
+async function changeFlagKeepingEdit(page: Page, request: APIRequestContext, savedId: string): Promise<void> {
+  const flag = (await getSettings(request, kcm)).flags.find((f) => f.name === controllerFlag);
+  expect(flag, `${kcm} に --${controllerFlag} がない`).toBeDefined();
+  const next = String(Number(flag?.value ?? flag?.default ?? "5") + 1);
+  expect(await statusEdit(request), "ビルドし直す前に重ねている版").toBe(savedId);
+
+  const region = await openSettings(page, kcm);
+  await page.getByLabel(`--${controllerFlag} の値`, { exact: true }).fill(next);
+  const changed = region.getByLabel("変えた値");
+  await expect(changed).toContainText("1 件の値を変えています。");
+  await expect(changed).toContainText("読む画面で書き換えた版も重ねたままビルドし直します。");
+  await rebuildOnPage(region);
+
+  // 変えた値で起動し直し、版は重なったまま。
+  await expect(flagLoadedCell(flagRow(page, controllerFlag))).toHaveText(next);
+  await expect
+    .poll(async () => settledRunning(await clusterStatus(request), components) && (await statusEdit(request)), {
+      timeout: rebuildTimeoutMs,
+      intervals: [5_000, 15_000],
+    })
+    .toBe(savedId);
+  expect(await currentEdit(request)).toBe(savedId);
 }

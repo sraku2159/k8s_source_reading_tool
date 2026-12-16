@@ -49,6 +49,37 @@ func TestObjects(t *testing.T) {
 	}
 }
 
+func TestCreated(t *testing.T) {
+	create := func(key, expected, succeeded string) map[string]string {
+		return map[string]string{builtin.FieldKey: key, builtin.FieldExpectedRevision: expected, builtin.FieldSucceeded: succeeded}
+	}
+	cases := []struct {
+		name      string
+		extracted map[string]string
+		lost      int
+		want      domain.ObjectRef
+		wantOK    bool
+	}{
+		{"create", create("/registry/deployments/default/web", "0", "true"), 0, domain.ObjectRef{Namespace: "default", Name: "web"}, true},
+		{"cluster-scoped create", create("/registry/namespaces/team-a", "0", "true"), 0, domain.ObjectRef{Name: "team-a"}, true},
+		{"update", create("/registry/deployments/default/web", "41", "true"), 0, domain.ObjectRef{}, false},
+		{"create that failed", create("/registry/deployments/default/web", "0", "false"), 0, domain.ObjectRef{}, false},
+		{"event object", create("/registry/events/default/web.17f3a", "0", "true"), 0, domain.ObjectRef{}, false},
+		{"workqueue key", create("default/web", "0", "true"), 0, domain.ObjectRef{}, false},
+		{"no expected revision", map[string]string{builtin.FieldKey: "/registry/deployments/default/web", builtin.FieldSucceeded: "true"}, 0, domain.ObjectRef{}, false},
+		{"etcd prefix only", create("/registry/pods", "0", "true"), 0, domain.ObjectRef{}, false},
+		{"lost", create("/registry/deployments/default/web", "0", "true"), 2, domain.ObjectRef{}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, ok := identifier.Identifier{}.Created(domain.Event{Extracted: c.extracted, Lost: c.lost})
+			if got != c.want || ok != c.wantOK {
+				t.Errorf("Created = %+v, %v; want %+v, %v", got, ok, c.want, c.wantOK)
+			}
+		})
+	}
+}
+
 func TestObjectsContract(t *testing.T) {
 	contract.RunObjectIdentifier(t, func(*testing.T) contract.ObjectIdentifierFixture {
 		return contract.ObjectIdentifierFixture{
@@ -56,6 +87,10 @@ func TestObjectsContract(t *testing.T) {
 			Event:      domain.Event{Probe: builtin.ProbeKCMDeploymentSync, Extracted: map[string]string{builtin.FieldKey: "default/web"}},
 			Want:       domain.ObjectRef{Namespace: "default", Name: "web"},
 			Unrelated:  domain.Event{Probe: "kcm-lease-renew"},
+			Creation: domain.Event{Probe: builtin.ProbeAPIServerEtcdWrite, Extracted: map[string]string{
+				builtin.FieldKey: "/registry/deployments/default/web", builtin.FieldExpectedRevision: "0", builtin.FieldSucceeded: "true",
+			}},
+			Created: domain.ObjectRef{Namespace: "default", Name: "web"},
 		}
 	})
 }

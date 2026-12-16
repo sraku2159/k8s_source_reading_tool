@@ -174,7 +174,7 @@ func TestExtractionNamesAreKnown(t *testing.T) {
 		builtin.ValueUID, builtin.ValueNamespace, builtin.ValueName, builtin.ValueResourceVersion,
 		builtin.ValueOwnerUID, builtin.ValueGenerateName, builtin.ValueResource, builtin.ValueKey,
 		builtin.ValueRevision, builtin.ValueNode, builtin.ValueAttempts, builtin.ValueCode, builtin.ValueParentGoroutine,
-		builtin.ValueSucceeded, builtin.ValueWatchID, builtin.ValueIndex,
+		builtin.ValueSucceeded, builtin.ValueExpectedRevision, builtin.ValueWatchID, builtin.ValueIndex,
 	}
 	for _, c := range components {
 		for _, p := range probesFor(t, c, checkedSources(c)[0]) {

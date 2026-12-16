@@ -16,15 +16,18 @@ const KeyEtcdKeyRevision domain.CorrelationKeyKind = "etcd-key-revision"
 // 取り出す値の名前（domain.Extraction.Name）。組み込みの観測する箇所の定義（#31）と同じ名前にする。組み込みのルールの
 // 定義（rules.yaml）は、これらの名前を文字列で書く。
 const (
-	FieldKey             = "key"      // etcd のキー、または workqueue のキー（観測する箇所で意味が決まる）
-	FieldRevision        = "revision" // etcd の revision
-	FieldSucceeded       = "succeeded"
-	FieldUID             = "uid"
-	FieldResourceVersion = "resourceVersion"
-	FieldNamespace       = "namespace"
-	FieldName            = "name"
-	FieldOwnerUID        = "ownerUID"
-	FieldResource        = "resource" // controller が書き込んだリソース（consistency.WroteAt の resource.Resource）
+	FieldKey       = "key"      // etcd のキー、または workqueue のキー（観測する箇所で意味が決まる）
+	FieldRevision  = "revision" // etcd の revision
+	FieldSucceeded = "succeeded"
+	// FieldExpectedRevision は、kube-apiserver が etcd に書くときに比べる、キーの今の ModRevision。0 はキーが
+	// まだないこと（OptimisticPut、#624）。
+	FieldExpectedRevision = "expectedRevision"
+	FieldUID              = "uid"
+	FieldResourceVersion  = "resourceVersion"
+	FieldNamespace        = "namespace"
+	FieldName             = "name"
+	FieldOwnerUID         = "ownerUID"
+	FieldResource         = "resource" // controller が書き込んだリソース（consistency.WroteAt の resource.Resource）
 	// FieldParentGoroutine は、観測した goroutine を起こした goroutine の ID（runtime.curg.parentGoid）。
 	FieldParentGoroutine = "parentGoroutine"
 )

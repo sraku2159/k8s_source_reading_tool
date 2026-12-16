@@ -23,6 +23,10 @@ func (nameIdentifier) Objects(e domain.Event) []domain.ObjectRef {
 	return []domain.ObjectRef{{Name: e.Function}}
 }
 
+func (nameIdentifier) Created(domain.Event) (domain.ObjectRef, bool) {
+	return domain.ObjectRef{}, false
+}
+
 func TestCorrelationKeys(t *testing.T) {
 	a := domain.CorrelationKey{Kind: domain.KeyResourceVersion, Value: "1"}
 	b := domain.CorrelationKey{Kind: domain.KeyWorkqueueKey, Value: "default/p"}
