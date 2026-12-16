@@ -259,6 +259,13 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	if r, ok := value(entry, "r"); !ok || !strings.HasPrefix(r.Text, "*main.request {Name: (string len 5, not read), Replicas: 3, ") {
 		t.Errorf("entry value r = %+v (found %v), want the request with Replicas 3", r, ok)
 	}
+	// 値の空間（0027 の案B）。カーネルが写した g のスタックの範囲と、/proc/<pid>/mem のアリーナの表で決まる。
+	// &request{...} は main の外に出ず（go build -gcflags=-m で does not escape）、&meta{...} はヒープに移る。
+	if r, _ := value(entry, "r"); r.Space != domain.SpaceRegister || r.PointsTo != domain.SpaceStack {
+		t.Errorf("entry value r is in %q and points to %q, want register and stack", r.Space, r.PointsTo)
+	} else if meta := field(r, "Meta"); meta.Space != domain.SpaceStack || meta.PointsTo != domain.SpaceHeap {
+		t.Errorf("r.Meta is in %q and points to %q, want stack and heap", meta.Space, meta.PointsTo)
+	}
 	if total, ok := value(exit, "total"); !b.Optimized && (!ok || total.Text != "13") {
 		t.Errorf("return value total = %+v (found %v), want 13", total, ok)
 	}
@@ -406,4 +413,17 @@ func value(e domain.Event, name string) (domain.Value, bool) {
 		}
 	}
 	return domain.Value{}, false
+}
+
+// field は、ポインタの値 v の先の構造体のフィールド name を探す。なければゼロ値。
+func field(v domain.Value, name string) domain.Value {
+	if len(v.Children) != 1 {
+		return domain.Value{}
+	}
+	for _, c := range v.Children[0].Children {
+		if c.Name == name {
+			return c
+		}
+	}
+	return domain.Value{}
 }

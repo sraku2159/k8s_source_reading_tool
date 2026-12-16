@@ -15,6 +15,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcepath"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/space"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -35,7 +36,9 @@ type session struct {
 	how     uprobe.Method
 	root    string
 	bias    uint64
-	clock   int64 // CLOCK_MONOTONIC のナノ秒に足すと壁時計になる差
+	spaces  space.Classifier // 値の空間を決める
+	mem     io.Closer        // spaces が読む対象のメモリ。Detach で閉じる
+	clock   int64            // CLOCK_MONOTONIC のナノ秒に足すと壁時計になる差
 	events  chan domain.Event
 
 	// mu は SetProbes と Detach を1つずつにする。slots、links、next は mu を持って触る。
@@ -256,6 +259,7 @@ func (s *session) Detach(ctx context.Context) error {
 	if err := s.objs.Close(); err != nil && firstErr == nil {
 		firstErr = fmt.Errorf("ebpf: close: %w", err)
 	}
+	_ = s.mem.Close() // 読むだけのファイルなので、閉じる誤りは取り外しの結果にしない
 	<-s.done
 	s.bin.Close()
 	return firstErr
@@ -329,7 +333,7 @@ func (s *session) event(rec uprobe.Record) (domain.Event, bool) {
 		Extracted: extractedByName(p.Extract, extracted),
 	}
 	// 値は観測した関数のフレームだけ（0009 の案A）。DetailFull でも呼び出し元のフレームの値は記録しない。
-	if v := st.prog.Values(rec.Frame, s.bias); v != nil {
+	if v := st.prog.Values(rec.Frame, s.bias, s.spaces); v != nil {
 		e.Values = []domain.FrameValues{*v}
 	}
 	if g, ok := st.prog.Goroutine(rec.Frame); ok {

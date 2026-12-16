@@ -8,6 +8,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/space"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/testtarget"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -18,6 +19,9 @@ type want struct {
 	text     string // prefix が真なら先頭が一致すればよい
 	prefix   bool
 	concrete string
+	// space と pointsTo は、空でなければ値の空間と指す先の空間（docs/experiments/0027-memory-space.md の案B）。
+	// 正解は testtarget のエスケープ解析の結果（go build -gcflags=-m）と Go の決まりから決める。
+	space, pointsTo domain.Space
 }
 
 type valueProbe struct {
@@ -36,7 +40,12 @@ func TestValuesOnLiveProcess(t *testing.T) {
 			probes := []valueProbe{{
 				addr: f.Entry, vars: entryVars(t, bin, f),
 				wants: []want{
-					{path: []string{"r"}, text: "*main.request {Name: (string len 1, not read), Replicas: 3, Meta: (*main.meta)(0x", prefix: true},
+					// 入口の引数はレジスタにある。&request{...} は main の外に出ない（-m: does not escape）ので、
+					// 指す先は観測した goroutine のスタック。
+					{path: []string{"r"}, text: "*main.request {Name: (string len 1, not read), Replicas: 3, Meta: (*main.meta)(0x", prefix: true,
+						space: domain.SpaceRegister, pointsTo: domain.SpaceStack},
+					// &meta{...} はヒープに移る（-m: escapes to heap）。
+					{path: []string{"r", "", "Meta"}, text: "(*main.meta)(0x", prefix: true, space: domain.SpaceStack, pointsTo: domain.SpaceHeap},
 					{path: []string{"r", "", "status"}, text: "2"},
 					{path: []string{"r", "", "Ready"}, text: "true"},
 					{path: []string{"r", "", "Delta"}, text: "-2"},
@@ -52,20 +61,27 @@ func TestValuesOnLiveProcess(t *testing.T) {
 				wants: []want{
 					{path: []string{"body"}, text: "interface {}(*main.owner) *main.owner {Name: (string len 1, not read), ID: \"\"}", concrete: "*main.owner"},
 					{path: []string{"err"}, text: "nil"},
-					{path: []string{"st"}, text: "interface {}(main.code) 2", concrete: "main.code"},
+					// 256 より小さい整数を interface に入れると、runtime.staticuint64s を指す（Go 1.27.4 の
+					// src/runtime/iface.go:385）。staticuint64s は読み出し専用に置かれる（同じファイルの 713 行目の注釈。
+					// go tool nm でも R）。
+					{path: []string{"st"}, text: "interface {}(main.code) 2", concrete: "main.code", space: domain.SpaceRegister, pointsTo: domain.SpaceRodata},
 				},
 			})
 			if !b.Optimized { // 最適化したビルドでは add は埋め込まれ、行の位置とローカル変数が残るとは限らない
 				g := fn(t, bin, "main.(*queue[...]).add")
 				probes = append(probes, valueProbe{addr: g.Entry, vars: entryVars(t, bin, g), wants: []want{
-					{path: []string{"item"}, text: `"a"`},
+					// 1バイトの文字列は、[]byte から作るときも割り当てず runtime.staticuint64s を指す（Go 1.27.4 の
+					// src/runtime/string.go:160）。
+					{path: []string{"item"}, text: `"a"`, space: domain.SpaceRegister, pointsTo: domain.SpaceRodata},
 					{path: []string{"q"}, text: "*main.queue[go.shape.string] {items: []go.shape.string len: 0, cap: 0, nil}"},
 				}})
 				line := testtarget.Line(t, "// probe:escape")
 				addr, vs := lineVars(t, bin, f, line)
 				probes = append(probes, valueProbe{addr: addr, vars: vs, wants: []want{
-					{path: []string{"tag"}, text: `"id-a"`},
-					{path: []string{"doubled"}, text: "6"},
+					// tag はヒープに移り（-m: moved to heap: tag）、中身の "id-" + n もヒープ。
+					{path: []string{"tag"}, text: `"id-a"`, space: domain.SpaceHeap, pointsTo: domain.SpaceHeap},
+					// -N -l では、本体のローカル変数はフレーム（スタック）に置かれる。
+					{path: []string{"doubled"}, text: "6", space: domain.SpaceStack},
 				}})
 				rets, err := bin.Rets(f)
 				if err != nil {
@@ -92,7 +108,7 @@ func TestValuesOnLiveProcess(t *testing.T) {
 			stopAt(t, testtarget.Binary(t, b), "a\n", addrs, func(addr uint64, regs []uint64, mem expr.Memory) {
 				hits[addr] = true
 				prog := progs[addr]
-				fv := prog.Values(expr.Run(prog, regs, mem), 0)
+				fv := prog.Values(expr.Run(prog, regs, mem), 0, classifier(t, bin, mem))
 				all := append(append([]domain.Value{}, fv.Args...), fv.Locals...)
 				for _, p := range probes {
 					if p.addr != addr {
@@ -109,6 +125,11 @@ func TestValuesOnLiveProcess(t *testing.T) {
 							t.Errorf("at %#x: %q = %q, want %q", addr, w.path, v.Text, w.text)
 						case v.ConcreteType != w.concrete:
 							t.Errorf("at %#x: concrete type of %q = %q, want %q", addr, w.path, v.ConcreteType, w.concrete)
+						case w.space != "" && v.Space != w.space, w.pointsTo != "" && v.PointsTo != w.pointsTo:
+							t.Errorf("at %#x: %q is in %q and points to %q, want %q and %q", addr, w.path, v.Space, v.PointsTo, w.space, w.pointsTo)
+						}
+						if err := v.CheckSpaces(); err != nil {
+							t.Errorf("at %#x: %v", addr, err)
 						}
 					}
 				}
@@ -139,7 +160,7 @@ func TestValuesBudget(t *testing.T) {
 	if prog.NumStrings > expr.MaxStrings || len(prog.Ops) > expr.MaxOps || prog.NumSlots > expr.MaxSlots {
 		t.Fatalf("over the limits: %d strings, %d ops, %d slots", prog.NumStrings, len(prog.Ops), prog.NumSlots)
 	}
-	fv := prog.Values(expr.Frame{}, 0)
+	fv := prog.Values(expr.Frame{}, 0, space.Classifier{})
 	if got := len(fv.Args) + len(fv.Locals); got != len(many) {
 		t.Fatalf("%d values, want %d", got, len(many))
 	}
@@ -188,4 +209,19 @@ func find(vs []domain.Value, path []string) (domain.Value, bool) {
 		return find(v.Children, path[1:])
 	}
 	return domain.Value{}, false
+}
+
+// classifier は、止めたプロセスの番地の空間を決める部品を作る（testtarget は PIE でないので bias は 0）。
+func classifier(t *testing.T, bin *binfo.Binary, mem expr.Memory) space.Classifier {
+	t.Helper()
+	var c space.Classifier
+	for _, s := range bin.Sections() {
+		c.Sections = append(c.Sections, space.Section{Range: space.Range{Lo: s.Lo, Hi: s.Hi}, Space: s.Space})
+	}
+	h, err := bin.HeapArenas()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Arenas = space.NewMemArenas(mem, space.HeapArenas{L1: h.L1, Base: h.Base, Shift: h.Shift, L2Entries: h.L2Entries})
+	return c
 }
