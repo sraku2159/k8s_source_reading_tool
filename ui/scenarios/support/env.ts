@@ -12,8 +12,16 @@ export const kubeSourceBox = process.env.KAIDOKU_KUBE_BOX ?? "kaidoku-backend";
 /** kubectl のイメージ。 */
 export const kubectlImage = process.env.KAIDOKU_KUBECTL_IMAGE ?? "registry.k8s.io/kubectl:v1.36.0";
 
-/** クラスタを構成するコンポーネント（フェーズ1）。 */
-export const components = ["etcd", "kube-apiserver", "kube-controller-manager", "kube-scheduler"] as const;
+/** Deployment を作ったときに処理が通るコンポーネント。kube-proxy は Service がないと何もしないので入らない。 */
+export const deploymentPathComponents = [
+  "etcd",
+  "kube-apiserver",
+  "kube-controller-manager",
+  "kube-scheduler",
+] as const;
 
-/** クラスタが起動するまで待つ時間。初回はソースの取得と4つのビルドで20分ほどかかる。 */
+/** クラスタを構成するコンポーネント（全体図と状態の一覧に出るもの）。kube-proxy は Node のコンテナで動く（#574）。 */
+export const components = [...deploymentPathComponents, "kube-proxy"] as const;
+
+/** クラスタが起動するまで待つ時間。初回はソースの取得と5つのビルドで20分ほどかかる。 */
 export const startTimeoutMs = Number(process.env.KAIDOKU_START_TIMEOUT_MS ?? 45 * 60_000);
