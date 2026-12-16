@@ -2,7 +2,7 @@
 // 01-cluster と 03-overview で使う。
 import { spawnSync } from "node:child_process";
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { allRunning, call, statuses, type ComponentState } from "./api";
+import { call, clusterStatus, settledRunning, statuses, type ComponentState } from "./api";
 import { components, kubeSourceBox } from "./env";
 
 /** ビルドし直してから起動し終わるまで待つ時間。kube-apiserver の make は数分かかる。 */
@@ -159,7 +159,7 @@ export async function restoreSettings(
     .poll(
       async () =>
         sameSettings(currentSettings(await getSettings(request, component)), settings) &&
-        allRunning(await statuses(request), components),
+        settledRunning(await clusterStatus(request), components),
       { timeout: rebuildTimeoutMs, intervals: [5_000, 15_000] },
     )
     .toBe(true);

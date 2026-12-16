@@ -246,6 +246,10 @@ service EventService {
 message GetStatusRequest {}
 message GetStatusResponse {
   repeated ComponentState components = 1;
+  // operation は、進行中のクラスタの操作の名前（start、stop、reset-data、rebuild）。進行中の操作がなければ空。
+  // StartCluster などは操作を裏で始めてすぐに返るので、操作が終わったかはこれで分かる。操作の途中の components は、
+  // 操作が止める前の古い状態のことがある。
+  string operation = 2;
 }
 
 // ComponentState は、コンポーネントの状態（usecase.ComponentStateEvent）。component-state のイベントの data の形。

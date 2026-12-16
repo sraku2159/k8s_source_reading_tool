@@ -347,6 +347,66 @@ func TestStatus(t *testing.T) {
 	}
 }
 
+func TestStatusTellsTheOperationInProgress(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	client := f.clusterClient()
+	operation := func() string {
+		t.Helper()
+		resp, err := client.GetStatus(ctx, connect.NewRequest(&uiv1.GetStatusRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Msg.GetOperation()
+	}
+	if got := operation(); got != "" {
+		t.Fatalf("operation before start = %q, want empty", got)
+	}
+	if _, err := client.StartCluster(ctx, connect.NewRequest(&uiv1.StartClusterRequest{})); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	// StartCluster が返った時点で、起動が終わるまで start が見える（Start が呼ばれる前も含む）。
+	if got := operation(); got != "start" {
+		t.Errorf("operation right after StartCluster = %q, want start", got)
+	}
+	select {
+	case <-f.cluster.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Start was not called")
+	}
+	if got := operation(); got != "start" {
+		t.Errorf("operation while starting = %q, want start", got)
+	}
+}
+
+func TestStatusOperationIsEmptyAfterTheOperationEnds(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	client := f.clusterClient()
+	if _, err := client.StopCluster(ctx, connect.NewRequest(&uiv1.StopClusterRequest{})); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		resp, err := client.GetStatus(ctx, connect.NewRequest(&uiv1.GetStatusRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.Msg.GetOperation() == "" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("operation = %q after stop ended, want empty", resp.Msg.GetOperation())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	f.cluster.mu.Lock()
+	defer f.cluster.mu.Unlock()
+	if f.cluster.stops != 1 {
+		t.Errorf("stops = %d, want 1", f.cluster.stops)
+	}
+}
+
 func TestListComponents(t *testing.T) {
 	f := newFixture(t)
 	resp, err := f.clusterClient().ListComponents(t.Context(), connect.NewRequest(&uiv1.ListComponentsRequest{}))

@@ -120,10 +120,11 @@ type Config struct {
 
 // Server は API と UI を配信する。API の ClusterService を実装する。
 type Server struct {
-	cfg  Config
-	log  *slog.Logger
-	mux  *http.ServeMux
-	busy atomic.Bool
+	cfg Config
+	log *slog.Logger
+	mux *http.ServeMux
+	// op は進行中のクラスタの操作の名前。進行中の操作がなければ nil。
+	op atomic.Pointer[string]
 	// logHeartbeat は、cfg.LogHeartbeat が 0 ならデフォルトにしたもの。
 	logHeartbeat time.Duration
 	pending      sync.WaitGroup
@@ -202,11 +203,13 @@ func (s *Server) Wait() { s.pending.Wait() }
 
 // GetStatus は uiv1connect.ClusterServiceHandler を満たす。
 func (s *Server) GetStatus(ctx context.Context, _ *connect.Request[uiv1.GetStatusRequest]) (*connect.Response[uiv1.GetStatusResponse], error) {
+	// 操作の名前を状態より先に読む。空なら、操作は状態を読む前に終わっているので、状態は操作のあとのもの。
+	op := s.operation()
 	states, err := s.cfg.Cluster.Status(ctx)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&uiv1.GetStatusResponse{Components: componentStatesToProto(states)}), nil
+	return connect.NewResponse(&uiv1.GetStatusResponse{Components: componentStatesToProto(states), Operation: op}), nil
 }
 
 // ListComponents は uiv1connect.ClusterServiceHandler を満たす。
@@ -304,19 +307,27 @@ var errBusy = errors.New("another cluster operation is in progress")
 // accept は、長くかかる操作を裏で始めてすぐに戻る。進み具合は cluster-progress と component-state の
 // イベントで UI に届く。操作が進行中なら、重ねて始めずに aborted の誤りを返す。
 func (s *Server) accept(op string, fn func(ctx context.Context) error) error {
-	if !s.busy.CompareAndSwap(false, true) {
+	if !s.op.CompareAndSwap(nil, &op) {
 		return connect.NewError(connect.CodeAborted, errBusy)
 	}
 	s.pending.Add(1)
 	go func() {
 		defer s.pending.Done()
-		defer s.busy.Store(false)
+		defer s.op.Store(nil)
 		if err := fn(s.cfg.Context); err != nil {
 			s.log.Error("cluster operation failed", "op", op, "err", err)
 			s.reportFailure(op, err)
 		}
 	}()
 	return nil
+}
+
+// operation は、進行中のクラスタの操作の名前を返す。進行中の操作がなければ空。
+func (s *Server) operation() string {
+	if op := s.op.Load(); op != nil {
+		return *op
+	}
+	return ""
 }
 
 // reportFailure は、操作の失敗を、操作の名前の手順の失敗として UI に配信する。
