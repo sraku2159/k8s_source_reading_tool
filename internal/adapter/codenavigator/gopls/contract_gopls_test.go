@@ -28,6 +28,12 @@ func TestContractWithGopls(t *testing.T) {
 	})
 }
 
+func TestBufferOverriderContractWithGopls(t *testing.T) {
+	contract.RunBufferOverrider(t, func(t *testing.T) contract.BufferOverriderFixture {
+		return contract.BufferOverriderFixture{Overrider: newReal(t, writeModule(t)), Existing: "nav/nav.go"}
+	})
+}
+
 func newReal(t *testing.T, root string, env ...string) *gopls.Navigator {
 	t.Helper()
 	n, err := gopls.New(gopls.Config{

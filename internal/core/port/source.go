@@ -57,3 +57,14 @@ type CodeNavigator interface {
 	Callers(ctx context.Context, pos domain.Position) ([]domain.Position, error)
 	References(ctx context.Context, pos domain.Position) ([]domain.Position, error)
 }
+
+// BufferOverrider は、CodeNavigator にディスクのファイルとは違う中身を読ませる。CodeNavigator の実装が任意で満たす
+// （docs/decisions/0029-source-edit-versions.md）。満たせば、書き換えた版の中身の行のまま問い合わせられる。
+type BufferOverrider interface {
+	// SetContent は、path（リポジトリからの相対パス）を、ディスクの中身の代わりに content として読ませる。ディスクに
+	// ないファイルも渡せる。ClearContent を呼ぶまで、問い合わせの位置と結果の位置は content の行と列で数える。
+	// path の形が正しくないとき、作業ツリーの外を指すときは domain.ErrInvalidPath を返す。
+	SetContent(ctx context.Context, path string, content []byte) error
+	// ClearContent は、SetContent で渡した中身を外し、ディスクの中身に戻す。渡していない path には何もしない。
+	ClearContent(ctx context.Context, path string) error
+}
