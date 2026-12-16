@@ -44,8 +44,8 @@ func TestContract(t *testing.T) {
 					Extracted: map[string]string{"key": "default/web", "err": "nil"},
 					Lines:     []fake.Line{{File: syncFile, Line: 580}, {File: syncFile, Line: 590}},
 					Values: []domain.FrameValues{{Args: []domain.Value{
-						{Name: "key", Type: "string", Text: `"default/web"`},
-						{Name: "dc", Type: "*DeploymentController", Text: "0xc000123000", Ref: "dc"},
+						{Name: "key", Type: "string", Text: `"default/web"`, Space: domain.SpaceRegister, PointsTo: domain.SpaceHeap},
+						{Name: "dc", Type: "*DeploymentController", Text: "0xc000123000", Ref: "dc", Space: domain.SpaceStack, Address: 0xc000010f00, PointsTo: domain.SpaceHeap},
 					}}},
 				})
 				tracer.Run(target, fake.Call{

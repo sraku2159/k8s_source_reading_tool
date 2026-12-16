@@ -187,8 +187,18 @@ export function variableRow(value: Value, name: string, canLoad: boolean): Varia
   if (unread && !canLoad) {
     return { ...base, summary, state: "notRead", reason: notReadReason };
   }
+  if (summary === unreadFieldsSummary && !base.expandable) {
+    // 構造体のフィールドを記録しておらず、あとから読む手がかり（ref）もない。開けないので、読んでいない値として出す。
+    return { ...base, summary, state: "notRead", reason: canLoad ? fieldsNotKeptReason : notReadReason };
+  }
   return { ...base, summary, state: "read", reason: "" };
 }
+
+/** フィールドを読んでいない構造体の要約（summarizeValue）。 */
+const unreadFieldsSummary = "{…}";
+
+/** スナップショットやブレークポイントで、構造体のフィールドを読んでおらず、あとから読む手がかりもないときの理由。 */
+export const fieldsNotKeptReason = "この値のフィールドは読んでいません。";
 
 /** 記録したときに中身を読まなかったことを表す、値の文字（eBPF の値の「(not read)」）。 */
 const notReadText = /\bnot read\)/;
@@ -203,7 +213,7 @@ const notReadText = /\bnot read\)/;
  * - スライス、配列、map: `len=3`
  * - 文字列: 引用符つきのまま、長ければ切る
  * - 構造体: `{TypeMeta, ObjectMeta, Spec, +2}`（はじめのいくつかのフィールドの名前と、残りの数）。
- *   フィールドを読んでいなければ `{…}`
+ *   フィールドを読んでいなければ `{…}`（開けなければ、variableRow が読んでいない値として出す）
  * - 数、真偽値、そのほか: 値の文字のまま（頭に型の名前があれば除く）
  */
 export function summarizeValue(value: Value): string {
@@ -238,7 +248,7 @@ export function summarizeValue(value: Value): string {
     return structSummary(children);
   }
   if (text.endsWith("}")) {
-    return "{…}";
+    return unreadFieldsSummary;
   }
   return truncate(shortTypeName(withoutTypePrefix(text, value.type)));
 }
