@@ -5,7 +5,7 @@
 // 読む画面の書き換えで行うもの。
 // 最後に kube-controller-manager を版を重ねずにビルドし直し、ほかのシナリオに書き換えを残さない。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { editorLines, readCenter } from "../e2e/tests/readScreen";
+import { editorIn, editorLines, readCenter } from "../e2e/tests/readScreen";
 import { call, clusterStatus, settledRunning } from "./support/api";
 import { callWhenIdle, currentSettings, getSettings, rebuildTimeoutMs, type SettingsInput } from "./support/component";
 import { deleteDeployments, firstStepOf, submitAndWait } from "./support/detail";
@@ -149,6 +149,13 @@ async function editAndRebuild(page: Page, request: APIRequestContext, suffix: st
   expect(await traceEdits(request, secondTrace)).toMatchObject({ [kcm]: saved?.id });
   // 開き直した読む画面のソースも、版の中身（足した行がある）になっている。
   await expect(editorLines(readCenter(page))).toContainText(`"${marker}"`);
+  // 足した1行は、コミットのソースから書き換えた行として色が付き、その数が出る。
+  await expect(
+    readCenter(page).getByText("コミットのソースから書き換えた所に色を付けています（書き換えた行 1 行）。", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(editorIn(readCenter(page)).locator(".view-overlays .kaidoku-edited-line")).toHaveCount(1);
 
   await page.goto(`/components/${kcm}/logs`);
   const lines = page.getByRole("list", { name: "ログの行" });
