@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { domainErrorHeader } from "../../api/failure";
 import {
   ClusterProgressSchema,
+  ComponentStateSchema,
   FeatureGateSettingSchema,
   FlagSettingSchema,
   GetComponentSettingsResponseSchema,
@@ -19,6 +20,7 @@ import {
   noEdits,
   pruneEdits,
   rebuildEnd,
+  currentEdit,
   rebuildErrorMessage,
   settingsErrorMessage,
 } from "./settings";
@@ -182,5 +184,17 @@ describe("error messages", () => {
     expect(rebuildErrorMessage(new ConnectError("no store", Code.FailedPrecondition), true)).toBe(
       "ビルドし直しに失敗しました。まだビルドしていないか、書き換えの版を置く場所がありません（failed_precondition）: no store",
     );
+  });
+});
+
+describe("currentEdit", () => {
+  it("returns the version layered on the component, or empty", () => {
+    const states = [
+      create(ComponentStateSchema, { component: "etcd", state: "running" }),
+      create(ComponentStateSchema, { component: "kube-apiserver", state: "running", edit: "e7" }),
+    ];
+    expect(currentEdit(states, "kube-apiserver")).toBe("e7");
+    expect(currentEdit(states, "etcd")).toBe("");
+    expect(currentEdit(states, "kube-scheduler")).toBe("");
   });
 });

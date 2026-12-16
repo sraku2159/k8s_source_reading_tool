@@ -2,6 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { domainErrorKind, failureMessage } from "../../api/failure";
 import type {
   ClusterProgress,
+  ComponentState,
   FeatureGateSetting,
   FlagSetting,
   GetComponentSettingsResponse,
@@ -170,4 +171,14 @@ export function rebuildEnd(p: ClusterProgress, component: string): RebuildEnd | 
     return { ok: false, error: p.error };
   }
   return undefined;
+}
+
+/** states の中の、component に今重ねている書き換えの版の ID。重ねていない、または状態がなければ空。 */
+export function currentEdit(states: readonly ComponentState[], component: string): string {
+  return states.find((s) => s.component === component)?.edit ?? "";
+}
+
+/** 今の書き換えの版を読めなかったときに画面に出す文。 */
+export function currentEditErrorMessage(err: unknown): string {
+  return failureMessage("今の書き換えの版の読み込み", err);
 }
