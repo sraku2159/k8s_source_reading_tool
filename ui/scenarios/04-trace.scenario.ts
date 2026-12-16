@@ -5,7 +5,7 @@
 // トレースの中身は GetTrace の応答（support/trace.ts）で数え、画面にも同じものが出ることを確かめる。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { call, submit } from "./support/api";
-import { components } from "./support/env";
+import { deploymentPathComponents } from "./support/env";
 import { kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
 import { collectErrors, openOverview, uniqueSuffix } from "./support/page";
@@ -134,7 +134,7 @@ test("replicas: 3 の Deployment を送信する", async ({ page, request }) => 
   const shown = list.getByRole("listitem", { name: /^ステップ \d+$/ });
   const shownUnmatched = unmatched.getByRole("listitem", { name: /^ステップ \d+$/ });
   await expect.poll(async () => (await shown.count()) + (await shownUnmatched.count())).toBe(trace.steps?.length);
-  for (const component of components) {
+  for (const component of deploymentPathComponents) {
     await expect(list.getByRole("link", { name: component, exact: true }).first()).toBeVisible();
   }
   for (const fn of ["OptimisticPut", "createPods", "DefaultBinder.Bind", "syncDeployment"]) {
@@ -217,7 +217,9 @@ async function watchPosition(page: Page): Promise<() => Promise<PositionSeen>> {
 
 /** 処理の現在地の表示（「処理の現在地: etcd 関数」）から、コンポーネントの名前を取り出す。なしは除く。 */
 function positionComponents(captions: readonly string[]): string[] {
-  return captions.flatMap((c) => components.filter((name) => c.startsWith(`処理の現在地: ${name}`)).slice(0, 1));
+  return captions.flatMap((c) =>
+    deploymentPathComponents.filter((name) => c.startsWith(`処理の現在地: ${name}`)).slice(0, 1),
+  );
 }
 
 test("送信の直後に全体図を見る", async ({ page, request }) => {
@@ -236,7 +238,7 @@ test("送信の直後に全体図を見る", async ({ page, request }) => {
   const { captions, edgePassed, boxCurrent } = await seen();
   expect(boxCurrent, "処理が通っているコンポーネントが強調される").toBe(true);
   const order = positionComponents(captions);
-  for (const component of components) {
+  for (const component of deploymentPathComponents) {
     expect(order, `処理の現在地に ${component} が出る`).toContain(component);
   }
   expect(order.indexOf("kube-scheduler")).toBeGreaterThan(order.indexOf("kube-controller-manager"));
