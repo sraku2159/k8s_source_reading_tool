@@ -562,7 +562,7 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	}
 	result := correlate(rec.r.rules, rec.events, rec.steps)
 	if rec.r.objects != nil {
-		result = narrow(rec.object, rec.events, rec.steps, eventObjects(rec.r.objects, rec.events), result)
+		result = narrow(startObject(rec.object, rec.events, rec.r.objects.Created), rec.events, rec.steps, eventObjects(rec.r.objects, rec.events), result)
 	}
 	result.Captures, result.CaptureSkips = linkCaptureMarks(rec.captures.marks, rec.captures.skips, linkSteps(rec.events, rec.steps))
 	result.Overhead = overhead

@@ -12,10 +12,15 @@ func TestContract(t *testing.T) {
 	web := domain.ObjectRef{Namespace: "default", Name: "web"}
 	contract.RunObjectIdentifier(t, func(*testing.T) contract.ObjectIdentifierFixture {
 		return contract.ObjectIdentifierFixture{
-			Identifier: fake.Identifier{"sync": {web}},
-			Event:      domain.Event{Probe: "sync", Extracted: map[string]string{"key": "default/web"}},
-			Want:       web,
-			Unrelated:  domain.Event{Probe: "lease-renew"},
+			Identifier: fake.Identifier{
+				Refs:      map[domain.ProbeID][]domain.ObjectRef{"sync": {web}, "create": {web}},
+				Creations: map[domain.ProbeID]domain.ObjectRef{"create": web},
+			},
+			Event:     domain.Event{Probe: "sync", Extracted: map[string]string{"key": "default/web"}},
+			Want:      web,
+			Unrelated: domain.Event{Probe: "lease-renew"},
+			Creation:  domain.Event{Probe: "create", Extracted: map[string]string{"key": "/registry/deployments/default/web"}},
+			Created:   web,
 		}
 	})
 }

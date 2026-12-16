@@ -46,6 +46,8 @@ const (
 	ValueParentGoroutine = "parentGoroutine"
 	// ValueSucceeded は、etcd の Txn が比べた条件を満たして書き込んだか（true か false）。失敗した Txn は結ばない（0009 の案A）。
 	ValueSucceeded = "succeeded"
+	// ValueExpectedRevision は、kube-apiserver が etcd に書くときに比べたキーの ModRevision。0 で成功なら作成（#624）。
+	ValueExpectedRevision = "expectedRevision"
 	// ValueWatchID と ValueIndex は、etcd が watch の応答に入れるイベントの、watch の ID と応答の中の位置（0009 の C3）。
 	ValueWatchID = "watchID"
 	ValueIndex   = "index"

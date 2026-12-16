@@ -179,6 +179,8 @@ probes:
       - {name: key, expr: key}
       - {name: revision, expr: resp.Revision}
       - {name: succeeded, expr: resp.Succeeded}
+      # 比べた ModRevision。0 で成功なら作成（#624、objectidentifier/builtin の Created）。
+      - {name: expectedRevision, expr: expectedRevision}
   # etcd の watch の通知を kube-apiserver が受け取ったところ。呼び出しは watcher.go の1か所だけ（0009）。
   - id: apiserver-etcd-watch-recv
     component: kube-apiserver
