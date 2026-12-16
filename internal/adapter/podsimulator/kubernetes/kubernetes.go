@@ -40,6 +40,8 @@ type PodSimulatorConfig struct {
 	Sandboxes agent.SandboxAPI
 	// Now は、Pod の status に書く時刻を返す。nil なら time.Now。
 	Now func() time.Time
+	// HostIP は、Pod の status.hostIP と status.hostIPs に書く、模擬する Node の IP。空なら書かない。
+	HostIP string
 }
 
 // PodSimulator は port.PodSimulator の実装。
@@ -57,6 +59,7 @@ type PodSimulator struct {
 	node      string
 	sandboxes agent.SandboxAPI
 	now       func() time.Time
+	hostIP    string
 }
 
 var _ port.PodSimulator = (*PodSimulator)(nil)
@@ -77,7 +80,7 @@ func NewPodSimulator(cfg PodSimulatorConfig) (*PodSimulator, error) {
 	if now == nil {
 		now = time.Now
 	}
-	return &PodSimulator{conn: conn, node: cfg.NodeName, sandboxes: cfg.Sandboxes, now: now}, nil
+	return &PodSimulator{conn: conn, node: cfg.NodeName, sandboxes: cfg.Sandboxes, now: now, hostIP: cfg.HostIP}, nil
 }
 
 // Sync は port.PodSimulator を満たす。
@@ -120,10 +123,10 @@ func (s *PodSimulator) Sync(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("kubernetes: create sandbox of pod %s/%s: %w", pod.Namespace, pod.Name, err))
 			continue
 		}
-		if isRunningWith(pod, sb.IP) {
+		if isRunningWith(pod, sb.IP, s.hostIP) {
 			continue
 		}
-		patch, err := json.Marshal(map[string]any{"status": runningStatus(pod, sb.IP, now)})
+		patch, err := json.Marshal(map[string]any{"status": runningStatus(pod, sb.IP, s.hostIP, now)})
 		if err != nil {
 			return fmt.Errorf("kubernetes: encode status of pod %s/%s: %w", pod.Namespace, pod.Name, err)
 		}
@@ -185,9 +188,9 @@ func sandboxSpec(pod corev1.Pod) agent.SandboxSpec {
 // readyConditions は、動いている Pod に kubelet が書く condition の種類。
 var readyConditions = []corev1.PodConditionType{corev1.PodScheduled, corev1.PodInitialized, corev1.ContainersReady, corev1.PodReady}
 
-// isRunningWith は、Pod の status が、ip で動いていて準備のできたものになっていれば true を返す。
-func isRunningWith(pod corev1.Pod, ip netip.Addr) bool {
-	if pod.Status.Phase != corev1.PodRunning || pod.Status.PodIP != ip.String() {
+// isRunningWith は、Pod の status が、hostIP の Node の上で ip で動いていて準備のできたものになっていれば true を返す。
+func isRunningWith(pod corev1.Pod, ip netip.Addr, hostIP string) bool {
+	if pod.Status.Phase != corev1.PodRunning || pod.Status.PodIP != ip.String() || pod.Status.HostIP != hostIP {
 		return false
 	}
 	for _, want := range readyConditions {
@@ -207,15 +210,19 @@ func hasTrueCondition(pod corev1.Pod, t corev1.PodConditionType) bool {
 	return false
 }
 
-// runningStatus は、ip で動いていて準備のできた Pod の status を返す。merge patch で書くので、conditions と
-// containerStatuses は丸ごと置き換わる。
-func runningStatus(pod corev1.Pod, ip netip.Addr, now time.Time) corev1.PodStatus {
+// runningStatus は、hostIP の Node の上で ip で動いていて準備のできた Pod の status を返す。hostIP が空なら
+// hostIP と hostIPs は書かない。merge patch で書くので、conditions と containerStatuses は丸ごと置き換わる。
+func runningStatus(pod corev1.Pod, ip netip.Addr, hostIP string, now time.Time) corev1.PodStatus {
 	t := metav1.NewTime(now)
 	status := corev1.PodStatus{
 		Phase:     corev1.PodRunning,
 		PodIP:     ip.String(),
 		PodIPs:    []corev1.PodIP{{IP: ip.String()}},
 		StartTime: &t,
+	}
+	if hostIP != "" {
+		status.HostIP = hostIP
+		status.HostIPs = []corev1.HostIP{{IP: hostIP}}
 	}
 	for _, ct := range readyConditions {
 		status.Conditions = append(status.Conditions, corev1.PodCondition{Type: ct, Status: corev1.ConditionTrue, LastTransitionTime: t})

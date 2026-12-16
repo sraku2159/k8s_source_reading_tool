@@ -264,11 +264,11 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	if err != nil {
 		return err
 	}
-	pods, err := nodePods(opts.nodeBox, dialSandbox, kubeconfig)
+	node, err := nodeOfBox(ctx, net.DefaultResolver, opts.nodeBox)
 	if err != nil {
 		return err
 	}
-	node, err := nodeOfBox(ctx, net.DefaultResolver, opts.nodeBox)
+	pods, err := nodePods(opts.nodeBox, node.ip, dialSandbox, kubeconfig)
 	if err != nil {
 		return err
 	}
@@ -307,8 +307,8 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 }
 
 // nodePods は、nodeBox の箱のエージェントのサンドボックスで、模擬する Node に割り当てられた Pod を動かす実装を返す。
-// nodeBox が空なら nil（Pod は動かさない）。
-func nodePods(nodeBox string, dial dialSandboxes, kubeconfig string) (port.PodSimulator, error) {
+// nodeBox が空なら nil（Pod は動かさない）。nodeIP は Pod の status.hostIP に書く。
+func nodePods(nodeBox, nodeIP string, dial dialSandboxes, kubeconfig string) (port.PodSimulator, error) {
 	if nodeBox == "" {
 		return nil, nil
 	}
@@ -320,6 +320,7 @@ func nodePods(nodeBox string, dial dialSandboxes, kubeconfig string) (port.PodSi
 		Config:    kubepods.Config{Kubeconfig: kubeconfig},
 		NodeName:  kubenodes.DefaultNodeName,
 		Sandboxes: sandboxes,
+		HostIP:    nodeIP,
 	})
 }
 

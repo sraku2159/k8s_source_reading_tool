@@ -236,14 +236,14 @@ func TestNodePods(t *testing.T) {
 		dialed = append(dialed, box)
 		return agenttest.NewSandboxes(), nil
 	}
-	if pods, err := nodePods("", dial, "/k"); err != nil || pods != nil || len(dialed) != 0 {
+	if pods, err := nodePods("", "", dial, "/k"); err != nil || pods != nil || len(dialed) != 0 {
 		t.Errorf("no node box: %v, %v, dialed %v; want nil without dialing", pods, err, dialed)
 	}
-	if pods, err := nodePods("kube-proxy-0", dial, "/k"); err != nil || pods == nil || !slices.Equal(dialed, []string{"kube-proxy-0"}) {
+	if pods, err := nodePods("kube-proxy-0", "192.168.107.5", dial, "/k"); err != nil || pods == nil || !slices.Equal(dialed, []string{"kube-proxy-0"}) {
 		t.Errorf("node box: %v, %v, dialed %v; want a simulator on kube-proxy-0", pods, err, dialed)
 	}
 	broken := errors.New("no route")
-	if _, err := nodePods("kube-proxy-0", func(string) (agent.SandboxAPI, error) { return nil, broken }, "/k"); !errors.Is(err, broken) {
+	if _, err := nodePods("kube-proxy-0", "192.168.107.5", func(string) (agent.SandboxAPI, error) { return nil, broken }, "/k"); !errors.Is(err, broken) {
 		t.Errorf("dial fails: err = %v, want %v", err, broken)
 	}
 }
