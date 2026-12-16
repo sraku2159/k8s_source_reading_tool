@@ -14,6 +14,8 @@ import type { SourceViewProps } from "./SourceView";
 export default function MonacoSourceView({ path, content, line, wrap, onSelect, onDefinition }: SourceViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor>(null);
+  // エディタを作るときの折り返し。作り直さずに切り替えるので、作る effect の依存には入れない。
+  const wrapAtCreate = useRef(wrap);
   const select = useEffectEvent(onSelect);
   const jump = useEffectEvent(onDefinition);
   const tokens = useDesignTokens();
@@ -25,7 +27,10 @@ export default function MonacoSourceView({ path, content, line, wrap, onSelect, 
       return;
     }
     const model = monaco.editor.createModel(content, editorLanguage(path));
-    const e = monaco.editor.create(host.current, { model, ...sourceEditorOptions(path, fontFamily) });
+    const e = monaco.editor.create(host.current, {
+      model,
+      ...sourceEditorOptions(path, fontFamily, wrapAtCreate.current),
+    });
     const span = currentLineSpan(line, model.getLineCount());
     const current = e.createDecorationsCollection([
       {
@@ -81,8 +86,22 @@ export default function MonacoSourceView({ path, content, line, wrap, onSelect, 
     };
   }, [content, path, line, fontFamily]);
 
+  // 折り返しを切り替えたときは、画面のいちばん上に出ていた行を、切り替えたあとも上に出す（読んでいたところを保つ）。
   useEffect(() => {
-    editor.current?.updateOptions({ wordWrap: wrap ? "on" : "off" });
+    wrapAtCreate.current = wrap;
+    const e = editor.current;
+    if (!e) {
+      return;
+    }
+    const wordWrap = wrap ? "on" : "off";
+    if (e.getRawOptions().wordWrap === wordWrap) {
+      return;
+    }
+    const top = e.getVisibleRanges()[0]?.startLineNumber;
+    e.updateOptions({ wordWrap });
+    if (top !== undefined) {
+      e.setScrollTop(e.getTopForLineNumber(top));
+    }
   }, [wrap]);
 
   // エディタの色を、画面の色（明るい・暗い）に合わせる。テーマはトークンから作って登録し（defineEditorThemes）、
