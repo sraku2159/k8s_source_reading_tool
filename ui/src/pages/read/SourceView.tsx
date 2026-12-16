@@ -12,6 +12,10 @@ export interface SourceViewProps {
   line: number;
   /** 長い行を折り返すか。折り返さないときは、横にスクロールする。 */
   wrap: boolean;
+  /** 書き換えられるか。書き換えないときは、カーソルは置けて文字は打てない。 */
+  editable: boolean;
+  /** 書き換えたとき。書き換えたあとのファイル全体の中身を渡す。 */
+  onChange: (content: string) => void;
   /** カーソルを識別子に置いたとき。識別子でないところでは呼ばない。 */
   onSelect: (selection: SourceSelection) => void;
   /** Cmd（Mac）か Ctrl を押しながら識別子をクリックしたとき。 */

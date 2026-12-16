@@ -4,38 +4,53 @@ import { splitLines, tokenize } from "../pages/source/source";
 /**
  * テストで Monaco のエディタの代わりに出す、読む画面のソースのエディタ。jsdom で Monaco は動かないので、
  * vi.mock で read/MonacoSourceView と差し替える。識別子をボタンにし、押すとカーソルを置いたとき（onSelect）の、
- * Ctrl か Cmd を押しながら押すと定義へ飛ぶクリック（onDefinition）の呼び出しをまねる。
+ * Ctrl か Cmd を押しながら押すと定義へ飛ぶクリック（onDefinition）の呼び出しをまねる。書き換えられるときは、
+ * 書き換え（onChange）をまねる入力欄も出す。
  */
-export function FakeSourceView({ path, content, line, wrap, onSelect, onDefinition }: SourceViewProps) {
+export function FakeSourceView({
+  path,
+  content,
+  line,
+  wrap,
+  editable,
+  onChange,
+  onSelect,
+  onDefinition,
+}: SourceViewProps) {
   return (
-    <ol aria-label={`${path} のソース`} data-wrap={wrap ? "on" : "off"}>
-      {splitLines(content).map((text, i) => {
-        const n = i + 1;
-        return (
-          <li key={n} aria-label={`${n} 行目`} aria-current={n === line ? "true" : undefined}>
-            {tokenize(text).map((t, j) =>
-              t.kind === "text" ? (
-                <span key={j}>{t.text}</span>
-              ) : (
-                <button
-                  key={j}
-                  type="button"
-                  onClick={(event) => {
-                    const selection = { line: n, column: t.column, name: t.text };
-                    if (event.metaKey || event.ctrlKey) {
-                      onDefinition(selection);
-                    } else {
-                      onSelect(selection);
-                    }
-                  }}
-                >
-                  {t.text}
-                </button>
-              ),
-            )}
-          </li>
-        );
-      })}
-    </ol>
+    <>
+      {editable ? (
+        <textarea aria-label={`${path} の書き換え`} defaultValue={content} onChange={(e) => onChange(e.target.value)} />
+      ) : null}
+      <ol aria-label={`${path} のソース`} data-wrap={wrap ? "on" : "off"}>
+        {splitLines(content).map((text, i) => {
+          const n = i + 1;
+          return (
+            <li key={n} aria-label={`${n} 行目`} aria-current={n === line ? "true" : undefined}>
+              {tokenize(text).map((t, j) =>
+                t.kind === "text" ? (
+                  <span key={j}>{t.text}</span>
+                ) : (
+                  <button
+                    key={j}
+                    type="button"
+                    onClick={(event) => {
+                      const selection = { line: n, column: t.column, name: t.text };
+                      if (event.metaKey || event.ctrlKey) {
+                        onDefinition(selection);
+                      } else {
+                        onSelect(selection);
+                      }
+                    }}
+                  >
+                    {t.text}
+                  </button>
+                ),
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </>
   );
 }

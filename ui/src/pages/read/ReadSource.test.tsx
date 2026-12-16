@@ -7,7 +7,7 @@ import { ApiProvider } from "../../api/ApiProvider";
 import type { FindDefinitionRequest, OpenSourceRequest, SourceLink } from "../../gen/ui/v1/ui_pb";
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { UiProvider } from "../../ui/UiProvider";
-import { ReadSource, useWrapPreference } from "./ReadSource";
+import { ReadSource, SourceAt, useWrapPreference } from "./ReadSource";
 import { popLocation, startStack, wrapStorageKey, type LocationStack, type SourceLocation } from "./sourceReading";
 
 // jsdom で Monaco は動かないので、エディタを、識別子をボタンにした偽のエディタに替える。
@@ -204,6 +204,56 @@ describe("ReadSource", () => {
     show(fakeSources().service);
     const remembered = await screen.findByRole("switch", { name: "長い行を折り返す" });
     expect((remembered as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("lets the source in the center be edited only after turning editing on, and discards the edit", async () => {
+    show(fakeSources().service);
+    const path = "pkg/controller/deployment/sync.go";
+    await screen.findByRole("list", { name: editorName(path) });
+    expect(screen.queryByRole("textbox", { name: `${path} の書き換え` })).toBeNull();
+
+    fireEvent.click(screen.getByRole("switch", { name: "ソースを書き換える" }));
+    const draft = screen.getByRole("textbox", { name: `${path} の書き換え` });
+    expect(screen.queryByRole("group", { name: "書き換え" })).toBeNull();
+    fireEvent.change(draft, { target: { value: syncGo.replace("syncStatusOnly", "syncRolloutStatus") } });
+    const edit = screen.getByRole("group", { name: "書き換え" });
+    expect(edit.textContent).toContain("ほかの位置に移ると消えます");
+
+    // 元の中身に戻したら、書き換えていないことになる。
+    fireEvent.change(draft, { target: { value: syncGo } });
+    expect(screen.queryByRole("group", { name: "書き換え" })).toBeNull();
+
+    // 取り消すと、エディタは元の中身に戻る（書き換えられるまま）。
+    fireEvent.change(draft, { target: { value: "package deployment\n" } });
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "書き換え" })).getByRole("button", { name: "書き換えを取り消す" }),
+    );
+    expect(screen.queryByRole("group", { name: "書き換え" })).toBeNull();
+    expect((screen.getByRole("textbox", { name: `${path} の書き換え` }) as HTMLTextAreaElement).value).toBe(syncGo);
+
+    // 書き換えをやめると、エディタは書き換えられなくなる。
+    fireEvent.click(screen.getByRole("switch", { name: "ソースを書き換える" }));
+    expect(screen.queryByRole("textbox", { name: `${path} の書き換え` })).toBeNull();
+  });
+
+  it("does not offer editing in the side panel", async () => {
+    render(
+      <UiProvider>
+        <MemoryRouter>
+          <ApiProvider transport={createFakeTransport({ sources: fakeSources().service })}>
+            <SourceAt
+              place="side"
+              component="kube-controller-manager"
+              location={first}
+              wrap={false}
+              onOpen={() => {}}
+            />
+          </ApiProvider>
+        </MemoryRouter>
+      </UiProvider>,
+    );
+    await screen.findByRole("list", { name: editorName("pkg/controller/deployment/sync.go") });
+    expect(screen.queryByRole("switch", { name: "ソースを書き換える" })).toBeNull();
   });
 
   it("shows a dirty work tree, a file outside the repository and a failure", async () => {

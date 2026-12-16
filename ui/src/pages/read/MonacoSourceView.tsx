@@ -3,19 +3,39 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import { useDesignTokens } from "../../ui/useDesignTokens";
 import { defineEditorThemes, monaco } from "../submit/monaco";
 import "./currentLine.css";
-import { currentLineSpan, editorLanguage, identifierAt, isDefinitionClick, sourceEditorOptions } from "./sourceReading";
+import {
+  currentLineSpan,
+  editorLanguage,
+  editorReadOnly,
+  identifierAt,
+  isDefinitionClick,
+  sourceEditorOptions,
+} from "./sourceReading";
 import type { SourceViewProps } from "./SourceView";
 
 /**
- * 読む画面のソースを、読むだけの Monaco Editor で出す。ファイル全体を出し、行番号はファイルの行番号のまま。
+ * 読む画面のソースを Monaco Editor で出す。ファイル全体を出し、行番号はファイルの行番号のまま。
  * 今の行に色を付け、開いたときに真ん中に出す。カーソルを置いた識別子を onSelect で、Cmd か Ctrl を押しながら
- * クリックした識別子を onDefinition で返す。React.lazy で読むので、default export にする。
+ * クリックした識別子を onDefinition で返す。editable のときは書き換えられ、書き換えたあとの中身を onChange で返す。
+ * React.lazy で読むので、default export にする。
  */
-export default function MonacoSourceView({ path, content, line, wrap, onSelect, onDefinition }: SourceViewProps) {
+export default function MonacoSourceView({
+  path,
+  content,
+  line,
+  wrap,
+  editable,
+  onChange,
+  onSelect,
+  onDefinition,
+}: SourceViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor>(null);
   // エディタを作るときの折り返し。作り直さずに切り替えるので、作る effect の依存には入れない。
   const wrapAtCreate = useRef(wrap);
+  // エディタを作るときに書き換えられるか。作り直さずに切り替えるので、作る effect の依存には入れない。
+  const editableAtCreate = useRef(editable);
+  const change = useEffectEvent(onChange);
   const select = useEffectEvent(onSelect);
   const jump = useEffectEvent(onDefinition);
   const tokens = useDesignTokens();
@@ -29,7 +49,7 @@ export default function MonacoSourceView({ path, content, line, wrap, onSelect, 
     const model = monaco.editor.createModel(content, editorLanguage(path));
     const e = monaco.editor.create(host.current, {
       model,
-      ...sourceEditorOptions(path, fontFamily, wrapAtCreate.current),
+      ...sourceEditorOptions(path, fontFamily, wrapAtCreate.current, editableAtCreate.current),
     });
     const span = currentLineSpan(line, model.getLineCount());
     const current = e.createDecorationsCollection([
@@ -74,8 +94,10 @@ export default function MonacoSourceView({ path, content, line, wrap, onSelect, 
         jump(selection);
       }
     });
+    const edits = model.onDidChangeContent(() => change(model.getValue()));
     editor.current = e;
     return () => {
+      edits.dispose();
       mouse.dispose();
       cursor.dispose();
       firstLayout?.dispose();
@@ -103,6 +125,12 @@ export default function MonacoSourceView({ path, content, line, wrap, onSelect, 
       e.setScrollTop(e.getTopForLineNumber(top));
     }
   }, [wrap]);
+
+  // 書き換えられるかを切り替えたときは、エディタを作り直さずに設定だけ変える（書き換えた中身とカーソルを保つ）。
+  useEffect(() => {
+    editableAtCreate.current = editable;
+    editor.current?.updateOptions(editorReadOnly(editable));
+  }, [editable]);
 
   // エディタの色を、画面の色（明るい・暗い）に合わせる。テーマはトークンから作って登録し（defineEditorThemes）、
   // 名前はトークン（editor）から選ぶ。
