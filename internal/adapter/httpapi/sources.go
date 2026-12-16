@@ -69,15 +69,16 @@ func (s sourceService) OpenSource(ctx context.Context, req *connect.Request[uiv1
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.OpenSourceResponse{
-		Component: string(page.Component),
-		Path:      page.Path,
-		Line:      int64(page.Line),
-		Content:   string(page.Content),
-		Commit:    page.Commit,
-		Permalink: page.Permalink,
-		Dirty:     page.Dirty,
-		Edit:      string(page.Edit),
-		Edited:    page.Edited,
+		Component:       string(page.Component),
+		Path:            page.Path,
+		Line:            int64(page.Line),
+		Content:         string(page.Content),
+		Commit:          page.Commit,
+		Permalink:       page.Permalink,
+		Dirty:           page.Dirty,
+		Edit:            string(page.Edit),
+		Edited:          page.Edited,
+		OriginalContent: string(page.Original),
 	}), nil
 }
 

@@ -26,9 +26,19 @@ func editVersionOf(ctx context.Context, edits port.SourceEdits, build domain.Bui
 // editedLineMap は、版で書き換えたファイル f の、参照先 src のコミットの中身から版の中身への LineMap を返す。
 // 版で足したファイル（コミットにない）は、元の行がないので、どの行も対応しない。
 func editedLineMap(ctx context.Context, browser port.SourceBrowser, src domain.ResolvedSource, f domain.EditedFile) (domain.LineMap, error) {
-	before, err := browser.ReadFile(ctx, src, f.Path)
-	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+	before, err := originalContent(ctx, browser, src, f.Path)
+	if err != nil {
 		return domain.LineMap{}, err
 	}
 	return domain.NewLineMap(before, f.Content), nil
+}
+
+// originalContent は、版を重ねない参照先 src のファイル path の中身を返す。版で足したファイル（参照先にない）は
+// 空の中身を返す。
+func originalContent(ctx context.Context, browser port.SourceBrowser, src domain.ResolvedSource, path string) ([]byte, error) {
+	content, err := browser.ReadFile(ctx, src, path)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return nil, err
+	}
+	return content, nil
 }

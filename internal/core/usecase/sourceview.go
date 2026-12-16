@@ -88,6 +88,9 @@ type SourcePage struct {
 	// コミットの中身のまま。そのとき、版で書き換えたファイルでは、フレームの Line と Content の行がずれうる。
 	Edit   domain.EditVersionID
 	Edited bool
+	// Original は、Edited のときだけ、版を重ねない参照先のファイルの中身（Edited が false のときに Content に入る
+	// ものと同じ）。版で足したファイルなら空。Content と並べて、書き換えた行を示すのに使う。Edited が false なら nil。
+	Original []byte
 }
 
 // SourceLink は、定義や実装の位置と、その行の permalink（作れなければ空）。
@@ -137,16 +140,15 @@ func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, e
 	if err != nil {
 		return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
 	}
-	var content []byte
+	var content, original []byte
 	line, hasLine := req.Line, true
 	edited, ok := ver.File(p)
 	if ok {
 		// フレームの Line は版の中身の行。permalink は元のコミットの行で作るので、書き換えの前の行に戻す。
-		var lines domain.LineMap
-		if lines, err = editedLineMap(ctx, v.browser, build.Resolved, edited); err != nil {
+		if original, err = originalContent(ctx, v.browser, build.Resolved, p); err != nil {
 			return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
 		}
-		line, hasLine = lines.Backward(req.Line)
+		line, hasLine = domain.NewLineMap(original, edited.Content).Backward(req.Line)
 		content = edited.Content
 	} else if content, err = v.browser.ReadFile(ctx, build.Resolved, p); err != nil {
 		return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
@@ -167,6 +169,7 @@ func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, e
 		Dirty:     build.Resolved.Dirty,
 		Edit:      build.Edit,
 		Edited:    ok,
+		Original:  original,
 	}, nil
 }
 
