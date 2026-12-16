@@ -115,8 +115,8 @@ func TestGetKindErrors(t *testing.T) {
 	}
 }
 
-// 作成、更新、削除を送り、結果と、送ったオブジェクトの種類、名前、namespace を返す。
-func TestSubmitObjectCreateUpdateDelete(t *testing.T) {
+// 作成、更新、patch、apply、削除を送り、結果と、送ったオブジェクトの種類、名前、namespace を返す。
+func TestSubmitObjectOperations(t *testing.T) {
 	f := newFixture(t)
 	client := f.objectClient()
 	manifest := "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  namespace: default\nspec:\n  replicas: 2\n"
@@ -137,13 +137,22 @@ func TestSubmitObjectCreateUpdateDelete(t *testing.T) {
 	if updated.GetUid() != created.GetUid() || updated.GetResourceVersion() == created.GetResourceVersion() {
 		t.Errorf("update = %v, want the same uid and a new resourceVersion (create was %v)", updated, created)
 	}
+	patched := submit("patch")
+	if patched.GetUid() != created.GetUid() || patched.GetResourceVersion() == updated.GetResourceVersion() {
+		t.Errorf("patch = %v, want the same uid and a new resourceVersion (update was %v)", patched, updated)
+	}
+	applied := submit("apply")
+	if applied.GetUid() != created.GetUid() || applied.GetResourceVersion() == patched.GetResourceVersion() {
+		t.Errorf("apply = %v, want the same uid and a new resourceVersion (patch was %v)", applied, patched)
+	}
 	submit("delete")
 
+	ops := []domain.Operation{domain.OperationCreate, domain.OperationUpdate, domain.OperationPatch, domain.OperationApply, domain.OperationDelete}
 	subs := f.submitter.Submissions()
-	if len(subs) != 3 {
+	if len(subs) != len(ops) {
 		t.Fatalf("submissions = %+v", subs)
 	}
-	for i, op := range []domain.Operation{domain.OperationCreate, domain.OperationUpdate, domain.OperationDelete} {
+	for i, op := range ops {
 		s := subs[i]
 		if s.Operation != op || s.Object.GVK != deployment || s.Object.Name != "web" || s.Object.Namespace != "default" || string(s.Object.Manifest) != manifest {
 			t.Errorf("submission %d = %+v", i, s)
@@ -181,7 +190,7 @@ func TestSubmitObjectErrors(t *testing.T) {
 		{"create twice", "create", cm, connect.CodeAlreadyExists, ""},
 		{"update missing", "update", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: b\n", connect.CodeNotFound, ""},
 		{"delete missing", "delete", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: b\n", connect.CodeNotFound, ""},
-		{"unknown operation", "patch", cm, connect.CodeInvalidArgument, "operation"},
+		{"unknown operation", "scale", cm, connect.CodeInvalidArgument, "operation"},
 		{"broken yaml", "create", "apiVersion: [v1", connect.CodeInvalidArgument, "manifest"},
 		{"no name", "create", "apiVersion: v1\nkind: ConfigMap\n", connect.CodeInvalidArgument, "metadata.name"},
 		{"empty", "create", "", connect.CodeInvalidArgument, "apiVersion, kind, metadata.name"},

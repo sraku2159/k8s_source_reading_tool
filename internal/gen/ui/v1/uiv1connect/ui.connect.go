@@ -532,7 +532,7 @@ type ObjectServiceClient interface {
 	ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error)
 	// GetKind は、種類のテンプレートの YAML と、フィールドの説明つきのスキーマを返す。知らない種類は not_found。
 	GetKind(context.Context, *connect.Request[v1.GetKindRequest]) (*connect.Response[v1.GetKindResponse], error)
-	// SubmitObject は、マニフェストの作成、更新、削除を送信する。種類、名前、namespace はマニフェストから読む。
+	// SubmitObject は、マニフェストの作成、更新、削除、patch、apply を送信する。種類、名前、namespace はマニフェストから読む。
 	// 作成で同じ名前のものがあれば already_exists、更新と削除で対象がなければ not_found、マニフェストの誤りや
 	// kube-apiserver が受け付けなかったときは invalid_argument を返す。
 	// 記録の途中でなければ、送信する前に、送信するオブジェクトで記録を始める（TraceService.StartRecording）。記録を始められ
@@ -601,7 +601,7 @@ type ObjectServiceHandler interface {
 	ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error)
 	// GetKind は、種類のテンプレートの YAML と、フィールドの説明つきのスキーマを返す。知らない種類は not_found。
 	GetKind(context.Context, *connect.Request[v1.GetKindRequest]) (*connect.Response[v1.GetKindResponse], error)
-	// SubmitObject は、マニフェストの作成、更新、削除を送信する。種類、名前、namespace はマニフェストから読む。
+	// SubmitObject は、マニフェストの作成、更新、削除、patch、apply を送信する。種類、名前、namespace はマニフェストから読む。
 	// 作成で同じ名前のものがあれば already_exists、更新と削除で対象がなければ not_found、マニフェストの誤りや
 	// kube-apiserver が受け付けなかったときは invalid_argument を返す。
 	// 記録の途中でなければ、送信する前に、送信するオブジェクトで記録を始める（TraceService.StartRecording）。記録を始められ
