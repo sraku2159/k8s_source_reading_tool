@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { FrameValuesSchema, ValueSchema } from "../../gen/common/v1/common_pb";
+import { FrameValuesSchema, Space, ValueSchema } from "../../gen/common/v1/common_pb";
 import {
   childEntries,
   fieldsNotKeptReason,
@@ -11,6 +11,7 @@ import {
   spaceBadges,
   summarizeValue,
   truncate,
+  variablePlace,
   variableRow,
 } from "./variables";
 
@@ -308,6 +309,45 @@ describe("childEntries", () => {
       ],
     });
     expect(names(byName, "m")).toEqual(["[0] キー", "[0]"]);
+  });
+});
+
+describe("variablePlace", () => {
+  it("takes the space, the address in hex and the pointed-to space from the value", () => {
+    expect(variablePlace(value({ space: Space.STACK, address: 0xc000123450n, pointsTo: Space.HEAP }))).toEqual({
+      space: "stack",
+      address: "0xc000123450",
+      pointsTo: "heap",
+    });
+  });
+
+  it("leaves out an unknown space and a zero address, as for a value in a register", () => {
+    expect(variablePlace(value({ space: Space.REGISTER, pointsTo: Space.UNSPECIFIED }))).toEqual({ space: "register" });
+  });
+
+  it("is empty for an older record that has no space", () => {
+    expect(variablePlace(value({ text: "3" }))).toEqual({});
+  });
+
+  it.each([
+    [Space.DATA, "data"],
+    [Space.BSS, "bss"],
+    [Space.RODATA, "rodata"],
+    [Space.TEXT, "text"],
+    [Space.OTHER, "other"],
+  ] as const)("maps space %i to %s", (space, expected) => {
+    expect(variablePlace(value({ space })).space).toBe(expected);
+  });
+});
+
+describe("variableRow place", () => {
+  it("puts the value's space on the row", () => {
+    const row = variableRow(
+      value({ name: "n", type: "int", text: "3", space: Space.STACK, address: 0x10n }),
+      "n",
+      false,
+    );
+    expect(row.place).toEqual({ space: "stack", address: "0x10" });
   });
 });
 
