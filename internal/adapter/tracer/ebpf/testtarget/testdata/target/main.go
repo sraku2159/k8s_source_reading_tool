@@ -99,6 +99,16 @@ func describe(body any, err error, st any) string {
 	return fmt.Sprint(body != nil, err != nil, st)
 }
 
+// bigFrame はフレームが abi.StackBig（4096 バイト）より大きい。コンパイラは入口のスタックの確かめの前に、比べる値を
+// 作るときの桁あふれの確かめを入れる（#548）。
+//
+//go:noinline
+func bigFrame(n int) int {
+	var buf [8192]byte
+	buf[n%len(buf)] = byte(n)
+	return int(buf[(n/2)%len(buf)])
+}
+
 func main() {
 	if len(os.Args) > 1 {
 		fmt.Println(labelFunc(&owner{Name: os.Args[1]}))
@@ -118,6 +128,7 @@ func main() {
 			r.Err = errors.New("failed")
 		}
 		_ = describe(r.Body, r.Err, r.status)
+		_ = bigFrame(len(n))
 		fmt.Println("handled", r.Name, handle(r))
 	}
 }
