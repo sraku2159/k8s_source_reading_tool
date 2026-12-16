@@ -20,7 +20,9 @@ main への push では CI を動かしません（Actions の分数を減らす
 
 1. PR のブランチに最新の main を取り込む（`git fetch origin main` のあとで merge か rebase）。
 2. CLAUDE.md の「検証」のコマンド（`mise run lint`、`mise run typecheck`、`mise run test`、`mise run build` など）を手元ですべて通す。
-3. 取り込んで変わったものがあれば push し、PR の CI が通るのを待ってからマージする。
+3. 取り込んだ main の変更が、PR が変えたファイルのどれかに触っていれば、push して PR の CI が通るのを待ってからマージする。どのファイルにも触っていなければ、手順2で取り込んだ結果を手元で全部テストしてあるので、push も CI のやり直しもせずに、CI が通った PR の head をマージする（2026-12-16 本人が決めた。Actions の分数を減らすため）。
+   - 触っているかは、`git diff --name-only <取り込む前の main>...<取り込む main>` と、PR が変えたファイルの一覧を比べて確かめる。
+   - 別のファイル同士の組み合わせで壊れたときは、手元のテストでしか気づけない。手順2のテストは、変えたパッケージだけでなく全部流す。
 
 ## ラベル
 
