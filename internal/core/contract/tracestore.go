@@ -243,6 +243,9 @@ func sampleHeader(kind, commit string, minute int) domain.TraceHeader {
 				FeatureGates: map[string]bool{"SampleGate": true},
 			},
 		},
+		Edits: map[domain.ComponentName]domain.EditVersionID{
+			"kube-controller-manager": "5d41402abc4b2a76b9719d911017c592ec4fd3b4a9a4b4f1e2f6c3d8e0a1b2c3",
+		},
 		StartedAt: sampleTime(minute),
 	}
 }

@@ -108,6 +108,8 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 type Target struct {
 	Process domain.Process
 	Source  domain.ResolvedSource
+	// Edit は、プロセスのビルドに重ねた書き換えの版（BuildSource.Edit）。重ねていなければ空。
+	Edit domain.EditVersionID
 }
 
 // Recording は記録の途中のトレース。Recorder.Start が返す。
