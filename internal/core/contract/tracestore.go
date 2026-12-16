@@ -271,14 +271,16 @@ func sampleSteps() ([]domain.Step, []domain.StepValues) {
 			Keys:  []domain.CorrelationKey{{Kind: domain.KeyWorkqueueKey, Value: "default/sample-0"}},
 		},
 	}
+	// 値の空間と番地（docs/experiments/0027-memory-space.md）も保存して読み出せる。
 	values := []domain.StepValues{
-		{Frames: []domain.FrameValues{{Args: []domain.Value{{Name: "scope", Type: "*handlers.RequestScope", Text: "0xc000123456", Ref: "ref-1"}}}}},
+		{Frames: []domain.FrameValues{{Args: []domain.Value{{Name: "scope", Type: "*handlers.RequestScope", Text: "0xc000123456", Ref: "ref-1", Space: domain.SpaceRegister, PointsTo: domain.SpaceHeap}}}}},
 		{Frames: []domain.FrameValues{
-			{Args: []domain.Value{{Name: "key", Type: "string", Text: `"/registry/deployments/default/sample-0"`}}},
-			{Locals: []domain.Value{{Name: "obj", Type: "runtime.Object", ConcreteType: "*apps.Deployment", Text: "*apps.Deployment{...}", Children: []domain.Value{{Name: "Name", Type: "string", Text: `"sample-0"`}}}}},
+			{Args: []domain.Value{{Name: "key", Type: "string", Text: `"/registry/deployments/default/sample-0"`, Space: domain.SpaceStack, Address: 0xc000010f00, PointsTo: domain.SpaceHeap}}},
+			{Locals: []domain.Value{{Name: "obj", Type: "runtime.Object", ConcreteType: "*apps.Deployment", Text: "*apps.Deployment{...}", Space: domain.SpaceStack, Address: 0xc000011a20, PointsTo: domain.SpaceHeap,
+				Children: []domain.Value{{Name: "Name", Type: "string", Text: `"sample-0"`, Space: domain.SpaceHeap, Address: 0xc0001234a0, PointsTo: domain.SpaceHeap}}}}},
 		}},
 		{Frames: []domain.FrameValues{{Args: []domain.Value{
-			{Name: "key", Type: "string", Text: `"default/sample-0"`},
+			{Name: "key", Type: "string", Text: `"default/sample-0"`, Space: domain.SpaceRegister, PointsTo: domain.SpaceRodata},
 			// 読めなかった値も、マークと理由を保存して読み出せる。
 			{Name: "dc", Type: "*deployment.DeploymentController", Unreadable: "no location in the debug information"},
 		}}}},

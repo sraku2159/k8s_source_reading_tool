@@ -119,6 +119,9 @@ func ValueToProto(v domain.Value) *commonv1.Value {
 		Children:     ValuesToProto(v.Children),
 		Ref:          string(v.Ref),
 		Unreadable:   v.Unreadable,
+		Space:        SpaceToProto(v.Space),
+		Address:      v.Address,
+		PointsTo:     SpaceToProto(v.PointsTo),
 	}
 }
 
@@ -132,7 +135,35 @@ func ValueFromProto(v *commonv1.Value) domain.Value {
 		Children:     ValuesFromProto(v.GetChildren()),
 		Ref:          domain.ValueRef(v.GetRef()),
 		Unreadable:   v.GetUnreadable(),
+		Space:        SpaceFromProto(v.GetSpace()),
+		Address:      v.GetAddress(),
+		PointsTo:     SpaceFromProto(v.GetPointsTo()),
 	}
+}
+
+var spaces = map[domain.Space]commonv1.Space{
+	domain.SpaceRegister: commonv1.Space_SPACE_REGISTER,
+	domain.SpaceStack:    commonv1.Space_SPACE_STACK,
+	domain.SpaceHeap:     commonv1.Space_SPACE_HEAP,
+	domain.SpaceData:     commonv1.Space_SPACE_DATA,
+	domain.SpaceBSS:      commonv1.Space_SPACE_BSS,
+	domain.SpaceRodata:   commonv1.Space_SPACE_RODATA,
+	domain.SpaceText:     commonv1.Space_SPACE_TEXT,
+	domain.SpaceOther:    commonv1.Space_SPACE_OTHER,
+}
+
+// SpaceToProto は domain.Space を変換する。SpaceUnknown と知らない空間は SPACE_UNSPECIFIED にする
+// （空間は値の付け足しの情報なので、分からなければ分からないとして値は残す。決まりは domain.Value.CheckSpaces が確かめる）。
+func SpaceToProto(s domain.Space) commonv1.Space { return spaces[s] }
+
+// SpaceFromProto は SpaceToProto の逆。SPACE_UNSPECIFIED と知らない番号（新しい版の記録）は SpaceUnknown にする。
+func SpaceFromProto(p commonv1.Space) domain.Space {
+	for s, q := range spaces {
+		if q == p {
+			return s
+		}
+	}
+	return domain.SpaceUnknown
 }
 
 // ValuesToProto は domain.Value の並びを変換する。
