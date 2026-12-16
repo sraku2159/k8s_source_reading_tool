@@ -277,7 +277,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		closers = append(closers, followBreakpoints(ctx, breakpoints, cluster))
 		breakpointsAPI = breakpoints
 	}
-	sourceView, lineDetails, err := newSourceView(env, opts, cluster, featureGates)
+	sourceView, lineDetails, err := newSourceView(env, opts, cluster, featureGates, parts.edits)
 	if err != nil {
 		return nil, err
 	}
@@ -358,6 +358,8 @@ type clusterParts struct {
 	runtime port.ComponentRuntime
 	nodes   port.NodeSimulator
 	events  *eventrpc.Publisher
+	// edits は書き換えた版の置き場。cluster と、ソースコードの閲覧（newSourceView）に同じものを渡す。
+	edits port.SourceEdits
 }
 
 // newCluster は、登録された実装からソースの取得、コンポーネントとソースの定義、実行環境、ビルドの方法、依存の情報の
@@ -433,7 +435,7 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 	if err != nil {
 		return clusterParts{}, err
 	}
-	return clusterParts{cluster: cluster, catalog: catalog, runtime: runtime, nodes: nodes, events: events}, nil
+	return clusterParts{cluster: cluster, catalog: catalog, runtime: runtime, nodes: nodes, events: events, edits: edits}, nil
 }
 
 // validateDefinitions は、選んだコンポーネントの定義とソースの定義の組み合わせを、起動のボタンを押す前に確かめる。
