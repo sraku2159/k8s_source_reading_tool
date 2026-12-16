@@ -237,13 +237,3 @@ export async function snapshotWhileSubmitting(
   expect(res.traceId, "記録の途中に取れませんでした（トレースにマークが付いていません）").toBeTruthy();
   return { snapshotId: res.snapshot?.id ?? "", traceId: res.traceId ?? "" };
 }
-
-/** name のコンポーネントの状態が最後に変わった時刻（起動し直していないことの確かめに使う）。 */
-export async function stateTime(request: APIRequestContext, name: string): Promise<string> {
-  const res = await call<{ components?: { component: string; time?: string }[] }>(
-    request,
-    "ClusterService",
-    "GetStatus",
-  );
-  return res.components?.find((c) => c.component === name)?.time ?? "";
-}
