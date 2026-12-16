@@ -1,12 +1,14 @@
 // 読む画面（docs/decisions/0023-goal-driven-reading.md）を、実際のブラウザで確かめる。真ん中と横のパネルのソースは
 // 本物の Monaco Editor で出し、今の行を真ん中に出すこと、Cmd か Ctrl を押しながらのクリックで定義を開くこと、
-// 長い行の折り返し、メニューの開閉と画面の色を覚えることを見る。
+// 長い行の折り返し、メニューの開閉と、画面の色と色調を覚えることを見る。
 // 偽のトレース、変数、ソースの値は e2e/app/fakeRead.ts にある（トレース t-read のステップ s2 が、
 // deployment_controller.go の 150 行目の syncDeployment）。
 import { expect, test, type Page } from "@playwright/test";
 import {
+  backgroundColor,
   backgroundLightness,
   chooseColorScheme,
+  chooseTone,
   clickIdentifier,
   currentLineRows,
   definitionSource,
@@ -201,6 +203,30 @@ test("明るい色と暗い色を切り替えると、エディタの色も変�
 
   await chooseColorScheme(page, "暗い");
   await expect.poll(() => backgroundLightness(editorIn(readCenter(page)))).toBeLessThan(0.5);
+  expect(errors).toEqual([]);
+});
+
+test("色調を選ぶと、画面とエディタの背景の色が変わり、開き直しても同じになる", async ({ page }) => {
+  const errors = collectErrors(page);
+  const center = await openRead(page);
+  const body = page.locator("body");
+  const before = { body: await backgroundColor(body), editor: await backgroundColor(editorIn(center)) };
+
+  await chooseTone(page, "暖かい灰色");
+  await expect.poll(() => backgroundColor(body)).not.toBe(before.body);
+  await expect.poll(() => backgroundColor(editorIn(center))).not.toBe(before.editor);
+  const warm = { body: await backgroundColor(body), editor: await backgroundColor(editorIn(center)) };
+  // 色調を替えても、暗い色の画面のまま。
+  await expect.poll(() => backgroundLightness(body)).toBeLessThan(0.5);
+
+  // 開き直しても、暖かい灰色のまま。
+  await openRead(page);
+  await expect(page.getByRole("banner").getByRole("combobox", { name: "色調" })).toHaveValue("warmGray");
+  await expect.poll(() => backgroundColor(body)).toBe(warm.body);
+  await expect.poll(() => backgroundColor(editorIn(readCenter(page)))).toBe(warm.editor);
+
+  await chooseTone(page, "青みの灰色");
+  await expect.poll(() => backgroundColor(body)).toBe(before.body);
   expect(errors).toEqual([]);
 });
 

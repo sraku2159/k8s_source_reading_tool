@@ -9,7 +9,8 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { composite, contrastRatio, rampFromColor } from "./color";
 import { cssVariablesFromTokens, cssVariablesResolver, themeFromTokens } from "./theme";
-import { colorRoles, defaultRoleBases, defaultTokens } from "./tokens";
+import { toneById, toneKey, tones } from "./tones";
+import { colorRoles, defaultRoleBases, defaultTokens, type DesignTokens } from "./tokens";
 import { otherTokens, tuple } from "../testing/tokens";
 import { UiProvider } from "./UiProvider";
 
@@ -125,8 +126,8 @@ describe("cssVariablesFromTokens", () => {
  * Mantine が作る CSS 変数と、このテーマが足す CSS 変数を合わせ、画面の色 scheme での name の値を、var(...) を
  * たどって色の値にする。ページに出る CSS 変数と同じ合わせ方（Mantine の getMergedVariables）にする。
  */
-function resolver(scheme: "light" | "dark") {
-  const theme = mergeMantineTheme(DEFAULT_THEME, themeFromTokens(defaultTokens));
+function resolver(scheme: "light" | "dark", tokens: DesignTokens = defaultTokens) {
+  const theme = mergeMantineTheme(DEFAULT_THEME, themeFromTokens(tokens));
   const vars = deepMerge(defaultCssVariablesResolver(theme), cssVariablesResolver(theme));
   const resolve = (name: `--${string}`): string => {
     const value: string | undefined = vars[scheme][name] ?? vars.variables[name];
@@ -139,11 +140,11 @@ function resolver(scheme: "light" | "dark") {
   return resolve;
 }
 
-describe("contrast of the default theme (WCAG AA, 4.5:1)", () => {
+describe.each(tones.map((t) => [t.id, t.tokens] as const))("contrast of the %s tone (WCAG AA, 4.5:1)", (_, tokens) => {
   const AA = 4.5;
 
   describe.each(["light", "dark"] as const)("%s", (scheme) => {
-    const v = resolver(scheme);
+    const v = resolver(scheme, tokens);
     const text = v("--mantine-color-text");
     const dimmed = v("--mantine-color-dimmed");
     const app = v("--kd-surface-app");
@@ -168,7 +169,9 @@ describe("contrast of the default theme (WCAG AA, 4.5:1)", () => {
       expect(contrastRatio(v(`--mantine-color-${role}-light-color`), light)).toBeGreaterThanOrEqual(AA);
     });
   });
+});
 
+describe("the default tone", () => {
   it("keeps the dark app background at a soft dark gray", () => {
     expect(resolver("dark")("--mantine-color-body")).toBe("#1b1d22");
   });
@@ -196,6 +199,14 @@ describe("UiProvider", () => {
     const style = getComputedStyle(root);
     expect(style.getPropertyValue("--mantine-color-body").trim()).toBe(defaultTokens.surface.dark.app);
     expect(style.getPropertyValue("--mantine-color-default-border").trim()).toBe(defaultTokens.surface.dark.line);
+  });
+
+  it("builds the theme from the tone the reader chose before", () => {
+    const warm = toneById("warmGray").tokens;
+    const storage = { getItem: (key: string) => (key === toneKey ? "warmGray" : null), setItem: () => {} };
+    render(<UiProvider toneStorage={storage}>本文</UiProvider>);
+    const style = getComputedStyle(document.documentElement);
+    expect(style.getPropertyValue("--mantine-color-body").trim()).toBe(warm.surface.dark.app);
   });
 
   it("keeps the colors the reader chose", () => {

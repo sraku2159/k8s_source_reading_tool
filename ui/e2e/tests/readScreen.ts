@@ -158,6 +158,16 @@ export async function backgroundLightness(el: Locator): Promise<number> {
   });
 }
 
+/** 要素の背景の色（getComputedStyle の rgb(...) の文字列）。 */
+export async function backgroundColor(el: Locator): Promise<string> {
+  return el.evaluate((node) => getComputedStyle(node).backgroundColor);
+}
+
+/** ヘッダーの「色調」で、背景と線の灰色の色調を選ぶ。 */
+export async function chooseTone(page: Page, label: string): Promise<void> {
+  await page.getByRole("banner").getByRole("combobox", { name: "色調" }).selectOption({ label });
+}
+
 /** ヘッダーの「画面の色」で、明るい色か暗い色を選ぶ。 */
 export async function chooseColorScheme(page: Page, label: "明るい" | "暗い"): Promise<void> {
   await page.getByRole("banner").getByText(label, { exact: true }).click();

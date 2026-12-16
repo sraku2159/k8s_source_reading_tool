@@ -6,7 +6,7 @@ import {
   type MantineThemeOverride,
 } from "@mantine/core";
 import { withAlpha } from "./color";
-import { colorRoles, defaultTokens, type ColorRole, type DesignTokens, type SurfaceTokens } from "./tokens";
+import { colorRoles, type ColorRole, type DesignTokens, type SurfaceTokens } from "./tokens";
 
 /**
  * 部品の color、c、bg に書ける色。色の役割（tokens.ts）と、Mantine が画面の色から決める dimmed と inherit と、
@@ -149,6 +149,3 @@ export function cssVariablesFromTokens(tokens: DesignTokens): ConvertCSSVariable
 
 /** MantineProvider に渡す CSS 変数の作り方。テーマに入れたトークンから作るので、テーマと食い違わない。 */
 export const cssVariablesResolver: CSSVariablesResolver = (t) => cssVariablesFromTokens(t.other.tokens);
-
-/** デフォルトのテーマ。 */
-export const theme = themeFromTokens(defaultTokens);
