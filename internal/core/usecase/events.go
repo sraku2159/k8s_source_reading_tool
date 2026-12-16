@@ -70,10 +70,17 @@ type ComponentStateEvent struct {
 	BuildError string    `json:"buildError,omitempty"`
 	Time       time.Time `json:"time"`
 	Reason     string    `json:"reason,omitempty"`
+	// Edit は、最後に成功したビルドに重ねた書き換えの版（Sources の行の Build.Edit）。重ねていなければ空。
+	// 画面が、ビルドし直すときに今の版を引き継ぐのと、全体図に版を出すのに使う。RelayStates では配信するときの値を
+	// 載せる。Sources の行はビルドが成功したあとで置き換わるので、ビルドの成功を知らせる変化には前の版が載ることが
+	// あり、そのあとの起動し直しの変化から新しい版が載る。Start の途中でビルドに失敗したときは Sources の行が
+	// 置き換わらないので、版を重ねずにビルドし直したコンポーネントにも前の版が残ることがある（Sources と同じ）。
+	Edit string `json:"edit,omitempty"`
 }
 
-func componentStateEvent(name domain.ComponentName, state domain.ComponentState, build domain.BuildStatus, at time.Time, reason string) ComponentStateEvent {
+func componentStateEvent(name domain.ComponentName, state domain.ComponentState, build domain.BuildStatus, edit domain.EditVersionID, at time.Time, reason string) ComponentStateEvent {
 	return ComponentStateEvent{
+		Edit:       string(edit),
 		Component:  string(name),
 		State:      string(domain.DisplayState(state, build)),
 		Process:    string(state),
@@ -158,7 +165,7 @@ func (c *Cluster) Status(ctx context.Context) ([]ComponentStateEvent, error) {
 		if err != nil {
 			return nil, fmt.Errorf("last build of %s: %w", name, err)
 		}
-		out = append(out, componentStateEvent(name, state, build, now, ""))
+		out = append(out, componentStateEvent(name, state, build, c.viewEdit(name), now, ""))
 	}
 	return out, nil
 }
@@ -181,7 +188,7 @@ func (c *Cluster) RelayStates(ctx context.Context) (<-chan error, error) {
 		var first error
 		for change := range changes {
 			err := c.publish(ctx, domain.UIEventComponentState,
-				componentStateEvent(change.Component, change.State, change.Build, change.Time, change.Reason))
+				componentStateEvent(change.Component, change.State, change.Build, c.viewEdit(change.Component), change.Time, change.Reason))
 			if err != nil && first == nil && ctx.Err() == nil {
 				first = err
 			}

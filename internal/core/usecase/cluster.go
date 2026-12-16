@@ -363,6 +363,18 @@ func (c *Cluster) setComponentView(name domain.ComponentName, ps domain.Prepared
 	}
 }
 
+// viewEdit は、Sources が返す name の行のビルドに重ねた書き換えの版を返す。行がないか、重ねていなければ空。
+func (c *Cluster) viewEdit(name domain.ComponentName) domain.EditVersionID {
+	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
+	for _, v := range c.view {
+		if v.Component == name {
+			return v.Source.Build.Edit
+		}
+	}
+	return ""
+}
+
 // clonePrepared は、list を、指す先の DependencyEvidence まで複製して返す。返したものを呼び出し側が書き換えても、
 // Cluster が持つものは変わらない。
 func clonePrepared(list []domain.PreparedSource) []domain.PreparedSource {

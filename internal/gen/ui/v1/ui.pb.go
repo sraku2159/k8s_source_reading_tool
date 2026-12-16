@@ -301,9 +301,13 @@ type ComponentState struct {
 	Process string `protobuf:"bytes,3,opt,name=process,proto3" json:"process,omitempty"`
 	Build   string `protobuf:"bytes,4,opt,name=build,proto3" json:"build,omitempty"`
 	// build_error は、最後のビルドが失敗したときの原因の要約。
-	BuildError    string                 `protobuf:"bytes,5,opt,name=build_error,json=buildError,proto3" json:"build_error,omitempty"`
-	Time          *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=time,proto3" json:"time,omitempty"`
-	Reason        string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
+	BuildError string                 `protobuf:"bytes,5,opt,name=build_error,json=buildError,proto3" json:"build_error,omitempty"`
+	Time       *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=time,proto3" json:"time,omitempty"`
+	Reason     string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
+	// edit は、最後に成功したビルドに重ねた書き換えの版の ID。重ねていなければ空。RebuildComponentRequest.edit は
+	// 空なら版を重ねないので、今の版のままビルドし直すときはこれを渡す。StartCluster の途中でビルドに失敗したときは、
+	// 版を重ねずにビルドし直したコンポーネントにも前の版が残ることがある。
+	Edit          string `protobuf:"bytes,8,opt,name=edit,proto3" json:"edit,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -383,6 +387,13 @@ func (x *ComponentState) GetTime() *timestamppb.Timestamp {
 func (x *ComponentState) GetReason() string {
 	if x != nil {
 		return x.Reason
+	}
+	return ""
+}
+
+func (x *ComponentState) GetEdit() string {
+	if x != nil {
+		return x.Edit
 	}
 	return ""
 }
@@ -8855,7 +8866,7 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\n" +
 	"components\x18\x01 \x03(\v2\x1d.kaidoku.ui.v1.ComponentStateR\n" +
 	"components\x12\x1c\n" +
-	"\toperation\x18\x02 \x01(\tR\toperation\"\xdd\x01\n" +
+	"\toperation\x18\x02 \x01(\tR\toperation\"\xf1\x01\n" +
 	"\x0eComponentState\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x18\n" +
@@ -8864,7 +8875,8 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\vbuild_error\x18\x05 \x01(\tR\n" +
 	"buildError\x12.\n" +
 	"\x04time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x16\n" +
-	"\x06reason\x18\a \x01(\tR\x06reason\"\x17\n" +
+	"\x06reason\x18\a \x01(\tR\x06reason\x12\x12\n" +
+	"\x04edit\x18\b \x01(\tR\x04edit\"\x17\n" +
 	"\x15ListComponentsRequest\"R\n" +
 	"\x16ListComponentsResponse\x128\n" +
 	"\n" +

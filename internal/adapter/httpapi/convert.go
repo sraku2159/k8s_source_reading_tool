@@ -19,6 +19,7 @@ func componentStateToProto(e usecase.ComponentStateEvent) *uiv1.ComponentState {
 		BuildError: e.BuildError,
 		Time:       commonproto.TimeToProto(e.Time),
 		Reason:     e.Reason,
+		Edit:       e.Edit,
 	}
 }
 

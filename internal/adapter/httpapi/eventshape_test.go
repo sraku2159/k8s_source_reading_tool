@@ -29,10 +29,10 @@ func TestEventDataMatchesProtoMessages(t *testing.T) {
 		{
 			name: "component-state",
 			v: usecase.ComponentStateEvent{Component: "etcd", State: "build-failed", Process: "stopped", Build: "failed",
-				BuildError: "exit 1", Time: at, Reason: "build"},
+				BuildError: "exit 1", Time: at, Reason: "build", Edit: "e1"},
 			into: &uiv1.ComponentState{},
 			want: &uiv1.ComponentState{Component: "etcd", State: "build-failed", Process: "stopped", Build: "failed",
-				BuildError: "exit 1", Time: timestamppb.New(at), Reason: "build"},
+				BuildError: "exit 1", Time: timestamppb.New(at), Reason: "build", Edit: "e1"},
 		},
 		{
 			name: "cluster-progress",

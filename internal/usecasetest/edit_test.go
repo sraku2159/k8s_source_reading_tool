@@ -10,6 +10,7 @@ import (
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	sourceeditsfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourceedits/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
 // editedKCM は、kube-controller-manager のソースコードを模したファイルを書き換えた中身。
@@ -53,6 +54,7 @@ func TestRebuildEditedOverlaysTheVersion(t *testing.T) {
 	}
 	id := saveKCMEdit(t, edits, src.Resolved.Commit)
 
+	stopRelay := h.relay(ctx)
 	p, err := h.cluster.RebuildEdited(ctx, kcm, domain.Settings{}, id)
 	if err != nil {
 		t.Fatalf("RebuildEdited: %v", err)
@@ -86,6 +88,13 @@ func TestRebuildEditedOverlaysTheVersion(t *testing.T) {
 		t.Errorf("the original file has %q (%v), want it unchanged", b, err)
 	}
 	h.expectAll(ctx, domain.StateRunning)
+	if err := stopRelay(); err != nil {
+		t.Fatalf("relay: %v", err)
+	}
+	// 起動し直したことを知らせる最後の状態の変化は、版を載せる（全体図に版を出すため）。
+	if last := lastComponentState(h, kcm); last.Edit != string(id) {
+		t.Errorf("the last component state of %q has edit %q, want %q", kcm, last.Edit, id)
+	}
 
 	// Sources は、kube-controller-manager の行にだけ版を示す。
 	for _, s := range h.cluster.Sources() {
@@ -99,10 +108,20 @@ func TestRebuildEditedOverlaysTheVersion(t *testing.T) {
 	}
 	// Targets も、追跡するプロセスのビルドに重ねた版を示す（トレースの見出しに残すため）。
 	expectTargetEdit(t, h, id)
+	// Status も示す（画面がビルドし直すときに今の版を引き継ぐため）。
+	expectStatusEdit(t, h, id)
 
 	// Rebuild は版を重ねない。
+	stopRelay = h.relay(ctx)
 	if _, err := h.cluster.Rebuild(ctx, kcm, domain.Settings{}); err != nil {
 		t.Fatalf("Rebuild: %v", err)
+	}
+	h.expectAll(ctx, domain.StateRunning)
+	if err := stopRelay(); err != nil {
+		t.Fatalf("relay: %v", err)
+	}
+	if last := lastComponentState(h, kcm); last.Edit != "" {
+		t.Errorf("after Rebuild, the last component state of %q has edit %q, want none", kcm, last.Edit)
 	}
 	plans = h.observed.planList(kcm)
 	if last := plans[len(plans)-1].Source; last.Edit != "" || last.Overlay != "" {
@@ -112,6 +131,7 @@ func TestRebuildEditedOverlaysTheVersion(t *testing.T) {
 		t.Errorf("after Rebuild, Sources shows edit %q for %q, want none", got.Edit, kcm)
 	}
 	expectTargetEdit(t, h, "")
+	expectStatusEdit(t, h, "")
 
 	// Start もソースを用意し直し、版を重ねずにビルドし直す。
 	if _, err := h.cluster.RebuildEdited(ctx, kcm, domain.Settings{}, id); err != nil {
@@ -227,12 +247,51 @@ func TestRebuildEditedBuildFailureKeepsTheRunningProcess(t *testing.T) {
 	if got := h.cluster.ComponentSettings(kcm); !noFlags(got) {
 		t.Errorf("%q keeps settings %+v, want the default settings", kcm, got)
 	}
+	expectStatusEdit(t, h, "")
 	if _, err := h.cluster.Rebuild(ctx, kcm, domain.Settings{}); err != nil {
 		t.Fatalf("Rebuild after the failure: %v", err)
 	}
 	plans := h.observed.planList(kcm)
 	if last := plans[len(plans)-1].Source; last.Edit != "" {
 		t.Errorf("Rebuild built from edit %q, want none", last.Edit)
+	}
+}
+
+// lastComponentState は、name の最後の状態の変化のイベントを返す。
+func lastComponentState(h *harness, name domain.ComponentName) usecase.ComponentStateEvent {
+	h.t.Helper()
+	var last usecase.ComponentStateEvent
+	found := false
+	for _, e := range h.componentStates() {
+		if e.Component == string(name) {
+			last, found = e, true
+		}
+	}
+	if !found {
+		h.t.Fatalf("no component state event of %q", name)
+	}
+	return last
+}
+
+// expectStatusEdit は、Status が kube-controller-manager の状態にだけ版 want を示すことを確かめる。
+func expectStatusEdit(t *testing.T, h *harness, want domain.EditVersionID) {
+	t.Helper()
+	states, err := h.cluster.Status(t.Context())
+	if err != nil {
+		t.Fatalf("Status: %v", err)
+	}
+	found := false
+	for _, s := range states {
+		w := ""
+		if s.Component == string(kcm) {
+			w, found = string(want), true
+		}
+		if s.Edit != w {
+			t.Errorf("Status: got edit %q for %q, want %q", s.Edit, s.Component, w)
+		}
+	}
+	if !found {
+		t.Errorf("Status has no %q", kcm)
 	}
 }
 
