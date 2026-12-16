@@ -16,7 +16,7 @@ import { useSubmission } from "./useSubmission";
 import { YamlEditor } from "./YamlEditor";
 
 /**
- * データの送信。種類を選ぶとテンプレートをエディタに読み込み、編集した YAML を、選んだ操作（作成、更新、削除）で
+ * データの送信。種類を選ぶとテンプレートをエディタに読み込み、編集した YAML を、選んだ操作（作成、更新、削除、patch、apply）で
  * 送信する。CRD の種類も同じに扱う。種類を選び直すと、エディタの中身はその種類のテンプレートに入れ替わる。
  * YAML のエディタとフォームは、どちらも同じ YAML の文字（manifest）を編集する。フォームは YAML から読んで出すので、
  * 片方の変更はもう片方にそのまま出る。
@@ -181,8 +181,10 @@ function KindPicker({
 }
 
 function OperationPicker({ value, onChange }: { value: Operation; onChange: (op: Operation) => void }) {
+  const note = operations.find((o) => o.value === value)?.note;
   return (
     <Radio.Group
+      description={note}
       label="操作"
       name="operation"
       size="xs"

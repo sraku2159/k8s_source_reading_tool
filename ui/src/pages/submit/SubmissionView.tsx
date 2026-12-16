@@ -80,12 +80,12 @@ function SubmitResult({
   result: SubmitObjectResponse;
   recording: RecordingStatus;
 }) {
-  const label = operations.find((op) => op.value === operation)?.label ?? operation;
+  const done = operations.find((op) => op.value === operation)?.done ?? operation;
   return (
     <Paper component="section" aria-label="送信の結果" withBorder p="sm" radius="sm">
       <Stack gap="sm">
         <Title order={2} size="h3">
-          {label}しました
+          {done}
         </Title>
         {withoutRecording ? (
           <Text size="sm" c="dimmed">
