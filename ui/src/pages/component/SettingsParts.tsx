@@ -55,6 +55,7 @@ export function RebuildControls({
           <Text size="sm" aria-label="変えた値">
             {count > 0 ? `${count} 件の値を変えています。` : "値は変えていません。"}
             ほかの値は、最後のビルドの指定のままビルドし直します。
+            {rebuild.edit ? "読む画面で書き換えた版も重ねたままビルドし直します。" : null}
           </Text>
           <Button onClick={onRebuild} disabled={rebuild.sending} style={{ flex: "none" }}>
             ビルドし直す

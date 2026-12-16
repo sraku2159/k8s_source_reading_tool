@@ -66,14 +66,15 @@ const settings = (init: Init = {}): GetComponentSettingsResponse =>
     ...init,
   });
 
-/** 偽のサーバー。設定値を返し、RebuildComponent の要求を覚える。 */
-function fakeServer(initial: GetComponentSettingsResponse, rebuildError?: ConnectError) {
+/** 偽のサーバー。設定値を返し、RebuildComponent の要求を覚える。edit は kube-apiserver に今重ねている書き換えの版。 */
+function fakeServer(initial: GetComponentSettingsResponse, rebuildError?: ConnectError, edit = "") {
   const feed = createEventFeed();
   const requests: RebuildComponentRequest[] = [];
   let response = initial;
   let reads = 0;
   const transport = createFakeTransport({
     cluster: {
+      getStatus: () => ({ components: [{ component: "kube-apiserver", state: "running", edit }] }),
       getComponentSettings: (req) => {
         expect(req.component).toBe("kube-apiserver");
         reads += 1;
@@ -228,6 +229,55 @@ describe("ComponentSettingsPage", () => {
     expect(screen.getByRole("status").textContent).toBe("ビルドし直して、起動しました。");
   });
 
+  it("keeps the version edited on the reading screen when rebuilding", async () => {
+    const server = fakeServer(settings(), undefined, "e7");
+    renderAt(routes, "/components/kube-apiserver", server.transport);
+    expect((await screen.findByLabelText("変えた値")).textContent).toContain(
+      "読む画面で書き換えた版も重ねたままビルドし直します。",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "ビルドし直す" }));
+    await vi.waitFor(() => expect(server.requests).toHaveLength(1));
+    expect(server.requests[0].edit).toBe("e7");
+  });
+
+  it("layers no version when none is layered now", async () => {
+    const server = fakeServer(settings());
+    renderAt(routes, "/components/kube-apiserver", server.transport);
+    fireEvent.click(await screen.findByRole("button", { name: "ビルドし直す" }));
+    await vi.waitFor(() => expect(server.requests).toHaveLength(1));
+    expect(server.requests[0].edit).toBe("");
+    expect(screen.getByLabelText("変えた値").textContent).not.toContain("書き換えた版");
+  });
+
+  it("does not rebuild when the version layered now cannot be read", async () => {
+    const requests: RebuildComponentRequest[] = [];
+    let down = false;
+    const transport = createFakeTransport({
+      cluster: {
+        getStatus: () => {
+          if (down) {
+            throw new ConnectError("down", Code.Unavailable);
+          }
+          return { components: [] };
+        },
+        getComponentSettings: () => settings(),
+        rebuildComponent: (req) => {
+          requests.push(req);
+          return {};
+        },
+      },
+    });
+    renderAt(routes, "/components/kube-apiserver", transport);
+    const button = await screen.findByRole("button", { name: "ビルドし直す" });
+    // 開いたときは読め、押したときに読めない。
+    down = true;
+    fireEvent.click(button);
+    expect((await screen.findByLabelText("ビルドし直しの失敗")).textContent).toContain(
+      "今の書き換えの版の読み込みに失敗しました",
+    );
+    expect(requests).toHaveLength(0);
+  });
+
   it("says another operation is in progress", async () => {
     const server = fakeServer(settings(), new ConnectError("busy", Code.Aborted));
     renderAt(routes, "/components/kube-apiserver", server.transport);
@@ -301,6 +351,15 @@ describe("FeatureGatesPage", () => {
     // CBORServingAndStorage はデフォルト値（無効）に戻したので指定から外す。設定値は最後のビルドの指定のまま送る。
     expect(req.settings?.featureGates).toEqual({ AllAlpha: true });
     expect(req.settings?.flags).toEqual({ v: "2", profiling: "false" });
+    expect(req.edit).toBe("");
+  });
+
+  it("keeps the version edited on the reading screen when rebuilding", async () => {
+    const server = fakeServer(settings(), undefined, "e7");
+    renderAt(routes, "/components/kube-apiserver/feature-gates", server.transport);
+    fireEvent.click(await screen.findByRole("button", { name: "ビルドし直す" }));
+    await vi.waitFor(() => expect(server.requests).toHaveLength(1));
+    expect(server.requests[0].edit).toBe("e7");
   });
 
   it("is reachable from the component page's navigation", async () => {

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useApi, useEvents } from "../../api/ApiProvider";
-import { rebuildEnd, rebuildErrorMessage, type SettingsInput } from "./settings";
+import { errorText } from "../../api/failure";
+import { useComponentStates } from "../../cluster/useComponentStates";
+import { currentEdit, currentEditErrorMessage, rebuildEnd, rebuildErrorMessage, type SettingsInput } from "./settings";
 
 /** ビルドし直しの進み具合。 */
 export interface RebuildStatus {
@@ -16,7 +18,12 @@ export interface RebuildStatus {
 
 /** ビルドし直しの進み具合と、ビルドし直す操作。 */
 export interface Rebuild extends RebuildStatus {
-  /** settings でビルドし直す。edit は重ねる書き換えの版の ID で、空なら重ねない。 */
+  /** 今重ねている書き換えの版の ID（component-state のイベントで更新する）。重ねていなければ空。 */
+  edit: string;
+  /**
+   * settings でビルドし直す。edit は重ねる書き換えの版の ID で、空なら重ねない。渡さなければ、今重ねている版を
+   * 押したときに GetStatus で読み、その版を重ねたままにする（RebuildComponent は前の版を引き継がないため）。
+   */
   rebuild: (settings: SettingsInput, edit?: string) => void;
 }
 
@@ -27,19 +34,32 @@ export interface Rebuild extends RebuildStatus {
 export function useRebuild(component: string): Rebuild {
   const { cluster } = useApi();
   const [status, setStatus] = useState<RebuildStatus>({ sending: false, waiting: false });
+  const { states } = useComponentStates();
 
-  const rebuild = (settings: SettingsInput, edit = "") => {
+  const rebuild = (settings: SettingsInput, edit?: string) => {
     setStatus({ sending: true, waiting: false });
-    cluster.rebuildComponent({ component, settings, edit }).then(
-      // 応答より先に終わりのイベントが届いていたら（sending が終わっていたら）、その結果を残す。
-      () =>
-        setStatus((prev) =>
-          prev.sending
-            ? { sending: false, waiting: true, notice: "ビルドし直しを始めました。進み具合は上の状態に出ます。" }
-            : prev,
+    const layered =
+      edit !== undefined
+        ? Promise.resolve(edit)
+        : cluster.getStatus({}).then(
+            (res) => currentEdit(res.components, component),
+            (err: unknown) => Promise.reject(new Error(currentEditErrorMessage(err))),
+          );
+    // 失敗は、どちらも画面に出す文を持つ Error にして、最後にまとめて出す。
+    layered
+      .then((e) =>
+        cluster.rebuildComponent({ component, settings, edit: e }).then(
+          // 応答より先に終わりのイベントが届いていたら（sending が終わっていたら）、その結果を残す。
+          () =>
+            setStatus((prev) =>
+              prev.sending
+                ? { sending: false, waiting: true, notice: "ビルドし直しを始めました。進み具合は上の状態に出ます。" }
+                : prev,
+            ),
+          (err: unknown) => Promise.reject(new Error(rebuildErrorMessage(err, e !== ""))),
         ),
-      (err: unknown) => setStatus({ sending: false, waiting: false, error: rebuildErrorMessage(err, edit !== "") }),
-    );
+      )
+      .catch((err: unknown) => setStatus({ sending: false, waiting: false, error: errorText(err) }));
   };
   useEvents("cluster-progress", (p) => {
     const end = rebuildEnd(p, component);
@@ -55,5 +75,5 @@ export function useRebuild(component: string): Rebuild {
         : { sending: false, waiting: false, error: `ビルドし直しに失敗しました: ${end.error}` };
     });
   });
-  return { ...status, rebuild };
+  return { ...status, edit: currentEdit(states, component), rebuild };
 }
