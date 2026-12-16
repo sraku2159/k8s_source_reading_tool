@@ -18,6 +18,8 @@ export interface ComponentState {
   state?: string;
   build?: string;
   buildError?: string;
+  /** 最後に成功したビルドに重ねた書き換えの版の ID。重ねていなければ空（なし）。 */
+  edit?: string;
 }
 
 /** GetStatus の応答。operation は進行中のクラスタの操作の名前（なければ空）。 */
