@@ -264,7 +264,11 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	if err != nil {
 		return err
 	}
-	pods, err := nodePods(opts.nodeBox, dialSandbox, kubeconfig)
+	node, err := nodeOfBox(ctx, net.DefaultResolver, opts.nodeBox)
+	if err != nil {
+		return err
+	}
+	pods, err := nodePods(opts.nodeBox, node.ip, dialSandbox, kubeconfig)
 	if err != nil {
 		return err
 	}
@@ -284,7 +288,7 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	}()
 	// 追跡は、コンポーネントを置いた箱のエージェントが、箱の中で eBPF で行う（docs/decisions/0006-runtime-topology.md、
 	// 0007）。
-	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime, tracer: agenttracer.New(agents), snapshots: agentsnapshots.New(agents), captures: agentcaptures.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig, pods: pods}, ui, log)
+	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime, tracer: agenttracer.New(agents), snapshots: agentsnapshots.New(agents), captures: agentcaptures.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig, pods: pods, node: node}, ui, log)
 	if err != nil {
 		return err
 	}
@@ -303,8 +307,8 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 }
 
 // nodePods は、nodeBox の箱のエージェントのサンドボックスで、模擬する Node に割り当てられた Pod を動かす実装を返す。
-// nodeBox が空なら nil（Pod は動かさない）。
-func nodePods(nodeBox string, dial dialSandboxes, kubeconfig string) (port.PodSimulator, error) {
+// nodeBox が空なら nil（Pod は動かさない）。nodeIP は Pod の status.hostIP に書く。
+func nodePods(nodeBox, nodeIP string, dial dialSandboxes, kubeconfig string) (port.PodSimulator, error) {
 	if nodeBox == "" {
 		return nil, nil
 	}
@@ -316,7 +320,31 @@ func nodePods(nodeBox string, dial dialSandboxes, kubeconfig string) (port.PodSi
 		Config:    kubepods.Config{Kubeconfig: kubeconfig},
 		NodeName:  kubenodes.DefaultNodeName,
 		Sandboxes: sandboxes,
+		HostIP:    nodeIP,
 	})
+}
+
+// hostResolver は、名前から IP を引く（net.Resolver の LookupHost）。
+type hostResolver interface {
+	LookupHost(ctx context.Context, host string) ([]string, error)
+}
+
+// nodeOfBox は、模擬する Node の Box（nodeBox）の IP と、その Node が Pod に配る IP の範囲（nodePodCIDR）を返す。
+// IP は、Box の名前を内側のネットワークで引いた最初の IPv4。nodeBox が空なら空（Node に IP も範囲も書かない）。
+func nodeOfBox(ctx context.Context, r hostResolver, nodeBox string) (simulatedNode, error) {
+	if nodeBox == "" {
+		return simulatedNode{}, nil
+	}
+	addrs, err := r.LookupHost(ctx, nodeBox)
+	if err != nil {
+		return simulatedNode{}, fmt.Errorf("address of box %q: %w", nodeBox, err)
+	}
+	for _, a := range addrs {
+		if ip := net.ParseIP(a); ip != nil && ip.To4() != nil {
+			return simulatedNode{ip: a, podCIDR: nodePodCIDR}, nil
+		}
+	}
+	return simulatedNode{}, fmt.Errorf("address of box %q: no IPv4 address in %v", nodeBox, addrs)
 }
 
 // serveBackendAndAgent は、UI と API のサーバー（ui）と箱のエージェントのサーバー（agentLn）を動かす。どちらかが

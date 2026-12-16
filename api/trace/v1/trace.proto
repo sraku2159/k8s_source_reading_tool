@@ -64,6 +64,10 @@ enum Operation {
   OPERATION_CREATE = 1;
   OPERATION_UPDATE = 2;
   OPERATION_DELETE = 3;
+  // OPERATION_PATCH は、差分を今のオブジェクトに重ねる（kubectl patch）。
+  OPERATION_PATCH = 4;
+  // OPERATION_APPLY は、望む状態として送る（kubectl apply、Server-Side Apply）。
+  OPERATION_APPLY = 5;
 }
 
 // CorrelationKey は、関連付けのキー（domain.CorrelationKey）。kind は関連付けのルールが足せるので、文字列にする

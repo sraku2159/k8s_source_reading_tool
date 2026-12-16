@@ -58,6 +58,8 @@ const operationLabels: Record<Operation, string> = {
   [Operation.CREATE]: "作成",
   [Operation.UPDATE]: "更新",
   [Operation.DELETE]: "削除",
+  [Operation.PATCH]: "patch",
+  [Operation.APPLY]: "apply",
 };
 
 /** 送信の操作の表示名。 */

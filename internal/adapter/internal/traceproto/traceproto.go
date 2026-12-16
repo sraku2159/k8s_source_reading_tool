@@ -19,7 +19,7 @@ import (
 	tracev1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1"
 )
 
-// ErrUnknownOperation は、送信の操作が作成、更新、削除のどれでもないこと。どの domain の誤りに当てるかは、使う側が決める
+// ErrUnknownOperation は、送信の操作が作成、更新、削除、patch、apply のどれでもないこと。どの domain の誤りに当てるかは、使う側が決める
 // （保存形式では受け付けない入力、UI の API では保存先の中身の誤り）。
 var ErrUnknownOperation = errors.New("unknown operation")
 
@@ -27,6 +27,8 @@ var operations = map[domain.Operation]tracev1.Operation{
 	domain.OperationCreate: tracev1.Operation_OPERATION_CREATE,
 	domain.OperationUpdate: tracev1.Operation_OPERATION_UPDATE,
 	domain.OperationDelete: tracev1.Operation_OPERATION_DELETE,
+	domain.OperationPatch:  tracev1.Operation_OPERATION_PATCH,
+	domain.OperationApply:  tracev1.Operation_OPERATION_APPLY,
 }
 
 // OperationToProto は、空の操作を UNSPECIFIED にする。知らない操作なら ErrUnknownOperation を包んだ誤りを返す。

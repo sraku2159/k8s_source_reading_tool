@@ -40,6 +40,8 @@ type SourceView struct {
 	sources    SourceLister
 	browser    port.SourceBrowser
 	navigators CodeNavigatorFactory
+	// edits は書き換えた版の置き場。nil なら版を重ねない（WithEdits）。
+	edits port.SourceEdits
 
 	mu     sync.Mutex
 	open   map[string]*navigatorEntry
@@ -67,10 +69,11 @@ type SourceRequest struct {
 // SourcePage は、開いたファイル。
 type SourcePage struct {
 	Component domain.ComponentName
-	// Path はリポジトリからの相対パス。Definition と Implementations の位置にそのまま使える。
+	// Path はリポジトリからの相対パス。Line と組にして、Definition と Implementations の位置にそのまま使える
+	// （Edited のときも、版の中身の行のまま渡せばよい）。
 	Path string
 	Line int
-	// Content は参照先のコミット（Commit）のファイルの中身。
+	// Content はファイルの中身。Edited が false なら参照先のコミット（Commit）の中身、true なら版の中身。
 	Content []byte
 	Commit  string
 	// Permalink は Line の行の permalink。参照先に permalink を作れるリモートがなければ空。
@@ -78,6 +81,13 @@ type SourcePage struct {
 	// Dirty は、ビルドした作業ツリーにコミットしていない変更があったこと。true のとき、ビルドしたソースの
 	// 行番号（フレームの Line）は、Content と Permalink の行とずれうる。
 	Dirty bool
+	// Edit は、コンポーネントのビルドに重ねた書き換えの版（BuildSource.Edit）。重ねていなければ空。
+	// Edited は、このファイルをその版で書き換えたこと。true のとき、Content は版の中身（ビルドしたソースと同じで、
+	// フレームの Line と行が合う）で、Permalink は Line を書き換えの前の行に戻して作る（戻せない、足した行なら空）。
+	// WithEdits を渡していない SourceView は版を読めないので、Edit が空でなくても Edited は false で、Content は
+	// コミットの中身のまま。そのとき、版で書き換えたファイルでは、フレームの Line と Content の行がずれうる。
+	Edit   domain.EditVersionID
+	Edited bool
 }
 
 // SourceLink は、定義や実装の位置と、その行の permalink（作れなければ空）。
@@ -86,17 +96,31 @@ type SourceLink struct {
 	Permalink string
 }
 
+// SourceViewOption は、NewSourceView に渡す任意の設定。
+type SourceViewOption func(*SourceView)
+
+// WithEdits は、書き換えた版の置き場を渡す。渡すと、書き換えた版を重ねてビルドしたコンポーネントのファイルを、
+// 版の中身で開く（docs/decisions/0029-source-edit-versions.md）。
+func WithEdits(edits port.SourceEdits) SourceViewOption {
+	return func(v *SourceView) { v.edits = edits }
+}
+
 // NewSourceView は SourceView を返す。入力に欠けがあれば error を返す。
-func NewSourceView(sources SourceLister, browser port.SourceBrowser, navigators CodeNavigatorFactory) (*SourceView, error) {
+func NewSourceView(sources SourceLister, browser port.SourceBrowser, navigators CodeNavigatorFactory, opts ...SourceViewOption) (*SourceView, error) {
 	if sources == nil || browser == nil || navigators == nil {
 		return nil, errors.New("source view: sources, browser and navigators are required")
 	}
-	return &SourceView{sources: sources, browser: browser, navigators: navigators, open: map[string]*navigatorEntry{}}, nil
+	v := &SourceView{sources: sources, browser: browser, navigators: navigators, open: map[string]*navigatorEntry{}}
+	for _, o := range opts {
+		o(v)
+	}
+	return v, nil
 }
 
-// Open は、req のファイルを、コンポーネントをビルドした参照先から開く。まだビルドしていないコンポーネントは
-// domain.ErrNotFound、リポジトリの外のファイルは ErrOutsideRepository、パスの形が正しくなければ
-// domain.ErrInvalidPath を返す。
+// Open は、req のファイルを、コンポーネントをビルドした参照先から開く。コンポーネントのビルドに書き換えた版を
+// 重ねていて、版がそのファイルを書き換えていれば、版の中身で開く（WithEdits を渡したときだけ）。
+// まだビルドしていないコンポーネントは domain.ErrNotFound、リポジトリの外のファイルは ErrOutsideRepository、
+// パスの形が正しくなければ domain.ErrInvalidPath を返す。重ねた版が置き場にもうなければ domain.ErrNotFound を返す。
 func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, error) {
 	if req.Line < 1 {
 		return SourcePage{}, fmt.Errorf("source view: line %d: %w", req.Line, domain.ErrInvalidArgument)
@@ -109,13 +133,29 @@ func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, e
 	if err != nil {
 		return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
 	}
-	content, err := v.browser.ReadFile(ctx, build.Resolved, p)
+	ver, err := v.editVersion(ctx, build)
 	if err != nil {
 		return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
 	}
-	link, err := v.permalink(build.Resolved, p, req.Line)
-	if err != nil {
-		return SourcePage{}, err
+	var content []byte
+	line, hasLine := req.Line, true
+	edited, ok := ver.File(p)
+	if ok {
+		// フレームの Line は版の中身の行。permalink は元のコミットの行で作るので、書き換えの前の行に戻す。
+		var lines domain.LineMap
+		if lines, err = v.editedLines(ctx, build.Resolved, edited); err != nil {
+			return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
+		}
+		line, hasLine = lines.Backward(req.Line)
+		content = edited.Content
+	} else if content, err = v.browser.ReadFile(ctx, build.Resolved, p); err != nil {
+		return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
+	}
+	link := ""
+	if hasLine {
+		if link, err = v.permalink(build.Resolved, p, line); err != nil {
+			return SourcePage{}, err
+		}
 	}
 	return SourcePage{
 		Component: req.Component,
@@ -125,7 +165,32 @@ func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, e
 		Commit:    build.Resolved.Commit,
 		Permalink: link,
 		Dirty:     build.Resolved.Dirty,
+		Edit:      build.Edit,
+		Edited:    ok,
 	}, nil
+}
+
+// editVersion は、build に重ねた版を返す。重ねていない、または WithEdits を渡していなければ、どのファイルも
+// 書き換えていないゼロ値を返す。重ねた版が置き場にもうなければ domain.ErrNotFound を返す。
+func (v *SourceView) editVersion(ctx context.Context, build domain.BuildSource) (domain.EditVersion, error) {
+	if build.Edit == "" || v.edits == nil {
+		return domain.EditVersion{}, nil
+	}
+	ver, err := v.edits.Get(ctx, build.Edit)
+	if err != nil {
+		return domain.EditVersion{}, fmt.Errorf("edit %s: %w", build.Edit, err)
+	}
+	return ver, nil
+}
+
+// editedLines は、版で書き換えたファイル f の、参照先のコミットの中身から版の中身への LineMap を返す。
+// 版で足したファイル（コミットにない）は、元の行がないので、どの行も対応しない。
+func (v *SourceView) editedLines(ctx context.Context, src domain.ResolvedSource, f domain.EditedFile) (domain.LineMap, error) {
+	before, err := v.browser.ReadFile(ctx, src, f.Path)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return domain.LineMap{}, err
+	}
+	return domain.NewLineMap(before, f.Content), nil
 }
 
 // ListDir は、component の参照先のコミットのディレクトリ dir（リポジトリからの相対パス。空ならリポジトリの直下）の
@@ -145,7 +210,9 @@ func (v *SourceView) ListDir(ctx context.Context, component domain.ComponentName
 }
 
 // Definition は、component の参照先で pos（SourcePage.Path と行と列）の識別子の定義の位置を返す。
-// リポジトリの外の定義は含めない。
+// リポジトリの外の定義は含めない。ビルドに書き換えた版を重ねていれば（WithEdits を渡したときだけ）、pos と返す位置の
+// 行は Open で開く中身（版の中身）の行で、版で書き換えた行や足した行の pos には何も返さず、版で消した行の位置は
+// 返さない。Implementations と Callers も同じ。
 func (v *SourceView) Definition(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]SourceLink, error) {
 	return v.navigate(ctx, component, pos, port.CodeNavigator.Definition)
 }
@@ -237,24 +304,86 @@ func (v *SourceView) navigate(ctx context.Context, component domain.ComponentNam
 		return nil, fmt.Errorf("source view: %s: %w", component, err)
 	}
 	pos.File = p
+	ver, err := v.editVersion(ctx, build)
+	if err != nil {
+		return nil, fmt.Errorf("source view: %s: %w", component, err)
+	}
+	lines := editedLineMaps{view: v, src: build.Resolved, ver: ver}
+	// 問い合わせはコミットの作業ツリーで答えるので、版の中身の行をコミットの行に戻して聞く。
+	// 戻せない行（版で書き換えた行、足した行）は、元のソースに対応する識別子がないので、何も返さない。
+	line, ok, err := lines.backward(ctx, p, pos.Line)
+	if err != nil {
+		return nil, fmt.Errorf("source view: %s: %w", component, err)
+	}
+	if !ok {
+		return []SourceLink{}, nil
+	}
 	nav, release, err := v.acquire(build.Dir)
 	if err != nil {
 		return nil, err
 	}
-	found, err := query(nav, ctx, pos)
+	found, err := query(nav, ctx, domain.Position{File: p, Line: line, Column: pos.Column})
 	release()
 	if err != nil {
 		return nil, fmt.Errorf("source view: %s: %w", component, err)
 	}
 	links := make([]SourceLink, 0, len(found))
 	for _, f := range found {
+		// 返す位置は、Open で開く中身（版で書き換えたファイルなら版の中身）の行にする。版で消した行は落とす。
+		// permalink はコミットの行で作る。
+		moved, ok, err := lines.forward(ctx, f.File, f.Line)
+		if err != nil {
+			return nil, fmt.Errorf("source view: %s: %w", component, err)
+		}
+		if !ok {
+			continue
+		}
 		link, err := v.permalink(build.Resolved, f.File, f.Line)
 		if err != nil {
 			return nil, err
 		}
+		f.Line = moved
 		links = append(links, SourceLink{Position: f, Permalink: link})
 	}
 	return links, nil
+}
+
+// editedLineMaps は、1回の問い合わせのあいだ、版で書き換えたファイルの LineMap を作って覚えておく。
+// 版で書き換えていないファイルの行は、そのまま返す。列（Column）は移さない（書き換えた行は対応させないので、
+// 対応する行の中身は前と後で同じ）。
+type editedLineMaps struct {
+	view *SourceView
+	src  domain.ResolvedSource
+	ver  domain.EditVersion
+	maps map[string]domain.LineMap
+}
+
+func (m *editedLineMaps) backward(ctx context.Context, p string, line int) (int, bool, error) {
+	return m.move(ctx, p, line, domain.LineMap.Backward)
+}
+
+func (m *editedLineMaps) forward(ctx context.Context, p string, line int) (int, bool, error) {
+	return m.move(ctx, p, line, domain.LineMap.Forward)
+}
+
+func (m *editedLineMaps) move(ctx context.Context, p string, line int, by func(domain.LineMap, int) (int, bool)) (int, bool, error) {
+	f, ok := m.ver.File(p)
+	if !ok {
+		return line, true, nil
+	}
+	lm, ok := m.maps[p]
+	if !ok {
+		var err error
+		if lm, err = m.view.editedLines(ctx, m.src, f); err != nil {
+			return 0, false, err
+		}
+		if m.maps == nil {
+			m.maps = map[string]domain.LineMap{}
+		}
+		m.maps[p] = lm
+	}
+	moved, ok := by(lm, line)
+	return moved, ok, nil
 }
 
 // acquire は root の CodeNavigator を返す（なければ作る）。返した release を、問い合わせが終わったら1回呼ぶ。

@@ -1,4 +1,4 @@
-import type { FrameValues, Value } from "../../gen/common/v1/common_pb";
+import { Space, type FrameValues, type Value } from "../../gen/common/v1/common_pb";
 import { describeValueType, hasUnreadContent } from "../trace/stepValues";
 
 /*
@@ -36,8 +36,8 @@ export function frameVariableGroups(values: Pick<FrameValues, "args" | "locals">
 }
 
 /**
- * 値が置かれている空間。core の値（domain.Value）の Space と PointsTo に合わせる（実験 0027、#555）。値（common.v1.Value）に
- * 空間の項目が入ったら、そこから行に付ける。分からない空間（proto の SPACE_UNSPECIFIED、古い記録）は undefined にする。
+ * 値が置かれている空間。core の値（domain.Value）の Space と PointsTo に合わせる（実験 0027、#555）。値（common.v1.Value）の
+ * space と points_to から行に付ける（variablePlace）。分からない空間（proto の SPACE_UNSPECIFIED、古い記録）は undefined にする。
  *
  * - register: 変数そのものがレジスタにある
  * - stack: その goroutine のスタック
@@ -46,10 +46,9 @@ export function frameVariableGroups(values: Pick<FrameValues, "args" | "locals">
  * - bss: 初期値のないグローバル変数（.bss、.noptrbss）
  * - rodata: 読み出し専用のデータ
  * - text: コード
- * - runtime: ランタイムが自分で管理するメモリ（ほかの goroutine のスタックなど）
  * - other: そのほか（mmap、C のメモリ）
  */
-export type VariableSpace = "register" | "stack" | "heap" | "data" | "bss" | "rodata" | "text" | "runtime" | "other";
+export type VariableSpace = "register" | "stack" | "heap" | "data" | "bss" | "rodata" | "text" | "other";
 
 /** 空間のバッジの文字。 */
 export const variableSpaceLabels: Record<VariableSpace, string> = {
@@ -60,7 +59,6 @@ export const variableSpaceLabels: Record<VariableSpace, string> = {
   bss: "BSS",
   rodata: "rodata",
   text: "コード",
-  runtime: "ランタイム",
   other: "そのほか",
 };
 
@@ -72,6 +70,29 @@ export interface VariablePlace {
   address?: string;
   /** ポインタ、スライス、文字列、map、チャネル、関数、interface の値が指す先の空間。 */
   pointsTo?: VariableSpace;
+}
+
+/** proto の空間から行の空間への対応。SPACE_UNSPECIFIED（分からない、古い記録）は載せず、undefined にする。 */
+const spaceOfProto: Readonly<Partial<Record<Space, VariableSpace>>> = {
+  [Space.REGISTER]: "register",
+  [Space.STACK]: "stack",
+  [Space.HEAP]: "heap",
+  [Space.DATA]: "data",
+  [Space.BSS]: "bss",
+  [Space.RODATA]: "rodata",
+  [Space.TEXT]: "text",
+  [Space.OTHER]: "other",
+};
+
+/** 値の space、address、points_to から、行の空間と番地、指す先の空間を作る。番地が 0 のとき（レジスタ、分からない）は付けない。 */
+export function variablePlace(value: Value): VariablePlace {
+  const space = spaceOfProto[value.space];
+  const pointsTo = spaceOfProto[value.pointsTo];
+  return {
+    ...(space && { space }),
+    ...(value.address !== 0n && { address: `0x${value.address.toString(16)}` }),
+    ...(pointsTo && { pointsTo }),
+  };
 }
 
 /** 空間のバッジ1つ。label はバッジの文字、title はマウスを置いたときに出す説明。 */
@@ -175,7 +196,7 @@ export function variableRow(value: Value, name: string, canLoad: boolean): Varia
     fullText: value.text,
     expandable: value.children.length > 0 || (unread && canLoad),
     loadable: unread && canLoad,
-    place: {},
+    place: variablePlace(value),
   };
   if (value.unreadable !== "") {
     return { ...base, summary: unreadableSummary, state: "unreadable", reason: value.unreadable };
