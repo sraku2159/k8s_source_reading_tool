@@ -43,6 +43,12 @@ type ClusterConfig struct {
 	// ReadFile は、取り出したソースのファイル（.go-version と go.mod）を読む。os.ReadFile と同じく、ないファイルには
 	// fs.ErrNotExist を包んだ誤りを返す。nil なら os.ReadFile。
 	ReadFile func(name string) ([]byte, error)
+	// Edits は、読む画面でソースを書き換えた版の置き場（docs/decisions/0029-source-edit-versions.md）。nil なら
+	// 書き換えた版でビルドし直せない（RebuildEdited は domain.ErrNotReady を返す）。
+	Edits port.SourceEdits
+	// WriteFile は、書き換えた版をビルドに重ねる go build -overlay の JSON を書く。書く先のディレクトリがなければ
+	// 作る。nil なら、os.MkdirAll（0755）のあとに os.WriteFile（0644）。
+	WriteFile func(name string, data []byte) error
 }
 
 // Cluster は、バックエンドで、ソースコードの取得、コンポーネントのビルドと起動、停止、データの初期化を行う
@@ -58,6 +64,8 @@ type ClusterConfig struct {
 type Cluster struct {
 	now           func() time.Time
 	readFile      func(name string) ([]byte, error)
+	writeFile     func(name string, data []byte) error
+	edits         port.SourceEdits
 	fetcher       port.SourceFetcher
 	catalog       port.ComponentCatalog
 	sourceCatalog port.SourceCatalog
@@ -128,9 +136,20 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 	if readFile == nil {
 		readFile = os.ReadFile
 	}
+	writeFile := cfg.WriteFile
+	if writeFile == nil {
+		writeFile = func(name string, data []byte) error {
+			if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+				return err
+			}
+			return os.WriteFile(name, data, 0o644)
+		}
+	}
 	return &Cluster{
 		now:           now,
 		readFile:      readFile,
+		writeFile:     writeFile,
+		edits:         cfg.Edits,
 		fetcher:       cfg.Fetcher,
 		catalog:       cfg.Catalog,
 		sourceCatalog: cfg.SourceCatalog,
@@ -249,8 +268,9 @@ func (c *Cluster) ComponentSettings(name domain.ComponentName) domain.Settings {
 
 // Sources は、コンポーネントごとに、最後に成功したビルドのソース（使っている参照先と、その根拠）を起動の順に返す
 // （要件の「各コンポーネントについて、使っている参照先と、その参照先を選んだ根拠を UI で確認できます」）。
-// すべてのコンポーネントのビルドに成功した Start で全体を置き換え、そのあとの Rebuild はビルドに成功したときに
-// そのコンポーネントの行だけを置き換える。まだ Start が成功していなければ空を返す。操作の途中でも待たずに答える。
+// すべてのコンポーネントのビルドに成功した Start で全体を置き換え、そのあとの Rebuild と RebuildEdited は、
+// ビルドに成功したときにそのコンポーネントの行だけを置き換える（RebuildEdited の行は、重ねた版を
+// Build.Edit に持つ）。まだ Start が成功していなければ空を返す。操作の途中でも待たずに答える。
 func (c *Cluster) Sources() []ComponentSource {
 	c.viewMu.Lock()
 	defer c.viewMu.Unlock()
@@ -426,11 +446,38 @@ func (c *Cluster) build(ctx context.Context, name domain.ComponentName, plan dom
 // Rebuild は、1つのコンポーネントだけを settings でビルドし直して再起動する。ほかのコンポーネントには触らない。
 // ソースコードは、最後に Start で用意した、そのコンポーネントのソースのもの。作業ツリーなら、解決し直して
 // 今の作業ツリーの中身でビルドする（手元の変更を取り込む）。そのとき、定義に依存の規則があれば、依存の情報との
-// 比較もやり直す。それ以外は、Start で取り出したコミットのまま。
+// 比較もやり直す。それ以外は、Start で取り出したコミットのまま。書き換えた版は重ねない（前に RebuildEdited で
+// 重ねていても、元のソースに戻る）。
 // settings は、以降の Start でもこのコンポーネントに使う。まだ Start でビルドしていなければ domain.ErrNotReady、
 // 知らない名前には domain.ErrNotFound を返す。ビルドに失敗したら再起動せず（前のプロセスは動き続ける）、
 // settings も、解決し直したソースも覚えない（Sources も前のまま）。
 func (c *Cluster) Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error) {
+	return c.rebuild(ctx, name, settings, "")
+}
+
+// RebuildEdited は、Rebuild と同じく1つのコンポーネントだけをビルドし直して再起動するが、ソースに書き換えた版
+// edit を重ねる（docs/decisions/0029-source-edit-versions.md）。版のファイルを <WorkDir>/edits/<版の ID>/files に
+// 書き出し、go build -overlay の JSON を <WorkDir>/edits/<版の ID>/overlay.json に置いてビルドに渡す。
+// 版は、そのコンポーネントのソースの参照先と、Start で解決したコミット（作業ツリーなら、解決し直した今の HEAD）
+// のものでなければならない（違えば domain.ErrInvalidArgument）。作業ツリーなら、今の作業ツリーの中身に重ねる。
+// 版にあるファイルは、作業ツリーでコミットしていない変更があっても、版の中身に置き換わる。
+// Sources のそのコンポーネントの行は、Build.Edit に版を持つ。同じソースのほかのコンポーネントと、以降の Rebuild
+// には重ねない。Start もソースを用意し直すので、版を重ねずにビルドする（フェーズ1。版を覚えておいて重ね直すのは
+// ゴールが版を持つようになってから）。
+// edit が空なら domain.ErrInvalidArgument を、Edits がなければ domain.ErrNotReady を、知らない版には
+// domain.ErrNotFound を返す。ほかは Rebuild と同じ。
+func (c *Cluster) RebuildEdited(ctx context.Context, name domain.ComponentName, settings domain.Settings, edit domain.EditVersionID) (domain.Process, error) {
+	if edit == "" {
+		return domain.Process{}, fmt.Errorf("rebuild %s: no edit version: %w", name, domain.ErrInvalidArgument)
+	}
+	if c.edits == nil {
+		return domain.Process{}, fmt.Errorf("rebuild %s with edit %s: no store for edit versions: %w", name, edit, domain.ErrNotReady)
+	}
+	return c.rebuild(ctx, name, settings, edit)
+}
+
+// rebuild は Rebuild と RebuildEdited の中身。edit が空なら版を重ねない。
+func (c *Cluster) rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings, edit domain.EditVersionID) (domain.Process, error) {
 	unlock, err := c.lock(ctx)
 	if err != nil {
 		return domain.Process{}, err
@@ -453,7 +500,15 @@ func (c *Cluster) Rebuild(ctx context.Context, name domain.ComponentName, settin
 			return domain.Process{}, err
 		}
 	}
-	plan, err := c.plan(def, ps.Build)
+	// used は、このビルドに使うソース。版を重ねるときだけ ps と違う。c.built には重ねていない ps を覚える
+	// （同じソースのほかのコンポーネントと、以降の Rebuild に版を持ち込まない）。
+	used := ps
+	if edit != "" {
+		if used, err = c.withEdit(ctx, ps, edit); err != nil {
+			return domain.Process{}, c.step(ctx, StepBuild, string(name), func() error { return err })
+		}
+	}
+	plan, err := c.plan(def, used.Build)
 	if err != nil {
 		return domain.Process{}, c.step(ctx, StepBuild, string(name), func() error { return err })
 	}
@@ -461,11 +516,46 @@ func (c *Cluster) Rebuild(ctx context.Context, name domain.ComponentName, settin
 		return domain.Process{}, err
 	}
 	c.built[def.Source] = ps
-	c.setComponentView(name, ps)
+	c.setComponentView(name, used)
 	c.viewMu.Lock()
 	c.settings[name] = cloneSettings(settings)
 	c.viewMu.Unlock()
 	return c.restart(ctx, def)
+}
+
+// withEdit は、ps に版 id を重ねたソースを返す。版のファイルを書き出し、go build -overlay の JSON を置く。
+func (c *Cluster) withEdit(ctx context.Context, ps domain.PreparedSource, id domain.EditVersionID) (domain.PreparedSource, error) {
+	v, err := c.edits.Get(ctx, id)
+	if err != nil {
+		return domain.PreparedSource{}, fmt.Errorf("edit %s: %w", id, err)
+	}
+	// id はディレクトリの名前に使う。返った版が中身から作った ID と一致すれば、id は中身のハッシュ
+	// （16進数の文字だけ）なので、WorkDir の外を指さない。
+	if err := v.Validate(); err != nil {
+		return domain.PreparedSource{}, fmt.Errorf("edit %s: %w", id, err)
+	}
+	if v.ID != id {
+		return domain.PreparedSource{}, fmt.Errorf("edit %s: the store returned version %s: %w", id, v.ID, domain.ErrInvalidArgument)
+	}
+	if v.Source != ps.Name || v.Commit != ps.Build.Resolved.Commit {
+		return domain.PreparedSource{}, fmt.Errorf("edit %s is for %s at %s, not %s at %s: %w",
+			id, v.Source, v.Commit, ps.Name, ps.Build.Resolved.Commit, domain.ErrInvalidArgument)
+	}
+	dir := filepath.Join(c.workDir, "edits", string(id))
+	files, err := c.edits.Export(ctx, id, filepath.Join(dir, "files"))
+	if err != nil {
+		return domain.PreparedSource{}, fmt.Errorf("edit %s: %w", id, err)
+	}
+	overlay, err := domain.GoOverlayJSON(ps.Build.Dir, files)
+	if err != nil {
+		return domain.PreparedSource{}, fmt.Errorf("edit %s: %w", id, err)
+	}
+	path := filepath.Join(dir, "overlay.json")
+	if err := c.writeFile(path, overlay); err != nil {
+		return domain.PreparedSource{}, fmt.Errorf("edit %s: write the overlay: %w", id, err)
+	}
+	ps.Build.Edit, ps.Build.Overlay = id, path
+	return ps, nil
 }
 
 // RestartComponent は、1つのコンポーネントを、ビルドし直さずに、最後に成功したビルドで起動し直す。ほかの
