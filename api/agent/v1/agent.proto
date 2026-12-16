@@ -129,6 +129,11 @@ message BuildSource {
   kaidoku.common.v1.ResolvedSource resolved = 1;
   string dir = 2;
   string go_version = 3;
+  // edit は、ソースに重ねる書き換えの版の ID（domain.EditVersionID）。書き換えがなければ空。
+  string edit = 4;
+  // overlay は、その版を重ねる go build -overlay の JSON の、ビルドを行うマシンの中の絶対パス。edit が空なら空
+  // （docs/decisions/0029-source-edit-versions.md）。
+  string overlay = 5;
 }
 
 // Command は、ビルドのコマンド（domain.Command のうち、ネットワークを越えて渡せるもの）。

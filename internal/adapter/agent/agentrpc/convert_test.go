@@ -18,8 +18,7 @@ import (
 
 var at = time.Date(2026, 12, 13, 9, 30, 15, 123456789, time.UTC)
 
-// 行き帰りで同じ値に戻ることを、項目をすべて埋めた値とゼロの値で確かめる（BuildSource の Edit と Overlay は
-// .proto に項目を足すまで渡さないので、埋めない）。
+// 行き帰りで同じ値に戻ることを、項目をすべて埋めた値とゼロの値で確かめる。
 func TestRoundTrip(t *testing.T) {
 	plan := domain.BuildPlan{
 		Source: domain.BuildSource{
@@ -28,6 +27,7 @@ func TestRoundTrip(t *testing.T) {
 				Commit: "abc", RemoteURL: "https://example.invalid/k.git", WorkTree: "/src/k", Dirty: true,
 			},
 			Dir: "/src/k", GoVersion: "1.26.2",
+			Edit: "e1", Overlay: "/work/edits/e1/overlay.json",
 		},
 		Target:  "cmd/kube-scheduler",
 		Command: domain.Command{Args: []string{"make", "WHAT=cmd/kube-scheduler"}, Env: []string{"A=1"}, Dir: "/src/k"},
