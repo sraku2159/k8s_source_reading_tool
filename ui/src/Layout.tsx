@@ -9,13 +9,15 @@ import {
   Text,
   em,
   getBreakpointValue,
+  useMantineColorScheme,
   useMantineTheme,
   type AppShellProps,
   type NavLinkProps,
 } from "@mantine/core";
-import { useDisclosure, useMediaQuery } from "@mantine/hooks";
+import { useDisclosure, useHotkeys, useMediaQuery } from "@mantine/hooks";
 import type { TablerIcon } from "@tabler/icons-react";
 import IconCamera from "@tabler/icons-react/icons/IconCamera";
+import IconCommand from "@tabler/icons-react/icons/IconCommand";
 import IconLayoutSidebarLeftCollapse from "@tabler/icons-react/icons/IconLayoutSidebarLeftCollapse";
 import IconLayoutSidebarLeftExpand from "@tabler/icons-react/icons/IconLayoutSidebarLeftExpand";
 import IconPlayerPause from "@tabler/icons-react/icons/IconPlayerPause";
@@ -24,10 +26,14 @@ import IconSend from "@tabler/icons-react/icons/IconSend";
 import IconTopologyStar3 from "@tabler/icons-react/icons/IconTopologyStar3";
 import IconZoomCode from "@tabler/icons-react/icons/IconZoomCode";
 import { Fragment, type CSSProperties } from "react";
-import { Link, Outlet, useLocation, useMatches } from "react-router";
+import { Link, Outlet, useLocation, useMatches, useNavigate } from "react-router";
 import { goalTrail } from "./goals";
-import { ColorSchemeControl } from "./ui/ColorSchemeControl";
+import { ColorSchemeControl, colorSchemeChoices, isColorScheme } from "./ui/ColorSchemeControl";
+import { CommandList } from "./ui/CommandList";
+import { buildCommands } from "./ui/commands";
+import { useTone } from "./ui/ToneContext";
 import { ToneControl } from "./ui/ToneControl";
+import { toneIds, tones, type ToneId } from "./ui/tones";
 import { goalBarHeight, headerHeight, navRailWidth, navWidth } from "./ui/chrome";
 import { useNavCollapsed } from "./ui/navCollapse";
 
@@ -122,8 +128,54 @@ const railLinkStyles: NavLinkProps["styles"] = {
  */
 const navIconSize = 20;
 
+const isToneId = (v: string): v is ToneId => toneIds.some((id) => id === v);
+
 /**
- * すべてのページの外枠。上にヘッダー（左にメニューの開閉、右端に画面の色の切り替え）、左にナビ、本文の頭にゴールの
+ * 操作の一覧を開くボタンと、Cmd+K（Windows と Linux では Ctrl+K）。入力欄で文字を打っているときも開く。
+ * Monaco Editor の中では Monaco のキー操作が先に動くことがあるので、ボタンからも開けるようにする。
+ */
+function CommandListLauncher({ menuCollapsed, toggleMenu }: { menuCollapsed: boolean; toggleMenu: () => void }) {
+  const [opened, { open, close, toggle }] = useDisclosure(false);
+  const navigate = useNavigate();
+  const { setColorScheme } = useMantineColorScheme();
+  const { choose } = useTone();
+  useHotkeys([["mod+K", toggle]], []);
+  const commands = buildCommands({
+    pages: navItems,
+    navigate: (to) => void navigate(to, { viewTransition: true }),
+    colorSchemes: colorSchemeChoices,
+    setColorScheme: (v) => {
+      if (isColorScheme(v)) {
+        setColorScheme(v);
+      }
+    },
+    tones,
+    setTone: (id) => {
+      if (isToneId(id)) {
+        choose(id);
+      }
+    },
+    menuCollapsed,
+    toggleMenu,
+  });
+  return (
+    <>
+      <ActionIcon
+        color="neutral"
+        size="md"
+        onClick={open}
+        aria-label="操作の一覧を開く"
+        title="操作の一覧（Cmd+K か Ctrl+K）"
+      >
+        <IconCommand size={18} stroke={1.6} aria-hidden />
+      </ActionIcon>
+      <CommandList commands={commands} opened={opened} onClose={close} />
+    </>
+  );
+}
+
+/**
+ * すべてのページの外枠。上にヘッダー（左にメニューの開閉、右端に操作の一覧のボタンと、色調と画面の色の切り替え）、左にナビ、本文の頭にゴールの
  * 一覧を置く。広い画面では、ナビをアイコンだけに畳んで本文を広く使える。畳んだかどうかはブラウザに残す。狭い画面では
  * ナビをヘッダーのボタンで開き、ラベルを付けて出す。
  */
@@ -163,6 +215,7 @@ export function Layout() {
             kaidoku-dev
           </Anchor>
           <Group ml="auto" gap="xs">
+            <CommandListLauncher menuCollapsed={collapsed} toggleMenu={toggleCollapsed} />
             <ToneControl />
             <ColorSchemeControl />
           </Group>
