@@ -12,7 +12,7 @@ import (
 
 // TestOperationRoundTrip は、操作の変換が往復で元に戻り、空の操作が UNSPECIFIED になることを確かめる。
 func TestOperationRoundTrip(t *testing.T) {
-	for _, op := range []domain.Operation{"", domain.OperationCreate, domain.OperationUpdate, domain.OperationDelete} {
+	for _, op := range []domain.Operation{"", domain.OperationCreate, domain.OperationUpdate, domain.OperationDelete, domain.OperationPatch, domain.OperationApply} {
 		p, err := OperationToProto(op)
 		if err != nil {
 			t.Fatalf("OperationToProto(%q) = %v", op, err)
@@ -29,9 +29,9 @@ func TestOperationRoundTrip(t *testing.T) {
 // TestUnknownOperation は、知らない操作が ErrUnknownOperation になり、domain の誤りを含まないことを確かめる
 // （どの domain の誤りに当てるかは使う側が決めるため）。
 func TestUnknownOperation(t *testing.T) {
-	_, err := SubmittedObjectToProto(domain.SubmittedObject{Operation: "patch"})
+	_, err := SubmittedObjectToProto(domain.SubmittedObject{Operation: "scale"})
 	if !errors.Is(err, ErrUnknownOperation) || errors.Is(err, domain.ErrInvalidArgument) {
-		t.Errorf("SubmittedObjectToProto(patch) = %v, want ErrUnknownOperation only", err)
+		t.Errorf("SubmittedObjectToProto(scale) = %v, want ErrUnknownOperation only", err)
 	}
 	_, err = HeaderFromProto(&tracev1.Header{Object: &tracev1.SubmittedObject{Operation: tracev1.Operation(99)}})
 	if !errors.Is(err, ErrUnknownOperation) {

@@ -30,6 +30,8 @@ describe("operationLabel", () => {
   it("names the operations", () => {
     expect(operationLabel(Operation.CREATE)).toBe("作成");
     expect(operationLabel(Operation.DELETE)).toBe("削除");
+    expect(operationLabel(Operation.PATCH)).toBe("patch");
+    expect(operationLabel(Operation.APPLY)).toBe("apply");
     expect(operationLabel(undefined)).toBe("");
   });
 });
