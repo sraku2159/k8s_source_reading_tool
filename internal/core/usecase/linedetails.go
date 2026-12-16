@@ -15,29 +15,60 @@ import (
 // （Issue #380）。行を変更した PR とその KEP は port.LineInfoSource、行で判定している feature gate の参照先での
 // デフォルト値、段階、KEP は port.FeatureGateSource から返す。2つは別に問い合わせるので、片方の取得元が失敗しても
 // もう片方は返せる。
+//
+// コンポーネントのビルドに書き換えた版を重ねていれば（WithLineDetailsEdits を渡したときだけ）、行は SourceView.Open で
+// 開く中身（版で書き換えたファイルなら版の中身）の行とみなす。
 type LineDetails struct {
 	sources SourceLister
 	browser port.SourceBrowser
 	info    port.LineInfoSource
 	gates   port.FeatureGateSource
+	edits   port.SourceEdits
+}
+
+// LineDetailsOption は、NewLineDetails に渡す任意の設定。
+type LineDetailsOption func(*LineDetails)
+
+// WithLineDetailsEdits は、書き換えた版の置き場を渡す（SourceView の WithEdits と同じ置き場を渡す）。
+func WithLineDetailsEdits(edits port.SourceEdits) LineDetailsOption {
+	return func(d *LineDetails) { d.edits = edits }
 }
 
 // NewLineDetails は LineDetails を返す。入力に欠けがあれば error を返す。
-func NewLineDetails(sources SourceLister, browser port.SourceBrowser, info port.LineInfoSource, gates port.FeatureGateSource) (*LineDetails, error) {
+func NewLineDetails(sources SourceLister, browser port.SourceBrowser, info port.LineInfoSource, gates port.FeatureGateSource, opts ...LineDetailsOption) (*LineDetails, error) {
 	if sources == nil || browser == nil || info == nil || gates == nil {
 		return nil, errors.New("line details: sources, browser, info and gates are required")
 	}
-	return &LineDetails{sources: sources, browser: browser, info: info, gates: gates}, nil
+	d := &LineDetails{sources: sources, browser: browser, info: info, gates: gates}
+	for _, o := range opts {
+		o(d)
+	}
+	return d, nil
 }
 
 // Info は、component の参照先で path（リポジトリからの相対パス、SourcePage.Path）の line 行目を変更した PR と、
 // その PR に書かれた KEP を返す。まだビルドしていないコンポーネントには domain.ErrNotFound を返す。
+// 版で書き換えたファイルでは、行を書き換えの前の行に戻して問い合わせる。版で書き換えた行と足した行は、どの PR も
+// 変えていないので、空を返す。
 func (d *LineDetails) Info(ctx context.Context, component domain.ComponentName, path string, line int) (domain.LineInfo, error) {
-	src, p, err := d.locate(component, path, line)
+	build, p, err := d.locate(component, path, line)
 	if err != nil {
 		return domain.LineInfo{}, err
 	}
-	info, err := d.info.ForLine(ctx, src, p, line)
+	ver, err := editVersionOf(ctx, d.edits, build)
+	if err != nil {
+		return domain.LineInfo{}, fmt.Errorf("line details: %s: %w", component, err)
+	}
+	if f, ok := ver.File(p); ok {
+		lines, err := editedLineMap(ctx, d.browser, build.Resolved, f)
+		if err != nil {
+			return domain.LineInfo{}, fmt.Errorf("line details: %s %s: %w", component, p, err)
+		}
+		if line, ok = lines.Backward(line); !ok {
+			return domain.LineInfo{}, nil
+		}
+	}
+	info, err := d.info.ForLine(ctx, build.Resolved, p, line)
 	if err != nil {
 		return domain.LineInfo{}, fmt.Errorf("line details: %s %s:%d: %w", component, p, line, err)
 	}
@@ -47,14 +78,21 @@ func (d *LineDetails) Info(ctx context.Context, component domain.ComponentName, 
 // FeatureGates は、component の参照先で path の line 行目が判定している feature gate を、行に出てくる順に返す。
 // 判定していなければ空を返す。行の中の `.Enabled(<パッケージ>.<名前>)` の形の名前（FeatureGateNames）のうち、
 // 参照先の feature gate として引けたものだけを返し、引けない名前（domain.ErrNotFound）は feature gate ではないとみなす。
-// 行がファイルの外なら domain.ErrInvalidArgument を返す。
+// 行がファイルの外なら domain.ErrInvalidArgument を返す。版で書き換えたファイルでは、版の中身の行を読む。
 func (d *LineDetails) FeatureGates(ctx context.Context, component domain.ComponentName, path string, line int) ([]domain.FeatureGate, error) {
-	src, p, err := d.locate(component, path, line)
+	build, p, err := d.locate(component, path, line)
 	if err != nil {
 		return nil, err
 	}
-	content, err := d.browser.ReadFile(ctx, src, p)
+	src := build.Resolved
+	ver, err := editVersionOf(ctx, d.edits, build)
 	if err != nil {
+		return nil, fmt.Errorf("line details: %s: %w", component, err)
+	}
+	var content []byte
+	if f, ok := ver.File(p); ok {
+		content = f.Content
+	} else if content, err = d.browser.ReadFile(ctx, src, p); err != nil {
 		return nil, fmt.Errorf("line details: %s %s: %w", component, p, err)
 	}
 	text, ok := lineOf(content, line)
@@ -75,20 +113,20 @@ func (d *LineDetails) FeatureGates(ctx context.Context, component domain.Compone
 	return out, nil
 }
 
-// locate は、component の最後のビルドの参照先と、確かめた path を返す。
-func (d *LineDetails) locate(component domain.ComponentName, path string, line int) (domain.ResolvedSource, string, error) {
+// locate は、component の最後のビルドのソースと、確かめた path を返す。
+func (d *LineDetails) locate(component domain.ComponentName, path string, line int) (domain.BuildSource, string, error) {
 	if line < 1 {
-		return domain.ResolvedSource{}, "", fmt.Errorf("line details: line %d: %w", line, domain.ErrInvalidArgument)
+		return domain.BuildSource{}, "", fmt.Errorf("line details: line %d: %w", line, domain.ErrInvalidArgument)
 	}
 	build, err := lastBuild(d.sources, component)
 	if err != nil {
-		return domain.ResolvedSource{}, "", fmt.Errorf("line details: %w", err)
+		return domain.BuildSource{}, "", fmt.Errorf("line details: %w", err)
 	}
 	p, err := domain.CleanRepoPath(path)
 	if err != nil {
-		return domain.ResolvedSource{}, "", fmt.Errorf("line details: %s: %w", component, err)
+		return domain.BuildSource{}, "", fmt.Errorf("line details: %s: %w", component, err)
 	}
-	return build.Resolved, p, nil
+	return build, p, nil
 }
 
 // featureGateCheck は、feature gate を判定する呼び出し `.Enabled(<パッケージ>.<名前>)` と `.Enabled(<名前>)`。

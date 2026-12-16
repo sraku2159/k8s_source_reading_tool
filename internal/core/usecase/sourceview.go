@@ -133,7 +133,7 @@ func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, e
 	if err != nil {
 		return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
 	}
-	ver, err := v.editVersion(ctx, build)
+	ver, err := editVersionOf(ctx, v.edits, build)
 	if err != nil {
 		return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
 	}
@@ -143,7 +143,7 @@ func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, e
 	if ok {
 		// フレームの Line は版の中身の行。permalink は元のコミットの行で作るので、書き換えの前の行に戻す。
 		var lines domain.LineMap
-		if lines, err = v.editedLines(ctx, build.Resolved, edited); err != nil {
+		if lines, err = editedLineMap(ctx, v.browser, build.Resolved, edited); err != nil {
 			return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
 		}
 		line, hasLine = lines.Backward(req.Line)
@@ -168,29 +168,6 @@ func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, e
 		Edit:      build.Edit,
 		Edited:    ok,
 	}, nil
-}
-
-// editVersion は、build に重ねた版を返す。重ねていない、または WithEdits を渡していなければ、どのファイルも
-// 書き換えていないゼロ値を返す。重ねた版が置き場にもうなければ domain.ErrNotFound を返す。
-func (v *SourceView) editVersion(ctx context.Context, build domain.BuildSource) (domain.EditVersion, error) {
-	if build.Edit == "" || v.edits == nil {
-		return domain.EditVersion{}, nil
-	}
-	ver, err := v.edits.Get(ctx, build.Edit)
-	if err != nil {
-		return domain.EditVersion{}, fmt.Errorf("edit %s: %w", build.Edit, err)
-	}
-	return ver, nil
-}
-
-// editedLines は、版で書き換えたファイル f の、参照先のコミットの中身から版の中身への LineMap を返す。
-// 版で足したファイル（コミットにない）は、元の行がないので、どの行も対応しない。
-func (v *SourceView) editedLines(ctx context.Context, src domain.ResolvedSource, f domain.EditedFile) (domain.LineMap, error) {
-	before, err := v.browser.ReadFile(ctx, src, f.Path)
-	if err != nil && !errors.Is(err, domain.ErrNotFound) {
-		return domain.LineMap{}, err
-	}
-	return domain.NewLineMap(before, f.Content), nil
 }
 
 // ListDir は、component の参照先のコミットのディレクトリ dir（リポジトリからの相対パス。空ならリポジトリの直下）の
@@ -304,11 +281,11 @@ func (v *SourceView) navigate(ctx context.Context, component domain.ComponentNam
 		return nil, fmt.Errorf("source view: %s: %w", component, err)
 	}
 	pos.File = p
-	ver, err := v.editVersion(ctx, build)
+	ver, err := editVersionOf(ctx, v.edits, build)
 	if err != nil {
 		return nil, fmt.Errorf("source view: %s: %w", component, err)
 	}
-	lines := editedLineMaps{view: v, src: build.Resolved, ver: ver}
+	lines := editedLineMaps{browser: v.browser, src: build.Resolved, ver: ver}
 	// 問い合わせはコミットの作業ツリーで答えるので、版の中身の行をコミットの行に戻して聞く。
 	// 戻せない行（版で書き換えた行、足した行）は、元のソースに対応する識別子がないので、何も返さない。
 	line, ok, err := lines.backward(ctx, p, pos.Line)
@@ -352,10 +329,10 @@ func (v *SourceView) navigate(ctx context.Context, component domain.ComponentNam
 // 版で書き換えていないファイルの行は、そのまま返す。列（Column）は移さない（書き換えた行は対応させないので、
 // 対応する行の中身は前と後で同じ）。
 type editedLineMaps struct {
-	view *SourceView
-	src  domain.ResolvedSource
-	ver  domain.EditVersion
-	maps map[string]domain.LineMap
+	browser port.SourceBrowser
+	src     domain.ResolvedSource
+	ver     domain.EditVersion
+	maps    map[string]domain.LineMap
 }
 
 func (m *editedLineMaps) backward(ctx context.Context, p string, line int) (int, bool, error) {
@@ -374,7 +351,7 @@ func (m *editedLineMaps) move(ctx context.Context, p string, line int, by func(d
 	lm, ok := m.maps[p]
 	if !ok {
 		var err error
-		if lm, err = m.view.editedLines(ctx, m.src, f); err != nil {
+		if lm, err = editedLineMap(ctx, m.browser, m.src, f); err != nil {
 			return 0, false, err
 		}
 		if m.maps == nil {
