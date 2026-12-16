@@ -7275,9 +7275,13 @@ type OpenSourceResponse struct {
 	Edit string `protobuf:"bytes,9,opt,name=edit,proto3" json:"edit,omitempty"`
 	// edited は、このファイルを edit の版で書き換えたこと。true のとき、content は版の中身（ビルドしたソースと同じで、
 	// line と行が合う）で、permalink は書き換えの前の行を指す（足した行なら空）。
-	Edited        bool `protobuf:"varint,10,opt,name=edited,proto3" json:"edited,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Edited bool `protobuf:"varint,10,opt,name=edited,proto3" json:"edited,omitempty"`
+	// original_content は、edited が true のときだけ、版を重ねない参照先のファイルの中身（UTF-8。edited が false の
+	// ときに content に入るものと同じ）。版で足したファイルなら空。content と並べて、書き換えた行を示すのに使う。
+	// edited が false なら空（content がそのまま版を重ねない中身）。
+	OriginalContent string `protobuf:"bytes,11,opt,name=original_content,json=originalContent,proto3" json:"original_content,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *OpenSourceResponse) Reset() {
@@ -7378,6 +7382,13 @@ func (x *OpenSourceResponse) GetEdited() bool {
 		return x.Edited
 	}
 	return false
+}
+
+func (x *OpenSourceResponse) GetOriginalContent() string {
+	if x != nil {
+		return x.OriginalContent
+	}
+	return ""
 }
 
 // SourcePosition は、参照先のリポジトリの中の位置。行は 1 から、列は行の頭からのバイトの位置で 1 から数える。
@@ -9291,7 +9302,7 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x11OpenSourceRequest\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x12\n" +
 	"\x04file\x18\x02 \x01(\tR\x04file\x12\x12\n" +
-	"\x04line\x18\x03 \x01(\x03R\x04line\"\x9b\x02\n" +
+	"\x04line\x18\x03 \x01(\x03R\x04line\"\xc6\x02\n" +
 	"\x12OpenSourceResponse\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x12\n" +
@@ -9303,7 +9314,8 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x12outside_repository\x18\b \x01(\bR\x11outsideRepository\x12\x12\n" +
 	"\x04edit\x18\t \x01(\tR\x04edit\x12\x16\n" +
 	"\x06edited\x18\n" +
-	" \x01(\bR\x06edited\"P\n" +
+	" \x01(\bR\x06edited\x12)\n" +
+	"\x10original_content\x18\v \x01(\tR\x0foriginalContent\"P\n" +
 	"\x0eSourcePosition\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
 	"\x04line\x18\x02 \x01(\x03R\x04line\x12\x16\n" +
