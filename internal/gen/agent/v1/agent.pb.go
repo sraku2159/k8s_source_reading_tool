@@ -347,10 +347,15 @@ func (*Heartbeat) Descriptor() ([]byte, []int) {
 
 // BuildSource は、ビルドに使うソース（domain.BuildSource）。
 type BuildSource struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Resolved      *v1.ResolvedSource     `protobuf:"bytes,1,opt,name=resolved,proto3" json:"resolved,omitempty"`
-	Dir           string                 `protobuf:"bytes,2,opt,name=dir,proto3" json:"dir,omitempty"`
-	GoVersion     string                 `protobuf:"bytes,3,opt,name=go_version,json=goVersion,proto3" json:"go_version,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Resolved  *v1.ResolvedSource     `protobuf:"bytes,1,opt,name=resolved,proto3" json:"resolved,omitempty"`
+	Dir       string                 `protobuf:"bytes,2,opt,name=dir,proto3" json:"dir,omitempty"`
+	GoVersion string                 `protobuf:"bytes,3,opt,name=go_version,json=goVersion,proto3" json:"go_version,omitempty"`
+	// edit は、ソースに重ねる書き換えの版の ID（domain.EditVersionID）。書き換えがなければ空。
+	Edit string `protobuf:"bytes,4,opt,name=edit,proto3" json:"edit,omitempty"`
+	// overlay は、その版を重ねる go build -overlay の JSON の、ビルドを行うマシンの中の絶対パス。edit が空なら空
+	// （docs/decisions/0029-source-edit-versions.md）。
+	Overlay       string `protobuf:"bytes,5,opt,name=overlay,proto3" json:"overlay,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -402,6 +407,20 @@ func (x *BuildSource) GetDir() string {
 func (x *BuildSource) GetGoVersion() string {
 	if x != nil {
 		return x.GoVersion
+	}
+	return ""
+}
+
+func (x *BuildSource) GetEdit() string {
+	if x != nil {
+		return x.Edit
+	}
+	return ""
+}
+
+func (x *BuildSource) GetOverlay() string {
+	if x != nil {
+		return x.Overlay
 	}
 	return ""
 }
@@ -5736,12 +5755,14 @@ var File_agent_v1_agent_proto protoreflect.FileDescriptor
 const file_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"\x14agent/v1/agent.proto\x12\x10kaidoku.agent.v1\x1a\x16common/v1/common.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\v\n" +
-	"\tHeartbeat\"}\n" +
+	"\tHeartbeat\"\xab\x01\n" +
 	"\vBuildSource\x12=\n" +
 	"\bresolved\x18\x01 \x01(\v2!.kaidoku.common.v1.ResolvedSourceR\bresolved\x12\x10\n" +
 	"\x03dir\x18\x02 \x01(\tR\x03dir\x12\x1d\n" +
 	"\n" +
-	"go_version\x18\x03 \x01(\tR\tgoVersion\"A\n" +
+	"go_version\x18\x03 \x01(\tR\tgoVersion\x12\x12\n" +
+	"\x04edit\x18\x04 \x01(\tR\x04edit\x12\x18\n" +
+	"\aoverlay\x18\x05 \x01(\tR\aoverlay\"A\n" +
 	"\aCommand\x12\x12\n" +
 	"\x04args\x18\x01 \x03(\tR\x04args\x12\x10\n" +
 	"\x03env\x18\x02 \x03(\tR\x03env\x12\x10\n" +
