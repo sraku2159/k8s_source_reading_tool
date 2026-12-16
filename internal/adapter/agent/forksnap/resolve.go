@@ -1,12 +1,6 @@
 package forksnap
 
 import (
-	"bufio"
-	"debug/elf"
-	"fmt"
-	"strconv"
-	"strings"
-
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 )
 
@@ -65,38 +59,4 @@ func (s *symbols) entries(functions []string) (map[uint64]string, error) {
 		}
 	}
 	return out, nil
-}
-
-// loadBias は、リンクしたときの番地に足すと実行中の番地になる値を返す。PIE でないバイナリ（Go のデフォルト）は 0。
-// PIE では、/proc/<pid>/maps の、実行ファイル exe の位置 0 から始まるマッピングの先頭から、位置 0 を載せる PT_LOAD の
-// 番地を引く。
-func loadBias(f *elf.File, maps, exe string) (uint64, error) {
-	if f.Type != elf.ET_DYN {
-		return 0, nil
-	}
-	var vaddr uint64
-	found := false
-	for _, p := range f.Progs {
-		if p.Type == elf.PT_LOAD && p.Off == 0 {
-			vaddr, found = p.Vaddr, true
-			break
-		}
-	}
-	if !found {
-		return 0, fmt.Errorf("forksnap: no PT_LOAD at offset 0")
-	}
-	sc := bufio.NewScanner(strings.NewReader(maps))
-	for sc.Scan() {
-		// 例: 55d0c0a00000-55d0c0a20000 r--p 00000000 08:01 123 /usr/bin/x
-		fields := strings.Fields(sc.Text())
-		if len(fields) < 6 || fields[5] != exe || fields[2] != "00000000" {
-			continue
-		}
-		start, err := strconv.ParseUint(strings.SplitN(fields[0], "-", 2)[0], 16, 64)
-		if err != nil {
-			return 0, fmt.Errorf("forksnap: maps: %w", err)
-		}
-		return start - vaddr&^0xfff, nil
-	}
-	return 0, fmt.Errorf("forksnap: %s is not mapped", exe)
 }

@@ -4,7 +4,6 @@ package forksnap
 
 import (
 	"context"
-	"debug/elf"
 	"errors"
 	"fmt"
 	"os"
@@ -16,6 +15,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/loadbias"
 )
 
 // cloneFlags はスナップショットを作る clone の引数。CLONE_PARENT で子プロセスの親を対象の親にし（対象の子のゾンビにしない）、
@@ -47,7 +48,7 @@ func Start(ctx context.Context, pid int, binary string, opts Options) (*Session,
 	if err != nil {
 		return nil, err
 	}
-	bias, err := biasOf(pid, binary)
+	bias, err := loadbias.Of(pid, binary)
 	if err != nil {
 		syms.close()
 		return nil, err
@@ -157,26 +158,6 @@ func (s *Session) do(ctx context.Context, r request) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-}
-
-func biasOf(pid int, binary string) (uint64, error) {
-	f, err := elf.Open(binary)
-	if err != nil {
-		return 0, err
-	}
-	defer f.Close()
-	if f.Type != elf.ET_DYN {
-		return 0, nil
-	}
-	maps, err := os.ReadFile(fmt.Sprintf("/proc/%d/maps", pid))
-	if err != nil {
-		return 0, err
-	}
-	exe, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid))
-	if err != nil {
-		return 0, err
-	}
-	return loadBias(f, string(maps), exe)
 }
 
 // breakpoint は置いた int3 の1つ。
