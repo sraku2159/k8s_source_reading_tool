@@ -220,7 +220,7 @@ func TestSetContentAndClearContent(t *testing.T) {
 	}
 }
 
-// gopls を起動し直しても、SetContent で渡した中身を開き直す。
+// gopls を起動し直しても、SetContent で渡した中身を開き直す。開き直すのは initialized を送ったあと。
 func TestSetContentSurvivesRestart(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "requests.log")
 	n := newFake(t, writeModule(t), "utf-8", "", fakeEnv+"_LOG="+log)
@@ -234,11 +234,16 @@ func TestSetContentSurvivesRestart(t *testing.T) {
 		t.Fatalf("Definition in the added file after a restart: %v", err)
 	}
 	lines := readLog(t, log)
-	if got := slices.Index(lines[1:], "initialize"); got < 0 {
+	restart := slices.Index(lines[1:], "initialize") + 1
+	if restart < 1 {
 		t.Fatalf("gopls was not restarted:\n%q", lines)
 	}
 	if got := strings.Count(strings.Join(lines, "\n")+"\n", "textDocument/didOpen\n"); got != 2 {
 		t.Errorf("didOpen was sent %d times, want once per process:\n%q", got, lines)
+	}
+	after := lines[restart:]
+	if open, init := slices.Index(after, "textDocument/didOpen"), slices.Index(after, "initialized"); open < init {
+		t.Errorf("didOpen was sent before initialized after the restart:\n%q", after)
 	}
 }
 
@@ -248,17 +253,55 @@ func TestSetContentRejectsPathsOutside(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("package outside\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, filepath.Join(root, "nav", "link.go")); err != nil {
-		t.Fatal(err)
+	links := map[string]string{
+		"nav/link.go":     outside,                               // 外のファイル
+		"nav/dangling.go": filepath.Join(t.TempDir(), "none.go"), // 宛先のないリンク
+		"outdir":          filepath.Dir(outside),                 // 外のディレクトリ
+	}
+	for name, target := range links {
+		if err := os.Symlink(target, filepath.Join(root, filepath.FromSlash(name))); err != nil {
+			t.Fatal(err)
+		}
 	}
 	n := newFake(t, root, "utf-8", "")
-	for _, p := range []string{"../outside.go", "/etc/passwd", "nav/link.go"} {
+	for _, p := range []string{"../outside.go", "/etc/passwd", "nav/link.go", "nav/dangling.go", "outdir/new.go", "outdir/sub/new.go"} {
 		if err := n.SetContent(ctx(t), p, []byte("package nav\n")); !errors.Is(err, domain.ErrInvalidPath) {
 			t.Errorf("SetContent(%q): err = %v, want ErrInvalidPath", p, err)
 		}
 	}
 	if err := n.ClearContent(ctx(t), "../outside.go"); !errors.Is(err, domain.ErrInvalidPath) {
 		t.Errorf("ClearContent outside: err = %v, want ErrInvalidPath", err)
+	}
+	// 中に足したディレクトリの下のまだないファイルは渡せる。
+	if err := n.SetContent(ctx(t), "nav/sub/new.go", []byte("package sub\n")); err != nil {
+		t.Errorf("SetContent of a new file in a new directory: %v", err)
+	}
+}
+
+// SetContent のあとで外を指すリンクになったファイルは、ClearContent で中身を読まずに閉じる。
+func TestClearContentDoesNotReadOutside(t *testing.T) {
+	root := writeModule(t)
+	outside := filepath.Join(t.TempDir(), "outside.go")
+	if err := os.WriteFile(outside, []byte("package outside\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(t.TempDir(), "requests.log")
+	n := newFake(t, root, "utf-8", "", fakeEnv+"_LOG="+log)
+	if err := n.SetContent(ctx(t), "nav/later.go", []byte("package nav\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "nav", "later.go")); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.ClearContent(ctx(t), "nav/later.go"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.Definition(ctx(t), helloCall); err != nil {
+		t.Fatal(err)
+	}
+	lines := readLog(t, log)
+	if slices.Contains(lines, "textDocument/didChange") || !slices.Contains(lines, "textDocument/didClose") {
+		t.Errorf("ClearContent of a link to outside sent %q, want didClose and no didChange", lines)
 	}
 }
 
