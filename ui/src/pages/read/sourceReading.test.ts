@@ -156,8 +156,13 @@ describe("sameSelection", () => {
 
 describe("sourceEditorOptions", () => {
   it("shows the source read-only, without pinning the outer lines to the top", () => {
-    const options = sourceEditorOptions("pkg/a.go", "monospace");
+    const options = sourceEditorOptions("pkg/a.go", "monospace", false);
     expect(options.stickyScroll).toEqual({ enabled: false });
     expect([options.readOnly, options.domReadOnly, options.ariaLabel]).toEqual([true, true, "pkg/a.go のソース"]);
+  });
+
+  it("wraps long lines from the start when wrapping is on", () => {
+    expect(sourceEditorOptions("pkg/a.go", "monospace", true).wordWrap).toBe("on");
+    expect(sourceEditorOptions("pkg/a.go", "monospace", false).wordWrap).toBe("off");
   });
 });
