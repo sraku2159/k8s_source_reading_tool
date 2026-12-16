@@ -291,7 +291,7 @@ func (c *Cluster) Targets() []Target {
 	var out []Target
 	for _, v := range c.view {
 		if p, ok := c.started[v.Component]; ok {
-			out = append(out, Target{Process: p, Source: v.Source.Build.Resolved})
+			out = append(out, Target{Process: p, Source: v.Source.Build.Resolved, Edit: v.Source.Build.Edit})
 		}
 	}
 	return out

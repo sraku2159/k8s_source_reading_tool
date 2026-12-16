@@ -97,6 +97,8 @@ func TestRebuildEditedOverlaysTheVersion(t *testing.T) {
 			t.Errorf("Sources shows edit %q for %q, want %q", s.Source.Build.Edit, s.Component, want)
 		}
 	}
+	// Targets も、追跡するプロセスのビルドに重ねた版を示す（トレースの見出しに残すため）。
+	expectTargetEdit(t, h, id)
 
 	// Rebuild は版を重ねない。
 	if _, err := h.cluster.Rebuild(ctx, kcm, domain.Settings{}); err != nil {
@@ -109,6 +111,7 @@ func TestRebuildEditedOverlaysTheVersion(t *testing.T) {
 	if got := h.view(kcm).Build; got.Edit != "" {
 		t.Errorf("after Rebuild, Sources shows edit %q for %q, want none", got.Edit, kcm)
 	}
+	expectTargetEdit(t, h, "")
 
 	// Start もソースを用意し直し、版を重ねずにビルドし直す。
 	if _, err := h.cluster.RebuildEdited(ctx, kcm, domain.Settings{}, id); err != nil {
@@ -230,5 +233,23 @@ func TestRebuildEditedBuildFailureKeepsTheRunningProcess(t *testing.T) {
 	plans := h.observed.planList(kcm)
 	if last := plans[len(plans)-1].Source; last.Edit != "" {
 		t.Errorf("Rebuild built from edit %q, want none", last.Edit)
+	}
+}
+
+// expectTargetEdit は、Targets が kube-controller-manager のプロセスにだけ版 want を示すことを確かめる。
+func expectTargetEdit(t *testing.T, h *harness, want domain.EditVersionID) {
+	t.Helper()
+	found := false
+	for _, target := range h.cluster.Targets() {
+		w := domain.EditVersionID("")
+		if target.Process.Component == kcm {
+			w, found = want, true
+		}
+		if target.Edit != w {
+			t.Errorf("Targets: got edit %q for %q, want %q", target.Edit, target.Process.Component, w)
+		}
+	}
+	if !found {
+		t.Errorf("Targets has no %q", kcm)
 	}
 }

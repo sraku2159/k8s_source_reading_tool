@@ -69,11 +69,19 @@ func HeaderToProto(h domain.TraceHeader) (*tracev1.Header, error) {
 			settings[string(name)] = commonproto.SettingsToProto(st)
 		}
 	}
+	var edits map[string]string
+	if len(h.Edits) > 0 {
+		edits = make(map[string]string, len(h.Edits))
+		for name, id := range h.Edits {
+			edits[string(name)] = string(id)
+		}
+	}
 	return &tracev1.Header{
 		Object:    obj,
 		Source:    commonproto.ResolvedSourceToProto(h.Source),
 		Settings:  settings,
 		StartedAt: commonproto.TimeToProto(h.StartedAt),
+		Edits:     edits,
 	}, nil
 }
 
@@ -104,10 +112,18 @@ func HeaderFromProto(p *tracev1.Header) (domain.TraceHeader, error) {
 			settings[domain.ComponentName(name)] = commonproto.SettingsFromProto(st)
 		}
 	}
+	var edits map[domain.ComponentName]domain.EditVersionID
+	if len(p.GetEdits()) > 0 {
+		edits = make(map[domain.ComponentName]domain.EditVersionID, len(p.GetEdits()))
+		for name, id := range p.GetEdits() {
+			edits[domain.ComponentName(name)] = domain.EditVersionID(id)
+		}
+	}
 	return domain.TraceHeader{
 		Object:    obj,
 		Source:    commonproto.ResolvedSourceFromProto(p.GetSource()),
 		Settings:  settings,
+		Edits:     edits,
 		StartedAt: commonproto.TimeFromProto(p.GetStartedAt()),
 	}, nil
 }

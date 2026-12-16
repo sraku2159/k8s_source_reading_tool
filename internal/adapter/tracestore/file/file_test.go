@@ -85,6 +85,7 @@ func sampleTrace() (domain.TraceHeader, []domain.Step, []domain.StepValues, doma
 		Settings: map[domain.ComponentName]domain.Settings{
 			"kube-controller-manager": {Flags: map[string]string{"concurrent-deployment-syncs": "5"}},
 		},
+		Edits:     map[domain.ComponentName]domain.EditVersionID{"kube-controller-manager": "e1"},
 		StartedAt: at,
 	}
 	steps := []domain.Step{
@@ -214,6 +215,7 @@ func TestReadsVersion3(t *testing.T) {
 	const id = "20261206T100000.000Z-000000000000"
 	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "v3"))
 	header, steps, values, result := sampleTrace()
+	header.Edits = nil // 版 3 には書き換えの版がない
 	got, err := r.Get(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
@@ -276,6 +278,7 @@ func TestReadsVersion2(t *testing.T) {
 	const id = "20261206T100000.000Z-000000000000"
 	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "v2"))
 	header, steps, values, result := sampleTrace()
+	header.Edits = nil // 版 2 には書き換えの版がない
 	got, err := r.Get(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)

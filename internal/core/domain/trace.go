@@ -54,6 +54,10 @@ type TraceHeader struct {
 	Object   SubmittedObject
 	Source   ResolvedSource
 	Settings map[ComponentName]Settings
+	// Edits は、コンポーネントの名前ごとの、ビルドに重ねた書き換えの版（BuildSource.Edit、
+	// docs/decisions/0029-source-edit-versions.md）。版を重ねずにビルドしたコンポーネントは入れない。
+	// 同じゴールを書き換えの前と後で動かしたトレースを見分けて比べるのに使う。
+	Edits map[ComponentName]EditVersionID
 	// StartedAt は送信した時刻。
 	StartedAt time.Time
 }

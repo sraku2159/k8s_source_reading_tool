@@ -47,6 +47,7 @@ func TestHeaderAndObjectRoundTrip(t *testing.T) {
 			Namespace: "default", Name: "sample", Operation: domain.OperationUpdate,
 		},
 		Settings:  map[domain.ComponentName]domain.Settings{"etcd": {Flags: map[string]string{"quota-backend-bytes": "1"}}},
+		Edits:     map[domain.ComponentName]domain.EditVersionID{"kube-apiserver": "e1"},
 		StartedAt: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC),
 	}
 	for _, want := range []domain.TraceHeader{h, {}} {
