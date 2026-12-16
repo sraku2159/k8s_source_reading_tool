@@ -60,21 +60,36 @@ export async function replaceEditorLine(page: Page, pattern: RegExp, text: strin
   await page.keyboard.press("Escape");
 }
 
-/** 操作（作成、更新、削除）を選ぶ。 */
-export async function chooseOperation(page: Page, label: "作成" | "更新" | "削除"): Promise<void> {
+/**
+ * 選べる操作の名前と、送ったあとの結果の見出し。画面（ui/src/pages/submit/submit.ts の operations）と同じ文を、
+ * 画面のコードを読まずにここに書く（画面の文が変わったらシナリオで気づけるように）。
+ */
+const doneHeadings = {
+  作成: "作成しました",
+  更新: "更新しました",
+  削除: "削除しました",
+  patch: "patch を送りました",
+  apply: "apply を送りました",
+} as const;
+
+/** 選べる操作の名前（ラジオボタンの名前）。 */
+export type OperationLabel = keyof typeof doneHeadings;
+
+/** 操作（作成、更新、削除、patch、apply）を選ぶ。 */
+export async function chooseOperation(page: Page, label: OperationLabel): Promise<void> {
   await page.getByRole("radio", { name: label, exact: true }).check();
 }
 
 /**
- * 送信ボタンを押し、結果の見出し（例: 作成しました）が出るまで待つ。記録の途中は送信ボタンが押せないので、
+ * 送信ボタンを押し、結果の見出し（例: 作成しました、patch を送りました）が出るまで待つ。記録の途中は送信ボタンが押せないので、
  * 押せるようになるまで待つ。
  */
-export async function pressSubmit(page: Page, operationLabel: "作成" | "更新" | "削除"): Promise<Locator> {
+export async function pressSubmit(page: Page, operationLabel: OperationLabel): Promise<Locator> {
   const button = page.getByRole("button", { name: "送信", exact: true });
   await expect(button).toBeEnabled({ timeout: recordingTimeoutMs });
   await button.click();
   const result = submitResult(page);
-  await expect(result.getByRole("heading", { name: `${operationLabel}しました` })).toBeVisible();
+  await expect(result.getByRole("heading", { name: doneHeadings[operationLabel] })).toBeVisible();
   return result;
 }
 
