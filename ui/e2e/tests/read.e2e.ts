@@ -204,7 +204,9 @@ test("明るい色と暗い色を切り替えると、エディタの色も変�
   expect(errors).toEqual([]);
 });
 
-test("「ソースを書き換える」を入れたときだけ真ん中のソースを書き換えられ、取り消すと元に戻る", async ({ page }) => {
+test("「ソースを書き換える」を入れたときだけ真ん中のソースを書き換えられ、書き換えた行に色が付き、取り消すと元に戻る", async ({
+  page,
+}) => {
   const errors = collectErrors(page);
   const center = await openRead(page);
   const editor = editorIn(center);
@@ -220,9 +222,12 @@ test("「ソースを書き換える」を入れたときだけ真ん中のソ�
   await page.keyboard.type("// edited");
   await expect(edit).toBeVisible();
   await expect(editor).toContainText("// edited");
+  await expect(editor.locator(".kaidoku-edited-line")).toHaveCount(1);
+  await expect(center.getByText(/コミットのソースから書き換えた所に色を付けています/)).toBeVisible();
 
   await edit.getByRole("button", { name: "書き換えを取り消す" }).click();
   await expect(edit).toHaveCount(0);
   await expect(editor).not.toContainText("// edited");
+  await expect(editor.locator(".kaidoku-edited-line")).toHaveCount(0);
   expect(errors).toEqual([]);
 });

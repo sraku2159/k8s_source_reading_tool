@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import { useDesignTokens } from "../../ui/useDesignTokens";
 import { defineEditorThemes, monaco } from "../submit/monaco";
 import "./currentLine.css";
+import { lineMarks, type LineChanges, type LineMark } from "./lineChanges";
 import {
   currentLineSpan,
   editorLanguage,
@@ -17,6 +18,7 @@ import type { SourceViewProps } from "./SourceView";
  * 読む画面のソースを Monaco Editor で出す。ファイル全体を出し、行番号はファイルの行番号のまま。
  * 今の行に色を付け、開いたときに真ん中に出す。カーソルを置いた識別子を onSelect で、Cmd か Ctrl を押しながら
  * クリックした識別子を onDefinition で返す。editable のときは書き換えられ、書き換えたあとの中身を onChange で返す。
+ * コミットのソースから書き換えた行（changes）に色を付ける。
  * React.lazy で読むので、default export にする。
  */
 export default function MonacoSourceView({
@@ -25,12 +27,16 @@ export default function MonacoSourceView({
   line,
   wrap,
   editable,
+  changes,
   onChange,
   onSelect,
   onDefinition,
 }: SourceViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor>(null);
+  // 書き換えた行の色。エディタを作るたびに作り、changes が変わったら付け直す。
+  const marks = useRef<monaco.editor.IEditorDecorationsCollection>(null);
+  const changesNow = useEffectEvent(() => changes);
   // エディタを作るときの折り返し。作り直さずに切り替えるので、作る effect の依存には入れない。
   const wrapAtCreate = useRef(wrap);
   // エディタを作るときに書き換えられるか。作り直さずに切り替えるので、作る effect の依存には入れない。
@@ -62,6 +68,7 @@ export default function MonacoSourceView({
         },
       },
     ]);
+    marks.current = e.createDecorationsCollection(markDecorations(changesNow(), model.getLineCount()));
     const reveal = () => e.revealLineInCenter(span.startLineNumber);
     e.setPosition({ lineNumber: span.startLineNumber, column: 1 });
     reveal();
@@ -102,6 +109,8 @@ export default function MonacoSourceView({
       cursor.dispose();
       firstLayout?.dispose();
       current.clear();
+      marks.current?.clear();
+      marks.current = null;
       e.dispose();
       model.dispose();
       editor.current = null;
@@ -125,6 +134,14 @@ export default function MonacoSourceView({
       e.setScrollTop(e.getTopForLineNumber(top));
     }
   }, [wrap]);
+
+  // 書き換えたら、書き換えた行の色を付け直す。
+  useEffect(() => {
+    const model = editor.current?.getModel();
+    if (model) {
+      marks.current?.set(markDecorations(changes, model.getLineCount()));
+    }
+  }, [changes]);
 
   // 書き換えられるかを切り替えたときは、エディタを作り直さずに設定だけ変える（書き換えた中身とカーソルを保つ）。
   useEffect(() => {
@@ -154,4 +171,19 @@ export default function MonacoSourceView({
       }}
     />
   );
+}
+
+/** 色の種類ごとの、行の飾りの CSS のクラス（currentLine.css）。 */
+const markOptions: Record<LineMark, monaco.editor.IModelDecorationOptions> = {
+  edited: { isWholeLine: true, className: "kaidoku-edited-line", linesDecorationsClassName: "kaidoku-edited-gutter" },
+  removedBefore: { isWholeLine: true, className: "kaidoku-removed-before" },
+  removedAfter: { isWholeLine: true, className: "kaidoku-removed-after" },
+};
+
+/** changes を、lineCount 行のモデルに付ける飾りにする。 */
+function markDecorations(changes: LineChanges, lineCount: number): monaco.editor.IModelDeltaDecoration[] {
+  return lineMarks(changes, lineCount).map(({ line, mark }) => ({
+    range: new monaco.Range(line, 1, line, 1),
+    options: markOptions[mark],
+  }));
 }

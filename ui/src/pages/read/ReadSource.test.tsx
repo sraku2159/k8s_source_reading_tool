@@ -347,6 +347,60 @@ describe("ReadSource", () => {
     expect(screen.getByRole("group", { name: "書き換え" })).toBeTruthy();
   });
 
+  it("colors the lines a version changed from the commit, and the lines edited on the screen", async () => {
+    const path = "pkg/controller/deployment/sync.go";
+    const versioned = syncGo.replace("syncStatusOnly", "syncRolloutStatus");
+    show(
+      fakeSources({
+        openSource: (req) => ({
+          ...openedPage(req),
+          content: versioned,
+          edit: "e1",
+          edited: true,
+          originalContent: syncGo,
+        }),
+      }).service,
+    );
+    const marks = await screen.findByRole("list", { name: `${path} の書き換えた所` });
+    expect(
+      within(marks)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["5 行目を書き換えた"]);
+    expect(screen.getByText("コミットのソースから書き換えた所に色を付けています（書き換えた行 1 行）。")).toBeTruthy();
+
+    // 画面で書き換えると、その行にも色を付ける。コミットの中身に戻した行の色は消える。
+    fireEvent.click(screen.getByRole("switch", { name: "ソースを書き換える" }));
+    fireEvent.change(screen.getByRole("textbox", { name: `${path} の書き換え` }), {
+      target: { value: syncGo.replace("package deployment\n\n", "package deployment\n") },
+    });
+    expect(
+      within(screen.getByRole("list", { name: `${path} の書き換えた所` }))
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["2 行目の前の行を消した"]);
+  });
+
+  it("colors every line of a file the version added", async () => {
+    const path = "pkg/controller/deployment/sync.go";
+    show(
+      fakeSources({ openSource: (req) => ({ ...openedPage(req), content: "a\nb\n", edit: "e1", edited: true }) })
+        .service,
+    );
+    const marks = await screen.findByRole("list", { name: `${path} の書き換えた所` });
+    expect(
+      within(marks)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["1 行目を書き換えた", "2 行目を書き換えた"]);
+  });
+
+  it("colors nothing when the file is the commit's", async () => {
+    show(fakeSources().service);
+    await screen.findByRole("list", { name: editorName("pkg/controller/deployment/sync.go") });
+    expect(screen.queryByRole("list", { name: /の書き換えた所$/ })).toBeNull();
+  });
+
   it("does not offer editing in the side panel", async () => {
     render(
       <UiProvider>

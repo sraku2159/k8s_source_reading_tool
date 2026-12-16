@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Loading } from "../component/Loading";
 import type { SourceSelection } from "../source/useSourceNavigation";
+import type { LineChanges } from "./lineChanges";
 
 /** 読む画面のソースのエディタが受け取るもの。 */
 export interface SourceViewProps {
@@ -14,6 +15,8 @@ export interface SourceViewProps {
   wrap: boolean;
   /** 書き換えられるか。書き換えないときは、カーソルは置けて文字は打てない。 */
   editable: boolean;
+  /** コミットのソースから書き換えた行。色を付ける。 */
+  changes: LineChanges;
   /** 書き換えたとき。書き換えたあとのファイル全体の中身を渡す。 */
   onChange: (content: string) => void;
   /** カーソルを識別子に置いたとき。識別子でないところでは呼ばない。 */
