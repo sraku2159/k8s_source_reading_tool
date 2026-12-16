@@ -17,6 +17,7 @@ import {
   manifestForm,
   objectExists,
   openKind,
+  pressScale,
   pressSubmit,
   replaceEditorLine,
   shownHover,
@@ -187,6 +188,23 @@ test("apply で、ほかの持ち主が持つ replicas も上書きする", asyn
   const owners = replicasOwners(name);
   expect(owners).toContainEqual({ manager: "kaidoku", operation: "Apply", subresource: undefined });
   expect(owners.some((m) => m.subresource === "scale")).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("scale で replicas だけを変える", async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const name = `scn-scale-${uniqueSuffix()}`;
+  await prepareDeployment(request, name);
+
+  // scale はエディタのマニフェストの名前と namespace だけを使う。テンプレートの image（nginx）やコンテナの名前（web）は
+  // 送らないので、用意した Deployment の image はそのまま残る。
+  await openKind(page, deploymentKind);
+  await formField(page, "metadata.name").fill(name);
+  await pressScale(page, 7);
+
+  expect(deploymentSpec(name)).toEqual({ replicas: 7, image: preparedImage });
+  // エディタのマニフェストは scale では変わらない（テンプレートの replicas: 3 のまま）。
+  await expect(editorLines(page)).toContainText(/replicas:\s3/);
   expect(errors).toEqual([]);
 });
 
