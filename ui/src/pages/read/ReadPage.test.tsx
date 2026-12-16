@@ -306,6 +306,37 @@ describe("ReadPage", () => {
     });
   });
 
+  it("adds the moves to the previous and next steps and the side tabs to the command list", async () => {
+    const { router } = open("/traces/t1/read/s2?panel=steps");
+    await screen.findByRole("region", { name: "今のステップのソース" });
+    fireEvent.click(screen.getByRole("button", { name: "操作の一覧を開く" }));
+    const list = await screen.findByRole("listbox", { name: "操作" });
+    const page = within(list).getByRole("group", { name: "このページ" });
+    expect(
+      within(page)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual([
+      "時間の順で前のステップに移る",
+      "時間の順で次のステップに移る",
+      "横のパネルで「変数」を開く",
+      "横のパネルで「定義」を開く",
+    ]);
+    fireEvent.click(within(page).getByRole("option", { name: "時間の順で次のステップに移る" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/t1/read/s3"));
+    // 開いていたタブのまま移る。
+    expect(router.state.location.search).toBe("?panel=steps");
+
+    // 最後のステップでは「次」がなく、開き直すとそのページの操作になる。
+    fireEvent.click(screen.getByRole("button", { name: "操作の一覧を開く" }));
+    const again = within(await screen.findByRole("listbox", { name: "操作" })).getByRole("group", {
+      name: "このページ",
+    });
+    expect(within(again).queryByRole("option", { name: "時間の順で次のステップに移る" })).toBeNull();
+    fireEvent.click(within(again).getByRole("option", { name: "横のパネルで「変数」を開く" }));
+    await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=variables"));
+  });
+
   it("is reached from the step page", async () => {
     const { router } = open("/traces/t1/steps/s2");
     const step = await screen.findByRole("region", { name: "ステップ" });

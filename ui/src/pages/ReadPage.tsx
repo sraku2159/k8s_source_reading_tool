@@ -1,14 +1,16 @@
 import { Alert, Anchor, Code, Divider, Group, Stack, Tabs, Text } from "@mantine/core";
 import { useState, type CSSProperties } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Group as PanelGroup, Panel, Separator } from "react-resizable-panels";
 import type { Trace } from "../gen/ui/v1/ui_pb";
 import { goalBarHeight, headerHeight } from "../ui/chrome";
+import type { Command } from "../ui/commands";
+import { usePageCommands } from "../ui/PageCommands";
 import { Loading } from "./component/Loading";
 import { DefinitionPanel } from "./read/DefinitionPanel";
 import { definitionAt, type DefinitionLocation } from "./read/definitionView";
 import { NeighborList } from "./read/NeighborList";
-import { panelParam, parseSidePanel, readUrl, sidePanels, type SidePanel } from "./read/readView";
+import { neighborSteps, panelParam, parseSidePanel, readUrl, sidePanels, type SidePanel } from "./read/readView";
 import { ReadSource, useWrapPreference } from "./read/ReadSource";
 import { popLocation, pushLocation, startStack, type LocationStack, type SourceLocation } from "./read/sourceReading";
 import { useDefinitionHistory, type DefinitionHistoryControls } from "./read/useDefinitionHistory";
@@ -90,6 +92,15 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
       return next;
     });
   const { step } = view;
+  const navigate = useNavigate();
+  usePageCommands(
+    readCommands({
+      neighbors: neighborSteps(trace, step.id),
+      goToStep: (id) => void navigate(readUrl(traceId, id, panel), { viewTransition: true }),
+      panel,
+      selectPanel: select,
+    }),
+  );
   const definitions = useDefinitionHistory(step.id);
   const [wrap, setWrap] = useWrapPreference();
   const start = topFrameStart(view);
@@ -203,6 +214,48 @@ function useCenterStack(stepId: string, start: SourceLocation | undefined): Cent
 }
 
 const panelLabels: Record<SidePanel, string> = { variables: "変数", steps: "前後のステップ", definition: "定義" };
+
+/**
+ * 読む画面で操作の一覧（Cmd+K）に足す操作。時間の順で前と次のステップに移る操作（端のステップでは片方だけ）と、
+ * 横のパネルのタブを開く操作（今開いているタブは除く）。
+ */
+export function readCommands({
+  neighbors,
+  goToStep,
+  panel,
+  selectPanel,
+}: {
+  neighbors: { previous?: { id: string }; next?: { id: string } };
+  goToStep: (stepId: string) => void;
+  panel: SidePanel;
+  selectPanel: (panel: SidePanel) => void;
+}): Command[] {
+  const step = (side: "前" | "次", target: { id: string } | undefined): Command[] =>
+    target
+      ? [
+          {
+            id: `read:step:${side}`,
+            group: "このページ",
+            label: `時間の順で${side}のステップに移る`,
+            keywords: ["ステップ", side === "前" ? "戻る" : "進む"],
+            run: () => goToStep(target.id),
+          },
+        ]
+      : [];
+  return [
+    ...step("前", neighbors.previous),
+    ...step("次", neighbors.next),
+    ...sidePanels
+      .filter((p) => p !== panel)
+      .map((p): Command => ({
+        id: `read:panel:${p}`,
+        group: "このページ",
+        label: `横のパネルで「${panelLabels[p]}」を開く`,
+        keywords: ["タブ", panelLabels[p]],
+        run: () => selectPanel(p),
+      })),
+  ];
+}
 
 /** 今のステップの一言と、トレースのページで同じステップを開くリンク。 */
 function StepHeading({ traceId, total, view }: { traceId: string; total: number; view: StepView }) {

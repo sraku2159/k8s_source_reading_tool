@@ -2,7 +2,7 @@ import { Modal, Text, TextInput, UnstyledButton } from "@mantine/core";
 import { useId, useState, type KeyboardEvent } from "react";
 import { filterCommands, moveSelection, type Command, type CommandGroup } from "./commands";
 
-const groupOrder: readonly CommandGroup[] = ["移動", "表示"];
+const groupOrder: readonly CommandGroup[] = ["このページ", "移動", "表示"];
 
 /**
  * 操作の一覧。打った語で操作を絞り、上下の矢印キーで選び、Enter か押すことで選んだ操作をする。操作をしたら閉じる。

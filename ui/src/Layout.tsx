@@ -30,6 +30,7 @@ import { Link, Outlet, useLocation, useMatches, useNavigate } from "react-router
 import { goalTrail } from "./goals";
 import { ColorSchemeControl, colorSchemeChoices, isColorScheme } from "./ui/ColorSchemeControl";
 import { CommandList } from "./ui/CommandList";
+import { PageCommandsProvider, usePageCommandRegistry } from "./ui/PageCommands";
 import { buildCommands } from "./ui/commands";
 import { useTone } from "./ui/ToneContext";
 import { ToneControl } from "./ui/ToneControl";
@@ -139,25 +140,31 @@ function CommandListLauncher({ menuCollapsed, toggleMenu }: { menuCollapsed: boo
   const navigate = useNavigate();
   const { setColorScheme } = useMantineColorScheme();
   const { choose } = useTone();
+  const page = usePageCommandRegistry();
   useHotkeys([["mod+K", toggle]], []);
-  const commands = buildCommands({
-    pages: navItems,
-    navigate: (to) => void navigate(to, { viewTransition: true }),
-    colorSchemes: colorSchemeChoices,
-    setColorScheme: (v) => {
-      if (isColorScheme(v)) {
-        setColorScheme(v);
-      }
-    },
-    tones,
-    setTone: (id) => {
-      if (isToneId(id)) {
-        choose(id);
-      }
-    },
-    menuCollapsed,
-    toggleMenu,
-  });
+  // 開いた時点のページの操作を集める（開くと描き直されるので、ここで読めば今のページの操作になる）。
+  const pageCommands = opened ? (page?.commands() ?? []) : [];
+  const commands = [
+    ...pageCommands,
+    ...buildCommands({
+      pages: navItems,
+      navigate: (to) => void navigate(to, { viewTransition: true }),
+      colorSchemes: colorSchemeChoices,
+      setColorScheme: (v) => {
+        if (isColorScheme(v)) {
+          setColorScheme(v);
+        }
+      },
+      tones,
+      setTone: (id) => {
+        if (isToneId(id)) {
+          choose(id);
+        }
+      },
+      menuCollapsed,
+      toggleMenu,
+    }),
+  ];
   return (
     <>
       <ActionIcon
@@ -190,70 +197,72 @@ export function Layout() {
   const collapseLabel = collapsed ? "メニューを広げる" : "メニューを畳む";
   const CollapseIcon = collapsed ? IconLayoutSidebarLeftExpand : IconLayoutSidebarLeftCollapse;
   return (
-    <AppShell
-      header={{ height: headerHeight }}
-      navbar={{ width: railed ? navRailWidth : navWidth, breakpoint: "sm", collapsed: { mobile: !opened } }}
-      padding="md"
-      vars={shellVars}
-    >
-      <AppShell.Header>
-        <Group h="100%" px="md" gap="sm">
-          <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="ナビを開く" />
-          <ActionIcon
-            visibleFrom="sm"
-            color="neutral"
-            size="md"
-            onClick={toggleCollapsed}
-            aria-label={collapseLabel}
-            aria-expanded={!collapsed}
-            aria-controls="kd-nav"
-            title={collapseLabel}
-          >
-            <CollapseIcon size={navIconSize} stroke={1.6} aria-hidden />
-          </ActionIcon>
-          <Anchor component={Link} to="/" fw={700} c="inherit" underline="never">
-            kaidoku-dev
-          </Anchor>
-          <Group ml="auto" gap="xs">
-            <CommandListLauncher menuCollapsed={collapsed} toggleMenu={toggleCollapsed} />
-            <ToneControl />
-            <ColorSchemeControl />
-          </Group>
-        </Group>
-      </AppShell.Header>
-      <AppShell.Navbar
-        id="kd-nav"
-        className="kd-shell-navbar"
-        p={8}
-        component="nav"
-        aria-label="ページ"
-        data-rail={railed || undefined}
+    <PageCommandsProvider>
+      <AppShell
+        header={{ height: headerHeight }}
+        navbar={{ width: railed ? navRailWidth : navWidth, breakpoint: "sm", collapsed: { mobile: !opened } }}
+        padding="md"
+        vars={shellVars}
       >
-        {navItems.map((item) => (
-          <NavLink
-            key={item.to}
-            component={Link}
-            to={item.to}
-            viewTransition
-            px={railed ? 0 : 10}
-            noWrap
-            leftSection={<item.icon size={navIconSize} stroke={1.6} aria-hidden />}
-            label={railed ? undefined : item.label}
-            aria-label={railed ? item.label : undefined}
-            title={railed ? item.label : undefined}
-            styles={railed ? railLinkStyles : undefined}
-            active={item.to === active}
-            aria-current={item.to === active ? "page" : undefined}
-            onClick={close}
-          />
-        ))}
-      </AppShell.Navbar>
-      <AppShell.Main className="kd-shell-main">
-        <Stack gap="sm">
-          <GoalBar />
-          <Outlet />
-        </Stack>
-      </AppShell.Main>
-    </AppShell>
+        <AppShell.Header>
+          <Group h="100%" px="md" gap="sm">
+            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="ナビを開く" />
+            <ActionIcon
+              visibleFrom="sm"
+              color="neutral"
+              size="md"
+              onClick={toggleCollapsed}
+              aria-label={collapseLabel}
+              aria-expanded={!collapsed}
+              aria-controls="kd-nav"
+              title={collapseLabel}
+            >
+              <CollapseIcon size={navIconSize} stroke={1.6} aria-hidden />
+            </ActionIcon>
+            <Anchor component={Link} to="/" fw={700} c="inherit" underline="never">
+              kaidoku-dev
+            </Anchor>
+            <Group ml="auto" gap="xs">
+              <CommandListLauncher menuCollapsed={collapsed} toggleMenu={toggleCollapsed} />
+              <ToneControl />
+              <ColorSchemeControl />
+            </Group>
+          </Group>
+        </AppShell.Header>
+        <AppShell.Navbar
+          id="kd-nav"
+          className="kd-shell-navbar"
+          p={8}
+          component="nav"
+          aria-label="ページ"
+          data-rail={railed || undefined}
+        >
+          {navItems.map((item) => (
+            <NavLink
+              key={item.to}
+              component={Link}
+              to={item.to}
+              viewTransition
+              px={railed ? 0 : 10}
+              noWrap
+              leftSection={<item.icon size={navIconSize} stroke={1.6} aria-hidden />}
+              label={railed ? undefined : item.label}
+              aria-label={railed ? item.label : undefined}
+              title={railed ? item.label : undefined}
+              styles={railed ? railLinkStyles : undefined}
+              active={item.to === active}
+              aria-current={item.to === active ? "page" : undefined}
+              onClick={close}
+            />
+          ))}
+        </AppShell.Navbar>
+        <AppShell.Main className="kd-shell-main">
+          <Stack gap="sm">
+            <GoalBar />
+            <Outlet />
+          </Stack>
+        </AppShell.Main>
+      </AppShell>
+    </PageCommandsProvider>
   );
 }
