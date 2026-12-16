@@ -234,6 +234,26 @@ service SourceService {
   rpc GetLineFeatureGates(GetLineFeatureGatesRequest) returns (GetLineFeatureGatesResponse);
 }
 
+// SourceEditService は、読む画面やエージェントがソースを書き換えた版（docs/decisions/0029-source-edit-versions.md）。
+// 版は、コンポーネントを最後にビルドした参照先とそのコミットに対して作る。版をビルドに重ねるのは
+// ClusterService.RebuildComponent の edit。
+service SourceEditService {
+  // SaveSourceEdit は、base の版（空ならコミットのまま）のファイルに、path のファイルを content に書き換えたものを重ねた
+  // 新しい版を残し、その ID を返す。content がコミットの中身と同じなら、そのファイルを版から外す。どのファイルも
+  // 書き換えていなければ、版を残さずに空の ID を返す。ただし、コミットしていない変更のある作業ツリーからビルドした
+  // コンポーネント（OpenSourceResponse.dirty）では外さない（外すと作業ツリーの中身でビルドしてしまうため）。
+  // 同じ中身の版がすでにあれば、その ID を返す（作った人とメモは
+  // 前の版のまま）。まだビルドしていないコンポーネントと知らない base は not_found、パスの形が正しくないとき、
+  // author がないとき、base が別の参照先かコミットの版のときは invalid_argument を返す。
+  rpc SaveSourceEdit(SaveSourceEditRequest) returns (SaveSourceEditResponse);
+  // ListSourceEdits は、component を最後にビルドした参照先の版を、新しいものから順に返す。ほかのコミットに対して
+  // 作った版も含む（commit で分かる）。ファイルはパスだけで、中身は GetSourceEdit で読む。まだビルドしていない
+  // コンポーネントは not_found を返す。
+  rpc ListSourceEdits(ListSourceEditsRequest) returns (ListSourceEditsResponse);
+  // GetSourceEdit は、版をファイルの中身ごと返す。知らない版は not_found を返す。
+  rpc GetSourceEdit(GetSourceEditRequest) returns (GetSourceEditResponse);
+}
+
 // EventService は、UI へのイベントの配信。ブラウザのタブごとに1本の流れを張り、イベントの種類で分ける
 // （HTTP/1.1 では、同じオリジンへの同時の接続の数に上限があるため）。
 service EventService {
@@ -392,6 +412,10 @@ message RebuildComponentRequest {
   string component = 1;
   // settings は、ビルドし直すときに使う設定値。指定しなかった設定値はデフォルト値になる（前の指定は引き継がない）。
   kaidoku.common.v1.Settings settings = 2;
+  // edit は、ビルドに重ねる書き換えの版の ID（SourceEditService）。空なら重ねない（前に重ねた版も引き継がない）。
+  // 版を残すための書き換えの置き場がなければ failed_precondition を返す。知らない版と、別の参照先かコミットの版は、
+  // ビルドし直しの失敗としてイベントで知らせる。
+  string edit = 3;
 }
 message RebuildComponentResponse {}
 
@@ -1054,6 +1078,12 @@ message OpenSourceResponse {
   // outside_repository は、ファイルが参照先のリポジトリの外（Go の標準ライブラリ、モジュールのキャッシュなど）に
   // あって開けないこと。true のとき、ほかは component と line だけが入る。
   bool outside_repository = 8;
+  // edit は、コンポーネントのビルドに重ねた書き換えの版の ID。重ねていなければ空。書き換えを続けるときは、これを
+  // SaveSourceEditRequest.base に渡す。
+  string edit = 9;
+  // edited は、このファイルを edit の版で書き換えたこと。true のとき、content は版の中身（ビルドしたソースと同じで、
+  // line と行が合う）で、permalink は書き換えの前の行を指す（足した行なら空）。
+  bool edited = 10;
 }
 
 // SourcePosition は、参照先のリポジトリの中の位置。行は 1 から、列は行の頭からのバイトの位置で 1 から数える。
@@ -1108,6 +1138,66 @@ message FindCallersRequest {
 }
 message FindCallersResponse {
   repeated SourceLink links = 1;
+}
+
+// SourceEditAuthor は、版を作ったのが人かエージェントか（domain.EditAuthorKind）。
+enum SourceEditAuthor {
+  SOURCE_EDIT_AUTHOR_UNSPECIFIED = 0;
+  SOURCE_EDIT_AUTHOR_HUMAN = 1;
+  SOURCE_EDIT_AUTHOR_AGENT = 2;
+}
+
+// SourceEdit は書き換えの版（domain.EditVersion）。
+message SourceEdit {
+  string id = 1;
+  // source は参照先の名前、commit は書き換える前のコミット。
+  string source = 2;
+  string commit = 3;
+  // parent は、この版のもとにした版の ID。最初の版では空。
+  string parent = 4;
+  SourceEditAuthor author = 5;
+  string note = 6;
+  google.protobuf.Timestamp created_at = 7;
+  // files は、コミットから書き換えたファイルすべて（前の版との違いではない）。ListSourceEdits では content が空。
+  repeated SourceEditFile files = 8;
+}
+
+// SourceEditFile は、版の中の書き換えたファイル1つ。path はリポジトリからの相対パス、content は書き換えたあとの中身
+// （UTF-8）。
+message SourceEditFile {
+  string path = 1;
+  string content = 2;
+}
+
+message SaveSourceEditRequest {
+  string component = 1;
+  // base は書き換えのもとにする版の ID（OpenSourceResponse.edit など）。空ならコミットのまま。
+  string base = 2;
+  // path はリポジトリからの相対パス（OpenSourceResponse.path）、content は書き換えたあとのファイルの中身すべて（UTF-8）。
+  string path = 3;
+  string content = 4;
+  // author は書き換えたのが人かエージェントか。いつも指定する。
+  SourceEditAuthor author = 5;
+  // note は版の一言（任意）。
+  string note = 6;
+}
+message SaveSourceEditResponse {
+  // id は残した版の ID。どのファイルも書き換えていなければ空（コミットのまま）。
+  string id = 1;
+}
+
+message ListSourceEditsRequest {
+  string component = 1;
+}
+message ListSourceEditsResponse {
+  repeated SourceEdit edits = 1;
+}
+
+message GetSourceEditRequest {
+  string id = 1;
+}
+message GetSourceEditResponse {
+  SourceEdit edit = 1;
 }
 
 message GetLineInfoRequest {

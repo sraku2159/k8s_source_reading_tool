@@ -285,11 +285,16 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		closers = append(closers, followBreakpoints(ctx, breakpoints, cluster))
 		breakpointsAPI = breakpoints
 	}
-	sourceView, lineDetails, err := newSourceView(env, opts, cluster, featureGates, parts.edits)
+	sources, err := newSourceView(env, opts, cluster, featureGates, parts.edits)
 	if err != nil {
 		return nil, err
 	}
-	closers = append(closers, sourceView)
+	closers = append(closers, sources.view)
+	// 版の置き場がないときは、nil の *SourceEditor を interface に入れない（nil でない interface になるため）。
+	var sourceEdits httpapi.SourceEdits
+	if sources.editor != nil {
+		sourceEdits = sources.editor
+	}
 	relay, err := cluster.RelayStates(ctx)
 	if err != nil {
 		return nil, err
@@ -324,9 +329,11 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		DetailedFunctions: detailed,
 
 		// スタックのフレームから開くソースコードと、定義と実装と呼び出し元の一覧（#373、#380）。
-		Sources: sourceView,
+		Sources: sources.view,
 		// ソースコードで選んだ行の周辺情報（#380）。
-		LineDetails: lineDetails,
+		LineDetails: sources.lines,
+		// ソースを書き換えた版を残し、返す（docs/decisions/0029-source-edit-versions.md）。
+		SourceEdits: sourceEdits,
 		// 観測する箇所の一覧と、足す・外す・戻す（#399）。記録を組み立てないときは nil。
 		Probes: probesAPI,
 		// 追跡の重さの測定（#396）。記録を組み立てないときは nil。

@@ -41,6 +41,7 @@ type Cluster interface {
 	Status(ctx context.Context) ([]usecase.ComponentStateEvent, error)
 	Sources() []usecase.ComponentSource
 	Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error)
+	RebuildEdited(ctx context.Context, name domain.ComponentName, settings domain.Settings, edit domain.EditVersionID) (domain.Process, error)
 }
 
 // SettingsView は、コンポーネントの設定値と feature gate の一覧（usecase.ComponentSettingsView）。
@@ -101,6 +102,9 @@ type Config struct {
 	LineDetails LineDetails
 	// Probes は、観測する箇所の一覧と、足す・外す・戻す。nil なら failed_precondition を返す。
 	Probes Probes
+	// SourceEdits は、ソースを書き換えた版を残し、返す。nil なら SourceEditService と、版を重ねる RebuildComponent は
+	// failed_precondition を返す。
+	SourceEdits SourceEdits
 	// LogHeartbeat は、ログの流れで空の応答を送る間隔。0 なら DefaultLogHeartbeat。
 	LogHeartbeat time.Duration
 	// Events は EventService の実装（eventpublisher/eventrpc の Publisher）。
@@ -188,6 +192,7 @@ func New(cfg Config) (*Server, error) {
 	api.Handle(uiv1connect.NewDetailedFunctionServiceHandler(detailedFunctionService{detailed: cfg.DetailedFunctions}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewProbeServiceHandler(probeService{probes: cfg.Probes, sources: cfg.Cluster.Sources}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewSourceServiceHandler(sourceService{sources: cfg.Sources, lines: cfg.LineDetails}, connect.WithReadMaxBytes(maxRequestBytes)))
+	api.Handle(uiv1connect.NewSourceEditServiceHandler(sourceEditService{edits: cfg.SourceEdits}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle("/", http.NotFoundHandler())
 	s.mux.Handle(APIPrefix+"/", http.StripPrefix(APIPrefix, api))
@@ -246,8 +251,16 @@ func (s *Server) RebuildComponent(ctx context.Context, req *connect.Request[uiv1
 		return nil, err
 	}
 	settings := commonproto.SettingsFromProto(req.Msg.GetSettings())
+	edit := domain.EditVersionID(req.Msg.GetEdit())
+	if edit != "" && s.cfg.SourceEdits == nil {
+		return nil, toConnectError(errNoSourceEdits)
+	}
 	err := s.accept("rebuild", func(ctx context.Context) error {
-		_, err := s.cfg.Cluster.Rebuild(ctx, name, settings)
+		if edit == "" {
+			_, err := s.cfg.Cluster.Rebuild(ctx, name, settings)
+			return err
+		}
+		_, err := s.cfg.Cluster.RebuildEdited(ctx, name, settings, edit)
 		return err
 	})
 	if err != nil {
