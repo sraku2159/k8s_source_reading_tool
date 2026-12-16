@@ -224,9 +224,15 @@ type setup struct {
 	nodes port.NodeSimulator
 	// leases は、起動する前に Lease を消すもの。nil なら消さない。
 	leases port.LeaseRemover
+	// edits は、書き換えた版の置き場。nil なら書き換えた版でビルドし直せない。
+	edits port.SourceEdits
 }
 
 type option func(*setup)
+
+func withEdits(e port.SourceEdits) option {
+	return func(s *setup) { s.edits = e }
+}
 
 func brokenComponent(name domain.ComponentName) option { return func(s *setup) { s.broken = name } }
 
@@ -298,6 +304,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Events:            h.events,
 		Nodes:             s.nodes,
 		Leases:            s.leases,
+		Edits:             s.edits,
 		Builders:          map[string]port.Builder{catalogfake.Builder: builderfake.Builder{}},
 		DependencyReaders: map[string]port.DependencyReader{sourcecatalogfake.DependencyReader: dependencyfake.Reader{}},
 		WorkDir:           h.workDir,
