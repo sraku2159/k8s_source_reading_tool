@@ -93,6 +93,24 @@ export async function pressSubmit(page: Page, operationLabel: OperationLabel): P
   return result;
 }
 
+/** replicas の数を変える（scale）フォーム。エディタのマニフェストの名前と namespace に、spec.replicas だけを patch で送る。 */
+export const scaleForm = (page: Page) => page.getByRole("form", { name: "replicas の数を変える" });
+
+/**
+ * scale フォームに replicas を入れて「scale」を押し、結果の見出し（patch を送りました）が出るまで待つ。記録の途中は
+ * 押せないので、押せるようになるまで待つ。
+ */
+export async function pressScale(page: Page, replicas: number): Promise<Locator> {
+  const form = scaleForm(page);
+  await form.getByLabel("replicas", { exact: true }).fill(String(replicas));
+  const button = form.getByRole("button", { name: "scale", exact: true });
+  await expect(button).toBeEnabled({ timeout: recordingTimeoutMs });
+  await button.click();
+  const result = submitResult(page);
+  await expect(result.getByRole("heading", { name: doneHeadings.patch })).toBeVisible();
+  return result;
+}
+
 /** 送信の結果の、項目 term（例: resourceVersion）の値。 */
 export async function resultValue(result: Locator, term: string): Promise<string> {
   const dd = result.locator("dt", { hasText: new RegExp(`^${term}$`) }).locator("xpath=following-sibling::dd[1]");
