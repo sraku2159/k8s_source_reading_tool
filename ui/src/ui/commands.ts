@@ -4,7 +4,7 @@
  */
 
 /** 操作のまとまり。一覧の中の見出しになる。 */
-export type CommandGroup = "移動" | "表示";
+export type CommandGroup = "このページ" | "移動" | "表示";
 
 /** 操作1つ。label は一覧に出す名前、keywords は label にないが絞り込みで当てたい語。run は選んだときにすること。 */
 export type Command = {
