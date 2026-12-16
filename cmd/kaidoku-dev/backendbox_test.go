@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc/agentrpctest"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agenttest"
 	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -31,6 +33,12 @@ func TestBackendBoxOptions(t *testing.T) {
 	}
 	if opts.componentBoxes["etcd"] != "etcd-0" || opts.componentBoxes["kube-apiserver"] != "kube-apiserver-0" || opts.buildBox != "build" {
 		t.Errorf("boxes = %v, build %q", opts.componentBoxes, opts.buildBox)
+	}
+	if opts.nodeBox != "" {
+		t.Errorf("node box = %q without -node-box, want none", opts.nodeBox)
+	}
+	if got, err := parseBackendBoxOptions(append(cloneArgs(base), "-node-box", "kube-proxy-0"), io.Discard); err != nil || got.nodeBox != "kube-proxy-0" {
+		t.Errorf("-node-box kube-proxy-0: node box %q, %v", got.nodeBox, err)
 	}
 	// admin の鍵と kubeconfig は、既定では箱の中だけの置き場に作る。
 	if opts.kubeDir != "/var/lib/kaidoku/kube" {
@@ -146,7 +154,7 @@ func TestServeBackendBox(t *testing.T) {
 	out, w := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		err := serveBackendBox(ctx, opts, backend, agentDialer(backend, func(string) string { return boxAddr }), w, io.Discard)
+		err := serveBackendBox(ctx, opts, backend, agentDialer(backend, func(string) string { return boxAddr }), sandboxDialer(backend, func(string) string { return boxAddr }), w, io.Discard)
 		w.CloseWithError(errors.New("backend box stopped"))
 		done <- err
 	}()
@@ -218,5 +226,24 @@ func TestWaitForAgents(t *testing.T) {
 	}
 	if err := waitForAgents(t.Context(), down, []domain.ComponentName{"etcd"}, 100*time.Millisecond, 10*time.Millisecond); err == nil {
 		t.Error("waitForAgents succeeded without an agent")
+	}
+}
+
+// 模擬する Node の箱がなければ Pod は動かさず、あればその箱のサンドボックスで動かす。
+func TestNodePods(t *testing.T) {
+	var dialed []string
+	dial := func(box string) (agent.SandboxAPI, error) {
+		dialed = append(dialed, box)
+		return agenttest.NewSandboxes(), nil
+	}
+	if pods, err := nodePods("", dial, "/k"); err != nil || pods != nil || len(dialed) != 0 {
+		t.Errorf("no node box: %v, %v, dialed %v; want nil without dialing", pods, err, dialed)
+	}
+	if pods, err := nodePods("kube-proxy-0", dial, "/k"); err != nil || pods == nil || !slices.Equal(dialed, []string{"kube-proxy-0"}) {
+		t.Errorf("node box: %v, %v, dialed %v; want a simulator on kube-proxy-0", pods, err, dialed)
+	}
+	broken := errors.New("no route")
+	if _, err := nodePods("kube-proxy-0", func(string) (agent.SandboxAPI, error) { return nil, broken }, "/k"); !errors.Is(err, broken) {
+		t.Errorf("dial fails: err = %v, want %v", err, broken)
 	}
 }
