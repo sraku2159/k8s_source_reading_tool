@@ -67,14 +67,15 @@ var (
 	}
 )
 
-// buildPlanToProto は計画を .proto の形にする。BuildSource の Edit と Overlay は、.proto に項目を足すまで（#582 の
-// エージェントの API の PR）渡さない。-overlay は Command に入っているので、エージェントのビルドには重なる。
+// buildPlanToProto は計画を .proto の形にする。
 func buildPlanToProto(p domain.BuildPlan) *agentv1.BuildPlan {
 	return &agentv1.BuildPlan{
 		Source: &agentv1.BuildSource{
 			Resolved:  commonproto.ResolvedSourceToProto(p.Source.Resolved),
 			Dir:       p.Source.Dir,
 			GoVersion: p.Source.GoVersion,
+			Edit:      string(p.Source.Edit),
+			Overlay:   p.Source.Overlay,
 		},
 		Target:  p.Target,
 		Command: &agentv1.Command{Args: p.Command.Args, Env: p.Command.Env, Dir: p.Command.Dir},
@@ -88,6 +89,8 @@ func buildPlanFromProto(p *agentv1.BuildPlan) domain.BuildPlan {
 			Resolved:  commonproto.ResolvedSourceFromProto(p.GetSource().GetResolved()),
 			Dir:       p.GetSource().GetDir(),
 			GoVersion: p.GetSource().GetGoVersion(),
+			Edit:      domain.EditVersionID(p.GetSource().GetEdit()),
+			Overlay:   p.GetSource().GetOverlay(),
 		},
 		Target:  p.GetTarget(),
 		Command: domain.Command{Args: p.GetCommand().GetArgs(), Env: p.GetCommand().GetEnv(), Dir: p.GetCommand().GetDir()},
