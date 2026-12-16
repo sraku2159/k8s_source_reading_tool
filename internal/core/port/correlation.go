@@ -43,4 +43,8 @@ type ObjectIdentifier interface {
 	// Objects は、イベントの取り出した値（domain.Event.Extracted）から分かるオブジェクトを返す。分からなければ空を返す。
 	// 捨てたイベントの知らせ（domain.Event.Lost）には空を返す。返す値の空の項目は「分からない」を表す。
 	Objects(e domain.Event) []domain.ObjectRef
+	// Created は、イベントがオブジェクトを作ったところを表すなら、作ったオブジェクトと true を返す。そうでなければ
+	// false を返す。捨てたイベントの知らせには false を返す。送信したオブジェクトが分からない記録（kubectl で送った
+	// 記録）で、絞る起点を決めるのに使う（0016 の「記録の最初に作られたオブジェクト」）。
+	Created(e domain.Event) (domain.ObjectRef, bool)
 }

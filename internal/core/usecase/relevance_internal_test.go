@@ -3,6 +3,7 @@ package usecase
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -119,6 +120,45 @@ func TestNarrow(t *testing.T) {
 			}
 			if err := (domain.Trace{Steps: steps, Result: &got}).Validate(); err != nil {
 				t.Errorf("narrowed result is invalid: %v", err)
+			}
+		})
+	}
+}
+
+func TestStartObject(t *testing.T) {
+	t0 := time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)
+	at := func(sec int, probe domain.ProbeID) domain.Event {
+		return domain.Event{Probe: probe, Time: t0.Add(time.Duration(sec) * time.Second)}
+	}
+	creations := map[domain.ProbeID]domain.ObjectRef{
+		"create-web": {Namespace: "default", Name: "web"},
+		"create-db":  {Namespace: "default", Name: "db"},
+		"create-uid": {UID: "u1"},
+	}
+	created := func(e domain.Event) (domain.ObjectRef, bool) {
+		o, ok := creations[e.Probe]
+		return o, ok
+	}
+	web := domain.SubmittedObject{Namespace: "default", Name: "web"}
+	db := domain.SubmittedObject{Namespace: "default", Name: "db"}
+	cases := []struct {
+		name   string
+		object domain.SubmittedObject
+		events []domain.Event
+		want   domain.SubmittedObject
+	}{
+		{"submitted object wins", db, []domain.Event{at(1, "create-web")}, db},
+		{"first created object", domain.SubmittedObject{}, []domain.Event{at(1, "lease"), at(2, "create-web"), at(3, "create-db")}, web},
+		{"earliest time, not first in order", domain.SubmittedObject{}, []domain.Event{at(3, "create-db"), at(2, "create-web")}, web},
+		{"same time keeps the earlier event", domain.SubmittedObject{}, []domain.Event{at(2, "create-db"), at(2, "create-web")}, db},
+		{"object without a name is skipped", domain.SubmittedObject{}, []domain.Event{at(1, "create-uid"), at(2, "create-web")}, web},
+		{"nothing created", domain.SubmittedObject{}, []domain.Event{at(1, "lease")}, domain.SubmittedObject{}},
+		{"no events", domain.SubmittedObject{}, nil, domain.SubmittedObject{}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := startObject(c.object, c.events, created); got != c.want {
+				t.Errorf("startObject = %+v, want %+v", got, c.want)
 			}
 		})
 	}

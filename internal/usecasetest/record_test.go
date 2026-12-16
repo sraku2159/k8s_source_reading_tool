@@ -610,6 +610,91 @@ func TestRecordNarrowsToSubmittedData(t *testing.T) {
 	}
 }
 
+// TestRecordNarrowsFromFirstCreatedObject は、送信したオブジェクトが分からない記録（kubectl で送った記録、#624）を、
+// 記録の中で最初に作られたオブジェクトを起点に絞ることを確かめる（0016）。作成の前のリースの更新と、作成でも
+// Event の作成は起点にしない。
+func TestRecordNarrowsFromFirstCreatedObject(t *testing.T) {
+	ctx := context.Background()
+	const fnOptimisticPut = "go.etcd.io/etcd/client/v3/kubernetes.Client.OptimisticPut"
+	write := domain.Probe{
+		ID: builtin.ProbeAPIServerEtcdWrite, Component: kcm, Function: fnOptimisticPut, Return: true, Detail: domain.DetailStep,
+		Extract: []domain.Extraction{
+			{Name: builtin.FieldKey, Expr: "key"}, {Name: builtin.FieldSucceeded, Expr: "resp.Succeeded"},
+			{Name: builtin.FieldExpectedRevision, Expr: "expectedRevision"},
+		},
+		StepKind: "etcd-write",
+	}
+	put := func(key, expected string) tracerfake.Call {
+		return tracerfake.Call{Function: fnOptimisticPut, Goroutine: 31, Extracted: map[string]string{
+			builtin.FieldKey: key, builtin.FieldSucceeded: "true", builtin.FieldExpectedRevision: expected,
+		}}
+	}
+	header := deploymentHeader
+	header.Object = domain.SubmittedObject{}
+	for _, tc := range []struct {
+		name          string
+		calls         []tracerfake.Call
+		wantUnrelated []string // ステップの種類
+	}{
+		{
+			"first created object",
+			[]tracerfake.Call{
+				{Function: fnLeaseRenew, Goroutine: 5},
+				put("/registry/events/default/other.17f3a", "0"),
+				put("/registry/deployments/default/web", "0"),
+				workqueueAdd("default/web"),
+				syncDeployment("default/web"),
+				put("/registry/deployments/default/other", "0"),
+				workqueueAdd("default/other"),
+				syncDeployment("default/other"),
+			},
+			[]string{"lease-renew", "etcd-write", "etcd-write", "workqueue-add", "controller-sync"},
+		},
+		{
+			"no creation narrows nothing",
+			[]tracerfake.Call{
+				{Function: fnLeaseRenew, Goroutine: 5},
+				put("/registry/deployments/default/web", "41"),
+				workqueueAdd("default/web"),
+			},
+			nil,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tracer := tracerfake.New(kcmProcess)
+			rec := newRecorder(t, usecase.RecorderConfig{
+				Tracer: tracer, Probes: probefake.New(append(slices.Clone(kcmProbes), write)...), Rules: builtinRules(t),
+				Store: storefake.New(), Objects: identifierbuiltin.Identifier{},
+			})
+			recording, err := rec.Start(ctx, header, []usecase.Target{{Process: kcmProcess, Source: header.Source}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range tc.calls {
+				tracer.Run(kcmProcess, c)
+			}
+			tr, err := recording.Stop(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := tr.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			kinds := map[domain.StepID]string{}
+			for _, s := range tr.Steps {
+				kinds[s.ID] = s.Kind
+			}
+			var got []string
+			for _, id := range tr.Result.Unrelated {
+				got = append(got, kinds[id])
+			}
+			if !slices.Equal(got, tc.wantUnrelated) {
+				t.Errorf("unrelated = %v, want %v", got, tc.wantUnrelated)
+			}
+		})
+	}
+}
+
 // 記録は、ステップを保存するたびに UI に配信する（trace-step と current-position の順）。配信に失敗しても
 // 記録は続け、ステップは保存先に残る。
 func TestRecordPublishesSteps(t *testing.T) {
