@@ -250,12 +250,18 @@ func (v *SourceView) build(component domain.ComponentName) (domain.BuildSource, 
 
 // lastBuild は、sources の中の component の最後に成功したビルドのソースを返す。
 func lastBuild(sources SourceLister, component domain.ComponentName) (domain.BuildSource, error) {
+	ps, err := lastPrepared(sources, component)
+	return ps.Build, err
+}
+
+// lastPrepared は、sources の中の component の最後に成功したビルドの参照先（名前とビルドのソース）を返す。
+func lastPrepared(sources SourceLister, component domain.ComponentName) (domain.PreparedSource, error) {
 	for _, s := range sources.Sources() {
 		if s.Component == component {
-			return s.Source.Build, nil
+			return s.Source, nil
 		}
 	}
-	return domain.BuildSource{}, fmt.Errorf("component %q has no successful build: %w", component, domain.ErrNotFound)
+	return domain.PreparedSource{}, fmt.Errorf("component %q has no successful build: %w", component, domain.ErrNotFound)
 }
 
 // permalink は Permalink を返す。参照先に permalink を作れるリモートがなければ（domain.ErrNotFound）空を返す。

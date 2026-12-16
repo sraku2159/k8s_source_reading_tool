@@ -149,6 +149,6 @@ type BufferOverrider interface {
 1. interface（domain の型と `GoOverlayJSON`、`LineMap`、port、`BuildSource` と `TraceHeader` への追加、builder の `GOFLAGS`）。実際には、版の型と置き場の口（#584）、`LineMap`（#585）、ビルドに重ねる部分の3本に分けた。`TraceHeader` への追加はユースケースの PR で入れる
 2. 置き場の adapter
 3. ユースケース（`RebuildEdited`、ソースを読むときの重ね合わせ、トレースの版）
-4. エージェントの API と .proto
+4. エージェントの API と .proto。実際には、エージェントに渡すビルドの計画に版を載せる部分（#617）、版を残すユースケース（`SourceEditor`。もとの版にファイル1つの書き換えを重ね、コミットと同じ中身に戻したファイルは版から外す）、画面の API（ui.proto）の3本に分けた
 5. UI（Monaco を書ける形に、ビルドし直すボタン、「変更」タブ、書き換えた行の色、全体図の版）
 6. gopls の `BufferOverrider`
