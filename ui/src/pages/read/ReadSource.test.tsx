@@ -1,11 +1,18 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiProvider } from "../../api/ApiProvider";
-import type { FindDefinitionRequest, OpenSourceRequest, SourceLink } from "../../gen/ui/v1/ui_pb";
-import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
+import {
+  SourceEditAuthor,
+  type FindDefinitionRequest,
+  type OpenSourceRequest,
+  type RebuildComponentRequest,
+  type SaveSourceEditRequest,
+  type SourceLink,
+} from "../../gen/ui/v1/ui_pb";
+import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { UiProvider } from "../../ui/UiProvider";
 import { ReadSource, SourceAt, useWrapPreference } from "./ReadSource";
 import { popLocation, startStack, wrapStorageKey, type LocationStack, type SourceLocation } from "./sourceReading";
@@ -29,21 +36,26 @@ const syncGo = [
 ].join("\n");
 const utilsGo = Array.from({ length: 100 }, (_, i) => `// line ${i + 1}`).join("\n") + "\n";
 
+/** OpenSource が返すもの。utils.go ならその中身、ほかは sync.go の中身。 */
+function openedPage(req: OpenSourceRequest) {
+  const path = req.file.replace(/^\/src\/kubernetes\//, "");
+  return {
+    component: req.component,
+    path,
+    line: req.line,
+    content: path.endsWith("utils.go") ? utilsGo : syncGo,
+    commit: "abc123def4567890",
+    permalink: `${remote}/${path}#L${req.line.toString()}`,
+  };
+}
+
 function fakeSources(overrides: FakeServices["sources"] = {}) {
   const opened: OpenSourceRequest[] = [];
   const definitions: FindDefinitionRequest[] = [];
   const service: FakeServices["sources"] = {
     openSource: (req) => {
       opened.push(req);
-      const path = req.file.replace(/^\/src\/kubernetes\//, "");
-      return {
-        component: req.component,
-        path,
-        line: req.line,
-        content: path.endsWith("utils.go") ? utilsGo : syncGo,
-        commit: "abc123def4567890",
-        permalink: `${remote}/${path}#L${req.line.toString()}`,
-      };
+      return openedPage(req);
     },
     findDefinition: (req) => {
       definitions.push(req);
@@ -78,12 +90,16 @@ function Harness({ initial, opened }: { initial: LocationStack; opened: SourceLi
   );
 }
 
-function show(sources: FakeServices["sources"], initial: LocationStack = startStack(first)) {
+function show(
+  sources: FakeServices["sources"],
+  initial: LocationStack = startStack(first),
+  services: Omit<FakeServices, "sources"> = {},
+) {
   const opened: SourceLink[] = [];
   render(
     <UiProvider>
       <MemoryRouter>
-        <ApiProvider transport={createFakeTransport({ sources })}>
+        <ApiProvider transport={createFakeTransport({ ...services, sources })}>
           <Harness initial={initial} opened={opened} />
         </ApiProvider>
       </MemoryRouter>
@@ -217,7 +233,7 @@ describe("ReadSource", () => {
     expect(screen.queryByRole("group", { name: "書き換え" })).toBeNull();
     fireEvent.change(draft, { target: { value: syncGo.replace("syncStatusOnly", "syncRolloutStatus") } });
     const edit = screen.getByRole("group", { name: "書き換え" });
-    expect(edit.textContent).toContain("ほかの位置に移ると消えます");
+    expect(edit.textContent).toContain("まだ版に残していません");
 
     // 元の中身に戻したら、書き換えていないことになる。
     fireEvent.change(draft, { target: { value: syncGo } });
@@ -234,6 +250,101 @@ describe("ReadSource", () => {
     // 書き換えをやめると、エディタは書き換えられなくなる。
     fireEvent.click(screen.getByRole("switch", { name: "ソースを書き換える" }));
     expect(screen.queryByRole("textbox", { name: `${path} の書き換え` })).toBeNull();
+  });
+
+  it("saves a version over the opened version and rebuilds with it, keeping the last build's settings", async () => {
+    const feed = createEventFeed();
+    const saved: SaveSourceEditRequest[] = [];
+    const rebuilds: RebuildComponentRequest[] = [];
+    const path = "pkg/controller/deployment/sync.go";
+    show(fakeSources({ openSource: (req) => ({ ...openedPage(req), edit: "e1" }) }).service, startStack(first), {
+      cluster: {
+        getComponentSettings: () => ({ flags: [{ name: "v", value: "4" }] }),
+        rebuildComponent: (req) => {
+          rebuilds.push(req);
+          return {};
+        },
+      },
+      sourceEdits: {
+        saveSourceEdit: (req) => {
+          saved.push(req);
+          return { id: `e${(saved.length + 1).toString()}` };
+        },
+      },
+      watchEvents: feed.watchEvents,
+    });
+    await screen.findByRole("list", { name: editorName(path) });
+    fireEvent.click(screen.getByRole("switch", { name: "ソースを書き換える" }));
+    const edited = syncGo.replace("syncStatusOnly", "syncRolloutStatus");
+    fireEvent.change(screen.getByRole("textbox", { name: `${path} の書き換え` }), { target: { value: edited } });
+    const edit = within(screen.getByRole("group", { name: "書き換え" }));
+    fireEvent.change(edit.getByRole("textbox", { name: "版に付けるメモ（なくてもよい）" }), {
+      target: { value: "状態だけ更新する" },
+    });
+    fireEvent.click(edit.getByRole("button", { name: "版を残してビルドし直す" }));
+
+    await vi.waitFor(() => expect(rebuilds).toHaveLength(1));
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      component: "kube-controller-manager",
+      base: "e1",
+      path,
+      content: edited,
+      author: SourceEditAuthor.HUMAN,
+      note: "状態だけ更新する",
+    });
+    expect(rebuilds[0]).toMatchObject({ component: "kube-controller-manager", edit: "e2" });
+    expect(rebuilds[0].settings?.flags).toEqual({ v: "4" });
+    // 残したので、まだ残していない書き換えはない。エディタの中身は書き換えたまま。
+    expect(screen.queryByRole("group", { name: "書き換え" })).toBeNull();
+    expect((screen.getByRole("textbox", { name: `${path} の書き換え` }) as HTMLTextAreaElement).value).toBe(edited);
+    expect((await screen.findByRole("status")).textContent).toContain("ビルドし直しを始めました");
+
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    act(() => feed.push("cluster-progress", { step: "start", target: "kube-controller-manager", status: "succeeded" }));
+    await vi.waitFor(() => expect(screen.getByRole("status").textContent).toBe("ビルドし直して、起動しました。"));
+
+    // 続けて書き換えると、いま残した版をもとに次の版を残す。
+    const again = edited.replace("deployment, err", "d, err");
+    fireEvent.change(screen.getByRole("textbox", { name: `${path} の書き換え` }), { target: { value: again } });
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "書き換え" })).getByRole("button", { name: "版を残してビルドし直す" }),
+    );
+    await vi.waitFor(() => expect(rebuilds).toHaveLength(2));
+    expect(saved[1]).toMatchObject({ base: "e2", content: again, note: "" });
+    expect(rebuilds[1].edit).toBe("e3");
+  });
+
+  it("keeps the edit and shows why when the version cannot be saved", async () => {
+    const rebuilds: RebuildComponentRequest[] = [];
+    const path = "pkg/controller/deployment/sync.go";
+    show(fakeSources().service, startStack(first), {
+      cluster: {
+        getComponentSettings: () => ({}),
+        rebuildComponent: (req) => {
+          rebuilds.push(req);
+          return {};
+        },
+      },
+      sourceEdits: {
+        saveSourceEdit: () => {
+          throw new ConnectError("no build", Code.NotFound);
+        },
+      },
+    });
+    await screen.findByRole("list", { name: editorName(path) });
+    fireEvent.click(screen.getByRole("switch", { name: "ソースを書き換える" }));
+    fireEvent.change(screen.getByRole("textbox", { name: `${path} の書き換え` }), {
+      target: { value: "package deployment\n" },
+    });
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "書き換え" })).getByRole("button", { name: "版を残してビルドし直す" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "版を残すのに失敗しました。まだビルドしていないか、もとにした版が見つかりません",
+    );
+    expect(rebuilds).toHaveLength(0);
+    expect(screen.getByRole("group", { name: "書き換え" })).toBeTruthy();
   });
 
   it("does not offer editing in the side panel", async () => {

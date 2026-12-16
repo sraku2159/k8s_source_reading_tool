@@ -16,7 +16,8 @@ export interface RebuildStatus {
 
 /** ビルドし直しの進み具合と、ビルドし直す操作。 */
 export interface Rebuild extends RebuildStatus {
-  rebuild: (settings: SettingsInput) => void;
+  /** settings でビルドし直す。edit は重ねる書き換えの版の ID で、空なら重ねない。 */
+  rebuild: (settings: SettingsInput, edit?: string) => void;
 }
 
 /**
@@ -27,9 +28,9 @@ export function useRebuild(component: string): Rebuild {
   const { cluster } = useApi();
   const [status, setStatus] = useState<RebuildStatus>({ sending: false, waiting: false });
 
-  const rebuild = (settings: SettingsInput) => {
+  const rebuild = (settings: SettingsInput, edit = "") => {
     setStatus({ sending: true, waiting: false });
-    cluster.rebuildComponent({ component, settings }).then(
+    cluster.rebuildComponent({ component, settings, edit }).then(
       // 応答より先に終わりのイベントが届いていたら（sending が終わっていたら）、その結果を残す。
       () =>
         setStatus((prev) =>
@@ -37,7 +38,7 @@ export function useRebuild(component: string): Rebuild {
             ? { sending: false, waiting: true, notice: "ビルドし直しを始めました。進み具合は上の状態に出ます。" }
             : prev,
         ),
-      (err: unknown) => setStatus({ sending: false, waiting: false, error: rebuildErrorMessage(err) }),
+      (err: unknown) => setStatus({ sending: false, waiting: false, error: rebuildErrorMessage(err, edit !== "") }),
     );
   };
   useEvents("cluster-progress", (p) => {

@@ -177,4 +177,10 @@ describe("error messages", () => {
       "ビルドし直しに失敗しました（internal）: boom",
     );
   });
+
+  it("explains failed_precondition differently when an edit is layered on the build", () => {
+    expect(rebuildErrorMessage(new ConnectError("no store", Code.FailedPrecondition), true)).toBe(
+      "ビルドし直しに失敗しました。まだビルドしていないか、書き換えの版を置く場所がありません（failed_precondition）: no store",
+    );
+  });
 });

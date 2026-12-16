@@ -10,6 +10,7 @@ import {
   ObjectService,
   ProbeService,
   SnapshotService,
+  SourceEditService,
   SourceService,
   TraceService,
   UIEventSchema,
@@ -28,6 +29,7 @@ export interface FakeServices {
   breakpoints?: Partial<ServiceImpl<typeof BreakpointService>>;
   detailed?: Partial<ServiceImpl<typeof DetailedFunctionService>>;
   sources?: Partial<ServiceImpl<typeof SourceService>>;
+  sourceEdits?: Partial<ServiceImpl<typeof SourceEditService>>;
   probes?: Partial<ServiceImpl<typeof ProbeService>>;
   watchEvents?: ServiceImpl<typeof EventService>["watchEvents"];
 }
@@ -43,6 +45,12 @@ const emptyCluster: ServiceImpl<typeof ClusterService> = {
   resetData: () => ({}),
   // 書かなければ、何も流さずにすぐ終える。
   watchLogs: async function* () {},
+};
+
+const emptySourceEdits: ServiceImpl<typeof SourceEditService> = {
+  saveSourceEdit: () => ({}),
+  listSourceEdits: () => ({}),
+  getSourceEdit: () => ({}),
 };
 
 const emptyObjects: ServiceImpl<typeof ObjectService> = {
@@ -145,6 +153,7 @@ export function createFakeTransport(services: FakeServices = {}): Transport {
     service(BreakpointService, { ...emptyBreakpoints, ...services.breakpoints });
     service(DetailedFunctionService, { ...emptyDetailed, ...services.detailed });
     service(SourceService, { ...emptySources, ...services.sources });
+    service(SourceEditService, { ...emptySourceEdits, ...services.sourceEdits });
     service(ProbeService, { ...emptyProbes, ...services.probes });
     service(EventService, { watchEvents: services.watchEvents ?? idleWatch });
   });
