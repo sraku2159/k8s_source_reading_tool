@@ -16,13 +16,16 @@ import (
 )
 
 const (
+	// viewCommitMain は、コミットの viewMainFile の中身。
+	viewCommitMain = "package main\n\nfunc main() {\n\tcommand.Run()\n}\n"
 	// viewEditedMain は viewMainFile の3行目に1行足した中身。元の4行目（command.Run）は5行目になる。
 	viewEditedMain = "package main\n\n// added in the reading screen\nfunc main() {\n\tcommand.Run()\n}\n"
 	viewAddedFile  = "pkg/added/added.go"
 	viewAddedBody  = "package added\n\nfunc Added() {}\n"
 	viewOtherFile  = "pkg/registry/rest/create.go"
-	// viewEmptiedFile は、版で中身をすべて消したファイル。
-	viewEmptiedFile = "pkg/registry/rest/delete.go"
+	// viewEmptiedFile は、版で中身をすべて消したファイル。viewCommitEmptied はコミットのその中身。
+	viewEmptiedFile   = "pkg/registry/rest/delete.go"
+	viewCommitEmptied = "package rest\n\nfunc Delete() {}\n"
 )
 
 // editedSetup は editedView の任意の設定。
@@ -41,9 +44,9 @@ func editedView(t *testing.T, store *sourceeditsfake.Edits, s editedSetup) (*use
 	t.Helper()
 	repo := sourcefetcherfake.New(viewRemote, viewRemote)
 	repo.Commit(domain.Commit{Hash: viewCommitA, Subject: "a"}, map[string]string{
-		viewMainFile:    "package main\n\nfunc main() {\n\tcommand.Run()\n}\n",
+		viewMainFile:    viewCommitMain,
 		viewOtherFile:   "package rest\n\ntype RESTCreateStrategy interface{}\n",
-		viewEmptiedFile: "package rest\n\nfunc Delete() {}\n",
+		viewEmptiedFile: viewCommitEmptied,
 	}, "v1.0.0")
 	id, err := store.Save(t.Context(), domain.EditVersion{
 		Source: "kubernetes",
@@ -99,25 +102,27 @@ func TestSourceViewOpensTheEditedVersion(t *testing.T) {
 		edit      domain.EditVersionID
 		edited    bool
 		permalink string
+		// original は、版を重ねない中身（Edited のときだけ入る）。
+		original string
 	}{
-		{"edited line that was in the commit", "kube-apiserver", viewMainFile, 5, viewEditedMain, id, true, permalinkAt(viewMainFile, "4")},
-		{"edited line that was added", "kube-apiserver", viewMainFile, 3, viewEditedMain, id, true, ""},
-		{"absolute path in the build directory", "kube-apiserver", viewDirA + "/" + viewMainFile, 1, viewEditedMain, id, true, permalinkAt(viewMainFile, "1")},
-		{"file added by the version", "kube-apiserver", viewAddedFile, 3, viewAddedBody, id, true, ""},
-		{"line past the end of the edited file", "kube-apiserver", viewMainFile, 99, viewEditedMain, id, true, ""},
-		{"file the version emptied", "kube-apiserver", viewEmptiedFile, 1, "", id, true, ""},
-		{"file the version did not change", "kube-apiserver", viewOtherFile, 3, "package rest\n\ntype RESTCreateStrategy interface{}\n", id, false, permalinkAt(viewOtherFile, "3")},
-		{"component built without the version", "kube-scheduler", viewMainFile, 4, "package main\n\nfunc main() {\n\tcommand.Run()\n}\n", "", false, permalinkAt(viewMainFile, "4")},
+		{"edited line that was in the commit", "kube-apiserver", viewMainFile, 5, viewEditedMain, id, true, permalinkAt(viewMainFile, "4"), viewCommitMain},
+		{"edited line that was added", "kube-apiserver", viewMainFile, 3, viewEditedMain, id, true, "", viewCommitMain},
+		{"absolute path in the build directory", "kube-apiserver", viewDirA + "/" + viewMainFile, 1, viewEditedMain, id, true, permalinkAt(viewMainFile, "1"), viewCommitMain},
+		{"file added by the version", "kube-apiserver", viewAddedFile, 3, viewAddedBody, id, true, "", ""},
+		{"line past the end of the edited file", "kube-apiserver", viewMainFile, 99, viewEditedMain, id, true, "", viewCommitMain},
+		{"file the version emptied", "kube-apiserver", viewEmptiedFile, 1, "", id, true, "", viewCommitEmptied},
+		{"file the version did not change", "kube-apiserver", viewOtherFile, 3, "package rest\n\ntype RESTCreateStrategy interface{}\n", id, false, permalinkAt(viewOtherFile, "3"), ""},
+		{"component built without the version", "kube-scheduler", viewMainFile, 4, viewCommitMain, "", false, permalinkAt(viewMainFile, "4"), ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			page, err := view.Open(ctx, usecase.SourceRequest{Component: c.component, File: c.file, Line: c.line})
 			if err != nil {
 				t.Fatalf("Open: %v", err)
 			}
-			got := [5]any{string(page.Content), page.Edit, page.Edited, page.Permalink, page.Line}
-			want := [5]any{c.content, c.edit, c.edited, c.permalink, c.line}
+			got := [6]any{string(page.Content), page.Edit, page.Edited, page.Permalink, page.Line, string(page.Original)}
+			want := [6]any{c.content, c.edit, c.edited, c.permalink, c.line, c.original}
 			if got != want {
-				t.Errorf("Open (content, edit, edited, permalink, line): got %q, want %q", got, want)
+				t.Errorf("Open (content, edit, edited, permalink, line, original): got %q, want %q", got, want)
 			}
 		})
 	}
@@ -139,7 +144,7 @@ func TestSourceViewWithoutEditsOpensTheCommit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if string(page.Content) != "package main\n\nfunc main() {\n\tcommand.Run()\n}\n" || page.Edited || page.Edit != id || page.Permalink != permalinkAt(viewMainFile, "4") {
+	if string(page.Content) != viewCommitMain || page.Edited || page.Edit != id || page.Permalink != permalinkAt(viewMainFile, "4") {
 		t.Errorf("Open (content, edited, edit, permalink): got %q, %v, %q, %q, want the commit's content, false, %q, %q",
 			page.Content, page.Edited, page.Edit, page.Permalink, id, permalinkAt(viewMainFile, "4"))
 	}

@@ -1084,6 +1084,10 @@ message OpenSourceResponse {
   // edited は、このファイルを edit の版で書き換えたこと。true のとき、content は版の中身（ビルドしたソースと同じで、
   // line と行が合う）で、permalink は書き換えの前の行を指す（足した行なら空）。
   bool edited = 10;
+  // original_content は、edited が true のときだけ、版を重ねない参照先のファイルの中身（UTF-8。edited が false の
+  // ときに content に入るものと同じ）。版で足したファイルなら空。content と並べて、書き換えた行を示すのに使う。
+  // edited が false なら空（content がそのまま版を重ねない中身）。
+  string original_content = 11;
 }
 
 // SourcePosition は、参照先のリポジトリの中の位置。行は 1 から、列は行の頭からのバイトの位置で 1 から数える。
