@@ -31,6 +31,7 @@ export const colorRoles = [
   "flow",
   "flowTrail",
   "mismatch",
+  "edited",
   "restart",
   "snapshot",
   "tag",
@@ -54,6 +55,7 @@ export const colorRoleDescriptions: Readonly<Record<ColorRole, string>> = {
   flow: "処理が今通っているところ（全体図のノードの光、線を流れる点、通った線、止まっているブレークポイント）。",
   flowTrail: "処理が直前に通ったところ（全体図のノードの背景）。",
   mismatch: "指定や相手と値が違うこと（反映されていない設定、数が違うトレースの比較）。",
+  edited: "読む画面で、コミットのソースから書き換えた行と、行を消した所。",
   restart: "トレースの並びの中の、コンポーネントを起動し直したところ。",
   snapshot: "トレースの並びの中の、スナップショットを取ったところ。",
   tag: "項目に付け足す性質のラベル（繰り返し、この関数を呼んだ goroutine）。",
@@ -167,6 +169,7 @@ export const defaultRoleBases: Readonly<Record<ColorRole, string>> = {
   flow: "#eaa07c", // 柔らかいピーチ
   flowTrail: "#dcc08a", // ピーチより薄い黄色
   mismatch: "#e39a6e", // 柔らかいオレンジ
+  edited: "#9cc77e", // 柔らかい黄緑
   restart: "#e0937a", // 柔らかいコーラル
   snapshot: "#6fc2b8", // 柔らかい青緑
   tag: "#c39be0", // 柔らかい紫

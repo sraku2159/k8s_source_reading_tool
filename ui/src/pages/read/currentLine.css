@@ -3,3 +3,19 @@
 .kaidoku-current-line-margin {
   background: var(--mantine-color-highlight-light);
 }
+
+/* 読む画面で、コミットのソースから書き換えた行。色の役割 edited の薄い色を背景にし、行番号の横に線を引く。 */
+.kaidoku-edited-line {
+  background: var(--mantine-color-edited-light);
+}
+.kaidoku-edited-gutter {
+  border-left: 3px solid var(--mantine-color-edited-filled);
+}
+
+/* 行を消した所。消した行があった位置（この行の上、最後の行なら下）に、色の役割 edited の線を引く。 */
+.kaidoku-removed-before {
+  box-shadow: inset 0 2px 0 var(--mantine-color-edited-filled);
+}
+.kaidoku-removed-after {
+  box-shadow: inset 0 -2px 0 var(--mantine-color-edited-filled);
+}

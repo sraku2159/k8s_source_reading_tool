@@ -1,5 +1,5 @@
 import { Alert, Box, Button, Group, Stack, Switch, Text, TextInput } from "@mantine/core";
-import { useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import type { OpenSourceResponse, SourceLink } from "../../gen/ui/v1/ui_pb";
 import { Loading } from "../component/Loading";
 import { LineDetails } from "../source/LineDetails";
@@ -18,6 +18,7 @@ import {
   type SourceLocation,
   type WrapStorage,
 } from "./sourceReading";
+import { lineChanges, lineChangesSummary } from "./lineChanges";
 import { currentContent, discardUnsaved, hasUnsaved, savedAs, startEdit, withDraft } from "./sourceEdit";
 import { SourceView } from "./SourceView";
 import { useSaveAndRebuild } from "./useSaveAndRebuild";
@@ -121,6 +122,11 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
   const [note, setNote] = useState("");
   const save = useSaveAndRebuild(component, page.path);
   const unsaved = hasUnsaved(session);
+  // コミットのソース（版を重ねたファイルなら original_content、版で足したファイルなら空）から、今の中身への違い。
+  const committed = page.edited ? page.originalContent : page.content;
+  const now = currentContent(session);
+  const changes = useMemo(() => lineChanges(committed, now), [committed, now]);
+  const summary = lineChangesSummary(changes);
   const discard = () => {
     setSession(discardUnsaved);
     setDiscards((n) => n + 1);
@@ -164,6 +170,11 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
           ) : null}
         </Group>
       ) : null}
+      {summary ? (
+        <Text size="sm" c="dimmed">
+          {summary}
+        </Text>
+      ) : null}
       {unsaved ? (
         <Stack role="group" aria-label="書き換え" gap="xs">
           <Text size="sm">{changedNote}</Text>
@@ -198,6 +209,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
           line={target}
           wrap={wrap}
           editable={canEdit && editing}
+          changes={changes}
           onChange={(draft) => setSession((s) => withDraft(s, draft))}
           onSelect={select}
           onDefinition={jumpToDefinition}
