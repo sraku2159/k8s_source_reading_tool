@@ -286,6 +286,29 @@ describe("SubmitPage", () => {
     expect(fake.submitRequests.map((r) => r.operation)).toEqual(["patch", "apply"]);
   });
 
+  it("scales a Deployment by sending only spec.replicas as a patch, and offers no scale for a Pod", async () => {
+    const fake = fakeObjects();
+    renderPage({ objects: fake.objects });
+    await choose("v1 Pod");
+    await act(async () => {});
+    expect(screen.queryByRole("form", { name: "replicas の数を変える" })).toBeNull();
+    await choose("apps/v1 Deployment");
+    await act(async () => {});
+    const form = screen.getByRole("form", { name: "replicas の数を変える" });
+    fireEvent.change(within(form).getByLabelText("replicas"), { target: { value: "5" } });
+    fireEvent.click(within(form).getByRole("button", { name: "scale" }));
+    await screen.findByText("patch を送りました");
+    expect(fake.submitRequests).toHaveLength(1);
+    expect(fake.submitRequests[0].operation).toBe("patch");
+    expect(JSON.parse(fake.submitRequests[0].manifest)).toEqual({
+      apiVersion: "apps/v1",
+      kind: "Deployment",
+      metadata: { name: "web", namespace: "default" },
+      spec: { replicas: 5 },
+    });
+    expect(editor().value).toBe(templates.Deployment);
+  });
+
   it("waits to submit while recording, links to the recording trace, and can stop the recording", async () => {
     let recording = true;
     let stops = 0;
