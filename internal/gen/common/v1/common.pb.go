@@ -26,6 +26,82 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Space は、値が置かれているメモリの空間（domain.Space、docs/experiments/0027-memory-space.md）。
+// ほかの goroutine のスタックはヒープのアリーナの中にあるので SPACE_HEAP になる。
+type Space int32
+
+const (
+	Space_SPACE_UNSPECIFIED Space = 0
+	// SPACE_REGISTER は、値がレジスタにある（番地はない）。
+	Space_SPACE_REGISTER Space = 1
+	// SPACE_STACK は、観測した goroutine のスタック。
+	Space_SPACE_STACK Space = 2
+	Space_SPACE_HEAP  Space = 3
+	// SPACE_DATA は、初期値のあるグローバル変数（.data、.noptrdata）。
+	Space_SPACE_DATA Space = 4
+	// SPACE_BSS は、初期値のないグローバル変数（.bss、.noptrbss）。
+	Space_SPACE_BSS Space = 5
+	// SPACE_RODATA は、読み出し専用のデータ（.rodata、.gopclntab など）。
+	Space_SPACE_RODATA Space = 6
+	// SPACE_TEXT は、コード（.text）。
+	Space_SPACE_TEXT Space = 7
+	// SPACE_OTHER は、どれにも当たらない番地（mmap、C のメモリなど）。
+	Space_SPACE_OTHER Space = 8
+)
+
+// Enum value maps for Space.
+var (
+	Space_name = map[int32]string{
+		0: "SPACE_UNSPECIFIED",
+		1: "SPACE_REGISTER",
+		2: "SPACE_STACK",
+		3: "SPACE_HEAP",
+		4: "SPACE_DATA",
+		5: "SPACE_BSS",
+		6: "SPACE_RODATA",
+		7: "SPACE_TEXT",
+		8: "SPACE_OTHER",
+	}
+	Space_value = map[string]int32{
+		"SPACE_UNSPECIFIED": 0,
+		"SPACE_REGISTER":    1,
+		"SPACE_STACK":       2,
+		"SPACE_HEAP":        3,
+		"SPACE_DATA":        4,
+		"SPACE_BSS":         5,
+		"SPACE_RODATA":      6,
+		"SPACE_TEXT":        7,
+		"SPACE_OTHER":       8,
+	}
+)
+
+func (x Space) Enum() *Space {
+	p := new(Space)
+	*p = x
+	return p
+}
+
+func (x Space) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Space) Descriptor() protoreflect.EnumDescriptor {
+	return file_common_v1_common_proto_enumTypes[0].Descriptor()
+}
+
+func (Space) Type() protoreflect.EnumType {
+	return &file_common_v1_common_proto_enumTypes[0]
+}
+
+func (x Space) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Space.Descriptor instead.
+func (Space) EnumDescriptor() ([]byte, []int) {
+	return file_common_v1_common_proto_rawDescGZIP(), []int{0}
+}
+
 // SourceSpec は、ソースの指定（domain.SourceSpec）。
 type SourceSpec struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -217,7 +293,7 @@ func (x *Settings) GetFeatureGates() map[string]bool {
 	return nil
 }
 
-// Frame は、スタックの1段（domain.Frame）。
+// Frame は、スタックの1フレーム（domain.Frame）。
 type Frame struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Function      string                 `protobuf:"bytes,1,opt,name=function,proto3" json:"function,omitempty"`
@@ -280,14 +356,21 @@ func (x *Frame) GetLine() int64 {
 
 // Value は、読んだ値（domain.Value）。
 type Value struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Type          string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
-	ConcreteType  string                 `protobuf:"bytes,3,opt,name=concrete_type,json=concreteType,proto3" json:"concrete_type,omitempty"`
-	Text          string                 `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`
-	Children      []*Value               `protobuf:"bytes,5,rep,name=children,proto3" json:"children,omitempty"`
-	Ref           string                 `protobuf:"bytes,6,opt,name=ref,proto3" json:"ref,omitempty"`
-	Unreadable    string                 `protobuf:"bytes,7,opt,name=unreadable,proto3" json:"unreadable,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Name         string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Type         string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
+	ConcreteType string                 `protobuf:"bytes,3,opt,name=concrete_type,json=concreteType,proto3" json:"concrete_type,omitempty"`
+	Text         string                 `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`
+	Children     []*Value               `protobuf:"bytes,5,rep,name=children,proto3" json:"children,omitempty"`
+	Ref          string                 `protobuf:"bytes,6,opt,name=ref,proto3" json:"ref,omitempty"`
+	Unreadable   string                 `protobuf:"bytes,7,opt,name=unreadable,proto3" json:"unreadable,omitempty"`
+	// space は、値そのものが置かれている空間。分からないとき（古い記録も）は SPACE_UNSPECIFIED。
+	Space Space `protobuf:"varint,8,opt,name=space,proto3,enum=kaidoku.common.v1.Space" json:"space,omitempty"`
+	// address は、値の番地。レジスタにあるときと分からないときは 0。
+	Address uint64 `protobuf:"varint,9,opt,name=address,proto3" json:"address,omitempty"`
+	// points_to は、ポインタ、文字列、スライス、map、チャネル、関数、interface の値が指す先の空間。
+	// 指す先がないとき、読めなかったとき、分からないときは SPACE_UNSPECIFIED。
+	PointsTo      Space `protobuf:"varint,10,opt,name=points_to,json=pointsTo,proto3,enum=kaidoku.common.v1.Space" json:"points_to,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -369,6 +452,27 @@ func (x *Value) GetUnreadable() string {
 		return x.Unreadable
 	}
 	return ""
+}
+
+func (x *Value) GetSpace() Space {
+	if x != nil {
+		return x.Space
+	}
+	return Space_SPACE_UNSPECIFIED
+}
+
+func (x *Value) GetAddress() uint64 {
+	if x != nil {
+		return x.Address
+	}
+	return 0
+}
+
+func (x *Value) GetPointsTo() Space {
+	if x != nil {
+		return x.PointsTo
+	}
+	return Space_SPACE_UNSPECIFIED
 }
 
 // FrameValues は、1つのフレームの引数とローカル変数（domain.FrameValues）。
@@ -454,7 +558,7 @@ const file_common_v1_common_proto_rawDesc = "" +
 	"\x05Frame\x12\x1a\n" +
 	"\bfunction\x18\x01 \x01(\tR\bfunction\x12\x12\n" +
 	"\x04file\x18\x02 \x01(\tR\x04file\x12\x12\n" +
-	"\x04line\x18\x03 \x01(\x03R\x04line\"\xd0\x01\n" +
+	"\x04line\x18\x03 \x01(\x03R\x04line\"\xd1\x02\n" +
 	"\x05Value\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12#\n" +
@@ -464,10 +568,27 @@ const file_common_v1_common_proto_rawDesc = "" +
 	"\x03ref\x18\x06 \x01(\tR\x03ref\x12\x1e\n" +
 	"\n" +
 	"unreadable\x18\a \x01(\tR\n" +
-	"unreadable\"m\n" +
+	"unreadable\x12.\n" +
+	"\x05space\x18\b \x01(\x0e2\x18.kaidoku.common.v1.SpaceR\x05space\x12\x18\n" +
+	"\aaddress\x18\t \x01(\x04R\aaddress\x125\n" +
+	"\tpoints_to\x18\n" +
+	" \x01(\x0e2\x18.kaidoku.common.v1.SpaceR\bpointsTo\"m\n" +
 	"\vFrameValues\x12,\n" +
 	"\x04args\x18\x01 \x03(\v2\x18.kaidoku.common.v1.ValueR\x04args\x120\n" +
-	"\x06locals\x18\x02 \x03(\v2\x18.kaidoku.common.v1.ValueR\x06localsB\xd8\x01\n" +
+	"\x06locals\x18\x02 \x03(\v2\x18.kaidoku.common.v1.ValueR\x06locals*\xa5\x01\n" +
+	"\x05Space\x12\x15\n" +
+	"\x11SPACE_UNSPECIFIED\x10\x00\x12\x12\n" +
+	"\x0eSPACE_REGISTER\x10\x01\x12\x0f\n" +
+	"\vSPACE_STACK\x10\x02\x12\x0e\n" +
+	"\n" +
+	"SPACE_HEAP\x10\x03\x12\x0e\n" +
+	"\n" +
+	"SPACE_DATA\x10\x04\x12\r\n" +
+	"\tSPACE_BSS\x10\x05\x12\x10\n" +
+	"\fSPACE_RODATA\x10\x06\x12\x0e\n" +
+	"\n" +
+	"SPACE_TEXT\x10\a\x12\x0f\n" +
+	"\vSPACE_OTHER\x10\bB\xd8\x01\n" +
 	"\x15com.kaidoku.common.v1B\vCommonProtoP\x01ZLgithub.com/sraku2159/k8s_source_reading_tool/internal/gen/common/v1;commonv1\xa2\x02\x03KCX\xaa\x02\x11Kaidoku.Common.V1\xca\x02\x11Kaidoku\\Common\\V1\xe2\x02\x1dKaidoku\\Common\\V1\\GPBMetadata\xea\x02\x13Kaidoku::Common::V1b\x06proto3"
 
 var (
@@ -482,29 +603,33 @@ func file_common_v1_common_proto_rawDescGZIP() []byte {
 	return file_common_v1_common_proto_rawDescData
 }
 
+var file_common_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_common_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_common_v1_common_proto_goTypes = []any{
-	(*SourceSpec)(nil),     // 0: kaidoku.common.v1.SourceSpec
-	(*ResolvedSource)(nil), // 1: kaidoku.common.v1.ResolvedSource
-	(*Settings)(nil),       // 2: kaidoku.common.v1.Settings
-	(*Frame)(nil),          // 3: kaidoku.common.v1.Frame
-	(*Value)(nil),          // 4: kaidoku.common.v1.Value
-	(*FrameValues)(nil),    // 5: kaidoku.common.v1.FrameValues
-	nil,                    // 6: kaidoku.common.v1.Settings.FlagsEntry
-	nil,                    // 7: kaidoku.common.v1.Settings.FeatureGatesEntry
+	(Space)(0),             // 0: kaidoku.common.v1.Space
+	(*SourceSpec)(nil),     // 1: kaidoku.common.v1.SourceSpec
+	(*ResolvedSource)(nil), // 2: kaidoku.common.v1.ResolvedSource
+	(*Settings)(nil),       // 3: kaidoku.common.v1.Settings
+	(*Frame)(nil),          // 4: kaidoku.common.v1.Frame
+	(*Value)(nil),          // 5: kaidoku.common.v1.Value
+	(*FrameValues)(nil),    // 6: kaidoku.common.v1.FrameValues
+	nil,                    // 7: kaidoku.common.v1.Settings.FlagsEntry
+	nil,                    // 8: kaidoku.common.v1.Settings.FeatureGatesEntry
 }
 var file_common_v1_common_proto_depIdxs = []int32{
-	0, // 0: kaidoku.common.v1.ResolvedSource.spec:type_name -> kaidoku.common.v1.SourceSpec
-	6, // 1: kaidoku.common.v1.Settings.flags:type_name -> kaidoku.common.v1.Settings.FlagsEntry
-	7, // 2: kaidoku.common.v1.Settings.feature_gates:type_name -> kaidoku.common.v1.Settings.FeatureGatesEntry
-	4, // 3: kaidoku.common.v1.Value.children:type_name -> kaidoku.common.v1.Value
-	4, // 4: kaidoku.common.v1.FrameValues.args:type_name -> kaidoku.common.v1.Value
-	4, // 5: kaidoku.common.v1.FrameValues.locals:type_name -> kaidoku.common.v1.Value
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	1, // 0: kaidoku.common.v1.ResolvedSource.spec:type_name -> kaidoku.common.v1.SourceSpec
+	7, // 1: kaidoku.common.v1.Settings.flags:type_name -> kaidoku.common.v1.Settings.FlagsEntry
+	8, // 2: kaidoku.common.v1.Settings.feature_gates:type_name -> kaidoku.common.v1.Settings.FeatureGatesEntry
+	5, // 3: kaidoku.common.v1.Value.children:type_name -> kaidoku.common.v1.Value
+	0, // 4: kaidoku.common.v1.Value.space:type_name -> kaidoku.common.v1.Space
+	0, // 5: kaidoku.common.v1.Value.points_to:type_name -> kaidoku.common.v1.Space
+	5, // 6: kaidoku.common.v1.FrameValues.args:type_name -> kaidoku.common.v1.Value
+	5, // 7: kaidoku.common.v1.FrameValues.locals:type_name -> kaidoku.common.v1.Value
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_common_v1_common_proto_init() }
@@ -517,13 +642,14 @@ func file_common_v1_common_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_common_v1_common_proto_rawDesc), len(file_common_v1_common_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_common_v1_common_proto_goTypes,
 		DependencyIndexes: file_common_v1_common_proto_depIdxs,
+		EnumInfos:         file_common_v1_common_proto_enumTypes,
 		MessageInfos:      file_common_v1_common_proto_msgTypes,
 	}.Build()
 	File_common_v1_common_proto = out.File
