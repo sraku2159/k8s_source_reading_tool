@@ -48,6 +48,8 @@ const (
 	ProbeServiceName = "kaidoku.ui.v1.ProbeService"
 	// SourceServiceName is the fully-qualified name of the SourceService service.
 	SourceServiceName = "kaidoku.ui.v1.SourceService"
+	// SourceEditServiceName is the fully-qualified name of the SourceEditService service.
+	SourceEditServiceName = "kaidoku.ui.v1.SourceEditService"
 	// EventServiceName is the fully-qualified name of the EventService service.
 	EventServiceName = "kaidoku.ui.v1.EventService"
 )
@@ -207,6 +209,15 @@ const (
 	// SourceServiceGetLineFeatureGatesProcedure is the fully-qualified name of the SourceService's
 	// GetLineFeatureGates RPC.
 	SourceServiceGetLineFeatureGatesProcedure = "/kaidoku.ui.v1.SourceService/GetLineFeatureGates"
+	// SourceEditServiceSaveSourceEditProcedure is the fully-qualified name of the SourceEditService's
+	// SaveSourceEdit RPC.
+	SourceEditServiceSaveSourceEditProcedure = "/kaidoku.ui.v1.SourceEditService/SaveSourceEdit"
+	// SourceEditServiceListSourceEditsProcedure is the fully-qualified name of the SourceEditService's
+	// ListSourceEdits RPC.
+	SourceEditServiceListSourceEditsProcedure = "/kaidoku.ui.v1.SourceEditService/ListSourceEdits"
+	// SourceEditServiceGetSourceEditProcedure is the fully-qualified name of the SourceEditService's
+	// GetSourceEdit RPC.
+	SourceEditServiceGetSourceEditProcedure = "/kaidoku.ui.v1.SourceEditService/GetSourceEdit"
 	// EventServiceWatchEventsProcedure is the fully-qualified name of the EventService's WatchEvents
 	// RPC.
 	EventServiceWatchEventsProcedure = "/kaidoku.ui.v1.EventService/WatchEvents"
@@ -2163,6 +2174,150 @@ func (UnimplementedSourceServiceHandler) GetLineInfo(context.Context, *connect.R
 
 func (UnimplementedSourceServiceHandler) GetLineFeatureGates(context.Context, *connect.Request[v1.GetLineFeatureGatesRequest]) (*connect.Response[v1.GetLineFeatureGatesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.GetLineFeatureGates is not implemented"))
+}
+
+// SourceEditServiceClient is a client for the kaidoku.ui.v1.SourceEditService service.
+type SourceEditServiceClient interface {
+	// SaveSourceEdit は、base の版（空ならコミットのまま）のファイルに、path のファイルを content に書き換えたものを重ねた
+	// 新しい版を残し、その ID を返す。content がコミットの中身と同じなら、そのファイルを版から外す。どのファイルも
+	// 書き換えていなければ、版を残さずに空の ID を返す。ただし、コミットしていない変更のある作業ツリーからビルドした
+	// コンポーネント（OpenSourceResponse.dirty）では外さない（外すと作業ツリーの中身でビルドしてしまうため）。
+	// 同じ中身の版がすでにあれば、その ID を返す（作った人とメモは
+	// 前の版のまま）。まだビルドしていないコンポーネントと知らない base は not_found、パスの形が正しくないとき、
+	// author がないとき、base が別の参照先かコミットの版のときは invalid_argument を返す。
+	SaveSourceEdit(context.Context, *connect.Request[v1.SaveSourceEditRequest]) (*connect.Response[v1.SaveSourceEditResponse], error)
+	// ListSourceEdits は、component を最後にビルドした参照先の版を、新しいものから順に返す。ほかのコミットに対して
+	// 作った版も含む（commit で分かる）。ファイルはパスだけで、中身は GetSourceEdit で読む。まだビルドしていない
+	// コンポーネントは not_found を返す。
+	ListSourceEdits(context.Context, *connect.Request[v1.ListSourceEditsRequest]) (*connect.Response[v1.ListSourceEditsResponse], error)
+	// GetSourceEdit は、版をファイルの中身ごと返す。知らない版は not_found を返す。
+	GetSourceEdit(context.Context, *connect.Request[v1.GetSourceEditRequest]) (*connect.Response[v1.GetSourceEditResponse], error)
+}
+
+// NewSourceEditServiceClient constructs a client for the kaidoku.ui.v1.SourceEditService service.
+// By default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped
+// responses, and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewSourceEditServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) SourceEditServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	sourceEditServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("SourceEditService").Methods()
+	return &sourceEditServiceClient{
+		saveSourceEdit: connect.NewClient[v1.SaveSourceEditRequest, v1.SaveSourceEditResponse](
+			httpClient,
+			baseURL+SourceEditServiceSaveSourceEditProcedure,
+			connect.WithSchema(sourceEditServiceMethods.ByName("SaveSourceEdit")),
+			connect.WithClientOptions(opts...),
+		),
+		listSourceEdits: connect.NewClient[v1.ListSourceEditsRequest, v1.ListSourceEditsResponse](
+			httpClient,
+			baseURL+SourceEditServiceListSourceEditsProcedure,
+			connect.WithSchema(sourceEditServiceMethods.ByName("ListSourceEdits")),
+			connect.WithClientOptions(opts...),
+		),
+		getSourceEdit: connect.NewClient[v1.GetSourceEditRequest, v1.GetSourceEditResponse](
+			httpClient,
+			baseURL+SourceEditServiceGetSourceEditProcedure,
+			connect.WithSchema(sourceEditServiceMethods.ByName("GetSourceEdit")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// sourceEditServiceClient implements SourceEditServiceClient.
+type sourceEditServiceClient struct {
+	saveSourceEdit  *connect.Client[v1.SaveSourceEditRequest, v1.SaveSourceEditResponse]
+	listSourceEdits *connect.Client[v1.ListSourceEditsRequest, v1.ListSourceEditsResponse]
+	getSourceEdit   *connect.Client[v1.GetSourceEditRequest, v1.GetSourceEditResponse]
+}
+
+// SaveSourceEdit calls kaidoku.ui.v1.SourceEditService.SaveSourceEdit.
+func (c *sourceEditServiceClient) SaveSourceEdit(ctx context.Context, req *connect.Request[v1.SaveSourceEditRequest]) (*connect.Response[v1.SaveSourceEditResponse], error) {
+	return c.saveSourceEdit.CallUnary(ctx, req)
+}
+
+// ListSourceEdits calls kaidoku.ui.v1.SourceEditService.ListSourceEdits.
+func (c *sourceEditServiceClient) ListSourceEdits(ctx context.Context, req *connect.Request[v1.ListSourceEditsRequest]) (*connect.Response[v1.ListSourceEditsResponse], error) {
+	return c.listSourceEdits.CallUnary(ctx, req)
+}
+
+// GetSourceEdit calls kaidoku.ui.v1.SourceEditService.GetSourceEdit.
+func (c *sourceEditServiceClient) GetSourceEdit(ctx context.Context, req *connect.Request[v1.GetSourceEditRequest]) (*connect.Response[v1.GetSourceEditResponse], error) {
+	return c.getSourceEdit.CallUnary(ctx, req)
+}
+
+// SourceEditServiceHandler is an implementation of the kaidoku.ui.v1.SourceEditService service.
+type SourceEditServiceHandler interface {
+	// SaveSourceEdit は、base の版（空ならコミットのまま）のファイルに、path のファイルを content に書き換えたものを重ねた
+	// 新しい版を残し、その ID を返す。content がコミットの中身と同じなら、そのファイルを版から外す。どのファイルも
+	// 書き換えていなければ、版を残さずに空の ID を返す。ただし、コミットしていない変更のある作業ツリーからビルドした
+	// コンポーネント（OpenSourceResponse.dirty）では外さない（外すと作業ツリーの中身でビルドしてしまうため）。
+	// 同じ中身の版がすでにあれば、その ID を返す（作った人とメモは
+	// 前の版のまま）。まだビルドしていないコンポーネントと知らない base は not_found、パスの形が正しくないとき、
+	// author がないとき、base が別の参照先かコミットの版のときは invalid_argument を返す。
+	SaveSourceEdit(context.Context, *connect.Request[v1.SaveSourceEditRequest]) (*connect.Response[v1.SaveSourceEditResponse], error)
+	// ListSourceEdits は、component を最後にビルドした参照先の版を、新しいものから順に返す。ほかのコミットに対して
+	// 作った版も含む（commit で分かる）。ファイルはパスだけで、中身は GetSourceEdit で読む。まだビルドしていない
+	// コンポーネントは not_found を返す。
+	ListSourceEdits(context.Context, *connect.Request[v1.ListSourceEditsRequest]) (*connect.Response[v1.ListSourceEditsResponse], error)
+	// GetSourceEdit は、版をファイルの中身ごと返す。知らない版は not_found を返す。
+	GetSourceEdit(context.Context, *connect.Request[v1.GetSourceEditRequest]) (*connect.Response[v1.GetSourceEditResponse], error)
+}
+
+// NewSourceEditServiceHandler builds an HTTP handler from the service implementation. It returns
+// the path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewSourceEditServiceHandler(svc SourceEditServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	sourceEditServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("SourceEditService").Methods()
+	sourceEditServiceSaveSourceEditHandler := connect.NewUnaryHandler(
+		SourceEditServiceSaveSourceEditProcedure,
+		svc.SaveSourceEdit,
+		connect.WithSchema(sourceEditServiceMethods.ByName("SaveSourceEdit")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sourceEditServiceListSourceEditsHandler := connect.NewUnaryHandler(
+		SourceEditServiceListSourceEditsProcedure,
+		svc.ListSourceEdits,
+		connect.WithSchema(sourceEditServiceMethods.ByName("ListSourceEdits")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sourceEditServiceGetSourceEditHandler := connect.NewUnaryHandler(
+		SourceEditServiceGetSourceEditProcedure,
+		svc.GetSourceEdit,
+		connect.WithSchema(sourceEditServiceMethods.ByName("GetSourceEdit")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/kaidoku.ui.v1.SourceEditService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case SourceEditServiceSaveSourceEditProcedure:
+			sourceEditServiceSaveSourceEditHandler.ServeHTTP(w, r)
+		case SourceEditServiceListSourceEditsProcedure:
+			sourceEditServiceListSourceEditsHandler.ServeHTTP(w, r)
+		case SourceEditServiceGetSourceEditProcedure:
+			sourceEditServiceGetSourceEditHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedSourceEditServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedSourceEditServiceHandler struct{}
+
+func (UnimplementedSourceEditServiceHandler) SaveSourceEdit(context.Context, *connect.Request[v1.SaveSourceEditRequest]) (*connect.Response[v1.SaveSourceEditResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceEditService.SaveSourceEdit is not implemented"))
+}
+
+func (UnimplementedSourceEditServiceHandler) ListSourceEdits(context.Context, *connect.Request[v1.ListSourceEditsRequest]) (*connect.Response[v1.ListSourceEditsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceEditService.ListSourceEdits is not implemented"))
+}
+
+func (UnimplementedSourceEditServiceHandler) GetSourceEdit(context.Context, *connect.Request[v1.GetSourceEditRequest]) (*connect.Response[v1.GetSourceEditResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceEditService.GetSourceEdit is not implemented"))
 }
 
 // EventServiceClient is a client for the kaidoku.ui.v1.EventService service.

@@ -46,6 +46,8 @@ type stubCluster struct {
 type rebuildCall struct {
 	name     domain.ComponentName
 	settings domain.Settings
+	// edit は RebuildEdited に渡した版。Rebuild なら空。
+	edit domain.EditVersionID
 }
 
 func newStub() *stubCluster {
@@ -77,7 +79,16 @@ func (c *stubCluster) Status(context.Context) ([]usecase.ComponentStateEvent, er
 }
 func (c *stubCluster) Sources() []usecase.ComponentSource { return c.sources }
 func (c *stubCluster) Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error) {
-	c.rebuilt <- rebuildCall{name: name, settings: settings}
+	return c.rebuild(ctx, rebuildCall{name: name, settings: settings})
+}
+
+func (c *stubCluster) RebuildEdited(ctx context.Context, name domain.ComponentName, settings domain.Settings, edit domain.EditVersionID) (domain.Process, error) {
+	return c.rebuild(ctx, rebuildCall{name: name, settings: settings, edit: edit})
+}
+
+func (c *stubCluster) rebuild(ctx context.Context, call rebuildCall) (domain.Process, error) {
+	name := call.name
+	c.rebuilt <- call
 	if c.rebuildErr != nil {
 		return domain.Process{}, c.rebuildErr
 	}

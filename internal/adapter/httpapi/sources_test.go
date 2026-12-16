@@ -64,6 +64,8 @@ func TestSourceService(t *testing.T) {
 			Content: []byte("package deployment\n"), Commit: "abc123",
 			Permalink: "https://github.com/kubernetes/kubernetes/blob/abc123/pkg/controller/deployment/sync.go#L233",
 			Dirty:     true,
+			Edit:      "e1",
+			Edited:    true,
 		},
 		links: []usecase.SourceLink{{
 			Position:  domain.Position{File: "pkg/controller/controller_utils.go", Line: 10, Column: 6},
@@ -86,6 +88,7 @@ func TestSourceService(t *testing.T) {
 	wantPage := &uiv1.OpenSourceResponse{
 		Component: "kube-controller-manager", Path: "pkg/controller/deployment/sync.go", Line: 233,
 		Content: "package deployment\n", Commit: "abc123", Permalink: stub.page.Permalink, Dirty: true,
+		Edit: "e1", Edited: true,
 	}
 	if !proto.Equal(res.Msg, wantPage) {
 		t.Errorf("OpenSource = %v, want %v", res.Msg, wantPage)

@@ -76,6 +76,8 @@ func (s sourceService) OpenSource(ctx context.Context, req *connect.Request[uiv1
 		Commit:    page.Commit,
 		Permalink: page.Permalink,
 		Dirty:     page.Dirty,
+		Edit:      string(page.Edit),
+		Edited:    page.Edited,
 	}), nil
 }
 
