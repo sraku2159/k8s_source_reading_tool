@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
@@ -46,6 +47,12 @@ type NodeSimulatorConfig struct {
 	NodeName string
 	// Now は、Lease の更新の時刻と、Ready の condition の時刻を返す。nil なら time.Now。
 	Now func() time.Time
+	// InternalIP は、Node の status.addresses に書く InternalIP。空なら addresses を書かない。kube-proxy は
+	// これを Node の IP とみなす（ないと 127.0.0.1 にする）。
+	InternalIP string
+	// PodCIDR は、Node の spec.podCIDR と spec.podCIDRs に書く範囲。空なら書かない。spec.podCIDR は一度書くと
+	// 変えられないので、すでに書いてある Node では書き換えない。
+	PodCIDR string
 }
 
 // NodeSimulator は port.NodeSimulator の実装（docs/experiments/0001-node-simulation.md の、Node と Lease を
@@ -53,14 +60,15 @@ type NodeSimulatorConfig struct {
 //
 // Ready の condition と allocatable を持った Node を1回の POST で作り、kube-node-lease 名前空間に同じ名前の
 // Lease を作って spec.renewTime を進める。Node の Ready が True でなくなっていたら（Lease が止まったあいだに
-// node lifecycle controller が Unknown にしたときなど）、kubelet と同じく status で True に書き戻す
+// node lifecycle controller が Unknown にしたときなど）、kubelet と同じく status で True に書き戻す。IP と Pod の
+// IP の範囲が設定にあれば、kubelet と同じく status.addresses と spec.podCIDR も書く
 // （docs/experiments/0005-breakpoint-lease.md の「案と別に要る対策」）。Pod には書き込まない。
 //
 // Lease は、kubelet と同じく手元に持ったものを PUT で更新し、競合したときと消えていたときだけ読み直す
 // （模擬の処理のリクエストを、Node の GET と Lease の PUT の2つに抑える）。
 type NodeSimulator struct {
 	conn *kubeclient.Connection
-	name string
+	node nodeFacts
 	now  func() time.Time
 
 	mu    sync.Mutex
@@ -83,7 +91,14 @@ func NewNodeSimulator(cfg NodeSimulatorConfig) (*NodeSimulator, error) {
 	if now == nil {
 		now = time.Now
 	}
-	return &NodeSimulator{conn: conn, name: name, now: now}, nil
+	return &NodeSimulator{conn: conn, node: nodeFacts{name: name, internalIP: cfg.InternalIP, podCIDR: cfg.PodCIDR}, now: now}, nil
+}
+
+// nodeFacts は、模擬する Node に書く名前、IP、Pod の IP の範囲。
+type nodeFacts struct {
+	name       string
+	internalIP string
+	podCIDR    string
 }
 
 // Sync は port.NodeSimulator を満たす。
@@ -102,26 +117,40 @@ func (s *NodeSimulator) Sync(ctx context.Context) error {
 // syncNode は、Node がなければ作り、Ready が True でなければ status で書き戻す。
 func (s *NodeSimulator) syncNode(ctx context.Context, cl *kubeclient.Clients, now time.Time) error {
 	nodes := cl.Dynamic.Resource(nodesGVR)
-	got, err := nodes.Get(ctx, s.name, metav1.GetOptions{})
+	got, err := nodes.Get(ctx, s.node.name, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
-		u, err := toUnstructuredObject(simulatedNode(s.name, now))
+		u, err := toUnstructuredObject(simulatedNode(s.node, now))
 		if err != nil {
 			return err
 		}
 		if _, err := nodes.Create(ctx, u, metav1.CreateOptions{}); err != nil && !apierrors.IsAlreadyExists(err) {
-			return fmt.Errorf("kubernetes: create node %s: %w", s.name, kubeclient.MapError(err))
+			return fmt.Errorf("kubernetes: create node %s: %w", s.node.name, kubeclient.MapError(err))
 		}
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("kubernetes: get node %s: %w", s.name, kubeclient.MapError(err))
+		return fmt.Errorf("kubernetes: get node %s: %w", s.node.name, kubeclient.MapError(err))
 	}
 	var node corev1.Node
 	if err := k8sruntime.DefaultUnstructuredConverter.FromUnstructured(got.Object, &node); err != nil {
-		return fmt.Errorf("kubernetes: read node %s: %w", s.name, err)
+		return fmt.Errorf("kubernetes: read node %s: %w", s.node.name, err)
 	}
-	restored, changed := withReady(node, now)
-	if !changed {
+	if withCIDR, changed := withPodCIDR(node, s.node.podCIDR); changed {
+		u, err := toUnstructuredObject(&withCIDR)
+		if err != nil {
+			return err
+		}
+		updated, err := nodes.Update(ctx, u, metav1.UpdateOptions{})
+		if err != nil {
+			return fmt.Errorf("kubernetes: set pod cidr of node %s: %w", s.node.name, kubeclient.MapError(err))
+		}
+		if err := k8sruntime.DefaultUnstructuredConverter.FromUnstructured(updated.Object, &node); err != nil {
+			return fmt.Errorf("kubernetes: read node %s: %w", s.node.name, err)
+		}
+	}
+	ready, readyChanged := withReady(node, now)
+	restored, addrChanged := withAddresses(ready, s.node.addresses())
+	if !readyChanged && !addrChanged {
 		return nil
 	}
 	u, err := toUnstructuredObject(&restored)
@@ -129,7 +158,7 @@ func (s *NodeSimulator) syncNode(ctx context.Context, cl *kubeclient.Clients, no
 		return err
 	}
 	if _, err := nodes.UpdateStatus(ctx, u, metav1.UpdateOptions{}); err != nil {
-		return fmt.Errorf("kubernetes: restore ready of node %s: %w", s.name, kubeclient.MapError(err))
+		return fmt.Errorf("kubernetes: update status of node %s: %w", s.node.name, kubeclient.MapError(err))
 	}
 	return nil
 }
@@ -142,21 +171,21 @@ func (s *NodeSimulator) syncLease(ctx context.Context, cl *kubeclient.Clients, n
 	defer s.mu.Unlock()
 	for attempt := 0; ; attempt++ {
 		if s.lease == nil {
-			got, err := leases.Get(ctx, s.name, metav1.GetOptions{})
+			got, err := leases.Get(ctx, s.node.name, metav1.GetOptions{})
 			switch {
 			case apierrors.IsNotFound(err):
-				u, err := toUnstructuredObject(simulatedLease(s.name, now))
+				u, err := toUnstructuredObject(simulatedLease(s.node.name, now))
 				if err != nil {
 					return err
 				}
 				created, err := leases.Create(ctx, u, metav1.CreateOptions{})
 				if err != nil {
-					return fmt.Errorf("kubernetes: create lease %s: %w", s.name, kubeclient.MapError(err))
+					return fmt.Errorf("kubernetes: create lease %s: %w", s.node.name, kubeclient.MapError(err))
 				}
 				s.lease = created
 				return nil
 			case err != nil:
-				return fmt.Errorf("kubernetes: get lease %s: %w", s.name, kubeclient.MapError(err))
+				return fmt.Errorf("kubernetes: get lease %s: %w", s.node.name, kubeclient.MapError(err))
 			}
 			s.lease = got
 		}
@@ -172,13 +201,15 @@ func (s *NodeSimulator) syncLease(ctx context.Context, cl *kubeclient.Clients, n
 		// 競合（ほかが書いた）か、消えていた（データを初期化した）なら、読み直してやり直す。
 		s.lease = nil
 		if attempt > 0 || !(apierrors.IsConflict(err) || apierrors.IsNotFound(err)) {
-			return fmt.Errorf("kubernetes: renew lease %s: %w", s.name, kubeclient.MapError(err))
+			return fmt.Errorf("kubernetes: renew lease %s: %w", s.node.name, kubeclient.MapError(err))
 		}
 	}
 }
 
-// simulatedNode は、Ready の condition と allocatable を持った Node を返す（selfsim と同じ形）。
-func simulatedNode(name string, now time.Time) *corev1.Node {
+// simulatedNode は、Ready の condition と allocatable を持った Node を返す（selfsim と同じ形）。node に IP と
+// Pod の IP の範囲があれば、status.addresses と spec.podCIDR にも書く。
+func simulatedNode(node nodeFacts, now time.Time) *corev1.Node {
+	name := node.name
 	res := corev1.ResourceList{
 		corev1.ResourceCPU:    k8sresource.MustParse("4"),
 		corev1.ResourceMemory: k8sresource.MustParse("8Gi"),
@@ -194,12 +225,54 @@ func simulatedNode(name string, now time.Time) *corev1.Node {
 				"kubernetes.io/arch":     runtime.GOARCH,
 			},
 		},
+		Spec: corev1.NodeSpec{PodCIDR: node.podCIDR, PodCIDRs: podCIDRs(node.podCIDR)},
 		Status: corev1.NodeStatus{
 			Capacity:    res,
 			Allocatable: res,
 			Conditions:  []corev1.NodeCondition{readyCondition(now)},
+			Addresses:   node.addresses(),
 		},
 	}
+}
+
+// addresses は、Node の status.addresses に書く InternalIP と Hostname を返す。IP がなければ nil（書かない）。
+func (n nodeFacts) addresses() []corev1.NodeAddress {
+	if n.internalIP == "" {
+		return nil
+	}
+	return []corev1.NodeAddress{
+		{Type: corev1.NodeInternalIP, Address: n.internalIP},
+		{Type: corev1.NodeHostName, Address: n.name},
+	}
+}
+
+func podCIDRs(cidr string) []string {
+	if cidr == "" {
+		return nil
+	}
+	return []string{cidr}
+}
+
+// withPodCIDR は、node の spec.podCIDR がまだなく cidr があれば、cidr を書いたものと true を返す。spec.podCIDR は
+// 一度書くと変えられないので、すでにあるときは node をそのまま返す。
+func withPodCIDR(node corev1.Node, cidr string) (corev1.Node, bool) {
+	if cidr == "" || node.Spec.PodCIDR != "" {
+		return node, false
+	}
+	out := *node.DeepCopy()
+	out.Spec.PodCIDR = cidr
+	out.Spec.PodCIDRs = podCIDRs(cidr)
+	return out, true
+}
+
+// withAddresses は、addrs があって node の status.addresses と違えば、addrs にしたものと true を返す。
+func withAddresses(node corev1.Node, addrs []corev1.NodeAddress) (corev1.Node, bool) {
+	if len(addrs) == 0 || slices.Equal(node.Status.Addresses, addrs) {
+		return node, false
+	}
+	out := *node.DeepCopy()
+	out.Status.Addresses = addrs
+	return out, true
 }
 
 func readyCondition(now time.Time) corev1.NodeCondition {

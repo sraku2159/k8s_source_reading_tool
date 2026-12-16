@@ -236,14 +236,51 @@ func TestNodePods(t *testing.T) {
 		dialed = append(dialed, box)
 		return agenttest.NewSandboxes(), nil
 	}
-	if pods, err := nodePods("", dial, "/k"); err != nil || pods != nil || len(dialed) != 0 {
+	if pods, err := nodePods("", "", dial, "/k"); err != nil || pods != nil || len(dialed) != 0 {
 		t.Errorf("no node box: %v, %v, dialed %v; want nil without dialing", pods, err, dialed)
 	}
-	if pods, err := nodePods("kube-proxy-0", dial, "/k"); err != nil || pods == nil || !slices.Equal(dialed, []string{"kube-proxy-0"}) {
+	if pods, err := nodePods("kube-proxy-0", "192.168.107.5", dial, "/k"); err != nil || pods == nil || !slices.Equal(dialed, []string{"kube-proxy-0"}) {
 		t.Errorf("node box: %v, %v, dialed %v; want a simulator on kube-proxy-0", pods, err, dialed)
 	}
 	broken := errors.New("no route")
-	if _, err := nodePods("kube-proxy-0", func(string) (agent.SandboxAPI, error) { return nil, broken }, "/k"); !errors.Is(err, broken) {
+	if _, err := nodePods("kube-proxy-0", "192.168.107.5", func(string) (agent.SandboxAPI, error) { return nil, broken }, "/k"); !errors.Is(err, broken) {
 		t.Errorf("dial fails: err = %v, want %v", err, broken)
+	}
+}
+
+// fakeResolver は、名前ごとに決めた IP を返す hostResolver。
+type fakeResolver map[string][]string
+
+func (r fakeResolver) LookupHost(_ context.Context, host string) ([]string, error) {
+	addrs, ok := r[host]
+	if !ok {
+		return nil, errors.New("no such host")
+	}
+	return addrs, nil
+}
+
+func TestNodeOfBox(t *testing.T) {
+	r := fakeResolver{"node-0": {"fd00::5", "192.168.107.5"}, "v6-only": {"fd00::6"}}
+	tests := []struct {
+		name    string
+		box     string
+		want    simulatedNode
+		wantErr bool
+	}{
+		{name: "no node box", box: "", want: simulatedNode{}},
+		{name: "first IPv4 and the pod CIDR", box: "node-0", want: simulatedNode{ip: "192.168.107.5", podCIDR: nodePodCIDR}},
+		{name: "no IPv4", box: "v6-only", wantErr: true},
+		{name: "unknown box", box: "missing", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := nodeOfBox(t.Context(), r, tt.box)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("nodeOfBox(%q) error = %v, want error %v", tt.box, err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Errorf("nodeOfBox(%q) = %+v, want %+v", tt.box, got, tt.want)
+			}
+		})
 	}
 }
