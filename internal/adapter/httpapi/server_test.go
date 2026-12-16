@@ -75,7 +75,7 @@ func (c *stubCluster) Stop(context.Context) error {
 }
 func (c *stubCluster) ResetData(context.Context) error { return nil }
 func (c *stubCluster) Status(context.Context) ([]usecase.ComponentStateEvent, error) {
-	return []usecase.ComponentStateEvent{{Component: "etcd", State: "running", Time: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)}}, nil
+	return []usecase.ComponentStateEvent{{Component: "etcd", State: "running", Time: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC), Edit: "e1"}}, nil
 }
 func (c *stubCluster) Sources() []usecase.ComponentSource { return c.sources }
 func (c *stubCluster) Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error) {
@@ -352,7 +352,7 @@ func TestStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := resp.Msg.GetComponents()
-	if len(got) != 1 || got[0].GetComponent() != "etcd" || got[0].GetState() != "running" ||
+	if len(got) != 1 || got[0].GetComponent() != "etcd" || got[0].GetState() != "running" || got[0].GetEdit() != "e1" ||
 		!got[0].GetTime().AsTime().Equal(time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)) {
 		t.Errorf("status = %v", got)
 	}
