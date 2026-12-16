@@ -11,6 +11,7 @@ import {
   createProbeClient,
   createSnapshotClient,
   createSourceClient,
+  createSourceEditClient,
   createTraceClient,
   type BreakpointClient,
   type CaptureClient,
@@ -20,6 +21,7 @@ import {
   type ProbeClient,
   type SnapshotClient,
   type SourceClient,
+  type SourceEditClient,
   type TraceClient,
 } from "./client";
 import type { EventKind } from "./eventData";
@@ -36,6 +38,7 @@ export interface Api {
   detailed: DetailedFunctionClient;
   probes: ProbeClient;
   sources: SourceClient;
+  sourceEdits: SourceEditClient;
   events: EventHub;
 }
 
@@ -61,6 +64,7 @@ export function ApiProvider({ transport, hubOptions, children }: ApiProviderProp
       detailed: createDetailedFunctionClient(transport),
       probes: createProbeClient(transport),
       sources: createSourceClient(transport),
+      sourceEdits: createSourceEditClient(transport),
       events: createEventHub(createEventClient(transport), hubOptions),
     }),
     [transport, hubOptions],

@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Group, Stack, Switch, Text } from "@mantine/core";
+import { Alert, Box, Button, Group, Stack, Switch, Text, TextInput } from "@mantine/core";
 import { useState, type CSSProperties } from "react";
 import type { OpenSourceResponse, SourceLink } from "../../gen/ui/v1/ui_pb";
 import { Loading } from "../component/Loading";
@@ -18,8 +18,9 @@ import {
   type SourceLocation,
   type WrapStorage,
 } from "./sourceReading";
-import { isChanged } from "./sourceEdit";
+import { currentContent, discardUnsaved, hasUnsaved, savedAs, startEdit, withDraft } from "./sourceEdit";
 import { SourceView } from "./SourceView";
+import { useSaveAndRebuild } from "./useSaveAndRebuild";
 
 /** 読む画面の真ん中のソースが受け取るもの。 */
 export interface ReadSourceProps {
@@ -112,15 +113,24 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
   const target = Number(page.line);
   const [selection, setSelection] = useState<SourceSelection>();
   const { nav, find, reset } = useSourceNavigation(component, page.path, onOpen);
-  // 書き換えは真ん中だけでできる。draft は書き換えたあとの中身。取り消すときは、エディタを作り直して元の中身に戻す。
+  // 書き換えは真ん中だけでできる。取り消すときは、エディタを作り直して最後に残した中身に戻す。
   const canEdit = place === "center";
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<string>();
+  const [session, setSession] = useState(() => startEdit(page.edit, page.content));
   const [discards, setDiscards] = useState(0);
-  const changed = isChanged(page.content, draft);
+  const [note, setNote] = useState("");
+  const save = useSaveAndRebuild(component, page.path);
+  const unsaved = hasUnsaved(session);
   const discard = () => {
-    setDraft(undefined);
+    setSession(discardUnsaved);
     setDiscards((n) => n + 1);
+  };
+  const saveAndRebuild = () => {
+    const content = currentContent(session);
+    save.saveAndRebuild({ base: session.base, content, note }, (id) => {
+      setSession((s) => savedAs(s, id, content));
+      setNote("");
+    });
   };
 
   // 別の識別子を選んだら、前の識別子で探した結果を消す。
@@ -154,23 +164,41 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
           ) : null}
         </Group>
       ) : null}
-      {changed ? (
-        <Group role="group" aria-label="書き換え" gap="xs" justify="space-between" wrap="nowrap">
+      {unsaved ? (
+        <Stack role="group" aria-label="書き換え" gap="xs">
           <Text size="sm">{changedNote}</Text>
-          <Button variant="default" size="xs" onClick={discard}>
-            書き換えを取り消す
-          </Button>
-        </Group>
+          <Group gap="xs" align="flex-end">
+            <TextInput
+              label="版に付けるメモ（なくてもよい）"
+              size="xs"
+              value={note}
+              onChange={(event) => setNote(event.currentTarget.value)}
+              style={{ flex: "1 1 12rem" }}
+            />
+            <Button size="xs" onClick={saveAndRebuild} loading={save.saving} disabled={save.busy}>
+              版を残してビルドし直す
+            </Button>
+            <Button variant="default" size="xs" onClick={discard} disabled={save.saving}>
+              書き換えを取り消す
+            </Button>
+          </Group>
+        </Stack>
       ) : null}
+      <EditProgress
+        saveError={save.saveError}
+        sending={save.rebuild.sending}
+        notice={save.rebuild.notice}
+        error={save.rebuild.error}
+      />
       <Box style={editorStyle}>
         <SourceView
           key={discards}
           path={page.path}
-          content={page.content}
+          content={session.shown}
           line={target}
           wrap={wrap}
           editable={canEdit && editing}
-          onChange={setDraft}
+          onChange={(draft) => setSession((s) => withDraft(s, draft))}
           onSelect={select}
           onDefinition={jumpToDefinition}
         />
@@ -198,7 +226,30 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
 
 /** 書き換えたときの説明。 */
 const changedNote =
-  "書き換えた中身はまだこの画面にしかありません。ほかの位置に移ると消えます。定義や呼び出し元はビルドしたソースで探します。";
+  "書き換えた中身はまだ版に残していません。ほかの位置に移ると消えます。定義や呼び出し元はビルドしたソースで探します。";
+
+interface EditProgressProps {
+  saveError?: string;
+  sending: boolean;
+  notice?: string;
+  error?: string;
+}
+
+/** 版を残してビルドし直したときの進み具合。失敗はその理由、進めている途中と終わったときは知らせを出す。 */
+function EditProgress({ saveError, sending, notice, error }: EditProgressProps) {
+  const failure = saveError ?? error;
+  if (failure) {
+    return <Alert color="danger">{failure}</Alert>;
+  }
+  if (sending) {
+    return <Text size="sm">ビルドし直しを頼んでいます。</Text>;
+  }
+  return notice ? (
+    <Text size="sm" role="status">
+      {notice}
+    </Text>
+  ) : null;
+}
 
 /** まだ識別子を選んでいないときの説明。 */
 const identifierHints: Record<SourcePlace, string> = {

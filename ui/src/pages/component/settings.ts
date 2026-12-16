@@ -143,11 +143,13 @@ export function settingsErrorMessage(err: unknown, component: string): string {
   });
 }
 
-/** RebuildComponent の誤りを、画面に出す文に直す。 */
-export function rebuildErrorMessage(err: unknown): string {
+/** RebuildComponent の誤りを、画面に出す文に直す。withEdit は、書き換えの版を重ねてビルドし直したか。 */
+export function rebuildErrorMessage(err: unknown, withEdit = false): string {
   return failureMessage("ビルドし直し", err, {
     [Code.Aborted]: "別の操作が進行中です。終わってから、もう一度ビルドしてください",
-    [Code.FailedPrecondition]: "まだビルドしていません。クラスタを起動してから、ビルドし直してください",
+    [Code.FailedPrecondition]: withEdit
+      ? "まだビルドしていないか、書き換えの版を置く場所がありません"
+      : "まだビルドしていません。クラスタを起動してから、ビルドし直してください",
   });
 }
 

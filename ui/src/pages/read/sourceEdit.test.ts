@@ -1,13 +1,50 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
-import { isChanged } from "./sourceEdit";
+import {
+  currentContent,
+  discardUnsaved,
+  hasUnsaved,
+  saveEditErrorMessage,
+  savedAs,
+  startEdit,
+  withDraft,
+} from "./sourceEdit";
 
-describe("isChanged", () => {
+describe("EditSession", () => {
+  it("has nothing unsaved right after opening", () => {
+    const s = startEdit("e1", "a\nb");
+    expect(hasUnsaved(s)).toBe(false);
+    expect(currentContent(s)).toBe("a\nb");
+  });
+
   it.each([
-    { draft: undefined, want: false },
     { draft: "a\nb", want: false },
     { draft: "a\nc", want: true },
     { draft: "", want: true },
-  ])("is $want for the draft $draft of a\\nb", ({ draft, want }) => {
-    expect(isChanged("a\nb", draft)).toBe(want);
+  ])("has unsaved changes is $want for the draft $draft of a\\nb", ({ draft, want }) => {
+    expect(hasUnsaved(withDraft(startEdit("", "a\nb"), draft))).toBe(want);
+  });
+
+  it("moves the base and the saved content forward on each save", () => {
+    const first = savedAs(withDraft(startEdit("", "a"), "b"), "e1", "b");
+    expect(first).toMatchObject({ base: "e1", saved: "b" });
+    expect(hasUnsaved(first)).toBe(false);
+    const second = savedAs(withDraft(first, "c"), "e2", "c");
+    expect(second).toMatchObject({ base: "e2", saved: "c" });
+  });
+
+  it("goes back to the last saved content when discarding", () => {
+    const saved = savedAs(withDraft(startEdit("", "a"), "b"), "e1", "b");
+    const discarded = discardUnsaved(withDraft(saved, "c"));
+    expect(discarded).toEqual({ base: "e1", saved: "b", shown: "b" });
+    expect(hasUnsaved(discarded)).toBe(false);
+  });
+});
+
+describe("saveEditErrorMessage", () => {
+  it("says why for not_found", () => {
+    expect(saveEditErrorMessage(new ConnectError("no build", Code.NotFound))).toBe(
+      "版を残すのに失敗しました。まだビルドしていないか、もとにした版が見つかりません（not_found）: no build",
+    );
   });
 });

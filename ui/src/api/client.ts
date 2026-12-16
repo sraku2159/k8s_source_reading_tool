@@ -8,6 +8,7 @@ import {
   EventService,
   ObjectService,
   ProbeService,
+  SourceEditService,
   SourceService,
   SnapshotService,
   TraceService,
@@ -89,4 +90,11 @@ export function createProbeClient(transport: Transport): ProbeClient {
 
 export function createSourceClient(transport: Transport): SourceClient {
   return createClient(SourceService, transport);
+}
+
+/** ソースを書き換えた版（api/ui/v1 の SourceEditService）。版を残す、一覧、中身を読む。 */
+export type SourceEditClient = Client<typeof SourceEditService>;
+
+export function createSourceEditClient(transport: Transport): SourceEditClient {
+  return createClient(SourceEditService, transport);
 }

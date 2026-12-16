@@ -1,6 +1,55 @@
 // 読む画面でソースを書き換えるときの、画面を持たない部分。
+import { Code } from "@connectrpc/connect";
+import { failureMessage } from "../../api/failure";
 
-/** 書き換えたか。draft は書き換えたあとの中身で、まだ書き換えていなければ undefined。元の中身に戻したら書き換えていない。 */
-export function isChanged(original: string, draft: string | undefined): boolean {
-  return draft !== undefined && draft !== original;
+/**
+ * 1つのファイルの書き換え。版を残すたびに base と saved が進む（本人の決まり「変更ごとに版を残す」）。
+ * エディタは shown の中身で作り、取り消すと saved の中身で作り直す。
+ */
+export interface EditSession {
+  /** 次の版のもとにする版の ID。空ならコミットのまま。 */
+  base: string;
+  /** base の版でのこのファイルの中身（最後に残した中身、まだ残していなければ開いたときの中身）。 */
+  saved: string;
+  /** エディタを作ったときの中身。 */
+  shown: string;
+  /** エディタの今の中身。エディタを作ってからまだ書き換えていなければ undefined。 */
+  draft?: string;
+}
+
+/** 開いたファイルの書き換えを始める。base は OpenSourceResponse.edit、content はそのファイルの中身。 */
+export function startEdit(base: string, content: string): EditSession {
+  return { base, saved: content, shown: content };
+}
+
+/** エディタで書き換えた。 */
+export function withDraft(session: EditSession, draft: string): EditSession {
+  return { ...session, draft };
+}
+
+/** エディタの今の中身。 */
+export function currentContent(session: EditSession): string {
+  return session.draft ?? session.shown;
+}
+
+/** まだ版に残していない書き換えがあるか。残した中身に戻したら、ない。 */
+export function hasUnsaved(session: EditSession): boolean {
+  return currentContent(session) !== session.saved;
+}
+
+/** まだ版に残していない書き換えを取り消し、最後に残した中身に戻す。 */
+export function discardUnsaved(session: EditSession): EditSession {
+  return { base: session.base, saved: session.saved, shown: session.saved };
+}
+
+/** content を版 id に残した。id が空なら、コミットのままに戻った。 */
+export function savedAs(session: EditSession, id: string, content: string): EditSession {
+  return { ...session, base: id, saved: content };
+}
+
+/** 版を残すのに失敗したときに画面に出す文。 */
+export function saveEditErrorMessage(err: unknown): string {
+  return failureMessage("版を残すの", err, {
+    [Code.NotFound]: "まだビルドしていないか、もとにした版が見つかりません",
+  });
 }
