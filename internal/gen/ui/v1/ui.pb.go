@@ -1901,9 +1901,9 @@ func (x *FieldSchema) GetItems() *FieldSchema {
 
 type SubmitObjectRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// operation は、create、update、delete のどれか（domain.Operation）。
+	// operation は、create、update、delete、patch、apply のどれか（domain.Operation）。
 	Operation string `protobuf:"bytes,1,opt,name=operation,proto3" json:"operation,omitempty"`
-	// manifest は、オブジェクトの YAML か JSON。apiVersion、kind、metadata.name が要る。
+	// manifest は、オブジェクトの YAML か JSON。apiVersion、kind、metadata.name が要る。patch では、今のオブジェクトに重ねる差分を入れる。
 	Manifest string `protobuf:"bytes,2,opt,name=manifest,proto3" json:"manifest,omitempty"`
 	// without_recording は、記録を始めずに送信するかどうか。デフォルト（false）では、記録を始められなければ送信しない。
 	// 記録を始められなかったと知ったうえで、それでも送信するときに true にする。記録の途中なら、その記録は続く。

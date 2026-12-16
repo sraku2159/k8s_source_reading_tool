@@ -876,14 +876,14 @@ export const FieldSchemaSchema: GenMessage<FieldSchema> = /*@__PURE__*/
  */
 export type SubmitObjectRequest = Message<"kaidoku.ui.v1.SubmitObjectRequest"> & {
   /**
-   * operation は、create、update、delete のどれか（domain.Operation）。
+   * operation は、create、update、delete、patch、apply のどれか（domain.Operation）。
    *
    * @generated from field: string operation = 1;
    */
   operation: string;
 
   /**
-   * manifest は、オブジェクトの YAML か JSON。apiVersion、kind、metadata.name が要る。
+   * manifest は、オブジェクトの YAML か JSON。apiVersion、kind、metadata.name が要る。patch では、今のオブジェクトに重ねる差分を入れる。
    *
    * @generated from field: string manifest = 2;
    */
@@ -3999,7 +3999,7 @@ export const ClusterService: GenService<{
   serviceDesc(file_ui_v1_ui, 0);
 
 /**
- * ObjectService は、データの送信（オブジェクトの種類、テンプレート、スキーマと、作成、更新、削除の送信）。
+ * ObjectService は、データの送信（オブジェクトの種類、テンプレート、スキーマと、作成、更新、削除、patch、apply の送信）。
  * クラスタの kube-apiserver に問い合わせるので、クラスタが動いていないと読めない。
  *
  * @generated from service kaidoku.ui.v1.ObjectService
@@ -4026,7 +4026,7 @@ export const ObjectService: GenService<{
     output: typeof GetKindResponseSchema;
   },
   /**
-   * SubmitObject は、マニフェストの作成、更新、削除を送信する。種類、名前、namespace はマニフェストから読む。
+   * SubmitObject は、マニフェストの作成、更新、削除、patch、apply を送信する。種類、名前、namespace はマニフェストから読む。
    * 作成で同じ名前のものがあれば already_exists、更新と削除で対象がなければ not_found、マニフェストの誤りや
    * kube-apiserver が受け付けなかったときは invalid_argument を返す。
    * 記録の途中でなければ、送信する前に、送信するオブジェクトで記録を始める（TraceService.StartRecording）。記録を始められ

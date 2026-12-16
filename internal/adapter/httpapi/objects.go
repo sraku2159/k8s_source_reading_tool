@@ -85,10 +85,10 @@ func (o objectService) SubmitObject(ctx context.Context, req *connect.Request[ui
 
 func operationFromProto(op string) (domain.Operation, error) {
 	switch o := domain.Operation(op); o {
-	case domain.OperationCreate, domain.OperationUpdate, domain.OperationDelete:
+	case domain.OperationCreate, domain.OperationUpdate, domain.OperationDelete, domain.OperationPatch, domain.OperationApply:
 		return o, nil
 	}
-	return "", fmt.Errorf("operation %q: want create, update or delete: %w", op, domain.ErrInvalidArgument)
+	return "", fmt.Errorf("operation %q: want create, update, delete, patch or apply: %w", op, domain.ErrInvalidArgument)
 }
 
 // manifestHeader は、マニフェストのうち送信の宛先を決める部分。

@@ -46,14 +46,14 @@ service ClusterService {
   rpc ResetData(ResetDataRequest) returns (ResetDataResponse);
 }
 
-// ObjectService は、データの送信（オブジェクトの種類、テンプレート、スキーマと、作成、更新、削除の送信）。
+// ObjectService は、データの送信（オブジェクトの種類、テンプレート、スキーマと、作成、更新、削除、patch、apply の送信）。
 // クラスタの kube-apiserver に問い合わせるので、クラスタが動いていないと読めない。
 service ObjectService {
   // ListKinds は、送信できるオブジェクトの種類（CRD を含む）を返す。
   rpc ListKinds(ListKindsRequest) returns (ListKindsResponse);
   // GetKind は、種類のテンプレートの YAML と、フィールドの説明つきのスキーマを返す。知らない種類は not_found。
   rpc GetKind(GetKindRequest) returns (GetKindResponse);
-  // SubmitObject は、マニフェストの作成、更新、削除を送信する。種類、名前、namespace はマニフェストから読む。
+  // SubmitObject は、マニフェストの作成、更新、削除、patch、apply を送信する。種類、名前、namespace はマニフェストから読む。
   // 作成で同じ名前のものがあれば already_exists、更新と削除で対象がなければ not_found、マニフェストの誤りや
   // kube-apiserver が受け付けなかったときは invalid_argument を返す。
   // 記録の途中でなければ、送信する前に、送信するオブジェクトで記録を始める（TraceService.StartRecording）。記録を始められ
@@ -444,9 +444,9 @@ message FieldSchema {
 }
 
 message SubmitObjectRequest {
-  // operation は、create、update、delete のどれか（domain.Operation）。
+  // operation は、create、update、delete、patch、apply のどれか（domain.Operation）。
   string operation = 1;
-  // manifest は、オブジェクトの YAML か JSON。apiVersion、kind、metadata.name が要る。
+  // manifest は、オブジェクトの YAML か JSON。apiVersion、kind、metadata.name が要る。patch では、今のオブジェクトに重ねる差分を入れる。
   string manifest = 2;
   // without_recording は、記録を始めずに送信するかどうか。デフォルト（false）では、記録を始められなければ送信しない。
   // 記録を始められなかったと知ったうえで、それでも送信するときに true にする。記録の途中なら、その記録は続く。

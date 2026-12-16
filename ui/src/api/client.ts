@@ -24,7 +24,7 @@ export function createApiTransport(baseUrl: string = apiBaseUrl): Transport {
 /** クラスタの状態を見ることと、起動、停止、データの初期化（api/ui/v1 の ClusterService）。 */
 export type ClusterClient = Client<typeof ClusterService>;
 
-/** データの送信（api/ui/v1 の ObjectService）。種類の一覧、テンプレートとスキーマ、作成、更新、削除の送信。 */
+/** データの送信（api/ui/v1 の ObjectService）。種類の一覧、テンプレートとスキーマ、作成、更新、削除、patch、apply の送信。 */
 export type ObjectClient = Client<typeof ObjectService>;
 
 /** 保存したトレースの表示（api/ui/v1 の TraceService）。一覧、1つのトレース、ステップの値。 */
