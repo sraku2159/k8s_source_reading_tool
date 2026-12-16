@@ -45,4 +45,11 @@
   [data-kd-theme-scope][data-mantine-color-scheme="light"] {
     --code-bg: var(--mantine-color-gray-0);
   }
+
+  /* 同じ範囲の Alert の本文。Mantine は暗い色の画面の祖先の属性の規則で本文を白にし、明るい色の範囲の
+     明るい背景では読めない。明るい色の画面と同じ黒にする。filled は背景に合わせた色、white は元から黒なので外す。 */
+  [data-kd-theme-scope][data-mantine-color-scheme="light"]
+    .mantine-Alert-message:not([data-variant="filled"], [data-variant="white"]) {
+    color: var(--mantine-color-black);
+  }
 }

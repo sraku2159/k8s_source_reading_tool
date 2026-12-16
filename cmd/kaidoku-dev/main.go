@@ -410,6 +410,10 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 	if err != nil {
 		return clusterParts{}, err
 	}
+	edits, err := sourceEdits.Select(env, opts.use)
+	if err != nil {
+		return clusterParts{}, err
+	}
 	events := eventrpc.New(eventrpc.Config{})
 	cluster, err := usecase.NewCluster(usecase.ClusterConfig{
 		Fetcher:           fetcher,
@@ -421,6 +425,7 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 		Events:            events,
 		Nodes:             nodes,
 		Leases:            leases,
+		Edits:             edits,
 		Builders:          builderSet,
 		DependencyReaders: readerSet,
 		WorkDir:           env.WorkDir,
