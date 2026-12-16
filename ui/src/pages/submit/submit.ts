@@ -8,13 +8,33 @@ import {
 import { failureMessage, type FailureReasons } from "../../api/failure";
 
 /** 送信の操作（SubmitObjectRequest.operation、domain.Operation）。 */
-export type Operation = "create" | "update" | "delete";
+export type Operation = "create" | "update" | "delete" | "patch" | "apply";
 
-/** 選べる操作と、その表示名。 */
-export const operations: readonly { value: Operation; label: string }[] = [
-  { value: "create", label: "作成" },
-  { value: "update", label: "更新" },
-  { value: "delete", label: "削除" },
+/** 選べる操作1つ。label は選ぶところの名前、done は送ったあとの結果の見出し、note は選んだときに出す説明。 */
+export interface OperationChoice {
+  value: Operation;
+  label: string;
+  done: string;
+  note?: string;
+}
+
+/** 選べる操作。patch と apply は kubectl の言い方のまま出す。 */
+export const operations: readonly OperationChoice[] = [
+  { value: "create", label: "作成", done: "作成しました" },
+  { value: "update", label: "更新", done: "更新しました" },
+  { value: "delete", label: "削除", done: "削除しました" },
+  {
+    value: "patch",
+    label: "patch",
+    done: "patch を送りました",
+    note: "エディタのマニフェストを、今のオブジェクトに重ねる差分として送ります。apiVersion、kind、metadata.name は残してください。",
+  },
+  {
+    value: "apply",
+    label: "apply",
+    done: "apply を送りました",
+    note: "Server-Side Apply で、--force-conflicts を付けて送ります。コントローラや kubectl など、ほかの持ち主が管理しているフィールドも上書きします。",
+  },
 ];
 
 /** 種類を見分けるキー（group/version/kind）。core グループでは group が空になる。 */

@@ -269,6 +269,23 @@ describe("SubmitPage", () => {
     expect(fake.submitRequests[0].manifest).toBe(templates.Pod);
   });
 
+  it("sends patch and apply, and explains what each does while it is chosen", async () => {
+    const fake = fakeObjects();
+    renderPage({ objects: fake.objects });
+    await choose("v1 Pod");
+    await act(async () => {});
+    expect(screen.queryByText(/重ねる差分/)).toBeNull();
+    fireEvent.click(screen.getByLabelText("patch"));
+    expect(screen.getByText(/今のオブジェクトに重ねる差分として送ります/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    await screen.findByText("patch を送りました");
+    fireEvent.click(screen.getByLabelText("apply"));
+    expect(screen.getByText(/ほかの持ち主が管理しているフィールドも上書きします/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    await screen.findByText("apply を送りました");
+    expect(fake.submitRequests.map((r) => r.operation)).toEqual(["patch", "apply"]);
+  });
+
   it("waits to submit while recording, links to the recording trace, and can stop the recording", async () => {
     let recording = true;
     let stops = 0;
