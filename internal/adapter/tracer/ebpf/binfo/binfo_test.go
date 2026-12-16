@@ -2,6 +2,7 @@ package binfo_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -92,6 +93,33 @@ func TestEntryAfterStackCheck(t *testing.T) {
 			}
 			if got != want {
 				t.Errorf("EntryAfterStackCheck(%s) = %#x, want %#x (entry %#x)", f.Name, got, want, f.Entry)
+			}
+		})
+	}
+}
+
+// フレームが大きい関数では、桁あふれの確かめ（amd64 の JB、arm64 の BCC）を読み飛ばし、スタックの確かめ（JBE、BLS）
+// の次に置く（#548）。そこはフレームを作る最初の命令で、amd64 は PUSHQ BP（0x55）。
+func TestEntryAfterStackCheckBigFrame(t *testing.T) {
+	for _, b := range testtarget.Builds() {
+		t.Run(b.String(), func(t *testing.T) {
+			bin := open(t, b)
+			f := one(t, bin, "main.bigFrame")
+			got, err := bin.EntryAfterStackCheck(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// amd64: MOVQ SP, R12（3）/ SUBQ $n, R12（7）/ JB / CMPQ R12, 16(R14)（4）/ JBE。JB と JBE は飛び先が
+			// 近ければ2バイト、遠ければ6バイトになる。arm64: MOVD / MOVD / SUBS / BCC / CMP / BLS の6命令。
+			want := []uint64{f.Entry + 18, f.Entry + 26}
+			if bin.Arch == binfo.ARM64 {
+				want = []uint64{f.Entry + 24}
+			}
+			if !slices.Contains(want, got) {
+				t.Errorf("EntryAfterStackCheck(%s) = %#x, want one of %#x (entry %#x)", f.Name, got, want, f.Entry)
+			}
+			if bin.Arch == binfo.AMD64 && !bin.PushesFramePointer(f, got) {
+				t.Errorf("instruction at %#x is not PUSHQ BP", got)
 			}
 		})
 	}
