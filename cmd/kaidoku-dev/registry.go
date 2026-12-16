@@ -59,9 +59,13 @@ type Env struct {
 	// componentruntime はビルドのあとにここへ Delve を入れ、Delve を使う拡張点はここの dlv を動かす。空なら
 	// mise exec で動かす。
 	DelveDir string
-	// PodCIDR は、模擬する Node の Box のエージェントのとき、Pod のサンドボックスに IP を配る範囲（-pod-cidr。
-	// Node の spec.podCIDR と同じ値。docs/decisions/0024-pod-sandbox-and-node-runtime.md）。sandbox の実装だけが使う。
+	// PodCIDR は、模擬する Node が Pod に IP を配る範囲（Node の spec.podCIDR。
+	// docs/decisions/0024-pod-sandbox-and-node-runtime.md）。模擬する Node の Box のエージェントでは -pod-cidr の値で、
+	// sandbox の実装がサンドボックスに IP を配るのに使う。バックエンドの Box では nodesimulator が spec.podCIDR に書く。
 	PodCIDR string
+	// NodeIP は、バックエンドの Box のとき、模擬する Node の Box の IP。nodesimulator が Node の InternalIP に書く
+	// （kube-proxy がこれを Node の IP とみなす）。空なら書かない。
+	NodeIP string
 	// Kubeconfig は、バックエンドがクラスタに接続する admin の kubeconfig のパス。バックエンドの箱のとき、置かれた
 	// 認証局で作ったもの（backendkubeconfig.go）。空なら <WorkDir>/components/certs/admin.kubeconfig
 	// （1つのプロセスで、componentruntime/process が書くもの）。
