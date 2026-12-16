@@ -80,6 +80,12 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		if v, ok := firstOpenable(e.Values); ok {
 			t.Errorf("value %q has a Ref; a trace event's values are read only to the recorded depth", v.Name)
 		}
+		// 空間を付けない実装もある（SpaceUnknown）。付けるなら domain の決まりを守る。
+		for i, fv := range e.Values {
+			if err := fv.CheckSpaces(); err != nil {
+				t.Errorf("frame %d: %v", i, err)
+			}
+		}
 	})
 
 	t.Run("RaiseDetailWithoutDetach", func(t *testing.T) {
