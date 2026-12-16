@@ -18,6 +18,7 @@ import {
   type SourceLocation,
   type WrapStorage,
 } from "./sourceReading";
+import { isChanged } from "./sourceEdit";
 import { SourceView } from "./SourceView";
 
 /** 読む画面の真ん中のソースが受け取るもの。 */
@@ -111,6 +112,16 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
   const target = Number(page.line);
   const [selection, setSelection] = useState<SourceSelection>();
   const { nav, find, reset } = useSourceNavigation(component, page.path, onOpen);
+  // 書き換えは真ん中だけでできる。draft は書き換えたあとの中身。取り消すときは、エディタを作り直して元の中身に戻す。
+  const canEdit = place === "center";
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<string>();
+  const [discards, setDiscards] = useState(0);
+  const changed = isChanged(page.content, draft);
+  const discard = () => {
+    setDraft(undefined);
+    setDiscards((n) => n + 1);
+  };
 
   // 別の識別子を選んだら、前の識別子で探した結果を消す。
   const select = (next: SourceSelection) => {
@@ -129,17 +140,37 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
   return (
     <>
       <SourceHeading component={component} page={page} />
-      {onWrap ? (
+      {onWrap || canEdit ? (
         <Group justify="flex-end">
-          <Switch label="長い行を折り返す" checked={wrap} onChange={(event) => onWrap(event.currentTarget.checked)} />
+          {canEdit ? (
+            <Switch
+              label="ソースを書き換える"
+              checked={editing}
+              onChange={(event) => setEditing(event.currentTarget.checked)}
+            />
+          ) : null}
+          {onWrap ? (
+            <Switch label="長い行を折り返す" checked={wrap} onChange={(event) => onWrap(event.currentTarget.checked)} />
+          ) : null}
+        </Group>
+      ) : null}
+      {changed ? (
+        <Group role="group" aria-label="書き換え" gap="xs" justify="space-between" wrap="nowrap">
+          <Text size="sm">{changedNote}</Text>
+          <Button variant="default" size="xs" onClick={discard}>
+            書き換えを取り消す
+          </Button>
         </Group>
       ) : null}
       <Box style={editorStyle}>
         <SourceView
+          key={discards}
           path={page.path}
           content={page.content}
           line={target}
           wrap={wrap}
+          editable={canEdit && editing}
+          onChange={setDraft}
           onSelect={select}
           onDefinition={jumpToDefinition}
         />
@@ -164,6 +195,10 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
     </>
   );
 }
+
+/** 書き換えたときの説明。 */
+const changedNote =
+  "書き換えた中身はまだこの画面にしかありません。ほかの位置に移ると消えます。定義や呼び出し元はビルドしたソースで探します。";
 
 /** まだ識別子を選んでいないときの説明。 */
 const identifierHints: Record<SourcePlace, string> = {

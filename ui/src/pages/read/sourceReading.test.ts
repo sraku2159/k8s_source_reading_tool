@@ -4,6 +4,7 @@ import {
   currentLineSpan,
   currentLocation,
   sourceEditorOptions,
+  editorReadOnly,
   editorLanguage,
   formatWrap,
   identifierAt,
@@ -156,13 +157,19 @@ describe("sameSelection", () => {
 
 describe("sourceEditorOptions", () => {
   it("shows the source read-only, without pinning the outer lines to the top", () => {
-    const options = sourceEditorOptions("pkg/a.go", "monospace", false);
+    const options = sourceEditorOptions("pkg/a.go", "monospace", false, false);
     expect(options.stickyScroll).toEqual({ enabled: false });
     expect([options.readOnly, options.domReadOnly, options.ariaLabel]).toEqual([true, true, "pkg/a.go のソース"]);
   });
 
+  it("lets the source be edited only when editing is on", () => {
+    const options = sourceEditorOptions("pkg/a.go", "monospace", false, true);
+    expect([options.readOnly, options.domReadOnly]).toEqual([false, false]);
+    expect(editorReadOnly(false)).toEqual({ readOnly: true, domReadOnly: true });
+  });
+
   it("wraps long lines from the start when wrapping is on", () => {
-    expect(sourceEditorOptions("pkg/a.go", "monospace", true).wordWrap).toBe("on");
-    expect(sourceEditorOptions("pkg/a.go", "monospace", false).wordWrap).toBe("off");
+    expect(sourceEditorOptions("pkg/a.go", "monospace", true, false).wordWrap).toBe("on");
+    expect(sourceEditorOptions("pkg/a.go", "monospace", false, false).wordWrap).toBe("off");
   });
 });

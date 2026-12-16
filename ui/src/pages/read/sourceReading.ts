@@ -131,14 +131,19 @@ export function sameSelection(a: SourceSelection | undefined, b: SourceSelection
   return a !== undefined && b !== undefined && a.line === b.line && a.column === b.column;
 }
 
+/** 書き換えられるかどうかに合わせたエディタの設定。書き換えないときは、カーソルは置けて文字は打てない。 */
+export function editorReadOnly(editable: boolean) {
+  return { readOnly: !editable, domReadOnly: !editable } as const;
+}
+
 /**
- * 読む画面のソースの Monaco Editor の見せ方（モデルは呼ぶ側が渡す）。wrap は長い行を折り返すか。Monaco の
- * IStandaloneEditorConstructionOptions の一部と同じ形にしてあり、そのまま editor.create に渡せる。
+ * 読む画面のソースの Monaco Editor の見せ方（モデルは呼ぶ側が渡す）。wrap は長い行を折り返すか、editable は
+ * 書き換えられるか。Monaco の IStandaloneEditorConstructionOptions の一部と同じ形にしてあり、そのまま
+ * editor.create に渡せる。
  */
-export function sourceEditorOptions(path: string, fontFamily: string, wrap: boolean) {
+export function sourceEditorOptions(path: string, fontFamily: string, wrap: boolean, editable: boolean) {
   return {
-    readOnly: true,
-    domReadOnly: true,
+    ...editorReadOnly(editable),
     ariaLabel: `${path} のソース`,
     automaticLayout: true,
     minimap: { enabled: false },

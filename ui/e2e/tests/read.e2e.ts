@@ -203,3 +203,26 @@ test("明るい色と暗い色を切り替えると、エディタの色も変�
   await expect.poll(() => backgroundLightness(editorIn(readCenter(page)))).toBeLessThan(0.5);
   expect(errors).toEqual([]);
 });
+
+test("「ソースを書き換える」を入れたときだけ真ん中のソースを書き換えられ、取り消すと元に戻る", async ({ page }) => {
+  const errors = collectErrors(page);
+  const center = await openRead(page);
+  const editor = editorIn(center);
+  const edit = center.getByRole("group", { name: "書き換え" });
+
+  // 入れる前は、打っても書き換わらない。
+  await editor.locator(".view-lines").click();
+  await page.keyboard.type("x");
+  await expect(edit).toHaveCount(0);
+
+  await center.getByRole("switch", { name: "ソースを書き換える" }).click();
+  await editor.locator(".view-lines").click();
+  await page.keyboard.type("// edited");
+  await expect(edit).toBeVisible();
+  await expect(editor).toContainText("// edited");
+
+  await edit.getByRole("button", { name: "書き換えを取り消す" }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(editor).not.toContainText("// edited");
+  expect(errors).toEqual([]);
+});
