@@ -4,6 +4,7 @@ import { activeNavItem, navItems } from "./Layout";
 import { routes } from "./routes";
 import { renderAt } from "./testing/routeContract";
 import { navCollapsedKey } from "./ui/navCollapse";
+import { toneById, toneKey } from "./ui/tones";
 
 describe("activeNavItem", () => {
   it("picks the item whose page or its descendants is open", () => {
@@ -114,6 +115,19 @@ describe("Layout", () => {
     expect(scheme()).toBe("dark");
     fireEvent.click(within(control).getByRole("radio", { name: "OS に合わせる" }));
     expect(scheme()).toBe("light");
+    localStorage.clear();
+  });
+
+  it("switches the tone of the grays and keeps it in the browser", async () => {
+    localStorage.clear();
+    renderAt(routes, "/traces");
+    const body = () => getComputedStyle(document.documentElement).getPropertyValue("--mantine-color-body").trim();
+    const select = await screen.findByRole("combobox", { name: "色調" });
+    expect(within(select).getByRole("option", { name: "青みの灰色" })).toHaveProperty("selected", true);
+    expect(body()).toBe(toneById("blueGray").tokens.surface.dark.app);
+    fireEvent.change(select, { target: { value: "warmGray" } });
+    expect(body()).toBe(toneById("warmGray").tokens.surface.dark.app);
+    expect(localStorage.getItem(toneKey)).toBe("warmGray");
     localStorage.clear();
   });
 });

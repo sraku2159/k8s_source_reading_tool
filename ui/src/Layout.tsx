@@ -27,6 +27,7 @@ import { Fragment, type CSSProperties } from "react";
 import { Link, Outlet, useLocation, useMatches } from "react-router";
 import { goalTrail } from "./goals";
 import { ColorSchemeControl } from "./ui/ColorSchemeControl";
+import { ToneControl } from "./ui/ToneControl";
 import { goalBarHeight, headerHeight, navRailWidth, navWidth } from "./ui/chrome";
 import { useNavCollapsed } from "./ui/navCollapse";
 
@@ -162,6 +163,7 @@ export function Layout() {
             kaidoku-dev
           </Anchor>
           <Group ml="auto" gap="xs">
+            <ToneControl />
             <ColorSchemeControl />
           </Group>
         </Group>

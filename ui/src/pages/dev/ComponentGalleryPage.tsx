@@ -2,7 +2,8 @@ import { SimpleGrid, Stack, Text, Title, useComputedColorScheme } from "@mantine
 import type { CSSProperties } from "react";
 import { goalBarHeight, headerHeight } from "../../ui/chrome";
 import { ThemeScope } from "../../ui/ThemeScope";
-import { defaultTokens, type DesignTokens } from "../../ui/tokens";
+import type { DesignTokens } from "../../ui/tokens";
+import { useDesignTokens } from "../../ui/useDesignTokens";
 import { gallerySections } from "./gallerySections";
 
 /** 並べる画面の色。列ごとに1つ。 */
@@ -39,14 +40,18 @@ function Gallery() {
 /**
  * 部品の一覧のページ（/dev/components）。同じ一覧を、tokens のテーマの明るい色と暗い色で横に並べる。
  * ナビには出さない開発者向けのページで、トークンやテーマを変えたときに、すべての部品の見え方を一度に確かめる。
- * 各列は ThemeScope で、ページ全体とは別のテーマと画面の色にする。テーマを選べるようにしたら、テーマごとに
- * tokens を替えてこのページを描く。
+ * 各列は ThemeScope で、ページ全体とは別のテーマと画面の色にする。tokens を渡さないときは、ヘッダーで選んだ
+ * 色調のトークンで描く。
  */
-export function ComponentGalleryPage({ tokens = defaultTokens }: { tokens?: DesignTokens }) {
+export function ComponentGalleryPage({ tokens: given }: { tokens?: DesignTokens }) {
+  const current = useDesignTokens();
+  const tokens = given ?? current;
   const pageScheme = useComputedColorScheme("light");
   return (
     <Stack gap="sm">
-      <Text size="sm">同じ部品を明るい色と暗い色で並べる。トークンやテーマを変えたら、ここで見え方を確かめる。</Text>
+      <Text size="sm">
+        同じ部品を明るい色と暗い色で並べる。トークンやテーマを変えたら、ここで見え方を確かめる。ヘッダーで色調を選ぶと、その色調で並べる。
+      </Text>
       {pageScheme === "dark" && (
         <Text size="sm" c="dimmed">
           画面の色が暗いときは、明るい色の列でも、入力の背景や縁の色など一部が暗い色で出る。正しく比べるときは、ヘッダーで画面の色を明るいにする。

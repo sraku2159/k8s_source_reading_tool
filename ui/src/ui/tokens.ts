@@ -141,18 +141,24 @@ export type DesignTokens = {
  * 暗い色の画面の明るさ（OKLCH の L）: 奥の背景 0.232（#1b1d22）、パネル 0.268、浮かぶもの 0.305、線 0.335。
  * 1つずつ 0.03 ほど明るくし、差は見えるが目立ちすぎないようにする。明るい色の画面は 0028 の決まりのとおり、
  * 外へ行くほど少し暗くする（奥の背景 0.99、パネル 0.97、浮かぶもの 0.95）。
+ *
+ * 色調（tones.ts）は、この灰色の色相と鮮やかさだけを替える。明るさの並びと色の役割の色は、どの色調でも同じにする。
  */
 
-/** 灰色の色相（OKLCH の度）。 */
-const grayHue = 265;
+/**
+ * 背景と線の灰色の色合い。hue は OKLCH の色相（度）、darkChroma と lightChroma は暗い色と明るい色の画面の
+ * 灰色の鮮やかさ。鮮やかさは灰色に見える範囲（0.015 ほどまで）にする。
+ */
+export type GrayTint = { hue: number; darkChroma: number; lightChroma: number };
 
-/** 暗い色の画面の灰色の並び。7 番を奥の背景、6 番をパネル、5 番を浮かぶものにする（Mantine の部品の CSS もこの番号を使う）。 */
-const darkGrays = grayRamp([0.9, 0.8, 0.69, 0.55, 0.375, 0.305, 0.268, 0.232, 0.2, 0.17], grayHue, 0.01);
+/** デフォルトの灰色: 青みの灰色。 */
+export const defaultGrayTint: GrayTint = { hue: 265, darkChroma: 0.01, lightChroma: 0.005 };
 
-/** 明るい色の画面の灰色の並び。9 番が文字、6 番が薄い文字。 */
-const lightGrays = grayRamp([0.975, 0.955, 0.93, 0.905, 0.86, 0.72, 0.51, 0.43, 0.32, 0.22], grayHue, 0.005);
+/** 暗い色の画面の灰色の明るさ。7 番を奥の背景、6 番をパネル、5 番を浮かぶものにする（Mantine の部品の CSS もこの番号を使う）。 */
+const darkLightness = [0.9, 0.8, 0.69, 0.55, 0.375, 0.305, 0.268, 0.232, 0.2, 0.17] as const;
 
-const gray = (l: number, c: number) => oklchToHex({ l, c, h: grayHue });
+/** 明るい色の画面の灰色の明るさ。9 番が文字、6 番が薄い文字。 */
+const lightLightness = [0.975, 0.955, 0.93, 0.905, 0.86, 0.72, 0.51, 0.43, 0.32, 0.22] as const;
 
 /**
  * 色の役割の基準の色。どれも彩度を落とした柔らかい色にする。10 個の色の並びは rampFromColor が、この色の色相と
@@ -182,32 +188,43 @@ const roleColors = Object.fromEntries(
   colorRoles.map((role) => [role, rampFromColor(defaultRoleBases[role])]),
 ) as Record<ColorRole, MantineColorsTuple>;
 
+/** 灰色の色合いと、Monaco のテーマの名前から、テーマ1つ分のトークンを作る。灰色のほかは、どの色調でも同じ値にする。 */
+export function tokensFromGrayTint(tint: GrayTint, editor: EditorTokens): DesignTokens {
+  const darkGrays = grayRamp(darkLightness, tint.hue, tint.darkChroma);
+  const lightGrays = grayRamp(lightLightness, tint.hue, tint.lightChroma);
+  const gray = (l: number, c: number) => oklchToHex({ l, c, h: tint.hue });
+  return {
+    colors: roleColors,
+    base: { gray: lightGrays, dark: darkGrays },
+    surface: {
+      light: {
+        app: gray(0.99, tint.lightChroma * 0.6),
+        panel: gray(0.97, tint.lightChroma),
+        raised: gray(0.95, tint.lightChroma),
+        line: gray(0.915, tint.lightChroma),
+        lineStrong: lightGrays[4],
+      },
+      dark: {
+        app: darkGrays[7],
+        panel: darkGrays[6],
+        raised: darkGrays[5],
+        line: gray(0.335, tint.darkChroma),
+        lineStrong: darkGrays[4],
+      },
+    },
+    radius: { defaultRadius: "md", scale: { xs: "4px", sm: "6px", md: "8px", lg: "12px", xl: "16px" } },
+    font: {
+      body: 'system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", sans-serif',
+      monospace: 'ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
+      headingWeight: "650",
+    },
+    motion: { transition: "150ms", glow: "2.2s", recordingPulse: "1.8s", flowDot: "1.8s" },
+    editor,
+  };
+}
+
 /** デフォルトのトークン。 */
-export const defaultTokens: DesignTokens = {
-  colors: roleColors,
-  base: { gray: lightGrays, dark: darkGrays },
-  surface: {
-    light: {
-      app: gray(0.99, 0.003),
-      panel: gray(0.97, 0.005),
-      raised: gray(0.95, 0.005),
-      line: gray(0.915, 0.005),
-      lineStrong: lightGrays[4],
-    },
-    dark: {
-      app: darkGrays[7],
-      panel: darkGrays[6],
-      raised: darkGrays[5],
-      line: gray(0.335, 0.01),
-      lineStrong: darkGrays[4],
-    },
-  },
-  radius: { defaultRadius: "md", scale: { xs: "4px", sm: "6px", md: "8px", lg: "12px", xl: "16px" } },
-  font: {
-    body: 'system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", sans-serif',
-    monospace: 'ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
-    headingWeight: "650",
-  },
-  motion: { transition: "150ms", glow: "2.2s", recordingPulse: "1.8s", flowDot: "1.8s" },
-  editor: { light: "kaidoku-light", dark: "kaidoku-dark" },
-};
+export const defaultTokens: DesignTokens = tokensFromGrayTint(defaultGrayTint, {
+  light: "kaidoku-light",
+  dark: "kaidoku-dark",
+});
