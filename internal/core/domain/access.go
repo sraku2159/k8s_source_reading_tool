@@ -19,7 +19,7 @@ const (
 type FlowHook string
 
 const (
-	// FlowPrerouting は、Node の外（Pod や別の Node）から来た接続。
+	// FlowPrerouting は、Node に入ってきた接続。Node の上の Pod から veth を通って入るものと、別の Node や外から来るもの。
 	FlowPrerouting FlowHook = "prerouting"
 	// FlowLocalOut は、Node の中のプロセスから出た接続。
 	FlowLocalOut FlowHook = "local-out"

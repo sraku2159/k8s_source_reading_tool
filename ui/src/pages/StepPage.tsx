@@ -27,7 +27,7 @@ export function StepPage() {
     <Paper component="section" aria-label="ステップ" withBorder p="sm" radius="sm">
       <Stack gap="sm">
         <Title order={2} size="h3" style={{ overflowWrap: "anywhere" }}>
-          ステップ {stepId}
+          ID {stepId} のステップ
         </Title>
         {/* 別のステップに移ったら、折りたたみの状態を新しくする。 */}
         <StepBody key={stepId} traceId={traceId} stepId={stepId} trace={outlet?.trace} />
@@ -49,7 +49,7 @@ function StepBody({ traceId, stepId, trace }: StepBodyProps) {
   }
   const view = buildStepView(trace.trace, stepId);
   if (!view) {
-    return <Text size="sm">このトレースに、ステップ {stepId} はありません。</Text>;
+    return <Text size="sm">このトレースに、ID {stepId} のステップはありません。</Text>;
   }
   return (
     <>
