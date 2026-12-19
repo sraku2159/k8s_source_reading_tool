@@ -76,6 +76,8 @@ type Step struct {
 	// Lost が 0 より大きいとき、このステップは観測の代わりに、この位置で追跡の方式が捨てたイベントの数を表す
 	// （Event.Lost）。ID、Component、Time だけを持つ。関連付けにもまとまりにも入れず、TraceResult.Uncorrelated に入れる。
 	Lost int
+	// Flow は、接続の観測のステップだけが持つ（Event.Flow）。ソースの位置を持たない。
+	Flow *FlowFacts
 }
 
 // StepValues はステップのスタックの各フレームの値。Step.Stack と同じ順に並べる。

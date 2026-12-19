@@ -169,6 +169,8 @@ type Event struct {
 	// 読み手が遅れて、追跡の方式が溜めきれなかったときに出す。Component と Time だけを持ち、ほかは空にする。
 	// 受け取った側は、ここに抜けがあることをトレースに残す（関連付けられなかった処理として扱う）。
 	Lost int
+	// Flow は、接続の観測（port.NetObserver）のイベントだけが持つ。持つときは Function、Goroutine、Stack、Values を空にする。
+	Flow *FlowFacts
 }
 
 // BreakpointID はブレークポイントの ID。

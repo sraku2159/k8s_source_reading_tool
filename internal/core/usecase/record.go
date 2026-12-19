@@ -482,6 +482,7 @@ func newStep(rules []port.CorrelationRule, id domain.StepID, e domain.Event, kin
 		Time:      e.Time,
 		Stack:     slices.Clone(e.Stack),
 		Keys:      correlationKeys(rules, e),
+		Flow:      e.Flow,
 	}, domain.StepValues{Frames: slices.Clone(e.Values)}
 }
 
