@@ -1,6 +1,8 @@
 # PR に /re-review とコメントすると、前回のレビューから後の差分だけを再レビューする。
 # 最初のレビューを含めて3ラウンドまで。上限に達したら、アプローチの見直しを求めるコメントを出して止める。
 # issue_comment のワークフローは常にデフォルトブランチの定義で動くので、PR からこの決まりは変えられない。
+# issue_comment は fork からの PR でも secrets と書き込みのトークンを持って動く。そのため、コメントした人が
+# 書き込み権限のある人（OWNER、MEMBER、COLLABORATOR）で、PR が同じリポジトリのブランチからのときだけ動かす。
 name: Claude Re-review
 
 on:
@@ -13,7 +15,10 @@ concurrency:
 
 jobs:
   re-review:
-    if: github.event.issue.pull_request && startsWith(github.event.comment.body, '/re-review')
+    if: >-
+      github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/re-review') &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -27,7 +32,18 @@ jobs:
       REPO: ${{ github.repository }}
       MAX_ROUNDS: 3
     steps:
+      # fork からの PR では、その PR のコードを secrets のあるジョブで読ませないよう、ここで止める。
+      - name: PR の情報を取り出す
+        id: pr
+        run: |
+          gh api "repos/$REPO/pulls/$PR" --jq '"base=\(.base.ref)", "head_repo=\(.head.repo.full_name // "")"' >> "$GITHUB_OUTPUT"
+
+      - name: fork からの PR は再レビューしない
+        if: steps.pr.outputs.head_repo != github.repository
+        run: echo "::notice::fork からの PR なので、再レビューは動かしません。"
+
       - name: ラウンドを数える
+        if: steps.pr.outputs.head_repo == github.repository
         id: round
         run: |
           done_rounds=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
@@ -44,12 +60,6 @@ jobs:
           再レビュー（ラウンド ${round}/${MAX_ROUNDS}）を始めます。"
             echo "over=false" >> "$GITHUB_OUTPUT"
           fi
-
-      - name: PR の情報を取り出す
-        if: steps.round.outputs.over == 'false'
-        id: pr
-        run: |
-          echo "base=$(gh api "repos/$REPO/pulls/$PR" --jq .base.ref)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v6
         if: steps.round.outputs.over == 'false'
