@@ -34,6 +34,10 @@ type RecorderConfig struct {
 	// Captures か DetailedFunctions が nil ならスナップショットを取らない。スナップショットの取り付けや計画に失敗しても記録は止めない
 	// （TraceResult.CaptureSkips にスナップショットを取らなかったマークを残す）。
 	Captures port.Captures
+	// Net は、Service へのアクセスなど宛先が書き換わった接続を観測する実装（docs/decisions/0030-service-access-events.md）。
+	// nil なら観測しない。Start のときに、追跡するコンポーネントごとに取り付ける（取り付ける先のないコンポーネントは
+	// 飛ばす）。観測したアクセスは TraceStore.AppendAccess で足し、ステップと同じ ID の並びで関連付けのルールに渡す。
+	Net port.NetObserver
 	// DetailedFunctions は、スナップショットを取る関数の一覧。Start のときに読む。
 	DetailedFunctions DetailedFunctionLister
 	// CaptureBudget は、コンポーネントのコンテナごとに残すスナップショットの DiskUsage の合計の上限（バイト）。
@@ -55,6 +59,8 @@ type Recorder struct {
 	objects port.ObjectIdentifier
 	events  port.EventPublisher
 	now     func() time.Time
+
+	net port.NetObserver
 
 	captures      port.Captures
 	detailed      DetailedFunctionLister
@@ -102,6 +108,7 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 		objects: cfg.Objects,
 		events:  cfg.Events,
 		now:     now,
+		net:     cfg.Net,
 
 		captures:      cfg.Captures,
 		detailed:      cfg.DetailedFunctions,
@@ -136,8 +143,9 @@ type Recording struct {
 	r      *Recorder
 	id     domain.TraceID
 	object domain.SubmittedObject
-	// in は、すべてのセッションのイベントを書き手に渡す。Stop を始め、読み手がいなくなったら閉じる。
-	in chan domain.Event
+	// in は、すべてのセッションの観測（追跡のイベントと接続の観測のアクセス）を書き手に渡す。Stop を始め、読み手が
+	// いなくなったら閉じる。
+	in chan domain.Observation
 
 	// reloadMu は、Reload を1つずつにする（定義を引いてから SetProbes するまでに、別の Reload が古い定義で
 	// 上書きしないため）。mu より先に取る。
@@ -148,8 +156,12 @@ type Recording struct {
 	sessions []*boundSession
 	// kinds は、観測する箇所ごとのステップの種類（domain.Probe.StepKind）。
 	kinds map[probeRef]string
-	// readers は、イベントを読み終えていないセッションの数。
+	// readers は、イベントを読み終えていない追跡のセッションの数。
 	readers int
+	// nets は、Start で取り付けた接続の観測。netReaders は、そのうち読み終えていないものの数。接続の観測は記録を
+	// 続ける理由にしない（idle は readers だけで決める）が、in を閉じるのは両方を読み終えてから。
+	nets       []port.NetSession
+	netReaders int
 	// idle は、readers が 0 のあいだ閉じている（どのセッションのイベントも終わった）。Attach で読み手が増えたら
 	// 新しいチャネルに替える。
 	idle chan struct{}
@@ -166,9 +178,10 @@ type Recording struct {
 	done chan struct{}
 	// stepped は、書き手がステップを1つ保存するたびに、空いていれば1つ送る（Tracing が静かな時間を測るのに使う）。
 	stepped chan struct{}
-	// 下のフィールドは書き手だけが書く。done が閉じたあとは誰でも読める。
-	events   []domain.Event
-	steps    []domain.StepID
+	// 下のフィールドは書き手だけが書く。done が閉じたあとは誰でも読める。observed と ids は同じ並び（ステップと
+	// アクセスを届いた順に、ID の空間を共有して並べる）。
+	observed []domain.Observation
+	ids      []domain.StepID
 	writeErr error
 
 	stopOnce sync.Once
@@ -214,8 +227,14 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 	}
 
 	var sessions []port.TraceSession
+	var nets []port.NetSession
 	fail := func(err error) (*Recording, error) {
 		for _, s := range sessions {
+			if derr := s.Detach(context.WithoutCancel(ctx)); derr != nil {
+				err = fmt.Errorf("%w (and detach: %w)", err, derr)
+			}
+		}
+		for _, s := range nets {
 			if derr := s.Detach(context.WithoutCancel(ctx)); derr != nil {
 				err = fmt.Errorf("%w (and detach: %w)", err, derr)
 			}
@@ -232,13 +251,28 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 			return fail(fmt.Errorf("set probes for %s: %w", p.target.Process.Component, err))
 		}
 	}
+	var components []domain.ComponentName
+	for _, p := range plans {
+		if c := p.target.Process.Component; !slices.Contains(components, c) {
+			components = append(components, c)
+		}
+	}
+	for _, c := range components {
+		s, err := r.attachNet(ctx, c)
+		if err != nil {
+			return fail(err)
+		}
+		if s != nil {
+			nets = append(nets, s)
+		}
+	}
 	id, err := r.store.Create(ctx, header)
 	if err != nil {
 		return fail(fmt.Errorf("create trace: %w", err))
 	}
 
 	rec := &Recording{
-		r: r, id: id, object: header.Object, in: make(chan domain.Event), kinds: kinds,
+		r: r, id: id, object: header.Object, in: make(chan domain.Observation), kinds: kinds,
 		captures: r.startCaptures(ctx, targets),
 		idle:     make(chan struct{}), attached: make(chan struct{}, 1),
 		done: make(chan struct{}), stepped: make(chan struct{}, 1),
@@ -246,6 +280,9 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 	rec.mu.Lock()
 	for i, s := range sessions {
 		rec.addLocked(s, plans[i].target)
+	}
+	for _, s := range nets {
+		rec.addNetLocked(s)
 	}
 	rec.mu.Unlock()
 	go rec.write(context.WithoutCancel(ctx), rec.in)
@@ -415,7 +452,7 @@ func (rec *Recording) addLocked(s port.TraceSession, t Target) {
 	rec.readers++
 	go func() {
 		for e := range s.Events() {
-			rec.in <- e
+			rec.in <- domain.ObservedEvent(e)
 		}
 		rec.mu.Lock()
 		defer rec.mu.Unlock()
@@ -424,12 +461,33 @@ func (rec *Recording) addLocked(s port.TraceSession, t Target) {
 		if rec.readers > 0 {
 			return
 		}
-		if rec.closed {
-			rec.closeInLocked()
-		} else {
+		if !rec.closed {
 			close(rec.idle)
 		}
+		rec.closeInIfDrainedLocked()
 	}()
+}
+
+// addNetLocked は、接続の観測を足し、その観測を in に流す読み手を始める。rec.mu を持って呼ぶ。
+func (rec *Recording) addNetLocked(s port.NetSession) {
+	rec.nets = append(rec.nets, s)
+	rec.netReaders++
+	go func() {
+		for e := range s.Events() {
+			rec.in <- netObservation(e)
+		}
+		rec.mu.Lock()
+		defer rec.mu.Unlock()
+		rec.netReaders--
+		rec.closeInIfDrainedLocked()
+	}()
+}
+
+// closeInIfDrainedLocked は、Stop を始めていて、どの読み手も読み終えていれば in を閉じる。rec.mu を持って呼ぶ。
+func (rec *Recording) closeInIfDrainedLocked() {
+	if rec.closed && rec.readers == 0 && rec.netReaders == 0 {
+		rec.closeInLocked()
+	}
 }
 
 // closeInLocked は、まだ閉じていなければ in を閉じる。rec.mu を持って呼ぶ。
@@ -453,28 +511,102 @@ type probeRef struct {
 	probe     domain.ProbeID
 }
 
-// write は、届いたイベントをステップにして保存先に足す。保存に失敗したら、以降は保存せずにイベントを読み捨てる
-// （追跡の方式を詰まらせない）。失敗は Stop が返す。
-func (rec *Recording) write(ctx context.Context, in <-chan domain.Event) {
+// write は、届いた観測を保存先に足す。イベントはステップに、アクセスはトレースのアクセスにする。ID は届いた順に
+// 両方で1つの並びにする。保存に失敗したら、以降は保存せずに観測を読み捨てる（追跡の方式を詰まらせない）。
+// 失敗は Stop が返す。アクセスは静かな時間を測るときのステップに数えない（送信と関係なく届きうるので）。
+func (rec *Recording) write(ctx context.Context, in <-chan domain.Observation) {
 	defer close(rec.done)
-	for e := range in {
+	for o := range in {
 		if rec.writeErr != nil {
 			continue
 		}
-		id := domain.StepID("s" + strconv.Itoa(len(rec.steps)+1))
+		id := domain.StepID("s" + strconv.Itoa(len(rec.ids)+1))
+		if o.Access != nil {
+			if err := rec.r.store.AppendAccess(ctx, rec.id, domain.TraceAccess{ID: id, Access: *o.Access}); err != nil {
+				rec.writeErr = fmt.Errorf("append access %s: %w", id, err)
+				continue
+			}
+			rec.observed = append(rec.observed, o)
+			rec.ids = append(rec.ids, id)
+			continue
+		}
+		e := *o.Event
 		step, values := newStep(rec.r.rules, id, e, rec.kind(e))
 		if err := rec.r.store.AppendStep(ctx, rec.id, step, values); err != nil {
 			rec.writeErr = fmt.Errorf("append step %s: %w", id, err)
 			continue
 		}
-		rec.events = append(rec.events, e)
-		rec.steps = append(rec.steps, id)
+		rec.observed = append(rec.observed, o)
+		rec.ids = append(rec.ids, id)
 		rec.publish(ctx, step)
 		select {
 		case rec.stepped <- struct{}{}:
 		default:
 		}
 	}
+}
+
+// attachNet は、コンポーネントに接続の観測を取り付ける。RecorderConfig.Net がないとき、取り付ける先がない
+// （domain.ErrNotFound）ときは nil を返す。
+func (r *Recorder) attachNet(ctx context.Context, c domain.ComponentName) (port.NetSession, error) {
+	if r.net == nil {
+		return nil, nil
+	}
+	s, err := r.net.Attach(ctx, c)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("attach net observer to %s: %w", c, err)
+	}
+	return s, nil
+}
+
+// netObservation は、接続の観測が流したものを、記録の観測にする。アクセスはアクセスに、捨てた数の知らせは同じ位置の
+// 捨てたイベントの知らせ（関連付けられなかったステップ）にする。決まり（domain.NetEvent.Validate）を満たさないものも、
+// 黙って捨てずに1件の知らせにする。
+func netObservation(e domain.NetEvent) domain.Observation {
+	switch {
+	case e.Validate() != nil:
+		c, t := netEventOrigin(e)
+		return domain.ObservedEvent(domain.Event{Component: c, Time: t, Lost: 1})
+	case e.Access != nil:
+		return domain.ObservedAccess(*e.Access)
+	}
+	return domain.ObservedEvent(domain.Event{Component: e.Lost.Component, Time: e.Lost.Time, Lost: e.Lost.Count})
+}
+
+// netEventOrigin は、NetEvent が持つほうのコンポーネントと時刻を返す。どちらも持たなければゼロ値を返す。
+func netEventOrigin(e domain.NetEvent) (domain.ComponentName, time.Time) {
+	switch {
+	case e.Access != nil:
+		return e.Access.Component, e.Access.Time
+	case e.Lost != nil:
+		return e.Lost.Component, e.Lost.Time
+	}
+	return "", time.Time{}
+}
+
+// recordedEvents は、記録した観測のうちイベントと、その ID を、同じ並びで返す。
+func recordedEvents(obs []domain.Observation, ids []domain.StepID) ([]domain.Event, []domain.StepID) {
+	var events []domain.Event
+	var eventIDs []domain.StepID
+	for i, o := range obs {
+		if o.Event != nil {
+			events = append(events, *o.Event)
+			eventIDs = append(eventIDs, ids[i])
+		}
+	}
+	return events, eventIDs
+}
+
+// lostMask は、観測ごとに、捨てたイベントの知らせかを返す。
+func lostMask(obs []domain.Observation) []bool {
+	out := make([]bool, len(obs))
+	for i, o := range obs {
+		out[i] = o.Event != nil && o.Event.Lost > 0
+	}
+	return out
 }
 
 // publish は、保存したステップを UI に配信する。配信の失敗は記録を止めない（配信は表示のためで、ステップは
@@ -517,12 +649,13 @@ func correlationKeys(rules []port.CorrelationRule, e domain.Event) []domain.Corr
 	return keys
 }
 
-// eventObjects は、イベントごとに、送信したデータのうち関係するものを返す。捨てたイベントの知らせは何にも関係しない。
-func eventObjects(ids port.ObjectIdentifier, events []domain.Event) [][]domain.ObjectRef {
-	out := make([][]domain.ObjectRef, len(events))
-	for i, e := range events {
-		if e.Lost == 0 {
-			out[i] = ids.Objects(e)
+// observedObjects は、観測ごとに、送信したデータのうち関係するものを返す。捨てたイベントの知らせとアクセスは、
+// どのオブジェクトも指さない（アクセスは関連付けでたどれたときだけ関係する）。
+func observedObjects(ids port.ObjectIdentifier, obs []domain.Observation) [][]domain.ObjectRef {
+	out := make([][]domain.ObjectRef, len(obs))
+	for i, o := range obs {
+		if o.Event != nil && o.Event.Lost == 0 {
+			out[i] = ids.Objects(*o.Event)
 		}
 	}
 	return out
@@ -544,6 +677,8 @@ func (rec *Recording) SetOverhead(o domain.Overhead) error {
 // トレースを完了し、完了したトレースを返す。2回目以降は1回目と同じ結果を返す。RecorderConfig.Objects があれば、
 // 送信したデータに関係しないステップを TraceResult.Unrelated に記す（ステップは消さない）。
 //
+// 接続の観測（RecorderConfig.Net）も外し、届いたアクセスを読み終えてから関連付ける。
+//
 // ステップの保存に失敗していたら、トレースを完了せずにそのエラーを返す（保存できなかったステップを含まない関連付けで
 // 完了すると、取りこぼしを隠すことになる）。取り外しに失敗しても、残りのセッションは外し、イベントを読み終えて
 // トレースを完了してから、取り外しのエラーを返す。スナップショットの取り付けも、追跡を外したあとに外し、届いたマークを
@@ -556,16 +691,20 @@ func (rec *Recording) Stop(ctx context.Context) (domain.Trace, error) {
 func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	rec.mu.Lock()
 	rec.closed = true
-	if rec.readers == 0 {
-		rec.closeInLocked()
-	}
+	rec.closeInIfDrainedLocked()
 	sessions := slices.Clone(rec.sessions)
+	nets := slices.Clone(rec.nets)
 	overhead := rec.overhead
 	rec.mu.Unlock()
 	var detachErr error
 	for _, b := range sessions {
 		if err := b.s.Detach(ctx); err != nil {
 			detachErr = errors.Join(detachErr, fmt.Errorf("detach: %w", err))
+		}
+	}
+	for _, s := range nets {
+		if err := s.Detach(ctx); err != nil {
+			detachErr = errors.Join(detachErr, fmt.Errorf("detach net observer: %w", err))
 		}
 	}
 	if err := rec.captures.close(ctx); err != nil {
@@ -579,11 +718,12 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	if rec.writeErr != nil {
 		return domain.Trace{}, errors.Join(detachErr, rec.writeErr)
 	}
-	result := correlate(rec.r.rules, observationsOf(rec.events), rec.steps)
+	result := correlate(rec.r.rules, rec.observed, rec.ids)
+	events, eventIDs := recordedEvents(rec.observed, rec.ids)
 	if rec.r.objects != nil {
-		result = narrow(startObject(rec.object, rec.events, rec.r.objects.Created), rec.events, rec.steps, eventObjects(rec.r.objects, rec.events), result)
+		result = narrow(startObject(rec.object, events, rec.r.objects.Created), lostMask(rec.observed), rec.ids, observedObjects(rec.r.objects, rec.observed), result)
 	}
-	result.Captures, result.CaptureSkips = linkCaptureMarks(rec.captures.marks, rec.captures.skips, linkSteps(rec.events, rec.steps))
+	result.Captures, result.CaptureSkips = linkCaptureMarks(rec.captures.marks, rec.captures.skips, linkSteps(events, eventIDs))
 	result.Overhead = overhead
 	result.FinishedAt = rec.r.now()
 	if err := rec.r.store.Finish(ctx, rec.id, result); err != nil {

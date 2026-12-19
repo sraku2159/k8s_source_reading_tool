@@ -8,7 +8,8 @@ import (
 )
 
 // narrow は、docs/decisions/0016-trace-filtering.md の決まり（案B）で、result を送信したデータに関係する処理に絞る。
-// objects[i] は events[i] が指すオブジェクト、ids[i] は events[i] のステップの ID（どれも correlate と同じ並び）。
+// ids[i] は記録した観測（ステップかアクセス）の ID、objects[i] はその観測が指すオブジェクト（アクセスには空）、lost[i] は
+// それが捨てたイベントの知らせか（どれも correlate と同じ並び）。アクセスは、関連付けでたどれたときだけ関係するものになる。
 //
 //  1. 送信したオブジェクト（名前空間と名前）を指すステップを起点に、関連付けとまとまりで（向きを問わず）たどれる
 //     ステップを関係するものとする。
@@ -21,7 +22,7 @@ import (
 //
 // 送信したオブジェクトの名前が空なら絞らない。kubectl で送る前に始めた記録では、呼び出す側が startObject で
 // 起点を決めてから渡す。
-func narrow(object domain.SubmittedObject, events []domain.Event, ids []domain.StepID, objects [][]domain.ObjectRef, result domain.TraceResult) domain.TraceResult {
+func narrow(object domain.SubmittedObject, lost []bool, ids []domain.StepID, objects [][]domain.ObjectRef, result domain.TraceResult) domain.TraceResult {
 	if object.Name == "" {
 		return result
 	}
@@ -29,7 +30,7 @@ func narrow(object domain.SubmittedObject, events []domain.Event, ids []domain.S
 	for i, id := range ids {
 		index[id] = i
 	}
-	reached := reach(object, events, objects, adjacency(index, result))
+	reached := reach(object, lost, objects, adjacency(index, result))
 
 	rel := newRelatedObjects(object)
 	for i, ok := range reached {
@@ -40,8 +41,8 @@ func narrow(object domain.SubmittedObject, events []domain.Event, ids []domain.S
 	kept := slices.Clone(reached)
 	for changed := true; changed; {
 		changed = false
-		for i := range events {
-			if kept[i] || events[i].Lost > 0 || !rel.anyRelated(objects[i]) {
+		for i := range ids {
+			if kept[i] || lost[i] || !rel.anyRelated(objects[i]) {
 				continue
 			}
 			kept[i] = true
@@ -56,7 +57,7 @@ func narrow(object domain.SubmittedObject, events []domain.Event, ids []domain.S
 		switch {
 		case reached[i] && !slices.Contains(result.Uncorrelated, id):
 			// たどれたステップは関連付けかまとまりに入っている。
-		case reached[i] || kept[i] || events[i].Lost > 0:
+		case reached[i] || kept[i] || lost[i]:
 			out.Uncorrelated = append(out.Uncorrelated, id)
 		default:
 			out.Unrelated = append(out.Unrelated, id)
@@ -112,11 +113,11 @@ func adjacency(index map[domain.StepID]int, result domain.TraceResult) map[int][
 }
 
 // reach は、送信したオブジェクトを指すステップから adj でたどれるステップにマークを付けて返す。
-func reach(object domain.SubmittedObject, events []domain.Event, objects [][]domain.ObjectRef, adj map[int][]int) []bool {
-	reached := make([]bool, len(events))
+func reach(object domain.SubmittedObject, lost []bool, objects [][]domain.ObjectRef, adj map[int][]int) []bool {
+	reached := make([]bool, len(lost))
 	var queue []int
-	for i := range events {
-		if events[i].Lost > 0 {
+	for i := range lost {
+		if lost[i] {
 			continue
 		}
 		if slices.ContainsFunc(objects[i], func(o domain.ObjectRef) bool {

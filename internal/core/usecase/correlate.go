@@ -69,15 +69,6 @@ func passedToRules(o domain.Observation) bool {
 	return o.Validate() == nil && (o.Event == nil || o.Event.Lost == 0)
 }
 
-// observationsOf は、記録したイベントを、同じ順の観測にする。
-func observationsOf(events []domain.Event) []domain.Observation {
-	out := make([]domain.Observation, len(events))
-	for i, e := range events {
-		out[i] = domain.ObservedEvent(e)
-	}
-	return out
-}
-
 // linksOf は、1つのルールでの関連付けを、From、To の順に返す。添字は obs のもの。
 func linksOf(rule port.CorrelationRule, obs []domain.Observation) []domain.ObservationLink {
 	candidates := candidatesOf(rule, obs)

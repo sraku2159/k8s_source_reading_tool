@@ -101,17 +101,17 @@ func TestNarrow(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			var events []domain.Event
+			var lost []bool
 			var ids []domain.StepID
 			var objects [][]domain.ObjectRef
 			var steps []domain.Step
 			for _, s := range c.steps {
-				events = append(events, domain.Event{Lost: s.lost})
+				lost = append(lost, s.lost > 0)
 				ids = append(ids, s.id)
 				objects = append(objects, s.objects)
 				steps = append(steps, domain.Step{ID: s.id, Lost: s.lost})
 			}
-			got := narrow(c.object, events, ids, objects, c.result)
+			got := narrow(c.object, lost, ids, objects, c.result)
 			if !reflect.DeepEqual(got.Uncorrelated, c.wantUncorrelated) || !reflect.DeepEqual(got.Unrelated, c.wantUnrelated) {
 				t.Errorf("narrow = uncorrelated %v, unrelated %v; want %v, %v", got.Uncorrelated, got.Unrelated, c.wantUncorrelated, c.wantUnrelated)
 			}

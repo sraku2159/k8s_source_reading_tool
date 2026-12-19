@@ -52,8 +52,12 @@ func TestNewStepLeavesLostEventsOutOfRules(t *testing.T) {
 }
 
 func TestEventObjectsSkipsLostEvents(t *testing.T) {
-	got := eventObjects(nameIdentifier{}, []domain.Event{{Function: "f"}, {Function: "g", Lost: 1}})
-	if len(got) != 2 || len(got[0]) != 1 || got[0][0].Name != "f" || got[1] != nil {
-		t.Errorf("eventObjects = %v", got)
+	got := observedObjects(nameIdentifier{}, []domain.Observation{
+		domain.ObservedEvent(domain.Event{Function: "f"}),
+		domain.ObservedEvent(domain.Event{Function: "g", Lost: 1}),
+		domain.ObservedAccess(domain.Access{Component: "kube-proxy"}),
+	})
+	if len(got) != 3 || len(got[0]) != 1 || got[0][0].Name != "f" || got[1] != nil || got[2] != nil {
+		t.Errorf("observedObjects = %v", got)
 	}
 }
