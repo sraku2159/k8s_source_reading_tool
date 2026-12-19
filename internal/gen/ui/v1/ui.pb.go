@@ -6719,7 +6719,10 @@ type ListedProbe struct {
 	// replaces は、足した定義が同じ ID の組み込みの定義の代わりになっていること。
 	Replaces bool `protobuf:"varint,4,opt,name=replaces,proto3" json:"replaces,omitempty"`
 	// inactive は、行を観測する足した定義で、書いたときの版が今のビルドの版と違うこと（その版では使わない）。
-	Inactive      bool `protobuf:"varint,5,opt,name=inactive,proto3" json:"inactive,omitempty"`
+	Inactive bool `protobuf:"varint,5,opt,name=inactive,proto3" json:"inactive,omitempty"`
+	// not_in_edit は、行を観測する定義で、今のビルドに重ねた書き換えの版がその行を書き換えたか消したこと（その版では
+	// 使わない）。版の中身に対応する行がないので、definition の line は 0 になる。
+	NotInEdit     bool `protobuf:"varint,6,opt,name=not_in_edit,json=notInEdit,proto3" json:"not_in_edit,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6785,6 +6788,13 @@ func (x *ListedProbe) GetReplaces() bool {
 func (x *ListedProbe) GetInactive() bool {
 	if x != nil {
 		return x.Inactive
+	}
+	return false
+}
+
+func (x *ListedProbe) GetNotInEdit() bool {
+	if x != nil {
+		return x.NotInEdit
 	}
 	return false
 }
@@ -9279,7 +9289,7 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\tstep_kind\x18\t \x01(\tR\bstepKind\"9\n" +
 	"\x0fProbeExtraction\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
-	"\x04expr\x18\x02 \x01(\tR\x04expr\"\xb5\x01\n" +
+	"\x04expr\x18\x02 \x01(\tR\x04expr\"\xd5\x01\n" +
 	"\vListedProbe\x12>\n" +
 	"\n" +
 	"definition\x18\x01 \x01(\v2\x1e.kaidoku.ui.v1.ProbeDefinitionR\n" +
@@ -9287,7 +9297,8 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x05added\x18\x02 \x01(\bR\x05added\x12\x18\n" +
 	"\aremoved\x18\x03 \x01(\bR\aremoved\x12\x1a\n" +
 	"\breplaces\x18\x04 \x01(\bR\breplaces\x12\x1a\n" +
-	"\binactive\x18\x05 \x01(\bR\binactive\"1\n" +
+	"\binactive\x18\x05 \x01(\bR\binactive\x12\x1e\n" +
+	"\vnot_in_edit\x18\x06 \x01(\bR\tnotInEdit\"1\n" +
 	"\x11ListProbesRequest\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\"H\n" +
 	"\x12ListProbesResponse\x122\n" +

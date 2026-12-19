@@ -1022,6 +1022,9 @@ message ListedProbe {
   bool replaces = 4;
   // inactive は、行を観測する足した定義で、書いたときの版が今のビルドの版と違うこと（その版では使わない）。
   bool inactive = 5;
+  // not_in_edit は、行を観測する定義で、今のビルドに重ねた書き換えの版がその行を書き換えたか消したこと（その版では
+  // 使わない）。版の中身に対応する行がないので、definition の line は 0 になる。
+  bool not_in_edit = 6;
 }
 
 message ListProbesRequest {

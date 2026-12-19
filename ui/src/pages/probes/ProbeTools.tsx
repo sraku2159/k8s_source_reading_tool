@@ -6,6 +6,7 @@ import { Loading } from "../component/Loading";
 import { shortFunction } from "../trace/stepFlow";
 import {
   describePoint,
+  editBlockedReason,
   emptyProbeForm,
   formFromDefinition,
   linePinNote,
@@ -128,6 +129,7 @@ function ProbeItem({
   if (!d) {
     return null;
   }
+  const blocked = editBlockedReason(probe);
   return (
     <Paper component="li" aria-label={d.id} withBorder p="sm" radius="sm">
       <Group justify="space-between" align="flex-start" gap="sm">
@@ -162,6 +164,11 @@ function ProbeItem({
               </>
             ) : null}
           </Text>
+          {blocked !== undefined ? (
+            <Text size="sm" c="dimmed">
+              {blocked}
+            </Text>
+          ) : null}
         </Stack>
         <Group gap="xs">
           {probe.removed ? (
@@ -173,7 +180,12 @@ function ProbeItem({
               外す
             </Button>
           )}
-          <Button variant="default" aria-label={`${d.id} をコピーして足す`} onClick={() => onEdit(d)}>
+          <Button
+            variant="default"
+            aria-label={`${d.id} をコピーして足す`}
+            disabled={blocked !== undefined}
+            onClick={() => onEdit(d)}
+          >
             {probe.added ? "直す" : "コピーして足す"}
           </Button>
         </Group>
