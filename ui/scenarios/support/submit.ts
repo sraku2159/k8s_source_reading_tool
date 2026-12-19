@@ -94,7 +94,7 @@ export async function pressSubmit(page: Page, operationLabel: OperationLabel): P
 }
 
 /** replicas の数を変える（scale）フォーム。エディタのマニフェストの名前と namespace に、spec.replicas だけを patch で送る。 */
-export const scaleForm = (page: Page) => page.getByRole("form", { name: "replicas の数を変える" });
+const scaleForm = (page: Page) => page.getByRole("form", { name: "replicas の数を変える" });
 
 /**
  * scale フォームに replicas を入れて「scale」を押し、結果の見出し（patch を送りました）が出るまで待つ。記録の途中は

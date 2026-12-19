@@ -41,7 +41,7 @@ export interface TraceJson {
 }
 
 /** 送信の操作の JSON の値（kaidoku.trace.v1.Operation）。 */
-export type OperationJson = "OPERATION_CREATE" | "OPERATION_UPDATE" | "OPERATION_DELETE";
+type OperationJson = "OPERATION_CREATE" | "OPERATION_UPDATE" | "OPERATION_DELETE";
 
 /** トレースの記録を終えるまで待つ時間。リースの更新のように送信と関係なく届くステップがあると、上限の2分まで続く。 */
 export const recordingTimeoutMs = 5 * 60_000;
@@ -159,7 +159,7 @@ export const atLeastOnceKinds: ReadonlySet<string> = new Set([
  * 比べるステップ。関係しない処理（GetTrace がデフォルトで除く）、関連付けられなかった処理、捨てたイベントを除く
  * （画面の比較 ui/src/pages/trace/compare.ts と同じ）。
  */
-export function comparableSteps(trace: TraceJson): StepJson[] {
+function comparableSteps(trace: TraceJson): StepJson[] {
   const unrelated = new Set(trace.result?.unrelated ?? []);
   const uncorrelated = new Set(trace.result?.uncorrelated ?? []);
   return (trace.steps ?? []).filter(
@@ -195,7 +195,7 @@ export function shapeDiff(a: Map<string, number>, b: Map<string, number>): strin
  * 送信した内容で数が決まるステップの数（要件の「同じ形のトレース」の3つ目）。replicas の Deployment では、Pod の
  * POST と binding の POST が replicas 回ずつある。
  */
-export function expectedCounts(replicas: number): Map<string, number> {
+function expectedCounts(replicas: number): Map<string, number> {
   return new Map([
     ["kube-controller-manager pod-create", replicas],
     ["kube-scheduler scheduler-bind", replicas],

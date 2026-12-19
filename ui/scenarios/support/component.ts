@@ -240,7 +240,7 @@ export async function clickClusterButton(page: Page, label: string): Promise<voi
 }
 
 /** 状態を取り続けた記録。stop で止め、それまでに取った状態の一覧を返す。 */
-export interface StateSampler {
+interface StateSampler {
   stop: () => Promise<StateSample[]>;
 }
 
@@ -276,7 +276,7 @@ export function statesOf(samples: readonly StateSample[], component: string): Se
 export const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** コンポーネントのバイナリの、ソースのディレクトリからの場所（builder/kubernetes と builder/etcd の計画と同じ）。 */
-export function binaryPath(component: string, sourceDir: string): string {
+function binaryPath(component: string, sourceDir: string): string {
   return component === "etcd" ? `${sourceDir}/_kaidoku/bin/etcd` : `${sourceDir}/_output/bin/${component}`;
 }
 
