@@ -89,12 +89,15 @@ func (b *Binary) TypeAt(addr uint64) (dwarf.Type, bool) {
 }
 
 // ShortTypeName は、型の名前のパッケージのパスを最後の名前だけにする
-// （*go.etcd.io/etcd/api/v3/etcdserverpb.TxnResponse → *etcdserverpb.TxnResponse）。
+// （*go.etcd.io/etcd/api/v3/etcdserverpb.TxnResponse → *etcdserverpb.TxnResponse）。名前のある型とそのポインタだけを
+// 短くし、スライス、配列、map などの型（*[]k8s.io/kubernetes/pkg/apis/core.Pod）はそのまま返す。式の型の確かめに
+// 書けるのは名前のある型とそのポインタだけ（api/expr/v1/grammar.ebnf の Type）なので、短くすると、要素の型と同じ
+// 短い名前になって見分けられなくなる。
 func ShortTypeName(full string) string {
 	stars := len(full) - len(strings.TrimLeft(full, "*"))
 	rest := full[stars:]
 	dot := strings.LastIndex(rest, ".")
-	if dot < 0 {
+	if dot < 0 || strings.ContainsAny(rest[:dot], "[]{}() ") {
 		return full
 	}
 	pkg := rest[:dot]
