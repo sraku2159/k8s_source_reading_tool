@@ -134,6 +134,7 @@ func listedProbeToProto(l usecase.ListedProbe) *uiv1.ListedProbe {
 		Removed:    l.Removed,
 		Replaces:   l.Replaces,
 		Inactive:   l.Inactive,
+		NotInEdit:  l.NotInEdit,
 	}
 }
 

@@ -33,6 +33,9 @@ type ListedProbe struct {
 	// Inactive は、行を観測する足した定義で、書いたときのソースの版（コミット）が今の参照先と違うこと。行は版で
 	// 変わるので、違う版では使わない（port.ProbeCatalog の決まりと同じ）。
 	Inactive bool
+	// NotInEdit は、行を観測する定義で、ビルドに重ねた書き換えの版がその行を書き換えたか消したこと。版の中身に
+	// 対応する行がないので、Probe.Line は 0 にする（ProbeEditor.List だけが付ける）。その版の記録には使わない。
+	NotInEdit bool
 }
 
 // ProbeOverrides は、組み込みの観測する箇所の定義（port.ProbeCatalog）に、使う人が足した定義と、外した組み込みの

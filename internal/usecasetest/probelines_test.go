@@ -198,10 +198,10 @@ func TestProbeEditorTakesLinesOfTheEditedVersion(t *testing.T) {
 	}
 	var got []string
 	for _, l := range listed {
-		got = append(got, string(l.Probe.ID)+":"+strconv.Itoa(l.Probe.Line))
+		got = append(got, string(l.Probe.ID)+":"+strconv.Itoa(l.Probe.Line)+":"+strconv.FormatBool(l.NotInEdit))
 	}
-	// line-b は版で書き換えた行にあるので、行を 0 にして返す。
-	if want := []string{"line-a:5", "line-b:0", "added-close:7"}; !slices.Equal(got, want) {
+	// line-b は版で書き換えた行にあるので、行を 0 にし、NotInEdit を付けて返す。
+	if want := []string{"line-a:5:false", "line-b:0:true", "added-close:7:false"}; !slices.Equal(got, want) {
 		t.Errorf("List = %q, want %q (lines of the edited version)", got, want)
 	}
 	// 一覧の line-b を直して送り返しても、別の行に付かない。
@@ -219,9 +219,9 @@ func TestProbeEditorTakesLinesOfTheEditedVersion(t *testing.T) {
 	}
 	got = got[:0]
 	for _, l := range listed {
-		got = append(got, string(l.Probe.ID)+":"+strconv.Itoa(l.Probe.Line))
+		got = append(got, string(l.Probe.ID)+":"+strconv.Itoa(l.Probe.Line)+":"+strconv.FormatBool(l.NotInEdit))
 	}
-	if want := []string{"line-a:4", "line-b:5", "added-close:6"}; !slices.Equal(got, want) {
+	if want := []string{"line-a:4:false", "line-b:5:false", "added-close:6:false"}; !slices.Equal(got, want) {
 		t.Errorf("List without the edit = %q, want %q (lines of the commit)", got, want)
 	}
 
