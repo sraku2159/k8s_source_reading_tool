@@ -3,7 +3,7 @@
 // 「データを初期化」は確認なしで作成済みのオブジェクトを消すので、その行はこのファイルの最後に置く。
 import { expect, test, type Page } from "@playwright/test";
 import { submit, waitForTrace } from "./support/api";
-import { ensureClusterRunning } from "./support/cluster";
+import { ensureClusterRunning, waitRunning } from "./support/cluster";
 import {
   expectPageFitsScreen,
   callWhenIdle,
@@ -36,6 +36,9 @@ import { components, startTimeoutMs } from "./support/env";
 import { cleanupKubeconfig, kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
 import { collectErrors, componentState, openOverview, uniqueSuffix } from "./support/page";
+
+/** kube-apiserver をビルドし直したあと、リーダーを失って終わるコンポーネントがないか見続ける長さ。 */
+const leaderLossWindowMs = 15_000;
 
 /** 設定値を変えてビルドし直す行で変える kube-controller-manager の設定値（変えてもほかの行に響かないもの）。 */
 const controllerFlag = "concurrent-deployment-syncs";
@@ -199,7 +202,15 @@ test("Deployment を作成したあと、kube-apiserver をビルドし直す", 
     const region = await openSettings(page, "kube-apiserver");
     await expect(region.getByLabel("変えた値")).toContainText("値は変えていません。");
     await rebuildOnPage(region);
-    await ensureClusterRunning(request);
+    // kube-apiserver が止まっているあいだに、kube-controller-manager と kube-scheduler がリースを更新できずに
+    // 終わることがある（renew deadline は10秒）。終わっても、クラスタを起動し直さずに、自動で起動し直されて
+    // 戻るのを待つ（#619）。終わるのはビルドし直しが終わるころなので、その分だけ見続けてから待つ。
+    const sampler = sampleStates(request);
+    await new Promise((r) => setTimeout(r, leaderLossWindowMs));
+    await waitRunning(request);
+    const samples = await sampler.stop();
+    // クラスタを起動し直していないので、ビルドし直しのあと kube-apiserver は一度も止まっていない。
+    expect([...statesOf(samples, "kube-apiserver")]).toEqual(["running"]);
     // ビルドし直したあとも、同じオブジェクト（uid が同じ）が残っている。
     expect(deploymentUid(name)).toBe(created.uid);
     expect(errors).toEqual([]);

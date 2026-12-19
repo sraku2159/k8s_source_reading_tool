@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,9 +14,6 @@ import (
 
 // デフォルトの値。
 const (
-	// DefaultLostLogGrace は、終了コード1で終わったあと、リーダーを失ったログの行が届くのを待つ時間。
-	// 状態の変化とログは別々に届くので、ログが少し遅れても見分けられるようにする。
-	DefaultLostLogGrace = 2 * time.Second
 	// DefaultRestartLimit と DefaultRestartWindow は、1つのコンポーネントを起動し直す回数の上限。
 	// DefaultRestartWindow のあいだに DefaultRestartLimit 回起動し直したら、それ以上は起動し直さない
 	// （起動してすぐリーダーを失うことを繰り返すのを止める）。
@@ -26,9 +24,11 @@ const (
 // ErrRestartLimit は、起動し直す回数の上限に達したので、リーダーを失ったコンポーネントを起動し直さなかったこと。
 var ErrRestartLimit = errors.New("too many restarts after losing leadership")
 
-// ComponentRestarter は、1つのコンポーネントを、ビルドし直さずに起動し直すもの。*Cluster が満たす。
+// ComponentRestarter は、自分で終わったままの1つのコンポーネントを、ビルドし直さずに起動し直すもの。*Cluster が満たす。
 type ComponentRestarter interface {
-	RestartComponent(ctx context.Context, name domain.ComponentName) (domain.Process, error)
+	// RestartFailed は、name が自分で終わったまま（domain.StateFailed）なら起動し直し、restarted に true を返す。
+	// ほかの操作（クラスタの起動など）がもう起動していれば、何もせずに false を返す。
+	RestartFailed(ctx context.Context, name domain.ComponentName) (p domain.Process, restarted bool, err error)
 }
 
 // RestartListener は、記録の途中に起動し直したことを受け取るもの。*Tracing が満たす。
@@ -51,8 +51,6 @@ type LeaderLossConfig struct {
 	OnError func(error)
 	// Now は今の時刻を返す。nil なら time.Now。
 	Now func() time.Time
-	// LostLogGrace は DefaultLostLogGrace の代わり。0 ならデフォルト。
-	LostLogGrace time.Duration
 	// RestartLimit と RestartWindow は DefaultRestartLimit と DefaultRestartWindow の代わり。0 ならデフォルト。
 	RestartLimit  int
 	RestartWindow time.Duration
@@ -64,8 +62,10 @@ type LeaderLossConfig struct {
 //
 // リーダーを失って終わったとみなすのは、終了コード1で終わり（domain.StateChange.Exit）、そのプロセスを起動して
 // から（initializing の変化の時刻より後に）、動いているあいだのログに LeaderElection.LostLog を含む行が出たとき。
-// ログの行が終わった知らせより遅れて届くときは、LostLogGrace まで待つ。起動し直すと、Cluster が追跡の対象を
-// 新しいプロセスに替える（ブレークポイントは Breakpoints.Follow が置き直す）。
+// 状態の変化とログは別々に届き、エージェントとの流れを求め直すあいだはログが何秒も遅れることがあるので、
+// ログの行が終わった知らせより遅れて届いても、次に起動するか止めるまでは待つ（期限を設けない）。起動し直すと、
+// Cluster が追跡の対象を新しいプロセスに替える（ブレークポイントは Breakpoints.Follow が置き直す）。
+// 起動し直すまでのあいだに、ほかの操作（クラスタの起動など）がもう起動していれば、起動し直さない。
 type LeaderLoss struct {
 	catalog   port.ComponentCatalog
 	processes port.ProcessSupervisor
@@ -75,7 +75,6 @@ type LeaderLoss struct {
 	tracing   RestartListener
 	onError   func(error)
 	now       func() time.Time
-	grace     time.Duration
 	limit     int
 	window    time.Duration
 }
@@ -110,7 +109,6 @@ func NewLeaderLoss(cfg LeaderLossConfig) (*LeaderLoss, error) {
 		tracing:   cfg.Tracing,
 		onError:   cfg.OnError,
 		now:       cfg.Now,
-		grace:     cfg.LostLogGrace,
 		limit:     cfg.RestartLimit,
 		window:    cfg.RestartWindow,
 	}
@@ -119,9 +117,6 @@ func NewLeaderLoss(cfg LeaderLossConfig) (*LeaderLoss, error) {
 	}
 	if l.now == nil {
 		l.now = time.Now
-	}
-	if l.grace == 0 {
-		l.grace = DefaultLostLogGrace
 	}
 	if l.limit == 0 {
 		l.limit = DefaultRestartLimit
@@ -139,9 +134,8 @@ type leaderRun struct {
 	started time.Time
 	// lost は、最後に LostLog を含むログの行が出た時刻。
 	lost time.Time
-	// exited は、終了コード1で終わり、まだリーダーを失ったと見分けていなければ、終わった知らせを受けた時刻
-	// （Now）。それ以外はゼロ値。
-	exited time.Time
+	// exited は、終了コード1で終わり、まだリーダーを失ったと見分けていないか。次に起動するか止めるまで覚えておく。
+	exited bool
 	// restarting は、起動し直している途中か。途中に終わったら、起動し直し終えてから見分ける。
 	restarting bool
 	// restarts は、起動し直した時刻（Now）。上限を数えるのに使う。
@@ -150,18 +144,18 @@ type leaderRun struct {
 
 // lostLeadership は、終了コード1で終わったのが、そのプロセスがリーダーを失ったからかを返す。
 func (r leaderRun) lostLeadership() bool {
-	return !r.exited.IsZero() && !r.lost.IsZero() && !r.lost.Before(r.started)
+	return r.exited && !r.lost.IsZero() && !r.lost.Before(r.started)
 }
 
 // withState は、状態の変化 c を受けたあとの r を返す。
-func (r leaderRun) withState(c domain.StateChange, now time.Time) leaderRun {
+func (r leaderRun) withState(c domain.StateChange) leaderRun {
 	switch {
 	case c.State == domain.StateInitializing:
-		r.started, r.exited = c.Time, time.Time{}
+		r.started, r.exited = c.Time, false
 	case c.State == domain.StateFailed && c.Exit != nil && c.Exit.Code == 1:
-		r.exited = now
+		r.exited = true
 	case c.State == domain.StateRunning, c.State == domain.StateStopped:
-		r.exited = time.Time{}
+		r.exited = false
 	}
 	return r
 }
@@ -195,7 +189,20 @@ type componentLog struct {
 // restartDone は、起動し直した結果。
 type restartDone struct {
 	name domain.ComponentName
-	err  error
+	// at は、起動し直しを始めた時刻（leaderRun.restarts に足したもの）。
+	at time.Time
+	// skipped は、ほかの操作がもう起動していたので、起動し直さなかったか。
+	skipped bool
+	err     error
+}
+
+// withRestartDone は、起動し直した結果 d を受けたあとの r を返す。起動し直さなかったときは、上限に数えない。
+func (r leaderRun) withRestartDone(d restartDone) leaderRun {
+	r.restarting = false
+	if d.skipped {
+		r.restarts = slices.DeleteFunc(slices.Clone(r.restarts), func(at time.Time) bool { return at.Equal(d.at) })
+	}
+	return r
 }
 
 // Watch は、leader election に加わるコンポーネントを見張り始める。定義を読み、状態の変化と動いているあいだの
@@ -246,11 +253,6 @@ func (l *LeaderLoss) Watch(ctx context.Context) (<-chan struct{}, error) {
 func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]leaderRun, states <-chan domain.StateChange, logs <-chan componentLog) {
 	done := make(chan restartDone)
 	for {
-		var expire <-chan time.Time
-		if d, ok := nextDeadline(runs, l.grace); ok {
-			// 止めずに捨てたタイマーも回収される（Go 1.23 から）。
-			expire = time.After(max(d.Sub(l.now()), 0))
-		}
 		select {
 		case <-ctx.Done():
 			return
@@ -259,22 +261,12 @@ func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]le
 				return
 			}
 			if r, watched := runs[c.Component]; watched {
-				runs[c.Component] = r.withState(c, l.now())
+				runs[c.Component] = r.withState(c)
 			}
 		case cl := <-logs:
 			runs[cl.name] = runs[cl.name].withLog(cl.line)
-		case <-expire:
-			now := l.now()
-			for name, r := range runs {
-				if !r.exited.IsZero() && !now.Before(r.exited.Add(l.grace)) {
-					r.exited = time.Time{}
-					runs[name] = r
-				}
-			}
 		case d := <-done:
-			r := runs[d.name]
-			r.restarting = false
-			runs[d.name] = r
+			runs[d.name] = runs[d.name].withRestartDone(d)
 			if d.err != nil {
 				l.onError(d.err)
 			}
@@ -283,7 +275,7 @@ func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]le
 			if r.restarting || !r.lostLeadership() {
 				continue
 			}
-			r.exited = time.Time{}
+			r.exited = false
 			now := l.now()
 			r, ok := r.allowRestart(now, l.limit, l.window)
 			if !ok {
@@ -295,9 +287,9 @@ func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]le
 			r.restarts = append(r.restarts, now)
 			runs[name] = r
 			go func() {
-				err := l.restart(ctx, name, now)
+				skipped, err := l.restart(ctx, name, now)
 				select {
-				case done <- restartDone{name: name, err: err}:
+				case done <- restartDone{name: name, at: now, skipped: skipped, err: err}:
 				case <-ctx.Done():
 				}
 			}()
@@ -306,38 +298,29 @@ func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]le
 }
 
 // restart は name を起動し直し、記録の途中のトレースにマークを残して新しいプロセスに追跡を取り付け直す。
+// ほかの操作がもう起動していて起動し直さなかったときは、skipped に true を返す（マークも残さない）。
 // 起動し直しは、状態の変化を読み続けながら行う（watch のループとは別の goroutine で呼ぶ）。
-func (l *LeaderLoss) restart(ctx context.Context, name domain.ComponentName, at time.Time) error {
-	if _, err := l.restarter.RestartComponent(ctx, name); err != nil {
-		return fmt.Errorf("restart %s after losing leadership: %w", name, err)
+func (l *LeaderLoss) restart(ctx context.Context, name domain.ComponentName, at time.Time) (skipped bool, err error) {
+	_, restarted, err := l.restarter.RestartFailed(ctx, name)
+	if err != nil {
+		return false, fmt.Errorf("restart %s after losing leadership: %w", name, err)
+	}
+	if !restarted {
+		return true, nil
 	}
 	if l.tracing == nil {
-		return nil
+		return false, nil
 	}
 	for _, t := range l.targets.Targets() {
 		if t.Process.Component == name {
 			mark := domain.RestartMark{Component: name, At: at, Reason: domain.RestartLeaderLost}
 			if err := l.tracing.Restarted(ctx, t, mark); err != nil {
-				return fmt.Errorf("follow restarted %s: %w", name, err)
+				return false, fmt.Errorf("follow restarted %s: %w", name, err)
 			}
-			return nil
+			return false, nil
 		}
 	}
-	return nil
-}
-
-// nextDeadline は、ログの行を待っているコンポーネントのうち、いちばん早く待ちを終える時刻を返す。
-func nextDeadline(runs map[domain.ComponentName]leaderRun, grace time.Duration) (time.Time, bool) {
-	var first time.Time
-	for _, r := range runs {
-		if r.exited.IsZero() {
-			continue
-		}
-		if d := r.exited.Add(grace); first.IsZero() || d.Before(first) {
-			first = d
-		}
-	}
-	return first, !first.IsZero()
+	return false, nil
 }
 
 // forwardLogs は、name のログの行を out に送る。ctx が終わるか、in が閉じたら戻る。
