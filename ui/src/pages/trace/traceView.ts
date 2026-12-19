@@ -1,7 +1,7 @@
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { Code } from "@connectrpc/connect";
 import { failureMessage } from "../../api/failure";
-import type { CorrelationKey, Step } from "../../gen/trace/v1/trace_pb";
+import type { Access, CorrelationKey, Step } from "../../gen/trace/v1/trace_pb";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 
 /** workqueue などで1回の処理にまとまったステップの組の中の1つであること。group は組の番号（1から）。 */
@@ -176,17 +176,40 @@ export interface RestartMarkRow {
 export type StepLine = { kind: "step"; row: StepRow };
 export type SnapshotLine = { kind: "snapshot"; mark: SnapshotMarkRow };
 export type RestartLine = { kind: "restart"; mark: RestartMarkRow };
-/** ステップの並びに差し込むマーク。 */
-export type MarkLine = SnapshotLine | RestartLine;
-/** ステップの並びの1行。ステップか、スナップショットのマークか、起動し直したマーク。 */
+/** 記録の途中に観測した Service へのアクセス（Trace.accesses、docs/decisions/0030-service-access-events.md）。 */
+export type AccessLine = { kind: "access"; access: Access };
+/** ステップの並びに差し込むもの。ソースの位置を持たず、時刻だけで並ぶ。 */
+export type MarkLine = SnapshotLine | RestartLine | AccessLine;
+/** ステップの並びの1行。ステップか、スナップショットのマークか、起動し直したマークか、アクセス。 */
 export type TraceLine = StepLine | MarkLine;
 
 /** 時刻をナノ秒にしたもの（比べるため）。 */
 const toNanos = (t: Timestamp): bigint => t.seconds * 1_000_000_000n + BigInt(t.nanos);
 
-/** マークの時刻（スナップショットは取った時刻、起動し直しは起動し直した時刻）。 */
-const markTime = (line: MarkLine): Timestamp | undefined =>
-  line.kind === "snapshot" ? line.mark.takenAt : line.mark.at;
+/** マークの時刻（スナップショットは取った時刻、起動し直しは起動し直した時刻、アクセスは観測した時刻）。 */
+function markTime(line: MarkLine): Timestamp | undefined {
+  switch (line.kind) {
+    case "snapshot":
+      return line.mark.takenAt;
+    case "restart":
+      return line.mark.at;
+    case "access":
+      return line.access.time;
+  }
+}
+
+/**
+ * 時刻 at のものを、ステップの並び steps のどのステップの前に置くかの位置。at より後の時刻を持つ最初のステップの
+ * 位置で、時刻のないステップは at より前とみなす。後のステップがなければ、時刻がなければ steps.length（最後）。
+ */
+export function positionAmong(steps: readonly { time?: Timestamp }[], at: Timestamp | undefined): number {
+  if (!at) {
+    return steps.length;
+  }
+  const t = toNanos(at);
+  const i = steps.findIndex((s) => s.time !== undefined && toNanos(s.time) > t);
+  return i === -1 ? steps.length : i;
+}
 
 /**
  * ステップの並びに、マークをその時刻の位置で差し込む。マークは、その時刻より後の時刻を持つ最初のステップの前に置く
@@ -194,16 +217,8 @@ const markTime = (line: MarkLine): Timestamp | undefined =>
  * マークどうしは渡された順を保つ。
  */
 export function interleaveMarks<M extends MarkLine>(rows: readonly StepRow[], marks: readonly M[]): (StepLine | M)[] {
-  const position = (mark: M): number => {
-    const t = markTime(mark);
-    if (!t) {
-      return rows.length;
-    }
-    const at = toNanos(t);
-    const i = rows.findIndex((r) => r.step.time !== undefined && toNanos(r.step.time) > at);
-    return i === -1 ? rows.length : i;
-  };
-  const placed = marks.map((mark) => ({ mark, at: position(mark) }));
+  const steps = rows.map((r) => r.step);
+  const placed = marks.map((mark) => ({ mark, at: positionAmong(steps, markTime(mark)) }));
   const marksAt = (i: number): M[] => placed.filter((p) => p.at === i).map((p) => p.mark);
   return [
     ...rows.flatMap((row, i): (StepLine | M)[] => [...marksAt(i), { kind: "step", row }]),
@@ -226,13 +241,18 @@ export function interleaveSnapshots(
 }
 
 /**
- * スナップショットのマークと起動し直したマークを、時刻の順に1つの並びにする。時刻の同じマークと時刻のないマークは、
- * スナップショット、起動し直しの順で、それぞれ渡された順を保つ（時刻のないマークは最後）。
+ * スナップショットのマーク、起動し直したマーク、アクセスを、時刻の順に1つの並びにする。時刻の同じものと時刻のない
+ * ものは、スナップショット、起動し直し、アクセスの順で、それぞれ渡された順を保つ（時刻のないものは最後）。
  */
-export function mergeMarks(snapshots: readonly SnapshotMarkRow[], restarts: readonly RestartMarkRow[]): MarkLine[] {
+export function mergeMarks(
+  snapshots: readonly SnapshotMarkRow[],
+  restarts: readonly RestartMarkRow[],
+  accesses: readonly Access[] = [],
+): MarkLine[] {
   const lines: MarkLine[] = [
     ...snapshots.map((mark): MarkLine => ({ kind: "snapshot", mark })),
     ...restarts.map((mark): MarkLine => ({ kind: "restart", mark })),
+    ...accesses.map((access): MarkLine => ({ kind: "access", access })),
   ];
   const key = (l: MarkLine): bigint | undefined => {
     const t = markTime(l);
@@ -251,4 +271,40 @@ export function mergeMarks(snapshots: readonly SnapshotMarkRow[], restarts: read
 /** 起動し直した理由の表示。知らない理由と空は、理由を出さない。 */
 export function describeRestartReason(reason: string): string {
   return reason === "leader-lost" ? "止めているあいだにリーダーを失って終わったため" : "";
+}
+
+/** 接続の組の片方の端の表示（IP:port。IPv6 は角括弧で囲む）。 */
+function endpoint(ip: string, port: number): string {
+  return ip.includes(":") ? `[${ip}]:${port}` : `${ip}:${port}`;
+}
+
+/**
+ * アクセスの宛先の表示。元の宛先（Service の ClusterIP:port など）と、書き換えた先（届いた Pod の IP:port）を
+ * 「→」でつなぐ（例: tcp 10.96.0.100:80 → 10.244.0.9:8080）。組がなければ空。
+ */
+export function describeAccessTarget(access: Access): string {
+  const { flow } = access;
+  if (!flow?.original || !flow.reply) {
+    return "";
+  }
+  const { original, reply } = flow;
+  return `${flow.protocol} ${endpoint(original.dstIp, original.dstPort)} → ${endpoint(reply.srcIp, reply.srcPort)}`;
+}
+
+/** アクセスの送り元の表示（IP:port）。組がなければ空。 */
+export function describeAccessSource(access: Access): string {
+  const original = access.flow?.original;
+  return original ? endpoint(original.srcIp, original.srcPort) : "";
+}
+
+/** 接続を観測したフックの表示。知らない値と空は、出さない。 */
+export function describeFlowHook(hook: string): string {
+  switch (hook) {
+    case "prerouting":
+      return "Node の外から来た接続";
+    case "local-out":
+      return "Node の中のプロセスから出た接続";
+    default:
+      return "";
+  }
 }

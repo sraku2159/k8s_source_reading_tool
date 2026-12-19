@@ -2,10 +2,13 @@ import { create } from "@bufbuild/protobuf";
 import { TimestampSchema, timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
-import { StepSchema } from "../../gen/trace/v1/trace_pb";
+import { AccessSchema, FlowFactsSchema, StepSchema } from "../../gen/trace/v1/trace_pb";
 import { TraceSchema } from "../../gen/ui/v1/ui_pb";
 import {
   buildTraceView,
+  describeAccessSource,
+  describeAccessTarget,
+  describeFlowHook,
   describeStep,
   describeTraceError,
   formatClock,
@@ -15,6 +18,7 @@ import {
   interleaveMarks,
   interleaveSnapshots,
   mergeMarks,
+  type MarkLine,
   type StepRow,
 } from "./traceView";
 
@@ -204,8 +208,19 @@ describe("mergeMarks and interleaveMarks", () => {
     step: create(StepSchema, { id, time: { seconds } }),
     order: 0,
   });
-  const label = (l: ReturnType<typeof interleaveMarks>[number]) =>
-    l.kind === "step" ? l.row.step.id : l.kind === "snapshot" ? `[${l.mark.id}]` : `<${l.mark.component}>`;
+  const markLabel = (l: MarkLine): string => {
+    switch (l.kind) {
+      case "snapshot":
+        return `[${l.mark.id}]`;
+      case "restart":
+        return `<${l.mark.component}>`;
+      case "access":
+        return `(${l.access.id})`;
+    }
+  };
+  const label = (l: ReturnType<typeof interleaveMarks>[number]) => (l.kind === "step" ? l.row.step.id : markLabel(l));
+  const access = (id: string, seconds?: bigint) =>
+    create(AccessSchema, { id, time: seconds === undefined ? undefined : at(seconds) });
 
   it("orders snapshots and restarts by time, snapshots first on a tie, and those without a time last", () => {
     const merged = mergeMarks(
@@ -216,13 +231,7 @@ describe("mergeMarks and interleaveMarks", () => {
         { component: "z", reason: "" },
       ],
     );
-    expect(merged.map((l) => (l.kind === "snapshot" ? `[${l.mark.id}]` : `<${l.mark.component}>`))).toEqual([
-      "<y>",
-      "[a]",
-      "<x>",
-      "[b]",
-      "<z>",
-    ]);
+    expect(merged.map(markLabel)).toEqual(["<y>", "[a]", "<x>", "[b]", "<z>"]);
   });
 
   it("puts restarts between the steps like snapshots", () => {
@@ -233,9 +242,65 @@ describe("mergeMarks and interleaveMarks", () => {
     expect(lines.map(label)).toEqual(["s1", "[a]", "<x>", "s2"]);
   });
 
+  it("orders accesses with the marks by time, after snapshots and restarts on a tie", () => {
+    const merged = mergeMarks(
+      [{ id: "a", takenAt: at(20n) }],
+      [{ component: "x", at: at(20n), reason: "" }],
+      [access("n1", 20n), access("n2", 5n), access("n3")],
+    );
+    expect(merged.map(markLabel)).toEqual(["(n2)", "[a]", "<x>", "(n1)", "(n3)"]);
+  });
+
+  it("puts accesses between the steps at their times", () => {
+    const lines = interleaveMarks(
+      [row("s1", 10n), row("s2", 30n)],
+      mergeMarks([], [], [access("n1", 10n), access("n2", 31n)]),
+    );
+    expect(lines.map(label)).toEqual(["s1", "(n1)", "s2", "(n2)"]);
+  });
+
   it("describes only the known reason", () => {
     expect(describeRestartReason("leader-lost")).toBe("止めているあいだにリーダーを失って終わったため");
     expect(describeRestartReason("")).toBe("");
     expect(describeRestartReason("something-new")).toBe("");
+  });
+});
+
+describe("describeAccessTarget and describeAccessSource", () => {
+  const flow = (ip: string) =>
+    create(FlowFactsSchema, {
+      protocol: "tcp",
+      hook: "local-out",
+      original: {
+        srcIp: ip === "v6" ? "fd00::5" : "10.244.0.5",
+        srcPort: 40000,
+        dstIp: ip === "v6" ? "fd00:96::1" : "10.96.0.100",
+        dstPort: 80,
+      },
+      reply: { srcIp: ip === "v6" ? "fd00::9" : "10.244.0.9", srcPort: 8080, dstIp: "10.244.0.5", dstPort: 40000 },
+    });
+
+  it("joins the original destination and the rewritten one", () => {
+    const a = create(AccessSchema, { id: "n1", flow: flow("v4") });
+    expect(describeAccessTarget(a)).toBe("tcp 10.96.0.100:80 → 10.244.0.9:8080");
+    expect(describeAccessSource(a)).toBe("10.244.0.5:40000");
+  });
+
+  it("puts IPv6 addresses in brackets", () => {
+    const a = create(AccessSchema, { id: "n1", flow: flow("v6") });
+    expect(describeAccessTarget(a)).toBe("tcp [fd00:96::1]:80 → [fd00::9]:8080");
+    expect(describeAccessSource(a)).toBe("[fd00::5]:40000");
+  });
+
+  it("shows nothing without the tuples", () => {
+    const a = create(AccessSchema, { id: "n1" });
+    expect(describeAccessTarget(a)).toBe("");
+    expect(describeAccessSource(a)).toBe("");
+  });
+
+  it("describes only the known hooks", () => {
+    expect(describeFlowHook("prerouting")).toBe("Node の外から来た接続");
+    expect(describeFlowHook("local-out")).toBe("Node の中のプロセスから出た接続");
+    expect(describeFlowHook("")).toBe("");
   });
 });

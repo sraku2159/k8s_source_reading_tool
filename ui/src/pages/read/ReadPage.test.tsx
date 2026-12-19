@@ -102,6 +102,40 @@ describe("ReadPage", () => {
     );
   });
 
+  it("shows the Service accesses between the step and its neighbors in the steps tab", async () => {
+    const timed: MessageInitShape<typeof TraceSchema> = {
+      ...trace,
+      steps: [
+        { id: "s1", component: "kube-apiserver", function: "createHandler", time: { seconds: 10n } },
+        { id: "s2", component: "kube-controller-manager", function: "syncDeployment", time: { seconds: 20n } },
+        { id: "s3", component: "kube-scheduler", function: "schedulePod", time: { seconds: 30n } },
+      ],
+      accesses: [
+        {
+          id: "n1",
+          component: "pod-network",
+          time: { seconds: 15n },
+          flow: {
+            protocol: "tcp",
+            hook: "local-out",
+            original: { srcIp: "10.244.0.5", srcPort: 40000, dstIp: "10.96.0.100", dstPort: 80 },
+            reply: { srcIp: "10.244.0.9", srcPort: 8080, dstIp: "10.244.0.5", dstPort: 40000 },
+          },
+        },
+        { id: "n2", component: "pod-network", time: { seconds: 40n } },
+      ],
+    };
+    open("/traces/t1/read/s2?panel=steps", {
+      traces: { getTrace: () => ({ trace: timed }), getStepValues: () => ({ values }) },
+    });
+    const neighbors = await screen.findByRole("region", { name: "時間の順" });
+    const before = within(neighbors).getByLabelText("このステップの前のアクセス");
+    expect(before.textContent?.replace(/\d\d:\d\d:\d\d\.\d{3}/, "")).toBe(
+      "このステップの前のアクセス:  tcp 10.96.0.100:80 → 10.244.0.9:8080 送り元 10.244.0.5:40000（pod-network で観測）",
+    );
+    expect(within(neighbors).queryByLabelText("このステップの後のアクセス")).toBeNull();
+  });
+
   it("shows the previous and next steps and the links in the steps tab, and keeps the tab in the URL", async () => {
     const { router } = open("/traces/t1/read/s2");
     fireEvent.click(await screen.findByRole("tab", { name: "前後のステップ" }));

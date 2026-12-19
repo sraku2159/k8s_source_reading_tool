@@ -1,5 +1,7 @@
+import type { Access } from "../../gen/trace/v1/trace_pb";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 import type { StepRef } from "../trace/stepView";
+import { positionAmong } from "../trace/traceView";
 
 /**
  * 読む画面の横のパネルのタブ。variables は今のフレームの変数、steps は前後のステップ、definition は開いた定義のソース、
@@ -70,4 +72,26 @@ export function neighborSteps(trace: Trace, stepId: string): NeighborSteps {
     return step ? { id: step.id, order: i + 1, step } : undefined;
   };
   return { previous: at(index - 1), next: at(index + 1) };
+}
+
+/** ステップの前後のアクセス。before は前のステップとのあいだ、after は次のステップとのあいだ。どちらも足した順。 */
+export interface NeighborAccesses {
+  before: Access[];
+  after: Access[];
+}
+
+/**
+ * トレースの中で、ステップ stepId の前後のアクセスを返す。トレースのページの並び（interleaveMarks）と同じく、アクセスは
+ * その時刻より後の時刻を持つ最初のステップの前に置くので、どのアクセスも、隣り合う2つのステップのあいだの1か所に入る。
+ * 最初のステップの before は、それより前のすべてのアクセス、最後のステップの after は、それより後のすべてのアクセス
+ * （時刻のないアクセスを含む）。トレースにないステップなら、どちらも空。
+ */
+export function neighborAccesses(trace: Trace, stepId: string): NeighborAccesses {
+  const index = trace.steps.findIndex((s) => s.id === stepId);
+  if (index < 0) {
+    return { before: [], after: [] };
+  }
+  const placed = trace.accesses.map((access) => ({ access, at: positionAmong(trace.steps, access.time) }));
+  const at = (i: number) => placed.filter((p) => p.at === i).map((p) => p.access);
+  return { before: at(index), after: at(index + 1) };
 }
