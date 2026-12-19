@@ -7,10 +7,10 @@ import type { FieldSchemaSchema, ObjectService } from "../../src/gen/ui/v1/ui_pb
 type FieldSchemaInit = MessageInitShape<typeof FieldSchemaSchema>;
 
 /** 種類の一覧に出す、ただ1つの種類。 */
-export const podKind = { group: "", version: "v1", kind: "Pod" };
+const podKind = { group: "", version: "v1", kind: "Pod" };
 
 /** Pod のテンプレート。spec の最後の行にカーソルを置いて、フィールドを足す。 */
-export const podTemplate = [
+const podTemplate = [
   "apiVersion: v1",
   "kind: Pod",
   "metadata:",
@@ -21,7 +21,7 @@ export const podTemplate = [
 ].join("\n");
 
 /** Pod のフィールドの木。説明はホバーに、選択肢は補完に出る。 */
-export const podSchema: FieldSchemaInit = {
+const podSchema: FieldSchemaInit = {
   type: "object",
   fields: [
     { name: "apiVersion", type: "string", description: "APIVersion defines the versioned schema.", required: true },

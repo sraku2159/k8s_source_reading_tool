@@ -69,12 +69,6 @@ export async function waitNoRecording(request: APIRequestContext, timeout = 5 * 
     .toBe(false);
 }
 
-/** 記録の途中のトレースの ID。記録していなければ undefined。 */
-export async function recordingTraceId(request: APIRequestContext): Promise<string | undefined> {
-  const res = await call<{ recording?: boolean; traceId?: string }>(request, "TraceService", "GetRecording");
-  return res.recording ? res.traceId : undefined;
-}
-
 /** 記録の途中でないのを待ってから Deployment を作り、そのトレースの記録が終わるまで待つ。 */
 export async function submitAndWait(request: APIRequestContext, name: string, replicas = 1): Promise<TraceSummary> {
   await waitNoRecording(request);
@@ -83,7 +77,7 @@ export async function submitAndWait(request: APIRequestContext, name: string, re
 }
 
 /** トレースのステップ（関係しない処理も含む）。 */
-export async function traceSteps(request: APIRequestContext, traceId: string): Promise<TraceStep[]> {
+async function traceSteps(request: APIRequestContext, traceId: string): Promise<TraceStep[]> {
   const res = await call<{ trace?: { steps?: TraceStep[] } }>(request, "TraceService", "GetTrace", {
     id: traceId,
     includeUnrelated: true,
@@ -119,12 +113,12 @@ export async function stoppedComponents(request: APIRequestContext): Promise<str
 }
 
 /** 止まっているコンポーネントのスタックと値。 */
-export function breakpointStack(request: APIRequestContext, component: string): Promise<StackJson> {
+function breakpointStack(request: APIRequestContext, component: string): Promise<StackJson> {
   return call<StackJson>(request, "BreakpointService", "GetBreakpointStack", { component });
 }
 
 /** 止まったところを1行で表す。止まった関数と、その引数 key の値（ないときは空）。 */
-export function describeStop(stack: StackJson): string {
+function describeStop(stack: StackJson): string {
   return `${stack.frames?.[0]?.function ?? "（関数が分かりません）"} key=${JSON.stringify(topArgText(stack, "key"))}`;
 }
 

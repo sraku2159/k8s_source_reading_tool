@@ -23,7 +23,7 @@ export const syncDeployment = "k8s.io/kubernetes/pkg/controller/deployment.(*Dep
 export const syncReplicaSet = "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).syncReplicaSet";
 
 /** 全体図に出すコンポーネント。 */
-export const componentNames = ["etcd", "kube-apiserver", kcm, "kube-scheduler"];
+const componentNames = ["etcd", "kube-apiserver", kcm, "kube-scheduler"];
 
 /** 組み込みの観測する箇所（kube-controller-manager の2つ）。 */
 function builtinProbes(): ListedProbeInit[] {
