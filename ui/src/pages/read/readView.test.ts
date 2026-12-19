@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { TraceSchema } from "../../gen/ui/v1/ui_pb";
-import { neighborSteps, parseFrameIndex, parseSidePanel, readUrl } from "./readView";
+import { neighborAccesses, neighborSteps, parseFrameIndex, parseSidePanel, readUrl } from "./readView";
 
 describe("parseSidePanel", () => {
   it.each([
@@ -60,5 +60,38 @@ describe("parseFrameIndex", () => {
     ["1", 0, 0],
   ] as const)("reads %s with %i frames as %i", (value, depth, want) => {
     expect(parseFrameIndex(value, depth)).toBe(want);
+  });
+});
+
+describe("neighborAccesses", () => {
+  const trace = create(TraceSchema, {
+    steps: [
+      { id: "s1", time: { seconds: 10n } },
+      { id: "s2", time: { seconds: 20n } },
+      { id: "s3", time: { seconds: 30n } },
+    ],
+    accesses: [
+      { id: "n0", time: { seconds: 5n } },
+      { id: "n1", time: { seconds: 15n } },
+      { id: "n2", time: { seconds: 20n } },
+      { id: "n3", time: { seconds: 35n } },
+      { id: "n4" },
+    ],
+  });
+  const ids = (accesses: { id: string }[]) => accesses.map((a) => a.id);
+
+  it("puts each access between the two steps around its time, as on the trace page", () => {
+    const s2 = neighborAccesses(trace, "s2");
+    expect(ids(s2.before)).toEqual(["n1"]);
+    expect(ids(s2.after)).toEqual(["n2"]);
+  });
+
+  it("gives the first step everything before it and the last step everything after it", () => {
+    expect(ids(neighborAccesses(trace, "s1").before)).toEqual(["n0"]);
+    expect(ids(neighborAccesses(trace, "s3").after)).toEqual(["n3", "n4"]);
+  });
+
+  it("returns nothing for a step not in the trace", () => {
+    expect(neighborAccesses(trace, "nope")).toEqual({ before: [], after: [] });
   });
 });

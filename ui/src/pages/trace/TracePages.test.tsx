@@ -326,6 +326,46 @@ describe("TracePage restarts", () => {
   });
 });
 
+describe("TracePage accesses", () => {
+  it("shows the Service accesses between the steps at their times", async () => {
+    open("/traces/t1", {
+      getTrace: () => ({
+        trace: {
+          ...finishedTrace,
+          steps: [
+            { id: "s1", component: "kube-proxy", function: "syncProxyRules", time: { seconds: 110n } },
+            { id: "s2", component: "kube-scheduler", function: "schedulePod", time: { seconds: 130n } },
+          ],
+          accesses: [
+            {
+              id: "n1",
+              component: "pod-network",
+              time: { seconds: 120n },
+              flow: {
+                protocol: "tcp",
+                hook: "local-out",
+                original: { srcIp: "10.244.0.5", srcPort: 40000, dstIp: "10.96.0.100", dstPort: 80 },
+                reply: { srcIp: "10.244.0.9", srcPort: 8080, dstIp: "10.244.0.5", dstPort: 40000 },
+              },
+            },
+          ],
+          result: { finishedAt: { seconds: 160n } },
+          repetitions: [],
+        },
+      }),
+    });
+    const steps = await screen.findByRole("list", { name: "ステップ" });
+    expect(stepTexts(steps)).toEqual([
+      "1. kube-proxy syncProxyRules",
+      "アクセス tcp 10.96.0.100:80 → 10.244.0.9:8080 送り元 10.244.0.5:40000、pod-network で観測（Node の中のプロセスから出た接続）",
+      "2. kube-scheduler schedulePod",
+    ]);
+    expect(
+      within(steps).getByRole("listitem", { name: "Service へのアクセス tcp 10.96.0.100:80 → 10.244.0.9:8080" }),
+    ).toBeTruthy();
+  });
+});
+
 describe("TracePage snapshots", () => {
   const timed: MessageInitShape<typeof TraceSchema> = {
     ...finishedTrace,

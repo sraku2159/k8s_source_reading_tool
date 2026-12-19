@@ -1,11 +1,15 @@
-import { Anchor, Stack, Text, Title } from "@mantine/core";
+import { Anchor, Code, Stack, Text, Title } from "@mantine/core";
 import { Link } from "react-router";
+import type { Access } from "../../gen/trace/v1/trace_pb";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 import type { StepRef } from "../trace/stepView";
-import { describeStep } from "../trace/traceView";
-import { neighborSteps } from "./readView";
+import { describeAccessSource, describeAccessTarget, describeStep, formatClock } from "../trace/traceView";
+import { neighborAccesses, neighborSteps } from "./readView";
 
-/** 時間の順（記録した順）で、前と次のステップ。linkTo は相手のステップを開く URL を返す。 */
+/**
+ * 時間の順（記録した順）で、前と次のステップと、そのあいだに観測した Service へのアクセス。アクセスはソースの位置を
+ * 持たないので開けず、時刻と宛先だけを出す。linkTo は相手のステップを開く URL を返す。
+ */
 export function NeighborList({
   trace,
   stepId,
@@ -16,6 +20,7 @@ export function NeighborList({
   linkTo: (stepId: string) => string;
 }) {
   const { previous, next } = neighborSteps(trace, stepId);
+  const accesses = neighborAccesses(trace, stepId);
   return (
     <Stack component="section" aria-label="時間の順" gap="xs">
       <Title order={3} size="h4">
@@ -23,6 +28,12 @@ export function NeighborList({
       </Title>
       <Stack component="ul" gap={4} m={0} p={0} style={{ listStyle: "none" }}>
         <NeighborItem side="前" other={previous} linkTo={linkTo} />
+        {accesses.before.map((a) => (
+          <AccessItem key={a.id} side="前" access={a} />
+        ))}
+        {accesses.after.map((a) => (
+          <AccessItem key={a.id} side="後" access={a} />
+        ))}
         <NeighborItem side="次" other={next} linkTo={linkTo} />
       </Stack>
     </Stack>
@@ -54,6 +65,29 @@ function NeighborItem({
       ) : (
         `${side}のステップはありません。`
       )}
+    </Text>
+  );
+}
+
+/** 前後のステップのあいだに観測したアクセスの1行。side は、このステップの前か後か。 */
+function AccessItem({ side, access }: { side: "前" | "後"; access: Access }) {
+  const target = describeAccessTarget(access);
+  const source = describeAccessSource(access);
+  return (
+    <Text component="li" size="sm" aria-label={`このステップの${side}のアクセス`} style={{ overflowWrap: "anywhere" }}>
+      <Text span inherit c="dimmed">
+        このステップの{side}のアクセス:
+      </Text>{" "}
+      {access.time ? (
+        <>
+          <Text span inherit c="dimmed" ff="monospace">
+            <time>{formatClock(access.time)}</time>
+          </Text>{" "}
+        </>
+      ) : null}
+      <Code>{target}</Code>
+      {source ? ` 送り元 ${source}` : ""}
+      {`（${access.component} で観測）`}
     </Text>
   );
 }

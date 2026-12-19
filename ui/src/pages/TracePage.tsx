@@ -1,6 +1,7 @@
 import { Alert, Anchor, Badge, Button, Code, Grid, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { useEffect, useEffectEvent, type CSSProperties, type ReactNode } from "react";
 import { Link, useOutlet, useParams, useSearchParams } from "react-router";
+import type { Access } from "../gen/trace/v1/trace_pb";
 import type { Trace } from "../gen/ui/v1/ui_pb";
 import { Loading } from "./component/Loading";
 import { OverheadSummaryView } from "./overhead/OverheadSummaryView";
@@ -11,6 +12,9 @@ import { RecordingBadge } from "./trace/RecordingBadge";
 import { objectLabel, operationLabel } from "./trace/traceList";
 import {
   buildTraceView,
+  describeAccessSource,
+  describeAccessTarget,
+  describeFlowHook,
   describeStep,
   formatClock,
   formatDateTime,
@@ -147,9 +151,9 @@ function TraceContent({ trace, view, reload, selected }: TraceContentProps) {
       <OverheadSummaryView trace={trace} />
       <UnrelatedToggle view={view} />
       {view.rows.length === 0 ? <Text size="sm">まだステップがありません。</Text> : null}
-      {view.rows.length > 0 || trace.snapshots.length > 0 || trace.restarts.length > 0 ? (
+      {view.rows.length > 0 || trace.snapshots.length > 0 || trace.restarts.length > 0 || trace.accesses.length > 0 ? (
         <RowList label="ステップ">
-          {interleaveMarks(view.rows, mergeMarks(trace.snapshots, trace.restarts)).map((line, i) => {
+          {interleaveMarks(view.rows, mergeMarks(trace.snapshots, trace.restarts, trace.accesses)).map((line, i) => {
             switch (line.kind) {
               case "step":
                 return <StepItem key={line.row.step.id} row={line.row} selected={line.row.step.id === selected} />;
@@ -157,6 +161,8 @@ function TraceContent({ trace, view, reload, selected }: TraceContentProps) {
                 return <SnapshotMarkItem key={`snapshot-${line.mark.id}`} mark={line.mark} />;
               case "restart":
                 return <RestartMarkItem key={`restart-${i}`} mark={line.mark} />;
+              case "access":
+                return <AccessItem key={`access-${line.access.id}`} access={line.access} />;
             }
           })}
         </RowList>
@@ -319,6 +325,35 @@ function SnapshotMarkItem({ mark }: { mark: SnapshotMarkRow }) {
 }
 
 /** ステップの並びの中の、コンポーネントを起動し直したマーク。これより後の、そのコンポーネントのステップは新しいプロセスのもの。 */
+/**
+ * 記録の途中に観測した Service へのアクセスの行。ソースの位置を持たないので、ステップと違って開けない。
+ * 元の宛先と書き換えた先、送り元、観測したコンポーネントとフックを出す。
+ */
+function AccessItem({ access }: { access: Access }) {
+  const target = describeAccessTarget(access);
+  const source = describeAccessSource(access);
+  const hook = describeFlowHook(access.flow?.hook ?? "");
+  return (
+    <Row label={`Service へのアクセス ${target}`}>
+      <Badge variant="light" color="info">
+        アクセス
+      </Badge>{" "}
+      {access.time ? (
+        <>
+          <Dim>
+            <time>{formatClock(access.time)}</time>
+          </Dim>{" "}
+        </>
+      ) : null}
+      <Code>{target}</Code>{" "}
+      <Text span size="sm" c="dimmed">
+        {[source ? `送り元 ${source}` : "", `${access.component} で観測`].filter(Boolean).join("、")}
+        {hook ? `（${hook}）` : ""}
+      </Text>
+    </Row>
+  );
+}
+
 function RestartMarkItem({ mark }: { mark: RestartMarkRow }) {
   const reason = describeRestartReason(mark.reason);
   return (
