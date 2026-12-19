@@ -1,7 +1,7 @@
 import type { Access } from "../../gen/trace/v1/trace_pb";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 import type { StepRef } from "../trace/stepView";
-import { positionAmong } from "../trace/traceView";
+import { positionAmong, unrelatedIds, unrelatedParam } from "../trace/traceView";
 
 /**
  * 読む画面の横のパネルのタブ。variables は今のフレームの変数、steps は前後のステップ、definition は開いた定義のソース、
@@ -49,10 +49,32 @@ export function parseSidePanel(value: string | null): SidePanel {
   );
 }
 
-/** ステップ stepId の読む画面の URL。panel を渡したら、そのタブを開いた URL にする。 */
-export function readUrl(traceId: string, stepId: string, panel?: SidePanel): string {
+/**
+ * ステップ stepId の読む画面の URL。panel を渡したら、そのタブを開いた URL にする。showUnrelated なら、関係しない処理も
+ * 出す URL にする（トレースのページの「関係しない処理も出す」と同じ unrelated=show）。
+ */
+export function readUrl(traceId: string, stepId: string, panel?: SidePanel, showUnrelated = false): string {
   const path = `/traces/${encodeURIComponent(traceId)}/read/${encodeURIComponent(stepId)}`;
-  return panel ? `${path}?${panelParam}=${panel}` : path;
+  const query = new URLSearchParams();
+  if (panel) {
+    query.set(panelParam, panel);
+  }
+  if (showUnrelated) {
+    query.set(unrelatedParam, "show");
+  }
+  const q = query.toString();
+  return q ? `${path}?${q}` : path;
+}
+
+/**
+ * 読む画面の時間の順に並べるステップ。トレースのページと同じく、関係しないステップ（Result.unrelated）は、showUnrelated
+ * でなければ除く。ただし、開いているステップ stepId は、関係しなくても残す（そのステップの前後を出すため）。
+ */
+function visibleSteps(trace: Trace, stepId: string, showUnrelated: boolean) {
+  const unrelated = unrelatedIds(trace);
+  return trace.steps
+    .map((step, i) => ({ step, order: i + 1 }))
+    .filter(({ step }) => showUnrelated || step.id === stepId || !unrelated.has(step.id));
 }
 
 /** 時間の順（記録した順）で、ステップの前と次のステップ。端のステップでは片方が undefined。 */
@@ -61,15 +83,20 @@ export interface NeighborSteps {
   next?: StepRef;
 }
 
-/** トレースの中で、ステップ stepId の前と次のステップを返す。トレースにないステップなら、どちらも undefined。 */
-export function neighborSteps(trace: Trace, stepId: string): NeighborSteps {
-  const index = trace.steps.findIndex((s) => s.id === stepId);
+/**
+ * トレースの中で、ステップ stepId の前と次のステップを返す。関係しないステップは、showUnrelated でなければ飛ばす
+ * （visibleSteps）。order は、すべてのステップで振った番号（トレースのページと同じ）。トレースにないステップなら、
+ * どちらも undefined。
+ */
+export function neighborSteps(trace: Trace, stepId: string, showUnrelated = false): NeighborSteps {
+  const steps = visibleSteps(trace, stepId, showUnrelated);
+  const index = steps.findIndex(({ step }) => step.id === stepId);
   if (index < 0) {
     return {};
   }
   const at = (i: number): StepRef | undefined => {
-    const step = trace.steps[i];
-    return step ? { id: step.id, order: i + 1, step } : undefined;
+    const v = steps[i];
+    return v ? { id: v.step.id, order: v.order, step: v.step } : undefined;
   };
   return { previous: at(index - 1), next: at(index + 1) };
 }
@@ -84,14 +111,19 @@ export interface NeighborAccesses {
  * トレースの中で、ステップ stepId の前後のアクセスを返す。トレースのページの並び（interleaveMarks）と同じく、アクセスは
  * その時刻より後の時刻を持つ最初のステップの前に置くので、どのアクセスも、隣り合う2つのステップのあいだの1か所に入る。
  * 最初のステップの before は、それより前のすべてのアクセス、最後のステップの after は、それより後のすべてのアクセス
- * （時刻のないアクセスを含む）。トレースにないステップなら、どちらも空。
+ * （時刻のないアクセスを含む）。並べるステップと出すアクセスは、neighborSteps と同じく、showUnrelated でなければ関係
+ * しないものを除く。トレースにないステップなら、どちらも空。
  */
-export function neighborAccesses(trace: Trace, stepId: string): NeighborAccesses {
-  const index = trace.steps.findIndex((s) => s.id === stepId);
+export function neighborAccesses(trace: Trace, stepId: string, showUnrelated = false): NeighborAccesses {
+  const steps = visibleSteps(trace, stepId, showUnrelated).map(({ step }) => step);
+  const index = steps.findIndex((s) => s.id === stepId);
   if (index < 0) {
     return { before: [], after: [] };
   }
-  const placed = trace.accesses.map((access) => ({ access, at: positionAmong(trace.steps, access.time) }));
+  const unrelated = unrelatedIds(trace);
+  const placed = trace.accesses
+    .filter((access) => showUnrelated || !unrelated.has(access.id))
+    .map((access) => ({ access, at: positionAmong(steps, access.time) }));
   const at = (i: number) => placed.filter((p) => p.at === i).map((p) => p.access);
   return { before: at(index), after: at(index + 1) };
 }

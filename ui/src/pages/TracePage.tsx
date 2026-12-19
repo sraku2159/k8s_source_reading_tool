@@ -27,6 +27,7 @@ import {
   type SnapshotMarkRow,
   type StepRow,
   type TraceView,
+  unrelatedParam,
 } from "./trace/traceView";
 import type { TraceOutlet } from "./trace/traceOutlet";
 import { recordingEnded, useRecording } from "./trace/useRecording";
@@ -151,9 +152,9 @@ function TraceContent({ trace, view, reload, selected }: TraceContentProps) {
       <OverheadSummaryView trace={trace} />
       <UnrelatedToggle view={view} />
       {view.rows.length === 0 ? <Text size="sm">まだステップがありません。</Text> : null}
-      {view.rows.length > 0 || trace.snapshots.length > 0 || trace.restarts.length > 0 || trace.accesses.length > 0 ? (
+      {view.rows.length > 0 || trace.snapshots.length > 0 || trace.restarts.length > 0 || view.accesses.length > 0 ? (
         <RowList label="ステップ">
-          {interleaveMarks(view.rows, mergeMarks(trace.snapshots, trace.restarts, trace.accesses)).map((line, i) => {
+          {interleaveMarks(view.rows, mergeMarks(trace.snapshots, trace.restarts, view.accesses)).map((line, i) => {
             switch (line.kind) {
               case "step":
                 return <StepItem key={line.row.step.id} row={line.row} selected={line.row.step.id === selected} />;
@@ -162,7 +163,7 @@ function TraceContent({ trace, view, reload, selected }: TraceContentProps) {
               case "restart":
                 return <RestartMarkItem key={`restart-${i}`} mark={line.mark} />;
               case "access":
-                return <AccessItem key={`access-${line.access.id}`} access={line.access} />;
+                return <AccessItem key={`access-${line.access.id}`} access={line.access} unrelated={line.unrelated} />;
             }
           })}
         </RowList>
@@ -205,9 +206,6 @@ function Row({ label, style, children }: { label: string; style?: CSSProperties;
     </Group>
   );
 }
-
-/** 関係しない処理を出すかの、URL の検索パラメータの名前。値が show なら出す。 */
-const unrelatedParam = "unrelated";
 
 function UnrelatedToggle({ view }: { view: TraceView }) {
   const [params, setParams] = useSearchParams();
@@ -328,12 +326,12 @@ function SnapshotMarkItem({ mark }: { mark: SnapshotMarkRow }) {
  * 記録の途中に観測した Service へのアクセスの行。ソースの位置を持たないので、ステップと違って開けない。
  * 元の宛先と書き換えた先、送り元、観測したコンポーネントとフックを出す。
  */
-function AccessItem({ access }: { access: Access }) {
+function AccessItem({ access, unrelated }: { access: Access; unrelated?: boolean }) {
   const target = describeAccessTarget(access);
   const source = describeAccessSource(access);
   const hook = describeFlowHook(access.flow?.hook ?? "");
   return (
-    <Row label={`Service へのアクセス ${target}`}>
+    <Row label={`Service へのアクセス ${target}`} style={unrelated ? { opacity: 0.55 } : undefined}>
       <Badge variant="light" color="info">
         アクセス
       </Badge>{" "}

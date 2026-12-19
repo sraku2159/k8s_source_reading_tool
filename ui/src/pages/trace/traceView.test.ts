@@ -46,6 +46,22 @@ const finished = create(TraceSchema, {
 });
 
 describe("buildTraceView", () => {
+  it("hides the unrelated accesses by default and shows them marked when asked", () => {
+    const trace = create(TraceSchema, {
+      steps: [{ id: "s1" }, { id: "s2" }],
+      accesses: [{ id: "n1" }, { id: "n2" }],
+      result: { unrelated: ["s2", "n2"] },
+    });
+    const hidden = buildTraceView(trace);
+    expect(hidden.accesses.map((a) => [a.access.id, a.unrelated ?? false])).toEqual([["n1", false]]);
+    expect(hidden.unrelatedCount).toBe(2);
+    const shown = buildTraceView(trace, { showUnrelated: true });
+    expect(shown.accesses.map((a) => [a.access.id, a.unrelated ?? false])).toEqual([
+      ["n1", false],
+      ["n2", true],
+    ]);
+  });
+
   it("lists the correlated steps in the recorded order, keeping their numbers", () => {
     const view = buildTraceView(finished);
     expect(view.recording).toBe(false);
@@ -219,7 +235,8 @@ describe("mergeMarks and interleaveMarks", () => {
     }
   };
   const label = (l: ReturnType<typeof interleaveMarks>[number]) => (l.kind === "step" ? l.row.step.id : markLabel(l));
-  const access = (id: string, seconds?: bigint) =>
+  const access = (id: string, seconds?: bigint) => ({ access: accessMessage(id, seconds) });
+  const accessMessage = (id: string, seconds?: bigint) =>
     create(AccessSchema, { id, time: seconds === undefined ? undefined : at(seconds) });
 
   it("orders snapshots and restarts by time, snapshots first on a tie, and those without a time last", () => {

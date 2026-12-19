@@ -1,6 +1,6 @@
 import { Anchor, Button, Code, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import type { FrameValues } from "../gen/common/v1/common_pb";
 import { detailedFunctionLink } from "./detailed/detailed";
 import { readUrl } from "./read/readView";
@@ -11,7 +11,7 @@ import { frameValuesAt, stackIndex } from "./trace/stepValues";
 import { buildStepView, type StepView } from "./trace/stepView";
 import type { TraceState } from "./trace/traceState";
 import { useTraceOutlet } from "./trace/traceOutlet";
-import { describeStep, formatClock } from "./trace/traceView";
+import { describeStep, formatClock, unrelatedParam } from "./trace/traceView";
 import { useStepValues } from "./trace/useStepValues";
 import { FrameVariables } from "./values/ValueTree";
 
@@ -43,6 +43,9 @@ interface StepBodyProps {
 }
 
 function StepBody({ traceId, stepId, trace }: StepBodyProps) {
+  // トレースのページで関係しない処理も出しているなら、読む画面でも出す。
+  const [params] = useSearchParams();
+  const showUnrelated = params.get(unrelatedParam) === "show";
   // 取得中と取得の失敗は、親のトレースのページが出す。
   if (trace?.state !== "loaded") {
     return null;
@@ -54,7 +57,7 @@ function StepBody({ traceId, stepId, trace }: StepBodyProps) {
   return (
     <>
       <Group>
-        <Anchor component={Link} to={readUrl(traceId, stepId)} size="sm">
+        <Anchor component={Link} to={readUrl(traceId, stepId, undefined, showUnrelated)} size="sm">
           読む画面で開く
         </Anchor>
       </Group>

@@ -30,7 +30,7 @@ import { StepLinks, ValuesNote } from "./trace/StepParts";
 import { shortFunction } from "./trace/stepFlow";
 import { frameValuesAt } from "./trace/stepValues";
 import { buildStepView, type StepView } from "./trace/stepView";
-import { describeStep } from "./trace/traceView";
+import { describeStep, unrelatedParam } from "./trace/traceView";
 import { useStepValues } from "./trace/useStepValues";
 import { useTrace } from "./trace/useTrace";
 import { FrameVariables } from "./values/ValueTree";
@@ -99,6 +99,8 @@ interface ReadContentProps {
 function ReadContent({ traceId, trace, view }: ReadContentProps) {
   const [params, setParams] = useSearchParams();
   const panel = parseSidePanel(params.get(panelParam));
+  // トレースのページと同じく、関係しない処理はデフォルトで並べない（docs/decisions/0016-trace-filtering.md）。
+  const showUnrelated = params.get(unrelatedParam) === "show";
   const select = (value: string | null) =>
     setParams((p) => {
       const next = new URLSearchParams(p);
@@ -120,8 +122,8 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
   const navigate = useNavigate();
   usePageCommands(
     readCommands({
-      neighbors: neighborSteps(trace, step.id),
-      goToStep: (id) => void navigate(readUrl(traceId, id, panel), { viewTransition: true }),
+      neighbors: neighborSteps(trace, step.id, showUnrelated),
+      goToStep: (id) => void navigate(readUrl(traceId, id, panel, showUnrelated), { viewTransition: true }),
       panel,
       selectPanel: select,
       frame,
@@ -174,6 +176,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
           trace={trace}
           view={view}
           panel={panel}
+          showUnrelated={showUnrelated}
           onSelect={select}
           frame={frame}
           definitions={definitions}
@@ -187,6 +190,8 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
 
 interface SideTabsProps extends ReadContentProps {
   panel: SidePanel;
+  /** 関係しない処理も並べるか（URL の unrelated=show）。 */
+  showUnrelated: boolean;
   /** 真ん中に開いているスタックのフレームの番号。「変数」タブはこのフレームの変数を出す。 */
   frame: number;
   onSelect: (value: string | null) => void;
@@ -196,7 +201,18 @@ interface SideTabsProps extends ReadContentProps {
 }
 
 /** 横のパネルのタブ（変数、前後のステップ、定義、観測する箇所、ブレークポイント、スナップショット）。 */
-function SideTabs({ traceId, trace, view, panel, onSelect, frame, definitions, wrap, onOpenInCenter }: SideTabsProps) {
+function SideTabs({
+  traceId,
+  trace,
+  view,
+  panel,
+  showUnrelated,
+  onSelect,
+  frame,
+  definitions,
+  wrap,
+  onOpenInCenter,
+}: SideTabsProps) {
   const { step } = view;
   return (
     <Tabs value={panel} onChange={onSelect} keepMounted={false} pl="xs" style={tabsStyle}>
@@ -212,8 +228,13 @@ function SideTabs({ traceId, trace, view, panel, onSelect, frame, definitions, w
       </Tabs.Panel>
       <Tabs.Panel value="steps" pt="xs">
         <Stack gap="sm">
-          <NeighborList trace={trace} stepId={step.id} linkTo={(id) => readUrl(traceId, id, panel)} />
-          <StepLinks view={view} linkTo={(id) => readUrl(traceId, id, panel)} />
+          <NeighborList
+            trace={trace}
+            stepId={step.id}
+            showUnrelated={showUnrelated}
+            linkTo={(id) => readUrl(traceId, id, panel, showUnrelated)}
+          />
+          <StepLinks view={view} linkTo={(id) => readUrl(traceId, id, panel, showUnrelated)} />
         </Stack>
       </Tabs.Panel>
       <Tabs.Panel value="definition" pt="xs" style={definitionTabStyle}>

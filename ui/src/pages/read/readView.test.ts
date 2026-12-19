@@ -23,6 +23,8 @@ describe("readUrl", () => {
     expect(readUrl("t1", "s2")).toBe("/traces/t1/read/s2");
     expect(readUrl("t 1", "s/2", "steps")).toBe("/traces/t%201/read/s%2F2?panel=steps");
     expect(readUrl("t1", "s2", "variables")).toBe("/traces/t1/read/s2?panel=variables");
+    expect(readUrl("t1", "s2", "steps", true)).toBe("/traces/t1/read/s2?panel=steps&unrelated=show");
+    expect(readUrl("t1", "s2", undefined, true)).toBe("/traces/t1/read/s2?unrelated=show");
   });
 });
 
@@ -93,5 +95,40 @@ describe("neighborAccesses", () => {
 
   it("returns nothing for a step not in the trace", () => {
     expect(neighborAccesses(trace, "nope")).toEqual({ before: [], after: [] });
+  });
+});
+
+describe("neighbors with the unrelated filter", () => {
+  // 関係するステップ（s1、s3）はどれもアクセスより前で、そのあいだと後に関係しないステップ（s2、s4）がある
+  // （Mac の確かめで、関係するステップの前後にアクセスが出なかった形）。
+  const trace = create(TraceSchema, {
+    steps: [
+      { id: "s1", time: { seconds: 10n } },
+      { id: "s2", time: { seconds: 20n } },
+      { id: "s3", time: { seconds: 30n } },
+      { id: "s4", time: { seconds: 50n } },
+    ],
+    accesses: [
+      { id: "n1", time: { seconds: 40n } },
+      { id: "n2", time: { seconds: 45n } },
+    ],
+    result: { unrelated: ["s2", "s4", "n2"] },
+  });
+  const ids = (accesses: { id: string }[]) => accesses.map((a) => a.id);
+
+  it("skips the unrelated steps by default, keeping the numbers of all steps", () => {
+    const { previous, next } = neighborSteps(trace, "s3");
+    expect([previous?.id, previous?.order, next?.id]).toEqual(["s1", 1, undefined]);
+    expect(neighborSteps(trace, "s3", true).next?.id).toBe("s4");
+  });
+
+  it("puts the related accesses after the last related step, as on the trace page", () => {
+    expect(ids(neighborAccesses(trace, "s3").after)).toEqual(["n1"]);
+    expect(ids(neighborAccesses(trace, "s3", true).after)).toEqual(["n1", "n2"]);
+  });
+
+  it("still gives an opened unrelated step its neighbors", () => {
+    const { previous, next } = neighborSteps(trace, "s2");
+    expect([previous?.id, next?.id]).toEqual(["s1", "s3"]);
   });
 });
