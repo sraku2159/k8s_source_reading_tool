@@ -401,20 +401,52 @@ func (t *tracer) removeFunction(tid int, fn string) error {
 	return nil
 }
 
+// errRestartNoIntr は ERESTARTNOINTR。clone は、呼んだスレッドにシグナルが届いていると、子プロセスを作らずにこれを返す
+// （Linux v6.12 kernel/fork.c:2199-2201、copy_process）。ふだんはシグナルを渡したあとにカーネルが呼び直すので
+// ユーザー空間には見えないが、1命令進めた停止では、呼び直す前の戻り値が見える（#556）。
+const errRestartNoIntr = unix.Errno(513)
+
+// cloneAttempts は、clone が errRestartNoIntr を返したときに呼び直す回数を含めた、呼ぶ回数の上限。呼び直す前の 1命令の
+// 停止のあとに、届いていたシグナルは step があとで渡す分として預かるので、2回目はふつう成功する。
+const cloneAttempts = 3
+
+// beforeClone は、テストが clone の直前にシグナルを送るためのもの。ふだんは nil。
+var beforeClone func(pid, tid int)
+
 // inject は、止まっているスレッド tid に clone を実行させてスナップショットを作り、子プロセスを当たった瞬間のレジスタと命令に戻して、
 // 止めたまま外す。
 func (t *tracer) inject(tid int, saved unix.PtraceRegs) (int, error) {
+	var err error
+	for range cloneAttempts {
+		var child int
+		child, err = t.clone(tid, saved)
+		if err == nil {
+			return t.finishClone(tid, child, saved)
+		}
+		if !errors.Is(err, errRestartNoIntr) {
+			return 0, err
+		}
+	}
+	return 0, err
+}
+
+// clone は、止まっているスレッド tid に clone を1回実行させ、PTRACE_EVENT_FORK の停止で止まった子プロセスの pid を返す。
+// clone が失敗したら、その errno を包んだ誤りを返す。
+func (t *tracer) clone(tid int, saved unix.PtraceRegs) (int, error) {
 	r := saved
 	setupClone(&r, t.syms.syscall+t.bias, cloneFlags)
 	if err := unix.PtraceSetRegs(tid, &r); err != nil {
 		return 0, fmt.Errorf("forksnap: set registers: %w", err)
+	}
+	if beforeClone != nil {
+		beforeClone(t.pid, tid)
 	}
 	st, err := t.step(tid)
 	if err != nil {
 		return 0, err
 	}
 	if event(st) != unix.PTRACE_EVENT_FORK {
-		// clone が失敗した（メモリ不足など）。戻り値は負の errno。
+		// clone が失敗した（メモリ不足、シグナルが届いていたなど）。戻り値は負の errno。
 		var after unix.PtraceRegs
 		if unix.PtraceGetRegs(tid, &after) == nil {
 			if ret := int64(syscallRet(&after)); ret < 0 {
@@ -427,7 +459,12 @@ func (t *tracer) inject(tid int, saved unix.PtraceRegs) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("forksnap: clone: %w", err)
 	}
-	child := int(msg)
+	return int(msg), nil
+}
+
+// finishClone は、PTRACE_EVENT_FORK で止まったスレッド tid に clone を終わらせ、子プロセス child を当たった瞬間の
+// レジスタに戻して外す。
+func (t *tracer) finishClone(tid, child int, saved unix.PtraceRegs) (int, error) {
 	if _, err := t.step(tid); err != nil { // syscall を終わらせる
 		return child, err
 	}

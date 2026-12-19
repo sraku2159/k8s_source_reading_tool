@@ -315,6 +315,53 @@ func TestSnapshotAtHit(t *testing.T) {
 	}
 }
 
+// TestSnapshotWithSignalsDuringClone は、clone のあいだにスレッドへシグナルが届いても、スナップショットを作れることを
+// 確かめる（#556）。届くと clone は ERESTARTNOINTR（errno 513）を返すので、呼び直す。clone を呼ぶたびに、別の
+// スレッドから対象のスレッドへ SIGURG を続けて送る。Go のプロセスは SIGURG を割り込みの合図に使うので、送っても動き続ける。
+func TestSnapshotWithSignalsDuringClone(t *testing.T) {
+	const hits = 50
+	for name, bin := range binaries {
+		t.Run(name, func(t *testing.T) {
+			tg := startTarget(t, bin)
+			pid := tg.cmd.Process.Pid
+			ctx := context.Background()
+			defer forksnap.SetBeforeClone(func(pid, tid int) {
+				go func() {
+					for range 2000 {
+						if unix.Tgkill(pid, tid, unix.SIGURG) != nil {
+							return
+						}
+					}
+				}()
+			})()
+			s, err := forksnap.Start(ctx, pid, bin, forksnap.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close(ctx)
+			if err := s.SetFunctions(ctx, handleTarget(hits)); err != nil {
+				t.Fatal(err)
+			}
+			for i, h := range collect(t, s, hits) {
+				if h.Err != nil || h.Child == 0 {
+					t.Errorf("hit %d = %+v, want a child without error", i, h)
+				}
+				if h.Child != 0 {
+					release(h.Child)
+				}
+			}
+			if err := s.Close(ctx); err != nil {
+				t.Fatal(err)
+			}
+			before := readInt(t, pid, tg.last)
+			time.Sleep(50 * time.Millisecond)
+			if after := readInt(t, pid, tg.last); after <= before {
+				t.Errorf("target stopped calling handle after the signals: last %d -> %d", before, after)
+			}
+		})
+	}
+}
+
 func TestSetFunctionsInvalidLimit(t *testing.T) {
 	bin := binaries["optimized"]
 	tg := startTarget(t, bin)
