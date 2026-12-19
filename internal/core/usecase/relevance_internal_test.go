@@ -119,6 +119,21 @@ func TestNarrow(t *testing.T) {
 			wantUnrelated:    []domain.StepID{"proxy-write", "other-status", "other-access", "lonely-access"},
 		},
 		{
+			// 0030: Pod の status の更新が、その Pod の bind に関連付けでつながれば（ルール pod-bound-status）、たどれた
+			// ステップになり、「関連付けられなかった処理」には入らない。つながったアクセスも、たどれたものになる。
+			name:   "a pod status linked to its bind is correlated",
+			object: web,
+			steps: []step{
+				{id: "add", objects: []domain.ObjectRef{ref("default", "web")}},
+				{id: "bind", objects: []domain.ObjectRef{{Namespace: "default", Name: "web-7c9f-a", UID: "u-pod"}}},
+				{id: "pod-status", objects: []domain.ObjectRef{{Namespace: "default", Name: "web-7c9f-a", UID: "u-pod", OwnerUID: "u-rs"}}},
+				{id: "access", access: true},
+			},
+			result: domain.TraceResult{
+				Links: []domain.Link{link("add", "bind"), link("bind", "pod-status"), link("pod-status", "access")},
+			},
+		},
+		{
 			name:             "no submitted object narrows nothing",
 			steps:            []step{{id: "add", objects: []domain.ObjectRef{ref("default", "web")}}, {id: "lease"}},
 			result:           domain.TraceResult{Uncorrelated: []domain.StepID{"add", "lease"}},
