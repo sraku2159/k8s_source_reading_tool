@@ -13,7 +13,8 @@ concurrency:
 
 jobs:
   review:
-    if: github.event.pull_request.draft == false
+    # fork からの PR には secrets が渡らず、動いても失敗するだけなので、同じリポジトリのブランチからの PR に限る。
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
