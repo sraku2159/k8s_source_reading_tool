@@ -148,6 +148,14 @@ type RestartMark struct {
 	Reason RestartReason
 }
 
+// TraceAccess は、トレースの中の Service へのアクセス（Access）。ステップとは別の型で持つ
+// （docs/decisions/0030-service-access-events.md の案D）。ID はステップと同じ StepID の空間に置き、関連付け、まとまり、
+// TraceResult.Uncorrelated、TraceResult.Unrelated から指せる。ステップと同じ時間の軸に並べて表示する。
+type TraceAccess struct {
+	ID     StepID
+	Access Access
+}
+
 // Trace は保存したトレース。Result が nil のトレースは記録の途中。
 type Trace struct {
 	ID     TraceID
@@ -157,6 +165,8 @@ type Trace struct {
 	Snapshots []SnapshotMark
 	// Restarts は、記録の途中にコンポーネントを起動し直したマーク。足した順に並べる。
 	Restarts []RestartMark
+	// Accesses は、記録の途中に観測した Service へのアクセス。足した順に並べる。
+	Accesses []TraceAccess
 	Result   *TraceResult
 }
 
@@ -210,6 +220,7 @@ func (t Trace) Summarize() TraceSummary {
 }
 
 // Validate は、トレースの関連付けがステップと矛盾しないかを確かめる。
+// ステップとアクセス（Accesses）は同じ ID の空間に置くので、どちらから指してもよく、ID が重なれば誤りとする。
 // 根拠のない関連付け、存在しないステップへの参照、2つ未満のステップのまとまりを誤りとする。
 // 捨てたイベントのステップ（Step.Lost）を関連付けやまとまりに入れること、Uncorrelated に入れないことも誤りとする。
 // Unrelated の存在しないステップへの参照と、Uncorrelated と Unrelated の両方に入ったステップも誤りとする
@@ -218,13 +229,19 @@ func (t Trace) Validate() error {
 	if t.Result == nil {
 		return nil
 	}
-	ids := make(map[StepID]bool, len(t.Steps))
+	ids := make(map[StepID]bool, len(t.Steps)+len(t.Accesses))
 	lost := map[StepID]bool{}
 	for _, s := range t.Steps {
 		ids[s.ID] = true
 		if s.Lost > 0 {
 			lost[s.ID] = true
 		}
+	}
+	for _, a := range t.Accesses {
+		if ids[a.ID] {
+			return fmt.Errorf("access %s has the same ID as another step or access", a.ID)
+		}
+		ids[a.ID] = true
 	}
 	for _, l := range t.Result.Links {
 		if len(l.Basis) == 0 {

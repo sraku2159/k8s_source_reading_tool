@@ -217,6 +217,47 @@ func RestartMarkFromProto(p *tracev1.RestartMark) domain.RestartMark {
 	}
 }
 
+// AccessToProto は、トレースの中の Service へのアクセスを変換する。
+func AccessToProto(a domain.TraceAccess) *tracev1.Access {
+	return &tracev1.Access{
+		Id:        string(a.ID),
+		Component: string(a.Access.Component),
+		Time:      commonproto.TimeToProto(a.Access.Time),
+		Flow: &tracev1.FlowFacts{
+			Protocol: string(a.Access.Flow.Protocol),
+			Hook:     string(a.Access.Flow.Hook),
+			Original: flowTupleToProto(a.Access.Flow.Original),
+			Reply:    flowTupleToProto(a.Access.Flow.Reply),
+		},
+	}
+}
+
+// AccessFromProto は AccessToProto の逆。
+func AccessFromProto(p *tracev1.Access) domain.TraceAccess {
+	f := p.GetFlow()
+	return domain.TraceAccess{
+		ID: domain.StepID(p.GetId()),
+		Access: domain.Access{
+			Component: domain.ComponentName(p.GetComponent()),
+			Time:      commonproto.TimeFromProto(p.GetTime()),
+			Flow: domain.FlowFacts{
+				Protocol: domain.FlowProtocol(f.GetProtocol()),
+				Hook:     domain.FlowHook(f.GetHook()),
+				Original: flowTupleFromProto(f.GetOriginal()),
+				Reply:    flowTupleFromProto(f.GetReply()),
+			},
+		},
+	}
+}
+
+func flowTupleToProto(t domain.FlowTuple) *tracev1.FlowTuple {
+	return &tracev1.FlowTuple{SrcIp: t.SrcIP, SrcPort: int32(t.SrcPort), DstIp: t.DstIP, DstPort: int32(t.DstPort)}
+}
+
+func flowTupleFromProto(p *tracev1.FlowTuple) domain.FlowTuple {
+	return domain.FlowTuple{SrcIP: p.GetSrcIp(), SrcPort: int(p.GetSrcPort()), DstIP: p.GetDstIp(), DstPort: int(p.GetDstPort())}
+}
+
 // CaptureMarkToProto は、記録中に取った写しの印を変換する。
 func CaptureMarkToProto(m domain.CaptureMark) *tracev1.CaptureMark {
 	return &tracev1.CaptureMark{

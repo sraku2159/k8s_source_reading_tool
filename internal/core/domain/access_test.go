@@ -87,3 +87,31 @@ func TestNetEventValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestTraceValidateWithAccesses(t *testing.T) {
+	steps := []domain.Step{{ID: "s1", Component: "kube-proxy"}}
+	access := domain.TraceAccess{ID: "a1", Access: domain.Access{Component: "kube-proxy-0", Flow: validFlow()}}
+	ok := domain.Trace{
+		Steps:    steps,
+		Accesses: []domain.TraceAccess{access},
+		Result: &domain.TraceResult{
+			Links: []domain.Link{{From: "a1", To: "s1", Rule: "service-access", Basis: validFlow().Keys()[:1]}},
+		},
+	}
+	if err := ok.Validate(); err != nil {
+		t.Errorf("a link from an access to a step: %v", err)
+	}
+
+	dup := ok
+	dup.Accesses = []domain.TraceAccess{{ID: "s1", Access: access.Access}}
+	dup.Result = &domain.TraceResult{}
+	if err := dup.Validate(); err == nil {
+		t.Error("an access with the ID of a step must be invalid")
+	}
+
+	unknown := ok
+	unknown.Accesses = nil
+	if err := unknown.Validate(); err == nil {
+		t.Error("a link from an unknown access must be invalid")
+	}
+}

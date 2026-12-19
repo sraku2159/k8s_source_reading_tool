@@ -65,6 +65,30 @@ func TestRestartsBeforeTheFileExisted(t *testing.T) {
 	}
 }
 
+// TestAccessesBeforeTheFileExisted は、accesses.jsonl を足す前に作った版 4 のトレースを、アクセスがないものとして
+// 読み、記録の途中ならアクセスを足せることを確かめる。
+func TestAccessesBeforeTheFileExisted(t *testing.T) {
+	ctx := t.Context()
+	s := newStore(t, t.TempDir())
+	header, steps, values, _ := sampleTrace()
+	id, err := s.Create(ctx, header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	must(t, s.AppendStep(ctx, id, steps[0], values[0]))
+	must(t, os.Remove(filepath.Join(s.dir(id), accessesFile)))
+
+	got, err := s.Get(ctx, id)
+	if err != nil || got.Accesses != nil {
+		t.Fatalf("Get without accesses.jsonl = %+v, %v, want no accesses", got.Accesses, err)
+	}
+	must(t, s.AppendAccess(ctx, id, sampleAccesses()[0]))
+	got, err = s.Get(ctx, id)
+	if err != nil || !reflect.DeepEqual(got.Accesses, sampleAccesses()) {
+		t.Errorf("Get after AppendAccess = %+v, %v, want %+v", got.Accesses, err, sampleAccesses())
+	}
+}
+
 func TestNewRejectsRelativeRoot(t *testing.T) {
 	if _, err := New("traces"); !errors.Is(err, domain.ErrInvalidPath) {
 		t.Fatalf("New(relative) = %v, want ErrInvalidPath", err)
@@ -130,6 +154,22 @@ func sampleRestarts() []domain.RestartMark {
 	}}
 }
 
+func sampleAccesses() []domain.TraceAccess {
+	return []domain.TraceAccess{{
+		ID: "a1",
+		Access: domain.Access{
+			Component: "kube-proxy-0",
+			Time:      time.Date(2026, 12, 6, 10, 0, 0, 800_000_000, time.UTC),
+			Flow: domain.FlowFacts{
+				Protocol: domain.FlowTCP,
+				Hook:     domain.FlowPrerouting,
+				Original: domain.FlowTuple{SrcIP: "10.244.0.5", SrcPort: 40000, DstIP: "10.96.0.100", DstPort: 80},
+				Reply:    domain.FlowTuple{SrcIP: "10.244.0.7", SrcPort: 8080, DstIP: "10.244.0.5", DstPort: 40000},
+			},
+		},
+	}}
+}
+
 func record(t *testing.T, s *Store) domain.TraceID {
 	t.Helper()
 	ctx := context.Background()
@@ -153,6 +193,11 @@ func record(t *testing.T, s *Store) domain.TraceID {
 					t.Fatal(err)
 				}
 			}
+			for _, a := range sampleAccesses() {
+				if err := s.AppendAccess(ctx, id, a); err != nil {
+					t.Fatal(err)
+				}
+			}
 		}
 	}
 	if err := s.Finish(ctx, id, result); err != nil {
@@ -169,7 +214,7 @@ func TestGoldenFormat(t *testing.T) {
 	s := newStore(t, t.TempDir())
 	s.now = func() time.Time { return time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC) }
 	id := record(t, s)
-	for _, name := range []string{metaFile, stepsFile, valuesFile, marksFile, restartsFile, resultFile} {
+	for _, name := range []string{metaFile, stepsFile, valuesFile, marksFile, restartsFile, accessesFile, resultFile} {
 		got, err := os.ReadFile(filepath.Join(s.dir(id), name))
 		if err != nil {
 			t.Fatal(err)
@@ -199,7 +244,7 @@ func TestGoldenFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := domain.Trace{ID: goldenID, Header: header, Steps: steps, Snapshots: sampleMarks(), Restarts: sampleRestarts(), Result: &result}
+	want := domain.Trace{ID: goldenID, Header: header, Steps: steps, Snapshots: sampleMarks(), Restarts: sampleRestarts(), Accesses: sampleAccesses(), Result: &result}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Get(golden) = %+v, want %+v", got, want)
 	}

@@ -20,6 +20,9 @@ type TraceStore interface {
 	// AppendRestart は、記録の途中にコンポーネントを起動し直したマークを末尾に足す。知らない ID には domain.ErrNotFound、
 	// 完了したトレースには domain.ErrTraceFinished を返す。Get は足した順にマークを返す。
 	AppendRestart(ctx context.Context, id domain.TraceID, mark domain.RestartMark) error
+	// AppendAccess は、記録の途中に観測した Service へのアクセスを末尾に足す（docs/decisions/0030-service-access-events.md）。
+	// 知らない ID には domain.ErrNotFound、完了したトレースには domain.ErrTraceFinished を返す。Get は足した順に返す。
+	AppendAccess(ctx context.Context, id domain.TraceID, access domain.TraceAccess) error
 	// Finish はトレースを完了する。2回目には domain.ErrTraceFinished を返す。
 	Finish(ctx context.Context, id domain.TraceID, result domain.TraceResult) error
 	// Get はトレースを返す。記録の途中なら、それまでのステップとマークを返す。値は含めない。

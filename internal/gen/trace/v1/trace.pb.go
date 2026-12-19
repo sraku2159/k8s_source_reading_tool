@@ -9,6 +9,8 @@
 //   snapshots.jsonl  SnapshotMark。記録の途中にスナップショットを取るたびに足す
 //   restarts.jsonl   RestartMark。記録の途中にコンポーネントを起動し直すたびに足す。版 4 のうちにあとから足した
 //                    ファイルなので、ないトレースはマークがないものとして読む
+//   accesses.jsonl   Access。記録の途中に Service へのアクセスを観測するたびに足す。版 4 のうちにあとから足した
+//                    ファイルなので、ないトレースはアクセスがないものとして読む
 //   result.json      Result。トレースを完了するときに1回だけ書く。このファイルがあれば完了している
 //
 // 版 2 と 3 は、この定義ではなく Go の構造体をそのまま書いた形で、tracestore/file だけが読める。
@@ -778,6 +780,218 @@ func (x *RestartMark) GetReason() string {
 	return ""
 }
 
+// FlowTuple は、接続の片方の向きの送り元と宛先（domain.FlowTuple）。IP は文字列の表記（例: 10.96.0.100）。
+type FlowTuple struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SrcIp         string                 `protobuf:"bytes,1,opt,name=src_ip,json=srcIp,proto3" json:"src_ip,omitempty"`
+	SrcPort       int32                  `protobuf:"varint,2,opt,name=src_port,json=srcPort,proto3" json:"src_port,omitempty"`
+	DstIp         string                 `protobuf:"bytes,3,opt,name=dst_ip,json=dstIp,proto3" json:"dst_ip,omitempty"`
+	DstPort       int32                  `protobuf:"varint,4,opt,name=dst_port,json=dstPort,proto3" json:"dst_port,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FlowTuple) Reset() {
+	*x = FlowTuple{}
+	mi := &file_trace_v1_trace_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FlowTuple) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FlowTuple) ProtoMessage() {}
+
+func (x *FlowTuple) ProtoReflect() protoreflect.Message {
+	mi := &file_trace_v1_trace_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FlowTuple.ProtoReflect.Descriptor instead.
+func (*FlowTuple) Descriptor() ([]byte, []int) {
+	return file_trace_v1_trace_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *FlowTuple) GetSrcIp() string {
+	if x != nil {
+		return x.SrcIp
+	}
+	return ""
+}
+
+func (x *FlowTuple) GetSrcPort() int32 {
+	if x != nil {
+		return x.SrcPort
+	}
+	return 0
+}
+
+func (x *FlowTuple) GetDstIp() string {
+	if x != nil {
+		return x.DstIp
+	}
+	return ""
+}
+
+func (x *FlowTuple) GetDstPort() int32 {
+	if x != nil {
+		return x.DstPort
+	}
+	return 0
+}
+
+// FlowFacts は、宛先が書き換わった接続の最初のパケットで観測したこと（domain.FlowFacts）。
+type FlowFacts struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// protocol は "tcp"、"udp"、"sctp" のどれか。
+	Protocol string `protobuf:"bytes,1,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	// hook は "prerouting" か "local-out"。
+	Hook string `protobuf:"bytes,2,opt,name=hook,proto3" json:"hook,omitempty"`
+	// original は元の向きの組。宛先が元の宛先（ClusterIP:port など）。
+	Original *FlowTuple `protobuf:"bytes,3,opt,name=original,proto3" json:"original,omitempty"`
+	// reply は返事の向きの組。送り元が書き換えた先（届いた Pod の IP:port）。
+	Reply         *FlowTuple `protobuf:"bytes,4,opt,name=reply,proto3" json:"reply,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FlowFacts) Reset() {
+	*x = FlowFacts{}
+	mi := &file_trace_v1_trace_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FlowFacts) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FlowFacts) ProtoMessage() {}
+
+func (x *FlowFacts) ProtoReflect() protoreflect.Message {
+	mi := &file_trace_v1_trace_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FlowFacts.ProtoReflect.Descriptor instead.
+func (*FlowFacts) Descriptor() ([]byte, []int) {
+	return file_trace_v1_trace_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *FlowFacts) GetProtocol() string {
+	if x != nil {
+		return x.Protocol
+	}
+	return ""
+}
+
+func (x *FlowFacts) GetHook() string {
+	if x != nil {
+		return x.Hook
+	}
+	return ""
+}
+
+func (x *FlowFacts) GetOriginal() *FlowTuple {
+	if x != nil {
+		return x.Original
+	}
+	return nil
+}
+
+func (x *FlowFacts) GetReply() *FlowTuple {
+	if x != nil {
+		return x.Reply
+	}
+	return nil
+}
+
+// Access は、トレースの中の Service へのアクセス（domain.TraceAccess、docs/decisions/0030-service-access-events.md）。
+// id はステップと同じ ID の空間に置き、Link や Result の一覧から指せる。
+type Access struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Component     string                 `protobuf:"bytes,2,opt,name=component,proto3" json:"component,omitempty"`
+	Time          *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=time,proto3" json:"time,omitempty"`
+	Flow          *FlowFacts             `protobuf:"bytes,4,opt,name=flow,proto3" json:"flow,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Access) Reset() {
+	*x = Access{}
+	mi := &file_trace_v1_trace_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Access) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Access) ProtoMessage() {}
+
+func (x *Access) ProtoReflect() protoreflect.Message {
+	mi := &file_trace_v1_trace_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Access.ProtoReflect.Descriptor instead.
+func (*Access) Descriptor() ([]byte, []int) {
+	return file_trace_v1_trace_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *Access) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Access) GetComponent() string {
+	if x != nil {
+		return x.Component
+	}
+	return ""
+}
+
+func (x *Access) GetTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Time
+	}
+	return nil
+}
+
+func (x *Access) GetFlow() *FlowFacts {
+	if x != nil {
+		return x.Flow
+	}
+	return nil
+}
+
 // Link は、ステップどうしの関連付け（domain.Link）。
 type Link struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -791,7 +1005,7 @@ type Link struct {
 
 func (x *Link) Reset() {
 	*x = Link{}
-	mi := &file_trace_v1_trace_proto_msgTypes[10]
+	mi := &file_trace_v1_trace_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -803,7 +1017,7 @@ func (x *Link) String() string {
 func (*Link) ProtoMessage() {}
 
 func (x *Link) ProtoReflect() protoreflect.Message {
-	mi := &file_trace_v1_trace_proto_msgTypes[10]
+	mi := &file_trace_v1_trace_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -816,7 +1030,7 @@ func (x *Link) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Link.ProtoReflect.Descriptor instead.
 func (*Link) Descriptor() ([]byte, []int) {
-	return file_trace_v1_trace_proto_rawDescGZIP(), []int{10}
+	return file_trace_v1_trace_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Link) GetFrom() string {
@@ -858,7 +1072,7 @@ type MergeGroup struct {
 
 func (x *MergeGroup) Reset() {
 	*x = MergeGroup{}
-	mi := &file_trace_v1_trace_proto_msgTypes[11]
+	mi := &file_trace_v1_trace_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -870,7 +1084,7 @@ func (x *MergeGroup) String() string {
 func (*MergeGroup) ProtoMessage() {}
 
 func (x *MergeGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_trace_v1_trace_proto_msgTypes[11]
+	mi := &file_trace_v1_trace_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -883,7 +1097,7 @@ func (x *MergeGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MergeGroup.ProtoReflect.Descriptor instead.
 func (*MergeGroup) Descriptor() ([]byte, []int) {
-	return file_trace_v1_trace_proto_rawDescGZIP(), []int{11}
+	return file_trace_v1_trace_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *MergeGroup) GetSteps() []string {
@@ -915,7 +1129,7 @@ type Overhead struct {
 
 func (x *Overhead) Reset() {
 	*x = Overhead{}
-	mi := &file_trace_v1_trace_proto_msgTypes[12]
+	mi := &file_trace_v1_trace_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -927,7 +1141,7 @@ func (x *Overhead) String() string {
 func (*Overhead) ProtoMessage() {}
 
 func (x *Overhead) ProtoReflect() protoreflect.Message {
-	mi := &file_trace_v1_trace_proto_msgTypes[12]
+	mi := &file_trace_v1_trace_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -940,7 +1154,7 @@ func (x *Overhead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Overhead.ProtoReflect.Descriptor instead.
 func (*Overhead) Descriptor() ([]byte, []int) {
-	return file_trace_v1_trace_proto_rawDescGZIP(), []int{12}
+	return file_trace_v1_trace_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *Overhead) GetWithTracing() *durationpb.Duration {
@@ -975,7 +1189,7 @@ type OverheadRun struct {
 
 func (x *OverheadRun) Reset() {
 	*x = OverheadRun{}
-	mi := &file_trace_v1_trace_proto_msgTypes[13]
+	mi := &file_trace_v1_trace_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -987,7 +1201,7 @@ func (x *OverheadRun) String() string {
 func (*OverheadRun) ProtoMessage() {}
 
 func (x *OverheadRun) ProtoReflect() protoreflect.Message {
-	mi := &file_trace_v1_trace_proto_msgTypes[13]
+	mi := &file_trace_v1_trace_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1000,7 +1214,7 @@ func (x *OverheadRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OverheadRun.ProtoReflect.Descriptor instead.
 func (*OverheadRun) Descriptor() ([]byte, []int) {
-	return file_trace_v1_trace_proto_rawDescGZIP(), []int{13}
+	return file_trace_v1_trace_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *OverheadRun) GetWithTracing() *durationpb.Duration {
@@ -1040,7 +1254,7 @@ type Result struct {
 
 func (x *Result) Reset() {
 	*x = Result{}
-	mi := &file_trace_v1_trace_proto_msgTypes[14]
+	mi := &file_trace_v1_trace_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1052,7 +1266,7 @@ func (x *Result) String() string {
 func (*Result) ProtoMessage() {}
 
 func (x *Result) ProtoReflect() protoreflect.Message {
-	mi := &file_trace_v1_trace_proto_msgTypes[14]
+	mi := &file_trace_v1_trace_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1065,7 +1279,7 @@ func (x *Result) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Result.ProtoReflect.Descriptor instead.
 func (*Result) Descriptor() ([]byte, []int) {
-	return file_trace_v1_trace_proto_rawDescGZIP(), []int{14}
+	return file_trace_v1_trace_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Result) GetLinks() []*Link {
@@ -1143,7 +1357,7 @@ type CaptureMark struct {
 
 func (x *CaptureMark) Reset() {
 	*x = CaptureMark{}
-	mi := &file_trace_v1_trace_proto_msgTypes[15]
+	mi := &file_trace_v1_trace_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1155,7 +1369,7 @@ func (x *CaptureMark) String() string {
 func (*CaptureMark) ProtoMessage() {}
 
 func (x *CaptureMark) ProtoReflect() protoreflect.Message {
-	mi := &file_trace_v1_trace_proto_msgTypes[15]
+	mi := &file_trace_v1_trace_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1168,7 +1382,7 @@ func (x *CaptureMark) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaptureMark.ProtoReflect.Descriptor instead.
 func (*CaptureMark) Descriptor() ([]byte, []int) {
-	return file_trace_v1_trace_proto_rawDescGZIP(), []int{15}
+	return file_trace_v1_trace_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CaptureMark) GetCapture() string {
@@ -1238,7 +1452,7 @@ type CaptureSkipMark struct {
 
 func (x *CaptureSkipMark) Reset() {
 	*x = CaptureSkipMark{}
-	mi := &file_trace_v1_trace_proto_msgTypes[16]
+	mi := &file_trace_v1_trace_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1250,7 +1464,7 @@ func (x *CaptureSkipMark) String() string {
 func (*CaptureSkipMark) ProtoMessage() {}
 
 func (x *CaptureSkipMark) ProtoReflect() protoreflect.Message {
-	mi := &file_trace_v1_trace_proto_msgTypes[16]
+	mi := &file_trace_v1_trace_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1263,7 +1477,7 @@ func (x *CaptureSkipMark) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaptureSkipMark.ProtoReflect.Descriptor instead.
 func (*CaptureSkipMark) Descriptor() ([]byte, []int) {
-	return file_trace_v1_trace_proto_rawDescGZIP(), []int{16}
+	return file_trace_v1_trace_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CaptureSkipMark) GetComponent() string {
@@ -1371,7 +1585,22 @@ const file_trace_v1_trace_proto_rawDesc = "" +
 	"\vRestartMark\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12*\n" +
 	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\"v\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"o\n" +
+	"\tFlowTuple\x12\x15\n" +
+	"\x06src_ip\x18\x01 \x01(\tR\x05srcIp\x12\x19\n" +
+	"\bsrc_port\x18\x02 \x01(\x05R\asrcPort\x12\x15\n" +
+	"\x06dst_ip\x18\x03 \x01(\tR\x05dstIp\x12\x19\n" +
+	"\bdst_port\x18\x04 \x01(\x05R\adstPort\"\xa7\x01\n" +
+	"\tFlowFacts\x12\x1a\n" +
+	"\bprotocol\x18\x01 \x01(\tR\bprotocol\x12\x12\n" +
+	"\x04hook\x18\x02 \x01(\tR\x04hook\x127\n" +
+	"\boriginal\x18\x03 \x01(\v2\x1b.kaidoku.trace.v1.FlowTupleR\boriginal\x121\n" +
+	"\x05reply\x18\x04 \x01(\v2\x1b.kaidoku.trace.v1.FlowTupleR\x05reply\"\x97\x01\n" +
+	"\x06Access\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
+	"\tcomponent\x18\x02 \x01(\tR\tcomponent\x12.\n" +
+	"\x04time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12/\n" +
+	"\x04flow\x18\x04 \x01(\v2\x1b.kaidoku.trace.v1.FlowFactsR\x04flow\"v\n" +
 	"\x04Link\x12\x12\n" +
 	"\x04from\x18\x01 \x01(\tR\x04from\x12\x0e\n" +
 	"\x02to\x18\x02 \x01(\tR\x02to\x12\x12\n" +
@@ -1436,7 +1665,7 @@ func file_trace_v1_trace_proto_rawDescGZIP() []byte {
 }
 
 var file_trace_v1_trace_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_trace_v1_trace_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_trace_v1_trace_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_trace_v1_trace_proto_goTypes = []any{
 	(Operation)(0),                // 0: kaidoku.trace.v1.Operation
 	(*Meta)(nil),                  // 1: kaidoku.trace.v1.Meta
@@ -1449,61 +1678,68 @@ var file_trace_v1_trace_proto_goTypes = []any{
 	(*ValuesLine)(nil),            // 8: kaidoku.trace.v1.ValuesLine
 	(*SnapshotMark)(nil),          // 9: kaidoku.trace.v1.SnapshotMark
 	(*RestartMark)(nil),           // 10: kaidoku.trace.v1.RestartMark
-	(*Link)(nil),                  // 11: kaidoku.trace.v1.Link
-	(*MergeGroup)(nil),            // 12: kaidoku.trace.v1.MergeGroup
-	(*Overhead)(nil),              // 13: kaidoku.trace.v1.Overhead
-	(*OverheadRun)(nil),           // 14: kaidoku.trace.v1.OverheadRun
-	(*Result)(nil),                // 15: kaidoku.trace.v1.Result
-	(*CaptureMark)(nil),           // 16: kaidoku.trace.v1.CaptureMark
-	(*CaptureSkipMark)(nil),       // 17: kaidoku.trace.v1.CaptureSkipMark
-	nil,                           // 18: kaidoku.trace.v1.Header.SettingsEntry
-	nil,                           // 19: kaidoku.trace.v1.Header.EditsEntry
-	(*timestamppb.Timestamp)(nil), // 20: google.protobuf.Timestamp
-	(*v1.ResolvedSource)(nil),     // 21: kaidoku.common.v1.ResolvedSource
-	(*v1.Frame)(nil),              // 22: kaidoku.common.v1.Frame
-	(*v1.FrameValues)(nil),        // 23: kaidoku.common.v1.FrameValues
-	(*durationpb.Duration)(nil),   // 24: google.protobuf.Duration
-	(*v1.Settings)(nil),           // 25: kaidoku.common.v1.Settings
+	(*FlowTuple)(nil),             // 11: kaidoku.trace.v1.FlowTuple
+	(*FlowFacts)(nil),             // 12: kaidoku.trace.v1.FlowFacts
+	(*Access)(nil),                // 13: kaidoku.trace.v1.Access
+	(*Link)(nil),                  // 14: kaidoku.trace.v1.Link
+	(*MergeGroup)(nil),            // 15: kaidoku.trace.v1.MergeGroup
+	(*Overhead)(nil),              // 16: kaidoku.trace.v1.Overhead
+	(*OverheadRun)(nil),           // 17: kaidoku.trace.v1.OverheadRun
+	(*Result)(nil),                // 18: kaidoku.trace.v1.Result
+	(*CaptureMark)(nil),           // 19: kaidoku.trace.v1.CaptureMark
+	(*CaptureSkipMark)(nil),       // 20: kaidoku.trace.v1.CaptureSkipMark
+	nil,                           // 21: kaidoku.trace.v1.Header.SettingsEntry
+	nil,                           // 22: kaidoku.trace.v1.Header.EditsEntry
+	(*timestamppb.Timestamp)(nil), // 23: google.protobuf.Timestamp
+	(*v1.ResolvedSource)(nil),     // 24: kaidoku.common.v1.ResolvedSource
+	(*v1.Frame)(nil),              // 25: kaidoku.common.v1.Frame
+	(*v1.FrameValues)(nil),        // 26: kaidoku.common.v1.FrameValues
+	(*durationpb.Duration)(nil),   // 27: google.protobuf.Duration
+	(*v1.Settings)(nil),           // 28: kaidoku.common.v1.Settings
 }
 var file_trace_v1_trace_proto_depIdxs = []int32{
-	20, // 0: kaidoku.trace.v1.Meta.created_at:type_name -> google.protobuf.Timestamp
+	23, // 0: kaidoku.trace.v1.Meta.created_at:type_name -> google.protobuf.Timestamp
 	2,  // 1: kaidoku.trace.v1.Meta.header:type_name -> kaidoku.trace.v1.Header
 	4,  // 2: kaidoku.trace.v1.Header.object:type_name -> kaidoku.trace.v1.SubmittedObject
-	21, // 3: kaidoku.trace.v1.Header.source:type_name -> kaidoku.common.v1.ResolvedSource
-	18, // 4: kaidoku.trace.v1.Header.settings:type_name -> kaidoku.trace.v1.Header.SettingsEntry
-	20, // 5: kaidoku.trace.v1.Header.started_at:type_name -> google.protobuf.Timestamp
-	19, // 6: kaidoku.trace.v1.Header.edits:type_name -> kaidoku.trace.v1.Header.EditsEntry
+	24, // 3: kaidoku.trace.v1.Header.source:type_name -> kaidoku.common.v1.ResolvedSource
+	21, // 4: kaidoku.trace.v1.Header.settings:type_name -> kaidoku.trace.v1.Header.SettingsEntry
+	23, // 5: kaidoku.trace.v1.Header.started_at:type_name -> google.protobuf.Timestamp
+	22, // 6: kaidoku.trace.v1.Header.edits:type_name -> kaidoku.trace.v1.Header.EditsEntry
 	3,  // 7: kaidoku.trace.v1.SubmittedObject.gvk:type_name -> kaidoku.trace.v1.GroupVersionKind
 	0,  // 8: kaidoku.trace.v1.SubmittedObject.operation:type_name -> kaidoku.trace.v1.Operation
-	20, // 9: kaidoku.trace.v1.Step.time:type_name -> google.protobuf.Timestamp
-	22, // 10: kaidoku.trace.v1.Step.stack:type_name -> kaidoku.common.v1.Frame
+	23, // 9: kaidoku.trace.v1.Step.time:type_name -> google.protobuf.Timestamp
+	25, // 10: kaidoku.trace.v1.Step.stack:type_name -> kaidoku.common.v1.Frame
 	5,  // 11: kaidoku.trace.v1.Step.keys:type_name -> kaidoku.trace.v1.CorrelationKey
-	23, // 12: kaidoku.trace.v1.StepValues.frames:type_name -> kaidoku.common.v1.FrameValues
+	26, // 12: kaidoku.trace.v1.StepValues.frames:type_name -> kaidoku.common.v1.FrameValues
 	7,  // 13: kaidoku.trace.v1.ValuesLine.values:type_name -> kaidoku.trace.v1.StepValues
-	20, // 14: kaidoku.trace.v1.SnapshotMark.taken_at:type_name -> google.protobuf.Timestamp
-	20, // 15: kaidoku.trace.v1.RestartMark.at:type_name -> google.protobuf.Timestamp
-	5,  // 16: kaidoku.trace.v1.Link.basis:type_name -> kaidoku.trace.v1.CorrelationKey
-	5,  // 17: kaidoku.trace.v1.MergeGroup.key:type_name -> kaidoku.trace.v1.CorrelationKey
-	24, // 18: kaidoku.trace.v1.Overhead.with_tracing:type_name -> google.protobuf.Duration
-	24, // 19: kaidoku.trace.v1.Overhead.without_tracing:type_name -> google.protobuf.Duration
-	14, // 20: kaidoku.trace.v1.Overhead.runs:type_name -> kaidoku.trace.v1.OverheadRun
-	24, // 21: kaidoku.trace.v1.OverheadRun.with_tracing:type_name -> google.protobuf.Duration
-	24, // 22: kaidoku.trace.v1.OverheadRun.without_tracing:type_name -> google.protobuf.Duration
-	11, // 23: kaidoku.trace.v1.Result.links:type_name -> kaidoku.trace.v1.Link
-	12, // 24: kaidoku.trace.v1.Result.merges:type_name -> kaidoku.trace.v1.MergeGroup
-	13, // 25: kaidoku.trace.v1.Result.overhead:type_name -> kaidoku.trace.v1.Overhead
-	20, // 26: kaidoku.trace.v1.Result.finished_at:type_name -> google.protobuf.Timestamp
-	16, // 27: kaidoku.trace.v1.Result.captures:type_name -> kaidoku.trace.v1.CaptureMark
-	17, // 28: kaidoku.trace.v1.Result.capture_skips:type_name -> kaidoku.trace.v1.CaptureSkipMark
-	20, // 29: kaidoku.trace.v1.CaptureMark.at:type_name -> google.protobuf.Timestamp
-	24, // 30: kaidoku.trace.v1.CaptureMark.paused:type_name -> google.protobuf.Duration
-	20, // 31: kaidoku.trace.v1.CaptureSkipMark.at:type_name -> google.protobuf.Timestamp
-	25, // 32: kaidoku.trace.v1.Header.SettingsEntry.value:type_name -> kaidoku.common.v1.Settings
-	33, // [33:33] is the sub-list for method output_type
-	33, // [33:33] is the sub-list for method input_type
-	33, // [33:33] is the sub-list for extension type_name
-	33, // [33:33] is the sub-list for extension extendee
-	0,  // [0:33] is the sub-list for field type_name
+	23, // 14: kaidoku.trace.v1.SnapshotMark.taken_at:type_name -> google.protobuf.Timestamp
+	23, // 15: kaidoku.trace.v1.RestartMark.at:type_name -> google.protobuf.Timestamp
+	11, // 16: kaidoku.trace.v1.FlowFacts.original:type_name -> kaidoku.trace.v1.FlowTuple
+	11, // 17: kaidoku.trace.v1.FlowFacts.reply:type_name -> kaidoku.trace.v1.FlowTuple
+	23, // 18: kaidoku.trace.v1.Access.time:type_name -> google.protobuf.Timestamp
+	12, // 19: kaidoku.trace.v1.Access.flow:type_name -> kaidoku.trace.v1.FlowFacts
+	5,  // 20: kaidoku.trace.v1.Link.basis:type_name -> kaidoku.trace.v1.CorrelationKey
+	5,  // 21: kaidoku.trace.v1.MergeGroup.key:type_name -> kaidoku.trace.v1.CorrelationKey
+	27, // 22: kaidoku.trace.v1.Overhead.with_tracing:type_name -> google.protobuf.Duration
+	27, // 23: kaidoku.trace.v1.Overhead.without_tracing:type_name -> google.protobuf.Duration
+	17, // 24: kaidoku.trace.v1.Overhead.runs:type_name -> kaidoku.trace.v1.OverheadRun
+	27, // 25: kaidoku.trace.v1.OverheadRun.with_tracing:type_name -> google.protobuf.Duration
+	27, // 26: kaidoku.trace.v1.OverheadRun.without_tracing:type_name -> google.protobuf.Duration
+	14, // 27: kaidoku.trace.v1.Result.links:type_name -> kaidoku.trace.v1.Link
+	15, // 28: kaidoku.trace.v1.Result.merges:type_name -> kaidoku.trace.v1.MergeGroup
+	16, // 29: kaidoku.trace.v1.Result.overhead:type_name -> kaidoku.trace.v1.Overhead
+	23, // 30: kaidoku.trace.v1.Result.finished_at:type_name -> google.protobuf.Timestamp
+	19, // 31: kaidoku.trace.v1.Result.captures:type_name -> kaidoku.trace.v1.CaptureMark
+	20, // 32: kaidoku.trace.v1.Result.capture_skips:type_name -> kaidoku.trace.v1.CaptureSkipMark
+	23, // 33: kaidoku.trace.v1.CaptureMark.at:type_name -> google.protobuf.Timestamp
+	27, // 34: kaidoku.trace.v1.CaptureMark.paused:type_name -> google.protobuf.Duration
+	23, // 35: kaidoku.trace.v1.CaptureSkipMark.at:type_name -> google.protobuf.Timestamp
+	28, // 36: kaidoku.trace.v1.Header.SettingsEntry.value:type_name -> kaidoku.common.v1.Settings
+	37, // [37:37] is the sub-list for method output_type
+	37, // [37:37] is the sub-list for method input_type
+	37, // [37:37] is the sub-list for extension type_name
+	37, // [37:37] is the sub-list for extension extendee
+	0,  // [0:37] is the sub-list for field type_name
 }
 
 func init() { file_trace_v1_trace_proto_init() }
@@ -1517,7 +1753,7 @@ func file_trace_v1_trace_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_trace_v1_trace_proto_rawDesc), len(file_trace_v1_trace_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   19,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
