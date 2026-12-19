@@ -18,6 +18,7 @@ import (
 	flagdocfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/flagdocsource/fake"
 	leaseremoverfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/leaseremover/fake"
 	lineinfofake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/fake"
+	netobserverfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/netobserver/fake"
 	nodesimulatorfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/nodesimulator/fake"
 	objectidentifierfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectidentifier/fake"
 	objectsubmitterfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/fake"
@@ -98,6 +99,7 @@ func init() {
 		return dependencyfake.Reader{}, nil
 	})
 	tracers.Register(Fake, func(Env) (port.Tracer, error) { return tracerfake.New(), nil })
+	netObservers.Register(Fake, func(env Env) (port.NetObserver, error) { return netobserverfake.New(env.Components...), nil })
 	debuggers.Register(Fake, func(Env) (port.Debugger, error) { return debuggerfake.New(), nil })
 	dumpers.Register(Fake, func(Env) (agent.Dumper, error) { return dumperfake.New(), nil })
 	sandboxes.Register(Fake, func(Env) (agent.SandboxAPI, error) { return agenttest.NewSandboxes(), nil })

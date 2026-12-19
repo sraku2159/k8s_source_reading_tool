@@ -51,6 +51,9 @@ type options struct {
 	// snapshots は、スナップショットを取る実装（バックエンドの箱の、箱のエージェント越しの実装）。nil なら
 	// スナップショットの操作を組み立てない。
 	snapshots port.Snapshots
+	// net は、Service へのアクセスの観測（バックエンドの箱の、模擬する Node の箱のエージェント越しの実装、
+	// docs/decisions/0030-service-access-events.md）。nil なら、-use で netobserver を選んだときだけ観測する。
+	net port.NetObserver
 	// captures は、詳しく記録する関数の入口でプロセスのスナップショットを取る実装（バックエンドの箱の、箱のエージェント越しの実装、
 	// #372）。nil なら記録で取らない。
 	captures port.Captures

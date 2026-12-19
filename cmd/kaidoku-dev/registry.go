@@ -201,6 +201,10 @@ var (
 	// tracers は、トレースの記録（usecase.Recorder、recording.go）に渡す。-use で選んだときだけ記録を組み立てる
 	// （バックエンドの箱では、選ばずに箱のエージェント越しの実装を使う）。本物の実装は ebpf（Linux だけ）と delve。
 	tracers = newRegistry[port.Tracer]("tracer")
+	// netObservers は、トレースの記録が Service へのアクセスを観測するのに使う（docs/decisions/0030-service-access-events.md）。
+	// tracers と同じく -use で選んだときだけ使う（バックエンドの箱では、選ばずに箱のエージェント越しの実装を使う）。
+	// 本物の実装は ebpf（Linux だけ）で、箱のエージェントが箱の network namespace に取り付ける。
+	netObservers = newRegistry[port.NetObserver]("netobserver")
 	// debuggers は、まだどのユースケースも使わない（ブレークポイントのユースケースの Issue で run に渡す）。
 	// 本物の実装（delve）は tracers の delve と同じパッケージにある。
 	debuggers = newRegistry[port.Debugger]("debugger")

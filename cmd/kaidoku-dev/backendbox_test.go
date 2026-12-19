@@ -284,3 +284,18 @@ func TestNodeOfBox(t *testing.T) {
 		})
 	}
 }
+
+// Service へのアクセスの観測は、模擬する Node の箱に置いたコンポーネントのエージェントにだけ取り付ける。Node の箱が
+// なければどこにも取り付けない。
+func TestNodeAgents(t *testing.T) {
+	proxy, etcd := &agent.Agent{}, &agent.Agent{}
+	agents := map[domain.ComponentName]agent.API{"kube-proxy": proxy, "etcd": etcd}
+	boxes := map[domain.ComponentName]string{"kube-proxy": "node-box", "etcd": "etcd-box"}
+	got := nodeAgents(agents, boxes, "node-box")
+	if len(got) != 1 || got["kube-proxy"] != agent.API(proxy) {
+		t.Errorf("nodeAgents = %v, want only kube-proxy", got)
+	}
+	if got := nodeAgents(agents, boxes, ""); len(got) != 0 {
+		t.Errorf("nodeAgents without a node box = %v, want none", got)
+	}
+}
