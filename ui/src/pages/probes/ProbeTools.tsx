@@ -1,7 +1,6 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Alert, Button, Code, Fieldset, Group, Paper, Radio, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { useParams, useSearchParams } from "react-router";
 import type { ListedProbe, ProbeDefinition, ProbeDefinitionSchema } from "../../gen/ui/v1/ui_pb";
 import { Loading } from "../component/Loading";
 import { shortFunction } from "../trace/stepFlow";
@@ -21,19 +20,12 @@ import {
 import { useProbes, type ProbeActionResult, type ProbeList } from "./useProbes";
 
 /**
- * コンポーネントの観測する箇所のページ（#399）。組み込みと足した定義を一覧し、外す・戻す・足すができる。
- * 足す定義は組み込みの probes.yaml と同じ項目を書ける。?file=&line= で開くと、その行を観測する定義を書き始めた
- * 状態で開く。
+ * コンポーネント component の観測する箇所を使う部品。組み込みと足した定義を一覧し、外す・戻す・足すができる。
+ * 足す定義は組み込みの probes.yaml と同じ項目を書ける。initial は足すフォームの最初の中身。
  */
-export function ProbesPage() {
-  const { component = "" } = useParams();
-  return <ProbesView key={component} component={component} />;
-}
-
-function ProbesView({ component }: { component: string }) {
+export function ProbeTools({ component, initial = emptyProbeForm() }: { component: string; initial?: ProbeForm }) {
   const { list, actionError, set, remove, restore } = useProbes(component);
-  const [params] = useSearchParams();
-  const [form, setForm] = useState<ProbeForm>(() => initialForm(params));
+  const [form, setForm] = useState<ProbeForm>(initial);
   // フォームを作り直すための番号。一覧の「コピーして足す」で中身を入れ替えたら増やす。
   const [formKey, setFormKey] = useState(0);
   const [done, setDone] = useState<string>();
@@ -53,10 +45,7 @@ function ProbesView({ component }: { component: string }) {
   };
 
   return (
-    <Stack component="section" gap="sm">
-      <Title order={2} size="h3">
-        観測する箇所
-      </Title>
+    <Stack gap="sm">
       <Text size="sm" c="dimmed">
         記録で値を取る位置です。追跡したまま、足したり外したりできます。
       </Text>
@@ -92,13 +81,6 @@ function ProbesView({ component }: { component: string }) {
       />
     </Stack>
   );
-}
-
-/** ?file=&line= があれば、その行を観測する定義を書き始めたフォームにする。 */
-function initialForm(params: URLSearchParams): ProbeForm {
-  const file = params.get("file");
-  const line = params.get("line");
-  return file && line ? { ...emptyProbeForm(), point: "line", file, line } : emptyProbeForm();
 }
 
 function ProbeListView({

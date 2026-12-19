@@ -306,6 +306,49 @@ describe("ReadPage", () => {
     });
   });
 
+  it("uses the probes of the component of the step and the breakpoints and the snapshots of the whole cluster from the side tabs", async () => {
+    const listed: string[] = [];
+    const { router } = open("/traces/t1/read/s2", {
+      probes: {
+        listProbes: (req) => {
+          listed.push(req.component);
+          return { probes: [{ definition: { id: "sync-deployment" } }] };
+        },
+      },
+      breakpoints: {
+        listBreakpoints: () => ({
+          breakpoints: [
+            {
+              id: "b1",
+              component: "kube-scheduler",
+              location: { function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).scheduleOne" },
+            },
+          ],
+        }),
+      },
+      snapshots: { listSnapshots: () => ({ snapshots: [{ id: "snap1", takenAt: { seconds: 100n } }] }) },
+    });
+    fireEvent.click(await screen.findByRole("tab", { name: "観測する箇所" }));
+    await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=probes"));
+    const probes = await screen.findByRole("list", { name: "観測する箇所の一覧" });
+    expect(within(probes).getByLabelText("sync-deployment")).toBeTruthy();
+    expect(listed).toContain("kube-controller-manager");
+    expect(screen.getByRole("form", { name: "観測する箇所を足す" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "ブレークポイント" }));
+    await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=breakpoints"));
+    expect(screen.getByRole("form", { name: "ブレークポイントを置く" })).toBeTruthy();
+    const placed = await screen.findByRole("list", { name: "置いたブレークポイント" });
+    expect(within(placed).getByLabelText("ブレークポイント b1").textContent).toContain("kube-scheduler");
+    // 真ん中のソースはそのまま。
+    expect(screen.getByRole("region", { name: "今のステップのソース" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "スナップショット" }));
+    await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=snapshots"));
+    const snapshots = await screen.findByRole("list", { name: "スナップショット" });
+    expect(within(snapshots).getByLabelText("スナップショット snap1")).toBeTruthy();
+  });
+
   it("moves out to the caller frame and back in, showing its source and variables and keeping the frame in the URL", async () => {
     const { router, opened } = open("/traces/t1/read/s2");
     const center = await screen.findByRole("region", { name: "今のステップのソース" });
@@ -366,6 +409,9 @@ describe("ReadPage", () => {
       "外へ出る（呼び出し元のフレームを開く）",
       "横のパネルで「変数」を開く",
       "横のパネルで「定義」を開く",
+      "横のパネルで「観測する箇所」を開く",
+      "横のパネルで「ブレークポイント」を開く",
+      "横のパネルで「スナップショット」を開く",
     ]);
     fireEvent.click(within(page).getByRole("option", { name: "時間の順で次のステップに移る" }));
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/t1/read/s3"));

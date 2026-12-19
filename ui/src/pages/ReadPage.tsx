@@ -6,6 +6,7 @@ import type { Trace } from "../gen/ui/v1/ui_pb";
 import { goalBarHeight, headerHeight } from "../ui/chrome";
 import type { Command } from "../ui/commands";
 import { usePageCommands } from "../ui/PageCommands";
+import { BreakpointTools } from "./breakpoint/BreakpointTools";
 import { Loading } from "./component/Loading";
 import { DefinitionPanel } from "./read/DefinitionPanel";
 import { definitionAt, type DefinitionLocation } from "./read/definitionView";
@@ -20,7 +21,9 @@ import {
   sidePanels,
   type SidePanel,
 } from "./read/readView";
+import { ProbeTools } from "./probes/ProbeTools";
 import { ReadSource, useWrapPreference } from "./read/ReadSource";
+import { SnapshotTools } from "./snapshot/SnapshotTools";
 import { popLocation, pushLocation, startStack, type LocationStack, type SourceLocation } from "./read/sourceReading";
 import { useDefinitionHistory, type DefinitionHistoryControls } from "./read/useDefinitionHistory";
 import { StepLinks, ValuesNote } from "./trace/StepParts";
@@ -34,7 +37,7 @@ import { FrameVariables } from "./values/ValueTree";
 
 /**
  * 読む画面（docs/decisions/0023-goal-driven-reading.md の 2 と 7）。真ん中に今のステップのいちばん上のフレームの
- * ソースを出し、横のパネルに変数、前後のステップ、開いた定義をタブで出す。横のパネルは開いたままで、幅を変えられる。
+ * ソースを出し、横のパネルに変数、前後のステップ、開いた定義、観測する箇所、ブレークポイント、スナップショットをタブで出す。横のパネルは開いたままで、幅を変えられる。
  * 真ん中のソースから定義を開くと、真ん中のソースはそのままにして、横のパネルの「定義」タブに開く。
  * 「外へ出る」「中へ入る」で、記録したスタックの呼び出し元と呼び出し先のフレームに移れる。
  * 開いているタブ、定義、フレームは URL のクエリ（panel、def、frame）に持つので、ブラウザで戻ったときと URL を渡したときも
@@ -192,7 +195,7 @@ interface SideTabsProps extends ReadContentProps {
   onOpenInCenter: ((location: DefinitionLocation) => void) | undefined;
 }
 
-/** 横のパネルのタブ（変数、前後のステップ、定義）。 */
+/** 横のパネルのタブ（変数、前後のステップ、定義、観測する箇所、ブレークポイント、スナップショット）。 */
 function SideTabs({ traceId, trace, view, panel, onSelect, frame, definitions, wrap, onOpenInCenter }: SideTabsProps) {
   const { step } = view;
   return (
@@ -215,6 +218,21 @@ function SideTabs({ traceId, trace, view, panel, onSelect, frame, definitions, w
       </Tabs.Panel>
       <Tabs.Panel value="definition" pt="xs" style={definitionTabStyle}>
         <DefinitionPanel definitions={definitions} wrap={wrap} onOpenInCenter={onOpenInCenter} />
+      </Tabs.Panel>
+      {/* ゴールを保存する形（0023 の C）が決まるまでは、ゴールごとでなくクラスタ全体のものを出す。 */}
+      <Tabs.Panel value="probes" pt="xs">
+        <Stack gap="xs">
+          <Text size="sm">
+            <Code>{step.component}</Code> の観測する箇所
+          </Text>
+          <ProbeTools key={step.component} component={step.component} />
+        </Stack>
+      </Tabs.Panel>
+      <Tabs.Panel value="breakpoints" pt="xs">
+        <BreakpointTools />
+      </Tabs.Panel>
+      <Tabs.Panel value="snapshots" pt="xs">
+        <SnapshotTools />
       </Tabs.Panel>
     </Tabs>
   );
@@ -244,7 +262,14 @@ function useCenterStack(stepId: string, start: SourceLocation | undefined): Cent
   };
 }
 
-const panelLabels: Record<SidePanel, string> = { variables: "変数", steps: "前後のステップ", definition: "定義" };
+const panelLabels: Record<SidePanel, string> = {
+  variables: "変数",
+  steps: "前後のステップ",
+  definition: "定義",
+  probes: "観測する箇所",
+  breakpoints: "ブレークポイント",
+  snapshots: "スナップショット",
+};
 
 /**
  * 読む画面で操作の一覧（Cmd+K）に足す操作。時間の順で前と次のステップに移る操作（端のステップでは片方だけ）、

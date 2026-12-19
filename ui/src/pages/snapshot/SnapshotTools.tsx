@@ -1,28 +1,26 @@
-import { Alert, Anchor, Code, Group, Paper, Stack, Table, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Code, Group, Paper, Stack, Table, Text } from "@mantine/core";
 import { Link } from "react-router";
-import type { Snapshot } from "../gen/ui/v1/ui_pb";
-import { CaptureList } from "./capture/CaptureList";
-import { Loading } from "./component/Loading";
-import { LabeledValue } from "./snapshot/LabeledValue";
-import { formatBytes, formatPaused, snapshotAnchor, totalSize } from "./snapshot/snapshots";
-import { snapshotDumpUrl } from "./snapshot/snapshotDump";
-import { RemoveButton } from "./snapshot/RemoveButton";
-import { TakeSnapshot } from "./snapshot/TakeSnapshot";
-import { useSnapshots } from "./snapshot/useSnapshots";
-import { formatDateTime } from "./trace/traceView";
+import type { Snapshot } from "../../gen/ui/v1/ui_pb";
+import { CaptureList } from "../capture/CaptureList";
+import { Loading } from "../component/Loading";
+import { LabeledValue } from "./LabeledValue";
+import { formatBytes, formatPaused, snapshotAnchor, totalSize } from "./snapshots";
+import { snapshotDumpUrl } from "./snapshotDump";
+import { RemoveButton } from "./RemoveButton";
+import { TakeSnapshot } from "./TakeSnapshot";
+import { useSnapshots } from "./useSnapshots";
+import { formatDateTime } from "../trace/traceView";
 
 /**
- * スナップショット（すべてのコンポーネントの同じ瞬間のコアダンプ）を取り、一覧し、消すページ。
+ * スナップショット（すべてのコンポーネントの同じ瞬間のコアダンプ）を取り、一覧し、消す部品。スナップショットのページと、
+ * 読む画面の横のパネルの「スナップショット」タブで使う。
  * ダンプはコンポーネントのコンテナに置かれ、ここには目録だけを出す（docs/decisions/0011-snapshot-storage.md）。
  * ダンプにはプロセスのメモリの中身（鍵やトークンを含む）が入るので、要らなくなったら消せるようにする。
  */
-export function SnapshotListPage() {
+export function SnapshotTools() {
   const { list, reload, remove, removeError } = useSnapshots();
   return (
-    <Stack component="section" gap="md">
-      <Title order={1} size="h2">
-        スナップショット
-      </Title>
+    <Stack gap="md">
       <Paper withBorder p="sm" radius="sm">
         <Stack gap="xs">
           <Text size="sm" c="dimmed">

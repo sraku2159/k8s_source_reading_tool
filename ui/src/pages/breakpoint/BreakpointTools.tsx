@@ -1,6 +1,6 @@
 import { Alert, Box, Button, Code, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useState } from "react";
-import type { Breakpoint, BreakpointStopped } from "../gen/ui/v1/ui_pb";
+import type { Breakpoint, BreakpointStopped } from "../../gen/ui/v1/ui_pb";
 import {
   describeLocation,
   describeStopLocation,
@@ -8,28 +8,26 @@ import {
   parseLocation,
   sortedStops,
   stopKey,
-} from "./breakpoint/breakpoints";
-import { useBreakpointStack, useLoadBreakpointValue } from "./breakpoint/useBreakpointStack";
-import { useBreakpoints } from "./breakpoint/useBreakpoints";
-import { useParsedForm } from "./breakpoint/useParsedForm";
-import { Loading } from "./component/Loading";
-import { ComponentListError, ComponentSelect, useComponentChoice } from "./overview/ComponentSelect";
-import { formatClock } from "./trace/traceView";
-import { StackFrames } from "./values/StackFrames";
+} from "./breakpoints";
+import { useBreakpointStack, useLoadBreakpointValue } from "./useBreakpointStack";
+import { useBreakpoints } from "./useBreakpoints";
+import { useParsedForm } from "./useParsedForm";
+import { Loading } from "../component/Loading";
+import { ComponentListError, ComponentSelect, useComponentChoice } from "../overview/ComponentSelect";
+import { formatClock } from "../trace/traceView";
+import { StackFrames } from "../values/StackFrames";
 
 /**
- * ブレークポイントのページ。コンポーネントを選んで関数か「ファイル:行」にブレークポイントを置き、止まったら
- * そのコンポーネントのスタックと引数・ローカル変数を出し、続きを実行する。置いたものは外せる。
- * 止まったことと動き出したことはイベントで届くので、ほかのページで止まっても、開けばここに出る。
+ * ブレークポイントを置いて使う部品。ブレークポイントのページと、読む画面の横のパネルの「ブレークポイント」タブで使う。
+ * コンポーネントを選んで関数か「ファイル:行」にブレークポイントを置き、止まったらそのコンポーネントのスタックと
+ * 引数・ローカル変数を出し、続きを実行する。置いたものは外せる。
+ * 止まったことと動き出したことはイベントで届くので、ほかの画面で止まっても、開けばここに出る。
  */
-export function BreakpointPage() {
+export function BreakpointTools() {
   const { list, stops, actionError, set, clear, resume } = useBreakpoints();
   const breakpoints = list.state === "loaded" ? list.breakpoints : [];
   return (
-    <Stack component="section" gap="md">
-      <Title order={1} size="h2">
-        ブレークポイント
-      </Title>
+    <Stack gap="md">
       <Text size="sm" c="dimmed">
         止めたいコンポーネントと位置を選んで置きます。処理がそこを通るとコンポーネントが止まり、スタックと変数を見られます。止まっているあいだ、そのコンポーネントは応答しません。
       </Text>
