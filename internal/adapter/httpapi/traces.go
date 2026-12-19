@@ -115,6 +115,7 @@ func traceToProto(t domain.Trace) (*uiv1.Trace, error) {
 		Result:      result,
 		Repetitions: commonproto.Map(t.Repetitions(), repetitionToProto),
 		Restarts:    commonproto.Map(t.Restarts, traceproto.RestartMarkToProto),
+		Accesses:    commonproto.Map(t.Accesses, traceproto.AccessToProto),
 
 		OverheadSummary: overheadSummaryToProto(overhead),
 	}, nil

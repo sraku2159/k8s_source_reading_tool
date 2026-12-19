@@ -350,3 +350,45 @@ func TestGetTraceRestarts(t *testing.T) {
 		assertProtoEqual(t, got[i], want[i])
 	}
 }
+
+// 記録の途中に観測した Service へのアクセスを、足した順に返す。id はステップと同じ ID の空間のまま返す。
+func TestGetTraceAccesses(t *testing.T) {
+	f := newFixture(t)
+	at := func(ms int) time.Time { return traceStart.Add(time.Duration(ms) * time.Millisecond) }
+	id := addTrace(t, f.traces, deploymentHeader("web", "aaa", traceStart), []domain.Step{{ID: "s1", Component: "kube-scheduler", Time: traceStart}}, nil, nil, nil)
+	flow := domain.FlowFacts{
+		Protocol: domain.FlowTCP,
+		Hook:     domain.FlowLocalOut,
+		Original: domain.FlowTuple{SrcIP: "10.244.0.5", SrcPort: 40000, DstIP: "10.96.0.100", DstPort: 80},
+		Reply:    domain.FlowTuple{SrcIP: "10.244.0.9", SrcPort: 8080, DstIP: "10.244.0.5", DstPort: 40000},
+	}
+	for _, a := range []domain.TraceAccess{
+		{ID: "a2", Access: domain.Access{Component: "pod-network", Time: at(5), Flow: flow}},
+		{ID: "a1", Access: domain.Access{Component: "pod-network", Time: at(2), Flow: flow}},
+	} {
+		if err := f.traces.AppendAccess(t.Context(), id, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := f.traceClient().GetTrace(t.Context(), connect.NewRequest(&uiv1.GetTraceRequest{Id: string(id)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantFlow := &tracev1.FlowFacts{
+		Protocol: "tcp",
+		Hook:     "local-out",
+		Original: &tracev1.FlowTuple{SrcIp: "10.244.0.5", SrcPort: 40000, DstIp: "10.96.0.100", DstPort: 80},
+		Reply:    &tracev1.FlowTuple{SrcIp: "10.244.0.9", SrcPort: 8080, DstIp: "10.244.0.5", DstPort: 40000},
+	}
+	want := []*tracev1.Access{
+		{Id: "a2", Component: "pod-network", Time: timestamppb.New(at(5)), Flow: wantFlow},
+		{Id: "a1", Component: "pod-network", Time: timestamppb.New(at(2)), Flow: wantFlow},
+	}
+	got := res.Msg.GetTrace().GetAccesses()
+	if len(got) != len(want) {
+		t.Fatalf("accesses = %v, want %v", got, want)
+	}
+	for i := range want {
+		assertProtoEqual(t, got[i], want[i])
+	}
+}
