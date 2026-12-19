@@ -3,8 +3,10 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
 import { ListedProbeSchema, ProbeDefinitionSchema } from "../../gen/ui/v1/ui_pb";
 import {
+  canEditProbe,
   describePoint,
   describeProbeError,
+  editBlockedReason,
   emptyProbeForm,
   formFromDefinition,
   notAppliedNote,
@@ -125,6 +127,26 @@ describe("definitions in the list", () => {
       "同じ ID の組み込みの代わり",
       "定義を書いたときのコミットと今のビルドのコミットが違うので使わない",
     ]);
+  });
+
+  it("says why a probe on a line the edit version rewrote or removed cannot be edited", () => {
+    const outside = create(ListedProbeSchema, {
+      definition: { id: "l", file: "pkg/a.go", line: 0n },
+      added: true,
+      notInEdit: true,
+    });
+    expect(probeLabels(outside)).toEqual([
+      "足したもの",
+      "今のビルドに重ねた版でこの行を書き換えたか消したので使わない",
+    ]);
+    expect(describePoint(outside.definition!)).toBe("pkg/a.go の、書き換えた版にはない行");
+    expect(canEditProbe(outside)).toBe(false);
+    expect(editBlockedReason(outside)).toBe(
+      "この版にない行の定義なので直せません。版のソースで行を選んで足し直してください",
+    );
+    const inside = create(ListedProbeSchema, { definition: { id: "l", file: "pkg/a.go", line: 42n }, added: true });
+    expect(canEditProbe(inside)).toBe(true);
+    expect(editBlockedReason(inside)).toBeUndefined();
   });
 
   it("keys a removed builtin apart from the added probe with the same ID", () => {

@@ -147,7 +147,7 @@ export function describePoint(d: ProbeDefinition): string {
     case "return":
       return "戻り";
     case "line":
-      return `${d.file} の ${d.line.toString()} 行目`;
+      return d.line === 0n ? `${d.file} の、書き換えた版にはない行` : `${d.file} の ${d.line.toString()} 行目`;
   }
 }
 
@@ -163,7 +163,23 @@ export function probeLabels(p: ListedProbe): string[] {
   if (p.inactive) {
     labels.push("定義を書いたときのコミットと今のビルドのコミットが違うので使わない");
   }
+  if (p.notInEdit) {
+    labels.push("今のビルドに重ねた版でこの行を書き換えたか消したので使わない");
+  }
   return labels;
+}
+
+/**
+ * 一覧の定義をフォームに入れて直せるか。書き換えた版にない行の定義（not_in_edit）は行が 0 なので、フォームに入れても
+ * 送れない。直すには、版のソースで行を選んで足し直す。
+ */
+export function canEditProbe(p: ListedProbe): boolean {
+  return !p.notInEdit;
+}
+
+/** 直せない定義の「直す」「コピーして足す」に出す理由。直せるなら undefined。 */
+export function editBlockedReason(p: ListedProbe): string | undefined {
+  return canEditProbe(p) ? undefined : "この版にない行の定義なので直せません。版のソースで行を選んで足し直してください";
 }
 
 /** 一覧の観測する箇所を見分けるキー（出どころと ID）。外した組み込みと、同じ ID の足した定義が並ぶことがある。 */

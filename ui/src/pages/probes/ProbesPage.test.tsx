@@ -18,8 +18,11 @@ afterEach(cleanup);
 const kcm = "kube-controller-manager";
 const syncDeployment = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment";
 
-/** 組み込みの1つから始まり、足す・外す・戻すを覚える偽の ProbeService。notApplied を返すようにもできる。 */
-function fakeProbes(notApplied = "") {
+/**
+ * 組み込みの1つから始まり、足す・外す・戻すを覚える偽の ProbeService。notApplied を返すようにもできる。extra は
+ * 一覧の最後にいつも足す定義。
+ */
+function fakeProbes(notApplied = "", extra: ListedProbe[] = []) {
   const builtin = create(ListedProbeSchema, {
     definition: {
       id: "kcm-deployment-sync",
@@ -38,7 +41,7 @@ function fakeProbes(notApplied = "") {
       if (req.component !== kcm) {
         throw new ConnectError("not built", Code.FailedPrecondition);
       }
-      return { probes: [builtin, ...added] };
+      return { probes: [builtin, ...added, ...extra] };
     },
     setProbe: (req) => {
       const d = req.definition;
@@ -177,6 +180,22 @@ describe("ProbesPage", () => {
     expect((await screen.findByRole("alert", { name: "操作の失敗" })).textContent).toBe(
       '観測する箇所の追加に失敗しました。定義が正しくありません（invalid_argument）: probe "p": bad symbol',
     );
+  });
+
+  it("keeps a probe on a line the edit version rewrote from being edited", async () => {
+    const fake = fakeProbes("", [
+      create(ListedProbeSchema, {
+        definition: { id: "my-line", component: kcm, function: syncDeployment, file: "pkg/a.go", stepKind: "s" },
+        added: true,
+        notInEdit: true,
+      }),
+    ]);
+    open(`/components/${kcm}/probes`, fake.service);
+    const item = await screen.findByRole("listitem", { name: "my-line" });
+    expect(item.textContent).toContain("今のビルドに重ねた版でこの行を書き換えたか消したので使わない");
+    expect(item.textContent).toContain("pkg/a.go の、書き換えた版にはない行");
+    expect(within(item).getByRole("button", { name: "my-line をコピーして足す" })).toHaveProperty("disabled", true);
+    expect(within(item).getByRole("button", { name: "my-line を外す" })).toHaveProperty("disabled", false);
   });
 
   it("says when the component has not been built", async () => {
