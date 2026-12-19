@@ -35,9 +35,14 @@ type RecorderConfig struct {
 	// （TraceResult.CaptureSkips にスナップショットを取らなかったマークを残す）。
 	Captures port.Captures
 	// Net は、Service へのアクセスなど宛先が書き換わった接続を観測する実装（docs/decisions/0030-service-access-events.md）。
-	// nil なら観測しない。Start のときに、追跡するコンポーネントごとに取り付ける（取り付ける先のないコンポーネントは
-	// 飛ばす）。観測したアクセスは TraceStore.AppendAccess で足し、ステップと同じ ID の並びで関連付けのルールに渡す。
+	// nil なら観測しない。Start のときに、記録の対象（Start の targets）のコンポーネントすべてに取り付ける。関数の観測する
+	// 箇所の定義があるかとは関係なく取り付ける（#668）。取り付ける先のないコンポーネント（domain.ErrNotFound）は飛ばす。
+	// どのコンポーネントにも付かなかったら OnError で知らせる。観測したアクセスは TraceStore.AppendAccess で足し、
+	// ステップと同じ ID の並びで関連付けのルールに渡す。
 	Net port.NetObserver
+	// OnError は、記録は続けるが知らせたい誤りを受け取る。いまは、Net があるのにどのコンポーネントにも接続の観測が
+	// 付かなかったとき（domain.ErrNotFound を包んだ誤り）に呼ぶ。nil なら捨てる。
+	OnError func(error)
 	// DetailedFunctions は、スナップショットを取る関数の一覧。Start のときに読む。
 	DetailedFunctions DetailedFunctionLister
 	// CaptureBudget は、コンポーネントのコンテナごとに残すスナップショットの DiskUsage の合計の上限（バイト）。
@@ -60,7 +65,8 @@ type Recorder struct {
 	events  port.EventPublisher
 	now     func() time.Time
 
-	net port.NetObserver
+	net     port.NetObserver
+	onError func(error)
 
 	captures      port.Captures
 	detailed      DetailedFunctionLister
@@ -99,6 +105,10 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 	if now == nil {
 		now = time.Now
 	}
+	onError := cfg.OnError
+	if onError == nil {
+		onError = func(error) {}
+	}
 	return &Recorder{
 		tracer:  cfg.Tracer,
 		probes:  cfg.Probes,
@@ -109,6 +119,7 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 		events:  cfg.Events,
 		now:     now,
 		net:     cfg.Net,
+		onError: onError,
 
 		captures:      cfg.Captures,
 		detailed:      cfg.DetailedFunctions,
@@ -196,7 +207,8 @@ func (rec *Recording) ID() domain.TraceID { return rec.id }
 // 届いたイベントは、届いた順にステップとしてすぐにトレースの保存先に足す（記録の途中でも TraceStore.Get で読める）。
 // 捨てたイベントの知らせ（domain.Event.Lost）も、その位置にステップとして足す。
 //
-// 観測する箇所の定義がないプロセスには取り付けない。どのプロセスにも定義がなければ domain.ErrInvalidArgument を返す。
+// 観測する箇所の定義がないプロセスには追跡を取り付けない。どのプロセスにも定義がなければ domain.ErrInvalidArgument を返す。
+// 接続の観測（RecorderConfig.Net）は、定義があるかと関係なく targets のコンポーネントすべてに取り付ける。
 // 定義の取得、取り付け、観測する箇所の設定、トレースの作成のどれかに失敗したら、取り付けたものを外し、
 // トレースを作らずにエラーを返す（トレースの作成が最後なので、作りかけのトレースは残らない）。
 // トレースを作ったあと、詳しく記録する関数があるプロセスにスナップショットの取り付けをする（RecorderConfig.Captures）。
@@ -251,13 +263,7 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 			return fail(fmt.Errorf("set probes for %s: %w", p.target.Process.Component, err))
 		}
 	}
-	var components []domain.ComponentName
-	for _, p := range plans {
-		if c := p.target.Process.Component; !slices.Contains(components, c) {
-			components = append(components, c)
-		}
-	}
-	for _, c := range components {
+	for _, c := range componentsOf(targets) {
 		s, err := r.attachNet(ctx, c)
 		if err != nil {
 			return fail(err)
@@ -269,6 +275,9 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 	id, err := r.store.Create(ctx, header)
 	if err != nil {
 		return fail(fmt.Errorf("create trace: %w", err))
+	}
+	if r.net != nil && len(nets) == 0 {
+		r.onError(fmt.Errorf("record trace %s: net observer attached to none of %v: %w", id, componentsOf(targets), domain.ErrNotFound))
 	}
 
 	rec := &Recording{
@@ -544,6 +553,17 @@ func (rec *Recording) write(ctx context.Context, in <-chan domain.Observation) {
 		default:
 		}
 	}
+}
+
+// componentsOf は、targets のコンポーネントを、重ねずに最初に出た順で返す。
+func componentsOf(targets []Target) []domain.ComponentName {
+	var cs []domain.ComponentName
+	for _, t := range targets {
+		if c := t.Process.Component; !slices.Contains(cs, c) {
+			cs = append(cs, c)
+		}
+	}
+	return cs
 }
 
 // attachNet は、コンポーネントに接続の観測を取り付ける。RecorderConfig.Net がないとき、取り付ける先がない
