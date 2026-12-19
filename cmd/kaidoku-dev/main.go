@@ -254,9 +254,18 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		return nil, err
 	}
 	probes := usecase.NewProbeOverrides(builtinProbes)
+	// 参照先の読み方。ソースコードの閲覧と、書き換えた版で行の観測を移すのに同じものを使う。
+	browser, err := sourceBrowsers.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
+	lines, err := editedProbeLines(parts.edits, browser)
+	if err != nil {
+		return nil, err
+	}
 	// 詳しく記録する関数の一覧（#372）。UI で足した・外した一覧を、記録を始めるときに読んでスナップショットを取る。API と記録に同じものを渡す。
 	detailed := usecase.NewDetailedFunctions()
-	recording, probeEditor, err := newRecording(env, opts, cluster, traces, probes, detailed, events, log)
+	recording, probeEditor, err := newRecording(env, opts, cluster, traces, probes, lines, detailed, events, log)
 	if err != nil {
 		return nil, err
 	}
@@ -276,7 +285,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
-	breakpoints, err := newBreakpoints(env, opts, cluster, probes, events, log)
+	breakpoints, err := newBreakpoints(env, opts, cluster, probes, lines, events, log)
 	if err != nil {
 		return nil, err
 	}
@@ -285,7 +294,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		closers = append(closers, followBreakpoints(ctx, breakpoints, cluster))
 		breakpointsAPI = breakpoints
 	}
-	sources, err := newSourceView(env, opts, cluster, featureGates, parts.edits)
+	sources, err := newSourceView(env, opts, cluster, browser, featureGates, parts.edits)
 	if err != nil {
 		return nil, err
 	}

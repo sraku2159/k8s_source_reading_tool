@@ -65,6 +65,16 @@ describe("buildCommands", () => {
     expect(s.toggleMenu).toHaveBeenCalledOnce();
   });
 
+  it("puts the command that goes back to the goal first, only while there is one", () => {
+    const s = sources({ returnGoal: { to: "/traces/t1/read/s2?panel=values", label: "ステップ s2 を読む" } });
+    const [first] = buildCommands(s);
+    expect(first.label).toBe("「ステップ s2 を読む」に戻る");
+    expect(filterCommands(buildCommands(s), "ゴール").map((c) => c.id)).toEqual(["return-goal"]);
+    first.run();
+    expect(s.navigate).toHaveBeenCalledWith("/traces/t1/read/s2?panel=values");
+    expect(buildCommands(sources()).some((c) => c.id === "return-goal")).toBe(false);
+  });
+
   it("gives every command its own id", () => {
     const ids = buildCommands(sources()).map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
