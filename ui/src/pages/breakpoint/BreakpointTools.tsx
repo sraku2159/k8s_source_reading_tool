@@ -1,0 +1,240 @@
+import { Alert, Box, Button, Code, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
+import { useState } from "react";
+import type { Breakpoint, BreakpointStopped } from "../../gen/ui/v1/ui_pb";
+import {
+  describeLocation,
+  describeStopLocation,
+  overlapNotice,
+  parseLocation,
+  sortedStops,
+  stopKey,
+} from "./breakpoints";
+import { useBreakpointStack, useLoadBreakpointValue } from "./useBreakpointStack";
+import { useBreakpoints } from "./useBreakpoints";
+import { useParsedForm } from "./useParsedForm";
+import { Loading } from "../component/Loading";
+import { ComponentListError, ComponentSelect, useComponentChoice } from "../overview/ComponentSelect";
+import { formatClock } from "../trace/traceView";
+import { StackFrames } from "../values/StackFrames";
+
+/**
+ * ブレークポイントを置いて使う部品。ブレークポイントのページと、読む画面の横のパネルの「ブレークポイント」タブで使う。
+ * コンポーネントを選んで関数か「ファイル:行」にブレークポイントを置き、止まったらそのコンポーネントのスタックと
+ * 引数・ローカル変数を出し、続きを実行する。置いたものは外せる。
+ * 止まったことと動き出したことはイベントで届くので、ほかの画面で止まっても、開けばここに出る。
+ */
+export function BreakpointTools() {
+  const { list, stops, actionError, set, clear, resume } = useBreakpoints();
+  const breakpoints = list.state === "loaded" ? list.breakpoints : [];
+  return (
+    <Stack gap="md">
+      <Text size="sm" c="dimmed">
+        止めたいコンポーネントと位置を選んで置きます。処理がそこを通るとコンポーネントが止まり、スタックと変数を見られます。止まっているあいだ、そのコンポーネントは応答しません。
+      </Text>
+      <SetForm onSet={set} />
+      {actionError ? (
+        <Alert color="danger" aria-label="操作の失敗">
+          {actionError}
+        </Alert>
+      ) : null}
+      <StopsSection stops={sortedStops(stops)} breakpoints={breakpoints} onResume={resume} />
+      <Title order={2} size="h3">
+        置いたブレークポイント
+      </Title>
+      <BreakpointListView list={list} onClear={clear} />
+    </Stack>
+  );
+}
+
+function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] }) {
+  const choice = useComponentChoice();
+  const { selected } = choice;
+  const { text, setText, inputError, busy, submit } = useParsedForm(
+    (t) => {
+      const parsed = parseLocation(t);
+      return parsed.ok ? { ok: true, value: parsed.location } : parsed;
+    },
+    (location) => onSet(selected, location),
+  );
+
+  return (
+    <Paper withBorder p="sm" radius="sm">
+      <form aria-label="ブレークポイントを置く" onSubmit={submit}>
+        <Stack gap="xs">
+          <Group gap="sm" align="flex-start" wrap="wrap">
+            <ComponentSelect choice={choice} />
+            <TextInput
+              label="位置"
+              size="xs"
+              style={{ flex: "1 1 28em" }}
+              value={text}
+              placeholder="関数の名前か ファイル:行（例: pkg/controller/deployment/deployment_controller.go:590）"
+              onChange={(e) => setText(e.currentTarget.value)}
+              styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
+              error={
+                inputError ? (
+                  <span role="alert" aria-label="位置の指定の誤り">
+                    {inputError}
+                  </span>
+                ) : undefined
+              }
+              // ボタンを入力の右に並べ、誤りの文は入力の下に出す。
+              inputContainer={(input) => (
+                <Group gap="xs" wrap="nowrap">
+                  <Box style={{ flex: 1 }}>{input}</Box>
+                  <Button type="submit" disabled={busy || selected === ""}>
+                    置く
+                  </Button>
+                </Group>
+              )}
+            />
+          </Group>
+          <ComponentListError choice={choice} />
+        </Stack>
+      </form>
+    </Paper>
+  );
+}
+
+function StopsSection({
+  stops,
+  breakpoints,
+  onResume,
+}: {
+  stops: readonly BreakpointStopped[];
+  breakpoints: readonly Breakpoint[];
+  onResume: (component: string) => Promise<boolean>;
+}) {
+  if (stops.length === 0) {
+    return (
+      <Text size="sm" c="dimmed" aria-label="止まっているコンポーネント">
+        止まっているコンポーネントはありません
+      </Text>
+    );
+  }
+  return (
+    <Stack component="ol" aria-label="止まっているコンポーネント" gap="sm" m={0} p={0} style={{ listStyle: "none" }}>
+      {stops.map((s) => (
+        <StopItem key={stopKey(s)} stop={s} breakpoints={breakpoints} onResume={onResume} />
+      ))}
+    </Stack>
+  );
+}
+
+function StopItem({
+  stop,
+  breakpoints,
+  onResume,
+}: {
+  stop: BreakpointStopped;
+  breakpoints: readonly Breakpoint[];
+  onResume: (component: string) => Promise<boolean>;
+}) {
+  const [resuming, setResuming] = useState(false);
+  const stack = useBreakpointStack(stop.component, stopKey(stop));
+  const load = useLoadBreakpointValue(stop.component);
+  return (
+    <Paper
+      component="li"
+      aria-label={`止まっている ${stop.component}`}
+      withBorder
+      p="sm"
+      radius="sm"
+      style={{ borderLeft: "4px solid var(--mantine-color-flow-filled)" }}
+    >
+      <Stack gap="xs">
+        <Group justify="space-between" align="flex-start" gap="xs">
+          <Text size="sm" style={{ flex: "1 1 24em" }}>
+            <Text span fw={600} inherit>
+              {stop.component}
+            </Text>{" "}
+            が <Code style={{ overflowWrap: "anywhere" }}>{describeStopLocation(stop, breakpoints)}</Code>{" "}
+            で止まっています（goroutine {stop.goroutine.toString()}、{formatClock(stop.time)}）
+          </Text>
+          <Button
+            disabled={resuming}
+            onClick={() => {
+              setResuming(true);
+              void onResume(stop.component).then(() => setResuming(false));
+            }}
+          >
+            続ける
+          </Button>
+        </Group>
+        {stack.state === "loading" ? <Loading>スタックを取得中</Loading> : null}
+        {stack.state === "failed" ? <Alert color="danger">{stack.message}</Alert> : null}
+        {stack.state === "loaded" ? (
+          <StackFrames
+            label={`${stop.component} のスタック`}
+            frames={stack.frames}
+            values={stack.values}
+            load={load}
+            component={stop.component}
+          />
+        ) : null}
+      </Stack>
+    </Paper>
+  );
+}
+
+function BreakpointListView({
+  list,
+  onClear,
+}: {
+  list: ReturnType<typeof useBreakpoints>["list"];
+  onClear: (id: string) => Promise<boolean>;
+}) {
+  switch (list.state) {
+    case "loading":
+      return <Loading>ブレークポイントの一覧を取得中</Loading>;
+    case "failed":
+      return <Alert color="danger">{list.message}</Alert>;
+    case "loaded":
+      if (list.breakpoints.length === 0) {
+        return <Text size="sm">ブレークポイントはまだありません</Text>;
+      }
+      return (
+        <Paper withBorder radius="sm">
+          <Box component="ul" aria-label="置いたブレークポイント" m={0} p={0} style={{ listStyle: "none" }}>
+            {list.breakpoints.map((b, i) => (
+              <Box
+                component="li"
+                key={b.id}
+                aria-label={`ブレークポイント ${b.id}`}
+                px="sm"
+                py="xs"
+                style={i > 0 ? { borderTop: "1px solid var(--mantine-color-default-border)" } : undefined}
+              >
+                <Stack gap={4}>
+                  <Group justify="space-between" gap="xs" wrap="nowrap">
+                    <Text size="sm" style={{ minWidth: 0 }}>
+                      {b.component}: <Code style={{ overflowWrap: "anywhere" }}>{describeLocation(b.location)}</Code>
+                    </Text>
+                    <Button
+                      color="danger"
+                      variant="light"
+                      aria-label={`ブレークポイント ${b.id} を外す`}
+                      onClick={() => void onClear(b.id)}
+                    >
+                      外す
+                    </Button>
+                  </Group>
+                  <OverlapNote breakpoint={b} />
+                </Stack>
+              </Box>
+            ))}
+          </Box>
+        </Paper>
+      );
+  }
+}
+
+/** 観測する箇所と同じ行に置いたブレークポイントの知らせ（止まらないので1行ずらしてもらう）。重ならなければ何も出さない。 */
+function OverlapNote({ breakpoint }: { breakpoint: Breakpoint }) {
+  const notice = overlapNotice(breakpoint);
+  return notice ? (
+    <Alert color="warning" role="note" aria-label={`ブレークポイント ${breakpoint.id} の知らせ`}>
+      {notice}
+    </Alert>
+  ) : null;
+}
