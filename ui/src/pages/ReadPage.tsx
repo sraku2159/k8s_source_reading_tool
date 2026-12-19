@@ -1,4 +1,4 @@
-import { Alert, Anchor, Code, Divider, Group, Stack, Tabs, Text } from "@mantine/core";
+import { Alert, Anchor, Button, Code, Divider, Group, Stack, Tabs, Text } from "@mantine/core";
 import { useState, type CSSProperties } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Group as PanelGroup, Panel, Separator } from "react-resizable-panels";
@@ -10,7 +10,16 @@ import { Loading } from "./component/Loading";
 import { DefinitionPanel } from "./read/DefinitionPanel";
 import { definitionAt, type DefinitionLocation } from "./read/definitionView";
 import { NeighborList } from "./read/NeighborList";
-import { neighborSteps, panelParam, parseSidePanel, readUrl, sidePanels, type SidePanel } from "./read/readView";
+import {
+  frameParam,
+  neighborSteps,
+  panelParam,
+  parseFrameIndex,
+  parseSidePanel,
+  readUrl,
+  sidePanels,
+  type SidePanel,
+} from "./read/readView";
 import { ReadSource, useWrapPreference } from "./read/ReadSource";
 import { popLocation, pushLocation, startStack, type LocationStack, type SourceLocation } from "./read/sourceReading";
 import { useDefinitionHistory, type DefinitionHistoryControls } from "./read/useDefinitionHistory";
@@ -27,7 +36,9 @@ import { FrameVariables } from "./values/ValueTree";
  * 読む画面（docs/decisions/0023-goal-driven-reading.md の 2 と 7）。真ん中に今のステップのいちばん上のフレームの
  * ソースを出し、横のパネルに変数、前後のステップ、開いた定義をタブで出す。横のパネルは開いたままで、幅を変えられる。
  * 真ん中のソースから定義を開くと、真ん中のソースはそのままにして、横のパネルの「定義」タブに開く。
- * 開いているタブと定義は URL のクエリ（panel と def）に持つので、ブラウザで戻ったときと URL を渡したときも同じに開く。
+ * 「外へ出る」「中へ入る」で、記録したスタックの呼び出し元と呼び出し先のフレームに移れる。
+ * 開いているタブ、定義、フレームは URL のクエリ（panel、def、frame）に持つので、ブラウザで戻ったときと URL を渡したときも
+ * 同じに開く。
  */
 export function ReadPage() {
   const { traceId = "", stepId = "" } = useParams();
@@ -92,6 +103,17 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
       return next;
     });
   const { step } = view;
+  const frame = parseFrameIndex(params.get(frameParam), step.stack.length);
+  const selectFrame = (index: number) =>
+    setParams((p) => {
+      const next = new URLSearchParams(p);
+      if (index === 0) {
+        next.delete(frameParam);
+      } else {
+        next.set(frameParam, String(index));
+      }
+      return next;
+    });
   const navigate = useNavigate();
   usePageCommands(
     readCommands({
@@ -99,12 +121,17 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
       goToStep: (id) => void navigate(readUrl(traceId, id, panel), { viewTransition: true }),
       panel,
       selectPanel: select,
+      frame,
+      depth: step.stack.length,
+      selectFrame,
     }),
   );
   const definitions = useDefinitionHistory(step.id);
   const [wrap, setWrap] = useWrapPreference();
-  const start = topFrameStart(view);
-  const center = useCenterStack(step.id, "location" in start ? start.location : undefined);
+  const start = frameStart(view, frame);
+  // 別のフレームに移ったら、真ん中のソースの開いた位置の並びをそのフレームからやり直す。
+  const centerKey = `${step.id}:${frame}`;
+  const center = useCenterStack(centerKey, "location" in start ? start.location : undefined);
   const openInCenter =
     center && definitions.current?.component === step.component
       ? (location: DefinitionLocation) => center.push({ file: location.path, line: location.line })
@@ -115,10 +142,11 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
         {/* ソースのエディタがパネルの残りの高さいっぱいに広がるよう、パネルの高さに合わせる。 */}
         <Stack component="section" aria-label="今のステップのソース" gap="xs" pr="xs" h="100%">
           <StepHeading traceId={traceId} total={trace.steps.length} view={view} />
+          <FrameControls view={view} frame={frame} onSelect={selectFrame} />
           {"reason" in start ? <Text size="sm">{start.reason}</Text> : null}
           {center ? (
             <ReadSource
-              key={step.id}
+              key={centerKey}
               component={step.component}
               stack={center.stack}
               onBack={center.pop}
@@ -144,6 +172,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
           view={view}
           panel={panel}
           onSelect={select}
+          frame={frame}
           definitions={definitions}
           wrap={wrap}
           onOpenInCenter={openInCenter}
@@ -155,6 +184,8 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
 
 interface SideTabsProps extends ReadContentProps {
   panel: SidePanel;
+  /** 真ん中に開いているスタックのフレームの番号。「変数」タブはこのフレームの変数を出す。 */
+  frame: number;
   onSelect: (value: string | null) => void;
   definitions: DefinitionHistoryControls;
   wrap: boolean;
@@ -162,7 +193,7 @@ interface SideTabsProps extends ReadContentProps {
 }
 
 /** 横のパネルのタブ（変数、前後のステップ、定義）。 */
-function SideTabs({ traceId, trace, view, panel, onSelect, definitions, wrap, onOpenInCenter }: SideTabsProps) {
+function SideTabs({ traceId, trace, view, panel, onSelect, frame, definitions, wrap, onOpenInCenter }: SideTabsProps) {
   const { step } = view;
   return (
     <Tabs value={panel} onChange={onSelect} keepMounted={false} pl="xs" style={tabsStyle}>
@@ -174,7 +205,7 @@ function SideTabs({ traceId, trace, view, panel, onSelect, definitions, wrap, on
         ))}
       </Tabs.List>
       <Tabs.Panel value="variables" pt="xs">
-        <TopFrameValues key={step.id} traceId={traceId} view={view} />
+        <FrameValues key={step.id} traceId={traceId} view={view} frame={frame} />
       </Tabs.Panel>
       <Tabs.Panel value="steps" pt="xs">
         <Stack gap="sm">
@@ -216,19 +247,27 @@ function useCenterStack(stepId: string, start: SourceLocation | undefined): Cent
 const panelLabels: Record<SidePanel, string> = { variables: "変数", steps: "前後のステップ", definition: "定義" };
 
 /**
- * 読む画面で操作の一覧（Cmd+K）に足す操作。時間の順で前と次のステップに移る操作（端のステップでは片方だけ）と、
- * 横のパネルのタブを開く操作（今開いているタブは除く）。
+ * 読む画面で操作の一覧（Cmd+K）に足す操作。時間の順で前と次のステップに移る操作（端のステップでは片方だけ）、
+ * 記録したスタックの外へ出る・中へ入る操作（端のフレームでは片方だけ）、横のパネルのタブを開く操作（今開いている
+ * タブは除く）。
  */
 export function readCommands({
   neighbors,
   goToStep,
   panel,
   selectPanel,
+  frame,
+  depth,
+  selectFrame,
 }: {
   neighbors: { previous?: { id: string }; next?: { id: string } };
   goToStep: (stepId: string) => void;
   panel: SidePanel;
   selectPanel: (panel: SidePanel) => void;
+  /** 開いているスタックのフレームの番号と、スタックのフレームの数。 */
+  frame: number;
+  depth: number;
+  selectFrame: (index: number) => void;
 }): Command[] {
   const step = (side: "前" | "次", target: { id: string } | undefined): Command[] =>
     target
@@ -242,9 +281,34 @@ export function readCommands({
           },
         ]
       : [];
+  const frames: Command[] = [
+    ...(frame + 1 < depth
+      ? [
+          {
+            id: "read:frame:outer",
+            group: "このページ" as const,
+            label: "外へ出る（呼び出し元のフレームを開く）",
+            keywords: ["スタック", "フレーム", "呼び出し元"],
+            run: () => selectFrame(frame + 1),
+          },
+        ]
+      : []),
+    ...(frame > 0
+      ? [
+          {
+            id: "read:frame:inner",
+            group: "このページ" as const,
+            label: "中へ入る（呼び出し先のフレームを開く）",
+            keywords: ["スタック", "フレーム", "呼び出し先"],
+            run: () => selectFrame(frame - 1),
+          },
+        ]
+      : []),
+  ];
   return [
     ...step("前", neighbors.previous),
     ...step("次", neighbors.next),
+    ...frames,
     ...sidePanels
       .filter((p) => p !== panel)
       .map((p): Command => ({
@@ -255,6 +319,62 @@ export function readCommands({
         run: () => selectPanel(p),
       })),
   ];
+}
+
+/** フレームの関数の短い名前。名前が分からないときはそう書く。 */
+const frameName = (fn: string) => shortFunction(fn) || "（名前の分からない関数）";
+
+/**
+ * 記録したスタックをたどる操作（docs/decisions/0023-goal-driven-reading.md の 2）。「外へ出る」で呼び出し元の
+ * フレームに、「中へ入る」で呼び出し先のフレーム（いちばん上のフレームの側）に移る。真ん中のソースと「変数」タブが、
+ * 選んだフレームのものになる。スタックが1つ以下のときは出さない。
+ */
+function FrameControls({
+  view,
+  frame,
+  onSelect,
+}: {
+  view: StepView;
+  frame: number;
+  onSelect: (index: number) => void;
+}) {
+  const { stack } = view.step;
+  const current = stack[frame];
+  if (stack.length < 2 || !current) {
+    return null;
+  }
+  const outer = stack[frame + 1];
+  const inner = frame > 0 ? stack[frame - 1] : undefined;
+  return (
+    <Group role="group" aria-label="スタック" gap="xs" wrap="wrap">
+      <Text size="sm" aria-label="開いているフレーム" style={{ overflowWrap: "anywhere" }}>
+        <Text span inherit c="dimmed" ff="monospace">
+          フレーム {frame + 1} / {stack.length}{" "}
+        </Text>
+        <Code title={current.function}>{frameName(current.function)}</Code>
+      </Text>
+      <Group gap={4} ml="auto">
+        <Button
+          size="compact-sm"
+          variant="default"
+          disabled={!inner}
+          title={inner ? `呼び出し先の ${frameName(inner.function)} に移る` : undefined}
+          onClick={() => onSelect(frame - 1)}
+        >
+          中へ入る
+        </Button>
+        <Button
+          size="compact-sm"
+          variant="default"
+          disabled={!outer}
+          title={outer ? `呼び出し元の ${frameName(outer.function)} に移る` : undefined}
+          onClick={() => onSelect(frame + 1)}
+        >
+          外へ出る
+        </Button>
+      </Group>
+    </Group>
+  );
 }
 
 /** 今のステップの一言と、トレースのページで同じステップを開くリンク。 */
@@ -284,12 +404,12 @@ function StepHeading({ traceId, total, view }: { traceId: string; total: number;
 }
 
 /**
- * ステップのいちばん上のフレーム（観測した関数）のソースの位置。ファイルが分からないときは、ソースを出せない理由を
- * 返す。
+ * ステップのスタックの index 番目のフレームのソースの位置。0 がいちばん上のフレーム（観測した関数）。ファイルが
+ * 分からないときは、ソースを出せない理由を返す。
  */
-function topFrameStart(view: StepView): { location: SourceLocation } | { reason: string } {
+function frameStart(view: StepView, index: number): { location: SourceLocation } | { reason: string } {
   const { step } = view;
-  const frame = step.stack[0];
+  const frame = step.stack[index];
   if (step.lost > 0n) {
     return { reason: "取りこぼしたイベントのステップには、スタックがありません。" };
   }
@@ -302,16 +422,16 @@ function topFrameStart(view: StepView): { location: SourceLocation } | { reason:
   return { location: { file: frame.file, line: Number(frame.line) } };
 }
 
-/** いちばん上のフレームの引数とローカル変数。 */
-function TopFrameValues({ traceId, view }: { traceId: string; view: StepView }) {
+/** スタックの index 番目のフレームの引数とローカル変数。 */
+function FrameValues({ traceId, view, frame: index }: { traceId: string; view: StepView; frame: number }) {
   const { step } = view;
   const values = useStepValues(traceId, step.id, view.recording);
-  const frame = step.stack[0];
+  const frame = step.stack[index];
   if (step.lost > 0n || !frame) {
     return <Text size="sm">スタックがないので、変数はありません。</Text>;
   }
-  const name = shortFunction(frame.function) || "（名前の分からない関数）";
-  const frameValues = values.state === "loaded" ? frameValuesAt(values.values, 0) : undefined;
+  const name = frameName(frame.function);
+  const frameValues = values.state === "loaded" ? frameValuesAt(values.values, index) : undefined;
   return (
     <Stack component="section" aria-label="今のフレームの変数" gap="xs">
       <Text size="sm">

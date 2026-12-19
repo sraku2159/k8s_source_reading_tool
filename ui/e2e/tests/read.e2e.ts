@@ -183,6 +183,22 @@ test("長い行を折り返すかを切り替えられ、開き直しても同�
   expect(errors).toEqual([]);
 });
 
+test("「外へ出る」で呼び出し元のフレームのソースを開き、「中へ入る」で戻る", async ({ page }) => {
+  const errors = collectErrors(page);
+  const center = await openRead(page);
+  const stack = center.getByRole("group", { name: "スタック" });
+  await stack.getByRole("button", { name: "外へ出る" }).click();
+  await expect(shownLocation(center, "/usr/local/go/src/runtime/asm_arm64.s", 1223)).toBeVisible();
+  await expect(editorIn(center)).toBeVisible();
+  await expect(page).toHaveURL(/[?&]frame=1(&|$)/);
+  await expect(stack.getByRole("button", { name: "外へ出る" })).toBeDisabled();
+
+  await stack.getByRole("button", { name: "中へ入る" }).click();
+  await expect(shownLocation(center, stepFile, stepLine)).toBeVisible();
+  await expect(page).not.toHaveURL(/frame=/);
+  expect(errors).toEqual([]);
+});
+
 test("明るい色と暗い色を切り替えると、エディタの色も変わり、開き直しても同じになる", async ({ page }) => {
   const errors = collectErrors(page);
   const center = await openRead(page);
