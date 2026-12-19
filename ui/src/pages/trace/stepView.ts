@@ -1,4 +1,4 @@
-import type { CorrelationKey, Step } from "../../gen/trace/v1/trace_pb";
+import type { Access, CorrelationKey, Step } from "../../gen/trace/v1/trace_pb";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 
 /** 根拠の値の1つの表示。label は値の種類の名前。 */
@@ -37,11 +37,15 @@ export function describeBasis(key: CorrelationKey): BasisPart[] {
   return [{ label: keyLabels[key.kind] ?? key.kind, value: key.value }];
 }
 
-/** ステップの、トレースの中の位置。order は記録した順の番号（1から）。 */
+/**
+ * 関連付けの相手。トレースのステップなら order（記録した順の番号、1から）と step を、Service へのアクセスなら access を
+ * 持つ。どちらでもなければ（トレースにない相手）、id だけを持つ。
+ */
 export interface StepRef {
   id: string;
   order?: number;
   step?: Step;
+  access?: Access;
 }
 
 /** このステップとほかのステップの関連付け。direction は、相手がこのステップの前（from）か次（to）か。 */
@@ -66,7 +70,8 @@ export interface StepView {
 
 /**
  * トレースのうち、ステップ stepId に関わるものを、ステップのページに出す形にする。トレースにないステップなら
- * undefined。関連付けの相手がトレースにないときは、相手の ID だけを持たせる。
+ * undefined。関連付けの相手が Service へのアクセス（ステップではないので記録した順の番号がない）なら、アクセスを
+ * 持たせてステップの相手の後に並べる。相手がトレースにないときは、相手の ID だけを持たせる。
  */
 export function buildStepView(trace: Trace, stepId: string): StepView | undefined {
   const index = trace.steps.findIndex((s) => s.id === stepId);
@@ -75,7 +80,11 @@ export function buildStepView(trace: Trace, stepId: string): StepView | undefine
     return undefined;
   }
   const orders = new Map(trace.steps.map((s, i) => [s.id, { step: s, order: i + 1 }]));
-  const ref = (id: string): StepRef => ({ id, ...orders.get(id) });
+  const accesses = new Map(trace.accesses.map((a) => [a.id, a]));
+  const ref = (id: string): StepRef => {
+    const access = accesses.get(id);
+    return access ? { id, access } : { id, ...orders.get(id) };
+  };
   const byOrder = (a: StepLinkView, b: StepLinkView) =>
     (a.other.order ?? Number.MAX_SAFE_INTEGER) - (b.other.order ?? Number.MAX_SAFE_INTEGER);
   const links = trace.result?.links ?? [];
