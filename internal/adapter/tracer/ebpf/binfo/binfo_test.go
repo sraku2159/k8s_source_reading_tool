@@ -378,6 +378,10 @@ func TestShortTypeName(t *testing.T) {
 		"main.owner":                      "main.owner",
 		"**k8s.io/api/apps/v1.Deployment": "**v1.Deployment",
 		"int":                             "int",
+		// スライスや map の型は短くしない（要素の型の *core.Pod と見分けられなくなる）。
+		"*[]k8s.io/kubernetes/pkg/apis/core.Pod":     "*[]k8s.io/kubernetes/pkg/apis/core.Pod",
+		"map[string]k8s.io/api/core/v1.Pod":          "map[string]k8s.io/api/core/v1.Pod",
+		"[]*k8s.io/kubernetes/pkg/apis/core.Service": "[]*k8s.io/kubernetes/pkg/apis/core.Service",
 	} {
 		if got := binfo.ShortTypeName(in); got != want {
 			t.Errorf("ShortTypeName(%q) = %q, want %q", in, got, want)
