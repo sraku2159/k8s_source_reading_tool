@@ -17,8 +17,8 @@ import (
 
 // Probes は、観測する箇所の一覧と、足す・外す・戻す（usecase.ProbeEditor が満たす、#399）。
 type Probes interface {
-	List(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]usecase.ListedProbe, error)
-	Set(ctx context.Context, p domain.Probe, src domain.ResolvedSource) error
+	List(ctx context.Context, component domain.ComponentName, build domain.BuildSource) ([]usecase.ListedProbe, error)
+	Set(ctx context.Context, p domain.Probe, build domain.BuildSource) error
 	Remove(ctx context.Context, component domain.ComponentName, id domain.ProbeID) error
 	Restore(ctx context.Context, component domain.ComponentName, id domain.ProbeID) error
 }
@@ -97,10 +97,11 @@ func (s probeService) RestoreProbe(ctx context.Context, req *connect.Request[uiv
 	return connect.NewResponse(&uiv1.RestoreProbeResponse{Change: change}), nil
 }
 
-// source は、component を最後にビルドした参照先を返す。まだビルドしていなければ domain.ErrNotReady を包んで返す。
-func (s probeService) source(component domain.ComponentName) (domain.ResolvedSource, error) {
+// source は、component を最後にビルドしたソース（参照先と、重ねた書き換えの版）を返す。まだビルドしていなければ
+// domain.ErrNotReady を包んで返す。
+func (s probeService) source(component domain.ComponentName) (domain.BuildSource, error) {
 	if component == "" {
-		return domain.ResolvedSource{}, fmt.Errorf("probes: component is required: %w", domain.ErrInvalidArgument)
+		return domain.BuildSource{}, fmt.Errorf("probes: component is required: %w", domain.ErrInvalidArgument)
 	}
 	var sources []usecase.ComponentSource
 	if s.sources != nil {
@@ -108,9 +109,9 @@ func (s probeService) source(component domain.ComponentName) (domain.ResolvedSou
 	}
 	i := slices.IndexFunc(sources, func(c usecase.ComponentSource) bool { return c.Component == component })
 	if i < 0 {
-		return domain.ResolvedSource{}, fmt.Errorf("probes of %s: the component has not been built yet: %w", component, domain.ErrNotReady)
+		return domain.BuildSource{}, fmt.Errorf("probes of %s: the component has not been built yet: %w", component, domain.ErrNotReady)
 	}
-	return sources[i].Source.Build.Resolved, nil
+	return sources[i].Source.Build, nil
 }
 
 // probeChange は、変更の結果 err を応答に直す。変更は持ったが記録の途中のトレースに反映できなかった

@@ -39,11 +39,10 @@ func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.Tr
 		return nil, nil, err
 	}
 	recorder, err := usecase.NewRecorder(usecase.RecorderConfig{
-		Tracer: tracer,
-		Probes: probes,
-		Rules:  rules,
-
+		Tracer:      tracer,
+		Probes:      probes,
 		EditedLines: lines,
+		Rules:       rules,
 		Store:       store,
 		Objects:     objects,
 		Events:      events,
@@ -68,7 +67,7 @@ func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.Tr
 	if err != nil {
 		return nil, nil, err
 	}
-	editor, err := usecase.NewProbeEditor(probes, tracing)
+	editor, err := usecase.NewProbeEditor(probes, tracing, usecase.WithProbeEditorEditedLines(lines))
 	if err != nil {
 		return nil, nil, err
 	}

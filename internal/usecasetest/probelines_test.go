@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"testing"
 
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
@@ -157,5 +158,76 @@ func TestBreakpointsOverlapInTheEditedVersion(t *testing.T) {
 		if !slices.Equal(info.Overlaps, c.want) {
 			t.Errorf("Set line %d: Overlaps = %v, want %v", c.line, info.Overlaps, c.want)
 		}
+	}
+}
+
+// noReload は、記録の途中への反映をしない usecase.ProbeReloader。
+type noReload struct{}
+
+func (noReload) ReloadProbes(context.Context) error { return nil }
+
+// TestProbeEditorTakesLinesOfTheEditedVersion は、書き換えた版を重ねてビルドしたコンポーネントで、読む画面（版の中身の
+// 行）から足した行の観測を、コミットの行に戻して持ち、記録では同じ版の中身の行に付けることを確かめる。一覧も
+// 版の中身の行で返す。
+func TestProbeEditorTakesLinesOfTheEditedVersion(t *testing.T) {
+	ctx := t.Context()
+	target, lines := editedTarget(t)
+	overrides := usecase.NewProbeOverrides(probefake.New(plProbes[0]))
+	editor, err := usecase.NewProbeEditor(overrides, noReload{}, usecase.WithProbeEditorEditedLines(lines))
+	if err != nil {
+		t.Fatal(err)
+	}
+	build := domain.BuildSource{Resolved: target.Source, Edit: target.Edit}
+	// 版の7行目（}）。コミットでは6行目。
+	added := domain.Probe{ID: "added-close", Component: kcm, Function: plFunc, File: plFile, Line: 7, Detail: domain.DetailStep, StepKind: "added-close"}
+	if err := editor.Set(ctx, added, build); err != nil {
+		t.Fatal(err)
+	}
+	// 版で書き換えた行（c()）と足した行（コメント）には足せない。
+	for _, line := range []int{6, 3} {
+		p := added
+		p.ID, p.Line = domain.ProbeID("rewritten-"+string(rune('0'+line))), line
+		if err := editor.Set(ctx, p, build); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("Set on version line %d: err = %v, want ErrInvalidArgument", line, err)
+		}
+	}
+
+	listed, err := editor.List(ctx, kcm, build)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, l := range listed {
+		got = append(got, string(l.Probe.ID)+":"+strconv.Itoa(l.Probe.Line))
+	}
+	if want := []string{"line-a:5", "added-close:7"}; !slices.Equal(got, want) {
+		t.Errorf("List = %q, want %q (lines of the edited version)", got, want)
+	}
+	// 版を重ねずにビルドしたときは、コミットの行で返す。
+	listed, err = editor.List(ctx, kcm, domain.BuildSource{Resolved: target.Source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = got[:0]
+	for _, l := range listed {
+		got = append(got, string(l.Probe.ID)+":"+strconv.Itoa(l.Probe.Line))
+	}
+	if want := []string{"line-a:4", "added-close:6"}; !slices.Equal(got, want) {
+		t.Errorf("List without the edit = %q, want %q (lines of the commit)", got, want)
+	}
+
+	tracer := tracerfake.New(plKCM)
+	rec := newRecorder(t, usecase.RecorderConfig{Tracer: tracer, Probes: overrides, Store: storefake.New(), EditedLines: lines})
+	recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{target})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracer.Run(plKCM, tracerfake.Call{Function: plFunc, Goroutine: 1, Lines: []tracerfake.Line{{File: plFile, Line: 7}}})
+	tr, err := recording.Stop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tr.Steps) != 1 || tr.Steps[0].Kind != "added-close" || tr.Steps[0].Stack[0].Line != 7 {
+		t.Errorf("steps = %+v, want one added-close step on version line 7", tr.Steps)
 	}
 }

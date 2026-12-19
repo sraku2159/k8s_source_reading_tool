@@ -166,9 +166,9 @@ func TestProbeEditorAppliesWhileRecording(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake.Run(kcmProcess, tracerfake.Call{Function: fnProcessNext, Goroutine: 21})
-	mustDo(t, s.editor.Set(ctx, addedProcessNext, deploymentHeader.Source))
+	mustDo(t, s.editor.Set(ctx, addedProcessNext, domain.BuildSource{Resolved: deploymentHeader.Source}))
 	mustDo(t, s.editor.Remove(ctx, kcm, builtin.ProbeKCMDeploymentSync))
-	mustDo(t, s.editor.Set(ctx, addedTxn, deploymentHeader.Source))
+	mustDo(t, s.editor.Set(ctx, addedTxn, domain.BuildSource{Resolved: deploymentHeader.Source}))
 	fake.Run(kcmProcess, tracerfake.Call{Function: fnProcessNext, Goroutine: 21})
 	fake.Run(kcmProcess, syncDeployment("default/web"))
 	fake.Run(kcmProcess, workqueueAdd("default/web"))
@@ -207,13 +207,13 @@ func TestProbeEditorKeepsChangeWhenNotApplied(t *testing.T) {
 		t.Fatal(err)
 	}
 	failing.setFailing(true)
-	if err := s.editor.Set(ctx, addedProcessNext, deploymentHeader.Source); !errors.Is(err, usecase.ErrProbesNotApplied) {
+	if err := s.editor.Set(ctx, addedProcessNext, domain.BuildSource{Resolved: deploymentHeader.Source}); !errors.Is(err, usecase.ErrProbesNotApplied) {
 		t.Errorf("Set while SetProbes fails = %v, want ErrProbesNotApplied", err)
 	}
 	if got := probeIDs(t, s.overrides, deploymentHeader.Source); !containsID(got, "kcm-process-next") {
 		t.Errorf("ProbesFor after a failed apply = %v, want the added probe kept", got)
 	}
-	if err := s.editor.Set(ctx, domain.Probe{ID: "x"}, deploymentHeader.Source); !errors.Is(err, domain.ErrInvalidArgument) || errors.Is(err, usecase.ErrProbesNotApplied) {
+	if err := s.editor.Set(ctx, domain.Probe{ID: "x"}, domain.BuildSource{Resolved: deploymentHeader.Source}); !errors.Is(err, domain.ErrInvalidArgument) || errors.Is(err, usecase.ErrProbesNotApplied) {
 		t.Errorf("Set of an invalid probe = %v, want only ErrInvalidArgument", err)
 	}
 	// 次の変更で反映できれば、前の変更も一緒に効く。

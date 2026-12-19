@@ -116,7 +116,7 @@ func (r *Recorder) probesFor(ctx context.Context, t Target) ([]domain.Probe, err
 	if err != nil {
 		return nil, fmt.Errorf("probes for %s: %w", t.Process.Component, err)
 	}
-	moved, _, err := r.lines.Move(ctx, t, probes)
+	moved, _, err := r.lines.Move(ctx, t.Source, t.Edit, probes)
 	if err != nil {
 		return nil, fmt.Errorf("probes for %s: %w", t.Process.Component, err)
 	}

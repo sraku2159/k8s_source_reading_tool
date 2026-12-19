@@ -450,7 +450,7 @@ func (b *Breakpoints) overlaps(ctx context.Context, component domain.ComponentNa
 	}
 	probes, err := b.probes.ProbesFor(ctx, component, targets[i].Source)
 	if err == nil {
-		probes, _, err = b.lines.Move(ctx, targets[i], probes)
+		probes, _, err = b.lines.Move(ctx, targets[i].Source, targets[i].Edit, probes)
 	}
 	if err != nil {
 		b.onError(fmt.Errorf("check probes on the breakpoint line in %s: %w", component, err))
