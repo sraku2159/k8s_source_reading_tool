@@ -28,6 +28,9 @@ type BreakpointsConfig struct {
 	// Probes は、記録に使う観測する箇所の定義。行で置くブレークポイントが観測する箇所の行と重なるかを確かめるのに
 	// 使う（BreakpointInfo.Overlaps）。nil なら確かめない。
 	Probes port.ProbeCatalog
+	// EditedLines は、書き換えた版を重ねてビルドしたプロセスで、観測する箇所の行を版の中身の行に移して比べる
+	// （ブレークポイントの行は版の中身の行）。nil なら移さない。
+	EditedLines *EditedProbeLines
 }
 
 // BreakpointInfo は置いたブレークポイント。
@@ -87,6 +90,7 @@ type Breakpoints struct {
 	now      func() time.Time
 	onError  func(error)
 	probes   port.ProbeCatalog
+	lines    *EditedProbeLines
 
 	// mu は下のすべてを守る。デバッガの操作（取り付け、置く、外す、続き）も mu を持ったまま行い、操作と配信の
 	// 順序をそろえる。スタックと値の読み込みは時間がかかりうるので、mu を放してから行う。
@@ -128,6 +132,7 @@ func NewBreakpoints(cfg BreakpointsConfig) (*Breakpoints, error) {
 		now:      cfg.Now,
 		onError:  cfg.OnError,
 		probes:   cfg.Probes,
+		lines:    cfg.EditedLines,
 		entries:  map[domain.BreakpointID]*breakpointEntry{},
 		attached: map[domain.ComponentName]*attachment{},
 	}
@@ -444,6 +449,9 @@ func (b *Breakpoints) overlaps(ctx context.Context, component domain.ComponentNa
 		return nil
 	}
 	probes, err := b.probes.ProbesFor(ctx, component, targets[i].Source)
+	if err == nil {
+		probes, _, err = b.lines.Move(ctx, targets[i].Source, targets[i].Edit, probes)
+	}
 	if err != nil {
 		b.onError(fmt.Errorf("check probes on the breakpoint line in %s: %w", component, err))
 		return nil

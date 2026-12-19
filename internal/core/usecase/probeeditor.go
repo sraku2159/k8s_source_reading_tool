@@ -19,32 +19,79 @@ var ErrProbesNotApplied = errors.New("probe change kept but not applied to the r
 
 // ProbeEditor は、観測する箇所を足す・外す・戻す操作を受け、ProbeOverrides を変えてから、記録の途中なら
 // そのトレースにすぐ反映するユースケース（#399）。UI の口はこれを呼ぶ。プロセスは止めない。
+//
+// 書き換えた版を重ねてビルドしたコンポーネント（BuildSource.Edit）では、読む画面は版の中身の行で開くので、
+// WithProbeEditorEditedLines を渡すと、行の観測を版の中身の行で受け取ってコミットの行に戻して持ち、一覧では版の
+// 中身の行に移して返す。
 type ProbeEditor struct {
 	overrides *ProbeOverrides
 	reloader  ProbeReloader
+	lines     *EditedProbeLines
+}
+
+// ProbeEditorOption は、NewProbeEditor に渡す任意の設定。
+type ProbeEditorOption func(*ProbeEditor)
+
+// WithProbeEditorEditedLines は、書き換えた版の行とコミットの行を移し合うものを渡す（Recorder の EditedLines と
+// 同じもの）。渡さなければ、行はいつもコミットの行として扱う。
+func WithProbeEditorEditedLines(lines *EditedProbeLines) ProbeEditorOption {
+	return func(e *ProbeEditor) { e.lines = lines }
 }
 
 // NewProbeEditor は ProbeEditor を返す。overrides は Recorder の Probes に渡したものと同じにする（そうでないと、
 // 変えた定義が記録に効かない）。入力に欠けがあれば error を返す。
-func NewProbeEditor(overrides *ProbeOverrides, reloader ProbeReloader) (*ProbeEditor, error) {
+func NewProbeEditor(overrides *ProbeOverrides, reloader ProbeReloader, opts ...ProbeEditorOption) (*ProbeEditor, error) {
 	switch {
 	case overrides == nil:
 		return nil, errors.New("probe editor: missing ProbeOverrides")
 	case reloader == nil:
 		return nil, errors.New("probe editor: missing ProbeReloader")
 	}
-	return &ProbeEditor{overrides: overrides, reloader: reloader}, nil
+	e := &ProbeEditor{overrides: overrides, reloader: reloader}
+	for _, o := range opts {
+		o(e)
+	}
+	return e, nil
 }
 
-// List は ProbeOverrides.List。
-func (e *ProbeEditor) List(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]ListedProbe, error) {
-	return e.overrides.List(ctx, component, src)
+// List は、build でビルドしたコンポーネントの ProbeOverrides.List。build に書き換えた版を重ねていれば、版が書き換えた
+// ファイルの行の観測を版の中身の行に移して返す。版で書き換えた行と消した行の観測は、版の中身に対応する行がないので
+// Line を 0 にして返す（この版の記録には付けない。Recorder の EditedLines）。
+func (e *ProbeEditor) List(ctx context.Context, component domain.ComponentName, build domain.BuildSource) ([]ListedProbe, error) {
+	listed, err := e.overrides.List(ctx, component, build.Resolved)
+	if err != nil {
+		return nil, err
+	}
+	probes := make([]domain.Probe, len(listed))
+	for i, l := range listed {
+		probes[i] = l.Probe
+	}
+	maps, err := e.lines.lineMaps(ctx, build.Resolved, build.Edit, probes)
+	if err != nil {
+		return nil, fmt.Errorf("list probes of %s: %w", component, err)
+	}
+	for i := range listed {
+		p, ok := forwardProbeLine(listed[i].Probe, maps)
+		if !ok {
+			// 版の中身に対応する行がない。コミットの行のまま返すと、一覧から直して Set に送り返したときに版の行と
+			// みなされて別の行にずれるので、行を 0 にして返す（Set は 0 の行を受け付けない）。
+			p.Line = 0
+		}
+		listed[i].Probe = p
+	}
+	return listed, nil
 }
 
 // Set は定義を足して（ProbeOverrides.Set）、記録の途中なら反映する。定義の誤りは ProbeOverrides.Set のもの。
+// build に書き換えた版を重ねていれば、行の観測の行は版の中身の行とみなし、コミットの行に戻して持つ。版で書き換えた
+// 行と足した行は domain.ErrInvalidArgument を包んで返す（EditedProbeLines.Back）。
 // 反映に失敗したら、変更は持ったまま ErrProbesNotApplied を包んで返す。
-func (e *ProbeEditor) Set(ctx context.Context, p domain.Probe, src domain.ResolvedSource) error {
-	if err := e.overrides.Set(ctx, p, src); err != nil {
+func (e *ProbeEditor) Set(ctx context.Context, p domain.Probe, build domain.BuildSource) error {
+	p, err := e.lines.Back(ctx, build.Resolved, build.Edit, p)
+	if err != nil {
+		return err
+	}
+	if err := e.overrides.Set(ctx, p, build.Resolved); err != nil {
 		return err
 	}
 	return e.apply(ctx, fmt.Sprintf("set probe %s %s", p.Component, p.ID))
