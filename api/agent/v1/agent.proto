@@ -5,7 +5,7 @@
 // Connect か gRPC のライブラリで話せるようにする。
 //
 // 誤りは Connect の誤りの種類で返す（not_found、invalid_argument、failed_precondition、already_exists など）。
-// 長く続く流れ（States、Logs、TraceEvents、Stopped、CaptureEvents）は、15 秒ごとに heartbeat を送り、45 秒何も来なければ
+// 長く続く流れ（States、Logs、TraceEvents、Stopped、CaptureEvents、NetEvents）は、15 秒ごとに heartbeat を送り、45 秒何も来なければ
 // 読み手は切れたとみなす。
 syntax = "proto3";
 
@@ -14,6 +14,7 @@ package kaidoku.agent.v1;
 import "common/v1/common.proto";
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
+import "trace/v1/trace.proto";
 
 // AgentService は、箱に置いたコンポーネントの操作と、追跡とデバッガの取り付けと、スナップショット。
 service AgentService {
@@ -117,6 +118,17 @@ service AgentService {
   rpc OpenCapture(OpenCaptureRequest) returns (OpenCaptureResponse);
   // DeleteCapture は、写しを消す。なければ not_found。
   rpc DeleteCapture(DeleteCaptureRequest) returns (DeleteCaptureResponse);
+
+  // ---- 接続の観測（docs/decisions/0030-service-access-events.md の案D、port.NetObserver）。取り付ける相手は
+  // プロセスではなく、コンポーネントのコンテナの network namespace ----
+
+  // AttachNet は、コンポーネントのコンテナの network namespace に接続の観測を取り付け、その ID を返す。箱に接続の
+  // 観測の仕組みがなければ failed_precondition、箱が知らないコンポーネントなら not_found。
+  rpc AttachNet(AttachNetRequest) returns (AttachNetResponse);
+  // NetEvents は、宛先が書き換わった接続と、読み手の遅れで捨てた数の知らせを流す。取り付けを外すと流れは終わる。
+  rpc NetEvents(NetEventsRequest) returns (stream NetEventsResponse);
+  // DetachNet は、接続の観測を外し、ID を忘れる。
+  rpc DetachNet(DetachNetRequest) returns (DetachNetResponse);
 }
 
 // Heartbeat は、流れが生きていることを知らせる空のメッセージ。
@@ -257,6 +269,28 @@ message Event {
   repeated kaidoku.common.v1.FrameValues values = 7;
   map<string, string> extracted = 8;
   int64 lost = 9;
+}
+
+// NetEvent は、接続の観測が流すもの（domain.NetEvent）。access と lost のどちらか1つだけを持つ。
+message NetEvent {
+  oneof kind {
+    NetAccess access = 1;
+    NetLost lost = 2;
+  }
+}
+
+// NetAccess は、宛先が書き換わった接続を1つ観測したこと（domain.Access）。flow はトレースの保存と同じ形にする。
+message NetAccess {
+  string component = 1;
+  google.protobuf.Timestamp time = 2;
+  kaidoku.trace.v1.FlowFacts flow = 3;
+}
+
+// NetLost は、読み手の遅れで溜めきれずに捨てた数の知らせ（domain.LostEvents）。count は1以上。
+message NetLost {
+  string component = 1;
+  google.protobuf.Timestamp time = 2;
+  int64 count = 3;
 }
 
 // Location は、ソースの位置（domain.Location）。
@@ -651,3 +685,25 @@ message DeleteCaptureRequest {
   string capture_id = 1;
 }
 message DeleteCaptureResponse {}
+
+message AttachNetRequest {
+  string component = 1;
+}
+message AttachNetResponse {
+  string net_id = 1;
+}
+
+message NetEventsRequest {
+  string net_id = 1;
+}
+message NetEventsResponse {
+  oneof message {
+    NetEvent event = 1;
+    Heartbeat heartbeat = 2;
+  }
+}
+
+message DetachNetRequest {
+  string net_id = 1;
+}
+message DetachNetResponse {}
