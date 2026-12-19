@@ -38,7 +38,7 @@ describe("Layout", () => {
     const nav = await screen.findByRole("navigation", { name: "ページ" });
     fireEvent.click(within(nav).getByRole("link", { name: "全体図" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
-    const back = await within(nav).findByRole("link", { name: "「ステップ s1 を読む」に戻る" });
+    const back = await within(nav).findByRole("link", { name: "「ID s1 のステップを読む」に戻る" });
     expect(back.getAttribute("href")).toBe("/traces/t1/read/s1?panel=values");
     expect(back.textContent).toContain("ゴールに戻る");
     fireEvent.click(back);

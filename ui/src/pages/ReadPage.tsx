@@ -59,7 +59,7 @@ function ReadBody({ traceId, stepId }: { traceId: string; stepId: string }) {
     case "loaded": {
       const view = buildStepView(trace.trace, stepId);
       if (!view) {
-        return <Text size="sm">このトレースに、ステップ {stepId} はありません。</Text>;
+        return <Text size="sm">このトレースに、ID {stepId} のステップはありません。</Text>;
       }
       // 別のステップに移っても横のパネルの幅を保つため、作り直すのはソースと値だけにする（key）。
       return <ReadContent traceId={traceId} trace={trace.trace} view={view} />;

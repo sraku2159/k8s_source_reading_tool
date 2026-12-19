@@ -299,7 +299,7 @@ describe("describeAccessTarget and describeAccessSource", () => {
   });
 
   it("describes only the known hooks", () => {
-    expect(describeFlowHook("prerouting")).toBe("Node の外から来た接続");
+    expect(describeFlowHook("prerouting")).toBe("Node に入ってきた接続（Node の上の Pod か、Node の外から）");
     expect(describeFlowHook("local-out")).toBe("Node の中のプロセスから出た接続");
     expect(describeFlowHook("")).toBe("");
   });

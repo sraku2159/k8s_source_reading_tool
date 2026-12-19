@@ -109,7 +109,7 @@ describe("StepPage", () => {
 
     fireEvent.click(within(after).getByRole("link", { name: "ステップ 3" }));
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/t1/steps/s3"));
-    expect(screen.getByRole("heading", { name: "ステップ s3" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "ID s3 のステップ" })).toBeTruthy();
     expect(
       within(screen.getByRole("region", { name: "関連付け" })).getByLabelText("前のステップ ステップ 2"),
     ).toBeTruthy();
@@ -235,7 +235,7 @@ describe("StepPage", () => {
 
     await act(() => router.navigate("/traces/t1/steps/nope"));
     expect(screen.getByRole("region", { name: "ステップ" }).textContent).toContain(
-      "このトレースに、ステップ nope はありません。",
+      "このトレースに、ID nope のステップはありません。",
     );
   });
 
@@ -327,7 +327,7 @@ describe("StepPage", () => {
       getTrace: () => ({ trace: { id: "t1", steps: [{ id: "s1", component: "kube-apiserver" }] } }),
       getStepValues,
     });
-    expect(await screen.findByText("このトレースに、ステップ s9 はありません。")).toBeTruthy();
+    expect(await screen.findByText("このトレースに、ID s9 のステップはありません。")).toBeTruthy();
     await vi.waitFor(() => expect(feed.opened).toBe(1));
     act(() =>
       feed.push("trace-step", {
@@ -354,6 +354,6 @@ describe("StepPage", () => {
     open("/traces/t1/steps/s1", { getTrace: () => ({}) });
     expect(await screen.findByRole("alert")).toBeTruthy();
     const page = screen.getByRole("region", { name: "ステップ" });
-    expect(page.textContent).toBe("ステップ s1");
+    expect(page.textContent).toBe("ID s1 のステップ");
   });
 });

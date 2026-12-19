@@ -41,7 +41,7 @@ Service へのアクセス（実験 0025 の natwatch が取る「元の宛先 �
     | 項目 | 中身 |
     | --- | --- |
     | Protocol | `tcp`、`udp`、`sctp` |
-    | Hook | `prerouting` か `local-out`（Node の外から来たか、Node の中から出たか） |
+    | Hook | `prerouting` か `local-out`（Node に入ってきたか、Node の中のプロセスから出たか。Node の上の Pod から送った接続も、veth を通って Node に入るので prerouting になる） |
     | Original | 元の向きの組（送り元の IP:port → 宛先の IP:port）。宛先が ClusterIP:port |
     | Reply | 返事の向きの組（送り元の IP:port → 宛先の IP:port）。送り元が届いた Pod の IP:port |
 

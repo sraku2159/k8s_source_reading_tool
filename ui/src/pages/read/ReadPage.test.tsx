@@ -80,7 +80,7 @@ describe("ReadPage", () => {
       { component: "kube-controller-manager", file: "pkg/controller/deployment/deployment_controller.go", line: 590n },
     ]);
     const goal = screen.getByRole("navigation", { name: "ゴール" }).querySelector('[aria-current="page"]');
-    expect(goal?.textContent).toBe("ステップ s2 を読む");
+    expect(goal?.textContent).toBe("ID s2 のステップを読む");
     expect(within(center).getByRole("link", { name: "トレースの中で開く" }).getAttribute("href")).toBe(
       "/traces/t1/steps/s2",
     );
@@ -184,7 +184,7 @@ describe("ReadPage", () => {
     const { router } = open("/traces/t1/read/s1?panel=steps");
     expect((await screen.findByRole("tab", { name: "前後のステップ" })).getAttribute("aria-selected")).toBe("true");
     await act(() => router.navigate("/traces/t1/read/nope"));
-    expect(await screen.findByText("このトレースに、ステップ nope はありません。")).toBeTruthy();
+    expect(await screen.findByText("このトレースに、ID nope のステップはありません。")).toBeTruthy();
   });
 
   describe("definition tab", () => {

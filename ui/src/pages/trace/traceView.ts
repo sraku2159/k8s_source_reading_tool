@@ -301,7 +301,7 @@ export function describeAccessSource(access: Access): string {
 export function describeFlowHook(hook: string): string {
   switch (hook) {
     case "prerouting":
-      return "Node の外から来た接続";
+      return "Node に入ってきた接続（Node の上の Pod か、Node の外から）";
     case "local-out":
       return "Node の中のプロセスから出た接続";
     default:
