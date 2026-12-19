@@ -263,7 +263,8 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 			return fail(fmt.Errorf("set probes for %s: %w", p.target.Process.Component, err))
 		}
 	}
-	for _, c := range componentsOf(targets) {
+	components := componentsOf(targets)
+	for _, c := range components {
 		s, err := r.attachNet(ctx, c)
 		if err != nil {
 			return fail(err)
@@ -277,7 +278,7 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 		return fail(fmt.Errorf("create trace: %w", err))
 	}
 	if r.net != nil && len(nets) == 0 {
-		r.onError(fmt.Errorf("record trace %s: net observer attached to none of %v: %w", id, componentsOf(targets), domain.ErrNotFound))
+		r.onError(fmt.Errorf("record trace %s: net observer attached to none of %v: %w", id, components, domain.ErrNotFound))
 	}
 
 	rec := &Recording{

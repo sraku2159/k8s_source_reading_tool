@@ -186,6 +186,28 @@ func TestRecordFailsWhenNetObserverFails(t *testing.T) {
 	}
 }
 
+// 関数の観測する箇所の定義がないコンポーネントでも、接続の観測の取り付けに失敗したら（domain.ErrNotFound 以外）、
+// 記録を始めない（定義のあるコンポーネントと同じ決まり、#668）。
+func TestRecordFailsWhenNetObserverFailsWithoutProbes(t *testing.T) {
+	ctx := context.Background()
+	store := storefake.New()
+	proxyProcess := domain.Process{Component: "kube-proxy", PID: 200, BinaryPath: "/bin/kube-proxy"}
+	rec := newRecorder(t, usecase.RecorderConfig{
+		Tracer: tracerfake.New(kcmProcess, proxyProcess), Probes: probefake.New(kcmProbes...), Store: store, Net: failingNet{},
+	})
+	targets := []usecase.Target{{Process: kcmProcess}, {Process: proxyProcess}}
+	if _, err := rec.Start(ctx, deploymentHeader, targets); !errors.Is(err, errNetDown) {
+		t.Fatalf("Start = %v, want %v", err, errNetDown)
+	}
+	traces, err := store.List(ctx, domain.TraceFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(traces) != 0 {
+		t.Errorf("Start left %d traces", len(traces))
+	}
+}
+
 // gatedAccessStore は、gate が閉じるまでステップもアクセスも足さない。
 type gatedAccessStore struct{ gatedStore }
 
