@@ -17,7 +17,7 @@ package builtin_test
 //	  go test -count=1 -tags sourcecheck ./internal/adapter/probecatalog/builtin/
 //
 // etcd の版は、Kubernetes の build/dependencies.yaml の etcd の版（v1.36.0 は 3.6.8、v1.37.0 は 3.7.0）。
-// Kubernetes の側で読むファイルは pkg/controller、pkg/scheduler、staging/src/k8s.io/client-go/util/workqueue、
+// Kubernetes の側で読むファイルは pkg/controller、pkg/scheduler、pkg/proxy、staging/src/k8s.io/client-go/util/workqueue、
 // staging/src/k8s.io/apiserver/pkg/storage/etcd3、vendor/go.etcd.io/etcd/client/v3/kubernetes の下だけなので、
 // sparse checkout でよい。式の型（フィールドが実在するか）は確かめない。式の評価は本物の Delve で確かめる。
 
@@ -85,6 +85,7 @@ func TestProbeFunctionsExistInSource(t *testing.T) {
 	}
 	components := []domain.ComponentName{
 		componentbuiltin.Etcd, componentbuiltin.KubeAPIServer, componentbuiltin.KubeControllerManager, componentbuiltin.KubeScheduler,
+		componentbuiltin.KubeProxy,
 	}
 	lines := map[string]int{}
 	for _, c := range components {

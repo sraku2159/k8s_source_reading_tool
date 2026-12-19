@@ -324,7 +324,6 @@ function SnapshotMarkItem({ mark }: { mark: SnapshotMarkRow }) {
   );
 }
 
-/** ステップの並びの中の、コンポーネントを起動し直したマーク。これより後の、そのコンポーネントのステップは新しいプロセスのもの。 */
 /**
  * 記録の途中に観測した Service へのアクセスの行。ソースの位置を持たないので、ステップと違って開けない。
  * 元の宛先と書き換えた先、送り元、観測したコンポーネントとフックを出す。
@@ -354,6 +353,7 @@ function AccessItem({ access }: { access: Access }) {
   );
 }
 
+/** ステップの並びの中の、コンポーネントを起動し直したマーク。これより後の、そのコンポーネントのステップは新しいプロセスのもの。 */
 function RestartMarkItem({ mark }: { mark: RestartMarkRow }) {
   const reason = describeRestartReason(mark.reason);
   return (

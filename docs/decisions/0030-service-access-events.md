@@ -122,5 +122,6 @@ Service へのアクセス（実験 0025 の natwatch が取る「元の宛先 �
    4. 記録のユースケースで `NetObserver` を使う。エージェントの API（`agent.proto`）。
       記録のユースケースは、Start のときに記録の対象のコンポーネントすべてに取り付け（関数の観測する箇所の定義があるかとは関係なく付ける。#668。取り付ける先のないものは飛ばし、どれにも付かなければ知らせる）、アクセスをステップと同じ ID の並びで保存して関連付けに渡す。アクセスは静かな時間を測るステップに数えず、記録の途中に起動し直したコンポーネントにも取り付け直さない（network namespace はコンテナのもので、プロセスの起動し直しでは変わらない）。捨てた数の知らせは、捨てたイベントのステップにする。エージェントの API は別の PR。
    5. natwatch を `internal/adapter/netobserver/ebpf` に移す。アクセスと kube-proxy の書き込みをつなぐルール。
+      2026-12-19 追記（#674）: kube-proxy のモード（`--proxy-mode`）は設定の画面で選べるので、観測する箇所を両方のモードの関数に置く（iptables は `(*Proxier).writeServiceToEndpointRules`、nftables は `(*Proxier).writeServiceToEndpointDNATs`。動くのは選んだモードの関数だけ）。モードの違いは観測する箇所の定義で吸収し、取り出す値の名前をそろえて、ルール（`correlationrule/builtin` の `service-access`）は1つにした（本人の判断）。ルールは、アクセスの元の宛先と、書き込みの Service の ClusterIP:port が同じ `service-port` のキーなら、アクセスより前でいちばん近い書き込みにつなぐ。ClusterIP は `net.IP` のバイト列で、式では文字列の表記にできないので、IPv4 の4バイトを数で取り出してルールの側で表記にする。iptables では、書き直さない Service の呼び出し（`discardLineBuffer`）を、`realLineBuffer` の型の確かめの条件で外す。届いた Pod までは、引数のスライスを式で全部読めないのでつながない。nftables のモードが OrbStack で動くかは未確認。
    6. 画面でアクセスを出す（`ui.proto` を変える前に UI の担当に知らせる）。
 4. 捨てたイベントの知らせ（`Event.Lost`、`Step.Lost`）も同じ問題を持つ。案D の和型ができたあと、変種に移すかを別の Issue で相談する。この記録の範囲ではない。
