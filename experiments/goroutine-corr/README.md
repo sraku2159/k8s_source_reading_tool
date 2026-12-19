@@ -9,7 +9,7 @@
 | `lib.sh` | コントロールプレーンの起動と停止、Delve の取り付け。`cluster_up` と `cluster_down` は Issue #2 のブランチ `issue-2-node-sim` の `experiments/node-sim/lib.sh` を写し、Node の模擬を外した |
 | `audit-policy.yaml` | 監査ログの設定。Deployment、ReplicaSet、Pod の作成だけ RequestResponse にし、レスポンスの UID と resourceVersion を残す |
 | `deploy.yaml` | 送信する replicas: 3 の Deployment。`NAME` を送信ごとに置き換える |
-| `tracepoints/a.json`、`b.json`、`c.json` | 案A、案B、案C の tracepoint。位置は Delve の位置の式（関数名か「ファイル:行」）、`vars` は止まったときに評価する式。「ファイル:行」はマシンのソースの絶対パス（`/home/sotanakano/kubernetes/...`）で書いている |
+| `tracepoints/a.json`、`b.json`、`c.json` | 案A、案B、案C の tracepoint。位置は Delve の位置の式（関数名か「ファイル:行」）、`vars` は止まったときに評価する式。「ファイル:行」は Kubernetes のリポジトリからの相対パス（`pkg/controller/...`）で書いている。Delve はパスの末尾で一致するファイルを探す。実験のときはマシンの絶対パスで書いていた |
 | `cmd/tracer` | Delve の headless サーバーに JSON-RPC でつなぎ、tracepoint を置いて、止まるたびに goroutine の ID、親の goroutine の情報、式の値を JSON Lines で書き出す |
 | `cmd/analyze` | tracer の記録と監査ログから、案ごとにトレースを組み立てて数を出す |
 | `internal/correlate` | 案A、案B、案C、案D の関連付けの規則と、その単体テスト（受入条件の行をテストにしたもの） |

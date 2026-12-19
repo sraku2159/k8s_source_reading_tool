@@ -1,6 +1,6 @@
 {
-  "root": "/Users/sotanakano/src/kaidoku/kubernetes-v1.37.0",
-  "goplsCache": "/Users/sotanakano/src/kaidoku/cache/gopls-1796555461-1",
+  "root": "$HOME/src/kaidoku/kubernetes-v1.37.0",
+  "goplsCache": "$HOME/src/kaidoku/cache/gopls-1796555461-1",
   "settings": {
     "buildFlags": [
       "-tags=selinux,notest"
