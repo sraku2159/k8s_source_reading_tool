@@ -1,0 +1,25 @@
+The Kubernetes network proxy runs on each node. This
+reflects services as defined in the Kubernetes API on each node and can do simple
+TCP, UDP, and SCTP stream forwarding or round robin TCP, UDP, and SCTP forwarding across a set of backends.
+Service cluster IPs and ports are currently found through Docker-links-compatible
+environment variables specifying ports opened by the service proxy. There is an optional
+addon that provides cluster DNS for these cluster IPs. The user must create a service
+with the apiserver API to configure the proxy.
+
+Usage:
+  kube-proxy [flags]
+
+Flags:
+      --cleanup                         If true cleanup iptables and ipvs rules and exit.
+      --config string                   The path to the configuration file.
+      --feature-gates mapStringBool     A set of key=value pairs that describe feature gates for alpha/experimental features. Options are:
+                                        APIResponseCompression=true|false (BETA - default=true)
+                                        AllAlpha=true|false (ALPHA - default=false)
+                                        AllBeta=true|false (BETA - default=false)
+                                        This parameter is ignored if a config file is specified by --config.
+  -h, --help                            help for kube-proxy
+      --iptables-masquerade-bit int32   If using the iptables or ipvs proxy mode, the bit of the fwmark space to mark packets requiring SNAT with.  Must be within the range [0, 31]. (default 14)
+      --iptables-sync-period duration   An interval (e.g. '5s', '1m', '2h22m') indicating how frequently various re-synchronizing and cleanup operations are performed. Must be greater than 0. (default 30s)
+      --ipvs-exclude-cidrs strings      A comma-separated list of CIDRs which the ipvs proxier should not touch when cleaning up IPVS rules.
+      --kube-api-burst int32            Burst to use while talking with kubernetes apiserver (default 10)
+  -v, --v Level                         number for the log level verbosity

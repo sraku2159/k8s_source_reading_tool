@@ -2,8 +2,13 @@
 // 満たす実装。バイナリの場所は、ビルドの計画（domain.BuildPlan.Binary）から得る。
 //
 // --help の形はコンポーネントで2つあり、出力から判定して取り出し方を分ける。
-//   - Kubernetes のコンポーネント（cobra、pflag、component-base の PrintSections）。"<名前> flags:" の行で
-//     セクションが始まる。取り出し方は docs/experiments/0007-doc-translation.md の「説明文の取り出し方」。
+//   - Kubernetes のコンポーネント（cobra、pflag）。フラグの行の形は pflag の FlagUsagesWrapped で共通で、
+//     取り出し方は docs/experiments/0007-doc-translation.md の「説明文の取り出し方」。セクションの見出しは2通りある。
+//     component-base の PrintSections を使うもの（kube-apiserver など）は "<名前> flags:" の行で、cobra の
+//     デフォルトのテンプレートを使うもの（kube-proxy。
+//     https://github.com/kubernetes/kubernetes/blob/v1.36.0/cmd/kube-proxy/app/server.go?plain=1#L152）は
+//     "Flags:" と "Global Flags:" の行で始まる
+//     （https://github.com/kubernetes/kubernetes/blob/v1.36.0/vendor/github.com/spf13/cobra/command.go?plain=1#L1961）。
 //   - etcd（手書きの説明文。https://github.com/etcd-io/etcd/blob/v3.6.0/server/etcdmain/help.go?plain=1#L48）。
 //     字下げのない "<名前>:" の行でセクションが始まり、"  --名前 'デフォルト値'" の行に、4文字の字下げの説明文が続く。
 package help
@@ -19,6 +24,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -133,44 +139,60 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 }
 
 var (
-	kubeSection = regexp.MustCompile(`^(\S.*) flags:$`)
-	kubeFlag    = regexp.MustCompile(`^(?:  -[A-Za-z0-9], |      )--([A-Za-z0-9][A-Za-z0-9._-]*)`)
-	etcdSection = regexp.MustCompile(`^(\S.*):$`)
-	etcdFlag    = regexp.MustCompile(`^  --([A-Za-z0-9][A-Za-z0-9._-]*)(?: (.*))?$`)
+	// kubeSection は PrintSections の見出し、cobraSection は cobra のデフォルトのテンプレートの見出し。
+	kubeSection  = regexp.MustCompile(`^(\S.*) flags:$`)
+	cobraSection = regexp.MustCompile(`^((?:\S.* )?Flags):$`)
+	kubeFlag     = regexp.MustCompile(`^(?:  -[A-Za-z0-9], |      )--([A-Za-z0-9][A-Za-z0-9._-]*)`)
+	etcdSection  = regexp.MustCompile(`^(\S.*):$`)
+	etcdFlag     = regexp.MustCompile(`^  --([A-Za-z0-9][A-Za-z0-9._-]*)(?: (.*))?$`)
 )
 
-// Parse は --help の出力（折り返しのない形）から設定値の説明を取り出す。"<名前> flags:" の行があれば
-// Kubernetes のコンポーネントの形、なければ etcd の形として読む。同じ名前が2回出たら、前のものを使う。
+// Parse は --help の出力（折り返しのない形）から設定値の説明を取り出す。Kubernetes の形のセクションの見出し
+// （"<名前> flags:" か "Flags:"）の行があれば Kubernetes のコンポーネントの形、なければ etcd の形として読む。
+// 同じ名前が2回出たら、前のものを使う。
 func Parse(out []byte) ([]domain.FlagDoc, error) {
 	lines, err := splitLines(out)
 	if err != nil {
 		return nil, err
 	}
-	kube := false
-	for _, l := range lines {
-		if kubeSection.MatchString(l) {
-			kube = true
-			break
-		}
+	if !slices.ContainsFunc(lines, isKubeSection) {
+		return firstByName(parseEtcd(lines)), nil
 	}
-	var flags []domain.FlagDoc
-	if kube {
-		flags, err = parseKubernetes(lines)
-	} else {
-		flags = parseEtcd(lines)
-	}
+	flags, err := parseKubernetes(lines)
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]bool{}
-	out2 := flags[:0]
+	return firstByName(flags), nil
+}
+
+// kubeSectionName は、line が Kubernetes の形のセクションの見出しなら、そのセクションの名前を返す。
+// PrintSections の "<名前> flags:" は <名前> を、cobra の "Flags:" と "Global Flags:" は見出しの全体（コロンを除く）を名前にする。
+func kubeSectionName(line string) (string, bool) {
+	if m := kubeSection.FindStringSubmatch(line); m != nil {
+		return m[1], true
+	}
+	if m := cobraSection.FindStringSubmatch(line); m != nil {
+		return m[1], true
+	}
+	return "", false
+}
+
+func isKubeSection(line string) bool {
+	_, ok := kubeSectionName(line)
+	return ok
+}
+
+// firstByName は、同じ名前のうち最初のものだけを残した新しいスライスを返す。flags は書き換えない。
+func firstByName(flags []domain.FlagDoc) []domain.FlagDoc {
+	seen := make(map[string]bool, len(flags))
+	out := make([]domain.FlagDoc, 0, len(flags))
 	for _, f := range flags {
 		if !seen[f.Name] {
 			seen[f.Name] = true
-			out2 = append(out2, f)
+			out = append(out, f)
 		}
 	}
-	return out2, nil
+	return out
 }
 
 func splitLines(out []byte) ([]string, error) {
@@ -200,13 +222,13 @@ func parseKubernetes(lines []string) ([]domain.FlagDoc, error) {
 		block   []kubeFlagLines // 列の位置は、セクションの全体を見てから決める
 	)
 	for _, line := range lines {
-		if m := kubeSection.FindStringSubmatch(line); m != nil {
+		if name, ok := kubeSectionName(line); ok {
 			docs, err := kubeSectionDocs(section, block)
 			if err != nil {
 				return nil, err
 			}
 			out = append(out, docs...)
-			section, block = m[1], nil
+			section, block = name, nil
 			continue
 		}
 		if section == "" {
