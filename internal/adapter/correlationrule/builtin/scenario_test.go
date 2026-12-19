@@ -79,26 +79,48 @@ func basisString(basis []domain.CorrelationKey) string {
 	return strings.Join(ks, ",")
 }
 
+// observations は、場面のイベントをルールに渡す観測にし、観測の添字からイベントの添字への関数を返す。
+// withAccesses が true なら、各イベントの後に同じコンポーネント、同じ時刻のアクセスを挟む（アクセスの添字には -1 を返す）。
+func observations(events []domain.Event, withAccesses bool) ([]domain.Observation, func(int) int) {
+	if !withAccesses {
+		return observe(events), func(i int) int { return i }
+	}
+	out := make([]domain.Observation, 0, 2*len(events))
+	for _, e := range events {
+		out = append(out, domain.ObservedEvent(e), domain.ObservedAccess(domain.Access{Component: e.Component, Time: e.Time}))
+	}
+	return out, func(i int) int {
+		if i%2 != 0 {
+			return -1
+		}
+		return i / 2
+	}
+}
+
 // gotLinks は、ルールごとにすべての順序付きの組を Link で判定して候補を作り、Select で絞った結果を、
 // 「ルール 元 -> 先 [根拠]」の文字列で返す。
-func gotLinks(t *testing.T, sc scenario) []string {
+//
+// withAccesses が true なら、各イベントの後に同じコンポーネントのアクセスを挟んで渡す。ルールはアクセスを見ないので、
+// 結果は挟まないときと同じになる（添字はイベントの添字に戻して比べる）。
+func gotLinks(t *testing.T, sc scenario, withAccesses bool) []string {
 	t.Helper()
 	ids := sc.data.GetEvents()
+	obs, eventIndex := observations(sc.events, withAccesses)
 	var out []string
 	for _, r := range rules(t) {
-		var candidates []domain.EventLink
-		for i := range sc.events {
-			for j := range sc.events {
+		var candidates []domain.ObservationLink
+		for i := range obs {
+			for j := range obs {
 				if i == j {
 					continue
 				}
-				if basis, ok := r.Link(sc.events[i], sc.events[j]); ok {
-					candidates = append(candidates, domain.EventLink{From: i, To: j, Basis: basis})
+				if basis, ok := r.Link(obs[i], obs[j]); ok {
+					candidates = append(candidates, domain.ObservationLink{From: i, To: j, Basis: basis})
 				}
 			}
 		}
-		for _, l := range r.Select(sc.events, candidates) {
-			out = append(out, fmt.Sprintf("%s %s -> %s [%s]", r.Name(), ids[l.From].GetId(), ids[l.To].GetId(), basisString(l.Basis)))
+		for _, l := range r.Select(obs, candidates) {
+			out = append(out, fmt.Sprintf("%s %s -> %s [%s]", r.Name(), ids[eventIndex(l.From)].GetId(), ids[eventIndex(l.To)].GetId(), basisString(l.Basis)))
 		}
 	}
 	slices.Sort(out)
@@ -118,15 +140,16 @@ func wantLinks(sc scenario) []string {
 	return out
 }
 
-func gotMerges(t *testing.T, sc scenario) []string {
+func gotMerges(t *testing.T, sc scenario, withAccesses bool) []string {
 	t.Helper()
 	ids := sc.data.GetEvents()
+	obs, eventIndex := observations(sc.events, withAccesses)
 	var out []string
 	for _, r := range rules(t) {
-		for _, g := range r.Merges(sc.events) {
+		for _, g := range r.Merges(obs) {
 			var es []string
 			for _, i := range g.Indices {
-				es = append(es, ids[i].GetId())
+				es = append(es, ids[eventIndex(i)].GetId())
 			}
 			out = append(out, fmt.Sprintf("%s %s [%s]", r.Name(), strings.Join(es, ","), keyString(string(g.Key.Kind), g.Key.Value)))
 		}
@@ -197,19 +220,22 @@ func TestScenarios(t *testing.T) {
 	for _, sc := range loadScenarios(t) {
 		t.Run(sc.data.GetName(), func(t *testing.T) {
 			checkScenarioData(t, sc)
-			extra, missing := diff(gotLinks(t, sc), wantLinks(sc))
-			for _, x := range extra {
-				t.Errorf("unexpected link: %s", x)
-			}
-			for _, x := range missing {
-				t.Errorf("missing link: %s", x)
-			}
-			extra, missing = diff(gotMerges(t, sc), wantMerges(sc))
-			for _, x := range extra {
-				t.Errorf("unexpected merge: %s", x)
-			}
-			for _, x := range missing {
-				t.Errorf("missing merge: %s", x)
+			// アクセスを挟んでも結果が変わらないことも確かめる（ルールはイベントの変種だけを見る）。
+			for _, withAccesses := range []bool{false, true} {
+				extra, missing := diff(gotLinks(t, sc, withAccesses), wantLinks(sc))
+				for _, x := range extra {
+					t.Errorf("unexpected link (accesses %v): %s", withAccesses, x)
+				}
+				for _, x := range missing {
+					t.Errorf("missing link (accesses %v): %s", withAccesses, x)
+				}
+				extra, missing = diff(gotMerges(t, sc, withAccesses), wantMerges(sc))
+				for _, x := range extra {
+					t.Errorf("unexpected merge (accesses %v): %s", withAccesses, x)
+				}
+				for _, x := range missing {
+					t.Errorf("missing merge (accesses %v): %s", withAccesses, x)
+				}
 			}
 		})
 	}

@@ -118,6 +118,7 @@ Service へのアクセス（実験 0025 の natwatch が取る「元の宛先 �
    1. `domain.Access`、`FlowFacts`、`NetEvent` と `port.NetObserver`、`NetSession`。契約テスト、fake、依存の向きのテスト。
    2. `Trace.Accesses` と `TraceStore.AppendAccess`。保存の形式と版。
    3. `CorrelationRule` の入力を `domain.Observation` にする（今のルールはステップのイベントだけを見る）。
+      `Observation` は `NetEvent` と同じ形（`Event` と `Access` のどちらか1つを指す）にし、共通の項目は `Component()` と `Time()` で読む。添字が観測を指すので、`EventLink` と `EventGroup` は `ObservationLink` と `ObservationGroup` に名前を変えた。ルールは扱う変種だけを見て、ほかの変種には何も返さない。
    4. 記録のユースケースで `NetObserver` を使う。エージェントの API（`agent.proto`）。
    5. natwatch を `internal/adapter/netobserver/ebpf` に移す。アクセスと kube-proxy の書き込みをつなぐルール。
    6. 画面でアクセスを出す（`ui.proto` を変える前に UI の担当に知らせる）。

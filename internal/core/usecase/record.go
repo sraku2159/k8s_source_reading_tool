@@ -508,7 +508,7 @@ func newStep(rules []port.CorrelationRule, id domain.StepID, e domain.Event, kin
 func correlationKeys(rules []port.CorrelationRule, e domain.Event) []domain.CorrelationKey {
 	var keys []domain.CorrelationKey
 	for _, rule := range rules {
-		for _, k := range rule.Keys(e) {
+		for _, k := range rule.Keys(domain.ObservedEvent(e)) {
 			if !slices.Contains(keys, k) {
 				keys = append(keys, k)
 			}
@@ -579,7 +579,7 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	if rec.writeErr != nil {
 		return domain.Trace{}, errors.Join(detachErr, rec.writeErr)
 	}
-	result := correlate(rec.r.rules, rec.events, rec.steps)
+	result := correlate(rec.r.rules, observationsOf(rec.events), rec.steps)
 	if rec.r.objects != nil {
 		result = narrow(startObject(rec.object, rec.events, rec.r.objects.Created), rec.events, rec.steps, eventObjects(rec.r.objects, rec.events), result)
 	}

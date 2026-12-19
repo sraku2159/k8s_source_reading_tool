@@ -186,3 +186,49 @@ type StopEvent struct {
 	Goroutine  GoroutineID
 	Time       time.Time
 }
+
+// Observation は、関連付けのルール（port.CorrelationRule）に渡す観測の1つ（docs/decisions/0030-service-access-events.md
+// の案D）。ステップになるイベント（Event）と Service へのアクセス（Access）のどちらか1つだけを持つ和型。トレースの
+// ステップとアクセスは StepID を共有するので、関連付けの結果はどちらの変種も同じように指せる。作るときは
+// ObservedEvent か ObservedAccess を使う。
+type Observation struct {
+	Event  *Event
+	Access *Access
+}
+
+// ObservedEvent は、イベントを持つ Observation を作る。
+func ObservedEvent(e Event) Observation { return Observation{Event: &e} }
+
+// ObservedAccess は、アクセスを持つ Observation を作る。
+func ObservedAccess(a Access) Observation { return Observation{Access: &a} }
+
+// Component は、観測したコンポーネントを返す。変種によらない項目。どちらも持たないときは空を返す。
+func (o Observation) Component() ComponentName {
+	switch {
+	case o.Event != nil:
+		return o.Event.Component
+	case o.Access != nil:
+		return o.Access.Component
+	}
+	return ""
+}
+
+// Time は、観測した時刻を返す。変種によらない項目。どちらも持たないときはゼロ値を返す。
+func (o Observation) Time() time.Time {
+	switch {
+	case o.Event != nil:
+		return o.Event.Time
+	case o.Access != nil:
+		return o.Access.Time
+	}
+	return time.Time{}
+}
+
+// Validate は、Event と Access のどちらか1つだけを持つことを確かめる。満たさないときは ErrInvalidArgument を
+// 包んで返す。変種の中身は確かめない（Event に決まった検証はなく、Access は記録のときに NetEvent.Validate を通る）。
+func (o Observation) Validate() error {
+	if (o.Event == nil) == (o.Access == nil) {
+		return fmt.Errorf("observation must carry exactly one of Event and Access: %w", ErrInvalidArgument)
+	}
+	return nil
+}

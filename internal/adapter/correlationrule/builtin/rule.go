@@ -156,14 +156,18 @@ func (r Rule) Name() string { return r.def.Name }
 // UnlessObserved）で残すかを決め、どれか1つの Edge で残れば残す。そのうえで Ordered の定義では、同じコンポーネントの
 // 関連付けを、Next の Edge のものはそのまま、Latest の Edge のものは to ごとに前で最も近い from に、それ以外は from と
 // to の観測する箇所の組ごとに from の後で最も近い to の1件に絞る（domain.NearestInComponent）。
-func (r Rule) Select(events []domain.Event, links []domain.EventLink) []domain.EventLink {
+// イベントの変種だけを見る（stepEvents）。
+func (r Rule) Select(obs []domain.Observation, links []domain.ObservationLink) []domain.ObservationLink {
+	events := stepEvents(obs)
 	inRange := func(i int) bool { return i >= 0 && i < len(events) }
 	observed := map[domain.ProbeID]bool{}
-	for _, e := range events {
-		observed[e.Probe] = true
+	for _, o := range obs {
+		if o.Event != nil {
+			observed[o.Event.Probe] = true
+		}
 	}
 	next := nextOnGoroutine(events)
-	var exact, nearest, latest []domain.EventLink
+	var exact, nearest, latest []domain.ObservationLink
 	for _, l := range links {
 		if !inRange(l.From) || !inRange(l.To) {
 			continue
@@ -184,10 +188,10 @@ func (r Rule) Select(events []domain.Event, links []domain.EventLink) []domain.E
 		}
 	}
 	keep := map[[2]int]bool{}
-	for _, l := range slices.Concat(exact, domain.NearestInComponent(events, nearest), latestInComponent(events, latest)) {
+	for _, l := range slices.Concat(exact, domain.NearestInComponent(obs, nearest), latestInComponent(events, latest)) {
 		keep[[2]int{l.From, l.To}] = true
 	}
-	out := make([]domain.EventLink, 0, len(keep))
+	out := make([]domain.ObservationLink, 0, len(keep))
 	for _, l := range links {
 		if k := [2]int{l.From, l.To}; keep[k] {
 			out = append(out, l)
@@ -206,7 +210,7 @@ type edgeMatch struct {
 
 // match は、関連付け l について、両端の値が一致し、UnlessObserved、UnlessNext、Via の決まりを満たす Edge を
 // 種類ごとに調べる。observed は記録に出てくる観測する箇所、next は同じ goroutine の次のイベントの添字。
-func (r Rule) match(events []domain.Event, l domain.EventLink, observed map[domain.ProbeID]bool, next map[int]int) edgeMatch {
+func (r Rule) match(events []domain.Event, l domain.ObservationLink, observed map[domain.ProbeID]bool, next map[int]int) edgeMatch {
 	from, to := events[l.From], events[l.To]
 	var m edgeMatch
 	for _, edge := range r.def.Edges {
@@ -282,7 +286,7 @@ func nextOnGoroutine(events []domain.Event) map[int]int {
 // latestInComponent は、関連付けのうち from と to が同じコンポーネントのものを、to と from の観測する箇所の組ごとに、
 // to より前で最も近い from の1件に絞る。コンポーネントをまたぐ関連付けは、すべて残す。時刻が同じなら、並びで to の
 // 前にあるもの、その中で近いものを採る（domain.NearestInComponent の向きを逆にしたもの）。
-func latestInComponent(events []domain.Event, links []domain.EventLink) []domain.EventLink {
+func latestInComponent(events []domain.Event, links []domain.ObservationLink) []domain.ObservationLink {
 	type group struct {
 		to        int
 		fromProbe domain.ProbeID
@@ -299,7 +303,7 @@ func latestInComponent(events []domain.Event, links []domain.EventLink) []domain
 		return max(x-to, to-x) < max(y-to, to-y)
 	}
 	best := map[group]int{}
-	var out []domain.EventLink
+	var out []domain.ObservationLink
 	for i, l := range links {
 		if events[l.From].Component != events[l.To].Component {
 			out = append(out, l)
@@ -359,8 +363,26 @@ func (r Rule) key(v string) domain.CorrelationKey {
 	return domain.CorrelationKey{Kind: r.def.Kind, Value: v}
 }
 
+// stepEvents は、観測を同じ添字のイベントの並びにする。イベントでない観測（アクセスなど）はゼロ値のイベントにする。
+// ゼロ値のイベントは観測する箇所を持たず、New が端に観測する箇所を求めるので、どの端の値も作らない（value が空を
+// 返す）。goroutine の ID も持たないので、同じ goroutine の次のイベントにもならない。
+func stepEvents(obs []domain.Observation) []domain.Event {
+	out := make([]domain.Event, len(obs))
+	for i, o := range obs {
+		if o.Event != nil {
+			out[i] = *o.Event
+		}
+	}
+	return out
+}
+
 // Keys は port.CorrelationRule を満たす。定義の端のうち、イベントの観測する箇所に合うものから値を作る。
-func (r Rule) Keys(e domain.Event) []domain.CorrelationKey {
+// イベントでない観測には何も返さない。
+func (r Rule) Keys(o domain.Observation) []domain.CorrelationKey {
+	if o.Event == nil {
+		return nil
+	}
+	e := *o.Event
 	var out []domain.CorrelationKey
 	add := func(ep Endpoint) {
 		if v := r.value(e, ep); v != "" && !slices.Contains(out, r.key(v)) {
@@ -380,8 +402,12 @@ func (r Rule) Keys(e domain.Event) []domain.CorrelationKey {
 }
 
 // Link は port.CorrelationRule を満たす。from と to の観測する箇所の組に合う Edge のうち、両端の値が一致した
-// ものの値を根拠にする。
-func (r Rule) Link(from, to domain.Event) ([]domain.CorrelationKey, bool) {
+// ものの値を根拠にする。両端がイベントのときだけ結ぶ。
+func (r Rule) Link(fromObs, toObs domain.Observation) ([]domain.CorrelationKey, bool) {
+	if fromObs.Event == nil || toObs.Event == nil {
+		return nil, false
+	}
+	from, to := *fromObs.Event, *toObs.Event
 	if r.def.Ordered && to.Time.Before(from.Time) {
 		return nil, false
 	}
@@ -396,10 +422,10 @@ func (r Rule) Link(from, to domain.Event) ([]domain.CorrelationKey, bool) {
 	return basis, len(basis) > 0
 }
 
-// Merges は port.CorrelationRule を満たす。events は観測した順に並んでいるとみなす。Add の端のイベントを値ごとに
+// Merges は port.CorrelationRule を満たす。obs は観測した順に並んでいるとみなし、イベントの変種だけを見る。Add の端のイベントを値ごとに
 // 集め、同じ値の Drain の端のイベントが来たら、それまでの組を閉じる。2つ以上のイベントを含む組だけを返す。
 // 組は、組の最初のイベントが現れた順に並べる。
-func (r Rule) Merges(events []domain.Event) []domain.EventGroup {
+func (r Rule) Merges(obs []domain.Observation) []domain.ObservationGroup {
 	m := r.def.Merge
 	if m == nil {
 		return nil
@@ -413,14 +439,14 @@ func (r Rule) Merges(events []domain.Event) []domain.EventGroup {
 		return ""
 	}
 	open := map[string][]int{}
-	var out []domain.EventGroup
+	var out []domain.ObservationGroup
 	closeGroup := func(v string) {
 		if len(open[v]) >= 2 {
-			out = append(out, domain.EventGroup{Indices: open[v], Key: r.key(v)})
+			out = append(out, domain.ObservationGroup{Indices: open[v], Key: r.key(v)})
 		}
 		delete(open, v)
 	}
-	for i, e := range events {
+	for i, e := range stepEvents(obs) {
 		if v := first(e, m.Drain); v != "" {
 			closeGroup(v)
 			continue
@@ -438,6 +464,6 @@ func (r Rule) Merges(events []domain.Event) []domain.EventGroup {
 	for _, v := range rest {
 		closeGroup(v)
 	}
-	slices.SortFunc(out, func(a, b domain.EventGroup) int { return a.Indices[0] - b.Indices[0] })
+	slices.SortFunc(out, func(a, b domain.ObservationGroup) int { return a.Indices[0] - b.Indices[0] })
 	return out
 }
