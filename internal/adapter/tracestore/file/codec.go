@@ -26,6 +26,8 @@ type codec struct {
 	mark func([]byte) (domain.SnapshotMark, error)
 	// restart は、起動し直した印の1行を読む。印のない版（2、3）では nil にし、restarts.jsonl を読まない。
 	restart func([]byte) (domain.RestartMark, error)
+	// access は、Service へのアクセスの1行を読む。アクセスのない版（2、3）では nil にし、accesses.jsonl を読まない。
+	access func([]byte) (domain.TraceAccess, error)
 }
 
 // codecs は、読める版ごとの読み方。版を上げるときは、古い版を読めるならここに残し、読めないなら除く。
@@ -46,6 +48,7 @@ var codecs = map[int]codec{
 		restart: decodeProto(func(p *tracev1.RestartMark) (domain.RestartMark, error) {
 			return traceproto.RestartMarkFromProto(p), nil
 		}),
+		access: decodeProto(func(p *tracev1.Access) (domain.TraceAccess, error) { return traceproto.AccessFromProto(p), nil }),
 	},
 }
 

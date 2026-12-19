@@ -177,6 +177,50 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 		expectErrorIs(t, f.Store.AppendRestart(ctx, id, marks[0]), domain.ErrTraceFinished, "AppendRestart after Finish")
 	})
 
+	t.Run("Accesses", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		header := sampleHeader("Deployment", "c0ffee", 0)
+		id, err := f.Store.Create(ctx, header)
+		must(t, err, "Create")
+		steps, values := sampleSteps()
+		accesses := sampleAccesses()
+		restart := domain.RestartMark{Component: "kube-controller-manager", At: sampleTime(1), Reason: domain.RestartLeaderLost}
+		must(t, f.Store.AppendStep(ctx, id, steps[0], values[0]), "AppendStep")
+		must(t, f.Store.AppendAccess(ctx, id, accesses[0]), "AppendAccess")
+		// アクセスは、ステップや起動し直したマークとは別々に足した順を保つ。
+		must(t, f.Store.AppendRestart(ctx, id, restart), "AppendRestart")
+		must(t, f.Store.AppendStep(ctx, id, steps[1], values[1]), "AppendStep")
+		must(t, f.Store.AppendAccess(ctx, id, accesses[1]), "AppendAccess")
+
+		want := domain.Trace{ID: id, Header: header, Steps: steps[:2], Restarts: []domain.RestartMark{restart}, Accesses: accesses}
+		got, err := f.Store.Get(ctx, id)
+		must(t, err, "Get while recording")
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("Get while recording = %+v, want %+v", got, want)
+		}
+
+		// 関連付けと関連付けられなかった処理は、アクセスもステップと同じ ID で指す。
+		result := domain.TraceResult{
+			Links:        []domain.Link{{From: accesses[0].ID, To: steps[1].ID, Rule: "service-access", Basis: accesses[0].Access.Flow.Keys()[:1]}},
+			Uncorrelated: []domain.StepID{steps[0].ID, accesses[1].ID},
+			FinishedAt:   sampleTime(3),
+		}
+		must(t, f.Store.Finish(ctx, id, result), "Finish")
+		want.Result = &result
+		for name, s := range map[string]port.TraceStore{"same instance": f.Store, "reopened": f.Reopen(t)} {
+			got, err := s.Get(ctx, id)
+			must(t, err, name+": Get")
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: Get = %+v, want %+v", name, got, want)
+			}
+		}
+
+		const unknown = domain.TraceID("kaidoku-contract-unknown")
+		expectErrorIs(t, f.Store.AppendAccess(ctx, unknown, accesses[0]), domain.ErrNotFound, "AppendAccess to an unknown trace")
+		expectErrorIs(t, f.Store.AppendAccess(ctx, id, accesses[0]), domain.ErrTraceFinished, "AppendAccess after Finish")
+	})
+
 	t.Run("ListOrderAndFilter", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
@@ -305,5 +349,22 @@ func sampleResult(steps []domain.Step) domain.TraceResult {
 			Runs: []domain.OverheadRun{{WithTracing: 1500 * time.Millisecond, WithoutTracing: 200 * time.Millisecond}},
 		},
 		FinishedAt: sampleTime(0).Add(time.Second),
+	}
+}
+
+// sampleAccesses は、ステップ（sampleSteps）と重ならない ID の2つのアクセスを返す。2つ目は時刻の古いものにして、
+// 足した順に返すことを確かめる。
+func sampleAccesses() []domain.TraceAccess {
+	flow := func(pod string) domain.FlowFacts {
+		return domain.FlowFacts{
+			Protocol: domain.FlowTCP,
+			Hook:     domain.FlowPrerouting,
+			Original: domain.FlowTuple{SrcIP: "10.244.0.5", SrcPort: 40000, DstIP: "10.96.0.100", DstPort: 80},
+			Reply:    domain.FlowTuple{SrcIP: pod, SrcPort: 8080, DstIP: "10.244.0.5", DstPort: 40000},
+		}
+	}
+	return []domain.TraceAccess{
+		{ID: "access-1", Access: domain.Access{Component: "kube-proxy-0", Time: sampleTime(2), Flow: flow("10.244.0.7")}},
+		{ID: "access-2", Access: domain.Access{Component: "kube-proxy-0", Time: sampleTime(1), Flow: flow("10.244.0.8")}},
 	}
 }

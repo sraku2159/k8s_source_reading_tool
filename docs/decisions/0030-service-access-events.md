@@ -65,7 +65,7 @@ Service へのアクセス（実験 0025 の natwatch が取る「元の宛先 �
 - 内容:
   - ドメイン: `domain.Access`（コンポーネント、時刻、`FlowFacts`）を足す。`Step` と `Event` は変えない（ソースの実行の一点のまま）。`FlowFacts` の中身は案B の表のまま。関連付けのキー（`service-port` は Original の宛先、`endpoint` は Reply の送り元）は `FlowFacts` から純粋な関数で求める。
   - port: `NetObserver`（`Attach(ctx, コンポーネント)` → `NetSession`）。`NetSession.Events()` は `domain.NetEvent`（アクセスか、捨てた数の知らせのどちらか1つだけを持つ）を流す。`port.Tracer` は変えない。
-  - トレース: `Trace.Accesses` にアクセスを持つ。ID はステップと同じ `StepID` の空間に置き、`Link`、`Uncorrelated`、`Unrelated` はアクセスも指せる。`TraceStore` に `AppendAccess` を足す。スナップショットと起動し直しのマーク（`Trace.Snapshots`、`Trace.Restarts`）と同じく、別の並びを同じ時間の軸に並べる。保存の形式（`trace.proto`）は外側の詳細なので、どう書くかは保存の PR で決める（版は上げ、版 4 までの記録は読めるようにする）。
+  - トレース: `Trace.Accesses` にアクセスを持つ。ID はステップと同じ `StepID` の空間に置き、`Link`、`Uncorrelated`、`Unrelated` はアクセスも指せる。`TraceStore` に `AppendAccess` を足す。スナップショットと起動し直しのマーク（`Trace.Snapshots`、`Trace.Restarts`）と同じく、別の並びを同じ時間の軸に並べる。保存の形式（`trace.proto`）は外側の詳細なので、どう書くかは保存の PR で決める（版 4 までの記録は読めるようにする）。保存の PR では、`restarts.jsonl` と同じく版 4 のまま `accesses.jsonl` を足す形にした（ないトレースはアクセスがないものとして読むので、版を上げなくてよい）。
   - 関連付け: `CorrelationRule` の入力を、トレースの要素の和型 `domain.Observation`（ステップのイベントかアクセスのどちらか1つ。共通の項目はコンポーネントと時刻）にする。今の宣言的なルールはステップのイベントだけを見て、アクセスには何も返さない。アクセスと kube-proxy の書き込みをつなぐルールを1つ足す。ルールの名前（`KUBE-SEP-<ハッシュ>` など）を求めるのはこのルール。
 - 要件を満たすか: 満たす。
 - 利点: `Step` と `Probe` の意味を変えない。ソースの位置が要る処理（ソースへの移動、行の観測、スナップショット、`ObjectIdentifier`）はステップだけを受け取り、アクセスの場合を考えなくてよい。関連付けの仕組みは1つのまま。
@@ -106,7 +106,7 @@ Service へのアクセス（実験 0025 の natwatch が取る「元の宛先 �
 
 ## 未確認の点
 
-- OrbStack のカーネル（arm64）で netfilter の BPF が使えるか（Mac での確認待ち）。使えなければ、conntrack のイベント（netlink）で同じ組を取る形に替える。どの案でも port の形は変わらない。
+- ~~OrbStack のカーネル（arm64）で netfilter の BPF が使えるか~~: 使えた（2026-12-19、Mac、main d93ecdd）。natwatch は prerouting と output に付き、ClusterIP:80 → Pod の IP:8080 の書き換えを記録した。conntrack への切り替えは要らない。コンテナと Mac の時計のずれは 0.06 秒以内だった。
 - natwatch の時刻と uprobe の記録を同じ軸に並べたときのずれ。
 - IPVS のモード、IPv6、NodePort と LoadBalancer（SNAT が入る）、hairpin。返事の向きの組を持てば SNAT も表せる見込み。
 

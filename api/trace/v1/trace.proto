@@ -9,6 +9,8 @@
 //   snapshots.jsonl  SnapshotMark。記録の途中にスナップショットを取るたびに足す
 //   restarts.jsonl   RestartMark。記録の途中にコンポーネントを起動し直すたびに足す。版 4 のうちにあとから足した
 //                    ファイルなので、ないトレースはマークがないものとして読む
+//   accesses.jsonl   Access。記録の途中に Service へのアクセスを観測するたびに足す。版 4 のうちにあとから足した
+//                    ファイルなので、ないトレースはアクセスがないものとして読む
 //   result.json      Result。トレースを完了するときに1回だけ書く。このファイルがあれば完了している
 //
 // 版 2 と 3 は、この定義ではなく Go の構造体をそのまま書いた形で、tracestore/file だけが読める。
@@ -119,6 +121,35 @@ message RestartMark {
   // reason は、起動し直した理由（domain.RestartReason）。"leader-lost" は、止めているあいだにリーダーを失って
   // 自分で終わったコンポーネントを起動し直したこと。知らない値は、理由の分からない起動し直しとして読む。
   string reason = 3;
+}
+
+// FlowTuple は、接続の片方の向きの送り元と宛先（domain.FlowTuple）。IP は文字列の表記（例: 10.96.0.100）。
+message FlowTuple {
+  string src_ip = 1;
+  int32 src_port = 2;
+  string dst_ip = 3;
+  int32 dst_port = 4;
+}
+
+// FlowFacts は、宛先が書き換わった接続の最初のパケットで観測したこと（domain.FlowFacts）。
+message FlowFacts {
+  // protocol は "tcp"、"udp"、"sctp" のどれか。
+  string protocol = 1;
+  // hook は "prerouting" か "local-out"。
+  string hook = 2;
+  // original は元の向きの組。宛先が元の宛先（ClusterIP:port など）。
+  FlowTuple original = 3;
+  // reply は返事の向きの組。送り元が書き換えた先（届いた Pod の IP:port）。
+  FlowTuple reply = 4;
+}
+
+// Access は、トレースの中の Service へのアクセス（domain.TraceAccess、docs/decisions/0030-service-access-events.md）。
+// id はステップと同じ ID の空間に置き、Link や Result の一覧から指せる。
+message Access {
+  string id = 1;
+  string component = 2;
+  google.protobuf.Timestamp time = 3;
+  FlowFacts flow = 4;
 }
 
 // Link は、ステップどうしの関連付け（domain.Link）。
