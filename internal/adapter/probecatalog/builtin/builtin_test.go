@@ -22,6 +22,7 @@ var components = []domain.ComponentName{
 	componentbuiltin.KubeAPIServer,
 	componentbuiltin.KubeControllerManager,
 	componentbuiltin.KubeScheduler,
+	componentbuiltin.KubeProxy,
 }
 
 // 行を確かめた版のタグが指すコミット（git ls-remote で確かめた）。
@@ -175,7 +176,10 @@ func TestExtractionNamesAreKnown(t *testing.T) {
 		builtin.ValueOwnerUID, builtin.ValueGenerateName, builtin.ValueResource, builtin.ValueKey,
 		builtin.ValueRevision, builtin.ValueNode, builtin.ValueAttempts, builtin.ValueCode, builtin.ValueParentGoroutine,
 		builtin.ValueSucceeded, builtin.ValueExpectedRevision, builtin.ValueWatchID, builtin.ValueIndex,
+		builtin.ValuePodIP, builtin.ValueServicePort, builtin.ValueChain, builtin.ValueClusterIPLen, builtin.ValuePort,
+		builtin.ValueProtocol,
 	}
+	known = append(known, builtin.ValueClusterIPBytes...)
 	for _, c := range components {
 		for _, p := range probesFor(t, c, checkedSources(c)[0]) {
 			for _, x := range p.Extract {
@@ -226,6 +230,13 @@ func (tp tracepoint) matches(p domain.Probe) bool {
 // 移した（#438。引数の名前 item は同じ）。
 var movedFromExperiment = map[domain.ProbeID]string{
 	"kcm-workqueue-add": "k8s.io/client-go/util/workqueue.(*Typed[string]).Add",
+}
+
+// notFromExperiment は、実験の tracepoint にない観測する箇所と、どこで確かめたか。Service へのアクセス（0030）の
+// つなぎのために足したもので、式は本物のバイナリ（Kubernetes v1.36.0、-N -l）の DWARF で翻訳できることを確かめた。
+var notFromExperiment = map[domain.ProbeID]string{
+	"apiserver-pod-status":  "#680",
+	"apiserver-etcd-delete": "#680",
 }
 
 // asInExperiment は、movedFromExperiment の観測する箇所の関数を、実験で置いた関数に戻した probes を返す。
@@ -290,7 +301,7 @@ func TestCoversChosenExperimentProbes(t *testing.T) {
 				}
 			}
 			for _, p := range probes {
-				if !used[p.ID] {
+				if _, ok := notFromExperiment[p.ID]; !used[p.ID] && !ok {
 					t.Errorf("probe %s (%s) is not a chosen tracepoint of %s", p.ID, p.Function, tc.file)
 				}
 			}

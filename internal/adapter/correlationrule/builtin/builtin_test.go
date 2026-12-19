@@ -126,7 +126,28 @@ func TestContract(t *testing.T) {
 			Reply:    domain.FlowTuple{SrcIP: "10.244.0.9", SrcPort: 8080, DstIP: "10.244.0.5", DstPort: 40000},
 		}})
 	}
+	podStatus := func(sec int, name, ip string) domain.Observation {
+		return ev(apiserver, builtin.ProbeAPIServerPodStatus, 1, sec, "podIP", ip, "namespace", "default", "name", name)
+	}
 	fixtures := map[string]contract.CorrelationRuleFixture{
+		"pod-endpoint": {
+			Linked: []contract.ObservationPair{
+				{From: podStatus(1, "web-a", "10.244.0.9"), To: serviceAccess(2, "10.96.0.100")},
+			},
+			Unlinked: []contract.ObservationPair{
+				{From: podStatus(1, "web-a", "10.244.0.8"), To: serviceAccess(2, "10.96.0.100")},
+				{From: podStatus(3, "web-a", "10.244.0.9"), To: serviceAccess(2, "10.96.0.100")},
+				{From: serviceAccess(1, "10.96.0.100"), To: podStatus(2, "web-a", "10.244.0.9")},
+				{From: lost, To: lost},
+			},
+			// 同じ IP の2つの Pod の更新のあとのアクセスは、後の Pod の更新に結ぶ。
+			SelectObservations: []domain.Observation{
+				podStatus(1, "web-a", "10.244.0.9"),
+				podStatus(2, "web-b", "10.244.0.9"),
+				serviceAccess(3, "10.96.0.100"),
+			},
+			WantSelected: [][2]int{{1, 2}},
+		},
 		"service-access": {
 			Linked: []contract.ObservationPair{
 				{From: write(builtin.ProbeKubeProxyIPTablesEndpointRules, 1, "10", "96", "0", "100"), To: serviceAccess(2, "10.96.0.100")},

@@ -9,7 +9,8 @@ import (
 
 // narrow は、docs/decisions/0016-trace-filtering.md の決まり（案B）で、result を送信したデータに関係する処理に絞る。
 // ids[i] は記録した観測（ステップかアクセス）の ID、objects[i] はその観測が指すオブジェクト（アクセスには空）、lost[i] は
-// それが捨てたイベントの知らせか（どれも correlate と同じ並び）。アクセスは、関連付けでたどれたときだけ関係するものになる。
+// それが捨てたイベントの知らせか、access[i] はアクセスか（どれも correlate と同じ並び）。アクセスはオブジェクトを指さない
+// ので、関連付けでたどれたときか、5 のときだけ関係するものになる。
 //
 //  1. 送信したオブジェクト（名前空間と名前）を指すステップを起点に、関連付けとまとまりで（向きを問わず）たどれる
 //     ステップを関係するものとする。
@@ -19,10 +20,13 @@ import (
 //     2で関係するとしたオブジェクトからも、さらに広げる（Deployment から ReplicaSet、Pod へ）。
 //  3. 捨てたイベントのステップは、関係するかが分からないので Uncorrelated に残す。
 //  4. 残りを関係しないステップ（Unrelated）にし、Uncorrelated から外す。関連付けとまとまりは、元のデータとして残す。
+//  5. 2 で関係するとしたステップに関連付けでつながるアクセスも、関係するもの（たどれたもの）にする。関係する Pod の
+//     status の更新につながったアクセス（届いた先がその Pod）が、これに当たる（docs/decisions/0030-service-access-events.md）。
+//     アクセスからさらに先へは広げない。
 //
 // 送信したオブジェクトの名前が空なら絞らない。kubectl で送る前に始めた記録では、呼び出す側が startObject で
 // 起点を決めてから渡す。
-func narrow(object domain.SubmittedObject, lost []bool, ids []domain.StepID, objects [][]domain.ObjectRef, result domain.TraceResult) domain.TraceResult {
+func narrow(object domain.SubmittedObject, lost, access []bool, ids []domain.StepID, objects [][]domain.ObjectRef, result domain.TraceResult) domain.TraceResult {
 	if object.Name == "" {
 		return result
 	}
@@ -30,7 +34,8 @@ func narrow(object domain.SubmittedObject, lost []bool, ids []domain.StepID, obj
 	for i, id := range ids {
 		index[id] = i
 	}
-	reached := reach(object, lost, objects, adjacency(index, result))
+	adj := adjacency(index, result)
+	reached := reach(object, lost, objects, adj)
 
 	rel := newRelatedObjects(object)
 	for i, ok := range reached {
@@ -51,6 +56,8 @@ func narrow(object domain.SubmittedObject, lost []bool, ids []domain.StepID, obj
 		}
 	}
 
+	reached = reachAccesses(access, reached, kept, adj)
+
 	out := result
 	out.Uncorrelated, out.Unrelated = nil, nil
 	for i, id := range ids {
@@ -62,6 +69,19 @@ func narrow(object domain.SubmittedObject, lost []bool, ids []domain.StepID, obj
 		default:
 			out.Unrelated = append(out.Unrelated, id)
 		}
+	}
+	return out
+}
+
+// reachAccesses は、関係するステップ（reached か kept）に adj でつながるアクセスを、たどれたものにした reached を返す
+// （narrow の 5）。reached は変えない。
+func reachAccesses(access, reached, kept []bool, adj map[int][]int) []bool {
+	out := slices.Clone(reached)
+	for i, isAccess := range access {
+		if !isAccess || out[i] {
+			continue
+		}
+		out[i] = slices.ContainsFunc(adj[i], func(j int) bool { return !access[j] && (reached[j] || kept[j]) })
 	}
 	return out
 }

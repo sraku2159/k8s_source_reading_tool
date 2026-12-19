@@ -19,6 +19,7 @@ func TestNarrow(t *testing.T) {
 		id      domain.StepID
 		lost    int
 		objects []domain.ObjectRef
+		access  bool // Service へのアクセス（オブジェクトを指さない）
 	}
 	cases := []struct {
 		name             string
@@ -93,6 +94,31 @@ func TestNarrow(t *testing.T) {
 			wantUnrelated:    []domain.StepID{"lease"},
 		},
 		{
+			// 0030: 関係する Pod（持ち主が関係する ReplicaSet）の status の更新につながったアクセスは、関係する。
+			// 関係しないステップ（kube-proxy の書き込み）につながっただけのアクセスと、つながらないアクセスは、関係しない。
+			name:   "an access linked to a related pod is related",
+			object: web,
+			steps: []step{
+				{id: "add", objects: []domain.ObjectRef{ref("default", "web")}},
+				{id: "rs-sync", objects: []domain.ObjectRef{{Namespace: "default", Name: "web-7c9f", UID: "u-rs"}}},
+				{id: "pod-status", objects: []domain.ObjectRef{{Namespace: "default", Name: "web-7c9f-a", OwnerUID: "u-rs"}}},
+				{id: "proxy-write"},
+				{id: "access", access: true},
+				{id: "other-status", objects: []domain.ObjectRef{ref("default", "db-0")}},
+				{id: "other-access", access: true},
+				{id: "lonely-access", access: true},
+			},
+			result: domain.TraceResult{
+				Links: []domain.Link{
+					link("add", "rs-sync"), link("pod-status", "access"), link("proxy-write", "access"),
+					link("other-status", "other-access"),
+				},
+				Uncorrelated: []domain.StepID{"lonely-access"},
+			},
+			wantUncorrelated: []domain.StepID{"pod-status"},
+			wantUnrelated:    []domain.StepID{"proxy-write", "other-status", "other-access", "lonely-access"},
+		},
+		{
 			name:             "no submitted object narrows nothing",
 			steps:            []step{{id: "add", objects: []domain.ObjectRef{ref("default", "web")}}, {id: "lease"}},
 			result:           domain.TraceResult{Uncorrelated: []domain.StepID{"add", "lease"}},
@@ -101,24 +127,30 @@ func TestNarrow(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			var lost []bool
+			var lost, access []bool
 			var ids []domain.StepID
 			var objects [][]domain.ObjectRef
 			var steps []domain.Step
+			var accesses []domain.TraceAccess
 			for _, s := range c.steps {
 				lost = append(lost, s.lost > 0)
+				access = append(access, s.access)
 				ids = append(ids, s.id)
 				objects = append(objects, s.objects)
-				steps = append(steps, domain.Step{ID: s.id, Lost: s.lost})
+				if s.access {
+					accesses = append(accesses, domain.TraceAccess{ID: s.id})
+				} else {
+					steps = append(steps, domain.Step{ID: s.id, Lost: s.lost})
+				}
 			}
-			got := narrow(c.object, lost, ids, objects, c.result)
+			got := narrow(c.object, lost, access, ids, objects, c.result)
 			if !reflect.DeepEqual(got.Uncorrelated, c.wantUncorrelated) || !reflect.DeepEqual(got.Unrelated, c.wantUnrelated) {
 				t.Errorf("narrow = uncorrelated %v, unrelated %v; want %v, %v", got.Uncorrelated, got.Unrelated, c.wantUncorrelated, c.wantUnrelated)
 			}
 			if !reflect.DeepEqual(got.Links, c.result.Links) || !reflect.DeepEqual(got.Merges, c.result.Merges) {
 				t.Errorf("narrow changed links or merges: %+v", got)
 			}
-			if err := (domain.Trace{Steps: steps, Result: &got}).Validate(); err != nil {
+			if err := (domain.Trace{Steps: steps, Accesses: accesses, Result: &got}).Validate(); err != nil {
 				t.Errorf("narrowed result is invalid: %v", err)
 			}
 		})
