@@ -366,6 +366,30 @@ describe("TracePage accesses", () => {
   });
 });
 
+describe("TracePage unrelated accesses", () => {
+  it("hides an unrelated access by default and shows it faded on request", async () => {
+    open("/traces/t1", {
+      getTrace: () => ({
+        trace: {
+          ...finishedTrace,
+          steps: [{ id: "s1", component: "kube-scheduler", function: "schedulePod", time: { seconds: 110n } }],
+          accesses: [{ id: "n1", component: "pod-network", time: { seconds: 120n } }],
+          result: { finishedAt: { seconds: 160n }, unrelated: ["n1"] },
+          repetitions: [],
+        },
+      }),
+    });
+    const steps = await screen.findByRole("list", { name: "ステップ" });
+    expect(stepTexts(steps)).toEqual(["1. kube-scheduler schedulePod"]);
+    expect(screen.getByText("送信したデータに関係しない処理 1 件を隠しています。")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "関係しない処理も出す" }));
+    const access = await within(screen.getByRole("list", { name: "ステップ" })).findByRole("listitem", {
+      name: /^Service へのアクセス/,
+    });
+    expect(access.style.opacity).toBe("0.55");
+  });
+});
+
 describe("TracePage snapshots", () => {
   const timed: MessageInitShape<typeof TraceSchema> = {
     ...finishedTrace,

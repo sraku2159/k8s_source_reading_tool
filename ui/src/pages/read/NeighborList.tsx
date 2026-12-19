@@ -13,14 +13,17 @@ import { neighborAccesses, neighborSteps } from "./readView";
 export function NeighborList({
   trace,
   stepId,
+  showUnrelated = false,
   linkTo,
 }: {
   trace: Trace;
   stepId: string;
+  /** 関係しない処理も並べるか（トレースのページの「関係しない処理も出す」と同じ）。 */
+  showUnrelated?: boolean;
   linkTo: (stepId: string) => string;
 }) {
-  const { previous, next } = neighborSteps(trace, stepId);
-  const accesses = neighborAccesses(trace, stepId);
+  const { previous, next } = neighborSteps(trace, stepId, showUnrelated);
+  const accesses = neighborAccesses(trace, stepId, showUnrelated);
   return (
     <Stack component="section" aria-label="時間の順" gap="xs">
       <Title order={3} size="h4">

@@ -52,6 +52,22 @@ export interface TraceView {
   unmatched: StepRow[];
   /** 送信したデータに関係しないとみなしたステップの数（出すかどうかによらない）。 */
   unrelatedCount: number;
+  /** 出すアクセス（足した順）。関係しないアクセスは、関係しない処理も出すときだけ入る。 */
+  accesses: AccessRow[];
+}
+
+/** 関係しない処理も出すかの、URL の検索パラメータの名前。値が show なら出す。トレースのページと読む画面で同じにする。 */
+export const unrelatedParam = "unrelated";
+
+/** トレースの中の、送信したデータに関係しないとみなしたステップとアクセスの ID（Result.unrelated）。 */
+export function unrelatedIds(trace: Trace): Set<string> {
+  return new Set(trace.result?.unrelated ?? []);
+}
+
+/** トレースの並びに出すアクセス。unrelated は、関係しないとみなしたアクセスか（関係しない処理も出すときだけ付く）。 */
+export interface AccessRow {
+  access: Access;
+  unrelated?: boolean;
 }
 
 /** トレースをどう出すか。 */
@@ -71,6 +87,8 @@ export function buildTraceView(trace: Trace, { showUnrelated = false }: TraceVie
   const result = trace.result;
   const ids = new Set(trace.steps.map((s) => s.id));
   const unrelated = new Set((result?.unrelated ?? []).filter((id) => ids.has(id)));
+  const accessIds = new Set(trace.accesses.map((a) => a.id));
+  const unrelatedAccesses = new Set((result?.unrelated ?? []).filter((id) => accessIds.has(id)));
   const shown = (id: string) => showUnrelated || !unrelated.has(id);
 
   const mergeGroups = (result?.merges ?? [])
@@ -111,7 +129,10 @@ export function buildTraceView(trace: Trace, { showUnrelated = false }: TraceVie
     merges: mergeGroups.map((m) => ({ group: m.group, key: m.key, rows: rowsOf(m.steps) })),
     repetitions: repetitionGroups.map((r) => ({ component: r.component, probe: r.probe, rows: rowsOf(r.steps) })),
     unmatched: all.filter((row) => uncorrelated.has(row.step.id)),
-    unrelatedCount: unrelated.size,
+    unrelatedCount: unrelated.size + unrelatedAccesses.size,
+    accesses: trace.accesses
+      .filter((access) => showUnrelated || !unrelatedAccesses.has(access.id))
+      .map((access): AccessRow => (unrelatedAccesses.has(access.id) ? { access, unrelated: true } : { access })),
   };
 }
 
@@ -177,7 +198,7 @@ export type StepLine = { kind: "step"; row: StepRow };
 export type SnapshotLine = { kind: "snapshot"; mark: SnapshotMarkRow };
 export type RestartLine = { kind: "restart"; mark: RestartMarkRow };
 /** 記録の途中に観測した Service へのアクセス（Trace.accesses、docs/decisions/0030-service-access-events.md）。 */
-export type AccessLine = { kind: "access"; access: Access };
+export type AccessLine = { kind: "access"; access: Access; unrelated?: boolean };
 /** ステップの並びに差し込むもの。ソースの位置を持たず、時刻だけで並ぶ。 */
 export type MarkLine = SnapshotLine | RestartLine | AccessLine;
 /** ステップの並びの1行。ステップか、スナップショットのマークか、起動し直したマークか、アクセス。 */
@@ -247,12 +268,12 @@ export function interleaveSnapshots(
 export function mergeMarks(
   snapshots: readonly SnapshotMarkRow[],
   restarts: readonly RestartMarkRow[],
-  accesses: readonly Access[] = [],
+  accesses: readonly AccessRow[] = [],
 ): MarkLine[] {
   const lines: MarkLine[] = [
     ...snapshots.map((mark): MarkLine => ({ kind: "snapshot", mark })),
     ...restarts.map((mark): MarkLine => ({ kind: "restart", mark })),
-    ...accesses.map((access): MarkLine => ({ kind: "access", access })),
+    ...accesses.map((row): MarkLine => ({ kind: "access", ...row })),
   ];
   const key = (l: MarkLine): bigint | undefined => {
     const t = markTime(l);
