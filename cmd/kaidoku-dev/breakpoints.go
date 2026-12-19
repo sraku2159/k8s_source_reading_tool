@@ -17,8 +17,9 @@ const breakpointsCloseTimeout = 10 * time.Second
 // （バックエンドの箱の、箱のエージェント越しの実装）を使い、nil なら -use で debugger を選んだときだけ登録から選ぶ。
 // どちらもなければ組み立てず nil を返す（UI の一覧は空、ほかの操作は failed_precondition になる）。
 // 取り付けるプロセスは cluster の起動の結果から選ぶ。観測する箇所の定義 probes（記録と同じもの。使う人が足した定義も含む）を渡し、行で置いた
-// ブレークポイントが観測する箇所と重なるかを確かめる（重なると止まらないので UI で知らせる）。
-func newBreakpoints(env Env, opts options, cluster usecase.TargetSource, probes port.ProbeCatalog, events port.EventPublisher, log *slog.Logger) (*usecase.Breakpoints, error) {
+// ブレークポイントが観測する箇所と重なるかを確かめる（重なると止まらないので UI で知らせる）。lines は、書き換えた版を
+// 重ねてビルドしたプロセスで、観測する箇所の行を版の行に移して比べる（nil なら移さない）。
+func newBreakpoints(env Env, opts options, cluster usecase.TargetSource, probes port.ProbeCatalog, lines *usecase.EditedProbeLines, events port.EventPublisher, log *slog.Logger) (*usecase.Breakpoints, error) {
 	debugger := opts.debugger
 	if debugger == nil {
 		if _, ok := opts.use[debuggers.point]; !ok {
@@ -30,11 +31,12 @@ func newBreakpoints(env Env, opts options, cluster usecase.TargetSource, probes 
 		}
 	}
 	return usecase.NewBreakpoints(usecase.BreakpointsConfig{
-		Debugger: debugger,
-		Probes:   probes,
-		Targets:  cluster,
-		Events:   events,
-		OnError:  func(err error) { log.Warn("breakpoints", "err", err) },
+		Debugger:    debugger,
+		Probes:      probes,
+		EditedLines: lines,
+		Targets:     cluster,
+		Events:      events,
+		OnError:     func(err error) { log.Warn("breakpoints", "err", err) },
 	})
 }
 

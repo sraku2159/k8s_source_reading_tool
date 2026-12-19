@@ -18,6 +18,9 @@ import (
 type RecorderConfig struct {
 	Tracer port.Tracer
 	Probes port.ProbeCatalog
+	// EditedLines は、書き換えた版を重ねてビルドしたプロセス（Target.Edit）で、行の観測を版の中身の行に移す。
+	// 版で書き換えた行と消した行の観測は付けない。nil なら移さない（版で行がずれたファイルでは違う行に付く）。
+	EditedLines *EditedProbeLines
 	// Rules は関連付けのルール。順に試し、Link の順もこの順にする。
 	Rules []port.CorrelationRule
 	Store port.TraceStore
@@ -46,6 +49,7 @@ type RecorderConfig struct {
 type Recorder struct {
 	tracer  port.Tracer
 	probes  port.ProbeCatalog
+	lines   *EditedProbeLines
 	rules   []port.CorrelationRule
 	store   port.TraceStore
 	objects port.ObjectIdentifier
@@ -92,6 +96,7 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 	return &Recorder{
 		tracer:  cfg.Tracer,
 		probes:  cfg.Probes,
+		lines:   cfg.EditedLines,
 		rules:   slices.Clone(cfg.Rules),
 		store:   cfg.Store,
 		objects: cfg.Objects,
@@ -102,6 +107,20 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 		detailed:      cfg.DetailedFunctions,
 		captureBudget: budget,
 	}, nil
+}
+
+// probesFor は、t のプロセスに付ける観測する箇所の定義を返す。ビルドに書き換えた版を重ねていれば、行の観測を
+// 版の中身の行に移し、版で書き換えた行と消した行の観測は除く（EditedProbeLines）。
+func (r *Recorder) probesFor(ctx context.Context, t Target) ([]domain.Probe, error) {
+	probes, err := r.probes.ProbesFor(ctx, t.Process.Component, t.Source)
+	if err != nil {
+		return nil, fmt.Errorf("probes for %s: %w", t.Process.Component, err)
+	}
+	moved, _, err := r.lines.Move(ctx, t, probes)
+	if err != nil {
+		return nil, fmt.Errorf("probes for %s: %w", t.Process.Component, err)
+	}
+	return moved, nil
 }
 
 // Target は、追跡するプロセスと、その観測する箇所を引くソースの参照先。
@@ -178,9 +197,9 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 	}
 	var plans []plan
 	for _, t := range targets {
-		probes, err := r.probes.ProbesFor(ctx, t.Process.Component, t.Source)
+		probes, err := r.probesFor(ctx, t)
 		if err != nil {
-			return nil, fmt.Errorf("probes for %s: %w", t.Process.Component, err)
+			return nil, err
 		}
 		if len(probes) == 0 {
 			continue
@@ -251,9 +270,9 @@ func (rec *Recording) attach(ctx context.Context, t Target) error {
 	if rec.live(t.Process) != nil {
 		return nil
 	}
-	probes, err := rec.r.probes.ProbesFor(ctx, t.Process.Component, t.Source)
+	probes, err := rec.r.probesFor(ctx, t)
 	if err != nil {
-		return fmt.Errorf("probes for %s: %w", t.Process.Component, err)
+		return err
 	}
 	if len(probes) == 0 {
 		return nil
@@ -320,9 +339,9 @@ func (rec *Recording) Reload(ctx context.Context, targets []Target) error {
 }
 
 func (rec *Recording) reload(ctx context.Context, t Target) error {
-	probes, err := rec.r.probes.ProbesFor(ctx, t.Process.Component, t.Source)
+	probes, err := rec.r.probesFor(ctx, t)
 	if err != nil {
-		return fmt.Errorf("probes for %s: %w", t.Process.Component, err)
+		return err
 	}
 	b := rec.live(t.Process)
 	if b == nil {

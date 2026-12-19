@@ -16,9 +16,10 @@ import (
 // 追跡するプロセスと参照先は cluster の起動の結果（Cluster.Targets）から渡し、ステップは events で UI に配信する。
 // 観測する箇所の定義は probes（組み込みに、使う人が足した・外した定義を重ねたもの）から引き、それを記録の途中に
 // 変える口（usecase.ProbeEditor、#399）も返す。記録を組み立てないときは、その口も nil。
+// lines は、書き換えた版を重ねてビルドしたプロセスで行の観測を版の行に移す（版の置き場がなければ nil で、移さない）。
 // 詳しく記録する関数の一覧は detailed から記録を始めるときに読み、opts.captures があれば、その関数の入口で
 // プロセスを写す（#372、docs/decisions/0019-detailed-functions.md の案G）。opts.captures が nil なら写さない。
-func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.TraceStore, probes *usecase.ProbeOverrides, detailed usecase.DetailedFunctionLister, events port.EventPublisher, log *slog.Logger) (httpapi.Recording, *usecase.ProbeEditor, error) {
+func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.TraceStore, probes *usecase.ProbeOverrides, lines *usecase.EditedProbeLines, detailed usecase.DetailedFunctionLister, events port.EventPublisher, log *slog.Logger) (httpapi.Recording, *usecase.ProbeEditor, error) {
 	tracer := opts.tracer
 	if tracer == nil {
 		if _, ok := opts.use[tracers.point]; !ok {
@@ -38,12 +39,14 @@ func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.Tr
 		return nil, nil, err
 	}
 	recorder, err := usecase.NewRecorder(usecase.RecorderConfig{
-		Tracer:  tracer,
-		Probes:  probes,
-		Rules:   rules,
-		Store:   store,
-		Objects: objects,
-		Events:  events,
+		Tracer: tracer,
+		Probes: probes,
+		Rules:  rules,
+
+		EditedLines: lines,
+		Store:       store,
+		Objects:     objects,
+		Events:      events,
 
 		Captures:          opts.captures,
 		DetailedFunctions: detailed,
