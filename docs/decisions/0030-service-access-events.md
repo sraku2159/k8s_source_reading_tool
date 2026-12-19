@@ -35,8 +35,20 @@ Service へのアクセス（実験 0025 の natwatch が取る「元の宛先 �
   - `domain.Event` と `domain.Step` に、型のある項目 `Flow *FlowFacts`（プロトコル、元の向きと返事の向きの組、フック）を足す。アクセスのイベントは Flow を持ち、Function、Goroutine、Stack、Values は空にする。Probe とステップの種類（`service-access`）は観測する箇所の定義から決める。
   - 関連付けのキーの種類に `service-port`（ClusterIP:port）と `endpoint`（Pod の IP:port）を足す。kube-proxy の書き込みのステップは観測する箇所の Extract でこの2つを取り出し、アクセスのステップは Flow から作る。つなぐのは今の `CorrelationRule` の1つとして足す。
   - エージェントの API に、取り付ける、イベントを受け取る、外すの3つを足す（`agent.proto` の変更。`Event` に `flow` の項目を足す）。
+  - トレースの保存（`api/trace/v1/trace.proto` の `Step`）に `flow` を足し、保存の版を 4 から 5 に上げる。読むときは知らない項目を捨てる（`internal/adapter/tracestore/file/codec.go` の `unmarshalOptions`）ので、版 4 までの記録はそのまま読める。
+  - `FlowFacts` の中身の案:
+
+    | 項目 | 中身 |
+    | --- | --- |
+    | Protocol | `tcp`、`udp`、`sctp` |
+    | Hook | `prerouting` か `local-out`（Node の外から来たか、Node の中から出たか） |
+    | Original | 元の向きの組（送り元の IP:port → 宛先の IP:port）。宛先が ClusterIP:port |
+    | Reply | 返事の向きの組（送り元の IP:port → 宛先の IP:port）。送り元が届いた Pod の IP:port |
+
+    当たったルールの名前は入れない。kube-proxy のモードとルールの名前の決まり方（実験 0025 の「当たったルール」）は関連付けのルールが知っていればよく、カーネルの側と型は知らなくてよい。
 - 要件を満たすか: 満たす。
-- 利点: 保存、UI へのイベント、捨てたイベントの扱い（`Lost`）、関連付け、時間の軸の表示を今の仕組みのまま使える。core の型の変更は項目を1つ足すことだけで、JSON の保存（0012）は古い記録をそのまま読める。
+- 手間: 手元で interface の形だけ書いてみた（2026-12-19、push していない）。`domain` に `FlowFacts`（約40行）と `Event.Flow`、`Step.Flow`、`port` に `NetObserver` と `NetSession`（約20行）、記録でイベントからステップを作る所に1行。今のテストはそのまま通る。ほかに要るのは、`internal/archtest` の約束どおり契約テスト（`contract.RunNetObserver`）と fake（`internal/adapter/netobserver/fake`）、`NetSession` を `NetObserver` の組に足すこと。interface の PR は1本で済む見込み。
+- 利点: 保存、UI へのイベント、捨てたイベントの扱い（`Lost`）、関連付け、時間の軸の表示を今の仕組みのまま使える。core の型の変更は項目を1つ足すことだけで、版 4 までの保存した記録もそのまま読める。
 - 欠点: ステップの中に「ソースの位置がないステップ」ができる。画面は Flow を持つステップをソースの代わりにアクセスとして表示する分けが要る。`Step` の項目のうち、アクセスでは空になるものが多い。
 
 ### 案C: 今の `port.Tracer` の観測する箇所の1つにする
