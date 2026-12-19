@@ -206,6 +206,59 @@ probes:
     extract:
       - {name: key, expr: "string(key)"}
       - {name: revision, expr: "tw.beginRev+1"}
+  # kube-proxy: Service へのアクセスを、転送のルールを書いた処理につなぐ（docs/decisions/0030-service-access-events.md、
+  # docs/experiments/0025-service-access.md の「ルールを書いた kube-proxy の処理へつなぐ」）。kube-proxy のモード
+  # （--proxy-mode）は設定の画面で選べるので、両方のモードの関数に置く。動くのは選んだモードの関数だけ。
+  # 取り出す値の名前は、どちらのモードでも同じにする（関連付けのルールの service-access が読む）。
+  # ClusterIP は net.IP（バイト列）で、式では文字列の表記にできないので、長さと、IPv4 の4バイト（4バイトの形なら
+  # 添字 0〜3、16バイトの形なら 12〜15。16バイトの形が IPv4 を写した形かを見るために 10 と 11 も）を数で取り出し、
+  # ルールの側で「10.96.0.100」の表記にする。合わない形の添字は範囲の外で読めない値（空）になる。protocol は
+  # v1.Protocol（"TCP" など）。
+  # iptables: 同期のたびにすべての Service について呼ばれ、書き直さない Service では natRules が discardLineBuffer に
+  # なる（0025）。書いた呼び出しだけを観測するため、realLineBuffer の型の確かめを条件にする（型が合わなければ読めない
+  # 値で、条件を満たさない）。
+  - id: kube-proxy-iptables-endpoint-rules
+    component: kube-proxy
+    function: "k8s.io/kubernetes/pkg/proxy/iptables.(*Proxier).writeServiceToEndpointRules"
+    condition: "natRules.(*util.realLineBuffer).lines >= 0"
+    stepKind: proxy-rules-write
+    extract:
+      - {name: servicePort, expr: svcPortNameString}
+      - {name: chain, expr: svcChain}
+      - {name: clusterIPLen, expr: "len(svcInfo.(*iptables.servicePortInfo).BaseServicePortInfo.clusterIP)"}
+      - {name: clusterIP0, expr: "svcInfo.(*iptables.servicePortInfo).BaseServicePortInfo.clusterIP[0]"}
+      - {name: clusterIP1, expr: "svcInfo.(*iptables.servicePortInfo).BaseServicePortInfo.clusterIP[1]"}
+      - {name: clusterIP2, expr: "svcInfo.(*iptables.servicePortInfo).BaseServicePortInfo.clusterIP[2]"}
+      - {name: clusterIP3, expr: "svcInfo.(*iptables.servicePortInfo).BaseServicePortInfo.clusterIP[3]"}
+      - {name: clusterIP10, expr: "svcInfo.(*iptables.servicePortInfo).BaseServicePortInfo.clusterIP[10]"}
+      - {name: clusterIP11, expr: "svcInfo.(*iptables.servicePortInfo).BaseServicePortInfo.clusterIP[11]"}
+      - {name: clusterIP12, expr: "svcInfo.(*iptables.servicePortInfo).BaseServicePortInfo.clusterIP[12]"}
+      - {name: clusterIP13, expr: "svcInfo.(*iptables.servicePortInfo).BaseServicePortInfo.clusterIP[13]"}
+      - {name: clusterIP14, expr: "svcInfo.(*iptables.servicePortInfo).BaseServicePortInfo.clusterIP[14]"}
+      - {name: clusterIP15, expr: "svcInfo.(*iptables.servicePortInfo).BaseServicePortInfo.clusterIP[15]"}
+      - {name: port, expr: "svcInfo.(*iptables.servicePortInfo).BaseServicePortInfo.port"}
+      - {name: protocol, expr: "svcInfo.(*iptables.servicePortInfo).BaseServicePortInfo.protocol"}
+  # nftables: 書き直した Service についてだけ呼ばれる（0025）ので、条件は要らない。svcInfo は具体的な型。
+  - id: kube-proxy-nftables-endpoint-dnats
+    component: kube-proxy
+    function: "k8s.io/kubernetes/pkg/proxy/nftables.(*Proxier).writeServiceToEndpointDNATs"
+    stepKind: proxy-rules-write
+    extract:
+      - {name: servicePort, expr: svcInfo.nameString}
+      - {name: chain, expr: svcChain}
+      - {name: clusterIPLen, expr: "len(svcInfo.BaseServicePortInfo.clusterIP)"}
+      - {name: clusterIP0, expr: "svcInfo.BaseServicePortInfo.clusterIP[0]"}
+      - {name: clusterIP1, expr: "svcInfo.BaseServicePortInfo.clusterIP[1]"}
+      - {name: clusterIP2, expr: "svcInfo.BaseServicePortInfo.clusterIP[2]"}
+      - {name: clusterIP3, expr: "svcInfo.BaseServicePortInfo.clusterIP[3]"}
+      - {name: clusterIP10, expr: "svcInfo.BaseServicePortInfo.clusterIP[10]"}
+      - {name: clusterIP11, expr: "svcInfo.BaseServicePortInfo.clusterIP[11]"}
+      - {name: clusterIP12, expr: "svcInfo.BaseServicePortInfo.clusterIP[12]"}
+      - {name: clusterIP13, expr: "svcInfo.BaseServicePortInfo.clusterIP[13]"}
+      - {name: clusterIP14, expr: "svcInfo.BaseServicePortInfo.clusterIP[14]"}
+      - {name: clusterIP15, expr: "svcInfo.BaseServicePortInfo.clusterIP[15]"}
+      - {name: port, expr: svcInfo.BaseServicePortInfo.port}
+      - {name: protocol, expr: svcInfo.BaseServicePortInfo.protocol}
   # ---- 行の定義 ----
   # kube-controller-manager: 0002 の案C（experiments/goroutine-corr/tracepoints/c.json）のうち、行に置いた13か所。
   # 実験の行は v1.36.0 のもの。0002 で読んだ式のうち、関連付けに使わない値（更新の前の resourceVersion、
