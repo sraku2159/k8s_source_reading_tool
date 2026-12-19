@@ -223,30 +223,39 @@ func AccessToProto(a domain.TraceAccess) *tracev1.Access {
 		Id:        string(a.ID),
 		Component: string(a.Access.Component),
 		Time:      commonproto.TimeToProto(a.Access.Time),
-		Flow: &tracev1.FlowFacts{
-			Protocol: string(a.Access.Flow.Protocol),
-			Hook:     string(a.Access.Flow.Hook),
-			Original: flowTupleToProto(a.Access.Flow.Original),
-			Reply:    flowTupleToProto(a.Access.Flow.Reply),
-		},
+		Flow:      FlowFactsToProto(a.Access.Flow),
 	}
 }
 
 // AccessFromProto は AccessToProto の逆。
 func AccessFromProto(p *tracev1.Access) domain.TraceAccess {
-	f := p.GetFlow()
 	return domain.TraceAccess{
 		ID: domain.StepID(p.GetId()),
 		Access: domain.Access{
 			Component: domain.ComponentName(p.GetComponent()),
 			Time:      commonproto.TimeFromProto(p.GetTime()),
-			Flow: domain.FlowFacts{
-				Protocol: domain.FlowProtocol(f.GetProtocol()),
-				Hook:     domain.FlowHook(f.GetHook()),
-				Original: flowTupleFromProto(f.GetOriginal()),
-				Reply:    flowTupleFromProto(f.GetReply()),
-			},
+			Flow:      FlowFactsFromProto(p.GetFlow()),
 		},
+	}
+}
+
+// FlowFactsToProto は、宛先が書き換わった接続の組を変換する（トレースの保存とエージェントの API で同じ形）。
+func FlowFactsToProto(f domain.FlowFacts) *tracev1.FlowFacts {
+	return &tracev1.FlowFacts{
+		Protocol: string(f.Protocol),
+		Hook:     string(f.Hook),
+		Original: flowTupleToProto(f.Original),
+		Reply:    flowTupleToProto(f.Reply),
+	}
+}
+
+// FlowFactsFromProto は FlowFactsToProto の逆。
+func FlowFactsFromProto(p *tracev1.FlowFacts) domain.FlowFacts {
+	return domain.FlowFacts{
+		Protocol: domain.FlowProtocol(p.GetProtocol()),
+		Hook:     domain.FlowHook(p.GetHook()),
+		Original: flowTupleFromProto(p.GetOriginal()),
+		Reply:    flowTupleFromProto(p.GetReply()),
 	}
 }
 
