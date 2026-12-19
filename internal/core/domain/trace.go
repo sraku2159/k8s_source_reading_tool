@@ -14,6 +14,10 @@ const (
 	KeyGoroutine       CorrelationKeyKind = "goroutine"
 	KeyAuditID         CorrelationKeyKind = "audit-id"
 	KeyUID             CorrelationKeyKind = "uid"
+	// KeyServicePort と KeyEndpoint は、Service へのアクセス（Access）と kube-proxy の書き込みをつなぐキー
+	// （FlowFacts.Keys）。
+	KeyServicePort CorrelationKeyKind = "service-port"
+	KeyEndpoint    CorrelationKeyKind = "endpoint"
 )
 
 // CorrelationKey は関連付けのキー。関連付けの根拠として UI に表示する。
