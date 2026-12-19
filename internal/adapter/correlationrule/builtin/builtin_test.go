@@ -26,25 +26,35 @@ type link struct {
 // Select で絞る。
 func apply(t *testing.T, rules []port.CorrelationRule, events []domain.Event) []link {
 	t.Helper()
+	obs := observe(events)
 	var out []link
 	for _, r := range rules {
-		var candidates []domain.EventLink
+		var candidates []domain.ObservationLink
 		for i := range events {
 			for j := range events {
 				if i == j {
 					continue
 				}
-				if basis, ok := r.Link(events[i], events[j]); ok {
+				if basis, ok := r.Link(obs[i], obs[j]); ok {
 					if len(basis) == 0 {
 						t.Errorf("%s linked %d -> %d without basis", r.Name(), i, j)
 					}
-					candidates = append(candidates, domain.EventLink{From: i, To: j, Basis: basis})
+					candidates = append(candidates, domain.ObservationLink{From: i, To: j, Basis: basis})
 				}
 			}
 		}
-		for _, l := range r.Select(events, candidates) {
+		for _, l := range r.Select(obs, candidates) {
 			out = append(out, link{l.From, l.To, r.Name()})
 		}
+	}
+	return out
+}
+
+// observe は、イベントを同じ順の観測にする。
+func observe(events []domain.Event) []domain.Observation {
+	out := make([]domain.Observation, len(events))
+	for i, e := range events {
+		out[i] = domain.ObservedEvent(e)
 	}
 	return out
 }
@@ -89,27 +99,29 @@ func TestContract(t *testing.T) {
 	for _, r := range rules(t) {
 		byName[r.Name()] = r
 	}
-	ev := func(c domain.ComponentName, p domain.ProbeID, gid domain.GoroutineID, sec int, kv ...string) domain.Event {
+	ev := func(c domain.ComponentName, p domain.ProbeID, gid domain.GoroutineID, sec int, kv ...string) domain.Observation {
 		x := map[string]string{}
 		for i := 0; i+1 < len(kv); i += 2 {
 			x[kv[i]] = kv[i+1]
 		}
-		return domain.Event{Probe: p, Component: c, Goroutine: gid, Extracted: x, Time: time.Unix(int64(sec), 0)}
+		return domain.ObservedEvent(domain.Event{Probe: p, Component: c, Goroutine: gid, Extracted: x, Time: time.Unix(int64(sec), 0)})
 	}
-	lost := domain.Event{Component: etcd, Lost: 3}
+	lost := domain.ObservedEvent(domain.Event{Component: etcd, Lost: 3})
+	// 組み込みのルールはイベントの変種だけを見るので、アクセスには何も返さない。
+	access := domain.ObservedAccess(domain.Access{Component: etcd, Time: time.Unix(1, 0)})
 	fixtures := map[string]contract.CorrelationRuleFixture{
 		"etcd-key-revision": {
-			Linked: []contract.EventPair{
+			Linked: []contract.ObservationPair{
 				{From: ev(apiserver, builtin.ProbeAPIServerEtcdWrite, 1, 2, "key", "/k", "revision", "5", "succeeded", "true"), To: ev(etcd, builtin.ProbeEtcdMVCCPut, 2, 1, "key", "/k", "revision", "5")},
 			},
-			Unlinked: []contract.EventPair{
+			Unlinked: []contract.ObservationPair{
 				{From: ev(apiserver, builtin.ProbeAPIServerEtcdWrite, 1, 2, "key", "/k", "revision", "5", "succeeded", "false"), To: ev(etcd, builtin.ProbeEtcdTxnDone, 2, 1, "key", "/k", "revision", "5", "succeeded", "false")},
 				{From: ev(etcd, builtin.ProbeEtcdMVCCPut, 2, 1, "key", "/k", "revision", "5"), To: ev(apiserver, builtin.ProbeAPIServerEtcdWrite, 1, 2, "key", "/k", "revision", "5", "succeeded", "true")},
 				{From: ev(etcd, builtin.ProbeEtcdMVCCPut, 2, 1, "key", "/k", "revision", "5"), To: ev(etcd, builtin.ProbeEtcdWatchNotify, 3, 2, "key", "/k", "revision", "6")},
 				{From: lost, To: lost},
 			},
 			// 1つの保存を2つの watch が通知する。前後を表さないルールなので、すべて残す。
-			SelectEvents: []domain.Event{
+			SelectObservations: []domain.Observation{
 				ev(etcd, builtin.ProbeEtcdMVCCPut, 2, 1, "key", "/k", "revision", "5"),
 				ev(etcd, builtin.ProbeEtcdWatchNotify, 3, 2, "key", "/k", "revision", "5"),
 				ev(etcd, builtin.ProbeEtcdWatchNotify, 4, 3, "key", "/k", "revision", "5"),
@@ -117,15 +129,15 @@ func TestContract(t *testing.T) {
 			WantSelected: [][2]int{{0, 1}, {0, 2}},
 		},
 		"etcd-txn-goroutine": {
-			Linked: []contract.EventPair{
+			Linked: []contract.ObservationPair{
 				{From: ev(etcd, builtin.ProbeEtcdTxnRecv, 7, 1, "key", "/k"), To: ev(etcd, builtin.ProbeEtcdTxnDone, 7, 2, "key", "/k", "revision", "5", "succeeded", "true")},
 			},
-			Unlinked: []contract.EventPair{
+			Unlinked: []contract.ObservationPair{
 				{From: ev(etcd, builtin.ProbeEtcdTxnRecv, 7, 1, "key", "/k"), To: ev(etcd, builtin.ProbeEtcdTxnDone, 8, 2, "key", "/k", "revision", "5", "succeeded", "true")},
 				{From: ev(etcd, builtin.ProbeEtcdTxnRecv, 7, 3, "key", "/k"), To: ev(etcd, builtin.ProbeEtcdTxnDone, 7, 2, "key", "/k", "revision", "5", "succeeded", "true")},
 			},
 			// 同じ goroutine が同じキーの Txn を続けて受ける。入口は、後の最も近い戻りの行だけに結ぶ。
-			SelectEvents: []domain.Event{
+			SelectObservations: []domain.Observation{
 				ev(etcd, builtin.ProbeEtcdTxnRecv, 7, 1, "key", "/k"),
 				ev(etcd, builtin.ProbeEtcdTxnDone, 7, 2, "key", "/k", "revision", "5", "succeeded", "true"),
 				ev(etcd, builtin.ProbeEtcdTxnRecv, 7, 3, "key", "/k"),
@@ -134,14 +146,14 @@ func TestContract(t *testing.T) {
 			WantSelected: [][2]int{{0, 1}, {2, 3}},
 		},
 		"workqueue-key": {
-			Linked: []contract.EventPair{
+			Linked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 1, "key", "default/web"), To: ev(kcm, builtin.ProbeKCMReplicaSetSync, 2, 2, "key", "default/web")},
 			},
-			Unlinked: []contract.EventPair{
+			Unlinked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 1, "key", "default/web"), To: ev(kcm, builtin.ProbeKCMDeploymentSync, 2, 2, "key", "default/db")},
 				{From: ev(kcm, builtin.ProbeKCMDeploymentSync, 2, 2, "key", "default/web"), To: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 3, "key", "default/web")},
 			},
-			MergeEvents: []domain.Event{
+			MergeObservations: []domain.Observation{
 				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 1, "key", "default/web"),
 				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 2, "key", "default/web"),
 				ev(kcm, builtin.ProbeKCMDeploymentSync, 2, 3, "key", "default/web"),
@@ -149,7 +161,7 @@ func TestContract(t *testing.T) {
 				ev(kcm, builtin.ProbeKCMDeploymentSync, 2, 5, "key", "default/web"),
 			},
 			WantMerges: [][]int{{0, 1}},
-			SelectEvents: []domain.Event{
+			SelectObservations: []domain.Observation{
 				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 1, "key", "default/web"),
 				ev(kcm, builtin.ProbeKCMDeploymentSync, 2, 2, "key", "default/web"),
 				ev(kcm, builtin.ProbeKCMDeploymentSync, 2, 3, "key", "default/web"),
@@ -157,18 +169,18 @@ func TestContract(t *testing.T) {
 			WantSelected: [][2]int{{0, 1}},
 		},
 		"workqueue-branch": {
-			Linked: []contract.EventPair{
+			Linked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 1, "key", "default/web"), To: ev(kcm, builtin.ProbeKCMWorkqueueInsert, 1, 2, "key", "default/web")},
 				{From: ev(kcm, builtin.ProbeKCMWorkqueueRequeue, 2, 1, "key", "default/web"), To: ev(kcm, builtin.ProbeKCMReplicaSetSync, 3, 2, "key", "default/web")},
 			},
-			Unlinked: []contract.EventPair{
+			Unlinked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 1, "key", "default/web"), To: ev(kcm, builtin.ProbeKCMWorkqueueInsert, 1, 2, "key", "default/db")},
 				{From: ev(kcm, builtin.ProbeKCMWorkqueuePush, 1, 2, "key", "default/web"), To: ev(kcm, builtin.ProbeKCMDeploymentSync, 3, 1, "key", "default/web")},
 				{From: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 1, "key", "default/web"), To: ev(kcm, builtin.ProbeKCMDeploymentSync, 3, 2, "key", "default/web")},
 			},
 			// まとめて Touch した追加は積み直しに結ばず、処理中で Touch しなかった追加は積み直しに結ぶ。分岐の行は同じ
 			// goroutine の次の行だけに結ぶ。
-			SelectEvents: []domain.Event{
+			SelectObservations: []domain.Observation{
 				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 1, "key", "default/web"),
 				ev(kcm, builtin.ProbeKCMWorkqueueMerged, 1, 2, "key", "default/web"),
 				ev(kcm, builtin.ProbeKCMWorkqueueTouch, 1, 3, "key", "default/web"),
@@ -179,16 +191,16 @@ func TestContract(t *testing.T) {
 			WantSelected: [][2]int{{0, 1}, {1, 2}, {3, 4}, {4, 5}},
 		},
 		"kcm-handler-key": {
-			Linked: []contract.EventPair{
+			Linked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMDeploymentAddEvent, 1, 1, "namespace", "default", "name", "web"), To: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 2, "key", "default/web")},
 			},
-			Unlinked: []contract.EventPair{
+			Unlinked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMDeploymentAddEvent, 1, 1, "namespace", "default", "name", "web"), To: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 2, "key", "default/db")},
 				{From: ev(kcm, builtin.ProbeKCMDeploymentAddEvent, 1, 1, "namespace", "default", "name", "web"), To: ev(scheduler, builtin.ProbeKCMWorkqueueAdd, 1, 2, "key", "default/web")},
 			},
 			// 同じキーの Add でも、同じ goroutine の次のイベントでなければ結ばない。
 			// 別のコンポーネントの同じ goroutine の ID のイベントは、次のイベントに数えない。
-			SelectEvents: []domain.Event{
+			SelectObservations: []domain.Observation{
 				ev(kcm, builtin.ProbeKCMDeploymentAddEvent, 1, 1, "namespace", "default", "name", "web"),
 				ev(scheduler, builtin.ProbeSchedulerOne, 1, 2, "uid", "u"),
 				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 2, 3, "key", "default/web"),
@@ -198,14 +210,14 @@ func TestContract(t *testing.T) {
 			WantSelected: [][2]int{{0, 3}},
 		},
 		"kcm-handler-goroutine": {
-			Linked: []contract.EventPair{
+			Linked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMDeploymentRSAddEvent, 1, 1, "ownerUID", "d1"), To: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 2, "key", "default/web")},
 			},
-			Unlinked: []contract.EventPair{
+			Unlinked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMDeploymentRSAddEvent, 1, 1, "ownerUID", "d1"), To: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 2, 2, "key", "default/web")},
 			},
 			// 持ち主のキーは、記録の中の持ち主のイベントから引く。持ち主のキーと違う Add には結ばない。
-			SelectEvents: []domain.Event{
+			SelectObservations: []domain.Observation{
 				ev(kcm, builtin.ProbeKCMDeploymentSyncGot, 5, 1, "uid", "d1", "namespace", "default", "name", "web"),
 				ev(kcm, builtin.ProbeKCMDeploymentRSAddEvent, 1, 2, "ownerUID", "d1"),
 				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 3, "key", "default/web"),
@@ -219,14 +231,14 @@ func TestContract(t *testing.T) {
 			WantSelected: [][2]int{{1, 2}},
 		},
 		"kcm-sync-object": {
-			Linked: []contract.EventPair{
+			Linked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMReplicaSetSync, 1, 1, "key", "default/web-abc"), To: ev(kcm, builtin.ProbeKCMReplicaSetSyncGot, 1, 2, "namespace", "default", "name", "web-abc")},
 			},
-			Unlinked: []contract.EventPair{
+			Unlinked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMReplicaSetSync, 1, 1, "key", "default/web-abc"), To: ev(kcm, builtin.ProbeKCMDeploymentSyncGot, 1, 2, "namespace", "default", "name", "web-abc")},
 			},
 			// キャッシュになかった sync（行を通らない）は、同じ goroutine の後の sync の行に結ばない。
-			SelectEvents: []domain.Event{
+			SelectObservations: []domain.Observation{
 				ev(kcm, builtin.ProbeKCMDeploymentSync, 1, 1, "key", "default/web"),
 				ev(kcm, builtin.ProbeKCMDeploymentSync, 1, 2, "key", "default/web"),
 				ev(kcm, builtin.ProbeKCMDeploymentSyncGot, 1, 3, "namespace", "default", "name", "web"),
@@ -234,15 +246,15 @@ func TestContract(t *testing.T) {
 			WantSelected: [][2]int{{1, 2}},
 		},
 		"kcm-owner-uid": {
-			Linked: []contract.EventPair{
+			Linked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMReplicaSetSyncGot, 1, 1, "uid", "r1"), To: ev(kcm, builtin.ProbeKCMWroteAt, 2, 2, "ownerUID", "r1", "resource", "pods")},
 			},
-			Unlinked: []contract.EventPair{
+			Unlinked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMReplicaSetSyncGot, 1, 1, "uid", "r1"), To: ev(kcm, builtin.ProbeKCMWroteAt, 2, 2, "ownerUID", "r1", "resource", "replicasets")},
 				{From: ev(kcm, builtin.ProbeKCMDeploymentSyncGot, 1, 2, "uid", "d1"), To: ev(kcm, builtin.ProbeKCMReplicaSetCreated, 1, 1, "ownerUID", "d1")},
 			},
 			// 作成は、その前で最も近い同じオブジェクトの sync に結ぶ。1回の sync の作成がいくつあってもすべて結ぶ。
-			SelectEvents: []domain.Event{
+			SelectObservations: []domain.Observation{
 				ev(kcm, builtin.ProbeKCMReplicaSetSyncGot, 1, 1, "uid", "r1"),
 				ev(kcm, builtin.ProbeKCMCreatePods, 2, 2, "ownerUID", "r1"),
 				ev(kcm, builtin.ProbeKCMCreatePods, 3, 3, "ownerUID", "r1"),
@@ -252,14 +264,14 @@ func TestContract(t *testing.T) {
 			WantSelected: [][2]int{{0, 1}, {0, 2}, {3, 4}},
 		},
 		"kcm-created-object": {
-			Linked: []contract.EventPair{
+			Linked: []contract.ObservationPair{
 				// 作成の応答の行より先に、handler が通知を受け取ることがある。
 				{From: ev(kcm, builtin.ProbeKCMReplicaSetCreated, 1, 2, "uid", "r1", "resourceVersion", "101"), To: ev(kcm, builtin.ProbeKCMReplicaSetAddEvent, 2, 1, "uid", "r1", "resourceVersion", "101")},
 			},
-			Unlinked: []contract.EventPair{
+			Unlinked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMReplicaSetCreated, 1, 1, "uid", "r1", "resourceVersion", "101"), To: ev(kcm, builtin.ProbeKCMReplicaSetAddEvent, 2, 2, "uid", "r1", "resourceVersion", "102")},
 			},
-			SelectEvents: []domain.Event{
+			SelectObservations: []domain.Observation{
 				ev(kcm, builtin.ProbeKCMReplicaSetCreated, 1, 1, "uid", "r1", "resourceVersion", "101"),
 				ev(kcm, builtin.ProbeKCMDeploymentRSAddEvent, 2, 2, "uid", "r1", "resourceVersion", "101"),
 				ev(kcm, builtin.ProbeKCMReplicaSetAddEvent, 3, 3, "uid", "r1", "resourceVersion", "101"),
@@ -267,15 +279,15 @@ func TestContract(t *testing.T) {
 			WantSelected: [][2]int{{0, 1}, {0, 2}},
 		},
 		"kcm-replicaset-key": {
-			Linked: []contract.EventPair{
+			Linked: []contract.ObservationPair{
 				// 作成の応答の行より先に、informer の通知から Add されることがある。
 				{From: ev(kcm, builtin.ProbeKCMReplicaSetCreated, 1, 2, "namespace", "default", "name", "web-abc"), To: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 2, 1, "key", "default/web-abc")},
 			},
-			Unlinked: []contract.EventPair{
+			Unlinked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMReplicaSetCreated, 1, 1, "namespace", "default", "name", "web-abc"), To: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 2, 2, "key", "default/web")},
 			},
 			// 積み直す Add も、ほかの handler の Add も、同じキーならすべて作成に結ぶ。
-			SelectEvents: []domain.Event{
+			SelectObservations: []domain.Observation{
 				ev(kcm, builtin.ProbeKCMReplicaSetCreated, 1, 1, "namespace", "default", "name", "web-abc"),
 				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 2, 2, "key", "default/web-abc"),
 				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 3, 3, "key", "default/web-abc"),
@@ -283,28 +295,28 @@ func TestContract(t *testing.T) {
 			WantSelected: [][2]int{{0, 1}, {0, 2}},
 		},
 		"kcm-pod-written": {
-			Linked: []contract.EventPair{
+			Linked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMWroteAt, 1, 1, "ownerUID", "r1", "resource", "pods", "resourceVersion", "103"), To: ev(kcm, builtin.ProbeKCMReplicaSetPodAddEvent, 2, 2, "ownerUID", "r1", "resourceVersion", "103")},
 			},
-			Unlinked: []contract.EventPair{
+			Unlinked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMWroteAt, 1, 1, "ownerUID", "r1", "resource", "pods", "resourceVersion", "103"), To: ev(kcm, builtin.ProbeKCMReplicaSetPodAddEvent, 2, 2, "ownerUID", "r2", "resourceVersion", "103")},
 				{From: ev(kcm, builtin.ProbeKCMWroteAt, 1, 1, "ownerUID", "r1", "resource", "replicasets", "resourceVersion", "103"), To: ev(kcm, builtin.ProbeKCMReplicaSetPodAddEvent, 2, 2, "ownerUID", "r1", "resourceVersion", "103")},
 			},
-			SelectEvents: []domain.Event{
+			SelectObservations: []domain.Observation{
 				ev(kcm, builtin.ProbeKCMWroteAt, 1, 1, "ownerUID", "r1", "resource", "pods", "resourceVersion", "103"),
 				ev(kcm, builtin.ProbeKCMReplicaSetPodAddEvent, 2, 2, "ownerUID", "r1", "resourceVersion", "103"),
 			},
 			WantSelected: [][2]int{{0, 1}},
 		},
 		"scheduler-pod-uid": {
-			Linked: []contract.EventPair{
+			Linked: []contract.ObservationPair{
 				{From: ev(scheduler, builtin.ProbeSchedulingCycle, 1, 1, "uid", "u"), To: ev(scheduler, builtin.ProbeSchedulingFailure, 1, 2, "uid", "u")},
 			},
-			Unlinked: []contract.EventPair{
+			Unlinked: []contract.ObservationPair{
 				{From: ev(scheduler, builtin.ProbeSchedulingCycle, 1, 1, "uid", "u"), To: ev(scheduler, builtin.ProbeSchedulerAssume, 1, 2, "uid", "v")},
 				{From: ev(scheduler, builtin.ProbeSchedulingCycle, 1, 1, "uid", "u"), To: ev(kcm, builtin.ProbeSchedulerAssume, 1, 2, "uid", "u")},
 			},
-			SelectEvents: []domain.Event{
+			SelectObservations: []domain.Observation{
 				ev(scheduler, builtin.ProbeSchedulerQueueAdd, 1, 1, "uid", "u"),
 				ev(scheduler, builtin.ProbeSchedulerOne, 1, 2, "uid", "u"),
 				ev(scheduler, builtin.ProbeSchedulerOne, 1, 3, "uid", "u"),
@@ -312,14 +324,14 @@ func TestContract(t *testing.T) {
 			WantSelected: [][2]int{{0, 1}},
 		},
 		"scheduler-goroutine": {
-			Linked: []contract.EventPair{
+			Linked: []contract.ObservationPair{
 				{From: ev(scheduler, builtin.ProbeSchedulerOne, 50, 1, "uid", "u"), To: ev(scheduler, builtin.ProbeRunBindingCycle, 900, 2, "uid", "u", "parentGoroutine", "50")},
 			},
-			Unlinked: []contract.EventPair{
+			Unlinked: []contract.ObservationPair{
 				{From: ev(scheduler, builtin.ProbeSchedulerOne, 50, 1, "uid", "v"), To: ev(scheduler, builtin.ProbeRunBindingCycle, 900, 2, "uid", "u", "parentGoroutine", "50")},
 				{From: ev(scheduler, builtin.ProbeRunBindingCycle, 900, 1, "uid", "u"), To: ev(scheduler, builtin.ProbeBindingCycle, 901, 2, "uid", "u")},
 			},
-			SelectEvents: []domain.Event{
+			SelectObservations: []domain.Observation{
 				ev(scheduler, builtin.ProbeRunBindingCycle, 900, 1, "uid", "u"),
 				ev(scheduler, builtin.ProbeBindingCycle, 900, 2, "uid", "u"),
 				ev(scheduler, builtin.ProbeBindingCycle, 900, 3, "uid", "u"),
@@ -327,13 +339,13 @@ func TestContract(t *testing.T) {
 			WantSelected: [][2]int{{0, 1}},
 		},
 		"resource-version": {
-			Linked: []contract.EventPair{
+			Linked: []contract.ObservationPair{
 				{From: ev(apiserver, builtin.ProbeAPIServerEtcdWatchRecv, 1, 1, "key", "/registry/pods/default/p", "revision", "13"), To: ev(scheduler, builtin.ProbeSchedulerQueueAdd, 2, 2, "uid", "u", "resourceVersion", "13")},
 			},
-			Unlinked: []contract.EventPair{
+			Unlinked: []contract.ObservationPair{
 				{From: ev(apiserver, builtin.ProbeAPIServerEtcdWatchRecv, 1, 1, "key", "/registry/pods/default/p", "revision", "13"), To: ev(scheduler, builtin.ProbeSchedulerQueueAdd, 2, 2, "uid", "u", "resourceVersion", "14")},
 			},
-			SelectEvents: []domain.Event{
+			SelectObservations: []domain.Observation{
 				ev(apiserver, builtin.ProbeAPIServerEtcdWatchRecv, 1, 1, "key", "/registry/pods/default/p", "revision", "13"),
 				ev(scheduler, builtin.ProbeSchedulerQueueAdd, 2, 2, "uid", "u", "resourceVersion", "13"),
 				ev(scheduler, builtin.ProbeSchedulerQueueAdd, 3, 3, "uid", "u", "resourceVersion", "13"),
@@ -357,6 +369,17 @@ func TestContract(t *testing.T) {
 	for _, r := range byName {
 		if k := r.Keys(lost); len(k) != 0 {
 			t.Errorf("%s returned keys %v for a lost event", r.Name(), k)
+		}
+		if k := r.Keys(access); len(k) != 0 {
+			t.Errorf("%s returned keys %v for an access", r.Name(), k)
+		}
+		for _, p := range fixtures[r.Name()].Linked {
+			if _, ok := r.Link(p.From, access); ok {
+				t.Errorf("%s linked an event to an access", r.Name())
+			}
+			if _, ok := r.Link(access, p.To); ok {
+				t.Errorf("%s linked an access to an event", r.Name())
+			}
 		}
 	}
 }

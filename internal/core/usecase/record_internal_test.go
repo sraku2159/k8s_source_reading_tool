@@ -14,7 +14,7 @@ type keysRule struct {
 	keys []domain.CorrelationKey
 }
 
-func (r keysRule) Keys(domain.Event) []domain.CorrelationKey { return r.keys }
+func (r keysRule) Keys(domain.Observation) []domain.CorrelationKey { return r.keys }
 
 // nameIdentifier は、イベントの関数の名前を Name にしたオブジェクトを1つ返す。
 type nameIdentifier struct{}

@@ -247,36 +247,39 @@ type lostWatcher struct {
 	lost *atomic.Int64
 }
 
-func (w lostWatcher) Keys(e domain.Event) []domain.CorrelationKey {
-	if e.Lost > 0 {
+// isLost は、観測が捨てたイベントの知らせかを返す。
+func isLost(o domain.Observation) bool { return o.Event != nil && o.Event.Lost > 0 }
+
+func (w lostWatcher) Keys(o domain.Observation) []domain.CorrelationKey {
+	if isLost(o) {
 		w.lost.Add(1)
 	}
-	return w.CorrelationRule.Keys(e)
+	return w.CorrelationRule.Keys(o)
 }
 
-func (w lostWatcher) Link(from, to domain.Event) ([]domain.CorrelationKey, bool) {
-	if from.Lost > 0 || to.Lost > 0 {
+func (w lostWatcher) Link(from, to domain.Observation) ([]domain.CorrelationKey, bool) {
+	if isLost(from) || isLost(to) {
 		w.lost.Add(1)
 	}
 	return w.CorrelationRule.Link(from, to)
 }
 
-func (w lostWatcher) Merges(events []domain.Event) []domain.EventGroup {
-	for _, e := range events {
-		if e.Lost > 0 {
+func (w lostWatcher) Merges(obs []domain.Observation) []domain.ObservationGroup {
+	for _, o := range obs {
+		if isLost(o) {
 			w.lost.Add(1)
 		}
 	}
-	return w.CorrelationRule.Merges(events)
+	return w.CorrelationRule.Merges(obs)
 }
 
-func (w lostWatcher) Select(events []domain.Event, links []domain.EventLink) []domain.EventLink {
-	for _, e := range events {
-		if e.Lost > 0 {
+func (w lostWatcher) Select(obs []domain.Observation, links []domain.ObservationLink) []domain.ObservationLink {
+	for _, o := range obs {
+		if isLost(o) {
 			w.lost.Add(1)
 		}
 	}
-	return w.CorrelationRule.Select(events, links)
+	return w.CorrelationRule.Select(obs, links)
 }
 
 // 追跡の方式が捨てたイベントは、ルールに渡さず、その位置に「関連付けられなかった処理」として残る
@@ -395,10 +398,10 @@ func TestRecordNarrowsOnlyOrderedLinksInOneComponent(t *testing.T) {
 // selectLiar は、Select で候補にない組と、根拠を書き換えた組を返す。
 type selectLiar struct{ port.CorrelationRule }
 
-func (w selectLiar) Select(events []domain.Event, links []domain.EventLink) []domain.EventLink {
-	out := []domain.EventLink{{From: 1, To: 0, Basis: []domain.CorrelationKey{{Kind: "x", Value: "made-up"}}}}
+func (w selectLiar) Select(_ []domain.Observation, links []domain.ObservationLink) []domain.ObservationLink {
+	out := []domain.ObservationLink{{From: 1, To: 0, Basis: []domain.CorrelationKey{{Kind: "x", Value: "made-up"}}}}
 	for _, l := range links {
-		out = append(out, domain.EventLink{From: l.From, To: l.To, Basis: []domain.CorrelationKey{{Kind: "x", Value: "changed"}}}, l)
+		out = append(out, domain.ObservationLink{From: l.From, To: l.To, Basis: []domain.CorrelationKey{{Kind: "x", Value: "changed"}}}, l)
 	}
 	return out
 }

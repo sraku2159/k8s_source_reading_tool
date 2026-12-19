@@ -26,15 +26,15 @@ type CorrelationKey struct {
 	Value string
 }
 
-// EventGroup は、1回の処理にまとまったイベントの組。Indices は CorrelationRule.Merges に渡したイベントの添字。
-type EventGroup struct {
+// ObservationGroup は、1回の処理にまとまった観測の組。Indices は CorrelationRule.Merges に渡した観測の添字。
+type ObservationGroup struct {
 	Indices []int
 	Key     CorrelationKey
 }
 
-// EventLink は、イベントどうしの関連付け。From と To は CorrelationRule.Select に渡したイベントの添字。
+// ObservationLink は、観測どうしの関連付け。From と To は CorrelationRule.Select に渡した観測の添字。
 // Basis は CorrelationRule.Link が返した根拠。
-type EventLink struct {
+type ObservationLink struct {
 	From, To int
 	Basis    []CorrelationKey
 }

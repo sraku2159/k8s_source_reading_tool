@@ -566,31 +566,38 @@ func TestProbePoint(t *testing.T) {
 }
 
 func TestNearestInComponent(t *testing.T) {
-	at := func(sec int64, c domain.ComponentName, p domain.ProbeID) domain.Event {
-		return domain.Event{Component: c, Probe: p, Time: time.Unix(sec, 0)}
+	at := func(sec int64, c domain.ComponentName, p domain.ProbeID) domain.Observation {
+		return domain.ObservedEvent(domain.Event{Component: c, Probe: p, Time: time.Unix(sec, 0)})
 	}
-	events := []domain.Event{
+	access := func(sec int64, c domain.ComponentName) domain.Observation {
+		return domain.ObservedAccess(domain.Access{Component: c, Time: time.Unix(sec, 0)})
+	}
+	events := []domain.Observation{
 		at(1, "kcm", "add"),     // 0
 		at(3, "kcm", "sync"),    // 1
 		at(2, "kcm", "sync"),    // 2: 並びでは後でも、時刻が近い
 		at(2, "kcm", "other"),   // 3: 別の観測する箇所は別に絞る
 		at(5, "apiserver", "r"), // 4
 		at(6, "apiserver", "r"), // 5
+		access(4, "kcm"),        // 6: アクセスはアクセスどうしで絞る
+		access(3, "kcm"),        // 7
 	}
 	basis := []domain.CorrelationKey{{Kind: "k", Value: "v"}}
-	links := []domain.EventLink{
+	links := []domain.ObservationLink{
 		{From: 0, To: 1, Basis: basis},
 		{From: 0, To: 2, Basis: basis},
 		{From: 0, To: 3, Basis: basis},
 		{From: 0, To: 4, Basis: basis}, // コンポーネントをまたぐものはすべて残す
 		{From: 0, To: 5, Basis: basis},
+		{From: 0, To: 6, Basis: basis},
+		{From: 0, To: 7, Basis: basis},
 		{From: 0, To: 9, Basis: basis}, // 範囲の外は捨てる
 	}
 	var got [][2]int
 	for _, l := range domain.NearestInComponent(events, links) {
 		got = append(got, [2]int{l.From, l.To})
 	}
-	want := [][2]int{{0, 2}, {0, 3}, {0, 4}, {0, 5}}
+	want := [][2]int{{0, 2}, {0, 3}, {0, 4}, {0, 5}, {0, 7}}
 	if !slices.Equal(got, want) {
 		t.Errorf("NearestInComponent = %v, want %v", got, want)
 	}

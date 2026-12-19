@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -113,5 +114,46 @@ func TestTraceValidateWithAccesses(t *testing.T) {
 	unknown.Accesses = nil
 	if err := unknown.Validate(); err == nil {
 		t.Error("a link from an unknown access must be invalid")
+	}
+}
+
+func TestObservation(t *testing.T) {
+	at := time.Unix(10, 0)
+	ev := domain.ObservedEvent(domain.Event{Component: "kube-proxy", Time: at, Probe: "p"})
+	ac := domain.ObservedAccess(domain.Access{Component: "node-1", Time: at.Add(time.Second), Flow: validFlow()})
+	for _, c := range []struct {
+		name string
+		o    domain.Observation
+		comp domain.ComponentName
+		time time.Time
+	}{
+		{"event", ev, "kube-proxy", at},
+		{"access", ac, "node-1", at.Add(time.Second)},
+	} {
+		if err := c.o.Validate(); err != nil {
+			t.Errorf("%s: Validate = %v", c.name, err)
+		}
+		if c.o.Component() != c.comp || !c.o.Time().Equal(c.time) {
+			t.Errorf("%s: Component, Time = %q, %v; want %q, %v", c.name, c.o.Component(), c.o.Time(), c.comp, c.time)
+		}
+	}
+	for name, o := range map[string]domain.Observation{
+		"empty": {},
+		"both":  {Event: ev.Event, Access: ac.Access},
+	} {
+		if err := o.Validate(); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("%s: Validate = %v, want ErrInvalidArgument", name, err)
+		}
+	}
+	var empty domain.Observation
+	if empty.Component() != "" || !empty.Time().IsZero() {
+		t.Errorf("empty observation: Component, Time = %q, %v; want zero values", empty.Component(), empty.Time())
+	}
+	// 作った後に元の値を変えても、観測は変わらない（値を写して持つ）。
+	e := domain.Event{Component: "a"}
+	o := domain.ObservedEvent(e)
+	e.Component = "b"
+	if o.Component() != "a" {
+		t.Errorf("ObservedEvent kept a reference to its argument: %q", o.Component())
 	}
 }

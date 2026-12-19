@@ -82,28 +82,29 @@ func RunProbeCatalog(t *testing.T, newFixture func(t *testing.T) ProbeCatalogFix
 	})
 }
 
-// EventPair は関連付けを判定する2つのイベント。
-type EventPair struct {
-	From domain.Event
-	To   domain.Event
+// ObservationPair は関連付けを判定する2つの観測。
+type ObservationPair struct {
+	From domain.Observation
+	To   domain.Observation
 }
 
 // CorrelationRuleFixture は CorrelationRule の契約テストの入力。
 type CorrelationRuleFixture struct {
 	Rule port.CorrelationRule
-	// Linked は関連付くイベントの組。
-	Linked []EventPair
-	// Unlinked は関連付かないイベントの組。1件以上を入れる。
-	Unlinked []EventPair
-	// MergeEvents は Merges に渡すイベント。
-	MergeEvents []domain.Event
-	// WantMerges は MergeEvents から得られるべき組の添字。組の中も組どうしも昇順に並べる。
+	// Linked は関連付く観測の組。
+	Linked []ObservationPair
+	// Unlinked は関連付かない観測の組。1件以上を入れる。ルールが扱わない変種を含む組を入れるとよい。
+	Unlinked []ObservationPair
+	// MergeObservations は Merges に渡す観測。
+	MergeObservations []domain.Observation
+	// WantMerges は MergeObservations から得られるべき組の添字。組の中も組どうしも昇順に並べる。
 	WantMerges [][]int
-	// SelectEvents は Select に渡すイベント（観測した順）。候補は、契約テストが SelectEvents のすべての組を Link で
-	// 判定して作る。
-	SelectEvents []domain.Event
-	// WantSelected は、Select が残すべき関連付けの {From, To}（SelectEvents の添字）。From、To の順に並べる。
-	// 候補より少ないものを1件以上含むよう、候補のうち残さないものを SelectEvents に入れる（すべて残すルールを除く）。
+	// SelectObservations は Select に渡す観測（観測した順）。候補は、契約テストが SelectObservations のすべての組を
+	// Link で判定して作る。
+	SelectObservations []domain.Observation
+	// WantSelected は、Select が残すべき関連付けの {From, To}（SelectObservations の添字）。From、To の順に並べる。
+	// 候補より少ないものを1件以上含むよう、候補のうち残さないものを SelectObservations に入れる（すべて残すルールを
+	// 除く）。
 	WantSelected [][2]int
 }
 
@@ -132,7 +133,7 @@ func RunCorrelationRule(t *testing.T, newFixture func(t *testing.T) CorrelationR
 			from, to := f.Rule.Keys(p.From), f.Rule.Keys(p.To)
 			for _, k := range basis {
 				if !slices.Contains(from, k) || !slices.Contains(to, k) {
-					t.Errorf("pair %d: basis %+v is not a key of both events", i, k)
+					t.Errorf("pair %d: basis %+v is not a key of both observations", i, k)
 				}
 			}
 			again, _ := f.Rule.Link(p.From, p.To)
@@ -144,25 +145,25 @@ func RunCorrelationRule(t *testing.T, newFixture func(t *testing.T) CorrelationR
 
 	t.Run("Select", func(t *testing.T) {
 		f := newFixture(t)
-		if len(f.SelectEvents) == 0 {
-			t.Fatal("fixture has no select events")
+		if len(f.SelectObservations) == 0 {
+			t.Fatal("fixture has no select observations")
 		}
-		var candidates []domain.EventLink
-		for a := range f.SelectEvents {
-			for b := range f.SelectEvents {
+		var candidates []domain.ObservationLink
+		for a := range f.SelectObservations {
+			for b := range f.SelectObservations {
 				if a == b {
 					continue
 				}
-				if basis, ok := f.Rule.Link(f.SelectEvents[a], f.SelectEvents[b]); ok && len(basis) > 0 {
-					candidates = append(candidates, domain.EventLink{From: a, To: b, Basis: basis})
+				if basis, ok := f.Rule.Link(f.SelectObservations[a], f.SelectObservations[b]); ok && len(basis) > 0 {
+					candidates = append(candidates, domain.ObservationLink{From: a, To: b, Basis: basis})
 				}
 			}
 		}
-		selected := f.Rule.Select(f.SelectEvents, slices.Clone(candidates))
+		selected := f.Rule.Select(f.SelectObservations, slices.Clone(candidates))
 		// 候補の部分集合を返し、要素を変えない。
 		var got [][2]int
 		for _, l := range selected {
-			i := slices.IndexFunc(candidates, func(c domain.EventLink) bool { return c.From == l.From && c.To == l.To })
+			i := slices.IndexFunc(candidates, func(c domain.ObservationLink) bool { return c.From == l.From && c.To == l.To })
 			if i < 0 {
 				t.Errorf("Select returned %+v, which is not a candidate", l)
 				continue
@@ -179,7 +180,7 @@ func RunCorrelationRule(t *testing.T, newFixture func(t *testing.T) CorrelationR
 		if !reflect.DeepEqual(got, f.WantSelected) && !(len(got) == 0 && len(f.WantSelected) == 0) {
 			t.Errorf("Select = %v, want %v (candidates %d)", got, f.WantSelected, len(candidates))
 		}
-		again := f.Rule.Select(f.SelectEvents, slices.Clone(candidates))
+		again := f.Rule.Select(f.SelectObservations, slices.Clone(candidates))
 		if !reflect.DeepEqual(selected, again) {
 			t.Error("Select is not deterministic")
 		}
@@ -198,17 +199,36 @@ func RunCorrelationRule(t *testing.T, newFixture func(t *testing.T) CorrelationR
 		}
 	})
 
+	t.Run("EmptyObservation", func(t *testing.T) {
+		// 変種を1つも持たない観測には何も返さない（port.CorrelationRule の決まり）。
+		f := newFixture(t)
+		var empty domain.Observation
+		if got := f.Rule.Keys(empty); len(got) != 0 {
+			t.Errorf("Keys(empty) = %+v, want none", got)
+		}
+		for _, p := range slices.Concat(f.Linked, f.Unlinked) {
+			for _, pair := range [][2]domain.Observation{{empty, p.To}, {p.From, empty}} {
+				if basis, ok := f.Rule.Link(pair[0], pair[1]); ok || len(basis) != 0 {
+					t.Errorf("Link with an empty observation = (%+v, %v), want no link", basis, ok)
+				}
+			}
+		}
+		if got := f.Rule.Merges([]domain.Observation{empty, empty}); len(got) != 0 {
+			t.Errorf("Merges(empty observations) = %+v, want none", got)
+		}
+	})
+
 	t.Run("Merges", func(t *testing.T) {
 		f := newFixture(t)
-		groups := f.Rule.Merges(f.MergeEvents)
+		groups := f.Rule.Merges(f.MergeObservations)
 		used := map[int]bool{}
 		var got [][]int
 		for _, g := range groups {
 			if len(g.Indices) < 2 {
-				t.Errorf("merge group %+v has fewer than 2 events", g)
+				t.Errorf("merge group %+v has fewer than 2 observations", g)
 			}
 			for _, i := range g.Indices {
-				if i < 0 || i >= len(f.MergeEvents) || used[i] {
+				if i < 0 || i >= len(f.MergeObservations) || used[i] {
 					t.Errorf("merge group %+v has an out-of-range or shared index %d", g, i)
 				}
 				used[i] = true
