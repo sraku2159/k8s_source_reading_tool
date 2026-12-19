@@ -7,6 +7,18 @@ export type SidePanel = "variables" | "steps" | "definition";
 /** 開いているタブを持つ URL のクエリの名前。 */
 export const panelParam = "panel";
 
+/** 真ん中に開いているスタックのフレームを持つ URL のクエリの名前。0 がいちばん上のフレーム（観測した関数）で、1 がその呼び出し元。 */
+export const frameParam = "frame";
+
+/**
+ * クエリの値を、スタックのフレームの番号にする。数でない値、負の値、ないときは 0（いちばん上のフレーム）。
+ * depth（スタックのフレームの数）より大きい値は、いちばん外のフレームにする。スタックがなければ 0。
+ */
+export function parseFrameIndex(value: string | null, depth: number): number {
+  const n = value === null || !/^\d+$/.test(value) ? 0 : Number(value);
+  return Math.max(0, Math.min(n, depth - 1));
+}
+
 /** タブの並び（表示する順）。 */
 export const sidePanels: readonly SidePanel[] = ["variables", "steps", "definition"];
 

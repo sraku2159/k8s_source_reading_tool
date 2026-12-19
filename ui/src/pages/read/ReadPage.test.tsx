@@ -306,6 +306,50 @@ describe("ReadPage", () => {
     });
   });
 
+  it("moves out to the caller frame and back in, showing its source and variables and keeping the frame in the URL", async () => {
+    const { router, opened } = open("/traces/t1/read/s2");
+    const center = await screen.findByRole("region", { name: "今のステップのソース" });
+    const stack = within(center).getByRole("group", { name: "スタック" });
+    expect(within(stack).getByLabelText("開いているフレーム").textContent).toBe(
+      "フレーム 1 / 2 deployment.(*DeploymentController).syncDeployment",
+    );
+    expect(within(stack).getByRole("button", { name: "中へ入る" })).toHaveProperty("disabled", true);
+    expect(await screen.findByText('"default/web"')).toBeTruthy();
+
+    fireEvent.click(within(stack).getByRole("button", { name: "外へ出る" }));
+    await vi.waitFor(() => expect(router.state.location.search).toBe("?frame=1"));
+    expect(within(stack).getByLabelText("開いているフレーム").textContent).toBe("フレーム 2 / 2 runtime.goexit");
+    expect(within(stack).getByRole("button", { name: "外へ出る" })).toHaveProperty("disabled", true);
+    expect(await within(center).findByText("/usr/local/go/src/runtime/asm_arm64.s:1223")).toBeTruthy();
+    expect(opened.at(-1)).toEqual({
+      component: "kube-controller-manager",
+      file: "/usr/local/go/src/runtime/asm_arm64.s",
+      line: 1223n,
+    });
+    const variables = screen.getByRole("region", { name: "今のフレームの変数" });
+    expect(variables.textContent).toContain("runtime.goexit の引数とローカル変数");
+    expect(variables.textContent).toContain("この関数には、引数とローカル変数が記録されていません。");
+
+    // 操作の一覧からも中へ入れる。
+    fireEvent.click(screen.getByRole("button", { name: "操作の一覧を開く" }));
+    const list = await screen.findByRole("listbox", { name: "操作" });
+    expect(within(list).queryByRole("option", { name: "外へ出る（呼び出し元のフレームを開く）" })).toBeNull();
+    fireEvent.click(within(list).getByRole("option", { name: "中へ入る（呼び出し先のフレームを開く）" }));
+    await vi.waitFor(() => expect(router.state.location.search).toBe(""));
+    expect(await screen.findByText('"default/web"')).toBeTruthy();
+  });
+
+  it("opens the frame named in the URL and moves to the top frame of the next step", async () => {
+    const { router } = open("/traces/t1/read/s2?frame=1&panel=steps");
+    const center = await screen.findByRole("region", { name: "今のステップのソース" });
+    expect(within(center).getByLabelText("開いているフレーム").textContent).toBe("フレーム 2 / 2 runtime.goexit");
+    fireEvent.click(within(screen.getByRole("region", { name: "時間の順" })).getByRole("link", { name: "ステップ 3" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/t1/read/s3"));
+    expect(router.state.location.search).toBe("?panel=steps");
+    // s3 はスタックがないので、フレームをたどる操作は出さない。
+    expect(within(center).queryByRole("group", { name: "スタック" })).toBeNull();
+  });
+
   it("adds the moves to the previous and next steps and the side tabs to the command list", async () => {
     const { router } = open("/traces/t1/read/s2?panel=steps");
     await screen.findByRole("region", { name: "今のステップのソース" });
@@ -319,6 +363,7 @@ describe("ReadPage", () => {
     ).toEqual([
       "時間の順で前のステップに移る",
       "時間の順で次のステップに移る",
+      "外へ出る（呼び出し元のフレームを開く）",
       "横のパネルで「変数」を開く",
       "横のパネルで「定義」を開く",
     ]);

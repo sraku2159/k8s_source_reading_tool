@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { TraceSchema } from "../../gen/ui/v1/ui_pb";
-import { neighborSteps, parseSidePanel, readUrl } from "./readView";
+import { neighborSteps, parseFrameIndex, parseSidePanel, readUrl } from "./readView";
 
 describe("parseSidePanel", () => {
   it.each([
@@ -44,5 +44,21 @@ describe("neighborSteps", () => {
     expect(ids(neighborSteps(trace, "s1"))).toEqual([undefined, undefined, "s2", 2]);
     expect(ids(neighborSteps(trace, "s3"))).toEqual(["s2", 2, undefined, undefined]);
     expect(neighborSteps(trace, "nope")).toEqual({});
+  });
+});
+
+describe("parseFrameIndex", () => {
+  it.each([
+    ["1", 3, 1],
+    ["2", 3, 2],
+    ["9", 3, 2],
+    [null, 3, 0],
+    ["-1", 3, 0],
+    ["1.5", 3, 0],
+    ["abc", 3, 0],
+    ["", 3, 0],
+    ["1", 0, 0],
+  ] as const)("reads %s with %i frames as %i", (value, depth, want) => {
+    expect(parseFrameIndex(value, depth)).toBe(want);
   });
 });
