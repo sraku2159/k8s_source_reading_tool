@@ -24,4 +24,4 @@ callers of (*k8s.io/kubernetes/pkg/controller/deployment.DeploymentController).w
   dynamic=true  staging/src/k8s.io/apimachinery/pkg/util/wait/wait.go:63  (*k8s.io/apimachinery/pkg/util/wait.Group).StartWithContext$1
   dynamic=true  cmd/kube-controller-manager/app/controller_utils.go:66  (*k8s.io/kubernetes/cmd/kube-controller-manager/app.controllerLoop).Run
   dynamic=true  staging/src/k8s.io/apimachinery/pkg/util/wait/backoff.go:255  k8s.io/apimachinery/pkg/util/wait.BackoffUntilWithContext$1
-  dynamic=true  /Users/sotanakano/.local/share/mise/installs/go/1.26.11/src/runtime/pprof/runtime.go:57  runtime/pprof.Do
+  dynamic=true  $HOME/.local/share/mise/installs/go/1.26.11/src/runtime/pprof/runtime.go:57  runtime/pprof.Do

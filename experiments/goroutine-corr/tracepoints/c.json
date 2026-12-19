@@ -1,7 +1,7 @@
 [
  {
   "name": "dcAddDeployment",
-  "loc": "/home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go:203",
+  "loc": "pkg/controller/deployment/deployment_controller.go:203",
   "vars": [
    "d.ObjectMeta.Namespace",
    "d.ObjectMeta.Name",
@@ -11,7 +11,7 @@
  },
  {
   "name": "dcUpdateDeployment",
-  "loc": "/home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go:210",
+  "loc": "pkg/controller/deployment/deployment_controller.go:210",
   "vars": [
    "curD.ObjectMeta.Namespace",
    "curD.ObjectMeta.Name",
@@ -22,7 +22,7 @@
  },
  {
   "name": "dcAddReplicaSet",
-  "loc": "/home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go:236",
+  "loc": "pkg/controller/deployment/deployment_controller.go:236",
   "vars": [
    "rs.ObjectMeta.Namespace",
    "rs.ObjectMeta.Name",
@@ -40,35 +40,35 @@
  },
  {
   "name": "qMerged",
-  "loc": "/home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go:236",
+  "loc": "staging/src/k8s.io/client-go/util/workqueue/queue.go:236",
   "vars": [
    "item"
   ]
  },
  {
   "name": "qTouch",
-  "loc": "/home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go:237",
+  "loc": "staging/src/k8s.io/client-go/util/workqueue/queue.go:237",
   "vars": [
    "item"
   ]
  },
  {
   "name": "qInsert",
-  "loc": "/home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go:244",
+  "loc": "staging/src/k8s.io/client-go/util/workqueue/queue.go:244",
   "vars": [
    "item"
   ]
  },
  {
   "name": "qPushed",
-  "loc": "/home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go:249",
+  "loc": "staging/src/k8s.io/client-go/util/workqueue/queue.go:249",
   "vars": [
    "item"
   ]
  },
  {
   "name": "qRequeue",
-  "loc": "/home/sotanakano/kubernetes/staging/src/k8s.io/client-go/util/workqueue/queue.go:297",
+  "loc": "staging/src/k8s.io/client-go/util/workqueue/queue.go:297",
   "vars": [
    "item"
   ]
@@ -82,7 +82,7 @@
  },
  {
   "name": "dcSyncGot",
-  "loc": "/home/sotanakano/kubernetes/pkg/controller/deployment/deployment_controller.go:614",
+  "loc": "pkg/controller/deployment/deployment_controller.go:614",
   "vars": [
    "deployment.ObjectMeta.Namespace",
    "deployment.ObjectMeta.Name",
@@ -92,7 +92,7 @@
  },
  {
   "name": "dcRSCreated",
-  "loc": "/home/sotanakano/kubernetes/pkg/controller/deployment/sync.go:233",
+  "loc": "pkg/controller/deployment/sync.go:233",
   "vars": [
    "newRS.ObjectMeta.Namespace",
    "newRS.ObjectMeta.Name",
@@ -103,7 +103,7 @@
  },
  {
   "name": "rscAddRS",
-  "loc": "/home/sotanakano/kubernetes/pkg/controller/replicaset/replica_set.go:389",
+  "loc": "pkg/controller/replicaset/replica_set.go:389",
   "vars": [
    "rs.ObjectMeta.Namespace",
    "rs.ObjectMeta.Name",
@@ -115,7 +115,7 @@
  },
  {
   "name": "rscAddPod",
-  "loc": "/home/sotanakano/kubernetes/pkg/controller/replicaset/replica_set.go:466",
+  "loc": "pkg/controller/replicaset/replica_set.go:466",
   "vars": [
    "pod.ObjectMeta.Namespace",
    "pod.ObjectMeta.Name",
@@ -134,7 +134,7 @@
  },
  {
   "name": "rscSyncGot",
-  "loc": "/home/sotanakano/kubernetes/pkg/controller/replicaset/replica_set.go:789",
+  "loc": "pkg/controller/replicaset/replica_set.go:789",
   "vars": [
    "rs.ObjectMeta.Namespace",
    "rs.ObjectMeta.Name",
