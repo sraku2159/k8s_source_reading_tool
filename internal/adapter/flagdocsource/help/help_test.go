@@ -22,6 +22,12 @@ const kubeHelp = "../../../../experiments/doc-translation/testdata/help/"
 // feature gate の一覧）を埋めて組み立てた --help の出力。
 const etcdHelp = "testdata/etcd.txt"
 
+// kubeProxyHelp は、kube-proxy v1.36.0 の --help の形（cobra のデフォルトのテンプレート。見出しは "Flags:" だけ）を、
+// v1.36.0 の vendor と同じ cobra v1.10.2 と pflag v1.0.9 で出力したもの。説明（Long）と、フラグの一部の定義
+// （cmd/kube-proxy/app/options.go の AddFlags から、型の違うものと、改行を含む説明、デフォルト値、短い名前、
+// 非推奨で隠れるもの）を写した。
+const kubeProxyHelp = "testdata/kube-proxy.txt"
+
 const (
 	envHelpFile = "KAIDOKU_TEST_HELP_FILE"
 	envHelpExit = "KAIDOKU_TEST_HELP_EXIT"
@@ -77,6 +83,7 @@ func TestContract(t *testing.T) {
 	}{
 		{"kube-apiserver", kubeHelp + "kube-apiserver.txt"},
 		{"kube-scheduler", kubeHelp + "kube-scheduler.txt"},
+		{"kube-proxy", kubeProxyHelp},
 		{"etcd", etcdHelp},
 	} {
 		t.Run(string(c.component), func(t *testing.T) {
@@ -135,6 +142,51 @@ func TestParseKubernetes(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("--%s =\n%+v\nwant\n%+v", want.Name, got, want)
 		}
+	}
+}
+
+func TestParseCobraDefault(t *testing.T) {
+	flags := parseFile(t, kubeProxyHelp)
+	if got, want := len(flags), 9; got != want {
+		t.Errorf("%d flags, want %d", got, want)
+	}
+	if _, ok := flags["healthz-port"]; ok {
+		t.Error("--healthz-port is deprecated and hidden, but Parse returned it")
+	}
+	for _, want := range []domain.FlagDoc{
+		{Name: "cleanup", Section: "Flags", Description: "If true cleanup iptables and ipvs rules and exit."},
+		{Name: "kube-api-burst", Type: "int32", Default: "10", Section: "Flags",
+			Description: "Burst to use while talking with kubernetes apiserver"},
+		{Name: "iptables-sync-period", Type: "duration", Default: "30s", Section: "Flags",
+			Description: "An interval (e.g. '5s', '1m', '2h22m') indicating how frequently various re-synchronizing and cleanup operations are performed. Must be greater than 0."},
+		{Name: "feature-gates", Type: "mapStringBool", Section: "Flags",
+			Description: "A set of key=value pairs that describe feature gates for alpha/experimental features. Options are:\n" +
+				"APIResponseCompression=true|false (BETA - default=true)\n" +
+				"AllAlpha=true|false (ALPHA - default=false)\n" +
+				"AllBeta=true|false (BETA - default=false)\n" +
+				"This parameter is ignored if a config file is specified by --config."},
+		{Name: "help", Section: "Flags", Description: "help for kube-proxy"},
+		{Name: "v", Type: "Level", Section: "Flags", Description: "number for the log level verbosity"},
+	} {
+		if got := flags[want.Name]; !reflect.DeepEqual(got, want) {
+			t.Errorf("--%s =\n%+v\nwant\n%+v", want.Name, got, want)
+		}
+	}
+}
+
+func TestParseCobraGlobalFlags(t *testing.T) {
+	// サブコマンドの --help は、親のフラグを "Global Flags:" に出す。
+	const out = "Usage:\n  cmd sub [flags]\n\nFlags:\n  -h, --help   help for sub\n\nGlobal Flags:\n      --kubeconfig string   Path to the kubeconfig file\n"
+	flags, err := help.Parse([]byte(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []domain.FlagDoc{
+		{Name: "help", Section: "Flags", Description: "help for sub"},
+		{Name: "kubeconfig", Type: "string", Section: "Global Flags", Description: "Path to the kubeconfig file"},
+	}
+	if !reflect.DeepEqual(flags, want) {
+		t.Errorf("Parse =\n%+v\nwant\n%+v", flags, want)
 	}
 }
 
