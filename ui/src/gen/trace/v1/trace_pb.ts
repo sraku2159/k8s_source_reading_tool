@@ -31,7 +31,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file trace/v1/trace.proto.
  */
 export const file_trace_v1_trace: GenFile = /*@__PURE__*/
-  fileDesc("ChR0cmFjZS92MS90cmFjZS5wcm90bxIQa2FpZG9rdS50cmFjZS52MSKIAwoGSGVhZGVyEjEKBm9iamVjdBgBIAEoCzIhLmthaWRva3UudHJhY2UudjEuU3VibWl0dGVkT2JqZWN0EjEKBnNvdXJjZRgCIAEoCzIhLmthaWRva3UuY29tbW9uLnYxLlJlc29sdmVkU291cmNlEjgKCHNldHRpbmdzGAMgAygLMiYua2FpZG9rdS50cmFjZS52MS5IZWFkZXIuU2V0dGluZ3NFbnRyeRIuCgpzdGFydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIyCgVlZGl0cxgFIAMoCzIjLmthaWRva3UudHJhY2UudjEuSGVhZGVyLkVkaXRzRW50cnkaTAoNU2V0dGluZ3NFbnRyeRILCgNrZXkYASABKAkSKgoFdmFsdWUYAiABKAsyGy5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5nczoCOAEaLAoKRWRpdHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIkAKEEdyb3VwVmVyc2lvbktpbmQSDQoFZ3JvdXAYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIMCgRraW5kGAMgASgJIpMBCg9TdWJtaXR0ZWRPYmplY3QSLwoDZ3ZrGAEgASgLMiIua2FpZG9rdS50cmFjZS52MS5Hcm91cFZlcnNpb25LaW5kEhEKCW5hbWVzcGFjZRgCIAEoCRIMCgRuYW1lGAMgASgJEi4KCW9wZXJhdGlvbhgEIAEoDjIbLmthaWRva3UudHJhY2UudjEuT3BlcmF0aW9uIi0KDkNvcnJlbGF0aW9uS2V5EgwKBGtpbmQYASABKAkSDQoFdmFsdWUYAiABKAki+AEKBFN0ZXASCgoCaWQYASABKAkSDQoFcHJvYmUYAiABKAkSEQoJY29tcG9uZW50GAMgASgJEgwKBGtpbmQYBCABKAkSEAoIZnVuY3Rpb24YBSABKAkSEQoJZ29yb3V0aW5lGAYgASgDEigKBHRpbWUYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKBXN0YWNrGAggAygLMhgua2FpZG9rdS5jb21tb24udjEuRnJhbWUSLgoEa2V5cxgJIAMoCzIgLmthaWRva3UudHJhY2UudjEuQ29ycmVsYXRpb25LZXkSDAoEbG9zdBgKIAEoAyI8CgpTdGVwVmFsdWVzEi4KBmZyYW1lcxgBIAMoCzIeLmthaWRva3UuY29tbW9uLnYxLkZyYW1lVmFsdWVzIkgKDFNuYXBzaG90TWFyaxIKCgJpZBgBIAEoCRIsCgh0YWtlbl9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiWAoLUmVzdGFydE1hcmsSEQoJY29tcG9uZW50GAEgASgJEiYKAmF0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZyZWFzb24YAyABKAkiXwoETGluaxIMCgRmcm9tGAEgASgJEgoKAnRvGAIgASgJEgwKBHJ1bGUYAyABKAkSLwoFYmFzaXMYBCADKAsyIC5rYWlkb2t1LnRyYWNlLnYxLkNvcnJlbGF0aW9uS2V5IkoKCk1lcmdlR3JvdXASDQoFc3RlcHMYASADKAkSLQoDa2V5GAIgASgLMiAua2FpZG9rdS50cmFjZS52MS5Db3JyZWxhdGlvbktleSKcAQoIT3ZlcmhlYWQSLwoMd2l0aF90cmFjaW5nGAEgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjIKD3dpdGhvdXRfdHJhY2luZxgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIrCgRydW5zGAMgAygLMh0ua2FpZG9rdS50cmFjZS52MS5PdmVyaGVhZFJ1biJyCgtPdmVyaGVhZFJ1bhIvCgx3aXRoX3RyYWNpbmcYASABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SMgoPd2l0aG91dF90cmFjaW5nGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uItACCgZSZXN1bHQSJQoFbGlua3MYASADKAsyFi5rYWlkb2t1LnRyYWNlLnYxLkxpbmsSLAoGbWVyZ2VzGAIgAygLMhwua2FpZG9rdS50cmFjZS52MS5NZXJnZUdyb3VwEhQKDHVuY29ycmVsYXRlZBgDIAMoCRIsCghvdmVyaGVhZBgEIAEoCzIaLmthaWRva3UudHJhY2UudjEuT3ZlcmhlYWQSLwoLZmluaXNoZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXVucmVsYXRlZBgGIAMoCRIvCghjYXB0dXJlcxgHIAMoCzIdLmthaWRva3UudHJhY2UudjEuQ2FwdHVyZU1hcmsSOAoNY2FwdHVyZV9za2lwcxgIIAMoCzIhLmthaWRva3UudHJhY2UudjEuQ2FwdHVyZVNraXBNYXJrIrcBCgtDYXB0dXJlTWFyaxIPCgdjYXB0dXJlGAEgASgJEhEKCWNvbXBvbmVudBgCIAEoCRIQCghmdW5jdGlvbhgDIAEoCRIRCglnb3JvdXRpbmUYBCABKAMSJgoCYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEikKBnBhdXNlZBgGIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIMCgRzdGVwGAcgASgJIo8BCg9DYXB0dXJlU2tpcE1hcmsSEQoJY29tcG9uZW50GAEgASgJEhAKCGZ1bmN0aW9uGAIgASgJEhEKCWdvcm91dGluZRgDIAEoAxImCgJhdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGcmVhc29uGAUgASgJEgwKBHN0ZXAYBiABKAkqkgEKCU9wZXJhdGlvbhIZChVPUEVSQVRJT05fVU5TUEVDSUZJRUQQABIUChBPUEVSQVRJT05fQ1JFQVRFEAESFAoQT1BFUkFUSU9OX1VQREFURRACEhQKEE9QRVJBVElPTl9ERUxFVEUQAxITCg9PUEVSQVRJT05fUEFUQ0gQBBITCg9PUEVSQVRJT05fQVBQTFkQBULQAQoUY29tLmthaWRva3UudHJhY2UudjFCClRyYWNlUHJvdG9QAVpKZ2l0aHViLmNvbS9zcmFrdTIxNTkvazhzX3NvdXJjZV9yZWFkaW5nX3Rvb2wvaW50ZXJuYWwvZ2VuL3RyYWNlL3YxO3RyYWNldjGiAgNLVFiqAhBLYWlkb2t1LlRyYWNlLlYxygIQS2FpZG9rdVxUcmFjZVxWMeICHEthaWRva3VcVHJhY2VcVjFcR1BCTWV0YWRhdGHqAhJLYWlkb2t1OjpUcmFjZTo6VjFiBnByb3RvMw", [file_common_v1_common, file_google_protobuf_duration, file_google_protobuf_timestamp]);
+  fileDesc("ChR0cmFjZS92MS90cmFjZS5wcm90bxIQa2FpZG9rdS50cmFjZS52MSKIAwoGSGVhZGVyEjEKBm9iamVjdBgBIAEoCzIhLmthaWRva3UudHJhY2UudjEuU3VibWl0dGVkT2JqZWN0EjEKBnNvdXJjZRgCIAEoCzIhLmthaWRva3UuY29tbW9uLnYxLlJlc29sdmVkU291cmNlEjgKCHNldHRpbmdzGAMgAygLMiYua2FpZG9rdS50cmFjZS52MS5IZWFkZXIuU2V0dGluZ3NFbnRyeRIuCgpzdGFydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIyCgVlZGl0cxgFIAMoCzIjLmthaWRva3UudHJhY2UudjEuSGVhZGVyLkVkaXRzRW50cnkaTAoNU2V0dGluZ3NFbnRyeRILCgNrZXkYASABKAkSKgoFdmFsdWUYAiABKAsyGy5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5nczoCOAEaLAoKRWRpdHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIkAKEEdyb3VwVmVyc2lvbktpbmQSDQoFZ3JvdXAYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIMCgRraW5kGAMgASgJIpMBCg9TdWJtaXR0ZWRPYmplY3QSLwoDZ3ZrGAEgASgLMiIua2FpZG9rdS50cmFjZS52MS5Hcm91cFZlcnNpb25LaW5kEhEKCW5hbWVzcGFjZRgCIAEoCRIMCgRuYW1lGAMgASgJEi4KCW9wZXJhdGlvbhgEIAEoDjIbLmthaWRva3UudHJhY2UudjEuT3BlcmF0aW9uIi0KDkNvcnJlbGF0aW9uS2V5EgwKBGtpbmQYASABKAkSDQoFdmFsdWUYAiABKAki+AEKBFN0ZXASCgoCaWQYASABKAkSDQoFcHJvYmUYAiABKAkSEQoJY29tcG9uZW50GAMgASgJEgwKBGtpbmQYBCABKAkSEAoIZnVuY3Rpb24YBSABKAkSEQoJZ29yb3V0aW5lGAYgASgDEigKBHRpbWUYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKBXN0YWNrGAggAygLMhgua2FpZG9rdS5jb21tb24udjEuRnJhbWUSLgoEa2V5cxgJIAMoCzIgLmthaWRva3UudHJhY2UudjEuQ29ycmVsYXRpb25LZXkSDAoEbG9zdBgKIAEoAyI8CgpTdGVwVmFsdWVzEi4KBmZyYW1lcxgBIAMoCzIeLmthaWRva3UuY29tbW9uLnYxLkZyYW1lVmFsdWVzIkgKDFNuYXBzaG90TWFyaxIKCgJpZBgBIAEoCRIsCgh0YWtlbl9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiWAoLUmVzdGFydE1hcmsSEQoJY29tcG9uZW50GAEgASgJEiYKAmF0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZyZWFzb24YAyABKAkiTwoJRmxvd1R1cGxlEg4KBnNyY19pcBgBIAEoCRIQCghzcmNfcG9ydBgCIAEoBRIOCgZkc3RfaXAYAyABKAkSEAoIZHN0X3BvcnQYBCABKAUihgEKCUZsb3dGYWN0cxIQCghwcm90b2NvbBgBIAEoCRIMCgRob29rGAIgASgJEi0KCG9yaWdpbmFsGAMgASgLMhsua2FpZG9rdS50cmFjZS52MS5GbG93VHVwbGUSKgoFcmVwbHkYBCABKAsyGy5rYWlkb2t1LnRyYWNlLnYxLkZsb3dUdXBsZSJ8CgZBY2Nlc3MSCgoCaWQYASABKAkSEQoJY29tcG9uZW50GAIgASgJEigKBHRpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEikKBGZsb3cYBCABKAsyGy5rYWlkb2t1LnRyYWNlLnYxLkZsb3dGYWN0cyJfCgRMaW5rEgwKBGZyb20YASABKAkSCgoCdG8YAiABKAkSDAoEcnVsZRgDIAEoCRIvCgViYXNpcxgEIAMoCzIgLmthaWRva3UudHJhY2UudjEuQ29ycmVsYXRpb25LZXkiSgoKTWVyZ2VHcm91cBINCgVzdGVwcxgBIAMoCRItCgNrZXkYAiABKAsyIC5rYWlkb2t1LnRyYWNlLnYxLkNvcnJlbGF0aW9uS2V5IpwBCghPdmVyaGVhZBIvCgx3aXRoX3RyYWNpbmcYASABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SMgoPd2l0aG91dF90cmFjaW5nGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEisKBHJ1bnMYAyADKAsyHS5rYWlkb2t1LnRyYWNlLnYxLk92ZXJoZWFkUnVuInIKC092ZXJoZWFkUnVuEi8KDHdpdGhfdHJhY2luZxgBIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIyCg93aXRob3V0X3RyYWNpbmcYAiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24i0AIKBlJlc3VsdBIlCgVsaW5rcxgBIAMoCzIWLmthaWRva3UudHJhY2UudjEuTGluaxIsCgZtZXJnZXMYAiADKAsyHC5rYWlkb2t1LnRyYWNlLnYxLk1lcmdlR3JvdXASFAoMdW5jb3JyZWxhdGVkGAMgAygJEiwKCG92ZXJoZWFkGAQgASgLMhoua2FpZG9rdS50cmFjZS52MS5PdmVyaGVhZBIvCgtmaW5pc2hlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJdW5yZWxhdGVkGAYgAygJEi8KCGNhcHR1cmVzGAcgAygLMh0ua2FpZG9rdS50cmFjZS52MS5DYXB0dXJlTWFyaxI4Cg1jYXB0dXJlX3NraXBzGAggAygLMiEua2FpZG9rdS50cmFjZS52MS5DYXB0dXJlU2tpcE1hcmsitwEKC0NhcHR1cmVNYXJrEg8KB2NhcHR1cmUYASABKAkSEQoJY29tcG9uZW50GAIgASgJEhAKCGZ1bmN0aW9uGAMgASgJEhEKCWdvcm91dGluZRgEIAEoAxImCgJhdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKQoGcGF1c2VkGAYgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEgwKBHN0ZXAYByABKAkijwEKD0NhcHR1cmVTa2lwTWFyaxIRCgljb21wb25lbnQYASABKAkSEAoIZnVuY3Rpb24YAiABKAkSEQoJZ29yb3V0aW5lGAMgASgDEiYKAmF0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZyZWFzb24YBSABKAkSDAoEc3RlcBgGIAEoCSqSAQoJT3BlcmF0aW9uEhkKFU9QRVJBVElPTl9VTlNQRUNJRklFRBAAEhQKEE9QRVJBVElPTl9DUkVBVEUQARIUChBPUEVSQVRJT05fVVBEQVRFEAISFAoQT1BFUkFUSU9OX0RFTEVURRADEhMKD09QRVJBVElPTl9QQVRDSBAEEhMKD09QRVJBVElPTl9BUFBMWRAFQtABChRjb20ua2FpZG9rdS50cmFjZS52MUIKVHJhY2VQcm90b1ABWkpnaXRodWIuY29tL3NyYWt1MjE1OS9rOHNfc291cmNlX3JlYWRpbmdfdG9vbC9pbnRlcm5hbC9nZW4vdHJhY2UvdjE7dHJhY2V2MaICA0tUWKoCEEthaWRva3UuVHJhY2UuVjHKAhBLYWlkb2t1XFRyYWNlXFYx4gIcS2FpZG9rdVxUcmFjZVxWMVxHUEJNZXRhZGF0YeoCEkthaWRva3U6OlRyYWNlOjpWMWIGcHJvdG8z", [file_common_v1_common, file_google_protobuf_duration, file_google_protobuf_timestamp]);
 
 /**
  * Header は、トレースを作るときに決まる情報（domain.TraceHeader）。
@@ -308,6 +308,117 @@ export const RestartMarkSchema: GenMessage<RestartMark> = /*@__PURE__*/
   messageDesc(file_trace_v1_trace, 7);
 
 /**
+ * FlowTuple は、接続の片方の向きの送り元と宛先（domain.FlowTuple）。IP は文字列の表記（例: 10.96.0.100）。
+ *
+ * @generated from message kaidoku.trace.v1.FlowTuple
+ */
+export type FlowTuple = Message<"kaidoku.trace.v1.FlowTuple"> & {
+  /**
+   * @generated from field: string src_ip = 1;
+   */
+  srcIp: string;
+
+  /**
+   * @generated from field: int32 src_port = 2;
+   */
+  srcPort: number;
+
+  /**
+   * @generated from field: string dst_ip = 3;
+   */
+  dstIp: string;
+
+  /**
+   * @generated from field: int32 dst_port = 4;
+   */
+  dstPort: number;
+};
+
+/**
+ * Describes the message kaidoku.trace.v1.FlowTuple.
+ * Use `create(FlowTupleSchema)` to create a new message.
+ */
+export const FlowTupleSchema: GenMessage<FlowTuple> = /*@__PURE__*/
+  messageDesc(file_trace_v1_trace, 8);
+
+/**
+ * FlowFacts は、宛先が書き換わった接続の最初のパケットで観測したこと（domain.FlowFacts）。
+ *
+ * @generated from message kaidoku.trace.v1.FlowFacts
+ */
+export type FlowFacts = Message<"kaidoku.trace.v1.FlowFacts"> & {
+  /**
+   * protocol は "tcp"、"udp"、"sctp" のどれか。
+   *
+   * @generated from field: string protocol = 1;
+   */
+  protocol: string;
+
+  /**
+   * hook は "prerouting" か "local-out"。
+   *
+   * @generated from field: string hook = 2;
+   */
+  hook: string;
+
+  /**
+   * original は元の向きの組。宛先が元の宛先（ClusterIP:port など）。
+   *
+   * @generated from field: kaidoku.trace.v1.FlowTuple original = 3;
+   */
+  original?: FlowTuple | undefined;
+
+  /**
+   * reply は返事の向きの組。送り元が書き換えた先（届いた Pod の IP:port）。
+   *
+   * @generated from field: kaidoku.trace.v1.FlowTuple reply = 4;
+   */
+  reply?: FlowTuple | undefined;
+};
+
+/**
+ * Describes the message kaidoku.trace.v1.FlowFacts.
+ * Use `create(FlowFactsSchema)` to create a new message.
+ */
+export const FlowFactsSchema: GenMessage<FlowFacts> = /*@__PURE__*/
+  messageDesc(file_trace_v1_trace, 9);
+
+/**
+ * Access は、トレースの中の Service へのアクセス（domain.TraceAccess、docs/decisions/0030-service-access-events.md）。
+ * id はステップと同じ ID の空間に置き、Link や Result の一覧から指せる。
+ *
+ * @generated from message kaidoku.trace.v1.Access
+ */
+export type Access = Message<"kaidoku.trace.v1.Access"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string component = 2;
+   */
+  component: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp time = 3;
+   */
+  time?: Timestamp | undefined;
+
+  /**
+   * @generated from field: kaidoku.trace.v1.FlowFacts flow = 4;
+   */
+  flow?: FlowFacts | undefined;
+};
+
+/**
+ * Describes the message kaidoku.trace.v1.Access.
+ * Use `create(AccessSchema)` to create a new message.
+ */
+export const AccessSchema: GenMessage<Access> = /*@__PURE__*/
+  messageDesc(file_trace_v1_trace, 10);
+
+/**
  * Link は、ステップどうしの関連付け（domain.Link）。
  *
  * @generated from message kaidoku.trace.v1.Link
@@ -339,7 +450,7 @@ export type Link = Message<"kaidoku.trace.v1.Link"> & {
  * Use `create(LinkSchema)` to create a new message.
  */
 export const LinkSchema: GenMessage<Link> = /*@__PURE__*/
-  messageDesc(file_trace_v1_trace, 8);
+  messageDesc(file_trace_v1_trace, 11);
 
 /**
  * MergeGroup は、1回の処理にまとまったステップの組（domain.MergeGroup）。
@@ -363,7 +474,7 @@ export type MergeGroup = Message<"kaidoku.trace.v1.MergeGroup"> & {
  * Use `create(MergeGroupSchema)` to create a new message.
  */
 export const MergeGroupSchema: GenMessage<MergeGroup> = /*@__PURE__*/
-  messageDesc(file_trace_v1_trace, 9);
+  messageDesc(file_trace_v1_trace, 12);
 
 /**
  * Overhead は、追跡の負荷の計測値（domain.Overhead）。with_tracing と without_tracing は、runs のそれぞれの側の
@@ -396,7 +507,7 @@ export type Overhead = Message<"kaidoku.trace.v1.Overhead"> & {
  * Use `create(OverheadSchema)` to create a new message.
  */
 export const OverheadSchema: GenMessage<Overhead> = /*@__PURE__*/
-  messageDesc(file_trace_v1_trace, 10);
+  messageDesc(file_trace_v1_trace, 13);
 
 /**
  * OverheadRun は、追跡なしと追跡ありを1回ずつ測った1組（domain.OverheadRun）。
@@ -420,7 +531,7 @@ export type OverheadRun = Message<"kaidoku.trace.v1.OverheadRun"> & {
  * Use `create(OverheadRunSchema)` to create a new message.
  */
 export const OverheadRunSchema: GenMessage<OverheadRun> = /*@__PURE__*/
-  messageDesc(file_trace_v1_trace, 11);
+  messageDesc(file_trace_v1_trace, 14);
 
 /**
  * Result は、トレースを完了するときに決まる情報（domain.TraceResult）。
@@ -484,7 +595,7 @@ export type Result = Message<"kaidoku.trace.v1.Result"> & {
  * Use `create(ResultSchema)` to create a new message.
  */
 export const ResultSchema: GenMessage<Result> = /*@__PURE__*/
-  messageDesc(file_trace_v1_trace, 12);
+  messageDesc(file_trace_v1_trace, 15);
 
 /**
  * CaptureMark は、詳しく記録する関数の入口で取ったスナップショットのマーク（domain.CaptureMark）。スナップショットの
@@ -538,7 +649,7 @@ export type CaptureMark = Message<"kaidoku.trace.v1.CaptureMark"> & {
  * Use `create(CaptureMarkSchema)` to create a new message.
  */
 export const CaptureMarkSchema: GenMessage<CaptureMark> = /*@__PURE__*/
-  messageDesc(file_trace_v1_trace, 13);
+  messageDesc(file_trace_v1_trace, 16);
 
 /**
  * CaptureSkipMark は、スナップショットを取らなかったマーク（domain.CaptureSkipMark）。
@@ -587,7 +698,7 @@ export type CaptureSkipMark = Message<"kaidoku.trace.v1.CaptureSkipMark"> & {
  * Use `create(CaptureSkipMarkSchema)` to create a new message.
  */
 export const CaptureSkipMarkSchema: GenMessage<CaptureSkipMark> = /*@__PURE__*/
-  messageDesc(file_trace_v1_trace, 14);
+  messageDesc(file_trace_v1_trace, 17);
 
 /**
  * Operation は、送信の操作（domain.Operation）。
