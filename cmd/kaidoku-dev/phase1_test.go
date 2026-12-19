@@ -198,6 +198,10 @@ func TestBoxCommandsAreAgentOptions(t *testing.T) {
 			if got := opts.use["sandbox"] == "netns" && opts.podCIDR == nodePodCIDR; got != node {
 				t.Errorf("box %s sandbox %q pod CIDR %q, want sandboxes from %s: %v", b.Name, opts.use["sandbox"], opts.podCIDR, nodePodCIDR, node)
 			}
+			// Service へのアクセス（kube-proxy の規則で宛先が書き換わる接続）も、模擬する Node の箱だけが観測する（0030）。
+			if got := opts.use["netobserver"] == "ebpf"; got != node {
+				t.Errorf("box %s netobserver %q, want ebpf: %v", b.Name, opts.use["netobserver"], node)
+			}
 		case domain.WorkloadBuild:
 			if len(opts.components) != len(def.Topology.Replicas) {
 				t.Errorf("build box components %v, want all of %v", opts.components, def.Topology.Replicas)

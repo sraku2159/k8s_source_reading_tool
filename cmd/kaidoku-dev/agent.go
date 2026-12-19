@@ -185,7 +185,7 @@ func checkComponents(ctx context.Context, catalog port.ComponentCatalog, compone
 	return nil
 }
 
-// withAttachments は、cfg に、-use で指定された取り付けの実装（追跡、デバッガ、スナップショットのダンプと開き方、
+// withAttachments は、cfg に、-use で指定された取り付けの実装（追跡、接続の観測、デバッガ、スナップショットのダンプと開き方、
 // 詳しく記録する関数のスナップショットの作り方）を入れた設定を返す。指定のない拡張点は nil のまま（エージェントは
 // その操作に domain.ErrNotReady を返す）。
 func withAttachments(cfg agent.Config, env Env, opts agentOptions) (agent.Config, error) {
@@ -194,6 +194,9 @@ func withAttachments(cfg agent.Config, env Env, opts agentOptions) (agent.Config
 		return agent.Config{}, err
 	}
 	if cfg.Debugger, err = selectIfUsed(debuggers, env); err != nil {
+		return agent.Config{}, err
+	}
+	if cfg.Net, err = selectIfUsed(netObservers, env); err != nil {
 		return agent.Config{}, err
 	}
 	if cfg.Snapshots.Dumper, err = selectIfUsed(dumpers, env); err != nil {

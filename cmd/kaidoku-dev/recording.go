@@ -13,6 +13,7 @@ import (
 // newRecording は、トレースの記録（usecase.Recorder と usecase.Tracing）を組み立てて、httpapi の記録の操作として返す。
 // 追跡の方式は opts.tracer、なければ -use で選んだ tracer。どちらもなければ記録を組み立てず nil を返す
 // （UI の記録の操作は failed_precondition になり、送信しても記録を始めない）。
+// Service へのアクセスの観測は opts.net、なければ -use で選んだ netobserver。どちらもなければ観測しない。
 // 追跡するプロセスと参照先は cluster の起動の結果（Cluster.Targets）から渡し、ステップは events で UI に配信する。
 // 観測する箇所の定義は probes（組み込みに、使う人が足した・外した定義を重ねたもの）から引き、それを記録の途中に
 // 変える口（usecase.ProbeEditor、#399）も返す。記録を組み立てないときは、その口も nil。
@@ -38,8 +39,15 @@ func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.Tr
 	if err != nil {
 		return nil, nil, err
 	}
+	net := opts.net
+	if net == nil {
+		if net, err = selectIfUsed(netObservers, env); err != nil {
+			return nil, nil, err
+		}
+	}
 	recorder, err := usecase.NewRecorder(usecase.RecorderConfig{
 		Tracer:      tracer,
+		Net:         net,
 		Probes:      probes,
 		EditedLines: lines,
 		Rules:       rules,

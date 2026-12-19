@@ -129,7 +129,8 @@ func boxCommand(set domain.BoxSet, box domain.Box) []string {
 			args = append(args, "-host", string(c)+"="+hosts[c])
 		}
 		if slices.Contains(box.Permissions, domain.PermissionPodNetwork) {
-			args = append(args, "-use", "sandbox=netns", "-pod-cidr", nodePodCIDR)
+			// Node の箱では、kube-proxy が書いた規則で宛先が書き換わる接続（Service へのアクセス）も観測する（0030）。
+			args = append(args, "-use", "sandbox=netns", "-pod-cidr", nodePodCIDR, "-use", "netobserver=ebpf")
 		}
 		return args
 	case domain.WorkloadBuild:

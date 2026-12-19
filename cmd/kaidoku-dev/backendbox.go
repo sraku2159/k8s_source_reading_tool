@@ -22,6 +22,7 @@ import (
 	agentcaptures "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/captures/agent"
 	agentruntime "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/agent"
 	agentdebugger "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/agent"
+	agentnetobserver "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/netobserver/agent"
 	kubenodes "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/nodesimulator/kubernetes"
 	kubepods "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/podsimulator/kubernetes"
 	agentsnapshots "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/snapshots/agent"
@@ -156,6 +157,22 @@ func agentClientConfig(creds domain.AgentCredentials, addr func(box string) stri
 	return agentrpc.ClientConfig{HTTPClient: &http.Client{Transport: transport}, BaseURL: "https://" + addr(box)}, nil
 }
 
+// nodeAgents は、agents のうち、模擬する Node の箱（nodeBox）に置いたコンポーネントのエージェントだけを返す。Service への
+// アクセスの観測は、kube-proxy が規則を書く Node の箱の network namespace でだけ取り付ける（0030）。ほかの箱の
+// コンポーネントは観測の取り付ける先がない（記録は domain.ErrNotFound として飛ばす）。nodeBox が空なら空を返す。
+func nodeAgents(agents map[domain.ComponentName]agent.API, componentBoxes map[domain.ComponentName]string, nodeBox string) map[domain.ComponentName]agent.API {
+	out := map[domain.ComponentName]agent.API{}
+	if nodeBox == "" {
+		return out
+	}
+	for c, a := range agents {
+		if componentBoxes[c] == nodeBox {
+			out[c] = a
+		}
+	}
+	return out
+}
+
 // boxesRuntime は、componentBoxes の箱のエージェントに起動などを、buildBox のエージェントにビルドを振り分ける
 // ComponentRuntime を作る。同じ箱には1つのクライアントでつなぐ。あわせて、コンポーネントの名前から、それを置いた
 // 箱のエージェントのクライアントを返す（追跡の方式 tracer/agent、スナップショットの snapshots/agent、詳しく記録する関数のスナップショットの captures/agent に渡す）。
@@ -288,7 +305,7 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	}()
 	// 追跡は、コンポーネントを置いた箱のエージェントが、箱の中で eBPF で行う（docs/decisions/0006-runtime-topology.md、
 	// 0007）。
-	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime, tracer: agenttracer.New(agents), snapshots: agentsnapshots.New(agents), captures: agentcaptures.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig, pods: pods, node: node}, ui, log)
+	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime, tracer: agenttracer.New(agents), net: agentnetobserver.New(nodeAgents(agents, opts.componentBoxes, opts.nodeBox)), snapshots: agentsnapshots.New(agents), captures: agentcaptures.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig, pods: pods, node: node}, ui, log)
 	if err != nil {
 		return err
 	}
