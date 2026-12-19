@@ -570,26 +570,36 @@ func (c *Cluster) withEdit(ctx context.Context, ps domain.PreparedSource, id dom
 	return ps, nil
 }
 
-// RestartComponent は、1つのコンポーネントを、ビルドし直さずに、最後に成功したビルドで起動し直す。ほかの
-// コンポーネントには触らない。リーダーを失って自分で終わったコンポーネントを起動し直すのに使う
-// （docs/experiments/0005-breakpoint-lease.md の案C）。止まっていても動いていても、止めてから起動する。
+// RestartFailed は、1つのコンポーネントが自分で終わったまま（domain.StateFailed）なら、ビルドし直さずに、最後に
+// 成功したビルドで起動し直し、restarted に true を返す。ほかのコンポーネントには触らない。リーダーを失って自分で
+// 終わったコンポーネントを起動し直すのに使う（docs/experiments/0005-breakpoint-lease.md の案C）。
+// 状態はロックを取ってから確かめるので、待っているあいだにほかの操作（Start、Rebuild など）が起動していれば、
+// 何もせずに false を返す（動いているプロセスを止めない）。
 // leader election に加わるコンポーネントは、起動する前に Lease を消す（Leases があれば）。
 // まだ Start でビルドしていなければ domain.ErrNotReady、知らない名前には domain.ErrNotFound を返す。
-func (c *Cluster) RestartComponent(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+func (c *Cluster) RestartFailed(ctx context.Context, name domain.ComponentName) (p domain.Process, restarted bool, err error) {
 	unlock, err := c.lock(ctx)
 	if err != nil {
-		return domain.Process{}, err
+		return domain.Process{}, false, err
 	}
 	defer unlock()
 
 	if c.built == nil {
-		return domain.Process{}, fmt.Errorf("restart %s: the cluster has not been built yet: %w", name, domain.ErrNotReady)
+		return domain.Process{}, false, fmt.Errorf("restart %s: the cluster has not been built yet: %w", name, domain.ErrNotReady)
 	}
 	def, err := c.catalog.Get(ctx, name)
 	if err != nil {
-		return domain.Process{}, fmt.Errorf("restart %s: %w", name, err)
+		return domain.Process{}, false, fmt.Errorf("restart %s: %w", name, err)
 	}
-	return c.restart(ctx, def)
+	state, err := c.processes.State(ctx, name)
+	if err != nil {
+		return domain.Process{}, false, fmt.Errorf("restart %s: %w", name, err)
+	}
+	if state != domain.StateFailed {
+		return domain.Process{}, false, nil
+	}
+	p, err = c.restart(ctx, def)
+	return p, err == nil, err
 }
 
 // restart は、def のコンポーネントを止めて、最後に成功したビルドで起動し直し、追跡の対象を新しいプロセスにする。

@@ -112,20 +112,20 @@ func TestRebuildRemovesLeaseBetweenStopAndStart(t *testing.T) {
 	}
 }
 
-// TestRestartComponent は、RestartComponent が自分で終わったコンポーネントを、ビルドし直さずに Lease を消してから
+// TestRestartFailed は、RestartFailed が自分で終わったコンポーネントを、ビルドし直さずに Lease を消してから
 // 起動し直し、追跡の対象を新しいプロセスにすることと、誤りの場合を確かめる（#124、0005 の案C）。
-func TestRestartComponent(t *testing.T) {
+func TestRestartFailed(t *testing.T) {
 	leases := leaseremoverfake.New()
 	h := newHarness(t, withLeases(leases))
 	ctx := testContext(t)
-	if _, err := h.cluster.RestartComponent(ctx, kcm); !errors.Is(err, domain.ErrNotReady) {
-		t.Errorf("RestartComponent before Start = %v, want ErrNotReady", err)
+	if _, _, err := h.cluster.RestartFailed(ctx, kcm); !errors.Is(err, domain.ErrNotReady) {
+		t.Errorf("RestartFailed before Start = %v, want ErrNotReady", err)
 	}
 	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	if _, err := h.cluster.RestartComponent(ctx, "kube-proxy"); !errors.Is(err, domain.ErrNotFound) {
-		t.Errorf("RestartComponent of an unknown component = %v, want ErrNotFound", err)
+	if _, _, err := h.cluster.RestartFailed(ctx, "kube-proxy"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("RestartFailed of an unknown component = %v, want ErrNotFound", err)
 	}
 	old := processOf(h.cluster.Targets(), kcm)
 	builds := len(h.observed.seen[kcm])
@@ -135,15 +135,15 @@ func TestRestartComponent(t *testing.T) {
 	}
 	leases.Put(ctx, kcmLease)
 
-	p, err := h.cluster.RestartComponent(ctx, kcm)
-	if err != nil {
-		t.Fatalf("RestartComponent: %v", err)
+	p, restarted, err := h.cluster.RestartFailed(ctx, kcm)
+	if err != nil || !restarted {
+		t.Fatalf("RestartFailed = %v, %v, want restarted", restarted, err)
 	}
 	if p == old || processOf(h.cluster.Targets(), kcm) != p {
-		t.Errorf("target of %s = %+v after RestartComponent returned %+v (old %+v), want the new process", kcm, processOf(h.cluster.Targets(), kcm), p, old)
+		t.Errorf("target of %s = %+v after RestartFailed returned %+v (old %+v), want the new process", kcm, processOf(h.cluster.Targets(), kcm), p, old)
 	}
 	if leases.Exists(ctx, kcmLease) {
-		t.Errorf("the lease of %s still exists after RestartComponent", kcm)
+		t.Errorf("the lease of %s still exists after RestartFailed", kcm)
 	}
 	if got := len(h.observed.seen[kcm]); got != builds {
 		t.Errorf("%s was built %d more times, want no rebuild", kcm, got-builds)
@@ -151,6 +151,37 @@ func TestRestartComponent(t *testing.T) {
 	want := []domain.ComponentState{domain.StateFailed, domain.StateInitializing, domain.StateRunning}
 	if got := sub.transitions()[kcm]; !slices.Equal(got, want) {
 		t.Errorf("states of %s = %v, want %v", kcm, got, want)
+	}
+}
+
+// TestRestartFailedLeavesARunningComponent は、ほかの操作がもう起動したコンポーネント（自分で終わったままでない
+// もの）を、RestartFailed が止めずに残すことを確かめる（#619: 起動し直しを待つあいだに、クラスタの起動が
+// 先に起動した場合）。
+func TestRestartFailedLeavesARunningComponent(t *testing.T) {
+	leases := leaseremoverfake.New()
+	h := newHarness(t, withLeases(leases))
+	ctx := testContext(t)
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if err := h.runtime.Exit(kcm, 1, "leaderelection lost"); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
+		t.Fatalf("Start again: %v", err)
+	}
+	running := processOf(h.cluster.Targets(), kcm)
+	sub := h.subscribe(ctx)
+
+	p, restarted, err := h.cluster.RestartFailed(ctx, kcm)
+	if err != nil || restarted || p != (domain.Process{}) {
+		t.Fatalf("RestartFailed = %+v, %v, %v, want nothing restarted", p, restarted, err)
+	}
+	if got := processOf(h.cluster.Targets(), kcm); got != running {
+		t.Errorf("target of %s = %+v, want the running process %+v", kcm, got, running)
+	}
+	if got := sub.transitions()[kcm]; len(got) != 0 {
+		t.Errorf("states of %s = %v, want no change", kcm, got)
 	}
 }
 
