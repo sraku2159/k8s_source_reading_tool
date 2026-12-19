@@ -1,6 +1,7 @@
 package builtin_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ const (
 	etcd      = domain.ComponentName("etcd")
 	kcm       = domain.ComponentName("kube-controller-manager")
 	scheduler = domain.ComponentName("kube-scheduler")
+	kubeProxy = domain.ComponentName("kube-proxy")
 )
 
 type link struct {
@@ -109,7 +111,42 @@ func TestContract(t *testing.T) {
 	lost := domain.ObservedEvent(domain.Event{Component: etcd, Lost: 3})
 	// 組み込みのルールはイベントの変種だけを見るので、アクセスには何も返さない。
 	access := domain.ObservedAccess(domain.Access{Component: etcd, Time: time.Unix(1, 0)})
+	// kube-proxy の書き込み（ClusterIP は 16バイトの形）と、Service へのアクセス。
+	write := func(p domain.ProbeID, sec int, ip ...string) domain.Observation {
+		kv := []string{"clusterIPLen", "16", "clusterIP10", "255", "clusterIP11", "255", "port", "80", "protocol", "TCP"}
+		for i, b := range ip {
+			kv = append(kv, fmt.Sprintf("clusterIP%d", 12+i), b)
+		}
+		return ev(kubeProxy, p, 1, sec, kv...)
+	}
+	serviceAccess := func(sec int, dst string) domain.Observation {
+		return domain.ObservedAccess(domain.Access{Component: kubeProxy, Time: time.Unix(int64(sec), 0), Flow: domain.FlowFacts{
+			Protocol: domain.FlowTCP, Hook: domain.FlowLocalOut,
+			Original: domain.FlowTuple{SrcIP: "10.244.0.5", SrcPort: 40000, DstIP: dst, DstPort: 80},
+			Reply:    domain.FlowTuple{SrcIP: "10.244.0.9", SrcPort: 8080, DstIP: "10.244.0.5", DstPort: 40000},
+		}})
+	}
 	fixtures := map[string]contract.CorrelationRuleFixture{
+		"service-access": {
+			Linked: []contract.ObservationPair{
+				{From: write(builtin.ProbeKubeProxyIPTablesEndpointRules, 1, "10", "96", "0", "100"), To: serviceAccess(2, "10.96.0.100")},
+				{From: write(builtin.ProbeKubeProxyNFTablesEndpointDNATs, 1, "10", "96", "0", "100"), To: serviceAccess(2, "10.96.0.100")},
+			},
+			Unlinked: []contract.ObservationPair{
+				{From: write(builtin.ProbeKubeProxyIPTablesEndpointRules, 1, "10", "96", "0", "101"), To: serviceAccess(2, "10.96.0.100")},
+				{From: write(builtin.ProbeKubeProxyIPTablesEndpointRules, 3, "10", "96", "0", "100"), To: serviceAccess(2, "10.96.0.100")},
+				{From: serviceAccess(1, "10.96.0.100"), To: write(builtin.ProbeKubeProxyIPTablesEndpointRules, 2, "10", "96", "0", "100")},
+				{From: lost, To: lost},
+			},
+			// 2回の書き込みのあとの2つのアクセスは、どちらも後の書き込みに結ぶ。
+			SelectObservations: []domain.Observation{
+				write(builtin.ProbeKubeProxyIPTablesEndpointRules, 1, "10", "96", "0", "100"),
+				write(builtin.ProbeKubeProxyIPTablesEndpointRules, 2, "10", "96", "0", "100"),
+				serviceAccess(3, "10.96.0.100"),
+				serviceAccess(4, "10.96.0.100"),
+			},
+			WantSelected: [][2]int{{1, 2}, {1, 3}},
+		},
 		"etcd-key-revision": {
 			Linked: []contract.ObservationPair{
 				{From: ev(apiserver, builtin.ProbeAPIServerEtcdWrite, 1, 2, "key", "/k", "revision", "5", "succeeded", "true"), To: ev(etcd, builtin.ProbeEtcdMVCCPut, 2, 1, "key", "/k", "revision", "5")},

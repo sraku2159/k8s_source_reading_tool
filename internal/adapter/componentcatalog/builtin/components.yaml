@@ -170,7 +170,9 @@ components:
 
   # kube-proxy は、Node を模擬する箱で動かす（docs/decisions/0024-pod-sandbox-and-node-runtime.md）。local-up-cluster.sh
   # は kube-proxy を設定ファイルで起動するが、ここでは同じ値を引数で渡す（kube-scheduler と同じく --kubeconfig で接続先を
-  # 渡す）。規則の書き方（--proxy-mode）はデフォルト（iptables）のままにする。箱の /proc/sys は書けないので、次の2つを
+  # 渡す）。規則の書き方（--proxy-mode）はデフォルト（iptables）のままにする。設定の画面で nftables に変えられ、観測する
+  # 箇所はどちらのモードの関数にも置く（probecatalog/builtin の kube-proxy。docs/decisions/0030-service-access-events.md）。
+  # 箱の /proc/sys は書けないので、次の2つを
   # 変える（kind と同じ）。
   #   - --conntrack-max-per-core=0: nf_conntrack_max はホストの値で、箱の中からは変えられない。
   #   - --conntrack-tcp-timeout-established=0s と --conntrack-tcp-timeout-close-wait=0s: カーネルの値のまま使う
@@ -198,3 +200,4 @@ components:
         usage: client
     connections:
       - {to: kube-apiserver, label: watch}
+    probeSet: kube-proxy
