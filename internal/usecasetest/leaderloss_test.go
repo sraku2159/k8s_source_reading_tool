@@ -10,6 +10,7 @@ import (
 	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	leaseremoverfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/leaseremover/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
@@ -64,7 +65,10 @@ type leaderLossHarness struct {
 	finished <-chan struct{}
 }
 
-func newLeaderLossHarness(t *testing.T, ctx context.Context, cfg usecase.LeaderLossConfig) *leaderLossHarness {
+// leaderLossOption は、newLeaderLossHarness が組み立てた設定を、LeaderLoss を作る前に変える。
+type leaderLossOption func(h *harness, cfg *usecase.LeaderLossConfig)
+
+func newLeaderLossHarness(t *testing.T, ctx context.Context, cfg usecase.LeaderLossConfig, opts ...leaderLossOption) *leaderLossHarness {
 	t.Helper()
 	leases := leaseremoverfake.New()
 	h := newHarness(t, withLeases(leases))
@@ -78,8 +82,8 @@ func newLeaderLossHarness(t *testing.T, ctx context.Context, cfg usecase.LeaderL
 	lh := &leaderLossHarness{harness: h, leases: leases, restarts: &restartRecorder{}, errs: &errorRecorder{}}
 	cfg.Catalog, cfg.Processes, cfg.Logs = catalog, h.runtime, h.runtime
 	cfg.Restarter, cfg.Targets, cfg.Tracing, cfg.OnError = h.cluster, h.cluster, lh.restarts, lh.errs.add
-	if cfg.LostLogGrace == 0 {
-		cfg.LostLogGrace = 20 * time.Millisecond
+	for _, opt := range opts {
+		opt(h, &cfg)
 	}
 	ll, err := usecase.NewLeaderLoss(cfg)
 	if err != nil {
@@ -235,5 +239,105 @@ func TestLeaderLossStopsAtTheRestartLimit(t *testing.T) {
 	}
 	if st, err := h.runtime.State(ctx, kcm); err != nil || st != domain.StateFailed {
 		t.Errorf("state of %s = %v (%v), want it to stay failed", kcm, st, err)
+	}
+}
+
+// delayedLogs は port.LogSource を満たし、行を delay だけ遅らせて流す（エージェントとの流れを求め直すあいだ、
+// ログが状態の変化より遅れて届く場合）。
+type delayedLogs struct {
+	port.LogSource
+	delay time.Duration
+}
+
+func (d delayedLogs) Logs(ctx context.Context, name domain.ComponentName, kind domain.LogKind) (<-chan domain.LogLine, error) {
+	in, err := d.LogSource.Logs(ctx, name, kind)
+	if err != nil {
+		return nil, err
+	}
+	out := make(chan domain.LogLine)
+	go func() {
+		defer close(out)
+		for line := range in {
+			select {
+			case <-time.After(d.delay):
+			case <-ctx.Done():
+				return
+			}
+			select {
+			case out <- line:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return out, nil
+}
+
+// TestLeaderLossWaitsForALateLog は、リーダーを失ったログの行が、終わった知らせよりずっと遅れて届いても、
+// 起動し直すことを確かめる（#619: 流れを求め直すあいだにログが遅れる場合）。
+func TestLeaderLossWaitsForALateLog(t *testing.T) {
+	ctx := testContext(t)
+	h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{}, func(h *harness, cfg *usecase.LeaderLossConfig) {
+		cfg.Logs = delayedLogs{LogSource: h.runtime, delay: 300 * time.Millisecond}
+	})
+	old := processOf(h.cluster.Targets(), kcm)
+	if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	h.waitNewProcess(kcm, old)
+	if errs := h.errs.all(); len(errs) != 0 {
+		t.Errorf("errors = %v, want none", errs)
+	}
+}
+
+// startFirst は usecase.ComponentRestarter を満たし、最初の起動し直しの前に、クラスタ全体を起動する
+// （起動し直しがロックを待つあいだに、クラスタの起動が先にロックを取った場合）。
+type startFirst struct {
+	cluster *usecase.Cluster
+	start   func() error
+	once    sync.Once
+	err     error
+}
+
+func (s *startFirst) RestartFailed(ctx context.Context, name domain.ComponentName) (domain.Process, bool, error) {
+	s.once.Do(func() { s.err = s.start() })
+	if s.err != nil {
+		return domain.Process{}, false, s.err
+	}
+	return s.cluster.RestartFailed(ctx, name)
+}
+
+// TestLeaderLossLeavesAComponentStartedByAnotherOperation は、起動し直す前にほかの操作がもう起動していれば、
+// 動いているプロセスを止めず、印も残さず、起動し直しの上限にも数えないことを確かめる（#619）。
+func TestLeaderLossLeavesAComponentStartedByAnotherOperation(t *testing.T) {
+	ctx := testContext(t)
+	var first *startFirst
+	h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{RestartLimit: 1, RestartWindow: time.Hour}, func(h *harness, cfg *usecase.LeaderLossConfig) {
+		first = &startFirst{cluster: h.cluster, start: func() error {
+			_, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"})
+			return err
+		}}
+		cfg.Restarter = first
+	})
+	old := processOf(h.cluster.Targets(), kcm)
+	if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	started := h.waitNewProcess(kcm, old)
+	time.Sleep(200 * time.Millisecond)
+	if got := processOf(h.cluster.Targets(), kcm); got != started {
+		t.Errorf("target of %s = %+v, want the process the cluster start started %+v", kcm, got, started)
+	}
+	if marks, _ := h.restarts.calls(); len(marks) != 0 {
+		t.Errorf("restart marks = %+v, want none", marks)
+	}
+
+	// 上限（1回）に数えていないので、次にリーダーを失ったときは起動し直す。
+	if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	h.waitNewProcess(kcm, started)
+	if errs := h.errs.all(); len(errs) != 0 {
+		t.Errorf("errors = %v, want none", errs)
 	}
 }

@@ -44,7 +44,7 @@ func TestLeaderRun(t *testing.T) {
 			r := leaderRun{lostLog: "leaderelection lost"}
 			for _, e := range tc.events {
 				if e.state != nil {
-					r = r.withState(*e.state, at(10))
+					r = r.withState(*e.state)
 				} else {
 					r = r.withLog(*e.line)
 				}
@@ -72,19 +72,20 @@ func TestLeaderRunAllowRestart(t *testing.T) {
 	}
 }
 
-// TestNextDeadline は、ログの行を待っているコンポーネントのうち、いちばん早い待ちの終わりを返すことを確かめる。
-func TestNextDeadline(t *testing.T) {
+// TestLeaderRunWithRestartDone は、起動し直さなかった（ほかの操作がもう起動していた）ときだけ、その起動し直しを
+// 上限の数から外すことを確かめる。
+func TestLeaderRunWithRestartDone(t *testing.T) {
 	t0 := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
-	runs := map[domain.ComponentName]leaderRun{
-		"a": {exited: t0.Add(3 * time.Second)},
-		"b": {exited: t0.Add(time.Second)},
-		"c": {},
+	r := leaderRun{restarting: true, restarts: []time.Time{t0, t0.Add(time.Second)}}
+	got := r.withRestartDone(restartDone{name: "a", at: t0.Add(time.Second), skipped: true})
+	if got.restarting || len(got.restarts) != 1 || !got.restarts[0].Equal(t0) {
+		t.Errorf("after a skipped restart = %+v, want not restarting with only the first restart", got)
 	}
-	if got, ok := nextDeadline(runs, 2*time.Second); !ok || !got.Equal(t0.Add(3*time.Second)) {
-		t.Errorf("nextDeadline = %v, %v, want %v", got, ok, t0.Add(3*time.Second))
+	if len(r.restarts) != 2 {
+		t.Errorf("withRestartDone changed the original restarts to %v", r.restarts)
 	}
-	if _, ok := nextDeadline(map[domain.ComponentName]leaderRun{"c": {}}, time.Second); ok {
-		t.Error("nextDeadline with nothing waiting = true, want false")
+	if got := r.withRestartDone(restartDone{name: "a", at: t0.Add(time.Second)}); got.restarting || len(got.restarts) != 2 {
+		t.Errorf("after a restart = %+v, want not restarting with both restarts", got)
 	}
 }
 
