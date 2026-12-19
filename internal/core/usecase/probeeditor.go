@@ -55,7 +55,8 @@ func NewProbeEditor(overrides *ProbeOverrides, reloader ProbeReloader, opts ...P
 }
 
 // List は、build でビルドしたコンポーネントの ProbeOverrides.List。build に書き換えた版を重ねていれば、版が書き換えた
-// ファイルの行の観測を版の中身の行に移して返す。版で書き換えた行と消した行の観測は、コミットの行のまま返す。
+// ファイルの行の観測を版の中身の行に移して返す。版で書き換えた行と消した行の観測は、版の中身に対応する行がないので
+// Line を 0 にして返す（この版の記録には付けない。Recorder の EditedLines）。
 func (e *ProbeEditor) List(ctx context.Context, component domain.ComponentName, build domain.BuildSource) ([]ListedProbe, error) {
 	listed, err := e.overrides.List(ctx, component, build.Resolved)
 	if err != nil {
@@ -70,9 +71,13 @@ func (e *ProbeEditor) List(ctx context.Context, component domain.ComponentName, 
 		return nil, fmt.Errorf("list probes of %s: %w", component, err)
 	}
 	for i := range listed {
-		if p, ok := forwardProbeLine(listed[i].Probe, maps); ok {
-			listed[i].Probe = p
+		p, ok := forwardProbeLine(listed[i].Probe, maps)
+		if !ok {
+			// 版の中身に対応する行がない。コミットの行のまま返すと、一覧から直して Set に送り返したときに版の行と
+			// みなされて別の行にずれるので、行を 0 にして返す（Set は 0 の行を受け付けない）。
+			p.Line = 0
 		}
+		listed[i].Probe = p
 	}
 	return listed, nil
 }

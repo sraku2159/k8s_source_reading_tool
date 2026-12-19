@@ -172,7 +172,7 @@ func (noReload) ReloadProbes(context.Context) error { return nil }
 func TestProbeEditorTakesLinesOfTheEditedVersion(t *testing.T) {
 	ctx := t.Context()
 	target, lines := editedTarget(t)
-	overrides := usecase.NewProbeOverrides(probefake.New(plProbes[0]))
+	overrides := usecase.NewProbeOverrides(probefake.New(plProbes[0], plProbes[1]))
 	editor, err := usecase.NewProbeEditor(overrides, noReload{}, usecase.WithProbeEditorEditedLines(lines))
 	if err != nil {
 		t.Fatal(err)
@@ -200,8 +200,17 @@ func TestProbeEditorTakesLinesOfTheEditedVersion(t *testing.T) {
 	for _, l := range listed {
 		got = append(got, string(l.Probe.ID)+":"+strconv.Itoa(l.Probe.Line))
 	}
-	if want := []string{"line-a:5", "added-close:7"}; !slices.Equal(got, want) {
+	// line-b は版で書き換えた行にあるので、行を 0 にして返す。
+	if want := []string{"line-a:5", "line-b:0", "added-close:7"}; !slices.Equal(got, want) {
 		t.Errorf("List = %q, want %q (lines of the edited version)", got, want)
+	}
+	// 一覧の line-b を直して送り返しても、別の行に付かない。
+	for _, l := range listed {
+		if l.Probe.ID == "line-b" {
+			if err := editor.Set(ctx, l.Probe, build); !errors.Is(err, domain.ErrInvalidArgument) {
+				t.Errorf("Set of line-b from the list: err = %v, want ErrInvalidArgument", err)
+			}
+		}
 	}
 	// 版を重ねずにビルドしたときは、コミットの行で返す。
 	listed, err = editor.List(ctx, kcm, domain.BuildSource{Resolved: target.Source})
@@ -212,7 +221,7 @@ func TestProbeEditorTakesLinesOfTheEditedVersion(t *testing.T) {
 	for _, l := range listed {
 		got = append(got, string(l.Probe.ID)+":"+strconv.Itoa(l.Probe.Line))
 	}
-	if want := []string{"line-a:4", "added-close:6"}; !slices.Equal(got, want) {
+	if want := []string{"line-a:4", "line-b:5", "added-close:6"}; !slices.Equal(got, want) {
 		t.Errorf("List without the edit = %q, want %q (lines of the commit)", got, want)
 	}
 
