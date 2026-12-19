@@ -630,6 +630,15 @@ func lostMask(obs []domain.Observation) []bool {
 	return out
 }
 
+// accessMask は、観測ごとに Service へのアクセスかを返す（narrow に渡す）。
+func accessMask(obs []domain.Observation) []bool {
+	out := make([]bool, len(obs))
+	for i, o := range obs {
+		out[i] = o.Access != nil
+	}
+	return out
+}
+
 // publish は、保存したステップを UI に配信する。配信の失敗は記録を止めない（配信は表示のためで、ステップは
 // 保存先にあるので、UI は TraceService で読み直せる）。
 func (rec *Recording) publish(ctx context.Context, step domain.Step) {
@@ -742,7 +751,7 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	result := correlate(rec.r.rules, rec.observed, rec.ids)
 	events, eventIDs := recordedEvents(rec.observed, rec.ids)
 	if rec.r.objects != nil {
-		result = narrow(startObject(rec.object, events, rec.r.objects.Created), lostMask(rec.observed), rec.ids, observedObjects(rec.r.objects, rec.observed), result)
+		result = narrow(startObject(rec.object, events, rec.r.objects.Created), lostMask(rec.observed), accessMask(rec.observed), rec.ids, observedObjects(rec.r.objects, rec.observed), result)
 	}
 	result.Captures, result.CaptureSkips = linkCaptureMarks(rec.captures.marks, rec.captures.skips, linkSteps(events, eventIDs))
 	result.Overhead = overhead

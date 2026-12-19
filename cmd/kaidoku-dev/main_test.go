@@ -295,8 +295,8 @@ func TestCorrelationRuleRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 定義のルールと、Service へのアクセスをつなぐコードのルール（service-access）。
-	if want := len(correlationbuiltin.Definitions()) + 1; len(rules) != want {
+	// 定義のルールと、Service へのアクセスをつなぐコードのルール（service-access と pod-endpoint）。
+	if want := len(correlationbuiltin.Definitions()) + 2; len(rules) != want {
 		t.Errorf("default correlation rules = %d rules, want the %d built-in ones", len(rules), want)
 	}
 	if fake, err := correlationRules.Select(Env{}, map[string]string{"correlationrule": Fake}); err != nil || len(fake) != 1 {

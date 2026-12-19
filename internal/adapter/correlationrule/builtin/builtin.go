@@ -90,5 +90,5 @@ func Rules() ([]port.CorrelationRule, error) {
 		out = append(out, r)
 	}
 	// Service へのアクセスは観測する箇所のイベントでないので、定義では書けない。コードのルールを最後に足す。
-	return append(out, ServiceAccessRule()), nil
+	return append(out, ServiceAccessRule(), PodEndpointRule()), nil
 }

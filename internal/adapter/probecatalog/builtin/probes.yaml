@@ -259,6 +259,34 @@ probes:
       - {name: clusterIP15, expr: "svcInfo.BaseServicePortInfo.clusterIP[15]"}
       - {name: port, expr: svcInfo.BaseServicePortInfo.port}
       - {name: protocol, expr: svcInfo.BaseServicePortInfo.protocol}
+  # kube-apiserver: Pod の status の更新。Service へのアクセスの届いた先の IP を Pod につなぐ（ルールの pod-endpoint、
+  # docs/decisions/0030-service-access-events.md）。Pod の IP は、Node の模擬（podsimulator）が status の merge patch で
+  # 書く。status の更新はどれもこの関数を通る（kubernetes v1.36.0 pkg/registry/core/pod/strategy.go の
+  # podStatusStrategy）。IP は obj（更新したあとの Pod）から、名前、uid、持ち主は old（更新する前の Pod）から読む
+  # （status の更新では、この関数が obj の ownerReferences を old のもので上書きするので、入口では old が確か）。
+  # IP のない更新は観測しない。
+  - id: apiserver-pod-status
+    component: kube-apiserver
+    function: k8s.io/kubernetes/pkg/registry/core/pod.podStatusStrategy.PrepareForUpdate
+    condition: "len(obj.(*core.Pod).Status.PodIPs) > 0"
+    stepKind: pod-status-update
+    extract:
+      - {name: podIP, expr: "obj.(*core.Pod).Status.PodIPs[0].IP"}
+      - {name: namespace, expr: "old.(*core.Pod).ObjectMeta.Namespace"}
+      - {name: name, expr: "old.(*core.Pod).ObjectMeta.Name"}
+      - {name: uid, expr: "old.(*core.Pod).ObjectMeta.UID"}
+      - {name: ownerUID, expr: "old.(*core.Pod).ObjectMeta.OwnerReferences[0].UID"}
+  # kube-apiserver の削除。どれもこの関数を通る（apiserver-etcd-write と同じ etcd のクライアント）。Pod の IP は使い
+  # 回されうるので、pod-endpoint のルールは、削除したあとの Pod にアクセスをつながない。戻りで成功したかを読む。
+  - id: apiserver-etcd-delete
+    component: kube-apiserver
+    function: go.etcd.io/etcd/client/v3/kubernetes.Client.OptimisticDelete
+    return: true
+    stepKind: apiserver-etcd-delete
+    extract:
+      - {name: key, expr: key}
+      - {name: revision, expr: resp.Revision}
+      - {name: succeeded, expr: resp.Succeeded}
   # ---- 行の定義 ----
   # kube-controller-manager: 0002 の案C（experiments/goroutine-corr/tracepoints/c.json）のうち、行に置いた13か所。
   # 実験の行は v1.36.0 のもの。0002 で読んだ式のうち、関連付けに使わない値（更新の前の resourceVersion、

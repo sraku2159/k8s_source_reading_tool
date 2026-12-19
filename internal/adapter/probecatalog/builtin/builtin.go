@@ -51,7 +51,25 @@ const (
 	// ValueWatchID と ValueIndex は、etcd が watch の応答に入れるイベントの、watch の ID と応答の中の位置（0009 の C3）。
 	ValueWatchID = "watchID"
 	ValueIndex   = "index"
+	// ValuePodIP は、Pod の status の更新の Pod の IP（status.podIPs の最初のもの。関連付けのルールの pod-endpoint）。
+	ValuePodIP = "podIP"
 )
+
+// kube-proxy の転送のルールの書き込み（関連付けのルールの service-access）の値の名前。ClusterIP は net.IP のバイト列で、
+// 式では文字列の表記にできないので、長さとバイトを数で取り出す（4バイトの形の 0〜3、16バイトの形の 10〜15）。
+const (
+	ValueServicePort  = "servicePort" // Service のポートの名前（namespace/name:port）
+	ValueChain        = "chain"       // 書いた chain の名前
+	ValueClusterIPLen = "clusterIPLen"
+	ValuePort         = "port"
+	ValueProtocol     = "protocol"
+)
+
+// ValueClusterIPBytes は、ClusterIP のバイトの値の名前（clusterIP0 など）。
+var ValueClusterIPBytes = []string{
+	"clusterIP0", "clusterIP1", "clusterIP2", "clusterIP3",
+	"clusterIP10", "clusterIP11", "clusterIP12", "clusterIP13", "clusterIP14", "clusterIP15",
+}
 
 // sourceVersion は、行を確かめた参照先の版の名前（probes.yaml の sources の name）。
 type sourceVersion string
