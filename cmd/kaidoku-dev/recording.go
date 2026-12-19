@@ -57,6 +57,7 @@ func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.Tr
 
 		Captures:          opts.captures,
 		DetailedFunctions: detailed,
+		OnError:           func(err error) { log.Warn("record trace", "err", err) },
 	})
 	if err != nil {
 		return nil, nil, err

@@ -84,6 +84,80 @@ func TestRecordSkipsComponentsWithoutNetObserver(t *testing.T) {
 	}
 }
 
+// 接続の観測は、関数の観測する箇所の定義がないコンポーネント（kube-proxy）にも取り付け、そのアクセスを残す
+// （#668）。追跡は定義のあるコンポーネントにだけ取り付ける。
+func TestRecordObservesNetWithoutProbes(t *testing.T) {
+	ctx := context.Background()
+	const proxy = domain.ComponentName("kube-proxy")
+	proxyProcess := domain.Process{Component: proxy, PID: 200, BinaryPath: "/bin/kube-proxy"}
+	tracer := tracerfake.New(kcmProcess, proxyProcess)
+	net := netfake.New(proxy)
+	var reported []error
+	rec := newRecorder(t, usecase.RecorderConfig{
+		Tracer: tracer, Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Store: storefake.New(), Net: net,
+		OnError: func(err error) { reported = append(reported, err) },
+	})
+	recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess}, {Process: proxyProcess}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracer.Run(kcmProcess, tracerfake.Call{Function: fnSyncDeployment, Goroutine: 1})
+	net.Connect(proxy, serviceFlow())
+	tr, err := recording.Stop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tr.Steps) != 1 || len(tr.Accesses) != 1 {
+		t.Fatalf("steps %d, accesses %d; want 1 and 1", len(tr.Steps), len(tr.Accesses))
+	}
+	if got := tr.Accesses[0].Access.Component; got != proxy {
+		t.Errorf("access component = %s, want %s", got, proxy)
+	}
+	if len(reported) != 0 {
+		t.Errorf("OnError got %v, want none", reported)
+	}
+}
+
+// 接続の観測があるのに、どのコンポーネントにも付かなかったら、記録は続けて OnError で知らせる（黙って0件にしない）。
+func TestRecordReportsWhenNetAttachesNowhere(t *testing.T) {
+	ctx := context.Background()
+	var reported []error
+	rec := newRecorder(t, usecase.RecorderConfig{
+		Tracer: tracerfake.New(kcmProcess), Probes: probefake.New(kcmProbes...), Store: storefake.New(), Net: netfake.New("kube-proxy"),
+		OnError: func(err error) { reported = append(reported, err) },
+	})
+	recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := recording.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(reported) != 1 || !errors.Is(reported[0], domain.ErrNotFound) {
+		t.Errorf("OnError got %v, want one error wrapping %v", reported, domain.ErrNotFound)
+	}
+}
+
+// 接続の観測を使わないとき（RecorderConfig.Net が nil）は、知らせない。
+func TestRecordDoesNotReportWithoutNet(t *testing.T) {
+	ctx := context.Background()
+	var reported []error
+	rec := newRecorder(t, usecase.RecorderConfig{
+		Tracer: tracerfake.New(kcmProcess), Probes: probefake.New(kcmProbes...), Store: storefake.New(),
+		OnError: func(err error) { reported = append(reported, err) },
+	})
+	recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := recording.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(reported) != 0 {
+		t.Errorf("OnError got %v, want none", reported)
+	}
+}
+
 // failingNet は、取り付けに失敗する接続の観測。
 type failingNet struct{}
 
@@ -101,6 +175,28 @@ func TestRecordFailsWhenNetObserverFails(t *testing.T) {
 		Tracer: tracerfake.New(kcmProcess), Probes: probefake.New(kcmProbes...), Store: store, Net: failingNet{},
 	})
 	if _, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess}}); !errors.Is(err, errNetDown) {
+		t.Fatalf("Start = %v, want %v", err, errNetDown)
+	}
+	traces, err := store.List(ctx, domain.TraceFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(traces) != 0 {
+		t.Errorf("Start left %d traces", len(traces))
+	}
+}
+
+// 関数の観測する箇所の定義がないコンポーネントでも、接続の観測の取り付けに失敗したら（domain.ErrNotFound 以外）、
+// 記録を始めない（定義のあるコンポーネントと同じ決まり、#668）。
+func TestRecordFailsWhenNetObserverFailsWithoutProbes(t *testing.T) {
+	ctx := context.Background()
+	store := storefake.New()
+	proxyProcess := domain.Process{Component: "kube-proxy", PID: 200, BinaryPath: "/bin/kube-proxy"}
+	rec := newRecorder(t, usecase.RecorderConfig{
+		Tracer: tracerfake.New(kcmProcess, proxyProcess), Probes: probefake.New(kcmProbes...), Store: store, Net: failingNet{},
+	})
+	targets := []usecase.Target{{Process: kcmProcess}, {Process: proxyProcess}}
+	if _, err := rec.Start(ctx, deploymentHeader, targets); !errors.Is(err, errNetDown) {
 		t.Fatalf("Start = %v, want %v", err, errNetDown)
 	}
 	traces, err := store.List(ctx, domain.TraceFilter{})
