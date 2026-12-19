@@ -7,6 +7,7 @@ Chromium と WebKit の両方で回す。ブラウザを入れる必要がある
 
 - `app/`: テスト用の入口。本物のページを、ブラウザの中で応答する偽のバックエンド（`app/fakeServices.ts`）につないで出す。
   偽のバックエンドは、足した・外したものをページを開いているあいだ覚える。始めるページは `?route=/breakpoints` のように選ぶ。
+  ルートは URL のハッシュ（`index.html#/snapshots?frame=1`）に持つので、ページを移ったことは `toHaveURL` で確かめられる。
 - `tests/`: テスト（`*.e2e.ts`。vitest は拾わない）。共通の手順は `tests/support.ts`。
 
 ## 回し方

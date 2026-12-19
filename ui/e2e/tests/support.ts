@@ -15,7 +15,10 @@ export function collectErrors(page: Page): string[] {
   return errors;
 }
 
-/** route（例: /breakpoints）から始めてテスト用のページを開く。偽のバックエンドは最初の状態に戻る。 */
+/**
+ * route（例: /breakpoints）から始めてテスト用のページを開く。偽のバックエンドは最初の状態に戻る。
+ * 開く URL にはハッシュを付けないので、いつもページを読み込み直す（ハッシュだけが変わる移動にならない）。
+ */
 export async function openAt(page: Page, route: string) {
   await page.goto(`${appPath}?route=${encodeURIComponent(route)}`);
   await expect(page.getByRole("link", { name: "kaidoku-dev" })).toBeVisible();
