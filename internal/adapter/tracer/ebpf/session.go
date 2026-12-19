@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/lossy"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcepath"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr"
@@ -54,9 +55,9 @@ type session struct {
 	sites   map[uint32]site
 	prev    map[uint32]site
 
-	// lost は、捨ててまだ Lost のイベントで知らせていない数。kernLost は、カーネルが ring buffer に書けずに
-	// 数えた数のうち、lost に足したもの。どちらも run の goroutine だけが触る。
-	lost     int
+	// out は、読み手の遅れで捨てた数を数えて Lost のイベントで知らせる送り手。kernLost は、カーネルが ring buffer に
+	// 書けずに数えた数のうち、out に足したもの。どちらも run の goroutine だけが触る。
+	out      *lossy.Sender[domain.Event]
 	kernLost uint64
 
 	stop chan struct{} // Detach が閉じる
@@ -269,7 +270,7 @@ func (s *session) Detach(ctx context.Context) error {
 func (s *session) run() {
 	defer close(s.done)
 	defer close(s.events)
-	defer s.flushLost(true)
+	defer s.out.Flush()
 	for {
 		stopping := false
 		select {
@@ -293,12 +294,12 @@ func (s *session) run() {
 				return
 			}
 			// 形の合わない記録は1件の観測として数え、捨てる。
-			s.lost++
+			s.out.Drop(1)
 			continue
 		}
 		s.pollLost()
 		if e, ok := s.event(rec); ok {
-			s.emit(e)
+			s.out.Send(e)
 		}
 	}
 }
@@ -309,7 +310,7 @@ func (s *session) pollLost() {
 	if err != nil || n <= s.kernLost {
 		return
 	}
-	s.lost += int(n - s.kernLost)
+	s.out.Drop(int(n - s.kernLost))
 	s.kernLost = n
 }
 
@@ -353,42 +354,13 @@ func (s *session) site(idx uint32) (site, bool) {
 	return st, ok
 }
 
-// emit は e を送る。満杯なら捨てて数え、空きができたら次のイベントの前に Lost のイベントを送る
-// （port.TraceSession.Events の決まり）。
-func (s *session) emit(e domain.Event) {
-	if !s.flushLost(false) {
-		s.lost++
-		return
-	}
-	select {
-	case s.events <- e:
-	default:
-		s.lost++
-	}
+// lostEvent は、n 件を捨てたことを知らせるイベント。
+func (s *session) lostEvent(n int) domain.Event {
+	return domain.Event{Component: s.process.Component, Time: time.Now(), Lost: n}
 }
 
-// flushLost は、捨てた数を Lost のイベントで送り、送れたら true を返す。force なら、満杯でも古いイベントを
-// 1つずつ取り出して捨て、その分も数えて必ず送る（チャネルを閉じる前に使う）。
-func (s *session) flushLost(force bool) bool {
-	for s.lost > 0 {
-		select {
-		case s.events <- domain.Event{Component: s.process.Component, Time: time.Now(), Lost: s.lost}:
-			s.lost = 0
-			return true
-		default:
-			if !force {
-				return false
-			}
-			select {
-			case old := <-s.events:
-				// 先に送った Lost のイベントを取り出したなら、その数ごと数え直す。
-				s.lost += max(old.Lost, 1)
-			default:
-			}
-		}
-	}
-	return true
-}
+// weight は、イベントが何件分かを返す（Lost のイベントなら、その数）。
+func weight(e domain.Event) int { return max(e.Lost, 1) }
 
 // shapeName は、型引数のある関数の名前（pkg.(*Typed[string]).Add）を、Go のコンパイラが本体を置く形の関数の名前
 // （pkg.(*Typed[go.shape.string]).Add）に直す。同じ形の型（type X string など）を引数にした呼び出しも同じ関数を
