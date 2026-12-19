@@ -121,7 +121,7 @@ export const routes: PageRoute[] = [
           },
         ],
       },
-      // 開発者が部品の見え方を確かめるページ。ナビ（Layout の navItems）には出さず、URL を開いて見る。
+      // 開発者が部品の見え方を確かめるページ。ナビ（navMenu.ts の navItems）には出さず、URL を開いて見る。
       {
         id: "dev-components",
         path: "dev/components",

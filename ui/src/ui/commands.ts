@@ -46,6 +46,8 @@ export function moveSelection(index: number, delta: number, count: number): numb
 /** 操作の一覧を作るのに使うもの。どれも Layout が持っている。 */
 export type CommandSources = {
   pages: readonly { to: string; label: string }[];
+  /** クラスタのページから戻る、開いていたゴール。クラスタのページを開いているときだけある。 */
+  returnGoal?: { to: string; label: string };
   navigate: (to: string) => void;
   colorSchemes: readonly { value: string; label: string }[];
   setColorScheme: (value: string) => void;
@@ -59,9 +61,24 @@ export type CommandSources = {
 const colorSchemeLabel = (value: string, label: string) =>
   value === "auto" ? "画面の色を OS に合わせる" : `画面を${label}色にする`;
 
-/** 今の画面でできる操作の一覧。ページの移動、画面の色、色調、メニューの開閉の順に並べる。 */
+/**
+ * 今の画面でできる操作の一覧。開いていたゴールに戻る（あるときだけ）、ページの移動、画面の色、色調、メニューの開閉の順に
+ * 並べる。
+ */
 export function buildCommands(s: CommandSources): Command[] {
+  const back = s.returnGoal;
   return [
+    ...(back
+      ? [
+          {
+            id: "return-goal",
+            group: "移動",
+            label: `「${back.label}」に戻る`,
+            keywords: ["ゴールに戻る", back.to],
+            run: () => s.navigate(back.to),
+          } satisfies Command,
+        ]
+      : []),
     ...s.pages.map((p): Command => ({
       id: `page:${p.to}`,
       group: "移動",

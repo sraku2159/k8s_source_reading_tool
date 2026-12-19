@@ -1,30 +1,10 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { activeNavItem, navItems } from "./Layout";
+import { navItems } from "./navMenu";
 import { routes } from "./routes";
 import { renderAt } from "./testing/routeContract";
 import { navCollapsedKey } from "./ui/navCollapse";
 import { toneById, toneKey } from "./ui/tones";
-
-describe("activeNavItem", () => {
-  it("picks the item whose page or its descendants is open", () => {
-    expect(activeNavItem("/traces")).toBe("/traces");
-    expect(activeNavItem("/traces/t1/steps/s1")).toBe("/traces");
-    expect(activeNavItem("/snapshots/captures/c1")).toBe("/snapshots");
-  });
-
-  it("picks the overview for pages that no other item covers", () => {
-    expect(activeNavItem("/")).toBe("/");
-    expect(activeNavItem("/components/etcd/settings")).toBe("/");
-    expect(activeNavItem("/tracesx")).toBe("/");
-  });
-
-  it("selects no item on the developer pages", () => {
-    expect(activeNavItem("/dev/components")).toBeUndefined();
-    expect(activeNavItem("/dev")).toBeUndefined();
-    expect(activeNavItem("/devices")).toBe("/");
-  });
-});
 
 describe("Layout", () => {
   afterEach(() => {
@@ -40,6 +20,30 @@ describe("Layout", () => {
     }
     expect(within(nav).getByRole("link", { name: "トレース" }).getAttribute("aria-current")).toBe("page");
     expect(within(nav).getByRole("link", { name: "全体図" }).getAttribute("aria-current")).toBeNull();
+  });
+
+  it("groups the menu into the goal and the cluster", async () => {
+    renderAt(routes, "/traces");
+    const nav = await screen.findByRole("navigation", { name: "ページ" });
+    const goal = within(nav).getByRole("group", { name: "ゴール" });
+    const cluster = within(nav).getByRole("group", { name: "クラスタ" });
+    expect(within(goal).getByRole("link", { name: "トレース" })).toBeTruthy();
+    expect(within(goal).getByRole("link", { name: "データの送信" })).toBeTruthy();
+    expect(within(cluster).getByRole("link", { name: "全体図" })).toBeTruthy();
+    expect(within(nav).queryByRole("link", { name: /に戻る$/ })).toBeNull();
+  });
+
+  it("goes back in one click from a cluster page to the goal that was open", async () => {
+    const { router } = renderAt(routes, "/traces/t1/read/s1?panel=values");
+    const nav = await screen.findByRole("navigation", { name: "ページ" });
+    fireEvent.click(within(nav).getByRole("link", { name: "全体図" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    const back = await within(nav).findByRole("link", { name: "「ステップ s1 を読む」に戻る" });
+    expect(back.getAttribute("href")).toBe("/traces/t1/read/s1?panel=values");
+    expect(back.textContent).toContain("ゴールに戻る");
+    fireEvent.click(back);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/traces/t1/read/s1"));
+    expect(within(nav).queryByRole("link", { name: /に戻る$/ })).toBeNull();
   });
 
   it("shows the current goal under its outer goals, which link back to their pages", async () => {
@@ -138,7 +142,7 @@ describe("Layout", () => {
     fireEvent.keyDown(document.documentElement, { key: "k", code: "KeyK", ctrlKey: true });
     const search = await screen.findByRole("combobox", { name: "操作を探す" });
     const list = screen.getByRole("listbox", { name: "操作" });
-    expect(within(list).getByRole("option", { name: "全体図を開く" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(list).getByRole("option", { name: "データの送信を開く" }).getAttribute("aria-selected")).toBe("true");
     fireEvent.change(search, { target: { value: "スナップ" } });
     expect(
       within(list)
