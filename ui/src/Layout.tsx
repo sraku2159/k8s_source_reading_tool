@@ -3,6 +3,7 @@ import {
   Anchor,
   AppShell,
   Burger,
+  Divider,
   Group,
   NavLink,
   Stack,
@@ -15,19 +16,15 @@ import {
   type NavLinkProps,
 } from "@mantine/core";
 import { useDisclosure, useHotkeys, useMediaQuery } from "@mantine/hooks";
-import type { TablerIcon } from "@tabler/icons-react";
-import IconCamera from "@tabler/icons-react/icons/IconCamera";
+import IconArrowBackUp from "@tabler/icons-react/icons/IconArrowBackUp";
 import IconCommand from "@tabler/icons-react/icons/IconCommand";
 import IconLayoutSidebarLeftCollapse from "@tabler/icons-react/icons/IconLayoutSidebarLeftCollapse";
 import IconLayoutSidebarLeftExpand from "@tabler/icons-react/icons/IconLayoutSidebarLeftExpand";
-import IconPlayerPause from "@tabler/icons-react/icons/IconPlayerPause";
-import IconRoute from "@tabler/icons-react/icons/IconRoute";
-import IconSend from "@tabler/icons-react/icons/IconSend";
-import IconTopologyStar3 from "@tabler/icons-react/icons/IconTopologyStar3";
-import IconZoomCode from "@tabler/icons-react/icons/IconZoomCode";
-import { Fragment, type CSSProperties } from "react";
+import type { TablerIcon } from "@tabler/icons-react";
+import { Fragment, useState, type CSSProperties } from "react";
 import { Link, Outlet, useLocation, useMatches, useNavigate } from "react-router";
 import { goalTrail } from "./goals";
+import { activeNavItem, navAreaOf, navGroups, navItems, nextReturnGoal, type ReturnGoal } from "./navMenu";
 import { ColorSchemeControl, colorSchemeChoices, isColorScheme } from "./ui/ColorSchemeControl";
 import { CommandList } from "./ui/CommandList";
 import { PageCommandsProvider, usePageCommandRegistry } from "./ui/PageCommands";
@@ -79,35 +76,6 @@ export function GoalBar() {
 }
 
 /**
- * サイドバーのナビに並べるページ。to の下のページを開いているあいだは、その項目を選んでいる形で出す。icon は
- * メニューを畳んだときにも出すアイコン（@tabler/icons-react、docs/decisions/0022-ui-goal-motion-look.md）。
- */
-export const navItems: readonly { to: string; label: string; icon: TablerIcon }[] = [
-  { to: "/", label: "全体図", icon: IconTopologyStar3 },
-  { to: "/submit", label: "データの送信", icon: IconSend },
-  { to: "/traces", label: "トレース", icon: IconRoute },
-  { to: "/snapshots", label: "スナップショット", icon: IconCamera },
-  { to: "/breakpoints", label: "ブレークポイント", icon: IconPlayerPause },
-  { to: "/detailed-functions", label: "詳しく記録する関数", icon: IconZoomCode },
-];
-
-/** メニューに項目のない、開発者向けのページ（部品の一覧など）のパス。 */
-const devPath = "/dev";
-
-/**
- * pathname を開いているとき、ナビのどの項目を選んでいる形にするか。最も長く一致する to を選ぶ。全体図（/）は、ほかの
- * どの項目にも当たらないページ（コンポーネントのページなど）で選ぶ。開発者向けのページ（/dev 以下）では、どの項目も
- * 選ばない（undefined）。
- */
-export function activeNavItem(pathname: string): string | undefined {
-  const under = (to: string) => pathname === to || pathname.startsWith(`${to}/`);
-  if (under(devPath)) {
-    return undefined;
-  }
-  return navItems.find((item) => item.to !== "/" && under(item.to))?.to ?? "/";
-}
-
-/**
  * AppShell の動きの時間を、トークンの動きの時間にそろえる。メニューの幅（motion.css の .kd-shell-navbar）と本文の
  * 左の余白が、同じ時間で動く。
  */
@@ -135,7 +103,15 @@ const isToneId = (v: string): v is ToneId => toneIds.some((id) => id === v);
  * 操作の一覧を開くボタンと、Cmd+K（Windows と Linux では Ctrl+K）。入力欄で文字を打っているときも開く。
  * Monaco Editor の中では Monaco のキー操作が先に動くことがあるので、ボタンからも開けるようにする。
  */
-function CommandListLauncher({ menuCollapsed, toggleMenu }: { menuCollapsed: boolean; toggleMenu: () => void }) {
+function CommandListLauncher({
+  menuCollapsed,
+  toggleMenu,
+  returnGoal,
+}: {
+  menuCollapsed: boolean;
+  toggleMenu: () => void;
+  returnGoal: ReturnGoal | undefined;
+}) {
   const [opened, { open, close, toggle }] = useDisclosure(false);
   const navigate = useNavigate();
   const { setColorScheme } = useMantineColorScheme();
@@ -148,6 +124,7 @@ function CommandListLauncher({ menuCollapsed, toggleMenu }: { menuCollapsed: boo
     ...pageCommands,
     ...buildCommands({
       pages: navItems,
+      returnGoal,
       navigate: (to) => void navigate(to, { viewTransition: true }),
       colorSchemes: colorSchemeChoices,
       setColorScheme: (v) => {
@@ -181,6 +158,117 @@ function CommandListLauncher({ menuCollapsed, toggleMenu }: { menuCollapsed: boo
   );
 }
 
+/** 畳んだメニューの、まとまりの間の線。 */
+const railDividerStyle: CSSProperties = { marginBlock: 8 };
+
+/**
+ * クラスタのページを開くまで開いていたゴール。ゴールのまとまりのページを開くたびに、そのページの URL と今のゴールの文を
+ * 覚える。クラスタのページを開いているあいだだけ返し、ゴールのページでは undefined（今いるページに戻る必要はない）。
+ */
+function useReturnGoal(pathname: string, to: string): ReturnGoal | undefined {
+  const label = goalTrail(useMatches()).at(-1)?.label ?? "";
+  const [remembered, setRemembered] = useState<ReturnGoal | undefined>(undefined);
+  const next = nextReturnGoal(remembered, pathname, { to, label });
+  if (next !== remembered) {
+    // 描く途中で前の描画の値から次の値を決める（React の「前の描画の情報を残す」形）。
+    setRemembered(next);
+  }
+  return navAreaOf(pathname) === "cluster" ? next : undefined;
+}
+
+/** メニューの項目1つ。畳んだときはラベルを出さず、名前（aria-label）とマウスを重ねたときの説明（title）で同じラベルを持つ。 */
+function MenuLink({
+  to,
+  label,
+  description,
+  name,
+  icon: Icon,
+  railed,
+  active,
+  onClick,
+}: {
+  to: string;
+  label: string;
+  description?: string;
+  name?: string;
+  icon: TablerIcon;
+  railed: boolean;
+  active: boolean;
+  onClick: () => void;
+}) {
+  const accessibleName = name ?? (railed ? label : undefined);
+  return (
+    <NavLink
+      component={Link}
+      to={to}
+      viewTransition
+      px={railed ? 0 : 10}
+      noWrap
+      leftSection={<Icon size={navIconSize} stroke={1.6} aria-hidden />}
+      label={railed ? undefined : label}
+      description={railed ? undefined : description}
+      aria-label={accessibleName}
+      title={railed ? (name ?? label) : undefined}
+      styles={railed ? railLinkStyles : undefined}
+      active={active}
+      aria-current={active ? "page" : undefined}
+      onClick={onClick}
+    />
+  );
+}
+
+/**
+ * 左のメニュー。「ゴール」と「クラスタ」の2つのまとまりに分ける（docs/decisions/0023-goal-driven-reading.md の6）。
+ * 広げたときはまとまりの見出しを出し、畳んだときはまとまりの間に線を引く。クラスタのページでは、ゴールのまとまりの
+ * 頭に、開いていたゴールに戻るリンクを出す。
+ */
+function NavMenu({
+  railed,
+  active,
+  returnGoal,
+  onNavigate,
+}: {
+  railed: boolean;
+  active: string | undefined;
+  returnGoal: ReturnGoal | undefined;
+  onNavigate: () => void;
+}) {
+  return navGroups.map((group, i) => (
+    <div key={group.area} role="group" aria-label={group.label}>
+      {railed ? (
+        i > 0 && <Divider style={railDividerStyle} />
+      ) : (
+        <Text size="xs" fw={600} c="dimmed" px={10} pt={i > 0 ? "md" : 4} pb={4} aria-hidden>
+          {group.label}
+        </Text>
+      )}
+      {group.area === "goal" && returnGoal && (
+        <MenuLink
+          to={returnGoal.to}
+          label="ゴールに戻る"
+          description={returnGoal.label}
+          name={`「${returnGoal.label}」に戻る`}
+          icon={IconArrowBackUp}
+          railed={railed}
+          active={false}
+          onClick={onNavigate}
+        />
+      )}
+      {group.items.map((item) => (
+        <MenuLink
+          key={item.to}
+          to={item.to}
+          label={item.label}
+          icon={item.icon}
+          railed={railed}
+          active={item.to === active}
+          onClick={onNavigate}
+        />
+      ))}
+    </div>
+  ));
+}
+
 /**
  * すべてのページの外枠。上にヘッダー（左にメニューの開閉、右端に操作の一覧のボタンと、色調と画面の色の切り替え）、左にナビ、本文の頭にゴールの
  * 一覧を置く。広い画面では、ナビをアイコンだけに畳んで本文を広く使える。畳んだかどうかはブラウザに残す。狭い画面では
@@ -193,7 +281,9 @@ export function Layout() {
   // AppShell と同じく、sm の幅より狭い画面ではナビを上に重ねて出すので、畳まずにラベルを付ける。
   const narrow = useMediaQuery(`(max-width: ${em(getBreakpointValue("sm", breakpoints) - 0.1)})`);
   const railed = collapsed && !narrow;
-  const active = activeNavItem(useLocation().pathname);
+  const location = useLocation();
+  const active = activeNavItem(location.pathname);
+  const backTo = useReturnGoal(location.pathname, `${location.pathname}${location.search}${location.hash}`);
   const collapseLabel = collapsed ? "メニューを広げる" : "メニューを畳む";
   const CollapseIcon = collapsed ? IconLayoutSidebarLeftExpand : IconLayoutSidebarLeftCollapse;
   return (
@@ -223,7 +313,7 @@ export function Layout() {
               kaidoku-dev
             </Anchor>
             <Group ml="auto" gap="xs">
-              <CommandListLauncher menuCollapsed={collapsed} toggleMenu={toggleCollapsed} />
+              <CommandListLauncher menuCollapsed={collapsed} toggleMenu={toggleCollapsed} returnGoal={backTo} />
               <ToneControl />
               <ColorSchemeControl />
             </Group>
@@ -237,24 +327,7 @@ export function Layout() {
           aria-label="ページ"
           data-rail={railed || undefined}
         >
-          {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              component={Link}
-              to={item.to}
-              viewTransition
-              px={railed ? 0 : 10}
-              noWrap
-              leftSection={<item.icon size={navIconSize} stroke={1.6} aria-hidden />}
-              label={railed ? undefined : item.label}
-              aria-label={railed ? item.label : undefined}
-              title={railed ? item.label : undefined}
-              styles={railed ? railLinkStyles : undefined}
-              active={item.to === active}
-              aria-current={item.to === active ? "page" : undefined}
-              onClick={close}
-            />
-          ))}
+          <NavMenu railed={railed} active={active} returnGoal={backTo} onNavigate={close} />
         </AppShell.Navbar>
         <AppShell.Main className="kd-shell-main">
           <Stack gap="sm">
