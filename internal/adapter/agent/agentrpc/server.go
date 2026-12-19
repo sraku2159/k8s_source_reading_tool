@@ -328,3 +328,30 @@ func (s *server) OpenCapture(ctx context.Context, req *connect.Request[agentv1.O
 func (s *server) DeleteCapture(ctx context.Context, req *connect.Request[agentv1.DeleteCaptureRequest]) (*connect.Response[agentv1.DeleteCaptureResponse], error) {
 	return reply(&agentv1.DeleteCaptureResponse{}, s.api.DeleteCapture(ctx, domain.CaptureID(req.Msg.GetCaptureId())))
 }
+
+func (s *server) AttachNet(ctx context.Context, req *connect.Request[agentv1.AttachNetRequest]) (*connect.Response[agentv1.AttachNetResponse], error) {
+	id, err := s.api.AttachNet(ctx, domain.ComponentName(req.Msg.GetComponent()))
+	return reply(&agentv1.AttachNetResponse{NetId: string(id)}, err)
+}
+
+func (s *server) NetEvents(ctx context.Context, req *connect.Request[agentv1.NetEventsRequest], stream *connect.ServerStream[agentv1.NetEventsResponse]) error {
+	in, err := s.api.NetEvents(ctx, agent.NetID(req.Msg.GetNetId()))
+	if err != nil {
+		return toConnectError(err)
+	}
+	return serveStream(ctx, in, stream, s.heartbeat,
+		func(e domain.NetEvent) (*agentv1.NetEventsResponse, error) {
+			p, err := netEventToProto(e)
+			if err != nil {
+				return nil, err
+			}
+			return &agentv1.NetEventsResponse{Message: &agentv1.NetEventsResponse_Event{Event: p}}, nil
+		},
+		func() *agentv1.NetEventsResponse {
+			return &agentv1.NetEventsResponse{Message: &agentv1.NetEventsResponse_Heartbeat{Heartbeat: &agentv1.Heartbeat{}}}
+		})
+}
+
+func (s *server) DetachNet(ctx context.Context, req *connect.Request[agentv1.DetachNetRequest]) (*connect.Response[agentv1.DetachNetResponse], error) {
+	return reply(&agentv1.DetachNetResponse{}, s.api.DetachNet(ctx, agent.NetID(req.Msg.GetNetId())))
+}

@@ -80,6 +80,8 @@ type API interface {
 	SnapshotAPI
 	// CaptureAPI は、詳しく記録する関数のスナップショットを Box の中で取り、開く操作（docs/decisions/0019-detailed-functions.md）。
 	CaptureAPI
+	// NetAPI は、Box の network namespace での接続の観測（docs/decisions/0030-service-access-events.md）。
+	NetAPI
 }
 
 // Config は Agent の設定。
@@ -94,6 +96,9 @@ type Config struct {
 	// （Box に権限を与えていないときなど）。
 	Tracer   port.Tracer
 	Debugger port.Debugger
+	// Net は、Box の network namespace での接続の観測（netobserver/ebpf など）。nil なら、その取り付けに
+	// domain.ErrNotReady を返す。
+	Net port.NetObserver
 	// Snapshots は、Box の中のプロセスのスナップショット（0011）の設定。Dumper が nil なら、スナップショットの
 	// 操作に domain.ErrNotReady を返す。
 	Snapshots SnapshotConfig
@@ -115,6 +120,7 @@ type Agent struct {
 	started map[domain.ComponentName]domain.Process
 	traces  *registry[TraceID, *traceEntry]
 	debugs  *registry[DebugID, debugEntry]
+	nets    *registry[NetID, port.NetSession]
 	// snap は、スナップショットの状態。mu とは別の鍵で守る（止めているあいだも、ほかの操作を待たせない）。
 	snap *snapshots
 	// caps は、スナップショットを取る仕組みの取り付け。mu とは別の鍵で守る。
@@ -148,6 +154,7 @@ func New(cfg Config) (*Agent, error) {
 		started: map[domain.ComponentName]domain.Process{},
 		traces:  newRegistry[TraceID, *traceEntry]("trace"),
 		debugs:  newRegistry[DebugID, debugEntry]("debug"),
+		nets:    newRegistry[NetID, port.NetSession]("net"),
 		snap:    snap,
 		caps:    newCaptures(cfg.Captures),
 	}
@@ -544,7 +551,7 @@ func (a *Agent) reprobe(ctx context.Context, pid int) {
 	}
 }
 
-// Close は、残っている追跡、デバッガ、スナップショットを取る仕組みの取り付けをすべて外し、開いているダンプを閉じ、スナップショットの
+// Close は、残っている追跡、デバッガ、スナップショットを取る仕組み、接続の観測の取り付けをすべて外し、開いているダンプを閉じ、スナップショットの
 // ために止めているプロセスを動かす。エージェントを終えるときに呼ぶ。プロセスは終わらせない（終わらせるのは Runtime の役目）。
 func (a *Agent) Close(ctx context.Context) error {
 	snapErr := a.snap.close(ctx)
@@ -555,6 +562,9 @@ func (a *Agent) Close(ctx context.Context) error {
 	}
 	for _, e := range a.debugs.drain() {
 		errs = append(errs, e.session.Detach(ctx))
+	}
+	for _, s := range a.nets.drain() {
+		errs = append(errs, s.Detach(ctx))
 	}
 	return errors.Join(append(errs, snapErr, capErr)...)
 }

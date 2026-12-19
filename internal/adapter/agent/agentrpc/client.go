@@ -421,3 +421,36 @@ func (c *Client) DeleteCapture(ctx context.Context, id domain.CaptureID) error {
 	_, err := call(ctx, c.rpc.DeleteCapture, &agentv1.DeleteCaptureRequest{CaptureId: string(id)})
 	return err
 }
+
+// AttachNet は agent.API を満たす。
+func (c *Client) AttachNet(ctx context.Context, component domain.ComponentName) (agent.NetID, error) {
+	res, err := call(ctx, c.rpc.AttachNet, &agentv1.AttachNetRequest{Component: string(component)})
+	if err != nil {
+		return "", err
+	}
+	return agent.NetID(res.GetNetId()), nil
+}
+
+// NetEvents は agent.API を満たす。チャネルの閉じ方は TraceEvents と同じ。
+func (c *Client) NetEvents(ctx context.Context, id agent.NetID) (<-chan domain.NetEvent, error) {
+	return followStream(ctx, c.timeout,
+		func(ctx context.Context) (*connect.ServerStreamForClient[agentv1.NetEventsResponse], error) {
+			return c.rpc.NetEvents(ctx, connect.NewRequest(&agentv1.NetEventsRequest{NetId: string(id)}))
+		},
+		func(m *agentv1.NetEventsResponse) (domain.NetEvent, bool, error) {
+			switch x := m.GetMessage().(type) {
+			case *agentv1.NetEventsResponse_Event:
+				e, err := netEventFromProto(x.Event)
+				return e, err == nil, err
+			case *agentv1.NetEventsResponse_Heartbeat:
+				return domain.NetEvent{}, false, nil
+			}
+			return domain.NetEvent{}, false, errUnknownMessage
+		})
+}
+
+// DetachNet は agent.API を満たす。
+func (c *Client) DetachNet(ctx context.Context, id agent.NetID) error {
+	_, err := call(ctx, c.rpc.DetachNet, &agentv1.DetachNetRequest{NetId: string(id)})
+	return err
+}
