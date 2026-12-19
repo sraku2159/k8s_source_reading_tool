@@ -396,6 +396,26 @@ func TestContract(t *testing.T) {
 			},
 			WantSelected: [][2]int{{0, 1}},
 		},
+		"pod-bound-status": {
+			Linked: []contract.ObservationPair{
+				{From: ev(scheduler, builtin.ProbeSchedulerBinderBind, 1, 1, "uid", "u"), To: ev(apiserver, builtin.ProbeAPIServerPodStatus, 2, 2, "uid", "u", "podIP", "10.244.0.9")},
+				// コンポーネントをまたぐ観測の時刻は処理の順を表さないので、前後は見ない。
+				{From: ev(scheduler, builtin.ProbeSchedulerBinderBind, 1, 3, "uid", "u"), To: ev(apiserver, builtin.ProbeAPIServerPodStatus, 2, 2, "uid", "u", "podIP", "10.244.0.9")},
+			},
+			Unlinked: []contract.ObservationPair{
+				{From: ev(scheduler, builtin.ProbeSchedulerBinderBind, 1, 1, "uid", "u"), To: ev(apiserver, builtin.ProbeAPIServerPodStatus, 2, 2, "uid", "v", "podIP", "10.244.0.9")},
+				{From: ev(scheduler, builtin.ProbeSchedulerBind, 1, 1, "uid", "u"), To: ev(apiserver, builtin.ProbeAPIServerPodStatus, 2, 2, "uid", "u", "podIP", "10.244.0.9")},
+				{From: ev(apiserver, builtin.ProbeAPIServerPodStatus, 2, 2, "uid", "u"), To: ev(scheduler, builtin.ProbeSchedulerBinderBind, 1, 3, "uid", "u")},
+				{From: lost, To: lost},
+			},
+			// 1回の bind のあとの status の更新は、どれもその bind に結ぶ。
+			SelectObservations: []domain.Observation{
+				ev(scheduler, builtin.ProbeSchedulerBinderBind, 1, 1, "uid", "u"),
+				ev(apiserver, builtin.ProbeAPIServerPodStatus, 2, 2, "uid", "u", "podIP", "10.244.0.9"),
+				ev(apiserver, builtin.ProbeAPIServerPodStatus, 3, 3, "uid", "u", "podIP", "10.244.0.9"),
+			},
+			WantSelected: [][2]int{{0, 1}, {0, 2}},
+		},
 		"resource-version": {
 			Linked: []contract.ObservationPair{
 				{From: ev(apiserver, builtin.ProbeAPIServerEtcdWatchRecv, 1, 1, "key", "/registry/pods/default/p", "revision", "13"), To: ev(scheduler, builtin.ProbeSchedulerQueueAdd, 2, 2, "uid", "u", "resourceVersion", "13")},

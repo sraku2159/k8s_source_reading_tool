@@ -80,6 +80,26 @@ func TestPodEndpointDoesNotMixUpReusedIPs(t *testing.T) {
 			},
 			want: [][2]int{{2, 3}},
 		},
+		// 時刻が同じなら、並び（観測した順）で前後を決める。
+		"a delete at the same time, between the update and the access, cuts the link": {
+			obs:  []domain.Observation{podStatusAt(1, "default", "web-a", ip), podDeleteAt(1, "/registry/pods/default/web-a", "true"), accessTo(1, ip)},
+			want: nil,
+		},
+		"a delete at the same time, before the update, does not cut the link": {
+			obs:  []domain.Observation{podDeleteAt(1, "/registry/pods/default/web-a", "true"), podStatusAt(1, "default", "web-a", ip), accessTo(1, ip)},
+			want: [][2]int{{1, 2}},
+		},
+		"a delete at the same time, after the access, does not cut the link": {
+			obs:  []domain.Observation{podStatusAt(1, "default", "web-a", ip), accessTo(1, ip), podDeleteAt(1, "/registry/pods/default/web-a", "true")},
+			want: [][2]int{{0, 1}},
+		},
+		"a delete cuts only the link of the deleted pod's update": {
+			obs: []domain.Observation{
+				podStatusAt(1, "default", "web-a", ip), podStatusAt(2, "default", "web-b", "10.244.0.8"),
+				podDeleteAt(3, "/registry/pods/default/web-a", "true"), accessTo(4, ip), accessTo(4, "10.244.0.8"),
+			},
+			want: [][2]int{{1, 4}},
+		},
 		"another IP is never linked": {
 			obs:  []domain.Observation{podStatusAt(1, "default", "web-a", "10.244.0.8"), accessTo(2, ip)},
 			want: nil,
