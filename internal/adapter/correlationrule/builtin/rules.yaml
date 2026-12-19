@@ -185,10 +185,15 @@ rules:
       - {from: {probe: scheduler-binding-cycle, fields: ["$goroutine"]}, to: {probe: scheduler-bind, fields: ["$goroutine"]}}
       - {from: {probe: scheduler-bind, fields: ["$goroutine"]}, to: {probe: scheduler-binder-bind, fields: ["$goroutine"]}}
   # 0030: Pod の status の更新（apiserver-pod-status）を、その Pod を Node に割り当てた kube-scheduler の bind に、
-  # Pod の UID で結ぶ。status に IP を書くのは Node の側（podsimulator や kubelet）で、spec.nodeName の決まった Pod だけを
-  # 動かすので、更新は bind のあとに起きる。Node の側は観測しないので、この関連付けがないと、更新は送ったデータからたどれず、
-  # 「関連付けられなかった処理」に入る（0016 の決まり 2）。bind は Pod ごとに1回なので、前後は見ない（Ordered にしない。
-  # コンポーネントをまたぐ観測の時刻は処理の順を表さない）。割り当てに失敗した Pod の status の更新は bind がないので結ばない。
+  # Pod の UID で結ぶ。bind は Pod の spec.nodeName を書く（Kubernetes v1.36.0
+  # pkg/scheduler/framework/plugins/defaultbinder/default_binder.go:53-55 の Binding を、
+  # pkg/registry/core/pod/storage/storage.go:245 が spec.nodeName にする）。status に IP を書くのは Node の側で、
+  # spec.nodeName で絞った Pod だけを扱う（kubelet は同 pkg/kubelet/config/apiserver.go:37 の field selector、
+  # このリポジトリの podsimulator は internal/adapter/podsimulator/kubernetes/kubernetes.go:93）。だから更新は bind のあとに
+  # 起きる。Node の側は観測しないので、この関連付けがないと、更新は送ったデータからたどれず、「関連付けられなかった処理」に
+  # 入る（0016 の決まり 2）。spec.nodeName が決まった Pod には bind が通らない（同 storage.go:239）ので、bind が成功する
+  # のは Pod ごとに1回。前後は見ない（Ordered にしない。コンポーネントをまたぐ観測の時刻は処理の順を表さない）。
+  # 割り当てに失敗した Pod の status の更新は bind がないので結ばない。bind の呼び出しが失敗してやり直したときは、どの呼び出しにも結ぶ。
   - name: pod-bound-status
     kind: uid
     edges:
