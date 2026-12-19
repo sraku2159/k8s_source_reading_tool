@@ -19,6 +19,7 @@ var sessionInterfaces = map[string]string{
 	"DebugSession":   "Debugger",
 	"SnapshotView":   "SnapshotReader",
 	"CaptureSession": "Capturer",
+	"NetSession":     "NetObserver",
 }
 
 // TestEveryExtensionPointHasContractAndFake は、CLAUDE.md の「拡張点ごとに、共通の契約テスト、
