@@ -433,14 +433,15 @@ describe("ReadPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "操作の一覧を開く" }));
     const list = await screen.findByRole("listbox", { name: "操作" });
     const page = within(list).getByRole("group", { name: "このページ" });
+    // 名前の右にショートカットのキーを出す（読み上げない）。
     expect(
       within(page)
         .getAllByRole("option")
         .map((o) => o.textContent),
     ).toEqual([
-      "時間の順で前のステップに移る",
-      "時間の順で次のステップに移る",
-      "外へ出る（呼び出し元のフレームを開く）",
+      "時間の順で前のステップに移るK",
+      "時間の順で次のステップに移るJ",
+      "外へ出る（呼び出し元のフレームを開く）H",
       "横のパネルで「変数」を開く",
       "横のパネルで「定義」を開く",
       "横のパネルで「観測する箇所」を開く",
@@ -460,6 +461,46 @@ describe("ReadPage", () => {
     expect(within(again).queryByRole("option", { name: "時間の順で次のステップに移る" })).toBeNull();
     fireEvent.click(within(again).getByRole("option", { name: "横のパネルで「変数」を開く" }));
     await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=variables"));
+  });
+
+  it("moves to the previous and next steps with the buttons and the J and K keys, keeping the open tab", async () => {
+    const { router } = open("/traces/t1/read/s2?panel=steps");
+    const moves = await screen.findByRole("group", { name: "ステップの移動" });
+    // H と L でスタックの外と中に移る。
+    fireEvent.keyDown(document.documentElement, { key: "h" });
+    await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=steps&frame=1"));
+    fireEvent.keyDown(document.documentElement, { key: "l" });
+    await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=steps"));
+    fireEvent.click(within(moves).getByRole("button", { name: "次のステップ" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/t1/read/s3"));
+    expect(router.state.location.search).toBe("?panel=steps");
+    // 最後のステップでは「次のステップ」を押せない。
+    await vi.waitFor(() =>
+      expect(
+        (
+          within(screen.getByRole("group", { name: "ステップの移動" })).getByRole("button", {
+            name: "次のステップ",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(true),
+    );
+
+    fireEvent.keyDown(document.documentElement, { key: "k" });
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/t1/read/s2"));
+    fireEvent.keyDown(document.documentElement, { key: "j" });
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/t1/read/s3"));
+  });
+
+  it("does not move when the key is typed into an input", async () => {
+    const { router } = open("/traces/t1/read/s2");
+    await screen.findByRole("group", { name: "ステップの移動" });
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    input.focus();
+    fireEvent.keyDown(input, { key: "j" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(router.state.location.pathname).toBe("/traces/t1/read/s2");
+    input.remove();
   });
 
   it("is reached from the step page", async () => {

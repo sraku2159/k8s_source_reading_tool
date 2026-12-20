@@ -120,7 +120,7 @@ test("ステップのページから読む画面を開き、今のフレーム�
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(frame.getByRole("list", { name: `${valueName} の中身`, exact: true }).first()).toBeVisible();
   } else {
-    test.info().annotations.push({ type: "注意", description: "で開ける引数とローカル変数がなかった。" });
+    test.info().annotations.push({ type: "注意", description: "開閉のボタンで開ける引数とローカル変数がなかった。" });
   }
 
   // 読む画面からトレースのページのステップに戻れる。

@@ -1,5 +1,6 @@
+import { useHotkeys } from "@mantine/hooks";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import type { Command } from "./commands";
+import { shortcutBindings, type Command } from "./commands";
 
 /*
  * ページが操作の一覧（Cmd+K）に足す操作。ページは usePageCommands で今の操作を渡し、Layout の操作の一覧は
@@ -40,7 +41,11 @@ export function usePageCommandRegistry(): PageCommandRegistry | undefined {
   return useContext(RegistryContext);
 }
 
-/** 今のページの操作を、操作の一覧に足す。ページを離れると外す。範囲の外（部品だけのテストなど）では何もしない。 */
+/**
+ * 今のページの操作を、操作の一覧に足す。ページを離れると外す。範囲の外（部品だけのテストなど）では一覧には足さない。
+ * shortcut を付けた操作は、キーを押すだけでも run する。入力欄とエディタ（Monaco の入力は textarea）で打っているあいだは
+ * 反応しない（useHotkeys のデフォルト）。
+ */
 export function usePageCommands(commands: readonly Command[]): void {
   const registry = useContext(RegistryContext);
   const latest = useRef(commands);
@@ -48,4 +53,5 @@ export function usePageCommands(commands: readonly Command[]): void {
     latest.current = commands;
   });
   useEffect(() => registry?.add(() => latest.current), [registry]);
+  useHotkeys(shortcutBindings(commands));
 }

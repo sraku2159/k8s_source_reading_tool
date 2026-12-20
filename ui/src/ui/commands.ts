@@ -6,14 +6,32 @@
 /** 操作のまとまり。一覧の中の見出しになる。 */
 export type CommandGroup = "このページ" | "移動" | "表示";
 
-/** 操作1つ。label は一覧に出す名前、keywords は label にないが絞り込みで当てたい語。run は選んだときにすること。 */
+/**
+ * 操作1つ。label は一覧に出す名前、keywords は label にないが絞り込みで当てたい語。run は選んだときにすること。
+ * shortcut はキーボードのショートカット（Mantine の useHotkeys の書き方。例: "J"）。ページの操作に付けると、そのページを
+ * 開いているあいだ、キーを押すだけで run する。一覧では名前の右に出す。
+ */
 export type Command = {
   id: string;
   group: CommandGroup;
   label: string;
   keywords?: readonly string[];
+  shortcut?: string;
   run: () => void;
 };
+
+/** ショートカットを付けた操作を、useHotkeys に渡す並びにする。同じキーが2つあれば、先の操作を使う。 */
+export function shortcutBindings(commands: readonly Command[]): [string, () => void][] {
+  const seen = new Set<string>();
+  return commands.flatMap((c): [string, () => void][] => {
+    const key = c.shortcut?.toLowerCase();
+    if (key === undefined || seen.has(key)) {
+      return [];
+    }
+    seen.add(key);
+    return [[key, c.run]];
+  });
+}
 
 /** 打った語の比べ方をそろえる。大文字と小文字、全角と半角の英数字を同じに扱い、前後の空白を外す。 */
 export function normalizeQuery(s: string): string {
