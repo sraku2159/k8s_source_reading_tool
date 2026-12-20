@@ -9245,8 +9245,8 @@ func (x *OpenGoalRequest) GetId() string {
 type OpenGoalResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Goal  *Goal                  `protobuf:"bytes,1,opt,name=goal,proto3" json:"goal,omitempty"`
-	// breakpoints は、goal.breakpoints の場所に置いたか、動いていないコンポーネントのために覚えたブレークポイント。
-	// goal.breakpoints の順。
+	// breakpoints は、goal.breakpoints の場所のブレークポイント。goal.breakpoints の順。動いていないコンポーネントの場所と、
+	// 今置けなかった場所も入る。
 	Breakpoints []*Breakpoint `protobuf:"bytes,2,rep,name=breakpoints,proto3" json:"breakpoints,omitempty"`
 	// failures は、今置けなかった goal.breakpoints の場所。
 	Failures      []*GoalBreakpointFailure `protobuf:"bytes,3,rep,name=failures,proto3" json:"failures,omitempty"`

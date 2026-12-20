@@ -2359,8 +2359,8 @@ type GoalServiceClient interface {
 	DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error)
 	// OpenGoal は、id のゴールを今のゴールにし、置いたブレークポイントをそのゴールの breakpoints の場所だけにする
 	// （docs/decisions/0031-goal-store.md の案B）。ほかの場所のブレークポイントは外し、同じ場所のものは id ごと残す。
-	// 動いていないコンポーネントの場所は覚えておき、起動したときに置く。今置けなかった場所は failures に入る（ゴールからは
-	// 消さない）。今のゴールがあるあいだは、BreakpointService の SetBreakpoint と ClearBreakpoint が、今のゴールの
+	// 動いていないコンポーネントの場所は覚えておき、起動したときに置く。今置けなかった場所も覚えて breakpoints に入れ、
+	// failures に理由を入れる（ClearBreakpoint で外すと、ゴールからも外れる）。今のゴールがあるあいだは、BreakpointService の SetBreakpoint と ClearBreakpoint が、今のゴールの
 	// breakpoints も書き換える。今のゴールはバックエンドを起動し直すと消える。知らない ID は not_found を返す。
 	// ブレークポイントを使えない起動のしかたでは failed_precondition を返す。
 	OpenGoal(context.Context, *connect.Request[v1.OpenGoalRequest]) (*connect.Response[v1.OpenGoalResponse], error)
@@ -2491,8 +2491,8 @@ type GoalServiceHandler interface {
 	DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error)
 	// OpenGoal は、id のゴールを今のゴールにし、置いたブレークポイントをそのゴールの breakpoints の場所だけにする
 	// （docs/decisions/0031-goal-store.md の案B）。ほかの場所のブレークポイントは外し、同じ場所のものは id ごと残す。
-	// 動いていないコンポーネントの場所は覚えておき、起動したときに置く。今置けなかった場所は failures に入る（ゴールからは
-	// 消さない）。今のゴールがあるあいだは、BreakpointService の SetBreakpoint と ClearBreakpoint が、今のゴールの
+	// 動いていないコンポーネントの場所は覚えておき、起動したときに置く。今置けなかった場所も覚えて breakpoints に入れ、
+	// failures に理由を入れる（ClearBreakpoint で外すと、ゴールからも外れる）。今のゴールがあるあいだは、BreakpointService の SetBreakpoint と ClearBreakpoint が、今のゴールの
 	// breakpoints も書き換える。今のゴールはバックエンドを起動し直すと消える。知らない ID は not_found を返す。
 	// ブレークポイントを使えない起動のしかたでは failed_precondition を返す。
 	OpenGoal(context.Context, *connect.Request[v1.OpenGoalRequest]) (*connect.Response[v1.OpenGoalResponse], error)

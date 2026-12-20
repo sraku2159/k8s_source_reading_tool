@@ -267,8 +267,8 @@ func TestGoalServiceOpenGoal(t *testing.T) {
 	if f := failed.Msg.GetFailures(); len(f) != 1 || !proto.Equal(f[0].GetBreakpoint(), bad) || f[0].GetMessage() == "" {
 		t.Errorf("failures = %v, want one for %v with a message", f, bad)
 	}
-	if n := len(failed.Msg.GetBreakpoints()); n != 0 {
-		t.Errorf("breakpoints after opening a goal that cannot be placed = %d, want 0", n)
+	if got := failed.Msg.GetBreakpoints(); len(got) != 1 || got[0].GetComponent() != "etcd" {
+		t.Errorf("breakpoints after opening a goal that cannot be placed = %v, want the etcd one remembered", got)
 	}
 
 	noBreakpoints := newGoalClient(t, time.Now())

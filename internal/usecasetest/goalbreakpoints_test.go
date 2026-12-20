@@ -243,7 +243,8 @@ func TestGoalBreakpointsMissingGoal(t *testing.T) {
 	}
 }
 
-// 今置けない場所（取り付けられないプロセス、場所の指定がない）は Failed に入り、ほかの場所は置く。ゴールからは消さない。
+// 今置けない場所（取り付けられないプロセス）は Failed に理由が入り、ほかの場所は置く。置けなかった場所も覚えて
+// Breakpoints に入り、Clear で外すとゴールからも外れる。
 func TestGoalBreakpointsOpenReportsFailures(t *testing.T) {
 	s := newGoalBreakpointsSetup(t)
 	ctx := t.Context()
@@ -255,14 +256,40 @@ func TestGoalBreakpointsOpenReportsFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := places(opened.Breakpoints); !slices.Equal(got, []domain.GoalBreakpoint{good}) {
-		t.Errorf("placed = %+v, want only %+v", got, good)
+	if got := places(opened.Breakpoints); !slices.Equal(got, []domain.GoalBreakpoint{bad, good}) {
+		t.Errorf("breakpoints = %+v, want both remembered", got)
 	}
 	if len(opened.Failed) != 1 || opened.Failed[0].Place != bad || !errors.Is(opened.Failed[0].Err, domain.ErrNotFound) {
 		t.Errorf("Failed = %+v, want %+v with ErrNotFound", opened.Failed, bad)
 	}
-	if got := s.goalPlaces(t, id); !slices.Equal(got, []domain.GoalBreakpoint{bad, good}) {
-		t.Errorf("goal places = %+v, want both kept", got)
+	if !s.counting.placedOn(bpKCM) {
+		t.Error("the placeable breakpoint was not placed")
+	}
+	if err := s.gb.Clear(ctx, opened.Breakpoints[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.goalPlaces(t, id); !slices.Equal(got, []domain.GoalBreakpoint{good}) {
+		t.Errorf("goal places after clearing the failed one = %+v, want only %+v", got, good)
+	}
+}
+
+// 動いていないあいだに覚えた場所も、起動して置くときに、観測する箇所と同じ行かを確かめる。
+func TestGoalBreakpointsOverlapsAfterStart(t *testing.T) {
+	s := newGoalBreakpointsSetup(t)
+	ctx := t.Context()
+	s.targets.set(bpEtcd)
+	line := domain.Location{File: bpLineProbe.File, Line: bpLineProbe.Line}
+	id := s.createGoal(t, "観測する箇所と同じ行", domain.GoalBreakpoint{Component: kcm, Location: line})
+	if _, err := s.gb.Open(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	s.targets.set(bpKCM, bpEtcd)
+	if err := s.b.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := s.gb.List()
+	if len(got) != 1 || !slices.Equal(got[0].Overlaps, []domain.ProbeID{bpLineProbe.ID}) {
+		t.Errorf("List = %+v, want one overlapping %s", got, bpLineProbe.ID)
 	}
 }
 

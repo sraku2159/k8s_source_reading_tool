@@ -45,9 +45,10 @@ func NewGoalBreakpoints(cfg GoalBreakpointsConfig) (*GoalBreakpoints, error) {
 // OpenedGoal は、開いたゴールと、置き直したブレークポイント。
 type OpenedGoal struct {
 	Goal domain.Goal
-	// Breakpoints は、ゴールの場所に置いたか、動いていないコンポーネントのために覚えたブレークポイント。ゴールの場所の順。
+	// Breakpoints は、ゴールの場所のブレークポイント。ゴールの場所の順。動いていないコンポーネントの場所と、今置けなかった
+	// 場所も、覚えて入れる（Clear で外すと、ゴールからも外れる）。
 	Breakpoints []BreakpointInfo
-	// Failed は、今置けなかったゴールの場所と、その誤り。ゴールの記録からは消さない。
+	// Failed は、今置けなかったゴールの場所と、その誤り。
 	Failed []BreakpointPlaceError
 }
 
