@@ -82,7 +82,7 @@ func TestSnapshottingTake(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			got, err := s.Take(ctx)
+			got, err := s.Take(ctx, "")
 			if !errors.Is(err, c.wantErr) || (c.wantErr == nil) != (err == nil) {
 				t.Fatalf("Take error = %v, want %v", err, c.wantErr)
 			}

@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	goalstorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/goalstore/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	snapshotfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/snapshots/fake"
 	tracestorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
@@ -29,10 +30,24 @@ type recordingTrace domain.TraceID
 
 func (r recordingTrace) Current() (domain.TraceID, bool) { return domain.TraceID(r), r != "" }
 
-// snapshotsAPI は、取るユースケースと目録を1つにした httpapi.Snapshots（cmd/kaidoku-dev の組み立てと同じ形）。
+// snapshotsAPI は、取るユースケースと目録のユースケースを1つにした httpapi.Snapshots（cmd/kaidoku-dev の組み立てと同じ形）。
 type snapshotsAPI struct {
 	*usecase.Snapshotting
-	coreport.SnapshotStore
+	*usecase.SnapshotCatalog
+}
+
+// newSnapshotsAPI は、cfg で取り、store を目録にする httpapi.Snapshots を返す。ゴールは cfg.Goals を使う。
+func newSnapshotsAPI(t *testing.T, cfg usecase.SnapshottingConfig, store coreport.SnapshotStore) snapshotsAPI {
+	t.Helper()
+	taking, err := usecase.NewSnapshotting(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := usecase.NewSnapshotCatalog(usecase.SnapshotCatalogConfig{Snapshots: store, Goals: cfg.Goals})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snapshotsAPI{Snapshotting: taking, SnapshotCatalog: catalog}
 }
 
 // スナップショットは、取ると目録に並び、記録の途中ならトレースの ID を返し、消すと目録から除かれる。
@@ -46,13 +61,9 @@ func TestSnapshotService(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newFixtureWith(t, nil, func(c *httpapi.Config) {
-		taking, err := usecase.NewSnapshotting(usecase.SnapshottingConfig{
+		c.Snapshots = newSnapshotsAPI(t, usecase.SnapshottingConfig{
 			Snapshots: snapshots, Targets: targets{{Process: etcd}, {Process: apiserver}}, Traces: marks, Current: recordingTrace(id),
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		c.Snapshots = snapshotsAPI{Snapshotting: taking, SnapshotStore: snapshots}
+		}, snapshots)
 	})
 	client := f.snapshotClient()
 	ctx := t.Context()
@@ -103,14 +114,74 @@ func TestSnapshotService(t *testing.T) {
 func TestTakeSnapshotWithoutRunningComponents(t *testing.T) {
 	snapshots := snapshotfake.New()
 	f := newFixtureWith(t, nil, func(c *httpapi.Config) {
-		taking, err := usecase.NewSnapshotting(usecase.SnapshottingConfig{Snapshots: snapshots, Targets: targets{}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		c.Snapshots = snapshotsAPI{Snapshotting: taking, SnapshotStore: snapshots}
+		c.Snapshots = newSnapshotsAPI(t, usecase.SnapshottingConfig{Snapshots: snapshots, Targets: targets{}}, snapshots)
 	})
 	if _, err := f.snapshotClient().TakeSnapshot(t.Context(), connect.NewRequest(&uiv1.TakeSnapshotRequest{})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("TakeSnapshot = %v, want failed_precondition", err)
+	}
+}
+
+// goal_id を添えて取るとそのゴールに足され、goal_id で一覧するとそのゴールのものだけが出て、消すとゴールから外れる。
+// 知らないゴールは not_found。
+func TestSnapshotServiceWithGoal(t *testing.T) {
+	etcd := domain.Process{Component: "etcd", PID: 10}
+	snapshots := snapshotfake.New(snapshotfake.Process{Process: etcd})
+	goals, err := usecase.NewGoals(usecase.GoalsConfig{Store: goalstorefake.New()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	goal, err := goals.Create(ctx, usecase.GoalChange{Goal: domain.Goal{Title: "Pod ができるまで"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newFixtureWith(t, nil, func(c *httpapi.Config) {
+		c.Snapshots = newSnapshotsAPI(t, usecase.SnapshottingConfig{Snapshots: snapshots, Targets: targets{{Process: etcd}}, Goals: goals}, snapshots)
+	})
+	client := f.snapshotClient()
+
+	if _, err := client.TakeSnapshot(ctx, connect.NewRequest(&uiv1.TakeSnapshotRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	taken, err := client.TakeSnapshot(ctx, connect.NewRequest(&uiv1.TakeSnapshotRequest{GoalId: string(goal)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := taken.Msg.GetSnapshot().GetId()
+	ids := func(req *uiv1.ListSnapshotsRequest) []string {
+		t.Helper()
+		list, err := client.ListSnapshots(ctx, connect.NewRequest(req))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, s := range list.Msg.GetSnapshots() {
+			out = append(out, s.GetId())
+		}
+		return out
+	}
+	if got := ids(&uiv1.ListSnapshotsRequest{GoalId: string(goal)}); len(got) != 1 || got[0] != id {
+		t.Errorf("ListSnapshots of the goal = %v, want [%s]", got, id)
+	}
+	if got := ids(&uiv1.ListSnapshotsRequest{}); len(got) != 2 {
+		t.Errorf("ListSnapshots of the cluster = %v, want 2 snapshots", got)
+	}
+	if _, err := client.DeleteSnapshot(ctx, connect.NewRequest(&uiv1.DeleteSnapshotRequest{Id: id})); err != nil {
+		t.Fatal(err)
+	}
+	g, err := goals.Get(ctx, goal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Snapshots) != 0 {
+		t.Errorf("goal snapshots after delete = %v, want none", g.Snapshots)
+	}
+
+	if _, err := client.TakeSnapshot(ctx, connect.NewRequest(&uiv1.TakeSnapshotRequest{GoalId: "missing"})); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("TakeSnapshot for an unknown goal = %v, want not_found", err)
+	}
+	if _, err := client.ListSnapshots(ctx, connect.NewRequest(&uiv1.ListSnapshotsRequest{GoalId: "missing"})); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("ListSnapshots for an unknown goal = %v, want not_found", err)
 	}
 }
 
@@ -192,11 +263,7 @@ func TestSnapshotDumpContents(t *testing.T) {
 	snapshots, id := snapshotWithDump(t)
 	reader := &countingReader{SnapshotReader: snapshots}
 	f := newFixtureWith(t, nil, func(c *httpapi.Config) {
-		taking, err := usecase.NewSnapshotting(usecase.SnapshottingConfig{Snapshots: snapshots, Targets: targets{}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		c.Snapshots = snapshotsAPI{Snapshotting: taking, SnapshotStore: snapshots}
+		c.Snapshots = newSnapshotsAPI(t, usecase.SnapshottingConfig{Snapshots: snapshots, Targets: targets{}}, snapshots)
 		c.SnapshotReader = reader
 	})
 	client := f.snapshotClient()

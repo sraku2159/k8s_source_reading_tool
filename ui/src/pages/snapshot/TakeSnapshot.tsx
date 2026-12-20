@@ -8,9 +8,18 @@ import { useTakeSnapshot } from "./useTakeSnapshot";
  * スナップショットを取るボタンと、その結果。取るあいだは、すべてのコンポーネントをまとめて短く止める。
  * 結果には止めた時間と、記録の途中ならマークを足したトレースへのリンクを出す。onDone は取り終えたあとに呼ぶ。
  * linkToList は、結果からスナップショットのページへのリンクを出すか（スナップショットのページの中では出さない）。
+ * goalId があれば、取ったスナップショットをそのゴールに足す。
  */
-export function TakeSnapshot({ onDone, linkToList = false }: { onDone?: () => void; linkToList?: boolean }) {
-  const { take, run } = useTakeSnapshot(onDone);
+export function TakeSnapshot({
+  onDone,
+  linkToList = false,
+  goalId = "",
+}: {
+  onDone?: () => void;
+  linkToList?: boolean;
+  goalId?: string;
+}) {
+  const { take, run } = useTakeSnapshot(onDone, goalId);
   return (
     <Stack aria-label="スナップショットを取る" gap="xs">
       <Group>

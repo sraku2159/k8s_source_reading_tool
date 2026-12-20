@@ -59,7 +59,7 @@ function OpenGoalView({ id }: { id: string }) {
               />
             </Stack>
           }
-          side={<GoalSideTabs />}
+          side={<GoalSideTabs goalId={id} />}
         />
       );
   }
@@ -67,10 +67,10 @@ function OpenGoalView({ id }: { id: string }) {
 
 /**
  * 横のパネルのタブ（ブレークポイント、スナップショット）。開いているタブは URL のクエリ（panel）に持つ。
- * ブレークポイントは今のゴールのものになる（OpenGoal が置き直す）。スナップショットは、ゴールに結ぶ方法が決まるまで
- * クラスタ全体のものを出す。
+ * ブレークポイントは今のゴールのものになる（OpenGoal が置き直す）。スナップショットは、このゴールで取ったものだけを出し、
+ * 取るとこのゴールに入る（docs/decisions/0031-goal-store.md の「スナップショットをゴールに結ぶ」）。
  */
-function GoalSideTabs() {
+function GoalSideTabs({ goalId }: { goalId: string }) {
   const [panel, select] = useSidePanel(parseGoalPanel);
   usePageCommands(
     panelCommands({ prefix: "goal", panels: goalPanels, labels: goalPanelLabels, current: panel, select }),
@@ -88,7 +88,7 @@ function GoalSideTabs() {
         <BreakpointTools />
       </Tabs.Panel>
       <Tabs.Panel value="snapshots" pt="xs">
-        <SnapshotTools />
+        <SnapshotTools goalId={goalId} />
       </Tabs.Panel>
     </Tabs>
   );

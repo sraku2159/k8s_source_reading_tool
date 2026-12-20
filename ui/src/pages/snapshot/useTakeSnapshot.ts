@@ -10,13 +10,16 @@ export type TakeState =
   | { state: "taken"; snapshot: Snapshot; traceId: string }
   | { state: "failed"; message: string };
 
-/** TakeSnapshot を呼ぶ。取れたら（失敗しても）onDone を呼ぶ（一覧やトレースを取り直すため）。 */
-export function useTakeSnapshot(onDone?: () => void) {
+/**
+ * TakeSnapshot を呼ぶ。goalId があれば、取ったスナップショットをそのゴールに足す。取れたら（失敗しても）onDone を呼ぶ
+ * （一覧やトレースを取り直すため）。
+ */
+export function useTakeSnapshot(onDone?: () => void, goalId = "") {
   const { snapshots } = useApi();
   const [take, setTake] = useState<TakeState>({ state: "idle" });
   const run = () => {
     setTake({ state: "taking" });
-    snapshots.takeSnapshot({}).then(
+    snapshots.takeSnapshot({ goalId }).then(
       (res) => {
         if (res.snapshot) {
           setTake({ state: "taken", snapshot: res.snapshot, traceId: res.traceId });

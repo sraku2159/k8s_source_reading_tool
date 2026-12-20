@@ -96,14 +96,20 @@ describe("GoalPage", () => {
     expect(fake.opened).toEqual(["g1"]);
   });
 
-  it("has a side panel with the breakpoints and the snapshots of the whole cluster", async () => {
+  it("has a side panel with the breakpoints and the snapshots of the goal", async () => {
+    const listed: string[] = [];
     const { router } = open(createGoalCatalog([goal]).service, "/goals/g1", {
       breakpoints: {
         listBreakpoints: () => ({
           breakpoints: [{ id: "b1", component: "kube-scheduler", location: { function: "main.run" } }],
         }),
       },
-      snapshots: { listSnapshots: () => ({ snapshots: [{ id: "snap1", takenAt: { seconds: 100n } }] }) },
+      snapshots: {
+        listSnapshots: (req) => {
+          listed.push(req.goalId);
+          return { snapshots: [{ id: "snap1", takenAt: { seconds: 100n } }] };
+        },
+      },
     });
     expect(await screen.findByRole("separator", { name: "横のパネルの幅を変える" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "ブレークポイント" }).getAttribute("aria-selected")).toBe("true");
@@ -115,8 +121,31 @@ describe("GoalPage", () => {
     await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=snapshots"));
     const snapshots = await screen.findByRole("list", { name: "スナップショット" });
     expect(within(snapshots).getByLabelText("スナップショット snap1")).toBeTruthy();
+    expect(listed).toEqual(["g1"]);
     // ゴールの中身はそのまま。
     expect(screen.getByRole("form", { name: "ゴールの中身" })).toBeTruthy();
+  });
+
+  it("takes a snapshot into the goal and lists the snapshots again", async () => {
+    const taken: string[] = [];
+    const listed: string[] = [];
+    open(createGoalCatalog([goal]).service, "/goals/g1?panel=snapshots", {
+      snapshots: {
+        takeSnapshot: (req) => {
+          taken.push(req.goalId);
+          return { snapshot: { id: "snap2", takenAt: { seconds: 200n } } };
+        },
+        listSnapshots: (req) => {
+          listed.push(req.goalId);
+          return { snapshots: [] };
+        },
+      },
+    });
+    expect(await screen.findByText("このゴールで取ったスナップショットはまだありません。")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "スナップショットを取る" }));
+    expect(await screen.findByText(/スナップショット snap2 を取りました/)).toBeTruthy();
+    await vi.waitFor(() => expect(taken).toEqual(["g1"]));
+    await vi.waitFor(() => expect(listed).toEqual(["g1", "g1"]));
   });
 
   it("adds the side tabs to the command list", async () => {
