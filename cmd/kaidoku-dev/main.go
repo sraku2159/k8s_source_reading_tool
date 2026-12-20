@@ -307,6 +307,10 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if sources.editor != nil {
 		sourceEdits = sources.editor
 	}
+	goals, err := newGoals(env, opts)
+	if err != nil {
+		return nil, err
+	}
 	relay, err := cluster.RelayStates(ctx)
 	if err != nil {
 		return nil, err
@@ -346,6 +350,8 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		LineDetails: sources.lines,
 		// ソースを書き換えた版を残し、返す（docs/decisions/0029-source-edit-versions.md）。
 		SourceEdits: sourceEdits,
+		// ゴールを作り、読み、書き換え、消す（docs/decisions/0031-goal-store.md）。
+		Goals: goals,
 		// 観測する箇所の一覧と、足す・外す・戻す（#399）。記録を組み立てないときは nil。
 		Probes: probesAPI,
 		// 追跡の重さの測定（#396）。記録を組み立てないときは nil。
@@ -375,6 +381,15 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		address:        ln.Addr().String(),
 		closers:        closers,
 	}, nil
+}
+
+// newGoals は、登録された置き場からゴールの操作（usecase.Goals）を組み立てる。
+func newGoals(env Env, opts options) (*usecase.Goals, error) {
+	store, err := goalStores.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
+	return usecase.NewGoals(usecase.GoalsConfig{Store: store})
 }
 
 // clusterParts は、newCluster が組み立てた、クラスタの操作とそれが使う実装のうち、newApp がほかの組み立てにも使うもの。

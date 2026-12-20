@@ -194,6 +194,8 @@ var (
 	traceStores = newRegistry[port.TraceStore]("tracestore")
 	// sourceEdits は、読む画面でソースを書き換えた版の置き場。書き換えた版でのビルドし直し（usecase.Cluster）に渡す。
 	sourceEdits = newRegistry[port.SourceEdits]("sourceedits")
+	// goalStores は、ゴールの置き場（docs/decisions/0031-goal-store.md）。ゴールの操作（usecase.Goals）に渡す。
+	goalStores = newRegistry[port.GoalStore]("goalstore")
 	// featureGateSources と flagDocSources は、詳細ページの設定値と feature gate の一覧（usecase.ComponentSettingsView）に渡す。
 	featureGateSources = newRegistry[port.FeatureGateSource]("featuregatesource")
 	flagDocSources     = newRegistry[port.FlagDocSource]("flagdocsource")

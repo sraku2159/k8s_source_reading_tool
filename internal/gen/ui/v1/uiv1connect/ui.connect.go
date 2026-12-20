@@ -50,6 +50,8 @@ const (
 	SourceServiceName = "kaidoku.ui.v1.SourceService"
 	// SourceEditServiceName is the fully-qualified name of the SourceEditService service.
 	SourceEditServiceName = "kaidoku.ui.v1.SourceEditService"
+	// GoalServiceName is the fully-qualified name of the GoalService service.
+	GoalServiceName = "kaidoku.ui.v1.GoalService"
 	// EventServiceName is the fully-qualified name of the EventService service.
 	EventServiceName = "kaidoku.ui.v1.EventService"
 )
@@ -218,6 +220,16 @@ const (
 	// SourceEditServiceGetSourceEditProcedure is the fully-qualified name of the SourceEditService's
 	// GetSourceEdit RPC.
 	SourceEditServiceGetSourceEditProcedure = "/kaidoku.ui.v1.SourceEditService/GetSourceEdit"
+	// GoalServiceCreateGoalProcedure is the fully-qualified name of the GoalService's CreateGoal RPC.
+	GoalServiceCreateGoalProcedure = "/kaidoku.ui.v1.GoalService/CreateGoal"
+	// GoalServiceGetGoalProcedure is the fully-qualified name of the GoalService's GetGoal RPC.
+	GoalServiceGetGoalProcedure = "/kaidoku.ui.v1.GoalService/GetGoal"
+	// GoalServiceListGoalsProcedure is the fully-qualified name of the GoalService's ListGoals RPC.
+	GoalServiceListGoalsProcedure = "/kaidoku.ui.v1.GoalService/ListGoals"
+	// GoalServiceUpdateGoalProcedure is the fully-qualified name of the GoalService's UpdateGoal RPC.
+	GoalServiceUpdateGoalProcedure = "/kaidoku.ui.v1.GoalService/UpdateGoal"
+	// GoalServiceDeleteGoalProcedure is the fully-qualified name of the GoalService's DeleteGoal RPC.
+	GoalServiceDeleteGoalProcedure = "/kaidoku.ui.v1.GoalService/DeleteGoal"
 	// EventServiceWatchEventsProcedure is the fully-qualified name of the EventService's WatchEvents
 	// RPC.
 	EventServiceWatchEventsProcedure = "/kaidoku.ui.v1.EventService/WatchEvents"
@@ -2318,6 +2330,200 @@ func (UnimplementedSourceEditServiceHandler) ListSourceEdits(context.Context, *c
 
 func (UnimplementedSourceEditServiceHandler) GetSourceEdit(context.Context, *connect.Request[v1.GetSourceEditRequest]) (*connect.Response[v1.GetSourceEditResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceEditService.GetSourceEdit is not implemented"))
+}
+
+// GoalServiceClient is a client for the kaidoku.ui.v1.GoalService service.
+type GoalServiceClient interface {
+	// CreateGoal はゴールを残し、その ID を返す。goal の id、closed_at、created_at、updated_at は使わず、closed なら
+	// 今の時刻で閉じたゴールにする。title かサブゴールの title が空白だけのとき、traces か snapshots に同じ ID が2つ
+	// あるか空の ID があるとき、同じステップに2つのメモがあるか trace か step が空のとき、ブレークポイントに component が
+	// ないか、関数の名前もファイルと行もないか、同じ場所が2つあるときは invalid_argument を返す。
+	CreateGoal(context.Context, *connect.Request[v1.CreateGoalRequest]) (*connect.Response[v1.CreateGoalResponse], error)
+	// GetGoal はゴールを返す。知らない ID は not_found を返す。
+	GetGoal(context.Context, *connect.Request[v1.GetGoalRequest]) (*connect.Response[v1.GetGoalResponse], error)
+	// ListGoals は、すべてのゴールを中身ごと、updated_at の新しいものから順に返す。
+	ListGoals(context.Context, *connect.Request[v1.ListGoalsRequest]) (*connect.Response[v1.ListGoalsResponse], error)
+	// UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at は使わない。
+	// closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
+	// 知らない ID は not_found、中身の誤りは CreateGoal と同じく invalid_argument を返す。
+	UpdateGoal(context.Context, *connect.Request[v1.UpdateGoalRequest]) (*connect.Response[v1.UpdateGoalResponse], error)
+	// DeleteGoal はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID は not_found を返す。
+	DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error)
+}
+
+// NewGoalServiceClient constructs a client for the kaidoku.ui.v1.GoalService service. By default,
+// it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and
+// sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC()
+// or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewGoalServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) GoalServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	goalServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("GoalService").Methods()
+	return &goalServiceClient{
+		createGoal: connect.NewClient[v1.CreateGoalRequest, v1.CreateGoalResponse](
+			httpClient,
+			baseURL+GoalServiceCreateGoalProcedure,
+			connect.WithSchema(goalServiceMethods.ByName("CreateGoal")),
+			connect.WithClientOptions(opts...),
+		),
+		getGoal: connect.NewClient[v1.GetGoalRequest, v1.GetGoalResponse](
+			httpClient,
+			baseURL+GoalServiceGetGoalProcedure,
+			connect.WithSchema(goalServiceMethods.ByName("GetGoal")),
+			connect.WithClientOptions(opts...),
+		),
+		listGoals: connect.NewClient[v1.ListGoalsRequest, v1.ListGoalsResponse](
+			httpClient,
+			baseURL+GoalServiceListGoalsProcedure,
+			connect.WithSchema(goalServiceMethods.ByName("ListGoals")),
+			connect.WithClientOptions(opts...),
+		),
+		updateGoal: connect.NewClient[v1.UpdateGoalRequest, v1.UpdateGoalResponse](
+			httpClient,
+			baseURL+GoalServiceUpdateGoalProcedure,
+			connect.WithSchema(goalServiceMethods.ByName("UpdateGoal")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteGoal: connect.NewClient[v1.DeleteGoalRequest, v1.DeleteGoalResponse](
+			httpClient,
+			baseURL+GoalServiceDeleteGoalProcedure,
+			connect.WithSchema(goalServiceMethods.ByName("DeleteGoal")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// goalServiceClient implements GoalServiceClient.
+type goalServiceClient struct {
+	createGoal *connect.Client[v1.CreateGoalRequest, v1.CreateGoalResponse]
+	getGoal    *connect.Client[v1.GetGoalRequest, v1.GetGoalResponse]
+	listGoals  *connect.Client[v1.ListGoalsRequest, v1.ListGoalsResponse]
+	updateGoal *connect.Client[v1.UpdateGoalRequest, v1.UpdateGoalResponse]
+	deleteGoal *connect.Client[v1.DeleteGoalRequest, v1.DeleteGoalResponse]
+}
+
+// CreateGoal calls kaidoku.ui.v1.GoalService.CreateGoal.
+func (c *goalServiceClient) CreateGoal(ctx context.Context, req *connect.Request[v1.CreateGoalRequest]) (*connect.Response[v1.CreateGoalResponse], error) {
+	return c.createGoal.CallUnary(ctx, req)
+}
+
+// GetGoal calls kaidoku.ui.v1.GoalService.GetGoal.
+func (c *goalServiceClient) GetGoal(ctx context.Context, req *connect.Request[v1.GetGoalRequest]) (*connect.Response[v1.GetGoalResponse], error) {
+	return c.getGoal.CallUnary(ctx, req)
+}
+
+// ListGoals calls kaidoku.ui.v1.GoalService.ListGoals.
+func (c *goalServiceClient) ListGoals(ctx context.Context, req *connect.Request[v1.ListGoalsRequest]) (*connect.Response[v1.ListGoalsResponse], error) {
+	return c.listGoals.CallUnary(ctx, req)
+}
+
+// UpdateGoal calls kaidoku.ui.v1.GoalService.UpdateGoal.
+func (c *goalServiceClient) UpdateGoal(ctx context.Context, req *connect.Request[v1.UpdateGoalRequest]) (*connect.Response[v1.UpdateGoalResponse], error) {
+	return c.updateGoal.CallUnary(ctx, req)
+}
+
+// DeleteGoal calls kaidoku.ui.v1.GoalService.DeleteGoal.
+func (c *goalServiceClient) DeleteGoal(ctx context.Context, req *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error) {
+	return c.deleteGoal.CallUnary(ctx, req)
+}
+
+// GoalServiceHandler is an implementation of the kaidoku.ui.v1.GoalService service.
+type GoalServiceHandler interface {
+	// CreateGoal はゴールを残し、その ID を返す。goal の id、closed_at、created_at、updated_at は使わず、closed なら
+	// 今の時刻で閉じたゴールにする。title かサブゴールの title が空白だけのとき、traces か snapshots に同じ ID が2つ
+	// あるか空の ID があるとき、同じステップに2つのメモがあるか trace か step が空のとき、ブレークポイントに component が
+	// ないか、関数の名前もファイルと行もないか、同じ場所が2つあるときは invalid_argument を返す。
+	CreateGoal(context.Context, *connect.Request[v1.CreateGoalRequest]) (*connect.Response[v1.CreateGoalResponse], error)
+	// GetGoal はゴールを返す。知らない ID は not_found を返す。
+	GetGoal(context.Context, *connect.Request[v1.GetGoalRequest]) (*connect.Response[v1.GetGoalResponse], error)
+	// ListGoals は、すべてのゴールを中身ごと、updated_at の新しいものから順に返す。
+	ListGoals(context.Context, *connect.Request[v1.ListGoalsRequest]) (*connect.Response[v1.ListGoalsResponse], error)
+	// UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at は使わない。
+	// closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
+	// 知らない ID は not_found、中身の誤りは CreateGoal と同じく invalid_argument を返す。
+	UpdateGoal(context.Context, *connect.Request[v1.UpdateGoalRequest]) (*connect.Response[v1.UpdateGoalResponse], error)
+	// DeleteGoal はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID は not_found を返す。
+	DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error)
+}
+
+// NewGoalServiceHandler builds an HTTP handler from the service implementation. It returns the path
+// on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewGoalServiceHandler(svc GoalServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	goalServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("GoalService").Methods()
+	goalServiceCreateGoalHandler := connect.NewUnaryHandler(
+		GoalServiceCreateGoalProcedure,
+		svc.CreateGoal,
+		connect.WithSchema(goalServiceMethods.ByName("CreateGoal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	goalServiceGetGoalHandler := connect.NewUnaryHandler(
+		GoalServiceGetGoalProcedure,
+		svc.GetGoal,
+		connect.WithSchema(goalServiceMethods.ByName("GetGoal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	goalServiceListGoalsHandler := connect.NewUnaryHandler(
+		GoalServiceListGoalsProcedure,
+		svc.ListGoals,
+		connect.WithSchema(goalServiceMethods.ByName("ListGoals")),
+		connect.WithHandlerOptions(opts...),
+	)
+	goalServiceUpdateGoalHandler := connect.NewUnaryHandler(
+		GoalServiceUpdateGoalProcedure,
+		svc.UpdateGoal,
+		connect.WithSchema(goalServiceMethods.ByName("UpdateGoal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	goalServiceDeleteGoalHandler := connect.NewUnaryHandler(
+		GoalServiceDeleteGoalProcedure,
+		svc.DeleteGoal,
+		connect.WithSchema(goalServiceMethods.ByName("DeleteGoal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/kaidoku.ui.v1.GoalService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case GoalServiceCreateGoalProcedure:
+			goalServiceCreateGoalHandler.ServeHTTP(w, r)
+		case GoalServiceGetGoalProcedure:
+			goalServiceGetGoalHandler.ServeHTTP(w, r)
+		case GoalServiceListGoalsProcedure:
+			goalServiceListGoalsHandler.ServeHTTP(w, r)
+		case GoalServiceUpdateGoalProcedure:
+			goalServiceUpdateGoalHandler.ServeHTTP(w, r)
+		case GoalServiceDeleteGoalProcedure:
+			goalServiceDeleteGoalHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedGoalServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedGoalServiceHandler struct{}
+
+func (UnimplementedGoalServiceHandler) CreateGoal(context.Context, *connect.Request[v1.CreateGoalRequest]) (*connect.Response[v1.CreateGoalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.GoalService.CreateGoal is not implemented"))
+}
+
+func (UnimplementedGoalServiceHandler) GetGoal(context.Context, *connect.Request[v1.GetGoalRequest]) (*connect.Response[v1.GetGoalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.GoalService.GetGoal is not implemented"))
+}
+
+func (UnimplementedGoalServiceHandler) ListGoals(context.Context, *connect.Request[v1.ListGoalsRequest]) (*connect.Response[v1.ListGoalsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.GoalService.ListGoals is not implemented"))
+}
+
+func (UnimplementedGoalServiceHandler) UpdateGoal(context.Context, *connect.Request[v1.UpdateGoalRequest]) (*connect.Response[v1.UpdateGoalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.GoalService.UpdateGoal is not implemented"))
+}
+
+func (UnimplementedGoalServiceHandler) DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.GoalService.DeleteGoal is not implemented"))
 }
 
 // EventServiceClient is a client for the kaidoku.ui.v1.EventService service.
