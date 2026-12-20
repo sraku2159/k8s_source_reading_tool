@@ -1,0 +1,5 @@
+{"mutation":"NONE","result":"pass","first_error":""}
+{"mutation":"STACK_IGNORED","result":"fail","first_error":"spaces_bench_linux_test.go:161: seq 0 (depth 0): a5 (stack, 0x1aa93ad62968) is in \"register\" and points to \"heap\", want register and \"stack\""}
+{"mutation":"ARENA_OUT","result":"fail","first_error":"spaces_bench_linux_test.go:161: seq 0 (depth 0): a4 (heap, 0x180c95e00000) is in \"register\" and points to \"other\", want register and \"heap\""}
+{"mutation":"UNKNOWN_HEAP","result":"fail","first_error":"file_test.go:566: golden: \"scope\" is in \"heap\" at 0x0 and points to \"heap\", want all unknown"}
+{"mutation":"TWO_LOADS","result":"fail","first_error":"spaces_bench_linux_test.go:161: seq 0 (depth 0): a5 (stack, 0x38f127684968) is in \"register\" and points to \"heap\", want register and \"stack\""}

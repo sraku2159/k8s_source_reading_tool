@@ -47,6 +47,21 @@ func probe(a0, a1, a2, a3, a4, a5, a6 unsafe.Pointer, a7, a8 uintptr) int {
 	return int(uintptr(a0)^uintptr(a5)) & 1
 }
 
+// probePtr は probe と同じ値を受け取るが、引数をすべて unsafe.Pointer にする。eBPF の Tracer は、ポインタの形の
+// 値にだけ指す先の空間を付ける（uintptr には付けない）。Tracer の受入テスト
+// （internal/adapter/tracer/ebpf/spaces_bench_linux_test.go、#568）はこちらを観測して、コードとそのほかの空間も照らす。
+// 引数を渡すレジスタは probe と同じ。指す先がヒープの外（コード、mmap、ほかの goroutine のスタック）でも、
+// GC はヒープの外を指すポインタを無視するので、unsafe.Pointer で受け取ってよい。
+//
+//go:noinline
+func probePtr(a0, a1, a2, a3, a4, a5, a6, a7, a8 unsafe.Pointer) int {
+	return int(uintptr(a0)^uintptr(a5)) & 1
+}
+
+// asPointer は、番地 a をそのまま unsafe.Pointer にする（probePtr に渡すため）。uintptr から直に変換すると
+// go vet が「possible misuse of unsafe.Pointer」と言うので、メモリを読み替える。
+func asPointer(a uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&a)) }
+
 type row struct {
 	Seq    int       `json:"seq"`
 	Depth  int       `json:"depth"`
@@ -112,7 +127,9 @@ func call(seq, depth int, ro string, text, mm, oth uintptr) int {
 		panic(err)
 	}
 	return probe(unsafe.Pointer(&gNoptrData), unsafe.Pointer(&gData), unsafe.Pointer(&gNoptrBss), unsafe.Pointer(&gBss),
-		heap, unsafe.Pointer(&local), unsafe.Pointer(unsafe.StringData(ro)), text, a8)
+		heap, unsafe.Pointer(&local), unsafe.Pointer(unsafe.StringData(ro)), text, a8) +
+		probePtr(unsafe.Pointer(&gNoptrData), unsafe.Pointer(&gData), unsafe.Pointer(&gNoptrBss), unsafe.Pointer(&gBss),
+			heap, unsafe.Pointer(&local), unsafe.Pointer(unsafe.StringData(ro)), asPointer(text), asPointer(a8))
 }
 
 func main() {

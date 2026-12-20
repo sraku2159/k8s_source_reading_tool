@@ -6,7 +6,7 @@
 
 | ファイル | 役割 |
 | --- | --- |
-| `bench/` | 置かれる空間が言語の決まりとエスケープ解析で分かる値を作り、9つの引数をレジスタで受け取る `probe` に渡す。`check <回数>` は呼ぶたびに番地と正解を JSON で出し、`cost <秒数>` は1秒ごとに1回あたりの時間を出す |
+| `bench/` | 置かれる空間が言語の決まりとエスケープ解析で分かる値を作り、9つの引数をレジスタで受け取る `probe` に渡す。check では、同じ値をすべて unsafe.Pointer で受け取る `probePtr` も呼ぶ（eBPF の Tracer の受入テストが観測する。#568）。`check <回数>` は呼ぶたびに番地と正解を JSON で出し、`cost <秒数>` は1秒ごとに1回あたりの時間を出す |
 | `spacerec/` | `probe` の入口に uprobe を付け、引数のレジスタの値がどの空間を指すかを決めて記録する。`-mode` は `entry`（写すだけ）、`stack`（案C）、`full`（案A）、`hybrid`（案B） |
 | `spacerec/bpf/space.bpf.c` | BPF の側。`space.bpf.o` はこれを clang でビルドしたもので、Go に埋め込む |
 | `verify.py` | bench の正解と spacerec の記録を、呼んだ順に照らす |
@@ -15,6 +15,8 @@
 | `cost.sh` | bench cost の時間と、カーネルの判定時間を、記録なし、entry、stack、full、hybrid で比べる |
 | `dlvloc.sh` | Delve で、`probe` の引数そのものの場所（DWARF の場所の式）を入口と本体で出す |
 | `summarize.py` | 記録の表の値を `results/` から作り直す |
+| `tracer-cost.sh` | 実装した eBPF の Tracer で、g のスタックの範囲の読み方ごとに、bench cost の probe の1回あたりのカーネルの時間を比べる（#568） |
+| `tracer-mutate.sh` | 実装した Tracer の空間の決め方の要に変異を入れ、受入テスト（`TestSpacesMatchBench`、`TestOldValuesHaveUnknownSpaces`）が落ちることを確かめる（#568） |
 
 ## 作り直す手順
 
@@ -41,6 +43,15 @@ GOTOOLCHAIN=go1.26.2 ./mutate.sh results/mutate.jsonl /home/claude/exp555/bench/
 python3 summarize.py
 ```
 
+実装した Tracer での確かめ（0027 の「実装での確かめ」、#568）は、リポジトリの直下で root で動かす。Go の版を足すときは、
+`KAIDOKU_BINFO_GO_VERSIONS`（初回はネットワークが要る）。
+
+```sh
+KAIDOKU_BINFO_GO_VERSIONS=go1.24.13,go1.26.2 go test -count=1 -v -run TestSpacesMatchBench ./internal/adapter/tracer/ebpf/
+experiments/memory-space/tracer-mutate.sh experiments/memory-space/results/tracer/mutate.jsonl
+experiments/memory-space/tracer-cost.sh experiments/memory-space/results/tracer/cost 12
+```
+
 kube-apiserver（`results/apiserver/`）は、kaidoku-dev の `up` で作ったクラスタで、kube-apiserver のプロセス（ホストの PID を `P` とする）に付けた。ConfigMap は `kaidoku-dev kubeconfig` が書いた証明書で、`https://127.0.0.1:6443` に curl で 40 個作り、最後にラベルで消した。
 
 ```sh
@@ -62,3 +73,6 @@ SYM='k8s.io/apiserver/pkg/registry/generic/registry.(*Store).Create'
 | `dlv-locations.txt` | Delve が出した、引数そのものの場所 |
 | `escape.txt` | bench のエスケープ解析の出力 |
 | `apiserver/` | kube-apiserver で動かした結果 |
+| `tracer/mutate.jsonl` | Tracer の変異ごとの、受入テストの結果と最初の食い違い |
+| `tracer/cost/runs.txt` | 周、読み方、1回あたりのカーネルの時間（ns） |
+| `tracer/cost/summary.json` | 読み方ごとの中央値と、周ごとの「読まない」との差の中央値 |

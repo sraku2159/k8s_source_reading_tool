@@ -41,9 +41,9 @@ type framePlan struct {
 	vars []varPlan
 	// deep は、詳しく記録する関数の観測で、指す先を深く写したか（deep.go）。値をほどく深さも変える。
 	deep bool
-	// stackLo と stackHi は、観測した goroutine のスタックの範囲（runtime.g の stack.lo と stack.hi）を置いた場所。
-	// 値の空間を決めるのに使う（docs/experiments/0027-memory-space.md の案B）。
-	stackLo, stackHi leafRef
+	// stackRange は、観測した goroutine のスタックの範囲（runtime.g の stack.lo と stack.hi の 16 バイト）を写した
+	// 文字列の番号。値の空間を決めるのに使う（docs/experiments/0027-memory-space.md の案B）。
+	stackRange leafRef
 }
 
 // varPlan は1つの変数を読む手順の結果の場所。reason が空でなければ読めない値。
@@ -87,7 +87,7 @@ type vpart struct {
 func (c *compiler) frameValues(vars []binfo.Var, deep bool) {
 	fp := &framePlan{bin: c.b, deep: deep}
 	saved := c.reads
-	fp.stackLo, fp.stackHi = c.planStack()
+	fp.stackRange = c.planStack()
 	for _, v := range vars {
 		if hidden(v.Name) {
 			continue
@@ -155,26 +155,30 @@ func (c *compiler) planValue(vp *varPlan, v binfo.Var) error {
 }
 
 // planStack は、観測した goroutine のスタックの範囲を読む手順を足す。g の型が分からないか、上限に収まらなければ
-// none を返す（そのときスタックの値は空間を決めない）。読むのは g を指すレジスタと、その先の16バイトだけで、
-// 範囲との比べはユーザー空間でする（カーネルではその瞬間にしか取れないものを写すだけにする。0007 の追記）。
-func (c *compiler) planStack() (lo, hi leafRef) {
+// none を返す（そのときスタックの値は空間を決めない）。読むのは、g を指すレジスタが指す先の stack.lo と stack.hi の
+// 16 バイトを1回だけで、範囲との比べはユーザー空間でする（カーネルではその瞬間にしか取れないものを写すだけにする。
+// 0007 の追記）。8 バイトずつ2回読むと、カーネルの時間が読み出し2回ぶん増える（#568 の受入条件）。
+func (c *compiler) planStack() leafRef {
 	none := leafRef{none: true}
 	f, err := c.b.GoroutineField("stack")
 	if err != nil {
-		return none, none
+		return none
 	}
 	c.reads = 0
 	m := c.mark()
-	g, err1 := c.emit(Op{Code: OpReg, A: uint8(c.b.Arch.GReg())})
-	l, err2 := c.emit(Op{Code: OpLoad, A: g, Imm: f.Offset, Size: 8})
-	h, err3 := c.emit(Op{Code: OpLoad, A: g, Imm: f.Offset + 8, Size: 8})
+	a, err1 := c.emit(Op{Code: OpAddr, A: uint8(c.b.Arch.GReg()), Imm: f.Offset})
+	n, err2 := c.emit(Op{Code: OpConst, Imm: stackRangeBytes})
+	s, err3 := c.emit(Op{Code: OpBytes, A: a, B: n})
 	c.reads = 0
 	if err1 != nil || err2 != nil || err3 != nil {
 		c.undo(m)
-		return none, none
+		return none
 	}
-	return leafRef{slot: l}, leafRef{slot: h}
+	return leafRef{slot: s}
 }
+
+// stackRangeBytes は、runtime.g の stack（lo と hi の2つの uintptr）の大きさ。
+const stackRangeBytes = 16
 
 // whereOf は、変数そのものの部分の並びから、変数がある場所を決める。先頭がメモリならその番地、すべてレジスタなら
 // レジスタ、先頭がレジスタで残りがメモリなら分からない。
@@ -404,14 +408,14 @@ func (fp *framePlan) value(vp *varPlan, f Frame, bias uint64, cls space.Classifi
 
 // stack は、記録したスタックの範囲。読めなかったら空の範囲。
 func (fp *framePlan) stack(f Frame) space.Range {
-	if fp.stackLo.none || fp.stackHi.none {
+	if fp.stackRange.none {
 		return space.Range{}
 	}
-	lo, hi := slot(f, fp.stackLo.slot), slot(f, fp.stackHi.slot)
-	if !lo.OK || !hi.OK {
+	b := str(f, fp.stackRange.slot)
+	if len(b) < stackRangeBytes {
 		return space.Range{}
 	}
-	return space.Range{Lo: lo.V, Hi: hi.V}
+	return space.Range{Lo: le(b, 8), Hi: le(b[8:], 8)}
 }
 
 // loc は、変数そのものの空間と番地。
