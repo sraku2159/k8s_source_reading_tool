@@ -12,13 +12,22 @@ describe("activeNavItem", () => {
   it("picks the item whose page or its descendants is open", () => {
     expect(activeNavItem("/traces")).toBe("/traces");
     expect(activeNavItem("/traces/t1/steps/s1")).toBe("/traces");
-    expect(activeNavItem("/snapshots/captures/c1")).toBe("/snapshots");
+    expect(activeNavItem("/detailed-functions")).toBe("/detailed-functions");
   });
 
   it("picks the overview for pages that no other item covers", () => {
     expect(activeNavItem("/")).toBe("/");
     expect(activeNavItem("/components/etcd/settings")).toBe("/");
     expect(activeNavItem("/tracesx")).toBe("/");
+  });
+
+  it("selects no item on the goal pages that have no item (breakpoints and snapshots)", () => {
+    expect(navItems.map((i) => i.to)).not.toContain("/breakpoints");
+    expect(navItems.map((i) => i.to)).not.toContain("/snapshots");
+    expect(activeNavItem("/breakpoints")).toBeUndefined();
+    expect(activeNavItem("/snapshots")).toBeUndefined();
+    expect(activeNavItem("/snapshots/captures/c1")).toBeUndefined();
+    expect(activeNavItem("/snapshotsx")).toBe("/");
   });
 
   it("selects no item on the developer pages", () => {
@@ -33,6 +42,7 @@ describe("navAreaOf", () => {
     expect(navAreaOf("/traces/t1/read/s1")).toBe("goal");
     expect(navAreaOf("/submit")).toBe("goal");
     expect(navAreaOf("/breakpoints")).toBe("goal");
+    expect(navAreaOf("/snapshots/s1/etcd")).toBe("goal");
     expect(navAreaOf("/")).toBe("cluster");
     expect(navAreaOf("/components/etcd/probes")).toBe("cluster");
     expect(navAreaOf("/dev/components")).toBeUndefined();

@@ -143,14 +143,14 @@ describe("Layout", () => {
     const search = await screen.findByRole("combobox", { name: "操作を探す" });
     const list = screen.getByRole("listbox", { name: "操作" });
     expect(within(list).getByRole("option", { name: "ゴールの一覧を開く" }).getAttribute("aria-selected")).toBe("true");
-    fireEvent.change(search, { target: { value: "スナップ" } });
+    fireEvent.change(search, { target: { value: "送信" } });
     expect(
       within(list)
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["スナップショットを開く"]);
+    ).toEqual(["データの送信を開く"]);
     fireEvent.keyDown(search, { key: "Enter" });
-    await waitFor(() => expect(router.state.location.pathname).toBe("/snapshots"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/submit"));
     await waitFor(() => expect(screen.queryByRole("combobox", { name: "操作を探す" })).toBeNull());
   });
 
