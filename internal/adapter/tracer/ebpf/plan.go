@@ -127,7 +127,7 @@ func (s *session) returnTargets(p domain.Probe, fs []*binfo.Func) ([]target, err
 }
 
 // entryTargets は、入口の観測を、関数の入口（スタックの確かめの次）と、呼び出し側に埋め込まれた箇所に付ける。
-// 入口では名前のある戻り値に値がまだ入っていないので見せない（Delve と同じ。port.TraceSession.SetProbes）。
+// 入口で読むのは引数だけにする（entryVars）。
 func (s *session) entryTargets(p domain.Probe, fs []*binfo.Func, inlined []binfo.InlinedSite) ([]target, error) {
 	var out []target
 	for _, f := range fs {
@@ -140,7 +140,7 @@ func (s *session) entryTargets(p domain.Probe, fs []*binfo.Func, inlined []binfo
 		if err != nil {
 			return nil, err
 		}
-		t.vars = withoutReturns(t.vars)
+		t.vars = entryVars(t.vars)
 		t.pushAt = s.bin.PushesFramePointer(f, addr)
 		out = append(out, t)
 	}
@@ -151,7 +151,7 @@ func (s *session) entryTargets(p domain.Probe, fs []*binfo.Func, inlined []binfo
 			return nil, fmt.Errorf("ebpf: probe %q: variables of %s inlined at %#x: %w", p.ID, p.Function, in.PC, err)
 		}
 		// 呼び出しの命令はないので、戻り番地は読まない（スタックの2段目は呼び出し側の段を足す）。
-		out = append(out, target{addr: in.PC, vars: withoutReturns(vars), inlined: in})
+		out = append(out, target{addr: in.PC, vars: entryVars(vars), inlined: in})
 	}
 	return out, nil
 }
@@ -165,11 +165,14 @@ func (s *session) funcTarget(p domain.Probe, f *binfo.Func, addr uint64, line in
 	return target{addr: addr, flags: flags, vars: vars}, nil
 }
 
-// withoutReturns は、vars から名前のある戻り値を除いた新しいスライスを返す。vars は書き換えない。
-func withoutReturns(vars []binfo.Var) []binfo.Var {
+// entryVars は、vars から関数の入口で読む変数だけ、つまり引数（名前のある戻り値を除く）を残した新しいスライスを
+// 返す。vars は書き換えない。入口ではローカル変数にも名前のある戻り値にもまだ値が入っていない。DWARF の場所は
+// 関数の全体で有効と書かれていることが多いので、場所が読めても、そこにはスタックに残った前の呼び出しの値がある
+// （#597、docs/decisions/0009-ebpf-frame-values.md の「追記: 関数の入口のローカル変数」）。
+func entryVars(vars []binfo.Var) []binfo.Var {
 	out := make([]binfo.Var, 0, len(vars))
 	for _, v := range vars {
-		if !v.Return {
+		if v.Param && !v.Return {
 			out = append(out, v)
 		}
 	}
