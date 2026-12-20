@@ -104,45 +104,47 @@ func TestGoalServiceErrors(t *testing.T) {
 	ctx := t.Context()
 	for _, tc := range []struct {
 		name string
-		err  error
+		call func() error
 		want connect.Code
 	}{
 		{"create without title", func() error {
 			_, err := client.CreateGoal(ctx, connect.NewRequest(&uiv1.CreateGoalRequest{Goal: &uiv1.Goal{Title: " "}}))
 			return err
-		}(), connect.CodeInvalidArgument},
+		}, connect.CodeInvalidArgument},
 		{"create without goal", func() error {
 			_, err := client.CreateGoal(ctx, connect.NewRequest(&uiv1.CreateGoalRequest{}))
 			return err
-		}(), connect.CodeInvalidArgument},
+		}, connect.CodeInvalidArgument},
 		{"get without id", func() error {
 			_, err := client.GetGoal(ctx, connect.NewRequest(&uiv1.GetGoalRequest{}))
 			return err
-		}(), connect.CodeInvalidArgument},
+		}, connect.CodeInvalidArgument},
 		{"update without id", func() error {
 			_, err := client.UpdateGoal(ctx, connect.NewRequest(&uiv1.UpdateGoalRequest{Goal: &uiv1.Goal{Title: "t"}}))
 			return err
-		}(), connect.CodeInvalidArgument},
+		}, connect.CodeInvalidArgument},
 		{"delete without id", func() error {
 			_, err := client.DeleteGoal(ctx, connect.NewRequest(&uiv1.DeleteGoalRequest{}))
 			return err
-		}(), connect.CodeInvalidArgument},
+		}, connect.CodeInvalidArgument},
 		{"get unknown", func() error {
 			_, err := client.GetGoal(ctx, connect.NewRequest(&uiv1.GetGoalRequest{Id: "nope"}))
 			return err
-		}(), connect.CodeNotFound},
+		}, connect.CodeNotFound},
 		{"update unknown", func() error {
 			_, err := client.UpdateGoal(ctx, connect.NewRequest(&uiv1.UpdateGoalRequest{Goal: &uiv1.Goal{Id: "nope", Title: "t"}}))
 			return err
-		}(), connect.CodeNotFound},
+		}, connect.CodeNotFound},
 		{"delete unknown", func() error {
 			_, err := client.DeleteGoal(ctx, connect.NewRequest(&uiv1.DeleteGoalRequest{Id: "nope"}))
 			return err
-		}(), connect.CodeNotFound},
+		}, connect.CodeNotFound},
 	} {
-		if connect.CodeOf(tc.err) != tc.want {
-			t.Errorf("%s: err = %v, want %v", tc.name, tc.err, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.call(); connect.CodeOf(err) != tc.want {
+				t.Errorf("err = %v, want %v", err, tc.want)
+			}
+		})
 	}
 }
 

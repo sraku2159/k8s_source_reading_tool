@@ -122,7 +122,7 @@ type GoalStore interface {
 
 ### ゴールを切り替えたときのブレークポイント（案）
 
-ユースケースの PR（4）では、ゴールを作り、読み、書き換え、閉じ、消す操作（`usecase.Goals`、`GoalService`）だけを足し、ブレークポイントには触らない。今のブレークポイントは、動いているプロセスに置いたクラスタ全体の1組（`usecase.Breakpoints`）で、`Goal.Breakpoints` は場所を残すだけ。
+ユースケースの PR（下の「PR の分け方」の 3 と 4 をまとめたもの）では、ゴールを作り、読み、書き換え、閉じ、消す操作（`usecase.Goals`、`GoalService`）だけを足し、ブレークポイントには触らない。今のブレークポイントは、動いているプロセスに置いたクラスタ全体の1組（`usecase.Breakpoints`）で、`Goal.Breakpoints` は場所を残すだけ。
 
 - 案A: UI が置き直す。ゴールを開くと、UI が今のブレークポイントを外し（`ClearBreakpoint`）、ゴールの場所に置く（`SetBreakpoint`）。置く・外すたびに、UI が `UpdateGoal` でゴールの場所も書き換える。バックエンドの変更はない。2つの呼び出しがずれると、置いた場所とゴールの記録が食い違う。ブラウザのタブを2つ開くと、別のゴールの置き直しが混ざる。
 - 案B: バックエンドが「今のゴール」を持つ。ゴールを開くと（新しい rpc）、バックエンドが今のブレークポイントを外して、ゴールの場所に置き直す。`SetBreakpoint` と `ClearBreakpoint` は、今のゴールの場所も一緒に書き換える。動いていないコンポーネントの場所は、起動したときに置く（`usecase.Breakpoints.Follow` と同じ流れ）。案1でバックエンドに置いた理由（ゴールとブレークポイントを結ぶ）に合う。`usecase.Goals` と `usecase.Breakpoints` を結ぶ変更が要る。
@@ -133,7 +133,7 @@ type GoalStore interface {
 
 1. interface（domain の型、port、契約テスト、偽の実装）。本人の確認が要る
 2. 置き場の adapter（`goalstore/file`。保存の形は .proto で定義し、protojson で書く）
-3. cmd に組み込む
+3. cmd に組み込む（使う側ができる 4 と同じ PR にした）
 4. ユースケースと画面の API（ui.proto は1本ずつ）
 5. UI: ゴールの一覧と画面、横のパネルのタブをゴールごとにする
 6. メニューの「ゴール」のまとまりから、ブレークポイントとスナップショットを外す
