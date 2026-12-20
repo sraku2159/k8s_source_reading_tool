@@ -2,6 +2,7 @@ import { Anchor, Button, Code, Group, Paper, Stack, Text, Title } from "@mantine
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import type { FrameValues } from "../gen/common/v1/common_pb";
+import { DisclosureGlyph } from "../ui/Glyph";
 import { detailedFunctionLink } from "./detailed/detailed";
 import { readUrl } from "./read/readView";
 import { FrameSource } from "./source/FrameSource";
@@ -130,8 +131,9 @@ function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
                   aria-expanded={open}
                   onClick={() => setOpened((o) => toggleOpened(o, i))}
                   styles={wrappingButton}
+                  leftSection={<DisclosureGlyph open={open} size="small" />}
                 >
-                  {open ? "▾" : "▸"} 標準ライブラリと vendor の関数 {block.frames.length} 個（
+                  標準ライブラリと vendor の関数 {block.frames.length} 個（
                   {describeFolded(block.frames)}）
                 </Button>
                 {open ? (
@@ -197,8 +199,9 @@ function FrameItem({
               aria-expanded={open}
               aria-label={`${name} の引数とローカル変数`}
               onClick={() => setOpen((o) => !o)}
+              leftSection={<DisclosureGlyph open={open} size="small" />}
             >
-              {open ? "▾" : "▸"} 引数とローカル変数
+              引数とローカル変数
             </Button>
           </>
         ) : null}

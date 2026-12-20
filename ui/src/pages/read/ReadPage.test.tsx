@@ -253,7 +253,7 @@ describe("ReadPage", () => {
 
       // 真ん中のソースは、今のステップの行のまま。
       expect(within(center()).getByText("pkg/controller/deployment/deployment_controller.go:590")).toBeTruthy();
-      expect(within(center()).queryByRole("button", { name: "← 前の位置に戻る" })).toBeNull();
+      expect(within(center()).queryByRole("button", { name: "前の位置に戻る" })).toBeNull();
       expect(within(definition()).getByRole("button", { name: "定義の前へ" })).toHaveProperty("disabled", true);
       expect(within(definition()).getByRole("button", { name: "定義の次へ" })).toHaveProperty("disabled", true);
     });
@@ -319,9 +319,9 @@ describe("ReadPage", () => {
 
       await within(center()).findByText("pkg/controller/utils.go:60");
       expect(opened).toContainEqual({ file: "pkg/controller/utils.go", line: 60n });
-      fireEvent.click(within(center()).getByRole("button", { name: "← 前の位置に戻る" }));
+      fireEvent.click(within(center()).getByRole("button", { name: "前の位置に戻る" }));
       await within(center()).findByText("pkg/controller/deployment/deployment_controller.go:590");
-      expect(within(center()).queryByRole("button", { name: "← 前の位置に戻る" })).toBeNull();
+      expect(within(center()).queryByRole("button", { name: "前の位置に戻る" })).toBeNull();
       // 定義のタブは、そのまま残る。
       expect(within(definition()).getByText("pkg/controller/utils.go:60")).toBeTruthy();
     });

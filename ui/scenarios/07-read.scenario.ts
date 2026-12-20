@@ -110,7 +110,7 @@ test("ステップのページから読む画面を開き、今のフレーム�
     .getByRole("listitem", { name: "key", exact: true });
   await expect(key).toContainText(`default/${name}`, { timeout: 60_000 });
 
-  // ▸ で開ける値があれば、1つ開いて中身が出ることを見る（何を記録するかは観測する箇所の定義による）。
+  // 開閉のボタンで開ける値があれば、1つ開いて中身が出ることを見る（何を記録するかは観測する箇所の定義による）。
   const toggles = frame.getByRole("button", { name: / を開く$/ });
   if ((await toggles.count()) > 0) {
     const toggle = toggles.first();
@@ -120,7 +120,7 @@ test("ステップのページから読む画面を開き、今のフレーム�
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(frame.getByRole("list", { name: `${valueName} の中身`, exact: true }).first()).toBeVisible();
   } else {
-    test.info().annotations.push({ type: "注意", description: "▸ で開ける引数とローカル変数がなかった。" });
+    test.info().annotations.push({ type: "注意", description: "で開ける引数とローカル変数がなかった。" });
   }
 
   // 読む画面からトレースのページのステップに戻れる。
@@ -163,7 +163,7 @@ test("読む画面で Cmd か Ctrl を押しながら定義を開き、前へ、
   await side.getByRole("button", { name: "真ん中で開く" }).click();
   await expect(editorLines(center)).toContainText(typeDeclaration);
   await expectCurrentLineCentered(center);
-  await center.getByRole("button", { name: "← 前の位置に戻る" }).click();
+  await center.getByRole("button", { name: "前の位置に戻る" }).click();
   await expect(shownLocation(center, controllerFile, frameLine)).toBeVisible();
   expect(errors).toEqual([]);
 });

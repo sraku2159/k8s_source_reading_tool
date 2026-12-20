@@ -63,7 +63,7 @@ export const navigationItem = (list: Locator, where: string | RegExp) =>
 
 /** 定義や実装を開いたあと、前の位置に戻る。 */
 export async function goBack(pane: Locator): Promise<void> {
-  await pane.getByRole("button", { name: "← 前の位置に戻る" }).click();
+  await pane.getByRole("button", { name: "前の位置に戻る" }).click();
 }
 
 /** n 行目の周辺情報（その行で判定している feature gate と、その行を変更した PR）。 */

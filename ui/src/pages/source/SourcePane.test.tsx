@@ -139,9 +139,9 @@ describe("SourcePane", () => {
     expect(screen.getByRole("list", { name: /の 1 行目から 100 行目/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "後ろの行を出す" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "← 前の位置に戻る" }));
+    fireEvent.click(screen.getByRole("button", { name: "前の位置に戻る" }));
     await screen.findByText("pkg/controller/deployment/sync.go:5");
-    expect(screen.queryByRole("button", { name: "← 前の位置に戻る" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "前の位置に戻る" })).toBeNull();
   });
 
   it("lists the implementations and opens one", async () => {

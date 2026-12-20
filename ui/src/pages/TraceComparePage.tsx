@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { Trace } from "../gen/ui/v1/ui_pb";
 import { EmptyState } from "../ui/EmptyState";
-import { Glyph } from "../ui/Glyph";
+import { DisclosureGlyph, Glyph } from "../ui/Glyph";
 import { actionIcons } from "../ui/icons";
 import { Loading } from "./component/Loading";
 import { RecordingBadge } from "./trace/RecordingBadge";
@@ -112,8 +112,13 @@ function AllGroups({ comparison, a, b }: { comparison: TraceComparison; a: strin
   const [open, setOpen] = useState(false);
   return (
     <Stack gap="sm" align="flex-start">
-      <Button variant="default" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {open ? "▾" : "▸"} すべてのステップを種類ごとに並べる
+      <Button
+        variant="default"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        leftSection={<DisclosureGlyph open={open} />}
+      >
+        すべてのステップを種類ごとに並べる
       </Button>
       {open
         ? comparison.groups.map((g) => <GroupPairs key={`${g.component}\n${g.kind}`} group={g} a={a} b={b} />)

@@ -58,8 +58,8 @@ const nestedListStyle: CSSProperties = { ...listStyle, paddingLeft: "var(--kd-va
 type Loading = { state: "idle" } | { state: "loading" } | { state: "failed"; message: string };
 
 /**
- * 変数の1行と、開いたときの子の並び。子の値（構造体のフィールド、ポインタの先など）があれば、▸ で1つ下だけを開く。
- * まだ読んでいない中身があり、load があれば、▸ を押したときに中身を読み、読めたら読んだ値に置き換えて開く。
+ * 変数の1行と、開いたときの子の並び。子の値（構造体のフィールド、ポインタの先など）があれば、開閉のボタンで1つ下だけを開く。
+ * まだ読んでいない中身があり、load があれば、開閉のボタンを押したときに中身を読み、読めたら読んだ値に置き換えて開く。
  */
 function VariableItem({ value, name, load }: { value: Value; name: string; load?: LoadValue }) {
   const [open, setOpen] = useState(false);
@@ -122,9 +122,7 @@ export function VariableLine({
   return (
     <Group className="kd-var-row" gap={6} wrap="nowrap" align="flex-start" style={rowStyle}>
       {row.expandable ? (
-        <>
-          <ExpandToggle open={open} label={`${row.name} を開く`} onToggle={onToggle} />{" "}
-        </>
+        <ExpandToggle open={open} label={`${row.name} を開く`} onToggle={onToggle} />
       ) : (
         <Box w="var(--kd-var-indent)" style={{ flexShrink: 0 }} />
       )}

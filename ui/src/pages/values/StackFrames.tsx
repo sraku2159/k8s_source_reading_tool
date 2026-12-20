@@ -1,6 +1,7 @@
 import { Box, Button, Code, Paper, Text } from "@mantine/core";
 import { useState } from "react";
 import type { Frame, FrameValues } from "../../gen/common/v1/common_pb";
+import { DisclosureGlyph } from "../../ui/Glyph";
 import { FrameSource } from "../source/FrameSource";
 import { shortFunction } from "../trace/stepFlow";
 import { FrameVariables, type LoadValue } from "./ValueTree";
@@ -76,8 +77,9 @@ function FrameItem({
             aria-expanded={open}
             aria-label={`${name} の引数とローカル変数`}
             onClick={() => setOpen((o) => !o)}
+            leftSection={<DisclosureGlyph open={open} size="small" />}
           >
-            {open ? "▾" : "▸"} 引数とローカル変数
+            引数とローカル変数
           </Button>
           {open ? (
             <Paper bg="var(--mantine-color-neutral-light)" p="xs" mt={4} radius="sm">

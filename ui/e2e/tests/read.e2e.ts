@@ -63,7 +63,7 @@ test("ステップのページから読む画面を開くと、今の行が真�
   expect(errors).toEqual([]);
 });
 
-test("変数のタブに引数とローカル変数が出て、▸ で中身を開ける", async ({ page }) => {
+test("変数のタブに引数とローカル変数が出て、開閉のボタンで中身を開ける", async ({ page }) => {
   const errors = collectErrors(page);
   await openRead(page);
   await expect(sideTab(page, "変数")).toHaveAttribute("aria-selected", "true");
@@ -126,9 +126,9 @@ test("Cmd か Ctrl を押しながらクリックすると定義のタブに開�
   await expect(shownLocation(center, utilsFile, 20)).toBeVisible();
   await expectCurrentLineCentered(center);
   await expect(shownLocation(side, utilsFile, 20)).toBeVisible();
-  await center.getByRole("button", { name: "← 前の位置に戻る" }).click();
+  await center.getByRole("button", { name: "前の位置に戻る" }).click();
   await expect(shownLocation(center, stepFile, stepLine)).toBeVisible();
-  await expect(center.getByRole("button", { name: "← 前の位置に戻る" })).toHaveCount(0);
+  await expect(center.getByRole("button", { name: "前の位置に戻る" })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

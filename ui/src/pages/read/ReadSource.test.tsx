@@ -156,7 +156,7 @@ describe("ReadSource", () => {
     // 真ん中のソースは、元の位置のまま。
     expect(fake.opened).toHaveLength(1);
     expect(screen.getByText("pkg/controller/deployment/sync.go:5")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "← 前の位置に戻る" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "前の位置に戻る" })).toBeNull();
   });
 
   it("passes on the definition on a Cmd or Ctrl click", async () => {
@@ -173,9 +173,9 @@ describe("ReadSource", () => {
     show(fake.service, [first, { file: "pkg/controller/utils.go", line: 60 }]);
     const editor = await screen.findByRole("list", { name: editorName("pkg/controller/utils.go") });
     expect(within(editor).getByRole("listitem", { name: "60 行目" }).getAttribute("aria-current")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "← 前の位置に戻る" }));
+    fireEvent.click(screen.getByRole("button", { name: "前の位置に戻る" }));
     await screen.findByText("pkg/controller/deployment/sync.go:5");
-    expect(screen.queryByRole("button", { name: "← 前の位置に戻る" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "前の位置に戻る" })).toBeNull();
   });
 
   it("lists the implementations, clears them when another identifier is chosen, and passes one on", async () => {
@@ -212,7 +212,7 @@ describe("ReadSource", () => {
     expect(editor.getAttribute("data-wrap")).toBe("on");
     expect(localStorage.getItem(wrapStorageKey)).toBe("on");
 
-    fireEvent.click(screen.getByRole("button", { name: "← 前の位置に戻る" }));
+    fireEvent.click(screen.getByRole("button", { name: "前の位置に戻る" }));
     const back = await screen.findByRole("list", { name: editorName("pkg/controller/deployment/sync.go") });
     expect(back.getAttribute("data-wrap")).toBe("on");
 
