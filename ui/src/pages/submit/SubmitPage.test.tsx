@@ -157,6 +157,19 @@ function fakeObjects(submit: FakeServices["objects"] = {}) {
 }
 
 const editor = () => screen.getByLabelText<HTMLTextAreaElement>("マニフェスト");
+const nextButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "次へ" });
+const sendButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "送信" });
+
+/** 「次へ」を2回押して、送る手順へ進む。 */
+function toSendStep() {
+  fireEvent.click(nextButton());
+  fireEvent.click(nextButton());
+}
+
+/** 手順の見出しを押して、YAML を書く手順へ戻る。 */
+function toYamlStep() {
+  fireEvent.click(screen.getByRole("button", { name: /YAML を書く/ }));
+}
 
 async function choose(label: string) {
   const select = await screen.findByLabelText("種類");
@@ -236,6 +249,7 @@ describe("SubmitPage", () => {
     await act(async () => {});
     const manifest = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\n";
     fireEvent.change(editor(), { target: { value: manifest } });
+    toSendStep();
     fireEvent.click(screen.getByLabelText("更新"));
     const button = screen.getByRole<HTMLButtonElement>("button", { name: "送信" });
     fireEvent.click(button);
@@ -260,7 +274,8 @@ describe("SubmitPage", () => {
     renderPage({ objects: fake.objects });
     await choose("v1 Pod");
     await act(async () => {});
-    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    toSendStep();
+    fireEvent.click(sendButton());
     await screen.findByText("作成しました");
     fireEvent.click(screen.getByLabelText("削除"));
     fireEvent.click(screen.getByRole("button", { name: "送信" }));
@@ -274,6 +289,7 @@ describe("SubmitPage", () => {
     renderPage({ objects: fake.objects });
     await choose("v1 Pod");
     await act(async () => {});
+    toSendStep();
     expect(screen.queryByText(/重ねる差分/)).toBeNull();
     fireEvent.click(screen.getByLabelText("patch"));
     expect(screen.getByText(/今のオブジェクトに重ねる差分として送ります/)).toBeTruthy();
@@ -291,9 +307,12 @@ describe("SubmitPage", () => {
     renderPage({ objects: fake.objects });
     await choose("v1 Pod");
     await act(async () => {});
+    toSendStep();
     expect(screen.queryByRole("form", { name: "replicas の数を変える" })).toBeNull();
+    toYamlStep();
     await choose("apps/v1 Deployment");
     await act(async () => {});
+    toSendStep();
     const form = screen.getByRole("form", { name: "replicas の数を変える" });
     fireEvent.change(within(form).getByLabelText("replicas"), { target: { value: "5" } });
     fireEvent.click(within(form).getByRole("button", { name: "scale" }));
@@ -306,6 +325,7 @@ describe("SubmitPage", () => {
       metadata: { name: "web", namespace: "default" },
       spec: { replicas: 5 },
     });
+    toYamlStep();
     expect(editor().value).toBe(templates.Deployment);
   });
 
@@ -324,6 +344,8 @@ describe("SubmitPage", () => {
       },
     });
     await choose("v1 Pod");
+    await act(async () => {});
+    toSendStep();
     const notice = await screen.findByLabelText("記録の状態");
     expect(notice.textContent).toContain("記録が終わるまで送信を待ちます");
     expect(within(notice).getByRole("link", { name: "トレース t1" }).getAttribute("href")).toBe("/traces/t1");
@@ -347,6 +369,8 @@ describe("SubmitPage", () => {
       },
     });
     await choose("v1 Pod");
+    await act(async () => {});
+    toSendStep();
     const notice = await screen.findByLabelText("記録の状態");
     fireEvent.click(within(notice).getByRole("button", { name: "記録を止める" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
@@ -370,7 +394,8 @@ describe("SubmitPage", () => {
     });
     await choose("v1 Pod");
     await act(async () => {});
-    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    toSendStep();
+    fireEvent.click(sendButton());
     const result = await screen.findByRole("region", { name: "送信の結果" });
     const link = await within(result).findByRole("link", { name: "記録中のトレースを見る" });
     expect(link.getAttribute("href")).toBe("/traces/t9");
@@ -388,15 +413,19 @@ describe("SubmitPage", () => {
     });
     await choose("v1 Pod");
     await act(async () => {});
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "送信" }).disabled).toBe(false);
+    toSendStep();
+    expect(sendButton().disabled).toBe(false);
   });
 
-  it("does not submit an empty YAML", async () => {
+  it("does not go on to the later steps with an empty YAML", async () => {
     renderPage({ objects: fakeObjects().objects });
     await choose("v1 Pod");
     await act(async () => {});
     fireEvent.change(editor(), { target: { value: "  \n" } });
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "送信" }).disabled).toBe(true);
+    expect(nextButton().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /送る$/ }));
+    expect(screen.queryByRole("button", { name: "送信" })).toBeNull();
+    expect(editor()).toBeTruthy();
   });
 
   it("shows the Connect error code and message when the submission fails", async () => {
@@ -408,7 +437,8 @@ describe("SubmitPage", () => {
     renderPage({ objects: fake.objects });
     await choose("v1 Pod");
     await act(async () => {});
-    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    toSendStep();
+    fireEvent.click(sendButton());
     expect((await screen.findByLabelText("送信の失敗")).textContent).toBe(
       '送信に失敗しました。同じ名前のオブジェクトがすでにあります（already_exists）: pods "web" already exists',
     );
@@ -445,7 +475,8 @@ describe("SubmitPage", () => {
     await choose("v1 Pod");
     await act(async () => {});
     const sent = editor().value;
-    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    toSendStep();
+    fireEvent.click(sendButton());
     const alert = await screen.findByLabelText("記録を始められなかった");
     expect(alert.textContent).toContain("記録を始められなかったので、送信しませんでした。");
     expect(within(screen.getByLabelText("記録を始められなかった理由")).getByRole("listitem").textContent).toBe(
@@ -455,7 +486,9 @@ describe("SubmitPage", () => {
     expect(alert.textContent).not.toContain("クラスタの準備ができていません");
 
     // エディタを書き換えても、送り直すのは記録を始められなかったときに送ったもの。
+    toYamlStep();
     fireEvent.change(editor(), { target: { value: "kind: Pod\n" } });
+    toSendStep();
     fireEvent.click(screen.getByRole("button", { name: "記録なしで送る" }));
     const result = await screen.findByLabelText("送信の結果");
     expect(requests.map((r) => [r.operation, r.manifest, r.withoutRecording])).toEqual([
@@ -475,7 +508,8 @@ describe("SubmitPage", () => {
     renderPage({ objects: fake.objects });
     await choose("v1 Pod");
     await act(async () => {});
-    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    toSendStep();
+    fireEvent.click(sendButton());
     expect((await screen.findByLabelText("送信の失敗")).textContent).toContain(
       "（failed_precondition）: cluster is not running",
     );
@@ -527,8 +561,9 @@ describe("SubmitPage", () => {
     const want = templates.Deployment.replace("replicas: 3", "replicas: 5").replace("nginx:1.27", "nginx:1.28");
     expect(editor().value).toBe(want);
 
+    toSendStep();
     fireEvent.click(screen.getByLabelText("更新"));
-    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    fireEvent.click(sendButton());
     await screen.findByText("更新しました");
     expect(fake.submitRequests).toMatchObject([{ operation: "update", manifest: want }]);
   });
@@ -555,7 +590,8 @@ describe("SubmitPage", () => {
       target: { value: within(size).getByRole<HTMLOptionElement>("option", { name: "large" }).value },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    toSendStep();
+    fireEvent.click(sendButton());
     await screen.findByText("作成しました");
     expect(fake.submitRequests[0].manifest).toBe(
       "apiVersion: example.com/v1alpha1\nkind: Widget\nmetadata:\n  name: example\nspec:\n  color: blue\n  size: large\n",
@@ -573,11 +609,56 @@ describe("SubmitPage", () => {
     expect(screen.getByLabelText<HTMLInputElement>("metadata.name").value).toBe("example");
   });
 
-  it("keeps the form fields out of the submit form, so that Enter in them does not submit", async () => {
+  it("keeps the submit form out of the YAML step, so that Enter in the form fields does not submit", async () => {
     renderPage({ objects: fakeObjects().objects });
     await choose("v1 Pod");
     await act(async () => {});
     expect(screen.getByLabelText("metadata.name").closest("form")).toBeNull();
-    expect(editor().closest("form")).not.toBeNull();
+    expect(editor().closest("form")).toBeNull();
+    expect(screen.queryByRole("form", { name: "送信" })).toBeNull();
+  });
+
+  it("shows one step at a time, marks the current one, and keeps the YAML across the steps", async () => {
+    renderPage({ objects: fakeObjects().objects });
+    const steps = screen.getByLabelText("送信の手順");
+    const current = () => steps.querySelector('[aria-current="step"]')?.textContent;
+    expect(current()).toContain("YAML を書く");
+    expect(nextButton().disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "戻る" })).toBeNull();
+
+    await choose("v1 Pod");
+    await act(async () => {});
+    fireEvent.change(editor(), { target: { value: "kind: Pod\nmetadata:\n  name: kept\n" } });
+    fireEvent.click(nextButton());
+    expect(current()).toContain("記録のしかたを選ぶ");
+    expect(screen.queryByLabelText("マニフェスト")).toBeNull();
+    const modes = screen.getByRole("radiogroup", { name: "記録のしかた" });
+    expect(within(modes).getByRole<HTMLInputElement>("radio", { name: /送って記録する/ }).checked).toBe(true);
+    const detailed = screen.getByRole("link", { name: "詳しく記録する関数" });
+    expect(detailed.getAttribute("href")).toBe("/detailed-functions");
+
+    fireEvent.click(nextButton());
+    expect(current()).toContain("送る");
+    expect(screen.queryByRole("button", { name: "次へ" })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "記録のしかた" })).toBeNull();
+    expect(sendButton()).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+    expect(current()).toContain("YAML を書く");
+    expect(editor().value).toBe("kind: Pod\nmetadata:\n  name: kept\n");
+  });
+
+  it("measures the overhead in place of sending once when that recording mode is chosen", async () => {
+    const fake = fakeObjects();
+    renderPage({ objects: fake.objects });
+    await choose("v1 Pod");
+    await act(async () => {});
+    fireEvent.click(nextButton());
+    fireEvent.click(screen.getByRole("radio", { name: /追跡のオーバーヘッドを測る/ }));
+    fireEvent.click(nextButton());
+    expect(screen.getByRole("form", { name: "追跡のオーバーヘッドを測る" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "送信" })).toBeNull();
+    expect(fake.submitRequests).toEqual([]);
   });
 });
