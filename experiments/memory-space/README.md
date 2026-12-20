@@ -6,7 +6,7 @@
 
 | ファイル | 役割 |
 | --- | --- |
-| `bench/` | 置かれる空間が言語の決まりとエスケープ解析で分かる値を作り、9つの引数をレジスタで受け取る `probe` に渡す。`check <回数>` は呼ぶたびに番地と正解を JSON で出し、`cost <秒数>` は1秒ごとに1回あたりの時間を出す |
+| `bench/` | 置かれる空間が言語の決まりとエスケープ解析で分かる値を作り、9つの引数をレジスタで受け取る `probe` に渡す。check では、同じ値をすべて unsafe.Pointer で受け取る `probePtr` も呼ぶ（eBPF の Tracer の受入テストが観測する。#568）。`check <回数>` は呼ぶたびに番地と正解を JSON で出し、`cost <秒数>` は1秒ごとに1回あたりの時間を出す |
 | `spacerec/` | `probe` の入口に uprobe を付け、引数のレジスタの値がどの空間を指すかを決めて記録する。`-mode` は `entry`（写すだけ）、`stack`（案C）、`full`（案A）、`hybrid`（案B） |
 | `spacerec/bpf/space.bpf.c` | BPF の側。`space.bpf.o` はこれを clang でビルドしたもので、Go に埋め込む |
 | `verify.py` | bench の正解と spacerec の記録を、呼んだ順に照らす |

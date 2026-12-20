@@ -548,3 +548,40 @@ func TestRejectsUnknownFormatVersion(t *testing.T) {
 		t.Fatalf("Get of a newer format = %v, want an unsupported format error", err)
 	}
 }
+
+// TestOldValuesHaveUnknownSpaces は、空間の項目がない記録（版 2、版 3、空間を足す前の版 4 の testdata/golden）の
+// 値を、空間が分からない値として読むことを確かめる（#568 の受入条件）。
+func TestOldValuesHaveUnknownSpaces(t *testing.T) {
+	const id = "20261206T100000.000Z-000000000000"
+	for _, dir := range []string{"v2", "v3", "golden"} {
+		r := newStore(t, filepath.Join(mustAbs(t, "testdata"), dir))
+		for _, step := range []domain.StepID{"s1", "s2"} {
+			v, err := r.LoadValues(context.Background(), id, step)
+			if err != nil {
+				t.Fatalf("LoadValues(%s, %s): %v", dir, step, err)
+			}
+			n := 0
+			for _, f := range v.Frames {
+				for _, x := range append(append([]domain.Value(nil), f.Args...), f.Locals...) {
+					n += unknownSpaces(t, dir, x)
+				}
+			}
+			if n == 0 {
+				t.Errorf("LoadValues(%s, %s) read no values", dir, step)
+			}
+		}
+	}
+}
+
+// unknownSpaces は、v とその中の値の空間が分からないことを確かめ、確かめた値の数を返す。
+func unknownSpaces(t *testing.T, dir string, v domain.Value) int {
+	t.Helper()
+	if v.Space != domain.SpaceUnknown || v.PointsTo != domain.SpaceUnknown || v.Address != 0 {
+		t.Errorf("%s: %q is in %q at %#x and points to %q, want all unknown", dir, v.Name, v.Space, v.Address, v.PointsTo)
+	}
+	n := 1
+	for _, c := range v.Children {
+		n += unknownSpaces(t, dir, c)
+	}
+	return n
+}
