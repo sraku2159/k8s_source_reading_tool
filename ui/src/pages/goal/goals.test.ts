@@ -50,5 +50,6 @@ describe("goals", () => {
       message: "動いていません",
     });
     expect(describeFailure(f)).toBe("kube-apiserver の main.go:10: 動いていません");
+    expect(describeFailure(create(GoalBreakpointFailureSchema, { message: "理由" }))).toBe("理由");
   });
 });

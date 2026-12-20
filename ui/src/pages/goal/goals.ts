@@ -44,10 +44,12 @@ export function hasChanges(goal: Goal, edits: GoalEdits): boolean {
   return goal.title !== edits.title.trim() || goal.object !== edits.object || goal.note !== edits.note;
 }
 
-/** ゴールを開いたときに置けなかったブレークポイントの1行（例: kube-apiserver の main.go:10: 理由）。 */
+/** ゴールを開いたときに置けなかったブレークポイントの1行（例: kube-apiserver の main.go:10: 理由）。場所がなければ理由だけ。 */
 export function describeFailure(f: GoalBreakpointFailure): string {
-  const place = f.breakpoint ? `${f.breakpoint.component} の ${describeLocation(f.breakpoint.location)}` : "";
-  return `${place}: ${f.message}`;
+  if (!f.breakpoint) {
+    return f.message;
+  }
+  return `${f.breakpoint.component} の ${describeLocation(f.breakpoint.location)}: ${f.message}`;
 }
 
 /** ゴールの操作の誤りの種類ごとの説明。 */

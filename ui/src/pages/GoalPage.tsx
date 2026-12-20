@@ -13,7 +13,12 @@ import { useOpenGoal, type OpenedGoal, type SaveState } from "./goal/useOpenGoal
  */
 export function GoalPage() {
   const { goalId = "" } = useParams();
-  const { goal, save, run } = useOpenGoal(goalId);
+  // ゴールを移ったら、前のゴールの保存の結果を持ち越さないよう、部品ごと作り直す。
+  return <OpenGoalView key={goalId} id={goalId} />;
+}
+
+function OpenGoalView({ id }: { id: string }) {
+  const { goal, save, run } = useOpenGoal(id);
   switch (goal.state) {
     case "loading":
       return <Loading>ゴールを開いています</Loading>;
@@ -82,42 +87,45 @@ function GoalForm({ goal, save, onSave }: GoalFormProps) {
   const changed = hasChanges(goal, edits);
   return (
     <form onSubmit={submit} aria-label="ゴールの中身">
-      <Stack gap="sm">
-        <TextInput
-          label="ゴールの文"
-          value={edits.title}
-          onChange={set("title")}
-          error={isValidTitle(edits.title) ? undefined : "ゴールの文を入れてください"}
-        />
-        <Textarea
-          label="送る YAML"
-          description="データの送信で送るオブジェクト。空でもかまいません。"
-          value={edits.object}
-          onChange={set("object")}
-          autosize
-          minRows={3}
-          styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
-        />
-        <Textarea
-          label="メモ"
-          description="Markdown で書けます。"
-          value={edits.note}
-          onChange={set("note")}
-          autosize
-          minRows={3}
-        />
-        <Group>
-          <Button type="submit" disabled={!changed || !isValidTitle(edits.title) || save.state === "saving"}>
-            {save.state === "saving" ? "保存しています" : "保存する"}
-          </Button>
-          {save.state === "saved" && !changed ? (
-            <Text size="sm" c="dimmed">
-              保存しました
-            </Text>
-          ) : null}
-        </Group>
-        {save.state === "failed" ? <Alert color="danger">{save.message}</Alert> : null}
-      </Stack>
+      {/* 保存のあとは読み直したゴールで欄を作り直すので、保存中に打った文字が消えないよう欄を止める。 */}
+      <fieldset disabled={save.state === "saving"} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+        <Stack gap="sm">
+          <TextInput
+            label="ゴールの文"
+            value={edits.title}
+            onChange={set("title")}
+            error={isValidTitle(edits.title) ? undefined : "ゴールの文を入れてください"}
+          />
+          <Textarea
+            label="送る YAML"
+            description="データの送信で送るオブジェクト。空でもかまいません。"
+            value={edits.object}
+            onChange={set("object")}
+            autosize
+            minRows={3}
+            styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
+          />
+          <Textarea
+            label="メモ"
+            description="Markdown で書けます。"
+            value={edits.note}
+            onChange={set("note")}
+            autosize
+            minRows={3}
+          />
+          <Group>
+            <Button type="submit" disabled={!changed || !isValidTitle(edits.title) || save.state === "saving"}>
+              {save.state === "saving" ? "保存しています" : "保存する"}
+            </Button>
+            {save.state === "saved" && !changed ? (
+              <Text size="sm" c="dimmed">
+                保存しました
+              </Text>
+            ) : null}
+          </Group>
+          {save.state === "failed" ? <Alert color="danger">{save.message}</Alert> : null}
+        </Stack>
+      </fieldset>
     </form>
   );
 }
