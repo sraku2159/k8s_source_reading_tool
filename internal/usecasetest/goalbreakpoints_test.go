@@ -265,6 +265,9 @@ func TestGoalBreakpointsOpenReportsFailures(t *testing.T) {
 	if !s.counting.placedOn(bpKCM) {
 		t.Error("the placeable breakpoint was not placed")
 	}
+	if b := opened.Breakpoints; b[0].State != usecase.BreakpointFailed || b[0].Error == "" || b[1].State != usecase.BreakpointSet {
+		t.Errorf("states = %s %q, %s; want failed with a reason, set", b[0].State, b[0].Error, b[1].State)
+	}
 	if err := s.gb.Clear(ctx, opened.Breakpoints[0].ID); err != nil {
 		t.Fatal(err)
 	}
@@ -307,5 +310,38 @@ func TestGoalBreakpointsSetRollsBack(t *testing.T) {
 	}
 	if got := s.gb.List(); len(got) != 0 {
 		t.Errorf("List after a rolled-back Set = %+v, want none", got)
+	}
+}
+
+// 今のゴールがあれば、動いていないコンポーネントにも置けて（準備中）、ゴールに場所が残る。今のゴールがなければ、今のとおり
+// 動いていないコンポーネントには置けない。動いているのに置けなければ、ゴールにも足さない。
+func TestGoalBreakpointsSetPendingWithCurrentGoal(t *testing.T) {
+	s := newGoalBreakpointsSetup(t)
+	ctx := t.Context()
+	if _, err := s.gb.Set(ctx, scheduler, gbSchedule); !errors.Is(err, domain.ErrNotReady) {
+		t.Fatalf("Set on a stopped component with no current goal error = %v, want ErrNotReady", err)
+	}
+	id := s.createGoal(t, "起動前に準備するゴール")
+	if _, err := s.gb.Open(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	info, err := s.gb.Set(ctx, scheduler, gbSchedule)
+	if err != nil {
+		t.Fatalf("Set on a stopped component with a current goal: %v", err)
+	}
+	if info.State != usecase.BreakpointPending {
+		t.Errorf("state = %s, want pending", info.State)
+	}
+	place := domain.GoalBreakpoint{Component: scheduler, Location: gbSchedule}
+	if got := s.goalPlaces(t, id); !slices.Equal(got, []domain.GoalBreakpoint{place}) {
+		t.Errorf("goal places = %+v, want %+v", got, place)
+	}
+
+	s.counting.reject(gbSync)
+	if _, err := s.gb.Set(ctx, kcm, gbSync); err == nil {
+		t.Fatal("Set on a rejected line succeeded")
+	}
+	if got := s.goalPlaces(t, id); !slices.Equal(got, []domain.GoalBreakpoint{place}) {
+		t.Errorf("goal places after a rejected Set = %+v, want only %+v", got, place)
 	}
 }

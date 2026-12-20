@@ -1418,7 +1418,9 @@ func (UnimplementedCaptureServiceHandler) LoadCaptureValue(context.Context, *con
 type BreakpointServiceClient interface {
 	// SetBreakpoint は、component の location にブレークポイントを置く。location は関数の名前か、ファイルと行を
 	// 指定する（どちらもなければ invalid_argument）。component が動いていなければ failed_precondition を返す。
-	// 今のゴール（GoalService.OpenGoal）があれば、その breakpoints に場所を足す。
+	// ただし今のゴール（GoalService.OpenGoal）があれば、動いていない component の場所も覚えて state が pending の
+	// ブレークポイントを返し、component が起動したときに置く。今のゴールがあれば、その breakpoints に場所を足す。
+	// 動いている component に置けなければ、今のゴールがあっても誤りを返し、ゴールにも足さない。
 	SetBreakpoint(context.Context, *connect.Request[v1.SetBreakpointRequest]) (*connect.Response[v1.SetBreakpointResponse], error)
 	// ClearBreakpoint はブレークポイントを外す。そのコンポーネントの最後のものなら、デバッガも外す（止まっていれば
 	// 動き出す）。知らない ID には not_found を返す。今のゴールがあれば、その breakpoints から場所を外す。
@@ -1531,7 +1533,9 @@ func (c *breakpointServiceClient) ContinueBreakpoint(ctx context.Context, req *c
 type BreakpointServiceHandler interface {
 	// SetBreakpoint は、component の location にブレークポイントを置く。location は関数の名前か、ファイルと行を
 	// 指定する（どちらもなければ invalid_argument）。component が動いていなければ failed_precondition を返す。
-	// 今のゴール（GoalService.OpenGoal）があれば、その breakpoints に場所を足す。
+	// ただし今のゴール（GoalService.OpenGoal）があれば、動いていない component の場所も覚えて state が pending の
+	// ブレークポイントを返し、component が起動したときに置く。今のゴールがあれば、その breakpoints に場所を足す。
+	// 動いている component に置けなければ、今のゴールがあっても誤りを返し、ゴールにも足さない。
 	SetBreakpoint(context.Context, *connect.Request[v1.SetBreakpointRequest]) (*connect.Response[v1.SetBreakpointResponse], error)
 	// ClearBreakpoint はブレークポイントを外す。そのコンポーネントの最後のものなら、デバッガも外す（止まっていれば
 	// 動き出す）。知らない ID には not_found を返す。今のゴールがあれば、その breakpoints から場所を外す。

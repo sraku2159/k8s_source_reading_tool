@@ -84,13 +84,18 @@ func (g *GoalBreakpoints) Current(ctx context.Context) (domain.Goal, bool, error
 	return goal, true, nil
 }
 
-// Set は Breakpoints.Set でブレークポイントを置き、今のゴールがあれば、その場所をゴールに足す（同じ場所が前からあれば
-// 足さない）。ゴールを書き換えられなければ、置いたブレークポイントを外して誤りを返す。今のゴールが消されていたら、
-// 今のゴールをなくして置くだけにする。
+// Set は、今のゴールがなければ Breakpoints.Set でブレークポイントを置く。今のゴールがあれば Breakpoints.Prepare で置き
+// （動いていないコンポーネントの場所は、覚えて準備中で返す）、その場所をゴールに足す（同じ場所が前からあれば足さない）。
+// ゴールを書き換えられなければ、置いたブレークポイントを外して誤りを返す。今のゴールが消されていたら、今のゴールを
+// なくして置くだけにする（動いていないコンポーネントの場所も、覚えたままにする）。
 func (g *GoalBreakpoints) Set(ctx context.Context, component domain.ComponentName, loc domain.Location) (BreakpointInfo, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	info, err := g.breakpoints.Set(ctx, component, loc)
+	set := g.breakpoints.Set
+	if g.current != "" {
+		set = g.breakpoints.Prepare
+	}
+	info, err := set(ctx, component, loc)
 	if err != nil || g.current == "" {
 		return info, err
 	}

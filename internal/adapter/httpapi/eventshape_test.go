@@ -83,6 +83,23 @@ func TestEventDataMatchesProtoMessages(t *testing.T) {
 			want: &uiv1.BreakpointStopped{Component: "etcd", Goroutine: 7, Time: timestamppb.New(at)},
 		},
 		{
+			name: "breakpoint-changed",
+			v: usecase.NewBreakpointChangedEvent(usecase.BreakpointInfo{ID: "bp-2", Component: "etcd",
+				Location: domain.Location{File: "server/etcdserver/server.go", Line: 812}, Overlaps: []domain.ProbeID{"apply"},
+				State: usecase.BreakpointSet}),
+			into: &uiv1.Breakpoint{},
+			want: &uiv1.Breakpoint{Id: "bp-2", Component: "etcd",
+				Location: &uiv1.BreakpointLocation{File: "server/etcdserver/server.go", Line: 812}, Overlaps: []string{"apply"}, State: "set"},
+		},
+		{
+			name: "breakpoint-changed to failed by function",
+			v: usecase.NewBreakpointChangedEvent(usecase.BreakpointInfo{ID: "bp-3", Component: "kube-scheduler",
+				Location: domain.Location{Function: "main.run"}, State: usecase.BreakpointFailed, Error: "could not find function"}),
+			into: &uiv1.Breakpoint{},
+			want: &uiv1.Breakpoint{Id: "bp-3", Component: "kube-scheduler", Location: &uiv1.BreakpointLocation{Function: "main.run"},
+				State: "failed", Error: "could not find function"},
+		},
+		{
 			name: "breakpoint-continued",
 			v:    usecase.BreakpointContinuedEvent{Component: "etcd", Time: at},
 			into: &uiv1.BreakpointContinued{},
