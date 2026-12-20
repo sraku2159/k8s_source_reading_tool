@@ -54,6 +54,7 @@ func useFakes() map[string]string {
 		"leaseremover":      Fake,
 		"tracestore":        Fake,
 		"sourceedits":       Fake,
+		"goalstore":         Fake,
 	}
 }
 

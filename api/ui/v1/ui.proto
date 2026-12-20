@@ -254,6 +254,27 @@ service SourceEditService {
   rpc GetSourceEdit(GetSourceEditRequest) returns (GetSourceEditResponse);
 }
 
+// GoalService は、ゴール（docs/decisions/0023-goal-driven-reading.md、置き場は 0031-goal-store.md）。読み手が確かめたいことと、
+// そのサブゴール、メモ、結論、結んだトレース、ブレークポイント、スナップショットをゴールごとに残す。置き場がない起動の
+// しかたでは failed_precondition を返す。
+service GoalService {
+  // CreateGoal はゴールを残し、その ID を返す。goal の id、closed_at、created_at、updated_at は使わず、closed なら
+  // 今の時刻で閉じたゴールにする。title かサブゴールの title が空白だけのとき、traces か snapshots に同じ ID が2つ
+  // あるか空の ID があるとき、同じステップに2つのメモがあるか trace か step が空のとき、ブレークポイントに component が
+  // ないか、関数の名前もファイルと行もないか、同じ場所が2つあるときは invalid_argument を返す。
+  rpc CreateGoal(CreateGoalRequest) returns (CreateGoalResponse);
+  // GetGoal はゴールを返す。知らない ID は not_found を返す。
+  rpc GetGoal(GetGoalRequest) returns (GetGoalResponse);
+  // ListGoals は、すべてのゴールを中身ごと、updated_at の新しいものから順に返す。
+  rpc ListGoals(ListGoalsRequest) returns (ListGoalsResponse);
+  // UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at は使わない。
+  // closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
+  // 知らない ID は not_found、中身の誤りは CreateGoal と同じく invalid_argument を返す。
+  rpc UpdateGoal(UpdateGoalRequest) returns (UpdateGoalResponse);
+  // DeleteGoal はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID は not_found を返す。
+  rpc DeleteGoal(DeleteGoalRequest) returns (DeleteGoalResponse);
+}
+
 // EventService は、UI へのイベントの配信。ブラウザのタブごとに1本の流れを張り、イベントの種類で分ける
 // （HTTP/1.1 では、同じオリジンへの同時の接続の数に上限があるため）。
 service EventService {
@@ -1214,6 +1235,87 @@ message GetSourceEditRequest {
 message GetSourceEditResponse {
   SourceEdit edit = 1;
 }
+
+// Goal はゴール（domain.Goal）。
+message Goal {
+  // id はゴールの ID。置き場が決める。
+  string id = 1;
+  // title はゴールの文。
+  string title = 2;
+  // object は送る YAML。空でもよい。
+  string object = 3;
+  // subgoals はサブゴール。並べた順。
+  repeated GoalSubgoal subgoals = 4;
+  // note はゴールのメモ（Markdown）。
+  string note = 5;
+  // conclusion は、ゴールを閉じるときに書く一言の結論。
+  string conclusion = 6;
+  // closed は閉じたゴールか。CreateGoal と UpdateGoal では、閉じるかをこれで指定する。
+  bool closed = 7;
+  // closed_at は閉じた時刻。開いているゴールでは持たない。
+  google.protobuf.Timestamp closed_at = 8;
+  // traces は、このゴールで動かしたトレースの ID。足した順。
+  repeated string traces = 9;
+  // step_notes はステップごとのメモ。
+  repeated GoalStepNote step_notes = 10;
+  // breakpoints は、このゴールで置くブレークポイントの場所。
+  repeated GoalBreakpoint breakpoints = 11;
+  // snapshots は、このゴールで取ったスナップショットの ID。足した順。
+  repeated string snapshots = 12;
+  google.protobuf.Timestamp created_at = 13;
+  google.protobuf.Timestamp updated_at = 14;
+}
+
+// GoalSubgoal はゴールの中の小さな区切り（domain.Subgoal）。
+message GoalSubgoal {
+  string title = 1;
+  // done は読み終えたか。
+  bool done = 2;
+  // note はサブゴールのメモ（Markdown）。
+  string note = 3;
+}
+
+// GoalStepNote は、トレースのステップに書いたメモ（domain.StepNote）。
+message GoalStepNote {
+  string trace = 1;
+  string step = 2;
+  string note = 3;
+}
+
+// GoalBreakpoint は、ゴールで置くブレークポイントの場所（domain.GoalBreakpoint）。location は関数の名前か、ファイルと行を指定する。
+message GoalBreakpoint {
+  string component = 1;
+  BreakpointLocation location = 2;
+}
+
+message CreateGoalRequest {
+  Goal goal = 1;
+}
+message CreateGoalResponse {
+  string id = 1;
+}
+
+message GetGoalRequest {
+  string id = 1;
+}
+message GetGoalResponse {
+  Goal goal = 1;
+}
+
+message ListGoalsRequest {}
+message ListGoalsResponse {
+  repeated Goal goals = 1;
+}
+
+message UpdateGoalRequest {
+  Goal goal = 1;
+}
+message UpdateGoalResponse {}
+
+message DeleteGoalRequest {
+  string id = 1;
+}
+message DeleteGoalResponse {}
 
 message GetLineInfoRequest {
   string component = 1;
