@@ -3,6 +3,8 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
 import { BreakpointSchema, BreakpointStoppedSchema } from "../../gen/ui/v1/ui_pb";
 import {
+  applyChangedBreakpoint,
+  breakpointStateView,
   describeBreakpointError,
   describeLocation,
   describeStopLocation,
@@ -66,6 +68,35 @@ describe("overlapNotice", () => {
       "この行には観測する箇所があるので止まりません。1行ずらしてください（観測する箇所: kcm-line, kcm-other）",
     );
     expect(overlapNotice(create(BreakpointSchema, { id: "b1" }))).toBeUndefined();
+  });
+});
+
+describe("breakpointStateView", () => {
+  it("names the state, and explains pending and failed", () => {
+    const bp = (state: string, error = "") => create(BreakpointSchema, { id: "b1", component: "etcd", state, error });
+    expect(breakpointStateView(bp("pending"))).toEqual({
+      label: "準備中",
+      color: "neutral",
+      detail: "etcd が動いていないので、まだ置いていません。起動したときに置きます",
+    });
+    expect(breakpointStateView(bp("set"))).toEqual({ label: "設定済み", color: "success" });
+    expect(breakpointStateView(bp("failed", "could not find statement"))?.detail).toBe(
+      "置けませんでした: could not find statement。次に etcd が起動したときか、ゴールを開き直したときに、もう一度置きます",
+    );
+    expect(breakpointStateView(bp("failed"))?.detail).toMatch(/^置けませんでした。次に/);
+    expect(breakpointStateView(bp(""))).toBeUndefined();
+  });
+});
+
+describe("applyChangedBreakpoint", () => {
+  it("replaces the one with the same ID and ignores unknown IDs", () => {
+    const b1 = create(BreakpointSchema, { id: "b1", state: "pending" });
+    const b2 = create(BreakpointSchema, { id: "b2", state: "set" });
+    const list = [b1, b2];
+    const set = create(BreakpointSchema, { id: "b1", state: "set" });
+    expect(applyChangedBreakpoint(list, set)).toEqual([set, b2]);
+    expect(list).toEqual([b1, b2]);
+    expect(applyChangedBreakpoint(list, create(BreakpointSchema, { id: "b9", state: "set" }))).toBe(list);
   });
 });
 

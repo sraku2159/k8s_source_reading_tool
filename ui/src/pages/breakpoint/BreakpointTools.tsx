@@ -1,7 +1,8 @@
-import { Alert, Box, Button, Code, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Alert, Badge, Box, Button, Code, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useState } from "react";
 import type { Breakpoint, BreakpointStopped } from "../../gen/ui/v1/ui_pb";
 import {
+  breakpointStateView,
   describeLocation,
   describeStopLocation,
   overlapNotice,
@@ -207,9 +208,12 @@ function BreakpointListView({
               >
                 <Stack gap={4}>
                   <Group justify="space-between" gap="xs" wrap="nowrap">
-                    <Text size="sm" style={{ minWidth: 0 }}>
-                      {b.component}: <Code style={{ overflowWrap: "anywhere" }}>{describeLocation(b.location)}</Code>
-                    </Text>
+                    <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+                      <StateBadge breakpoint={b} />
+                      <Text size="sm" style={{ minWidth: 0 }}>
+                        {b.component}: <Code style={{ overflowWrap: "anywhere" }}>{describeLocation(b.location)}</Code>
+                      </Text>
+                    </Group>
                     <Button
                       color="danger"
                       variant="light"
@@ -219,6 +223,7 @@ function BreakpointListView({
                       外す
                     </Button>
                   </Group>
+                  <StateNote breakpoint={b} />
                   <OverlapNote breakpoint={b} />
                 </Stack>
               </Box>
@@ -227,6 +232,38 @@ function BreakpointListView({
         </Paper>
       );
   }
+}
+
+/** ブレークポイントの状態（準備中、設定済み、失敗）。状態を返さないバックエンドでは何も出さない。 */
+function StateBadge({ breakpoint }: { breakpoint: Breakpoint }) {
+  const view = breakpointStateView(breakpoint);
+  return view ? (
+    <Badge
+      variant="light"
+      color={view.color}
+      aria-label={`ブレークポイント ${breakpoint.id} の状態`}
+      style={{ flexShrink: 0 }}
+    >
+      {view.label}
+    </Badge>
+  ) : null;
+}
+
+/** 準備中と失敗のブレークポイントの説明。失敗は置けなかった理由を出す。 */
+function StateNote({ breakpoint }: { breakpoint: Breakpoint }) {
+  const view = breakpointStateView(breakpoint);
+  if (!view?.detail) {
+    return null;
+  }
+  return view.color === "danger" ? (
+    <Alert color="danger" role="note" aria-label={`ブレークポイント ${breakpoint.id} の状態の説明`}>
+      {view.detail}
+    </Alert>
+  ) : (
+    <Text size="xs" c="dimmed" aria-label={`ブレークポイント ${breakpoint.id} の状態の説明`}>
+      {view.detail}
+    </Text>
+  );
 }
 
 /** 観測する箇所と同じ行に置いたブレークポイントの知らせ（止まらないので1行ずらしてもらう）。重ならなければ何も出さない。 */

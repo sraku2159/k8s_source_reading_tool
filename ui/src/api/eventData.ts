@@ -1,6 +1,7 @@
 import { fromJsonString, type DescMessage, type MessageShape } from "@bufbuild/protobuf";
 import {
   BreakpointContinuedSchema,
+  BreakpointSchema,
   BreakpointStoppedSchema,
   ClusterProgressSchema,
   ComponentStateSchema,
@@ -19,6 +20,7 @@ export const eventSchemas = {
   "current-position": CurrentPositionSchema,
   "breakpoint-stopped": BreakpointStoppedSchema,
   "breakpoint-continued": BreakpointContinuedSchema,
+  "breakpoint-changed": BreakpointSchema,
 } as const satisfies Record<string, DescMessage>;
 
 /** UI が読める種類のイベント。 */
