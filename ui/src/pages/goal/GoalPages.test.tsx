@@ -1,0 +1,157 @@
+import type { MessageInitShape } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import type { GoalSchema } from "../../gen/ui/v1/ui_pb";
+import { routes } from "../../routes";
+import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
+import { createGoalCatalog } from "../../testing/fakeGoals";
+import { renderAt } from "../../testing/routeContract";
+
+afterEach(cleanup);
+
+type GoalInit = MessageInitShape<typeof GoalSchema>;
+
+const open = (goals: FakeServices["goals"], url: string) => renderAt(routes, url, createFakeTransport({ goals }));
+
+describe("GoalListPage", () => {
+  it("lists the goals with the subgoal progress and marks closed ones", async () => {
+    const { service } = createGoalCatalog([
+      { id: "g2", title: "二つ目", subgoals: [{ title: "a", done: true }], updatedAt: { seconds: 2n } },
+      { id: "g1", title: "一つ目", closed: true, updatedAt: { seconds: 1n } },
+    ]);
+    open(service, "/goals");
+    const list = await screen.findByRole("list", { name: "ゴール" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items.map((li) => li.getAttribute("aria-label"))).toEqual(["二つ目", "一つ目"]);
+    expect(items[0]?.textContent).toContain("サブゴール 1/1 済み");
+    expect(items[1]?.textContent).toContain("閉じた");
+    expect(
+      within(items[0] as HTMLElement)
+        .getByRole("link", { name: "二つ目" })
+        .getAttribute("href"),
+    ).toBe("/goals/g2");
+  });
+
+  it("says so when there are no goals", async () => {
+    open(createGoalCatalog([]).service, "/goals");
+    expect(await screen.findByText(/ゴールはまだありません/)).toBeTruthy();
+  });
+
+  it("creates a goal and opens it", async () => {
+    const fake = createGoalCatalog([]);
+    const { router } = open(fake.service, "/goals");
+    const button = await screen.findByRole("button", { name: "ゴールを立てる" });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: "確かめたいこと" }), {
+      target: { value: " だれが増やすか " },
+    });
+    fireEvent.click(button);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/goals/new-1"));
+    expect(await screen.findByRole("heading", { name: "だれが増やすか" })).toBeTruthy();
+    expect(fake.opened).toEqual(["new-1"]);
+  });
+
+  it("shows why the list could not be read", async () => {
+    open(
+      {
+        listGoals: () => {
+          throw new ConnectError("no store", Code.FailedPrecondition);
+        },
+      },
+      "/goals",
+    );
+    expect(
+      await screen.findByText(/ゴールの一覧の取得に失敗しました。ゴールを残す場所がない起動のしかたです/),
+    ).toBeTruthy();
+  });
+});
+
+describe("GoalPage", () => {
+  const goal: GoalInit = {
+    id: "g1",
+    title: "Pod を増やすのはだれか",
+    object: "kind: Deployment",
+    note: "",
+    traces: ["t1"],
+    updatedAt: { seconds: 1n },
+  };
+
+  it("opens the goal as the current goal and saves the edited fields", async () => {
+    const fake = createGoalCatalog([goal]);
+    open(fake.service, "/goals/g1");
+    expect(await screen.findByRole("heading", { name: "Pod を増やすのはだれか" })).toBeTruthy();
+    expect(fake.opened).toEqual(["g1"]);
+    const save = screen.getByRole("button", { name: "保存する" });
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: "メモ" }), { target: { value: "controller が増やす" } });
+    fireEvent.click(save);
+    expect(await screen.findByText("保存しました")).toBeTruthy();
+    expect(fake.updated).toHaveLength(1);
+    expect(fake.updated[0]?.goal).toMatchObject({ id: "g1", note: "controller が増やす", traces: ["t1"] });
+    expect((screen.getByRole("textbox", { name: "メモ" }) as HTMLTextAreaElement).value).toBe("controller が増やす");
+    expect(fake.opened).toEqual(["g1"]);
+  });
+
+  it("does not save an empty title", async () => {
+    open(createGoalCatalog([goal]).service, "/goals/g1");
+    fireEvent.change(await screen.findByRole("textbox", { name: "ゴールの文" }), { target: { value: "  " } });
+    expect(screen.getByText("ゴールの文を入れてください")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "保存する" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("lists the breakpoints that could not be placed", async () => {
+    open(
+      {
+        openGoal: () => ({
+          goal,
+          failures: [
+            {
+              breakpoint: { component: "kube-apiserver", location: { function: "main.run" } },
+              message: "置けません",
+            },
+          ],
+        }),
+      },
+      "/goals/g1",
+    );
+    const alert = await screen.findByRole("alert", { name: "置けなかったブレークポイント" });
+    expect(alert.textContent).toContain("kube-apiserver の main.run: 置けません");
+  });
+
+  it("reads the goal without opening it when breakpoints cannot be used", async () => {
+    open(
+      {
+        openGoal: () => {
+          throw new ConnectError("no breakpoints", Code.FailedPrecondition);
+        },
+        getGoal: () => ({ goal }),
+      },
+      "/goals/g1",
+    );
+    expect(await screen.findByRole("heading", { name: "Pod を増やすのはだれか" })).toBeTruthy();
+    expect(screen.getByRole("alert", { name: "今のゴールにできませんでした" })).toBeTruthy();
+  });
+
+  it("shows the save failure", async () => {
+    open(
+      {
+        openGoal: () => ({ goal }),
+        updateGoal: () => {
+          throw new ConnectError("gone", Code.NotFound);
+        },
+      },
+      "/goals/g1",
+    );
+    fireEvent.change(await screen.findByRole("textbox", { name: "メモ" }), { target: { value: "x" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    });
+    expect(await screen.findByText(/ゴールの保存に失敗しました。ゴールが見つかりません/)).toBeTruthy();
+  });
+
+  it("shows why the goal could not be opened", async () => {
+    open(createGoalCatalog([]).service, "/goals/missing");
+    expect(await screen.findByText(/ゴールの読み込みに失敗しました。ゴールが見つかりません/)).toBeTruthy();
+  });
+});

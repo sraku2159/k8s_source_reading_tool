@@ -7,6 +7,7 @@ import {
   ClusterService,
   DetailedFunctionService,
   EventService,
+  GoalService,
   ObjectService,
   ProbeService,
   SnapshotService,
@@ -31,6 +32,7 @@ export interface FakeServices {
   sources?: Partial<ServiceImpl<typeof SourceService>>;
   sourceEdits?: Partial<ServiceImpl<typeof SourceEditService>>;
   probes?: Partial<ServiceImpl<typeof ProbeService>>;
+  goals?: Partial<ServiceImpl<typeof GoalService>>;
   watchEvents?: ServiceImpl<typeof EventService>["watchEvents"];
 }
 
@@ -119,6 +121,16 @@ const emptyBreakpoints: ServiceImpl<typeof BreakpointService> = {
   continueBreakpoint: () => ({}),
 };
 
+const emptyGoals: ServiceImpl<typeof GoalService> = {
+  createGoal: () => ({}),
+  getGoal: () => ({}),
+  listGoals: () => ({}),
+  updateGoal: () => ({}),
+  deleteGoal: () => ({}),
+  openGoal: () => ({}),
+  getCurrentGoal: () => ({}),
+};
+
 const heartbeat = (): WatchEventsResponse =>
   create(WatchEventsResponseSchema, { message: { case: "heartbeat", value: {} } });
 
@@ -155,6 +167,7 @@ export function createFakeTransport(services: FakeServices = {}): Transport {
     service(SourceService, { ...emptySources, ...services.sources });
     service(SourceEditService, { ...emptySourceEdits, ...services.sourceEdits });
     service(ProbeService, { ...emptyProbes, ...services.probes });
+    service(GoalService, { ...emptyGoals, ...services.goals });
     service(EventService, { watchEvents: services.watchEvents ?? idleWatch });
   });
 }
