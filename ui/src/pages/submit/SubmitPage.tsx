@@ -1,4 +1,17 @@
-import { Alert, Anchor, Button, Grid, Group, NativeSelect, Paper, Radio, Stack, Text, Title } from "@mantine/core";
+import {
+  Alert,
+  Anchor,
+  Button,
+  Grid,
+  Group,
+  NativeSelect,
+  Paper,
+  Radio,
+  Stack,
+  Stepper,
+  Text,
+  Title,
+} from "@mantine/core";
 import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import type { ObjectKind } from "../../gen/ui/v1/ui_pb";
@@ -10,25 +23,30 @@ import { Loading } from "../component/Loading";
 import { ManifestForm } from "./ManifestForm";
 import { canScale } from "./scale";
 import { ScaleForm } from "./ScaleForm";
+import { canLeaveYamlStep, clampStep, lastStep, recordingModes, submitSteps, type RecordingMode } from "./steps";
 import { SubmissionView } from "./SubmissionView";
 import { kindKey, kindLabel, operations, type Operation } from "./submit";
-import { useKindTemplate } from "./useKindTemplate";
+import { useKindTemplate, type KindTemplate } from "./useKindTemplate";
 import { useObjectKinds, type KindList } from "./useObjectKinds";
-import { useSubmission } from "./useSubmission";
+import { useSubmission, type Submission } from "./useSubmission";
 import { YamlEditor } from "./YamlEditor";
 
 /**
- * データの送信。種類を選ぶとテンプレートをエディタに読み込み、編集した YAML を、選んだ操作（作成、更新、削除、patch、apply）で
- * 送信する。CRD の種類も同じに扱う。種類を選び直すと、エディタの中身はその種類のテンプレートに入れ替わる。
+ * データの送信。「YAML を書く」「記録のしかたを選ぶ」「送る」の3つの手順に分け、一度に1つだけ出す（Stepper、
+ * docs/decisions/0022-ui-goal-motion-look.md）。種類を選ぶとテンプレートをエディタに読み込む。CRD の種類も同じに扱う。
+ * 種類を選び直すと、エディタの中身はその種類のテンプレートに入れ替わる。
  * YAML のエディタとフォームは、どちらも同じ YAML の文字（manifest）を編集する。フォームは YAML から読んで出すので、
- * 片方の変更はもう片方にそのまま出る。
- * 同じマニフェストで、追跡のオーバーヘッドも測れる（OverheadMeasure）。
+ * 片方の変更はもう片方にそのまま出る。マニフェストと選んだものはこのページが持つので、手順を行き来しても残る。
+ * 記録のしかたで「送って記録する」を選ぶと、選んだ操作（作成、更新、削除、patch、apply）で送る。
+ * 「追跡のオーバーヘッドを測る」を選ぶと、同じマニフェストでオーバーヘッドを測る（OverheadMeasure）。
  */
 export function SubmitPage() {
   const list = useObjectKinds();
   const [selected, setSelected] = useState<ObjectKind>();
   const [manifest, setManifest] = useState("");
   const [operation, setOperation] = useState<Operation>("create");
+  const [mode, setMode] = useState<RecordingMode>("record");
+  const [step, setStep] = useState(0);
   const { template, load } = useKindTemplate(setManifest);
   const { submission, submit } = useSubmission();
   const recording = useRecording({ active: selected !== undefined || submission.state !== "idle" });
@@ -43,73 +61,212 @@ export function SubmitPage() {
       refreshRecording();
     }
   }, [submission]);
-  const schema = template.state === "loaded" ? template.schema : undefined;
+  const yamlDone = canLeaveYamlStep(selected !== undefined, manifest);
+  const moveTo = (s: number) => setStep(clampStep(s));
 
   const choose = (kind: ObjectKind) => {
     setSelected(kind);
     load(kind);
   };
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    submit(operation, manifest);
-  };
-
   return (
     <Stack component="section" gap="md">
       <Title order={1} size="h2">
         データの送信
       </Title>
-      <KindPicker list={list} selected={selected} onChoose={choose} />
+      <Stepper active={step} onStepClick={moveTo} allowNextStepsSelect={yamlDone} size="sm" aria-label="送信の手順">
+        <Stepper.Step label={submitSteps[0]} aria-current={step === 0 ? "step" : undefined}>
+          <YamlStep
+            list={list}
+            selected={selected}
+            onChoose={choose}
+            template={template}
+            manifest={manifest}
+            onChange={setManifest}
+          />
+        </Stepper.Step>
+        <Stepper.Step label={submitSteps[1]} aria-current={step === 1 ? "step" : undefined}>
+          <RecordingModePicker value={mode} onChange={setMode} />
+        </Stepper.Step>
+        <Stepper.Step label={submitSteps[2]} aria-current={step === 2 ? "step" : undefined}>
+          {mode === "overhead" ? (
+            <OverheadMeasure manifest={manifest} busy={recordingBusy} measurement={measurement} />
+          ) : (
+            <SendStep
+              selected={selected}
+              manifest={manifest}
+              operation={operation}
+              onOperationChange={setOperation}
+              busy={busy}
+              submission={submission}
+              submit={submit}
+              recording={recording}
+            />
+          )}
+        </Stepper.Step>
+      </Stepper>
+      <StepButtons step={step} canGoNext={yamlDone} onMove={moveTo} />
+    </Stack>
+  );
+}
+
+/**
+ * YAML を書く手順。種類を選んでテンプレートを読み込み、エディタとフォームで同じマニフェストを編集する。
+ * フォームのフィールドで Enter を押しても送信しないよう、送信の form はこの手順に置かない。
+ */
+function YamlStep({
+  list,
+  selected,
+  onChoose,
+  template,
+  manifest,
+  onChange,
+}: {
+  list: KindList;
+  selected: ObjectKind | undefined;
+  onChoose: (kind: ObjectKind) => void;
+  template: KindTemplate;
+  manifest: string;
+  onChange: (manifest: string) => void;
+}) {
+  const schema = template.state === "loaded" ? template.schema : undefined;
+  return (
+    <Stack gap="md">
+      <KindPicker list={list} selected={selected} onChoose={onChoose} />
       {template.state === "loading" ? <Loading>テンプレートを取得中</Loading> : null}
       {template.state === "error" ? <Alert color="danger">{template.message}</Alert> : null}
       {selected ? (
         <Grid gap="md">
           <Grid.Col span={{ base: 12, md: 7 }}>
-            <Stack gap="md">
-              <Paper withBorder p="sm" radius="sm">
-                <form aria-label="送信" onSubmit={onSubmit}>
-                  <Stack gap="sm">
-                    <YamlEditor
-                      label="マニフェスト"
-                      value={manifest}
-                      onChange={setManifest}
-                      schema={schema}
-                      schemaId={kindKey(selected)}
-                    />
-                    <Group justify="space-between" align="flex-end" gap="sm">
-                      <OperationPicker value={operation} onChange={setOperation} />
-                      <Button
-                        type="submit"
-                        disabled={busy || submission.state === "submitting" || manifest.trim() === ""}
-                      >
-                        送信
-                      </Button>
-                    </Group>
-                    <RecordingNotice status={recording.status} stop={recording.stop} stopError={recording.stopError} />
-                  </Stack>
-                </form>
-              </Paper>
-              {canScale(selected) ? (
-                <ScaleForm
-                  manifest={manifest}
-                  disabled={busy || submission.state === "submitting"}
-                  onScale={(patch) => submit("patch", patch)}
-                />
-              ) : null}
-              <OverheadMeasure manifest={manifest} busy={recordingBusy} measurement={measurement} />
-            </Stack>
+            <Paper withBorder p="sm" radius="sm">
+              <YamlEditor
+                label="マニフェスト"
+                value={manifest}
+                onChange={onChange}
+                schema={schema}
+                schemaId={kindKey(selected)}
+              />
+            </Paper>
           </Grid.Col>
           <Grid.Col span={{ base: 12, md: 5 }}>
-            {/* フォームのフィールドで Enter を押しても送信しないよう、送信の form の外に置く。 */}
-            <ManifestForm label="フォーム" value={manifest} onChange={setManifest} schema={schema} />
+            <ManifestForm label="フォーム" value={manifest} onChange={onChange} schema={schema} />
           </Grid.Col>
         </Grid>
+      ) : null}
+    </Stack>
+  );
+}
+
+/**
+ * 送って記録する手順。選んだ操作で送り、記録の途中なら送信を待つ。replicas を持つ種類なら scale も送れる。
+ * 送信の進み具合と結果もここに出す。
+ */
+function SendStep({
+  selected,
+  manifest,
+  operation,
+  onOperationChange,
+  busy,
+  submission,
+  submit,
+  recording,
+}: {
+  selected: ObjectKind | undefined;
+  manifest: string;
+  operation: Operation;
+  onOperationChange: (op: Operation) => void;
+  busy: boolean;
+  submission: Submission;
+  submit: (operation: Operation, manifest: string, withoutRecording?: boolean) => void;
+  recording: ReturnType<typeof useRecording>;
+}) {
+  const sending = submission.state === "submitting";
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    submit(operation, manifest);
+  };
+  return (
+    <Stack gap="md">
+      <Paper withBorder p="sm" radius="sm">
+        <form aria-label="送信" onSubmit={onSubmit}>
+          <Stack gap="sm">
+            <Group justify="space-between" align="flex-end" gap="sm">
+              <OperationPicker value={operation} onChange={onOperationChange} />
+              <Button type="submit" disabled={busy || sending || manifest.trim() === ""}>
+                送信
+              </Button>
+            </Group>
+            <RecordingNotice status={recording.status} stop={recording.stop} stopError={recording.stopError} />
+          </Stack>
+        </form>
+      </Paper>
+      {selected && canScale(selected) ? (
+        <ScaleForm manifest={manifest} disabled={busy || sending} onScale={(patch) => submit("patch", patch)} />
       ) : null}
       <SubmissionView
         submission={submission}
         recording={recording.status}
         resendWithoutRecording={(s) => submit(s.operation, s.manifest, true)}
       />
+    </Stack>
+  );
+}
+
+/** 前と次の手順へ移るボタン。最初の手順に「戻る」はなく、最後の手順に「次へ」はない。 */
+function StepButtons({
+  step,
+  canGoNext,
+  onMove,
+}: {
+  step: number;
+  canGoNext: boolean;
+  onMove: (step: number) => void;
+}) {
+  return (
+    <Group justify="space-between" gap="sm">
+      {step > 0 ? (
+        <Button variant="default" onClick={() => onMove(step - 1)}>
+          戻る
+        </Button>
+      ) : (
+        <span />
+      )}
+      {step < lastStep ? (
+        <Button onClick={() => onMove(step + 1)} disabled={!canGoNext}>
+          次へ
+        </Button>
+      ) : null}
+    </Group>
+  );
+}
+
+/** 記録のしかたを選ぶ。関数ごとの記録の詳しさは、詳しく記録する関数のページで選ぶので、そこへのリンクを添える。 */
+function RecordingModePicker({ value, onChange }: { value: RecordingMode; onChange: (mode: RecordingMode) => void }) {
+  return (
+    <Stack gap="sm">
+      <Radio.Group
+        label="記録のしかた"
+        name="recording-mode"
+        value={value}
+        onChange={(v) => {
+          const mode = recordingModes.find((m) => m.value === v);
+          if (mode) {
+            onChange(mode.value);
+          }
+        }}
+      >
+        <Stack gap="sm" mt="xs">
+          {recordingModes.map((m) => (
+            <Radio key={m.value} value={m.value} label={m.label} description={m.note} />
+          ))}
+        </Stack>
+      </Radio.Group>
+      <Text size="sm" c="dimmed">
+        関数の値をどこまで詳しく記録するかは、
+        <Anchor component={Link} to="/detailed-functions" inherit>
+          詳しく記録する関数
+        </Anchor>
+        のページで選べます。
+      </Text>
     </Stack>
   );
 }
