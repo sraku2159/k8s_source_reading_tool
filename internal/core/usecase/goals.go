@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -77,7 +78,9 @@ func (s *Goals) List(ctx context.Context) ([]domain.Goal, error) {
 }
 
 // Update は、id のゴールを c の中身で置き換える。閉じた時刻は、Closed で前から閉じていれば前のまま、
-// 今閉じるなら今の時刻、Closed でなければ消す（開き直す）。知らない ID には domain.ErrNotFound を、
+// 今閉じるなら今の時刻、Closed でなければ消す（開き直す）。ブレークポイントの場所は c を使わず前のままにする（今のゴールの
+// ブレークポイントを置く・外すと GoalBreakpoints が書き換える。古い中身で置き換えて、置いた場所と食い違わないように）。
+// 知らない ID には domain.ErrNotFound を、
 // ゴールが domain.Goal.Validate を満たさないときはその誤り（domain.ErrInvalidArgument）を返す。
 func (s *Goals) Update(ctx context.Context, id domain.GoalID, c GoalChange) error {
 	s.mu.Lock()
@@ -89,6 +92,23 @@ func (s *Goals) Update(ctx context.Context, id domain.GoalID, c GoalChange) erro
 	g := c.Goal.Clone()
 	g.ID = id
 	g.ClosedAt = closedAt(prev.ClosedAt, c.Closed, s.now())
+	g.Breakpoints = prev.Breakpoints
+	if err := s.store.Update(ctx, g); err != nil {
+		return fmt.Errorf("goals: update %s: %w", id, err)
+	}
+	return nil
+}
+
+// editBreakpoints は、id のゴールのブレークポイントの場所を edit が返したものに置き換える（GoalBreakpoints が使う）。
+// edit には写した場所を渡す。知らない ID には domain.ErrNotFound を返す。
+func (s *Goals) editBreakpoints(ctx context.Context, id domain.GoalID, edit func([]domain.GoalBreakpoint) []domain.GoalBreakpoint) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g, err := s.store.Get(ctx, id)
+	if err != nil {
+		return fmt.Errorf("goals: goal %s: %w", id, err)
+	}
+	g.Breakpoints = edit(slices.Clone(g.Breakpoints))
 	if err := s.store.Update(ctx, g); err != nil {
 		return fmt.Errorf("goals: update %s: %w", id, err)
 	}

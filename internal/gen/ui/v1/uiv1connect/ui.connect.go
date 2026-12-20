@@ -230,6 +230,11 @@ const (
 	GoalServiceUpdateGoalProcedure = "/kaidoku.ui.v1.GoalService/UpdateGoal"
 	// GoalServiceDeleteGoalProcedure is the fully-qualified name of the GoalService's DeleteGoal RPC.
 	GoalServiceDeleteGoalProcedure = "/kaidoku.ui.v1.GoalService/DeleteGoal"
+	// GoalServiceOpenGoalProcedure is the fully-qualified name of the GoalService's OpenGoal RPC.
+	GoalServiceOpenGoalProcedure = "/kaidoku.ui.v1.GoalService/OpenGoal"
+	// GoalServiceGetCurrentGoalProcedure is the fully-qualified name of the GoalService's
+	// GetCurrentGoal RPC.
+	GoalServiceGetCurrentGoalProcedure = "/kaidoku.ui.v1.GoalService/GetCurrentGoal"
 	// EventServiceWatchEventsProcedure is the fully-qualified name of the EventService's WatchEvents
 	// RPC.
 	EventServiceWatchEventsProcedure = "/kaidoku.ui.v1.EventService/WatchEvents"
@@ -1413,9 +1418,10 @@ func (UnimplementedCaptureServiceHandler) LoadCaptureValue(context.Context, *con
 type BreakpointServiceClient interface {
 	// SetBreakpoint は、component の location にブレークポイントを置く。location は関数の名前か、ファイルと行を
 	// 指定する（どちらもなければ invalid_argument）。component が動いていなければ failed_precondition を返す。
+	// 今のゴール（GoalService.OpenGoal）があれば、その breakpoints に場所を足す。
 	SetBreakpoint(context.Context, *connect.Request[v1.SetBreakpointRequest]) (*connect.Response[v1.SetBreakpointResponse], error)
 	// ClearBreakpoint はブレークポイントを外す。そのコンポーネントの最後のものなら、デバッガも外す（止まっていれば
-	// 動き出す）。知らない ID には not_found を返す。
+	// 動き出す）。知らない ID には not_found を返す。今のゴールがあれば、その breakpoints から場所を外す。
 	ClearBreakpoint(context.Context, *connect.Request[v1.ClearBreakpointRequest]) (*connect.Response[v1.ClearBreakpointResponse], error)
 	// ListBreakpoints は、置いたブレークポイントを置いた順に、止まっているコンポーネントを名前の順に返す。
 	// ページを開き直したときに、イベントを待たずに表示を出すのに使う。
@@ -1525,9 +1531,10 @@ func (c *breakpointServiceClient) ContinueBreakpoint(ctx context.Context, req *c
 type BreakpointServiceHandler interface {
 	// SetBreakpoint は、component の location にブレークポイントを置く。location は関数の名前か、ファイルと行を
 	// 指定する（どちらもなければ invalid_argument）。component が動いていなければ failed_precondition を返す。
+	// 今のゴール（GoalService.OpenGoal）があれば、その breakpoints に場所を足す。
 	SetBreakpoint(context.Context, *connect.Request[v1.SetBreakpointRequest]) (*connect.Response[v1.SetBreakpointResponse], error)
 	// ClearBreakpoint はブレークポイントを外す。そのコンポーネントの最後のものなら、デバッガも外す（止まっていれば
-	// 動き出す）。知らない ID には not_found を返す。
+	// 動き出す）。知らない ID には not_found を返す。今のゴールがあれば、その breakpoints から場所を外す。
 	ClearBreakpoint(context.Context, *connect.Request[v1.ClearBreakpointRequest]) (*connect.Response[v1.ClearBreakpointResponse], error)
 	// ListBreakpoints は、置いたブレークポイントを置いた順に、止まっているコンポーネントを名前の順に返す。
 	// ページを開き直したときに、イベントを待たずに表示を出すのに使う。
@@ -2343,12 +2350,23 @@ type GoalServiceClient interface {
 	GetGoal(context.Context, *connect.Request[v1.GetGoalRequest]) (*connect.Response[v1.GetGoalResponse], error)
 	// ListGoals は、すべてのゴールを中身ごと、updated_at の新しいものから順に返す。
 	ListGoals(context.Context, *connect.Request[v1.ListGoalsRequest]) (*connect.Response[v1.ListGoalsResponse], error)
-	// UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at は使わない。
+	// UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints は使わない。
 	// closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
+	// breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。
 	// 知らない ID は not_found、中身の誤りは CreateGoal と同じく invalid_argument を返す。
 	UpdateGoal(context.Context, *connect.Request[v1.UpdateGoalRequest]) (*connect.Response[v1.UpdateGoalResponse], error)
 	// DeleteGoal はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID は not_found を返す。
 	DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error)
+	// OpenGoal は、id のゴールを今のゴールにし、置いたブレークポイントをそのゴールの breakpoints の場所だけにする
+	// （docs/decisions/0031-goal-store.md の案B）。ほかの場所のブレークポイントは外し、同じ場所のものは id ごと残す。
+	// 動いていないコンポーネントの場所は覚えておき、起動したときに置く。今置けなかった場所も覚えて breakpoints に入れ、
+	// failures に理由を入れる（ClearBreakpoint で外すと、ゴールからも外れる）。今のゴールがあるあいだは、BreakpointService の SetBreakpoint と ClearBreakpoint が、今のゴールの
+	// breakpoints も書き換える。今のゴールはバックエンドを起動し直すと消える。知らない ID は not_found を返す。
+	// ブレークポイントを使えない起動のしかたでは failed_precondition を返す。
+	OpenGoal(context.Context, *connect.Request[v1.OpenGoalRequest]) (*connect.Response[v1.OpenGoalResponse], error)
+	// GetCurrentGoal は今のゴールを返す。今のゴールがない（開いていない、消した、ブレークポイントを使えない起動のしかた）
+	// ときは goal を返さない。
+	GetCurrentGoal(context.Context, *connect.Request[v1.GetCurrentGoalRequest]) (*connect.Response[v1.GetCurrentGoalResponse], error)
 }
 
 // NewGoalServiceClient constructs a client for the kaidoku.ui.v1.GoalService service. By default,
@@ -2392,16 +2410,30 @@ func NewGoalServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(goalServiceMethods.ByName("DeleteGoal")),
 			connect.WithClientOptions(opts...),
 		),
+		openGoal: connect.NewClient[v1.OpenGoalRequest, v1.OpenGoalResponse](
+			httpClient,
+			baseURL+GoalServiceOpenGoalProcedure,
+			connect.WithSchema(goalServiceMethods.ByName("OpenGoal")),
+			connect.WithClientOptions(opts...),
+		),
+		getCurrentGoal: connect.NewClient[v1.GetCurrentGoalRequest, v1.GetCurrentGoalResponse](
+			httpClient,
+			baseURL+GoalServiceGetCurrentGoalProcedure,
+			connect.WithSchema(goalServiceMethods.ByName("GetCurrentGoal")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // goalServiceClient implements GoalServiceClient.
 type goalServiceClient struct {
-	createGoal *connect.Client[v1.CreateGoalRequest, v1.CreateGoalResponse]
-	getGoal    *connect.Client[v1.GetGoalRequest, v1.GetGoalResponse]
-	listGoals  *connect.Client[v1.ListGoalsRequest, v1.ListGoalsResponse]
-	updateGoal *connect.Client[v1.UpdateGoalRequest, v1.UpdateGoalResponse]
-	deleteGoal *connect.Client[v1.DeleteGoalRequest, v1.DeleteGoalResponse]
+	createGoal     *connect.Client[v1.CreateGoalRequest, v1.CreateGoalResponse]
+	getGoal        *connect.Client[v1.GetGoalRequest, v1.GetGoalResponse]
+	listGoals      *connect.Client[v1.ListGoalsRequest, v1.ListGoalsResponse]
+	updateGoal     *connect.Client[v1.UpdateGoalRequest, v1.UpdateGoalResponse]
+	deleteGoal     *connect.Client[v1.DeleteGoalRequest, v1.DeleteGoalResponse]
+	openGoal       *connect.Client[v1.OpenGoalRequest, v1.OpenGoalResponse]
+	getCurrentGoal *connect.Client[v1.GetCurrentGoalRequest, v1.GetCurrentGoalResponse]
 }
 
 // CreateGoal calls kaidoku.ui.v1.GoalService.CreateGoal.
@@ -2429,6 +2461,16 @@ func (c *goalServiceClient) DeleteGoal(ctx context.Context, req *connect.Request
 	return c.deleteGoal.CallUnary(ctx, req)
 }
 
+// OpenGoal calls kaidoku.ui.v1.GoalService.OpenGoal.
+func (c *goalServiceClient) OpenGoal(ctx context.Context, req *connect.Request[v1.OpenGoalRequest]) (*connect.Response[v1.OpenGoalResponse], error) {
+	return c.openGoal.CallUnary(ctx, req)
+}
+
+// GetCurrentGoal calls kaidoku.ui.v1.GoalService.GetCurrentGoal.
+func (c *goalServiceClient) GetCurrentGoal(ctx context.Context, req *connect.Request[v1.GetCurrentGoalRequest]) (*connect.Response[v1.GetCurrentGoalResponse], error) {
+	return c.getCurrentGoal.CallUnary(ctx, req)
+}
+
 // GoalServiceHandler is an implementation of the kaidoku.ui.v1.GoalService service.
 type GoalServiceHandler interface {
 	// CreateGoal はゴールを残し、その ID を返す。goal の id、closed_at、created_at、updated_at は使わず、closed なら
@@ -2440,12 +2482,23 @@ type GoalServiceHandler interface {
 	GetGoal(context.Context, *connect.Request[v1.GetGoalRequest]) (*connect.Response[v1.GetGoalResponse], error)
 	// ListGoals は、すべてのゴールを中身ごと、updated_at の新しいものから順に返す。
 	ListGoals(context.Context, *connect.Request[v1.ListGoalsRequest]) (*connect.Response[v1.ListGoalsResponse], error)
-	// UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at は使わない。
+	// UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints は使わない。
 	// closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
+	// breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。
 	// 知らない ID は not_found、中身の誤りは CreateGoal と同じく invalid_argument を返す。
 	UpdateGoal(context.Context, *connect.Request[v1.UpdateGoalRequest]) (*connect.Response[v1.UpdateGoalResponse], error)
 	// DeleteGoal はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID は not_found を返す。
 	DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error)
+	// OpenGoal は、id のゴールを今のゴールにし、置いたブレークポイントをそのゴールの breakpoints の場所だけにする
+	// （docs/decisions/0031-goal-store.md の案B）。ほかの場所のブレークポイントは外し、同じ場所のものは id ごと残す。
+	// 動いていないコンポーネントの場所は覚えておき、起動したときに置く。今置けなかった場所も覚えて breakpoints に入れ、
+	// failures に理由を入れる（ClearBreakpoint で外すと、ゴールからも外れる）。今のゴールがあるあいだは、BreakpointService の SetBreakpoint と ClearBreakpoint が、今のゴールの
+	// breakpoints も書き換える。今のゴールはバックエンドを起動し直すと消える。知らない ID は not_found を返す。
+	// ブレークポイントを使えない起動のしかたでは failed_precondition を返す。
+	OpenGoal(context.Context, *connect.Request[v1.OpenGoalRequest]) (*connect.Response[v1.OpenGoalResponse], error)
+	// GetCurrentGoal は今のゴールを返す。今のゴールがない（開いていない、消した、ブレークポイントを使えない起動のしかた）
+	// ときは goal を返さない。
+	GetCurrentGoal(context.Context, *connect.Request[v1.GetCurrentGoalRequest]) (*connect.Response[v1.GetCurrentGoalResponse], error)
 }
 
 // NewGoalServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -2485,6 +2538,18 @@ func NewGoalServiceHandler(svc GoalServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(goalServiceMethods.ByName("DeleteGoal")),
 		connect.WithHandlerOptions(opts...),
 	)
+	goalServiceOpenGoalHandler := connect.NewUnaryHandler(
+		GoalServiceOpenGoalProcedure,
+		svc.OpenGoal,
+		connect.WithSchema(goalServiceMethods.ByName("OpenGoal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	goalServiceGetCurrentGoalHandler := connect.NewUnaryHandler(
+		GoalServiceGetCurrentGoalProcedure,
+		svc.GetCurrentGoal,
+		connect.WithSchema(goalServiceMethods.ByName("GetCurrentGoal")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/kaidoku.ui.v1.GoalService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GoalServiceCreateGoalProcedure:
@@ -2497,6 +2562,10 @@ func NewGoalServiceHandler(svc GoalServiceHandler, opts ...connect.HandlerOption
 			goalServiceUpdateGoalHandler.ServeHTTP(w, r)
 		case GoalServiceDeleteGoalProcedure:
 			goalServiceDeleteGoalHandler.ServeHTTP(w, r)
+		case GoalServiceOpenGoalProcedure:
+			goalServiceOpenGoalHandler.ServeHTTP(w, r)
+		case GoalServiceGetCurrentGoalProcedure:
+			goalServiceGetCurrentGoalHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -2524,6 +2593,14 @@ func (UnimplementedGoalServiceHandler) UpdateGoal(context.Context, *connect.Requ
 
 func (UnimplementedGoalServiceHandler) DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.GoalService.DeleteGoal is not implemented"))
+}
+
+func (UnimplementedGoalServiceHandler) OpenGoal(context.Context, *connect.Request[v1.OpenGoalRequest]) (*connect.Response[v1.OpenGoalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.GoalService.OpenGoal is not implemented"))
+}
+
+func (UnimplementedGoalServiceHandler) GetCurrentGoal(context.Context, *connect.Request[v1.GetCurrentGoalRequest]) (*connect.Response[v1.GetCurrentGoalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.GoalService.GetCurrentGoal is not implemented"))
 }
 
 // EventServiceClient is a client for the kaidoku.ui.v1.EventService service.

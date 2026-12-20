@@ -15,7 +15,7 @@ import (
 )
 
 // Breakpoints は、ブレークポイントを置き、外し、止まったコンポーネントのスタックと値を見て、続きを実行する
-// （usecase.Breakpoints が満たす）。
+// （usecase.Breakpoints と、置く・外すを今のゴールに残す usecase.GoalBreakpoints が満たす）。
 type Breakpoints interface {
 	Set(ctx context.Context, component domain.ComponentName, loc domain.Location) (usecase.BreakpointInfo, error)
 	Clear(ctx context.Context, id domain.BreakpointID) error
@@ -26,7 +26,10 @@ type Breakpoints interface {
 	Continue(ctx context.Context, component domain.ComponentName) error
 }
 
-var _ Breakpoints = (*usecase.Breakpoints)(nil)
+var (
+	_ Breakpoints = (*usecase.Breakpoints)(nil)
+	_ Breakpoints = (*usecase.GoalBreakpoints)(nil)
+)
 
 // breakpointService は BreakpointService の実装。
 type breakpointService struct {

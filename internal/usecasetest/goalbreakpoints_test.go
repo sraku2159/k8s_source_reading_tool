@@ -1,0 +1,311 @@
+package usecasetest_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"sync"
+	"testing"
+
+	goalstorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/goalstore/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+)
+
+const scheduler = domain.ComponentName("kube-scheduler")
+
+var (
+	gbSync      = domain.Location{File: "pkg/controller/deployment/sync.go", Line: 42}
+	gbSchedule  = domain.Location{Function: "schedulePod"}
+	gbEtcdPut   = domain.Location{Function: "put"}
+	gbScheduler = domain.Process{Component: scheduler, PID: 30}
+)
+
+// goalBreakpointsSetup は、kube-controller-manager と etcd が動いているクラスタの GoalBreakpoints と、その部品。
+type goalBreakpointsSetup struct {
+	*breakpointsSetup
+	gb    *usecase.GoalBreakpoints
+	goals *usecase.Goals
+	store *failingGoalStore
+}
+
+// failingGoalStore は、fail が立っているあいだ Update に失敗する置き場。
+type failingGoalStore struct {
+	*goalstorefake.Store
+	mu   sync.Mutex
+	fail error
+}
+
+func (f *failingGoalStore) Update(ctx context.Context, g domain.Goal) error {
+	f.mu.Lock()
+	err := f.fail
+	f.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return f.Store.Update(ctx, g)
+}
+
+func (f *failingGoalStore) failWith(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fail = err
+}
+
+func newGoalBreakpointsSetup(t *testing.T) *goalBreakpointsSetup {
+	t.Helper()
+	store := &failingGoalStore{Store: goalstorefake.New()}
+	goals, err := usecase.NewGoals(usecase.GoalsConfig{Store: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newBreakpointsSetup(t)
+	gb, err := usecase.NewGoalBreakpoints(usecase.GoalBreakpointsConfig{Goals: goals, Breakpoints: b.b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &goalBreakpointsSetup{breakpointsSetup: b, gb: gb, goals: goals, store: store}
+}
+
+// createGoal は、bps の場所を持つゴールを作って ID を返す。
+func (s *goalBreakpointsSetup) createGoal(t *testing.T, title string, bps ...domain.GoalBreakpoint) domain.GoalID {
+	t.Helper()
+	id, err := s.goals.Create(t.Context(), usecase.GoalChange{Goal: domain.Goal{Title: title, Breakpoints: bps}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// goalPlaces は、ゴールに残ったブレークポイントの場所を返す。
+func (s *goalBreakpointsSetup) goalPlaces(t *testing.T, id domain.GoalID) []domain.GoalBreakpoint {
+	t.Helper()
+	g, err := s.goals.Get(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g.Breakpoints
+}
+
+func places(infos []usecase.BreakpointInfo) []domain.GoalBreakpoint {
+	out := make([]domain.GoalBreakpoint, len(infos))
+	for i, b := range infos {
+		out[i] = domain.GoalBreakpoint{Component: b.Component, Location: b.Location}
+	}
+	return out
+}
+
+func TestNewGoalBreakpointsRequiresInputs(t *testing.T) {
+	if _, err := usecase.NewGoalBreakpoints(usecase.GoalBreakpointsConfig{}); err == nil {
+		t.Error("NewGoalBreakpoints without inputs: got nil error, want an error")
+	}
+}
+
+// ゴールを開くと、ブレークポイントがそのゴールの場所だけになる。同じ場所のものは ID ごと残り、ほかは外れ、動いていない
+// コンポーネントの場所は覚えておいて、起動したときに置く。
+func TestGoalBreakpointsOpenReplaces(t *testing.T) {
+	s := newGoalBreakpointsSetup(t)
+	ctx := t.Context()
+	kept := s.set(t, kcm, gbSync)
+	s.set(t, etcd, gbEtcdPut)
+	want := []domain.GoalBreakpoint{{Component: kcm, Location: gbSync}, {Component: scheduler, Location: gbSchedule}}
+	id := s.createGoal(t, "Deployment から Pod ができるまで", want...)
+
+	opened, err := s.gb.Open(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := places(opened.Breakpoints); !slices.Equal(got, want) {
+		t.Fatalf("opened breakpoints = %+v, want %+v", got, want)
+	}
+	if len(opened.Failed) != 0 {
+		t.Fatalf("Failed = %+v, want none", opened.Failed)
+	}
+	if opened.Breakpoints[0].ID != kept.ID {
+		t.Errorf("breakpoint at the same place: ID = %s, want the kept %s", opened.Breakpoints[0].ID, kept.ID)
+	}
+	if got := places(s.gb.List()); !slices.Equal(got, want) {
+		t.Errorf("List = %+v, want %+v", got, want)
+	}
+	if _, detaches := s.counting.counts(); detaches != 1 {
+		t.Errorf("detaches = %d, want 1 (only etcd loses all its breakpoints)", detaches)
+	}
+	if cur, ok, err := s.gb.Current(ctx); err != nil || !ok || cur.ID != id {
+		t.Errorf("Current = %s, %v, %v; want %s", cur.ID, ok, err, id)
+	}
+
+	// kube-scheduler が起動すると、覚えておいた場所に置く。
+	s.targets.set(bpKCM, bpEtcd, gbScheduler)
+	if err := s.b.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !s.counting.placedOn(gbScheduler) {
+		t.Error("the scheduler's breakpoint was not placed after it started")
+	}
+}
+
+// 今のゴールがあるあいだは、置く・外すがゴールの場所にも残る。同じ場所にほかのブレークポイントが残っていれば外さない。
+// ゴールの書き換え（Goals.Update）は、ブレークポイントの場所を前のままにする。
+func TestGoalBreakpointsSetAndClearRecord(t *testing.T) {
+	s := newGoalBreakpointsSetup(t)
+	ctx := t.Context()
+	id := s.createGoal(t, "Pod を割り当てるまで")
+	if _, err := s.gb.Open(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	first, err := s.gb.Set(ctx, kcm, gbSync)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.gb.Set(ctx, kcm, gbSync)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []domain.GoalBreakpoint{{Component: kcm, Location: gbSync}}
+	if got := s.goalPlaces(t, id); !slices.Equal(got, want) {
+		t.Fatalf("goal places after two Sets at one place = %+v, want %+v", got, want)
+	}
+	if err := s.goals.Update(ctx, id, usecase.GoalChange{Goal: domain.Goal{Title: "Pod を割り当てるまで（直した）"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.goalPlaces(t, id); !slices.Equal(got, want) {
+		t.Fatalf("goal places after Update = %+v, want %+v (kept)", got, want)
+	}
+	if err := s.gb.Clear(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.goalPlaces(t, id); !slices.Equal(got, want) {
+		t.Fatalf("goal places while another breakpoint remains = %+v, want %+v", got, want)
+	}
+	if err := s.gb.Clear(ctx, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.goalPlaces(t, id); len(got) != 0 {
+		t.Fatalf("goal places after clearing all = %+v, want none", got)
+	}
+}
+
+// 今のゴールがなければ、置く・外すはゴールに触らない。ゴールを切り替えると、前のゴールには書き込まない。
+func TestGoalBreakpointsOnlyCurrentGoalRecords(t *testing.T) {
+	s := newGoalBreakpointsSetup(t)
+	ctx := t.Context()
+	before := s.createGoal(t, "前のゴール")
+	if _, err := s.gb.Set(ctx, kcm, gbSync); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.goalPlaces(t, before); len(got) != 0 {
+		t.Fatalf("goal places with no current goal = %+v, want none", got)
+	}
+	if _, err := s.gb.Open(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	after := s.createGoal(t, "次のゴール")
+	if _, err := s.gb.Open(ctx, after); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.gb.Set(ctx, etcd, gbEtcdPut); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.goalPlaces(t, before); len(got) != 0 {
+		t.Errorf("previous goal places = %+v, want none", got)
+	}
+	if got, want := s.goalPlaces(t, after), []domain.GoalBreakpoint{{Component: etcd, Location: gbEtcdPut}}; !slices.Equal(got, want) {
+		t.Errorf("current goal places = %+v, want %+v", got, want)
+	}
+}
+
+// 知らないゴールは開けず、今のゴールも変わらない。今のゴールを消すと、今のゴールはなくなり、置くことはそのままできる。
+func TestGoalBreakpointsMissingGoal(t *testing.T) {
+	s := newGoalBreakpointsSetup(t)
+	ctx := t.Context()
+	id := s.createGoal(t, "消すゴール")
+	if _, err := s.gb.Open(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.gb.Open(ctx, "goal-404"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Open(unknown) error = %v, want ErrNotFound", err)
+	}
+	if cur, ok, _ := s.gb.Current(ctx); !ok || cur.ID != id {
+		t.Fatalf("Current after a failed Open = %s, %v; want %s", cur.ID, ok, id)
+	}
+	if err := s.goals.Delete(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	info, err := s.gb.Set(ctx, kcm, gbSync)
+	if err != nil {
+		t.Fatalf("Set after the current goal was deleted: %v", err)
+	}
+	if err := s.gb.Clear(ctx, info.ID); err != nil {
+		t.Fatalf("Clear after the current goal was deleted: %v", err)
+	}
+	if _, ok, err := s.gb.Current(ctx); ok || err != nil {
+		t.Fatalf("Current after delete = %v, %v; want no goal", ok, err)
+	}
+}
+
+// 今置けない場所（取り付けられないプロセス）は Failed に理由が入り、ほかの場所は置く。置けなかった場所も覚えて
+// Breakpoints に入り、Clear で外すとゴールからも外れる。
+func TestGoalBreakpointsOpenReportsFailures(t *testing.T) {
+	s := newGoalBreakpointsSetup(t)
+	ctx := t.Context()
+	s.targets.set(bpKCM, domain.Process{Component: etcd, PID: 99})
+	bad := domain.GoalBreakpoint{Component: etcd, Location: gbEtcdPut}
+	good := domain.GoalBreakpoint{Component: kcm, Location: gbSync}
+	id := s.createGoal(t, "置けない場所があるゴール", bad, good)
+	opened, err := s.gb.Open(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := places(opened.Breakpoints); !slices.Equal(got, []domain.GoalBreakpoint{bad, good}) {
+		t.Errorf("breakpoints = %+v, want both remembered", got)
+	}
+	if len(opened.Failed) != 1 || opened.Failed[0].Place != bad || !errors.Is(opened.Failed[0].Err, domain.ErrNotFound) {
+		t.Errorf("Failed = %+v, want %+v with ErrNotFound", opened.Failed, bad)
+	}
+	if !s.counting.placedOn(bpKCM) {
+		t.Error("the placeable breakpoint was not placed")
+	}
+	if err := s.gb.Clear(ctx, opened.Breakpoints[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.goalPlaces(t, id); !slices.Equal(got, []domain.GoalBreakpoint{good}) {
+		t.Errorf("goal places after clearing the failed one = %+v, want only %+v", got, good)
+	}
+}
+
+// 動いていないあいだに覚えた場所も、起動して置くときに、観測する箇所と同じ行かを確かめる。
+func TestGoalBreakpointsOverlapsAfterStart(t *testing.T) {
+	s := newGoalBreakpointsSetup(t)
+	ctx := t.Context()
+	s.targets.set(bpEtcd)
+	line := domain.Location{File: bpLineProbe.File, Line: bpLineProbe.Line}
+	id := s.createGoal(t, "観測する箇所と同じ行", domain.GoalBreakpoint{Component: kcm, Location: line})
+	if _, err := s.gb.Open(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	s.targets.set(bpKCM, bpEtcd)
+	if err := s.b.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := s.gb.List()
+	if len(got) != 1 || !slices.Equal(got[0].Overlaps, []domain.ProbeID{bpLineProbe.ID}) {
+		t.Errorf("List = %+v, want one overlapping %s", got, bpLineProbe.ID)
+	}
+}
+
+// ゴールの記録を書き換えられないときは、置いたブレークポイントを外して誤りを返す。
+func TestGoalBreakpointsSetRollsBack(t *testing.T) {
+	s := newGoalBreakpointsSetup(t)
+	ctx := t.Context()
+	id := s.createGoal(t, "書けなくなるゴール")
+	if _, err := s.gb.Open(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	s.store.failWith(errors.New("disk full"))
+	if _, err := s.gb.Set(ctx, kcm, gbSync); err == nil {
+		t.Fatal("Set with a failing store: got nil error")
+	}
+	if got := s.gb.List(); len(got) != 0 {
+		t.Errorf("List after a rolled-back Set = %+v, want none", got)
+	}
+}

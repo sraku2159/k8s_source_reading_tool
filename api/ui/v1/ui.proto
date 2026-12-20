@@ -155,9 +155,10 @@ service CaptureService {
 service BreakpointService {
   // SetBreakpoint は、component の location にブレークポイントを置く。location は関数の名前か、ファイルと行を
   // 指定する（どちらもなければ invalid_argument）。component が動いていなければ failed_precondition を返す。
+  // 今のゴール（GoalService.OpenGoal）があれば、その breakpoints に場所を足す。
   rpc SetBreakpoint(SetBreakpointRequest) returns (SetBreakpointResponse);
   // ClearBreakpoint はブレークポイントを外す。そのコンポーネントの最後のものなら、デバッガも外す（止まっていれば
-  // 動き出す）。知らない ID には not_found を返す。
+  // 動き出す）。知らない ID には not_found を返す。今のゴールがあれば、その breakpoints から場所を外す。
   rpc ClearBreakpoint(ClearBreakpointRequest) returns (ClearBreakpointResponse);
   // ListBreakpoints は、置いたブレークポイントを置いた順に、止まっているコンポーネントを名前の順に返す。
   // ページを開き直したときに、イベントを待たずに表示を出すのに使う。
@@ -267,12 +268,23 @@ service GoalService {
   rpc GetGoal(GetGoalRequest) returns (GetGoalResponse);
   // ListGoals は、すべてのゴールを中身ごと、updated_at の新しいものから順に返す。
   rpc ListGoals(ListGoalsRequest) returns (ListGoalsResponse);
-  // UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at は使わない。
+  // UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints は使わない。
   // closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
+  // breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。
   // 知らない ID は not_found、中身の誤りは CreateGoal と同じく invalid_argument を返す。
   rpc UpdateGoal(UpdateGoalRequest) returns (UpdateGoalResponse);
   // DeleteGoal はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID は not_found を返す。
   rpc DeleteGoal(DeleteGoalRequest) returns (DeleteGoalResponse);
+  // OpenGoal は、id のゴールを今のゴールにし、置いたブレークポイントをそのゴールの breakpoints の場所だけにする
+  // （docs/decisions/0031-goal-store.md の案B）。ほかの場所のブレークポイントは外し、同じ場所のものは id ごと残す。
+  // 動いていないコンポーネントの場所は覚えておき、起動したときに置く。今置けなかった場所も覚えて breakpoints に入れ、
+  // failures に理由を入れる（ClearBreakpoint で外すと、ゴールからも外れる）。今のゴールがあるあいだは、BreakpointService の SetBreakpoint と ClearBreakpoint が、今のゴールの
+  // breakpoints も書き換える。今のゴールはバックエンドを起動し直すと消える。知らない ID は not_found を返す。
+  // ブレークポイントを使えない起動のしかたでは failed_precondition を返す。
+  rpc OpenGoal(OpenGoalRequest) returns (OpenGoalResponse);
+  // GetCurrentGoal は今のゴールを返す。今のゴールがない（開いていない、消した、ブレークポイントを使えない起動のしかた）
+  // ときは goal を返さない。
+  rpc GetCurrentGoal(GetCurrentGoalRequest) returns (GetCurrentGoalResponse);
 }
 
 // EventService は、UI へのイベントの配信。ブラウザのタブごとに1本の流れを張り、イベントの種類で分ける
@@ -1316,6 +1328,30 @@ message DeleteGoalRequest {
   string id = 1;
 }
 message DeleteGoalResponse {}
+
+message OpenGoalRequest {
+  string id = 1;
+}
+message OpenGoalResponse {
+  Goal goal = 1;
+  // breakpoints は、goal.breakpoints の場所のブレークポイント。goal.breakpoints の順。動いていないコンポーネントの場所と、
+  // 今置けなかった場所も入る。
+  repeated Breakpoint breakpoints = 2;
+  // failures は、今置けなかった goal.breakpoints の場所。
+  repeated GoalBreakpointFailure failures = 3;
+}
+// GoalBreakpointFailure は、ゴールを開いたときに置けなかったブレークポイントの場所と、その理由。
+message GoalBreakpointFailure {
+  GoalBreakpoint breakpoint = 1;
+  // message は、置けなかった理由（表示用）。
+  string message = 2;
+}
+
+message GetCurrentGoalRequest {}
+message GetCurrentGoalResponse {
+  // goal は今のゴール。今のゴールがなければ返さない。
+  Goal goal = 1;
+}
 
 message GetLineInfoRequest {
   string component = 1;

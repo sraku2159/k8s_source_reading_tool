@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -8,8 +9,11 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
+	publisherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/fake"
 	goalstorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/goalstore/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
@@ -161,5 +165,117 @@ func TestGoalsNotConfigured(t *testing.T) {
 		if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Errorf("%s: err = %v, want failed_precondition", name, err)
 		}
+	}
+}
+
+// ゴールを開くと、ブレークポイントがそのゴールの場所に置き直され、今のゴールとして返り、置く・外すがゴールに残る。
+// ブレークポイントを使えないときは開けず、今のゴールもない。
+func TestGoalServiceOpenGoal(t *testing.T) {
+	kcm := domain.Process{Component: "kube-controller-manager", PID: 10}
+	breakpoints, err := usecase.NewBreakpoints(usecase.BreakpointsConfig{
+		// etcd のプロセスはデバッガが知らないので、取り付けられない。
+		Debugger: debuggerfake.New(kcm), Targets: targets{{Process: kcm}, {Process: domain.Process{Component: "etcd", PID: 99}}}, Events: publisherfake.New(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = breakpoints.Close(context.Background()) })
+	goals, err := usecase.NewGoals(usecase.GoalsConfig{Store: goalstorefake.New()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := usecase.NewGoalBreakpoints(usecase.GoalBreakpointsConfig{Goals: goals, Breakpoints: breakpoints})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newFixtureWith(t, nil, func(c *httpapi.Config) {
+		c.Goals = goals
+		c.Breakpoints = current
+		c.CurrentGoal = current
+	})
+	client, bps := f.goalClient(), f.breakpointClient()
+	ctx := t.Context()
+
+	if got, err := client.GetCurrentGoal(ctx, connect.NewRequest(&uiv1.GetCurrentGoalRequest{})); err != nil || got.Msg.GetGoal() != nil {
+		t.Fatalf("GetCurrentGoal before opening = %v, %v; want no goal", got.Msg.GetGoal(), err)
+	}
+	syncBP := &uiv1.GoalBreakpoint{Component: string(kcm.Component), Location: &uiv1.BreakpointLocation{File: "pkg/controller/deployment/sync.go", Line: 42}}
+	bad := &uiv1.GoalBreakpoint{Component: "etcd", Location: &uiv1.BreakpointLocation{Function: "put"}}
+	created, err := client.CreateGoal(ctx, connect.NewRequest(&uiv1.CreateGoalRequest{Goal: &uiv1.Goal{
+		Title: "Deployment から Pod ができるまで", Breakpoints: []*uiv1.GoalBreakpoint{syncBP},
+	}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.Msg.GetId()
+	opened, err := client.OpenGoal(ctx, connect.NewRequest(&uiv1.OpenGoalRequest{Id: id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := opened.Msg.GetBreakpoints(); len(got) != 1 || got[0].GetComponent() != syncBP.GetComponent() || got[0].GetLocation().GetLine() != 42 {
+		t.Errorf("opened breakpoints = %v, want one at sync.go:42", got)
+	}
+	if opened.Msg.GetGoal().GetId() != id || len(opened.Msg.GetFailures()) != 0 {
+		t.Errorf("opened = %v, want goal %s with no failures", opened.Msg, id)
+	}
+	if got, err := client.GetCurrentGoal(ctx, connect.NewRequest(&uiv1.GetCurrentGoalRequest{})); err != nil || got.Msg.GetGoal().GetId() != id {
+		t.Errorf("GetCurrentGoal = %v, %v; want %s", got.Msg.GetGoal(), err, id)
+	}
+	if _, err := bps.SetBreakpoint(ctx, connect.NewRequest(&uiv1.SetBreakpointRequest{
+		Component: string(kcm.Component), Location: &uiv1.BreakpointLocation{Function: "syncDeployment"},
+	})); err != nil {
+		t.Fatal(err)
+	}
+	got, err := client.GetGoal(ctx, connect.NewRequest(&uiv1.GetGoalRequest{Id: id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(got.Msg.GetGoal().GetBreakpoints()); n != 2 {
+		t.Errorf("goal breakpoints after SetBreakpoint = %d, want 2", n)
+	}
+	// UpdateGoal は breakpoints を使わない。
+	if _, err := client.UpdateGoal(ctx, connect.NewRequest(&uiv1.UpdateGoalRequest{Goal: &uiv1.Goal{
+		Id: id, Title: "直したゴール", Breakpoints: []*uiv1.GoalBreakpoint{bad},
+	}})); err != nil {
+		t.Fatal(err)
+	}
+	got, err = client.GetGoal(ctx, connect.NewRequest(&uiv1.GetGoalRequest{Id: id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(got.Msg.GetGoal().GetBreakpoints()); n != 2 {
+		t.Errorf("goal breakpoints after UpdateGoal = %d, want 2 (kept)", n)
+	}
+	if _, err := client.OpenGoal(ctx, connect.NewRequest(&uiv1.OpenGoalRequest{Id: "goal-404"})); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("OpenGoal(unknown) = %v, want not_found", err)
+	}
+	if _, err := client.OpenGoal(ctx, connect.NewRequest(&uiv1.OpenGoalRequest{})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("OpenGoal without id = %v, want invalid_argument", err)
+	}
+
+	// 置けない場所は failures に入る。
+	other, err := client.CreateGoal(ctx, connect.NewRequest(&uiv1.CreateGoalRequest{Goal: &uiv1.Goal{
+		Title: "etcd に書くところ", Breakpoints: []*uiv1.GoalBreakpoint{bad},
+	}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed, err := client.OpenGoal(ctx, connect.NewRequest(&uiv1.OpenGoalRequest{Id: other.Msg.GetId()}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := failed.Msg.GetFailures(); len(f) != 1 || !proto.Equal(f[0].GetBreakpoint(), bad) || f[0].GetMessage() == "" {
+		t.Errorf("failures = %v, want one for %v with a message", f, bad)
+	}
+	if got := failed.Msg.GetBreakpoints(); len(got) != 1 || got[0].GetComponent() != "etcd" {
+		t.Errorf("breakpoints after opening a goal that cannot be placed = %v, want the etcd one remembered", got)
+	}
+
+	noBreakpoints := newGoalClient(t, time.Now())
+	if _, err := noBreakpoints.OpenGoal(ctx, connect.NewRequest(&uiv1.OpenGoalRequest{Id: id})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("OpenGoal without breakpoints = %v, want failed_precondition", err)
+	}
+	if got, err := noBreakpoints.GetCurrentGoal(ctx, connect.NewRequest(&uiv1.GetCurrentGoalRequest{})); err != nil || got.Msg.GetGoal() != nil {
+		t.Errorf("GetCurrentGoal without breakpoints = %v, %v; want no goal", got.Msg.GetGoal(), err)
 	}
 }
