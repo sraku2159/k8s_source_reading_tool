@@ -61,3 +61,27 @@ func TestEventObjectsSkipsLostEvents(t *testing.T) {
 		t.Errorf("observedObjects = %v", got)
 	}
 }
+
+// 詳しく記録する関数の中を観測する定義だけを DetailFull にする（#598）。コンポーネントが違えば変えない。元の定義は
+// 書き換えない。
+func TestWithDetailedFunctions(t *testing.T) {
+	probes := []domain.Probe{
+		{ID: "entry", Function: "p.sync", Detail: domain.DetailStep},
+		{ID: "line", Function: "p.sync", File: "p/sync.go", Line: 10, Detail: domain.DetailStep},
+		{ID: "other", Function: "p.other", Detail: domain.DetailStep},
+	}
+	detailed := []domain.DetailedFunction{{Component: "kcm", Function: "p.sync"}, {Component: "sched", Function: "p.other"}}
+	got := withDetailedFunctions(probes, "kcm", detailed)
+	want := []domain.DetailLevel{domain.DetailFull, domain.DetailFull, domain.DetailStep}
+	for i, p := range got {
+		if p.Detail != want[i] {
+			t.Errorf("probe %s: Detail = %q, want %q", p.ID, p.Detail, want[i])
+		}
+	}
+	if probes[0].Detail != domain.DetailStep {
+		t.Error("withDetailedFunctions changed its input")
+	}
+	if got := withDetailedFunctions(probes, "kcm", nil); got[0].Detail != domain.DetailStep {
+		t.Errorf("without detailed functions: Detail = %q, want step", got[0].Detail)
+	}
+}

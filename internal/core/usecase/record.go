@@ -138,7 +138,29 @@ func (r *Recorder) probesFor(ctx context.Context, t Target) ([]domain.Probe, err
 	if err != nil {
 		return nil, fmt.Errorf("probes for %s: %w", t.Process.Component, err)
 	}
-	return moved, nil
+	var detailed []domain.DetailedFunction
+	if r.detailed != nil {
+		detailed = r.detailed.List()
+	}
+	return withDetailedFunctions(moved, t.Process.Component, detailed), nil
+}
+
+// withDetailedFunctions は、probes のうち、component の詳しく記録する関数の中を観測する定義の Detail を
+// domain.DetailFull にした新しいスライスを返す。Tracer はその観測で値を深く写す（#598）。probes は書き換えない。
+// 純粋な関数。
+func withDetailedFunctions(probes []domain.Probe, component domain.ComponentName, detailed []domain.DetailedFunction) []domain.Probe {
+	keys := map[domain.DetailedFunctionKey]bool{}
+	for _, f := range detailed {
+		keys[f.Key()] = true
+	}
+	out := make([]domain.Probe, len(probes))
+	for i, p := range probes {
+		if keys[domain.DetailedFunctionKey{Component: component, Function: p.Function}] {
+			p.Detail = domain.DetailFull
+		}
+		out[i] = p
+	}
+	return out
 }
 
 // Target は、追跡するプロセスと、その観測する箇所を引くソースの参照先。

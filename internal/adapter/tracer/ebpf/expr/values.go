@@ -29,6 +29,8 @@ const (
 	reasonBudget     = "too many values to read at this address"
 	reasonMemory     = "could not read memory"
 	reasonTruncated  = "beyond the first 512 bytes recorded"
+	// reasonDeepTruncated は、深く写したとき（deep.go）に、写したバイトの先にある部分の理由。
+	reasonDeepTruncated = "beyond the bytes recorded"
 	// reasonBoundary は、interface の中身の型の大きさが読めず、中身を次の 4 KiB の境目までしか写さなかったとき
 	// （BytesToBoundary）に、その先にある部分の理由。
 	reasonBoundary = "beyond the bytes recorded up to a 4 KiB boundary (the size in the type descriptor could not be read)"
@@ -37,6 +39,8 @@ const (
 type framePlan struct {
 	bin  *binfo.Binary
 	vars []varPlan
+	// deep は、詳しく記録する関数の観測で、指す先を深く写したか（deep.go）。値をほどく深さも変える。
+	deep bool
 	// stackLo と stackHi は、観測した goroutine のスタックの範囲（runtime.g の stack.lo と stack.hi）を置いた場所。
 	// 値の空間を決めるのに使う（docs/experiments/0027-memory-space.md の案B）。
 	stackLo, stackHi leafRef
@@ -56,6 +60,12 @@ type varPlan struct {
 	elem   leafRef // interface の中身がポインタの形の型のとき、その先のバイト（文字列の番号）
 	// where は、変数そのものがある場所。レジスタか、番地を置いた場所か、分からないか。
 	where varWhere
+	// base と count は、1段先をたどったときの、指す先の番地とスライスの長さを置いた場所（深く写すときに使う）。
+	base, count leafRef
+	// more は、深く写すときに target の続きを写した文字列の番号（MaxBytes ずつ）。kids は、写した先の中の
+	// ポインタ、文字列、スライスをさらにたどった結果（deep.go）。
+	more []leafRef
+	kids []*kidPlan
 }
 
 // varWhere は、変数そのものがある場所。inReg なら全体がレジスタにあり、そうでなく addr.none でなければ、
@@ -74,8 +84,8 @@ type vpart struct {
 }
 
 // frameValues は、vars の値を読む手順を足す。上限に収まらない変数は、その変数の命令を取り消して読めない値にする。
-func (c *compiler) frameValues(vars []binfo.Var) {
-	fp := &framePlan{bin: c.b}
+func (c *compiler) frameValues(vars []binfo.Var, deep bool) {
+	fp := &framePlan{bin: c.b, deep: deep}
 	saved := c.reads
 	fp.stackLo, fp.stackHi = c.planStack()
 	for _, v := range vars {
@@ -86,16 +96,16 @@ func (c *compiler) frameValues(vars []binfo.Var) {
 		if v.LocErr != nil {
 			vp.reason = reasonNoLocation
 		} else {
-			nOps, nSlots, nStrings, nKeys := len(c.p.Ops), c.p.NumSlots, c.p.NumStrings, len(c.keys)
+			m := c.mark()
 			if err := c.planValue(&vp, v); err != nil {
-				for _, k := range c.keys[nKeys:] {
-					delete(c.memo, k)
-				}
-				c.p.Ops, c.p.NumSlots, c.p.NumStrings, c.keys = c.p.Ops[:nOps], nSlots, nStrings, c.keys[:nKeys]
+				c.undo(m)
 				vp = varPlan{name: vp.name, t: vp.t, param: v.Param, reason: reasonBudget}
 			}
 		}
 		fp.vars = append(fp.vars, vp)
+	}
+	if deep {
+		c.planDeep(fp)
 	}
 	c.reads = saved
 	c.p.frame = fp
@@ -154,16 +164,13 @@ func (c *compiler) planStack() (lo, hi leafRef) {
 		return none, none
 	}
 	c.reads = 0
-	nOps, nSlots, nKeys := len(c.p.Ops), c.p.NumSlots, len(c.keys)
+	m := c.mark()
 	g, err1 := c.emit(Op{Code: OpReg, A: uint8(c.b.Arch.GReg())})
 	l, err2 := c.emit(Op{Code: OpLoad, A: g, Imm: f.Offset, Size: 8})
 	h, err3 := c.emit(Op{Code: OpLoad, A: g, Imm: f.Offset + 8, Size: 8})
 	c.reads = 0
 	if err1 != nil || err2 != nil || err3 != nil {
-		for _, k := range c.keys[nKeys:] {
-			delete(c.memo, k)
-		}
-		c.p.Ops, c.p.NumSlots, c.keys = c.p.Ops[:nOps], nSlots, c.keys[:nKeys]
+		c.undo(m)
 		return none, none
 	}
 	return leafRef{slot: l}, leafRef{slot: h}
@@ -206,7 +213,10 @@ func (c *compiler) planFollow(vp *varPlan, x val) error {
 		return err
 	}
 	s, err := c.emit(Op{Code: OpBytes, A: addr.slot, B: size.slot, Size: BytesTruncate})
-	vp.follow, vp.target = true, leafRef{slot: s}
+	vp.follow, vp.target, vp.base = true, leafRef{slot: s}, addr
+	if kindOf(x.t) == kSlice {
+		vp.count, err = c.word(x, 8, 8)
+	}
 	return err
 }
 
@@ -374,9 +384,12 @@ func (fp *framePlan) value(vp *varPlan, f Frame, bias uint64, cls space.Classifi
 	}
 	stack := fp.stack(f)
 	d := decoder{bin: fp.bin, bias: bias, space: func(a uint64) domain.Space { return cls.Of(a, stack) }}
+	if fp.deep {
+		d.depth, d.kids, d.truncated = deepMaxDepth, kids(vp.kids, f), reasonDeepTruncated
+	}
 	var tg *followed
 	if vp.follow {
-		tg = &followed{bytes: str(f, vp.target.slot), elem: str(f, vp.elem.slot)}
+		tg = &followed{bytes: joined(f, append([]leafRef{vp.target}, vp.more...)), elem: str(f, vp.elem.slot)}
 		if !vp.tsize.none {
 			tg.bounded = !slot(f, vp.tsize.slot).OK
 		}
@@ -417,6 +430,48 @@ func (fp *framePlan) loc(w varWhere, f Frame, of func(uint64) domain.Space) loc 
 	return loc{space: of(a), addr: a}
 }
 
+// orKid は、変数そのものから写した結果 tg か、なければ番地 l の値を深く写した結果。
+func (d decoder) orKid(tg *followed, l loc) *followed {
+	if tg != nil {
+		return tg
+	}
+	return d.kid(l)
+}
+
+// joined は、続けて写した文字列 refs をつなぐ。読めなかったか短かった文字列で止める（その先は位置がずれるので
+// 使わない）。先頭が読めなければ nil。
+func joined(f Frame, refs []leafRef) []byte {
+	var out []byte
+	for i, r := range refs {
+		b := str(f, r.slot)
+		if b == nil {
+			if i == 0 {
+				return nil
+			}
+			break
+		}
+		out = append(out, b...)
+		if len(b) < MaxBytes {
+			break
+		}
+	}
+	return out
+}
+
+// kids は、深く写した結果を、値の番地から引けるようにする。番地を読めなかったものは除く。
+func kids(ks []*kidPlan, f Frame) map[uint64]*followed {
+	if len(ks) == 0 {
+		return nil
+	}
+	out := make(map[uint64]*followed, len(ks))
+	for _, k := range ks {
+		if s := slot(f, k.at); s.OK {
+			out[s.V+uint64(k.off)] = &followed{bytes: joined(f, k.chunks)}
+		}
+	}
+	return out
+}
+
 func str(f Frame, i uint8) []byte {
 	if int(i) >= len(f.Strings) {
 		return nil
@@ -442,6 +497,26 @@ type decoder struct {
 	space func(uint64) domain.Space
 	// truncated は、写したバイトの先にある部分の理由。空なら reasonTruncated。
 	truncated string
+	// depth は子を開く深さ（0 なら maxDepth）。kids は、深く写したとき（deep.go）の、値の番地からその値が指す先を
+	// 写した結果。
+	depth int
+	kids  map[uint64]*followed
+}
+
+// maxDepth は子を開く深さ。
+func (d decoder) maxDepth() int {
+	if d.depth == 0 {
+		return maxDepth
+	}
+	return d.depth
+}
+
+// kid は、番地 l にある値（ポインタ、文字列、スライス）が指す先を深く写した結果。なければ nil。
+func (d decoder) kid(l loc) *followed {
+	if l.addr == 0 {
+		return nil
+	}
+	return d.kids[l.addr]
 }
 
 // beyond は、写したバイトの先にある部分の理由。
@@ -512,13 +587,13 @@ func (d decoder) valueAt(name string, t dwarf.Type, b []byte, depth int, tg *fol
 		out.Text = strconv.FormatBool(b[0] != 0)
 	case kPtr:
 		out.PointsTo = d.spaceOf(le(b, 8))
-		d.pointer(&out, t, le(b, 8), depth, tg)
+		d.pointer(&out, t, le(b, 8), depth, d.orKid(tg, l))
 	case kString:
 		out.PointsTo = d.spaceOf(le(b, 8))
-		d.str(&out, le(b[8:], 8), tg)
+		d.str(&out, le(b[8:], 8), d.orKid(tg, l))
 	case kSlice:
 		out.PointsTo = d.spaceOf(le(b, 8))
-		d.slice(&out, t, b, depth, tg)
+		d.slice(&out, t, b, depth, d.orKid(tg, l))
 	case kIface, kEface:
 		out.PointsTo = d.spaceOf(le(b[8:], 8))
 		d.iface(&out, k, b, depth, tg, l)
@@ -602,7 +677,7 @@ func (d decoder) array(out *domain.Value, t dwarf.Type, b []byte, depth int, l l
 // elems は、b に並んだ要素を、maxElems 個までと写した範囲まで値にする（子は maxDepth まで）。l は先頭の要素の場所。
 func (d decoder) elems(elem dwarf.Type, b []byte, n uint64, depth int, l loc) []domain.Value {
 	es := elem.Size()
-	if es <= 0 || depth+1 >= maxDepth {
+	if es <= 0 || depth+1 >= d.maxDepth() {
 		return nil
 	}
 	var out []domain.Value
@@ -635,7 +710,7 @@ func list(children []domain.Value, n uint64) string {
 
 func (d decoder) structure(out *domain.Value, t dwarf.Type, b []byte, depth int, l loc) {
 	st := binfo.Underlying(t).(*dwarf.StructType)
-	if depth+1 >= maxDepth {
+	if depth+1 >= d.maxDepth() {
 		out.Text = out.Type + " {...}"
 		return
 	}

@@ -31,14 +31,26 @@ type Program struct {
 // 合わない演算、上限を超える式は domain.ErrInvalidArgument を包んだ誤りで断る。変数がその番地で場所を持たない
 // ときは断らず、その値を読めない値にする。値の手順は、条件と取り出す式の残りの上限の中で作り、収まらない変数は
 // 読めない値にする（値のために断ることはない）。
-func CompileWithValues(b *binfo.Binary, vars []binfo.Var, condition string, extract []string) (*Program, error) {
+func CompileWithValues(b *binfo.Binary, vars []binfo.Var, condition string, extract []string, opts ...ValuesOption) (*Program, error) {
 	c, err := compileExprs(b, vars, condition, extract)
 	if err != nil {
 		return nil, err
 	}
-	c.frameValues(vars)
+	var o valuesOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
+	c.frameValues(vars, o.deep)
 	return c.p, nil
 }
+
+// ValuesOption は、CompileWithValues が値を記録する手順の選び方。
+type ValuesOption func(*valuesOptions)
+
+type valuesOptions struct{ deep bool }
+
+// Deep は、指す先を深く写す（詳しく記録する関数の観測。deep.go）。
+func Deep() ValuesOption { return func(o *valuesOptions) { o.deep = true } }
 
 func compileExprs(b *binfo.Binary, vars []binfo.Var, condition string, extract []string) (*compiler, error) {
 	if len(extract) > domain.MaxExtractions {
@@ -92,6 +104,20 @@ type compiler struct {
 	memo  map[Op]uint8 // 同じ命令は1度だけ実行する（Dst を 0 にした命令から、置いた場所へ）
 	keys  []Op         // memo に足した順の鍵（取り消すとき用）
 	reads int          // 今の道筋のメモリの読み出しの回数
+}
+
+// mark は、読む手順の今の長さ。undo で戻す（上限に収まらなかった手順を取り消す）。
+type mark struct{ ops, slots, strings, keys int }
+
+func (c *compiler) mark() mark {
+	return mark{len(c.p.Ops), c.p.NumSlots, c.p.NumStrings, len(c.keys)}
+}
+
+func (c *compiler) undo(m mark) {
+	for _, k := range c.keys[m.keys:] {
+		delete(c.memo, k)
+	}
+	c.p.Ops, c.p.NumSlots, c.p.NumStrings, c.keys = c.p.Ops[:m.ops], m.slots, m.strings, c.keys[:m.keys]
 }
 
 // emit は命令を足し、結果を置いた場所（OpBytes なら文字列の番号）を返す。
