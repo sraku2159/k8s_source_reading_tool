@@ -88,6 +88,24 @@ describe("buildStepView", () => {
     ]);
   });
 
+  it("gives the access when the other end of a link is a Service access, after the steps", () => {
+    const t = trace({
+      steps,
+      accesses: [{ id: "a1", component: "kube-proxy" }],
+      result: {
+        links: [
+          { from: "s1", to: "a1", rule: "pod-endpoint", basis: [{ kind: "pod-ip", value: "10.244.0.9" }] },
+          { from: "s1", to: "s3", rule: "r", basis: [{ kind: "uid", value: "u" }] },
+        ],
+      },
+    });
+    const links = buildStepView(t, "s1")?.links ?? [];
+    expect(links.map((l) => [l.other.id, l.other.order, l.other.step, l.other.access?.component])).toEqual([
+      ["s3", 3, t.steps[2], undefined],
+      ["a1", undefined, undefined, "kube-proxy"],
+    ]);
+  });
+
   it("marks recording traces and uncorrelated steps", () => {
     expect(buildStepView(trace({ steps }), "s1")).toMatchObject({ recording: true, uncorrelated: false, links: [] });
     expect(buildStepView(trace({ steps, result: { uncorrelated: ["s4"] } }), "s4")).toMatchObject({

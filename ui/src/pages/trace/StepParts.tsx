@@ -1,10 +1,10 @@
 import { Alert, Anchor, Code, Paper, Stack, Text, Title } from "@mantine/core";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import type { CorrelationKey } from "../../gen/trace/v1/trace_pb";
+import type { Access, CorrelationKey } from "../../gen/trace/v1/trace_pb";
 import type { StepValuesState } from "./stepValues";
 import { describeBasis, type StepLinkView, type StepView } from "./stepView";
-import { describeStep } from "./traceView";
+import { describeAccessSource, describeAccessTarget, describeStep, formatClock } from "./traceView";
 
 /** ステップのページと読む画面で使う部品。 */
 
@@ -45,6 +45,9 @@ export function StepLinks({ view, linkTo }: { view: StepView; linkTo: (stepId: s
 
 function LinkItem({ link, linkTo }: { link: StepLinkView; linkTo: (stepId: string) => string }) {
   const { other } = link;
+  if (other.access) {
+    return <AccessLinkItem link={link} access={other.access} />;
+  }
   const side = link.direction === "from" ? "前のステップ" : "次のステップ";
   const name = `ステップ ${other.order ?? other.id}`;
   return (
@@ -58,6 +61,38 @@ function LinkItem({ link, linkTo }: { link: StepLinkView; linkTo: (stepId: strin
         </Anchor>
         {other.step ? ` ${other.step.component} ${describeStep(other.step)}` : "（トレースにないステップ）"}
         {link.rule ? `（ルール ${link.rule}）` : null}
+      </Text>
+      <BasisList label="根拠" basis={link.basis} />
+    </Paper>
+  );
+}
+
+/**
+ * 関連付けの相手が Service へのアクセスのときの1件。アクセスはソースの位置を持たないので開けない。トレースのページの
+ * アクセスの行と同じく、時刻、元の宛先と書き換えた先、送り元、観測したコンポーネントを出す。
+ */
+function AccessLinkItem({ link, access }: { link: StepLinkView; access: Access }) {
+  const side = link.direction === "from" ? "前のアクセス" : "次のアクセス";
+  const target = describeAccessTarget(access);
+  const source = describeAccessSource(access);
+  return (
+    <Paper component="li" aria-label={`${side} ${target}`} withBorder p="xs" radius="sm">
+      <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+        <Text span inherit c="dimmed">
+          {side}:
+        </Text>{" "}
+        {access.time ? (
+          <>
+            <Text span inherit c="dimmed" ff="monospace">
+              <time>{formatClock(access.time)}</time>
+            </Text>{" "}
+          </>
+        ) : null}
+        <Code>{target}</Code>
+        {source ? ` 送り元 ${source}` : ""}
+        {`（${access.component} で観測`}
+        {link.rule ? `、ルール ${link.rule}` : ""}
+        {"）"}
       </Text>
       <BasisList label="根拠" basis={link.basis} />
     </Paper>
