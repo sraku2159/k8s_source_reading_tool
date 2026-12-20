@@ -150,12 +150,15 @@ service CaptureService {
 // BreakpointService は、コンポーネントをまたいでブレークポイントを置き、外し、止まったコンポーネントのスタックと値を見て、
 // 続きを実行する（docs/decisions/0007-ebpf-main-tracing.md の「決めたこと」の4）。デバッガは、そのコンポーネントで
 // 最初のブレークポイントを置いたときに取り付け、最後のものを外したら外す。止まったことは breakpoint-stopped、
-// 続きを実行し始めたことは breakpoint-continued のイベントで届く。ブレークポイントを使えない起動のしかた
+// 続きを実行し始めたことは breakpoint-continued、ブレークポイントの状態（Breakpoint.state）が変わったことは
+// breakpoint-changed のイベントで届く。ブレークポイントを使えない起動のしかた
 // （コンポーネントのコンテナを使わないなど）では、ListBreakpoints は空を返し、ほかは failed_precondition を返す。
 service BreakpointService {
   // SetBreakpoint は、component の location にブレークポイントを置く。location は関数の名前か、ファイルと行を
   // 指定する（どちらもなければ invalid_argument）。component が動いていなければ failed_precondition を返す。
-  // 今のゴール（GoalService.OpenGoal）があれば、その breakpoints に場所を足す。
+  // ただし今のゴール（GoalService.OpenGoal）があれば、動いていない component の場所も覚えて state が pending の
+  // ブレークポイントを返し、component が起動したときに置く。今のゴールがあれば、その breakpoints に場所を足す。
+  // 動いている component に置けなければ、今のゴールがあっても誤りを返し、ゴールにも足さない。
   rpc SetBreakpoint(SetBreakpointRequest) returns (SetBreakpointResponse);
   // ClearBreakpoint はブレークポイントを外す。そのコンポーネントの最後のものなら、デバッガも外す（止まっていれば
   // 動き出す）。知らない ID には not_found を返す。今のゴールがあれば、その breakpoints から場所を外す。
@@ -727,13 +730,13 @@ message UIEvent {
   // 続きから受け取るときに WatchEventsRequest.after に渡す。
   string id = 1;
   // kind はイベントの種類（component-state、cluster-progress、log、trace-step、current-position、
-  // breakpoint-stopped、breakpoint-continued）。
+  // breakpoint-stopped、breakpoint-continued、breakpoint-changed）。
   string kind = 2;
   google.protobuf.Timestamp time = 3;
   // data は、kind ごとに決まった形の JSON。形はこのファイルのメッセージを protojson で表したもの
   // （component-state は ComponentState、cluster-progress は ClusterProgress、trace-step は TraceStep、
   // current-position は CurrentPosition、breakpoint-stopped は BreakpointStopped、breakpoint-continued は
-  // BreakpointContinued）。読む側は、知らない項目を読み飛ばす（項目を足しても古い UI が読める）。
+  // BreakpointContinued、breakpoint-changed は Breakpoint）。読む側は、知らない項目を読み飛ばす（項目を足しても古い UI が読める）。
   string data = 4;
 }
 
@@ -944,6 +947,12 @@ message Breakpoint {
   // その行では止まらない（ブレークポイントは置いたまま）。関数の名前で置いたときと、観測する箇所の定義がない起動では
   // 確かめないので空。
   repeated string overlaps = 4;
+  // state は、動いているプロセスに置けているか。pending（準備中: 場所を覚えたが、component が動いていないので
+  // まだ置いていない。起動したときに置く）、set（設定済み）、failed（失敗: 置こうとして置けなかった。次に置こうとする
+  // とき、つまり component の起動か OpenGoal まで、この状態のまま）のどれか。変わると breakpoint-changed のイベントで届く。
+  string state = 5;
+  // error は、state が failed のときの、置けなかった理由（表示用）。
+  string error = 6;
 }
 
 message SetBreakpointRequest {

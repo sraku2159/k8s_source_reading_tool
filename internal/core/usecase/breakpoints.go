@@ -33,6 +33,21 @@ type BreakpointsConfig struct {
 	EditedLines *EditedProbeLines
 }
 
+// BreakpointState は、ブレークポイントを動いているプロセスに置けているか（docs/decisions/0031-goal-store.md の
+// 「動いていないコンポーネントの場所を、開いたゴールにあとから足す」）。
+type BreakpointState string
+
+const (
+	// BreakpointPending は、場所を覚えたが、コンポーネントが動いていないので、まだ置いていないこと（準備中）。
+	// 次に動いたときの Set か Refresh で置く。
+	BreakpointPending BreakpointState = "pending"
+	// BreakpointSet は、動いているプロセスに置いたこと（設定済み）。
+	BreakpointSet BreakpointState = "set"
+	// BreakpointFailed は、置こうとして置けなかったこと（失敗）。次に置こうとするとき（コンポーネントの起動、Replace）まで
+	// この状態のままにする。
+	BreakpointFailed BreakpointState = "failed"
+)
+
 // BreakpointInfo は置いたブレークポイント。
 type BreakpointInfo struct {
 	// ID はコンポーネントをまたいで一意。
@@ -46,6 +61,10 @@ type BreakpointInfo struct {
 	// 1行ずらしてください」と知らせる。ブレークポイントは置いたままにする（Delve は置けたと返す）。
 	// 関数の名前で置いたときは、関数の入口の観測する箇所と番地がずれて止まるので、確かめない。
 	Overlaps []domain.ProbeID
+	// State は、動いているプロセスに置けているか。
+	State BreakpointState
+	// Error は、State が BreakpointFailed のときの、置けなかった理由（表示用）。
+	Error string
 }
 
 // clone は、Overlaps を複製した i を返す（呼び出し側が書き換えても、Breakpoints が持つ値は変わらない）。
@@ -69,6 +88,40 @@ type BreakpointStoppedEvent struct {
 	Component    string    `json:"component"`
 	Goroutine    int64     `json:"goroutine,string"`
 	Time         time.Time `json:"time"`
+}
+
+// BreakpointChangedEvent は domain.UIEventBreakpointChanged のイベントの Data。状態（State）か、観測する箇所との
+// 重なり（Overlaps）が変わったブレークポイント。
+type BreakpointChangedEvent struct {
+	ID        string                  `json:"id"`
+	Component string                  `json:"component"`
+	Location  BreakpointEventLocation `json:"location"`
+	Overlaps  []string                `json:"overlaps,omitempty"`
+	State     string                  `json:"state"`
+	Error     string                  `json:"error,omitempty"`
+}
+
+// BreakpointEventLocation は BreakpointChangedEvent の位置。
+type BreakpointEventLocation struct {
+	File     string `json:"file,omitempty"`
+	Line     int    `json:"line,omitempty,string"`
+	Function string `json:"function,omitempty"`
+}
+
+// NewBreakpointChangedEvent は、i を domain.UIEventBreakpointChanged のイベントの Data にする。
+func NewBreakpointChangedEvent(i BreakpointInfo) BreakpointChangedEvent {
+	overlaps := make([]string, len(i.Overlaps))
+	for k, p := range i.Overlaps {
+		overlaps[k] = string(p)
+	}
+	return BreakpointChangedEvent{
+		ID:        string(i.ID),
+		Component: string(i.Component),
+		Location:  BreakpointEventLocation{File: i.Location.File, Line: i.Location.Line, Function: i.Location.Function},
+		Overlaps:  overlaps,
+		State:     string(i.State),
+		Error:     i.Error,
+	}
 }
 
 // BreakpointContinuedEvent は domain.UIEventBreakpointContinued のイベントの Data。
@@ -105,6 +158,27 @@ type breakpointEntry struct {
 	seq  int
 	// local は、取り付けたデバッガの中での ID。置き直せていなければ空。
 	local domain.BreakpointID
+	// failure は、最後に置こうとして置けなかった理由。置けたら空にする。
+	failure string
+}
+
+// view は、e の今の状態を入れた BreakpointInfo を返す（呼び出し側が書き換えても、e は変わらない）。
+func (e *breakpointEntry) view() BreakpointInfo {
+	i := e.info.clone()
+	i.State, i.Error = entryState(e.local, e.failure)
+	return i
+}
+
+// entryState は、デバッガの中での ID と置けなかった理由から、ブレークポイントの状態を決める。
+func entryState(local domain.BreakpointID, failure string) (BreakpointState, string) {
+	switch {
+	case local != "":
+		return BreakpointSet, ""
+	case failure != "":
+		return BreakpointFailed, failure
+	default:
+		return BreakpointPending, ""
+	}
 }
 
 type attachment struct {
@@ -148,12 +222,27 @@ func NewBreakpoints(cfg BreakpointsConfig) (*Breakpoints, error) {
 // Set は component の loc にブレークポイントを置く。loc は関数の名前か、ファイルと行を指定する（どちらもなければ
 // domain.ErrInvalidArgument）。component が動いていなければ domain.ErrNotReady を返す。
 func (b *Breakpoints) Set(ctx context.Context, component domain.ComponentName, loc domain.Location) (BreakpointInfo, error) {
+	return b.set(ctx, component, loc, false)
+}
+
+// Prepare は、component が動いていれば Set と同じにブレークポイントを置く。動いていなければ、置かずに場所を覚えて
+// 準備中（BreakpointPending）で返し、次に動いたときの Set か Refresh で置く（今のゴールがあるとき。
+// docs/decisions/0031-goal-store.md）。動いているのに置けなければ、Set と同じに覚えずに誤りを返す。
+func (b *Breakpoints) Prepare(ctx context.Context, component domain.ComponentName, loc domain.Location) (BreakpointInfo, error) {
+	return b.set(ctx, component, loc, true)
+}
+
+// set は Set と Prepare の中身。remember なら、動いていないコンポーネントの場所を置かずに覚える。
+func (b *Breakpoints) set(ctx context.Context, component domain.ComponentName, loc domain.Location, remember bool) (BreakpointInfo, error) {
 	if loc.Function == "" && (loc.File == "" || loc.Line <= 0) {
 		return BreakpointInfo{}, fmt.Errorf("set breakpoint: need a function or a file and line: %w", domain.ErrInvalidArgument)
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	a, err := b.attach(ctx, component)
+	if a == nil && remember && errors.Is(err, domain.ErrNotReady) {
+		return b.add(ctx, component, loc, nil, "", "").view(), nil
+	}
 	if a == nil {
 		return BreakpointInfo{}, fmt.Errorf("set breakpoint in %s: %w", component, err)
 	}
@@ -168,12 +257,12 @@ func (b *Breakpoints) Set(ctx context.Context, component domain.ComponentName, l
 		}
 		return BreakpointInfo{}, fmt.Errorf("set breakpoint in %s: %w", component, err)
 	}
-	return b.add(ctx, component, loc, a, bp.ID).info.clone(), nil
+	return b.add(ctx, component, loc, a, bp.ID, "").view(), nil
 }
 
 // add は、ブレークポイントを覚えて返す（mu を持って呼ぶ）。a が nil なら、デバッガにはまだ置いていない（動いていない
-// コンポーネントの場所で、次に取り付けたときに置く）。
-func (b *Breakpoints) add(ctx context.Context, component domain.ComponentName, loc domain.Location, a *attachment, local domain.BreakpointID) *breakpointEntry {
+// コンポーネントの場所か、置けなかった場所で、次に取り付けたときに置く）。failure は置けなかった理由（置けていれば空）。
+func (b *Breakpoints) add(ctx context.Context, component domain.ComponentName, loc domain.Location, a *attachment, local domain.BreakpointID, failure string) *breakpointEntry {
 	b.seq++
 	e := &breakpointEntry{
 		info: BreakpointInfo{
@@ -182,7 +271,8 @@ func (b *Breakpoints) add(ctx context.Context, component domain.ComponentName, l
 			Location:  loc,
 			Overlaps:  b.overlaps(ctx, component, loc),
 		},
-		seq: b.seq,
+		seq:     b.seq,
+		failure: failure,
 	}
 	b.entries[e.info.ID] = e
 	if a != nil {
@@ -209,7 +299,8 @@ func (b *Breakpoints) clear(ctx context.Context, e *breakpointEntry) error {
 	id, c := e.info.ID, e.info.Component
 	a := b.attached[c]
 	if process, ok := b.process(c); a != nil && (!ok || a.process != process) {
-		// 取り付けたプロセスはもう終わっている。外すときの誤りは問わない。
+		// 取り付けたプロセスはもう終わっている。外すときの誤りは問わない。先に忘れておき、消すものの状態の変化を配信しない。
+		delete(b.entries, id)
 		_ = b.detach(ctx, c, a)
 		a = nil
 	}
@@ -235,7 +326,8 @@ type BreakpointPlaceError struct {
 }
 
 // Replace は、置いたブレークポイントを places の場所だけにする（ゴールを切り替えたとき。docs/decisions/0031-goal-store.md
-// の案B）。places にない前のブレークポイントは外し、places にある前のものは ID ごとそのまま残し、ほかの場所は新しく置く。
+// の案B）。places にない前のブレークポイントは外し、places にある前のものは ID ごとそのまま残し（置けなかったものは
+// 置き直す）、ほかの場所は新しく置く。
 // 動いているコンポーネントには今置き、動いていないコンポーネントの場所は覚えておき、次に動いたときの Set か Refresh で
 // 置く（Follow と同じ流れ）。places の場所のブレークポイントを places の順に返す。今置けなかった場所も覚えて返し
 // （起動し直したプロセスに置き直せなかったときと同じ。Clear で外せる）、その誤りを別に返す。同じ場所が2回あれば、
@@ -264,7 +356,10 @@ func (b *Breakpoints) Replace(ctx context.Context, places []domain.GoalBreakpoin
 		seen[p] = true
 		if e, ok := old[p]; ok {
 			kept[e.info.ID] = true
-			infos = append(infos, e.info.clone())
+			if err := b.retry(ctx, e); err != nil {
+				failed = append(failed, BreakpointPlaceError{Place: p, Err: err})
+			}
+			infos = append(infos, e.view())
 			continue
 		}
 		info, err := b.place(ctx, p)
@@ -284,6 +379,45 @@ func (b *Breakpoints) Replace(ctx context.Context, places []domain.GoalBreakpoin
 		}
 	}
 	return infos, failed
+}
+
+// retry は、置けなかった（BreakpointFailed の）e を、コンポーネントが動いていれば置き直す（mu を持って呼ぶ）。置けたか、
+// 動いていないか、もともと置けなかったものでなければ nil を返す。置き直せなければ、理由を覚えて誤りを返す。
+func (b *Breakpoints) retry(ctx context.Context, e *breakpointEntry) error {
+	if e.local != "" || e.failure == "" {
+		return nil
+	}
+	c := e.info.Component
+	a, err := b.attach(ctx, c)
+	switch {
+	case a == nil && errors.Is(err, domain.ErrNotReady):
+		return nil
+	case a == nil:
+		// 取り付けられなかったことは、attach が failAll で覚えて配信した。
+		return fmt.Errorf("set breakpoint in %s: %w", c, err)
+	case err != nil:
+		// 取り付け直したときに置き直し、e も置けなかった。
+		if e.local == "" {
+			return fmt.Errorf("set breakpoint in %s: %w", c, err)
+		}
+		b.onError(err)
+	}
+	if e.local != "" {
+		// 取り付け直したときに置き直した。
+		return nil
+	}
+	before := e.view()
+	bp, err := a.session.SetBreakpoint(ctx, e.info.Location)
+	if err != nil {
+		e.failure = err.Error()
+		b.changed(ctx, before, e)
+		return fmt.Errorf("set breakpoint in %s: %w", c, err)
+	}
+	e.local, e.failure = bp.ID, ""
+	a.global[bp.ID] = e.info.ID
+	e.info.Overlaps = b.overlaps(ctx, c, e.info.Location)
+	b.changed(ctx, before, e)
+	return nil
 }
 
 // forget は e を外して忘れる（mu を持って呼ぶ）。デバッガの中から外せなければ、そのコンポーネントにデバッガを取り付け直して
@@ -319,20 +453,19 @@ func (b *Breakpoints) place(ctx context.Context, p domain.GoalBreakpoint) (Break
 	}
 	a, err := b.attach(ctx, p.Component)
 	if a == nil {
-		info := b.add(ctx, p.Component, loc, nil, "").info.clone()
 		if errors.Is(err, domain.ErrNotReady) {
-			return info, nil
+			return b.add(ctx, p.Component, loc, nil, "", "").view(), nil
 		}
-		return info, fmt.Errorf("set breakpoint in %s: %w", p.Component, err)
+		return b.add(ctx, p.Component, loc, nil, "", err.Error()).view(), fmt.Errorf("set breakpoint in %s: %w", p.Component, err)
 	}
 	if err != nil {
 		b.onError(err)
 	}
 	bp, err := a.session.SetBreakpoint(ctx, loc)
 	if err != nil {
-		return b.add(ctx, p.Component, loc, nil, "").info.clone(), fmt.Errorf("set breakpoint in %s: %w", p.Component, err)
+		return b.add(ctx, p.Component, loc, nil, "", err.Error()).view(), fmt.Errorf("set breakpoint in %s: %w", p.Component, err)
 	}
-	return b.add(ctx, p.Component, loc, a, bp.ID).info.clone(), nil
+	return b.add(ctx, p.Component, loc, a, bp.ID, "").view(), nil
 }
 
 // List は置いたブレークポイントを、置いた順に返す。
@@ -342,7 +475,7 @@ func (b *Breakpoints) List() []BreakpointInfo {
 	entries := slices.SortedFunc(maps.Values(b.entries), func(x, y *breakpointEntry) int { return cmp.Compare(x.seq, y.seq) })
 	out := make([]BreakpointInfo, len(entries))
 	for i, e := range entries {
-		out[i] = e.info.clone()
+		out[i] = e.view()
 	}
 	return out
 }
@@ -434,13 +567,14 @@ func (b *Breakpoints) Follow(ctx context.Context, w TargetWatcher) error {
 func (b *Breakpoints) Close(ctx context.Context) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	// 先に忘れておき、消すものの状態の変化を配信しない。
+	clear(b.entries)
 	var errs []error
 	for c, a := range b.attached {
 		if err := b.detach(ctx, c, a); err != nil {
 			errs = append(errs, fmt.Errorf("detach from %s: %w", c, err))
 		}
 	}
-	clear(b.entries)
 	return errors.Join(errs...)
 }
 
@@ -474,37 +608,71 @@ func (b *Breakpoints) attach(ctx context.Context, component domain.ComponentName
 	}
 	session, err := b.debugger.Attach(ctx, process)
 	if err != nil {
-		return nil, fmt.Errorf("attach debugger: %w", err)
+		err = fmt.Errorf("attach debugger: %w", err)
+		b.failAll(ctx, component, err.Error())
+		return nil, err
 	}
 	a = &attachment{process: process, session: session, global: map[domain.BreakpointID]domain.BreakpointID{}}
 	b.attached[component] = a
 	go b.watch(context.WithoutCancel(ctx), component, a)
 
 	var errs []error
-	for _, e := range b.entries {
-		if e.info.Component != component {
-			continue
-		}
+	for _, e := range b.ordered(component) {
+		before := e.view()
 		bp, err := session.SetBreakpoint(ctx, e.info.Location)
 		if err != nil {
+			e.failure = err.Error()
 			errs = append(errs, fmt.Errorf("set breakpoint %s again: %w", e.info.ID, err))
-			continue
+		} else {
+			e.local, e.failure = bp.ID, ""
+			a.global[bp.ID] = e.info.ID
+			// 動いていないあいだに覚えた場所は、観測する箇所と重なるかをまだ確かめていない。
+			e.info.Overlaps = b.overlaps(ctx, component, e.info.Location)
 		}
-		e.local = bp.ID
-		a.global[bp.ID] = e.info.ID
-		// 動いていないあいだに覚えた場所は、観測する箇所と重なるかをまだ確かめていない。
-		e.info.Overlaps = b.overlaps(ctx, component, e.info.Location)
+		b.changed(ctx, before, e)
 	}
 	return a, errors.Join(errs...)
+}
+
+// failAll は、component のブレークポイントを、置けなかった（理由は failure）ことにする（mu を持って呼ぶ）。
+func (b *Breakpoints) failAll(ctx context.Context, component domain.ComponentName, failure string) {
+	for _, e := range b.ordered(component) {
+		before := e.view()
+		e.local, e.failure = "", failure
+		b.changed(ctx, before, e)
+	}
+}
+
+// changed は、e の状態か観測する箇所との重なりが before から変わっていれば、そのことを配信する（mu を持って呼ぶ）。
+func (b *Breakpoints) changed(ctx context.Context, before BreakpointInfo, e *breakpointEntry) {
+	after := e.view()
+	if after.State == before.State && after.Error == before.Error && slices.Equal(after.Overlaps, before.Overlaps) {
+		return
+	}
+	if err := publish(ctx, b.events, domain.UIEventBreakpointChanged, NewBreakpointChangedEvent(after)); err != nil {
+		b.onError(err)
+	}
+}
+
+// ordered は、component のブレークポイントを置いた順に返す（mu を持って呼ぶ）。配信の順をそろえるため。
+func (b *Breakpoints) ordered(component domain.ComponentName) []*breakpointEntry {
+	var out []*breakpointEntry
+	for _, e := range b.entries {
+		if e.info.Component == component {
+			out = append(out, e)
+		}
+	}
+	slices.SortFunc(out, func(x, y *breakpointEntry) int { return cmp.Compare(x.seq, y.seq) })
+	return out
 }
 
 // detach は component からデバッガを外す（mu を持って呼ぶ）。止まっていれば、続きを実行し始めたことを配信する。
 func (b *Breakpoints) detach(ctx context.Context, component domain.ComponentName, a *attachment) error {
 	delete(b.attached, component)
-	for _, e := range b.entries {
-		if e.info.Component == component {
-			e.local = ""
-		}
+	for _, e := range b.ordered(component) {
+		before := e.view()
+		e.local = ""
+		b.changed(ctx, before, e)
 	}
 	err := a.session.Detach(ctx)
 	if a.stop != nil {

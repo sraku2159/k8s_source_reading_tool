@@ -3723,13 +3723,13 @@ type UIEvent struct {
 	// 続きから受け取るときに WatchEventsRequest.after に渡す。
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// kind はイベントの種類（component-state、cluster-progress、log、trace-step、current-position、
-	// breakpoint-stopped、breakpoint-continued）。
+	// breakpoint-stopped、breakpoint-continued、breakpoint-changed）。
 	Kind string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	Time *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=time,proto3" json:"time,omitempty"`
 	// data は、kind ごとに決まった形の JSON。形はこのファイルのメッセージを protojson で表したもの
 	// （component-state は ComponentState、cluster-progress は ClusterProgress、trace-step は TraceStep、
 	// current-position は CurrentPosition、breakpoint-stopped は BreakpointStopped、breakpoint-continued は
-	// BreakpointContinued）。読む側は、知らない項目を読み飛ばす（項目を足しても古い UI が読める）。
+	// BreakpointContinued、breakpoint-changed は Breakpoint）。読む側は、知らない項目を読み飛ばす（項目を足しても古い UI が読める）。
 	Data          string `protobuf:"bytes,4,opt,name=data,proto3" json:"data,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -5615,7 +5615,13 @@ type Breakpoint struct {
 	// overlaps は、行で置いたときに、同じファイルと行にあるそのコンポーネントの観測する箇所の ID。空でなければ、
 	// その行では止まらない（ブレークポイントは置いたまま）。関数の名前で置いたときと、観測する箇所の定義がない起動では
 	// 確かめないので空。
-	Overlaps      []string `protobuf:"bytes,4,rep,name=overlaps,proto3" json:"overlaps,omitempty"`
+	Overlaps []string `protobuf:"bytes,4,rep,name=overlaps,proto3" json:"overlaps,omitempty"`
+	// state は、動いているプロセスに置けているか。pending（準備中: 場所を覚えたが、component が動いていないので
+	// まだ置いていない。起動したときに置く）、set（設定済み）、failed（失敗: 置こうとして置けなかった。次に置こうとする
+	// とき、つまり component の起動か OpenGoal まで、この状態のまま）のどれか。変わると breakpoint-changed のイベントで届く。
+	State string `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`
+	// error は、state が failed のときの、置けなかった理由（表示用）。
+	Error         string `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5676,6 +5682,20 @@ func (x *Breakpoint) GetOverlaps() []string {
 		return x.Overlaps
 	}
 	return nil
+}
+
+func (x *Breakpoint) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *Breakpoint) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
 }
 
 type SetBreakpointRequest struct {
@@ -10234,13 +10254,15 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x12BreakpointLocation\x12\x12\n" +
 	"\x04file\x18\x01 \x01(\tR\x04file\x12\x12\n" +
 	"\x04line\x18\x02 \x01(\x03R\x04line\x12\x1a\n" +
-	"\bfunction\x18\x03 \x01(\tR\bfunction\"\x95\x01\n" +
+	"\bfunction\x18\x03 \x01(\tR\bfunction\"\xc1\x01\n" +
 	"\n" +
 	"Breakpoint\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tcomponent\x18\x02 \x01(\tR\tcomponent\x12=\n" +
 	"\blocation\x18\x03 \x01(\v2!.kaidoku.ui.v1.BreakpointLocationR\blocation\x12\x1a\n" +
-	"\boverlaps\x18\x04 \x03(\tR\boverlaps\"s\n" +
+	"\boverlaps\x18\x04 \x03(\tR\boverlaps\x12\x14\n" +
+	"\x05state\x18\x05 \x01(\tR\x05state\x12\x14\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\"s\n" +
 	"\x14SetBreakpointRequest\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12=\n" +
 	"\blocation\x18\x02 \x01(\v2!.kaidoku.ui.v1.BreakpointLocationR\blocation\"R\n" +

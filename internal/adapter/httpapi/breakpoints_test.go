@@ -63,8 +63,8 @@ func TestBreakpointService(t *testing.T) {
 		t.Fatal(err)
 	}
 	bp := set.Msg.GetBreakpoint()
-	if bp.GetId() == "" || bp.GetComponent() != "kube-controller-manager" || bp.GetLocation().GetFunction() != "syncDeployment" {
-		t.Errorf("breakpoint = %v, want one at syncDeployment in kube-controller-manager", bp)
+	if bp.GetId() == "" || bp.GetComponent() != "kube-controller-manager" || bp.GetLocation().GetFunction() != "syncDeployment" || bp.GetState() != "set" {
+		t.Errorf("breakpoint = %v, want one set at syncDeployment in kube-controller-manager", bp)
 	}
 	if list := waitStops(t, client, 0); len(list.GetBreakpoints()) != 1 || list.GetBreakpoints()[0].GetId() != bp.GetId() {
 		t.Errorf("breakpoints = %v, want [%s]", list.GetBreakpoints(), bp.GetId())

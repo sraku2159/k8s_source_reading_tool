@@ -47,6 +47,22 @@ type countingDebugger struct {
 	detaches int
 	// placed は、SetBreakpoint が成功したプロセス（置いた順、重ねて入る）。
 	placed []domain.Process
+	// rejected は、SetBreakpoint が断る場所（ビルドし直して行が合わなくなったときのまね）。
+	rejected []domain.Location
+}
+
+// reject は、loc に置こうとすると断るようにする。
+func (d *countingDebugger) reject(loc domain.Location) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.rejected = append(d.rejected, loc)
+}
+
+// acceptAll は、断る場所をなくす。
+func (d *countingDebugger) acceptAll() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.rejected = nil
 }
 
 func (d *countingDebugger) Attach(ctx context.Context, p domain.Process) (port.DebugSession, error) {
@@ -80,6 +96,12 @@ type countingSession struct {
 }
 
 func (s *countingSession) SetBreakpoint(ctx context.Context, loc domain.Location) (domain.Breakpoint, error) {
+	s.d.mu.Lock()
+	rejected := slices.Contains(s.d.rejected, loc)
+	s.d.mu.Unlock()
+	if rejected {
+		return domain.Breakpoint{}, errors.New("could not find statement")
+	}
 	bp, err := s.DebugSession.SetBreakpoint(ctx, loc)
 	if err == nil {
 		s.d.mu.Lock()
@@ -152,20 +174,32 @@ func newBreakpointsSetup(t *testing.T) *breakpointsSetup {
 }
 
 // next は、次のイベントを待って、その種類と Data を v に読んで返す。
-func (s *breakpointsSetup) next(t *testing.T, v any) domain.UIEventKind {
+// next は次のイベントを v に読み、その種類を返す。skipChanged なら、breakpoint-changed のイベントを読み飛ばす。
+func (s *breakpointsSetup) next(t *testing.T, v any, skipChanged bool) domain.UIEventKind {
+	t.Helper()
+	for {
+		kind, data := s.nextEvent(t)
+		if skipChanged && kind == domain.UIEventBreakpointChanged {
+			continue
+		}
+		if err := json.Unmarshal(data, v); err != nil {
+			t.Fatalf("decode %s event: %v", kind, err)
+		}
+		return kind
+	}
+}
+
+func (s *breakpointsSetup) nextEvent(t *testing.T) (domain.UIEventKind, []byte) {
 	t.Helper()
 	select {
 	case e := <-s.events:
-		if err := json.Unmarshal(e.Data, v); err != nil {
-			t.Fatalf("decode %s event: %v", e.Kind, err)
-		}
-		return e.Kind
+		return e.Kind, e.Data
 	case err := <-s.errs:
 		t.Fatalf("breakpoints reported %v", err)
 	case <-time.After(5 * time.Second):
 		t.Fatal("no breakpoint event within 5s")
 	}
-	return ""
+	return "", nil
 }
 
 func (s *breakpointsSetup) set(t *testing.T, c domain.ComponentName, loc domain.Location) usecase.BreakpointInfo {
@@ -180,7 +214,7 @@ func (s *breakpointsSetup) set(t *testing.T, c domain.ComponentName, loc domain.
 func (s *breakpointsSetup) waitStopped(t *testing.T) usecase.BreakpointStoppedEvent {
 	t.Helper()
 	var ev usecase.BreakpointStoppedEvent
-	if kind := s.next(t, &ev); kind != domain.UIEventBreakpointStopped {
+	if kind := s.next(t, &ev, true); kind != domain.UIEventBreakpointStopped {
 		t.Fatalf("event = %s, want %s", kind, domain.UIEventBreakpointStopped)
 	}
 	return ev
@@ -189,8 +223,18 @@ func (s *breakpointsSetup) waitStopped(t *testing.T) usecase.BreakpointStoppedEv
 func (s *breakpointsSetup) waitContinued(t *testing.T) usecase.BreakpointContinuedEvent {
 	t.Helper()
 	var ev usecase.BreakpointContinuedEvent
-	if kind := s.next(t, &ev); kind != domain.UIEventBreakpointContinued {
+	if kind := s.next(t, &ev, true); kind != domain.UIEventBreakpointContinued {
 		t.Fatalf("event = %s, want %s", kind, domain.UIEventBreakpointContinued)
+	}
+	return ev
+}
+
+// waitChanged は、次のイベントが breakpoint-changed であることを確かめて返す。
+func (s *breakpointsSetup) waitChanged(t *testing.T) usecase.BreakpointChangedEvent {
+	t.Helper()
+	var ev usecase.BreakpointChangedEvent
+	if kind := s.next(t, &ev, false); kind != domain.UIEventBreakpointChanged {
+		t.Fatalf("event = %s, want %s", kind, domain.UIEventBreakpointChanged)
 	}
 	return ev
 }
@@ -321,7 +365,9 @@ func TestBreakpointsFollowRestartedProcess(t *testing.T) {
 	if err := s.b.Refresh(t.Context()); err != nil {
 		t.Fatalf("Refresh while stopped: %v", err)
 	}
-	if got := s.b.List(); !reflect.DeepEqual(got, []usecase.BreakpointInfo{info}) {
+	pending := info
+	pending.State = usecase.BreakpointPending
+	if got := s.b.List(); !reflect.DeepEqual(got, []usecase.BreakpointInfo{pending}) {
 		t.Fatalf("List while not running = %+v", got)
 	}
 
@@ -502,5 +548,151 @@ func TestBreakpointsOverlapWithProbes(t *testing.T) {
 		if len(info.Overlaps) != 0 {
 			t.Errorf("%s: Set returned Overlaps %v, want none", tt.name, info.Overlaps)
 		}
+	}
+}
+
+// 動いていないコンポーネントには、Prepare が場所を覚えて準備中で返す。起動したら置いて、設定済みに変わったことを知らせる。
+// 止まると準備中に戻る。
+func TestBreakpointsPrepareUntilStart(t *testing.T) {
+	s := newBreakpointsSetup(t)
+	ctx := t.Context()
+	info, err := s.b.Prepare(ctx, scheduler, gbSchedule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.ID == "" || info.Component != scheduler || info.Location != gbSchedule || info.State != usecase.BreakpointPending {
+		t.Fatalf("Prepare = %+v, want a pending breakpoint", info)
+	}
+	if got := s.b.List(); !reflect.DeepEqual(got, []usecase.BreakpointInfo{info}) {
+		t.Fatalf("List before start = %+v", got)
+	}
+	if s.counting.placedOn(gbScheduler) {
+		t.Fatal("placed before the component started")
+	}
+
+	s.targets.set(bpKCM, bpEtcd, gbScheduler)
+	if err := s.b.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if ev := s.waitChanged(t); ev.ID != string(info.ID) || ev.State != string(usecase.BreakpointSet) || ev.Error != "" {
+		t.Fatalf("changed on start = %+v, want %s set", ev, info.ID)
+	}
+	if got := s.b.List(); len(got) != 1 || got[0].State != usecase.BreakpointSet || !s.counting.placedOn(gbScheduler) {
+		t.Fatalf("List after start = %+v, want it set", got)
+	}
+	// 状態が変わらない Refresh では知らせない（次のイベントは止まったこと）。
+	if err := s.b.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	resumed := s.debugger.Hit(gbScheduler, debuggerfake.Call{Goroutine: 2, Stack: []domain.Frame{{Function: "schedulePod"}}})
+	var stop usecase.BreakpointStoppedEvent
+	if kind := s.next(t, &stop, false); kind != domain.UIEventBreakpointStopped || stop.BreakpointID != string(info.ID) {
+		t.Fatalf("event after an unchanged Refresh = %s %+v, want %s at %s", kind, stop, domain.UIEventBreakpointStopped, info.ID)
+	}
+	if err := s.b.Continue(ctx, scheduler); err != nil {
+		t.Fatal(err)
+	}
+	waitClosed(t, resumed, "the process did not resume")
+	s.waitContinued(t)
+
+	s.targets.set(bpKCM, bpEtcd)
+	if err := s.b.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if ev := s.waitChanged(t); ev.ID != string(info.ID) || ev.State != string(usecase.BreakpointPending) {
+		t.Fatalf("changed on stop = %+v, want %s pending", ev, info.ID)
+	}
+}
+
+// 動いているコンポーネントでは、Prepare は Set と同じ。置けなければ覚えずに誤りを返す。
+func TestBreakpointsPrepareRunning(t *testing.T) {
+	s := newBreakpointsSetup(t)
+	ctx := t.Context()
+	info, err := s.b.Prepare(ctx, kcm, bpLocation)
+	if err != nil || info.State != usecase.BreakpointSet || !s.counting.placedOn(bpKCM) {
+		t.Fatalf("Prepare on a running component = %+v, %v; want it set", info, err)
+	}
+	if _, err := s.b.Prepare(ctx, kcm, domain.Location{}); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("Prepare without a location error = %v, want ErrInvalidArgument", err)
+	}
+	s.counting.reject(gbSync)
+	if _, err := s.b.Prepare(ctx, kcm, gbSync); err == nil {
+		t.Error("Prepare on a rejected line succeeded")
+	}
+	s.targets.set(domain.Process{Component: etcd, PID: 99}, bpKCM)
+	if _, err := s.b.Prepare(ctx, etcd, gbEtcdPut); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Prepare on an unknown process error = %v, want ErrNotFound", err)
+	}
+	if got := s.b.List(); !reflect.DeepEqual(got, []usecase.BreakpointInfo{info}) {
+		t.Errorf("List = %+v, want only the first one", got)
+	}
+}
+
+// 起動し直したプロセスに置けなければ失敗に変わり、理由を添えて知らせる。止まっても失敗のままにし、次に置けたら設定済みに戻る。
+func TestBreakpointsFailedOnRestart(t *testing.T) {
+	s := newBreakpointsSetup(t)
+	ctx := t.Context()
+	info := s.set(t, kcm, bpLocation)
+	s.counting.reject(bpLocation)
+	s.targets.set(bpKCMRestarted, bpEtcd)
+	if err := s.b.Refresh(ctx); err == nil {
+		t.Fatal("Refresh with a rejected line: got nil error")
+	}
+	if ev := s.waitChanged(t); ev.ID != string(info.ID) || ev.State != string(usecase.BreakpointPending) {
+		t.Fatalf("changed on restart = %+v, want pending first", ev)
+	}
+	if ev := s.waitChanged(t); ev.ID != string(info.ID) || ev.State != string(usecase.BreakpointFailed) || ev.Error != "could not find statement" {
+		t.Fatalf("changed on the failed placement = %+v, want failed with the reason", ev)
+	}
+
+	s.targets.set(bpEtcd)
+	if err := s.b.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.b.List(); len(got) != 1 || got[0].State != usecase.BreakpointFailed {
+		t.Fatalf("List after stop = %+v, want it still failed", got)
+	}
+
+	s.counting.acceptAll()
+	s.targets.set(bpKCMRestarted, bpEtcd)
+	if err := s.b.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if ev := s.waitChanged(t); ev.ID != string(info.ID) || ev.State != string(usecase.BreakpointSet) || ev.Error != "" {
+		t.Fatalf("changed on the next start = %+v, want set", ev)
+	}
+}
+
+// 覚えた場所があるコンポーネントにデバッガを取り付けられなければ、その場所は理由を添えて失敗に変わる。
+func TestBreakpointsFailedToAttach(t *testing.T) {
+	s := newBreakpointsSetup(t)
+	ctx := t.Context()
+	info := s.set(t, etcd, gbEtcdPut)
+	s.targets.set(bpKCM, domain.Process{Component: etcd, PID: 99})
+	if err := s.b.Refresh(ctx); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Refresh with an unknown process error = %v, want ErrNotFound", err)
+	}
+	if ev := s.waitChanged(t); ev.ID != string(info.ID) || ev.State != string(usecase.BreakpointPending) {
+		t.Fatalf("changed on restart = %+v, want pending first", ev)
+	}
+	if ev := s.waitChanged(t); ev.ID != string(info.ID) || ev.State != string(usecase.BreakpointFailed) || ev.Error == "" {
+		t.Fatalf("changed on the failed attach = %+v, want failed with the reason", ev)
+	}
+}
+
+// 終わったプロセスのブレークポイントを外しても、外したものの状態の変化は知らせない。
+func TestBreakpointsClearAfterExitIsQuiet(t *testing.T) {
+	s := newBreakpointsSetup(t)
+	ctx := t.Context()
+	info := s.set(t, kcm, bpLocation)
+	s.targets.set(bpEtcd)
+	if err := s.b.Clear(ctx, info.ID); err != nil {
+		t.Fatal(err)
+	}
+	etcdInfo := s.set(t, etcd, gbEtcdPut)
+	s.debugger.Hit(bpEtcd, debuggerfake.Call{Goroutine: 4, Stack: []domain.Frame{{Function: "put"}}})
+	var stop usecase.BreakpointStoppedEvent
+	if kind := s.next(t, &stop, false); kind != domain.UIEventBreakpointStopped || stop.BreakpointID != string(etcdInfo.ID) {
+		t.Fatalf("first event = %s %+v, want %s at %s", kind, stop, domain.UIEventBreakpointStopped, etcdInfo.ID)
 	}
 }

@@ -265,6 +265,9 @@ func TestGoalBreakpointsOpenReportsFailures(t *testing.T) {
 	if !s.counting.placedOn(bpKCM) {
 		t.Error("the placeable breakpoint was not placed")
 	}
+	if b := opened.Breakpoints; b[0].State != usecase.BreakpointFailed || b[0].Error == "" || b[1].State != usecase.BreakpointSet {
+		t.Errorf("states = %s %q, %s; want failed with a reason, set", b[0].State, b[0].Error, b[1].State)
+	}
 	if err := s.gb.Clear(ctx, opened.Breakpoints[0].ID); err != nil {
 		t.Fatal(err)
 	}
@@ -307,5 +310,65 @@ func TestGoalBreakpointsSetRollsBack(t *testing.T) {
 	}
 	if got := s.gb.List(); len(got) != 0 {
 		t.Errorf("List after a rolled-back Set = %+v, want none", got)
+	}
+}
+
+// 今のゴールがあれば、動いていないコンポーネントにも置けて（準備中）、ゴールに場所が残る。今のゴールがなければ、今のとおり
+// 動いていないコンポーネントには置けない。動いているのに置けなければ、ゴールにも足さない。
+func TestGoalBreakpointsSetPendingWithCurrentGoal(t *testing.T) {
+	s := newGoalBreakpointsSetup(t)
+	ctx := t.Context()
+	if _, err := s.gb.Set(ctx, scheduler, gbSchedule); !errors.Is(err, domain.ErrNotReady) {
+		t.Fatalf("Set on a stopped component with no current goal error = %v, want ErrNotReady", err)
+	}
+	id := s.createGoal(t, "起動前に準備するゴール")
+	if _, err := s.gb.Open(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	info, err := s.gb.Set(ctx, scheduler, gbSchedule)
+	if err != nil {
+		t.Fatalf("Set on a stopped component with a current goal: %v", err)
+	}
+	if info.State != usecase.BreakpointPending {
+		t.Errorf("state = %s, want pending", info.State)
+	}
+	place := domain.GoalBreakpoint{Component: scheduler, Location: gbSchedule}
+	if got := s.goalPlaces(t, id); !slices.Equal(got, []domain.GoalBreakpoint{place}) {
+		t.Errorf("goal places = %+v, want %+v", got, place)
+	}
+
+	s.counting.reject(gbSync)
+	if _, err := s.gb.Set(ctx, kcm, gbSync); err == nil {
+		t.Fatal("Set on a rejected line succeeded")
+	}
+	if got := s.goalPlaces(t, id); !slices.Equal(got, []domain.GoalBreakpoint{place}) {
+		t.Errorf("goal places after a rejected Set = %+v, want only %+v", got, place)
+	}
+}
+
+// 置けなかった場所は、ゴールを開き直すと置き直す。
+func TestGoalBreakpointsOpenRetriesFailed(t *testing.T) {
+	s := newGoalBreakpointsSetup(t)
+	ctx := t.Context()
+	s.counting.reject(gbSync)
+	id := s.createGoal(t, "置けない行があるゴール", domain.GoalBreakpoint{Component: kcm, Location: gbSync})
+	opened, err := s.gb.Open(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(opened.Failed) != 1 || opened.Breakpoints[0].State != usecase.BreakpointFailed {
+		t.Fatalf("first Open = %+v, want the place failed", opened)
+	}
+	s.counting.acceptAll()
+	again, err := s.gb.Open(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(again.Failed) != 0 || len(again.Breakpoints) != 1 || again.Breakpoints[0].ID != opened.Breakpoints[0].ID ||
+		again.Breakpoints[0].State != usecase.BreakpointSet {
+		t.Fatalf("second Open = %+v, want the same breakpoint set", again)
+	}
+	if ev := s.waitChanged(t); ev.ID != string(again.Breakpoints[0].ID) || ev.State != string(usecase.BreakpointSet) {
+		t.Fatalf("changed on the second Open = %+v, want set", ev)
 	}
 }

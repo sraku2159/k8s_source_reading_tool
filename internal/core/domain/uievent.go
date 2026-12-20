@@ -16,6 +16,8 @@ const (
 	UIEventBreakpointStopped UIEventKind = "breakpoint-stopped"
 	// UIEventBreakpointContinued は、止まっていた処理が続きを実行し始めたこと（デバッガを外して動き出したときも含む）。
 	UIEventBreakpointContinued UIEventKind = "breakpoint-continued"
+	// UIEventBreakpointChanged は、ブレークポイントの状態（準備中、設定済み、失敗）か、観測する箇所との重なりが変わったこと。
+	UIEventBreakpointChanged UIEventKind = "breakpoint-changed"
 )
 
 // UIEventID は配信の中でのイベントの番号。続きから受け取るときに使う。1から増やす。
