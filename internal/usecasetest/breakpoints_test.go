@@ -120,7 +120,7 @@ type breakpointsSetup struct {
 func newBreakpointsSetup(t *testing.T) *breakpointsSetup {
 	t.Helper()
 	s := &breakpointsSetup{
-		debugger: debuggerfake.New(bpKCM, bpKCMRestarted, bpEtcd),
+		debugger: debuggerfake.New(bpKCM, bpKCMRestarted, bpEtcd, gbScheduler),
 		targets:  &swappableTargets{},
 		errs:     make(chan error, 16),
 	}

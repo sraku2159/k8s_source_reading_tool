@@ -25,10 +25,58 @@ type Goals interface {
 
 var _ Goals = (*usecase.Goals)(nil)
 
+// CurrentGoal は、今のゴールを開き、返す（usecase.GoalBreakpoints が満たす）。
+type CurrentGoal interface {
+	Open(ctx context.Context, id domain.GoalID) (usecase.OpenedGoal, error)
+	Current(ctx context.Context) (domain.Goal, bool, error)
+}
+
+var _ CurrentGoal = (*usecase.GoalBreakpoints)(nil)
+
 // goalService は GoalService の実装。
 type goalService struct {
 	// goals はゴールの操作。nil なら failed_precondition を返す。
 	goals Goals
+	// current は今のゴール。nil なら OpenGoal は failed_precondition を返し、GetCurrentGoal はゴールを返さない。
+	current CurrentGoal
+}
+
+var errNoCurrentGoal = fmt.Errorf("breakpoints are not configured, so a goal cannot be opened: %w", domain.ErrNotReady)
+
+// OpenGoal は uiv1connect.GoalServiceHandler を満たす。
+func (s goalService) OpenGoal(ctx context.Context, req *connect.Request[uiv1.OpenGoalRequest]) (*connect.Response[uiv1.OpenGoalResponse], error) {
+	if err := requireGoalID(req.Msg.GetId()); err != nil {
+		return nil, err
+	}
+	if s.current == nil {
+		return nil, toConnectError(errNoCurrentGoal)
+	}
+	opened, err := s.current.Open(ctx, domain.GoalID(req.Msg.GetId()))
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&uiv1.OpenGoalResponse{
+		Goal:        goalToProto(opened.Goal),
+		Breakpoints: commonproto.Map(opened.Breakpoints, breakpointToProto),
+		Failures: commonproto.Map(opened.Failed, func(f usecase.BreakpointPlaceError) *uiv1.GoalBreakpointFailure {
+			return &uiv1.GoalBreakpointFailure{Breakpoint: goalBreakpointToProto(f.Place), Message: f.Err.Error()}
+		}),
+	}), nil
+}
+
+// GetCurrentGoal は uiv1connect.GoalServiceHandler を満たす。
+func (s goalService) GetCurrentGoal(ctx context.Context, _ *connect.Request[uiv1.GetCurrentGoalRequest]) (*connect.Response[uiv1.GetCurrentGoalResponse], error) {
+	if s.current == nil {
+		return connect.NewResponse(&uiv1.GetCurrentGoalResponse{}), nil
+	}
+	g, ok, err := s.current.Current(ctx)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if !ok {
+		return connect.NewResponse(&uiv1.GetCurrentGoalResponse{}), nil
+	}
+	return connect.NewResponse(&uiv1.GetCurrentGoalResponse{Goal: goalToProto(g)}), nil
 }
 
 var _ uiv1connect.GoalServiceHandler = goalService{}
@@ -159,11 +207,13 @@ func goalToProto(g domain.Goal) *uiv1.Goal {
 		StepNotes: commonproto.Map(g.StepNotes, func(n domain.StepNote) *uiv1.GoalStepNote {
 			return &uiv1.GoalStepNote{Trace: string(n.Trace), Step: string(n.Step), Note: n.Note}
 		}),
-		Breakpoints: commonproto.Map(g.Breakpoints, func(b domain.GoalBreakpoint) *uiv1.GoalBreakpoint {
-			return &uiv1.GoalBreakpoint{Component: string(b.Component), Location: locationToProto(b.Location)}
-		}),
-		Snapshots: commonproto.Map(g.Snapshots, func(id domain.SnapshotID) string { return string(id) }),
-		CreatedAt: commonproto.TimeToProto(g.CreatedAt),
-		UpdatedAt: commonproto.TimeToProto(g.UpdatedAt),
+		Breakpoints: commonproto.Map(g.Breakpoints, goalBreakpointToProto),
+		Snapshots:   commonproto.Map(g.Snapshots, func(id domain.SnapshotID) string { return string(id) }),
+		CreatedAt:   commonproto.TimeToProto(g.CreatedAt),
+		UpdatedAt:   commonproto.TimeToProto(g.UpdatedAt),
 	}
+}
+
+func goalBreakpointToProto(b domain.GoalBreakpoint) *uiv1.GoalBreakpoint {
+	return &uiv1.GoalBreakpoint{Component: string(b.Component), Location: locationToProto(b.Location)}
 }

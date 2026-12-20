@@ -311,6 +311,16 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	// ブレークポイントを使えるときは、置く・外すを今のゴールに残す（docs/decisions/0031-goal-store.md の案B）。
+	var currentGoal httpapi.CurrentGoal
+	if breakpoints != nil {
+		goalBreakpoints, err := usecase.NewGoalBreakpoints(usecase.GoalBreakpointsConfig{Goals: goals, Breakpoints: breakpoints})
+		if err != nil {
+			return nil, err
+		}
+		breakpointsAPI = goalBreakpoints
+		currentGoal = goalBreakpoints
+	}
 	relay, err := cluster.RelayStates(ctx)
 	if err != nil {
 		return nil, err
@@ -352,6 +362,8 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		SourceEdits: sourceEdits,
 		// ゴールを作り、読み、書き換え、消す（docs/decisions/0031-goal-store.md）。
 		Goals: goals,
+		// 今のゴールを開くとブレークポイントを置き直す（0031 の案B）。ブレークポイントを使えないときは nil。
+		CurrentGoal: currentGoal,
 		// 観測する箇所の一覧と、足す・外す・戻す（#399）。記録を組み立てないときは nil。
 		Probes: probesAPI,
 		// 追跡の重さの測定（#396）。記録を組み立てないときは nil。
