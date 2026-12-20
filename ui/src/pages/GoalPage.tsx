@@ -33,7 +33,7 @@ export function GoalPage() {
 }
 
 function OpenGoalView({ id }: { id: string }) {
-  const { goal, save, run } = useOpenGoal(id);
+  const { goal, save, run, reload } = useOpenGoal(id);
   switch (goal.state) {
     case "loading":
       return <Loading>ゴールを開いています</Loading>;
@@ -55,6 +55,7 @@ function OpenGoalView({ id }: { id: string }) {
                 goal={goal.goal}
                 save={save}
                 onSave={run}
+                onReload={reload}
               />
             </Stack>
           }
@@ -121,10 +122,11 @@ interface GoalFormProps {
   goal: Goal;
   save: SaveState;
   onSave: (edits: GoalEdits) => Promise<void>;
+  onReload: () => Promise<void>;
 }
 
 /** ゴールの文、送る YAML、メモの欄と、保存のボタン。 */
-function GoalForm({ goal, save, onSave }: GoalFormProps) {
+function GoalForm({ goal, save, onSave, onReload }: GoalFormProps) {
   const [edits, setEdits] = useState<GoalEdits>({ title: goal.title, object: goal.object, note: goal.note });
   const set = (key: keyof GoalEdits) => (e: { currentTarget: { value: string } }) => {
     const value = e.currentTarget.value;
@@ -174,8 +176,30 @@ function GoalForm({ goal, save, onSave }: GoalFormProps) {
             ) : null}
           </Group>
           {save.state === "failed" ? <Alert color="danger">{save.message}</Alert> : null}
+          {save.state === "conflict" ? <ConflictNotice onReload={onReload} /> : null}
         </Stack>
       </fieldset>
     </form>
+  );
+}
+
+/**
+ * ほかのタブが先にこのゴールを保存したので、保存しなかったことの知らせ。読み直すと、書きかけの中身は捨てて、保存された
+ * 中身で欄を作り直す（書きかけを写せるよう、自動では読み直さない）。
+ */
+function ConflictNotice({ onReload }: { onReload: () => Promise<void> }) {
+  return (
+    <Alert color="warning" aria-label="ほかのタブで保存されています">
+      <Stack gap="xs">
+        <Text size="sm">
+          このタブで読み込んだあとに、ほかのタブでこのゴールが保存されたので、保存していません。読み直すと、ここで書いた内容は消えます。残したい文はコピーしてから読み直してください。
+        </Text>
+        <Group>
+          <Button variant="default" size="xs" onClick={() => void onReload()}>
+            読み直す
+          </Button>
+        </Group>
+      </Stack>
+    </Alert>
   );
 }

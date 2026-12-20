@@ -274,7 +274,10 @@ service GoalService {
   // UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints は使わない。
   // closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
   // breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。
-  // 知らない ID は not_found、中身の誤りは CreateGoal と同じく invalid_argument を返す。
+  // revision には、読んだときの goal.revision をそのまま入れる。読んだあとでほかの書き換え（別のタブの保存など）が先に
+  // 入っていたら、書き換えずに aborted を返す（docs/decisions/0031-goal-store.md の「同じゴールを2つのタブから
+  // 書き換えたとき」）。読み直してから書き換え直す。
+  // 知らない ID は not_found、revision が空のときと中身の誤りは CreateGoal と同じく invalid_argument を返す。
   rpc UpdateGoal(UpdateGoalRequest) returns (UpdateGoalResponse);
   // DeleteGoal はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID は not_found を返す。
   rpc DeleteGoal(DeleteGoalRequest) returns (DeleteGoalResponse);
@@ -1285,6 +1288,9 @@ message Goal {
   repeated string snapshots = 12;
   google.protobuf.Timestamp created_at = 13;
   google.protobuf.Timestamp updated_at = 14;
+  // revision は、読んだときのゴールの版。UpdateGoal にそのまま添える。中身の形はバックエンドが決めるので、読んだり
+  // 比べたりしない。CreateGoal と UpdateGoal では使わない。
+  string revision = 15;
 }
 
 // GoalSubgoal はゴールの中の小さな区切り（domain.Subgoal）。
@@ -1330,6 +1336,8 @@ message ListGoalsResponse {
 
 message UpdateGoalRequest {
   Goal goal = 1;
+  // revision は、読んだときの goal.revision。
+  string revision = 2;
 }
 message UpdateGoalResponse {}
 

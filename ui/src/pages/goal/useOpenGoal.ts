@@ -16,9 +16,16 @@ export interface OpenedGoal {
   failures: GoalBreakpointFailure[];
 }
 
-/** 保存の状態。 */
+/**
+ * 保存の状態。conflict は、読んだあとでほかのタブがこのゴールを先に保存したので、保存しなかったこと
+ * （UpdateGoal の aborted。docs/decisions/0031-goal-store.md の「同じゴールを2つのタブから書き換えたとき」）。
+ */
 export type SaveState =
-  { state: "idle" } | { state: "saving" } | { state: "saved" } | { state: "failed"; message: string };
+  | { state: "idle" }
+  | { state: "saving" }
+  | { state: "saved" }
+  | { state: "conflict" }
+  | { state: "failed"; message: string };
 
 /**
  * id のゴールを OpenGoal で今のゴールにして読む。OpenGoal が failed_precondition（ブレークポイントを使えない起動の
@@ -47,8 +54,9 @@ function requireGoal(goal: Goal | undefined): Goal {
 const openFailure = (err: unknown) => describeGoalError("ゴールの読み込み", err);
 
 /**
- * id のゴールを開く（今のゴールにする）。save は書き換える項目を UpdateGoal で保存し、GetGoal で読み直した
- * ゴールを出す。
+ * id のゴールを開く（今のゴールにする）。run は書き換える項目を、読んだときの版を添えて UpdateGoal で保存し、GetGoal で
+ * 読み直したゴールを出す。ほかのタブが先に保存していたら（aborted）、保存せずに conflict にする。reload は GetGoal で
+ * 読み直したゴールを出す（書きかけの中身は捨てる）。
  */
 export function useOpenGoal(id: string) {
   const { goals } = useApi();
@@ -66,14 +74,30 @@ export function useOpenGoal(id: string) {
     }
     setSave({ id, value: { state: "saving" } });
     try {
-      await goals.updateGoal({ goal: withEdits(current.goal, edits) });
+      await goals.updateGoal({ goal: withEdits(current.goal, edits), revision: current.goal.revision });
+    } catch (err) {
+      const conflict = ConnectError.from(err).code === Code.Aborted;
+      setSave({
+        id,
+        value: conflict ? { state: "conflict" } : { state: "failed", message: describeGoalError("ゴールの保存", err) },
+      });
+      return;
+    }
+    await readAgain({ state: "saved" }, "保存したゴールの読み直し");
+  };
+
+  const reload = () => readAgain({ state: "idle" }, "ゴールの読み直し");
+
+  // readAgain は GetGoal で読み直したゴールを出し、保存の状態を after にする。読めなければ action に失敗したと出す。
+  const readAgain = async (after: SaveState, action: string) => {
+    try {
       const res = await goals.getGoal({ id });
       setSaved({ id, goal: requireGoal(res.goal) });
-      setSave({ id, value: { state: "saved" } });
+      setSave({ id, value: after });
     } catch (err) {
-      setSave({ id, value: { state: "failed", message: describeGoalError("ゴールの保存", err) } });
+      setSave({ id, value: { state: "failed", message: describeGoalError(action, err) } });
     }
   };
 
-  return { goal: current, save: save?.id === id ? save.value : ({ state: "idle" } as SaveState), run };
+  return { goal: current, save: save?.id === id ? save.value : ({ state: "idle" } as SaveState), run, reload };
 }

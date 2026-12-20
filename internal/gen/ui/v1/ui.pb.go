@@ -8490,9 +8490,12 @@ type Goal struct {
 	// breakpoints は、このゴールで置くブレークポイントの場所。
 	Breakpoints []*GoalBreakpoint `protobuf:"bytes,11,rep,name=breakpoints,proto3" json:"breakpoints,omitempty"`
 	// snapshots は、このゴールで取ったスナップショットの ID。足した順。
-	Snapshots     []string               `protobuf:"bytes,12,rep,name=snapshots,proto3" json:"snapshots,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	Snapshots []string               `protobuf:"bytes,12,rep,name=snapshots,proto3" json:"snapshots,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// revision は、読んだときのゴールの版。UpdateGoal にそのまま添える。中身の形はバックエンドが決めるので、読んだり
+	// 比べたりしない。CreateGoal と UpdateGoal では使わない。
+	Revision      string `protobuf:"bytes,15,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8623,6 +8626,13 @@ func (x *Goal) GetUpdatedAt() *timestamppb.Timestamp {
 		return x.UpdatedAt
 	}
 	return nil
+}
+
+func (x *Goal) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 // GoalSubgoal はゴールの中の小さな区切り（domain.Subgoal）。
@@ -9059,8 +9069,10 @@ func (x *ListGoalsResponse) GetGoals() []*Goal {
 }
 
 type UpdateGoalRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Goal          *Goal                  `protobuf:"bytes,1,opt,name=goal,proto3" json:"goal,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Goal  *Goal                  `protobuf:"bytes,1,opt,name=goal,proto3" json:"goal,omitempty"`
+	// revision は、読んだときの goal.revision。
+	Revision      string `protobuf:"bytes,2,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9100,6 +9112,13 @@ func (x *UpdateGoalRequest) GetGoal() *Goal {
 		return x.Goal
 	}
 	return nil
+}
+
+func (x *UpdateGoalRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type UpdateGoalResponse struct {
@@ -10430,7 +10449,7 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x14GetSourceEditRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"F\n" +
 	"\x15GetSourceEditResponse\x12-\n" +
-	"\x04edit\x18\x01 \x01(\v2\x19.kaidoku.ui.v1.SourceEditR\x04edit\"\xaa\x04\n" +
+	"\x04edit\x18\x01 \x01(\v2\x19.kaidoku.ui.v1.SourceEditR\x04edit\"\xc6\x04\n" +
 	"\x04Goal\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x16\n" +
@@ -10451,7 +10470,8 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"K\n" +
+	"updated_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x1a\n" +
+	"\brevision\x18\x0f \x01(\tR\brevision\"K\n" +
 	"\vGoalSubgoal\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x12\n" +
 	"\x04done\x18\x02 \x01(\bR\x04done\x12\x12\n" +
@@ -10473,9 +10493,10 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x04goal\x18\x01 \x01(\v2\x13.kaidoku.ui.v1.GoalR\x04goal\"\x12\n" +
 	"\x10ListGoalsRequest\">\n" +
 	"\x11ListGoalsResponse\x12)\n" +
-	"\x05goals\x18\x01 \x03(\v2\x13.kaidoku.ui.v1.GoalR\x05goals\"<\n" +
+	"\x05goals\x18\x01 \x03(\v2\x13.kaidoku.ui.v1.GoalR\x05goals\"X\n" +
 	"\x11UpdateGoalRequest\x12'\n" +
-	"\x04goal\x18\x01 \x01(\v2\x13.kaidoku.ui.v1.GoalR\x04goal\"\x14\n" +
+	"\x04goal\x18\x01 \x01(\v2\x13.kaidoku.ui.v1.GoalR\x04goal\x12\x1a\n" +
+	"\brevision\x18\x02 \x01(\tR\brevision\"\x14\n" +
 	"\x12UpdateGoalResponse\"#\n" +
 	"\x11DeleteGoalRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x14\n" +

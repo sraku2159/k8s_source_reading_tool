@@ -90,6 +90,8 @@ describe("GoalPage", () => {
     expect(await screen.findByText("保存しました")).toBeTruthy();
     expect(fake.updated).toHaveLength(1);
     expect(fake.updated[0]?.goal).toMatchObject({ id: "g1", note: "controller が増やす", traces: ["t1"] });
+    // 開いたときに読んだ版を添える。
+    expect(fake.updated[0]?.revision).toBe("r-g1");
     expect((screen.getByRole("textbox", { name: "メモ" }) as HTMLTextAreaElement).value).toBe("controller が増やす");
     expect(fake.opened).toEqual(["g1"]);
   });
@@ -187,6 +189,36 @@ describe("GoalPage", () => {
       fireEvent.click(screen.getByRole("button", { name: "保存する" }));
     });
     expect(await screen.findByText(/ゴールの保存に失敗しました。ゴールが見つかりません/)).toBeTruthy();
+  });
+
+  it("does not save over a save from another tab, keeps the edits, and reloads on request", async () => {
+    const fake = createGoalCatalog([goal]);
+    open(fake.service, "/goals/g1");
+    const note = await screen.findByRole("textbox", { name: "メモ" });
+    // ほかのタブが先に保存する。
+    fake.saveElsewhere("g1", { note: "ほかのタブのメモ" });
+    fireEvent.change(note, { target: { value: "このタブのメモ" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    });
+    const notice = await screen.findByRole("alert", { name: "ほかのタブで保存されています" });
+    expect(notice.textContent).toContain("保存していません");
+    expect((screen.getByRole("textbox", { name: "メモ" }) as HTMLTextAreaElement).value).toBe("このタブのメモ");
+    expect(fake.updated).toHaveLength(1);
+
+    await act(async () => {
+      fireEvent.click(within(notice).getByRole("button", { name: "読み直す" }));
+    });
+    await waitFor(() =>
+      expect((screen.getByRole("textbox", { name: "メモ" }) as HTMLTextAreaElement).value).toBe("ほかのタブのメモ"),
+    );
+    expect(screen.queryByRole("alert", { name: "ほかのタブで保存されています" })).toBeNull();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "メモ" }), { target: { value: "読み直してから書いた" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    });
+    expect(await screen.findByText("保存しました")).toBeTruthy();
   });
 
   it("shows why the goal could not be opened", async () => {

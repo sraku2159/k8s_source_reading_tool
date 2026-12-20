@@ -15,15 +15,18 @@ import (
 // Goals は、ゴールを作り、読み、書き換え、消す（docs/decisions/0023-goal-driven-reading.md、0031-goal-store.md）。
 // ゴールを閉じた時刻はここで決める（ID と作った時刻、書き換えた時刻は置き場が決める）。
 type Goals struct {
-	store port.GoalStore
-	now   func() time.Time
-	// mu は、Update で前のゴールを読んでから置き換えるまでを、ほかの Update と混ぜないようにする。
+	store       port.GoalStore
+	concurrency GoalConcurrency
+	now         func() time.Time
+	// mu は、Update で前のゴールを読み、版を比べて置き換えるまでを、ほかの書き換えと混ぜないようにする。
 	mu sync.Mutex
 }
 
 // GoalsConfig は Goals の入力。
 type GoalsConfig struct {
 	Store port.GoalStore
+	// Concurrency は、同じゴールへの書き換えが重なったときの扱い。nil なら CASGoals（楽観ロック）。
+	Concurrency GoalConcurrency
 	// Now は、ゴールを閉じた時刻にする今の時刻。nil なら time.Now。
 	Now func() time.Time
 }
@@ -37,7 +40,11 @@ func NewGoals(cfg GoalsConfig) (*Goals, error) {
 	if now == nil {
 		now = time.Now
 	}
-	return &Goals{store: cfg.Store, now: now}, nil
+	concurrency := cfg.Concurrency
+	if concurrency == nil {
+		concurrency = CASGoals{}
+	}
+	return &Goals{store: cfg.Store, concurrency: concurrency, now: now}, nil
 }
 
 // GoalChange は、ゴールを作るか書き換えるときに渡す中身。Goal の ID、ClosedAt、CreatedAt、UpdatedAt は見ない。
@@ -77,12 +84,18 @@ func (s *Goals) List(ctx context.Context) ([]domain.Goal, error) {
 	return gs, nil
 }
 
-// Update は、id のゴールを c の中身で置き換える。閉じた時刻は、Closed で前から閉じていれば前のまま、
+// Revision は、g を読んだ読み手に渡す版を返す。Update にはこの版を添える。
+func (s *Goals) Revision(g domain.Goal) GoalRevision {
+	return s.concurrency.Revision(g)
+}
+
+// Update は、base の版を読んで作った c の中身で、id のゴールを置き換える。base のあとでほかの書き換えが入っていたときの扱いは
+// GoalConcurrency が決める（CASGoals なら書き換えずに domain.ErrConflict を返す）。閉じた時刻は、Closed で前から閉じていれば前のまま、
 // 今閉じるなら今の時刻、Closed でなければ消す（開き直す）。ブレークポイントの場所は c を使わず前のままにする（今のゴールの
 // ブレークポイントを置く・外すと GoalBreakpoints が書き換える。古い中身で置き換えて、置いた場所と食い違わないように）。
 // 知らない ID には domain.ErrNotFound を、
 // ゴールが domain.Goal.Validate を満たさないときはその誤り（domain.ErrInvalidArgument）を返す。
-func (s *Goals) Update(ctx context.Context, id domain.GoalID, c GoalChange) error {
+func (s *Goals) Update(ctx context.Context, id domain.GoalID, base GoalRevision, c GoalChange) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	prev, err := s.store.Get(ctx, id)
@@ -93,6 +106,10 @@ func (s *Goals) Update(ctx context.Context, id domain.GoalID, c GoalChange) erro
 	g.ID = id
 	g.ClosedAt = closedAt(prev.ClosedAt, c.Closed, s.now())
 	g.Breakpoints = prev.Breakpoints
+	g, err = s.concurrency.Merge(base, prev, g)
+	if err != nil {
+		return fmt.Errorf("goals: update %s: %w", id, err)
+	}
 	if err := s.store.Update(ctx, g); err != nil {
 		return fmt.Errorf("goals: update %s: %w", id, err)
 	}

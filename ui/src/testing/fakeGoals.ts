@@ -2,6 +2,7 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { TimestampSchema } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { GoalSchema, type Goal, type UpdateGoalRequest } from "../gen/ui/v1/ui_pb";
+import { domainErrorHeader } from "../api/failure";
 import type { FakeServices } from "./fakeApi";
 
 type GoalInit = MessageInitShape<typeof GoalSchema>;
@@ -11,15 +12,22 @@ type GoalInit = MessageInitShape<typeof GoalSchema>;
  * （create はメッセージの中の初期値を変換しない）。
  */
 function stamp(goal: Goal | undefined, id: string, seconds: bigint): Goal {
-  return { ...(goal ?? create(GoalSchema)), id, updatedAt: create(TimestampSchema, { seconds }) };
+  return {
+    ...(goal ?? create(GoalSchema)),
+    id,
+    updatedAt: create(TimestampSchema, { seconds }),
+    revision: `r${seconds}`,
+  };
 }
 
 /**
  * ゴールを覚える偽の GoalService（ページのテストとブラウザのテストで使う）。作ったゴールは一覧の先頭に足し、書き換えると
- * updated_at を1秒進める。opened と updated は、受けた OpenGoal の ID と UpdateGoal の要求。
+ * updated_at を1秒進めて版（revision）を変える。UpdateGoal の版が今の版と違えば、書き換えずに aborted を返す
+ * （バックエンドの楽観ロックのまね）。版のない initial のゴールには版を入れる。opened と updated は、受けた OpenGoal の ID と
+ * UpdateGoal の要求。saveElsewhere は、ほかのタブからの保存のまね。
  */
 export function createGoalCatalog(initial: readonly GoalInit[] = []) {
-  let goals: GoalInit[] = [...initial];
+  let goals: GoalInit[] = initial.map((g) => ({ ...g, revision: g.revision || `r-${g.id ?? ""}` }));
   let seq = 0;
   let clock = 1_000_000n;
   const opened: string[] = [];
@@ -47,11 +55,22 @@ export function createGoalCatalog(initial: readonly GoalInit[] = []) {
     },
     updateGoal: (req) => {
       updated.push(req);
-      const id = find(req.goal?.id ?? "").id ?? "";
+      const current = find(req.goal?.id ?? "");
+      if (req.revision !== current.revision) {
+        throw new ConnectError("goal was changed after the revision was read", Code.Aborted, {
+          [domainErrorHeader]: "conflict",
+        });
+      }
+      const id = current.id ?? "";
       const next = stamp(req.goal, id, tick());
       goals = [next, ...goals.filter((g) => g.id !== id)];
       return {};
     },
   };
-  return { service, opened, updated };
+  /** ほかのタブからの保存のまね。id のゴールを change で書き換え、版を変える（updated には残さない）。 */
+  const saveElsewhere = (id: string, change: Partial<GoalInit>) => {
+    const next = stamp({ ...find(id), ...change } as Goal, id, tick());
+    goals = [next, ...goals.filter((g) => g.id !== id)];
+  };
+  return { service, opened, updated, saveElsewhere };
 }

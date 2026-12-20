@@ -38,6 +38,7 @@ var kinds = []Kind{
 	{domain.ErrAlreadyExists, connect.CodeAlreadyExists, "already-exists"},
 	{domain.ErrNotReady, connect.CodeFailedPrecondition, "not-ready"},
 	{domain.ErrTraceFinished, connect.CodeFailedPrecondition, "trace-finished"},
+	{domain.ErrConflict, connect.CodeAborted, "conflict"},
 }
 
 // Kinds は、対応表のコピーを返す（テストで全部を回すため）。

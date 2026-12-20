@@ -145,7 +145,8 @@ func TestGoalBreakpointsOpenReplaces(t *testing.T) {
 }
 
 // 今のゴールがあるあいだは、置く・外すがゴールの場所にも残る。同じ場所にほかのブレークポイントが残っていれば外さない。
-// ゴールの書き換え（Goals.Update）は、ブレークポイントの場所を前のままにする。
+// ゴールの書き換え（Goals.Update）は、ブレークポイントの場所を前のままにする。ブレークポイントを置く前に読んだ版でも
+// 書き換えられる（置く・外すは版を変えない）。
 func TestGoalBreakpointsSetAndClearRecord(t *testing.T) {
 	s := newGoalBreakpointsSetup(t)
 	ctx := t.Context()
@@ -153,6 +154,7 @@ func TestGoalBreakpointsSetAndClearRecord(t *testing.T) {
 	if _, err := s.gb.Open(ctx, id); err != nil {
 		t.Fatal(err)
 	}
+	readBeforeSet := revisionOf(t, s.goals, id)
 	first, err := s.gb.Set(ctx, kcm, gbSync)
 	if err != nil {
 		t.Fatal(err)
@@ -165,7 +167,7 @@ func TestGoalBreakpointsSetAndClearRecord(t *testing.T) {
 	if got := s.goalPlaces(t, id); !slices.Equal(got, want) {
 		t.Fatalf("goal places after two Sets at one place = %+v, want %+v", got, want)
 	}
-	if err := s.goals.Update(ctx, id, usecase.GoalChange{Goal: domain.Goal{Title: "Pod を割り当てるまで（直した）"}}); err != nil {
+	if err := s.goals.Update(ctx, id, readBeforeSet, usecase.GoalChange{Goal: domain.Goal{Title: "Pod を割り当てるまで（直した）"}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.goalPlaces(t, id); !slices.Equal(got, want) {

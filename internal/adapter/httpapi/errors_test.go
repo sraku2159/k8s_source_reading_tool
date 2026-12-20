@@ -30,6 +30,7 @@ func TestToConnectError(t *testing.T) {
 		{fmt.Errorf("trace %q: %w", "t1", domain.ErrTraceFinished), connect.CodeFailedPrecondition, "trace-finished"},
 		{domain.ErrTracefsMissing, connect.CodeFailedPrecondition, "tracefs-missing"},
 		{domain.ErrTracingPermission, connect.CodePermissionDenied, "tracing-permission"},
+		{fmt.Errorf("goal g1: %w", domain.ErrConflict), connect.CodeAborted, "conflict"},
 		{errors.New("disk full"), connect.CodeInternal, ""},
 	} {
 		got := toConnectError(c.err)
