@@ -5,6 +5,7 @@ import {
   childEntries,
   fieldsNotKeptReason,
   frameVariableGroups,
+  isNotReadText,
   maxSummaryLength,
   notReadReason,
   shortTypeName,
@@ -212,6 +213,61 @@ describe("variableRow", () => {
     expect([row.state, row.summary, row.reason]).toEqual(["notRead", "読んでいません", notReadReason]);
   });
 
+  it("marks only the values that end in (not read) and have no children as not read", () => {
+    const slice = value({ type: "[]string", text: "[]string len: 2, cap: 2, (not read)" });
+    const iface = value({ type: "error", text: "error (not read)" });
+    const typed = value({
+      type: "error",
+      concreteType: "*errors.errorString",
+      text: "error(*errors.errorString) (not read)",
+    });
+    expect([slice, iface, typed].map((v) => variableRow(v, "v", false).state)).toEqual([
+      "notRead",
+      "notRead",
+      "notRead",
+    ]);
+  });
+
+  // #704: kube-proxy の svcInfo（pkg/proxy/iptables/proxier.go:1444）。読んだポインタと、中身を読まない文字列のフィールドを持つ。
+  it("keeps a value whose fields were read as read, even when one of its fields is a string that was not read", () => {
+    const nameStringField = { name: "nameString", type: "string", text: "(string len 29, not read)" };
+    const fields = [
+      {
+        name: "BaseServicePortInfo",
+        type: "*k8s.io/kubernetes/pkg/proxy.BaseServicePortInfo",
+        text: "(*k8s.io/kubernetes/pkg/proxy.BaseServicePortInfo)(0xc0001234)",
+      },
+      nameStringField,
+    ];
+    const structText =
+      "k8s.io/kubernetes/pkg/proxy/iptables.servicePortInfo {BaseServicePortInfo: (*k8s.io/kubernetes/pkg/proxy.BaseServicePortInfo)(0xc0001234), nameString: (string len 29, not read)}";
+    const target = { type: "k8s.io/kubernetes/pkg/proxy/iptables.servicePortInfo", text: structText, children: fields };
+    const pointer = {
+      type: "*k8s.io/kubernetes/pkg/proxy/iptables.servicePortInfo",
+      text: `*${structText}`,
+      children: [target],
+    };
+    const svcInfo = value({
+      name: "svcInfo",
+      type: "k8s.io/kubernetes/pkg/proxy.ServicePort",
+      concreteType: "*k8s.io/kubernetes/pkg/proxy/iptables.servicePortInfo",
+      text: `k8s.io/kubernetes/pkg/proxy.ServicePort(*k8s.io/kubernetes/pkg/proxy/iptables.servicePortInfo) *${structText}`,
+      children: [pointer],
+    });
+    const rows = [
+      variableRow(svcInfo, "svcInfo", false),
+      variableRow(value(pointer), "(*iptables.servicePortInfo)", false),
+      variableRow(value(target), "*(*iptables.servicePortInfo)", false),
+    ];
+    expect(rows.map((r) => [r.state, r.summary])).toEqual([
+      ["read", "→ {BaseServicePortInfo, nameString}"],
+      ["read", "→ {BaseServicePortInfo, nameString}"],
+      ["read", "{BaseServicePortInfo, nameString}"],
+    ]);
+    const nameString = variableRow(value(nameStringField), "nameString", false);
+    expect([nameString.state, nameString.summary]).toEqual(["notRead", "読んでいません"]);
+  });
+
   it("opens unread content by reading it when it can be read later, and marks it as not read otherwise", () => {
     const pointer = value({ name: "item", type: "*string", text: "0xc100", ref: "0xc100" });
     const later = variableRow(pointer, "item", true);
@@ -243,6 +299,21 @@ describe("variableRow", () => {
     const meta = value({ name: "ObjectMeta", type: "v1.ObjectMeta", text: "{...}", ref: "0xc200" });
     const row = variableRow(meta, "ObjectMeta", true);
     expect([row.state, row.summary, row.expandable, row.loadable]).toEqual(["read", "{…}", true, true]);
+  });
+});
+
+describe("isNotReadText", () => {
+  it.each([
+    ["a string that was not read", "(string len 29, not read)", 0, true],
+    ["a slice that was not read", "[]int len: 3, cap: 4, (not read)", 0, true],
+    ["an interface that was not read", "error(*errors.errorString) (not read)", 0, true],
+    ["a struct with a field that was not read", "T {s: (string len 3, not read)}", 2, false],
+    ["a pointer to a string that was not read", "*(string len 3, not read)", 1, false],
+    ["a value that mentions not read in the middle", "T {s: (string len 3, not read), n: 1}", 0, false],
+    ["a read string", '"not read)"', 0, false],
+  ])("tells whether %s is a value that was not read", (_, text, childCount, want) => {
+    const children = Array.from({ length: childCount }, () => value({ type: "int", text: "1" }));
+    expect(isNotReadText(value({ text, children }))).toBe(want);
   });
 });
 

@@ -103,6 +103,38 @@ describe("FrameVariables", () => {
     expect(within(err).queryByRole("note")).toBeNull();
   });
 
+  // #702: 吹き出しを決まった幅で出すと、横のパネルの右端で切れる。行の左端から右端までの幅で出す。
+  it("lays the reason out under the row, as wide as the row, so the side panel does not cut it", () => {
+    renderVariables();
+    const err = screen.getByLabelText("err");
+    fireEvent.click(within(err).getByRole("button", { name: "err を読めなかった理由" }));
+    const note = within(err).getByRole("note");
+    expect([note.style.position, note.style.top, note.style.left, note.style.right, note.style.width]).toEqual([
+      "absolute",
+      "100%",
+      "0px",
+      "0px",
+      "",
+    ]);
+    // 位置の基準（position を持ついちばん近い祖先）は行そのもの。
+    let base = note.parentElement;
+    while (base && base.style.position === "") {
+      base = base.parentElement;
+    }
+    expect(base).toBe(err.firstElementChild);
+    expect(base?.style.position).toBe("relative");
+  });
+
+  it("wraps a long summary instead of cutting it, so the whole summary can be read in a narrow panel", () => {
+    renderVariables();
+    const summary = within(screen.getByLabelText("key")).getByText('"default/web"');
+    expect([summary.style.whiteSpace, summary.style.textOverflow, summary.style.overflowWrap]).toEqual([
+      "",
+      "",
+      "anywhere",
+    ]);
+  });
+
   it("dims recorded content that was not read, and reads it on opening when it can be read later", async () => {
     const loaded = create(ValueSchema, {
       type: "*string",

@@ -201,7 +201,7 @@ export function variableRow(value: Value, name: string, canLoad: boolean): Varia
   if (value.unreadable !== "") {
     return { ...base, summary: unreadableSummary, state: "unreadable", reason: value.unreadable };
   }
-  if (notReadText.test(value.text)) {
+  if (isNotReadText(value)) {
     return { ...base, summary: notReadSummary, state: "notRead", reason: notReadReason };
   }
   const summary = summarizeValue(value);
@@ -221,8 +221,17 @@ const unreadFieldsSummary = "{…}";
 /** スナップショットやブレークポイントで、構造体のフィールドを読んでおらず、あとから読む手がかりもないときの理由。 */
 export const fieldsNotKeptReason = "この値のフィールドは読んでいません。";
 
-/** 記録したときに中身を読まなかったことを表す、値の文字（eBPF の値の「(not read)」）。 */
-const notReadText = /\bnot read\)/;
+/**
+ * 記録したときに中身を読まなかった値か。eBPF は、中身を読まなかった文字列、スライス、interface の値の文字を
+ * 「(not read)」で終え、子の値を持たせない（internal/adapter/tracer/ebpf/expr/values.go）。構造体やポインタの値の文字は
+ * 子の値の文字を含むので、中に「not read)」があっても、子の値を持つ値は読めた値として扱う（#704）。
+ */
+export function isNotReadText({ text, children }: Pick<Value, "text" | "children">): boolean {
+  return children.length === 0 && notReadSuffix.test(text);
+}
+
+/** 中身を読まなかった値の文字の終わり（eBPF の「(string len 29, not read)」、「error (not read)」など）。 */
+const notReadSuffix = /\bnot read\)$/;
 
 /**
  * 値の中身の短い要約。
