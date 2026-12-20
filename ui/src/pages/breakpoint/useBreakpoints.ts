@@ -2,7 +2,7 @@ import { useCallback, useEffect, useReducer, useState } from "react";
 import { useApi, useDropped, useEvents } from "../../api/ApiProvider";
 import { useAction } from "../../api/loadable";
 import type { Breakpoint, BreakpointLocation } from "../../gen/ui/v1/ui_pb";
-import { describeBreakpointError, reduceStops, type Stops } from "./breakpoints";
+import { applyChangedBreakpoint, describeBreakpointError, reduceStops, type Stops } from "./breakpoints";
 
 /** 置いたブレークポイントの一覧の状態。 */
 export type BreakpointList =
@@ -10,8 +10,8 @@ export type BreakpointList =
 
 /**
  * ブレークポイントの一覧と、止まっているコンポーネント。開いたときに ListBreakpoints で読み、止まったことと
- * 続きを実行し始めたことはイベントで更新する。イベントが欠けたら読み直す。操作（置く、外す、続ける）のあとも
- * 読み直す。操作に失敗したときの文は actionError に出す。
+ * 続きを実行し始めたこと、ブレークポイントの状態（準備中、設定済み、失敗）が変わったことはイベントで更新する。
+ * イベントが欠けたら読み直す。操作（置く、外す、続ける）のあとも読み直す。操作に失敗したときの文は actionError に出す。
  */
 export function useBreakpoints() {
   const { breakpoints } = useApi();
@@ -40,6 +40,9 @@ export function useBreakpoints() {
 
   useEvents("breakpoint-stopped", (stop) => dispatch({ type: "stopped", stop }));
   useEvents("breakpoint-continued", (e) => dispatch({ type: "continued", component: e.component }));
+  useEvents("breakpoint-changed", (changed) =>
+    setList((l) => (l.state === "loaded" ? { ...l, breakpoints: applyChangedBreakpoint(l.breakpoints, changed) } : l)),
+  );
   useDropped(reload);
 
   const { error: actionError, act } = useAction(describeBreakpointError, reload);

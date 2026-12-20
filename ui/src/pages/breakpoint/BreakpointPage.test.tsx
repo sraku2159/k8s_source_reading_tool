@@ -213,6 +213,42 @@ describe("BreakpointPage", () => {
     expect(fake.continued).toEqual(["kube-scheduler"]);
   });
 
+  it("shows the state of each breakpoint and follows the changed event", async () => {
+    const fake = fakeBreakpoints();
+    fake.placed.push({
+      id: "b1",
+      component: "kube-scheduler",
+      location: handler,
+      state: "pending",
+      error: "",
+      overlaps: [],
+    } as unknown as Breakpoint);
+    const feed = open(fake.service);
+    const item = await screen.findByRole("listitem", { name: "ブレークポイント b1" });
+    expect(within(item).getByLabelText("ブレークポイント b1 の状態").textContent).toBe("準備中");
+    expect(within(item).getByLabelText("ブレークポイント b1 の状態の説明").textContent).toBe(
+      "kube-scheduler が動いていないので、まだ置いていません。起動したときに置きます",
+    );
+
+    feed.push("breakpoint-changed", {
+      id: "b1",
+      component: "kube-scheduler",
+      location: handler,
+      state: "failed",
+      error: "could not find statement",
+    });
+    await waitFor(() => expect(within(item).getByLabelText("ブレークポイント b1 の状態").textContent).toBe("失敗"));
+    expect(within(item).getByRole("note", { name: "ブレークポイント b1 の状態の説明" }).textContent).toContain(
+      "置けませんでした: could not find statement",
+    );
+
+    feed.push("breakpoint-changed", { id: "b9", component: "etcd", location: main, state: "set" });
+    feed.push("breakpoint-changed", { id: "b1", component: "kube-scheduler", location: handler, state: "set" });
+    await waitFor(() => expect(within(item).getByLabelText("ブレークポイント b1 の状態").textContent).toBe("設定済み"));
+    expect(within(item).queryByLabelText("ブレークポイント b1 の状態の説明")).toBeNull();
+    expect(screen.queryByRole("listitem", { name: "ブレークポイント b9" })).toBeNull();
+  });
+
   it("shows stops already there when opened, and drops them on the continued event", async () => {
     const fake = fakeBreakpoints();
     fake.setStops([{ breakpointId: "", component: "kube-scheduler", goroutine: 3n } as unknown as BreakpointStopped]);

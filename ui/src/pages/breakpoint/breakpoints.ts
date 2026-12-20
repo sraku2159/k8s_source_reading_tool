@@ -62,6 +62,52 @@ export function overlapNotice(bp: Breakpoint): string | undefined {
   return bp.overlaps.length === 0 ? undefined : `${noStopNotice}（観測する箇所: ${bp.overlaps.join(", ")}）`;
 }
 
+/** ブレークポイントの状態（Breakpoint.state）の表示。 */
+export type BreakpointStateView = {
+  /** 状態の名前。 */
+  label: string;
+  color: "neutral" | "success" | "danger";
+  /** 状態の説明。準備中と失敗のときだけ。 */
+  detail?: string;
+};
+
+/**
+ * ブレークポイントの状態の表示を返す。state が空（状態を返さない古いバックエンド）なら undefined。
+ * 準備中は、コンポーネントが起動したときに置くこと、失敗は置けなかった理由を説明に出す。
+ */
+export function breakpointStateView(bp: Breakpoint): BreakpointStateView | undefined {
+  switch (bp.state) {
+    case "pending":
+      return {
+        label: "準備中",
+        color: "neutral",
+        detail: `${bp.component} が動いていないので、まだ置いていません。起動したときに置きます`,
+      };
+    case "set":
+      return { label: "設定済み", color: "success" };
+    case "failed":
+      return {
+        label: "失敗",
+        color: "danger",
+        detail: `置けませんでした${bp.error === "" ? "" : `: ${bp.error}`}。次に ${bp.component} が起動したときか、ゴールを開き直したときに、もう一度置きます`,
+      };
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * breakpoint-changed のイベントで届いた changed を一覧に入れる。同じ ID のものだけを置き換え、一覧にない ID は
+ * 足さない（外したあとに届いたものを戻さないため）。変わらなければ同じ配列を返す。
+ */
+export function applyChangedBreakpoint(breakpoints: Breakpoint[], changed: Breakpoint): Breakpoint[] {
+  const i = breakpoints.findIndex((b) => b.id === changed.id);
+  if (i < 0) {
+    return breakpoints;
+  }
+  return breakpoints.with(i, changed);
+}
+
 /** 止まっているコンポーネントの集まり（コンポーネントの名前から止まった位置）。 */
 export type Stops = ReadonlyMap<string, BreakpointStopped>;
 
