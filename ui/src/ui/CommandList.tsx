@@ -1,4 +1,4 @@
-import { Modal, Text, TextInput, UnstyledButton } from "@mantine/core";
+import { Group, Kbd, Modal, Text, TextInput, UnstyledButton } from "@mantine/core";
 import { useId, useState, type KeyboardEvent } from "react";
 import { filterCommands, moveSelection, type Command, type CommandGroup } from "./commands";
 
@@ -100,7 +100,14 @@ function CommandSearch({ commands, onDone }: { commands: readonly Command[]; onD
                       backgroundColor: active ? "var(--mantine-color-accent-light)" : undefined,
                     }}
                   >
-                    {c.label}
+                    <Group justify="space-between" gap="xs" wrap="nowrap">
+                      <span>{c.label}</span>
+                      {c.shortcut ? (
+                        <Kbd size="xs" aria-hidden>
+                          {c.shortcut}
+                        </Kbd>
+                      ) : null}
+                    </Group>
                   </UnstyledButton>
                 );
               })}

@@ -99,10 +99,12 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
       return next;
     });
   const navigate = useNavigate();
+  const neighbors = neighborSteps(trace, step.id, showUnrelated);
+  const goToStep = (id: string) => void navigate(readUrl(traceId, id, panel, showUnrelated), { viewTransition: true });
   usePageCommands(
     readCommands({
-      neighbors: neighborSteps(trace, step.id, showUnrelated),
-      goToStep: (id) => void navigate(readUrl(traceId, id, panel, showUnrelated), { viewTransition: true }),
+      neighbors,
+      goToStep,
       panel,
       selectPanel: select,
       frame,
@@ -127,6 +129,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
         // ソースのエディタがパネルの残りの高さいっぱいに広がるよう、パネルの高さに合わせる。
         <Stack component="section" aria-label="今のステップのソース" gap="xs" pr="xs" h="100%">
           <StepHeading traceId={traceId} total={trace.steps.length} view={view} />
+          <StepMoves neighbors={neighbors} onMove={goToStep} />
           <FrameControls view={view} frame={frame} onSelect={selectFrame} />
           {"reason" in start ? <Text size="sm">{start.reason}</Text> : null}
           {center ? (
@@ -300,6 +303,7 @@ export function readCommands({
             group: "このページ",
             label: `時間の順で${side}のステップに移る`,
             keywords: ["ステップ", side === "前" ? "戻る" : "進む"],
+            shortcut: side === "前" ? readShortcuts.previousStep : readShortcuts.nextStep,
             run: () => goToStep(target.id),
           },
         ]
@@ -312,6 +316,7 @@ export function readCommands({
             group: "このページ" as const,
             label: "外へ出る（呼び出し元のフレームを開く）",
             keywords: ["スタック", "フレーム", "呼び出し元"],
+            shortcut: readShortcuts.stepOut,
             run: () => selectFrame(frame + 1),
           },
         ]
@@ -323,6 +328,7 @@ export function readCommands({
             group: "このページ" as const,
             label: "中へ入る（呼び出し先のフレームを開く）",
             keywords: ["スタック", "フレーム", "呼び出し先"],
+            shortcut: readShortcuts.stepIn,
             run: () => selectFrame(frame - 1),
           },
         ]
@@ -335,6 +341,13 @@ export function readCommands({
     ...panelCommands({ prefix: "read", panels: sidePanels, labels: panelLabels, current: panel, select: selectPanel }),
   ];
 }
+
+/**
+ * 読む画面のキーボードのショートカット（docs/decisions/0023-goal-driven-reading.md の 2、0028 の 7）。時間の順の前と次は
+ * 上下（K と J）、スタックの外と中は左右（H と L）にする。どれも修飾キーなしの1文字なので、入力欄やエディタで打って
+ * いるあいだは反応しない。
+ */
+export const readShortcuts = { previousStep: "K", nextStep: "J", stepOut: "H", stepIn: "L" } as const;
 
 /** フレームの関数の短い名前。名前が分からないときはそう書く。 */
 const frameName = (fn: string) => shortFunction(fn) || "（名前の分からない関数）";
@@ -374,7 +387,7 @@ function FrameControls({
           size="compact-sm"
           variant="default"
           disabled={!inner}
-          title={inner ? `呼び出し先の ${frameName(inner.function)} に移る` : undefined}
+          title={inner ? `呼び出し先の ${frameName(inner.function)} に移る（${readShortcuts.stepIn}）` : undefined}
           onClick={() => onSelect(frame - 1)}
         >
           中へ入る
@@ -384,7 +397,7 @@ function FrameControls({
           size="compact-sm"
           variant="default"
           disabled={!outer}
-          title={outer ? `呼び出し元の ${frameName(outer.function)} に移る` : undefined}
+          title={outer ? `呼び出し元の ${frameName(outer.function)} に移る（${readShortcuts.stepOut}）` : undefined}
           onClick={() => onSelect(frame + 1)}
         >
           外へ出る
@@ -395,6 +408,44 @@ function FrameControls({
 }
 
 /** 今のステップの一言と、トレースのページで同じステップを開くリンク。 */
+/**
+ * 時間の順の前と次のステップに移るボタン（docs/decisions/0023-goal-driven-reading.md の 2）。開いているタブのまま移る。
+ * 端のステップでは押せない。
+ */
+function StepMoves({
+  neighbors,
+  onMove,
+}: {
+  neighbors: { previous?: { id: string }; next?: { id: string } };
+  onMove: (stepId: string) => void;
+}) {
+  const { previous, next } = neighbors;
+  return (
+    <Group role="group" aria-label="ステップの移動" gap={4}>
+      <Button
+        leftSection={<Glyph icon={actionIcons.previousStep} />}
+        size="compact-sm"
+        variant="default"
+        disabled={!previous}
+        title={`時間の順で前のステップに移る（${readShortcuts.previousStep}）`}
+        onClick={() => previous && onMove(previous.id)}
+      >
+        前のステップ
+      </Button>
+      <Button
+        leftSection={<Glyph icon={actionIcons.nextStep} />}
+        size="compact-sm"
+        variant="default"
+        disabled={!next}
+        title={`時間の順で次のステップに移る（${readShortcuts.nextStep}）`}
+        onClick={() => next && onMove(next.id)}
+      >
+        次のステップ
+      </Button>
+    </Group>
+  );
+}
+
 function StepHeading({ traceId, total, view }: { traceId: string; total: number; view: StepView }) {
   const { step } = view;
   return (

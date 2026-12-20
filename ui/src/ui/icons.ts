@@ -3,8 +3,10 @@ import IconAlertTriangle from "@tabler/icons-react/icons/IconAlertTriangle";
 import IconArrowBackUp from "@tabler/icons-react/icons/IconArrowBackUp";
 import IconArrowBarToDown from "@tabler/icons-react/icons/IconArrowBarToDown";
 import IconArrowBarUp from "@tabler/icons-react/icons/IconArrowBarUp";
+import IconArrowDown from "@tabler/icons-react/icons/IconArrowDown";
 import IconArrowLeft from "@tabler/icons-react/icons/IconArrowLeft";
 import IconArrowRight from "@tabler/icons-react/icons/IconArrowRight";
+import IconArrowUp from "@tabler/icons-react/icons/IconArrowUp";
 import IconArrowsDiff from "@tabler/icons-react/icons/IconArrowsDiff";
 import IconArrowsVertical from "@tabler/icons-react/icons/IconArrowsVertical";
 import IconCamera from "@tabler/icons-react/icons/IconCamera";
@@ -82,6 +84,9 @@ export const actionIcons = {
   copy: IconCopy,
   openFile: IconFileCode,
   openInCenter: IconLayoutColumns,
+  /** 時間の順で前と次のステップへ（読む画面。ショートカットの K と J の上下にそろえる）。 */
+  previousStep: IconArrowUp,
+  nextStep: IconArrowDown,
   stepIn: IconArrowBarToDown,
   stepOut: IconArrowBarUp,
   measure: IconGauge,

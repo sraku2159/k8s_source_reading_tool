@@ -4,6 +4,7 @@ import {
   filterCommands,
   moveSelection,
   normalizeQuery,
+  shortcutBindings,
   type Command,
   type CommandSources,
 } from "./commands";
@@ -123,5 +124,22 @@ describe("moveSelection", () => {
     expect(moveSelection(2, 1, 3)).toBe(0);
     expect(moveSelection(0, -1, 3)).toBe(2);
     expect(moveSelection(0, 1, 0)).toBe(0);
+  });
+});
+
+describe("shortcutBindings", () => {
+  it("binds only the commands with a shortcut, by the lower-case key, and keeps the first of the same key", () => {
+    const calls: string[] = [];
+    const command = (id: string, shortcut?: string): Command => ({
+      id,
+      group: "このページ",
+      label: id,
+      shortcut,
+      run: () => calls.push(id),
+    });
+    const bindings = shortcutBindings([command("a", "J"), command("b"), command("c", "j"), command("d", "K")]);
+    expect(bindings.map(([key]) => key)).toEqual(["j", "k"]);
+    bindings.forEach(([, run]) => run());
+    expect(calls).toEqual(["a", "d"]);
   });
 });
