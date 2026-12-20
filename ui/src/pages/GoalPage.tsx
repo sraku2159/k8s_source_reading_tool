@@ -1,15 +1,30 @@
-import { Alert, Button, Group, List, Stack, Text, TextInput, Textarea, Title } from "@mantine/core";
+import { Alert, Button, Group, List, Stack, Tabs, Text, TextInput, Textarea, Title } from "@mantine/core";
 import { useState, type FormEvent } from "react";
 import { useParams } from "react-router";
 import type { Goal } from "../gen/ui/v1/ui_pb";
+import { usePageCommands } from "../ui/PageCommands";
+import { panelCommands } from "../ui/sidePanel";
+import { SidePanelLayout } from "../ui/SidePanelLayout";
+import { useSidePanel } from "../ui/useSidePanel";
+import { BreakpointTools } from "./breakpoint/BreakpointTools";
 import { Loading } from "./component/Loading";
-import { describeFailure, hasChanges, isValidTitle, type GoalEdits } from "./goal/goals";
+import {
+  describeFailure,
+  goalPanelLabels,
+  goalPanels,
+  hasChanges,
+  isValidTitle,
+  parseGoalPanel,
+  type GoalEdits,
+} from "./goal/goals";
 import { useOpenGoal, type OpenedGoal, type SaveState } from "./goal/useOpenGoal";
+import { SnapshotTools } from "./snapshot/SnapshotTools";
 
 /**
  * ゴールのページ（docs/decisions/0023-goal-driven-reading.md の1）。開くとそのゴールを今のゴールにし、置いた
  * ブレークポイントをゴールの場所に置き直す（docs/decisions/0031-goal-store.md の案B）。ゴールの文、送る YAML、
  * メモを書き換えて保存できる。
+ * 横のパネルにブレークポイントとスナップショットのタブを出し、データを送る前やトレースを開く前にも使えるようにする。
  */
 export function GoalPage() {
   const { goalId = "" } = useParams();
@@ -26,21 +41,56 @@ function OpenGoalView({ id }: { id: string }) {
       return <Alert color="danger">{goal.message}</Alert>;
     case "loaded":
       return (
-        <Stack component="section" gap="md">
-          <Title order={1} size="h2" style={{ overflowWrap: "anywhere" }}>
-            {goal.goal.title}
-          </Title>
-          <OpenNotice opened={goal} />
-          {/* 保存して読み直したら、書きかけの欄を読み直したゴールで作り直す。 */}
-          <GoalForm
-            key={`${goal.goal.updatedAt?.seconds ?? 0n}.${goal.goal.updatedAt?.nanos ?? 0}`}
-            goal={goal.goal}
-            save={save}
-            onSave={run}
-          />
-        </Stack>
+        <SidePanelLayout
+          id="goal"
+          main={
+            <Stack component="section" gap="md" pr="xs">
+              <Title order={1} size="h2" style={{ overflowWrap: "anywhere" }}>
+                {goal.goal.title}
+              </Title>
+              <OpenNotice opened={goal} />
+              {/* 保存して読み直したら、書きかけの欄を読み直したゴールで作り直す。 */}
+              <GoalForm
+                key={`${goal.goal.updatedAt?.seconds ?? 0n}.${goal.goal.updatedAt?.nanos ?? 0}`}
+                goal={goal.goal}
+                save={save}
+                onSave={run}
+              />
+            </Stack>
+          }
+          side={<GoalSideTabs />}
+        />
       );
   }
+}
+
+/**
+ * 横のパネルのタブ（ブレークポイント、スナップショット）。開いているタブは URL のクエリ（panel）に持つ。
+ * ブレークポイントは今のゴールのものになる（OpenGoal が置き直す）。スナップショットは、ゴールに結ぶ方法が決まるまで
+ * クラスタ全体のものを出す。
+ */
+function GoalSideTabs() {
+  const [panel, select] = useSidePanel(parseGoalPanel);
+  usePageCommands(
+    panelCommands({ prefix: "goal", panels: goalPanels, labels: goalPanelLabels, current: panel, select }),
+  );
+  return (
+    <Tabs value={panel} onChange={select} keepMounted={false} pl="xs">
+      <Tabs.List aria-label="横のパネル">
+        {goalPanels.map((p) => (
+          <Tabs.Tab key={p} value={p}>
+            {goalPanelLabels[p]}
+          </Tabs.Tab>
+        ))}
+      </Tabs.List>
+      <Tabs.Panel value="breakpoints" pt="xs">
+        <BreakpointTools />
+      </Tabs.Panel>
+      <Tabs.Panel value="snapshots" pt="xs">
+        <SnapshotTools />
+      </Tabs.Panel>
+    </Tabs>
+  );
 }
 
 /** 今のゴールにできなかったことと、置けなかったブレークポイントの知らせ。 */

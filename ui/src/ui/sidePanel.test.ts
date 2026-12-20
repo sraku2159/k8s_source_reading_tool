@@ -1,0 +1,36 @@
+import { describe, expect, it, vi } from "vitest";
+import { panelCommands, parsePanel } from "./sidePanel";
+
+describe("parsePanel", () => {
+  const panels = ["a", "b"] as const;
+  it.each([
+    ["a", "a"],
+    ["b", "b"],
+    ["old", "b"],
+    [null, "a"],
+    ["", "a"],
+    ["unknown", "a"],
+    ["toString", "a"],
+  ] as const)("reads %s as %s", (value, want) => {
+    expect(parsePanel(panels, value, { old: "b" })).toBe(want);
+  });
+});
+
+describe("panelCommands", () => {
+  it("opens every tab but the current one", () => {
+    const select = vi.fn();
+    const commands = panelCommands({
+      prefix: "p",
+      panels: ["a", "b", "c"],
+      labels: { a: "甲", b: "乙", c: "丙" },
+      current: "b",
+      select,
+    });
+    expect(commands.map((c) => [c.id, c.label])).toEqual([
+      ["p:panel:a", "横のパネルで「甲」を開く"],
+      ["p:panel:c", "横のパネルで「丙」を開く"],
+    ]);
+    commands[1]?.run();
+    expect(select).toHaveBeenCalledWith("c");
+  });
+});

@@ -1,7 +1,7 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GoalSchema } from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
@@ -12,7 +12,8 @@ afterEach(cleanup);
 
 type GoalInit = MessageInitShape<typeof GoalSchema>;
 
-const open = (goals: FakeServices["goals"], url: string) => renderAt(routes, url, createFakeTransport({ goals }));
+const open = (goals: FakeServices["goals"], url: string, services: FakeServices = {}) =>
+  renderAt(routes, url, createFakeTransport({ ...services, goals }));
 
 describe("GoalListPage", () => {
   it("lists the goals with the subgoal progress and marks closed ones", async () => {
@@ -91,6 +92,44 @@ describe("GoalPage", () => {
     expect(fake.updated[0]?.goal).toMatchObject({ id: "g1", note: "controller が増やす", traces: ["t1"] });
     expect((screen.getByRole("textbox", { name: "メモ" }) as HTMLTextAreaElement).value).toBe("controller が増やす");
     expect(fake.opened).toEqual(["g1"]);
+  });
+
+  it("has a side panel with the breakpoints and the snapshots of the whole cluster", async () => {
+    const { router } = open(createGoalCatalog([goal]).service, "/goals/g1", {
+      breakpoints: {
+        listBreakpoints: () => ({
+          breakpoints: [{ id: "b1", component: "kube-scheduler", location: { function: "main.run" } }],
+        }),
+      },
+      snapshots: { listSnapshots: () => ({ snapshots: [{ id: "snap1", takenAt: { seconds: 100n } }] }) },
+    });
+    expect(await screen.findByRole("separator", { name: "横のパネルの幅を変える" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "ブレークポイント" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("form", { name: "ブレークポイントを置く" })).toBeTruthy();
+    const placed = await screen.findByRole("list", { name: "置いたブレークポイント" });
+    expect(within(placed).getByLabelText("ブレークポイント b1").textContent).toContain("kube-scheduler");
+
+    fireEvent.click(screen.getByRole("tab", { name: "スナップショット" }));
+    await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=snapshots"));
+    const snapshots = await screen.findByRole("list", { name: "スナップショット" });
+    expect(within(snapshots).getByLabelText("スナップショット snap1")).toBeTruthy();
+    // ゴールの中身はそのまま。
+    expect(screen.getByRole("form", { name: "ゴールの中身" })).toBeTruthy();
+  });
+
+  it("adds the side tabs to the command list", async () => {
+    const { router } = open(createGoalCatalog([goal]).service, "/goals/g1");
+    await screen.findByRole("heading", { name: "Pod を増やすのはだれか" });
+    fireEvent.click(screen.getByRole("button", { name: "操作の一覧を開く" }));
+    const list = await screen.findByRole("listbox", { name: "操作" });
+    const page = within(list).getByRole("group", { name: "このページ" });
+    expect(
+      within(page)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["横のパネルで「スナップショット」を開く"]);
+    fireEvent.click(within(page).getByRole("option", { name: "横のパネルで「スナップショット」を開く" }));
+    await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=snapshots"));
   });
 
   it("does not save an empty title", async () => {

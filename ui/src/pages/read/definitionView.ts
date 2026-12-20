@@ -1,5 +1,6 @@
 import type { SourceLink } from "../../gen/ui/v1/ui_pb";
-import { panelParam, type SidePanel } from "./readView";
+import { panelParam } from "../../ui/sidePanel";
+import type { SidePanel } from "./readView";
 
 /*
  * 読む画面の横のパネルの「定義」タブの計算。開いた定義の位置、タブの中の履歴（前へ、次へ）、URL のクエリとの
