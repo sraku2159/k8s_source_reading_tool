@@ -141,17 +141,24 @@ export function etcdKeyRevisions(step: StepJson): string[] {
 
 /**
  * 「同じ形のトレース」で、数を比べずに1回以上あるかだけを比べるステップの種類（要件の「受入条件で使う言葉」）。
- * controller の sync の繰り返し（controller-sync、controller-sync-got）と、workqueue の中の処理（まとめる、積む、
- * 積み直す）。種類の名前は internal/adapter/probecatalog/builtin/probes.yaml の stepKind。workqueue の Add の入口
- * （workqueue-add）は受け取った変更の数で決まるので、数まで比べる。
+ * controller の sync の繰り返し（controller-sync、controller-sync-got）と、workqueue にキーを積む処理。
+ * 種類の名前は internal/adapter/probecatalog/builtin/probes.yaml の stepKind。workqueue の Add の入口
+ * （workqueue-add）は受け取った変更の数で決まるので、数まで比べる（画面の比較 ui/src/pages/trace/compare.ts と同じ）。
  */
 export const atLeastOnceKinds: ReadonlySet<string> = new Set([
   "controller-sync",
   "controller-sync-got",
-  "workqueue-merged",
-  "workqueue-touch",
   "workqueue-insert",
   "workqueue-push",
+]);
+
+/**
+ * 「同じ形のトレース」で比べないステップの種類。workqueue で同じキーをまとめる処理と積み直す処理は、通るかどうかも
+ * タイミングで決まる（#501。画面の比較 ui/src/pages/trace/compare.ts の notComparedKinds と同じ）。
+ */
+export const notComparedKinds: ReadonlySet<string> = new Set([
+  "workqueue-merged",
+  "workqueue-touch",
   "workqueue-requeue",
 ]);
 
@@ -168,12 +175,12 @@ function comparableSteps(trace: TraceJson): StepJson[] {
 }
 
 /**
- * トレースの形。コンポーネントとステップの種類ごとの数で、atLeastOnceKinds の種類は1にそろえる。ID、時刻、
- * ステップの順序は入れない（要件の「同じ形のトレース」）。
+ * トレースの形。コンポーネントとステップの種類ごとの数で、atLeastOnceKinds の種類は1にそろえ、notComparedKinds の
+ * 種類は入れない。ID、時刻、ステップの順序も入れない（要件の「同じ形のトレース」）。
  */
 export function shapeOf(trace: TraceJson): Map<string, number> {
   const shape = new Map<string, number>();
-  for (const s of comparableSteps(trace)) {
+  for (const s of comparableSteps(trace).filter((step) => !notComparedKinds.has(step.kind ?? ""))) {
     const key = `${s.component ?? ""} ${s.kind ?? ""}`;
     shape.set(key, (shape.get(key) ?? 0) + 1);
   }

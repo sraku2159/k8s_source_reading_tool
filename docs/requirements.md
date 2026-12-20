@@ -118,7 +118,8 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes と、それを構成�
 - 主要な関数: 各コンポーネントのリポジトリ（Kubernetes、etcd など）の中の関数です。標準ライブラリと vendor 配下の関数は折りたたんで表示します。
 - 同じ形のトレース: 次の3つを満たすトレースです。ID、時刻、ステップの順序は比べません。順序は、名前だけを変えた送信でも変わるためです。例えば kube-scheduler は binding cycle を goroutine で起こしてすぐ次の Pod に移るので、Pod どうしの順序が入れ替わります（[schedule_one.go#L147](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/scheduler/schedule_one.go?plain=1#L147)）。
   - コンポーネントとステップの種類ごとの数が一致する。
-  - ただし、controller の sync の繰り返しと、workqueue の中の処理（同じキーをまとめる、積む、積み直す）は、1回以上あることだけを比べる。workqueue は、まだ取り出されていない同じキーの追加を1つにまとめるので、これらの回数は変更が届く時機で変わる（[queue.go#L233-L239](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/queue.go?plain=1#L233-L239)）。まとめるのは比べるときだけで、トレースには繰り返したステップをすべて並べる（[データの追跡とソースコードリーディング](#データの追跡とソースコードリーディング)）。
+  - ただし、controller の sync の繰り返しと、workqueue にキーを積む処理は、1回以上あることだけを比べる。workqueue は、まだ取り出されていない同じキーの追加を1つにまとめるので、これらの回数は変更が届くタイミングで変わる（[queue.go#L233-L239](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/queue.go?plain=1#L233-L239)）。回数を1回として扱うのは比べるときだけで、トレースには繰り返したステップをすべて並べる（[データの追跡とソースコードリーディング](#データの追跡とソースコードリーディング)）。
+  - workqueue で同じキーをまとめる処理と、処理中に足されたキーを積み直す処理は比べない。どちらも、同じキーの2回目の追加が取り出しの前か処理中に届いたときだけ通るので、通るかどうかもタイミングで決まる（[queue.go#L233-L239](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/queue.go?plain=1#L233-L239)、[queue.go#L295-L297](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/queue.go?plain=1#L295-L297)）。
   - 送信した内容で数が決まるステップが、その数だけそろっている。例えば replicas: 3 の Deployment では、Pod の POST と binding の POST が3回ずつある。
 - リアルタイム: 処理が起きてから1秒以内に画面に反映されることです。
 - ドキュメントと一致: 参照先からビルドしたバイナリの `--help` の説明文と一致することです。
