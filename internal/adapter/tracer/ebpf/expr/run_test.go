@@ -44,15 +44,9 @@ func Run(p *Program, regs []uint64, mem Memory) Frame {
 				s[o.Dst] = Slot{s[o.A].V + s[o.B].V*uint64(o.Imm), true}
 			}
 		case OpBytes:
-			if !ok(o.A, o.B) {
+			n, copied := bytesLen(o, s)
+			if !copied {
 				break
-			}
-			n := s[o.B].V
-			if n > MaxBytes {
-				if o.Size != 1 {
-					break
-				}
-				n = MaxBytes
 			}
 			buf := make([]byte, n)
 			if n, _ := mem.ReadAt(buf, int64(s[o.A].V)); n == len(buf) {
@@ -61,4 +55,25 @@ func Run(p *Program, regs []uint64, mem Memory) Frame {
 		}
 	}
 	return f
+}
+
+// bytesLen は、OpBytes が写すバイト数。copied が false なら写さない（文字列は読めない値）。
+func bytesLen(o Op, s []Slot) (n uint64, copied bool) {
+	switch {
+	case !s[o.A].OK:
+		return 0, false
+	case s[o.B].OK:
+		n = s[o.B].V
+	case o.Size == BytesToBoundary:
+		n = BoundaryBytes - s[o.A].V%BoundaryBytes
+	default:
+		return 0, false
+	}
+	if n > MaxBytes {
+		if o.Size == 0 {
+			return 0, false
+		}
+		n = MaxBytes
+	}
+	return n, true
 }

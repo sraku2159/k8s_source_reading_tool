@@ -39,9 +39,23 @@ const (
 	// Dst を読めない値にする。スライスと配列の要素の番地を、範囲を確かめてから計算する。
 	OpIndex
 	// OpBytes は、Slot[B] が MaxBytes 以下なら、番地 Slot[A] から Slot[B] バイトを文字列 Dst に写す。超えたら
-	// 文字列 Dst を読めない値にする。Size が 1 なら、超えたときは MaxBytes バイトだけ写す（フレームの値を記録するとき）。
+	// 文字列 Dst を読めない値にする。Size でこの振る舞いを変える（BytesTruncate、BytesToBoundary）。
 	OpBytes
 )
+
+// OpBytes の Size。フレームの値を記録するときに使う。
+const (
+	// BytesTruncate は、Slot[B] が MaxBytes を超えたら、MaxBytes バイトだけ写す。
+	BytesTruncate uint8 = 1
+	// BytesToBoundary は、BytesTruncate に加えて、Slot[B] が読めなければ、番地 Slot[A] から次の BoundaryBytes の
+	// 境目までを、MaxBytes バイトまで写す。長さが型の記述子にあり、その記述子のページがメモリに載っていなくて
+	// カーネルが読めないときのため（#686）。境目を越えないので、写す範囲が載っていないページにかかることはない。
+	BytesToBoundary uint8 = 2
+)
+
+// BoundaryBytes は、BytesToBoundary で写すのを止める境目の間隔。ページの大きさ（4、16、64 KiB）はどれもこの倍数
+// なので、この境目を越えなければ、ページの境目も越えない。
+const BoundaryBytes = 4096
 
 // Op は読む手順の1つの命令。A、B、C は値を置く場所の番号（OpReg と OpAddr の A だけはレジスタの番号）。
 // 命令は前から順に実行し、読めない値を使う命令の結果は読めない値になる。
@@ -66,8 +80,11 @@ func (o Op) String() string {
 	case OpIndex:
 		return fmt.Sprintf("s%d = s%d + s%d*%d if s%d < s%d", o.Dst, o.A, o.B, o.Imm, o.B, o.C)
 	case OpBytes:
-		if o.Size == 1 {
+		switch o.Size {
+		case BytesTruncate:
 			return fmt.Sprintf("str%d = bytes(s%d, min(s%d, %d))", o.Dst, o.A, o.B, MaxBytes)
+		case BytesToBoundary:
+			return fmt.Sprintf("str%d = bytes(s%d, min(s%d or to the %d-byte boundary, %d))", o.Dst, o.A, o.B, BoundaryBytes, MaxBytes)
 		}
 		return fmt.Sprintf("str%d = bytes(s%d, s%d)", o.Dst, o.A, o.B)
 	}

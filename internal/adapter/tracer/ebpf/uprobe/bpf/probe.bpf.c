@@ -77,6 +77,9 @@ static __attribute__((always_inline)) void copy_regs(struct pt_regs *c, __u64 *r
 #define MAX_STRINGS 48
 #define MAX_BYTES 512
 #define MAX_DUP 4 // 同じ番地の観測の数
+// OP_BYTES の size（expr.BytesToBoundary と expr.BoundaryBytes）
+#define BYTES_TO_BOUNDARY 2
+#define BOUNDARY_BYTES 4096
 #define NSTACK 64
 
 enum { OP_REG = 1, OP_ADDR, OP_CONST, OP_LOAD, OP_INDEX, OP_BYTES };
@@ -219,11 +222,17 @@ static long step(__u32 i, struct run *x)
 			set(s, o->dst, s->slots[o->a] + s->slots[o->b] * o->imm);
 		break;
 	case OP_BYTES: {
-		if (!ok(s, o->a) || !ok(s, o->b))
+		if (!ok(s, o->a))
 			break;
-		__u64 n = s->slots[o->b];
+		__u64 n;
+		if (ok(s, o->b))
+			n = s->slots[o->b];
+		else if (o->size == BYTES_TO_BOUNDARY) // 長さが読めなければ、次の境目まで（expr.BytesToBoundary）
+			n = BOUNDARY_BYTES - (s->slots[o->a] & (BOUNDARY_BYTES - 1));
+		else
+			break;
 		if (n > MAX_BYTES) {
-			if (o->size != 1) // size 1 は、超えたら MAX_BYTES で切る（値を記録するとき）
+			if (o->size == 0) // size 1 と 2 は、超えたら MAX_BYTES で切る（値を記録するとき）
 				break;
 			n = MAX_BYTES;
 		}

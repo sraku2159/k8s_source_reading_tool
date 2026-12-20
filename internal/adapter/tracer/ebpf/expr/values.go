@@ -29,6 +29,9 @@ const (
 	reasonBudget     = "too many values to read at this address"
 	reasonMemory     = "could not read memory"
 	reasonTruncated  = "beyond the first 512 bytes recorded"
+	// reasonBoundary は、interface の中身の型の大きさが読めず、中身を次の 4 KiB の境目までしか写さなかったとき
+	// （BytesToBoundary）に、その先にある部分の理由。
+	reasonBoundary = "beyond the bytes recorded up to a 4 KiB boundary (the size in the type descriptor could not be read)"
 )
 
 type framePlan struct {
@@ -49,6 +52,7 @@ type varPlan struct {
 	follow bool    // 1段先を写す手順がある
 	target leafRef // 1段先のバイト（文字列の番号）
 	typ    leafRef // interface の中身の型の記述子の番地
+	tsize  leafRef // interface の中身の型の大きさ（記述子から読む）。読めなければ target は境目まで写したもの
 	elem   leafRef // interface の中身がポインタの形の型のとき、その先のバイト（文字列の番号）
 	// where は、変数そのものがある場所。レジスタか、番地を置いた場所か、分からないか。
 	where varWhere
@@ -201,7 +205,7 @@ func (c *compiler) planFollow(vp *varPlan, x val) error {
 	if err != nil || addr.none || size.none {
 		return err
 	}
-	s, err := c.emit(Op{Code: OpBytes, A: addr.slot, B: size.slot, Size: 1})
+	s, err := c.emit(Op{Code: OpBytes, A: addr.slot, B: size.slot, Size: BytesTruncate})
 	vp.follow, vp.target = true, leafRef{slot: s}
 	return err
 }
@@ -259,6 +263,11 @@ func (c *compiler) followSlice(x val) (addr, size leafRef, err error) {
 // planIface は interface の中身を写す。中身の型は記述子の番地で記録し、ユーザー空間で型にする。中身の欄が値を
 // 指す型なら、型の記述子の大きさだけ写す。ポインタの形の型（中身の欄が値そのもの）のために、ポインタの先も
 // 指す先の型の大きさだけ写す（どちらの型かは記録してから分かるので、両方を写す）。
+//
+// 型の記述子はバイナリの読み出し専用の部分にあり、プロセスが触っていないページはメモリに載っていないことがある。
+// カーネルは載っていないページを読めない（bpf_probe_read_user はページを読み込まない）。記述子の大きさが
+// 読めなければ、中身の欄が指す先を次の 4 KiB の境目まで写し（BytesToBoundary）、ユーザー空間が DWARF の型の
+// 大きさで切る（#686）。
 func (c *compiler) planIface(vp *varPlan, x val) error {
 	typ, err := c.word(x, 0, 8)
 	if err == nil && kindOf(x.t) == kIface && !typ.none {
@@ -283,11 +292,11 @@ func (c *compiler) planIface(vp *varPlan, x val) error {
 	if err != nil {
 		return err
 	}
-	s, err := c.emit(Op{Code: OpBytes, A: data.slot, B: size, Size: 1})
+	s, err := c.emit(Op{Code: OpBytes, A: data.slot, B: size, Size: BytesToBoundary})
 	if err != nil {
 		return err
 	}
-	vp.follow, vp.target = true, leafRef{slot: s}
+	vp.follow, vp.target, vp.tsize = true, leafRef{slot: s}, leafRef{slot: size}
 	elemOff, ok := c.runtimeField([2]string{"internal/abi.PtrType", "Elem"}, [2]string{"runtime.ptrtype", "elem"})
 	if !ok {
 		return nil
@@ -302,7 +311,7 @@ func (c *compiler) planIface(vp *varPlan, x val) error {
 	if err != nil {
 		return err
 	}
-	e, err := c.emit(Op{Code: OpBytes, A: data.slot, B: esize, Size: 1})
+	e, err := c.emit(Op{Code: OpBytes, A: data.slot, B: esize, Size: BytesTruncate})
 	vp.elem = leafRef{slot: e}
 	return err
 }
@@ -368,6 +377,9 @@ func (fp *framePlan) value(vp *varPlan, f Frame, bias uint64, cls space.Classifi
 	var tg *followed
 	if vp.follow {
 		tg = &followed{bytes: str(f, vp.target.slot), elem: str(f, vp.elem.slot)}
+		if !vp.tsize.none {
+			tg.bounded = !slot(f, vp.tsize.slot).OK
+		}
 		if !vp.typ.none {
 			if s := slot(f, vp.typ.slot); s.OK {
 				tg.typ, tg.typOK = s.V, true
@@ -415,9 +427,12 @@ func str(f Frame, i uint8) []byte {
 // followed は、変数そのものから1段先を写した結果。nil のバイトは読めなかった。
 type followed struct {
 	bytes []byte
-	elem  []byte // interface の中身がポインタの形の型のときの、その先
-	typ   uint64 // interface の中身の型の記述子の番地
-	typOK bool
+	// bounded は、bytes を型の大きさではなく、次の 4 KiB の境目まで写したか（interface の中身の型の大きさが
+	// 読めなかったとき）。bytes は型の大きさより短いことも長いこともある。
+	bounded bool
+	elem    []byte // interface の中身がポインタの形の型のときの、その先
+	typ     uint64 // interface の中身の型の記述子の番地
+	typOK   bool
 }
 
 type decoder struct {
@@ -425,6 +440,24 @@ type decoder struct {
 	bias uint64
 	// space は、番地の空間を決める。nil ならいつも分からない。
 	space func(uint64) domain.Space
+	// truncated は、写したバイトの先にある部分の理由。空なら reasonTruncated。
+	truncated string
+}
+
+// beyond は、写したバイトの先にある部分の理由。
+func (d decoder) beyond() string {
+	if d.truncated == "" {
+		return reasonTruncated
+	}
+	return d.truncated
+}
+
+// toBoundary は、境目まで写したバイトをほどく decoder。bounded でなければ d のまま。
+func (d decoder) toBoundary(bounded bool) decoder {
+	if bounded {
+		d.truncated = reasonBoundary
+	}
+	return d
 }
 
 func (d decoder) spaceOf(a uint64) domain.Space {
@@ -467,7 +500,7 @@ func (d decoder) valueAt(name string, t dwarf.Type, b []byte, depth int, tg *fol
 	k := kindOf(t)
 	size := t.Size()
 	if int64(len(b)) < size && (k != kStruct && k != kArray || len(b) == 0) {
-		out.Unreadable = reasonTruncated
+		out.Unreadable = d.beyond()
 		return out
 	}
 	switch k {
@@ -514,7 +547,7 @@ func (d decoder) pointer(out *domain.Value, t dwarf.Type, p uint64, depth int, t
 	elem := binfo.Underlying(t).(*dwarf.PtrType).Type
 	child := domain.Value{Type: typeName(elem), Unreadable: reasonMemory}
 	if tg.bytes != nil {
-		child = d.value("", elem, tg.bytes, depth+1, nil, d.to(p))
+		child = d.toBoundary(tg.bounded).value("", elem, clip(tg.bytes, elem.Size()), depth+1, nil, d.to(p))
 	}
 	out.Children = []domain.Value{child}
 	out.Text = "*" + text(child)
@@ -577,7 +610,7 @@ func (d decoder) elems(elem dwarf.Type, b []byte, n uint64, depth int, l loc) []
 		lo := int64(i) * es
 		if lo >= int64(len(b)) {
 			el := l.at(lo)
-			out = append(out, domain.Value{Type: typeName(elem), Unreadable: reasonTruncated, Space: el.space, Address: el.addr})
+			out = append(out, domain.Value{Type: typeName(elem), Unreadable: d.beyond(), Space: el.space, Address: el.addr})
 			continue
 		}
 		out = append(out, d.value("", elem, b[lo:min(lo+es, int64(len(b)))], depth+1, nil, l.at(lo)))
@@ -611,7 +644,7 @@ func (d decoder) structure(out *domain.Value, t dwarf.Type, b []byte, depth int,
 		var c domain.Value
 		if f.ByteOffset >= int64(len(b)) {
 			fl := l.at(f.ByteOffset)
-			c = domain.Value{Name: f.Name, Type: typeName(f.Type), Unreadable: reasonTruncated, Space: fl.space, Address: fl.addr}
+			c = domain.Value{Name: f.Name, Type: typeName(f.Type), Unreadable: d.beyond(), Space: fl.space, Address: fl.addr}
 		} else {
 			c = d.value(f.Name, f.Type, b[f.ByteOffset:min(f.ByteOffset+f.Type.Size(), int64(len(b)))], depth+1, nil, l.at(f.ByteOffset))
 		}
@@ -654,19 +687,35 @@ func (d decoder) iface(out *domain.Value, k kind, b []byte, depth int, tg *follo
 	var child domain.Value
 	switch {
 	case kindOf(ct) == kPtr:
-		// 中身の欄がポインタそのもの。その先は elem に写してある。
-		// 中身の欄そのもの（interface の値の 8 バイト目）にある。
-		child = d.value("", ct, binary.LittleEndian.AppendUint64(nil, data), depth, &followed{bytes: tg.elem}, l.at(8))
+		// 中身の欄がポインタそのもの。その先は elem に写してある。記述子が読めなかったときは、bytes に境目まで
+		// 写してある。中身の欄そのものは、interface の値の 8 バイト目にある。
+		child = d.value("", ct, binary.LittleEndian.AppendUint64(nil, data), depth, pointee(tg), l.at(8))
 	case direct(ct):
 		child = d.value("", ct, binary.LittleEndian.AppendUint64(nil, data), depth, nil, l.at(8))
 	case tg.bytes == nil:
 		dl := d.to(data)
 		child = domain.Value{Type: out.ConcreteType, Unreadable: reasonMemory, Space: dl.space, Address: dl.addr}
 	default:
-		child = d.value("", ct, tg.bytes, depth, nil, d.to(data))
+		child = d.toBoundary(tg.bounded).value("", ct, clip(tg.bytes, ct.Size()), depth, nil, d.to(data))
 	}
 	out.Children = []domain.Value{child}
 	out.Text = fmt.Sprintf("%s(%s) %s", out.Type, out.ConcreteType, text(child))
+}
+
+// pointee は、interface の中身がポインタの形の型のときの、その先を写した結果。
+func pointee(tg *followed) *followed {
+	if tg.bounded {
+		return &followed{bytes: tg.bytes, bounded: true}
+	}
+	return &followed{bytes: tg.elem}
+}
+
+// clip は、b を型の大きさ size までにする。境目まで写したバイトは、型より長いことがある。
+func clip(b []byte, size int64) []byte {
+	if size >= 0 && int64(len(b)) > size {
+		return b[:size]
+	}
+	return b
 }
 
 // other は、浮動小数点数、複素数、map、chan、func の値。map と chan は中を開かず番地だけを書く。

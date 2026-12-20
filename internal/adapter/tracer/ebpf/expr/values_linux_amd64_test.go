@@ -3,6 +3,7 @@
 package expr_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -138,6 +139,62 @@ func TestValuesOnLiveProcess(t *testing.T) {
 				if !hits[p.addr] {
 					t.Errorf("never stopped at %#x", p.addr)
 				}
+			}
+		})
+	}
+}
+
+// hiding は、mem から hidden の範囲を読めなくしたメモリ（プロセスが触っていないページは、カーネルの eBPF が読めない）。
+type hiding struct {
+	mem    expr.Memory
+	hidden [][2]uint64 // [lo, hi)
+}
+
+func (h hiding) ReadAt(p []byte, addr int64) (int, error) {
+	lo, hi := uint64(addr), uint64(addr)+uint64(len(p))
+	for _, r := range h.hidden {
+		if lo < r[1] && r[0] < hi {
+			return 0, errors.New("not present")
+		}
+	}
+	return h.mem.ReadAt(p, addr)
+}
+
+// TestValuesWithoutTypeDescriptor は、interface の中身の型の記述子を読めないときも、中身の値を読むこと（#686）。
+// 中身の型は記述子の番地から DWARF で決まり、中身は 4 KiB の境目まで写したものを型の大きさで切る。
+func TestValuesWithoutTypeDescriptor(t *testing.T) {
+	for _, b := range testtarget.Builds() {
+		t.Run(b.String(), func(t *testing.T) {
+			bin := open(t, b)
+			var hidden [][2]uint64
+			for _, name := range []string{"*main.owner", "main.code"} {
+				addr, _, err := bin.RuntimeType(name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				hidden = append(hidden, [2]uint64{addr, addr + 64}) // abi.PtrType（56 バイト）を含む
+			}
+			d := fn(t, bin, "main.describe")
+			prog, err := expr.CompileWithValues(bin, entryVars(t, bin, d), "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hit := false
+			stopAt(t, testtarget.Binary(t, b), "a\n", []uint64{d.Entry}, func(_ uint64, regs []uint64, mem expr.Memory) {
+				hit = true
+				mem = hiding{mem: mem, hidden: hidden}
+				fv := prog.Values(expr.Run(prog, regs, mem), 0, classifier(t, bin, mem))
+				body, _ := find(fv.Args, []string{"body"})
+				// *main.owner は 32 バイト。4 KiB の境目の手前にあると後ろのフィールドが切れるので、先頭だけ比べる。
+				if body.ConcreteType != "*main.owner" || !strings.HasPrefix(body.Text, "interface {}(*main.owner) *main.owner {Name: ") {
+					t.Errorf("body = %+v", body)
+				}
+				if st, _ := find(fv.Args, []string{"st"}); st.ConcreteType != "main.code" || st.Text != "interface {}(main.code) 2" {
+					t.Errorf("st = %+v", st)
+				}
+			})
+			if !hit {
+				t.Error("never stopped at main.describe")
 			}
 		})
 	}
