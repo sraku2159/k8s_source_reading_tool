@@ -6,8 +6,10 @@ import { Loading } from "./component/Loading";
 import {
   compareTraces,
   differingGroups,
+  isDifference,
   statusLabel,
   type CompareGroup,
+  type CompareRule,
   type StepPair,
   type TraceComparison,
 } from "./trace/compare";
@@ -78,7 +80,8 @@ function CompareContent({ a, b, comparison }: { a: Trace; b: Trace; comparison: 
       ) : null}
       <Text size="sm" c="dimmed">
         ID、時刻、ステップの順序は比べず、コンポーネントとステップの種類ごとの数を比べます。controller の sync
-        の繰り返しと workqueue の中の処理は、1回以上あるかだけを比べます。
+        の繰り返しと workqueue にキーを積む処理は、1回以上あるかだけを比べます。workqueue
+        で同じキーをまとめる処理と積み直す処理は、実行されるかどうかがタイミングで変わるので比べません。
         {excluded.a + excluded.b > 0
           ? `関係しない処理、関連付けられなかった処理と、取りこぼしたイベント（A ${excluded.a} 件、B ${excluded.b} 件）は比べません。`
           : null}
@@ -156,6 +159,13 @@ function Headers({ a, b }: { a: Trace; b: Trace }) {
   );
 }
 
+/** 比べ方が数でない種類に添える説明。 */
+const ruleNotes: Record<CompareRule, string | null> = {
+  count: null,
+  "at-least-once": "（1回以上あるかだけを比べる）",
+  "not-compared": "（タイミングで変わるので比べない）",
+};
+
 /** 違いのある行の背景。 */
 const differs = { background: "var(--mantine-color-highlight-light)" };
 
@@ -177,11 +187,11 @@ function CountTable({ comparison }: { comparison: TraceComparison }) {
         </Table.Thead>
         <Table.Tbody>
           {comparison.groups.map((g) => (
-            <Table.Tr key={`${g.component}\n${g.kind}`} style={g.status === "same" ? undefined : differs}>
+            <Table.Tr key={`${g.component}\n${g.kind}`} style={isDifference(g.status) ? differs : undefined}>
               <Table.Td>{g.component}</Table.Td>
               <Table.Td style={{ overflowWrap: "anywhere" }}>
                 {g.kind || "（種類なし）"}
-                {g.atLeastOnce ? "（1回以上あるかだけを比べる）" : null}
+                {ruleNotes[g.rule]}
               </Table.Td>
               <Table.Td ff="monospace">{g.a.length}</Table.Td>
               <Table.Td ff="monospace">{g.b.length}</Table.Td>

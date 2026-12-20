@@ -26,18 +26,21 @@ const deployment = (replicas: number) => ({
 
 /**
  * replicas だけを変えた Deployment の送信のトレース（要件の受入条件の例）。Pod の作成と binding が replicas の数だけ
- * あり、controller の sync の繰り返しと workqueue の積み直しの回数は、変更が届く時機で変わる。
+ * あり、controller の sync の繰り返しの回数と、workqueue で同じキーをまとめる処理（touch）が通るかは、変更が届く
+ * タイミングで変わる。
  */
 function deploymentTrace(
   id: string,
   replicas: number,
   syncs: number,
   started: bigint,
+  touches = 0,
 ): MessageInitShape<typeof TraceSchema> {
   const steps: MessageInitShape<typeof StepSchema>[] = [
     { component: "kube-apiserver", kind: "apiserver-etcd-write", function: "OptimisticPut" },
     { component: "etcd", kind: "etcd-write", function: "put" },
     { component: kcm, kind: "workqueue-add", function: "Add" },
+    ...Array.from({ length: touches }, () => ({ component: kcm, kind: "workqueue-touch", function: "Add" })),
     ...Array.from({ length: syncs }, () => ({ component: kcm, kind: "controller-sync", function: "syncDeployment" })),
     { component: kcm, kind: "replicaset-create", function: "getNewReplicaSet" },
     ...Array.from({ length: replicas }, () => ({ component: kcm, kind: "pod-create", function: "createPods" })),
@@ -60,6 +63,7 @@ const traces: Record<string, MessageInitShape<typeof TraceSchema>> = {
   r2: deploymentTrace("r2", 2, 2, 100n),
   r3: deploymentTrace("r3", 3, 4, 200n),
   r3again: deploymentTrace("r3again", 3, 1, 300n),
+  r3touch: deploymentTrace("r3touch", 3, 4, 400n, 1),
 };
 
 const getTrace: NonNullable<FakeServices["traces"]>["getTrace"] = (req) => {
@@ -139,6 +143,20 @@ describe("TraceComparePage", () => {
   it("says the shape is the same when only the repetitions differ", async () => {
     open("/traces/compare?a=r3&b=r3again", { getTrace });
     expect((await screen.findByLabelText("比べた結果")).textContent).toBe("ステップの種類ごとの数がすべて同じです。");
+    expect(screen.queryByRole("region", { name: "違うステップ" })).toBeNull();
+  });
+
+  it("shows the workqueue touch on one side but does not count it as a difference (#501)", async () => {
+    open("/traces/compare?a=r3&b=r3touch", { getTrace });
+    expect((await screen.findByLabelText("比べた結果")).textContent).toBe("ステップの種類ごとの数がすべて同じです。");
+    const counts = screen.getByRole("table", { name: "ステップの種類ごとの数" });
+    expect(rowsOf(counts)).toContainEqual([
+      kcm,
+      "workqueue-touch（タイミングで変わるので比べない）",
+      "0",
+      "1",
+      "比べない",
+    ]);
     expect(screen.queryByRole("region", { name: "違うステップ" })).toBeNull();
   });
 

@@ -4,9 +4,12 @@ import type { StepSchema } from "../../gen/trace/v1/trace_pb";
 import { TraceSchema, type Trace } from "../../gen/ui/v1/ui_pb";
 import {
   atLeastOnceKinds,
+  compareRuleOf,
   compareTraces,
   differingGroups,
   groupStatus,
+  isDifference,
+  notComparedKinds,
   statusLabel,
   type TraceComparison,
 } from "./compare";
@@ -92,7 +95,7 @@ describe("compareTraces", () => {
     expect(differingGroups(c).map((g) => g.kind)).toEqual(["pod-create", "scheduler-binder-bind"]);
   });
 
-  it("compares the controller sync repetitions and the workqueue processing only as at least once", () => {
+  it("compares the controller sync repetitions and the workqueue push only as at least once", () => {
     const repeated = [...atLeastOnceKinds];
     const a = traceOf(
       "a",
@@ -108,7 +111,7 @@ describe("compareTraces", () => {
     );
     const c = compareTraces(a, b);
     expect(c.same).toBe(true);
-    expect(c.groups.every((g) => g.atLeastOnce && g.a.length === 1 && g.b.length === 3)).toBe(true);
+    expect(c.groups.every((g) => g.rule === "at-least-once" && g.a.length === 1 && g.b.length === 3)).toBe(true);
     // 繰り返しの回数の差は、片方だけのステップとして並べるが、違いにはしない。
     expect(pairsOf(c, "controller-sync")).toEqual([
       [1, 1, false],
@@ -120,7 +123,7 @@ describe("compareTraces", () => {
   it("still finds an at-least-once kind that is missing on one side", () => {
     const a = traceOf("a", [
       [kcm, "controller-sync"],
-      [kcm, "workqueue-requeue"],
+      [kcm, "workqueue-push"],
     ]);
     const b = traceOf("b", [
       [kcm, "controller-sync"],
@@ -130,13 +133,40 @@ describe("compareTraces", () => {
     expect(c.same).toBe(false);
     expect(summary(c)).toEqual([
       [kcm, "controller-sync", 1, 2, "same"],
-      [kcm, "workqueue-requeue", 1, 0, "only-a"],
+      [kcm, "workqueue-push", 1, 0, "only-a"],
     ]);
-    expect(pairsOf(c, "workqueue-requeue")).toEqual([[2, undefined, true]]);
+    expect(pairsOf(c, "workqueue-push")).toEqual([[2, undefined, true]]);
+  });
+
+  it("does not compare the workqueue merging and requeueing, which pass only when a second Add comes in time (#501)", () => {
+    const a = traceOf("a", [
+      [kcm, "workqueue-push"],
+      [kcm, "workqueue-merged"],
+      [kcm, "workqueue-touch"],
+    ]);
+    const b = traceOf("b", [
+      [kcm, "workqueue-push"],
+      [kcm, "workqueue-requeue"],
+      [kcm, "workqueue-requeue"],
+    ]);
+    const c = compareTraces(a, b);
+    expect(c.same).toBe(true);
+    expect(summary(c)).toEqual([
+      [kcm, "workqueue-push", 1, 1, "same"],
+      [kcm, "workqueue-merged", 1, 0, "not-compared"],
+      [kcm, "workqueue-touch", 1, 0, "not-compared"],
+      [kcm, "workqueue-requeue", 0, 2, "not-compared"],
+    ]);
+    // 片方だけのステップも並べるが、違いにはしない。
+    expect(pairsOf(c, "workqueue-requeue")).toEqual([
+      [undefined, 2, false],
+      [undefined, 3, false],
+    ]);
+    expect(differingGroups(c)).toEqual([]);
   });
 
   it("counts the workqueue Add entry exactly, because it follows the changes received", () => {
-    expect(atLeastOnceKinds.has("workqueue-add")).toBe(false);
+    expect(compareRuleOf("workqueue-add")).toBe("count");
     const a = traceOf("a", [[kcm, "workqueue-add"]]);
     const b = traceOf("b", [
       [kcm, "workqueue-add"],
@@ -213,23 +243,50 @@ describe("compareTraces", () => {
 
 describe("groupStatus", () => {
   it.each([
-    [0, 2, false, "only-b"],
-    [2, 0, true, "only-a"],
-    [2, 2, false, "same"],
-    [2, 3, false, "count-differs"],
-    [1, 4, true, "same"],
-  ] as const)("a=%i b=%i atLeastOnce=%s is %s", (a, b, atLeastOnce, want) => {
-    expect(groupStatus(a, b, atLeastOnce)).toBe(want);
+    [0, 2, "count", "only-b"],
+    [2, 0, "at-least-once", "only-a"],
+    [2, 2, "count", "same"],
+    [2, 3, "count", "count-differs"],
+    [1, 4, "at-least-once", "same"],
+    [0, 1, "not-compared", "not-compared"],
+    [3, 1, "not-compared", "not-compared"],
+  ] as const)("a=%i b=%i rule=%s is %s", (a, b, rule, want) => {
+    expect(groupStatus(a, b, rule)).toBe(want);
+  });
+});
+
+describe("compareRuleOf", () => {
+  it("does not put a kind in both sets", () => {
+    expect([...atLeastOnceKinds].filter((k) => notComparedKinds.has(k))).toEqual([]);
+  });
+
+  it("gives the rule of each set, and counts the other kinds", () => {
+    expect([...atLeastOnceKinds].map(compareRuleOf)).toEqual(Array(atLeastOnceKinds.size).fill("at-least-once"));
+    expect([...notComparedKinds].map(compareRuleOf)).toEqual(Array(notComparedKinds.size).fill("not-compared"));
+    expect(compareRuleOf("pod-create")).toBe("count");
+  });
+});
+
+describe("isDifference", () => {
+  it("treats only count-differs, only-a and only-b as differences", () => {
+    expect((["same", "count-differs", "only-a", "only-b", "not-compared"] as const).map(isDifference)).toEqual([
+      false,
+      true,
+      true,
+      true,
+      false,
+    ]);
   });
 });
 
 describe("statusLabel", () => {
   it("names every status", () => {
-    expect((["same", "count-differs", "only-a", "only-b"] as const).map(statusLabel)).toEqual([
+    expect((["same", "count-differs", "only-a", "only-b", "not-compared"] as const).map(statusLabel)).toEqual([
       "同じ",
       "数が違う",
       "A だけ",
       "B だけ",
+      "比べない",
     ]);
   });
 });
