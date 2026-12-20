@@ -26,9 +26,14 @@ func (s *session) plan(p domain.Probe) ([]planned, error) {
 		return nil, err
 	}
 	exprs := extractExprs(p)
+	var opts []expr.ValuesOption
+	if p.Detail == domain.DetailFull {
+		// 詳しく記録する関数の観測は、指す先を深く写す（#598、0009 の「追記: 詳しく記録する関数の値」）。
+		opts = append(opts, expr.Deep())
+	}
 	out := make([]planned, 0, len(ts))
 	for _, t := range ts {
-		prog, err := expr.CompileWithValues(s.bin, t.vars, p.Condition, exprs)
+		prog, err := expr.CompileWithValues(s.bin, t.vars, p.Condition, exprs, opts...)
 		if err != nil {
 			err = fmt.Errorf("ebpf: probe %q: %w", p.ID, err)
 			if t.inlined != nil {

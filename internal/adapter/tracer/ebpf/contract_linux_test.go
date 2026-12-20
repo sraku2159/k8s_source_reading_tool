@@ -304,6 +304,25 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 		t.Fatal("no event for main.describe after dropping the type descriptor page")
 	}
 
+	// 詳しく記録する関数の観測（DetailFull）は、指す先を深く写す（#598）。カーネルのプログラムで写した値を確かめる。
+	deep := probe()
+	deep.Detail = domain.DetailFull
+	if err := s.SetProbes(ctx, []domain.Probe{deep}); err != nil {
+		t.Fatal(err)
+	}
+	tg.send(t, "deep")
+	select {
+	case e := <-s.Events():
+		r, _ := value(e, "r")
+		want := `*main.request {Name: "deep", Replicas: 3, Meta: *main.meta {Owner: *main.owner {Name: (string len 10, not read), ID: (string len 7, not read)}}, ` +
+			`Items: []*main.item len: 1, cap: 1, [*main.item {Key: []uint8 len: 6, cap: 8, (not read), Rev: 7}], `
+		if !strings.HasPrefix(r.Text, want) || !strings.HasSuffix(r.Text, `Tags: main.labels len: 2, cap: 2, ["a","b"]}`) {
+			t.Errorf("deep entry value r = %s\nwant the prefix %s and the tags", r.Text, want)
+		}
+	case <-time.After(contract.WaitTimeout):
+		t.Fatal("no event for the deep probe")
+	}
+
 	// 条件を満たさない呼び出しはイベントにしない。
 	cond := probe()
 	cond.Condition = `r.Name == "match"`
