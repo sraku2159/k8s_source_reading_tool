@@ -1,0 +1,194 @@
+package file
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sync"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/encoding/protojson"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+	goalv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/goal/v1"
+)
+
+func newStore(t *testing.T, root string) *Store {
+	t.Helper()
+	s, err := New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestContract(t *testing.T) {
+	contract.RunGoalStore(t, func(t *testing.T) contract.GoalStoreFixture {
+		root := filepath.Join(t.TempDir(), "goals")
+		s := newStore(t, root)
+		return contract.GoalStoreFixture{
+			Store:  s,
+			Clock:  func(now time.Time) { s.now = func() time.Time { return now } },
+			Reopen: func(t *testing.T) port.GoalStore { return newStore(t, root) },
+		}
+	})
+}
+
+func TestNewNeedsAbsoluteRoot(t *testing.T) {
+	if _, err := New("goals"); !errors.Is(err, domain.ErrInvalidPath) {
+		t.Fatalf("New(relative) = %v, want ErrInvalidPath", err)
+	}
+}
+
+func TestConvertRoundTrip(t *testing.T) {
+	at := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	g := domain.Goal{
+		ID: "goal-3", Title: "t", Object: "kind: Pod\n", Note: "n", Conclusion: "c", ClosedAt: at.Add(time.Hour),
+		Subgoals:    []domain.Subgoal{{Title: "s", Done: true, Note: "sn"}},
+		Traces:      []domain.TraceID{"t1"},
+		StepNotes:   []domain.StepNote{{Trace: "t1", Step: "s1", Note: "x"}},
+		Breakpoints: []domain.GoalBreakpoint{{Component: "kube-scheduler", Location: domain.Location{File: "a.go", Line: 3, Function: "f"}}},
+		Snapshots:   []domain.SnapshotID{"snap"},
+		CreatedAt:   at, UpdatedAt: at,
+	}
+	if got := fromProto(toProto(g, 7)); !reflect.DeepEqual(got, g) {
+		t.Fatalf("fromProto(toProto(g)) = %+v, want %+v", got, g)
+	}
+	open := g
+	open.ClosedAt = time.Time{}
+	if m := toProto(open, 1); m.ClosedAt != nil {
+		t.Fatalf("toProto of an open goal has closedAt %v, want none", m.ClosedAt)
+	}
+	if got := fromProto(toProto(open, 1)); got.Closed() {
+		t.Fatalf("fromProto of an open goal = closed at %v", got.ClosedAt)
+	}
+}
+
+func TestInvalidIDsAreNotFound(t *testing.T) {
+	s := newStore(t, filepath.Join(t.TempDir(), "goals"))
+	ctx := context.Background()
+	for _, id := range []domain.GoalID{"", "goal-", "goal-01", "goal-1/..", "../goal-1", "x-1", ".lock"} {
+		if _, err := s.Get(ctx, id); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("Get(%q) = %v, want ErrNotFound", id, err)
+		}
+		if err := s.Delete(ctx, id); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("Delete(%q) = %v, want ErrNotFound", id, err)
+		}
+		if err := s.Update(ctx, domain.Goal{ID: id, Title: "a"}); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("Update(%q) = %v, want ErrNotFound", id, err)
+		}
+	}
+}
+
+func TestUnknownFormatVersionIsAnError(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "goals")
+	s := newStore(t, root)
+	ctx := context.Background()
+	id, err := s.Create(ctx, domain.Goal{Title: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, string(id), goalFileName)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := new(goalv1.Goal)
+	if err := protojson.Unmarshal(data, m); err != nil {
+		t.Fatal(err)
+	}
+	m.Version = 2
+	if data, err = protojson.Marshal(m); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(ctx, id); err == nil || errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Get of version 2 = %v, want a format error", err)
+	}
+	if _, err := s.List(ctx); err == nil {
+		t.Fatal("List with a version 2 goal = nil error, want a format error")
+	}
+}
+
+func TestIDMismatchIsAnError(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "goals")
+	s := newStore(t, root)
+	ctx := context.Background()
+	id, err := s.Create(ctx, domain.Goal{Title: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(root, string(id)), filepath.Join(root, "goal-99")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(ctx, "goal-99"); err == nil || errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Get of a moved goal = %v, want an id error", err)
+	}
+}
+
+func TestConcurrentCreatesFromTwoStoresGetDistinctIDs(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "goals")
+	stores := []*Store{newStore(t, root), newStore(t, root)}
+	const n = 20
+	ids := make(chan domain.GoalID, n*len(stores))
+	var wg sync.WaitGroup
+	for _, s := range stores {
+		for range n {
+			wg.Go(func() {
+				id, err := s.Create(context.Background(), domain.Goal{Title: "a"})
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				ids <- id
+			})
+		}
+	}
+	wg.Wait()
+	close(ids)
+	seen := map[domain.GoalID]bool{}
+	for id := range ids {
+		if seen[id] {
+			t.Fatalf("Create returned %s twice", id)
+		}
+		seen[id] = true
+	}
+	gs, err := stores[0].List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gs) != n*len(stores) {
+		t.Fatalf("List has %d goals, want %d", len(gs), n*len(stores))
+	}
+}
+
+func TestDeleteRemovesTheDirectory(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "goals")
+	s := newStore(t, root)
+	ctx := context.Background()
+	id, err := s.Create(ctx, domain.Goal{Title: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, string(id))); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stat after Delete = %v, want not exist", err)
+	}
+	// 消した番号は使い直さない。
+	again, err := s.Create(ctx, domain.Goal{Title: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again == id {
+		t.Fatalf("Create after Delete returned the deleted ID %s", id)
+	}
+}
