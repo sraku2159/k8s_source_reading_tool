@@ -28,7 +28,8 @@ type GoalConcurrency interface {
 
 // CASGoals は、読んだときの版が今の版と同じときだけ書き換える GoalConcurrency（楽観ロック）。版は、UpdateGoal で
 // 書き換える項目の中身から作るハッシュで、番号を置き場に残さない。そのため、ブレークポイントの場所（GoalBreakpoints が
-// 書き換える）や書き換えた時刻が変わっても版は変わらず、ブレークポイントを置いたあとの保存が競合にならない。
+// 書き換える）、スナップショット（Snapshotting と SnapshotCatalog が書き換える）、書き換えた時刻が変わっても版は変わらず、
+// ブレークポイントを置いたりスナップショットを取ったりしたあとの保存が競合にならない。
 // 中身が同じなら版も同じなので、書き換えて元に戻したゴールに古い版で書いても、失われる書き換えはない。
 type CASGoals struct{}
 
@@ -47,7 +48,8 @@ func (CASGoals) Merge(base GoalRevision, current, proposed domain.Goal) (domain.
 	return proposed.Clone(), nil
 }
 
-// contentRevision は、UpdateGoal で書き換える項目（ID、時刻、ブレークポイントの場所を除くすべて）から SHA-256 のハッシュを作る。
+// contentRevision は、UpdateGoal で書き換える項目（ID、時刻、ブレークポイントの場所、スナップショットを除くすべて）から SHA-256 の
+// ハッシュを作る。
 // 項目は長さを前に付けて並べるので、区切りの文字を含む中身でも別のゴールと同じ並びにならない。
 // 空のスライスと nil は同じに扱う。閉じた時刻は UTC にそろえる（置き場によって time.Location が違うため）。
 func contentRevision(g domain.Goal) GoalRevision {
@@ -72,10 +74,6 @@ func contentRevision(g domain.Goal) GoalRevision {
 		writeString(h, string(n.Trace))
 		writeString(h, string(n.Step))
 		writeString(h, n.Note)
-	}
-	writeCount(h, len(g.Snapshots))
-	for _, id := range g.Snapshots {
-		writeString(h, string(id))
 	}
 	return GoalRevision(hex.EncodeToString(h.Sum(nil)))
 }

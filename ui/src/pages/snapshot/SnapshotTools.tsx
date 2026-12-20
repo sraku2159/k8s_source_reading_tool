@@ -16,17 +16,20 @@ import { formatDateTime } from "../trace/traceView";
  * 読む画面の横のパネルの「スナップショット」タブで使う。
  * ダンプはコンポーネントのコンテナに置かれ、ここには目録だけを出す（docs/decisions/0011-snapshot-storage.md）。
  * ダンプにはプロセスのメモリの中身（鍵やトークンを含む）が入るので、要らなくなったら消せるようにする。
+ * goalId があれば（ゴールのページの横のパネル）、取ったスナップショットをそのゴールに足し、そのゴールのものだけを出す
+ * （docs/decisions/0031-goal-store.md の「スナップショットをゴールに結ぶ」）。なければクラスタ全体のものを出す。
  */
-export function SnapshotTools() {
-  const { list, reload, remove, removeError } = useSnapshots();
+export function SnapshotTools({ goalId = "" }: { goalId?: string }) {
+  const { list, reload, remove, removeError } = useSnapshots(goalId);
   return (
     <Stack gap="md">
       <Paper withBorder p="sm" radius="sm">
         <Stack gap="xs">
           <Text size="sm" c="dimmed">
             すべてのコンポーネントを短く止めて、同じ瞬間のスナップショットを取ります。記録の途中に取ると、そのトレースにスナップショットのマークが付きます。
+            {goalId ? "取ったスナップショットはこのゴールに入り、ここにはこのゴールで取ったものだけを出します。" : null}
           </Text>
-          <TakeSnapshot onDone={reload} />
+          <TakeSnapshot onDone={reload} goalId={goalId} />
         </Stack>
       </Paper>
       {removeError ? (
@@ -34,7 +37,7 @@ export function SnapshotTools() {
           {removeError}
         </Alert>
       ) : null}
-      <SnapshotListView list={list} onRemove={remove} />
+      <SnapshotListView list={list} onRemove={remove} forGoal={goalId !== ""} />
       <CaptureList />
     </Stack>
   );
@@ -43,9 +46,11 @@ export function SnapshotTools() {
 function SnapshotListView({
   list,
   onRemove,
+  forGoal,
 }: {
   list: ReturnType<typeof useSnapshots>["list"];
   onRemove: (id: string) => void;
+  forGoal: boolean;
 }) {
   switch (list.state) {
     case "loading":
@@ -53,6 +58,9 @@ function SnapshotListView({
     case "failed":
       return <Alert color="danger">{list.message}</Alert>;
     case "loaded":
+      if (list.snapshots.length === 0 && forGoal) {
+        return <Text size="sm">このゴールで取ったスナップショットはまだありません。</Text>;
+      }
       if (list.snapshots.length === 0) {
         return (
           <Text size="sm">

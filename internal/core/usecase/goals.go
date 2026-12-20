@@ -91,8 +91,9 @@ func (s *Goals) Revision(g domain.Goal) GoalRevision {
 
 // Update は、base の版を読んで作った c の中身で、id のゴールを置き換える。base のあとでほかの書き換えが入っていたときの扱いは
 // GoalConcurrency が決める（CASGoals なら書き換えずに domain.ErrConflict を返す）。閉じた時刻は、Closed で前から閉じていれば前のまま、
-// 今閉じるなら今の時刻、Closed でなければ消す（開き直す）。ブレークポイントの場所は c を使わず前のままにする（今のゴールの
-// ブレークポイントを置く・外すと GoalBreakpoints が書き換える。古い中身で置き換えて、置いた場所と食い違わないように）。
+// 今閉じるなら今の時刻、Closed でなければ消す（開き直す）。ブレークポイントの場所とスナップショットは c を使わず前のままにする
+// （今のゴールのブレークポイントを置く・外すと GoalBreakpoints が、スナップショットを取る・消すと Snapshotting と SnapshotCatalog が
+// 書き換える。古い中身で置き換えて、置いた場所や目録と食い違わないように）。
 // 知らない ID には domain.ErrNotFound を、
 // ゴールが domain.Goal.Validate を満たさないときはその誤り（domain.ErrInvalidArgument）を返す。
 func (s *Goals) Update(ctx context.Context, id domain.GoalID, base GoalRevision, c GoalChange) error {
@@ -106,6 +107,7 @@ func (s *Goals) Update(ctx context.Context, id domain.GoalID, base GoalRevision,
 	g.ID = id
 	g.ClosedAt = closedAt(prev.ClosedAt, c.Closed, s.now())
 	g.Breakpoints = prev.Breakpoints
+	g.Snapshots = prev.Snapshots
 	g, err = s.concurrency.Merge(base, prev, g)
 	if err != nil {
 		return fmt.Errorf("goals: update %s: %w", id, err)
@@ -116,20 +118,74 @@ func (s *Goals) Update(ctx context.Context, id domain.GoalID, base GoalRevision,
 	return nil
 }
 
-// editBreakpoints は、id のゴールのブレークポイントの場所を edit が返したものに置き換える（GoalBreakpoints が使う）。
-// edit には写した場所を渡す。知らない ID には domain.ErrNotFound を返す。
-func (s *Goals) editBreakpoints(ctx context.Context, id domain.GoalID, edit func([]domain.GoalBreakpoint) []domain.GoalBreakpoint) error {
+// edit は、id のゴールを f が返したものに置き換える。Update と違い版を比べない。UpdateGoal では書き換えない項目
+// （ブレークポイントの場所、スナップショット）を、GoalBreakpoints と Snapshotting が書き換えるのに使う。f には写したゴールを渡す。
+// 知らない ID には domain.ErrNotFound を返す。
+func (s *Goals) edit(ctx context.Context, id domain.GoalID, f func(domain.Goal) domain.Goal) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	g, err := s.store.Get(ctx, id)
 	if err != nil {
 		return fmt.Errorf("goals: goal %s: %w", id, err)
 	}
-	g.Breakpoints = edit(slices.Clone(g.Breakpoints))
-	if err := s.store.Update(ctx, g); err != nil {
+	if err := s.store.Update(ctx, f(g.Clone())); err != nil {
 		return fmt.Errorf("goals: update %s: %w", id, err)
 	}
 	return nil
+}
+
+// editBreakpoints は、id のゴールのブレークポイントの場所を f が返したものに置き換える（GoalBreakpoints が使う）。f には写した場所を
+// 渡す。知らない ID には domain.ErrNotFound を返す。
+func (s *Goals) editBreakpoints(ctx context.Context, id domain.GoalID, f func([]domain.GoalBreakpoint) []domain.GoalBreakpoint) error {
+	return s.edit(ctx, id, func(g domain.Goal) domain.Goal {
+		g.Breakpoints = f(g.Breakpoints)
+		return g
+	})
+}
+
+// addSnapshot は、id のゴールにスナップショット snap を足す（Snapshotting が使う）。同じ ID が前からあれば足さない。
+// 知らない ID には domain.ErrNotFound を返す。
+func (s *Goals) addSnapshot(ctx context.Context, id domain.GoalID, snap domain.SnapshotID) error {
+	return s.edit(ctx, id, func(g domain.Goal) domain.Goal {
+		g.Snapshots = withSnapshot(g.Snapshots, snap)
+		return g
+	})
+}
+
+// forgetSnapshot は、snap を持つすべてのゴールから snap を外す（SnapshotCatalog がスナップショットを消したあとに使う）。
+// 外す途中でほかに消されたゴールは飛ばす。書き換えられなかったゴールがあれば、ほかのゴールは書き換えたうえで、その誤りをまとめて返す。
+func (s *Goals) forgetSnapshot(ctx context.Context, snap domain.SnapshotID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	gs, err := s.store.List(ctx)
+	if err != nil {
+		return fmt.Errorf("goals: list: %w", err)
+	}
+	var errs []error
+	for _, g := range gs {
+		if !slices.Contains(g.Snapshots, snap) {
+			continue
+		}
+		g = g.Clone()
+		g.Snapshots = withoutSnapshot(g.Snapshots, snap)
+		if err := s.store.Update(ctx, g); err != nil && !errors.Is(err, domain.ErrNotFound) {
+			errs = append(errs, fmt.Errorf("goals: forget snapshot %s in %s: %w", snap, g.ID, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// withSnapshot は、ids の後ろに id を足したものを返す。id が前からあれば ids を写したものを返す。ids は書き換えない。
+func withSnapshot(ids []domain.SnapshotID, id domain.SnapshotID) []domain.SnapshotID {
+	if slices.Contains(ids, id) {
+		return slices.Clone(ids)
+	}
+	return append(slices.Clone(ids), id)
+}
+
+// withoutSnapshot は、ids から id を除いたものを返す。ids は書き換えない。
+func withoutSnapshot(ids []domain.SnapshotID, id domain.SnapshotID) []domain.SnapshotID {
+	return slices.DeleteFunc(slices.Clone(ids), func(x domain.SnapshotID) bool { return x == id })
 }
 
 // Delete はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID には domain.ErrNotFound を返す。

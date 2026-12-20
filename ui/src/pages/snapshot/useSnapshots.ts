@@ -10,14 +10,16 @@ export type SnapshotList = Loadable<{ snapshots: Snapshot[] }>;
 const listFailure = (err: unknown) => describeSnapshotError("スナップショットの一覧の取得", err);
 
 /**
- * スナップショットの目録を ListSnapshots で読む。reload で読み直し、remove で DeleteSnapshot を呼んで読み直す。
- * removeError は最後に消せなかったときの文。
+ * スナップショットの目録を ListSnapshots で読む。goalId があれば、そのゴールのスナップショットだけを読む。reload で読み直し、
+ * remove で DeleteSnapshot を呼んで読み直す（消したスナップショットは、持っているゴールからも外れる）。removeError は最後に
+ * 消せなかったときの文。
  */
-export function useSnapshots() {
+export function useSnapshots(goalId = "") {
   const { snapshots } = useApi();
   const fetch = useCallback(
-    (signal: AbortSignal) => snapshots.listSnapshots({}, { signal }).then((res) => ({ snapshots: res.snapshots })),
-    [snapshots],
+    (signal: AbortSignal) =>
+      snapshots.listSnapshots({ goalId }, { signal }).then((res) => ({ snapshots: res.snapshots })),
+    [snapshots, goalId],
   );
   const { value: list, reload } = useReloadable(fetch, listFailure);
   const { error: removeError, act } = useAction(describeSnapshotError, reload);

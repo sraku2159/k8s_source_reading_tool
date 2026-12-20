@@ -26,7 +26,7 @@ func (r fixedRecording) Current() (domain.TraceID, bool)            { return dom
 // スナップショットを取る実装がなければ組み立てず、あれば取ったものが目録に並ぶ。記録があるときだけトレースに印を足す。
 func TestNewSnapshots(t *testing.T) {
 	ctx := t.Context()
-	if got, err := newSnapshots(nil, fixedTargets{}, nil, nil); got != nil || err != nil {
+	if got, err := newSnapshots(nil, fixedTargets{}, nil, nil, nil); got != nil || err != nil {
 		t.Errorf("newSnapshots(nil) = %v, %v, want nil, nil", got, err)
 	}
 
@@ -50,15 +50,15 @@ func TestNewSnapshots(t *testing.T) {
 				recording = fixedRecording(id)
 			}
 			snapshots := snapshotfake.New(snapshotfake.Process{Process: etcd})
-			s, err := newSnapshots(snapshots, fixedTargets{{Process: etcd}}, traces, recording)
+			s, err := newSnapshots(snapshots, fixedTargets{{Process: etcd}}, traces, recording, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			taken, err := s.Take(ctx)
+			taken, err := s.Take(ctx, "")
 			if err != nil {
 				t.Fatal(err)
 			}
-			list, err := s.List(ctx)
+			list, err := s.List(ctx, "")
 			if err != nil || len(list) != 1 || list[0].ID != taken.Snapshot.ID {
 				t.Errorf("List = %v, %v, want [%s]", list, err, taken.Snapshot.ID)
 			}

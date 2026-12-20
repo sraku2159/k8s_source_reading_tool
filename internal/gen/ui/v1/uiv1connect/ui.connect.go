@@ -987,12 +987,15 @@ func (UnimplementedTraceServiceHandler) GetOverheadMeasurement(context.Context, 
 // SnapshotServiceClient is a client for the kaidoku.ui.v1.SnapshotService service.
 type SnapshotServiceClient interface {
 	// TakeSnapshot は、動いているすべてのコンポーネントを止めてダンプを取り、動かす。記録の途中なら、そのトレースに
-	// マークを足し、trace_id で返す。動いているコンポーネントがなければ failed_precondition、スナップショットの操作を
-	// 組み立てていなければ failed_precondition を返す。
+	// マークを足し、trace_id で返す。goal_id を添えると、そのゴールの snapshots に足す（docs/decisions/0031-goal-store.md の
+	// 「スナップショットをゴールに結ぶ」）。知らないゴールは、ダンプを取る前に not_found を返す。動いているコンポーネントが
+	// なければ failed_precondition、スナップショットの操作を組み立てていなければ failed_precondition を返す。
 	TakeSnapshot(context.Context, *connect.Request[v1.TakeSnapshotRequest]) (*connect.Response[v1.TakeSnapshotResponse], error)
-	// ListSnapshots は、スナップショットを取った時刻の新しいものから順に返す。
+	// ListSnapshots は、スナップショットを取った時刻の新しいものから順に返す。goal_id を添えると、そのゴールの snapshots の
+	// ものだけを返す。知らないゴールは not_found を返す。
 	ListSnapshots(context.Context, *connect.Request[v1.ListSnapshotsRequest]) (*connect.Response[v1.ListSnapshotsResponse], error)
-	// DeleteSnapshot は、ダンプを消して目録から除く。id が空なら invalid_argument、知らない ID は not_found を返す。
+	// DeleteSnapshot は、ダンプを消して目録から除き、持っているゴールの snapshots からも外す。id が空なら invalid_argument、
+	// 知らない ID は not_found を返す。
 	DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error)
 	// ListSnapshotGoroutines は、スナップショット snapshot_id の component のダンプを開き、ダンプを取った瞬間の goroutine の
 	// 一覧を ID の小さいものから順に返す。開いたダンプはしばらく開いたままにし、続く GetSnapshotStack と
@@ -1102,12 +1105,15 @@ func (c *snapshotServiceClient) LoadSnapshotValue(ctx context.Context, req *conn
 // SnapshotServiceHandler is an implementation of the kaidoku.ui.v1.SnapshotService service.
 type SnapshotServiceHandler interface {
 	// TakeSnapshot は、動いているすべてのコンポーネントを止めてダンプを取り、動かす。記録の途中なら、そのトレースに
-	// マークを足し、trace_id で返す。動いているコンポーネントがなければ failed_precondition、スナップショットの操作を
-	// 組み立てていなければ failed_precondition を返す。
+	// マークを足し、trace_id で返す。goal_id を添えると、そのゴールの snapshots に足す（docs/decisions/0031-goal-store.md の
+	// 「スナップショットをゴールに結ぶ」）。知らないゴールは、ダンプを取る前に not_found を返す。動いているコンポーネントが
+	// なければ failed_precondition、スナップショットの操作を組み立てていなければ failed_precondition を返す。
 	TakeSnapshot(context.Context, *connect.Request[v1.TakeSnapshotRequest]) (*connect.Response[v1.TakeSnapshotResponse], error)
-	// ListSnapshots は、スナップショットを取った時刻の新しいものから順に返す。
+	// ListSnapshots は、スナップショットを取った時刻の新しいものから順に返す。goal_id を添えると、そのゴールの snapshots の
+	// ものだけを返す。知らないゴールは not_found を返す。
 	ListSnapshots(context.Context, *connect.Request[v1.ListSnapshotsRequest]) (*connect.Response[v1.ListSnapshotsResponse], error)
-	// DeleteSnapshot は、ダンプを消して目録から除く。id が空なら invalid_argument、知らない ID は not_found を返す。
+	// DeleteSnapshot は、ダンプを消して目録から除き、持っているゴールの snapshots からも外す。id が空なら invalid_argument、
+	// 知らない ID は not_found を返す。
 	DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error)
 	// ListSnapshotGoroutines は、スナップショット snapshot_id の component のダンプを開き、ダンプを取った瞬間の goroutine の
 	// 一覧を ID の小さいものから順に返す。開いたダンプはしばらく開いたままにし、続く GetSnapshotStack と
@@ -2354,9 +2360,10 @@ type GoalServiceClient interface {
 	GetGoal(context.Context, *connect.Request[v1.GetGoalRequest]) (*connect.Response[v1.GetGoalResponse], error)
 	// ListGoals は、すべてのゴールを中身ごと、updated_at の新しいものから順に返す。
 	ListGoals(context.Context, *connect.Request[v1.ListGoalsRequest]) (*connect.Response[v1.ListGoalsResponse], error)
-	// UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints は使わない。
-	// closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
-	// breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。
+	// UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints、snapshots は
+	// 使わない。closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
+	// breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。snapshots も前のままで、
+	// SnapshotService で goal_id を添えて取ると足され、消すと外れる。
 	// revision には、読んだときの goal.revision をそのまま入れる。読んだあとでほかの書き換え（別のタブの保存など）が先に
 	// 入っていたら、書き換えずに aborted を返す（docs/decisions/0031-goal-store.md の「同じゴールを2つのタブから
 	// 書き換えたとき」）。読み直してから書き換え直す。
@@ -2489,9 +2496,10 @@ type GoalServiceHandler interface {
 	GetGoal(context.Context, *connect.Request[v1.GetGoalRequest]) (*connect.Response[v1.GetGoalResponse], error)
 	// ListGoals は、すべてのゴールを中身ごと、updated_at の新しいものから順に返す。
 	ListGoals(context.Context, *connect.Request[v1.ListGoalsRequest]) (*connect.Response[v1.ListGoalsResponse], error)
-	// UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints は使わない。
-	// closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
-	// breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。
+	// UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints、snapshots は
+	// 使わない。closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
+	// breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。snapshots も前のままで、
+	// SnapshotService で goal_id を添えて取ると足され、消すと外れる。
 	// revision には、読んだときの goal.revision をそのまま入れる。読んだあとでほかの書き換え（別のタブの保存など）が先に
 	// 入っていたら、書き換えずに aborted を返す（docs/decisions/0031-goal-store.md の「同じゴールを2つのタブから
 	// 書き換えたとき」）。読み直してから書き換え直す。

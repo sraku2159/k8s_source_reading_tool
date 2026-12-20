@@ -100,12 +100,15 @@ service TraceService {
 // （docs/decisions/0011-snapshot-storage.md）。ダンプはコンポーネントのコンテナに置き、ここでは目録だけを返す。
 service SnapshotService {
   // TakeSnapshot は、動いているすべてのコンポーネントを止めてダンプを取り、動かす。記録の途中なら、そのトレースに
-  // マークを足し、trace_id で返す。動いているコンポーネントがなければ failed_precondition、スナップショットの操作を
-  // 組み立てていなければ failed_precondition を返す。
+  // マークを足し、trace_id で返す。goal_id を添えると、そのゴールの snapshots に足す（docs/decisions/0031-goal-store.md の
+  // 「スナップショットをゴールに結ぶ」）。知らないゴールは、ダンプを取る前に not_found を返す。動いているコンポーネントが
+  // なければ failed_precondition、スナップショットの操作を組み立てていなければ failed_precondition を返す。
   rpc TakeSnapshot(TakeSnapshotRequest) returns (TakeSnapshotResponse);
-  // ListSnapshots は、スナップショットを取った時刻の新しいものから順に返す。
+  // ListSnapshots は、スナップショットを取った時刻の新しいものから順に返す。goal_id を添えると、そのゴールの snapshots の
+  // ものだけを返す。知らないゴールは not_found を返す。
   rpc ListSnapshots(ListSnapshotsRequest) returns (ListSnapshotsResponse);
-  // DeleteSnapshot は、ダンプを消して目録から除く。id が空なら invalid_argument、知らない ID は not_found を返す。
+  // DeleteSnapshot は、ダンプを消して目録から除き、持っているゴールの snapshots からも外す。id が空なら invalid_argument、
+  // 知らない ID は not_found を返す。
   rpc DeleteSnapshot(DeleteSnapshotRequest) returns (DeleteSnapshotResponse);
   // ListSnapshotGoroutines は、スナップショット snapshot_id の component のダンプを開き、ダンプを取った瞬間の goroutine の
   // 一覧を ID の小さいものから順に返す。開いたダンプはしばらく開いたままにし、続く GetSnapshotStack と
@@ -271,9 +274,10 @@ service GoalService {
   rpc GetGoal(GetGoalRequest) returns (GetGoalResponse);
   // ListGoals は、すべてのゴールを中身ごと、updated_at の新しいものから順に返す。
   rpc ListGoals(ListGoalsRequest) returns (ListGoalsResponse);
-  // UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints は使わない。
-  // closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
-  // breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。
+  // UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints、snapshots は
+  // 使わない。closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
+  // breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。snapshots も前のままで、
+  // SnapshotService で goal_id を添えて取ると足され、消すと外れる。
   // revision には、読んだときの goal.revision をそのまま入れる。読んだあとでほかの書き換え（別のタブの保存など）が先に
   // 入っていたら、書き換えずに aborted を返す（docs/decisions/0031-goal-store.md の「同じゴールを2つのタブから
   // 書き換えたとき」）。読み直してから書き換え直す。
@@ -806,14 +810,20 @@ message EventsDropped {
 // Heartbeat は、流れが生きていることを知らせる空のメッセージ。
 message Heartbeat {}
 
-message TakeSnapshotRequest {}
+message TakeSnapshotRequest {
+  // goal_id は、取ったスナップショットを足すゴールの ID。空ならどのゴールにも足さない。
+  string goal_id = 1;
+}
 message TakeSnapshotResponse {
   Snapshot snapshot = 1;
   // trace_id は、マークを足したトレースの ID。記録していなかったときは空。
   string trace_id = 2;
 }
 
-message ListSnapshotsRequest {}
+message ListSnapshotsRequest {
+  // goal_id が空でなければ、そのゴールのスナップショットだけを返す。
+  string goal_id = 1;
+}
 message ListSnapshotsResponse {
   repeated Snapshot snapshots = 1;
 }
@@ -1284,7 +1294,8 @@ message Goal {
   repeated GoalStepNote step_notes = 10;
   // breakpoints は、このゴールで置くブレークポイントの場所。
   repeated GoalBreakpoint breakpoints = 11;
-  // snapshots は、このゴールで取ったスナップショットの ID。足した順。
+  // snapshots は、このゴールで取ったスナップショットの ID。足した順。TakeSnapshot で goal_id を添えると足され、
+  // DeleteSnapshot で消すと外れる。UpdateGoal では使わない。
   repeated string snapshots = 12;
   google.protobuf.Timestamp created_at = 13;
   google.protobuf.Timestamp updated_at = 14;

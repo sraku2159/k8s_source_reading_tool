@@ -284,7 +284,11 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
-	snapshots, err := newSnapshots(opts.snapshots, cluster, traces, recording)
+	goals, err := newGoals(env, opts)
+	if err != nil {
+		return nil, err
+	}
+	snapshots, err := newSnapshots(opts.snapshots, cluster, traces, recording, goals)
 	if err != nil {
 		return nil, err
 	}
@@ -306,10 +310,6 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	var sourceEdits httpapi.SourceEdits
 	if sources.editor != nil {
 		sourceEdits = sources.editor
-	}
-	goals, err := newGoals(env, opts)
-	if err != nil {
-		return nil, err
 	}
 	// ブレークポイントを使えるときは、置く・外すを今のゴールに残す（docs/decisions/0031-goal-store.md の案B）。
 	var currentGoal httpapi.CurrentGoal

@@ -16,10 +16,11 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
 
-// Snapshots は、スナップショットを取り（usecase.Snapshotting）、目録を一覧し、消す（port.SnapshotStore）。
+// Snapshots は、スナップショットを取り（usecase.Snapshotting）、目録を一覧し、消す（usecase.SnapshotCatalog）。
+// goal が空でなければ、そのゴールに足し、そのゴールのものだけを一覧する。
 type Snapshots interface {
-	Take(ctx context.Context) (usecase.TakenSnapshot, error)
-	List(ctx context.Context) ([]domain.Snapshot, error)
+	Take(ctx context.Context, goal domain.GoalID) (usecase.TakenSnapshot, error)
+	List(ctx context.Context, goal domain.GoalID) ([]domain.Snapshot, error)
 	Delete(ctx context.Context, id domain.SnapshotID) error
 }
 
@@ -34,13 +35,13 @@ var _ uiv1connect.SnapshotServiceHandler = snapshotService{}
 
 var errNoSnapshots = fmt.Errorf("snapshots are not configured: %w", domain.ErrNotReady)
 
-// TakeSnapshot は uiv1connect.SnapshotServiceHandler を満たす。スナップショットを取れたがトレースにマークを足せなかったときは、
-// 誤りを返す（スナップショットは目録に残り、ListSnapshots で見える）。
-func (s snapshotService) TakeSnapshot(ctx context.Context, _ *connect.Request[uiv1.TakeSnapshotRequest]) (*connect.Response[uiv1.TakeSnapshotResponse], error) {
+// TakeSnapshot は uiv1connect.SnapshotServiceHandler を満たす。スナップショットを取れたがトレースにマークを足せなかったときと、
+// ゴールに足せなかったときは、誤りを返す（スナップショットは目録に残り、ListSnapshots で見える）。
+func (s snapshotService) TakeSnapshot(ctx context.Context, req *connect.Request[uiv1.TakeSnapshotRequest]) (*connect.Response[uiv1.TakeSnapshotResponse], error) {
 	if s.snapshots == nil {
 		return nil, toConnectError(errNoSnapshots)
 	}
-	taken, err := s.snapshots.Take(ctx)
+	taken, err := s.snapshots.Take(ctx, domain.GoalID(req.Msg.GetGoalId()))
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -48,11 +49,11 @@ func (s snapshotService) TakeSnapshot(ctx context.Context, _ *connect.Request[ui
 }
 
 // ListSnapshots は uiv1connect.SnapshotServiceHandler を満たす。
-func (s snapshotService) ListSnapshots(ctx context.Context, _ *connect.Request[uiv1.ListSnapshotsRequest]) (*connect.Response[uiv1.ListSnapshotsResponse], error) {
+func (s snapshotService) ListSnapshots(ctx context.Context, req *connect.Request[uiv1.ListSnapshotsRequest]) (*connect.Response[uiv1.ListSnapshotsResponse], error) {
 	if s.snapshots == nil {
 		return connect.NewResponse(&uiv1.ListSnapshotsResponse{}), nil
 	}
-	list, err := s.snapshots.List(ctx)
+	list, err := s.snapshots.List(ctx, domain.GoalID(req.Msg.GetGoalId()))
 	if err != nil {
 		return nil, toConnectError(err)
 	}

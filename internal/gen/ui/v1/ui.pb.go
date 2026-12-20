@@ -4222,7 +4222,9 @@ func (*Heartbeat) Descriptor() ([]byte, []int) {
 }
 
 type TakeSnapshotRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// goal_id は、取ったスナップショットを足すゴールの ID。空ならどのゴールにも足さない。
+	GoalId        string `protobuf:"bytes,1,opt,name=goal_id,json=goalId,proto3" json:"goal_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4255,6 +4257,13 @@ func (x *TakeSnapshotRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use TakeSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*TakeSnapshotRequest) Descriptor() ([]byte, []int) {
 	return file_ui_v1_ui_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *TakeSnapshotRequest) GetGoalId() string {
+	if x != nil {
+		return x.GoalId
+	}
+	return ""
 }
 
 type TakeSnapshotResponse struct {
@@ -4311,7 +4320,9 @@ func (x *TakeSnapshotResponse) GetTraceId() string {
 }
 
 type ListSnapshotsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// goal_id が空でなければ、そのゴールのスナップショットだけを返す。
+	GoalId        string `protobuf:"bytes,1,opt,name=goal_id,json=goalId,proto3" json:"goal_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4344,6 +4355,13 @@ func (x *ListSnapshotsRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ListSnapshotsRequest.ProtoReflect.Descriptor instead.
 func (*ListSnapshotsRequest) Descriptor() ([]byte, []int) {
 	return file_ui_v1_ui_proto_rawDescGZIP(), []int{71}
+}
+
+func (x *ListSnapshotsRequest) GetGoalId() string {
+	if x != nil {
+		return x.GoalId
+	}
+	return ""
 }
 
 type ListSnapshotsResponse struct {
@@ -8489,7 +8507,8 @@ type Goal struct {
 	StepNotes []*GoalStepNote `protobuf:"bytes,10,rep,name=step_notes,json=stepNotes,proto3" json:"step_notes,omitempty"`
 	// breakpoints は、このゴールで置くブレークポイントの場所。
 	Breakpoints []*GoalBreakpoint `protobuf:"bytes,11,rep,name=breakpoints,proto3" json:"breakpoints,omitempty"`
-	// snapshots は、このゴールで取ったスナップショットの ID。足した順。
+	// snapshots は、このゴールで取ったスナップショットの ID。足した順。TakeSnapshot で goal_id を添えると足され、
+	// DeleteSnapshot で消すと外れる。UpdateGoal では使わない。
 	Snapshots []string               `protobuf:"bytes,12,rep,name=snapshots,proto3" json:"snapshots,omitempty"`
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
@@ -10185,12 +10204,14 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\rEventsDropped\x12\x14\n" +
 	"\x05after\x18\x01 \x01(\x04R\x05after\x12\x16\n" +
 	"\x06oldest\x18\x02 \x01(\x04R\x06oldest\"\v\n" +
-	"\tHeartbeat\"\x15\n" +
-	"\x13TakeSnapshotRequest\"f\n" +
+	"\tHeartbeat\".\n" +
+	"\x13TakeSnapshotRequest\x12\x17\n" +
+	"\agoal_id\x18\x01 \x01(\tR\x06goalId\"f\n" +
 	"\x14TakeSnapshotResponse\x123\n" +
 	"\bsnapshot\x18\x01 \x01(\v2\x17.kaidoku.ui.v1.SnapshotR\bsnapshot\x12\x19\n" +
-	"\btrace_id\x18\x02 \x01(\tR\atraceId\"\x16\n" +
-	"\x14ListSnapshotsRequest\"N\n" +
+	"\btrace_id\x18\x02 \x01(\tR\atraceId\"/\n" +
+	"\x14ListSnapshotsRequest\x12\x17\n" +
+	"\agoal_id\x18\x01 \x01(\tR\x06goalId\"N\n" +
 	"\x15ListSnapshotsResponse\x125\n" +
 	"\tsnapshots\x18\x01 \x03(\v2\x17.kaidoku.ui.v1.SnapshotR\tsnapshots\"'\n" +
 	"\x15DeleteSnapshotRequest\x12\x0e\n" +
