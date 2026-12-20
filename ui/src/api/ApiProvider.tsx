@@ -7,6 +7,7 @@ import {
   createClusterClient,
   createDetailedFunctionClient,
   createEventClient,
+  createGoalClient,
   createObjectClient,
   createProbeClient,
   createSnapshotClient,
@@ -17,6 +18,7 @@ import {
   type CaptureClient,
   type ClusterClient,
   type DetailedFunctionClient,
+  type GoalClient,
   type ObjectClient,
   type ProbeClient,
   type SnapshotClient,
@@ -39,6 +41,7 @@ export interface Api {
   probes: ProbeClient;
   sources: SourceClient;
   sourceEdits: SourceEditClient;
+  goals: GoalClient;
   events: EventHub;
 }
 
@@ -65,6 +68,7 @@ export function ApiProvider({ transport, hubOptions, children }: ApiProviderProp
       probes: createProbeClient(transport),
       sources: createSourceClient(transport),
       sourceEdits: createSourceEditClient(transport),
+      goals: createGoalClient(transport),
       events: createEventHub(createEventClient(transport), hubOptions),
     }),
     [transport, hubOptions],

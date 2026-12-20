@@ -1,0 +1,131 @@
+import { Alert, Button, Group, List, Stack, Text, TextInput, Textarea, Title } from "@mantine/core";
+import { useState, type FormEvent } from "react";
+import { useParams } from "react-router";
+import type { Goal } from "../gen/ui/v1/ui_pb";
+import { Loading } from "./component/Loading";
+import { describeFailure, hasChanges, isValidTitle, type GoalEdits } from "./goal/goals";
+import { useOpenGoal, type OpenedGoal, type SaveState } from "./goal/useOpenGoal";
+
+/**
+ * ゴールのページ（docs/decisions/0023-goal-driven-reading.md の1）。開くとそのゴールを今のゴールにし、置いた
+ * ブレークポイントをゴールの場所に置き直す（docs/decisions/0031-goal-store.md の案B）。ゴールの文、送る YAML、
+ * メモを書き換えて保存できる。
+ */
+export function GoalPage() {
+  const { goalId = "" } = useParams();
+  // ゴールを移ったら、前のゴールの保存の結果を持ち越さないよう、部品ごと作り直す。
+  return <OpenGoalView key={goalId} id={goalId} />;
+}
+
+function OpenGoalView({ id }: { id: string }) {
+  const { goal, save, run } = useOpenGoal(id);
+  switch (goal.state) {
+    case "loading":
+      return <Loading>ゴールを開いています</Loading>;
+    case "failed":
+      return <Alert color="danger">{goal.message}</Alert>;
+    case "loaded":
+      return (
+        <Stack component="section" gap="md">
+          <Title order={1} size="h2" style={{ overflowWrap: "anywhere" }}>
+            {goal.goal.title}
+          </Title>
+          <OpenNotice opened={goal} />
+          {/* 保存して読み直したら、書きかけの欄を読み直したゴールで作り直す。 */}
+          <GoalForm
+            key={`${goal.goal.updatedAt?.seconds ?? 0n}.${goal.goal.updatedAt?.nanos ?? 0}`}
+            goal={goal.goal}
+            save={save}
+            onSave={run}
+          />
+        </Stack>
+      );
+  }
+}
+
+/** 今のゴールにできなかったことと、置けなかったブレークポイントの知らせ。 */
+function OpenNotice({ opened }: { opened: OpenedGoal }) {
+  if (!opened.opened) {
+    return (
+      <Alert color="warning" aria-label="今のゴールにできませんでした">
+        この起動のしかたではブレークポイントを使えないので、今のゴールにせずに開いています。
+      </Alert>
+    );
+  }
+  if (opened.failures.length === 0) {
+    return null;
+  }
+  return (
+    <Alert color="warning" aria-label="置けなかったブレークポイント">
+      <Text size="sm">次のブレークポイントは今置けませんでした。場所はゴールに残しています。</Text>
+      <List size="sm">
+        {opened.failures.map((f, i) => (
+          <List.Item key={i}>{describeFailure(f)}</List.Item>
+        ))}
+      </List>
+    </Alert>
+  );
+}
+
+interface GoalFormProps {
+  goal: Goal;
+  save: SaveState;
+  onSave: (edits: GoalEdits) => Promise<void>;
+}
+
+/** ゴールの文、送る YAML、メモの欄と、保存のボタン。 */
+function GoalForm({ goal, save, onSave }: GoalFormProps) {
+  const [edits, setEdits] = useState<GoalEdits>({ title: goal.title, object: goal.object, note: goal.note });
+  const set = (key: keyof GoalEdits) => (e: { currentTarget: { value: string } }) => {
+    const value = e.currentTarget.value;
+    setEdits((prev) => ({ ...prev, [key]: value }));
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void onSave(edits);
+  };
+  const changed = hasChanges(goal, edits);
+  return (
+    <form onSubmit={submit} aria-label="ゴールの中身">
+      {/* 保存のあとは読み直したゴールで欄を作り直すので、保存中に打った文字が消えないよう欄を止める。 */}
+      <fieldset disabled={save.state === "saving"} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+        <Stack gap="sm">
+          <TextInput
+            label="ゴールの文"
+            value={edits.title}
+            onChange={set("title")}
+            error={isValidTitle(edits.title) ? undefined : "ゴールの文を入れてください"}
+          />
+          <Textarea
+            label="送る YAML"
+            description="データの送信で送るオブジェクト。空でもかまいません。"
+            value={edits.object}
+            onChange={set("object")}
+            autosize
+            minRows={3}
+            styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
+          />
+          <Textarea
+            label="メモ"
+            description="Markdown で書けます。"
+            value={edits.note}
+            onChange={set("note")}
+            autosize
+            minRows={3}
+          />
+          <Group>
+            <Button type="submit" disabled={!changed || !isValidTitle(edits.title) || save.state === "saving"}>
+              {save.state === "saving" ? "保存しています" : "保存する"}
+            </Button>
+            {save.state === "saved" && !changed ? (
+              <Text size="sm" c="dimmed">
+                保存しました
+              </Text>
+            ) : null}
+          </Group>
+          {save.state === "failed" ? <Alert color="danger">{save.message}</Alert> : null}
+        </Stack>
+      </fieldset>
+    </form>
+  );
+}

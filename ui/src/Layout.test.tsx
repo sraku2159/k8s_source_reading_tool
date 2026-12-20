@@ -142,7 +142,7 @@ describe("Layout", () => {
     fireEvent.keyDown(document.documentElement, { key: "k", code: "KeyK", ctrlKey: true });
     const search = await screen.findByRole("combobox", { name: "操作を探す" });
     const list = screen.getByRole("listbox", { name: "操作" });
-    expect(within(list).getByRole("option", { name: "データの送信を開く" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(list).getByRole("option", { name: "ゴールの一覧を開く" }).getAttribute("aria-selected")).toBe("true");
     fireEvent.change(search, { target: { value: "スナップ" } });
     expect(
       within(list)

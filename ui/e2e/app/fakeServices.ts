@@ -10,6 +10,7 @@ import {
   type SnapshotSchema,
 } from "../../src/gen/ui/v1/ui_pb";
 import type { FakeServices } from "../../src/testing/fakeApi";
+import { createGoalCatalog } from "../../src/testing/fakeGoals";
 import { fakeObjects } from "./fakeBackend";
 import { fakeReadSources, readStepValues, readTrace } from "./fakeRead";
 
@@ -73,6 +74,18 @@ export function fakeServices(): FakeServices {
   const builtinOf = (id: string) => probes.find((p) => p.definition?.id === id);
 
   return {
+    goals: createGoalCatalog([
+      {
+        id: "g1",
+        title: "Deployment の replicas を変えると、だれが Pod を増やすか",
+        object: "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 3\n",
+        subgoals: [
+          { title: "kube-apiserver が受け取る", done: true },
+          { title: "controller が気づく", done: false },
+        ],
+        updatedAt: { seconds: 1_782_000_000n },
+      },
+    ]).service,
     objects: fakeObjects,
     traces: {
       getRecording: () => ({ recording: false }),
