@@ -345,3 +345,30 @@ func TestGoalBreakpointsSetPendingWithCurrentGoal(t *testing.T) {
 		t.Errorf("goal places after a rejected Set = %+v, want only %+v", got, place)
 	}
 }
+
+// 置けなかった場所は、ゴールを開き直すと置き直す。
+func TestGoalBreakpointsOpenRetriesFailed(t *testing.T) {
+	s := newGoalBreakpointsSetup(t)
+	ctx := t.Context()
+	s.counting.reject(gbSync)
+	id := s.createGoal(t, "置けない行があるゴール", domain.GoalBreakpoint{Component: kcm, Location: gbSync})
+	opened, err := s.gb.Open(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(opened.Failed) != 1 || opened.Breakpoints[0].State != usecase.BreakpointFailed {
+		t.Fatalf("first Open = %+v, want the place failed", opened)
+	}
+	s.counting.acceptAll()
+	again, err := s.gb.Open(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(again.Failed) != 0 || len(again.Breakpoints) != 1 || again.Breakpoints[0].ID != opened.Breakpoints[0].ID ||
+		again.Breakpoints[0].State != usecase.BreakpointSet {
+		t.Fatalf("second Open = %+v, want the same breakpoint set", again)
+	}
+	if ev := s.waitChanged(t); ev.ID != string(again.Breakpoints[0].ID) || ev.State != string(usecase.BreakpointSet) {
+		t.Fatalf("changed on the second Open = %+v, want set", ev)
+	}
+}

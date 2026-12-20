@@ -580,6 +580,20 @@ func TestBreakpointsPrepareUntilStart(t *testing.T) {
 	if got := s.b.List(); len(got) != 1 || got[0].State != usecase.BreakpointSet || !s.counting.placedOn(gbScheduler) {
 		t.Fatalf("List after start = %+v, want it set", got)
 	}
+	// 状態が変わらない Refresh では知らせない（次のイベントは止まったこと）。
+	if err := s.b.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	resumed := s.debugger.Hit(gbScheduler, debuggerfake.Call{Goroutine: 2, Stack: []domain.Frame{{Function: "schedulePod"}}})
+	var stop usecase.BreakpointStoppedEvent
+	if kind := s.next(t, &stop, false); kind != domain.UIEventBreakpointStopped || stop.BreakpointID != string(info.ID) {
+		t.Fatalf("event after an unchanged Refresh = %s %+v, want %s at %s", kind, stop, domain.UIEventBreakpointStopped, info.ID)
+	}
+	if err := s.b.Continue(ctx, scheduler); err != nil {
+		t.Fatal(err)
+	}
+	waitClosed(t, resumed, "the process did not resume")
+	s.waitContinued(t)
 
 	s.targets.set(bpKCM, bpEtcd)
 	if err := s.b.Refresh(ctx); err != nil {
@@ -646,5 +660,39 @@ func TestBreakpointsFailedOnRestart(t *testing.T) {
 	}
 	if ev := s.waitChanged(t); ev.ID != string(info.ID) || ev.State != string(usecase.BreakpointSet) || ev.Error != "" {
 		t.Fatalf("changed on the next start = %+v, want set", ev)
+	}
+}
+
+// 覚えた場所があるコンポーネントにデバッガを取り付けられなければ、その場所は理由を添えて失敗に変わる。
+func TestBreakpointsFailedToAttach(t *testing.T) {
+	s := newBreakpointsSetup(t)
+	ctx := t.Context()
+	info := s.set(t, etcd, gbEtcdPut)
+	s.targets.set(bpKCM, domain.Process{Component: etcd, PID: 99})
+	if err := s.b.Refresh(ctx); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Refresh with an unknown process error = %v, want ErrNotFound", err)
+	}
+	if ev := s.waitChanged(t); ev.ID != string(info.ID) || ev.State != string(usecase.BreakpointPending) {
+		t.Fatalf("changed on restart = %+v, want pending first", ev)
+	}
+	if ev := s.waitChanged(t); ev.ID != string(info.ID) || ev.State != string(usecase.BreakpointFailed) || ev.Error == "" {
+		t.Fatalf("changed on the failed attach = %+v, want failed with the reason", ev)
+	}
+}
+
+// 終わったプロセスのブレークポイントを外しても、外したものの状態の変化は知らせない。
+func TestBreakpointsClearAfterExitIsQuiet(t *testing.T) {
+	s := newBreakpointsSetup(t)
+	ctx := t.Context()
+	info := s.set(t, kcm, bpLocation)
+	s.targets.set(bpEtcd)
+	if err := s.b.Clear(ctx, info.ID); err != nil {
+		t.Fatal(err)
+	}
+	etcdInfo := s.set(t, etcd, gbEtcdPut)
+	s.debugger.Hit(bpEtcd, debuggerfake.Call{Goroutine: 4, Stack: []domain.Frame{{Function: "put"}}})
+	var stop usecase.BreakpointStoppedEvent
+	if kind := s.next(t, &stop, false); kind != domain.UIEventBreakpointStopped || stop.BreakpointID != string(etcdInfo.ID) {
+		t.Fatalf("first event = %s %+v, want %s at %s", kind, stop, domain.UIEventBreakpointStopped, etcdInfo.ID)
 	}
 }

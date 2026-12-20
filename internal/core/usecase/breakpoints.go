@@ -299,7 +299,8 @@ func (b *Breakpoints) clear(ctx context.Context, e *breakpointEntry) error {
 	id, c := e.info.ID, e.info.Component
 	a := b.attached[c]
 	if process, ok := b.process(c); a != nil && (!ok || a.process != process) {
-		// 取り付けたプロセスはもう終わっている。外すときの誤りは問わない。
+		// 取り付けたプロセスはもう終わっている。外すときの誤りは問わない。先に忘れておき、消すものの状態の変化を配信しない。
+		delete(b.entries, id)
 		_ = b.detach(ctx, c, a)
 		a = nil
 	}
@@ -325,7 +326,8 @@ type BreakpointPlaceError struct {
 }
 
 // Replace は、置いたブレークポイントを places の場所だけにする（ゴールを切り替えたとき。docs/decisions/0031-goal-store.md
-// の案B）。places にない前のブレークポイントは外し、places にある前のものは ID ごとそのまま残し、ほかの場所は新しく置く。
+// の案B）。places にない前のブレークポイントは外し、places にある前のものは ID ごとそのまま残し（置けなかったものは
+// 置き直す）、ほかの場所は新しく置く。
 // 動いているコンポーネントには今置き、動いていないコンポーネントの場所は覚えておき、次に動いたときの Set か Refresh で
 // 置く（Follow と同じ流れ）。places の場所のブレークポイントを places の順に返す。今置けなかった場所も覚えて返し
 // （起動し直したプロセスに置き直せなかったときと同じ。Clear で外せる）、その誤りを別に返す。同じ場所が2回あれば、
@@ -354,6 +356,9 @@ func (b *Breakpoints) Replace(ctx context.Context, places []domain.GoalBreakpoin
 		seen[p] = true
 		if e, ok := old[p]; ok {
 			kept[e.info.ID] = true
+			if err := b.retry(ctx, e); err != nil {
+				failed = append(failed, BreakpointPlaceError{Place: p, Err: err})
+			}
 			infos = append(infos, e.view())
 			continue
 		}
@@ -374,6 +379,45 @@ func (b *Breakpoints) Replace(ctx context.Context, places []domain.GoalBreakpoin
 		}
 	}
 	return infos, failed
+}
+
+// retry は、置けなかった（BreakpointFailed の）e を、コンポーネントが動いていれば置き直す（mu を持って呼ぶ）。置けたか、
+// 動いていないか、もともと置けなかったものでなければ nil を返す。置き直せなければ、理由を覚えて誤りを返す。
+func (b *Breakpoints) retry(ctx context.Context, e *breakpointEntry) error {
+	if e.local != "" || e.failure == "" {
+		return nil
+	}
+	c := e.info.Component
+	a, err := b.attach(ctx, c)
+	switch {
+	case a == nil && errors.Is(err, domain.ErrNotReady):
+		return nil
+	case a == nil:
+		// 取り付けられなかったことは、attach が failAll で覚えて配信した。
+		return fmt.Errorf("set breakpoint in %s: %w", c, err)
+	case err != nil:
+		// 取り付け直したときに置き直し、e も置けなかった。
+		if e.local == "" {
+			return fmt.Errorf("set breakpoint in %s: %w", c, err)
+		}
+		b.onError(err)
+	}
+	if e.local != "" {
+		// 取り付け直したときに置き直した。
+		return nil
+	}
+	before := e.view()
+	bp, err := a.session.SetBreakpoint(ctx, e.info.Location)
+	if err != nil {
+		e.failure = err.Error()
+		b.changed(ctx, before, e)
+		return fmt.Errorf("set breakpoint in %s: %w", c, err)
+	}
+	e.local, e.failure = bp.ID, ""
+	a.global[bp.ID] = e.info.ID
+	e.info.Overlaps = b.overlaps(ctx, c, e.info.Location)
+	b.changed(ctx, before, e)
+	return nil
 }
 
 // forget は e を外して忘れる（mu を持って呼ぶ）。デバッガの中から外せなければ、そのコンポーネントにデバッガを取り付け直して
@@ -523,13 +567,14 @@ func (b *Breakpoints) Follow(ctx context.Context, w TargetWatcher) error {
 func (b *Breakpoints) Close(ctx context.Context) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	// 先に忘れておき、消すものの状態の変化を配信しない。
+	clear(b.entries)
 	var errs []error
 	for c, a := range b.attached {
 		if err := b.detach(ctx, c, a); err != nil {
 			errs = append(errs, fmt.Errorf("detach from %s: %w", c, err))
 		}
 	}
-	clear(b.entries)
 	return errors.Join(errs...)
 }
 
