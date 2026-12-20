@@ -1,6 +1,7 @@
+import { create } from "@bufbuild/protobuf";
 import { Code } from "@connectrpc/connect";
 import { failureMessage, type FailureReasons } from "../../api/failure";
-import type { Goal, GoalBreakpointFailure } from "../../gen/ui/v1/ui_pb";
+import { GoalSubgoalSchema, type Goal, type GoalBreakpointFailure } from "../../gen/ui/v1/ui_pb";
 import { parsePanel } from "../../ui/sidePanel";
 import { describeLocation } from "../breakpoint/breakpoints";
 
@@ -48,21 +49,83 @@ export function subgoalProgress(goal: Goal): string {
   return `サブゴール ${done}/${goal.subgoals.length} 済み`;
 }
 
+/**
+ * ゴールのページで書き換えるサブゴール1つ（docs/decisions/0023-goal-driven-reading.md の 1）。note はサブゴールのメモで、
+ * このページでは書き換えずに残す。
+ */
+export interface SubgoalEdit {
+  title: string;
+  done: boolean;
+  note: string;
+}
+
 /** ゴールのページで書き換える項目。 */
 export interface GoalEdits {
   title: string;
   object: string;
   note: string;
+  subgoals: readonly SubgoalEdit[];
+}
+
+/** goal の書き換える項目。ゴールのページの欄の最初の中身。 */
+export function editsOf(goal: Goal): GoalEdits {
+  return {
+    title: goal.title,
+    object: goal.object,
+    note: goal.note,
+    subgoals: goal.subgoals.map((s) => ({ title: s.title, done: s.done, note: s.note })),
+  };
+}
+
+/** サブゴールの並びの終わりに、空のサブゴールを足す。 */
+export function addSubgoal(subgoals: readonly SubgoalEdit[]): SubgoalEdit[] {
+  return [...subgoals, { title: "", done: false, note: "" }];
+}
+
+/** サブゴールの並びから index 番目を消す。 */
+export function removeSubgoal(subgoals: readonly SubgoalEdit[], index: number): SubgoalEdit[] {
+  return subgoals.filter((_, i) => i !== index);
+}
+
+/** サブゴールの並びの index 番目を、patch で書き換える。 */
+export function updateSubgoal(
+  subgoals: readonly SubgoalEdit[],
+  index: number,
+  patch: Partial<SubgoalEdit>,
+): SubgoalEdit[] {
+  return subgoals.map((s, i) => (i === index ? { ...s, ...patch } : s));
+}
+
+/** 保存できるか。ゴールの文とすべてのサブゴールの文が空白だけでない（バックエンドの UpdateGoal も同じことを確かめる）。 */
+export function canSave(edits: GoalEdits): boolean {
+  return isValidTitle(edits.title) && edits.subgoals.every((s) => isValidTitle(s.title));
 }
 
 /** goal の書き換える項目だけを edits にした、新しいゴール。ほかの項目（トレース、ブレークポイントなど）は前のまま。 */
 export function withEdits(goal: Goal, edits: GoalEdits): Goal {
-  return { ...goal, title: edits.title.trim(), object: edits.object, note: edits.note };
+  return {
+    ...goal,
+    title: edits.title.trim(),
+    object: edits.object,
+    note: edits.note,
+    subgoals: edits.subgoals.map((s) =>
+      create(GoalSubgoalSchema, { title: s.title.trim(), done: s.done, note: s.note }),
+    ),
+  };
 }
+
+const sameSubgoals = (a: readonly SubgoalEdit[], b: readonly SubgoalEdit[]) =>
+  a.length === b.length &&
+  a.every((s, i) => s.title.trim() === b[i].title && s.done === b[i].done && s.note === b[i].note);
 
 /** goal と edits で、書き換える項目が違うか（保存するものがあるか）。 */
 export function hasChanges(goal: Goal, edits: GoalEdits): boolean {
-  return goal.title !== edits.title.trim() || goal.object !== edits.object || goal.note !== edits.note;
+  return (
+    goal.title !== edits.title.trim() ||
+    goal.object !== edits.object ||
+    goal.note !== edits.note ||
+    !sameSubgoals(edits.subgoals, editsOf(goal).subgoals)
+  );
 }
 
 /** ゴールを開いたときに置けなかったブレークポイントの1行（例: kube-apiserver の main.go:10: 理由）。場所がなければ理由だけ。 */
