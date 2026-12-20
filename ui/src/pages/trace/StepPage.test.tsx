@@ -117,6 +117,39 @@ describe("StepPage", () => {
     expect(getTrace).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a Service access at the other end of a link as an access, without a link to open", async () => {
+    const getTrace = vi.fn(() => ({
+      trace: {
+        id: "t1",
+        steps: [{ id: "s1", component: "kube-apiserver", function: "createHandler" }],
+        accesses: [
+          {
+            id: "a1",
+            component: "pod-network",
+            flow: {
+              protocol: "tcp",
+              original: { srcIp: "10.244.0.5", srcPort: 40000, dstIp: "10.96.0.100", dstPort: 80 },
+              reply: { srcIp: "10.244.0.9", srcPort: 8080, dstIp: "10.244.0.5", dstPort: 40000 },
+            },
+          },
+        ],
+        result: {
+          links: [{ from: "s1", to: "a1", rule: "pod-endpoint", basis: [{ kind: "pod-ip", value: "10.244.0.9" }] }],
+          finishedAt: { seconds: 160n },
+        },
+      },
+    }));
+    open("/traces/t1/steps/s1", { getTrace });
+    const links = await screen.findByRole("region", { name: "関連付け" });
+    const access = within(links).getByLabelText("次のアクセス tcp 10.96.0.100:80 → 10.244.0.9:8080");
+    expect(access.textContent).toContain(
+      "次のアクセス: tcp 10.96.0.100:80 → 10.244.0.9:8080 送り元 10.244.0.5:40000（pod-network で観測、ルール pod-endpoint）",
+    );
+    expect(within(access).queryByRole("link")).toBeNull();
+    expect(within(access).getByRole("list", { name: "根拠" })).toBeTruthy();
+    expect(links.textContent).not.toContain("トレースにないステップ");
+  });
+
   it("marks the open step in the list of steps of the trace", async () => {
     const { router } = open("/traces/t1/steps/s2", { getTrace: () => ({ trace }) });
     const steps = await screen.findByRole("list", { name: "ステップ" });
