@@ -12,7 +12,7 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { useMemo, useState, type ReactNode } from "react";
-import { Glyph } from "../../ui/Glyph";
+import { DisclosureGlyph, Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { childSchema, initialValue, missingFields, pathLabel } from "./fields";
 import { FieldInput } from "./FieldInput";
@@ -180,8 +180,8 @@ function Field({ name, ...node }: NodeProps<JsonValue> & { name: string }) {
         <Group gap="xs" wrap="nowrap">
           <UnstyledButton aria-expanded={open} title={schema?.description} onClick={() => setOpen((o) => !o)}>
             <Group gap={4} wrap="nowrap">
-              <Text span size="xs" c="dimmed" aria-hidden w="1em">
-                {open ? "▾" : "▸"}
+              <Text span c="dimmed" style={{ display: "inline-flex" }}>
+                <DisclosureGlyph open={open} size="small" />
               </Text>
               <FieldName bold>{name}</FieldName>
             </Group>

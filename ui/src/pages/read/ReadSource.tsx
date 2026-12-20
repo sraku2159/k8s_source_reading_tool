@@ -50,8 +50,8 @@ export function ReadSource({ component, stack, onBack, wrap, onWrap, onOpen }: R
     <Stack gap="xs" style={fillStyle}>
       {canGoBack(stack) ? (
         <Group>
-          <Button variant="default" onClick={onBack}>
-            ← 前の位置に戻る
+          <Button leftSection={<Glyph icon={actionIcons.back} />} variant="default" onClick={onBack}>
+            前の位置に戻る
           </Button>
         </Group>
       ) : null}

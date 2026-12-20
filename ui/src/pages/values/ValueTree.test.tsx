@@ -49,7 +49,7 @@ describe("FrameVariables", () => {
   it("shows the arguments and the locals as groups, one row per variable with a short type and a summary", () => {
     renderVariables();
     const args = screen.getByRole("list", { name: "引数" });
-    expect(within(args).getByLabelText("pod").textContent).toBe("▸ pod *v1.Pod → {ObjectMeta, Replicas}");
+    expect(within(args).getByLabelText("pod").textContent).toBe("pod *v1.Pod → {ObjectMeta, Replicas}");
     expect(within(args).getByLabelText("key").textContent).toBe('key string "default/web"');
     expect(within(args).getByText("*v1.Pod").getAttribute("title")).toBe("*k8s.io/api/core/v1.Pod");
     expect(within(args).getByText('"default/web"').getAttribute("title")).toBe('"default/web"');
@@ -72,13 +72,13 @@ describe("FrameVariables", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     const target = within(pod).getByRole("list", { name: "pod の中身" });
     const deref = within(target).getByLabelText("*pod");
-    expect(deref.textContent).toBe("▸ *pod v1.Pod {ObjectMeta, Replicas}");
+    expect(deref.textContent).toBe("*pod v1.Pod {ObjectMeta, Replicas}");
     // 1つ下だけを開き、その下は閉じたまま。
     expect(within(deref).queryByRole("list", { name: "*pod の中身" })).toBeNull();
 
     fireEvent.click(within(deref).getByRole("button", { name: "*pod を開く" }));
     const fields = within(deref).getByRole("list", { name: "*pod の中身" });
-    expect(within(fields).getByLabelText("ObjectMeta").textContent).toBe("▸ ObjectMeta v1.ObjectMeta {Name}");
+    expect(within(fields).getByLabelText("ObjectMeta").textContent).toBe("ObjectMeta v1.ObjectMeta {Name}");
     expect(within(fields).getByLabelText("Replicas").textContent).toBe("Replicas int32 3");
 
     fireEvent.click(toggle);
@@ -154,12 +154,12 @@ describe("FrameVariables", () => {
 
     renderVariables(load);
     const item = screen.getByLabelText("item");
-    expect(item.textContent).toBe("▸ item *string → 0xc100");
+    expect(item.textContent).toBe("item *string → 0xc100");
     fireEvent.click(within(item).getByRole("button", { name: "item を開く" }));
     expect(load).toHaveBeenCalledWith("0xc100");
     const content = await within(item).findByRole("list", { name: "item の中身" });
     expect(within(content).getByLabelText("*item").textContent).toBe('*item string "web"');
-    expect(item.firstElementChild?.textContent).toBe('▾ item *string → "web"');
+    expect(item.firstElementChild?.textContent).toBe('item *string → "web"');
   });
 
   it("says why the content could not be read", async () => {

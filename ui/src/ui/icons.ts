@@ -9,6 +9,8 @@ import IconArrowsDiff from "@tabler/icons-react/icons/IconArrowsDiff";
 import IconArrowsVertical from "@tabler/icons-react/icons/IconArrowsVertical";
 import IconCamera from "@tabler/icons-react/icons/IconCamera";
 import IconCheck from "@tabler/icons-react/icons/IconCheck";
+import IconChevronLeft from "@tabler/icons-react/icons/IconChevronLeft";
+import IconChevronRight from "@tabler/icons-react/icons/IconChevronRight";
 import IconCircleDot from "@tabler/icons-react/icons/IconCircleDot";
 import IconCopy from "@tabler/icons-react/icons/IconCopy";
 import IconCopyPlus from "@tabler/icons-react/icons/IconCopyPlus";
@@ -70,6 +72,9 @@ export const actionIcons = {
   send: IconSend,
   next: IconArrowRight,
   back: IconArrowLeft,
+  /** 履歴の前へ、次へ（定義のパネル）。 */
+  historyBack: IconChevronLeft,
+  historyForward: IconChevronRight,
   compare: IconArrowsDiff,
   show: IconEye,
   hide: IconEyeOff,
@@ -83,6 +88,9 @@ export const actionIcons = {
   scale: IconArrowsVertical,
   showAll: IconList,
 } as const satisfies Record<string, TablerIcon>;
+
+/** 開閉のボタンの矢印。閉じていれば右向きで、開くと下向きに回す（DisclosureGlyph）。 */
+export const disclosureIcon: TablerIcon = IconChevronRight;
 
 /** バッジのアイコン。 */
 export const badgeIcons = {

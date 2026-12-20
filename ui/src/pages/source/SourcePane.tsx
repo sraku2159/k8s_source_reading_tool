@@ -1,6 +1,8 @@
 import { Alert, Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { useState, type CSSProperties } from "react";
 import type { OpenSourceResponse, SourceLink } from "../../gen/ui/v1/ui_pb";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
 import { outsideRepositoryNote, rangeAround, tokenize, widen, type LineRange } from "./source";
 import { Loading } from "../component/Loading";
 import { LineDetails } from "./LineDetails";
@@ -31,8 +33,8 @@ export function SourcePane({ component, file, line }: { component: string; file:
       <Stack gap="xs">
         {back ? (
           <Group>
-            <Button variant="default" onClick={back}>
-              ← 前の位置に戻る
+            <Button leftSection={<Glyph icon={actionIcons.back} />} variant="default" onClick={back}>
+              前の位置に戻る
             </Button>
           </Group>
         ) : null}

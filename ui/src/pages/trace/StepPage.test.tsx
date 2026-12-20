@@ -171,10 +171,10 @@ describe("StepPage", () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent);
     expect(rows()).toEqual([
-      "▸ 標準ライブラリと vendor の関数 1 個（標準ライブラリ 1）",
-      "workqueue.(*Typed[...]).Get staging/src/k8s.io/client-go/util/workqueue/queue.go:200 ▸ ソース 詳しく記録する",
-      "▸ 標準ライブラリと vendor の関数 2 個（標準ライブラリ 1、vendor 1）",
-      "deployment.(*DeploymentController).syncDeployment pkg/controller/deployment/deployment_controller.go:590 ▸ ソース 詳しく記録する",
+      "標準ライブラリと vendor の関数 1 個（標準ライブラリ 1）",
+      "workqueue.(*Typed[...]).Get staging/src/k8s.io/client-go/util/workqueue/queue.go:200 ソース 詳しく記録する",
+      "標準ライブラリと vendor の関数 2 個（標準ライブラリ 1、vendor 1）",
+      "deployment.(*DeploymentController).syncDeployment pkg/controller/deployment/deployment_controller.go:590 ソース 詳しく記録する",
     ]);
     expect(screen.queryByText("sync.(*Once).Do")).toBeNull();
     // 関数の行は「関数 名前」で探せる（ui/scenarios はこの名前で関数の行を探す）。
@@ -189,8 +189,8 @@ describe("StepPage", () => {
     fireEvent.click(middle);
     expect(middle.getAttribute("aria-expanded")).toBe("true");
     expect(texts(within(list).getByRole("list", { name: "折りたたんだ関数" }))).toEqual([
-      "sync.(*Once).Do /usr/local/go/src/sync/once.go:50 ▸ ソース 詳しく記録する",
-      "v2.(*loggingT).output vendor/k8s.io/klog/v2/klog.go:10 ▸ ソース 詳しく記録する",
+      "sync.(*Once).Do /usr/local/go/src/sync/once.go:50 ソース 詳しく記録する",
+      "v2.(*loggingT).output vendor/k8s.io/klog/v2/klog.go:10 ソース 詳しく記録する",
     ]);
     // ほかの折りたたみは閉じたまま。
     expect(
@@ -318,7 +318,7 @@ describe("StepPage", () => {
     fireEvent.click(sync);
     expect(sync.getAttribute("aria-expanded")).toBe("true");
     const args = within(flow).getByRole("list", { name: "引数" });
-    expect(within(args).getByLabelText("obj").textContent).toBe("▸ obj interface {}(*apps.Deployment) → {Name, Spec}");
+    expect(within(args).getByLabelText("obj").textContent).toBe("obj interface {}(*apps.Deployment) → {Name, Spec}");
     expect(within(flow).getByLabelText("err").textContent).toBe("err error 読めません");
 
     fireEvent.click(within(args).getByRole("button", { name: "obj を開く" }));

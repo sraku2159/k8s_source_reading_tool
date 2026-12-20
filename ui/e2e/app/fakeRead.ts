@@ -69,7 +69,7 @@ const trace: MessageInitShape<typeof TraceSchema> = {
   result: { finishedAt: { seconds: 1_800_000_060n } },
 };
 
-/** いちばん上のフレームの引数とローカル変数。dc はポインタで、▸ で指す先の構造体とそのフィールドまで開ける。 */
+/** いちばん上のフレームの引数とローカル変数。dc はポインタで、開閉のボタンで指す先の構造体とそのフィールドまで開ける。 */
 const values: MessageInitShape<typeof StepValuesSchema> = {
   frames: [
     {

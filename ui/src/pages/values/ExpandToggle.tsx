@@ -1,7 +1,8 @@
 import { ActionIcon } from "@mantine/core";
+import { DisclosureGlyph } from "../../ui/Glyph";
 
 /**
- * 中を開いたり閉じたりする小さなボタン。開いていれば ▾、閉じていれば ▸ を出す。label は読み上げの名前
+ * 中を開いたり閉じたりする小さなボタン。閉じていれば右向き、開いていれば下向きの矢印を出す。label は読み上げの名前
  * （例: 「obj を開く」）。
  */
 export function ExpandToggle({ open, label, onToggle }: { open: boolean; label: string; onToggle: () => void }) {
@@ -15,7 +16,7 @@ export function ExpandToggle({ open, label, onToggle }: { open: boolean; label: 
       onClick={onToggle}
       style={{ verticalAlign: "middle" }}
     >
-      {open ? "▾" : "▸"}
+      <DisclosureGlyph open={open} size="small" />
     </ActionIcon>
   );
 }

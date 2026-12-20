@@ -83,6 +83,16 @@
   }
 }
 
+/* 開閉のボタンの矢印（DisclosureGlyph）。開くと右向きから下向きへ回る。 */
+.kd-disclosure {
+  flex-shrink: 0;
+  transition: transform var(--kd-motion-transition) ease;
+}
+
+.kd-disclosure[data-open="true"] {
+  transform: rotate(90deg);
+}
+
 /* ページを移るときのブラウザのクロスフェード（View Transitions）。デフォルトより短くする。 */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -90,7 +100,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kd-node {
+  .kd-node,
+  .kd-disclosure {
     transition: none;
   }
 

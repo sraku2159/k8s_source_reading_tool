@@ -34,11 +34,23 @@ export function DefinitionPanel({ definitions, wrap, onOpenInCenter }: Definitio
   return (
     <Stack component="section" aria-label="定義のソース" gap="xs" style={fillStyle}>
       <Group gap="xs">
-        <Button variant="default" aria-label="定義の前へ" disabled={!canGoBackDefinition(history)} onClick={back}>
-          ← 前へ
+        <Button
+          leftSection={<Glyph icon={actionIcons.historyBack} />}
+          variant="default"
+          aria-label="定義の前へ"
+          disabled={!canGoBackDefinition(history)}
+          onClick={back}
+        >
+          前へ
         </Button>
-        <Button variant="default" aria-label="定義の次へ" disabled={!canGoForwardDefinition(history)} onClick={forward}>
-          次へ →
+        <Button
+          rightSection={<Glyph icon={actionIcons.historyForward} />}
+          variant="default"
+          aria-label="定義の次へ"
+          disabled={!canGoForwardDefinition(history)}
+          onClick={forward}
+        >
+          次へ
         </Button>
         <Button
           leftSection={<Glyph icon={actionIcons.openInCenter} />}

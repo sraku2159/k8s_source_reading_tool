@@ -101,7 +101,7 @@ describe("SnapshotDumpPage", () => {
     const args = screen.getByRole("list", { name: "引数" });
     const obj = within(args).getByRole("listitem", { name: "obj" });
     // まだ読んでいない中身は、開くときに読む。
-    expect(obj.textContent).toBe("▸ obj runtime.Object(*apps.Deployment) → …");
+    expect(obj.textContent).toBe("obj runtime.Object(*apps.Deployment) → …");
     fireEvent.click(within(obj).getByRole("button", { name: "obj を開く" }));
     const content = await screen.findByRole("list", { name: "obj の中身" });
     expect(within(content).getByRole("listitem", { name: "Name" }).textContent).toBe('Name string "web"');

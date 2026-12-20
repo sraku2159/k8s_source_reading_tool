@@ -1,5 +1,6 @@
 import { Button } from "@mantine/core";
 import { useState, type ReactNode } from "react";
+import { DisclosureGlyph } from "../../ui/Glyph";
 import { SourcePane } from "./SourcePane";
 
 /**
@@ -33,8 +34,9 @@ export function FrameSource({
             aria-expanded={open}
             aria-label={`${name} のソースコード`}
             onClick={() => setOpen((o) => !o)}
+            leftSection={<DisclosureGlyph open={open} size="small" />}
           >
-            {open ? "▾" : "▸"} ソース
+            ソース
           </Button>
         </>
       ) : null}
