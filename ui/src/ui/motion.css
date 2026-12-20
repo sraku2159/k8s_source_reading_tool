@@ -67,6 +67,22 @@
   overflow-x: hidden;
 }
 
+/* 下から浮かんで出るもの（トレースの一覧で2つ選んだときの比較のボタン）。 */
+.kd-rise-in {
+  animation: kd-rise-in var(--kd-motion-transition) ease-out;
+}
+
+@keyframes kd-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* ページを移るときのブラウザのクロスフェード（View Transitions）。デフォルトより短くする。 */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -85,7 +101,8 @@
   }
 
   .kd-glow,
-  .kd-recording-dot {
+  .kd-recording-dot,
+  .kd-rise-in {
     animation: none;
   }
 

@@ -1,19 +1,74 @@
-import { Alert, Badge, Box, Button, Code, Group, Paper, Stack, Text, TextInput } from "@mantine/core";
-import { useCallback, useState } from "react";
+import { Alert, Badge, Box, Button, Code, Group, Paper, Stack, Text, TextInput, UnstyledButton } from "@mantine/core";
+import { useCallback, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router";
+import { SidePanelLayout } from "../../ui/SidePanelLayout";
 import { Loading } from "../component/Loading";
 import type { SnapshotGoroutine } from "../../gen/ui/v1/ui_pb";
 import { shortFunction } from "../trace/stepFlow";
-import { ExpandToggle } from "../values/ExpandToggle";
 import { FramePosition, StackFrames } from "../values/StackFrames";
-import { type DumpReader, filterGoroutines, goroutineLimit, putFirst } from "./dumpReader";
+import {
+  type DumpReader,
+  filterGoroutines,
+  goroutineLimit,
+  goroutineParam,
+  parseGoroutine,
+  putFirst,
+} from "./dumpReader";
 import { useDumpGoroutines, useDumpStack } from "./useDump";
 
 /**
- * ダンプを取った瞬間の goroutine を並べ、開いた goroutine のスタックと、各フレームの引数とローカル変数を出す。
- * まだ読んでいない値の中身は、ボタンで読む。entry の goroutine（詳しく記録する関数を呼んだ goroutine）があれば、先頭に出して
- * はじめから開いておく。ダンプを替えるときは key に reader.key を渡して作り直す（絞り込みと開いた状態を捨てるため）。
+ * ダンプを取った瞬間の goroutine を左に並べ、選んだ goroutine のスタックと、各フレームの引数とローカル変数を右のパネルに
+ * 出す（docs/decisions/0022-ui-goal-motion-look.md の「画面ごとの分け方」、0028 の「置き場所」）。右のパネルは開いたままで、
+ * 幅を変えられる。選んだ goroutine は URL のクエリ（goroutine）に持つ。まだ読んでいない値の中身は、ボタンで読む。
+ * entry の goroutine（詳しく記録する関数を呼んだ goroutine）があれば、先頭に出し、クエリがないときは右に出しておく。
+ * header はページの見出しなど、左の一覧の上に出すもの。ダンプを替えるときは key に reader.key を渡して作り直す
+ * （絞り込みを捨てるため）。
  */
-export function DumpGoroutines({ reader, entry }: { reader: DumpReader; entry?: bigint }) {
+export function DumpGoroutines({ reader, entry, header }: { reader: DumpReader; entry?: bigint; header: ReactNode }) {
+  const [params, setParams] = useSearchParams();
+  const selected = parseGoroutine(params.get(goroutineParam), entry);
+  const select = (id: bigint) =>
+    setParams((p) => {
+      const next = new URLSearchParams(p);
+      next.set(goroutineParam, id.toString());
+      return next;
+    });
+  return (
+    <SidePanelLayout
+      id="dump"
+      main={
+        <Stack component="section" gap="md" pr="xs">
+          {header}
+          <GoroutineList reader={reader} entry={entry} selected={selected} onSelect={select} />
+        </Stack>
+      }
+      side={
+        <Box component="aside" aria-label="スタック" pl="xs">
+          {selected === undefined ? (
+            <Text size="sm" c="dimmed">
+              goroutine を選ぶと、ここにスタックと引数・ローカル変数を出します。
+            </Text>
+          ) : (
+            // goroutine を替えたら、開き直した回数を捨てる。
+            <StackView key={selected.toString()} reader={reader} goroutine={selected} />
+          )}
+        </Box>
+      }
+    />
+  );
+}
+
+function GoroutineList({
+  reader,
+  entry,
+  selected,
+  onSelect,
+}: {
+  reader: DumpReader;
+  entry: bigint | undefined;
+  selected: bigint | undefined;
+  onSelect: (id: bigint) => void;
+}) {
   const goroutines = useDumpGoroutines(reader);
   const [query, setQuery] = useState("");
   switch (goroutines.state) {
@@ -45,7 +100,13 @@ export function DumpGoroutines({ reader, entry }: { reader: DumpReader; entry?: 
           </Group>
           <Stack component="ol" aria-label="goroutine" gap="xs" m={0} p={0} style={{ listStyle: "none" }}>
             {shown.map((g) => (
-              <GoroutineItem key={g.id.toString()} goroutine={g} reader={reader} isEntry={g.id === entry} />
+              <GoroutineItem
+                key={g.id.toString()}
+                goroutine={g}
+                isEntry={g.id === entry}
+                selected={g.id === selected}
+                onSelect={() => onSelect(g.id)}
+              />
             ))}
           </Stack>
         </Stack>
@@ -54,50 +115,48 @@ export function DumpGoroutines({ reader, entry }: { reader: DumpReader; entry?: 
   }
 }
 
+/** 選んだ goroutine の行の背景（0028 の「色」: 選んでいる行はアクセントの薄い色）。 */
+const selectedRow = { background: "var(--mantine-color-accent-light)" };
+
 function GoroutineItem({
   goroutine,
-  reader,
   isEntry,
+  selected,
+  onSelect,
 }: {
   goroutine: SnapshotGoroutine;
-  reader: DumpReader;
   isEntry: boolean;
+  selected: boolean;
+  onSelect: () => void;
 }) {
-  const [open, setOpen] = useState(isEntry);
   const label = `goroutine ${goroutine.id.toString()}`;
   return (
-    <Paper component="li" aria-label={label} withBorder p="xs" radius="sm">
-      <Group gap="xs" wrap="nowrap" align="flex-start">
-        <ExpandToggle open={open} label={`${label} を開く`} onToggle={() => setOpen((o) => !o)} />
-        <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
-          <Group gap="xs">
-            <Text size="sm" fw={600}>
+    <Paper component="li" aria-label={label} withBorder p="xs" radius="sm" style={selected ? selectedRow : undefined}>
+      <Stack gap={2} style={{ minWidth: 0 }}>
+        <Group gap="xs">
+          <UnstyledButton aria-label={`${label} を開く`} aria-pressed={selected} onClick={onSelect}>
+            <Text size="sm" fw={600} c="accent">
               {label}
             </Text>
-            {isEntry ? (
-              <Badge size="sm" variant="light" color="tag">
-                この関数を呼んだ goroutine
-              </Badge>
-            ) : null}
-          </Group>
-          <Box>
-            <FramePosition frame={goroutine.current} />
-          </Box>
-          {goroutine.start ? (
-            <Text size="xs" c="dimmed">
-              goroutine を始めた関数{" "}
-              <Code title={goroutine.start} style={{ overflowWrap: "anywhere" }}>
-                {shortFunction(goroutine.start)}
-              </Code>
-            </Text>
+          </UnstyledButton>
+          {isEntry ? (
+            <Badge size="sm" variant="light" color="tag">
+              この関数を呼んだ goroutine
+            </Badge>
           ) : null}
-        </Stack>
-      </Group>
-      {open ? (
-        <Box mt="xs">
-          <StackView reader={reader} goroutine={goroutine.id} />
+        </Group>
+        <Box>
+          <FramePosition frame={goroutine.current} />
         </Box>
-      ) : null}
+        {goroutine.start ? (
+          <Text size="xs" c="dimmed">
+            goroutine を始めた関数{" "}
+            <Code title={goroutine.start} style={{ overflowWrap: "anywhere" }}>
+              {shortFunction(goroutine.start)}
+            </Code>
+          </Text>
+        ) : null}
+      </Stack>
     </Paper>
   );
 }
@@ -106,17 +165,19 @@ function StackView({ reader, goroutine }: { reader: DumpReader; goroutine: bigin
   const [tick, setTick] = useState(0);
   const stack = useDumpStack(reader, goroutine, tick);
   const load = useCallback((ref: string) => reader.loadValue(ref), [reader]);
-  switch (stack.state) {
-    case "loading":
-      return <Loading>スタックを取得中</Loading>;
-    case "failed":
-      return <Alert color="danger">{stack.message}</Alert>;
-    case "loaded":
-      return (
-        <Stack gap="xs">
+  const label = `goroutine ${goroutine.toString()} のスタック`;
+  return (
+    <Stack gap="xs">
+      <Text size="sm" fw={600}>
+        {label}
+      </Text>
+      {stack.state === "loading" ? <Loading>スタックを取得中</Loading> : null}
+      {stack.state === "failed" ? <Alert color="danger">{stack.message}</Alert> : null}
+      {stack.state === "loaded" ? (
+        <>
           <StackFrames
             key={tick}
-            label={`goroutine ${goroutine.toString()} のスタック`}
+            label={label}
             frames={stack.frames}
             values={stack.values}
             load={load}
@@ -128,7 +189,8 @@ function StackView({ reader, goroutine }: { reader: DumpReader; goroutine: bigin
               スタックを開き直す
             </Button>
           </Group>
-        </Stack>
-      );
-  }
+        </>
+      ) : null}
+    </Stack>
+  );
 }

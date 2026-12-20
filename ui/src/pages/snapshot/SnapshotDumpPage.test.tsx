@@ -126,6 +126,23 @@ describe("SnapshotDumpPage", () => {
     expect(dump.stacks).toHaveLength(2);
   });
 
+  it("shows the stack of the chosen goroutine in the panel on the right, and keeps the choice in the URL", async () => {
+    const { router } = open(fakeDump().service);
+    const panel = screen.getByRole("complementary", { name: "スタック" });
+    expect(panel.textContent).toBe("goroutine を選ぶと、ここにスタックと引数・ローカル変数を出します。");
+    const item = await openStackOf7();
+    expect(within(panel).getByRole("list", { name: "goroutine 7 のスタック" })).toBeTruthy();
+    expect(within(item).getByRole("button", { name: "goroutine 7 を開く" }).getAttribute("aria-pressed")).toBe("true");
+    expect(router.state.location.search).toBe("?goroutine=7");
+  });
+
+  it("opens the stack of the goroutine named in the URL", async () => {
+    const dump = fakeDump();
+    open(dump.service, "/snapshots/s1/kube-apiserver?goroutine=7");
+    await screen.findByRole("list", { name: "goroutine 7 のスタック" });
+    expect(dump.stacks.map((r) => r.goroutine)).toEqual([7n]);
+  });
+
   it("explains why the dump cannot be opened", async () => {
     open({
       listSnapshotGoroutines: () => {
