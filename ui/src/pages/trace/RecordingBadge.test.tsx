@@ -25,5 +25,7 @@ describe("RecordingBadge", () => {
     const { container } = renderBadge(true);
     expect(screen.getByLabelText("記録の状態").textContent).toBe("完了 12:00");
     expect(container.querySelector(".kd-recording-dot")).toBeNull();
+    // 完了のチェックは飾りなので、読み上げない。
+    expect(container.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
   });
 });

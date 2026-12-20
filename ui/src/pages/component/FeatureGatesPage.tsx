@@ -2,6 +2,7 @@ import { Anchor, Checkbox, Group, Stack, Table, Text, Title } from "@mantine/cor
 import { useState } from "react";
 import { useParams } from "react-router";
 import type { FeatureGateSetting, GetComponentSettingsResponse } from "../../gen/ui/v1/ui_pb";
+import { EmptyState } from "../../ui/EmptyState";
 import { FactList } from "../submit/FactList";
 import {
   DetailButton,
@@ -55,7 +56,7 @@ function GatesView({
   const change = (patch: Partial<SettingsFilter>) => setFilter((f) => ({ ...f, ...patch }));
   const detail = useDetail();
   if (res.featureGates.length === 0) {
-    return <Text size="sm">このコンポーネントには feature gate がありません。</Text>;
+    return <EmptyState>このコンポーネントには feature gate がありません。</EmptyState>;
   }
   const filtered = filterGates(res.featureGates, settings.edits, filter);
   const empty = emptyReason(filtered, filter);

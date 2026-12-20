@@ -2,8 +2,10 @@ import { Alert, Anchor, Button, Code, Group, Stack, Tabs, Text } from "@mantine/
 import { useState, type CSSProperties } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import type { Trace } from "../gen/ui/v1/ui_pb";
+import { Glyph } from "../ui/Glyph";
 import type { Command } from "../ui/commands";
 import { usePageCommands } from "../ui/PageCommands";
+import { actionIcons } from "../ui/icons";
 import { panelCommands } from "../ui/sidePanel";
 import { SidePanelLayout } from "../ui/SidePanelLayout";
 import { useSidePanel } from "../ui/useSidePanel";
@@ -368,6 +370,7 @@ function FrameControls({
       </Text>
       <Group gap={4} ml="auto">
         <Button
+          leftSection={<Glyph icon={actionIcons.stepIn} />}
           size="compact-sm"
           variant="default"
           disabled={!inner}
@@ -377,6 +380,7 @@ function FrameControls({
           中へ入る
         </Button>
         <Button
+          leftSection={<Glyph icon={actionIcons.stepOut} />}
           size="compact-sm"
           variant="default"
           disabled={!outer}

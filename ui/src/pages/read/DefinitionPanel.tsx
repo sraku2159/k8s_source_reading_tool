@@ -1,5 +1,7 @@
 import { Button, Group, Stack, Text } from "@mantine/core";
 import type { CSSProperties } from "react";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
 import { canGoBackDefinition, canGoForwardDefinition, definitionAt, type DefinitionLocation } from "./definitionView";
 import { SourceAt } from "./ReadSource";
 import type { DefinitionHistoryControls } from "./useDefinitionHistory";
@@ -38,7 +40,12 @@ export function DefinitionPanel({ definitions, wrap, onOpenInCenter }: Definitio
         <Button variant="default" aria-label="定義の次へ" disabled={!canGoForwardDefinition(history)} onClick={forward}>
           次へ →
         </Button>
-        <Button variant="default" disabled={!onOpenInCenter} onClick={() => onOpenInCenter?.(current)}>
+        <Button
+          leftSection={<Glyph icon={actionIcons.openInCenter} />}
+          variant="default"
+          disabled={!onOpenInCenter}
+          onClick={() => onOpenInCenter?.(current)}
+        >
           真ん中で開く
         </Button>
       </Group>

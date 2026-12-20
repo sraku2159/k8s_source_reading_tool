@@ -15,6 +15,9 @@ import {
 import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import type { ObjectKind } from "../../gen/ui/v1/ui_pb";
+import { EmptyState } from "../../ui/EmptyState";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
 import { traceUrl } from "../trace/traceList";
 import { useRecording, type RecordingStatus } from "../trace/useRecording";
 import { OverheadMeasure } from "../overhead/OverheadMeasure";
@@ -191,7 +194,11 @@ function SendStep({
           <Stack gap="sm">
             <Group justify="space-between" align="flex-end" gap="sm">
               <OperationPicker value={operation} onChange={onOperationChange} />
-              <Button type="submit" disabled={busy || sending || manifest.trim() === ""}>
+              <Button
+                leftSection={<Glyph icon={actionIcons.send} />}
+                type="submit"
+                disabled={busy || sending || manifest.trim() === ""}
+              >
                 送信
               </Button>
             </Group>
@@ -224,14 +231,14 @@ function StepButtons({
   return (
     <Group justify="space-between" gap="sm">
       {step > 0 ? (
-        <Button variant="default" onClick={() => onMove(step - 1)}>
+        <Button leftSection={<Glyph icon={actionIcons.back} />} variant="default" onClick={() => onMove(step - 1)}>
           戻る
         </Button>
       ) : (
         <span />
       )}
       {step < lastStep ? (
-        <Button onClick={() => onMove(step + 1)} disabled={!canGoNext}>
+        <Button rightSection={<Glyph icon={actionIcons.next} />} onClick={() => onMove(step + 1)} disabled={!canGoNext}>
           次へ
         </Button>
       ) : null}
@@ -296,7 +303,7 @@ function RecordingNotice({
               </Anchor>
               ）。続けて送ると同じトレースに入るので、記録が終わるまで送信を待ちます。
             </Text>
-            <Button variant="default" onClick={stop}>
+            <Button leftSection={<Glyph icon={actionIcons.stopRecording} />} variant="default" onClick={stop}>
               記録を止める
             </Button>
           </Group>
@@ -323,7 +330,9 @@ function KindPicker({
       return <Alert color="danger">{list.message}</Alert>;
     case "loaded":
       if (list.kinds.length === 0) {
-        return <Text size="sm">送信できる種類がありません。クラスタが動いているか確かめてください。</Text>;
+        return (
+          <EmptyState kind="reason">送信できる種類がありません。クラスタが動いているか確かめてください。</EmptyState>
+        );
       }
       return (
         <NativeSelect

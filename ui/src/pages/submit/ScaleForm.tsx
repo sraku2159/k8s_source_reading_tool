@@ -1,5 +1,7 @@
 import { Alert, Button, Group, NumberInput, Paper, Stack, Text } from "@mantine/core";
 import { useState, type FormEvent } from "react";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
 import { scalePatch } from "./scale";
 
 /**
@@ -48,7 +50,13 @@ export function ScaleForm({
               onChange={setReplicas}
               w={120}
             />
-            <Button type="submit" size="xs" variant="default" disabled={disabled}>
+            <Button
+              leftSection={<Glyph icon={actionIcons.scale} size="small" />}
+              type="submit"
+              size="xs"
+              variant="default"
+              disabled={disabled}
+            >
               scale
             </Button>
           </Group>

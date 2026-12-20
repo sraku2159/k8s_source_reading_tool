@@ -1,6 +1,8 @@
 import { Alert, Anchor, Button, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
 import { SourcePane } from "../source/SourcePane";
 import { codeSearch, dirCrumbs, joinPath, normalizePath, parentDir, parseLine, repositoryRoot } from "./code";
 import { Loading } from "./Loading";
@@ -122,7 +124,11 @@ function OpenByPath({ file }: { file: string }) {
           styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
           style={{ flex: "1 1 24em", maxWidth: "40em" }}
         />
-        <Button type="submit" disabled={normalizePath(input) === ""}>
+        <Button
+          leftSection={<Glyph icon={actionIcons.openFile} />}
+          type="submit"
+          disabled={normalizePath(input) === ""}
+        >
           開く
         </Button>
       </Group>

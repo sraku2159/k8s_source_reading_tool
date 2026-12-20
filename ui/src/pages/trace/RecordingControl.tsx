@@ -1,6 +1,8 @@
 import { Alert, Anchor, Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { useId } from "react";
 import { Link } from "react-router";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
 import { RecordingBadge } from "./RecordingBadge";
 import { traceUrl } from "./traceList";
 import { useRecording, type RecordingStatus } from "./useRecording";
@@ -40,13 +42,23 @@ function RecordingControlView({ status, start, stop, error, pending }: Recording
                 記録中のトレースを見る
               </Anchor>
             </Group>
-            <Button variant="default" onClick={stop} loading={pending}>
+            <Button
+              leftSection={<Glyph icon={actionIcons.stopRecording} />}
+              variant="default"
+              onClick={stop}
+              loading={pending}
+            >
               記録を終える
             </Button>
           </Group>
         ) : (
           <Group gap="sm">
-            <Button onClick={start} loading={pending} aria-describedby={hintId}>
+            <Button
+              leftSection={<Glyph icon={actionIcons.startRecording} />}
+              onClick={start}
+              loading={pending}
+              aria-describedby={hintId}
+            >
               記録を始める
             </Button>
             <Text id={hintId} size="sm">

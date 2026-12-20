@@ -1,6 +1,9 @@
 import { Alert, Badge, Box, Button, Code, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useState } from "react";
 import type { Breakpoint, BreakpointStopped } from "../../gen/ui/v1/ui_pb";
+import { EmptyState } from "../../ui/EmptyState";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons, breakpointStateIcon } from "../../ui/icons";
 import {
   breakpointStateView,
   describeLocation,
@@ -83,7 +86,11 @@ function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] })
               inputContainer={(input) => (
                 <Group gap="xs" wrap="nowrap">
                   <Box style={{ flex: 1 }}>{input}</Box>
-                  <Button type="submit" disabled={busy || selected === ""}>
+                  <Button
+                    leftSection={<Glyph icon={actionIcons.placeBreakpoint} />}
+                    type="submit"
+                    disabled={busy || selected === ""}
+                  >
                     置く
                   </Button>
                 </Group>
@@ -153,6 +160,7 @@ function StopItem({
             で止まっています（goroutine {stop.goroutine.toString()}、{formatClock(stop.time)}）
           </Text>
           <Button
+            leftSection={<Glyph icon={actionIcons.resume} />}
             disabled={resuming}
             onClick={() => {
               setResuming(true);
@@ -192,7 +200,7 @@ function BreakpointListView({
       return <Alert color="danger">{list.message}</Alert>;
     case "loaded":
       if (list.breakpoints.length === 0) {
-        return <Text size="sm">ブレークポイントはまだありません</Text>;
+        return <EmptyState>ブレークポイントはまだありません</EmptyState>;
       }
       return (
         <Paper withBorder radius="sm">
@@ -215,6 +223,7 @@ function BreakpointListView({
                       </Text>
                     </Group>
                     <Button
+                      leftSection={<Glyph icon={actionIcons.detach} />}
                       color="danger"
                       variant="light"
                       aria-label={`ブレークポイント ${b.id} を外す`}
@@ -237,8 +246,10 @@ function BreakpointListView({
 /** ブレークポイントの状態（準備中、設定済み、失敗）。状態を返さないバックエンドでは何も出さない。 */
 function StateBadge({ breakpoint }: { breakpoint: Breakpoint }) {
   const view = breakpointStateView(breakpoint);
+  const icon = breakpointStateIcon(breakpoint.state);
   return view ? (
     <Badge
+      leftSection={icon ? <Glyph icon={icon} size="small" /> : null}
       variant="light"
       color={view.color}
       aria-label={`ブレークポイント ${breakpoint.id} の状態`}

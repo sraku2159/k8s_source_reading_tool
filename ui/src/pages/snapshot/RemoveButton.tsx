@@ -1,5 +1,7 @@
 import { Button, Group, Paper, Text } from "@mantine/core";
 import { useState } from "react";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
 
 /**
  * 消すボタン。押し間違えで消さないよう、1度押すと confirm の文と確かめるボタンに変わり、もう1度押すと消す。
@@ -9,7 +11,12 @@ export function RemoveButton({ confirm, onRemove }: { confirm: string; onRemove:
   const [confirming, setConfirming] = useState(false);
   if (!confirming) {
     return (
-      <Button color="danger" variant="light" onClick={() => setConfirming(true)}>
+      <Button
+        leftSection={<Glyph icon={actionIcons.remove} />}
+        color="danger"
+        variant="light"
+        onClick={() => setConfirming(true)}
+      >
         消す
       </Button>
     );
@@ -28,6 +35,7 @@ export function RemoveButton({ confirm, onRemove }: { confirm: string; onRemove:
         </Text>
         <Group gap="xs">
           <Button
+            leftSection={<Glyph icon={actionIcons.remove} />}
             color="danger"
             onClick={() => {
               setConfirming(false);

@@ -22,6 +22,9 @@ import {
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import type { ComponentType } from "react";
+import { EmptyState } from "../../ui/EmptyState";
+import { Glyph } from "../../ui/Glyph";
+import { badgeIcons } from "../../ui/icons";
 import { useDesignTokens } from "../../ui/useDesignTokens";
 import {
   colorRoleDescriptions,
@@ -313,6 +316,17 @@ function OverlaySample() {
   );
 }
 
+/** 空の画面の3つの種類。 */
+function EmptySample() {
+  return (
+    <Stack gap={4} aria-label="空の画面">
+      <EmptyState>ゴールはまだありません。</EmptyState>
+      <EmptyState kind="no-match">「sync」を含むものはありません。</EmptyState>
+      <EmptyState kind="reason">まだビルドしていないので、参照先はありません。</EmptyState>
+    </Stack>
+  );
+}
+
 function ComponentsSection() {
   return (
     <Stack gap="sm">
@@ -325,7 +339,11 @@ function ComponentsSection() {
         <Badge color="neutral" variant="outline">
           止まっている
         </Badge>
+        <Badge color="success" variant="light" leftSection={<Glyph icon={badgeIcons.done} size="small" />}>
+          完了
+        </Badge>
       </Group>
+      <EmptySample />
       <FeedbackSample />
       <InputsSample />
       <Tabs defaultValue="settings">

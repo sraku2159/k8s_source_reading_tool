@@ -2,9 +2,12 @@ import { Alert, Anchor, Button, Checkbox, Group, Paper, SimpleGrid, Stack, Text,
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { TraceSummary } from "../gen/ui/v1/ui_pb";
+import { EmptyState } from "../ui/EmptyState";
+import { Glyph } from "../ui/Glyph";
+import { actionIcons } from "../ui/icons";
 import { Loading } from "./component/Loading";
-import { compareCount, comparePair, toggleSelection, traceCompareUrl } from "./trace/compareSelection";
 import { RecordingBadge } from "./trace/RecordingBadge";
+import { compareCount, comparePair, toggleSelection, traceCompareUrl } from "./trace/compareSelection";
 import { RecordingControl } from "./trace/RecordingControl";
 import { kindParam, objectLabel, operationLabel, traceListUrl } from "./trace/traceList";
 import { formatDateTime } from "./trace/traceView";
@@ -50,9 +53,9 @@ function TraceListView({ kind }: { kind: string }) {
     case "loaded":
       if (list.traces.length === 0) {
         return (
-          <Text size="sm">
+          <EmptyState>
             保存したトレースはまだありません。データを送信すると、その処理のトレースが記録されます。
-          </Text>
+          </EmptyState>
         );
       }
       return (
@@ -109,7 +112,12 @@ function CompareBar({ pair }: { pair: { a: string; b: string } | undefined }) {
       <Paper className="kd-surface-raised kd-rise-in" shadow="md" radius="md" px="md" py="xs" aria-label="比較">
         <Group gap="sm">
           <Text size="sm">{`${compareCount}つ選びました`}</Text>
-          <Button component={Link} to={traceCompareUrl(pair.a, pair.b)} viewTransition>
+          <Button
+            leftSection={<Glyph icon={actionIcons.compare} />}
+            component={Link}
+            to={traceCompareUrl(pair.a, pair.b)}
+            viewTransition
+          >
             選んだ2つを比較する
           </Button>
         </Group>

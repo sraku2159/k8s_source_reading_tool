@@ -1,7 +1,8 @@
-import { Alert, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Alert, Box, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useApi } from "../../api/ApiProvider";
+import { EmptyState } from "../../ui/EmptyState";
 import {
   describeLogError,
   filterLogLines,
@@ -109,7 +110,7 @@ function LogView({ component, kind }: { component: string; kind: LogKind }) {
           <Loading>ログを取得中</Loading>
         )
       ) : logs.lines.length === 0 ? (
-        <Text size="sm">まだログがありません。</Text>
+        <EmptyState>まだログがありません。</EmptyState>
       ) : (
         <>
           <Group gap="md" align="center" wrap="wrap">
@@ -126,9 +127,9 @@ function LogView({ component, kind }: { component: string; kind: LogKind }) {
           </Group>
           <Paper withBorder radius="sm" ref={box} onScroll={onScroll} style={{ maxHeight: "70vh", overflow: "auto" }}>
             {shown.length === 0 ? (
-              <Text size="sm" p="xs">
-                「{query.trim()}」を含む行はありません。
-              </Text>
+              <Box p="xs">
+                <EmptyState kind="no-match">「{query.trim()}」を含む行はありません。</EmptyState>
+              </Box>
             ) : (
               <Text
                 component="ol"

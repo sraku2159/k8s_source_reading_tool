@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { useParams } from "react-router";
 import type { SourceSpec } from "../../gen/common/v1/common_pb";
 import type { PreparedSource } from "../../gen/ui/v1/ui_pb";
+import { EmptyState } from "../../ui/EmptyState";
 import { Loading } from "./Loading";
 import { useComponentSource } from "./useComponentSource";
 
@@ -35,7 +36,9 @@ export function SourcePage() {
       return loaded.source ? (
         <SourceView source={loaded.source} />
       ) : (
-        <Text size="sm">まだビルドしていないので、参照先はありません。クラスタを起動すると表示されます。</Text>
+        <EmptyState kind="reason">
+          まだビルドしていないので、参照先はありません。クラスタを起動すると表示されます。
+        </EmptyState>
       );
   }
 }

@@ -1,5 +1,6 @@
 import { Alert, Anchor, Button, Code, Group, Stack, Text } from "@mantine/core";
 import type { SourceLink } from "../../gen/ui/v1/ui_pb";
+import { EmptyState } from "../../ui/EmptyState";
 import { Loading } from "../component/Loading";
 import type { Navigation, NavigationKind, SourceSelection } from "./useSourceNavigation";
 
@@ -46,7 +47,7 @@ export function NavigationResult({ nav, onOpen }: { nav: Navigation; onOpen: (li
       return <Alert color="danger">{nav.message}</Alert>;
     case "loaded":
       if (nav.links.length === 0) {
-        return <Text size="sm">{nav.title}は、参照先のリポジトリの中に見つかりませんでした。</Text>;
+        return <EmptyState kind="no-match">{nav.title}は、参照先のリポジトリの中に見つかりませんでした。</EmptyState>;
       }
       return (
         <Stack component="ul" aria-label={nav.title} gap={2} m={0} p={0} style={{ listStyle: "none" }}>
