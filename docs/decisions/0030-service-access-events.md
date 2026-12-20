@@ -107,7 +107,7 @@ Service へのアクセス（実験 0025 の natwatch が取る「元の宛先 �
 ## 未確認の点
 
 - ~~OrbStack のカーネル（arm64）で netfilter の BPF が使えるか~~: 使えた（2026-12-19、Mac、main d93ecdd）。natwatch は prerouting と output に付き、ClusterIP:80 → Pod の IP:8080 の書き換えを記録した。conntrack への切り替えは要らない。コンテナと Mac の時計のずれは 0.06 秒以内だった。
-- natwatch の時刻と uprobe の記録を同じ軸に並べたときのずれ。
+- ~~natwatch の時刻と uprobe の記録を同じ軸に並べたときのずれ~~: 測った（2026-12-21、クラウドの作業環境、Linux 6.18.44、x86_64）。どちらの時刻も `bpf_ktime_get_ns` を、取り付けたときに求めた壁時計との差で直す。関数の入口のイベントと、その直後のつなぎのアクセスの差は、3回 × 200 件のすべてで、0 以上、プログラムが測った「呼ぶ直前からつなぎ終わるまで」以下だった。そこから求めたずれの範囲は、3回とも -100〜+60 µs の中だった（`experiments/service-access/results/clock-skew/`、`clock-skew.sh`）。並べる順を取り違えるのは、100 µs より近い2つだけ。Mac（arm64）は未確認。
 - IPVS のモード、IPv6、NodePort と LoadBalancer（SNAT が入る）、hairpin。返事の向きの組を持てば SNAT も表せる見込み。
 
 ## 決めたこと

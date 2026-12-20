@@ -19,6 +19,7 @@
 | `dns-tap.sh` | CoreDNS を dnstap つきで動かし直し、問い合わせと答えを記録する |
 | `verify.py` | `results/` の記録を、サーバーの答え（別の観測）と kube-proxy のルールの名前の計算に照らす。`--mutate` で Pod の IP と名前の対応を入れ替え、`--mutate-name` でルールの名前の計算の入力を変え、落ちることを確かめる |
 | `teardown.sh` | 動かしたものを止め、network namespace を消す |
+| `clock-skew.sh` | 製品の eBPF の Tracer と NetObserver の時刻のずれを測る（0030 の「未確認の点」）。`internal/adapter/netobserver/ebpf/clockskew_experiment_linux_test.go` を回数ぶん動かす。結果は `results/clock-skew/` |
 | `results/` | このときの記録。kubeconfig、証明書、トークンは入れていない（作業用のディレクトリに残る） |
 
 ## 作り直す手順
@@ -79,6 +80,14 @@ wait
 ```
 
 `kubectl apply` だけでは外した endpoint が戻らなかったので、消してから送り直す。
+
+### 製品の Tracer と NetObserver の時刻のずれ（`results/clock-skew/`）
+
+ここだけは上のクラスタを使わない。テストのプロセスが自分で新しい network namespace を作り、nft で DNAT のルールを置く。リポジトリの直下で root で動かす。
+
+```sh
+experiments/service-access/clock-skew.sh experiments/service-access/results/clock-skew 3
+```
 
 ## Mac（OrbStack）での確認
 
