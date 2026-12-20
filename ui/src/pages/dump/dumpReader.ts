@@ -24,6 +24,17 @@ export interface DumpReader {
 /** 一度に並べる goroutine の数の上限。kube-apiserver は数千の goroutine を持つことがあるので、超えた分は絞り込んでもらう。 */
 export const goroutineLimit = 200;
 
+/** 右のパネルにスタックを出す goroutine の ID を持つ、URL のクエリの名前。 */
+export const goroutineParam = "goroutine";
+
+/**
+ * クエリの値を、右のパネルに出す goroutine の ID にする。ないときや、0 以上の整数でないときは fallback
+ * （詳しく記録する関数を呼んだ goroutine など）を返す。
+ */
+export function parseGoroutine(value: string | null, fallback?: bigint): bigint | undefined {
+  return value !== null && /^\d+$/.test(value) ? BigInt(value) : fallback;
+}
+
 /**
  * goroutine を query で絞り込む。query が空なら全部。いまいる関数、そのファイル、goroutine を始めた関数、ID の
  * どれかに query を含むもの（大文字と小文字は区別しない）を、元の順のまま返す。

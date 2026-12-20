@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, Checkbox, Group, Paper, Stack, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Button, Checkbox, Group, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { TraceSummary } from "../gen/ui/v1/ui_pb";
@@ -11,8 +11,9 @@ import { formatDateTime } from "./trace/traceView";
 import { useTraceList } from "./trace/useTraceList";
 
 /**
- * 保存したトレースの一覧。送信した時刻の新しいものから順に並べ、押すとそのトレースを開く。URL の kind
- * （例: ?kind=Deployment）で、送信したオブジェクトの種類を絞る。2つ選ぶと、並べて比べるページを開ける。
+ * 保存したトレースの一覧。トレースを1つずつカードにして、送信した時刻の新しいものから順に並べ、押すとそのトレースを
+ * 開く。URL の kind（例: ?kind=Deployment）で、送信したオブジェクトの種類を絞る。2つ選ぶと、一覧の下に比較のボタンが
+ * 浮かんで出て、並べて比べるページを開ける（docs/decisions/0022-ui-goal-motion-look.md の「画面ごとの分け方」）。
  * 上には、kubectl など画面の外から送るときに記録を始めるボタンを置く（RecordingControl）。
  */
 export function TraceListPage() {
@@ -55,89 +56,114 @@ function TraceListView({ kind }: { kind: string }) {
         );
       }
       return (
-        <Stack gap="xs">
-          <CompareLink pair={comparePair(selected, list.traces)} count={selected.length} />
-          <Paper withBorder radius="sm">
-            <ol aria-label="トレース" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-              {list.traces.map((t, i) => (
-                <TraceItem
-                  key={t.id}
-                  trace={t}
-                  first={i === 0}
-                  selected={selected.includes(t.id)}
-                  selectable={selected.includes(t.id) || selected.length < compareCount}
-                  onToggle={() => setSelected((s) => toggleSelection(s, t.id))}
-                />
-              ))}
-            </ol>
-          </Paper>
+        <Stack gap="sm">
+          <SelectHint count={selected.length} />
+          <SimpleGrid
+            component="ol"
+            aria-label="トレース"
+            cols={{ base: 1, sm: 2, lg: 3 }}
+            spacing="sm"
+            m={0}
+            p={0}
+            style={{ listStyle: "none" }}
+          >
+            {list.traces.map((t) => (
+              <TraceCard
+                key={t.id}
+                trace={t}
+                selected={selected.includes(t.id)}
+                selectable={selected.includes(t.id) || selected.length < compareCount}
+                onToggle={() => setSelected((s) => toggleSelection(s, t.id))}
+              />
+            ))}
+          </SimpleGrid>
+          <CompareBar pair={comparePair(selected, list.traces)} />
         </Stack>
       );
   }
 }
 
-/** 選んだ2つを比べるページへのリンク。2つ選ぶまでは、選び方と、いくつ選んだかを出す。 */
-function CompareLink({ pair, count }: { pair: { a: string; b: string } | undefined; count: number }) {
-  if (!pair) {
-    return (
-      <Text
-        size="sm"
-        c="dimmed"
-      >{`比べるトレースを${compareCount}つ選ぶと、並べて比べられます（選択中: ${count}）。`}</Text>
-    );
+/** 比べるトレースの選び方と、いくつ選んだか。2つ選んだら、下に浮かぶボタンに任せて何も出さない。 */
+function SelectHint({ count }: { count: number }) {
+  if (count >= compareCount) {
+    return null;
   }
   return (
-    <Group>
-      <Button component={Link} to={traceCompareUrl(pair.a, pair.b)} viewTransition>
-        選んだ2つを比較する
-      </Button>
+    <Text
+      size="sm"
+      c="dimmed"
+    >{`比べるトレースを${compareCount}つ選ぶと、並べて比べられます（選択中: ${count}）。`}</Text>
+  );
+}
+
+/**
+ * 選んだ2つを比べるページへのボタン。2つ選んだときだけ、一覧の下に浮かんで出る。一覧が画面より長いときも、画面の下に
+ * 留まって見える（position: sticky）。出るときの動きは motion.css の kd-rise-in。
+ */
+function CompareBar({ pair }: { pair: { a: string; b: string } | undefined }) {
+  if (!pair) {
+    return null;
+  }
+  return (
+    <Group justify="center" pos="sticky" bottom="var(--mantine-spacing-md)" style={{ zIndex: 1 }}>
+      <Paper className="kd-surface-raised kd-rise-in" shadow="md" radius="md" px="md" py="xs" aria-label="比較">
+        <Group gap="sm">
+          <Text size="sm">{`${compareCount}つ選びました`}</Text>
+          <Button component={Link} to={traceCompareUrl(pair.a, pair.b)} viewTransition>
+            選んだ2つを比較する
+          </Button>
+        </Group>
+      </Paper>
     </Group>
   );
 }
 
-interface TraceItemProps {
+interface TraceCardProps {
   trace: TraceSummary;
-  /** 一覧の最初の行か（最初の行には、上の区切り線を引かない）。 */
-  first: boolean;
   selected: boolean;
   /** まだ選べるか（選んだものか、選んだ数が比べる数に満たないとき）。 */
   selectable: boolean;
   onToggle: () => void;
 }
 
-function TraceItem({ trace, first, selected, selectable, onToggle }: TraceItemProps) {
+/** 1つのトレースのカード。選んだカードは、縁をアクセントの色にする。 */
+function TraceCard({ trace, selected, selectable, onToggle }: TraceCardProps) {
   const op = operationLabel(trace.object?.operation);
   const label = objectLabel(trace.object);
   return (
-    <Group
+    <Paper
       component="li"
-      wrap="nowrap"
-      gap="sm"
-      px="sm"
-      py={6}
-      style={first ? undefined : { borderTop: "1px solid var(--mantine-color-default-border)" }}
+      withBorder
+      radius="md"
+      p="sm"
+      style={selected ? { borderColor: "var(--mantine-color-accent-filled)" } : undefined}
     >
-      <Checkbox
-        size="xs"
-        aria-label={`比べる: ${label} ${formatDateTime(trace.startedAt)}`}
-        checked={selected}
-        disabled={!selectable}
-        onChange={onToggle}
-      />
-      <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
-        <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-          <Anchor component={Link} to={encodeURIComponent(trace.id)} viewTransition inherit fw={500}>
-            {label}
-          </Anchor>
-          {op ? ` の${op}` : null}
-        </Text>
-        <Text size="xs" c="dimmed">
-          <time>{formatDateTime(trace.startedAt)}</time>
-          {" ・ "}
-          {trace.stepCount} ステップ
-        </Text>
-      </Stack>
-      <RecordingBadge finished={trace.finished} />
-    </Group>
+      <Group wrap="nowrap" gap="sm" align="flex-start">
+        <Checkbox
+          size="xs"
+          mt={3}
+          aria-label={`比べる: ${label} ${formatDateTime(trace.startedAt)}`}
+          checked={selected}
+          disabled={!selectable}
+          onChange={onToggle}
+        />
+        <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
+          <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+            <Anchor component={Link} to={encodeURIComponent(trace.id)} viewTransition inherit fw={500}>
+              {label}
+            </Anchor>
+            {op ? ` の${op}` : null}
+          </Text>
+          <Group gap="xs" justify="space-between" wrap="nowrap">
+            <Text size="xs" c="dimmed">
+              <time>{formatDateTime(trace.startedAt)}</time>
+              {" ・ "}
+              {trace.stepCount} ステップ
+            </Text>
+            <RecordingBadge finished={trace.finished} />
+          </Group>
+        </Stack>
+      </Group>
+    </Paper>
   );
 }

@@ -91,6 +91,12 @@ describe("TraceComparePage", () => {
     const result = await screen.findByLabelText("比べた結果");
     expect(result.textContent).toBe("数が違うステップの種類が 2 個あります。");
 
+    // 種類ごとの数は、最初は違う行だけを出す。
+    expect(rowsOf(screen.getByRole("table", { name: "ステップの種類ごとの数" }))).toEqual([
+      [kcm, "pod-create", "2", "3", "数が違う"],
+      [scheduler, "scheduler-binder-bind", "2", "3", "数が違う"],
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "すべての行を出す（ほかに 5 行）" }));
     const counts = screen.getByRole("table", { name: "ステップの種類ごとの数" });
     expect(rowsOf(counts)).toEqual([
       ["kube-apiserver", "apiserver-etcd-write", "1", "1", "同じ"],
@@ -149,6 +155,9 @@ describe("TraceComparePage", () => {
   it("shows the workqueue touch on one side but does not count it as a difference (#501)", async () => {
     open("/traces/compare?a=r3&b=r3touch", { getTrace });
     expect((await screen.findByLabelText("比べた結果")).textContent).toBe("ステップの種類ごとの数がすべて同じです。");
+    // 違う行がないので、表は出さず、押すと全部の行を出す。
+    expect(screen.queryByRole("table", { name: "ステップの種類ごとの数" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^すべての行を出す/ }));
     const counts = screen.getByRole("table", { name: "ステップの種類ごとの数" });
     expect(rowsOf(counts)).toContainEqual([
       kcm,
@@ -212,7 +221,9 @@ describe("choosing two traces in the list", () => {
     expect(screen.queryByRole("link", { name: "選んだ2つを比較する" })).toBeNull();
     fireEvent.click(boxes[0] as HTMLElement);
 
-    const link = screen.getByRole("link", { name: "選んだ2つを比較する" });
+    // 2つ選ぶと、選び方の説明は消え、一覧の下に比較のボタンが出る。
+    expect(screen.queryByText(/比べるトレースを2つ選ぶと/)).toBeNull();
+    const link = within(screen.getByLabelText("比較")).getByRole("link", { name: "選んだ2つを比較する" });
     expect(link.getAttribute("href")).toBe("/traces/compare?a=r2&b=r3again");
     fireEvent.click(link);
     expect((await screen.findByLabelText("比べた結果")).textContent).toMatch(/^数が違うステップの種類が/);

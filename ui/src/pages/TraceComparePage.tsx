@@ -20,7 +20,8 @@ import { useTrace } from "./trace/useTrace";
 
 /**
  * 2つのトレースを並べて比べる。URL の a と b（例: ?a=t1&b=t2）のトレースを、要件の「同じ形のトレース」の決まりで
- * 比べ、コンポーネントとステップの種類ごとの数と、違うステップを並べて出す。
+ * 比べ、コンポーネントとステップの種類ごとの数と、違うステップを並べて出す。種類ごとの数の表は、最初は違う行だけを出し、
+ * 「すべての行を出す」で同じ行と比べない行も出す（docs/decisions/0022-ui-goal-motion-look.md の「画面ごとの分け方」）。
  */
 export function TraceComparePage() {
   const [params] = useSearchParams();
@@ -86,7 +87,7 @@ function CompareContent({ a, b, comparison }: { a: Trace; b: Trace; comparison: 
           ? `関係しない処理、関連付けられなかった処理と、取りこぼしたイベント（A ${excluded.a} 件、B ${excluded.b} 件）は比べません。`
           : null}
       </Text>
-      <CountTable comparison={comparison} />
+      <CountTable comparison={comparison} differing={differing} />
       {differing.length > 0 ? (
         <Stack component="section" aria-label="違うステップ" gap="sm">
           <Title order={2} size="h3">
@@ -169,38 +170,51 @@ const ruleNotes: Record<CompareRule, string | null> = {
 /** 違いのある行の背景。 */
 const differs = { background: "var(--mantine-color-highlight-light)" };
 
-function CountTable({ comparison }: { comparison: TraceComparison }) {
+/** 種類ごとの数の表。最初は違う行（differing）だけを出し、押すと同じ行と比べない行も出す。 */
+function CountTable({ comparison, differing }: { comparison: TraceComparison; differing: readonly CompareGroup[] }) {
+  const [showAll, setShowAll] = useState(false);
   if (comparison.groups.length === 0) {
     return <Text size="sm">比べるステップがありません。</Text>;
   }
+  const rows = showAll ? comparison.groups : differing;
+  const hidden = comparison.groups.length - differing.length;
   return (
-    <Paper withBorder radius="sm">
-      <Table aria-label="ステップの種類ごとの数" fz="sm">
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th scope="col">コンポーネント</Table.Th>
-            <Table.Th scope="col">ステップの種類</Table.Th>
-            <Table.Th scope="col">A</Table.Th>
-            <Table.Th scope="col">B</Table.Th>
-            <Table.Th scope="col">比べた結果</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {comparison.groups.map((g) => (
-            <Table.Tr key={`${g.component}\n${g.kind}`} style={isDifference(g.status) ? differs : undefined}>
-              <Table.Td>{g.component}</Table.Td>
-              <Table.Td style={{ overflowWrap: "anywhere" }}>
-                {g.kind || "（種類なし）"}
-                {ruleNotes[g.rule]}
-              </Table.Td>
-              <Table.Td ff="monospace">{g.a.length}</Table.Td>
-              <Table.Td ff="monospace">{g.b.length}</Table.Td>
-              <Table.Td>{statusLabel(g.status)}</Table.Td>
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-    </Paper>
+    <Stack gap="xs" align="flex-start">
+      {rows.length > 0 ? (
+        <Paper withBorder radius="sm" w="100%">
+          <Table aria-label="ステップの種類ごとの数" fz="sm">
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th scope="col">コンポーネント</Table.Th>
+                <Table.Th scope="col">ステップの種類</Table.Th>
+                <Table.Th scope="col">A</Table.Th>
+                <Table.Th scope="col">B</Table.Th>
+                <Table.Th scope="col">比べた結果</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {rows.map((g) => (
+                <Table.Tr key={`${g.component}\n${g.kind}`} style={isDifference(g.status) ? differs : undefined}>
+                  <Table.Td>{g.component}</Table.Td>
+                  <Table.Td style={{ overflowWrap: "anywhere" }}>
+                    {g.kind || "（種類なし）"}
+                    {ruleNotes[g.rule]}
+                  </Table.Td>
+                  <Table.Td ff="monospace">{g.a.length}</Table.Td>
+                  <Table.Td ff="monospace">{g.b.length}</Table.Td>
+                  <Table.Td>{statusLabel(g.status)}</Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Paper>
+      ) : null}
+      {hidden > 0 ? (
+        <Button variant="default" aria-expanded={showAll} onClick={() => setShowAll((s) => !s)}>
+          {showAll ? "違う行だけを出す" : `すべての行を出す（ほかに ${hidden} 行）`}
+        </Button>
+      ) : null}
+    </Stack>
   );
 }
 

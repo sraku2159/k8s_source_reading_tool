@@ -1,4 +1,5 @@
 import { Alert, Anchor, Code, Group, Paper, Stack, Text, Title } from "@mantine/core";
+import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import type { Capture } from "../gen/ui/v1/ui_pb";
 import { captureListUrl } from "./capture/captures";
@@ -11,19 +12,20 @@ import { formatDateTime } from "./trace/traceView";
 
 /**
  * 詳しく記録する関数の入口で取ったスナップショットの中を見るページ。取った瞬間の goroutine を並べ、その関数を呼んだ
- * goroutine は先頭に出して開いておく。スナップショットはコンポーネントのコンテナのエージェントが開く。
+ * goroutine は先頭に出し、そのスタックを右のパネルに出しておく。スナップショットはコンポーネントのコンテナのエージェントが開く。
  */
 export function CaptureDumpPage() {
   const { captureId = "" } = useParams();
   const { list } = useCaptures();
-  return (
-    <Stack component="section" gap="md">
+  const header = (
+    <>
       <Title order={1} size="h2">
         関数の入口で取ったスナップショット {captureId}
       </Title>
       <Stack gap={4}>
         <Text size="sm" c="dimmed">
-          スナップショットを取った瞬間の goroutine です。開くと、そのスタックと引数・ローカル変数を出します。
+          スナップショットを取った瞬間の goroutine
+          です。1つ選ぶと、そのスタックと引数・ローカル変数を右のパネルに出します。
         </Text>
         <Group>
           <Anchor component={Link} to={captureListUrl(captureId)} size="sm">
@@ -31,35 +33,58 @@ export function CaptureDumpPage() {
           </Anchor>
         </Group>
       </Stack>
-      {list.state === "loading" ? <Loading>スナップショットの情報を取得中</Loading> : null}
-      {list.state === "failed" ? <Alert color="danger">{list.message}</Alert> : null}
-      {list.state === "loaded" ? (
-        <CaptureView captureId={captureId} capture={list.captures.find((c) => c.id === captureId)} />
-      ) : null}
-    </Stack>
+    </>
   );
+  if (list.state !== "loaded") {
+    return (
+      <Stack component="section" gap="md">
+        {header}
+        {list.state === "loading" ? <Loading>スナップショットの情報を取得中</Loading> : null}
+        {list.state === "failed" ? <Alert color="danger">{list.message}</Alert> : null}
+      </Stack>
+    );
+  }
+  return <CaptureView captureId={captureId} capture={list.captures.find((c) => c.id === captureId)} header={header} />;
 }
 
-function CaptureView({ captureId, capture }: { captureId: string; capture: Capture | undefined }) {
+function CaptureView({
+  captureId,
+  capture,
+  header,
+}: {
+  captureId: string;
+  capture: Capture | undefined;
+  header: ReactNode;
+}) {
   const reader = useCaptureDumpReader(captureId, capture?.component ?? "");
   if (!capture) {
     return (
-      <Alert color="danger">スナップショット {captureId} は一覧にありません。すでに消えているかもしれません。</Alert>
+      <Stack component="section" gap="md">
+        {header}
+        <Alert color="danger">スナップショット {captureId} は一覧にありません。すでに消えているかもしれません。</Alert>
+      </Stack>
     );
   }
   return (
-    <>
-      <Paper withBorder p="sm" radius="sm" aria-label="スナップショットを取ったところ">
-        <Text size="sm">
-          goroutine {capture.goroutine.toString()} が <time>{formatDateTime(capture.at)}</time> に {capture.component}{" "}
-          の{" "}
-          <Code fw={600} title={capture.function}>
-            {shortFunction(capture.function)}
-          </Code>{" "}
-          を呼んだときに取りました。止めた時間は {formatPaused(capture.paused)}です。
-        </Text>
-      </Paper>
-      <DumpGoroutines key={reader.key} reader={reader} entry={capture.goroutine} />
-    </>
+    <DumpGoroutines
+      key={reader.key}
+      reader={reader}
+      entry={capture.goroutine}
+      header={
+        <>
+          {header}
+          <Paper withBorder p="sm" radius="sm" aria-label="スナップショットを取ったところ">
+            <Text size="sm">
+              goroutine {capture.goroutine.toString()} が <time>{formatDateTime(capture.at)}</time> に{" "}
+              {capture.component} の{" "}
+              <Code fw={600} title={capture.function}>
+                {shortFunction(capture.function)}
+              </Code>{" "}
+              を呼んだときに取りました。止めた時間は {formatPaused(capture.paused)}です。
+            </Text>
+          </Paper>
+        </>
+      }
+    />
   );
 }

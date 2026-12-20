@@ -3,7 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
 import { failureMessage } from "../../api/failure";
 import { SnapshotGoroutineSchema } from "../../gen/ui/v1/ui_pb";
-import { describeLoadValueError, filterGoroutines, putFirst } from "./dumpReader";
+import { describeLoadValueError, filterGoroutines, parseGoroutine, putFirst } from "./dumpReader";
 
 const goroutine = (id: bigint, fn: string, file: string, start: string) =>
   create(SnapshotGoroutineSchema, { id, current: { function: fn, file, line: 1n }, start });
@@ -52,5 +52,20 @@ describe("describeLoadValueError", () => {
     expect(describeLoadValueError(new ConnectError("boom", Code.Internal), describeError)).toBe(
       "中身の読み込みに失敗しました（internal）: boom",
     );
+  });
+});
+
+describe("parseGoroutine", () => {
+  it("reads the goroutine ID from the query", () => {
+    expect(parseGoroutine("7")).toBe(7n);
+    expect(parseGoroutine("7", 9n)).toBe(7n);
+  });
+
+  it("falls back when the query is missing or not an ID", () => {
+    expect(parseGoroutine(null)).toBeUndefined();
+    expect(parseGoroutine(null, 9n)).toBe(9n);
+    expect(parseGoroutine("", 9n)).toBe(9n);
+    expect(parseGoroutine("-1", 9n)).toBe(9n);
+    expect(parseGoroutine("7x")).toBeUndefined();
   });
 });
