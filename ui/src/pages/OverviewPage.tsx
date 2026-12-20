@@ -1,15 +1,19 @@
 import { Alert, Group, Loader, Paper, Stack, Text, Title } from "@mantine/core";
+import { useSearchParams } from "react-router";
 import { useComponentStates } from "../cluster/useComponentStates";
 import { ClusterControls } from "./overview/ClusterControls";
 import { ComponentDiagram } from "./overview/ComponentDiagram";
+import { ComponentSummaryPanel } from "./overview/ComponentSummaryPanel";
 import type { PositionState } from "./overview/currentPosition";
 import { useCurrentPosition } from "./overview/useCurrentPosition";
 import { useComponentList, type ComponentList } from "./overview/useComponentList";
+import { summarize, summaryParam } from "./overview/summary";
 import type { ComponentState } from "../gen/ui/v1/ui_pb";
 
 /**
  * 全体図。クラスタの操作と手順の進み具合、コンポーネントとそのつながりの図を出す。図の各コンポーネントには
- * 今の状態を出し、押すと詳細ページに移る。処理が今通っているコンポーネントとつながりは強調する。
+ * 今の状態を出し、押すとページを移らずに右のパネルに要約を出す。パネルから各ページへ進める。処理が今通っている
+ * コンポーネントとつながりは強調する。
  */
 export function OverviewPage() {
   const list = useComponentList();
@@ -24,8 +28,36 @@ export function OverviewPage() {
       <ClusterControls />
       {error ? <Alert color="danger">状態を読めませんでした: {error}</Alert> : null}
       <Diagram list={list} states={states} position={position} />
+      <SummaryPanel list={list} states={states} position={position} />
     </Stack>
   );
+}
+
+/**
+ * URL のクエリ（summaryParam）で選んだコンポーネントの要約のパネル。コンポーネントの一覧を読めるまでは開かない。
+ * 閉じるとクエリを消す。
+ */
+function SummaryPanel({
+  list,
+  states,
+  position,
+}: {
+  list: ComponentList;
+  states: ComponentState[];
+  position: PositionState;
+}) {
+  const [params, setParams] = useSearchParams();
+  const selected = params.get(summaryParam) ?? undefined;
+  const name = list.state === "loaded" ? selected : undefined;
+  const summary =
+    name === undefined || list.state !== "loaded" ? undefined : summarize(name, list.components, states, position);
+  const close = () =>
+    setParams((p) => {
+      const next = new URLSearchParams(p);
+      next.delete(summaryParam);
+      return next;
+    });
+  return <ComponentSummaryPanel name={name} summary={summary} onClose={close} />;
 }
 
 function Diagram({

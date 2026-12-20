@@ -17,6 +17,7 @@ import {
 } from "./flow";
 import { PassingEdge } from "./PassingEdge";
 import { stateColor } from "./stateColor";
+import { summarySearch } from "./summary";
 
 /**
  * 処理の位置にあるノードの背景と、その役割の表示名。色は Mantine の CSS 変数で指定し、色の切り替え（ダークモード）に
@@ -37,7 +38,7 @@ function nodeClassName(position: NodePosition | undefined): string {
 }
 
 /**
- * コンポーネントのノード。名前と今の状態を出し、押すと詳細ページに移る。処理が今通っているか直前に通ったノードは、背景の
+ * コンポーネントのノード。名前と今の状態を出し、押すと右のパネルにそのコンポーネントの要約を出す（OverviewPage）。処理が今通っているか直前に通ったノードは、背景の
  * 色を替え、そのことを書く。つながりの線は、依存する側の左から出て、つながる先の右に入る（依存先ほど左の列に置くため）。
  */
 function ComponentBox({ data }: NodeProps<ComponentNode>) {
@@ -63,8 +64,7 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
     >
       <Handle type="target" position={Position.Right} isConnectable={false} />
       <Link
-        to={`/components/${data.name}`}
-        viewTransition
+        to={summarySearch(data.name)}
         style={{
           display: "flex",
           flexDirection: "column",

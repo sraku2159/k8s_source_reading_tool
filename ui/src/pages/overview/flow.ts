@@ -66,7 +66,8 @@ export function highlightNodes(nodes: readonly ComponentNode[], position: Positi
   });
 }
 
-function nodePosition(name: string, { current, previous }: PositionState): NodePosition | undefined {
+/** name のノードが、処理の位置から見てどの役割か。どちらでもなければ undefined。 */
+export function nodePosition(name: string, { current, previous }: PositionState): NodePosition | undefined {
   if (current?.component === name) {
     return "current";
   }
