@@ -1,6 +1,4 @@
 import type { TablerIcon } from "@tabler/icons-react";
-import IconCamera from "@tabler/icons-react/icons/IconCamera";
-import IconPlayerPause from "@tabler/icons-react/icons/IconPlayerPause";
 import IconRoute from "@tabler/icons-react/icons/IconRoute";
 import IconSend from "@tabler/icons-react/icons/IconSend";
 import IconTarget from "@tabler/icons-react/icons/IconTarget";
@@ -30,8 +28,9 @@ export interface NavGroup {
 }
 
 /**
- * メニューの2つのまとまり。ブレークポイント、スナップショット、詳しく記録する関数は、ゴールの中の横のパネルから
- * 使えるようになるまで、「ゴール」のまとまりに並べる。コンポーネントの設定と観測する箇所は全体図の下のページにある。
+ * メニューの2つのまとまり。ブレークポイントとスナップショットは、ゴールのページと読む画面の横のパネルから使うので、
+ * メニューには並べない（goalPathsWithoutItem）。詳しく記録する関数は、横のパネルから使えるようになるまで「ゴール」の
+ * まとまりに並べる。コンポーネントの設定と観測する箇所は全体図の下のページにある。
  */
 export const navGroups: readonly NavGroup[] = [
   {
@@ -41,8 +40,6 @@ export const navGroups: readonly NavGroup[] = [
       { to: "/goals", label: "ゴールの一覧", icon: IconTarget },
       { to: "/submit", label: "データの送信", icon: IconSend },
       { to: "/traces", label: "トレース", icon: IconRoute },
-      { to: "/snapshots", label: "スナップショット", icon: IconCamera },
-      { to: "/breakpoints", label: "ブレークポイント", icon: IconPlayerPause },
       { to: "/detailed-functions", label: "詳しく記録する関数", icon: IconZoomCode },
     ],
   },
@@ -60,20 +57,37 @@ export const navItems: readonly NavItem[] = navGroups.flatMap((g) => g.items);
 const devPath = "/dev";
 
 /**
+ * メニューに項目のない、ゴールのまとまりのページのパス。ブレークポイントとスナップショットは横のパネルから使い、
+ * ページ（スナップショットのダンプなど）は横のパネルのリンクから開く。
+ */
+const goalPathsWithoutItem: readonly string[] = ["/breakpoints", "/snapshots"];
+
+/** pathname が to のページか、その下のページか。 */
+const isUnder = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`);
+
+/** pathname が、メニューに項目のないゴールのまとまりのページか。 */
+const isGoalPageWithoutItem = (pathname: string) => goalPathsWithoutItem.some((to) => isUnder(pathname, to));
+
+/**
  * pathname を開いているとき、ナビのどの項目を選んでいる形にするか。最も長く一致する to を選ぶ。全体図（/）は、ほかの
- * どの項目にも当たらないページ（コンポーネントのページなど）で選ぶ。開発者向けのページ（/dev 以下）では、どの項目も
- * 選ばない（undefined）。
+ * どの項目にも当たらないページ（コンポーネントのページなど）で選ぶ。開発者向けのページ（/dev 以下）と、メニューに
+ * 項目のないゴールのまとまりのページ（/breakpoints、/snapshots 以下）では、どの項目も選ばない（undefined）。
  */
 export function activeNavItem(pathname: string): string | undefined {
-  const under = (to: string) => pathname === to || pathname.startsWith(`${to}/`);
-  if (under(devPath)) {
+  if (isUnder(pathname, devPath) || isGoalPageWithoutItem(pathname)) {
     return undefined;
   }
-  return navItems.find((item) => item.to !== "/" && under(item.to))?.to ?? "/";
+  return navItems.find((item) => item.to !== "/" && isUnder(pathname, item.to))?.to ?? "/";
 }
 
-/** pathname を開いているとき、メニューのどちらのまとまりにいるか。開発者向けのページではどちらでもない（undefined）。 */
+/**
+ * pathname を開いているとき、メニューのどちらのまとまりにいるか。メニューに項目のないゴールのまとまりのページは
+ * ゴールにいる。開発者向けのページではどちらでもない（undefined）。
+ */
 export function navAreaOf(pathname: string): NavArea | undefined {
+  if (isGoalPageWithoutItem(pathname)) {
+    return "goal";
+  }
   const active = activeNavItem(pathname);
   return navGroups.find((g) => g.items.some((item) => item.to === active))?.area;
 }

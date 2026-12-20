@@ -83,10 +83,11 @@ function open(breakpoints: FakeServices["breakpoints"], feed = createEventFeed()
 }
 
 describe("BreakpointPage", () => {
-  it("is reached from the navigation", async () => {
+  it("is not in the navigation, because the side panels of the goal and the read page are where it is used", async () => {
     renderAt(routes, "/", createFakeTransport({ cluster }));
-    const link = await screen.findByRole("link", { name: "ブレークポイント" });
-    expect(link.getAttribute("href")).toBe("/breakpoints");
+    const nav = await screen.findByRole("navigation", { name: "ページ" });
+    expect(within(nav).queryByRole("link", { name: "ブレークポイント" })).toBeNull();
+    expect(within(nav).queryByRole("link", { name: "スナップショット" })).toBeNull();
   });
 
   it("places a breakpoint at a file and line, lists it and clears it", async () => {
