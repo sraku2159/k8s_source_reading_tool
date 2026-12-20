@@ -12,6 +12,8 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { useMemo, useState, type ReactNode } from "react";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
 import { childSchema, initialValue, missingFields, pathLabel } from "./fields";
 import { FieldInput } from "./FieldInput";
 import { readManifest, updateManifest, type FieldPath, type JsonObject, type ManifestEdit } from "./manifest";
@@ -131,6 +133,7 @@ function ArrayItems({ path, value, schema, onEdit }: NodeProps<JsonValue[]>) {
       </Children>
       <Group>
         <Button
+          leftSection={<Glyph icon={actionIcons.add} size="small" />}
           variant="default"
           size="compact-xs"
           aria-label={`${pathLabel(path)} に要素を足す`}
@@ -161,6 +164,7 @@ function Field({ name, ...node }: NodeProps<JsonValue> & { name: string }) {
   const [open, setOpen] = useState(true);
   const remove = (
     <Button
+      leftSection={<Glyph icon={actionIcons.remove} size="small" />}
       color="danger"
       variant="light"
       size="compact-xs"
@@ -253,6 +257,7 @@ function AddKey({ path, value, onEdit }: Omit<NodeProps<JsonObject>, "schema">) 
         styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
       />
       <Button
+        leftSection={<Glyph icon={actionIcons.add} size="small" />}
         variant="default"
         size="compact-xs"
         aria-label={`${where} にキーを足す`}

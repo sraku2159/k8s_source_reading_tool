@@ -1,6 +1,7 @@
 import { Alert, Anchor, Code, Group, Paper, Stack, Table, Text } from "@mantine/core";
 import { Link } from "react-router";
 import type { Snapshot } from "../../gen/ui/v1/ui_pb";
+import { EmptyState } from "../../ui/EmptyState";
 import { CaptureList } from "../capture/CaptureList";
 import { Loading } from "../component/Loading";
 import { LabeledValue } from "./LabeledValue";
@@ -59,13 +60,13 @@ function SnapshotListView({
       return <Alert color="danger">{list.message}</Alert>;
     case "loaded":
       if (list.snapshots.length === 0 && forGoal) {
-        return <Text size="sm">このゴールで取ったスナップショットはまだありません。</Text>;
+        return <EmptyState>このゴールで取ったスナップショットはまだありません。</EmptyState>;
       }
       if (list.snapshots.length === 0) {
         return (
-          <Text size="sm">
+          <EmptyState>
             スナップショットはまだありません。コンポーネントごとのコンテナを使わずに起動しているときは、スナップショットを取れないので、一覧は空のままです。
-          </Text>
+          </EmptyState>
         );
       }
       return (

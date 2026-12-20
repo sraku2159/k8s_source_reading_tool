@@ -3,6 +3,9 @@ import { useEffect, useEffectEvent, type CSSProperties, type ReactNode } from "r
 import { Link, useOutlet, useParams, useSearchParams } from "react-router";
 import type { Access } from "../gen/trace/v1/trace_pb";
 import type { Trace } from "../gen/ui/v1/ui_pb";
+import { EmptyState } from "../ui/EmptyState";
+import { Glyph } from "../ui/Glyph";
+import { actionIcons, badgeIcons } from "../ui/icons";
 import { Loading } from "./component/Loading";
 import { OverheadSummaryView } from "./overhead/OverheadSummaryView";
 import { snapshotsUrl } from "./snapshot/snapshots";
@@ -143,7 +146,7 @@ function TraceContent({ trace, view, reload, selected }: TraceContentProps) {
           </RecordingBadge>
         </Text>
         {view.recording ? (
-          <Button variant="default" onClick={reload}>
+          <Button leftSection={<Glyph icon={actionIcons.reload} />} variant="default" onClick={reload}>
             トレースを読み直す
           </Button>
         ) : null}
@@ -151,7 +154,7 @@ function TraceContent({ trace, view, reload, selected }: TraceContentProps) {
       {view.recording ? <TakeSnapshot onDone={reload} linkToList /> : null}
       <OverheadSummaryView trace={trace} />
       <UnrelatedToggle view={view} />
-      {view.rows.length === 0 ? <Text size="sm">まだステップがありません。</Text> : null}
+      {view.rows.length === 0 ? <EmptyState>まだステップがありません。</EmptyState> : null}
       {view.rows.length > 0 || trace.snapshots.length > 0 || trace.restarts.length > 0 || view.accesses.length > 0 ? (
         <RowList label="ステップ">
           {interleaveMarks(view.rows, mergeMarks(trace.snapshots, trace.restarts, view.accesses)).map((line, i) => {
@@ -230,7 +233,11 @@ function UnrelatedToggle({ view }: { view: TraceView }) {
           ? `送信したデータに関係しない処理 ${view.unrelatedCount} 件も、薄い行で出しています。`
           : `送信したデータに関係しない処理 ${view.unrelatedCount} 件を隠しています。`}
       </Text>{" "}
-      <Button variant="default" onClick={toggle}>
+      <Button
+        variant="default"
+        onClick={toggle}
+        leftSection={<Glyph icon={shown ? actionIcons.hide : actionIcons.show} />}
+      >
         {shown ? "関係しない処理を隠す" : "関係しない処理も出す"}
       </Button>
     </Group>
@@ -272,6 +279,7 @@ function StepItem({ row, selected = false }: { row: StepRow; selected?: boolean 
         <>
           {" "}
           <Badge
+            leftSection={<Glyph icon={badgeIcons.group} size="small" />}
             aria-label="まとまり"
             variant="light"
             color="info"
@@ -284,7 +292,12 @@ function StepItem({ row, selected = false }: { row: StepRow; selected?: boolean 
       {repetition ? (
         <>
           {" "}
-          <Badge aria-label="繰り返し" variant="light" color="tag">
+          <Badge
+            leftSection={<Glyph icon={badgeIcons.repeat} size="small" />}
+            aria-label="繰り返し"
+            variant="light"
+            color="tag"
+          >
             繰り返し {repetition.nth}/{repetition.count} 回目
           </Badge>
         </>
@@ -292,7 +305,12 @@ function StepItem({ row, selected = false }: { row: StepRow; selected?: boolean 
       {row.unrelated ? (
         <>
           {" "}
-          <Badge aria-label="関係しない" variant="light" color="neutral">
+          <Badge
+            leftSection={<Glyph icon={badgeIcons.unrelated} size="small" />}
+            aria-label="関係しない"
+            variant="light"
+            color="neutral"
+          >
             関係しない
           </Badge>
         </>
@@ -305,7 +323,7 @@ function StepItem({ row, selected = false }: { row: StepRow; selected?: boolean 
 function SnapshotMarkItem({ mark }: { mark: SnapshotMarkRow }) {
   return (
     <Row label={`スナップショット ${mark.id}`} style={{ background: "var(--mantine-color-snapshot-light)" }}>
-      <Badge variant="filled" color="snapshot">
+      <Badge leftSection={<Glyph icon={badgeIcons.snapshot} size="small" />} variant="filled" color="snapshot">
         スナップショット
       </Badge>{" "}
       {mark.takenAt ? (
@@ -332,7 +350,7 @@ function AccessItem({ access, unrelated }: { access: Access; unrelated?: boolean
   const hook = describeFlowHook(access.flow?.hook ?? "");
   return (
     <Row label={`Service へのアクセス ${target}`} style={unrelated ? { opacity: 0.55 } : undefined}>
-      <Badge variant="light" color="info">
+      <Badge leftSection={<Glyph icon={badgeIcons.access} size="small" />} variant="light" color="info">
         アクセス
       </Badge>{" "}
       {access.time ? (
@@ -356,7 +374,7 @@ function RestartMarkItem({ mark }: { mark: RestartMarkRow }) {
   const reason = describeRestartReason(mark.reason);
   return (
     <Row label={`${mark.component} の起動し直し`} style={{ background: "var(--mantine-color-restart-light)" }}>
-      <Badge variant="filled" color="restart">
+      <Badge leftSection={<Glyph icon={badgeIcons.restart} size="small" />} variant="filled" color="restart">
         起動し直し
       </Badge>{" "}
       {mark.at ? (

@@ -2,6 +2,9 @@ import { Alert, Anchor, Badge, Button, Group, Paper, Stack, Text, TextInput, Tit
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import type { Goal } from "../gen/ui/v1/ui_pb";
+import { EmptyState } from "../ui/EmptyState";
+import { Glyph } from "../ui/Glyph";
+import { actionIcons, badgeIcons } from "../ui/icons";
 import { Loading } from "./component/Loading";
 import { goalUrl, isValidTitle, subgoalProgress } from "./goal/goals";
 import { useGoals } from "./goal/useGoals";
@@ -50,7 +53,11 @@ function NewGoal({ create }: { create: (title: string) => Promise<string | undef
           onChange={(e) => setTitle(e.currentTarget.value)}
           style={{ flex: "1 1 24em" }}
         />
-        <Button type="submit" disabled={!isValidTitle(title) || creating}>
+        <Button
+          leftSection={<Glyph icon={actionIcons.newGoal} />}
+          type="submit"
+          disabled={!isValidTitle(title) || creating}
+        >
           ゴールを立てる
         </Button>
       </Group>
@@ -66,7 +73,7 @@ function GoalListView({ list }: { list: ReturnType<typeof useGoals>["list"] }) {
       return <Alert color="danger">{list.message}</Alert>;
     case "loaded":
       if (list.goals.length === 0) {
-        return <Text size="sm">ゴールはまだありません。確かめたいことを書いて、ゴールを立ててください。</Text>;
+        return <EmptyState>ゴールはまだありません。確かめたいことを書いて、ゴールを立ててください。</EmptyState>;
       }
       return (
         <Paper withBorder radius="sm">
@@ -103,7 +110,11 @@ function GoalItem({ goal, first }: { goal: Goal; first: boolean }) {
           {progress ? ` ・ ${progress}` : null}
         </Text>
       </Stack>
-      {goal.closed ? <Badge variant="light">閉じた</Badge> : null}
+      {goal.closed ? (
+        <Badge leftSection={<Glyph icon={badgeIcons.done} size="small" />} variant="light">
+          閉じた
+        </Badge>
+      ) : null}
     </Group>
   );
 }

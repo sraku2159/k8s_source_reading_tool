@@ -1,7 +1,9 @@
 import { Alert, Badge, Box, Button, Code, Group, Paper, Stack, Text, TextInput, UnstyledButton } from "@mantine/core";
 import { useCallback, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
+import { Glyph } from "../../ui/Glyph";
 import { SidePanelLayout } from "../../ui/SidePanelLayout";
+import { actionIcons } from "../../ui/icons";
 import { Loading } from "../component/Loading";
 import type { SnapshotGoroutine } from "../../gen/ui/v1/ui_pb";
 import { shortFunction } from "../trace/stepFlow";
@@ -185,7 +187,11 @@ function StackView({ reader, goroutine }: { reader: DumpReader; goroutine: bigin
           />
           {/* フレームの並び（左に xl の余白）と左をそろえる。 */}
           <Group pl="xl">
-            <Button variant="default" onClick={() => setTick((t) => t + 1)}>
+            <Button
+              leftSection={<Glyph icon={actionIcons.reload} />}
+              variant="default"
+              onClick={() => setTick((t) => t + 1)}
+            >
               スタックを開き直す
             </Button>
           </Group>

@@ -1,6 +1,8 @@
 import { Alert, Box, Button, Group, Stack, Switch, Text, TextInput } from "@mantine/core";
 import { useMemo, useState, type CSSProperties } from "react";
 import type { OpenSourceResponse, SourceLink } from "../../gen/ui/v1/ui_pb";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
 import { Loading } from "../component/Loading";
 import { LineDetails } from "../source/LineDetails";
 import { outsideRepositoryNote } from "../source/source";
@@ -186,10 +188,22 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
               onChange={(event) => setNote(event.currentTarget.value)}
               style={{ flex: "1 1 12rem" }}
             />
-            <Button size="xs" onClick={saveAndRebuild} loading={save.saving} disabled={save.busy}>
+            <Button
+              leftSection={<Glyph icon={actionIcons.rebuild} size="small" />}
+              size="xs"
+              onClick={saveAndRebuild}
+              loading={save.saving}
+              disabled={save.busy}
+            >
               版を残してビルドし直す
             </Button>
-            <Button variant="default" size="xs" onClick={discard} disabled={save.saving}>
+            <Button
+              leftSection={<Glyph icon={actionIcons.undo} size="small" />}
+              variant="default"
+              size="xs"
+              onClick={discard}
+              disabled={save.saving}
+            >
               書き換えを取り消す
             </Button>
           </Group>

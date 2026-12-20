@@ -1,6 +1,8 @@
 import { Alert, Anchor, Button, Code, Group, Stack, Text } from "@mantine/core";
 import { useState } from "react";
 import type { OpenSourceResponse } from "../../gen/ui/v1/ui_pb";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
 import { dirtyNote, shortCommit } from "./source";
 
 /**
@@ -59,7 +61,7 @@ function PermalinkLine({ permalink }: { permalink: string }) {
       <Anchor href={permalink} target="_blank" rel="noopener noreferrer" size="sm">
         permalink
       </Anchor>
-      <Button variant="default" onClick={copy}>
+      <Button leftSection={<Glyph icon={actionIcons.copy} />} variant="default" onClick={copy}>
         permalink をコピー
       </Button>
       {copied ? (

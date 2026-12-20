@@ -1,6 +1,7 @@
 import { Alert, Anchor, Code, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { Link } from "react-router";
 import type { Capture } from "../../gen/ui/v1/ui_pb";
+import { EmptyState } from "../../ui/EmptyState";
 import { Loading } from "../component/Loading";
 import { LabeledValue } from "../snapshot/LabeledValue";
 import { formatBytes, formatPaused } from "../snapshot/snapshots";
@@ -48,7 +49,7 @@ function CaptureListView({
       return <Alert color="danger">{list.message}</Alert>;
     case "loaded":
       if (list.captures.length === 0) {
-        return <Text size="sm">関数の入口で取ったスナップショットはまだありません。</Text>;
+        return <EmptyState>関数の入口で取ったスナップショットはまだありません。</EmptyState>;
       }
       return (
         <Stack

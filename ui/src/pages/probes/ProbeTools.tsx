@@ -2,6 +2,9 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Alert, Button, Code, Fieldset, Group, Paper, Radio, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { ListedProbe, ProbeDefinition, ProbeDefinitionSchema } from "../../gen/ui/v1/ui_pb";
+import { EmptyState } from "../../ui/EmptyState";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
 import { Loading } from "../component/Loading";
 import { shortFunction } from "../trace/stepFlow";
 import {
@@ -102,7 +105,7 @@ function ProbeListView({
       return <Alert color="danger">{list.message}</Alert>;
     case "loaded":
       if (list.probes.length === 0) {
-        return <Text size="sm">このコンポーネントには観測する箇所がありません。</Text>;
+        return <EmptyState>このコンポーネントには観測する箇所がありません。</EmptyState>;
       }
       return (
         <Stack component="ul" aria-label="観測する箇所の一覧" gap="xs" m={0} p={0} style={{ listStyle: "none" }}>
@@ -172,15 +175,27 @@ function ProbeItem({
         </Stack>
         <Group gap="xs">
           {probe.removed ? (
-            <Button variant="default" aria-label={`${d.id} を戻す`} onClick={() => onRestore(d)}>
+            <Button
+              leftSection={<Glyph icon={actionIcons.undo} />}
+              variant="default"
+              aria-label={`${d.id} を戻す`}
+              onClick={() => onRestore(d)}
+            >
               戻す
             </Button>
           ) : (
-            <Button color="danger" variant="light" aria-label={`${d.id} を外す`} onClick={() => onRemove(d)}>
+            <Button
+              leftSection={<Glyph icon={actionIcons.detach} />}
+              color="danger"
+              variant="light"
+              aria-label={`${d.id} を外す`}
+              onClick={() => onRemove(d)}
+            >
               外す
             </Button>
           )}
           <Button
+            leftSection={<Glyph icon={probe.added ? actionIcons.edit : actionIcons.copyAndAdd} />}
             variant="default"
             aria-label={`${d.id} をコピーして足す`}
             disabled={blocked !== undefined}
@@ -331,6 +346,7 @@ function AddForm({
                   style={{ flex: "1 1 20em", maxWidth: "32em" }}
                 />
                 <Button
+                  leftSection={<Glyph icon={actionIcons.remove} />}
                   color="danger"
                   variant="subtle"
                   aria-label={`取り出す値 ${i + 1} を消す`}
@@ -341,14 +357,18 @@ function AddForm({
               </Group>
             ))}
             <Group>
-              <Button variant="default" onClick={() => update({ extract: [...form.extract, { name: "", expr: "" }] })}>
+              <Button
+                leftSection={<Glyph icon={actionIcons.add} />}
+                variant="default"
+                onClick={() => update({ extract: [...form.extract, { name: "", expr: "" }] })}
+              >
                 取り出す値を増やす
               </Button>
             </Group>
           </Stack>
         </Fieldset>
         <Group>
-          <Button type="submit" disabled={busy}>
+          <Button leftSection={<Glyph icon={actionIcons.add} />} type="submit" disabled={busy}>
             足す
           </Button>
         </Group>

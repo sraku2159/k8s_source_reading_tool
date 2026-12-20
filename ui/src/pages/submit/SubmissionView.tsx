@@ -1,6 +1,8 @@
 import { Alert, Anchor, Button, Code, Group, List, Paper, Stack, Text, Title } from "@mantine/core";
 import { Link } from "react-router";
 import type { SubmitObjectResponse } from "../../gen/ui/v1/ui_pb";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
 import { Loading } from "../component/Loading";
 import { traceListUrl, traceUrl } from "../trace/traceList";
 import type { RecordingStatus } from "../trace/useRecording";
@@ -50,7 +52,11 @@ export function SubmissionView({
             {/* 送った同じマニフェストを、記録なしで送り直す。エディタの今の中身ではない（送ったものと理由を対にするため）。 */}
             <Group gap="sm">
               <Text size="sm">記録しないで送ると、この送信のトレースは残りません。</Text>
-              <Button variant="default" onClick={() => resendWithoutRecording(submission.submitted)}>
+              <Button
+                leftSection={<Glyph icon={actionIcons.send} />}
+                variant="default"
+                onClick={() => resendWithoutRecording(submission.submitted)}
+              >
                 記録なしで送る
               </Button>
             </Group>

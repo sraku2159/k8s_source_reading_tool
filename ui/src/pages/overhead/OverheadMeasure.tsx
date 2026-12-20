@@ -1,6 +1,8 @@
 import { Alert, Anchor, Box, Button, Group, Loader, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
 import { traceUrl } from "../trace/traceList";
 import { defaultRuns, maxRuns, parseRuns, type MeasurementStatus } from "./overhead";
 import type { useOverheadMeasurement } from "./useOverheadMeasurement";
@@ -59,6 +61,7 @@ export function OverheadMeasure({
               <Group gap="xs" wrap="nowrap">
                 <Box w={120}>{input}</Box>
                 <Button
+                  leftSection={<Glyph icon={actionIcons.measure} />}
                   type="submit"
                   disabled={busy || running || starting || runs === undefined || manifest.trim() === ""}
                 >
@@ -119,7 +122,7 @@ function MeasurementView({ status, refresh }: { status: MeasurementStatus; refre
         <StatusLine
           alert
           actions={
-            <Button variant="default" onClick={refresh}>
+            <Button leftSection={<Glyph icon={actionIcons.reload} />} variant="default" onClick={refresh}>
               読み直す
             </Button>
           }

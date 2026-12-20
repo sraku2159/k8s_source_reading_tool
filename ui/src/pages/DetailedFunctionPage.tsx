@@ -2,6 +2,9 @@ import { Alert, Box, Button, Code, Group, NativeSelect, Paper, Stack, Text, Text
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import type { DetailedFunction } from "../gen/ui/v1/ui_pb";
+import { EmptyState } from "../ui/EmptyState";
+import { Glyph } from "../ui/Glyph";
+import { actionIcons } from "../ui/icons";
 import {
   detailedKey,
   effectiveLimit,
@@ -135,7 +138,11 @@ function SetForm({
             inputContainer={(input) => (
               <Group gap="xs" wrap="nowrap">
                 <Box style={{ flex: 1 }}>{input}</Box>
-                <Button type="submit" disabled={busy || selected === ""}>
+                <Button
+                  leftSection={<Glyph icon={actionIcons.recordInDetail} />}
+                  type="submit"
+                  disabled={busy || selected === ""}
+                >
                   指定する
                 </Button>
               </Group>
@@ -203,7 +210,7 @@ function DetailedListView({
       return <Alert color="danger">{list.message}</Alert>;
     case "loaded":
       if (list.functions.length === 0) {
-        return <Text size="sm">まだ指定していません。</Text>;
+        return <EmptyState>まだ指定していません。</EmptyState>;
       }
       return (
         <Paper withBorder radius="sm">
@@ -235,7 +242,13 @@ function DetailedListView({
                         value={effectiveLimit(f, list.limits)}
                         onChange={(n) => onLimit(f, n)}
                       />
-                      <Button color="danger" variant="light" aria-label={`${name} を外す`} onClick={() => onRemove(f)}>
+                      <Button
+                        leftSection={<Glyph icon={actionIcons.detach} />}
+                        color="danger"
+                        variant="light"
+                        aria-label={`${name} を外す`}
+                        onClick={() => onRemove(f)}
+                      >
                         外す
                       </Button>
                     </Group>

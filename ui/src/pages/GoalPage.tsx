@@ -2,7 +2,9 @@ import { Alert, Button, Group, List, Stack, Tabs, Text, TextInput, Textarea, Tit
 import { useState, type FormEvent } from "react";
 import { useParams } from "react-router";
 import type { Goal } from "../gen/ui/v1/ui_pb";
+import { Glyph } from "../ui/Glyph";
 import { usePageCommands } from "../ui/PageCommands";
+import { actionIcons } from "../ui/icons";
 import { panelCommands } from "../ui/sidePanel";
 import { SidePanelLayout } from "../ui/SidePanelLayout";
 import { useSidePanel } from "../ui/useSidePanel";
@@ -166,7 +168,11 @@ function GoalForm({ goal, save, onSave, onReload }: GoalFormProps) {
             minRows={3}
           />
           <Group>
-            <Button type="submit" disabled={!changed || !isValidTitle(edits.title) || save.state === "saving"}>
+            <Button
+              leftSection={<Glyph icon={actionIcons.save} />}
+              type="submit"
+              disabled={!changed || !isValidTitle(edits.title) || save.state === "saving"}
+            >
               {save.state === "saving" ? "保存しています" : "保存する"}
             </Button>
             {save.state === "saved" && !changed ? (
@@ -195,7 +201,12 @@ function ConflictNotice({ onReload }: { onReload: () => Promise<void> }) {
           このタブで読み込んだあとに、ほかのタブでこのゴールが保存されたので、保存していません。読み直すと、ここで書いた内容は消えます。残したい文はコピーしてから読み直してください。
         </Text>
         <Group>
-          <Button variant="default" size="xs" onClick={() => void onReload()}>
+          <Button
+            leftSection={<Glyph icon={actionIcons.reload} size="small" />}
+            variant="default"
+            size="xs"
+            onClick={() => void onReload()}
+          >
             読み直す
           </Button>
         </Group>

@@ -1,6 +1,9 @@
 import { Alert, Anchor, Button, Group, Modal, Paper, Stack, Switch, Table, Text, TextInput } from "@mantine/core";
 import type { ReactNode } from "react";
 import type { GetComponentSettingsResponse } from "../../gen/ui/v1/ui_pb";
+import { EmptyState } from "../../ui/EmptyState";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
 import type { ComponentSettings } from "./useComponentSettings";
 import { Loading } from "./Loading";
 import type { EmptyReason, Filtered, SettingsFilter } from "./settingsFilter";
@@ -57,7 +60,12 @@ export function RebuildControls({
             ほかの値は、最後のビルドの指定のままビルドし直します。
             {rebuild.edit ? "読む画面で書き換えた版も重ねたままビルドし直します。" : null}
           </Text>
-          <Button onClick={onRebuild} disabled={rebuild.sending} style={{ flex: "none" }}>
+          <Button
+            leftSection={<Glyph icon={actionIcons.rebuild} />}
+            onClick={onRebuild}
+            disabled={rebuild.sending}
+            style={{ flex: "none" }}
+          >
             ビルドし直す
           </Button>
         </Group>
@@ -154,13 +162,18 @@ export function FilterEmpty({
   return (
     <Paper withBorder radius="sm" p="md" aria-label="絞り込みの結果">
       <Stack gap="xs" align="flex-start">
-        <Text size="sm">{message}</Text>
+        <EmptyState kind={reason === "none-changed" ? "none" : "no-match"}>{message}</EmptyState>
         {reason === "no-match" ? null : (
           <>
             <Text size="sm" c="dimmed">
               「デフォルトから変えたものだけ」をオフにすると、デフォルト値のままのものも表示します。
             </Text>
-            <Button variant="light" size="xs" onClick={onShowAll}>
+            <Button
+              leftSection={<Glyph icon={actionIcons.showAll} size="small" />}
+              variant="light"
+              size="xs"
+              onClick={onShowAll}
+            >
               すべて表示する
             </Button>
           </>

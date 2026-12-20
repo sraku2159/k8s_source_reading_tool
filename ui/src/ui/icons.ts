@@ -1,0 +1,116 @@
+import type { TablerIcon } from "@tabler/icons-react";
+import IconAlertTriangle from "@tabler/icons-react/icons/IconAlertTriangle";
+import IconArrowBackUp from "@tabler/icons-react/icons/IconArrowBackUp";
+import IconArrowBarToDown from "@tabler/icons-react/icons/IconArrowBarToDown";
+import IconArrowBarUp from "@tabler/icons-react/icons/IconArrowBarUp";
+import IconArrowLeft from "@tabler/icons-react/icons/IconArrowLeft";
+import IconArrowRight from "@tabler/icons-react/icons/IconArrowRight";
+import IconArrowsDiff from "@tabler/icons-react/icons/IconArrowsDiff";
+import IconArrowsVertical from "@tabler/icons-react/icons/IconArrowsVertical";
+import IconCamera from "@tabler/icons-react/icons/IconCamera";
+import IconCheck from "@tabler/icons-react/icons/IconCheck";
+import IconCircleDot from "@tabler/icons-react/icons/IconCircleDot";
+import IconCopy from "@tabler/icons-react/icons/IconCopy";
+import IconCopyPlus from "@tabler/icons-react/icons/IconCopyPlus";
+import IconDeviceFloppy from "@tabler/icons-react/icons/IconDeviceFloppy";
+import IconEye from "@tabler/icons-react/icons/IconEye";
+import IconEyeOff from "@tabler/icons-react/icons/IconEyeOff";
+import IconFileCode from "@tabler/icons-react/icons/IconFileCode";
+import IconFilter from "@tabler/icons-react/icons/IconFilter";
+import IconGauge from "@tabler/icons-react/icons/IconGauge";
+import IconHammer from "@tabler/icons-react/icons/IconHammer";
+import IconHourglass from "@tabler/icons-react/icons/IconHourglass";
+import IconInbox from "@tabler/icons-react/icons/IconInbox";
+import IconInfoCircle from "@tabler/icons-react/icons/IconInfoCircle";
+import IconLayoutColumns from "@tabler/icons-react/icons/IconLayoutColumns";
+import IconList from "@tabler/icons-react/icons/IconList";
+import IconPencil from "@tabler/icons-react/icons/IconPencil";
+import IconPlayerPlay from "@tabler/icons-react/icons/IconPlayerPlay";
+import IconPlayerRecord from "@tabler/icons-react/icons/IconPlayerRecord";
+import IconPlayerStop from "@tabler/icons-react/icons/IconPlayerStop";
+import IconPlug from "@tabler/icons-react/icons/IconPlug";
+import IconPlus from "@tabler/icons-react/icons/IconPlus";
+import IconRefresh from "@tabler/icons-react/icons/IconRefresh";
+import IconRepeat from "@tabler/icons-react/icons/IconRepeat";
+import IconRotateClockwise from "@tabler/icons-react/icons/IconRotateClockwise";
+import IconSearchOff from "@tabler/icons-react/icons/IconSearchOff";
+import IconSend from "@tabler/icons-react/icons/IconSend";
+import IconStack2 from "@tabler/icons-react/icons/IconStack2";
+import IconTarget from "@tabler/icons-react/icons/IconTarget";
+import IconTrash from "@tabler/icons-react/icons/IconTrash";
+import IconX from "@tabler/icons-react/icons/IconX";
+import IconZoomCode from "@tabler/icons-react/icons/IconZoomCode";
+
+/*
+ * 画面で使うアイコンを、意味ごとに1か所で決める（ADR 0022 の「アイコン」）。同じ操作や状態は、どの画面でも同じ
+ * アイコンにする。アイコンは1つずつ import し、使う分だけをバンドルに入れる。
+ */
+
+/** ボタンの操作のアイコン。 */
+export const actionIcons = {
+  startRecording: IconPlayerRecord,
+  stopRecording: IconPlayerStop,
+  takeSnapshot: IconCamera,
+  /** 消す（もとに戻せない）。 */
+  remove: IconTrash,
+  /** 外す（一覧から外すだけで、また足せる）。 */
+  detach: IconX,
+  add: IconPlus,
+  copyAndAdd: IconCopyPlus,
+  edit: IconPencil,
+  /** 戻す、取り消す。 */
+  undo: IconArrowBackUp,
+  placeBreakpoint: IconCircleDot,
+  resume: IconPlayerPlay,
+  recordInDetail: IconZoomCode,
+  reload: IconRefresh,
+  rebuild: IconHammer,
+  save: IconDeviceFloppy,
+  newGoal: IconTarget,
+  send: IconSend,
+  next: IconArrowRight,
+  back: IconArrowLeft,
+  compare: IconArrowsDiff,
+  show: IconEye,
+  hide: IconEyeOff,
+  filter: IconFilter,
+  copy: IconCopy,
+  openFile: IconFileCode,
+  openInCenter: IconLayoutColumns,
+  stepIn: IconArrowBarToDown,
+  stepOut: IconArrowBarUp,
+  measure: IconGauge,
+  scale: IconArrowsVertical,
+  showAll: IconList,
+} as const satisfies Record<string, TablerIcon>;
+
+/** バッジのアイコン。 */
+export const badgeIcons = {
+  done: IconCheck,
+  group: IconStack2,
+  repeat: IconRepeat,
+  unrelated: IconEyeOff,
+  snapshot: IconCamera,
+  access: IconPlug,
+  restart: IconRotateClockwise,
+} as const satisfies Record<string, TablerIcon>;
+
+/** 空の画面の種類。まだ何もない、絞り込みに当てはまるものがない、理由があって出せない、の3つ。 */
+export type EmptyKind = "none" | "no-match" | "reason";
+
+export const emptyIcons: Record<EmptyKind, TablerIcon> = {
+  none: IconInbox,
+  "no-match": IconSearchOff,
+  reason: IconInfoCircle,
+};
+
+const breakpointStateIcons: Record<string, TablerIcon> = {
+  pending: IconHourglass,
+  set: IconCheck,
+  failed: IconAlertTriangle,
+};
+
+/** ブレークポイントの状態のアイコン。知らない状態と空の状態は undefined。 */
+export function breakpointStateIcon(state: string): TablerIcon | undefined {
+  return Object.hasOwn(breakpointStateIcons, state) ? breakpointStateIcons[state] : undefined;
+}

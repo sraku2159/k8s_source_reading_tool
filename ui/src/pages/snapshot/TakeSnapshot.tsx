@@ -1,5 +1,7 @@
 import { Alert, Anchor, Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { Link } from "react-router";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
 import { traceUrl } from "../trace/traceList";
 import { formatPaused, snapshotsUrl } from "./snapshots";
 import { useTakeSnapshot } from "./useTakeSnapshot";
@@ -23,7 +25,11 @@ export function TakeSnapshot({
   return (
     <Stack aria-label="スナップショットを取る" gap="xs">
       <Group>
-        <Button onClick={run} disabled={take.state === "taking"}>
+        <Button
+          leftSection={<Glyph icon={actionIcons.takeSnapshot} />}
+          onClick={run}
+          disabled={take.state === "taking"}
+        >
           {take.state === "taking" ? "スナップショットを取っています" : "スナップショットを取る"}
         </Button>
       </Group>

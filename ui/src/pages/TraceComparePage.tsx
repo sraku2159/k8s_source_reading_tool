@@ -1,8 +1,12 @@
-import { Alert, Anchor, Badge, Button, Paper, Stack, Table, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Button, Paper, Stack, Table, Text, Title } from "@mantine/core";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { Trace } from "../gen/ui/v1/ui_pb";
+import { EmptyState } from "../ui/EmptyState";
+import { Glyph } from "../ui/Glyph";
+import { actionIcons } from "../ui/icons";
 import { Loading } from "./component/Loading";
+import { RecordingBadge } from "./trace/RecordingBadge";
 import {
   compareTraces,
   differingGroups,
@@ -147,9 +151,7 @@ function Headers({ a, b }: { a: Trace; b: Trace }) {
                   <time>{formatDateTime(trace.header?.startedAt)}</time>
                 </Table.Td>
                 <Table.Td>
-                  <Badge variant="light" color={trace.result ? "success" : "recording"}>
-                    {trace.result ? "完了" : "記録中"}
-                  </Badge>
+                  <RecordingBadge finished={trace.result !== undefined} />
                 </Table.Td>
               </Table.Tr>
             );
@@ -174,7 +176,7 @@ const differs = { background: "var(--mantine-color-highlight-light)" };
 function CountTable({ comparison, differing }: { comparison: TraceComparison; differing: readonly CompareGroup[] }) {
   const [showAll, setShowAll] = useState(false);
   if (comparison.groups.length === 0) {
-    return <Text size="sm">比べるステップがありません。</Text>;
+    return <EmptyState>比べるステップがありません。</EmptyState>;
   }
   const rows = showAll ? comparison.groups : differing;
   const hidden = comparison.groups.length - differing.length;
@@ -210,7 +212,12 @@ function CountTable({ comparison, differing }: { comparison: TraceComparison; di
         </Paper>
       ) : null}
       {hidden > 0 ? (
-        <Button variant="default" aria-expanded={showAll} onClick={() => setShowAll((s) => !s)}>
+        <Button
+          leftSection={<Glyph icon={actionIcons.filter} />}
+          variant="default"
+          aria-expanded={showAll}
+          onClick={() => setShowAll((s) => !s)}
+        >
           {showAll ? "違う行だけを出す" : `すべての行を出す（ほかに ${hidden} 行）`}
         </Button>
       ) : null}
