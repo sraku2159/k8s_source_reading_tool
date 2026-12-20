@@ -2,12 +2,17 @@ import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { GoalBreakpointFailureSchema, GoalSchema } from "../../gen/ui/v1/ui_pb";
 import {
+  addSubgoal,
+  canSave,
   describeFailure,
+  editsOf,
   goalUrl,
   hasChanges,
   isValidTitle,
   parseGoalPanel,
+  removeSubgoal,
   subgoalProgress,
+  updateSubgoal,
   withEdits,
 } from "./goals";
 
@@ -18,7 +23,7 @@ const goal = create(GoalSchema, {
   note: "メモ",
   traces: ["t1"],
   subgoals: [
-    { title: "a", done: true },
+    { title: "a", done: true, note: "a のメモ" },
     { title: "b", done: false },
   ],
 });
@@ -42,14 +47,43 @@ describe("goals", () => {
   });
 
   it("replaces only the edited fields and trims the title", () => {
-    const edited = withEdits(goal, { title: "  新しい文 ", object: "", note: "書いた" });
+    const edited = withEdits(goal, { ...editsOf(goal), title: "  新しい文 ", object: "", note: "書いた" });
     expect(edited).toMatchObject({ id: "g1", title: "新しい文", object: "", note: "書いた", traces: ["t1"] });
     expect(goal.title).toBe("Pod を増やすのはだれか");
   });
 
   it("finds changes ignoring spaces around the title", () => {
-    expect(hasChanges(goal, { title: ` ${goal.title} `, object: goal.object, note: goal.note })).toBe(false);
-    expect(hasChanges(goal, { title: goal.title, object: goal.object, note: "別" })).toBe(true);
+    expect(hasChanges(goal, { ...editsOf(goal), title: ` ${goal.title} ` })).toBe(false);
+    expect(hasChanges(goal, { ...editsOf(goal), note: "別" })).toBe(true);
+  });
+
+  it("adds, renames, finishes and removes subgoals, keeping their notes, and trims their titles when saving", () => {
+    const start = editsOf(goal);
+    expect(start.subgoals).toEqual([
+      { title: "a", done: true, note: "a のメモ" },
+      { title: "b", done: false, note: "" },
+    ]);
+    const added = addSubgoal(start.subgoals);
+    expect(added.at(-1)).toEqual({ title: "", done: false, note: "" });
+    // 空の文のサブゴールがあるあいだは保存できない。
+    expect(canSave({ ...start, subgoals: added })).toBe(false);
+    const named = updateSubgoal(added, 2, { title: " c " });
+    const finished = updateSubgoal(named, 1, { done: true });
+    const removed = removeSubgoal(finished, 0);
+    const edits = { ...start, subgoals: removed };
+    expect(canSave(edits)).toBe(true);
+    expect(hasChanges(goal, edits)).toBe(true);
+    expect(withEdits(goal, edits).subgoals.map((s) => ({ title: s.title, done: s.done, note: s.note }))).toEqual([
+      { title: "b", done: true, note: "" },
+      { title: "c", done: false, note: "" },
+    ]);
+    // 元の並びは変えない。
+    expect(start.subgoals).toHaveLength(2);
+  });
+
+  it("finds no subgoal change when only the spaces around a subgoal title differ", () => {
+    const start = editsOf(goal);
+    expect(hasChanges(goal, { ...start, subgoals: updateSubgoal(start.subgoals, 0, { title: " a " }) })).toBe(false);
   });
 
   it("describes a breakpoint that could not be placed", () => {

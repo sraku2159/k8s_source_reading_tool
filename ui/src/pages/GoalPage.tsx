@@ -1,7 +1,21 @@
-import { Alert, Button, Group, List, Stack, Tabs, Text, TextInput, Textarea, Title } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Fieldset,
+  Group,
+  List,
+  Stack,
+  Tabs,
+  Text,
+  TextInput,
+  Textarea,
+  Title,
+} from "@mantine/core";
 import { useState, type FormEvent } from "react";
 import { useParams } from "react-router";
 import type { Goal } from "../gen/ui/v1/ui_pb";
+import { EmptyState } from "../ui/EmptyState";
 import { Glyph } from "../ui/Glyph";
 import { usePageCommands } from "../ui/PageCommands";
 import { actionIcons } from "../ui/icons";
@@ -11,13 +25,19 @@ import { useSidePanel } from "../ui/useSidePanel";
 import { BreakpointTools } from "./breakpoint/BreakpointTools";
 import { Loading } from "./component/Loading";
 import {
+  addSubgoal,
+  canSave,
   describeFailure,
+  editsOf,
   goalPanelLabels,
   goalPanels,
   hasChanges,
   isValidTitle,
   parseGoalPanel,
+  removeSubgoal,
+  updateSubgoal,
   type GoalEdits,
+  type SubgoalEdit,
 } from "./goal/goals";
 import { useOpenGoal, type OpenedGoal, type SaveState } from "./goal/useOpenGoal";
 import { SnapshotTools } from "./snapshot/SnapshotTools";
@@ -25,7 +45,7 @@ import { SnapshotTools } from "./snapshot/SnapshotTools";
 /**
  * ゴールのページ（docs/decisions/0023-goal-driven-reading.md の1）。開くとそのゴールを今のゴールにし、置いた
  * ブレークポイントをゴールの場所に置き直す（docs/decisions/0031-goal-store.md の案B）。ゴールの文、送る YAML、
- * メモを書き換えて保存できる。
+ * メモ、サブゴールを書き換えて保存できる。
  * 横のパネルにブレークポイントとスナップショットのタブを出し、データを送る前やトレースを開く前にも使えるようにする。
  */
 export function GoalPage() {
@@ -127,10 +147,10 @@ interface GoalFormProps {
   onReload: () => Promise<void>;
 }
 
-/** ゴールの文、送る YAML、メモの欄と、保存のボタン。 */
+/** ゴールの文、送る YAML、メモ、サブゴールの欄と、保存のボタン。 */
 function GoalForm({ goal, save, onSave, onReload }: GoalFormProps) {
-  const [edits, setEdits] = useState<GoalEdits>({ title: goal.title, object: goal.object, note: goal.note });
-  const set = (key: keyof GoalEdits) => (e: { currentTarget: { value: string } }) => {
+  const [edits, setEdits] = useState<GoalEdits>(() => editsOf(goal));
+  const set = (key: "title" | "object" | "note") => (e: { currentTarget: { value: string } }) => {
     const value = e.currentTarget.value;
     setEdits((prev) => ({ ...prev, [key]: value }));
   };
@@ -167,11 +187,15 @@ function GoalForm({ goal, save, onSave, onReload }: GoalFormProps) {
             autosize
             minRows={3}
           />
+          <SubgoalFields
+            subgoals={edits.subgoals}
+            onChange={(subgoals) => setEdits((prev) => ({ ...prev, subgoals }))}
+          />
           <Group>
             <Button
               leftSection={<Glyph icon={actionIcons.save} />}
               type="submit"
-              disabled={!changed || !isValidTitle(edits.title) || save.state === "saving"}
+              disabled={!changed || !canSave(edits) || save.state === "saving"}
             >
               {save.state === "saving" ? "保存しています" : "保存する"}
             </Button>
@@ -186,6 +210,70 @@ function GoalForm({ goal, save, onSave, onReload }: GoalFormProps) {
         </Stack>
       </fieldset>
     </form>
+  );
+}
+
+/**
+ * サブゴールの欄（docs/decisions/0023-goal-driven-reading.md の 1）。足す、消す、文を書き換える、読み終えたら済みにする。
+ * 変えた中身は、ほかの欄と一緒に「保存する」で残す。
+ */
+function SubgoalFields({
+  subgoals,
+  onChange,
+}: {
+  subgoals: readonly SubgoalEdit[];
+  onChange: (subgoals: SubgoalEdit[]) => void;
+}) {
+  return (
+    <Fieldset legend="サブゴール" variant="unstyled">
+      <Stack gap="xs">
+        {subgoals.length === 0 ? (
+          <EmptyState>サブゴールはまだありません。確かめたいことを小さく分けて、順に足せます。</EmptyState>
+        ) : (
+          <Stack component="ol" aria-label="サブゴール" gap="xs" m={0} p={0} style={{ listStyle: "none" }}>
+            {subgoals.map((s, i) => {
+              const name = `サブゴール ${i + 1}`;
+              return (
+                <Group component="li" key={i} gap="xs" wrap="nowrap" align="flex-start">
+                  <Checkbox
+                    mt={8}
+                    aria-label={`${name} を済みにする`}
+                    checked={s.done}
+                    onChange={(e) => onChange(updateSubgoal(subgoals, i, { done: e.currentTarget.checked }))}
+                  />
+                  <TextInput
+                    aria-label={name}
+                    value={s.title}
+                    onChange={(e) => onChange(updateSubgoal(subgoals, i, { title: e.currentTarget.value }))}
+                    error={isValidTitle(s.title) ? undefined : "サブゴールの文を入れてください"}
+                    style={{ flex: 1 }}
+                    styles={s.done ? { input: { textDecoration: "line-through" } } : undefined}
+                  />
+                  <Button
+                    leftSection={<Glyph icon={actionIcons.remove} />}
+                    color="danger"
+                    variant="subtle"
+                    aria-label={`${name} を消す`}
+                    onClick={() => onChange(removeSubgoal(subgoals, i))}
+                  >
+                    消す
+                  </Button>
+                </Group>
+              );
+            })}
+          </Stack>
+        )}
+        <Group>
+          <Button
+            leftSection={<Glyph icon={actionIcons.add} />}
+            variant="default"
+            onClick={() => onChange(addSubgoal(subgoals))}
+          >
+            サブゴールを足す
+          </Button>
+        </Group>
+      </Stack>
+    </Fieldset>
   );
 }
 

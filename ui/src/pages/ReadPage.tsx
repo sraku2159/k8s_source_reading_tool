@@ -407,7 +407,6 @@ function FrameControls({
   );
 }
 
-/** 今のステップの一言と、トレースのページで同じステップを開くリンク。 */
 /**
  * 時間の順の前と次のステップに移るボタン（docs/decisions/0023-goal-driven-reading.md の 2）。開いているタブのまま移る。
  * 端のステップでは押せない。
@@ -446,6 +445,7 @@ function StepMoves({
   );
 }
 
+/** 今のステップの一言と、トレースのページで同じステップを開くリンク。 */
 function StepHeading({ traceId, total, view }: { traceId: string; total: number; view: StepView }) {
   const { step } = view;
   return (

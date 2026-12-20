@@ -96,6 +96,38 @@ describe("GoalPage", () => {
     expect(fake.opened).toEqual(["g1"]);
   });
 
+  it("adds, renames, finishes and removes subgoals and saves them with the goal", async () => {
+    const fake = createGoalCatalog([{ ...goal, subgoals: [{ title: "kube-apiserver が受け取る", done: false }] }]);
+    open(fake.service, "/goals/g1");
+    const fields = await screen.findByRole("group", { name: "サブゴール" });
+    const save = screen.getByRole("button", { name: "保存する" });
+    fireEvent.click(within(fields).getByRole("button", { name: "サブゴールを足す" }));
+    // 空の文のサブゴールがあるあいだは保存できない。
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(within(fields).getByRole("textbox", { name: "サブゴール 2" }), {
+      target: { value: " etcd に書く " },
+    });
+    fireEvent.click(within(fields).getByRole("checkbox", { name: "サブゴール 1 を済みにする" }));
+    fireEvent.click(save);
+    expect(await screen.findByText("保存しました")).toBeTruthy();
+    expect(fake.updated[0]?.goal?.subgoals.map((s) => ({ title: s.title, done: s.done }))).toEqual([
+      { title: "kube-apiserver が受け取る", done: true },
+      { title: "etcd に書く", done: false },
+    ]);
+
+    const again = screen.getByRole("group", { name: "サブゴール" });
+    fireEvent.click(within(again).getByRole("button", { name: "サブゴール 1 を消す" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    await waitFor(() => expect(fake.updated).toHaveLength(2));
+    expect(fake.updated[1]?.goal?.subgoals.map((s) => s.title)).toEqual(["etcd に書く"]);
+  });
+
+  it("says so when the goal has no subgoals yet", async () => {
+    open(createGoalCatalog([goal]).service, "/goals/g1");
+    const fields = await screen.findByRole("group", { name: "サブゴール" });
+    expect(within(fields).getByText(/サブゴールはまだありません/)).toBeTruthy();
+  });
+
   it("has a side panel with the breakpoints and the snapshots of the goal", async () => {
     const listed: string[] = [];
     const { router } = open(createGoalCatalog([goal]).service, "/goals/g1", {
