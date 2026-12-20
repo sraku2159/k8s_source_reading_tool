@@ -847,6 +847,13 @@ func typeName(t dwarf.Type) string {
 	if st, ok := t.(*dwarf.StructType); ok && st.StructName != "" {
 		return st.StructName
 	}
+	// Go のコンパイラは unsafe.Pointer を、名前があって指す先の型がないポインタの型として書く。debug/dwarf は
+	// ポインタの型に名前を入れないので、String() は "*void" になる（#716）。
+	if pt, ok := t.(*dwarf.PtrType); ok && pt.Name == "" {
+		if _, void := pt.Type.(*dwarf.VoidType); void {
+			return "unsafe.Pointer"
+		}
+	}
 	if n := t.Common().Name; n != "" {
 		return n
 	}
