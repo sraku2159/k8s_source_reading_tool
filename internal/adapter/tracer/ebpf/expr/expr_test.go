@@ -126,3 +126,36 @@ func TestEvalWithoutTarget(t *testing.T) {
 		t.Error("Eval matched an unreadable condition")
 	}
 }
+
+// TestStackRangeIsOneRead は、フレームの値の手順が、観測した goroutine のスタックの範囲（g.stack の lo と hi）を
+// 16 バイトの読み出し1回で写すことを確かめる（#568 の受入条件「カーネルの時間が 16 バイトの読み出し1回ぶんしか
+// 増えない」）。変数がなければ、値の手順はスタックの範囲を読む命令だけになる。
+func TestStackRangeIsOneRead(t *testing.T) {
+	for _, b := range testtarget.Builds() {
+		t.Run(b.String(), func(t *testing.T) {
+			bin := open(t, b)
+			base, err := expr.Compile(bin, nil, "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			prog, err := expr.CompileWithValues(bin, nil, "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			added := prog.Ops[len(base.Ops):]
+			consts := map[uint8]int64{}
+			var reads []expr.Op
+			for _, o := range added {
+				switch o.Code {
+				case expr.OpConst:
+					consts[o.Dst] = o.Imm
+				case expr.OpLoad, expr.OpBytes:
+					reads = append(reads, o)
+				}
+			}
+			if len(reads) != 1 || reads[0].Code != expr.OpBytes || consts[reads[0].B] != 16 {
+				t.Errorf("the stack range is read by %v, want one read of 16 bytes", added)
+			}
+		})
+	}
+}

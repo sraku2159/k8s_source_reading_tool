@@ -15,6 +15,8 @@
 | `cost.sh` | bench cost の時間と、カーネルの判定時間を、記録なし、entry、stack、full、hybrid で比べる |
 | `dlvloc.sh` | Delve で、`probe` の引数そのものの場所（DWARF の場所の式）を入口と本体で出す |
 | `summarize.py` | 記録の表の値を `results/` から作り直す |
+| `tracer-cost.sh` | 実装した eBPF の Tracer で、g のスタックの範囲の読み方ごとに、bench cost の probe の1回あたりのカーネルの時間を比べる（#568） |
+| `tracer-mutate.sh` | 実装した Tracer の空間の決め方の要に変異を入れ、受入テスト（`TestSpacesMatchBench`、`TestOldValuesHaveUnknownSpaces`）が落ちることを確かめる（#568） |
 
 ## 作り直す手順
 
@@ -41,6 +43,15 @@ GOTOOLCHAIN=go1.26.2 ./mutate.sh results/mutate.jsonl /home/claude/exp555/bench/
 python3 summarize.py
 ```
 
+実装した Tracer での確かめ（0027 の「実装での確かめ」、#568）は、リポジトリの直下で root で動かす。Go の版を足すときは、
+`KAIDOKU_BINFO_GO_VERSIONS`（初回はネットワークが要る）。
+
+```sh
+KAIDOKU_BINFO_GO_VERSIONS=go1.24.13,go1.26.2 go test -count=1 -v -run TestSpacesMatchBench ./internal/adapter/tracer/ebpf/
+experiments/memory-space/tracer-mutate.sh experiments/memory-space/results/tracer/mutate.jsonl
+experiments/memory-space/tracer-cost.sh experiments/memory-space/results/tracer/cost 12
+```
+
 kube-apiserver（`results/apiserver/`）は、kaidoku-dev の `up` で作ったクラスタで、kube-apiserver のプロセス（ホストの PID を `P` とする）に付けた。ConfigMap は `kaidoku-dev kubeconfig` が書いた証明書で、`https://127.0.0.1:6443` に curl で 40 個作り、最後にラベルで消した。
 
 ```sh
@@ -62,3 +73,6 @@ SYM='k8s.io/apiserver/pkg/registry/generic/registry.(*Store).Create'
 | `dlv-locations.txt` | Delve が出した、引数そのものの場所 |
 | `escape.txt` | bench のエスケープ解析の出力 |
 | `apiserver/` | kube-apiserver で動かした結果 |
+| `tracer/mutate.jsonl` | Tracer の変異ごとの、受入テストの結果と最初の食い違い |
+| `tracer/cost/runs.txt` | 周、読み方、1回あたりのカーネルの時間（ns） |
+| `tracer/cost/summary.json` | 読み方ごとの中央値と、周ごとの「読まない」との差の中央値 |

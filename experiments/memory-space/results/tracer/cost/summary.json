@@ -1,0 +1,21 @@
+{
+ "none": {
+  "median_ns": 1234.0,
+  "runs": 12
+ },
+ "one": {
+  "median_ns": 1243.65,
+  "runs": 12,
+  "paired_diff_from_none_median_ns": 19.449999999999932
+ },
+ "two": {
+  "median_ns": 1329.35,
+  "runs": 12,
+  "paired_diff_from_none_median_ns": 85.89999999999986
+ },
+ "cur": {
+  "median_ns": 1309.6,
+  "runs": 12,
+  "paired_diff_from_none_median_ns": 70.30000000000007
+ }
+}
