@@ -1,7 +1,15 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { GoalBreakpointFailureSchema, GoalSchema } from "../../gen/ui/v1/ui_pb";
-import { describeFailure, goalUrl, hasChanges, isValidTitle, subgoalProgress, withEdits } from "./goals";
+import {
+  describeFailure,
+  goalUrl,
+  hasChanges,
+  isValidTitle,
+  parseGoalPanel,
+  subgoalProgress,
+  withEdits,
+} from "./goals";
 
 const goal = create(GoalSchema, {
   id: "g1",
@@ -51,5 +59,16 @@ describe("goals", () => {
     });
     expect(describeFailure(f)).toBe("kube-apiserver の main.go:10: 動いていません");
     expect(describeFailure(create(GoalBreakpointFailureSchema, { message: "理由" }))).toBe("理由");
+  });
+});
+
+describe("parseGoalPanel", () => {
+  it.each([
+    ["breakpoints", "breakpoints"],
+    ["snapshots", "snapshots"],
+    ["variables", "breakpoints"],
+    [null, "breakpoints"],
+  ] as const)("reads %s as %s", (value, want) => {
+    expect(parseGoalPanel(value)).toBe(want);
   });
 });

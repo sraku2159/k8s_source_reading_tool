@@ -1,6 +1,7 @@
 import { Code } from "@connectrpc/connect";
 import { failureMessage, type FailureReasons } from "../../api/failure";
 import type { Goal, GoalBreakpointFailure } from "../../gen/ui/v1/ui_pb";
+import { parsePanel } from "../../ui/sidePanel";
 import { describeLocation } from "../breakpoint/breakpoints";
 
 /** ゴールの一覧のページの URL。 */
@@ -11,6 +12,26 @@ export function goalsUrl(): string {
 /** ゴールのページの URL。 */
 export function goalUrl(id: string): string {
   return `/goals/${encodeURIComponent(id)}`;
+}
+
+/**
+ * ゴールのページの横のパネルのタブ（docs/decisions/0023-goal-driven-reading.md の 6）。breakpoints はブレークポイント、
+ * snapshots はスナップショット。データを送る前にブレークポイントを置き、記録の途中にスナップショットを取るのに使う。
+ */
+export type GoalPanel = "breakpoints" | "snapshots";
+
+/** タブの並び（表示する順）。 */
+export const goalPanels: readonly [GoalPanel, ...GoalPanel[]] = ["breakpoints", "snapshots"];
+
+/** タブの見出し。 */
+export const goalPanelLabels: Readonly<Record<GoalPanel, string>> = {
+  breakpoints: "ブレークポイント",
+  snapshots: "スナップショット",
+};
+
+/** クエリの値をタブにする。知らない値や、ないときは breakpoints。 */
+export function parseGoalPanel(value: string | null): GoalPanel {
+  return parsePanel(goalPanels, value);
 }
 
 /** ゴールの文として使えるか（空白だけでない）。バックエンドの CreateGoal と UpdateGoal も同じことを確かめる。 */

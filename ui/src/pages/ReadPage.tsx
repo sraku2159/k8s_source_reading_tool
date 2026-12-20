@@ -1,11 +1,12 @@
-import { Alert, Anchor, Button, Code, Divider, Group, Stack, Tabs, Text } from "@mantine/core";
+import { Alert, Anchor, Button, Code, Group, Stack, Tabs, Text } from "@mantine/core";
 import { useState, type CSSProperties } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { Group as PanelGroup, Panel, Separator } from "react-resizable-panels";
 import type { Trace } from "../gen/ui/v1/ui_pb";
-import { goalBarHeight, headerHeight } from "../ui/chrome";
 import type { Command } from "../ui/commands";
 import { usePageCommands } from "../ui/PageCommands";
+import { panelCommands } from "../ui/sidePanel";
+import { SidePanelLayout } from "../ui/SidePanelLayout";
+import { useSidePanel } from "../ui/useSidePanel";
 import { BreakpointTools } from "./breakpoint/BreakpointTools";
 import { Loading } from "./component/Loading";
 import { DefinitionPanel } from "./read/DefinitionPanel";
@@ -14,7 +15,6 @@ import { NeighborList } from "./read/NeighborList";
 import {
   frameParam,
   neighborSteps,
-  panelParam,
   parseFrameIndex,
   parseSidePanel,
   readUrl,
@@ -67,28 +67,11 @@ function ReadBody({ traceId, stepId }: { traceId: string; stepId: string }) {
   }
 }
 
-/** 真ん中と横のパネルを並べる高さ。ヘッダーとゴールの一覧と、本文の上下の余白を除いた残り。 */
-const readingHeight = `calc(100dvh - ${headerHeight + goalBarHeight}px - 2 * var(--mantine-spacing-md) - var(--mantine-spacing-sm))`;
-
-/** 横のパネルの幅（グループの幅に対する割合）。真ん中のソースを広く取る。 */
-const sideSize = { defaultSize: "35%", minSize: "20%", maxSize: "60%" } as const;
-
-/** 真ん中のソースのいちばん狭い幅。 */
-const centerMinSize = "30%";
-
-const scrollStyle: CSSProperties = { overflow: "auto" };
-
 /** 横のパネルのタブ。「定義」タブのエディタがパネルの高さいっぱいに広がるよう、パネルの高さに合わせる。 */
 const tabsStyle: CSSProperties = { height: "100%", display: "flex", flexDirection: "column" };
 
 /** 「定義」タブの中身。タブの見出しの残りの高さを取る。 */
 const definitionTabStyle: CSSProperties = { flex: "1 1 auto", minHeight: 0, display: "flex", flexDirection: "column" };
-
-const separatorStyle: CSSProperties = {
-  display: "flex",
-  justifyContent: "center",
-  width: "var(--mantine-spacing-sm)",
-};
 
 interface ReadContentProps {
   traceId: string;
@@ -98,15 +81,9 @@ interface ReadContentProps {
 
 function ReadContent({ traceId, trace, view }: ReadContentProps) {
   const [params, setParams] = useSearchParams();
-  const panel = parseSidePanel(params.get(panelParam));
+  const [panel, select] = useSidePanel(parseSidePanel);
   // トレースのページと同じく、関係しない処理はデフォルトで並べない（docs/decisions/0016-trace-filtering.md）。
   const showUnrelated = params.get(unrelatedParam) === "show";
-  const select = (value: string | null) =>
-    setParams((p) => {
-      const next = new URLSearchParams(p);
-      next.set(panelParam, parseSidePanel(value));
-      return next;
-    });
   const { step } = view;
   const frame = parseFrameIndex(params.get(frameParam), step.stack.length);
   const selectFrame = (index: number) =>
@@ -142,9 +119,10 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
       ? (location: DefinitionLocation) => center.push({ file: location.path, line: location.line })
       : undefined;
   return (
-    <PanelGroup orientation="horizontal" style={{ height: readingHeight }}>
-      <Panel id="reading-source" minSize={centerMinSize} style={scrollStyle}>
-        {/* ソースのエディタがパネルの残りの高さいっぱいに広がるよう、パネルの高さに合わせる。 */}
+    <SidePanelLayout
+      id="reading"
+      main={
+        // ソースのエディタがパネルの残りの高さいっぱいに広がるよう、パネルの高さに合わせる。
         <Stack component="section" aria-label="今のステップのソース" gap="xs" pr="xs" h="100%">
           <StepHeading traceId={traceId} total={trace.steps.length} view={view} />
           <FrameControls view={view} frame={frame} onSelect={selectFrame} />
@@ -166,11 +144,8 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
             />
           ) : null}
         </Stack>
-      </Panel>
-      <Separator aria-label="横のパネルの幅を変える" style={separatorStyle}>
-        <Divider orientation="vertical" />
-      </Separator>
-      <Panel id="reading-side" {...sideSize} style={scrollStyle}>
+      }
+      side={
         <SideTabs
           traceId={traceId}
           trace={trace}
@@ -183,8 +158,8 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
           wrap={wrap}
           onOpenInCenter={openInCenter}
         />
-      </Panel>
-    </PanelGroup>
+      }
+    />
   );
 }
 
@@ -355,15 +330,7 @@ export function readCommands({
     ...step("前", neighbors.previous),
     ...step("次", neighbors.next),
     ...frames,
-    ...sidePanels
-      .filter((p) => p !== panel)
-      .map((p): Command => ({
-        id: `read:panel:${p}`,
-        group: "このページ",
-        label: `横のパネルで「${panelLabels[p]}」を開く`,
-        keywords: ["タブ", panelLabels[p]],
-        run: () => selectPanel(p),
-      })),
+    ...panelCommands({ prefix: "read", panels: sidePanels, labels: panelLabels, current: panel, select: selectPanel }),
   ];
 }
 

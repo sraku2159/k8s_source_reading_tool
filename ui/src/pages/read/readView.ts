@@ -2,6 +2,7 @@ import type { Access } from "../../gen/trace/v1/trace_pb";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 import type { StepRef } from "../trace/stepView";
 import { positionAmong, unrelatedIds, unrelatedParam } from "../trace/traceView";
+import { panelParam, parsePanel } from "../../ui/sidePanel";
 
 /**
  * 読む画面の横のパネルのタブ。variables は今のフレームの変数、steps は前後のステップ、definition は開いた定義のソース、
@@ -9,9 +10,6 @@ import { positionAmong, unrelatedIds, unrelatedParam } from "../trace/traceView"
  * （docs/decisions/0023-goal-driven-reading.md の 6）。
  */
 export type SidePanel = "variables" | "steps" | "definition" | "probes" | "breakpoints" | "snapshots";
-
-/** 開いているタブを持つ URL のクエリの名前。 */
-export const panelParam = "panel";
 
 /** 真ん中に開いているスタックのフレームを持つ URL のクエリの名前。0 がいちばん上のフレーム（観測した関数）で、1 がその呼び出し元。 */
 export const frameParam = "frame";
@@ -26,7 +24,7 @@ export function parseFrameIndex(value: string | null, depth: number): number {
 }
 
 /** タブの並び（表示する順）。 */
-export const sidePanels: readonly SidePanel[] = [
+export const sidePanels: readonly [SidePanel, ...SidePanel[]] = [
   "variables",
   "steps",
   "definition",
@@ -40,13 +38,7 @@ const sidePanelAliases: Readonly<Record<string, SidePanel>> = { values: "variabl
 
 /** クエリの値をタブにする。前の名前は今のタブに読み替え、知らない値や、ないときは variables。 */
 export function parseSidePanel(value: string | null): SidePanel {
-  const found = sidePanels.find((p) => p === value);
-  if (found) {
-    return found;
-  }
-  return (
-    (value !== null && Object.hasOwn(sidePanelAliases, value) ? sidePanelAliases[value] : undefined) ?? "variables"
-  );
+  return parsePanel(sidePanels, value, sidePanelAliases);
 }
 
 /**
