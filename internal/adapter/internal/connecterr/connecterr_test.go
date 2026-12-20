@@ -22,6 +22,7 @@ func TestClassify(t *testing.T) {
 		{fmt.Errorf("trace %q: %w", "t1", domain.ErrTraceFinished), connect.CodeFailedPrecondition, "trace-finished"},
 		{domain.ErrInvalidPath, connect.CodeInvalidArgument, "invalid-path"},
 		{domain.ErrTracingPermission, connect.CodePermissionDenied, "tracing-permission"},
+		{domain.ErrConflict, connect.CodeAborted, "conflict"},
 		// 追跡を取り付けられなかった理由は、ほかの誤りと一緒に包まれていても理由のほうを返す。
 		{errors.Join(domain.ErrNotFound, domain.ErrTracefsMissing), connect.CodeFailedPrecondition, "tracefs-missing"},
 	} {

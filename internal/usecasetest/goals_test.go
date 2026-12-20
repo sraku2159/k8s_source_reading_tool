@@ -22,6 +22,16 @@ func newGoals(t *testing.T, now *time.Time) (*usecase.Goals, *goalstorefake.Stor
 	return goals, store
 }
 
+// revisionOf は、今の id のゴールの版を返す（読んでから書き換える読み手のまね）。
+func revisionOf(t *testing.T, goals *usecase.Goals, id domain.GoalID) usecase.GoalRevision {
+	t.Helper()
+	g, err := goals.Get(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return goals.Revision(g)
+}
+
 func TestNewGoalsRequiresStore(t *testing.T) {
 	if _, err := usecase.NewGoals(usecase.GoalsConfig{}); err == nil {
 		t.Error("NewGoals without a store: got nil error, want an error")
@@ -53,7 +63,7 @@ func TestGoalsCloseAndReopen(t *testing.T) {
 	closed := now.Add(time.Hour)
 	now = closed
 	change := usecase.GoalChange{Goal: domain.Goal{Title: "Deployment から Pod ができるまで", Conclusion: "ReplicaSet が作る"}, Closed: true}
-	if err := goals.Update(ctx, id, change); err != nil {
+	if err := goals.Update(ctx, id, revisionOf(t, goals, id), change); err != nil {
 		t.Fatal(err)
 	}
 	if got := closedAt(); !got.Equal(closed) {
@@ -62,7 +72,7 @@ func TestGoalsCloseAndReopen(t *testing.T) {
 
 	now = closed.Add(time.Hour)
 	change.Goal.Note = "メモを足した"
-	if err := goals.Update(ctx, id, change); err != nil {
+	if err := goals.Update(ctx, id, revisionOf(t, goals, id), change); err != nil {
 		t.Fatal(err)
 	}
 	if got := closedAt(); !got.Equal(closed) {
@@ -70,7 +80,7 @@ func TestGoalsCloseAndReopen(t *testing.T) {
 	}
 
 	change.Closed = false
-	if err := goals.Update(ctx, id, change); err != nil {
+	if err := goals.Update(ctx, id, revisionOf(t, goals, id), change); err != nil {
 		t.Fatal(err)
 	}
 	if got := closedAt(); !got.IsZero() {
@@ -111,7 +121,7 @@ func TestGoalsErrors(t *testing.T) {
 	if _, err := goals.Create(ctx, usecase.GoalChange{Goal: domain.Goal{Title: " "}}); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("Create without a title: got %v, want ErrInvalidArgument", err)
 	}
-	if err := goals.Update(ctx, "nope", usecase.GoalChange{Goal: domain.Goal{Title: "t"}}); !errors.Is(err, domain.ErrNotFound) {
+	if err := goals.Update(ctx, "nope", "r", usecase.GoalChange{Goal: domain.Goal{Title: "t"}}); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("Update of an unknown goal: got %v, want ErrNotFound", err)
 	}
 	if _, err := goals.Get(ctx, "nope"); !errors.Is(err, domain.ErrNotFound) {
@@ -124,7 +134,7 @@ func TestGoalsErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := goals.Update(ctx, id, usecase.GoalChange{Goal: domain.Goal{Title: ""}}); !errors.Is(err, domain.ErrInvalidArgument) {
+	if err := goals.Update(ctx, id, revisionOf(t, goals, id), usecase.GoalChange{Goal: domain.Goal{Title: ""}}); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("Update without a title: got %v, want ErrInvalidArgument", err)
 	}
 	if err := goals.Delete(ctx, id); err != nil {
@@ -137,4 +147,71 @@ func TestGoalsErrors(t *testing.T) {
 	if len(gs) != 0 {
 		t.Errorf("List after Delete: got %d goals, want 0", len(gs))
 	}
+}
+
+// 同じゴールを2つのタブで読んで保存すると、あとから保存したほうは書き換えずに ErrConflict になり、先に保存した中身が残る。
+// 読み直した版なら保存できる。
+func TestGoalsUpdateConflict(t *testing.T) {
+	now := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	goals, _ := newGoals(t, &now)
+	ctx := t.Context()
+	id, err := goals.Create(ctx, usecase.GoalChange{Goal: domain.Goal{Title: "t"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := revisionOf(t, goals, id)
+	if err := goals.Update(ctx, id, read, usecase.GoalChange{Goal: domain.Goal{Title: "t", Note: "A のメモ"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := goals.Update(ctx, id, read, usecase.GoalChange{Goal: domain.Goal{Title: "t", Note: "B のメモ"}}); !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("Update with a stale revision: got %v, want ErrConflict", err)
+	}
+	g, err := goals.Get(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Note != "A のメモ" {
+		t.Fatalf("Note after a conflict = %q, want %q (kept)", g.Note, "A のメモ")
+	}
+	if err := goals.Update(ctx, id, goals.Revision(g), usecase.GoalChange{Goal: domain.Goal{Title: "t", Note: "B のメモ"}}); err != nil {
+		t.Errorf("Update after reading again: got %v, want nil", err)
+	}
+}
+
+// Concurrency を渡すと、Update はその Merge の結果を残す（CRDT などに替えられることを確かめる）。
+func TestGoalsUpdateUsesConcurrency(t *testing.T) {
+	merged := domain.Goal{Title: "重ねた中身"}
+	goals, err := usecase.NewGoals(usecase.GoalsConfig{Store: goalstorefake.New(), Concurrency: mergeInto{merged}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	id, err := goals.Create(ctx, usecase.GoalChange{Goal: domain.Goal{Title: "t"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := goals.Update(ctx, id, "any", usecase.GoalChange{Goal: domain.Goal{Title: "送った中身"}}); err != nil {
+		t.Fatal(err)
+	}
+	g, err := goals.Get(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Title != merged.Title {
+		t.Errorf("Title = %q, want %q (from Merge)", g.Title, merged.Title)
+	}
+	if got := goals.Revision(g); got != "fixed" {
+		t.Errorf("Revision = %q, want %q (from the concurrency)", got, "fixed")
+	}
+}
+
+// mergeInto は、どの版でも goal を重ねた結果にする GoalConcurrency。
+type mergeInto struct{ goal domain.Goal }
+
+func (mergeInto) Revision(domain.Goal) usecase.GoalRevision { return "fixed" }
+
+func (m mergeInto) Merge(_ usecase.GoalRevision, current, _ domain.Goal) (domain.Goal, error) {
+	g := m.goal.Clone()
+	g.ID = current.ID
+	return g, nil
 }

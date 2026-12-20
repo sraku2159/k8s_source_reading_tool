@@ -2357,7 +2357,10 @@ type GoalServiceClient interface {
 	// UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints は使わない。
 	// closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
 	// breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。
-	// 知らない ID は not_found、中身の誤りは CreateGoal と同じく invalid_argument を返す。
+	// revision には、読んだときの goal.revision をそのまま入れる。読んだあとでほかの書き換え（別のタブの保存など）が先に
+	// 入っていたら、書き換えずに aborted を返す（docs/decisions/0031-goal-store.md の「同じゴールを2つのタブから
+	// 書き換えたとき」）。読み直してから書き換え直す。
+	// 知らない ID は not_found、revision が空のときと中身の誤りは CreateGoal と同じく invalid_argument を返す。
 	UpdateGoal(context.Context, *connect.Request[v1.UpdateGoalRequest]) (*connect.Response[v1.UpdateGoalResponse], error)
 	// DeleteGoal はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID は not_found を返す。
 	DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error)
@@ -2489,7 +2492,10 @@ type GoalServiceHandler interface {
 	// UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints は使わない。
 	// closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
 	// breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。
-	// 知らない ID は not_found、中身の誤りは CreateGoal と同じく invalid_argument を返す。
+	// revision には、読んだときの goal.revision をそのまま入れる。読んだあとでほかの書き換え（別のタブの保存など）が先に
+	// 入っていたら、書き換えずに aborted を返す（docs/decisions/0031-goal-store.md の「同じゴールを2つのタブから
+	// 書き換えたとき」）。読み直してから書き換え直す。
+	// 知らない ID は not_found、revision が空のときと中身の誤りは CreateGoal と同じく invalid_argument を返す。
 	UpdateGoal(context.Context, *connect.Request[v1.UpdateGoalRequest]) (*connect.Response[v1.UpdateGoalResponse], error)
 	// DeleteGoal はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID は not_found を返す。
 	DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error)

@@ -16,6 +16,8 @@ var (
 	ErrInvalidArgument = errors.New("invalid argument")
 	// ErrNotReady は、前提の操作（環境の作成、ビルド、取り付けなど）が済んでいないことを表す。
 	ErrNotReady = errors.New("not ready")
+	// ErrConflict は、読んだあとでほかの書き換えが先に入ったため、書き換えなかったことを表す（楽観ロック）。
+	ErrConflict = errors.New("conflict")
 )
 
 // 追跡を取り付けられなかった理由を表すエラー（docs/decisions/0020-submit-when-recording-fails.md）。port.Tracer の実装は、

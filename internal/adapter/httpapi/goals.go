@@ -19,8 +19,9 @@ type Goals interface {
 	Create(ctx context.Context, c usecase.GoalChange) (domain.GoalID, error)
 	Get(ctx context.Context, id domain.GoalID) (domain.Goal, error)
 	List(ctx context.Context) ([]domain.Goal, error)
-	Update(ctx context.Context, id domain.GoalID, c usecase.GoalChange) error
+	Update(ctx context.Context, id domain.GoalID, base usecase.GoalRevision, c usecase.GoalChange) error
 	Delete(ctx context.Context, id domain.GoalID) error
+	Revision(g domain.Goal) usecase.GoalRevision
 }
 
 var _ Goals = (*usecase.Goals)(nil)
@@ -56,7 +57,7 @@ func (s goalService) OpenGoal(ctx context.Context, req *connect.Request[uiv1.Ope
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.OpenGoalResponse{
-		Goal:        goalToProto(opened.Goal),
+		Goal:        s.goalToProto(opened.Goal),
 		Breakpoints: commonproto.Map(opened.Breakpoints, breakpointToProto),
 		Failures: commonproto.Map(opened.Failed, func(f usecase.BreakpointPlaceError) *uiv1.GoalBreakpointFailure {
 			return &uiv1.GoalBreakpointFailure{Breakpoint: goalBreakpointToProto(f.Place), Message: f.Err.Error()}
@@ -76,7 +77,7 @@ func (s goalService) GetCurrentGoal(ctx context.Context, _ *connect.Request[uiv1
 	if !ok {
 		return connect.NewResponse(&uiv1.GetCurrentGoalResponse{}), nil
 	}
-	return connect.NewResponse(&uiv1.GetCurrentGoalResponse{Goal: goalToProto(g)}), nil
+	return connect.NewResponse(&uiv1.GetCurrentGoalResponse{Goal: s.goalToProto(g)}), nil
 }
 
 var _ uiv1connect.GoalServiceHandler = goalService{}
@@ -123,7 +124,7 @@ func (s goalService) GetGoal(ctx context.Context, req *connect.Request[uiv1.GetG
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&uiv1.GetGoalResponse{Goal: goalToProto(g)}), nil
+	return connect.NewResponse(&uiv1.GetGoalResponse{Goal: s.goalToProto(g)}), nil
 }
 
 // ListGoals は uiv1connect.GoalServiceHandler を満たす。
@@ -135,7 +136,7 @@ func (s goalService) ListGoals(ctx context.Context, _ *connect.Request[uiv1.List
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&uiv1.ListGoalsResponse{Goals: commonproto.Map(gs, goalToProto)}), nil
+	return connect.NewResponse(&uiv1.ListGoalsResponse{Goals: commonproto.Map(gs, s.goalToProto)}), nil
 }
 
 // UpdateGoal は uiv1connect.GoalServiceHandler を満たす。
@@ -147,7 +148,11 @@ func (s goalService) UpdateGoal(ctx context.Context, req *connect.Request[uiv1.U
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	if err := s.goals.Update(ctx, domain.GoalID(g.GetId()), goalChangeFromProto(g)); err != nil {
+	rev := req.Msg.GetRevision()
+	if rev == "" {
+		return nil, toConnectError(fmt.Errorf("goal %q: a revision is required: %w", g.GetId(), domain.ErrInvalidArgument))
+	}
+	if err := s.goals.Update(ctx, domain.GoalID(g.GetId()), usecase.GoalRevision(rev), goalChangeFromProto(g)); err != nil {
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.UpdateGoalResponse{}), nil
@@ -189,6 +194,16 @@ func goalChangeFromProto(g *uiv1.Goal) usecase.GoalChange {
 		},
 		Closed: g.GetClosed(),
 	}
+}
+
+// goalToProto は g を画面の API の形にし、読み手が UpdateGoal に添える版を入れる。ゴールの操作がない起動のしかたでは、
+// 版を入れない（UpdateGoal も failed_precondition を返すので、添える先がない）。
+func (s goalService) goalToProto(g domain.Goal) *uiv1.Goal {
+	m := goalToProto(g)
+	if s.goals != nil {
+		m.Revision = string(s.goals.Revision(g))
+	}
+	return m
 }
 
 func goalToProto(g domain.Goal) *uiv1.Goal {

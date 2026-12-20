@@ -68,6 +68,11 @@ func TestGoalService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	read := got.Msg.GetGoal().GetRevision()
+	if read == "" {
+		t.Fatal("GetGoal: revision is empty")
+	}
+	want.Revision = read
 	if !proto.Equal(got.Msg.GetGoal(), want) {
 		t.Errorf("GetGoal = %v, want %v", got.Msg.GetGoal(), want)
 	}
@@ -82,7 +87,7 @@ func TestGoalService(t *testing.T) {
 	closing := proto.CloneOf(want)
 	closing.Closed = true
 	closing.Conclusion = "ReplicaSet のコントローラーが作る"
-	if _, err := client.UpdateGoal(ctx, connect.NewRequest(&uiv1.UpdateGoalRequest{Goal: closing})); err != nil {
+	if _, err := client.UpdateGoal(ctx, connect.NewRequest(&uiv1.UpdateGoalRequest{Goal: closing, Revision: read})); err != nil {
 		t.Fatal(err)
 	}
 	got, err = client.GetGoal(ctx, connect.NewRequest(&uiv1.GetGoalRequest{Id: id}))
@@ -90,8 +95,19 @@ func TestGoalService(t *testing.T) {
 		t.Fatal(err)
 	}
 	closing.ClosedAt = timestamppb.New(now)
+	closing.Revision = got.Msg.GetGoal().GetRevision()
+	if closing.Revision == read {
+		t.Error("revision did not change after closing")
+	}
 	if !proto.Equal(got.Msg.GetGoal(), closing) {
 		t.Errorf("GetGoal after closing = %v, want %v", got.Msg.GetGoal(), closing)
+	}
+	// 閉じる前に読んだ版で書き換えると（別のタブのつもり）、書き換えずに aborted を返す。
+	stale := proto.CloneOf(want)
+	stale.Note = "別のタブのメモ"
+	_, err = client.UpdateGoal(ctx, connect.NewRequest(&uiv1.UpdateGoalRequest{Goal: stale, Revision: read}))
+	if connect.CodeOf(err) != connect.CodeAborted {
+		t.Errorf("UpdateGoal with a stale revision: err = %v, want aborted", err)
 	}
 
 	if _, err := client.DeleteGoal(ctx, connect.NewRequest(&uiv1.DeleteGoalRequest{Id: id})); err != nil {
@@ -124,7 +140,11 @@ func TestGoalServiceErrors(t *testing.T) {
 			return err
 		}, connect.CodeInvalidArgument},
 		{"update without id", func() error {
-			_, err := client.UpdateGoal(ctx, connect.NewRequest(&uiv1.UpdateGoalRequest{Goal: &uiv1.Goal{Title: "t"}}))
+			_, err := client.UpdateGoal(ctx, connect.NewRequest(&uiv1.UpdateGoalRequest{Goal: &uiv1.Goal{Title: "t"}, Revision: "r"}))
+			return err
+		}, connect.CodeInvalidArgument},
+		{"update without revision", func() error {
+			_, err := client.UpdateGoal(ctx, connect.NewRequest(&uiv1.UpdateGoalRequest{Goal: &uiv1.Goal{Id: "nope", Title: "t"}}))
 			return err
 		}, connect.CodeInvalidArgument},
 		{"delete without id", func() error {
@@ -136,7 +156,7 @@ func TestGoalServiceErrors(t *testing.T) {
 			return err
 		}, connect.CodeNotFound},
 		{"update unknown", func() error {
-			_, err := client.UpdateGoal(ctx, connect.NewRequest(&uiv1.UpdateGoalRequest{Goal: &uiv1.Goal{Id: "nope", Title: "t"}}))
+			_, err := client.UpdateGoal(ctx, connect.NewRequest(&uiv1.UpdateGoalRequest{Goal: &uiv1.Goal{Id: "nope", Title: "t"}, Revision: "r"}))
 			return err
 		}, connect.CodeNotFound},
 		{"delete unknown", func() error {
@@ -215,8 +235,9 @@ func TestGoalServiceOpenGoal(t *testing.T) {
 	if got := opened.Msg.GetBreakpoints(); len(got) != 1 || got[0].GetComponent() != syncBP.GetComponent() || got[0].GetLocation().GetLine() != 42 {
 		t.Errorf("opened breakpoints = %v, want one at sync.go:42", got)
 	}
-	if opened.Msg.GetGoal().GetId() != id || len(opened.Msg.GetFailures()) != 0 {
-		t.Errorf("opened = %v, want goal %s with no failures", opened.Msg, id)
+	// 開いたゴールにも版が入り、画面はそれを UpdateGoal に添える。
+	if opened.Msg.GetGoal().GetId() != id || opened.Msg.GetGoal().GetRevision() == "" || len(opened.Msg.GetFailures()) != 0 {
+		t.Errorf("opened = %v, want goal %s with a revision and no failures", opened.Msg, id)
 	}
 	if got, err := client.GetCurrentGoal(ctx, connect.NewRequest(&uiv1.GetCurrentGoalRequest{})); err != nil || got.Msg.GetGoal().GetId() != id {
 		t.Errorf("GetCurrentGoal = %v, %v; want %s", got.Msg.GetGoal(), err, id)
@@ -236,7 +257,7 @@ func TestGoalServiceOpenGoal(t *testing.T) {
 	// UpdateGoal は breakpoints を使わない。
 	if _, err := client.UpdateGoal(ctx, connect.NewRequest(&uiv1.UpdateGoalRequest{Goal: &uiv1.Goal{
 		Id: id, Title: "直したゴール", Breakpoints: []*uiv1.GoalBreakpoint{bad},
-	}})); err != nil {
+	}, Revision: got.Msg.GetGoal().GetRevision()})); err != nil {
 		t.Fatal(err)
 	}
 	got, err = client.GetGoal(ctx, connect.NewRequest(&uiv1.GetGoalRequest{Id: id}))
