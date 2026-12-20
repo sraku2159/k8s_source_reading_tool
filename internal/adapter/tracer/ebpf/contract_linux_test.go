@@ -291,6 +291,18 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	case <-time.After(contract.WaitTimeout):
 		t.Fatal("no event for main.describe")
 	}
+	// 中身の型の記述子のページがメモリに載っていなくても、中身を読む（#686）。target は "drop" の行で、*main.owner の
+	// 記述子のページを外してから describe を呼ぶ。中身は 4 KiB の境目まで写すので、後ろのフィールドは切れることがある。
+	tg.send(t, "drop")
+	select {
+	case e := <-s.Events():
+		body, _ := value(e, "body")
+		if body.ConcreteType != "*main.owner" || !strings.HasPrefix(body.Text, "interface {}(*main.owner) *main.owner {") {
+			t.Errorf("describe value body with the type descriptor page dropped = %+v", body)
+		}
+	case <-time.After(contract.WaitTimeout):
+		t.Fatal("no event for main.describe after dropping the type descriptor page")
+	}
 
 	// 条件を満たさない呼び出しはイベントにしない。
 	cond := probe()

@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"syscall"
+	"unsafe"
 )
 
 type code int
@@ -99,6 +101,20 @@ func describe(body any, err error, st any) string {
 	return fmt.Sprint(body != nil, err != nil, st)
 }
 
+// dropTypePage は、interface の値 v の中身の型の記述子があるページを、このプロセスのメモリから外す
+// （MADV_DONTNEED。次に触ると読み直される）。プロセスが触っていない記述子のページがメモリに載っておらず、
+// カーネルの eBPF が読めないとき（#686）を再現する。
+//
+//go:noinline
+func dropTypePage(v any) {
+	size := os.Getpagesize()
+	typ := *(*unsafe.Pointer)(unsafe.Pointer(&v))
+	page := unsafe.Add(typ, -int(uintptr(typ)%uintptr(size)))
+	if err := syscall.Madvise(unsafe.Slice((*byte)(page), size), syscall.MADV_DONTNEED); err != nil {
+		fmt.Fprintln(os.Stderr, "madvise:", err)
+	}
+}
+
 // bigFrame はフレームが abi.StackBig（4096 バイト）より大きい。コンパイラは入口のスタックの確かめの前に、比べる値を
 // 作るときの桁あふれの確かめを入れる（#548）。
 //
@@ -126,6 +142,9 @@ func main() {
 		}
 		if n == "err" {
 			r.Err = errors.New("failed")
+		}
+		if n == "drop" {
+			dropTypePage(r.Body)
 		}
 		_ = describe(r.Body, r.Err, r.status)
 		_ = bigFrame(len(n))
