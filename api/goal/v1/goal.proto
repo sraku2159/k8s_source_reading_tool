@@ -1,0 +1,64 @@
+// ゴールの保存形式（docs/decisions/0031-goal-store.md、0012-portable-formats.md）。
+//
+// goalstore/file は、ゴールごとのディレクトリに、次のファイルで保存する。
+//
+//   <ゴールの ID>/goal.json  Goal を protobuf の JSON の形（protojson、項目の名前は lowerCamel）で書く。
+//                           Create と Update のたびに、ファイル全体を書き直す
+syntax = "proto3";
+
+package kaidoku.goal.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Goal は <ゴールの ID>/goal.json の中身（domain.Goal）。
+message Goal {
+  // format は形式の名前で、いつも "kaidoku-dev/goal"。
+  string format = 1;
+  // version は形式の版で、この定義では 1。読む側は、知らない版を読まずに誤りにする。
+  int32 version = 2;
+  // id はゴールの ID。このファイルを置いたディレクトリの名前と同じ。
+  string id = 3;
+  string title = 4;
+  // object は送る YAML。
+  string object = 5;
+  repeated Subgoal subgoals = 6;
+  // note はゴールのメモ（Markdown）。
+  string note = 7;
+  string conclusion = 8;
+  // closed_at はゴールを閉じた時刻。開いているゴールでは書かない。
+  google.protobuf.Timestamp closed_at = 9;
+  // traces は、このゴールで動かしたトレースの ID。足した順。
+  repeated string traces = 10;
+  repeated StepNote step_notes = 11;
+  repeated Breakpoint breakpoints = 12;
+  // snapshots は、このゴールで取ったスナップショットの ID。足した順。
+  repeated string snapshots = 13;
+  google.protobuf.Timestamp created_at = 14;
+  google.protobuf.Timestamp updated_at = 15;
+  // seq は、ゴールを最後に書いた順の番号。updated_at が同じゴールを並べるのに使う。
+  int64 seq = 16;
+}
+
+// Subgoal はゴールの中の小さな区切り（domain.Subgoal）。
+message Subgoal {
+  string title = 1;
+  bool done = 2;
+  string note = 3;
+}
+
+// StepNote は、トレースのステップに書いたメモ（domain.StepNote）。
+message StepNote {
+  string trace = 1;
+  string step = 2;
+  string note = 3;
+}
+
+// Breakpoint は、ゴールで置くブレークポイントの場所（domain.GoalBreakpoint）。
+message Breakpoint {
+  string component = 1;
+  // file はリポジトリからの相対パス。line と組で使う。
+  string file = 2;
+  int32 line = 3;
+  // function は関数のシンボル。
+  string function = 4;
+}
