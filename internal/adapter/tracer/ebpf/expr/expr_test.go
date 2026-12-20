@@ -1,6 +1,7 @@
 package expr_test
 
 import (
+	"debug/dwarf"
 	"errors"
 	"strings"
 	"testing"
@@ -157,5 +158,24 @@ func TestStackRangeIsOneRead(t *testing.T) {
 				t.Errorf("the stack range is read by %v, want one read of 16 bytes", added)
 			}
 		})
+	}
+}
+
+// TestTypeNameOfUnsafePointer は、unsafe.Pointer（指す先の型がないポインタ）の型名が "*void" でなく
+// "unsafe.Pointer" になり、ほかのポインタの型名は変わらないことを確かめる（#716）。
+func TestTypeNameOfUnsafePointer(t *testing.T) {
+	intType := &dwarf.IntType{BasicType: dwarf.BasicType{CommonType: dwarf.CommonType{Name: "int", ByteSize: 8}}}
+	cases := []struct {
+		t    dwarf.Type
+		want string
+	}{
+		{&dwarf.PtrType{CommonType: dwarf.CommonType{ByteSize: 8}, Type: &dwarf.VoidType{}}, "unsafe.Pointer"},
+		{&dwarf.PtrType{CommonType: dwarf.CommonType{ByteSize: 8}, Type: intType}, "*int"},
+		{&dwarf.PtrType{CommonType: dwarf.CommonType{Name: "*main.request", ByteSize: 8}, Type: intType}, "*main.request"},
+	}
+	for _, c := range cases {
+		if got := expr.TypeName(c.t); got != c.want {
+			t.Errorf("TypeName(%v) = %q, want %q", c.t, got, c.want)
+		}
 	}
 }

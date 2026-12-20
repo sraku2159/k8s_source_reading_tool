@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -164,6 +165,10 @@ func spacesMatchBench(t *testing.T, bin string) {
 			}
 			if err := v.CheckSpaces(); err != nil {
 				t.Errorf("seq %d: %v", r.Seq, err)
+			}
+			// unsafe.Pointer の型名は、Go の書き方どおりに出す（#716）。
+			if v.Type != "unsafe.Pointer" || v.Text != "nil" && !strings.HasPrefix(v.Text, "(unsafe.Pointer)(0x") {
+				t.Errorf("seq %d: %s has type %q and text %q, want unsafe.Pointer", r.Seq, v.Name, v.Type, v.Text)
 			}
 		}
 	}
