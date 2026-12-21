@@ -109,6 +109,8 @@ YAML の kind とフィールド、feature gate、起動オプションのどれ
 
 推し: 1。一次情報をバージョンを合わせて画面の中で読める。
 
+決定: 1（2026-12-21、本人）。英語のまま出す。取り方、探し方、並べ方は #773 に書く。release-1.36 で測ると、`content/en/docs` の `.md` は 1672 ファイルで約 20MB、部分クローンの `.git` は約 17MB で、上の「数百 MB」より小さい。版は参照先の `DefaultKubeBinaryVersion` から決め、ブランチは `release-1.<minor>`、`dev-1.<minor>`、`main` の順に探す（`domain.DocsBranches`）。core には取り出し元の `port.DocsSource` を足す。
+
 ### B. 関連（その kind を watch するコントローラ）の出し方
 
 1. ソースの静的な解析。informer の取り出し（`Core().V1().Pods()` など）を gopls の参照検索で集め、それを使うコントローラを出す。
