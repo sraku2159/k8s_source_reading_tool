@@ -1,0 +1,123 @@
+package usecase
+
+import (
+	"maps"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+func retentionDay(d float64) time.Time {
+	return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(d * float64(24*time.Hour)))
+}
+
+func edited(commit string, edit domain.EditVersionID) (string, map[domain.ComponentName]domain.EditVersionID) {
+	if edit == "" {
+		return commit, nil
+	}
+	return commit, map[domain.ComponentName]domain.EditVersionID{"kube-scheduler": edit}
+}
+
+func summary(id domain.TraceID, day float64, commit string, edit domain.EditVersionID) domain.TraceSummary {
+	c, e := edited(commit, edit)
+	return domain.TraceSummary{ID: id, Commit: c, Edits: e, StartedAt: retentionDay(day), Finished: true}
+}
+
+// 版が使われなくなった時刻は、その版で最後に記録したトレースの次に、別の版で記録を始めた時刻。前の版に戻して記録すると、
+// 戻した版はそこまで使っていたことになる。一番新しいトレースの版と、今動いている版は消さない。ゴールに結んだものは残す。
+func TestPlanTraceRetention(t *testing.T) {
+	const week = 7 * 24 * time.Hour
+	// 新しいものから並ぶ（port.TraceStore.List の順）。v1 → v2 → v1 に戻す → 書き換えなし。
+	traces := []domain.TraceSummary{
+		summary("t5", 4, "aaa", ""),
+		summary("t4", 3, "aaa", "v1"),
+		summary("t3", 2, "aaa", "v1"),
+		summary("t2", 1, "aaa", "v2"),
+		summary("t1", 0, "aaa", "v1"),
+	}
+	ret := func(id domain.TraceID, day float64) TraceExpiry {
+		return TraceExpiry{Trace: id, RetiredAt: retentionDay(day), ExpiresAt: retentionDay(day).Add(week)}
+	}
+	cases := []struct {
+		name    string
+		traces  []domain.TraceSummary
+		linked  map[domain.TraceID]bool
+		running *TraceVersion
+		now     time.Time
+		want    RetentionPlan
+	}{
+		{
+			name: "before any expiry",
+			now:  retentionDay(5),
+			want: RetentionPlan{Pending: []TraceExpiry{ret("t4", 4), ret("t3", 4), ret("t2", 2), ret("t1", 4)}},
+		},
+		{
+			name: "v2 expired, v1 not yet",
+			now:  retentionDay(9.5),
+			want: RetentionPlan{Expired: []TraceExpiry{ret("t2", 2)}, Pending: []TraceExpiry{ret("t4", 4), ret("t3", 4), ret("t1", 4)}},
+		},
+		{
+			name: "exactly at expiry",
+			now:  retentionDay(11),
+			want: RetentionPlan{Expired: []TraceExpiry{ret("t4", 4), ret("t3", 4), ret("t2", 2), ret("t1", 4)}},
+		},
+		{
+			name:   "linked traces are kept",
+			linked: map[domain.TraceID]bool{"t1": true, "t5": true},
+			now:    retentionDay(30),
+			want:   RetentionPlan{Expired: []TraceExpiry{ret("t4", 4), ret("t3", 4), ret("t2", 2)}, Kept: []TraceExpiry{ret("t1", 4)}},
+		},
+		{
+			name:    "the running version is in use",
+			running: &TraceVersion{Commit: "aaa", Edits: map[domain.ComponentName]domain.EditVersionID{"kube-scheduler": "v1"}},
+			now:     retentionDay(30),
+			want:    RetentionPlan{Expired: []TraceExpiry{ret("t2", 2)}},
+		},
+		{
+			name: "another commit is another version",
+			traces: []domain.TraceSummary{
+				summary("b2", 1, "bbb", ""),
+				summary("a1", 0, "aaa", ""),
+			},
+			now:  retentionDay(30),
+			want: RetentionPlan{Expired: []TraceExpiry{ret("a1", 1)}},
+		},
+		{
+			name: "an empty edits map is no edit",
+			traces: []domain.TraceSummary{
+				{ID: "e2", Commit: "aaa", Edits: map[domain.ComponentName]domain.EditVersionID{}, StartedAt: retentionDay(1)},
+				summary("e1", 0, "aaa", ""),
+			},
+			now:  retentionDay(30),
+			want: RetentionPlan{},
+		},
+		{name: "no traces", traces: []domain.TraceSummary{}, now: retentionDay(30), want: RetentionPlan{}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			in := c.traces
+			if in == nil {
+				in = traces
+			}
+			before := cloneSummaries(in)
+			got := PlanTraceRetention(in, c.linked, c.running, week, c.now)
+			if !reflect.DeepEqual(got, c.want) {
+				t.Errorf("PlanTraceRetention =\n%+v\nwant\n%+v", got, c.want)
+			}
+			if !reflect.DeepEqual(in, before) {
+				t.Errorf("PlanTraceRetention changed its input")
+			}
+		})
+	}
+}
+
+func cloneSummaries(in []domain.TraceSummary) []domain.TraceSummary {
+	out := make([]domain.TraceSummary, len(in))
+	for i, s := range in {
+		out[i] = s
+		out[i].Edits = maps.Clone(s.Edits)
+	}
+	return out
+}

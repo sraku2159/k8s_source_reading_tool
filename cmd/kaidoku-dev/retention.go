@@ -1,0 +1,72 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+)
+
+// newTraceRetention は、古い版のトレースを消す決まり（docs/decisions/0029-source-edit-versions.md の案2）を組み立てる。
+// 今動いている版は、記録を始めたときにトレースの見出しに入る版（traceHeader）と同じ決め方で cluster から読む。
+// captures が nil なら（関数の入口でスナップショットを取らない起動）、トレースだけを消す。
+func newTraceRetention(opts options, cluster *usecase.Cluster, traces port.TraceStore, goals *usecase.Goals, captures port.CaptureStore) (*usecase.TraceRetention, error) {
+	return usecase.NewTraceRetention(usecase.TraceRetentionConfig{
+		Traces:   traces,
+		Goals:    goals,
+		Captures: captures,
+		Running:  func() (usecase.TraceVersion, bool) { return runningVersion(cluster.Targets()) },
+		After:    opts.traceRetention,
+	})
+}
+
+// runningVersion は、targets で記録を始めたときにトレースに入る版を返す。targets が空（クラスタを起動していない）なら false。
+func runningVersion(targets []usecase.Target) (usecase.TraceVersion, bool) {
+	if len(targets) == 0 {
+		return usecase.TraceVersion{}, false
+	}
+	h := traceHeader(domain.SubmittedObject{}, targets, func(domain.ComponentName) domain.Settings { return domain.Settings{} })
+	return usecase.TraceVersion{Commit: h.Source.Commit, Edits: h.Edits}, true
+}
+
+// prunePeriodically は、起動したときと、kick を呼ぶたびに、古い版のトレースを消す。消す処理は1つずつ順に動かし、
+// 動いているあいだの kick は1回にまとめる。ctx が終わると、返したチャネルを閉じる。結果はログに出す。
+func prunePeriodically(ctx context.Context, r *usecase.TraceRetention, log *slog.Logger) (kick func(), done <-chan struct{}) {
+	kicks := make(chan struct{}, 1)
+	kicks <- struct{}{} // 起動したときに1回消す。
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-kicks:
+				logPrune(ctx, log, r)
+			}
+		}
+	}()
+	return func() {
+		select {
+		case kicks <- struct{}{}:
+		default: // すでに次の1回を待っている。
+		}
+	}, finished
+}
+
+func logPrune(ctx context.Context, log *slog.Logger, r *usecase.TraceRetention) {
+	res, err := r.Prune(ctx)
+	if err != nil {
+		log.Warn("prune old traces", "err", err)
+		return
+	}
+	if len(res.Deleted) > 0 {
+		log.Info("pruned old traces", "traces", res.Deleted, "captures", res.Captures)
+	}
+	for id, err := range res.Failed {
+		// 起動したばかりでクラスタがまだないときは、スナップショットを消せずに残る。次の記録のあとでまた試す。
+		log.Warn("prune old trace", "trace", id, "err", err)
+	}
+}
