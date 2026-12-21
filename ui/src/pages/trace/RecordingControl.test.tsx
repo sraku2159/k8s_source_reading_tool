@@ -8,18 +8,19 @@ import { renderAt } from "../../testing/routeContract";
 afterEach(cleanup);
 
 /** トレースの一覧を開き、上にある記録の操作を返す。 */
-async function openControl(traces: FakeServices["traces"]) {
-  renderAt(routes, "/traces", createFakeTransport({ traces }));
+async function openControl(traces: FakeServices["traces"], goals?: FakeServices["goals"]) {
+  renderAt(routes, "/traces", createFakeTransport({ traces, goals }));
   return screen.findByRole("region", { name: "画面の外から送るときの記録" });
 }
 
 /** 記録の途中かどうかを変数で持つ偽の記録。 */
 function fakeRecorder() {
-  const state = { recording: false, traceId: "", starts: 0, stops: 0 };
+  const state = { recording: false, traceId: "", starts: 0, stops: 0, goalIds: [] as string[] };
   const traces: FakeServices["traces"] = {
     getRecording: () => ({ recording: state.recording, traceId: state.traceId }),
-    startRecording: () => {
+    startRecording: (req) => {
       state.starts++;
+      state.goalIds.push(req.goalId);
       state.recording = true;
       state.traceId = "t1";
       return { traceId: "t1" };
@@ -51,6 +52,37 @@ describe("RecordingControl", () => {
     expect(within(control).getByLabelText("記録の状態").textContent).toBe("記録中");
     expect(within(control).queryByRole("button", { name: "記録を始める" })).toBeNull();
     expect(state.starts).toBe(1);
+  });
+
+  it("puts the trace into the open goal picked before starting", async () => {
+    const { state, traces } = fakeRecorder();
+    const control = await openControl(traces, {
+      listGoals: () => ({
+        goals: [
+          { id: "g1", title: "Pod を増やすのはだれか" },
+          { id: "g2", title: "閉じたゴール", closed: true },
+        ],
+      }),
+    });
+    const picker = await within(control).findByRole("combobox", { name: "トレースを入れるゴール" });
+    expect(
+      within(picker)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["ゴールに入れない", "Pod を増やすのはだれか"]);
+    fireEvent.change(picker, { target: { value: "g1" } });
+    fireEvent.click(within(control).getByRole("button", { name: "記録を始める" }));
+    await within(control).findByRole("link", { name: "記録中のトレースを見る" });
+    expect(state.goalIds).toEqual(["g1"]);
+  });
+
+  it("starts recording into no goal by default", async () => {
+    const { state, traces } = fakeRecorder();
+    const control = await openControl(traces);
+    fireEvent.click(await within(control).findByRole("button", { name: "記録を始める" }));
+    await within(control).findByRole("link", { name: "記録中のトレースを見る" });
+    expect(state.goalIds).toEqual([""]);
+    expect(within(control).queryByRole("combobox")).toBeNull();
   });
 
   it("shows the recording already running instead of an error", async () => {

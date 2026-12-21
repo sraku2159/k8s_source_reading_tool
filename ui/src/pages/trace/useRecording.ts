@@ -17,6 +17,7 @@ const stopReasons: FailureReasons = {
  */
 const startReasons: FailureReasons = {
   [Code.FailedPrecondition]: "動いているコンポーネントがないので、記録を始められません",
+  [Code.NotFound]: "選んだゴールが見つかりません。ほかのタブで消したかもしれません",
 };
 
 /**
@@ -136,8 +137,9 @@ export function useRecording({ active = true, intervalMs = 2000 }: UseRecordingO
         return message;
       });
   };
-  const start = () => {
-    void send(() => traces.startRecording({}), startFailureMessage).then(setStartError);
+  /** goalId を渡すと、始めたトレースをそのゴールに入れる（空ならどのゴールにも入れない）。 */
+  const start = (goalId = "") => {
+    void send(() => traces.startRecording({ goalId }), startFailureMessage).then(setStartError);
   };
   const stop = () => {
     void send(() => traces.stopRecording({}), stopFailureMessage).then(setStopError);
