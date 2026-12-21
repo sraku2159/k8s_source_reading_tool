@@ -145,6 +145,34 @@ func (r *Recorder) probesFor(ctx context.Context, t Target) ([]domain.Probe, err
 	return withDetailedFunctions(moved, t.Process.Component, detailed), nil
 }
 
+// unplacedFor は、targets のコンポーネントごとに、参照先のソースに置けなかったので観測しない定義を返す（トレースの頭に
+// 残す、#786）。置けなかった定義がなければ nil を返す。引けなかったコンポーネントは onError に知らせて除く（記録は
+// 止めない）。同じコンポーネントの2つめ以降の target は見ない（参照先は同じ）。
+func (r *Recorder) unplacedFor(ctx context.Context, targets []Target) map[domain.ComponentName][]domain.UnplacedProbe {
+	var out map[domain.ComponentName][]domain.UnplacedProbe
+	seen := map[domain.ComponentName]bool{}
+	for _, t := range targets {
+		c := t.Process.Component
+		if seen[c] {
+			continue
+		}
+		seen[c] = true
+		unplaced, err := r.probes.UnplacedFor(ctx, c, t.Source)
+		if err != nil {
+			r.onError(fmt.Errorf("unplaced probes for %s: %w", c, err))
+			continue
+		}
+		if len(unplaced) == 0 {
+			continue
+		}
+		if out == nil {
+			out = map[domain.ComponentName][]domain.UnplacedProbe{}
+		}
+		out[c] = unplaced
+	}
+	return out
+}
+
 // withDetailedFunctions は、probes のうち、component の詳しく記録する関数の中を観測する定義の Detail を
 // domain.DetailFull にした新しいスライスを返す。Tracer はその観測で値を深く写す（#598）。probes は書き換えない。
 // 純粋な関数。
@@ -296,6 +324,7 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 			nets = append(nets, s)
 		}
 	}
+	header.Unplaced = r.unplacedFor(ctx, targets)
 	id, err := r.store.Create(ctx, header)
 	if err != nil {
 		return fail(fmt.Errorf("create trace: %w", err))

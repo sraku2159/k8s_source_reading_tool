@@ -31,7 +31,7 @@ import "google/protobuf/timestamp.proto";
 message Meta {
   // format は形式の名前で、いつも "kaidoku-dev/trace"。
   string format = 1;
-  // version は形式の版で、この定義では 5。読む側は、知らない版を読まずに誤りにする。
+  // version は形式の版で、この定義では 6。読む側は、知らない版を読まずに誤りにする。
   int32 version = 2;
   // id はトレースの ID。ディレクトリの名前と同じ。
   string id = 3;
@@ -51,6 +51,34 @@ message Header {
   // edits は、コンポーネントの名前ごとの、ビルドに重ねた書き換えの版の ID（domain.EditVersionID）。版を重ねずに
   // ビルドしたコンポーネントは入れない（docs/decisions/0029-source-edit-versions.md）。
   map<string, string> edits = 5;
+  // unplaced は、コンポーネントの名前ごとの、記録を始めたときに参照先のソースに置けなかったので観測しなかった組み込みの
+  // 定義（domain.TraceHeader.Unplaced、#786）。置けなかった定義がないコンポーネントは入れない。版 6 で足した。
+  map<string, UnplacedProbes> unplaced = 6;
+}
+
+// UnplacedProbes は、1つのコンポーネントの置けなかった定義。
+message UnplacedProbes {
+  repeated UnplacedProbe probes = 1;
+}
+
+// UnplacedProbe は、参照先のソースに置けなかった観測する箇所の定義と理由（domain.UnplacedProbe）。定義は、見る人が
+// どの処理を観測しなかったか分かる項目だけを持つ。
+message UnplacedProbe {
+  string id = 1;
+  string function = 2;
+  // file は、行の定義のファイル。入口と戻りの定義では空。
+  string file = 3;
+  string step_kind = 4;
+  // point は観測するはずだった位置（domain.ProbePoint の値: entry、line、return）。
+  string point = 5;
+  // reason は置けなかった理由（domain.UnplacedReason の値: file-missing、function-missing、line-not-found、
+  // line-ambiguous、variable-missing、uncommitted-changes、source-unreadable）。読む側は、知らない値も置けなかった
+  // こととして扱う。
+  string reason = 6;
+  // lines は、reason が line-ambiguous のときの候補の行（1から数える）。
+  repeated int64 lines = 7;
+  // variables は、reason が variable-missing のときの、見えない変数の名前。
+  repeated string variables = 8;
 }
 
 // GroupVersionKind は、オブジェクトの種類（domain.GroupVersionKind）。

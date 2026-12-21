@@ -50,7 +50,9 @@
 // Start は、定義の ReadyURL に 2xx が返るまで待ってから返る。ReadyURL は http か https で、localhost の
 // アドレスに限る。https の証明書は、Config.Certificates が RootCAProvider を満たし（X509Issuer は満たす）、
 // その CA がすでにあればその CA で、そうでなければシステムの CA で確かめる。ReadyURL が空なら、プロセスを
-// 起動できた時点で準備ができたとみなす。待つ上限は Config.ReadyTimeout。
+// 起動できた時点で準備ができたとみなす。ReadyURL が 404 を返したときは、ReadyFallbackURLs を書いた順に試し、
+// 404 でない最初の答えで決める（古いバージョンのコンポーネントに ReadyURL の口がないとき。
+// docs/decisions/0035-version-differences.md）。待つ上限は Config.ReadyTimeout。
 //
 // 子プロセスは自分のプロセスグループで動かす。Stop は、プロセスグループに SIGTERM を送り、Config.StopTimeout の
 // あいだに終わらなければ SIGKILL を送る。プロセスが自分で終わったときは、状態を domain.StateFailed にし、その変化に
@@ -408,7 +410,7 @@ func (r *Runtime) start(ctx context.Context, c *component) (domain.Process, erro
 	if err := r.issueCertificates(ctx, c.def, reqs); err != nil {
 		return domain.Process{}, err
 	}
-	ready, err := r.readiness(c.def.ReadyURL)
+	ready, err := r.readiness(c.def)
 	if err != nil {
 		return domain.Process{}, fmt.Errorf("process runtime: %q: %w", name, err)
 	}
@@ -454,13 +456,29 @@ func (r *Runtime) issueCertificates(ctx context.Context, def domain.ComponentDef
 	return nil
 }
 
-// readiness は、readyURL で起動を確かめる関数を返す。https なら、証明書のディレクトリの CA で確かめる。
-func (r *Runtime) readiness(readyURL string) (func(context.Context) bool, error) {
-	roots, err := r.readyRoots(readyURL)
-	if err != nil {
-		return nil, err
+// readiness は、定義の ReadyURL と ReadyFallbackURLs で起動を確かめる関数を返す（firstAnswering）。ReadyURL が空なら
+// nil を返す。https の URL は、証明書のディレクトリの CA で確かめる。
+func (r *Runtime) readiness(def domain.ComponentDefinition) (func(context.Context) bool, error) {
+	if def.ReadyURL == "" {
+		if len(def.ReadyFallbackURLs) > 0 {
+			return nil, fmt.Errorf("ready fallback URLs without a ready URL: %w", domain.ErrInvalidArgument)
+		}
+		return nil, nil
 	}
-	return readyCheck(readyURL, roots)
+	urls := append([]string{def.ReadyURL}, def.ReadyFallbackURLs...)
+	probes := make([]func(context.Context) readyAnswer, 0, len(urls))
+	for _, u := range urls {
+		roots, err := r.readyRoots(u)
+		if err != nil {
+			return nil, err
+		}
+		p, err := readyProbe(u, roots)
+		if err != nil {
+			return nil, err
+		}
+		probes = append(probes, p)
+	}
+	return firstAnswering(probes), nil
 }
 
 // launch は、binary を起動して ready が通るまで待つ。待つあいだに失敗したら、起動したプロセスを止める。

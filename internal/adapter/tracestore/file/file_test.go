@@ -112,7 +112,19 @@ func sampleTrace() (domain.TraceHeader, []domain.Step, []domain.StepValues, doma
 		Settings: map[domain.ComponentName]domain.Settings{
 			"kube-controller-manager": {Flags: map[string]string{"concurrent-deployment-syncs": "5"}},
 		},
-		Edits:     map[domain.ComponentName]domain.EditVersionID{"kube-controller-manager": "e1"},
+		Edits: map[domain.ComponentName]domain.EditVersionID{"kube-controller-manager": "e1"},
+		Unplaced: map[domain.ComponentName][]domain.UnplacedProbe{
+			"kube-scheduler": {
+				{
+					Probe: domain.Probe{ID: "scheduler-assume", Component: "kube-scheduler", Function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).assume", StepKind: "scheduler-assume"},
+					Point: domain.ProbeEntry, Reason: domain.UnplacedVariableMissing, Variables: []string{"assumedPodInfo"},
+				},
+				{
+					Probe: domain.Probe{ID: "kcm-workqueue-push", Component: "kube-scheduler", Function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Add", File: "staging/src/k8s.io/client-go/util/workqueue/queue.go", StepKind: "workqueue-push"},
+					Point: domain.ProbeLine, Reason: domain.UnplacedLineAmbiguous, Lines: []int{249, 260},
+				},
+			},
+		},
 		StartedAt: at,
 	}
 	steps := []domain.Step{
@@ -282,6 +294,29 @@ func TestGoldenFormat(t *testing.T) {
 	}
 }
 
+// TestReadsVersion5 は、版 5 のトレースを読めることを確かめる。testdata/v5 は版 5 のときの testdata/golden の写しで、
+// Header に置けなかった定義（unplaced）がない。
+func TestReadsVersion5(t *testing.T) {
+	const id = "20261206T100000.000Z-000000000000"
+	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "v5"))
+	header, steps, values, result := sampleTrace()
+	header.Unplaced = nil // 版 5 には置けなかった定義がない
+	got, err := r.Get(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := domain.Trace{ID: id, Header: header, Steps: steps, Snapshots: sampleMarks(), Restarts: sampleRestarts(), Accesses: sampleAccesses(), Losses: sampleLosses(), CaptureDeletions: sampleCaptureDeletions(), Result: &result}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Get(v5) = %+v, want %+v", got, want)
+	}
+	for i, st := range steps {
+		v, err := r.LoadValues(context.Background(), id, st.ID)
+		if err != nil || !reflect.DeepEqual(v, values[i]) {
+			t.Errorf("LoadValues(v5, %s) = %+v, %v, want %+v", st.ID, v, err, values[i])
+		}
+	}
+}
+
 // TestReadsVersion4 は、版 4 のトレースを読めることを確かめる。testdata/v4 は版 4 のときの testdata/golden の写しに、
 // 版 4 の書き方で捨てた数のステップ（steps.jsonl の lost、values.jsonl の空の値、result.json の uncorrelated）を
 // 1つ足したもの。捨てた数のステップは捨てた数の知らせに移り、関連付けられなかった処理から外れる（0032）。
@@ -289,6 +324,7 @@ func TestReadsVersion4(t *testing.T) {
 	const id = "20261206T100000.000Z-000000000000"
 	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "v4"))
 	header, steps, values, result := sampleTrace()
+	header.Unplaced = nil // 版 4 には置けなかった定義がない
 	got, err := r.Get(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
@@ -315,6 +351,7 @@ func TestReadsVersion3(t *testing.T) {
 	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "v3"))
 	header, steps, values, result := sampleTrace()
 	header.Edits = nil // 版 3 には書き換えの版がない
+	header.Unplaced = nil
 	got, err := r.Get(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
@@ -381,6 +418,7 @@ func TestReadsVersion2(t *testing.T) {
 	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "v2"))
 	header, steps, values, result := sampleTrace()
 	header.Edits = nil // 版 2 には書き換えの版がない
+	header.Unplaced = nil
 	got, err := r.Get(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)

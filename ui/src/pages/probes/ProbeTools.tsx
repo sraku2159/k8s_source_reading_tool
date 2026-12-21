@@ -29,6 +29,8 @@ import {
   parseProbeForm,
   probeKey,
   probeLabels,
+  isUnplaced,
+  unplacedNote,
   whenEffectiveNote,
   type ExtractRow,
   type ProbeForm,
@@ -149,6 +151,10 @@ function ProbeItem({
     return <MissingProbeItem definition={d} onRestore={onRestore} />;
   }
   const blocked = editBlockedReason(probe);
+  const unplaced = isUnplaced(probe);
+  const note = unplacedNote(probe);
+  // 足した定義と、置けなかった組み込みの定義は「直す」。置けた組み込みの定義は「コピーして足す」。
+  const editLabel = probe.added || unplaced ? "直す" : "コピーして足す";
   return (
     <Paper component="li" aria-label={d.id} withBorder p="sm" radius="sm">
       <Group justify="space-between" align="flex-start" gap="sm">
@@ -160,7 +166,7 @@ function ProbeItem({
             </Text>
           </Group>
           <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-            <Code title={d.function}>{shortFunction(d.function)}</Code> の{describePoint(d)}
+            <Code title={d.function}>{shortFunction(d.function)}</Code> の{describePoint(d, unplaced)}
           </Text>
           <Text size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>
             ステップの種類 <Code>{d.stepKind}</Code>
@@ -184,6 +190,11 @@ function ProbeItem({
             ) : null}
           </Text>
           {d.description !== "" ? <Text size="sm">{d.description}</Text> : null}
+          {note !== undefined ? (
+            <Alert color="warning" aria-label={`${d.id} を置けない理由`} p="xs">
+              {note}
+            </Alert>
+          ) : null}
           {blocked !== undefined ? (
             <Text size="sm" c="dimmed">
               {blocked}
@@ -214,11 +225,11 @@ function ProbeItem({
           <Button
             leftSection={<Glyph icon={probe.added ? actionIcons.edit : actionIcons.copyAndAdd} />}
             variant="default"
-            aria-label={`${d.id} をコピーして足す`}
+            aria-label={`${d.id} を${editLabel}`}
             disabled={blocked !== undefined}
             onClick={() => onEdit(d)}
           >
-            {probe.added ? "直す" : "コピーして足す"}
+            {editLabel}
           </Button>
         </Group>
       </Group>

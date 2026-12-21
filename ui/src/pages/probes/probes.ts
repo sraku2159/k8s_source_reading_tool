@@ -1,6 +1,6 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Code } from "@connectrpc/connect";
-import { ProbeDefinitionSchema, type ListedProbe, type ProbeDefinition } from "../../gen/ui/v1/ui_pb";
+import { ProbeDefinitionSchema, UnplacedReason, type ListedProbe, type ProbeDefinition } from "../../gen/ui/v1/ui_pb";
 import { parseFunctionName } from "../detailed/detailed";
 import { failureMessage, type FailureReasons } from "../../api/failure";
 
@@ -58,7 +58,8 @@ export function formFromDefinition(d: ProbeDefinition): ProbeForm {
     function: d.function,
     point,
     file: point === "line" ? d.file : "",
-    line: point === "line" ? d.line.toString() : "",
+    // 置けなかった行の定義は行が 0 なので、行は空けて入れてもらう。
+    line: point === "line" && d.line !== 0n ? d.line.toString() : "",
     condition: d.condition,
     stepKind: d.stepKind,
     description: d.description,
@@ -144,16 +145,88 @@ function parsePosition(form: ProbeForm): ParsedPosition {
   }
 }
 
-/** 観測する位置の一言（例: 入口、戻り、pkg/a.go の 42 行目）。 */
-export function describePoint(d: ProbeDefinition): string {
+/**
+ * 観測する位置の一言（例: 入口、戻り、pkg/a.go の 42 行目）。unplaced は、組み込みの定義を今のビルドのソースに置けなかった
+ * こと。行の定義の行は 0 になる。
+ */
+export function describePoint(d: ProbeDefinition, unplaced = false): string {
   switch (pointOf(d)) {
     case "entry":
       return "入口";
     case "return":
       return "戻り";
     case "line":
-      return d.line === 0n ? `${d.file} の、書き換えた版にはない行` : `${d.file} の ${d.line.toString()} 行目`;
+      if (d.line !== 0n) {
+        return `${d.file} の ${d.line.toString()} 行目`;
+      }
+      return unplaced ? `${d.file} の行（今のビルドのソースで行が決まらない）` : `${d.file} の、書き換えた版にはない行`;
   }
+}
+
+/** 組み込みの定義を、今のビルドのソースに置けなかったか。 */
+export function isUnplaced(p: ListedProbe): boolean {
+  return p.unplaced !== UnplacedReason.UNSPECIFIED;
+}
+
+/**
+ * 置けなかった組み込みの定義の、理由と、どうなるか、どう直せるかの説明（#786）。置けた定義と足した定義には undefined を
+ * 返す。
+ */
+export function unplacedNote(p: ListedProbe): string | undefined {
+  if (!isUnplaced(p)) {
+    return undefined;
+  }
+  const effect =
+    "この定義は記録に使わないので、この観測を使う関連付けは弱くなります。「直す」からこのバージョンに合う定義を同じ ID で足すと、組み込みの定義の代わりにその定義を使います。";
+  return `${unplacedReasonText(p)}${effect}`;
+}
+
+function unplacedReasonText(p: ListedProbe): string {
+  return unplacedReasonSentence(p.unplaced, p.definition?.file ?? "", p.unplacedLines, p.unplacedVariables);
+}
+
+/**
+ * 置けなかった理由の文。file は行の定義のファイル、lines は 2か所以上で見つかったときの候補の行、variables は見えない
+ * 変数の名前。知らない理由は、ソースを読めなかったこととして書く。
+ */
+export function unplacedReasonSentence(
+  reason: UnplacedReason,
+  file: string,
+  lines: readonly bigint[],
+  variables: readonly string[],
+): string {
+  switch (reason) {
+    case UnplacedReason.FILE_MISSING:
+      return `今のビルドのソースに ${file} がありません。`;
+    case UnplacedReason.FUNCTION_MISSING:
+      return "今のビルドのソースに、この関数がありません。消えたか、名前が変わったか、書き直されています。";
+    case UnplacedReason.LINE_NOT_FOUND:
+      return "関数はありますが、観測する行のコードが関数の中に見つかりません。";
+    case UnplacedReason.LINE_AMBIGUOUS:
+      return `観測する行のコードが関数の中に複数あり（${lines.map((n) => `${n.toString()} 行目`).join("、")}）、どれか決められません。`;
+    case UnplacedReason.VARIABLE_MISSING:
+      return `条件か取り出す値の式が読む ${variables.join("、")} が、この位置にありません。引数やローカル変数の名前が変わったか、なくなっています。`;
+    case UnplacedReason.UNCOMMITTED_CHANGES:
+      return "作業ツリーにコミットしていない変更があり、ビルドした行とずれるかもしれないので、行を探していません。";
+    default:
+      return "ソースを読めなかったので、確かめられませんでした。";
+  }
+}
+
+/** 保存したトレースの置けなかった理由の名前（domain.UnplacedReason の値、trace.proto の UnplacedProbe.reason）。 */
+const unplacedReasonNames: Record<string, UnplacedReason> = {
+  "file-missing": UnplacedReason.FILE_MISSING,
+  "function-missing": UnplacedReason.FUNCTION_MISSING,
+  "line-not-found": UnplacedReason.LINE_NOT_FOUND,
+  "line-ambiguous": UnplacedReason.LINE_AMBIGUOUS,
+  "variable-missing": UnplacedReason.VARIABLE_MISSING,
+  "uncommitted-changes": UnplacedReason.UNCOMMITTED_CHANGES,
+  "source-unreadable": UnplacedReason.SOURCE_UNREADABLE,
+};
+
+/** 保存したトレースの理由の名前を、理由の値にする。知らない名前は、置けなかったことを隠さないよう SOURCE_UNREADABLE にする。 */
+export function unplacedReasonFromName(name: string): UnplacedReason {
+  return unplacedReasonNames[name] ?? UnplacedReason.SOURCE_UNREADABLE;
 }
 
 /** 一覧の1つの観測する箇所の状態の言葉。出どころが先、ほかの状態が後。 */
@@ -170,6 +243,9 @@ export function probeLabels(p: ListedProbe): string[] {
   }
   if (p.notInEdit) {
     labels.push("今のビルドに重ねた版でこの行を書き換えたか消したので使わない");
+  }
+  if (isUnplaced(p)) {
+    labels.push("今のビルドのソースに置けないので使わない");
   }
   return labels;
 }

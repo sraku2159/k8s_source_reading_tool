@@ -89,6 +89,10 @@ type ComponentDefinition struct {
 	DependsOn []string `protobuf:"bytes,6,rep,name=depends_on,json=dependsOn,proto3" json:"depends_on,omitempty"`
 	// ready_url は、準備ができたかを確かめる URL。
 	ReadyUrl string `protobuf:"bytes,7,opt,name=ready_url,json=readyUrl,proto3" json:"ready_url,omitempty"`
+	// ready_fallback_urls は、ready_url が 404 を返したときに、書いた順に試す URL。古いバージョンのコンポーネントに
+	// ready_url の口がないとき（例: kube-proxy の /livez は v1.28 から）に使う（docs/decisions/0035-version-differences.md）。
+	// ready_url がなければ書かない。
+	ReadyFallbackUrls []string `protobuf:"bytes,12,rep,name=ready_fallback_urls,json=readyFallbackUrls,proto3" json:"ready_fallback_urls,omitempty"`
 	// certificates は、起動に要る証明書。
 	Certificates []*CertificateRequest `protobuf:"bytes,8,rep,name=certificates,proto3" json:"certificates,omitempty"`
 	// connections は、全体図に描くほかのコンポーネントへのつながり。
@@ -178,6 +182,13 @@ func (x *ComponentDefinition) GetReadyUrl() string {
 		return x.ReadyUrl
 	}
 	return ""
+}
+
+func (x *ComponentDefinition) GetReadyFallbackUrls() []string {
+	if x != nil {
+		return x.ReadyFallbackUrls
+	}
+	return nil
 }
 
 func (x *ComponentDefinition) GetCertificates() []*CertificateRequest {
@@ -476,7 +487,7 @@ const file_catalog_v1_component_proto_rawDesc = "" +
 	"\x10ComponentCatalog\x12G\n" +
 	"\n" +
 	"components\x18\x01 \x03(\v2'.kaidoku.catalog.v1.ComponentDefinitionR\n" +
-	"components\"\xcf\x03\n" +
+	"components\"\xff\x03\n" +
 	"\x13ComponentDefinition\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x18\n" +
@@ -485,7 +496,8 @@ const file_catalog_v1_component_proto_rawDesc = "" +
 	"\x04args\x18\x05 \x03(\tR\x04args\x12\x1d\n" +
 	"\n" +
 	"depends_on\x18\x06 \x03(\tR\tdependsOn\x12\x1b\n" +
-	"\tready_url\x18\a \x01(\tR\breadyUrl\x12J\n" +
+	"\tready_url\x18\a \x01(\tR\breadyUrl\x12.\n" +
+	"\x13ready_fallback_urls\x18\f \x03(\tR\x11readyFallbackUrls\x12J\n" +
 	"\fcertificates\x18\b \x03(\v2&.kaidoku.catalog.v1.CertificateRequestR\fcertificates\x12I\n" +
 	"\vconnections\x18\t \x03(\v2'.kaidoku.catalog.v1.ComponentConnectionR\vconnections\x12\x1b\n" +
 	"\tprobe_set\x18\n" +

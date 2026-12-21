@@ -27,6 +27,8 @@ func TestValidateCatalog(t *testing.T) {
 		{"duplicated", []domain.ComponentDefinition{{Name: "a"}, {Name: "a"}}, false},
 		{"undefined dependency", []domain.ComponentDefinition{{Name: "a", DependsOn: []domain.ComponentName{"b"}}}, false},
 		{"undefined connection", []domain.ComponentDefinition{{Name: "a", Connections: []domain.Connection{{To: "b"}}}}, false},
+		{"ready fallback URLs", []domain.ComponentDefinition{{Name: "a", ReadyURL: "http://127.0.0.1/livez", ReadyFallbackURLs: []string{"http://127.0.0.1/healthz"}}}, true},
+		{"ready fallback URLs without a ready URL", []domain.ComponentDefinition{{Name: "a", ReadyFallbackURLs: []string{"http://127.0.0.1/healthz"}}}, false},
 		{"cycle", []domain.ComponentDefinition{
 			{Name: "a", DependsOn: []domain.ComponentName{"b"}},
 			{Name: "b", DependsOn: []domain.ComponentName{"a"}},
