@@ -68,7 +68,7 @@ ENV MISE_DATA_DIR=/srv/kaidoku/mise MISE_CACHE_DIR=/srv/kaidoku/mise/cache
 
 FROM base AS build
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git make gcc libc6-dev bash \
+    && apt-get install -y --no-install-recommends git make gcc libc6-dev bash rsync \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
 # Go などのツールは共有の置き場に入れ、箱を作り直しても入れ直さない。

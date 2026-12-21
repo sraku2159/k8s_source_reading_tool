@@ -3,8 +3,10 @@ package kubernetes
 
 import (
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -15,7 +17,8 @@ import (
 const Name = "kubernetes"
 
 // Builder は port.Builder の実装。target を `cmd/<名前>`（例: cmd/kube-apiserver）として、
-// `mise exec go@<版> -- make WHAT=<target> DBG=1` でビルドする計画を返す。
+// `mise exec go@<バージョン> -- make WHAT=<target> DBG=1` でビルドする計画を返す。v1.24 以前は DBG=1 の代わりか追加の変数を渡す
+// （debugVariants）。
 //
 // DBG=1 は、最適化とインライン化を無効にし（-gcflags=all=-N -l）、記号表とデバッグ情報を残す
 // （https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L941）。
@@ -49,7 +52,51 @@ type Builder struct{}
 
 var _ port.Builder = Builder{}
 
-// Plan は port.Builder を満たす。
+// buildScript は、make が go build のフラグを組み立てるスクリプト（参照先の直下からの相対パス）。
+const buildScript = "hack/lib/golang.sh"
+
+// debugVariant は、デバッグ用のビルドの make の変数と、それを使う buildScript の見分け方。
+type debugVariant struct {
+	// marker は、この変数で組み立てる buildScript にだけある文字列。
+	marker string
+	// vars は、make に渡す変数。
+	vars []string
+}
+
+// debugVariants は、デバッグ用のビルドの変数を、見分ける順に並べた表。Kubernetes のバージョンの番号ではなく、buildScript の中身で
+// 選ぶ（docs/decisions/0035-version-differences.md）。どの変数でも、最適化とインライン化を無効にし、記号表とデバッグ情報を残し、
+// デバッグ情報のソースのパスを絶対パスにする（追跡の実装が、絶対パスを前提にリポジトリのパスへ直す。internal/adapter/internal/sourcepath）。
+var debugVariants = []debugVariant{
+	// v1.24: DBG=1 でも -trimpath=<ソースコードのディレクトリ> が付く。その後ろに入る GOGCFLAGS で打ち消す
+	// （https://github.com/kubernetes/kubernetes/blob/v1.24.0/hack/lib/golang.sh?plain=1#L805-L808）。
+	{marker: `gogcflags="${gogcflags} -N -l"`, vars: []string{"DBG=1", "GOGCFLAGS=-trimpath="}},
+	// v1.25 以降。GOGCFLAGS も渡すと、後ろに足される「all=-N -l」がコンパイラの引数になって失敗する
+	// （https://github.com/kubernetes/kubernetes/blob/v1.25.0/hack/lib/golang.sh?plain=1#L840-L843）。
+	{marker: "${DBG:-}", vars: []string{"DBG=1"}},
+	// v1.15 から v1.23: DBG がなく、GOLDFLAGS を渡さないと -s -w が付く。GOGCFLAGS の後ろには
+	// -trimpath=<ソースコードのディレクトリ> が必ず付くので、末尾の -D の値として読ませて無効にする。-D は相対パスの import
+	// （"./x"）を解決するときの基準で、Kubernetes は相対パスの import を使わないので、ビルドの結果は変わらない
+	// （https://github.com/kubernetes/kubernetes/blob/v1.23.0/hack/lib/golang.sh?plain=1#L805-L807）。
+	{marker: "${GOLDFLAGS=-s -w", vars: []string{"GOLDFLAGS=", "GOGCFLAGS=all=-N -l -D"}},
+}
+
+// gopathMarker は、make が _output/local/go/src/k8s.io/kubernetes（参照先の直下へのシンボリックリンク）に移ってビルドする
+// buildScript（v1.29 以前）にだけある文字列
+// （https://github.com/kubernetes/kubernetes/blob/v1.29.0/hack/lib/golang.sh?plain=1#L451）。
+const gopathMarker = `local go_pkg_dir="${KUBE_GOPATH}/src/`
+
+// debugVars は、buildScript の中身 script に合うデバッグ用のビルドの変数を返す。表にない書き方なら false を返す。
+func debugVars(script string) ([]string, bool) {
+	for _, v := range debugVariants {
+		if strings.Contains(script, v.marker) {
+			return slices.Clone(v.vars), true
+		}
+	}
+	return nil, false
+}
+
+// Plan は port.Builder を満たす。src.Dir の buildScript を読んで、デバッグ用のビルドの変数を選ぶ。v1.29 以前（gopathMarker）では、
+// 書き換えたソース（src.Edit）のビルドを誤りにする。
 func (Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, error) {
 	if !filepath.IsAbs(src.Dir) {
 		return domain.BuildPlan{}, fmt.Errorf("kubernetes builder: source directory %q: %w", src.Dir, domain.ErrInvalidPath)
@@ -65,8 +112,21 @@ func (Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, er
 	if err != nil {
 		return domain.BuildPlan{}, fmt.Errorf("kubernetes builder: %w", err)
 	}
+	script, err := os.ReadFile(filepath.Join(src.Dir, filepath.FromSlash(buildScript)))
+	if err != nil {
+		return domain.BuildPlan{}, fmt.Errorf("kubernetes builder: %w", err)
+	}
+	vars, ok := debugVars(string(script))
+	if !ok {
+		return domain.BuildPlan{}, fmt.Errorf("kubernetes builder: %s has no known way to keep debug information (Kubernetes v1.15 or later is supported): %w", buildScript, domain.ErrInvalidArgument)
+	}
 	var env []string
 	if overlay != "" {
+		// overlay のファイルは src.Dir の下のパスで書かれているので、別のパスでビルドする make では置き換わらず、書き換える前の
+		// ソースのままビルドが成功する。気づけないので、ビルドを始める前に誤りにする。
+		if strings.Contains(string(script), gopathMarker) {
+			return domain.BuildPlan{}, fmt.Errorf("kubernetes builder: edited sources cannot be built with this version yet (make builds in _output/local/go/src, Kubernetes v1.29 or earlier); build without the edit: %w", domain.ErrInvalidArgument)
+		}
 		// make は GOFLAGS を go のコマンドに渡す（build/root/Makefile の「GOFLAGS: Extra flags to pass to 'go' when building.」）。
 		// 呼ぶ側の環境の GOFLAGS は、この値で置き換わる。
 		env = []string{"GOFLAGS=" + overlay}
@@ -75,7 +135,7 @@ func (Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, er
 		Source: src,
 		Target: target,
 		Command: domain.Command{
-			Args: []string{"mise", "exec", "go@" + src.GoVersion, "--", "make", "WHAT=" + target, "DBG=1"},
+			Args: append([]string{"mise", "exec", "go@" + src.GoVersion, "--", "make", "WHAT=" + target}, vars...),
 			Env:  env,
 			Dir:  src.Dir,
 		},

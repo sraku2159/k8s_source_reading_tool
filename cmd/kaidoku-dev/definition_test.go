@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -50,7 +51,14 @@ func TestTestComponentIsAddedByDefinitionOnly(t *testing.T) {
 		t.Fatalf("definitions with the test component: %v", err)
 	}
 
-	// 定義の Builder の名前で、登録してあるビルドの方法が計画を作る。
+	// 定義の Builder の名前で、登録してあるビルドの方法が計画を作る。ビルドの方法は、参照先の hack/lib/golang.sh を読んで変数を選ぶ。
+	script := filepath.Join(env.WorkDir, "kubernetes", "hack", "lib", "golang.sh")
+	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(script, []byte(`if [[ "${DBG:-}" == 1 ]]; then`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	src := domain.BuildSource{Dir: filepath.Join(env.WorkDir, "kubernetes"), GoVersion: "1.26.0"}
 	if _, err := builderSet[test.Builder].Plan(src, test.BuildTarget); err != nil {
 		t.Errorf("plan the test component: %v", err)

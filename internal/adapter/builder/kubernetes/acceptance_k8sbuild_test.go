@@ -9,9 +9,10 @@
 //	K8S_SRC_V1_36_0=<dir136> K8S_SRC_V1_37_0=<dir137> go test -tags k8sbuild -v -timeout 90m \
 //	    ./internal/adapter/builder/kubernetes/
 //
+// v1.24.0、v1.23.0、v1.15.0 も同じ形の環境変数（K8S_SRC_V1_24_0 など）で足せる。v1.34 以前の make は rsync も要る。
 // 環境変数のないバージョンは skip する。K8S_BUILD_TARGET でビルドの対象を変えられる（既定は cmd/kube-apiserver）。
 // TestRebuildWhileRunning は、対象が kube-apiserver のときだけ動く。
-// mise がない環境では、計画のコマンドの `mise exec go@<版> --` を外し、GOTOOLCHAIN=go<版> を env に足して実行する。
+// mise がない環境では、計画のコマンドの `mise exec go@<版> --` を外し、GOTOOLCHAIN=go<版> で取った Go を PATH の先頭に置いて実行する。
 package kubernetes_test
 
 import (
@@ -20,6 +21,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"debug/buildinfo"
+	"debug/dwarf"
 	"debug/elf"
 	"encoding/pem"
 	"fmt"
@@ -37,7 +39,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-var tags = []string{"v1.36.0", "v1.37.0"}
+// tags は、デバッグ用のビルドの変数（debugVariants）の種類ごとに1つ以上のバージョン。
+var tags = []string{"v1.15.0", "v1.23.0", "v1.24.0", "v1.36.0", "v1.37.0"}
 
 func buildTarget() string {
 	if t := os.Getenv("K8S_BUILD_TARGET"); t != "" {
@@ -57,11 +60,13 @@ func planFor(t *testing.T, tag string) domain.BuildPlan {
 	if dir == "" {
 		t.Skipf("%s is not set", envName)
 	}
-	goVer, err := os.ReadFile(filepath.Join(dir, ".go-version"))
+	goVersion, err := domain.ReadGoVersion(func(name string) ([]byte, error) {
+		return os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := kubernetes.Builder{}.Plan(domain.BuildSource{Dir: dir, GoVersion: strings.TrimSpace(string(goVer))}, buildTarget())
+	plan, err := kubernetes.Builder{}.Plan(domain.BuildSource{Dir: dir, GoVersion: goVersion}, buildTarget())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +91,13 @@ func runPlan(plan domain.BuildPlan) (string, error) {
 			i++
 		}
 		args = args[i+1:]
-		env = append(env, "GOTOOLCHAIN=go"+plan.Source.GoVersion)
+		get := exec.Command("go", "env", "GOROOT")
+		get.Env = append(os.Environ(), "GOTOOLCHAIN=go"+plan.Source.GoVersion)
+		root, err := get.Output()
+		if err != nil {
+			return "", fmt.Errorf("get Go %s: %w", plan.Source.GoVersion, err)
+		}
+		env = append(env, "GOTOOLCHAIN=local", "PATH="+filepath.Join(strings.TrimSpace(string(root)), "bin")+":"+os.Getenv("PATH"))
 	}
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir, cmd.Env = plan.Command.Dir, env
@@ -130,14 +141,14 @@ func TestBinaryLocation(t *testing.T) {
 				t.Errorf("%s was modified at %v, before the build started at %v", plan.Binary, fi.ModTime(), start)
 			}
 
-			// _output/bin は _output/local/bin/<GOOS>/<GOARCH> を指し、Binary はその中の実体と同じファイル。
+			// _output/bin は _output/local/bin/<GOOS>/<GOARCH> を指し（古いバージョンは絶対パス、新しいバージョンは相対パス）、
+			// Binary はその中の実体と同じファイル。
 			link, err := os.Readlink(filepath.Join(plan.Source.Dir, "_output", "bin"))
 			if err != nil {
 				t.Fatalf("_output/bin is not a symlink: %v", err)
 			}
-			wantLink := path.Join("..", "_output", "local", "bin", runtime.GOOS, runtime.GOARCH)
-			if link != wantLink {
-				t.Errorf("_output/bin -> %q, want %q", link, wantLink)
+			if want := path.Join("_output", "local", "bin", runtime.GOOS, runtime.GOARCH); !strings.HasSuffix(link, "/"+want) {
+				t.Errorf("_output/bin -> %q, want a path ending with %q", link, want)
 			}
 			real := filepath.Join(plan.Source.Dir, "_output", "local", "bin", runtime.GOOS, runtime.GOARCH, filepath.Base(plan.Binary))
 			rfi, err := os.Stat(real)
@@ -148,40 +159,96 @@ func TestBinaryLocation(t *testing.T) {
 				t.Errorf("%s and %s are not the same file", plan.Binary, real)
 			}
 
-			// 対象と一致する。
-			bi, err := buildinfo.ReadFile(plan.Binary)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if want := "k8s.io/kubernetes/" + plan.Target; bi.Path != want {
-				t.Errorf("buildinfo.Path = %q, want %q", bi.Path, want)
-			}
-			// DBG=1 の gcflags（-N -l）が入っている。実際の表記は ` all=-N -l`（先頭に空白）。
-			gcflags := ""
-			for _, s := range bi.Settings {
-				if s.Key == "-gcflags" {
-					gcflags = s.Value
-				}
-			}
-			if !strings.Contains(gcflags, "all=-N -l") {
-				t.Errorf("-gcflags = %q, want it to contain %q (DBG=1)", gcflags, "all=-N -l")
-			}
-
-			// 記号表とデバッグ情報が残っている（DBG=1 でないと -s -w で消える）。
-			f, err := elf.Open(plan.Binary)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer f.Close()
-			if f.Section(".debug_info") == nil {
-				t.Error("no .debug_info section: the binary was linked with -w")
-			}
-			if syms, err := f.Symbols(); err != nil || len(syms) == 0 {
-				t.Errorf("no symbol table (err = %v): the binary was linked with -s", err)
-			}
-			t.Logf("%s: path=%s gcflags=%q size=%d mtime=%s", plan.Binary, bi.Path, gcflags, fi.Size(), fi.ModTime().Format(time.RFC3339))
+			checkBuildInfo(t, plan)
+			checkDebugInfo(t, plan)
+			t.Logf("%s: size=%d mtime=%s", plan.Binary, fi.Size(), fi.ModTime().Format(time.RFC3339))
 		})
 	}
+}
+
+// checkBuildInfo は、計画の対象のバイナリかを、ビルドの情報で確かめる。GOPATH のビルド（v1.24 以前）の Go 1.17 以前は、
+// ビルドの情報にパッケージのパスを残さないので、確かめずに終える。
+func checkBuildInfo(t *testing.T, plan domain.BuildPlan) {
+	t.Helper()
+	bi, err := buildinfo.ReadFile(plan.Binary)
+	if err != nil || bi.Path == "" {
+		t.Logf("no package path in the build info of %s (err = %v)", plan.Binary, err)
+		return
+	}
+	if want := "k8s.io/kubernetes/" + plan.Target; bi.Path != want {
+		t.Errorf("buildinfo.Path = %q, want %q", bi.Path, want)
+	}
+}
+
+// checkDebugInfo は、記号表とデバッグ情報が残り（-s -w でない）、最適化とインライン化が無効で（-N -l）、
+// main.main のソースのパスが、計画のソースコードのディレクトリのファイルを指す絶対パスであることを確かめる。
+func checkDebugInfo(t *testing.T, plan domain.BuildPlan) {
+	t.Helper()
+	f, err := elf.Open(plan.Binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if syms, err := f.Symbols(); err != nil || len(syms) == 0 {
+		t.Errorf("no symbol table (err = %v): the binary was linked with -s", err)
+	}
+	d, err := f.DWARF()
+	if err != nil {
+		t.Fatalf("no debug information (linked with -w?): %v", err)
+	}
+	optimized, mainFiles := 0, map[string]bool{}
+	r := d.Reader()
+	for {
+		e, err := r.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e == nil {
+			break
+		}
+		if e.Tag != dwarf.TagCompileUnit {
+			r.SkipChildren()
+			continue
+		}
+		// Go の実行環境（runtime など）は、-N を渡してもコンパイラが無視するので、Kubernetes のパッケージだけを見る。
+		name, _ := e.Val(dwarf.AttrName).(string)
+		producer, _ := e.Val(dwarf.AttrProducer).(string)
+		if strings.HasPrefix(name, "k8s.io/") && !strings.Contains(producer, "-N -l") {
+			optimized++
+		}
+		if name == "main" || strings.HasSuffix(name, "/"+plan.Target) {
+			lr, err := d.LineReader(e)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, file := range lr.Files() {
+				if file != nil && strings.HasSuffix(file.Name, "/"+plan.Target+"/"+mainFile(plan.Target)) {
+					mainFiles[file.Name] = true
+				}
+			}
+		}
+		r.SkipChildren()
+	}
+	if optimized > 0 {
+		t.Errorf("%d k8s.io packages were built without -N -l", optimized)
+	}
+	if len(mainFiles) != 1 {
+		t.Fatalf("source files of main.main = %v, want one", mainFiles)
+	}
+	want, err := os.Stat(filepath.Join(plan.Source.Dir, plan.Target, mainFile(plan.Target)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for file := range mainFiles {
+		if fi, err := os.Stat(file); !filepath.IsAbs(file) || err != nil || !os.SameFile(fi, want) {
+			t.Errorf("source file of main.main = %q (err = %v), want an absolute path of the file in %s", file, err, plan.Source.Dir)
+		}
+	}
+}
+
+// mainFile は、cmd/kube-<名前> の main.main があるファイルの名前（cmd/kube-scheduler は scheduler.go）。
+func mainFile(target string) string {
+	return strings.TrimPrefix(path.Base(target), "kube-") + ".go"
 }
 
 // startAPIServer は、つながらない etcd を指す kube-apiserver を起動する。etcd に接続し続け、
