@@ -1,6 +1,10 @@
 import { Alert, Badge, Box, Button, Code, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import { useState } from "react";
 import type { Breakpoint, BreakpointStopped } from "../../gen/ui/v1/ui_pb";
+import { ActionError } from "../../ui/ActionError";
+import { AppModal } from "../../ui/AppModal";
+import { closeWhenDone } from "../../ui/closeWhenDone";
 import { EmptyState } from "../../ui/EmptyState";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons, breakpointStateIcon } from "../../ui/icons";
@@ -22,25 +26,33 @@ import { formatClock } from "../trace/traceView";
 import { StackFrames } from "../values/StackFrames";
 
 /**
- * ブレークポイントを置いて使う部品。ブレークポイントのページと、読む画面の横のパネルの「ブレークポイント」タブで使う。
- * コンポーネントを選んで関数か「ファイル:行」にブレークポイントを置き、止まったらそのコンポーネントのスタックと
- * 引数・ローカル変数を出し、続きを実行する。置いたものは外せる。
+ * ブレークポイントを置いて使う部品。ブレークポイントのページと、読む画面とゴールのページの横のパネルの「ブレークポイント」タブで使う。
+ * 「ブレークポイントを置く」を押すとモーダルが開き、コンポーネントを選んで関数か「ファイル:行」に置く。置けたらモーダルを
+ * 閉じる。置くことは読む前の準備の補足的な操作で、入力が狭い横のパネルで折り返して止まったところを押し下げないよう、
+ * モーダルにする（docs/decisions/0023-goal-driven-reading.md の 7）。止まったところのスタックと引数・ローカル変数、
+ * 置いたものの一覧はパネルに出し、続きの実行と外すこともパネルでする。
  * 止まったことと動き出したことはイベントで届くので、ほかの画面で止まっても、開けばここに出る。
  */
 export function BreakpointTools() {
   const { list, stops, actionError, set, clear, resume } = useBreakpoints();
+  const [adding, { open, close }] = useDisclosure(false);
   const breakpoints = list.state === "loaded" ? list.breakpoints : [];
   return (
     <Stack gap="md">
-      <Text size="sm" c="dimmed">
-        止めたいコンポーネントと位置を選んで置きます。処理がそこを通るとコンポーネントが止まり、スタックと変数を見られます。止まっているあいだ、そのコンポーネントは応答しません。
-      </Text>
-      <SetForm onSet={set} />
-      {actionError ? (
-        <Alert color="danger" aria-label="操作の失敗">
-          {actionError}
-        </Alert>
-      ) : null}
+      <Group>
+        <Button leftSection={<Glyph icon={actionIcons.placeBreakpoint} />} aria-haspopup="dialog" onClick={open}>
+          ブレークポイントを置く
+        </Button>
+      </Group>
+      <AppModal opened={adding} title="ブレークポイントを置く" onClose={close}>
+        <Text size="sm" c="dimmed">
+          止めたいコンポーネントと位置を選んで置きます。処理がそこを通るとコンポーネントが止まり、スタックと変数を見られます。止まっているあいだ、そのコンポーネントは応答しません。
+        </Text>
+        <SetForm onSet={(component, location) => closeWhenDone(set(component, location), close)} />
+        <ActionError message={actionError} />
+      </AppModal>
+      {/* モーダルを開いているあいだは、失敗をモーダルの中に出す。 */}
+      {adding ? null : <ActionError message={actionError} />}
       <StopsSection stops={sortedStops(stops)} breakpoints={breakpoints} onResume={resume} />
       <Title order={2} size="h3">
         置いたブレークポイント
@@ -62,45 +74,37 @@ function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] })
   );
 
   return (
-    <Paper withBorder p="sm" radius="sm">
-      <form aria-label="ブレークポイントを置く" onSubmit={submit}>
-        <Stack gap="xs">
-          <Group gap="sm" align="flex-start" wrap="wrap">
-            <ComponentSelect choice={choice} />
-            <TextInput
-              label="位置"
-              size="xs"
-              style={{ flex: "1 1 28em" }}
-              value={text}
-              placeholder="関数の名前か ファイル:行（例: pkg/controller/deployment/deployment_controller.go:590）"
-              onChange={(e) => setText(e.currentTarget.value)}
-              styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
-              error={
-                inputError ? (
-                  <span role="alert" aria-label="位置の指定の誤り">
-                    {inputError}
-                  </span>
-                ) : undefined
-              }
-              // ボタンを入力の右に並べ、誤りの文は入力の下に出す。
-              inputContainer={(input) => (
-                <Group gap="xs" wrap="nowrap">
-                  <Box style={{ flex: 1 }}>{input}</Box>
-                  <Button
-                    leftSection={<Glyph icon={actionIcons.placeBreakpoint} />}
-                    type="submit"
-                    disabled={busy || selected === ""}
-                  >
-                    置く
-                  </Button>
-                </Group>
-              )}
-            />
-          </Group>
-          <ComponentListError choice={choice} />
-        </Stack>
-      </form>
-    </Paper>
+    <form aria-label="ブレークポイントを置く" onSubmit={submit}>
+      <Stack gap="xs">
+        <ComponentSelect choice={choice} />
+        <TextInput
+          label="位置"
+          size="xs"
+          data-autofocus
+          value={text}
+          placeholder="関数の名前か ファイル:行（例: pkg/controller/deployment/deployment_controller.go:590）"
+          onChange={(e) => setText(e.currentTarget.value)}
+          styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
+          error={
+            inputError ? (
+              <span role="alert" aria-label="位置の指定の誤り">
+                {inputError}
+              </span>
+            ) : undefined
+          }
+        />
+        <Group justify="flex-end">
+          <Button
+            leftSection={<Glyph icon={actionIcons.placeBreakpoint} />}
+            type="submit"
+            disabled={busy || selected === ""}
+          >
+            置く
+          </Button>
+        </Group>
+        <ComponentListError choice={choice} />
+      </Stack>
+    </form>
   );
 }
 

@@ -111,7 +111,9 @@ async function openFinishedTrace(page: Page, traceId: string): Promise<void> {
 /** ブレークポイントのページで、component の location（関数の名前）にブレークポイントを置く。 */
 async function setBreakpoint(page: Page, component: string, location: string): Promise<void> {
   await page.goto("/breakpoints");
-  const form = page.getByRole("form", { name: "ブレークポイントを置く" });
+  // 置くフォームはモーダルの中にある（#526）。
+  await page.getByRole("button", { name: "ブレークポイントを置く" }).click();
+  const form = page.getByRole("dialog").getByRole("form", { name: "ブレークポイントを置く" });
   const select = form.getByLabel("コンポーネント");
   await expect(select.locator("option", { hasText: component })).toHaveCount(1);
   await select.selectOption(component);
@@ -228,7 +230,9 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
   try {
     // 画面で syncDeployment を詳しく記録する関数に指定する（スナップショットを取る回数はデフォルトのまま）。
     await page.goto("/detailed-functions");
-    const form = page.getByRole("form", { name: "詳しく記録する関数を指定する" });
+    // 指定するフォームはモーダルの中にある（#526）。
+    await page.getByRole("button", { name: "関数を指定する" }).click();
+    const form = page.getByRole("dialog").getByRole("form", { name: "詳しく記録する関数を指定する" });
     const select = form.getByLabel("コンポーネント");
     await expect(select.locator("option", { hasText: kcm })).toHaveCount(1);
     await select.selectOption(kcm);

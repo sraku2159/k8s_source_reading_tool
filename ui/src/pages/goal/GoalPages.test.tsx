@@ -145,7 +145,7 @@ describe("GoalPage", () => {
     });
     expect(await screen.findByRole("separator", { name: "横のパネルの幅を変える" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "ブレークポイント" }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("form", { name: "ブレークポイントを置く" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "ブレークポイントを置く" })).toBeTruthy();
     const placed = await screen.findByRole("list", { name: "置いたブレークポイント" });
     expect(within(placed).getByLabelText("ブレークポイント b1").textContent).toContain("kube-scheduler");
 

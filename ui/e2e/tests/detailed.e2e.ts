@@ -9,7 +9,8 @@ test("関数を指定し、スナップショットを取る回数を変えて�
   const errors = collectErrors(page);
   await openAt(page, "/detailed-functions");
   await expect(page.getByText("まだ指定していません。")).toBeVisible();
-  const form = page.getByRole("form", { name: "詳しく記録する関数を指定する" });
+  await page.getByRole("button", { name: "関数を指定する" }).click();
+  const form = page.getByRole("dialog").getByRole("form", { name: "詳しく記録する関数を指定する" });
   await form.getByRole("combobox", { name: "コンポーネント" }).selectOption("kube-controller-manager");
   await expect(form.getByRole("combobox", { name: "スナップショットを取る回数" })).toHaveValue("3");
   await form.getByRole("textbox").fill(syncDeployment);
@@ -18,7 +19,8 @@ test("関数を指定し、スナップショットを取る回数を変えて�
   const item = page.getByRole("listitem", { name: `kube-controller-manager の ${short}` });
   await expect(item).toBeVisible();
   await expect(page.getByRole("status")).toHaveText(`${short} を指定しました。スナップショットを取る回数は 3 です。`);
-  await expect(form.getByRole("textbox")).toHaveValue("");
+  // 指定できたらモーダルを閉じる。
+  await expect(form).toHaveCount(0);
 
   await item.getByRole("combobox", { name: `${short} のスナップショットを取る回数` }).selectOption("10");
   await expect(page.getByText(`${short} のスナップショットを取る回数を 10 にしました。`)).toBeVisible();
@@ -31,7 +33,8 @@ test("関数を指定し、スナップショットを取る回数を変えて�
 test("スタックの関数から開くと、コンポーネントと関数が入っている", async ({ page }) => {
   const params = new URLSearchParams({ component: "kube-controller-manager", function: syncDeployment });
   await openAt(page, `/detailed-functions?${params.toString()}`);
-  const form = page.getByRole("form", { name: "詳しく記録する関数を指定する" });
+  // フレームから開くと、モーダルが開いた状態になる。
+  const form = page.getByRole("dialog").getByRole("form", { name: "詳しく記録する関数を指定する" });
   await expect(form.getByRole("textbox")).toHaveValue(syncDeployment);
   await expect(form.getByRole("combobox", { name: "コンポーネント" })).toHaveValue("kube-controller-manager");
   await form.getByRole("button", { name: "指定する" }).click();

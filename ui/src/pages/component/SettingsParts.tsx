@@ -1,6 +1,7 @@
-import { Alert, Anchor, Button, Group, Modal, Paper, Stack, Switch, Table, Text, TextInput } from "@mantine/core";
+import { Alert, Anchor, Button, Group, Paper, Stack, Switch, Table, Text, TextInput } from "@mantine/core";
 import type { ReactNode } from "react";
 import type { GetComponentSettingsResponse } from "../../gen/ui/v1/ui_pb";
+import { AppModal } from "../../ui/AppModal";
 import { EmptyState } from "../../ui/EmptyState";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
@@ -205,18 +206,9 @@ export function DetailModal({
   children: ReactNode;
 }) {
   return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      title={title}
-      size="lg"
-      centered
-      radius="md"
-      transitionProps={{ transition: "pop", duration: 160 }}
-      styles={{ title: { fontFamily: "var(--mantine-font-family-monospace)", fontWeight: 600 } }}
-    >
-      <Stack gap="md">{children}</Stack>
-    </Modal>
+    <AppModal opened={opened} title={title} onClose={onClose} monospaceTitle>
+      {children}
+    </AppModal>
   );
 }
 
