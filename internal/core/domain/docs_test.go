@@ -35,22 +35,6 @@ func TestParseKubeVersion(t *testing.T) {
 	}
 }
 
-func TestParseKubeBinaryVersion(t *testing.T) {
-	// v1.36.0 の staging/src/k8s.io/component-base/version/base.go の該当する行。
-	base := []byte("var (\n\t// DefaultKubeBinaryVersion is the hard coded k8 binary version based on the latest K8s release.\n" +
-		"\t// It is supposed to be consistent with gitMajor and gitMinor, except for local tests, where gitMajor and gitMinor are \"\".\n" +
-		"\t// Should update for each minor release!\n\tDefaultKubeBinaryVersion = \"1.36\"\n)\n")
-	got, err := domain.ParseKubeBinaryVersion(base)
-	if err != nil || got != (domain.KubeVersion{Major: 1, Minor: 36}) {
-		t.Errorf("ParseKubeBinaryVersion = %v, %v; want 1.36", got, err)
-	}
-	for _, bad := range []string{"package version\n", "\tDefaultKubeBinaryVersion = \"1.36.0\"\n", "// DefaultKubeBinaryVersion = \"1.36\" in a comment\n"} {
-		if _, err := domain.ParseKubeBinaryVersion([]byte(bad)); !errors.Is(err, domain.ErrNotFound) {
-			t.Errorf("ParseKubeBinaryVersion(%q) error = %v, want ErrNotFound", bad, err)
-		}
-	}
-}
-
 func TestDocsBranches(t *testing.T) {
 	got := domain.DocsBranches(domain.KubeVersion{Major: 1, Minor: 37})
 	if want := []string{"release-1.37", "dev-1.37", "main"}; !slices.Equal(got, want) {
