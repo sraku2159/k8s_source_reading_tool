@@ -23,19 +23,41 @@ export function explainTabs(hasFields: boolean): ExplainTab[] {
   return hasFields ? ["overview", "definition", "fields"] : ["overview", "definition"];
 }
 
+/** 定義の位置の1つの候補。path はリポジトリからの相対パス。 */
+export interface DefinitionLink {
+  path: string;
+  line: number;
+}
+
 /**
- * 定義を引いた結果。found は、コンポーネント component の参照先のファイル path の line 行目に定義があること。
- * unavailable は、まだ引けないこと（引く仕組みがない、か、参照先に見つからない）。
+ * 定義を調べた結果。found は、コンポーネント component の参照先の links（確からしい順の候補。空なら見つからなかった）。
+ * unavailable は、調べる仕組みがないこと。notBuilt は、コンポーネントをまだビルドしていないこと。
  */
 export type DefinitionLookup =
-  { state: "found"; component: string; path: string; line: number } | { state: "unavailable" };
+  | { state: "found"; component: string; links: DefinitionLink[] }
+  | { state: "loading" }
+  | { state: "notBuilt"; component: string }
+  | { state: "failed"; message: string }
+  | { state: "unavailable" };
 
-/** まだ引けない定義。 */
+/** 調べる仕組みがない定義。 */
 export const definitionUnavailable: DefinitionLookup = { state: "unavailable" };
 
-/** 定義の位置を、コンポーネントのソースコードのページで開く URL。 */
-export function definitionUrl(found: Extract<DefinitionLookup, { state: "found" }>): string {
-  return componentPagePath(found.component, "code") + codeSearch(parentDir(found.path), found.path, found.line);
+/** API の位置（SourcePosition）の並び（欠けたものは除く）を、定義を調べた結果にする。 */
+export function definitionFound(
+  component: string,
+  positions: readonly ({ path: string; line: bigint } | undefined)[],
+): DefinitionLookup {
+  return {
+    state: "found",
+    component,
+    links: positions.flatMap((p) => (p ? [{ path: p.path, line: Number(p.line) }] : [])),
+  };
+}
+
+/** 定義の位置を、コンポーネント component のソースコードのページで開く URL。 */
+export function definitionUrl(component: string, link: DefinitionLink): string {
+  return componentPagePath(component, "code") + codeSearch(parentDir(link.path), link.path, link.line);
 }
 
 /** フィールドの一覧の1行。path は根からのフィールドの名前を . でつないだもの（配列の要素は [] を付ける）。 */

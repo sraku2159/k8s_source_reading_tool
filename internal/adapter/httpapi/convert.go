@@ -122,7 +122,16 @@ func featureGateSettingToProto(g usecase.FeatureGateSetting) *uiv1.FeatureGateSe
 		Kep:           kepToProto(g.Gate.KEP),
 		Enabled:       g.Enabled,
 		Loaded:        g.Loaded,
+		Definition:    definitionToProto(g.Gate.Definition),
 	}
+}
+
+// definitionToProto は定義の位置を返す。分からない（ゼロ値）なら nil。
+func definitionToProto(p domain.Position) *uiv1.SourcePosition {
+	if p == (domain.Position{}) {
+		return nil
+	}
+	return &uiv1.SourcePosition{Path: p.File, Line: int64(p.Line), Column: int64(p.Column)}
 }
 
 func kepToProto(k *domain.KEP) *uiv1.KEP {

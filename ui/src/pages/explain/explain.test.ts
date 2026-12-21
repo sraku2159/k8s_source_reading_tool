@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { definitionUrl, explainTabs, fieldEntries, fieldTypeLabel } from "./explain";
+import { definitionFound, definitionUrl, explainTabs, fieldEntries, fieldTypeLabel } from "./explain";
 
 describe("explainTabs", () => {
   it("フィールドの木があればフィールドのタブも出す", () => {
@@ -10,9 +10,19 @@ describe("explainTabs", () => {
 
 describe("definitionUrl", () => {
   it("コンポーネントのソースコードのページで、ファイルの行を開く", () => {
-    expect(
-      definitionUrl({ state: "found", component: "kube-apiserver", path: "pkg/features/kube_features.go", line: 30 }),
-    ).toBe("/components/kube-apiserver/code?dir=pkg%2Ffeatures&file=pkg%2Ffeatures%2Fkube_features.go&line=30");
+    expect(definitionUrl("kube-apiserver", { path: "pkg/features/kube_features.go", line: 30 })).toBe(
+      "/components/kube-apiserver/code?dir=pkg%2Ffeatures&file=pkg%2Ffeatures%2Fkube_features.go&line=30",
+    );
+  });
+});
+
+describe("definitionFound", () => {
+  it("位置の並びを候補にし、欠けた位置は除く", () => {
+    expect(definitionFound("kubelet", [{ path: "a.go", line: 3n }, undefined])).toEqual({
+      state: "found",
+      component: "kubelet",
+      links: [{ path: "a.go", line: 3 }],
+    });
   });
 });
 

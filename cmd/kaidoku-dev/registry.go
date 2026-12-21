@@ -199,6 +199,9 @@ var (
 	// featureGateSources と flagDocSources は、詳細ページの設定値と feature gate の一覧（usecase.ComponentSettingsView）に渡す。
 	featureGateSources = newRegistry[port.FeatureGateSource]("featuregatesource")
 	flagDocSources     = newRegistry[port.FlagDocSource]("flagdocsource")
+	// kindDefinitionSources と flagDefinitionSources は、説明パネルの定義のタブ（usecase.NameDefinitions）に渡す。
+	kindDefinitionSources = newRegistry[port.KindDefinitionSource]("kinddefinitionsource")
+	flagDefinitionSources = newRegistry[port.FlagDefinitionSource]("flagdefinitionsource")
 
 	// tracers は、トレースの記録（usecase.Recorder、recording.go）に渡す。-use で選んだときだけ記録を組み立てる
 	// （バックエンドの箱では、選ばずに箱のエージェント越しの実装を使う）。本物の実装は ebpf（Linux だけ）と delve。

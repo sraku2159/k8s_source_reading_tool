@@ -60,6 +60,7 @@ const settings = (init: Init = {}): GetComponentSettingsResponse =>
         enabled: true,
         loaded: true,
         kep: { number: 4222n, title: "CBOR Serializer", url: "https://example.test/kep-4222" },
+        definition: { path: "staging/src/k8s.io/apiserver/pkg/features/kube_features.go", line: 120n, column: 2n },
       },
       { name: "LegacyThing", default: true, stage: "ga", lockToDefault: true, loaded: true },
     ],
@@ -86,6 +87,20 @@ function fakeServer(initial: GetComponentSettingsResponse, rebuildError?: Connec
           throw rebuildError;
         }
         return {};
+      },
+    },
+    sources: {
+      findFlagDefinition: (req) => {
+        expect(req).toMatchObject({ component: "kube-apiserver", name: "profiling" });
+        return {
+          component: "kube-apiserver",
+          links: [
+            {
+              position: { path: "staging/src/k8s.io/apiserver/pkg/server/options/feature.go", line: 64n, column: 18n },
+            },
+            { position: { path: "cmd/kubemark/app/hollow_node.go", line: 9n, column: 3n } },
+          ],
+        };
       },
     },
     watchEvents: feed.watchEvents,
@@ -429,9 +444,19 @@ describe("filtering and the detail of the settings", () => {
     fireEvent.change(dialog.getByRole("textbox", { name: "値を変える" }), { target: { value: "true" } });
     expect((screen.getByRole("textbox", { name: "--profiling の値" }) as HTMLInputElement).value).toBe("true");
     expect(screen.getByLabelText("変えた値").textContent).toContain("1 件の値を変えています。");
-    // 説明の定義のタブ。起動オプションの定義の位置はまだ引けない。
+    // 説明の定義のタブ。参照先のソースで起動オプションを定義した箇所の候補を、確からしい順に出す。
     fireEvent.click(dialog.getByRole("tab", { name: "定義" }));
-    expect(dialog.getByText("定義の場所はまだ調べられません。")).toBeTruthy();
+    const first = await dialog.findByRole("link", {
+      name: "staging/src/k8s.io/apiserver/pkg/server/options/feature.go:64",
+    });
+    expect(first.getAttribute("href")).toBe(
+      "/components/kube-apiserver/code?dir=staging%2Fsrc%2Fk8s.io%2Fapiserver%2Fpkg%2Fserver%2Foptions&file=staging%2Fsrc%2Fk8s.io%2Fapiserver%2Fpkg%2Fserver%2Foptions%2Ffeature.go&line=64",
+    );
+    expect(
+      dialog.getByText(
+        /^kube-apiserver を最後にビルドしたときの参照先のソースで、定義した箇所を探した結果です。.*候補が 2 件あります。確からしい順に並べています。$/,
+      ),
+    ).toBeTruthy();
   });
 
   it("filters the feature gates and opens one in a dialog", async () => {
@@ -448,6 +473,11 @@ describe("filtering and the detail of the settings", () => {
     expect(dialog.getByRole("link", { name: "CBOR Serializer" })).toBeTruthy();
     expect(dialog.getByText("beta")).toBeTruthy();
     fireEvent.click(dialog.getByRole("checkbox", { name: "有効にする" }));
+    fireEvent.click(dialog.getByRole("tab", { name: "定義" }));
+    expect(
+      dialog.getByRole("link", { name: "staging/src/k8s.io/apiserver/pkg/features/kube_features.go:120" }),
+    ).toBeTruthy();
+    fireEvent.click(dialog.getByRole("tab", { name: "概要" }));
     expect(
       (screen.getByRole("checkbox", { name: "CBORServingAndStorage を有効にする" }) as HTMLInputElement).checked,
     ).toBe(false);

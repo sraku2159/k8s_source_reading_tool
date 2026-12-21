@@ -239,6 +239,14 @@ service SourceService {
   // GetLineFeatureGates は、開いたファイルの line 行目が判定している feature gate の、参照先でのデフォルト値、段階、
   // KEP を返す。判定していなければ空を返す。行がファイルの外なら invalid_argument を返す。
   rpc GetLineFeatureGates(GetLineFeatureGatesRequest) returns (GetLineFeatureGatesResponse);
+  // FindKindDefinition は、種類（kind）を定義した Go の型の位置を、kube-apiserver を最後にビルドした参照先で返す
+  // （説明パネルの定義）。Go の型がない種類（CRD）は links を空にする。kube-apiserver をまだビルドしていなければ
+  // not_found を返す。
+  rpc FindKindDefinition(FindKindDefinitionRequest) returns (FindKindDefinitionResponse);
+  // FindFlagDefinition は、component の起動オプション name（先頭の -- を付けない）を定義した箇所の候補を、確からしい
+  // 順に返す（説明パネルの定義）。見つからなければ links を空にする。まだビルドしていないコンポーネントは not_found、
+  // name が空なら invalid_argument を返す。
+  rpc FindFlagDefinition(FindFlagDefinitionRequest) returns (FindFlagDefinitionResponse);
 }
 
 // SourceEditService は、読む画面やエージェントがソースを書き換えた版（docs/decisions/0029-source-edit-versions.md）。
@@ -447,6 +455,8 @@ message FeatureGateSetting {
   optional bool enabled = 6;
   // loaded は、起動時に読み込んだ値。動いていない、または分からなければ持たない。
   optional bool loaded = 7;
+  // definition は、参照先で feature gate の名前を定義した位置（domain.FeatureGate.Definition）。分からなければ持たない。
+  SourcePosition definition = 8;
 }
 
 // KEP は Kubernetes Enhancement Proposal（domain.KEP）。
@@ -1201,6 +1211,25 @@ message FindDefinitionResponse {
   repeated SourceLink links = 1;
 }
 
+message FindKindDefinitionRequest {
+  ObjectKind kind = 1;
+}
+message FindKindDefinitionResponse {
+  // component は、links を開くコンポーネント（OpenSource に渡す）。
+  string component = 1;
+  repeated SourceLink links = 2;
+}
+
+message FindFlagDefinitionRequest {
+  string component = 1;
+  string name = 2;
+}
+message FindFlagDefinitionResponse {
+  // component は、links を開くコンポーネント（OpenSource に渡す）。
+  string component = 1;
+  repeated SourceLink links = 2;
+}
+
 message FindImplementationsRequest {
   string component = 1;
   SourcePosition position = 2;
@@ -1467,4 +1496,6 @@ message FeatureGate {
   bool lock_to_default = 4;
   // kep は、関係する KEP。分からなければ持たない。
   KEP kep = 5;
+  // definition は、参照先で feature gate の名前を定義した位置（domain.FeatureGate.Definition）。分からなければ持たない。
+  SourcePosition definition = 6;
 }

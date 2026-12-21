@@ -203,13 +203,25 @@ describe("SubmitPage", () => {
   });
 
   it("explains the chosen kind beside the editor, with its fields", async () => {
-    renderPage({ objects: fakeObjects().objects });
+    renderPage({
+      objects: fakeObjects().objects,
+      sources: {
+        findKindDefinition: (req) => {
+          expect(req.kind).toMatchObject({ group: "apps", version: "v1", kind: "Deployment" });
+          return {
+            component: "kube-apiserver",
+            links: [{ position: { path: "staging/src/k8s.io/api/apps/v1/types.go", line: 40n, column: 6n } }],
+          };
+        },
+      },
+    });
     expect(await screen.findByText("種類を選ぶと、その種類の説明が出ます。")).toBeTruthy();
     await choose("apps/v1 Deployment");
     await act(async () => {});
     const tabs = screen.getByRole("tablist", { name: "apps/v1 Deployment の説明" });
     fireEvent.click(within(tabs).getByRole("tab", { name: "定義" }));
-    expect(screen.getByText("定義の場所はまだ調べられません。")).toBeTruthy();
+    const link = await screen.findByRole("link", { name: "staging/src/k8s.io/api/apps/v1/types.go:40" });
+    expect(link.getAttribute("href")).toContain("/components/kube-apiserver/code?");
     fireEvent.click(within(tabs).getByRole("tab", { name: "フィールド" }));
     const spec = screen.getByRole("listitem", { name: "spec" });
     expect(within(spec).queryByText("replicas")).toBeNull();
