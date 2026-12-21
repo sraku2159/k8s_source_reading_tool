@@ -18,16 +18,21 @@ import (
 // gopls は PATH から探す。キャッシュ（GOPLSCACHE）は作業用のディレクトリに置き、参照先のあいだで共有する。
 // gopls は参照先を PATH の go コマンドで読むので、参照先が求める Go（.go-version か go.mod）を mise で引き、
 // その GOROOT と PATH を渡す（#389）。バックエンドの箱では、ビルドの箱が共有の置き場に入れた Go を引く。
+// その Go が gopls の受け付けないほど古ければ、PATH の Go（バックエンドの箱ではイメージに入れたもの）で読む（#805）。
 // 作るだけでは gopls を動かさない（最初の問い合わせか Start で起動する）。
 func init() {
 	codeNavigators.Register(gopls.Name, func(env Env) (codeNavigatorFactory, error) {
-		return goplsFactory(filepath.Join(env.WorkDir, "gopls-cache"), os.ReadFile, miseGoRoot, os.Getenv("PATH")), nil
+		dirs := goplsDirs{cache: filepath.Join(env.WorkDir, "gopls-cache"), gopath: filepath.Join(env.WorkDir, "gopls-gopath")}
+		return goplsFactory(dirs, os.ReadFile, goplsGoRoot(miseGoRoot, pathGo), os.Getenv("PATH")), nil
 	})
 }
 
+// goplsDirs は、gopls のために使うディレクトリ。cache は gopls のキャッシュ、gopath は GOPATH モードで読む参照先の GOPATH。
+type goplsDirs struct{ cache, gopath string }
+
 // goplsFactory は、作業ツリー（root）ごとに、その参照先の Go を渡した gopls の Navigator を作る。
 // readFile は作業ツリーのファイルを読み、goRoot は Go の版からその GOROOT を返す。path は今の PATH。
-func goplsFactory(cache string, readFile func(string) ([]byte, error), goRoot func(version string) (string, error), path string) codeNavigatorFactory {
+func goplsFactory(dirs goplsDirs, readFile func(string) ([]byte, error), goRoot func(version string) (string, error), path string) codeNavigatorFactory {
 	return func(root string) (port.CodeNavigator, error) {
 		version, err := rootGoVersion(readFile, root)
 		if err != nil {
@@ -37,7 +42,7 @@ func goplsFactory(cache string, readFile func(string) ([]byte, error), goRoot fu
 		if err != nil {
 			return nil, fmt.Errorf("gopls: Go %s for %s: %w", version, root, err)
 		}
-		return gopls.New(gopls.Config{Root: root, Env: goplsEnv(cache, goroot, path)})
+		return gopls.New(gopls.Config{Root: root, GOPATHDir: dirs.gopath, Env: goplsEnv(dirs.cache, goroot, path)})
 	}
 }
 
@@ -46,6 +51,49 @@ func rootGoVersion(readFile func(string) ([]byte, error), root string) (string, 
 	return domain.ReadGoVersion(func(name string) ([]byte, error) {
 		return readFile(filepath.Join(root, filepath.FromSlash(name)))
 	})
+}
+
+// goplsGoRoot は、参照先の Go のバージョンから、gopls に渡す Go の GOROOT を返す関数を作る。gopls が受け付けるバージョン
+// （gopls.OldestGo から）なら参照先の Go（ofSource）、それより古ければ PATH の Go（fallback）にする。
+func goplsGoRoot(ofSource func(version string) (string, error), fallback func() (goTool, error)) func(string) (string, error) {
+	return func(version string) (string, error) {
+		if domain.CompareGoVersions(version, gopls.OldestGo) >= 0 {
+			return ofSource(version)
+		}
+		g, err := fallback()
+		if err != nil {
+			return "", fmt.Errorf("gopls needs Go %s or later to read this source: %w", gopls.OldestGo, err)
+		}
+		if domain.CompareGoVersions(g.version, gopls.OldestGo) < 0 {
+			return "", fmt.Errorf("gopls needs Go %s or later to read this source, but go in PATH is %s", gopls.OldestGo, g.version)
+		}
+		return g.root, nil
+	}
+}
+
+// goTool は、入っている Go のバージョン（1.27.4 の形）と GOROOT。
+type goTool struct{ version, root string }
+
+// pathGo は、PATH の go コマンドの Go を返す。
+func pathGo() (goTool, error) {
+	cmd := exec.CommandContext(context.Background(), "go", "env", "GOVERSION", "GOROOT")
+	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local")
+	out, err := cmd.Output()
+	if err != nil {
+		return goTool{}, fmt.Errorf("go env: %w", err)
+	}
+	return parseGoEnv(string(out))
+}
+
+// parseGoEnv は、go env GOVERSION GOROOT の出力（1行に1つ）を読む。
+func parseGoEnv(out string) (goTool, error) {
+	version, root, _ := strings.Cut(strings.TrimSpace(out), "\n")
+	v, ok := strings.CutPrefix(version, "go")
+	if !ok || root == "" {
+		return goTool{}, fmt.Errorf("unexpected output of go env GOVERSION GOROOT: %q", out)
+	}
+	v, _, _ = strings.Cut(v, " ") // 「go1.27.4 X:<実験の名前>」の形のことがある
+	return goTool{version: v, root: root}, nil
 }
 
 // goplsEnv は、gopls のプロセスに足す環境変数を返す。参照先の Go を PATH の先頭に置いて GOROOT もそろえ、

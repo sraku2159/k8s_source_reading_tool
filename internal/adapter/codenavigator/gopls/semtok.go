@@ -3,7 +3,6 @@ package gopls
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -163,19 +162,18 @@ func (n *Navigator) Tokens(ctx context.Context, path string) ([]domain.SourceTok
 	if err != nil {
 		return nil, err
 	}
-	abs := filepath.Join(n.root, filepath.FromSlash(file))
 	n.mu.Lock()
 	_, overridden := n.overrides[file]
 	n.mu.Unlock()
 	// SetContent で渡したファイルは、ディスクになくてもよい。
-	if err := n.checkInside(file, abs, overridden); err != nil {
+	if err := n.checkInside(file, overridden); err != nil {
 		return nil, err
 	}
 	s, err := n.ready(ctx)
 	if err != nil {
 		return nil, err
 	}
-	uri, text, err := s.open(abs)
+	uri, text, err := s.open(n.layout.path(file))
 	if err != nil {
 		return nil, err
 	}

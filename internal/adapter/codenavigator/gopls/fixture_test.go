@@ -37,11 +37,42 @@ var 挨拶, msg = Run(), Hello(english{})
 func writeModule(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	files := map[string]string{
+	writeFiles(t, dir, map[string]string{
 		"go.mod":         "module example.com/nav\n\ngo 1.24\n",
 		"nav/nav.go":     navGo,
 		"other/other.go": "package other\n",
+	})
+	return dir
+}
+
+// stagingFile は、writeOldModule の、vendor/ からシンボリックリンクで指すモジュールのファイル。
+const stagingFile = "staging/src/example.com/api/api.go"
+
+// writeOldModule は、navGo のモジュールを、v1.29 以前の Kubernetes の形（go.work がなく、staging のモジュールを vendor/ から
+// シンボリックリンクで指す）で新しいディレクトリに書き、その絶対パスを返す。
+func writeOldModule(t *testing.T) string {
+	t.Helper()
+	dir := writeModule(t)
+	writeFiles(t, dir, map[string]string{
+		"go.mod":                             "module example.com/nav\n\ngo 1.12\n",
+		"staging/src/example.com/api/go.mod": "module example.com/api\n\ngo 1.12\n",
+		stagingFile:                          "package api\n\ntype Pod struct{}\n",
+		"use/use.go":                         "package use\n\nimport \"example.com/api\"\n\nvar P api.Pod\n",
+		"vendor/modules.txt":                 "# example.com/api v0.0.0 => ./staging/src/example.com/api\nexample.com/api\n",
+	})
+	link := filepath.Join(dir, "vendor", "example.com", "api")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
 	}
+	if err := os.Symlink("../../staging/src/example.com/api", link); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// writeFiles は、files（/ 区切りの相対パスから中身）を dir の下に書く。
+func writeFiles(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
 	for name, body := range files {
 		p := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -51,7 +82,6 @@ func writeModule(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	return dir
 }
 
 func pos(line, col int) domain.Position {

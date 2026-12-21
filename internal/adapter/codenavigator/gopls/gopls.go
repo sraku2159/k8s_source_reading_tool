@@ -14,6 +14,8 @@
 //   - gopls は PATH の go コマンドでソースを読み込むので、参照先が求める Go を PATH に置き、GOROOT もその Go に
 //     そろえる。Config.Env で渡す。gopls のキャッシュの場所（GOPLSCACHE）も Config.Env で渡す。
 //
+// 古い参照先は、GOPATH モードで読む（layout.go、#805）。
+//
 // 結果のうち、作業ツリーの外のもの（標準ライブラリ、module cache の中など）は返さない。domain.Position は
 // リポジトリからの相対パスで、ほかのリポジトリを指せないため。Kubernetes の外部の依存は作業ツリーの vendor/ に
 // 解決されるので、作業ツリーの中として返る。
@@ -54,6 +56,9 @@ type Config struct {
 	Env []string
 	// GOOS は gopls の build.env の GOOS。空なら linux。
 	GOOS string
+	// GOPATHDir は、GOPATH モードで読む古い参照先のために、作業ツリーごとの GOPATH（作業ツリーへのシンボリックリンク）を
+	// 作るディレクトリ。その参照先を読まないなら空でよい。
+	GOPATHDir string
 	// BuildTags は gopls の build.buildFlags に渡すビルドタグ。nil なら selinux,notest（Kubernetes のビルドと同じ）。
 	BuildTags []string
 	// Stderr は gopls の標準エラー出力の行き先。nil なら捨てる。
@@ -65,6 +70,8 @@ type Config struct {
 type Navigator struct {
 	cfg  Config
 	root string // シンボリックリンクを解いた Root の絶対パス
+	// layout は、root のファイルを gopls に読ませるパス。
+	layout layout
 
 	mu   sync.Mutex
 	sess *session
@@ -74,6 +81,12 @@ type Navigator struct {
 }
 
 var _ port.CodeNavigator = (*Navigator)(nil)
+
+// OldestGo は、PATH に置く go コマンドのバージョンのうち、gopls v0.24.0 が警告なしで受け付けるいちばん古いもの
+// （https://github.com/golang/tools/blob/gopls/v0.24.0/gopls/internal/util/goversion/goversion.go の Supported）。gopls は、
+// これより古い Go で書かれたソースも、新しい go コマンドで読める
+// （https://github.com/golang/tools/blob/gopls/v0.24.0/gopls/doc/index.md の「Supported Go versions」）。
+const OldestGo = "1.21"
 
 // New は Navigator を作る。gopls はまだ起動しない。
 func New(cfg Config) (*Navigator, error) {
@@ -96,7 +109,11 @@ func New(cfg Config) (*Navigator, error) {
 	if cfg.BuildTags == nil {
 		cfg.BuildTags = []string{"selinux", "notest"}
 	}
-	return &Navigator{cfg: cfg, root: root}, nil
+	l, err := newLayout(root, cfg.GOPATHDir)
+	if err != nil {
+		return nil, fmt.Errorf("gopls: layout of %s: %w", root, err)
+	}
+	return &Navigator{cfg: cfg, root: root, layout: l}, nil
 }
 
 // Start は gopls を起動し、ワークスペースの読み込みが終わるまで待つ。参照先を取得したときに呼んで
@@ -126,8 +143,7 @@ func (n *Navigator) SetContent(ctx context.Context, path string, content []byte)
 	if err != nil {
 		return err
 	}
-	abs := filepath.Join(n.root, filepath.FromSlash(file))
-	if err := n.checkInside(file, abs, true); err != nil {
+	if err := n.checkInside(file, true); err != nil {
 		return err
 	}
 	if _, err := n.ready(ctx); err != nil {
@@ -144,7 +160,27 @@ func (n *Navigator) SetContent(ctx context.Context, path string, content []byte)
 	if n.sess == nil || n.sess.dead() {
 		return nil // 次に起動したときに ready が送る。
 	}
-	return n.sess.set(abs, string(content))
+	return n.setAll(n.sess, file, string(content))
+}
+
+// setAll は、file の中身を text にして、file が見えるすべてのパスで s に伝える。
+func (n *Navigator) setAll(s *session, file, text string) error {
+	for _, abs := range n.layout.paths(file) {
+		if err := s.set(abs, text); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// closeAll は、file が見えるすべてのパスを閉じたことを s に伝える。
+func (n *Navigator) closeAll(s *session, file string) error {
+	for _, abs := range n.layout.paths(file) {
+		if err := s.close(abs); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ClearContent は、SetContent で渡した path の中身を外し、gopls にディスクの中身を読ませ直す。ディスクにない
@@ -163,25 +199,25 @@ func (n *Navigator) ClearContent(ctx context.Context, path string) error {
 		// 動いている gopls がなければ、次に起動したときにディスクの中身を読む。
 		return nil
 	}
-	abs := filepath.Join(n.root, filepath.FromSlash(file))
 	// ディスクにないファイルと、作業ツリーの外を指すようになったファイルは、中身を送らずに閉じる。
-	if err := n.checkInside(file, abs, false); err != nil {
+	if err := n.checkInside(file, false); err != nil {
 		if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrInvalidPath) {
-			return s.close(abs)
+			return n.closeAll(s, file)
 		}
 		return err
 	}
-	b, err := os.ReadFile(abs)
+	b, err := os.ReadFile(filepath.Join(n.root, filepath.FromSlash(file)))
 	if err != nil {
 		return err
 	}
-	return s.set(abs, string(b))
+	return n.setAll(s, file, string(b))
 }
 
 // checkInside は、作業ツリーの中のシンボリックリンクで外のファイルを読まないことを確かめる。ディスクにない
 // ファイルは、allowMissing なら、あるとしたら作業ツリーの中に置かれるとき（宛先のないシンボリックリンクでなく、
 // いちばん近くにあるディレクトリが作業ツリーの中）だけ通す。allowMissing でなければ domain.ErrNotFound を返す。
-func (n *Navigator) checkInside(file, abs string, allowMissing bool) error {
+func (n *Navigator) checkInside(file string, allowMissing bool) error {
+	abs := filepath.Join(n.root, filepath.FromSlash(file))
 	outside := fmt.Errorf("%w: %s points outside the repository", domain.ErrInvalidPath, file)
 	real, err := filepath.EvalSymlinks(abs)
 	if errors.Is(err, os.ErrNotExist) {
@@ -268,7 +304,7 @@ func (n *Navigator) Callers(ctx context.Context, pos domain.Position) ([]domain.
 		}
 		for _, c := range calls {
 			for _, r := range c.FromRanges {
-				if p, ok := s.toPosition(n.root, c.From.URI, r.Start); ok {
+				if p, ok := s.toPosition(n.layout, c.From.URI, r.Start); ok {
 					out = append(out, p)
 				}
 			}
@@ -296,7 +332,7 @@ func (n *Navigator) locations(ctx context.Context, method string, pos domain.Pos
 	}
 	var out []domain.Position
 	for _, l := range locs {
-		if p, ok := s.toPosition(n.root, l.URI, l.Range.Start); ok {
+		if p, ok := s.toPosition(n.layout, l.URI, l.Range.Start); ok {
 			out = append(out, p)
 		}
 	}
@@ -312,19 +348,18 @@ func (n *Navigator) prepare(ctx context.Context, pos domain.Position) (*session,
 	if pos.Line < 1 || pos.Column < 1 {
 		return nil, nil, fmt.Errorf("gopls: position %s:%d:%d: line and column start at 1", file, pos.Line, pos.Column)
 	}
-	abs := filepath.Join(n.root, filepath.FromSlash(file))
 	n.mu.Lock()
 	_, overridden := n.overrides[file]
 	n.mu.Unlock()
 	// SetContent で渡したファイルは、ディスクになくてもよい。
-	if err := n.checkInside(file, abs, overridden); err != nil {
+	if err := n.checkInside(file, overridden); err != nil {
 		return nil, nil, err
 	}
 	s, err := n.ready(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	uri, text, err := s.open(abs)
+	uri, text, err := s.open(n.layout.path(file))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -344,14 +379,14 @@ func (n *Navigator) ready(ctx context.Context) (*session, error) {
 			go func() { _ = s.shutdown() }()
 		}
 		var err error
-		if s, err = startSession(n.cfg, n.root); err != nil {
+		if s, err = startSession(n.cfg, n.layout); err != nil {
 			n.mu.Unlock()
 			return nil, err
 		}
 		n.sess = s
 		// 起動し直した gopls に、SetContent で渡した中身を開き直す。initialize が終わるまで、session がためておく。
 		for file, text := range n.overrides {
-			if err := s.set(filepath.Join(n.root, filepath.FromSlash(file)), text); err != nil {
+			if err := n.setAll(s, file, text); err != nil {
 				n.mu.Unlock()
 				return nil, err
 			}
@@ -385,10 +420,10 @@ type session struct {
 	cache       map[string]string // 結果の位置の変換に読んだファイルの中身（utf-16 のときだけ）
 }
 
-func startSession(cfg Config, root string) (*session, error) {
+func startSession(cfg Config, l layout) (*session, error) {
 	cmd := exec.Command(cfg.Gopls, "serve")
-	cmd.Dir = root
-	cmd.Env = append(os.Environ(), cfg.Env...)
+	cmd.Dir = l.dir
+	cmd.Env = slices.Concat(os.Environ(), cfg.Env, l.env)
 	cmd.Stderr = cfg.Stderr
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -438,7 +473,7 @@ func startSession(cfg Config, root string) (*session, error) {
 		_ = cmd.Wait()
 		close(s.exited)
 	}()
-	go s.initialize(root, settings, func(err error) {
+	go s.initialize(l.dir, settings, func(err error) {
 		s.initErr = err
 		markLoaded()
 	})
@@ -713,12 +748,12 @@ func (s *session) toLSP(text string, line, column int) (lspPosition, error) {
 }
 
 // toPosition は LSP の位置を domain.Position にする。作業ツリーの外のものは ok を false にする。
-func (s *session) toPosition(root, uri string, lp lspPosition) (domain.Position, bool) {
+func (s *session) toPosition(l layout, uri string, lp lspPosition) (domain.Position, bool) {
 	abs, err := uriPath(uri)
 	if err != nil {
 		return domain.Position{}, false
 	}
-	rel, ok := relInside(root, abs)
+	rel, ok := l.file(abs)
 	if !ok {
 		return domain.Position{}, false
 	}

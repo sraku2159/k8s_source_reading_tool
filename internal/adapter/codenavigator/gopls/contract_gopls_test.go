@@ -51,13 +51,44 @@ func TestTokenClassifierContractWithGopls(t *testing.T) {
 	})
 }
 
+// GOPATH モード（v1.29 以前の Kubernetes の形）でも同じ契約を満たす。vendor/ のリンクが指すモジュールの型から、
+// ほかのパッケージの参照を staging/ のパスで返し、SetContent で足した行も数える。
+func TestGOPATHModeWithGopls(t *testing.T) {
+	contract.RunCodeNavigator(t, func(t *testing.T) contract.CodeNavigatorFixture {
+		return contract.CodeNavigatorFixture{Navigator: newReal(t, writeOldModule(t)), Cases: navCases()}
+	})
+	n := newReal(t, writeOldModule(t))
+	c, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	use := domain.Position{File: "use/use.go", Line: 5, Column: 11}
+	references := func(decl domain.Position) {
+		t.Helper()
+		got, err := n.References(c, decl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []domain.Position{decl, use}; !slices.Equal(got, want) {
+			t.Errorf("References(%+v) = %+v, want %+v", decl, got, want)
+		}
+		if got, err := n.Definition(c, use); err != nil || !slices.Equal(got, []domain.Position{decl}) {
+			t.Errorf("Definition(%+v) = %+v, %v; want %+v", use, got, err, decl)
+		}
+	}
+	references(domain.Position{File: stagingFile, Line: 3, Column: 6})
+	if err := n.SetContent(c, stagingFile, []byte("package api\n\n// added\n\ntype Pod struct{}\n")); err != nil {
+		t.Fatal(err)
+	}
+	references(domain.Position{File: stagingFile, Line: 5, Column: 6})
+}
+
 func newReal(t *testing.T, root string, env ...string) *gopls.Navigator {
 	t.Helper()
 	n, err := gopls.New(gopls.Config{
-		Root:   root,
-		Gopls:  os.Getenv("KAIDOKU_GOPLS"),
-		Env:    append([]string{"GOPLSCACHE=" + t.TempDir()}, env...),
-		Stderr: testWriter{t},
+		Root:      root,
+		Gopls:     os.Getenv("KAIDOKU_GOPLS"),
+		GOPATHDir: t.TempDir(),
+		Env:       append([]string{"GOPLSCACHE=" + t.TempDir()}, env...),
+		Stderr:    testWriter{t},
 	})
 	if err != nil {
 		t.Fatal(err)
