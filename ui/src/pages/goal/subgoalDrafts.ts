@@ -31,9 +31,13 @@ interface Chunk {
   steps: Step[];
 }
 
-/** かたまりを1つ以上まとめたもの。1つの下書きになる。 */
+/**
+ * かたまりを1つ以上まとめたもの。1つの下書きになる。roundTrips は kube-apiserver と etcd の往復が続く分をまとめた
+ * もの（mergeRoundTrips）のときに true にする。
+ */
 interface Group {
   chunks: Chunk[];
+  roundTrips?: boolean;
 }
 
 /**
@@ -44,6 +48,13 @@ interface Group {
  */
 const loopWindow = 6;
 
+const apiserver = "kube-apiserver";
+const etcd = "etcd";
+const storage = new Set([apiserver, etcd]);
+
+/** 往復をまとめるのに要る、kube-apiserver から etcd への書き込みの数。1往復だけなら分けたままにする。 */
+const minRoundTrips = 2;
+
 const keyOf = (c: Chunk) => `${c.entry ?? ""}\u0000${c.component}`;
 
 /**
@@ -52,7 +63,9 @@ const keyOf = (c: Chunk) => `${c.entry ?? ""}\u0000${c.component}`;
  * 2. ほかのコンポーネントのステップから関連付け（Link）が入ってくるステップで区切り、かたまりにする。
  * 3. 同じ受け渡しが loopWindow のうちにまた出て、2つのかたまりが同じ処理から分かれたもの（入ってきた関連付けの元が
  *    同じまとまりにある）なら、そのあいだのかたまりを1つにまとめる（groupLoops）。
- * 4. まとまりごとに1つの下書きにする。見出しは、受け渡しの元のコンポーネントと、まとまりに出てくるコンポーネントを
+ * 4. kube-apiserver と etcd のあいだの受け渡しだけのまとまりが続き、kube-apiserver から etcd への書き込みが
+ *    minRoundTrips 回以上あれば、それらを1つにまとめる（mergeRoundTrips）。
+ * 5. まとまりごとに1つの下書きにする。見出しは、受け渡しの元のコンポーネントと、まとまりに出てくるコンポーネントを
  *    出てきた順に「 → 」でつなぐ。説明は、まとまりの最初のステップの説明で、なければ「コンポーネント: 関数名」。
  */
 export function draftSubgoals(trace: Trace, describe: DescribeStep): SubgoalDraft[] {
@@ -95,7 +108,7 @@ export function draftSubgoals(trace: Trace, describe: DescribeStep): SubgoalDraf
     const prev = entry === undefined ? within.get(step.id) : undefined;
     originOf.set(step.id, (prev === undefined ? undefined : originOf.get(prev)) ?? chunks.length - 1);
   }
-  return groupLoops(chunks).map((g) => toDraft(g, describe));
+  return mergeRoundTrips(groupLoops(chunks)).map((g) => toDraft(g, describe));
 }
 
 /**
@@ -141,13 +154,46 @@ function groupLoops(chunks: readonly Chunk[]): Group[] {
   return groups.map((g) => ({ chunks: g.map((c) => chunks[c]) }));
 }
 
+/**
+ * まとまりの受け渡しがどれも kube-apiserver と etcd のあいだのものか。トレースの最初のかたまりを含むまとまりは、
+ * 入ってきた受け渡しがないので当たらない。
+ */
+const isStorageOnly = (g: Group) =>
+  g.chunks.every((c) => c.entry !== undefined && storage.has(c.entry) && storage.has(c.component));
+
+const storageWrites = (groups: readonly Group[]) =>
+  groups.flatMap((g) => g.chunks).filter((c) => c.entry === apiserver && c.component === etcd).length;
+
+/**
+ * kube-apiserver と etcd の往復が続く分を1つのまとまりにする。kube-apiserver と etcd のあいだの受け渡しだけの
+ * まとまりが並ぶところで、kube-apiserver から etcd への書き込みが minRoundTrips 回以上あれば、並んだまとまりを
+ * 1つにまとめる。ステータスの書き戻しなどで1往復ずつの下書きが何十件も並ぶと、読む単位として
+ * 多すぎるため（#756）。ほかのコンポーネントの受け渡しをはさむ往復どうしはまとめない。
+ */
+function mergeRoundTrips(groups: readonly Group[]): Group[] {
+  const runs: Group[][] = [];
+  for (const group of groups) {
+    const last = runs.at(-1);
+    if (last !== undefined && isStorageOnly(group) && isStorageOnly(last[0])) {
+      last.push(group);
+    } else {
+      runs.push([group]);
+    }
+  }
+  return runs.flatMap((run) =>
+    run.length > 1 && storageWrites(run) >= minRoundTrips
+      ? [{ chunks: run.flatMap((g) => g.chunks), roundTrips: true }]
+      : run,
+  );
+}
+
 function toDraft(group: Group, describe: DescribeStep): SubgoalDraft {
   const [head] = group.chunks;
   const names = [head.entry, ...group.chunks.map((c) => c.component)].filter((n): n is string => n !== undefined);
   const first = head.steps[0];
   const last = group.chunks.at(-1)?.steps.at(-1) ?? first;
   return {
-    title: [...new Set(names)].join(" → "),
+    title: group.roundTrips ? `${apiserver} ↔ ${etcd}` : [...new Set(names)].join(" → "),
     description: describe(first).trim() || `${first.component}: ${shortFunction(first.function)}`,
     from: first.id,
     to: last.id,

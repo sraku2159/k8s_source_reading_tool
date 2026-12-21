@@ -159,6 +159,30 @@ const statusUpdates = [
   "kube-apiserver → etcd",
 ];
 
+/**
+ * kube-apiserver が受け取った1つの書き込みのあと、kube-apiserver と etcd の往復が times 回続いてから、
+ * kube-controller-manager が気づくトレース。ステータスの書き戻しが続くときの形。
+ */
+function roundTrips(times: number) {
+  const steps: [string, string, string][] = [];
+  const links: [string, string][] = [];
+  const add = (component: string, probe: string, from?: string) => {
+    const id = `s${steps.length + 1}`;
+    steps.push([id, component, probe]);
+    if (from !== undefined) {
+      links.push([from, id]);
+    }
+    return id;
+  };
+  let at = add(api, "apiserver-create");
+  for (let i = 0; i < times; i++) {
+    const notify = add("etcd", "etcd-watch-notify", add("etcd", "etcd-txn-recv", add(api, "apiserver-etcd-write", at)));
+    at = add(api, "apiserver-etcd-watch-recv", notify);
+  }
+  add(kcm, "kcm-deployment-add-event", at);
+  return trace(steps, links);
+}
+
 describe("draftSubgoals", () => {
   it("splits a trace where a link crosses components, and merges the interleaved Pod writes", () => {
     const drafts = draftSubgoals(deployment, describeStep);
@@ -212,6 +236,31 @@ describe("draftSubgoals", () => {
       "etcd → kube-apiserver",
       "kube-apiserver → kube-controller-manager",
       "kube-controller-manager → kube-apiserver",
+      "kube-apiserver → etcd",
+      "etcd → kube-apiserver",
+      "kube-apiserver → kube-controller-manager",
+    ]);
+  });
+
+  it("merges the round trips between kube-apiserver and etcd that come one after another", () => {
+    // 1往復ずつの下書きが何十件も並ぶと、読む単位として多すぎる（#756）。
+    expect(draftSubgoals(roundTrips(20), describeStep).map((d) => [d.title, d.from, d.to])).toEqual([
+      ["kube-apiserver", "s1", "s2"],
+      ["kube-apiserver ↔ etcd", "s3", "s81"],
+      ["kube-apiserver → kube-controller-manager", "s82", "s82"],
+    ]);
+    // まとめた下書きの説明も、範囲の最初のステップの説明にする。
+    expect(draftSubgoals(roundTrips(2), describeStep)[1]).toEqual({
+      title: "kube-apiserver ↔ etcd",
+      description: "etcd が Txn を受け取る。",
+      from: "s3",
+      to: "s9",
+    });
+  });
+
+  it("keeps a single round trip between kube-apiserver and etcd apart", () => {
+    expect(draftSubgoals(roundTrips(1), describeStep).map((d) => d.title)).toEqual([
+      "kube-apiserver",
       "kube-apiserver → etcd",
       "etcd → kube-apiserver",
       "kube-apiserver → kube-controller-manager",
