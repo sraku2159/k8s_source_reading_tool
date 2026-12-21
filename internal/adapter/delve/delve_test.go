@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-delve/delve/service/api"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcepath"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -140,7 +141,7 @@ func TestConvertValue(t *testing.T) {
 }
 
 func TestConvertFrames(t *testing.T) {
-	frames := convertFrames("/src/kubernetes", []api.Stackframe{
+	frames := convertFrames(sourcepath.NewTree("/src/kubernetes/main.go", nil), []api.Stackframe{
 		{Location: api.Location{File: "/src/kubernetes/pkg/controller/deployment/deployment_controller.go", Line: 10, Function: &api.Function{Name_: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment"}}},
 		{Location: api.Location{File: "/usr/local/go/src/runtime/asm_amd64.s", Line: 1}},
 	})

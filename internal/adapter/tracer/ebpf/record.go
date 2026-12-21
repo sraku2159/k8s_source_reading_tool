@@ -18,11 +18,11 @@ type frameResolver interface {
 	PCToFrame(pc uint64) (binfo.Frame, bool)
 }
 
-// stack は記録のスタックを関数とソースの位置に直す。bias は実行時の番地からバイナリの番地を引く差、root は
-// ソースのパスを相対にする基準。
-func stack(rec uprobe.Record, st site, bias uint64, root string, r frameResolver) []domain.Frame {
-	frames := resolveFrames(stackPCs(rec, st.pushAt), bias, root, r)
-	return withInlinedCalls(withProbeFrame(frames, st.probe), st.inlined, root)
+// stack は記録のスタックを関数とソースの位置に直す。bias は実行時の番地からバイナリの番地を引く差、tree は
+// ソースのパスとリポジトリからの相対パスの対応。
+func stack(rec uprobe.Record, st site, bias uint64, tree sourcepath.Tree, r frameResolver) []domain.Frame {
+	frames := resolveFrames(stackPCs(rec, st.pushAt), bias, tree, r)
+	return withInlinedCalls(withProbeFrame(frames, st.probe), st.inlined, tree)
 }
 
 // stackPCs は、記録のスタックの番地を観測した番地から順に返す。入口と戻りでは、フレームポインタをたどった
@@ -42,7 +42,7 @@ func stackPCs(rec uprobe.Record, pushAt bool) []uint64 {
 
 // resolveFrames は実行時の番地を関数と行に直す。2段目からは戻り番地（呼び出しの次の命令）なので、1つ前の番地で
 // 呼び出しの命令の行にする。分からない番地は空の段にする。
-func resolveFrames(pcs []uint64, bias uint64, root string, r frameResolver) []domain.Frame {
+func resolveFrames(pcs []uint64, bias uint64, tree sourcepath.Tree, r frameResolver) []domain.Frame {
 	frames := make([]domain.Frame, 0, len(pcs))
 	for i, pc := range pcs {
 		addr := pc - bias
@@ -50,7 +50,7 @@ func resolveFrames(pcs []uint64, bias uint64, root string, r frameResolver) []do
 			addr--
 		}
 		fr, _ := r.PCToFrame(addr)
-		frames = append(frames, domain.Frame{Function: fr.Function, File: sourcepath.Rel(root, fr.File), Line: fr.Line})
+		frames = append(frames, domain.Frame{Function: fr.Function, File: tree.Rel(fr.File), Line: fr.Line})
 	}
 	return frames
 }
@@ -68,13 +68,13 @@ func withProbeFrame(frames []domain.Frame, p domain.Probe) []domain.Frame {
 
 // withInlinedCalls は、埋め込まれた箇所に付けた観測のとき、埋め込んだ側の段（入れ子なら内側から順に）を2段目
 // から足した新しい並びを返す。番地は呼び出し側の本体にあるので、その先はいちばん外の本体の呼び出し元。
-func withInlinedCalls(frames []domain.Frame, in *binfo.InlinedSite, root string) []domain.Frame {
+func withInlinedCalls(frames []domain.Frame, in *binfo.InlinedSite, tree sourcepath.Tree) []domain.Frame {
 	if in == nil {
 		return frames
 	}
 	calls := make([]domain.Frame, len(in.Calls))
 	for i, c := range in.Calls {
-		calls[i] = domain.Frame{Function: c.Function, File: sourcepath.Rel(root, c.File), Line: c.Line}
+		calls[i] = domain.Frame{Function: c.Function, File: tree.Rel(c.File), Line: c.Line}
 	}
 	return slices.Concat(frames[:1], calls, frames[1:])
 }

@@ -36,7 +36,7 @@ type session struct {
 	bin     *binfo.Binary
 	objs    *uprobe.Objects
 	how     uprobe.Method
-	root    string
+	tree    sourcepath.Tree
 	bias    uint64
 	spaces  space.Classifier // 値の空間を決める
 	mem     io.Closer        // spaces が読む対象のメモリ。Detach で閉じる
@@ -137,8 +137,8 @@ func (s *session) resolveFile(p domain.Probe) (string, error) {
 	if err != nil || file != p.File {
 		return "", fmt.Errorf("ebpf: probe %q: file %q must be a clean path relative to the repository: %w", p.ID, p.File, domain.ErrInvalidArgument)
 	}
-	want := sourcepath.Abs(s.root, file)
-	matches := s.bin.SourceFiles(file)
+	want := s.tree.Abs(file)
+	matches := s.bin.SourceFiles(s.tree.Built(file))
 	for _, m := range matches {
 		if m == want {
 			return m, nil
@@ -403,7 +403,7 @@ func (s *session) event(rec uprobe.Record) (domain.Event, bool) {
 		Component: s.process.Component,
 		Function:  p.Function,
 		Time:      time.Unix(0, int64(rec.Time)+s.clock),
-		Stack:     stack(rec, st, s.bias, s.root, s.bin),
+		Stack:     stack(rec, st, s.bias, s.tree, s.bin),
 		Extracted: extractedByName(p.Extract, extracted),
 	}
 	// 値は観測した関数のフレームだけ（0009 の案A）。DetailFull でも呼び出し元のフレームの値は記録しない。
