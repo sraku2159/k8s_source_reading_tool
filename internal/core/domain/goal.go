@@ -11,7 +11,7 @@ import (
 type GoalID string
 
 // Goal は、読み手が確かめたいこと（docs/decisions/0023-goal-driven-reading.md の 1、置き場は 0031）。
-// ブレークポイントとスナップショットはゴールごとに持つ（0023 の 6）。
+// ブレークポイント、観測する箇所、スナップショットはゴールごとに持つ（0023 の 6）。
 type Goal struct {
 	ID GoalID
 	// Title はゴールの文。空白だけにはできない。
@@ -34,6 +34,8 @@ type Goal struct {
 	Breakpoints []GoalBreakpoint
 	// Snapshots は、このゴールで取ったスナップショット。足した順に持つ。
 	Snapshots []SnapshotID
+	// Probes は、このゴールで組み込みの観測する箇所に重ねる内容。
+	Probes GoalProbes
 	// CreatedAt と UpdatedAt は置き場が決める。
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -86,6 +88,7 @@ func (g Goal) Clone() Goal {
 	g.StepNotes = slices.Clone(g.StepNotes)
 	g.Breakpoints = slices.Clone(g.Breakpoints)
 	g.Snapshots = slices.Clone(g.Snapshots)
+	g.Probes = g.Probes.Clone()
 	return g
 }
 
@@ -112,7 +115,10 @@ func (g Goal) Validate() error {
 	if err := validateStepNotes(g.StepNotes); err != nil {
 		return err
 	}
-	return validateGoalBreakpoints(g.Breakpoints)
+	if err := validateGoalBreakpoints(g.Breakpoints); err != nil {
+		return err
+	}
+	return g.Probes.Validate()
 }
 
 func uniqueIDs[T ~string](what string, ids []T) error {
@@ -161,6 +167,77 @@ func validateGoalBreakpoints(bps []GoalBreakpoint) error {
 			return fmt.Errorf("goal has the breakpoint %+v in %s twice: %w", b.Location, b.Component, ErrInvalidArgument)
 		}
 		seen[b] = true
+	}
+	return nil
+}
+
+// GoalProbes は、ゴールで組み込みの観測する箇所の定義（port.ProbeCatalog）に重ねる内容（docs/decisions/0031-goal-store.md の
+// 「観測する箇所をゴールごとに持つ形」の案2）。足した定義はまるごと、外した組み込みの定義は ID だけを持ち、組み込みの定義
+// そのものは持たない。組み込みの定義の直しは、どのゴールにも届く。ゼロ値は何も重ねないこと。
+type GoalProbes struct {
+	// Added は、足した定義。同じコンポーネントで同じ ID の定義は1つだけ。組み込みと同じ ID なら、組み込みの代わりになる。
+	Added []AddedProbe
+	// Removed は、外した組み込みの定義。同じものは1つだけ。ツールを新しくして組み込みからなくなった ID も残す。
+	Removed []ProbeRef
+}
+
+// AddedProbe は、使う人が足した観測する箇所の定義。
+type AddedProbe struct {
+	Probe Probe
+	// Commit は、行を観測する定義を書いたときのソースの版（コミット）。行は版で変わるので、そのコミットのときだけ使う。
+	// 行を観測しない定義では空にする。
+	Commit string
+}
+
+// ProbeRef は、コンポーネントの中の1つの観測する箇所を指す。
+type ProbeRef struct {
+	Component ComponentName
+	ID        ProbeID
+}
+
+// Ref は、足した定義を指す ProbeRef を返す。
+func (a AddedProbe) Ref() ProbeRef { return ProbeRef{a.Probe.Component, a.Probe.ID} }
+
+// IsZero は、何も重ねていないかを返す。
+func (p GoalProbes) IsZero() bool { return len(p.Added) == 0 && len(p.Removed) == 0 }
+
+// Clone は、足した定義の取り出す式まで写したものを返す。
+func (p GoalProbes) Clone() GoalProbes {
+	added := slices.Clone(p.Added)
+	for i := range added {
+		added[i].Probe.Extract = slices.Clone(added[i].Probe.Extract)
+	}
+	return GoalProbes{Added: added, Removed: slices.Clone(p.Removed)}
+}
+
+// Validate は、足した定義が Probe.Validate を満たし、行を観測する定義だけがコミットを持ち、同じ定義と同じ外した ID が
+// 2回ないことを確かめる。満たさなければ ErrInvalidArgument を包んで返す。
+func (p GoalProbes) Validate() error {
+	added := make(map[ProbeRef]bool, len(p.Added))
+	for _, a := range p.Added {
+		if err := a.Probe.Validate(); err != nil {
+			return fmt.Errorf("goal probe: %w", err)
+		}
+		line := a.Probe.Point() == ProbeLine
+		switch {
+		case line && a.Commit == "":
+			return fmt.Errorf("goal probe %s %s observes a line, but has no commit: %w", a.Probe.Component, a.Probe.ID, ErrInvalidArgument)
+		case !line && a.Commit != "":
+			return fmt.Errorf("goal probe %s %s does not observe a line, but has commit %s: %w", a.Probe.Component, a.Probe.ID, a.Commit, ErrInvalidArgument)
+		case added[a.Ref()]:
+			return fmt.Errorf("goal has probe %s %s twice: %w", a.Probe.Component, a.Probe.ID, ErrInvalidArgument)
+		}
+		added[a.Ref()] = true
+	}
+	removed := make(map[ProbeRef]bool, len(p.Removed))
+	for _, r := range p.Removed {
+		switch {
+		case r.Component == "" || r.ID == "":
+			return fmt.Errorf("removed goal probe %q %q needs a component and an ID: %w", r.Component, r.ID, ErrInvalidArgument)
+		case removed[r]:
+			return fmt.Errorf("goal removes probe %s %s twice: %w", r.Component, r.ID, ErrInvalidArgument)
+		}
+		removed[r] = true
 	}
 	return nil
 }

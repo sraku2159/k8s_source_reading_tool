@@ -37,6 +37,51 @@ message Goal {
   google.protobuf.Timestamp updated_at = 15;
   // seq は、ゴールを最後に書いた順の番号。updated_at が同じゴールを並べるのに使う。
   int64 seq = 16;
+  // probes は、このゴールで組み込みの観測する箇所に重ねる内容（domain.GoalProbes、0031 の「観測する箇所をゴールごとに
+  // 持つ形」の案2）。何も重ねないゴールでは書かない。足すだけの項目なので版は 1 のまま。
+  Probes probes = 17;
+}
+
+// Probes は、組み込みの観測する箇所の定義に重ねる内容（domain.GoalProbes）。組み込みの定義そのものは持たない。
+message Probes {
+  // added は、足した定義。
+  repeated AddedProbe added = 1;
+  // removed は、外した組み込みの定義。
+  repeated ProbeRef removed = 2;
+}
+
+// AddedProbe は、使う人が足した観測する箇所の定義（domain.AddedProbe）。
+message AddedProbe {
+  string id = 1;
+  string component = 2;
+  // function は関数のシンボル。行や戻りを観測するときも、その行や戻りを含む関数のシンボル。
+  string function = 3;
+  // file と line は、関数の中の行を観測するときの位置。file はリポジトリからの相対パス、line は1から数える。
+  string file = 4;
+  int32 line = 5;
+  // return は、関数の戻りを観測すること。
+  bool return = 6;
+  // detail は記録の詳しさ（"step" か "full"）。
+  string detail = 7;
+  // condition は観測する条件の式。空なら常に観測する。
+  string condition = 8;
+  repeated ProbeExtraction extract = 9;
+  string step_kind = 10;
+  string description = 11;
+  // commit は、行を観測する定義を書いたときのソースの版。行を観測しない定義では書かない。
+  string commit = 12;
+}
+
+// ProbeExtraction は、関連付けのために取り出す値の式（domain.Extraction）。
+message ProbeExtraction {
+  string name = 1;
+  string expr = 2;
+}
+
+// ProbeRef は、コンポーネントの中の1つの観測する箇所（domain.ProbeRef）。
+message ProbeRef {
+  string component = 1;
+  string id = 2;
 }
 
 // Subgoal はゴールの中の小さな区切り（domain.Subgoal）。

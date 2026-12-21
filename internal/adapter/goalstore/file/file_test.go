@@ -54,7 +54,18 @@ func TestConvertRoundTrip(t *testing.T) {
 		StepNotes:   []domain.StepNote{{Trace: "t1", Step: "s1", Note: "x"}},
 		Breakpoints: []domain.GoalBreakpoint{{Component: "kube-scheduler", Location: domain.Location{File: "a.go", Line: 3, Function: "f"}}},
 		Snapshots:   []domain.SnapshotID{"snap"},
-		CreatedAt:   at, UpdatedAt: at,
+		Probes: domain.GoalProbes{
+			Added: []domain.AddedProbe{{
+				Probe: domain.Probe{
+					ID: "p1", Component: "kube-scheduler", Function: "f", File: "a.go", Line: 3, Return: false,
+					Detail: domain.DetailFull, Condition: "x == 1", Extract: []domain.Extraction{{Name: "k", Expr: "key"}},
+					StepKind: "k", Description: "d",
+				},
+				Commit: "abc",
+			}, {Probe: domain.Probe{ID: "p2", Component: "kube-scheduler", Function: "g", Return: true, Detail: domain.DetailStep, StepKind: "r"}}},
+			Removed: []domain.ProbeRef{{Component: "kube-scheduler", ID: "builtin"}},
+		},
+		CreatedAt: at, UpdatedAt: at,
 	}
 	if got := fromProto(toProto(g, 7)); !reflect.DeepEqual(got, g) {
 		t.Fatalf("fromProto(toProto(g)) = %+v, want %+v", got, g)
@@ -66,6 +77,10 @@ func TestConvertRoundTrip(t *testing.T) {
 	}
 	if got := fromProto(toProto(open, 1)); got.Closed() {
 		t.Fatalf("fromProto of an open goal = closed at %v", got.ClosedAt)
+	}
+	open.Probes = domain.GoalProbes{}
+	if m := toProto(open, 1); m.Probes != nil {
+		t.Fatalf("toProto of a goal without probes has probes %v, want none", m.Probes)
 	}
 }
 

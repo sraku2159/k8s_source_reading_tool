@@ -56,7 +56,10 @@ type Goal struct {
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	// seq は、ゴールを最後に書いた順の番号。updated_at が同じゴールを並べるのに使う。
-	Seq           int64 `protobuf:"varint,16,opt,name=seq,proto3" json:"seq,omitempty"`
+	Seq int64 `protobuf:"varint,16,opt,name=seq,proto3" json:"seq,omitempty"`
+	// probes は、このゴールで組み込みの観測する箇所に重ねる内容（domain.GoalProbes、0031 の「観測する箇所をゴールごとに
+	// 持つ形」の案2）。何も重ねないゴールでは書かない。足すだけの項目なので版は 1 のまま。
+	Probes        *Probes `protobuf:"bytes,17,opt,name=probes,proto3" json:"probes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -203,6 +206,313 @@ func (x *Goal) GetSeq() int64 {
 	return 0
 }
 
+func (x *Goal) GetProbes() *Probes {
+	if x != nil {
+		return x.Probes
+	}
+	return nil
+}
+
+// Probes は、組み込みの観測する箇所の定義に重ねる内容（domain.GoalProbes）。組み込みの定義そのものは持たない。
+type Probes struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// added は、足した定義。
+	Added []*AddedProbe `protobuf:"bytes,1,rep,name=added,proto3" json:"added,omitempty"`
+	// removed は、外した組み込みの定義。
+	Removed       []*ProbeRef `protobuf:"bytes,2,rep,name=removed,proto3" json:"removed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Probes) Reset() {
+	*x = Probes{}
+	mi := &file_goal_v1_goal_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Probes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Probes) ProtoMessage() {}
+
+func (x *Probes) ProtoReflect() protoreflect.Message {
+	mi := &file_goal_v1_goal_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Probes.ProtoReflect.Descriptor instead.
+func (*Probes) Descriptor() ([]byte, []int) {
+	return file_goal_v1_goal_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Probes) GetAdded() []*AddedProbe {
+	if x != nil {
+		return x.Added
+	}
+	return nil
+}
+
+func (x *Probes) GetRemoved() []*ProbeRef {
+	if x != nil {
+		return x.Removed
+	}
+	return nil
+}
+
+// AddedProbe は、使う人が足した観測する箇所の定義（domain.AddedProbe）。
+type AddedProbe struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Component string                 `protobuf:"bytes,2,opt,name=component,proto3" json:"component,omitempty"`
+	// function は関数のシンボル。行や戻りを観測するときも、その行や戻りを含む関数のシンボル。
+	Function string `protobuf:"bytes,3,opt,name=function,proto3" json:"function,omitempty"`
+	// file と line は、関数の中の行を観測するときの位置。file はリポジトリからの相対パス、line は1から数える。
+	File string `protobuf:"bytes,4,opt,name=file,proto3" json:"file,omitempty"`
+	Line int32  `protobuf:"varint,5,opt,name=line,proto3" json:"line,omitempty"`
+	// return は、関数の戻りを観測すること。
+	Return bool `protobuf:"varint,6,opt,name=return,proto3" json:"return,omitempty"`
+	// detail は記録の詳しさ（"step" か "full"）。
+	Detail string `protobuf:"bytes,7,opt,name=detail,proto3" json:"detail,omitempty"`
+	// condition は観測する条件の式。空なら常に観測する。
+	Condition   string             `protobuf:"bytes,8,opt,name=condition,proto3" json:"condition,omitempty"`
+	Extract     []*ProbeExtraction `protobuf:"bytes,9,rep,name=extract,proto3" json:"extract,omitempty"`
+	StepKind    string             `protobuf:"bytes,10,opt,name=step_kind,json=stepKind,proto3" json:"step_kind,omitempty"`
+	Description string             `protobuf:"bytes,11,opt,name=description,proto3" json:"description,omitempty"`
+	// commit は、行を観測する定義を書いたときのソースの版。行を観測しない定義では書かない。
+	Commit        string `protobuf:"bytes,12,opt,name=commit,proto3" json:"commit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AddedProbe) Reset() {
+	*x = AddedProbe{}
+	mi := &file_goal_v1_goal_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddedProbe) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddedProbe) ProtoMessage() {}
+
+func (x *AddedProbe) ProtoReflect() protoreflect.Message {
+	mi := &file_goal_v1_goal_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AddedProbe.ProtoReflect.Descriptor instead.
+func (*AddedProbe) Descriptor() ([]byte, []int) {
+	return file_goal_v1_goal_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *AddedProbe) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AddedProbe) GetComponent() string {
+	if x != nil {
+		return x.Component
+	}
+	return ""
+}
+
+func (x *AddedProbe) GetFunction() string {
+	if x != nil {
+		return x.Function
+	}
+	return ""
+}
+
+func (x *AddedProbe) GetFile() string {
+	if x != nil {
+		return x.File
+	}
+	return ""
+}
+
+func (x *AddedProbe) GetLine() int32 {
+	if x != nil {
+		return x.Line
+	}
+	return 0
+}
+
+func (x *AddedProbe) GetReturn() bool {
+	if x != nil {
+		return x.Return
+	}
+	return false
+}
+
+func (x *AddedProbe) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *AddedProbe) GetCondition() string {
+	if x != nil {
+		return x.Condition
+	}
+	return ""
+}
+
+func (x *AddedProbe) GetExtract() []*ProbeExtraction {
+	if x != nil {
+		return x.Extract
+	}
+	return nil
+}
+
+func (x *AddedProbe) GetStepKind() string {
+	if x != nil {
+		return x.StepKind
+	}
+	return ""
+}
+
+func (x *AddedProbe) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *AddedProbe) GetCommit() string {
+	if x != nil {
+		return x.Commit
+	}
+	return ""
+}
+
+// ProbeExtraction は、関連付けのために取り出す値の式（domain.Extraction）。
+type ProbeExtraction struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Expr          string                 `protobuf:"bytes,2,opt,name=expr,proto3" json:"expr,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProbeExtraction) Reset() {
+	*x = ProbeExtraction{}
+	mi := &file_goal_v1_goal_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProbeExtraction) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProbeExtraction) ProtoMessage() {}
+
+func (x *ProbeExtraction) ProtoReflect() protoreflect.Message {
+	mi := &file_goal_v1_goal_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProbeExtraction.ProtoReflect.Descriptor instead.
+func (*ProbeExtraction) Descriptor() ([]byte, []int) {
+	return file_goal_v1_goal_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ProbeExtraction) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ProbeExtraction) GetExpr() string {
+	if x != nil {
+		return x.Expr
+	}
+	return ""
+}
+
+// ProbeRef は、コンポーネントの中の1つの観測する箇所（domain.ProbeRef）。
+type ProbeRef struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Component     string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProbeRef) Reset() {
+	*x = ProbeRef{}
+	mi := &file_goal_v1_goal_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProbeRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProbeRef) ProtoMessage() {}
+
+func (x *ProbeRef) ProtoReflect() protoreflect.Message {
+	mi := &file_goal_v1_goal_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProbeRef.ProtoReflect.Descriptor instead.
+func (*ProbeRef) Descriptor() ([]byte, []int) {
+	return file_goal_v1_goal_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ProbeRef) GetComponent() string {
+	if x != nil {
+		return x.Component
+	}
+	return ""
+}
+
+func (x *ProbeRef) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
 // Subgoal はゴールの中の小さな区切り（domain.Subgoal）。
 type Subgoal struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -217,7 +527,7 @@ type Subgoal struct {
 
 func (x *Subgoal) Reset() {
 	*x = Subgoal{}
-	mi := &file_goal_v1_goal_proto_msgTypes[1]
+	mi := &file_goal_v1_goal_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -229,7 +539,7 @@ func (x *Subgoal) String() string {
 func (*Subgoal) ProtoMessage() {}
 
 func (x *Subgoal) ProtoReflect() protoreflect.Message {
-	mi := &file_goal_v1_goal_proto_msgTypes[1]
+	mi := &file_goal_v1_goal_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -242,7 +552,7 @@ func (x *Subgoal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Subgoal.ProtoReflect.Descriptor instead.
 func (*Subgoal) Descriptor() ([]byte, []int) {
-	return file_goal_v1_goal_proto_rawDescGZIP(), []int{1}
+	return file_goal_v1_goal_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Subgoal) GetTitle() string {
@@ -285,7 +595,7 @@ type StepRange struct {
 
 func (x *StepRange) Reset() {
 	*x = StepRange{}
-	mi := &file_goal_v1_goal_proto_msgTypes[2]
+	mi := &file_goal_v1_goal_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -297,7 +607,7 @@ func (x *StepRange) String() string {
 func (*StepRange) ProtoMessage() {}
 
 func (x *StepRange) ProtoReflect() protoreflect.Message {
-	mi := &file_goal_v1_goal_proto_msgTypes[2]
+	mi := &file_goal_v1_goal_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -310,7 +620,7 @@ func (x *StepRange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StepRange.ProtoReflect.Descriptor instead.
 func (*StepRange) Descriptor() ([]byte, []int) {
-	return file_goal_v1_goal_proto_rawDescGZIP(), []int{2}
+	return file_goal_v1_goal_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *StepRange) GetTrace() string {
@@ -346,7 +656,7 @@ type StepNote struct {
 
 func (x *StepNote) Reset() {
 	*x = StepNote{}
-	mi := &file_goal_v1_goal_proto_msgTypes[3]
+	mi := &file_goal_v1_goal_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -358,7 +668,7 @@ func (x *StepNote) String() string {
 func (*StepNote) ProtoMessage() {}
 
 func (x *StepNote) ProtoReflect() protoreflect.Message {
-	mi := &file_goal_v1_goal_proto_msgTypes[3]
+	mi := &file_goal_v1_goal_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -371,7 +681,7 @@ func (x *StepNote) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StepNote.ProtoReflect.Descriptor instead.
 func (*StepNote) Descriptor() ([]byte, []int) {
-	return file_goal_v1_goal_proto_rawDescGZIP(), []int{3}
+	return file_goal_v1_goal_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *StepNote) GetTrace() string {
@@ -410,7 +720,7 @@ type Breakpoint struct {
 
 func (x *Breakpoint) Reset() {
 	*x = Breakpoint{}
-	mi := &file_goal_v1_goal_proto_msgTypes[4]
+	mi := &file_goal_v1_goal_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -422,7 +732,7 @@ func (x *Breakpoint) String() string {
 func (*Breakpoint) ProtoMessage() {}
 
 func (x *Breakpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_goal_v1_goal_proto_msgTypes[4]
+	mi := &file_goal_v1_goal_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -435,7 +745,7 @@ func (x *Breakpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Breakpoint.ProtoReflect.Descriptor instead.
 func (*Breakpoint) Descriptor() ([]byte, []int) {
-	return file_goal_v1_goal_proto_rawDescGZIP(), []int{4}
+	return file_goal_v1_goal_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Breakpoint) GetComponent() string {
@@ -470,7 +780,7 @@ var File_goal_v1_goal_proto protoreflect.FileDescriptor
 
 const file_goal_v1_goal_proto_rawDesc = "" +
 	"\n" +
-	"\x12goal/v1/goal.proto\x12\x0fkaidoku.goal.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd0\x04\n" +
+	"\x12goal/v1/goal.proto\x12\x0fkaidoku.goal.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x81\x05\n" +
 	"\x04Goal\x12\x16\n" +
 	"\x06format\x18\x01 \x01(\tR\x06format\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x05R\aversion\x12\x0e\n" +
@@ -493,7 +803,32 @@ const file_goal_v1_goal_proto_rawDesc = "" +
 	"created_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
 	"updated_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x10\n" +
-	"\x03seq\x18\x10 \x01(\x03R\x03seq\"y\n" +
+	"\x03seq\x18\x10 \x01(\x03R\x03seq\x12/\n" +
+	"\x06probes\x18\x11 \x01(\v2\x17.kaidoku.goal.v1.ProbesR\x06probes\"p\n" +
+	"\x06Probes\x121\n" +
+	"\x05added\x18\x01 \x03(\v2\x1b.kaidoku.goal.v1.AddedProbeR\x05added\x123\n" +
+	"\aremoved\x18\x02 \x03(\v2\x19.kaidoku.goal.v1.ProbeRefR\aremoved\"\xdf\x02\n" +
+	"\n" +
+	"AddedProbe\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
+	"\tcomponent\x18\x02 \x01(\tR\tcomponent\x12\x1a\n" +
+	"\bfunction\x18\x03 \x01(\tR\bfunction\x12\x12\n" +
+	"\x04file\x18\x04 \x01(\tR\x04file\x12\x12\n" +
+	"\x04line\x18\x05 \x01(\x05R\x04line\x12\x16\n" +
+	"\x06return\x18\x06 \x01(\bR\x06return\x12\x16\n" +
+	"\x06detail\x18\a \x01(\tR\x06detail\x12\x1c\n" +
+	"\tcondition\x18\b \x01(\tR\tcondition\x12:\n" +
+	"\aextract\x18\t \x03(\v2 .kaidoku.goal.v1.ProbeExtractionR\aextract\x12\x1b\n" +
+	"\tstep_kind\x18\n" +
+	" \x01(\tR\bstepKind\x12 \n" +
+	"\vdescription\x18\v \x01(\tR\vdescription\x12\x16\n" +
+	"\x06commit\x18\f \x01(\tR\x06commit\"9\n" +
+	"\x0fProbeExtraction\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04expr\x18\x02 \x01(\tR\x04expr\"8\n" +
+	"\bProbeRef\x12\x1c\n" +
+	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"y\n" +
 	"\aSubgoal\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x12\n" +
 	"\x04done\x18\x02 \x01(\bR\x04done\x12\x12\n" +
@@ -527,28 +862,36 @@ func file_goal_v1_goal_proto_rawDescGZIP() []byte {
 	return file_goal_v1_goal_proto_rawDescData
 }
 
-var file_goal_v1_goal_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_goal_v1_goal_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_goal_v1_goal_proto_goTypes = []any{
 	(*Goal)(nil),                  // 0: kaidoku.goal.v1.Goal
-	(*Subgoal)(nil),               // 1: kaidoku.goal.v1.Subgoal
-	(*StepRange)(nil),             // 2: kaidoku.goal.v1.StepRange
-	(*StepNote)(nil),              // 3: kaidoku.goal.v1.StepNote
-	(*Breakpoint)(nil),            // 4: kaidoku.goal.v1.Breakpoint
-	(*timestamppb.Timestamp)(nil), // 5: google.protobuf.Timestamp
+	(*Probes)(nil),                // 1: kaidoku.goal.v1.Probes
+	(*AddedProbe)(nil),            // 2: kaidoku.goal.v1.AddedProbe
+	(*ProbeExtraction)(nil),       // 3: kaidoku.goal.v1.ProbeExtraction
+	(*ProbeRef)(nil),              // 4: kaidoku.goal.v1.ProbeRef
+	(*Subgoal)(nil),               // 5: kaidoku.goal.v1.Subgoal
+	(*StepRange)(nil),             // 6: kaidoku.goal.v1.StepRange
+	(*StepNote)(nil),              // 7: kaidoku.goal.v1.StepNote
+	(*Breakpoint)(nil),            // 8: kaidoku.goal.v1.Breakpoint
+	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
 }
 var file_goal_v1_goal_proto_depIdxs = []int32{
-	1, // 0: kaidoku.goal.v1.Goal.subgoals:type_name -> kaidoku.goal.v1.Subgoal
-	5, // 1: kaidoku.goal.v1.Goal.closed_at:type_name -> google.protobuf.Timestamp
-	3, // 2: kaidoku.goal.v1.Goal.step_notes:type_name -> kaidoku.goal.v1.StepNote
-	4, // 3: kaidoku.goal.v1.Goal.breakpoints:type_name -> kaidoku.goal.v1.Breakpoint
-	5, // 4: kaidoku.goal.v1.Goal.created_at:type_name -> google.protobuf.Timestamp
-	5, // 5: kaidoku.goal.v1.Goal.updated_at:type_name -> google.protobuf.Timestamp
-	2, // 6: kaidoku.goal.v1.Subgoal.steps:type_name -> kaidoku.goal.v1.StepRange
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	5,  // 0: kaidoku.goal.v1.Goal.subgoals:type_name -> kaidoku.goal.v1.Subgoal
+	9,  // 1: kaidoku.goal.v1.Goal.closed_at:type_name -> google.protobuf.Timestamp
+	7,  // 2: kaidoku.goal.v1.Goal.step_notes:type_name -> kaidoku.goal.v1.StepNote
+	8,  // 3: kaidoku.goal.v1.Goal.breakpoints:type_name -> kaidoku.goal.v1.Breakpoint
+	9,  // 4: kaidoku.goal.v1.Goal.created_at:type_name -> google.protobuf.Timestamp
+	9,  // 5: kaidoku.goal.v1.Goal.updated_at:type_name -> google.protobuf.Timestamp
+	1,  // 6: kaidoku.goal.v1.Goal.probes:type_name -> kaidoku.goal.v1.Probes
+	2,  // 7: kaidoku.goal.v1.Probes.added:type_name -> kaidoku.goal.v1.AddedProbe
+	4,  // 8: kaidoku.goal.v1.Probes.removed:type_name -> kaidoku.goal.v1.ProbeRef
+	3,  // 9: kaidoku.goal.v1.AddedProbe.extract:type_name -> kaidoku.goal.v1.ProbeExtraction
+	6,  // 10: kaidoku.goal.v1.Subgoal.steps:type_name -> kaidoku.goal.v1.StepRange
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_goal_v1_goal_proto_init() }
@@ -562,7 +905,7 @@ func file_goal_v1_goal_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_goal_v1_goal_proto_rawDesc), len(file_goal_v1_goal_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

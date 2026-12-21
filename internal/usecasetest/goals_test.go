@@ -215,3 +215,31 @@ func (m mergeInto) Merge(_ usecase.GoalRevision, current, _ domain.Goal) (domain
 	g.ID = current.ID
 	return g, nil
 }
+
+// UpdateGoal で送ったゴールの観測する箇所は使わず、前のままにする。観測する箇所が変わっても版は変わらない
+// （docs/decisions/0031-goal-store.md の「観測する箇所をゴールごとに持つ形」）。
+func TestGoalsUpdateKeepsProbes(t *testing.T) {
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	goals, _ := newGoals(t, &now)
+	ctx := t.Context()
+	kept := domain.GoalProbes{Removed: []domain.ProbeRef{{Component: "kube-scheduler", ID: "schedule-one"}}}
+	id, err := goals.Create(ctx, usecase.GoalChange{Goal: domain.Goal{Title: "t", Probes: kept}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev := revisionOf(t, goals, id)
+	if got := goals.Revision(domain.Goal{Title: "t"}); got != rev {
+		t.Errorf("Revision depends on the probes: got %q without them, %q with them", got, rev)
+	}
+	other := domain.GoalProbes{Removed: []domain.ProbeRef{{Component: "kube-scheduler", ID: "other"}}}
+	if err := goals.Update(ctx, id, rev, usecase.GoalChange{Goal: domain.Goal{Title: "t2", Probes: other}}); err != nil {
+		t.Fatal(err)
+	}
+	g, err := goals.Get(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Title != "t2" || len(g.Probes.Removed) != 1 || g.Probes.Removed[0] != kept.Removed[0] {
+		t.Errorf("after Update: title %q, probes %+v, want t2 and %+v", g.Title, g.Probes, kept)
+	}
+}
