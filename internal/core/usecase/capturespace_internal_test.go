@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -32,18 +33,17 @@ var (
 	schedOne  = domain.DetailedFunction{Component: scheduler, Function: "scheduleOne", Limit: 1}
 )
 
-// U は M(c) × N_f × P(c) の和、E は M(c) × E[K_f] の和。M(c) は読めたメモリの大きさを先に使い、なければ直前の
-// スナップショットの DiskUsage。E[K_f] は、ゴールに結んだ記録に f があればそれだけで数え、なければ過去の記録全体で数える。
-// 当たった回数は N_f × P(c) で頭打ちにする。過去の記録のない関数は E を出さず、M(c) が分からない関数は U に入れない。
+// U は M̂(c) × N_f × P(c) の和、E は M̄(c) × E[K_f] の和。M̂(c) と M̄(c) は c で取ったスナップショットの DiskUsage の
+// 最大と平均で、c のものがなければほかのコンポーネントのもので代える。E[K_f] は、ゴールに結んだ記録に f があれば
+// それだけで数え、なければ過去の記録全体で数える。当たった回数は N_f × P(c) で頭打ちにする。過去の記録のない関数は
+// E を出さない。
 func TestEstimateCaptureSpace(t *testing.T) {
 	in := CaptureSpaceInput{
 		Functions: []domain.DetailedFunction{syncRS, syncDep, schedOne, {Component: "etcd", Function: "Put"}},
 		Processes: map[domain.ComponentName]int{kcm: 1, scheduler: 2, "kube-apiserver": 1},
-		Memory:    map[domain.ComponentName]int64{scheduler: 200 * mib},
 		Stored: []domain.Capture{
-			storedCapture("old", kcm, 0, 40*mib),
-			storedCapture("new", kcm, 1, 30*mib), // 直前のスナップショット
-			storedCapture("s1", scheduler, 2, 20*mib),
+			storedCapture("k1", kcm, 0, 40*mib),
+			storedCapture("k2", kcm, 1, 20*mib), // kcm: 最大 40、平均 30
 		},
 		GoalHistory: []CaptureHits{{syncDep.Key(): 2}, {syncDep.Key(): 3}},
 		History: []CaptureHits{
@@ -54,19 +54,20 @@ func TestEstimateCaptureSpace(t *testing.T) {
 	}
 	got := EstimateCaptureSpace(in)
 
+	kcmSize := CaptureFunctionEstimate{SizeMax: 40 * mib, SizeMean: 30 * mib, SizeSamples: 2, SizeSource: CaptureSizeFromComponent}
 	want := []CaptureFunctionEstimate{
-		{
-			Component: kcm, Function: "syncDeployment", Size: 30 * mib, SizeSource: CaptureSizeFromLastCapture,
-			Limit: 3, Processes: 1, Upper: 90 * mib, Samples: 2, SameGoal: true, ExpectedHits: 2.5, Expected: 75 * mib,
-		},
-		{
-			Component: kcm, Function: "syncReplicaSet", Size: 30 * mib, SizeSource: CaptureSizeFromLastCapture,
-			Limit: 5, Processes: 1, Upper: 150 * mib, Samples: 2, ExpectedHits: 3.5, Expected: 105 * mib,
-		},
-		{
-			Component: scheduler, Function: "scheduleOne", Size: 200 * mib, SizeSource: CaptureSizeFromMemory,
-			Limit: 1, Processes: 2, Upper: 400 * mib,
-		},
+		withSize(CaptureFunctionEstimate{
+			Component: kcm, Function: "syncDeployment", Limit: 3, Processes: 1, Upper: 120 * mib,
+			Samples: 2, SameGoal: true, ExpectedHits: 2.5, Expected: 75 * mib,
+		}, kcmSize),
+		withSize(CaptureFunctionEstimate{
+			Component: kcm, Function: "syncReplicaSet", Limit: 5, Processes: 1, Upper: 200 * mib,
+			Samples: 2, ExpectedHits: 3.5, Expected: 105 * mib,
+		}, kcmSize),
+		// scheduler のスナップショットはないので、ほかのコンポーネント（kcm）のもので代える。
+		withSize(CaptureFunctionEstimate{
+			Component: scheduler, Function: "scheduleOne", Limit: 1, Processes: 2, Upper: 80 * mib,
+		}, CaptureFunctionEstimate{SizeMax: 40 * mib, SizeMean: 30 * mib, SizeSamples: 2, SizeSource: CaptureSizeFromOthers}),
 	}
 	if !slices.Equal(got.Functions, want) {
 		t.Errorf("Functions =\n%+v\nwant\n%+v", got.Functions, want)
@@ -75,15 +76,37 @@ func TestEstimateCaptureSpace(t *testing.T) {
 		t.Fatalf("got %d components, want 2 (etcd has no process)", n)
 	}
 	k := got.Components[0]
-	if k.Component != kcm || k.Used != 70*mib || k.Free != (1<<30)-70*mib || k.Upper != 240*mib || k.Expected != 180*mib || !k.HasExpected {
-		t.Errorf("kcm = %+v, want used 70MiB, upper 240MiB, expected 180MiB", k)
+	if k.Component != kcm || k.Used != 60*mib || k.Free != (1<<30)-60*mib || k.Upper != 320*mib || k.Expected != 180*mib || !k.HasExpected {
+		t.Errorf("kcm = %+v, want used 60MiB, upper 320MiB, expected 180MiB", k)
 	}
 	s := got.Components[1]
-	if s.Upper != 400*mib || s.HasExpected {
-		t.Errorf("scheduler = %+v, want upper 400MiB and no expected (no history)", s)
+	if s.Upper != 80*mib || s.HasExpected {
+		t.Errorf("scheduler = %+v, want upper 80MiB and no expected (no history)", s)
 	}
 	if got.Short() || len(got.Evict()) != 0 {
 		t.Errorf("Short = %v, Evict = %v, want enough space", got.Short(), got.Evict())
+	}
+}
+
+func withSize(e, size CaptureFunctionEstimate) CaptureFunctionEstimate {
+	e.SizeMax, e.SizeMean, e.SizeSamples, e.SizeSource = size.SizeMax, size.SizeMean, size.SizeSamples, size.SizeSource
+	return e
+}
+
+// 大きさは、同じコンポーネントの新しいもの CaptureSizeWindow 個だけで出す。DiskUsage が分からない（0）ものは数えない。
+func TestCaptureSizesWindow(t *testing.T) {
+	var stored []domain.Capture
+	stored = append(stored, storedCapture("old-big", kcm, 0, 500*mib)) // 窓の外
+	for i := range CaptureSizeWindow {
+		stored = append(stored, storedCapture(domain.CaptureID(fmt.Sprint("c", i)), kcm, i+1, int64(10+i)*mib))
+	}
+	stored = append(stored, storedCapture("unknown", kcm, 59, 0))
+	got := captureSizes(stored)(kcm)
+	if got.max != 29*mib || got.samples != CaptureSizeWindow || got.source != CaptureSizeFromComponent {
+		t.Errorf("size = %+v, want max 29MiB from %d captures of the component", got, CaptureSizeWindow)
+	}
+	if mean := int64(195) * mib / 10; got.mean != mean { // 10〜29 の平均 19.5
+		t.Errorf("mean = %d, want %d", got.mean, mean)
 	}
 }
 
@@ -132,7 +155,7 @@ func TestEstimateCaptureSpaceEviction(t *testing.T) {
 	}
 }
 
-// M(c) が分からない（メモリも読めず、スナップショットもない）関数は U に入れず、そのことを出す。
+// スナップショットが1つも残っていなければ大きさが分からないので、U に入れず、そのことを出す。
 func TestEstimateCaptureSpaceUnknownSize(t *testing.T) {
 	got := EstimateCaptureSpace(CaptureSpaceInput{
 		Functions: []domain.DetailedFunction{syncDep},

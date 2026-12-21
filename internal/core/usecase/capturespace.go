@@ -15,69 +15,84 @@ import (
 // 関数の入口のスナップショットの空きの見積もりと、上限に足りるまで古いものから消す決まり
 // （docs/decisions/0033-capture-space.md）。
 //
-// 記録を始める前に、次の記録で要るスナップショットの量を、詳しく記録する関数 f ごとに見積もる。
+// 記録を始める前に、次の記録で要るスナップショットの量を、詳しく記録する関数 f ごとに見積もる。どの値も、これまでの
+// 記録の結果（残っているスナップショットの実際の大きさと、過去のトレースで入口に当たった回数）から出す。
 //
-//	上限   U = Σ M(c_f) × N_f × P(c_f)
-//	期待値 E = Σ M(c_f) × E[K_f]
+//	上限   U = Σ M̂(c_f) × N_f × P(c_f)
+//	期待値 E = Σ M̄(c_f) × E[K_f]
 //
 //	c_f    = 関数 f のコンポーネント
-//	M(c)   = コンポーネント c のスナップショット1つの大きさ。記録を始める直前に読んだ c のプロセスのメモリの大きさ。
-//	         読めなければ、c で直前に取ったスナップショットの DiskUsage。どちらもなければ分からない（その関数は U に入れない）
+//	M̂(c)   = コンポーネント c で取った、残っているスナップショットのうち新しいもの CaptureSizeWindow 個の DiskUsage の最大
+//	M̄(c)   = 同じスナップショットの DiskUsage の平均
+//	         c のスナップショットが1つも残っていなければ、どのコンポーネントかを問わず新しいもの CaptureSizeWindow 個で
+//	         出す（ほかのコンポーネントの実物で代える）。1つも残っていなければ分からない（その関数は U と E に入れない）
 //	N_f    = 関数 f に指定した「スナップショットを取る回数」（domain.DetailedFunction.CaptureLimit）
 //	P(c)   = 次の記録で取り付ける c のプロセスの数。回数は取り付け（プロセス）ごとに数えるので掛ける
 //	K_f    = 1回の記録で f の入口に当たった回数（取ったマークと、当たったが取らなかったマークの和）。N_f × P(c_f) を超えた分は数えない
 //	E[K_f] = 過去の記録での K_f の平均。次の記録のゴールに結んだトレースに f の記録があれば、それだけで数える
 //
-// U は「多くてもこれ以下」、E は「たぶんこのくらい」。上限はコンポーネントのコンテナごとなので、空きもコンポーネントごとに
-// 「上限 − いま残しているスナップショットの DiskUsage の合計」で出し、U が空きを超えるコンポーネントで警告する。
-// そのまま始めるときは、U に足りるまで消す（E ではなく U に合わせる。足りずに新しい記録のスナップショットが取れないほうが、
-// ゴールに結んでいない古いものが消えるより困るため）。
+// U は「多くてもこれ以下」、E は「たぶんこのくらい」。U は大きさの最大と回数の上限を、E は大きさの平均と回数の平均を
+// 掛ける。上限はコンポーネントのコンテナごとなので、空きもコンポーネントごとに「上限 − いま残しているスナップショットの
+// DiskUsage の合計」で出し、U が空きを超えるコンポーネントで警告する。そのまま始めるときは、U に足りるまで消す（E ではなく
+// U に合わせる。足りずに新しい記録のスナップショットが取れないほうが、ゴールに結んでいない古いものが消えるより困るため）。
+//
+// プロセスのメモリの大きさは使わない。スナップショットは圧縮して置くので、圧縮する前のメモリの大きさを使うと、実物より
+// 大きく出すぎる（docs/experiments/0024-detail-cost.md: 約 230MB のプロセスのスナップショットが約 29MB）。
 //
 // 外れやすい場面:
-//   - 記録の途中にプロセスのメモリが増えると、M(c) を超えるスナップショットができる（U を超えることがある）。
+//   - 記録の途中にプロセスのメモリが増えると、M̂(c) を超えるスナップショットができる（U を超えることがある）。
+//   - c のスナップショットが残っていない（初めてのコンポーネント、消したあと）と、ほかのコンポーネントの実物で代えるので、
+//     大きさが違うことがある。残っている数が少ないと、M̂(c) と M̄(c) がぶれる。
 //   - 過去の記録がない関数は E[K_f] が分からないので、E を出さない（U だけ）。
 //   - トレースは詳しく記録した関数の一覧を持たないので、E[K_f] は f のマークがある記録だけで数える。当たらなかった
 //     記録を数えない分、E は多めに出る。
 //   - 過去の記録は、ゴールに結んだものと新しいもの CaptureHistoryLimit 本だけを読む。
 
+// CaptureSizeWindow は、M̂(c) と M̄(c) を出すのに使う、新しいスナップショットの数。古いものほど、今のプロセスの
+// 大きさから離れているため、新しいものだけを見る。
+const CaptureSizeWindow = 20
+
 // CaptureHistoryLimit は、E[K_f] を数えるのに読む過去のトレースの数（ゴールに結んだトレースのほか、新しいものから）。
 // トレースはステップごと読むので、送信のページを開くたびに全部を読まない。
 const CaptureHistoryLimit = 20
 
-// CaptureSizeSource は、M(c)（スナップショット1つの大きさ）をどこから取ったか。
+// CaptureSizeSource は、M̂(c) と M̄(c)（スナップショット1つの大きさ）をどのスナップショットから出したか。
 type CaptureSizeSource string
 
 const (
-	// CaptureSizeUnknown は、M(c) が分からないこと。その関数は U と E に入れない。
+	// CaptureSizeUnknown は、スナップショットが1つも残っておらず、大きさが分からないこと。その関数は U と E に入れない。
 	CaptureSizeUnknown CaptureSizeSource = ""
-	// CaptureSizeFromMemory は、記録を始める直前に読んだプロセスのメモリの大きさ。
-	CaptureSizeFromMemory CaptureSizeSource = "process-memory"
-	// CaptureSizeFromLastCapture は、そのコンポーネントで直前に取ったスナップショットの DiskUsage。
-	CaptureSizeFromLastCapture CaptureSizeSource = "last-capture"
+	// CaptureSizeFromComponent は、同じコンポーネントで取ったスナップショットから出したこと。
+	CaptureSizeFromComponent CaptureSizeSource = "component"
+	// CaptureSizeFromOthers は、同じコンポーネントのものがなく、ほかのコンポーネントのスナップショットで代えたこと。
+	CaptureSizeFromOthers CaptureSizeSource = "other-components"
 )
 
 // CaptureFunctionEstimate は、詳しく記録する関数1つの見積もり（警告の関数ごとの行）。
 type CaptureFunctionEstimate struct {
 	Component domain.ComponentName
 	Function  string
-	// Size は M(c_f)。SizeSource が CaptureSizeUnknown なら 0。
-	Size       int64
-	SizeSource CaptureSizeSource
+	// SizeMax は M̂(c_f)、SizeMean は M̄(c_f)（切り上げ）、SizeSamples は出すのに使ったスナップショットの数。
+	// SizeSource が CaptureSizeUnknown ならどれも 0。
+	SizeMax     int64
+	SizeMean    int64
+	SizeSamples int
+	SizeSource  CaptureSizeSource
 	// Limit は N_f、Processes は P(c_f)。
 	Limit     int
 	Processes int
-	// Upper は M(c_f) × N_f × P(c_f)。Size が分からなければ 0。
+	// Upper は M̂(c_f) × N_f × P(c_f)。大きさが分からなければ 0。
 	Upper int64
 	// Samples は、E[K_f] を数えた過去の記録の数。0 なら E[K_f] と Expected はない。
 	Samples int
 	// SameGoal は、E[K_f] を次の記録のゴールに結んだトレースだけで数えたこと。
 	SameGoal bool
-	// ExpectedHits は E[K_f]、Expected は M(c_f) × E[K_f]（バイト、切り上げ）。
+	// ExpectedHits は E[K_f]、Expected は M̄(c_f) × E[K_f]（バイト、切り上げ）。
 	ExpectedHits float64
 	Expected     int64
 }
 
-// HasExpected は、E[K_f] を出せるかを返す（過去の記録があり、M(c_f) が分かる）。
+// HasExpected は、E を出せるかを返す（過去の記録があり、大きさが分かる）。
 func (f CaptureFunctionEstimate) HasExpected() bool {
 	return f.Samples > 0 && f.SizeSource != CaptureSizeUnknown
 }
@@ -94,7 +109,7 @@ type CaptureComponentEstimate struct {
 	Upper       int64
 	Expected    int64
 	HasExpected bool
-	// UnknownSize は、M(c) が分からず U に入れなかった関数があること。
+	// UnknownSize は、大きさが分からず U に入れなかった関数があること。
 	UnknownSize bool
 	// Evict は、そのまま始めたら消すスナップショット（At の古いものから）。空きが U に足りていれば空。
 	Evict []domain.Capture
@@ -134,9 +149,6 @@ type CaptureSpaceInput struct {
 	Functions []domain.DetailedFunction
 	// Processes は、次の記録で取り付けるコンポーネントごとのプロセスの数（P(c)）。
 	Processes map[domain.ComponentName]int
-	// Memory は、記録を始める直前に読めたコンポーネントのプロセスのメモリの大きさ（同じコンポーネントのプロセスが
-	// 複数あれば大きいほう）。読めなかったコンポーネントは入れない。
-	Memory map[domain.ComponentName]int64
 	// Stored は、いま残しているスナップショット（port.CaptureStore.List の順、At の古いものから）。
 	Stored []domain.Capture
 	// Protected は消さないスナップショット（ゴールに結んだトレースのもの、記録の途中のもの）。
@@ -151,11 +163,11 @@ type CaptureSpaceInput struct {
 // EstimateCaptureSpace は、次の記録で要るスナップショットの量を見積もり、空きが足りないコンポーネントでは、そのまま
 // 始めたら消すスナップショットを選ぶ（純粋な関数。引数は書き換えない）。
 func EstimateCaptureSpace(in CaptureSpaceInput) CaptureSpaceEstimate {
-	sizes := captureSizes(in.Memory, in.Stored)
+	sizes := captureSizes(in.Stored)
 	var fns []CaptureFunctionEstimate
 	for _, f := range in.Functions {
 		if p := in.Processes[f.Component]; p > 0 {
-			fns = append(fns, estimateFunction(f, p, sizes[f.Component], in.GoalHistory, in.History))
+			fns = append(fns, estimateFunction(f, p, sizes(f.Component), in.GoalHistory, in.History))
 		}
 	}
 	slices.SortFunc(fns, func(a, b CaptureFunctionEstimate) int {
@@ -181,34 +193,57 @@ func EstimateCaptureSpace(in CaptureSpaceInput) CaptureSpaceEstimate {
 	return CaptureSpaceEstimate{Components: comps, Functions: fns}
 }
 
-// captureSize は、M(c) とその出どころ。
+// captureSize は、M̂(c)、M̄(c)、使ったスナップショットの数と出どころ。
 type captureSize struct {
-	bytes  int64
-	source CaptureSizeSource
+	max, mean int64
+	samples   int
+	source    CaptureSizeSource
 }
 
-// captureSizes は、コンポーネントごとの M(c) を返す。メモリの大きさを先に使い、なければ直前のスナップショットの DiskUsage。
-func captureSizes(memory map[domain.ComponentName]int64, stored []domain.Capture) map[domain.ComponentName]captureSize {
-	out := map[domain.ComponentName]captureSize{}
-	for _, c := range stored { // At の古いものから並ぶので、最後に入れたものが直前のスナップショット。
-		if c.DiskUsage > 0 {
-			out[c.Component] = captureSize{bytes: c.DiskUsage, source: CaptureSizeFromLastCapture}
+// captureSizes は、コンポーネントごとの大きさを出す関数を返す。stored は At の古いものから並ぶ。
+func captureSizes(stored []domain.Capture) func(domain.ComponentName) captureSize {
+	byComponent := map[domain.ComponentName][]int64{}
+	var all []int64
+	for _, c := range slices.Backward(stored) { // 新しいものから。
+		if c.DiskUsage <= 0 {
+			continue
+		}
+		if len(byComponent[c.Component]) < CaptureSizeWindow {
+			byComponent[c.Component] = append(byComponent[c.Component], c.DiskUsage)
+		}
+		if len(all) < CaptureSizeWindow {
+			all = append(all, c.DiskUsage)
 		}
 	}
-	for c, m := range memory {
-		if m > 0 {
-			out[c] = captureSize{bytes: m, source: CaptureSizeFromMemory}
+	others := sizeOf(all, CaptureSizeFromOthers)
+	return func(c domain.ComponentName) captureSize {
+		if sizes := byComponent[c]; len(sizes) > 0 {
+			return sizeOf(sizes, CaptureSizeFromComponent)
 		}
+		return others
 	}
-	return out
+}
+
+// sizeOf は、sizes の最大と平均（切り上げ）を返す。sizes が空なら分からない。
+func sizeOf(sizes []int64, source CaptureSizeSource) captureSize {
+	if len(sizes) == 0 {
+		return captureSize{}
+	}
+	var sum int64
+	for _, b := range sizes {
+		sum += b
+	}
+	n := int64(len(sizes))
+	return captureSize{max: slices.Max(sizes), mean: (sum + n - 1) / n, samples: len(sizes), source: source}
 }
 
 // estimateFunction は、関数1つの見積もりを作る。
 func estimateFunction(f domain.DetailedFunction, processes int, size captureSize, goal, all []CaptureHits) CaptureFunctionEstimate {
 	limit := f.CaptureLimit()
 	e := CaptureFunctionEstimate{
-		Component: f.Component, Function: f.Function, Size: size.bytes, SizeSource: size.source,
-		Limit: limit, Processes: processes, Upper: size.bytes * int64(limit) * int64(processes),
+		Component: f.Component, Function: f.Function,
+		SizeMax: size.max, SizeMean: size.mean, SizeSamples: size.samples, SizeSource: size.source,
+		Limit: limit, Processes: processes, Upper: size.max * int64(limit) * int64(processes),
 	}
 	maxHits := limit * processes
 	key := f.Key()
@@ -225,9 +260,9 @@ func estimateFunction(f domain.DetailedFunction, processes int, size captureSize
 	}
 	e.Samples, e.SameGoal = len(hits), sameGoal
 	e.ExpectedHits = float64(sum) / float64(len(hits))
-	// M × sum / 回数 を切り上げる（整数で割り、小数を捨てて少なく見せない）。
+	// M̄ × sum / 回数 を切り上げる（整数で割り、小数を捨てて少なく見せない）。
 	n := int64(len(hits))
-	e.Expected = (size.bytes*int64(sum) + n - 1) / n
+	e.Expected = (size.mean*int64(sum) + n - 1) / n
 	return e
 }
 
@@ -291,9 +326,6 @@ type CaptureSpaceConfig struct {
 	Goals *Goals
 	// Detailed は、詳しく記録する関数の一覧。要る。
 	Detailed DetailedFunctionLister
-	// Memory は、プロセスのメモリの大きさ（バイト）を読む。nil なら読まない（M(c) は直前のスナップショットの大きさ）。
-	// 読めなかったプロセスは誤りを返す（そのコンポーネントは直前のスナップショットの大きさを使う）。
-	Memory func(ctx context.Context, p domain.Process) (int64, error)
 	// Budget は、コンポーネントのコンテナごとの上限（バイト）。0 なら DefaultCaptureBudget。負は誤り。
 	// Recorder の CaptureBudget と同じ値にする。
 	Budget int64
@@ -306,7 +338,6 @@ type CaptureSpace struct {
 	traces   port.TraceStore
 	goals    *Goals
 	detailed DetailedFunctionLister
-	memory   func(ctx context.Context, p domain.Process) (int64, error)
 	budget   int64
 }
 
@@ -329,7 +360,7 @@ func NewCaptureSpace(cfg CaptureSpaceConfig) (*CaptureSpace, error) {
 		budget = DefaultCaptureBudget
 	}
 	return &CaptureSpace{
-		captures: cfg.Captures, traces: cfg.Traces, goals: cfg.Goals, detailed: cfg.Detailed, memory: cfg.Memory, budget: budget,
+		captures: cfg.Captures, traces: cfg.Traces, goals: cfg.Goals, detailed: cfg.Detailed, budget: budget,
 	}, nil
 }
 
@@ -446,23 +477,9 @@ func (s *CaptureSpace) input(ctx context.Context, req CaptureSpaceRequest) (Capt
 		processes[p.Component]++
 	}
 	return CaptureSpaceInput{
-		Functions: s.detailed.List(), Processes: processes, Memory: s.readMemory(ctx, req.Processes),
+		Functions: s.detailed.List(), Processes: processes,
 		Stored: stored, Protected: protected, GoalHistory: goalHistory, History: history, Budget: s.budget,
 	}, nil
-}
-
-// readMemory は、プロセスのメモリの大きさを読み、コンポーネントごとに大きいほうを返す。読めなかったプロセスは入れない。
-func (s *CaptureSpace) readMemory(ctx context.Context, processes []domain.Process) map[domain.ComponentName]int64 {
-	out := map[domain.ComponentName]int64{}
-	if s.memory == nil {
-		return out
-	}
-	for _, p := range processes {
-		if m, err := s.memory(ctx, p); err == nil && m > out[p.Component] {
-			out[p.Component] = m
-		}
-	}
-	return out
 }
 
 // protected は、消さないスナップショットを返す。どれかのゴール（閉じたゴールを含む）に結んだトレースのマークが指す
