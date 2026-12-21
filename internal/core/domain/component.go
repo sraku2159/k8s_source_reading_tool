@@ -30,6 +30,10 @@ type ComponentDefinition struct {
 	DependsOn []ComponentName
 	// ReadyURL は、準備ができたかを確かめる URL。
 	ReadyURL string
+	// ReadyFallbackURLs は、ReadyURL が 404 を返したとき（その口がないとき）に、順に試す URL。古いバージョンの
+	// コンポーネントに ReadyURL の口がないときに使う（docs/decisions/0035-version-differences.md）。ReadyURL が
+	// 空なら空にする。
+	ReadyFallbackURLs []string
 	// Certificates は、起動に要る証明書。
 	Certificates []CertificateRequest
 	// Connections は、全体図に描くほかのコンポーネントへのつながり。
@@ -122,6 +126,9 @@ func ValidateCatalog(defs []ComponentDefinition) error {
 			if _, ok := byName[c.To]; !ok {
 				return fmt.Errorf("component %q connects to undefined component %q", d.Name, c.To)
 			}
+		}
+		if d.ReadyURL == "" && len(d.ReadyFallbackURLs) > 0 {
+			return fmt.Errorf("component %q has ready fallback URLs without a ready URL", d.Name)
 		}
 		if le := d.LeaderElection; le != nil {
 			if err := le.Lease.Validate(); err != nil {

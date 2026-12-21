@@ -206,6 +206,9 @@ components:
       - "--conntrack-tcp-timeout-close-wait=0s"
     dependsOn: [kube-apiserver]
     readyUrl: http://127.0.0.1:10256/livez
+    # /livez は v1.28 から。それより前の kube-proxy は /healthz だけに答える
+    # （https://github.com/kubernetes/kubernetes/blob/v1.27.0/pkg/proxy/healthcheck/proxier_health.go）。
+    readyFallbackUrls: [http://127.0.0.1:10256/healthz]
     certificates:
       - name: kube-proxy
         commonName: system:kube-proxy
