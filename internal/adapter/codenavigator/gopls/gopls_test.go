@@ -42,6 +42,21 @@ func TestBufferOverriderContractWithFakeGopls(t *testing.T) {
 	})
 }
 
+func TestTokenClassifierContractWithFakeGopls(t *testing.T) {
+	for _, enc := range []string{"utf-8", "utf-16"} {
+		t.Run(enc, func(t *testing.T) {
+			contract.RunTokenClassifier(t, func(t *testing.T) contract.TokenClassifierFixture {
+				return contract.TokenClassifierFixture{
+					Classifier:   newFake(t, writeModule(t), enc, ""),
+					Existing:     "nav/nav.go",
+					ReadExisting: func(*testing.T) []byte { return []byte(navGo) },
+					Want:         tokenCases(),
+				}
+			})
+		})
+	}
+}
+
 func ctx(t *testing.T) context.Context {
 	t.Helper()
 	c, cancel := context.WithTimeout(context.Background(), 30*time.Second)

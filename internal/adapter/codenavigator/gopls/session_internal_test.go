@@ -29,7 +29,7 @@ func TestProgressTitlesEnded(t *testing.T) {
 
 func TestConfigurationReply(t *testing.T) {
 	settings := goplsSettings(Config{GOOS: "linux", BuildTags: []string{"a", "b"}})
-	want := map[string]any{"env": map[string]string{"GOOS": "linux"}, "buildFlags": []string{"-tags=a,b"}}
+	want := map[string]any{"env": map[string]string{"GOOS": "linux"}, "buildFlags": []string{"-tags=a,b"}, "semanticTokens": true}
 	if !reflect.DeepEqual(settings, want) {
 		t.Errorf("settings = %v, want %v", settings, want)
 	}

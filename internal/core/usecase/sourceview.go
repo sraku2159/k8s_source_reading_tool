@@ -224,6 +224,76 @@ func (v *SourceView) Callers(ctx context.Context, component domain.ComponentName
 	return v.navigate(ctx, component, pos, port.CodeNavigator.Callers)
 }
 
+// Tokens は、component の参照先のファイル file（リポジトリからの相対パス）の語を、種類ごとに分けて返す。画面で語ごとに
+// 色を変えるのに使う（docs/decisions/0034-source-token-colors.md）。行は Open で開く中身（版で書き換えたファイルなら
+// 版の中身）の行。CodeNavigator が port.TokenClassifier を満たさなければ、空を返す（画面は色分けをしない）。
+// CodeNavigator が port.BufferOverrider も満たせば、版の中身を読ませてそのまま聞く。満たさなければコミットの中身で
+// 聞き、語の行を版の中身の行に移す（版で書き換えた行と足した行の語は返さない）。
+func (v *SourceView) Tokens(ctx context.Context, component domain.ComponentName, file string) ([]domain.SourceToken, error) {
+	build, err := v.build(component)
+	if err != nil {
+		return nil, err
+	}
+	p, err := domain.CleanRepoPath(file)
+	if err != nil {
+		return nil, fmt.Errorf("source view: %s: %w", component, err)
+	}
+	ver, err := editVersionOf(ctx, v.edits, build)
+	if err != nil {
+		return nil, fmt.Errorf("source view: %s: %w", component, err)
+	}
+	e, release, err := v.acquire(build.Dir)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	classifier, ok := e.nav.(port.TokenClassifier)
+	if !ok {
+		return []domain.SourceToken{}, nil
+	}
+	if e.overrider != nil {
+		done, err := e.use(ctx, ver)
+		if err != nil {
+			return nil, fmt.Errorf("source view: %s: %w", component, err)
+		}
+		tokens, err := classifier.Tokens(ctx, p)
+		done()
+		if err != nil {
+			return nil, fmt.Errorf("source view: %s: %w", component, err)
+		}
+		return tokens, nil
+	}
+	f, edited := ver.File(p)
+	tokens, err := classifier.Tokens(ctx, p)
+	switch {
+	case edited && errors.Is(err, domain.ErrNotFound):
+		// 版で足したファイルは、コミットの作業ツリーにないので、色分けをしない。
+		return []domain.SourceToken{}, nil
+	case err != nil:
+		return nil, fmt.Errorf("source view: %s: %w", component, err)
+	case !edited:
+		return tokens, nil
+	}
+	lm, err := editedLineMap(ctx, v.browser, build.Resolved, f)
+	if err != nil {
+		return nil, fmt.Errorf("source view: %s: %w", component, err)
+	}
+	return forwardTokens(lm, tokens), nil
+}
+
+// forwardTokens は、コミットの中身の語 tokens を、版の中身の行に移す。版で書き換えた行と消した行の語は落とす。
+// LineMap.Forward は行の順を変えないので、結果も位置の順に並ぶ。
+func forwardTokens(lm domain.LineMap, tokens []domain.SourceToken) []domain.SourceToken {
+	out := make([]domain.SourceToken, 0, len(tokens))
+	for _, t := range tokens {
+		if line, ok := lm.Forward(t.Line); ok {
+			t.Line = line
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // Close は、作ったすべての CodeNavigator を閉じる。Close のあとの問い合わせは error を返す。
 func (v *SourceView) Close() error {
 	v.mu.Lock()
