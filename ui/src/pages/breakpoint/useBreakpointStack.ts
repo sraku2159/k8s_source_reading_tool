@@ -5,17 +5,21 @@ import { type Loadable, useFetched } from "../../api/loadable";
 import type { LoadValue } from "../values/ValueTree";
 import { describeBreakpointError } from "./breakpoints";
 
-/** 止まっている component のスタックと値を GetBreakpointStack で読む。key（止まりのキー）が変わったら読み直す。 */
+/**
+ * 止まっている component のスタックと値を GetBreakpointStack で読む。key（止まりのキー）が変わったら読み直す。
+ * running は、読む前に component が動き出していたこと（止まったことのイベントのあとに続きを実行し始めた、デバッガを
+ * 外したなど）。そのときは frames と values は空で、失敗にはしない（Issue #749）。
+ */
 export function useBreakpointStack(
   component: string,
   key: string,
-): Loadable<{ frames: Frame[]; values: FrameValues[] }> {
+): Loadable<{ frames: Frame[]; values: FrameValues[]; running: boolean }> {
   const { breakpoints } = useApi();
   const fetch = useCallback(
     (signal: AbortSignal) =>
       breakpoints
         .getBreakpointStack({ component }, { signal })
-        .then((res) => ({ frames: res.frames, values: res.values })),
+        .then((res) => ({ frames: res.frames, values: res.values, running: res.running })),
     [breakpoints, component],
   );
   return useFetched(key, fetch, (err) => describeBreakpointError("スタックの取得", err));

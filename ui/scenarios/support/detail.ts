@@ -43,6 +43,8 @@ export interface ValueJson {
 interface StackJson {
   frames?: { function?: string }[];
   values?: { args?: ValueJson[]; locals?: ValueJson[] }[];
+  /** 読む前に動き出していて、止まっていなかったこと（frames と values は空）。 */
+  running?: boolean;
 }
 
 /** 誤りを失敗にせずに呼び、HTTP の状態だけを返す。後始末で、すでに消えたもの（404 など）を許すのに使う。 */
@@ -142,6 +144,10 @@ export async function waitStopMatching(
             return false;
           }
           const stack = await breakpointStack(request, component);
+          if (stack.running) {
+            // 一覧を読んだあとに動き出した。止まりとして数えず、次の止まりを待つ。
+            return false;
+          }
           stops += 1;
           const matched = wanted(stack);
           console.log(

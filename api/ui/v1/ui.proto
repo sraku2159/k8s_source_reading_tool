@@ -170,7 +170,9 @@ service BreakpointService {
   // ページを開き直したときに、イベントを待たずに表示を出すのに使う。
   rpc ListBreakpoints(ListBreakpointsRequest) returns (ListBreakpointsResponse);
   // GetBreakpointStack は、止まっているコンポーネントの、止まった goroutine のスタックと、各フレームの引数と
-  // ローカル変数を返す。止まっていなければ failed_precondition を返す。
+  // ローカル変数を返す。止まっていなければ、誤りにせず running を true にして返す。止まったことを知らせるイベントを
+  // 受けて読み始めても、読む前に続きを実行し始めたり（ほかのタブの「続ける」）、最後のブレークポイントを外して
+  // デバッガを外したりすると、止まっていないことがあるため（Issue #749）。
   rpc GetBreakpointStack(GetBreakpointStackRequest) returns (GetBreakpointStackResponse);
   // LoadBreakpointValue は、止まっているコンポーネントの、まだ読んでいない値（Value.ref）の中身を返す。参照は、
   // 同じ止まりのあいだに GetBreakpointStack か LoadBreakpointValue が返したもの。止まっていなければ
@@ -1030,6 +1032,8 @@ message GetBreakpointStackResponse {
   repeated kaidoku.common.v1.Frame frames = 1;
   // values は frames と同じ順の、各フレームの引数とローカル変数。
   repeated kaidoku.common.v1.FrameValues values = 2;
+  // running は、コンポーネントが止まっていなかったこと。true なら frames と values は空。
+  bool running = 3;
 }
 
 message LoadBreakpointValueRequest {

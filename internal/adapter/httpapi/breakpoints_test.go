@@ -41,6 +41,18 @@ func waitStops(t *testing.T, client uiv1connect.BreakpointServiceClient, want in
 	}
 }
 
+// expectRunning は、component のスタックの取得が、誤りにならずに止まっていないこと（running）を返すかを確かめる。
+func expectRunning(t *testing.T, client uiv1connect.BreakpointServiceClient, component, when string) {
+	t.Helper()
+	stack, err := client.GetBreakpointStack(t.Context(), connect.NewRequest(&uiv1.GetBreakpointStackRequest{Component: component}))
+	if err != nil {
+		t.Fatalf("GetBreakpointStack %s = %v, want running", when, err)
+	}
+	if m := stack.Msg; !m.GetRunning() || len(m.GetFrames())+len(m.GetValues()) != 0 {
+		t.Errorf("GetBreakpointStack %s = %v, want running with no frames", when, m)
+	}
+}
+
 // ブレークポイントを置くと一覧に並び、処理が通ると止まり、止まったコンポーネントのスタックと値を読め、続きを
 // 実行すると動き出し、外すと一覧から除かれる。
 func TestBreakpointService(t *testing.T) {
@@ -69,9 +81,7 @@ func TestBreakpointService(t *testing.T) {
 	if list := waitStops(t, client, 0); len(list.GetBreakpoints()) != 1 || list.GetBreakpoints()[0].GetId() != bp.GetId() {
 		t.Errorf("breakpoints = %v, want [%s]", list.GetBreakpoints(), bp.GetId())
 	}
-	if _, err := client.GetBreakpointStack(ctx, connect.NewRequest(&uiv1.GetBreakpointStackRequest{Component: "kube-controller-manager"})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
-		t.Errorf("GetBreakpointStack before stopping = %v, want failed_precondition", err)
-	}
+	expectRunning(t, client, "kube-controller-manager", "before stopping")
 
 	frame := domain.Frame{Function: "syncDeployment", File: "pkg/controller/deployment/deployment_controller.go", Line: 590}
 	resumed := debugger.Hit(kcm, debuggerfake.Call{
@@ -115,6 +125,8 @@ func TestBreakpointService(t *testing.T) {
 		t.Fatal("the process did not resume within 5s")
 	}
 	waitStops(t, client, 0)
+	// 止まったことを知らせたあとに続きを実行し始めていても、スタックの取得は誤りにしない（Issue #749）。
+	expectRunning(t, client, "kube-controller-manager", "after continuing")
 	if _, err := client.ContinueBreakpoint(ctx, connect.NewRequest(&uiv1.ContinueBreakpointRequest{Component: "kube-controller-manager"})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("ContinueBreakpoint when running = %v, want failed_precondition", err)
 	}
@@ -197,6 +209,10 @@ func TestBreakpointServiceNotConfigured(t *testing.T) {
 	}
 	if _, err := client.SetBreakpoint(ctx, connect.NewRequest(&uiv1.SetBreakpointRequest{Component: "etcd", Location: &uiv1.BreakpointLocation{Function: "f"}})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("SetBreakpoint = %v, want failed_precondition", err)
+	}
+	// 止まっていないこと（running）と、ブレークポイントの操作がないことは分ける。
+	if _, err := client.GetBreakpointStack(ctx, connect.NewRequest(&uiv1.GetBreakpointStackRequest{Component: "etcd"})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("GetBreakpointStack = %v, want failed_precondition", err)
 	}
 	if _, err := client.ContinueBreakpoint(ctx, connect.NewRequest(&uiv1.ContinueBreakpointRequest{Component: "etcd"})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("ContinueBreakpoint = %v, want failed_precondition", err)
