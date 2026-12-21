@@ -274,7 +274,11 @@ func TestDelveSession(t *testing.T) {
 	}
 	var e domain.Event
 	select {
-	case e = <-s.Events():
+	case te := <-s.Events():
+		if te.Event == nil {
+			t.Fatalf("got %+v, want an event", te)
+		}
+		e = *te.Event
 	case <-time.After(contract.WaitTimeout):
 		t.Fatal("no event")
 	}
@@ -378,13 +382,17 @@ func TestDelveLineAndReturn(t *testing.T) {
 	expectNoEvent(t, s.Events())
 }
 
-func receiveEvent(t *testing.T, events <-chan domain.Event) domain.Event {
+func receiveEvent(t *testing.T, events <-chan domain.TracerEvent) domain.Event {
 	t.Helper()
 	select {
-	case e, ok := <-events:
+	case te, ok := <-events:
 		if !ok {
 			t.Fatal("Events was closed")
 		}
+		if te.Event == nil {
+			t.Fatalf("got %+v, want an event", te)
+		}
+		e := *te.Event
 		if len(e.Stack) == 0 || len(e.Values) == 0 {
 			t.Fatalf("event %q has no stack or values: %+v", e.Probe, e)
 		}
@@ -395,7 +403,7 @@ func receiveEvent(t *testing.T, events <-chan domain.Event) domain.Event {
 	}
 }
 
-func expectNoEvent(t *testing.T, events <-chan domain.Event) {
+func expectNoEvent(t *testing.T, events <-chan domain.TracerEvent) {
 	t.Helper()
 	select {
 	case e := <-events:
