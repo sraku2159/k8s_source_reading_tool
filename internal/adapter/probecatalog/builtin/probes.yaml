@@ -7,13 +7,16 @@
 #   - kube-apiserver と etcd: 0009 の案A と C3（docs/experiments/0009-apiserver-etcd-correlation.md）の、関数の入口の3か所、
 #     OptimisticPut の戻り、Txn の書き込みの戻りの行、sendLoop のイベントごとの行（C3）。
 #
-# lines のない定義（関数の入口と戻り）は、参照先によらず同じものを返す。どの関数も、Kubernetes v1.36.0 と v1.37.0、
+# anchor のない定義（関数の入口と戻り）は、参照先によらず同じものを返す。どの関数も、Kubernetes v1.36.0 と v1.37.0、
 # それぞれが指す etcd の v3.6.8 と v3.7.0 で、同じ名前と引数の名前で実在することを確かめた（sourcecheck_test.go。
 # build tag sourcecheck）。
 #
-# lines のある定義（関数の中の行）は、確かめた版（sources）ごとに行番号を持ち、参照先のコミットがそのどれかで、作業
-# ツリーに書きかけの変更がないときだけ、その版の行で返す。知らない版では行を推測せず、行の定義を返さない
-# （port.ProbeCatalog の決まり）。行の番号と、式が読む変数がその行で見えることも sourcecheck_test.go で確かめた。
+# anchor のある定義（関数の中の行）は、行番号を持たない。参照先のコミットの file を読み、function の本体の中で、at を
+# 含み、前の行が before を含む行（before が空なら at だけ）を探して、ちょうど1つのときだけその行で返す。見つからない
+# ときと2つ以上あるときは、行を推測せず、その定義を返さない（port.ProbeCatalog の決まり。#783）。作業ツリーに
+# 書きかけの変更があるときは、ビルドした行とコミットの行がずれうるので、行の定義を返さない。
+# Kubernetes v1.35.0・v1.36.0・v1.37.0 と etcd v3.6.6・v3.6.8・v3.7.0 で、どの anchor もちょうど1つの行を指すことと、
+# 式が読む変数がその行で見えることを sourcecheck_test.go で確かめた。
 #
 # 取り出す値の名前（extract の name）は、関連付けのルール（correlationrule/builtin の rules.yaml）との約束。同じ意味の値には、
 # コンポーネントをまたいで同じ名前を使う（uid、namespace、name、resourceVersion、key、revision など）。
@@ -25,14 +28,8 @@
 #
 # 定義の順は ProbesFor が返す順なので、変えない。
 
-# sources は、行を確かめた版と、その版のタグが指すコミット。タグの名前は付け替えられうるので、コミットで見分ける。
-sources:
-  - {name: "kubernetes v1.36.0", commit: ecf6decece6a6de25a57aad9ba90b6ce580f6f78}
-  - {name: "kubernetes v1.37.0", commit: f54c212e3a2f75d674b717a9b29052b20b60aefc}
-  - {name: "etcd v3.6.8", commit: 4e814e204934c3c682d9e185db1dfb646d2510b3}
-  - {name: "etcd v3.7.0", commit: 4d71f7c83a2cef992d57abd3284edfaf66c91a4a}
 probes:
-  # ---- 関数の入口と戻りの定義（参照先の版によらない）----
+  # ---- 関数の入口と戻りの定義（参照先のバージョンによらない）----
   # kube-controller-manager: 0002 の案C（docs/experiments/0002-goroutine-correlation.md）のうち、関数の入口に置いた5か所。
   # workqueue の Add。controller のコードが呼んだ Add だけを観測するため、rate limit つきの workqueue が埋め込んだ
   # delayingType の Add（コンパイラが作る、埋め込んだ interface に渡すだけの関数）に置く（#438）。workqueue 自身が
@@ -186,7 +183,7 @@ probes:
       - {name: parentGoroutine, expr: runtime.curg.parentGoid}
   # kube-apiserver と etcd: 0009 の案A と C3（docs/experiments/0009-apiserver-etcd-correlation.md）。
   # 書き込み。kube-apiserver の書き込みはどれもこの関数を通る（0009）。戻り値に名前があるので、戻りで resp を読める。
-  # 戻りは関数の単位なので、版によらない。
+  # 戻りは関数の単位なので、バージョンによらない。
   - id: apiserver-etcd-write
     component: kube-apiserver
     function: go.etcd.io/etcd/client/v3/kubernetes.Client.OptimisticPut
@@ -321,7 +318,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).addDeployment"
     file: pkg/controller/deployment/deployment_controller.go
-    lines: {"kubernetes v1.36.0": 203, "kubernetes v1.37.0": 203}
+    anchor: {at: 'logger.V(4).Info("Adding deployment"'}
     stepKind: informer-add
     description: "Deployment controller の informer が、Deployment の追加のイベントを受け取る。その Deployment のキーを workqueue に積む。"
     extract:
@@ -333,7 +330,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).updateDeployment"
     file: pkg/controller/deployment/deployment_controller.go
-    lines: {"kubernetes v1.36.0": 210, "kubernetes v1.37.0": 210}
+    anchor: {at: 'logger.V(4).Info("Updating deployment"'}
     stepKind: informer-update
     description: "Deployment controller の informer が、Deployment の更新のイベントを受け取る。その Deployment のキーを workqueue に積む。"
     extract:
@@ -345,7 +342,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).addReplicaSet"
     file: pkg/controller/deployment/deployment_controller.go
-    lines: {"kubernetes v1.36.0": 236, "kubernetes v1.37.0": 236}
+    anchor: {at: 'if rs.DeletionTimestamp != nil {'}
     stepKind: informer-add
     description: "Deployment controller の informer が、ReplicaSet の追加のイベントを受け取る。持ち主の Deployment のキーを workqueue に積む。"
     extract:
@@ -360,7 +357,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Add"
     file: staging/src/k8s.io/client-go/util/workqueue/queue.go
-    lines: {"kubernetes v1.36.0": 236, "kubernetes v1.37.0": 236}
+    anchor: {at: 'if !q.processing.Has(item) {'}
     stepKind: workqueue-merged
     description: "workqueue に積もうとしたキーが、すでに処理を待っていた同じキーにまとまった。同じオブジェクトの sync は1回で済む。"
     extract:
@@ -369,7 +366,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Add"
     file: staging/src/k8s.io/client-go/util/workqueue/queue.go
-    lines: {"kubernetes v1.36.0": 237, "kubernetes v1.37.0": 237}
+    anchor: {at: 'q.queue.Touch(item)'}
     stepKind: workqueue-touch
     description: "workqueue に積もうとしたキーが、すでに待っていたので、待ちの中の位置を更新した（Touch）。新しく積んではいない。"
     extract:
@@ -378,7 +375,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Add"
     file: staging/src/k8s.io/client-go/util/workqueue/queue.go
-    lines: {"kubernetes v1.36.0": 244, "kubernetes v1.37.0": 244}
+    anchor: {at: 'q.dirty.Insert(item)'}
     stepKind: workqueue-insert
     description: "workqueue に、新しいキーを処理待ちとして入れた。処理中の同じキーがあれば、その処理が終わるまで列には積まない。"
     extract:
@@ -387,7 +384,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Add"
     file: staging/src/k8s.io/client-go/util/workqueue/queue.go
-    lines: {"kubernetes v1.36.0": 249, "kubernetes v1.37.0": 249}
+    anchor: {at: 'q.queue.Push(item)'}
     stepKind: workqueue-push
     description: "workqueue の列にキーを積んだ。空いている worker が、このキーを取り出して sync する。"
     extract:
@@ -396,7 +393,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Done"
     file: staging/src/k8s.io/client-go/util/workqueue/queue.go
-    lines: {"kubernetes v1.36.0": 297, "kubernetes v1.37.0": 297}
+    anchor: {at: 'q.queue.Push(item)'}
     stepKind: workqueue-requeue
     description: "処理中に同じキーが追加されていたので、処理が終わったところで、そのキーを列に積み直した。もう一度 sync する。"
     extract:
@@ -406,7 +403,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment"
     file: pkg/controller/deployment/deployment_controller.go
-    lines: {"kubernetes v1.36.0": 614, "kubernetes v1.37.0": 598}
+    anchor: {at: 'd := deployment.DeepCopy()'}
     stepKind: controller-sync-got
     description: "Deployment controller の sync が、informer のキャッシュから Deployment を読んだ。sync が見た resourceVersion が分かる。"
     extract:
@@ -419,7 +416,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).getNewReplicaSet"
     file: pkg/controller/deployment/sync.go
-    lines: {"kubernetes v1.36.0": 233, "kubernetes v1.37.0": 233}
+    anchor: {at: 'switch {', before: 'createdRS, err := dc.client.AppsV1().ReplicaSets('}
     condition: "err == nil"
     stepKind: replicaset-create
     description: "Deployment controller が、新しい ReplicaSet を kube-apiserver に作った直後。作った ReplicaSet の名前と uid が分かる。"
@@ -433,7 +430,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).addRS"
     file: pkg/controller/replicaset/replica_set.go
-    lines: {"kubernetes v1.36.0": 389, "kubernetes v1.37.0": 389}
+    anchor: {at: 'logger.V(4).Info("Adding", "replicaSet"'}
     stepKind: informer-add
     description: "ReplicaSet controller の informer が、ReplicaSet の追加のイベントを受け取る。その ReplicaSet のキーを workqueue に積む。"
     extract:
@@ -446,7 +443,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).addPod"
     file: pkg/controller/replicaset/replica_set.go
-    lines: {"kubernetes v1.36.0": 466, "kubernetes v1.37.0": 466}
+    anchor: {at: 'if pod.DeletionTimestamp != nil {'}
     stepKind: informer-add
     description: "ReplicaSet controller の informer が、Pod の追加のイベントを受け取る。持ち主の ReplicaSet のキーを workqueue に積む。"
     extract:
@@ -459,7 +456,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).syncReplicaSet"
     file: pkg/controller/replicaset/replica_set.go
-    lines: {"kubernetes v1.36.0": 789, "kubernetes v1.37.0": 789}
+    anchor: {at: 'rsNeedsSync := rsc.expectations.SatisfiedExpectations('}
     stepKind: controller-sync-got
     description: "ReplicaSet controller の sync が、informer のキャッシュから ReplicaSet を読んだ。sync が見た resourceVersion が分かる。"
     extract:
@@ -474,7 +471,7 @@ probes:
     component: etcd
     function: "go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn"
     file: server/etcdserver/v3_server.go
-    lines: {"etcd v3.6.8": 200, "etcd v3.7.0": 379}
+    anchor: {at: 'return resp.(*pb.TxnResponse), nil'}
     condition: "len(r.Compare) > 0"
     stepKind: etcd-receive-done
     description: "etcd が、受け取った Txn の処理を終えて、kube-apiserver に応答を返す直前。書いた revision が分かる。"
@@ -488,7 +485,7 @@ probes:
     component: etcd
     function: "go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.(*serverWatchStream).sendLoop"
     file: server/etcdserver/api/v3rpc/watch.go
-    lines: {"etcd v3.6.8": 433, "etcd v3.7.0": 448}
+    anchor: {at: 'events[i] = ', before: 'for i := range evs {'}
     stepKind: etcd-watch-notify
     description: "etcd が、watch している kube-apiserver に変更のイベントを送る。1つの応答に複数のイベントがあれば、それぞれを観測する。"
     extract:

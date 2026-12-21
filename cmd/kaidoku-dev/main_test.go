@@ -313,7 +313,7 @@ func TestProbeCatalogRegistry(t *testing.T) {
 	if got := probeCatalogs.Names(); !slices.Equal(got, []string{probebuiltin.Name, Fake}) {
 		t.Errorf("probe catalogs = %v, want [%s %s]", got, probebuiltin.Name, Fake)
 	}
-	c, err := probeCatalogs.Select(Env{}, nil)
+	c, err := probeCatalogs.Select(Env{WorkDir: t.TempDir()}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

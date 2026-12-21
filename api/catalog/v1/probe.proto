@@ -9,18 +9,11 @@ package kaidoku.catalog.v1;
 
 // ProbeCatalog は、観測する箇所のファイルの中身。
 message ProbeCatalog {
-  // sources は、行を確かめた参照先の版。lines のある定義は、この版の名前で行番号を引く。
-  repeated SourceVersion sources = 1;
+  // 1 は、行を確かめた参照先のバージョン（sources）だった。行は anchor で探すので要らなくなった（#783）。
+  reserved 1;
+  reserved "sources";
   // probes は、ファイルに書いた順の定義。
   repeated ProbeDefinition probes = 2;
-}
-
-// SourceVersion は、行を確かめた参照先の版。
-message SourceVersion {
-  // name は版の名前（例: "kubernetes v1.36.0"）。ProbeDefinition.lines のキーに使う。
-  string name = 1;
-  // commit は、その版のタグが指すコミット。タグの名前は付け替えられうるので、コミットで見分ける。
-  string commit = 2;
 }
 
 // ProbeDefinition は、1つの観測する箇所。
@@ -31,11 +24,14 @@ message ProbeDefinition {
   string component = 2;
   // function は関数のシンボル。行や戻りを観測するときも、それを含む関数のシンボルにする。
   string function = 3;
-  // file は、関数の中の行を観測するときのファイル（リポジトリからの相対パス）。lines とそろえて書く。
+  // file は、関数の中の行を観測するときのファイル（リポジトリからの相対パス）。anchor とそろえて書く。
   string file = 4;
-  // lines は、関数の中の行を観測するときの、版の名前（SourceVersion.name）ごとの行番号（1から数える）。空なら関数の
-  // 入口か戻りを観測し、参照先の版によらず同じ定義になる。空でなければ、参照先がこの中の版のときだけ、その行で返す。
-  map<string, int32> lines = 5;
+  // 5 は、バージョンごとの行番号（lines）だった。行番号はバージョンで変わるので、anchor で探すようにした（#783）。
+  reserved 5;
+  reserved "lines";
+  // anchor は、関数の中の行を観測するときの、その行を探す手がかり。参照先のソースの file の function の本体から、
+  // anchor を満たす行を探す。ちょうど1つの行が満たすときだけ、その行で返す。空なら関数の入口か戻りを観測する。
+  LineAnchor anchor = 11;
   // return が true なら、関数の戻りを観測する。行と同時には書かない。
   bool return = 6;
   // condition は観測する条件の式（api/expr/v1/grammar.ebnf の Condition）。空なら常に観測する。
@@ -47,6 +43,15 @@ message ProbeDefinition {
   // description は、このステップで何が起きるかの説明（2〜3文）。トレースからサブゴールを下書きするとき、このステップから
   // 始まるサブゴールの説明に使う。書かなくてもよい。
   string description = 10;
+}
+
+// LineAnchor は、関数の中の行を探す手がかり。行番号の代わりにコードの並びで持つので、関数の外の変更で行がずれた
+// バージョンでも同じ行を指せる。
+message LineAnchor {
+  // at は、その行に含まれる文字列。空にはしない。
+  string at = 1;
+  // before は、その前の行に含まれる文字列。空なら確かめない。at だけでは関数の中の行が1つに決まらないときに書く。
+  string before = 2;
 }
 
 // ProbeExtraction は、取り出す値の名前と式。

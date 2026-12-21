@@ -6,17 +6,20 @@ package ebpf_test
 // 動いているコンポーネントのプロセスに eBPF の Tracer を付け、組み込みの観測箇所をそのまま置いて、イベントを
 // JSON Lines で書き出す。
 //
-//	KAIDOKU_EXP_TARGETS='etcd=<pid>=<バイナリ>=<コミット>;kube-apiserver=...' \
+//	KAIDOKU_EXP_TARGETS='etcd=<pid>=<バイナリ>=<ソース>;kube-apiserver=...' \
 //	KAIDOKU_EXP_OUT=events.jsonl KAIDOKU_EXP_DUR=60s \
 //	go test -tags experiment -run TestRecordBuiltinProbes -count=1 -timeout 0 ./internal/adapter/tracer/ebpf/
 //
-// コミットは参照先のソースのコミット。組み込みの行の定義は、確かめた版のコミットのときだけ置かれる。
+// ソースは、バイナリをビルドした参照先のソースの git の作業ツリー（絶対パス）。組み込みの行の定義の行は、その HEAD の
+// コミットのファイルから探す（#783）。
 // 取り付けて観測箇所を置き終えると、KAIDOKU_EXP_OUT に .ready を足したファイルを作る（送信を始める合図）。
 
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,6 +27,7 @@ import (
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/builtin"
+	gitbrowser "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcebrowser/git"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -70,14 +74,14 @@ func TestRecordBuiltinProbes(t *testing.T) {
 	for _, target := range strings.Split(spec, ";") {
 		parts := strings.Split(target, "=")
 		if len(parts) != 4 {
-			t.Fatalf("bad target %q: want component=pid=binary=commit", target)
+			t.Fatalf("bad target %q: want component=pid=binary=source", target)
 		}
 		comp := domain.ComponentName(parts[0])
 		pid, err := strconv.Atoi(parts[1])
 		if err != nil {
 			t.Fatalf("bad pid in %q: %v", target, err)
 		}
-		probes, err := builtin.New().ProbesFor(ctx, comp, domain.ResolvedSource{Commit: parts[3]})
+		probes, err := builtinProbes(ctx, comp, parts[3])
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -134,4 +138,21 @@ func TestRecordBuiltinProbes(t *testing.T) {
 	for k, n := range counts {
 		t.Logf("%s: %d events", k, n)
 	}
+}
+
+// builtinProbes は、作業ツリー dir の HEAD のコミットのソースから、component の組み込みの定義を引く。
+func builtinProbes(ctx context.Context, component domain.ComponentName, dir string) ([]domain.Probe, error) {
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "HEAD").Output()
+	if err != nil {
+		return nil, fmt.Errorf("read the commit of %s: %w", dir, err)
+	}
+	files, err := gitbrowser.New(dir)
+	if err != nil {
+		return nil, err
+	}
+	c, err := builtin.New(files)
+	if err != nil {
+		return nil, err
+	}
+	return c.ProbesFor(ctx, component, domain.ResolvedSource{Commit: strings.TrimSpace(string(out)), WorkTree: dir})
 }
