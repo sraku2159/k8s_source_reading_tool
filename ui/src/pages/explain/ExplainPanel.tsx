@@ -58,7 +58,7 @@ export function ExplainPanel({
 
 function DefinitionTab({ definition }: { definition: DefinitionLookup }) {
   if (definition.state === "unavailable") {
-    return <EmptyState kind="reason">定義の位置はまだ引けません。</EmptyState>;
+    return <EmptyState kind="reason">定義の場所はまだ調べられません。</EmptyState>;
   }
   return (
     <Stack gap={4}>

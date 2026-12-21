@@ -431,7 +431,7 @@ describe("filtering and the detail of the settings", () => {
     expect(screen.getByLabelText("変えた値").textContent).toContain("1 件の値を変えています。");
     // 説明の定義のタブ。起動オプションの定義の位置はまだ引けない。
     fireEvent.click(dialog.getByRole("tab", { name: "定義" }));
-    expect(dialog.getByText("定義の位置はまだ引けません。")).toBeTruthy();
+    expect(dialog.getByText("定義の場所はまだ調べられません。")).toBeTruthy();
   });
 
   it("filters the feature gates and opens one in a dialog", async () => {

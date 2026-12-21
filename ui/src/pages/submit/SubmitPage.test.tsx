@@ -209,7 +209,7 @@ describe("SubmitPage", () => {
     await act(async () => {});
     const tabs = screen.getByRole("tablist", { name: "apps/v1 Deployment の説明" });
     fireEvent.click(within(tabs).getByRole("tab", { name: "定義" }));
-    expect(screen.getByText("定義の位置はまだ引けません。")).toBeTruthy();
+    expect(screen.getByText("定義の場所はまだ調べられません。")).toBeTruthy();
     fireEvent.click(within(tabs).getByRole("tab", { name: "フィールド" }));
     const spec = screen.getByRole("listitem", { name: "spec" });
     expect(within(spec).queryByText("replicas")).toBeNull();
