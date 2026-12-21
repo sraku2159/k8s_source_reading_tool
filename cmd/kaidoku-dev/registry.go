@@ -202,6 +202,8 @@ var (
 	// kindDefinitionSources と flagDefinitionSources は、説明パネルの定義のタブ（usecase.NameDefinitions）に渡す。
 	kindDefinitionSources = newRegistry[port.KindDefinitionSource]("kinddefinitionsource")
 	flagDefinitionSources = newRegistry[port.FlagDefinitionSource]("flagdefinitionsource")
+	// docsSources は、説明パネルの「使い方」のタブ（公式ドキュメントのページ）に渡す（#773）。
+	docsSources = newRegistry[port.DocsSource]("docssource")
 
 	// tracers は、トレースの記録（usecase.Recorder、recording.go）に渡す。-use で選んだときだけ記録を組み立てる
 	// （バックエンドの箱では、選ばずに箱のエージェント越しの実装を使う）。本物の実装は ebpf（Linux だけ）と delve。
