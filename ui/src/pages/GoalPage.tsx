@@ -43,6 +43,7 @@ import {
 import { GoalTraces } from "./goal/GoalTraces";
 import { SubgoalDraftTools } from "./goal/SubgoalDraftTools";
 import { useOpenGoal, type OpenedGoal, type SaveState } from "./goal/useOpenGoal";
+import { readUrl } from "./read/readView";
 import { SnapshotTools } from "./snapshot/SnapshotTools";
 
 /**
@@ -269,6 +270,17 @@ function SubgoalFields({
                     style={{ flex: 1 }}
                     styles={s.done ? { input: { textDecoration: "line-through" } } : undefined}
                   />
+                  {s.steps ? (
+                    <Button
+                      component={Link}
+                      to={readUrl(s.steps.trace, s.steps.from)}
+                      leftSection={<Glyph icon={actionIcons.openFile} />}
+                      variant="subtle"
+                      aria-label={`${name} の範囲を読む画面で開く`}
+                    >
+                      読む
+                    </Button>
+                  ) : null}
                   <Button
                     leftSection={<Glyph icon={actionIcons.remove} />}
                     color="danger"

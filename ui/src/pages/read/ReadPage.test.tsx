@@ -1,5 +1,5 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StepValuesSchema } from "../../gen/trace/v1/trace_pb";
 import type { TraceSchema } from "../../gen/ui/v1/ui_pb";
@@ -84,6 +84,50 @@ describe("ReadPage", () => {
     expect(within(center).getByRole("link", { name: "トレースの中で開く" }).getAttribute("href")).toBe(
       "/traces/t1/steps/s2",
     );
+  });
+
+  it("shows the goal of the trace and the subgoal whose steps hold the step, and follows the moves", async () => {
+    const { router } = open("/traces/t1/read/s2", {
+      goals: {
+        listGoals: () => ({
+          goals: [
+            {
+              id: "g1",
+              title: "Pod を増やすのはだれか",
+              traces: ["t1"],
+              subgoals: [
+                { title: "済んだもの", done: true },
+                { title: "手で足したもの" },
+                { title: "kube-apiserver → kube-controller-manager", steps: { trace: "t1", from: "s2", to: "s2" } },
+              ],
+            },
+          ],
+        }),
+      },
+    });
+    const bar = await screen.findByRole("navigation", { name: "ゴール" });
+    const link = await within(bar).findByRole("link", { name: "開いているゴール" });
+    expect(link.textContent).toBe(
+      "ゴール: Pod を増やすのはだれか / サブゴール: kube-apiserver → kube-controller-manager",
+    );
+    expect(link.getAttribute("href")).toBe("/goals/g1");
+    // 範囲に入らないステップでは、済みでない最初のサブゴールにする。
+    await act(() => router.navigate("/traces/t1/read/s3"));
+    await waitFor(() =>
+      expect(within(bar).getByRole("link", { name: "開いているゴール" }).textContent).toBe(
+        "ゴール: Pod を増やすのはだれか / サブゴール: 手で足したもの",
+      ),
+    );
+  });
+
+  it("shows no saved goal for a trace that no goal holds", async () => {
+    open("/traces/t1/read/s2", {
+      goals: { listGoals: () => ({ goals: [{ id: "g1", title: "別", traces: ["t9"] }] }) },
+    });
+    await screen.findByRole("region", { name: "今のステップのソース" });
+    expect(
+      within(screen.getByRole("navigation", { name: "ゴール" })).queryByRole("link", { name: "開いているゴール" }),
+    ).toBeNull();
   });
 
   it("has a resizable side panel whose variables tab shows the arguments and locals of the top frame", async () => {
