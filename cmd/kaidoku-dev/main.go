@@ -321,6 +321,10 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		breakpointsAPI = goalBreakpoints
 		currentGoal = goalBreakpoints
 	}
+	goalCaptures, err := newGoalCaptures(goals, traces, opts.captures)
+	if err != nil {
+		return nil, err
+	}
 	relay, err := cluster.RelayStates(ctx)
 	if err != nil {
 		return nil, err
@@ -362,6 +366,8 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		SourceEdits: sourceEdits,
 		// ゴールを作り、読み、書き換え、消す（docs/decisions/0031-goal-store.md）。
 		Goals: goals,
+		// ゴールに結んだトレースに付いた、関数の入口で取ったスナップショット（0031）。opts.captures が nil なら nil。
+		GoalCaptures: goalCaptures,
 		// 今のゴールを開くとブレークポイントを置き直す（0031 の案B）。ブレークポイントを使えないときは nil。
 		CurrentGoal: currentGoal,
 		// 観測する箇所の一覧と、足す・外す・戻す（#399）。記録を組み立てないときは nil。
@@ -402,6 +408,16 @@ func newGoals(env Env, opts options) (*usecase.Goals, error) {
 		return nil, err
 	}
 	return usecase.NewGoals(usecase.GoalsConfig{Store: store})
+}
+
+// newGoalCaptures は、ゴールに結んだトレースに付いた、関数の入口で取ったスナップショットを集める操作を組み立てる。
+// captures が nil なら（関数の入口でスナップショットを取らない起動）組み立てず nil を返す。
+// nil の *usecase.GoalCaptures を interface に入れない（nil でない interface になるため）よう、httpapi の型で返す。
+func newGoalCaptures(goals *usecase.Goals, traces port.TraceStore, captures port.CaptureStore) (httpapi.GoalCaptures, error) {
+	if captures == nil {
+		return nil, nil
+	}
+	return usecase.NewGoalCaptures(usecase.GoalCapturesConfig{Goals: goals, Traces: traces, Captures: captures})
 }
 
 // clusterParts は、newCluster が組み立てた、クラスタの操作とそれが使う実装のうち、newApp がほかの組み立てにも使うもの。

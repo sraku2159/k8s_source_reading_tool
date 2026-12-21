@@ -21,6 +21,8 @@ import (
 type captureService struct {
 	// store は、スナップショットの目録と、開く・消す操作。nil なら一覧は空、ほかは failed_precondition を返す。
 	store port.CaptureStore
+	// goals は、ゴールに結んだトレースに付いたスナップショットを返す。nil なら goal_id を添えた一覧は空。
+	goals GoalCaptures
 	// views は、開いたスナップショット。store が nil でなければ nil でない。
 	views *openViews[domain.CaptureID]
 }
@@ -29,25 +31,37 @@ var _ uiv1connect.CaptureServiceHandler = captureService{}
 
 var errNoCaptures = fmt.Errorf("captures are not configured: %w", domain.ErrNotReady)
 
-// newCaptureService は、store を使う captureService を返す。開いたスナップショットは、どの要求にも使われないまま
-// idle が過ぎるか、消すか、closeAll で閉じる。
-func newCaptureService(store port.CaptureStore, idle time.Duration) captureService {
+// newCaptureService は、store を使う captureService を返す。goal_id を添えた一覧は goals に任せる。開いたスナップショットは、
+// どの要求にも使われないまま idle が過ぎるか、消すか、closeAll で閉じる。
+func newCaptureService(store port.CaptureStore, goals GoalCaptures, idle time.Duration) captureService {
 	if store == nil {
 		return captureService{}
 	}
-	return captureService{store: store, views: newOpenViews(store.Open, idle)}
+	return captureService{store: store, goals: goals, views: newOpenViews(store.Open, idle)}
 }
 
-// ListCaptures は uiv1connect.CaptureServiceHandler を満たす。
-func (s captureService) ListCaptures(ctx context.Context, _ *connect.Request[uiv1.ListCapturesRequest]) (*connect.Response[uiv1.ListCapturesResponse], error) {
+// ListCaptures は uiv1connect.CaptureServiceHandler を満たす。goal_id を添えると、そのゴールに結んだトレースに付いたもの
+// だけを返す（docs/decisions/0031-goal-store.md の「関数の入口のスナップショットをゴールに出す」）。
+func (s captureService) ListCaptures(ctx context.Context, req *connect.Request[uiv1.ListCapturesRequest]) (*connect.Response[uiv1.ListCapturesResponse], error) {
 	if s.store == nil {
 		return connect.NewResponse(&uiv1.ListCapturesResponse{}), nil
 	}
-	list, err := s.store.List(ctx)
+	list, err := s.list(ctx, domain.GoalID(req.Msg.GetGoalId()))
 	if err != nil {
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.ListCapturesResponse{Captures: commonproto.Map(list, captureToProto)}), nil
+}
+
+// list は、goal が空なら目録のすべてを、空でなければそのゴールに結んだトレースに付いたものを返す。
+func (s captureService) list(ctx context.Context, goal domain.GoalID) ([]domain.Capture, error) {
+	switch {
+	case goal == "":
+		return s.store.List(ctx)
+	case s.goals == nil:
+		return nil, nil
+	}
+	return s.goals.List(ctx, goal)
 }
 
 // DeleteCapture は uiv1connect.CaptureServiceHandler を満たす。開いているスナップショットは、使っている要求が

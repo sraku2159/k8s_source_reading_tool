@@ -23,6 +23,9 @@ type objectService struct {
 	types     port.ObjectTypeSource
 	submitter port.ObjectSubmitter
 	recording Recording
+	// goals は、goal_id を添えて送信したとき、記録したトレースを足すゴールの操作。nil なら goal_id を添えると
+	// failed_precondition。
+	goals GoalTraces
 }
 
 var _ uiv1connect.ObjectServiceHandler = objectService{}
@@ -63,12 +66,21 @@ func (o objectService) SubmitObject(ctx context.Context, req *connect.Request[ui
 	if err != nil {
 		return nil, toConnectError(err)
 	}
+	goal := domain.GoalID(req.Msg.GetGoalId())
+	// ゴールを添えたら、記録を始める前に、そのゴールがあるかを確かめる（なければ記録も送信もしない）。
+	if err := checkGoal(ctx, o.goals, goal); err != nil {
+		return nil, toConnectError(err)
+	}
 	// デフォルトでは、記録を始められなければ送信しない。without_recording なら記録を始めずに送信する
 	// （docs/decisions/0020-submit-when-recording-fails.md）。
 	if !req.Msg.GetWithoutRecording() {
 		if err := startRecordingFor(ctx, o.recording, obj, op); err != nil {
 			return nil, recordingStartError(err)
 		}
+	}
+	// 記録を始めたトレースか、記録の途中のトレースをゴールに足す（docs/decisions/0031-goal-store.md の「トレースをゴールに結ぶ」）。
+	if err := addCurrentTrace(ctx, o.recording, o.goals, goal); err != nil {
+		return nil, toConnectError(err)
 	}
 	res, err := o.submitter.Submit(ctx, obj, op)
 	if err != nil {
