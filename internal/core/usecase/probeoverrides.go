@@ -40,6 +40,12 @@ type ListedProbe struct {
 	// 外した ID で起きる。docs/decisions/0031-goal-store.md の案2）。記録には効かない。Probe は ID と Component だけを持ち、
 	// Removed も付ける。Restore で外したマークを消せる。
 	Missing bool
+	// Unplaced は、組み込みの定義を、今の参照先のソースに置けなかった理由（関数がない、行が見つからないなど。#786）。
+	// 空なら置けた（足した定義はいつも空）。置けなかった定義は記録に使わない。行の定義は Probe.Line が 0。
+	// UnplacedLines と UnplacedVariables は、domain.UnplacedProbe の Lines と Variables。
+	Unplaced          domain.UnplacedReason
+	UnplacedLines     []int
+	UnplacedVariables []string
 }
 
 // ProbeOverrides は、組み込みの観測する箇所の定義（port.ProbeCatalog）に、使う人が足した定義と、外した組み込みの
@@ -84,14 +90,20 @@ func (o *ProbeOverrides) UnplacedFor(ctx context.Context, component domain.Compo
 	return o.snapshot().unplaced(component, src, base), nil
 }
 
-// List は、src でのコンポーネントの観測する箇所を、組み込み（base の順。外したものも Removed で出す）、足した定義
-// （ID の順。今の版で使わない行の定義も Inactive で出す）、組み込みにない外した ID（ID の順。Missing で出す）の順に返す。
+// List は、src でのコンポーネントの観測する箇所を、組み込み（base の順。外したものも Removed で出す）、src に置けなかった
+// 組み込み（base の UnplacedFor の順。Unplaced で出す）、足した定義（ID の順。今の版で使わない行の定義も Inactive で
+// 出す）、組み込みにない外した ID（ID の順。Missing で出す）の順に返す。同じ ID の足した定義で置き換えた組み込みは、
+// 置けなかったものも出さない。
 func (o *ProbeOverrides) List(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]ListedProbe, error) {
 	base, err := o.base.ProbesFor(ctx, component, src)
 	if err != nil {
 		return nil, err
 	}
-	return o.snapshot().list(component, src, base), nil
+	unplaced, err := o.base.UnplacedFor(ctx, component, src)
+	if err != nil {
+		return nil, err
+	}
+	return o.snapshot().list(component, src, base, unplaced), nil
 }
 
 // Set は、定義を足す。同じコンポーネントで同じ ID の足した定義があれば置き換える。p が domain.Probe.Validate を
@@ -318,7 +330,7 @@ func (ov overlay) apply(component domain.ComponentName, src domain.ResolvedSourc
 }
 
 // list は、List の結果を作る。base は変えない。
-func (ov overlay) list(component domain.ComponentName, src domain.ResolvedSource, base []domain.Probe) []ListedProbe {
+func (ov overlay) list(component domain.ComponentName, src domain.ResolvedSource, base []domain.Probe, unplaced []domain.UnplacedProbe) []ListedProbe {
 	added := ov.addedFor(component)
 	replaces := map[domain.ProbeID]bool{}
 	for _, a := range added {
@@ -334,6 +346,16 @@ func (ov overlay) list(component domain.ComponentName, src domain.ResolvedSource
 			continue
 		}
 		out = append(out, ListedProbe{Probe: p, Origin: ProbeBuiltin, Removed: ov.removed[probeRef{component, p.ID}]})
+	}
+	for _, u := range unplaced {
+		builtinIDs[u.Probe.ID] = true
+		if replaces[u.Probe.ID] {
+			continue
+		}
+		out = append(out, ListedProbe{
+			Probe: u.Probe, Origin: ProbeBuiltin, Removed: ov.removed[probeRef{component, u.Probe.ID}],
+			Unplaced: u.Reason, UnplacedLines: slices.Clone(u.Lines), UnplacedVariables: slices.Clone(u.Variables),
+		})
 	}
 	addedIDs := map[domain.ProbeID]bool{}
 	for _, a := range added {

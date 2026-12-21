@@ -71,6 +71,10 @@ func (e *ProbeEditor) List(ctx context.Context, component domain.ComponentName, 
 		return nil, fmt.Errorf("list probes of %s: %w", component, err)
 	}
 	for i := range listed {
+		if listed[i].Unplaced != "" {
+			// 置けなかった定義には、移す行がない。
+			continue
+		}
 		p, ok := forwardProbeLine(listed[i].Probe, maps)
 		if !ok {
 			// 版の中身に対応する行がない。コミットの行のまま返すと、一覧から直して Set に送り返したときに版の行と

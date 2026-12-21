@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
-import { ListedProbeSchema, ProbeDefinitionSchema } from "../../gen/ui/v1/ui_pb";
+import { ListedProbeSchema, ProbeDefinitionSchema, UnplacedReason, type ListedProbe } from "../../gen/ui/v1/ui_pb";
 import {
   canEditProbe,
   describePoint,
@@ -9,12 +9,14 @@ import {
   editBlockedReason,
   emptyProbeForm,
   formFromDefinition,
+  isUnplaced,
   notAppliedNote,
   parseProbeForm,
   pointOf,
   probeKey,
   probeLabels,
   probeLineLink,
+  unplacedNote,
   type ProbeForm,
 } from "./probes";
 
@@ -150,6 +152,35 @@ describe("definitions in the list", () => {
     const inside = create(ListedProbeSchema, { definition: { id: "l", file: "pkg/a.go", line: 42n }, added: true });
     expect(canEditProbe(inside)).toBe(true);
     expect(editBlockedReason(inside)).toBeUndefined();
+  });
+
+  it("explains each reason a builtin probe could not be placed", () => {
+    const listed = (unplaced: UnplacedReason, extra: object = {}) =>
+      create(ListedProbeSchema, { definition: { id: "p", file: "pkg/a.go" }, unplaced, ...extra });
+    expect(unplacedNote(create(ListedProbeSchema, { definition: { id: "p" } }))).toBeUndefined();
+    expect(isUnplaced(listed(UnplacedReason.FUNCTION_MISSING))).toBe(true);
+    const reasons: [ListedProbe, string][] = [
+      [listed(UnplacedReason.FILE_MISSING), "今のビルドのソースに pkg/a.go がありません。"],
+      [listed(UnplacedReason.FUNCTION_MISSING), "今のビルドのソースに、この関数がありません。"],
+      [listed(UnplacedReason.LINE_NOT_FOUND), "観測する行のコードが関数の中に見つかりません。"],
+      [listed(UnplacedReason.LINE_AMBIGUOUS, { unplacedLines: [3n, 9n] }), "（3 行目、9 行目）"],
+      [
+        listed(UnplacedReason.VARIABLE_MISSING, { unplacedVariables: ["assumedPodInfo"] }),
+        "読む assumedPodInfo が、この位置にありません。",
+      ],
+      [listed(UnplacedReason.UNCOMMITTED_CHANGES), "コミットしていない変更があり"],
+      [listed(UnplacedReason.SOURCE_UNREADABLE), "ソースを読めなかった"],
+    ];
+    for (const [p, text] of reasons) {
+      expect(unplacedNote(p)).toContain(text);
+      expect(unplacedNote(p)).toContain("この観測を使う関連付けは弱くなります");
+      expect(probeLabels(p)).toContain("今のビルドのソースに置けないので使わない");
+      expect(canEditProbe(p)).toBe(true);
+    }
+    expect(describePoint(listed(UnplacedReason.LINE_NOT_FOUND).definition!, true)).toBe(
+      "pkg/a.go の行（今のビルドのソースで行が決まらない）",
+    );
+    expect(formFromDefinition(listed(UnplacedReason.LINE_NOT_FOUND).definition!).line).toBe("");
   });
 
   it("keys a removed builtin apart from the added probe with the same ID", () => {

@@ -3,6 +3,8 @@ package usecasetest_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -84,6 +86,26 @@ func TestProbeOverridesUnplaced(t *testing.T) {
 	other.Commit = "b137b137b137b137b137b137b137b137b137b137"
 	if got, want := ids(other), []domain.ProbeID{addedSyncLine.ID, "gone-kept"}; !equalIDs(got, want) {
 		t.Errorf("UnplacedFor at another commit = %v, want %v", got, want)
+	}
+
+	// 一覧には、置けた組み込みのあとに、置けなかった組み込みを理由と一緒に出す。外したものは Removed で出し、
+	// 置き換えたものは出さない。
+	listed, err := o.List(ctx, kcm, src)
+	mustDo(t, err)
+	var rows []string
+	for _, l := range listed {
+		if l.Unplaced != "" {
+			rows = append(rows, fmt.Sprintf("%s %s removed=%v", l.Probe.ID, l.Unplaced, l.Removed))
+		}
+	}
+	want := []string{"gone-removed function-missing removed=true", "gone-kept function-missing removed=false"}
+	if !slices.Equal(rows, want) {
+		t.Errorf("unplaced rows = %v, want %v", rows, want)
+	}
+	for _, l := range listed {
+		if l.Missing {
+			t.Errorf("%s is listed as missing, though it is an unplaced builtin", l.Probe.ID)
+		}
 	}
 }
 
