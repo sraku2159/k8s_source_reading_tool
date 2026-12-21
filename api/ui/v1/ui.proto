@@ -274,10 +274,11 @@ service GoalService {
   rpc GetGoal(GetGoalRequest) returns (GetGoalResponse);
   // ListGoals は、すべてのゴールを中身ごと、updated_at の新しいものから順に返す。
   rpc ListGoals(ListGoalsRequest) returns (ListGoalsResponse);
-  // UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints、snapshots は
-  // 使わない。closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
+  // UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints、snapshots、
+  // traces は使わない。closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
   // breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。snapshots も前のままで、
-  // SnapshotService で goal_id を添えて取ると足され、消すと外れる。
+  // SnapshotService で goal_id を添えて取ると足され、消すと外れる。traces も前のままで、SubmitObject か StartRecording で
+  // goal_id を添えると足される。
   // revision には、読んだときの goal.revision をそのまま入れる。読んだあとでほかの書き換え（別のタブの保存など）が先に
   // 入っていたら、書き換えずに aborted を返す（docs/decisions/0031-goal-store.md の「同じゴールを2つのタブから
   // 書き換えたとき」）。読み直してから書き換え直す。
@@ -526,6 +527,10 @@ message SubmitObjectRequest {
   // without_recording は、記録を始めずに送信するかどうか。デフォルト（false）では、記録を始められなければ送信しない。
   // 記録を始められなかったと知ったうえで、それでも送信するときに true にする。記録の途中なら、その記録は続く。
   bool without_recording = 3;
+  // goal_id は、この送信を記録したトレースを足すゴールの ID。空ならどのゴールにも足さない。記録を始めたトレースか、
+  // 記録の途中のトレースを足す。記録しなかったとき（without_recording で、記録の途中でもないとき）は足さない。
+  // 知らないゴールには、記録も送信もせずに not_found を返す。
+  string goal_id = 4;
 }
 message SubmitObjectResponse {
   ObjectKind kind = 1;
@@ -593,7 +598,11 @@ message GetTraceResponse {
   Trace trace = 1;
 }
 
-message StartRecordingRequest {}
+message StartRecordingRequest {
+  // goal_id は、始めたトレースを足すゴールの ID。空ならどのゴールにも足さない。知らないゴールには、記録を始めずに
+  // not_found を返す。
+  string goal_id = 1;
+}
 message StartRecordingResponse {
   string trace_id = 1;
 }
@@ -889,7 +898,10 @@ message SnapshotDump {
   int64 disk_usage = 4;
 }
 
-message ListCapturesRequest {}
+message ListCapturesRequest {
+  // goal_id が空でなければ、そのゴールに結んだトレースに付いたスナップショットだけを返す。知らないゴールには not_found を返す。
+  string goal_id = 1;
+}
 message ListCapturesResponse {
   repeated Capture captures = 1;
 }
@@ -1290,7 +1302,8 @@ message Goal {
   bool closed = 7;
   // closed_at は閉じた時刻。開いているゴールでは持たない。
   google.protobuf.Timestamp closed_at = 8;
-  // traces は、このゴールで動かしたトレースの ID。足した順。
+  // traces は、このゴールで動かしたトレースの ID。足した順。SubmitObject か StartRecording で goal_id を添えると足される。
+  // UpdateGoal では使わない。
   repeated string traces = 9;
   // step_notes はステップごとのメモ。
   repeated GoalStepNote step_notes = 10;

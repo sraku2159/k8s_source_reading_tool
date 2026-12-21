@@ -149,6 +149,15 @@ type Record struct {
 	Frame    expr.Frame
 }
 
+// Size は、記録が持つデータのおおよそのバイト数（スタック、値の場所、写した文字列）。溜める量を決めるのに使う。
+func (r Record) Size() int {
+	n := 8*len(r.Stack) + 16*len(r.Frame.Slots) + 24*len(r.Frame.Strings)
+	for _, b := range r.Frame.Strings {
+		n += len(b)
+	}
+	return n
+}
+
 // SetDeadline は、Read が待つ期限を決める（ゼロの時刻なら期限なし）。期限を過ぎた Read は os.ErrDeadlineExceeded
 // を包んだ誤りを返す。
 func (o *Objects) SetDeadline(t time.Time) { o.reader.SetDeadline(t) }

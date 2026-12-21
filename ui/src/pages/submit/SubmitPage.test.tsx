@@ -21,12 +21,12 @@ afterEach(cleanup);
 
 const plainEditor: RenderYamlEditor = (props) => <PlainYamlEditor {...props} />;
 
-function renderPage(services: FakeServices, editor: RenderYamlEditor = plainEditor) {
+function renderPage(services: FakeServices, editor: RenderYamlEditor = plainEditor, url = "/submit") {
   return render(
     <UiProvider>
       <ApiProvider transport={createFakeTransport(services)}>
         <YamlEditorProvider render={editor}>
-          <MemoryRouter>
+          <MemoryRouter initialEntries={[url]}>
             <SubmitPage />
           </MemoryRouter>
         </YamlEditorProvider>
@@ -660,5 +660,72 @@ describe("SubmitPage", () => {
     expect(screen.getByRole("form", { name: "追跡のオーバーヘッドを測る" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "送信" })).toBeNull();
     expect(fake.submitRequests).toEqual([]);
+  });
+});
+
+describe("SubmitPage opened from a goal", () => {
+  const object = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: from-goal\n";
+  const goals = (goal: { object: string }): FakeServices["goals"] => ({
+    getGoal: (req) => ({ goal: { id: req.id, title: "Pod を作るまで", ...goal } }),
+  });
+
+  it("loads the YAML of the goal without the template, chooses its kind, and sends it with the goal", async () => {
+    const fake = fakeObjects();
+    renderPage({ objects: fake.objects, goals: goals({ object }) }, plainEditor, "/submit?goal=g1");
+    const notice = await screen.findByLabelText("記録を入れるゴール");
+    expect(notice.textContent).toContain("ゴール「Pod を作るまで」に入ります");
+    expect(within(notice).getByRole("link", { name: "ゴールに戻る" }).getAttribute("href")).toBe("/goals/g1");
+    await vi.waitFor(() => expect(editor().value).toBe(object));
+    await vi.waitFor(() => expect(fake.getKindRequests.map((r) => r.kind?.kind)).toEqual(["Pod"]));
+    await act(async () => {});
+    // テンプレートで上書きしない。
+    expect(editor().value).toBe(object);
+    expect((screen.getByLabelText<HTMLSelectElement>("種類").selectedOptions[0]?.textContent ?? "").trim()).toBe(
+      "v1 Pod",
+    );
+    toSendStep();
+    fireEvent.click(sendButton());
+    await screen.findByRole("region", { name: "送信の結果" });
+    expect(fake.submitRequests).toMatchObject([{ operation: "create", manifest: object, goalId: "g1" }]);
+  });
+
+  it("keeps the kind unchosen when the goal has no YAML, and still sends with the goal", async () => {
+    const fake = fakeObjects();
+    renderPage({ objects: fake.objects, goals: goals({ object: "" }) }, plainEditor, "/submit?goal=g1");
+    expect(await screen.findByLabelText("記録を入れるゴール")).toBeTruthy();
+    await choose("v1 Pod");
+    await vi.waitFor(() => expect(editor().value).toBe(templates.Pod));
+    toSendStep();
+    fireEvent.click(sendButton());
+    await screen.findByRole("region", { name: "送信の結果" });
+    expect(fake.submitRequests).toMatchObject([{ goalId: "g1" }]);
+  });
+
+  it("shows why the goal could not be read", async () => {
+    renderPage(
+      {
+        objects: fakeObjects().objects,
+        goals: {
+          getGoal: () => {
+            throw new ConnectError("goal g9", Code.NotFound);
+          },
+        },
+      },
+      plainEditor,
+      "/submit?goal=g9",
+    );
+    expect((await screen.findByLabelText("ゴールを読めませんでした")).textContent).toContain("ゴールの取得");
+  });
+
+  it("sends without a goal when opened without one", async () => {
+    const fake = fakeObjects();
+    renderPage({ objects: fake.objects });
+    await choose("v1 Pod");
+    await act(async () => {});
+    toSendStep();
+    fireEvent.click(sendButton());
+    await screen.findByRole("region", { name: "送信の結果" });
+    expect(fake.submitRequests).toMatchObject([{ goalId: "" }]);
+    expect(screen.queryByLabelText("記録を入れるゴール")).toBeNull();
   });
 });

@@ -7,6 +7,7 @@ import (
 	"debug/buildinfo"
 	"fmt"
 	"io"
+	"runtime"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -32,7 +33,13 @@ type Config struct {
 	EventBuffer int
 	// Method は uprobe の付け方。既定（uprobe.Auto）は PMU で付け、権限で断られたら tracefs で付ける。
 	Method uprobe.Method
+	// DecodeWorkers は、1つの取り付けで記録をイベントに直す goroutine の数。0 なら defaultDecodeWorkers。
+	DecodeWorkers int
 }
+
+// defaultDecodeWorkers は Config.DecodeWorkers の既定。CPU の半分（少なくとも1つ）にし、残りを対象のコンポーネントに
+// 残す。
+func defaultDecodeWorkers() int { return max(1, runtime.GOMAXPROCS(0)/2) }
 
 // Tracer は port.Tracer の eBPF の実装。root か、CAP_BPF と CAP_PERFMON（Linux 6.16 以降の PMU の uprobe は
 // CAP_SYS_ADMIN、tracefs で付けるときは tracefs への書き込み）が要る。
@@ -79,6 +86,10 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 	if buffer <= 0 {
 		buffer = defaultEventBuffer
 	}
+	workers := t.cfg.DecodeWorkers
+	if workers <= 0 {
+		workers = defaultDecodeWorkers()
+	}
 	s := &session{
 		process: p,
 		path:    path,
@@ -95,6 +106,8 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 		done:    make(chan struct{}),
 		slots:   map[uint64][]uint32{},
 		links:   map[uint64]io.Closer{},
+
+		decodeWorkers: workers,
 	}
 	s.out = lossy.New(s.events, s.lostEvent, weight)
 	go s.run()

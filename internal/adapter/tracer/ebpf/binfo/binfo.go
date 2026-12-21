@@ -56,6 +56,7 @@ type Binary struct {
 	loc5      *loclist.Dwarf5Reader
 	debugAddr *godwarf.DebugAddrSection
 	pcln      *gosym.Table
+	pclnMu    sync.Mutex // pcln を並行に引かないための錠（gosym.LineTable は引いた文字列を map に覚えるので、並行に引けない）
 	typesBase uint64
 	typeMu    sync.Mutex // dw.Type を並行に呼ばないための錠（typeOf）
 
@@ -337,9 +338,11 @@ type Frame struct {
 	Line int
 }
 
-// PCToFrame は番地を関数と行に直す。分からなければ ok が false。
+// PCToFrame は番地を関数と行に直す。分からなければ ok が false。並行に呼んでよい。
 func (b *Binary) PCToFrame(pc uint64) (Frame, bool) {
+	b.pclnMu.Lock()
 	file, line, fn := b.pcln.PCToLine(pc)
+	b.pclnMu.Unlock()
 	if fn == nil {
 		return Frame{}, false
 	}

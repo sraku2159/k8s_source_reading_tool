@@ -18,15 +18,16 @@ export type Submission =
   | { state: "notRecorded"; failures: RecordingStartFailure[]; message: string; submitted: SubmittedManifest };
 
 /**
- * マニフェストを SubmitObject で送信する。送信の状態と、送信を始める submit を返す。既定では、記録を始められないと
- * バックエンドは送らずに理由を返す。withoutRecording を選んだときだけ、記録なしで送る。
+ * マニフェストを SubmitObject で送信する。送信の状態と、送信を始める submit を返す。デフォルトでは、記録を始められないと
+ * バックエンドは送らずに理由を返す。withoutRecording を選んだときだけ、記録なしで送る。goalId があれば、記録したトレースを
+ * そのゴールに入れる（docs/decisions/0031-goal-store.md の「トレースをゴールに結ぶ」）。
  */
-export function useSubmission() {
+export function useSubmission(goalId = "") {
   const { objects } = useApi();
   const [submission, setSubmission] = useState<Submission>({ state: "idle" });
   const submit = (operation: Operation, manifest: string, withoutRecording = false) => {
     setSubmission({ state: "submitting" });
-    objects.submitObject({ operation, manifest, withoutRecording }).then(
+    objects.submitObject({ operation, manifest, withoutRecording, goalId }).then(
       (result) => setSubmission({ state: "done", operation, withoutRecording, result }),
       (err: unknown) => setSubmission(failed(err, { operation, manifest })),
     );

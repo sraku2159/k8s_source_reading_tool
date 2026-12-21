@@ -1991,8 +1991,12 @@ type SubmitObjectRequest struct {
 	// without_recording は、記録を始めずに送信するかどうか。デフォルト（false）では、記録を始められなければ送信しない。
 	// 記録を始められなかったと知ったうえで、それでも送信するときに true にする。記録の途中なら、その記録は続く。
 	WithoutRecording bool `protobuf:"varint,3,opt,name=without_recording,json=withoutRecording,proto3" json:"without_recording,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// goal_id は、この送信を記録したトレースを足すゴールの ID。空ならどのゴールにも足さない。記録を始めたトレースか、
+	// 記録の途中のトレースを足す。記録しなかったとき（without_recording で、記録の途中でもないとき）は足さない。
+	// 知らないゴールには、記録も送信もせずに not_found を返す。
+	GoalId        string `protobuf:"bytes,4,opt,name=goal_id,json=goalId,proto3" json:"goal_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SubmitObjectRequest) Reset() {
@@ -2044,6 +2048,13 @@ func (x *SubmitObjectRequest) GetWithoutRecording() bool {
 		return x.WithoutRecording
 	}
 	return false
+}
+
+func (x *SubmitObjectRequest) GetGoalId() string {
+	if x != nil {
+		return x.GoalId
+	}
+	return ""
 }
 
 type SubmitObjectResponse struct {
@@ -2487,7 +2498,10 @@ func (x *GetTraceResponse) GetTrace() *Trace {
 }
 
 type StartRecordingRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// goal_id は、始めたトレースを足すゴールの ID。空ならどのゴールにも足さない。知らないゴールには、記録を始めずに
+	// not_found を返す。
+	GoalId        string `protobuf:"bytes,1,opt,name=goal_id,json=goalId,proto3" json:"goal_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2520,6 +2534,13 @@ func (x *StartRecordingRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use StartRecordingRequest.ProtoReflect.Descriptor instead.
 func (*StartRecordingRequest) Descriptor() ([]byte, []int) {
 	return file_ui_v1_ui_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *StartRecordingRequest) GetGoalId() string {
+	if x != nil {
+		return x.GoalId
+	}
+	return ""
 }
 
 type StartRecordingResponse struct {
@@ -5006,7 +5027,9 @@ func (x *SnapshotDump) GetDiskUsage() int64 {
 }
 
 type ListCapturesRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// goal_id が空でなければ、そのゴールに結んだトレースに付いたスナップショットだけを返す。知らないゴールには not_found を返す。
+	GoalId        string `protobuf:"bytes,1,opt,name=goal_id,json=goalId,proto3" json:"goal_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5039,6 +5062,13 @@ func (x *ListCapturesRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ListCapturesRequest.ProtoReflect.Descriptor instead.
 func (*ListCapturesRequest) Descriptor() ([]byte, []int) {
 	return file_ui_v1_ui_proto_rawDescGZIP(), []int{84}
+}
+
+func (x *ListCapturesRequest) GetGoalId() string {
+	if x != nil {
+		return x.GoalId
+	}
+	return ""
 }
 
 type ListCapturesResponse struct {
@@ -8510,7 +8540,8 @@ type Goal struct {
 	Closed bool `protobuf:"varint,7,opt,name=closed,proto3" json:"closed,omitempty"`
 	// closed_at は閉じた時刻。開いているゴールでは持たない。
 	ClosedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=closed_at,json=closedAt,proto3" json:"closed_at,omitempty"`
-	// traces は、このゴールで動かしたトレースの ID。足した順。
+	// traces は、このゴールで動かしたトレースの ID。足した順。SubmitObject か StartRecording で goal_id を添えると足される。
+	// UpdateGoal では使わない。
 	Traces []string `protobuf:"bytes,9,rep,name=traces,proto3" json:"traces,omitempty"`
 	// step_notes はステップごとのメモ。
 	StepNotes []*GoalStepNote `protobuf:"bytes,10,rep,name=step_notes,json=stepNotes,proto3" json:"step_notes,omitempty"`
@@ -10144,11 +10175,12 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\adefault\x18\x05 \x01(\tR\adefault\x12\x1a\n" +
 	"\brequired\x18\x06 \x01(\bR\brequired\x122\n" +
 	"\x06fields\x18\a \x03(\v2\x1a.kaidoku.ui.v1.FieldSchemaR\x06fields\x120\n" +
-	"\x05items\x18\b \x01(\v2\x1a.kaidoku.ui.v1.FieldSchemaR\x05items\"|\n" +
+	"\x05items\x18\b \x01(\v2\x1a.kaidoku.ui.v1.FieldSchemaR\x05items\"\x95\x01\n" +
 	"\x13SubmitObjectRequest\x12\x1c\n" +
 	"\toperation\x18\x01 \x01(\tR\toperation\x12\x1a\n" +
 	"\bmanifest\x18\x02 \x01(\tR\bmanifest\x12+\n" +
-	"\x11without_recording\x18\x03 \x01(\bR\x10withoutRecording\"\xb4\x01\n" +
+	"\x11without_recording\x18\x03 \x01(\bR\x10withoutRecording\x12\x17\n" +
+	"\agoal_id\x18\x04 \x01(\tR\x06goalId\"\xb4\x01\n" +
 	"\x14SubmitObjectResponse\x12-\n" +
 	"\x04kind\x18\x01 \x01(\v2\x19.kaidoku.ui.v1.ObjectKindR\x04kind\x12\x1c\n" +
 	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x12\n" +
@@ -10180,8 +10212,9 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
 	"\x11include_unrelated\x18\x02 \x01(\bR\x10includeUnrelated\">\n" +
 	"\x10GetTraceResponse\x12*\n" +
-	"\x05trace\x18\x01 \x01(\v2\x14.kaidoku.ui.v1.TraceR\x05trace\"\x17\n" +
-	"\x15StartRecordingRequest\"3\n" +
+	"\x05trace\x18\x01 \x01(\v2\x14.kaidoku.ui.v1.TraceR\x05trace\"0\n" +
+	"\x15StartRecordingRequest\x12\x17\n" +
+	"\agoal_id\x18\x01 \x01(\tR\x06goalId\"3\n" +
 	"\x16StartRecordingResponse\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\"\x16\n" +
 	"\x14StopRecordingRequest\"2\n" +
@@ -10334,8 +10367,9 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x03pid\x18\x02 \x01(\x03R\x03pid\x12\x12\n" +
 	"\x04size\x18\x03 \x01(\x03R\x04size\x12\x1d\n" +
 	"\n" +
-	"disk_usage\x18\x04 \x01(\x03R\tdiskUsage\"\x15\n" +
-	"\x13ListCapturesRequest\"J\n" +
+	"disk_usage\x18\x04 \x01(\x03R\tdiskUsage\".\n" +
+	"\x13ListCapturesRequest\x12\x17\n" +
+	"\agoal_id\x18\x01 \x01(\tR\x06goalId\"J\n" +
 	"\x14ListCapturesResponse\x122\n" +
 	"\bcaptures\x18\x01 \x03(\v2\x16.kaidoku.ui.v1.CaptureR\bcaptures\"&\n" +
 	"\x14DeleteCaptureRequest\x12\x0e\n" +

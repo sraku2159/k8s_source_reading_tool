@@ -22,9 +22,24 @@ type Goals interface {
 	Update(ctx context.Context, id domain.GoalID, base usecase.GoalRevision, c usecase.GoalChange) error
 	Delete(ctx context.Context, id domain.GoalID) error
 	Revision(g domain.Goal) usecase.GoalRevision
+	// AddTrace は、ゴールにトレースを足す。送信と記録の開始で goal_id を添えたときに使う。
+	AddTrace(ctx context.Context, id domain.GoalID, trace domain.TraceID) error
 }
 
 var _ Goals = (*usecase.Goals)(nil)
+
+// GoalTraces は、記録したトレースをゴールに足すのに使う、Goals の一部。
+type GoalTraces interface {
+	Get(ctx context.Context, id domain.GoalID) (domain.Goal, error)
+	AddTrace(ctx context.Context, id domain.GoalID, trace domain.TraceID) error
+}
+
+// GoalCaptures は、ゴールに結んだトレースに付いた、関数の入口で取ったスナップショットを返す（usecase.GoalCaptures が満たす）。
+type GoalCaptures interface {
+	List(ctx context.Context, goal domain.GoalID) ([]domain.Capture, error)
+}
+
+var _ GoalCaptures = (*usecase.GoalCaptures)(nil)
 
 // CurrentGoal は、今のゴールを開き、返す（usecase.GoalBreakpoints が満たす）。
 type CurrentGoal interface {

@@ -11,14 +11,15 @@ export type CaptureList = Loadable<{ captures: Capture[] }>;
 const listFailure = (err: unknown) => describeCaptureError("関数の入口で取ったスナップショットの一覧の取得", err);
 
 /**
- * 関数の入口で取ったスナップショットの目録を ListCaptures で読む。reload で読み直し、remove で DeleteCapture を
- * 呼んで読み直す。removeError は最後に消せなかったときの文。
+ * 関数の入口で取ったスナップショットの目録を ListCaptures で読む。goalId があれば、そのゴールに結んだトレースに付いた
+ * ものだけを読む（docs/decisions/0031-goal-store.md の「関数の入口のスナップショットをゴールに出す」）。reload で読み直し、
+ * remove で DeleteCapture を呼んで読み直す。removeError は最後に消せなかったときの文。
  */
-export function useCaptures() {
+export function useCaptures(goalId = "") {
   const { captures } = useApi();
   const fetch = useCallback(
-    (signal: AbortSignal) => captures.listCaptures({}, { signal }).then((res) => ({ captures: res.captures })),
-    [captures],
+    (signal: AbortSignal) => captures.listCaptures({ goalId }, { signal }).then((res) => ({ captures: res.captures })),
+    [captures, goalId],
   );
   const { value: list, reload } = useReloadable(fetch, listFailure);
   const { error: removeError, act } = useAction(describeCaptureError, reload);
