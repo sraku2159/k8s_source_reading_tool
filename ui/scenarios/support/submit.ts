@@ -1,5 +1,6 @@
 // データの送信のページ（ui/src/pages/submit）を操作する部品。種類を選ぶ、YAML のエディタ（Monaco）とフォームで編集する、
-// 操作を選んで送る。
+// 操作を選んで送る。ページは「YAML を書く」「記録のしかたを選ぶ」「送る」の3つの手順に分かれ、一度に1つだけ出る（#710）。
+// 種類、エディタ、フォームは YAML を書く手順に、操作、送信のボタン、scale、送信の結果は送る手順にある。
 import { expect, type Locator, type Page } from "@playwright/test";
 import { parse } from "yaml";
 import { kubectl } from "./kubectl";
@@ -38,6 +39,46 @@ export const shownHover = (page: Page) => page.locator(".monaco-hover:not(.hidde
 /** 送信の結果。 */
 export const submitResult = (page: Page) => page.getByRole("region", { name: "送信の結果" });
 
+/** 記録のしかたの名前（ラジオボタンの名前）。画面（ui/src/pages/submit/steps.ts の recordingModes）と同じ文。 */
+export type RecordingModeLabel = "送って記録する" | "追跡のオーバーヘッドを測る";
+
+/** 送る手順に出るもの。記録のしかたが「送って記録する」なら送信のフォーム、「追跡のオーバーヘッドを測る」なら測定のフォーム。 */
+const sendStepForm = (page: Page, mode: RecordingModeLabel) =>
+  page.getByRole("form", { name: mode === "送って記録する" ? "送信" : "追跡のオーバーヘッドを測る" });
+
+/** 手順の切り替えのボタン（「次へ」か「戻る」）。手順の中身の下に1つずつ出る。 */
+const stepButton = (page: Page, label: "次へ" | "戻る") => page.getByRole("button", { name: label, exact: true });
+
+/**
+ * YAML を書く手順から、記録のしかたで mode を選び、送る手順へ進む。もう送る手順にいて、mode のフォームが出ていれば
+ * 何もしない。記録のしかたを選ぶ手順は、送る手順から「戻る」を1回押したところにある。
+ */
+export async function openSendStep(page: Page, mode: RecordingModeLabel = "送って記録する"): Promise<void> {
+  const form = sendStepForm(page, mode);
+  if (await form.isVisible()) {
+    return;
+  }
+  const radio = page.getByRole("radio", { name: mode, exact: true });
+  if (!(await radio.isVisible())) {
+    // YAML を書く手順にいるか、送る手順で別の記録のしかたのフォームが出ている。
+    await stepButton(page, (await yamlEditor(page).isVisible()) ? "次へ" : "戻る").click();
+  }
+  await radio.check();
+  await stepButton(page, "次へ").click();
+  await expect(form).toBeVisible();
+}
+
+/**
+ * 送る手順か記録のしかたを選ぶ手順から、「戻る」を押して YAML を書く手順に戻る。送る手順からは2回押す。エディタが出るまで
+ * 待つ。
+ */
+export async function openYamlStep(page: Page): Promise<void> {
+  for (let i = 0; i < 2 && !(await yamlEditor(page).isVisible()); i++) {
+    await stepButton(page, "戻る").click();
+  }
+  await expect(yamlEditor(page).locator(".monaco-editor")).toBeVisible();
+}
+
 /** 送信のページを開き、種類 kindLabel（例: apps/v1 Deployment）を選んで、テンプレートがエディタとフォームに入るまで待つ。 */
 export async function openKind(page: Page, kindLabel: string): Promise<void> {
   await page.goto("/submit");
@@ -75,17 +116,19 @@ const doneHeadings = {
 /** 選べる操作の名前（ラジオボタンの名前）。 */
 export type OperationLabel = keyof typeof doneHeadings;
 
-/** 操作（作成、更新、削除、patch、apply）を選ぶ。 */
+/** 送る手順へ進み、操作（作成、更新、削除、patch、apply）を選ぶ。 */
 export async function chooseOperation(page: Page, label: OperationLabel): Promise<void> {
+  await openSendStep(page);
   await page.getByRole("radio", { name: label, exact: true }).check();
 }
 
 /**
- * 送信ボタンを押し、結果の見出し（例: 作成しました、patch を送りました）が出るまで待つ。記録の途中は送信ボタンが押せないので、
- * 押せるようになるまで待つ。
+ * 送る手順へ進んで送信ボタンを押し、結果の見出し（例: 作成しました、patch を送りました）が出るまで待つ。記録の途中は
+ * 送信ボタンが押せないので、押せるようになるまで待つ。
  */
 export async function pressSubmit(page: Page, operationLabel: OperationLabel): Promise<Locator> {
-  const button = page.getByRole("button", { name: "送信", exact: true });
+  await openSendStep(page);
+  const button = sendStepForm(page, "送って記録する").getByRole("button", { name: "送信", exact: true });
   await expect(button).toBeEnabled({ timeout: recordingTimeoutMs });
   await button.click();
   const result = submitResult(page);
@@ -97,10 +140,11 @@ export async function pressSubmit(page: Page, operationLabel: OperationLabel): P
 const scaleForm = (page: Page) => page.getByRole("form", { name: "replicas の数を変える" });
 
 /**
- * scale フォームに replicas を入れて「scale」を押し、結果の見出し（patch を送りました）が出るまで待つ。記録の途中は
- * 押せないので、押せるようになるまで待つ。
+ * 送る手順へ進み、scale フォームに replicas を入れて「scale」を押し、結果の見出し（patch を送りました）が出るまで待つ。
+ * 記録の途中は押せないので、押せるようになるまで待つ。
  */
 export async function pressScale(page: Page, replicas: number): Promise<Locator> {
+  await openSendStep(page);
   const form = scaleForm(page);
   await form.getByLabel("replicas", { exact: true }).fill(String(replicas));
   const button = form.getByRole("button", { name: "scale", exact: true });
