@@ -46,6 +46,47 @@ func TestProbeOverridesContract(t *testing.T) {
 	})
 }
 
+// TestProbeOverridesUnplaced は、置けなかった組み込みの定義のうち、外したものと、同じ ID の足した定義で置き換えた
+// ものは UnplacedFor に出さないことを確かめる。書いたときの版でない行の定義は置き換えにならない。
+func TestProbeOverridesUnplaced(t *testing.T) {
+	ctx := testContext(t)
+	src := deploymentHeader.Source
+	unplaced := func(id domain.ProbeID, point domain.ProbePoint) domain.UnplacedProbe {
+		return domain.UnplacedProbe{
+			Probe: domain.Probe{ID: id, Component: kcm, Function: fnSyncDeployment, Detail: domain.DetailStep, StepKind: "s"},
+			Point: point, Reason: domain.UnplacedFunctionMissing,
+		}
+	}
+	base := probefake.New(kcmProbes...).WithUnplaced(
+		unplaced("gone-removed", domain.ProbeEntry), unplaced("gone-replaced", domain.ProbeEntry),
+		unplaced(addedSyncLine.ID, domain.ProbeLine), unplaced("gone-kept", domain.ProbeEntry),
+	)
+	o := usecase.NewProbeOverrides(base)
+	mustDo(t, o.Remove(ctx, kcm, "gone-removed", domain.ResolvedSource{}))
+	replacement := addedProcessNext
+	replacement.ID = "gone-replaced"
+	mustDo(t, o.Set(ctx, replacement, src))
+	mustDo(t, o.Set(ctx, addedSyncLine, src))
+
+	ids := func(src domain.ResolvedSource) []domain.ProbeID {
+		got, err := o.UnplacedFor(ctx, kcm, src)
+		mustDo(t, err)
+		var out []domain.ProbeID
+		for _, u := range got {
+			out = append(out, u.Probe.ID)
+		}
+		return out
+	}
+	if got, want := ids(src), []domain.ProbeID{"gone-kept"}; !equalIDs(got, want) {
+		t.Errorf("UnplacedFor = %v, want %v", got, want)
+	}
+	other := src
+	other.Commit = "b137b137b137b137b137b137b137b137b137b137"
+	if got, want := ids(other), []domain.ProbeID{addedSyncLine.ID, "gone-kept"}; !equalIDs(got, want) {
+		t.Errorf("UnplacedFor at another commit = %v, want %v", got, want)
+	}
+}
+
 // TestProbeOverridesList は、足す・外す・戻す・置き換えると、ProbesFor と List がそれに合うことを確かめる。
 func TestProbeOverridesList(t *testing.T) {
 	ctx := testContext(t)

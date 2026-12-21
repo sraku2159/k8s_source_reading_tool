@@ -9,7 +9,7 @@
 // 行の定義は行番号ではなく、関数の本体の中のコードの並び（probes.yaml の anchor）で持ち、参照先のコミットのファイルを
 // FileReader（port.SourceBrowser の ReadFile）で読んで行を探す（#783）。ちょうど1つの行が見つかるときだけ、その行で返す。見つからないとき、
 // 2つ以上見つかるとき、ファイルを読めないとき、作業ツリーに書きかけの変更があるときは、行を推測せず、その行の定義を
-// 返さない（port.ProbeCatalog の決まり）。関数、行、式が読む変数が参照先のソースに実在することは sourcecheck_test.go
+// 返さない（port.ProbeCatalog の決まり）。返さなかった行の定義と理由は UnplacedFor で返す（#786）。関数、行、式が読む変数が参照先のソースに実在することは sourcecheck_test.go
 // （build tag sourcecheck）で確かめる。
 //
 // 取り出す値の名前（domain.Extraction.Name）は、関連付けのルール（correlationrule/builtin、#32）との約束。
@@ -164,6 +164,56 @@ func (c *Catalog) ProbesFor(ctx context.Context, component domain.ComponentName,
 		}
 	}
 	return out, nil
+}
+
+// UnplacedFor は port.ProbeCatalog を満たす。行の定義のうち、参照先のソースで行が決まらなかったものを、理由と一緒に
+// 定義の順に返す。作業ツリーに書きかけの変更があるときは、すべての行の定義を UnplacedUncommittedChanges で返す。
+// コミットのない参照先（まだビルドしていない）では空を返す。関数の入口と戻りの定義はまだ確かめない（#786）。
+func (c *Catalog) UnplacedFor(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]domain.UnplacedProbe, error) {
+	lines := c.lines[component]
+	if src.Commit == "" || len(lines) == 0 {
+		return nil, nil
+	}
+	if src.Dirty {
+		out := make([]domain.UnplacedProbe, len(lines))
+		for i, l := range lines {
+			out[i] = l.unplaced(domain.UnplacedUncommittedChanges)
+		}
+		return out, nil
+	}
+	var out []domain.UnplacedProbe
+	for i, pl := range c.place(ctx, src, lines) {
+		if pl.err != nil {
+			out = append(out, unplacedOf(lines[i], pl.err))
+		}
+	}
+	return out, nil
+}
+
+// unplaced は、l を reason で置けなかった定義にする。
+func (l lineProbe) unplaced(reason domain.UnplacedReason) domain.UnplacedProbe {
+	p := l.probe
+	p.Extract = slices.Clone(p.Extract)
+	return domain.UnplacedProbe{Probe: p, Point: domain.ProbeLine, Reason: reason}
+}
+
+// unplacedOf は、行を探したときの誤り err を、置けなかった理由に直す。純粋な関数。
+func unplacedOf(l lineProbe, err error) domain.UnplacedProbe {
+	var amb ambiguousError
+	switch {
+	case errors.As(err, &amb):
+		u := l.unplaced(domain.UnplacedLineAmbiguous)
+		u.Lines = slices.Clone(amb.lines)
+		return u
+	case errors.Is(err, errAnchorNotFound):
+		return l.unplaced(domain.UnplacedLineNotFound)
+	case errors.Is(err, errFuncNotFound):
+		return l.unplaced(domain.UnplacedFunctionMissing)
+	case errors.Is(err, domain.ErrNotFound):
+		return l.unplaced(domain.UnplacedFileMissing)
+	default:
+		return l.unplaced(domain.UnplacedSourceUnreadable)
+	}
 }
 
 // place は、lines の行を src のソースから探した結果を、lines の順に返す。同じファイルは1回だけ読む。

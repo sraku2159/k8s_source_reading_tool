@@ -1,4 +1,4 @@
-// Package fake は port.ProbeCatalog の偽の実装。参照先によらず、渡された定義を返す。
+// Package fake は port.ProbeCatalog の偽の実装。参照先によらず、渡された定義と、置けなかった定義を返す。
 package fake
 
 import (
@@ -11,7 +11,8 @@ import (
 
 // Catalog は port.ProbeCatalog の偽の実装。
 type Catalog struct {
-	probes []domain.Probe
+	probes   []domain.Probe
+	unplaced []domain.UnplacedProbe
 }
 
 var _ port.ProbeCatalog = (*Catalog)(nil)
@@ -27,6 +28,23 @@ func (c *Catalog) ProbesFor(_ context.Context, component domain.ComponentName, _
 	for _, p := range c.probes {
 		if p.Component == component {
 			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// WithUnplaced は、UnplacedFor が置けなかった定義として unplaced も返す Catalog を返す。c は変えない。unplaced の ID は、
+// New に渡した定義の ID と重ねない（port.ProbeCatalog の決まり）。
+func (c *Catalog) WithUnplaced(unplaced ...domain.UnplacedProbe) *Catalog {
+	return &Catalog{probes: slices.Clone(c.probes), unplaced: append(slices.Clone(c.unplaced), unplaced...)}
+}
+
+// UnplacedFor は port.ProbeCatalog を満たす。参照先によらず、WithUnplaced で渡したもののうち component のものを返す。
+func (c *Catalog) UnplacedFor(_ context.Context, component domain.ComponentName, _ domain.ResolvedSource) ([]domain.UnplacedProbe, error) {
+	var out []domain.UnplacedProbe
+	for _, u := range c.unplaced {
+		if u.Probe.Component == component {
+			out = append(out, u)
 		}
 	}
 	return out, nil

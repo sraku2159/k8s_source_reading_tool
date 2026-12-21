@@ -57,6 +57,8 @@ type ProbeOverrides struct {
 	ov overlay
 }
 
+var _ port.ProbeCatalog = (*ProbeOverrides)(nil)
+
 // NewProbeOverrides は、base に何も重ねていない ProbeOverrides を返す。
 func NewProbeOverrides(base port.ProbeCatalog) *ProbeOverrides {
 	return &ProbeOverrides{base: base, ov: overlay{removed: map[probeRef]bool{}}}
@@ -70,6 +72,16 @@ func (o *ProbeOverrides) ProbesFor(ctx context.Context, component domain.Compone
 		return nil, err
 	}
 	return o.snapshot().apply(component, src, base), nil
+}
+
+// UnplacedFor は、base が src に置けなかった定義のうち、外したものと、src で使う足した定義で置き換えたものを除いて返す
+// （port.ProbeCatalog）。どちらも記録には使わないので、置けなかったことを知らせなくてよい。
+func (o *ProbeOverrides) UnplacedFor(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]domain.UnplacedProbe, error) {
+	base, err := o.base.UnplacedFor(ctx, component, src)
+	if err != nil {
+		return nil, err
+	}
+	return o.snapshot().unplaced(component, src, base), nil
 }
 
 // List は、src でのコンポーネントの観測する箇所を、組み込み（base の順。外したものも Removed で出す）、足した定義
@@ -261,6 +273,24 @@ func compareProbeRef(x, y probeRef) int {
 }
 
 // addedFor は、コンポーネントの足した定義を ID の順に返す。
+// unplaced は、base（置けなかった組み込みの定義）から、外したものと、src で使う足した定義で置き換えたものを除く。
+// base は変えない。
+func (ov overlay) unplaced(component domain.ComponentName, src domain.ResolvedSource, base []domain.UnplacedProbe) []domain.UnplacedProbe {
+	replaced := map[domain.ProbeID]bool{}
+	for _, a := range ov.addedFor(component) {
+		if a.activeFor(src) {
+			replaced[a.probe.ID] = true
+		}
+	}
+	var out []domain.UnplacedProbe
+	for _, u := range base {
+		if !ov.removed[probeRef{component, u.Probe.ID}] && !replaced[u.Probe.ID] {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
 func (ov overlay) addedFor(component domain.ComponentName) []addedProbe {
 	var out []addedProbe
 	for _, a := range ov.added {

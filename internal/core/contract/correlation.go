@@ -16,6 +16,8 @@ type ProbeCatalogFixture struct {
 	// Component は観測する箇所の定義があるコンポーネント。
 	Component domain.ComponentName
 	Source    domain.ResolvedSource
+	// Unplaced が true なら、Source で置けなかった定義（UnplacedFor）が1つ以上ある。
+	Unplaced bool
 }
 
 // RunProbeCatalog は ProbeCatalog の契約テスト。
@@ -78,6 +80,56 @@ func RunProbeCatalog(t *testing.T, newFixture func(t *testing.T) ProbeCatalogFix
 		must(t, err, "ProbesFor")
 		if len(probes) != 0 {
 			t.Errorf("ProbesFor an unknown component returned %d probes", len(probes))
+		}
+		unplaced, err := f.Catalog.UnplacedFor(testContext(t), "kaidoku-contract-unknown", f.Source)
+		must(t, err, "UnplacedFor")
+		if len(unplaced) != 0 {
+			t.Errorf("UnplacedFor an unknown component returned %d probes", len(unplaced))
+		}
+	})
+
+	// 置けなかった定義は、ProbesFor の定義と ID が重ならず、理由が決めたもののどれか。同じ入力には同じ結果を返す。
+	t.Run("UnplacedAreWellFormed", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		probes, err := f.Catalog.ProbesFor(ctx, f.Component, f.Source)
+		must(t, err, "ProbesFor")
+		unplaced, err := f.Catalog.UnplacedFor(ctx, f.Component, f.Source)
+		must(t, err, "UnplacedFor")
+		if f.Unplaced && len(unplaced) == 0 {
+			t.Fatal("UnplacedFor returned nothing, want some unplaced probes")
+		}
+		placed := map[domain.ProbeID]bool{}
+		for _, p := range probes {
+			placed[p.ID] = true
+		}
+		ids := map[domain.ProbeID]bool{}
+		for _, u := range unplaced {
+			id := u.Probe.ID
+			if id == "" || ids[id] || placed[id] {
+				t.Errorf("unplaced probe ID %q is empty, duplicated, or also returned by ProbesFor", id)
+			}
+			ids[id] = true
+			if u.Probe.Component != f.Component {
+				t.Errorf("unplaced probe %q belongs to %q, want %q", id, u.Probe.Component, f.Component)
+			}
+			if !u.Reason.Known() {
+				t.Errorf("unplaced probe %q has unknown reason %q", id, u.Reason)
+			}
+			if u.Point != domain.ProbeEntry && u.Point != domain.ProbeLine && u.Point != domain.ProbeReturn {
+				t.Errorf("unplaced probe %q has unknown point %q", id, u.Point)
+			}
+			if (u.Reason == domain.UnplacedLineAmbiguous) != (len(u.Lines) > 0) {
+				t.Errorf("unplaced probe %q: reason %q with lines %v", id, u.Reason, u.Lines)
+			}
+			if (u.Reason == domain.UnplacedVariableMissing) != (len(u.Variables) > 0) {
+				t.Errorf("unplaced probe %q: reason %q with variables %v", id, u.Reason, u.Variables)
+			}
+		}
+		again, err := f.Catalog.UnplacedFor(ctx, f.Component, f.Source)
+		must(t, err, "second UnplacedFor")
+		if !reflect.DeepEqual(unplaced, again) {
+			t.Error("UnplacedFor returned different results for the same input")
 		}
 	})
 }

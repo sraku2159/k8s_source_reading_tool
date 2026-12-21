@@ -48,9 +48,18 @@ func locateLine(src []byte, recv, fn string, a lineAnchor) (int, error) {
 	case 1:
 		return matches[0], nil
 	default:
-		return 0, fmt.Errorf("lines %v: %w", matches, errAnchorAmbiguous)
+		return 0, ambiguousError{lines: matches}
 	}
 }
+
+// ambiguousError は、手がかりを満たす行が2つ以上あった誤り。errors.Is で errAnchorAmbiguous と見分け、errors.As で
+// 候補の行を取り出す。
+type ambiguousError struct{ lines []int }
+
+func (e ambiguousError) Error() string {
+	return fmt.Sprintf("lines %v: %v", e.lines, errAnchorAmbiguous)
+}
+func (e ambiguousError) Is(target error) bool { return target == errAnchorAmbiguous }
 
 // matchingLines は、lines（ファイルの行）の first 行目から last 行目まで（1から数える）で、a を満たす行の番号を返す。
 func matchingLines(lines []string, first, last int, a lineAnchor) []int {
