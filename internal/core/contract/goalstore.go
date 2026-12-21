@@ -36,6 +36,17 @@ func sampleGoal(title string) domain.Goal {
 			{Component: "kube-controller-manager", Location: domain.Location{File: "pkg/controller/deployment/sync.go", Line: 10}},
 		},
 		Snapshots: []domain.SnapshotID{"snap-1"},
+		Probes: domain.GoalProbes{
+			Added: []domain.AddedProbe{{
+				Probe: domain.Probe{
+					ID: "sync-line", Component: "kube-controller-manager", Detail: domain.DetailStep, StepKind: "deployment-sync",
+					Function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
+					File:     "pkg/controller/deployment/sync.go", Line: 12, Extract: []domain.Extraction{{Name: "key", Expr: "key"}},
+				},
+				Commit: "abc123",
+			}},
+			Removed: []domain.ProbeRef{{Component: "kube-controller-manager", ID: "deployment-sync"}},
+		},
 	}
 }
 
@@ -67,6 +78,17 @@ func normalizeGoal(g domain.Goal) domain.Goal {
 	}
 	if len(g.Snapshots) == 0 {
 		g.Snapshots = nil
+	}
+	if len(g.Probes.Added) == 0 {
+		g.Probes.Added = nil
+	}
+	if len(g.Probes.Removed) == 0 {
+		g.Probes.Removed = nil
+	}
+	for i := range g.Probes.Added {
+		if len(g.Probes.Added[i].Probe.Extract) == 0 {
+			g.Probes.Added[i].Probe.Extract = nil
+		}
 	}
 	return g
 }

@@ -91,10 +91,10 @@ func (s *Goals) Revision(g domain.Goal) GoalRevision {
 
 // Update は、base の版を読んで作った c の中身で、id のゴールを置き換える。base のあとでほかの書き換えが入っていたときの扱いは
 // GoalConcurrency が決める（CASGoals なら書き換えずに domain.ErrConflict を返す）。閉じた時刻は、Closed で前から閉じていれば前のまま、
-// 今閉じるなら今の時刻、Closed でなければ消す（開き直す）。ブレークポイントの場所、スナップショット、トレースは c を使わず
-// 前のままにする（今のゴールのブレークポイントを置く・外すと GoalBreakpoints が、スナップショットを取る・消すと Snapshotting と
-// SnapshotCatalog が、ゴールを添えて記録を始めると AddTrace が書き換える。古い中身で置き換えて、置いた場所や目録、
-// 記録したトレースと食い違わないように）。
+// 今閉じるなら今の時刻、Closed でなければ消す（開き直す）。ブレークポイントの場所、スナップショット、トレース、観測する箇所は
+// c を使わず前のままにする（今のゴールのブレークポイントを置く・外すと GoalBreakpoints が、スナップショットを取る・消すと
+// Snapshotting と SnapshotCatalog が、ゴールを添えて記録を始めると AddTrace が書き換える。観測する箇所も、今のゴールで
+// 足す・外すと書き換える。古い中身で置き換えて、置いた場所や目録、記録したトレース、記録に使う定義と食い違わないように）。
 // 知らない ID には domain.ErrNotFound を、
 // ゴールが domain.Goal.Validate を満たさないときはその誤り（domain.ErrInvalidArgument）を返す。
 func (s *Goals) Update(ctx context.Context, id domain.GoalID, base GoalRevision, c GoalChange) error {
@@ -110,6 +110,7 @@ func (s *Goals) Update(ctx context.Context, id domain.GoalID, base GoalRevision,
 	g.Breakpoints = prev.Breakpoints
 	g.Snapshots = prev.Snapshots
 	g.Traces = prev.Traces
+	g.Probes = prev.Probes
 	g, err = s.concurrency.Merge(base, prev, g)
 	if err != nil {
 		return fmt.Errorf("goals: update %s: %w", id, err)
@@ -121,7 +122,7 @@ func (s *Goals) Update(ctx context.Context, id domain.GoalID, base GoalRevision,
 }
 
 // edit は、id のゴールを f が返したものに置き換える。Update と違い版を比べない。UpdateGoal では書き換えない項目
-// （ブレークポイントの場所、スナップショット、トレース）を書き換えるのに使う。f には写したゴールを渡す。
+// （ブレークポイントの場所、スナップショット、トレース、観測する箇所）を書き換えるのに使う。f には写したゴールを渡す。
 // 知らない ID には domain.ErrNotFound を返す。
 func (s *Goals) edit(ctx context.Context, id domain.GoalID, f func(domain.Goal) domain.Goal) error {
 	s.mu.Lock()

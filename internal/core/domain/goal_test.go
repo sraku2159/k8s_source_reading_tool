@@ -19,7 +19,28 @@ func validGoal() domain.Goal {
 			{Component: "kube-controller-manager", Location: domain.Location{File: "pkg/controller/deployment/sync.go", Line: 10}},
 		},
 		Snapshots: []domain.SnapshotID{"snap-1"},
+		Probes: domain.GoalProbes{
+			Added: []domain.AddedProbe{
+				{Probe: entryProbe("sync-entry")},
+				{Probe: lineProbe("sync-line"), Commit: "abc123"},
+			},
+			Removed: []domain.ProbeRef{{Component: "kube-controller-manager", ID: "builtin-1"}},
+		},
 	}
+}
+
+func entryProbe(id domain.ProbeID) domain.Probe {
+	return domain.Probe{
+		ID: id, Component: "kube-controller-manager", Detail: domain.DetailStep, StepKind: "deployment-sync",
+		Function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
+		Extract:  []domain.Extraction{{Name: "key", Expr: "key"}},
+	}
+}
+
+func lineProbe(id domain.ProbeID) domain.Probe {
+	p := entryProbe(id)
+	p.File, p.Line = "pkg/controller/deployment/sync.go", 10
+	return p
 }
 
 func TestGoalValidate(t *testing.T) {
@@ -43,6 +64,20 @@ func TestGoalValidate(t *testing.T) {
 		{"breakpoint without component", func(g *domain.Goal) { g.Breakpoints[0].Component = "" }, false},
 		{"breakpoint without line", func(g *domain.Goal) { g.Breakpoints[1].Location.Line = 0 }, false},
 		{"same breakpoint twice", func(g *domain.Goal) { g.Breakpoints = append(g.Breakpoints, g.Breakpoints[0]) }, false},
+		{"invalid added probe", func(g *domain.Goal) { g.Probes.Added[0].Probe.StepKind = "" }, false},
+		{"line probe without commit", func(g *domain.Goal) { g.Probes.Added[1].Commit = "" }, false},
+		{"entry probe with commit", func(g *domain.Goal) { g.Probes.Added[0].Commit = "abc123" }, false},
+		{"same added probe twice", func(g *domain.Goal) { g.Probes.Added = append(g.Probes.Added, g.Probes.Added[0]) }, false},
+		{"added probe in another component", func(g *domain.Goal) {
+			p := entryProbe("sync-entry")
+			p.Component = "kube-scheduler"
+			g.Probes.Added = append(g.Probes.Added, domain.AddedProbe{Probe: p})
+		}, true},
+		{"removed probe without ID", func(g *domain.Goal) { g.Probes.Removed[0].ID = "" }, false},
+		{"same removed probe twice", func(g *domain.Goal) { g.Probes.Removed = append(g.Probes.Removed, g.Probes.Removed[0]) }, false},
+		{"added and removed the same ID", func(g *domain.Goal) {
+			g.Probes.Removed = append(g.Probes.Removed, g.Probes.Added[0].Ref())
+		}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -78,9 +113,12 @@ func TestGoalCloneDoesNotShare(t *testing.T) {
 	c.StepNotes[0].Note = "changed"
 	c.Breakpoints[0].Component = "changed"
 	c.Snapshots[0] = "changed"
+	c.Probes.Added[0].Probe.Extract[0].Expr = "changed"
+	c.Probes.Removed[0].ID = "changed"
 	want := validGoal()
 	if g.Subgoals[0] != want.Subgoals[0] || g.Traces[0] != want.Traces[0] || g.StepNotes[0] != want.StepNotes[0] ||
-		g.Breakpoints[0] != want.Breakpoints[0] || g.Snapshots[0] != want.Snapshots[0] {
+		g.Breakpoints[0] != want.Breakpoints[0] || g.Snapshots[0] != want.Snapshots[0] ||
+		g.Probes.Added[0].Probe.Extract[0] != want.Probes.Added[0].Probe.Extract[0] || g.Probes.Removed[0] != want.Probes.Removed[0] {
 		t.Fatalf("Clone shares slices with the original: got %+v, want %+v", g, want)
 	}
 }
