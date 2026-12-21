@@ -25,8 +25,9 @@ type FlagSetting struct {
 // FeatureGateSetting は、詳細ページに並べる feature gate の1つ（要件の「各コンポーネントの feature gate を、
 // 有効かどうか、参照先でのデフォルト値、段階とともに表示します」）。
 type FeatureGateSetting struct {
-	// Gate の Definition は、参照先のコミットの行。書き換えた版を重ねてビルドしていても版の行には移さないので、
-	// 版で定義のファイルを書き換えていると、読む画面では行がずれることがある（LineDetails.FeatureGates は移す）。
+	// Gate の Definition は、書き換えた版を重ねてビルドしていれば版の中身の行（読む画面は版の中身でファイルを開く
+	// ため。LineDetails.FeatureGates と同じ）。版で消した行ならゼロ値（分からない）。WithSettingsEdits を渡して
+	// いなければ、参照先のコミットの行のまま。
 	Gate domain.FeatureGate
 	// Enabled は、最後のビルドに使った設定値で指定した値。指定していなければ nil（デフォルト値で動く）。
 	Enabled *bool
@@ -42,6 +43,22 @@ type ComponentSettingsView struct {
 	flags   port.FlagDocSource
 	gates   port.FeatureGateSource
 	loaded  LoadedSettingsSource
+	// browser と edits は、feature gate の定義の位置を書き換えた版の行に移すときに使う（WithSettingsEdits）。
+	// どちらかが nil なら移さない。
+	browser port.SourceBrowser
+	edits   port.SourceEdits
+}
+
+// ComponentSettingsOption は、NewComponentSettingsView に渡す任意の設定。
+type ComponentSettingsOption func(*ComponentSettingsView)
+
+// WithSettingsEdits は、参照先のソースと書き換えた版の置き場を渡す（LineDetails の WithLineDetailsEdits と同じ
+// 置き場を渡す）。渡せば、feature gate の定義の位置を、最後のビルドに重ねた版の中身の行に移す。
+func WithSettingsEdits(browser port.SourceBrowser, edits port.SourceEdits) ComponentSettingsOption {
+	return func(v *ComponentSettingsView) {
+		v.browser = browser
+		v.edits = edits
+	}
 }
 
 // SettingsSource は、最後のビルドのソースと、最後のビルドに使った設定値。*Cluster が満たす。
@@ -58,11 +75,15 @@ type LoadedSettingsSource interface {
 var _ SettingsSource = (*Cluster)(nil)
 
 // NewComponentSettingsView は ComponentSettingsView を返す。入力に欠けがあれば error を返す。
-func NewComponentSettingsView(cluster SettingsSource, catalog port.ComponentCatalog, flags port.FlagDocSource, gates port.FeatureGateSource, loaded LoadedSettingsSource) (*ComponentSettingsView, error) {
+func NewComponentSettingsView(cluster SettingsSource, catalog port.ComponentCatalog, flags port.FlagDocSource, gates port.FeatureGateSource, loaded LoadedSettingsSource, opts ...ComponentSettingsOption) (*ComponentSettingsView, error) {
 	if cluster == nil || catalog == nil || flags == nil || gates == nil || loaded == nil {
 		return nil, errors.New("component settings view: cluster, catalog, flags, gates and loaded are required")
 	}
-	return &ComponentSettingsView{cluster: cluster, catalog: catalog, flags: flags, gates: gates, loaded: loaded}, nil
+	v := &ComponentSettingsView{cluster: cluster, catalog: catalog, flags: flags, gates: gates, loaded: loaded}
+	for _, o := range opts {
+		o(v)
+	}
+	return v, nil
 }
 
 // ComponentSettingsReport は、1つのコンポーネントの設定値と feature gate の一覧。
@@ -83,16 +104,20 @@ type ComponentSettingsReport struct {
 // （説明は参照先から読むため）。動いていなければ、起動時に読み込んだ値を空にして返す（止まっているときも
 // 一覧は見られるように）。
 func (v *ComponentSettingsView) Get(ctx context.Context, name domain.ComponentName) (ComponentSettingsReport, error) {
-	src, err := v.source(name)
+	build, err := v.source(name)
 	if err != nil {
 		return ComponentSettingsReport{}, err
 	}
+	src := build.Resolved
 	docs, err := v.flags.Flags(ctx, name, src)
 	if err != nil {
 		return ComponentSettingsReport{}, fmt.Errorf("flags of %s: %w", name, err)
 	}
 	gates, err := v.gates.List(ctx, name, src)
 	if err != nil {
+		return ComponentSettingsReport{}, fmt.Errorf("feature gates of %s: %w", name, err)
+	}
+	if gates, err = v.forwardDefinitions(ctx, build, gates); err != nil {
 		return ComponentSettingsReport{}, fmt.Errorf("feature gates of %s: %w", name, err)
 	}
 	loaded, running, err := v.loadedSettings(ctx, name)
@@ -130,13 +155,43 @@ func longPauseFlags(le *domain.LeaderElection, docs []domain.FlagDoc) map[string
 	return out
 }
 
-func (v *ComponentSettingsView) source(name domain.ComponentName) (domain.ResolvedSource, error) {
+func (v *ComponentSettingsView) source(name domain.ComponentName) (domain.BuildSource, error) {
 	sources := v.cluster.Sources()
 	i := slices.IndexFunc(sources, func(s ComponentSource) bool { return s.Component == name })
 	if i < 0 {
-		return domain.ResolvedSource{}, fmt.Errorf("settings of %s: the component has not been built yet: %w", name, domain.ErrNotReady)
+		return domain.BuildSource{}, fmt.Errorf("settings of %s: the component has not been built yet: %w", name, domain.ErrNotReady)
 	}
-	return sources[i].Source.Build.Resolved, nil
+	return sources[i].Source.Build, nil
+}
+
+// forwardDefinitions は、gates の定義の位置を、build に重ねた書き換えの版の中身の行に移した並びを返す（gates は
+// 書き換えない）。WithSettingsEdits を渡していないか、版を重ねていなければ gates をそのまま返す。版で消した行の
+// 定義はゼロ値（分からない）にする。
+func (v *ComponentSettingsView) forwardDefinitions(ctx context.Context, build domain.BuildSource, gates []domain.FeatureGate) ([]domain.FeatureGate, error) {
+	if v.browser == nil {
+		return gates, nil
+	}
+	ver, err := editVersionOf(ctx, v.edits, build)
+	if err != nil {
+		return nil, err
+	}
+	if len(ver.Files) == 0 {
+		return gates, nil
+	}
+	forward := newPositionForwarder(v.browser, build.Resolved, ver)
+	out := make([]domain.FeatureGate, len(gates))
+	for i, g := range gates {
+		out[i] = g
+		if g.Definition == (domain.Position{}) {
+			continue
+		}
+		def, _, err := forward(ctx, g.Definition)
+		if err != nil {
+			return nil, fmt.Errorf("definition of feature gate %s: %w", g.Name, err)
+		}
+		out[i].Definition = def
+	}
+	return out, nil
 }
 
 // loadedSettings は、起動時に読み込んだ値と、動いているかどうかを返す。動いていない（domain.ErrNotReady）なら
