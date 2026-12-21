@@ -78,3 +78,19 @@ func navCases() []contract.NavigationCase {
 		{Kind: contract.NavigateReferences, From: helloDecl, Want: []domain.Position{helloDecl, helloCall, helloInVar}},
 	}
 }
+
+// tokenCases は、navGo の語のうち、本物の gopls も偽の gopls も返すもの。
+func tokenCases() []domain.SourceToken {
+	tok := func(line, column, length int, kind domain.SourceTokenKind) domain.SourceToken {
+		return domain.SourceToken{Line: line, Column: column, Length: length, Kind: kind}
+	}
+	return []domain.SourceToken{
+		tok(1, 9, 3, domain.SourceTokenPackage),           // package nav
+		tok(12, 6, 5, domain.SourceTokenFunction),         // func Hello
+		tok(12, 12, 1, domain.SourceTokenParameter),       // g
+		tok(12, 14, 7, domain.SourceTokenType),            // Greeter
+		tok(20, 5, 6, domain.SourceTokenPackageVariable),  // 挨拶
+		tok(20, 13, 3, domain.SourceTokenPackageVariable), // msg
+		tok(20, 19, 3, domain.SourceTokenFunction),        // Run
+	}
+}

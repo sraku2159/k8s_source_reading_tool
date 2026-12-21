@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	bufferoverriderfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/bufferoverrider/fake"
+	tokenclassifierfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tokenclassifier/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -89,4 +90,31 @@ var _ port.BufferOverrider = (*Overriding)(nil)
 // NewOverriding は、結果も中身も登録していない Overriding を返す。
 func NewOverriding() *Overriding {
 	return &Overriding{Navigator: New(), Overrider: bufferoverriderfake.New()}
+}
+
+// Classifying は、port.TokenClassifier も満たす偽の CodeNavigator。語は Classifier に登録したものを返す。
+type Classifying struct {
+	*Navigator
+	*tokenclassifierfake.Classifier
+}
+
+var _ port.TokenClassifier = (*Classifying)(nil)
+
+// NewClassifying は、結果も語も登録していない Classifying を返す。
+func NewClassifying() *Classifying {
+	return &Classifying{Navigator: New(), Classifier: tokenclassifierfake.New()}
+}
+
+// OverridingClassifying は、port.BufferOverrider と port.TokenClassifier の両方を満たす偽の CodeNavigator。
+// 語は渡された中身では変わらず、Classifier に登録したものを返す。
+type OverridingClassifying struct {
+	*Overriding
+	*tokenclassifierfake.Classifier
+}
+
+var _ port.TokenClassifier = (*OverridingClassifying)(nil)
+
+// NewOverridingClassifying は、結果も中身も語も登録していない OverridingClassifying を返す。
+func NewOverridingClassifying() *OverridingClassifying {
+	return &OverridingClassifying{Overriding: NewOverriding(), Classifier: tokenclassifierfake.New()}
 }

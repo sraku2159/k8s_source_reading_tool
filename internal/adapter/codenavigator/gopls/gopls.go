@@ -1,5 +1,7 @@
 // Package gopls は port.CodeNavigator の本物の実装。gopls を外部のプロセスとして LSP（stdio）でつなぎ、
 // 定義へのジャンプ、実装、呼び出し元、参照の一覧を返す（docs/experiments/0006-code-navigation.md の「選んだ案と理由」）。
+// port.TokenClassifier も満たし、gopls の semantic tokens でファイルの語を種類ごとに分けて返す（semtok.go、
+// docs/decisions/0034-source-token-colors.md）。
 //
 // 1つの Navigator は1つの作業ツリー（参照先）を受け持ち、gopls を1つ動かす。参照先ごとに作業ツリーを分け、
 // Navigator も参照先ごとに作る。gopls はライブラリとして取り込まず、実行ファイルを動かす（go.mod を変えない）。
@@ -367,6 +369,8 @@ type session struct {
 	cmd      *exec.Cmd
 	conn     *conn
 	encoding string // gopls と決めた位置の数え方（utf-8 か utf-16）
+	// legend は、gopls が semantic tokens で返す値の意味。encoding と同じく initDone が閉じたあとに読む。
+	legend   semanticLegend
 	loaded   chan struct{}
 	initDone chan struct{} // initialize が終わると閉じる。encoding はこれが閉じたあとに読む
 	initErr  error         // loaded が閉じたあとに読む
@@ -441,11 +445,14 @@ func startSession(cfg Config, root string) (*session, error) {
 	return s, nil
 }
 
-// goplsSettings は、gopls に渡す設定（GOOS とビルドタグ）。initialize と workspace/configuration の答えに使う。
+// goplsSettings は、gopls に渡す設定（GOOS、ビルドタグ、semantic tokens を返すこと）。initialize と
+// workspace/configuration の答えに使う。semanticTokens は gopls v0.24.0 では experimental の設定で、
+// デフォルトでは返さない（docs/decisions/0034-source-token-colors.md）。
 func goplsSettings(cfg Config) map[string]any {
 	return map[string]any{
-		"env":        map[string]string{"GOOS": cfg.GOOS},
-		"buildFlags": []string{"-tags=" + strings.Join(cfg.BuildTags, ",")},
+		"env":            map[string]string{"GOOS": cfg.GOOS},
+		"buildFlags":     []string{"-tags=" + strings.Join(cfg.BuildTags, ",")},
+		"semanticTokens": true,
 	}
 }
 
@@ -521,12 +528,16 @@ func (s *session) initialize(root string, settings map[string]any, fail func(err
 				"implementation": map[string]any{"linkSupport": false},
 				"references":     map[string]any{},
 				"callHierarchy":  map[string]any{},
+				"semanticTokens": semanticTokensCapability(),
 			},
 		},
 	}
 	var res struct {
 		Capabilities struct {
-			PositionEncoding string `json:"positionEncoding"`
+			PositionEncoding       string `json:"positionEncoding"`
+			SemanticTokensProvider struct {
+				Legend semanticLegend `json:"legend"`
+			} `json:"semanticTokensProvider"`
 		} `json:"capabilities"`
 	}
 	if err := s.conn.call(ctx, "initialize", params, &res); err != nil {
@@ -542,6 +553,7 @@ func (s *session) initialize(root string, settings map[string]any, fail func(err
 		fail(fmt.Errorf("gopls: unsupported position encoding %q", res.Capabilities.PositionEncoding))
 		return
 	}
+	s.legend = res.Capabilities.SemanticTokensProvider.Legend
 	if err := s.conn.notify("initialized", map[string]any{}); err != nil {
 		fail(fmt.Errorf("gopls: initialized: %w", err))
 		return

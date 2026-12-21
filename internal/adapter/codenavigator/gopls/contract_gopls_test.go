@@ -38,6 +38,19 @@ func TestBufferOverriderContractWithGopls(t *testing.T) {
 	})
 }
 
+func TestTokenClassifierContractWithGopls(t *testing.T) {
+	contract.RunTokenClassifier(t, func(t *testing.T) contract.TokenClassifierFixture {
+		n := newReal(t, writeModule(t))
+		return contract.TokenClassifierFixture{
+			Classifier:   n,
+			Existing:     "nav/nav.go",
+			ReadExisting: func(*testing.T) []byte { return []byte(navGo) },
+			Want:         tokenCases(),
+			Overrider:    n,
+		}
+	})
+}
+
 func newReal(t *testing.T, root string, env ...string) *gopls.Navigator {
 	t.Helper()
 	n, err := gopls.New(gopls.Config{

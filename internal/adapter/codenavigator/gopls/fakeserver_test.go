@@ -108,7 +108,10 @@ func serveFake(r io.Reader, w io.Writer, encoding, mode string) error {
 		switch m.Method {
 		case "initialize":
 			root = params.RootURI
-			res := map[string]any{"capabilities": map[string]any{"positionEncoding": encoding}}
+			res := map[string]any{"capabilities": map[string]any{
+				"positionEncoding":       encoding,
+				"semanticTokensProvider": map[string]any{"full": true, "legend": fakeLegend},
+			}}
 			if err := writeFake(w, map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": res}); err != nil {
 				return err
 			}
@@ -150,6 +153,8 @@ func serveFake(r io.Reader, w io.Writer, encoding, mode string) error {
 			result = []fakeLoc{loc(nav, helloInVar), loc(nav, helloDecl), loc(nav, helloCall), loc(nav, helloCall)}
 		case fmt.Sprintf("textDocument/prepareCallHierarchy %d:%d", helloDecl.Line, helloDecl.Character):
 			result = []map[string]any{{"name": "Hello", "uri": nav}}
+		case "textDocument/semanticTokens/full 0:0":
+			result = map[string]any{"data": fakeSemanticTokens(encoding)}
 		case "callHierarchy/incomingCalls 0:0":
 			result = []map[string]any{
 				{"from": map[string]any{"name": "Run", "uri": nav}, "fromRanges": []fakeRange{{helloCall, helloCall}}},
@@ -197,4 +202,47 @@ func writeFake(w io.Writer, v any) error {
 	}
 	_, err = fmt.Fprintf(w, "Content-Length: %d\r\n\r\n%s", len(b), b)
 	return err
+}
+
+// fakeLegend は、偽の gopls が返す semantic tokens の値の意味。本物の gopls と同じく、頼まれていない種類
+// （operator）も legend には入れる。
+var fakeLegend = map[string]any{
+	"tokenTypes":     []string{"namespace", "type", "parameter", "variable", "function", "keyword", "operator"},
+	"tokenModifiers": []string{"definition", "readonly", "static"},
+}
+
+// fakeSemanticToken は、0から数える行と位置（UTF-8 と UTF-16）、長さ（UTF-8 と UTF-16）、fakeLegend の種類の番号と
+// 修飾子のビット。
+type fakeSemanticToken struct{ line, b8, b16, len8, len16, typ, mods int }
+
+// fakeSemanticTokens は、navGo の語の一部を、gopls の相対の形（5つずつ）で返す。行と列は fixture_test.go の
+// tokenCases に合わせる。
+func fakeSemanticTokens(encoding string) []uint32 {
+	tokens := []fakeSemanticToken{
+		{0, 0, 0, 7, 7, 5, 0},    // package
+		{0, 8, 8, 3, 3, 0, 0},    // nav
+		{11, 0, 0, 4, 4, 5, 0},   // func
+		{11, 5, 5, 5, 5, 4, 1},   // Hello（definition）
+		{11, 11, 11, 1, 1, 2, 1}, // g
+		{11, 13, 13, 7, 7, 1, 0}, // Greeter
+		{19, 4, 4, 6, 2, 3, 5},   // 挨拶（definition、static）
+		{19, 12, 8, 3, 3, 3, 5},  // msg
+		{19, 16, 12, 1, 1, 6, 0}, // =（operator）
+		{19, 18, 14, 3, 3, 4, 0}, // Run
+	}
+	var data []uint32
+	prevLine, prevChar := 0, 0
+	for _, t := range tokens {
+		char, length := t.b16, t.len16
+		if encoding == "utf-8" {
+			char, length = t.b8, t.len8
+		}
+		deltaChar := char
+		if t.line == prevLine {
+			deltaChar = char - prevChar
+		}
+		data = append(data, uint32(t.line-prevLine), uint32(deltaChar), uint32(length), uint32(t.typ), uint32(t.mods))
+		prevLine, prevChar = t.line, char
+	}
+	return data
 }
