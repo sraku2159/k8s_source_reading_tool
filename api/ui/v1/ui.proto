@@ -306,7 +306,11 @@ service GoalService {
   // 動いていないコンポーネントの場所は覚えておき、起動したときに置く。今置けなかった場所も覚えて breakpoints に入れ、
   // failures に理由を入れる（ClearBreakpoint で外すと、ゴールからも外れる）。今のゴールがあるあいだは、BreakpointService の SetBreakpoint と ClearBreakpoint が、今のゴールの
   // breakpoints も書き換える。今のゴールはバックエンドを起動し直すと消える。知らない ID は not_found を返す。
-  // ブレークポイントを使えない起動のしかたでは failed_precondition を返す。
+  // 観測する箇所も、このゴールのもの（goal の probes。足した定義と外した組み込みの ID）に替え、記録の途中なら反映する。今の
+  // ゴールがあるあいだは、ProbeService の SetProbe、RemoveProbe、RestoreProbe が今のゴールの観測する箇所も書き換える。
+  // 今のゴールがなく、どのゴールにも残していない観測する箇所の変更があれば、discard_unsaved_probes でない限り開かずに
+  // failed_precondition を返し、誤りの詳細に UnsavedProbes を付ける。
+  // ブレークポイントを使えない起動のしかたでは failed_precondition を返す（誤りの詳細は付かない）。
   rpc OpenGoal(OpenGoalRequest) returns (OpenGoalResponse);
   // GetCurrentGoal は今のゴールを返す。今のゴールがない（開いていない、消した、ブレークポイントを使えない起動のしかた）
   // ときは goal を返さない。
@@ -1214,6 +1218,9 @@ message ListedProbe {
   // not_in_edit は、行を観測する定義で、今のビルドに重ねた書き換えの版がその行を書き換えたか消したこと（その版では
   // 使わない）。版の中身に対応する行がないので、definition の line は 0 になる。
   bool not_in_edit = 6;
+  // missing は、外した組み込みの定義の ID が、今の組み込みの定義にないこと（ツールを新しくしてなくなった ID）。記録には
+  // 効かない。definition は id と component だけを持つ。戻すと一覧から消える。
+  bool missing = 7;
 }
 
 message ListProbesRequest {
@@ -1519,6 +1526,10 @@ message DeleteGoalResponse {}
 
 message OpenGoalRequest {
   string id = 1;
+  // discard_unsaved_probes は、今のゴールがないときに足した・外した観測する箇所（どのゴールにも残していない分）が
+  // あっても、外して開くこと（docs/decisions/0031-goal-store.md の「観測する箇所をゴールごとに持つ形」）。false で外れる分が
+  // あれば、開かずに failed_precondition を返し、誤りの詳細に UnsavedProbes を1つ付ける。
+  bool discard_unsaved_probes = 2;
 }
 message OpenGoalResponse {
   Goal goal = 1;
@@ -1527,6 +1538,24 @@ message OpenGoalResponse {
   repeated Breakpoint breakpoints = 2;
   // failures は、今置けなかった goal.breakpoints の場所。
   repeated GoalBreakpointFailure failures = 3;
+  // probes_not_applied は、観測する箇所をこのゴールのものに替えたが、記録の途中のトレースに反映できなかった理由。空なら
+  // 反映した（または記録していない）。替えたものは次の記録から効く。
+  string probes_not_applied = 4;
+}
+
+// UnsavedProbes は、ゴールを開くと外れる観測する箇所の変更（今のゴールがないときに足した・外した分）。OpenGoal の
+// failed_precondition の誤りの詳細に付く。
+message UnsavedProbes {
+  // added は、足した定義。
+  repeated ProbeDefinition added = 1;
+  // removed は、外した組み込みの定義。
+  repeated ProbeRef removed = 2;
+}
+
+// ProbeRef は、コンポーネントの中の1つの観測する箇所。
+message ProbeRef {
+  string component = 1;
+  string id = 2;
 }
 // GoalBreakpointFailure は、ゴールを開いたときに置けなかったブレークポイントの場所と、その理由。
 message GoalBreakpointFailure {

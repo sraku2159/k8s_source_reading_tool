@@ -19,7 +19,7 @@ import (
 type Probes interface {
 	List(ctx context.Context, component domain.ComponentName, build domain.BuildSource) ([]usecase.ListedProbe, error)
 	Set(ctx context.Context, p domain.Probe, build domain.BuildSource) error
-	Remove(ctx context.Context, component domain.ComponentName, id domain.ProbeID) error
+	Remove(ctx context.Context, component domain.ComponentName, id domain.ProbeID, build domain.BuildSource) error
 	Restore(ctx context.Context, component domain.ComponentName, id domain.ProbeID) error
 }
 
@@ -81,7 +81,13 @@ func (s probeService) RemoveProbe(ctx context.Context, req *connect.Request[uiv1
 	if s.probes == nil {
 		return nil, toConnectError(errNoProbes)
 	}
-	change, err := probeChange(s.probes.Remove(ctx, domain.ComponentName(req.Msg.GetComponent()), domain.ProbeID(req.Msg.GetId())))
+	component := domain.ComponentName(req.Msg.GetComponent())
+	// まだビルドしていないコンポーネントでも外せるよう、ソースがなければゼロ値で外す（いつも外したマークを付ける）。
+	src, err := s.source(component)
+	if err != nil && !errors.Is(err, domain.ErrNotReady) {
+		return nil, toConnectError(err)
+	}
+	change, err := probeChange(s.probes.Remove(ctx, component, domain.ProbeID(req.Msg.GetId()), src))
 	if err != nil {
 		return nil, err
 	}
@@ -138,6 +144,7 @@ func listedProbeToProto(l usecase.ListedProbe) *uiv1.ListedProbe {
 		Replaces:   l.Replaces,
 		Inactive:   l.Inactive,
 		NotInEdit:  l.NotInEdit,
+		Missing:    l.Missing,
 	}
 }
 

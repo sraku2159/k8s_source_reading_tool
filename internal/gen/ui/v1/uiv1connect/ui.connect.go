@@ -2488,7 +2488,11 @@ type GoalServiceClient interface {
 	// 動いていないコンポーネントの場所は覚えておき、起動したときに置く。今置けなかった場所も覚えて breakpoints に入れ、
 	// failures に理由を入れる（ClearBreakpoint で外すと、ゴールからも外れる）。今のゴールがあるあいだは、BreakpointService の SetBreakpoint と ClearBreakpoint が、今のゴールの
 	// breakpoints も書き換える。今のゴールはバックエンドを起動し直すと消える。知らない ID は not_found を返す。
-	// ブレークポイントを使えない起動のしかたでは failed_precondition を返す。
+	// 観測する箇所も、このゴールのもの（goal の probes。足した定義と外した組み込みの ID）に替え、記録の途中なら反映する。今の
+	// ゴールがあるあいだは、ProbeService の SetProbe、RemoveProbe、RestoreProbe が今のゴールの観測する箇所も書き換える。
+	// 今のゴールがなく、どのゴールにも残していない観測する箇所の変更があれば、discard_unsaved_probes でない限り開かずに
+	// failed_precondition を返し、誤りの詳細に UnsavedProbes を付ける。
+	// ブレークポイントを使えない起動のしかたでは failed_precondition を返す（誤りの詳細は付かない）。
 	OpenGoal(context.Context, *connect.Request[v1.OpenGoalRequest]) (*connect.Response[v1.OpenGoalResponse], error)
 	// GetCurrentGoal は今のゴールを返す。今のゴールがない（開いていない、消した、ブレークポイントを使えない起動のしかた）
 	// ときは goal を返さない。
@@ -2625,7 +2629,11 @@ type GoalServiceHandler interface {
 	// 動いていないコンポーネントの場所は覚えておき、起動したときに置く。今置けなかった場所も覚えて breakpoints に入れ、
 	// failures に理由を入れる（ClearBreakpoint で外すと、ゴールからも外れる）。今のゴールがあるあいだは、BreakpointService の SetBreakpoint と ClearBreakpoint が、今のゴールの
 	// breakpoints も書き換える。今のゴールはバックエンドを起動し直すと消える。知らない ID は not_found を返す。
-	// ブレークポイントを使えない起動のしかたでは failed_precondition を返す。
+	// 観測する箇所も、このゴールのもの（goal の probes。足した定義と外した組み込みの ID）に替え、記録の途中なら反映する。今の
+	// ゴールがあるあいだは、ProbeService の SetProbe、RemoveProbe、RestoreProbe が今のゴールの観測する箇所も書き換える。
+	// 今のゴールがなく、どのゴールにも残していない観測する箇所の変更があれば、discard_unsaved_probes でない限り開かずに
+	// failed_precondition を返し、誤りの詳細に UnsavedProbes を付ける。
+	// ブレークポイントを使えない起動のしかたでは failed_precondition を返す（誤りの詳細は付かない）。
 	OpenGoal(context.Context, *connect.Request[v1.OpenGoalRequest]) (*connect.Response[v1.OpenGoalResponse], error)
 	// GetCurrentGoal は今のゴールを返す。今のゴールがない（開いていない、消した、ブレークポイントを使えない起動のしかた）
 	// ときは goal を返さない。

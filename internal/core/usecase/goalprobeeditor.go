@@ -41,8 +41,8 @@ func (e *GoalProbeEditor) Set(ctx context.Context, p domain.Probe, build domain.
 }
 
 // Remove は ProbeEditor.Remove のあと、今のゴールに残す。
-func (e *GoalProbeEditor) Remove(ctx context.Context, component domain.ComponentName, id domain.ProbeID) error {
-	return e.change(ctx, func() error { return e.editor.Remove(ctx, component, id) })
+func (e *GoalProbeEditor) Remove(ctx context.Context, component domain.ComponentName, id domain.ProbeID, build domain.BuildSource) error {
+	return e.change(ctx, func() error { return e.editor.Remove(ctx, component, id, build) })
 }
 
 // Restore は ProbeEditor.Restore のあと、今のゴールに残す。

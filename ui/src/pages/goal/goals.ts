@@ -1,9 +1,17 @@
 import { create } from "@bufbuild/protobuf";
 import { Code } from "@connectrpc/connect";
 import { failureMessage, type FailureReasons } from "../../api/failure";
-import { GoalSubgoalSchema, type Goal, type GoalBreakpointFailure, type GoalStepRange } from "../../gen/ui/v1/ui_pb";
+import {
+  GoalSubgoalSchema,
+  type Goal,
+  type GoalBreakpointFailure,
+  type GoalStepRange,
+  type UnsavedProbes,
+} from "../../gen/ui/v1/ui_pb";
 import { parsePanel } from "../../ui/sidePanel";
 import { describeLocation } from "../breakpoint/breakpoints";
+import { describePoint } from "../probes/probes";
+import { shortFunction } from "../trace/stepFlow";
 
 /** ゴールの一覧のページの URL。 */
 export function goalsUrl(): string {
@@ -164,6 +172,24 @@ export function describeFailure(f: GoalBreakpointFailure): string {
     return f.message;
   }
   return `${f.breakpoint.component} の ${describeLocation(f.breakpoint.location)}: ${f.message}`;
+}
+
+/**
+ * ゴールを開くと外れる観測する箇所の変更 u の、1行ずつの説明。足した定義（関数と観測する位置も添える）、外した組み込みの
+ * 定義の順。例: 「足した kube-controller-manager の my-sync（syncDeployment の入口）」。
+ */
+export function describeUnsavedProbes(u: UnsavedProbes): string[] {
+  return [
+    ...u.added.map(
+      (d) => `足した ${d.component} の ${d.id}（${shortFunction(d.function)} ${joinNo(describePoint(d))}）`,
+    ),
+    ...u.removed.map((r) => `外した ${r.component} の ${r.id}`),
+  ];
+}
+
+/** joinNo は、「の」のあとに point を続ける。point がファイルのパス（英数字）で始まるときは間を空ける。 */
+function joinNo(point: string): string {
+  return /^[\x21-\x7e]/.test(point) ? `の ${point}` : `の${point}`;
 }
 
 /** ゴールの操作の誤りの種類ごとの説明。 */

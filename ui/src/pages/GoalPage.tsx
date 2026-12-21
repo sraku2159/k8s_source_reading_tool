@@ -28,6 +28,7 @@ import {
   addSubgoal,
   canSave,
   describeFailure,
+  describeUnsavedProbes,
   editsOf,
   goalPanelLabels,
   goalSubmitUrl,
@@ -61,7 +62,7 @@ export function GoalPage() {
 }
 
 function OpenGoalView({ id }: { id: string }) {
-  const { goal, save, run, reload } = useOpenGoal(id);
+  const { goal, save, run, reload, discardAndOpen } = useOpenGoal(id);
   switch (goal.state) {
     case "loading":
       return <Loading>ゴールを開いています</Loading>;
@@ -86,7 +87,7 @@ function OpenGoalView({ id }: { id: string }) {
                   このゴールの YAML を送る
                 </Button>
               </Group>
-              <OpenNotice opened={goal} />
+              <OpenNotice opened={goal} onDiscardAndOpen={discardAndOpen} />
               {/* 保存して読み直したら、書きかけの欄を読み直したゴールで作り直す。 */}
               <GoalForm
                 key={`${goal.goal.updatedAt?.seconds ?? 0n}.${goal.goal.updatedAt?.nanos ?? 0}`}
@@ -134,8 +135,15 @@ function GoalSideTabs({ goalId }: { goalId: string }) {
   );
 }
 
-/** 今のゴールにできなかったことと、置けなかったブレークポイントの知らせ。 */
-function OpenNotice({ opened }: { opened: OpenedGoal }) {
+/**
+ * 今のゴールにできなかったこと、置けなかったブレークポイント、記録の途中に反映できなかった観測する箇所の知らせ。
+ * 開くと外れる観測する箇所の変更があって開かなかったときは、外れるものを並べ、外して開くボタンを出す
+ * （docs/decisions/0031-goal-store.md の「観測する箇所をゴールごとに持つ形」。本人の決め: 消える前に出す）。
+ */
+function OpenNotice({ opened, onDiscardAndOpen }: { opened: OpenedGoal; onDiscardAndOpen: () => void }) {
+  if (opened.unsaved) {
+    return <UnsavedProbesNotice lines={describeUnsavedProbes(opened.unsaved)} onDiscardAndOpen={onDiscardAndOpen} />;
+  }
   if (!opened.opened) {
     return (
       <Alert color="warning" aria-label="今のゴールにできませんでした">
@@ -143,17 +151,58 @@ function OpenNotice({ opened }: { opened: OpenedGoal }) {
       </Alert>
     );
   }
-  if (opened.failures.length === 0) {
-    return null;
-  }
   return (
-    <Alert color="warning" aria-label="置けなかったブレークポイント">
-      <Text size="sm">次のブレークポイントは今置けませんでした。場所はゴールに残しています。</Text>
-      <List size="sm">
-        {opened.failures.map((f, i) => (
-          <List.Item key={i}>{describeFailure(f)}</List.Item>
-        ))}
-      </List>
+    <>
+      {opened.failures.length > 0 ? (
+        <Alert color="warning" aria-label="置けなかったブレークポイント">
+          <Text size="sm">次のブレークポイントは今置けませんでした。場所はゴールに残しています。</Text>
+          <List size="sm">
+            {opened.failures.map((f, i) => (
+              <List.Item key={i}>{describeFailure(f)}</List.Item>
+            ))}
+          </List>
+        </Alert>
+      ) : null}
+      {opened.probesNotApplied !== "" ? (
+        <Alert color="warning" aria-label="記録中のトレースに反映できなかった観測する箇所">
+          <Text size="sm">
+            観測する箇所をこのゴールのものに替えましたが、記録中のトレースには反映できませんでした。次に記録を始めるときから使います。
+          </Text>
+          <Text size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>
+            {opened.probesNotApplied}
+          </Text>
+        </Alert>
+      ) : null}
+    </>
+  );
+}
+
+/** 開くと外れる観測する箇所の変更 lines と、外して開くボタン。 */
+function UnsavedProbesNotice({ lines, onDiscardAndOpen }: { lines: string[]; onDiscardAndOpen: () => void }) {
+  return (
+    <Alert color="warning" aria-label="このゴールを開くと外れる観測する箇所">
+      <Stack gap="xs">
+        <Text size="sm">
+          ゴールを開いていないときの観測する箇所の変更は、どのゴールにも保存していません。このゴールを開くと、次の
+          {lines.length}
+          件の変更が外れます。
+        </Text>
+        <List size="sm">
+          {lines.map((l) => (
+            <List.Item key={l} style={{ overflowWrap: "anywhere" }}>
+              {l}
+            </List.Item>
+          ))}
+        </List>
+        <Text size="sm">
+          今はこのゴールを開かずに表示しています。ブレークポイントと観測する箇所は前のままで、このゴールのものに替わっていません。
+        </Text>
+        <Group>
+          <Button variant="default" leftSection={<Glyph icon={actionIcons.detach} />} onClick={onDiscardAndOpen}>
+            変更を外してこのゴールを開く
+          </Button>
+        </Group>
+      </Stack>
     </Alert>
   );
 }

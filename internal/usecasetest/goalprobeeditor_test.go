@@ -70,7 +70,7 @@ func TestProbeOverridesOverlayRoundTrip(t *testing.T) {
 	o := usecase.NewProbeOverrides(probefake.New(kcmProbes...))
 	mustDo(t, o.Set(ctx, addedSyncLine, src))
 	mustDo(t, o.Set(ctx, addedProcessNext, src))
-	mustDo(t, o.Remove(ctx, kcm, "kcm-lease-renew"))
+	mustDo(t, o.Remove(ctx, kcm, "kcm-lease-renew", domain.ResolvedSource{}))
 
 	ov := o.Overlay()
 	if len(ov.Added) != 2 || ov.Added[0].Probe.ID != addedProcessNext.ID || ov.Added[1].Commit != src.Commit {
@@ -109,7 +109,7 @@ func TestGoalProbesFollowTheCurrentGoal(t *testing.T) {
 	}
 
 	// 今のゴールがないときの変更は、どのゴールにも残らない。
-	mustDo(t, s.editor.Remove(ctx, kcm, "kcm-lease-renew"))
+	mustDo(t, s.editor.Remove(ctx, kcm, "kcm-lease-renew", domain.BuildSource{}))
 	var unsaved *usecase.UnsavedProbesError
 	if _, err := s.gb.Open(ctx, a, usecase.GoalOpenOptions{}); !errors.As(err, &unsaved) {
 		t.Fatalf("Open with an unsaved change: got %v, want UnsavedProbesError", err)
@@ -136,7 +136,7 @@ func TestGoalProbesFollowTheCurrentGoal(t *testing.T) {
 	}
 
 	// 今のゴールで外すと、ゴールに残る。
-	mustDo(t, s.editor.Remove(ctx, kcm, "kcm-lease-renew"))
+	mustDo(t, s.editor.Remove(ctx, kcm, "kcm-lease-renew", domain.BuildSource{}))
 	if p := s.goalProbes(t, a); len(p.Removed) != 1 {
 		t.Errorf("goal a probes = %+v, want the removed kcm-lease-renew", p)
 	}
@@ -166,7 +166,7 @@ func TestGoalProbeEditorUndoesWhenTheGoalCannotKeepIt(t *testing.T) {
 	}
 	boom := errors.New("disk full")
 	s.store.failWith(boom)
-	if err := s.editor.Remove(ctx, kcm, "kcm-lease-renew"); !errors.Is(err, boom) {
+	if err := s.editor.Remove(ctx, kcm, "kcm-lease-renew", domain.BuildSource{}); !errors.Is(err, boom) {
 		t.Fatalf("Remove when the goal cannot be written: got %v, want %v", err, boom)
 	}
 	if !containsID(s.ids(t), "kcm-lease-renew") {
@@ -177,7 +177,7 @@ func TestGoalProbeEditorUndoesWhenTheGoalCannotKeepIt(t *testing.T) {
 	if err := s.goals.Delete(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	mustDo(t, s.editor.Remove(ctx, kcm, "kcm-lease-renew"))
+	mustDo(t, s.editor.Remove(ctx, kcm, "kcm-lease-renew", domain.BuildSource{}))
 	if containsID(s.ids(t), "kcm-lease-renew") {
 		t.Error("Remove after the current goal was deleted did not remove the probe")
 	}
@@ -197,4 +197,48 @@ func TestNewGoalProbeEditorNeedsTheSameEditor(t *testing.T) {
 	if _, err := usecase.NewGoalProbeEditor(other, s.gb); err == nil {
 		t.Error("NewGoalProbeEditor with another ProbeEditor = nil, want an error")
 	}
+}
+
+// 外した ID が組み込みにないとき、一覧に Missing で出す。組み込みにない足した定義を、ビルドしたソースを添えて外すと、外した
+// マークは残さない。組み込みの代わりの足した定義を外すと、組み込みが出てこないようマークを残す。
+func TestProbeOverridesListsMissingRemovals(t *testing.T) {
+	ctx := testContext(t)
+	src := deploymentHeader.Source
+	o := usecase.NewProbeOverrides(probefake.New(kcmProbes...))
+	mustDo(t, o.Replace(domain.GoalProbes{Removed: []domain.ProbeRef{{Component: kcm, ID: "gone"}, {Component: kcm, ID: "kcm-lease-renew"}}}))
+	listed, err := o.List(ctx, kcm, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := listed[len(listed)-1]
+	if !last.Missing || !last.Removed || last.Probe.ID != "gone" || last.Probe.Component != kcm {
+		t.Errorf("last listed = %+v, want the missing removal of gone", last)
+	}
+	if n := countMissing(listed); n != 1 {
+		t.Errorf("%d missing rows, want 1 (kcm-lease-renew is built in)", n)
+	}
+
+	mustDo(t, o.Set(ctx, addedProcessNext, src))
+	mustDo(t, o.Remove(ctx, kcm, addedProcessNext.ID, src))
+	replaced := kcmProbes[1]
+	replaced.Condition = `key == "default/web"`
+	mustDo(t, o.Set(ctx, replaced, src))
+	mustDo(t, o.Remove(ctx, kcm, replaced.ID, src))
+	removed := o.Overlay().Removed
+	if slices.Contains(removed, domain.ProbeRef{Component: kcm, ID: addedProcessNext.ID}) {
+		t.Errorf("removing an added probe with no built-in left a mark: %+v", removed)
+	}
+	if !slices.Contains(removed, domain.ProbeRef{Component: kcm, ID: replaced.ID}) {
+		t.Errorf("removing a replacement of a built-in left no mark: %+v", removed)
+	}
+}
+
+func countMissing(listed []usecase.ListedProbe) int {
+	n := 0
+	for _, l := range listed {
+		if l.Missing {
+			n++
+		}
+	}
+	return n
 }

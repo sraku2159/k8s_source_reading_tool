@@ -145,6 +145,9 @@ function ProbeItem({
   if (!d) {
     return null;
   }
+  if (probe.missing) {
+    return <MissingProbeItem definition={d} onRestore={onRestore} />;
+  }
   const blocked = editBlockedReason(probe);
   return (
     <Paper component="li" aria-label={d.id} withBorder p="sm" radius="sm">
@@ -218,6 +221,45 @@ function ProbeItem({
             {probe.added ? "直す" : "コピーして足す"}
           </Button>
         </Group>
+      </Group>
+    </Paper>
+  );
+}
+
+/**
+ * 外した組み込みの定義の ID が、今の組み込みの定義にない行（ツールを新しくしてなくなった ID。ゴールに残した外した ID で
+ * 起きる。docs/decisions/0031-goal-store.md の案2）。記録には効かないので、外したことの記録を消す「戻す」だけを出す。
+ */
+function MissingProbeItem({
+  definition: d,
+  onRestore,
+}: {
+  definition: ProbeDefinition;
+  onRestore: (p: ProbeDefinition) => void;
+}) {
+  return (
+    <Paper component="li" aria-label={d.id} withBorder p="sm" radius="sm">
+      <Group justify="space-between" align="flex-start" gap="sm">
+        <Stack gap={4} style={{ flex: "1 1 24em", minWidth: 0 }}>
+          <Group gap="xs">
+            <Code fw={600}>{d.id}</Code>
+            <Text component="span" size="xs" c="dimmed">
+              （組み込みに見つからない）
+            </Text>
+          </Group>
+          <Text size="sm">
+            外した組み込みの定義ですが、今のツールの組み込みにはこの ID の定義がありません。記録には影響しません。
+            「戻す」を押すと、外した状態を取り消し、この行も消えます。
+          </Text>
+        </Stack>
+        <Button
+          leftSection={<Glyph icon={actionIcons.undo} />}
+          variant="default"
+          aria-label={`${d.id} を戻す`}
+          onClick={() => onRestore(d)}
+        >
+          戻す
+        </Button>
       </Group>
     </Paper>
   );

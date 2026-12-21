@@ -67,10 +67,17 @@ func (s goalService) OpenGoal(ctx context.Context, req *connect.Request[uiv1.Ope
 	if s.current == nil {
 		return nil, toConnectError(errNoCurrentGoal)
 	}
-	// 画面がまだ外れる分を出せないので、外して開く（画面で先に出すのは #766 の続きの PR）。
-	opened, err := s.current.Open(ctx, domain.GoalID(req.Msg.GetId()), usecase.GoalOpenOptions{DiscardUnsavedProbes: true})
+	opts := usecase.GoalOpenOptions{DiscardUnsavedProbes: req.Msg.GetDiscardUnsavedProbes()}
+	opened, err := s.current.Open(ctx, domain.GoalID(req.Msg.GetId()), opts)
+	if unsaved := (*usecase.UnsavedProbesError)(nil); errors.As(err, &unsaved) {
+		return nil, unsavedProbesError(unsaved)
+	}
 	if err != nil {
 		return nil, toConnectError(err)
+	}
+	var notApplied string
+	if opened.ProbesNotApplied != nil {
+		notApplied = opened.ProbesNotApplied.Error()
 	}
 	return connect.NewResponse(&uiv1.OpenGoalResponse{
 		Goal:        s.goalToProto(opened.Goal),
@@ -78,7 +85,24 @@ func (s goalService) OpenGoal(ctx context.Context, req *connect.Request[uiv1.Ope
 		Failures: commonproto.Map(opened.Failed, func(f usecase.BreakpointPlaceError) *uiv1.GoalBreakpointFailure {
 			return &uiv1.GoalBreakpointFailure{Breakpoint: goalBreakpointToProto(f.Place), Message: f.Err.Error()}
 		}),
+		ProbesNotApplied: notApplied,
 	}), nil
+}
+
+// unsavedProbesError は、ゴールを開くと外れる観測する箇所の変更があるので開かなかったことを、failed_precondition の
+// Connect の誤りにし、外れる分（uiv1.UnsavedProbes）を誤りの詳細に付ける。
+func unsavedProbesError(e *usecase.UnsavedProbesError) error {
+	ce := connect.NewError(connect.CodeFailedPrecondition, e)
+	detail := &uiv1.UnsavedProbes{
+		Added: commonproto.Map(e.Probes.Added, func(a domain.AddedProbe) *uiv1.ProbeDefinition { return probeToProto(a.Probe) }),
+		Removed: commonproto.Map(e.Probes.Removed, func(r domain.ProbeRef) *uiv1.ProbeRef {
+			return &uiv1.ProbeRef{Component: string(r.Component), Id: string(r.ID)}
+		}),
+	}
+	if d, err := connect.NewErrorDetail(detail); err == nil {
+		ce.AddDetail(d)
+	}
+	return ce
 }
 
 // GetCurrentGoal は uiv1connect.GoalServiceHandler を満たす。
