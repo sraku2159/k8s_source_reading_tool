@@ -102,6 +102,25 @@ function fakeServer(initial: GetComponentSettingsResponse, rebuildError?: Connec
           ],
         };
       },
+      findNameReferences: (req) => {
+        expect(req.subject).toEqual({
+          case: "featureGate",
+          value: expect.objectContaining({ component: "kube-apiserver", name: "CBORServingAndStorage" }),
+        });
+        const at = (path: string, line: bigint, fn: string) => ({
+          link: { position: { path, line, column: 1n } },
+          function: fn,
+        });
+        return {
+          component: "kube-apiserver",
+          searched: true,
+          references: [
+            at("staging/src/k8s.io/apiserver/pkg/server/config.go", 40n, "NewConfig"),
+            at("staging/src/k8s.io/apiserver/pkg/server/config.go", 90n, "(*Config).Complete"),
+            at("staging/src/k8s.io/apiserver/pkg/storage/storagebackend/factory/etcd3.go", 12n, ""),
+          ],
+        };
+      },
     },
     watchEvents: feed.watchEvents,
   });
@@ -516,6 +535,19 @@ describe("filtering and the detail of the settings", () => {
     fireEvent.click(dialog.getByRole("tab", { name: "定義" }));
     expect(
       dialog.getByRole("link", { name: "staging/src/k8s.io/apiserver/pkg/features/kube_features.go:120" }),
+    ).toBeTruthy();
+    // 関連のタブ。参照先のソースで feature gate を使っている箇所を、ディレクトリごとに出す。
+    fireEvent.click(dialog.getByRole("tab", { name: "関連" }));
+    const server = within(await dialog.findByRole("region", { name: "staging/src/k8s.io/apiserver/pkg/server" }));
+    expect(server.getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "NewConfig config.go:40",
+      "(*Config).Complete config.go:90",
+    ]);
+    expect(dialog.getByRole("link", { name: "関数の外 etcd3.go:12" }).getAttribute("href")).toContain("line=12");
+    expect(
+      dialog.getByText(
+        /CBORServingAndStorage を定義した const を参照している箇所.*2 個のディレクトリに、合わせて 3 件あります。$/,
+      ),
     ).toBeTruthy();
     fireEvent.click(dialog.getByRole("tab", { name: "概要" }));
     expect(

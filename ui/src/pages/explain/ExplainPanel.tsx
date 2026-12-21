@@ -10,27 +10,45 @@ import {
   explainTabLabels,
   explainTabs,
   fieldEntries,
+  relatedDescription,
+  relatedNotSearched,
   type DefinitionLink,
   type DefinitionLookup,
   type ExplainTab,
   type FieldEntry,
+  type ReferenceGroup,
+  type RelatedSubject,
 } from "./explain";
+import { useReferences, type ReferencesAnswer } from "./useReferences";
+
+/**
+ * 関連のタブで調べること。key が変わると調べ直す。component は、まだビルドしていないときに出すコンポーネントの名前。
+ * find は FindNameReferences を呼ぶ。関連のタブを開いたときに初めて調べる。
+ */
+export interface RelatedQuery {
+  key: string;
+  component: string;
+  subject: RelatedSubject;
+  find: (signal: AbortSignal) => Promise<ReferencesAnswer>;
+}
 
 /**
  * 説明パネル（docs/decisions/0023-goal-driven-reading.md の「3. 説明パネル」）。YAML の kind、feature gate、起動オプションの
- * 説明を、概要、定義、フィールドのタブで出す。overview は概要のタブの中身。fields（フィールドの木）を渡したときだけ
- * フィールドのタブを出す。label は、タブの一覧の名前（何の説明か）。
+ * 説明を、概要、定義、フィールド、関連のタブで出す。overview は概要のタブの中身。fields（フィールドの木）を渡したときだけ
+ * フィールドのタブを出す。related は関連のタブで調べること。label は、タブの一覧の名前（何の説明か）。
  */
 export function ExplainPanel({
   label,
   overview,
   definition,
   fields,
+  related,
 }: {
   label: string;
   overview: ReactNode;
   definition: DefinitionLookup;
   fields?: JsonSchema;
+  related: RelatedQuery;
 }) {
   const tabs = explainTabs(fields !== undefined);
   const [tab, setTab] = useState<ExplainTab>("overview");
@@ -54,8 +72,91 @@ export function ExplainPanel({
           <FieldTree schema={fields} />
         </Tabs.Panel>
       ) : null}
+      <Tabs.Panel value="related" pt="sm">
+        <RelatedTab query={related} />
+      </Tabs.Panel>
     </Tabs>
   );
+}
+
+/** 関連のタブ。開いたときに使っている箇所を調べる（keepMounted が false なので、開くまで作らない）。 */
+function RelatedTab({ query }: { query: RelatedQuery }) {
+  const lookup = useReferences(query.key, query.component, query.find);
+  switch (lookup.state) {
+    case "unavailable":
+      return <EmptyState kind="reason">使っている箇所はまだ調べられません。</EmptyState>;
+    case "loading":
+      return <Loading>使っている箇所を調べています</Loading>;
+    case "notBuilt":
+      return (
+        <EmptyState kind="reason">
+          {lookup.component} をビルドすると、参照先のソースで使っている箇所を調べられます。
+        </EmptyState>
+      );
+    case "failed":
+      return <Alert color="danger">{lookup.message}</Alert>;
+    case "found":
+      if (!lookup.searched) {
+        return <EmptyState kind="reason">{relatedNotSearched(query.subject)}</EmptyState>;
+      }
+      return <ReferenceGroups component={lookup.component} subject={query.subject} groups={lookup.groups} />;
+  }
+}
+
+/** ディレクトリごとの、使っている箇所。押すと、そのコンポーネントのソースコードのページで開く。 */
+function ReferenceGroups({
+  component,
+  subject,
+  groups,
+}: {
+  component: string;
+  subject: RelatedSubject;
+  groups: ReferenceGroup[];
+}) {
+  const count = groups.reduce((n, g) => n + g.items.length, 0);
+  return (
+    <Stack gap="xs">
+      <Text size="xs" c="dimmed">
+        {relatedDescription(subject, component)}
+        {count > 0 ? ` ${groups.length} 個のディレクトリに、合わせて ${count} 件あります。` : ""}
+      </Text>
+      {count === 0 ? (
+        <EmptyState kind="reason">参照先のソースに使っている箇所が見つかりませんでした。</EmptyState>
+      ) : (
+        groups.map((g) => (
+          <Box key={g.dir} component="section" aria-label={g.dir}>
+            <Text size="xs" ff="monospace" fw={500} style={{ overflowWrap: "anywhere" }}>
+              {g.dir}
+            </Text>
+            <Box component="ul" m={0} p={0} pl="sm" style={{ listStyle: "none" }}>
+              {g.items.map((item) => (
+                <Box component="li" key={`${item.path}:${item.line}`} py={2}>
+                  <Anchor
+                    component={Link}
+                    to={definitionUrl(component, item)}
+                    size="sm"
+                    style={{ overflowWrap: "anywhere" }}
+                  >
+                    <Text span size="sm" ff="monospace">
+                      {item.function === "" ? "関数の外" : item.function}
+                    </Text>{" "}
+                    <Text span size="xs" c="dimmed" ff="monospace">
+                      {fileName(item.path)}:{item.line}
+                    </Text>
+                  </Anchor>
+                </Box>
+              ))}
+            </Box>
+          </Box>
+        ))
+      )}
+    </Stack>
+  );
+}
+
+/** パスの最後の名前（ファイル名）。 */
+function fileName(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
 }
 
 function DefinitionTab({ definition }: { definition: DefinitionLookup }) {

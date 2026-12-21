@@ -198,6 +198,13 @@ function FlagExplanation({
       label={`--${flag.name} の説明`}
       overview={<FlagDetail flag={flag} running={running} settings={settings} />}
       definition={definition}
+      related={{
+        key: `${component}/${flag.name}`,
+        component,
+        subject: { type: "flag", name: flag.name },
+        find: (signal) =>
+          sources.findNameReferences({ subject: { case: "flag", value: { component, name: flag.name } } }, { signal }),
+      }}
     />
   );
 }

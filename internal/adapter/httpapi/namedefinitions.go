@@ -60,3 +60,82 @@ func (s sourceService) FindFlagDefinition(ctx context.Context, req *connect.Requ
 		Component: string(d.Component), Links: commonproto.Map(d.Links, sourceLinkToProto),
 	}), nil
 }
+
+// NameReferences は、説明パネルの「関連」のために、名前を使っている箇所を返す（usecase.NameReferences が満たす）。
+type NameReferences interface {
+	Kind(ctx context.Context, gvk domain.GroupVersionKind) (usecase.References, error)
+	FeatureGate(ctx context.Context, component domain.ComponentName, name string) (usecase.References, error)
+	Flag(ctx context.Context, component domain.ComponentName, name string) (usecase.References, error)
+}
+
+var _ NameReferences = (*usecase.NameReferences)(nil)
+
+var errNoNameReferences = fmt.Errorf("name references are not configured: %w", domain.ErrNotReady)
+
+// FindNameReferences は uiv1connect.SourceServiceHandler を満たす。
+func (s sourceService) FindNameReferences(ctx context.Context, req *connect.Request[uiv1.FindNameReferencesRequest]) (*connect.Response[uiv1.FindNameReferencesResponse], error) {
+	refs, err := s.findNameReferences(ctx, req.Msg)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&uiv1.FindNameReferencesResponse{
+		Component:  string(refs.Component),
+		Searched:   refs.Searched,
+		References: commonproto.Map(refs.Items, nameReferenceToProto),
+	}), nil
+}
+
+func (s sourceService) findNameReferences(ctx context.Context, msg *uiv1.FindNameReferencesRequest) (usecase.References, error) {
+	setting := func(n *uiv1.NamedSetting) (domain.ComponentName, string, error) {
+		if err := requireComponent(n.GetComponent()); err != nil {
+			return "", "", err
+		}
+		if n.GetName() == "" {
+			return "", "", connect.NewError(connect.CodeInvalidArgument, errors.New("name is required"))
+		}
+		return domain.ComponentName(n.GetComponent()), n.GetName(), nil
+	}
+	var (
+		refs usecase.References
+		err  error
+	)
+	switch subject := msg.GetSubject().(type) {
+	case *uiv1.FindNameReferencesRequest_Kind:
+		k := subject.Kind
+		if k.GetVersion() == "" || k.GetKind() == "" {
+			return usecase.References{}, connect.NewError(connect.CodeInvalidArgument, errors.New("kind.version and kind.kind are required"))
+		}
+		if s.refs == nil {
+			return usecase.References{}, toConnectError(errNoNameReferences)
+		}
+		refs, err = s.refs.Kind(ctx, domain.GroupVersionKind{Group: k.GetGroup(), Version: k.GetVersion(), Kind: k.GetKind()})
+	case *uiv1.FindNameReferencesRequest_FeatureGate:
+		component, name, perr := setting(subject.FeatureGate)
+		if perr != nil {
+			return usecase.References{}, perr
+		}
+		if s.refs == nil {
+			return usecase.References{}, toConnectError(errNoNameReferences)
+		}
+		refs, err = s.refs.FeatureGate(ctx, component, name)
+	case *uiv1.FindNameReferencesRequest_Flag:
+		component, name, perr := setting(subject.Flag)
+		if perr != nil {
+			return usecase.References{}, perr
+		}
+		if s.refs == nil {
+			return usecase.References{}, toConnectError(errNoNameReferences)
+		}
+		refs, err = s.refs.Flag(ctx, component, name)
+	default:
+		return usecase.References{}, connect.NewError(connect.CodeInvalidArgument, errors.New("one of kind, feature_gate and flag is required"))
+	}
+	if err != nil {
+		return usecase.References{}, toConnectError(err)
+	}
+	return refs, nil
+}
+
+func nameReferenceToProto(r usecase.NameReference) *uiv1.NameReference {
+	return &uiv1.NameReference{Link: sourceLinkToProto(r.Link), Function: r.Function}
+}

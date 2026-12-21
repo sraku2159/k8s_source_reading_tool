@@ -294,6 +294,11 @@ func forwardTokens(lm domain.LineMap, tokens []domain.SourceToken) []domain.Sour
 	return out
 }
 
+// References は、component の参照先で pos の識別子を参照している箇所を返す。リポジトリの外の位置は含めない。
+func (v *SourceView) References(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]SourceLink, error) {
+	return v.navigate(ctx, component, pos, port.CodeNavigator.References)
+}
+
 // Close は、作ったすべての CodeNavigator を閉じる。Close のあとの問い合わせは error を返す。
 func (v *SourceView) Close() error {
 	v.mu.Lock()

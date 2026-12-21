@@ -2,6 +2,7 @@ import { Anchor, Checkbox, Group, Stack, Table, Text, Title } from "@mantine/cor
 import { useState } from "react";
 import { useParams } from "react-router";
 import type { FeatureGateSetting, GetComponentSettingsResponse } from "../../gen/ui/v1/ui_pb";
+import { useApi } from "../../api/ApiProvider";
 import { EmptyState } from "../../ui/EmptyState";
 import { definitionFound, type DefinitionLookup } from "../explain/explain";
 import { ExplainPanel } from "../explain/ExplainPanel";
@@ -58,6 +59,7 @@ function GatesView({
   const change = (patch: Partial<SettingsFilter>) => setFilter((f) => ({ ...f, ...patch }));
   const detail = useDetail();
   const { component = "" } = useParams();
+  const { sources } = useApi();
   if (res.featureGates.length === 0) {
     return <EmptyState>このコンポーネントには feature gate がありません。</EmptyState>;
   }
@@ -92,6 +94,16 @@ function GatesView({
             label={`${selected.name} の説明`}
             overview={<GateDetail gate={selected} running={res.running} settings={settings} />}
             definition={gateDefinition(component, selected)}
+            related={{
+              key: `${component}/${selected.name}`,
+              component,
+              subject: { type: "featureGate", name: selected.name },
+              find: (signal) =>
+                sources.findNameReferences(
+                  { subject: { case: "featureGate", value: { component, name: selected.name } } },
+                  { signal },
+                ),
+            }}
           />
         ) : null}
       </DetailModal>

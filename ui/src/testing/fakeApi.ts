@@ -114,6 +114,7 @@ const emptySources: ServiceImpl<typeof SourceService> = {
   getLineFeatureGates: () => ({}),
   findKindDefinition: () => ({}),
   findFlagDefinition: () => ({}),
+  findNameReferences: () => ({}),
 };
 
 const emptyBreakpoints: ServiceImpl<typeof BreakpointService> = {
