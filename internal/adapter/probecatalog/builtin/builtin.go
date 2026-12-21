@@ -5,12 +5,17 @@
 // //go:embed で組み込む（docs/decisions/0012-portable-formats.md の移す順番の4、#331）。どの実験のどの案から選んだか、
 // 行をどの版で確かめたかは probes.yaml に書く。
 //
-// 関数の入口と戻りの定義は、参照先（domain.ResolvedSource）によらず同じものを返す。行は参照先のバージョンで変わるので、
-// 行の定義は行番号ではなく、関数の本体の中のコードの並び（probes.yaml の anchor）で持ち、参照先のコミットのファイルを
-// FileReader（port.SourceBrowser の ReadFile）で読んで行を探す（#783）。ちょうど1つの行が見つかるときだけ、その行で返す。見つからないとき、
-// 2つ以上見つかるとき、ファイルを読めないとき、作業ツリーに書きかけの変更があるときは、行を推測せず、その行の定義を
-// 返さない（port.ProbeCatalog の決まり）。返さなかった行の定義と理由は UnplacedFor で返す（#786）。関数、行、式が読む変数が参照先のソースに実在することは sourcecheck_test.go
-// （build tag sourcecheck）で確かめる。
+// 定義は、参照先（domain.ResolvedSource）のコミットのソースを SourceFiles（port.SourceBrowser の ReadFile と ListDir）で
+// 読んで確かめ、置けるものだけを返す（#783、#786）。バージョンによっては、関数や処理そのものがない（消えた、名前が
+// 変わった、書き直された）ので、近い行や別の関数に付けず、置けなかった定義と理由を UnplacedFor で返す。
+//   - 関数の入口と戻り: 関数の宣言がパッケージにあり、式が読む変数が見えること。コンパイラが作る関数（probes.yaml の
+//     generated）は確かめない。
+//   - 関数の中の行: 行番号ではなく、関数の本体の中のコードの並び（probes.yaml の anchor）で持ち、ちょうど1つの行が
+//     見つかり、式が読む変数がその行で見えるときだけ、その行で返す。
+//
+// コミットのない参照先（まだビルドしていない）、作業ツリーに書きかけの変更がある参照先（ビルドした中身とコミットの
+// 中身がずれうる）、ソースを読めない参照先では、関数の入口と戻りの定義は確かめずに返し、行の定義は返さない。
+// どのバージョンの組み込みの定義も置けることは sourcecheck_test.go（build tag sourcecheck）で確かめる。
 //
 // 取り出す値の名前（domain.Extraction.Name）は、関連付けのルール（correlationrule/builtin、#32）との約束。
 // 同じ意味の値には、コンポーネントをまたいで同じ名前を使う（uid、namespace、name、resourceVersion、key、revision など）。
@@ -20,7 +25,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go/ast"
+	"path"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -76,89 +84,86 @@ var ValueClusterIPBytes = []string{
 	"clusterIP10", "clusterIP11", "clusterIP12", "clusterIP13", "clusterIP14", "clusterIP15",
 }
 
-// lineProbe は、関数の中の行を観測する定義。Probe の Line は空にしておき、行は参照先のソースの中身から探す。
-type lineProbe struct {
+// definition は、組み込みの1つの定義と、参照先のソースで確かめるための情報。
+type definition struct {
+	// probe は定義。行の定義は Line が 0 で、行は参照先のソースから探す。
 	probe domain.Probe
-	// recv と fn は、Probe.Function のレシーバの型の名前（関数なら空）と関数の名前。
-	recv, fn string
-	anchor   lineAnchor
+	point domain.ProbePoint
+	// pkg、recv、fn は、Probe.Function のパッケージのパス、レシーバの型の名前（関数なら空）、関数の名前。
+	pkg, recv, fn string
+	// anchor は、行の定義の行を探す手がかり。
+	anchor lineAnchor
+	// generated は、関数がコンパイラの作るもので、ソースでは確かめないこと。
+	generated bool
 }
 
-// place は、行の定義のファイルの中身 src から行を探し、その行の定義を返す。探せなければ error を返す。純粋な関数。
-func (l lineProbe) place(src []byte) (domain.Probe, error) {
-	n, err := locateLine(src, l.recv, l.fn, l.anchor)
-	if err != nil {
-		return domain.Probe{}, fmt.Errorf("probe %q: %s: %w", l.probe.ID, l.probe.File, err)
+// exprs は、定義の条件と取り出す式。
+func (d definition) exprs() []string {
+	out := []string{d.probe.Condition}
+	for _, x := range d.probe.Extract {
+		out = append(out, x.Expr)
 	}
-	p := l.probe
-	p.Line = n
-	p.Extract = slices.Clone(p.Extract)
-	return p, nil
+	return out
 }
 
-// placedKey は、行を探した結果を覚えるキー。コミットの中身は変わらないので、コミットと定義で決まる。
+// unplaced は、d を reason で置けなかった定義にする。
+func (d definition) unplaced(reason domain.UnplacedReason) domain.UnplacedProbe {
+	return domain.UnplacedProbe{Probe: copyProbe(d.probe), Point: d.point, Reason: reason}
+}
+
+// placedKey は、定義を確かめた結果を覚えるキー。コミットの中身は変わらないので、コミットと定義で決まる。
 type placedKey struct {
 	commit string
 	id     domain.ProbeID
 }
 
-// placement は、行を探した結果。err が nil でなければ、行の定義は返さない。
+// placement は、定義を確かめた結果。err が nil なら probe を返す。lasting は、err がコミットの中身によるもので、
+// 確かめ直しても変わらないこと（読めなかっただけなら false）。
 type placement struct {
-	probe domain.Probe
-	err   error
+	probe   domain.Probe
+	err     error
+	lasting bool
 }
 
-// FileReader は、参照先のファイルの中身を読む（port.SourceBrowser の ReadFile。sourcebrowser/git が満たす）。
-// 存在しないファイルには domain.ErrNotFound を包んだ error を返す。
-type FileReader interface {
+// SourceFiles は、参照先のファイルとディレクトリを読む（port.SourceBrowser の ReadFile と ListDir。sourcebrowser/git が
+// 満たす）。存在しないファイルとディレクトリには domain.ErrNotFound を包んだ error を返す。
+type SourceFiles interface {
 	ReadFile(ctx context.Context, src domain.ResolvedSource, path string) ([]byte, error)
+	ListDir(ctx context.Context, src domain.ResolvedSource, dir string) ([]domain.DirEntry, error)
 }
 
-var _ FileReader = port.SourceBrowser(nil)
+var _ SourceFiles = port.SourceBrowser(nil)
 
 // Catalog は port.ProbeCatalog の本物の実装。複数の goroutine から呼んでよい。
 type Catalog struct {
-	files  FileReader
-	probes map[domain.ComponentName][]domain.Probe
-	lines  map[domain.ComponentName][]lineProbe
+	files SourceFiles
+	defs  map[domain.ComponentName][]definition
 
 	mu sync.Mutex
-	// placed は、行を探した結果（行の定義の ID ごと）。読めなかったファイルの結果は、あとで読めることがあるので覚えない。
+	// placed は、定義を確かめた結果。読めなかっただけの結果は、あとで読めることがあるので覚えない。
 	placed map[placedKey]placement
 }
 
 var _ port.ProbeCatalog = (*Catalog)(nil)
 
-// New は、組み込みの定義（probes.yaml）を持ち、行の定義の行を files で読んだ参照先のソースから探す Catalog を返す。
+// New は、組み込みの定義（probes.yaml）を持ち、定義を files で読んだ参照先のソースで確かめる Catalog を返す。
 // files が nil なら error を返す。
-func New(files FileReader) (*Catalog, error) {
+func New(files SourceFiles) (*Catalog, error) {
 	if files == nil {
-		return nil, errors.New("builtin probe catalog: a file reader is required")
+		return nil, errors.New("builtin probe catalog: source files are required")
 	}
-	d := builtinDefinitions()
-	c := &Catalog{
-		files:  files,
-		probes: map[domain.ComponentName][]domain.Probe{},
-		lines:  map[domain.ComponentName][]lineProbe{},
-		placed: map[placedKey]placement{},
-	}
-	for _, p := range d.probes {
-		c.probes[p.Component] = append(c.probes[p.Component], p)
-	}
-	for _, l := range d.lines {
-		c.lines[l.probe.Component] = append(c.lines[l.probe.Component], l)
+	c := &Catalog{files: files, defs: map[domain.ComponentName][]definition{}, placed: map[placedKey]placement{}}
+	for _, d := range builtinDefinitions() {
+		c.defs[d.probe.Component] = append(c.defs[d.probe.Component], d)
 	}
 	return c, nil
 }
 
-// ProbesFor は port.ProbeCatalog を満たす。関数の入口と戻りの定義はいつも返し、行の定義は参照先のソースで行が
-// ちょうど1つ見つかったものだけを、その行で返す（パッケージの doc）。
+// ProbesFor は port.ProbeCatalog を満たす。参照先のソースで確かめて置けた定義を、probes.yaml の順に返す
+// （パッケージの doc）。
 func (c *Catalog) ProbesFor(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]domain.Probe, error) {
-	out := clone(c.probes[component])
-	if src.Dirty || src.Commit == "" {
-		return out, nil
-	}
-	for _, pl := range c.place(ctx, src, c.lines[component]) {
+	var out []domain.Probe
+	for _, pl := range c.placeAll(ctx, component, src) {
 		if pl.err == nil {
 			out = append(out, pl.probe)
 		}
@@ -166,134 +171,279 @@ func (c *Catalog) ProbesFor(ctx context.Context, component domain.ComponentName,
 	return out, nil
 }
 
-// UnplacedFor は port.ProbeCatalog を満たす。行の定義のうち、参照先のソースで行が決まらなかったものを、理由と一緒に
-// 定義の順に返す。作業ツリーに書きかけの変更があるときは、すべての行の定義を UnplacedUncommittedChanges で返す。
-// コミットのない参照先（まだビルドしていない）では空を返す。関数の入口と戻りの定義はまだ確かめない（#786）。
+// UnplacedFor は port.ProbeCatalog を満たす。ProbesFor が返さない定義を、理由と一緒に probes.yaml の順に返す。
 func (c *Catalog) UnplacedFor(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]domain.UnplacedProbe, error) {
-	lines := c.lines[component]
-	if src.Commit == "" || len(lines) == 0 {
-		return nil, nil
-	}
-	if src.Dirty {
-		out := make([]domain.UnplacedProbe, len(lines))
-		for i, l := range lines {
-			out[i] = l.unplaced(domain.UnplacedUncommittedChanges)
-		}
-		return out, nil
-	}
+	defs := c.defs[component]
 	var out []domain.UnplacedProbe
-	for i, pl := range c.place(ctx, src, lines) {
-		if pl.err != nil {
-			out = append(out, unplacedOf(lines[i], pl.err))
+	for i, pl := range c.placeAll(ctx, component, src) {
+		if pl.err != nil && !errors.Is(pl.err, errUnbuilt) {
+			out = append(out, unplacedOf(defs[i], pl.err))
 		}
 	}
 	return out, nil
 }
 
-// unplaced は、l を reason で置けなかった定義にする。
-func (l lineProbe) unplaced(reason domain.UnplacedReason) domain.UnplacedProbe {
-	p := l.probe
-	p.Extract = slices.Clone(p.Extract)
-	return domain.UnplacedProbe{Probe: p, Point: domain.ProbeLine, Reason: reason}
-}
+// uncheckedError は、参照先のソースを確かめられなかったので、行の定義を返さないこと。理由は unchecked の値。
+type uncheckedError struct{ reason domain.UnplacedReason }
 
-// unplacedOf は、行を探したときの誤り err を、置けなかった理由に直す。純粋な関数。
-func unplacedOf(l lineProbe, err error) domain.UnplacedProbe {
-	var amb ambiguousError
-	switch {
-	case errors.As(err, &amb):
-		u := l.unplaced(domain.UnplacedLineAmbiguous)
-		u.Lines = slices.Clone(amb.lines)
-		return u
-	case errors.Is(err, errAnchorNotFound):
-		return l.unplaced(domain.UnplacedLineNotFound)
-	case errors.Is(err, errFuncNotFound):
-		return l.unplaced(domain.UnplacedFunctionMissing)
-	case errors.Is(err, domain.ErrNotFound):
-		return l.unplaced(domain.UnplacedFileMissing)
-	default:
-		return l.unplaced(domain.UnplacedSourceUnreadable)
+func (e uncheckedError) Error() string { return "the source is not checked: " + string(e.reason) }
+
+// placeAll は、component の定義を src のソースで確かめた結果を、定義の順に返す。src を確かめられないときは、関数の
+// 入口と戻りの定義はそのまま、行の定義は返さない結果にする（パッケージの doc）。
+func (c *Catalog) placeAll(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) []placement {
+	defs := c.defs[component]
+	if len(defs) == 0 {
+		return nil
 	}
-}
-
-// place は、lines の行を src のソースから探した結果を、lines の順に返す。同じファイルは1回だけ読む。
-func (c *Catalog) place(ctx context.Context, src domain.ResolvedSource, lines []lineProbe) []placement {
-	out := make([]placement, len(lines))
-	files := map[string]fileRead{}
-	for i, l := range lines {
-		key := placedKey{commit: src.Commit, id: l.probe.ID}
-		if pl, ok := c.cached(key); ok {
-			out[i] = pl
-			continue
-		}
-		f, ok := files[l.probe.File]
-		if !ok {
-			f = c.read(ctx, src, l.probe.File)
-			files[l.probe.File] = f
-		}
-		if f.err != nil {
-			out[i] = placement{err: fmt.Errorf("probe %q: %w", l.probe.ID, f.err)}
-			if !f.lasting {
+	if reason, ok := c.uncheckable(ctx, src); ok {
+		out := make([]placement, len(defs))
+		for i, d := range defs {
+			if d.point == domain.ProbeLine {
+				// コミットのない参照先（まだビルドしていない）では、置けなかったと知らせない。
+				if reason != "" {
+					out[i] = placement{err: uncheckedError{reason: reason}}
+				} else {
+					out[i] = placement{err: errUnbuilt}
+				}
 				continue
 			}
-		} else {
-			p, err := l.place(f.content)
-			out[i] = placement{probe: p, err: err}
+			out[i] = placement{probe: copyProbe(d.probe)}
 		}
-		c.remember(key, out[i])
+		return out
+	}
+	r := newSourceReader(c.files, src)
+	out := make([]placement, len(defs))
+	for i, d := range defs {
+		key := placedKey{commit: src.Commit, id: d.probe.ID}
+		pl, ok := c.cached(key)
+		if !ok {
+			pl = place(ctx, r, d)
+			if pl.lasting {
+				c.remember(key, pl)
+			}
+		}
+		pl.probe = copyProbe(pl.probe)
+		out[i] = pl
 	}
 	return out
 }
 
-// fileRead は、参照先のファイルを読んだ結果。lasting は、誤りがコミットの中身によるもので（ファイルがない）、
-// 読み直しても変わらないこと。
-type fileRead struct {
-	content []byte
-	err     error
-	lasting bool
+// errUnbuilt は、参照先にコミットがない（まだビルドしていない）ので、行の定義を返さないこと。置けなかったとは
+// 知らせない（unplacedOf が除く）。
+var errUnbuilt = errors.New("the source has no commit")
+
+// uncheckable は、src のソースを確かめられないとき、その理由と true を返す。コミットがないときの理由は空。
+func (c *Catalog) uncheckable(ctx context.Context, src domain.ResolvedSource) (domain.UnplacedReason, bool) {
+	switch {
+	case src.Commit == "":
+		return "", true
+	case src.Dirty:
+		return domain.UnplacedUncommittedChanges, true
+	}
+	if _, err := c.files.ListDir(ctx, src, ""); err != nil {
+		return domain.UnplacedSourceUnreadable, true
+	}
+	return "", false
 }
 
-func (c *Catalog) read(ctx context.Context, src domain.ResolvedSource, path string) fileRead {
-	b, err := c.files.ReadFile(ctx, src, path)
-	if err != nil {
-		return fileRead{err: fmt.Errorf("read %s: %w", path, err), lasting: errors.Is(err, domain.ErrNotFound)}
+// place は、d を r のソースで確かめる。
+func place(ctx context.Context, r *sourceReader, d definition) placement {
+	if d.generated {
+		return placement{probe: d.probe, lasting: true}
 	}
-	return fileRead{content: b}
+	if d.point == domain.ProbeLine {
+		return placeLine(ctx, r, d)
+	}
+	_, fd, err := r.funcInPackage(ctx, d.pkg, d.recv, d.fn)
+	if err != nil {
+		return failed(d, err)
+	}
+	return checkVariables(d, d.probe, visibleAtEntry(fd, d.point == domain.ProbeReturn))
+}
+
+// placeLine は、行の定義 d の行を、d のファイルの関数の本体から探す。
+func placeLine(ctx context.Context, r *sourceReader, d definition) placement {
+	f, err := r.parse(ctx, d.probe.File)
+	if err != nil {
+		return failed(d, err)
+	}
+	fd, ok := f.funcIn(d.recv, d.fn)
+	if !ok {
+		return failed(d, errFuncNotFound)
+	}
+	n, err := f.lineIn(fd, d.anchor)
+	if err != nil {
+		return failed(d, err)
+	}
+	p := d.probe
+	p.Line = n
+	return checkVariables(d, p, f.visibleAtLine(fd, n))
+}
+
+// checkVariables は、d の式が読む変数がすべて visible にあれば p を置ける結果に、なければ見えない変数の誤りにする。
+func checkVariables(d definition, p domain.Probe, visible []string) placement {
+	missing, err := missingVariables(d.exprs(), visible)
+	if err != nil {
+		return failed(d, err)
+	}
+	if len(missing) > 0 {
+		return failed(d, variableError{names: missing})
+	}
+	return placement{probe: p, lasting: true}
+}
+
+// failed は、d を err で置けなかった結果にする。読めなかっただけ（unreadableError）なら lasting を false にする。
+func failed(d definition, err error) placement {
+	var u unreadableError
+	return placement{err: fmt.Errorf("probe %q: %w", d.probe.ID, err), lasting: !errors.As(err, &u)}
+}
+
+// unplacedOf は、定義を確かめたときの誤り err を、置けなかった理由に直す。純粋な関数。
+func unplacedOf(d definition, err error) domain.UnplacedProbe {
+	var amb ambiguousError
+	var vars variableError
+	var unchecked uncheckedError
+	switch {
+	case errors.As(err, &unchecked):
+		return d.unplaced(unchecked.reason)
+	case errors.As(err, &amb):
+		u := d.unplaced(domain.UnplacedLineAmbiguous)
+		u.Lines = slices.Clone(amb.lines)
+		return u
+	case errors.As(err, &vars):
+		u := d.unplaced(domain.UnplacedVariableMissing)
+		u.Variables = slices.Clone(vars.names)
+		return u
+	case errors.Is(err, errAnchorNotFound):
+		return d.unplaced(domain.UnplacedLineNotFound)
+	case errors.Is(err, errFuncNotFound):
+		return d.unplaced(domain.UnplacedFunctionMissing)
+	case errors.Is(err, domain.ErrNotFound):
+		return d.unplaced(domain.UnplacedFileMissing)
+	default:
+		return d.unplaced(domain.UnplacedSourceUnreadable)
+	}
 }
 
 func (c *Catalog) cached(key placedKey) (placement, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	pl, ok := c.placed[key]
-	if ok && pl.err == nil {
-		pl.probe.Extract = slices.Clone(pl.probe.Extract)
-	}
 	return pl, ok
 }
 
 func (c *Catalog) remember(key placedKey, pl placement) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if pl.err == nil {
-		pl.probe.Extract = slices.Clone(pl.probe.Extract)
-	}
+	pl.probe = copyProbe(pl.probe)
 	c.placed[key] = pl
 }
 
-// clone は、呼び出し側が書き換えても定義が変わらないように、Extract まで写す。
-func clone(probes []domain.Probe) []domain.Probe {
-	if len(probes) == 0 {
-		return nil
-	}
-	out := slices.Clone(probes)
-	for i := range out {
-		out[i].Extract = slices.Clone(out[i].Extract)
-	}
-	return out
+// unreadableError は、参照先のファイルかディレクトリを、ないと分かったのではなく読めなかった誤り。
+type unreadableError struct{ err error }
+
+func (e unreadableError) Error() string { return e.err.Error() }
+func (e unreadableError) Unwrap() error { return e.err }
+
+// sourceReader は、1回の確かめのあいだ、参照先の読んだファイルとディレクトリを覚える。
+type sourceReader struct {
+	files SourceFiles
+	src   domain.ResolvedSource
+	read  map[string]parsedOrErr
+	dirs  map[string][]string
 }
 
-// Probes は、参照先のバージョンによらない組み込みの定義（関数の入口と戻り）をすべて返す。コンポーネントごとの順に
-// 並べる。行の定義は参照先のソースで行を探すので含めない（ProbesFor で参照先を指定して得る）。
+type parsedOrErr struct {
+	f   parsedFile
+	err error
+}
+
+func newSourceReader(files SourceFiles, src domain.ResolvedSource) *sourceReader {
+	return &sourceReader{files: files, src: src, read: map[string]parsedOrErr{}, dirs: map[string][]string{}}
+}
+
+// readErr は、読んだときの誤りを、ないこと（domain.ErrNotFound）と読めなかったこと（unreadableError）に分ける。
+func readErr(what string, err error) error {
+	if errors.Is(err, domain.ErrNotFound) {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	return unreadableError{err: fmt.Errorf("%s: %w", what, err)}
+}
+
+// parse は、参照先のファイル file を読んで構文を解析する。
+func (r *sourceReader) parse(ctx context.Context, file string) (parsedFile, error) {
+	if x, ok := r.read[file]; ok {
+		return x.f, x.err
+	}
+	var x parsedOrErr
+	b, err := r.files.ReadFile(ctx, r.src, file)
+	if err != nil {
+		x.err = readErr("read "+file, err)
+	} else if x.f, err = parseGo(b); err != nil {
+		x.err = fmt.Errorf("%s: %w", file, err)
+	}
+	r.read[file] = x
+	return x.f, x.err
+}
+
+// goFiles は、参照先のディレクトリ dir の、テストでない Go のファイルのパスを返す。
+func (r *sourceReader) goFiles(ctx context.Context, dir string) ([]string, error) {
+	if files, ok := r.dirs[dir]; ok {
+		return files, nil
+	}
+	entries, err := r.files.ListDir(ctx, r.src, dir)
+	if err != nil {
+		return nil, readErr("list "+dir, err)
+	}
+	var files []string
+	for _, e := range entries {
+		if !e.Dir && strings.HasSuffix(e.Name, ".go") && !strings.HasSuffix(e.Name, "_test.go") {
+			files = append(files, path.Join(dir, e.Name))
+		}
+	}
+	r.dirs[dir] = files
+	return files, nil
+}
+
+// funcInPackage は、パッケージ pkg のテストでない Go のファイルから、関数の宣言を探す。パッケージのディレクトリが
+// ないとき、どのファイルにも宣言がないときは errFuncNotFound を包んで返す。
+func (r *sourceReader) funcInPackage(ctx context.Context, pkg, recv, fn string) (parsedFile, *ast.FuncDecl, error) {
+	for _, dir := range packageDirs(pkg) {
+		files, err := r.goFiles(ctx, dir)
+		if errors.Is(err, domain.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return parsedFile{}, nil, err
+		}
+		for _, file := range files {
+			f, err := r.parse(ctx, file)
+			if err != nil {
+				return parsedFile{}, nil, err
+			}
+			if fd, ok := f.funcIn(recv, fn); ok {
+				return f, fd, nil
+			}
+		}
+		return parsedFile{}, nil, fmt.Errorf("%s in %s: %w", fn, dir, errFuncNotFound)
+	}
+	return parsedFile{}, nil, fmt.Errorf("package %s: %w", pkg, errFuncNotFound)
+}
+
+// copyProbe は、呼び出し側が書き換えても定義が変わらないように、Extract まで写す。
+func copyProbe(p domain.Probe) domain.Probe {
+	p.Extract = slices.Clone(p.Extract)
+	return p
+}
+
+// Probes は、参照先のソースによらずに返す組み込みの定義（関数の入口と戻り）を、確かめずにすべて返す。コンポーネント
+// ごとの順に並べる。行の定義は参照先のソースで行を探すので含めない（ProbesFor で参照先を指定して得る）。
 func Probes() []domain.Probe {
-	return clone(builtinDefinitions().probes)
+	var out []domain.Probe
+	for _, d := range builtinDefinitions() {
+		if d.point != domain.ProbeLine {
+			out = append(out, copyProbe(d.probe))
+		}
+	}
+	return out
 }

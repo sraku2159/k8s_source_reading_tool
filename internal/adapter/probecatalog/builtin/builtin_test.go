@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,6 +32,7 @@ var components = []domain.ComponentName{
 
 // テストのソース（testdata）を持つタグが指すコミット（git ls-remote で確かめた）。
 var (
+	kubernetesV1_35_0 = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v1.35.0"}, Commit: "66452049f3d692768c39c797b21b793dce80314e"}
 	kubernetesV1_36_0 = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v1.36.0"}, Commit: "ecf6decece6a6de25a57aad9ba90b6ce580f6f78"}
 	etcdV3_6_8        = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v3.6.8"}, Commit: "4e814e204934c3c682d9e185db1dfb646d2510b3"}
 	unknownCommit     = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "main"}, Commit: "0123456789abcdef0123456789abcdef01234567"}
@@ -44,15 +46,16 @@ func sourceOf(c domain.ComponentName) domain.ResolvedSource {
 	return kubernetesV1_36_0
 }
 
-// testdataBrowser は、testdata のソースを読む builtin.FileReader。コミットごとに testdata のディレクトリを引き、
-// パスに .txt を足したファイルを読む（testdata/README.md）。知らないコミットとないファイルには domain.ErrNotFound を
-// 返す。reads は、読んだ回数。
+// testdataBrowser は、testdata のソースを読む builtin.SourceFiles。コミットごとに testdata のディレクトリを引き、
+// パスに .txt を足したファイルを読む（testdata/README.md）。知らないコミットと、ないファイルとディレクトリには
+// domain.ErrNotFound を返す。reads は、読んだファイルの数。
 type testdataBrowser struct {
 	mu    sync.Mutex
 	reads int
 }
 
 var testdataDirs = map[string]string{
+	kubernetesV1_35_0.Commit: "kubernetes-v1.35.0",
 	kubernetesV1_36_0.Commit: "kubernetes-v1.36.0",
 	etcdV3_6_8.Commit:        "etcd-v3.6.8",
 }
@@ -72,6 +75,25 @@ func (b *testdataBrowser) ReadFile(_ context.Context, src domain.ResolvedSource,
 	return data, err
 }
 
+func (b *testdataBrowser) ListDir(_ context.Context, src domain.ResolvedSource, dir string) ([]domain.DirEntry, error) {
+	root, ok := testdataDirs[src.Commit]
+	if !ok {
+		return nil, fmt.Errorf("commit %s: %w", src.Commit, domain.ErrNotFound)
+	}
+	entries, err := os.ReadDir(filepath.Join("testdata", root, filepath.FromSlash(dir)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%s: %w", dir, domain.ErrNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.DirEntry, len(entries))
+	for i, e := range entries {
+		out[i] = domain.DirEntry{Name: strings.TrimSuffix(e.Name(), ".txt"), Dir: e.IsDir()}
+	}
+	return out, nil
+}
+
 func newCatalog(t *testing.T) *builtin.Catalog {
 	t.Helper()
 	c, err := builtin.New(&testdataBrowser{})
@@ -89,11 +111,18 @@ func TestNewNeedsBrowser(t *testing.T) {
 
 func TestContract(t *testing.T) {
 	for _, c := range components {
-		// 行が見つかるソース（行の定義を含む）と、知らないコミット（関数の入口と戻りだけ）。
-		for _, src := range []domain.ResolvedSource{sourceOf(c), unknownCommit} {
+		// すべて置けるソース、一部の関数がないソース（v1.35.0）、知らないコミット（関数の入口と戻りだけ）。
+		srcs := []domain.ResolvedSource{sourceOf(c), unknownCommit}
+		if c != componentbuiltin.Etcd {
+			srcs = append(srcs, kubernetesV1_35_0)
+		}
+		for _, src := range srcs {
 			t.Run(string(c)+"@"+src.Spec.Ref, func(t *testing.T) {
-				// 知らないコミットではファイルが読めないので、行の定義のあるコンポーネントには置けなかった定義がある。
-				unplaced := src == unknownCommit && (c == componentbuiltin.KubeControllerManager || c == componentbuiltin.Etcd)
+				// 知らないコミットではソースが読めないので、行の定義のあるコンポーネントには置けなかった定義がある。
+				// v1.35.0 では、kube-controller-manager、kube-scheduler、kube-proxy の関数の一部がない。
+				withLines := c == componentbuiltin.KubeControllerManager || c == componentbuiltin.Etcd
+				unplaced := (src == unknownCommit && withLines) ||
+					(src == kubernetesV1_35_0 && c != componentbuiltin.KubeAPIServer)
 				contract.RunProbeCatalog(t, func(t *testing.T) contract.ProbeCatalogFixture {
 					return contract.ProbeCatalogFixture{Catalog: newCatalog(t), Component: c, Source: src, Unplaced: unplaced}
 				})
@@ -121,8 +150,8 @@ func countPoint(probes []domain.Probe, point domain.ProbePoint) int {
 	return n
 }
 
-// 行の定義は、参照先のソースで行が見つかるときだけ返し、知らないコミット、ファイルのない参照先、書きかけの作業ツリー
-// では返さない。関数の入口と戻りの定義は参照先によらない。
+// 行の定義は、参照先のソースで行が見つかるときだけ返し、知らないコミット、書きかけの作業ツリーでは返さない。関数の
+// 入口と戻りの定義は、すべての関数があるソースでは、確かめないとき（コミットがない、読めない、書きかけ）と同じものを返す。
 func TestLinesFromSource(t *testing.T) {
 	wantLines := map[domain.ComponentName]int{
 		componentbuiltin.KubeControllerManager: 13, // 0002 の案C の行
@@ -135,10 +164,6 @@ func TestLinesFromSource(t *testing.T) {
 		dirty.WorkTree, dirty.Dirty = "/src", true
 		clean := dirty
 		clean.Dirty = false
-		other := etcdV3_6_8
-		if c == componentbuiltin.Etcd {
-			other = kubernetesV1_36_0
-		}
 		base := probesFor(t, c, domain.ResolvedSource{})
 		if n := countPoint(base, domain.ProbeLine); n != 0 {
 			t.Errorf("%s: %d line probes for a source without a commit, want 0", c, n)
@@ -151,7 +176,6 @@ func TestLinesFromSource(t *testing.T) {
 			"clean work tree at the tag":  {clean, wantLines[c]},
 			"dirty work tree":             {dirty, 0},
 			"unknown commit":              {unknownCommit, 0},
-			"tag of another repository":   {other, 0},
 			"tag name without its commit": {domain.ResolvedSource{Spec: known.Spec}, 0},
 		} {
 			probes := probesFor(t, c, tc.src)
@@ -172,7 +196,7 @@ func TestLinesFromSource(t *testing.T) {
 	}
 }
 
-// 行の定義を置けなかった理由は、参照先ごとに決まる。行が見つかるソースでは何も返さない。
+// 置けなかった理由は、参照先ごとに決まる。すべて置けるソースでは何も返さない。
 func TestUnplacedFor(t *testing.T) {
 	c := newCatalog(t)
 	ctx := context.Background()
@@ -186,7 +210,7 @@ func TestUnplacedFor(t *testing.T) {
 	}{
 		"tag":             {kubernetesV1_36_0, "", 0},
 		"dirty work tree": {dirty, domain.UnplacedUncommittedChanges, 13},
-		"unknown commit":  {unknownCommit, domain.UnplacedFileMissing, 13},
+		"unknown commit":  {unknownCommit, domain.UnplacedSourceUnreadable, 13},
 		"no commit":       {domain.ResolvedSource{}, "", 0},
 	} {
 		got, err := c.UnplacedFor(ctx, component, tc.src)
@@ -202,13 +226,59 @@ func TestUnplacedFor(t *testing.T) {
 			}
 		}
 	}
-	// 入口と戻りの定義しかないコンポーネントは、まだ確かめないので何も返さない。
-	if got, err := c.UnplacedFor(ctx, componentbuiltin.KubeScheduler, unknownCommit); err != nil || len(got) != 0 {
-		t.Errorf("kube-scheduler: %d unplaced probes, %v, want none", len(got), err)
+}
+
+// v1.35.0 には、関数の入口の定義のうち5個の関数がないか、引数の名前が違う。ほかの定義はすべて置ける（行の定義も
+// v1.36.0 と違う行で見つかる）。
+func TestUnplacedForKubernetesV1_35_0(t *testing.T) {
+	c := newCatalog(t)
+	ctx := context.Background()
+	want := map[domain.ProbeID]struct {
+		reason domain.UnplacedReason
+		vars   []string
+	}{
+		"kcm-consistency-wrote-at":           {domain.UnplacedFunctionMissing, nil},
+		"scheduler-schedule-one":             {domain.UnplacedFunctionMissing, nil},
+		"scheduler-run-binding-cycle":        {domain.UnplacedFunctionMissing, nil},
+		"scheduler-assume":                   {domain.UnplacedVariableMissing, []string{"assumedPodInfo"}},
+		"kube-proxy-nftables-endpoint-dnats": {domain.UnplacedFunctionMissing, nil},
+	}
+	got := map[domain.ProbeID]domain.UnplacedProbe{}
+	for _, comp := range components {
+		if comp == componentbuiltin.Etcd {
+			continue
+		}
+		unplaced, err := c.UnplacedFor(ctx, comp, kubernetesV1_35_0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range unplaced {
+			got[u.Probe.ID] = u
+		}
+		probes, err := c.ProbesFor(ctx, comp, kubernetesV1_35_0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := len(probes) + len(unplaced); n != len(probesFor(t, comp, domain.ResolvedSource{}))+countPoint(probesFor(t, comp, kubernetesV1_36_0), domain.ProbeLine) {
+			t.Errorf("%s: %d placed and %d unplaced, want every definition in one of them", comp, len(probes), len(unplaced))
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("unplaced = %v, want %d probes", slices.Collect(maps.Keys(got)), len(want))
+	}
+	for id, w := range want {
+		u, ok := got[id]
+		if !ok || u.Reason != w.reason || !slices.Equal(u.Variables, w.vars) {
+			t.Errorf("%s: unplaced %v %+v, want %s %v", id, ok, u, w.reason, w.vars)
+		}
+	}
+	// 行の定義は、v1.36.0 と違う行で見つかる。
+	if n := countPoint(probesFor(t, componentbuiltin.KubeControllerManager, kubernetesV1_35_0), domain.ProbeLine); n != 13 {
+		t.Errorf("%d line probes at v1.35.0, want 13", n)
 	}
 }
 
-// 行を探した結果はコミットごとに覚え、同じコミットのファイルを読み直さない。ないファイルの結果も覚える。
+// 確かめた結果はコミットごとに覚え、同じコミットのファイルを読み直さない。読めないコミットのファイルは読まない。
 func TestPlacementsAreRemembered(t *testing.T) {
 	b := &testdataBrowser{}
 	c, err := builtin.New(b)
@@ -222,9 +292,10 @@ func TestPlacementsAreRemembered(t *testing.T) {
 		}
 	}
 	first := b.reads
-	// 4つのファイル（deployment_controller.go、queue.go、sync.go、replica_set.go）を、コミットごとに1回ずつ。
-	if first != 8 {
-		t.Errorf("read %d files, want 8", first)
+	// v1.36.0 の6つのファイル（deployment_controller.go、sync.go、replica_set.go、queue.go、controller_utils.go、
+	// consistency.go）を1回ずつ。
+	if first != 6 {
+		t.Errorf("read %d files, want 6", first)
 	}
 	for _, src := range []domain.ResolvedSource{kubernetesV1_36_0, unknownCommit} {
 		if _, err := c.ProbesFor(ctx, componentbuiltin.KubeControllerManager, src); err != nil {

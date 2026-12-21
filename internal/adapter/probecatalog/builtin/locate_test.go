@@ -2,6 +2,7 @@ package builtin
 
 import (
 	"errors"
+	"slices"
 	"testing"
 )
 
@@ -74,20 +75,46 @@ func TestLocateLineRejectsInvalidSource(t *testing.T) {
 }
 
 func TestSplitSymbol(t *testing.T) {
-	for in, want := range map[string][2]string{
-		"k8s.io/client-go/util/workqueue.(*Typed[string]).Add":                         {"Typed", "Add"},
-		"k8s.io/kubernetes/pkg/controller.RealPodControl.createPods":                   {"RealPodControl", "createPods"},
-		"go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.(*serverWatchStream).sendLoop": {"serverWatchStream", "sendLoop"},
-		"main.main": {"", "main"},
+	for in, want := range map[string][3]string{
+		"k8s.io/client-go/util/workqueue.(*Typed[string]).Add":                         {"k8s.io/client-go/util/workqueue", "Typed", "Add"},
+		"k8s.io/kubernetes/pkg/controller.RealPodControl.createPods":                   {"k8s.io/kubernetes/pkg/controller", "RealPodControl", "createPods"},
+		"go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc.(*serverWatchStream).sendLoop": {"go.etcd.io/etcd/server/v3/etcdserver/api/v3rpc", "serverWatchStream", "sendLoop"},
+		"main.main": {"main", "", "main"},
 	} {
-		recv, fn, ok := splitSymbol(in)
-		if !ok || recv != want[0] || fn != want[1] {
-			t.Errorf("splitSymbol(%q) = %q, %q, %v, want %q, %q", in, recv, fn, ok, want[0], want[1])
+		pkg, recv, fn, ok := splitSymbol(in)
+		if !ok || pkg != want[0] || recv != want[1] || fn != want[2] {
+			t.Errorf("splitSymbol(%q) = %q, %q, %q, %v, want %v", in, pkg, recv, fn, ok, want)
 		}
 	}
 	for _, in := range []string{"pkg", "a/b/pkg"} {
-		if _, _, ok := splitSymbol(in); ok {
+		if _, _, _, ok := splitSymbol(in); ok {
 			t.Errorf("splitSymbol(%q) succeeded", in)
 		}
+	}
+}
+
+func TestPackageDirs(t *testing.T) {
+	for in, want := range map[string][]string{
+		"k8s.io/kubernetes/pkg/scheduler":      {"pkg/scheduler"},
+		"k8s.io/client-go/util/workqueue":      {"staging/src/k8s.io/client-go/util/workqueue"},
+		"go.etcd.io/etcd/server/v3/etcdserver": {"vendor/go.etcd.io/etcd/server/v3/etcdserver", "server/etcdserver"},
+		"go.etcd.io/etcd/client/v3/kubernetes": {"vendor/go.etcd.io/etcd/client/v3/kubernetes", "client/v3/kubernetes"},
+		"go.etcd.io/etcd/client/v3":            {"vendor/go.etcd.io/etcd/client/v3", "client/v3"},
+		"go.etcd.io/etcd/server/v3x/a":         nil,
+		"example.com/other":                    nil,
+	} {
+		if got := packageDirs(in); !slices.Equal(got, want) {
+			t.Errorf("packageDirs(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+func TestMissingVariables(t *testing.T) {
+	got, err := missingVariables([]string{"", "len(x.a) > 0 && y == nil", "z.(*T).f[i]", "runtime.curg.goid", "x"}, []string{"x", "z"})
+	if err != nil || !slices.Equal(got, []string{"y", "i"}) {
+		t.Errorf("missingVariables() = %v, %v, want [y i]", got, err)
+	}
+	if _, err := missingVariables([]string{"f("}, nil); err == nil {
+		t.Error("missingVariables() of an invalid expression succeeded")
 	}
 }
