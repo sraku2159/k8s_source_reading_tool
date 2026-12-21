@@ -16,9 +16,14 @@ import (
 // 場所も一緒に書き換える。今のゴールはメモリにだけ持ち、起動し直すと消える。
 //
 // 置く・外す以外の操作（一覧、止まった位置、スタック、値、続き）は、そのまま Breakpoints に渡す。
+//
+// Probes を渡すと、観測する箇所も今のゴールと結ぶ（0031 の「観測する箇所をゴールごとに持つ形」）。ゴールを開くと、重ねる内容を
+// そのゴールのものに入れ替え、記録の途中ならすぐ反映する。今のゴールがあるあいだの足す・外す・戻すは GoalProbeEditor が
+// 今のゴールに残す。今のゴールを1つの排他で守るので、ゴールを開くことと足す・外すが混ざらない。
 type GoalBreakpoints struct {
 	goals       *Goals
 	breakpoints *Breakpoints
+	probes      *ProbeEditor
 
 	// mu は current を守り、ゴールを開く、置く、外すを1つずつ行う（置いた場所とゴールの記録を食い違わせないため）。
 	mu      sync.Mutex
@@ -29,6 +34,8 @@ type GoalBreakpoints struct {
 type GoalBreakpointsConfig struct {
 	Goals       *Goals
 	Breakpoints *Breakpoints
+	// Probes は、記録に使う観測する箇所を変える口（任意）。渡さなければ、ゴールを開いても観測する箇所は変えない。
+	Probes *ProbeEditor
 }
 
 // NewGoalBreakpoints は GoalBreakpoints を作る。Goals と Breakpoints は要る。
@@ -39,7 +46,25 @@ func NewGoalBreakpoints(cfg GoalBreakpointsConfig) (*GoalBreakpoints, error) {
 	case cfg.Breakpoints == nil:
 		return nil, errors.New("goal breakpoints: missing Breakpoints")
 	}
-	return &GoalBreakpoints{goals: cfg.Goals, breakpoints: cfg.Breakpoints}, nil
+	return &GoalBreakpoints{goals: cfg.Goals, breakpoints: cfg.Breakpoints, probes: cfg.Probes}, nil
+}
+
+// GoalOpenOptions は、Open に渡す任意の指定。
+type GoalOpenOptions struct {
+	// DiscardUnsavedProbes は、今のゴールがないときに足した・外した観測する箇所（どのゴールにも残していない分）が
+	// あっても、外して開くこと。false なら、外れる分があるときは開かずに *UnsavedProbesError を返す（本人の決め:
+	// 「消える前に出す」）。
+	DiscardUnsavedProbes bool
+}
+
+// UnsavedProbesError は、ゴールを開くと、どのゴールにも残していない観測する箇所の変更が外れるので開かなかったこと。
+type UnsavedProbesError struct {
+	// Probes は、外れる分（足した定義と外した組み込みの ID）。
+	Probes domain.GoalProbes
+}
+
+func (e *UnsavedProbesError) Error() string {
+	return fmt.Sprintf("opening the goal would drop %d added and %d removed probes that no goal keeps", len(e.Probes.Added), len(e.Probes.Removed))
 }
 
 // OpenedGoal は、開いたゴールと、置き直したブレークポイント。
@@ -50,20 +75,65 @@ type OpenedGoal struct {
 	Breakpoints []BreakpointInfo
 	// Failed は、今置けなかったゴールの場所と、その誤り。
 	Failed []BreakpointPlaceError
+	// ProbesNotApplied は、観測する箇所をゴールのものに入れ替えたが、記録の途中のトレースに反映できなかった誤り
+	// （ErrProbesNotApplied を包む）。入れ替えたものは次に記録を始めるときから効く。反映できたか、記録の途中でなければ nil。
+	ProbesNotApplied error
 }
 
-// Open は、id のゴールを今のゴールにし、ブレークポイントをそのゴールの場所に置き直す（Breakpoints.Replace）。
-// 知らない ID には domain.ErrNotFound を返し、今のゴールもブレークポイントも変えない。
-func (g *GoalBreakpoints) Open(ctx context.Context, id domain.GoalID) (OpenedGoal, error) {
+// Open は、id のゴールを今のゴールにし、ブレークポイントをそのゴールの場所に置き直す（Breakpoints.Replace）。Probes を
+// 渡していれば、観測する箇所もそのゴールのものに入れ替える。今のゴールがなく、どのゴールにも残していない観測する箇所の
+// 変更があるときは、opts.DiscardUnsavedProbes でなければ開かずに *UnsavedProbesError を返す。
+// 知らない ID には domain.ErrNotFound を返し、今のゴールもブレークポイントも観測する箇所も変えない。
+func (g *GoalBreakpoints) Open(ctx context.Context, id domain.GoalID, opts GoalOpenOptions) (OpenedGoal, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	goal, err := g.goals.Get(ctx, id)
 	if err != nil {
 		return OpenedGoal{}, fmt.Errorf("open goal: %w", err)
 	}
+	if err := g.checkUnsavedProbes(ctx, opts); err != nil {
+		return OpenedGoal{}, err
+	}
+	var notApplied error
+	if g.probes != nil {
+		if err := g.probes.overrides.Replace(goal.Probes); err != nil {
+			return OpenedGoal{}, fmt.Errorf("open goal %s: probes: %w", id, err)
+		}
+		notApplied = g.probes.apply(ctx, fmt.Sprintf("open goal %s", id))
+	}
 	infos, failed := g.breakpoints.Replace(ctx, goal.Breakpoints)
 	g.current = id
-	return OpenedGoal{Goal: goal, Breakpoints: infos, Failed: failed}, nil
+	return OpenedGoal{Goal: goal, Breakpoints: infos, Failed: failed, ProbesNotApplied: notApplied}, nil
+}
+
+// checkUnsavedProbes は、今のゴールがなく（消されていたときも含む）、どのゴールにも残していない観測する箇所の変更が
+// あれば、opts.DiscardUnsavedProbes でない限り *UnsavedProbesError を返す（mu を持って呼ぶ）。
+func (g *GoalBreakpoints) checkUnsavedProbes(ctx context.Context, opts GoalOpenOptions) error {
+	if g.probes == nil || opts.DiscardUnsavedProbes {
+		return nil
+	}
+	if g.current != "" {
+		if _, err := g.goals.Get(ctx, g.current); !errors.Is(err, domain.ErrNotFound) {
+			// 今のゴールがあれば、変更はそのゴールに残してある。読めない誤りは、ここでは確かめずに開く。
+			return nil
+		}
+	}
+	if unsaved := g.probes.overrides.Overlay(); !unsaved.IsZero() {
+		return &UnsavedProbesError{Probes: unsaved}
+	}
+	return nil
+}
+
+// withCurrent は、mu を持って、今のゴールの ID（なければ空）で f を呼ぶ。f が forget を返したら（今のゴールが消されていた）、
+// 今のゴールをなくす。GoalProbeEditor が、足す・外すとゴールに残すことを1つの操作にするのに使う。
+func (g *GoalBreakpoints) withCurrent(f func(id domain.GoalID) (forget bool, err error)) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	forget, err := f(g.current)
+	if forget {
+		g.current = ""
+	}
+	return err
 }
 
 // Current は今のゴールを返す。今のゴールがない（開いていない、消された）ときは false を返す。

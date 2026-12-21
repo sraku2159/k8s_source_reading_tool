@@ -111,7 +111,7 @@ func TestGoalBreakpointsOpenReplaces(t *testing.T) {
 	want := []domain.GoalBreakpoint{{Component: kcm, Location: gbSync}, {Component: scheduler, Location: gbSchedule}}
 	id := s.createGoal(t, "Deployment から Pod ができるまで", want...)
 
-	opened, err := s.gb.Open(ctx, id)
+	opened, err := s.gb.Open(ctx, id, usecase.GoalOpenOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestGoalBreakpointsSetAndClearRecord(t *testing.T) {
 	s := newGoalBreakpointsSetup(t)
 	ctx := t.Context()
 	id := s.createGoal(t, "Pod を割り当てるまで")
-	if _, err := s.gb.Open(ctx, id); err != nil {
+	if _, err := s.gb.Open(ctx, id, usecase.GoalOpenOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	readBeforeSet := revisionOf(t, s.goals, id)
@@ -198,11 +198,11 @@ func TestGoalBreakpointsOnlyCurrentGoalRecords(t *testing.T) {
 	if got := s.goalPlaces(t, before); len(got) != 0 {
 		t.Fatalf("goal places with no current goal = %+v, want none", got)
 	}
-	if _, err := s.gb.Open(ctx, before); err != nil {
+	if _, err := s.gb.Open(ctx, before, usecase.GoalOpenOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	after := s.createGoal(t, "次のゴール")
-	if _, err := s.gb.Open(ctx, after); err != nil {
+	if _, err := s.gb.Open(ctx, after, usecase.GoalOpenOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.gb.Set(ctx, etcd, gbEtcdPut); err != nil {
@@ -221,10 +221,10 @@ func TestGoalBreakpointsMissingGoal(t *testing.T) {
 	s := newGoalBreakpointsSetup(t)
 	ctx := t.Context()
 	id := s.createGoal(t, "消すゴール")
-	if _, err := s.gb.Open(ctx, id); err != nil {
+	if _, err := s.gb.Open(ctx, id, usecase.GoalOpenOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.gb.Open(ctx, "goal-404"); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := s.gb.Open(ctx, "goal-404", usecase.GoalOpenOptions{}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Open(unknown) error = %v, want ErrNotFound", err)
 	}
 	if cur, ok, _ := s.gb.Current(ctx); !ok || cur.ID != id {
@@ -254,7 +254,7 @@ func TestGoalBreakpointsOpenReportsFailures(t *testing.T) {
 	bad := domain.GoalBreakpoint{Component: etcd, Location: gbEtcdPut}
 	good := domain.GoalBreakpoint{Component: kcm, Location: gbSync}
 	id := s.createGoal(t, "置けない場所があるゴール", bad, good)
-	opened, err := s.gb.Open(ctx, id)
+	opened, err := s.gb.Open(ctx, id, usecase.GoalOpenOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +285,7 @@ func TestGoalBreakpointsOverlapsAfterStart(t *testing.T) {
 	s.targets.set(bpEtcd)
 	line := domain.Location{File: bpLineProbe.File, Line: bpLineProbe.Line}
 	id := s.createGoal(t, "観測する箇所と同じ行", domain.GoalBreakpoint{Component: kcm, Location: line})
-	if _, err := s.gb.Open(ctx, id); err != nil {
+	if _, err := s.gb.Open(ctx, id, usecase.GoalOpenOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	s.targets.set(bpKCM, bpEtcd)
@@ -303,7 +303,7 @@ func TestGoalBreakpointsSetRollsBack(t *testing.T) {
 	s := newGoalBreakpointsSetup(t)
 	ctx := t.Context()
 	id := s.createGoal(t, "書けなくなるゴール")
-	if _, err := s.gb.Open(ctx, id); err != nil {
+	if _, err := s.gb.Open(ctx, id, usecase.GoalOpenOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	s.store.failWith(errors.New("disk full"))
@@ -324,7 +324,7 @@ func TestGoalBreakpointsSetPendingWithCurrentGoal(t *testing.T) {
 		t.Fatalf("Set on a stopped component with no current goal error = %v, want ErrNotReady", err)
 	}
 	id := s.createGoal(t, "起動前に準備するゴール")
-	if _, err := s.gb.Open(ctx, id); err != nil {
+	if _, err := s.gb.Open(ctx, id, usecase.GoalOpenOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	info, err := s.gb.Set(ctx, scheduler, gbSchedule)
@@ -354,7 +354,7 @@ func TestGoalBreakpointsOpenRetriesFailed(t *testing.T) {
 	ctx := t.Context()
 	s.counting.reject(gbSync)
 	id := s.createGoal(t, "置けない行があるゴール", domain.GoalBreakpoint{Component: kcm, Location: gbSync})
-	opened, err := s.gb.Open(ctx, id)
+	opened, err := s.gb.Open(ctx, id, usecase.GoalOpenOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,7 +362,7 @@ func TestGoalBreakpointsOpenRetriesFailed(t *testing.T) {
 		t.Fatalf("first Open = %+v, want the place failed", opened)
 	}
 	s.counting.acceptAll()
-	again, err := s.gb.Open(ctx, id)
+	again, err := s.gb.Open(ctx, id, usecase.GoalOpenOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

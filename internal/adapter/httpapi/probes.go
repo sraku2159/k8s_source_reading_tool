@@ -23,7 +23,10 @@ type Probes interface {
 	Restore(ctx context.Context, component domain.ComponentName, id domain.ProbeID) error
 }
 
-var _ Probes = (*usecase.ProbeEditor)(nil)
+var (
+	_ Probes = (*usecase.ProbeEditor)(nil)
+	_ Probes = (*usecase.GoalProbeEditor)(nil)
+)
 
 // probeService は ProbeService の実装。sources は、コンポーネントを最後にビルドした参照先（Cluster.Sources）。
 type probeService struct {

@@ -146,6 +146,15 @@ func (s *Goals) editBreakpoints(ctx context.Context, id domain.GoalID, f func([]
 	})
 }
 
+// editProbes は、id のゴールの観測する箇所を p に置き換える（GoalProbeEditor が使う）。版（Revision）は変わらない。
+// 知らない ID には domain.ErrNotFound を返す。
+func (s *Goals) editProbes(ctx context.Context, id domain.GoalID, p domain.GoalProbes) error {
+	return s.edit(ctx, id, func(g domain.Goal) domain.Goal {
+		g.Probes = p.Clone()
+		return g
+	})
+}
+
 // addSnapshot は、id のゴールにスナップショット snap を足す（Snapshotting が使う）。同じ ID が前からあれば足さない。
 // 知らない ID には domain.ErrNotFound を返す。
 func (s *Goals) addSnapshot(ctx context.Context, id domain.GoalID, snap domain.SnapshotID) error {

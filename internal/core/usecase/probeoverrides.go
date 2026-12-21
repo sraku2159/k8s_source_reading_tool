@@ -129,6 +129,26 @@ func (o *ProbeOverrides) Restore(_ context.Context, component domain.ComponentNa
 	return nil
 }
 
+// Overlay は、今重ねている内容を、ゴールに残す形（domain.GoalProbes）で返す。足した定義はコンポーネント、ID の順、外した
+// 組み込みの ID もコンポーネント、ID の順に並べる。返した値は ProbeOverrides と中身を共有しない。
+func (o *ProbeOverrides) Overlay() domain.GoalProbes {
+	return o.snapshot().toGoal()
+}
+
+// Replace は、重ねている内容を p に置き換える（ゴールを開いたときに、そのゴールのものにする。
+// docs/decisions/0031-goal-store.md の「観測する箇所をゴールごとに持つ形」）。p が domain.GoalProbes.Validate を満たさなければ、
+// 置き換えずに domain.ErrInvalidArgument を包んで返す。
+func (o *ProbeOverrides) Replace(p domain.GoalProbes) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	ov := overlayFromGoal(p)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.ov = ov
+	return nil
+}
+
 func (o *ProbeOverrides) snapshot() overlay {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -167,9 +187,7 @@ type overlay struct {
 func (ov overlay) withAdded(a addedProbe) overlay {
 	added := slices.DeleteFunc(slices.Clone(ov.added), func(x addedProbe) bool { return x.ref() == a.ref() })
 	added = append(added, a)
-	slices.SortFunc(added, func(x, y addedProbe) int {
-		return cmp.Or(cmp.Compare(x.probe.Component, y.probe.Component), cmp.Compare(x.probe.ID, y.probe.ID))
-	})
+	slices.SortFunc(added, func(x, y addedProbe) int { return compareProbeRef(x.ref(), y.ref()) })
 	return overlay{added: added, removed: ov.removed}
 }
 
@@ -187,6 +205,39 @@ func (ov overlay) withoutRemoved(ref probeRef) (overlay, bool) {
 	removed := maps.Clone(ov.removed)
 	delete(removed, ref)
 	return overlay{added: ov.added, removed: removed}, true
+}
+
+// toGoal は、重ねる内容をゴールに残す形にする。ov は変えない。
+func (ov overlay) toGoal() domain.GoalProbes {
+	var p domain.GoalProbes
+	for _, a := range ov.added {
+		probe := a.probe
+		probe.Extract = slices.Clone(probe.Extract)
+		p.Added = append(p.Added, domain.AddedProbe{Probe: probe, Commit: a.commit})
+	}
+	for _, r := range slices.SortedFunc(maps.Keys(ov.removed), compareProbeRef) {
+		p.Removed = append(p.Removed, domain.ProbeRef{Component: r.component, ID: r.probe})
+	}
+	return p
+}
+
+// overlayFromGoal は、ゴールに残した内容から重ねる内容を作る。p は変えない。
+func overlayFromGoal(p domain.GoalProbes) overlay {
+	ov := overlay{removed: map[probeRef]bool{}}
+	for _, r := range p.Removed {
+		ov.removed[probeRef{r.Component, r.ID}] = true
+	}
+	for _, a := range p.Added {
+		probe := a.Probe
+		probe.Extract = slices.Clone(probe.Extract)
+		ov.added = append(ov.added, addedProbe{probe: probe, commit: a.Commit})
+	}
+	slices.SortFunc(ov.added, func(x, y addedProbe) int { return compareProbeRef(x.ref(), y.ref()) })
+	return ov
+}
+
+func compareProbeRef(x, y probeRef) int {
+	return cmp.Or(cmp.Compare(x.component, y.component), cmp.Compare(x.probe, y.probe))
 }
 
 // addedFor は、コンポーネントの足した定義を ID の順に返す。
