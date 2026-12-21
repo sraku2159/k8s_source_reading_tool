@@ -177,7 +177,10 @@ type Trace struct {
 	Accesses []TraceAccess
 	// Losses は、記録の途中に届いた捨てた数の知らせ。足した順に並べる。
 	Losses []TraceLoss
-	Result *TraceResult
+	// CaptureDeletions は、Result.Captures のマークが指すスナップショットを消した記録。足した順に並べる。完了した
+	// あとにも足す。
+	CaptureDeletions []CaptureDeletion
+	Result           *TraceResult
 }
 
 // TraceSummary はトレースの一覧に出す要約。

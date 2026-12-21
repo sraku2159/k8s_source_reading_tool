@@ -32,6 +32,9 @@ type codec struct {
 	// loss は、捨てた数の知らせの1行を読む。知らせを別のファイルに書かない版（2〜4）では nil にし、losses.jsonl を
 	// 読まない。
 	loss func([]byte) (domain.TraceLoss, error)
+	// captureDeletion は、マークが指すスナップショットを消した記録の1行を読む。関数の入口のスナップショットのマークの
+	// ない版（2、3）では nil にし、capture-deletions.jsonl を読まず、書き足さない。
+	captureDeletion func([]byte) (domain.CaptureDeletion, error)
 }
 
 // storedStep は steps.jsonl の1行。lost が nil でなければ、ステップではなく、版 4 までの捨てた数のステップ。
@@ -123,6 +126,9 @@ var protoCodec = codec{
 		return traceproto.RestartMarkFromProto(p), nil
 	}),
 	access: decodeProto(func(p *tracev1.Access) (domain.TraceAccess, error) { return traceproto.AccessFromProto(p), nil }),
+	captureDeletion: decodeProto(func(p *tracev1.CaptureDeletion) (domain.CaptureDeletion, error) {
+		return traceproto.CaptureDeletionFromProto(p), nil
+	}),
 }
 
 var legacyCodec = codec{

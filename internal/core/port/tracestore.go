@@ -26,6 +26,11 @@ type TraceStore interface {
 	// AppendLoss は、記録の途中に届いた捨てた数の知らせを末尾に足す（docs/decisions/0032-lost-events-sum-type.md）。
 	// 知らない ID には domain.ErrNotFound、完了したトレースには domain.ErrTraceFinished を返す。Get は足した順に返す。
 	AppendLoss(ctx context.Context, id domain.TraceID, loss domain.TraceLoss) error
+	// AppendCaptureDeletion は、トレースのマーク（domain.TraceResult.Captures）が指すスナップショットを消した記録を
+	// 末尾に足す（docs/decisions/0033-capture-space.md）。ほかの Append と違い、完了したトレースにも足せる（マークは完了した
+	// ときに決まるため）。マークにないスナップショットの記録も受け付ける。知らない ID には domain.ErrNotFound を返す。
+	// Get は足した順に返す。
+	AppendCaptureDeletion(ctx context.Context, id domain.TraceID, deletion domain.CaptureDeletion) error
 	// Finish はトレースを完了する。2回目には domain.ErrTraceFinished を返す。
 	Finish(ctx context.Context, id domain.TraceID, result domain.TraceResult) error
 	// Get はトレースを返す。記録の途中なら、それまでのステップとマークを返す。値は含めない。

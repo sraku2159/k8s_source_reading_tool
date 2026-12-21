@@ -16,6 +16,11 @@
 //	    losses.jsonl     1行に1つの domain.TraceLoss。AppendLoss のたびに末尾に足す（版 5 から。版 4 までは、捨てた数を
 //	                     steps.jsonl に捨てた数のステップとして書いていたので、読むときに domain.Trace.Losses に移す）
 //	    result.json      domain.TraceResult。Finish のときに1回だけ書く。このファイルがあれば完了している
+//	    capture-deletions.jsonl
+//	                     1行に1つの domain.CaptureDeletion。AppendCaptureDeletion のたびに末尾に足す（版 5 のうちにあとから
+//	                     足した。初めて足すときに作る。ないトレースは、消した記録がないものとして読む）。ほかのファイルと違い、
+//	                     完了したトレースと、版 4 のトレースにも足す（result.json のマークを書き換えずに、マークが指す
+//	                     スナップショットを消したことを残すため。版 4 にも関数の入口のスナップショットのマークがある）
 //	  .deleting-<トレースの ID>-<乱数>/  Delete が消している途中のトレース。一覧に出ない（delete.go）
 //
 // 中身は api/trace/v1/trace.proto のメッセージを protobuf の JSON の形（protojson）で書く（版 5、
@@ -73,6 +78,8 @@ const (
 	accessesFile = "accesses.jsonl"
 	lossesFile   = "losses.jsonl"
 	resultFile   = "result.json"
+
+	captureDeletionsFile = "capture-deletions.jsonl"
 
 	// maxIDLen は、受け付ける ID の長さの上限。ディレクトリの名前に使うので、ファイルシステムの上限より短くする。
 	maxIDLen = 128
@@ -236,17 +243,28 @@ func (s *Store) finished(id domain.TraceID) (bool, error) {
 	}
 }
 
-// lockForWrite は、トレースが存在して完了していないことを確かめてから、書き込みのロックを取る。
+// lockForWrite は、トレースが formatVersion で書かれ、完了していないことを確かめてから、書き込みのロックを取る。
 func (s *Store) lockForWrite(ctx context.Context, id domain.TraceID) (unlock func(), err error) {
+	return s.lock(ctx, id, func(m meta, _ codec, finished bool) error {
+		if m.Version != formatVersion {
+			return fmt.Errorf("file trace store: trace %q: written in format version %d, which is read-only: %w", id, m.Version, domain.ErrTraceFinished)
+		}
+		if finished {
+			return fmt.Errorf("file trace store: trace %q: %w", id, domain.ErrTraceFinished)
+		}
+		return nil
+	})
+}
+
+// lock は、トレースが存在し、writable が誤りを返さないことを確かめてから、書き込みのロックを取る。writable には、
+// トレースの meta.json と版の読み方と、完了しているかを渡す。完了しているかはロックを取ってから確かめる。
+func (s *Store) lock(ctx context.Context, id domain.TraceID, writable func(m meta, c codec, finished bool) error) (unlock func(), err error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	m, _, err := s.readMeta(id)
+	m, c, err := s.readMeta(id)
 	if err != nil {
 		return nil, err
-	}
-	if m.Version != formatVersion {
-		return nil, fmt.Errorf("file trace store: trace %q: written in format version %d, which is read-only: %w", id, m.Version, domain.ErrTraceFinished)
 	}
 	unlock, err = lockFile(filepath.Join(s.dir(id), metaFile))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -264,8 +282,8 @@ func (s *Store) lockForWrite(ctx context.Context, id domain.TraceID) (unlock fun
 		return nil, fmt.Errorf("file trace store: trace %q: %w", id, err)
 	}
 	done, err := s.finished(id)
-	if err == nil && done {
-		err = fmt.Errorf("file trace store: trace %q: %w", id, domain.ErrTraceFinished)
+	if err == nil {
+		err = writable(m, c, done)
 	}
 	if err != nil {
 		unlock()
@@ -316,6 +334,33 @@ func (s *Store) AppendAccess(ctx context.Context, id domain.TraceID, access doma
 // AppendLoss は port.TraceStore を満たす。
 func (s *Store) AppendLoss(ctx context.Context, id domain.TraceID, loss domain.TraceLoss) error {
 	return s.appendMessage(ctx, id, lossesFile, "lost events", traceproto.LossToProto(loss))
+}
+
+// AppendCaptureDeletion は port.TraceStore を満たす。完了したトレースにも、消した記録を読める版（4 と 5）のトレースにも
+// 足す。capture-deletions.jsonl がなければ作る。
+func (s *Store) AppendCaptureDeletion(ctx context.Context, id domain.TraceID, deletion domain.CaptureDeletion) error {
+	line, err := marshalLine(traceproto.CaptureDeletionToProto(deletion))
+	if err != nil {
+		return fmt.Errorf("file trace store: trace %q: encode capture deletion: %w", id, err)
+	}
+	unlock, err := s.lock(ctx, id, func(m meta, c codec, _ bool) error {
+		if c.captureDeletion == nil {
+			return fmt.Errorf("file trace store: trace %q: format version %d has no capture marks: %w", id, m.Version, domain.ErrTraceFinished)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	path := filepath.Join(s.dir(id), captureDeletionsFile)
+	if err := createIfMissing(path); err != nil {
+		return fmt.Errorf("file trace store: trace %q: create %s: %w", id, captureDeletionsFile, err)
+	}
+	if err := appendLine(path, line); err != nil {
+		return fmt.Errorf("file trace store: trace %q: append capture deletion: %w", id, err)
+	}
+	return nil
 }
 
 // appendMessage は、.jsonl（name）に msg の1行を足す。書けるのは formatVersion のトレースだけで、そのファイルは
@@ -445,6 +490,15 @@ func (s *Store) load(id domain.TraceID) (loaded, error) {
 		}
 		if t.Losses, err = decodeLines(lines, c.loss); err != nil {
 			return loaded{}, fmt.Errorf("file trace store: trace %q: %s %w", id, lossesFile, err)
+		}
+	}
+	if c.captureDeletion != nil {
+		lines, err := readLines(filepath.Join(s.dir(id), captureDeletionsFile))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return loaded{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
+		}
+		if t.CaptureDeletions, err = decodeLines(lines, c.captureDeletion); err != nil {
+			return loaded{}, fmt.Errorf("file trace store: trace %q: %s %w", id, captureDeletionsFile, err)
 		}
 	}
 	lines, err := readLines(filepath.Join(s.dir(id), stepsFile))

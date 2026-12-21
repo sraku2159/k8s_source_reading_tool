@@ -59,3 +59,12 @@ func trimTornTail(f *os.File) (int64, error) {
 	}
 	return 0, f.Truncate(0)
 }
+
+// createIfMissing は、path がなければ空のファイルを作る。あれば何もしない。
+func createIfMissing(path string) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
