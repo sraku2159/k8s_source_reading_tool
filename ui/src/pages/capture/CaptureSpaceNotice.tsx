@@ -7,10 +7,9 @@ import {
   captureSpaceCaveats,
   captureSpaceFormula,
   captureSpaceTerms,
-  describeSizeSource,
-  expectedTerms,
+  componentExpected,
+  describeFunctionEstimate,
   shortComponents,
-  upperTerms,
 } from "./captureSpace";
 import type { CaptureSpace } from "./useCaptureSpace";
 
@@ -58,13 +57,13 @@ function Estimate({
       {short.map((c) => (
         <EvictList key={c.component} component={c} />
       ))}
-      <ComponentTable components={components} />
+      <ComponentTable components={components} functions={functions} />
       <Formula functions={functions} />
     </Stack>
   );
   if (short.length > 0) {
     return (
-      <Alert color="warning" title="スナップショットの空きが足りません" aria-label="スナップショットの空きの警告">
+      <Alert color="warning" title="スナップショットの空きが足りません">
         {body}
       </Alert>
     );
@@ -103,37 +102,68 @@ function EvictList({ component: c }: { component: CaptureSpaceComponent }) {
   );
 }
 
-/** コンポーネントごとの空きと、上限 U、期待値 E。 */
-function ComponentTable({ components }: { components: CaptureSpaceComponent[] }) {
+/** コンポーネントごとの空きと、上限 U、期待値 E。大きさの値は「2.0 GiB」が2行に折れないように、折り返さない。 */
+function ComponentTable({
+  components,
+  functions,
+}: {
+  components: CaptureSpaceComponent[];
+  functions: CaptureSpaceFunction[];
+}) {
   return (
-    <Table aria-label="コンポーネントごとのスナップショットの空き" fz="sm" withTableBorder>
-      <Table.Thead>
-        <Table.Tr>
-          <Table.Th>コンポーネント</Table.Th>
-          <Table.Th>使っている量 / 上限</Table.Th>
-          <Table.Th>空き</Table.Th>
-          <Table.Th>多くてもこれ以下（U）</Table.Th>
-          <Table.Th>たぶんこのくらい（E）</Table.Th>
-        </Table.Tr>
-      </Table.Thead>
-      <Table.Tbody>
-        {components.map((c) => (
-          <Table.Tr key={c.component}>
-            <Table.Td>{c.component}</Table.Td>
-            <Table.Td>
-              {formatBytes(c.used)} / {formatBytes(c.budget)}
-            </Table.Td>
-            <Table.Td>{formatBytes(c.free > 0n ? c.free : 0n)}</Table.Td>
-            <Table.Td>
-              {formatBytes(c.upper)}
-              {c.unknownSize ? "（見積もれない関数を除く）" : ""}
-            </Table.Td>
-            <Table.Td>{c.hasExpected ? formatBytes(c.expected) : "出せません"}</Table.Td>
+    <Table.ScrollContainer minWidth={640}>
+      <Table aria-label="コンポーネントごとのスナップショットの空き" fz="sm" withTableBorder>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>コンポーネント</Table.Th>
+            <Table.Th>使っている量 / 上限</Table.Th>
+            <Table.Th>空き</Table.Th>
+            <Table.Th>多くてもこれ以下（U）</Table.Th>
+            <Table.Th>たぶんこのくらい（E）</Table.Th>
           </Table.Tr>
-        ))}
-      </Table.Tbody>
-    </Table>
+        </Table.Thead>
+        <Table.Tbody>
+          {components.map((c) => (
+            <Table.Tr key={c.component}>
+              <Table.Td>{c.component}</Table.Td>
+              <Table.Td>
+                <Bytes value={c.used} /> / <Bytes value={c.budget} />
+              </Table.Td>
+              <Table.Td>
+                <Bytes value={c.free > 0n ? c.free : 0n} />
+              </Table.Td>
+              <Table.Td>
+                <Bytes value={c.upper} />
+                {c.unknownSize ? "（見積もれない関数を除く）" : ""}
+              </Table.Td>
+              <Table.Td>
+                <Expected component={c} functions={functions} />
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Table.ScrollContainer>
   );
+}
+
+/** コンポーネントの期待値 E。E に入れなかった関数があれば、その数を書き添える。 */
+function Expected({ component, functions }: { component: CaptureSpaceComponent; functions: CaptureSpaceFunction[] }) {
+  const e = componentExpected(component, functions);
+  if (!e) {
+    return <>出せません</>;
+  }
+  return (
+    <>
+      <Bytes value={e.expected} />
+      {e.excluded > 0 ? `（E を出せない関数 ${e.excluded} 個を除く）` : ""}
+    </>
+  );
+}
+
+/** 折り返さない大きさ（数と単位のあいだで行が分かれないように）。 */
+function Bytes({ value }: { value: bigint }) {
+  return <span style={{ whiteSpace: "nowrap" }}>{formatBytes(value)}</span>;
 }
 
 /** 見積もりの式、値の意味、関数ごとに入った値、外れやすい場面。 */
@@ -162,9 +192,7 @@ function Formula({ functions }: { functions: CaptureSpaceFunction[] }) {
       <List size="sm" aria-label="関数ごとの見積もり">
         {functions.map((f) => (
           <List.Item key={`${f.component}/${f.function}`}>
-            {f.component} の <Code title={f.function}>{shortFunction(f.function)}</Code>: 大きさは
-            {describeSizeSource(f)}
-            {upperTerms(f) ? `。U は ${upperTerms(f)}` : ""}。E は {expectedTerms(f)}。
+            {f.component} の <Code title={f.function}>{shortFunction(f.function)}</Code>: {describeFunctionEstimate(f)}
           </List.Item>
         ))}
       </List>

@@ -8,7 +8,7 @@ import { formatBytes, formatPaused } from "../snapshot/snapshots";
 import { RemoveButton } from "../snapshot/RemoveButton";
 import { shortFunction } from "../trace/stepFlow";
 import { formatDateTime } from "../trace/traceView";
-import { captureAnchor, captureUrl } from "./captures";
+import { captureAnchor, captureListDescription, captureUrl } from "./captures";
 import { useCaptures } from "./useCaptures";
 
 /**
@@ -24,9 +24,7 @@ export function CaptureList({ goalId = "" }: { goalId?: string }) {
         関数の入口で取ったスナップショット
       </Title>
       <Text size="sm" c="dimmed">
-        詳しく記録する関数を指定して記録すると、その関数の入口に当たったときに、コンポーネントのスナップショットを取ります。取る回数は関数ごとに決めます。
-        スナップショットを置く場所はコンポーネントごとに上限があり、上限に近づくと、記録を始める前に、ゴールに結んでいない古いものから消えます（消えるものは、送信のページで送る前に出します）。
-        {goalId ? "ここには、このゴールのトレースを記録したときに取ったものだけを出します。" : null}
+        {captureListDescription(goalId !== "")}
       </Text>
       {removeError ? (
         <Alert color="danger" aria-label="関数の入口で取ったスナップショットの削除の失敗">

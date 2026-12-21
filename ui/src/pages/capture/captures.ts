@@ -27,3 +27,16 @@ const codeDescriptions: FailureReasons = {
 export function describeCaptureError(action: string, err: unknown): string {
   return failureMessage(action, err, codeDescriptions);
 }
+
+/**
+ * 関数の入口で取ったスナップショットの一覧の見出しの下の説明。文を1つの文字列にするのは、JSX で文を行に分けて書くと、
+ * 行の間に空白が入るため（「決めます。 スナップショット」のようになる）。forGoal なら、ゴールのページの説明を足す。
+ */
+export function captureListDescription(forGoal: boolean): string {
+  return [
+    "詳しく記録する関数を指定して記録すると、その関数の入口に当たったときに、コンポーネントのスナップショットを取ります。",
+    "取る回数は関数ごとに決めます。",
+    "スナップショットを置く場所はコンポーネントごとに上限があり、上限に近づくと、記録を始める前に、ゴールに結んでいない古いものから消えます（消えるものは、送信のページで送る前に出します）。",
+    forGoal ? "ここには、このゴールのトレースを記録したときに取ったものだけを出します。" : "",
+  ].join("");
+}

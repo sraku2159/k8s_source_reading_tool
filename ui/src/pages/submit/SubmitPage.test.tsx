@@ -351,7 +351,7 @@ describe("SubmitPage", () => {
     await act(async () => {});
     fireEvent.change(editor(), { target: { value: "apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\n" } });
     toSendStep();
-    const warning = await screen.findByLabelText("スナップショットの空きの警告");
+    const warning = await screen.findByRole("alert", { name: "スナップショットの空きが足りません" });
     expect(
       within(warning).getByRole("list", { name: "kube-controller-manager で消すスナップショット" }).textContent,
     ).toContain("c-old");
@@ -359,7 +359,7 @@ describe("SubmitPage", () => {
       "U は 10.0 MiB × 3 回 × 1 プロセス = 30.0 MiB",
     );
     expect(within(warning).getByLabelText("関数ごとの見積もり").textContent).toContain(
-      "これまでの記録がないので出せません",
+      "E はこれまでの記録がないので出せません。",
     );
 
     fireEvent.click(sendButton());
@@ -380,7 +380,7 @@ describe("SubmitPage", () => {
     fireEvent.click(sendButton());
     await screen.findByRole("region", { name: "送信の結果" });
     expect(fake.submitRequests).toMatchObject([{ evictCaptures: false }]);
-    expect(screen.queryByLabelText("スナップショットの空きの警告")).toBeNull();
+    expect(screen.queryByRole("alert", { name: "スナップショットの空きが足りません" })).toBeNull();
   });
 
   it("submits as create unless another operation is chosen, and can delete", async () => {
