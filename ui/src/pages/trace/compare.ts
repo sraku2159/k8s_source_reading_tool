@@ -74,16 +74,16 @@ export interface TraceComparison {
   same: boolean;
   /** 組を、A に最初に現れた順に並べ、B にしかない組をそのあとに B に最初に現れた順に並べる。 */
   groups: CompareGroup[];
-  /** 比べなかったステップ（送信したデータに関係しない処理、関連付けられなかった処理、取りこぼしたイベント）の数。 */
+  /** 比べなかったステップ（送信したデータに関係しない処理、関連付けられなかった処理）の数。 */
   excluded: { a: number; b: number };
 }
 
 /**
- * 比べるステップ（関連付けられたステップのうち、取りこぼしたイベントでないもの）。記録した順。送信したデータに関係しない
- * 処理は、トレースの表示の既定と同じく比べない。
+ * 比べるステップ（関連付けられたステップ）。記録した順。送信したデータに関係しない処理は、トレースの表示の既定と同じく
+ * 比べない。取りこぼしたイベントの数（Trace.losses）はステップではないので比べない。
  */
 function comparableRows(trace: Trace): StepRow[] {
-  return buildTraceView(trace).rows.filter((row) => row.step.lost === 0n);
+  return buildTraceView(trace).rows;
 }
 
 const groupKey = (row: StepRow) => JSON.stringify([row.step.component, row.step.kind]);
@@ -125,7 +125,7 @@ function pairRows(a: readonly StepRow[], b: readonly StepRow[], status: GroupSta
  * コンポーネントとステップの種類ごとの数を比べる。ただし atLeastOnceKinds の種類は1回以上あることだけを比べ、
  * notComparedKinds の種類は比べない。
  * 繰り返したステップはトレースにはすべて並んでいるので、まとめるのはここで比べるときだけにする。
- * 関連付けられなかった処理と、取りこぼしたイベントは、送信した処理のステップではないので比べない。
+ * 関連付けられなかった処理と、取りこぼしたイベントの数は、送信した処理のステップではないので比べない。
  */
 export function compareTraces(a: Trace, b: Trace): TraceComparison {
   const rowsA = comparableRows(a);

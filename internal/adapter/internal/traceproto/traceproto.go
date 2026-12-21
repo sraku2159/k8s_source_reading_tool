@@ -173,11 +173,10 @@ func StepToProto(s domain.Step) *tracev1.Step {
 		Time:      commonproto.TimeToProto(s.Time),
 		Stack:     commonproto.FramesToProto(s.Stack),
 		Keys:      commonproto.Map(s.Keys, KeyToProto),
-		Lost:      int64(s.Lost),
 	}
 }
 
-// StepFromProto は StepToProto の逆。
+// StepFromProto は StepToProto の逆。版 4 までの捨てた数のステップ（lost）は読まない（StepLostFromProto で読む）。
 func StepFromProto(p *tracev1.Step) domain.Step {
 	return domain.Step{
 		ID:        domain.StepID(p.GetId()),
@@ -189,7 +188,42 @@ func StepFromProto(p *tracev1.Step) domain.Step {
 		Time:      commonproto.TimeFromProto(p.GetTime()),
 		Stack:     commonproto.FramesFromProto(p.GetStack()),
 		Keys:      commonproto.Map(p.GetKeys(), KeyFromProto),
-		Lost:      int(p.GetLost()),
+	}
+}
+
+// StepLostFromProto は、版 4 までの捨てた数のステップ（lost が 0 より大きい Step）を、捨てた数の知らせにして返す。
+// 捨てた数のステップでなければ false を返す。
+func StepLostFromProto(p *tracev1.Step) (domain.TraceLoss, bool) {
+	// 版 4 までの記録を読むために、使わなくなった項目を読む。
+	n := p.GetLost()
+	if n <= 0 {
+		return domain.TraceLoss{}, false
+	}
+	return domain.TraceLoss{
+		ID:   domain.StepID(p.GetId()),
+		Lost: domain.LostEvents{Component: domain.ComponentName(p.GetComponent()), Time: commonproto.TimeFromProto(p.GetTime()), Count: int(n)},
+	}, true
+}
+
+// LossToProto は、トレースの中の捨てた数の知らせを変換する。
+func LossToProto(l domain.TraceLoss) *tracev1.Loss {
+	return &tracev1.Loss{
+		Id:        string(l.ID),
+		Component: string(l.Lost.Component),
+		Time:      commonproto.TimeToProto(l.Lost.Time),
+		Count:     int64(l.Lost.Count),
+	}
+}
+
+// LossFromProto は LossToProto の逆。
+func LossFromProto(p *tracev1.Loss) domain.TraceLoss {
+	return domain.TraceLoss{
+		ID: domain.StepID(p.GetId()),
+		Lost: domain.LostEvents{
+			Component: domain.ComponentName(p.GetComponent()),
+			Time:      commonproto.TimeFromProto(p.GetTime()),
+			Count:     int(p.GetCount()),
+		},
 	}
 }
 

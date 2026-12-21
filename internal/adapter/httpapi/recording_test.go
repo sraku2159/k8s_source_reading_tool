@@ -253,7 +253,7 @@ func TestGetTraceHidesUnrelatedByDefault(t *testing.T) {
 	syncStep := func(id domain.StepID, s int, k domain.CorrelationKey) domain.Step {
 		return domain.Step{ID: id, Probe: "sync", Component: "kube-controller-manager", Function: "syncDeployment", Time: at(s), Keys: []domain.CorrelationKey{k}}
 	}
-	steps := []domain.Step{syncStep("s1", 1, wq), syncStep("s2", 2, other), syncStep("s3", 3, other), syncStep("s4", 4, wq), {ID: "s5", Component: "etcd", Time: at(5), Lost: 1}}
+	steps := []domain.Step{syncStep("s1", 1, wq), syncStep("s2", 2, other), syncStep("s3", 3, other), syncStep("s4", 4, wq), {ID: "s5", Component: "etcd", Function: "put", Time: at(5)}}
 	result := &domain.TraceResult{
 		Links:        []domain.Link{{From: "s2", To: "s3", Rule: "workqueue"}},
 		Merges:       []domain.MergeGroup{{Steps: []domain.StepID{"s1", "s4"}, Key: wq}, {Steps: []domain.StepID{"s2", "s3"}, Key: other}},

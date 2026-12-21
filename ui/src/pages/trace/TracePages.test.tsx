@@ -101,11 +101,10 @@ const finishedTrace: MessageInitShape<typeof TraceSchema> = {
     { id: "s5", component: "kube-controller-manager", function: "syncDeployment", probe: "sync" },
     { id: "s6", component: "kube-controller-manager", function: "syncDeployment", probe: "sync" },
     { id: "s7", component: "kube-scheduler", function: "schedulePod" },
-    { id: "s8", component: "etcd", lost: 2n },
   ],
   result: {
     merges: [{ steps: ["s2", "s3"], key: { kind: "workqueue-key", value: "default/web" } }],
-    uncorrelated: ["s7", "s8"],
+    uncorrelated: ["s7"],
     finishedAt: { seconds: 160n },
   },
   repetitions: [
@@ -115,8 +114,9 @@ const finishedTrace: MessageInitShape<typeof TraceSchema> = {
 };
 
 describe("TracePage", () => {
-  it("shows the steps in order, the merged and repeated steps, and the uncorrelated ones last", async () => {
-    open("/traces/t1", { getTrace: (req) => ({ trace: req.id === "t1" ? finishedTrace : undefined }) });
+  it("shows the steps in order with the lost events, the merged and repeated steps, and the uncorrelated ones last", async () => {
+    const trace = { ...finishedTrace, losses: [{ id: "s8", component: "etcd", count: 2n }] };
+    open("/traces/t1", { getTrace: (req) => ({ trace: req.id === "t1" ? trace : undefined }) });
     const steps = await screen.findByRole("list", { name: "ステップ" });
     expect(stepTexts(steps)).toEqual([
       "1. kube-apiserver createHandler",
@@ -125,7 +125,9 @@ describe("TracePage", () => {
       "4. kube-controller-manager syncDeployment 繰り返し 1/3 回目",
       "5. kube-controller-manager syncDeployment 繰り返し 2/3 回目",
       "6. kube-controller-manager syncDeployment 繰り返し 3/3 回目",
+      "取りこぼし etcd の取りこぼしたイベント 2 件。追跡が追いつかずに捨てたので、この前後の etcd の観測に抜けがあります",
     ]);
+    expect(within(steps).getByRole("listitem", { name: "etcd の取りこぼしたイベント 2 件" })).toBeTruthy();
     expect(screen.getByLabelText("記録の状態").textContent).toMatch(/^完了 /);
     const merges = screen.getByRole("region", { name: "1回の処理にまとまったステップ" });
     expect(within(merges).getByRole("listitem").textContent).toBe(
@@ -141,7 +143,8 @@ describe("TracePage", () => {
       "kube-controller-manager の sync: 3 回（ステップ 4、5、6）",
     ]);
     const unmatched = screen.getByRole("region", { name: "関連付けられなかった処理" });
-    expect(stepTexts(unmatched)).toEqual(["7. kube-scheduler schedulePod", "8. etcd 取りこぼしたイベント 2 件"]);
+    // 取りこぼしたイベントの数は、関連付けられなかった処理には出さない（docs/decisions/0032-lost-events-sum-type.md）。
+    expect(stepTexts(unmatched)).toEqual(["7. kube-scheduler schedulePod"]);
     // 関連付けられなかった処理は、ページの最後に出す。
     const sections = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
     expect(sections.at(-1)).toBe("関連付けられなかった処理");
@@ -267,7 +270,7 @@ describe("TracePage", () => {
     fireEvent.click(screen.getByRole("button", { name: "関係しない処理も出す" }));
     await vi.waitFor(() => expect(router.state.location.search).toBe("?unrelated=show"));
     await vi.waitFor(() => expect(within(steps).getAllByRole("listitem")).toHaveLength(7));
-    expect(stepTexts(steps).at(-1)).toBe("9. kube-controller-manager renewLease 関係しない");
+    expect(stepTexts(steps).at(-1)).toBe("8. kube-controller-manager renewLease 関係しない");
     // 切り替えでは取り直さない。
     expect(requests).toEqual([true]);
 

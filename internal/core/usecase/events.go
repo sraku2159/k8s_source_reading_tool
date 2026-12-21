@@ -217,7 +217,6 @@ type EventStep struct {
 	Time      time.Time    `json:"time,omitzero"`
 	Stack     []EventFrame `json:"stack,omitempty"`
 	Keys      []EventKey   `json:"keys,omitempty"`
-	Lost      int64        `json:"lost,omitempty"`
 }
 
 // EventFrame は、イベントの Data の中のスタックの1フレーム（domain.Frame、api/common/v1 の Frame）。
@@ -266,17 +265,35 @@ func NewTraceStepEvent(id domain.TraceID, s domain.Step) TraceStepEvent {
 			Time:      s.Time,
 			Stack:     stack,
 			Keys:      keys,
-			Lost:      int64(s.Lost),
 		},
 	}
 }
 
-// NewCurrentPositionEvent は、トレース id のステップが通った位置の current-position のイベントの Data を作る。
-// 捨てたイベントのステップ（domain.Step.Lost）は位置を持たないので、false を返す。
-func NewCurrentPositionEvent(id domain.TraceID, s domain.Step) (CurrentPositionEvent, bool) {
-	if s.Lost > 0 {
-		return CurrentPositionEvent{}, false
+// TraceLossEvent は、domain.UIEventTraceLoss のイベントの Data で、記録の途中のトレースに加わった捨てた数の知らせ。
+// 項目の名前は api/ui/v1 の TraceLoss（知らせは api/trace/v1 の Loss）の protojson の形にそろえる。
+type TraceLossEvent struct {
+	TraceID string    `json:"traceId"`
+	Loss    EventLoss `json:"loss"`
+}
+
+// EventLoss は、イベントの Data の中の捨てた数の知らせ（domain.TraceLoss）。
+type EventLoss struct {
+	ID        string    `json:"id"`
+	Component string    `json:"component,omitempty"`
+	Time      time.Time `json:"time,omitzero"`
+	Count     int64     `json:"count,string,omitempty"`
+}
+
+// NewTraceLossEvent は、トレース id に加わった捨てた数の知らせの trace-loss のイベントの Data を作る。
+func NewTraceLossEvent(id domain.TraceID, l domain.TraceLoss) TraceLossEvent {
+	return TraceLossEvent{
+		TraceID: string(id),
+		Loss:    EventLoss{ID: string(l.ID), Component: string(l.Lost.Component), Time: l.Lost.Time, Count: int64(l.Lost.Count)},
 	}
+}
+
+// NewCurrentPositionEvent は、トレース id のステップが通った位置の current-position のイベントの Data を作る。
+func NewCurrentPositionEvent(id domain.TraceID, s domain.Step) CurrentPositionEvent {
 	frame := EventFrame{Function: s.Function}
 	if len(s.Stack) > 0 {
 		frame = eventFrame(s.Stack[0])
@@ -287,7 +304,7 @@ func NewCurrentPositionEvent(id domain.TraceID, s domain.Step) (CurrentPositionE
 		Component: string(s.Component),
 		Frame:     frame,
 		Time:      s.Time,
-	}, true
+	}
 }
 
 func eventFrame(f domain.Frame) EventFrame {
@@ -295,15 +312,17 @@ func eventFrame(f domain.Frame) EventFrame {
 }
 
 // PublishStep は、記録の途中のトレース id に足したステップを trace-step のイベントとして UI に配信し、続けて、
-// 捨てたイベントのステップでなければ、その位置を current-position のイベントとして配信する。記録の側（Recorder）が、
-// ステップを保存先に足したあとに呼ぶ（UI がイベントを受けて TraceService で読み直したときに、ステップがあるように）。
+// その位置を current-position のイベントとして配信する。記録の側（Recorder）が、ステップを保存先に足したあとに呼ぶ
+// （UI がイベントを受けて TraceService で読み直したときに、ステップがあるように）。
 func PublishStep(ctx context.Context, events port.EventPublisher, id domain.TraceID, s domain.Step) error {
 	if err := publish(ctx, events, domain.UIEventTraceStep, NewTraceStepEvent(id, s)); err != nil {
 		return err
 	}
-	pos, ok := NewCurrentPositionEvent(id, s)
-	if !ok {
-		return nil
-	}
-	return publish(ctx, events, domain.UIEventCurrentPosition, pos)
+	return publish(ctx, events, domain.UIEventCurrentPosition, NewCurrentPositionEvent(id, s))
+}
+
+// PublishLoss は、記録の途中のトレース id に足した捨てた数の知らせを trace-loss のイベントとして UI に配信する。
+// 位置を持たないので、current-position のイベントは配信しない。記録の側が、保存先に足したあとに呼ぶ。
+func PublishLoss(ctx context.Context, events port.EventPublisher, id domain.TraceID, l domain.TraceLoss) error {
+	return publish(ctx, events, domain.UIEventTraceLoss, NewTraceLossEvent(id, l))
 }

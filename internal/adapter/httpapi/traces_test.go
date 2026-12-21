@@ -46,7 +46,7 @@ func deploymentHeader(name, commit string, startedAt time.Time) domain.TraceHead
 }
 
 // addTrace は、steps と values を足したトレースを保存先に作り、result があれば完了する。
-func addTrace(t *testing.T, store *tracestorefake.Store, h domain.TraceHeader, steps []domain.Step, values map[domain.StepID]domain.StepValues, marks []domain.SnapshotMark, result *domain.TraceResult) domain.TraceID {
+func addTrace(t *testing.T, store *tracestorefake.Store, h domain.TraceHeader, steps []domain.Step, values map[domain.StepID]domain.StepValues, marks []domain.SnapshotMark, result *domain.TraceResult, losses ...domain.TraceLoss) domain.TraceID {
 	t.Helper()
 	ctx := t.Context()
 	id, err := store.Create(ctx, h)
@@ -60,6 +60,11 @@ func addTrace(t *testing.T, store *tracestorefake.Store, h domain.TraceHeader, s
 	}
 	for _, m := range marks {
 		if err := store.AppendSnapshot(ctx, id, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, l := range losses {
+		if err := store.AppendLoss(ctx, id, l); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -150,14 +155,12 @@ func TestGetTraceReturnsStepsLinksMergesAndRepetitions(t *testing.T) {
 			Keys: []domain.CorrelationKey{rv, wq}},
 		{ID: "s3", Probe: "sync", Component: "kube-controller-manager", Kind: "sync", Function: "syncDeployment", Goroutine: 9, Time: at(3),
 			Keys: []domain.CorrelationKey{wq}},
-		{ID: "s4", Component: "etcd", Time: at(4), Lost: 5},
 		{ID: "s5", Probe: "lease", Component: "kube-controller-manager", Function: "renew", Time: at(5)},
 	}
 	result := &domain.TraceResult{
-		Links:        []domain.Link{{From: "s1", To: "s2", Rule: "resource-version", Basis: []domain.CorrelationKey{rv}}},
-		Merges:       []domain.MergeGroup{{Steps: []domain.StepID{"s2", "s3"}, Key: wq}},
-		Uncorrelated: []domain.StepID{"s4"},
-		Unrelated:    []domain.StepID{"s5"},
+		Links:     []domain.Link{{From: "s1", To: "s2", Rule: "resource-version", Basis: []domain.CorrelationKey{rv}}},
+		Merges:    []domain.MergeGroup{{Steps: []domain.StepID{"s2", "s3"}, Key: wq}},
+		Unrelated: []domain.StepID{"s5"},
 		Captures: []domain.CaptureMark{{Capture: "cap-1", Component: "kube-controller-manager", Function: "syncDeployment", Goroutine: 9,
 			At: at(2), Paused: 3 * time.Millisecond, Step: "s2"}},
 		CaptureSkips: []domain.CaptureSkipMark{{Component: "kube-controller-manager", Function: "syncDeployment", Goroutine: 9,
@@ -166,7 +169,8 @@ func TestGetTraceReturnsStepsLinksMergesAndRepetitions(t *testing.T) {
 		FinishedAt: at(10),
 	}
 	marks := []domain.SnapshotMark{{ID: "snap-1", TakenAt: at(3)}}
-	id := addTrace(t, f.traces, deploymentHeader("web", "aaa", traceStart), steps, nil, marks, result)
+	loss := domain.TraceLoss{ID: "s4", Lost: domain.LostEvents{Component: "etcd", Time: at(4), Count: 5}}
+	id := addTrace(t, f.traces, deploymentHeader("web", "aaa", traceStart), steps, nil, marks, result, loss)
 
 	res, err := f.traceClient().GetTrace(t.Context(), connect.NewRequest(&uiv1.GetTraceRequest{Id: string(id), IncludeUnrelated: true}))
 	if err != nil {
@@ -195,15 +199,13 @@ func TestGetTraceReturnsStepsLinksMergesAndRepetitions(t *testing.T) {
 				Keys: []*tracev1.CorrelationKey{rvp, wqp}},
 			{Id: "s3", Probe: "sync", Component: "kube-controller-manager", Kind: "sync", Function: "syncDeployment", Goroutine: 9, Time: timestamppb.New(at(3)),
 				Keys: []*tracev1.CorrelationKey{wqp}},
-			{Id: "s4", Component: "etcd", Time: timestamppb.New(at(4)), Lost: 5},
 			{Id: "s5", Probe: "lease", Component: "kube-controller-manager", Function: "renew", Time: timestamppb.New(at(5))},
 		},
 		Snapshots: []*tracev1.SnapshotMark{{Id: "snap-1", TakenAt: timestamppb.New(at(3))}},
 		Result: &tracev1.Result{
-			Links:        []*tracev1.Link{{From: "s1", To: "s2", Rule: "resource-version", Basis: []*tracev1.CorrelationKey{rvp}}},
-			Merges:       []*tracev1.MergeGroup{{Steps: []string{"s2", "s3"}, Key: wqp}},
-			Uncorrelated: []string{"s4"},
-			Unrelated:    []string{"s5"},
+			Links:     []*tracev1.Link{{From: "s1", To: "s2", Rule: "resource-version", Basis: []*tracev1.CorrelationKey{rvp}}},
+			Merges:    []*tracev1.MergeGroup{{Steps: []string{"s2", "s3"}, Key: wqp}},
+			Unrelated: []string{"s5"},
 			Captures: []*tracev1.CaptureMark{{Capture: "cap-1", Component: "kube-controller-manager", Function: "syncDeployment", Goroutine: 9,
 				At: timestamppb.New(at(2)), Paused: durationpb.New(3 * time.Millisecond), Step: "s2"}},
 			CaptureSkips: []*tracev1.CaptureSkipMark{{Component: "kube-controller-manager", Function: "syncDeployment", Goroutine: 9,
@@ -212,6 +214,7 @@ func TestGetTraceReturnsStepsLinksMergesAndRepetitions(t *testing.T) {
 			FinishedAt: timestamppb.New(at(10)),
 		},
 		Repetitions: []*uiv1.Repetition{{Component: "kube-controller-manager", Probe: "sync", Key: wq.Value, Steps: []string{"s2", "s3"}}},
+		Losses:      []*tracev1.Loss{{Id: "s4", Component: "etcd", Time: timestamppb.New(at(4)), Count: 5}},
 	}
 	assertProtoEqual(t, res.Msg, &uiv1.GetTraceResponse{Trace: want})
 }

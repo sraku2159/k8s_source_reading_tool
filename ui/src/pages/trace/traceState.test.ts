@@ -1,15 +1,22 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { StepSchema, type Step } from "../../gen/trace/v1/trace_pb";
+import { LossSchema, StepSchema, type Step } from "../../gen/trace/v1/trace_pb";
 import { TraceSchema } from "../../gen/ui/v1/ui_pb";
-import { appendSteps, initialTraceState, mergeSteps, repetitionsOf, traceReducer, type TraceState } from "./traceState";
+import {
+  appendLosses,
+  appendSteps,
+  initialTraceState,
+  mergeSteps,
+  repetitionsOf,
+  traceReducer,
+  type TraceState,
+} from "./traceState";
 
-const step = (id: string, component = "kube-apiserver", probe = "handler", lost = 0n, workqueueKey?: string): Step =>
+const step = (id: string, component = "kube-apiserver", probe = "handler", workqueueKey?: string): Step =>
   create(StepSchema, {
     id,
     component,
     probe,
-    lost,
     keys: workqueueKey === undefined ? [] : [{ kind: "workqueue-key", value: workqueueKey }],
   });
 
@@ -31,12 +38,12 @@ describe("mergeSteps", () => {
 describe("repetitionsOf", () => {
   it("groups the steps at the same component, probe and workqueue key, in the order of the first step", () => {
     const got = repetitionsOf([
-      step("a", "kube-scheduler", "schedule-one", 0n, "default/web-1"),
-      step("b", "kube-controller-manager", "sync", 0n, "default/web"),
-      step("c", "kube-scheduler", "schedule-one", 0n, "default/web-1"),
-      step("d", "kube-controller-manager", "sync", 0n, "default/web"),
-      step("e", "kube-controller-manager", "sync", 0n, "default/web"),
-      step("f", "kube-scheduler", "sync", 0n, "default/web"),
+      step("a", "kube-scheduler", "schedule-one", "default/web-1"),
+      step("b", "kube-controller-manager", "sync", "default/web"),
+      step("c", "kube-scheduler", "schedule-one", "default/web-1"),
+      step("d", "kube-controller-manager", "sync", "default/web"),
+      step("e", "kube-controller-manager", "sync", "default/web"),
+      step("f", "kube-scheduler", "sync", "default/web"),
     ]);
     expect(got.map((r) => [r.component, r.probe, r.key, r.steps])).toEqual([
       ["kube-scheduler", "schedule-one", "default/web-1", ["a", "c"]],
@@ -46,16 +53,12 @@ describe("repetitionsOf", () => {
 
   it("does not count the same point with other workqueue keys, or steps without one", () => {
     const got = repetitionsOf([
-      step("a", "kube-scheduler", "schedule-one", 0n, "default/web-1"),
-      step("b", "kube-scheduler", "schedule-one", 0n, "default/web-2"),
+      step("a", "kube-scheduler", "schedule-one", "default/web-1"),
+      step("b", "kube-scheduler", "schedule-one", "default/web-2"),
       step("c", "etcd", "put"),
       step("d", "etcd", "put"),
     ]);
     expect(got).toEqual([]);
-  });
-
-  it("does not count the steps of dropped events", () => {
-    expect(repetitionsOf([step("a", "kcm", "sync", 2n, "k"), step("b", "kcm", "sync", 3n, "k")])).toEqual([]);
   });
 });
 
@@ -66,8 +69,8 @@ describe("appendSteps", () => {
   });
 
   it("recounts the repetitions with the added steps", () => {
-    const trace = create(TraceSchema, { id: "t", steps: [step("a", "kcm", "sync", 0n, "k")] });
-    const got = appendSteps(trace, [step("b", "kcm", "sync", 0n, "k")]);
+    const trace = create(TraceSchema, { id: "t", steps: [step("a", "kcm", "sync", "k")] });
+    const got = appendSteps(trace, [step("b", "kcm", "sync", "k")]);
     expect(ids(got.steps)).toEqual(["a", "b"]);
     expect(got.repetitions.map((r) => r.steps)).toEqual([["a", "b"]]);
   });
@@ -107,5 +110,29 @@ describe("traceReducer", () => {
     const loaded = traceReducer(initialTraceState, { type: "fetched", trace: trace(step("a")) });
     const got = traceReducer(loaded, { type: "fetchFailed", message: "y" });
     expect(got.state === "loaded" && [ids(got.trace.steps), got.reloadError]).toEqual([["a"], "y"]);
+  });
+});
+
+describe("lost events", () => {
+  const loss = (id: string) => create(LossSchema, { id, component: "etcd", count: 2n });
+  const lossIds = (state: TraceState) => (state.state === "loaded" ? state.trace.losses.map((l) => l.id) : state.state);
+
+  it("appends only the new lost events, and returns the same trace when nothing is new", () => {
+    const trace = create(TraceSchema, { id: "t", losses: [loss("l1")] });
+    expect(appendLosses(trace, [loss("l1")])).toBe(trace);
+    expect(appendLosses(trace, [loss("l1"), loss("l2")]).losses.map((l) => l.id)).toEqual(["l1", "l2"]);
+  });
+
+  it("keeps the lost events that came before GetTrace answered, and adds the later ones", () => {
+    let state = traceReducer(initialTraceState, { type: "lossAdded", loss: loss("l2") });
+    state = traceReducer(state, {
+      type: "fetched",
+      trace: create(TraceSchema, { id: "t", losses: [loss("l1"), loss("l2")] }),
+    });
+    expect(lossIds(state)).toEqual(["l1", "l2"]);
+    const before = state;
+    expect(traceReducer(state, { type: "lossAdded", loss: loss("l2") })).toBe(before);
+    state = traceReducer(state, { type: "lossAdded", loss: loss("l3") });
+    expect(lossIds(state)).toEqual(["l1", "l2", "l3"]);
   });
 });

@@ -1,7 +1,7 @@
 import { Alert, Anchor, Badge, Button, Code, Grid, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { useEffect, useEffectEvent, type CSSProperties, type ReactNode } from "react";
 import { Link, useOutlet, useParams, useSearchParams } from "react-router";
-import type { Access } from "../gen/trace/v1/trace_pb";
+import type { Access, Loss } from "../gen/trace/v1/trace_pb";
 import type { Trace } from "../gen/ui/v1/ui_pb";
 import { EmptyState } from "../ui/EmptyState";
 import { Glyph } from "../ui/Glyph";
@@ -18,6 +18,7 @@ import {
   describeAccessSource,
   describeAccessTarget,
   describeFlowHook,
+  describeLoss,
   describeStep,
   formatClock,
   formatDateTime,
@@ -155,20 +156,30 @@ function TraceContent({ trace, view, reload, selected }: TraceContentProps) {
       <OverheadSummaryView trace={trace} />
       <UnrelatedToggle view={view} />
       {view.rows.length === 0 ? <EmptyState>まだステップがありません。</EmptyState> : null}
-      {view.rows.length > 0 || trace.snapshots.length > 0 || trace.restarts.length > 0 || view.accesses.length > 0 ? (
+      {view.rows.length > 0 ||
+      trace.snapshots.length > 0 ||
+      trace.restarts.length > 0 ||
+      view.accesses.length > 0 ||
+      trace.losses.length > 0 ? (
         <RowList label="ステップ">
-          {interleaveMarks(view.rows, mergeMarks(trace.snapshots, trace.restarts, view.accesses)).map((line, i) => {
-            switch (line.kind) {
-              case "step":
-                return <StepItem key={line.row.step.id} row={line.row} selected={line.row.step.id === selected} />;
-              case "snapshot":
-                return <SnapshotMarkItem key={`snapshot-${line.mark.id}`} mark={line.mark} />;
-              case "restart":
-                return <RestartMarkItem key={`restart-${i}`} mark={line.mark} />;
-              case "access":
-                return <AccessItem key={`access-${line.access.id}`} access={line.access} unrelated={line.unrelated} />;
-            }
-          })}
+          {interleaveMarks(view.rows, mergeMarks(trace.snapshots, trace.restarts, view.accesses, trace.losses)).map(
+            (line, i) => {
+              switch (line.kind) {
+                case "step":
+                  return <StepItem key={line.row.step.id} row={line.row} selected={line.row.step.id === selected} />;
+                case "snapshot":
+                  return <SnapshotMarkItem key={`snapshot-${line.mark.id}`} mark={line.mark} />;
+                case "restart":
+                  return <RestartMarkItem key={`restart-${i}`} mark={line.mark} />;
+                case "access":
+                  return (
+                    <AccessItem key={`access-${line.access.id}`} access={line.access} unrelated={line.unrelated} />
+                  );
+                case "loss":
+                  return <LossItem key={`loss-${line.loss.id}`} loss={line.loss} />;
+              }
+            },
+          )}
         </RowList>
       ) : null}
       <CaptureMarkList trace={trace} view={view} />
@@ -364,6 +375,31 @@ function AccessItem({ access, unrelated }: { access: Access; unrelated?: boolean
       <Text span size="sm" c="dimmed">
         {[source ? `送り元 ${source}` : "", `${access.component} で観測`].filter(Boolean).join("、")}
         {hook ? `（${hook}）` : ""}
+      </Text>
+    </Row>
+  );
+}
+
+/**
+ * ステップの並びの中の、追跡の方式か接続の観測が溜めきれずにイベントを捨てたことの知らせ。この位置の前後で、その
+ * コンポーネントの観測に抜けがある。
+ */
+function LossItem({ loss }: { loss: Loss }) {
+  const text = describeLoss(loss);
+  return (
+    <Row label={`${loss.component} の${text}`} style={{ background: "var(--mantine-color-warning-light)" }}>
+      <Badge leftSection={<Glyph icon={badgeIcons.lost} size="small" />} variant="light" color="warning">
+        取りこぼし
+      </Badge>{" "}
+      {loss.time ? (
+        <>
+          <Dim>
+            <time>{formatClock(loss.time)}</time>
+          </Dim>{" "}
+        </>
+      ) : null}
+      <Text span size="sm">
+        {loss.component} の{text}。追跡が追いつかずに捨てたので、この前後の {loss.component} の観測に抜けがあります
       </Text>
     </Row>
   );

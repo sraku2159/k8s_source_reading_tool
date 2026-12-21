@@ -52,10 +52,10 @@ func TestEventDataMatchesProtoMessages(t *testing.T) {
 			}},
 		},
 		{
-			name: "trace-step of lost events",
-			v:    usecase.NewTraceStepEvent("trace-1", domain.Step{ID: "s4", Component: "etcd", Time: at, Lost: 7}),
-			into: &uiv1.TraceStep{},
-			want: &uiv1.TraceStep{TraceId: "trace-1", Step: &tracev1.Step{Id: "s4", Component: "etcd", Time: timestamppb.New(at), Lost: 7}},
+			name: "trace-loss",
+			v:    usecase.NewTraceLossEvent("trace-1", domain.TraceLoss{ID: "s4", Lost: domain.LostEvents{Component: "etcd", Time: at, Count: 7}}),
+			into: &uiv1.TraceLoss{},
+			want: &uiv1.TraceLoss{TraceId: "trace-1", Loss: &tracev1.Loss{Id: "s4", Component: "etcd", Time: timestamppb.New(at), Count: 7}},
 		},
 		{
 			name: "current-position",
@@ -146,18 +146,6 @@ func traceEventStep(at time.Time) domain.Step {
 }
 
 // position は、トレース trace-1 のステップ s の current-position のイベントの data を返す。
-func position(t *testing.T, s domain.Step) usecase.CurrentPositionEvent {
-	t.Helper()
-	e, ok := usecase.NewCurrentPositionEvent("trace-1", s)
-	if !ok {
-		t.Fatal("NewCurrentPositionEvent returned no position")
-	}
-	return e
-}
-
-// 捨てたイベントのステップは、通っている位置を持たないので、current-position のイベントにしない。
-func TestCurrentPositionSkipsLostSteps(t *testing.T) {
-	if e, ok := usecase.NewCurrentPositionEvent("trace-1", domain.Step{ID: "s4", Component: "etcd", Lost: 7}); ok {
-		t.Errorf("got %+v, want no position for a lost step", e)
-	}
+func position(_ *testing.T, s domain.Step) usecase.CurrentPositionEvent {
+	return usecase.NewCurrentPositionEvent("trace-1", s)
 }

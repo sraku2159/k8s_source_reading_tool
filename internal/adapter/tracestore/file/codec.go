@@ -16,10 +16,11 @@ import (
 	tracev1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1"
 )
 
-// codec は、1つの版のファイルの中身の読み方。書くのはいつも formatVersion（版 4）で、書き方は encode の関数に置く。
+// codec は、1つの版のファイルの中身の読み方。書くのはいつも formatVersion（版 5）で、書き方は encode の関数に置く。
 type codec struct {
-	meta   func([]byte) (meta, error)
-	step   func([]byte) (domain.Step, error)
+	meta func([]byte) (meta, error)
+	// step は steps.jsonl の1行を読む。版 4 までは、捨てた数の知らせも捨てた数のステップとして書いた。
+	step   func([]byte) (storedStep, error)
 	values func([]byte) (domain.StepValues, error)
 	result func([]byte) (domain.TraceResult, error)
 	// mark は、スナップショットの印の1行を読む。印のない版（2、3）では nil にし、snapshots.jsonl を読まない。
@@ -28,33 +29,105 @@ type codec struct {
 	restart func([]byte) (domain.RestartMark, error)
 	// access は、Service へのアクセスの1行を読む。アクセスのない版（2、3）では nil にし、accesses.jsonl を読まない。
 	access func([]byte) (domain.TraceAccess, error)
+	// loss は、捨てた数の知らせの1行を読む。知らせを別のファイルに書かない版（2〜4）では nil にし、losses.jsonl を
+	// 読まない。
+	loss func([]byte) (domain.TraceLoss, error)
+}
+
+// storedStep は steps.jsonl の1行。lost が nil でなければ、ステップではなく、版 4 までの捨てた数のステップ。
+type storedStep struct {
+	step domain.Step
+	lost *domain.TraceLoss
+}
+
+// withStoredSteps は、steps.jsonl の行をトレースに入れる。版 4 までの捨てた数のステップは、捨てた数の知らせ
+// （Trace.Losses）に移し、関連付けられなかった処理（TraceResult.Uncorrelated）から外す
+// （docs/decisions/0032-lost-events-sum-type.md）。t は書き換えない。
+func withStoredSteps(t domain.Trace, stored []storedStep) domain.Trace {
+	var moved []domain.StepID
+	steps := make([]domain.Step, 0, len(stored))
+	losses := slices.Clone(t.Losses)
+	for _, s := range stored {
+		if s.lost == nil {
+			steps = append(steps, s.step)
+			continue
+		}
+		losses = append(losses, *s.lost)
+		moved = append(moved, s.lost.ID)
+	}
+	t.Steps, t.Losses = nil, losses
+	if len(steps) > 0 {
+		t.Steps = steps
+	}
+	if len(moved) > 0 && t.Result != nil {
+		r := *t.Result
+		r.Uncorrelated = slices.DeleteFunc(slices.Clone(r.Uncorrelated), func(id domain.StepID) bool { return slices.Contains(moved, id) })
+		if len(r.Uncorrelated) == 0 {
+			r.Uncorrelated = nil // 読んだ形（なければ nil）にそろえる
+		}
+		t.Result = &r
+	}
+	return t
+}
+
+// protoStep は、api/trace/v1 の Step を読む。lost が 0 より大きければ、捨てた数のステップとして読む。
+func protoStep(p *tracev1.Step) (storedStep, error) {
+	if l, ok := traceproto.StepLostFromProto(p); ok {
+		return storedStep{lost: &l}, nil
+	}
+	return storedStep{step: traceproto.StepFromProto(p)}, nil
+}
+
+// legacyStep は、版 2 と 3 の domain.Step の JSON を読む。そのころの domain.Step は、捨てた数を Lost に持った。
+func legacyStep(b []byte) (storedStep, error) {
+	var v struct {
+		domain.Step
+		Lost int
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return storedStep{}, err
+	}
+	if v.Lost > 0 {
+		return storedStep{lost: &domain.TraceLoss{ID: v.ID, Lost: domain.LostEvents{Component: v.Component, Time: v.Time, Count: v.Lost}}}, nil
+	}
+	return storedStep{step: v.Step}, nil
 }
 
 // codecs は、読める版ごとの読み方。版を上げるときは、古い版を読めるならここに残し、読めないなら除く。
 //
 // 版 2 と 3 は domain の構造体を encoding/json でそのまま書いた形。版 2 は版 3 から domain.Value.Unreadable を
-// 除いた形なので、同じ読み方で読む（すべての値を読めた値として読む）。版 4 は api/trace/v1 の protojson。
+// 除いた形なので、同じ読み方で読む（すべての値を読めた値として読む）。版 4 と 5 は api/trace/v1 の protojson。
+// 版 5 は版 4 に losses.jsonl を足し、捨てた数の知らせをステップに書かなくした形。
 var codecs = map[int]codec{
 	2: legacyCodec,
 	3: legacyCodec,
-	4: {
-		meta:   decodeProto(func(p *tracev1.Meta) (meta, error) { return metaFromProto(p) }),
-		step:   decodeProto(func(p *tracev1.Step) (domain.Step, error) { return traceproto.StepFromProto(p), nil }),
-		values: decodeProto(func(p *tracev1.ValuesLine) (domain.StepValues, error) { return valuesFromProto(p), nil }),
-		result: decodeProto(func(p *tracev1.Result) (domain.TraceResult, error) { return traceproto.ResultFromProto(p), nil }),
-		mark: decodeProto(func(p *tracev1.SnapshotMark) (domain.SnapshotMark, error) {
-			return traceproto.SnapshotMarkFromProto(p), nil
-		}),
-		restart: decodeProto(func(p *tracev1.RestartMark) (domain.RestartMark, error) {
-			return traceproto.RestartMarkFromProto(p), nil
-		}),
-		access: decodeProto(func(p *tracev1.Access) (domain.TraceAccess, error) { return traceproto.AccessFromProto(p), nil }),
-	},
+	4: protoCodec,
+	5: withLosses(protoCodec),
+}
+
+// withLosses は、c に losses.jsonl の読み方を足した写しを返す。
+func withLosses(c codec) codec {
+	c.loss = decodeProto(func(p *tracev1.Loss) (domain.TraceLoss, error) { return traceproto.LossFromProto(p), nil })
+	return c
+}
+
+var protoCodec = codec{
+	meta:   decodeProto(func(p *tracev1.Meta) (meta, error) { return metaFromProto(p) }),
+	step:   decodeProto(protoStep),
+	values: decodeProto(func(p *tracev1.ValuesLine) (domain.StepValues, error) { return valuesFromProto(p), nil }),
+	result: decodeProto(func(p *tracev1.Result) (domain.TraceResult, error) { return traceproto.ResultFromProto(p), nil }),
+	mark: decodeProto(func(p *tracev1.SnapshotMark) (domain.SnapshotMark, error) {
+		return traceproto.SnapshotMarkFromProto(p), nil
+	}),
+	restart: decodeProto(func(p *tracev1.RestartMark) (domain.RestartMark, error) {
+		return traceproto.RestartMarkFromProto(p), nil
+	}),
+	access: decodeProto(func(p *tracev1.Access) (domain.TraceAccess, error) { return traceproto.AccessFromProto(p), nil }),
 }
 
 var legacyCodec = codec{
 	meta:   decodeJSON[meta],
-	step:   decodeJSON[domain.Step],
+	step:   legacyStep,
 	values: func(b []byte) (domain.StepValues, error) { v, err := decodeJSON[valuesLine](b); return v.Values, err },
 	result: decodeJSON[domain.TraceResult],
 }

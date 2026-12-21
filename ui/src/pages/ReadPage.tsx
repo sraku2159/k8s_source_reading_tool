@@ -487,9 +487,6 @@ function StepHeading({ traceId, total, view }: { traceId: string; total: number;
 function frameStart(view: StepView, index: number): { location: SourceLocation } | { reason: string } {
   const { step } = view;
   const frame = step.stack[index];
-  if (step.lost > 0n) {
-    return { reason: "取りこぼしたイベントのステップには、スタックがありません。" };
-  }
   if (!frame) {
     return { reason: "スタックがないので、ソースを出せません。" };
   }
@@ -504,7 +501,7 @@ function FrameValues({ traceId, view, frame: index }: { traceId: string; view: S
   const { step } = view;
   const values = useStepValues(traceId, step.id, view.recording);
   const frame = step.stack[index];
-  if (step.lost > 0n || !frame) {
+  if (!frame) {
     return <Text size="sm">スタックがないので、変数はありません。</Text>;
   }
   const name = frameName(frame.function);

@@ -216,8 +216,8 @@ func (s gatedAccessStore) AppendAccess(ctx context.Context, id domain.TraceID, a
 	return s.Store.AppendAccess(ctx, id, a)
 }
 
-// 接続の観測が捨てた数の知らせは、その位置の捨てたイベントのステップになる（黙って捨てない）。
-func TestRecordKeepsLostAccessesAsSteps(t *testing.T) {
+// 接続の観測が捨てた数の知らせは、その位置のトレースの捨てた数の知らせになる（黙って捨てない）。
+func TestRecordKeepsLostAccesses(t *testing.T) {
 	ctx := context.Background()
 	tracer := tracerfake.New(kcmProcess)
 	net := netfake.New(kcm)
@@ -240,8 +240,8 @@ func TestRecordKeepsLostAccessesAsSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	var lost int
-	for _, s := range tr.Steps {
-		lost += s.Lost
+	for _, l := range tr.Losses {
+		lost += l.Lost.Count
 	}
 	if lost == 0 || lost+len(tr.Accesses) != netfake.BufferSize+10 {
 		t.Errorf("lost %d + accesses %d, want %d in all with some lost", lost, len(tr.Accesses), netfake.BufferSize+10)

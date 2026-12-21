@@ -38,7 +38,7 @@
 
 1. 案2 にする。捨てた数を関連付けに入れない決まりを型で守れ、0030 のアクセスと同じ持ち方にそろうため。
 2. 古い版のトレースを読み替えたあと、捨てた数の行は「関連付けられなかった処理」には出ず、時間の順の行にだけ出る（本人に伝えて了承を得た）。
-3. 小さな PR に分け、毎回動く状態でマージする。中心のパッケージの interface を変える PR は、人が確かめてからマージする。
+3. 2本の PR に分け、毎回動く状態でマージする。中心のパッケージの interface を変える PR は、人が確かめてからマージする。
    1. 流れ: `domain.TracerEvent` と `port.TraceSession.Events`、`agent.proto` の追跡のイベント。`domain.Event.Lost` をなくす。捨てた数の知らせは観測（`domain.Observation`）ではないので、関連付けのルールに型の上で届かない。記録のユースケースは、この PR ではまだ `Step.Lost` のステップにする。追跡の方式（eBPF、Delve、偽の実装）は、捨てた数を数えて送る部品（`internal/adapter/internal/lossy`）を共通に使う。
-   2. トレース: 捨てた数を `Step` から出して別の並びに持つ。保存の形式の版を上げ、古い版を読むときに `Step.Lost` を新しい並びに移す。
-   3. 画面: `ui.proto` と、時間の順の行。
+   2. トレースと画面: 捨てた数を `Step` から出し、`domain.TraceLoss` の並び `Trace.Losses` に持つ（`TraceStore.AppendLoss`）。保存の形式を版 5 にし（`losses.jsonl`）、版 4 まで（版 2 と 3 の `Lost` も）を読むときは、捨てた数のステップを `Trace.Losses` に移し、`Uncorrelated` から外す。`Trace.Validate` は、関連付け、まとまり、`Uncorrelated`、`Unrelated` が捨てた数の知らせを指すことを誤りにする。記録の途中は `trace-loss` のイベントで画面に知らせる。画面は、起動し直したマークと同じく時間の順の位置に行を出す。間で画面から捨てた数の行が消えないよう、画面の変更も同じ PR に入れる。
+      - 一覧（`TraceStore.List`）のステップの数は、steps.jsonl の行を数えるので、版 4 までのトレースでは捨てた数のステップも数える。

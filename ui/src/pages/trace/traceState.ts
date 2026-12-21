@@ -1,11 +1,11 @@
 import { create } from "@bufbuild/protobuf";
-import type { Step } from "../../gen/trace/v1/trace_pb";
+import type { Loss, Step } from "../../gen/trace/v1/trace_pb";
 import { RepetitionSchema, type Repetition, type Trace } from "../../gen/ui/v1/ui_pb";
 
-/** steps の後ろに、incoming のうち ID がまだないステップを、届いた順に足した新しい配列を返す。 */
-export function mergeSteps(steps: readonly Step[], incoming: readonly Step[]): Step[] {
-  const seen = new Set(steps.map((s) => s.id));
-  const merged = [...steps];
+/** items の後ろに、incoming のうち ID がまだないものを、届いた順に足した新しい配列を返す。 */
+function mergeById<T extends { id: string }>(items: readonly T[], incoming: readonly T[]): T[] {
+  const seen = new Set(items.map((s) => s.id));
+  const merged = [...items];
   for (const s of incoming) {
     if (!seen.has(s.id)) {
       seen.add(s.id);
@@ -15,20 +15,25 @@ export function mergeSteps(steps: readonly Step[], incoming: readonly Step[]): S
   return merged;
 }
 
+/** steps の後ろに、incoming のうち ID がまだないステップを、届いた順に足した新しい配列を返す。 */
+export function mergeSteps(steps: readonly Step[], incoming: readonly Step[]): Step[] {
+  return mergeById(steps, incoming);
+}
+
 /** workqueue のキーの関連付けのキーの種類（domain.KeyWorkqueueKey）。 */
 const workqueueKey = "workqueue-key";
 
 /**
  * 同じ観測する箇所（コンポーネントと probe）を、同じ workqueue のキーについて2回以上通ったステップの組を、組の
  * 最初のステップの順に返す。バックエンドの domain.Trace.Repetitions と同じ決まりで、別のキー（別の対象）の処理、
- * workqueue のキーを持たないステップ、取りこぼしたイベントのステップ（lost）は数えない。
+ * workqueue のキーを持たないステップは数えない。
  * 記録の途中にイベントで足したステップの分を、GetTrace を取り直さずに表示するために使う。
  */
 export function repetitionsOf(steps: readonly Step[]): Repetition[] {
   const groups = new Map<string, { component: string; probe: string; key: string; steps: string[] }>();
   for (const s of steps) {
     const key = s.keys.find((k) => k.kind === workqueueKey)?.value;
-    if (s.lost > 0n || key === undefined) {
+    if (key === undefined) {
       continue;
     }
     const point = JSON.stringify([s.component, s.probe, key]);
@@ -51,10 +56,22 @@ export function appendSteps(trace: Trace, incoming: readonly Step[]): Trace {
   return { ...trace, steps, repetitions: repetitionsOf(steps) };
 }
 
+/**
+ * trace の捨てた数の知らせ（losses）の後ろに、incoming のうちまだないものを足した新しいトレースを返す。足すものが
+ * なければ trace をそのまま返す。
+ */
+export function appendLosses(trace: Trace, incoming: readonly Loss[]): Trace {
+  const losses = mergeById(trace.losses, incoming);
+  return losses.length === trace.losses.length ? trace : { ...trace, losses };
+}
+
 /** トレースのページの状態。 */
 export type TraceState =
-  /** GetTrace の応答を待っている。pending は、そのあいだに trace-step のイベントで届いたステップ。 */
-  | { state: "loading"; pending: readonly Step[] }
+  /**
+   * GetTrace の応答を待っている。pending と pendingLosses は、そのあいだに trace-step と trace-loss のイベントで
+   * 届いたステップと捨てた数の知らせ。
+   */
+  | { state: "loading"; pending: readonly Step[]; pendingLosses: readonly Loss[] }
   | { state: "failed"; message: string }
   /** reloadError は、取り直しに失敗したときの文（前に読んだトレースは出したままにする）。 */
   | { state: "loaded"; trace: Trace; reloadError?: string };
@@ -63,34 +80,60 @@ export type TraceAction =
   | { type: "fetched"; trace: Trace }
   | { type: "fetchFailed"; message: string }
   /** 記録の途中のトレースにステップが加わった（trace-step のイベント）。 */
-  | { type: "stepAdded"; step: Step };
+  | { type: "stepAdded"; step: Step }
+  /** 記録の途中のトレースに捨てた数の知らせが加わった（trace-loss のイベント）。 */
+  | { type: "lossAdded"; loss: Loss };
 
-export const initialTraceState: TraceState = { state: "loading", pending: [] };
+export const initialTraceState: TraceState = { state: "loading", pending: [], pendingLosses: [] };
 
 /**
- * トレースのページの状態を進める。GetTrace の応答とイベントは、どちらが先に届いてもよい。応答のステップを
- * 正として、それまでにイベントで届いたステップのうち応答にないものを後ろに足す（同じ ID は1つにする）。
+ * トレースのページの状態を進める。GetTrace の応答とイベントは、どちらが先に届いてもよい。応答のステップと
+ * 捨てた数の知らせを正として、それまでにイベントで届いたもののうち応答にないものを後ろに足す（同じ ID は1つにする）。
  */
 export function traceReducer(state: TraceState, action: TraceAction): TraceState {
   switch (action.type) {
     case "fetched": {
       const known = state.state === "loaded" ? state.trace.steps : state.state === "loading" ? state.pending : [];
-      return { state: "loaded", trace: appendSteps(action.trace, known) };
+      const knownLosses =
+        state.state === "loaded" ? state.trace.losses : state.state === "loading" ? state.pendingLosses : [];
+      return { state: "loaded", trace: appendLosses(appendSteps(action.trace, known), knownLosses) };
     }
     case "fetchFailed":
       return state.state === "loaded"
         ? { ...state, reloadError: action.message }
         : { state: "failed", message: action.message };
     case "stepAdded":
-      switch (state.state) {
-        case "loading":
-          return { ...state, pending: mergeSteps(state.pending, [action.step]) };
-        case "loaded": {
-          const trace = appendSteps(state.trace, [action.step]);
-          return trace === state.trace ? state : { ...state, trace };
-        }
-        case "failed":
-          return state;
-      }
+      return withIncoming(
+        state,
+        (loading) => ({ ...loading, pending: mergeSteps(loading.pending, [action.step]) }),
+        (trace) => appendSteps(trace, [action.step]),
+      );
+    case "lossAdded":
+      return withIncoming(
+        state,
+        (loading) => ({ ...loading, pendingLosses: mergeById(loading.pendingLosses, [action.loss]) }),
+        (trace) => appendLosses(trace, [action.loss]),
+      );
+  }
+}
+
+/**
+ * イベントで届いたものを状態に入れる。応答を待っているあいだは toLoading で溜め、読んだあとは toTrace でトレースに
+ * 足す（足すものがなく同じトレースが返れば、同じ状態を返す）。読めなかったときは何もしない。
+ */
+function withIncoming(
+  state: TraceState,
+  toLoading: (loading: Extract<TraceState, { state: "loading" }>) => TraceState,
+  toTrace: (trace: Trace) => Trace,
+): TraceState {
+  switch (state.state) {
+    case "loading":
+      return toLoading(state);
+    case "loaded": {
+      const trace = toTrace(state.trace);
+      return trace === state.trace ? state : { ...state, trace };
+    }
+    case "failed":
+      return state;
   }
 }

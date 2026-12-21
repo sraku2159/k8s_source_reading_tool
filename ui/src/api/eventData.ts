@@ -6,6 +6,7 @@ import {
   ClusterProgressSchema,
   ComponentStateSchema,
   CurrentPositionSchema,
+  TraceLossSchema,
   TraceStepSchema,
 } from "../gen/ui/v1/ui_pb";
 
@@ -17,6 +18,7 @@ export const eventSchemas = {
   "component-state": ComponentStateSchema,
   "cluster-progress": ClusterProgressSchema,
   "trace-step": TraceStepSchema,
+  "trace-loss": TraceLossSchema,
   "current-position": CurrentPositionSchema,
   "breakpoint-stopped": BreakpointStoppedSchema,
   "breakpoint-continued": BreakpointContinuedSchema,

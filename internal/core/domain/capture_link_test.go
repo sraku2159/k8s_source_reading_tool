@@ -22,7 +22,6 @@ func TestLinkCaptureStep(t *testing.T) {
 		step("before", kcm, fn, 21, -3*time.Millisecond),
 		step("after", kcm, fn, 21, 2*time.Millisecond),
 		step("after-tie", kcm, fn, 21, -2*time.Millisecond),
-		{ID: "lost", Component: kcm, Function: fn, Goroutine: 21, Time: at, Lost: 5},
 	}
 	if got := domain.LinkCaptureStep(steps, kcm, fn, 21, at); got != "after" {
 		t.Errorf("LinkCaptureStep = %q, want %q (the nearest, the first in steps on a tie)", got, "after")

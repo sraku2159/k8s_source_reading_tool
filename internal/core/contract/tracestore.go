@@ -221,6 +221,48 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 		expectErrorIs(t, f.Store.AppendAccess(ctx, id, accesses[0]), domain.ErrTraceFinished, "AppendAccess after Finish")
 	})
 
+	t.Run("Losses", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		header := sampleHeader("Deployment", "c0ffee", 0)
+		id, err := f.Store.Create(ctx, header)
+		must(t, err, "Create")
+		steps, values := sampleSteps()
+		accesses := sampleAccesses()
+		losses := sampleLosses()
+		must(t, f.Store.AppendStep(ctx, id, steps[0], values[0]), "AppendStep")
+		must(t, f.Store.AppendLoss(ctx, id, losses[0]), "AppendLoss")
+		// 捨てた数の知らせは、ステップやアクセスとは別々に足した順を保つ。
+		must(t, f.Store.AppendAccess(ctx, id, accesses[0]), "AppendAccess")
+		must(t, f.Store.AppendStep(ctx, id, steps[1], values[1]), "AppendStep")
+		must(t, f.Store.AppendLoss(ctx, id, losses[1]), "AppendLoss")
+
+		want := domain.Trace{ID: id, Header: header, Steps: steps[:2], Accesses: accesses[:1], Losses: losses}
+		got, err := f.Store.Get(ctx, id)
+		must(t, err, "Get while recording")
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("Get while recording = %+v, want %+v", got, want)
+		}
+		if n, want := got.Summarize().StepCount, 2; n != want {
+			t.Errorf("StepCount = %d, want %d (the lost events are not steps)", n, want)
+		}
+
+		result := domain.TraceResult{Uncorrelated: []domain.StepID{steps[0].ID, steps[1].ID, accesses[0].ID}, FinishedAt: sampleTime(3)}
+		must(t, f.Store.Finish(ctx, id, result), "Finish")
+		want.Result = &result
+		for name, s := range map[string]port.TraceStore{"same instance": f.Store, "reopened": f.Reopen(t)} {
+			got, err := s.Get(ctx, id)
+			must(t, err, name+": Get")
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: Get = %+v, want %+v", name, got, want)
+			}
+		}
+
+		const unknown = domain.TraceID("kaidoku-contract-unknown")
+		expectErrorIs(t, f.Store.AppendLoss(ctx, unknown, losses[0]), domain.ErrNotFound, "AppendLoss to an unknown trace")
+		expectErrorIs(t, f.Store.AppendLoss(ctx, id, losses[0]), domain.ErrTraceFinished, "AppendLoss after Finish")
+	})
+
 	t.Run("ListOrderAndFilter", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
@@ -349,6 +391,15 @@ func sampleResult(steps []domain.Step) domain.TraceResult {
 			Runs: []domain.OverheadRun{{WithTracing: 1500 * time.Millisecond, WithoutTracing: 200 * time.Millisecond}},
 		},
 		FinishedAt: sampleTime(0).Add(time.Second),
+	}
+}
+
+// sampleLosses は、ステップ（sampleSteps）ともアクセス（sampleAccesses）とも重ならない ID の、2つの捨てた数の
+// 知らせを返す。2つ目は時刻の古いものにして、足した順に返すことを確かめる。
+func sampleLosses() []domain.TraceLoss {
+	return []domain.TraceLoss{
+		{ID: "lost-1", Lost: domain.LostEvents{Component: "kube-apiserver", Time: sampleTime(2), Count: 7}},
+		{ID: "lost-2", Lost: domain.LostEvents{Component: "kube-proxy-0", Time: sampleTime(1), Count: 1}},
 	}
 }
 

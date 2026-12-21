@@ -136,35 +136,33 @@ func TestTraceValidate(t *testing.T) {
 	}
 }
 
-func TestTraceValidateLost(t *testing.T) {
-	steps := []domain.Step{{ID: "a"}, {ID: "b"}, {ID: "lost", Lost: 3}}
+func TestTraceValidateLosses(t *testing.T) {
+	steps := []domain.Step{{ID: "a"}, {ID: "b"}}
+	accesses := []domain.TraceAccess{{ID: "x"}}
+	losses := []domain.TraceLoss{{ID: "lost", Lost: domain.LostEvents{Component: "kcm", Count: 3}}}
 	key := domain.CorrelationKey{Kind: domain.KeyAuditID, Value: "x"}
 	basis := []domain.CorrelationKey{key}
 	cases := []struct {
-		name   string
-		result *domain.TraceResult
-		ok     bool
+		name     string
+		accesses []domain.TraceAccess
+		losses   []domain.TraceLoss
+		result   *domain.TraceResult
+		ok       bool
 	}{
-		{"lost step is uncorrelated", &domain.TraceResult{
-			Links:        []domain.Link{{From: "a", To: "b", Basis: basis}},
-			Uncorrelated: []domain.StepID{"lost"},
-		}, true},
-		{"lost step is not uncorrelated", &domain.TraceResult{
+		{"lost events stay out of the result", nil, losses, &domain.TraceResult{
 			Links: []domain.Link{{From: "a", To: "b", Basis: basis}},
-		}, false},
-		{"link to lost step", &domain.TraceResult{
-			Links:        []domain.Link{{From: "a", To: "lost", Basis: basis}},
-			Uncorrelated: []domain.StepID{"lost"},
-		}, false},
-		{"merge of lost step", &domain.TraceResult{
-			Merges:       []domain.MergeGroup{{Steps: []domain.StepID{"a", "lost"}, Key: key}},
-			Uncorrelated: []domain.StepID{"lost"},
-		}, false},
-		{"lost step is unrelated", &domain.TraceResult{Uncorrelated: []domain.StepID{"lost"}, Unrelated: []domain.StepID{"lost"}}, false},
+		}, true},
+		{"link to lost events", nil, losses, &domain.TraceResult{Links: []domain.Link{{From: "a", To: "lost", Basis: basis}}}, false},
+		{"merge of lost events", nil, losses, &domain.TraceResult{Merges: []domain.MergeGroup{{Steps: []domain.StepID{"a", "lost"}, Key: key}}}, false},
+		{"lost events are uncorrelated", nil, losses, &domain.TraceResult{Uncorrelated: []domain.StepID{"lost"}}, false},
+		{"lost events are unrelated", nil, losses, &domain.TraceResult{Unrelated: []domain.StepID{"lost"}}, false},
+		{"lost events share an ID with a step", nil, []domain.TraceLoss{{ID: "a"}}, &domain.TraceResult{}, false},
+		{"lost events share an ID with an access", accesses, []domain.TraceLoss{{ID: "x"}}, &domain.TraceResult{}, false},
+		{"lost events share an ID with each other", nil, append(slices.Clone(losses), losses...), &domain.TraceResult{}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			err := domain.Trace{Steps: steps, Result: c.result}.Validate()
+			err := domain.Trace{Steps: steps, Accesses: c.accesses, Losses: c.losses, Result: c.result}.Validate()
 			if (err == nil) != c.ok {
 				t.Errorf("Validate = %v, want ok=%v", err, c.ok)
 			}
@@ -246,11 +244,6 @@ func TestTraceRepetitions(t *testing.T) {
 		{"same point with other keys is not a repetition", []domain.Step{schedule("a", "default/web-1"), schedule("b", "default/web-2"), schedule("c", "default/web-3")}, nil},
 		{"steps without a workqueue key are not counted", []domain.Step{put("a"), put("b"), put("c")}, nil},
 		{"same probe in another component is another point", []domain.Step{sync("a", "k"), {ID: "b", Component: "kube-scheduler", Probe: "sync", Keys: []domain.CorrelationKey{{Kind: domain.KeyWorkqueueKey, Value: "k"}}}}, nil},
-		{
-			"lost steps are not counted",
-			[]domain.Step{{ID: "a", Component: "kube-controller-manager", Probe: "sync", Lost: 3, Keys: sync("", "k").Keys}, sync("b", "k")},
-			nil,
-		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

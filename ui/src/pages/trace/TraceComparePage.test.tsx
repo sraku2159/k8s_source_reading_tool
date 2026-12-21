@@ -49,7 +49,8 @@ function deploymentTrace(
       kind: "scheduler-binder-bind",
       function: "Bind",
     })),
-    { component: "etcd", lost: 2n },
+    // 関連付けられなかった処理（比べない）。
+    { component: "etcd", kind: "etcd-compact", function: "compact" },
   ].map((s, i) => ({ ...s, id: `${id}-s${i + 1}` }));
   return {
     id,
@@ -108,11 +109,7 @@ describe("TraceComparePage", () => {
       [kcm, "pod-create", "2", "3", "数が違う"],
       [scheduler, "scheduler-binder-bind", "2", "3", "数が違う"],
     ]);
-    expect(
-      screen.getByText(
-        /関係しない処理、関連付けられなかった処理と、取りこぼしたイベント（A 1 件、B 1 件）は比べません/,
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText(/関係しない処理と関連付けられなかった処理（A 1 件、B 1 件）は比べません/)).toBeTruthy();
 
     // 違うステップだけを、A と B を横に並べて出す。
     const differing = screen.getByRole("region", { name: "違うステップ" });

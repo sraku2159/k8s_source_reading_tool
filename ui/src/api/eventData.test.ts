@@ -4,6 +4,7 @@ import {
   ClusterProgressSchema,
   ComponentStateSchema,
   CurrentPositionSchema,
+  TraceLossSchema,
   TraceStepSchema,
 } from "../gen/ui/v1/ui_pb";
 import { decodeEventData, isEventKind } from "./eventData";
@@ -31,10 +32,19 @@ describe("decodeEventData", () => {
   it("reads trace-step into TraceStep with its step", () => {
     const json = toJsonString(
       TraceStepSchema,
-      create(TraceStepSchema, { traceId: "t1", step: { id: "s1", component: "etcd", lost: 2n } }),
+      create(TraceStepSchema, { traceId: "t1", step: { id: "s1", component: "etcd", function: "put" } }),
     );
     const got = decodeEventData("trace-step", json);
-    expect(got.ok && [got.value.traceId, got.value.step?.id, got.value.step?.lost]).toEqual(["t1", "s1", 2n]);
+    expect(got.ok && [got.value.traceId, got.value.step?.id, got.value.step?.function]).toEqual(["t1", "s1", "put"]);
+  });
+
+  it("reads trace-loss into TraceLoss with its lost events", () => {
+    const json = toJsonString(
+      TraceLossSchema,
+      create(TraceLossSchema, { traceId: "t1", loss: { id: "s2", component: "etcd", count: 2n } }),
+    );
+    const got = decodeEventData("trace-loss", json);
+    expect(got.ok && [got.value.traceId, got.value.loss?.id, got.value.loss?.count]).toEqual(["t1", "s2", 2n]);
   });
 
   it("reads current-position into CurrentPosition", () => {

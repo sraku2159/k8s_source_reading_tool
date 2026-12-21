@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"fmt"
 	"time"
 )
@@ -77,9 +78,6 @@ type Step struct {
 	Time      time.Time
 	Stack     []Frame
 	Keys      []CorrelationKey
-	// Lost が 0 より大きいとき、このステップは観測の代わりに、この位置で追跡の方式が捨てたイベントの数を表す
-	// （追跡か接続の観測が流した LostEvents）。ID、Component、Time だけを持つ。関連付けにもまとまりにも入れず、TraceResult.Uncorrelated に入れる。
-	Lost int
 }
 
 // StepValues はステップのスタックの各フレームの値。Step.Stack と同じ順に並べる。
@@ -105,8 +103,8 @@ type MergeGroup struct {
 type TraceResult struct {
 	Links  []Link
 	Merges []MergeGroup
-	// Uncorrelated は「関連付けられなかった処理」に出すステップ。関連付けにもまとまりにも入らないステップと、
-	// 捨てたイベントのステップ（Step.Lost）を入れる。送信したデータに関係する処理に絞ったときは、関係するが、
+	// Uncorrelated は「関連付けられなかった処理」に出すステップ。関連付けにもまとまりにも入らないステップを入れる。
+	// 捨てた数の知らせ（Trace.Losses）は入れない。送信したデータに関係する処理に絞ったときは、関係するが、
 	// 送信したオブジェクトを起点にたどれなかったステップも入れる（観測する箇所を外して鎖が切れたときなど。
 	// その場合は関連付けやまとまりにも入っていることがある）。
 	Uncorrelated []StepID
@@ -156,6 +154,15 @@ type TraceAccess struct {
 	Access Access
 }
 
+// TraceLoss は、トレースの中の捨てた数の知らせ（LostEvents）。追跡の方式か接続の観測が、読み手の遅れで溜めきれずに
+// 捨てたイベントの数を表す（docs/decisions/0032-lost-events-sum-type.md）。観測ではないので、ステップとは別の型で
+// 持つ。ID はステップと同じ StepID の空間に置き、記録した位置を残す。関連付け、まとまり、TraceResult.Uncorrelated、
+// TraceResult.Unrelated からは指さない。ステップと同じ時間の軸に並べて表示する。
+type TraceLoss struct {
+	ID   StepID
+	Lost LostEvents
+}
+
 // Trace は保存したトレース。Result が nil のトレースは記録の途中。
 type Trace struct {
 	ID     TraceID
@@ -167,7 +174,9 @@ type Trace struct {
 	Restarts []RestartMark
 	// Accesses は、記録の途中に観測した Service へのアクセス。足した順に並べる。
 	Accesses []TraceAccess
-	Result   *TraceResult
+	// Losses は、記録の途中に届いた捨てた数の知らせ。足した順に並べる。
+	Losses []TraceLoss
+	Result *TraceResult
 }
 
 // TraceSummary はトレースの一覧に出す要約。
@@ -220,38 +229,33 @@ func (t Trace) Summarize() TraceSummary {
 }
 
 // Validate は、トレースの関連付けがステップと矛盾しないかを確かめる。
-// ステップとアクセス（Accesses）は同じ ID の空間に置くので、どちらから指してもよく、ID が重なれば誤りとする。
-// 根拠のない関連付け、存在しないステップへの参照、2つ未満のステップのまとまりを誤りとする。
-// 捨てたイベントのステップ（Step.Lost）を関連付けやまとまりに入れること、Uncorrelated に入れないことも誤りとする。
-// Unrelated の存在しないステップへの参照と、Uncorrelated と Unrelated の両方に入ったステップも誤りとする
-// （捨てたイベントのステップは Uncorrelated に入るので、Unrelated には入らない）。
+// ステップ、アクセス（Accesses）、捨てた数の知らせ（Losses）は同じ ID の空間に置くので、ID が重なれば誤りとする。
+// 関連付け、まとまり、Uncorrelated、Unrelated は、ステップとアクセスを指せ、捨てた数の知らせを指せない。
+// 根拠のない関連付け、存在しないステップへの参照、2つ未満のステップのまとまり、Uncorrelated と Unrelated の両方に
+// 入ったステップも誤りとする。
 func (t Trace) Validate() error {
 	if t.Result == nil {
 		return nil
 	}
-	ids := make(map[StepID]bool, len(t.Steps)+len(t.Accesses))
-	lost := map[StepID]bool{}
-	for _, s := range t.Steps {
-		ids[s.ID] = true
-		if s.Lost > 0 {
-			lost[s.ID] = true
-		}
+	ids, losses, err := t.idSpace()
+	if err != nil {
+		return err
 	}
-	for _, a := range t.Accesses {
-		if ids[a.ID] {
-			return fmt.Errorf("access %s has the same ID as another step or access", a.ID)
+	refer := func(id StepID) error {
+		switch {
+		case losses[id]:
+			return fmt.Errorf("refers to the lost events %s", id)
+		case !ids[id]:
+			return fmt.Errorf("refers to an unknown step %s", id)
 		}
-		ids[a.ID] = true
+		return nil
 	}
 	for _, l := range t.Result.Links {
 		if len(l.Basis) == 0 {
 			return fmt.Errorf("link %s -> %s has no basis", l.From, l.To)
 		}
-		if !ids[l.From] || !ids[l.To] {
-			return fmt.Errorf("link %s -> %s refers to an unknown step", l.From, l.To)
-		}
-		if lost[l.From] || lost[l.To] {
-			return fmt.Errorf("link %s -> %s refers to a lost step", l.From, l.To)
+		if err := cmp.Or(refer(l.From), refer(l.To)); err != nil {
+			return fmt.Errorf("link %s -> %s %w", l.From, l.To, err)
 		}
 	}
 	for _, m := range t.Result.Merges {
@@ -259,38 +263,49 @@ func (t Trace) Validate() error {
 			return fmt.Errorf("merge group with key %v has fewer than 2 steps", m.Key)
 		}
 		for _, id := range m.Steps {
-			if !ids[id] {
-				return fmt.Errorf("merge group refers to an unknown step %s", id)
+			if err := refer(id); err != nil {
+				return fmt.Errorf("merge group %w", err)
 			}
-			if lost[id] {
-				return fmt.Errorf("merge group refers to a lost step %s", id)
-			}
-		}
-	}
-	for _, id := range t.Result.Uncorrelated {
-		if !ids[id] {
-			return fmt.Errorf("uncorrelated list refers to an unknown step %s", id)
-		}
-		delete(lost, id)
-	}
-	for _, s := range t.Steps {
-		if lost[s.ID] {
-			return fmt.Errorf("lost step %s is not in the uncorrelated list", s.ID)
 		}
 	}
 	uncorrelated := make(map[StepID]bool, len(t.Result.Uncorrelated))
 	for _, id := range t.Result.Uncorrelated {
+		if err := refer(id); err != nil {
+			return fmt.Errorf("uncorrelated list %w", err)
+		}
 		uncorrelated[id] = true
 	}
 	for _, id := range t.Result.Unrelated {
-		if !ids[id] {
-			return fmt.Errorf("unrelated list refers to an unknown step %s", id)
+		if err := refer(id); err != nil {
+			return fmt.Errorf("unrelated list %w", err)
 		}
 		if uncorrelated[id] {
 			return fmt.Errorf("step %s is in both the uncorrelated and the unrelated lists", id)
 		}
 	}
 	return nil
+}
+
+// idSpace は、関連付けから指せる ID（ステップとアクセス）と、捨てた数の知らせの ID を返す。ID が重なれば誤りを返す。
+func (t Trace) idSpace() (ids, losses map[StepID]bool, err error) {
+	ids = make(map[StepID]bool, len(t.Steps)+len(t.Accesses))
+	for _, s := range t.Steps {
+		ids[s.ID] = true
+	}
+	for _, a := range t.Accesses {
+		if ids[a.ID] {
+			return nil, nil, fmt.Errorf("access %s has the same ID as another step or access", a.ID)
+		}
+		ids[a.ID] = true
+	}
+	losses = make(map[StepID]bool, len(t.Losses))
+	for _, l := range t.Losses {
+		if ids[l.ID] || losses[l.ID] {
+			return nil, nil, fmt.Errorf("lost events %s have the same ID as another step, access or lost events", l.ID)
+		}
+		losses[l.ID] = true
+	}
+	return ids, losses, nil
 }
 
 // Repetition は、同じ観測する箇所（コンポーネントと Probe）を、同じ workqueue のキーについて2回以上通ったステップの組。
@@ -306,8 +321,7 @@ type Repetition struct {
 
 // Repetitions は、同じ観測する箇所を同じ workqueue のキーについて2回以上通ったステップの組を、組の最初の
 // ステップの順に返す。同じ箇所でも別のキー（別の対象）の処理は繰り返しではないので、キーごとに組を分ける。
-// workqueue のキーを持たないステップ（kube-apiserver の書き込みや etcd の put など）と、捨てたイベントの
-// ステップ（Step.Lost）は数えない。
+// workqueue のキーを持たないステップ（kube-apiserver の書き込みや etcd の put など）は数えない。
 func (t Trace) Repetitions() []Repetition {
 	type point struct {
 		component ComponentName
@@ -318,7 +332,7 @@ func (t Trace) Repetitions() []Repetition {
 	var groups []Repetition
 	for _, s := range t.Steps {
 		key, ok := s.Key(KeyWorkqueueKey)
-		if s.Lost > 0 || !ok {
+		if !ok {
 			continue
 		}
 		p := point{s.Component, s.Probe, key}

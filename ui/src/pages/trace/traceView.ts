@@ -1,7 +1,7 @@
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { Code } from "@connectrpc/connect";
 import { failureMessage } from "../../api/failure";
-import type { Access, CorrelationKey, Step } from "../../gen/trace/v1/trace_pb";
+import type { Access, CorrelationKey, Loss, Step } from "../../gen/trace/v1/trace_pb";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 
 /** workqueue などで1回の処理にまとまったステップの組の中の1つであること。group は組の番号（1から）。 */
@@ -48,7 +48,7 @@ export interface TraceView {
   rows: StepRow[];
   merges: MergeSummary[];
   repetitions: RepetitionSummary[];
-  /** 関連付けられなかった処理（捨てたイベントを含む）。記録した順。トレースの最後に出す。 */
+  /** 関連付けられなかった処理。記録した順。トレースの最後に出す。 */
   unmatched: StepRow[];
   /** 送信したデータに関係しないとみなしたステップの数（出すかどうかによらない）。 */
   unrelatedCount: number;
@@ -136,12 +136,14 @@ export function buildTraceView(trace: Trace, { showUnrelated = false }: TraceVie
   };
 }
 
-/** ステップで何をしたかの短い説明。捨てたイベントのステップは、捨てた数を出す。 */
+/** ステップで何をしたかの短い説明。 */
 export function describeStep(step: Step): string {
-  if (step.lost > 0n) {
-    return `取りこぼしたイベント ${step.lost} 件`;
-  }
   return step.function || step.probe || step.kind;
+}
+
+/** 捨てた数の知らせの説明（例: 取りこぼしたイベント 4 件）。 */
+export function describeLoss(loss: Loss): string {
+  return `取りこぼしたイベント ${loss.count} 件`;
 }
 
 /** 関連付けのキーの表示（例: workqueue-key=default/web）。 */
@@ -199,15 +201,23 @@ export type SnapshotLine = { kind: "snapshot"; mark: SnapshotMarkRow };
 export type RestartLine = { kind: "restart"; mark: RestartMarkRow };
 /** 記録の途中に観測した Service へのアクセス（Trace.accesses、docs/decisions/0030-service-access-events.md）。 */
 export type AccessLine = { kind: "access"; access: Access; unrelated?: boolean };
+/**
+ * 記録の途中に追跡の方式か接続の観測が溜めきれずに捨てたイベントの数（Trace.losses、
+ * docs/decisions/0032-lost-events-sum-type.md）。
+ */
+export type LossLine = { kind: "loss"; loss: Loss };
 /** ステップの並びに差し込むもの。ソースの位置を持たず、時刻だけで並ぶ。 */
-export type MarkLine = SnapshotLine | RestartLine | AccessLine;
-/** ステップの並びの1行。ステップか、スナップショットのマークか、起動し直したマークか、アクセス。 */
+export type MarkLine = SnapshotLine | RestartLine | AccessLine | LossLine;
+/** ステップの並びの1行。ステップか、スナップショットのマークか、起動し直したマークか、アクセスか、捨てた数の知らせ。 */
 export type TraceLine = StepLine | MarkLine;
 
 /** 時刻をナノ秒にしたもの（比べるため）。 */
 const toNanos = (t: Timestamp): bigint => t.seconds * 1_000_000_000n + BigInt(t.nanos);
 
-/** マークの時刻（スナップショットは取った時刻、起動し直しは起動し直した時刻、アクセスは観測した時刻）。 */
+/**
+ * マークの時刻（スナップショットは取った時刻、起動し直しは起動し直した時刻、アクセスは観測した時刻、捨てた数の知らせは
+ * 知らせを作った時刻）。
+ */
 function markTime(line: MarkLine): Timestamp | undefined {
   switch (line.kind) {
     case "snapshot":
@@ -216,6 +226,8 @@ function markTime(line: MarkLine): Timestamp | undefined {
       return line.mark.at;
     case "access":
       return line.access.time;
+    case "loss":
+      return line.loss.time;
   }
 }
 
@@ -262,18 +274,21 @@ export function interleaveSnapshots(
 }
 
 /**
- * スナップショットのマーク、起動し直したマーク、アクセスを、時刻の順に1つの並びにする。時刻の同じものと時刻のない
- * ものは、スナップショット、起動し直し、アクセスの順で、それぞれ渡された順を保つ（時刻のないものは最後）。
+ * スナップショットのマーク、起動し直したマーク、アクセス、捨てた数の知らせを、時刻の順に1つの並びにする。時刻の
+ * 同じものと時刻のないものは、スナップショット、起動し直し、アクセス、捨てた数の知らせの順で、それぞれ渡された順を
+ * 保つ（時刻のないものは最後）。
  */
 export function mergeMarks(
   snapshots: readonly SnapshotMarkRow[],
   restarts: readonly RestartMarkRow[],
   accesses: readonly AccessRow[] = [],
+  losses: readonly Loss[] = [],
 ): MarkLine[] {
   const lines: MarkLine[] = [
     ...snapshots.map((mark): MarkLine => ({ kind: "snapshot", mark })),
     ...restarts.map((mark): MarkLine => ({ kind: "restart", mark })),
     ...accesses.map((row): MarkLine => ({ kind: "access", ...row })),
+    ...losses.map((loss): MarkLine => ({ kind: "loss", loss })),
   ];
   const key = (l: MarkLine): bigint | undefined => {
     const t = markTime(l);

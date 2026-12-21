@@ -17,7 +17,6 @@ export interface StepJson {
   function?: string;
   goroutine?: string;
   keys?: KeyJson[];
-  lost?: string;
 }
 
 /** ステップどうしの関連付け（kaidoku.trace.v1.Link の JSON）。 */
@@ -163,15 +162,13 @@ export const notComparedKinds: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * 比べるステップ。関係しない処理（GetTrace がデフォルトで除く）、関連付けられなかった処理、捨てたイベントを除く
- * （画面の比較 ui/src/pages/trace/compare.ts と同じ）。
+ * 比べるステップ。関係しない処理（GetTrace がデフォルトで除く）と関連付けられなかった処理を除く（画面の比較
+ * ui/src/pages/trace/compare.ts と同じ）。取りこぼしたイベントの数（Trace.losses）はステップではないので入らない。
  */
 function comparableSteps(trace: TraceJson): StepJson[] {
   const unrelated = new Set(trace.result?.unrelated ?? []);
   const uncorrelated = new Set(trace.result?.uncorrelated ?? []);
-  return (trace.steps ?? []).filter(
-    (s) => !unrelated.has(s.id) && !uncorrelated.has(s.id) && (s.lost === undefined || s.lost === "0"),
-  );
+  return (trace.steps ?? []).filter((s) => !unrelated.has(s.id) && !uncorrelated.has(s.id));
 }
 
 /**

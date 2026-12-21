@@ -13,9 +13,11 @@
 //	                     ないトレースは、起動し直した印がないものとして読む）
 //	    accesses.jsonl   1行に1つの domain.TraceAccess。AppendAccess のたびに末尾に足す（版 4 のうちにあとから足した。
 //	                     ないトレースは、アクセスがないものとして読む）
+//	    losses.jsonl     1行に1つの domain.TraceLoss。AppendLoss のたびに末尾に足す（版 5 から。版 4 までは、捨てた数を
+//	                     steps.jsonl に捨てた数のステップとして書いていたので、読むときに domain.Trace.Losses に移す）
 //	    result.json      domain.TraceResult。Finish のときに1回だけ書く。このファイルがあれば完了している
 //
-// 中身は api/trace/v1/trace.proto のメッセージを protobuf の JSON の形（protojson）で書く（版 4、
+// 中身は api/trace/v1/trace.proto のメッセージを protobuf の JSON の形（protojson）で書く（版 5、
 // docs/decisions/0012-portable-formats.md の決めたこと5）。ほかの言語でも、この定義から読める。
 //
 // 壊れたトレースを残さないために、次のように書く。
@@ -60,7 +62,7 @@ import (
 
 const (
 	formatName    = "kaidoku-dev/trace"
-	formatVersion = 4
+	formatVersion = 5
 
 	metaFile     = "meta.json"
 	stepsFile    = "steps.jsonl"
@@ -68,6 +70,7 @@ const (
 	marksFile    = "snapshots.jsonl"
 	restartsFile = "restarts.jsonl"
 	accessesFile = "accesses.jsonl"
+	lossesFile   = "losses.jsonl"
 	resultFile   = "result.json"
 
 	// maxIDLen は、受け付ける ID の長さの上限。ディレクトリの名前に使うので、ファイルシステムの上限より短くする。
@@ -150,7 +153,7 @@ func (s *Store) Create(ctx context.Context, header domain.TraceHeader) (domain.T
 			os.RemoveAll(tmp)
 		}
 	}()
-	for _, name := range []string{stepsFile, valuesFile, marksFile, restartsFile, accessesFile} {
+	for _, name := range []string{stepsFile, valuesFile, marksFile, restartsFile, accessesFile, lossesFile} {
 		if err := os.WriteFile(filepath.Join(tmp, name), nil, 0o600); err != nil {
 			return "", fmt.Errorf("file trace store: create: %w", err)
 		}
@@ -284,35 +287,27 @@ func (s *Store) AppendStep(ctx context.Context, id domain.TraceID, step domain.S
 
 // AppendSnapshot は port.TraceStore を満たす。
 func (s *Store) AppendSnapshot(ctx context.Context, id domain.TraceID, mark domain.SnapshotMark) error {
-	line, err := marshalLine(traceproto.SnapshotMarkToProto(mark))
-	if err != nil {
-		return fmt.Errorf("file trace store: trace %q: encode snapshot mark: %w", id, err)
-	}
-	unlock, err := s.lockForWrite(ctx, id)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	if err := appendLine(filepath.Join(s.dir(id), marksFile), line); err != nil {
-		return fmt.Errorf("file trace store: trace %q: append snapshot mark: %w", id, err)
-	}
-	return nil
+	return s.appendMessage(ctx, id, marksFile, "snapshot mark", traceproto.SnapshotMarkToProto(mark))
 }
 
-// AppendRestart は port.TraceStore を満たす。restarts.jsonl を足す前に作った版 4 のトレースには、ここで
-// 空のファイルを作ってから書く。
+// AppendRestart は port.TraceStore を満たす。
 func (s *Store) AppendRestart(ctx context.Context, id domain.TraceID, mark domain.RestartMark) error {
-	return s.appendLateFile(ctx, id, restartsFile, "restart mark", traceproto.RestartMarkToProto(mark))
+	return s.appendMessage(ctx, id, restartsFile, "restart mark", traceproto.RestartMarkToProto(mark))
 }
 
-// AppendAccess は port.TraceStore を満たす。accesses.jsonl を足す前に作った版 4 のトレースには、ここで
-// 空のファイルを作ってから書く。
+// AppendAccess は port.TraceStore を満たす。
 func (s *Store) AppendAccess(ctx context.Context, id domain.TraceID, access domain.TraceAccess) error {
-	return s.appendLateFile(ctx, id, accessesFile, "access", traceproto.AccessToProto(access))
+	return s.appendMessage(ctx, id, accessesFile, "access", traceproto.AccessToProto(access))
 }
 
-// appendLateFile は、版 4 のうちにあとから足した .jsonl（name）に msg の1行を足す。ファイルがなければ空で作る。
-func (s *Store) appendLateFile(ctx context.Context, id domain.TraceID, name, what string, msg proto.Message) error {
+// AppendLoss は port.TraceStore を満たす。
+func (s *Store) AppendLoss(ctx context.Context, id domain.TraceID, loss domain.TraceLoss) error {
+	return s.appendMessage(ctx, id, lossesFile, "lost events", traceproto.LossToProto(loss))
+}
+
+// appendMessage は、.jsonl（name）に msg の1行を足す。書けるのは formatVersion のトレースだけで、そのファイルは
+// Create のときにどれも空で作る。
+func (s *Store) appendMessage(ctx context.Context, id domain.TraceID, name, what string, msg proto.Message) error {
 	line, err := marshalLine(msg)
 	if err != nil {
 		return fmt.Errorf("file trace store: trace %q: encode %s: %w", id, what, err)
@@ -322,11 +317,7 @@ func (s *Store) appendLateFile(ctx context.Context, id domain.TraceID, name, wha
 		return err
 	}
 	defer unlock()
-	path := filepath.Join(s.dir(id), name)
-	if err := createIfMissing(path); err != nil {
-		return fmt.Errorf("file trace store: trace %q: create %s: %w", id, name, err)
-	}
-	if err := appendLine(path, line); err != nil {
+	if err := appendLine(filepath.Join(s.dir(id), name), line); err != nil {
 		return fmt.Errorf("file trace store: trace %q: append %s: %w", id, what, err)
 	}
 	return nil
@@ -358,11 +349,11 @@ func (s *Store) Get(ctx context.Context, id domain.TraceID) (domain.Trace, error
 	if err != nil {
 		return domain.Trace{}, err
 	}
-	t := l.trace
-	if t.Steps, err = decodeLines(l.steps, l.codec.step); err != nil {
+	stored, err := decodeLines(l.steps, l.codec.step)
+	if err != nil {
 		return domain.Trace{}, fmt.Errorf("file trace store: trace %q: %s %w", id, stepsFile, err)
 	}
-	return t, nil
+	return withStoredSteps(l.trace, stored), nil
 }
 
 // decodeLines は、.jsonl の行を decode で読む。誤りには、何行目かを付ける。
@@ -434,6 +425,15 @@ func (s *Store) load(id domain.TraceID) (loaded, error) {
 			return loaded{}, fmt.Errorf("file trace store: trace %q: %s %w", id, accessesFile, err)
 		}
 	}
+	if c.loss != nil {
+		lines, err := readLines(filepath.Join(s.dir(id), lossesFile))
+		if err != nil {
+			return loaded{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
+		}
+		if t.Losses, err = decodeLines(lines, c.loss); err != nil {
+			return loaded{}, fmt.Errorf("file trace store: trace %q: %s %w", id, lossesFile, err)
+		}
+	}
 	lines, err := readLines(filepath.Join(s.dir(id), stepsFile))
 	if err != nil {
 		return loaded{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
@@ -471,7 +471,7 @@ func (s *Store) List(ctx context.Context, filter domain.TraceFilter) ([]domain.T
 		if err != nil {
 			return nil, err
 		}
-		// ステップは解釈せずに行を数える。
+		// ステップは解釈せずに行を数える（版 4 までの捨てた数のステップも数える）。
 		sum := l.trace.Summarize()
 		sum.StepCount = len(l.steps)
 		if filter.Matches(sum) {
@@ -540,7 +540,7 @@ func readLines(path string) ([][]byte, error) {
 	return bytes.Split(data[:end], []byte{'\n'}), nil
 }
 
-// encodeMeta は、meta.json の中身を版 4 の形で作る。
+// encodeMeta は、meta.json の中身を formatVersion の形で作る。
 func encodeMeta(m meta) ([]byte, error) {
 	p, err := metaToProto(m)
 	if err != nil {

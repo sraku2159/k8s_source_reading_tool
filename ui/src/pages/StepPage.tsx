@@ -110,10 +110,8 @@ function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
     values.state === "loaded" ? frameValuesAt(values.values, stackIndex(flow.depth, step.stack.length)) : undefined;
   return (
     <StepSection label="関数の流れ">
-      {step.lost > 0n || blocks.length === 0 ? null : <ValuesNote values={values} />}
-      {step.lost > 0n ? (
-        <Text size="sm">取りこぼしたイベントのステップには、スタックがありません。</Text>
-      ) : blocks.length === 0 ? (
+      {blocks.length === 0 ? null : <ValuesNote values={values} />}
+      {blocks.length === 0 ? (
         <Text size="sm">スタックがありません。</Text>
       ) : (
         <ol aria-label="呼び出し元から順の関数" style={frameListStyle}>

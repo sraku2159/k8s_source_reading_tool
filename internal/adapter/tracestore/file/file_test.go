@@ -41,9 +41,9 @@ func TestContract(t *testing.T) {
 	})
 }
 
-// TestRestartsBeforeTheFileExisted は、restarts.jsonl を足す前に作った版 4 のトレース（ファイルがない）を、
-// 起動し直した印がないものとして読み、記録の途中なら印を足せることを確かめる。
-func TestRestartsBeforeTheFileExisted(t *testing.T) {
+// TestVersion4WithoutLateFiles は、restarts.jsonl と accesses.jsonl を足す前に作った版 4 のトレース（ファイルが
+// ない）を、起動し直した印とアクセスがないものとして読み、書き足せないことを確かめる。
+func TestVersion4WithoutLateFiles(t *testing.T) {
 	ctx := t.Context()
 	s := newStore(t, t.TempDir())
 	header, steps, values, _ := sampleTrace()
@@ -52,40 +52,34 @@ func TestRestartsBeforeTheFileExisted(t *testing.T) {
 		t.Fatal(err)
 	}
 	must(t, s.AppendStep(ctx, id, steps[0], values[0]))
-	must(t, os.Remove(filepath.Join(s.dir(id), restartsFile)))
+	for _, name := range []string{restartsFile, accessesFile, lossesFile} {
+		must(t, os.Remove(filepath.Join(s.dir(id), name)))
+	}
+	setFormatVersion(t, filepath.Join(s.dir(id), metaFile), 4)
 
 	got, err := s.Get(ctx, id)
-	if err != nil || got.Restarts != nil {
-		t.Fatalf("Get without restarts.jsonl = %+v, %v, want no restart marks", got.Restarts, err)
+	if err != nil || got.Restarts != nil || got.Accesses != nil || len(got.Steps) != 1 {
+		t.Fatalf("Get of version 4 without the files = %+v, %v, want one step and no restart marks or accesses", got, err)
 	}
-	must(t, s.AppendRestart(ctx, id, sampleRestarts()[0]))
-	got, err = s.Get(ctx, id)
-	if err != nil || !reflect.DeepEqual(got.Restarts, sampleRestarts()) {
-		t.Errorf("Get after AppendRestart = %+v, %v, want %+v", got.Restarts, err, sampleRestarts())
+	if err := s.AppendRestart(ctx, id, sampleRestarts()[0]); !errors.Is(err, domain.ErrTraceFinished) {
+		t.Errorf("AppendRestart to version 4 = %v, want ErrTraceFinished", err)
 	}
 }
 
-// TestAccessesBeforeTheFileExisted は、accesses.jsonl を足す前に作った版 4 のトレースを、アクセスがないものとして
-// 読み、記録の途中ならアクセスを足せることを確かめる。
-func TestAccessesBeforeTheFileExisted(t *testing.T) {
-	ctx := t.Context()
-	s := newStore(t, t.TempDir())
-	header, steps, values, _ := sampleTrace()
-	id, err := s.Create(ctx, header)
+// setFormatVersion は、meta.json の形式の版を version に書き換える。
+func setFormatVersion(t *testing.T, path string, version int) {
+	t.Helper()
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	must(t, s.AppendStep(ctx, id, steps[0], values[0]))
-	must(t, os.Remove(filepath.Join(s.dir(id), accessesFile)))
-
-	got, err := s.Get(ctx, id)
-	if err != nil || got.Accesses != nil {
-		t.Fatalf("Get without accesses.jsonl = %+v, %v, want no accesses", got.Accesses, err)
+	cur := fmt.Sprintf(`"version": %d`, formatVersion)
+	if !strings.Contains(string(data), cur) {
+		t.Fatalf("meta.json has no %s", cur)
 	}
-	must(t, s.AppendAccess(ctx, id, sampleAccesses()[0]))
-	got, err = s.Get(ctx, id)
-	if err != nil || !reflect.DeepEqual(got.Accesses, sampleAccesses()) {
-		t.Errorf("Get after AppendAccess = %+v, %v, want %+v", got.Accesses, err, sampleAccesses())
+	data = []byte(strings.Replace(string(data), cur, fmt.Sprintf(`"version": %d`, version), 1))
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -170,6 +164,14 @@ func sampleAccesses() []domain.TraceAccess {
 	}}
 }
 
+// sampleLosses は、sampleTrace の1つ目のステップのあとに届いた捨てた数の知らせ。
+func sampleLosses() []domain.TraceLoss {
+	return []domain.TraceLoss{{
+		ID:   "l1",
+		Lost: domain.LostEvents{Component: "kube-apiserver", Time: time.Date(2026, 12, 6, 10, 0, 0, 900_000_000, time.UTC), Count: 7},
+	}}
+}
+
 func record(t *testing.T, s *Store) domain.TraceID {
 	t.Helper()
 	ctx := context.Background()
@@ -198,6 +200,11 @@ func record(t *testing.T, s *Store) domain.TraceID {
 					t.Fatal(err)
 				}
 			}
+			for _, l := range sampleLosses() {
+				if err := s.AppendLoss(ctx, id, l); err != nil {
+					t.Fatal(err)
+				}
+			}
 		}
 	}
 	if err := s.Finish(ctx, id, result); err != nil {
@@ -214,7 +221,7 @@ func TestGoldenFormat(t *testing.T) {
 	s := newStore(t, t.TempDir())
 	s.now = func() time.Time { return time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC) }
 	id := record(t, s)
-	for _, name := range []string{metaFile, stepsFile, valuesFile, marksFile, restartsFile, accessesFile, resultFile} {
+	for _, name := range []string{metaFile, stepsFile, valuesFile, marksFile, restartsFile, accessesFile, lossesFile, resultFile} {
 		got, err := os.ReadFile(filepath.Join(s.dir(id), name))
 		if err != nil {
 			t.Fatal(err)
@@ -244,13 +251,39 @@ func TestGoldenFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := domain.Trace{ID: goldenID, Header: header, Steps: steps, Snapshots: sampleMarks(), Restarts: sampleRestarts(), Accesses: sampleAccesses(), Result: &result}
+	want := domain.Trace{ID: goldenID, Header: header, Steps: steps, Snapshots: sampleMarks(), Restarts: sampleRestarts(), Accesses: sampleAccesses(), Losses: sampleLosses(), Result: &result}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Get(golden) = %+v, want %+v", got, want)
 	}
 	v, err := r.LoadValues(context.Background(), goldenID, "s2")
 	if err != nil || !reflect.DeepEqual(v, values[1]) {
 		t.Errorf("LoadValues(golden, s2) = %+v, %v, want %+v", v, err, values[1])
+	}
+}
+
+// TestReadsVersion4 は、版 4 のトレースを読めることを確かめる。testdata/v4 は版 4 のときの testdata/golden の写しに、
+// 版 4 の書き方で捨てた数のステップ（steps.jsonl の lost、values.jsonl の空の値、result.json の uncorrelated）を
+// 1つ足したもの。捨てた数のステップは捨てた数の知らせに移り、関連付けられなかった処理から外れる（0032）。
+func TestReadsVersion4(t *testing.T) {
+	const id = "20261206T100000.000Z-000000000000"
+	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "v4"))
+	header, steps, values, result := sampleTrace()
+	got, err := r.Get(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := domain.Trace{ID: id, Header: header, Steps: steps, Snapshots: sampleMarks(), Restarts: sampleRestarts(), Accesses: sampleAccesses(), Losses: sampleLosses(), Result: &result}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Get(v4) = %+v, want %+v", got, want)
+	}
+	if err := got.Validate(); err != nil {
+		t.Errorf("Get(v4) is invalid: %v", err)
+	}
+	for i, st := range steps {
+		v, err := r.LoadValues(context.Background(), id, st.ID)
+		if err != nil || !reflect.DeepEqual(v, values[i]) {
+			t.Errorf("LoadValues(v4, %s) = %+v, %v, want %+v", st.ID, v, err, values[i])
+		}
 	}
 }
 
@@ -530,30 +563,18 @@ func TestListSkipsNonTraces(t *testing.T) {
 func TestRejectsUnknownFormatVersion(t *testing.T) {
 	s := newStore(t, t.TempDir())
 	id := record(t, s)
-	path := filepath.Join(s.dir(id), metaFile)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cur := fmt.Sprintf(`"version": %d`, formatVersion)
-	if !strings.Contains(string(data), cur) {
-		t.Fatalf("meta.json has no %s", cur)
-	}
-	data = []byte(strings.Replace(string(data), cur, fmt.Sprintf(`"version": %d`, formatVersion+1), 1))
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, err = s.Get(context.Background(), id)
+	setFormatVersion(t, filepath.Join(s.dir(id), metaFile), formatVersion+1)
+	_, err := s.Get(context.Background(), id)
 	if err == nil || errors.Is(err, domain.ErrNotFound) || !strings.Contains(err.Error(), "unsupported format") {
 		t.Fatalf("Get of a newer format = %v, want an unsupported format error", err)
 	}
 }
 
-// TestOldValuesHaveUnknownSpaces は、空間の項目がない記録（版 2、版 3、空間を足す前の版 4 の testdata/golden）の
+// TestOldValuesHaveUnknownSpaces は、空間の項目がない記録（版 2、版 3、空間を足す前の版 4 の testdata/v4）の
 // 値を、空間が分からない値として読むことを確かめる（#568 の受入条件）。
 func TestOldValuesHaveUnknownSpaces(t *testing.T) {
 	const id = "20261206T100000.000Z-000000000000"
-	for _, dir := range []string{"v2", "v3", "golden"} {
+	for _, dir := range []string{"v2", "v3", "v4"} {
 		r := newStore(t, filepath.Join(mustAbs(t, "testdata"), dir))
 		for _, step := range []domain.StepID{"s1", "s2"} {
 			v, err := r.LoadValues(context.Background(), id, step)

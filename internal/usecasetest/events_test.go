@@ -14,21 +14,23 @@ import (
 )
 
 // PublishStep は、記録の途中のトレースに足したステップを trace-step と current-position の順に配信する。
-// 捨てたイベントのステップは位置を持たないので、trace-step だけを配信する。
-func TestPublishStep(t *testing.T) {
+// PublishLoss は、捨てた数の知らせを trace-loss で配信する。位置を持たないので、current-position は配信しない。
+func TestPublishStepAndLoss(t *testing.T) {
 	at := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
 	observed := domain.Step{ID: "s1", Probe: "txn", Component: "etcd", Function: "Txn", Time: at,
 		Stack: []domain.Frame{{Function: "Txn", File: "server.go", Line: 12}}}
-	lost := domain.Step{ID: "s2", Component: "etcd", Time: at, Lost: 3}
+	lost := domain.TraceLoss{ID: "s2", Lost: domain.LostEvents{Component: "etcd", Time: at, Count: 3}}
 	cases := []struct {
-		name  string
-		step  domain.Step
-		kinds []domain.UIEventKind
-		data  []any
+		name    string
+		publish func(context.Context, *publisherfake.Publisher) error
+		kinds   []domain.UIEventKind
+		data    []any
 	}{
 		{
-			name:  "observed step",
-			step:  observed,
+			name: "observed step",
+			publish: func(ctx context.Context, p *publisherfake.Publisher) error {
+				return usecase.PublishStep(ctx, p, "t1", observed)
+			},
 			kinds: []domain.UIEventKind{domain.UIEventTraceStep, domain.UIEventCurrentPosition},
 			data: []any{
 				usecase.NewTraceStepEvent("t1", observed),
@@ -37,16 +39,18 @@ func TestPublishStep(t *testing.T) {
 			},
 		},
 		{
-			name:  "lost step",
-			step:  lost,
-			kinds: []domain.UIEventKind{domain.UIEventTraceStep},
-			data:  []any{usecase.NewTraceStepEvent("t1", lost)},
+			name: "lost events",
+			publish: func(ctx context.Context, p *publisherfake.Publisher) error {
+				return usecase.PublishLoss(ctx, p, "t1", lost)
+			},
+			kinds: []domain.UIEventKind{domain.UIEventTraceLoss},
+			data:  []any{usecase.NewTraceLossEvent("t1", lost)},
 		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			events := publisherfake.New()
-			if err := usecase.PublishStep(t.Context(), events, "t1", c.step); err != nil {
+			if err := c.publish(t.Context(), events); err != nil {
 				t.Fatal(err)
 			}
 			got := events.Events()
