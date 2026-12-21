@@ -16,6 +16,8 @@ export interface ProbeForm {
   line: string;
   condition: string;
   stepKind: string;
+  /** description は、このステップで何が起きるかの説明（2〜3文）。サブゴールの下書きの説明に使う。 */
+  description: string;
   extract: ExtractRow[];
 }
 
@@ -35,6 +37,7 @@ export function emptyProbeForm(): ProbeForm {
     line: "",
     condition: "",
     stepKind: "",
+    description: "",
     extract: [{ name: "", expr: "" }],
   };
 }
@@ -58,6 +61,7 @@ export function formFromDefinition(d: ProbeDefinition): ProbeForm {
     line: point === "line" ? d.line.toString() : "",
     condition: d.condition,
     stepKind: d.stepKind,
+    description: d.description,
     extract: d.extract.length > 0 ? d.extract.map((e) => ({ name: e.name, expr: e.expr })) : [{ name: "", expr: "" }],
   };
 }
@@ -106,6 +110,7 @@ export function parseProbeForm(component: string, form: ProbeForm): ParsedProbe 
       condition: form.condition.trim(),
       extract: rows,
       stepKind,
+      description: form.description.trim(),
     },
   };
 }

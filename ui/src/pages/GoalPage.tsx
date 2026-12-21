@@ -41,6 +41,7 @@ import {
   type SubgoalEdit,
 } from "./goal/goals";
 import { GoalTraces } from "./goal/GoalTraces";
+import { SubgoalDraftTools } from "./goal/SubgoalDraftTools";
 import { useOpenGoal, type OpenedGoal, type SaveState } from "./goal/useOpenGoal";
 import { SnapshotTools } from "./snapshot/SnapshotTools";
 
@@ -204,6 +205,11 @@ function GoalForm({ goal, save, onSave, onReload }: GoalFormProps) {
           <SubgoalFields
             subgoals={edits.subgoals}
             onChange={(subgoals) => setEdits((prev) => ({ ...prev, subgoals }))}
+          />
+          <SubgoalDraftTools
+            traceIds={goal.traces}
+            subgoalCount={edits.subgoals.length}
+            onApply={(subgoals) => setEdits((prev) => ({ ...prev, subgoals }))}
           />
           <Group>
             <Button

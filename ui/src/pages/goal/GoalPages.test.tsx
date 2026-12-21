@@ -122,6 +122,92 @@ describe("GoalPage", () => {
     expect(fake.updated[1]?.goal?.subgoals.map((s) => s.title)).toEqual(["etcd に書く"]);
   });
 
+  it("drafts subgoals from the newest trace of the goal, moves a range, and replaces the subgoals after asking", async () => {
+    const fake = createGoalCatalog([
+      { ...goal, traces: ["t1", "t2"], subgoals: [{ title: "手で書いた", done: false }] },
+    ]);
+    const getTrace = vi.fn(({ id }: { id: string }) => ({
+      trace: {
+        id,
+        steps: [
+          { id: "a1", component: "kube-apiserver", probe: "apiserver-etcd-write", function: "k.Put" },
+          { id: "e1", component: "etcd", probe: "etcd-txn-recv", function: "e.Txn" },
+          { id: "e2", component: "etcd", probe: "etcd-mvcc-put", function: "e.put" },
+        ],
+        result: { links: [{ from: "a1", to: "e1" }] },
+      },
+    }));
+    open(fake.service, "/goals/g1", {
+      traces: {
+        listTraces: () => ({
+          traces: [
+            { id: "t1", object: { name: "old" }, startedAt: { seconds: 1n } },
+            { id: "t2", object: { name: "new" }, startedAt: { seconds: 2n } },
+            { id: "other", startedAt: { seconds: 3n } },
+          ],
+        }),
+        getTrace,
+      },
+      probes: {
+        listProbes: ({ component }) =>
+          component === "etcd"
+            ? {
+                probes: [
+                  { definition: { id: "etcd-txn-recv", component: "etcd", description: "etcd が Txn を受け取る。" } },
+                ],
+              }
+            : {},
+      },
+    });
+    const tools = await screen.findByRole("group", { name: "トレースから下書きする" });
+    // ゴールに結んだトレースのうち、一番新しく送ったものを初めから選んでおく。
+    const picker = await within(tools).findByRole("combobox", { name: "下書きに使うトレース" });
+    expect((picker as HTMLSelectElement).value).toBe("t2");
+    expect(within(picker).getAllByRole("option")).toHaveLength(2);
+    fireEvent.click(within(tools).getByRole("button", { name: "下書きを作る" }));
+    const drafts = await within(tools).findByRole("list", { name: "サブゴールの下書き" });
+    expect(getTrace).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "t2", includeUnrelated: true }),
+      expect.anything(),
+    );
+    const items = within(drafts).getAllByRole("listitem");
+    expect(items.map((li) => li.querySelector("p")?.textContent)).toEqual(["kube-apiserver", "kube-apiserver → etcd"]);
+    expect(items[1]?.textContent).toContain("etcd が Txn を受け取る。");
+    expect(items[0]?.textContent).toContain("kube-apiserver: k.Put");
+
+    // 2つ目の範囲の終わりを e1 にずらす。
+    fireEvent.click(within(drafts).getByRole("button", { name: "下書き 2 の範囲を調整する" }));
+    const modal = await screen.findByRole("dialog", { name: "「kube-apiserver → etcd」の範囲" });
+    fireEvent.change(within(modal).getByRole("combobox", { name: "終わりのステップ" }), { target: { value: "e1" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "この範囲にする" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(within(tools).getAllByRole("listitem")[1]?.textContent).toContain("終わり: #2 etcd: e.Txn");
+
+    // サブゴールがあるので、置き換える前に確かめる。
+    fireEvent.click(within(tools).getByRole("button", { name: "サブゴールにする" }));
+    fireEvent.click(within(tools).getByRole("button", { name: "置き換える" }));
+    const fields = screen.getByRole("group", { name: "サブゴール" });
+    expect(
+      within(fields)
+        .getAllByRole("textbox")
+        .map((t) => (t as HTMLInputElement).value),
+    ).toEqual(["kube-apiserver", "kube-apiserver → etcd"]);
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    await waitFor(() => expect(fake.updated).toHaveLength(1));
+    expect(
+      fake.updated[0]?.goal?.subgoals.map((s) => [s.title, s.note, s.steps?.trace, s.steps?.from, s.steps?.to]),
+    ).toEqual([
+      ["kube-apiserver", "kube-apiserver: k.Put", "t2", "a1", "a1"],
+      ["kube-apiserver → etcd", "etcd が Txn を受け取る。", "t2", "e1", "e1"],
+    ]);
+  });
+
+  it("says so when no trace is tied to the goal yet", async () => {
+    open(createGoalCatalog([{ ...goal, traces: [] }]).service, "/goals/g1");
+    const tools = await screen.findByRole("group", { name: "トレースから下書きする" });
+    expect(within(tools).getByText(/このゴールに結んだトレースはまだありません/)).toBeTruthy();
+  });
+
   it("says so when the goal has no subgoals yet", async () => {
     open(createGoalCatalog([goal]).service, "/goals/g1");
     const fields = await screen.findByRole("group", { name: "サブゴール" });
