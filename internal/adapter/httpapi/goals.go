@@ -43,7 +43,7 @@ var _ GoalCaptures = (*usecase.GoalCaptures)(nil)
 
 // CurrentGoal は、今のゴールを開き、返す（usecase.GoalBreakpoints が満たす）。
 type CurrentGoal interface {
-	Open(ctx context.Context, id domain.GoalID) (usecase.OpenedGoal, error)
+	Open(ctx context.Context, id domain.GoalID, opts usecase.GoalOpenOptions) (usecase.OpenedGoal, error)
 	Current(ctx context.Context) (domain.Goal, bool, error)
 }
 
@@ -67,7 +67,8 @@ func (s goalService) OpenGoal(ctx context.Context, req *connect.Request[uiv1.Ope
 	if s.current == nil {
 		return nil, toConnectError(errNoCurrentGoal)
 	}
-	opened, err := s.current.Open(ctx, domain.GoalID(req.Msg.GetId()))
+	// 画面がまだ外れる分を出せないので、外して開く（画面で先に出すのは #766 の続きの PR）。
+	opened, err := s.current.Open(ctx, domain.GoalID(req.Msg.GetId()), usecase.GoalOpenOptions{DiscardUnsavedProbes: true})
 	if err != nil {
 		return nil, toConnectError(err)
 	}

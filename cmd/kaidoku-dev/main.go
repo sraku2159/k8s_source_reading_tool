@@ -323,15 +323,23 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if sources.editor != nil {
 		sourceEdits = sources.editor
 	}
-	// ブレークポイントを使えるときは、置く・外すを今のゴールに残す（docs/decisions/0031-goal-store.md の案B）。
+	// ブレークポイントを使えるときは、置く・外すを今のゴールに残す（docs/decisions/0031-goal-store.md の案B）。観測する箇所も、
+	// ゴールを開くとそのゴールのものに入れ替え、足す・外す・戻すを今のゴールに残す（0031 の「観測する箇所をゴールごとに持つ形」）。
 	var currentGoal httpapi.CurrentGoal
 	if breakpoints != nil {
-		goalBreakpoints, err := usecase.NewGoalBreakpoints(usecase.GoalBreakpointsConfig{Goals: goals, Breakpoints: breakpoints})
+		goalBreakpoints, err := usecase.NewGoalBreakpoints(usecase.GoalBreakpointsConfig{Goals: goals, Breakpoints: breakpoints, Probes: probeEditor})
 		if err != nil {
 			return nil, err
 		}
 		breakpointsAPI = goalBreakpoints
 		currentGoal = goalBreakpoints
+		if probeEditor != nil {
+			goalProbes, err := usecase.NewGoalProbeEditor(probeEditor, goalBreakpoints)
+			if err != nil {
+				return nil, err
+			}
+			probesAPI = goalProbes
+		}
 	}
 	goalCaptures, err := newGoalCaptures(goals, traces, opts.captures)
 	if err != nil {
