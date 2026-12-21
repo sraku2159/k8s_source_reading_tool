@@ -216,7 +216,8 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	var events []domain.Event
 	for range 3 {
 		select {
-		case e := <-s.Events():
+		case te := <-s.Events():
+			e := eventOf(t, te)
 			events = append(events, e)
 		case <-time.After(contract.WaitTimeout):
 			t.Fatalf("got %d events, want 3", len(events))
@@ -276,7 +277,8 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	}
 	tg.send(t, "desc")
 	select {
-	case e := <-s.Events():
+	case te := <-s.Events():
+		e := eventOf(t, te)
 		body, _ := value(e, "body")
 		st, _ := value(e, "st")
 		if body.ConcreteType != "*main.owner" || body.Text != `interface {}(*main.owner) *main.owner {Name: (string len 4, not read), ID: ""}` {
@@ -295,7 +297,8 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	// 記述子のページを外してから describe を呼ぶ。中身は 4 KiB の境目まで写すので、後ろのフィールドは切れることがある。
 	tg.send(t, "drop")
 	select {
-	case e := <-s.Events():
+	case te := <-s.Events():
+		e := eventOf(t, te)
 		body, _ := value(e, "body")
 		if body.ConcreteType != "*main.owner" || !strings.HasPrefix(body.Text, "interface {}(*main.owner) *main.owner {") {
 			t.Errorf("describe value body with the type descriptor page dropped = %+v", body)
@@ -312,7 +315,8 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	}
 	tg.send(t, "deep")
 	select {
-	case e := <-s.Events():
+	case te := <-s.Events():
+		e := eventOf(t, te)
 		r, _ := value(e, "r")
 		want := `*main.request {Name: "deep", Replicas: 3, Meta: *main.meta {Owner: *main.owner {Name: (string len 10, not read), ID: (string len 7, not read)}}, ` +
 			`Items: []*main.item len: 1, cap: 1, [*main.item {Key: []uint8 len: 6, cap: 8, (not read), Rev: 7}], `
@@ -332,7 +336,8 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	tg.send(t, "other")
 	tg.send(t, "match")
 	select {
-	case e := <-s.Events():
+	case te := <-s.Events():
+		e := eventOf(t, te)
 		if e.Extracted["name"] != "match" {
 			t.Errorf("conditional probe fired for %q", e.Extracted["name"])
 		}
@@ -349,7 +354,8 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	}
 	tg.send(t, "inl")
 	select {
-	case e := <-s.Events():
+	case te := <-s.Events():
+		e := eventOf(t, te)
 		if e.Extracted["owner"] != "owner-inl" {
 			t.Errorf("inlined probe Extracted = %v, want owner=owner-inl", e.Extracted)
 		}
@@ -363,7 +369,8 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 		t.Fatal("no event for main.label")
 	}
 	select {
-	case e := <-s.Events():
+	case te := <-s.Events():
+		e := eventOf(t, te)
 		t.Errorf("main.label fired twice for one call: %+v", e)
 	case <-time.After(200 * time.Millisecond):
 	}
@@ -375,7 +382,8 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	}
 	tg.send(t, "nested")
 	select {
-	case e := <-s.Events():
+	case te := <-s.Events():
+		e := eventOf(t, te)
 		nestedLine, callLine := testtarget.Line(t, "// probe:nested"), testtarget.Line(t, "// probe:call")
 		if len(e.Stack) < 4 || e.Stack[0].Function != "main.ownerName" ||
 			e.Stack[1].Function != "main.label" || e.Stack[1].Line != nestedLine ||
@@ -406,7 +414,8 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	want := map[domain.ProbeID][2]string{"named-string": {"id", "id-shape"}, "escaped": {"tag", "id-shape"}, "generic-line": {"item", "shape"}}
 	for range shapes {
 		select {
-		case e := <-s.Events():
+		case te := <-s.Events():
+			e := eventOf(t, te)
 			if e.Probe == "named-string" && e.Extracted["tags"] != "2" {
 				t.Errorf("named slice: Extracted = %v, want tags=2", e.Extracted)
 			}
@@ -434,6 +443,15 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 }
 
 // value は、イベントの先頭のフレームの値から、名前が name の引数かローカル変数を探す。
+// eventOf は、追跡が流したものが観測したイベントならそれを返す。捨てた数の知らせなら、テストを止める。
+func eventOf(t *testing.T, te domain.TracerEvent) domain.Event {
+	t.Helper()
+	if te.Event == nil {
+		t.Fatalf("got %+v, want an event", te)
+	}
+	return *te.Event
+}
+
 func value(e domain.Event, name string) (domain.Value, bool) {
 	if len(e.Values) == 0 {
 		return domain.Value{}, false

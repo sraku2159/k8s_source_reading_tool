@@ -47,7 +47,8 @@ func TestCoexistsWithForkSnapshot(t *testing.T) {
 				t.Errorf("target answered %q", got)
 			}
 			select {
-			case e := <-s.Events():
+			case te := <-s.Events():
+				e := eventOf(t, te)
 				if e.Extracted["name"] != "web-1" {
 					t.Errorf("entry Extracted[name] = %q, want web-1", e.Extracted["name"])
 				}

@@ -78,7 +78,7 @@ type Step struct {
 	Stack     []Frame
 	Keys      []CorrelationKey
 	// Lost が 0 より大きいとき、このステップは観測の代わりに、この位置で追跡の方式が捨てたイベントの数を表す
-	// （Event.Lost）。ID、Component、Time だけを持つ。関連付けにもまとまりにも入れず、TraceResult.Uncorrelated に入れる。
+	// （追跡か接続の観測が流した LostEvents）。ID、Component、Time だけを持つ。関連付けにもまとまりにも入れず、TraceResult.Uncorrelated に入れる。
 	Lost int
 }
 

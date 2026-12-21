@@ -52,12 +52,11 @@ func TestCorrelateWithAccesses(t *testing.T) {
 	at := time.Unix(1, 0)
 	obs := []domain.Observation{
 		domain.ObservedEvent(domain.Event{Component: "kube-proxy", Time: at, Extracted: map[string]string{"endpoint": "tcp/10.244.0.7:8080"}}),
-		domain.ObservedEvent(domain.Event{Component: "kube-proxy", Time: at, Lost: 2}), // ルールに渡さない
-		{}, // 変種を持たない観測もルールに渡さない
+		{}, // 変種を持たない観測はルールに渡さない
 		domain.ObservedAccess(domain.Access{Component: "node-1", Time: at, Flow: flow}),
 		domain.ObservedAccess(domain.Access{Component: "node-1", Time: at, Flow: flow}),
 	}
-	ids := []domain.StepID{"s1", "s2", "s3", "a1", "a2"}
+	ids := []domain.StepID{"s1", "s2", "a1", "a2"}
 	got := correlate([]port.CorrelationRule{accessRule{}}, obs, ids)
 	want := []domain.Link{
 		{From: "s1", To: "a1", Rule: "access", Basis: []domain.CorrelationKey{{Kind: domain.KeyEndpoint, Value: "tcp/10.244.0.7:8080"}}},
@@ -68,7 +67,7 @@ func TestCorrelateWithAccesses(t *testing.T) {
 	}) {
 		t.Errorf("Links = %+v, want %+v", got.Links, want)
 	}
-	if !slices.Equal(got.Uncorrelated, []domain.StepID{"s2", "s3"}) {
-		t.Errorf("Uncorrelated = %v, want [s2 s3]", got.Uncorrelated)
+	if !slices.Equal(got.Uncorrelated, []domain.StepID{"s2"}) {
+		t.Errorf("Uncorrelated = %v, want [s2]", got.Uncorrelated)
 	}
 }

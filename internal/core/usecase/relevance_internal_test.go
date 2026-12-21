@@ -17,7 +17,6 @@ func TestNarrow(t *testing.T) {
 	ref := func(ns, name string) domain.ObjectRef { return domain.ObjectRef{Namespace: ns, Name: name} }
 	type step struct {
 		id      domain.StepID
-		lost    int
 		objects []domain.ObjectRef
 		access  bool // Service へのアクセス（オブジェクトを指さない）
 	}
@@ -71,16 +70,6 @@ func TestNarrow(t *testing.T) {
 				Uncorrelated: []domain.StepID{"rs-create"},
 			},
 			wantUncorrelated: []domain.StepID{"rs-create"},
-		},
-		{
-			name:   "lost steps stay uncorrelated",
-			object: web,
-			steps: []step{
-				{id: "add", objects: []domain.ObjectRef{ref("default", "web")}},
-				{id: "lost", lost: 2},
-			},
-			result:           domain.TraceResult{Uncorrelated: []domain.StepID{"add", "lost"}},
-			wantUncorrelated: []domain.StepID{"add", "lost"},
 		},
 		{
 			name:   "no step names the object",
@@ -142,23 +131,22 @@ func TestNarrow(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			var lost, access []bool
+			var access []bool
 			var ids []domain.StepID
 			var objects [][]domain.ObjectRef
 			var steps []domain.Step
 			var accesses []domain.TraceAccess
 			for _, s := range c.steps {
-				lost = append(lost, s.lost > 0)
 				access = append(access, s.access)
 				ids = append(ids, s.id)
 				objects = append(objects, s.objects)
 				if s.access {
 					accesses = append(accesses, domain.TraceAccess{ID: s.id})
 				} else {
-					steps = append(steps, domain.Step{ID: s.id, Lost: s.lost})
+					steps = append(steps, domain.Step{ID: s.id})
 				}
 			}
-			got := narrow(c.object, lost, access, ids, objects, c.result)
+			got := narrow(c.object, access, ids, objects, c.result)
 			if !reflect.DeepEqual(got.Uncorrelated, c.wantUncorrelated) || !reflect.DeepEqual(got.Unrelated, c.wantUnrelated) {
 				t.Errorf("narrow = uncorrelated %v, unrelated %v; want %v, %v", got.Uncorrelated, got.Unrelated, c.wantUncorrelated, c.wantUnrelated)
 			}

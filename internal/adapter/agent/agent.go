@@ -6,7 +6,7 @@
 //
 // 追跡の取り付けはエージェントの中にセッションとして持ち、ID で指す。ネットワークを越えて、取り付けたものを指すため。
 // 追跡のイベントとブレークポイントで止まった通知は、取り付けた Tracer、Debugger のチャネルをそのまま流す。読み手が
-// 遅れたときに捨てた数（domain.Event.Lost）は Tracer が数えるので、エージェントと通信は捨てずに、読み手の速さに
+// 遅れたときに捨てた数（domain.TracerEvent の Lost）は Tracer が数えるので、エージェントと通信は捨てずに、読み手の速さに
 // 合わせて流す。
 //
 // スナップショット（0011）は、止める、ダンプを取る、動かすを SnapshotAPI に分け、Box をまたいでそろえるのはバックエンドが行う。
@@ -59,7 +59,7 @@ type API interface {
 	// TraceEvents は port.TraceSession.Events のチャネルを返す。チャネルは DetachTrace で閉じる。
 	// 通信の実装は、ctx が終わるか接続が切れたら自分の側のチャネルを閉じてよく、読み手はもう一度呼んで続きを読む。
 	// 読まなかったイベントは取り付けの中に残り、溜めきれない分は Tracer が Lost で知らせる。
-	TraceEvents(ctx context.Context, id TraceID) (<-chan domain.Event, error)
+	TraceEvents(ctx context.Context, id TraceID) (<-chan domain.TracerEvent, error)
 	// DetachTrace は port.TraceSession.Detach をして、ID を忘れる。
 	DetachTrace(ctx context.Context, id TraceID) error
 
@@ -414,7 +414,7 @@ func (a *Agent) SetProbes(ctx context.Context, id TraceID, probes []domain.Probe
 }
 
 // TraceEvents は API を満たす。
-func (a *Agent) TraceEvents(_ context.Context, id TraceID) (<-chan domain.Event, error) {
+func (a *Agent) TraceEvents(_ context.Context, id TraceID) (<-chan domain.TracerEvent, error) {
 	e, err := a.traces.get(id)
 	if err != nil {
 		return nil, err

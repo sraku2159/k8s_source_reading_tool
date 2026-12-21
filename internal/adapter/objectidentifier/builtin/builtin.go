@@ -29,9 +29,6 @@ var _ port.ObjectIdentifier = Identifier{}
 //   - key: etcd のキー（/registry/ で始まる）なら、最後の2つの区切りを名前空間と名前に、区切りが2つ
 //     （/registry/<種類>/<名前>）なら名前だけにする。それ以外は workqueue のキー（`名前空間/名前` か `名前`）とみなす。
 func (Identifier) Objects(e domain.Event) []domain.ObjectRef {
-	if e.Lost > 0 {
-		return nil
-	}
 	var out []domain.ObjectRef
 	own := domain.ObjectRef{
 		Namespace: e.Extracted[rules.FieldNamespace],
@@ -65,7 +62,7 @@ const eventsPrefix = etcdPrefix + "events/"
 // Event（/registry/events/）の作成は返さない。Event は、コンポーネントが処理の結果として作る記録で、送信した
 // データにはならない。記録の最初に作られたオブジェクトを起点にするとき（0016）、関係しない Event を起点にしないため。
 func (Identifier) Created(e domain.Event) (domain.ObjectRef, bool) {
-	if e.Lost > 0 || e.Extracted[rules.FieldExpectedRevision] != "0" || e.Extracted[rules.FieldSucceeded] != "true" {
+	if e.Extracted[rules.FieldExpectedRevision] != "0" || e.Extracted[rules.FieldSucceeded] != "true" {
 		return domain.ObjectRef{}, false
 	}
 	key := e.Extracted[rules.FieldKey]

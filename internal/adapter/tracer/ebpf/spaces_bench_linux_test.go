@@ -130,7 +130,8 @@ func spacesMatchBench(t *testing.T, bin string) {
 	var events []domain.Event
 	for len(events) < benchCalls {
 		select {
-		case e := <-s.Events():
+		case te := <-s.Events():
+			e := eventOf(t, te)
 			events = append(events, e)
 			continue
 		case <-time.After(contract.WaitTimeout):

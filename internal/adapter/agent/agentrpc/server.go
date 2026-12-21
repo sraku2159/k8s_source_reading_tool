@@ -183,8 +183,12 @@ func (s *server) TraceEvents(ctx context.Context, req *connect.Request[agentv1.T
 		return toConnectError(err)
 	}
 	return serveStream(ctx, in, stream, s.heartbeat,
-		func(e domain.Event) (*agentv1.TraceEventsResponse, error) {
-			return &agentv1.TraceEventsResponse{Message: &agentv1.TraceEventsResponse_Event{Event: eventToProto(e)}}, nil
+		func(e domain.TracerEvent) (*agentv1.TraceEventsResponse, error) {
+			p, err := tracerEventToProto(e)
+			if err != nil {
+				return nil, err
+			}
+			return &agentv1.TraceEventsResponse{Message: &agentv1.TraceEventsResponse_Event{Event: p}}, nil
 		},
 		func() *agentv1.TraceEventsResponse {
 			return &agentv1.TraceEventsResponse{Message: &agentv1.TraceEventsResponse_Heartbeat{Heartbeat: &agentv1.Heartbeat{}}}

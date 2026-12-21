@@ -34,7 +34,8 @@ type TraceSession interface {
 	// 上げることは、取り付けたまま SetProbes で定義を置き換えればよく、プロセスを止めない。置き換えた定義は、その後に
 	// 観測したイベントにだけ効く。すでに流したイベントで読んだ範囲は、あとから広げない（深く記録し直すには、もう一度実行させる）。
 	SetProbes(ctx context.Context, probes []domain.Probe) error
-	// Events は観測イベントのチャネルを返す。何度呼んでも同じチャネルを返し、Detach で閉じる。
+	// Events は観測のチャネルを返す。何度呼んでも同じチャネルを返し、Detach で閉じる。流すものは
+	// domain.TracerEvent.Validate を満たし、観測したイベント（Event）か捨てた数の知らせ（Lost）のどちらか1つだけを持つ。
 	// イベントの Function は Probe.Function、Stack の先頭は観測した関数のフレームにする。インライン化された関数を
 	// 埋め込まれた箇所で観測したときも同じで、Stack の先頭はその関数、次のフレームから埋め込んだ側の関数になる。
 	// Values の値は、観測した瞬間に、記録するときに決めた Detail まで読んだもので、それより先は開けない。どの値も
@@ -45,9 +46,9 @@ type TraceSession interface {
 	//   - 戻り: 関数から戻るときに出す。Time は戻りを観測した時刻にする（入口の時刻を使い回さない）。
 	//     Extract では名前のある戻り値を読める。
 	// 同じ goroutine で起きたイベントは、起きた順にチャネルに流し（入口、行、戻りの順）、Time を前のイベントより前にしない。
-	// 読み手が遅れて溜めきれないときは、黙って捨てない。捨てた位置に domain.Event.Lost のイベントを流す。
-	// 流すのは次のイベントの前か、Detach でチャネルを閉じる前のどちらか早いほう。
-	Events() <-chan domain.Event
+	// 読み手が遅れて溜めきれないときは、黙って捨てない。捨てた位置に Lost を流す。Lost の Component は取り付けた
+	// プロセスのコンポーネントにする。流すのは次のイベントの前か、Detach でチャネルを閉じる前のどちらか早いほう。
+	Events() <-chan domain.TracerEvent
 	// Detach は取り付けを外し、プロセスを動かし続ける。2回目以降は何もしない。
 	Detach(ctx context.Context) error
 }

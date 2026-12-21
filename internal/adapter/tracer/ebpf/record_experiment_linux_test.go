@@ -38,6 +38,15 @@ type recorded struct {
 	Lost      int                  `json:"lost,omitempty"`
 }
 
+// recordedOf は、追跡が流したものを書き出す形にする。捨てた数の知らせは Lost だけを持つ。
+func recordedOf(te domain.TracerEvent) recorded {
+	if l := te.Lost; l != nil {
+		return recorded{Component: l.Component, Time: l.Time.UnixNano(), Lost: l.Count}
+	}
+	ev := te.Event
+	return recorded{Probe: ev.Probe, Component: ev.Component, Goroutine: ev.Goroutine, Time: ev.Time.UnixNano(), Extracted: ev.Extracted}
+}
+
 func TestRecordBuiltinProbes(t *testing.T) {
 	spec, out := os.Getenv("KAIDOKU_EXP_TARGETS"), os.Getenv("KAIDOKU_EXP_OUT")
 	if spec == "" || out == "" {
@@ -98,13 +107,13 @@ func TestRecordBuiltinProbes(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for ev := range s.Events() {
-				r := recorded{Probe: ev.Probe, Component: ev.Component, Goroutine: ev.Goroutine, Time: ev.Time.UnixNano(), Extracted: ev.Extracted, Lost: ev.Lost}
+			for te := range s.Events() {
+				r := recordedOf(te)
 				mu.Lock()
 				if err := enc.Encode(r); err != nil {
 					t.Error(err)
 				}
-				counts[string(comp)+"/"+string(ev.Probe)]++
+				counts[string(comp)+"/"+string(r.Probe)]++
 				mu.Unlock()
 			}
 		}()

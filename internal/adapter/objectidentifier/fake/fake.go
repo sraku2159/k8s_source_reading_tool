@@ -19,17 +19,11 @@ var _ port.ObjectIdentifier = Identifier{}
 
 // Objects は port.ObjectIdentifier を満たす。
 func (i Identifier) Objects(e domain.Event) []domain.ObjectRef {
-	if e.Lost > 0 {
-		return nil
-	}
 	return slices.Clone(i.Refs[e.Probe])
 }
 
 // Created は port.ObjectIdentifier を満たす。
 func (i Identifier) Created(e domain.Event) (domain.ObjectRef, bool) {
-	if e.Lost > 0 {
-		return domain.ObjectRef{}, false
-	}
 	o, ok := i.Creations[e.Probe]
 	return o, ok
 }

@@ -23,7 +23,7 @@ import (
 )
 
 // defaultEventBuffer は1つの取り付けで溜めるイベントの数の既定（Config.EventBuffer）。溢れたイベントは捨て、
-// その数を Lost のイベントで知らせる（Delve の実装と同じ）。
+// その数を Lost で知らせる（Delve の実装と同じ）。
 const defaultEventBuffer = 4096
 
 // Config は Tracer の設定。ゼロの値で使える。
@@ -90,13 +90,13 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 		spaces:  spaces,
 		mem:     mem,
 		clock:   monotonicToWall(),
-		events:  make(chan domain.Event, buffer),
+		events:  make(chan domain.TracerEvent, buffer),
 		stop:    make(chan struct{}),
 		done:    make(chan struct{}),
 		slots:   map[uint64][]uint32{},
 		links:   map[uint64]io.Closer{},
 	}
-	s.out = lossy.New(s.events, s.lostEvent, weight)
+	s.out = lossy.ForTracer(s.events, p.Component, time.Now)
 	go s.run()
 	return s, nil
 }

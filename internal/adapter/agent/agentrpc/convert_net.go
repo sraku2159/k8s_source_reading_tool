@@ -20,11 +20,7 @@ func netEventToProto(e domain.NetEvent) (*agentv1.NetEvent, error) {
 			Flow:      traceproto.FlowFactsToProto(e.Access.Flow),
 		}}}, nil
 	}
-	return &agentv1.NetEvent{Kind: &agentv1.NetEvent_Lost{Lost: &agentv1.NetLost{
-		Component: string(e.Lost.Component),
-		Time:      commonproto.TimeToProto(e.Lost.Time),
-		Count:     int64(e.Lost.Count),
-	}}}, nil
+	return &agentv1.NetEvent{Kind: &agentv1.NetEvent_Lost{Lost: lostToProto(*e.Lost)}}, nil
 }
 
 // netEventFromProto は netEventToProto の逆。どちらも持たないメッセージ（知らない種類を含む）は誤りにする。
@@ -38,12 +34,8 @@ func netEventFromProto(p *agentv1.NetEvent) (domain.NetEvent, error) {
 			Flow:      traceproto.FlowFactsFromProto(a.GetFlow()),
 		}}, nil
 	case *agentv1.NetEvent_Lost:
-		l := k.Lost
-		return domain.NetEvent{Lost: &domain.LostEvents{
-			Component: domain.ComponentName(l.GetComponent()),
-			Time:      commonproto.TimeFromProto(l.GetTime()),
-			Count:     int(l.GetCount()),
-		}}, nil
+		l := lostFromProto(k.Lost)
+		return domain.NetEvent{Lost: &l}, nil
 	}
 	return domain.NetEvent{}, errUnknownMessage
 }

@@ -7,11 +7,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/lossy"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// bufferSize は1つの取り付けで溜められるイベントの数。溢れた分は捨て、その数を Lost のイベントで知らせる
+// bufferSize は1つの取り付けで溜められるイベントの数。溢れた分は捨て、その数を Lost で知らせる
 // （port.TraceSession.Events の決まり）。
 const bufferSize = 4096
 
@@ -63,7 +64,8 @@ func (t *Tracer) Attach(_ context.Context, p domain.Process) (port.TraceSession,
 	if !ok || known.Component != p.Component {
 		return nil, fmt.Errorf("fake tracer: process %d (%s): %w", p.PID, p.Component, domain.ErrNotFound)
 	}
-	s := &session{process: known, events: make(chan domain.Event, bufferSize)}
+	events := make(chan domain.TracerEvent, bufferSize)
+	s := &session{process: known, events: events, out: lossy.ForTracer(events, known.Component, time.Now)}
 	t.sessions = append(t.sessions, s)
 	return s, nil
 }
@@ -84,10 +86,10 @@ type session struct {
 	process domain.Process
 	mu      sync.Mutex
 	probes  []domain.Probe
-	events  chan domain.Event
+	events  chan domain.TracerEvent
 	closed  bool
-	// lost は、溢れて捨て、まだ Lost のイベントで知らせていない数。
-	lost int
+	// out は、溢れた分を捨てて数え、Lost で知らせる送り手。s.mu を持って使う。
+	out *lossy.Sender[domain.TracerEvent]
 }
 
 func (s *session) SetProbes(_ context.Context, probes []domain.Probe) error {
@@ -108,40 +110,17 @@ func (s *session) SetProbes(_ context.Context, probes []domain.Probe) error {
 	return nil
 }
 
-func (s *session) Events() <-chan domain.Event { return s.events }
+func (s *session) Events() <-chan domain.TracerEvent { return s.events }
 
 func (s *session) Detach(context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.closed {
 		s.closed = true
-		s.flushLost(true)
+		s.out.Flush()
 		close(s.events)
 	}
 	return nil
-}
-
-// flushLost は、捨てた数を Lost のイベントで流す。force なら、チャネルが満杯でも
-// 古いイベントを1つずつ取り出して捨て、その分も数えて必ず流す。s.mu を持って呼ぶ。
-func (s *session) flushLost(force bool) bool {
-	for s.lost > 0 {
-		select {
-		case s.events <- domain.Event{Component: s.process.Component, Time: time.Now(), Lost: s.lost}:
-			s.lost = 0
-			return true
-		default:
-			if !force {
-				return false
-			}
-			select {
-			case old := <-s.events:
-				// 先に送った Lost のイベントを取り出したなら、その数ごと数え直す。
-				s.lost += max(old.Lost, 1)
-			default:
-			}
-		}
-	}
-	return true
 }
 
 func (s *session) observe(p domain.Process, call Call, now func() time.Time) {
@@ -159,7 +138,7 @@ func (s *session) observe(p domain.Process, call Call, now func() time.Time) {
 			if probe.Component != s.process.Component || probe.Function != call.Function || !match(probe) {
 				continue
 			}
-			s.send(s.event(probe, call, stack, now()))
+			s.out.Send(domain.TracedEvent(s.event(probe, call, stack, now())))
 		}
 	}
 	fire(func(pr domain.Probe) bool { return pr.Point() == domain.ProbeEntry }, stack)
@@ -187,19 +166,6 @@ func (s *session) event(probe domain.Probe, call Call, stack []domain.Frame, at 
 		Stack:     stack,
 		Values:    unopenable(call.Values),
 		Extracted: extracted,
-	}
-}
-
-// send はイベントを流す。溢れたら捨てて数える。s.mu を持って呼ぶ。
-func (s *session) send(e domain.Event) {
-	if !s.flushLost(false) {
-		s.lost++
-		return
-	}
-	select {
-	case s.events <- e:
-	default:
-		s.lost++
 	}
 }
 

@@ -40,7 +40,7 @@ type session struct {
 	spaces  space.Classifier // 値の空間を決める
 	mem     io.Closer        // spaces が読む対象のメモリ。Detach で閉じる
 	clock   int64            // CLOCK_MONOTONIC のナノ秒に足すと壁時計になる差
-	events  chan domain.Event
+	events  chan domain.TracerEvent
 
 	// mu は SetProbes と Detach を1つずつにする。slots、links、next は mu を持って触る。
 	mu       sync.Mutex
@@ -55,9 +55,9 @@ type session struct {
 	sites   map[uint32]site
 	prev    map[uint32]site
 
-	// out は、読み手の遅れで捨てた数を数えて Lost のイベントで知らせる送り手。kernLost は、カーネルが ring buffer に
+	// out は、読み手の遅れで捨てた数を数えて Lost で知らせる送り手。kernLost は、カーネルが ring buffer に
 	// 書けずに数えた数のうち、out に足したもの。どちらも run の goroutine だけが触る。
-	out      *lossy.Sender[domain.Event]
+	out      *lossy.Sender[domain.TracerEvent]
 	kernLost uint64
 
 	stop chan struct{} // Detach が閉じる
@@ -230,7 +230,7 @@ func (s *session) attach(plan []planned) error {
 }
 
 // Events は port.TraceSession を満たす。
-func (s *session) Events() <-chan domain.Event { return s.events }
+func (s *session) Events() <-chan domain.TracerEvent { return s.events }
 
 // Detach は port.TraceSession を満たす。uprobe をすべて外し、ring buffer に残った記録をイベントにしてから
 // チャネルを閉じる。2回目以降は何もせずに nil を返す。
@@ -299,7 +299,7 @@ func (s *session) run() {
 		}
 		s.pollLost()
 		if e, ok := s.event(rec); ok {
-			s.out.Send(e)
+			s.out.Send(domain.TracedEvent(e))
 		}
 	}
 }
@@ -353,14 +353,6 @@ func (s *session) site(idx uint32) (site, bool) {
 	st, ok := s.prev[idx]
 	return st, ok
 }
-
-// lostEvent は、n 件を捨てたことを知らせるイベント。
-func (s *session) lostEvent(n int) domain.Event {
-	return domain.Event{Component: s.process.Component, Time: time.Now(), Lost: n}
-}
-
-// weight は、イベントが何件分かを返す（Lost のイベントなら、その数）。
-func weight(e domain.Event) int { return max(e.Lost, 1) }
 
 // shapeName は、型引数のある関数の名前（pkg.(*Typed[string]).Add）を、Go のコンパイラが本体を置く形の関数の名前
 // （pkg.(*Typed[go.shape.string]).Add）に直す。同じ形の型（type X string など）を引数にした呼び出しも同じ関数を

@@ -197,19 +197,20 @@ func (c *Client) SetProbes(ctx context.Context, id agent.TraceID, probes []domai
 }
 
 // TraceEvents は agent.API を満たす。
-func (c *Client) TraceEvents(ctx context.Context, id agent.TraceID) (<-chan domain.Event, error) {
+func (c *Client) TraceEvents(ctx context.Context, id agent.TraceID) (<-chan domain.TracerEvent, error) {
 	return followStream(ctx, c.timeout,
 		func(ctx context.Context) (*connect.ServerStreamForClient[agentv1.TraceEventsResponse], error) {
 			return c.rpc.TraceEvents(ctx, connect.NewRequest(&agentv1.TraceEventsRequest{TraceId: string(id)}))
 		},
-		func(m *agentv1.TraceEventsResponse) (domain.Event, bool, error) {
+		func(m *agentv1.TraceEventsResponse) (domain.TracerEvent, bool, error) {
 			switch x := m.GetMessage().(type) {
 			case *agentv1.TraceEventsResponse_Event:
-				return eventFromProto(x.Event), true, nil
+				e, err := tracerEventFromProto(x.Event)
+				return e, err == nil, err
 			case *agentv1.TraceEventsResponse_Heartbeat:
-				return domain.Event{}, false, nil
+				return domain.TracerEvent{}, false, nil
 			}
-			return domain.Event{}, false, errUnknownMessage
+			return domain.TracerEvent{}, false, errUnknownMessage
 		})
 }
 

@@ -20,6 +20,7 @@ import (
 
 	"github.com/go-delve/delve/service/api"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/lossy"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcepath"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -27,7 +28,7 @@ import (
 
 const (
 	// defaultEventBuffer は1つの取り付けで溜めるイベントの数の既定（Config.EventBuffer）。
-	// 溢れたイベントは捨て、その数を Lost のイベントで知らせる。待つと、イベントを読む側が遅いだけで
+	// 溢れたイベントは捨て、その数を Lost で知らせる。待つと、イベントを読む側が遅いだけで
 	// 対象が tracepoint で止まったままになるため。
 	defaultEventBuffer = 4096
 	// stackDepth は、イベントに載せるスタックのフレームの数の上限。
@@ -55,10 +56,12 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 	if err != nil {
 		return nil, err
 	}
+	events := make(chan domain.TracerEvent, t.cfg.withDefaults().EventBuffer)
 	s := &session{
 		srv:     srv,
 		process: p,
-		events:  make(chan domain.Event, t.cfg.withDefaults().EventBuffer),
+		events:  events,
+		out:     lossy.ForTracer(events, p.Component, time.Now),
 		ops:     make(chan *op, 1),
 		stop:    make(chan struct{}),
 		done:    make(chan struct{}),
@@ -85,9 +88,9 @@ type session struct {
 	srv     *server
 	process domain.Process
 	root    string
-	events  chan domain.Event
-	// lost は、溢れて捨て、まだ Lost のイベントで知らせていない数。run の goroutine だけが触る。
-	lost int
+	events  chan domain.TracerEvent
+	// out は、溢れた分を捨てて数え、Lost で知らせる送り手。run の goroutine だけが触る。
+	out *lossy.Sender[domain.TracerEvent]
 
 	// mu は SetProbes と Detach を1つずつにする。
 	mu       sync.Mutex
@@ -157,7 +160,7 @@ func (s *session) ended() error {
 }
 
 // Events は port.TraceSession を満たす。
-func (s *session) Events() <-chan domain.Event { return s.events }
+func (s *session) Events() <-chan domain.TracerEvent { return s.events }
 
 // Detach は port.TraceSession を満たす。tracepoint をすべて外して取り外し、対象を動かし続ける。
 // ソケットのディレクトリも消す。2回目以降は何もせずに nil を返す。
@@ -186,7 +189,7 @@ func (s *session) Detach(ctx context.Context) error {
 func (s *session) run() {
 	defer close(s.done)
 	defer close(s.events)
-	defer s.flushLost(true)
+	defer s.out.Flush()
 	for {
 		for drained := false; !drained; {
 			select {
@@ -219,47 +222,10 @@ func (s *session) run() {
 				continue
 			}
 			if pl, ok := s.probes[th.Breakpoint.ID]; ok {
-				s.emit(s.event(th, pl, now))
+				s.out.Send(domain.TracedEvent(s.event(th, pl, now)))
 			}
 		}
 	}
-}
-
-// emit は e を送る。満杯なら捨てて数え、空きができたら次のイベントの前に Lost のイベントを送る
-// （port.TraceSession.Events の決まり）。
-func (s *session) emit(e domain.Event) {
-	if !s.flushLost(false) {
-		s.lost++
-		return
-	}
-	select {
-	case s.events <- e:
-	default:
-		s.lost++
-	}
-}
-
-// flushLost は、捨てた数を Lost のイベントで送り、送れたら true を返す。force なら、満杯でも
-// 古いイベントを1つずつ取り出して捨て、その分も数えて必ず送る（チャネルを閉じる前に使う）。
-func (s *session) flushLost(force bool) bool {
-	for s.lost > 0 {
-		select {
-		case s.events <- domain.Event{Component: s.process.Component, Time: time.Now(), Lost: s.lost}:
-			s.lost = 0
-			return true
-		default:
-			if !force {
-				return false
-			}
-			select {
-			case old := <-s.events:
-				// 先に送った Lost のイベントを取り出したなら、その数ごと数え直す。
-				s.lost += max(old.Lost, 1)
-			default:
-			}
-		}
-	}
-	return true
 }
 
 // apply は、tracepoint をすべて外してから probes の tracepoint を置く。
