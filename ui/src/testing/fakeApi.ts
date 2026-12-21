@@ -1,4 +1,5 @@
 import { create, toJsonString, type MessageInitShape } from "@bufbuild/protobuf";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { createRouterTransport, type HandlerContext, type ServiceImpl, type Transport } from "@connectrpc/connect";
 import { eventSchemas, type EventKind } from "../api/eventData";
 import {
@@ -137,8 +138,13 @@ const emptyGoals: ServiceImpl<typeof GoalService> = {
 const heartbeat = (): WatchEventsResponse =>
   create(WatchEventsResponseSchema, { message: { case: "heartbeat", value: {} } });
 
-const eventResponse = (id: string, kind: string, data: string): WatchEventsResponse =>
-  create(WatchEventsResponseSchema, { message: { case: "event", value: create(UIEventSchema, { id, kind, data }) } });
+const eventResponse = (id: string, kind: string, data: string, time?: Date): WatchEventsResponse =>
+  create(WatchEventsResponseSchema, {
+    message: {
+      case: "event",
+      value: create(UIEventSchema, { id, kind, data, time: time === undefined ? undefined : timestampFromDate(time) }),
+    },
+  });
 
 /** 中断されるまで待つ。 */
 function untilAborted(signal: AbortSignal): Promise<void> {
@@ -213,11 +219,11 @@ export function createEventFeed() {
     get opened() {
       return streams.size;
     },
-    /** 種類 kind のイベントを data で流す。 */
-    push<K extends EventKind>(kind: K, data: MessageInitShape<(typeof eventSchemas)[K]>) {
+    /** 種類 kind のイベントを data で流す。time を渡すと、イベントが起きた時刻をそれにする（渡さなければ時刻なし）。 */
+    push<K extends EventKind>(kind: K, data: MessageInitShape<(typeof eventSchemas)[K]>, time?: Date) {
       seq += 1;
       const json = toJsonString(eventSchemas[kind], create(eventSchemas[kind], data as never));
-      send(eventResponse(`1-${seq}`, kind, json));
+      send(eventResponse(`1-${seq}`, kind, json, time));
     },
     /** 形の決まっていない data のイベントを流す（読めないときの扱いを確かめる）。 */
     pushRaw(kind: string, data: string) {

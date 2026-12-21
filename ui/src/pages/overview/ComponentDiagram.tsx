@@ -1,4 +1,4 @@
-import { Badge, Code, Paper, Text, useComputedColorScheme } from "@mantine/core";
+import { Badge, Code, Group, Paper, Text, useComputedColorScheme } from "@mantine/core";
 import { Handle, Position, ReactFlow, type EdgeTypes, type NodeProps, type NodeTypes } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useMemo, type CSSProperties } from "react";
@@ -15,6 +15,7 @@ import {
   type ComponentNode,
   type NodePosition,
 } from "./flow";
+import { paceNote, type PaceSummary } from "./pacing";
 import { PassingEdge } from "./PassingEdge";
 import { stateColor } from "./stateColor";
 import { summarySearch } from "./summary";
@@ -96,21 +97,27 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
   );
 }
 
+/** 遅れていないこと。 */
+const noDelay: PaceSummary = { waiting: 0, skipped: 0 };
+
 const nodeTypes: NodeTypes = { component: ComponentBox };
 const edgeTypes: EdgeTypes = { [passingEdgeType]: PassingEdge };
 
 /**
  * コンポーネントとそのつながりの図。配置は依存の順から決め、利用者には動かさせない。処理が今通っているコンポーネントと、
- * 直前のコンポーネントとのつながりを強調し、通っている関数を図の上に書く。
+ * 直前のコンポーネントとのつながりを強調し、通っている関数を図の上に書く。pace は、強調が処理にどれだけ遅れているか
+ * （useCurrentPosition。強調は通った順に少しずつ進めるので、実際の処理より遅れることがある）。
  */
 export function ComponentDiagram({
   components,
   states,
   position,
+  pace = noDelay,
 }: {
   components: readonly Component[];
   states: readonly ComponentState[];
   position: PositionState;
+  pace?: PaceSummary;
 }) {
   const placed = useMemo(() => toNodes(components, states), [components, states]);
   const nodes = useMemo(() => highlightNodes(placed, position), [placed, position]);
@@ -120,7 +127,7 @@ export function ComponentDiagram({
   const colorScheme = useComputedColorScheme("light");
   return (
     <Paper withBorder radius="sm">
-      <PositionCaption position={position} />
+      <PositionCaption position={position} pace={pace} />
       <div
         aria-label="コンポーネントの図"
         style={{ height: 420, borderTop: "1px solid var(--mantine-color-default-border)" }}
@@ -155,16 +162,27 @@ const flowColors = {
   "--xy-attribution-background-color": "var(--mantine-color-body)",
 } as CSSProperties;
 
-/** 処理が今通っているコンポーネントと関数。強調が出たり消えたりしても図がずれないよう、通っていなくても行を残す。 */
-function PositionCaption({ position: { current } }: { position: PositionState }) {
+/**
+ * 処理が今通っているコンポーネントと関数。強調が出たり消えたりしても図がずれないよう、通っていなくても行を残す。
+ * 強調が遅れていれば、そのことと残りの数、飛ばした数を書く（paceNote）。
+ */
+function PositionCaption({ position: { current }, pace }: { position: PositionState; pace: PaceSummary }) {
+  const note = paceNote(pace);
   return (
-    <Text component="div" size="sm" aria-label="処理の現在地" px="sm" py={6}>
-      {current === undefined ? "処理の現在地: なし" : `処理の現在地: ${current.component}`}
-      {current === undefined || current.function === "" ? null : (
-        <Code ml="xs" style={{ overflowWrap: "anywhere" }}>
-          {current.function}
-        </Code>
+    <Group gap="sm" px="sm" py={6} wrap="wrap">
+      <Text component="div" size="sm" aria-label="処理の現在地">
+        {current === undefined ? "処理の現在地: なし" : `処理の現在地: ${current.component}`}
+        {current === undefined || current.function === "" ? null : (
+          <Code ml="xs" style={{ overflowWrap: "anywhere" }}>
+            {current.function}
+          </Code>
+        )}
+      </Text>
+      {note === undefined ? null : (
+        <Text component="div" size="xs" c="dimmed" aria-label="強調の遅れ">
+          {note}
+        </Text>
       )}
-    </Text>
+    </Group>
   );
 }

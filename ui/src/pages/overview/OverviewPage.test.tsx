@@ -6,6 +6,7 @@ import type { ComponentSchema } from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
 import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { renderAt } from "../../testing/routeContract";
+import { defaultPacing } from "./useCurrentPosition";
 
 // React Flow は ResizeObserver と DOMMatrixReadOnly を使うが、jsdom にはないので、何もしないものを置く。
 beforeAll(() => {
@@ -33,7 +34,19 @@ afterAll(() => {
   vi.unstubAllGlobals();
   Reflect.deleteProperty(SVGElement.prototype, "getBBox");
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+/**
+ * 強調は1つを少なくとも defaultPacing.dwellMs 残してから次へ進むので、偽の時計でその長さだけ進める。偽の時計は
+ * shouldAdvanceTime で実際の時間とともにも進め、イベントの流れや描画の待ちはそのまま動くようにする。
+ */
+function useFakeClock() {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+}
+const passDwell = () => act(() => vi.advanceTimersByTime(defaultPacing.dwellMs));
 
 const components: MessageInitShape<typeof ComponentSchema>[] = [
   { name: "etcd" },
@@ -82,6 +95,7 @@ describe("OverviewPage diagram", () => {
   });
 
   it("highlights where the processing passes, in the order of current-position events", async () => {
+    useFakeClock();
     const { feed } = open();
     await screen.findByLabelText("etcd の状態");
     await vi.waitFor(() => expect(feed.opened).toBe(1));
@@ -98,6 +112,7 @@ describe("OverviewPage diagram", () => {
     ];
     for (const [component, fn, want] of passes) {
       act(() => feed.push("current-position", { traceId: "t1", component, frame: { function: fn } }));
+      passDwell();
       await vi.waitFor(() =>
         expect(screen.getByLabelText("処理の現在地").textContent).toBe(`処理の現在地: ${component}${fn}`),
       );
@@ -108,6 +123,7 @@ describe("OverviewPage diagram", () => {
   // ResizeObserver は何もしないので、ノードは一度も測られない。測らなくても線を描き、ノードの一覧を渡し直しても
   // （処理の位置が届くたびに渡し直す）線が消えないこと（flow.ts の nodeHandles）を確かめる。
   it("draws the connections without measuring the nodes and highlights the one the processing passed", async () => {
+    useFakeClock();
     const { feed } = open();
     await screen.findByLabelText("etcd の状態");
     await vi.waitFor(() => expect(feed.opened).toBe(1));
@@ -124,6 +140,7 @@ describe("OverviewPage diagram", () => {
     );
     act(() => feed.push("current-position", { traceId: "t1", component: "kube-scheduler" }));
     act(() => feed.push("current-position", { traceId: "t1", component: "kube-apiserver" }));
+    passDwell();
     await vi.waitFor(() =>
       expect(edges()).toEqual([
         ["kube-apiserver->etcd", false],
@@ -131,6 +148,7 @@ describe("OverviewPage diagram", () => {
       ]),
     );
     act(() => feed.push("current-position", { traceId: "t1", component: "etcd" }));
+    passDwell();
     await vi.waitFor(() =>
       expect(edges()).toEqual([
         ["kube-apiserver->etcd", true],
@@ -140,6 +158,7 @@ describe("OverviewPage diagram", () => {
   });
 
   it("follows the newest trace when traces interleave", async () => {
+    useFakeClock();
     const { feed } = open();
     await screen.findByLabelText("etcd の状態");
     await vi.waitFor(() => expect(feed.opened).toBe(1));
@@ -147,11 +166,33 @@ describe("OverviewPage diagram", () => {
     act(() => feed.push("current-position", { traceId: "t2", component: "kube-scheduler" }));
     act(() => feed.push("current-position", { traceId: "t1", component: "etcd" }));
     act(() => feed.push("current-position", { traceId: "t2", component: "kube-apiserver" }));
+    passDwell();
     await vi.waitFor(() =>
       expect(screen.getByLabelText("処理の現在地").textContent).toBe("処理の現在地: kube-apiserver"),
     );
     expect(screen.getByLabelText("kube-scheduler の処理").textContent).toBe("直前に通過");
     expect(screen.queryByLabelText("etcd の処理")).toBeNull();
+  });
+
+  it("moves the highlight one step at a time and says how many steps are still to show", async () => {
+    useFakeClock();
+    const { feed } = open();
+    await screen.findByLabelText("etcd の状態");
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    act(() => {
+      for (const component of ["kube-scheduler", "kube-apiserver", "etcd"]) {
+        feed.push("current-position", { traceId: "t1", component });
+      }
+    });
+    const caption = () => screen.getByLabelText("処理の現在地").textContent;
+    await vi.waitFor(() => expect(screen.getByLabelText("強調の遅れ").textContent).toContain("あと 2 か所"));
+    expect(caption()).toBe("処理の現在地: kube-scheduler");
+    passDwell();
+    await vi.waitFor(() => expect(caption()).toBe("処理の現在地: kube-apiserver"));
+    expect(screen.getByLabelText("強調の遅れ").textContent).toContain("あと 1 か所");
+    passDwell();
+    await vi.waitFor(() => expect(caption()).toBe("処理の現在地: etcd"));
+    expect(screen.queryByLabelText("強調の遅れ")).toBeNull();
   });
 
   it("opens the summary of a clicked component in the right panel without leaving the page", async () => {
