@@ -1,4 +1,4 @@
-//go:build delve_v1_26 || delve_v1_27
+//go:build delve_v1_26 || delve_v1_27 || delve_old
 
 // 本物の Delve で動かす Debugger の契約テスト。動かし方は contract_delve_test.go の先頭に書いた。
 package delve_test

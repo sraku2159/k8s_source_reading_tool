@@ -81,8 +81,8 @@ func TestInstallRejectsAnUnsupportedGo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := i.Install(t.Context(), "1.20.1", io.Discard); err == nil {
-		t.Error("Install accepted Go 1.20")
+	if _, err := i.Install(t.Context(), "1.18.10", io.Discard); err == nil {
+		t.Error("Install accepted Go 1.18")
 	}
 }
 

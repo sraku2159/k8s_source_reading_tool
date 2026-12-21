@@ -20,12 +20,17 @@ type delveVersion struct {
 //
 //   - v1.27.2: https://github.com/go-delve/delve/blob/v1.27.2/pkg/goversion/compat.go（Go 1.25〜1.27）
 //   - v1.26.3: https://github.com/go-delve/delve/blob/v1.26.3/pkg/goversion/compat.go（Go 1.24〜1.26）
+//   - v1.25.0: https://github.com/go-delve/delve/blob/v1.25.0/pkg/goversion/compat.go（Go 1.21〜1.24）
+//   - v1.22.1: https://github.com/go-delve/delve/blob/v1.22.1/pkg/goversion/compat.go（Go 1.19〜1.22）
 //
-// 範囲が重なる Go の版には、新しいほうの Delve を使う。版を足すときは、build tag で分けた契約テスト
-// （contract_delve_test.go）にもその版を足す。
+// 範囲が重なる Go のバージョンには、新しいほうの Delve を使う。バージョンを足すときは、契約テスト
+// （contract_delve_test.go）にもそのバージョンを足す。v1.22.0 以前の dlv は Unix ドメインソケットで待ち受けられない
+// （v1.22.1 の CHANGELOG の #3655）ので、この表に足すだけでは動かない。
 var delveVersions = []delveVersion{
 	{Version: "v1.27.2", MinGo: 25, MaxGo: 27},
 	{Version: "v1.26.3", MinGo: 24, MaxGo: 26},
+	{Version: "v1.25.0", MinGo: 21, MaxGo: 24},
+	{Version: "v1.22.1", MinGo: 19, MaxGo: 22},
 }
 
 // DelveVersionFor は、goVersion（例: go1.26.2）でビルドしたバイナリを追える Delve の版を返す。
