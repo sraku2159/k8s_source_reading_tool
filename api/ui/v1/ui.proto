@@ -1242,6 +1242,32 @@ message ListedProbe {
   // missing は、外した組み込みの定義の ID が、今の組み込みの定義にないこと（ツールを新しくしてなくなった ID）。記録には
   // 効かない。definition は id と component だけを持つ。戻すと一覧から消える。
   bool missing = 7;
+  // unplaced は、組み込みの定義を、今のビルドの参照先のソースに置けなかった理由（#786）。UNSPECIFIED なら置けた（足した
+  // 定義はいつも UNSPECIFIED）。置けなかった定義は記録に使わない。行の定義は definition の line が 0。
+  UnplacedReason unplaced = 8;
+  // unplaced_lines は、unplaced が LINE_AMBIGUOUS のときの、行を探す手がかりを満たした行（1から数える）。
+  repeated int64 unplaced_lines = 9;
+  // unplaced_variables は、unplaced が VARIABLE_MISSING のときの、その位置で見えない変数の名前。
+  repeated string unplaced_variables = 10;
+}
+
+// UnplacedReason は、組み込みの観測する箇所の定義を、参照先のソースに置けなかった理由（domain.UnplacedReason）。
+enum UnplacedReason {
+  UNPLACED_REASON_UNSPECIFIED = 0;
+  // 定義のファイルが参照先にない。
+  UNPLACED_REASON_FILE_MISSING = 1;
+  // 定義の関数が参照先のソースにない。
+  UNPLACED_REASON_FUNCTION_MISSING = 2;
+  // 関数はあるが、行を探す手がかりを満たす行が関数の本体にない。
+  UNPLACED_REASON_LINE_NOT_FOUND = 3;
+  // 行を探す手がかりを満たす行が、関数の本体に2つ以上ある。
+  UNPLACED_REASON_LINE_AMBIGUOUS = 4;
+  // 条件か取り出す式が読む変数が、その位置で見えない。
+  UNPLACED_REASON_VARIABLE_MISSING = 5;
+  // 作業ツリーにコミットしていない変更があるので、行を探さなかった。
+  UNPLACED_REASON_UNCOMMITTED_CHANGES = 6;
+  // 参照先のソースを読めなかった。
+  UNPLACED_REASON_SOURCE_UNREADABLE = 7;
 }
 
 message ListProbesRequest {

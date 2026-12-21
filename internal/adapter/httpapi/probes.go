@@ -138,14 +138,40 @@ func probeChange(err error) (*uiv1.ProbeChange, error) {
 
 func listedProbeToProto(l usecase.ListedProbe) *uiv1.ListedProbe {
 	return &uiv1.ListedProbe{
-		Definition: probeToProto(l.Probe),
-		Added:      l.Origin == usecase.ProbeAdded,
-		Removed:    l.Removed,
-		Replaces:   l.Replaces,
-		Inactive:   l.Inactive,
-		NotInEdit:  l.NotInEdit,
-		Missing:    l.Missing,
+		Definition:        probeToProto(l.Probe),
+		Added:             l.Origin == usecase.ProbeAdded,
+		Removed:           l.Removed,
+		Replaces:          l.Replaces,
+		Inactive:          l.Inactive,
+		NotInEdit:         l.NotInEdit,
+		Missing:           l.Missing,
+		Unplaced:          unplacedReasonToProto(l.Unplaced),
+		UnplacedLines:     commonproto.Map(l.UnplacedLines, func(n int) int64 { return int64(n) }),
+		UnplacedVariables: slices.Clone(l.UnplacedVariables),
 	}
+}
+
+// unplacedReasons は、置けなかった理由と ui.proto の値の対応。
+var unplacedReasons = map[domain.UnplacedReason]uiv1.UnplacedReason{
+	domain.UnplacedFileMissing:        uiv1.UnplacedReason_UNPLACED_REASON_FILE_MISSING,
+	domain.UnplacedFunctionMissing:    uiv1.UnplacedReason_UNPLACED_REASON_FUNCTION_MISSING,
+	domain.UnplacedLineNotFound:       uiv1.UnplacedReason_UNPLACED_REASON_LINE_NOT_FOUND,
+	domain.UnplacedLineAmbiguous:      uiv1.UnplacedReason_UNPLACED_REASON_LINE_AMBIGUOUS,
+	domain.UnplacedVariableMissing:    uiv1.UnplacedReason_UNPLACED_REASON_VARIABLE_MISSING,
+	domain.UnplacedUncommittedChanges: uiv1.UnplacedReason_UNPLACED_REASON_UNCOMMITTED_CHANGES,
+	domain.UnplacedSourceUnreadable:   uiv1.UnplacedReason_UNPLACED_REASON_SOURCE_UNREADABLE,
+}
+
+// unplacedReasonToProto は、置けなかった理由を ui.proto の値にする。空なら UNSPECIFIED。知らない理由は、置けなかった
+// ことを隠さないように SOURCE_UNREADABLE にする。
+func unplacedReasonToProto(r domain.UnplacedReason) uiv1.UnplacedReason {
+	if r == "" {
+		return uiv1.UnplacedReason_UNPLACED_REASON_UNSPECIFIED
+	}
+	if v, ok := unplacedReasons[r]; ok {
+		return v
+	}
+	return uiv1.UnplacedReason_UNPLACED_REASON_SOURCE_UNREADABLE
 }
 
 func probeToProto(p domain.Probe) *uiv1.ProbeDefinition {

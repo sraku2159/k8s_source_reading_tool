@@ -203,6 +203,78 @@ func (CaptureSizeSource) EnumDescriptor() ([]byte, []int) {
 	return file_ui_v1_ui_proto_rawDescGZIP(), []int{2}
 }
 
+// UnplacedReason は、組み込みの観測する箇所の定義を、参照先のソースに置けなかった理由（domain.UnplacedReason）。
+type UnplacedReason int32
+
+const (
+	UnplacedReason_UNPLACED_REASON_UNSPECIFIED UnplacedReason = 0
+	// 定義のファイルが参照先にない。
+	UnplacedReason_UNPLACED_REASON_FILE_MISSING UnplacedReason = 1
+	// 定義の関数が参照先のソースにない。
+	UnplacedReason_UNPLACED_REASON_FUNCTION_MISSING UnplacedReason = 2
+	// 関数はあるが、行を探す手がかりを満たす行が関数の本体にない。
+	UnplacedReason_UNPLACED_REASON_LINE_NOT_FOUND UnplacedReason = 3
+	// 行を探す手がかりを満たす行が、関数の本体に2つ以上ある。
+	UnplacedReason_UNPLACED_REASON_LINE_AMBIGUOUS UnplacedReason = 4
+	// 条件か取り出す式が読む変数が、その位置で見えない。
+	UnplacedReason_UNPLACED_REASON_VARIABLE_MISSING UnplacedReason = 5
+	// 作業ツリーにコミットしていない変更があるので、行を探さなかった。
+	UnplacedReason_UNPLACED_REASON_UNCOMMITTED_CHANGES UnplacedReason = 6
+	// 参照先のソースを読めなかった。
+	UnplacedReason_UNPLACED_REASON_SOURCE_UNREADABLE UnplacedReason = 7
+)
+
+// Enum value maps for UnplacedReason.
+var (
+	UnplacedReason_name = map[int32]string{
+		0: "UNPLACED_REASON_UNSPECIFIED",
+		1: "UNPLACED_REASON_FILE_MISSING",
+		2: "UNPLACED_REASON_FUNCTION_MISSING",
+		3: "UNPLACED_REASON_LINE_NOT_FOUND",
+		4: "UNPLACED_REASON_LINE_AMBIGUOUS",
+		5: "UNPLACED_REASON_VARIABLE_MISSING",
+		6: "UNPLACED_REASON_UNCOMMITTED_CHANGES",
+		7: "UNPLACED_REASON_SOURCE_UNREADABLE",
+	}
+	UnplacedReason_value = map[string]int32{
+		"UNPLACED_REASON_UNSPECIFIED":         0,
+		"UNPLACED_REASON_FILE_MISSING":        1,
+		"UNPLACED_REASON_FUNCTION_MISSING":    2,
+		"UNPLACED_REASON_LINE_NOT_FOUND":      3,
+		"UNPLACED_REASON_LINE_AMBIGUOUS":      4,
+		"UNPLACED_REASON_VARIABLE_MISSING":    5,
+		"UNPLACED_REASON_UNCOMMITTED_CHANGES": 6,
+		"UNPLACED_REASON_SOURCE_UNREADABLE":   7,
+	}
+)
+
+func (x UnplacedReason) Enum() *UnplacedReason {
+	p := new(UnplacedReason)
+	*p = x
+	return p
+}
+
+func (x UnplacedReason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (UnplacedReason) Descriptor() protoreflect.EnumDescriptor {
+	return file_ui_v1_ui_proto_enumTypes[3].Descriptor()
+}
+
+func (UnplacedReason) Type() protoreflect.EnumType {
+	return &file_ui_v1_ui_proto_enumTypes[3]
+}
+
+func (x UnplacedReason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use UnplacedReason.Descriptor instead.
+func (UnplacedReason) EnumDescriptor() ([]byte, []int) {
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{3}
+}
+
 // SourceTokenKind は、ソースの中の語の種類（domain.SourceTokenKind と同じ）。
 type SourceTokenKind int32
 
@@ -282,11 +354,11 @@ func (x SourceTokenKind) String() string {
 }
 
 func (SourceTokenKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_ui_v1_ui_proto_enumTypes[3].Descriptor()
+	return file_ui_v1_ui_proto_enumTypes[4].Descriptor()
 }
 
 func (SourceTokenKind) Type() protoreflect.EnumType {
-	return &file_ui_v1_ui_proto_enumTypes[3]
+	return &file_ui_v1_ui_proto_enumTypes[4]
 }
 
 func (x SourceTokenKind) Number() protoreflect.EnumNumber {
@@ -295,7 +367,7 @@ func (x SourceTokenKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SourceTokenKind.Descriptor instead.
 func (SourceTokenKind) EnumDescriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{3}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{4}
 }
 
 // SourceEditAuthor は、版を作ったのが人かエージェントか（domain.EditAuthorKind）。
@@ -332,11 +404,11 @@ func (x SourceEditAuthor) String() string {
 }
 
 func (SourceEditAuthor) Descriptor() protoreflect.EnumDescriptor {
-	return file_ui_v1_ui_proto_enumTypes[4].Descriptor()
+	return file_ui_v1_ui_proto_enumTypes[5].Descriptor()
 }
 
 func (SourceEditAuthor) Type() protoreflect.EnumType {
-	return &file_ui_v1_ui_proto_enumTypes[4]
+	return &file_ui_v1_ui_proto_enumTypes[5]
 }
 
 func (x SourceEditAuthor) Number() protoreflect.EnumNumber {
@@ -345,7 +417,7 @@ func (x SourceEditAuthor) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SourceEditAuthor.Descriptor instead.
 func (SourceEditAuthor) EnumDescriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{4}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{5}
 }
 
 type GetStatusRequest struct {
@@ -7498,9 +7570,16 @@ type ListedProbe struct {
 	NotInEdit bool `protobuf:"varint,6,opt,name=not_in_edit,json=notInEdit,proto3" json:"not_in_edit,omitempty"`
 	// missing は、外した組み込みの定義の ID が、今の組み込みの定義にないこと（ツールを新しくしてなくなった ID）。記録には
 	// 効かない。definition は id と component だけを持つ。戻すと一覧から消える。
-	Missing       bool `protobuf:"varint,7,opt,name=missing,proto3" json:"missing,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Missing bool `protobuf:"varint,7,opt,name=missing,proto3" json:"missing,omitempty"`
+	// unplaced は、組み込みの定義を、今のビルドの参照先のソースに置けなかった理由（#786）。UNSPECIFIED なら置けた（足した
+	// 定義はいつも UNSPECIFIED）。置けなかった定義は記録に使わない。行の定義は definition の line が 0。
+	Unplaced UnplacedReason `protobuf:"varint,8,opt,name=unplaced,proto3,enum=kaidoku.ui.v1.UnplacedReason" json:"unplaced,omitempty"`
+	// unplaced_lines は、unplaced が LINE_AMBIGUOUS のときの、行を探す手がかりを満たした行（1から数える）。
+	UnplacedLines []int64 `protobuf:"varint,9,rep,packed,name=unplaced_lines,json=unplacedLines,proto3" json:"unplaced_lines,omitempty"`
+	// unplaced_variables は、unplaced が VARIABLE_MISSING のときの、その位置で見えない変数の名前。
+	UnplacedVariables []string `protobuf:"bytes,10,rep,name=unplaced_variables,json=unplacedVariables,proto3" json:"unplaced_variables,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ListedProbe) Reset() {
@@ -7580,6 +7659,27 @@ func (x *ListedProbe) GetMissing() bool {
 		return x.Missing
 	}
 	return false
+}
+
+func (x *ListedProbe) GetUnplaced() UnplacedReason {
+	if x != nil {
+		return x.Unplaced
+	}
+	return UnplacedReason_UNPLACED_REASON_UNSPECIFIED
+}
+
+func (x *ListedProbe) GetUnplacedLines() []int64 {
+	if x != nil {
+		return x.UnplacedLines
+	}
+	return nil
+}
+
+func (x *ListedProbe) GetUnplacedVariables() []string {
+	if x != nil {
+		return x.UnplacedVariables
+	}
+	return nil
 }
 
 type ListProbesRequest struct {
@@ -12375,7 +12475,7 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	" \x01(\tR\vdescription\"9\n" +
 	"\x0fProbeExtraction\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
-	"\x04expr\x18\x02 \x01(\tR\x04expr\"\xef\x01\n" +
+	"\x04expr\x18\x02 \x01(\tR\x04expr\"\x80\x03\n" +
 	"\vListedProbe\x12>\n" +
 	"\n" +
 	"definition\x18\x01 \x01(\v2\x1e.kaidoku.ui.v1.ProbeDefinitionR\n" +
@@ -12385,7 +12485,11 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\breplaces\x18\x04 \x01(\bR\breplaces\x12\x1a\n" +
 	"\binactive\x18\x05 \x01(\bR\binactive\x12\x1e\n" +
 	"\vnot_in_edit\x18\x06 \x01(\bR\tnotInEdit\x12\x18\n" +
-	"\amissing\x18\a \x01(\bR\amissing\"1\n" +
+	"\amissing\x18\a \x01(\bR\amissing\x129\n" +
+	"\bunplaced\x18\b \x01(\x0e2\x1d.kaidoku.ui.v1.UnplacedReasonR\bunplaced\x12%\n" +
+	"\x0eunplaced_lines\x18\t \x03(\x03R\runplacedLines\x12-\n" +
+	"\x12unplaced_variables\x18\n" +
+	" \x03(\tR\x11unplacedVariables\"1\n" +
 	"\x11ListProbesRequest\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\"H\n" +
 	"\x12ListProbesResponse\x122\n" +
@@ -12674,7 +12778,16 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x11CaptureSizeSource\x12#\n" +
 	"\x1fCAPTURE_SIZE_SOURCE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dCAPTURE_SIZE_SOURCE_COMPONENT\x10\x01\x12(\n" +
-	"$CAPTURE_SIZE_SOURCE_OTHER_COMPONENTS\x10\x02*\x96\x04\n" +
+	"$CAPTURE_SIZE_SOURCE_OTHER_COMPONENTS\x10\x02*\xb7\x02\n" +
+	"\x0eUnplacedReason\x12\x1f\n" +
+	"\x1bUNPLACED_REASON_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cUNPLACED_REASON_FILE_MISSING\x10\x01\x12$\n" +
+	" UNPLACED_REASON_FUNCTION_MISSING\x10\x02\x12\"\n" +
+	"\x1eUNPLACED_REASON_LINE_NOT_FOUND\x10\x03\x12\"\n" +
+	"\x1eUNPLACED_REASON_LINE_AMBIGUOUS\x10\x04\x12$\n" +
+	" UNPLACED_REASON_VARIABLE_MISSING\x10\x05\x12'\n" +
+	"#UNPLACED_REASON_UNCOMMITTED_CHANGES\x10\x06\x12%\n" +
+	"!UNPLACED_REASON_SOURCE_UNREADABLE\x10\a*\x96\x04\n" +
 	"\x0fSourceTokenKind\x12!\n" +
 	"\x1dSOURCE_TOKEN_KIND_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19SOURCE_TOKEN_KIND_KEYWORD\x10\x01\x12\x1d\n" +
@@ -12799,536 +12912,538 @@ func file_ui_v1_ui_proto_rawDescGZIP() []byte {
 	return file_ui_v1_ui_proto_rawDescData
 }
 
-var file_ui_v1_ui_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_ui_v1_ui_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
 var file_ui_v1_ui_proto_msgTypes = make([]protoimpl.MessageInfo, 202)
 var file_ui_v1_ui_proto_goTypes = []any{
 	(RecordingFailureReason)(0),            // 0: kaidoku.ui.v1.RecordingFailureReason
 	(OverheadMeasurementState)(0),          // 1: kaidoku.ui.v1.OverheadMeasurementState
 	(CaptureSizeSource)(0),                 // 2: kaidoku.ui.v1.CaptureSizeSource
-	(SourceTokenKind)(0),                   // 3: kaidoku.ui.v1.SourceTokenKind
-	(SourceEditAuthor)(0),                  // 4: kaidoku.ui.v1.SourceEditAuthor
-	(*GetStatusRequest)(nil),               // 5: kaidoku.ui.v1.GetStatusRequest
-	(*GetStatusResponse)(nil),              // 6: kaidoku.ui.v1.GetStatusResponse
-	(*ComponentState)(nil),                 // 7: kaidoku.ui.v1.ComponentState
-	(*ListComponentsRequest)(nil),          // 8: kaidoku.ui.v1.ListComponentsRequest
-	(*ListComponentsResponse)(nil),         // 9: kaidoku.ui.v1.ListComponentsResponse
-	(*Component)(nil),                      // 10: kaidoku.ui.v1.Component
-	(*Connection)(nil),                     // 11: kaidoku.ui.v1.Connection
-	(*ListSourcesRequest)(nil),             // 12: kaidoku.ui.v1.ListSourcesRequest
-	(*ListSourcesResponse)(nil),            // 13: kaidoku.ui.v1.ListSourcesResponse
-	(*ComponentSource)(nil),                // 14: kaidoku.ui.v1.ComponentSource
-	(*PreparedSource)(nil),                 // 15: kaidoku.ui.v1.PreparedSource
-	(*BuildSource)(nil),                    // 16: kaidoku.ui.v1.BuildSource
-	(*DependencyEvidence)(nil),             // 17: kaidoku.ui.v1.DependencyEvidence
-	(*DependencyVersion)(nil),              // 18: kaidoku.ui.v1.DependencyVersion
-	(*GetComponentSettingsRequest)(nil),    // 19: kaidoku.ui.v1.GetComponentSettingsRequest
-	(*GetComponentSettingsResponse)(nil),   // 20: kaidoku.ui.v1.GetComponentSettingsResponse
-	(*FlagSetting)(nil),                    // 21: kaidoku.ui.v1.FlagSetting
-	(*FeatureGateSetting)(nil),             // 22: kaidoku.ui.v1.FeatureGateSetting
-	(*KEP)(nil),                            // 23: kaidoku.ui.v1.KEP
-	(*RebuildComponentRequest)(nil),        // 24: kaidoku.ui.v1.RebuildComponentRequest
-	(*RebuildComponentResponse)(nil),       // 25: kaidoku.ui.v1.RebuildComponentResponse
-	(*WatchLogsRequest)(nil),               // 26: kaidoku.ui.v1.WatchLogsRequest
-	(*WatchLogsResponse)(nil),              // 27: kaidoku.ui.v1.WatchLogsResponse
-	(*LogLine)(nil),                        // 28: kaidoku.ui.v1.LogLine
-	(*ListKindsRequest)(nil),               // 29: kaidoku.ui.v1.ListKindsRequest
-	(*ListKindsResponse)(nil),              // 30: kaidoku.ui.v1.ListKindsResponse
-	(*ObjectKind)(nil),                     // 31: kaidoku.ui.v1.ObjectKind
-	(*GetKindRequest)(nil),                 // 32: kaidoku.ui.v1.GetKindRequest
-	(*GetKindResponse)(nil),                // 33: kaidoku.ui.v1.GetKindResponse
-	(*FieldSchema)(nil),                    // 34: kaidoku.ui.v1.FieldSchema
-	(*SubmitObjectRequest)(nil),            // 35: kaidoku.ui.v1.SubmitObjectRequest
-	(*SubmitObjectResponse)(nil),           // 36: kaidoku.ui.v1.SubmitObjectResponse
-	(*RecordingStartFailure)(nil),          // 37: kaidoku.ui.v1.RecordingStartFailure
-	(*ListTracesRequest)(nil),              // 38: kaidoku.ui.v1.ListTracesRequest
-	(*ListTracesResponse)(nil),             // 39: kaidoku.ui.v1.ListTracesResponse
-	(*TraceSummary)(nil),                   // 40: kaidoku.ui.v1.TraceSummary
-	(*GetTraceRequest)(nil),                // 41: kaidoku.ui.v1.GetTraceRequest
-	(*GetTraceResponse)(nil),               // 42: kaidoku.ui.v1.GetTraceResponse
-	(*StartRecordingRequest)(nil),          // 43: kaidoku.ui.v1.StartRecordingRequest
-	(*StartRecordingResponse)(nil),         // 44: kaidoku.ui.v1.StartRecordingResponse
-	(*StopRecordingRequest)(nil),           // 45: kaidoku.ui.v1.StopRecordingRequest
-	(*StopRecordingResponse)(nil),          // 46: kaidoku.ui.v1.StopRecordingResponse
-	(*GetRecordingRequest)(nil),            // 47: kaidoku.ui.v1.GetRecordingRequest
-	(*GetRecordingResponse)(nil),           // 48: kaidoku.ui.v1.GetRecordingResponse
-	(*MeasureOverheadRequest)(nil),         // 49: kaidoku.ui.v1.MeasureOverheadRequest
-	(*MeasureOverheadResponse)(nil),        // 50: kaidoku.ui.v1.MeasureOverheadResponse
-	(*GetOverheadMeasurementRequest)(nil),  // 51: kaidoku.ui.v1.GetOverheadMeasurementRequest
-	(*GetOverheadMeasurementResponse)(nil), // 52: kaidoku.ui.v1.GetOverheadMeasurementResponse
-	(*OverheadSummary)(nil),                // 53: kaidoku.ui.v1.OverheadSummary
-	(*Trace)(nil),                          // 54: kaidoku.ui.v1.Trace
-	(*Repetition)(nil),                     // 55: kaidoku.ui.v1.Repetition
-	(*GetStepValuesRequest)(nil),           // 56: kaidoku.ui.v1.GetStepValuesRequest
-	(*GetStepValuesResponse)(nil),          // 57: kaidoku.ui.v1.GetStepValuesResponse
-	(*StartClusterRequest)(nil),            // 58: kaidoku.ui.v1.StartClusterRequest
-	(*StartClusterResponse)(nil),           // 59: kaidoku.ui.v1.StartClusterResponse
-	(*StopClusterRequest)(nil),             // 60: kaidoku.ui.v1.StopClusterRequest
-	(*StopClusterResponse)(nil),            // 61: kaidoku.ui.v1.StopClusterResponse
-	(*ResetDataRequest)(nil),               // 62: kaidoku.ui.v1.ResetDataRequest
-	(*ResetDataResponse)(nil),              // 63: kaidoku.ui.v1.ResetDataResponse
-	(*WatchEventsRequest)(nil),             // 64: kaidoku.ui.v1.WatchEventsRequest
-	(*WatchEventsResponse)(nil),            // 65: kaidoku.ui.v1.WatchEventsResponse
-	(*UIEvent)(nil),                        // 66: kaidoku.ui.v1.UIEvent
-	(*ClusterProgress)(nil),                // 67: kaidoku.ui.v1.ClusterProgress
-	(*TraceStep)(nil),                      // 68: kaidoku.ui.v1.TraceStep
-	(*TraceLoss)(nil),                      // 69: kaidoku.ui.v1.TraceLoss
-	(*CurrentPosition)(nil),                // 70: kaidoku.ui.v1.CurrentPosition
-	(*BreakpointStopped)(nil),              // 71: kaidoku.ui.v1.BreakpointStopped
-	(*BreakpointContinued)(nil),            // 72: kaidoku.ui.v1.BreakpointContinued
-	(*EventsDropped)(nil),                  // 73: kaidoku.ui.v1.EventsDropped
-	(*Heartbeat)(nil),                      // 74: kaidoku.ui.v1.Heartbeat
-	(*TakeSnapshotRequest)(nil),            // 75: kaidoku.ui.v1.TakeSnapshotRequest
-	(*TakeSnapshotResponse)(nil),           // 76: kaidoku.ui.v1.TakeSnapshotResponse
-	(*ListSnapshotsRequest)(nil),           // 77: kaidoku.ui.v1.ListSnapshotsRequest
-	(*ListSnapshotsResponse)(nil),          // 78: kaidoku.ui.v1.ListSnapshotsResponse
-	(*DeleteSnapshotRequest)(nil),          // 79: kaidoku.ui.v1.DeleteSnapshotRequest
-	(*DeleteSnapshotResponse)(nil),         // 80: kaidoku.ui.v1.DeleteSnapshotResponse
-	(*Snapshot)(nil),                       // 81: kaidoku.ui.v1.Snapshot
-	(*SnapshotGoroutine)(nil),              // 82: kaidoku.ui.v1.SnapshotGoroutine
-	(*ListSnapshotGoroutinesRequest)(nil),  // 83: kaidoku.ui.v1.ListSnapshotGoroutinesRequest
-	(*ListSnapshotGoroutinesResponse)(nil), // 84: kaidoku.ui.v1.ListSnapshotGoroutinesResponse
-	(*GetSnapshotStackRequest)(nil),        // 85: kaidoku.ui.v1.GetSnapshotStackRequest
-	(*GetSnapshotStackResponse)(nil),       // 86: kaidoku.ui.v1.GetSnapshotStackResponse
-	(*LoadSnapshotValueRequest)(nil),       // 87: kaidoku.ui.v1.LoadSnapshotValueRequest
-	(*LoadSnapshotValueResponse)(nil),      // 88: kaidoku.ui.v1.LoadSnapshotValueResponse
-	(*SnapshotDump)(nil),                   // 89: kaidoku.ui.v1.SnapshotDump
-	(*ListCapturesRequest)(nil),            // 90: kaidoku.ui.v1.ListCapturesRequest
-	(*ListCapturesResponse)(nil),           // 91: kaidoku.ui.v1.ListCapturesResponse
-	(*DeleteCaptureRequest)(nil),           // 92: kaidoku.ui.v1.DeleteCaptureRequest
-	(*DeleteCaptureResponse)(nil),          // 93: kaidoku.ui.v1.DeleteCaptureResponse
-	(*EstimateCaptureSpaceRequest)(nil),    // 94: kaidoku.ui.v1.EstimateCaptureSpaceRequest
-	(*EstimateCaptureSpaceResponse)(nil),   // 95: kaidoku.ui.v1.EstimateCaptureSpaceResponse
-	(*CaptureSpaceFunction)(nil),           // 96: kaidoku.ui.v1.CaptureSpaceFunction
-	(*CaptureSpaceComponent)(nil),          // 97: kaidoku.ui.v1.CaptureSpaceComponent
-	(*Capture)(nil),                        // 98: kaidoku.ui.v1.Capture
-	(*ListCaptureGoroutinesRequest)(nil),   // 99: kaidoku.ui.v1.ListCaptureGoroutinesRequest
-	(*ListCaptureGoroutinesResponse)(nil),  // 100: kaidoku.ui.v1.ListCaptureGoroutinesResponse
-	(*GetCaptureStackRequest)(nil),         // 101: kaidoku.ui.v1.GetCaptureStackRequest
-	(*GetCaptureStackResponse)(nil),        // 102: kaidoku.ui.v1.GetCaptureStackResponse
-	(*LoadCaptureValueRequest)(nil),        // 103: kaidoku.ui.v1.LoadCaptureValueRequest
-	(*LoadCaptureValueResponse)(nil),       // 104: kaidoku.ui.v1.LoadCaptureValueResponse
-	(*BreakpointLocation)(nil),             // 105: kaidoku.ui.v1.BreakpointLocation
-	(*Breakpoint)(nil),                     // 106: kaidoku.ui.v1.Breakpoint
-	(*SetBreakpointRequest)(nil),           // 107: kaidoku.ui.v1.SetBreakpointRequest
-	(*SetBreakpointResponse)(nil),          // 108: kaidoku.ui.v1.SetBreakpointResponse
-	(*ClearBreakpointRequest)(nil),         // 109: kaidoku.ui.v1.ClearBreakpointRequest
-	(*ClearBreakpointResponse)(nil),        // 110: kaidoku.ui.v1.ClearBreakpointResponse
-	(*ListBreakpointsRequest)(nil),         // 111: kaidoku.ui.v1.ListBreakpointsRequest
-	(*ListBreakpointsResponse)(nil),        // 112: kaidoku.ui.v1.ListBreakpointsResponse
-	(*GetBreakpointStackRequest)(nil),      // 113: kaidoku.ui.v1.GetBreakpointStackRequest
-	(*GetBreakpointStackResponse)(nil),     // 114: kaidoku.ui.v1.GetBreakpointStackResponse
-	(*LoadBreakpointValueRequest)(nil),     // 115: kaidoku.ui.v1.LoadBreakpointValueRequest
-	(*LoadBreakpointValueResponse)(nil),    // 116: kaidoku.ui.v1.LoadBreakpointValueResponse
-	(*ContinueBreakpointRequest)(nil),      // 117: kaidoku.ui.v1.ContinueBreakpointRequest
-	(*ContinueBreakpointResponse)(nil),     // 118: kaidoku.ui.v1.ContinueBreakpointResponse
-	(*DetailedFunction)(nil),               // 119: kaidoku.ui.v1.DetailedFunction
-	(*ListDetailedFunctionsRequest)(nil),   // 120: kaidoku.ui.v1.ListDetailedFunctionsRequest
-	(*ListDetailedFunctionsResponse)(nil),  // 121: kaidoku.ui.v1.ListDetailedFunctionsResponse
-	(*SetDetailedFunctionRequest)(nil),     // 122: kaidoku.ui.v1.SetDetailedFunctionRequest
-	(*SetDetailedFunctionResponse)(nil),    // 123: kaidoku.ui.v1.SetDetailedFunctionResponse
-	(*RemoveDetailedFunctionRequest)(nil),  // 124: kaidoku.ui.v1.RemoveDetailedFunctionRequest
-	(*RemoveDetailedFunctionResponse)(nil), // 125: kaidoku.ui.v1.RemoveDetailedFunctionResponse
-	(*ProbeDefinition)(nil),                // 126: kaidoku.ui.v1.ProbeDefinition
-	(*ProbeExtraction)(nil),                // 127: kaidoku.ui.v1.ProbeExtraction
-	(*ListedProbe)(nil),                    // 128: kaidoku.ui.v1.ListedProbe
-	(*ListProbesRequest)(nil),              // 129: kaidoku.ui.v1.ListProbesRequest
-	(*ListProbesResponse)(nil),             // 130: kaidoku.ui.v1.ListProbesResponse
-	(*ProbeChange)(nil),                    // 131: kaidoku.ui.v1.ProbeChange
-	(*SetProbeRequest)(nil),                // 132: kaidoku.ui.v1.SetProbeRequest
-	(*SetProbeResponse)(nil),               // 133: kaidoku.ui.v1.SetProbeResponse
-	(*RemoveProbeRequest)(nil),             // 134: kaidoku.ui.v1.RemoveProbeRequest
-	(*RemoveProbeResponse)(nil),            // 135: kaidoku.ui.v1.RemoveProbeResponse
-	(*RestoreProbeRequest)(nil),            // 136: kaidoku.ui.v1.RestoreProbeRequest
-	(*RestoreProbeResponse)(nil),           // 137: kaidoku.ui.v1.RestoreProbeResponse
-	(*OpenSourceRequest)(nil),              // 138: kaidoku.ui.v1.OpenSourceRequest
-	(*OpenSourceResponse)(nil),             // 139: kaidoku.ui.v1.OpenSourceResponse
-	(*SourcePosition)(nil),                 // 140: kaidoku.ui.v1.SourcePosition
-	(*SourceLink)(nil),                     // 141: kaidoku.ui.v1.SourceLink
-	(*FindDefinitionRequest)(nil),          // 142: kaidoku.ui.v1.FindDefinitionRequest
-	(*FindDefinitionResponse)(nil),         // 143: kaidoku.ui.v1.FindDefinitionResponse
-	(*GetSourceTokensRequest)(nil),         // 144: kaidoku.ui.v1.GetSourceTokensRequest
-	(*GetSourceTokensResponse)(nil),        // 145: kaidoku.ui.v1.GetSourceTokensResponse
-	(*FindKindDefinitionRequest)(nil),      // 146: kaidoku.ui.v1.FindKindDefinitionRequest
-	(*FindKindDefinitionResponse)(nil),     // 147: kaidoku.ui.v1.FindKindDefinitionResponse
-	(*FindFlagDefinitionRequest)(nil),      // 148: kaidoku.ui.v1.FindFlagDefinitionRequest
-	(*FindFlagDefinitionResponse)(nil),     // 149: kaidoku.ui.v1.FindFlagDefinitionResponse
-	(*FindNameReferencesRequest)(nil),      // 150: kaidoku.ui.v1.FindNameReferencesRequest
-	(*NamedSetting)(nil),                   // 151: kaidoku.ui.v1.NamedSetting
-	(*FindNameReferencesResponse)(nil),     // 152: kaidoku.ui.v1.FindNameReferencesResponse
-	(*FindNameDocsRequest)(nil),            // 153: kaidoku.ui.v1.FindNameDocsRequest
-	(*FindNameDocsResponse)(nil),           // 154: kaidoku.ui.v1.FindNameDocsResponse
-	(*DocsSource)(nil),                     // 155: kaidoku.ui.v1.DocsSource
-	(*DocPageMatch)(nil),                   // 156: kaidoku.ui.v1.DocPageMatch
-	(*GetDocPageRequest)(nil),              // 157: kaidoku.ui.v1.GetDocPageRequest
-	(*GetDocPageResponse)(nil),             // 158: kaidoku.ui.v1.GetDocPageResponse
-	(*NameReference)(nil),                  // 159: kaidoku.ui.v1.NameReference
-	(*FindImplementationsRequest)(nil),     // 160: kaidoku.ui.v1.FindImplementationsRequest
-	(*FindImplementationsResponse)(nil),    // 161: kaidoku.ui.v1.FindImplementationsResponse
-	(*ListSourceDirRequest)(nil),           // 162: kaidoku.ui.v1.ListSourceDirRequest
-	(*ListSourceDirResponse)(nil),          // 163: kaidoku.ui.v1.ListSourceDirResponse
-	(*SourceDirEntry)(nil),                 // 164: kaidoku.ui.v1.SourceDirEntry
-	(*FindCallersRequest)(nil),             // 165: kaidoku.ui.v1.FindCallersRequest
-	(*FindCallersResponse)(nil),            // 166: kaidoku.ui.v1.FindCallersResponse
-	(*SourceEdit)(nil),                     // 167: kaidoku.ui.v1.SourceEdit
-	(*SourceEditFile)(nil),                 // 168: kaidoku.ui.v1.SourceEditFile
-	(*SaveSourceEditRequest)(nil),          // 169: kaidoku.ui.v1.SaveSourceEditRequest
-	(*SaveSourceEditResponse)(nil),         // 170: kaidoku.ui.v1.SaveSourceEditResponse
-	(*ListSourceEditsRequest)(nil),         // 171: kaidoku.ui.v1.ListSourceEditsRequest
-	(*ListSourceEditsResponse)(nil),        // 172: kaidoku.ui.v1.ListSourceEditsResponse
-	(*GetSourceEditRequest)(nil),           // 173: kaidoku.ui.v1.GetSourceEditRequest
-	(*GetSourceEditResponse)(nil),          // 174: kaidoku.ui.v1.GetSourceEditResponse
-	(*Goal)(nil),                           // 175: kaidoku.ui.v1.Goal
-	(*GoalSubgoal)(nil),                    // 176: kaidoku.ui.v1.GoalSubgoal
-	(*GoalStepRange)(nil),                  // 177: kaidoku.ui.v1.GoalStepRange
-	(*GoalStepNote)(nil),                   // 178: kaidoku.ui.v1.GoalStepNote
-	(*GoalBreakpoint)(nil),                 // 179: kaidoku.ui.v1.GoalBreakpoint
-	(*CreateGoalRequest)(nil),              // 180: kaidoku.ui.v1.CreateGoalRequest
-	(*CreateGoalResponse)(nil),             // 181: kaidoku.ui.v1.CreateGoalResponse
-	(*GetGoalRequest)(nil),                 // 182: kaidoku.ui.v1.GetGoalRequest
-	(*GetGoalResponse)(nil),                // 183: kaidoku.ui.v1.GetGoalResponse
-	(*ListGoalsRequest)(nil),               // 184: kaidoku.ui.v1.ListGoalsRequest
-	(*ListGoalsResponse)(nil),              // 185: kaidoku.ui.v1.ListGoalsResponse
-	(*UpdateGoalRequest)(nil),              // 186: kaidoku.ui.v1.UpdateGoalRequest
-	(*UpdateGoalResponse)(nil),             // 187: kaidoku.ui.v1.UpdateGoalResponse
-	(*DeleteGoalRequest)(nil),              // 188: kaidoku.ui.v1.DeleteGoalRequest
-	(*DeleteGoalResponse)(nil),             // 189: kaidoku.ui.v1.DeleteGoalResponse
-	(*OpenGoalRequest)(nil),                // 190: kaidoku.ui.v1.OpenGoalRequest
-	(*OpenGoalResponse)(nil),               // 191: kaidoku.ui.v1.OpenGoalResponse
-	(*UnsavedProbes)(nil),                  // 192: kaidoku.ui.v1.UnsavedProbes
-	(*ProbeRef)(nil),                       // 193: kaidoku.ui.v1.ProbeRef
-	(*GoalBreakpointFailure)(nil),          // 194: kaidoku.ui.v1.GoalBreakpointFailure
-	(*GetCurrentGoalRequest)(nil),          // 195: kaidoku.ui.v1.GetCurrentGoalRequest
-	(*GetCurrentGoalResponse)(nil),         // 196: kaidoku.ui.v1.GetCurrentGoalResponse
-	(*GetLineInfoRequest)(nil),             // 197: kaidoku.ui.v1.GetLineInfoRequest
-	(*GetLineInfoResponse)(nil),            // 198: kaidoku.ui.v1.GetLineInfoResponse
-	(*PullRequest)(nil),                    // 199: kaidoku.ui.v1.PullRequest
-	(*DocLink)(nil),                        // 200: kaidoku.ui.v1.DocLink
-	(*GetLineFeatureGatesRequest)(nil),     // 201: kaidoku.ui.v1.GetLineFeatureGatesRequest
-	(*GetLineFeatureGatesResponse)(nil),    // 202: kaidoku.ui.v1.GetLineFeatureGatesResponse
-	(*FeatureGate)(nil),                    // 203: kaidoku.ui.v1.FeatureGate
-	nil,                                    // 204: kaidoku.ui.v1.GetComponentSettingsResponse.LongPauseFlagsEntry
-	nil,                                    // 205: kaidoku.ui.v1.TraceSummary.EditsEntry
-	nil,                                    // 206: kaidoku.ui.v1.StartClusterRequest.PinsEntry
-	(*timestamppb.Timestamp)(nil),          // 207: google.protobuf.Timestamp
-	(*v1.ResolvedSource)(nil),              // 208: kaidoku.common.v1.ResolvedSource
-	(*v1.SourceSpec)(nil),                  // 209: kaidoku.common.v1.SourceSpec
-	(*v1.Settings)(nil),                    // 210: kaidoku.common.v1.Settings
-	(*v11.SubmittedObject)(nil),            // 211: kaidoku.trace.v1.SubmittedObject
-	(*durationpb.Duration)(nil),            // 212: google.protobuf.Duration
-	(*v11.Header)(nil),                     // 213: kaidoku.trace.v1.Header
-	(*v11.Step)(nil),                       // 214: kaidoku.trace.v1.Step
-	(*v11.SnapshotMark)(nil),               // 215: kaidoku.trace.v1.SnapshotMark
-	(*v11.Result)(nil),                     // 216: kaidoku.trace.v1.Result
-	(*v11.RestartMark)(nil),                // 217: kaidoku.trace.v1.RestartMark
-	(*v11.Access)(nil),                     // 218: kaidoku.trace.v1.Access
-	(*v11.Loss)(nil),                       // 219: kaidoku.trace.v1.Loss
-	(*v11.CaptureDeletion)(nil),            // 220: kaidoku.trace.v1.CaptureDeletion
-	(*v11.StepValues)(nil),                 // 221: kaidoku.trace.v1.StepValues
-	(*v1.Frame)(nil),                       // 222: kaidoku.common.v1.Frame
-	(*v1.FrameValues)(nil),                 // 223: kaidoku.common.v1.FrameValues
-	(*v1.Value)(nil),                       // 224: kaidoku.common.v1.Value
+	(UnplacedReason)(0),                    // 3: kaidoku.ui.v1.UnplacedReason
+	(SourceTokenKind)(0),                   // 4: kaidoku.ui.v1.SourceTokenKind
+	(SourceEditAuthor)(0),                  // 5: kaidoku.ui.v1.SourceEditAuthor
+	(*GetStatusRequest)(nil),               // 6: kaidoku.ui.v1.GetStatusRequest
+	(*GetStatusResponse)(nil),              // 7: kaidoku.ui.v1.GetStatusResponse
+	(*ComponentState)(nil),                 // 8: kaidoku.ui.v1.ComponentState
+	(*ListComponentsRequest)(nil),          // 9: kaidoku.ui.v1.ListComponentsRequest
+	(*ListComponentsResponse)(nil),         // 10: kaidoku.ui.v1.ListComponentsResponse
+	(*Component)(nil),                      // 11: kaidoku.ui.v1.Component
+	(*Connection)(nil),                     // 12: kaidoku.ui.v1.Connection
+	(*ListSourcesRequest)(nil),             // 13: kaidoku.ui.v1.ListSourcesRequest
+	(*ListSourcesResponse)(nil),            // 14: kaidoku.ui.v1.ListSourcesResponse
+	(*ComponentSource)(nil),                // 15: kaidoku.ui.v1.ComponentSource
+	(*PreparedSource)(nil),                 // 16: kaidoku.ui.v1.PreparedSource
+	(*BuildSource)(nil),                    // 17: kaidoku.ui.v1.BuildSource
+	(*DependencyEvidence)(nil),             // 18: kaidoku.ui.v1.DependencyEvidence
+	(*DependencyVersion)(nil),              // 19: kaidoku.ui.v1.DependencyVersion
+	(*GetComponentSettingsRequest)(nil),    // 20: kaidoku.ui.v1.GetComponentSettingsRequest
+	(*GetComponentSettingsResponse)(nil),   // 21: kaidoku.ui.v1.GetComponentSettingsResponse
+	(*FlagSetting)(nil),                    // 22: kaidoku.ui.v1.FlagSetting
+	(*FeatureGateSetting)(nil),             // 23: kaidoku.ui.v1.FeatureGateSetting
+	(*KEP)(nil),                            // 24: kaidoku.ui.v1.KEP
+	(*RebuildComponentRequest)(nil),        // 25: kaidoku.ui.v1.RebuildComponentRequest
+	(*RebuildComponentResponse)(nil),       // 26: kaidoku.ui.v1.RebuildComponentResponse
+	(*WatchLogsRequest)(nil),               // 27: kaidoku.ui.v1.WatchLogsRequest
+	(*WatchLogsResponse)(nil),              // 28: kaidoku.ui.v1.WatchLogsResponse
+	(*LogLine)(nil),                        // 29: kaidoku.ui.v1.LogLine
+	(*ListKindsRequest)(nil),               // 30: kaidoku.ui.v1.ListKindsRequest
+	(*ListKindsResponse)(nil),              // 31: kaidoku.ui.v1.ListKindsResponse
+	(*ObjectKind)(nil),                     // 32: kaidoku.ui.v1.ObjectKind
+	(*GetKindRequest)(nil),                 // 33: kaidoku.ui.v1.GetKindRequest
+	(*GetKindResponse)(nil),                // 34: kaidoku.ui.v1.GetKindResponse
+	(*FieldSchema)(nil),                    // 35: kaidoku.ui.v1.FieldSchema
+	(*SubmitObjectRequest)(nil),            // 36: kaidoku.ui.v1.SubmitObjectRequest
+	(*SubmitObjectResponse)(nil),           // 37: kaidoku.ui.v1.SubmitObjectResponse
+	(*RecordingStartFailure)(nil),          // 38: kaidoku.ui.v1.RecordingStartFailure
+	(*ListTracesRequest)(nil),              // 39: kaidoku.ui.v1.ListTracesRequest
+	(*ListTracesResponse)(nil),             // 40: kaidoku.ui.v1.ListTracesResponse
+	(*TraceSummary)(nil),                   // 41: kaidoku.ui.v1.TraceSummary
+	(*GetTraceRequest)(nil),                // 42: kaidoku.ui.v1.GetTraceRequest
+	(*GetTraceResponse)(nil),               // 43: kaidoku.ui.v1.GetTraceResponse
+	(*StartRecordingRequest)(nil),          // 44: kaidoku.ui.v1.StartRecordingRequest
+	(*StartRecordingResponse)(nil),         // 45: kaidoku.ui.v1.StartRecordingResponse
+	(*StopRecordingRequest)(nil),           // 46: kaidoku.ui.v1.StopRecordingRequest
+	(*StopRecordingResponse)(nil),          // 47: kaidoku.ui.v1.StopRecordingResponse
+	(*GetRecordingRequest)(nil),            // 48: kaidoku.ui.v1.GetRecordingRequest
+	(*GetRecordingResponse)(nil),           // 49: kaidoku.ui.v1.GetRecordingResponse
+	(*MeasureOverheadRequest)(nil),         // 50: kaidoku.ui.v1.MeasureOverheadRequest
+	(*MeasureOverheadResponse)(nil),        // 51: kaidoku.ui.v1.MeasureOverheadResponse
+	(*GetOverheadMeasurementRequest)(nil),  // 52: kaidoku.ui.v1.GetOverheadMeasurementRequest
+	(*GetOverheadMeasurementResponse)(nil), // 53: kaidoku.ui.v1.GetOverheadMeasurementResponse
+	(*OverheadSummary)(nil),                // 54: kaidoku.ui.v1.OverheadSummary
+	(*Trace)(nil),                          // 55: kaidoku.ui.v1.Trace
+	(*Repetition)(nil),                     // 56: kaidoku.ui.v1.Repetition
+	(*GetStepValuesRequest)(nil),           // 57: kaidoku.ui.v1.GetStepValuesRequest
+	(*GetStepValuesResponse)(nil),          // 58: kaidoku.ui.v1.GetStepValuesResponse
+	(*StartClusterRequest)(nil),            // 59: kaidoku.ui.v1.StartClusterRequest
+	(*StartClusterResponse)(nil),           // 60: kaidoku.ui.v1.StartClusterResponse
+	(*StopClusterRequest)(nil),             // 61: kaidoku.ui.v1.StopClusterRequest
+	(*StopClusterResponse)(nil),            // 62: kaidoku.ui.v1.StopClusterResponse
+	(*ResetDataRequest)(nil),               // 63: kaidoku.ui.v1.ResetDataRequest
+	(*ResetDataResponse)(nil),              // 64: kaidoku.ui.v1.ResetDataResponse
+	(*WatchEventsRequest)(nil),             // 65: kaidoku.ui.v1.WatchEventsRequest
+	(*WatchEventsResponse)(nil),            // 66: kaidoku.ui.v1.WatchEventsResponse
+	(*UIEvent)(nil),                        // 67: kaidoku.ui.v1.UIEvent
+	(*ClusterProgress)(nil),                // 68: kaidoku.ui.v1.ClusterProgress
+	(*TraceStep)(nil),                      // 69: kaidoku.ui.v1.TraceStep
+	(*TraceLoss)(nil),                      // 70: kaidoku.ui.v1.TraceLoss
+	(*CurrentPosition)(nil),                // 71: kaidoku.ui.v1.CurrentPosition
+	(*BreakpointStopped)(nil),              // 72: kaidoku.ui.v1.BreakpointStopped
+	(*BreakpointContinued)(nil),            // 73: kaidoku.ui.v1.BreakpointContinued
+	(*EventsDropped)(nil),                  // 74: kaidoku.ui.v1.EventsDropped
+	(*Heartbeat)(nil),                      // 75: kaidoku.ui.v1.Heartbeat
+	(*TakeSnapshotRequest)(nil),            // 76: kaidoku.ui.v1.TakeSnapshotRequest
+	(*TakeSnapshotResponse)(nil),           // 77: kaidoku.ui.v1.TakeSnapshotResponse
+	(*ListSnapshotsRequest)(nil),           // 78: kaidoku.ui.v1.ListSnapshotsRequest
+	(*ListSnapshotsResponse)(nil),          // 79: kaidoku.ui.v1.ListSnapshotsResponse
+	(*DeleteSnapshotRequest)(nil),          // 80: kaidoku.ui.v1.DeleteSnapshotRequest
+	(*DeleteSnapshotResponse)(nil),         // 81: kaidoku.ui.v1.DeleteSnapshotResponse
+	(*Snapshot)(nil),                       // 82: kaidoku.ui.v1.Snapshot
+	(*SnapshotGoroutine)(nil),              // 83: kaidoku.ui.v1.SnapshotGoroutine
+	(*ListSnapshotGoroutinesRequest)(nil),  // 84: kaidoku.ui.v1.ListSnapshotGoroutinesRequest
+	(*ListSnapshotGoroutinesResponse)(nil), // 85: kaidoku.ui.v1.ListSnapshotGoroutinesResponse
+	(*GetSnapshotStackRequest)(nil),        // 86: kaidoku.ui.v1.GetSnapshotStackRequest
+	(*GetSnapshotStackResponse)(nil),       // 87: kaidoku.ui.v1.GetSnapshotStackResponse
+	(*LoadSnapshotValueRequest)(nil),       // 88: kaidoku.ui.v1.LoadSnapshotValueRequest
+	(*LoadSnapshotValueResponse)(nil),      // 89: kaidoku.ui.v1.LoadSnapshotValueResponse
+	(*SnapshotDump)(nil),                   // 90: kaidoku.ui.v1.SnapshotDump
+	(*ListCapturesRequest)(nil),            // 91: kaidoku.ui.v1.ListCapturesRequest
+	(*ListCapturesResponse)(nil),           // 92: kaidoku.ui.v1.ListCapturesResponse
+	(*DeleteCaptureRequest)(nil),           // 93: kaidoku.ui.v1.DeleteCaptureRequest
+	(*DeleteCaptureResponse)(nil),          // 94: kaidoku.ui.v1.DeleteCaptureResponse
+	(*EstimateCaptureSpaceRequest)(nil),    // 95: kaidoku.ui.v1.EstimateCaptureSpaceRequest
+	(*EstimateCaptureSpaceResponse)(nil),   // 96: kaidoku.ui.v1.EstimateCaptureSpaceResponse
+	(*CaptureSpaceFunction)(nil),           // 97: kaidoku.ui.v1.CaptureSpaceFunction
+	(*CaptureSpaceComponent)(nil),          // 98: kaidoku.ui.v1.CaptureSpaceComponent
+	(*Capture)(nil),                        // 99: kaidoku.ui.v1.Capture
+	(*ListCaptureGoroutinesRequest)(nil),   // 100: kaidoku.ui.v1.ListCaptureGoroutinesRequest
+	(*ListCaptureGoroutinesResponse)(nil),  // 101: kaidoku.ui.v1.ListCaptureGoroutinesResponse
+	(*GetCaptureStackRequest)(nil),         // 102: kaidoku.ui.v1.GetCaptureStackRequest
+	(*GetCaptureStackResponse)(nil),        // 103: kaidoku.ui.v1.GetCaptureStackResponse
+	(*LoadCaptureValueRequest)(nil),        // 104: kaidoku.ui.v1.LoadCaptureValueRequest
+	(*LoadCaptureValueResponse)(nil),       // 105: kaidoku.ui.v1.LoadCaptureValueResponse
+	(*BreakpointLocation)(nil),             // 106: kaidoku.ui.v1.BreakpointLocation
+	(*Breakpoint)(nil),                     // 107: kaidoku.ui.v1.Breakpoint
+	(*SetBreakpointRequest)(nil),           // 108: kaidoku.ui.v1.SetBreakpointRequest
+	(*SetBreakpointResponse)(nil),          // 109: kaidoku.ui.v1.SetBreakpointResponse
+	(*ClearBreakpointRequest)(nil),         // 110: kaidoku.ui.v1.ClearBreakpointRequest
+	(*ClearBreakpointResponse)(nil),        // 111: kaidoku.ui.v1.ClearBreakpointResponse
+	(*ListBreakpointsRequest)(nil),         // 112: kaidoku.ui.v1.ListBreakpointsRequest
+	(*ListBreakpointsResponse)(nil),        // 113: kaidoku.ui.v1.ListBreakpointsResponse
+	(*GetBreakpointStackRequest)(nil),      // 114: kaidoku.ui.v1.GetBreakpointStackRequest
+	(*GetBreakpointStackResponse)(nil),     // 115: kaidoku.ui.v1.GetBreakpointStackResponse
+	(*LoadBreakpointValueRequest)(nil),     // 116: kaidoku.ui.v1.LoadBreakpointValueRequest
+	(*LoadBreakpointValueResponse)(nil),    // 117: kaidoku.ui.v1.LoadBreakpointValueResponse
+	(*ContinueBreakpointRequest)(nil),      // 118: kaidoku.ui.v1.ContinueBreakpointRequest
+	(*ContinueBreakpointResponse)(nil),     // 119: kaidoku.ui.v1.ContinueBreakpointResponse
+	(*DetailedFunction)(nil),               // 120: kaidoku.ui.v1.DetailedFunction
+	(*ListDetailedFunctionsRequest)(nil),   // 121: kaidoku.ui.v1.ListDetailedFunctionsRequest
+	(*ListDetailedFunctionsResponse)(nil),  // 122: kaidoku.ui.v1.ListDetailedFunctionsResponse
+	(*SetDetailedFunctionRequest)(nil),     // 123: kaidoku.ui.v1.SetDetailedFunctionRequest
+	(*SetDetailedFunctionResponse)(nil),    // 124: kaidoku.ui.v1.SetDetailedFunctionResponse
+	(*RemoveDetailedFunctionRequest)(nil),  // 125: kaidoku.ui.v1.RemoveDetailedFunctionRequest
+	(*RemoveDetailedFunctionResponse)(nil), // 126: kaidoku.ui.v1.RemoveDetailedFunctionResponse
+	(*ProbeDefinition)(nil),                // 127: kaidoku.ui.v1.ProbeDefinition
+	(*ProbeExtraction)(nil),                // 128: kaidoku.ui.v1.ProbeExtraction
+	(*ListedProbe)(nil),                    // 129: kaidoku.ui.v1.ListedProbe
+	(*ListProbesRequest)(nil),              // 130: kaidoku.ui.v1.ListProbesRequest
+	(*ListProbesResponse)(nil),             // 131: kaidoku.ui.v1.ListProbesResponse
+	(*ProbeChange)(nil),                    // 132: kaidoku.ui.v1.ProbeChange
+	(*SetProbeRequest)(nil),                // 133: kaidoku.ui.v1.SetProbeRequest
+	(*SetProbeResponse)(nil),               // 134: kaidoku.ui.v1.SetProbeResponse
+	(*RemoveProbeRequest)(nil),             // 135: kaidoku.ui.v1.RemoveProbeRequest
+	(*RemoveProbeResponse)(nil),            // 136: kaidoku.ui.v1.RemoveProbeResponse
+	(*RestoreProbeRequest)(nil),            // 137: kaidoku.ui.v1.RestoreProbeRequest
+	(*RestoreProbeResponse)(nil),           // 138: kaidoku.ui.v1.RestoreProbeResponse
+	(*OpenSourceRequest)(nil),              // 139: kaidoku.ui.v1.OpenSourceRequest
+	(*OpenSourceResponse)(nil),             // 140: kaidoku.ui.v1.OpenSourceResponse
+	(*SourcePosition)(nil),                 // 141: kaidoku.ui.v1.SourcePosition
+	(*SourceLink)(nil),                     // 142: kaidoku.ui.v1.SourceLink
+	(*FindDefinitionRequest)(nil),          // 143: kaidoku.ui.v1.FindDefinitionRequest
+	(*FindDefinitionResponse)(nil),         // 144: kaidoku.ui.v1.FindDefinitionResponse
+	(*GetSourceTokensRequest)(nil),         // 145: kaidoku.ui.v1.GetSourceTokensRequest
+	(*GetSourceTokensResponse)(nil),        // 146: kaidoku.ui.v1.GetSourceTokensResponse
+	(*FindKindDefinitionRequest)(nil),      // 147: kaidoku.ui.v1.FindKindDefinitionRequest
+	(*FindKindDefinitionResponse)(nil),     // 148: kaidoku.ui.v1.FindKindDefinitionResponse
+	(*FindFlagDefinitionRequest)(nil),      // 149: kaidoku.ui.v1.FindFlagDefinitionRequest
+	(*FindFlagDefinitionResponse)(nil),     // 150: kaidoku.ui.v1.FindFlagDefinitionResponse
+	(*FindNameReferencesRequest)(nil),      // 151: kaidoku.ui.v1.FindNameReferencesRequest
+	(*NamedSetting)(nil),                   // 152: kaidoku.ui.v1.NamedSetting
+	(*FindNameReferencesResponse)(nil),     // 153: kaidoku.ui.v1.FindNameReferencesResponse
+	(*FindNameDocsRequest)(nil),            // 154: kaidoku.ui.v1.FindNameDocsRequest
+	(*FindNameDocsResponse)(nil),           // 155: kaidoku.ui.v1.FindNameDocsResponse
+	(*DocsSource)(nil),                     // 156: kaidoku.ui.v1.DocsSource
+	(*DocPageMatch)(nil),                   // 157: kaidoku.ui.v1.DocPageMatch
+	(*GetDocPageRequest)(nil),              // 158: kaidoku.ui.v1.GetDocPageRequest
+	(*GetDocPageResponse)(nil),             // 159: kaidoku.ui.v1.GetDocPageResponse
+	(*NameReference)(nil),                  // 160: kaidoku.ui.v1.NameReference
+	(*FindImplementationsRequest)(nil),     // 161: kaidoku.ui.v1.FindImplementationsRequest
+	(*FindImplementationsResponse)(nil),    // 162: kaidoku.ui.v1.FindImplementationsResponse
+	(*ListSourceDirRequest)(nil),           // 163: kaidoku.ui.v1.ListSourceDirRequest
+	(*ListSourceDirResponse)(nil),          // 164: kaidoku.ui.v1.ListSourceDirResponse
+	(*SourceDirEntry)(nil),                 // 165: kaidoku.ui.v1.SourceDirEntry
+	(*FindCallersRequest)(nil),             // 166: kaidoku.ui.v1.FindCallersRequest
+	(*FindCallersResponse)(nil),            // 167: kaidoku.ui.v1.FindCallersResponse
+	(*SourceEdit)(nil),                     // 168: kaidoku.ui.v1.SourceEdit
+	(*SourceEditFile)(nil),                 // 169: kaidoku.ui.v1.SourceEditFile
+	(*SaveSourceEditRequest)(nil),          // 170: kaidoku.ui.v1.SaveSourceEditRequest
+	(*SaveSourceEditResponse)(nil),         // 171: kaidoku.ui.v1.SaveSourceEditResponse
+	(*ListSourceEditsRequest)(nil),         // 172: kaidoku.ui.v1.ListSourceEditsRequest
+	(*ListSourceEditsResponse)(nil),        // 173: kaidoku.ui.v1.ListSourceEditsResponse
+	(*GetSourceEditRequest)(nil),           // 174: kaidoku.ui.v1.GetSourceEditRequest
+	(*GetSourceEditResponse)(nil),          // 175: kaidoku.ui.v1.GetSourceEditResponse
+	(*Goal)(nil),                           // 176: kaidoku.ui.v1.Goal
+	(*GoalSubgoal)(nil),                    // 177: kaidoku.ui.v1.GoalSubgoal
+	(*GoalStepRange)(nil),                  // 178: kaidoku.ui.v1.GoalStepRange
+	(*GoalStepNote)(nil),                   // 179: kaidoku.ui.v1.GoalStepNote
+	(*GoalBreakpoint)(nil),                 // 180: kaidoku.ui.v1.GoalBreakpoint
+	(*CreateGoalRequest)(nil),              // 181: kaidoku.ui.v1.CreateGoalRequest
+	(*CreateGoalResponse)(nil),             // 182: kaidoku.ui.v1.CreateGoalResponse
+	(*GetGoalRequest)(nil),                 // 183: kaidoku.ui.v1.GetGoalRequest
+	(*GetGoalResponse)(nil),                // 184: kaidoku.ui.v1.GetGoalResponse
+	(*ListGoalsRequest)(nil),               // 185: kaidoku.ui.v1.ListGoalsRequest
+	(*ListGoalsResponse)(nil),              // 186: kaidoku.ui.v1.ListGoalsResponse
+	(*UpdateGoalRequest)(nil),              // 187: kaidoku.ui.v1.UpdateGoalRequest
+	(*UpdateGoalResponse)(nil),             // 188: kaidoku.ui.v1.UpdateGoalResponse
+	(*DeleteGoalRequest)(nil),              // 189: kaidoku.ui.v1.DeleteGoalRequest
+	(*DeleteGoalResponse)(nil),             // 190: kaidoku.ui.v1.DeleteGoalResponse
+	(*OpenGoalRequest)(nil),                // 191: kaidoku.ui.v1.OpenGoalRequest
+	(*OpenGoalResponse)(nil),               // 192: kaidoku.ui.v1.OpenGoalResponse
+	(*UnsavedProbes)(nil),                  // 193: kaidoku.ui.v1.UnsavedProbes
+	(*ProbeRef)(nil),                       // 194: kaidoku.ui.v1.ProbeRef
+	(*GoalBreakpointFailure)(nil),          // 195: kaidoku.ui.v1.GoalBreakpointFailure
+	(*GetCurrentGoalRequest)(nil),          // 196: kaidoku.ui.v1.GetCurrentGoalRequest
+	(*GetCurrentGoalResponse)(nil),         // 197: kaidoku.ui.v1.GetCurrentGoalResponse
+	(*GetLineInfoRequest)(nil),             // 198: kaidoku.ui.v1.GetLineInfoRequest
+	(*GetLineInfoResponse)(nil),            // 199: kaidoku.ui.v1.GetLineInfoResponse
+	(*PullRequest)(nil),                    // 200: kaidoku.ui.v1.PullRequest
+	(*DocLink)(nil),                        // 201: kaidoku.ui.v1.DocLink
+	(*GetLineFeatureGatesRequest)(nil),     // 202: kaidoku.ui.v1.GetLineFeatureGatesRequest
+	(*GetLineFeatureGatesResponse)(nil),    // 203: kaidoku.ui.v1.GetLineFeatureGatesResponse
+	(*FeatureGate)(nil),                    // 204: kaidoku.ui.v1.FeatureGate
+	nil,                                    // 205: kaidoku.ui.v1.GetComponentSettingsResponse.LongPauseFlagsEntry
+	nil,                                    // 206: kaidoku.ui.v1.TraceSummary.EditsEntry
+	nil,                                    // 207: kaidoku.ui.v1.StartClusterRequest.PinsEntry
+	(*timestamppb.Timestamp)(nil),          // 208: google.protobuf.Timestamp
+	(*v1.ResolvedSource)(nil),              // 209: kaidoku.common.v1.ResolvedSource
+	(*v1.SourceSpec)(nil),                  // 210: kaidoku.common.v1.SourceSpec
+	(*v1.Settings)(nil),                    // 211: kaidoku.common.v1.Settings
+	(*v11.SubmittedObject)(nil),            // 212: kaidoku.trace.v1.SubmittedObject
+	(*durationpb.Duration)(nil),            // 213: google.protobuf.Duration
+	(*v11.Header)(nil),                     // 214: kaidoku.trace.v1.Header
+	(*v11.Step)(nil),                       // 215: kaidoku.trace.v1.Step
+	(*v11.SnapshotMark)(nil),               // 216: kaidoku.trace.v1.SnapshotMark
+	(*v11.Result)(nil),                     // 217: kaidoku.trace.v1.Result
+	(*v11.RestartMark)(nil),                // 218: kaidoku.trace.v1.RestartMark
+	(*v11.Access)(nil),                     // 219: kaidoku.trace.v1.Access
+	(*v11.Loss)(nil),                       // 220: kaidoku.trace.v1.Loss
+	(*v11.CaptureDeletion)(nil),            // 221: kaidoku.trace.v1.CaptureDeletion
+	(*v11.StepValues)(nil),                 // 222: kaidoku.trace.v1.StepValues
+	(*v1.Frame)(nil),                       // 223: kaidoku.common.v1.Frame
+	(*v1.FrameValues)(nil),                 // 224: kaidoku.common.v1.FrameValues
+	(*v1.Value)(nil),                       // 225: kaidoku.common.v1.Value
 }
 var file_ui_v1_ui_proto_depIdxs = []int32{
-	7,   // 0: kaidoku.ui.v1.GetStatusResponse.components:type_name -> kaidoku.ui.v1.ComponentState
-	207, // 1: kaidoku.ui.v1.ComponentState.time:type_name -> google.protobuf.Timestamp
-	10,  // 2: kaidoku.ui.v1.ListComponentsResponse.components:type_name -> kaidoku.ui.v1.Component
-	11,  // 3: kaidoku.ui.v1.Component.connections:type_name -> kaidoku.ui.v1.Connection
-	14,  // 4: kaidoku.ui.v1.ListSourcesResponse.sources:type_name -> kaidoku.ui.v1.ComponentSource
-	15,  // 5: kaidoku.ui.v1.ComponentSource.source:type_name -> kaidoku.ui.v1.PreparedSource
-	16,  // 6: kaidoku.ui.v1.PreparedSource.build:type_name -> kaidoku.ui.v1.BuildSource
-	17,  // 7: kaidoku.ui.v1.PreparedSource.dependency:type_name -> kaidoku.ui.v1.DependencyEvidence
-	208, // 8: kaidoku.ui.v1.BuildSource.resolved:type_name -> kaidoku.common.v1.ResolvedSource
-	18,  // 9: kaidoku.ui.v1.DependencyEvidence.version:type_name -> kaidoku.ui.v1.DependencyVersion
-	209, // 10: kaidoku.ui.v1.DependencyEvidence.expected:type_name -> kaidoku.common.v1.SourceSpec
-	21,  // 11: kaidoku.ui.v1.GetComponentSettingsResponse.flags:type_name -> kaidoku.ui.v1.FlagSetting
-	22,  // 12: kaidoku.ui.v1.GetComponentSettingsResponse.feature_gates:type_name -> kaidoku.ui.v1.FeatureGateSetting
-	204, // 13: kaidoku.ui.v1.GetComponentSettingsResponse.long_pause_flags:type_name -> kaidoku.ui.v1.GetComponentSettingsResponse.LongPauseFlagsEntry
-	23,  // 14: kaidoku.ui.v1.FeatureGateSetting.kep:type_name -> kaidoku.ui.v1.KEP
-	140, // 15: kaidoku.ui.v1.FeatureGateSetting.definition:type_name -> kaidoku.ui.v1.SourcePosition
-	210, // 16: kaidoku.ui.v1.RebuildComponentRequest.settings:type_name -> kaidoku.common.v1.Settings
-	28,  // 17: kaidoku.ui.v1.WatchLogsResponse.lines:type_name -> kaidoku.ui.v1.LogLine
-	207, // 18: kaidoku.ui.v1.LogLine.time:type_name -> google.protobuf.Timestamp
-	31,  // 19: kaidoku.ui.v1.ListKindsResponse.kinds:type_name -> kaidoku.ui.v1.ObjectKind
-	31,  // 20: kaidoku.ui.v1.GetKindRequest.kind:type_name -> kaidoku.ui.v1.ObjectKind
-	34,  // 21: kaidoku.ui.v1.GetKindResponse.schema:type_name -> kaidoku.ui.v1.FieldSchema
-	34,  // 22: kaidoku.ui.v1.FieldSchema.fields:type_name -> kaidoku.ui.v1.FieldSchema
-	34,  // 23: kaidoku.ui.v1.FieldSchema.items:type_name -> kaidoku.ui.v1.FieldSchema
-	31,  // 24: kaidoku.ui.v1.SubmitObjectResponse.kind:type_name -> kaidoku.ui.v1.ObjectKind
+	8,   // 0: kaidoku.ui.v1.GetStatusResponse.components:type_name -> kaidoku.ui.v1.ComponentState
+	208, // 1: kaidoku.ui.v1.ComponentState.time:type_name -> google.protobuf.Timestamp
+	11,  // 2: kaidoku.ui.v1.ListComponentsResponse.components:type_name -> kaidoku.ui.v1.Component
+	12,  // 3: kaidoku.ui.v1.Component.connections:type_name -> kaidoku.ui.v1.Connection
+	15,  // 4: kaidoku.ui.v1.ListSourcesResponse.sources:type_name -> kaidoku.ui.v1.ComponentSource
+	16,  // 5: kaidoku.ui.v1.ComponentSource.source:type_name -> kaidoku.ui.v1.PreparedSource
+	17,  // 6: kaidoku.ui.v1.PreparedSource.build:type_name -> kaidoku.ui.v1.BuildSource
+	18,  // 7: kaidoku.ui.v1.PreparedSource.dependency:type_name -> kaidoku.ui.v1.DependencyEvidence
+	209, // 8: kaidoku.ui.v1.BuildSource.resolved:type_name -> kaidoku.common.v1.ResolvedSource
+	19,  // 9: kaidoku.ui.v1.DependencyEvidence.version:type_name -> kaidoku.ui.v1.DependencyVersion
+	210, // 10: kaidoku.ui.v1.DependencyEvidence.expected:type_name -> kaidoku.common.v1.SourceSpec
+	22,  // 11: kaidoku.ui.v1.GetComponentSettingsResponse.flags:type_name -> kaidoku.ui.v1.FlagSetting
+	23,  // 12: kaidoku.ui.v1.GetComponentSettingsResponse.feature_gates:type_name -> kaidoku.ui.v1.FeatureGateSetting
+	205, // 13: kaidoku.ui.v1.GetComponentSettingsResponse.long_pause_flags:type_name -> kaidoku.ui.v1.GetComponentSettingsResponse.LongPauseFlagsEntry
+	24,  // 14: kaidoku.ui.v1.FeatureGateSetting.kep:type_name -> kaidoku.ui.v1.KEP
+	141, // 15: kaidoku.ui.v1.FeatureGateSetting.definition:type_name -> kaidoku.ui.v1.SourcePosition
+	211, // 16: kaidoku.ui.v1.RebuildComponentRequest.settings:type_name -> kaidoku.common.v1.Settings
+	29,  // 17: kaidoku.ui.v1.WatchLogsResponse.lines:type_name -> kaidoku.ui.v1.LogLine
+	208, // 18: kaidoku.ui.v1.LogLine.time:type_name -> google.protobuf.Timestamp
+	32,  // 19: kaidoku.ui.v1.ListKindsResponse.kinds:type_name -> kaidoku.ui.v1.ObjectKind
+	32,  // 20: kaidoku.ui.v1.GetKindRequest.kind:type_name -> kaidoku.ui.v1.ObjectKind
+	35,  // 21: kaidoku.ui.v1.GetKindResponse.schema:type_name -> kaidoku.ui.v1.FieldSchema
+	35,  // 22: kaidoku.ui.v1.FieldSchema.fields:type_name -> kaidoku.ui.v1.FieldSchema
+	35,  // 23: kaidoku.ui.v1.FieldSchema.items:type_name -> kaidoku.ui.v1.FieldSchema
+	32,  // 24: kaidoku.ui.v1.SubmitObjectResponse.kind:type_name -> kaidoku.ui.v1.ObjectKind
 	0,   // 25: kaidoku.ui.v1.RecordingStartFailure.reason:type_name -> kaidoku.ui.v1.RecordingFailureReason
-	207, // 26: kaidoku.ui.v1.ListTracesRequest.since:type_name -> google.protobuf.Timestamp
-	40,  // 27: kaidoku.ui.v1.ListTracesResponse.traces:type_name -> kaidoku.ui.v1.TraceSummary
-	211, // 28: kaidoku.ui.v1.TraceSummary.object:type_name -> kaidoku.trace.v1.SubmittedObject
-	207, // 29: kaidoku.ui.v1.TraceSummary.started_at:type_name -> google.protobuf.Timestamp
-	207, // 30: kaidoku.ui.v1.TraceSummary.finished_at:type_name -> google.protobuf.Timestamp
-	205, // 31: kaidoku.ui.v1.TraceSummary.edits:type_name -> kaidoku.ui.v1.TraceSummary.EditsEntry
-	54,  // 32: kaidoku.ui.v1.GetTraceResponse.trace:type_name -> kaidoku.ui.v1.Trace
+	208, // 26: kaidoku.ui.v1.ListTracesRequest.since:type_name -> google.protobuf.Timestamp
+	41,  // 27: kaidoku.ui.v1.ListTracesResponse.traces:type_name -> kaidoku.ui.v1.TraceSummary
+	212, // 28: kaidoku.ui.v1.TraceSummary.object:type_name -> kaidoku.trace.v1.SubmittedObject
+	208, // 29: kaidoku.ui.v1.TraceSummary.started_at:type_name -> google.protobuf.Timestamp
+	208, // 30: kaidoku.ui.v1.TraceSummary.finished_at:type_name -> google.protobuf.Timestamp
+	206, // 31: kaidoku.ui.v1.TraceSummary.edits:type_name -> kaidoku.ui.v1.TraceSummary.EditsEntry
+	55,  // 32: kaidoku.ui.v1.GetTraceResponse.trace:type_name -> kaidoku.ui.v1.Trace
 	1,   // 33: kaidoku.ui.v1.GetOverheadMeasurementResponse.state:type_name -> kaidoku.ui.v1.OverheadMeasurementState
-	207, // 34: kaidoku.ui.v1.GetOverheadMeasurementResponse.started_at:type_name -> google.protobuf.Timestamp
-	207, // 35: kaidoku.ui.v1.GetOverheadMeasurementResponse.finished_at:type_name -> google.protobuf.Timestamp
-	212, // 36: kaidoku.ui.v1.OverheadSummary.median:type_name -> google.protobuf.Duration
-	212, // 37: kaidoku.ui.v1.OverheadSummary.q1:type_name -> google.protobuf.Duration
-	212, // 38: kaidoku.ui.v1.OverheadSummary.q3:type_name -> google.protobuf.Duration
-	212, // 39: kaidoku.ui.v1.OverheadSummary.median_low:type_name -> google.protobuf.Duration
-	212, // 40: kaidoku.ui.v1.OverheadSummary.median_high:type_name -> google.protobuf.Duration
-	213, // 41: kaidoku.ui.v1.Trace.header:type_name -> kaidoku.trace.v1.Header
-	214, // 42: kaidoku.ui.v1.Trace.steps:type_name -> kaidoku.trace.v1.Step
-	215, // 43: kaidoku.ui.v1.Trace.snapshots:type_name -> kaidoku.trace.v1.SnapshotMark
-	216, // 44: kaidoku.ui.v1.Trace.result:type_name -> kaidoku.trace.v1.Result
-	55,  // 45: kaidoku.ui.v1.Trace.repetitions:type_name -> kaidoku.ui.v1.Repetition
-	217, // 46: kaidoku.ui.v1.Trace.restarts:type_name -> kaidoku.trace.v1.RestartMark
-	53,  // 47: kaidoku.ui.v1.Trace.overhead_summary:type_name -> kaidoku.ui.v1.OverheadSummary
-	218, // 48: kaidoku.ui.v1.Trace.accesses:type_name -> kaidoku.trace.v1.Access
-	219, // 49: kaidoku.ui.v1.Trace.losses:type_name -> kaidoku.trace.v1.Loss
-	220, // 50: kaidoku.ui.v1.Trace.capture_deletions:type_name -> kaidoku.trace.v1.CaptureDeletion
-	221, // 51: kaidoku.ui.v1.GetStepValuesResponse.values:type_name -> kaidoku.trace.v1.StepValues
-	206, // 52: kaidoku.ui.v1.StartClusterRequest.pins:type_name -> kaidoku.ui.v1.StartClusterRequest.PinsEntry
-	66,  // 53: kaidoku.ui.v1.WatchEventsResponse.event:type_name -> kaidoku.ui.v1.UIEvent
-	73,  // 54: kaidoku.ui.v1.WatchEventsResponse.dropped:type_name -> kaidoku.ui.v1.EventsDropped
-	74,  // 55: kaidoku.ui.v1.WatchEventsResponse.heartbeat:type_name -> kaidoku.ui.v1.Heartbeat
-	207, // 56: kaidoku.ui.v1.UIEvent.time:type_name -> google.protobuf.Timestamp
-	214, // 57: kaidoku.ui.v1.TraceStep.step:type_name -> kaidoku.trace.v1.Step
-	219, // 58: kaidoku.ui.v1.TraceLoss.loss:type_name -> kaidoku.trace.v1.Loss
-	222, // 59: kaidoku.ui.v1.CurrentPosition.frame:type_name -> kaidoku.common.v1.Frame
-	207, // 60: kaidoku.ui.v1.CurrentPosition.time:type_name -> google.protobuf.Timestamp
-	207, // 61: kaidoku.ui.v1.BreakpointStopped.time:type_name -> google.protobuf.Timestamp
-	207, // 62: kaidoku.ui.v1.BreakpointContinued.time:type_name -> google.protobuf.Timestamp
-	81,  // 63: kaidoku.ui.v1.TakeSnapshotResponse.snapshot:type_name -> kaidoku.ui.v1.Snapshot
-	81,  // 64: kaidoku.ui.v1.ListSnapshotsResponse.snapshots:type_name -> kaidoku.ui.v1.Snapshot
-	207, // 65: kaidoku.ui.v1.Snapshot.taken_at:type_name -> google.protobuf.Timestamp
-	212, // 66: kaidoku.ui.v1.Snapshot.paused:type_name -> google.protobuf.Duration
-	89,  // 67: kaidoku.ui.v1.Snapshot.dumps:type_name -> kaidoku.ui.v1.SnapshotDump
-	222, // 68: kaidoku.ui.v1.SnapshotGoroutine.current:type_name -> kaidoku.common.v1.Frame
-	82,  // 69: kaidoku.ui.v1.ListSnapshotGoroutinesResponse.goroutines:type_name -> kaidoku.ui.v1.SnapshotGoroutine
-	222, // 70: kaidoku.ui.v1.GetSnapshotStackResponse.frames:type_name -> kaidoku.common.v1.Frame
-	223, // 71: kaidoku.ui.v1.GetSnapshotStackResponse.values:type_name -> kaidoku.common.v1.FrameValues
-	224, // 72: kaidoku.ui.v1.LoadSnapshotValueResponse.value:type_name -> kaidoku.common.v1.Value
-	98,  // 73: kaidoku.ui.v1.ListCapturesResponse.captures:type_name -> kaidoku.ui.v1.Capture
-	97,  // 74: kaidoku.ui.v1.EstimateCaptureSpaceResponse.components:type_name -> kaidoku.ui.v1.CaptureSpaceComponent
-	96,  // 75: kaidoku.ui.v1.EstimateCaptureSpaceResponse.functions:type_name -> kaidoku.ui.v1.CaptureSpaceFunction
+	208, // 34: kaidoku.ui.v1.GetOverheadMeasurementResponse.started_at:type_name -> google.protobuf.Timestamp
+	208, // 35: kaidoku.ui.v1.GetOverheadMeasurementResponse.finished_at:type_name -> google.protobuf.Timestamp
+	213, // 36: kaidoku.ui.v1.OverheadSummary.median:type_name -> google.protobuf.Duration
+	213, // 37: kaidoku.ui.v1.OverheadSummary.q1:type_name -> google.protobuf.Duration
+	213, // 38: kaidoku.ui.v1.OverheadSummary.q3:type_name -> google.protobuf.Duration
+	213, // 39: kaidoku.ui.v1.OverheadSummary.median_low:type_name -> google.protobuf.Duration
+	213, // 40: kaidoku.ui.v1.OverheadSummary.median_high:type_name -> google.protobuf.Duration
+	214, // 41: kaidoku.ui.v1.Trace.header:type_name -> kaidoku.trace.v1.Header
+	215, // 42: kaidoku.ui.v1.Trace.steps:type_name -> kaidoku.trace.v1.Step
+	216, // 43: kaidoku.ui.v1.Trace.snapshots:type_name -> kaidoku.trace.v1.SnapshotMark
+	217, // 44: kaidoku.ui.v1.Trace.result:type_name -> kaidoku.trace.v1.Result
+	56,  // 45: kaidoku.ui.v1.Trace.repetitions:type_name -> kaidoku.ui.v1.Repetition
+	218, // 46: kaidoku.ui.v1.Trace.restarts:type_name -> kaidoku.trace.v1.RestartMark
+	54,  // 47: kaidoku.ui.v1.Trace.overhead_summary:type_name -> kaidoku.ui.v1.OverheadSummary
+	219, // 48: kaidoku.ui.v1.Trace.accesses:type_name -> kaidoku.trace.v1.Access
+	220, // 49: kaidoku.ui.v1.Trace.losses:type_name -> kaidoku.trace.v1.Loss
+	221, // 50: kaidoku.ui.v1.Trace.capture_deletions:type_name -> kaidoku.trace.v1.CaptureDeletion
+	222, // 51: kaidoku.ui.v1.GetStepValuesResponse.values:type_name -> kaidoku.trace.v1.StepValues
+	207, // 52: kaidoku.ui.v1.StartClusterRequest.pins:type_name -> kaidoku.ui.v1.StartClusterRequest.PinsEntry
+	67,  // 53: kaidoku.ui.v1.WatchEventsResponse.event:type_name -> kaidoku.ui.v1.UIEvent
+	74,  // 54: kaidoku.ui.v1.WatchEventsResponse.dropped:type_name -> kaidoku.ui.v1.EventsDropped
+	75,  // 55: kaidoku.ui.v1.WatchEventsResponse.heartbeat:type_name -> kaidoku.ui.v1.Heartbeat
+	208, // 56: kaidoku.ui.v1.UIEvent.time:type_name -> google.protobuf.Timestamp
+	215, // 57: kaidoku.ui.v1.TraceStep.step:type_name -> kaidoku.trace.v1.Step
+	220, // 58: kaidoku.ui.v1.TraceLoss.loss:type_name -> kaidoku.trace.v1.Loss
+	223, // 59: kaidoku.ui.v1.CurrentPosition.frame:type_name -> kaidoku.common.v1.Frame
+	208, // 60: kaidoku.ui.v1.CurrentPosition.time:type_name -> google.protobuf.Timestamp
+	208, // 61: kaidoku.ui.v1.BreakpointStopped.time:type_name -> google.protobuf.Timestamp
+	208, // 62: kaidoku.ui.v1.BreakpointContinued.time:type_name -> google.protobuf.Timestamp
+	82,  // 63: kaidoku.ui.v1.TakeSnapshotResponse.snapshot:type_name -> kaidoku.ui.v1.Snapshot
+	82,  // 64: kaidoku.ui.v1.ListSnapshotsResponse.snapshots:type_name -> kaidoku.ui.v1.Snapshot
+	208, // 65: kaidoku.ui.v1.Snapshot.taken_at:type_name -> google.protobuf.Timestamp
+	213, // 66: kaidoku.ui.v1.Snapshot.paused:type_name -> google.protobuf.Duration
+	90,  // 67: kaidoku.ui.v1.Snapshot.dumps:type_name -> kaidoku.ui.v1.SnapshotDump
+	223, // 68: kaidoku.ui.v1.SnapshotGoroutine.current:type_name -> kaidoku.common.v1.Frame
+	83,  // 69: kaidoku.ui.v1.ListSnapshotGoroutinesResponse.goroutines:type_name -> kaidoku.ui.v1.SnapshotGoroutine
+	223, // 70: kaidoku.ui.v1.GetSnapshotStackResponse.frames:type_name -> kaidoku.common.v1.Frame
+	224, // 71: kaidoku.ui.v1.GetSnapshotStackResponse.values:type_name -> kaidoku.common.v1.FrameValues
+	225, // 72: kaidoku.ui.v1.LoadSnapshotValueResponse.value:type_name -> kaidoku.common.v1.Value
+	99,  // 73: kaidoku.ui.v1.ListCapturesResponse.captures:type_name -> kaidoku.ui.v1.Capture
+	98,  // 74: kaidoku.ui.v1.EstimateCaptureSpaceResponse.components:type_name -> kaidoku.ui.v1.CaptureSpaceComponent
+	97,  // 75: kaidoku.ui.v1.EstimateCaptureSpaceResponse.functions:type_name -> kaidoku.ui.v1.CaptureSpaceFunction
 	2,   // 76: kaidoku.ui.v1.CaptureSpaceFunction.size_source:type_name -> kaidoku.ui.v1.CaptureSizeSource
-	98,  // 77: kaidoku.ui.v1.CaptureSpaceComponent.evict:type_name -> kaidoku.ui.v1.Capture
-	207, // 78: kaidoku.ui.v1.Capture.at:type_name -> google.protobuf.Timestamp
-	212, // 79: kaidoku.ui.v1.Capture.paused:type_name -> google.protobuf.Duration
-	82,  // 80: kaidoku.ui.v1.ListCaptureGoroutinesResponse.goroutines:type_name -> kaidoku.ui.v1.SnapshotGoroutine
-	222, // 81: kaidoku.ui.v1.GetCaptureStackResponse.frames:type_name -> kaidoku.common.v1.Frame
-	223, // 82: kaidoku.ui.v1.GetCaptureStackResponse.values:type_name -> kaidoku.common.v1.FrameValues
-	224, // 83: kaidoku.ui.v1.LoadCaptureValueResponse.value:type_name -> kaidoku.common.v1.Value
-	105, // 84: kaidoku.ui.v1.Breakpoint.location:type_name -> kaidoku.ui.v1.BreakpointLocation
-	105, // 85: kaidoku.ui.v1.SetBreakpointRequest.location:type_name -> kaidoku.ui.v1.BreakpointLocation
-	106, // 86: kaidoku.ui.v1.SetBreakpointResponse.breakpoint:type_name -> kaidoku.ui.v1.Breakpoint
-	106, // 87: kaidoku.ui.v1.ListBreakpointsResponse.breakpoints:type_name -> kaidoku.ui.v1.Breakpoint
-	71,  // 88: kaidoku.ui.v1.ListBreakpointsResponse.stops:type_name -> kaidoku.ui.v1.BreakpointStopped
-	222, // 89: kaidoku.ui.v1.GetBreakpointStackResponse.frames:type_name -> kaidoku.common.v1.Frame
-	223, // 90: kaidoku.ui.v1.GetBreakpointStackResponse.values:type_name -> kaidoku.common.v1.FrameValues
-	224, // 91: kaidoku.ui.v1.LoadBreakpointValueResponse.value:type_name -> kaidoku.common.v1.Value
-	119, // 92: kaidoku.ui.v1.ListDetailedFunctionsResponse.functions:type_name -> kaidoku.ui.v1.DetailedFunction
-	119, // 93: kaidoku.ui.v1.SetDetailedFunctionRequest.function:type_name -> kaidoku.ui.v1.DetailedFunction
-	119, // 94: kaidoku.ui.v1.SetDetailedFunctionResponse.function:type_name -> kaidoku.ui.v1.DetailedFunction
-	127, // 95: kaidoku.ui.v1.ProbeDefinition.extract:type_name -> kaidoku.ui.v1.ProbeExtraction
-	126, // 96: kaidoku.ui.v1.ListedProbe.definition:type_name -> kaidoku.ui.v1.ProbeDefinition
-	128, // 97: kaidoku.ui.v1.ListProbesResponse.probes:type_name -> kaidoku.ui.v1.ListedProbe
-	126, // 98: kaidoku.ui.v1.SetProbeRequest.definition:type_name -> kaidoku.ui.v1.ProbeDefinition
-	131, // 99: kaidoku.ui.v1.SetProbeResponse.change:type_name -> kaidoku.ui.v1.ProbeChange
-	131, // 100: kaidoku.ui.v1.RemoveProbeResponse.change:type_name -> kaidoku.ui.v1.ProbeChange
-	131, // 101: kaidoku.ui.v1.RestoreProbeResponse.change:type_name -> kaidoku.ui.v1.ProbeChange
-	140, // 102: kaidoku.ui.v1.SourceLink.position:type_name -> kaidoku.ui.v1.SourcePosition
-	140, // 103: kaidoku.ui.v1.FindDefinitionRequest.position:type_name -> kaidoku.ui.v1.SourcePosition
-	141, // 104: kaidoku.ui.v1.FindDefinitionResponse.links:type_name -> kaidoku.ui.v1.SourceLink
-	31,  // 105: kaidoku.ui.v1.FindKindDefinitionRequest.kind:type_name -> kaidoku.ui.v1.ObjectKind
-	141, // 106: kaidoku.ui.v1.FindKindDefinitionResponse.links:type_name -> kaidoku.ui.v1.SourceLink
-	141, // 107: kaidoku.ui.v1.FindFlagDefinitionResponse.links:type_name -> kaidoku.ui.v1.SourceLink
-	31,  // 108: kaidoku.ui.v1.FindNameReferencesRequest.kind:type_name -> kaidoku.ui.v1.ObjectKind
-	151, // 109: kaidoku.ui.v1.FindNameReferencesRequest.feature_gate:type_name -> kaidoku.ui.v1.NamedSetting
-	151, // 110: kaidoku.ui.v1.FindNameReferencesRequest.flag:type_name -> kaidoku.ui.v1.NamedSetting
-	159, // 111: kaidoku.ui.v1.FindNameReferencesResponse.references:type_name -> kaidoku.ui.v1.NameReference
-	31,  // 112: kaidoku.ui.v1.FindNameDocsRequest.kind:type_name -> kaidoku.ui.v1.ObjectKind
-	151, // 113: kaidoku.ui.v1.FindNameDocsRequest.feature_gate:type_name -> kaidoku.ui.v1.NamedSetting
-	151, // 114: kaidoku.ui.v1.FindNameDocsRequest.flag:type_name -> kaidoku.ui.v1.NamedSetting
-	155, // 115: kaidoku.ui.v1.FindNameDocsResponse.source:type_name -> kaidoku.ui.v1.DocsSource
-	156, // 116: kaidoku.ui.v1.FindNameDocsResponse.pages:type_name -> kaidoku.ui.v1.DocPageMatch
-	155, // 117: kaidoku.ui.v1.GetDocPageResponse.source:type_name -> kaidoku.ui.v1.DocsSource
-	141, // 118: kaidoku.ui.v1.NameReference.link:type_name -> kaidoku.ui.v1.SourceLink
-	140, // 119: kaidoku.ui.v1.FindImplementationsRequest.position:type_name -> kaidoku.ui.v1.SourcePosition
-	141, // 120: kaidoku.ui.v1.FindImplementationsResponse.links:type_name -> kaidoku.ui.v1.SourceLink
-	164, // 121: kaidoku.ui.v1.ListSourceDirResponse.entries:type_name -> kaidoku.ui.v1.SourceDirEntry
-	140, // 122: kaidoku.ui.v1.FindCallersRequest.position:type_name -> kaidoku.ui.v1.SourcePosition
-	141, // 123: kaidoku.ui.v1.FindCallersResponse.links:type_name -> kaidoku.ui.v1.SourceLink
-	4,   // 124: kaidoku.ui.v1.SourceEdit.author:type_name -> kaidoku.ui.v1.SourceEditAuthor
-	207, // 125: kaidoku.ui.v1.SourceEdit.created_at:type_name -> google.protobuf.Timestamp
-	168, // 126: kaidoku.ui.v1.SourceEdit.files:type_name -> kaidoku.ui.v1.SourceEditFile
-	4,   // 127: kaidoku.ui.v1.SaveSourceEditRequest.author:type_name -> kaidoku.ui.v1.SourceEditAuthor
-	167, // 128: kaidoku.ui.v1.ListSourceEditsResponse.edits:type_name -> kaidoku.ui.v1.SourceEdit
-	167, // 129: kaidoku.ui.v1.GetSourceEditResponse.edit:type_name -> kaidoku.ui.v1.SourceEdit
-	176, // 130: kaidoku.ui.v1.Goal.subgoals:type_name -> kaidoku.ui.v1.GoalSubgoal
-	207, // 131: kaidoku.ui.v1.Goal.closed_at:type_name -> google.protobuf.Timestamp
-	178, // 132: kaidoku.ui.v1.Goal.step_notes:type_name -> kaidoku.ui.v1.GoalStepNote
-	179, // 133: kaidoku.ui.v1.Goal.breakpoints:type_name -> kaidoku.ui.v1.GoalBreakpoint
-	207, // 134: kaidoku.ui.v1.Goal.created_at:type_name -> google.protobuf.Timestamp
-	207, // 135: kaidoku.ui.v1.Goal.updated_at:type_name -> google.protobuf.Timestamp
-	177, // 136: kaidoku.ui.v1.GoalSubgoal.steps:type_name -> kaidoku.ui.v1.GoalStepRange
-	105, // 137: kaidoku.ui.v1.GoalBreakpoint.location:type_name -> kaidoku.ui.v1.BreakpointLocation
-	175, // 138: kaidoku.ui.v1.CreateGoalRequest.goal:type_name -> kaidoku.ui.v1.Goal
-	175, // 139: kaidoku.ui.v1.GetGoalResponse.goal:type_name -> kaidoku.ui.v1.Goal
-	175, // 140: kaidoku.ui.v1.ListGoalsResponse.goals:type_name -> kaidoku.ui.v1.Goal
-	175, // 141: kaidoku.ui.v1.UpdateGoalRequest.goal:type_name -> kaidoku.ui.v1.Goal
-	175, // 142: kaidoku.ui.v1.OpenGoalResponse.goal:type_name -> kaidoku.ui.v1.Goal
-	106, // 143: kaidoku.ui.v1.OpenGoalResponse.breakpoints:type_name -> kaidoku.ui.v1.Breakpoint
-	194, // 144: kaidoku.ui.v1.OpenGoalResponse.failures:type_name -> kaidoku.ui.v1.GoalBreakpointFailure
-	126, // 145: kaidoku.ui.v1.UnsavedProbes.added:type_name -> kaidoku.ui.v1.ProbeDefinition
-	193, // 146: kaidoku.ui.v1.UnsavedProbes.removed:type_name -> kaidoku.ui.v1.ProbeRef
-	179, // 147: kaidoku.ui.v1.GoalBreakpointFailure.breakpoint:type_name -> kaidoku.ui.v1.GoalBreakpoint
-	175, // 148: kaidoku.ui.v1.GetCurrentGoalResponse.goal:type_name -> kaidoku.ui.v1.Goal
-	199, // 149: kaidoku.ui.v1.GetLineInfoResponse.pull_requests:type_name -> kaidoku.ui.v1.PullRequest
-	200, // 150: kaidoku.ui.v1.GetLineInfoResponse.docs:type_name -> kaidoku.ui.v1.DocLink
-	207, // 151: kaidoku.ui.v1.PullRequest.merged_at:type_name -> google.protobuf.Timestamp
-	23,  // 152: kaidoku.ui.v1.PullRequest.keps:type_name -> kaidoku.ui.v1.KEP
-	203, // 153: kaidoku.ui.v1.GetLineFeatureGatesResponse.gates:type_name -> kaidoku.ui.v1.FeatureGate
-	23,  // 154: kaidoku.ui.v1.FeatureGate.kep:type_name -> kaidoku.ui.v1.KEP
-	140, // 155: kaidoku.ui.v1.FeatureGate.definition:type_name -> kaidoku.ui.v1.SourcePosition
-	209, // 156: kaidoku.ui.v1.StartClusterRequest.PinsEntry.value:type_name -> kaidoku.common.v1.SourceSpec
-	5,   // 157: kaidoku.ui.v1.ClusterService.GetStatus:input_type -> kaidoku.ui.v1.GetStatusRequest
-	8,   // 158: kaidoku.ui.v1.ClusterService.ListComponents:input_type -> kaidoku.ui.v1.ListComponentsRequest
-	12,  // 159: kaidoku.ui.v1.ClusterService.ListSources:input_type -> kaidoku.ui.v1.ListSourcesRequest
-	19,  // 160: kaidoku.ui.v1.ClusterService.GetComponentSettings:input_type -> kaidoku.ui.v1.GetComponentSettingsRequest
-	24,  // 161: kaidoku.ui.v1.ClusterService.RebuildComponent:input_type -> kaidoku.ui.v1.RebuildComponentRequest
-	26,  // 162: kaidoku.ui.v1.ClusterService.WatchLogs:input_type -> kaidoku.ui.v1.WatchLogsRequest
-	58,  // 163: kaidoku.ui.v1.ClusterService.StartCluster:input_type -> kaidoku.ui.v1.StartClusterRequest
-	60,  // 164: kaidoku.ui.v1.ClusterService.StopCluster:input_type -> kaidoku.ui.v1.StopClusterRequest
-	62,  // 165: kaidoku.ui.v1.ClusterService.ResetData:input_type -> kaidoku.ui.v1.ResetDataRequest
-	29,  // 166: kaidoku.ui.v1.ObjectService.ListKinds:input_type -> kaidoku.ui.v1.ListKindsRequest
-	32,  // 167: kaidoku.ui.v1.ObjectService.GetKind:input_type -> kaidoku.ui.v1.GetKindRequest
-	35,  // 168: kaidoku.ui.v1.ObjectService.SubmitObject:input_type -> kaidoku.ui.v1.SubmitObjectRequest
-	38,  // 169: kaidoku.ui.v1.TraceService.ListTraces:input_type -> kaidoku.ui.v1.ListTracesRequest
-	41,  // 170: kaidoku.ui.v1.TraceService.GetTrace:input_type -> kaidoku.ui.v1.GetTraceRequest
-	56,  // 171: kaidoku.ui.v1.TraceService.GetStepValues:input_type -> kaidoku.ui.v1.GetStepValuesRequest
-	43,  // 172: kaidoku.ui.v1.TraceService.StartRecording:input_type -> kaidoku.ui.v1.StartRecordingRequest
-	45,  // 173: kaidoku.ui.v1.TraceService.StopRecording:input_type -> kaidoku.ui.v1.StopRecordingRequest
-	47,  // 174: kaidoku.ui.v1.TraceService.GetRecording:input_type -> kaidoku.ui.v1.GetRecordingRequest
-	49,  // 175: kaidoku.ui.v1.TraceService.MeasureOverhead:input_type -> kaidoku.ui.v1.MeasureOverheadRequest
-	51,  // 176: kaidoku.ui.v1.TraceService.GetOverheadMeasurement:input_type -> kaidoku.ui.v1.GetOverheadMeasurementRequest
-	75,  // 177: kaidoku.ui.v1.SnapshotService.TakeSnapshot:input_type -> kaidoku.ui.v1.TakeSnapshotRequest
-	77,  // 178: kaidoku.ui.v1.SnapshotService.ListSnapshots:input_type -> kaidoku.ui.v1.ListSnapshotsRequest
-	79,  // 179: kaidoku.ui.v1.SnapshotService.DeleteSnapshot:input_type -> kaidoku.ui.v1.DeleteSnapshotRequest
-	83,  // 180: kaidoku.ui.v1.SnapshotService.ListSnapshotGoroutines:input_type -> kaidoku.ui.v1.ListSnapshotGoroutinesRequest
-	85,  // 181: kaidoku.ui.v1.SnapshotService.GetSnapshotStack:input_type -> kaidoku.ui.v1.GetSnapshotStackRequest
-	87,  // 182: kaidoku.ui.v1.SnapshotService.LoadSnapshotValue:input_type -> kaidoku.ui.v1.LoadSnapshotValueRequest
-	90,  // 183: kaidoku.ui.v1.CaptureService.ListCaptures:input_type -> kaidoku.ui.v1.ListCapturesRequest
-	92,  // 184: kaidoku.ui.v1.CaptureService.DeleteCapture:input_type -> kaidoku.ui.v1.DeleteCaptureRequest
-	99,  // 185: kaidoku.ui.v1.CaptureService.ListCaptureGoroutines:input_type -> kaidoku.ui.v1.ListCaptureGoroutinesRequest
-	101, // 186: kaidoku.ui.v1.CaptureService.GetCaptureStack:input_type -> kaidoku.ui.v1.GetCaptureStackRequest
-	103, // 187: kaidoku.ui.v1.CaptureService.LoadCaptureValue:input_type -> kaidoku.ui.v1.LoadCaptureValueRequest
-	94,  // 188: kaidoku.ui.v1.CaptureService.EstimateCaptureSpace:input_type -> kaidoku.ui.v1.EstimateCaptureSpaceRequest
-	107, // 189: kaidoku.ui.v1.BreakpointService.SetBreakpoint:input_type -> kaidoku.ui.v1.SetBreakpointRequest
-	109, // 190: kaidoku.ui.v1.BreakpointService.ClearBreakpoint:input_type -> kaidoku.ui.v1.ClearBreakpointRequest
-	111, // 191: kaidoku.ui.v1.BreakpointService.ListBreakpoints:input_type -> kaidoku.ui.v1.ListBreakpointsRequest
-	113, // 192: kaidoku.ui.v1.BreakpointService.GetBreakpointStack:input_type -> kaidoku.ui.v1.GetBreakpointStackRequest
-	115, // 193: kaidoku.ui.v1.BreakpointService.LoadBreakpointValue:input_type -> kaidoku.ui.v1.LoadBreakpointValueRequest
-	117, // 194: kaidoku.ui.v1.BreakpointService.ContinueBreakpoint:input_type -> kaidoku.ui.v1.ContinueBreakpointRequest
-	120, // 195: kaidoku.ui.v1.DetailedFunctionService.ListDetailedFunctions:input_type -> kaidoku.ui.v1.ListDetailedFunctionsRequest
-	122, // 196: kaidoku.ui.v1.DetailedFunctionService.SetDetailedFunction:input_type -> kaidoku.ui.v1.SetDetailedFunctionRequest
-	124, // 197: kaidoku.ui.v1.DetailedFunctionService.RemoveDetailedFunction:input_type -> kaidoku.ui.v1.RemoveDetailedFunctionRequest
-	129, // 198: kaidoku.ui.v1.ProbeService.ListProbes:input_type -> kaidoku.ui.v1.ListProbesRequest
-	132, // 199: kaidoku.ui.v1.ProbeService.SetProbe:input_type -> kaidoku.ui.v1.SetProbeRequest
-	134, // 200: kaidoku.ui.v1.ProbeService.RemoveProbe:input_type -> kaidoku.ui.v1.RemoveProbeRequest
-	136, // 201: kaidoku.ui.v1.ProbeService.RestoreProbe:input_type -> kaidoku.ui.v1.RestoreProbeRequest
-	138, // 202: kaidoku.ui.v1.SourceService.OpenSource:input_type -> kaidoku.ui.v1.OpenSourceRequest
-	162, // 203: kaidoku.ui.v1.SourceService.ListSourceDir:input_type -> kaidoku.ui.v1.ListSourceDirRequest
-	142, // 204: kaidoku.ui.v1.SourceService.FindDefinition:input_type -> kaidoku.ui.v1.FindDefinitionRequest
-	160, // 205: kaidoku.ui.v1.SourceService.FindImplementations:input_type -> kaidoku.ui.v1.FindImplementationsRequest
-	165, // 206: kaidoku.ui.v1.SourceService.FindCallers:input_type -> kaidoku.ui.v1.FindCallersRequest
-	144, // 207: kaidoku.ui.v1.SourceService.GetSourceTokens:input_type -> kaidoku.ui.v1.GetSourceTokensRequest
-	197, // 208: kaidoku.ui.v1.SourceService.GetLineInfo:input_type -> kaidoku.ui.v1.GetLineInfoRequest
-	201, // 209: kaidoku.ui.v1.SourceService.GetLineFeatureGates:input_type -> kaidoku.ui.v1.GetLineFeatureGatesRequest
-	146, // 210: kaidoku.ui.v1.SourceService.FindKindDefinition:input_type -> kaidoku.ui.v1.FindKindDefinitionRequest
-	148, // 211: kaidoku.ui.v1.SourceService.FindFlagDefinition:input_type -> kaidoku.ui.v1.FindFlagDefinitionRequest
-	150, // 212: kaidoku.ui.v1.SourceService.FindNameReferences:input_type -> kaidoku.ui.v1.FindNameReferencesRequest
-	153, // 213: kaidoku.ui.v1.SourceService.FindNameDocs:input_type -> kaidoku.ui.v1.FindNameDocsRequest
-	157, // 214: kaidoku.ui.v1.SourceService.GetDocPage:input_type -> kaidoku.ui.v1.GetDocPageRequest
-	169, // 215: kaidoku.ui.v1.SourceEditService.SaveSourceEdit:input_type -> kaidoku.ui.v1.SaveSourceEditRequest
-	171, // 216: kaidoku.ui.v1.SourceEditService.ListSourceEdits:input_type -> kaidoku.ui.v1.ListSourceEditsRequest
-	173, // 217: kaidoku.ui.v1.SourceEditService.GetSourceEdit:input_type -> kaidoku.ui.v1.GetSourceEditRequest
-	180, // 218: kaidoku.ui.v1.GoalService.CreateGoal:input_type -> kaidoku.ui.v1.CreateGoalRequest
-	182, // 219: kaidoku.ui.v1.GoalService.GetGoal:input_type -> kaidoku.ui.v1.GetGoalRequest
-	184, // 220: kaidoku.ui.v1.GoalService.ListGoals:input_type -> kaidoku.ui.v1.ListGoalsRequest
-	186, // 221: kaidoku.ui.v1.GoalService.UpdateGoal:input_type -> kaidoku.ui.v1.UpdateGoalRequest
-	188, // 222: kaidoku.ui.v1.GoalService.DeleteGoal:input_type -> kaidoku.ui.v1.DeleteGoalRequest
-	190, // 223: kaidoku.ui.v1.GoalService.OpenGoal:input_type -> kaidoku.ui.v1.OpenGoalRequest
-	195, // 224: kaidoku.ui.v1.GoalService.GetCurrentGoal:input_type -> kaidoku.ui.v1.GetCurrentGoalRequest
-	64,  // 225: kaidoku.ui.v1.EventService.WatchEvents:input_type -> kaidoku.ui.v1.WatchEventsRequest
-	6,   // 226: kaidoku.ui.v1.ClusterService.GetStatus:output_type -> kaidoku.ui.v1.GetStatusResponse
-	9,   // 227: kaidoku.ui.v1.ClusterService.ListComponents:output_type -> kaidoku.ui.v1.ListComponentsResponse
-	13,  // 228: kaidoku.ui.v1.ClusterService.ListSources:output_type -> kaidoku.ui.v1.ListSourcesResponse
-	20,  // 229: kaidoku.ui.v1.ClusterService.GetComponentSettings:output_type -> kaidoku.ui.v1.GetComponentSettingsResponse
-	25,  // 230: kaidoku.ui.v1.ClusterService.RebuildComponent:output_type -> kaidoku.ui.v1.RebuildComponentResponse
-	27,  // 231: kaidoku.ui.v1.ClusterService.WatchLogs:output_type -> kaidoku.ui.v1.WatchLogsResponse
-	59,  // 232: kaidoku.ui.v1.ClusterService.StartCluster:output_type -> kaidoku.ui.v1.StartClusterResponse
-	61,  // 233: kaidoku.ui.v1.ClusterService.StopCluster:output_type -> kaidoku.ui.v1.StopClusterResponse
-	63,  // 234: kaidoku.ui.v1.ClusterService.ResetData:output_type -> kaidoku.ui.v1.ResetDataResponse
-	30,  // 235: kaidoku.ui.v1.ObjectService.ListKinds:output_type -> kaidoku.ui.v1.ListKindsResponse
-	33,  // 236: kaidoku.ui.v1.ObjectService.GetKind:output_type -> kaidoku.ui.v1.GetKindResponse
-	36,  // 237: kaidoku.ui.v1.ObjectService.SubmitObject:output_type -> kaidoku.ui.v1.SubmitObjectResponse
-	39,  // 238: kaidoku.ui.v1.TraceService.ListTraces:output_type -> kaidoku.ui.v1.ListTracesResponse
-	42,  // 239: kaidoku.ui.v1.TraceService.GetTrace:output_type -> kaidoku.ui.v1.GetTraceResponse
-	57,  // 240: kaidoku.ui.v1.TraceService.GetStepValues:output_type -> kaidoku.ui.v1.GetStepValuesResponse
-	44,  // 241: kaidoku.ui.v1.TraceService.StartRecording:output_type -> kaidoku.ui.v1.StartRecordingResponse
-	46,  // 242: kaidoku.ui.v1.TraceService.StopRecording:output_type -> kaidoku.ui.v1.StopRecordingResponse
-	48,  // 243: kaidoku.ui.v1.TraceService.GetRecording:output_type -> kaidoku.ui.v1.GetRecordingResponse
-	50,  // 244: kaidoku.ui.v1.TraceService.MeasureOverhead:output_type -> kaidoku.ui.v1.MeasureOverheadResponse
-	52,  // 245: kaidoku.ui.v1.TraceService.GetOverheadMeasurement:output_type -> kaidoku.ui.v1.GetOverheadMeasurementResponse
-	76,  // 246: kaidoku.ui.v1.SnapshotService.TakeSnapshot:output_type -> kaidoku.ui.v1.TakeSnapshotResponse
-	78,  // 247: kaidoku.ui.v1.SnapshotService.ListSnapshots:output_type -> kaidoku.ui.v1.ListSnapshotsResponse
-	80,  // 248: kaidoku.ui.v1.SnapshotService.DeleteSnapshot:output_type -> kaidoku.ui.v1.DeleteSnapshotResponse
-	84,  // 249: kaidoku.ui.v1.SnapshotService.ListSnapshotGoroutines:output_type -> kaidoku.ui.v1.ListSnapshotGoroutinesResponse
-	86,  // 250: kaidoku.ui.v1.SnapshotService.GetSnapshotStack:output_type -> kaidoku.ui.v1.GetSnapshotStackResponse
-	88,  // 251: kaidoku.ui.v1.SnapshotService.LoadSnapshotValue:output_type -> kaidoku.ui.v1.LoadSnapshotValueResponse
-	91,  // 252: kaidoku.ui.v1.CaptureService.ListCaptures:output_type -> kaidoku.ui.v1.ListCapturesResponse
-	93,  // 253: kaidoku.ui.v1.CaptureService.DeleteCapture:output_type -> kaidoku.ui.v1.DeleteCaptureResponse
-	100, // 254: kaidoku.ui.v1.CaptureService.ListCaptureGoroutines:output_type -> kaidoku.ui.v1.ListCaptureGoroutinesResponse
-	102, // 255: kaidoku.ui.v1.CaptureService.GetCaptureStack:output_type -> kaidoku.ui.v1.GetCaptureStackResponse
-	104, // 256: kaidoku.ui.v1.CaptureService.LoadCaptureValue:output_type -> kaidoku.ui.v1.LoadCaptureValueResponse
-	95,  // 257: kaidoku.ui.v1.CaptureService.EstimateCaptureSpace:output_type -> kaidoku.ui.v1.EstimateCaptureSpaceResponse
-	108, // 258: kaidoku.ui.v1.BreakpointService.SetBreakpoint:output_type -> kaidoku.ui.v1.SetBreakpointResponse
-	110, // 259: kaidoku.ui.v1.BreakpointService.ClearBreakpoint:output_type -> kaidoku.ui.v1.ClearBreakpointResponse
-	112, // 260: kaidoku.ui.v1.BreakpointService.ListBreakpoints:output_type -> kaidoku.ui.v1.ListBreakpointsResponse
-	114, // 261: kaidoku.ui.v1.BreakpointService.GetBreakpointStack:output_type -> kaidoku.ui.v1.GetBreakpointStackResponse
-	116, // 262: kaidoku.ui.v1.BreakpointService.LoadBreakpointValue:output_type -> kaidoku.ui.v1.LoadBreakpointValueResponse
-	118, // 263: kaidoku.ui.v1.BreakpointService.ContinueBreakpoint:output_type -> kaidoku.ui.v1.ContinueBreakpointResponse
-	121, // 264: kaidoku.ui.v1.DetailedFunctionService.ListDetailedFunctions:output_type -> kaidoku.ui.v1.ListDetailedFunctionsResponse
-	123, // 265: kaidoku.ui.v1.DetailedFunctionService.SetDetailedFunction:output_type -> kaidoku.ui.v1.SetDetailedFunctionResponse
-	125, // 266: kaidoku.ui.v1.DetailedFunctionService.RemoveDetailedFunction:output_type -> kaidoku.ui.v1.RemoveDetailedFunctionResponse
-	130, // 267: kaidoku.ui.v1.ProbeService.ListProbes:output_type -> kaidoku.ui.v1.ListProbesResponse
-	133, // 268: kaidoku.ui.v1.ProbeService.SetProbe:output_type -> kaidoku.ui.v1.SetProbeResponse
-	135, // 269: kaidoku.ui.v1.ProbeService.RemoveProbe:output_type -> kaidoku.ui.v1.RemoveProbeResponse
-	137, // 270: kaidoku.ui.v1.ProbeService.RestoreProbe:output_type -> kaidoku.ui.v1.RestoreProbeResponse
-	139, // 271: kaidoku.ui.v1.SourceService.OpenSource:output_type -> kaidoku.ui.v1.OpenSourceResponse
-	163, // 272: kaidoku.ui.v1.SourceService.ListSourceDir:output_type -> kaidoku.ui.v1.ListSourceDirResponse
-	143, // 273: kaidoku.ui.v1.SourceService.FindDefinition:output_type -> kaidoku.ui.v1.FindDefinitionResponse
-	161, // 274: kaidoku.ui.v1.SourceService.FindImplementations:output_type -> kaidoku.ui.v1.FindImplementationsResponse
-	166, // 275: kaidoku.ui.v1.SourceService.FindCallers:output_type -> kaidoku.ui.v1.FindCallersResponse
-	145, // 276: kaidoku.ui.v1.SourceService.GetSourceTokens:output_type -> kaidoku.ui.v1.GetSourceTokensResponse
-	198, // 277: kaidoku.ui.v1.SourceService.GetLineInfo:output_type -> kaidoku.ui.v1.GetLineInfoResponse
-	202, // 278: kaidoku.ui.v1.SourceService.GetLineFeatureGates:output_type -> kaidoku.ui.v1.GetLineFeatureGatesResponse
-	147, // 279: kaidoku.ui.v1.SourceService.FindKindDefinition:output_type -> kaidoku.ui.v1.FindKindDefinitionResponse
-	149, // 280: kaidoku.ui.v1.SourceService.FindFlagDefinition:output_type -> kaidoku.ui.v1.FindFlagDefinitionResponse
-	152, // 281: kaidoku.ui.v1.SourceService.FindNameReferences:output_type -> kaidoku.ui.v1.FindNameReferencesResponse
-	154, // 282: kaidoku.ui.v1.SourceService.FindNameDocs:output_type -> kaidoku.ui.v1.FindNameDocsResponse
-	158, // 283: kaidoku.ui.v1.SourceService.GetDocPage:output_type -> kaidoku.ui.v1.GetDocPageResponse
-	170, // 284: kaidoku.ui.v1.SourceEditService.SaveSourceEdit:output_type -> kaidoku.ui.v1.SaveSourceEditResponse
-	172, // 285: kaidoku.ui.v1.SourceEditService.ListSourceEdits:output_type -> kaidoku.ui.v1.ListSourceEditsResponse
-	174, // 286: kaidoku.ui.v1.SourceEditService.GetSourceEdit:output_type -> kaidoku.ui.v1.GetSourceEditResponse
-	181, // 287: kaidoku.ui.v1.GoalService.CreateGoal:output_type -> kaidoku.ui.v1.CreateGoalResponse
-	183, // 288: kaidoku.ui.v1.GoalService.GetGoal:output_type -> kaidoku.ui.v1.GetGoalResponse
-	185, // 289: kaidoku.ui.v1.GoalService.ListGoals:output_type -> kaidoku.ui.v1.ListGoalsResponse
-	187, // 290: kaidoku.ui.v1.GoalService.UpdateGoal:output_type -> kaidoku.ui.v1.UpdateGoalResponse
-	189, // 291: kaidoku.ui.v1.GoalService.DeleteGoal:output_type -> kaidoku.ui.v1.DeleteGoalResponse
-	191, // 292: kaidoku.ui.v1.GoalService.OpenGoal:output_type -> kaidoku.ui.v1.OpenGoalResponse
-	196, // 293: kaidoku.ui.v1.GoalService.GetCurrentGoal:output_type -> kaidoku.ui.v1.GetCurrentGoalResponse
-	65,  // 294: kaidoku.ui.v1.EventService.WatchEvents:output_type -> kaidoku.ui.v1.WatchEventsResponse
-	226, // [226:295] is the sub-list for method output_type
-	157, // [157:226] is the sub-list for method input_type
-	157, // [157:157] is the sub-list for extension type_name
-	157, // [157:157] is the sub-list for extension extendee
-	0,   // [0:157] is the sub-list for field type_name
+	99,  // 77: kaidoku.ui.v1.CaptureSpaceComponent.evict:type_name -> kaidoku.ui.v1.Capture
+	208, // 78: kaidoku.ui.v1.Capture.at:type_name -> google.protobuf.Timestamp
+	213, // 79: kaidoku.ui.v1.Capture.paused:type_name -> google.protobuf.Duration
+	83,  // 80: kaidoku.ui.v1.ListCaptureGoroutinesResponse.goroutines:type_name -> kaidoku.ui.v1.SnapshotGoroutine
+	223, // 81: kaidoku.ui.v1.GetCaptureStackResponse.frames:type_name -> kaidoku.common.v1.Frame
+	224, // 82: kaidoku.ui.v1.GetCaptureStackResponse.values:type_name -> kaidoku.common.v1.FrameValues
+	225, // 83: kaidoku.ui.v1.LoadCaptureValueResponse.value:type_name -> kaidoku.common.v1.Value
+	106, // 84: kaidoku.ui.v1.Breakpoint.location:type_name -> kaidoku.ui.v1.BreakpointLocation
+	106, // 85: kaidoku.ui.v1.SetBreakpointRequest.location:type_name -> kaidoku.ui.v1.BreakpointLocation
+	107, // 86: kaidoku.ui.v1.SetBreakpointResponse.breakpoint:type_name -> kaidoku.ui.v1.Breakpoint
+	107, // 87: kaidoku.ui.v1.ListBreakpointsResponse.breakpoints:type_name -> kaidoku.ui.v1.Breakpoint
+	72,  // 88: kaidoku.ui.v1.ListBreakpointsResponse.stops:type_name -> kaidoku.ui.v1.BreakpointStopped
+	223, // 89: kaidoku.ui.v1.GetBreakpointStackResponse.frames:type_name -> kaidoku.common.v1.Frame
+	224, // 90: kaidoku.ui.v1.GetBreakpointStackResponse.values:type_name -> kaidoku.common.v1.FrameValues
+	225, // 91: kaidoku.ui.v1.LoadBreakpointValueResponse.value:type_name -> kaidoku.common.v1.Value
+	120, // 92: kaidoku.ui.v1.ListDetailedFunctionsResponse.functions:type_name -> kaidoku.ui.v1.DetailedFunction
+	120, // 93: kaidoku.ui.v1.SetDetailedFunctionRequest.function:type_name -> kaidoku.ui.v1.DetailedFunction
+	120, // 94: kaidoku.ui.v1.SetDetailedFunctionResponse.function:type_name -> kaidoku.ui.v1.DetailedFunction
+	128, // 95: kaidoku.ui.v1.ProbeDefinition.extract:type_name -> kaidoku.ui.v1.ProbeExtraction
+	127, // 96: kaidoku.ui.v1.ListedProbe.definition:type_name -> kaidoku.ui.v1.ProbeDefinition
+	3,   // 97: kaidoku.ui.v1.ListedProbe.unplaced:type_name -> kaidoku.ui.v1.UnplacedReason
+	129, // 98: kaidoku.ui.v1.ListProbesResponse.probes:type_name -> kaidoku.ui.v1.ListedProbe
+	127, // 99: kaidoku.ui.v1.SetProbeRequest.definition:type_name -> kaidoku.ui.v1.ProbeDefinition
+	132, // 100: kaidoku.ui.v1.SetProbeResponse.change:type_name -> kaidoku.ui.v1.ProbeChange
+	132, // 101: kaidoku.ui.v1.RemoveProbeResponse.change:type_name -> kaidoku.ui.v1.ProbeChange
+	132, // 102: kaidoku.ui.v1.RestoreProbeResponse.change:type_name -> kaidoku.ui.v1.ProbeChange
+	141, // 103: kaidoku.ui.v1.SourceLink.position:type_name -> kaidoku.ui.v1.SourcePosition
+	141, // 104: kaidoku.ui.v1.FindDefinitionRequest.position:type_name -> kaidoku.ui.v1.SourcePosition
+	142, // 105: kaidoku.ui.v1.FindDefinitionResponse.links:type_name -> kaidoku.ui.v1.SourceLink
+	32,  // 106: kaidoku.ui.v1.FindKindDefinitionRequest.kind:type_name -> kaidoku.ui.v1.ObjectKind
+	142, // 107: kaidoku.ui.v1.FindKindDefinitionResponse.links:type_name -> kaidoku.ui.v1.SourceLink
+	142, // 108: kaidoku.ui.v1.FindFlagDefinitionResponse.links:type_name -> kaidoku.ui.v1.SourceLink
+	32,  // 109: kaidoku.ui.v1.FindNameReferencesRequest.kind:type_name -> kaidoku.ui.v1.ObjectKind
+	152, // 110: kaidoku.ui.v1.FindNameReferencesRequest.feature_gate:type_name -> kaidoku.ui.v1.NamedSetting
+	152, // 111: kaidoku.ui.v1.FindNameReferencesRequest.flag:type_name -> kaidoku.ui.v1.NamedSetting
+	160, // 112: kaidoku.ui.v1.FindNameReferencesResponse.references:type_name -> kaidoku.ui.v1.NameReference
+	32,  // 113: kaidoku.ui.v1.FindNameDocsRequest.kind:type_name -> kaidoku.ui.v1.ObjectKind
+	152, // 114: kaidoku.ui.v1.FindNameDocsRequest.feature_gate:type_name -> kaidoku.ui.v1.NamedSetting
+	152, // 115: kaidoku.ui.v1.FindNameDocsRequest.flag:type_name -> kaidoku.ui.v1.NamedSetting
+	156, // 116: kaidoku.ui.v1.FindNameDocsResponse.source:type_name -> kaidoku.ui.v1.DocsSource
+	157, // 117: kaidoku.ui.v1.FindNameDocsResponse.pages:type_name -> kaidoku.ui.v1.DocPageMatch
+	156, // 118: kaidoku.ui.v1.GetDocPageResponse.source:type_name -> kaidoku.ui.v1.DocsSource
+	142, // 119: kaidoku.ui.v1.NameReference.link:type_name -> kaidoku.ui.v1.SourceLink
+	141, // 120: kaidoku.ui.v1.FindImplementationsRequest.position:type_name -> kaidoku.ui.v1.SourcePosition
+	142, // 121: kaidoku.ui.v1.FindImplementationsResponse.links:type_name -> kaidoku.ui.v1.SourceLink
+	165, // 122: kaidoku.ui.v1.ListSourceDirResponse.entries:type_name -> kaidoku.ui.v1.SourceDirEntry
+	141, // 123: kaidoku.ui.v1.FindCallersRequest.position:type_name -> kaidoku.ui.v1.SourcePosition
+	142, // 124: kaidoku.ui.v1.FindCallersResponse.links:type_name -> kaidoku.ui.v1.SourceLink
+	5,   // 125: kaidoku.ui.v1.SourceEdit.author:type_name -> kaidoku.ui.v1.SourceEditAuthor
+	208, // 126: kaidoku.ui.v1.SourceEdit.created_at:type_name -> google.protobuf.Timestamp
+	169, // 127: kaidoku.ui.v1.SourceEdit.files:type_name -> kaidoku.ui.v1.SourceEditFile
+	5,   // 128: kaidoku.ui.v1.SaveSourceEditRequest.author:type_name -> kaidoku.ui.v1.SourceEditAuthor
+	168, // 129: kaidoku.ui.v1.ListSourceEditsResponse.edits:type_name -> kaidoku.ui.v1.SourceEdit
+	168, // 130: kaidoku.ui.v1.GetSourceEditResponse.edit:type_name -> kaidoku.ui.v1.SourceEdit
+	177, // 131: kaidoku.ui.v1.Goal.subgoals:type_name -> kaidoku.ui.v1.GoalSubgoal
+	208, // 132: kaidoku.ui.v1.Goal.closed_at:type_name -> google.protobuf.Timestamp
+	179, // 133: kaidoku.ui.v1.Goal.step_notes:type_name -> kaidoku.ui.v1.GoalStepNote
+	180, // 134: kaidoku.ui.v1.Goal.breakpoints:type_name -> kaidoku.ui.v1.GoalBreakpoint
+	208, // 135: kaidoku.ui.v1.Goal.created_at:type_name -> google.protobuf.Timestamp
+	208, // 136: kaidoku.ui.v1.Goal.updated_at:type_name -> google.protobuf.Timestamp
+	178, // 137: kaidoku.ui.v1.GoalSubgoal.steps:type_name -> kaidoku.ui.v1.GoalStepRange
+	106, // 138: kaidoku.ui.v1.GoalBreakpoint.location:type_name -> kaidoku.ui.v1.BreakpointLocation
+	176, // 139: kaidoku.ui.v1.CreateGoalRequest.goal:type_name -> kaidoku.ui.v1.Goal
+	176, // 140: kaidoku.ui.v1.GetGoalResponse.goal:type_name -> kaidoku.ui.v1.Goal
+	176, // 141: kaidoku.ui.v1.ListGoalsResponse.goals:type_name -> kaidoku.ui.v1.Goal
+	176, // 142: kaidoku.ui.v1.UpdateGoalRequest.goal:type_name -> kaidoku.ui.v1.Goal
+	176, // 143: kaidoku.ui.v1.OpenGoalResponse.goal:type_name -> kaidoku.ui.v1.Goal
+	107, // 144: kaidoku.ui.v1.OpenGoalResponse.breakpoints:type_name -> kaidoku.ui.v1.Breakpoint
+	195, // 145: kaidoku.ui.v1.OpenGoalResponse.failures:type_name -> kaidoku.ui.v1.GoalBreakpointFailure
+	127, // 146: kaidoku.ui.v1.UnsavedProbes.added:type_name -> kaidoku.ui.v1.ProbeDefinition
+	194, // 147: kaidoku.ui.v1.UnsavedProbes.removed:type_name -> kaidoku.ui.v1.ProbeRef
+	180, // 148: kaidoku.ui.v1.GoalBreakpointFailure.breakpoint:type_name -> kaidoku.ui.v1.GoalBreakpoint
+	176, // 149: kaidoku.ui.v1.GetCurrentGoalResponse.goal:type_name -> kaidoku.ui.v1.Goal
+	200, // 150: kaidoku.ui.v1.GetLineInfoResponse.pull_requests:type_name -> kaidoku.ui.v1.PullRequest
+	201, // 151: kaidoku.ui.v1.GetLineInfoResponse.docs:type_name -> kaidoku.ui.v1.DocLink
+	208, // 152: kaidoku.ui.v1.PullRequest.merged_at:type_name -> google.protobuf.Timestamp
+	24,  // 153: kaidoku.ui.v1.PullRequest.keps:type_name -> kaidoku.ui.v1.KEP
+	204, // 154: kaidoku.ui.v1.GetLineFeatureGatesResponse.gates:type_name -> kaidoku.ui.v1.FeatureGate
+	24,  // 155: kaidoku.ui.v1.FeatureGate.kep:type_name -> kaidoku.ui.v1.KEP
+	141, // 156: kaidoku.ui.v1.FeatureGate.definition:type_name -> kaidoku.ui.v1.SourcePosition
+	210, // 157: kaidoku.ui.v1.StartClusterRequest.PinsEntry.value:type_name -> kaidoku.common.v1.SourceSpec
+	6,   // 158: kaidoku.ui.v1.ClusterService.GetStatus:input_type -> kaidoku.ui.v1.GetStatusRequest
+	9,   // 159: kaidoku.ui.v1.ClusterService.ListComponents:input_type -> kaidoku.ui.v1.ListComponentsRequest
+	13,  // 160: kaidoku.ui.v1.ClusterService.ListSources:input_type -> kaidoku.ui.v1.ListSourcesRequest
+	20,  // 161: kaidoku.ui.v1.ClusterService.GetComponentSettings:input_type -> kaidoku.ui.v1.GetComponentSettingsRequest
+	25,  // 162: kaidoku.ui.v1.ClusterService.RebuildComponent:input_type -> kaidoku.ui.v1.RebuildComponentRequest
+	27,  // 163: kaidoku.ui.v1.ClusterService.WatchLogs:input_type -> kaidoku.ui.v1.WatchLogsRequest
+	59,  // 164: kaidoku.ui.v1.ClusterService.StartCluster:input_type -> kaidoku.ui.v1.StartClusterRequest
+	61,  // 165: kaidoku.ui.v1.ClusterService.StopCluster:input_type -> kaidoku.ui.v1.StopClusterRequest
+	63,  // 166: kaidoku.ui.v1.ClusterService.ResetData:input_type -> kaidoku.ui.v1.ResetDataRequest
+	30,  // 167: kaidoku.ui.v1.ObjectService.ListKinds:input_type -> kaidoku.ui.v1.ListKindsRequest
+	33,  // 168: kaidoku.ui.v1.ObjectService.GetKind:input_type -> kaidoku.ui.v1.GetKindRequest
+	36,  // 169: kaidoku.ui.v1.ObjectService.SubmitObject:input_type -> kaidoku.ui.v1.SubmitObjectRequest
+	39,  // 170: kaidoku.ui.v1.TraceService.ListTraces:input_type -> kaidoku.ui.v1.ListTracesRequest
+	42,  // 171: kaidoku.ui.v1.TraceService.GetTrace:input_type -> kaidoku.ui.v1.GetTraceRequest
+	57,  // 172: kaidoku.ui.v1.TraceService.GetStepValues:input_type -> kaidoku.ui.v1.GetStepValuesRequest
+	44,  // 173: kaidoku.ui.v1.TraceService.StartRecording:input_type -> kaidoku.ui.v1.StartRecordingRequest
+	46,  // 174: kaidoku.ui.v1.TraceService.StopRecording:input_type -> kaidoku.ui.v1.StopRecordingRequest
+	48,  // 175: kaidoku.ui.v1.TraceService.GetRecording:input_type -> kaidoku.ui.v1.GetRecordingRequest
+	50,  // 176: kaidoku.ui.v1.TraceService.MeasureOverhead:input_type -> kaidoku.ui.v1.MeasureOverheadRequest
+	52,  // 177: kaidoku.ui.v1.TraceService.GetOverheadMeasurement:input_type -> kaidoku.ui.v1.GetOverheadMeasurementRequest
+	76,  // 178: kaidoku.ui.v1.SnapshotService.TakeSnapshot:input_type -> kaidoku.ui.v1.TakeSnapshotRequest
+	78,  // 179: kaidoku.ui.v1.SnapshotService.ListSnapshots:input_type -> kaidoku.ui.v1.ListSnapshotsRequest
+	80,  // 180: kaidoku.ui.v1.SnapshotService.DeleteSnapshot:input_type -> kaidoku.ui.v1.DeleteSnapshotRequest
+	84,  // 181: kaidoku.ui.v1.SnapshotService.ListSnapshotGoroutines:input_type -> kaidoku.ui.v1.ListSnapshotGoroutinesRequest
+	86,  // 182: kaidoku.ui.v1.SnapshotService.GetSnapshotStack:input_type -> kaidoku.ui.v1.GetSnapshotStackRequest
+	88,  // 183: kaidoku.ui.v1.SnapshotService.LoadSnapshotValue:input_type -> kaidoku.ui.v1.LoadSnapshotValueRequest
+	91,  // 184: kaidoku.ui.v1.CaptureService.ListCaptures:input_type -> kaidoku.ui.v1.ListCapturesRequest
+	93,  // 185: kaidoku.ui.v1.CaptureService.DeleteCapture:input_type -> kaidoku.ui.v1.DeleteCaptureRequest
+	100, // 186: kaidoku.ui.v1.CaptureService.ListCaptureGoroutines:input_type -> kaidoku.ui.v1.ListCaptureGoroutinesRequest
+	102, // 187: kaidoku.ui.v1.CaptureService.GetCaptureStack:input_type -> kaidoku.ui.v1.GetCaptureStackRequest
+	104, // 188: kaidoku.ui.v1.CaptureService.LoadCaptureValue:input_type -> kaidoku.ui.v1.LoadCaptureValueRequest
+	95,  // 189: kaidoku.ui.v1.CaptureService.EstimateCaptureSpace:input_type -> kaidoku.ui.v1.EstimateCaptureSpaceRequest
+	108, // 190: kaidoku.ui.v1.BreakpointService.SetBreakpoint:input_type -> kaidoku.ui.v1.SetBreakpointRequest
+	110, // 191: kaidoku.ui.v1.BreakpointService.ClearBreakpoint:input_type -> kaidoku.ui.v1.ClearBreakpointRequest
+	112, // 192: kaidoku.ui.v1.BreakpointService.ListBreakpoints:input_type -> kaidoku.ui.v1.ListBreakpointsRequest
+	114, // 193: kaidoku.ui.v1.BreakpointService.GetBreakpointStack:input_type -> kaidoku.ui.v1.GetBreakpointStackRequest
+	116, // 194: kaidoku.ui.v1.BreakpointService.LoadBreakpointValue:input_type -> kaidoku.ui.v1.LoadBreakpointValueRequest
+	118, // 195: kaidoku.ui.v1.BreakpointService.ContinueBreakpoint:input_type -> kaidoku.ui.v1.ContinueBreakpointRequest
+	121, // 196: kaidoku.ui.v1.DetailedFunctionService.ListDetailedFunctions:input_type -> kaidoku.ui.v1.ListDetailedFunctionsRequest
+	123, // 197: kaidoku.ui.v1.DetailedFunctionService.SetDetailedFunction:input_type -> kaidoku.ui.v1.SetDetailedFunctionRequest
+	125, // 198: kaidoku.ui.v1.DetailedFunctionService.RemoveDetailedFunction:input_type -> kaidoku.ui.v1.RemoveDetailedFunctionRequest
+	130, // 199: kaidoku.ui.v1.ProbeService.ListProbes:input_type -> kaidoku.ui.v1.ListProbesRequest
+	133, // 200: kaidoku.ui.v1.ProbeService.SetProbe:input_type -> kaidoku.ui.v1.SetProbeRequest
+	135, // 201: kaidoku.ui.v1.ProbeService.RemoveProbe:input_type -> kaidoku.ui.v1.RemoveProbeRequest
+	137, // 202: kaidoku.ui.v1.ProbeService.RestoreProbe:input_type -> kaidoku.ui.v1.RestoreProbeRequest
+	139, // 203: kaidoku.ui.v1.SourceService.OpenSource:input_type -> kaidoku.ui.v1.OpenSourceRequest
+	163, // 204: kaidoku.ui.v1.SourceService.ListSourceDir:input_type -> kaidoku.ui.v1.ListSourceDirRequest
+	143, // 205: kaidoku.ui.v1.SourceService.FindDefinition:input_type -> kaidoku.ui.v1.FindDefinitionRequest
+	161, // 206: kaidoku.ui.v1.SourceService.FindImplementations:input_type -> kaidoku.ui.v1.FindImplementationsRequest
+	166, // 207: kaidoku.ui.v1.SourceService.FindCallers:input_type -> kaidoku.ui.v1.FindCallersRequest
+	145, // 208: kaidoku.ui.v1.SourceService.GetSourceTokens:input_type -> kaidoku.ui.v1.GetSourceTokensRequest
+	198, // 209: kaidoku.ui.v1.SourceService.GetLineInfo:input_type -> kaidoku.ui.v1.GetLineInfoRequest
+	202, // 210: kaidoku.ui.v1.SourceService.GetLineFeatureGates:input_type -> kaidoku.ui.v1.GetLineFeatureGatesRequest
+	147, // 211: kaidoku.ui.v1.SourceService.FindKindDefinition:input_type -> kaidoku.ui.v1.FindKindDefinitionRequest
+	149, // 212: kaidoku.ui.v1.SourceService.FindFlagDefinition:input_type -> kaidoku.ui.v1.FindFlagDefinitionRequest
+	151, // 213: kaidoku.ui.v1.SourceService.FindNameReferences:input_type -> kaidoku.ui.v1.FindNameReferencesRequest
+	154, // 214: kaidoku.ui.v1.SourceService.FindNameDocs:input_type -> kaidoku.ui.v1.FindNameDocsRequest
+	158, // 215: kaidoku.ui.v1.SourceService.GetDocPage:input_type -> kaidoku.ui.v1.GetDocPageRequest
+	170, // 216: kaidoku.ui.v1.SourceEditService.SaveSourceEdit:input_type -> kaidoku.ui.v1.SaveSourceEditRequest
+	172, // 217: kaidoku.ui.v1.SourceEditService.ListSourceEdits:input_type -> kaidoku.ui.v1.ListSourceEditsRequest
+	174, // 218: kaidoku.ui.v1.SourceEditService.GetSourceEdit:input_type -> kaidoku.ui.v1.GetSourceEditRequest
+	181, // 219: kaidoku.ui.v1.GoalService.CreateGoal:input_type -> kaidoku.ui.v1.CreateGoalRequest
+	183, // 220: kaidoku.ui.v1.GoalService.GetGoal:input_type -> kaidoku.ui.v1.GetGoalRequest
+	185, // 221: kaidoku.ui.v1.GoalService.ListGoals:input_type -> kaidoku.ui.v1.ListGoalsRequest
+	187, // 222: kaidoku.ui.v1.GoalService.UpdateGoal:input_type -> kaidoku.ui.v1.UpdateGoalRequest
+	189, // 223: kaidoku.ui.v1.GoalService.DeleteGoal:input_type -> kaidoku.ui.v1.DeleteGoalRequest
+	191, // 224: kaidoku.ui.v1.GoalService.OpenGoal:input_type -> kaidoku.ui.v1.OpenGoalRequest
+	196, // 225: kaidoku.ui.v1.GoalService.GetCurrentGoal:input_type -> kaidoku.ui.v1.GetCurrentGoalRequest
+	65,  // 226: kaidoku.ui.v1.EventService.WatchEvents:input_type -> kaidoku.ui.v1.WatchEventsRequest
+	7,   // 227: kaidoku.ui.v1.ClusterService.GetStatus:output_type -> kaidoku.ui.v1.GetStatusResponse
+	10,  // 228: kaidoku.ui.v1.ClusterService.ListComponents:output_type -> kaidoku.ui.v1.ListComponentsResponse
+	14,  // 229: kaidoku.ui.v1.ClusterService.ListSources:output_type -> kaidoku.ui.v1.ListSourcesResponse
+	21,  // 230: kaidoku.ui.v1.ClusterService.GetComponentSettings:output_type -> kaidoku.ui.v1.GetComponentSettingsResponse
+	26,  // 231: kaidoku.ui.v1.ClusterService.RebuildComponent:output_type -> kaidoku.ui.v1.RebuildComponentResponse
+	28,  // 232: kaidoku.ui.v1.ClusterService.WatchLogs:output_type -> kaidoku.ui.v1.WatchLogsResponse
+	60,  // 233: kaidoku.ui.v1.ClusterService.StartCluster:output_type -> kaidoku.ui.v1.StartClusterResponse
+	62,  // 234: kaidoku.ui.v1.ClusterService.StopCluster:output_type -> kaidoku.ui.v1.StopClusterResponse
+	64,  // 235: kaidoku.ui.v1.ClusterService.ResetData:output_type -> kaidoku.ui.v1.ResetDataResponse
+	31,  // 236: kaidoku.ui.v1.ObjectService.ListKinds:output_type -> kaidoku.ui.v1.ListKindsResponse
+	34,  // 237: kaidoku.ui.v1.ObjectService.GetKind:output_type -> kaidoku.ui.v1.GetKindResponse
+	37,  // 238: kaidoku.ui.v1.ObjectService.SubmitObject:output_type -> kaidoku.ui.v1.SubmitObjectResponse
+	40,  // 239: kaidoku.ui.v1.TraceService.ListTraces:output_type -> kaidoku.ui.v1.ListTracesResponse
+	43,  // 240: kaidoku.ui.v1.TraceService.GetTrace:output_type -> kaidoku.ui.v1.GetTraceResponse
+	58,  // 241: kaidoku.ui.v1.TraceService.GetStepValues:output_type -> kaidoku.ui.v1.GetStepValuesResponse
+	45,  // 242: kaidoku.ui.v1.TraceService.StartRecording:output_type -> kaidoku.ui.v1.StartRecordingResponse
+	47,  // 243: kaidoku.ui.v1.TraceService.StopRecording:output_type -> kaidoku.ui.v1.StopRecordingResponse
+	49,  // 244: kaidoku.ui.v1.TraceService.GetRecording:output_type -> kaidoku.ui.v1.GetRecordingResponse
+	51,  // 245: kaidoku.ui.v1.TraceService.MeasureOverhead:output_type -> kaidoku.ui.v1.MeasureOverheadResponse
+	53,  // 246: kaidoku.ui.v1.TraceService.GetOverheadMeasurement:output_type -> kaidoku.ui.v1.GetOverheadMeasurementResponse
+	77,  // 247: kaidoku.ui.v1.SnapshotService.TakeSnapshot:output_type -> kaidoku.ui.v1.TakeSnapshotResponse
+	79,  // 248: kaidoku.ui.v1.SnapshotService.ListSnapshots:output_type -> kaidoku.ui.v1.ListSnapshotsResponse
+	81,  // 249: kaidoku.ui.v1.SnapshotService.DeleteSnapshot:output_type -> kaidoku.ui.v1.DeleteSnapshotResponse
+	85,  // 250: kaidoku.ui.v1.SnapshotService.ListSnapshotGoroutines:output_type -> kaidoku.ui.v1.ListSnapshotGoroutinesResponse
+	87,  // 251: kaidoku.ui.v1.SnapshotService.GetSnapshotStack:output_type -> kaidoku.ui.v1.GetSnapshotStackResponse
+	89,  // 252: kaidoku.ui.v1.SnapshotService.LoadSnapshotValue:output_type -> kaidoku.ui.v1.LoadSnapshotValueResponse
+	92,  // 253: kaidoku.ui.v1.CaptureService.ListCaptures:output_type -> kaidoku.ui.v1.ListCapturesResponse
+	94,  // 254: kaidoku.ui.v1.CaptureService.DeleteCapture:output_type -> kaidoku.ui.v1.DeleteCaptureResponse
+	101, // 255: kaidoku.ui.v1.CaptureService.ListCaptureGoroutines:output_type -> kaidoku.ui.v1.ListCaptureGoroutinesResponse
+	103, // 256: kaidoku.ui.v1.CaptureService.GetCaptureStack:output_type -> kaidoku.ui.v1.GetCaptureStackResponse
+	105, // 257: kaidoku.ui.v1.CaptureService.LoadCaptureValue:output_type -> kaidoku.ui.v1.LoadCaptureValueResponse
+	96,  // 258: kaidoku.ui.v1.CaptureService.EstimateCaptureSpace:output_type -> kaidoku.ui.v1.EstimateCaptureSpaceResponse
+	109, // 259: kaidoku.ui.v1.BreakpointService.SetBreakpoint:output_type -> kaidoku.ui.v1.SetBreakpointResponse
+	111, // 260: kaidoku.ui.v1.BreakpointService.ClearBreakpoint:output_type -> kaidoku.ui.v1.ClearBreakpointResponse
+	113, // 261: kaidoku.ui.v1.BreakpointService.ListBreakpoints:output_type -> kaidoku.ui.v1.ListBreakpointsResponse
+	115, // 262: kaidoku.ui.v1.BreakpointService.GetBreakpointStack:output_type -> kaidoku.ui.v1.GetBreakpointStackResponse
+	117, // 263: kaidoku.ui.v1.BreakpointService.LoadBreakpointValue:output_type -> kaidoku.ui.v1.LoadBreakpointValueResponse
+	119, // 264: kaidoku.ui.v1.BreakpointService.ContinueBreakpoint:output_type -> kaidoku.ui.v1.ContinueBreakpointResponse
+	122, // 265: kaidoku.ui.v1.DetailedFunctionService.ListDetailedFunctions:output_type -> kaidoku.ui.v1.ListDetailedFunctionsResponse
+	124, // 266: kaidoku.ui.v1.DetailedFunctionService.SetDetailedFunction:output_type -> kaidoku.ui.v1.SetDetailedFunctionResponse
+	126, // 267: kaidoku.ui.v1.DetailedFunctionService.RemoveDetailedFunction:output_type -> kaidoku.ui.v1.RemoveDetailedFunctionResponse
+	131, // 268: kaidoku.ui.v1.ProbeService.ListProbes:output_type -> kaidoku.ui.v1.ListProbesResponse
+	134, // 269: kaidoku.ui.v1.ProbeService.SetProbe:output_type -> kaidoku.ui.v1.SetProbeResponse
+	136, // 270: kaidoku.ui.v1.ProbeService.RemoveProbe:output_type -> kaidoku.ui.v1.RemoveProbeResponse
+	138, // 271: kaidoku.ui.v1.ProbeService.RestoreProbe:output_type -> kaidoku.ui.v1.RestoreProbeResponse
+	140, // 272: kaidoku.ui.v1.SourceService.OpenSource:output_type -> kaidoku.ui.v1.OpenSourceResponse
+	164, // 273: kaidoku.ui.v1.SourceService.ListSourceDir:output_type -> kaidoku.ui.v1.ListSourceDirResponse
+	144, // 274: kaidoku.ui.v1.SourceService.FindDefinition:output_type -> kaidoku.ui.v1.FindDefinitionResponse
+	162, // 275: kaidoku.ui.v1.SourceService.FindImplementations:output_type -> kaidoku.ui.v1.FindImplementationsResponse
+	167, // 276: kaidoku.ui.v1.SourceService.FindCallers:output_type -> kaidoku.ui.v1.FindCallersResponse
+	146, // 277: kaidoku.ui.v1.SourceService.GetSourceTokens:output_type -> kaidoku.ui.v1.GetSourceTokensResponse
+	199, // 278: kaidoku.ui.v1.SourceService.GetLineInfo:output_type -> kaidoku.ui.v1.GetLineInfoResponse
+	203, // 279: kaidoku.ui.v1.SourceService.GetLineFeatureGates:output_type -> kaidoku.ui.v1.GetLineFeatureGatesResponse
+	148, // 280: kaidoku.ui.v1.SourceService.FindKindDefinition:output_type -> kaidoku.ui.v1.FindKindDefinitionResponse
+	150, // 281: kaidoku.ui.v1.SourceService.FindFlagDefinition:output_type -> kaidoku.ui.v1.FindFlagDefinitionResponse
+	153, // 282: kaidoku.ui.v1.SourceService.FindNameReferences:output_type -> kaidoku.ui.v1.FindNameReferencesResponse
+	155, // 283: kaidoku.ui.v1.SourceService.FindNameDocs:output_type -> kaidoku.ui.v1.FindNameDocsResponse
+	159, // 284: kaidoku.ui.v1.SourceService.GetDocPage:output_type -> kaidoku.ui.v1.GetDocPageResponse
+	171, // 285: kaidoku.ui.v1.SourceEditService.SaveSourceEdit:output_type -> kaidoku.ui.v1.SaveSourceEditResponse
+	173, // 286: kaidoku.ui.v1.SourceEditService.ListSourceEdits:output_type -> kaidoku.ui.v1.ListSourceEditsResponse
+	175, // 287: kaidoku.ui.v1.SourceEditService.GetSourceEdit:output_type -> kaidoku.ui.v1.GetSourceEditResponse
+	182, // 288: kaidoku.ui.v1.GoalService.CreateGoal:output_type -> kaidoku.ui.v1.CreateGoalResponse
+	184, // 289: kaidoku.ui.v1.GoalService.GetGoal:output_type -> kaidoku.ui.v1.GetGoalResponse
+	186, // 290: kaidoku.ui.v1.GoalService.ListGoals:output_type -> kaidoku.ui.v1.ListGoalsResponse
+	188, // 291: kaidoku.ui.v1.GoalService.UpdateGoal:output_type -> kaidoku.ui.v1.UpdateGoalResponse
+	190, // 292: kaidoku.ui.v1.GoalService.DeleteGoal:output_type -> kaidoku.ui.v1.DeleteGoalResponse
+	192, // 293: kaidoku.ui.v1.GoalService.OpenGoal:output_type -> kaidoku.ui.v1.OpenGoalResponse
+	197, // 294: kaidoku.ui.v1.GoalService.GetCurrentGoal:output_type -> kaidoku.ui.v1.GetCurrentGoalResponse
+	66,  // 295: kaidoku.ui.v1.EventService.WatchEvents:output_type -> kaidoku.ui.v1.WatchEventsResponse
+	227, // [227:296] is the sub-list for method output_type
+	158, // [158:227] is the sub-list for method input_type
+	158, // [158:158] is the sub-list for extension type_name
+	158, // [158:158] is the sub-list for extension extendee
+	0,   // [0:158] is the sub-list for field type_name
 }
 
 func init() { file_ui_v1_ui_proto_init() }
@@ -13358,7 +13473,7 @@ func file_ui_v1_ui_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ui_v1_ui_proto_rawDesc), len(file_ui_v1_ui_proto_rawDesc)),
-			NumEnums:      5,
+			NumEnums:      6,
 			NumMessages:   202,
 			NumExtensions: 0,
 			NumServices:   12,

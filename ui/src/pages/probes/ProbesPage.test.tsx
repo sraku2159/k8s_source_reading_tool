@@ -8,6 +8,7 @@ import {
   type ProbeDefinition,
   type RemoveProbeRequest,
   type RestoreProbeRequest,
+  UnplacedReason,
 } from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
@@ -197,8 +198,36 @@ describe("ProbesPage", () => {
     const item = await screen.findByRole("listitem", { name: "my-line" });
     expect(item.textContent).toContain("今のビルドに重ねた版でこの行を書き換えたか消したので使わない");
     expect(item.textContent).toContain("pkg/a.go の、書き換えた版にはない行");
-    expect(within(item).getByRole("button", { name: "my-line をコピーして足す" })).toHaveProperty("disabled", true);
+    expect(within(item).getByRole("button", { name: "my-line を直す" })).toHaveProperty("disabled", true);
     expect(within(item).getByRole("button", { name: "my-line を外す" })).toHaveProperty("disabled", false);
+  });
+
+  it("says why a builtin probe could not be placed in this build's source, and opens it in the form to fix it", async () => {
+    const fake = fakeProbes("", [
+      create(ListedProbeSchema, {
+        definition: {
+          id: "kcm-workqueue-push",
+          component: kcm,
+          function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Add",
+          file: "staging/src/k8s.io/client-go/util/workqueue/queue.go",
+          stepKind: "workqueue-push",
+          extract: [{ name: "key", expr: "item" }],
+        },
+        unplaced: UnplacedReason.LINE_AMBIGUOUS,
+        unplacedLines: [249n, 260n],
+      }),
+    ]);
+    open(`/components/${kcm}/probes`, fake.service);
+    const item = await screen.findByRole("listitem", { name: "kcm-workqueue-push" });
+    expect(item.textContent).toContain("今のビルドのソースに置けないので使わない");
+    expect(item.textContent).toContain("queue.go の行（今のビルドのソースで行が決まらない）");
+    expect(within(item).getByRole("alert", { name: "kcm-workqueue-push を置けない理由" }).textContent).toBe(
+      "観測する行のコードが関数の中に複数あり（249 行目、260 行目）、どれか決められません。この定義は記録に使わないので、この観測を使う関連付けは弱くなります。「直す」からこのバージョンに合う定義を同じ ID で足すと、組み込みの定義の代わりにその定義を使います。",
+    );
+    fireEvent.click(within(item).getByRole("button", { name: "kcm-workqueue-push を直す" }));
+    const form = screen.getByRole("form", { name: "観測する箇所を足す" });
+    expect(field(form, "ID")).toHaveProperty("value", "kcm-workqueue-push");
+    expect(field(form, "行")).toHaveProperty("value", "");
   });
 
   it("shows a removed ID that the builtin probes no longer have, with only a restore button", async () => {
