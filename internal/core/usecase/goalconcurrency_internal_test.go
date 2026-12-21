@@ -44,7 +44,7 @@ func TestContentRevision(t *testing.T) {
 		}, true},
 		{"ブレークポイント", func(g domain.Goal) domain.Goal { g.Breakpoints = nil; return g }, true},
 		{"スナップショット", func(g domain.Goal) domain.Goal { g.Snapshots = nil; return g }, true},
-		{"nil と空のスライス", func(g domain.Goal) domain.Goal { g.Traces = []domain.TraceID{"t1"}; return g }, true},
+		{"トレース", func(g domain.Goal) domain.Goal { g.Traces = append(g.Clone().Traces, "t2"); return g }, true},
 		{"文", func(g domain.Goal) domain.Goal { g.Title += "!"; return g }, false},
 		{"YAML", func(g domain.Goal) domain.Goal { g.Object = ""; return g }, false},
 		{"メモ", func(g domain.Goal) domain.Goal { g.Note = "別のメモ"; return g }, false},
@@ -54,7 +54,6 @@ func TestContentRevision(t *testing.T) {
 			g.Subgoals = []domain.Subgoal{{Title: "ReplicaSet", Done: false, Note: "n"}}
 			return g
 		}, false},
-		{"トレース", func(g domain.Goal) domain.Goal { g.Traces = append(g.Clone().Traces, "t2"); return g }, false},
 		{"ステップのメモ", func(g domain.Goal) domain.Goal { g.StepNotes = nil; return g }, false},
 		// 長さを前に付けるので、項目の境目がずれた中身は別の版になる。
 		{"境目", func(g domain.Goal) domain.Goal { g.Title, g.Object = g.Title+g.Object, ""; return g }, false},
@@ -73,7 +72,7 @@ func TestContentRevision(t *testing.T) {
 	if contentRevision(a) != contentRevision(b) {
 		t.Error("the same closing time in another time zone changed the revision")
 	}
-	empty, nilSlices := domain.Goal{Title: "t", Traces: []domain.TraceID{}}, domain.Goal{Title: "t"}
+	empty, nilSlices := domain.Goal{Title: "t", Subgoals: []domain.Subgoal{}}, domain.Goal{Title: "t"}
 	if contentRevision(empty) != contentRevision(nilSlices) {
 		t.Error("an empty slice and nil gave different revisions")
 	}

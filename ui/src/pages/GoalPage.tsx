@@ -13,7 +13,7 @@ import {
   Title,
 } from "@mantine/core";
 import { useState, type FormEvent } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import type { Goal } from "../gen/ui/v1/ui_pb";
 import { EmptyState } from "../ui/EmptyState";
 import { Glyph } from "../ui/Glyph";
@@ -30,6 +30,7 @@ import {
   describeFailure,
   editsOf,
   goalPanelLabels,
+  goalSubmitUrl,
   goalPanels,
   hasChanges,
   isValidTitle,
@@ -39,13 +40,15 @@ import {
   type GoalEdits,
   type SubgoalEdit,
 } from "./goal/goals";
+import { GoalTraces } from "./goal/GoalTraces";
 import { useOpenGoal, type OpenedGoal, type SaveState } from "./goal/useOpenGoal";
 import { SnapshotTools } from "./snapshot/SnapshotTools";
 
 /**
  * ゴールのページ（docs/decisions/0023-goal-driven-reading.md の1）。開くとそのゴールを今のゴールにし、置いた
  * ブレークポイントをゴールの場所に置き直す（docs/decisions/0031-goal-store.md の案B）。ゴールの文、送る YAML、
- * メモ、サブゴールを書き換えて保存できる。
+ * メモ、サブゴールを書き換えて保存できる。「このゴールの YAML を送る」から送ると、記録したトレースがこのゴールに入り、
+ * ゴールのトレースの一覧に出る（0031 の「トレースをゴールに結ぶ」）。
  * 横のパネルにブレークポイントとスナップショットのタブを出し、データを送る前やトレースを開く前にも使えるようにする。
  */
 export function GoalPage() {
@@ -70,6 +73,16 @@ function OpenGoalView({ id }: { id: string }) {
               <Title order={1} size="h2" style={{ overflowWrap: "anywhere" }}>
                 {goal.goal.title}
               </Title>
+              <Group>
+                <Button
+                  component={Link}
+                  to={goalSubmitUrl(id)}
+                  variant="default"
+                  leftSection={<Glyph icon={actionIcons.send} />}
+                >
+                  このゴールの YAML を送る
+                </Button>
+              </Group>
               <OpenNotice opened={goal} />
               {/* 保存して読み直したら、書きかけの欄を読み直したゴールで作り直す。 */}
               <GoalForm
@@ -79,6 +92,7 @@ function OpenGoalView({ id }: { id: string }) {
                 onSave={run}
                 onReload={reload}
               />
+              <GoalTraces traceIds={goal.goal.traces} />
             </Stack>
           }
           side={<GoalSideTabs goalId={id} />}

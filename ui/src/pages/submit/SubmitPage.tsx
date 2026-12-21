@@ -12,12 +12,13 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
+import { Link, useSearchParams } from "react-router";
 import type { ObjectKind } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
+import { goalParam, goalUrl } from "../goal/goals";
 import { traceUrl } from "../trace/traceList";
 import { useRecording, type RecordingStatus } from "../trace/useRecording";
 import { OverheadMeasure } from "../overhead/OverheadMeasure";
@@ -28,10 +29,11 @@ import { canScale } from "./scale";
 import { ScaleForm } from "./ScaleForm";
 import { canLeaveYamlStep, clampStep, lastStep, recordingModes, submitSteps, type RecordingMode } from "./steps";
 import { SubmissionView } from "./SubmissionView";
-import { kindKey, kindLabel, operations, type Operation } from "./submit";
+import { kindKey, kindLabel, kindOfManifest, operations, type Operation } from "./submit";
 import { useKindTemplate, type KindTemplate } from "./useKindTemplate";
 import { useObjectKinds, type KindList } from "./useObjectKinds";
 import { useSubmission, type Submission } from "./useSubmission";
+import { useSubmitGoal, type SubmitGoal } from "./useSubmitGoal";
 import { YamlEditor } from "./YamlEditor";
 
 /**
@@ -42,8 +44,13 @@ import { YamlEditor } from "./YamlEditor";
  * 片方の変更はもう片方にそのまま出る。マニフェストと選んだものはこのページが持つので、手順を行き来しても残る。
  * 記録のしかたで「送って記録する」を選ぶと、選んだ操作（作成、更新、削除、patch、apply）で送る。
  * 「追跡のオーバーヘッドを測る」を選ぶと、同じマニフェストでオーバーヘッドを測る（OverheadMeasure）。
+ * ゴールのページから開くと（URL の goal）、ゴールの「送る YAML」を読み込み、記録したトレースをそのゴールに入れる
+ * （docs/decisions/0031-goal-store.md の「トレースをゴールに結ぶ」）。
  */
 export function SubmitPage() {
+  const [params] = useSearchParams();
+  const goalId = params.get(goalParam) ?? "";
+  const goal = useSubmitGoal(goalId);
   const list = useObjectKinds();
   const [selected, setSelected] = useState<ObjectKind>();
   const [manifest, setManifest] = useState("");
@@ -51,7 +58,7 @@ export function SubmitPage() {
   const [mode, setMode] = useState<RecordingMode>("record");
   const [step, setStep] = useState(0);
   const { template, load } = useKindTemplate(setManifest);
-  const { submission, submit } = useSubmission();
+  const { submission, submit } = useSubmission(goalId);
   const recording = useRecording({ active: selected !== undefined || submission.state !== "idle" });
   const measurement = useOverheadMeasurement();
   const recordingBusy = recording.status.state === "recording";
@@ -71,11 +78,32 @@ export function SubmitPage() {
     setSelected(kind);
     load(kind);
   };
+  // ゴールの「送る YAML」を、まだ何も書いていなければ一度だけ読み込み、合う種類を選ぶ（テンプレートで上書きしない）。
+  const prefilled = useRef(false);
+  const prefill = useEffectEvent((object: string) => {
+    prefilled.current = true;
+    if (object.trim() === "" || manifest !== "" || list.state !== "loaded") {
+      return;
+    }
+    setManifest(object);
+    const kind = kindOfManifest(object, list.kinds);
+    if (kind) {
+      setSelected(kind);
+      load(kind, { keepManifest: true });
+    }
+  });
+  const goalObject = goal.state === "loaded" ? goal.goal?.object : undefined;
+  useEffect(() => {
+    if (!prefilled.current && goalObject !== undefined && list.state === "loaded") {
+      prefill(goalObject);
+    }
+  }, [goalObject, list.state]);
   return (
     <Stack component="section" gap="md">
       <Title order={1} size="h2">
         データの送信
       </Title>
+      <GoalNotice goalId={goalId} goal={goal} />
       <Stepper active={step} onStepClick={moveTo} allowNextStepsSelect={yamlDone} size="sm" aria-label="送信の手順">
         <Stepper.Step label={submitSteps[0]} aria-current={step === 0 ? "step" : undefined}>
           <YamlStep
@@ -110,6 +138,36 @@ export function SubmitPage() {
       <StepButtons step={step} canGoNext={yamlDone} onMove={moveTo} />
     </Stack>
   );
+}
+
+/** ゴールのページから開いたときの、記録したトレースを入れるゴールの知らせ。ゴールなしで開いたときは何も出さない。 */
+function GoalNotice({ goalId, goal }: { goalId: string; goal: SubmitGoal }) {
+  if (goalId === "") {
+    return null;
+  }
+  switch (goal.state) {
+    case "loading":
+      return <Loading>ゴールを取得中</Loading>;
+    case "failed":
+      return (
+        <Alert color="danger" aria-label="ゴールを読めませんでした">
+          {goal.message}
+        </Alert>
+      );
+    case "loaded":
+      return (
+        <Paper withBorder p="sm" radius="sm" aria-label="記録を入れるゴール">
+          <Group gap="xs" wrap="wrap">
+            <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+              記録したトレースは、ゴール「{goal.goal?.title ?? goalId}」に入ります。
+            </Text>
+            <Anchor component={Link} to={goalUrl(goalId)} size="sm">
+              ゴールに戻る
+            </Anchor>
+          </Group>
+        </Paper>
+      );
+  }
 }
 
 /**

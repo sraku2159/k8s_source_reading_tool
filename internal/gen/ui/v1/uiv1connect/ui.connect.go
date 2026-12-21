@@ -2360,10 +2360,11 @@ type GoalServiceClient interface {
 	GetGoal(context.Context, *connect.Request[v1.GetGoalRequest]) (*connect.Response[v1.GetGoalResponse], error)
 	// ListGoals は、すべてのゴールを中身ごと、updated_at の新しいものから順に返す。
 	ListGoals(context.Context, *connect.Request[v1.ListGoalsRequest]) (*connect.Response[v1.ListGoalsResponse], error)
-	// UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints、snapshots は
-	// 使わない。closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
+	// UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints、snapshots、
+	// traces は使わない。closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
 	// breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。snapshots も前のままで、
-	// SnapshotService で goal_id を添えて取ると足され、消すと外れる。
+	// SnapshotService で goal_id を添えて取ると足され、消すと外れる。traces も前のままで、SubmitObject か StartRecording で
+	// goal_id を添えると足される。
 	// revision には、読んだときの goal.revision をそのまま入れる。読んだあとでほかの書き換え（別のタブの保存など）が先に
 	// 入っていたら、書き換えずに aborted を返す（docs/decisions/0031-goal-store.md の「同じゴールを2つのタブから
 	// 書き換えたとき」）。読み直してから書き換え直す。
@@ -2496,10 +2497,11 @@ type GoalServiceHandler interface {
 	GetGoal(context.Context, *connect.Request[v1.GetGoalRequest]) (*connect.Response[v1.GetGoalResponse], error)
 	// ListGoals は、すべてのゴールを中身ごと、updated_at の新しいものから順に返す。
 	ListGoals(context.Context, *connect.Request[v1.ListGoalsRequest]) (*connect.Response[v1.ListGoalsResponse], error)
-	// UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints、snapshots は
-	// 使わない。closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
+	// UpdateGoal は、goal.id のゴールを goal の中身で置き換える。closed_at、created_at、updated_at、breakpoints、snapshots、
+	// traces は使わない。closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
 	// breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。snapshots も前のままで、
-	// SnapshotService で goal_id を添えて取ると足され、消すと外れる。
+	// SnapshotService で goal_id を添えて取ると足され、消すと外れる。traces も前のままで、SubmitObject か StartRecording で
+	// goal_id を添えると足される。
 	// revision には、読んだときの goal.revision をそのまま入れる。読んだあとでほかの書き換え（別のタブの保存など）が先に
 	// 入っていたら、書き換えずに aborted を返す（docs/decisions/0031-goal-store.md の「同じゴールを2つのタブから
 	// 書き換えたとき」）。読み直してから書き換え直す。

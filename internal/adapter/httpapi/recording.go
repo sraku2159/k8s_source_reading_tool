@@ -27,12 +27,20 @@ type Recording interface {
 var errNoRecording = fmt.Errorf("recording is not configured: %w", domain.ErrNotReady)
 
 // StartRecording は uiv1connect.TraceServiceHandler を満たす。
-func (t traceService) StartRecording(ctx context.Context, _ *connect.Request[uiv1.StartRecordingRequest]) (*connect.Response[uiv1.StartRecordingResponse], error) {
+// goal_id を添えると、記録を始める前にゴールがあるかを確かめ、始めたトレースをそのゴールに足す。
+func (t traceService) StartRecording(ctx context.Context, req *connect.Request[uiv1.StartRecordingRequest]) (*connect.Response[uiv1.StartRecordingResponse], error) {
 	if t.recording == nil {
 		return nil, toConnectError(errNoRecording)
 	}
+	goal := domain.GoalID(req.Msg.GetGoalId())
+	if err := checkGoal(ctx, t.goals, goal); err != nil {
+		return nil, toConnectError(err)
+	}
 	id, err := t.recording.Start(ctx, domain.SubmittedObject{})
 	if err != nil {
+		return nil, toConnectError(err)
+	}
+	if err := addTrace(ctx, t.goals, goal, id); err != nil {
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.StartRecordingResponse{TraceId: string(id)}), nil
@@ -77,6 +85,45 @@ func startRecordingFor(ctx context.Context, r Recording, obj domain.Object, op d
 		return fmt.Errorf("start recording: %w", err)
 	}
 	return nil
+}
+
+var errNoGoalTraces = fmt.Errorf("goals are not configured, so a trace cannot be added to a goal: %w", domain.ErrNotReady)
+
+// checkGoal は、goal を添えたときに、トレースを足すゴールがあるかを確かめる。goal が空なら何もしない。goals がなければ
+// domain.ErrNotReady を、知らないゴールには domain.ErrNotFound を返す。
+func checkGoal(ctx context.Context, goals GoalTraces, goal domain.GoalID) error {
+	if goal == "" {
+		return nil
+	}
+	if goals == nil {
+		return errNoGoalTraces
+	}
+	_, err := goals.Get(ctx, goal)
+	return err
+}
+
+// addTrace は、goal が空でなければ、トレース trace をそのゴールに足す。checkGoal を通したあとに呼ぶ。
+func addTrace(ctx context.Context, goals GoalTraces, goal domain.GoalID, trace domain.TraceID) error {
+	if goal == "" {
+		return nil
+	}
+	if err := goals.AddTrace(ctx, goal, trace); err != nil {
+		return fmt.Errorf("add trace %s to goal %s: %w", trace, goal, err)
+	}
+	return nil
+}
+
+// addCurrentTrace は、goal が空でなく、記録の途中なら、記録の途中のトレースをそのゴールに足す。記録していなければ
+// （記録なしで送ったときなど）何もしない。checkGoal を通したあとに呼ぶ。
+func addCurrentTrace(ctx context.Context, r Recording, goals GoalTraces, goal domain.GoalID) error {
+	if goal == "" || r == nil {
+		return nil
+	}
+	id, ok := r.Current()
+	if !ok {
+		return nil
+	}
+	return addTrace(ctx, goals, goal, id)
 }
 
 // recordingStartError は、送信の前に記録を始められなかった誤り err を、failed_precondition の Connect の誤りにし、

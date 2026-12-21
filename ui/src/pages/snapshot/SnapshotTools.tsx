@@ -18,7 +18,8 @@ import { formatDateTime } from "../trace/traceView";
  * ダンプはコンポーネントのコンテナに置かれ、ここには目録だけを出す（docs/decisions/0011-snapshot-storage.md）。
  * ダンプにはプロセスのメモリの中身（鍵やトークンを含む）が入るので、要らなくなったら消せるようにする。
  * goalId があれば（ゴールのページの横のパネル）、取ったスナップショットをそのゴールに足し、そのゴールのものだけを出す
- * （docs/decisions/0031-goal-store.md の「スナップショットをゴールに結ぶ」）。なければクラスタ全体のものを出す。
+ * （docs/decisions/0031-goal-store.md の「スナップショットをゴールに結ぶ」）。関数の入口で取ったスナップショットも、
+ * そのゴールのトレースに付いたものだけを出す（0031 の「関数の入口のスナップショットをゴールに出す」）。なければクラスタ全体のものを出す。
  */
 export function SnapshotTools({ goalId = "" }: { goalId?: string }) {
   const { list, reload, remove, removeError } = useSnapshots(goalId);
@@ -39,7 +40,7 @@ export function SnapshotTools({ goalId = "" }: { goalId?: string }) {
         </Alert>
       ) : null}
       <SnapshotListView list={list} onRemove={remove} forGoal={goalId !== ""} />
-      <CaptureList />
+      <CaptureList goalId={goalId} />
     </Stack>
   );
 }
