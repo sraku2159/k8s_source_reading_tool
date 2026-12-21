@@ -101,12 +101,21 @@ func settingsArgs(s domain.Settings) []string {
 	return out
 }
 
-// readyCheck は、ReadyURL に 2xx が返るかを確かめる関数を返す。ReadyURL が空なら nil を返す。
+// readyAnswer は、準備の確認の URL に1回問い合わせた結果。
+type readyAnswer int
+
+const (
+	// readyNo は、まだ準備ができていない（つながらない、2xx でも 404 でもない）。
+	readyNo readyAnswer = iota
+	// readyYes は、2xx が返った。
+	readyYes
+	// readyMissing は、404 が返った（コンポーネントにその口がない）。
+	readyMissing
+)
+
+// readyProbe は、raw に問い合わせて readyAnswer を返す関数を返す。raw は http か https で localhost の URL にする。
 // roots が nil でなければ、https の証明書を roots で確かめる（nil ならシステムの CA）。
-func readyCheck(raw string, roots *x509.CertPool) (func(context.Context) bool, error) {
-	if raw == "" {
-		return nil, nil
-	}
+func readyProbe(raw string, roots *x509.CertPool) (func(context.Context) readyAnswer, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !loopback.Is(u.Hostname()) {
 		return nil, fmt.Errorf("ready URL %q must be http or https on localhost: %w", raw, domain.ErrInvalidArgument)
@@ -114,19 +123,49 @@ func readyCheck(raw string, roots *x509.CertPool) (func(context.Context) bool, e
 	// localhost でも、環境変数のプロキシを通さない。
 	transport := &http.Transport{Proxy: nil, DisableKeepAlives: true, TLSClientConfig: &tls.Config{RootCAs: roots}}
 	client := &http.Client{Transport: transport, Timeout: readyRequestLimit}
-	return func(ctx context.Context) bool {
+	return func(ctx context.Context) readyAnswer {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 		if err != nil {
-			return false
+			return readyNo
 		}
 		resp, err := client.Do(req)
 		if err != nil {
-			return false
+			return readyNo
 		}
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
 		resp.Body.Close()
-		return resp.StatusCode >= 200 && resp.StatusCode < 300
+		return answerOf(resp.StatusCode)
 	}, nil
+}
+
+// answerOf は、HTTP の状態のコードを readyAnswer にする。
+func answerOf(status int) readyAnswer {
+	switch {
+	case status >= 200 && status < 300:
+		return readyYes
+	case status == http.StatusNotFound:
+		return readyMissing
+	default:
+		return readyNo
+	}
+}
+
+// firstAnswering は、probes を順に問い合わせ、404（readyMissing）でない最初の答えで準備ができたかを返す関数を返す。
+// どれも 404 なら、準備はできていないとする。probes が空なら nil を返す（準備の確認をしない）。
+// ReadyURL の口がない古いバージョンのコンポーネントでは、ReadyFallbackURLs の URL の答えで決まる
+// （docs/decisions/0035-version-differences.md）。
+func firstAnswering(probes []func(context.Context) readyAnswer) func(context.Context) bool {
+	if len(probes) == 0 {
+		return nil
+	}
+	return func(ctx context.Context) bool {
+		for _, p := range probes {
+			if a := p(ctx); a != readyMissing {
+				return a == readyYes
+			}
+		}
+		return false
+	}
 }
 
 // waitReady は、ready が true を返すまで待つ。プロセスが先に終わるか、ReadyTimeout を過ぎるか、ctx が

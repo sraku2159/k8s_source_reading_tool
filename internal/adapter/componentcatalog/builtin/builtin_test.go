@@ -130,6 +130,7 @@ func TestLoad(t *testing.T) {
     args: ["--a"]
     dependsOn: [dep]
     readyUrl: http://127.0.0.1/ready
+    readyFallbackUrls: [http://127.0.0.1/healthz]
     certificates:
       - {name: c, commonName: cn, organizations: [o], dnsNames: [d], ipAddresses: [127.0.0.1], usage: client}
     connections:
@@ -137,11 +138,11 @@ func TestLoad(t *testing.T) {
     probeSet: p
 `
 	jsonDoc := `{"components":[{"name":"x","source":"s","builder":"b","buildTarget":"t","args":["--a"],"dependsOn":["dep"],
-"readyUrl":"http://127.0.0.1/ready","certificates":[{"name":"c","commonName":"cn","organizations":["o"],"dnsNames":["d"],
+"readyUrl":"http://127.0.0.1/ready","readyFallbackUrls":["http://127.0.0.1/healthz"],"certificates":[{"name":"c","commonName":"cn","organizations":["o"],"dnsNames":["d"],
 "ipAddresses":["127.0.0.1"],"usage":"client"}],"connections":[{"to":"dep","label":"l"}],"probeSet":"p"}]}`
 	want := []domain.ComponentDefinition{{
 		Name: "x", Source: "s", Builder: "b", BuildTarget: "t", Args: []string{"--a"}, DependsOn: []domain.ComponentName{"dep"},
-		ReadyURL: "http://127.0.0.1/ready",
+		ReadyURL: "http://127.0.0.1/ready", ReadyFallbackURLs: []string{"http://127.0.0.1/healthz"},
 		Certificates: []domain.CertificateRequest{{Name: "c", CommonName: "cn", Organizations: []string{"o"}, DNSNames: []string{"d"},
 			IPAddresses: []string{"127.0.0.1"}, Usage: domain.CertificateClient}},
 		Connections: []domain.Connection{{To: "dep", Label: "l"}},

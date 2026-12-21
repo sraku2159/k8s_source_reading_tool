@@ -60,17 +60,18 @@ func fromProto(p *catalogv1.ComponentDefinition) (domain.ComponentDefinition, er
 		return domain.ComponentDefinition{}, err
 	}
 	return domain.ComponentDefinition{
-		Name:           domain.ComponentName(p.GetName()),
-		Source:         domain.SourceName(p.GetSource()),
-		Builder:        p.GetBuilder(),
-		BuildTarget:    p.GetBuildTarget(),
-		Args:           nilIfEmpty(p.GetArgs()),
-		DependsOn:      names(p.GetDependsOn()),
-		ReadyURL:       p.GetReadyUrl(),
-		Certificates:   certs,
-		Connections:    connections(p.GetConnections()),
-		ProbeSet:       p.GetProbeSet(),
-		LeaderElection: leaderElection(p.GetLeaderElection()),
+		Name:              domain.ComponentName(p.GetName()),
+		Source:            domain.SourceName(p.GetSource()),
+		Builder:           p.GetBuilder(),
+		BuildTarget:       p.GetBuildTarget(),
+		Args:              nilIfEmpty(p.GetArgs()),
+		DependsOn:         names(p.GetDependsOn()),
+		ReadyURL:          p.GetReadyUrl(),
+		ReadyFallbackURLs: nilIfEmpty(p.GetReadyFallbackUrls()),
+		Certificates:      certs,
+		Connections:       connections(p.GetConnections()),
+		ProbeSet:          p.GetProbeSet(),
+		LeaderElection:    leaderElection(p.GetLeaderElection()),
 	}, nil
 }
 
