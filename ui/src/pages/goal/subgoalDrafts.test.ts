@@ -90,6 +90,75 @@ const deployment = trace(
   ],
 );
 
+/**
+ * Deployment（replicas 3）を作ってから、ReplicaSet と Deployment の状態を書き戻すまでの長いトレース。Pod ごとの
+ * 「作成 → etcd → スケジュール → バインド → etcd」を、gap 個のイベントずつずらして入り混ぜる。gap がこの流れの長さ
+ * （11）なら、Pod は1つずつ順に進む。
+ */
+function longDeployment(gap: number) {
+  const steps: [string, string, string][] = [];
+  const links: [string, string][] = [];
+  const add = (component: string, probe: string, from?: string) => {
+    const id = `s${steps.length + 1}`;
+    steps.push([id, component, probe]);
+    if (from !== undefined) {
+      links.push([from, id]);
+    }
+    return id;
+  };
+  const write = (from: string) =>
+    add("etcd", "etcd-watch-notify", add("etcd", "etcd-txn-recv", add(api, "apiserver-etcd-write", from)));
+  const sync = (from: string, ...probes: string[]) => probes.reduce((prev, probe) => add(kcm, probe, prev), from);
+  let k = sync(
+    add(api, "apiserver-etcd-watch-recv", write(add(api, "apiserver-create"))),
+    "kcm-deployment-add-event",
+    "kcm-deployment-sync",
+    "kcm-replicaset-created",
+  );
+  k = sync(add(api, "apiserver-etcd-watch-recv", write(k)), "kcm-replicaset-add-event", "kcm-replicaset-sync");
+  const flow: [string, string][] = [
+    [api, "apiserver-etcd-write"],
+    ["etcd", "etcd-txn-recv"],
+    ["etcd", "etcd-watch-notify"],
+    [api, "apiserver-etcd-watch-recv"],
+    [sched, "scheduler-queue-add"],
+    [sched, "scheduler-schedule-one"],
+    [sched, "scheduler-bind"],
+    [api, "apiserver-etcd-write"],
+    ["etcd", "etcd-txn-recv"],
+    ["etcd", "etcd-watch-notify"],
+    [api, "apiserver-etcd-watch-recv"],
+  ];
+  const order = [0, 1, 2]
+    .flatMap((pod) => flow.map((_, at) => ({ pod, at, time: pod * gap + at })))
+    .sort((x, y) => x.time - y.time || x.pod - y.pod);
+  const last: string[] = [];
+  for (const { pod, at } of order) {
+    const [component, probe] = flow[at];
+    last[pod] = add(component, probe, at === 0 ? add(kcm, "kcm-create-pods", k) : last[pod]);
+  }
+  k = sync(last[0], "kcm-pod-update-event", "kcm-replicaset-sync", "kcm-replicaset-status");
+  k = sync(
+    add(api, "apiserver-etcd-watch-recv", write(k)),
+    "kcm-replicaset-update-event",
+    "kcm-deployment-sync",
+    "kcm-deployment-status",
+  );
+  write(k);
+  return trace(steps, links);
+}
+
+/** longDeployment の、Pod のあとに ReplicaSet と Deployment の状態を書き戻す受け渡し。 */
+const statusUpdates = [
+  "kube-apiserver → kube-controller-manager",
+  "kube-controller-manager → kube-apiserver",
+  "kube-apiserver → etcd",
+  "etcd → kube-apiserver",
+  "kube-apiserver → kube-controller-manager",
+  "kube-controller-manager → kube-apiserver",
+  "kube-apiserver → etcd",
+];
+
 describe("draftSubgoals", () => {
   it("splits a trace where a link crosses components, and merges the interleaved Pod writes", () => {
     const drafts = draftSubgoals(deployment, describeStep);
@@ -109,6 +178,44 @@ describe("draftSubgoals", () => {
     // 説明は、範囲の最初のステップの観測する箇所の定義から取り、なければ「コンポーネント: 関数名」にする。
     expect(drafts[1].description).toBe("etcd が Txn を受け取る。");
     expect(drafts[3].description).toBe("kube-controller-manager: x.kcm-deployment-add-event");
+  });
+
+  it("merges only the Pod flows split from one sync, and keeps the later handoffs apart in a long trace", () => {
+    // 同じ受け渡しが近くに出るたびにまとめると、まとめたものがほかの受け渡しを呑み込んでつながり、全体が2件になった（#748）。
+    expect(draftSubgoals(longDeployment(1), describeStep).map((d) => [d.title, d.from, d.to])).toEqual([
+      ["kube-apiserver", "s1", "s2"],
+      ["kube-apiserver → etcd", "s3", "s4"],
+      ["etcd → kube-apiserver", "s5", "s5"],
+      ["kube-apiserver → kube-controller-manager", "s6", "s8"],
+      ["kube-controller-manager → kube-apiserver", "s9", "s9"],
+      ["kube-apiserver → etcd", "s10", "s11"],
+      ["etcd → kube-apiserver", "s12", "s12"],
+      ["kube-apiserver → kube-controller-manager", "s13", "s15"],
+      // ReplicaSet の同期から作った3つの Pod の作成とスケジュール。
+      ["kube-controller-manager → kube-apiserver → etcd → kube-scheduler", "s16", "s35"],
+      // 3つの Pod のバインドの書き込み。
+      ["kube-scheduler → kube-apiserver → etcd", "s36", "s50"],
+      ...statusUpdates.map((title, i) => [
+        title,
+        ["s51", "s54", "s55", "s57", "s58", "s61", "s62"][i],
+        ["s53", "s54", "s56", "s57", "s60", "s61", "s63"][i],
+      ]),
+    ]);
+  });
+
+  it.each([2, 3, 5, 11])("keeps the handoffs after the Pods apart when the Pod flows are %i events apart", (gap) => {
+    const titles = draftSubgoals(longDeployment(gap), describeStep).map((d) => d.title);
+    expect(titles.slice(-statusUpdates.length)).toEqual(statusUpdates);
+    expect(titles.slice(0, 8)).toEqual([
+      "kube-apiserver",
+      "kube-apiserver → etcd",
+      "etcd → kube-apiserver",
+      "kube-apiserver → kube-controller-manager",
+      "kube-controller-manager → kube-apiserver",
+      "kube-apiserver → etcd",
+      "etcd → kube-apiserver",
+      "kube-apiserver → kube-controller-manager",
+    ]);
   });
 
   it("leaves out unrelated steps and the notes of dropped events", () => {
