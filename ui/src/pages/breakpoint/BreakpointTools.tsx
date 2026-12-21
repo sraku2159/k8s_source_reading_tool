@@ -176,7 +176,12 @@ function StopItem({
         </Group>
         {stack.state === "loading" ? <Loading>スタックを取得中</Loading> : null}
         {stack.state === "failed" ? <Alert color="danger">{stack.message}</Alert> : null}
-        {stack.state === "loaded" ? (
+        {stack.state === "loaded" && stack.running ? (
+          <EmptyState kind="reason">
+            {stop.component} はスタックを読む前に動き出したので、この止まりのスタックと値は読めませんでした
+          </EmptyState>
+        ) : null}
+        {stack.state === "loaded" && !stack.running ? (
           <StackFrames
             label={`${stop.component} のスタック`}
             frames={stack.frames}

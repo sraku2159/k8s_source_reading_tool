@@ -221,6 +221,20 @@ describe("BreakpointPage", () => {
     expect(fake.continued).toEqual(["kube-scheduler"]);
   });
 
+  it("says the stack was not read when the component moved on before reading, without a failure", async () => {
+    const fake = fakeBreakpoints({ getBreakpointStack: () => ({ running: true }) });
+    fake.setStops([{ breakpointId: "b1", component: "kube-scheduler", goroutine: 3n } as unknown as BreakpointStopped]);
+    open(fake.service);
+    const item = await screen.findByRole("listitem", { name: "止まっている kube-scheduler" });
+    await waitFor(() =>
+      expect(item.textContent).toContain(
+        "kube-scheduler はスタックを読む前に動き出したので、この止まりのスタックと値は読めませんでした",
+      ),
+    );
+    expect(within(item).queryByRole("alert")).toBeNull();
+    expect(within(item).queryByRole("list", { name: "kube-scheduler のスタック" })).toBeNull();
+  });
+
   it("shows the state of each breakpoint and follows the changed event", async () => {
     const fake = fakeBreakpoints();
     fake.placed.push({

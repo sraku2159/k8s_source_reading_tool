@@ -6142,7 +6142,9 @@ type GetBreakpointStackResponse struct {
 	// frames は、止まった関数のフレームから呼び出し元へ順に並べる。
 	Frames []*v1.Frame `protobuf:"bytes,1,rep,name=frames,proto3" json:"frames,omitempty"`
 	// values は frames と同じ順の、各フレームの引数とローカル変数。
-	Values        []*v1.FrameValues `protobuf:"bytes,2,rep,name=values,proto3" json:"values,omitempty"`
+	Values []*v1.FrameValues `protobuf:"bytes,2,rep,name=values,proto3" json:"values,omitempty"`
+	// running は、コンポーネントが止まっていなかったこと。true なら frames と values は空。
+	Running       bool `protobuf:"varint,3,opt,name=running,proto3" json:"running,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6189,6 +6191,13 @@ func (x *GetBreakpointStackResponse) GetValues() []*v1.FrameValues {
 		return x.Values
 	}
 	return nil
+}
+
+func (x *GetBreakpointStackResponse) GetRunning() bool {
+	if x != nil {
+		return x.Running
+	}
+	return false
 }
 
 type LoadBreakpointValueRequest struct {
@@ -10738,10 +10747,11 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\vbreakpoints\x18\x01 \x03(\v2\x19.kaidoku.ui.v1.BreakpointR\vbreakpoints\x126\n" +
 	"\x05stops\x18\x02 \x03(\v2 .kaidoku.ui.v1.BreakpointStoppedR\x05stops\"9\n" +
 	"\x19GetBreakpointStackRequest\x12\x1c\n" +
-	"\tcomponent\x18\x01 \x01(\tR\tcomponent\"\x86\x01\n" +
+	"\tcomponent\x18\x01 \x01(\tR\tcomponent\"\xa0\x01\n" +
 	"\x1aGetBreakpointStackResponse\x120\n" +
 	"\x06frames\x18\x01 \x03(\v2\x18.kaidoku.common.v1.FrameR\x06frames\x126\n" +
-	"\x06values\x18\x02 \x03(\v2\x1e.kaidoku.common.v1.FrameValuesR\x06values\"L\n" +
+	"\x06values\x18\x02 \x03(\v2\x1e.kaidoku.common.v1.FrameValuesR\x06values\x12\x18\n" +
+	"\arunning\x18\x03 \x01(\bR\arunning\"L\n" +
 	"\x1aLoadBreakpointValueRequest\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x10\n" +
 	"\x03ref\x18\x02 \x01(\tR\x03ref\"M\n" +

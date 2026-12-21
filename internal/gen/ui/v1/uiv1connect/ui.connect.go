@@ -1441,7 +1441,9 @@ type BreakpointServiceClient interface {
 	// ページを開き直したときに、イベントを待たずに表示を出すのに使う。
 	ListBreakpoints(context.Context, *connect.Request[v1.ListBreakpointsRequest]) (*connect.Response[v1.ListBreakpointsResponse], error)
 	// GetBreakpointStack は、止まっているコンポーネントの、止まった goroutine のスタックと、各フレームの引数と
-	// ローカル変数を返す。止まっていなければ failed_precondition を返す。
+	// ローカル変数を返す。止まっていなければ、誤りにせず running を true にして返す。止まったことを知らせるイベントを
+	// 受けて読み始めても、読む前に続きを実行し始めたり（ほかのタブの「続ける」）、最後のブレークポイントを外して
+	// デバッガを外したりすると、止まっていないことがあるため（Issue #749）。
 	GetBreakpointStack(context.Context, *connect.Request[v1.GetBreakpointStackRequest]) (*connect.Response[v1.GetBreakpointStackResponse], error)
 	// LoadBreakpointValue は、止まっているコンポーネントの、まだ読んでいない値（Value.ref）の中身を返す。参照は、
 	// 同じ止まりのあいだに GetBreakpointStack か LoadBreakpointValue が返したもの。止まっていなければ
@@ -1556,7 +1558,9 @@ type BreakpointServiceHandler interface {
 	// ページを開き直したときに、イベントを待たずに表示を出すのに使う。
 	ListBreakpoints(context.Context, *connect.Request[v1.ListBreakpointsRequest]) (*connect.Response[v1.ListBreakpointsResponse], error)
 	// GetBreakpointStack は、止まっているコンポーネントの、止まった goroutine のスタックと、各フレームの引数と
-	// ローカル変数を返す。止まっていなければ failed_precondition を返す。
+	// ローカル変数を返す。止まっていなければ、誤りにせず running を true にして返す。止まったことを知らせるイベントを
+	// 受けて読み始めても、読む前に続きを実行し始めたり（ほかのタブの「続ける」）、最後のブレークポイントを外して
+	// デバッガを外したりすると、止まっていないことがあるため（Issue #749）。
 	GetBreakpointStack(context.Context, *connect.Request[v1.GetBreakpointStackRequest]) (*connect.Response[v1.GetBreakpointStackResponse], error)
 	// LoadBreakpointValue は、止まっているコンポーネントの、まだ読んでいない値（Value.ref）の中身を返す。参照は、
 	// 同じ止まりのあいだに GetBreakpointStack か LoadBreakpointValue が返したもの。止まっていなければ
