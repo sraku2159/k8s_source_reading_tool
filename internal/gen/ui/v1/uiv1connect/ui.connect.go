@@ -153,6 +153,9 @@ const (
 	// CaptureServiceLoadCaptureValueProcedure is the fully-qualified name of the CaptureService's
 	// LoadCaptureValue RPC.
 	CaptureServiceLoadCaptureValueProcedure = "/kaidoku.ui.v1.CaptureService/LoadCaptureValue"
+	// CaptureServiceEstimateCaptureSpaceProcedure is the fully-qualified name of the CaptureService's
+	// EstimateCaptureSpace RPC.
+	CaptureServiceEstimateCaptureSpaceProcedure = "/kaidoku.ui.v1.CaptureService/EstimateCaptureSpace"
 	// BreakpointServiceSetBreakpointProcedure is the fully-qualified name of the BreakpointService's
 	// SetBreakpoint RPC.
 	BreakpointServiceSetBreakpointProcedure = "/kaidoku.ui.v1.BreakpointService/SetBreakpoint"
@@ -1246,6 +1249,11 @@ type CaptureServiceClient interface {
 	// LoadCaptureValue は、まだ開いていない値（common.v1.Value の ref）の中身を開く。ref が空なら invalid_argument、
 	// 知らない ref は not_found を返す。ほかの誤りは ListCaptureGoroutines と同じ。
 	LoadCaptureValue(context.Context, *connect.Request[v1.LoadCaptureValueRequest]) (*connect.Response[v1.LoadCaptureValueResponse], error)
+	// EstimateCaptureSpace は、次の記録で要るスナップショットの量を見積もり、空きが足りないコンポーネントでは、そのまま
+	// 始めたら消すスナップショットを返す（docs/decisions/0033-capture-space.md）。何も消さない。次の記録で取り付ける
+	// プロセスは、いま動いているコンポーネントから決める。知らないゴールには not_found を返す。スナップショットの操作を
+	// 組み立てていなければ（ListCaptures と同じく）空を返す。
+	EstimateCaptureSpace(context.Context, *connect.Request[v1.EstimateCaptureSpaceRequest]) (*connect.Response[v1.EstimateCaptureSpaceResponse], error)
 }
 
 // NewCaptureServiceClient constructs a client for the kaidoku.ui.v1.CaptureService service. By
@@ -1289,6 +1297,12 @@ func NewCaptureServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(captureServiceMethods.ByName("LoadCaptureValue")),
 			connect.WithClientOptions(opts...),
 		),
+		estimateCaptureSpace: connect.NewClient[v1.EstimateCaptureSpaceRequest, v1.EstimateCaptureSpaceResponse](
+			httpClient,
+			baseURL+CaptureServiceEstimateCaptureSpaceProcedure,
+			connect.WithSchema(captureServiceMethods.ByName("EstimateCaptureSpace")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1299,6 +1313,7 @@ type captureServiceClient struct {
 	listCaptureGoroutines *connect.Client[v1.ListCaptureGoroutinesRequest, v1.ListCaptureGoroutinesResponse]
 	getCaptureStack       *connect.Client[v1.GetCaptureStackRequest, v1.GetCaptureStackResponse]
 	loadCaptureValue      *connect.Client[v1.LoadCaptureValueRequest, v1.LoadCaptureValueResponse]
+	estimateCaptureSpace  *connect.Client[v1.EstimateCaptureSpaceRequest, v1.EstimateCaptureSpaceResponse]
 }
 
 // ListCaptures calls kaidoku.ui.v1.CaptureService.ListCaptures.
@@ -1326,6 +1341,11 @@ func (c *captureServiceClient) LoadCaptureValue(ctx context.Context, req *connec
 	return c.loadCaptureValue.CallUnary(ctx, req)
 }
 
+// EstimateCaptureSpace calls kaidoku.ui.v1.CaptureService.EstimateCaptureSpace.
+func (c *captureServiceClient) EstimateCaptureSpace(ctx context.Context, req *connect.Request[v1.EstimateCaptureSpaceRequest]) (*connect.Response[v1.EstimateCaptureSpaceResponse], error) {
+	return c.estimateCaptureSpace.CallUnary(ctx, req)
+}
+
 // CaptureServiceHandler is an implementation of the kaidoku.ui.v1.CaptureService service.
 type CaptureServiceHandler interface {
 	// ListCaptures は、残しているスナップショットを、取った時刻の古いものから順に返す。スナップショットの操作を
@@ -1346,6 +1366,11 @@ type CaptureServiceHandler interface {
 	// LoadCaptureValue は、まだ開いていない値（common.v1.Value の ref）の中身を開く。ref が空なら invalid_argument、
 	// 知らない ref は not_found を返す。ほかの誤りは ListCaptureGoroutines と同じ。
 	LoadCaptureValue(context.Context, *connect.Request[v1.LoadCaptureValueRequest]) (*connect.Response[v1.LoadCaptureValueResponse], error)
+	// EstimateCaptureSpace は、次の記録で要るスナップショットの量を見積もり、空きが足りないコンポーネントでは、そのまま
+	// 始めたら消すスナップショットを返す（docs/decisions/0033-capture-space.md）。何も消さない。次の記録で取り付ける
+	// プロセスは、いま動いているコンポーネントから決める。知らないゴールには not_found を返す。スナップショットの操作を
+	// 組み立てていなければ（ListCaptures と同じく）空を返す。
+	EstimateCaptureSpace(context.Context, *connect.Request[v1.EstimateCaptureSpaceRequest]) (*connect.Response[v1.EstimateCaptureSpaceResponse], error)
 }
 
 // NewCaptureServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1385,6 +1410,12 @@ func NewCaptureServiceHandler(svc CaptureServiceHandler, opts ...connect.Handler
 		connect.WithSchema(captureServiceMethods.ByName("LoadCaptureValue")),
 		connect.WithHandlerOptions(opts...),
 	)
+	captureServiceEstimateCaptureSpaceHandler := connect.NewUnaryHandler(
+		CaptureServiceEstimateCaptureSpaceProcedure,
+		svc.EstimateCaptureSpace,
+		connect.WithSchema(captureServiceMethods.ByName("EstimateCaptureSpace")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/kaidoku.ui.v1.CaptureService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case CaptureServiceListCapturesProcedure:
@@ -1397,6 +1428,8 @@ func NewCaptureServiceHandler(svc CaptureServiceHandler, opts ...connect.Handler
 			captureServiceGetCaptureStackHandler.ServeHTTP(w, r)
 		case CaptureServiceLoadCaptureValueProcedure:
 			captureServiceLoadCaptureValueHandler.ServeHTTP(w, r)
+		case CaptureServiceEstimateCaptureSpaceProcedure:
+			captureServiceEstimateCaptureSpaceHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1424,6 +1457,10 @@ func (UnimplementedCaptureServiceHandler) GetCaptureStack(context.Context, *conn
 
 func (UnimplementedCaptureServiceHandler) LoadCaptureValue(context.Context, *connect.Request[v1.LoadCaptureValueRequest]) (*connect.Response[v1.LoadCaptureValueResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.CaptureService.LoadCaptureValue is not implemented"))
+}
+
+func (UnimplementedCaptureServiceHandler) EstimateCaptureSpace(context.Context, *connect.Request[v1.EstimateCaptureSpaceRequest]) (*connect.Response[v1.EstimateCaptureSpaceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.CaptureService.EstimateCaptureSpace is not implemented"))
 }
 
 // BreakpointServiceClient is a client for the kaidoku.ui.v1.BreakpointService service.

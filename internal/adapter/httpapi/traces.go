@@ -21,6 +21,8 @@ type traceService struct {
 	recording Recording
 	// goals は、goal_id を添えて記録を始めたとき、トレースを足すゴールの操作。nil なら goal_id を添えると failed_precondition。
 	goals GoalTraces
+	// space は、evict_captures を添えて記録を始めたとき、その直前に古いスナップショットを消す。nil なら消さない。
+	space CaptureSpace
 	// overhead は追跡の重さの測定。Config.Overhead がなければ nil。
 	overhead *overheadJob
 }

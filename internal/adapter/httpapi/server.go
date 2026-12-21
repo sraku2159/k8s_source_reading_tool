@@ -91,6 +91,10 @@ type Config struct {
 	// ほかは failed_precondition を返す。開いたスナップショットは、どの要求にも使われないまま SnapshotViewIdle が
 	// 過ぎるか、消すか、Context が終わったら閉じる。
 	Captures port.CaptureStore
+	// CaptureSpace は、次の記録で要るスナップショットの量の見積もりと、記録を始める直前に古いものから消す操作
+	// （docs/decisions/0033-capture-space.md）。nil か Captures が nil なら、EstimateCaptureSpace は空を返し、
+	// 送信と記録の開始の evict_captures は何もしない。
+	CaptureSpace CaptureSpace
 	// Breakpoints は、ブレークポイントの操作。nil なら一覧は空、ほかは failed_precondition を返す。
 	Breakpoints Breakpoints
 	// DetailedFunctions は、詳しく記録する関数の一覧と指定。nil なら一覧は空、指定と解除は failed_precondition を返す。
@@ -184,8 +188,13 @@ func New(cfg Config) (*Server, error) {
 	}
 	api := http.NewServeMux()
 	api.Handle(uiv1connect.NewClusterServiceHandler(s, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewObjectServiceHandler(objectService{types: cfg.Objects, submitter: cfg.Submitter, recording: cfg.Recording, goals: cfg.Goals}, connect.WithReadMaxBytes(maxRequestBytes)))
-	traces := traceService{store: cfg.Traces, recording: cfg.Recording, goals: cfg.Goals}
+	// スナップショットの見積もりと記録の前に消す操作は、スナップショットの目録があるときだけ使う。
+	var space CaptureSpace
+	if cfg.Captures != nil {
+		space = cfg.CaptureSpace
+	}
+	api.Handle(uiv1connect.NewObjectServiceHandler(objectService{types: cfg.Objects, submitter: cfg.Submitter, recording: cfg.Recording, goals: cfg.Goals, space: space}, connect.WithReadMaxBytes(maxRequestBytes)))
+	traces := traceService{store: cfg.Traces, recording: cfg.Recording, goals: cfg.Goals, space: space}
 	if cfg.Overhead != nil {
 		traces.overhead = newOverheadJob(cfg.Overhead, cfg.Context, &s.pending)
 	}
@@ -196,7 +205,7 @@ func New(cfg Config) (*Server, error) {
 		context.AfterFunc(cfg.Context, snapshots.views.closeAll)
 	}
 	api.Handle(uiv1connect.NewSnapshotServiceHandler(snapshots, connect.WithReadMaxBytes(maxRequestBytes)))
-	captures := newCaptureService(cfg.Captures, cfg.GoalCaptures, cfg.SnapshotViewIdle)
+	captures := newCaptureService(cfg.Captures, cfg.GoalCaptures, space, cfg.SnapshotViewIdle)
 	context.AfterFunc(cfg.Context, captures.closeAll)
 	api.Handle(uiv1connect.NewCaptureServiceHandler(captures, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewBreakpointServiceHandler(breakpointService{breakpoints: cfg.Breakpoints}, connect.WithReadMaxBytes(maxRequestBytes)))

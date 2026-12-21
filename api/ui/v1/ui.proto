@@ -150,8 +150,8 @@ service CaptureService {
   rpc LoadCaptureValue(LoadCaptureValueRequest) returns (LoadCaptureValueResponse);
   // EstimateCaptureSpace は、次の記録で要るスナップショットの量を見積もり、空きが足りないコンポーネントでは、そのまま
   // 始めたら消すスナップショットを返す（docs/decisions/0033-capture-space.md）。何も消さない。次の記録で取り付ける
-  // プロセスは、いま動いているコンポーネントから決める。知らないゴールには not_found を、スナップショットの操作を
-  // 組み立てていなければ failed_precondition を返す。
+  // プロセスは、いま動いているコンポーネントから決める。知らないゴールには not_found を返す。スナップショットの操作を
+  // 組み立てていなければ（ListCaptures と同じく）空を返す。
   rpc EstimateCaptureSpace(EstimateCaptureSpaceRequest) returns (EstimateCaptureSpaceResponse);
 }
 

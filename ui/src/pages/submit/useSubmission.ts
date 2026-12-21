@@ -20,14 +20,15 @@ export type Submission =
 /**
  * マニフェストを SubmitObject で送信する。送信の状態と、送信を始める submit を返す。デフォルトでは、記録を始められないと
  * バックエンドは送らずに理由を返す。withoutRecording を選んだときだけ、記録なしで送る。goalId があれば、記録したトレースを
- * そのゴールに入れる（docs/decisions/0031-goal-store.md の「トレースをゴールに結ぶ」）。
+ * そのゴールに入れる（docs/decisions/0031-goal-store.md の「トレースをゴールに結ぶ」）。evictCaptures を選ぶと、記録を始める直前に、
+ * スナップショットの空きが足りないコンポーネントで古いものを消す（docs/decisions/0033-capture-space.md）。
  */
 export function useSubmission(goalId = "") {
   const { objects } = useApi();
   const [submission, setSubmission] = useState<Submission>({ state: "idle" });
-  const submit = (operation: Operation, manifest: string, withoutRecording = false) => {
+  const submit = (operation: Operation, manifest: string, withoutRecording = false, evictCaptures = false) => {
     setSubmission({ state: "submitting" });
-    objects.submitObject({ operation, manifest, withoutRecording, goalId }).then(
+    objects.submitObject({ operation, manifest, withoutRecording, goalId, evictCaptures }).then(
       (result) => setSubmission({ state: "done", operation, withoutRecording, result }),
       (err: unknown) => setSubmission(failed(err, { operation, manifest })),
     );
