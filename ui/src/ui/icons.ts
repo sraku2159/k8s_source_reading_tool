@@ -106,6 +106,7 @@ export const badgeIcons = {
   snapshot: IconCamera,
   access: IconPlug,
   restart: IconRotateClockwise,
+  lost: IconAlertTriangle,
 } as const satisfies Record<string, TablerIcon>;
 
 /** 空の画面の種類。まだ何もない、絞り込みに当てはまるものがない、理由があって出せない、の3つ。 */

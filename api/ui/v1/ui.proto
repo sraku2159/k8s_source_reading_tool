@@ -665,7 +665,7 @@ message OverheadSummary {
 message Trace {
   string id = 1;
   kaidoku.trace.v1.Header header = 2;
-  // steps は、記録した順のステップ。lost が 0 より大きいステップは、追跡の方式が捨てたイベントの数を表す。
+  // steps は、記録した順のステップ。
   repeated kaidoku.trace.v1.Step steps = 3;
   // snapshots は、記録の途中に取ったスナップショットのマーク。取った順に並べる。
   repeated kaidoku.trace.v1.SnapshotMark snapshots = 4;
@@ -684,6 +684,10 @@ message Trace {
   // docs/decisions/0030-service-access-events.md）。足した順に並べる。id はステップと同じ ID の空間に置くので、
   // result の関連付けやまとまりから指せる。ステップと同じ時間の軸に並べて表示する。
   repeated kaidoku.trace.v1.Access accesses = 9;
+  // losses は、記録の途中に届いた捨てた数の知らせ（domain.Trace.Losses、docs/decisions/0032-lost-events-sum-type.md）。
+  // 足した順に並べる。id はステップと同じ ID の空間に置くが、result の関連付け、まとまり、関連付けられなかった処理
+  // からは指さない。ステップと同じ時間の軸に並べて表示する。
+  repeated kaidoku.trace.v1.Loss losses = 10;
 }
 
 // Repetition は、同じ観測する箇所を、同じ workqueue のキーについて2回以上通ったステップの組（domain.Repetition）。
@@ -736,13 +740,13 @@ message UIEvent {
   // id は「<世代>-<番号>」。世代はバックエンドのプロセスごとに変わり、番号は世代の中で1から増える。
   // 続きから受け取るときに WatchEventsRequest.after に渡す。
   string id = 1;
-  // kind はイベントの種類（component-state、cluster-progress、log、trace-step、current-position、
+  // kind はイベントの種類（component-state、cluster-progress、log、trace-step、trace-loss、current-position、
   // breakpoint-stopped、breakpoint-continued、breakpoint-changed）。
   string kind = 2;
   google.protobuf.Timestamp time = 3;
   // data は、kind ごとに決まった形の JSON。形はこのファイルのメッセージを protojson で表したもの
   // （component-state は ComponentState、cluster-progress は ClusterProgress、trace-step は TraceStep、
-  // current-position は CurrentPosition、breakpoint-stopped は BreakpointStopped、breakpoint-continued は
+  // trace-loss は TraceLoss、current-position は CurrentPosition、breakpoint-stopped は BreakpointStopped、breakpoint-continued は
   // BreakpointContinued、breakpoint-changed は Breakpoint）。読む側は、知らない項目を読み飛ばす（項目を足しても古い UI が読める）。
   string data = 4;
 }
@@ -767,9 +771,15 @@ message TraceStep {
   kaidoku.trace.v1.Step step = 2;
 }
 
+// TraceLoss は、記録の途中のトレースに加わった捨てた数の知らせ（usecase.TraceLossEvent）。trace-loss のイベントの
+// data の形。
+message TraceLoss {
+  string trace_id = 1;
+  kaidoku.trace.v1.Loss loss = 2;
+}
+
 // CurrentPosition は、処理が今通っている位置（usecase.CurrentPositionEvent）。current-position のイベントの data の形。
-// 記録の途中のトレースに観測したステップが加わるたびに、trace-step のイベントの次に1つ届く（捨てたイベントの
-// ステップでは届かない）。全体図で、処理が通っているコンポーネントとつながりを順に強調表示するのに使う。
+// 記録の途中のトレースにステップが加わるたびに、trace-step のイベントの次に1つ届く（捨てた数の知らせでは届かない）。全体図で、処理が通っているコンポーネントとつながりを順に強調表示するのに使う。
 message CurrentPosition {
   string trace_id = 1;
   // step_id は、この位置を通ったステップの ID。

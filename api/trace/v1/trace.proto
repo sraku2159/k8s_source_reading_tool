@@ -1,4 +1,5 @@
-// トレースの保存形式の版 4（docs/decisions/0012-portable-formats.md の決めたこと5、0011 の印1）。
+// トレースの保存形式の版 5（docs/decisions/0012-portable-formats.md の決めたこと5、0011 の印1、
+// 0032 の捨てた数の知らせ）。
 //
 // tracestore/file は、1つのトレースを1つのディレクトリに、次のファイルで保存する。どのファイルも、ここの
 // メッセージを protobuf の JSON の形（protojson、項目の名前は lowerCamel）で書く。.jsonl は1行に1つのメッセージ。
@@ -11,8 +12,12 @@
 //                    ファイルなので、ないトレースはマークがないものとして読む
 //   accesses.jsonl   Access。記録の途中に Service へのアクセスを観測するたびに足す。版 4 のうちにあとから足した
 //                    ファイルなので、ないトレースはアクセスがないものとして読む
+//   losses.jsonl     Loss。記録の途中に捨てた数の知らせが届くたびに足す（版 5 から）
 //   result.json      Result。トレースを完了するときに1回だけ書く。このファイルがあれば完了している
 //
+// 版 4 は、この定義から Loss と losses.jsonl を除いた形で、捨てた数の知らせを Step.lost のステップとして
+// steps.jsonl に書き、result.json の uncorrelated に入れていた。版 4 を読むときは、そのステップを Loss に移し、
+// uncorrelated から外す。
 // 版 2 と 3 は、この定義ではなく Go の構造体をそのまま書いた形で、tracestore/file だけが読める。
 syntax = "proto3";
 
@@ -26,7 +31,7 @@ import "google/protobuf/timestamp.proto";
 message Meta {
   // format は形式の名前で、いつも "kaidoku-dev/trace"。
   string format = 1;
-  // version は形式の版で、この定義では 4。読む側は、知らない版を読まずに誤りにする。
+  // version は形式の版で、この定義では 5。読む側は、知らない版を読まずに誤りにする。
   int32 version = 2;
   // id はトレースの ID。ディレクトリの名前と同じ。
   string id = 3;
@@ -82,8 +87,7 @@ message CorrelationKey {
   string value = 2;
 }
 
-// Step はトレースのステップ（domain.Step）。lost が 0 より大きいステップは、観測の代わりに、追跡の方式が
-// その位置で捨てたイベントの数を表し、id、component、time だけを持つ。
+// Step はトレースのステップ（domain.Step）。
 message Step {
   string id = 1;
   string probe = 2;
@@ -94,7 +98,9 @@ message Step {
   google.protobuf.Timestamp time = 7;
   repeated kaidoku.common.v1.Frame stack = 8;
   repeated CorrelationKey keys = 9;
-  int64 lost = 10;
+  // lost は版 4 まで使った。0 より大きいステップは、観測の代わりに、追跡の方式がその位置で捨てたイベントの数を表し、
+  // id、component、time だけを持つ。版 5 では書かず、捨てた数は Loss で書く。
+  int64 lost = 10 [deprecated = true];
 }
 
 // StepValues は、ステップのスタックの各フレームの値（domain.StepValues）。Step.stack と同じ順に並べる。
@@ -150,6 +156,16 @@ message Access {
   string component = 2;
   google.protobuf.Timestamp time = 3;
   FlowFacts flow = 4;
+}
+
+// Loss は、トレースの中の捨てた数の知らせ（domain.TraceLoss、docs/decisions/0032-lost-events-sum-type.md）。
+// 追跡の方式か接続の観測が、読み手の遅れで溜めきれずに捨てたイベントの数。id はステップと同じ ID の空間に置き、
+// 記録した位置を残す。Link や Result の一覧からは指さない。count は1以上。
+message Loss {
+  string id = 1;
+  string component = 2;
+  google.protobuf.Timestamp time = 3;
+  int64 count = 4;
 }
 
 // Link は、ステップどうしの関連付け（domain.Link）。

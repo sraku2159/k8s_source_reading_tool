@@ -53,8 +53,8 @@ const trace: MessageInitShape<typeof TraceSchema> = {
     },
     { id: "s3", component: "kube-controller-manager", function: "syncDeployment", stack: syncStack },
     { id: "s4", component: "kube-scheduler", function: "schedulePod" },
-    { id: "s5", component: "etcd", lost: 2n },
   ],
+  losses: [{ id: "s5", component: "etcd", count: 2n }],
   result: {
     links: [
       {
@@ -73,7 +73,7 @@ const trace: MessageInitShape<typeof TraceSchema> = {
         ],
       },
     ],
-    uncorrelated: ["s4", "s5"],
+    uncorrelated: ["s4"],
     finishedAt: { seconds: 160n },
   },
 };
@@ -261,9 +261,10 @@ describe("StepPage", () => {
     expect(links.textContent).toContain("このステップは、ほかのステップと関連付けられませんでした。");
     expect(screen.getByRole("region", { name: "関数の流れ" }).textContent).toContain("スタックがありません。");
 
+    // 取りこぼしたイベントの数はステップではない。
     await act(() => router.navigate("/traces/t1/steps/s5"));
-    expect(screen.getByRole("region", { name: "関数の流れ" }).textContent).toContain(
-      "取りこぼしたイベントのステップには、スタックがありません。",
+    expect(screen.getByRole("region", { name: "ステップ" }).textContent).toContain(
+      "このトレースに、ID s5 のステップはありません。",
     );
 
     await act(() => router.navigate("/traces/t1/steps/nope"));

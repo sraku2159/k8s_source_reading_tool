@@ -193,30 +193,28 @@ describe("compareTraces", () => {
     ]);
   });
 
-  it("does not compare the uncorrelated steps and the dropped events, and counts them", () => {
+  it("does not compare the uncorrelated steps and the lost events, and counts only the steps", () => {
     const a = create(TraceSchema, {
       id: "a",
       steps: [
         { id: "s1", component: kcm, kind: "pod-create" },
         { id: "s2", component: "kube-scheduler", kind: "scheduler-bind" },
-        { id: "s3", component: "etcd", lost: 3n },
       ],
-      result: { uncorrelated: ["s2", "s3"] },
+      losses: [{ id: "s3", component: "etcd", count: 3n }],
+      result: { uncorrelated: ["s2"] },
     });
-    // 記録の途中（result がない）なら、関連付けられなかった処理はまだ分からないが、捨てたイベントは比べない。
+    // 記録の途中（result がない）なら、関連付けられなかった処理はまだ分からないが、捨てた数の知らせは比べない。
     const b = create(TraceSchema, {
       id: "b",
-      steps: [
-        { id: "t1", component: kcm, kind: "pod-create" },
-        { id: "t2", component: "etcd", lost: 1n },
-      ],
+      steps: [{ id: "t1", component: kcm, kind: "pod-create" }],
+      losses: [{ id: "t2", component: "etcd", count: 1n }],
     });
     const c = compareTraces(a, b);
     expect(c.same).toBe(true);
     expect(summary(c)).toEqual([[kcm, "pod-create", 1, 1, "same"]]);
     // 比べたステップの番号は、トレースのページと同じ記録した順の番号。
     expect(pairsOf(c, "pod-create")).toEqual([[1, 1, false]]);
-    expect(c.excluded).toEqual({ a: 2, b: 1 });
+    expect(c.excluded).toEqual({ a: 1, b: 0 });
   });
 
   it("does not compare the steps unrelated to the submitted data, and counts them", () => {

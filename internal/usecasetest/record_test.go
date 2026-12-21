@@ -240,10 +240,10 @@ func (s gatedStore) AppendStep(ctx context.Context, id domain.TraceID, step doma
 	return s.Store.AppendStep(ctx, id, step, values)
 }
 
-// 追跡の方式が捨てたイベントは、その位置に「関連付けられなかった処理」として残る（#80 の決め、REVIEW.md の
-// 「取りこぼしたイベントを関連付けられなかった処理に出さずに捨てる」）。捨てた数の知らせは観測ではないので、
-// 関連付けのルールには型の上で届かない（domain.Observation はイベントとアクセスだけを持つ）。
-func TestRecordKeepsLostEventsAsUncorrelated(t *testing.T) {
+// 追跡の方式が捨てたイベントは、黙って捨てずに、その位置にトレースの捨てた数の知らせ（Trace.Losses）として残る
+// （#80 の決め、docs/decisions/0032-lost-events-sum-type.md）。観測ではないので、関連付けのルールには型の上で届かず
+// （domain.Observation はイベントとアクセスだけを持つ）、関連付けられなかった処理にも入れない。
+func TestRecordKeepsLostEvents(t *testing.T) {
 	ctx := context.Background()
 	tracer := tracerfake.New(kcmProcess)
 	gate := make(chan struct{})
@@ -267,29 +267,21 @@ func TestRecordKeepsLostEventsAsUncorrelated(t *testing.T) {
 	if err := tr.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	var observed, dropped int
-	var lostSteps []domain.StepID
-	for _, s := range tr.Steps {
-		if s.Lost > 0 {
-			dropped += s.Lost
-			lostSteps = append(lostSteps, s.ID)
-			if s.Component != kcm || s.Kind != "" || len(s.Keys) != 0 {
-				t.Errorf("lost step = %+v", s)
-			}
-			continue
+	if len(tr.Losses) == 0 {
+		t.Fatal("no lost events were recorded")
+	}
+	dropped := 0
+	for _, l := range tr.Losses {
+		dropped += l.Lost.Count
+		if l.Lost.Component != kcm {
+			t.Errorf("lost events = %+v, want component %s", l, kcm)
 		}
-		observed++
-	}
-	if len(lostSteps) == 0 {
-		t.Fatal("no lost step was recorded")
-	}
-	if observed+dropped != n {
-		t.Errorf("observed %d + dropped %d != %d", observed, dropped, n)
-	}
-	for _, id := range lostSteps {
-		if !slices.Contains(tr.Result.Uncorrelated, id) {
-			t.Errorf("lost step %s is not uncorrelated", id)
+		if slices.Contains(tr.Result.Uncorrelated, l.ID) {
+			t.Errorf("lost events %s are in the uncorrelated list", l.ID)
 		}
+	}
+	if len(tr.Steps)+dropped != n {
+		t.Errorf("observed %d + dropped %d != %d", len(tr.Steps), dropped, n)
 	}
 }
 

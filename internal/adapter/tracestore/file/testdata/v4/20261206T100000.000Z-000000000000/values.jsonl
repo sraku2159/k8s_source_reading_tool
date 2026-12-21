@@ -1,0 +1,3 @@
+{"step":"s1","values":{"frames":[{"args":[{"name":"scope","type":"*handlers.RequestScope","text":"0xc000123456","ref":"ref-1"}]}]}}
+{"step":"s2","values":{"frames":[{"locals":[{"name":"obj","type":"runtime.Object","concreteType":"*apps.Deployment","text":"*apps.Deployment{...}"},{"name":"rv","type":"string","unreadable":"no location in the debug information"}]}]}}
+{"step":"l1","values":{}}

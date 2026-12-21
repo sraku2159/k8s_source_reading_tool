@@ -29,15 +29,6 @@ func appendLine(path string, line []byte) error {
 	return nil
 }
 
-// createIfMissing は、path がなければ空のファイルを作る。あれば中身を変えない。
-func createIfMissing(path string) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o600)
-	if err != nil {
-		return err
-	}
-	return f.Close()
-}
-
 // trimTornTail は、最後の改行より後ろを切り詰め、切り詰めたあとの長さを返す。
 func trimTornTail(f *os.File) (int64, error) {
 	info, err := f.Stat()

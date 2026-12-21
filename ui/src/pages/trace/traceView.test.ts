@@ -2,13 +2,14 @@ import { create } from "@bufbuild/protobuf";
 import { TimestampSchema, timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
-import { AccessSchema, FlowFactsSchema, StepSchema } from "../../gen/trace/v1/trace_pb";
+import { AccessSchema, FlowFactsSchema, LossSchema, StepSchema } from "../../gen/trace/v1/trace_pb";
 import { TraceSchema } from "../../gen/ui/v1/ui_pb";
 import {
   buildTraceView,
   describeAccessSource,
   describeAccessTarget,
   describeFlowHook,
+  describeLoss,
   describeStep,
   describeTraceError,
   formatClock,
@@ -29,7 +30,7 @@ const steps = [
   { id: "s4", component: "kube-controller-manager", probe: "sync" },
   { id: "s5", component: "kube-controller-manager", probe: "sync" },
   { id: "s6", component: "kube-scheduler", function: "schedule" },
-  { id: "lost", component: "etcd", lost: 4n },
+  { id: "s7", component: "etcd", function: "put" },
 ];
 
 const finished = create(TraceSchema, {
@@ -37,7 +38,7 @@ const finished = create(TraceSchema, {
   steps,
   result: {
     merges: [{ steps: ["s2", "s3"], key: { kind: "workqueue-key", value: "default/web" } }],
-    uncorrelated: ["s6", "lost", "unknown"],
+    uncorrelated: ["s6", "s7", "unknown"],
   },
   repetitions: [
     { component: "kube-controller-manager", probe: "workqueue-add", steps: ["s2", "s3"] },
@@ -101,7 +102,7 @@ describe("buildTraceView", () => {
     const view = buildTraceView(finished);
     expect(view.unmatched.map((r) => [r.order, r.step.id])).toEqual([
       [6, "s6"],
-      [7, "lost"],
+      [7, "s7"],
     ]);
   });
 
@@ -111,7 +112,7 @@ describe("buildTraceView", () => {
       steps,
       result: {
         merges: [{ steps: ["s2", "s3"] }, { steps: ["s4", "s5"] }],
-        uncorrelated: ["s6", "lost"],
+        uncorrelated: ["s6", "s7"],
         unrelated: ["s3", "s5", "unknown"],
       },
       repetitions: [
@@ -128,7 +129,7 @@ describe("buildTraceView", () => {
     ]);
     expect(hidden.merges).toEqual([]);
     expect(hidden.repetitions).toEqual([]);
-    expect(hidden.unmatched.map((r) => r.step.id)).toEqual(["s6", "lost"]);
+    expect(hidden.unmatched.map((r) => r.step.id)).toEqual(["s6", "s7"]);
 
     const shown = buildTraceView(trace, { showUnrelated: true });
     expect(shown.unrelatedCount).toBe(2);
@@ -163,10 +164,15 @@ describe("buildTraceView", () => {
 });
 
 describe("describeStep", () => {
-  it("shows the function, else the probe, and the count of dropped events", () => {
+  it("shows the function, else the probe", () => {
     expect(describeStep(create(StepSchema, { function: "f", probe: "p" }))).toBe("f");
     expect(describeStep(create(StepSchema, { probe: "p" }))).toBe("p");
-    expect(describeStep(create(StepSchema, { lost: 4n }))).toBe("取りこぼしたイベント 4 件");
+  });
+});
+
+describe("describeLoss", () => {
+  it("shows the count of dropped events", () => {
+    expect(describeLoss(create(LossSchema, { id: "l1", count: 4n }))).toBe("取りこぼしたイベント 4 件");
   });
 });
 
@@ -232,6 +238,8 @@ describe("mergeMarks and interleaveMarks", () => {
         return `<${l.mark.component}>`;
       case "access":
         return `(${l.access.id})`;
+      case "loss":
+        return `!${l.loss.id}`;
     }
   };
   const label = (l: ReturnType<typeof interleaveMarks>[number]) => (l.kind === "step" ? l.row.step.id : markLabel(l));
@@ -274,6 +282,20 @@ describe("mergeMarks and interleaveMarks", () => {
       mergeMarks([], [], [access("n1", 10n), access("n2", 31n)]),
     );
     expect(lines.map(label)).toEqual(["s1", "(n1)", "s2", "(n2)"]);
+  });
+
+  it("orders the lost events with the marks by time, last on a tie, and puts them between the steps", () => {
+    const loss = (id: string, seconds?: bigint) =>
+      create(LossSchema, { id, count: 1n, time: seconds === undefined ? undefined : at(seconds) });
+    const merged = mergeMarks(
+      [{ id: "a", takenAt: at(20n) }],
+      [],
+      [access("n1", 20n)],
+      [loss("l1", 20n), loss("l2", 5n), loss("l3")],
+    );
+    expect(merged.map(markLabel)).toEqual(["!l2", "[a]", "(n1)", "!l1", "!l3"]);
+    const lines = interleaveMarks([row("s1", 10n), row("s2", 30n)], mergeMarks([], [], [], [loss("l1", 11n)]));
+    expect(lines.map(label)).toEqual(["s1", "!l1", "s2"]);
   });
 
   it("describes only the known reason", () => {

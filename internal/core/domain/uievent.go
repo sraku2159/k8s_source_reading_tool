@@ -6,9 +6,11 @@ import "time"
 type UIEventKind string
 
 const (
-	UIEventComponentState  UIEventKind = "component-state"
-	UIEventLog             UIEventKind = "log"
-	UIEventTraceStep       UIEventKind = "trace-step"
+	UIEventComponentState UIEventKind = "component-state"
+	UIEventLog            UIEventKind = "log"
+	UIEventTraceStep      UIEventKind = "trace-step"
+	// UIEventTraceLoss は、記録の途中のトレースに捨てた数の知らせが加わったこと（Trace.Losses）。
+	UIEventTraceLoss       UIEventKind = "trace-loss"
 	UIEventCurrentPosition UIEventKind = "current-position"
 	// UIEventClusterProgress は、実行環境の用意、ソースコードの取得、ビルド、起動などの手順の進み具合。
 	UIEventClusterProgress UIEventKind = "cluster-progress"

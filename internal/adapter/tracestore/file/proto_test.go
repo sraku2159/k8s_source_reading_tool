@@ -25,10 +25,14 @@ func TestProtoRoundTrip(t *testing.T) {
 			t.Errorf("header round trip = %#v, %v, want %#v", got, err, h)
 		}
 	}
-	lost := domain.Step{ID: "lost-1", Component: "kube-apiserver", Time: at, Lost: 7}
-	for _, s := range append(steps, lost, domain.Step{}) {
+	for _, s := range append(steps, domain.Step{}) {
 		if got := traceproto.StepFromProto(traceproto.StepToProto(s)); !reflect.DeepEqual(got, s) {
 			t.Errorf("step round trip = %#v, want %#v", got, s)
+		}
+	}
+	for _, l := range append(sampleLosses(), domain.TraceLoss{ID: "lost-1", Lost: domain.LostEvents{Component: "kube-apiserver", Time: at, Count: 7}}, domain.TraceLoss{}) {
+		if got := traceproto.LossFromProto(traceproto.LossToProto(l)); !reflect.DeepEqual(got, l) {
+			t.Errorf("loss round trip = %#v, want %#v", got, l)
 		}
 	}
 	for _, v := range append(values, domain.StepValues{}) {
@@ -51,7 +55,7 @@ func TestProtoRoundTrip(t *testing.T) {
 		{Steps: []domain.StepID{"s1", "s2"}, Key: domain.CorrelationKey{Kind: domain.KeyWorkqueueKey, Value: "default/sample"}},
 		{Steps: []domain.StepID{"s3"}},
 	}
-	full.Uncorrelated = []domain.StepID{"lost-1"}
+	full.Uncorrelated = []domain.StepID{"s3"}
 	full.Unrelated = []domain.StepID{"lease-1"}
 	full.Captures = []domain.CaptureMark{
 		{Capture: "kube-controller-manager-1-1", Component: "kube-controller-manager", Function: "pkg.f", Goroutine: 21,

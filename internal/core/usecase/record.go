@@ -212,11 +212,9 @@ type Recording struct {
 	// stepped は、書き手がステップを1つ保存するたびに、空いていれば1つ送る（Tracing が静かな時間を測るのに使う）。
 	stepped chan struct{}
 	// 下のフィールドは書き手だけが書く。done が閉じたあとは誰でも読める。observed と ids は同じ並び（ステップと
-	// アクセスを届いた順に並べる）。losses は、捨てた数の知らせのステップの ID。どれも written で数える1つの ID の
-	// 空間を共有する。
+	// アクセスを届いた順に並べる）。捨てた数の知らせも含め、どれも written で数える1つの ID の空間を共有する。
 	observed []domain.Observation
 	ids      []domain.StepID
-	losses   []domain.StepID
 	written  int
 	writeErr error
 
@@ -230,7 +228,7 @@ func (rec *Recording) ID() domain.TraceID { return rec.id }
 
 // Start は、targets のプロセスごとに観測する箇所を引いて追跡を取り付け、header でトレースを作って記録を始める。
 // 届いたイベントは、届いた順にステップとしてすぐにトレースの保存先に足す（記録の途中でも TraceStore.Get で読める）。
-// 捨てた数の知らせ（domain.TracerEvent.Lost、domain.NetEvent.Lost）も、その位置にステップとして足す。
+// 捨てた数の知らせ（domain.TracerEvent.Lost、domain.NetEvent.Lost）も、その位置にトレースの捨てた数の知らせとして足す。
 //
 // 観測する箇所の定義がないプロセスには追跡を取り付けない。どのプロセスにも定義がなければ domain.ErrInvalidArgument を返す。
 // 接続の観測（RecorderConfig.Net）は、定義があるかと関係なく targets のコンポーネントすべてに取り付ける。
@@ -547,7 +545,7 @@ type probeRef struct {
 }
 
 // write は、届いたものを保存先に足す。イベントはステップに、アクセスはトレースのアクセスに、捨てた数の知らせは
-// 捨てたイベントのステップにする。ID は届いた順に、どれにも1つの並びで振る。保存に失敗したら、以降は保存せずに
+// トレースの捨てた数の知らせにする。ID は届いた順に、どれにも1つの並びで振る。保存に失敗したら、以降は保存せずに
 // 読み捨てる（追跡の方式を詰まらせない）。失敗は Stop が返す。アクセスは静かな時間を測るときのステップに数えない
 // （送信と関係なく届きうるので）。
 func (rec *Recording) write(ctx context.Context, in <-chan recorded) {
@@ -592,20 +590,28 @@ func (rec *Recording) writeAccess(ctx context.Context, id domain.StepID, o domai
 	return nil
 }
 
-// writeLoss は、捨てた数の知らせを、捨てたイベントのステップにして足す。観測ではないので、関連付けには渡さない。
+// writeLoss は、捨てた数の知らせを、トレースの捨てた数の知らせにして足す。観測ではないので、関連付けには渡さない。
+// 静かな時間を測るときは、ステップと同じく数える（追跡の方式が動いていることを表すので）。
 func (rec *Recording) writeLoss(ctx context.Context, id domain.StepID, l domain.LostEvents) error {
-	step := domain.Step{ID: id, Component: l.Component, Time: l.Time, Lost: l.Count}
-	if err := rec.r.store.AppendStep(ctx, rec.id, step, domain.StepValues{}); err != nil {
-		return fmt.Errorf("append step %s: %w", id, err)
+	loss := domain.TraceLoss{ID: id, Lost: l}
+	if err := rec.r.store.AppendLoss(ctx, rec.id, loss); err != nil {
+		return fmt.Errorf("append lost events %s: %w", id, err)
 	}
-	rec.losses = append(rec.losses, id)
-	rec.stepWritten(ctx, step)
+	if rec.r.events != nil {
+		_ = PublishLoss(ctx, rec.r.events, rec.id, loss)
+	}
+	rec.signalStepped()
 	return nil
 }
 
 // stepWritten は、保存したステップを UI に配信し、静かな時間を測る側に知らせる。
 func (rec *Recording) stepWritten(ctx context.Context, step domain.Step) {
 	rec.publish(ctx, step)
+	rec.signalStepped()
+}
+
+// signalStepped は、静かな時間を測る側に、保存したことを空いていれば知らせる。
+func (rec *Recording) signalStepped() {
 	select {
 	case rec.stepped <- struct{}{}:
 	default:
@@ -818,8 +824,6 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	if rec.r.objects != nil {
 		result = narrow(startObject(rec.object, events, rec.r.objects.Created), accessMask(rec.observed), rec.ids, observedObjects(rec.r.objects, rec.observed), result)
 	}
-	// 捨てたイベントのステップは、関係するかが分からないので、絞ったときも関連付けられなかった処理に残す。
-	result.Uncorrelated = append(result.Uncorrelated, rec.losses...)
 	result.Captures, result.CaptureSkips = linkCaptureMarks(rec.captures.marks, rec.captures.skips, linkSteps(events, eventIDs))
 	result.Overhead = overhead
 	result.FinishedAt = rec.r.now()

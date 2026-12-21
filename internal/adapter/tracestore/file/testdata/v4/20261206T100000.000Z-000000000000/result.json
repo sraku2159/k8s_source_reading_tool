@@ -1,0 +1,23 @@
+{
+  "links": [
+    {
+      "from": "s1",
+      "to": "s2",
+      "rule": "audit-id",
+      "basis": [
+        {
+          "kind": "audit-id",
+          "value": "audit-1"
+        }
+      ]
+    }
+  ],
+  "uncorrelated": [
+    "l1"
+  ],
+  "overhead": {
+    "withTracing": "1.500s",
+    "withoutTracing": "0.200s"
+  },
+  "finishedAt": "2026-12-06T10:00:01Z"
+}

@@ -149,12 +149,11 @@ const CaptureStepWindow = 50 * time.Millisecond
 // LinkCaptureStep は、コンポーネント c の goroutine g が関数 fn の入口に時刻 at に当たったのと同じ呼び出しを
 // 観測したステップを、steps から選んで返す。コンポーネント、関数、goroutine が同じで、時刻の差が
 // CaptureStepWindow 以内のステップのうち、差がいちばん小さいもの（同じなら先のもの）。なければ空。
-// 捨てたイベントのステップ（Step.Lost）は選ばない。
 func LinkCaptureStep(steps []Step, c ComponentName, fn string, g GoroutineID, at time.Time) StepID {
 	var best StepID
 	bestDiff := CaptureStepWindow + 1
 	for _, s := range steps {
-		if s.Lost > 0 || s.Component != c || s.Function != fn || s.Goroutine != g {
+		if s.Component != c || s.Function != fn || s.Goroutine != g {
 			continue
 		}
 		d := s.Time.Sub(at).Abs()
