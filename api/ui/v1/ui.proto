@@ -266,8 +266,8 @@ service SourceEditService {
 // しかたでは failed_precondition を返す。
 service GoalService {
   // CreateGoal はゴールを残し、その ID を返す。goal の id、closed_at、created_at、updated_at は使わず、closed なら
-  // 今の時刻で閉じたゴールにする。title かサブゴールの title が空白だけのとき、traces か snapshots に同じ ID が2つ
-  // あるか空の ID があるとき、同じステップに2つのメモがあるか trace か step が空のとき、ブレークポイントに component が
+  // 今の時刻で閉じたゴールにする。title かサブゴールの title が空白だけのとき、サブゴールの steps の trace、from、to が
+  // そろっていないとき、traces か snapshots に同じ ID が2つあるか空の ID があるとき、同じステップに2つのメモがあるか trace か step が空のとき、ブレークポイントに component が
   // ないか、関数の名前もファイルと行もないか、同じ場所が2つあるときは invalid_argument を返す。
   rpc CreateGoal(CreateGoalRequest) returns (CreateGoalResponse);
   // GetGoal はゴールを返す。知らない ID は not_found を返す。
@@ -1062,6 +1062,8 @@ message ProbeDefinition {
   repeated ProbeExtraction extract = 8;
   // step_kind はトレースに出すステップの種類（例: controller-sync）。
   string step_kind = 9;
+  // description は、このステップで何が起きるかの説明（2〜3文）。サブゴールの下書きの説明に使う。空でもよい。
+  string description = 10;
 }
 
 // ProbeExtraction は、関連付けのために取り出す値の名前と式。
@@ -1311,6 +1313,16 @@ message GoalSubgoal {
   bool done = 2;
   // note はサブゴールのメモ（Markdown）。
   string note = 3;
+  // steps は、サブゴールが話題にするトレースのステップの範囲（domain.StepRange）。手で足したサブゴールでは持たない。
+  GoalStepRange steps = 4;
+}
+
+// GoalStepRange は、トレースの中で続いたステップの範囲（domain.StepRange）。トレースのステップの並びで from から to
+// まで（両端を含む）。3つとも入れるか、範囲ごと持たない。
+message GoalStepRange {
+  string trace = 1;
+  string from = 2;
+  string to = 3;
 }
 
 // GoalStepNote は、トレースのステップに書いたメモ（domain.StepNote）。

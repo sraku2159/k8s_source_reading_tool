@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { GoalBreakpointFailureSchema, GoalSchema } from "../../gen/ui/v1/ui_pb";
+import { GoalBreakpointFailureSchema, GoalSchema, GoalStepRangeSchema } from "../../gen/ui/v1/ui_pb";
 import {
   addSubgoal,
   canSave,
@@ -23,7 +23,7 @@ const goal = create(GoalSchema, {
   note: "メモ",
   traces: ["t1"],
   subgoals: [
-    { title: "a", done: true, note: "a のメモ" },
+    { title: "a", done: true, note: "a のメモ", steps: { trace: "t1", from: "s1", to: "s3" } },
     { title: "b", done: false },
   ],
 });
@@ -60,7 +60,7 @@ describe("goals", () => {
   it("adds, renames, finishes and removes subgoals, keeping their notes, and trims their titles when saving", () => {
     const start = editsOf(goal);
     expect(start.subgoals).toEqual([
-      { title: "a", done: true, note: "a のメモ" },
+      { title: "a", done: true, note: "a のメモ", steps: goal.subgoals[0].steps },
       { title: "b", done: false, note: "" },
     ]);
     const added = addSubgoal(start.subgoals);
@@ -79,6 +79,15 @@ describe("goals", () => {
     ]);
     // 元の並びは変えない。
     expect(start.subgoals).toHaveLength(2);
+  });
+
+  it("keeps the steps of a subgoal drafted from a trace, and finds a change of them", () => {
+    const start = editsOf(goal);
+    expect(withEdits(goal, start).subgoals[0].steps).toMatchObject({ trace: "t1", from: "s1", to: "s3" });
+    const moved = updateSubgoal(start.subgoals, 0, {
+      steps: create(GoalStepRangeSchema, { trace: "t1", from: "s2", to: "s3" }),
+    });
+    expect(hasChanges(goal, { ...start, subgoals: moved })).toBe(true);
   });
 
   it("finds no subgoal change when only the spaces around a subgoal title differ", () => {

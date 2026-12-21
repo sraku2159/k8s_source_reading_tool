@@ -47,7 +47,21 @@ type Subgoal struct {
 	Done bool
 	// Note はサブゴールのメモ（Markdown）。
 	Note string
+	// Steps は、サブゴールが話題にするトレースのステップの範囲。トレースから下書きしたサブゴールが持ち、手で足した
+	// サブゴールはゼロ値。読む画面は、読んでいるステップを含む範囲のサブゴールを今のサブゴールにする。
+	Steps StepRange
 }
+
+// StepRange は、トレースの中で続いたステップの範囲。Trace.Steps の並びで From から To まで（両端を含む）。
+// ゼロ値は範囲がないことを表す。範囲が指すトレースやステップが消えたときも、範囲がないものとして扱う。
+type StepRange struct {
+	Trace TraceID
+	From  StepID
+	To    StepID
+}
+
+// IsZero は、範囲がないかを返す。
+func (r StepRange) IsZero() bool { return r == StepRange{} }
 
 // StepNote は、トレースのステップに書いたメモ。
 type StepNote struct {
@@ -84,6 +98,9 @@ func (g Goal) Validate() error {
 	for i, s := range g.Subgoals {
 		if strings.TrimSpace(s.Title) == "" {
 			return fmt.Errorf("subgoal %d needs a title: %w", i, ErrInvalidArgument)
+		}
+		if r := s.Steps; !r.IsZero() && (r.Trace == "" || r.From == "" || r.To == "") {
+			return fmt.Errorf("subgoal %d needs a trace and both ends of its steps: %w", i, ErrInvalidArgument)
 		}
 	}
 	if err := uniqueIDs("trace", g.Traces); err != nil {

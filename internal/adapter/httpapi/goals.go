@@ -181,7 +181,7 @@ func goalChangeFromProto(g *uiv1.Goal) usecase.GoalChange {
 			Note:       g.GetNote(),
 			Conclusion: g.GetConclusion(),
 			Subgoals: commonproto.Map(g.GetSubgoals(), func(s *uiv1.GoalSubgoal) domain.Subgoal {
-				return domain.Subgoal{Title: s.GetTitle(), Done: s.GetDone(), Note: s.GetNote()}
+				return domain.Subgoal{Title: s.GetTitle(), Done: s.GetDone(), Note: s.GetNote(), Steps: stepRangeFromProto(s.GetSteps())}
 			}),
 			Traces: commonproto.Map(g.GetTraces(), func(id string) domain.TraceID { return domain.TraceID(id) }),
 			StepNotes: commonproto.Map(g.GetStepNotes(), func(n *uiv1.GoalStepNote) domain.StepNote {
@@ -216,7 +216,7 @@ func goalToProto(g domain.Goal) *uiv1.Goal {
 		Closed:     g.Closed(),
 		ClosedAt:   commonproto.TimeToProto(g.ClosedAt),
 		Subgoals: commonproto.Map(g.Subgoals, func(s domain.Subgoal) *uiv1.GoalSubgoal {
-			return &uiv1.GoalSubgoal{Title: s.Title, Done: s.Done, Note: s.Note}
+			return &uiv1.GoalSubgoal{Title: s.Title, Done: s.Done, Note: s.Note, Steps: stepRangeToProto(s.Steps)}
 		}),
 		Traces: commonproto.Map(g.Traces, func(id domain.TraceID) string { return string(id) }),
 		StepNotes: commonproto.Map(g.StepNotes, func(n domain.StepNote) *uiv1.GoalStepNote {
@@ -231,4 +231,16 @@ func goalToProto(g domain.Goal) *uiv1.Goal {
 
 func goalBreakpointToProto(b domain.GoalBreakpoint) *uiv1.GoalBreakpoint {
 	return &uiv1.GoalBreakpoint{Component: string(b.Component), Location: locationToProto(b.Location)}
+}
+
+// stepRangeToProto は、サブゴールのステップの範囲を画面の API の形にする。範囲がなければ持たない。
+func stepRangeToProto(r domain.StepRange) *uiv1.GoalStepRange {
+	if r.IsZero() {
+		return nil
+	}
+	return &uiv1.GoalStepRange{Trace: string(r.Trace), From: string(r.From), To: string(r.To)}
+}
+
+func stepRangeFromProto(m *uiv1.GoalStepRange) domain.StepRange {
+	return domain.StepRange{Trace: domain.TraceID(m.GetTrace()), From: domain.StepID(m.GetFrom()), To: domain.StepID(m.GetTo())}
 }
