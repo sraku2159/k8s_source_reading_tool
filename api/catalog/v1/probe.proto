@@ -44,6 +44,9 @@ message ProbeDefinition {
   repeated ProbeExtraction extract = 8;
   // step_kind は、トレースに出すステップの種類（例: "etcd-write"）。
   string step_kind = 9;
+  // description は、このステップで何が起きるかの説明（2〜3文）。トレースからサブゴールを下書きするとき、このステップから
+  // 始まるサブゴールの説明に使う。書かなくてもよい。
+  string description = 10;
 }
 
 // ProbeExtraction は、取り出す値の名前と式。

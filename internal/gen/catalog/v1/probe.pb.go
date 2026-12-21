@@ -158,7 +158,10 @@ type ProbeDefinition struct {
 	// extract は、関連付けのために取り出す値。
 	Extract []*ProbeExtraction `protobuf:"bytes,8,rep,name=extract,proto3" json:"extract,omitempty"`
 	// step_kind は、トレースに出すステップの種類（例: "etcd-write"）。
-	StepKind      string `protobuf:"bytes,9,opt,name=step_kind,json=stepKind,proto3" json:"step_kind,omitempty"`
+	StepKind string `protobuf:"bytes,9,opt,name=step_kind,json=stepKind,proto3" json:"step_kind,omitempty"`
+	// description は、このステップで何が起きるかの説明（2〜3文）。トレースからサブゴールを下書きするとき、このステップから
+	// 始まるサブゴールの説明に使う。書かなくてもよい。
+	Description   string `protobuf:"bytes,10,opt,name=description,proto3" json:"description,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -256,6 +259,13 @@ func (x *ProbeDefinition) GetStepKind() string {
 	return ""
 }
 
+func (x *ProbeDefinition) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
 // ProbeExtraction は、取り出す値の名前と式。
 type ProbeExtraction struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -321,7 +331,7 @@ const file_catalog_v1_probe_proto_rawDesc = "" +
 	"\x06probes\x18\x02 \x03(\v2#.kaidoku.catalog.v1.ProbeDefinitionR\x06probes\";\n" +
 	"\rSourceVersion\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
-	"\x06commit\x18\x02 \x01(\tR\x06commit\"\x81\x03\n" +
+	"\x06commit\x18\x02 \x01(\tR\x06commit\"\xa3\x03\n" +
 	"\x0fProbeDefinition\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tcomponent\x18\x02 \x01(\tR\tcomponent\x12\x1a\n" +
@@ -331,7 +341,9 @@ const file_catalog_v1_probe_proto_rawDesc = "" +
 	"\x06return\x18\x06 \x01(\bR\x06return\x12\x1c\n" +
 	"\tcondition\x18\a \x01(\tR\tcondition\x12=\n" +
 	"\aextract\x18\b \x03(\v2#.kaidoku.catalog.v1.ProbeExtractionR\aextract\x12\x1b\n" +
-	"\tstep_kind\x18\t \x01(\tR\bstepKind\x1a8\n" +
+	"\tstep_kind\x18\t \x01(\tR\bstepKind\x12 \n" +
+	"\vdescription\x18\n" +
+	" \x01(\tR\vdescription\x1a8\n" +
 	"\n" +
 	"LinesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +

@@ -49,7 +49,7 @@ func TestConvertRoundTrip(t *testing.T) {
 	at := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
 	g := domain.Goal{
 		ID: "goal-3", Title: "t", Object: "kind: Pod\n", Note: "n", Conclusion: "c", ClosedAt: at.Add(time.Hour),
-		Subgoals:    []domain.Subgoal{{Title: "s", Done: true, Note: "sn"}},
+		Subgoals:    []domain.Subgoal{{Title: "s", Done: true, Note: "sn", Steps: domain.StepRange{Trace: "t1", From: "s1", To: "s2"}}, {Title: "手"}},
 		Traces:      []domain.TraceID{"t1"},
 		StepNotes:   []domain.StepNote{{Trace: "t1", Step: "s1", Note: "x"}},
 		Breakpoints: []domain.GoalBreakpoint{{Component: "kube-scheduler", Location: domain.Location{File: "a.go", Line: 3, Function: "f"}}},

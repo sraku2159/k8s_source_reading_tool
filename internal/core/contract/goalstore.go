@@ -22,9 +22,12 @@ type GoalStoreFixture struct {
 
 func sampleGoal(title string) domain.Goal {
 	return domain.Goal{
-		Title:      title,
-		Object:     "apiVersion: apps/v1\nkind: Deployment\n",
-		Subgoals:   []domain.Subgoal{{Title: "kube-apiserver が受け取る", Note: "a"}, {Title: "etcd に書く", Done: true}},
+		Title:  title,
+		Object: "apiVersion: apps/v1\nkind: Deployment\n",
+		Subgoals: []domain.Subgoal{
+			{Title: "kube-apiserver が受け取る", Note: "a", Steps: domain.StepRange{Trace: "t1", From: "s1", To: "s2"}},
+			{Title: "etcd に書く", Done: true},
+		},
 		Note:       "# メモ\n",
 		Conclusion: "",
 		Traces:     []domain.TraceID{"t1"},

@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { Code } from "@connectrpc/connect";
 import { failureMessage, type FailureReasons } from "../../api/failure";
-import { GoalSubgoalSchema, type Goal, type GoalBreakpointFailure } from "../../gen/ui/v1/ui_pb";
+import { GoalSubgoalSchema, type Goal, type GoalBreakpointFailure, type GoalStepRange } from "../../gen/ui/v1/ui_pb";
 import { parsePanel } from "../../ui/sidePanel";
 import { describeLocation } from "../breakpoint/breakpoints";
 
@@ -74,12 +74,13 @@ export function subgoalProgress(goal: Goal): string {
 
 /**
  * ゴールのページで書き換えるサブゴール1つ（docs/decisions/0023-goal-driven-reading.md の 1）。note はサブゴールのメモで、
- * このページでは書き換えずに残す。
+ * このページでは書き換えずに残す。steps はトレースから下書きしたサブゴールのステップの範囲で、手で足したものは持たない。
  */
 export interface SubgoalEdit {
   title: string;
   done: boolean;
   note: string;
+  steps?: GoalStepRange;
 }
 
 /** ゴールのページで書き換える項目。 */
@@ -96,7 +97,7 @@ export function editsOf(goal: Goal): GoalEdits {
     title: goal.title,
     object: goal.object,
     note: goal.note,
-    subgoals: goal.subgoals.map((s) => ({ title: s.title, done: s.done, note: s.note })),
+    subgoals: goal.subgoals.map((s) => ({ title: s.title, done: s.done, note: s.note, steps: s.steps })),
   };
 }
 
@@ -132,14 +133,20 @@ export function withEdits(goal: Goal, edits: GoalEdits): Goal {
     object: edits.object,
     note: edits.note,
     subgoals: edits.subgoals.map((s) =>
-      create(GoalSubgoalSchema, { title: s.title.trim(), done: s.done, note: s.note }),
+      create(GoalSubgoalSchema, { title: s.title.trim(), done: s.done, note: s.note, steps: s.steps }),
     ),
   };
 }
 
 const sameSubgoals = (a: readonly SubgoalEdit[], b: readonly SubgoalEdit[]) =>
   a.length === b.length &&
-  a.every((s, i) => s.title.trim() === b[i].title && s.done === b[i].done && s.note === b[i].note);
+  a.every(
+    (s, i) =>
+      s.title.trim() === b[i].title && s.done === b[i].done && s.note === b[i].note && sameSteps(s.steps, b[i].steps),
+  );
+
+const sameSteps = (a: GoalStepRange | undefined, b: GoalStepRange | undefined) =>
+  a?.trace === b?.trace && a?.from === b?.from && a?.to === b?.to;
 
 /** goal と edits で、書き換える項目が違うか（保存するものがあるか）。 */
 export function hasChanges(goal: Goal, edits: GoalEdits): boolean {

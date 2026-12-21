@@ -24,6 +24,7 @@ probes:
     function: pkg.F
     return: true
     stepKind: kind
+    description: "F から戻る。"
   - id: line
     component: comp
     function: pkg.F
@@ -40,7 +41,7 @@ probes:
 		probes: []domain.Probe{
 			{ID: "entry", Component: "comp", Function: "pkg.F", Detail: domain.DetailStep, Condition: "len(x) > 0", StepKind: "kind",
 				Extract: []domain.Extraction{{Name: "key", Expr: "x[0]"}}},
-			{ID: "ret", Component: "comp", Function: "pkg.F", Return: true, Detail: domain.DetailStep, StepKind: "kind"},
+			{ID: "ret", Component: "comp", Function: "pkg.F", Return: true, Detail: domain.DetailStep, StepKind: "kind", Description: "F から戻る。"},
 		},
 		lines: []lineProbe{{
 			probe: domain.Probe{ID: "line", Component: "comp", Function: "pkg.F", File: "f.go", Detail: domain.DetailStep, StepKind: "kind"},
