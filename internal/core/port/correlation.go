@@ -14,6 +14,10 @@ type ProbeCatalog interface {
 	// 返す定義は domain.Probe.ValidatePoint と domain.Probe.ValidateExprs を満たす。行は参照先の版で変わるので、行を観測する定義は
 	// 参照先の版ごとに選び、知らない版では行を推測しない（その定義を返さない）。
 	ProbesFor(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]domain.Probe, error)
+	// UnplacedFor は、参照先でのコンポーネントの定義のうち、参照先のソースに置けなかったので ProbesFor が返さないものを、
+	// 理由と一緒に返す（#786）。返す定義の ID は、同じ参照先の ProbesFor の ID と重ならない。理由は
+	// domain.UnplacedReason.Known を満たす。置けなかった定義がなければ空を返す。参照先のソースを確かめない実装は空を返す。
+	UnplacedFor(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]domain.UnplacedProbe, error)
 }
 
 // CorrelationRule は関連付けのルール。同じ入力には同じ結果を返す（状態を持たない）。

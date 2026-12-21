@@ -92,8 +92,10 @@ func TestContract(t *testing.T) {
 		// 行が見つかるソース（行の定義を含む）と、知らないコミット（関数の入口と戻りだけ）。
 		for _, src := range []domain.ResolvedSource{sourceOf(c), unknownCommit} {
 			t.Run(string(c)+"@"+src.Spec.Ref, func(t *testing.T) {
+				// 知らないコミットではファイルが読めないので、行の定義のあるコンポーネントには置けなかった定義がある。
+				unplaced := src == unknownCommit && (c == componentbuiltin.KubeControllerManager || c == componentbuiltin.Etcd)
 				contract.RunProbeCatalog(t, func(t *testing.T) contract.ProbeCatalogFixture {
-					return contract.ProbeCatalogFixture{Catalog: newCatalog(t), Component: c, Source: src}
+					return contract.ProbeCatalogFixture{Catalog: newCatalog(t), Component: c, Source: src, Unplaced: unplaced}
 				})
 			})
 		}
@@ -167,6 +169,42 @@ func TestLinesFromSource(t *testing.T) {
 				t.Errorf("%s, %s: entry and return probes differ from those for a source without a commit", c, name)
 			}
 		}
+	}
+}
+
+// 行の定義を置けなかった理由は、参照先ごとに決まる。行が見つかるソースでは何も返さない。
+func TestUnplacedFor(t *testing.T) {
+	c := newCatalog(t)
+	ctx := context.Background()
+	component := componentbuiltin.KubeControllerManager
+	dirty := kubernetesV1_36_0
+	dirty.WorkTree, dirty.Dirty = "/src", true
+	for name, tc := range map[string]struct {
+		src    domain.ResolvedSource
+		reason domain.UnplacedReason
+		n      int
+	}{
+		"tag":             {kubernetesV1_36_0, "", 0},
+		"dirty work tree": {dirty, domain.UnplacedUncommittedChanges, 13},
+		"unknown commit":  {unknownCommit, domain.UnplacedFileMissing, 13},
+		"no commit":       {domain.ResolvedSource{}, "", 0},
+	} {
+		got, err := c.UnplacedFor(ctx, component, tc.src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != tc.n {
+			t.Errorf("%s: %d unplaced probes, want %d", name, len(got), tc.n)
+		}
+		for _, u := range got {
+			if u.Reason != tc.reason || u.Point != domain.ProbeLine || u.Probe.Line != 0 {
+				t.Errorf("%s: %s is %s at %s line %d, want %s at a line with no number", name, u.Probe.ID, u.Reason, u.Point, u.Probe.Line, tc.reason)
+			}
+		}
+	}
+	// 入口と戻りの定義しかないコンポーネントは、まだ確かめないので何も返さない。
+	if got, err := c.UnplacedFor(ctx, componentbuiltin.KubeScheduler, unknownCommit); err != nil || len(got) != 0 {
+		t.Errorf("kube-scheduler: %d unplaced probes, %v, want none", len(got), err)
 	}
 }
 
