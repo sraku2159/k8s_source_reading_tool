@@ -33,6 +33,12 @@ describe("startFailureMessage", () => {
       "記録の開始に失敗しました。コンポーネントのコンテナに tracefs がないため、追跡を取り付けられません（failed_precondition）: no tracefs",
     );
   });
+
+  it("says the picked goal is gone on not_found", () => {
+    expect(startFailureMessage(new ConnectError("no goal g1", Code.NotFound))).toBe(
+      "記録の開始に失敗しました。選んだゴールが見つかりません。ほかのタブで消したかもしれません（not_found）: no goal g1",
+    );
+  });
 });
 
 describe("stopFailureMessage", () => {

@@ -49,6 +49,7 @@ describe("parseProbeForm", () => {
         condition: 'key != ""',
         extract: [{ name: "key", expr: "key" }],
         stepKind: "controller-sync",
+        description: "",
       },
     });
   });
@@ -97,6 +98,7 @@ describe("definitions in the list", () => {
     file: "pkg/a.go",
     line: 42n,
     stepKind: "s",
+    description: "行を観測する。",
     extract: [{ name: "key", expr: "key" }],
   });
 
@@ -111,6 +113,7 @@ describe("definitions in the list", () => {
     const f = formFromDefinition(line);
     expect(f).toMatchObject({
       id: "l",
+      description: "行を観測する。",
       point: "line",
       file: "pkg/a.go",
       line: "42",

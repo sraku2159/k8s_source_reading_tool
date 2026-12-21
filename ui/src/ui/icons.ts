@@ -7,6 +7,7 @@ import IconArrowDown from "@tabler/icons-react/icons/IconArrowDown";
 import IconArrowLeft from "@tabler/icons-react/icons/IconArrowLeft";
 import IconArrowRight from "@tabler/icons-react/icons/IconArrowRight";
 import IconArrowUp from "@tabler/icons-react/icons/IconArrowUp";
+import IconAdjustments from "@tabler/icons-react/icons/IconAdjustments";
 import IconArrowsDiff from "@tabler/icons-react/icons/IconArrowsDiff";
 import IconArrowsVertical from "@tabler/icons-react/icons/IconArrowsVertical";
 import IconCamera from "@tabler/icons-react/icons/IconCamera";
@@ -42,6 +43,7 @@ import IconSend from "@tabler/icons-react/icons/IconSend";
 import IconStack2 from "@tabler/icons-react/icons/IconStack2";
 import IconTarget from "@tabler/icons-react/icons/IconTarget";
 import IconTrash from "@tabler/icons-react/icons/IconTrash";
+import IconWand from "@tabler/icons-react/icons/IconWand";
 import IconX from "@tabler/icons-react/icons/IconX";
 import IconZoomCode from "@tabler/icons-react/icons/IconZoomCode";
 
@@ -92,6 +94,10 @@ export const actionIcons = {
   measure: IconGauge,
   scale: IconArrowsVertical,
   showAll: IconList,
+  /** トレースからサブゴールを下書きする。 */
+  draft: IconWand,
+  /** 範囲などを調整する。 */
+  adjust: IconAdjustments,
 } as const satisfies Record<string, TablerIcon>;
 
 /** 開閉のボタンの矢印。閉じていれば右向きで、開くと下向きに回す（DisclosureGlyph）。 */

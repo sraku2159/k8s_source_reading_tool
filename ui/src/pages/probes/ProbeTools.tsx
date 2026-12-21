@@ -1,5 +1,18 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import { Alert, Button, Code, Fieldset, Group, Paper, Radio, Stack, Text, TextInput, Title } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Code,
+  Fieldset,
+  Group,
+  Paper,
+  Radio,
+  Stack,
+  Text,
+  TextInput,
+  Textarea,
+  Title,
+} from "@mantine/core";
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { ListedProbe, ProbeDefinition, ProbeDefinitionSchema } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
@@ -167,6 +180,7 @@ function ProbeItem({
               </>
             ) : null}
           </Text>
+          {d.description !== "" ? <Text size="sm">{d.description}</Text> : null}
           {blocked !== undefined ? (
             <Text size="sm" c="dimmed">
               {blocked}
@@ -324,6 +338,16 @@ function AddForm({
             width="14em"
           />
         </Group>
+        <Textarea
+          size="xs"
+          label="説明"
+          description="このステップで何が起きるか（2〜3文。例: どのリソースを、どの関数が、何に書くか）。トレースからサブゴールを下書きするときの説明に使います。空でもかまいません。"
+          value={form.description}
+          onChange={(e) => update({ description: e.currentTarget.value })}
+          autosize
+          minRows={2}
+          style={{ maxWidth: "60em" }}
+        />
         <Fieldset legend="取り出す値" variant="unstyled">
           <Stack gap="xs">
             {form.extract.map((r, i) => (

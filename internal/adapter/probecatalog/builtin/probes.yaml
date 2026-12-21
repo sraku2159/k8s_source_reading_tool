@@ -18,6 +18,9 @@
 # 取り出す値の名前（extract の name）は、関連付けのルール（correlationrule/builtin の rules.yaml）との約束。同じ意味の値には、
 # コンポーネントをまたいで同じ名前を使う（uid、namespace、name、resourceVersion、key、revision など）。
 #
+# description は、そのステップで何が起きるかの説明（2〜3文）。トレースからサブゴールを下書きするとき、そのステップから
+# 始まるサブゴールの説明に使う（docs/decisions/0023-goal-driven-reading.md の 1）。
+#
 # 詳しく記録する関数は利用者が UI で選ぶ（要件の「詳しく記録する関数を UI で指定できます」）ので、どの定義も既定はステップだけ。
 #
 # 定義の順は ProbesFor が返す順なので、変えない。
@@ -45,18 +48,21 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/client-go/util/workqueue.(*delayingType[string]).Add"
     stepKind: workqueue-add
+    description: "controller が、処理するオブジェクトのキー（namespace/name）を workqueue に積む。informer のイベントの handler などから呼ばれる。積んだキーは、空いている worker が取り出して sync する。"
     extract:
       - {name: key, expr: item}
   - id: kcm-deployment-sync
     component: kube-controller-manager
     function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment"
     stepKind: controller-sync
+    description: "Deployment controller の worker が、workqueue から取り出したキーの Deployment を sync する。Deployment の spec と持っている ReplicaSet を比べ、新しい ReplicaSet を作るか、ReplicaSet の数を合わせる。"
     extract:
       - {name: key, expr: key}
   - id: kcm-replicaset-sync
     component: kube-controller-manager
     function: "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).syncReplicaSet"
     stepKind: controller-sync
+    description: "ReplicaSet controller の worker が、workqueue から取り出したキーの ReplicaSet を sync する。spec.replicas と今ある Pod の数を比べ、足りなければ Pod を作り、多ければ消す。"
     extract:
       - {name: key, expr: key}
   # Pod の作成。owner の参照は呼び出し側（GetPodFromTemplate）で入れてあるので、入口で読める。
@@ -64,6 +70,7 @@ probes:
     component: kube-controller-manager
     function: k8s.io/kubernetes/pkg/controller.RealPodControl.createPods
     stepKind: pod-create
+    description: "controller が Pod のテンプレートから Pod を作り、kube-apiserver に作成を送る。ownerReferences には、持ち主（ReplicaSet など）がすでに入っている。"
     extract:
       - {name: namespace, expr: namespace}
       - {name: generateName, expr: pod.ObjectMeta.GenerateName}
@@ -73,6 +80,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/kubernetes/pkg/controller/util/consistency.(*RealConsistencyStore).WroteAt"
     stepKind: consistency-wrote-at
+    description: "controller が kube-apiserver に書き込んだオブジェクトの resourceVersion を覚える。書き込みの応答の resourceVersion が分かるので、kube-apiserver が etcd に書いたステップとつなげられる。"
     extract:
       - {name: namespace, expr: owner.Namespace}
       - {name: name, expr: owner.Name}
@@ -85,6 +93,7 @@ probes:
     component: kube-scheduler
     function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).addPodToSchedulingQueue"
     stepKind: scheduler-queue-add
+    description: "kube-scheduler が、informer で知ったノードの決まっていない Pod を scheduling queue に積む。積んだ Pod は、scheduleOnePod が1つずつ取り出す。"
     extract:
       - {name: uid, expr: pod.ObjectMeta.UID}
       - {name: namespace, expr: pod.ObjectMeta.Namespace}
@@ -95,6 +104,7 @@ probes:
     component: kube-scheduler
     function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).scheduleOnePod"
     stepKind: scheduler-schedule-one
+    description: "kube-scheduler が scheduling queue から Pod を1つ取り出し、ノードの割り当てを始める。この中で schedulingCycle を呼び、ノードが決まれば bindingCycle に進む。"
     extract:
       - {name: uid, expr: podInfo.PodInfo.Pod.ObjectMeta.UID}
       - {name: namespace, expr: podInfo.PodInfo.Pod.ObjectMeta.Namespace}
@@ -106,6 +116,7 @@ probes:
     component: kube-scheduler
     function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).schedulingCycle"
     stepKind: scheduler-scheduling-cycle
+    description: "Filter と Score のプラグインで、Pod を置くノードを選ぶ。選んだノードを kube-scheduler のキャッシュの中で Pod に割り当てる（assume）ところまでを行う。"
     extract:
       - {name: uid, expr: podInfo.PodInfo.Pod.ObjectMeta.UID}
       - {name: name, expr: podInfo.PodInfo.Pod.ObjectMeta.Name}
@@ -114,6 +125,7 @@ probes:
     component: kube-scheduler
     function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).assume"
     stepKind: scheduler-assume
+    description: "選んだノードを、kube-scheduler のキャッシュの中だけで Pod に割り当てる。kube-apiserver に書く前に、次の Pod の割り当てがこの Pod を数に入れられるようにする。"
     extract:
       - {name: uid, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.UID}
       - {name: name, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.Name}
@@ -123,6 +135,7 @@ probes:
     component: kube-scheduler
     function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).handleSchedulingFailure"
     stepKind: scheduler-scheduling-failure
+    description: "Pod を置けるノードがなかったか、割り当ての途中で失敗した。Pod を scheduling queue に戻し、理由を Pod の status に書く。"
     extract:
       - {name: uid, expr: podInfo.PodInfo.Pod.ObjectMeta.UID}
       - {name: name, expr: podInfo.PodInfo.Pod.ObjectMeta.Name}
@@ -134,6 +147,7 @@ probes:
     component: kube-scheduler
     function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).runBindingCycle"
     stepKind: scheduler-run-binding-cycle
+    description: "割り当てを kube-apiserver に書く bindingCycle を、別の goroutine で始める。kube-scheduler は bind を待たずに次の Pod に進む。"
     extract:
       - {name: uid, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.UID}
       - {name: name, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.Name}
@@ -143,6 +157,7 @@ probes:
     component: kube-scheduler
     function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).bindingCycle"
     stepKind: scheduler-binding-cycle
+    description: "Permit と PreBind のプラグインを通してから、bind で割り当てを kube-apiserver に書く。失敗したときは assume を取り消す。"
     extract:
       - {name: uid, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.UID}
       - {name: name, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.Name}
@@ -151,6 +166,7 @@ probes:
     component: kube-scheduler
     function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).bind"
     stepKind: scheduler-bind
+    description: "Bind のプラグイン（ふつうは DefaultBinder）を呼び、Pod の割り当てを kube-apiserver に送る。"
     extract:
       - {name: uid, expr: assumed.ObjectMeta.UID}
       - {name: name, expr: assumed.ObjectMeta.Name}
@@ -160,6 +176,7 @@ probes:
     component: kube-scheduler
     function: k8s.io/kubernetes/pkg/scheduler/framework/plugins/defaultbinder.DefaultBinder.Bind
     stepKind: scheduler-binder-bind
+    description: "DefaultBinder が、Pod の binding サブリソースを kube-apiserver に作る。kube-apiserver はこれを受けて Pod の spec.nodeName を書く。"
     extract:
       - {name: uid, expr: p.ObjectMeta.UID}
       - {name: namespace, expr: p.ObjectMeta.Namespace}
@@ -175,6 +192,7 @@ probes:
     function: go.etcd.io/etcd/client/v3/kubernetes.Client.OptimisticPut
     return: true
     stepKind: apiserver-etcd-write
+    description: "kube-apiserver が、オブジェクトを etcd に書く（作成と更新）。キーの ModRevision を比べる Txn で書くので、ほかの書き込みと重なると失敗する。戻りで、書いた revision が分かる。"
     extract:
       - {name: key, expr: key}
       - {name: revision, expr: resp.Revision}
@@ -186,6 +204,7 @@ probes:
     component: kube-apiserver
     function: k8s.io/apiserver/pkg/storage/etcd3.parseEvent
     stepKind: apiserver-watch-recv
+    description: "kube-apiserver が、etcd の watch の通知を受け取り、オブジェクトの変更のイベントにする。このイベントが watch cache を通って、controller や kube-scheduler の informer に届く。"
     extract:
       - {name: key, expr: "string(e.Kv.Key)"}
       - {name: revision, expr: e.Kv.ModRevision}
@@ -196,6 +215,7 @@ probes:
     function: "go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn"
     condition: "len(r.Compare) > 0"
     stepKind: etcd-receive
+    description: "etcd が、kube-apiserver から Txn（キーの ModRevision を比べて書く）を受け取る。Raft で合意してから、MVCC の store に保存する。"
     extract:
       - {name: key, expr: "string(r.Compare[0].Key)"}
   # 保存。入口ではまだ書いていないが、書き込む revision は beginRev+1 に決まっている（0009）。
@@ -203,6 +223,7 @@ probes:
     component: etcd
     function: "go.etcd.io/etcd/server/v3/storage/mvcc.(*storeTxnWrite).put"
     stepKind: etcd-write
+    description: "etcd が、キーと値を MVCC の store に保存する。ここで書き込みの revision が決まる。"
     extract:
       - {name: key, expr: "string(key)"}
       - {name: revision, expr: "tw.beginRev+1"}
@@ -222,6 +243,7 @@ probes:
     function: "k8s.io/kubernetes/pkg/proxy/iptables.(*Proxier).writeServiceToEndpointRules"
     condition: "natRules.(*util.realLineBuffer).lines >= 0"
     stepKind: proxy-rules-write
+    description: "kube-proxy（iptables のモード）が、Service から endpoint へ転送するルールを書く。同期のたびにすべての Service について呼ばれるが、ルールを書き直した Service だけを観測する。"
     extract:
       - {name: servicePort, expr: svcPortNameString}
       - {name: chain, expr: svcChain}
@@ -243,6 +265,7 @@ probes:
     component: kube-proxy
     function: "k8s.io/kubernetes/pkg/proxy/nftables.(*Proxier).writeServiceToEndpointDNATs"
     stepKind: proxy-rules-write
+    description: "kube-proxy（nftables のモード）が、Service から endpoint への DNAT のルールを書く。ルールを書き直した Service についてだけ呼ばれる。"
     extract:
       - {name: servicePort, expr: svcInfo.nameString}
       - {name: chain, expr: svcChain}
@@ -270,6 +293,7 @@ probes:
     function: k8s.io/kubernetes/pkg/registry/core/pod.podStatusStrategy.PrepareForUpdate
     condition: "len(obj.(*core.Pod).Status.PodIPs) > 0"
     stepKind: pod-status-update
+    description: "kube-apiserver が、Pod の status の更新を受け取る。Node の模擬（podsimulator）が書いた Pod の IP が、ここで Pod に入る。"
     extract:
       - {name: podIP, expr: "obj.(*core.Pod).Status.PodIPs[0].IP"}
       - {name: namespace, expr: "old.(*core.Pod).ObjectMeta.Namespace"}
@@ -283,6 +307,7 @@ probes:
     function: go.etcd.io/etcd/client/v3/kubernetes.Client.OptimisticDelete
     return: true
     stepKind: apiserver-etcd-delete
+    description: "kube-apiserver が、オブジェクトを etcd から消す。書き込みと同じく、キーの ModRevision を比べる Txn で消す。"
     extract:
       - {name: key, expr: key}
       - {name: revision, expr: resp.Revision}
@@ -298,6 +323,7 @@ probes:
     file: pkg/controller/deployment/deployment_controller.go
     lines: {"kubernetes v1.36.0": 203, "kubernetes v1.37.0": 203}
     stepKind: informer-add
+    description: "Deployment controller の informer が、Deployment の追加のイベントを受け取る。その Deployment のキーを workqueue に積む。"
     extract:
       - {name: uid, expr: d.ObjectMeta.UID}
       - {name: namespace, expr: d.ObjectMeta.Namespace}
@@ -309,6 +335,7 @@ probes:
     file: pkg/controller/deployment/deployment_controller.go
     lines: {"kubernetes v1.36.0": 210, "kubernetes v1.37.0": 210}
     stepKind: informer-update
+    description: "Deployment controller の informer が、Deployment の更新のイベントを受け取る。その Deployment のキーを workqueue に積む。"
     extract:
       - {name: uid, expr: curD.ObjectMeta.UID}
       - {name: namespace, expr: curD.ObjectMeta.Namespace}
@@ -320,6 +347,7 @@ probes:
     file: pkg/controller/deployment/deployment_controller.go
     lines: {"kubernetes v1.36.0": 236, "kubernetes v1.37.0": 236}
     stepKind: informer-add
+    description: "Deployment controller の informer が、ReplicaSet の追加のイベントを受け取る。持ち主の Deployment のキーを workqueue に積む。"
     extract:
       - {name: uid, expr: rs.ObjectMeta.UID}
       - {name: namespace, expr: rs.ObjectMeta.Namespace}
@@ -334,6 +362,7 @@ probes:
     file: staging/src/k8s.io/client-go/util/workqueue/queue.go
     lines: {"kubernetes v1.36.0": 236, "kubernetes v1.37.0": 236}
     stepKind: workqueue-merged
+    description: "workqueue に積もうとしたキーが、すでに処理を待っていた同じキーにまとまった。同じオブジェクトの sync は1回で済む。"
     extract:
       - {name: key, expr: item}
   - id: kcm-workqueue-touch
@@ -342,6 +371,7 @@ probes:
     file: staging/src/k8s.io/client-go/util/workqueue/queue.go
     lines: {"kubernetes v1.36.0": 237, "kubernetes v1.37.0": 237}
     stepKind: workqueue-touch
+    description: "workqueue に積もうとしたキーが、すでに待っていたので、待ちの中の位置を更新した（Touch）。新しく積んではいない。"
     extract:
       - {name: key, expr: item}
   - id: kcm-workqueue-insert
@@ -350,6 +380,7 @@ probes:
     file: staging/src/k8s.io/client-go/util/workqueue/queue.go
     lines: {"kubernetes v1.36.0": 244, "kubernetes v1.37.0": 244}
     stepKind: workqueue-insert
+    description: "workqueue に、新しいキーを処理待ちとして入れた。処理中の同じキーがあれば、その処理が終わるまで列には積まない。"
     extract:
       - {name: key, expr: item}
   - id: kcm-workqueue-push
@@ -358,6 +389,7 @@ probes:
     file: staging/src/k8s.io/client-go/util/workqueue/queue.go
     lines: {"kubernetes v1.36.0": 249, "kubernetes v1.37.0": 249}
     stepKind: workqueue-push
+    description: "workqueue の列にキーを積んだ。空いている worker が、このキーを取り出して sync する。"
     extract:
       - {name: key, expr: item}
   - id: kcm-workqueue-requeue
@@ -366,6 +398,7 @@ probes:
     file: staging/src/k8s.io/client-go/util/workqueue/queue.go
     lines: {"kubernetes v1.36.0": 297, "kubernetes v1.37.0": 297}
     stepKind: workqueue-requeue
+    description: "処理中に同じキーが追加されていたので、処理が終わったところで、そのキーを列に積み直した。もう一度 sync する。"
     extract:
       - {name: key, expr: item}
   # sync の中。キャッシュから読んだオブジェクト（sync が見た resourceVersion）と、ReplicaSet の作成。
@@ -375,6 +408,7 @@ probes:
     file: pkg/controller/deployment/deployment_controller.go
     lines: {"kubernetes v1.36.0": 614, "kubernetes v1.37.0": 598}
     stepKind: controller-sync-got
+    description: "Deployment controller の sync が、informer のキャッシュから Deployment を読んだ。sync が見た resourceVersion が分かる。"
     extract:
       - {name: uid, expr: deployment.ObjectMeta.UID}
       - {name: namespace, expr: deployment.ObjectMeta.Namespace}
@@ -388,6 +422,7 @@ probes:
     lines: {"kubernetes v1.36.0": 233, "kubernetes v1.37.0": 233}
     condition: "err == nil"
     stepKind: replicaset-create
+    description: "Deployment controller が、新しい ReplicaSet を kube-apiserver に作った直後。作った ReplicaSet の名前と uid が分かる。"
     extract:
       - {name: namespace, expr: newRS.ObjectMeta.Namespace}
       - {name: name, expr: newRS.ObjectMeta.Name}
@@ -400,6 +435,7 @@ probes:
     file: pkg/controller/replicaset/replica_set.go
     lines: {"kubernetes v1.36.0": 389, "kubernetes v1.37.0": 389}
     stepKind: informer-add
+    description: "ReplicaSet controller の informer が、ReplicaSet の追加のイベントを受け取る。その ReplicaSet のキーを workqueue に積む。"
     extract:
       - {name: uid, expr: rs.ObjectMeta.UID}
       - {name: namespace, expr: rs.ObjectMeta.Namespace}
@@ -412,6 +448,7 @@ probes:
     file: pkg/controller/replicaset/replica_set.go
     lines: {"kubernetes v1.36.0": 466, "kubernetes v1.37.0": 466}
     stepKind: informer-add
+    description: "ReplicaSet controller の informer が、Pod の追加のイベントを受け取る。持ち主の ReplicaSet のキーを workqueue に積む。"
     extract:
       - {name: uid, expr: pod.ObjectMeta.UID}
       - {name: namespace, expr: pod.ObjectMeta.Namespace}
@@ -424,6 +461,7 @@ probes:
     file: pkg/controller/replicaset/replica_set.go
     lines: {"kubernetes v1.36.0": 789, "kubernetes v1.37.0": 789}
     stepKind: controller-sync-got
+    description: "ReplicaSet controller の sync が、informer のキャッシュから ReplicaSet を読んだ。sync が見た resourceVersion が分かる。"
     extract:
       - {name: uid, expr: rs.ObjectMeta.UID}
       - {name: namespace, expr: rs.ObjectMeta.Namespace}
@@ -439,6 +477,7 @@ probes:
     lines: {"etcd v3.6.8": 200, "etcd v3.7.0": 379}
     condition: "len(r.Compare) > 0"
     stepKind: etcd-receive-done
+    description: "etcd が、受け取った Txn の処理を終えて、kube-apiserver に応答を返す直前。書いた revision が分かる。"
     extract:
       - {name: key, expr: "string(r.Compare[0].Key)"}
       - {name: revision, expr: "resp.(*etcdserverpb.TxnResponse).Header.Revision"}
@@ -451,6 +490,7 @@ probes:
     file: server/etcdserver/api/v3rpc/watch.go
     lines: {"etcd v3.6.8": 433, "etcd v3.7.0": 448}
     stepKind: etcd-watch-notify
+    description: "etcd が、watch している kube-apiserver に変更のイベントを送る。1つの応答に複数のイベントがあれば、それぞれを観測する。"
     extract:
       - {name: key, expr: "string(evs[i].Kv.Key)"}
       - {name: revision, expr: "evs[i].Kv.ModRevision"}
