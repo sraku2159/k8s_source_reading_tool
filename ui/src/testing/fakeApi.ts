@@ -110,6 +110,7 @@ const emptySources: ServiceImpl<typeof SourceService> = {
   findDefinition: () => ({}),
   findImplementations: () => ({}),
   findCallers: () => ({}),
+  getSourceTokens: () => ({}),
   getLineInfo: () => ({}),
   getLineFeatureGates: () => ({}),
   findKindDefinition: () => ({}),

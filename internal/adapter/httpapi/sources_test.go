@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -28,7 +29,14 @@ type stubSources struct {
 	navigated []domain.Position
 	page      usecase.SourcePage
 	links     []usecase.SourceLink
+	tokens    []domain.SourceToken
+	tokenized []string
 	err       error
+}
+
+func (s *stubSources) Tokens(_ context.Context, _ domain.ComponentName, path string) ([]domain.SourceToken, error) {
+	s.tokenized = append(s.tokenized, path)
+	return s.tokens, s.err
 }
 
 func (s *stubSources) Open(_ context.Context, req usecase.SourceRequest) (usecase.SourcePage, error) {
@@ -216,5 +224,92 @@ func TestSourceServiceErrors(t *testing.T) {
 		Component: "etcd", Position: &uiv1.SourcePosition{Path: "pkg/a.go", Line: 1, Column: 1},
 	})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("callers without sources: code = %v, want failed_precondition", connect.CodeOf(err))
+	}
+}
+
+// 語は、行、列、長さ、種類の4つの数ずつ並べて返る。種類は proto の番号にする。
+func TestSourceServiceTokens(t *testing.T) {
+	stub := &stubSources{tokens: []domain.SourceToken{
+		{Line: 1, Column: 1, Length: 7, Kind: domain.SourceTokenKeyword},
+		{Line: 3, Column: 6, Length: 4, Kind: domain.SourceTokenFunction},
+		{Line: 4, Column: 2, Length: 1, Kind: domain.SourceTokenLocalVariable},
+		{Line: 4, Column: 4, Length: 1, Kind: 0}, // 決まった種類でない語は落とす
+	}}
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources = stub }).sourceClient()
+	res, err := client.GetSourceTokens(t.Context(), connect.NewRequest(&uiv1.GetSourceTokensRequest{
+		Component: "kube-controller-manager", Path: "pkg/controller/deployment/sync.go",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []uint32{
+		1, 1, 7, uint32(uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_KEYWORD),
+		3, 6, 4, uint32(uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_FUNCTION),
+		4, 2, 1, uint32(uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_LOCAL_VARIABLE),
+	}
+	if !slices.Equal(res.Msg.GetData(), want) {
+		t.Errorf("data = %v, want %v", res.Msg.GetData(), want)
+	}
+	if !slices.Equal(stub.tokenized, []string{"pkg/controller/deployment/sync.go"}) {
+		t.Errorf("Tokens got %v", stub.tokenized)
+	}
+}
+
+// どの語の種類にも、名前のそろった proto の値がある。
+func TestSourceTokenKindsMatchTheProto(t *testing.T) {
+	for k := domain.SourceTokenKeyword; k.Valid(); k++ {
+		stub := &stubSources{tokens: []domain.SourceToken{{Line: 1, Column: 1, Length: 1, Kind: k}}}
+		client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources = stub }).sourceClient()
+		res, err := client.GetSourceTokens(t.Context(), connect.NewRequest(&uiv1.GetSourceTokensRequest{Component: "etcd", Path: "a.go"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		data := res.Msg.GetData()
+		if len(data) != 4 {
+			t.Fatalf("%v: data = %v, want one token", k, data)
+		}
+		name := uiv1.SourceTokenKind(data[3]).String()
+		if want := "SOURCE_TOKEN_KIND_" + upperSnake(k.String()); name != want {
+			t.Errorf("%v: proto kind = %s, want %s", k, name, want)
+		}
+	}
+}
+
+// upperSnake は localVariable を LOCAL_VARIABLE にする。
+func upperSnake(s string) string {
+	var out []rune
+	for i, r := range s {
+		if r >= 'A' && r <= 'Z' && i > 0 {
+			out = append(out, '_')
+		}
+		out = append(out, r)
+	}
+	return strings.ToUpper(string(out))
+}
+
+func TestSourceServiceTokensErrors(t *testing.T) {
+	ctx := t.Context()
+	withErr := func(err error) uiv1connect.SourceServiceClient {
+		return newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources = &stubSources{err: err} }).sourceClient()
+	}
+	get := func(client uiv1connect.SourceServiceClient, req *uiv1.GetSourceTokensRequest) connect.Code {
+		_, err := client.GetSourceTokens(ctx, connect.NewRequest(req))
+		return connect.CodeOf(err)
+	}
+	file := &uiv1.GetSourceTokensRequest{Component: "etcd", Path: "a.go"}
+	if got := get(withErr(fmt.Errorf("tokens: %w", domain.ErrNotFound)), file); got != connect.CodeNotFound {
+		t.Errorf("not found: code = %v", got)
+	}
+	if got := get(withErr(fmt.Errorf("tokens: %w", domain.ErrInvalidPath)), file); got != connect.CodeInvalidArgument {
+		t.Errorf("invalid path: code = %v", got)
+	}
+	if got := get(withErr(nil), &uiv1.GetSourceTokensRequest{Path: "a.go"}); got != connect.CodeInvalidArgument {
+		t.Errorf("no component: code = %v", got)
+	}
+	if got := get(withErr(nil), &uiv1.GetSourceTokensRequest{Component: "etcd"}); got != connect.CodeInvalidArgument {
+		t.Errorf("no path: code = %v", got)
+	}
+	if got := get(newFixtureWith(t, nil).sourceClient(), file); got != connect.CodeFailedPrecondition {
+		t.Errorf("without sources: code = %v", got)
 	}
 }
