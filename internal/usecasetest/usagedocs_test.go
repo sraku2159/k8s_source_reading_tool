@@ -108,3 +108,25 @@ func TestUsageDocsFeatureGateAndFlag(t *testing.T) {
 		t.Errorf("Flag of a component not built: %v, want ErrNotFound", err)
 	}
 }
+
+// 本文は Markdown に直し、docs の中のリンクは docs: の形にする。
+func TestUsageDocsPage(t *testing.T) {
+	u, _, _ := newUsageDocs(t)
+	v := domain.KubeVersion{Major: 1, Minor: 36}
+	got, err := u.Page(testContext(t), v, "content/en/docs/concepts/workloads/pods/_index.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "A Pod runs containers. See [Pod lifecycle](docs:content/en/docs/concepts/workloads/pods/pod-lifecycle.md).\n"; got.Markdown != want {
+		t.Errorf("Markdown = %q, want %q", got.Markdown, want)
+	}
+	if got.Title != "Pods" || got.Link != "https://github.com/kubernetes/website/blob/"+usageDocsCommit+"/content/en/docs/concepts/workloads/pods/_index.md" {
+		t.Errorf("Page = title %q link %q", got.Title, got.Link)
+	}
+	if _, err := u.Page(testContext(t), v, "content/en/docs/missing.md"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Page of a missing page: %v, want ErrNotFound", err)
+	}
+	if _, err := u.Page(testContext(t), domain.KubeVersion{Major: 1, Minor: 99}, "content/en/docs/concepts/workloads/pods/_index.md"); err == nil {
+		t.Error("Page of a version without docs succeeded")
+	}
+}
