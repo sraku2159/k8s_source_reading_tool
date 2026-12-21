@@ -227,3 +227,15 @@ func (s *Store) LoadValues(_ context.Context, id domain.TraceID, step domain.Ste
 	}
 	return deepCopy(v), nil
 }
+
+// Delete は port.TraceStore を満たす。
+func (s *Store) Delete(_ context.Context, id domain.TraceID) error {
+	b := s.backend
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if _, err := b.get(id); err != nil {
+		return err
+	}
+	delete(b.traces, id)
+	return nil
+}

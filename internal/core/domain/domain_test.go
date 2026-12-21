@@ -177,15 +177,22 @@ func TestTraceFilterAndSummary(t *testing.T) {
 		Header: domain.TraceHeader{
 			Object:    domain.SubmittedObject{GVK: domain.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Deployment"}},
 			Source:    domain.ResolvedSource{Commit: "abc"},
+			Edits:     map[domain.ComponentName]domain.EditVersionID{"kube-scheduler": "v1"},
 			StartedAt: start,
 		},
 		Steps:  []domain.Step{{ID: "a"}},
 		Result: &domain.TraceResult{FinishedAt: start.Add(time.Second)},
 	}
 	s := tr.Summarize()
-	want := domain.TraceSummary{ID: "t1", Object: tr.Header.Object, Commit: "abc", StartedAt: start, FinishedAt: start.Add(time.Second), StepCount: 1, Finished: true}
-	if s != want {
+	want := domain.TraceSummary{ID: "t1", Object: tr.Header.Object, Commit: "abc", StartedAt: start, FinishedAt: start.Add(time.Second), StepCount: 1, Finished: true,
+		Edits: map[domain.ComponentName]domain.EditVersionID{"kube-scheduler": "v1"}}
+	if !reflect.DeepEqual(s, want) {
 		t.Errorf("Summarize = %+v, want %+v", s, want)
+	}
+	// 要約の Edits は見出しと別の map にし、書き換えても見出しに響かない。
+	s.Edits["kube-scheduler"] = "v2"
+	if tr.Header.Edits["kube-scheduler"] != "v1" {
+		t.Errorf("Summarize shares Edits with the header")
 	}
 	cases := []struct {
 		f    domain.TraceFilter

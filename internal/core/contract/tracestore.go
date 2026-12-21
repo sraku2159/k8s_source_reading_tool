@@ -263,6 +263,49 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 		expectErrorIs(t, f.Store.AppendLoss(ctx, id, losses[0]), domain.ErrTraceFinished, "AppendLoss after Finish")
 	})
 
+	t.Run("Delete", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		steps, values := sampleSteps()
+		finished, err := f.Store.Create(ctx, sampleHeader("Deployment", "c0ffee", 0))
+		must(t, err, "Create")
+		for i := range steps {
+			must(t, f.Store.AppendStep(ctx, finished, steps[i], values[i]), "AppendStep")
+		}
+		must(t, f.Store.AppendSnapshot(ctx, finished, domain.SnapshotMark{ID: "kaidoku-contract-snap-1", TakenAt: sampleTime(1)}), "AppendSnapshot")
+		must(t, f.Store.Finish(ctx, finished, sampleResult(steps)), "Finish")
+		recording, err := f.Store.Create(ctx, sampleHeader("Deployment", "c0ffee", 1))
+		must(t, err, "Create")
+		must(t, f.Store.AppendStep(ctx, recording, steps[0], values[0]), "AppendStep")
+		kept, err := f.Store.Create(ctx, sampleHeader("ReplicaSet", "c0ffee", 2))
+		must(t, err, "Create")
+
+		must(t, f.Store.Delete(ctx, finished), "Delete a finished trace")
+		// 記録の途中のトレースも消せ、消したあとは書き足せない。
+		must(t, f.Store.Delete(ctx, recording), "Delete a trace in progress")
+		expectErrorIs(t, f.Store.AppendStep(ctx, recording, steps[1], values[1]), domain.ErrNotFound, "AppendStep after Delete")
+		expectErrorIs(t, f.Store.Finish(ctx, recording, domain.TraceResult{FinishedAt: sampleTime(3)}), domain.ErrNotFound, "Finish after Delete")
+
+		for name, s := range map[string]port.TraceStore{"same instance": f.Store, "reopened": f.Reopen(t)} {
+			for _, id := range []domain.TraceID{finished, recording} {
+				_, err := s.Get(ctx, id)
+				expectErrorIs(t, err, domain.ErrNotFound, name+": Get a deleted trace")
+				_, err = s.LoadValues(ctx, id, steps[0].ID)
+				expectErrorIs(t, err, domain.ErrNotFound, name+": LoadValues of a deleted trace")
+			}
+			list, err := s.List(ctx, domain.TraceFilter{})
+			must(t, err, name+": List")
+			if len(list) != 1 || list[0].ID != kept {
+				t.Errorf("%s: List after Delete = %+v, want only %s", name, list, kept)
+			}
+		}
+		// 消していないトレースは、消したあとも書き足せる。
+		must(t, f.Store.AppendStep(ctx, kept, steps[0], values[0]), "AppendStep to a kept trace")
+
+		expectErrorIs(t, f.Store.Delete(ctx, finished), domain.ErrNotFound, "second Delete")
+		expectErrorIs(t, f.Store.Delete(ctx, "kaidoku-contract-unknown"), domain.ErrNotFound, "Delete an unknown trace")
+	})
+
 	t.Run("ListOrderAndFilter", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
