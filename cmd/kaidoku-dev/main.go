@@ -240,11 +240,6 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
-	// 起動時に読み込んだ値は、上で選んだ runtime から読む。
-	settings, err := usecase.NewComponentSettingsView(cluster, catalog, flagDocs, featureGates, runtime)
-	if err != nil {
-		return nil, err
-	}
 	objectTypes, err := objectTypeSources.Select(env, opts.use)
 	if err != nil {
 		return nil, err
@@ -269,6 +264,12 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		return nil, err
 	}
 	lines, err := editedProbeLines(parts.edits, browser)
+	if err != nil {
+		return nil, err
+	}
+	// 起動時に読み込んだ値は、上で選んだ runtime から読む。feature gate の定義の位置は、ソースコードの閲覧と同じ
+	// browser と版の置き場で、書き換えた版の中身の行に移す。
+	settings, err := usecase.NewComponentSettingsView(cluster, catalog, flagDocs, featureGates, runtime, usecase.WithSettingsEdits(browser, parts.edits))
 	if err != nil {
 		return nil, err
 	}

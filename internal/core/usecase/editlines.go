@@ -45,19 +45,56 @@ func originalContent(ctx context.Context, browser port.SourceBrowser, src domain
 
 // forwardPosition は、参照先 src のコミットのファイルの位置 p を、版 ver を重ねた中身の位置に移す（読む画面は版の
 // 中身でファイルを開くので、定義の位置もその行にする）。版で書き換えていないファイルの位置はそのまま返す。版で
-// 消した行なら ok が false。
+// 消した行なら ok が false。同じ版でいくつもの位置を移すときは、editedLineMaps を1つ作って forwardPosition を呼ぶ
+// （ファイルごとの LineMap を1回だけ作るため）。
 func forwardPosition(ctx context.Context, browser port.SourceBrowser, src domain.ResolvedSource, ver domain.EditVersion, p domain.Position) (domain.Position, bool, error) {
-	f, edited := ver.File(p.File)
-	if !edited {
-		return p, true, nil
-	}
-	lines, err := editedLineMap(ctx, browser, src, f)
-	if err != nil {
-		return domain.Position{}, false, err
-	}
-	line, ok := lines.Forward(p.Line)
+	lines := editedLineMaps{browser: browser, src: src, ver: ver}
+	return lines.forwardPosition(ctx, p)
+}
+
+// editedLineMaps は、1回の問い合わせのあいだ、版で書き換えたファイルの LineMap を作って覚えておく。
+// 版で書き換えていないファイルの行は、そのまま返す。列（Column）は移さない（書き換えた行は対応させないので、
+// 対応する行の中身は前と後で同じ）。
+type editedLineMaps struct {
+	browser port.SourceBrowser
+	src     domain.ResolvedSource
+	ver     domain.EditVersion
+	maps    map[string]domain.LineMap
+}
+
+func (m *editedLineMaps) backward(ctx context.Context, p string, line int) (int, bool, error) {
+	return m.move(ctx, p, line, domain.LineMap.Backward)
+}
+
+func (m *editedLineMaps) forward(ctx context.Context, p string, line int) (int, bool, error) {
+	return m.move(ctx, p, line, domain.LineMap.Forward)
+}
+
+func (m *editedLineMaps) move(ctx context.Context, p string, line int, by func(domain.LineMap, int) (int, bool)) (int, bool, error) {
+	f, ok := m.ver.File(p)
 	if !ok {
-		return domain.Position{}, false, nil
+		return line, true, nil
+	}
+	lm, ok := m.maps[p]
+	if !ok {
+		var err error
+		if lm, err = editedLineMap(ctx, m.browser, m.src, f); err != nil {
+			return 0, false, err
+		}
+		if m.maps == nil {
+			m.maps = map[string]domain.LineMap{}
+		}
+		m.maps[p] = lm
+	}
+	moved, ok := by(lm, line)
+	return moved, ok, nil
+}
+
+// forwardPosition は、コミットの位置 p を版の中身の位置に移す。版で消した行なら ok が false。
+func (m *editedLineMaps) forwardPosition(ctx context.Context, p domain.Position) (domain.Position, bool, error) {
+	line, ok, err := m.forward(ctx, p.File, p.Line)
+	if err != nil || !ok {
+		return domain.Position{}, false, err
 	}
 	p.Line = line
 	return p, true, nil
