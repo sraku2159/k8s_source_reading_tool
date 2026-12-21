@@ -32,6 +32,9 @@ import { ManifestForm } from "./ManifestForm";
 import { canScale } from "./scale";
 import { ScaleForm } from "./ScaleForm";
 import { canLeaveYamlStep, clampStep, lastStep, recordingModes, submitSteps, type RecordingMode } from "./steps";
+import { CaptureSpaceNotice } from "../capture/CaptureSpaceNotice";
+import { shortComponents } from "../capture/captureSpace";
+import { type CaptureSpace, useCaptureSpace } from "../capture/useCaptureSpace";
 import { SubmissionView } from "./SubmissionView";
 import { kindKey, kindLabel, kindOfManifest, operations, type Operation } from "./submit";
 import { useKindTemplate, type KindTemplate } from "./useKindTemplate";
@@ -64,6 +67,7 @@ export function SubmitPage() {
   const [step, setStep] = useState(0);
   const { template, load } = useKindTemplate(setManifest);
   const { submission, submit } = useSubmission(goalId);
+  const captureSpace = useCaptureSpace(goalId);
   const recording = useRecording({ active: selected !== undefined || submission.state !== "idle" });
   const measurement = useOverheadMeasurement();
   const recordingBusy = recording.status.state === "recording";
@@ -71,9 +75,12 @@ export function SubmitPage() {
   const busy = recordingBusy || measurement.status.state === "running";
   // 送信で記録が始まるので、送信が終わったらすぐ読み直す（間隔を待たずに送信を待たせ、トレースへのリンクを出す）。
   const refreshRecording = useEffectEvent(recording.refresh);
+  // 送信で消したり取ったりするので、スナップショットの空きの見積もりも読み直す。
+  const reloadCaptureSpace = useEffectEvent(captureSpace.reload);
   useEffect(() => {
     if (submission.state === "done") {
       refreshRecording();
+      reloadCaptureSpace();
     }
   }, [submission]);
   const yamlDone = canLeaveYamlStep(selected !== undefined, manifest);
@@ -136,6 +143,7 @@ export function SubmitPage() {
               submission={submission}
               submit={submit}
               recording={recording}
+              captureSpace={captureSpace.space}
             />
           )}
         </Stepper.Step>
@@ -276,6 +284,7 @@ function SendStep({
   submission,
   submit,
   recording,
+  captureSpace,
 }: {
   selected: ObjectKind | undefined;
   manifest: string;
@@ -283,13 +292,16 @@ function SendStep({
   onOperationChange: (op: Operation) => void;
   busy: boolean;
   submission: Submission;
-  submit: (operation: Operation, manifest: string, withoutRecording?: boolean) => void;
+  submit: (operation: Operation, manifest: string, withoutRecording?: boolean, evictCaptures?: boolean) => void;
   recording: ReturnType<typeof useRecording>;
+  captureSpace: CaptureSpace;
 }) {
   const sending = submission.state === "submitting";
+  // 空きが足りないと警告を出したときは、そのまま送ると、記録を始める直前に古いスナップショットを消す。
+  const evict = captureSpace.state === "loaded" && shortComponents(captureSpace.components).length > 0;
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    submit(operation, manifest);
+    submit(operation, manifest, false, evict);
   };
   return (
     <Stack gap="md">
@@ -310,8 +322,13 @@ function SendStep({
           </Stack>
         </form>
       </Paper>
+      <CaptureSpaceNotice space={captureSpace} />
       {selected && canScale(selected) ? (
-        <ScaleForm manifest={manifest} disabled={busy || sending} onScale={(patch) => submit("patch", patch)} />
+        <ScaleForm
+          manifest={manifest}
+          disabled={busy || sending}
+          onScale={(patch) => submit("patch", patch, false, evict)}
+        />
       ) : null}
       <SubmissionView
         submission={submission}

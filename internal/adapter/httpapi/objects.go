@@ -26,6 +26,8 @@ type objectService struct {
 	// goals は、goal_id を添えて送信したとき、記録したトレースを足すゴールの操作。nil なら goal_id を添えると
 	// failed_precondition。
 	goals GoalTraces
+	// space は、evict_captures を添えて送信したとき、記録を始める直前に古いスナップショットを消す。nil なら消さない。
+	space CaptureSpace
 }
 
 var _ uiv1connect.ObjectServiceHandler = objectService{}
@@ -73,7 +75,12 @@ func (o objectService) SubmitObject(ctx context.Context, req *connect.Request[ui
 	}
 	// デフォルトでは、記録を始められなければ送信しない。without_recording なら記録を始めずに送信する
 	// （docs/decisions/0020-submit-when-recording-fails.md）。
+	var evicted []string
 	if !req.Msg.GetWithoutRecording() {
+		// 記録を始めるなら、その直前に、空きが足りないコンポーネントで古いスナップショットを消す（docs/decisions/0033-capture-space.md）。
+		if evicted, err = evictBeforeRecording(ctx, o.recording, o.space, req.Msg.GetEvictCaptures(), goal); err != nil {
+			return nil, toConnectError(err)
+		}
 		if err := startRecordingFor(ctx, o.recording, obj, op); err != nil {
 			return nil, recordingStartError(err)
 		}
@@ -92,6 +99,7 @@ func (o objectService) SubmitObject(ctx context.Context, req *connect.Request[ui
 		Name:            obj.Name,
 		Uid:             res.UID,
 		ResourceVersion: res.ResourceVersion,
+		EvictedCaptures: evicted,
 	}), nil
 }
 

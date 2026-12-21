@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiProvider } from "../../api/ApiProvider";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import {
+  CaptureSizeSource,
   RecordingFailureReason,
   RecordingStartFailureSchema,
   type GetKindRequest,
@@ -298,6 +299,88 @@ describe("SubmitPage", () => {
     expect(values).toEqual(["v1 Pod", "default", "web", "0b9a-uid", "42"]);
     const toTraces = within(result).getByRole("link", { name: "この種類のトレースを見る" });
     expect(toTraces.getAttribute("href")).toBe("/traces?kind=Pod");
+  });
+
+  it("warns when the snapshot space is short, lists what it deletes, and asks the backend to delete them on submit", async () => {
+    const fake = fakeObjects({
+      submitObject: (req) => {
+        fake.submitRequests.push(req);
+        return { name: "web", evictedCaptures: ["c-old"] };
+      },
+    });
+    const mib = 1024n ** 2n;
+    renderPage({
+      objects: fake.objects,
+      captures: {
+        estimateCaptureSpace: () => ({
+          components: [
+            {
+              component: "kube-controller-manager",
+              budget: 100n * mib,
+              used: 90n * mib,
+              free: 10n * mib,
+              upper: 30n * mib,
+              short: true,
+              evict: [
+                {
+                  id: "c-old",
+                  component: "kube-controller-manager",
+                  function: "pkg.syncDeployment",
+                  diskUsage: 30n * mib,
+                },
+              ],
+            },
+          ],
+          functions: [
+            {
+              component: "kube-controller-manager",
+              function: "pkg.syncDeployment",
+              sizeMax: 10n * mib,
+              sizeMean: 8n * mib,
+              sizeSamples: 4,
+              sizeSource: CaptureSizeSource.COMPONENT,
+              limit: 3,
+              processes: 1,
+              upper: 30n * mib,
+            },
+          ],
+        }),
+      },
+    });
+    await choose("v1 Pod");
+    await act(async () => {});
+    fireEvent.change(editor(), { target: { value: "apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\n" } });
+    toSendStep();
+    const warning = await screen.findByLabelText("スナップショットの空きの警告");
+    expect(
+      within(warning).getByRole("list", { name: "kube-controller-manager で消すスナップショット" }).textContent,
+    ).toContain("c-old");
+    expect(within(warning).getByLabelText("関数ごとの見積もり").textContent).toContain(
+      "U は 10.0 MiB × 3 回 × 1 プロセス = 30.0 MiB",
+    );
+    expect(within(warning).getByLabelText("関数ごとの見積もり").textContent).toContain(
+      "これまでの記録がないので出せません",
+    );
+
+    fireEvent.click(sendButton());
+    const result = await screen.findByRole("region", { name: "送信の結果" });
+    expect(fake.submitRequests).toMatchObject([{ evictCaptures: true }]);
+    expect(within(result).getByLabelText("上限のため消したスナップショット").textContent).toContain(
+      "1 個消しました（c-old）",
+    );
+  });
+
+  it("does not ask the backend to delete snapshots when the space is enough", async () => {
+    const fake = fakeObjects();
+    renderPage({ objects: fake.objects });
+    await choose("v1 Pod");
+    await act(async () => {});
+    fireEvent.change(editor(), { target: { value: "apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\n" } });
+    toSendStep();
+    fireEvent.click(sendButton());
+    await screen.findByRole("region", { name: "送信の結果" });
+    expect(fake.submitRequests).toMatchObject([{ evictCaptures: false }]);
+    expect(screen.queryByLabelText("スナップショットの空きの警告")).toBeNull();
   });
 
   it("submits as create unless another operation is chosen, and can delete", async () => {

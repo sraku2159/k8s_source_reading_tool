@@ -148,6 +148,11 @@ service CaptureService {
   // LoadCaptureValue は、まだ開いていない値（common.v1.Value の ref）の中身を開く。ref が空なら invalid_argument、
   // 知らない ref は not_found を返す。ほかの誤りは ListCaptureGoroutines と同じ。
   rpc LoadCaptureValue(LoadCaptureValueRequest) returns (LoadCaptureValueResponse);
+  // EstimateCaptureSpace は、次の記録で要るスナップショットの量を見積もり、空きが足りないコンポーネントでは、そのまま
+  // 始めたら消すスナップショットを返す（docs/decisions/0033-capture-space.md）。何も消さない。次の記録で取り付ける
+  // プロセスは、いま動いているコンポーネントから決める。知らないゴールには not_found を返す。スナップショットの操作を
+  // 組み立てていなければ（ListCaptures と同じく）空を返す。
+  rpc EstimateCaptureSpace(EstimateCaptureSpaceRequest) returns (EstimateCaptureSpaceResponse);
 }
 
 // BreakpointService は、コンポーネントをまたいでブレークポイントを置き、外し、止まったコンポーネントのスタックと値を見て、
@@ -546,6 +551,10 @@ message SubmitObjectRequest {
   // 記録の途中のトレースを足す。記録しなかったとき（without_recording で、記録の途中でもないとき）は足さない。
   // 知らないゴールには、記録も送信もせずに not_found を返す。
   string goal_id = 4;
+  // evict_captures が true なら、記録を始める直前に、空きが足りないコンポーネントで、ゴールに結んでいない、記録の途中でも
+  // ないスナップショットを古いものから、見積もりの上限 U に足りるまで消す（CaptureService.EstimateCaptureSpace の evict。
+  // docs/decisions/0033-capture-space.md）。記録を始めないとき（記録の途中、without_recording）は消さない。
+  bool evict_captures = 5;
 }
 message SubmitObjectResponse {
   ObjectKind kind = 1;
@@ -554,6 +563,8 @@ message SubmitObjectResponse {
   string uid = 4;
   // resource_version は、操作のあとの resourceVersion。
   string resource_version = 5;
+  // evicted_captures は、evict_captures で記録の前に消したスナップショットの ID。
+  repeated string evicted_captures = 6;
 }
 
 // RecordingStartFailure は、記録を始められなかった理由。SubmitObject が failed_precondition の誤りの詳細で返す。
@@ -617,9 +628,13 @@ message StartRecordingRequest {
   // goal_id は、始めたトレースを足すゴールの ID。空ならどのゴールにも足さない。知らないゴールには、記録を始めずに
   // not_found を返す。
   string goal_id = 1;
+  // evict_captures は SubmitObjectRequest.evict_captures と同じ。
+  bool evict_captures = 2;
 }
 message StartRecordingResponse {
   string trace_id = 1;
+  // evicted_captures は、evict_captures で記録の前に消したスナップショットの ID。
+  repeated string evicted_captures = 2;
 }
 
 message StopRecordingRequest {}
@@ -935,6 +950,72 @@ message DeleteCaptureRequest {
   string id = 1;
 }
 message DeleteCaptureResponse {}
+
+message EstimateCaptureSpaceRequest {
+  // goal_id は次の記録を結ぶゴール。空でなければ、回数の平均（E[K_f]）をこのゴールに結んだトレースだけで数える。
+  string goal_id = 1;
+}
+message EstimateCaptureSpaceResponse {
+  // components は、詳しく記録する関数があるコンポーネントごとの空き。コンポーネントの名前の順。
+  repeated CaptureSpaceComponent components = 1;
+  // functions は、詳しく記録する関数ごとの見積もり（警告の関数ごとの行）。コンポーネントと関数の名前の順。
+  repeated CaptureSpaceFunction functions = 2;
+}
+
+// CaptureSizeSource は、スナップショット1つの大きさ（M̂(c)、M̄(c)）をどのスナップショットから出したか。
+enum CaptureSizeSource {
+  // スナップショットが1つも残っておらず、大きさが分からない。その関数は upper と expected に入れない。
+  CAPTURE_SIZE_SOURCE_UNSPECIFIED = 0;
+  // 同じコンポーネントで取ったスナップショットから出した。
+  CAPTURE_SIZE_SOURCE_COMPONENT = 1;
+  // 同じコンポーネントのものがなく、ほかのコンポーネントのスナップショットで代えた。
+  CAPTURE_SIZE_SOURCE_OTHER_COMPONENTS = 2;
+}
+
+// CaptureSpaceFunction は、詳しく記録する関数1つの見積もり（usecase.CaptureFunctionEstimate）。
+message CaptureSpaceFunction {
+  string component = 1;
+  string function = 2;
+  // size_max は M̂(c)（新しいスナップショットの大きさの最大）、size_mean は M̄(c)（平均）、size_samples は出すのに使った
+  // スナップショットの数。どれもバイトで、size_source が UNSPECIFIED なら 0。
+  int64 size_max = 3;
+  int64 size_mean = 4;
+  int32 size_samples = 5;
+  CaptureSizeSource size_source = 6;
+  // limit は N_f（スナップショットを取る回数）、processes は P(c)（取り付けるプロセスの数）。
+  int32 limit = 7;
+  int32 processes = 8;
+  // upper は M̂(c) × N_f × P(c)（バイト）。
+  int64 upper = 9;
+  // has_expected が true のときだけ、expected_hits（E[K_f]）と expected（M̄(c) × E[K_f]、バイト）を使う。
+  // samples は E[K_f] を数えた過去の記録の数、same_goal はゴールに結んだトレースだけで数えたこと。
+  bool has_expected = 10;
+  int32 samples = 11;
+  bool same_goal = 12;
+  double expected_hits = 13;
+  int64 expected = 14;
+}
+
+// CaptureSpaceComponent は、コンポーネント1つの空き（usecase.CaptureComponentEstimate）。大きさはどれもバイト。
+message CaptureSpaceComponent {
+  string component = 1;
+  // budget はこのコンポーネントの上限、used はいま残しているスナップショットの大きさの合計、free は budget − used。
+  int64 budget = 2;
+  int64 used = 3;
+  int64 free = 4;
+  // upper は U、expected は E（has_expected が true のときだけ使う）。
+  int64 upper = 5;
+  bool has_expected = 6;
+  int64 expected = 7;
+  // unknown_size は、大きさが分からず upper に入れなかった関数があること。
+  bool unknown_size = 8;
+  // short は、空きが U に足りないこと（記録を始める画面で警告を出す）。
+  bool short = 9;
+  // evict は、そのまま始めたら消すスナップショット（取った時刻の古いものから）。short が false なら空。
+  repeated Capture evict = 10;
+  // shortfall は、消せるものを全部消しても U に足りない分。
+  int64 shortfall = 11;
+}
 
 // Capture は、詳しく記録する関数の入口で取ったスナップショット（domain.Capture）の目録の1行。
 message Capture {

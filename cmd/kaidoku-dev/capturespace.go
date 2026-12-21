@@ -1,0 +1,48 @@
+package main
+
+import (
+	"context"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+)
+
+// newCaptureSpace は、次の記録で要るスナップショットの量の見積もりと、記録を始める直前に古いものから消す操作
+// （docs/decisions/0033-capture-space.md）を組み立てる。captures が nil なら（関数の入口でスナップショットを取らない起動）
+// 組み立てず nil を返す。上限は記録（usecase.Recorder）と同じデフォルト（usecase.DefaultCaptureBudget）。
+// nil の *usecase.CaptureSpace を interface に入れないよう、httpapi の型で返す。
+func newCaptureSpace(captures port.CaptureStore, traces port.TraceStore, goals *usecase.Goals, detailed usecase.DetailedFunctionLister, cluster *usecase.Cluster) (httpapi.CaptureSpace, error) {
+	if captures == nil {
+		return nil, nil
+	}
+	space, err := usecase.NewCaptureSpace(usecase.CaptureSpaceConfig{Captures: captures, Traces: traces, Goals: goals, Detailed: detailed})
+	if err != nil {
+		return nil, err
+	}
+	return clusterCaptureSpace{space: space, cluster: cluster}, nil
+}
+
+// clusterCaptureSpace は httpapi.CaptureSpace を満たす。次の記録で取り付けるプロセスを、記録を始めるときと同じく
+// Cluster.Targets から決める。
+type clusterCaptureSpace struct {
+	space   *usecase.CaptureSpace
+	cluster *usecase.Cluster
+}
+
+func (s clusterCaptureSpace) Estimate(ctx context.Context, goal domain.GoalID) (usecase.CaptureSpaceEstimate, error) {
+	return s.space.Estimate(ctx, s.request(goal))
+}
+
+func (s clusterCaptureSpace) Evict(ctx context.Context, goal domain.GoalID) (usecase.EvictResult, error) {
+	return s.space.Evict(ctx, s.request(goal))
+}
+
+func (s clusterCaptureSpace) request(goal domain.GoalID) usecase.CaptureSpaceRequest {
+	var processes []domain.Process
+	for _, t := range s.cluster.Targets() {
+		processes = append(processes, t.Process)
+	}
+	return usecase.CaptureSpaceRequest{Processes: processes, Goal: goal}
+}

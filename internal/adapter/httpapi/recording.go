@@ -27,13 +27,18 @@ type Recording interface {
 var errNoRecording = fmt.Errorf("recording is not configured: %w", domain.ErrNotReady)
 
 // StartRecording は uiv1connect.TraceServiceHandler を満たす。
-// goal_id を添えると、記録を始める前にゴールがあるかを確かめ、始めたトレースをそのゴールに足す。
+// goal_id を添えると、記録を始める前にゴールがあるかを確かめ、始めたトレースをそのゴールに足す。evict_captures を添えると、
+// 記録を始める直前に、空きが足りないコンポーネントで古いスナップショットを消す（docs/decisions/0033-capture-space.md）。
 func (t traceService) StartRecording(ctx context.Context, req *connect.Request[uiv1.StartRecordingRequest]) (*connect.Response[uiv1.StartRecordingResponse], error) {
 	if t.recording == nil {
 		return nil, toConnectError(errNoRecording)
 	}
 	goal := domain.GoalID(req.Msg.GetGoalId())
 	if err := checkGoal(ctx, t.goals, goal); err != nil {
+		return nil, toConnectError(err)
+	}
+	evicted, err := evictBeforeRecording(ctx, t.recording, t.space, req.Msg.GetEvictCaptures(), goal)
+	if err != nil {
 		return nil, toConnectError(err)
 	}
 	id, err := t.recording.Start(ctx, domain.SubmittedObject{})
@@ -43,7 +48,7 @@ func (t traceService) StartRecording(ctx context.Context, req *connect.Request[u
 	if err := addTrace(ctx, t.goals, goal, id); err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&uiv1.StartRecordingResponse{TraceId: string(id)}), nil
+	return connect.NewResponse(&uiv1.StartRecordingResponse{TraceId: string(id), EvictedCaptures: evicted}), nil
 }
 
 // StopRecording は uiv1connect.TraceServiceHandler を満たす。

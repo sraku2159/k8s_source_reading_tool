@@ -1,0 +1,181 @@
+import { Alert, Code, List, Paper, Stack, Table, Text } from "@mantine/core";
+import type { CaptureSpaceComponent, CaptureSpaceFunction } from "../../gen/ui/v1/ui_pb";
+import { formatBytes } from "../snapshot/snapshots";
+import { shortFunction } from "../trace/stepFlow";
+import { formatDateTime } from "../trace/traceView";
+import {
+  captureSpaceCaveats,
+  captureSpaceFormula,
+  captureSpaceTerms,
+  describeSizeSource,
+  expectedTerms,
+  shortComponents,
+  upperTerms,
+} from "./captureSpace";
+import type { CaptureSpace } from "./useCaptureSpace";
+
+/**
+ * 記録を始める画面に出す、関数の入口のスナップショットの空きの見積もり（docs/decisions/0033-capture-space.md）。
+ * 詳しく記録する関数がなければ何も出さない。空きが足りないコンポーネントがあれば警告にし、そのまま送ると消える
+ * スナップショットの一覧を出す。どちらのときも、見積もりの式と、入った値を関数ごとに出す。
+ */
+export function CaptureSpaceNotice({ space }: { space: CaptureSpace }) {
+  switch (space.state) {
+    case "loading":
+      return null;
+    case "failed":
+      return (
+        <Alert color="danger" aria-label="スナップショットの空きの見積もりの失敗">
+          {space.message}
+        </Alert>
+      );
+    case "loaded":
+      if (space.functions.length === 0) {
+        return null;
+      }
+      return <Estimate components={space.components} functions={space.functions} />;
+  }
+}
+
+function Estimate({
+  components,
+  functions,
+}: {
+  components: CaptureSpaceComponent[];
+  functions: CaptureSpaceFunction[];
+}) {
+  const short = shortComponents(components);
+  const body = (
+    <Stack gap="sm">
+      {short.length > 0 ? (
+        <Text size="sm">
+          詳しく記録する関数のスナップショットを置く場所の空きが足りません。このまま送ると、記録を始める前に、ゴールに結んでいない古いスナップショットから順に、空きが上限
+          U に届くまで消します。消すのは下の一覧のものです。
+        </Text>
+      ) : (
+        <Text size="sm">詳しく記録する関数のスナップショットを置く場所の空きは足りています。</Text>
+      )}
+      {short.map((c) => (
+        <EvictList key={c.component} component={c} />
+      ))}
+      <ComponentTable components={components} />
+      <Formula functions={functions} />
+    </Stack>
+  );
+  if (short.length > 0) {
+    return (
+      <Alert color="warning" title="スナップショットの空きが足りません" aria-label="スナップショットの空きの警告">
+        {body}
+      </Alert>
+    );
+  }
+  return (
+    <Paper component="section" aria-label="スナップショットの空き" withBorder p="sm" radius="sm">
+      {body}
+    </Paper>
+  );
+}
+
+/** コンポーネント c で、そのまま送ると消えるスナップショットと、消しても足りない分。 */
+function EvictList({ component: c }: { component: CaptureSpaceComponent }) {
+  return (
+    <Stack gap={4}>
+      <Text size="sm" fw={600}>
+        {c.component} で消すスナップショット（{c.evict.length} 個）
+      </Text>
+      {c.evict.length > 0 ? (
+        <List size="sm" aria-label={`${c.component} で消すスナップショット`}>
+          {c.evict.map((x) => (
+            <List.Item key={x.id}>
+              <Code>{x.id}</Code>（<time>{formatDateTime(x.at)}</time>、{shortFunction(x.function)}、
+              {formatBytes(x.diskUsage)}）
+            </List.Item>
+          ))}
+        </List>
+      ) : null}
+      {c.shortfall > 0n ? (
+        <Text size="sm">
+          消せるものを全部消しても {formatBytes(c.shortfall)}{" "}
+          足りません。ゴールに結んだスナップショットと、記録中のスナップショットは消しません。空きがなくなると、記録の途中からスナップショットを取りません。
+        </Text>
+      ) : null}
+    </Stack>
+  );
+}
+
+/** コンポーネントごとの空きと、上限 U、期待値 E。 */
+function ComponentTable({ components }: { components: CaptureSpaceComponent[] }) {
+  return (
+    <Table aria-label="コンポーネントごとのスナップショットの空き" fz="sm" withTableBorder>
+      <Table.Thead>
+        <Table.Tr>
+          <Table.Th>コンポーネント</Table.Th>
+          <Table.Th>使っている量 / 上限</Table.Th>
+          <Table.Th>空き</Table.Th>
+          <Table.Th>多くてもこれ以下（U）</Table.Th>
+          <Table.Th>たぶんこのくらい（E）</Table.Th>
+        </Table.Tr>
+      </Table.Thead>
+      <Table.Tbody>
+        {components.map((c) => (
+          <Table.Tr key={c.component}>
+            <Table.Td>{c.component}</Table.Td>
+            <Table.Td>
+              {formatBytes(c.used)} / {formatBytes(c.budget)}
+            </Table.Td>
+            <Table.Td>{formatBytes(c.free > 0n ? c.free : 0n)}</Table.Td>
+            <Table.Td>
+              {formatBytes(c.upper)}
+              {c.unknownSize ? "（見積もれない関数を除く）" : ""}
+            </Table.Td>
+            <Table.Td>{c.hasExpected ? formatBytes(c.expected) : "出せません"}</Table.Td>
+          </Table.Tr>
+        ))}
+      </Table.Tbody>
+    </Table>
+  );
+}
+
+/** 見積もりの式、値の意味、関数ごとに入った値、外れやすい場面。 */
+function Formula({ functions }: { functions: CaptureSpaceFunction[] }) {
+  return (
+    <Stack gap={4} aria-label="見積もりの式">
+      <Text size="sm" fw={600}>
+        見積もりの式
+      </Text>
+      {captureSpaceFormula.map((f) => (
+        <Code key={f} block>
+          {f}
+        </Code>
+      ))}
+      <List size="sm" aria-label="式の値の意味">
+        {captureSpaceTerms.map((t) => (
+          <List.Item key={t.term}>
+            <Code>{t.term}</Code>: {t.meaning}
+          </List.Item>
+        ))}
+      </List>
+      <Text size="sm">
+        空きが U より少ないと警告し、そのまま送ると、空きが U
+        に届くまで消します。新しい記録でスナップショットを取れなくなるほうが、古いものが消えるより困るためです。
+      </Text>
+      <List size="sm" aria-label="関数ごとの見積もり">
+        {functions.map((f) => (
+          <List.Item key={`${f.component}/${f.function}`}>
+            {f.component} の <Code title={f.function}>{shortFunction(f.function)}</Code>: 大きさは
+            {describeSizeSource(f)}
+            {upperTerms(f) ? `。U は ${upperTerms(f)}` : ""}。E は {expectedTerms(f)}。
+          </List.Item>
+        ))}
+      </List>
+      <Text size="sm" fw={600}>
+        外れやすい場面
+      </Text>
+      <List size="sm" aria-label="見積もりが外れやすい場面">
+        {captureSpaceCaveats.map((c) => (
+          <List.Item key={c}>{c}</List.Item>
+        ))}
+      </List>
+    </Stack>
+  );
+}

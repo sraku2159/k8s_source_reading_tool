@@ -337,6 +337,10 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	captureSpace, err := newCaptureSpace(opts.captures, traces, goals, detailed, cluster)
+	if err != nil {
+		return nil, err
+	}
 	relay, err := cluster.RelayStates(ctx)
 	if err != nil {
 		return nil, err
@@ -381,6 +385,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		Goals: goals,
 		// ゴールに結んだトレースに付いた、関数の入口で取ったスナップショット（0031）。opts.captures が nil なら nil。
 		GoalCaptures: goalCaptures,
+		CaptureSpace: captureSpace,
 		// 今のゴールを開くとブレークポイントを置き直す（0031 の案B）。ブレークポイントを使えないときは nil。
 		CurrentGoal: currentGoal,
 		// 観測する箇所の一覧と、足す・外す・戻す（#399）。記録を組み立てないときは nil。

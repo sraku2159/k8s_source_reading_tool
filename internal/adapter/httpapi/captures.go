@@ -25,6 +25,8 @@ type captureService struct {
 	goals GoalCaptures
 	// views は、開いたスナップショット。store が nil でなければ nil でない。
 	views *openViews[domain.CaptureID]
+	// space は、次の記録で要る量の見積もり。nil なら EstimateCaptureSpace は failed_precondition を返す。
+	space CaptureSpace
 }
 
 var _ uiv1connect.CaptureServiceHandler = captureService{}
@@ -33,11 +35,12 @@ var errNoCaptures = fmt.Errorf("captures are not configured: %w", domain.ErrNotR
 
 // newCaptureService は、store を使う captureService を返す。goal_id を添えた一覧は goals に任せる。開いたスナップショットは、
 // どの要求にも使われないまま idle が過ぎるか、消すか、closeAll で閉じる。
-func newCaptureService(store port.CaptureStore, goals GoalCaptures, idle time.Duration) captureService {
+// 見積もりは space に任せる。
+func newCaptureService(store port.CaptureStore, goals GoalCaptures, space CaptureSpace, idle time.Duration) captureService {
 	if store == nil {
 		return captureService{}
 	}
-	return captureService{store: store, goals: goals, views: newOpenViews(store.Open, idle)}
+	return captureService{store: store, goals: goals, space: space, views: newOpenViews(store.Open, idle)}
 }
 
 // ListCaptures は uiv1connect.CaptureServiceHandler を満たす。goal_id を添えると、そのゴールに結んだトレースに付いたもの

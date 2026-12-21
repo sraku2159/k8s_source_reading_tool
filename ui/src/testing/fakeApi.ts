@@ -78,6 +78,7 @@ const emptyCaptures: ServiceImpl<typeof CaptureService> = {
   listCaptureGoroutines: () => ({}),
   getCaptureStack: () => ({}),
   loadCaptureValue: () => ({}),
+  estimateCaptureSpace: () => ({}),
 };
 
 const emptySnapshots: ServiceImpl<typeof SnapshotService> = {

@@ -98,6 +98,12 @@ function SubmitResult({
             記録なしで送ったので、この送信のトレースはありません。
           </Text>
         ) : null}
+        {result.evictedCaptures.length > 0 ? (
+          <Text size="sm" aria-label="上限のため消したスナップショット">
+            スナップショットの空きが足りなかったので、記録を始める前に、ゴールに結んでいない古いスナップショットを{" "}
+            {result.evictedCaptures.length} 個消しました（{result.evictedCaptures.join("、")}）。
+          </Text>
+        ) : null}
         <FactList
           monospace
           facts={[
