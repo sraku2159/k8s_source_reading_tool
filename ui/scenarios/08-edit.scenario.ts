@@ -196,6 +196,16 @@ async function editAndRebuild(page: Page, request: APIRequestContext, suffix: st
         hasText: `default/${name}`,
       }),
   ).not.toHaveCount(0, { timeout: 2 * 60_000 });
+
+  // 5. 書き換えの版のタブで、トレースを取った版の中にこの版があり、2つ目のトレースへのリンクが付いている（ADR 0029 の案3）。
+  await page.goto(`/components/${kcm}/edits`);
+  const traced = page.getByRole("region", { name: "トレースを取った版" });
+  const card = traced.getByRole("article").filter({ hasText: note });
+  await expect(card).toHaveCount(1);
+  await expect(card.getByRole("link", { name: new RegExp(`/${name}$`) })).toHaveAttribute(
+    "href",
+    `/traces/${encodeURIComponent(secondTrace)}`,
+  );
   return savedId;
 }
 

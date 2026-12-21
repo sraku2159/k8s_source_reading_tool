@@ -7,6 +7,7 @@ export const componentPages: readonly { to: string; label: string; end?: boolean
   { to: "feature-gates", label: "feature gate" },
   { to: "source", label: "参照先" },
   { to: "code", label: "ソースコード" },
+  { to: "edits", label: "書き換えの版" },
   { to: "probes", label: "観測する箇所" },
   { to: "logs", label: "ログ" },
 ];

@@ -97,6 +97,7 @@ func traceSummaryToProto(s domain.TraceSummary) (*uiv1.TraceSummary, error) {
 		FinishedAt: commonproto.TimeToProto(s.FinishedAt),
 		StepCount:  int32(s.StepCount),
 		Finished:   s.Finished,
+		Edits:      traceproto.EditsToProto(s.Edits),
 	}, nil
 }
 
