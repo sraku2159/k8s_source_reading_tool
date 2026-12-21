@@ -1,4 +1,5 @@
 // 全体図からコンポーネントのページに入り、各ページを順に開けることを確かめる（手順3の画面の通り道）。
+// 全体図のノードを押すと、ページを移らずに右のパネルに要約が出て、パネルのリンクから各ページへ進む（#712）。
 import { expect, test } from "@playwright/test";
 import { collectErrors, openAt } from "./support";
 
@@ -9,7 +10,19 @@ test("全体図からコンポーネントのページに入り、タブを順�
     await expect(page.getByRole("link", { name: new RegExp(`^${name}`) })).toBeVisible();
   }
 
+  // ノードを押すと、ページを移らずに右のパネルに要約が出る。開いているコンポーネントは URL のクエリに持つ。
   await page.getByRole("link", { name: /^kube-controller-manager/ }).click();
+  const panel = page.getByRole("dialog", { name: "kube-controller-manager" });
+  await expect(panel).toBeVisible();
+  await expect(page).toHaveURL(/component=kube-controller-manager/);
+  await expect(page.getByRole("navigation", { name: "ゴール" })).toContainText("クラスタの様子を見る");
+
+  // パネルの「設定値」から、コンポーネントのページに移る。
+  await panel
+    .getByRole("navigation", { name: "kube-controller-manager のページ" })
+    .getByRole("link", { name: "設定値" })
+    .click();
+  await expect(panel).toBeHidden();
   const nav = page.getByRole("navigation", { name: "コンポーネントのページ" });
   await expect(nav).toBeVisible();
   await expect(page.getByRole("row", { name: /^--v Level/ })).toBeVisible();
@@ -33,19 +46,25 @@ test("全体図からコンポーネントのページに入り、タブを順�
   expect(errors).toEqual([]);
 });
 
-test("上の案内からほかのページに移れる", async ({ page }) => {
+// ブレークポイントとスナップショットは、ゴールのページと読む画面の横のパネルから使うので、メニューにはない（#699）。
+test("左のメニューからほかのページに移れる", async ({ page }) => {
   const errors = collectErrors(page);
   await openAt(page, "/");
+  const menu = page.getByRole("navigation", { name: "ページ" });
   const pages: [string, RegExp][] = [
+    ["ゴールの一覧", /ゴールを選ぶ/],
     ["データの送信", /データを送る/],
     ["トレース", /読むトレースを選ぶ/],
-    ["スナップショット", /スナップショットを選ぶ/],
-    ["ブレークポイント", /ブレークポイントを置く/],
     ["詳しく記録する関数", /詳しく記録する関数を選ぶ/],
+    ["全体図", /クラスタの様子を見る/],
   ];
   for (const [link, goal] of pages) {
-    await page.getByRole("link", { name: link, exact: true }).first().click();
+    await menu.getByRole("link", { name: link, exact: true }).click();
     await expect(page.getByRole("navigation", { name: "ゴール" })).toContainText(goal);
+    await expect(menu.getByRole("link", { name: link, exact: true })).toHaveAttribute("aria-current", "page");
+  }
+  for (const removed of ["ブレークポイント", "スナップショット"]) {
+    await expect(menu.getByRole("link", { name: removed, exact: true })).toHaveCount(0);
   }
   expect(errors).toEqual([]);
 });
@@ -83,11 +102,19 @@ test("Cmd+K（Ctrl+K）で操作の一覧を開き、名前で絞ってページ
   await expect(dialog).toBeVisible();
   const search = dialog.getByRole("combobox", { name: "操作を探す" });
   await expect(search).toBeFocused();
-  await search.fill("スナップ");
-  await expect(dialog.getByRole("option")).toHaveText(["スナップショットを開く"]);
+  await search.fill("詳しく");
+  await expect(dialog.getByRole("option")).toHaveText(["詳しく記録する関数を開く"]);
   await search.press("Enter");
   await expect(dialog).toBeHidden();
-  await expect(page).toHaveURL(/\/snapshots$/);
+  await expect(page).toHaveURL(/\/detailed-functions$/);
+
+  // メニューから外したページ（#699）は、操作の一覧にもない。
+  await page.keyboard.press("ControlOrMeta+K");
+  await expect(dialog).toBeVisible();
+  await search.fill("スナップ");
+  await expect(dialog.getByRole("option")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
 
   // ヘッダーのボタンからも開け、Escape で閉じる。
   await page.getByRole("banner").getByRole("button", { name: "操作の一覧を開く" }).click();

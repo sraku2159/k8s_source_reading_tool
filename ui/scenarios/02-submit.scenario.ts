@@ -17,6 +17,7 @@ import {
   manifestForm,
   objectExists,
   openKind,
+  openYamlStep,
   pressScale,
   pressSubmit,
   replaceEditorLine,
@@ -203,7 +204,8 @@ test("scale で replicas だけを変える", async ({ page, request }) => {
   await pressScale(page, 7);
 
   expect(deploymentSpec(name)).toEqual({ replicas: 7, image: preparedImage });
-  // エディタのマニフェストは scale では変わらない（テンプレートの replicas: 3 のまま）。
+  // エディタのマニフェストは scale では変わらない（テンプレートの replicas: 3 のまま）。エディタは YAML を書く手順にある。
+  await openYamlStep(page);
   await expect(editorLines(page)).toContainText(/replicas:\s3/);
   expect(errors).toEqual([]);
 });

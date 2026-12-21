@@ -182,7 +182,17 @@ test("全体図でコンポーネントをクリックする", async ({ page }) 
     .filter({ has: page.getByText(target, { exact: true }) })
     .click();
 
-  // 詳細ページに移り、設定値を確かめられる。
+  // ページを移らずに、右のパネルにそのコンポーネントの要約が出る（#711、#712）。
+  const panel = page.getByRole("dialog", { name: target });
+  await expect(panel).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`[?&]component=${target}$`));
+  await expect(panel.getByLabel("状態", { exact: true })).toHaveText("起動中");
+
+  // パネルの「設定値」から詳細ページに移り、設定値を確かめられる。
+  await panel
+    .getByRole("navigation", { name: `${target} のページ` })
+    .getByRole("link", { name: "設定値" })
+    .click();
   await expect(page).toHaveURL(new RegExp(`/components/${target}$`));
   await expect(page.getByRole("heading", { level: 1, name: target })).toBeVisible();
   const region = settingsRegion(page, "設定値");

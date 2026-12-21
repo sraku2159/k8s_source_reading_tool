@@ -31,7 +31,7 @@ import { components } from "./support/env";
 import { cleanupKubeconfig, kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
 import { collectErrors, uniqueSuffix } from "./support/page";
-import { openKind, replaceEditorLine } from "./support/submit";
+import { openKind, openSendStep, replaceEditorLine } from "./support/submit";
 
 const kcm = "kube-controller-manager";
 const scheduler = "kube-scheduler";
@@ -527,14 +527,18 @@ test("追跡を有効にした状態と無効にした状態で、同じデー�
   await replaceEditorLine(page, /^\s*replicas:\s*\d+$/, "replicas: 1");
   await replaceEditorLine(page, /^\s*image:\s*\S+$/, "image: registry.k8s.io/pause:3.10");
 
+  // 測定のフォームは、記録のしかたで「追跡のオーバーヘッドを測る」を選んだ送る手順に出る（#710）。
+  await openSendStep(page, "追跡のオーバーヘッドを測る");
   const form = page.getByRole("form", { name: "追跡のオーバーヘッドを測る" });
   await form.getByLabel(/それぞれ送る回数/).fill(String(overheadRuns));
   await form.getByRole("button", { name: "測る" }).click();
   const state = form.getByLabel("オーバーヘッドの測定の状態");
   await expect(state).toContainText(`${name} を ${overheadRuns} 回ずつ送って測っています`);
-  // 測っている途中は、送信も測定も押せない。
-  await expect(page.getByRole("form", { name: "送信" }).getByRole("button", { name: "送信" })).toBeDisabled();
+  // 測っている途中は、測定も、1回ずつ送る記録のしかたに替えたときの送信も押せない。
   await expect(form.getByRole("button", { name: "測る" })).toBeDisabled();
+  await openSendStep(page, "送って記録する");
+  await expect(page.getByRole("form", { name: "送信" }).getByRole("button", { name: "送信" })).toBeDisabled();
+  await openSendStep(page, "追跡のオーバーヘッドを測る");
 
   await expect(state).toContainText(`${name} を ${overheadRuns} 回ずつ送って測り終えました`, {
     timeout: overheadRuns * 4 * 60_000,
