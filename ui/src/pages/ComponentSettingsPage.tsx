@@ -19,11 +19,14 @@ import { emptyReason, filterFlags, initialFilter, type SettingsFilter } from "./
 import { useComponentSettings, type ComponentSettings } from "./component/useComponentSettings";
 import { useDetail } from "./component/useDetail";
 import { useRebuild, type Rebuild } from "./component/useRebuild";
+import { definitionUnavailable } from "./explain/explain";
+import { ExplainPanel } from "./explain/ExplainPanel";
 import { FactList } from "./submit/FactList";
 
 /**
  * コンポーネントの設定値の一覧。値、デフォルト値、説明（参照先の --help のまま）、起動時に読んだ値を並べ、
- * 値を変えてビルドし直す。最初はデフォルトから変えたものだけを出し、名前を押すと説明の全文をモーダルで出す。
+ * 値を変えてビルドし直す。最初はデフォルトから変えたものだけを出し、名前を押すと説明（概要に説明の全文、定義）を
+ * モーダルで出す。
  */
 export function ComponentSettingsPage() {
   const { component = "" } = useParams();
@@ -113,7 +116,13 @@ function FlagsView({
         title={selected ? `--${selected.name}` : ""}
         onClose={detail.close}
       >
-        {selected ? <FlagDetail flag={selected} running={res.running} settings={settings} /> : null}
+        {selected ? (
+          <ExplainPanel
+            label={`--${selected.name} の説明`}
+            overview={<FlagDetail flag={selected} running={res.running} settings={settings} />}
+            definition={definitionUnavailable}
+          />
+        ) : null}
       </DetailModal>
     </>
   );

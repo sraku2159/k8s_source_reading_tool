@@ -202,6 +202,25 @@ describe("SubmitPage", () => {
     expect(fake.getKindRequests.at(-1)?.kind).toMatchObject({ group: "example.com", version: "v1alpha1" });
   });
 
+  it("explains the chosen kind beside the editor, with its fields", async () => {
+    renderPage({ objects: fakeObjects().objects });
+    expect(await screen.findByText("種類を選ぶと、その種類の説明が出ます。")).toBeTruthy();
+    await choose("apps/v1 Deployment");
+    await act(async () => {});
+    const tabs = screen.getByRole("tablist", { name: "apps/v1 Deployment の説明" });
+    fireEvent.click(within(tabs).getByRole("tab", { name: "定義" }));
+    expect(screen.getByText("定義の位置はまだ引けません。")).toBeTruthy();
+    fireEvent.click(within(tabs).getByRole("tab", { name: "フィールド" }));
+    const spec = screen.getByRole("listitem", { name: "spec" });
+    expect(within(spec).queryByText("replicas")).toBeNull();
+    fireEvent.click(within(spec).getByRole("button", { name: "spec の子のフィールド" }));
+    const replicas = within(spec).getByRole("listitem", { name: "spec.replicas" });
+    expect(within(replicas).getByText("integer")).toBeTruthy();
+    expect(within(replicas).getByText("Number of desired pods.")).toBeTruthy();
+    // YAML のエディタはそのまま使える。
+    expect(editor().value).toBe(templates.Deployment);
+  });
+
   it("replaces the edited YAML with the template when another kind is chosen", async () => {
     renderPage({ objects: fakeObjects().objects });
     await choose("v1 Pod");

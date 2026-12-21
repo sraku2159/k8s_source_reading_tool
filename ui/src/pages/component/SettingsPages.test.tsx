@@ -429,6 +429,9 @@ describe("filtering and the detail of the settings", () => {
     fireEvent.change(dialog.getByRole("textbox", { name: "値を変える" }), { target: { value: "true" } });
     expect((screen.getByRole("textbox", { name: "--profiling の値" }) as HTMLInputElement).value).toBe("true");
     expect(screen.getByLabelText("変えた値").textContent).toContain("1 件の値を変えています。");
+    // 説明の定義のタブ。起動オプションの定義の位置はまだ引けない。
+    fireEvent.click(dialog.getByRole("tab", { name: "定義" }));
+    expect(dialog.getByText("定義の位置はまだ引けません。")).toBeTruthy();
   });
 
   it("filters the feature gates and opens one in a dialog", async () => {
