@@ -613,6 +613,10 @@ message TraceSummary {
   google.protobuf.Timestamp finished_at = 5;
   int32 step_count = 6;
   bool finished = 7;
+  // edits は、コンポーネントごとに、このトレースを取ったときに重ねていた書き換えの版の ID（TraceHeader.edits の写し）。
+  // 書き換えずにコミットのまま動いたコンポーネントは入れない。版の一覧で、版ごとのトレースを引くのに使う
+  // （docs/decisions/0029-source-edit-versions.md）。
+  map<string, string> edits = 8;
 }
 
 message GetTraceRequest {

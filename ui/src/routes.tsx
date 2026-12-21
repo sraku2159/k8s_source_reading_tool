@@ -11,6 +11,7 @@ import { OverviewPage } from "./pages/OverviewPage";
 import { ReadPage } from "./pages/ReadPage";
 import { Section } from "./pages/Section";
 import { CodePage } from "./pages/component/CodePage";
+import { EditsPage } from "./pages/component/EditsPage";
 import { ProbesPage } from "./pages/probes/ProbesPage";
 import { FeatureGatesPage } from "./pages/component/FeatureGatesPage";
 import { LogsPage } from "./pages/component/LogsPage";
@@ -57,6 +58,7 @@ export const routes: PageRoute[] = [
           },
           { id: "component-source", path: "source", Component: SourcePage, goal: () => "参照先を見る" },
           { id: "component-code", path: "code", Component: CodePage, goal: () => "ソースコードを読む" },
+          { id: "component-edits", path: "edits", Component: EditsPage, goal: () => "書き換えの版を見る" },
           { id: "component-probes", path: "probes", Component: ProbesPage, goal: () => "観測する箇所を選ぶ" },
           { id: "component-logs", path: "logs", Component: LogsPage, goal: () => "ログを読む" },
         ],

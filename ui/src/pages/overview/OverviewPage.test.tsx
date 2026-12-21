@@ -219,7 +219,7 @@ describe("OverviewPage diagram", () => {
       within(pages)
         .getAllByRole("link")
         .map((l) => l.textContent),
-    ).toEqual(["設定値", "feature gate", "参照先", "ソースコード", "観測する箇所", "ログ"]);
+    ).toEqual(["設定値", "feature gate", "参照先", "ソースコード", "書き換えの版", "観測する箇所", "ログ"]);
     fireEvent.click(within(pages).getByRole("link", { name: "feature gate" }));
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/components/kube-apiserver/feature-gates"));
   });

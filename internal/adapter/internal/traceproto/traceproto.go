@@ -62,27 +62,44 @@ func HeaderToProto(h domain.TraceHeader) (*tracev1.Header, error) {
 	if err != nil {
 		return nil, err
 	}
-	var settings map[string]*commonv1.Settings
-	if len(h.Settings) > 0 {
-		settings = make(map[string]*commonv1.Settings, len(h.Settings))
-		for name, st := range h.Settings {
-			settings[string(name)] = commonproto.SettingsToProto(st)
-		}
-	}
-	var edits map[string]string
-	if len(h.Edits) > 0 {
-		edits = make(map[string]string, len(h.Edits))
-		for name, id := range h.Edits {
-			edits[string(name)] = string(id)
-		}
-	}
+	settings := mapEntries(h.Settings, func(name domain.ComponentName, st domain.Settings) (string, *commonv1.Settings) {
+		return string(name), commonproto.SettingsToProto(st)
+	})
 	return &tracev1.Header{
 		Object:    obj,
 		Source:    commonproto.ResolvedSourceToProto(h.Source),
 		Settings:  settings,
 		StartedAt: commonproto.TimeToProto(h.StartedAt),
-		Edits:     edits,
+		Edits:     EditsToProto(h.Edits),
 	}, nil
+}
+
+// EditsToProto は、コンポーネントの名前ごとの書き換えの版の ID を、名前から ID への map に変換する。空なら nil を返す。
+func EditsToProto(edits map[domain.ComponentName]domain.EditVersionID) map[string]string {
+	return mapEntries(edits, func(name domain.ComponentName, id domain.EditVersionID) (string, string) {
+		return string(name), string(id)
+	})
+}
+
+// editsFromProto は EditsToProto の逆。
+func editsFromProto(edits map[string]string) map[domain.ComponentName]domain.EditVersionID {
+	return mapEntries(edits, func(name, id string) (domain.ComponentName, domain.EditVersionID) {
+		return domain.ComponentName(name), domain.EditVersionID(id)
+	})
+}
+
+// mapEntries は、m の項目を1つずつ f で変換した新しい map を返す。m が空なら nil を返す（保存した形と比べるときに、
+// 空の map と nil を区別しないため）。
+func mapEntries[K1, K2 comparable, V1, V2 any](m map[K1]V1, f func(K1, V1) (K2, V2)) map[K2]V2 {
+	if len(m) == 0 {
+		return nil
+	}
+	out := make(map[K2]V2, len(m))
+	for k, v := range m {
+		k2, v2 := f(k, v)
+		out[k2] = v2
+	}
+	return out
 }
 
 // SubmittedObjectToProto は、送信したオブジェクトを変換する。知らない操作なら ErrUnknownOperation を包んだ誤りを返す。
@@ -105,25 +122,14 @@ func HeaderFromProto(p *tracev1.Header) (domain.TraceHeader, error) {
 	if err != nil {
 		return domain.TraceHeader{}, err
 	}
-	var settings map[domain.ComponentName]domain.Settings
-	if len(p.GetSettings()) > 0 {
-		settings = make(map[domain.ComponentName]domain.Settings, len(p.GetSettings()))
-		for name, st := range p.GetSettings() {
-			settings[domain.ComponentName(name)] = commonproto.SettingsFromProto(st)
-		}
-	}
-	var edits map[domain.ComponentName]domain.EditVersionID
-	if len(p.GetEdits()) > 0 {
-		edits = make(map[domain.ComponentName]domain.EditVersionID, len(p.GetEdits()))
-		for name, id := range p.GetEdits() {
-			edits[domain.ComponentName(name)] = domain.EditVersionID(id)
-		}
-	}
+	settings := mapEntries(p.GetSettings(), func(name string, st *commonv1.Settings) (domain.ComponentName, domain.Settings) {
+		return domain.ComponentName(name), commonproto.SettingsFromProto(st)
+	})
 	return domain.TraceHeader{
 		Object:    obj,
 		Source:    commonproto.ResolvedSourceFromProto(p.GetSource()),
 		Settings:  settings,
-		Edits:     edits,
+		Edits:     editsFromProto(p.GetEdits()),
 		StartedAt: commonproto.TimeFromProto(p.GetStartedAt()),
 	}, nil
 }

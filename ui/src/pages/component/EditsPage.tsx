@@ -1,0 +1,141 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import { Alert, Button, Group, Stack, Text, Title } from "@mantine/core";
+import { useCallback, useState } from "react";
+import { useParams } from "react-router";
+import { useApi, useEvents } from "../../api/ApiProvider";
+import { errorText } from "../../api/failure";
+import { type Loadable, useReloadable } from "../../api/loadable";
+import type { SourceEdit } from "../../gen/ui/v1/ui_pb";
+import { EmptyState } from "../../ui/EmptyState";
+import { groupVersions, type VersionGroups } from "./editVersions";
+import { Loading } from "./Loading";
+import { VersionCard, VersionTraces } from "./VersionCard";
+
+/** 版の一覧を読んだ結果。まだビルドしていないコンポーネントは groups を持たない。 */
+type EditsState = Loadable<{ groups?: VersionGroups }>;
+
+/**
+ * component の版（ListSourceEdits）とトレースの一覧（ListTraces）を読み、版をトレースのあるなしで分ける。
+ * 起動の手順が終わるたびに読み直す（ビルドし直すと版が増え、記録を終えるとトレースが増えるため）。
+ */
+function useEditVersions(component: string): EditsState {
+  const { sourceEdits, traces } = useApi();
+  const fetch = useCallback(
+    async (signal: AbortSignal) => {
+      const [edits, list] = await Promise.all([
+        sourceEdits.listSourceEdits({ component }, { signal }).catch((err: unknown) => {
+          if (ConnectError.from(err).code === Code.NotFound) {
+            return undefined;
+          }
+          throw err;
+        }),
+        traces.listTraces({}, { signal }),
+      ]);
+      return edits ? { groups: groupVersions(component, edits.edits, list.traces) } : {};
+    },
+    [sourceEdits, traces, component],
+  );
+  const { value, reload } = useReloadable(fetch, errorText);
+  useEvents("cluster-progress", (p) => {
+    if (p.status === "succeeded" || p.status === "failed") {
+      reload();
+    }
+  });
+  return value;
+}
+
+/**
+ * コンポーネントの書き換えの版の一覧（docs/decisions/0029-source-edit-versions.md の案3）。トレースを取った版を上に
+ * 新しい順に出し、その版で取ったトレースへのリンクを添える。トレースを取っていない版は、件数を出してまとめて閉じておく。
+ */
+export function EditsPage() {
+  const { component = "" } = useParams();
+  const loaded = useEditVersions(component);
+  switch (loaded.state) {
+    case "loading":
+      return <Loading>版の一覧を取得中</Loading>;
+    case "failed":
+      return <Alert color="danger">版の一覧を読めませんでした: {loaded.message}</Alert>;
+    case "loaded":
+      return loaded.groups ? (
+        <EditsView groups={loaded.groups} />
+      ) : (
+        <EmptyState kind="reason">
+          まだビルドしていないので、版はありません。クラスタを起動すると表示されます。
+        </EmptyState>
+      );
+  }
+}
+
+function EditsView({ groups }: { groups: VersionGroups }) {
+  const total = groups.traced.length + groups.untraced.length;
+  return (
+    <Stack component="section" aria-label="書き換えの版" gap="sm">
+      <Title order={2} size="h3">
+        書き換えの版
+      </Title>
+      <Text size="sm" c="dimmed">
+        読む画面でソースを書き換えて「版を残してビルドし直す」を押すと、版が1つ増えます。トレースを取った版を上に新しい順に並べ、その版で取ったトレースを添えます。
+      </Text>
+      {total === 0 ? (
+        <EmptyState>まだ版はありません。</EmptyState>
+      ) : (
+        <>
+          <TracedVersions versions={groups.traced} />
+          <UntracedVersions edits={groups.untraced} />
+        </>
+      )}
+    </Stack>
+  );
+}
+
+function TracedVersions({ versions }: { versions: VersionGroups["traced"] }) {
+  return (
+    <Stack component="section" aria-label="トレースを取った版" gap="xs">
+      <Title order={3} size="h4">
+        トレースを取った版（{versions.length} 件）
+      </Title>
+      {versions.length === 0 ? (
+        <EmptyState>
+          トレースを取った版はまだありません。版を残してビルドし直したあとにデータを送ると、ここに出ます。
+        </EmptyState>
+      ) : (
+        versions.map((v) => (
+          <VersionCard key={v.edit.id} edit={v.edit}>
+            <VersionTraces traces={v.traces} />
+          </VersionCard>
+        ))
+      )}
+    </Stack>
+  );
+}
+
+/** トレースを取っていない版のまとまり。件数を見出しに出し、開くボタンで中を出す。 */
+function UntracedVersions({ edits }: { edits: readonly SourceEdit[] }) {
+  const [opened, setOpened] = useState(false);
+  if (edits.length === 0) {
+    return null;
+  }
+  return (
+    <Stack component="section" aria-label="トレースを取っていない版" gap="xs">
+      <Group gap="sm">
+        <Title order={3} size="h4">
+          トレースを取っていない版（{edits.length} 件）
+        </Title>
+        <Button size="compact-sm" variant="default" aria-expanded={opened} onClick={() => setOpened((o) => !o)}>
+          {opened ? "閉じる" : "開いて見る"}
+        </Button>
+      </Group>
+      <Text size="sm" c="dimmed">
+        取ったトレースが残っていない版です。まだデータを送っていない版と、古いトレースを消した版が入ります。
+      </Text>
+      {opened ? (
+        <Stack gap="xs">
+          {edits.map((e) => (
+            <VersionCard key={e.id} edit={e} />
+          ))}
+        </Stack>
+      ) : null}
+    </Stack>
+  );
+}

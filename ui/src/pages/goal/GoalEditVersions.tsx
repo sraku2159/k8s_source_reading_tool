@@ -1,0 +1,88 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import { Alert, Anchor, Stack, Text, Title } from "@mantine/core";
+import { useCallback } from "react";
+import { Link } from "react-router";
+import { useApi } from "../../api/ApiProvider";
+import { errorText } from "../../api/failure";
+import { useFetched } from "../../api/loadable";
+import type { SourceEdit } from "../../gen/ui/v1/ui_pb";
+import { EmptyState } from "../../ui/EmptyState";
+import { componentPagePath } from "../component/componentPageLinks";
+import { type ComponentVersions, editedComponents, goalVersions } from "../component/editVersions";
+import { Loading } from "../component/Loading";
+import { VersionCard, VersionTraces } from "../component/VersionCard";
+import { goalTraceRows } from "./goals";
+
+/**
+ * ゴールに結んだトレース traceIds で動いた書き換えの版（docs/decisions/0029-source-edit-versions.md の案3）。トレースの
+ * 要約（ListTraces）から版を重ねていたコンポーネントを選び、そのコンポーネントの版（ListSourceEdits）から版の中身を引く。
+ * まだビルドしていないコンポーネントは、版がないものとして扱う。
+ */
+export function GoalEditVersions({ traceIds }: { traceIds: readonly string[] }) {
+  // トレースがまだないことは、このゴールのトレースの一覧が案内する。
+  return traceIds.length === 0 ? null : <VersionsSection traceIds={traceIds} />;
+}
+
+function VersionsSection({ traceIds }: { traceIds: readonly string[] }) {
+  const { traces, sourceEdits } = useApi();
+  const key = traceIds.join(",");
+  const fetch = useCallback(
+    async (signal: AbortSignal) => {
+      const { traces: all } = await traces.listTraces({}, { signal });
+      const goalTraces = goalTraceRows(key.split(","), all).flatMap((r) => (r.summary ? [r.summary] : []));
+      const lists = await Promise.all(
+        editedComponents(goalTraces).map(async (component) => {
+          const edits = await sourceEdits.listSourceEdits({ component }, { signal }).then(
+            (res) => res.edits,
+            (err: unknown) => {
+              if (ConnectError.from(err).code === Code.NotFound) {
+                return [] as SourceEdit[];
+              }
+              throw err;
+            },
+          );
+          return [component, edits] as const;
+        }),
+      );
+      const editsOf = new Map(lists);
+      return { components: goalVersions(goalTraces, (c) => editsOf.get(c) ?? []) };
+    },
+    [traces, sourceEdits, key],
+  );
+  const loaded = useFetched(key, fetch, errorText);
+  return (
+    <Stack component="section" aria-labelledby="goal-versions-heading" gap="xs">
+      <Title order={2} size="h4" id="goal-versions-heading">
+        このゴールのトレースを取った版
+      </Title>
+      {loaded.state === "loading" ? (
+        <Loading>版の一覧を取得中</Loading>
+      ) : loaded.state === "failed" ? (
+        <Alert color="danger">版の一覧を読めませんでした: {loaded.message}</Alert>
+      ) : (
+        <ComponentVersionList components={loaded.components} />
+      )}
+    </Stack>
+  );
+}
+
+function ComponentVersionList({ components }: { components: readonly ComponentVersions[] }) {
+  if (components.length === 0) {
+    return <EmptyState>このゴールのトレースはどれもソースを書き換えずに取ったものです。</EmptyState>;
+  }
+  return components.map(({ component, versions }) => (
+    <Stack key={component} component="section" aria-label={`${component} の版`} gap="xs">
+      <Text size="sm" fw={600}>
+        {component}{" "}
+        <Anchor component={Link} to={componentPagePath(component, "edits")} size="sm" fw={400}>
+          すべての版を見る
+        </Anchor>
+      </Text>
+      {versions.map((v) => (
+        <VersionCard key={v.edit.id} edit={v.edit}>
+          <VersionTraces traces={v.traces} />
+        </VersionCard>
+      ))}
+    </Stack>
+  ));
+}

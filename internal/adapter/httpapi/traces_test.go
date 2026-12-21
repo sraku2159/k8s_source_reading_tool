@@ -90,6 +90,7 @@ func TestListTraces(t *testing.T) {
 	podHeader := deploymentHeader("p", "bbb", traceStart.Add(time.Minute))
 	podHeader.Object.GVK = domain.GroupVersionKind{Version: "v1", Kind: "Pod"}
 	podHeader.Object.Operation = domain.OperationDelete
+	podHeader.Edits = map[domain.ComponentName]domain.EditVersionID{"kube-controller-manager": "e1"}
 	newer := addTrace(t, f.traces, podHeader, []domain.Step{{ID: "s1"}}, nil, nil, nil)
 
 	deploymentSummary := &uiv1.TraceSummary{
@@ -118,6 +119,8 @@ func TestListTraces(t *testing.T) {
 		Commit:    "bbb",
 		StartedAt: timestamppb.New(traceStart.Add(time.Minute)),
 		StepCount: 1,
+		// 書き換えの版を重ねたコンポーネントだけ、版の ID が出る。
+		Edits: map[string]string{"kube-controller-manager": "e1"},
 	}
 
 	cases := []struct {

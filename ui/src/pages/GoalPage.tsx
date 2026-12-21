@@ -40,6 +40,7 @@ import {
   type GoalEdits,
   type SubgoalEdit,
 } from "./goal/goals";
+import { GoalEditVersions } from "./goal/GoalEditVersions";
 import { GoalTraces } from "./goal/GoalTraces";
 import { SubgoalDraftTools } from "./goal/SubgoalDraftTools";
 import { useOpenGoal, type OpenedGoal, type SaveState } from "./goal/useOpenGoal";
@@ -95,6 +96,7 @@ function OpenGoalView({ id }: { id: string }) {
                 onReload={reload}
               />
               <GoalTraces traceIds={goal.goal.traces} />
+              <GoalEditVersions traceIds={goal.goal.traces} />
             </Stack>
           }
           side={<GoalSideTabs goalId={id} />}
