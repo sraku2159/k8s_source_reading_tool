@@ -445,7 +445,7 @@ func (d decoder) orKid(tg *followed, l loc) *followed {
 // joined は、続けて写した文字列 refs をつなぐ。読めなかったか短かった文字列で止める（その先は位置がずれるので
 // 使わない）。先頭が読めなければ nil。
 func joined(f Frame, refs []leafRef) []byte {
-	var out []byte
+	n := 0
 	for i, r := range refs {
 		b := str(f, r.slot)
 		if b == nil {
@@ -454,10 +454,21 @@ func joined(f Frame, refs []leafRef) []byte {
 			}
 			break
 		}
-		out = append(out, b...)
+		n++
 		if len(b) < MaxBytes {
 			break
 		}
+	}
+	if n == 1 {
+		return str(f, refs[0].slot) // 1つなら写さずに使う（読むだけなので）
+	}
+	size := 0
+	for _, r := range refs[:n] {
+		size += len(str(f, r.slot))
+	}
+	out := make([]byte, 0, size)
+	for _, r := range refs[:n] {
+		out = append(out, str(f, r.slot)...)
 	}
 	return out
 }
@@ -468,9 +479,11 @@ func kids(ks []*kidPlan, f Frame) map[uint64]*followed {
 		return nil
 	}
 	out := make(map[uint64]*followed, len(ks))
-	for _, k := range ks {
+	all := make([]followed, len(ks)) // 1つずつ取らずにまとめて取る
+	for i, k := range ks {
 		if s := slot(f, k.at); s.OK {
-			out[s.V+uint64(k.off)] = &followed{bytes: joined(f, k.chunks)}
+			all[i].bytes = joined(f, k.chunks)
+			out[s.V+uint64(k.off)] = &all[i]
 		}
 	}
 	return out
@@ -698,18 +711,35 @@ func (d decoder) elems(elem dwarf.Type, b []byte, n uint64, depth int, l loc) []
 }
 
 func list(children []domain.Value, n uint64) string {
-	parts := make([]string, len(children))
+	var w strings.Builder
+	w.Grow(textSize(children, 1) + 2)
+	w.WriteByte('[')
 	for i, c := range children {
-		parts[i] = text(c)
+		if i > 0 {
+			w.WriteByte(',')
+		}
+		w.WriteString(text(c))
 	}
-	s := "[" + strings.Join(parts, ",")
 	if rest := n - uint64(len(children)); rest > 0 {
 		if len(children) > 0 {
-			s += ","
+			w.WriteByte(',')
 		}
-		s += fmt.Sprintf("...+%d more", rest)
+		w.WriteString("...+")
+		w.WriteString(strconv.FormatUint(rest, 10))
+		w.WriteString(" more")
 	}
-	return s + "]"
+	w.WriteByte(']')
+	return w.String()
+}
+
+// textSize は、children の Text を、1つにつき sep バイトの区切りと名前を付けて並べたときのおおよその長さ（文字列を
+// 一度で取るための見込み）。
+func textSize(children []domain.Value, sep int) int {
+	n := 0
+	for _, c := range children {
+		n += len(text(c)) + len(c.Name) + sep
+	}
+	return n
 }
 
 func (d decoder) structure(out *domain.Value, t dwarf.Type, b []byte, depth int, l loc) {
@@ -718,19 +748,32 @@ func (d decoder) structure(out *domain.Value, t dwarf.Type, b []byte, depth int,
 		out.Text = out.Type + " {...}"
 		return
 	}
-	parts := make([]string, 0, len(st.Field))
+	if len(st.Field) > 0 {
+		out.Children = make([]domain.Value, 0, len(st.Field))
+	}
 	for _, f := range st.Field {
-		var c domain.Value
 		if f.ByteOffset >= int64(len(b)) {
 			fl := l.at(f.ByteOffset)
-			c = domain.Value{Name: f.Name, Type: typeName(f.Type), Unreadable: d.beyond(), Space: fl.space, Address: fl.addr}
-		} else {
-			c = d.value(f.Name, f.Type, b[f.ByteOffset:min(f.ByteOffset+f.Type.Size(), int64(len(b)))], depth+1, nil, l.at(f.ByteOffset))
+			out.Children = append(out.Children, domain.Value{Name: f.Name, Type: typeName(f.Type), Unreadable: d.beyond(), Space: fl.space, Address: fl.addr})
+			continue
 		}
-		out.Children = append(out.Children, c)
-		parts = append(parts, f.Name+": "+text(c))
+		out.Children = append(out.Children, d.value(f.Name, f.Type, b[f.ByteOffset:min(f.ByteOffset+f.Type.Size(), int64(len(b)))], depth+1, nil, l.at(f.ByteOffset)))
 	}
-	out.Text = out.Type + " {" + strings.Join(parts, ", ") + "}"
+	// 子の Text を1つの文字列にまとめて書く（欄ごとに文字列をつながない。1件の記録で値の数だけ割り当てが増えるので）。
+	var w strings.Builder
+	w.Grow(len(out.Type) + 3 + textSize(out.Children, 4))
+	w.WriteString(out.Type)
+	w.WriteString(" {")
+	for i, c := range out.Children {
+		if i > 0 {
+			w.WriteString(", ")
+		}
+		w.WriteString(c.Name)
+		w.WriteString(": ")
+		w.WriteString(text(c))
+	}
+	w.WriteByte('}')
+	out.Text = w.String()
 }
 
 // iface は interface の値。中身の型は、変数そのものなら記録した記述子の番地から、中の値なら空の interface の

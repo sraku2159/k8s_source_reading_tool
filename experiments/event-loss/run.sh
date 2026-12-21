@@ -11,7 +11,7 @@ run() {
 		grep 'detail=' | sed 's/^ *loss_experiment_linux_test.go:[0-9]*: //' >"$out/$name.txt"
 	cat "$out/$name.txt"
 }
-for rate in 25000 37500 50000 75000; do
+for rate in 25000 37500 50000 75000 100000; do
 	run "rate-$rate" KAIDOKU_LOSS_GOROUTINES=2 KAIDOKU_LOSS_RATE=$rate
 done
 run unlimited KAIDOKU_LOSS_GOROUTINES=1
