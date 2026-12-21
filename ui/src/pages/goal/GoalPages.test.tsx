@@ -175,6 +175,9 @@ describe("GoalPage", () => {
     expect(items[1]?.textContent).toContain("etcd が Txn を受け取る。");
     expect(items[0]?.textContent).toContain("kube-apiserver: k.Put");
 
+    // 説明が長くても「範囲を調整する」の文字が切れないよう、ボタンは縮めない（縮むのは説明の側）。
+    expect(within(drafts).getByRole("button", { name: "下書き 2 の範囲を調整する" }).style.flexShrink).toBe("0");
+
     // 2つ目の範囲の終わりを e1 にずらす。
     fireEvent.click(within(drafts).getByRole("button", { name: "下書き 2 の範囲を調整する" }));
     const modal = await screen.findByRole("dialog", { name: "「kube-apiserver → etcd」の範囲" });
