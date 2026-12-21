@@ -169,7 +169,7 @@ func describeSpec(spec domain.SourceSpec) string {
 	return spec.Location + "@" + spec.Ref
 }
 
-// readGoVersion は、dir のファイルを readFile で読み、ビルドに使う Go の版を決める（domain.ReadGoVersion）。
+// readGoVersion は、dir のファイルを readFile で読み、ビルドに使う Go のバージョンを決める（domain.ReadGoVersion）。
 func readGoVersion(readFile func(string) ([]byte, error), dir string) (string, error) {
 	return domain.ReadGoVersion(func(name string) ([]byte, error) {
 		return readFile(filepath.Join(dir, filepath.FromSlash(name)))

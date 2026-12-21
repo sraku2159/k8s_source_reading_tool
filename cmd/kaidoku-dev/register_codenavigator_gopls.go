@@ -41,7 +41,7 @@ func goplsFactory(cache string, readFile func(string) ([]byte, error), goRoot fu
 	}
 }
 
-// rootGoVersion は、作業ツリーのファイルから参照先の Go の版を決める（domain.ReadGoVersion）。
+// rootGoVersion は、作業ツリーのファイルから参照先の Go のバージョンを決める（domain.ReadGoVersion）。
 func rootGoVersion(readFile func(string) ([]byte, error), root string) (string, error) {
 	return domain.ReadGoVersion(func(name string) ([]byte, error) {
 		return readFile(filepath.Join(root, filepath.FromSlash(name)))
