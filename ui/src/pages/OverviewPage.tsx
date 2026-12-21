@@ -5,6 +5,7 @@ import { ClusterControls } from "./overview/ClusterControls";
 import { ComponentDiagram } from "./overview/ComponentDiagram";
 import { ComponentSummaryPanel } from "./overview/ComponentSummaryPanel";
 import type { PositionState } from "./overview/currentPosition";
+import type { PaceSummary } from "./overview/pacing";
 import { useCurrentPosition } from "./overview/useCurrentPosition";
 import { useComponentList, type ComponentList } from "./overview/useComponentList";
 import { summarize, summaryParam } from "./overview/summary";
@@ -18,7 +19,7 @@ import type { ComponentState } from "../gen/ui/v1/ui_pb";
 export function OverviewPage() {
   const list = useComponentList();
   const { states, error } = useComponentStates();
-  const position = useCurrentPosition();
+  const { position, pace } = useCurrentPosition();
   return (
     <Stack component="section" gap="md">
       {/* ページの見出しは h1 のまま、見た目の大きさだけを h2 にそろえる。 */}
@@ -27,7 +28,7 @@ export function OverviewPage() {
       </Title>
       <ClusterControls />
       {error ? <Alert color="danger">状態を読めませんでした: {error}</Alert> : null}
-      <Diagram list={list} states={states} position={position} />
+      <Diagram list={list} states={states} position={position} pace={pace} />
       <SummaryPanel list={list} states={states} position={position} />
     </Stack>
   );
@@ -64,10 +65,12 @@ function Diagram({
   list,
   states,
   position,
+  pace,
 }: {
   list: ComponentList;
   states: ComponentState[];
   position: PositionState;
+  pace: PaceSummary;
 }) {
   switch (list.state) {
     case "loading":
@@ -81,7 +84,7 @@ function Diagram({
       return <Alert color="danger">コンポーネントを読めませんでした: {list.message}</Alert>;
     case "loaded":
       return list.components.length > 0 ? (
-        <ComponentDiagram components={list.components} states={states} position={position} />
+        <ComponentDiagram components={list.components} states={states} position={position} pace={pace} />
       ) : (
         <Paper withBorder p="sm" radius="sm">
           <Text size="sm">コンポーネントがありません。</Text>

@@ -234,7 +234,12 @@ test("送信の直後に全体図を見る", async ({ page, request }) => {
   await waitForTraceOf(request, name, "OPERATION_CREATE");
 
   // 順に強調される: 処理の現在地が4つのコンポーネントを移り、kube-scheduler は kube-controller-manager の後に来る
-  // （Pod は kube-controller-manager が作ってから kube-scheduler に届く）。つながりも強調される。
+  // （Pod は kube-controller-manager が作ってから kube-scheduler に届く）。つながりも強調される。強調は1つを 1.8 秒
+  // 残しながら通った順に進めるので（ui/src/pages/overview/useCurrentPosition.ts の defaultPacing）、記録が終わった
+  // あとも、4つが出そろうまで待つ（順番待ちは最大 30 か所なので、遅れは長くても約 54 秒）。
+  await expect
+    .poll(async () => positionComponents((await seen()).captions), { timeout: 90_000 })
+    .toEqual(expect.arrayContaining([...deploymentPathComponents]));
   const { captions, edgePassed, boxCurrent } = await seen();
   expect(boxCurrent, "処理が通っているコンポーネントが強調される").toBe(true);
   const order = positionComponents(captions);
