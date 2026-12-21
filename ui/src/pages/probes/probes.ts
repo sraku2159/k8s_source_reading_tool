@@ -182,8 +182,20 @@ export function unplacedNote(p: ListedProbe): string | undefined {
 }
 
 function unplacedReasonText(p: ListedProbe): string {
-  const file = p.definition?.file ?? "";
-  switch (p.unplaced) {
+  return unplacedReasonSentence(p.unplaced, p.definition?.file ?? "", p.unplacedLines, p.unplacedVariables);
+}
+
+/**
+ * 置けなかった理由の文。file は行の定義のファイル、lines は 2か所以上で見つかったときの候補の行、variables は見えない
+ * 変数の名前。知らない理由は、ソースを読めなかったこととして書く。
+ */
+export function unplacedReasonSentence(
+  reason: UnplacedReason,
+  file: string,
+  lines: readonly bigint[],
+  variables: readonly string[],
+): string {
+  switch (reason) {
     case UnplacedReason.FILE_MISSING:
       return `今のビルドのソースに ${file} がありません。`;
     case UnplacedReason.FUNCTION_MISSING:
@@ -191,14 +203,30 @@ function unplacedReasonText(p: ListedProbe): string {
     case UnplacedReason.LINE_NOT_FOUND:
       return "関数はありますが、観測する行のコードが関数の中に見つかりません。";
     case UnplacedReason.LINE_AMBIGUOUS:
-      return `観測する行のコードが関数の中に複数あり（${p.unplacedLines.map((n) => `${n.toString()} 行目`).join("、")}）、どれか決められません。`;
+      return `観測する行のコードが関数の中に複数あり（${lines.map((n) => `${n.toString()} 行目`).join("、")}）、どれか決められません。`;
     case UnplacedReason.VARIABLE_MISSING:
-      return `条件か取り出す値の式が読む ${p.unplacedVariables.join("、")} が、この位置にありません。引数やローカル変数の名前が変わったか、なくなっています。`;
+      return `条件か取り出す値の式が読む ${variables.join("、")} が、この位置にありません。引数やローカル変数の名前が変わったか、なくなっています。`;
     case UnplacedReason.UNCOMMITTED_CHANGES:
       return "作業ツリーにコミットしていない変更があり、ビルドした行とずれるかもしれないので、行を探していません。";
     default:
       return "ソースを読めなかったので、確かめられませんでした。";
   }
+}
+
+/** 保存したトレースの置けなかった理由の名前（domain.UnplacedReason の値、trace.proto の UnplacedProbe.reason）。 */
+const unplacedReasonNames: Record<string, UnplacedReason> = {
+  "file-missing": UnplacedReason.FILE_MISSING,
+  "function-missing": UnplacedReason.FUNCTION_MISSING,
+  "line-not-found": UnplacedReason.LINE_NOT_FOUND,
+  "line-ambiguous": UnplacedReason.LINE_AMBIGUOUS,
+  "variable-missing": UnplacedReason.VARIABLE_MISSING,
+  "uncommitted-changes": UnplacedReason.UNCOMMITTED_CHANGES,
+  "source-unreadable": UnplacedReason.SOURCE_UNREADABLE,
+};
+
+/** 保存したトレースの理由の名前を、理由の値にする。知らない名前は、置けなかったことを隠さないよう SOURCE_UNREADABLE にする。 */
+export function unplacedReasonFromName(name: string): UnplacedReason {
+  return unplacedReasonNames[name] ?? UnplacedReason.SOURCE_UNREADABLE;
 }
 
 /** 一覧の1つの観測する箇所の状態の言葉。出どころが先、ほかの状態が後。 */
