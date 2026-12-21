@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	etcdbuilder "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/etcd"
 	kubebuilder "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/kubernetes"
@@ -189,6 +190,37 @@ func TestLeaderElection(t *testing.T) {
 			if le != nil {
 				t.Errorf("%s: LeaderElection = %+v, want nil", d.Name, le)
 			}
+		}
+	}
+}
+
+// TestLongPauseFlags は、長く止めるときの設定値が、client-go の NewLeaderElector の確かめ（lease duration が
+// renew deadline より長く、renew deadline が retry period の1.2倍より長く、どれも0より大きい）を通り、
+// デフォルトの renew deadline（10秒）より長く止められることを確かめる（#124、0005 の案B）。
+func TestLongPauseFlags(t *testing.T) {
+	const jitterFactor = 1.2 // client-go の leaderelection.JitterFactor
+	for _, d := range builtin.ControlPlane() {
+		if d.LeaderElection == nil {
+			continue
+		}
+		flags := d.LeaderElection.LongPauseFlags
+		durations := map[string]time.Duration{}
+		for _, name := range []string{"leader-elect-lease-duration", "leader-elect-renew-deadline", "leader-elect-retry-period"} {
+			v, err := time.ParseDuration(flags[name])
+			if err != nil || v <= 0 {
+				t.Errorf("%s: --%s=%q, want a positive duration (%v)", d.Name, name, flags[name], err)
+			}
+			durations[name] = v
+		}
+		lease, renew, retry := durations["leader-elect-lease-duration"], durations["leader-elect-renew-deadline"], durations["leader-elect-retry-period"]
+		if lease <= renew {
+			t.Errorf("%s: lease duration %v must be longer than renew deadline %v", d.Name, lease, renew)
+		}
+		if renew <= time.Duration(jitterFactor*float64(retry)) {
+			t.Errorf("%s: renew deadline %v must be longer than %v times retry period %v", d.Name, renew, jitterFactor, retry)
+		}
+		if renew <= 10*time.Second {
+			t.Errorf("%s: renew deadline %v is not longer than the default 10s", d.Name, renew)
 		}
 	}
 }

@@ -47,6 +47,9 @@ message LeaderElection {
   // lost_log は、リーダーを失って終わるときに、動いているあいだのログに出る文。大文字と小文字を区別せずに、
   // ログの行に含まれるかで見分ける。
   string lost_log = 2;
+  // long_pause_flags は、Delve のブレークポイントで長く止めたいときに入れる設定値（設定値の名前から値へ。名前は
+  // "--" を付けない）。設定のページに、これらの値を入れるボタンを出す（0005 の案B）。デフォルトの設定は変えない。
+  map<string, string> long_pause_flags = 3;
 }
 
 // LeaseRef は、kube-apiserver の Lease（coordination.k8s.io）の場所。

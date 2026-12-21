@@ -15,6 +15,7 @@ import {
   SettingsLoad,
   SettingsTable,
 } from "./component/SettingsParts";
+import { LongPausePanel, longPauseRows } from "./component/LongPausePanel";
 import { countEdits, flagPending, flagText, groupBySection, mergeSettings } from "./component/settings";
 import { emptyReason, filterFlags, initialFilter, type SettingsFilter } from "./component/settingsFilter";
 import { useComponentSettings, type ComponentSettings } from "./component/useComponentSettings";
@@ -60,12 +61,14 @@ function FlagsView({
   const filtered = filterFlags(res.flags, settings.edits, filter);
   const empty = emptyReason(filtered, filter);
   const selected = res.flags.find((f) => f.name === detail.name);
+  const longPause = longPauseRows(res.longPauseFlags, res.flags);
   return (
     <>
       <NotRunningNote running={res.running} />
       <Text size="sm" c="dimmed">
         値を空にすると、デフォルト値に戻ります。名前を押すと、説明の全文を読めます。
       </Text>
+      <LongPausePanel rows={longPause} onApply={() => longPause.forEach((r) => settings.editFlag(r.name, r.value))} />
       <RebuildControls
         rebuild={rebuild}
         count={countEdits(res, settings.edits)}

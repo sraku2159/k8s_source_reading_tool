@@ -95,9 +95,10 @@ func componentsToProto(defs []domain.ComponentDefinition) []*uiv1.Component {
 
 func settingsReportToProto(r usecase.ComponentSettingsReport) *uiv1.GetComponentSettingsResponse {
 	return &uiv1.GetComponentSettingsResponse{
-		Flags:        commonproto.Map(r.Flags, flagSettingToProto),
-		FeatureGates: commonproto.Map(r.FeatureGates, featureGateSettingToProto),
-		Running:      r.Running,
+		Flags:          commonproto.Map(r.Flags, flagSettingToProto),
+		FeatureGates:   commonproto.Map(r.FeatureGates, featureGateSettingToProto),
+		Running:        r.Running,
+		LongPauseFlags: r.LongPauseFlags,
 	}
 }
 

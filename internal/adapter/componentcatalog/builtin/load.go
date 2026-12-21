@@ -3,6 +3,7 @@ package builtin
 import (
 	_ "embed"
 	"fmt"
+	"maps"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"sigs.k8s.io/yaml"
@@ -78,8 +79,9 @@ func leaderElection(p *catalogv1.LeaderElection) *domain.LeaderElection {
 		return nil
 	}
 	return &domain.LeaderElection{
-		Lease:   domain.LeaseRef{Namespace: p.GetLease().GetNamespace(), Name: p.GetLease().GetName()},
-		LostLog: p.GetLostLog(),
+		Lease:          domain.LeaseRef{Namespace: p.GetLease().GetNamespace(), Name: p.GetLease().GetName()},
+		LostLog:        p.GetLostLog(),
+		LongPauseFlags: nilIfEmptyMap(p.GetLongPauseFlags()),
 	}
 }
 
@@ -132,4 +134,11 @@ func nilIfEmpty(in []string) []string {
 		return nil
 	}
 	return append([]string(nil), in...)
+}
+
+func nilIfEmptyMap(in map[string]string) map[string]string {
+	if len(in) == 0 {
+		return nil
+	}
+	return maps.Clone(in)
 }

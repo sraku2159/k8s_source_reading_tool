@@ -241,7 +241,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		return nil, err
 	}
 	// 起動時に読み込んだ値は、上で選んだ runtime から読む。
-	settings, err := usecase.NewComponentSettingsView(cluster, flagDocs, featureGates, runtime)
+	settings, err := usecase.NewComponentSettingsView(cluster, catalog, flagDocs, featureGates, runtime)
 	if err != nil {
 		return nil, err
 	}
