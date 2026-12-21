@@ -2,9 +2,7 @@ package usecase
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
 	"path/filepath"
 	"strings"
 
@@ -171,25 +169,11 @@ func describeSpec(spec domain.SourceSpec) string {
 	return spec.Location + "@" + spec.Ref
 }
 
-// readGoVersion は、dir の .go-version と go.mod を readFile で読み、ビルドに使う Go の版を決める
-// （domain.ParseGoVersion）。ないファイルは空として扱う。
+// readGoVersion は、dir のファイルを readFile で読み、ビルドに使う Go のバージョンを決める（domain.ReadGoVersion）。
 func readGoVersion(readFile func(string) ([]byte, error), dir string) (string, error) {
-	read := func(name string) ([]byte, error) {
-		b, err := readFile(filepath.Join(dir, name))
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
-		}
-		return b, err
-	}
-	goVersionFile, err := read(".go-version")
-	if err != nil {
-		return "", err
-	}
-	goMod, err := read("go.mod")
-	if err != nil {
-		return "", err
-	}
-	return domain.ParseGoVersion(goVersionFile, goMod)
+	return domain.ReadGoVersion(func(name string) ([]byte, error) {
+		return readFile(filepath.Join(dir, filepath.FromSlash(name)))
+	})
 }
 
 // sourceDir は、ソース name のコミットのファイルを取り出すディレクトリを返す。名前かコミットが1つのディレクトリの

@@ -2,8 +2,11 @@ package domain_test
 
 import (
 	"errors"
+	"fmt"
+	"io/fs"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -387,7 +390,7 @@ func TestCompareGoVersions(t *testing.T) {
 	}
 }
 
-func TestParseGoVersion(t *testing.T) {
+func TestReadGoVersion(t *testing.T) {
 	goMod := "module k8s.io/kubernetes\n\ngo 1.26.0\n"
 	cases := []struct {
 		name        string
@@ -406,6 +409,8 @@ func TestParseGoVersion(t *testing.T) {
 		{name: "trailing comments", goMod: "go 1.25.0 // minimum\ntoolchain go1.26.2 // preferred\n", want: "1.26.2"},
 		{name: "commented out line", goMod: "go 1.25.0\n// toolchain go1.27.0\n", want: "1.25.0"},
 		{name: "release candidate", goVersion: "1.27rc1", want: "1.27rc1"},
+		{name: "empty .go-version falls back to go.mod", goVersion: " \n", goMod: goMod, want: "1.26.0"},
+		{name: "go.mod without a go line", goVersion: "", goMod: "module x\n", shouldError: true},
 		{name: "nothing", goMod: "module x\n", shouldError: true},
 		{name: "toolchain without go prefix", goMod: "go 1.26.0\ntoolchain 1.26.3\n", shouldError: true},
 		{name: "option injection", goVersion: "--help", shouldError: true},
@@ -414,17 +419,54 @@ func TestParseGoVersion(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := domain.ParseGoVersion([]byte(c.goVersion), []byte(c.goMod))
+			files := map[string]string{}
+			if c.goVersion != "" {
+				files[".go-version"] = c.goVersion
+			}
+			if c.goMod != "" {
+				files["go.mod"] = c.goMod
+			}
+			got, err := domain.ReadGoVersion(readFiles(files, nil))
 			if c.shouldError {
 				if err == nil {
-					t.Errorf("ParseGoVersion = %q, want an error", got)
+					t.Errorf("ReadGoVersion = %q, want an error", got)
 				}
 				return
 			}
 			if err != nil || got != c.want {
-				t.Errorf("ParseGoVersion = %q, %v, want %q", got, err, c.want)
+				t.Errorf("ReadGoVersion = %q, %v, want %q", got, err, c.want)
 			}
 		})
+	}
+}
+
+// readFiles は、files の中身を返し、ないパスには fs.ErrNotExist を、errs にあるパスにはその誤りを返す read を作る。
+func readFiles(files map[string]string, errs map[string]error) func(string) ([]byte, error) {
+	return func(name string) ([]byte, error) {
+		if err, ok := errs[name]; ok {
+			return nil, err
+		}
+		b, ok := files[name]
+		if !ok {
+			return nil, fmt.Errorf("open %s: %w", name, fs.ErrNotExist)
+		}
+		return []byte(b), nil
+	}
+}
+
+func TestReadGoVersionReadError(t *testing.T) {
+	broken := errors.New("permission denied")
+	// .go-version を読めないときは、go.mod にバージョンがあっても誤りにする（ないファイルとは見分ける）。
+	_, err := domain.ReadGoVersion(readFiles(map[string]string{"go.mod": "go 1.26.0\n"}, map[string]error{".go-version": broken}))
+	if !errors.Is(err, broken) {
+		t.Errorf("got %v, want an error wrapping %v", err, broken)
+	}
+}
+
+func TestReadGoVersionNoFiles(t *testing.T) {
+	_, err := domain.ReadGoVersion(readFiles(nil, nil))
+	if err == nil || !strings.Contains(err.Error(), ".go-version or go.mod") {
+		t.Errorf("got %v, want an error naming .go-version and go.mod", err)
 	}
 }
 
