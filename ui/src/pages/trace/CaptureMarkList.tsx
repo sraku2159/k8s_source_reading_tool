@@ -4,17 +4,19 @@ import type { Trace } from "../../gen/ui/v1/ui_pb";
 import { captureUrl } from "../capture/captures";
 import { formatPaused } from "../snapshot/snapshots";
 import { shortFunction } from "./stepFlow";
-import { describeSkipReason, groupSkips } from "./captureMarks";
+import { deletionsByCapture, describeDeletion, describeSkipReason, groupSkips } from "./captureMarks";
 import { formatClock, type TraceView } from "./traceView";
 
 /**
  * 記録の途中に、詳しく記録する関数の入口で取ったスナップショットと、取らなかった入口。スナップショットは開いて
- * goroutine とスタックと値を見られ、同じ呼び出しを観測したステップがあれば、そのステップへも移れる。
+ * goroutine とスタックと値を見られ、同じ呼び出しを観測したステップがあれば、そのステップへも移れる。消したスナップショットは
+ * 開けないので、開くリンクの代わりに、いつ、なぜ消したかを出す。
  * どちらも記録が終わったときに決まるので、記録の途中と、どちらもないときは出さない。
  */
 export function CaptureMarkList({ trace, view }: { trace: Trace; view: TraceView }) {
   const captures = trace.result?.captures ?? [];
   const skips = groupSkips(trace.result?.captureSkips ?? []);
+  const deletions = deletionsByCapture(trace.captureDeletions);
   if (captures.length === 0 && skips.length === 0) {
     return null;
   }
@@ -29,6 +31,7 @@ export function CaptureMarkList({ trace, view }: { trace: Trace; view: TraceView
           <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {captures.map((c, i) => {
               const order = c.step ? orderOf(c.step) : undefined;
+              const deletion = deletions.get(c.capture);
               return (
                 <Text
                   component="li"
@@ -51,14 +54,20 @@ export function CaptureMarkList({ trace, view }: { trace: Trace; view: TraceView
                   {" ・ goroutine "}
                   {c.goroutine.toString()}
                   {" ・ "}止めた時間 {formatPaused(c.paused)}{" "}
-                  <Anchor
-                    component={Link}
-                    to={captureUrl(c.capture)}
-                    aria-label={`スナップショット ${c.capture} の goroutine を見る`}
-                    inherit
-                  >
-                    goroutine を見る
-                  </Anchor>
+                  {deletion ? (
+                    <Text span inherit c="dimmed">
+                      {describeDeletion(deletion)}
+                    </Text>
+                  ) : (
+                    <Anchor
+                      component={Link}
+                      to={captureUrl(c.capture)}
+                      aria-label={`スナップショット ${c.capture} の goroutine を見る`}
+                      inherit
+                    >
+                      goroutine を見る
+                    </Anchor>
+                  )}
                   {order !== undefined ? (
                     <>
                       {" ・ "}

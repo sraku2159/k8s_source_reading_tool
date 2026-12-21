@@ -329,6 +329,8 @@ type CaptureSpaceConfig struct {
 	// Budget は、コンポーネントのコンテナごとの上限（バイト）。0 なら DefaultCaptureBudget。負は誤り。
 	// Recorder の CaptureBudget と同じ値にする。
 	Budget int64
+	// Now は、消した記録の時刻にする今の時刻。nil なら time.Now。
+	Now func() time.Time
 }
 
 // CaptureSpace は、次の記録で要るスナップショットの量を見積もり、そのまま始めるときに上限に足りるまで古いものから消す
@@ -339,6 +341,7 @@ type CaptureSpace struct {
 	goals    *Goals
 	detailed DetailedFunctionLister
 	budget   int64
+	now      func() time.Time
 }
 
 // NewCaptureSpace は CaptureSpace を返す。入力に欠けがあれば error を返す。
@@ -359,8 +362,12 @@ func NewCaptureSpace(cfg CaptureSpaceConfig) (*CaptureSpace, error) {
 	if budget == 0 {
 		budget = DefaultCaptureBudget
 	}
+	now := cfg.Now
+	if now == nil {
+		now = time.Now
+	}
 	return &CaptureSpace{
-		captures: cfg.Captures, traces: cfg.Traces, goals: cfg.Goals, detailed: cfg.Detailed, budget: budget,
+		captures: cfg.Captures, traces: cfg.Traces, goals: cfg.Goals, detailed: cfg.Detailed, budget: budget, now: now,
 	}, nil
 }
 
@@ -389,13 +396,17 @@ type EvictResult struct {
 	Deleted []domain.Capture
 	// Failed は、消せなかったスナップショットと理由。残っているので、次の記録の始めにまた試す。
 	Failed map[domain.CaptureID]error
+	// Unrecorded は、消したが、マークを持つトレースに消した記録（domain.CaptureDeletion）を足せなかったスナップショットと
+	// 理由。消したことは変わらない（トレースの画面では、上限のため消したとは出ず、開けないだけになる）。
+	Unrecorded map[domain.CaptureID]error
 }
 
 // Evict は、見積もりを作り直し、空きが U に足りないコンポーネントで、ゴールに結んでいない、記録の途中でもない
 // スナップショットを At の古いものから、空きが U に届くまで消す（そのまま始めるとき、記録を始める直前に呼ぶ）。
 // 1つ消す前ごとに、消さないものかを読み直す（見積もりのあとでゴールに結んだトレースのスナップショットを消さないため）。
 // 1つが消せなくても Failed に入れ、次に古いものを消して続ける（そのため、見積もりの Evict と消すものが違うことがある）。
-// 目録にない（ほかで消した）ものは、消えた分を空きに数えて飛ばす。見積もりを作れなかったときだけ error を返す。
+// 目録にない（ほかで消した）ものは、消えた分を空きに数えて飛ばす。消したものは、そのマークを持つトレースに、上限のため
+// 消した記録を足す（recordDeletions）。見積もりを作れなかったときだけ error を返す。
 func (s *CaptureSpace) Evict(ctx context.Context, req CaptureSpaceRequest) (EvictResult, error) {
 	in, err := s.input(ctx, req)
 	if err != nil {
@@ -426,7 +437,73 @@ func (s *CaptureSpace) Evict(ctx context.Context, req CaptureSpaceRequest) (Evic
 			}
 		}
 	}
+	res.Unrecorded = s.recordDeletions(ctx, res.Deleted, domain.CaptureDeletedForSpace)
 	return res, nil
+}
+
+// recordDeletions は、消したスナップショット deleted のマークを持つトレースに、reason で消した記録を足し、足せなかった
+// スナップショットと理由を返す。トレースは、スナップショットの時刻を含む完了したトレース（captureOwnerCandidates）の
+// マークから探す。マークを持つトレースが見つからない（トレースを消した、記録の外で取った）ものは、足す先がないので
+// 誤りにしない。
+func (s *CaptureSpace) recordDeletions(ctx context.Context, deleted []domain.Capture, reason domain.CaptureDeletionReason) map[domain.CaptureID]error {
+	if len(deleted) == 0 {
+		return nil
+	}
+	fail := map[domain.CaptureID]error{}
+	summaries, err := s.traces.List(ctx, domain.TraceFilter{})
+	if err != nil {
+		for _, c := range deleted {
+			fail[c.ID] = err
+		}
+		return fail
+	}
+	at := s.now()
+	for id, captures := range captureOwnerCandidates(summaries, deleted) {
+		t, err := s.traces.Get(ctx, id)
+		if err != nil {
+			if !errors.Is(err, domain.ErrNotFound) {
+				for _, c := range captures {
+					fail[c.ID] = fmt.Errorf("trace %s: %w", id, err)
+				}
+			}
+			continue
+		}
+		for _, c := range markedCaptures(t, captures) {
+			d := domain.CaptureDeletion{Capture: c.ID, At: at, Reason: reason}
+			if err := s.traces.AppendCaptureDeletion(ctx, id, d); err != nil {
+				fail[c.ID] = fmt.Errorf("trace %s: %w", id, err)
+			}
+		}
+	}
+	if len(fail) == 0 {
+		return nil
+	}
+	return fail
+}
+
+// captureOwnerCandidates は、captures のスナップショットごとに、そのマークを持ちうるトレース（完了していて、
+// 始めてから完了するまでにスナップショットの時刻 At を含むもの。完了した時刻が分からなければ、始めたあとのものを含む）を
+// 選び、トレースごとにまとめて返す。マークは記録の途中に取ったスナップショットを指すので、時刻で絞ってからトレースを読む
+// （トレースはステップごと読むため）。
+func captureOwnerCandidates(summaries []domain.TraceSummary, captures []domain.Capture) map[domain.TraceID][]domain.Capture {
+	out := map[domain.TraceID][]domain.Capture{}
+	for _, c := range captures {
+		for _, s := range summaries {
+			if s.Finished && !c.At.Before(s.StartedAt) && (s.FinishedAt.IsZero() || !c.At.After(s.FinishedAt)) {
+				out[s.ID] = append(out[s.ID], c)
+			}
+		}
+	}
+	return out
+}
+
+// markedCaptures は、captures のうち、トレース t のマーク（captureMarks）が指すものを、captures の順で返す。
+func markedCaptures(t domain.Trace, captures []domain.Capture) []domain.Capture {
+	marked := map[domain.CaptureID]bool{}
+	for _, m := range captureMarks(t) {
+		marked[m.Capture] = true
+	}
+	return keepCaptures(captures, marked)
 }
 
 // evictionCandidates は、stored のうち component のもので protected にないものを、stored の順（At の古いものから）で返す。

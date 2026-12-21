@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -12,8 +13,9 @@ import (
 // newCaptureSpace は、次の記録で要るスナップショットの量の見積もりと、記録を始める直前に古いものから消す操作
 // （docs/decisions/0033-capture-space.md）を組み立てる。captures が nil なら（関数の入口でスナップショットを取らない起動）
 // 組み立てず nil を返す。上限は記録（usecase.Recorder）と同じデフォルト（usecase.DefaultCaptureBudget）。
-// nil の *usecase.CaptureSpace を interface に入れないよう、httpapi の型で返す。
-func newCaptureSpace(captures port.CaptureStore, traces port.TraceStore, goals *usecase.Goals, detailed usecase.DetailedFunctionLister, cluster *usecase.Cluster) (httpapi.CaptureSpace, error) {
+// nil の *usecase.CaptureSpace を interface に入れないよう、httpapi の型で返す。消せなかったスナップショットと、消した
+// 記録をトレースに足せなかったスナップショットは log に出す。
+func newCaptureSpace(captures port.CaptureStore, traces port.TraceStore, goals *usecase.Goals, detailed usecase.DetailedFunctionLister, cluster *usecase.Cluster, log *slog.Logger) (httpapi.CaptureSpace, error) {
 	if captures == nil {
 		return nil, nil
 	}
@@ -21,7 +23,7 @@ func newCaptureSpace(captures port.CaptureStore, traces port.TraceStore, goals *
 	if err != nil {
 		return nil, err
 	}
-	return clusterCaptureSpace{space: space, cluster: cluster}, nil
+	return clusterCaptureSpace{space: space, cluster: cluster, log: log}, nil
 }
 
 // clusterCaptureSpace は httpapi.CaptureSpace を満たす。次の記録で取り付けるプロセスを、記録を始めるときと同じく
@@ -29,6 +31,7 @@ func newCaptureSpace(captures port.CaptureStore, traces port.TraceStore, goals *
 type clusterCaptureSpace struct {
 	space   *usecase.CaptureSpace
 	cluster *usecase.Cluster
+	log     *slog.Logger
 }
 
 func (s clusterCaptureSpace) Estimate(ctx context.Context, goal domain.GoalID) (usecase.CaptureSpaceEstimate, error) {
@@ -36,7 +39,14 @@ func (s clusterCaptureSpace) Estimate(ctx context.Context, goal domain.GoalID) (
 }
 
 func (s clusterCaptureSpace) Evict(ctx context.Context, goal domain.GoalID) (usecase.EvictResult, error) {
-	return s.space.Evict(ctx, s.request(goal))
+	res, err := s.space.Evict(ctx, s.request(goal))
+	for id, err := range res.Failed {
+		s.log.Warn("evict capture", "capture", id, "err", err) // 残るので、次の記録の始めにまた試す。
+	}
+	for id, err := range res.Unrecorded {
+		s.log.Warn("record capture deletion in trace", "capture", id, "err", err)
+	}
+	return res, err
 }
 
 func (s clusterCaptureSpace) request(goal domain.GoalID) usecase.CaptureSpaceRequest {
