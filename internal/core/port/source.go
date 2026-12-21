@@ -68,3 +68,13 @@ type BufferOverrider interface {
 	// ClearContent は、SetContent で渡した中身を外し、ディスクの中身に戻す。渡していない path には何もしない。
 	ClearContent(ctx context.Context, path string) error
 }
+
+// TokenClassifier は、ファイルの語（識別子、キーワード、文字列など）を種類ごとに分けて返す。画面で語ごとに色を変えるのに
+// 使う（docs/decisions/0034-source-token-colors.md）。CodeNavigator の実装が任意で満たす（BufferOverrider と同じ）。
+// BufferOverrider も満たすなら、SetContent で渡したファイルは、渡した中身の行と列で数える。
+type TokenClassifier interface {
+	// Tokens は、path（リポジトリからの相対パス）のファイル全体の語を、位置の順に、重ならないように返す
+	// （domain.CheckSourceTokens を満たす）。種類の分からない語は返さない。path の形が正しくないとき、作業ツリーの
+	// 外を指すときは domain.ErrInvalidPath を、ファイルがないときは domain.ErrNotFound を返す。
+	Tokens(ctx context.Context, path string) ([]domain.SourceToken, error)
+}
