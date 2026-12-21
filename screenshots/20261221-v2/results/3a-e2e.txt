@@ -1,0 +1,313 @@
+
+> kaidoku-dev-ui@0.0.0 test:e2e
+> vite build --config vite.e2e.config.ts && playwright test
+
+vite v8.4.1 building client environment for production...
+transforming...
+✓ 2655 modules transformed.
+rendering chunks...
+computing gzip size...
+e2e/dist/.gitkeep                                     0.00 kB
+e2e/dist/e2e/app/index.html                           0.58 kB │ gzip:     0.42 kB
+e2e/dist/assets/codicon-MIjLT6Vj.ttf                154.52 kB
+e2e/dist/assets/editor.worker-DoNI_QNq.js           341.31 kB
+e2e/dist/assets/yaml.worker-CFCakvHS.js           1,096.58 kB
+e2e/dist/assets/MonacoSourceView-DLI-ZUMZ.css         0.41 kB │ gzip:     0.18 kB
+e2e/dist/assets/monaco-DGUF3Ctp.css                 190.74 kB │ gzip:    27.97 kB
+e2e/dist/assets/index-DUHyM0Gl.css                  286.62 kB │ gzip:    42.47 kB
+e2e/dist/assets/MonacoYamlEditor-Sufzs0bO.js          1.54 kB │ gzip:     0.85 kB
+e2e/dist/assets/go-C-y9NEjX.js                        2.35 kB │ gzip:     1.11 kB
+e2e/dist/assets/MonacoSourceView-BYcXP9Kh.js          2.61 kB │ gzip:     1.20 kB
+e2e/dist/assets/yaml-BvZx3rmo.js                      3.53 kB │ gzip:     1.29 kB
+e2e/dist/assets/ComponentGalleryPage-kUzQccnK.js     10.33 kB │ gzip:     3.83 kB
+e2e/dist/assets/index-DaMIejlp.js                 1,436.98 kB │ gzip:   446.35 kB
+e2e/dist/assets/monaco-WVLPAIMH.js                4,036.44 kB │ gzip: 1,033.97 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use no memo" in "node_modules/react-compiler-runtime/dist/index.js" may not be preserved when bundling.
+    ╭─[ node_modules/react-compiler-runtime/dist/index.js:14:1 ]
+    │
+ 14 │ "use no memo";
+    │ ───────┬──────  
+    │        ╰──────── module level directive may not be preserved
+    │ 
+    │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+────╯
+
+✓ built in 1.03s
+
+Running 58 tests using 6 workers
+
+  ✓   6 [chromium] › e2e/tests/probes.e2e.ts:7:1 › 組み込みの観測する箇所を外して戻せる (1.5s)
+  ✓   3 [chromium] › e2e/tests/read.e2e.ts:45:1 › ステップのページから読む画面を開くと、今の行が真ん中に出る (2.1s)
+  ✓   7 [chromium] › e2e/tests/probes.e2e.ts:22:1 › 組み込みのものをコピーして、ID とステップの種類を変えて足し、足したものを外せる (424ms)
+  ✓   5 [chromium] › e2e/tests/detailed.e2e.ts:8:1 › 関数を指定し、スナップショットを取る回数を変えて、外せる (1.2s)
+  ✓   1 [chromium] › e2e/tests/breakpoints.e2e.ts:13:1 › ファイルと行で置き、関数の名前でも置き、外せる (2.0s)
+  ✓  10 [chromium] › e2e/tests/detailed.e2e.ts:33:1 › スタックの関数から開くと、コンポーネントと関数が入っている (323ms)
+  ✓   9 [chromium] › e2e/tests/probes.e2e.ts:42:1 › 関数の中の行を、条件と取り出す値つきで足せる (499ms)
+  ✓   8 [chromium] › e2e/tests/read.e2e.ts:66:1 › 変数のタブに引数とローカル変数が出て、開閉のボタンで中身を開ける (794ms)
+  ✓  13 [chromium] › e2e/tests/probes.e2e.ts:64:1 › 足りない項目は送る前に知らせる (305ms)
+  ✓  12 [chromium] › e2e/tests/snapshots.e2e.ts:5:1 › スナップショットを取ると一覧に出て、確かめてから消せる (532ms)
+  ✓  11 [chromium] › e2e/tests/breakpoints.e2e.ts:43:1 › 正しくない位置は送る前に知らせる (593ms)
+  ✓  15 [chromium] › e2e/tests/probes.e2e.ts:75:1 › まだビルドしていないコンポーネントでは、その旨を出す (229ms)
+  ✓  14 [chromium] › e2e/tests/read.e2e.ts:97:1 › Cmd か Ctrl を押しながらクリックすると定義のタブに開き、前へ、次へ、真ん中で開くでたどれる (986ms)
+  ✓   4 [chromium] › e2e/tests/overhead.e2e.ts:35:1 › 送る回数を入れて測り、終わったら結果のトレースで2つの範囲を分けて見られる (3.5s)
+  ✓  16 [chromium] › e2e/tests/submit.e2e.ts:55:1 › starts both workers, makes no external request and logs no error (1.4s)
+  ✓  19 [chromium] › e2e/tests/read.e2e.ts:135:1 › メニューを畳むと、開き直しても畳んだままになる (1.8s)
+  ✓  21 [chromium] › e2e/tests/submit.e2e.ts:68:1 › shows the description of a nested field on hover (1.8s)
+  ✓  17 [webkit] › e2e/tests/detailed.e2e.ts:8:1 › 関数を指定し、スナップショットを取る回数を変えて、外せる (2.1s)
+  ✓  22 [chromium] › e2e/tests/read.e2e.ts:164:1 › 長い行を折り返すかを切り替えられ、開き直しても同じになる (1.2s)
+  ✓  18 [webkit] › e2e/tests/breakpoints.e2e.ts:13:1 › ファイルと行で置き、関数の名前でも置き、外せる (2.5s)
+  ✓  24 [webkit] › e2e/tests/detailed.e2e.ts:33:1 › スタックの関数から開くと、コンポーネントと関数が入っている (480ms)
+  ✓  23 [chromium] › e2e/tests/submit.e2e.ts:74:1 › suggests the fields of spec and the choices of an enum (1.2s)
+  ✓  25 [chromium] › e2e/tests/read.e2e.ts:186:1 › 「外へ出る」で呼び出し元のフレームのソースを開き、「中へ入る」で戻る (831ms)
+  ✓  20 [chromium] › e2e/tests/overhead.e2e.ts:65:1 › 送った回数が6回より少ないと、差の中央値の95%信頼区間は出せないと書く (3.4s)
+  ✓  26 [webkit] › e2e/tests/breakpoints.e2e.ts:43:1 › 正しくない位置は送る前に知らせる (682ms)
+  ✓  28 [chromium] › e2e/tests/read.e2e.ts:202:1 › 明るい色と暗い色を切り替えると、エディタの色も変わり、開き直しても同じになる (1.4s)
+  ✓  31 [webkit] › e2e/tests/probes.e2e.ts:7:1 › 組み込みの観測する箇所を外して戻せる (956ms)
+  ✓  29 [webkit] › e2e/tests/read.e2e.ts:45:1 › ステップのページから読む画面を開くと、今の行が真ん中に出る (1.8s)
+  ✓  33 [webkit] › e2e/tests/probes.e2e.ts:22:1 › 組み込みのものをコピーして、ID とステップの種類を変えて足し、足したものを外せる (666ms)
+  ✓  32 [chromium] › e2e/tests/read.e2e.ts:225:1 › 色調を選ぶと、画面とエディタの背景の色が変わり、開き直しても同じになる (1.2s)
+  ✓  35 [webkit] › e2e/tests/probes.e2e.ts:42:1 › 関数の中の行を、条件と取り出す値つきで足せる (707ms)
+  ✓  34 [webkit] › e2e/tests/read.e2e.ts:66:1 › 変数のタブに引数とローカル変数が出て、開閉のボタンで中身を開ける (1.0s)
+  ✓  37 [webkit] › e2e/tests/probes.e2e.ts:64:1 › 足りない項目は送る前に知らせる (463ms)
+  ✓  36 [chromium] › e2e/tests/read.e2e.ts:249:1 › 「ソースを書き換える」を入れたときだけ真ん中のソースを書き換えられ、書き換えた行に色が付き、取り消すと元に戻る (970ms)
+  ✓  39 [webkit] › e2e/tests/probes.e2e.ts:75:1 › まだビルドしていないコンポーネントでは、その旨を出す (401ms)
+  ✓  30 [webkit] › e2e/tests/overhead.e2e.ts:35:1 › 送る回数を入れて測り、終わったら結果のトレースで2つの範囲を分けて見られる (4.0s)
+  ✓  38 [webkit] › e2e/tests/read.e2e.ts:97:1 › Cmd か Ctrl を押しながらクリックすると定義のタブに開き、前へ、次へ、真ん中で開くでたどれる (2.2s)
+  ✓  41 [webkit] › e2e/tests/snapshots.e2e.ts:5:1 › スナップショットを取ると一覧に出て、確かめてから消せる (1.4s)
+  ✓  40 [webkit] › e2e/tests/submit.e2e.ts:55:1 › starts both workers, makes no external request and logs no error (1.9s)
+  ✓  44 [webkit] › e2e/tests/submit.e2e.ts:68:1 › shows the description of a nested field on hover (1.1s)
+  ✓  43 [webkit] › e2e/tests/read.e2e.ts:135:1 › メニューを畳むと、開き直しても畳んだままになる (1.9s)
+  ✓  45 [webkit] › e2e/tests/submit.e2e.ts:74:1 › suggests the fields of spec and the choices of an enum (1.3s)
+  ✓  42 [webkit] › e2e/tests/overhead.e2e.ts:65:1 › 送った回数が6回より少ないと、差の中央値の95%信頼区間は出せないと書く (3.8s)
+  ✓  46 [webkit] › e2e/tests/read.e2e.ts:164:1 › 長い行を折り返すかを切り替えられ、開き直しても同じになる (1.4s)
+  ✘   2 [chromium] › e2e/tests/navigation.e2e.ts:5:1 › 全体図からコンポーネントのページに入り、タブを順に開ける (16.4s)
+  ✓  47 [webkit] › e2e/tests/read.e2e.ts:186:1 › 「外へ出る」で呼び出し元のフレームのソースを開き、「中へ入る」で戻る (945ms)
+  ✓  49 [webkit] › e2e/tests/read.e2e.ts:202:1 › 明るい色と暗い色を切り替えると、エディタの色も変わり、開き直しても同じになる (1.5s)
+  ✓  50 [webkit] › e2e/tests/read.e2e.ts:225:1 › 色調を選ぶと、画面とエディタの背景の色が変わり、開き直しても同じになる (1.3s)
+  ✓  51 [webkit] › e2e/tests/read.e2e.ts:249:1 › 「ソースを書き換える」を入れたときだけ真ん中のソースを書き換えられ、書き換えた行に色が付き、取り消すと元に戻る (1.1s)
+  ✘  27 [webkit] › e2e/tests/navigation.e2e.ts:5:1 › 全体図からコンポーネントのページに入り、タブを順に開ける (15.5s)
+  ✘  48 [chromium] › e2e/tests/navigation.e2e.ts:36:1 › 上の案内からほかのページに移れる (30.0s)
+  ✓  53 [chromium] › e2e/tests/navigation.e2e.ts:53:1 › 設定値を変えるとビルドし直しを始められる (286ms)
+  ✓  54 [chromium] › e2e/tests/navigation.e2e.ts:62:1 › 設定値の名前を押すと、説明の全文と値をモーダルで読める (536ms)
+  ✘  52 [webkit] › e2e/tests/navigation.e2e.ts:36:1 › 上の案内からほかのページに移れる (30.0s)
+  ✓  56 [webkit] › e2e/tests/navigation.e2e.ts:53:1 › 設定値を変えるとビルドし直しを始められる (540ms)
+  ✓  57 [webkit] › e2e/tests/navigation.e2e.ts:62:1 › 設定値の名前を押すと、説明の全文と値をモーダルで読める (720ms)
+  ✘  55 [chromium] › e2e/tests/navigation.e2e.ts:78:1 › Cmd+K（Ctrl+K）で操作の一覧を開き、名前で絞ってページを移れる (15.2s)
+  ✘  58 [webkit] › e2e/tests/navigation.e2e.ts:78:1 › Cmd+K（Ctrl+K）で操作の一覧を開き、名前で絞ってページを移れる (15.4s)
+
+
+  1) [chromium] › e2e/tests/navigation.e2e.ts:5:1 › 全体図からコンポーネントのページに入り、タブを順に開ける ───────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('navigation', { name: 'コンポーネントのページ' })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('navigation', { name: 'コンポーネントのページ' }) with timeout 15000ms
+      - waiting for getByRole('navigation', { name: 'コンポーネントのページ' })
+
+
+      12 |   await page.getByRole("link", { name: /^kube-controller-manager/ }).click();
+      13 |   const nav = page.getByRole("navigation", { name: "コンポーネントのページ" });
+    > 14 |   await expect(nav).toBeVisible();
+         |                     ^
+      15 |   await expect(page.getByRole("row", { name: /^--v Level/ })).toBeVisible();
+      16 |
+      17 |   await nav.getByRole("link", { name: "feature gate" }).click();
+        at /Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/e2e/tests/navigation.e2e.ts:14:21
+
+    Error Context: e2e/results/navigation.e2e.ts-全体図からコンポーネントのページに入り、タブを順に開ける-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    e2e/results/navigation.e2e.ts-全体図からコンポーネントのページに入り、タブを順に開ける-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace e2e/results/navigation.e2e.ts-全体図からコンポーネントのページに入り、タブを順に開ける-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium] › e2e/tests/navigation.e2e.ts:36:1 › 上の案内からほかのページに移れる ──────────────────────────────
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.click: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for getByRole('link', { name: 'スナップショット', exact: true }).first()
+
+
+      45 |   ];
+      46 |   for (const [link, goal] of pages) {
+    > 47 |     await page.getByRole("link", { name: link, exact: true }).first().click();
+         |                                                                       ^
+      48 |     await expect(page.getByRole("navigation", { name: "ゴール" })).toContainText(goal);
+      49 |   }
+      50 |   expect(errors).toEqual([]);
+        at /Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/e2e/tests/navigation.e2e.ts:47:71
+
+    Error Context: e2e/results/navigation.e2e.ts-上の案内からほかのページに移れる-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    e2e/results/navigation.e2e.ts-上の案内からほかのページに移れる-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace e2e/results/navigation.e2e.ts-上の案内からほかのページに移れる-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [chromium] › e2e/tests/navigation.e2e.ts:78:1 › Cmd+K（Ctrl+K）で操作の一覧を開き、名前で絞ってページを移れる ──────────
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: getByRole('dialog', { name: '操作の一覧' }).getByRole('option')
+    Timeout: 15000ms
+    - Expected  - 3
+    + Received  + 1
+
+    - Array [
+    -   "スナップショットを開く",
+    - ]
+    + Array []
+
+    Call log:
+      - Expect "toHaveText" getByRole('dialog', { name: '操作の一覧' }).getByRole('option') with timeout 15000ms
+      - waiting for getByRole('dialog', { name: '操作の一覧' }).getByRole('option')
+        34 × locator resolved to 0 elements
+
+
+      85 |   await expect(search).toBeFocused();
+      86 |   await search.fill("スナップ");
+    > 87 |   await expect(dialog.getByRole("option")).toHaveText(["スナップショットを開く"]);
+         |                                            ^
+      88 |   await search.press("Enter");
+      89 |   await expect(dialog).toBeHidden();
+      90 |   await expect(page).toHaveURL(/\/snapshots$/);
+        at /Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/e2e/tests/navigation.e2e.ts:87:44
+
+    Error Context: e2e/results/navigation.e2e.ts-Cmd-K（Ctrl-K）で操作の一覧を開き、名前で絞ってページを移れる-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    e2e/results/navigation.e2e.ts-Cmd-K（Ctrl-K）で操作の一覧を開き、名前で絞ってページを移れる-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace e2e/results/navigation.e2e.ts-Cmd-K（Ctrl-K）で操作の一覧を開き、名前で絞ってページを移れる-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [webkit] › e2e/tests/navigation.e2e.ts:5:1 › 全体図からコンポーネントのページに入り、タブを順に開ける ─────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('navigation', { name: 'コンポーネントのページ' })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('navigation', { name: 'コンポーネントのページ' }) with timeout 15000ms
+      - waiting for getByRole('navigation', { name: 'コンポーネントのページ' })
+
+
+      12 |   await page.getByRole("link", { name: /^kube-controller-manager/ }).click();
+      13 |   const nav = page.getByRole("navigation", { name: "コンポーネントのページ" });
+    > 14 |   await expect(nav).toBeVisible();
+         |                     ^
+      15 |   await expect(page.getByRole("row", { name: /^--v Level/ })).toBeVisible();
+      16 |
+      17 |   await nav.getByRole("link", { name: "feature gate" }).click();
+        at /Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/e2e/tests/navigation.e2e.ts:14:21
+
+    Error Context: e2e/results/navigation.e2e.ts-全体図からコンポーネントのページに入り、タブを順に開ける-webkit/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    e2e/results/navigation.e2e.ts-全体図からコンポーネントのページに入り、タブを順に開ける-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace e2e/results/navigation.e2e.ts-全体図からコンポーネントのページに入り、タブを順に開ける-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) [webkit] › e2e/tests/navigation.e2e.ts:36:1 › 上の案内からほかのページに移れる ────────────────────────────────
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.click: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for getByRole('link', { name: 'スナップショット', exact: true }).first()
+
+
+      45 |   ];
+      46 |   for (const [link, goal] of pages) {
+    > 47 |     await page.getByRole("link", { name: link, exact: true }).first().click();
+         |                                                                       ^
+      48 |     await expect(page.getByRole("navigation", { name: "ゴール" })).toContainText(goal);
+      49 |   }
+      50 |   expect(errors).toEqual([]);
+        at /Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/e2e/tests/navigation.e2e.ts:47:71
+
+    Error Context: e2e/results/navigation.e2e.ts-上の案内からほかのページに移れる-webkit/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    e2e/results/navigation.e2e.ts-上の案内からほかのページに移れる-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace e2e/results/navigation.e2e.ts-上の案内からほかのページに移れる-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6) [webkit] › e2e/tests/navigation.e2e.ts:78:1 › Cmd+K（Ctrl+K）で操作の一覧を開き、名前で絞ってページを移れる ────────────
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: getByRole('dialog', { name: '操作の一覧' }).getByRole('option')
+    Timeout: 15000ms
+    - Expected  - 3
+    + Received  + 1
+
+    - Array [
+    -   "スナップショットを開く",
+    - ]
+    + Array []
+
+    Call log:
+      - Expect "toHaveText" getByRole('dialog', { name: '操作の一覧' }).getByRole('option') with timeout 15000ms
+      - waiting for getByRole('dialog', { name: '操作の一覧' }).getByRole('option')
+        34 × locator resolved to 0 elements
+
+
+      85 |   await expect(search).toBeFocused();
+      86 |   await search.fill("スナップ");
+    > 87 |   await expect(dialog.getByRole("option")).toHaveText(["スナップショットを開く"]);
+         |                                            ^
+      88 |   await search.press("Enter");
+      89 |   await expect(dialog).toBeHidden();
+      90 |   await expect(page).toHaveURL(/\/snapshots$/);
+        at /Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/e2e/tests/navigation.e2e.ts:87:44
+
+    Error Context: e2e/results/navigation.e2e.ts-Cmd-K（Ctrl-K）で操作の一覧を開き、名前で絞ってページを移れる-webkit/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    e2e/results/navigation.e2e.ts-Cmd-K（Ctrl-K）で操作の一覧を開き、名前で絞ってページを移れる-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace e2e/results/navigation.e2e.ts-Cmd-K（Ctrl-K）で操作の一覧を開き、名前で絞ってページを移れる-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6 failed
+    [chromium] › e2e/tests/navigation.e2e.ts:5:1 › 全体図からコンポーネントのページに入り、タブを順に開ける ────────────────────
+    [chromium] › e2e/tests/navigation.e2e.ts:36:1 › 上の案内からほかのページに移れる ───────────────────────────────
+    [chromium] › e2e/tests/navigation.e2e.ts:78:1 › Cmd+K（Ctrl+K）で操作の一覧を開き、名前で絞ってページを移れる ───────────
+    [webkit] › e2e/tests/navigation.e2e.ts:5:1 › 全体図からコンポーネントのページに入り、タブを順に開ける ──────────────────────
+    [webkit] › e2e/tests/navigation.e2e.ts:36:1 › 上の案内からほかのページに移れる ─────────────────────────────────
+    [webkit] › e2e/tests/navigation.e2e.ts:78:1 › Cmd+K（Ctrl+K）で操作の一覧を開き、名前で絞ってページを移れる ─────────────
+  52 passed (1.2m)
+exit=1

@@ -1,0 +1,38 @@
+dark/01-goal-draft-tools.png
+dark: 下書き 1 件
+dark/02-goal-draft-list.png
+dark/02-goal-draft-list-full.png
+dark/03-goal-range-modal.png
+dark/04-goal-subgoal-read.png
+dark: 読む画面を開いたときのゴールの並び: ゴール: Deployment が Pod になるまでを読む / サブゴール: kube-controller-manager: Deployment から ReplicaSet を作る › 読むトレースを選ぶ ID s19 のステップを読む
+dark/05-read-header-start.png
+dark/05-read-start-full.png
+dark: K を 1 回でゴールの並びが変わった: ゴール: Deployment が Pod になるまでを読む / サブゴール: kube-apiserver → etcd: Deployment を保存する › 読むトレースを選ぶ ID s18 のステップを読む
+dark/06-read-header-after-k.png
+dark/06-read-after-k-full.png
+dark: J を 1 回で元のサブゴールに戻った
+dark/07-read-header-after-j.png
+dark/08-traces-goal-select.png
+dark/08-traces-goal-select-section.png
+dark/10-submit-side-panel.png
+dark/11-settings-modal-overview.png
+dark/12-settings-modal-definition.png
+light/01-goal-draft-tools.png
+light: 下書き 1 件
+light/02-goal-draft-list.png
+light/02-goal-draft-list-full.png
+light/03-goal-range-modal.png
+light/04-goal-subgoal-read.png
+light: 読む画面を開いたときのゴールの並び: ゴール: Deployment が Pod になるまでを読む / サブゴール: kube-controller-manager: Deployment から ReplicaSet を作る › 読むトレースを選ぶ ID s19 のステップを読む
+light/05-read-header-start.png
+light/05-read-start-full.png
+light: K を 1 回でゴールの並びが変わった: ゴール: Deployment が Pod になるまでを読む / サブゴール: kube-apiserver → etcd: Deployment を保存する › 読むトレースを選ぶ ID s18 のステップを読む
+light/06-read-header-after-k.png
+light/06-read-after-k-full.png
+light: J を 1 回で元のサブゴールに戻った
+light/07-read-header-after-j.png
+light/08-traces-goal-select.png
+light/08-traces-goal-select-section.png
+light/10-submit-side-panel.png
+light/11-settings-modal-overview.png
+light/12-settings-modal-definition.png

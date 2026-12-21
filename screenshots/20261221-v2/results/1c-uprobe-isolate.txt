@@ -1,0 +1,18 @@
+== flags=
+--- FAIL: TestRecordsMatchExpressions (9.18s)
+    --- FAIL: TestRecordsMatchExpressions/go=/optimized=false/pmu (2.74s)
+    --- FAIL: TestRecordsMatchExpressions/go=/optimized=false/tracefs (2.11s)
+    --- FAIL: TestRecordsMatchExpressions/go=/optimized=true/pmu (2.25s)
+    --- FAIL: TestRecordsMatchExpressions/go=/optimized=true/tracefs (2.08s)
+FAIL
+FAIL	github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe	9.188s
+FAIL
+== flags=-race
+--- FAIL: TestRecordsMatchExpressions (9.29s)
+    --- FAIL: TestRecordsMatchExpressions/go=/optimized=false/pmu (2.37s)
+    --- FAIL: TestRecordsMatchExpressions/go=/optimized=false/tracefs (2.22s)
+    --- FAIL: TestRecordsMatchExpressions/go=/optimized=true/pmu (2.41s)
+    --- FAIL: TestRecordsMatchExpressions/go=/optimized=true/tracefs (2.29s)
+FAIL
+FAIL	github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe	9.303s
+FAIL

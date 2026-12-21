@@ -1,0 +1,7 @@
+clockskew_experiment_linux_test.go:119: access - mark over 200 calls: min 4.499µs, p50 10.624µs, p99 63.667µs, max 127.834µs; outside [0, elapsed]: 0
+clockskew_experiment_linux_test.go:119: access - mark over 200 calls: min 5.126µs, p50 16.084µs, p99 65.418µs, max 120.585µs; outside [0, elapsed]: 0
+clockskew_experiment_linux_test.go:119: access - mark over 200 calls: min 4.416µs, p50 14.291µs, p99 91.917µs, max 172.335µs; outside [0, elapsed]: 0
+deltas-1.jsonl: skew between -13.6 us and 4.5 us
+deltas-2.jsonl: skew between -14.1 us and 5.1 us
+deltas-3.jsonl: skew between -14.3 us and 4.4 us
+exit=0

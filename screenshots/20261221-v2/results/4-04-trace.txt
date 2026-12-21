@@ -1,0 +1,197 @@
+
+Running 10 tests using 1 worker
+
+  ✘   1 [chromium] › scenarios/04-trace.scenario.ts:92:1 › replicas: 3 の Deployment を送信する (5.0m)
+  ✘   2 [chromium] › scenarios/04-trace.scenario.ts:146:1 › Deployment を送信して、etcd での保存のステップを開く (5.0m)
+
+  ✘   3 [chromium] › scenarios/04-trace.scenario.ts:225:1 › 送信の直後に全体図を見る (2.2m)
+
+  ✓   4 [chromium] › scenarios/04-trace.scenario.ts:288:1 › トレースのステップどうしの関連付けを開く (2.2m)
+  ✓   5 [chromium] › scenarios/04-trace.scenario.ts:306:1 › 送信中に起きるリースの更新などの処理を確認する (2.2m)
+  ✓   6 [chromium] › scenarios/04-trace.scenario.ts:344:1 › 名前だけを変えた Deployment を5回送信する (10.9m)
+  ✘   7 [chromium] › scenarios/04-trace.scenario.ts:363:1 › kubectl apply で Deployment を送信する (5.0m)
+  -   8 [chromium] › scenarios/04-trace.scenario.ts:390:6 › 偽の追跡方式で、同じキーへの workqueue の追加を2回、取り出しを1回起こす
+
+  ✓   9 [chromium] › scenarios/04-trace.scenario.ts:400:1 › replicas だけを変えた Deployment を2回送信し、2つのトレースを比較する (4.4m)
+  -  10 [chromium] › scenarios/04-trace.scenario.ts:434:6 › 追跡の方式を偽の実装に差し替えて、テストを動かす
+
+
+  1) [chromium] › scenarios/04-trace.scenario.ts:92:1 › replicas: 3 の Deployment を送信する ─────────────
+
+    Error: expect(locator).toBeEnabled() failed
+
+    Locator: getByRole('button', { name: '送信', exact: true })
+    Expected: enabled
+    Timeout: 300000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeEnabled" getByRole('button', { name: '送信', exact: true }) with timeout 300000ms
+      - waiting for getByRole('button', { name: '送信', exact: true })
+
+
+       at support/submit.ts:89
+
+      87 | export async function pressSubmit(page: Page, operationLabel: OperationLabel): Promise<Locator> {
+      88 |   const button = page.getByRole("button", { name: "送信", exact: true });
+    > 89 |   await expect(button).toBeEnabled({ timeout: recordingTimeoutMs });
+         |                        ^
+      90 |   await button.click();
+      91 |   const result = submitResult(page);
+      92 |   await expect(result.getByRole("heading", { name: doneHeadings[operationLabel] })).toBeVisible();
+        at pressSubmit (/Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/scenarios/support/submit.ts:89:24)
+        at sendFromUi (/Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/scenarios/04-trace.scenario.ts:48:24)
+        at /Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/scenarios/04-trace.scenario.ts:95:3
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    scenarios/results/04-trace.scenario.ts-replicas-3-の-Deployment-を送信する-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    scenarios/results/04-trace.scenario.ts-replicas-3-の-Deployment-を送信する-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: scenarios/results/04-trace.scenario.ts-replicas-3-の-Deployment-を送信する-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    scenarios/results/04-trace.scenario.ts-replicas-3-の-Deployment-を送信する-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace scenarios/results/04-trace.scenario.ts-replicas-3-の-Deployment-を送信する-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium] › scenarios/04-trace.scenario.ts:146:1 › Deployment を送信して、etcd での保存のステップを開く ────────
+
+    Error: expect(locator).toBeEnabled() failed
+
+    Locator: getByRole('button', { name: '送信', exact: true })
+    Expected: enabled
+    Timeout: 300000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeEnabled" getByRole('button', { name: '送信', exact: true }) with timeout 300000ms
+      - waiting for getByRole('button', { name: '送信', exact: true })
+
+
+       at support/submit.ts:89
+
+      87 | export async function pressSubmit(page: Page, operationLabel: OperationLabel): Promise<Locator> {
+      88 |   const button = page.getByRole("button", { name: "送信", exact: true });
+    > 89 |   await expect(button).toBeEnabled({ timeout: recordingTimeoutMs });
+         |                        ^
+      90 |   await button.click();
+      91 |   const result = submitResult(page);
+      92 |   await expect(result.getByRole("heading", { name: doneHeadings[operationLabel] })).toBeVisible();
+        at pressSubmit (/Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/scenarios/support/submit.ts:89:24)
+        at sendFromUi (/Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/scenarios/04-trace.scenario.ts:48:24)
+        at /Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/scenarios/04-trace.scenario.ts:149:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    scenarios/results/04-trace.scenario.ts-Deployment-を送信して、etcd-での保存のステップを開く-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    scenarios/results/04-trace.scenario.ts-Deployment-を送信して、etcd-での保存のステップを開く-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: scenarios/results/04-trace.scenario.ts-Deployment-を送信して、etcd-での保存のステップを開く-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    scenarios/results/04-trace.scenario.ts-Deployment-を送信して、etcd-での保存のステップを開く-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace scenarios/results/04-trace.scenario.ts-Deployment-を送信して、etcd-での保存のステップを開く-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [chromium] › scenarios/04-trace.scenario.ts:225:1 › 送信の直後に全体図を見る ──────────────────────────────
+
+    Error: 処理が通ったつながりが強調される
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      243 |   }
+      244 |   expect(order.indexOf("kube-scheduler")).toBeGreaterThan(order.indexOf("kube-controller-manager"));
+    > 245 |   expect(edgePassed, "処理が通ったつながりが強調される").toBe(true);
+          |                                          ^
+      246 |   expect(errors).toEqual([]);
+      247 | });
+      248 |
+        at /Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/scenarios/04-trace.scenario.ts:245:42
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    scenarios/results/04-trace.scenario.ts-送信の直後に全体図を見る-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    scenarios/results/04-trace.scenario.ts-送信の直後に全体図を見る-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: scenarios/results/04-trace.scenario.ts-送信の直後に全体図を見る-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    scenarios/results/04-trace.scenario.ts-送信の直後に全体図を見る-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace scenarios/results/04-trace.scenario.ts-送信の直後に全体図を見る-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [chromium] › scenarios/04-trace.scenario.ts:363:1 › kubectl apply で Deployment を送信する ──────────
+
+    Error: expect(locator).toBeEnabled() failed
+
+    Locator: getByRole('button', { name: '送信', exact: true })
+    Expected: enabled
+    Timeout: 300000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeEnabled" getByRole('button', { name: '送信', exact: true }) with timeout 300000ms
+      - waiting for getByRole('button', { name: '送信', exact: true })
+
+
+       at support/submit.ts:89
+
+      87 | export async function pressSubmit(page: Page, operationLabel: OperationLabel): Promise<Locator> {
+      88 |   const button = page.getByRole("button", { name: "送信", exact: true });
+    > 89 |   await expect(button).toBeEnabled({ timeout: recordingTimeoutMs });
+         |                        ^
+      90 |   await button.click();
+      91 |   const result = submitResult(page);
+      92 |   await expect(result.getByRole("heading", { name: doneHeadings[operationLabel] })).toBeVisible();
+        at pressSubmit (/Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/scenarios/support/submit.ts:89:24)
+        at sendFromUi (/Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/scenarios/04-trace.scenario.ts:48:24)
+        at /Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/scenarios/04-trace.scenario.ts:368:3
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    scenarios/results/04-trace.scenario.ts-kubectl-apply-で-Deployment-を送信する-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    scenarios/results/04-trace.scenario.ts-kubectl-apply-で-Deployment-を送信する-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: scenarios/results/04-trace.scenario.ts-kubectl-apply-で-Deployment-を送信する-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    scenarios/results/04-trace.scenario.ts-kubectl-apply-で-Deployment-を送信する-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace scenarios/results/04-trace.scenario.ts-kubectl-apply-で-Deployment-を送信する-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4 failed
+    [chromium] › scenarios/04-trace.scenario.ts:92:1 › replicas: 3 の Deployment を送信する ──────────────
+    [chromium] › scenarios/04-trace.scenario.ts:146:1 › Deployment を送信して、etcd での保存のステップを開く ─────────
+    [chromium] › scenarios/04-trace.scenario.ts:225:1 › 送信の直後に全体図を見る ───────────────────────────────
+    [chromium] › scenarios/04-trace.scenario.ts:363:1 › kubectl apply で Deployment を送信する ───────────
+  2 skipped
+  4 passed (37.1m)
+exit=1

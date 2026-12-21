@@ -1,0 +1,36 @@
+/home/sotanakano/.local/share/mise/installs/go/1.27.4/bin
+go: downloading github.com/cilium/ebpf v0.22.0
+go: downloading golang.org/x/sys v0.49.0
+go: downloading github.com/go-delve/delve v1.27.2
+go: downloading golang.org/x/arch v0.28.0
+=== RUN   TestSpacesMatchBench
+=== RUN   TestSpacesMatchBench/go=/optimized=false
+    spaces_bench_linux_test.go:179: checked 200 calls (skipped 0 before attaching)
+=== RUN   TestSpacesMatchBench/go=/optimized=true
+    spaces_bench_linux_test.go:179: checked 200 calls (skipped 0 before attaching)
+=== RUN   TestSpacesMatchBench/go=/optimized=true/pie
+    spaces_bench_linux_test.go:179: checked 200 calls (skipped 0 before attaching)
+--- PASS: TestSpacesMatchBench (10.96s)
+    --- PASS: TestSpacesMatchBench/go=/optimized=false (4.47s)
+    --- PASS: TestSpacesMatchBench/go=/optimized=true (2.39s)
+    --- PASS: TestSpacesMatchBench/go=/optimized=true/pie (4.09s)
+PASS
+ok  	github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf	10.961s
+testing: warning: no tests to run
+PASS
+ok  	github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo	0.001s [no tests to run]
+=== RUN   TestStackRangeIsOneRead
+=== RUN   TestStackRangeIsOneRead/go=/optimized=false
+=== RUN   TestStackRangeIsOneRead/go=/optimized=true
+--- PASS: TestStackRangeIsOneRead (2.28s)
+    --- PASS: TestStackRangeIsOneRead/go=/optimized=false (2.11s)
+    --- PASS: TestStackRangeIsOneRead/go=/optimized=true (0.17s)
+PASS
+ok  	github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr	2.285s
+testing: warning: no tests to run
+PASS
+ok  	github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/space	0.002s [no tests to run]
+?   	github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/testtarget	[no test files]
+testing: warning: no tests to run
+PASS
+ok  	github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe	0.002s [no tests to run]

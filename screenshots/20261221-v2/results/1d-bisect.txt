@@ -1,0 +1,12 @@
+== d4f284d
+FAIL
+FAIL	github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe	9.183s
+FAIL
+== 3a7f569
+FAIL
+FAIL	github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe	9.136s
+FAIL
+== cf87916
+FAIL
+FAIL	github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe	9.088s
+FAIL

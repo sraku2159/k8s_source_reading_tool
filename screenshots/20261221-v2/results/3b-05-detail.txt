@@ -1,0 +1,150 @@
+
+Running 10 tests using 1 worker
+
+
+  ✘   1 [chromium] › scenarios/05-detail.scenario.ts:187:1 › kube-controller-manager で Deployment を処理したステップを開く (2.7m)
+  ✓   2 [chromium] › scenarios/05-detail.scenario.ts:206:1 › ステップの中の関数の流れを開く (2.2m)
+  -   3 [chromium] › scenarios/05-detail.scenario.ts:227:1 › syncDeployment を詳しく記録する関数に指定して、Deployment を送信する
+[waitStopMatching] kube-controller-manager が止まった（1 回目、合う）: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment key="\"default/detail-bp-sync-mxwtdqta\""
+  ✓   4 [chromium] › scenarios/05-detail.scenario.ts:281:1 › ブラウザから syncDeployment にブレークポイントを設定して、Deployment を送信する (2.2m)
+[waitStopMatching] etcd が止まった（1 回目、合う）: go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn key=""
+
+  ✘   5 [chromium] › scenarios/05-detail.scenario.ts:317:1 › ブラウザから etcd の `(*EtcdServer).Txn` にブレークポイントを設定して、Deployment を送信する (2.2m)
+  ✓   6 [chromium] › scenarios/05-detail.scenario.ts:362:1 › Deployment を送信している最中に、ブラウザからスナップショットを取る (2.3m)
+
+  ✓   7 [chromium] › scenarios/05-detail.scenario.ts:400:1 › スナップショットを UI から消す (2.2m)
+  ✓   8 [chromium] › scenarios/05-detail.scenario.ts:430:1 › 追跡したまま、観測する箇所を1つ足して、Deployment を送信する (6.8s)
+  ✓   9 [chromium] › scenarios/05-detail.scenario.ts:481:1 › 観測する箇所を1つ外して、Deployment を送信する (2.2m)
+
+  ✘  10 [chromium] › scenarios/05-detail.scenario.ts:518:1 › 追跡を有効にした状態と無効にした状態で、同じデータを送信する (1.2h)
+
+
+  1) [chromium] › scenarios/05-detail.scenario.ts:187:1 › kube-controller-manager で Deployment を処理したステップを開く 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('heading', { name: 'ステップ s34', exact: true })
+    Expected: visible
+    Timeout: 30000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('heading', { name: 'ステップ s34', exact: true }) with timeout 30000ms
+      - waiting for getByRole('heading', { name: 'ステップ s34', exact: true })
+
+
+      189 |   const { traceId, stepId, name } = await deploymentSyncStep(request);
+      190 |   await page.goto(stepUrl(traceId, stepId));
+    > 191 |   await expect(page.getByRole("heading", { name: `ステップ ${stepId}`, exact: true })).toBeVisible();
+          |                                                                                    ^
+      192 |   await expect(page.getByLabel("ステップの概要")).toContainText(kcm);
+      193 |
+      194 |   // スタックは呼び出し元から順に並び、最後がこのステップの関数（syncDeployment）。その前に呼び出し元の
+        at /Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/scenarios/05-detail.scenario.ts:191:84
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    scenarios/results/05-detail.scenario.ts-kube-759de-r-で-Deployment-を処理したステップを開く-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    scenarios/results/05-detail.scenario.ts-kube-759de-r-で-Deployment-を処理したステップを開く-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: scenarios/results/05-detail.scenario.ts-kube-759de-r-で-Deployment-を処理したステップを開く-chromium/error-context.md
+
+    Error Context: scenarios/results/05-detail.scenario.ts-kube-759de-r-で-Deployment-を処理したステップを開く-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    scenarios/results/05-detail.scenario.ts-kube-759de-r-で-Deployment-を処理したステップを開く-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace scenarios/results/05-detail.scenario.ts-kube-759de-r-で-Deployment-を処理したステップを開く-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium] › scenarios/05-detail.scenario.ts:317:1 › ブラウザから etcd の `(*EtcdServer).Txn` にブレークポイントを設定して、Deployment を送信する 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "Failed to load resource: the server responded with a status of 400 (Bad Request)",
+    + ]
+
+      357 |     await waitRunning(request);
+      358 |   }
+    > 359 |   expect(errors).toEqual([]);
+          |                  ^
+      360 | });
+      361 |
+      362 | test("Deployment を送信している最中に、ブラウザからスナップショットを取る", async ({ page, request }) => {
+        at /Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/scenarios/05-detail.scenario.ts:359:18
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    scenarios/results/05-detail.scenario.ts-ブラウザ-d2550-クポイントを設定して、Deployment-を送信する-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    scenarios/results/05-detail.scenario.ts-ブラウザ-d2550-クポイントを設定して、Deployment-を送信する-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: scenarios/results/05-detail.scenario.ts-ブラウザ-d2550-クポイントを設定して、Deployment-を送信する-chromium/error-context.md
+
+    Error Context: scenarios/results/05-detail.scenario.ts-ブラウザ-d2550-クポイントを設定して、Deployment-を送信する-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    scenarios/results/05-detail.scenario.ts-ブラウザ-d2550-クポイントを設定して、Deployment-を送信する-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace scenarios/results/05-detail.scenario.ts-ブラウザ-d2550-クポイントを設定して、Deployment-を送信する-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [chromium] › scenarios/05-detail.scenario.ts:518:1 › 追跡を有効にした状態と無効にした状態で、同じデータを送信する ───────────
+
+    Test timeout of 4200000ms exceeded.
+
+    Error: locator.fill: Test timeout of 4200000ms exceeded.
+    Call log:
+      - waiting for getByRole('form', { name: '追跡のオーバーヘッドを測る' }).getByLabel(/それぞれ送る回数/)
+
+
+      528 |
+      529 |   const form = page.getByRole("form", { name: "追跡のオーバーヘッドを測る" });
+    > 530 |   await form.getByLabel(/それぞれ送る回数/).fill(String(overheadRuns));
+          |                                     ^
+      531 |   await form.getByRole("button", { name: "測る" }).click();
+      532 |   const state = form.getByLabel("オーバーヘッドの測定の状態");
+      533 |   await expect(state).toContainText(`${name} を ${overheadRuns} 回ずつ送って測っています`);
+        at /Users/sotanakano/learn/k8s_source_reading_tool/.claude/worktrees/bridge-cse_0166BgcfgCcFrquz2qLfZdSa/ui/scenarios/05-detail.scenario.ts:530:37
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    scenarios/results/05-detail.scenario.ts-追跡を有効にした状態と無効にした状態で、同じデータを送信する-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    scenarios/results/05-detail.scenario.ts-追跡を有効にした状態と無効にした状態で、同じデータを送信する-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: scenarios/results/05-detail.scenario.ts-追跡を有効にした状態と無効にした状態で、同じデータを送信する-chromium/error-context.md
+
+    Error Context: scenarios/results/05-detail.scenario.ts-追跡を有効にした状態と無効にした状態で、同じデータを送信する-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    scenarios/results/05-detail.scenario.ts-追跡を有効にした状態と無効にした状態で、同じデータを送信する-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace scenarios/results/05-detail.scenario.ts-追跡を有効にした状態と無効にした状態で、同じデータを送信する-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3 failed
+    [chromium] › scenarios/05-detail.scenario.ts:187:1 › kube-controller-manager で Deployment を処理したステップを開く 
+    [chromium] › scenarios/05-detail.scenario.ts:317:1 › ブラウザから etcd の `(*EtcdServer).Txn` にブレークポイントを設定して、Deployment を送信する 
+    [chromium] › scenarios/05-detail.scenario.ts:518:1 › 追跡を有効にした状態と無効にした状態で、同じデータを送信する ────────────
+  1 skipped
+  6 passed (1.5h)
+exit=1

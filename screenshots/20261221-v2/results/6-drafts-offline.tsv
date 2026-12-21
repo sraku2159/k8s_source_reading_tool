@@ -1,0 +1,8 @@
+20261213T174535.433Z-e043ec0a3bae		steps=4060	related=137	links=3463	drafts=2	[["etcd",1],["kube-apiserver → etcd → kube-controller-manager → kube-scheduler",1]]
+20261214T043722.984Z-3bbb1ae912af		steps=4002	related=133	links=3604	drafts=2	[["etcd",1],["kube-apiserver → etcd → kube-controller-manager → kube-scheduler",1]]
+20261216T133832.565Z-d75dc83834dc		steps=4034	related=140	links=3629	drafts=2	[["kube-apiserver",1],["etcd → kube-apiserver → kube-controller-manager → kube-scheduler",1]]
+20261219T010837.237Z-6284f2350ab4		steps=2469	related=1439	links=2113	drafts=1	[["kube-apiserver → kube-controller-manager → etcd → kube-scheduler",1]]
+20261219T011259.970Z-4122edf115d8		steps=1588	related=544	links=1311	drafts=2	[["etcd",1],["kube-apiserver → etcd → kube-controller-manager → kube-scheduler",1]]
+20261219T021126.562Z-c65e0ae30078		steps=4584	related=177	links=4096	drafts=2	[["etcd",1],["etcd → kube-apiserver → kube-controller-manager → kube-scheduler",1]]
+20261220T152628.410Z-43c97a499788		steps=2493	related=1461	links=2115	drafts=2	[["etcd",1],["kube-apiserver → etcd → kube-controller-manager → kube-scheduler",1]]
+20261220T153052.302Z-4be17cea0bdc		steps=1538	related=544	links=1279	drafts=2	[["kube-apiserver",1],["etcd → kube-apiserver → kube-controller-manager → kube-scheduler",1]]
