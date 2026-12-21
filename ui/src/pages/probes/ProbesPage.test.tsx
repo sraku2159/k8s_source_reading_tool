@@ -119,6 +119,7 @@ describe("ProbesPage", () => {
     fireEvent.change(field(form, "関数"), { target: { value: syncDeployment } });
     fireEvent.change(field(form, "条件"), { target: { value: 'key != ""' } });
     fireEvent.change(field(form, "ステップの種類"), { target: { value: "controller-sync" } });
+    fireEvent.change(field(form, "説明"), { target: { value: " Deployment を sync する。 " } });
     fireEvent.change(field(form, "取り出す値 1 の名前"), { target: { value: "key" } });
     fireEvent.change(field(form, "取り出す値 1 の式"), { target: { value: "key" } });
     fireEvent.click(within(form).getByRole("button", { name: "取り出す値を増やす" }));
@@ -136,12 +137,14 @@ describe("ProbesPage", () => {
       return: false,
       condition: 'key != ""',
       stepKind: "controller-sync",
+      description: "Deployment を sync する。",
       extract: [
         { name: "key", expr: "key" },
         { name: "namespace", expr: "d.Namespace" },
       ],
     });
     const item = await screen.findByRole("listitem", { name: "my-line" });
+    expect(item.textContent).toContain("Deployment を sync する。");
     expect(item.textContent).toContain("（足したもの）");
     expect(item.textContent).toContain("pkg/controller/deployment/sync.go の 42 行目");
     expect(field(form, "ID")).toHaveProperty("value", "");
