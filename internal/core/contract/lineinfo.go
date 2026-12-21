@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"fmt"
 	"reflect"
 	"strconv"
 	"strings"
@@ -88,6 +89,9 @@ func RunFeatureGateSource(t *testing.T, newFixture func(t *testing.T) FeatureGat
 			if g.KEP != nil && !isHTTPS(g.KEP.URL) {
 				t.Errorf("feature gate %q has a KEP without https URL", g.Name)
 			}
+			if err := checkDefinition(g.Definition); err != nil {
+				t.Errorf("feature gate %q: %v", g.Name, err)
+			}
 			got, err := f.Source.Get(ctx, g.Name, f.Resolved)
 			must(t, err, "Get "+g.Name)
 			if !reflect.DeepEqual(got, g) {
@@ -101,6 +105,21 @@ func RunFeatureGateSource(t *testing.T, newFixture func(t *testing.T) FeatureGat
 		_, err := f.Source.Get(testContext(t), "KaidokuContractUnknownGate", f.Resolved)
 		expectErrorIs(t, err, domain.ErrNotFound, "Get an unknown feature gate")
 	})
+}
+
+// checkDefinition は、定義の位置がゼロ値（分からない）か、リポジトリの中の正規化したパスと1以上の行と列かを確かめる。
+func checkDefinition(p domain.Position) error {
+	if p == (domain.Position{}) {
+		return nil
+	}
+	clean, err := domain.CleanRepoPath(p.File)
+	if err != nil || clean != p.File {
+		return fmt.Errorf("definition file %q is not a clean repository path", p.File)
+	}
+	if p.Line < 1 || p.Column < 1 {
+		return fmt.Errorf("definition %s has line %d and column %d, want both 1 or more", p.File, p.Line, p.Column)
+	}
+	return nil
 }
 
 // FlagDocSourceFixture は FlagDocSource の契約テストの入力。

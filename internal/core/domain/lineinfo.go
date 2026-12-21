@@ -56,6 +56,9 @@ type FeatureGate struct {
 	Stage         FeatureStage
 	LockToDefault bool
 	KEP           *KEP
+	// Definition は、参照先で feature gate の名前を定義した位置（名前の const の宣言の識別子）。File はリポジトリからの
+	// 相対パス。分からなければゼロ値。
+	Definition Position
 }
 
 // FlagDoc は設定値の説明。
