@@ -226,6 +226,12 @@ const (
 	// SourceServiceFindNameReferencesProcedure is the fully-qualified name of the SourceService's
 	// FindNameReferences RPC.
 	SourceServiceFindNameReferencesProcedure = "/kaidoku.ui.v1.SourceService/FindNameReferences"
+	// SourceServiceFindNameDocsProcedure is the fully-qualified name of the SourceService's
+	// FindNameDocs RPC.
+	SourceServiceFindNameDocsProcedure = "/kaidoku.ui.v1.SourceService/FindNameDocs"
+	// SourceServiceGetDocPageProcedure is the fully-qualified name of the SourceService's GetDocPage
+	// RPC.
+	SourceServiceGetDocPageProcedure = "/kaidoku.ui.v1.SourceService/GetDocPage"
 	// SourceEditServiceSaveSourceEditProcedure is the fully-qualified name of the SourceEditService's
 	// SaveSourceEdit RPC.
 	SourceEditServiceSaveSourceEditProcedure = "/kaidoku.ui.v1.SourceEditService/SaveSourceEdit"
@@ -2043,6 +2049,15 @@ type SourceServiceClient interface {
 	// searched を false にする。まだビルドしていないコンポーネントと、参照先にない feature gate は not_found、名前が
 	// 空なら invalid_argument を返す。
 	FindNameReferences(context.Context, *connect.Request[v1.FindNameReferencesRequest]) (*connect.Response[v1.FindNameReferencesResponse], error)
+	// FindNameDocs は、説明パネルの「使い方」のために、kind・feature gate・起動オプションの名前が出てくる公式ドキュメント
+	// （kubernetes/website の docs）のページを並べる（usecase.UsageDocs）。docs の Kubernetes のバージョンは、そのコンポーネントを
+	// 最後にビルドした参照先のバージョン。その名前そのものを説明するページ、題名に名前があるページ、出てくる回数の多いページの順。
+	// まだビルドしていないコンポーネントと、参照先からバージョンを読めないときは not_found、名前の形が正しくなければ invalid_argument を返す。
+	FindNameDocs(context.Context, *connect.Request[v1.FindNameDocsRequest]) (*connect.Response[v1.FindNameDocsResponse], error)
+	// GetDocPage は、Kubernetes のバージョン version の docs のページ path の本文を、画面が描ける Markdown にして返す（usecase.UsageDocs.Page）。
+	// 本文の中の docs のページへのリンクは docs:<ページのパス>#<見出し> の形で、その path を GetDocPage に渡して開ける。
+	// docs にないページは not_found、version の形が正しくなければ invalid_argument を返す。
+	GetDocPage(context.Context, *connect.Request[v1.GetDocPageRequest]) (*connect.Response[v1.GetDocPageResponse], error)
 }
 
 // NewSourceServiceClient constructs a client for the kaidoku.ui.v1.SourceService service. By
@@ -2122,6 +2137,18 @@ func NewSourceServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(sourceServiceMethods.ByName("FindNameReferences")),
 			connect.WithClientOptions(opts...),
 		),
+		findNameDocs: connect.NewClient[v1.FindNameDocsRequest, v1.FindNameDocsResponse](
+			httpClient,
+			baseURL+SourceServiceFindNameDocsProcedure,
+			connect.WithSchema(sourceServiceMethods.ByName("FindNameDocs")),
+			connect.WithClientOptions(opts...),
+		),
+		getDocPage: connect.NewClient[v1.GetDocPageRequest, v1.GetDocPageResponse](
+			httpClient,
+			baseURL+SourceServiceGetDocPageProcedure,
+			connect.WithSchema(sourceServiceMethods.ByName("GetDocPage")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -2138,6 +2165,8 @@ type sourceServiceClient struct {
 	findKindDefinition  *connect.Client[v1.FindKindDefinitionRequest, v1.FindKindDefinitionResponse]
 	findFlagDefinition  *connect.Client[v1.FindFlagDefinitionRequest, v1.FindFlagDefinitionResponse]
 	findNameReferences  *connect.Client[v1.FindNameReferencesRequest, v1.FindNameReferencesResponse]
+	findNameDocs        *connect.Client[v1.FindNameDocsRequest, v1.FindNameDocsResponse]
+	getDocPage          *connect.Client[v1.GetDocPageRequest, v1.GetDocPageResponse]
 }
 
 // OpenSource calls kaidoku.ui.v1.SourceService.OpenSource.
@@ -2195,6 +2224,16 @@ func (c *sourceServiceClient) FindNameReferences(ctx context.Context, req *conne
 	return c.findNameReferences.CallUnary(ctx, req)
 }
 
+// FindNameDocs calls kaidoku.ui.v1.SourceService.FindNameDocs.
+func (c *sourceServiceClient) FindNameDocs(ctx context.Context, req *connect.Request[v1.FindNameDocsRequest]) (*connect.Response[v1.FindNameDocsResponse], error) {
+	return c.findNameDocs.CallUnary(ctx, req)
+}
+
+// GetDocPage calls kaidoku.ui.v1.SourceService.GetDocPage.
+func (c *sourceServiceClient) GetDocPage(ctx context.Context, req *connect.Request[v1.GetDocPageRequest]) (*connect.Response[v1.GetDocPageResponse], error) {
+	return c.getDocPage.CallUnary(ctx, req)
+}
+
 // SourceServiceHandler is an implementation of the kaidoku.ui.v1.SourceService service.
 type SourceServiceHandler interface {
 	// OpenSource は、component の file（フレームのファイル。リポジトリからの相対パスか、コンテナの中の絶対パス）を開き、
@@ -2242,6 +2281,15 @@ type SourceServiceHandler interface {
 	// searched を false にする。まだビルドしていないコンポーネントと、参照先にない feature gate は not_found、名前が
 	// 空なら invalid_argument を返す。
 	FindNameReferences(context.Context, *connect.Request[v1.FindNameReferencesRequest]) (*connect.Response[v1.FindNameReferencesResponse], error)
+	// FindNameDocs は、説明パネルの「使い方」のために、kind・feature gate・起動オプションの名前が出てくる公式ドキュメント
+	// （kubernetes/website の docs）のページを並べる（usecase.UsageDocs）。docs の Kubernetes のバージョンは、そのコンポーネントを
+	// 最後にビルドした参照先のバージョン。その名前そのものを説明するページ、題名に名前があるページ、出てくる回数の多いページの順。
+	// まだビルドしていないコンポーネントと、参照先からバージョンを読めないときは not_found、名前の形が正しくなければ invalid_argument を返す。
+	FindNameDocs(context.Context, *connect.Request[v1.FindNameDocsRequest]) (*connect.Response[v1.FindNameDocsResponse], error)
+	// GetDocPage は、Kubernetes のバージョン version の docs のページ path の本文を、画面が描ける Markdown にして返す（usecase.UsageDocs.Page）。
+	// 本文の中の docs のページへのリンクは docs:<ページのパス>#<見出し> の形で、その path を GetDocPage に渡して開ける。
+	// docs にないページは not_found、version の形が正しくなければ invalid_argument を返す。
+	GetDocPage(context.Context, *connect.Request[v1.GetDocPageRequest]) (*connect.Response[v1.GetDocPageResponse], error)
 }
 
 // NewSourceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -2317,6 +2365,18 @@ func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(sourceServiceMethods.ByName("FindNameReferences")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sourceServiceFindNameDocsHandler := connect.NewUnaryHandler(
+		SourceServiceFindNameDocsProcedure,
+		svc.FindNameDocs,
+		connect.WithSchema(sourceServiceMethods.ByName("FindNameDocs")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sourceServiceGetDocPageHandler := connect.NewUnaryHandler(
+		SourceServiceGetDocPageProcedure,
+		svc.GetDocPage,
+		connect.WithSchema(sourceServiceMethods.ByName("GetDocPage")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/kaidoku.ui.v1.SourceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SourceServiceOpenSourceProcedure:
@@ -2341,6 +2401,10 @@ func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOp
 			sourceServiceFindFlagDefinitionHandler.ServeHTTP(w, r)
 		case SourceServiceFindNameReferencesProcedure:
 			sourceServiceFindNameReferencesHandler.ServeHTTP(w, r)
+		case SourceServiceFindNameDocsProcedure:
+			sourceServiceFindNameDocsHandler.ServeHTTP(w, r)
+		case SourceServiceGetDocPageProcedure:
+			sourceServiceGetDocPageHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -2392,6 +2456,14 @@ func (UnimplementedSourceServiceHandler) FindFlagDefinition(context.Context, *co
 
 func (UnimplementedSourceServiceHandler) FindNameReferences(context.Context, *connect.Request[v1.FindNameReferencesRequest]) (*connect.Response[v1.FindNameReferencesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.FindNameReferences is not implemented"))
+}
+
+func (UnimplementedSourceServiceHandler) FindNameDocs(context.Context, *connect.Request[v1.FindNameDocsRequest]) (*connect.Response[v1.FindNameDocsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.FindNameDocs is not implemented"))
+}
+
+func (UnimplementedSourceServiceHandler) GetDocPage(context.Context, *connect.Request[v1.GetDocPageRequest]) (*connect.Response[v1.GetDocPageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.GetDocPage is not implemented"))
 }
 
 // SourceEditServiceClient is a client for the kaidoku.ui.v1.SourceEditService service.

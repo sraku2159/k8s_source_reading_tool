@@ -140,8 +140,8 @@ type DocQuery struct {
 func (q DocQuery) Name() string { return q.name }
 
 // KindDocQuery は、種類 gvk を探す。本文に Kind が単語として（複数形も）出てくるページと、front matter の
-// api_metadata にその種類があるページを返す。api_metadata にあるページを先に、そのうち同じ版の API リファレンス、
-// ほかの版の API リファレンス、概念などのページの順に並べる。Kind が空なら ErrInvalidArgument を返す。
+// api_metadata にその種類があるページを返す。api_metadata にあるページを先に、そのうち同じ API バージョンの API リファレンス、
+// ほかの API バージョンの API リファレンス、概念などのページの順に並べる。Kind が空なら ErrInvalidArgument を返す。
 func KindDocQuery(gvk GroupVersionKind) (DocQuery, error) {
 	if !isIdentifier(gvk.Kind) {
 		return DocQuery{}, fmt.Errorf("kind %q: %w", gvk.Kind, ErrInvalidArgument)

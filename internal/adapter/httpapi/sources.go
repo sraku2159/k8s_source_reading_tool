@@ -35,6 +35,8 @@ type sourceService struct {
 	names NameDefinitions
 	// refs は、名前を使っている箇所（説明パネルの関連）。nil なら failed_precondition。
 	refs NameReferences
+	// usage は、名前が出てくる公式ドキュメントのページ（説明パネルの使い方）。nil なら failed_precondition。
+	usage UsageDocs
 }
 
 var _ uiv1connect.SourceServiceHandler = sourceService{}

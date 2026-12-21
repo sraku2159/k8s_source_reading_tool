@@ -5,11 +5,12 @@ import type { JsonSchema } from "../submit/schema";
 /*
  * 説明パネル（docs/decisions/0023-goal-driven-reading.md の「3. 説明パネル」）の純粋な関数。YAML の kind、
  * feature gate、起動オプションの説明を、概要、定義、フィールド、関連のタブに分けて出す。関連は、名前を使っている箇所を
- * ソースの参照検索で探した結果（0023 の B の案1）。使い方は、0023 の A の案1 で足す。
+ * ソースの参照検索で探した結果（0023 の B の案1）。使い方は、公式ドキュメントで名前が出てくるページ（0023 の A の案1、
+ * usage.ts）。
  */
 
 /** 説明パネルのタブ。 */
-export type ExplainTab = "overview" | "definition" | "fields" | "related";
+export type ExplainTab = "overview" | "definition" | "fields" | "related" | "usage";
 
 /** タブの名前。 */
 export const explainTabLabels: Readonly<Record<ExplainTab, string>> = {
@@ -17,11 +18,14 @@ export const explainTabLabels: Readonly<Record<ExplainTab, string>> = {
   definition: "定義",
   fields: "フィールド",
   related: "関連",
+  usage: "使い方",
 };
 
 /** 出すタブ。フィールドの木があれば（YAML の kind）フィールドのタブも出す。 */
 export function explainTabs(hasFields: boolean): ExplainTab[] {
-  return hasFields ? ["overview", "definition", "fields", "related"] : ["overview", "definition", "related"];
+  return hasFields
+    ? ["overview", "definition", "fields", "related", "usage"]
+    : ["overview", "definition", "related", "usage"];
 }
 
 /** 定義の位置の1つの候補。path はリポジトリからの相対パス。 */

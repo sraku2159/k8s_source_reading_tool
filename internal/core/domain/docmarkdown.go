@@ -20,7 +20,7 @@ const DocLinkScheme = "docs:"
 // DocsSiteURL は、docs の中にないページへのリンクに付ける、公式のサイトの URL。
 const DocsSiteURL = "https://kubernetes.io"
 
-// DocSite は、DocMarkdown がページを直すのに使う、同じ版の docs の全体。
+// DocSite は、DocMarkdown がページを直すのに使う、同じバージョンの docs の全体。
 type DocSite struct {
 	Version KubeVersion
 	// pages は、サイトの URL のパス（/docs/concepts/workloads/pods/）からページのパスへ。
@@ -101,12 +101,12 @@ var calloutNames = map[string]string{"note": "Note", "caution": "Caution", "warn
 //   - HTML のコメントを外す。
 //   - ショートコードを直す: glossary_tooltip は text、heading は英語の見出し、note・caution・warning は引用、
 //     code_sample は例のファイルを中に入れたコードブロック、mermaid と highlight はコードブロック、ref は
-//     リンク先、feature-state と skew と param は版の文字、tab は名前の強調にする。そのほかは外す。
+//     リンク先、feature-state と skew と param はバージョンの文字、tab は名前の強調にする。そのほかは外す。
 //   - リンク先を、docs の中のページなら DocLinkScheme の形に、サイトのほかの場所なら DocsSiteURL の URL にする。
 //   - 起動オプションの一覧（content_type: tool-reference）の HTML の表を、起動オプションごとの見出しと説明にする。
 //     そのほかの HTML のタグは外す。
 //
-// コードブロックの中は、版の文字（skew と param）のほかは変えない。
+// コードブロックの中は、バージョンの文字（skew と param）のほかは変えない。
 func (s DocSite) DocMarkdown(p DocPage) string {
 	body := htmlComment.ReplaceAllString(p.Body, "")
 	// 改行をまたぐショートコードのタグを1行にする（行ごとに直すため）。
@@ -177,7 +177,7 @@ func (s DocSite) convertLine(p DocPage, line string, quote *bool, fence *string)
 	return out
 }
 
-// versionShortcodes は、コードブロックの中の版の文字のショートコード（skew と param）だけを直す。
+// versionShortcodes は、コードブロックの中のバージョンの文字のショートコード（skew と param）だけを直す。
 func (s DocSite) versionShortcodes(line string) string {
 	return shortcode.ReplaceAllStringFunc(line, func(tag string) string {
 		sc := parseShortcode(tag)
@@ -248,7 +248,7 @@ func (s DocSite) inlineShortcode(p DocPage, sc shortcodeTag) string {
 	return ""
 }
 
-// skew は、ショートコード skew（版の文字）を、ページの版から作る。分からない引数には空を返す。
+// skew は、ショートコード skew（バージョンの文字）を、ページのバージョンから作る。分からない引数には空を返す。
 func (s DocSite) skew(args []string) string {
 	minor := func(d int) string { return fmt.Sprintf("%d.%d", s.Version.Major, s.Version.Minor+d) }
 	switch firstOf(args) {

@@ -20,6 +20,8 @@ import {
   type RelatedSubject,
 } from "./explain";
 import { useReferences, type ReferencesAnswer } from "./useReferences";
+import type { UsageQuery } from "./usage";
+import { UsageTab } from "./UsageTab";
 
 /**
  * 関連のタブで調べること。key が変わると調べ直す。component は、まだビルドしていないときに出すコンポーネントの名前。
@@ -34,8 +36,9 @@ export interface RelatedQuery {
 
 /**
  * 説明パネル（docs/decisions/0023-goal-driven-reading.md の「3. 説明パネル」）。YAML の kind、feature gate、起動オプションの
- * 説明を、概要、定義、フィールド、関連のタブで出す。overview は概要のタブの中身。fields（フィールドの木）を渡したときだけ
- * フィールドのタブを出す。related は関連のタブで調べること。label は、タブの一覧の名前（何の説明か）。
+ * 説明を、概要、定義、フィールド、関連、使い方のタブで出す。overview は概要のタブの中身。fields（フィールドの木）を渡した
+ * ときだけフィールドのタブを出す。related は関連のタブ、usage は使い方のタブで調べること。label は、タブの一覧の名前
+ * （何の説明か）。
  */
 export function ExplainPanel({
   label,
@@ -43,12 +46,14 @@ export function ExplainPanel({
   definition,
   fields,
   related,
+  usage,
 }: {
   label: string;
   overview: ReactNode;
   definition: DefinitionLookup;
   fields?: JsonSchema;
   related: RelatedQuery;
+  usage: UsageQuery;
 }) {
   const tabs = explainTabs(fields !== undefined);
   const [tab, setTab] = useState<ExplainTab>("overview");
@@ -74,6 +79,9 @@ export function ExplainPanel({
       ) : null}
       <Tabs.Panel value="related" pt="sm">
         <RelatedTab query={related} />
+      </Tabs.Panel>
+      <Tabs.Panel value="usage" pt="sm">
+        <UsageTab query={usage} />
       </Tabs.Panel>
     </Tabs>
   );

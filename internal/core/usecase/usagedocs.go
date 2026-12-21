@@ -12,7 +12,7 @@ import (
 
 // UsageDocs は、説明パネルの「使い方」のタブのために、kind、feature gate、起動オプションの名前が出てくる公式
 // ドキュメントのページを探して並べ、ページの本文を返す（docs/decisions/0023-goal-driven-reading.md の「3. 説明
-// パネル」と「A. 公式ドキュメントの取り方」、#773）。docs の版は、そのコンポーネントを最後にビルドした参照先の
+// パネル」と「A. 公式ドキュメントの取り方」、#773）。docs のバージョンは、そのコンポーネントを最後にビルドした参照先の
 // DefaultKubeBinaryVersion（domain.KubeBinaryVersionFile）で決める。
 type UsageDocs struct {
 	sources SourceLister
@@ -20,11 +20,11 @@ type UsageDocs struct {
 	docs    port.DocsSource
 
 	mu sync.Mutex
-	// site は、最後に読んだ版の docs を読んだもの。版かコミットが変わったら読み直す。
+	// site は、最後に読んだバージョンの docs を読んだもの。バージョンかコミットが変わったら読み直す。
 	site *usageSite
 }
 
-// usageSite は、1つの版の docs を読んだもの。
+// usageSite は、1つのバージョンの docs を読んだもの。
 type usageSite struct {
 	source UsageSource
 	pages  []domain.DocPage
@@ -32,7 +32,7 @@ type usageSite struct {
 	site   domain.DocSite
 }
 
-// UsageSource は、ページを取ってきた docs の版とブランチ。
+// UsageSource は、ページを取ってきた docs のバージョンとブランチ。
 type UsageSource struct {
 	Version domain.KubeVersion
 	// Branch は、取り出したブランチ（release-1.36 など。なければ dev-1.36、main）。
@@ -69,7 +69,7 @@ func NewUsageDocs(sources SourceLister, browser port.SourceBrowser, docs port.Do
 	return &UsageDocs{sources: sources, browser: browser, docs: docs}, nil
 }
 
-// Kind は、種類 gvk が出てくるページを、KindComponent の参照先の版の docs から探す。KindComponent をまだ
+// Kind は、種類 gvk が出てくるページを、KindComponent の参照先のバージョンの docs から探す。KindComponent をまだ
 // ビルドしていなければ domain.ErrNotFound、Kind が空なら domain.ErrInvalidArgument を返す。
 func (u *UsageDocs) Kind(ctx context.Context, gvk domain.GroupVersionKind) (UsagePages, error) {
 	q, err := domain.KindDocQuery(gvk)
@@ -79,8 +79,8 @@ func (u *UsageDocs) Kind(ctx context.Context, gvk domain.GroupVersionKind) (Usag
 	return u.search(ctx, KindComponent, q)
 }
 
-// FeatureGate は、feature gate name が出てくるページを、KindComponent の参照先の版の docs から探す（feature gate の
-// ページは版ごとに1つで、コンポーネントによらない）。
+// FeatureGate は、feature gate name が出てくるページを、KindComponent の参照先のバージョンの docs から探す（feature gate の
+// ページはバージョンごとに1つで、コンポーネントによらない）。
 func (u *UsageDocs) FeatureGate(ctx context.Context, name string) (UsagePages, error) {
 	q, err := domain.FeatureGateDocQuery(name)
 	if err != nil {
@@ -89,7 +89,7 @@ func (u *UsageDocs) FeatureGate(ctx context.Context, name string) (UsagePages, e
 	return u.search(ctx, KindComponent, q)
 }
 
-// Flag は、component の起動オプション name（先頭の -- を付けない）が出てくるページを、component の参照先の版の
+// Flag は、component の起動オプション name（先頭の -- を付けない）が出てくるページを、component の参照先のバージョンの
 // docs から探す。
 func (u *UsageDocs) Flag(ctx context.Context, component domain.ComponentName, name string) (UsagePages, error) {
 	q, err := domain.FlagDocQuery(component, name)
@@ -99,7 +99,7 @@ func (u *UsageDocs) Flag(ctx context.Context, component domain.ComponentName, na
 	return u.search(ctx, component, q)
 }
 
-// Page は、版 version の docs のページ path の本文を返す。path は UsagePages.Pages の Path か、本文の中の
+// Page は、バージョン version の docs のページ path の本文を返す。path は UsagePages.Pages の Path か、本文の中の
 // domain.DocLinkScheme のリンク先。docs にないページには domain.ErrNotFound を返す。
 func (u *UsageDocs) Page(ctx context.Context, version domain.KubeVersion, path string) (UsagePage, error) {
 	s, err := u.load(ctx, version)
@@ -129,7 +129,7 @@ func (u *UsageDocs) search(ctx context.Context, component domain.ComponentName, 
 	return UsagePages{Source: s.source, Name: q.Name(), Pages: q.Search(s.pages)}, nil
 }
 
-// version は、component を最後にビルドした参照先の版を返す。
+// version は、component を最後にビルドした参照先のバージョンを返す。
 func (u *UsageDocs) version(ctx context.Context, component domain.ComponentName) (domain.KubeVersion, error) {
 	build, err := lastBuild(u.sources, component)
 	if err != nil {
@@ -146,7 +146,7 @@ func (u *UsageDocs) version(ctx context.Context, component domain.ComponentName)
 	return v, nil
 }
 
-// load は、版 version の docs を読む。前に読んだものと版とコミットが同じなら使い回す。
+// load は、バージョン version の docs を読む。前に読んだものとバージョンとコミットが同じなら使い回す。
 func (u *UsageDocs) load(ctx context.Context, version domain.KubeVersion) (*usageSite, error) {
 	docs, err := u.docs.Docs(ctx, version)
 	if err != nil {

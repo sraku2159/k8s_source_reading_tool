@@ -16,7 +16,7 @@ const DocsPagesDir = "content/en/docs"
 // DocsExamplesDir は、docs のページがショートコード code_sample で中に入れる例のファイルを置くディレクトリ。
 const DocsExamplesDir = "content/en/examples"
 
-// KubeVersion は、Kubernetes の版の major と minor（例: 1.36）。docs のブランチ（release-1.36）を決めるのに使う。
+// KubeVersion は、Kubernetes のバージョンの major と minor（例: 1.36）。docs のブランチ（release-1.36）を決めるのに使う。
 type KubeVersion struct {
 	Major, Minor int
 }
@@ -26,7 +26,7 @@ func (v KubeVersion) String() string {
 	return fmt.Sprintf("%d.%d", v.Major, v.Minor)
 }
 
-// ParseKubeVersion は "1.36" の形の版を読む。前の v、パッチ、うしろの文字（1.36.0、v1.36、1.36+）は受け付けない。
+// ParseKubeVersion は "1.36" の形のバージョンを読む。前の v、パッチ、うしろの文字（1.36.0、v1.36、1.36+）は受け付けない。
 // 形が違えば ErrInvalidArgument を包んで返す。
 func ParseKubeVersion(s string) (KubeVersion, error) {
 	m := kubeVersionPattern.FindStringSubmatch(s)
@@ -43,7 +43,7 @@ func ParseKubeVersion(s string) (KubeVersion, error) {
 
 var kubeVersionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$`)
 
-// KubeBinaryVersionFile は、Kubernetes のソースで、ビルドした版の major と minor を書いたファイル。
+// KubeBinaryVersionFile は、Kubernetes のソースで、ビルドしたバージョンの major と minor を書いたファイル。
 const KubeBinaryVersionFile = "staging/src/k8s.io/component-base/version/base.go"
 
 // ParseKubeBinaryVersion は、KubeBinaryVersionFile の中身から DefaultKubeBinaryVersion（例: "1.36"）を読む。
@@ -63,15 +63,15 @@ func ParseKubeBinaryVersion(baseGo []byte) (KubeVersion, error) {
 
 var kubeBinaryVersionPattern = regexp.MustCompile(`(?m)^\s*DefaultKubeBinaryVersion\s*=\s*"([^"]*)"`)
 
-// DocsBranches は、版 v の docs を探すブランチを、使う順に返す。リリースのブランチ（release-1.36）、リリース前の
+// DocsBranches は、バージョン v の docs を探すブランチを、使う順に返す。リリースのブランチ（release-1.36）、リリース前の
 // ブランチ（dev-1.37）、最新（main）の順。
 func DocsBranches(v KubeVersion) []string {
 	return []string{"release-" + v.String(), "dev-" + v.String(), "main"}
 }
 
-// Docs は、ある版の docs のページと例のファイル。
+// Docs は、あるバージョンの docs のページと例のファイル。
 type Docs struct {
-	// Version は、求めた版。
+	// Version は、求めたバージョン。
 	Version KubeVersion
 	// Branch は、実際に取り出したブランチ（DocsBranches のどれか）。
 	Branch string

@@ -19,6 +19,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { SidePanelLayout } from "../../ui/SidePanelLayout";
 import { useApi } from "../../api/ApiProvider";
 import { ExplainPanel } from "../explain/ExplainPanel";
+import { usageQuery } from "../explain/usage";
 import { useDefinition } from "../explain/useDefinition";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
@@ -195,6 +196,7 @@ function KindExplanation({ selected, template }: { selected: ObjectKind | undefi
           subject: { type: "kind", name: selected.kind },
           find: (signal) => sources.findNameReferences({ subject: { case: "kind", value: selected } }, { signal }),
         }}
+        usage={usageQuery(sources, kindKey(selected), kindComponent, { case: "kind", value: selected })}
       />
     </Stack>
   );
