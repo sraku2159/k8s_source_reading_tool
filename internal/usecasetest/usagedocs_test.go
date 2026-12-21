@@ -1,0 +1,110 @@
+package usecasetest_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	docsfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docssource/fake"
+	sourcebrowserfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcebrowser/fake"
+	sourcefetcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+)
+
+const usageDocsCommit = "4808519c4b6f2a1e0d6d2a5e3f1b9c7d8e0a1b2c"
+
+func newUsageDocs(t *testing.T) (*usecase.UsageDocs, *sourceList, *docsfake.Source) {
+	t.Helper()
+	repo := sourcefetcherfake.New(viewRemote, viewRemote)
+	repo.Commit(domain.Commit{Hash: viewCommitA, Subject: "a"}, map[string]string{
+		domain.KubeBinaryVersionFile: "package version\n\nvar (\n\tDefaultKubeBinaryVersion = \"1.36\"\n)\n",
+	})
+	repo.Commit(domain.Commit{Hash: viewCommitB, Subject: "b"}, map[string]string{"README.md": "no version\n"})
+	docs := docsfake.New()
+	docs.Add(domain.Docs{
+		Version: domain.KubeVersion{Major: 1, Minor: 36}, Branch: "release-1.36", Commit: usageDocsCommit,
+		RemoteURL: "https://github.com/kubernetes/website",
+		Pages: []domain.DocFile{
+			{Path: "content/en/docs/concepts/workloads/pods/_index.md", Content: []byte("---\ntitle: Pods\napi_metadata:\n- apiVersion: \"v1\"\n  kind: \"Pod\"\n---\nA Pod runs containers. See [Pod lifecycle](/docs/concepts/workloads/pods/pod-lifecycle/).\n")},
+			{Path: "content/en/docs/concepts/workloads/pods/pod-lifecycle.md", Content: []byte("---\ntitle: Pod Lifecycle\n---\nPods follow a lifecycle. Pods are ephemeral. A Pod is scheduled once.\n")},
+			{Path: "content/en/docs/tasks/run.md", Content: []byte("---\ntitle: Run a task\n---\nCreate Pods with kubectl. Pods. Pods. Pods.\n\nSet --max-pods on the kubelet.\n")},
+			{Path: "content/en/docs/reference/command-line-tools-reference/kubelet.md", Content: []byte("---\ntitle: kubelet\ncontent_type: tool-reference\n---\n<tr>\n<td colspan=\"2\">--max-pods int32&nbsp;&nbsp;Default: 110</td>\n</tr>\n<tr>\n<td></td><td style=\"x\"><p>Number of Pods.</p></td>\n</tr>\n")},
+			{Path: "content/en/docs/reference/command-line-tools-reference/feature-gates/SidecarContainers.md", Content: []byte("---\ntitle: SidecarContainers\ncontent_type: feature_gate\n---\nAllow sidecar containers.\n")},
+		},
+	})
+	sources := &sourceList{}
+	u, err := usecase.NewUsageDocs(sources, sourcebrowserfake.New(repo), docs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u, sources, docs
+}
+
+func paths(ms []domain.DocMatch) []string {
+	out := make([]string, len(ms))
+	for i, m := range ms {
+		out[i] = strings.TrimPrefix(m.Path, domain.DocsPagesDir+"/")
+	}
+	return out
+}
+
+// 種類は、api_metadata にあるページ、題名にあるページ、出てくる回数の多いページの順に並ぶ。版は kube-apiserver の
+// 参照先の DefaultKubeBinaryVersion。
+func TestUsageDocsKind(t *testing.T) {
+	u, sources, _ := newUsageDocs(t)
+	pod := domain.GroupVersionKind{Version: "v1", Kind: "Pod"}
+	if _, err := u.Kind(testContext(t), pod); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Kind before kube-apiserver is built: %v, want ErrNotFound", err)
+	}
+	sources.set(builtFrom("kube-apiserver", viewCommitA, viewDirA, false))
+	got, err := u.Kind(testContext(t), pod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"concepts/workloads/pods/_index.md", "concepts/workloads/pods/pod-lifecycle.md", "tasks/run.md", "reference/command-line-tools-reference/kubelet.md"}
+	if strings.Join(paths(got.Pages), " ") != strings.Join(want, " ") {
+		t.Errorf("Kind(Pod) pages = %q, want %q", paths(got.Pages), want)
+	}
+	if got.Name != "Pod" || got.Source.Branch != "release-1.36" || got.Source.Commit != usageDocsCommit || !got.Pages[0].Primary {
+		t.Errorf("Kind(Pod) = name %q source %+v primary %v", got.Name, got.Source, got.Pages[0].Primary)
+	}
+	if _, err := u.Kind(testContext(t), domain.GroupVersionKind{Version: "v1"}); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("Kind with an empty kind: %v, want ErrInvalidArgument", err)
+	}
+}
+
+// 参照先に版がなければ ErrNotFound。
+func TestUsageDocsWithoutVersion(t *testing.T) {
+	u, sources, _ := newUsageDocs(t)
+	sources.set(builtFrom("kube-apiserver", viewCommitB, viewDirB, false))
+	if _, err := u.FeatureGate(testContext(t), "SidecarContainers"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("FeatureGate without DefaultKubeBinaryVersion: %v, want ErrNotFound", err)
+	}
+}
+
+// feature gate のページは回数が 0 でも先頭。起動オプションは、そのコンポーネントの一覧を先頭に、その行の文章を出す。
+func TestUsageDocsFeatureGateAndFlag(t *testing.T) {
+	u, sources, _ := newUsageDocs(t)
+	sources.set(builtFrom("kube-apiserver", viewCommitA, viewDirA, false), builtFrom("kubelet", viewCommitA, viewDirA, false))
+	gate, err := u.FeatureGate(testContext(t), "SidecarContainers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gate.Pages) != 1 || !gate.Pages[0].Primary || gate.Pages[0].Snippet != "Allow sidecar containers." {
+		t.Errorf("FeatureGate = %+v", gate.Pages)
+	}
+	flag, err := u.Flag(testContext(t), "kubelet", "max-pods")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := paths(flag.Pages); strings.Join(got, " ") != "reference/command-line-tools-reference/kubelet.md tasks/run.md" {
+		t.Errorf("Flag pages = %q", got)
+	}
+	if flag.Name != "--max-pods" || !strings.HasPrefix(flag.Pages[0].Snippet, "--max-pods int32 Default: 110 Number of Pods.") {
+		t.Errorf("Flag = name %q snippet %q", flag.Name, flag.Pages[0].Snippet)
+	}
+	if _, err := u.Flag(testContext(t), "kube-scheduler", "max-pods"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Flag of a component not built: %v, want ErrNotFound", err)
+	}
+}

@@ -1,0 +1,138 @@
+package usecase
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// UsageDocs は、説明パネルの「使い方」のタブのために、kind、feature gate、起動オプションの名前が出てくる公式
+// ドキュメントのページを探して並べる（docs/decisions/0023-goal-driven-reading.md の「3. 説明
+// パネル」と「A. 公式ドキュメントの取り方」、#773）。docs の版は、そのコンポーネントを最後にビルドした参照先の
+// DefaultKubeBinaryVersion（domain.KubeBinaryVersionFile）で決める。
+type UsageDocs struct {
+	sources SourceLister
+	browser port.SourceBrowser
+	docs    port.DocsSource
+
+	mu sync.Mutex
+	// site は、最後に読んだ版の docs を読んだもの。版かコミットが変わったら読み直す。
+	site *usageSite
+}
+
+// usageSite は、1つの版の docs を読んだもの。
+type usageSite struct {
+	source UsageSource
+	pages  []domain.DocPage
+}
+
+// UsageSource は、ページを取ってきた docs の版とブランチ。
+type UsageSource struct {
+	Version domain.KubeVersion
+	// Branch は、取り出したブランチ（release-1.36 など。なければ dev-1.36、main）。
+	Branch string
+	Commit string
+	// RemoteURL は、docs のリポジトリの URL。ファイルへのリンクを作れなければ空。
+	RemoteURL string
+}
+
+// UsagePages は、名前が出てくるページの一覧。
+type UsagePages struct {
+	Source UsageSource
+	// Name は、探した名前（起動オプションは先頭に -- を付けた形）。
+	Name  string
+	Pages []domain.DocMatch
+}
+
+// NewUsageDocs は UsageDocs を返す。入力に欠けがあれば error を返す。
+func NewUsageDocs(sources SourceLister, browser port.SourceBrowser, docs port.DocsSource) (*UsageDocs, error) {
+	if sources == nil || browser == nil || docs == nil {
+		return nil, errors.New("usage docs: sources, browser and docs are required")
+	}
+	return &UsageDocs{sources: sources, browser: browser, docs: docs}, nil
+}
+
+// Kind は、種類 gvk が出てくるページを、KindComponent の参照先の版の docs から探す。KindComponent をまだ
+// ビルドしていなければ domain.ErrNotFound、Kind が空なら domain.ErrInvalidArgument を返す。
+func (u *UsageDocs) Kind(ctx context.Context, gvk domain.GroupVersionKind) (UsagePages, error) {
+	q, err := domain.KindDocQuery(gvk)
+	if err != nil {
+		return UsagePages{}, fmt.Errorf("usage docs: %w", err)
+	}
+	return u.search(ctx, KindComponent, q)
+}
+
+// FeatureGate は、feature gate name が出てくるページを、KindComponent の参照先の版の docs から探す（feature gate の
+// ページは版ごとに1つで、コンポーネントによらない）。
+func (u *UsageDocs) FeatureGate(ctx context.Context, name string) (UsagePages, error) {
+	q, err := domain.FeatureGateDocQuery(name)
+	if err != nil {
+		return UsagePages{}, fmt.Errorf("usage docs: %w", err)
+	}
+	return u.search(ctx, KindComponent, q)
+}
+
+// Flag は、component の起動オプション name（先頭の -- を付けない）が出てくるページを、component の参照先の版の
+// docs から探す。
+func (u *UsageDocs) Flag(ctx context.Context, component domain.ComponentName, name string) (UsagePages, error) {
+	q, err := domain.FlagDocQuery(component, name)
+	if err != nil {
+		return UsagePages{}, fmt.Errorf("usage docs: %w", err)
+	}
+	return u.search(ctx, component, q)
+}
+
+func (u *UsageDocs) search(ctx context.Context, component domain.ComponentName, q domain.DocQuery) (UsagePages, error) {
+	version, err := u.version(ctx, component)
+	if err != nil {
+		return UsagePages{}, err
+	}
+	s, err := u.load(ctx, version)
+	if err != nil {
+		return UsagePages{}, err
+	}
+	return UsagePages{Source: s.source, Name: q.Name(), Pages: q.Search(s.pages)}, nil
+}
+
+// version は、component を最後にビルドした参照先の版を返す。
+func (u *UsageDocs) version(ctx context.Context, component domain.ComponentName) (domain.KubeVersion, error) {
+	build, err := lastBuild(u.sources, component)
+	if err != nil {
+		return domain.KubeVersion{}, fmt.Errorf("usage docs: %w", err)
+	}
+	b, err := u.browser.ReadFile(ctx, build.Resolved, domain.KubeBinaryVersionFile)
+	if err != nil {
+		return domain.KubeVersion{}, fmt.Errorf("usage docs: version of %s: %w", component, err)
+	}
+	v, err := domain.ParseKubeBinaryVersion(b)
+	if err != nil {
+		return domain.KubeVersion{}, fmt.Errorf("usage docs: version of %s: %w", component, err)
+	}
+	return v, nil
+}
+
+// load は、版 version の docs を読む。前に読んだものと版とコミットが同じなら使い回す。
+func (u *UsageDocs) load(ctx context.Context, version domain.KubeVersion) (*usageSite, error) {
+	docs, err := u.docs.Docs(ctx, version)
+	if err != nil {
+		return nil, fmt.Errorf("usage docs: docs of %s: %w", version, err)
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if s := u.site; s != nil && s.source.Version == docs.Version && s.source.Commit == docs.Commit {
+		return s, nil
+	}
+	s := &usageSite{
+		source: UsageSource{Version: docs.Version, Branch: docs.Branch, Commit: docs.Commit, RemoteURL: docs.RemoteURL},
+		pages:  make([]domain.DocPage, len(docs.Pages)),
+	}
+	for i, f := range docs.Pages {
+		s.pages[i] = domain.ParseDocPage(f)
+	}
+	u.site = s
+	return s, nil
+}
