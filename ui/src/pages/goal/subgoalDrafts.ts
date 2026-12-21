@@ -20,25 +20,29 @@ export type DescribeStep = (step: Step) => string;
 
 /**
  * 1つのコンポーネントの中で続いたステップのかたまり。entry は、ほかのコンポーネントから関連付けでこのかたまりに入った
- * ときの、そのコンポーネント。トレースの最初のかたまりなど、入ってきた関連付けがなければ undefined。
+ * ときの、そのコンポーネント。source は、その関連付けの元のステップが、そのコンポーネントの中で続いてきた元の
+ * かたまりの番号（chunks の添え字）。
+ * トレースの最初のかたまりなど、入ってきた関連付けがなければ、どちらも undefined。
  */
 interface Chunk {
   entry?: string;
+  source?: number;
   component: string;
   steps: Step[];
 }
 
-/** かたまりを1つ以上まとめたもの。1つの下書きになる。keys は、まとめたかたまりの受け渡し（entry → component）。 */
+/** かたまりを1つ以上まとめたもの。1つの下書きになる。 */
 interface Group {
   chunks: Chunk[];
-  keys: Set<string>;
 }
 
 /**
- * 同じ受け渡しがこの数のまとまりのうちにまた出てきたら、そのあいだをまとめる。1つの送信から作った複数のオブジェクト
- * （Deployment の Pod など）が、kube-apiserver と etcd を入り混じって行き来するときに、行き来ごとに下書きを作らないため。
+ * 同じ受け渡しがこの数のまとまりのうちにまた出てきたら、そのあいだをまとめる候補にする。1つの送信から作った複数の
+ * オブジェクト（Deployment の Pod など）が、kube-apiserver と etcd を入り混じって行き来するときに、行き来ごとに下書きを
+ * 作らないため。まとめるのは同じ処理から分かれたかたまりどうしだけなので（groupLoops）、Pod の作成とスケジュールが
+ * 少しずつずれて入り混じる場合も拾えるように、少し広めにとる。
  */
-const loopWindow = 3;
+const loopWindow = 6;
 
 const keyOf = (c: Chunk) => `${c.entry ?? ""}\u0000${c.component}`;
 
@@ -46,7 +50,8 @@ const keyOf = (c: Chunk) => `${c.entry ?? ""}\u0000${c.component}`;
  * トレースからサブゴールを下書きする（0023 の 1 の「下書きの作り方」）。
  * 1. 0016 の「関係する処理だけ」で絞ったステップ（捨てたイベントの知らせを除く）を、記録した順に見る。
  * 2. ほかのコンポーネントのステップから関連付け（Link）が入ってくるステップで区切り、かたまりにする。
- * 3. 同じ受け渡しが loopWindow のうちにまた出たら、そのあいだのかたまりを1つにまとめる。
+ * 3. 同じ受け渡しが loopWindow のうちにまた出て、2つのかたまりが同じ処理から分かれたもの（入ってきた関連付けの元が
+ *    同じまとまりにある）なら、そのあいだのかたまりを1つにまとめる（groupLoops）。
  * 4. まとまりごとに1つの下書きにする。見出しは、受け渡しの元のコンポーネントと、まとまりに出てくるコンポーネントを
  *    出てきた順に「 → 」でつなぐ。説明は、まとまりの最初のステップの説明で、なければ「コンポーネント: 関数名」。
  */
@@ -55,44 +60,85 @@ export function draftSubgoals(trace: Trace, describe: DescribeStep): SubgoalDraf
   const steps = trace.steps.filter((s) => s.lost === 0n && !unrelated.has(s.id));
   const kept = new Set(steps.map((s) => s.id));
   const componentOf = new Map(trace.steps.map((s) => [s.id, s.component]));
-  const entries = new Map<string, string>();
+  const entries = new Map<string, { component: string; from: string }>();
+  const within = new Map<string, string>();
   for (const link of trace.result?.links ?? []) {
     const from = componentOf.get(link.from);
     const to = componentOf.get(link.to);
-    if (from !== undefined && from !== to && kept.has(link.from) && !entries.has(link.to)) {
-      entries.set(link.to, from);
+    if (from === undefined || !kept.has(link.from)) {
+      continue;
+    }
+    if (from !== to && !entries.has(link.to)) {
+      entries.set(link.to, { component: from, from: link.from });
+    } else if (from === to && !within.has(link.to)) {
+      within.set(link.to, link.from);
     }
   }
   const chunks: Chunk[] = [];
+  // ステップが、そのコンポーネントの中でどのかたまりから続いた処理か（chunks の添え字）。かたまりは記録した順に
+  // 区切るので、同じコンポーネントの関連付けで続いたステップでも、あいだにほかのコンポーネントのステップが入ると
+  // 別のかたまりに入る（ReplicaSet の同期のあとに記録した Pod の作成など）。そのときも、続いた元のかたまりを指す。
+  const originOf = new Map<string, number>();
   for (const step of steps) {
     const entry = entries.get(step.id);
     const last = chunks.at(-1);
     if (last === undefined || entry !== undefined) {
-      chunks.push({ entry, component: step.component, steps: [step] });
+      chunks.push({
+        entry: entry?.component,
+        source: entry && originOf.get(entry.from),
+        component: step.component,
+        steps: [step],
+      });
     } else {
       last.steps.push(step);
     }
+    const prev = entry === undefined ? within.get(step.id) : undefined;
+    originOf.set(step.id, (prev === undefined ? undefined : originOf.get(prev)) ?? chunks.length - 1);
   }
   return groupLoops(chunks).map((g) => toDraft(g, describe));
 }
 
+/**
+ * かたまりを、同じ処理から分かれて入り混じった受け渡しごとにまとめる。かたまり c を、前のかたまり x のまとまりに
+ * まとめるのは、次の3つがそろうときだけにする。
+ * - x と c の受け渡し（entry → component）が同じ。
+ * - x のまとまりが、後ろから loopWindow 個のまとまりに入っている。
+ * - c の関連付けの元のかたまりが、x の関連付けの元と同じまとまりか、x と同じまとまりにある。たとえば ReplicaSet の
+ *   同期の1つのかたまりから作った Pod の書き込みどうしは、元が同じまとまりにある。
+ *
+ * 3つめの条件がないと、まとめたまとまりがほかの受け渡しを呑み込むたびに、そのあとの行き来（kube-apiserver → etcd、
+ * etcd → kube-apiserver など、どのトレースにも何度も出るもの）がまたそのまとまりに当たり、トレースのほぼ全体が1つの
+ * 下書きにつながってしまう（#748）。
+ */
 function groupLoops(chunks: readonly Chunk[]): Group[] {
-  const groups: Group[] = [];
-  for (const chunk of chunks) {
-    const key = keyOf(chunk);
-    const start = groups.length - loopWindow;
-    const found = groups.findIndex((g, i) => i >= start && g.keys.has(key));
-    if (found < 0) {
-      groups.push({ chunks: [chunk], keys: new Set([key]) });
-      continue;
+  const groups: number[][] = [];
+  const groupOf: number[] = [];
+  const siblingGroup = (i: number): number | undefined => {
+    const chunk = chunks[i];
+    if (chunk.source === undefined) {
+      return undefined;
     }
-    const merged = groups.splice(found);
-    groups.push({
-      chunks: [...merged.flatMap((g) => g.chunks), chunk],
-      keys: new Set([...merged.flatMap((g) => [...g.keys]), key]),
-    });
+    const sourceGroup = groupOf[chunk.source];
+    const key = keyOf(chunk);
+    for (let j = i - 1; j >= 0 && groupOf[j] >= groups.length - loopWindow; j--) {
+      const other = chunks[j];
+      const otherSource = other.source === undefined ? undefined : groupOf[other.source];
+      if (keyOf(other) === key && (otherSource === sourceGroup || groupOf[j] === sourceGroup)) {
+        return groupOf[j];
+      }
+    }
+    return undefined;
+  };
+  for (const i of chunks.keys()) {
+    const found = siblingGroup(i);
+    const merged = found === undefined ? [i] : [...groups.splice(found).flat(), i];
+    const at = groups.length;
+    groups.push(merged);
+    for (const c of merged) {
+      groupOf[c] = at;
+    }
   }
-  return groups;
+  return groups.map((g) => ({ chunks: g.map((c) => chunks[c]) }));
 }
 
 function toDraft(group: Group, describe: DescribeStep): SubgoalDraft {
