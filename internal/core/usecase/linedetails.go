@@ -79,6 +79,7 @@ func (d *LineDetails) Info(ctx context.Context, component domain.ComponentName, 
 // 判定していなければ空を返す。行の中の `.Enabled(<パッケージ>.<名前>)` の形の名前（FeatureGateNames）のうち、
 // 参照先の feature gate として引けたものだけを返し、引けない名前（domain.ErrNotFound）は feature gate ではないとみなす。
 // 行がファイルの外なら domain.ErrInvalidArgument を返す。版で書き換えたファイルでは、版の中身の行を読む。
+// feature gate の定義の位置も、版の中身の行に移す。
 func (d *LineDetails) FeatureGates(ctx context.Context, component domain.ComponentName, path string, line int) ([]domain.FeatureGate, error) {
 	build, p, err := d.locate(component, path, line)
 	if err != nil {
@@ -107,6 +108,14 @@ func (d *LineDetails) FeatureGates(ctx context.Context, component domain.Compone
 		}
 		if err != nil {
 			return nil, fmt.Errorf("line details: feature gate %s: %w", name, err)
+		}
+		if g.Definition != (domain.Position{}) {
+			// 版で消した行なら、forwardPosition はゼロ値（分からない）を返す。
+			def, _, err := forwardPosition(ctx, d.browser, src, ver, g.Definition)
+			if err != nil {
+				return nil, fmt.Errorf("line details: definition of feature gate %s: %w", name, err)
+			}
+			g.Definition = def
 		}
 		out = append(out, g)
 	}

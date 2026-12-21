@@ -175,7 +175,6 @@ function flagInputText(flag: FlagSetting, settings: ComponentSettings): string {
   return Object.hasOwn(settings.edits.flags, flag.name) ? settings.edits.flags[flag.name] : flagText(flag);
 }
 
-/** モーダルに出す、1つの設定値の詳しい内容と、値を変える入力（表の行の入力と同じ値を変える）。 */
 /** モーダルに出す、1つの設定値の説明。概要は説明の全文と値、定義は参照先のソースで起動オプションを定義した箇所。 */
 function FlagExplanation({
   flag,
@@ -200,6 +199,7 @@ function FlagExplanation({
   );
 }
 
+/** モーダルに出す、1つの設定値の詳しい内容と、値を変える入力（表の行の入力と同じ値を変える）。 */
 function FlagDetail({ flag, running, settings }: { flag: FlagSetting; running: boolean; settings: ComponentSettings }) {
   return (
     <>

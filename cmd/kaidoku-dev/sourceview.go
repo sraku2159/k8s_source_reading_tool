@@ -33,7 +33,7 @@ func newSourceView(env Env, opts options, cluster usecase.SourceLister, browser 
 	if err != nil {
 		return sourceParts{}, err
 	}
-	names, err := usecase.NewNameDefinitions(cluster, browser, kinds, flags)
+	names, err := usecase.NewNameDefinitions(cluster, browser, kinds, flags, usecase.WithNameDefinitionsEdits(edits))
 	if err != nil {
 		return sourceParts{}, err
 	}

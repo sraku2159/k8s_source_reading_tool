@@ -25,6 +25,8 @@ type FlagSetting struct {
 // FeatureGateSetting は、詳細ページに並べる feature gate の1つ（要件の「各コンポーネントの feature gate を、
 // 有効かどうか、参照先でのデフォルト値、段階とともに表示します」）。
 type FeatureGateSetting struct {
+	// Gate の Definition は、参照先のコミットの行。書き換えた版を重ねてビルドしていても版の行には移さないので、
+	// 版で定義のファイルを書き換えていると、読む画面では行がずれることがある（LineDetails.FeatureGates は移す）。
 	Gate domain.FeatureGate
 	// Enabled は、最後のビルドに使った設定値で指定した値。指定していなければ nil（デフォルト値で動く）。
 	Enabled *bool

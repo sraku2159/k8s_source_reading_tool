@@ -26,6 +26,9 @@ const (
 	gatedAddedBody = "package pod\n\nvar _ = utilfeature.DefaultFeatureGate.Enabled(features.InPlacePodVerticalScaling)\n"
 )
 
+// gatedDefinition は、偽の PodLevelResources の定義の位置（コミットの gatedFile の4行目）。
+var gatedDefinition = domain.Position{File: gatedFile, Line: 4, Column: 2}
+
 // editedLineDetails は、gatedFile を書き換え、gatedAddedFile を足した版を重ねて kube-apiserver をビルドした行で、
 // LineDetails を返す。pick が版を残した置き場から選んだものを WithLineDetailsEdits で渡す（pick が nil なら渡さない）。
 func editedLineDetails(t *testing.T, pick func(*sourceeditsfake.Edits) port.SourceEdits) (*usecase.LineDetails, *lineinfofake.Source) {
@@ -51,7 +54,8 @@ func editedLineDetails(t *testing.T, pick func(*sourceeditsfake.Edits) port.Sour
 	sources.set(built)
 	info := lineinfofake.New()
 	gates := featuregatefake.New()
-	gates.Add(domain.FeatureGate{Name: "PodLevelResources", Stage: domain.StageBeta}, "kube-apiserver")
+	// 定義の位置を版で動かす行に置いて、版の行に移すことを確かめる（本当の定義は features のパッケージにある）。
+	gates.Add(domain.FeatureGate{Name: "PodLevelResources", Stage: domain.StageBeta, Definition: gatedDefinition}, "kube-apiserver")
 	gates.Add(domain.FeatureGate{Name: "InPlacePodVerticalScaling", Stage: domain.StageBeta}, "kube-apiserver")
 	var opts []usecase.LineDetailsOption
 	if pick != nil {
@@ -116,8 +120,8 @@ func TestLineDetailsWithoutEditsAnswersTheCommit(t *testing.T) {
 		t.Errorf("Info: got %+v, %v, want PR 123456", got, err)
 	}
 	gates, err := details.FeatureGates(ctx, "kube-apiserver", gatedFile, 4)
-	if err != nil || len(gates) != 1 || gates[0].Name != "PodLevelResources" {
-		t.Errorf("FeatureGates: got %+v, %v, want PodLevelResources", gates, err)
+	if err != nil || len(gates) != 1 || gates[0].Name != "PodLevelResources" || gates[0].Definition != gatedDefinition {
+		t.Errorf("FeatureGates: got %+v, %v, want PodLevelResources defined at %v", gates, err, gatedDefinition)
 	}
 }
 
@@ -150,6 +154,12 @@ func TestLineDetailsFeatureGatesOnTheEditedVersion(t *testing.T) {
 				t.Errorf("FeatureGates: got %+v, want %q", got, c.want)
 			}
 		})
+	}
+	// 定義の位置も版の行に移す（版で1行足したので、コミットの4行目は5行目になる）。
+	got, err := details.FeatureGates(ctx, "kube-apiserver", gatedFile, 5)
+	want := domain.Position{File: gatedFile, Line: 5, Column: 2}
+	if err != nil || len(got) != 1 || got[0].Definition != want {
+		t.Errorf("FeatureGates definition on the edited version: got %+v, %v, want %v", got, err, want)
 	}
 }
 

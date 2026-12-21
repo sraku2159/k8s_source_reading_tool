@@ -42,3 +42,23 @@ func originalContent(ctx context.Context, browser port.SourceBrowser, src domain
 	}
 	return content, nil
 }
+
+// forwardPosition は、参照先 src のコミットのファイルの位置 p を、版 ver を重ねた中身の位置に移す（読む画面は版の
+// 中身でファイルを開くので、定義の位置もその行にする）。版で書き換えていないファイルの位置はそのまま返す。版で
+// 消した行なら ok が false。
+func forwardPosition(ctx context.Context, browser port.SourceBrowser, src domain.ResolvedSource, ver domain.EditVersion, p domain.Position) (domain.Position, bool, error) {
+	f, edited := ver.File(p.File)
+	if !edited {
+		return p, true, nil
+	}
+	lines, err := editedLineMap(ctx, browser, src, f)
+	if err != nil {
+		return domain.Position{}, false, err
+	}
+	line, ok := lines.Forward(p.Line)
+	if !ok {
+		return domain.Position{}, false, nil
+	}
+	p.Line = line
+	return p, true, nil
+}
