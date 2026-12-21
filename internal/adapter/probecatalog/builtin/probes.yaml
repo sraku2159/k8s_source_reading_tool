@@ -7,16 +7,15 @@
 #   - kube-apiserver と etcd: 0009 の案A と C3（docs/experiments/0009-apiserver-etcd-correlation.md）の、関数の入口の3か所、
 #     OptimisticPut の戻り、Txn の書き込みの戻りの行、sendLoop のイベントごとの行（C3）。
 #
-# anchor のない定義（関数の入口と戻り）は、参照先によらず同じものを返す。どの関数も、Kubernetes v1.36.0 と v1.37.0、
-# それぞれが指す etcd の v3.6.8 と v3.7.0 で、同じ名前と引数の名前で実在することを確かめた（sourcecheck_test.go。
-# build tag sourcecheck）。
-#
-# anchor のある定義（関数の中の行）は、行番号を持たない。参照先のコミットの file を読み、function の本体の中で、at を
-# 含み、前の行が before を含む行（before が空なら at だけ）を探して、ちょうど1つのときだけその行で返す。見つからない
-# ときと2つ以上あるときは、行を推測せず、その定義を返さない（port.ProbeCatalog の決まり。#783）。作業ツリーに
-# 書きかけの変更があるときは、ビルドした行とコミットの行がずれうるので、行の定義を返さない。
-# Kubernetes v1.35.0・v1.36.0・v1.37.0 と etcd v3.6.6・v3.6.8・v3.7.0 で、どの anchor もちょうど1つの行を指すことと、
-# 式が読む変数がその行で見えることを sourcecheck_test.go で確かめた。
+# 定義は、参照先のコミットのソースで確かめ、置けるものだけを返す（builtin.go のパッケージの doc、#783、#786）。
+# 関数の入口と戻りは、関数の宣言がパッケージにあり、式が読む変数が見えるとき。generated の定義はコンパイラが作る関数で、
+# ソースに宣言がないので確かめない。関数の中の行（anchor のある定義）は、行番号を持たず、function の本体の中で、at を
+# 含み、前の行が before を含む行（before が空なら at だけ）がちょうど1つあり、式が読む変数がその行で見えるとき、その行で
+# 返す。置けない定義は、近い行や別の関数に付けず、理由と一緒に UnplacedFor で返す。
+# sourcecheck_test.go（build tag sourcecheck）で確かめたこと: Kubernetes v1.36.0・v1.37.0 と etcd v3.6.8・v3.7.0 では
+# すべての定義が置ける。Kubernetes v1.35.0 と etcd v3.6.6 では、行の定義はすべて置けるが、kcm-consistency-wrote-at、
+# scheduler-schedule-one、scheduler-run-binding-cycle、kube-proxy-nftables-endpoint-dnats（関数がない）と
+# scheduler-assume（引数の名前が違う）は置けない。
 #
 # 取り出す値の名前（extract の name）は、関連付けのルール（correlationrule/builtin の rules.yaml）との約束。同じ意味の値には、
 # コンポーネントをまたいで同じ名前を使う（uid、namespace、name、resourceVersion、key、revision など）。
@@ -44,6 +43,7 @@ probes:
   - id: kcm-workqueue-add
     component: kube-controller-manager
     function: "k8s.io/client-go/util/workqueue.(*delayingType[string]).Add"
+    generated: true
     stepKind: workqueue-add
     description: "controller が、処理するオブジェクトのキー（namespace/name）を workqueue に積む。informer のイベントの handler などから呼ばれる。積んだキーは、空いている worker が取り出して sync する。"
     extract:

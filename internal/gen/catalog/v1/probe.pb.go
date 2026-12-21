@@ -87,6 +87,9 @@ type ProbeDefinition struct {
 	// anchor は、関数の中の行を観測するときの、その行を探す手がかり。参照先のソースの file の function の本体から、
 	// anchor を満たす行を探す。ちょうど1つの行が満たすときだけ、その行で返す。空なら関数の入口か戻りを観測する。
 	Anchor *LineAnchor `protobuf:"bytes,11,opt,name=anchor,proto3" json:"anchor,omitempty"`
+	// generated が true なら、function はコンパイラが作る関数（埋め込んだ interface のメソッドを呼ぶだけの関数など）で、
+	// ソースに宣言がない。参照先のソースで関数と変数を確かめず、そのまま返す（#786）。行の定義には書かない。
+	Generated bool `protobuf:"varint,12,opt,name=generated,proto3" json:"generated,omitempty"`
 	// return が true なら、関数の戻りを観測する。行と同時には書かない。
 	Return bool `protobuf:"varint,6,opt,name=return,proto3" json:"return,omitempty"`
 	// condition は観測する条件の式（api/expr/v1/grammar.ebnf の Condition）。空なら常に観測する。
@@ -165,6 +168,13 @@ func (x *ProbeDefinition) GetAnchor() *LineAnchor {
 		return x.Anchor
 	}
 	return nil
+}
+
+func (x *ProbeDefinition) GetGenerated() bool {
+	if x != nil {
+		return x.Generated
+	}
+	return false
 }
 
 func (x *ProbeDefinition) GetReturn() bool {
@@ -319,13 +329,14 @@ const file_catalog_v1_probe_proto_rawDesc = "" +
 	"\n" +
 	"\x16catalog/v1/probe.proto\x12\x12kaidoku.catalog.v1\"Z\n" +
 	"\fProbeCatalog\x12;\n" +
-	"\x06probes\x18\x02 \x03(\v2#.kaidoku.catalog.v1.ProbeDefinitionR\x06probesJ\x04\b\x01\x10\x02R\asources\"\xe8\x02\n" +
+	"\x06probes\x18\x02 \x03(\v2#.kaidoku.catalog.v1.ProbeDefinitionR\x06probesJ\x04\b\x01\x10\x02R\asources\"\x86\x03\n" +
 	"\x0fProbeDefinition\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tcomponent\x18\x02 \x01(\tR\tcomponent\x12\x1a\n" +
 	"\bfunction\x18\x03 \x01(\tR\bfunction\x12\x12\n" +
 	"\x04file\x18\x04 \x01(\tR\x04file\x126\n" +
-	"\x06anchor\x18\v \x01(\v2\x1e.kaidoku.catalog.v1.LineAnchorR\x06anchor\x12\x16\n" +
+	"\x06anchor\x18\v \x01(\v2\x1e.kaidoku.catalog.v1.LineAnchorR\x06anchor\x12\x1c\n" +
+	"\tgenerated\x18\f \x01(\bR\tgenerated\x12\x16\n" +
 	"\x06return\x18\x06 \x01(\bR\x06return\x12\x1c\n" +
 	"\tcondition\x18\a \x01(\tR\tcondition\x12=\n" +
 	"\aextract\x18\b \x03(\v2#.kaidoku.catalog.v1.ProbeExtractionR\aextract\x12\x1b\n" +
