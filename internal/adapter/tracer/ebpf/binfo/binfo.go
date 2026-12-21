@@ -197,13 +197,16 @@ func symbolValue(syms []elf.Symbol, name string) uint64 {
 	return v
 }
 
-// section は ELF の節の中身を返す（圧縮された DWARF の節は展開する）。ない節は nil。
+// section は ELF の節の中身を返す（圧縮された DWARF の節は展開する）。ない節、読めない節は nil。
 func (b *Binary) section(name string) []byte {
-	s := b.f.Section(name)
-	if s == nil {
-		return nil
-	}
-	data, err := s.Data()
+	data, err := findSection(name, func(n string) ([]byte, bool, error) {
+		s := b.f.Section(n)
+		if s == nil {
+			return nil, false, nil
+		}
+		data, err := s.Data() // SHF_COMPRESSED の節は debug/elf が展開する。
+		return data, true, err
+	})
 	if err != nil {
 		return nil
 	}
