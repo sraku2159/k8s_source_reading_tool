@@ -4137,7 +4137,7 @@ export type FindNameDocsRequest = Message<"kaidoku.ui.v1.FindNameDocsRequest"> &
    */
   subject: {
     /**
-     * kind と feature_gate は、kube-apiserver を最後にビルドした参照先の版の docs で探す。
+     * kind と feature_gate は、kube-apiserver を最後にビルドした参照先の Kubernetes のバージョンの docs で探す。
      *
      * @generated from field: kaidoku.ui.v1.ObjectKind kind = 1;
      */
@@ -4151,7 +4151,7 @@ export type FindNameDocsRequest = Message<"kaidoku.ui.v1.FindNameDocsRequest"> &
     case: "featureGate";
   } | {
     /**
-     * flag は、そのコンポーネントを最後にビルドした参照先の版の docs で探す。
+     * flag は、そのコンポーネントを最後にビルドした参照先の Kubernetes のバージョンの docs で探す。
      *
      * @generated from field: kaidoku.ui.v1.NamedSetting flag = 3;
      */
@@ -4197,7 +4197,7 @@ export const FindNameDocsResponseSchema: GenMessage<FindNameDocsResponse> = /*@_
   messageDesc(file_ui_v1_ui, 149);
 
 /**
- * DocsSource は、ページを取ってきた docs の版（usecase.UsageSource）。
+ * DocsSource は、ページを取ってきた docs の Kubernetes のバージョンとブランチ（usecase.UsageSource）。
  *
  * @generated from message kaidoku.ui.v1.DocsSource
  */
@@ -6534,9 +6534,9 @@ export const SourceService: GenService<{
   },
   /**
    * FindNameDocs は、説明パネルの「使い方」のために、kind・feature gate・起動オプションの名前が出てくる公式ドキュメント
-   * （kubernetes/website の docs）のページを並べる（usecase.UsageDocs）。docs の版は、そのコンポーネントを最後にビルドした
-   * 参照先の版。その名前そのものを説明するページ、題名に名前があるページ、出てくる回数の多いページの順。まだビルドして
-   * いないコンポーネントと、参照先から版を読めないときは not_found、名前の形が正しくなければ invalid_argument を返す。
+   * （kubernetes/website の docs）のページを並べる（usecase.UsageDocs）。docs の Kubernetes のバージョンは、そのコンポーネントを
+   * 最後にビルドした参照先のバージョン。その名前そのものを説明するページ、題名に名前があるページ、出てくる回数の多いページの順。
+   * まだビルドしていないコンポーネントと、参照先からバージョンを読めないときは not_found、名前の形が正しくなければ invalid_argument を返す。
    *
    * @generated from rpc kaidoku.ui.v1.SourceService.FindNameDocs
    */
@@ -6546,7 +6546,7 @@ export const SourceService: GenService<{
     output: typeof FindNameDocsResponseSchema;
   },
   /**
-   * GetDocPage は、版 version の docs のページ path の本文を、画面が描ける Markdown にして返す（usecase.UsageDocs.Page）。
+   * GetDocPage は、Kubernetes のバージョン version の docs のページ path の本文を、画面が描ける Markdown にして返す（usecase.UsageDocs.Page）。
    * 本文の中の docs のページへのリンクは docs:<ページのパス>#<見出し> の形で、その path を GetDocPage に渡して開ける。
    * docs にないページは not_found、version の形が正しくなければ invalid_argument を返す。
    *

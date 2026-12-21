@@ -86,7 +86,7 @@ func TestKindDocQuery(t *testing.T) {
 	if got[3].Count != 5 || !got[0].Primary || !got[1].Primary || got[2].Primary {
 		t.Errorf("Search = %+v", got)
 	}
-	// 同じ種類の、ほかの版の API リファレンスは、同じ版のものよりあと。
+	// 同じ種類の、ほかの API バージョンの API リファレンスは、同じ API バージョンのものよりあと。
 	v2, _ := domain.KindDocQuery(domain.GroupVersionKind{Group: "autoscaling", Version: "v2", Kind: "HorizontalPodAutoscaler"})
 	hpa := []domain.DocPage{
 		page("ref/hpa-v1.md", "HorizontalPodAutoscaler", "api_reference", "", domain.DocAPIMetadata{APIVersion: "autoscaling/v1", Kind: "HorizontalPodAutoscaler"}),

@@ -16,7 +16,7 @@ export type UsageAnswer = Pick<FindNameDocsResponse, "source" | "name" | "pages"
 export type DocPageAnswer = Pick<GetDocPageResponse, "source" | "path" | "title" | "markdown" | "link">;
 
 /**
- * 使い方のタブで調べること。key が変わると調べ直す。component は、docs の版を決めるコンポーネント（まだビルドして
+ * 使い方のタブで調べること。key が変わると調べ直す。component は、docs のバージョンを決めるコンポーネント（まだビルドして
  * いないときに名前を出す）。find は FindNameDocs、open は GetDocPage を呼ぶ。使い方のタブを開いたときに初めて調べる。
  */
 export interface UsageQuery {
@@ -52,7 +52,7 @@ export function docsPlace(path: string): string {
   return path.startsWith(`${docsPagesDir}/`) ? path.slice(docsPagesDir.length + 1) : path;
 }
 
-/** 使い方のタブの初めに出す、何を探した結果かの説明。component は、版を決めたコンポーネント。 */
+/** 使い方のタブの初めに出す、何を探した結果かの説明。component は、バージョンを決めたコンポーネント。 */
 export function usageDescription(component: string, name: string, source: DocsSource | undefined): string {
   const version = source?.version ?? "";
   const branch = source?.branch ?? "";

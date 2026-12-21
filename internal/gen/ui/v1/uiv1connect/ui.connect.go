@@ -2050,11 +2050,11 @@ type SourceServiceClient interface {
 	// 空なら invalid_argument を返す。
 	FindNameReferences(context.Context, *connect.Request[v1.FindNameReferencesRequest]) (*connect.Response[v1.FindNameReferencesResponse], error)
 	// FindNameDocs は、説明パネルの「使い方」のために、kind・feature gate・起動オプションの名前が出てくる公式ドキュメント
-	// （kubernetes/website の docs）のページを並べる（usecase.UsageDocs）。docs の版は、そのコンポーネントを最後にビルドした
-	// 参照先の版。その名前そのものを説明するページ、題名に名前があるページ、出てくる回数の多いページの順。まだビルドして
-	// いないコンポーネントと、参照先から版を読めないときは not_found、名前の形が正しくなければ invalid_argument を返す。
+	// （kubernetes/website の docs）のページを並べる（usecase.UsageDocs）。docs の Kubernetes のバージョンは、そのコンポーネントを
+	// 最後にビルドした参照先のバージョン。その名前そのものを説明するページ、題名に名前があるページ、出てくる回数の多いページの順。
+	// まだビルドしていないコンポーネントと、参照先からバージョンを読めないときは not_found、名前の形が正しくなければ invalid_argument を返す。
 	FindNameDocs(context.Context, *connect.Request[v1.FindNameDocsRequest]) (*connect.Response[v1.FindNameDocsResponse], error)
-	// GetDocPage は、版 version の docs のページ path の本文を、画面が描ける Markdown にして返す（usecase.UsageDocs.Page）。
+	// GetDocPage は、Kubernetes のバージョン version の docs のページ path の本文を、画面が描ける Markdown にして返す（usecase.UsageDocs.Page）。
 	// 本文の中の docs のページへのリンクは docs:<ページのパス>#<見出し> の形で、その path を GetDocPage に渡して開ける。
 	// docs にないページは not_found、version の形が正しくなければ invalid_argument を返す。
 	GetDocPage(context.Context, *connect.Request[v1.GetDocPageRequest]) (*connect.Response[v1.GetDocPageResponse], error)
@@ -2282,11 +2282,11 @@ type SourceServiceHandler interface {
 	// 空なら invalid_argument を返す。
 	FindNameReferences(context.Context, *connect.Request[v1.FindNameReferencesRequest]) (*connect.Response[v1.FindNameReferencesResponse], error)
 	// FindNameDocs は、説明パネルの「使い方」のために、kind・feature gate・起動オプションの名前が出てくる公式ドキュメント
-	// （kubernetes/website の docs）のページを並べる（usecase.UsageDocs）。docs の版は、そのコンポーネントを最後にビルドした
-	// 参照先の版。その名前そのものを説明するページ、題名に名前があるページ、出てくる回数の多いページの順。まだビルドして
-	// いないコンポーネントと、参照先から版を読めないときは not_found、名前の形が正しくなければ invalid_argument を返す。
+	// （kubernetes/website の docs）のページを並べる（usecase.UsageDocs）。docs の Kubernetes のバージョンは、そのコンポーネントを
+	// 最後にビルドした参照先のバージョン。その名前そのものを説明するページ、題名に名前があるページ、出てくる回数の多いページの順。
+	// まだビルドしていないコンポーネントと、参照先からバージョンを読めないときは not_found、名前の形が正しくなければ invalid_argument を返す。
 	FindNameDocs(context.Context, *connect.Request[v1.FindNameDocsRequest]) (*connect.Response[v1.FindNameDocsResponse], error)
-	// GetDocPage は、版 version の docs のページ path の本文を、画面が描ける Markdown にして返す（usecase.UsageDocs.Page）。
+	// GetDocPage は、Kubernetes のバージョン version の docs のページ path の本文を、画面が描ける Markdown にして返す（usecase.UsageDocs.Page）。
 	// 本文の中の docs のページへのリンクは docs:<ページのパス>#<見出し> の形で、その path を GetDocPage に渡して開ける。
 	// docs にないページは not_found、version の形が正しくなければ invalid_argument を返す。
 	GetDocPage(context.Context, *connect.Request[v1.GetDocPageRequest]) (*connect.Response[v1.GetDocPageResponse], error)

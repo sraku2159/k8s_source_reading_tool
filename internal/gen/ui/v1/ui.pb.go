@@ -9003,7 +9003,7 @@ type isFindNameDocsRequest_Subject interface {
 }
 
 type FindNameDocsRequest_Kind struct {
-	// kind と feature_gate は、kube-apiserver を最後にビルドした参照先の版の docs で探す。
+	// kind と feature_gate は、kube-apiserver を最後にビルドした参照先の Kubernetes のバージョンの docs で探す。
 	Kind *ObjectKind `protobuf:"bytes,1,opt,name=kind,proto3,oneof"`
 }
 
@@ -9012,7 +9012,7 @@ type FindNameDocsRequest_FeatureGate struct {
 }
 
 type FindNameDocsRequest_Flag struct {
-	// flag は、そのコンポーネントを最後にビルドした参照先の版の docs で探す。
+	// flag は、そのコンポーネントを最後にビルドした参照先の Kubernetes のバージョンの docs で探す。
 	Flag *NamedSetting `protobuf:"bytes,3,opt,name=flag,proto3,oneof"`
 }
 
@@ -9083,7 +9083,7 @@ func (x *FindNameDocsResponse) GetPages() []*DocPageMatch {
 	return nil
 }
 
-// DocsSource は、ページを取ってきた docs の版（usecase.UsageSource）。
+// DocsSource は、ページを取ってきた docs の Kubernetes のバージョンとブランチ（usecase.UsageSource）。
 type DocsSource struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// version は "1.36" の形。GetDocPage に渡す。

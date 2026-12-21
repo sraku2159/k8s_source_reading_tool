@@ -35,7 +35,7 @@ type Source struct {
 	dir      string
 
 	mu sync.Mutex
-	// docs は、このプロセスで取り出した版の docs。版ごとに、プロセスが動いているあいだ1回だけ取り直す。
+	// docs は、このプロセスで取り出したバージョンの docs。バージョンごとに、プロセスが動いているあいだ1回だけ取り直す。
 	docs map[domain.KubeVersion]domain.Docs
 }
 

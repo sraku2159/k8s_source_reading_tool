@@ -12,7 +12,7 @@ import (
 // DocsSourceFixture は DocsSource の契約テストの入力。
 type DocsSourceFixture struct {
 	Source port.DocsSource
-	// Version は、docs を取れる版。
+	// Version は、docs を取れるバージョン。
 	Version domain.KubeVersion
 }
 

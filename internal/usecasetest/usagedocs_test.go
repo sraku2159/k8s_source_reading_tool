@@ -49,7 +49,7 @@ func paths(ms []domain.DocMatch) []string {
 	return out
 }
 
-// 種類は、api_metadata にあるページ、題名にあるページ、出てくる回数の多いページの順に並ぶ。版は kube-apiserver の
+// 種類は、api_metadata にあるページ、題名にあるページ、出てくる回数の多いページの順に並ぶ。バージョンは kube-apiserver の
 // 参照先の DefaultKubeBinaryVersion。
 func TestUsageDocsKind(t *testing.T) {
 	u, sources, _ := newUsageDocs(t)
@@ -74,7 +74,7 @@ func TestUsageDocsKind(t *testing.T) {
 	}
 }
 
-// 参照先に版がなければ ErrNotFound。
+// 参照先にバージョンがなければ ErrNotFound。
 func TestUsageDocsWithoutVersion(t *testing.T) {
 	u, sources, _ := newUsageDocs(t)
 	sources.set(builtFrom("kube-apiserver", viewCommitB, viewDirB, false))
