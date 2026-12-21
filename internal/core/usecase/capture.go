@@ -199,7 +199,7 @@ func linkCaptureMarks(marks []domain.CaptureMark, skips []domain.CaptureSkipMark
 func linkSteps(events []domain.Event, ids []domain.StepID) []domain.Step {
 	steps := make([]domain.Step, len(events))
 	for i, e := range events {
-		steps[i] = domain.Step{ID: ids[i], Component: e.Component, Function: e.Function, Goroutine: e.Goroutine, Time: e.Time, Lost: e.Lost}
+		steps[i] = domain.Step{ID: ids[i], Component: e.Component, Function: e.Function, Goroutine: e.Goroutine, Time: e.Time}
 	}
 	return steps
 }

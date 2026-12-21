@@ -103,13 +103,13 @@ func TestEventLoss(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		for e := range s.Events() {
-			if e.Lost > 0 {
-				lost += e.Lost
+		for te := range s.Events() {
+			if te.Lost != nil {
+				lost += te.Lost.Count
 				continue
 			}
 			events++
-			for _, fv := range e.Values {
+			for _, fv := range te.Event.Values {
 				bytes += len(fv.Args) + len(fv.Locals)
 			}
 		}

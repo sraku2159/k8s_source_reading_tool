@@ -168,10 +168,48 @@ type Event struct {
 	// （string() の結果も同じ）、整数は10進、真偽値は true か false にする。読めない値は空にする
 	// （docs/decisions/0008-probe-expressions.md の「取り出した値の文字列」）。
 	Extracted map[string]string
-	// Lost が 0 より大きいとき、このイベントは観測の代わりに、この位置で捨てたイベントの数を表す。
-	// 読み手が遅れて、追跡の方式が溜めきれなかったときに出す。Component と Time だけを持ち、ほかは空にする。
-	// 受け取った側は、ここに抜けがあることをトレースに残す（関連付けられなかった処理として扱う）。
-	Lost int
+}
+
+// LostEvents は、観測した側が読み手の遅れで溜めきれずに捨てた数の知らせ。Count は1以上。
+// 追跡（TracerEvent）と接続の観測（NetEvent）のどちらも、捨てた位置にこれを流す。
+type LostEvents struct {
+	Component ComponentName
+	Time      time.Time
+	Count     int
+}
+
+// Validate は、Count が1以上であることを確かめる。満たさないときは ErrInvalidArgument を包んで返す。
+func (l LostEvents) Validate() error {
+	if l.Count < 1 {
+		return fmt.Errorf("lost count %d: %w", l.Count, ErrInvalidArgument)
+	}
+	return nil
+}
+
+// TracerEvent は、追跡（port.TraceSession）が流すもの（docs/decisions/0032-lost-events-sum-type.md）。観測した
+// イベント（Event）と捨てた数の知らせ（Lost）のどちらか1つだけを持つ和型。接続の観測の NetEvent と同じ形にする。
+// 作るときは TracedEvent か TracerLost を使う。
+type TracerEvent struct {
+	Event *Event
+	Lost  *LostEvents
+}
+
+// TracedEvent は、観測したイベントを持つ TracerEvent を作る。
+func TracedEvent(e Event) TracerEvent { return TracerEvent{Event: &e} }
+
+// TracerLost は、捨てた数の知らせを持つ TracerEvent を作る。
+func TracerLost(l LostEvents) TracerEvent { return TracerEvent{Lost: &l} }
+
+// Validate は、Event と Lost のどちらか1つだけを持ち、Lost の Count が1以上であることを確かめる。
+// 満たさないときは ErrInvalidArgument を包んで返す。Event の中身は確かめない（決まった検証はない）。
+func (e TracerEvent) Validate() error {
+	if (e.Event == nil) == (e.Lost == nil) {
+		return fmt.Errorf("tracer event must carry exactly one of Event and Lost: %w", ErrInvalidArgument)
+	}
+	if e.Lost != nil {
+		return e.Lost.Validate()
+	}
+	return nil
 }
 
 // BreakpointID はブレークポイントの ID。

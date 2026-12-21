@@ -99,16 +99,16 @@ func (f failingTracer) Attach(context.Context, domain.Process) (port.TraceSessio
 	if f.attachErr != nil {
 		return nil, f.attachErr
 	}
-	return failingSession{err: f.setErr, events: make(chan domain.Event)}, nil
+	return failingSession{err: f.setErr, events: make(chan domain.TracerEvent)}, nil
 }
 
 type failingSession struct {
 	err    error
-	events chan domain.Event
+	events chan domain.TracerEvent
 }
 
 func (s failingSession) SetProbes(context.Context, []domain.Probe) error { return s.err }
-func (s failingSession) Events() <-chan domain.Event                     { return s.events }
+func (s failingSession) Events() <-chan domain.TracerEvent               { return s.events }
 func (s failingSession) Detach(context.Context) error                    { return nil }
 
 // 箱の中の Tracer の誤りは、通信越しでも理由（domain の誤り）を保ち、どのコンポーネントで起きたかを

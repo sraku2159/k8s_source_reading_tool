@@ -250,12 +250,12 @@ func RunCorrelationRule(t *testing.T, newFixture func(t *testing.T) CorrelationR
 // ObjectIdentifierFixture は ObjectIdentifier の契約テストの入力。
 type ObjectIdentifierFixture struct {
 	Identifier port.ObjectIdentifier
-	// Event は、オブジェクト Want を指すイベント。Lost は 0 にする。
+	// Event は、オブジェクト Want を指すイベント。
 	Event domain.Event
 	Want  domain.ObjectRef
 	// Unrelated は、どのオブジェクトも指さないイベント（リースの更新の観測など）。
 	Unrelated domain.Event
-	// Creation は、オブジェクト Created を作ったところを表すイベント。Lost は 0 にする。Event は作ったところを
+	// Creation は、オブジェクト Created を作ったところを表すイベント。Event は作ったところを
 	// 表さないイベントにする。
 	Creation domain.Event
 	Created  domain.ObjectRef
@@ -287,19 +287,6 @@ func RunObjectIdentifier(t *testing.T, newFixture func(t *testing.T) ObjectIdent
 		}
 		if !maps.Equal(before, f.Event.Extracted) {
 			t.Errorf("Objects changed the event's extracted values: %v, want %v", f.Event.Extracted, before)
-		}
-	})
-	t.Run("LostEventHasNoObjects", func(t *testing.T) {
-		f := newFixture(t)
-		e := f.Event
-		e.Lost = 1
-		if got := f.Identifier.Objects(e); len(got) != 0 {
-			t.Errorf("Objects(lost) = %+v, want none", got)
-		}
-		c := f.Creation
-		c.Lost = 1
-		if got, ok := f.Identifier.Created(c); ok {
-			t.Errorf("Created(lost) = %+v, true; want false", got)
 		}
 	})
 	t.Run("FindsTheCreatedObject", func(t *testing.T) {

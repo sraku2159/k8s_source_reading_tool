@@ -108,7 +108,6 @@ func TestContract(t *testing.T) {
 		}
 		return domain.ObservedEvent(domain.Event{Probe: p, Component: c, Goroutine: gid, Extracted: x, Time: time.Unix(int64(sec), 0)})
 	}
-	lost := domain.ObservedEvent(domain.Event{Component: etcd, Lost: 3})
 	// 組み込みのルールはイベントの変種だけを見るので、アクセスには何も返さない。
 	access := domain.ObservedAccess(domain.Access{Component: etcd, Time: time.Unix(1, 0)})
 	// kube-proxy の書き込み（ClusterIP は 16バイトの形）と、Service へのアクセス。
@@ -138,7 +137,6 @@ func TestContract(t *testing.T) {
 				{From: podStatus(1, "web-a", "10.244.0.8"), To: serviceAccess(2, "10.96.0.100")},
 				{From: podStatus(3, "web-a", "10.244.0.9"), To: serviceAccess(2, "10.96.0.100")},
 				{From: serviceAccess(1, "10.96.0.100"), To: podStatus(2, "web-a", "10.244.0.9")},
-				{From: lost, To: lost},
 			},
 			// 同じ IP の2つの Pod の更新のあとのアクセスは、後の Pod の更新に結ぶ。
 			SelectObservations: []domain.Observation{
@@ -157,7 +155,6 @@ func TestContract(t *testing.T) {
 				{From: write(builtin.ProbeKubeProxyIPTablesEndpointRules, 1, "10", "96", "0", "101"), To: serviceAccess(2, "10.96.0.100")},
 				{From: write(builtin.ProbeKubeProxyIPTablesEndpointRules, 3, "10", "96", "0", "100"), To: serviceAccess(2, "10.96.0.100")},
 				{From: serviceAccess(1, "10.96.0.100"), To: write(builtin.ProbeKubeProxyIPTablesEndpointRules, 2, "10", "96", "0", "100")},
-				{From: lost, To: lost},
 			},
 			// 2回の書き込みのあとの2つのアクセスは、どちらも後の書き込みに結ぶ。
 			SelectObservations: []domain.Observation{
@@ -176,7 +173,6 @@ func TestContract(t *testing.T) {
 				{From: ev(apiserver, builtin.ProbeAPIServerEtcdWrite, 1, 2, "key", "/k", "revision", "5", "succeeded", "false"), To: ev(etcd, builtin.ProbeEtcdTxnDone, 2, 1, "key", "/k", "revision", "5", "succeeded", "false")},
 				{From: ev(etcd, builtin.ProbeEtcdMVCCPut, 2, 1, "key", "/k", "revision", "5"), To: ev(apiserver, builtin.ProbeAPIServerEtcdWrite, 1, 2, "key", "/k", "revision", "5", "succeeded", "true")},
 				{From: ev(etcd, builtin.ProbeEtcdMVCCPut, 2, 1, "key", "/k", "revision", "5"), To: ev(etcd, builtin.ProbeEtcdWatchNotify, 3, 2, "key", "/k", "revision", "6")},
-				{From: lost, To: lost},
 			},
 			// 1つの保存を2つの watch が通知する。前後を表さないルールなので、すべて残す。
 			SelectObservations: []domain.Observation{
@@ -406,7 +402,6 @@ func TestContract(t *testing.T) {
 				{From: ev(scheduler, builtin.ProbeSchedulerBinderBind, 1, 1, "uid", "u"), To: ev(apiserver, builtin.ProbeAPIServerPodStatus, 2, 2, "uid", "v", "podIP", "10.244.0.9")},
 				{From: ev(scheduler, builtin.ProbeSchedulerBind, 1, 1, "uid", "u"), To: ev(apiserver, builtin.ProbeAPIServerPodStatus, 2, 2, "uid", "u", "podIP", "10.244.0.9")},
 				{From: ev(apiserver, builtin.ProbeAPIServerPodStatus, 2, 2, "uid", "u"), To: ev(scheduler, builtin.ProbeSchedulerBinderBind, 1, 3, "uid", "u")},
-				{From: lost, To: lost},
 			},
 			// 1回の bind のあとの status の更新は、どれもその bind に結ぶ。
 			SelectObservations: []domain.Observation{
@@ -445,9 +440,6 @@ func TestContract(t *testing.T) {
 		})
 	}
 	for _, r := range byName {
-		if k := r.Keys(lost); len(k) != 0 {
-			t.Errorf("%s returned keys %v for a lost event", r.Name(), k)
-		}
 		if k := r.Keys(access); len(k) != 0 {
 			t.Errorf("%s returned keys %v for an access", r.Name(), k)
 		}

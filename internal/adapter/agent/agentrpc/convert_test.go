@@ -84,8 +84,22 @@ func TestRoundTrip(t *testing.T) {
 		{"Event", domain.Event{Probe: "p1", Component: "etcd", Function: "f", Goroutine: 7, Time: at,
 			Stack:     []domain.Frame{{Function: "f", File: "a.go", Line: 3}},
 			Values:    []domain.FrameValues{{Args: []domain.Value{value}, Locals: []domain.Value{{Name: "l"}}}},
-			Extracted: map[string]string{"k": "v"}, Lost: 3},
+			Extracted: map[string]string{"k": "v"}},
 			func(v any) (any, error) { return eventFromProto(eventToProto(v.(domain.Event))), nil }},
+		{"TracerEvent event", domain.TracedEvent(domain.Event{Probe: "p1", Component: "etcd", Time: at}), func(v any) (any, error) {
+			p, err := tracerEventToProto(v.(domain.TracerEvent))
+			if err != nil {
+				return nil, err
+			}
+			return tracerEventFromProto(p)
+		}},
+		{"TracerEvent lost", domain.TracerLost(domain.LostEvents{Component: "etcd", Time: at, Count: 3}), func(v any) (any, error) {
+			p, err := tracerEventToProto(v.(domain.TracerEvent))
+			if err != nil {
+				return nil, err
+			}
+			return tracerEventFromProto(p)
+		}},
 		{"Value", value, func(v any) (any, error) {
 			return commonproto.ValueFromProto(commonproto.ValueToProto(v.(domain.Value))), nil
 		}},

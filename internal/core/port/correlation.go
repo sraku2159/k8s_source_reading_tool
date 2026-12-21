@@ -45,7 +45,7 @@ type CorrelationRule interface {
 // 絞るのに使う（docs/decisions/0016-trace-filtering.md）。関連付けのルールと同じく、同じ入力には同じ結果を返す。
 type ObjectIdentifier interface {
 	// Objects は、イベントの取り出した値（domain.Event.Extracted）から分かるオブジェクトを返す。分からなければ空を返す。
-	// 捨てたイベントの知らせ（domain.Event.Lost）には空を返す。返す値の空の項目は「分からない」を表す。
+	// 返す値の空の項目は「分からない」を表す。
 	Objects(e domain.Event) []domain.ObjectRef
 	// Created は、イベントがオブジェクトを作ったところを表すなら、作ったオブジェクトと true を返す。そうでなければ
 	// false を返す。捨てたイベントの知らせには false を返す。送信したオブジェクトが分からない記録（kubectl で送った

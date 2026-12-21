@@ -258,8 +258,12 @@ message Probe {
   string step_kind = 10;
 }
 
-// Event は、追跡のイベント（domain.Event）。
+// Event は、追跡が観測したイベント（domain.Event）。
 message Event {
+  // 9 は、捨てた数を表していた lost。捨てた数は TracerEvent.lost で送る。
+  reserved 9;
+  reserved "lost";
+
   string probe = 1;
   string component = 2;
   string function = 3;
@@ -268,14 +272,21 @@ message Event {
   repeated kaidoku.common.v1.Frame stack = 6;
   repeated kaidoku.common.v1.FrameValues values = 7;
   map<string, string> extracted = 8;
-  int64 lost = 9;
+}
+
+// TracerEvent は、追跡が流すもの（domain.TracerEvent）。event と lost のどちらか1つだけを持つ。
+message TracerEvent {
+  oneof kind {
+    Event event = 1;
+    LostEvents lost = 2;
+  }
 }
 
 // NetEvent は、接続の観測が流すもの（domain.NetEvent）。access と lost のどちらか1つだけを持つ。
 message NetEvent {
   oneof kind {
     NetAccess access = 1;
-    NetLost lost = 2;
+    LostEvents lost = 2;
   }
 }
 
@@ -286,8 +297,9 @@ message NetAccess {
   kaidoku.trace.v1.FlowFacts flow = 3;
 }
 
-// NetLost は、読み手の遅れで溜めきれずに捨てた数の知らせ（domain.LostEvents）。count は1以上。
-message NetLost {
+// LostEvents は、観測した側が読み手の遅れで溜めきれずに捨てた数の知らせ（domain.LostEvents）。count は1以上。
+// 追跡（TracerEvent）と接続の観測（NetEvent）で使う。
+message LostEvents {
   string component = 1;
   google.protobuf.Timestamp time = 2;
   int64 count = 3;
@@ -513,7 +525,7 @@ message TraceEventsRequest {
 }
 message TraceEventsResponse {
   oneof message {
-    Event event = 1;
+    TracerEvent event = 1;
     Heartbeat heartbeat = 2;
   }
 }

@@ -25,7 +25,6 @@ type recorded struct {
 	Goroutine domain.GoroutineID   `json:"goroutine"`
 	Time      int64                `json:"time"`
 	Extracted map[string]string    `json:"extracted"`
-	Lost      uint64               `json:"lost"`
 }
 
 // loadRecord は記録から、probes の観測する箇所のイベントだけを、記録の順に読む。
@@ -53,7 +52,7 @@ func loadRecord(t *testing.T, probes ...domain.ProbeID) []domain.Event {
 		}
 		out = append(out, domain.Event{
 			Probe: r.Probe, Component: r.Component, Goroutine: r.Goroutine,
-			Time: time.Unix(0, r.Time), Extracted: r.Extracted, Lost: int(r.Lost),
+			Time: time.Unix(0, r.Time), Extracted: r.Extracted,
 		})
 	}
 	if err := sc.Err(); err != nil {

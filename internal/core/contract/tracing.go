@@ -53,7 +53,7 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		}
 		must(t, s.SetProbes(ctx, []domain.Probe{f.Probe}), "SetProbes")
 		f.Trigger(t)
-		e := receive(t, s.Events(), WaitTimeout, "event for the probe")
+		e := receiveEvent(t, s.Events(), WaitTimeout, "event for the probe")
 		if e.Probe != f.Probe.ID {
 			t.Errorf("Probe = %q, want %q", e.Probe, f.Probe.ID)
 		}
@@ -100,7 +100,7 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 			p.Detail = detail
 			must(t, s.SetProbes(ctx, []domain.Probe{p}), "SetProbes with detail "+string(detail))
 			f.Trigger(t)
-			e := receive(t, s.Events(), WaitTimeout, "event with detail "+string(detail))
+			e := receiveEvent(t, s.Events(), WaitTimeout, "event with detail "+string(detail))
 			if e.Probe != p.ID {
 				t.Fatalf("event with detail %s is for %q, want %q", detail, e.Probe, p.ID)
 			}
@@ -125,7 +125,7 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		t.Cleanup(func() { _ = s.Detach(ctx) })
 		must(t, s.SetProbes(ctx, []domain.Probe{p}), "SetProbes on an inlined function")
 		f.Trigger(t)
-		e := receive(t, s.Events(), WaitTimeout, "event for the inlined function")
+		e := receiveEvent(t, s.Events(), WaitTimeout, "event for the inlined function")
 		if e.Probe != p.ID || e.Function != p.Function {
 			t.Errorf("event for %q in %q, want %q in %q", e.Probe, e.Function, p.ID, p.Function)
 		}
@@ -210,7 +210,7 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		// 同じ goroutine の1回の実行なので、入口、行、戻りの順に届き、時刻も戻らない。
 		var prev domain.Event
 		for i, want := range probes {
-			e := receive(t, s.Events(), WaitTimeout, "event for probe "+string(want.ID))
+			e := receiveEvent(t, s.Events(), WaitTimeout, "event for probe "+string(want.ID))
 			if e.Probe != want.ID {
 				t.Fatalf("event %d is for %q, want %q (entry, line, return in order)", i, e.Probe, want.ID)
 			}
@@ -259,14 +259,15 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		must(t, s.SetProbes(ctx, []domain.Probe{f.Probe}), "SetProbes")
 		fired := f.Overflow(t)
 		var observed, lost int
-		count := func(e domain.Event) {
-			if e.Lost < 0 {
-				t.Errorf("Lost = %d, must not be negative", e.Lost)
+		count := func(e domain.TracerEvent) {
+			if err := e.Validate(); err != nil {
+				t.Errorf("Events sent %+v: %v", e, err)
+				return
 			}
-			if e.Lost > 0 {
-				lost += e.Lost
-				if e.Probe != "" || e.Function != "" {
-					t.Errorf("an event with Lost = %d must not carry an observation, got Probe %q Function %q", e.Lost, e.Probe, e.Function)
+			if e.Lost != nil {
+				lost += e.Lost.Count
+				if e.Lost.Component != f.Target.Component {
+					t.Errorf("Lost.Component = %q, want %q", e.Lost.Component, f.Target.Component)
 				}
 				return
 			}
@@ -276,7 +277,7 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		must(t, s.Detach(ctx), "Detach")
 		drain(s.Events(), count)
 		if lost == 0 {
-			t.Errorf("no event with Lost after firing %d times without reading", fired)
+			t.Errorf("no Lost after firing %d times without reading", fired)
 		}
 		if observed+lost != fired {
 			t.Errorf("observed %d + lost %d = %d, want %d fired", observed, lost, observed+lost, fired)
@@ -411,6 +412,20 @@ func drain[T any](ch <-chan T, f func(T)) {
 			return
 		}
 	}
+}
+
+// receiveEvent は、追跡のチャネルから1つ受け取り、それが決まり（domain.TracerEvent.Validate）を満たす観測した
+// イベントであることを確かめて返す。捨てた数の知らせが届いたら、テストを止める（溢れさせていないので）。
+func receiveEvent(t *testing.T, ch <-chan domain.TracerEvent, timeout time.Duration, what string) domain.Event {
+	t.Helper()
+	e := receive(t, ch, timeout, what)
+	if err := e.Validate(); err != nil {
+		t.Fatalf("%s: got %+v: %v", what, e, err)
+	}
+	if e.Lost != nil {
+		t.Fatalf("%s: got Lost %+v, want an event", what, *e.Lost)
+	}
+	return *e.Event
 }
 
 // firstOpenable は、あとから開ける（Ref を持つ）値を Children の中まで探し、最初に見つけた値を返す。

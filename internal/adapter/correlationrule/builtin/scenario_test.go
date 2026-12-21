@@ -63,7 +63,6 @@ func toEvents(in []*conformancev1.ScenarioEvent) []domain.Event {
 			Goroutine: domain.GoroutineID(e.GetGoroutine()),
 			Time:      e.GetTime().AsTime(),
 			Extracted: e.GetExtracted(),
-			Lost:      int(e.GetLost()),
 		}
 	}
 	return out

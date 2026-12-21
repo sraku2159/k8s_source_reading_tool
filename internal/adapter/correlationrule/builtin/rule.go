@@ -325,7 +325,7 @@ func (r Rule) Definition() Definition { return r.def }
 
 // value は、端の決まりでイベントからキーの値を作る。作れなければ空を返す。
 func (r Rule) value(e domain.Event, ep Endpoint) string {
-	if e.Lost > 0 || e.Probe != ep.Probe {
+	if e.Probe != ep.Probe {
 		return ""
 	}
 	for name, want := range r.def.Require {

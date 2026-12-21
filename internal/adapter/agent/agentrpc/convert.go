@@ -256,7 +256,6 @@ func eventToProto(e domain.Event) *agentv1.Event {
 		Stack:     commonproto.FramesToProto(e.Stack),
 		Values:    commonproto.FrameValuesToProto(e.Values),
 		Extracted: commonproto.CloneMap(e.Extracted),
-		Lost:      int64(e.Lost),
 	}
 }
 
@@ -270,7 +269,41 @@ func eventFromProto(e *agentv1.Event) domain.Event {
 		Stack:     commonproto.FramesFromProto(e.GetStack()),
 		Values:    commonproto.FrameValuesFromProto(e.GetValues()),
 		Extracted: commonproto.CloneMap(e.GetExtracted()),
-		Lost:      int(e.GetLost()),
+	}
+}
+
+// tracerEventToProto は、追跡が流したものを変換する。domain.TracerEvent.Validate を満たさないものは誤りにする
+// （TraceSession は満たすものだけを流す決まりなので、ここに来るのは実装の誤り）。
+func tracerEventToProto(e domain.TracerEvent) (*agentv1.TracerEvent, error) {
+	if err := e.Validate(); err != nil {
+		return nil, err
+	}
+	if e.Event != nil {
+		return &agentv1.TracerEvent{Kind: &agentv1.TracerEvent_Event{Event: eventToProto(*e.Event)}}, nil
+	}
+	return &agentv1.TracerEvent{Kind: &agentv1.TracerEvent_Lost{Lost: lostToProto(*e.Lost)}}, nil
+}
+
+// tracerEventFromProto は tracerEventToProto の逆。どちらも持たないメッセージ（知らない種類を含む）は誤りにする。
+func tracerEventFromProto(p *agentv1.TracerEvent) (domain.TracerEvent, error) {
+	switch k := p.GetKind().(type) {
+	case *agentv1.TracerEvent_Event:
+		return domain.TracedEvent(eventFromProto(k.Event)), nil
+	case *agentv1.TracerEvent_Lost:
+		return domain.TracerLost(lostFromProto(k.Lost)), nil
+	}
+	return domain.TracerEvent{}, errUnknownMessage
+}
+
+func lostToProto(l domain.LostEvents) *agentv1.LostEvents {
+	return &agentv1.LostEvents{Component: string(l.Component), Time: commonproto.TimeToProto(l.Time), Count: int64(l.Count)}
+}
+
+func lostFromProto(l *agentv1.LostEvents) domain.LostEvents {
+	return domain.LostEvents{
+		Component: domain.ComponentName(l.GetComponent()),
+		Time:      commonproto.TimeFromProto(l.GetTime()),
+		Count:     int(l.GetCount()),
 	}
 }
 

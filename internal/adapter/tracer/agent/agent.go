@@ -52,10 +52,10 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 		_ = a.DetachTrace(ctx, id)
 		return nil, inComponent(p.Component, err)
 	}
-	s := &session{agent: a, component: p.Component, id: id, cancel: cancel, events: make(chan domain.Event, bufferSize)}
+	s := &session{agent: a, component: p.Component, id: id, cancel: cancel, events: make(chan domain.TracerEvent, bufferSize)}
 	go func() {
 		defer cancel()
-		boxagent.Follow(streamCtx, in, s.events, func(ctx context.Context) (<-chan domain.Event, error) {
+		boxagent.Follow(streamCtx, in, s.events, func(ctx context.Context) (<-chan domain.TracerEvent, error) {
 			return a.TraceEvents(ctx, id)
 		}, s.isDetached)
 	}()
@@ -75,7 +75,7 @@ type session struct {
 	component domain.ComponentName
 	id        boxagent.TraceID
 	cancel    context.CancelFunc
-	events    chan domain.Event
+	events    chan domain.TracerEvent
 
 	mu       sync.Mutex
 	detached bool
@@ -94,7 +94,7 @@ func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) error {
 	return inComponent(s.component, s.agent.SetProbes(ctx, s.id, probes))
 }
 
-func (s *session) Events() <-chan domain.Event { return s.events }
+func (s *session) Events() <-chan domain.TracerEvent { return s.events }
 
 // Detach はエージェントに取り付けを外させる。外したあとに残ったイベントと Lost は、読み手が読み切るまで流し、
 // それから Events を閉じる。

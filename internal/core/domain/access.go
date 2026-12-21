@@ -115,13 +115,6 @@ type Access struct {
 	Flow      FlowFacts
 }
 
-// LostEvents は、観測した側が読み手の遅れで溜めきれずに捨てた数の知らせ。Count は1以上。
-type LostEvents struct {
-	Component ComponentName
-	Time      time.Time
-	Count     int
-}
-
 // NetEvent は、接続の観測（port.NetSession）が流すもの。Access と Lost のどちらか1つだけを持つ。
 type NetEvent struct {
 	Access *Access
@@ -136,8 +129,6 @@ func (e NetEvent) Validate() error {
 		return fmt.Errorf("net event must carry exactly one of Access and Lost: %w", ErrInvalidArgument)
 	case e.Access != nil:
 		return e.Access.Flow.Validate()
-	case e.Lost.Count < 1:
-		return fmt.Errorf("lost count %d: %w", e.Lost.Count, ErrInvalidArgument)
 	}
-	return nil
+	return e.Lost.Validate()
 }

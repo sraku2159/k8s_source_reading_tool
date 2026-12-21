@@ -191,8 +191,9 @@ func expectEvent(t *testing.T, ts port.TraceSession, name string) {
 		return
 	}
 	select {
-	case e := <-ts.Events():
-		if e.Lost > 0 || e.Extracted["name"] != name {
+	case te := <-ts.Events():
+		e := eventOf(t, te)
+		if e.Extracted["name"] != name {
 			t.Fatalf("uprobe event = %+v, want name %q", e, name)
 		}
 	case <-time.After(30 * time.Second):
@@ -206,8 +207,9 @@ func expectProbe(t *testing.T, ts port.TraceSession, id domain.ProbeID) {
 		return
 	}
 	select {
-	case e := <-ts.Events():
-		if e.Lost > 0 || e.Probe != id {
+	case te := <-ts.Events():
+		e := eventOf(t, te)
+		if e.Probe != id {
 			t.Fatalf("event = %+v, want probe %s", e, id)
 		}
 	case <-time.After(30 * time.Second):

@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -241,60 +240,15 @@ func (s gatedStore) AppendStep(ctx context.Context, id domain.TraceID, step doma
 	return s.Store.AppendStep(ctx, id, step, values)
 }
 
-// lostWatcher は、ルールに捨てたイベントの知らせが渡されたかを数える。
-type lostWatcher struct {
-	port.CorrelationRule
-	lost *atomic.Int64
-}
-
-// isLost は、観測が捨てたイベントの知らせかを返す。
-func isLost(o domain.Observation) bool { return o.Event != nil && o.Event.Lost > 0 }
-
-func (w lostWatcher) Keys(o domain.Observation) []domain.CorrelationKey {
-	if isLost(o) {
-		w.lost.Add(1)
-	}
-	return w.CorrelationRule.Keys(o)
-}
-
-func (w lostWatcher) Link(from, to domain.Observation) ([]domain.CorrelationKey, bool) {
-	if isLost(from) || isLost(to) {
-		w.lost.Add(1)
-	}
-	return w.CorrelationRule.Link(from, to)
-}
-
-func (w lostWatcher) Merges(obs []domain.Observation) []domain.ObservationGroup {
-	for _, o := range obs {
-		if isLost(o) {
-			w.lost.Add(1)
-		}
-	}
-	return w.CorrelationRule.Merges(obs)
-}
-
-func (w lostWatcher) Select(obs []domain.Observation, links []domain.ObservationLink) []domain.ObservationLink {
-	for _, o := range obs {
-		if isLost(o) {
-			w.lost.Add(1)
-		}
-	}
-	return w.CorrelationRule.Select(obs, links)
-}
-
-// 追跡の方式が捨てたイベントは、ルールに渡さず、その位置に「関連付けられなかった処理」として残る
-// （#80 の決め、REVIEW.md の「取りこぼしたイベントを関連付けられなかった処理に出さずに捨てる」）。
+// 追跡の方式が捨てたイベントは、その位置に「関連付けられなかった処理」として残る（#80 の決め、REVIEW.md の
+// 「取りこぼしたイベントを関連付けられなかった処理に出さずに捨てる」）。捨てた数の知らせは観測ではないので、
+// 関連付けのルールには型の上で届かない（domain.Observation はイベントとアクセスだけを持つ）。
 func TestRecordKeepsLostEventsAsUncorrelated(t *testing.T) {
 	ctx := context.Background()
 	tracer := tracerfake.New(kcmProcess)
 	gate := make(chan struct{})
 	store := gatedStore{Store: storefake.New(), gate: gate}
-	var lost atomic.Int64
-	var rules []port.CorrelationRule
-	for _, r := range builtinRules(t) {
-		rules = append(rules, lostWatcher{CorrelationRule: r, lost: &lost})
-	}
-	rec := newRecorder(t, usecase.RecorderConfig{Tracer: tracer, Probes: probefake.New(kcmProbes...), Rules: rules, Store: store})
+	rec := newRecorder(t, usecase.RecorderConfig{Tracer: tracer, Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Store: store})
 	recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess}})
 	if err != nil {
 		t.Fatal(err)
@@ -336,9 +290,6 @@ func TestRecordKeepsLostEventsAsUncorrelated(t *testing.T) {
 		if !slices.Contains(tr.Result.Uncorrelated, id) {
 			t.Errorf("lost step %s is not uncorrelated", id)
 		}
-	}
-	if got := lost.Load(); got != 0 {
-		t.Errorf("rules received lost events %d times", got)
 	}
 }
 

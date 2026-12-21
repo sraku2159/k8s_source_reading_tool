@@ -11,8 +11,8 @@ import (
 // correlate は、記録した観測（ステップとアクセスの ID と同じ順）から、観測どうしの関連付け、まとまり、関連付けられ
 // なかったステップを計算する。ids[i] は obs[i] のステップかアクセスの ID。
 //
-//   - 捨てたイベントの知らせ（domain.Event.Lost）と、変種を1つだけ持たない観測はルールに渡さず、関連付けられなかった
-//     ものにする。
+//   - 変種を1つだけ持たない観測はルールに渡さず、関連付けられなかったものにする。捨てた数の知らせは観測ではないので、
+//     ここには来ない。
 //   - 関連付けの候補は、ルールごとに同じキーを持つ観測の組だけを Link で判定して作る（Link の根拠は両方のキーに
 //     含まれる）。候補をルールの Select に渡し、返ったもののうち候補にあるものだけを関連付けにする。
 //   - まとまりは、ルールごとに Merges で求める。
@@ -64,9 +64,9 @@ func correlate(rules []port.CorrelationRule, obs []domain.Observation, ids []dom
 	return result
 }
 
-// passedToRules は、観測をルールに渡すかを返す。変種を1つだけ持ち、捨てたイベントの知らせでないものを渡す。
+// passedToRules は、観測をルールに渡すかを返す。変種を1つだけ持つものを渡す。
 func passedToRules(o domain.Observation) bool {
-	return o.Validate() == nil && (o.Event == nil || o.Event.Lost == 0)
+	return o.Validate() == nil
 }
 
 // linksOf は、1つのルールでの関連付けを、From、To の順に返す。添字は obs のもの。

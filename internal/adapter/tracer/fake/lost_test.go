@@ -36,8 +36,8 @@ func TestDetachKeepsEarlierLost(t *testing.T) {
 	}
 	observed, lost := buffer, 0
 	for e := range s.Events() {
-		if e.Lost > 0 {
-			lost += e.Lost
+		if e.Lost != nil {
+			lost += e.Lost.Count
 		} else {
 			observed++
 		}

@@ -1,8 +1,10 @@
 package usecase
 
 import (
+	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -39,25 +41,20 @@ func TestCorrelationKeys(t *testing.T) {
 	}
 }
 
-func TestNewStepLeavesLostEventsOutOfRules(t *testing.T) {
+func TestNewStep(t *testing.T) {
 	rules := []port.CorrelationRule{keysRule{keys: []domain.CorrelationKey{{Kind: domain.KeyResourceVersion, Value: "1"}}}}
-	step, values := newStep(rules, "s1", domain.Event{Component: "kube-apiserver", Lost: 3}, "watch")
-	if step.Lost != 3 || step.Keys != nil || step.Kind != "" || values.Frames != nil {
-		t.Errorf("newStep of a lost event = %+v, %+v", step, values)
-	}
-	step, _ = newStep(rules, "s2", domain.Event{Component: "kube-apiserver", Function: "f"}, "watch")
+	step, _ := newStep(rules, "s2", domain.Event{Component: "kube-apiserver", Function: "f"}, "watch")
 	if step.ID != "s2" || step.Kind != "watch" || step.Function != "f" || len(step.Keys) != 1 {
 		t.Errorf("newStep = %+v", step)
 	}
 }
 
-func TestEventObjectsSkipsLostEvents(t *testing.T) {
+func TestObservedObjectsSkipsAccesses(t *testing.T) {
 	got := observedObjects(nameIdentifier{}, []domain.Observation{
 		domain.ObservedEvent(domain.Event{Function: "f"}),
-		domain.ObservedEvent(domain.Event{Function: "g", Lost: 1}),
 		domain.ObservedAccess(domain.Access{Component: "kube-proxy"}),
 	})
-	if len(got) != 3 || len(got[0]) != 1 || got[0][0].Name != "f" || got[1] != nil || got[2] != nil {
+	if len(got) != 2 || len(got[0]) != 1 || got[0][0].Name != "f" || got[1] != nil {
 		t.Errorf("observedObjects = %v", got)
 	}
 }
@@ -83,5 +80,31 @@ func TestWithDetailedFunctions(t *testing.T) {
 	}
 	if got := withDetailedFunctions(probes, "kcm", nil); got[0].Detail != domain.DetailStep {
 		t.Errorf("without detailed functions: Detail = %q, want step", got[0].Detail)
+	}
+}
+
+// 追跡と接続の観測が流したものを、観測か捨てた数の知らせのどちらか1つにする。決まりを満たさないものは、黙って
+// 捨てずに1件の知らせにする。
+func TestRecordsFromSessions(t *testing.T) {
+	at := time.Unix(5, 0)
+	lost := domain.LostEvents{Component: "kube-proxy", Time: at, Count: 3}
+	cases := []struct {
+		name string
+		got  recorded
+		want recorded
+	}{
+		{"tracer event", tracerRecord(domain.TracedEvent(domain.Event{Function: "f"}), "kcm"), observedRecord(domain.ObservedEvent(domain.Event{Function: "f"}))},
+		{"tracer lost", tracerRecord(domain.TracerLost(lost), "kcm"), lostRecord(lost)},
+		{"tracer empty", tracerRecord(domain.TracerEvent{}, "kcm"), lostRecord(domain.LostEvents{Component: "kcm", Count: 1})},
+		{"tracer zero count", tracerRecord(domain.TracerLost(domain.LostEvents{Component: "kcm", Time: at}), "kcm"), lostRecord(domain.LostEvents{Component: "kcm", Count: 1})},
+		{"net lost", netRecord(domain.NetEvent{Lost: &lost}), lostRecord(lost)},
+		{"net empty", netRecord(domain.NetEvent{}), lostRecord(domain.LostEvents{Count: 1})},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if !reflect.DeepEqual(c.got, c.want) {
+				t.Errorf("got %+v, want %+v", c.got, c.want)
+			}
+		})
 	}
 }

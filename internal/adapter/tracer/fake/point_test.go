@@ -42,7 +42,11 @@ func TestPointsHaveTheirOwnTime(t *testing.T) {
 		line int
 	}
 	var events []got
-	for e := range s.Events() {
+	for te := range s.Events() {
+		e := te.Event
+		if e == nil {
+			t.Fatalf("got %+v, want an event", te)
+		}
 		events = append(events, got{e.Probe, e.Time.Unix() - base.Unix(), e.Stack[0].Line})
 	}
 	want := []got{{"entry", 1, 0}, {"line", 2, 3}, {"line", 3, 3}, {"return", 4, 0}}
