@@ -36,7 +36,7 @@ func (r *stubReloader) ReloadProbes(context.Context) error {
 
 var builtinSync = domain.Probe{
 	ID: "kcm-deployment-sync", Component: kcm, Function: syncDeployment, StepKind: "controller-sync", Detail: domain.DetailStep,
-	Extract: []domain.Extraction{{Name: "key", Expr: "key"}},
+	Description: "Deployment を同期する。", Extract: []domain.Extraction{{Name: "key", Expr: "key"}},
 }
 
 // probeFixture は、組み込みの定義 builtinSync を持つ ProbeEditor と、kcm をビルド済みにしたクラスタを持つ fixture を返す。
@@ -69,7 +69,7 @@ func TestProbeService(t *testing.T) {
 	}
 	builtin := &uiv1.ListedProbe{Definition: &uiv1.ProbeDefinition{
 		Id: "kcm-deployment-sync", Component: kcm, Function: syncDeployment, StepKind: "controller-sync",
-		Extract: []*uiv1.ProbeExtraction{{Name: "key", Expr: "key"}},
+		Description: "Deployment を同期する。", Extract: []*uiv1.ProbeExtraction{{Name: "key", Expr: "key"}},
 	}}
 	if got := list(); len(got) != 1 || !proto.Equal(got[0], builtin) {
 		t.Fatalf("initial list = %v, want [%v]", got, builtin)

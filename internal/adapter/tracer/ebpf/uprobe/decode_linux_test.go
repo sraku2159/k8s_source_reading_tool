@@ -79,8 +79,8 @@ func TestDecodePackedRecord(t *testing.T) {
 			t.Errorf("slot %d = %+v, want %+v", i, got, want)
 		}
 	}
-	if len(r.Frame.Strings) != expr.MaxStrings {
-		t.Fatalf("%d strings, want %d", len(r.Frame.Strings), expr.MaxStrings)
+	if len(r.Frame.Strings) != 48 { // いちばん大きい番号 47 まで
+		t.Fatalf("%d strings, want 48", len(r.Frame.Strings))
 	}
 	for i, want := range map[int]string{3: "abc", 0: "", 47: "0123456789"} {
 		if got := r.Frame.Strings[i]; got == nil || string(got) != want {
@@ -98,8 +98,8 @@ func TestDecodeEmptyParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Stack) != 0 || len(r.Frame.Slots) != 0 || r.Frame.Strings[0] != nil {
-		t.Errorf("stack %v, slots %v, string 0 %v", r.Stack, r.Frame.Slots, r.Frame.Strings[0])
+	if len(r.Stack) != 0 || len(r.Frame.Slots) != 0 || len(r.Frame.Strings) != 0 {
+		t.Errorf("stack %v, slots %v, strings %v", r.Stack, r.Frame.Slots, r.Frame.Strings)
 	}
 }
 

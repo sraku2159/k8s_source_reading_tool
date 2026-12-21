@@ -44,6 +44,15 @@ message Subgoal {
   string title = 1;
   bool done = 2;
   string note = 3;
+  // steps は、サブゴールが話題にするトレースのステップの範囲。トレースから下書きしたサブゴールだけが持つ。
+  StepRange steps = 4;
+}
+
+// StepRange は、トレースの中で続いたステップの範囲（domain.StepRange）。トレースのステップの並びで from から to まで。
+message StepRange {
+  string trace = 1;
+  string from = 2;
+  string to = 3;
 }
 
 // StepNote は、トレースのステップに書いたメモ（domain.StepNote）。

@@ -18,7 +18,7 @@ func toProto(g domain.Goal, seq int64) *goalv1.Goal {
 		m.ClosedAt = timestamppb.New(g.ClosedAt)
 	}
 	for _, s := range g.Subgoals {
-		m.Subgoals = append(m.Subgoals, &goalv1.Subgoal{Title: s.Title, Done: s.Done, Note: s.Note})
+		m.Subgoals = append(m.Subgoals, &goalv1.Subgoal{Title: s.Title, Done: s.Done, Note: s.Note, Steps: stepRangeToProto(s.Steps)})
 	}
 	for _, t := range g.Traces {
 		m.Traces = append(m.Traces, string(t))
@@ -47,7 +47,7 @@ func fromProto(m *goalv1.Goal) domain.Goal {
 		g.ClosedAt = m.GetClosedAt().AsTime()
 	}
 	for _, s := range m.GetSubgoals() {
-		g.Subgoals = append(g.Subgoals, domain.Subgoal{Title: s.GetTitle(), Done: s.GetDone(), Note: s.GetNote()})
+		g.Subgoals = append(g.Subgoals, domain.Subgoal{Title: s.GetTitle(), Done: s.GetDone(), Note: s.GetNote(), Steps: stepRangeFromProto(s.GetSteps())})
 	}
 	for _, t := range m.GetTraces() {
 		g.Traces = append(g.Traces, domain.TraceID(t))
@@ -65,4 +65,16 @@ func fromProto(m *goalv1.Goal) domain.Goal {
 		g.Snapshots = append(g.Snapshots, domain.SnapshotID(s))
 	}
 	return g
+}
+
+// stepRangeToProto は、サブゴールのステップの範囲を保存形式に写す。範囲がなければ書かない。
+func stepRangeToProto(r domain.StepRange) *goalv1.StepRange {
+	if r.IsZero() {
+		return nil
+	}
+	return &goalv1.StepRange{Trace: string(r.Trace), From: string(r.From), To: string(r.To)}
+}
+
+func stepRangeFromProto(m *goalv1.StepRange) domain.StepRange {
+	return domain.StepRange{Trace: domain.TraceID(m.GetTrace()), From: domain.StepID(m.GetFrom()), To: domain.StepID(m.GetTo())}
 }

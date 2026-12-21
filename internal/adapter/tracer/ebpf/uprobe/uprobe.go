@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"slices"
 	"time"
 
 	"github.com/cilium/ebpf"
@@ -162,7 +163,7 @@ func (r Record) Size() int {
 // を包んだ誤りを返す。
 func (o *Objects) SetDeadline(t time.Time) { o.reader.SetDeadline(t) }
 
-// Read は次の記録を待って返す。Close のあとは ringbuf.ErrClosed を包んだ誤りを返す。カーネルのプログラムは
+// Read は次の記録を待って返す。記録の文字列（Frame.Strings）は、ring buffer から写した記録のバイトをそのまま指す。Close のあとは ringbuf.ErrClosed を包んだ誤りを返す。カーネルのプログラムは
 // 読み手を起こさない（BPF_RB_NO_WAKEUP）ので、SetDeadline で期限を決めて呼ぶ。期限が来たときに溜まった記録が
 // あればそれを返し、なければ os.ErrDeadlineExceeded を包んだ誤りを返す。期限がないと、記録が来ても戻らないことがある。
 func (o *Objects) Read() (Record, error) {
@@ -192,6 +193,9 @@ func decode(b []byte) (Record, error) {
 	}
 	strs := recordHead + int(stk)
 	slots := strs + int(used)
+	if stk > 0 {
+		r.Stack = make([]uint64, 0, stk/8)
+	}
 	for off := recordHead; off < strs; off += 8 {
 		r.Stack = append(r.Stack, u64(off))
 	}
@@ -201,18 +205,23 @@ func decode(b []byte) (Record, error) {
 		r.Frame.Slots[i] = expr.Slot{V: u64(slots + 8*i), OK: u64(okBits+8*(i/64))>>(i%64)&1 == 1}
 	}
 	// 写せた文字列だけが、見出し（番号と長さ）と中身の順に 8 バイトの境目で詰めて並ぶ。並ばない番号は読めなかった。
-	r.Frame.Strings = make([][]byte, expr.MaxStrings)
+	// 中身は写さずに b を指す（b は記録ごとに別に取られ、ほかに書く者がいない）。Strings は、並んだいちばん大きい
+	// 番号までの長さにする（それより先の番号は読めなかったのと同じ。expr は長さの外を nil として扱う）。
+	var found [expr.MaxStrings][]byte
+	n := 0
 	for off := strs; off < slots; {
 		if slots-off < strHdr {
 			return Record{}, fmt.Errorf("uprobe: truncated string header at %d", off)
 		}
-		idx, n := int(le.Uint16(b[off:])), int(int32(le.Uint32(b[off+4:])))
-		end := off + strHdr + n
-		if idx >= expr.MaxStrings || n < 0 || n > expr.MaxBytes || end > slots {
-			return Record{}, fmt.Errorf("uprobe: bad string %d of %d bytes at %d", idx, n, off)
+		idx, size := int(le.Uint16(b[off:])), int(int32(le.Uint32(b[off+4:])))
+		end := off + strHdr + size
+		if idx >= expr.MaxStrings || size < 0 || size > expr.MaxBytes || end > slots {
+			return Record{}, fmt.Errorf("uprobe: bad string %d of %d bytes at %d", idx, size, off)
 		}
-		r.Frame.Strings[idx] = append([]byte{}, b[off+strHdr:end]...)
-		off = off + strHdr + (n+7)&^7
+		found[idx] = b[off+strHdr : end : end]
+		n = max(n, idx+1)
+		off = off + strHdr + (size+7)&^7
 	}
+	r.Frame.Strings = slices.Clone(found[:n])
 	return r, nil
 }

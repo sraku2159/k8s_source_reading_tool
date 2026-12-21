@@ -2352,8 +2352,8 @@ func (UnimplementedSourceEditServiceHandler) GetSourceEdit(context.Context, *con
 // GoalServiceClient is a client for the kaidoku.ui.v1.GoalService service.
 type GoalServiceClient interface {
 	// CreateGoal はゴールを残し、その ID を返す。goal の id、closed_at、created_at、updated_at は使わず、closed なら
-	// 今の時刻で閉じたゴールにする。title かサブゴールの title が空白だけのとき、traces か snapshots に同じ ID が2つ
-	// あるか空の ID があるとき、同じステップに2つのメモがあるか trace か step が空のとき、ブレークポイントに component が
+	// 今の時刻で閉じたゴールにする。title かサブゴールの title が空白だけのとき、サブゴールの steps の trace、from、to が
+	// そろっていないとき、traces か snapshots に同じ ID が2つあるか空の ID があるとき、同じステップに2つのメモがあるか trace か step が空のとき、ブレークポイントに component が
 	// ないか、関数の名前もファイルと行もないか、同じ場所が2つあるときは invalid_argument を返す。
 	CreateGoal(context.Context, *connect.Request[v1.CreateGoalRequest]) (*connect.Response[v1.CreateGoalResponse], error)
 	// GetGoal はゴールを返す。知らない ID は not_found を返す。
@@ -2489,8 +2489,8 @@ func (c *goalServiceClient) GetCurrentGoal(ctx context.Context, req *connect.Req
 // GoalServiceHandler is an implementation of the kaidoku.ui.v1.GoalService service.
 type GoalServiceHandler interface {
 	// CreateGoal はゴールを残し、その ID を返す。goal の id、closed_at、created_at、updated_at は使わず、closed なら
-	// 今の時刻で閉じたゴールにする。title かサブゴールの title が空白だけのとき、traces か snapshots に同じ ID が2つ
-	// あるか空の ID があるとき、同じステップに2つのメモがあるか trace か step が空のとき、ブレークポイントに component が
+	// 今の時刻で閉じたゴールにする。title かサブゴールの title が空白だけのとき、サブゴールの steps の trace、from、to が
+	// そろっていないとき、traces か snapshots に同じ ID が2つあるか空の ID があるとき、同じステップに2つのメモがあるか trace か step が空のとき、ブレークポイントに component が
 	// ないか、関数の名前もファイルと行もないか、同じ場所が2つあるときは invalid_argument を返す。
 	CreateGoal(context.Context, *connect.Request[v1.CreateGoalRequest]) (*connect.Response[v1.CreateGoalResponse], error)
 	// GetGoal はゴールを返す。知らない ID は not_found を返す。

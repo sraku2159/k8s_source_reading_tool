@@ -90,6 +90,8 @@ func fromProtoProbe(p *catalogv1.ProbeDefinition) domain.Probe {
 		Detail:    domain.DetailStep,
 		Condition: p.GetCondition(),
 		StepKind:  p.GetStepKind(),
+		// Description は、サブゴールの下書きの説明（docs/decisions/0023-goal-driven-reading.md）。
+		Description: p.GetDescription(),
 	}
 	for _, x := range p.GetExtract() {
 		out.Extract = append(out.Extract, domain.Extraction{Name: x.GetName(), Expr: x.GetExpr()})

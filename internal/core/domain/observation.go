@@ -92,6 +92,9 @@ type Probe struct {
 	Extract []Extraction
 	// StepKind はトレースに出すステップの種類（例: apiserver-create、etcd-write）。
 	StepKind string
+	// Description は、このステップで何が起きるかの説明（2〜3文、例: どのリソースを、どの関数が、何に書くか）。
+	// トレースからサブゴールを下書きするとき、このステップから始まるサブゴールの説明に使う。空でもよい。
+	Description string
 }
 
 // ProbePoint は、観測する箇所が関数のどこを観測するか。

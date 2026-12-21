@@ -150,7 +150,8 @@ func probeToProto(p domain.Probe) *uiv1.ProbeDefinition {
 		Extract: commonproto.Map(p.Extract, func(e domain.Extraction) *uiv1.ProbeExtraction {
 			return &uiv1.ProbeExtraction{Name: e.Name, Expr: e.Expr}
 		}),
-		StepKind: p.StepKind,
+		StepKind:    p.StepKind,
+		Description: p.Description,
 	}
 }
 
@@ -173,7 +174,8 @@ func probeFromProto(p *uiv1.ProbeDefinition) domain.Probe {
 		Extract: commonproto.Map(p.GetExtract(), func(e *uiv1.ProbeExtraction) domain.Extraction {
 			return domain.Extraction{Name: e.GetName(), Expr: e.GetExpr()}
 		}),
-		StepKind: p.GetStepKind(),
-		Detail:   domain.DetailStep,
+		StepKind:    p.GetStepKind(),
+		Description: p.GetDescription(),
+		Detail:      domain.DetailStep,
 	}
 }
