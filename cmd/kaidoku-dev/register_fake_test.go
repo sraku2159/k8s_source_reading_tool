@@ -15,8 +15,10 @@ import (
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
 	dependencyfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/dependencyreader/fake"
 	featuregatefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/featuregatesource/fake"
+	flagdefinitionfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/flagdefinitionsource/fake"
 	flagdocfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/flagdocsource/fake"
 	goalstorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/goalstore/fake"
+	kinddefinitionfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kinddefinitionsource/fake"
 	leaseremoverfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/leaseremover/fake"
 	lineinfofake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/fake"
 	netobserverfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/netobserver/fake"
@@ -95,6 +97,9 @@ func init() {
 		src.Add(domain.FeatureGate{Name: "FakeGate", Default: false, Stage: domain.StageAlpha}, names...)
 		return src, nil
 	})
+	// 偽の定義の位置は、何も登録しない（定義のタブは「見つかりません」になる）。
+	kindDefinitionSources.Register(Fake, func(Env) (port.KindDefinitionSource, error) { return kinddefinitionfake.New(), nil })
+	flagDefinitionSources.Register(Fake, func(Env) (port.FlagDefinitionSource, error) { return flagdefinitionfake.New(), nil })
 	builders.Register(catalogfake.Builder, func(Env) (port.Builder, error) { return builderfake.Builder{}, nil })
 	dependencyReaders.Register(sourcecatalogfake.DependencyReader, func(Env) (port.DependencyReader, error) {
 		return dependencyfake.Reader{}, nil

@@ -361,7 +361,8 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		// スタックのフレームから開くソースコードと、定義と実装と呼び出し元の一覧（#373、#380）。
 		Sources: sources.view,
 		// ソースコードで選んだ行の周辺情報（#380）。
-		LineDetails: sources.lines,
+		LineDetails:     sources.lines,
+		NameDefinitions: sources.names,
 		// ソースを書き換えた版を残し、返す（docs/decisions/0029-source-edit-versions.md）。
 		SourceEdits: sourceEdits,
 		// ゴールを作り、読み、書き換え、消す（docs/decisions/0031-goal-store.md）。

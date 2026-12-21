@@ -211,6 +211,12 @@ const (
 	// SourceServiceGetLineFeatureGatesProcedure is the fully-qualified name of the SourceService's
 	// GetLineFeatureGates RPC.
 	SourceServiceGetLineFeatureGatesProcedure = "/kaidoku.ui.v1.SourceService/GetLineFeatureGates"
+	// SourceServiceFindKindDefinitionProcedure is the fully-qualified name of the SourceService's
+	// FindKindDefinition RPC.
+	SourceServiceFindKindDefinitionProcedure = "/kaidoku.ui.v1.SourceService/FindKindDefinition"
+	// SourceServiceFindFlagDefinitionProcedure is the fully-qualified name of the SourceService's
+	// FindFlagDefinition RPC.
+	SourceServiceFindFlagDefinitionProcedure = "/kaidoku.ui.v1.SourceService/FindFlagDefinition"
 	// SourceEditServiceSaveSourceEditProcedure is the fully-qualified name of the SourceEditService's
 	// SaveSourceEdit RPC.
 	SourceEditServiceSaveSourceEditProcedure = "/kaidoku.ui.v1.SourceEditService/SaveSourceEdit"
@@ -1970,6 +1976,14 @@ type SourceServiceClient interface {
 	// GetLineFeatureGates は、開いたファイルの line 行目が判定している feature gate の、参照先でのデフォルト値、段階、
 	// KEP を返す。判定していなければ空を返す。行がファイルの外なら invalid_argument を返す。
 	GetLineFeatureGates(context.Context, *connect.Request[v1.GetLineFeatureGatesRequest]) (*connect.Response[v1.GetLineFeatureGatesResponse], error)
+	// FindKindDefinition は、種類（kind）を定義した Go の型の位置を、kube-apiserver を最後にビルドした参照先で返す
+	// （説明パネルの定義）。Go の型がない種類（CRD）は links を空にする。kube-apiserver をまだビルドしていなければ
+	// not_found を返す。
+	FindKindDefinition(context.Context, *connect.Request[v1.FindKindDefinitionRequest]) (*connect.Response[v1.FindKindDefinitionResponse], error)
+	// FindFlagDefinition は、component の起動オプション name（先頭の -- を付けない）を定義した箇所の候補を、確からしい
+	// 順に返す（説明パネルの定義）。見つからなければ links を空にする。まだビルドしていないコンポーネントは not_found、
+	// name が空なら invalid_argument を返す。
+	FindFlagDefinition(context.Context, *connect.Request[v1.FindFlagDefinitionRequest]) (*connect.Response[v1.FindFlagDefinitionResponse], error)
 }
 
 // NewSourceServiceClient constructs a client for the kaidoku.ui.v1.SourceService service. By
@@ -2025,6 +2039,18 @@ func NewSourceServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(sourceServiceMethods.ByName("GetLineFeatureGates")),
 			connect.WithClientOptions(opts...),
 		),
+		findKindDefinition: connect.NewClient[v1.FindKindDefinitionRequest, v1.FindKindDefinitionResponse](
+			httpClient,
+			baseURL+SourceServiceFindKindDefinitionProcedure,
+			connect.WithSchema(sourceServiceMethods.ByName("FindKindDefinition")),
+			connect.WithClientOptions(opts...),
+		),
+		findFlagDefinition: connect.NewClient[v1.FindFlagDefinitionRequest, v1.FindFlagDefinitionResponse](
+			httpClient,
+			baseURL+SourceServiceFindFlagDefinitionProcedure,
+			connect.WithSchema(sourceServiceMethods.ByName("FindFlagDefinition")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -2037,6 +2063,8 @@ type sourceServiceClient struct {
 	findCallers         *connect.Client[v1.FindCallersRequest, v1.FindCallersResponse]
 	getLineInfo         *connect.Client[v1.GetLineInfoRequest, v1.GetLineInfoResponse]
 	getLineFeatureGates *connect.Client[v1.GetLineFeatureGatesRequest, v1.GetLineFeatureGatesResponse]
+	findKindDefinition  *connect.Client[v1.FindKindDefinitionRequest, v1.FindKindDefinitionResponse]
+	findFlagDefinition  *connect.Client[v1.FindFlagDefinitionRequest, v1.FindFlagDefinitionResponse]
 }
 
 // OpenSource calls kaidoku.ui.v1.SourceService.OpenSource.
@@ -2074,6 +2102,16 @@ func (c *sourceServiceClient) GetLineFeatureGates(ctx context.Context, req *conn
 	return c.getLineFeatureGates.CallUnary(ctx, req)
 }
 
+// FindKindDefinition calls kaidoku.ui.v1.SourceService.FindKindDefinition.
+func (c *sourceServiceClient) FindKindDefinition(ctx context.Context, req *connect.Request[v1.FindKindDefinitionRequest]) (*connect.Response[v1.FindKindDefinitionResponse], error) {
+	return c.findKindDefinition.CallUnary(ctx, req)
+}
+
+// FindFlagDefinition calls kaidoku.ui.v1.SourceService.FindFlagDefinition.
+func (c *sourceServiceClient) FindFlagDefinition(ctx context.Context, req *connect.Request[v1.FindFlagDefinitionRequest]) (*connect.Response[v1.FindFlagDefinitionResponse], error) {
+	return c.findFlagDefinition.CallUnary(ctx, req)
+}
+
 // SourceServiceHandler is an implementation of the kaidoku.ui.v1.SourceService service.
 type SourceServiceHandler interface {
 	// OpenSource は、component の file（フレームのファイル。リポジトリからの相対パスか、コンテナの中の絶対パス）を開き、
@@ -2101,6 +2139,14 @@ type SourceServiceHandler interface {
 	// GetLineFeatureGates は、開いたファイルの line 行目が判定している feature gate の、参照先でのデフォルト値、段階、
 	// KEP を返す。判定していなければ空を返す。行がファイルの外なら invalid_argument を返す。
 	GetLineFeatureGates(context.Context, *connect.Request[v1.GetLineFeatureGatesRequest]) (*connect.Response[v1.GetLineFeatureGatesResponse], error)
+	// FindKindDefinition は、種類（kind）を定義した Go の型の位置を、kube-apiserver を最後にビルドした参照先で返す
+	// （説明パネルの定義）。Go の型がない種類（CRD）は links を空にする。kube-apiserver をまだビルドしていなければ
+	// not_found を返す。
+	FindKindDefinition(context.Context, *connect.Request[v1.FindKindDefinitionRequest]) (*connect.Response[v1.FindKindDefinitionResponse], error)
+	// FindFlagDefinition は、component の起動オプション name（先頭の -- を付けない）を定義した箇所の候補を、確からしい
+	// 順に返す（説明パネルの定義）。見つからなければ links を空にする。まだビルドしていないコンポーネントは not_found、
+	// name が空なら invalid_argument を返す。
+	FindFlagDefinition(context.Context, *connect.Request[v1.FindFlagDefinitionRequest]) (*connect.Response[v1.FindFlagDefinitionResponse], error)
 }
 
 // NewSourceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -2152,6 +2198,18 @@ func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(sourceServiceMethods.ByName("GetLineFeatureGates")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sourceServiceFindKindDefinitionHandler := connect.NewUnaryHandler(
+		SourceServiceFindKindDefinitionProcedure,
+		svc.FindKindDefinition,
+		connect.WithSchema(sourceServiceMethods.ByName("FindKindDefinition")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sourceServiceFindFlagDefinitionHandler := connect.NewUnaryHandler(
+		SourceServiceFindFlagDefinitionProcedure,
+		svc.FindFlagDefinition,
+		connect.WithSchema(sourceServiceMethods.ByName("FindFlagDefinition")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/kaidoku.ui.v1.SourceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SourceServiceOpenSourceProcedure:
@@ -2168,6 +2226,10 @@ func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOp
 			sourceServiceGetLineInfoHandler.ServeHTTP(w, r)
 		case SourceServiceGetLineFeatureGatesProcedure:
 			sourceServiceGetLineFeatureGatesHandler.ServeHTTP(w, r)
+		case SourceServiceFindKindDefinitionProcedure:
+			sourceServiceFindKindDefinitionHandler.ServeHTTP(w, r)
+		case SourceServiceFindFlagDefinitionProcedure:
+			sourceServiceFindFlagDefinitionHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -2203,6 +2265,14 @@ func (UnimplementedSourceServiceHandler) GetLineInfo(context.Context, *connect.R
 
 func (UnimplementedSourceServiceHandler) GetLineFeatureGates(context.Context, *connect.Request[v1.GetLineFeatureGatesRequest]) (*connect.Response[v1.GetLineFeatureGatesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.GetLineFeatureGates is not implemented"))
+}
+
+func (UnimplementedSourceServiceHandler) FindKindDefinition(context.Context, *connect.Request[v1.FindKindDefinitionRequest]) (*connect.Response[v1.FindKindDefinitionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.FindKindDefinition is not implemented"))
+}
+
+func (UnimplementedSourceServiceHandler) FindFlagDefinition(context.Context, *connect.Request[v1.FindFlagDefinitionRequest]) (*connect.Response[v1.FindFlagDefinitionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.FindFlagDefinition is not implemented"))
 }
 
 // SourceEditServiceClient is a client for the kaidoku.ui.v1.SourceEditService service.

@@ -30,6 +30,8 @@ type sourceService struct {
 	sources Sources
 	// lines は、選んだ行の周辺情報（行を変更した PR と、行で判定している feature gate）。nil なら failed_precondition。
 	lines LineDetails
+	// names は、名前から引く定義の位置（説明パネルの定義）。nil なら failed_precondition。
+	names NameDefinitions
 }
 
 var _ uiv1connect.SourceServiceHandler = sourceService{}
