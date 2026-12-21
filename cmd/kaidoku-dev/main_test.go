@@ -49,6 +49,7 @@ func useFakes() map[string]string {
 		"featuregatesource":    Fake,
 		"kinddefinitionsource": Fake,
 		"flagdefinitionsource": Fake,
+		"docssource":           Fake,
 		"objecttypesource":     Fake,
 		"objectsubmitter":      Fake,
 		"objectwatcher":        Fake,

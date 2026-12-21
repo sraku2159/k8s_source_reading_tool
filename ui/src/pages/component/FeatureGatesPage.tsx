@@ -6,6 +6,7 @@ import { useApi } from "../../api/ApiProvider";
 import { EmptyState } from "../../ui/EmptyState";
 import { definitionFound, type DefinitionLookup } from "../explain/explain";
 import { ExplainPanel } from "../explain/ExplainPanel";
+import { usageQuery } from "../explain/usage";
 import { FactList } from "../submit/FactList";
 import {
   DetailButton,
@@ -104,6 +105,10 @@ function GatesView({
                   { signal },
                 ),
             }}
+            usage={usageQuery(sources, `${component}/${selected.name}`, "kube-apiserver", {
+              case: "featureGate",
+              value: { component, name: selected.name },
+            })}
           />
         ) : null}
       </DetailModal>

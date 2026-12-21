@@ -12,8 +12,8 @@ import {
 
 describe("explainTabs", () => {
   it("フィールドの木があればフィールドのタブも出す", () => {
-    expect(explainTabs(true)).toEqual(["overview", "definition", "fields", "related"]);
-    expect(explainTabs(false)).toEqual(["overview", "definition", "related"]);
+    expect(explainTabs(true)).toEqual(["overview", "definition", "fields", "related", "usage"]);
+    expect(explainTabs(false)).toEqual(["overview", "definition", "related", "usage"]);
   });
 });
 

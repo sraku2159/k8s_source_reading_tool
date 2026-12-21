@@ -116,6 +116,8 @@ const emptySources: ServiceImpl<typeof SourceService> = {
   findKindDefinition: () => ({}),
   findFlagDefinition: () => ({}),
   findNameReferences: () => ({}),
+  findNameDocs: () => ({}),
+  getDocPage: () => ({}),
 };
 
 const emptyBreakpoints: ServiceImpl<typeof BreakpointService> = {

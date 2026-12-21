@@ -14,6 +14,7 @@ import (
 	correlationrulefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/fake"
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
 	dependencyfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/dependencyreader/fake"
+	docssourcefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docssource/fake"
 	featuregatefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/featuregatesource/fake"
 	flagdefinitionfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/flagdefinitionsource/fake"
 	flagdocfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/flagdocsource/fake"
@@ -100,6 +101,7 @@ func init() {
 	// 偽の定義の位置は、何も登録しない（定義のタブは「見つかりません」になる）。
 	kindDefinitionSources.Register(Fake, func(Env) (port.KindDefinitionSource, error) { return kinddefinitionfake.New(), nil })
 	flagDefinitionSources.Register(Fake, func(Env) (port.FlagDefinitionSource, error) { return flagdefinitionfake.New(), nil })
+	docsSources.Register(Fake, func(Env) (port.DocsSource, error) { return docssourcefake.New(), nil })
 	builders.Register(catalogfake.Builder, func(Env) (port.Builder, error) { return builderfake.Builder{}, nil })
 	dependencyReaders.Register(sourcecatalogfake.DependencyReader, func(Env) (port.DependencyReader, error) {
 		return dependencyfake.Reader{}, nil

@@ -266,6 +266,15 @@ service SourceService {
   // searched を false にする。まだビルドしていないコンポーネントと、参照先にない feature gate は not_found、名前が
   // 空なら invalid_argument を返す。
   rpc FindNameReferences(FindNameReferencesRequest) returns (FindNameReferencesResponse);
+  // FindNameDocs は、説明パネルの「使い方」のために、kind・feature gate・起動オプションの名前が出てくる公式ドキュメント
+  // （kubernetes/website の docs）のページを並べる（usecase.UsageDocs）。docs の版は、そのコンポーネントを最後にビルドした
+  // 参照先の版。その名前そのものを説明するページ、題名に名前があるページ、出てくる回数の多いページの順。まだビルドして
+  // いないコンポーネントと、参照先から版を読めないときは not_found、名前の形が正しくなければ invalid_argument を返す。
+  rpc FindNameDocs(FindNameDocsRequest) returns (FindNameDocsResponse);
+  // GetDocPage は、版 version の docs のページ path の本文を、画面が描ける Markdown にして返す（usecase.UsageDocs.Page）。
+  // 本文の中の docs のページへのリンクは docs:<ページのパス>#<見出し> の形で、その path を GetDocPage に渡して開ける。
+  // docs にないページは not_found、version の形が正しくなければ invalid_argument を返す。
+  rpc GetDocPage(GetDocPageRequest) returns (GetDocPageResponse);
 }
 
 // SourceEditService は、読む画面やエージェントがソースを書き換えた版（docs/decisions/0029-source-edit-versions.md）。
@@ -1406,6 +1415,60 @@ message FindNameReferencesResponse {
   bool searched = 2;
   // references は、パスと行の順に並べた箇所。テストのファイルなどは除いている（usecase.IgnoredReferenceFile）。
   repeated NameReference references = 3;
+}
+
+message FindNameDocsRequest {
+  oneof subject {
+    // kind と feature_gate は、kube-apiserver を最後にビルドした参照先の版の docs で探す。
+    ObjectKind kind = 1;
+    NamedSetting feature_gate = 2;
+    // flag は、そのコンポーネントを最後にビルドした参照先の版の docs で探す。
+    NamedSetting flag = 3;
+  }
+}
+
+message FindNameDocsResponse {
+  DocsSource source = 1;
+  // name は、探した名前（起動オプションは先頭に -- を付けた形）。
+  string name = 2;
+  repeated DocPageMatch pages = 3;
+}
+
+// DocsSource は、ページを取ってきた docs の版（usecase.UsageSource）。
+message DocsSource {
+  // version は "1.36" の形。GetDocPage に渡す。
+  string version = 1;
+  // branch は、取り出したブランチ（release-1.36。なければ dev-1.36、main）。
+  string branch = 2;
+  string commit = 3;
+}
+
+// DocPageMatch は、名前が出てくる1ページ（domain.DocMatch）。
+message DocPageMatch {
+  // path は、docs のリポジトリからの相対パス（content/en/docs/...）。GetDocPage に渡す。
+  string path = 1;
+  string title = 2;
+  // snippet は、名前が最初に出てくる文のまとまり（ショートコードと HTML のタグを外して 300 文字まで）。
+  string snippet = 3;
+  // count は、本文に名前が出てくる回数。
+  int32 count = 4;
+  // primary は、その名前そのものを説明するページ（API リファレンス、feature gate のページ、起動オプションの一覧）。
+  bool primary = 5;
+}
+
+message GetDocPageRequest {
+  string version = 1;
+  string path = 2;
+}
+
+message GetDocPageResponse {
+  DocsSource source = 1;
+  string path = 2;
+  string title = 3;
+  // markdown は、ショートコードと HTML を直した本文（domain.DocSite.DocMarkdown）。
+  string markdown = 4;
+  // link は、docs のリポジトリでそのファイルを開く URL。作れなければ空。
+  string link = 5;
 }
 
 // NameReference は、名前を使っている1つの箇所（usecase.NameReference）。

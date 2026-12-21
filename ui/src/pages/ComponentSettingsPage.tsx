@@ -22,6 +22,7 @@ import { useComponentSettings, type ComponentSettings } from "./component/useCom
 import { useDetail } from "./component/useDetail";
 import { useRebuild, type Rebuild } from "./component/useRebuild";
 import { ExplainPanel } from "./explain/ExplainPanel";
+import { usageQuery } from "./explain/usage";
 import { useDefinition } from "./explain/useDefinition";
 import { FactList } from "./submit/FactList";
 
@@ -205,6 +206,10 @@ function FlagExplanation({
         find: (signal) =>
           sources.findNameReferences({ subject: { case: "flag", value: { component, name: flag.name } } }, { signal }),
       }}
+      usage={usageQuery(sources, `${component}/${flag.name}`, component, {
+        case: "flag",
+        value: { component, name: flag.name },
+      })}
     />
   );
 }
