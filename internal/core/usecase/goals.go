@@ -91,9 +91,10 @@ func (s *Goals) Revision(g domain.Goal) GoalRevision {
 
 // Update は、base の版を読んで作った c の中身で、id のゴールを置き換える。base のあとでほかの書き換えが入っていたときの扱いは
 // GoalConcurrency が決める（CASGoals なら書き換えずに domain.ErrConflict を返す）。閉じた時刻は、Closed で前から閉じていれば前のまま、
-// 今閉じるなら今の時刻、Closed でなければ消す（開き直す）。ブレークポイントの場所とスナップショットは c を使わず前のままにする
-// （今のゴールのブレークポイントを置く・外すと GoalBreakpoints が、スナップショットを取る・消すと Snapshotting と SnapshotCatalog が
-// 書き換える。古い中身で置き換えて、置いた場所や目録と食い違わないように）。
+// 今閉じるなら今の時刻、Closed でなければ消す（開き直す）。ブレークポイントの場所、スナップショット、トレースは c を使わず
+// 前のままにする（今のゴールのブレークポイントを置く・外すと GoalBreakpoints が、スナップショットを取る・消すと Snapshotting と
+// SnapshotCatalog が、ゴールを添えて記録を始めると AddTrace が書き換える。古い中身で置き換えて、置いた場所や目録、
+// 記録したトレースと食い違わないように）。
 // 知らない ID には domain.ErrNotFound を、
 // ゴールが domain.Goal.Validate を満たさないときはその誤り（domain.ErrInvalidArgument）を返す。
 func (s *Goals) Update(ctx context.Context, id domain.GoalID, base GoalRevision, c GoalChange) error {
@@ -108,6 +109,7 @@ func (s *Goals) Update(ctx context.Context, id domain.GoalID, base GoalRevision,
 	g.ClosedAt = closedAt(prev.ClosedAt, c.Closed, s.now())
 	g.Breakpoints = prev.Breakpoints
 	g.Snapshots = prev.Snapshots
+	g.Traces = prev.Traces
 	g, err = s.concurrency.Merge(base, prev, g)
 	if err != nil {
 		return fmt.Errorf("goals: update %s: %w", id, err)
@@ -119,7 +121,7 @@ func (s *Goals) Update(ctx context.Context, id domain.GoalID, base GoalRevision,
 }
 
 // edit は、id のゴールを f が返したものに置き換える。Update と違い版を比べない。UpdateGoal では書き換えない項目
-// （ブレークポイントの場所、スナップショット）を、GoalBreakpoints と Snapshotting が書き換えるのに使う。f には写したゴールを渡す。
+// （ブレークポイントの場所、スナップショット、トレース）を書き換えるのに使う。f には写したゴールを渡す。
 // 知らない ID には domain.ErrNotFound を返す。
 func (s *Goals) edit(ctx context.Context, id domain.GoalID, f func(domain.Goal) domain.Goal) error {
 	s.mu.Lock()
@@ -147,7 +149,17 @@ func (s *Goals) editBreakpoints(ctx context.Context, id domain.GoalID, f func([]
 // 知らない ID には domain.ErrNotFound を返す。
 func (s *Goals) addSnapshot(ctx context.Context, id domain.GoalID, snap domain.SnapshotID) error {
 	return s.edit(ctx, id, func(g domain.Goal) domain.Goal {
-		g.Snapshots = withSnapshot(g.Snapshots, snap)
+		g.Snapshots = withID(g.Snapshots, snap)
+		return g
+	})
+}
+
+// AddTrace は、id のゴールにトレース trace を足す。ゴールを添えて記録を始めた口（送信と記録の開始）が、始めたトレースか
+// 記録の途中のトレースを足すのに使う（docs/decisions/0031-goal-store.md の「トレースをゴールに結ぶ」）。同じ ID が前から
+// あれば足さない。版（Revision）は変わらない。知らない ID には domain.ErrNotFound を返す。
+func (s *Goals) AddTrace(ctx context.Context, id domain.GoalID, trace domain.TraceID) error {
+	return s.edit(ctx, id, func(g domain.Goal) domain.Goal {
+		g.Traces = withID(g.Traces, trace)
 		return g
 	})
 }
@@ -167,7 +179,7 @@ func (s *Goals) forgetSnapshot(ctx context.Context, snap domain.SnapshotID) erro
 			continue
 		}
 		g = g.Clone()
-		g.Snapshots = withoutSnapshot(g.Snapshots, snap)
+		g.Snapshots = withoutID(g.Snapshots, snap)
 		if err := s.store.Update(ctx, g); err != nil && !errors.Is(err, domain.ErrNotFound) {
 			errs = append(errs, fmt.Errorf("goals: forget snapshot %s in %s: %w", snap, g.ID, err))
 		}
@@ -175,17 +187,17 @@ func (s *Goals) forgetSnapshot(ctx context.Context, snap domain.SnapshotID) erro
 	return errors.Join(errs...)
 }
 
-// withSnapshot は、ids の後ろに id を足したものを返す。id が前からあれば ids を写したものを返す。ids は書き換えない。
-func withSnapshot(ids []domain.SnapshotID, id domain.SnapshotID) []domain.SnapshotID {
+// withID は、ids の後ろに id を足したものを返す。id が前からあれば ids を写したものを返す。ids は書き換えない。
+func withID[ID comparable](ids []ID, id ID) []ID {
 	if slices.Contains(ids, id) {
 		return slices.Clone(ids)
 	}
 	return append(slices.Clone(ids), id)
 }
 
-// withoutSnapshot は、ids から id を除いたものを返す。ids は書き換えない。
-func withoutSnapshot(ids []domain.SnapshotID, id domain.SnapshotID) []domain.SnapshotID {
-	return slices.DeleteFunc(slices.Clone(ids), func(x domain.SnapshotID) bool { return x == id })
+// withoutID は、ids から id を除いたものを返す。ids は書き換えない。
+func withoutID[ID comparable](ids []ID, id ID) []ID {
+	return slices.DeleteFunc(slices.Clone(ids), func(x ID) bool { return x == id })
 }
 
 // Delete はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID には domain.ErrNotFound を返す。

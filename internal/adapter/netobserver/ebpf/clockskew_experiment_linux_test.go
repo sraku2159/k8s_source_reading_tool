@@ -90,7 +90,12 @@ func TestClockSkew(t *testing.T) {
 			t.Fatalf("call %d: the target answered %q", i, lines.Text())
 		}
 		elapsed = append(elapsed, time.Duration(took))
-		marks = append(marks, next(t, ts.Events(), func(e domain.Event) (time.Time, bool) { return e.Time, e.Lost == 0 }))
+		marks = append(marks, next(t, ts.Events(), func(e domain.TracerEvent) (time.Time, bool) {
+			if e.Event == nil {
+				return time.Time{}, false
+			}
+			return e.Event.Time, true
+		}))
 		accesses = append(accesses, next(t, ns.Events(), func(e domain.NetEvent) (time.Time, bool) {
 			if e.Access == nil {
 				return time.Time{}, false

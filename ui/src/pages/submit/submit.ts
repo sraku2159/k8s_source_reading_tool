@@ -6,6 +6,7 @@ import {
   type RecordingStartFailure,
 } from "../../gen/ui/v1/ui_pb";
 import { failureMessage, type FailureReasons } from "../../api/failure";
+import { readManifest } from "./manifest";
 
 /** 送信の操作（SubmitObjectRequest.operation、domain.Operation）。 */
 export type Operation = "create" | "update" | "delete" | "patch" | "apply";
@@ -46,6 +47,25 @@ export function kindKey(k: Pick<ObjectKind, "group" | "version" | "kind">): stri
 export function kindLabel(k: Pick<ObjectKind, "group" | "version" | "kind">): string {
   const apiVersion = k.group === "" ? k.version : `${k.group}/${k.version}`;
   return `${apiVersion} ${k.kind}`;
+}
+
+/**
+ * マニフェストの apiVersion と kind に合う種類を kinds から選ぶ。読めないとき、合うものがないときは undefined。
+ * ゴールの「送る YAML」を送信のページに読み込んだとき、種類を選び直さずに済むように使う。
+ */
+export function kindOfManifest(manifest: string, kinds: readonly ObjectKind[]): ObjectKind | undefined {
+  const read = readManifest(manifest);
+  if (read.state !== "ok") {
+    return undefined;
+  }
+  const { apiVersion, kind } = read.value;
+  if (typeof apiVersion !== "string" || typeof kind !== "string") {
+    return undefined;
+  }
+  const slash = apiVersion.lastIndexOf("/");
+  const group = slash < 0 ? "" : apiVersion.slice(0, slash);
+  const version = apiVersion.slice(slash + 1);
+  return kinds.find((k) => k.group === group && k.version === version && k.kind === kind);
 }
 
 /** 種類を表示名の順に並べた、新しい配列を返す。 */

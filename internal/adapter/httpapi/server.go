@@ -106,7 +106,11 @@ type Config struct {
 	// failed_precondition を返す。
 	SourceEdits SourceEdits
 	// Goals は、ゴールを作り、読み、書き換え、消す（usecase.Goals）。nil なら GoalService は failed_precondition を返す。
+	// 送信と記録の開始で goal_id を添えたときも、これでトレースをゴールに足す（nil なら failed_precondition）。
 	Goals Goals
+	// GoalCaptures は、ゴールに結んだトレースに付いた、関数の入口で取ったスナップショットを返す。nil なら、goal_id を添えた
+	// ListCaptures は空を返す。
+	GoalCaptures GoalCaptures
 	// CurrentGoal は、今のゴールを開き、返す（usecase.GoalBreakpoints）。Breakpoints にも同じものを渡すと、置く・外すが
 	// 今のゴールに残る。nil なら OpenGoal は failed_precondition を返し、GetCurrentGoal はゴールを返さない。
 	CurrentGoal CurrentGoal
@@ -178,8 +182,8 @@ func New(cfg Config) (*Server, error) {
 	}
 	api := http.NewServeMux()
 	api.Handle(uiv1connect.NewClusterServiceHandler(s, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewObjectServiceHandler(objectService{types: cfg.Objects, submitter: cfg.Submitter, recording: cfg.Recording}, connect.WithReadMaxBytes(maxRequestBytes)))
-	traces := traceService{store: cfg.Traces, recording: cfg.Recording}
+	api.Handle(uiv1connect.NewObjectServiceHandler(objectService{types: cfg.Objects, submitter: cfg.Submitter, recording: cfg.Recording, goals: cfg.Goals}, connect.WithReadMaxBytes(maxRequestBytes)))
+	traces := traceService{store: cfg.Traces, recording: cfg.Recording, goals: cfg.Goals}
 	if cfg.Overhead != nil {
 		traces.overhead = newOverheadJob(cfg.Overhead, cfg.Context, &s.pending)
 	}
@@ -190,7 +194,7 @@ func New(cfg Config) (*Server, error) {
 		context.AfterFunc(cfg.Context, snapshots.views.closeAll)
 	}
 	api.Handle(uiv1connect.NewSnapshotServiceHandler(snapshots, connect.WithReadMaxBytes(maxRequestBytes)))
-	captures := newCaptureService(cfg.Captures, cfg.SnapshotViewIdle)
+	captures := newCaptureService(cfg.Captures, cfg.GoalCaptures, cfg.SnapshotViewIdle)
 	context.AfterFunc(cfg.Context, captures.closeAll)
 	api.Handle(uiv1connect.NewCaptureServiceHandler(captures, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewBreakpointServiceHandler(breakpointService{breakpoints: cfg.Breakpoints}, connect.WithReadMaxBytes(maxRequestBytes)))

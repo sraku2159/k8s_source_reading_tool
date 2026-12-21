@@ -1,0 +1,40 @@
+File: ebpf.test
+
+Type: cpu
+Time: 2026-12-21 02:09:52 UTC
+Duration: 6.17s, Total samples = 8.04s (130.37%)
+Active filters:
+   focus=session\).run
+Showing nodes accounting for 4.93s, 61.32% of 8.04s total
+Dropped 124 nodes (cum <= 0.04s)
+      flat  flat%   sum%        cum   cum%
+     0.01s  0.12%  0.12%      5.68s 70.65%  github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf.(*session).run
+     0.02s  0.25%  0.37%      4.52s 56.22%  github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf.(*session).event
+     0.02s  0.25%  0.62%      3.80s 47.26%  github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr.(*Program).Values
+     0.05s  0.62%  1.24%      3.72s 46.27%  github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr.(*framePlan).value
+     0.12s  1.49%  2.74%      3.22s 40.05%  github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr.decoder.value
+     0.15s  1.87%  4.60%      3.21s 39.93%  github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr.decoder.valueAt
+     0.05s  0.62%  5.22%      3.15s 39.18%  github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr.decoder.pointer
+     0.15s  1.87%  7.09%      2.97s 36.94%  github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr.decoder.structure
+     0.12s  1.49%  8.58%      1.74s 21.64%  runtime.mallocgc
+     0.02s  0.25%  8.83%      1.23s 15.30%  github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr.decoder.slice
+     0.01s  0.12%  8.96%      0.92s 11.44%  github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr.decoder.elems
+     0.01s  0.12%  9.08%      0.92s 11.44%  runtime.systemstack
+     0.06s  0.75%  9.83%      0.79s  9.83%  runtime.growslice
+         0     0%  9.83%      0.66s  8.21%  github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf.stack
+     0.10s  1.24% 11.07%      0.66s  8.21%  runtime.concatstrings
+         0     0% 11.07%      0.63s  7.84%  github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf.resolveFrames
+         0     0% 11.07%      0.56s  6.97%  github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe.(*Objects).Read
+     0.01s  0.12% 11.19%      0.54s  6.72%  github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo.(*Binary).PCToFrame
+         0     0% 11.19%      0.53s  6.59%  debug/gosym.(*Table).PCToLine
+         0     0% 11.19%      0.45s  5.60%  runtime.(*mcache).nextFree
+     0.04s   0.5% 11.69%      0.45s  5.60%  runtime.(*mcache).refill
+     0.04s   0.5% 12.19%      0.44s  5.47%  runtime.mallocgcSmallScanNoHeader
+     0.01s  0.12% 12.31%      0.43s  5.35%  runtime.rawstringtmp
+     0.01s  0.12% 12.44%      0.42s  5.22%  runtime.rawstring (inline)
+     0.04s   0.5% 12.94%      0.36s  4.48%  github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe.decode
+     0.01s  0.12% 13.06%      0.35s  4.35%  fmt.Sprintf
+     0.34s  4.23% 17.29%      0.34s  4.23%  runtime.memmove
+     0.03s  0.37% 17.66%      0.33s  4.10%  github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr.kids
+         0     0% 17.66%      0.33s  4.10%  runtime.wbBufFlush
+         0     0% 17.66%      0.32s  3.98%  runtime.wbBufFlush.func1

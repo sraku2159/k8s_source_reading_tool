@@ -19,6 +19,8 @@ import (
 type traceService struct {
 	store     port.TraceStore
 	recording Recording
+	// goals は、goal_id を添えて記録を始めたとき、トレースを足すゴールの操作。nil なら goal_id を添えると failed_precondition。
+	goals GoalTraces
 	// overhead は追跡の重さの測定。Config.Overhead がなければ nil。
 	overhead *overheadJob
 }

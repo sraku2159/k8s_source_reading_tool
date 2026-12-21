@@ -15,6 +15,29 @@ export function goalUrl(id: string): string {
   return `/goals/${encodeURIComponent(id)}`;
 }
 
+/** URL の検索の項目の名前。送信のページで、記録したトレースを入れるゴールの ID（SubmitObjectRequest.goal_id）。 */
+export const goalParam = "goal";
+
+/** ゴール id の YAML を送る、送信のページの URL（docs/decisions/0031-goal-store.md の「トレースをゴールに結ぶ」）。 */
+export function goalSubmitUrl(id: string): string {
+  return `/submit?${new URLSearchParams({ [goalParam]: id }).toString()}`;
+}
+
+/** ゴールのトレースの一覧の1行。summary は一覧で見つかったときだけ持つ（見つからなければ消されたトレース）。 */
+export interface GoalTraceRow<S> {
+  id: string;
+  summary?: S;
+}
+
+/** ゴールのトレースの ID を、足した順のまま、一覧で見つかった要約と組にする。同じ ID は1行にする。 */
+export function goalTraceRows<S extends { id: string }>(
+  ids: readonly string[],
+  summaries: readonly S[],
+): GoalTraceRow<S>[] {
+  const byId = new Map(summaries.map((s) => [s.id, s]));
+  return [...new Set(ids)].map((id) => ({ id, summary: byId.get(id) }));
+}
+
 /**
  * ゴールのページの横のパネルのタブ（docs/decisions/0023-goal-driven-reading.md の 6）。breakpoints はブレークポイント、
  * snapshots はスナップショット。データを送る前にブレークポイントを置き、記録の途中にスナップショットを取るのに使う。

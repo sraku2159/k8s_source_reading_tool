@@ -6,6 +6,8 @@ import {
   canSave,
   describeFailure,
   editsOf,
+  goalSubmitUrl,
+  goalTraceRows,
   goalUrl,
   hasChanges,
   isValidTitle,
@@ -104,5 +106,23 @@ describe("parseGoalPanel", () => {
     [null, "breakpoints"],
   ] as const)("reads %s as %s", (value, want) => {
     expect(parseGoalPanel(value)).toBe(want);
+  });
+});
+
+describe("goalSubmitUrl", () => {
+  it("opens the submit page with the goal, escaping the ID", () => {
+    expect(goalSubmitUrl("g1")).toBe("/submit?goal=g1");
+    expect(goalSubmitUrl("a&b")).toBe("/submit?goal=a%26b");
+  });
+});
+
+describe("goalTraceRows", () => {
+  it("keeps the order of the goal, pairs each trace with its summary, and keeps one row per ID", () => {
+    const rows = goalTraceRows(["t2", "gone", "t1", "t2"], [{ id: "t1" }, { id: "t2" }, { id: "t3" }]);
+    expect(rows).toEqual([
+      { id: "t2", summary: { id: "t2" } },
+      { id: "gone", summary: undefined },
+      { id: "t1", summary: { id: "t1" } },
+    ]);
   });
 });

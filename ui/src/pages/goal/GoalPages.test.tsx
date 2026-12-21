@@ -158,6 +158,64 @@ describe("GoalPage", () => {
     expect(screen.getByRole("form", { name: "ゴールの中身" })).toBeTruthy();
   });
 
+  it("links to the submit page with the goal and lists the traces of the goal in the order they were added", async () => {
+    open(createGoalCatalog([{ ...goal, traces: ["t2", "gone", "t1"] }]).service, "/goals/g1", {
+      traces: {
+        listTraces: () => ({
+          traces: [
+            {
+              id: "t1",
+              object: { gvk: { group: "apps", version: "v1", kind: "Deployment" }, namespace: "default", name: "web" },
+              startedAt: { seconds: 100n },
+              finished: true,
+            },
+            { id: "t2", startedAt: { seconds: 200n }, finished: false },
+          ],
+        }),
+      },
+    });
+    const send = await screen.findByRole("link", { name: "このゴールの YAML を送る" });
+    expect(send.getAttribute("href")).toBe("/submit?goal=g1");
+    const list = await screen.findByRole("list", { name: "このゴールのトレース" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    // オブジェクトの分からないトレース（kubectl のために始めた記録）は ID で出す。
+    expect(
+      within(items[0] as HTMLElement)
+        .getByRole("link", { name: "t2" })
+        .getAttribute("href"),
+    ).toBe("/traces/t2");
+    expect(items[0]?.textContent).toContain("記録の途中");
+    expect(items[1]?.textContent).toContain("トレースが見つかりません");
+    expect(
+      within(items[2] as HTMLElement)
+        .getByRole("link", { name: "apps/v1 Deployment default/web" })
+        .getAttribute("href"),
+    ).toBe("/traces/t1");
+  });
+
+  it("says so when the goal has no traces yet", async () => {
+    open(createGoalCatalog([{ ...goal, traces: [] }]).service, "/goals/g1");
+    expect(await screen.findByText(/「このゴールの YAML を送る」から送ると/)).toBeTruthy();
+  });
+
+  it("lists only the function-entry snapshots of the traces of the goal", async () => {
+    const listed: string[] = [];
+    open(createGoalCatalog([goal]).service, "/goals/g1?panel=snapshots", {
+      snapshots: { listSnapshots: () => ({ snapshots: [] }) },
+      captures: {
+        listCaptures: (req) => {
+          listed.push(req.goalId);
+          return { captures: [] };
+        },
+      },
+    });
+    expect(
+      await screen.findByText("このゴールのトレースで取った、関数の入口のスナップショットはまだありません。"),
+    ).toBeTruthy();
+    expect(listed).toEqual(["g1"]);
+  });
+
   it("takes a snapshot into the goal and lists the snapshots again", async () => {
     const taken: string[] = [];
     const listed: string[] = [];

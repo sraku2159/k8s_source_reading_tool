@@ -13,10 +13,11 @@ import { useCaptures } from "./useCaptures";
 
 /**
  * 詳しく記録する関数の入口で取ったスナップショット（docs/decisions/0019-detailed-functions.md の案G）の一覧。
- * スナップショットのページの中に出す。開くと goroutine とスタックと値を見られ、要らなくなったら消せる。
+ * スナップショットのページと、ゴールのページの横のパネルの「スナップショット」タブに出す。開くと goroutine とスタックと値を
+ * 見られ、要らなくなったら消せる。goalId があれば、そのゴールに結んだトレースに付いたものだけを出す。
  */
-export function CaptureList() {
-  const { list, remove, removeError } = useCaptures();
+export function CaptureList({ goalId = "" }: { goalId?: string }) {
+  const { list, remove, removeError } = useCaptures(goalId);
   return (
     <Stack component="section" aria-labelledby="captures-heading" gap="sm">
       <Title order={2} size="h3" id="captures-heading">
@@ -24,13 +25,14 @@ export function CaptureList() {
       </Title>
       <Text size="sm" c="dimmed">
         詳しく記録する関数を指定して記録すると、その関数の入口に当たったときに、コンポーネントのスナップショットを取ります。取る回数は関数ごとに決めます。
+        {goalId ? "ここには、このゴールのトレースを記録したときに取ったものだけを出します。" : null}
       </Text>
       {removeError ? (
         <Alert color="danger" aria-label="関数の入口で取ったスナップショットの削除の失敗">
           {removeError}
         </Alert>
       ) : null}
-      <CaptureListView list={list} onRemove={remove} />
+      <CaptureListView list={list} onRemove={remove} forGoal={goalId !== ""} />
     </Stack>
   );
 }
@@ -38,9 +40,11 @@ export function CaptureList() {
 function CaptureListView({
   list,
   onRemove,
+  forGoal,
 }: {
   list: ReturnType<typeof useCaptures>["list"];
   onRemove: (id: string) => void;
+  forGoal: boolean;
 }) {
   switch (list.state) {
     case "loading":
@@ -48,6 +52,9 @@ function CaptureListView({
     case "failed":
       return <Alert color="danger">{list.message}</Alert>;
     case "loaded":
+      if (list.captures.length === 0 && forGoal) {
+        return <EmptyState>このゴールのトレースで取った、関数の入口のスナップショットはまだありません。</EmptyState>;
+      }
       if (list.captures.length === 0) {
         return <EmptyState>関数の入口で取ったスナップショットはまだありません。</EmptyState>;
       }
