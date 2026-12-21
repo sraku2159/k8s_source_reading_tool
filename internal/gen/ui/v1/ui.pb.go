@@ -8512,6 +8512,276 @@ func (x *FindFlagDefinitionResponse) GetLinks() []*SourceLink {
 	return nil
 }
 
+type FindNameReferencesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Subject:
+	//
+	//	*FindNameReferencesRequest_Kind
+	//	*FindNameReferencesRequest_FeatureGate
+	//	*FindNameReferencesRequest_Flag
+	Subject       isFindNameReferencesRequest_Subject `protobuf_oneof:"subject"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FindNameReferencesRequest) Reset() {
+	*x = FindNameReferencesRequest{}
+	mi := &file_ui_v1_ui_proto_msgTypes[143]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FindNameReferencesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FindNameReferencesRequest) ProtoMessage() {}
+
+func (x *FindNameReferencesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_ui_proto_msgTypes[143]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FindNameReferencesRequest.ProtoReflect.Descriptor instead.
+func (*FindNameReferencesRequest) Descriptor() ([]byte, []int) {
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{143}
+}
+
+func (x *FindNameReferencesRequest) GetSubject() isFindNameReferencesRequest_Subject {
+	if x != nil {
+		return x.Subject
+	}
+	return nil
+}
+
+func (x *FindNameReferencesRequest) GetKind() *ObjectKind {
+	if x != nil {
+		if x, ok := x.Subject.(*FindNameReferencesRequest_Kind); ok {
+			return x.Kind
+		}
+	}
+	return nil
+}
+
+func (x *FindNameReferencesRequest) GetFeatureGate() *NamedSetting {
+	if x != nil {
+		if x, ok := x.Subject.(*FindNameReferencesRequest_FeatureGate); ok {
+			return x.FeatureGate
+		}
+	}
+	return nil
+}
+
+func (x *FindNameReferencesRequest) GetFlag() *NamedSetting {
+	if x != nil {
+		if x, ok := x.Subject.(*FindNameReferencesRequest_Flag); ok {
+			return x.Flag
+		}
+	}
+	return nil
+}
+
+type isFindNameReferencesRequest_Subject interface {
+	isFindNameReferencesRequest_Subject()
+}
+
+type FindNameReferencesRequest_Kind struct {
+	// kind は、kube-apiserver を最後にビルドした参照先で探す。
+	Kind *ObjectKind `protobuf:"bytes,1,opt,name=kind,proto3,oneof"`
+}
+
+type FindNameReferencesRequest_FeatureGate struct {
+	// feature_gate と flag は、そのコンポーネントを最後にビルドした参照先で探す。
+	FeatureGate *NamedSetting `protobuf:"bytes,2,opt,name=feature_gate,json=featureGate,proto3,oneof"`
+}
+
+type FindNameReferencesRequest_Flag struct {
+	Flag *NamedSetting `protobuf:"bytes,3,opt,name=flag,proto3,oneof"`
+}
+
+func (*FindNameReferencesRequest_Kind) isFindNameReferencesRequest_Subject() {}
+
+func (*FindNameReferencesRequest_FeatureGate) isFindNameReferencesRequest_Subject() {}
+
+func (*FindNameReferencesRequest_Flag) isFindNameReferencesRequest_Subject() {}
+
+// NamedSetting は、コンポーネントの feature gate か起動オプション（name は先頭の -- を付けない）。
+type NamedSetting struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Component     string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NamedSetting) Reset() {
+	*x = NamedSetting{}
+	mi := &file_ui_v1_ui_proto_msgTypes[144]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NamedSetting) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NamedSetting) ProtoMessage() {}
+
+func (x *NamedSetting) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_ui_proto_msgTypes[144]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NamedSetting.ProtoReflect.Descriptor instead.
+func (*NamedSetting) Descriptor() ([]byte, []int) {
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{144}
+}
+
+func (x *NamedSetting) GetComponent() string {
+	if x != nil {
+		return x.Component
+	}
+	return ""
+}
+
+func (x *NamedSetting) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type FindNameReferencesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// component は、references を開くコンポーネント（OpenSource に渡す）。
+	Component string `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
+	// searched は、探し始める位置が見つかって探したこと。false なら references は空。
+	Searched bool `protobuf:"varint,2,opt,name=searched,proto3" json:"searched,omitempty"`
+	// references は、パスと行の順に並べた箇所。テストのファイルなどは除いている（usecase.IgnoredReferenceFile）。
+	References    []*NameReference `protobuf:"bytes,3,rep,name=references,proto3" json:"references,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FindNameReferencesResponse) Reset() {
+	*x = FindNameReferencesResponse{}
+	mi := &file_ui_v1_ui_proto_msgTypes[145]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FindNameReferencesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FindNameReferencesResponse) ProtoMessage() {}
+
+func (x *FindNameReferencesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_ui_proto_msgTypes[145]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FindNameReferencesResponse.ProtoReflect.Descriptor instead.
+func (*FindNameReferencesResponse) Descriptor() ([]byte, []int) {
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{145}
+}
+
+func (x *FindNameReferencesResponse) GetComponent() string {
+	if x != nil {
+		return x.Component
+	}
+	return ""
+}
+
+func (x *FindNameReferencesResponse) GetSearched() bool {
+	if x != nil {
+		return x.Searched
+	}
+	return false
+}
+
+func (x *FindNameReferencesResponse) GetReferences() []*NameReference {
+	if x != nil {
+		return x.References
+	}
+	return nil
+}
+
+// NameReference は、名前を使っている1つの箇所（usecase.NameReference）。
+type NameReference struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Link  *SourceLink            `protobuf:"bytes,1,opt,name=link,proto3" json:"link,omitempty"`
+	// function は、箇所を囲む関数（メソッドなら "(*T).M"）。関数の外なら空。
+	Function      string `protobuf:"bytes,2,opt,name=function,proto3" json:"function,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NameReference) Reset() {
+	*x = NameReference{}
+	mi := &file_ui_v1_ui_proto_msgTypes[146]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NameReference) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NameReference) ProtoMessage() {}
+
+func (x *NameReference) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_ui_proto_msgTypes[146]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NameReference.ProtoReflect.Descriptor instead.
+func (*NameReference) Descriptor() ([]byte, []int) {
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{146}
+}
+
+func (x *NameReference) GetLink() *SourceLink {
+	if x != nil {
+		return x.Link
+	}
+	return nil
+}
+
+func (x *NameReference) GetFunction() string {
+	if x != nil {
+		return x.Function
+	}
+	return ""
+}
+
 type FindImplementationsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Component     string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
@@ -8522,7 +8792,7 @@ type FindImplementationsRequest struct {
 
 func (x *FindImplementationsRequest) Reset() {
 	*x = FindImplementationsRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[143]
+	mi := &file_ui_v1_ui_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8534,7 +8804,7 @@ func (x *FindImplementationsRequest) String() string {
 func (*FindImplementationsRequest) ProtoMessage() {}
 
 func (x *FindImplementationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[143]
+	mi := &file_ui_v1_ui_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8547,7 +8817,7 @@ func (x *FindImplementationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindImplementationsRequest.ProtoReflect.Descriptor instead.
 func (*FindImplementationsRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{143}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *FindImplementationsRequest) GetComponent() string {
@@ -8573,7 +8843,7 @@ type FindImplementationsResponse struct {
 
 func (x *FindImplementationsResponse) Reset() {
 	*x = FindImplementationsResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[144]
+	mi := &file_ui_v1_ui_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8585,7 +8855,7 @@ func (x *FindImplementationsResponse) String() string {
 func (*FindImplementationsResponse) ProtoMessage() {}
 
 func (x *FindImplementationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[144]
+	mi := &file_ui_v1_ui_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8598,7 +8868,7 @@ func (x *FindImplementationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindImplementationsResponse.ProtoReflect.Descriptor instead.
 func (*FindImplementationsResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{144}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *FindImplementationsResponse) GetLinks() []*SourceLink {
@@ -8619,7 +8889,7 @@ type ListSourceDirRequest struct {
 
 func (x *ListSourceDirRequest) Reset() {
 	*x = ListSourceDirRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[145]
+	mi := &file_ui_v1_ui_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8631,7 +8901,7 @@ func (x *ListSourceDirRequest) String() string {
 func (*ListSourceDirRequest) ProtoMessage() {}
 
 func (x *ListSourceDirRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[145]
+	mi := &file_ui_v1_ui_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8644,7 +8914,7 @@ func (x *ListSourceDirRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSourceDirRequest.ProtoReflect.Descriptor instead.
 func (*ListSourceDirRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{145}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *ListSourceDirRequest) GetComponent() string {
@@ -8670,7 +8940,7 @@ type ListSourceDirResponse struct {
 
 func (x *ListSourceDirResponse) Reset() {
 	*x = ListSourceDirResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[146]
+	mi := &file_ui_v1_ui_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8682,7 +8952,7 @@ func (x *ListSourceDirResponse) String() string {
 func (*ListSourceDirResponse) ProtoMessage() {}
 
 func (x *ListSourceDirResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[146]
+	mi := &file_ui_v1_ui_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8695,7 +8965,7 @@ func (x *ListSourceDirResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSourceDirResponse.ProtoReflect.Descriptor instead.
 func (*ListSourceDirResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{146}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *ListSourceDirResponse) GetEntries() []*SourceDirEntry {
@@ -8718,7 +8988,7 @@ type SourceDirEntry struct {
 
 func (x *SourceDirEntry) Reset() {
 	*x = SourceDirEntry{}
-	mi := &file_ui_v1_ui_proto_msgTypes[147]
+	mi := &file_ui_v1_ui_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8730,7 +9000,7 @@ func (x *SourceDirEntry) String() string {
 func (*SourceDirEntry) ProtoMessage() {}
 
 func (x *SourceDirEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[147]
+	mi := &file_ui_v1_ui_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8743,7 +9013,7 @@ func (x *SourceDirEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceDirEntry.ProtoReflect.Descriptor instead.
 func (*SourceDirEntry) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{147}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *SourceDirEntry) GetName() string {
@@ -8770,7 +9040,7 @@ type FindCallersRequest struct {
 
 func (x *FindCallersRequest) Reset() {
 	*x = FindCallersRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[148]
+	mi := &file_ui_v1_ui_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8782,7 +9052,7 @@ func (x *FindCallersRequest) String() string {
 func (*FindCallersRequest) ProtoMessage() {}
 
 func (x *FindCallersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[148]
+	mi := &file_ui_v1_ui_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8795,7 +9065,7 @@ func (x *FindCallersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindCallersRequest.ProtoReflect.Descriptor instead.
 func (*FindCallersRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{148}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *FindCallersRequest) GetComponent() string {
@@ -8821,7 +9091,7 @@ type FindCallersResponse struct {
 
 func (x *FindCallersResponse) Reset() {
 	*x = FindCallersResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[149]
+	mi := &file_ui_v1_ui_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8833,7 +9103,7 @@ func (x *FindCallersResponse) String() string {
 func (*FindCallersResponse) ProtoMessage() {}
 
 func (x *FindCallersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[149]
+	mi := &file_ui_v1_ui_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8846,7 +9116,7 @@ func (x *FindCallersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindCallersResponse.ProtoReflect.Descriptor instead.
 func (*FindCallersResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{149}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *FindCallersResponse) GetLinks() []*SourceLink {
@@ -8876,7 +9146,7 @@ type SourceEdit struct {
 
 func (x *SourceEdit) Reset() {
 	*x = SourceEdit{}
-	mi := &file_ui_v1_ui_proto_msgTypes[150]
+	mi := &file_ui_v1_ui_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8888,7 +9158,7 @@ func (x *SourceEdit) String() string {
 func (*SourceEdit) ProtoMessage() {}
 
 func (x *SourceEdit) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[150]
+	mi := &file_ui_v1_ui_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8901,7 +9171,7 @@ func (x *SourceEdit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceEdit.ProtoReflect.Descriptor instead.
 func (*SourceEdit) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{150}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *SourceEdit) GetId() string {
@@ -8972,7 +9242,7 @@ type SourceEditFile struct {
 
 func (x *SourceEditFile) Reset() {
 	*x = SourceEditFile{}
-	mi := &file_ui_v1_ui_proto_msgTypes[151]
+	mi := &file_ui_v1_ui_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8984,7 +9254,7 @@ func (x *SourceEditFile) String() string {
 func (*SourceEditFile) ProtoMessage() {}
 
 func (x *SourceEditFile) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[151]
+	mi := &file_ui_v1_ui_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8997,7 +9267,7 @@ func (x *SourceEditFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceEditFile.ProtoReflect.Descriptor instead.
 func (*SourceEditFile) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{151}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *SourceEditFile) GetPath() string {
@@ -9032,7 +9302,7 @@ type SaveSourceEditRequest struct {
 
 func (x *SaveSourceEditRequest) Reset() {
 	*x = SaveSourceEditRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[152]
+	mi := &file_ui_v1_ui_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9044,7 +9314,7 @@ func (x *SaveSourceEditRequest) String() string {
 func (*SaveSourceEditRequest) ProtoMessage() {}
 
 func (x *SaveSourceEditRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[152]
+	mi := &file_ui_v1_ui_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9057,7 +9327,7 @@ func (x *SaveSourceEditRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveSourceEditRequest.ProtoReflect.Descriptor instead.
 func (*SaveSourceEditRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{152}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *SaveSourceEditRequest) GetComponent() string {
@@ -9112,7 +9382,7 @@ type SaveSourceEditResponse struct {
 
 func (x *SaveSourceEditResponse) Reset() {
 	*x = SaveSourceEditResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[153]
+	mi := &file_ui_v1_ui_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9124,7 +9394,7 @@ func (x *SaveSourceEditResponse) String() string {
 func (*SaveSourceEditResponse) ProtoMessage() {}
 
 func (x *SaveSourceEditResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[153]
+	mi := &file_ui_v1_ui_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9137,7 +9407,7 @@ func (x *SaveSourceEditResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveSourceEditResponse.ProtoReflect.Descriptor instead.
 func (*SaveSourceEditResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{153}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{157}
 }
 
 func (x *SaveSourceEditResponse) GetId() string {
@@ -9156,7 +9426,7 @@ type ListSourceEditsRequest struct {
 
 func (x *ListSourceEditsRequest) Reset() {
 	*x = ListSourceEditsRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[154]
+	mi := &file_ui_v1_ui_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9168,7 +9438,7 @@ func (x *ListSourceEditsRequest) String() string {
 func (*ListSourceEditsRequest) ProtoMessage() {}
 
 func (x *ListSourceEditsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[154]
+	mi := &file_ui_v1_ui_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9181,7 +9451,7 @@ func (x *ListSourceEditsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSourceEditsRequest.ProtoReflect.Descriptor instead.
 func (*ListSourceEditsRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{154}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{158}
 }
 
 func (x *ListSourceEditsRequest) GetComponent() string {
@@ -9200,7 +9470,7 @@ type ListSourceEditsResponse struct {
 
 func (x *ListSourceEditsResponse) Reset() {
 	*x = ListSourceEditsResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[155]
+	mi := &file_ui_v1_ui_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9212,7 +9482,7 @@ func (x *ListSourceEditsResponse) String() string {
 func (*ListSourceEditsResponse) ProtoMessage() {}
 
 func (x *ListSourceEditsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[155]
+	mi := &file_ui_v1_ui_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9225,7 +9495,7 @@ func (x *ListSourceEditsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSourceEditsResponse.ProtoReflect.Descriptor instead.
 func (*ListSourceEditsResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{155}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{159}
 }
 
 func (x *ListSourceEditsResponse) GetEdits() []*SourceEdit {
@@ -9244,7 +9514,7 @@ type GetSourceEditRequest struct {
 
 func (x *GetSourceEditRequest) Reset() {
 	*x = GetSourceEditRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[156]
+	mi := &file_ui_v1_ui_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9256,7 +9526,7 @@ func (x *GetSourceEditRequest) String() string {
 func (*GetSourceEditRequest) ProtoMessage() {}
 
 func (x *GetSourceEditRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[156]
+	mi := &file_ui_v1_ui_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9269,7 +9539,7 @@ func (x *GetSourceEditRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSourceEditRequest.ProtoReflect.Descriptor instead.
 func (*GetSourceEditRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{156}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{160}
 }
 
 func (x *GetSourceEditRequest) GetId() string {
@@ -9288,7 +9558,7 @@ type GetSourceEditResponse struct {
 
 func (x *GetSourceEditResponse) Reset() {
 	*x = GetSourceEditResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[157]
+	mi := &file_ui_v1_ui_proto_msgTypes[161]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9300,7 +9570,7 @@ func (x *GetSourceEditResponse) String() string {
 func (*GetSourceEditResponse) ProtoMessage() {}
 
 func (x *GetSourceEditResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[157]
+	mi := &file_ui_v1_ui_proto_msgTypes[161]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9313,7 +9583,7 @@ func (x *GetSourceEditResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSourceEditResponse.ProtoReflect.Descriptor instead.
 func (*GetSourceEditResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{157}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{161}
 }
 
 func (x *GetSourceEditResponse) GetEdit() *SourceEdit {
@@ -9363,7 +9633,7 @@ type Goal struct {
 
 func (x *Goal) Reset() {
 	*x = Goal{}
-	mi := &file_ui_v1_ui_proto_msgTypes[158]
+	mi := &file_ui_v1_ui_proto_msgTypes[162]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9375,7 +9645,7 @@ func (x *Goal) String() string {
 func (*Goal) ProtoMessage() {}
 
 func (x *Goal) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[158]
+	mi := &file_ui_v1_ui_proto_msgTypes[162]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9388,7 +9658,7 @@ func (x *Goal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Goal.ProtoReflect.Descriptor instead.
 func (*Goal) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{158}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{162}
 }
 
 func (x *Goal) GetId() string {
@@ -9512,7 +9782,7 @@ type GoalSubgoal struct {
 
 func (x *GoalSubgoal) Reset() {
 	*x = GoalSubgoal{}
-	mi := &file_ui_v1_ui_proto_msgTypes[159]
+	mi := &file_ui_v1_ui_proto_msgTypes[163]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9524,7 +9794,7 @@ func (x *GoalSubgoal) String() string {
 func (*GoalSubgoal) ProtoMessage() {}
 
 func (x *GoalSubgoal) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[159]
+	mi := &file_ui_v1_ui_proto_msgTypes[163]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9537,7 +9807,7 @@ func (x *GoalSubgoal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GoalSubgoal.ProtoReflect.Descriptor instead.
 func (*GoalSubgoal) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{159}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{163}
 }
 
 func (x *GoalSubgoal) GetTitle() string {
@@ -9581,7 +9851,7 @@ type GoalStepRange struct {
 
 func (x *GoalStepRange) Reset() {
 	*x = GoalStepRange{}
-	mi := &file_ui_v1_ui_proto_msgTypes[160]
+	mi := &file_ui_v1_ui_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9593,7 +9863,7 @@ func (x *GoalStepRange) String() string {
 func (*GoalStepRange) ProtoMessage() {}
 
 func (x *GoalStepRange) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[160]
+	mi := &file_ui_v1_ui_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9606,7 +9876,7 @@ func (x *GoalStepRange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GoalStepRange.ProtoReflect.Descriptor instead.
 func (*GoalStepRange) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{160}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{164}
 }
 
 func (x *GoalStepRange) GetTrace() string {
@@ -9642,7 +9912,7 @@ type GoalStepNote struct {
 
 func (x *GoalStepNote) Reset() {
 	*x = GoalStepNote{}
-	mi := &file_ui_v1_ui_proto_msgTypes[161]
+	mi := &file_ui_v1_ui_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9654,7 +9924,7 @@ func (x *GoalStepNote) String() string {
 func (*GoalStepNote) ProtoMessage() {}
 
 func (x *GoalStepNote) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[161]
+	mi := &file_ui_v1_ui_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9667,7 +9937,7 @@ func (x *GoalStepNote) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GoalStepNote.ProtoReflect.Descriptor instead.
 func (*GoalStepNote) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{161}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{165}
 }
 
 func (x *GoalStepNote) GetTrace() string {
@@ -9702,7 +9972,7 @@ type GoalBreakpoint struct {
 
 func (x *GoalBreakpoint) Reset() {
 	*x = GoalBreakpoint{}
-	mi := &file_ui_v1_ui_proto_msgTypes[162]
+	mi := &file_ui_v1_ui_proto_msgTypes[166]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9714,7 +9984,7 @@ func (x *GoalBreakpoint) String() string {
 func (*GoalBreakpoint) ProtoMessage() {}
 
 func (x *GoalBreakpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[162]
+	mi := &file_ui_v1_ui_proto_msgTypes[166]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9727,7 +9997,7 @@ func (x *GoalBreakpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GoalBreakpoint.ProtoReflect.Descriptor instead.
 func (*GoalBreakpoint) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{162}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{166}
 }
 
 func (x *GoalBreakpoint) GetComponent() string {
@@ -9753,7 +10023,7 @@ type CreateGoalRequest struct {
 
 func (x *CreateGoalRequest) Reset() {
 	*x = CreateGoalRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[163]
+	mi := &file_ui_v1_ui_proto_msgTypes[167]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9765,7 +10035,7 @@ func (x *CreateGoalRequest) String() string {
 func (*CreateGoalRequest) ProtoMessage() {}
 
 func (x *CreateGoalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[163]
+	mi := &file_ui_v1_ui_proto_msgTypes[167]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9778,7 +10048,7 @@ func (x *CreateGoalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateGoalRequest.ProtoReflect.Descriptor instead.
 func (*CreateGoalRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{163}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{167}
 }
 
 func (x *CreateGoalRequest) GetGoal() *Goal {
@@ -9797,7 +10067,7 @@ type CreateGoalResponse struct {
 
 func (x *CreateGoalResponse) Reset() {
 	*x = CreateGoalResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[164]
+	mi := &file_ui_v1_ui_proto_msgTypes[168]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9809,7 +10079,7 @@ func (x *CreateGoalResponse) String() string {
 func (*CreateGoalResponse) ProtoMessage() {}
 
 func (x *CreateGoalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[164]
+	mi := &file_ui_v1_ui_proto_msgTypes[168]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9822,7 +10092,7 @@ func (x *CreateGoalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateGoalResponse.ProtoReflect.Descriptor instead.
 func (*CreateGoalResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{164}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{168}
 }
 
 func (x *CreateGoalResponse) GetId() string {
@@ -9841,7 +10111,7 @@ type GetGoalRequest struct {
 
 func (x *GetGoalRequest) Reset() {
 	*x = GetGoalRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[165]
+	mi := &file_ui_v1_ui_proto_msgTypes[169]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9853,7 +10123,7 @@ func (x *GetGoalRequest) String() string {
 func (*GetGoalRequest) ProtoMessage() {}
 
 func (x *GetGoalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[165]
+	mi := &file_ui_v1_ui_proto_msgTypes[169]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9866,7 +10136,7 @@ func (x *GetGoalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGoalRequest.ProtoReflect.Descriptor instead.
 func (*GetGoalRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{165}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{169}
 }
 
 func (x *GetGoalRequest) GetId() string {
@@ -9885,7 +10155,7 @@ type GetGoalResponse struct {
 
 func (x *GetGoalResponse) Reset() {
 	*x = GetGoalResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[166]
+	mi := &file_ui_v1_ui_proto_msgTypes[170]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9897,7 +10167,7 @@ func (x *GetGoalResponse) String() string {
 func (*GetGoalResponse) ProtoMessage() {}
 
 func (x *GetGoalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[166]
+	mi := &file_ui_v1_ui_proto_msgTypes[170]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9910,7 +10180,7 @@ func (x *GetGoalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGoalResponse.ProtoReflect.Descriptor instead.
 func (*GetGoalResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{166}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{170}
 }
 
 func (x *GetGoalResponse) GetGoal() *Goal {
@@ -9928,7 +10198,7 @@ type ListGoalsRequest struct {
 
 func (x *ListGoalsRequest) Reset() {
 	*x = ListGoalsRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[167]
+	mi := &file_ui_v1_ui_proto_msgTypes[171]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9940,7 +10210,7 @@ func (x *ListGoalsRequest) String() string {
 func (*ListGoalsRequest) ProtoMessage() {}
 
 func (x *ListGoalsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[167]
+	mi := &file_ui_v1_ui_proto_msgTypes[171]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9953,7 +10223,7 @@ func (x *ListGoalsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGoalsRequest.ProtoReflect.Descriptor instead.
 func (*ListGoalsRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{167}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{171}
 }
 
 type ListGoalsResponse struct {
@@ -9965,7 +10235,7 @@ type ListGoalsResponse struct {
 
 func (x *ListGoalsResponse) Reset() {
 	*x = ListGoalsResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[168]
+	mi := &file_ui_v1_ui_proto_msgTypes[172]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9977,7 +10247,7 @@ func (x *ListGoalsResponse) String() string {
 func (*ListGoalsResponse) ProtoMessage() {}
 
 func (x *ListGoalsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[168]
+	mi := &file_ui_v1_ui_proto_msgTypes[172]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9990,7 +10260,7 @@ func (x *ListGoalsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGoalsResponse.ProtoReflect.Descriptor instead.
 func (*ListGoalsResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{168}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{172}
 }
 
 func (x *ListGoalsResponse) GetGoals() []*Goal {
@@ -10011,7 +10281,7 @@ type UpdateGoalRequest struct {
 
 func (x *UpdateGoalRequest) Reset() {
 	*x = UpdateGoalRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[169]
+	mi := &file_ui_v1_ui_proto_msgTypes[173]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10023,7 +10293,7 @@ func (x *UpdateGoalRequest) String() string {
 func (*UpdateGoalRequest) ProtoMessage() {}
 
 func (x *UpdateGoalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[169]
+	mi := &file_ui_v1_ui_proto_msgTypes[173]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10036,7 +10306,7 @@ func (x *UpdateGoalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateGoalRequest.ProtoReflect.Descriptor instead.
 func (*UpdateGoalRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{169}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{173}
 }
 
 func (x *UpdateGoalRequest) GetGoal() *Goal {
@@ -10061,7 +10331,7 @@ type UpdateGoalResponse struct {
 
 func (x *UpdateGoalResponse) Reset() {
 	*x = UpdateGoalResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[170]
+	mi := &file_ui_v1_ui_proto_msgTypes[174]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10073,7 +10343,7 @@ func (x *UpdateGoalResponse) String() string {
 func (*UpdateGoalResponse) ProtoMessage() {}
 
 func (x *UpdateGoalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[170]
+	mi := &file_ui_v1_ui_proto_msgTypes[174]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10086,7 +10356,7 @@ func (x *UpdateGoalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateGoalResponse.ProtoReflect.Descriptor instead.
 func (*UpdateGoalResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{170}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{174}
 }
 
 type DeleteGoalRequest struct {
@@ -10098,7 +10368,7 @@ type DeleteGoalRequest struct {
 
 func (x *DeleteGoalRequest) Reset() {
 	*x = DeleteGoalRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[171]
+	mi := &file_ui_v1_ui_proto_msgTypes[175]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10110,7 +10380,7 @@ func (x *DeleteGoalRequest) String() string {
 func (*DeleteGoalRequest) ProtoMessage() {}
 
 func (x *DeleteGoalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[171]
+	mi := &file_ui_v1_ui_proto_msgTypes[175]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10123,7 +10393,7 @@ func (x *DeleteGoalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteGoalRequest.ProtoReflect.Descriptor instead.
 func (*DeleteGoalRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{171}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{175}
 }
 
 func (x *DeleteGoalRequest) GetId() string {
@@ -10141,7 +10411,7 @@ type DeleteGoalResponse struct {
 
 func (x *DeleteGoalResponse) Reset() {
 	*x = DeleteGoalResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[172]
+	mi := &file_ui_v1_ui_proto_msgTypes[176]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10153,7 +10423,7 @@ func (x *DeleteGoalResponse) String() string {
 func (*DeleteGoalResponse) ProtoMessage() {}
 
 func (x *DeleteGoalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[172]
+	mi := &file_ui_v1_ui_proto_msgTypes[176]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10166,7 +10436,7 @@ func (x *DeleteGoalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteGoalResponse.ProtoReflect.Descriptor instead.
 func (*DeleteGoalResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{172}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{176}
 }
 
 type OpenGoalRequest struct {
@@ -10182,7 +10452,7 @@ type OpenGoalRequest struct {
 
 func (x *OpenGoalRequest) Reset() {
 	*x = OpenGoalRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[173]
+	mi := &file_ui_v1_ui_proto_msgTypes[177]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10194,7 +10464,7 @@ func (x *OpenGoalRequest) String() string {
 func (*OpenGoalRequest) ProtoMessage() {}
 
 func (x *OpenGoalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[173]
+	mi := &file_ui_v1_ui_proto_msgTypes[177]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10207,7 +10477,7 @@ func (x *OpenGoalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenGoalRequest.ProtoReflect.Descriptor instead.
 func (*OpenGoalRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{173}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{177}
 }
 
 func (x *OpenGoalRequest) GetId() string {
@@ -10241,7 +10511,7 @@ type OpenGoalResponse struct {
 
 func (x *OpenGoalResponse) Reset() {
 	*x = OpenGoalResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[174]
+	mi := &file_ui_v1_ui_proto_msgTypes[178]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10253,7 +10523,7 @@ func (x *OpenGoalResponse) String() string {
 func (*OpenGoalResponse) ProtoMessage() {}
 
 func (x *OpenGoalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[174]
+	mi := &file_ui_v1_ui_proto_msgTypes[178]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10266,7 +10536,7 @@ func (x *OpenGoalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenGoalResponse.ProtoReflect.Descriptor instead.
 func (*OpenGoalResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{174}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{178}
 }
 
 func (x *OpenGoalResponse) GetGoal() *Goal {
@@ -10311,7 +10581,7 @@ type UnsavedProbes struct {
 
 func (x *UnsavedProbes) Reset() {
 	*x = UnsavedProbes{}
-	mi := &file_ui_v1_ui_proto_msgTypes[175]
+	mi := &file_ui_v1_ui_proto_msgTypes[179]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10323,7 +10593,7 @@ func (x *UnsavedProbes) String() string {
 func (*UnsavedProbes) ProtoMessage() {}
 
 func (x *UnsavedProbes) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[175]
+	mi := &file_ui_v1_ui_proto_msgTypes[179]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10336,7 +10606,7 @@ func (x *UnsavedProbes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnsavedProbes.ProtoReflect.Descriptor instead.
 func (*UnsavedProbes) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{175}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{179}
 }
 
 func (x *UnsavedProbes) GetAdded() []*ProbeDefinition {
@@ -10364,7 +10634,7 @@ type ProbeRef struct {
 
 func (x *ProbeRef) Reset() {
 	*x = ProbeRef{}
-	mi := &file_ui_v1_ui_proto_msgTypes[176]
+	mi := &file_ui_v1_ui_proto_msgTypes[180]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10376,7 +10646,7 @@ func (x *ProbeRef) String() string {
 func (*ProbeRef) ProtoMessage() {}
 
 func (x *ProbeRef) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[176]
+	mi := &file_ui_v1_ui_proto_msgTypes[180]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10389,7 +10659,7 @@ func (x *ProbeRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeRef.ProtoReflect.Descriptor instead.
 func (*ProbeRef) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{176}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{180}
 }
 
 func (x *ProbeRef) GetComponent() string {
@@ -10418,7 +10688,7 @@ type GoalBreakpointFailure struct {
 
 func (x *GoalBreakpointFailure) Reset() {
 	*x = GoalBreakpointFailure{}
-	mi := &file_ui_v1_ui_proto_msgTypes[177]
+	mi := &file_ui_v1_ui_proto_msgTypes[181]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10430,7 +10700,7 @@ func (x *GoalBreakpointFailure) String() string {
 func (*GoalBreakpointFailure) ProtoMessage() {}
 
 func (x *GoalBreakpointFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[177]
+	mi := &file_ui_v1_ui_proto_msgTypes[181]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10443,7 +10713,7 @@ func (x *GoalBreakpointFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GoalBreakpointFailure.ProtoReflect.Descriptor instead.
 func (*GoalBreakpointFailure) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{177}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{181}
 }
 
 func (x *GoalBreakpointFailure) GetBreakpoint() *GoalBreakpoint {
@@ -10468,7 +10738,7 @@ type GetCurrentGoalRequest struct {
 
 func (x *GetCurrentGoalRequest) Reset() {
 	*x = GetCurrentGoalRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[178]
+	mi := &file_ui_v1_ui_proto_msgTypes[182]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10480,7 +10750,7 @@ func (x *GetCurrentGoalRequest) String() string {
 func (*GetCurrentGoalRequest) ProtoMessage() {}
 
 func (x *GetCurrentGoalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[178]
+	mi := &file_ui_v1_ui_proto_msgTypes[182]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10493,7 +10763,7 @@ func (x *GetCurrentGoalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCurrentGoalRequest.ProtoReflect.Descriptor instead.
 func (*GetCurrentGoalRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{178}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{182}
 }
 
 type GetCurrentGoalResponse struct {
@@ -10506,7 +10776,7 @@ type GetCurrentGoalResponse struct {
 
 func (x *GetCurrentGoalResponse) Reset() {
 	*x = GetCurrentGoalResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[179]
+	mi := &file_ui_v1_ui_proto_msgTypes[183]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10518,7 +10788,7 @@ func (x *GetCurrentGoalResponse) String() string {
 func (*GetCurrentGoalResponse) ProtoMessage() {}
 
 func (x *GetCurrentGoalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[179]
+	mi := &file_ui_v1_ui_proto_msgTypes[183]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10531,7 +10801,7 @@ func (x *GetCurrentGoalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCurrentGoalResponse.ProtoReflect.Descriptor instead.
 func (*GetCurrentGoalResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{179}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{183}
 }
 
 func (x *GetCurrentGoalResponse) GetGoal() *Goal {
@@ -10554,7 +10824,7 @@ type GetLineInfoRequest struct {
 
 func (x *GetLineInfoRequest) Reset() {
 	*x = GetLineInfoRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[180]
+	mi := &file_ui_v1_ui_proto_msgTypes[184]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10566,7 +10836,7 @@ func (x *GetLineInfoRequest) String() string {
 func (*GetLineInfoRequest) ProtoMessage() {}
 
 func (x *GetLineInfoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[180]
+	mi := &file_ui_v1_ui_proto_msgTypes[184]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10579,7 +10849,7 @@ func (x *GetLineInfoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLineInfoRequest.ProtoReflect.Descriptor instead.
 func (*GetLineInfoRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{180}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{184}
 }
 
 func (x *GetLineInfoRequest) GetComponent() string {
@@ -10615,7 +10885,7 @@ type GetLineInfoResponse struct {
 
 func (x *GetLineInfoResponse) Reset() {
 	*x = GetLineInfoResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[181]
+	mi := &file_ui_v1_ui_proto_msgTypes[185]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10627,7 +10897,7 @@ func (x *GetLineInfoResponse) String() string {
 func (*GetLineInfoResponse) ProtoMessage() {}
 
 func (x *GetLineInfoResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[181]
+	mi := &file_ui_v1_ui_proto_msgTypes[185]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10640,7 +10910,7 @@ func (x *GetLineInfoResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLineInfoResponse.ProtoReflect.Descriptor instead.
 func (*GetLineInfoResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{181}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{185}
 }
 
 func (x *GetLineInfoResponse) GetPullRequests() []*PullRequest {
@@ -10673,7 +10943,7 @@ type PullRequest struct {
 
 func (x *PullRequest) Reset() {
 	*x = PullRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[182]
+	mi := &file_ui_v1_ui_proto_msgTypes[186]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10685,7 +10955,7 @@ func (x *PullRequest) String() string {
 func (*PullRequest) ProtoMessage() {}
 
 func (x *PullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[182]
+	mi := &file_ui_v1_ui_proto_msgTypes[186]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10698,7 +10968,7 @@ func (x *PullRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequest.ProtoReflect.Descriptor instead.
 func (*PullRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{182}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{186}
 }
 
 func (x *PullRequest) GetNumber() int64 {
@@ -10747,7 +11017,7 @@ type DocLink struct {
 
 func (x *DocLink) Reset() {
 	*x = DocLink{}
-	mi := &file_ui_v1_ui_proto_msgTypes[183]
+	mi := &file_ui_v1_ui_proto_msgTypes[187]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10759,7 +11029,7 @@ func (x *DocLink) String() string {
 func (*DocLink) ProtoMessage() {}
 
 func (x *DocLink) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[183]
+	mi := &file_ui_v1_ui_proto_msgTypes[187]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10772,7 +11042,7 @@ func (x *DocLink) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DocLink.ProtoReflect.Descriptor instead.
 func (*DocLink) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{183}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{187}
 }
 
 func (x *DocLink) GetTitle() string {
@@ -10800,7 +11070,7 @@ type GetLineFeatureGatesRequest struct {
 
 func (x *GetLineFeatureGatesRequest) Reset() {
 	*x = GetLineFeatureGatesRequest{}
-	mi := &file_ui_v1_ui_proto_msgTypes[184]
+	mi := &file_ui_v1_ui_proto_msgTypes[188]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10812,7 +11082,7 @@ func (x *GetLineFeatureGatesRequest) String() string {
 func (*GetLineFeatureGatesRequest) ProtoMessage() {}
 
 func (x *GetLineFeatureGatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[184]
+	mi := &file_ui_v1_ui_proto_msgTypes[188]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10825,7 +11095,7 @@ func (x *GetLineFeatureGatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLineFeatureGatesRequest.ProtoReflect.Descriptor instead.
 func (*GetLineFeatureGatesRequest) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{184}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{188}
 }
 
 func (x *GetLineFeatureGatesRequest) GetComponent() string {
@@ -10859,7 +11129,7 @@ type GetLineFeatureGatesResponse struct {
 
 func (x *GetLineFeatureGatesResponse) Reset() {
 	*x = GetLineFeatureGatesResponse{}
-	mi := &file_ui_v1_ui_proto_msgTypes[185]
+	mi := &file_ui_v1_ui_proto_msgTypes[189]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10871,7 +11141,7 @@ func (x *GetLineFeatureGatesResponse) String() string {
 func (*GetLineFeatureGatesResponse) ProtoMessage() {}
 
 func (x *GetLineFeatureGatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[185]
+	mi := &file_ui_v1_ui_proto_msgTypes[189]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10884,7 +11154,7 @@ func (x *GetLineFeatureGatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLineFeatureGatesResponse.ProtoReflect.Descriptor instead.
 func (*GetLineFeatureGatesResponse) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{185}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{189}
 }
 
 func (x *GetLineFeatureGatesResponse) GetGates() []*FeatureGate {
@@ -10913,7 +11183,7 @@ type FeatureGate struct {
 
 func (x *FeatureGate) Reset() {
 	*x = FeatureGate{}
-	mi := &file_ui_v1_ui_proto_msgTypes[186]
+	mi := &file_ui_v1_ui_proto_msgTypes[190]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10925,7 +11195,7 @@ func (x *FeatureGate) String() string {
 func (*FeatureGate) ProtoMessage() {}
 
 func (x *FeatureGate) ProtoReflect() protoreflect.Message {
-	mi := &file_ui_v1_ui_proto_msgTypes[186]
+	mi := &file_ui_v1_ui_proto_msgTypes[190]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10938,7 +11208,7 @@ func (x *FeatureGate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeatureGate.ProtoReflect.Descriptor instead.
 func (*FeatureGate) Descriptor() ([]byte, []int) {
-	return file_ui_v1_ui_proto_rawDescGZIP(), []int{186}
+	return file_ui_v1_ui_proto_rawDescGZIP(), []int{190}
 }
 
 func (x *FeatureGate) GetName() string {
@@ -11550,7 +11820,24 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"k\n" +
 	"\x1aFindFlagDefinitionResponse\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12/\n" +
-	"\x05links\x18\x02 \x03(\v2\x19.kaidoku.ui.v1.SourceLinkR\x05links\"u\n" +
+	"\x05links\x18\x02 \x03(\v2\x19.kaidoku.ui.v1.SourceLinkR\x05links\"\xcc\x01\n" +
+	"\x19FindNameReferencesRequest\x12/\n" +
+	"\x04kind\x18\x01 \x01(\v2\x19.kaidoku.ui.v1.ObjectKindH\x00R\x04kind\x12@\n" +
+	"\ffeature_gate\x18\x02 \x01(\v2\x1b.kaidoku.ui.v1.NamedSettingH\x00R\vfeatureGate\x121\n" +
+	"\x04flag\x18\x03 \x01(\v2\x1b.kaidoku.ui.v1.NamedSettingH\x00R\x04flagB\t\n" +
+	"\asubject\"@\n" +
+	"\fNamedSetting\x12\x1c\n" +
+	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\x94\x01\n" +
+	"\x1aFindNameReferencesResponse\x12\x1c\n" +
+	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x1a\n" +
+	"\bsearched\x18\x02 \x01(\bR\bsearched\x12<\n" +
+	"\n" +
+	"references\x18\x03 \x03(\v2\x1c.kaidoku.ui.v1.NameReferenceR\n" +
+	"references\"Z\n" +
+	"\rNameReference\x12-\n" +
+	"\x04link\x18\x01 \x01(\v2\x19.kaidoku.ui.v1.SourceLinkR\x04link\x12\x1a\n" +
+	"\bfunction\x18\x02 \x01(\tR\bfunction\"u\n" +
 	"\x1aFindImplementationsRequest\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x129\n" +
 	"\bposition\x18\x02 \x01(\v2\x1d.kaidoku.ui.v1.SourcePositionR\bposition\"N\n" +
@@ -11783,7 +12070,7 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"ListProbes\x12 .kaidoku.ui.v1.ListProbesRequest\x1a!.kaidoku.ui.v1.ListProbesResponse\x12K\n" +
 	"\bSetProbe\x12\x1e.kaidoku.ui.v1.SetProbeRequest\x1a\x1f.kaidoku.ui.v1.SetProbeResponse\x12T\n" +
 	"\vRemoveProbe\x12!.kaidoku.ui.v1.RemoveProbeRequest\x1a\".kaidoku.ui.v1.RemoveProbeResponse\x12W\n" +
-	"\fRestoreProbe\x12\".kaidoku.ui.v1.RestoreProbeRequest\x1a#.kaidoku.ui.v1.RestoreProbeResponse2\xfb\x06\n" +
+	"\fRestoreProbe\x12\".kaidoku.ui.v1.RestoreProbeRequest\x1a#.kaidoku.ui.v1.RestoreProbeResponse2\xe6\a\n" +
 	"\rSourceService\x12Q\n" +
 	"\n" +
 	"OpenSource\x12 .kaidoku.ui.v1.OpenSourceRequest\x1a!.kaidoku.ui.v1.OpenSourceResponse\x12Z\n" +
@@ -11794,7 +12081,8 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\vGetLineInfo\x12!.kaidoku.ui.v1.GetLineInfoRequest\x1a\".kaidoku.ui.v1.GetLineInfoResponse\x12l\n" +
 	"\x13GetLineFeatureGates\x12).kaidoku.ui.v1.GetLineFeatureGatesRequest\x1a*.kaidoku.ui.v1.GetLineFeatureGatesResponse\x12i\n" +
 	"\x12FindKindDefinition\x12(.kaidoku.ui.v1.FindKindDefinitionRequest\x1a).kaidoku.ui.v1.FindKindDefinitionResponse\x12i\n" +
-	"\x12FindFlagDefinition\x12(.kaidoku.ui.v1.FindFlagDefinitionRequest\x1a).kaidoku.ui.v1.FindFlagDefinitionResponse2\xb0\x02\n" +
+	"\x12FindFlagDefinition\x12(.kaidoku.ui.v1.FindFlagDefinitionRequest\x1a).kaidoku.ui.v1.FindFlagDefinitionResponse\x12i\n" +
+	"\x12FindNameReferences\x12(.kaidoku.ui.v1.FindNameReferencesRequest\x1a).kaidoku.ui.v1.FindNameReferencesResponse2\xb0\x02\n" +
 	"\x11SourceEditService\x12]\n" +
 	"\x0eSaveSourceEdit\x12$.kaidoku.ui.v1.SaveSourceEditRequest\x1a%.kaidoku.ui.v1.SaveSourceEditResponse\x12`\n" +
 	"\x0fListSourceEdits\x12%.kaidoku.ui.v1.ListSourceEditsRequest\x1a&.kaidoku.ui.v1.ListSourceEditsResponse\x12Z\n" +
@@ -11827,7 +12115,7 @@ func file_ui_v1_ui_proto_rawDescGZIP() []byte {
 }
 
 var file_ui_v1_ui_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_ui_v1_ui_proto_msgTypes = make([]protoimpl.MessageInfo, 190)
+var file_ui_v1_ui_proto_msgTypes = make([]protoimpl.MessageInfo, 194)
 var file_ui_v1_ui_proto_goTypes = []any{
 	(RecordingFailureReason)(0),            // 0: kaidoku.ui.v1.RecordingFailureReason
 	(OverheadMeasurementState)(0),          // 1: kaidoku.ui.v1.OverheadMeasurementState
@@ -11976,92 +12264,96 @@ var file_ui_v1_ui_proto_goTypes = []any{
 	(*FindKindDefinitionResponse)(nil),     // 144: kaidoku.ui.v1.FindKindDefinitionResponse
 	(*FindFlagDefinitionRequest)(nil),      // 145: kaidoku.ui.v1.FindFlagDefinitionRequest
 	(*FindFlagDefinitionResponse)(nil),     // 146: kaidoku.ui.v1.FindFlagDefinitionResponse
-	(*FindImplementationsRequest)(nil),     // 147: kaidoku.ui.v1.FindImplementationsRequest
-	(*FindImplementationsResponse)(nil),    // 148: kaidoku.ui.v1.FindImplementationsResponse
-	(*ListSourceDirRequest)(nil),           // 149: kaidoku.ui.v1.ListSourceDirRequest
-	(*ListSourceDirResponse)(nil),          // 150: kaidoku.ui.v1.ListSourceDirResponse
-	(*SourceDirEntry)(nil),                 // 151: kaidoku.ui.v1.SourceDirEntry
-	(*FindCallersRequest)(nil),             // 152: kaidoku.ui.v1.FindCallersRequest
-	(*FindCallersResponse)(nil),            // 153: kaidoku.ui.v1.FindCallersResponse
-	(*SourceEdit)(nil),                     // 154: kaidoku.ui.v1.SourceEdit
-	(*SourceEditFile)(nil),                 // 155: kaidoku.ui.v1.SourceEditFile
-	(*SaveSourceEditRequest)(nil),          // 156: kaidoku.ui.v1.SaveSourceEditRequest
-	(*SaveSourceEditResponse)(nil),         // 157: kaidoku.ui.v1.SaveSourceEditResponse
-	(*ListSourceEditsRequest)(nil),         // 158: kaidoku.ui.v1.ListSourceEditsRequest
-	(*ListSourceEditsResponse)(nil),        // 159: kaidoku.ui.v1.ListSourceEditsResponse
-	(*GetSourceEditRequest)(nil),           // 160: kaidoku.ui.v1.GetSourceEditRequest
-	(*GetSourceEditResponse)(nil),          // 161: kaidoku.ui.v1.GetSourceEditResponse
-	(*Goal)(nil),                           // 162: kaidoku.ui.v1.Goal
-	(*GoalSubgoal)(nil),                    // 163: kaidoku.ui.v1.GoalSubgoal
-	(*GoalStepRange)(nil),                  // 164: kaidoku.ui.v1.GoalStepRange
-	(*GoalStepNote)(nil),                   // 165: kaidoku.ui.v1.GoalStepNote
-	(*GoalBreakpoint)(nil),                 // 166: kaidoku.ui.v1.GoalBreakpoint
-	(*CreateGoalRequest)(nil),              // 167: kaidoku.ui.v1.CreateGoalRequest
-	(*CreateGoalResponse)(nil),             // 168: kaidoku.ui.v1.CreateGoalResponse
-	(*GetGoalRequest)(nil),                 // 169: kaidoku.ui.v1.GetGoalRequest
-	(*GetGoalResponse)(nil),                // 170: kaidoku.ui.v1.GetGoalResponse
-	(*ListGoalsRequest)(nil),               // 171: kaidoku.ui.v1.ListGoalsRequest
-	(*ListGoalsResponse)(nil),              // 172: kaidoku.ui.v1.ListGoalsResponse
-	(*UpdateGoalRequest)(nil),              // 173: kaidoku.ui.v1.UpdateGoalRequest
-	(*UpdateGoalResponse)(nil),             // 174: kaidoku.ui.v1.UpdateGoalResponse
-	(*DeleteGoalRequest)(nil),              // 175: kaidoku.ui.v1.DeleteGoalRequest
-	(*DeleteGoalResponse)(nil),             // 176: kaidoku.ui.v1.DeleteGoalResponse
-	(*OpenGoalRequest)(nil),                // 177: kaidoku.ui.v1.OpenGoalRequest
-	(*OpenGoalResponse)(nil),               // 178: kaidoku.ui.v1.OpenGoalResponse
-	(*UnsavedProbes)(nil),                  // 179: kaidoku.ui.v1.UnsavedProbes
-	(*ProbeRef)(nil),                       // 180: kaidoku.ui.v1.ProbeRef
-	(*GoalBreakpointFailure)(nil),          // 181: kaidoku.ui.v1.GoalBreakpointFailure
-	(*GetCurrentGoalRequest)(nil),          // 182: kaidoku.ui.v1.GetCurrentGoalRequest
-	(*GetCurrentGoalResponse)(nil),         // 183: kaidoku.ui.v1.GetCurrentGoalResponse
-	(*GetLineInfoRequest)(nil),             // 184: kaidoku.ui.v1.GetLineInfoRequest
-	(*GetLineInfoResponse)(nil),            // 185: kaidoku.ui.v1.GetLineInfoResponse
-	(*PullRequest)(nil),                    // 186: kaidoku.ui.v1.PullRequest
-	(*DocLink)(nil),                        // 187: kaidoku.ui.v1.DocLink
-	(*GetLineFeatureGatesRequest)(nil),     // 188: kaidoku.ui.v1.GetLineFeatureGatesRequest
-	(*GetLineFeatureGatesResponse)(nil),    // 189: kaidoku.ui.v1.GetLineFeatureGatesResponse
-	(*FeatureGate)(nil),                    // 190: kaidoku.ui.v1.FeatureGate
-	nil,                                    // 191: kaidoku.ui.v1.GetComponentSettingsResponse.LongPauseFlagsEntry
-	nil,                                    // 192: kaidoku.ui.v1.TraceSummary.EditsEntry
-	nil,                                    // 193: kaidoku.ui.v1.StartClusterRequest.PinsEntry
-	(*timestamppb.Timestamp)(nil),          // 194: google.protobuf.Timestamp
-	(*v1.ResolvedSource)(nil),              // 195: kaidoku.common.v1.ResolvedSource
-	(*v1.SourceSpec)(nil),                  // 196: kaidoku.common.v1.SourceSpec
-	(*v1.Settings)(nil),                    // 197: kaidoku.common.v1.Settings
-	(*v11.SubmittedObject)(nil),            // 198: kaidoku.trace.v1.SubmittedObject
-	(*durationpb.Duration)(nil),            // 199: google.protobuf.Duration
-	(*v11.Header)(nil),                     // 200: kaidoku.trace.v1.Header
-	(*v11.Step)(nil),                       // 201: kaidoku.trace.v1.Step
-	(*v11.SnapshotMark)(nil),               // 202: kaidoku.trace.v1.SnapshotMark
-	(*v11.Result)(nil),                     // 203: kaidoku.trace.v1.Result
-	(*v11.RestartMark)(nil),                // 204: kaidoku.trace.v1.RestartMark
-	(*v11.Access)(nil),                     // 205: kaidoku.trace.v1.Access
-	(*v11.Loss)(nil),                       // 206: kaidoku.trace.v1.Loss
-	(*v11.CaptureDeletion)(nil),            // 207: kaidoku.trace.v1.CaptureDeletion
-	(*v11.StepValues)(nil),                 // 208: kaidoku.trace.v1.StepValues
-	(*v1.Frame)(nil),                       // 209: kaidoku.common.v1.Frame
-	(*v1.FrameValues)(nil),                 // 210: kaidoku.common.v1.FrameValues
-	(*v1.Value)(nil),                       // 211: kaidoku.common.v1.Value
+	(*FindNameReferencesRequest)(nil),      // 147: kaidoku.ui.v1.FindNameReferencesRequest
+	(*NamedSetting)(nil),                   // 148: kaidoku.ui.v1.NamedSetting
+	(*FindNameReferencesResponse)(nil),     // 149: kaidoku.ui.v1.FindNameReferencesResponse
+	(*NameReference)(nil),                  // 150: kaidoku.ui.v1.NameReference
+	(*FindImplementationsRequest)(nil),     // 151: kaidoku.ui.v1.FindImplementationsRequest
+	(*FindImplementationsResponse)(nil),    // 152: kaidoku.ui.v1.FindImplementationsResponse
+	(*ListSourceDirRequest)(nil),           // 153: kaidoku.ui.v1.ListSourceDirRequest
+	(*ListSourceDirResponse)(nil),          // 154: kaidoku.ui.v1.ListSourceDirResponse
+	(*SourceDirEntry)(nil),                 // 155: kaidoku.ui.v1.SourceDirEntry
+	(*FindCallersRequest)(nil),             // 156: kaidoku.ui.v1.FindCallersRequest
+	(*FindCallersResponse)(nil),            // 157: kaidoku.ui.v1.FindCallersResponse
+	(*SourceEdit)(nil),                     // 158: kaidoku.ui.v1.SourceEdit
+	(*SourceEditFile)(nil),                 // 159: kaidoku.ui.v1.SourceEditFile
+	(*SaveSourceEditRequest)(nil),          // 160: kaidoku.ui.v1.SaveSourceEditRequest
+	(*SaveSourceEditResponse)(nil),         // 161: kaidoku.ui.v1.SaveSourceEditResponse
+	(*ListSourceEditsRequest)(nil),         // 162: kaidoku.ui.v1.ListSourceEditsRequest
+	(*ListSourceEditsResponse)(nil),        // 163: kaidoku.ui.v1.ListSourceEditsResponse
+	(*GetSourceEditRequest)(nil),           // 164: kaidoku.ui.v1.GetSourceEditRequest
+	(*GetSourceEditResponse)(nil),          // 165: kaidoku.ui.v1.GetSourceEditResponse
+	(*Goal)(nil),                           // 166: kaidoku.ui.v1.Goal
+	(*GoalSubgoal)(nil),                    // 167: kaidoku.ui.v1.GoalSubgoal
+	(*GoalStepRange)(nil),                  // 168: kaidoku.ui.v1.GoalStepRange
+	(*GoalStepNote)(nil),                   // 169: kaidoku.ui.v1.GoalStepNote
+	(*GoalBreakpoint)(nil),                 // 170: kaidoku.ui.v1.GoalBreakpoint
+	(*CreateGoalRequest)(nil),              // 171: kaidoku.ui.v1.CreateGoalRequest
+	(*CreateGoalResponse)(nil),             // 172: kaidoku.ui.v1.CreateGoalResponse
+	(*GetGoalRequest)(nil),                 // 173: kaidoku.ui.v1.GetGoalRequest
+	(*GetGoalResponse)(nil),                // 174: kaidoku.ui.v1.GetGoalResponse
+	(*ListGoalsRequest)(nil),               // 175: kaidoku.ui.v1.ListGoalsRequest
+	(*ListGoalsResponse)(nil),              // 176: kaidoku.ui.v1.ListGoalsResponse
+	(*UpdateGoalRequest)(nil),              // 177: kaidoku.ui.v1.UpdateGoalRequest
+	(*UpdateGoalResponse)(nil),             // 178: kaidoku.ui.v1.UpdateGoalResponse
+	(*DeleteGoalRequest)(nil),              // 179: kaidoku.ui.v1.DeleteGoalRequest
+	(*DeleteGoalResponse)(nil),             // 180: kaidoku.ui.v1.DeleteGoalResponse
+	(*OpenGoalRequest)(nil),                // 181: kaidoku.ui.v1.OpenGoalRequest
+	(*OpenGoalResponse)(nil),               // 182: kaidoku.ui.v1.OpenGoalResponse
+	(*UnsavedProbes)(nil),                  // 183: kaidoku.ui.v1.UnsavedProbes
+	(*ProbeRef)(nil),                       // 184: kaidoku.ui.v1.ProbeRef
+	(*GoalBreakpointFailure)(nil),          // 185: kaidoku.ui.v1.GoalBreakpointFailure
+	(*GetCurrentGoalRequest)(nil),          // 186: kaidoku.ui.v1.GetCurrentGoalRequest
+	(*GetCurrentGoalResponse)(nil),         // 187: kaidoku.ui.v1.GetCurrentGoalResponse
+	(*GetLineInfoRequest)(nil),             // 188: kaidoku.ui.v1.GetLineInfoRequest
+	(*GetLineInfoResponse)(nil),            // 189: kaidoku.ui.v1.GetLineInfoResponse
+	(*PullRequest)(nil),                    // 190: kaidoku.ui.v1.PullRequest
+	(*DocLink)(nil),                        // 191: kaidoku.ui.v1.DocLink
+	(*GetLineFeatureGatesRequest)(nil),     // 192: kaidoku.ui.v1.GetLineFeatureGatesRequest
+	(*GetLineFeatureGatesResponse)(nil),    // 193: kaidoku.ui.v1.GetLineFeatureGatesResponse
+	(*FeatureGate)(nil),                    // 194: kaidoku.ui.v1.FeatureGate
+	nil,                                    // 195: kaidoku.ui.v1.GetComponentSettingsResponse.LongPauseFlagsEntry
+	nil,                                    // 196: kaidoku.ui.v1.TraceSummary.EditsEntry
+	nil,                                    // 197: kaidoku.ui.v1.StartClusterRequest.PinsEntry
+	(*timestamppb.Timestamp)(nil),          // 198: google.protobuf.Timestamp
+	(*v1.ResolvedSource)(nil),              // 199: kaidoku.common.v1.ResolvedSource
+	(*v1.SourceSpec)(nil),                  // 200: kaidoku.common.v1.SourceSpec
+	(*v1.Settings)(nil),                    // 201: kaidoku.common.v1.Settings
+	(*v11.SubmittedObject)(nil),            // 202: kaidoku.trace.v1.SubmittedObject
+	(*durationpb.Duration)(nil),            // 203: google.protobuf.Duration
+	(*v11.Header)(nil),                     // 204: kaidoku.trace.v1.Header
+	(*v11.Step)(nil),                       // 205: kaidoku.trace.v1.Step
+	(*v11.SnapshotMark)(nil),               // 206: kaidoku.trace.v1.SnapshotMark
+	(*v11.Result)(nil),                     // 207: kaidoku.trace.v1.Result
+	(*v11.RestartMark)(nil),                // 208: kaidoku.trace.v1.RestartMark
+	(*v11.Access)(nil),                     // 209: kaidoku.trace.v1.Access
+	(*v11.Loss)(nil),                       // 210: kaidoku.trace.v1.Loss
+	(*v11.CaptureDeletion)(nil),            // 211: kaidoku.trace.v1.CaptureDeletion
+	(*v11.StepValues)(nil),                 // 212: kaidoku.trace.v1.StepValues
+	(*v1.Frame)(nil),                       // 213: kaidoku.common.v1.Frame
+	(*v1.FrameValues)(nil),                 // 214: kaidoku.common.v1.FrameValues
+	(*v1.Value)(nil),                       // 215: kaidoku.common.v1.Value
 }
 var file_ui_v1_ui_proto_depIdxs = []int32{
 	6,   // 0: kaidoku.ui.v1.GetStatusResponse.components:type_name -> kaidoku.ui.v1.ComponentState
-	194, // 1: kaidoku.ui.v1.ComponentState.time:type_name -> google.protobuf.Timestamp
+	198, // 1: kaidoku.ui.v1.ComponentState.time:type_name -> google.protobuf.Timestamp
 	9,   // 2: kaidoku.ui.v1.ListComponentsResponse.components:type_name -> kaidoku.ui.v1.Component
 	10,  // 3: kaidoku.ui.v1.Component.connections:type_name -> kaidoku.ui.v1.Connection
 	13,  // 4: kaidoku.ui.v1.ListSourcesResponse.sources:type_name -> kaidoku.ui.v1.ComponentSource
 	14,  // 5: kaidoku.ui.v1.ComponentSource.source:type_name -> kaidoku.ui.v1.PreparedSource
 	15,  // 6: kaidoku.ui.v1.PreparedSource.build:type_name -> kaidoku.ui.v1.BuildSource
 	16,  // 7: kaidoku.ui.v1.PreparedSource.dependency:type_name -> kaidoku.ui.v1.DependencyEvidence
-	195, // 8: kaidoku.ui.v1.BuildSource.resolved:type_name -> kaidoku.common.v1.ResolvedSource
+	199, // 8: kaidoku.ui.v1.BuildSource.resolved:type_name -> kaidoku.common.v1.ResolvedSource
 	17,  // 9: kaidoku.ui.v1.DependencyEvidence.version:type_name -> kaidoku.ui.v1.DependencyVersion
-	196, // 10: kaidoku.ui.v1.DependencyEvidence.expected:type_name -> kaidoku.common.v1.SourceSpec
+	200, // 10: kaidoku.ui.v1.DependencyEvidence.expected:type_name -> kaidoku.common.v1.SourceSpec
 	20,  // 11: kaidoku.ui.v1.GetComponentSettingsResponse.flags:type_name -> kaidoku.ui.v1.FlagSetting
 	21,  // 12: kaidoku.ui.v1.GetComponentSettingsResponse.feature_gates:type_name -> kaidoku.ui.v1.FeatureGateSetting
-	191, // 13: kaidoku.ui.v1.GetComponentSettingsResponse.long_pause_flags:type_name -> kaidoku.ui.v1.GetComponentSettingsResponse.LongPauseFlagsEntry
+	195, // 13: kaidoku.ui.v1.GetComponentSettingsResponse.long_pause_flags:type_name -> kaidoku.ui.v1.GetComponentSettingsResponse.LongPauseFlagsEntry
 	22,  // 14: kaidoku.ui.v1.FeatureGateSetting.kep:type_name -> kaidoku.ui.v1.KEP
 	139, // 15: kaidoku.ui.v1.FeatureGateSetting.definition:type_name -> kaidoku.ui.v1.SourcePosition
-	197, // 16: kaidoku.ui.v1.RebuildComponentRequest.settings:type_name -> kaidoku.common.v1.Settings
+	201, // 16: kaidoku.ui.v1.RebuildComponentRequest.settings:type_name -> kaidoku.common.v1.Settings
 	27,  // 17: kaidoku.ui.v1.WatchLogsResponse.lines:type_name -> kaidoku.ui.v1.LogLine
-	194, // 18: kaidoku.ui.v1.LogLine.time:type_name -> google.protobuf.Timestamp
+	198, // 18: kaidoku.ui.v1.LogLine.time:type_name -> google.protobuf.Timestamp
 	30,  // 19: kaidoku.ui.v1.ListKindsResponse.kinds:type_name -> kaidoku.ui.v1.ObjectKind
 	30,  // 20: kaidoku.ui.v1.GetKindRequest.kind:type_name -> kaidoku.ui.v1.ObjectKind
 	33,  // 21: kaidoku.ui.v1.GetKindResponse.schema:type_name -> kaidoku.ui.v1.FieldSchema
@@ -12069,72 +12361,72 @@ var file_ui_v1_ui_proto_depIdxs = []int32{
 	33,  // 23: kaidoku.ui.v1.FieldSchema.items:type_name -> kaidoku.ui.v1.FieldSchema
 	30,  // 24: kaidoku.ui.v1.SubmitObjectResponse.kind:type_name -> kaidoku.ui.v1.ObjectKind
 	0,   // 25: kaidoku.ui.v1.RecordingStartFailure.reason:type_name -> kaidoku.ui.v1.RecordingFailureReason
-	194, // 26: kaidoku.ui.v1.ListTracesRequest.since:type_name -> google.protobuf.Timestamp
+	198, // 26: kaidoku.ui.v1.ListTracesRequest.since:type_name -> google.protobuf.Timestamp
 	39,  // 27: kaidoku.ui.v1.ListTracesResponse.traces:type_name -> kaidoku.ui.v1.TraceSummary
-	198, // 28: kaidoku.ui.v1.TraceSummary.object:type_name -> kaidoku.trace.v1.SubmittedObject
-	194, // 29: kaidoku.ui.v1.TraceSummary.started_at:type_name -> google.protobuf.Timestamp
-	194, // 30: kaidoku.ui.v1.TraceSummary.finished_at:type_name -> google.protobuf.Timestamp
-	192, // 31: kaidoku.ui.v1.TraceSummary.edits:type_name -> kaidoku.ui.v1.TraceSummary.EditsEntry
+	202, // 28: kaidoku.ui.v1.TraceSummary.object:type_name -> kaidoku.trace.v1.SubmittedObject
+	198, // 29: kaidoku.ui.v1.TraceSummary.started_at:type_name -> google.protobuf.Timestamp
+	198, // 30: kaidoku.ui.v1.TraceSummary.finished_at:type_name -> google.protobuf.Timestamp
+	196, // 31: kaidoku.ui.v1.TraceSummary.edits:type_name -> kaidoku.ui.v1.TraceSummary.EditsEntry
 	53,  // 32: kaidoku.ui.v1.GetTraceResponse.trace:type_name -> kaidoku.ui.v1.Trace
 	1,   // 33: kaidoku.ui.v1.GetOverheadMeasurementResponse.state:type_name -> kaidoku.ui.v1.OverheadMeasurementState
-	194, // 34: kaidoku.ui.v1.GetOverheadMeasurementResponse.started_at:type_name -> google.protobuf.Timestamp
-	194, // 35: kaidoku.ui.v1.GetOverheadMeasurementResponse.finished_at:type_name -> google.protobuf.Timestamp
-	199, // 36: kaidoku.ui.v1.OverheadSummary.median:type_name -> google.protobuf.Duration
-	199, // 37: kaidoku.ui.v1.OverheadSummary.q1:type_name -> google.protobuf.Duration
-	199, // 38: kaidoku.ui.v1.OverheadSummary.q3:type_name -> google.protobuf.Duration
-	199, // 39: kaidoku.ui.v1.OverheadSummary.median_low:type_name -> google.protobuf.Duration
-	199, // 40: kaidoku.ui.v1.OverheadSummary.median_high:type_name -> google.protobuf.Duration
-	200, // 41: kaidoku.ui.v1.Trace.header:type_name -> kaidoku.trace.v1.Header
-	201, // 42: kaidoku.ui.v1.Trace.steps:type_name -> kaidoku.trace.v1.Step
-	202, // 43: kaidoku.ui.v1.Trace.snapshots:type_name -> kaidoku.trace.v1.SnapshotMark
-	203, // 44: kaidoku.ui.v1.Trace.result:type_name -> kaidoku.trace.v1.Result
+	198, // 34: kaidoku.ui.v1.GetOverheadMeasurementResponse.started_at:type_name -> google.protobuf.Timestamp
+	198, // 35: kaidoku.ui.v1.GetOverheadMeasurementResponse.finished_at:type_name -> google.protobuf.Timestamp
+	203, // 36: kaidoku.ui.v1.OverheadSummary.median:type_name -> google.protobuf.Duration
+	203, // 37: kaidoku.ui.v1.OverheadSummary.q1:type_name -> google.protobuf.Duration
+	203, // 38: kaidoku.ui.v1.OverheadSummary.q3:type_name -> google.protobuf.Duration
+	203, // 39: kaidoku.ui.v1.OverheadSummary.median_low:type_name -> google.protobuf.Duration
+	203, // 40: kaidoku.ui.v1.OverheadSummary.median_high:type_name -> google.protobuf.Duration
+	204, // 41: kaidoku.ui.v1.Trace.header:type_name -> kaidoku.trace.v1.Header
+	205, // 42: kaidoku.ui.v1.Trace.steps:type_name -> kaidoku.trace.v1.Step
+	206, // 43: kaidoku.ui.v1.Trace.snapshots:type_name -> kaidoku.trace.v1.SnapshotMark
+	207, // 44: kaidoku.ui.v1.Trace.result:type_name -> kaidoku.trace.v1.Result
 	54,  // 45: kaidoku.ui.v1.Trace.repetitions:type_name -> kaidoku.ui.v1.Repetition
-	204, // 46: kaidoku.ui.v1.Trace.restarts:type_name -> kaidoku.trace.v1.RestartMark
+	208, // 46: kaidoku.ui.v1.Trace.restarts:type_name -> kaidoku.trace.v1.RestartMark
 	52,  // 47: kaidoku.ui.v1.Trace.overhead_summary:type_name -> kaidoku.ui.v1.OverheadSummary
-	205, // 48: kaidoku.ui.v1.Trace.accesses:type_name -> kaidoku.trace.v1.Access
-	206, // 49: kaidoku.ui.v1.Trace.losses:type_name -> kaidoku.trace.v1.Loss
-	207, // 50: kaidoku.ui.v1.Trace.capture_deletions:type_name -> kaidoku.trace.v1.CaptureDeletion
-	208, // 51: kaidoku.ui.v1.GetStepValuesResponse.values:type_name -> kaidoku.trace.v1.StepValues
-	193, // 52: kaidoku.ui.v1.StartClusterRequest.pins:type_name -> kaidoku.ui.v1.StartClusterRequest.PinsEntry
+	209, // 48: kaidoku.ui.v1.Trace.accesses:type_name -> kaidoku.trace.v1.Access
+	210, // 49: kaidoku.ui.v1.Trace.losses:type_name -> kaidoku.trace.v1.Loss
+	211, // 50: kaidoku.ui.v1.Trace.capture_deletions:type_name -> kaidoku.trace.v1.CaptureDeletion
+	212, // 51: kaidoku.ui.v1.GetStepValuesResponse.values:type_name -> kaidoku.trace.v1.StepValues
+	197, // 52: kaidoku.ui.v1.StartClusterRequest.pins:type_name -> kaidoku.ui.v1.StartClusterRequest.PinsEntry
 	65,  // 53: kaidoku.ui.v1.WatchEventsResponse.event:type_name -> kaidoku.ui.v1.UIEvent
 	72,  // 54: kaidoku.ui.v1.WatchEventsResponse.dropped:type_name -> kaidoku.ui.v1.EventsDropped
 	73,  // 55: kaidoku.ui.v1.WatchEventsResponse.heartbeat:type_name -> kaidoku.ui.v1.Heartbeat
-	194, // 56: kaidoku.ui.v1.UIEvent.time:type_name -> google.protobuf.Timestamp
-	201, // 57: kaidoku.ui.v1.TraceStep.step:type_name -> kaidoku.trace.v1.Step
-	206, // 58: kaidoku.ui.v1.TraceLoss.loss:type_name -> kaidoku.trace.v1.Loss
-	209, // 59: kaidoku.ui.v1.CurrentPosition.frame:type_name -> kaidoku.common.v1.Frame
-	194, // 60: kaidoku.ui.v1.CurrentPosition.time:type_name -> google.protobuf.Timestamp
-	194, // 61: kaidoku.ui.v1.BreakpointStopped.time:type_name -> google.protobuf.Timestamp
-	194, // 62: kaidoku.ui.v1.BreakpointContinued.time:type_name -> google.protobuf.Timestamp
+	198, // 56: kaidoku.ui.v1.UIEvent.time:type_name -> google.protobuf.Timestamp
+	205, // 57: kaidoku.ui.v1.TraceStep.step:type_name -> kaidoku.trace.v1.Step
+	210, // 58: kaidoku.ui.v1.TraceLoss.loss:type_name -> kaidoku.trace.v1.Loss
+	213, // 59: kaidoku.ui.v1.CurrentPosition.frame:type_name -> kaidoku.common.v1.Frame
+	198, // 60: kaidoku.ui.v1.CurrentPosition.time:type_name -> google.protobuf.Timestamp
+	198, // 61: kaidoku.ui.v1.BreakpointStopped.time:type_name -> google.protobuf.Timestamp
+	198, // 62: kaidoku.ui.v1.BreakpointContinued.time:type_name -> google.protobuf.Timestamp
 	80,  // 63: kaidoku.ui.v1.TakeSnapshotResponse.snapshot:type_name -> kaidoku.ui.v1.Snapshot
 	80,  // 64: kaidoku.ui.v1.ListSnapshotsResponse.snapshots:type_name -> kaidoku.ui.v1.Snapshot
-	194, // 65: kaidoku.ui.v1.Snapshot.taken_at:type_name -> google.protobuf.Timestamp
-	199, // 66: kaidoku.ui.v1.Snapshot.paused:type_name -> google.protobuf.Duration
+	198, // 65: kaidoku.ui.v1.Snapshot.taken_at:type_name -> google.protobuf.Timestamp
+	203, // 66: kaidoku.ui.v1.Snapshot.paused:type_name -> google.protobuf.Duration
 	88,  // 67: kaidoku.ui.v1.Snapshot.dumps:type_name -> kaidoku.ui.v1.SnapshotDump
-	209, // 68: kaidoku.ui.v1.SnapshotGoroutine.current:type_name -> kaidoku.common.v1.Frame
+	213, // 68: kaidoku.ui.v1.SnapshotGoroutine.current:type_name -> kaidoku.common.v1.Frame
 	81,  // 69: kaidoku.ui.v1.ListSnapshotGoroutinesResponse.goroutines:type_name -> kaidoku.ui.v1.SnapshotGoroutine
-	209, // 70: kaidoku.ui.v1.GetSnapshotStackResponse.frames:type_name -> kaidoku.common.v1.Frame
-	210, // 71: kaidoku.ui.v1.GetSnapshotStackResponse.values:type_name -> kaidoku.common.v1.FrameValues
-	211, // 72: kaidoku.ui.v1.LoadSnapshotValueResponse.value:type_name -> kaidoku.common.v1.Value
+	213, // 70: kaidoku.ui.v1.GetSnapshotStackResponse.frames:type_name -> kaidoku.common.v1.Frame
+	214, // 71: kaidoku.ui.v1.GetSnapshotStackResponse.values:type_name -> kaidoku.common.v1.FrameValues
+	215, // 72: kaidoku.ui.v1.LoadSnapshotValueResponse.value:type_name -> kaidoku.common.v1.Value
 	97,  // 73: kaidoku.ui.v1.ListCapturesResponse.captures:type_name -> kaidoku.ui.v1.Capture
 	96,  // 74: kaidoku.ui.v1.EstimateCaptureSpaceResponse.components:type_name -> kaidoku.ui.v1.CaptureSpaceComponent
 	95,  // 75: kaidoku.ui.v1.EstimateCaptureSpaceResponse.functions:type_name -> kaidoku.ui.v1.CaptureSpaceFunction
 	2,   // 76: kaidoku.ui.v1.CaptureSpaceFunction.size_source:type_name -> kaidoku.ui.v1.CaptureSizeSource
 	97,  // 77: kaidoku.ui.v1.CaptureSpaceComponent.evict:type_name -> kaidoku.ui.v1.Capture
-	194, // 78: kaidoku.ui.v1.Capture.at:type_name -> google.protobuf.Timestamp
-	199, // 79: kaidoku.ui.v1.Capture.paused:type_name -> google.protobuf.Duration
+	198, // 78: kaidoku.ui.v1.Capture.at:type_name -> google.protobuf.Timestamp
+	203, // 79: kaidoku.ui.v1.Capture.paused:type_name -> google.protobuf.Duration
 	81,  // 80: kaidoku.ui.v1.ListCaptureGoroutinesResponse.goroutines:type_name -> kaidoku.ui.v1.SnapshotGoroutine
-	209, // 81: kaidoku.ui.v1.GetCaptureStackResponse.frames:type_name -> kaidoku.common.v1.Frame
-	210, // 82: kaidoku.ui.v1.GetCaptureStackResponse.values:type_name -> kaidoku.common.v1.FrameValues
-	211, // 83: kaidoku.ui.v1.LoadCaptureValueResponse.value:type_name -> kaidoku.common.v1.Value
+	213, // 81: kaidoku.ui.v1.GetCaptureStackResponse.frames:type_name -> kaidoku.common.v1.Frame
+	214, // 82: kaidoku.ui.v1.GetCaptureStackResponse.values:type_name -> kaidoku.common.v1.FrameValues
+	215, // 83: kaidoku.ui.v1.LoadCaptureValueResponse.value:type_name -> kaidoku.common.v1.Value
 	104, // 84: kaidoku.ui.v1.Breakpoint.location:type_name -> kaidoku.ui.v1.BreakpointLocation
 	104, // 85: kaidoku.ui.v1.SetBreakpointRequest.location:type_name -> kaidoku.ui.v1.BreakpointLocation
 	105, // 86: kaidoku.ui.v1.SetBreakpointResponse.breakpoint:type_name -> kaidoku.ui.v1.Breakpoint
 	105, // 87: kaidoku.ui.v1.ListBreakpointsResponse.breakpoints:type_name -> kaidoku.ui.v1.Breakpoint
 	70,  // 88: kaidoku.ui.v1.ListBreakpointsResponse.stops:type_name -> kaidoku.ui.v1.BreakpointStopped
-	209, // 89: kaidoku.ui.v1.GetBreakpointStackResponse.frames:type_name -> kaidoku.common.v1.Frame
-	210, // 90: kaidoku.ui.v1.GetBreakpointStackResponse.values:type_name -> kaidoku.common.v1.FrameValues
-	211, // 91: kaidoku.ui.v1.LoadBreakpointValueResponse.value:type_name -> kaidoku.common.v1.Value
+	213, // 89: kaidoku.ui.v1.GetBreakpointStackResponse.frames:type_name -> kaidoku.common.v1.Frame
+	214, // 90: kaidoku.ui.v1.GetBreakpointStackResponse.values:type_name -> kaidoku.common.v1.FrameValues
+	215, // 91: kaidoku.ui.v1.LoadBreakpointValueResponse.value:type_name -> kaidoku.common.v1.Value
 	118, // 92: kaidoku.ui.v1.ListDetailedFunctionsResponse.functions:type_name -> kaidoku.ui.v1.DetailedFunction
 	118, // 93: kaidoku.ui.v1.SetDetailedFunctionRequest.function:type_name -> kaidoku.ui.v1.DetailedFunction
 	118, // 94: kaidoku.ui.v1.SetDetailedFunctionResponse.function:type_name -> kaidoku.ui.v1.DetailedFunction
@@ -12151,179 +12443,186 @@ var file_ui_v1_ui_proto_depIdxs = []int32{
 	30,  // 105: kaidoku.ui.v1.FindKindDefinitionRequest.kind:type_name -> kaidoku.ui.v1.ObjectKind
 	140, // 106: kaidoku.ui.v1.FindKindDefinitionResponse.links:type_name -> kaidoku.ui.v1.SourceLink
 	140, // 107: kaidoku.ui.v1.FindFlagDefinitionResponse.links:type_name -> kaidoku.ui.v1.SourceLink
-	139, // 108: kaidoku.ui.v1.FindImplementationsRequest.position:type_name -> kaidoku.ui.v1.SourcePosition
-	140, // 109: kaidoku.ui.v1.FindImplementationsResponse.links:type_name -> kaidoku.ui.v1.SourceLink
-	151, // 110: kaidoku.ui.v1.ListSourceDirResponse.entries:type_name -> kaidoku.ui.v1.SourceDirEntry
-	139, // 111: kaidoku.ui.v1.FindCallersRequest.position:type_name -> kaidoku.ui.v1.SourcePosition
-	140, // 112: kaidoku.ui.v1.FindCallersResponse.links:type_name -> kaidoku.ui.v1.SourceLink
-	3,   // 113: kaidoku.ui.v1.SourceEdit.author:type_name -> kaidoku.ui.v1.SourceEditAuthor
-	194, // 114: kaidoku.ui.v1.SourceEdit.created_at:type_name -> google.protobuf.Timestamp
-	155, // 115: kaidoku.ui.v1.SourceEdit.files:type_name -> kaidoku.ui.v1.SourceEditFile
-	3,   // 116: kaidoku.ui.v1.SaveSourceEditRequest.author:type_name -> kaidoku.ui.v1.SourceEditAuthor
-	154, // 117: kaidoku.ui.v1.ListSourceEditsResponse.edits:type_name -> kaidoku.ui.v1.SourceEdit
-	154, // 118: kaidoku.ui.v1.GetSourceEditResponse.edit:type_name -> kaidoku.ui.v1.SourceEdit
-	163, // 119: kaidoku.ui.v1.Goal.subgoals:type_name -> kaidoku.ui.v1.GoalSubgoal
-	194, // 120: kaidoku.ui.v1.Goal.closed_at:type_name -> google.protobuf.Timestamp
-	165, // 121: kaidoku.ui.v1.Goal.step_notes:type_name -> kaidoku.ui.v1.GoalStepNote
-	166, // 122: kaidoku.ui.v1.Goal.breakpoints:type_name -> kaidoku.ui.v1.GoalBreakpoint
-	194, // 123: kaidoku.ui.v1.Goal.created_at:type_name -> google.protobuf.Timestamp
-	194, // 124: kaidoku.ui.v1.Goal.updated_at:type_name -> google.protobuf.Timestamp
-	164, // 125: kaidoku.ui.v1.GoalSubgoal.steps:type_name -> kaidoku.ui.v1.GoalStepRange
-	104, // 126: kaidoku.ui.v1.GoalBreakpoint.location:type_name -> kaidoku.ui.v1.BreakpointLocation
-	162, // 127: kaidoku.ui.v1.CreateGoalRequest.goal:type_name -> kaidoku.ui.v1.Goal
-	162, // 128: kaidoku.ui.v1.GetGoalResponse.goal:type_name -> kaidoku.ui.v1.Goal
-	162, // 129: kaidoku.ui.v1.ListGoalsResponse.goals:type_name -> kaidoku.ui.v1.Goal
-	162, // 130: kaidoku.ui.v1.UpdateGoalRequest.goal:type_name -> kaidoku.ui.v1.Goal
-	162, // 131: kaidoku.ui.v1.OpenGoalResponse.goal:type_name -> kaidoku.ui.v1.Goal
-	105, // 132: kaidoku.ui.v1.OpenGoalResponse.breakpoints:type_name -> kaidoku.ui.v1.Breakpoint
-	181, // 133: kaidoku.ui.v1.OpenGoalResponse.failures:type_name -> kaidoku.ui.v1.GoalBreakpointFailure
-	125, // 134: kaidoku.ui.v1.UnsavedProbes.added:type_name -> kaidoku.ui.v1.ProbeDefinition
-	180, // 135: kaidoku.ui.v1.UnsavedProbes.removed:type_name -> kaidoku.ui.v1.ProbeRef
-	166, // 136: kaidoku.ui.v1.GoalBreakpointFailure.breakpoint:type_name -> kaidoku.ui.v1.GoalBreakpoint
-	162, // 137: kaidoku.ui.v1.GetCurrentGoalResponse.goal:type_name -> kaidoku.ui.v1.Goal
-	186, // 138: kaidoku.ui.v1.GetLineInfoResponse.pull_requests:type_name -> kaidoku.ui.v1.PullRequest
-	187, // 139: kaidoku.ui.v1.GetLineInfoResponse.docs:type_name -> kaidoku.ui.v1.DocLink
-	194, // 140: kaidoku.ui.v1.PullRequest.merged_at:type_name -> google.protobuf.Timestamp
-	22,  // 141: kaidoku.ui.v1.PullRequest.keps:type_name -> kaidoku.ui.v1.KEP
-	190, // 142: kaidoku.ui.v1.GetLineFeatureGatesResponse.gates:type_name -> kaidoku.ui.v1.FeatureGate
-	22,  // 143: kaidoku.ui.v1.FeatureGate.kep:type_name -> kaidoku.ui.v1.KEP
-	139, // 144: kaidoku.ui.v1.FeatureGate.definition:type_name -> kaidoku.ui.v1.SourcePosition
-	196, // 145: kaidoku.ui.v1.StartClusterRequest.PinsEntry.value:type_name -> kaidoku.common.v1.SourceSpec
-	4,   // 146: kaidoku.ui.v1.ClusterService.GetStatus:input_type -> kaidoku.ui.v1.GetStatusRequest
-	7,   // 147: kaidoku.ui.v1.ClusterService.ListComponents:input_type -> kaidoku.ui.v1.ListComponentsRequest
-	11,  // 148: kaidoku.ui.v1.ClusterService.ListSources:input_type -> kaidoku.ui.v1.ListSourcesRequest
-	18,  // 149: kaidoku.ui.v1.ClusterService.GetComponentSettings:input_type -> kaidoku.ui.v1.GetComponentSettingsRequest
-	23,  // 150: kaidoku.ui.v1.ClusterService.RebuildComponent:input_type -> kaidoku.ui.v1.RebuildComponentRequest
-	25,  // 151: kaidoku.ui.v1.ClusterService.WatchLogs:input_type -> kaidoku.ui.v1.WatchLogsRequest
-	57,  // 152: kaidoku.ui.v1.ClusterService.StartCluster:input_type -> kaidoku.ui.v1.StartClusterRequest
-	59,  // 153: kaidoku.ui.v1.ClusterService.StopCluster:input_type -> kaidoku.ui.v1.StopClusterRequest
-	61,  // 154: kaidoku.ui.v1.ClusterService.ResetData:input_type -> kaidoku.ui.v1.ResetDataRequest
-	28,  // 155: kaidoku.ui.v1.ObjectService.ListKinds:input_type -> kaidoku.ui.v1.ListKindsRequest
-	31,  // 156: kaidoku.ui.v1.ObjectService.GetKind:input_type -> kaidoku.ui.v1.GetKindRequest
-	34,  // 157: kaidoku.ui.v1.ObjectService.SubmitObject:input_type -> kaidoku.ui.v1.SubmitObjectRequest
-	37,  // 158: kaidoku.ui.v1.TraceService.ListTraces:input_type -> kaidoku.ui.v1.ListTracesRequest
-	40,  // 159: kaidoku.ui.v1.TraceService.GetTrace:input_type -> kaidoku.ui.v1.GetTraceRequest
-	55,  // 160: kaidoku.ui.v1.TraceService.GetStepValues:input_type -> kaidoku.ui.v1.GetStepValuesRequest
-	42,  // 161: kaidoku.ui.v1.TraceService.StartRecording:input_type -> kaidoku.ui.v1.StartRecordingRequest
-	44,  // 162: kaidoku.ui.v1.TraceService.StopRecording:input_type -> kaidoku.ui.v1.StopRecordingRequest
-	46,  // 163: kaidoku.ui.v1.TraceService.GetRecording:input_type -> kaidoku.ui.v1.GetRecordingRequest
-	48,  // 164: kaidoku.ui.v1.TraceService.MeasureOverhead:input_type -> kaidoku.ui.v1.MeasureOverheadRequest
-	50,  // 165: kaidoku.ui.v1.TraceService.GetOverheadMeasurement:input_type -> kaidoku.ui.v1.GetOverheadMeasurementRequest
-	74,  // 166: kaidoku.ui.v1.SnapshotService.TakeSnapshot:input_type -> kaidoku.ui.v1.TakeSnapshotRequest
-	76,  // 167: kaidoku.ui.v1.SnapshotService.ListSnapshots:input_type -> kaidoku.ui.v1.ListSnapshotsRequest
-	78,  // 168: kaidoku.ui.v1.SnapshotService.DeleteSnapshot:input_type -> kaidoku.ui.v1.DeleteSnapshotRequest
-	82,  // 169: kaidoku.ui.v1.SnapshotService.ListSnapshotGoroutines:input_type -> kaidoku.ui.v1.ListSnapshotGoroutinesRequest
-	84,  // 170: kaidoku.ui.v1.SnapshotService.GetSnapshotStack:input_type -> kaidoku.ui.v1.GetSnapshotStackRequest
-	86,  // 171: kaidoku.ui.v1.SnapshotService.LoadSnapshotValue:input_type -> kaidoku.ui.v1.LoadSnapshotValueRequest
-	89,  // 172: kaidoku.ui.v1.CaptureService.ListCaptures:input_type -> kaidoku.ui.v1.ListCapturesRequest
-	91,  // 173: kaidoku.ui.v1.CaptureService.DeleteCapture:input_type -> kaidoku.ui.v1.DeleteCaptureRequest
-	98,  // 174: kaidoku.ui.v1.CaptureService.ListCaptureGoroutines:input_type -> kaidoku.ui.v1.ListCaptureGoroutinesRequest
-	100, // 175: kaidoku.ui.v1.CaptureService.GetCaptureStack:input_type -> kaidoku.ui.v1.GetCaptureStackRequest
-	102, // 176: kaidoku.ui.v1.CaptureService.LoadCaptureValue:input_type -> kaidoku.ui.v1.LoadCaptureValueRequest
-	93,  // 177: kaidoku.ui.v1.CaptureService.EstimateCaptureSpace:input_type -> kaidoku.ui.v1.EstimateCaptureSpaceRequest
-	106, // 178: kaidoku.ui.v1.BreakpointService.SetBreakpoint:input_type -> kaidoku.ui.v1.SetBreakpointRequest
-	108, // 179: kaidoku.ui.v1.BreakpointService.ClearBreakpoint:input_type -> kaidoku.ui.v1.ClearBreakpointRequest
-	110, // 180: kaidoku.ui.v1.BreakpointService.ListBreakpoints:input_type -> kaidoku.ui.v1.ListBreakpointsRequest
-	112, // 181: kaidoku.ui.v1.BreakpointService.GetBreakpointStack:input_type -> kaidoku.ui.v1.GetBreakpointStackRequest
-	114, // 182: kaidoku.ui.v1.BreakpointService.LoadBreakpointValue:input_type -> kaidoku.ui.v1.LoadBreakpointValueRequest
-	116, // 183: kaidoku.ui.v1.BreakpointService.ContinueBreakpoint:input_type -> kaidoku.ui.v1.ContinueBreakpointRequest
-	119, // 184: kaidoku.ui.v1.DetailedFunctionService.ListDetailedFunctions:input_type -> kaidoku.ui.v1.ListDetailedFunctionsRequest
-	121, // 185: kaidoku.ui.v1.DetailedFunctionService.SetDetailedFunction:input_type -> kaidoku.ui.v1.SetDetailedFunctionRequest
-	123, // 186: kaidoku.ui.v1.DetailedFunctionService.RemoveDetailedFunction:input_type -> kaidoku.ui.v1.RemoveDetailedFunctionRequest
-	128, // 187: kaidoku.ui.v1.ProbeService.ListProbes:input_type -> kaidoku.ui.v1.ListProbesRequest
-	131, // 188: kaidoku.ui.v1.ProbeService.SetProbe:input_type -> kaidoku.ui.v1.SetProbeRequest
-	133, // 189: kaidoku.ui.v1.ProbeService.RemoveProbe:input_type -> kaidoku.ui.v1.RemoveProbeRequest
-	135, // 190: kaidoku.ui.v1.ProbeService.RestoreProbe:input_type -> kaidoku.ui.v1.RestoreProbeRequest
-	137, // 191: kaidoku.ui.v1.SourceService.OpenSource:input_type -> kaidoku.ui.v1.OpenSourceRequest
-	149, // 192: kaidoku.ui.v1.SourceService.ListSourceDir:input_type -> kaidoku.ui.v1.ListSourceDirRequest
-	141, // 193: kaidoku.ui.v1.SourceService.FindDefinition:input_type -> kaidoku.ui.v1.FindDefinitionRequest
-	147, // 194: kaidoku.ui.v1.SourceService.FindImplementations:input_type -> kaidoku.ui.v1.FindImplementationsRequest
-	152, // 195: kaidoku.ui.v1.SourceService.FindCallers:input_type -> kaidoku.ui.v1.FindCallersRequest
-	184, // 196: kaidoku.ui.v1.SourceService.GetLineInfo:input_type -> kaidoku.ui.v1.GetLineInfoRequest
-	188, // 197: kaidoku.ui.v1.SourceService.GetLineFeatureGates:input_type -> kaidoku.ui.v1.GetLineFeatureGatesRequest
-	143, // 198: kaidoku.ui.v1.SourceService.FindKindDefinition:input_type -> kaidoku.ui.v1.FindKindDefinitionRequest
-	145, // 199: kaidoku.ui.v1.SourceService.FindFlagDefinition:input_type -> kaidoku.ui.v1.FindFlagDefinitionRequest
-	156, // 200: kaidoku.ui.v1.SourceEditService.SaveSourceEdit:input_type -> kaidoku.ui.v1.SaveSourceEditRequest
-	158, // 201: kaidoku.ui.v1.SourceEditService.ListSourceEdits:input_type -> kaidoku.ui.v1.ListSourceEditsRequest
-	160, // 202: kaidoku.ui.v1.SourceEditService.GetSourceEdit:input_type -> kaidoku.ui.v1.GetSourceEditRequest
-	167, // 203: kaidoku.ui.v1.GoalService.CreateGoal:input_type -> kaidoku.ui.v1.CreateGoalRequest
-	169, // 204: kaidoku.ui.v1.GoalService.GetGoal:input_type -> kaidoku.ui.v1.GetGoalRequest
-	171, // 205: kaidoku.ui.v1.GoalService.ListGoals:input_type -> kaidoku.ui.v1.ListGoalsRequest
-	173, // 206: kaidoku.ui.v1.GoalService.UpdateGoal:input_type -> kaidoku.ui.v1.UpdateGoalRequest
-	175, // 207: kaidoku.ui.v1.GoalService.DeleteGoal:input_type -> kaidoku.ui.v1.DeleteGoalRequest
-	177, // 208: kaidoku.ui.v1.GoalService.OpenGoal:input_type -> kaidoku.ui.v1.OpenGoalRequest
-	182, // 209: kaidoku.ui.v1.GoalService.GetCurrentGoal:input_type -> kaidoku.ui.v1.GetCurrentGoalRequest
-	63,  // 210: kaidoku.ui.v1.EventService.WatchEvents:input_type -> kaidoku.ui.v1.WatchEventsRequest
-	5,   // 211: kaidoku.ui.v1.ClusterService.GetStatus:output_type -> kaidoku.ui.v1.GetStatusResponse
-	8,   // 212: kaidoku.ui.v1.ClusterService.ListComponents:output_type -> kaidoku.ui.v1.ListComponentsResponse
-	12,  // 213: kaidoku.ui.v1.ClusterService.ListSources:output_type -> kaidoku.ui.v1.ListSourcesResponse
-	19,  // 214: kaidoku.ui.v1.ClusterService.GetComponentSettings:output_type -> kaidoku.ui.v1.GetComponentSettingsResponse
-	24,  // 215: kaidoku.ui.v1.ClusterService.RebuildComponent:output_type -> kaidoku.ui.v1.RebuildComponentResponse
-	26,  // 216: kaidoku.ui.v1.ClusterService.WatchLogs:output_type -> kaidoku.ui.v1.WatchLogsResponse
-	58,  // 217: kaidoku.ui.v1.ClusterService.StartCluster:output_type -> kaidoku.ui.v1.StartClusterResponse
-	60,  // 218: kaidoku.ui.v1.ClusterService.StopCluster:output_type -> kaidoku.ui.v1.StopClusterResponse
-	62,  // 219: kaidoku.ui.v1.ClusterService.ResetData:output_type -> kaidoku.ui.v1.ResetDataResponse
-	29,  // 220: kaidoku.ui.v1.ObjectService.ListKinds:output_type -> kaidoku.ui.v1.ListKindsResponse
-	32,  // 221: kaidoku.ui.v1.ObjectService.GetKind:output_type -> kaidoku.ui.v1.GetKindResponse
-	35,  // 222: kaidoku.ui.v1.ObjectService.SubmitObject:output_type -> kaidoku.ui.v1.SubmitObjectResponse
-	38,  // 223: kaidoku.ui.v1.TraceService.ListTraces:output_type -> kaidoku.ui.v1.ListTracesResponse
-	41,  // 224: kaidoku.ui.v1.TraceService.GetTrace:output_type -> kaidoku.ui.v1.GetTraceResponse
-	56,  // 225: kaidoku.ui.v1.TraceService.GetStepValues:output_type -> kaidoku.ui.v1.GetStepValuesResponse
-	43,  // 226: kaidoku.ui.v1.TraceService.StartRecording:output_type -> kaidoku.ui.v1.StartRecordingResponse
-	45,  // 227: kaidoku.ui.v1.TraceService.StopRecording:output_type -> kaidoku.ui.v1.StopRecordingResponse
-	47,  // 228: kaidoku.ui.v1.TraceService.GetRecording:output_type -> kaidoku.ui.v1.GetRecordingResponse
-	49,  // 229: kaidoku.ui.v1.TraceService.MeasureOverhead:output_type -> kaidoku.ui.v1.MeasureOverheadResponse
-	51,  // 230: kaidoku.ui.v1.TraceService.GetOverheadMeasurement:output_type -> kaidoku.ui.v1.GetOverheadMeasurementResponse
-	75,  // 231: kaidoku.ui.v1.SnapshotService.TakeSnapshot:output_type -> kaidoku.ui.v1.TakeSnapshotResponse
-	77,  // 232: kaidoku.ui.v1.SnapshotService.ListSnapshots:output_type -> kaidoku.ui.v1.ListSnapshotsResponse
-	79,  // 233: kaidoku.ui.v1.SnapshotService.DeleteSnapshot:output_type -> kaidoku.ui.v1.DeleteSnapshotResponse
-	83,  // 234: kaidoku.ui.v1.SnapshotService.ListSnapshotGoroutines:output_type -> kaidoku.ui.v1.ListSnapshotGoroutinesResponse
-	85,  // 235: kaidoku.ui.v1.SnapshotService.GetSnapshotStack:output_type -> kaidoku.ui.v1.GetSnapshotStackResponse
-	87,  // 236: kaidoku.ui.v1.SnapshotService.LoadSnapshotValue:output_type -> kaidoku.ui.v1.LoadSnapshotValueResponse
-	90,  // 237: kaidoku.ui.v1.CaptureService.ListCaptures:output_type -> kaidoku.ui.v1.ListCapturesResponse
-	92,  // 238: kaidoku.ui.v1.CaptureService.DeleteCapture:output_type -> kaidoku.ui.v1.DeleteCaptureResponse
-	99,  // 239: kaidoku.ui.v1.CaptureService.ListCaptureGoroutines:output_type -> kaidoku.ui.v1.ListCaptureGoroutinesResponse
-	101, // 240: kaidoku.ui.v1.CaptureService.GetCaptureStack:output_type -> kaidoku.ui.v1.GetCaptureStackResponse
-	103, // 241: kaidoku.ui.v1.CaptureService.LoadCaptureValue:output_type -> kaidoku.ui.v1.LoadCaptureValueResponse
-	94,  // 242: kaidoku.ui.v1.CaptureService.EstimateCaptureSpace:output_type -> kaidoku.ui.v1.EstimateCaptureSpaceResponse
-	107, // 243: kaidoku.ui.v1.BreakpointService.SetBreakpoint:output_type -> kaidoku.ui.v1.SetBreakpointResponse
-	109, // 244: kaidoku.ui.v1.BreakpointService.ClearBreakpoint:output_type -> kaidoku.ui.v1.ClearBreakpointResponse
-	111, // 245: kaidoku.ui.v1.BreakpointService.ListBreakpoints:output_type -> kaidoku.ui.v1.ListBreakpointsResponse
-	113, // 246: kaidoku.ui.v1.BreakpointService.GetBreakpointStack:output_type -> kaidoku.ui.v1.GetBreakpointStackResponse
-	115, // 247: kaidoku.ui.v1.BreakpointService.LoadBreakpointValue:output_type -> kaidoku.ui.v1.LoadBreakpointValueResponse
-	117, // 248: kaidoku.ui.v1.BreakpointService.ContinueBreakpoint:output_type -> kaidoku.ui.v1.ContinueBreakpointResponse
-	120, // 249: kaidoku.ui.v1.DetailedFunctionService.ListDetailedFunctions:output_type -> kaidoku.ui.v1.ListDetailedFunctionsResponse
-	122, // 250: kaidoku.ui.v1.DetailedFunctionService.SetDetailedFunction:output_type -> kaidoku.ui.v1.SetDetailedFunctionResponse
-	124, // 251: kaidoku.ui.v1.DetailedFunctionService.RemoveDetailedFunction:output_type -> kaidoku.ui.v1.RemoveDetailedFunctionResponse
-	129, // 252: kaidoku.ui.v1.ProbeService.ListProbes:output_type -> kaidoku.ui.v1.ListProbesResponse
-	132, // 253: kaidoku.ui.v1.ProbeService.SetProbe:output_type -> kaidoku.ui.v1.SetProbeResponse
-	134, // 254: kaidoku.ui.v1.ProbeService.RemoveProbe:output_type -> kaidoku.ui.v1.RemoveProbeResponse
-	136, // 255: kaidoku.ui.v1.ProbeService.RestoreProbe:output_type -> kaidoku.ui.v1.RestoreProbeResponse
-	138, // 256: kaidoku.ui.v1.SourceService.OpenSource:output_type -> kaidoku.ui.v1.OpenSourceResponse
-	150, // 257: kaidoku.ui.v1.SourceService.ListSourceDir:output_type -> kaidoku.ui.v1.ListSourceDirResponse
-	142, // 258: kaidoku.ui.v1.SourceService.FindDefinition:output_type -> kaidoku.ui.v1.FindDefinitionResponse
-	148, // 259: kaidoku.ui.v1.SourceService.FindImplementations:output_type -> kaidoku.ui.v1.FindImplementationsResponse
-	153, // 260: kaidoku.ui.v1.SourceService.FindCallers:output_type -> kaidoku.ui.v1.FindCallersResponse
-	185, // 261: kaidoku.ui.v1.SourceService.GetLineInfo:output_type -> kaidoku.ui.v1.GetLineInfoResponse
-	189, // 262: kaidoku.ui.v1.SourceService.GetLineFeatureGates:output_type -> kaidoku.ui.v1.GetLineFeatureGatesResponse
-	144, // 263: kaidoku.ui.v1.SourceService.FindKindDefinition:output_type -> kaidoku.ui.v1.FindKindDefinitionResponse
-	146, // 264: kaidoku.ui.v1.SourceService.FindFlagDefinition:output_type -> kaidoku.ui.v1.FindFlagDefinitionResponse
-	157, // 265: kaidoku.ui.v1.SourceEditService.SaveSourceEdit:output_type -> kaidoku.ui.v1.SaveSourceEditResponse
-	159, // 266: kaidoku.ui.v1.SourceEditService.ListSourceEdits:output_type -> kaidoku.ui.v1.ListSourceEditsResponse
-	161, // 267: kaidoku.ui.v1.SourceEditService.GetSourceEdit:output_type -> kaidoku.ui.v1.GetSourceEditResponse
-	168, // 268: kaidoku.ui.v1.GoalService.CreateGoal:output_type -> kaidoku.ui.v1.CreateGoalResponse
-	170, // 269: kaidoku.ui.v1.GoalService.GetGoal:output_type -> kaidoku.ui.v1.GetGoalResponse
-	172, // 270: kaidoku.ui.v1.GoalService.ListGoals:output_type -> kaidoku.ui.v1.ListGoalsResponse
-	174, // 271: kaidoku.ui.v1.GoalService.UpdateGoal:output_type -> kaidoku.ui.v1.UpdateGoalResponse
-	176, // 272: kaidoku.ui.v1.GoalService.DeleteGoal:output_type -> kaidoku.ui.v1.DeleteGoalResponse
-	178, // 273: kaidoku.ui.v1.GoalService.OpenGoal:output_type -> kaidoku.ui.v1.OpenGoalResponse
-	183, // 274: kaidoku.ui.v1.GoalService.GetCurrentGoal:output_type -> kaidoku.ui.v1.GetCurrentGoalResponse
-	64,  // 275: kaidoku.ui.v1.EventService.WatchEvents:output_type -> kaidoku.ui.v1.WatchEventsResponse
-	211, // [211:276] is the sub-list for method output_type
-	146, // [146:211] is the sub-list for method input_type
-	146, // [146:146] is the sub-list for extension type_name
-	146, // [146:146] is the sub-list for extension extendee
-	0,   // [0:146] is the sub-list for field type_name
+	30,  // 108: kaidoku.ui.v1.FindNameReferencesRequest.kind:type_name -> kaidoku.ui.v1.ObjectKind
+	148, // 109: kaidoku.ui.v1.FindNameReferencesRequest.feature_gate:type_name -> kaidoku.ui.v1.NamedSetting
+	148, // 110: kaidoku.ui.v1.FindNameReferencesRequest.flag:type_name -> kaidoku.ui.v1.NamedSetting
+	150, // 111: kaidoku.ui.v1.FindNameReferencesResponse.references:type_name -> kaidoku.ui.v1.NameReference
+	140, // 112: kaidoku.ui.v1.NameReference.link:type_name -> kaidoku.ui.v1.SourceLink
+	139, // 113: kaidoku.ui.v1.FindImplementationsRequest.position:type_name -> kaidoku.ui.v1.SourcePosition
+	140, // 114: kaidoku.ui.v1.FindImplementationsResponse.links:type_name -> kaidoku.ui.v1.SourceLink
+	155, // 115: kaidoku.ui.v1.ListSourceDirResponse.entries:type_name -> kaidoku.ui.v1.SourceDirEntry
+	139, // 116: kaidoku.ui.v1.FindCallersRequest.position:type_name -> kaidoku.ui.v1.SourcePosition
+	140, // 117: kaidoku.ui.v1.FindCallersResponse.links:type_name -> kaidoku.ui.v1.SourceLink
+	3,   // 118: kaidoku.ui.v1.SourceEdit.author:type_name -> kaidoku.ui.v1.SourceEditAuthor
+	198, // 119: kaidoku.ui.v1.SourceEdit.created_at:type_name -> google.protobuf.Timestamp
+	159, // 120: kaidoku.ui.v1.SourceEdit.files:type_name -> kaidoku.ui.v1.SourceEditFile
+	3,   // 121: kaidoku.ui.v1.SaveSourceEditRequest.author:type_name -> kaidoku.ui.v1.SourceEditAuthor
+	158, // 122: kaidoku.ui.v1.ListSourceEditsResponse.edits:type_name -> kaidoku.ui.v1.SourceEdit
+	158, // 123: kaidoku.ui.v1.GetSourceEditResponse.edit:type_name -> kaidoku.ui.v1.SourceEdit
+	167, // 124: kaidoku.ui.v1.Goal.subgoals:type_name -> kaidoku.ui.v1.GoalSubgoal
+	198, // 125: kaidoku.ui.v1.Goal.closed_at:type_name -> google.protobuf.Timestamp
+	169, // 126: kaidoku.ui.v1.Goal.step_notes:type_name -> kaidoku.ui.v1.GoalStepNote
+	170, // 127: kaidoku.ui.v1.Goal.breakpoints:type_name -> kaidoku.ui.v1.GoalBreakpoint
+	198, // 128: kaidoku.ui.v1.Goal.created_at:type_name -> google.protobuf.Timestamp
+	198, // 129: kaidoku.ui.v1.Goal.updated_at:type_name -> google.protobuf.Timestamp
+	168, // 130: kaidoku.ui.v1.GoalSubgoal.steps:type_name -> kaidoku.ui.v1.GoalStepRange
+	104, // 131: kaidoku.ui.v1.GoalBreakpoint.location:type_name -> kaidoku.ui.v1.BreakpointLocation
+	166, // 132: kaidoku.ui.v1.CreateGoalRequest.goal:type_name -> kaidoku.ui.v1.Goal
+	166, // 133: kaidoku.ui.v1.GetGoalResponse.goal:type_name -> kaidoku.ui.v1.Goal
+	166, // 134: kaidoku.ui.v1.ListGoalsResponse.goals:type_name -> kaidoku.ui.v1.Goal
+	166, // 135: kaidoku.ui.v1.UpdateGoalRequest.goal:type_name -> kaidoku.ui.v1.Goal
+	166, // 136: kaidoku.ui.v1.OpenGoalResponse.goal:type_name -> kaidoku.ui.v1.Goal
+	105, // 137: kaidoku.ui.v1.OpenGoalResponse.breakpoints:type_name -> kaidoku.ui.v1.Breakpoint
+	185, // 138: kaidoku.ui.v1.OpenGoalResponse.failures:type_name -> kaidoku.ui.v1.GoalBreakpointFailure
+	125, // 139: kaidoku.ui.v1.UnsavedProbes.added:type_name -> kaidoku.ui.v1.ProbeDefinition
+	184, // 140: kaidoku.ui.v1.UnsavedProbes.removed:type_name -> kaidoku.ui.v1.ProbeRef
+	170, // 141: kaidoku.ui.v1.GoalBreakpointFailure.breakpoint:type_name -> kaidoku.ui.v1.GoalBreakpoint
+	166, // 142: kaidoku.ui.v1.GetCurrentGoalResponse.goal:type_name -> kaidoku.ui.v1.Goal
+	190, // 143: kaidoku.ui.v1.GetLineInfoResponse.pull_requests:type_name -> kaidoku.ui.v1.PullRequest
+	191, // 144: kaidoku.ui.v1.GetLineInfoResponse.docs:type_name -> kaidoku.ui.v1.DocLink
+	198, // 145: kaidoku.ui.v1.PullRequest.merged_at:type_name -> google.protobuf.Timestamp
+	22,  // 146: kaidoku.ui.v1.PullRequest.keps:type_name -> kaidoku.ui.v1.KEP
+	194, // 147: kaidoku.ui.v1.GetLineFeatureGatesResponse.gates:type_name -> kaidoku.ui.v1.FeatureGate
+	22,  // 148: kaidoku.ui.v1.FeatureGate.kep:type_name -> kaidoku.ui.v1.KEP
+	139, // 149: kaidoku.ui.v1.FeatureGate.definition:type_name -> kaidoku.ui.v1.SourcePosition
+	200, // 150: kaidoku.ui.v1.StartClusterRequest.PinsEntry.value:type_name -> kaidoku.common.v1.SourceSpec
+	4,   // 151: kaidoku.ui.v1.ClusterService.GetStatus:input_type -> kaidoku.ui.v1.GetStatusRequest
+	7,   // 152: kaidoku.ui.v1.ClusterService.ListComponents:input_type -> kaidoku.ui.v1.ListComponentsRequest
+	11,  // 153: kaidoku.ui.v1.ClusterService.ListSources:input_type -> kaidoku.ui.v1.ListSourcesRequest
+	18,  // 154: kaidoku.ui.v1.ClusterService.GetComponentSettings:input_type -> kaidoku.ui.v1.GetComponentSettingsRequest
+	23,  // 155: kaidoku.ui.v1.ClusterService.RebuildComponent:input_type -> kaidoku.ui.v1.RebuildComponentRequest
+	25,  // 156: kaidoku.ui.v1.ClusterService.WatchLogs:input_type -> kaidoku.ui.v1.WatchLogsRequest
+	57,  // 157: kaidoku.ui.v1.ClusterService.StartCluster:input_type -> kaidoku.ui.v1.StartClusterRequest
+	59,  // 158: kaidoku.ui.v1.ClusterService.StopCluster:input_type -> kaidoku.ui.v1.StopClusterRequest
+	61,  // 159: kaidoku.ui.v1.ClusterService.ResetData:input_type -> kaidoku.ui.v1.ResetDataRequest
+	28,  // 160: kaidoku.ui.v1.ObjectService.ListKinds:input_type -> kaidoku.ui.v1.ListKindsRequest
+	31,  // 161: kaidoku.ui.v1.ObjectService.GetKind:input_type -> kaidoku.ui.v1.GetKindRequest
+	34,  // 162: kaidoku.ui.v1.ObjectService.SubmitObject:input_type -> kaidoku.ui.v1.SubmitObjectRequest
+	37,  // 163: kaidoku.ui.v1.TraceService.ListTraces:input_type -> kaidoku.ui.v1.ListTracesRequest
+	40,  // 164: kaidoku.ui.v1.TraceService.GetTrace:input_type -> kaidoku.ui.v1.GetTraceRequest
+	55,  // 165: kaidoku.ui.v1.TraceService.GetStepValues:input_type -> kaidoku.ui.v1.GetStepValuesRequest
+	42,  // 166: kaidoku.ui.v1.TraceService.StartRecording:input_type -> kaidoku.ui.v1.StartRecordingRequest
+	44,  // 167: kaidoku.ui.v1.TraceService.StopRecording:input_type -> kaidoku.ui.v1.StopRecordingRequest
+	46,  // 168: kaidoku.ui.v1.TraceService.GetRecording:input_type -> kaidoku.ui.v1.GetRecordingRequest
+	48,  // 169: kaidoku.ui.v1.TraceService.MeasureOverhead:input_type -> kaidoku.ui.v1.MeasureOverheadRequest
+	50,  // 170: kaidoku.ui.v1.TraceService.GetOverheadMeasurement:input_type -> kaidoku.ui.v1.GetOverheadMeasurementRequest
+	74,  // 171: kaidoku.ui.v1.SnapshotService.TakeSnapshot:input_type -> kaidoku.ui.v1.TakeSnapshotRequest
+	76,  // 172: kaidoku.ui.v1.SnapshotService.ListSnapshots:input_type -> kaidoku.ui.v1.ListSnapshotsRequest
+	78,  // 173: kaidoku.ui.v1.SnapshotService.DeleteSnapshot:input_type -> kaidoku.ui.v1.DeleteSnapshotRequest
+	82,  // 174: kaidoku.ui.v1.SnapshotService.ListSnapshotGoroutines:input_type -> kaidoku.ui.v1.ListSnapshotGoroutinesRequest
+	84,  // 175: kaidoku.ui.v1.SnapshotService.GetSnapshotStack:input_type -> kaidoku.ui.v1.GetSnapshotStackRequest
+	86,  // 176: kaidoku.ui.v1.SnapshotService.LoadSnapshotValue:input_type -> kaidoku.ui.v1.LoadSnapshotValueRequest
+	89,  // 177: kaidoku.ui.v1.CaptureService.ListCaptures:input_type -> kaidoku.ui.v1.ListCapturesRequest
+	91,  // 178: kaidoku.ui.v1.CaptureService.DeleteCapture:input_type -> kaidoku.ui.v1.DeleteCaptureRequest
+	98,  // 179: kaidoku.ui.v1.CaptureService.ListCaptureGoroutines:input_type -> kaidoku.ui.v1.ListCaptureGoroutinesRequest
+	100, // 180: kaidoku.ui.v1.CaptureService.GetCaptureStack:input_type -> kaidoku.ui.v1.GetCaptureStackRequest
+	102, // 181: kaidoku.ui.v1.CaptureService.LoadCaptureValue:input_type -> kaidoku.ui.v1.LoadCaptureValueRequest
+	93,  // 182: kaidoku.ui.v1.CaptureService.EstimateCaptureSpace:input_type -> kaidoku.ui.v1.EstimateCaptureSpaceRequest
+	106, // 183: kaidoku.ui.v1.BreakpointService.SetBreakpoint:input_type -> kaidoku.ui.v1.SetBreakpointRequest
+	108, // 184: kaidoku.ui.v1.BreakpointService.ClearBreakpoint:input_type -> kaidoku.ui.v1.ClearBreakpointRequest
+	110, // 185: kaidoku.ui.v1.BreakpointService.ListBreakpoints:input_type -> kaidoku.ui.v1.ListBreakpointsRequest
+	112, // 186: kaidoku.ui.v1.BreakpointService.GetBreakpointStack:input_type -> kaidoku.ui.v1.GetBreakpointStackRequest
+	114, // 187: kaidoku.ui.v1.BreakpointService.LoadBreakpointValue:input_type -> kaidoku.ui.v1.LoadBreakpointValueRequest
+	116, // 188: kaidoku.ui.v1.BreakpointService.ContinueBreakpoint:input_type -> kaidoku.ui.v1.ContinueBreakpointRequest
+	119, // 189: kaidoku.ui.v1.DetailedFunctionService.ListDetailedFunctions:input_type -> kaidoku.ui.v1.ListDetailedFunctionsRequest
+	121, // 190: kaidoku.ui.v1.DetailedFunctionService.SetDetailedFunction:input_type -> kaidoku.ui.v1.SetDetailedFunctionRequest
+	123, // 191: kaidoku.ui.v1.DetailedFunctionService.RemoveDetailedFunction:input_type -> kaidoku.ui.v1.RemoveDetailedFunctionRequest
+	128, // 192: kaidoku.ui.v1.ProbeService.ListProbes:input_type -> kaidoku.ui.v1.ListProbesRequest
+	131, // 193: kaidoku.ui.v1.ProbeService.SetProbe:input_type -> kaidoku.ui.v1.SetProbeRequest
+	133, // 194: kaidoku.ui.v1.ProbeService.RemoveProbe:input_type -> kaidoku.ui.v1.RemoveProbeRequest
+	135, // 195: kaidoku.ui.v1.ProbeService.RestoreProbe:input_type -> kaidoku.ui.v1.RestoreProbeRequest
+	137, // 196: kaidoku.ui.v1.SourceService.OpenSource:input_type -> kaidoku.ui.v1.OpenSourceRequest
+	153, // 197: kaidoku.ui.v1.SourceService.ListSourceDir:input_type -> kaidoku.ui.v1.ListSourceDirRequest
+	141, // 198: kaidoku.ui.v1.SourceService.FindDefinition:input_type -> kaidoku.ui.v1.FindDefinitionRequest
+	151, // 199: kaidoku.ui.v1.SourceService.FindImplementations:input_type -> kaidoku.ui.v1.FindImplementationsRequest
+	156, // 200: kaidoku.ui.v1.SourceService.FindCallers:input_type -> kaidoku.ui.v1.FindCallersRequest
+	188, // 201: kaidoku.ui.v1.SourceService.GetLineInfo:input_type -> kaidoku.ui.v1.GetLineInfoRequest
+	192, // 202: kaidoku.ui.v1.SourceService.GetLineFeatureGates:input_type -> kaidoku.ui.v1.GetLineFeatureGatesRequest
+	143, // 203: kaidoku.ui.v1.SourceService.FindKindDefinition:input_type -> kaidoku.ui.v1.FindKindDefinitionRequest
+	145, // 204: kaidoku.ui.v1.SourceService.FindFlagDefinition:input_type -> kaidoku.ui.v1.FindFlagDefinitionRequest
+	147, // 205: kaidoku.ui.v1.SourceService.FindNameReferences:input_type -> kaidoku.ui.v1.FindNameReferencesRequest
+	160, // 206: kaidoku.ui.v1.SourceEditService.SaveSourceEdit:input_type -> kaidoku.ui.v1.SaveSourceEditRequest
+	162, // 207: kaidoku.ui.v1.SourceEditService.ListSourceEdits:input_type -> kaidoku.ui.v1.ListSourceEditsRequest
+	164, // 208: kaidoku.ui.v1.SourceEditService.GetSourceEdit:input_type -> kaidoku.ui.v1.GetSourceEditRequest
+	171, // 209: kaidoku.ui.v1.GoalService.CreateGoal:input_type -> kaidoku.ui.v1.CreateGoalRequest
+	173, // 210: kaidoku.ui.v1.GoalService.GetGoal:input_type -> kaidoku.ui.v1.GetGoalRequest
+	175, // 211: kaidoku.ui.v1.GoalService.ListGoals:input_type -> kaidoku.ui.v1.ListGoalsRequest
+	177, // 212: kaidoku.ui.v1.GoalService.UpdateGoal:input_type -> kaidoku.ui.v1.UpdateGoalRequest
+	179, // 213: kaidoku.ui.v1.GoalService.DeleteGoal:input_type -> kaidoku.ui.v1.DeleteGoalRequest
+	181, // 214: kaidoku.ui.v1.GoalService.OpenGoal:input_type -> kaidoku.ui.v1.OpenGoalRequest
+	186, // 215: kaidoku.ui.v1.GoalService.GetCurrentGoal:input_type -> kaidoku.ui.v1.GetCurrentGoalRequest
+	63,  // 216: kaidoku.ui.v1.EventService.WatchEvents:input_type -> kaidoku.ui.v1.WatchEventsRequest
+	5,   // 217: kaidoku.ui.v1.ClusterService.GetStatus:output_type -> kaidoku.ui.v1.GetStatusResponse
+	8,   // 218: kaidoku.ui.v1.ClusterService.ListComponents:output_type -> kaidoku.ui.v1.ListComponentsResponse
+	12,  // 219: kaidoku.ui.v1.ClusterService.ListSources:output_type -> kaidoku.ui.v1.ListSourcesResponse
+	19,  // 220: kaidoku.ui.v1.ClusterService.GetComponentSettings:output_type -> kaidoku.ui.v1.GetComponentSettingsResponse
+	24,  // 221: kaidoku.ui.v1.ClusterService.RebuildComponent:output_type -> kaidoku.ui.v1.RebuildComponentResponse
+	26,  // 222: kaidoku.ui.v1.ClusterService.WatchLogs:output_type -> kaidoku.ui.v1.WatchLogsResponse
+	58,  // 223: kaidoku.ui.v1.ClusterService.StartCluster:output_type -> kaidoku.ui.v1.StartClusterResponse
+	60,  // 224: kaidoku.ui.v1.ClusterService.StopCluster:output_type -> kaidoku.ui.v1.StopClusterResponse
+	62,  // 225: kaidoku.ui.v1.ClusterService.ResetData:output_type -> kaidoku.ui.v1.ResetDataResponse
+	29,  // 226: kaidoku.ui.v1.ObjectService.ListKinds:output_type -> kaidoku.ui.v1.ListKindsResponse
+	32,  // 227: kaidoku.ui.v1.ObjectService.GetKind:output_type -> kaidoku.ui.v1.GetKindResponse
+	35,  // 228: kaidoku.ui.v1.ObjectService.SubmitObject:output_type -> kaidoku.ui.v1.SubmitObjectResponse
+	38,  // 229: kaidoku.ui.v1.TraceService.ListTraces:output_type -> kaidoku.ui.v1.ListTracesResponse
+	41,  // 230: kaidoku.ui.v1.TraceService.GetTrace:output_type -> kaidoku.ui.v1.GetTraceResponse
+	56,  // 231: kaidoku.ui.v1.TraceService.GetStepValues:output_type -> kaidoku.ui.v1.GetStepValuesResponse
+	43,  // 232: kaidoku.ui.v1.TraceService.StartRecording:output_type -> kaidoku.ui.v1.StartRecordingResponse
+	45,  // 233: kaidoku.ui.v1.TraceService.StopRecording:output_type -> kaidoku.ui.v1.StopRecordingResponse
+	47,  // 234: kaidoku.ui.v1.TraceService.GetRecording:output_type -> kaidoku.ui.v1.GetRecordingResponse
+	49,  // 235: kaidoku.ui.v1.TraceService.MeasureOverhead:output_type -> kaidoku.ui.v1.MeasureOverheadResponse
+	51,  // 236: kaidoku.ui.v1.TraceService.GetOverheadMeasurement:output_type -> kaidoku.ui.v1.GetOverheadMeasurementResponse
+	75,  // 237: kaidoku.ui.v1.SnapshotService.TakeSnapshot:output_type -> kaidoku.ui.v1.TakeSnapshotResponse
+	77,  // 238: kaidoku.ui.v1.SnapshotService.ListSnapshots:output_type -> kaidoku.ui.v1.ListSnapshotsResponse
+	79,  // 239: kaidoku.ui.v1.SnapshotService.DeleteSnapshot:output_type -> kaidoku.ui.v1.DeleteSnapshotResponse
+	83,  // 240: kaidoku.ui.v1.SnapshotService.ListSnapshotGoroutines:output_type -> kaidoku.ui.v1.ListSnapshotGoroutinesResponse
+	85,  // 241: kaidoku.ui.v1.SnapshotService.GetSnapshotStack:output_type -> kaidoku.ui.v1.GetSnapshotStackResponse
+	87,  // 242: kaidoku.ui.v1.SnapshotService.LoadSnapshotValue:output_type -> kaidoku.ui.v1.LoadSnapshotValueResponse
+	90,  // 243: kaidoku.ui.v1.CaptureService.ListCaptures:output_type -> kaidoku.ui.v1.ListCapturesResponse
+	92,  // 244: kaidoku.ui.v1.CaptureService.DeleteCapture:output_type -> kaidoku.ui.v1.DeleteCaptureResponse
+	99,  // 245: kaidoku.ui.v1.CaptureService.ListCaptureGoroutines:output_type -> kaidoku.ui.v1.ListCaptureGoroutinesResponse
+	101, // 246: kaidoku.ui.v1.CaptureService.GetCaptureStack:output_type -> kaidoku.ui.v1.GetCaptureStackResponse
+	103, // 247: kaidoku.ui.v1.CaptureService.LoadCaptureValue:output_type -> kaidoku.ui.v1.LoadCaptureValueResponse
+	94,  // 248: kaidoku.ui.v1.CaptureService.EstimateCaptureSpace:output_type -> kaidoku.ui.v1.EstimateCaptureSpaceResponse
+	107, // 249: kaidoku.ui.v1.BreakpointService.SetBreakpoint:output_type -> kaidoku.ui.v1.SetBreakpointResponse
+	109, // 250: kaidoku.ui.v1.BreakpointService.ClearBreakpoint:output_type -> kaidoku.ui.v1.ClearBreakpointResponse
+	111, // 251: kaidoku.ui.v1.BreakpointService.ListBreakpoints:output_type -> kaidoku.ui.v1.ListBreakpointsResponse
+	113, // 252: kaidoku.ui.v1.BreakpointService.GetBreakpointStack:output_type -> kaidoku.ui.v1.GetBreakpointStackResponse
+	115, // 253: kaidoku.ui.v1.BreakpointService.LoadBreakpointValue:output_type -> kaidoku.ui.v1.LoadBreakpointValueResponse
+	117, // 254: kaidoku.ui.v1.BreakpointService.ContinueBreakpoint:output_type -> kaidoku.ui.v1.ContinueBreakpointResponse
+	120, // 255: kaidoku.ui.v1.DetailedFunctionService.ListDetailedFunctions:output_type -> kaidoku.ui.v1.ListDetailedFunctionsResponse
+	122, // 256: kaidoku.ui.v1.DetailedFunctionService.SetDetailedFunction:output_type -> kaidoku.ui.v1.SetDetailedFunctionResponse
+	124, // 257: kaidoku.ui.v1.DetailedFunctionService.RemoveDetailedFunction:output_type -> kaidoku.ui.v1.RemoveDetailedFunctionResponse
+	129, // 258: kaidoku.ui.v1.ProbeService.ListProbes:output_type -> kaidoku.ui.v1.ListProbesResponse
+	132, // 259: kaidoku.ui.v1.ProbeService.SetProbe:output_type -> kaidoku.ui.v1.SetProbeResponse
+	134, // 260: kaidoku.ui.v1.ProbeService.RemoveProbe:output_type -> kaidoku.ui.v1.RemoveProbeResponse
+	136, // 261: kaidoku.ui.v1.ProbeService.RestoreProbe:output_type -> kaidoku.ui.v1.RestoreProbeResponse
+	138, // 262: kaidoku.ui.v1.SourceService.OpenSource:output_type -> kaidoku.ui.v1.OpenSourceResponse
+	154, // 263: kaidoku.ui.v1.SourceService.ListSourceDir:output_type -> kaidoku.ui.v1.ListSourceDirResponse
+	142, // 264: kaidoku.ui.v1.SourceService.FindDefinition:output_type -> kaidoku.ui.v1.FindDefinitionResponse
+	152, // 265: kaidoku.ui.v1.SourceService.FindImplementations:output_type -> kaidoku.ui.v1.FindImplementationsResponse
+	157, // 266: kaidoku.ui.v1.SourceService.FindCallers:output_type -> kaidoku.ui.v1.FindCallersResponse
+	189, // 267: kaidoku.ui.v1.SourceService.GetLineInfo:output_type -> kaidoku.ui.v1.GetLineInfoResponse
+	193, // 268: kaidoku.ui.v1.SourceService.GetLineFeatureGates:output_type -> kaidoku.ui.v1.GetLineFeatureGatesResponse
+	144, // 269: kaidoku.ui.v1.SourceService.FindKindDefinition:output_type -> kaidoku.ui.v1.FindKindDefinitionResponse
+	146, // 270: kaidoku.ui.v1.SourceService.FindFlagDefinition:output_type -> kaidoku.ui.v1.FindFlagDefinitionResponse
+	149, // 271: kaidoku.ui.v1.SourceService.FindNameReferences:output_type -> kaidoku.ui.v1.FindNameReferencesResponse
+	161, // 272: kaidoku.ui.v1.SourceEditService.SaveSourceEdit:output_type -> kaidoku.ui.v1.SaveSourceEditResponse
+	163, // 273: kaidoku.ui.v1.SourceEditService.ListSourceEdits:output_type -> kaidoku.ui.v1.ListSourceEditsResponse
+	165, // 274: kaidoku.ui.v1.SourceEditService.GetSourceEdit:output_type -> kaidoku.ui.v1.GetSourceEditResponse
+	172, // 275: kaidoku.ui.v1.GoalService.CreateGoal:output_type -> kaidoku.ui.v1.CreateGoalResponse
+	174, // 276: kaidoku.ui.v1.GoalService.GetGoal:output_type -> kaidoku.ui.v1.GetGoalResponse
+	176, // 277: kaidoku.ui.v1.GoalService.ListGoals:output_type -> kaidoku.ui.v1.ListGoalsResponse
+	178, // 278: kaidoku.ui.v1.GoalService.UpdateGoal:output_type -> kaidoku.ui.v1.UpdateGoalResponse
+	180, // 279: kaidoku.ui.v1.GoalService.DeleteGoal:output_type -> kaidoku.ui.v1.DeleteGoalResponse
+	182, // 280: kaidoku.ui.v1.GoalService.OpenGoal:output_type -> kaidoku.ui.v1.OpenGoalResponse
+	187, // 281: kaidoku.ui.v1.GoalService.GetCurrentGoal:output_type -> kaidoku.ui.v1.GetCurrentGoalResponse
+	64,  // 282: kaidoku.ui.v1.EventService.WatchEvents:output_type -> kaidoku.ui.v1.WatchEventsResponse
+	217, // [217:283] is the sub-list for method output_type
+	151, // [151:217] is the sub-list for method input_type
+	151, // [151:151] is the sub-list for extension type_name
+	151, // [151:151] is the sub-list for extension extendee
+	0,   // [0:151] is the sub-list for field type_name
 }
 
 func init() { file_ui_v1_ui_proto_init() }
@@ -12338,13 +12637,18 @@ func file_ui_v1_ui_proto_init() {
 		(*WatchEventsResponse_Dropped)(nil),
 		(*WatchEventsResponse_Heartbeat)(nil),
 	}
+	file_ui_v1_ui_proto_msgTypes[143].OneofWrappers = []any{
+		(*FindNameReferencesRequest_Kind)(nil),
+		(*FindNameReferencesRequest_FeatureGate)(nil),
+		(*FindNameReferencesRequest_Flag)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ui_v1_ui_proto_rawDesc), len(file_ui_v1_ui_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   190,
+			NumMessages:   194,
 			NumExtensions: 0,
 			NumServices:   12,
 		},

@@ -106,6 +106,8 @@ type Config struct {
 	LineDetails LineDetails
 	// NameDefinitions は、名前から引く定義の位置（説明パネルの定義）。nil なら failed_precondition を返す。
 	NameDefinitions NameDefinitions
+	// NameReferences は、名前を使っている箇所（説明パネルの関連）。nil なら failed_precondition を返す。
+	NameReferences NameReferences
 	// Probes は、観測する箇所の一覧と、足す・外す・戻す。nil なら failed_precondition を返す。
 	Probes Probes
 	// SourceEdits は、ソースを書き換えた版を残し、返す。nil なら SourceEditService と、版を重ねる RebuildComponent は
@@ -211,7 +213,7 @@ func New(cfg Config) (*Server, error) {
 	api.Handle(uiv1connect.NewBreakpointServiceHandler(breakpointService{breakpoints: cfg.Breakpoints}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewDetailedFunctionServiceHandler(detailedFunctionService{detailed: cfg.DetailedFunctions}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewProbeServiceHandler(probeService{probes: cfg.Probes, sources: cfg.Cluster.Sources}, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewSourceServiceHandler(sourceService{sources: cfg.Sources, lines: cfg.LineDetails, names: cfg.NameDefinitions}, connect.WithReadMaxBytes(maxRequestBytes)))
+	api.Handle(uiv1connect.NewSourceServiceHandler(sourceService{sources: cfg.Sources, lines: cfg.LineDetails, names: cfg.NameDefinitions, refs: cfg.NameReferences}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewSourceEditServiceHandler(sourceEditService{edits: cfg.SourceEdits}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewGoalServiceHandler(goalService{goals: cfg.Goals, current: cfg.CurrentGoal}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events, connect.WithReadMaxBytes(maxRequestBytes)))

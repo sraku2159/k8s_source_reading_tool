@@ -254,6 +254,12 @@ service SourceService {
   // 順に返す（説明パネルの定義）。見つからなければ links を空にする。まだビルドしていないコンポーネントは not_found、
   // name が空なら invalid_argument を返す。
   rpc FindFlagDefinition(FindFlagDefinitionRequest) returns (FindFlagDefinitionResponse);
+  // FindNameReferences は、説明パネルの「関連」のために、kind・feature gate・起動オプションを使っている箇所を、ソースの
+  // 参照検索で返す（usecase.NameReferences）。kind は informer を取り出すメソッドを呼んでいる箇所、feature gate は
+  // 名前の const を参照している箇所、起動オプションは値を入れる変数を参照している箇所。探し始める位置が見つからなければ
+  // searched を false にする。まだビルドしていないコンポーネントと、参照先にない feature gate は not_found、名前が
+  // 空なら invalid_argument を返す。
+  rpc FindNameReferences(FindNameReferencesRequest) returns (FindNameReferencesResponse);
 }
 
 // SourceEditService は、読む画面やエージェントがソースを書き換えた版（docs/decisions/0029-source-edit-versions.md）。
@@ -1331,6 +1337,38 @@ message FindFlagDefinitionResponse {
   // component は、links を開くコンポーネント（OpenSource に渡す）。
   string component = 1;
   repeated SourceLink links = 2;
+}
+
+message FindNameReferencesRequest {
+  oneof subject {
+    // kind は、kube-apiserver を最後にビルドした参照先で探す。
+    ObjectKind kind = 1;
+    // feature_gate と flag は、そのコンポーネントを最後にビルドした参照先で探す。
+    NamedSetting feature_gate = 2;
+    NamedSetting flag = 3;
+  }
+}
+
+// NamedSetting は、コンポーネントの feature gate か起動オプション（name は先頭の -- を付けない）。
+message NamedSetting {
+  string component = 1;
+  string name = 2;
+}
+
+message FindNameReferencesResponse {
+  // component は、references を開くコンポーネント（OpenSource に渡す）。
+  string component = 1;
+  // searched は、探し始める位置が見つかって探したこと。false なら references は空。
+  bool searched = 2;
+  // references は、パスと行の順に並べた箇所。テストのファイルなどは除いている（usecase.IgnoredReferenceFile）。
+  repeated NameReference references = 3;
+}
+
+// NameReference は、名前を使っている1つの箇所（usecase.NameReference）。
+message NameReference {
+  SourceLink link = 1;
+  // function は、箇所を囲む関数（メソッドなら "(*T).M"）。関数の外なら空。
+  string function = 2;
 }
 
 message FindImplementationsRequest {

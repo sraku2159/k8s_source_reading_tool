@@ -32,6 +32,8 @@ type sourceService struct {
 	lines LineDetails
 	// names は、名前から引く定義の位置（説明パネルの定義）。nil なら failed_precondition。
 	names NameDefinitions
+	// refs は、名前を使っている箇所（説明パネルの関連）。nil なら failed_precondition。
+	refs NameReferences
 }
 
 var _ uiv1connect.SourceServiceHandler = sourceService{}

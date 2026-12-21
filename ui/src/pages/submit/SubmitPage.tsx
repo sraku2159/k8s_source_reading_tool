@@ -189,6 +189,12 @@ function KindExplanation({ selected, template }: { selected: ObjectKind | undefi
         }
         definition={definition}
         fields={template.schema}
+        related={{
+          key: kindKey(selected),
+          component: kindComponent,
+          subject: { type: "kind", name: selected.kind },
+          find: (signal) => sources.findNameReferences({ subject: { case: "kind", value: selected } }, { signal }),
+        }}
       />
     </Stack>
   );

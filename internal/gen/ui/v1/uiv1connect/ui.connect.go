@@ -220,6 +220,9 @@ const (
 	// SourceServiceFindFlagDefinitionProcedure is the fully-qualified name of the SourceService's
 	// FindFlagDefinition RPC.
 	SourceServiceFindFlagDefinitionProcedure = "/kaidoku.ui.v1.SourceService/FindFlagDefinition"
+	// SourceServiceFindNameReferencesProcedure is the fully-qualified name of the SourceService's
+	// FindNameReferences RPC.
+	SourceServiceFindNameReferencesProcedure = "/kaidoku.ui.v1.SourceService/FindNameReferences"
 	// SourceEditServiceSaveSourceEditProcedure is the fully-qualified name of the SourceEditService's
 	// SaveSourceEdit RPC.
 	SourceEditServiceSaveSourceEditProcedure = "/kaidoku.ui.v1.SourceEditService/SaveSourceEdit"
@@ -2025,6 +2028,12 @@ type SourceServiceClient interface {
 	// 順に返す（説明パネルの定義）。見つからなければ links を空にする。まだビルドしていないコンポーネントは not_found、
 	// name が空なら invalid_argument を返す。
 	FindFlagDefinition(context.Context, *connect.Request[v1.FindFlagDefinitionRequest]) (*connect.Response[v1.FindFlagDefinitionResponse], error)
+	// FindNameReferences は、説明パネルの「関連」のために、kind・feature gate・起動オプションを使っている箇所を、ソースの
+	// 参照検索で返す（usecase.NameReferences）。kind は informer を取り出すメソッドを呼んでいる箇所、feature gate は
+	// 名前の const を参照している箇所、起動オプションは値を入れる変数を参照している箇所。探し始める位置が見つからなければ
+	// searched を false にする。まだビルドしていないコンポーネントと、参照先にない feature gate は not_found、名前が
+	// 空なら invalid_argument を返す。
+	FindNameReferences(context.Context, *connect.Request[v1.FindNameReferencesRequest]) (*connect.Response[v1.FindNameReferencesResponse], error)
 }
 
 // NewSourceServiceClient constructs a client for the kaidoku.ui.v1.SourceService service. By
@@ -2092,6 +2101,12 @@ func NewSourceServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(sourceServiceMethods.ByName("FindFlagDefinition")),
 			connect.WithClientOptions(opts...),
 		),
+		findNameReferences: connect.NewClient[v1.FindNameReferencesRequest, v1.FindNameReferencesResponse](
+			httpClient,
+			baseURL+SourceServiceFindNameReferencesProcedure,
+			connect.WithSchema(sourceServiceMethods.ByName("FindNameReferences")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -2106,6 +2121,7 @@ type sourceServiceClient struct {
 	getLineFeatureGates *connect.Client[v1.GetLineFeatureGatesRequest, v1.GetLineFeatureGatesResponse]
 	findKindDefinition  *connect.Client[v1.FindKindDefinitionRequest, v1.FindKindDefinitionResponse]
 	findFlagDefinition  *connect.Client[v1.FindFlagDefinitionRequest, v1.FindFlagDefinitionResponse]
+	findNameReferences  *connect.Client[v1.FindNameReferencesRequest, v1.FindNameReferencesResponse]
 }
 
 // OpenSource calls kaidoku.ui.v1.SourceService.OpenSource.
@@ -2153,6 +2169,11 @@ func (c *sourceServiceClient) FindFlagDefinition(ctx context.Context, req *conne
 	return c.findFlagDefinition.CallUnary(ctx, req)
 }
 
+// FindNameReferences calls kaidoku.ui.v1.SourceService.FindNameReferences.
+func (c *sourceServiceClient) FindNameReferences(ctx context.Context, req *connect.Request[v1.FindNameReferencesRequest]) (*connect.Response[v1.FindNameReferencesResponse], error) {
+	return c.findNameReferences.CallUnary(ctx, req)
+}
+
 // SourceServiceHandler is an implementation of the kaidoku.ui.v1.SourceService service.
 type SourceServiceHandler interface {
 	// OpenSource は、component の file（フレームのファイル。リポジトリからの相対パスか、コンテナの中の絶対パス）を開き、
@@ -2188,6 +2209,12 @@ type SourceServiceHandler interface {
 	// 順に返す（説明パネルの定義）。見つからなければ links を空にする。まだビルドしていないコンポーネントは not_found、
 	// name が空なら invalid_argument を返す。
 	FindFlagDefinition(context.Context, *connect.Request[v1.FindFlagDefinitionRequest]) (*connect.Response[v1.FindFlagDefinitionResponse], error)
+	// FindNameReferences は、説明パネルの「関連」のために、kind・feature gate・起動オプションを使っている箇所を、ソースの
+	// 参照検索で返す（usecase.NameReferences）。kind は informer を取り出すメソッドを呼んでいる箇所、feature gate は
+	// 名前の const を参照している箇所、起動オプションは値を入れる変数を参照している箇所。探し始める位置が見つからなければ
+	// searched を false にする。まだビルドしていないコンポーネントと、参照先にない feature gate は not_found、名前が
+	// 空なら invalid_argument を返す。
+	FindNameReferences(context.Context, *connect.Request[v1.FindNameReferencesRequest]) (*connect.Response[v1.FindNameReferencesResponse], error)
 }
 
 // NewSourceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -2251,6 +2278,12 @@ func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(sourceServiceMethods.ByName("FindFlagDefinition")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sourceServiceFindNameReferencesHandler := connect.NewUnaryHandler(
+		SourceServiceFindNameReferencesProcedure,
+		svc.FindNameReferences,
+		connect.WithSchema(sourceServiceMethods.ByName("FindNameReferences")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/kaidoku.ui.v1.SourceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SourceServiceOpenSourceProcedure:
@@ -2271,6 +2304,8 @@ func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOp
 			sourceServiceFindKindDefinitionHandler.ServeHTTP(w, r)
 		case SourceServiceFindFlagDefinitionProcedure:
 			sourceServiceFindFlagDefinitionHandler.ServeHTTP(w, r)
+		case SourceServiceFindNameReferencesProcedure:
+			sourceServiceFindNameReferencesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -2314,6 +2349,10 @@ func (UnimplementedSourceServiceHandler) FindKindDefinition(context.Context, *co
 
 func (UnimplementedSourceServiceHandler) FindFlagDefinition(context.Context, *connect.Request[v1.FindFlagDefinitionRequest]) (*connect.Response[v1.FindFlagDefinitionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.FindFlagDefinition is not implemented"))
+}
+
+func (UnimplementedSourceServiceHandler) FindNameReferences(context.Context, *connect.Request[v1.FindNameReferencesRequest]) (*connect.Response[v1.FindNameReferencesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.FindNameReferences is not implemented"))
 }
 
 // SourceEditServiceClient is a client for the kaidoku.ui.v1.SourceEditService service.
