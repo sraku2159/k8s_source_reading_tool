@@ -197,6 +197,7 @@ func (s *observedBuilds) builds(name domain.ComponentName) []string {
 type harness struct {
 	t        *testing.T
 	cluster  *usecase.Cluster
+	catalog  port.ComponentCatalog
 	runtime  *runtimefake.Runtime
 	observed *observedBuilds
 	events   *publisherfake.Publisher
@@ -286,6 +287,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	}
 	h := &harness{
 		t:            t,
+		catalog:      catalog,
 		runtime:      runtimefake.New(components...),
 		events:       publisherfake.New(),
 		workDir:      t.TempDir(),

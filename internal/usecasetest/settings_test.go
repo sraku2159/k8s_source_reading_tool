@@ -3,6 +3,7 @@ package usecasetest_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 
 	featuregatefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/featuregatesource/fake"
@@ -27,7 +28,7 @@ func TestComponentSettingsView(t *testing.T) {
 	gates := featuregatefake.New()
 	gates.Add(domain.FeatureGate{Name: "ZGate", Default: false, Stage: "ALPHA"}, kcm)
 	gates.Add(domain.FeatureGate{Name: "AGate", Default: true, Stage: "BETA"}, kcm)
-	view, err := usecase.NewComponentSettingsView(h.cluster, flags, gates, h.runtime)
+	view, err := usecase.NewComponentSettingsView(h.cluster, h.catalog, flags, gates, h.runtime)
 	if err != nil {
 		t.Fatalf("NewComponentSettingsView: %v", err)
 	}
@@ -96,6 +97,42 @@ func TestComponentSettingsView(t *testing.T) {
 	}
 }
 
+// TestComponentSettingsViewLongPauseFlags は、leader election に加わるコンポーネントにだけ、長く止めるときの
+// 設定値を返し、そのうち参照先の --help にない名前は外すことを確かめる（#124、0005 の案B）。
+func TestComponentSettingsViewLongPauseFlags(t *testing.T) {
+	h := newHarness(t)
+	ctx := testContext(t)
+	flags := flagdocfake.New()
+	// --help に retry period がない参照先を模す。
+	flags.Add(kcm,
+		domain.FlagDoc{Name: "leader-elect-lease-duration", Type: "duration", Default: "15s"},
+		domain.FlagDoc{Name: "leader-elect-renew-deadline", Type: "duration", Default: "10s"},
+	)
+	flags.Add("etcd", domain.FlagDoc{Name: "data-dir", Type: "string"})
+	view, err := usecase.NewComponentSettingsView(h.cluster, h.catalog, flags, featuregatefake.New(), h.runtime)
+	if err != nil {
+		t.Fatalf("NewComponentSettingsView: %v", err)
+	}
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	got, err := view.Get(ctx, kcm)
+	if err != nil {
+		t.Fatalf("Get %s: %v", kcm, err)
+	}
+	want := map[string]string{"leader-elect-lease-duration": "3600s", "leader-elect-renew-deadline": "3000s"}
+	if !maps.Equal(got.LongPauseFlags, want) {
+		t.Errorf("LongPauseFlags of %s = %v, want %v", kcm, got.LongPauseFlags, want)
+	}
+	got, err = view.Get(ctx, "etcd")
+	if err != nil {
+		t.Fatalf("Get etcd: %v", err)
+	}
+	if got.LongPauseFlags != nil {
+		t.Errorf("LongPauseFlags of etcd = %v, want nil (etcd does not take part in leader election)", got.LongPauseFlags)
+	}
+}
+
 // TestComponentSettingsViewReturnsUnexpectedErrors は、説明が読めないなどの失敗を隠さずに返すことを確かめる。
 func TestComponentSettingsViewReturnsUnexpectedErrors(t *testing.T) {
 	h := newHarness(t)
@@ -104,14 +141,14 @@ func TestComponentSettingsViewReturnsUnexpectedErrors(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 	boom := errors.New("boom")
-	view, err := usecase.NewComponentSettingsView(h.cluster, flagdocfake.New(), featuregatefake.New(), failingLoaded{err: boom})
+	view, err := usecase.NewComponentSettingsView(h.cluster, h.catalog, flagdocfake.New(), featuregatefake.New(), failingLoaded{err: boom})
 	if err != nil {
 		t.Fatalf("NewComponentSettingsView: %v", err)
 	}
 	if _, err := view.Get(ctx, kcm); !errors.Is(err, boom) {
 		t.Errorf("Get with a failing supervisor: got %v, want %v", err, boom)
 	}
-	if _, err := usecase.NewComponentSettingsView(h.cluster, nil, featuregatefake.New(), h.runtime); err == nil {
+	if _, err := usecase.NewComponentSettingsView(h.cluster, h.catalog, nil, featuregatefake.New(), h.runtime); err == nil {
 		t.Errorf("NewComponentSettingsView without flags: got nil error")
 	}
 }

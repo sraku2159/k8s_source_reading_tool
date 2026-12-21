@@ -38,6 +38,7 @@ type FeatureGateSetting struct {
 // 起動時に読み込んだ値を合わせて返す。
 type ComponentSettingsView struct {
 	cluster SettingsSource
+	catalog port.ComponentCatalog
 	flags   port.FlagDocSource
 	gates   port.FeatureGateSource
 	loaded  LoadedSettingsSource
@@ -57,11 +58,11 @@ type LoadedSettingsSource interface {
 var _ SettingsSource = (*Cluster)(nil)
 
 // NewComponentSettingsView は ComponentSettingsView を返す。入力に欠けがあれば error を返す。
-func NewComponentSettingsView(cluster SettingsSource, flags port.FlagDocSource, gates port.FeatureGateSource, loaded LoadedSettingsSource) (*ComponentSettingsView, error) {
-	if cluster == nil || flags == nil || gates == nil || loaded == nil {
-		return nil, errors.New("component settings view: cluster, flags, gates and loaded are required")
+func NewComponentSettingsView(cluster SettingsSource, catalog port.ComponentCatalog, flags port.FlagDocSource, gates port.FeatureGateSource, loaded LoadedSettingsSource) (*ComponentSettingsView, error) {
+	if cluster == nil || catalog == nil || flags == nil || gates == nil || loaded == nil {
+		return nil, errors.New("component settings view: cluster, catalog, flags, gates and loaded are required")
 	}
-	return &ComponentSettingsView{cluster: cluster, flags: flags, gates: gates, loaded: loaded}, nil
+	return &ComponentSettingsView{cluster: cluster, catalog: catalog, flags: flags, gates: gates, loaded: loaded}, nil
 }
 
 // ComponentSettingsReport は、1つのコンポーネントの設定値と feature gate の一覧。
@@ -73,6 +74,9 @@ type ComponentSettingsReport struct {
 	// Running は、コンポーネントが動いていて、起動時に読み込んだ値が分かったかどうか。false なら、
 	// どの行の Loaded も nil。
 	Running bool
+	// LongPauseFlags は、Delve のブレークポイントで長く止めたいときに入れる設定値
+	// （domain.LeaderElection.LongPauseFlags のうち、Flags にある名前だけ）。なければ nil。
+	LongPauseFlags map[string]string
 }
 
 // Get は、name の設定値と feature gate を返す。まだビルドしていなければ domain.ErrNotReady を返す
@@ -95,12 +99,35 @@ func (v *ComponentSettingsView) Get(ctx context.Context, name domain.ComponentNa
 	if err != nil {
 		return ComponentSettingsReport{}, err
 	}
+	def, err := v.catalog.Get(ctx, name)
+	if err != nil {
+		return ComponentSettingsReport{}, fmt.Errorf("settings of %s: %w", name, err)
+	}
 	configured := v.cluster.ComponentSettings(name)
 	return ComponentSettingsReport{
-		Flags:        flagSettings(docs, configured, loaded),
-		FeatureGates: featureGateSettings(gates, configured, loaded),
-		Running:      running,
+		Flags:          flagSettings(docs, configured, loaded),
+		FeatureGates:   featureGateSettings(gates, configured, loaded),
+		Running:        running,
+		LongPauseFlags: longPauseFlags(def.LeaderElection, docs),
 	}, nil
+}
+
+// longPauseFlags は、le の長く止めるときの設定値のうち、参照先の --help にある名前だけを返す（ない名前は、
+// 設定のページで入れられないため）。leader election に加わらないか、1つも残らなければ nil。
+func longPauseFlags(le *domain.LeaderElection, docs []domain.FlagDoc) map[string]string {
+	if le == nil {
+		return nil
+	}
+	var out map[string]string
+	for _, d := range docs {
+		if v, ok := le.LongPauseFlags[d.Name]; ok {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[d.Name] = v
+		}
+	}
+	return out
 }
 
 func (v *ComponentSettingsView) source(name domain.ComponentName) (domain.ResolvedSource, error) {

@@ -46,6 +46,8 @@ type ComponentDefinition struct {
 //     起動し直したプロセスは古い Lease の期限が切れるまで待つ（リースの期間を延ばす案B では最大で期間いっぱい）。
 //   - Delve で止めているあいだにリーダーを失って自分で終わったら（LostLog を含むログと終了コード1）、起動し直して
 //     トレースにマーク（RestartMark）を残す（案C）。
+//   - Delve で長く止めたい人のために、リースの期間を延ばす設定値（LongPauseFlags）を、設定のページから1回で
+//     入れられるようにする（案B）。デフォルトの設定は変えない。
 type LeaderElection struct {
 	// Lease は、コンポーネントがリーダーを取るのに使う Lease。
 	Lease LeaseRef
@@ -53,6 +55,9 @@ type LeaderElection struct {
 	// ログの行に含まれるかで見分ける（例: kube-scheduler の "Leaderelection lost"、kube-controller-manager の
 	// "leaderelection lost/stopped" は、どちらも "leaderelection lost" で見分けられる）。
 	LostLog string
+	// LongPauseFlags は、Delve のブレークポイントで長く止めたいときに入れる設定値（設定値の名前から値へ。名前は
+	// "--" を付けない）。例: leader-elect-lease-duration に 3600s。なければ nil（設定のページにボタンを出さない）。
+	LongPauseFlags map[string]string
 }
 
 // LeaseRef は、kube-apiserver の Lease（coordination.k8s.io）の場所。
@@ -124,6 +129,11 @@ func ValidateCatalog(defs []ComponentDefinition) error {
 			}
 			if le.LostLog == "" {
 				return fmt.Errorf("component %q: leader election needs the log line printed when leadership is lost", d.Name)
+			}
+			for name, value := range le.LongPauseFlags {
+				if name == "" || strings.HasPrefix(name, "-") || value == "" {
+					return fmt.Errorf("component %q: long pause flag %q=%q needs a name without dashes and a value: %w", d.Name, name, value, ErrInvalidArgument)
+				}
 			}
 		}
 	}

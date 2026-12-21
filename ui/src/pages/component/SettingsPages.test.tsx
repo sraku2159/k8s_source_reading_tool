@@ -207,6 +207,46 @@ describe("ComponentSettingsPage", () => {
     );
   });
 
+  it("shows what the long pause button puts in, and rebuilds with those values", async () => {
+    const lease = { name: "leader-elect-lease-duration", type: "duration", default: "15s", section: "Leader-election" };
+    const renew = { name: "leader-elect-renew-deadline", type: "duration", default: "10s", section: "Leader-election" };
+    const server = fakeServer(
+      settings({
+        flags: [...settings().flags, lease, renew],
+        longPauseFlags: { "leader-elect-lease-duration": "3600s", "leader-elect-renew-deadline": "3000s" },
+      }),
+    );
+    renderAt(routes, "/components/kube-apiserver", server.transport);
+    const panel = within(await screen.findByRole("alert", { name: "ブレークポイントで長く止めるとき" }));
+    // 押す前に、どのフラグにどの値を入れるかと、なぜ要るかが見える。
+    expect(panel.getByText(/リーダーを失って終わります/)).toBeTruthy();
+    const items = panel.getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toEqual([
+      "--leader-elect-lease-duration: デフォルト値 15s → 3600s",
+      "--leader-elect-renew-deadline: デフォルト値 10s → 3000s",
+    ]);
+    fireEvent.click(panel.getByRole("button", { name: "リースの期間を延ばす値を入れる" }));
+    // 入力に入るだけで、ビルドし直すまでは送らない。
+    expect(server.requests).toHaveLength(0);
+    expect(
+      (screen.getByRole("textbox", { name: "--leader-elect-lease-duration の値" }) as HTMLInputElement).value,
+    ).toBe("3600s");
+    fireEvent.click(screen.getByRole("button", { name: "ビルドし直す" }));
+    await vi.waitFor(() => expect(server.requests).toHaveLength(1));
+    expect(server.requests[0].settings?.flags).toEqual({
+      v: "2",
+      profiling: "false",
+      "leader-elect-lease-duration": "3600s",
+      "leader-elect-renew-deadline": "3000s",
+    });
+  });
+
+  it("shows no long pause button when the component has no such values", async () => {
+    renderAt(routes, "/components/kube-apiserver", fakeServer(settings()).transport);
+    await screen.findByRole("textbox", { name: "--v の値" });
+    expect(screen.queryByRole("alert", { name: "ブレークポイントで長く止めるとき" })).toBeNull();
+  });
+
   it("shows why the rebuild failed and keeps the changes", async () => {
     const server = fakeServer(settings());
     renderAt(routes, "/components/kube-apiserver", server.transport);

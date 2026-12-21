@@ -423,6 +423,9 @@ message GetComponentSettingsResponse {
   // running は、コンポーネントが動いていて、起動時に読み込んだ値が分かったかどうか。false なら、どの行も
   // loaded を持たない。
   bool running = 3;
+  // long_pause_flags は、Delve のブレークポイントで長く止めたいときに入れる設定値（設定値の名前から値へ）。
+  // leader election に加わるコンポーネントで、flags にある名前だけを持つ。なければ空。
+  map<string, string> long_pause_flags = 4;
 }
 
 // FlagSetting は、設定値の1つ（usecase.FlagSetting）。

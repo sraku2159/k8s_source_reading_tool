@@ -28,6 +28,10 @@
 # leaderElection の lostLog は、リーダーを失って終わるときのログ（kube-controller-manager の v1.36 は
 # "leaderelection lost/stopped"、kube-scheduler は "Leaderelection lost"）をどちらも大文字と小文字を区別せずに
 # 見分けられる文にする（docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」）。
+# longPauseFlags は、Delve のブレークポイントで長く止めたいときに設定のページから1回で入れる値（0005 の案B）。
+# 0005 で試した値で、リースの更新の期限（renew deadline）の 3000秒より短く止めるかぎり、リーダーを失わない。
+# lease duration は renew deadline より長く、renew deadline は retry period の1.2倍より長くする（client-go の
+# leaderelection.go の NewLeaderElector が確かめる）。
 #
 # 共通の値:
 #   - etcd につなぐ URL は http://{{host:etcd}}:2379（hack/lib/etcd.sh の ETCD_HOST と ETCD_PORT）。
@@ -137,6 +141,10 @@ components:
     leaderElection:
       lease: {namespace: kube-system, name: kube-controller-manager}
       lostLog: leaderelection lost
+      longPauseFlags:
+        leader-elect-lease-duration: 3600s
+        leader-elect-renew-deadline: 3000s
+        leader-elect-retry-period: 2s
 
   - name: kube-scheduler
     source: kubernetes
@@ -167,6 +175,10 @@ components:
     leaderElection:
       lease: {namespace: kube-system, name: kube-scheduler}
       lostLog: leaderelection lost
+      longPauseFlags:
+        leader-elect-lease-duration: 3600s
+        leader-elect-renew-deadline: 3000s
+        leader-elect-retry-period: 2s
 
   # kube-proxy は、Node を模擬する箱で動かす（docs/decisions/0024-pod-sandbox-and-node-runtime.md）。local-up-cluster.sh
   # は kube-proxy を設定ファイルで起動するが、ここでは同じ値を引数で渡す（kube-scheduler と同じく --kubeconfig で接続先を

@@ -217,9 +217,12 @@ type LeaderElection struct {
 	Lease *LeaseRef `protobuf:"bytes,1,opt,name=lease,proto3" json:"lease,omitempty"`
 	// lost_log は、リーダーを失って終わるときに、動いているあいだのログに出る文。大文字と小文字を区別せずに、
 	// ログの行に含まれるかで見分ける。
-	LostLog       string `protobuf:"bytes,2,opt,name=lost_log,json=lostLog,proto3" json:"lost_log,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	LostLog string `protobuf:"bytes,2,opt,name=lost_log,json=lostLog,proto3" json:"lost_log,omitempty"`
+	// long_pause_flags は、Delve のブレークポイントで長く止めたいときに入れる設定値（設定値の名前から値へ。名前は
+	// "--" を付けない）。設定のページに、これらの値を入れるボタンを出す（0005 の案B）。デフォルトの設定は変えない。
+	LongPauseFlags map[string]string `protobuf:"bytes,3,rep,name=long_pause_flags,json=longPauseFlags,proto3" json:"long_pause_flags,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *LeaderElection) Reset() {
@@ -264,6 +267,13 @@ func (x *LeaderElection) GetLostLog() string {
 		return x.LostLog
 	}
 	return ""
+}
+
+func (x *LeaderElection) GetLongPauseFlags() map[string]string {
+	if x != nil {
+		return x.LongPauseFlags
+	}
+	return nil
 }
 
 // LeaseRef は、kube-apiserver の Lease（coordination.k8s.io）の場所。
@@ -480,10 +490,14 @@ const file_catalog_v1_component_proto_rawDesc = "" +
 	"\vconnections\x18\t \x03(\v2'.kaidoku.catalog.v1.ComponentConnectionR\vconnections\x12\x1b\n" +
 	"\tprobe_set\x18\n" +
 	" \x01(\tR\bprobeSet\x12K\n" +
-	"\x0fleader_election\x18\v \x01(\v2\".kaidoku.catalog.v1.LeaderElectionR\x0eleaderElection\"_\n" +
+	"\x0fleader_election\x18\v \x01(\v2\".kaidoku.catalog.v1.LeaderElectionR\x0eleaderElection\"\x84\x02\n" +
 	"\x0eLeaderElection\x122\n" +
 	"\x05lease\x18\x01 \x01(\v2\x1c.kaidoku.catalog.v1.LeaseRefR\x05lease\x12\x19\n" +
-	"\blost_log\x18\x02 \x01(\tR\alostLog\"<\n" +
+	"\blost_log\x18\x02 \x01(\tR\alostLog\x12`\n" +
+	"\x10long_pause_flags\x18\x03 \x03(\v26.kaidoku.catalog.v1.LeaderElection.LongPauseFlagsEntryR\x0elongPauseFlags\x1aA\n" +
+	"\x13LongPauseFlagsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"<\n" +
 	"\bLeaseRef\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"\xc5\x01\n" +
@@ -512,7 +526,7 @@ func file_catalog_v1_component_proto_rawDescGZIP() []byte {
 	return file_catalog_v1_component_proto_rawDescData
 }
 
-var file_catalog_v1_component_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_catalog_v1_component_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_catalog_v1_component_proto_goTypes = []any{
 	(*ComponentCatalog)(nil),    // 0: kaidoku.catalog.v1.ComponentCatalog
 	(*ComponentDefinition)(nil), // 1: kaidoku.catalog.v1.ComponentDefinition
@@ -520,6 +534,7 @@ var file_catalog_v1_component_proto_goTypes = []any{
 	(*LeaseRef)(nil),            // 3: kaidoku.catalog.v1.LeaseRef
 	(*CertificateRequest)(nil),  // 4: kaidoku.catalog.v1.CertificateRequest
 	(*ComponentConnection)(nil), // 5: kaidoku.catalog.v1.ComponentConnection
+	nil,                         // 6: kaidoku.catalog.v1.LeaderElection.LongPauseFlagsEntry
 }
 var file_catalog_v1_component_proto_depIdxs = []int32{
 	1, // 0: kaidoku.catalog.v1.ComponentCatalog.components:type_name -> kaidoku.catalog.v1.ComponentDefinition
@@ -527,11 +542,12 @@ var file_catalog_v1_component_proto_depIdxs = []int32{
 	5, // 2: kaidoku.catalog.v1.ComponentDefinition.connections:type_name -> kaidoku.catalog.v1.ComponentConnection
 	2, // 3: kaidoku.catalog.v1.ComponentDefinition.leader_election:type_name -> kaidoku.catalog.v1.LeaderElection
 	3, // 4: kaidoku.catalog.v1.LeaderElection.lease:type_name -> kaidoku.catalog.v1.LeaseRef
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	6, // 5: kaidoku.catalog.v1.LeaderElection.long_pause_flags:type_name -> kaidoku.catalog.v1.LeaderElection.LongPauseFlagsEntry
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_catalog_v1_component_proto_init() }
@@ -545,7 +561,7 @@ func file_catalog_v1_component_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_catalog_v1_component_proto_rawDesc), len(file_catalog_v1_component_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -62,8 +62,9 @@ func ControlPlane() []domain.ComponentDefinition {
 			Connections: []domain.Connection{{To: "kube-apiserver", Label: "watch"}},
 			ProbeSet:    "kube-controller-manager",
 			LeaderElection: &domain.LeaderElection{
-				Lease:   domain.LeaseRef{Namespace: "kube-system", Name: "kube-controller-manager"},
-				LostLog: "leaderelection lost",
+				Lease:          domain.LeaseRef{Namespace: "kube-system", Name: "kube-controller-manager"},
+				LostLog:        "leaderelection lost",
+				LongPauseFlags: longPauseFlags(),
 			},
 		},
 		{
@@ -76,8 +77,9 @@ func ControlPlane() []domain.ComponentDefinition {
 			Connections: []domain.Connection{{To: "kube-apiserver", Label: "watch"}},
 			ProbeSet:    "kube-scheduler",
 			LeaderElection: &domain.LeaderElection{
-				Lease:   domain.LeaseRef{Namespace: "kube-system", Name: "kube-scheduler"},
-				LostLog: "leaderelection lost",
+				Lease:          domain.LeaseRef{Namespace: "kube-system", Name: "kube-scheduler"},
+				LostLog:        "leaderelection lost",
+				LongPauseFlags: longPauseFlags(),
 			},
 		},
 	}
@@ -96,4 +98,13 @@ func (c *Catalog) Get(_ context.Context, name domain.ComponentName) (domain.Comp
 		}
 	}
 	return domain.ComponentDefinition{}, fmt.Errorf("fake catalog: component %q: %w", name, domain.ErrNotFound)
+}
+
+// longPauseFlags は、組み込みの定義（componentcatalog/builtin）と同じ、長く止めるときの設定値。
+func longPauseFlags() map[string]string {
+	return map[string]string{
+		"leader-elect-lease-duration": "3600s",
+		"leader-elect-renew-deadline": "3000s",
+		"leader-elect-retry-period":   "2s",
+	}
 }
