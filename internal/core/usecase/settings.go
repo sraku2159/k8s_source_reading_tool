@@ -178,14 +178,15 @@ func (v *ComponentSettingsView) forwardDefinitions(ctx context.Context, build do
 	if len(ver.Files) == 0 {
 		return gates, nil
 	}
-	forward := newPositionForwarder(v.browser, build.Resolved, ver)
+	// 定義は features.go などの数ファイルに集まるので、ファイルごとの LineMap を1回だけ作る。
+	lines := editedLineMaps{browser: v.browser, src: build.Resolved, ver: ver}
 	out := make([]domain.FeatureGate, len(gates))
 	for i, g := range gates {
 		out[i] = g
 		if g.Definition == (domain.Position{}) {
 			continue
 		}
-		def, _, err := forward(ctx, g.Definition)
+		def, _, err := lines.forwardPosition(ctx, g.Definition)
 		if err != nil {
 			return nil, fmt.Errorf("definition of feature gate %s: %w", g.Name, err)
 		}
