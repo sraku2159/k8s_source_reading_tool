@@ -34,4 +34,9 @@ type TraceStore interface {
 	List(ctx context.Context, filter domain.TraceFilter) ([]domain.TraceSummary, error)
 	// LoadValues はステップの値を返す。知らないトレースやステップには domain.ErrNotFound を返す。
 	LoadValues(ctx context.Context, id domain.TraceID, step domain.StepID) (domain.StepValues, error)
+	// Delete はトレースを、ステップ、値、マークと一緒に消す（docs/decisions/0029-source-edit-versions.md の「古い版の
+	// トレースを消す決まり」）。消したトレースは Get、List、LoadValues に出ず、開き直しても戻らない。記録の途中のトレースも
+	// 消せ、消したあとの Append と Finish は domain.ErrNotFound を返す。知らない ID には domain.ErrNotFound を返す。
+	// マークが指すスナップショット（関数の入口で取ったものを含む）は消さない（消すのは呼ぶ側）。
+	Delete(ctx context.Context, id domain.TraceID) error
 }

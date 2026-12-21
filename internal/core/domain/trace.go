@@ -3,6 +3,7 @@ package domain
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"time"
 )
 
@@ -189,6 +190,9 @@ type TraceSummary struct {
 	FinishedAt time.Time
 	StepCount  int
 	Finished   bool
+	// Edits は TraceHeader.Edits の写し（docs/decisions/0029-source-edit-versions.md）。どの版で動いたトレースかを、
+	// ステップを読まずに一覧から引くのに使う。
+	Edits map[ComponentName]EditVersionID
 }
 
 // TraceFilter はトレースの一覧の絞り込み。ゼロ値の項目は絞り込みに使わない。
@@ -220,6 +224,7 @@ func (t Trace) Summarize() TraceSummary {
 		Commit:    t.Header.Source.Commit,
 		StartedAt: t.Header.StartedAt,
 		StepCount: len(t.Steps),
+		Edits:     maps.Clone(t.Header.Edits),
 	}
 	if t.Result != nil {
 		s.Finished = true

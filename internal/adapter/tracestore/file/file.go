@@ -16,6 +16,7 @@
 //	    losses.jsonl     1行に1つの domain.TraceLoss。AppendLoss のたびに末尾に足す（版 5 から。版 4 までは、捨てた数を
 //	                     steps.jsonl に捨てた数のステップとして書いていたので、読むときに domain.Trace.Losses に移す）
 //	    result.json      domain.TraceResult。Finish のときに1回だけ書く。このファイルがあれば完了している
+//	  .deleting-<トレースの ID>-<乱数>/  Delete が消している途中のトレース。一覧に出ない（delete.go）
 //
 // 中身は api/trace/v1/trace.proto のメッセージを protobuf の JSON の形（protojson）で書く（版 5、
 // docs/decisions/0012-portable-formats.md の決めたこと5）。ほかの言語でも、この定義から読める。
@@ -110,6 +111,7 @@ func New(root string) (*Store, error) {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, fmt.Errorf("file trace store: create root: %w", err)
 	}
+	removeLeftovers(root)
 	return &Store{root: root, now: time.Now}, nil
 }
 
@@ -247,8 +249,19 @@ func (s *Store) lockForWrite(ctx context.Context, id domain.TraceID) (unlock fun
 		return nil, fmt.Errorf("file trace store: trace %q: written in format version %d, which is read-only: %w", id, m.Version, domain.ErrTraceFinished)
 	}
 	unlock, err = lockFile(filepath.Join(s.dir(id), metaFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("file trace store: trace %q: %w", id, domain.ErrNotFound)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("file trace store: trace %q: lock: %w", id, err)
+	}
+	// ロックを待つあいだに Delete がディレクトリを移していれば、開いた meta.json は移った先のもの。
+	if _, err := os.Stat(filepath.Join(s.dir(id), metaFile)); err != nil {
+		unlock()
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("file trace store: trace %q: %w", id, domain.ErrNotFound)
+		}
+		return nil, fmt.Errorf("file trace store: trace %q: %w", id, err)
 	}
 	done, err := s.finished(id)
 	if err == nil && done {
