@@ -183,6 +183,8 @@ func (c *Cluster) lock(ctx context.Context) (func(), error) {
 // ビルドしてから依存の順に起動する。用意したソースを、定義の依存の順（domain.SourceOrder）に返す。
 //
 // pins は、ソースの名前ごとの参照先の指定（決め方が「指定」）。指定のないソースは定義のデフォルトに従う。
+// 指定の場所（SourceSpec.Location）が空なら、定義のデフォルトの場所を補う（参照先のタグだけを変える指定。
+// 画面はリポジトリの場所を知らずにタグだけを渡せる）。補う場所もなければ domain.ErrInvalidArgument を返す。
 // デフォルトが依存に従う規則（domain.DependencyRule）なら、依存元のソースコードから依存の情報を読み、その版を参照先にする。
 // 指定したソースでも、定義に依存の規則があれば依存の情報を読み、依存に従ったときのコミットと比べた結果を
 // domain.DependencyEvidence に残す（読めなくても Start は続ける）。定義にないソースの指定には domain.ErrNotFound を、

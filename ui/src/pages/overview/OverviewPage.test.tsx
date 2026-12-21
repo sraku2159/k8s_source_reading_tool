@@ -2,7 +2,7 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { ComponentSchema } from "../../gen/ui/v1/ui_pb";
+import type { ComponentSchema, StartClusterRequest } from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
 import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { renderAt } from "../../testing/routeContract";
@@ -299,6 +299,41 @@ describe("OverviewPage cluster controls", () => {
       await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
     }
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("starts the cluster from the Kubernetes version that was typed", async () => {
+    const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
+    open({ startCluster });
+    const input = await screen.findByRole("textbox", { name: "Kubernetes のバージョン" });
+    fireEvent.change(input, { target: { value: "v1.35.0" } });
+    expect(screen.getByRole("alert", { name: "行の観測についての案内" }).textContent).toContain(
+      "v1.36.0 と v1.37.0 以外",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "クラスタを起動" }));
+    await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
+    expect(startCluster.mock.calls[0]?.[0].pins.kubernetes?.ref).toBe("v1.35.0");
+    expect(startCluster.mock.calls[0]?.[0].pins.kubernetes?.location).toBe("");
+  });
+
+  it("shows the last started version and starts with the default when the input is cleared", async () => {
+    const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
+    open({
+      startCluster,
+      listSources: () => ({
+        sources: [
+          {
+            component: "kube-apiserver",
+            source: { name: "kubernetes", build: { resolved: { spec: { ref: "v1.37.0" } } } },
+          },
+        ],
+      }),
+    });
+    const input = await screen.findByDisplayValue("v1.37.0");
+    expect(screen.queryByRole("alert", { name: "行の観測についての案内" })).toBeNull();
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "クラスタを起動" }));
+    await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
+    expect(startCluster.mock.calls[0]?.[0].pins).toEqual({});
   });
 
   it("says another operation is running when the API aborts", async () => {

@@ -326,6 +326,26 @@ func TestStartReusesTheBuildWhenTheBinaryIsGone(t *testing.T) {
 	h.expectAll(ctx, domain.StateRunning)
 }
 
+// TestStartFillsDefaultLocationForRefOnlyPin は、場所を書かずにタグだけを指定すると、定義のデフォルトの場所の
+// そのタグからビルドすることを確かめる（起動の画面はタグだけを渡す）。場所もデフォルトもなければ断る。
+func TestStartFillsDefaultLocationForRefOnlyPin(t *testing.T) {
+	h := newHarness(t, withKubernetesDefault(domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}))
+	ctx := testContext(t)
+	src, err := h.start(ctx, domain.SourceSpec{Ref: "v1.37.0"})
+	if err != nil {
+		t.Fatalf("Start with only a tag: %v", err)
+	}
+	if want := (domain.SourceSpec{Location: upstream, Ref: "v1.37.0"}); src.Resolved.Spec != want {
+		t.Errorf("kubernetes was resolved from %+v, want %+v", src.Resolved.Spec, want)
+	}
+	h.expectBuiltFrom(commit137, "1.27.1")
+
+	noDefault := newHarness(t)
+	if _, err := noDefault.start(ctx, domain.SourceSpec{Ref: "v1.37.0"}); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("Start with only a tag and no default location: got %v, want ErrInvalidArgument", err)
+	}
+}
+
 // TestStartRejectsUnknownOrMissingReferences は、定義にないソースの指定と、指定もデフォルトもないソースを断り、
 // 何もビルドしないことを確かめる。
 func TestStartRejectsUnknownOrMissingReferences(t *testing.T) {
