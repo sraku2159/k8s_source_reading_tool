@@ -84,11 +84,11 @@ function DefinitionLinks({ component, links }: { component: string; links: Defin
   }
   return (
     <Stack gap="xs">
-      {links.length > 1 ? (
-        <Text size="xs" c="dimmed">
-          候補が {links.length} 件あります。確からしい順に並べています。
-        </Text>
-      ) : null}
+      <Text size="xs" c="dimmed">
+        {component}{" "}
+        を最後にビルドしたときの参照先のソースで、定義した箇所を探した結果です。押すと、そのファイルをソースコードのページで開きます。
+        {links.length > 1 ? ` 候補が ${links.length} 件あります。確からしい順に並べています。` : ""}
+      </Text>
       <Box component="ul" m={0} p={0} style={{ listStyle: "none" }}>
         {links.map((l) => (
           <Box component="li" key={`${l.path}:${l.line}`} py={2}>

@@ -452,7 +452,11 @@ describe("filtering and the detail of the settings", () => {
     expect(first.getAttribute("href")).toBe(
       "/components/kube-apiserver/code?dir=staging%2Fsrc%2Fk8s.io%2Fapiserver%2Fpkg%2Fserver%2Foptions&file=staging%2Fsrc%2Fk8s.io%2Fapiserver%2Fpkg%2Fserver%2Foptions%2Ffeature.go&line=64",
     );
-    expect(dialog.getByText("候補が 2 件あります。確からしい順に並べています。")).toBeTruthy();
+    expect(
+      dialog.getByText(
+        /^kube-apiserver を最後にビルドしたときの参照先のソースで、定義した箇所を探した結果です。.*候補が 2 件あります。確からしい順に並べています。$/,
+      ),
+    ).toBeTruthy();
   });
 
   it("filters the feature gates and opens one in a dialog", async () => {
