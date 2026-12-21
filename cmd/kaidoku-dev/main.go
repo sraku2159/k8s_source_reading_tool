@@ -41,7 +41,9 @@ func main() {
 type options struct {
 	listen  string
 	workDir string
-	use     map[string]string
+	// traceRetention は、版が使われなくなってから古い版のトレースを消すまでの時間（docs/decisions/0029-source-edit-versions.md）。
+	traceRetention time.Duration
+	use            map[string]string
 	// runtime は、登録された componentruntime の代わりに使う実装（バックエンドの箱の、箱のエージェント越しの実装）。
 	// nil なら use で選ぶ。
 	runtime port.ComponentRuntime
@@ -81,6 +83,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	fs.SetOutput(stderr)
 	fs.StringVar(&opts.listen, "listen", "127.0.0.1:8080", "UI と API を待ち受けるアドレス（localhost のみ）")
 	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（デフォルトはユーザーのキャッシュのディレクトリの下）")
+	fs.DurationVar(&opts.traceRetention, "trace-retention", usecase.DefaultTraceRetention, "版が使われなくなってから、ゴールに結んでいないトレースを消すまでの時間")
 	useFlag(fs, opts.use)
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
@@ -165,7 +168,9 @@ type app struct {
 	keeping <-chan struct{}
 	// watchingLeader は、リーダーを失ったコンポーネントの見張り（usecase.LeaderLoss）が終わると閉じる。ctx が終わると終わる。
 	watchingLeader <-chan struct{}
-	address        string
+	// pruning は、古い版のトレースを消す処理（prunePeriodically）が終わると閉じる。ctx が終わると終わる。
+	pruning <-chan struct{}
+	address string
 	// closers は、終えるときに Close で後始末する実装（子プロセスを動かす ComponentRuntime など）。
 	closers []io.Closer
 }
@@ -184,6 +189,7 @@ func (a *app) wait(log *slog.Logger) {
 	}
 	<-a.keeping
 	<-a.watchingLeader
+	<-a.pruning
 }
 
 // shutdown は、UI と API のサーバーを止める。止めるのに使う時間は5秒まで。
@@ -268,7 +274,17 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	}
 	// 詳しく記録する関数の一覧（#372）。UI で足した・外した一覧を、記録を始めるときに読んでスナップショットを取る。API と記録に同じものを渡す。
 	detailed := usecase.NewDetailedFunctions()
-	recording, probeEditor, err := newRecording(env, opts, cluster, traces, probes, lines, detailed, events, log)
+	goals, err := newGoals(env, opts)
+	if err != nil {
+		return nil, err
+	}
+	// 古い版のトレースを消す（0029 の案2）。起動したときと、記録を終えるたびに消す。
+	retention, err := newTraceRetention(opts, cluster, traces, goals, opts.captures)
+	if err != nil {
+		return nil, err
+	}
+	prune, pruning := prunePeriodically(ctx, retention, log)
+	recording, probeEditor, err := newRecording(env, opts, cluster, traces, probes, lines, detailed, events, log, prune)
 	if err != nil {
 		return nil, err
 	}
@@ -281,10 +297,6 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		probesAPI = probeEditor
 	}
 	watchingLeader, err := watchLeaderLoss(ctx, cluster, catalog, runtime, recording, log)
-	if err != nil {
-		return nil, err
-	}
-	goals, err := newGoals(env, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -397,6 +409,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		relay:          relay,
 		keeping:        keeping,
 		watchingLeader: watchingLeader,
+		pruning:        pruning,
 		address:        ln.Addr().String(),
 		closers:        closers,
 	}, nil

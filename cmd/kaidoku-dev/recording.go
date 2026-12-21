@@ -20,7 +20,8 @@ import (
 // lines は、書き換えた版を重ねてビルドしたプロセスで行の観測を版の行に移す（版の置き場がなければ nil で、移さない）。
 // 詳しく記録する関数の一覧は detailed から記録を始めるときに読み、opts.captures があれば、その関数の入口で
 // プロセスを写す（#372、docs/decisions/0019-detailed-functions.md の案G）。opts.captures が nil なら写さない。
-func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.TraceStore, probes *usecase.ProbeOverrides, lines *usecase.EditedProbeLines, detailed usecase.DetailedFunctionLister, events port.EventPublisher, log *slog.Logger) (httpapi.Recording, *usecase.ProbeEditor, error) {
+// afterStop は、記録を終えるたびに呼ぶ（古い版のトレースを消すきっかけ）。待たずに戻る関数を渡す。
+func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.TraceStore, probes *usecase.ProbeOverrides, lines *usecase.EditedProbeLines, detailed usecase.DetailedFunctionLister, events port.EventPublisher, log *slog.Logger, afterStop func()) (httpapi.Recording, *usecase.ProbeEditor, error) {
 	tracer := opts.tracer
 	if tracer == nil {
 		if _, ok := opts.use[tracers.point]; !ok {
@@ -66,6 +67,7 @@ func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.Tr
 		Recorder: recorder,
 		Targets:  cluster,
 		OnStop: func(r usecase.StopResult) {
+			afterStop()
 			if r.Err != nil {
 				log.Error("finish trace", "trace", r.ID, "reason", r.Reason, "err", r.Err)
 				return
