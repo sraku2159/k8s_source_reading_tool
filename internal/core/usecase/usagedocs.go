@@ -11,7 +11,7 @@ import (
 )
 
 // UsageDocs は、説明パネルの「使い方」のタブのために、kind、feature gate、起動オプションの名前が出てくる公式
-// ドキュメントのページを探して並べる（docs/decisions/0023-goal-driven-reading.md の「3. 説明
+// ドキュメントのページを探して並べ、ページの本文を返す（docs/decisions/0023-goal-driven-reading.md の「3. 説明
 // パネル」と「A. 公式ドキュメントの取り方」、#773）。docs の版は、そのコンポーネントを最後にビルドした参照先の
 // DefaultKubeBinaryVersion（domain.KubeBinaryVersionFile）で決める。
 type UsageDocs struct {
@@ -28,6 +28,8 @@ type UsageDocs struct {
 type usageSite struct {
 	source UsageSource
 	pages  []domain.DocPage
+	byPath map[string]domain.DocPage
+	site   domain.DocSite
 }
 
 // UsageSource は、ページを取ってきた docs の版とブランチ。
@@ -46,6 +48,17 @@ type UsagePages struct {
 	// Name は、探した名前（起動オプションは先頭に -- を付けた形）。
 	Name  string
 	Pages []domain.DocMatch
+}
+
+// UsagePage は、1ページの本文。
+type UsagePage struct {
+	Source UsageSource
+	Path   string
+	Title  string
+	// Markdown は、ショートコードと HTML を直した本文（domain.DocSite.DocMarkdown）。
+	Markdown string
+	// Link は、docs のリポジトリでそのファイルを開く URL。作れなければ空。
+	Link string
 }
 
 // NewUsageDocs は UsageDocs を返す。入力に欠けがあれば error を返す。
@@ -84,6 +97,24 @@ func (u *UsageDocs) Flag(ctx context.Context, component domain.ComponentName, na
 		return UsagePages{}, fmt.Errorf("usage docs: %w", err)
 	}
 	return u.search(ctx, component, q)
+}
+
+// Page は、版 version の docs のページ path の本文を返す。path は UsagePages.Pages の Path か、本文の中の
+// domain.DocLinkScheme のリンク先。docs にないページには domain.ErrNotFound を返す。
+func (u *UsageDocs) Page(ctx context.Context, version domain.KubeVersion, path string) (UsagePage, error) {
+	s, err := u.load(ctx, version)
+	if err != nil {
+		return UsagePage{}, err
+	}
+	p, ok := s.byPath[path]
+	if !ok {
+		return UsagePage{}, fmt.Errorf("usage docs: page %q in %s: %w", path, s.source.Branch, domain.ErrNotFound)
+	}
+	out := UsagePage{Source: s.source, Path: p.Path, Title: p.Title, Markdown: s.site.DocMarkdown(p)}
+	if s.source.RemoteURL != "" {
+		out.Link = s.source.RemoteURL + "/blob/" + s.source.Commit + "/" + p.Path
+	}
+	return out, nil
 }
 
 func (u *UsageDocs) search(ctx context.Context, component domain.ComponentName, q domain.DocQuery) (UsagePages, error) {
@@ -129,9 +160,12 @@ func (u *UsageDocs) load(ctx context.Context, version domain.KubeVersion) (*usag
 	s := &usageSite{
 		source: UsageSource{Version: docs.Version, Branch: docs.Branch, Commit: docs.Commit, RemoteURL: docs.RemoteURL},
 		pages:  make([]domain.DocPage, len(docs.Pages)),
+		byPath: make(map[string]domain.DocPage, len(docs.Pages)),
+		site:   domain.NewDocSite(docs),
 	}
 	for i, f := range docs.Pages {
 		s.pages[i] = domain.ParseDocPage(f)
+		s.byPath[f.Path] = s.pages[i]
 	}
 	u.site = s
 	return s, nil
