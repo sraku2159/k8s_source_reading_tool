@@ -39,7 +39,8 @@ func TestGetComponentSettings(t *testing.T) {
 		},
 		FeatureGates: []usecase.FeatureGateSetting{
 			{Gate: domain.FeatureGate{Name: "AGate", Default: true, Stage: domain.StageBeta, LockToDefault: true,
-				KEP: &domain.KEP{Number: 1234, Title: "A", URL: "https://example.invalid/kep"}}, Enabled: ptr(false), Loaded: ptr(true)},
+				KEP:        &domain.KEP{Number: 1234, Title: "A", URL: "https://example.invalid/kep"},
+				Definition: domain.Position{File: "pkg/features/kube_features.go", Line: 12, Column: 2}}, Enabled: ptr(false), Loaded: ptr(true)},
 			{Gate: domain.FeatureGate{Name: "ZGate", Stage: domain.StageAlpha}},
 		},
 		Running: true,
@@ -63,11 +64,12 @@ func TestGetComponentSettings(t *testing.T) {
 	g := m.GetFeatureGates()[0]
 	if g.GetName() != "AGate" || !g.GetDefault() || g.GetStage() != "beta" || !g.GetLockToDefault() ||
 		g.GetKep().GetNumber() != 1234 || g.GetKep().GetUrl() != "https://example.invalid/kep" ||
-		g.Enabled == nil || g.GetEnabled() || g.Loaded == nil || !g.GetLoaded() {
+		g.Enabled == nil || g.GetEnabled() || g.Loaded == nil || !g.GetLoaded() ||
+		g.GetDefinition().GetPath() != "pkg/features/kube_features.go" || g.GetDefinition().GetLine() != 12 || g.GetDefinition().GetColumn() != 2 {
 		t.Errorf("gate AGate = %v", g)
 	}
-	if z := m.GetFeatureGates()[1]; z.Enabled != nil || z.Loaded != nil || z.GetKep() != nil {
-		t.Errorf("unset gate should carry neither enabled, loaded nor kep: %v", z)
+	if z := m.GetFeatureGates()[1]; z.Enabled != nil || z.Loaded != nil || z.GetKep() != nil || z.GetDefinition() != nil {
+		t.Errorf("unset gate should carry neither enabled, loaded, kep nor definition: %v", z)
 	}
 }
 
