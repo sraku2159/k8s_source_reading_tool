@@ -188,7 +188,8 @@ test("kube-controller-manager で Deployment を処理したステップを開�
   const errors = collectErrors(page);
   const { traceId, stepId, name } = await deploymentSyncStep(request);
   await page.goto(stepUrl(traceId, stepId));
-  await expect(page.getByRole("heading", { name: `ステップ ${stepId}`, exact: true })).toBeVisible();
+  // ステップのページの見出しは「ID <ステップの ID> のステップ」（ui/src/pages/StepPage.tsx）。
+  await expect(page.getByRole("heading", { name: `ID ${stepId} のステップ`, exact: true })).toBeVisible();
   await expect(page.getByLabel("ステップの概要")).toContainText(kcm);
 
   // スタックは呼び出し元から順に並び、最後がこのステップの関数（syncDeployment）。その前に呼び出し元の

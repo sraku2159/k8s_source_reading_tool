@@ -187,7 +187,7 @@ function EditableDrafts({
         {drafts.map((d, i) => (
           <Paper component="li" key={i} withBorder p="xs" radius="md">
             <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
-              <Stack gap={2} style={{ minWidth: 0 }}>
+              <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
                 <Text fw={600}>{d.title}</Text>
                 <Text size="sm">{d.description}</Text>
                 <Text size="xs" c="dimmed">
@@ -198,6 +198,8 @@ function EditableDrafts({
                 leftSection={<Glyph icon={actionIcons.adjust} size="small" />}
                 variant="subtle"
                 size="xs"
+                // 説明が長くても、ボタンを縮めて文字を切らない（縮むのは左の説明の側）。
+                style={{ flexShrink: 0 }}
                 aria-label={`下書き ${i + 1} の範囲を調整する`}
                 onClick={() => setAdjusting(i)}
               >

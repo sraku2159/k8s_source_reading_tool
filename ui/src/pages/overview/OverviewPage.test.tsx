@@ -23,8 +23,16 @@ beforeAll(() => {
       m22 = 1;
     },
   );
+  // 線のラベルの大きさを測る getBBox も jsdom にないので、決まった大きさを返すものを置く。
+  Object.defineProperty(SVGElement.prototype, "getBBox", {
+    configurable: true,
+    value: () => ({ x: 0, y: 0, width: 40, height: 12 }),
+  });
 });
-afterAll(() => vi.unstubAllGlobals());
+afterAll(() => {
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(SVGElement.prototype, "getBBox");
+});
 afterEach(cleanup);
 
 const components: MessageInitShape<typeof ComponentSchema>[] = [
@@ -95,6 +103,40 @@ describe("OverviewPage diagram", () => {
       );
       expect(marks()).toEqual(["etcd", "kube-apiserver", "kube-scheduler"].map((name, i) => [name, want[i]]));
     }
+  });
+
+  // ResizeObserver は何もしないので、ノードは一度も測られない。測らなくても線を描き、ノードの一覧を渡し直しても
+  // （処理の位置が届くたびに渡し直す）線が消えないこと（flow.ts の nodeHandles）を確かめる。
+  it("draws the connections without measuring the nodes and highlights the one the processing passed", async () => {
+    const { feed } = open();
+    await screen.findByLabelText("etcd の状態");
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    const edges = () =>
+      Array.from(document.querySelectorAll(".react-flow__edge"), (e) => [
+        e.getAttribute("data-id"),
+        e.classList.contains("passed"),
+      ]);
+    await vi.waitFor(() =>
+      expect(edges()).toEqual([
+        ["kube-apiserver->etcd", false],
+        ["kube-scheduler->kube-apiserver", false],
+      ]),
+    );
+    act(() => feed.push("current-position", { traceId: "t1", component: "kube-scheduler" }));
+    act(() => feed.push("current-position", { traceId: "t1", component: "kube-apiserver" }));
+    await vi.waitFor(() =>
+      expect(edges()).toEqual([
+        ["kube-apiserver->etcd", false],
+        ["kube-scheduler->kube-apiserver", true],
+      ]),
+    );
+    act(() => feed.push("current-position", { traceId: "t1", component: "etcd" }));
+    await vi.waitFor(() =>
+      expect(edges()).toEqual([
+        ["kube-apiserver->etcd", true],
+        ["kube-scheduler->kube-apiserver", false],
+      ]),
+    );
   });
 
   it("follows the newest trace when traces interleave", async () => {
