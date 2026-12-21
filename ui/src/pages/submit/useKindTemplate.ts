@@ -14,6 +14,7 @@ export type KindTemplate =
 
 /**
  * 種類のテンプレートとスキーマを GetKind で読む。load で読み始め、テンプレートが届いたら onTemplate に渡す。
+ * keepManifest なら、スキーマだけを使い、テンプレートは渡さない（ゴールの YAML を読み込んだあと、フォームを出すため）。
  * 読んでいるあいだに別の種類を選んだら、前の要求はやめる。
  */
 export function useKindTemplate(onTemplate: (template: string) => void) {
@@ -22,14 +23,16 @@ export function useKindTemplate(onTemplate: (template: string) => void) {
   const pending = useRef<AbortController>(null);
   useEffect(() => () => pending.current?.abort(), []);
 
-  const load = (kind: ObjectKind) => {
+  const load = (kind: ObjectKind, { keepManifest = false }: { keepManifest?: boolean } = {}) => {
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
     setTemplate({ state: "loading" });
     objects.getKind({ kind }, { signal: controller.signal }).then(
       (res) => {
-        onTemplate(res.template);
+        if (!keepManifest) {
+          onTemplate(res.template);
+        }
         setTemplate({ state: "loaded", schema: toJsonSchema(res.schema ?? create(FieldSchemaSchema)) });
       },
       (err: unknown) => {

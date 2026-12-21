@@ -1,9 +1,16 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { RecordingFailureReason, RecordingStartFailureSchema } from "../../gen/ui/v1/ui_pb";
+import { ObjectKindSchema, RecordingFailureReason, RecordingStartFailureSchema } from "../../gen/ui/v1/ui_pb";
 import { codeName } from "../../api/failure";
-import { describeFailure, describeRecordingFailure, kindKey, kindLabel, recordingFailures } from "./submit";
+import {
+  describeFailure,
+  describeRecordingFailure,
+  kindKey,
+  kindLabel,
+  kindOfManifest,
+  recordingFailures,
+} from "./submit";
 
 describe("kindKey and kindLabel", () => {
   it("shows only the version for the core group", () => {
@@ -99,5 +106,27 @@ describe("describeRecordingFailure", () => {
   it("leaves out the component when it is unknown", () => {
     const f = create(RecordingStartFailureSchema, { reason: RecordingFailureReason.OTHER });
     expect(describeRecordingFailure(f)).toBe("そのほかの理由です");
+  });
+});
+
+describe("kindOfManifest", () => {
+  const kinds = [
+    { group: "apps", version: "v1", kind: "Deployment" },
+    { group: "", version: "v1", kind: "Pod" },
+    { group: "example.com", version: "v1alpha1", kind: "Widget" },
+  ].map((k) => create(ObjectKindSchema, k));
+
+  it("finds the kind by apiVersion and kind, core ones without a group", () => {
+    expect(kindOfManifest("apiVersion: apps/v1\nkind: Deployment\n", kinds)?.kind).toBe("Deployment");
+    expect(kindOfManifest("apiVersion: v1\nkind: Pod\n", kinds)?.kind).toBe("Pod");
+    expect(kindOfManifest("apiVersion: example.com/v1alpha1\nkind: Widget\n", kinds)?.kind).toBe("Widget");
+  });
+
+  it("finds nothing for an unknown kind, another version, or YAML it cannot read", () => {
+    expect(kindOfManifest("apiVersion: v1\nkind: Secret\n", kinds)).toBeUndefined();
+    expect(kindOfManifest("apiVersion: apps/v2\nkind: Deployment\n", kinds)).toBeUndefined();
+    expect(kindOfManifest("kind: Deployment\n", kinds)).toBeUndefined();
+    expect(kindOfManifest("a: [", kinds)).toBeUndefined();
+    expect(kindOfManifest("- a\n", kinds)).toBeUndefined();
   });
 });
