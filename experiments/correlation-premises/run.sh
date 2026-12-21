@@ -17,11 +17,11 @@ start_base
 start_comp sched plain
 sleep 5
 pid() { cat "$RUN/$1.pid"; }
-etcd_commit=$(git -C "$SRC/etcd" rev-parse HEAD)
-k8s_commit=$(git -C "$SRC/k8s" rev-parse HEAD)
-targets="etcd=$(pid etcd)=$BIN/etcd=$etcd_commit"
-targets="$targets;kube-apiserver=$(pid apiserver)=$BIN/kube-apiserver=$k8s_commit"
-targets="$targets;kube-scheduler=$(pid sched)=$BIN/kube-scheduler=$k8s_commit"
+etcd_src=$SRC/etcd
+k8s_src=$SRC/k8s
+targets="etcd=$(pid etcd)=$BIN/etcd=$etcd_src"
+targets="$targets;kube-apiserver=$(pid apiserver)=$BIN/kube-apiserver=$k8s_src"
+targets="$targets;kube-scheduler=$(pid sched)=$BIN/kube-scheduler=$k8s_src"
 
 rm -f "$out/events.jsonl.ready"
 (cd "$REPO" && KAIDOKU_EXP_TARGETS="$targets" KAIDOKU_EXP_OUT="$out/events.jsonl" KAIDOKU_EXP_DUR="${dur}s" \

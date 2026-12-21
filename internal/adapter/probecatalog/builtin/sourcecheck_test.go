@@ -1,25 +1,25 @@
 //go:build sourcecheck
 
-package builtin_test
+package builtin
 
 // 観測する箇所の関数が参照先のソースに実在し、式が読む変数がその位置で見えることを確かめる。見える変数は、
 // 関数の入口では引数とレシーバ、戻りではそれに名前のある戻り値を足したもの、行ではさらにその行より前で宣言され、
-// その行を囲むスコープにあるローカル変数。行は、宣言したファイルの関数の本体の中にあり、その行のソースが
-// lineAnchors の文字列を含むことも確かめる。同じ関数の入口も観測するときは、行が関数の最初の文でないことも
-// 確かめる（名前のある戻り値のない関数では、入口と最初の文が同じ番地になりえて、Delve は同じ番地に2つを置けない。
-// #88、PR #108）。
+// その行を囲むスコープにあるローカル変数。行の定義は、ProbesFor が参照先のソースから行を探せること（anchor が関数の
+// 本体の中のちょうど1つの行を指すこと）と、その行が宣言したファイルの関数の本体の中にあることも確かめる。同じ関数の
+// 入口も観測するときは、行が関数の最初の文でないことも確かめる（名前のある戻り値のない関数では、入口と最初の文が
+// 同じ番地になりえて、Delve は同じ番地に2つを置けない。#88、PR #108）。
 //
-// 参照先のソースが要るので build tag で分ける。版ごとに、タグを取り出した git のリポジトリを渡して動かす。定義は
-// そのリポジトリの HEAD のコミットで ProbesFor から得るので、行を確かめた版（ProbesFor が行の定義を返す版）の
-// コミットでなければ失敗する。
+// 参照先のソースが要るので build tag で分ける。バージョンごとに、タグを取り出した git のリポジトリを渡して動かす。
+// 定義はそのリポジトリの HEAD のコミットで ProbesFor から得る。
 //
 //	KAIDOKU_K8S_SRC=/path/to/kubernetes@v1.36.0 KAIDOKU_ETCD_SRC=/path/to/etcd@v3.6.8 \
 //	  go test -count=1 -tags sourcecheck ./internal/adapter/probecatalog/builtin/
 //
-// etcd の版は、Kubernetes の build/dependencies.yaml の etcd の版（v1.36.0 は 3.6.8、v1.37.0 は 3.7.0）。
-// Kubernetes の側で読むファイルは pkg/controller、pkg/scheduler、pkg/proxy、pkg/registry/core/pod、staging/src/k8s.io/client-go/util/workqueue、
-// staging/src/k8s.io/apiserver/pkg/storage/etcd3、vendor/go.etcd.io/etcd/client/v3/kubernetes の下だけなので、
-// sparse checkout でよい。式の型（フィールドが実在するか）は確かめない。式の評価は本物の Delve で確かめる。
+// etcd のバージョンは、Kubernetes の build/dependencies.yaml の etcd のバージョン（v1.35.0 は 3.6.6、v1.36.0 は 3.6.8、
+// v1.37.0 は 3.7.0）。Kubernetes の側で読むファイルは pkg/controller、pkg/scheduler、pkg/proxy、pkg/registry/core/pod、
+// staging/src/k8s.io/client-go/util/workqueue、staging/src/k8s.io/apiserver/pkg/storage/etcd3、
+// vendor/go.etcd.io/etcd/client/v3/kubernetes の下だけなので、sparse checkout でよい。式の型（フィールドが実在するか）は
+// 確かめない。式の評価は本物の Delve で確かめる。
 
 import (
 	"context"
@@ -34,7 +34,7 @@ import (
 	"testing"
 
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/builtin"
+	gitbrowser "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcebrowser/git"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -54,28 +54,6 @@ var modulePaths = map[string][][2]string{
 	},
 }
 
-// lineAnchor は、行の定義が指す行のソースに含まれる文字列。before は、その前の行に含まれる文字列（空なら確かめない）。
-type lineAnchor struct{ before, at string }
-
-// lineAnchors は、行の定義ごとの、指す行のソース。実験（0002、0009）で置いた行と同じ文を指していることを確かめる。
-var lineAnchors = map[domain.ProbeID]lineAnchor{
-	"kcm-deployment-add-event":     {at: `logger.V(4).Info("Adding deployment"`},
-	"kcm-deployment-update-event":  {at: `logger.V(4).Info("Updating deployment"`},
-	"kcm-deployment-rs-add-event":  {at: `if rs.DeletionTimestamp != nil {`},
-	"kcm-workqueue-merged":         {at: `if !q.processing.Has(item) {`},
-	"kcm-workqueue-touch":          {at: `q.queue.Touch(item)`},
-	"kcm-workqueue-insert":         {at: `q.dirty.Insert(item)`},
-	"kcm-workqueue-push":           {at: `q.queue.Push(item)`},
-	"kcm-workqueue-requeue":        {at: `q.queue.Push(item)`},
-	"kcm-deployment-sync-got":      {at: `d := deployment.DeepCopy()`},
-	"kcm-replicaset-created":       {before: `createdRS, err := dc.client.AppsV1().ReplicaSets(`, at: `switch {`},
-	"kcm-replicaset-add-event":     {at: `logger.V(4).Info("Adding", "replicaSet"`},
-	"kcm-replicaset-pod-add-event": {at: `if pod.DeletionTimestamp != nil {`},
-	"kcm-replicaset-sync-got":      {at: `rsNeedsSync := rsc.expectations.SatisfiedExpectations(`},
-	"etcd-txn-done":                {at: `return resp.(*pb.TxnResponse), nil`},
-	"etcd-watch-notify":            {before: `for i := range evs {`, at: `events[i] = `},
-}
-
 func TestProbeFunctionsExistInSource(t *testing.T) {
 	roots := map[string]string{"kubernetes": os.Getenv("KAIDOKU_K8S_SRC"), "etcd": os.Getenv("KAIDOKU_ETCD_SRC")}
 	for repo, root := range roots {
@@ -88,13 +66,21 @@ func TestProbeFunctionsExistInSource(t *testing.T) {
 		componentbuiltin.KubeProxy,
 	}
 	lines := map[string]int{}
+	files, err := gitbrowser.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := New(files)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range components {
 		repo := "kubernetes"
 		if c == componentbuiltin.Etcd {
 			repo = "etcd"
 		}
 		root := roots[repo]
-		probes, err := builtin.New().ProbesFor(context.Background(), c, domain.ResolvedSource{Commit: headCommit(t, root)})
+		probes, err := catalog.ProbesFor(context.Background(), c, domain.ResolvedSource{Commit: headCommit(t, root), WorkTree: root})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,10 +99,22 @@ func TestProbeFunctionsExistInSource(t *testing.T) {
 			}
 		}
 	}
-	// 行の定義が1つも返らないのは、渡したソースが行を確かめた版でないとき。
+	// 行の定義は、すべて参照先のソースで行が見つかる。
+	want := map[string]int{}
+	for _, l := range builtinDefinitions().lines {
+		repo := "kubernetes"
+		if l.probe.Component == componentbuiltin.Etcd {
+			repo = "etcd"
+		}
+		want[repo]++
+		src := domain.ResolvedSource{Commit: headCommit(t, roots[repo]), WorkTree: roots[repo]}
+		if pl := catalog.place(context.Background(), src, []lineProbe{l})[0]; pl.err != nil {
+			t.Errorf("%v", pl.err)
+		}
+	}
 	for repo := range roots {
-		if lines[repo] == 0 {
-			t.Errorf("no line probes for the %s source; is it checked out at a version whose lines are known?", repo)
+		if lines[repo] != want[repo] {
+			t.Errorf("%d of the %d line probes are placed in the %s source", lines[repo], want[repo], repo)
 		}
 	}
 }
@@ -133,7 +131,7 @@ func headCommit(t *testing.T, dir string) string {
 // checkProbe は1つの定義を確かめる。withEntry は、同じ関数の入口の定義もあるか。
 func checkProbe(t *testing.T, root, repo string, p domain.Probe, withEntry bool) {
 	t.Helper()
-	pkg, recv, fn := splitSymbol(t, p.Function)
+	pkg, recv, fn := splitPackageSymbol(t, p.Function)
 	dir := packageDir(t, root, repo, pkg)
 	decl, ok := findFunc(t, dir, recv, fn)
 	if !ok {
@@ -151,7 +149,6 @@ func checkProbe(t *testing.T, root, repo string, p domain.Probe, withEntry bool)
 		if l := decl.fset.Position(body.Lbrace).Line; p.Line <= l || p.Line >= decl.fset.Position(body.Rbrace).Line {
 			t.Fatalf("line %d is not in the body of %s", p.Line, p.Function)
 		}
-		checkAnchor(t, decl.file, p)
 		if withEntry && len(body.List) > 0 && decl.fset.Position(body.List[0].Pos()).Line == p.Line {
 			t.Errorf("line %d is the first statement of %s, whose entry is also observed", p.Line, p.Function)
 		}
@@ -170,25 +167,6 @@ func checkProbe(t *testing.T, root, repo string, p domain.Probe, withEntry bool)
 				t.Errorf("expression %q reads %q, which is not visible at the %s of %s %v", e, v, p.Point(), p.Function, visible)
 			}
 		}
-	}
-}
-
-func checkAnchor(t *testing.T, file string, p domain.Probe) {
-	t.Helper()
-	a, ok := lineAnchors[p.ID]
-	if !ok {
-		t.Fatalf("line probe %s has no anchor in lineAnchors", p.ID)
-	}
-	data, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	src := strings.Split(string(data), "\n")
-	if !strings.Contains(src[p.Line-1], a.at) {
-		t.Errorf("%s:%d is %q, want a line with %q", p.File, p.Line, strings.TrimSpace(src[p.Line-1]), a.at)
-	}
-	if a.before != "" && !strings.Contains(src[p.Line-2], a.before) {
-		t.Errorf("%s:%d is %q, want a line with %q", p.File, p.Line-1, strings.TrimSpace(src[p.Line-2]), a.before)
 	}
 }
 
@@ -248,9 +226,9 @@ func localsAt(fset *token.FileSet, fd *ast.FuncDecl, line int) []string {
 	return out
 }
 
-// splitSymbol は、Delve の関数の名前（例: k8s.io/kubernetes/pkg/controller.RealPodControl.createPods、
+// splitPackageSymbol は、Delve の関数の名前（例: k8s.io/kubernetes/pkg/controller.RealPodControl.createPods、
 // k8s.io/client-go/util/workqueue.(*Typed[string]).Add）を、パッケージのパス、レシーバの型の名前、関数の名前に分ける。
-func splitSymbol(t *testing.T, symbol string) (pkg, recv, fn string) {
+func splitPackageSymbol(t *testing.T, symbol string) (pkg, recv, fn string) {
 	t.Helper()
 	slash := strings.LastIndex(symbol, "/")
 	dot := strings.Index(symbol[slash+1:], ".")
@@ -309,7 +287,7 @@ func findFunc(t *testing.T, dir, recv, fn string) (funcDecl, bool) {
 		}
 		for _, d := range f.Decls {
 			fd, ok := d.(*ast.FuncDecl)
-			if !ok || fd.Name.Name != fn || receiverName(fd) != recv {
+			if !ok || fd.Name.Name != fn || receiverTypeName(fd) != recv {
 				continue
 			}
 			decl := funcDecl{fset: fset, file: path, fd: fd}
@@ -324,26 +302,6 @@ func findFunc(t *testing.T, dir, recv, fn string) (funcDecl, bool) {
 		}
 	}
 	return funcDecl{}, false
-}
-
-func receiverName(fd *ast.FuncDecl) string {
-	if fd.Recv == nil || len(fd.Recv.List) == 0 {
-		return ""
-	}
-	typ := fd.Recv.List[0].Type
-	if s, ok := typ.(*ast.StarExpr); ok {
-		typ = s.X
-	}
-	switch v := typ.(type) {
-	case *ast.IndexExpr:
-		typ = v.X
-	case *ast.IndexListExpr:
-		typ = v.X
-	}
-	if id, ok := typ.(*ast.Ident); ok {
-		return id.Name
-	}
-	return ""
 }
 
 func fieldNames(fl *ast.FieldList) []string {

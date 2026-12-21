@@ -30,8 +30,6 @@ const (
 // ProbeCatalog は、観測する箇所のファイルの中身。
 type ProbeCatalog struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// sources は、行を確かめた参照先の版。lines のある定義は、この版の名前で行番号を引く。
-	Sources []*SourceVersion `protobuf:"bytes,1,rep,name=sources,proto3" json:"sources,omitempty"`
 	// probes は、ファイルに書いた順の定義。
 	Probes        []*ProbeDefinition `protobuf:"bytes,2,rep,name=probes,proto3" json:"probes,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -68,73 +66,11 @@ func (*ProbeCatalog) Descriptor() ([]byte, []int) {
 	return file_catalog_v1_probe_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *ProbeCatalog) GetSources() []*SourceVersion {
-	if x != nil {
-		return x.Sources
-	}
-	return nil
-}
-
 func (x *ProbeCatalog) GetProbes() []*ProbeDefinition {
 	if x != nil {
 		return x.Probes
 	}
 	return nil
-}
-
-// SourceVersion は、行を確かめた参照先の版。
-type SourceVersion struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// name は版の名前（例: "kubernetes v1.36.0"）。ProbeDefinition.lines のキーに使う。
-	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// commit は、その版のタグが指すコミット。タグの名前は付け替えられうるので、コミットで見分ける。
-	Commit        string `protobuf:"bytes,2,opt,name=commit,proto3" json:"commit,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SourceVersion) Reset() {
-	*x = SourceVersion{}
-	mi := &file_catalog_v1_probe_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SourceVersion) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SourceVersion) ProtoMessage() {}
-
-func (x *SourceVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_probe_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SourceVersion.ProtoReflect.Descriptor instead.
-func (*SourceVersion) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_probe_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *SourceVersion) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *SourceVersion) GetCommit() string {
-	if x != nil {
-		return x.Commit
-	}
-	return ""
 }
 
 // ProbeDefinition は、1つの観測する箇所。
@@ -146,11 +82,11 @@ type ProbeDefinition struct {
 	Component string `protobuf:"bytes,2,opt,name=component,proto3" json:"component,omitempty"`
 	// function は関数のシンボル。行や戻りを観測するときも、それを含む関数のシンボルにする。
 	Function string `protobuf:"bytes,3,opt,name=function,proto3" json:"function,omitempty"`
-	// file は、関数の中の行を観測するときのファイル（リポジトリからの相対パス）。lines とそろえて書く。
+	// file は、関数の中の行を観測するときのファイル（リポジトリからの相対パス）。anchor とそろえて書く。
 	File string `protobuf:"bytes,4,opt,name=file,proto3" json:"file,omitempty"`
-	// lines は、関数の中の行を観測するときの、版の名前（SourceVersion.name）ごとの行番号（1から数える）。空なら関数の
-	// 入口か戻りを観測し、参照先の版によらず同じ定義になる。空でなければ、参照先がこの中の版のときだけ、その行で返す。
-	Lines map[string]int32 `protobuf:"bytes,5,rep,name=lines,proto3" json:"lines,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	// anchor は、関数の中の行を観測するときの、その行を探す手がかり。参照先のソースの file の function の本体から、
+	// anchor を満たす行を探す。ちょうど1つの行が満たすときだけ、その行で返す。空なら関数の入口か戻りを観測する。
+	Anchor *LineAnchor `protobuf:"bytes,11,opt,name=anchor,proto3" json:"anchor,omitempty"`
 	// return が true なら、関数の戻りを観測する。行と同時には書かない。
 	Return bool `protobuf:"varint,6,opt,name=return,proto3" json:"return,omitempty"`
 	// condition は観測する条件の式（api/expr/v1/grammar.ebnf の Condition）。空なら常に観測する。
@@ -168,7 +104,7 @@ type ProbeDefinition struct {
 
 func (x *ProbeDefinition) Reset() {
 	*x = ProbeDefinition{}
-	mi := &file_catalog_v1_probe_proto_msgTypes[2]
+	mi := &file_catalog_v1_probe_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -180,7 +116,7 @@ func (x *ProbeDefinition) String() string {
 func (*ProbeDefinition) ProtoMessage() {}
 
 func (x *ProbeDefinition) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_probe_proto_msgTypes[2]
+	mi := &file_catalog_v1_probe_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -193,7 +129,7 @@ func (x *ProbeDefinition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeDefinition.ProtoReflect.Descriptor instead.
 func (*ProbeDefinition) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_probe_proto_rawDescGZIP(), []int{2}
+	return file_catalog_v1_probe_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ProbeDefinition) GetId() string {
@@ -224,9 +160,9 @@ func (x *ProbeDefinition) GetFile() string {
 	return ""
 }
 
-func (x *ProbeDefinition) GetLines() map[string]int32 {
+func (x *ProbeDefinition) GetAnchor() *LineAnchor {
 	if x != nil {
-		return x.Lines
+		return x.Anchor
 	}
 	return nil
 }
@@ -262,6 +198,62 @@ func (x *ProbeDefinition) GetStepKind() string {
 func (x *ProbeDefinition) GetDescription() string {
 	if x != nil {
 		return x.Description
+	}
+	return ""
+}
+
+// LineAnchor は、関数の中の行を探す手がかり。行番号の代わりにコードの並びで持つので、関数の外の変更で行がずれた
+// バージョンでも同じ行を指せる。
+type LineAnchor struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// at は、その行に含まれる文字列。空にはしない。
+	At string `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
+	// before は、その前の行に含まれる文字列。空なら確かめない。at だけでは関数の中の行が1つに決まらないときに書く。
+	Before        string `protobuf:"bytes,2,opt,name=before,proto3" json:"before,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LineAnchor) Reset() {
+	*x = LineAnchor{}
+	mi := &file_catalog_v1_probe_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LineAnchor) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LineAnchor) ProtoMessage() {}
+
+func (x *LineAnchor) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_probe_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LineAnchor.ProtoReflect.Descriptor instead.
+func (*LineAnchor) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_probe_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *LineAnchor) GetAt() string {
+	if x != nil {
+		return x.At
+	}
+	return ""
+}
+
+func (x *LineAnchor) GetBefore() string {
+	if x != nil {
+		return x.Before
 	}
 	return ""
 }
@@ -325,29 +317,25 @@ var File_catalog_v1_probe_proto protoreflect.FileDescriptor
 
 const file_catalog_v1_probe_proto_rawDesc = "" +
 	"\n" +
-	"\x16catalog/v1/probe.proto\x12\x12kaidoku.catalog.v1\"\x88\x01\n" +
+	"\x16catalog/v1/probe.proto\x12\x12kaidoku.catalog.v1\"Z\n" +
 	"\fProbeCatalog\x12;\n" +
-	"\asources\x18\x01 \x03(\v2!.kaidoku.catalog.v1.SourceVersionR\asources\x12;\n" +
-	"\x06probes\x18\x02 \x03(\v2#.kaidoku.catalog.v1.ProbeDefinitionR\x06probes\";\n" +
-	"\rSourceVersion\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
-	"\x06commit\x18\x02 \x01(\tR\x06commit\"\xa3\x03\n" +
+	"\x06probes\x18\x02 \x03(\v2#.kaidoku.catalog.v1.ProbeDefinitionR\x06probesJ\x04\b\x01\x10\x02R\asources\"\xe8\x02\n" +
 	"\x0fProbeDefinition\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tcomponent\x18\x02 \x01(\tR\tcomponent\x12\x1a\n" +
 	"\bfunction\x18\x03 \x01(\tR\bfunction\x12\x12\n" +
-	"\x04file\x18\x04 \x01(\tR\x04file\x12D\n" +
-	"\x05lines\x18\x05 \x03(\v2..kaidoku.catalog.v1.ProbeDefinition.LinesEntryR\x05lines\x12\x16\n" +
+	"\x04file\x18\x04 \x01(\tR\x04file\x126\n" +
+	"\x06anchor\x18\v \x01(\v2\x1e.kaidoku.catalog.v1.LineAnchorR\x06anchor\x12\x16\n" +
 	"\x06return\x18\x06 \x01(\bR\x06return\x12\x1c\n" +
 	"\tcondition\x18\a \x01(\tR\tcondition\x12=\n" +
 	"\aextract\x18\b \x03(\v2#.kaidoku.catalog.v1.ProbeExtractionR\aextract\x12\x1b\n" +
 	"\tstep_kind\x18\t \x01(\tR\bstepKind\x12 \n" +
 	"\vdescription\x18\n" +
-	" \x01(\tR\vdescription\x1a8\n" +
+	" \x01(\tR\vdescriptionJ\x04\b\x05\x10\x06R\x05lines\"4\n" +
 	"\n" +
-	"LinesEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"9\n" +
+	"LineAnchor\x12\x0e\n" +
+	"\x02at\x18\x01 \x01(\tR\x02at\x12\x16\n" +
+	"\x06before\x18\x02 \x01(\tR\x06before\"9\n" +
 	"\x0fProbeExtraction\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04expr\x18\x02 \x01(\tR\x04exprB\xde\x01\n" +
@@ -366,24 +354,22 @@ func file_catalog_v1_probe_proto_rawDescGZIP() []byte {
 	return file_catalog_v1_probe_proto_rawDescData
 }
 
-var file_catalog_v1_probe_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_catalog_v1_probe_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_catalog_v1_probe_proto_goTypes = []any{
 	(*ProbeCatalog)(nil),    // 0: kaidoku.catalog.v1.ProbeCatalog
-	(*SourceVersion)(nil),   // 1: kaidoku.catalog.v1.SourceVersion
-	(*ProbeDefinition)(nil), // 2: kaidoku.catalog.v1.ProbeDefinition
+	(*ProbeDefinition)(nil), // 1: kaidoku.catalog.v1.ProbeDefinition
+	(*LineAnchor)(nil),      // 2: kaidoku.catalog.v1.LineAnchor
 	(*ProbeExtraction)(nil), // 3: kaidoku.catalog.v1.ProbeExtraction
-	nil,                     // 4: kaidoku.catalog.v1.ProbeDefinition.LinesEntry
 }
 var file_catalog_v1_probe_proto_depIdxs = []int32{
-	1, // 0: kaidoku.catalog.v1.ProbeCatalog.sources:type_name -> kaidoku.catalog.v1.SourceVersion
-	2, // 1: kaidoku.catalog.v1.ProbeCatalog.probes:type_name -> kaidoku.catalog.v1.ProbeDefinition
-	4, // 2: kaidoku.catalog.v1.ProbeDefinition.lines:type_name -> kaidoku.catalog.v1.ProbeDefinition.LinesEntry
-	3, // 3: kaidoku.catalog.v1.ProbeDefinition.extract:type_name -> kaidoku.catalog.v1.ProbeExtraction
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	1, // 0: kaidoku.catalog.v1.ProbeCatalog.probes:type_name -> kaidoku.catalog.v1.ProbeDefinition
+	2, // 1: kaidoku.catalog.v1.ProbeDefinition.anchor:type_name -> kaidoku.catalog.v1.LineAnchor
+	3, // 2: kaidoku.catalog.v1.ProbeDefinition.extract:type_name -> kaidoku.catalog.v1.ProbeExtraction
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_catalog_v1_probe_proto_init() }
@@ -397,7 +383,7 @@ func file_catalog_v1_probe_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_catalog_v1_probe_proto_rawDesc), len(file_catalog_v1_probe_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

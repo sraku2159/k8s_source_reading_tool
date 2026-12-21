@@ -5,10 +5,12 @@
 // //go:embed で組み込む（docs/decisions/0012-portable-formats.md の移す順番の4、#331）。どの実験のどの案から選んだか、
 // 行をどの版で確かめたかは probes.yaml に書く。
 //
-// 関数の入口と戻りの定義は、参照先（domain.ResolvedSource）によらず同じものを返す。行は参照先の版で変わるので、
-// 行の定義は確かめた版（probes.yaml の sources のコミット）ごとに行番号を持ち、参照先のコミットがそのどれかで、
-// 作業ツリーに書きかけの変更がないときだけ返す。知らない版では行を推測せず、行の定義を返さない（port.ProbeCatalog の
-// 決まり）。関数、行、式が読む変数が参照先のソースに実在することは sourcecheck_test.go（build tag sourcecheck）で確かめる。
+// 関数の入口と戻りの定義は、参照先（domain.ResolvedSource）によらず同じものを返す。行は参照先のバージョンで変わるので、
+// 行の定義は行番号ではなく、関数の本体の中のコードの並び（probes.yaml の anchor）で持ち、参照先のコミットのファイルを
+// FileReader（port.SourceBrowser の ReadFile）で読んで行を探す（#783）。ちょうど1つの行が見つかるときだけ、その行で返す。見つからないとき、
+// 2つ以上見つかるとき、ファイルを読めないとき、作業ツリーに書きかけの変更があるときは、行を推測せず、その行の定義を
+// 返さない（port.ProbeCatalog の決まり）。関数、行、式が読む変数が参照先のソースに実在することは sourcecheck_test.go
+// （build tag sourcecheck）で確かめる。
 //
 // 取り出す値の名前（domain.Extraction.Name）は、関連付けのルール（correlationrule/builtin、#32）との約束。
 // 同じ意味の値には、コンポーネントをまたいで同じ名前を使う（uid、namespace、name、resourceVersion、key、revision など）。
@@ -16,7 +18,10 @@ package builtin
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
+	"sync"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -71,72 +76,158 @@ var ValueClusterIPBytes = []string{
 	"clusterIP10", "clusterIP11", "clusterIP12", "clusterIP13", "clusterIP14", "clusterIP15",
 }
 
-// sourceVersion は、行を確かめた参照先の版の名前（probes.yaml の sources の name）。
-type sourceVersion string
-
-// lineProbe は、関数の中の行を観測する定義。Probe の Line は空にしておき、版ごとの行番号を lines に持つ。
+// lineProbe は、関数の中の行を観測する定義。Probe の Line は空にしておき、行は参照先のソースの中身から探す。
 type lineProbe struct {
 	probe domain.Probe
-	lines map[sourceVersion]int
+	// recv と fn は、Probe.Function のレシーバの型の名前（関数なら空）と関数の名前。
+	recv, fn string
+	anchor   lineAnchor
 }
 
-// at は、版 v での定義を返す。その版の行を持たなければ false を返す。
-func (l lineProbe) at(v sourceVersion) (domain.Probe, bool) {
-	n, ok := l.lines[v]
-	if !ok {
-		return domain.Probe{}, false
+// place は、行の定義のファイルの中身 src から行を探し、その行の定義を返す。探せなければ error を返す。純粋な関数。
+func (l lineProbe) place(src []byte) (domain.Probe, error) {
+	n, err := locateLine(src, l.recv, l.fn, l.anchor)
+	if err != nil {
+		return domain.Probe{}, fmt.Errorf("probe %q: %s: %w", l.probe.ID, l.probe.File, err)
 	}
 	p := l.probe
 	p.Line = n
-	return p, true
+	p.Extract = slices.Clone(p.Extract)
+	return p, nil
 }
 
-// Catalog は port.ProbeCatalog の本物の実装。
+// placedKey は、行を探した結果を覚えるキー。コミットの中身は変わらないので、コミットと定義で決まる。
+type placedKey struct {
+	commit string
+	id     domain.ProbeID
+}
+
+// placement は、行を探した結果。err が nil でなければ、行の定義は返さない。
+type placement struct {
+	probe domain.Probe
+	err   error
+}
+
+// FileReader は、参照先のファイルの中身を読む（port.SourceBrowser の ReadFile。sourcebrowser/git が満たす）。
+// 存在しないファイルには domain.ErrNotFound を包んだ error を返す。
+type FileReader interface {
+	ReadFile(ctx context.Context, src domain.ResolvedSource, path string) ([]byte, error)
+}
+
+var _ FileReader = port.SourceBrowser(nil)
+
+// Catalog は port.ProbeCatalog の本物の実装。複数の goroutine から呼んでよい。
 type Catalog struct {
-	// sources は、行を確かめた版のコミットから版の名前を引く表。
-	sources map[string]sourceVersion
-	probes  map[domain.ComponentName][]domain.Probe
-	lines   map[domain.ComponentName][]lineProbe
+	files  FileReader
+	probes map[domain.ComponentName][]domain.Probe
+	lines  map[domain.ComponentName][]lineProbe
+
+	mu sync.Mutex
+	// placed は、行を探した結果（行の定義の ID ごと）。読めなかったファイルの結果は、あとで読めることがあるので覚えない。
+	placed map[placedKey]placement
 }
 
 var _ port.ProbeCatalog = (*Catalog)(nil)
 
-// New は、組み込みの定義（probes.yaml）を持つ Catalog を返す。
-func New() *Catalog {
+// New は、組み込みの定義（probes.yaml）を持ち、行の定義の行を files で読んだ参照先のソースから探す Catalog を返す。
+// files が nil なら error を返す。
+func New(files FileReader) (*Catalog, error) {
+	if files == nil {
+		return nil, errors.New("builtin probe catalog: a file reader is required")
+	}
 	d := builtinDefinitions()
-	c := &Catalog{sources: d.sources, probes: map[domain.ComponentName][]domain.Probe{}, lines: map[domain.ComponentName][]lineProbe{}}
+	c := &Catalog{
+		files:  files,
+		probes: map[domain.ComponentName][]domain.Probe{},
+		lines:  map[domain.ComponentName][]lineProbe{},
+		placed: map[placedKey]placement{},
+	}
 	for _, p := range d.probes {
 		c.probes[p.Component] = append(c.probes[p.Component], p)
 	}
 	for _, l := range d.lines {
 		c.lines[l.probe.Component] = append(c.lines[l.probe.Component], l)
 	}
-	return c
+	return c, nil
 }
 
-// versionOf は、参照先が行を確かめた版のどれかなら、その版を返す。作業ツリーに書きかけの変更があるときは、
-// 行がずれうるので知らない版として扱う。
-func (c *Catalog) versionOf(src domain.ResolvedSource) (sourceVersion, bool) {
-	if src.Dirty {
-		return "", false
-	}
-	v, ok := c.sources[src.Commit]
-	return v, ok
-}
-
-// ProbesFor は port.ProbeCatalog を満たす。関数の入口と戻りの定義はいつも返し、行の定義は参照先が確かめた版の
-// ときだけ、その版の行で返す（パッケージの doc）。
-func (c *Catalog) ProbesFor(_ context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]domain.Probe, error) {
+// ProbesFor は port.ProbeCatalog を満たす。関数の入口と戻りの定義はいつも返し、行の定義は参照先のソースで行が
+// ちょうど1つ見つかったものだけを、その行で返す（パッケージの doc）。
+func (c *Catalog) ProbesFor(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]domain.Probe, error) {
 	out := clone(c.probes[component])
-	if v, ok := c.versionOf(src); ok {
-		for _, l := range c.lines[component] {
-			if p, ok := l.at(v); ok {
-				p.Extract = slices.Clone(p.Extract)
-				out = append(out, p)
-			}
+	if src.Dirty || src.Commit == "" {
+		return out, nil
+	}
+	for _, pl := range c.place(ctx, src, c.lines[component]) {
+		if pl.err == nil {
+			out = append(out, pl.probe)
 		}
 	}
 	return out, nil
+}
+
+// place は、lines の行を src のソースから探した結果を、lines の順に返す。同じファイルは1回だけ読む。
+func (c *Catalog) place(ctx context.Context, src domain.ResolvedSource, lines []lineProbe) []placement {
+	out := make([]placement, len(lines))
+	files := map[string]fileRead{}
+	for i, l := range lines {
+		key := placedKey{commit: src.Commit, id: l.probe.ID}
+		if pl, ok := c.cached(key); ok {
+			out[i] = pl
+			continue
+		}
+		f, ok := files[l.probe.File]
+		if !ok {
+			f = c.read(ctx, src, l.probe.File)
+			files[l.probe.File] = f
+		}
+		if f.err != nil {
+			out[i] = placement{err: fmt.Errorf("probe %q: %w", l.probe.ID, f.err)}
+			if !f.lasting {
+				continue
+			}
+		} else {
+			p, err := l.place(f.content)
+			out[i] = placement{probe: p, err: err}
+		}
+		c.remember(key, out[i])
+	}
+	return out
+}
+
+// fileRead は、参照先のファイルを読んだ結果。lasting は、誤りがコミットの中身によるもので（ファイルがない）、
+// 読み直しても変わらないこと。
+type fileRead struct {
+	content []byte
+	err     error
+	lasting bool
+}
+
+func (c *Catalog) read(ctx context.Context, src domain.ResolvedSource, path string) fileRead {
+	b, err := c.files.ReadFile(ctx, src, path)
+	if err != nil {
+		return fileRead{err: fmt.Errorf("read %s: %w", path, err), lasting: errors.Is(err, domain.ErrNotFound)}
+	}
+	return fileRead{content: b}
+}
+
+func (c *Catalog) cached(key placedKey) (placement, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	pl, ok := c.placed[key]
+	if ok && pl.err == nil {
+		pl.probe.Extract = slices.Clone(pl.probe.Extract)
+	}
+	return pl, ok
+}
+
+func (c *Catalog) remember(key placedKey, pl placement) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if pl.err == nil {
+		pl.probe.Extract = slices.Clone(pl.probe.Extract)
+	}
+	c.placed[key] = pl
 }
 
 // clone は、呼び出し側が書き換えても定義が変わらないように、Extract まで写す。
@@ -151,8 +242,8 @@ func clone(probes []domain.Probe) []domain.Probe {
 	return out
 }
 
-// Probes は、参照先の版によらない組み込みの定義（関数の入口と戻り）をすべて返す。コンポーネントごとの順に並べる。
-// 行の定義は版ごとなので含めない（ProbesFor で版を指定して得る）。
+// Probes は、参照先のバージョンによらない組み込みの定義（関数の入口と戻り）をすべて返す。コンポーネントごとの順に
+// 並べる。行の定義は参照先のソースで行を探すので含めない（ProbesFor で参照先を指定して得る）。
 func Probes() []domain.Probe {
 	return clone(builtinDefinitions().probes)
 }

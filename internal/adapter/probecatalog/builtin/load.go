@@ -2,6 +2,7 @@ package builtin
 
 import (
 	_ "embed"
+	"errors"
 	"fmt"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -18,9 +19,8 @@ var probesYAML []byte
 
 // definitions は、ファイルから読んだ定義。probes は関数の入口と戻り、lines は関数の中の行で、どちらもファイルの順。
 type definitions struct {
-	sources map[string]sourceVersion
-	probes  []domain.Probe
-	lines   []lineProbe
+	probes []domain.Probe
+	lines  []lineProbe
 }
 
 // builtinDefinitions は組み込みの定義を読む。読めないのはプログラムの誤りなので（テストで確かめる）、そのときは panic する。
@@ -32,9 +32,9 @@ func builtinDefinitions() definitions {
 	return d
 }
 
-// load は、ProbeCatalog を YAML か JSON（protojson）で書いたファイルの中身を、定義に直す。知らない項目、知らない版の
-// 行、ファイルのない行、行と戻りの両方を書いた定義は誤りにする。式と観測する位置の確かめは domain.Probe の
-// ValidateExprs と ValidatePoint（port.ProbeCatalog の契約テスト）に任せる。
+// load は、ProbeCatalog を YAML か JSON（protojson）で書いたファイルの中身を、定義に直す。知らない項目、ファイルや
+// at のない anchor、分けられない関数の名前、anchor と戻りの両方を書いた定義は誤りにする。式と観測する位置の確かめは
+// domain.Probe の ValidateExprs と ValidatePoint（port.ProbeCatalog の契約テスト）に任せる。
 func load(b []byte) (definitions, error) {
 	j, err := yaml.YAMLToJSON(b)
 	if err != nil {
@@ -49,34 +49,32 @@ func load(b []byte) (definitions, error) {
 
 // fromProto は、生成した型から定義への変換。I/O を持たない。
 func fromProto(c *catalogv1.ProbeCatalog) (definitions, error) {
-	d := definitions{sources: map[string]sourceVersion{}}
-	known := map[sourceVersion]bool{}
-	for _, s := range c.GetSources() {
-		if s.GetName() == "" || s.GetCommit() == "" {
-			return definitions{}, fmt.Errorf("probes: source %q needs a name and a commit", s.GetName())
-		}
-		d.sources[s.GetCommit()] = sourceVersion(s.GetName())
-		known[sourceVersion(s.GetName())] = true
-	}
+	var d definitions
 	for _, p := range c.GetProbes() {
 		probe := fromProtoProbe(p)
-		if len(p.GetLines()) == 0 {
+		if p.GetAnchor() == nil {
 			d.probes = append(d.probes, probe)
 			continue
 		}
-		if p.GetFile() == "" || p.GetReturn() {
-			return definitions{}, fmt.Errorf("probes: %q: lines need a file and cannot be combined with return", p.GetId())
-		}
-		l := lineProbe{probe: probe, lines: make(map[sourceVersion]int, len(p.GetLines()))}
-		for v, n := range p.GetLines() {
-			if !known[sourceVersion(v)] {
-				return definitions{}, fmt.Errorf("probes: %q: line for unknown source %q", p.GetId(), v)
-			}
-			l.lines[sourceVersion(v)] = int(n)
+		l, err := fromProtoLine(probe, p.GetAnchor())
+		if err != nil {
+			return definitions{}, fmt.Errorf("probes: %q: %w", p.GetId(), err)
 		}
 		d.lines = append(d.lines, l)
 	}
 	return d, nil
+}
+
+// fromProtoLine は、anchor のある定義を lineProbe に直す。
+func fromProtoLine(probe domain.Probe, a *catalogv1.LineAnchor) (lineProbe, error) {
+	if probe.File == "" || probe.Return || a.GetAt() == "" {
+		return lineProbe{}, errors.New("an anchor needs a file and its at, and cannot be combined with return")
+	}
+	recv, fn, ok := splitSymbol(probe.Function)
+	if !ok {
+		return lineProbe{}, fmt.Errorf("cannot split the function %q into its receiver and name", probe.Function)
+	}
+	return lineProbe{probe: probe, recv: recv, fn: fn, anchor: lineAnchor{At: a.GetAt(), Before: a.GetBefore()}}, nil
 }
 
 func fromProtoProbe(p *catalogv1.ProbeDefinition) domain.Probe {
@@ -86,7 +84,7 @@ func fromProtoProbe(p *catalogv1.ProbeDefinition) domain.Probe {
 		Function:  p.GetFunction(),
 		File:      p.GetFile(),
 		Return:    p.GetReturn(),
-		// 詳しく記録する関数は利用者が UI で選ぶ（要件の「詳しく記録する関数を UI で指定できます」）。既定はステップだけ。
+		// 詳しく記録する関数は利用者が UI で選ぶ（要件の「詳しく記録する関数を UI で指定できます」）。デフォルトはステップだけ。
 		Detail:    domain.DetailStep,
 		Condition: p.GetCondition(),
 		StepKind:  p.GetStepKind(),

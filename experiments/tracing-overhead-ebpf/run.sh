@@ -23,7 +23,7 @@ procs="etcd apiserver kcm sched"
 
 rec=""
 if [ "$mode" = ebpf ]; then
-  k8s=$(git -C "$SRC/k8s" rev-parse HEAD); etcdc=$(git -C "$SRC/etcd" rev-parse HEAD)
+  k8s=$SRC/k8s; etcdc=$SRC/etcd
   targets="etcd=$(pid etcd)=$BIN/etcd=$etcdc;kube-apiserver=$(pid apiserver)=$BIN/kube-apiserver=$k8s"
   targets="$targets;kube-controller-manager=$(pid kcm)=$BIN/kube-controller-manager=$k8s;kube-scheduler=$(pid sched)=$BIN/kube-scheduler=$k8s"
   (cd "$REPO" && go test -c -tags experiment -o "$ME/results/ebpf.test" ./internal/adapter/tracer/ebpf/) || exit 1

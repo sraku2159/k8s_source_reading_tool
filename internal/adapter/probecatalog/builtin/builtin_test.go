@@ -3,11 +3,15 @@ package builtin_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
@@ -25,29 +29,71 @@ var components = []domain.ComponentName{
 	componentbuiltin.KubeProxy,
 }
 
-// 行を確かめた版のタグが指すコミット（git ls-remote で確かめた）。
+// テストのソース（testdata）を持つタグが指すコミット（git ls-remote で確かめた）。
 var (
 	kubernetesV1_36_0 = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v1.36.0"}, Commit: "ecf6decece6a6de25a57aad9ba90b6ce580f6f78"}
-	kubernetesV1_37_0 = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v1.37.0"}, Commit: "f54c212e3a2f75d674b717a9b29052b20b60aefc"}
 	etcdV3_6_8        = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v3.6.8"}, Commit: "4e814e204934c3c682d9e185db1dfb646d2510b3"}
-	etcdV3_7_0        = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v3.7.0"}, Commit: "4d71f7c83a2cef992d57abd3284edfaf66c91a4a"}
+	unknownCommit     = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "main"}, Commit: "0123456789abcdef0123456789abcdef01234567"}
 )
 
-// checkedSources は、コンポーネントの参照先として行を確かめた版。
-func checkedSources(c domain.ComponentName) []domain.ResolvedSource {
+// sourceOf は、コンポーネントの参照先にするテストのソース。
+func sourceOf(c domain.ComponentName) domain.ResolvedSource {
 	if c == componentbuiltin.Etcd {
-		return []domain.ResolvedSource{etcdV3_6_8, etcdV3_7_0}
+		return etcdV3_6_8
 	}
-	return []domain.ResolvedSource{kubernetesV1_36_0, kubernetesV1_37_0}
+	return kubernetesV1_36_0
+}
+
+// testdataBrowser は、testdata のソースを読む builtin.FileReader。コミットごとに testdata のディレクトリを引き、
+// パスに .txt を足したファイルを読む（testdata/README.md）。知らないコミットとないファイルには domain.ErrNotFound を
+// 返す。reads は、読んだ回数。
+type testdataBrowser struct {
+	mu    sync.Mutex
+	reads int
+}
+
+var testdataDirs = map[string]string{
+	kubernetesV1_36_0.Commit: "kubernetes-v1.36.0",
+	etcdV3_6_8.Commit:        "etcd-v3.6.8",
+}
+
+func (b *testdataBrowser) ReadFile(_ context.Context, src domain.ResolvedSource, path string) ([]byte, error) {
+	b.mu.Lock()
+	b.reads++
+	b.mu.Unlock()
+	dir, ok := testdataDirs[src.Commit]
+	if !ok {
+		return nil, fmt.Errorf("commit %s: %w", src.Commit, domain.ErrNotFound)
+	}
+	data, err := os.ReadFile(filepath.Join("testdata", dir, filepath.FromSlash(path)+".txt"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%s: %w", path, domain.ErrNotFound)
+	}
+	return data, err
+}
+
+func newCatalog(t *testing.T) *builtin.Catalog {
+	t.Helper()
+	c, err := builtin.New(&testdataBrowser{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestNewNeedsBrowser(t *testing.T) {
+	if _, err := builtin.New(nil); err == nil {
+		t.Error("New(nil) succeeded")
+	}
 }
 
 func TestContract(t *testing.T) {
 	for _, c := range components {
-		// 確かめた版（行の定義を含む）と、知らない版（関数の入口と戻りだけ）。
-		for _, src := range append(checkedSources(c), domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "main"}, Commit: "0123456789abcdef0123456789abcdef01234567"}) {
+		// 行が見つかるソース（行の定義を含む）と、知らないコミット（関数の入口と戻りだけ）。
+		for _, src := range []domain.ResolvedSource{sourceOf(c), unknownCommit} {
 			t.Run(string(c)+"@"+src.Spec.Ref, func(t *testing.T) {
 				contract.RunProbeCatalog(t, func(t *testing.T) contract.ProbeCatalogFixture {
-					return contract.ProbeCatalogFixture{Catalog: builtin.New(), Component: c, Source: src}
+					return contract.ProbeCatalogFixture{Catalog: newCatalog(t), Component: c, Source: src}
 				})
 			})
 		}
@@ -56,7 +102,7 @@ func TestContract(t *testing.T) {
 
 func probesFor(t *testing.T, c domain.ComponentName, src domain.ResolvedSource) []domain.Probe {
 	t.Helper()
-	probes, err := builtin.New().ProbesFor(context.Background(), c, src)
+	probes, err := newCatalog(t).ProbesFor(context.Background(), c, src)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,49 +119,36 @@ func countPoint(probes []domain.Probe, point domain.ProbePoint) int {
 	return n
 }
 
-// 確かめた2つの版で、定義は行番号のほかは同じ（関数と引数は両方の版で確かめた）。
-func TestSameProbesForCheckedVersions(t *testing.T) {
-	for _, c := range components {
-		srcs := checkedSources(c)
-		a, b := probesFor(t, c, srcs[0]), probesFor(t, c, srcs[1])
-		ignoreLine := func(x, y domain.Probe) bool {
-			x.Line, y.Line = 0, 0
-			return equalProbe(x, y)
-		}
-		if !slices.EqualFunc(a, b, ignoreLine) {
-			t.Errorf("%s: probes differ between %s and %s beyond line numbers", c, srcs[0].Spec.Ref, srcs[1].Spec.Ref)
-		}
-	}
-}
-
-// 行の定義は確かめた版でだけ返し、知らない版や書きかけの作業ツリーでは返さない。関数の入口と戻りの定義は版によらない。
-func TestLinesOnlyForCheckedVersions(t *testing.T) {
+// 行の定義は、参照先のソースで行が見つかるときだけ返し、知らないコミット、ファイルのない参照先、書きかけの作業ツリー
+// では返さない。関数の入口と戻りの定義は参照先によらない。
+func TestLinesFromSource(t *testing.T) {
 	wantLines := map[domain.ComponentName]int{
 		componentbuiltin.KubeControllerManager: 13, // 0002 の案C の行
 		componentbuiltin.Etcd:                  2,  // 0009 の Txn の戻りの行と C3
 	}
 	for _, c := range components {
-		known := checkedSources(c)[0]
+		known := sourceOf(c)
 		dirty := known
 		dirty.Spec = domain.SourceSpec{Location: "/src", WorkingTree: true}
 		dirty.WorkTree, dirty.Dirty = "/src", true
 		clean := dirty
 		clean.Dirty = false
-		other := checkedSources(componentbuiltin.Etcd)[0]
+		other := etcdV3_6_8
 		if c == componentbuiltin.Etcd {
 			other = kubernetesV1_36_0
 		}
 		base := probesFor(t, c, domain.ResolvedSource{})
 		if n := countPoint(base, domain.ProbeLine); n != 0 {
-			t.Errorf("%s: %d line probes for an unknown source, want 0", c, n)
+			t.Errorf("%s: %d line probes for a source without a commit, want 0", c, n)
 		}
 		for name, tc := range map[string]struct {
 			src  domain.ResolvedSource
 			want int
 		}{
-			"checked tag":                 {known, wantLines[c]},
+			"tag":                         {known, wantLines[c]},
 			"clean work tree at the tag":  {clean, wantLines[c]},
 			"dirty work tree":             {dirty, 0},
+			"unknown commit":              {unknownCommit, 0},
 			"tag of another repository":   {other, 0},
 			"tag name without its commit": {domain.ResolvedSource{Spec: known.Spec}, 0},
 		} {
@@ -131,17 +164,44 @@ func TestLinesOnlyForCheckedVersions(t *testing.T) {
 				}
 			}
 			if !slices.EqualFunc(rest, base, equalProbe) {
-				t.Errorf("%s, %s: entry and return probes differ from those for an unknown source", c, name)
+				t.Errorf("%s, %s: entry and return probes differ from those for a source without a commit", c, name)
 			}
 		}
 	}
 }
 
-// 同じ関数の入口と戻り（行）の観測は別の ID にする（#87 の申し送り）。ID はコンポーネントをまたいでも重ならない。
+// 行を探した結果はコミットごとに覚え、同じコミットのファイルを読み直さない。ないファイルの結果も覚える。
+func TestPlacementsAreRemembered(t *testing.T) {
+	b := &testdataBrowser{}
+	c, err := builtin.New(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, src := range []domain.ResolvedSource{kubernetesV1_36_0, unknownCommit} {
+		if _, err := c.ProbesFor(ctx, componentbuiltin.KubeControllerManager, src); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := b.reads
+	// 4つのファイル（deployment_controller.go、queue.go、sync.go、replica_set.go）を、コミットごとに1回ずつ。
+	if first != 8 {
+		t.Errorf("read %d files, want 8", first)
+	}
+	for _, src := range []domain.ResolvedSource{kubernetesV1_36_0, unknownCommit} {
+		if _, err := c.ProbesFor(ctx, componentbuiltin.KubeControllerManager, src); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b.reads != first {
+		t.Errorf("read %d more files for the same commits", b.reads-first)
+	}
+}
+
 func TestProbeIDsAreUnique(t *testing.T) {
 	ids := map[domain.ProbeID]bool{}
 	for _, c := range components {
-		for _, p := range probesFor(t, c, checkedSources(c)[0]) {
+		for _, p := range probesFor(t, c, sourceOf(c)) {
 			if ids[p.ID] {
 				t.Errorf("probe ID %s is used twice", p.ID)
 			}
@@ -152,20 +212,28 @@ func TestProbeIDsAreUnique(t *testing.T) {
 
 // 返した定義を書き換えても、次の呼び出しの結果は変わらない。
 func TestProbesForReturnsCopies(t *testing.T) {
-	c := builtin.New()
+	c := newCatalog(t)
 	ctx := context.Background()
-	first, err := c.ProbesFor(ctx, componentbuiltin.Etcd, domain.ResolvedSource{})
+	// 行の定義（覚えた結果から返すもの）も含める。
+	first, err := c.ProbesFor(ctx, componentbuiltin.Etcd, etcdV3_6_8)
 	if err != nil {
 		t.Fatal(err)
 	}
-	first[0].Function = "changed"
-	first[0].Extract[0].Expr = "changed"
-	second, err := c.ProbesFor(ctx, componentbuiltin.Etcd, domain.ResolvedSource{})
+	for i := range first {
+		first[i].Function = "changed"
+		first[i].Extract[0].Expr = "changed"
+	}
+	second, err := c.ProbesFor(ctx, componentbuiltin.Etcd, etcdV3_6_8)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if second[0].Function == "changed" || second[0].Extract[0].Expr == "changed" {
-		t.Error("changing the returned probes changed the catalog")
+	if countPoint(second, domain.ProbeLine) == 0 {
+		t.Fatal("no line probes")
+	}
+	for _, p := range second {
+		if p.Function == "changed" || p.Extract[0].Expr == "changed" {
+			t.Errorf("changing the returned probe %s changed the catalog", p.ID)
+		}
 	}
 }
 
@@ -181,7 +249,7 @@ func TestExtractionNamesAreKnown(t *testing.T) {
 	}
 	known = append(known, builtin.ValueClusterIPBytes...)
 	for _, c := range components {
-		for _, p := range probesFor(t, c, checkedSources(c)[0]) {
+		for _, p := range probesFor(t, c, sourceOf(c)) {
 			for _, x := range p.Extract {
 				if !slices.Contains(known, x.Name) {
 					t.Errorf("probe %s extracts %q, which is not one of the known value names", p.ID, x.Name)

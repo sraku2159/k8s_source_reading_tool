@@ -18,8 +18,8 @@ start_base
 start_comp kcm plain
 sleep 10
 pid() { cat "$RUN/$1.pid"; }
-k8s_commit=$(git -C "$SRC/k8s" rev-parse HEAD)
-targets="kube-controller-manager=$(pid kcm)=$BIN/kube-controller-manager=$k8s_commit"
+k8s_src=$SRC/k8s
+targets="kube-controller-manager=$(pid kcm)=$BIN/kube-controller-manager=$k8s_src"
 
 rm -f "$out/events.jsonl.ready"
 (cd "$REPO" && KAIDOKU_EXP_TARGETS="$targets" KAIDOKU_EXP_OUT="$out/events.jsonl" KAIDOKU_EXP_DUR="${dur}s" \
