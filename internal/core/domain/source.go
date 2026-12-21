@@ -36,29 +36,29 @@ type ResolvedSource struct {
 	Dirty bool
 }
 
-// goVersionFile は、参照先のビルドに使う Go の版を書いたファイルと、その読み方。
+// goVersionFile は、参照先のビルドに使う Go のバージョンを書いたファイルと、その読み方。
 type goVersionFile struct {
 	// path は、参照先の直下からの相対パス（/ 区切り）。
 	path string
-	// parse は、中身から版を返す。版が書かれていなければ "" と nil を返す。
+	// parse は、中身からバージョンを返す。バージョンが書かれていなければ "" と nil を返す。
 	parse func([]byte) (string, error)
 }
 
-// goVersionFiles は、Go の版を読むファイルを、読む順に並べた表。最初に版が取れたファイルの版を使う。
+// goVersionFiles は、Go のバージョンを読むファイルを、読む順に並べた表。最初にバージョンが取れたファイルのバージョンを使う。
 // 参照先の書き方が増えたら（例: Kubernetes の v1.26 以前は .go-version がなく、ビルドの Go を
 // build/build-image/cross/VERSION に書く）、ここに1行足す（docs/decisions/0035-version-differences.md）。
 var goVersionFiles = []goVersionFile{
-	// Kubernetes は版をリポジトリの直下の .go-version に書き、ビルドはその版を使う
+	// Kubernetes はバージョンをリポジトリの直下の .go-version に書き、ビルドはそのバージョンを使う
 	// （https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L527）。
 	{path: ".go-version", parse: parseGoVersionFile},
 	{path: "go.mod", parse: parseGoModVersion},
 }
 
-// ReadGoVersion は、参照先のビルドに使う Go の版を返す。read で goVersionFiles のファイルを順に読み、最初に版が
-// 取れたファイルの版にする。read は、参照先の直下からの相対パス（/ 区切り）の中身を返す。ないファイルは
+// ReadGoVersion は、参照先のビルドに使う Go のバージョンを返す。read で goVersionFiles のファイルを順に読み、最初にバージョンが
+// 取れたファイルのバージョンにする。read は、参照先の直下からの相対パス（/ 区切り）の中身を返す。ないファイルは
 // fs.ErrNotExist を包んだ誤りを返せば、飛ばして次のファイルを読む。そのほかの誤りはそのまま返す。
 //
-// どのファイルからも版が取れないとき、版の形でないときは error を返す。返す版は、mise や GOTOOLCHAIN にそのまま
+// どのファイルからもバージョンが取れないとき、バージョンの形でないときは error を返す。返すバージョンは、mise や GOTOOLCHAIN にそのまま
 // 渡せる形になる。
 func ReadGoVersion(read func(path string) ([]byte, error)) (string, error) {
 	names := make([]string, 0, len(goVersionFiles))
@@ -82,7 +82,7 @@ func ReadGoVersion(read func(path string) ([]byte, error)) (string, error) {
 	return "", fmt.Errorf("no Go version in %s", strings.Join(names, " or "))
 }
 
-// parseGoVersionFile は、.go-version の中身（版だけを書いた1行）を読む。空なら "" を返す。
+// parseGoVersionFile は、.go-version の中身（バージョンだけを書いた1行）を読む。空なら "" を返す。
 func parseGoVersionFile(b []byte) (string, error) {
 	v := strings.TrimSpace(string(b))
 	if v == "" {
@@ -95,10 +95,10 @@ func parseGoVersionFile(b []byte) (string, error) {
 }
 
 // parseGoModVersion は、go.mod の go と toolchain の行を読み、Go の仕様（https://go.dev/doc/toolchain 、
-// https://go.dev/ref/mod#go-mod-file-toolchain）に合わせて次のように版を決める。どちらの行もなければ "" を返す。
+// https://go.dev/ref/mod#go-mod-file-toolchain）に合わせて次のようにバージョンを決める。どちらの行もなければ "" を返す。
 //   - 行の末尾の // コメントは無視する。
 //   - toolchain の名前 go<V> と go<V>-<suffix> からは、V の部分を取る。toolchain default は、ないものとして go の行に戻す。
-//   - go と toolchain の両方があれば、Go の版の順序（CompareGoVersions）で新しいほうを使う。
+//   - go と toolchain の両方があれば、Go のバージョンの順序（CompareGoVersions）で新しいほうを使う。
 func parseGoModVersion(goMod []byte) (string, error) {
 	var goLine, toolchain string
 	for line := range strings.SplitSeq(string(goMod), "\n") {

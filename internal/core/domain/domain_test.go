@@ -456,7 +456,7 @@ func readFiles(files map[string]string, errs map[string]error) func(string) ([]b
 
 func TestReadGoVersionReadError(t *testing.T) {
 	broken := errors.New("permission denied")
-	// .go-version を読めないときは、go.mod に版があっても誤りにする（ないファイルとは見分ける）。
+	// .go-version を読めないときは、go.mod にバージョンがあっても誤りにする（ないファイルとは見分ける）。
 	_, err := domain.ReadGoVersion(readFiles(map[string]string{"go.mod": "go 1.26.0\n"}, map[string]error{".go-version": broken}))
 	if !errors.Is(err, broken) {
 		t.Errorf("got %v, want an error wrapping %v", err, broken)
