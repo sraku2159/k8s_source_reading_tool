@@ -88,5 +88,6 @@ func featureGateToProto(g domain.FeatureGate) *uiv1.FeatureGate {
 		Stage:         string(g.Stage),
 		LockToDefault: g.LockToDefault,
 		Kep:           kepToProto(g.KEP),
+		Definition:    definitionToProto(g.Definition),
 	}
 }

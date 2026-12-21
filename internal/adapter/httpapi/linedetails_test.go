@@ -53,7 +53,8 @@ func TestLineDetails(t *testing.T) {
 		}},
 		gates: []domain.FeatureGate{
 			{Name: "PodLevelResources", Default: false, Stage: domain.StageAlpha,
-				KEP: &domain.KEP{Number: 2837, Title: "Pod level resources", URL: "https://github.com/kubernetes/enhancements/issues/2837"}},
+				KEP:        &domain.KEP{Number: 2837, Title: "Pod level resources", URL: "https://github.com/kubernetes/enhancements/issues/2837"},
+				Definition: domain.Position{File: "pkg/features/kube_features.go", Line: 30, Column: 2}},
 			{Name: "SidecarContainers", Default: true, Stage: domain.StageGA, LockToDefault: true},
 		},
 	}
@@ -83,7 +84,8 @@ func TestLineDetails(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantGates := &uiv1.GetLineFeatureGatesResponse{Gates: []*uiv1.FeatureGate{
-		{Name: "PodLevelResources", Stage: "alpha", Kep: kep},
+		{Name: "PodLevelResources", Stage: "alpha", Kep: kep,
+			Definition: &uiv1.SourcePosition{Path: "pkg/features/kube_features.go", Line: 30, Column: 2}},
 		{Name: "SidecarContainers", Default: true, Stage: "ga", LockToDefault: true},
 	}}
 	if !proto.Equal(gates.Msg, wantGates) {

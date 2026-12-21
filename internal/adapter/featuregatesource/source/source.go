@@ -8,6 +8,8 @@
 //   - 名前は map のキーの識別子の名前（genericfeatures.X なら X）。
 //   - VersionedSpecs は、Version が最も新しい項目を、その参照先での定義とする。
 //   - KEP は、キーの識別子を定義した const の doc コメントの "kep: <URL>" の行から取る。
+//   - 定義の位置（Definition）は、キーの識別子を定義した const の識別子の位置。const が見つからなければ、表の項目の
+//     キーの位置。
 //
 // どのファイルを読むかは、参照先のレイアウト（Layout）で決める。参照先がどのレイアウトかは、Marker のファイルが
 // あるかで判定する。1つの参照先からビルドするコンポーネントは同じ feature gate の定義を共有するので
@@ -204,18 +206,18 @@ type File struct {
 // 同じ名前が2回出たら、前のものを使う（pkg/features が genericfeatures.X を載せ直したものなど）。名前は、キーの
 // 識別子を定義した const の文字列で、識別子の名前と違うことがある（RuntimeClassInImageCriApi の識別子は
 // RuntimeClassInImageCriAPI）。キーが別のパッケージの識別子なら、渡したほかのファイルの const から引く。
-// 引けなければ識別子の名前を使う。
+// 引けなければ識別子の名前を使う。定義の位置のファイルは File.Path。
 func Parse(files ...File) ([]domain.FeatureGate, error) {
 	fset := token.NewFileSet()
 	parsed := make([]*ast.File, len(files))
 	perFile := make([]decls, len(files))
-	global := decls{names: map[string]string{}, keps: map[string]domain.KEP{}}
+	global := decls{names: map[string]string{}, keps: map[string]domain.KEP{}, defs: map[string]domain.Position{}}
 	for i, f := range files {
 		file, err := parser.ParseFile(fset, f.Path, f.Body, parser.ParseComments|parser.SkipObjectResolution)
 		if err != nil {
 			return nil, err
 		}
-		parsed[i], perFile[i] = file, fileDecls(file)
+		parsed[i], perFile[i] = file, fileDecls(fset, file)
 		for k, v := range perFile[i].names {
 			if _, ok := global.names[k]; !ok {
 				global.names[k] = v
@@ -224,6 +226,11 @@ func Parse(files ...File) ([]domain.FeatureGate, error) {
 		for k, v := range perFile[i].keps {
 			if _, ok := global.keps[k]; !ok {
 				global.keps[k] = v
+			}
+		}
+		for k, v := range perFile[i].defs {
+			if _, ok := global.defs[k]; !ok {
+				global.defs[k] = v
 			}
 		}
 	}
@@ -312,6 +319,10 @@ func parseSpecMap(fset *token.FileSet, lit *ast.CompositeLit, versioned bool, lo
 		if k, ok := d.keps[ident]; ok {
 			g.KEP = &k
 		}
+		g.Definition = positionOf(fset, kv.Key)
+		if p, ok := d.defs[ident]; ok {
+			g.Definition = p
+		}
 		out = append(out, g)
 	}
 	return out, nil
@@ -332,13 +343,20 @@ var kepURL = regexp.MustCompile(`(?i)\bkep:\s*(?:https?://)?(kep\.k8s\.io/(\d+)|
 
 // decls は、1つのファイル（か、すべてのファイル）の、識別子から引く値。
 type decls struct {
-	names map[string]string     // 文字列の const
-	keps  map[string]domain.KEP // const の doc コメントにある KEP
-	bools map[string]bool       // 真偽値の const と var
+	names map[string]string          // 文字列の const
+	keps  map[string]domain.KEP      // const の doc コメントにある KEP
+	bools map[string]bool            // 真偽値の const と var
+	defs  map[string]domain.Position // 文字列の const の識別子の位置
 }
 
-func fileDecls(file *ast.File) decls {
-	d := decls{names: map[string]string{}, keps: map[string]domain.KEP{}, bools: map[string]bool{}}
+// positionOf は、n の始まりの位置を返す。ファイルは Parse に渡した File.Path。
+func positionOf(fset *token.FileSet, n ast.Node) domain.Position {
+	p := fset.Position(n.Pos())
+	return domain.Position{File: p.Filename, Line: p.Line, Column: p.Column}
+}
+
+func fileDecls(fset *token.FileSet, file *ast.File) decls {
+	d := decls{names: map[string]string{}, keps: map[string]domain.KEP{}, bools: map[string]bool{}, defs: map[string]domain.Position{}}
 	for _, decl := range file.Decls {
 		gd, ok := decl.(*ast.GenDecl)
 		if !ok || (gd.Tok != token.CONST && gd.Tok != token.VAR) {
@@ -361,6 +379,7 @@ func fileDecls(file *ast.File) decls {
 				case *ast.BasicLit:
 					if s, err := strconv.Unquote(v.Value); err == nil && v.Kind == token.STRING && gd.Tok == token.CONST {
 						d.names[name.Name] = s
+						d.defs[name.Name] = positionOf(fset, name)
 					}
 				}
 			}

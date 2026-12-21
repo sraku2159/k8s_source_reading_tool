@@ -447,6 +447,8 @@ message FeatureGateSetting {
   optional bool enabled = 6;
   // loaded は、起動時に読み込んだ値。動いていない、または分からなければ持たない。
   optional bool loaded = 7;
+  // definition は、参照先で feature gate の名前を定義した位置（domain.FeatureGate.Definition）。分からなければ持たない。
+  SourcePosition definition = 8;
 }
 
 // KEP は Kubernetes Enhancement Proposal（domain.KEP）。
@@ -1467,4 +1469,6 @@ message FeatureGate {
   bool lock_to_default = 4;
   // kep は、関係する KEP。分からなければ持たない。
   KEP kep = 5;
+  // definition は、参照先で feature gate の名前を定義した位置（domain.FeatureGate.Definition）。分からなければ持たない。
+  SourcePosition definition = 6;
 }

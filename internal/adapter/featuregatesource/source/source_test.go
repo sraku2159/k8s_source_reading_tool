@@ -146,11 +146,16 @@ func TestListKubernetes(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []domain.FeatureGate{
-		{Name: "SampleBeta", Default: true, Stage: domain.StageBeta, KEP: &domain.KEP{Number: 4006, URL: "https://kep.k8s.io/4006"}},
-		{Name: "RuntimeClassInImageCriApi", Default: false, Stage: domain.StageAlpha},
+		{Name: "SampleBeta", Default: true, Stage: domain.StageBeta, KEP: &domain.KEP{Number: 4006, URL: "https://kep.k8s.io/4006"},
+			Definition: domain.Position{File: "pkg/features/kube_features.go", Line: 14, Column: 2}},
+		{Name: "RuntimeClassInImageCriApi", Default: false, Stage: domain.StageAlpha,
+			Definition: domain.Position{File: "pkg/features/kube_features.go", Line: 17, Column: 2}},
+		// genericfeatures.SampleGeneric は、別のファイルの const の位置。
 		{Name: "SampleGeneric", Default: true, Stage: domain.StageGA, LockToDefault: true,
-			KEP: &domain.KEP{Number: 1111, URL: "https://github.com/kubernetes/enhancements/issues/1111"}},
-		{Name: "SampleDeprecated", Default: true, Stage: domain.StageDeprecated},
+			KEP:        &domain.KEP{Number: 1111, URL: "https://github.com/kubernetes/enhancements/issues/1111"},
+			Definition: domain.Position{File: "staging/src/k8s.io/apiserver/pkg/features/kube_features.go", Line: 5, Column: 2}},
+		{Name: "SampleDeprecated", Default: true, Stage: domain.StageDeprecated,
+			Definition: domain.Position{File: "staging/src/k8s.io/apiserver/pkg/features/kube_features.go", Line: 6, Column: 2}},
 	}
 	if !reflect.DeepEqual(gates, want) {
 		t.Errorf("List =\n%+v\nwant\n%+v", gates, want)
@@ -163,11 +168,28 @@ func TestListEtcd(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []domain.FeatureGate{
-		{Name: "StopGRPCServiceOnDefrag", Default: false, Stage: domain.StageAlpha},
-		{Name: "TxnModeWriteWithSharedBuffer", Default: true, Stage: domain.StageBeta},
+		{Name: "StopGRPCServiceOnDefrag", Default: false, Stage: domain.StageAlpha, Definition: domain.Position{File: "server/features/etcd_features.go", Line: 6, Column: 2}},
+		{Name: "TxnModeWriteWithSharedBuffer", Default: true, Stage: domain.StageBeta, Definition: domain.Position{File: "server/features/etcd_features.go", Line: 7, Column: 2}},
 	}
 	if !reflect.DeepEqual(gates, want) {
 		t.Errorf("List = %+v, want %+v", gates, want)
+	}
+}
+
+// 名前の const が渡したファイルにないときは、表の項目のキーの位置を定義の位置にする。
+func TestDefinitionWithoutConst(t *testing.T) {
+	gates, err := source.Parse(source.File{Path: "a/features.go", Body: []byte(`package features
+
+var m = map[featuregate.Feature]featuregate.FeatureSpec{
+	other.Unknown: {Default: true, PreRelease: featuregate.Beta},
+}
+`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []domain.FeatureGate{{Name: "Unknown", Default: true, Stage: domain.StageBeta, Definition: domain.Position{File: "a/features.go", Line: 4, Column: 2}}}
+	if !reflect.DeepEqual(gates, want) {
+		t.Errorf("Parse = %+v, want %+v", gates, want)
 	}
 }
 
