@@ -23,6 +23,12 @@ func TestListedProbeToProto(t *testing.T) {
 		{"removed", usecase.ListedProbe{Probe: p, Removed: true}, &uiv1.ListedProbe{Removed: true}},
 		{"inactive", usecase.ListedProbe{Probe: p, Origin: usecase.ProbeAdded, Inactive: true}, &uiv1.ListedProbe{Added: true, Inactive: true}},
 		{"not in the edit", usecase.ListedProbe{Probe: p, Origin: usecase.ProbeAdded, NotInEdit: true}, &uiv1.ListedProbe{Added: true, NotInEdit: true}},
+		{"ambiguous line", usecase.ListedProbe{Probe: p, Unplaced: domain.UnplacedLineAmbiguous, UnplacedLines: []int{3, 9}},
+			&uiv1.ListedProbe{Unplaced: uiv1.UnplacedReason_UNPLACED_REASON_LINE_AMBIGUOUS, UnplacedLines: []int64{3, 9}}},
+		{"missing variable", usecase.ListedProbe{Probe: p, Removed: true, Unplaced: domain.UnplacedVariableMissing, UnplacedVariables: []string{"x"}},
+			&uiv1.ListedProbe{Removed: true, Unplaced: uiv1.UnplacedReason_UNPLACED_REASON_VARIABLE_MISSING, UnplacedVariables: []string{"x"}}},
+		{"unknown reason", usecase.ListedProbe{Probe: p, Unplaced: "new-reason"},
+			&uiv1.ListedProbe{Unplaced: uiv1.UnplacedReason_UNPLACED_REASON_SOURCE_UNREADABLE}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
