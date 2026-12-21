@@ -450,44 +450,6 @@ func overridePlan(applied, next []string) (clear, pending []string) {
 	return clear, pending
 }
 
-// editedLineMaps は、1回の問い合わせのあいだ、版で書き換えたファイルの LineMap を作って覚えておく。
-// 版で書き換えていないファイルの行は、そのまま返す。列（Column）は移さない（書き換えた行は対応させないので、
-// 対応する行の中身は前と後で同じ）。
-type editedLineMaps struct {
-	browser port.SourceBrowser
-	src     domain.ResolvedSource
-	ver     domain.EditVersion
-	maps    map[string]domain.LineMap
-}
-
-func (m *editedLineMaps) backward(ctx context.Context, p string, line int) (int, bool, error) {
-	return m.move(ctx, p, line, domain.LineMap.Backward)
-}
-
-func (m *editedLineMaps) forward(ctx context.Context, p string, line int) (int, bool, error) {
-	return m.move(ctx, p, line, domain.LineMap.Forward)
-}
-
-func (m *editedLineMaps) move(ctx context.Context, p string, line int, by func(domain.LineMap, int) (int, bool)) (int, bool, error) {
-	f, ok := m.ver.File(p)
-	if !ok {
-		return line, true, nil
-	}
-	lm, ok := m.maps[p]
-	if !ok {
-		var err error
-		if lm, err = editedLineMap(ctx, m.browser, m.src, f); err != nil {
-			return 0, false, err
-		}
-		if m.maps == nil {
-			m.maps = map[string]domain.LineMap{}
-		}
-		m.maps[p] = lm
-	}
-	moved, ok := by(lm, line)
-	return moved, ok, nil
-}
-
 // acquire は root の CodeNavigator の navigatorEntry を返す（なければ作る）。返した release を、問い合わせが
 // 終わったら1回呼ぶ。
 // ついでに、どのコンポーネントのソースも指さなくなった作業ツリーの CodeNavigator を map から外し、
