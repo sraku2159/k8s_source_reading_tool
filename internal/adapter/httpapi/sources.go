@@ -21,6 +21,7 @@ type Sources interface {
 	Definition(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]usecase.SourceLink, error)
 	Implementations(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]usecase.SourceLink, error)
 	Callers(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]usecase.SourceLink, error)
+	Tokens(ctx context.Context, component domain.ComponentName, path string) ([]domain.SourceToken, error)
 }
 
 var _ Sources = (*usecase.SourceView)(nil)
@@ -126,6 +127,57 @@ func (s sourceService) FindCallers(ctx context.Context, req *connect.Request[uiv
 		return nil, err
 	}
 	return connect.NewResponse(&uiv1.FindCallersResponse{Links: links}), nil
+}
+
+// GetSourceTokens は uiv1connect.SourceServiceHandler を満たす。
+func (s sourceService) GetSourceTokens(ctx context.Context, req *connect.Request[uiv1.GetSourceTokensRequest]) (*connect.Response[uiv1.GetSourceTokensResponse], error) {
+	if err := requireComponent(req.Msg.GetComponent()); err != nil {
+		return nil, err
+	}
+	if req.Msg.GetPath() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("path is required"))
+	}
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	tokens, err := s.sources.Tokens(ctx, domain.ComponentName(req.Msg.GetComponent()), req.Msg.GetPath())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&uiv1.GetSourceTokensResponse{Data: sourceTokensData(tokens)}), nil
+}
+
+// sourceTokenKinds は、語の種類ごとの proto の値。
+var sourceTokenKinds = map[domain.SourceTokenKind]uiv1.SourceTokenKind{
+	domain.SourceTokenKeyword:         uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_KEYWORD,
+	domain.SourceTokenComment:         uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_COMMENT,
+	domain.SourceTokenString:          uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_STRING,
+	domain.SourceTokenNumber:          uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_NUMBER,
+	domain.SourceTokenPackage:         uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_PACKAGE,
+	domain.SourceTokenType:            uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_TYPE,
+	domain.SourceTokenTypeParameter:   uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_TYPE_PARAMETER,
+	domain.SourceTokenParameter:       uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_PARAMETER,
+	domain.SourceTokenLocalVariable:   uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_LOCAL_VARIABLE,
+	domain.SourceTokenPackageVariable: uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_PACKAGE_VARIABLE,
+	domain.SourceTokenConstant:        uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_CONSTANT,
+	domain.SourceTokenField:           uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_FIELD,
+	domain.SourceTokenFunction:        uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_FUNCTION,
+	domain.SourceTokenMethod:          uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_METHOD,
+	domain.SourceTokenLabel:           uiv1.SourceTokenKind_SOURCE_TOKEN_KIND_LABEL,
+}
+
+// sourceTokensData は、語を GetSourceTokensResponse.data の形（語ごとに、行、列、長さ、種類の4つの数）にする。
+// proto に種類のない語（決まった種類でないもの）は落とす。
+func sourceTokensData(tokens []domain.SourceToken) []uint32 {
+	data := make([]uint32, 0, 4*len(tokens))
+	for _, t := range tokens {
+		kind, ok := sourceTokenKinds[t.Kind]
+		if !ok || t.Line < 1 || t.Column < 1 || t.Length < 1 {
+			continue
+		}
+		data = append(data, uint32(t.Line), uint32(t.Column), uint32(t.Length), uint32(kind))
+	}
+	return data
 }
 
 // navigate は、component の pos から find（定義か実装か呼び出し元）で位置を引き、proto の形にして返す。

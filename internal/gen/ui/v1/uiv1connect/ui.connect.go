@@ -208,6 +208,9 @@ const (
 	// SourceServiceFindCallersProcedure is the fully-qualified name of the SourceService's FindCallers
 	// RPC.
 	SourceServiceFindCallersProcedure = "/kaidoku.ui.v1.SourceService/FindCallers"
+	// SourceServiceGetSourceTokensProcedure is the fully-qualified name of the SourceService's
+	// GetSourceTokens RPC.
+	SourceServiceGetSourceTokensProcedure = "/kaidoku.ui.v1.SourceService/GetSourceTokens"
 	// SourceServiceGetLineInfoProcedure is the fully-qualified name of the SourceService's GetLineInfo
 	// RPC.
 	SourceServiceGetLineInfoProcedure = "/kaidoku.ui.v1.SourceService/GetLineInfo"
@@ -2013,6 +2016,12 @@ type SourceServiceClient interface {
 	FindImplementations(context.Context, *connect.Request[v1.FindImplementationsRequest]) (*connect.Response[v1.FindImplementationsResponse], error)
 	// FindCallers は、開いたファイルの位置にある関数を呼んでいる箇所を返す。リポジトリの外の位置は含めない。
 	FindCallers(context.Context, *connect.Request[v1.FindCallersRequest]) (*connect.Response[v1.FindCallersResponse], error)
+	// GetSourceTokens は、開いたファイル（path はリポジトリからの相対パス、OpenSourceResponse.path）の語を、種類ごとに
+	// 分けて返す。画面で語ごとに色を変えるのに使う（docs/decisions/0034-source-token-colors.md）。行は OpenSource で
+	// 開く中身（書き換えた版なら版の中身）の行。gopls の読み込みが終わるまで答えないので、数分かかることがある。
+	// 色分けができないとき（gopls が語を返さない実装のとき）は data を空にする。まだビルドしていないコンポーネントと、
+	// 参照先にないファイルは not_found、パスの形が正しくなければ invalid_argument を返す。
+	GetSourceTokens(context.Context, *connect.Request[v1.GetSourceTokensRequest]) (*connect.Response[v1.GetSourceTokensResponse], error)
 	// GetLineInfo は、開いたファイル（path はリポジトリからの相対パス、OpenSourceResponse.path）の line 行目を
 	// 変更した PR と、その PR に書かれた KEP を返す。取得元が失敗したとき（GitHub の認証情報がないなど）は誤りを返す。
 	// GetLineFeatureGates とは別に呼べる。
@@ -2077,6 +2086,12 @@ func NewSourceServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(sourceServiceMethods.ByName("FindCallers")),
 			connect.WithClientOptions(opts...),
 		),
+		getSourceTokens: connect.NewClient[v1.GetSourceTokensRequest, v1.GetSourceTokensResponse](
+			httpClient,
+			baseURL+SourceServiceGetSourceTokensProcedure,
+			connect.WithSchema(sourceServiceMethods.ByName("GetSourceTokens")),
+			connect.WithClientOptions(opts...),
+		),
 		getLineInfo: connect.NewClient[v1.GetLineInfoRequest, v1.GetLineInfoResponse](
 			httpClient,
 			baseURL+SourceServiceGetLineInfoProcedure,
@@ -2117,6 +2132,7 @@ type sourceServiceClient struct {
 	findDefinition      *connect.Client[v1.FindDefinitionRequest, v1.FindDefinitionResponse]
 	findImplementations *connect.Client[v1.FindImplementationsRequest, v1.FindImplementationsResponse]
 	findCallers         *connect.Client[v1.FindCallersRequest, v1.FindCallersResponse]
+	getSourceTokens     *connect.Client[v1.GetSourceTokensRequest, v1.GetSourceTokensResponse]
 	getLineInfo         *connect.Client[v1.GetLineInfoRequest, v1.GetLineInfoResponse]
 	getLineFeatureGates *connect.Client[v1.GetLineFeatureGatesRequest, v1.GetLineFeatureGatesResponse]
 	findKindDefinition  *connect.Client[v1.FindKindDefinitionRequest, v1.FindKindDefinitionResponse]
@@ -2147,6 +2163,11 @@ func (c *sourceServiceClient) FindImplementations(ctx context.Context, req *conn
 // FindCallers calls kaidoku.ui.v1.SourceService.FindCallers.
 func (c *sourceServiceClient) FindCallers(ctx context.Context, req *connect.Request[v1.FindCallersRequest]) (*connect.Response[v1.FindCallersResponse], error) {
 	return c.findCallers.CallUnary(ctx, req)
+}
+
+// GetSourceTokens calls kaidoku.ui.v1.SourceService.GetSourceTokens.
+func (c *sourceServiceClient) GetSourceTokens(ctx context.Context, req *connect.Request[v1.GetSourceTokensRequest]) (*connect.Response[v1.GetSourceTokensResponse], error) {
+	return c.getSourceTokens.CallUnary(ctx, req)
 }
 
 // GetLineInfo calls kaidoku.ui.v1.SourceService.GetLineInfo.
@@ -2194,6 +2215,12 @@ type SourceServiceHandler interface {
 	FindImplementations(context.Context, *connect.Request[v1.FindImplementationsRequest]) (*connect.Response[v1.FindImplementationsResponse], error)
 	// FindCallers は、開いたファイルの位置にある関数を呼んでいる箇所を返す。リポジトリの外の位置は含めない。
 	FindCallers(context.Context, *connect.Request[v1.FindCallersRequest]) (*connect.Response[v1.FindCallersResponse], error)
+	// GetSourceTokens は、開いたファイル（path はリポジトリからの相対パス、OpenSourceResponse.path）の語を、種類ごとに
+	// 分けて返す。画面で語ごとに色を変えるのに使う（docs/decisions/0034-source-token-colors.md）。行は OpenSource で
+	// 開く中身（書き換えた版なら版の中身）の行。gopls の読み込みが終わるまで答えないので、数分かかることがある。
+	// 色分けができないとき（gopls が語を返さない実装のとき）は data を空にする。まだビルドしていないコンポーネントと、
+	// 参照先にないファイルは not_found、パスの形が正しくなければ invalid_argument を返す。
+	GetSourceTokens(context.Context, *connect.Request[v1.GetSourceTokensRequest]) (*connect.Response[v1.GetSourceTokensResponse], error)
 	// GetLineInfo は、開いたファイル（path はリポジトリからの相対パス、OpenSourceResponse.path）の line 行目を
 	// 変更した PR と、その PR に書かれた KEP を返す。取得元が失敗したとき（GitHub の認証情報がないなど）は誤りを返す。
 	// GetLineFeatureGates とは別に呼べる。
@@ -2254,6 +2281,12 @@ func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(sourceServiceMethods.ByName("FindCallers")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sourceServiceGetSourceTokensHandler := connect.NewUnaryHandler(
+		SourceServiceGetSourceTokensProcedure,
+		svc.GetSourceTokens,
+		connect.WithSchema(sourceServiceMethods.ByName("GetSourceTokens")),
+		connect.WithHandlerOptions(opts...),
+	)
 	sourceServiceGetLineInfoHandler := connect.NewUnaryHandler(
 		SourceServiceGetLineInfoProcedure,
 		svc.GetLineInfo,
@@ -2296,6 +2329,8 @@ func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOp
 			sourceServiceFindImplementationsHandler.ServeHTTP(w, r)
 		case SourceServiceFindCallersProcedure:
 			sourceServiceFindCallersHandler.ServeHTTP(w, r)
+		case SourceServiceGetSourceTokensProcedure:
+			sourceServiceGetSourceTokensHandler.ServeHTTP(w, r)
 		case SourceServiceGetLineInfoProcedure:
 			sourceServiceGetLineInfoHandler.ServeHTTP(w, r)
 		case SourceServiceGetLineFeatureGatesProcedure:
@@ -2333,6 +2368,10 @@ func (UnimplementedSourceServiceHandler) FindImplementations(context.Context, *c
 
 func (UnimplementedSourceServiceHandler) FindCallers(context.Context, *connect.Request[v1.FindCallersRequest]) (*connect.Response[v1.FindCallersResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.FindCallers is not implemented"))
+}
+
+func (UnimplementedSourceServiceHandler) GetSourceTokens(context.Context, *connect.Request[v1.GetSourceTokensRequest]) (*connect.Response[v1.GetSourceTokensResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.GetSourceTokens is not implemented"))
 }
 
 func (UnimplementedSourceServiceHandler) GetLineInfo(context.Context, *connect.Request[v1.GetLineInfoRequest]) (*connect.Response[v1.GetLineInfoResponse], error) {

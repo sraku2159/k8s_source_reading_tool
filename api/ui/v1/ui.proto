@@ -239,6 +239,12 @@ service SourceService {
   rpc FindImplementations(FindImplementationsRequest) returns (FindImplementationsResponse);
   // FindCallers は、開いたファイルの位置にある関数を呼んでいる箇所を返す。リポジトリの外の位置は含めない。
   rpc FindCallers(FindCallersRequest) returns (FindCallersResponse);
+  // GetSourceTokens は、開いたファイル（path はリポジトリからの相対パス、OpenSourceResponse.path）の語を、種類ごとに
+  // 分けて返す。画面で語ごとに色を変えるのに使う（docs/decisions/0034-source-token-colors.md）。行は OpenSource で
+  // 開く中身（書き換えた版なら版の中身）の行。gopls の読み込みが終わるまで答えないので、数分かかることがある。
+  // 色分けができないとき（gopls が語を返さない実装のとき）は data を空にする。まだビルドしていないコンポーネントと、
+  // 参照先にないファイルは not_found、パスの形が正しくなければ invalid_argument を返す。
+  rpc GetSourceTokens(GetSourceTokensRequest) returns (GetSourceTokensResponse);
   // GetLineInfo は、開いたファイル（path はリポジトリからの相対パス、OpenSourceResponse.path）の line 行目を
   // 変更した PR と、その PR に書かれた KEP を返す。取得元が失敗したとき（GitHub の認証情報がないなど）は誤りを返す。
   // GetLineFeatureGates とは別に呼べる。
@@ -1318,6 +1324,44 @@ message FindDefinitionRequest {
 }
 message FindDefinitionResponse {
   repeated SourceLink links = 1;
+}
+
+message GetSourceTokensRequest {
+  string component = 1;
+  string path = 2;
+}
+
+// GetSourceTokensResponse は、ファイルの語の並び。data は、語ごとに4つの数を位置の順に並べたもの: 行（1 から）、
+// 列（行の頭からのバイトの位置、1 から）、長さ（バイト）、種類（SourceTokenKind の番号）。語は1行の中に収まり、
+// 重ならない。語は1つのファイルで数万になるので、メッセージを並べず数だけを並べて、JSON を小さくする。
+message GetSourceTokensResponse {
+  repeated uint32 data = 1;
+}
+
+// SourceTokenKind は、ソースの中の語の種類（domain.SourceTokenKind と同じ）。
+enum SourceTokenKind {
+  SOURCE_TOKEN_KIND_UNSPECIFIED = 0;
+  // Go のキーワード。
+  SOURCE_TOKEN_KIND_KEYWORD = 1;
+  SOURCE_TOKEN_KIND_COMMENT = 2;
+  // 文字列と rune のリテラル。
+  SOURCE_TOKEN_KIND_STRING = 3;
+  SOURCE_TOKEN_KIND_NUMBER = 4;
+  // import したパッケージの名前と、package の宣言の名前。
+  SOURCE_TOKEN_KIND_PACKAGE = 5;
+  SOURCE_TOKEN_KIND_TYPE = 6;
+  SOURCE_TOKEN_KIND_TYPE_PARAMETER = 7;
+  // 関数の引数、メソッドのレシーバ、名前の付いた戻り値。
+  SOURCE_TOKEN_KIND_PARAMETER = 8;
+  SOURCE_TOKEN_KIND_LOCAL_VARIABLE = 9;
+  SOURCE_TOKEN_KIND_PACKAGE_VARIABLE = 10;
+  // 定数（true、false、nil を含む）。
+  SOURCE_TOKEN_KIND_CONSTANT = 11;
+  // 構造体のフィールド。
+  SOURCE_TOKEN_KIND_FIELD = 12;
+  SOURCE_TOKEN_KIND_FUNCTION = 13;
+  SOURCE_TOKEN_KIND_METHOD = 14;
+  SOURCE_TOKEN_KIND_LABEL = 15;
 }
 
 message FindKindDefinitionRequest {
