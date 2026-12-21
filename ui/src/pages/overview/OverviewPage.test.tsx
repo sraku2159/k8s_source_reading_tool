@@ -1,6 +1,6 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ComponentSchema } from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
@@ -112,10 +112,81 @@ describe("OverviewPage diagram", () => {
     expect(screen.queryByLabelText("etcd の処理")).toBeNull();
   });
 
-  it("moves to the component page when a component is clicked", async () => {
+  it("opens the summary of a clicked component in the right panel without leaving the page", async () => {
+    const { router } = open({ getStatus: () => ({ components: [{ component: "kube-apiserver", state: "running" }] }) });
+    fireEvent.click(await screen.findByRole("link", { name: /^kube-apiserver/ }));
+    const panel = await screen.findByRole("dialog", { name: "kube-apiserver" });
+    expect(router.state.location.pathname).toBe("/");
+    expect(router.state.location.search).toBe("?component=kube-apiserver");
+    expect(within(panel).getByLabelText("状態").textContent).toBe("起動中");
+    expect(within(panel).getByRole("region", { name: "つながる先" }).textContent).toBe("つながる先etcdstorage");
+    expect(within(panel).getByRole("region", { name: "つながる元" }).textContent).toBe("つながる元kube-schedulerwatch");
+    expect(within(panel).getByRole("region", { name: "先に起動するコンポーネント" }).textContent).toBe(
+      "先に起動するコンポーネントetcd",
+    );
+  });
+
+  it("moves to a page of the component from the panel", async () => {
     const { router } = open();
     fireEvent.click(await screen.findByRole("link", { name: /^kube-apiserver/ }));
-    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/components/kube-apiserver"));
+    const pages = within(await screen.findByRole("dialog", { name: "kube-apiserver" })).getByRole("navigation", {
+      name: "kube-apiserver のページ",
+    });
+    expect(
+      within(pages)
+        .getAllByRole("link")
+        .map((l) => l.textContent),
+    ).toEqual(["設定値", "feature gate", "参照先", "ソースコード", "観測する箇所", "ログ"]);
+    fireEvent.click(within(pages).getByRole("link", { name: "feature gate" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/components/kube-apiserver/feature-gates"));
+  });
+
+  it("opens the panel from the URL and switches it to a connected component", async () => {
+    const feed = createEventFeed();
+    const transport = createFakeTransport({
+      cluster: { listComponents: () => ({ components }) },
+      watchEvents: feed.watchEvents,
+    });
+    const { router } = renderAt(routes, "/?component=etcd", transport);
+    const panel = await screen.findByRole("dialog", { name: "etcd" });
+    expect(within(panel).getByRole("region", { name: "つながる先" }).textContent).toBe("つながる先なし");
+    fireEvent.click(within(panel).getByRole("link", { name: "kube-apiserver" }));
+    await screen.findByRole("dialog", { name: "kube-apiserver" });
+    expect(router.state.location.search).toBe("?component=kube-apiserver");
+  });
+
+  it("removes the component from the URL when the panel is closed", async () => {
+    const { router } = open();
+    fireEvent.click(await screen.findByRole("link", { name: /^etcd/ }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "etcd" })).getByRole("button", { name: "パネルを閉じる" }),
+    );
+    await vi.waitFor(() => expect(router.state.location.search).toBe(""));
+    expect(router.state.location.pathname).toBe("/");
+  });
+
+  it("says so when the URL names a component the diagram does not draw", async () => {
+    const transport = createFakeTransport({ cluster: { listComponents: () => ({ components }) } });
+    renderAt(routes, "/?component=kubelet", transport);
+    const panel = await screen.findByRole("dialog", { name: "kubelet" });
+    expect(panel.textContent).toContain("全体図に kubelet はありません。");
+  });
+
+  it("shows where the processing passes and why the build failed", async () => {
+    const { feed } = open({
+      getStatus: () => ({ components: [{ component: "etcd", state: "failed", buildError: "exit 2" }] }),
+    });
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    act(() => feed.push("current-position", { traceId: "t1", component: "etcd", frame: { function: "kv.Put" } }));
+    fireEvent.click(await screen.findByRole("link", { name: /^etcd/ }));
+    const panel = await screen.findByRole("dialog", { name: "etcd" });
+    await vi.waitFor(() => expect(within(panel).getByLabelText("処理").textContent).toBe("処理が通過中"));
+    expect(within(panel).getByLabelText("通っている関数").textContent).toBe("通っている関数: kv.Put");
+    const failure = within(panel).getByLabelText("ビルドの失敗");
+    expect(failure.textContent).toContain("ビルドに失敗しました: exit 2");
+    expect(within(failure).getByRole("link", { name: "ビルドのログを見る" }).getAttribute("href")).toBe(
+      "/components/etcd/logs?kind=build",
+    );
   });
 
   it("shows when the components cannot be read", async () => {

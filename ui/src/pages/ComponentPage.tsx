@@ -2,17 +2,8 @@ import { Alert, Anchor, Badge, Group, Stack, Title } from "@mantine/core";
 import { Link, NavLink, Outlet, useParams } from "react-router";
 import { findState, stateLabel } from "../cluster/componentState";
 import { useComponentStates } from "../cluster/useComponentStates";
+import { componentPages } from "./component/componentPageLinks";
 import { stateColor } from "./overview/stateColor";
-
-/** コンポーネントの子のページ。to は ComponentPage からの相対の URL。end は、子の URL で選んだ形にしないもの。 */
-const subPages: readonly { to: string; label: string; end?: boolean }[] = [
-  { to: ".", label: "設定値", end: true },
-  { to: "feature-gates", label: "feature gate" },
-  { to: "source", label: "参照先" },
-  { to: "code", label: "ソースコード" },
-  { to: "probes", label: "観測する箇所" },
-  { to: "logs", label: "ログ" },
-];
 
 /** コンポーネントの詳細。今の状態と、子のページ（設定値、feature gate、参照先など）への移動を出し、子のページを表示する。 */
 export function ComponentPage() {
@@ -59,7 +50,7 @@ function SubPageTabs() {
         borderBottom: "1px solid var(--mantine-color-default-border)",
       }}
     >
-      {subPages.map((p) => (
+      {componentPages.map((p) => (
         <NavLink key={p.to} to={p.to} end={p.end} style={tabStyle}>
           {p.label}
         </NavLink>
