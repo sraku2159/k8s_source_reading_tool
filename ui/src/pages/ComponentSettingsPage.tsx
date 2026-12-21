@@ -1,6 +1,7 @@
 import { Code, Stack, Table, Text, TextInput, Title } from "@mantine/core";
 import { useState } from "react";
 import { useParams } from "react-router";
+import { useApi } from "../api/ApiProvider";
 import type { FlagSetting, GetComponentSettingsResponse } from "../gen/ui/v1/ui_pb";
 import {
   DetailButton,
@@ -19,8 +20,8 @@ import { emptyReason, filterFlags, initialFilter, type SettingsFilter } from "./
 import { useComponentSettings, type ComponentSettings } from "./component/useComponentSettings";
 import { useDetail } from "./component/useDetail";
 import { useRebuild, type Rebuild } from "./component/useRebuild";
-import { definitionUnavailable } from "./explain/explain";
 import { ExplainPanel } from "./explain/ExplainPanel";
+import { useDefinition } from "./explain/useDefinition";
 import { FactList } from "./submit/FactList";
 
 /**
@@ -116,13 +117,7 @@ function FlagsView({
         title={selected ? `--${selected.name}` : ""}
         onClose={detail.close}
       >
-        {selected ? (
-          <ExplainPanel
-            label={`--${selected.name} の説明`}
-            overview={<FlagDetail flag={selected} running={res.running} settings={settings} />}
-            definition={definitionUnavailable}
-          />
-        ) : null}
+        {selected ? <FlagExplanation flag={selected} running={res.running} settings={settings} /> : null}
       </DetailModal>
     </>
   );
@@ -181,6 +176,30 @@ function flagInputText(flag: FlagSetting, settings: ComponentSettings): string {
 }
 
 /** モーダルに出す、1つの設定値の詳しい内容と、値を変える入力（表の行の入力と同じ値を変える）。 */
+/** モーダルに出す、1つの設定値の説明。概要は説明の全文と値、定義は参照先のソースで起動オプションを定義した箇所。 */
+function FlagExplanation({
+  flag,
+  running,
+  settings,
+}: {
+  flag: FlagSetting;
+  running: boolean;
+  settings: ComponentSettings;
+}) {
+  const { component = "" } = useParams();
+  const { sources } = useApi();
+  const definition = useDefinition(`${component}/${flag.name}`, component, (signal) =>
+    sources.findFlagDefinition({ component, name: flag.name }, { signal }),
+  );
+  return (
+    <ExplainPanel
+      label={`--${flag.name} の説明`}
+      overview={<FlagDetail flag={flag} running={running} settings={settings} />}
+      definition={definition}
+    />
+  );
+}
+
 function FlagDetail({ flag, running, settings }: { flag: FlagSetting; running: boolean; settings: ComponentSettings }) {
   return (
     <>

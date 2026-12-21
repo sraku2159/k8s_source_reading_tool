@@ -1,7 +1,8 @@
-import { Anchor, Badge, Box, Group, Stack, Tabs, Text } from "@mantine/core";
+import { Alert, Anchor, Badge, Box, Group, Stack, Tabs, Text } from "@mantine/core";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { EmptyState } from "../../ui/EmptyState";
+import { Loading } from "../component/Loading";
 import { ExpandToggle } from "../values/ExpandToggle";
 import type { JsonSchema } from "../submit/schema";
 import {
@@ -9,6 +10,7 @@ import {
   explainTabLabels,
   explainTabs,
   fieldEntries,
+  type DefinitionLink,
   type DefinitionLookup,
   type ExplainTab,
   type FieldEntry,
@@ -57,17 +59,51 @@ export function ExplainPanel({
 }
 
 function DefinitionTab({ definition }: { definition: DefinitionLookup }) {
-  if (definition.state === "unavailable") {
-    return <EmptyState kind="reason">定義の場所はまだ調べられません。</EmptyState>;
+  switch (definition.state) {
+    case "unavailable":
+      return <EmptyState kind="reason">定義の場所はまだ調べられません。</EmptyState>;
+    case "loading":
+      return <Loading>定義の場所を調べています</Loading>;
+    case "notBuilt":
+      return (
+        <EmptyState kind="reason">
+          {definition.component} をビルドすると、参照先のソースで定義の場所を調べられます。
+        </EmptyState>
+      );
+    case "failed":
+      return <Alert color="danger">{definition.message}</Alert>;
+    case "found":
+      return <DefinitionLinks component={definition.component} links={definition.links} />;
+  }
+}
+
+/** 定義の位置の候補。押すと、そのコンポーネントのソースコードのページで開く。 */
+function DefinitionLinks({ component, links }: { component: string; links: DefinitionLink[] }) {
+  if (links.length === 0) {
+    return <EmptyState kind="reason">参照先のソースに定義が見つかりませんでした。</EmptyState>;
   }
   return (
-    <Stack gap={4}>
-      <Text size="sm" ff="monospace" style={{ overflowWrap: "anywhere" }}>
-        {definition.path}:{definition.line}
-      </Text>
-      <Anchor component={Link} to={definitionUrl(definition)} size="sm">
-        ソースコードで開く
-      </Anchor>
+    <Stack gap="xs">
+      {links.length > 1 ? (
+        <Text size="xs" c="dimmed">
+          候補が {links.length} 件あります。確からしい順に並べています。
+        </Text>
+      ) : null}
+      <Box component="ul" m={0} p={0} style={{ listStyle: "none" }}>
+        {links.map((l) => (
+          <Box component="li" key={`${l.path}:${l.line}`} py={2}>
+            <Anchor
+              component={Link}
+              to={definitionUrl(component, l)}
+              size="sm"
+              ff="monospace"
+              style={{ overflowWrap: "anywhere" }}
+            >
+              {l.path}:{l.line}
+            </Anchor>
+          </Box>
+        ))}
+      </Box>
     </Stack>
   );
 }

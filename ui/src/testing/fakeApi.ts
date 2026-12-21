@@ -110,6 +110,8 @@ const emptySources: ServiceImpl<typeof SourceService> = {
   findCallers: () => ({}),
   getLineInfo: () => ({}),
   getLineFeatureGates: () => ({}),
+  findKindDefinition: () => ({}),
+  findFlagDefinition: () => ({}),
 };
 
 const emptyBreakpoints: ServiceImpl<typeof BreakpointService> = {

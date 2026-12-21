@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useParams } from "react-router";
 import type { FeatureGateSetting, GetComponentSettingsResponse } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
-import { definitionUnavailable } from "../explain/explain";
+import { definitionFound, type DefinitionLookup } from "../explain/explain";
 import { ExplainPanel } from "../explain/ExplainPanel";
 import { FactList } from "../submit/FactList";
 import {
@@ -57,6 +57,7 @@ function GatesView({
   const [filter, setFilter] = useState<SettingsFilter>(initialFilter);
   const change = (patch: Partial<SettingsFilter>) => setFilter((f) => ({ ...f, ...patch }));
   const detail = useDetail();
+  const { component = "" } = useParams();
   if (res.featureGates.length === 0) {
     return <EmptyState>このコンポーネントには feature gate がありません。</EmptyState>;
   }
@@ -90,7 +91,7 @@ function GatesView({
           <ExplainPanel
             label={`${selected.name} の説明`}
             overview={<GateDetail gate={selected} running={res.running} settings={settings} />}
-            definition={definitionUnavailable}
+            definition={gateDefinition(component, selected)}
           />
         ) : null}
       </DetailModal>
@@ -226,6 +227,11 @@ function GateDetail({
       />
     </>
   );
+}
+
+/** feature gate の定義の位置。設定値の一覧が一緒に返す（参照先で見つからなければ持たない）。 */
+function gateDefinition(component: string, gate: FeatureGateSetting): DefinitionLookup {
+  return definitionFound(component, [gate.definition]);
 }
 
 function KepLink({ kep }: { kep: NonNullable<FeatureGateSetting["kep"]> }) {

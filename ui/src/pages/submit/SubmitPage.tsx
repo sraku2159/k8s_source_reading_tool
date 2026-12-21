@@ -17,8 +17,9 @@ import { Link, useSearchParams } from "react-router";
 import type { ObjectKind } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
 import { SidePanelLayout } from "../../ui/SidePanelLayout";
-import { definitionUnavailable } from "../explain/explain";
+import { useApi } from "../../api/ApiProvider";
 import { ExplainPanel } from "../explain/ExplainPanel";
+import { useDefinition } from "../explain/useDefinition";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { goalParam, goalUrl } from "../goal/goals";
@@ -147,8 +148,18 @@ export function SubmitPage() {
   );
 }
 
-/** 横のパネルに出す、選んだ種類の説明。概要は種類の説明、フィールドは GetKind のスキーマ。 */
+/** 種類の Go の型を探すコンポーネント（usecase.KindComponent）。k8s.io/api は kubernetes のリポジトリにある。 */
+const kindComponent = "kube-apiserver";
+
+/**
+ * 横のパネルに出す、選んだ種類の説明。概要は種類の説明、定義は種類の Go の型の位置、フィールドは GetKind の
+ * スキーマ。
+ */
 function KindExplanation({ selected, template }: { selected: ObjectKind | undefined; template: KindTemplate }) {
+  const { sources } = useApi();
+  const definition = useDefinition(selected ? kindKey(selected) : undefined, kindComponent, (signal) =>
+    sources.findKindDefinition({ kind: selected }, { signal }),
+  );
   if (!selected) {
     return <EmptyState>種類を選ぶと、その種類の説明が出ます。</EmptyState>;
   }
@@ -168,7 +179,7 @@ function KindExplanation({ selected, template }: { selected: ObjectKind | undefi
             {template.schema.description || "説明はありません。"}
           </Text>
         }
-        definition={definitionUnavailable}
+        definition={definition}
         fields={template.schema}
       />
     </Stack>
