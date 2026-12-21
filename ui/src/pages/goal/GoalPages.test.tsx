@@ -1,8 +1,8 @@
-import type { MessageInitShape } from "@bufbuild/protobuf";
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GoalSchema } from "../../gen/ui/v1/ui_pb";
+import { UnsavedProbesSchema, type GoalSchema } from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { createGoalCatalog } from "../../testing/fakeGoals";
@@ -384,6 +384,49 @@ describe("GoalPage", () => {
     );
     expect(await screen.findByRole("heading", { name: "Pod を増やすのはだれか" })).toBeTruthy();
     expect(screen.getByRole("alert", { name: "今のゴールにできませんでした" })).toBeTruthy();
+  });
+
+  it("lists the probe changes that opening would drop, and opens after dropping them", async () => {
+    const requests: boolean[] = [];
+    open(
+      {
+        openGoal: (req) => {
+          requests.push(req.discardUnsavedProbes);
+          if (!req.discardUnsavedProbes) {
+            throw new ConnectError("unsaved", Code.FailedPrecondition, undefined, [
+              {
+                desc: UnsavedProbesSchema,
+                value: create(UnsavedProbesSchema, {
+                  added: [{ id: "my-sync", component: "kube-controller-manager", function: "pkg.(*C).syncDeployment" }],
+                  removed: [{ component: "kube-scheduler", id: "schedule-one" }],
+                }),
+              },
+            ]);
+          }
+          return { goal };
+        },
+        getGoal: () => ({ goal }),
+      },
+      "/goals/g1",
+    );
+    const notice = await screen.findByRole("alert", { name: "このゴールを開くと外れる観測する箇所" });
+    expect(notice.textContent).toContain("足した kube-controller-manager の my-sync");
+    expect(notice.textContent).toContain("外した kube-scheduler の schedule-one");
+    expect(notice.textContent).toContain("2件の変更が外れます");
+    await act(async () => {
+      fireEvent.click(within(notice).getByRole("button", { name: "変更を外してこのゴールを開く" }));
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("alert", { name: "このゴールを開くと外れる観測する箇所" })).toBeNull(),
+    );
+    expect(requests).toEqual([false, true]);
+    expect(screen.queryByRole("alert", { name: "今のゴールにできませんでした" })).toBeNull();
+  });
+
+  it("tells when the goal's probes could not be applied to the recording", async () => {
+    open({ openGoal: () => ({ goal, probesNotApplied: "agent is unreachable" }) }, "/goals/g1");
+    const alert = await screen.findByRole("alert", { name: "記録中のトレースに反映できなかった観測する箇所" });
+    expect(alert.textContent).toContain("agent is unreachable");
   });
 
   it("shows the save failure", async () => {

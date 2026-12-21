@@ -98,9 +98,10 @@ func (e *ProbeEditor) Set(ctx context.Context, p domain.Probe, build domain.Buil
 	return e.apply(ctx, fmt.Sprintf("set probe %s %s", p.Component, p.ID))
 }
 
-// Remove は観測する箇所を外して（ProbeOverrides.Remove）、記録の途中なら反映する。
-func (e *ProbeEditor) Remove(ctx context.Context, component domain.ComponentName, id domain.ProbeID) error {
-	if err := e.overrides.Remove(ctx, component, id); err != nil {
+// Remove は観測する箇所を外して（ProbeOverrides.Remove。build はコンポーネントを最後にビルドしたソースで、まだビルドして
+// いなければゼロ値）、記録の途中なら反映する。
+func (e *ProbeEditor) Remove(ctx context.Context, component domain.ComponentName, id domain.ProbeID, build domain.BuildSource) error {
+	if err := e.overrides.Remove(ctx, component, id, build.Resolved); err != nil {
 		return err
 	}
 	return e.apply(ctx, fmt.Sprintf("remove probe %s %s", component, id))

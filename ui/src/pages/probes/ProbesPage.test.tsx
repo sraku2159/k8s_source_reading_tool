@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   ListedProbeSchema,
@@ -199,6 +199,19 @@ describe("ProbesPage", () => {
     expect(item.textContent).toContain("pkg/a.go の、書き換えた版にはない行");
     expect(within(item).getByRole("button", { name: "my-line をコピーして足す" })).toHaveProperty("disabled", true);
     expect(within(item).getByRole("button", { name: "my-line を外す" })).toHaveProperty("disabled", false);
+  });
+
+  it("shows a removed ID that the builtin probes no longer have, with only a restore button", async () => {
+    const fake = fakeProbes("", [
+      create(ListedProbeSchema, { definition: { id: "gone", component: kcm }, removed: true, missing: true }),
+    ]);
+    open(`/components/${kcm}/probes`, fake.service);
+    const item = await screen.findByRole("listitem", { name: "gone" });
+    expect(item.textContent).toContain("（組み込みに見つからない）");
+    expect(item.textContent).toContain("記録には影響しません");
+    expect(within(item).queryByRole("button", { name: "gone をコピーして足す" })).toBeNull();
+    fireEvent.click(within(item).getByRole("button", { name: "gone を戻す" }));
+    await waitFor(() => expect(fake.restored[0]).toMatchObject({ component: kcm, id: "gone" }));
   });
 
   it("says when the component has not been built", async () => {

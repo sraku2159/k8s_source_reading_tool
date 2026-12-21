@@ -1,10 +1,16 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { GoalBreakpointFailureSchema, GoalSchema, GoalStepRangeSchema } from "../../gen/ui/v1/ui_pb";
+import {
+  GoalBreakpointFailureSchema,
+  GoalSchema,
+  GoalStepRangeSchema,
+  UnsavedProbesSchema,
+} from "../../gen/ui/v1/ui_pb";
 import {
   addSubgoal,
   canSave,
   describeFailure,
+  describeUnsavedProbes,
   editsOf,
   goalSubmitUrl,
   goalTraceRows,
@@ -132,6 +138,23 @@ describe("goalTraceRows", () => {
       { id: "t2", summary: { id: "t2" } },
       { id: "gone", summary: undefined },
       { id: "t1", summary: { id: "t1" } },
+    ]);
+  });
+});
+
+describe("describeUnsavedProbes", () => {
+  it("lists the added probes with their point, then the removed ones", () => {
+    const u = create(UnsavedProbesSchema, {
+      added: [
+        { id: "a", component: "kube-scheduler", function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).scheduleOne" },
+        { id: "b", component: "etcd", function: "x.f", file: "a.go", line: 3n },
+      ],
+      removed: [{ component: "kube-scheduler", id: "c" }],
+    });
+    expect(describeUnsavedProbes(u)).toEqual([
+      "足した kube-scheduler の a（scheduler.(*Scheduler).scheduleOne の入口）",
+      "足した etcd の b（x.f の a.go の 3 行目）",
+      "外した kube-scheduler の c",
     ]);
   });
 });

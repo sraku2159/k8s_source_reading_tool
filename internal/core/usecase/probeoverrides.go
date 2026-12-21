@@ -36,6 +36,10 @@ type ListedProbe struct {
 	// NotInEdit は、行を観測する定義で、ビルドに重ねた書き換えの版がその行を書き換えたか消したこと。版の中身に
 	// 対応する行がないので、Probe.Line は 0 にする（ProbeEditor.List だけが付ける）。その版の記録には使わない。
 	NotInEdit bool
+	// Missing は、外した組み込みの定義の ID が、今の組み込みの定義にないこと（ツールを新しくしてなくなった ID。ゴールに残した
+	// 外した ID で起きる。docs/decisions/0031-goal-store.md の案2）。記録には効かない。Probe は ID と Component だけを持ち、
+	// Removed も付ける。Restore で外したマークを消せる。
+	Missing bool
 }
 
 // ProbeOverrides は、組み込みの観測する箇所の定義（port.ProbeCatalog）に、使う人が足した定義と、外した組み込みの
@@ -69,7 +73,7 @@ func (o *ProbeOverrides) ProbesFor(ctx context.Context, component domain.Compone
 }
 
 // List は、src でのコンポーネントの観測する箇所を、組み込み（base の順。外したものも Removed で出す）、足した定義
-// （ID の順。今の版で使わない行の定義も Inactive で出す）の順に返す。
+// （ID の順。今の版で使わない行の定義も Inactive で出す）、組み込みにない外した ID（ID の順。Missing で出す）の順に返す。
 func (o *ProbeOverrides) List(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]ListedProbe, error) {
 	base, err := o.base.ProbesFor(ctx, component, src)
 	if err != nil {
@@ -98,17 +102,27 @@ func (o *ProbeOverrides) Set(_ context.Context, p domain.Probe, src domain.Resol
 	return nil
 }
 
-// Remove は、コンポーネントの ID の観測する箇所を外す。足した定義なら消し、組み込みの定義なら外したマークを付ける
-// （どちらも次に定義を引くときから効く）。足した定義を消したあとに組み込みの同じ ID が出てこないよう、マークは
-// いつも付ける。コンポーネントか ID が空なら domain.ErrInvalidArgument を包んで返す。
-func (o *ProbeOverrides) Remove(_ context.Context, component domain.ComponentName, id domain.ProbeID) error {
+// Remove は、コンポーネントの ID の観測する箇所を外す（どちらも次に定義を引くときから効く）。足した定義なら消す。足した定義が
+// 組み込みの同じ ID の代わりだったときと、組み込みの定義を外すときは、外したマークを付ける（足した定義を消したあとに組み込みの
+// 同じ ID が出てこないように）。src は、コンポーネントを最後にビルドした参照先で、足した定義が組み込みの代わりかを src の
+// 組み込みの定義で見分ける。src.Commit が空（まだビルドしていない）なら見分けられないので、いつもマークを付ける。
+// コンポーネントか ID が空なら domain.ErrInvalidArgument を包んで返す。
+func (o *ProbeOverrides) Remove(ctx context.Context, component domain.ComponentName, id domain.ProbeID, src domain.ResolvedSource) error {
 	ref, err := newProbeRef(component, id)
 	if err != nil {
 		return err
 	}
+	builtin := true
+	if src.Commit != "" {
+		base, err := o.base.ProbesFor(ctx, component, src)
+		if err != nil {
+			return err
+		}
+		builtin = slices.ContainsFunc(base, func(p domain.Probe) bool { return p.ID == id })
+	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.ov = o.ov.withRemoved(ref)
+	o.ov = o.ov.withRemoved(ref, builtin)
 	return nil
 }
 
@@ -126,6 +140,26 @@ func (o *ProbeOverrides) Restore(_ context.Context, component domain.ComponentNa
 		return fmt.Errorf("probe %s %s is not removed: %w", component, id, domain.ErrNotFound)
 	}
 	o.ov = next
+	return nil
+}
+
+// Overlay は、今重ねている内容を、ゴールに残す形（domain.GoalProbes）で返す。足した定義はコンポーネント、ID の順、外した
+// 組み込みの ID もコンポーネント、ID の順に並べる。返した値は ProbeOverrides と中身を共有しない。
+func (o *ProbeOverrides) Overlay() domain.GoalProbes {
+	return o.snapshot().toGoal()
+}
+
+// Replace は、重ねている内容を p に置き換える（ゴールを開いたときに、そのゴールのものにする。
+// docs/decisions/0031-goal-store.md の「観測する箇所をゴールごとに持つ形」）。p が domain.GoalProbes.Validate を満たさなければ、
+// 置き換えずに domain.ErrInvalidArgument を包んで返す。
+func (o *ProbeOverrides) Replace(p domain.GoalProbes) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	ov := overlayFromGoal(p)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.ov = ov
 	return nil
 }
 
@@ -167,16 +201,20 @@ type overlay struct {
 func (ov overlay) withAdded(a addedProbe) overlay {
 	added := slices.DeleteFunc(slices.Clone(ov.added), func(x addedProbe) bool { return x.ref() == a.ref() })
 	added = append(added, a)
-	slices.SortFunc(added, func(x, y addedProbe) int {
-		return cmp.Or(cmp.Compare(x.probe.Component, y.probe.Component), cmp.Compare(x.probe.ID, y.probe.ID))
-	})
+	slices.SortFunc(added, func(x, y addedProbe) int { return compareProbeRef(x.ref(), y.ref()) })
 	return overlay{added: added, removed: ov.removed}
 }
 
-func (ov overlay) withRemoved(ref probeRef) overlay {
+// withRemoved は、ref の足した定義を消し、外したマークを付ける。ref が足した定義で、組み込みに同じ ID がない（builtin が
+// false）ときは、マークを付けない（隠す組み込みがなく、付けると一覧に組み込みにない外した ID として残るため）。
+func (ov overlay) withRemoved(ref probeRef, builtin bool) overlay {
+	wasAdded := slices.ContainsFunc(ov.added, func(x addedProbe) bool { return x.ref() == ref })
+	added := slices.DeleteFunc(slices.Clone(ov.added), func(x addedProbe) bool { return x.ref() == ref })
+	if wasAdded && !builtin {
+		return overlay{added: added, removed: ov.removed}
+	}
 	removed := maps.Clone(ov.removed)
 	removed[ref] = true
-	added := slices.DeleteFunc(slices.Clone(ov.added), func(x addedProbe) bool { return x.ref() == ref })
 	return overlay{added: added, removed: removed}
 }
 
@@ -187,6 +225,39 @@ func (ov overlay) withoutRemoved(ref probeRef) (overlay, bool) {
 	removed := maps.Clone(ov.removed)
 	delete(removed, ref)
 	return overlay{added: ov.added, removed: removed}, true
+}
+
+// toGoal は、重ねる内容をゴールに残す形にする。ov は変えない。
+func (ov overlay) toGoal() domain.GoalProbes {
+	var p domain.GoalProbes
+	for _, a := range ov.added {
+		probe := a.probe
+		probe.Extract = slices.Clone(probe.Extract)
+		p.Added = append(p.Added, domain.AddedProbe{Probe: probe, Commit: a.commit})
+	}
+	for _, r := range slices.SortedFunc(maps.Keys(ov.removed), compareProbeRef) {
+		p.Removed = append(p.Removed, domain.ProbeRef{Component: r.component, ID: r.probe})
+	}
+	return p
+}
+
+// overlayFromGoal は、ゴールに残した内容から重ねる内容を作る。p は変えない。
+func overlayFromGoal(p domain.GoalProbes) overlay {
+	ov := overlay{removed: map[probeRef]bool{}}
+	for _, r := range p.Removed {
+		ov.removed[probeRef{r.Component, r.ID}] = true
+	}
+	for _, a := range p.Added {
+		probe := a.Probe
+		probe.Extract = slices.Clone(probe.Extract)
+		ov.added = append(ov.added, addedProbe{probe: probe, commit: a.Commit})
+	}
+	slices.SortFunc(ov.added, func(x, y addedProbe) int { return compareProbeRef(x.ref(), y.ref()) })
+	return ov
+}
+
+func compareProbeRef(x, y probeRef) int {
+	return cmp.Or(cmp.Compare(x.component, y.component), cmp.Compare(x.probe, y.probe))
 }
 
 // addedFor は、コンポーネントの足した定義を ID の順に返す。
@@ -234,10 +305,26 @@ func (ov overlay) list(component domain.ComponentName, src domain.ResolvedSource
 		}
 		out = append(out, ListedProbe{Probe: p, Origin: ProbeBuiltin, Removed: ov.removed[probeRef{component, p.ID}]})
 	}
+	addedIDs := map[domain.ProbeID]bool{}
 	for _, a := range added {
+		addedIDs[a.probe.ID] = true
 		out = append(out, ListedProbe{
 			Probe: a.probe, Origin: ProbeAdded,
 			Replaces: builtinIDs[a.probe.ID] && a.activeFor(src), Inactive: !a.activeFor(src),
+		})
+	}
+	return append(out, ov.missing(component, builtinIDs, addedIDs)...)
+}
+
+// missing は、コンポーネントの外したマークのうち、組み込みにも足した定義にもない ID を、ID の順に一覧の形で返す。
+func (ov overlay) missing(component domain.ComponentName, builtin, added map[domain.ProbeID]bool) []ListedProbe {
+	var out []ListedProbe
+	for _, r := range slices.SortedFunc(maps.Keys(ov.removed), compareProbeRef) {
+		if r.component != component || builtin[r.probe] || added[r.probe] {
+			continue
+		}
+		out = append(out, ListedProbe{
+			Probe: domain.Probe{ID: r.probe, Component: component}, Origin: ProbeBuiltin, Removed: true, Missing: true,
 		})
 	}
 	return out

@@ -41,7 +41,7 @@ func TestProbeOverridesContract(t *testing.T) {
 		o := usecase.NewProbeOverrides(probefake.New(kcmProbes...))
 		ctx := testContext(t)
 		mustDo(t, o.Set(ctx, addedProcessNext, deploymentHeader.Source))
-		mustDo(t, o.Remove(ctx, kcm, "kcm-lease-renew"))
+		mustDo(t, o.Remove(ctx, kcm, "kcm-lease-renew", domain.ResolvedSource{}))
 		return contract.ProbeCatalogFixture{Catalog: o, Component: kcm, Source: deploymentHeader.Source}
 	})
 }
@@ -53,7 +53,7 @@ func TestProbeOverridesList(t *testing.T) {
 	o := usecase.NewProbeOverrides(probefake.New(kcmProbes...))
 
 	mustDo(t, o.Set(ctx, addedProcessNext, src))
-	mustDo(t, o.Remove(ctx, kcm, "kcm-lease-renew"))
+	mustDo(t, o.Remove(ctx, kcm, "kcm-lease-renew", domain.ResolvedSource{}))
 	replaced := kcmProbes[1]
 	replaced.Condition = `key == "default/web"`
 	mustDo(t, o.Set(ctx, replaced, src))
@@ -104,7 +104,7 @@ func TestProbeOverridesList(t *testing.T) {
 
 	// 戻すと組み込みの定義が出てくる。足した定義を外すと、組み込みの同じ ID も外れたままになる（Restore で戻る）。
 	mustDo(t, o.Restore(ctx, kcm, "kcm-lease-renew"))
-	mustDo(t, o.Remove(ctx, kcm, builtin.ProbeKCMDeploymentSync))
+	mustDo(t, o.Remove(ctx, kcm, builtin.ProbeKCMDeploymentSync, domain.ResolvedSource{}))
 	if got := probeIDs(t, o, src); containsID(got, builtin.ProbeKCMDeploymentSync) || !containsID(got, "kcm-lease-renew") {
 		t.Errorf("ProbesFor after Restore and Remove = %v", got)
 	}
@@ -144,7 +144,7 @@ func TestProbeOverridesErrors(t *testing.T) {
 	if err := o.Set(ctx, addedSyncLine, noCommit); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("Set of a line probe without a commit = %v, want ErrInvalidArgument", err)
 	}
-	if err := o.Remove(ctx, "", "x"); !errors.Is(err, domain.ErrInvalidArgument) {
+	if err := o.Remove(ctx, "", "x", domain.ResolvedSource{}); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("Remove without a component = %v, want ErrInvalidArgument", err)
 	}
 	if err := o.Restore(ctx, kcm, "kcm-lease-renew"); !errors.Is(err, domain.ErrNotFound) {
@@ -167,7 +167,7 @@ func TestProbeEditorAppliesWhileRecording(t *testing.T) {
 	}
 	fake.Run(kcmProcess, tracerfake.Call{Function: fnProcessNext, Goroutine: 21})
 	mustDo(t, s.editor.Set(ctx, addedProcessNext, domain.BuildSource{Resolved: deploymentHeader.Source}))
-	mustDo(t, s.editor.Remove(ctx, kcm, builtin.ProbeKCMDeploymentSync))
+	mustDo(t, s.editor.Remove(ctx, kcm, builtin.ProbeKCMDeploymentSync, domain.BuildSource{}))
 	mustDo(t, s.editor.Set(ctx, addedTxn, domain.BuildSource{Resolved: deploymentHeader.Source}))
 	fake.Run(kcmProcess, tracerfake.Call{Function: fnProcessNext, Goroutine: 21})
 	fake.Run(kcmProcess, syncDeployment("default/web"))
@@ -218,7 +218,7 @@ func TestProbeEditorKeepsChangeWhenNotApplied(t *testing.T) {
 	}
 	// 次の変更で反映できれば、前の変更も一緒に効く。
 	failing.setFailing(false)
-	mustDo(t, s.editor.Remove(ctx, kcm, "kcm-lease-renew"))
+	mustDo(t, s.editor.Remove(ctx, kcm, "kcm-lease-renew", domain.BuildSource{}))
 	fake.Run(kcmProcess, tracerfake.Call{Function: fnProcessNext, Goroutine: 21})
 	tr, err := s.tracing.Stop(ctx)
 	mustDo(t, err)
