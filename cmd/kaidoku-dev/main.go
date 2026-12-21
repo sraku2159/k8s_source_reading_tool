@@ -337,7 +337,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
-	captureSpace, err := newCaptureSpace(opts.captures, traces, goals, detailed, cluster)
+	captureSpace, err := newCaptureSpace(opts.captures, traces, goals, detailed, cluster, log)
 	if err != nil {
 		return nil, err
 	}

@@ -54,7 +54,10 @@ func spaceCapture(id domain.CaptureID, minute int) domain.Capture {
 	return domain.Capture{ID: id, Component: spaceKCM, Function: spaceFunc.Function, At: spaceStart.Add(time.Duration(minute) * time.Minute), DiskUsage: 30 * spaceMiB}
 }
 
-// spaceTrace は、minute 分に始めて終えた、captures のマークを持つトレースを作る。
+// spaceNow は、消した記録の時刻にする今の時刻。
+var spaceNow = time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+
+// spaceTrace は、minute 分に始め、10分後に終えた、captures のマークを持つトレースを作る。
 func spaceTrace(t *testing.T, traces port.TraceStore, minute int, captures ...domain.CaptureID) domain.TraceID {
 	t.Helper()
 	id, err := traces.Create(t.Context(), domain.TraceHeader{StartedAt: spaceStart.Add(time.Duration(minute) * time.Minute)})
@@ -65,7 +68,8 @@ func spaceTrace(t *testing.T, traces port.TraceStore, minute int, captures ...do
 	for i, c := range captures {
 		marks = append(marks, domain.CaptureMark{Capture: c, Component: spaceKCM, Function: spaceFunc.Function, Goroutine: domain.GoroutineID(i + 1)})
 	}
-	if err := traces.Finish(t.Context(), id, domain.TraceResult{Captures: marks}); err != nil {
+	finished := spaceStart.Add(time.Duration(minute+10) * time.Minute)
+	if err := traces.Finish(t.Context(), id, domain.TraceResult{Captures: marks, FinishedAt: finished}); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -75,6 +79,7 @@ func newCaptureSpace(t *testing.T, captures port.CaptureStore, traces port.Trace
 	t.Helper()
 	s, err := usecase.NewCaptureSpace(usecase.CaptureSpaceConfig{
 		Captures: captures, Traces: traces, Goals: goals, Detailed: fixedDetailed{spaceFunc}, Budget: budget,
+		Now: func() time.Time { return spaceNow },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -84,14 +89,14 @@ func newCaptureSpace(t *testing.T, captures port.CaptureStore, traces port.Trace
 
 // Evict は、ゴールに結んだトレースのスナップショットと、記録の途中のトレースの始まりより後のスナップショットを消さず、
 // ほかを古いものから、空きが U（30MiB × 3 = 90MiB）に届くまで消す。消せなかったものは Failed に入れ、次に古いものを
-// 消して続ける。
+// 消して続ける。消したものは、そのマークを持つトレースに、上限のため消した記録を足す。
 func TestEvictCaptures(t *testing.T) {
 	ctx := t.Context()
 	traces := tracestorefake.New()
 	goals := newPlainGoals(t)
-	spaceTrace(t, traces, 0, "old")
+	oldTrace := spaceTrace(t, traces, 0, "old")
 	linked := spaceTrace(t, traces, 1, "linked")
-	spaceTrace(t, traces, 2, "a", "b", "fails", "c")
+	many := spaceTrace(t, traces, 2, "a", "b", "fails", "c")
 	g := createGoal(t, goals, "Pod ができるまで")
 	if err := goals.AddTrace(ctx, g, linked); err != nil {
 		t.Fatal(err)
@@ -135,6 +140,27 @@ func TestEvictCaptures(t *testing.T) {
 	for _, id := range []domain.CaptureID{"linked", "recording", "fails"} {
 		if !slices.ContainsFunc(captures.captures, func(c domain.Capture) bool { return c.ID == id }) {
 			t.Errorf("capture %s was deleted, want kept", id)
+		}
+	}
+	if res.Unrecorded != nil {
+		t.Errorf("Unrecorded = %v, want none", res.Unrecorded)
+	}
+	// 消した記録は、マークを持つトレースにだけ足す（"old" の時刻 0 分は many の始まりより前、"a" 〜 "c" は oldTrace の
+	// 時刻の範囲にも入るが、oldTrace のマークにはない）。消せなかった "fails" の記録は足さない。
+	for id, want := range map[domain.TraceID][]domain.CaptureID{oldTrace: {"old"}, linked: nil, many: {"a", "b", "c"}} {
+		tr, err := traces.Get(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []domain.CaptureID
+		for _, d := range tr.CaptureDeletions {
+			if d.Reason != domain.CaptureDeletedForSpace || !d.At.Equal(spaceNow) {
+				t.Errorf("trace %s: deletion %+v, want reason %q at %v", id, d, domain.CaptureDeletedForSpace, spaceNow)
+			}
+			got = append(got, d.Capture)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("trace %s: deleted captures = %v, want %v", id, got, want)
 		}
 	}
 }
@@ -184,4 +210,30 @@ func capIDs(cs []domain.Capture) []domain.CaptureID {
 		out = append(out, c.ID)
 	}
 	return out
+}
+
+// failingDeletions は、AppendCaptureDeletion が失敗するトレースの保存先。
+type failingDeletions struct{ port.TraceStore }
+
+func (failingDeletions) AppendCaptureDeletion(context.Context, domain.TraceID, domain.CaptureDeletion) error {
+	return domain.ErrAgentUnreachable
+}
+
+// 消した記録を足せなくても、消したことは変わらず、Unrecorded に入れる。
+func TestEvictCapturesReportsUnrecorded(t *testing.T) {
+	ctx := t.Context()
+	traces := tracestorefake.New()
+	spaceTrace(t, traces, 0, "x")
+	captures := &spaceCaptures{captures: []domain.Capture{spaceCapture("x", 0)}}
+	s := newCaptureSpace(t, captures, failingDeletions{traces}, newPlainGoals(t), 30*spaceMiB) // 空き 0 → x を消す
+	res, err := s.Evict(ctx, usecase.CaptureSpaceRequest{Processes: []domain.Process{spaceProc}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []domain.CaptureID{"x"}; !slices.Equal(capIDs(res.Deleted), want) {
+		t.Errorf("Deleted = %v, want %v", capIDs(res.Deleted), want)
+	}
+	if len(res.Unrecorded) != 1 || res.Unrecorded["x"] == nil {
+		t.Errorf("Unrecorded = %v, want only x", res.Unrecorded)
+	}
 }

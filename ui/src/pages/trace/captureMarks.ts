@@ -1,4 +1,5 @@
-import type { CaptureSkipMark } from "../../gen/trace/v1/trace_pb";
+import type { CaptureDeletion, CaptureSkipMark } from "../../gen/trace/v1/trace_pb";
+import { formatDateTime } from "./traceView";
 
 /** スナップショットを取らなかった理由の表示（trace.v1.CaptureSkipMark の reason）。知らない値は、理由が分からないとする。 */
 export function describeSkipReason(reason: string): string {
@@ -37,4 +38,29 @@ export function groupSkips(skips: readonly CaptureSkipMark[]): SkipGroup[] {
     );
   }
   return [...groups.values()];
+}
+
+/**
+ * スナップショットごとの、消した記録（trace.v1.CaptureDeletion）。同じスナップショットの記録が2つ以上あれば、先に足した
+ * ものを使う。
+ */
+export function deletionsByCapture(deletions: readonly CaptureDeletion[]): ReadonlyMap<string, CaptureDeletion> {
+  const out = new Map<string, CaptureDeletion>();
+  for (const d of deletions) {
+    if (!out.has(d.capture)) {
+      out.set(d.capture, d);
+    }
+  }
+  return out;
+}
+
+/** 消したスナップショットの説明。理由（reason）の知らない値は、理由が分からないとする。 */
+export function describeDeletion(d: CaptureDeletion): string {
+  const when = formatDateTime(d.at);
+  switch (d.reason) {
+    case "space":
+      return `置き場所の上限のため、${when} に消しました`;
+    default:
+      return `${when} に消しました（理由は分かりません）`;
+  }
 }

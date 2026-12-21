@@ -171,6 +171,10 @@ func TestGetTraceReturnsStepsLinksMergesAndRepetitions(t *testing.T) {
 	marks := []domain.SnapshotMark{{ID: "snap-1", TakenAt: at(3)}}
 	loss := domain.TraceLoss{ID: "s4", Lost: domain.LostEvents{Component: "etcd", Time: at(4), Count: 5}}
 	id := addTrace(t, f.traces, deploymentHeader("web", "aaa", traceStart), steps, nil, marks, result, loss)
+	deletion := domain.CaptureDeletion{Capture: "cap-1", At: at(20), Reason: domain.CaptureDeletedForSpace}
+	if err := f.traces.AppendCaptureDeletion(t.Context(), id, deletion); err != nil {
+		t.Fatal(err)
+	}
 
 	res, err := f.traceClient().GetTrace(t.Context(), connect.NewRequest(&uiv1.GetTraceRequest{Id: string(id), IncludeUnrelated: true}))
 	if err != nil {
@@ -215,6 +219,8 @@ func TestGetTraceReturnsStepsLinksMergesAndRepetitions(t *testing.T) {
 		},
 		Repetitions: []*uiv1.Repetition{{Component: "kube-controller-manager", Probe: "sync", Key: wq.Value, Steps: []string{"s2", "s3"}}},
 		Losses:      []*tracev1.Loss{{Id: "s4", Component: "etcd", Time: timestamppb.New(at(4)), Count: 5}},
+
+		CaptureDeletions: []*tracev1.CaptureDeletion{{Capture: "cap-1", At: timestamppb.New(at(20)), Reason: "space"}},
 	}
 	assertProtoEqual(t, res.Msg, &uiv1.GetTraceResponse{Trace: want})
 }
