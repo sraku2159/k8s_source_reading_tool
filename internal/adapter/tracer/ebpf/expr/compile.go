@@ -673,21 +673,30 @@ func kindOf(t dwarf.Type) kind {
 // （type UID string、type Names []string など）は、DWARF では名前がその型の名前の構造体になり、欄の並びだけが
 // string や []T と同じになる（Go のコンパイラは DW_AT_go_kind を付けるが、debug/dwarf の型からは見えない）。
 func shapeKind(u *dwarf.StructType) kind {
-	names := make([]string, len(u.Field))
-	for i, f := range u.Field {
-		names[i] = f.Name
-	}
-	switch strings.Join(names, ",") {
-	case "str,len":
+	switch {
+	case fieldsNamed(u, "str", "len"):
 		if p, ok := u.Field[0].Type.(*dwarf.PtrType); ok && isByte(p.Type) {
 			return kString
 		}
-	case "array,len,cap":
+	case fieldsNamed(u, "array", "len", "cap"):
 		if _, ok := u.Field[0].Type.(*dwarf.PtrType); ok {
 			return kSlice
 		}
 	}
 	return kStruct
+}
+
+// fieldsNamed は、u の欄の名前がちょうど names の並びか。
+func fieldsNamed(u *dwarf.StructType, names ...string) bool {
+	if len(u.Field) != len(names) {
+		return false
+	}
+	for i, f := range u.Field {
+		if f.Name != names[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // elemOf は、スライス、配列、文字列の要素の型。

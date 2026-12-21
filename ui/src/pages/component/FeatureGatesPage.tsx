@@ -3,6 +3,8 @@ import { useState } from "react";
 import { useParams } from "react-router";
 import type { FeatureGateSetting, GetComponentSettingsResponse } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
+import { definitionUnavailable } from "../explain/explain";
+import { ExplainPanel } from "../explain/ExplainPanel";
 import { FactList } from "../submit/FactList";
 import {
   DetailButton,
@@ -24,8 +26,8 @@ import { useRebuild, type Rebuild } from "./useRebuild";
 
 /**
  * コンポーネントの feature gate の一覧。有効かどうか、参照先でのデフォルト値、ステージ、起動時に読んだ値、KEP を
- * 並べ、有効かどうかを変えてビルドし直す。最初はデフォルトから変えたものだけを出し、名前を押すと詳しい内容を
- * モーダルで出す。
+ * 並べ、有効かどうかを変えてビルドし直す。最初はデフォルトから変えたものだけを出し、名前を押すと説明（概要に詳しい
+ * 内容、定義）をモーダルで出す。
  */
 export function FeatureGatesPage() {
   const { component = "" } = useParams();
@@ -84,7 +86,13 @@ function GatesView({
         <GatesTable gates={filtered.shown} running={res.running} settings={settings} onOpen={detail.open} />
       )}
       <DetailModal opened={detail.opened && selected !== undefined} title={selected?.name ?? ""} onClose={detail.close}>
-        {selected ? <GateDetail gate={selected} running={res.running} settings={settings} /> : null}
+        {selected ? (
+          <ExplainPanel
+            label={`${selected.name} の説明`}
+            overview={<GateDetail gate={selected} running={res.running} settings={settings} />}
+            definition={definitionUnavailable}
+          />
+        ) : null}
       </DetailModal>
     </>
   );

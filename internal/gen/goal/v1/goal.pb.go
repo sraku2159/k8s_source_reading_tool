@@ -205,10 +205,12 @@ func (x *Goal) GetSeq() int64 {
 
 // Subgoal はゴールの中の小さな区切り（domain.Subgoal）。
 type Subgoal struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Title         string                 `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
-	Done          bool                   `protobuf:"varint,2,opt,name=done,proto3" json:"done,omitempty"`
-	Note          string                 `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Title string                 `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
+	Done  bool                   `protobuf:"varint,2,opt,name=done,proto3" json:"done,omitempty"`
+	Note  string                 `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
+	// steps は、サブゴールが話題にするトレースのステップの範囲。トレースから下書きしたサブゴールだけが持つ。
+	Steps         *StepRange `protobuf:"bytes,4,opt,name=steps,proto3" json:"steps,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -264,6 +266,74 @@ func (x *Subgoal) GetNote() string {
 	return ""
 }
 
+func (x *Subgoal) GetSteps() *StepRange {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
+}
+
+// StepRange は、トレースの中で続いたステップの範囲（domain.StepRange）。トレースのステップの並びで from から to まで。
+type StepRange struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Trace         string                 `protobuf:"bytes,1,opt,name=trace,proto3" json:"trace,omitempty"`
+	From          string                 `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
+	To            string                 `protobuf:"bytes,3,opt,name=to,proto3" json:"to,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StepRange) Reset() {
+	*x = StepRange{}
+	mi := &file_goal_v1_goal_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StepRange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StepRange) ProtoMessage() {}
+
+func (x *StepRange) ProtoReflect() protoreflect.Message {
+	mi := &file_goal_v1_goal_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StepRange.ProtoReflect.Descriptor instead.
+func (*StepRange) Descriptor() ([]byte, []int) {
+	return file_goal_v1_goal_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *StepRange) GetTrace() string {
+	if x != nil {
+		return x.Trace
+	}
+	return ""
+}
+
+func (x *StepRange) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *StepRange) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
 // StepNote は、トレースのステップに書いたメモ（domain.StepNote）。
 type StepNote struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -276,7 +346,7 @@ type StepNote struct {
 
 func (x *StepNote) Reset() {
 	*x = StepNote{}
-	mi := &file_goal_v1_goal_proto_msgTypes[2]
+	mi := &file_goal_v1_goal_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -288,7 +358,7 @@ func (x *StepNote) String() string {
 func (*StepNote) ProtoMessage() {}
 
 func (x *StepNote) ProtoReflect() protoreflect.Message {
-	mi := &file_goal_v1_goal_proto_msgTypes[2]
+	mi := &file_goal_v1_goal_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -301,7 +371,7 @@ func (x *StepNote) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StepNote.ProtoReflect.Descriptor instead.
 func (*StepNote) Descriptor() ([]byte, []int) {
-	return file_goal_v1_goal_proto_rawDescGZIP(), []int{2}
+	return file_goal_v1_goal_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *StepNote) GetTrace() string {
@@ -340,7 +410,7 @@ type Breakpoint struct {
 
 func (x *Breakpoint) Reset() {
 	*x = Breakpoint{}
-	mi := &file_goal_v1_goal_proto_msgTypes[3]
+	mi := &file_goal_v1_goal_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -352,7 +422,7 @@ func (x *Breakpoint) String() string {
 func (*Breakpoint) ProtoMessage() {}
 
 func (x *Breakpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_goal_v1_goal_proto_msgTypes[3]
+	mi := &file_goal_v1_goal_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -365,7 +435,7 @@ func (x *Breakpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Breakpoint.ProtoReflect.Descriptor instead.
 func (*Breakpoint) Descriptor() ([]byte, []int) {
-	return file_goal_v1_goal_proto_rawDescGZIP(), []int{3}
+	return file_goal_v1_goal_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Breakpoint) GetComponent() string {
@@ -423,11 +493,16 @@ const file_goal_v1_goal_proto_rawDesc = "" +
 	"created_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
 	"updated_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x10\n" +
-	"\x03seq\x18\x10 \x01(\x03R\x03seq\"G\n" +
+	"\x03seq\x18\x10 \x01(\x03R\x03seq\"y\n" +
 	"\aSubgoal\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x12\n" +
 	"\x04done\x18\x02 \x01(\bR\x04done\x12\x12\n" +
-	"\x04note\x18\x03 \x01(\tR\x04note\"H\n" +
+	"\x04note\x18\x03 \x01(\tR\x04note\x120\n" +
+	"\x05steps\x18\x04 \x01(\v2\x1a.kaidoku.goal.v1.StepRangeR\x05steps\"E\n" +
+	"\tStepRange\x12\x14\n" +
+	"\x05trace\x18\x01 \x01(\tR\x05trace\x12\x12\n" +
+	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +
+	"\x02to\x18\x03 \x01(\tR\x02to\"H\n" +
 	"\bStepNote\x12\x14\n" +
 	"\x05trace\x18\x01 \x01(\tR\x05trace\x12\x12\n" +
 	"\x04step\x18\x02 \x01(\tR\x04step\x12\x12\n" +
@@ -452,26 +527,28 @@ func file_goal_v1_goal_proto_rawDescGZIP() []byte {
 	return file_goal_v1_goal_proto_rawDescData
 }
 
-var file_goal_v1_goal_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_goal_v1_goal_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_goal_v1_goal_proto_goTypes = []any{
 	(*Goal)(nil),                  // 0: kaidoku.goal.v1.Goal
 	(*Subgoal)(nil),               // 1: kaidoku.goal.v1.Subgoal
-	(*StepNote)(nil),              // 2: kaidoku.goal.v1.StepNote
-	(*Breakpoint)(nil),            // 3: kaidoku.goal.v1.Breakpoint
-	(*timestamppb.Timestamp)(nil), // 4: google.protobuf.Timestamp
+	(*StepRange)(nil),             // 2: kaidoku.goal.v1.StepRange
+	(*StepNote)(nil),              // 3: kaidoku.goal.v1.StepNote
+	(*Breakpoint)(nil),            // 4: kaidoku.goal.v1.Breakpoint
+	(*timestamppb.Timestamp)(nil), // 5: google.protobuf.Timestamp
 }
 var file_goal_v1_goal_proto_depIdxs = []int32{
 	1, // 0: kaidoku.goal.v1.Goal.subgoals:type_name -> kaidoku.goal.v1.Subgoal
-	4, // 1: kaidoku.goal.v1.Goal.closed_at:type_name -> google.protobuf.Timestamp
-	2, // 2: kaidoku.goal.v1.Goal.step_notes:type_name -> kaidoku.goal.v1.StepNote
-	3, // 3: kaidoku.goal.v1.Goal.breakpoints:type_name -> kaidoku.goal.v1.Breakpoint
-	4, // 4: kaidoku.goal.v1.Goal.created_at:type_name -> google.protobuf.Timestamp
-	4, // 5: kaidoku.goal.v1.Goal.updated_at:type_name -> google.protobuf.Timestamp
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	5, // 1: kaidoku.goal.v1.Goal.closed_at:type_name -> google.protobuf.Timestamp
+	3, // 2: kaidoku.goal.v1.Goal.step_notes:type_name -> kaidoku.goal.v1.StepNote
+	4, // 3: kaidoku.goal.v1.Goal.breakpoints:type_name -> kaidoku.goal.v1.Breakpoint
+	5, // 4: kaidoku.goal.v1.Goal.created_at:type_name -> google.protobuf.Timestamp
+	5, // 5: kaidoku.goal.v1.Goal.updated_at:type_name -> google.protobuf.Timestamp
+	2, // 6: kaidoku.goal.v1.Subgoal.steps:type_name -> kaidoku.goal.v1.StepRange
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_goal_v1_goal_proto_init() }
@@ -485,7 +562,7 @@ func file_goal_v1_goal_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_goal_v1_goal_proto_rawDesc), len(file_goal_v1_goal_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

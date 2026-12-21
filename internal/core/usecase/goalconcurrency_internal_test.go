@@ -54,6 +54,10 @@ func TestContentRevision(t *testing.T) {
 			g.Subgoals = []domain.Subgoal{{Title: "ReplicaSet", Done: false, Note: "n"}}
 			return g
 		}, false},
+		{"サブゴールの範囲", func(g domain.Goal) domain.Goal {
+			g.Subgoals = []domain.Subgoal{{Title: "ReplicaSet", Done: true, Note: "n", Steps: domain.StepRange{Trace: "t1", From: "s1", To: "s2"}}}
+			return g
+		}, false},
 		{"ステップのメモ", func(g domain.Goal) domain.Goal { g.StepNotes = nil; return g }, false},
 		// 長さを前に付けるので、項目の境目がずれた中身は別の版になる。
 		{"境目", func(g domain.Goal) domain.Goal { g.Title, g.Object = g.Title+g.Object, ""; return g }, false},

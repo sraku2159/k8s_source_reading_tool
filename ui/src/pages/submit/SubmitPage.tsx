@@ -16,6 +16,9 @@ import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "rea
 import { Link, useSearchParams } from "react-router";
 import type { ObjectKind } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
+import { SidePanelLayout } from "../../ui/SidePanelLayout";
+import { definitionUnavailable } from "../explain/explain";
+import { ExplainPanel } from "../explain/ExplainPanel";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { goalParam, goalUrl } from "../goal/goals";
@@ -46,6 +49,7 @@ import { YamlEditor } from "./YamlEditor";
  * 「追跡のオーバーヘッドを測る」を選ぶと、同じマニフェストでオーバーヘッドを測る（OverheadMeasure）。
  * ゴールのページから開くと（URL の goal）、ゴールの「送る YAML」を読み込み、記録したトレースをそのゴールに入れる
  * （docs/decisions/0031-goal-store.md の「トレースをゴールに結ぶ」）。
+ * 選んだ種類の説明（説明パネル）は横のパネルに出し、YAML を書きながら読めるようにする。
  */
 export function SubmitPage() {
   const [params] = useSearchParams();
@@ -98,8 +102,8 @@ export function SubmitPage() {
       prefill(goalObject);
     }
   }, [goalObject, list.state]);
-  return (
-    <Stack component="section" gap="md">
+  const steps = (
+    <Stack component="section" gap="md" pr="xs">
       <Title order={1} size="h2">
         データの送信
       </Title>
@@ -136,6 +140,37 @@ export function SubmitPage() {
         </Stepper.Step>
       </Stepper>
       <StepButtons step={step} canGoNext={yamlDone} onMove={moveTo} />
+    </Stack>
+  );
+  return (
+    <SidePanelLayout id="submit" main={steps} side={<KindExplanation selected={selected} template={template} />} />
+  );
+}
+
+/** 横のパネルに出す、選んだ種類の説明。概要は種類の説明、フィールドは GetKind のスキーマ。 */
+function KindExplanation({ selected, template }: { selected: ObjectKind | undefined; template: KindTemplate }) {
+  if (!selected) {
+    return <EmptyState>種類を選ぶと、その種類の説明が出ます。</EmptyState>;
+  }
+  if (template.state !== "loaded") {
+    return template.state === "loading" ? <Loading>説明を取得中</Loading> : null;
+  }
+  const label = kindLabel(selected);
+  return (
+    <Stack gap="sm" pl="xs">
+      <Title order={2} size="h4" ff="monospace">
+        {label}
+      </Title>
+      <ExplainPanel
+        label={`${label} の説明`}
+        overview={
+          <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            {template.schema.description || "説明はありません。"}
+          </Text>
+        }
+        definition={definitionUnavailable}
+        fields={template.schema}
+      />
     </Stack>
   );
 }
