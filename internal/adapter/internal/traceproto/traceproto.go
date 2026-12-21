@@ -318,6 +318,19 @@ func CaptureMarkFromProto(p *tracev1.CaptureMark) domain.CaptureMark {
 	}
 }
 
+// CaptureDeletionToProto は、マークが指すスナップショットを消した記録を変換する。
+func CaptureDeletionToProto(d domain.CaptureDeletion) *tracev1.CaptureDeletion {
+	return &tracev1.CaptureDeletion{Capture: string(d.Capture), At: commonproto.TimeToProto(d.At), Reason: string(d.Reason)}
+}
+
+// CaptureDeletionFromProto は CaptureDeletionToProto の逆。
+func CaptureDeletionFromProto(p *tracev1.CaptureDeletion) domain.CaptureDeletion {
+	return domain.CaptureDeletion{
+		Capture: domain.CaptureID(p.GetCapture()), At: commonproto.TimeFromProto(p.GetAt()),
+		Reason: domain.CaptureDeletionReason(p.GetReason()),
+	}
+}
+
 // CaptureSkipMarkToProto は、写さなかった印を変換する。
 func CaptureSkipMarkToProto(m domain.CaptureSkipMark) *tracev1.CaptureSkipMark {
 	return &tracev1.CaptureSkipMark{

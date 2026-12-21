@@ -230,6 +230,17 @@ message CaptureMark {
   string step = 7;
 }
 
+// CaptureDeletion は、Result の captures のマークが指すスナップショットを消した記録（domain.CaptureDeletion、
+// docs/decisions/0033-capture-space.md）。マークは完了したときに決まり書き換えないので、消したことは別に残す。
+message CaptureDeletion {
+  // capture は、消したスナップショットの ID（CaptureMark の capture）。
+  string capture = 1;
+  google.protobuf.Timestamp at = 2;
+  // reason は消した理由（domain.CaptureDeletionReason）。"space" は、記録を始める前に置き場所の上限に足りるまで
+  // 古いものから消したこと。知らない値は、理由の分からないものとして読む。
+  string reason = 3;
+}
+
 // CaptureSkipMark は、スナップショットを取らなかったマーク（domain.CaptureSkipMark）。
 message CaptureSkipMark {
   string component = 1;

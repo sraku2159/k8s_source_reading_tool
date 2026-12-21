@@ -263,6 +263,46 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 		expectErrorIs(t, f.Store.AppendLoss(ctx, id, losses[0]), domain.ErrTraceFinished, "AppendLoss after Finish")
 	})
 
+	t.Run("CaptureDeletions", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		header := sampleHeader("Deployment", "c0ffee", 0)
+		id, err := f.Store.Create(ctx, header)
+		must(t, err, "Create")
+		steps, values := sampleSteps()
+		must(t, f.Store.AppendStep(ctx, id, steps[0], values[0]), "AppendStep")
+		deletions := []domain.CaptureDeletion{
+			{Capture: "kaidoku-contract-capture-2", At: sampleTime(4), Reason: domain.CaptureDeletedForSpace},
+			// 足した順に返すことを確かめるため、時刻の古い記録を後に足す。マークにないスナップショットの記録も受け付ける。
+			{Capture: "kaidoku-contract-capture-1", At: sampleTime(3), Reason: domain.CaptureDeletedForSpace},
+		}
+		// 記録の途中にも足せる。
+		must(t, f.Store.AppendCaptureDeletion(ctx, id, deletions[0]), "AppendCaptureDeletion while recording")
+		result := domain.TraceResult{
+			FinishedAt: sampleTime(2),
+			Captures: []domain.CaptureMark{
+				{Capture: "kaidoku-contract-capture-2", Component: "kube-controller-manager", Function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment", Goroutine: 7, At: sampleTime(1), Paused: time.Millisecond},
+			},
+		}
+		must(t, f.Store.Finish(ctx, id, result), "Finish")
+		// 完了したあとにも足せる（マークは完了したときに決まるため）。
+		must(t, f.Store.AppendCaptureDeletion(ctx, id, deletions[1]), "AppendCaptureDeletion after Finish")
+
+		want := domain.Trace{ID: id, Header: header, Steps: steps[:1], CaptureDeletions: deletions, Result: &result}
+		for name, s := range map[string]port.TraceStore{"same instance": f.Store, "reopened": f.Reopen(t)} {
+			got, err := s.Get(ctx, id)
+			must(t, err, name+": Get")
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: Get = %+v, want %+v", name, got, want)
+			}
+		}
+
+		const unknown = domain.TraceID("kaidoku-contract-unknown")
+		expectErrorIs(t, f.Store.AppendCaptureDeletion(ctx, unknown, deletions[0]), domain.ErrNotFound, "AppendCaptureDeletion to an unknown trace")
+		must(t, f.Store.Delete(ctx, id), "Delete")
+		expectErrorIs(t, f.Store.AppendCaptureDeletion(ctx, id, deletions[0]), domain.ErrNotFound, "AppendCaptureDeletion after Delete")
+	})
+
 	t.Run("Delete", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)

@@ -131,6 +131,23 @@ type CaptureMark struct {
 	Step StepID
 }
 
+// CaptureDeletionReason は、関数の入口のスナップショットを消した理由。
+type CaptureDeletionReason string
+
+const (
+	// CaptureDeletedForSpace は、記録を始める前に、置き場所の上限に足りるまで古いものから消したこと
+	// （docs/decisions/0033-capture-space.md の「2. 消すもの」）。
+	CaptureDeletedForSpace CaptureDeletionReason = "space"
+)
+
+// CaptureDeletion は、トレースのマーク（CaptureMark）が指すスナップショットを消した記録。マークはトレースが完了した
+// ときに決まり、あとから書き換えないので、消したことはマークとは別に残す（port.TraceStore.AppendCaptureDeletion）。
+type CaptureDeletion struct {
+	Capture CaptureID
+	At      time.Time
+	Reason  CaptureDeletionReason
+}
+
 // CaptureSkipMark は、詳しく記録する関数の入口に当たったがスナップショットを取らなかったマーク。
 type CaptureSkipMark struct {
 	Component ComponentName

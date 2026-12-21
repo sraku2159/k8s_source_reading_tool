@@ -64,6 +64,15 @@ func TestVersion4WithoutLateFiles(t *testing.T) {
 	if err := s.AppendRestart(ctx, id, sampleRestarts()[0]); !errors.Is(err, domain.ErrTraceFinished) {
 		t.Errorf("AppendRestart to version 4 = %v, want ErrTraceFinished", err)
 	}
+	// 消した記録は、版 4 のトレースにも足せる（版 4 にも関数の入口のスナップショットのマークがあるため）。
+	if got.CaptureDeletions != nil {
+		t.Errorf("CaptureDeletions of version 4 without the file = %+v, want none", got.CaptureDeletions)
+	}
+	must(t, s.AppendCaptureDeletion(ctx, id, sampleCaptureDeletions()[0]))
+	got, err = s.Get(ctx, id)
+	if err != nil || !reflect.DeepEqual(got.CaptureDeletions, sampleCaptureDeletions()) {
+		t.Errorf("CaptureDeletions of version 4 = %+v, %v, want %+v", got.CaptureDeletions, err, sampleCaptureDeletions())
+	}
 }
 
 // setFormatVersion は、meta.json の形式の版を version に書き換える。
@@ -172,6 +181,13 @@ func sampleLosses() []domain.TraceLoss {
 	}}
 }
 
+// sampleCaptureDeletions は、sampleTrace を完了したあとに足した、マークが指すスナップショットを消した記録。
+func sampleCaptureDeletions() []domain.CaptureDeletion {
+	return []domain.CaptureDeletion{{
+		Capture: "c1", At: time.Date(2026, 12, 6, 11, 0, 0, 0, time.UTC), Reason: domain.CaptureDeletedForSpace,
+	}}
+}
+
 func record(t *testing.T, s *Store) domain.TraceID {
 	t.Helper()
 	ctx := context.Background()
@@ -210,6 +226,11 @@ func record(t *testing.T, s *Store) domain.TraceID {
 	if err := s.Finish(ctx, id, result); err != nil {
 		t.Fatal(err)
 	}
+	for _, d := range sampleCaptureDeletions() {
+		if err := s.AppendCaptureDeletion(ctx, id, d); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return id
 }
 
@@ -221,7 +242,7 @@ func TestGoldenFormat(t *testing.T) {
 	s := newStore(t, t.TempDir())
 	s.now = func() time.Time { return time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC) }
 	id := record(t, s)
-	for _, name := range []string{metaFile, stepsFile, valuesFile, marksFile, restartsFile, accessesFile, lossesFile, resultFile} {
+	for _, name := range []string{metaFile, stepsFile, valuesFile, marksFile, restartsFile, accessesFile, lossesFile, resultFile, captureDeletionsFile} {
 		got, err := os.ReadFile(filepath.Join(s.dir(id), name))
 		if err != nil {
 			t.Fatal(err)
@@ -251,7 +272,7 @@ func TestGoldenFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := domain.Trace{ID: goldenID, Header: header, Steps: steps, Snapshots: sampleMarks(), Restarts: sampleRestarts(), Accesses: sampleAccesses(), Losses: sampleLosses(), Result: &result}
+	want := domain.Trace{ID: goldenID, Header: header, Steps: steps, Snapshots: sampleMarks(), Restarts: sampleRestarts(), Accesses: sampleAccesses(), Losses: sampleLosses(), CaptureDeletions: sampleCaptureDeletions(), Result: &result}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Get(golden) = %+v, want %+v", got, want)
 	}
@@ -343,6 +364,9 @@ func TestOlderVersionsAreReadOnly(t *testing.T) {
 	}
 	if err := s.Finish(ctx, id, domain.TraceResult{}); !errors.Is(err, domain.ErrTraceFinished) {
 		t.Errorf("Finish a version 3 trace = %v, want ErrTraceFinished", err)
+	}
+	if err := s.AppendCaptureDeletion(ctx, id, sampleCaptureDeletions()[0]); !errors.Is(err, domain.ErrTraceFinished) {
+		t.Errorf("AppendCaptureDeletion to a version 3 trace = %v, want ErrTraceFinished", err)
 	}
 	got, err := s.Get(ctx, id)
 	if err != nil || len(got.Steps) != len(steps) || got.Result != nil {

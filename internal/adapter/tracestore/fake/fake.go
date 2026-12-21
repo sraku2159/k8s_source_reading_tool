@@ -159,6 +159,19 @@ func (s *Store) AppendLoss(_ context.Context, id domain.TraceID, loss domain.Tra
 	return nil
 }
 
+// AppendCaptureDeletion は port.TraceStore を満たす。完了したトレースにも足す。
+func (s *Store) AppendCaptureDeletion(_ context.Context, id domain.TraceID, deletion domain.CaptureDeletion) error {
+	b := s.backend
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	r, err := b.get(id)
+	if err != nil {
+		return err
+	}
+	r.trace.CaptureDeletions = append(r.trace.CaptureDeletions, deletion)
+	return nil
+}
+
 // Finish は port.TraceStore を満たす。
 func (s *Store) Finish(_ context.Context, id domain.TraceID, result domain.TraceResult) error {
 	b := s.backend
