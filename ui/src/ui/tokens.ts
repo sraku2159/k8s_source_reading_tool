@@ -1,5 +1,6 @@
 import type { MantineColorsTuple, MantineRadius, MantineRadiusValues } from "@mantine/core";
 import { grayRamp, oklchToHex, rampFromColor } from "./color";
+import { defaultSyntaxBases, syntaxSchemes, type SyntaxSchemes } from "./syntax";
 
 /*
  * デザインのトークン。画面の色、角の丸み、フォント、動きの時間を、1つの値（DesignTokens）にまとめる。
@@ -129,6 +130,8 @@ export type DesignTokens = {
   font: FontTokens;
   motion: MotionTokens;
   editor: EditorTokens;
+  /** ソースの語の種類ごとの色（syntax.ts）。 */
+  syntax: SyntaxSchemes;
 };
 
 /*
@@ -193,25 +196,26 @@ export function tokensFromGrayTint(tint: GrayTint, editor: EditorTokens): Design
   const darkGrays = grayRamp(darkLightness, tint.hue, tint.darkChroma);
   const lightGrays = grayRamp(lightLightness, tint.hue, tint.lightChroma);
   const gray = (l: number, c: number) => oklchToHex({ l, c, h: tint.hue });
+  const surface: SurfaceSchemes = {
+    light: {
+      app: gray(0.99, tint.lightChroma * 0.6),
+      panel: gray(0.97, tint.lightChroma),
+      raised: gray(0.95, tint.lightChroma),
+      line: gray(0.915, tint.lightChroma),
+      lineStrong: lightGrays[4],
+    },
+    dark: {
+      app: darkGrays[7],
+      panel: darkGrays[6],
+      raised: darkGrays[5],
+      line: gray(0.335, tint.darkChroma),
+      lineStrong: darkGrays[4],
+    },
+  };
   return {
     colors: roleColors,
     base: { gray: lightGrays, dark: darkGrays },
-    surface: {
-      light: {
-        app: gray(0.99, tint.lightChroma * 0.6),
-        panel: gray(0.97, tint.lightChroma),
-        raised: gray(0.95, tint.lightChroma),
-        line: gray(0.915, tint.lightChroma),
-        lineStrong: lightGrays[4],
-      },
-      dark: {
-        app: darkGrays[7],
-        panel: darkGrays[6],
-        raised: darkGrays[5],
-        line: gray(0.335, tint.darkChroma),
-        lineStrong: darkGrays[4],
-      },
-    },
+    surface,
     radius: { defaultRadius: "md", scale: { xs: "4px", sm: "6px", md: "8px", lg: "12px", xl: "16px" } },
     font: {
       body: 'system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", sans-serif',
@@ -220,6 +224,10 @@ export function tokensFromGrayTint(tint: GrayTint, editor: EditorTokens): Design
     },
     motion: { transition: "150ms", glow: "2.2s", recordingPulse: "1.8s", flowDot: "1.8s" },
     editor,
+    syntax: syntaxSchemes(defaultSyntaxBases, {
+      light: [surface.light.panel, surface.light.raised],
+      dark: [surface.dark.panel, surface.dark.raised],
+    }),
   };
 }
 

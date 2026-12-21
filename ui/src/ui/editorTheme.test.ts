@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { otherTokens } from "../testing/tokens";
 import { editorThemesFromTokens } from "./editorTheme";
+import { syntaxKinds } from "./syntax";
 import { defaultTokens } from "./tokens";
 
 describe("editorThemesFromTokens", () => {
@@ -25,6 +26,19 @@ describe("editorThemesFromTokens", () => {
     }
     expect(light.name).toBe("my-light");
     expect(dark.name).toBe("my-dark");
+  });
+
+  it("colors every kind of word with the syntax tokens, for Monarch and for semantic tokens", () => {
+    const [light, dark] = editorThemesFromTokens(otherTokens);
+    expect(light.data.rules).toEqual(
+      syntaxKinds.map((k) => ({ token: k, foreground: "345678", fontStyle: k === "comment" ? "italic" : "" })),
+    );
+    expect(dark.data.rules.map((r) => r.foreground)).toEqual(syntaxKinds.map(() => "abcdef"));
+    for (const theme of editorThemesFromTokens(defaultTokens)) {
+      for (const rule of theme.data.rules) {
+        expect(rule.foreground, rule.token).toMatch(/^[0-9a-f]{6}$/);
+      }
+    }
   });
 
   it("writes every color in a form Monaco reads", () => {

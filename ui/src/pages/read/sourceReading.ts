@@ -155,6 +155,8 @@ export function sourceEditorOptions(path: string, fontFamily: string, wrap: bool
     stickyScroll: { enabled: false },
     // 折り返しは作るときから入れる。作ったあとで入れると、真ん中に出した今の行が折り返した分だけ下にずれる。
     wordWrap: wrap ? "on" : "off",
+    // gopls の語の種類（semanticTokens.ts）で、変数や関数などに色を付ける。色はテーマの rules（editorTheme.ts）。
+    "semanticHighlighting.enabled": true,
     fontFamily,
   } as const;
 }

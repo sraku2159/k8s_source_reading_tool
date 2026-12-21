@@ -4,6 +4,8 @@ import { useDesignTokens } from "../../ui/useDesignTokens";
 import { defineEditorThemes, monaco } from "../submit/monaco";
 import "./currentLine.css";
 import { lineMarks, type LineChanges, type LineMark } from "./lineChanges";
+import { monacoSemanticData } from "../source/sourceTokens";
+import { setSemanticTokens } from "./semanticTokens";
 import {
   currentLineSpan,
   editorLanguage,
@@ -18,7 +20,7 @@ import type { SourceViewProps } from "./SourceView";
  * 読む画面のソースを Monaco Editor で出す。ファイル全体を出し、行番号はファイルの行番号のまま。
  * 今の行に色を付け、開いたときに真ん中に出す。カーソルを置いた識別子を onSelect で、Cmd か Ctrl を押しながら
  * クリックした識別子を onDefinition で返す。editable のときは書き換えられ、書き換えたあとの中身を onChange で返す。
- * コミットのソースから書き換えた行（changes）に色を付ける。
+ * コミットのソースから書き換えた行（changes）に色を付ける。語の種類（tokenSpans）があれば、変数や関数などにも色を付ける。
  * React.lazy で読むので、default export にする。
  */
 export default function MonacoSourceView({
@@ -28,6 +30,7 @@ export default function MonacoSourceView({
   wrap,
   editable,
   changes,
+  tokenSpans,
   onChange,
   onSelect,
   onDefinition,
@@ -111,6 +114,7 @@ export default function MonacoSourceView({
       current.clear();
       marks.current?.clear();
       marks.current = null;
+      setSemanticTokens(model, undefined);
       e.dispose();
       model.dispose();
       editor.current = null;
@@ -142,6 +146,14 @@ export default function MonacoSourceView({
       marks.current?.set(markDecorations(changes, model.getLineCount()));
     }
   }, [changes]);
+
+  // 語の種類を、エディタのモデルに渡す。エディタを作り直したとき（content が替わったとき）も渡し直す。
+  useEffect(() => {
+    const model = editor.current?.getModel();
+    if (model) {
+      setSemanticTokens(model, tokenSpans ? monacoSemanticData(tokenSpans, model.getLinesContent()) : undefined);
+    }
+  }, [tokenSpans, content, path, line, fontFamily]);
 
   // 書き換えられるかを切り替えたときは、エディタを作り直さずに設定だけ変える（書き換えた中身とカーソルを保つ）。
   useEffect(() => {

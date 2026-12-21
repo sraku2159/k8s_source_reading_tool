@@ -5,7 +5,8 @@ import { splitLines, tokenize } from "../pages/source/source";
  * テストで Monaco のエディタの代わりに出す、読む画面のソースのエディタ。jsdom で Monaco は動かないので、
  * vi.mock で read/MonacoSourceView と差し替える。識別子をボタンにし、押すとカーソルを置いたとき（onSelect）の、
  * Ctrl か Cmd を押しながら押すと定義へ飛ぶクリック（onDefinition）の呼び出しをまねる。書き換えられるときは、
- * 書き換え（onChange）をまねる入力欄も出す。色を付ける行（changes）は、行の並びとは別の並びに出す。
+ * 書き換え（onChange）をまねる入力欄も出す。色を付ける行（changes）は、行の並びとは別の並びに出す。渡された語の
+ * 種類（tokenSpans）の数は、行の並びの data-tokens に出す（渡されていなければ none）。
  */
 export function FakeSourceView({
   path,
@@ -14,6 +15,7 @@ export function FakeSourceView({
   wrap,
   editable,
   changes,
+  tokenSpans,
   onChange,
   onSelect,
   onDefinition,
@@ -33,7 +35,11 @@ export function FakeSourceView({
           ))}
         </ul>
       ) : null}
-      <ol aria-label={`${path} のソース`} data-wrap={wrap ? "on" : "off"}>
+      <ol
+        aria-label={`${path} のソース`}
+        data-wrap={wrap ? "on" : "off"}
+        data-tokens={tokenSpans ? tokenSpans.length.toString() : "none"}
+      >
         {splitLines(content).map((text, i) => {
           const n = i + 1;
           return (

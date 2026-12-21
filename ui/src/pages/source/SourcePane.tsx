@@ -1,15 +1,18 @@
 import { Alert, Button, Group, Paper, Stack, Text } from "@mantine/core";
-import { useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import type { OpenSourceResponse, SourceLink } from "../../gen/ui/v1/ui_pb";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
-import { outsideRepositoryNote, rangeAround, tokenize, widen, type LineRange } from "./source";
+import type { SyntaxKind } from "../../ui/syntax";
+import { outsideRepositoryNote, rangeAround, widen, type LineRange } from "./source";
+import { coloredTokens, spansByLine } from "./sourceTokens";
 import { Loading } from "../component/Loading";
 import { LineDetails } from "./LineDetails";
 import { SourceHeading } from "./SourceHeading";
 import { NavigationResult, SelectedIdentifier } from "./SourceNavigation";
 import { useSourcePage } from "./useSourcePage";
 import { useSourceNavigation, type SourceSelection } from "./useSourceNavigation";
+import { sourceTokensNote, useSourceTokens } from "./useSourceTokens";
 
 /** 開いている位置。file はフレームのファイル（ビルドするコンテナの中の絶対パスでもよい）か、リポジトリからの相対パス。 */
 interface SourceLocation {
@@ -87,6 +90,9 @@ function SourceBody({
   const [range, setRange] = useState<LineRange>(() => rangeAround(target, lines.length));
   const [selection, setSelection] = useState<SourceSelection>();
   const { nav, find, reset } = useSourceNavigation(component, page.path, onOpen);
+  const tokens = useSourceTokens(component, page.path, page.edit);
+  const tokensNote = sourceTokensNote(tokens);
+  const byLine = useMemo(() => spansByLine(tokens.state === "loaded" ? tokens.spans : []), [tokens]);
 
   // 周辺情報を出す行。識別子を選んだらその行、まだなら開いた行。
   const detailLine = selection?.line ?? target;
@@ -94,6 +100,11 @@ function SourceBody({
   return (
     <>
       <SourceHeading component={component} page={page} />
+      {tokensNote ? (
+        <Text size="xs" c="dimmed">
+          {tokensNote}
+        </Text>
+      ) : null}
       {range.first > 1 ? (
         <WidenButton onClick={() => setRange((r) => widen(r, lines.length, "before"))}>前の行を出す</WidenButton>
       ) : null}
@@ -117,16 +128,21 @@ function SourceBody({
                 aria-current={n === target ? "true" : undefined}
                 style={n === target ? { background: "var(--mantine-color-highlight-light)" } : undefined}
               >
-                {tokenize(text).map((t, j) =>
+                {coloredTokens(text, byLine.get(n) ?? []).map((t, j) =>
                   t.kind === "text" ? (
-                    <span key={j}>{t.text}</span>
+                    <span key={j} style={syntaxStyle(t.color)}>
+                      {t.text}
+                    </span>
                   ) : (
                     <button
                       key={j}
                       type="button"
                       tabIndex={-1}
                       aria-pressed={selection?.line === n && selection.column === t.column}
-                      style={tokenStyle(selection?.line === n && selection.column === t.column)}
+                      style={{
+                        ...tokenStyle(selection?.line === n && selection.column === t.column),
+                        ...syntaxStyle(t.color),
+                      }}
                       onClick={() => {
                         setSelection({ line: n, column: t.column, name: t.text });
                         reset();
@@ -170,6 +186,11 @@ function WidenButton({ onClick, children }: { onClick: () => void; children: str
       </Button>
     </Group>
   );
+}
+
+/** 語の種類の色（theme.ts の syntaxVariables の CSS 変数）。種類がなければ何も足さない。 */
+function syntaxStyle(kind: SyntaxKind | undefined): CSSProperties | undefined {
+  return kind ? { color: `var(--kd-syntax-${kind})`, fontStyle: `var(--kd-syntax-${kind}-style)` } : undefined;
 }
 
 function tokenStyle(selected: boolean): CSSProperties {

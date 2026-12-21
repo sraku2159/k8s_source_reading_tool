@@ -103,6 +103,16 @@ describe("cssVariablesFromTokens", () => {
     expect(dark["--mantine-color-default"]).toBe("var(--kd-surface-raised)");
   });
 
+  it("turns the syntax colors of each color scheme into CSS variables", () => {
+    const { light, dark } = cssVariablesFromTokens(otherTokens);
+    expect(light).toMatchObject({
+      "--kd-syntax-localVariable": "#345678",
+      "--kd-syntax-localVariable-style": "normal",
+      "--kd-syntax-comment-style": "italic",
+    });
+    expect(dark).toMatchObject({ "--kd-syntax-field": "#abcdef", "--kd-syntax-field-style": "normal" });
+  });
+
   it("makes the light colors of the dark scheme a thin layer of the filled color", () => {
     const { dark } = cssVariablesFromTokens(defaultTokens);
     // 塗りの 4 番の色を薄く重ねる。Mantine のデフォルト（9 番の色を暗くした濁った色）にしない。

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { ApiProvider } from "../../api/ApiProvider";
-import type { FindDefinitionRequest, OpenSourceRequest } from "../../gen/ui/v1/ui_pb";
+import { SourceTokenKind, type FindDefinitionRequest, type OpenSourceRequest } from "../../gen/ui/v1/ui_pb";
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { UiProvider } from "../../ui/UiProvider";
 import { SourcePane } from "./SourcePane";
@@ -307,5 +307,63 @@ describe("SourcePane", () => {
         "ソースコードの読み込みに失敗しました。見つかりません。コンポーネントをまだビルドしていないか、参照先にないファイルです（not_found）: kube-controller-manager has not been built",
       ),
     );
+  });
+});
+
+describe("SourcePane colors", () => {
+  it("colors the words by the kinds that gopls returned and keeps identifiers selectable", async () => {
+    const fake = fakeSources({
+      // 4行目の deployment（ローカル変数）、dc（引数）、dLister（フィールド）。
+      getSourceTokens: (req) => {
+        expect(req).toMatchObject({ component: "kube-controller-manager", path: "pkg/controller/deployment/sync.go" });
+        return {
+          data: [
+            4,
+            2,
+            10,
+            SourceTokenKind.LOCAL_VARIABLE,
+            4,
+            21,
+            2,
+            SourceTokenKind.PARAMETER,
+            4,
+            24,
+            7,
+            SourceTokenKind.FIELD,
+          ],
+        };
+      },
+    });
+    show(fake.service);
+    const line = await screen.findByRole("listitem", { name: "4 行目" });
+    await waitFor(() =>
+      expect(within(line).getByRole("button", { name: "deployment" }).style.color).toBe(
+        "var(--kd-syntax-localVariable)",
+      ),
+    );
+    expect(within(line).getByRole("button", { name: "dc" }).style.color).toBe("var(--kd-syntax-parameter)");
+    expect(within(line).getByRole("button", { name: "dLister" }).style.color).toBe("var(--kd-syntax-field)");
+    expect(within(line).getByRole("button", { name: "err" }).style.color).toBe("inherit");
+    expect(screen.queryByText(/色分けを待っています/)).toBeNull();
+  });
+
+  it("tells that the colors are loading and that it may take minutes", async () => {
+    show(fakeSources({ getSourceTokens: () => new Promise(() => {}) }).service);
+    expect(
+      await screen.findByText(
+        /変数や関数の色分けを待っています。gopls が参照先のソースを読み込み終えるまで、数分かかることがあります。/,
+      ),
+    ).toBeTruthy();
+  });
+
+  it("tells why the colors are missing when the tokens fail", async () => {
+    show(
+      fakeSources({
+        getSourceTokens: () => {
+          throw new ConnectError("gopls is not installed", Code.Internal);
+        },
+      }).service,
+    );
+    expect(await screen.findByText(/変数や関数の色分けを出せません。.*gopls is not installed/)).toBeTruthy();
   });
 });
