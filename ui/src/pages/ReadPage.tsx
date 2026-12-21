@@ -35,6 +35,9 @@ import { buildStepView, type StepView } from "./trace/stepView";
 import { describeStep, unrelatedParam } from "./trace/traceView";
 import { useStepValues } from "./trace/useStepValues";
 import { useTrace } from "./trace/useTrace";
+import { useGoals } from "./goal/useGoals";
+import { readPageGoal } from "./read/readGoal";
+import { usePageGoal } from "../ui/PageGoal";
 import { FrameVariables } from "./values/ValueTree";
 
 /**
@@ -53,6 +56,12 @@ export function ReadPage() {
 
 function ReadBody({ traceId, stepId }: { traceId: string; stepId: string }) {
   const { trace } = useTrace(traceId);
+  // ヘッダーの下のゴールの並びに、このトレースを結んだゴールと今のサブゴールを出す（0023 の 1）。ゴールを読めないとき
+  // （ゴールを残す場所がない起動のしかたなど）は出さない。
+  const { list: goals } = useGoals();
+  usePageGoal(
+    trace.state === "loaded" && goals.state === "loaded" ? readPageGoal(goals.goals, trace.trace, stepId) : undefined,
+  );
   switch (trace.state) {
     case "loading":
       return <Loading>トレースを取得中</Loading>;

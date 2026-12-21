@@ -192,6 +192,10 @@ describe("GoalPage", () => {
         .getAllByRole("textbox")
         .map((t) => (t as HTMLInputElement).value),
     ).toEqual(["kube-apiserver", "kube-apiserver → etcd"]);
+    // 範囲のあるサブゴールから、読む画面の範囲の始まりのステップへ飛べる。
+    expect(within(fields).getByRole("link", { name: "サブゴール 2 の範囲を読む画面で開く" }).getAttribute("href")).toBe(
+      "/traces/t2/read/e1",
+    );
     fireEvent.click(screen.getByRole("button", { name: "保存する" }));
     await waitFor(() => expect(fake.updated).toHaveLength(1));
     expect(
