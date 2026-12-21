@@ -9,6 +9,7 @@ package traceproto
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -71,7 +72,49 @@ func HeaderToProto(h domain.TraceHeader) (*tracev1.Header, error) {
 		Settings:  settings,
 		StartedAt: commonproto.TimeToProto(h.StartedAt),
 		Edits:     EditsToProto(h.Edits),
+		Unplaced:  unplacedToProto(h.Unplaced),
 	}, nil
+}
+
+// unplacedToProto は、コンポーネントの名前ごとの置けなかった定義を変換する。空なら nil を返す。
+func unplacedToProto(m map[domain.ComponentName][]domain.UnplacedProbe) map[string]*tracev1.UnplacedProbes {
+	return mapEntries(m, func(name domain.ComponentName, us []domain.UnplacedProbe) (string, *tracev1.UnplacedProbes) {
+		out := &tracev1.UnplacedProbes{}
+		for _, u := range us {
+			out.Probes = append(out.Probes, &tracev1.UnplacedProbe{
+				Id:        string(u.Probe.ID),
+				Function:  u.Probe.Function,
+				File:      u.Probe.File,
+				StepKind:  u.Probe.StepKind,
+				Point:     string(u.Point),
+				Reason:    string(u.Reason),
+				Lines:     commonproto.Map(u.Lines, func(n int) int64 { return int64(n) }),
+				Variables: slices.Clone(u.Variables),
+			})
+		}
+		return string(name), out
+	})
+}
+
+// unplacedFromProto は unplacedToProto の逆。定義は、保存した項目（ID、コンポーネント、関数、ファイル、ステップの種類）
+// だけを持つ。
+func unplacedFromProto(m map[string]*tracev1.UnplacedProbes) map[domain.ComponentName][]domain.UnplacedProbe {
+	return mapEntries(m, func(name string, ps *tracev1.UnplacedProbes) (domain.ComponentName, []domain.UnplacedProbe) {
+		var out []domain.UnplacedProbe
+		for _, p := range ps.GetProbes() {
+			out = append(out, domain.UnplacedProbe{
+				Probe: domain.Probe{
+					ID: domain.ProbeID(p.GetId()), Component: domain.ComponentName(name), Function: p.GetFunction(),
+					File: p.GetFile(), StepKind: p.GetStepKind(),
+				},
+				Point:     domain.ProbePoint(p.GetPoint()),
+				Reason:    domain.UnplacedReason(p.GetReason()),
+				Lines:     commonproto.Map(p.GetLines(), func(n int64) int { return int(n) }),
+				Variables: slices.Clone(p.GetVariables()),
+			})
+		}
+		return domain.ComponentName(name), out
+	})
 }
 
 // EditsToProto は、コンポーネントの名前ごとの書き換えの版の ID を、名前から ID への map に変換する。空なら nil を返す。
@@ -130,6 +173,7 @@ func HeaderFromProto(p *tracev1.Header) (domain.TraceHeader, error) {
 		Source:    commonproto.ResolvedSourceFromProto(p.GetSource()),
 		Settings:  settings,
 		Edits:     editsFromProto(p.GetEdits()),
+		Unplaced:  unplacedFromProto(p.GetUnplaced()),
 		StartedAt: commonproto.TimeFromProto(p.GetStartedAt()),
 	}, nil
 }
