@@ -25,6 +25,7 @@ import type { ComponentType } from "react";
 import { EmptyState } from "../../ui/EmptyState";
 import { Glyph } from "../../ui/Glyph";
 import { badgeIcons } from "../../ui/icons";
+import { syntaxKindDescriptions, syntaxKinds } from "../../ui/syntax";
 import { useDesignTokens } from "../../ui/useDesignTokens";
 import {
   colorRoleDescriptions,
@@ -162,6 +163,24 @@ function ColorRolesSection() {
         <ColorRoleRow key={role} role={role} />
       ))}
     </Stack>
+  );
+}
+
+/** ソースの語の種類ごとの色（syntax.ts）。読む画面のエディタと、ステップのページなどのソースが同じ色を使う。 */
+function SyntaxColorsSection() {
+  return (
+    <Paper withBorder p="sm">
+      <Stack gap={4}>
+        {syntaxKinds.map((k) => (
+          <Text key={k} size="sm" ff="monospace">
+            <span style={{ color: `var(--kd-syntax-${k})`, fontStyle: `var(--kd-syntax-${k}-style)` }}>{k}</span>
+            <Text span size="xs" c="dimmed" ff="body" ml="xs">
+              {syntaxKindDescriptions[k]}
+            </Text>
+          </Text>
+        ))}
+      </Stack>
+    </Paper>
   );
 }
 
@@ -410,6 +429,7 @@ function MotionSection() {
 export const gallerySections: readonly GallerySection[] = [
   { title: "背景と線", Content: SurfacesSection },
   { title: "色の役割", Content: ColorRolesSection },
+  { title: "ソースの色分け", Content: SyntaxColorsSection },
   { title: "文字", Content: TypographySection },
   { title: "角の丸みと影", Content: RadiusAndShadowSection },
   { title: "部品", Content: ComponentsSection },

@@ -1,4 +1,5 @@
 import type { MantineColorsTuple } from "@mantine/core";
+import { syntaxKinds, type SyntaxKind, type SyntaxStyle } from "../ui/syntax";
 import { colorRoles, type ColorRole, type DesignTokens } from "../ui/tokens";
 
 /** 10 個の色の並び。shade の色を全部に置く。 */
@@ -27,4 +28,14 @@ export const otherTokens: DesignTokens = {
   font: { body: "sans-serif", monospace: "monospace", headingWeight: "700" },
   motion: { transition: "120ms", glow: "3s", recordingPulse: "2s", flowDot: "2.5s" },
   editor: { light: "my-light", dark: "my-dark" },
+  syntax: {
+    light: Object.fromEntries(syntaxKinds.map((k) => [k, { color: "#345678", italic: k === "comment" }])) as Record<
+      SyntaxKind,
+      SyntaxStyle
+    >,
+    dark: Object.fromEntries(syntaxKinds.map((k) => [k, { color: "#abcdef", italic: k === "comment" }])) as Record<
+      SyntaxKind,
+      SyntaxStyle
+    >,
+  },
 };

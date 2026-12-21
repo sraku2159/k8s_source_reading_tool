@@ -9,6 +9,7 @@ import { outsideRepositoryNote } from "../source/source";
 import { SourceHeading } from "../source/SourceHeading";
 import { NavigationResult, SelectedIdentifier } from "../source/SourceNavigation";
 import { useSourcePage } from "../source/useSourcePage";
+import { sourceTokensNote, useSourceTokens } from "../source/useSourceTokens";
 import { useSourceNavigation, type SourceSelection } from "../source/useSourceNavigation";
 import {
   canGoBack,
@@ -129,6 +130,10 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
   const now = currentContent(session);
   const changes = useMemo(() => lineChanges(committed, now), [committed, now]);
   const summary = lineChangesSummary(changes);
+  const tokens = useSourceTokens(component, page.path, page.edit);
+  const tokensNote = sourceTokensNote(tokens);
+  // gopls は開いたときの中身で語を返すので、書き換えた中身や、版に残したあとの中身には渡さない。
+  const shownTokens = tokens.state === "loaded" && session.shown === page.content ? tokens.spans : undefined;
   const discard = () => {
     setSession(discardUnsaved);
     setDiscards((n) => n + 1);
@@ -175,6 +180,11 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
       {summary ? (
         <Text size="sm" c="dimmed">
           {summary}
+        </Text>
+      ) : null}
+      {tokensNote ? (
+        <Text size="xs" c="dimmed">
+          {tokensNote}
         </Text>
       ) : null}
       {unsaved ? (
@@ -224,6 +234,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
           wrap={wrap}
           editable={canEdit && editing}
           changes={changes}
+          tokenSpans={shownTokens}
           onChange={(draft) => setSession((s) => withDraft(s, draft))}
           onSelect={select}
           onDefinition={jumpToDefinition}

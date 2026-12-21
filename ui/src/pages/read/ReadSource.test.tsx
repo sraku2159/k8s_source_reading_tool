@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiProvider } from "../../api/ApiProvider";
 import {
   SourceEditAuthor,
+  SourceTokenKind,
   type FindDefinitionRequest,
   type OpenSourceRequest,
   type RebuildComponentRequest,
@@ -220,6 +221,29 @@ describe("ReadSource", () => {
     show(fakeSources().service);
     const remembered = await screen.findByRole("switch", { name: "長い行を折り返す" });
     expect((remembered as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("passes the kinds of words to the editor once gopls answers, and tells while it loads", async () => {
+    let answer: (data: number[]) => void = () => {};
+    show(
+      fakeSources({
+        getSourceTokens: () =>
+          new Promise((resolve) => {
+            answer = (data) => resolve({ data });
+          }),
+      }).service,
+    );
+    const editor = await screen.findByRole("list", { name: editorName("pkg/controller/deployment/sync.go") });
+    expect(editor.getAttribute("data-tokens")).toBe("none");
+    expect(screen.getByText(/変数や関数の色分けを待っています/)).toBeTruthy();
+    act(() => answer([4, 2, 10, SourceTokenKind.LOCAL_VARIABLE, 5, 9, 2, SourceTokenKind.PARAMETER]));
+    await waitFor(() => expect(editor.getAttribute("data-tokens")).toBe("2"));
+    expect(screen.queryByText(/変数や関数の色分けを待っています/)).toBeNull();
+  });
+
+  it("tells that the file has no colors when gopls returns no words", async () => {
+    show(fakeSources({ getSourceTokens: () => ({ data: [] }) }).service);
+    expect(await screen.findByText("このファイルでは変数や関数を色分けできません。")).toBeTruthy();
   });
 
   it("lets the source in the center be edited only after turning editing on, and discards the edit", async () => {

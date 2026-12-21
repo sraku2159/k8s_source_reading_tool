@@ -6,6 +6,7 @@ import {
   type MantineThemeOverride,
 } from "@mantine/core";
 import { withAlpha } from "./color";
+import { syntaxKinds, type SyntaxScheme } from "./syntax";
 import { colorRoles, type ColorRole, type DesignTokens, type SurfaceTokens } from "./tokens";
 
 /**
@@ -103,6 +104,19 @@ function surfaceVariables(s: SurfaceTokens): Record<string, string> {
   };
 }
 
+/**
+ * ソースの語の種類ごとの CSS 変数（--kd-syntax-<種類> が色、--kd-syntax-<種類>-style が font-style）。
+ * ステップのページなどのソース（SourcePane）が使う。読む画面のエディタは、同じ色を Monaco のテーマにする（editorTheme.ts）。
+ */
+export function syntaxVariables(scheme: SyntaxScheme): Record<string, string> {
+  return Object.fromEntries(
+    syntaxKinds.flatMap((k) => [
+      [`--kd-syntax-${k}`, scheme[k].color],
+      [`--kd-syntax-${k}-style`, scheme[k].italic ? "italic" : "normal"],
+    ]),
+  );
+}
+
 /** 暗い色の画面で、淡い色（light の形の部品と、行の薄い背景）に重ねる塗りの色の不透明度。 */
 export const darkTint = { light: 0.14, lightHover: 0.22, outlineHover: 0.06 } as const;
 
@@ -136,9 +150,10 @@ export function cssVariablesFromTokens(tokens: DesignTokens): ConvertCSSVariable
       "--kd-motion-glow": tokens.motion.glow,
       "--kd-motion-recording-pulse": tokens.motion.recordingPulse,
     },
-    light: surfaceVariables(tokens.surface.light),
+    light: { ...surfaceVariables(tokens.surface.light), ...syntaxVariables(tokens.syntax.light) },
     dark: {
       ...surfaceVariables(tokens.surface.dark),
+      ...syntaxVariables(tokens.syntax.dark),
       // default のボタンは、パネルの上で見分けられるよう、浮かぶものの背景にする。
       "--mantine-color-default": "var(--kd-surface-raised)",
       "--mantine-color-default-hover": "var(--mantine-color-dark-4)",

@@ -1,4 +1,5 @@
 import { parseColor, toHexWithAlpha } from "./color";
+import { syntaxKinds, type SyntaxScheme } from "./syntax";
 import type { DesignTokens } from "./tokens";
 
 /**
@@ -8,9 +9,25 @@ import type { DesignTokens } from "./tokens";
 export type EditorThemeData = {
   base: "vs" | "vs-dark";
   inherit: true;
-  rules: [];
+  rules: EditorTokenRule[];
   colors: Record<string, string>;
 };
+
+/** Monaco のテーマの、語の種類1つ分の色（monaco.editor.ITokenThemeRule と同じ形）。色は # を付けずに書く。 */
+export type EditorTokenRule = { token: string; foreground: string; fontStyle: string };
+
+/**
+ * 語の種類ごとの色を、Monaco のテーマの rules にする。token は語の種類の名前で、Monaco の Go の色付け（Monarch）の
+ * keyword、comment、string、number と、読む画面が渡す semantic tokens（legend は syntaxKinds）の両方に当たる。
+ * gopls が答える前も後も、キーワードや文字列の色は変わらない。
+ */
+export function syntaxRules(scheme: SyntaxScheme): EditorTokenRule[] {
+  return syntaxKinds.map((k) => ({
+    token: k,
+    foreground: scheme[k].color.replace(/^#/, ""),
+    fontStyle: scheme[k].italic ? "italic" : "",
+  }));
+}
 
 /** Monaco に登録するテーマ1つ。name は tokens.editor の名前。 */
 export type EditorTheme = { name: string; data: EditorThemeData };
@@ -21,7 +38,7 @@ const alpha = (color: string, a: number) => toHexWithAlpha({ ...parseColor(color
 /**
  * トークンから Monaco のテーマ（明るい色と暗い色）を作る。エディタの背景はパネルの背景にし、今の行は浮かぶものの
  * 背景で一歩だけ持ち上げる（枠は付けない）。行番号は薄い文字にし、今の行の行番号だけ少しはっきりさせる。
- * 選んだ範囲とカーソルは accent の色にする。文字の色分け（rules）は Monaco の vs と vs-dark のものを引き継ぐ。
+ * 選んだ範囲とカーソルは accent の色にする。語の色分け（rules）は syntaxRules で、トークンの syntax から作る。
  */
 export function editorThemesFromTokens(tokens: DesignTokens): EditorTheme[] {
   const { base, surface, colors } = tokens;
@@ -35,6 +52,7 @@ export function editorThemesFromTokens(tokens: DesignTokens): EditorTheme[] {
       gutter: base.gray[5],
       gutterActive: base.gray[7],
       accent: accent[7],
+      syntax: tokens.syntax.light,
     },
     {
       name: tokens.editor.dark,
@@ -44,6 +62,7 @@ export function editorThemesFromTokens(tokens: DesignTokens): EditorTheme[] {
       gutter: base.dark[3],
       gutterActive: base.dark[1],
       accent: accent[4],
+      syntax: tokens.syntax.dark,
     },
   ] as const;
   return schemes.map((x) => ({
@@ -51,7 +70,7 @@ export function editorThemesFromTokens(tokens: DesignTokens): EditorTheme[] {
     data: {
       base: x.monacoBase,
       inherit: true,
-      rules: [],
+      rules: syntaxRules(x.syntax),
       colors: {
         "editor.background": x.s.panel,
         "editor.foreground": x.text,

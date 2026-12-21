@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Loading } from "../component/Loading";
+import type { SourceTokenSpan } from "../source/sourceTokens";
 import type { SourceSelection } from "../source/useSourceNavigation";
 import type { LineChanges } from "./lineChanges";
 
@@ -17,6 +18,11 @@ export interface SourceViewProps {
   editable: boolean;
   /** コミットのソースから書き換えた行。色を付ける。 */
   changes: LineChanges;
+  /**
+   * content の語の種類（gopls が返したもの）。変数、関数、型などに色を付ける。まだないときや、content が gopls の
+   * 読んだ中身と違うときは undefined にする（キーワードや文字列だけに色を付ける）。
+   */
+  tokenSpans: readonly SourceTokenSpan[] | undefined;
   /** 書き換えたとき。書き換えたあとのファイル全体の中身を渡す。 */
   onChange: (content: string) => void;
   /** カーソルを識別子に置いたとき。識別子でないところでは呼ばない。 */
