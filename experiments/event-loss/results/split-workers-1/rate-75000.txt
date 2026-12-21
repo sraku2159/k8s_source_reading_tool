@@ -1,0 +1,1 @@
+detail=full goroutines=2 rate=75000 workers=1: calls 750000, kernel runs 750000 (1604 ns per run), events 510675, lost 239325, values 1021350, drained 216.857641ms after the target stopped

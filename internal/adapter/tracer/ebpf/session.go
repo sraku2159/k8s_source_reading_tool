@@ -27,8 +27,9 @@ const pollInterval = 10 * time.Millisecond
 
 // session は port.TraceSession を満たす。
 //
-// run の goroutine だけが ring buffer を読み、イベントを送る。SetProbes は番地ごとの読む手順を置き換えて uprobe を
-// 付け直すだけで、対象を止めない。記録は観測の番号（site の番号）で、置いた観測を引く。
+// ring buffer を読み、イベントを送るのは run の goroutine たちだけ（ring buffer を読む goroutine と、イベントに直して
+// 送る goroutine。run を見る）。SetProbes は番地ごとの読む手順を置き換えて uprobe を付け直すだけで、対象を
+// 止めない。記録は観測の番号（site の番号）で、置いた観測を引く。
 type session struct {
 	process domain.Process
 	path    string
@@ -50,15 +51,17 @@ type session struct {
 	next     uint32
 
 	// sites は観測の番号から置いた観測を引く。今の置き方と、1つ前の置き方の番号を持つ（置き換えの直前に
-	// ring buffer に入った記録も、イベントにする）。run が読み、SetProbes が書く。
+	// ring buffer に入った記録も、イベントにする）。記録をイベントに直す goroutine が読み、SetProbes が書く。
 	sitesMu sync.RWMutex
 	sites   map[uint32]site
 	prev    map[uint32]site
 
-	// out は、読み手の遅れで捨てた数を数えて Lost のイベントで知らせる送り手。kernLost は、カーネルが ring buffer に
-	// 書けずに数えた数のうち、out に足したもの。どちらも run の goroutine だけが触る。
-	out      *lossy.Sender[domain.Event]
+	// out は、読み手の遅れで捨てた数を数えて Lost のイベントで知らせる送り手。decode の goroutine だけが触る。
+	out *lossy.Sender[domain.Event]
+	// kernLost は、カーネルが ring buffer に書けずに数えた数のうち、捨てた数に足したもの。read の goroutine だけが触る。
 	kernLost uint64
+	// decodeWorkers は、記録をイベントに直す goroutine の数（Config.DecodeWorkers）。
+	decodeWorkers int
 
 	stop chan struct{} // Detach が閉じる
 	done chan struct{} // run が終わると閉じる
@@ -267,10 +270,53 @@ func (s *session) Detach(ctx context.Context) error {
 }
 
 // run は、Detach まで ring buffer の記録をイベントにして送る。Detach のあとは、残った記録を読み切ってから終わる。
+//
+// ring buffer を読む goroutine（read）と、記録をイベントに直して送る goroutine（decode）を分ける。記録をイベントに
+// 直す処理（値の読み解き、スタックの関数と行）は、DetailFull で1件あたり十数マイクロ秒かかり、読む処理の約8倍重い
+// （実験 0028）。
+// 同じ goroutine でやると、そのあいだ ring buffer が空かず、カーネルが書けずに捨てる。分けて、イベントに直す処理を
+// decodeWorkers 個の goroutine で並べる。
 func (s *session) run() {
-	defer close(s.done)
-	defer close(s.events)
-	defer s.out.Flush()
+	batches := make(chan batch, queuedBatches)
+	go s.read(batches)
+	s.decode(batches)
+}
+
+// batch は、read が ring buffer から読んだ記録のかたまり。lost[i] は recs[i] より前に捨てた数、tail は最後の記録の
+// あとに捨てた数（カーネルが書けずに数えた数と、形の合わない記録の数）。
+type batch struct {
+	recs []uprobe.Record
+	lost []int
+	tail int
+	size int // recs の Size の合計
+}
+
+func (b *batch) empty() bool { return len(b.recs) == 0 && b.tail == 0 }
+
+const (
+	// maxBatch と maxBatchBytes は、read が1つのかたまりにまとめる記録の数と、データのバイト数（uprobe.Record.Size）
+	// の上限。どちらかに達したら区切る。
+	maxBatch      = 1024
+	maxBatchBytes = 1 << 20
+	// queuedBatches は、read が decode に渡して待たせておけるかたまりの数。decode が遅れて溜まりきると、read は
+	// 待ち、ring buffer が空かずにカーネルが捨てる（捨てた数は Lost のイベントで知らせる）。Go の側で溜める記録の
+	// データは、読んでいる途中と読み解いている途中のかたまりを含めて (queuedBatches+2)*maxBatchBytes（6MB）ほどまで
+	// （ring buffer の 16MB とは別）。
+	queuedBatches = 4
+)
+
+// read は、Detach まで ring buffer の記録を読み、かたまりにして batches に送る。Detach のあとは、残った記録を
+// 読み切ってから batches を閉じる。カーネルが捨てた数は記録を1件読むごとに見て、捨てた位置を記録の並びの中に残す
+// （捨てた位置に Lost のイベントを流すため。分ける前と同じ位置）。
+func (s *session) read(batches chan<- batch) {
+	defer close(batches)
+	var b batch
+	send := func() {
+		if !b.empty() {
+			batches <- b
+		}
+		b = batch{}
+	}
 	for {
 		stopping := false
 		select {
@@ -281,40 +327,67 @@ func (s *session) run() {
 			s.objs.SetDeadline(time.Now().Add(pollInterval))
 		}
 		rec, err := s.objs.Read()
-		if errors.Is(err, os.ErrDeadlineExceeded) {
-			s.pollLost()
+		b.tail += s.kernelLost()
+		switch {
+		case err == nil:
+			b.recs, b.lost, b.tail, b.size = append(b.recs, rec), append(b.lost, b.tail), 0, b.size+rec.Size()
+			if len(b.recs) >= maxBatch || b.size >= maxBatchBytes {
+				send()
+			}
+		case errors.Is(err, os.ErrDeadlineExceeded):
+			send()
 			if stopping {
 				return
 			}
-			continue
-		}
-		if err != nil {
-			s.pollLost()
-			if stopping || errors.Is(err, os.ErrClosed) {
-				return
-			}
+		case stopping || errors.Is(err, os.ErrClosed):
+			send()
+			return
+		default:
 			// 形の合わない記録は1件の観測として数え、捨てる。
-			s.out.Drop(1)
-			continue
-		}
-		s.pollLost()
-		if e, ok := s.event(rec); ok {
-			s.out.Send(e)
+			b.tail++
 		}
 	}
 }
 
-// pollLost は、カーネルが ring buffer に書けずに数えた数の増えた分を lost に足す。
-func (s *session) pollLost() {
+// decoded は、記録をイベントに直した結果。ok が false なら、イベントにしない記録（event を見る）。
+type decoded struct {
+	e  domain.Event
+	ok bool
+}
+
+// decode は、batches のかたまりを、記録の順にイベントに直して送る。batches が閉じたら、捨てた数を知らせてから
+// チャネルを閉じる。
+func (s *session) decode(batches <-chan batch) {
+	defer close(s.done)
+	defer close(s.events)
+	defer s.out.Flush()
+	for b := range batches {
+		ds := mapInOrder(b.recs, s.decodeWorkers, func(r uprobe.Record) decoded {
+			e, ok := s.event(r)
+			return decoded{e, ok}
+		})
+		for i, d := range ds {
+			s.out.Drop(b.lost[i])
+			if d.ok {
+				s.out.Send(d.e)
+			}
+		}
+		s.out.Drop(b.tail)
+	}
+}
+
+// kernelLost は、カーネルが ring buffer に書けずに数えた数のうち、前に呼んだときから増えた分を返す。
+func (s *session) kernelLost() int {
 	n, err := s.objs.Lost()
 	if err != nil || n <= s.kernLost {
-		return
+		return 0
 	}
-	s.out.Drop(int(n - s.kernLost))
+	d := n - s.kernLost
 	s.kernLost = n
+	return int(d)
 }
 
-// event は記録をイベントに直す。置いた観測が見つからないか、条件に合わなければ false。
+// event は記録をイベントに直す。置いた観測が見つからないか、条件に合わなければ false。並行に呼んでよい。
 func (s *session) event(rec uprobe.Record) (domain.Event, bool) {
 	st, ok := s.site(rec.Probe)
 	if !ok {
