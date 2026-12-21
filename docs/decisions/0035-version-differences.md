@@ -1,7 +1,7 @@
 # 0035 参照先のバージョンで分かれる所
 
 - 状態: 決定（2026-12-22。本人の「サクッと直せるように拡張性をもたせるようには修正してほしい」を受けて決めた。古いバージョンへの対応そのものはあとで行う）
-- 関係する Issue: #789、#790、#791
+- 関係する Issue: #789、#790、#791、#801
 
 ## 決めること
 
@@ -42,6 +42,7 @@
 | Kubernetes のデバッグ用のビルド | `builder/kubernetes` の Plan の make の引数 | `DBG=1` | v1.23 以前は `DBG` がないので `GOLDFLAGS=` と `GOGCFLAGS=all=-N -l` | [v1.23.0 の build/root/Makefile](https://github.com/kubernetes/kubernetes/blob/v1.23.0/build/root/Makefile) |
 | etcd のビルド | `builder/etcd` の Plan | `go build -C server`（Go 1.20 から、etcd 3.5 から） | etcd 3.5 で Go が 1.20 より古いときと、3.4 以前（`server/` がない）。計画は `Command.Dir` を参照先の直下にする決まりなので、計画のコマンドの中で分けるか、契約を変える | [go1.20 のリリースノート](https://github.com/golang/go/blob/go1.20/doc/go1.20.html) |
 | 観測する箇所の関数の名前 | `probecatalog/builtin/probes.yaml` | v1.36.0 と v1.37.0 の名前 | workqueue は v1.31 から `Typed[T]`、それより前は `Type`。etcd 3.5 の mvcc は `server/v3/mvcc`。行の定義と同じく、名前もバージョンごとに持つ形にする | [v1.30.0 の queue.go](https://github.com/kubernetes/kubernetes/blob/v1.30.0/staging/src/k8s.io/client-go/util/workqueue/queue.go) |
+| 依存のパッケージの、バイナリの中の名前とパス | `internal/adapter/tracer/ebpf` の `debugPaths` と `binfo` の `unvendored`（#801） | リポジトリでの名前とパス、vendor の下の名前（`k8s.io/kubernetes/vendor/k8s.io/client-go/...`）とパス（`vendor/k8s.io/client-go/...`） | なし。関数の名前に `vendor/` が付くのは v1.24 以前（GOPATH の形のビルド）、staging のファイルが `vendor/` のパスになるのは v1.29 以前（`go.work` がない） | [v1.20.0 の hack/lib/init.sh](https://github.com/kubernetes/kubernetes/blob/v1.20.0/hack/lib/init.sh) |
 | leader election の Lease | `componentcatalog/builtin/components.yaml` の `leaderElection` | どのバージョンも Lease | v1.16 以前は既定のロックが endpoints で Lease がない | [v1.15.0 の defaults.go](https://github.com/kubernetes/kubernetes/blob/v1.15.0/staging/src/k8s.io/component-base/config/v1alpha1/defaults.go) |
 
 起動の引数（`components.yaml` の `args`）は、v1.15 でもすべてある。kube-controller-manager の 10257 と kube-scheduler の 10259 も v1.15 からの既定。docs の `release-1.<N>` のブランチは v1.15 まである。
