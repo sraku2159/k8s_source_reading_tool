@@ -104,8 +104,9 @@ type CaptureComponentEstimate struct {
 	Budget int64
 	Used   int64
 	Free   int64
-	// Upper は U、Expected は E（このコンポーネントの関数の和）。Expected は、どれかの関数で E[K_f] が出せないとき、
-	// 出せた関数だけの和（HasExpected が false なら使わない）。
+	// Upper は U、Expected は E（このコンポーネントの関数の和）。E は、E を出せた関数だけの和で、出せない関数（過去の
+	// 記録がない、大きさが分からない）は入れない。HasExpected は、E を出せた関数が1つでもあること（false なら Expected を
+	// 使わない）。どの関数を除いたかは、関数ごとの見積もり（CaptureFunctionEstimate.HasExpected）で分かる。
 	Upper       int64
 	Expected    int64
 	HasExpected bool
@@ -182,7 +183,7 @@ func EstimateCaptureSpace(in CaptureSpaceInput) CaptureSpaceEstimate {
 		if n := len(comps); n == 0 || comps[n-1].Component != f.Component {
 			comps = append(comps, CaptureComponentEstimate{
 				Component: f.Component, Budget: in.Budget, Used: used[f.Component],
-				Free: in.Budget - used[f.Component], HasExpected: true,
+				Free: in.Budget - used[f.Component],
 			})
 		}
 		comps[len(comps)-1] = addFunction(comps[len(comps)-1], f)
@@ -277,19 +278,18 @@ func hitsOf(history []CaptureHits, key domain.DetailedFunctionKey, limit int) []
 	return out
 }
 
-// addFunction は、コンポーネントの見積もり c に関数 f の分を足した値を返す。
+// addFunction は、コンポーネントの見積もり c に関数 f の分を足した値を返す。U に入れられない関数（大きさが分からない）と
+// E に入れられない関数（過去の記録がない）は、入れなかったことだけを残す。
 func addFunction(c CaptureComponentEstimate, f CaptureFunctionEstimate) CaptureComponentEstimate {
 	if f.SizeSource == CaptureSizeUnknown {
 		c.UnknownSize = true
-		c.HasExpected = false
-		return c
+	} else {
+		c.Upper += f.Upper
 	}
-	c.Upper += f.Upper
-	if !f.HasExpected() {
-		c.HasExpected = false
-		return c
+	if f.HasExpected() {
+		c.Expected += f.Expected
+		c.HasExpected = true
 	}
-	c.Expected += f.Expected
 	return c
 }
 

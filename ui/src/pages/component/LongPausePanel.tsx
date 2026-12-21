@@ -39,7 +39,7 @@ export function LongPausePanel({ rows, onApply }: { rows: readonly LongPauseRow[
     return null;
   }
   return (
-    <Alert variant="light" title="ブレークポイントで長く止めるとき" aria-label="ブレークポイントで長く止めるとき">
+    <Alert variant="light" title="ブレークポイントで長く止めるとき">
       <Stack gap="xs">
         <Text size="sm">{whyText}</Text>
         <Text size="sm">{whatText}</Text>

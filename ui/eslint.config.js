@@ -14,4 +14,20 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    files: ["src/**/*.tsx"],
+    rules: {
+      // Mantine の Alert は title があると aria-labelledby で title を名前にし、ブラウザは aria-label を使わない。
+      // 単体テストは aria-label の属性を直接見るので通ってしまうため、ここで止める（#755 の Mac での確かめで見つかった）。
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "JSXOpeningElement[name.name='Alert']:has(JSXAttribute[name.name='title']):has(JSXAttribute[name.name='aria-label'])",
+          message:
+            "title のある Alert の名前は title になり、aria-label は使われません。aria-label を消し、title で名前を付けてください。",
+        },
+      ],
+    },
+  },
 ]);

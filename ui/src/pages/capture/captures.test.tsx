@@ -11,7 +11,7 @@ import type {
 import { routes } from "../../routes";
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { renderAt } from "../../testing/routeContract";
-import { captureListUrl, captureUrl } from "./captures";
+import { captureListDescription, captureListUrl, captureUrl } from "./captures";
 
 afterEach(cleanup);
 
@@ -182,5 +182,13 @@ describe("CaptureDumpPage", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "スナップショット gone は一覧にありません。すでに消えているかもしれません。",
     );
+  });
+});
+
+describe("captureListDescription", () => {
+  it("joins the sentences without a space between them", () => {
+    expect(captureListDescription(false)).toContain("取る回数は関数ごとに決めます。スナップショットを置く場所は");
+    expect(captureListDescription(false)).not.toMatch(/。 /);
+    expect(captureListDescription(true)).toMatch(/送る前に出します）。ここには、このゴールの/);
   });
 });

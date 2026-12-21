@@ -30,7 +30,7 @@ export const captureSpaceTerms: { term: string; meaning: string }[] = [
 export const captureSpaceCaveats = [
   "記録の途中にプロセスのメモリが増えると、上限 U より大きくなることがあります。",
   "初めてのコンポーネントでは、ほかのコンポーネントの大きさで代えるので、外れることがあります。",
-  "これまでの記録がない関数は、期待値 E を出せません。",
+  "これまでの記録がない関数は、期待値 E を出せません。コンポーネントの E はその関数を除いた和なので、その分だけ少なく出ます。",
 ];
 
 /** 大きさをどこから出したかの説明。 */
@@ -60,6 +60,33 @@ export function expectedTerms(f: CaptureSpaceFunction): string {
   }
   const from = f.sameGoal ? `このゴールの記録 ${f.samples} 件` : `これまでの記録 ${f.samples} 件`;
   return `${formatBytes(f.sizeMean)} × ${f.expectedHits.toFixed(1)} 回（${from}の平均）= ${formatBytes(f.expected)}`;
+}
+
+/**
+ * 関数1つの見積もりの説明（大きさの出どころ、U と E の式に値を入れた文）。関数の名前の後ろに続ける。
+ * JSX で文と式を行に分けて書くと空白が抜けたり入ったりするので、文字列で組み立てる。
+ */
+export function describeFunctionEstimate(f: CaptureSpaceFunction): string {
+  if (f.sizeSource === CaptureSizeSource.UNSPECIFIED) {
+    return "残っているスナップショットがないので大きさを見積もれず、U にも E にも入れません。";
+  }
+  const expected = f.hasExpected ? `E は ${expectedTerms(f)}。` : "E はこれまでの記録がないので出せません。";
+  return `大きさは ${describeSizeSource(f)}出します。U は ${upperTerms(f)}。${expected}`;
+}
+
+/**
+ * 表に出す、コンポーネント c の期待値 E と、E に入れなかった関数の数。E を出せた関数が1つもなければ undefined。
+ * E を出せない関数（これまでの記録がない、大きさが分からない）があれば、E はその関数を除いた和になる。
+ */
+export function componentExpected(
+  c: CaptureSpaceComponent,
+  functions: CaptureSpaceFunction[],
+): { expected: bigint; excluded: number } | undefined {
+  if (!c.hasExpected) {
+    return undefined;
+  }
+  const excluded = functions.filter((f) => f.component === c.component && !f.hasExpected).length;
+  return { expected: c.expected, excluded };
 }
 
 /** 空きが U に足りないコンポーネント。 */

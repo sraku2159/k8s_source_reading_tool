@@ -190,3 +190,22 @@ func TestTraceHits(t *testing.T) {
 		t.Errorf("traceHits of recording trace = %v, want empty", h)
 	}
 }
+
+// コンポーネントの E は、E を出せた関数だけの和にする。過去の記録がない関数が1つあっても、ほかの関数の E は出す。
+// 除いた関数は、関数ごとの見積もりで分かる。
+func TestEstimateCaptureSpaceExpectedSkipsFunctionsWithoutHistory(t *testing.T) {
+	got := EstimateCaptureSpace(CaptureSpaceInput{
+		Functions: []domain.DetailedFunction{syncDep, syncRS},
+		Processes: map[domain.ComponentName]int{kcm: 1},
+		Stored:    []domain.Capture{storedCapture("k1", kcm, 0, 10*mib)},
+		History:   []CaptureHits{{syncDep.Key(): 2}}, // syncRS の記録はない
+		Budget:    1 << 30,
+	})
+	c := got.Components[0]
+	if !c.HasExpected || c.Expected != 20*mib || c.Upper != 80*mib {
+		t.Errorf("component = %+v, want expected 20MiB (syncDeployment only) and upper 80MiB", c)
+	}
+	if !got.Functions[0].HasExpected() || got.Functions[1].HasExpected() {
+		t.Errorf("functions = %+v, want only syncDeployment to have expected", got.Functions)
+	}
+}
