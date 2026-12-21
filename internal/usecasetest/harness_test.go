@@ -227,12 +227,19 @@ type setup struct {
 	leases port.LeaseRemover
 	// edits は、書き換えた版の置き場。nil なら書き換えた版でビルドし直せない。
 	edits port.SourceEdits
+	// kubernetesDefault は、kubernetes のソースの定義のデフォルト。空なら定義にデフォルトを持たせない。
+	kubernetesDefault domain.SourceSpec
 }
 
 type option func(*setup)
 
 func withEdits(e port.SourceEdits) option {
 	return func(s *setup) { s.edits = e }
+}
+
+// withKubernetesDefault は、kubernetes のソースの定義に、デフォルトの参照先 spec を持たせる。
+func withKubernetesDefault(spec domain.SourceSpec) option {
+	return func(s *setup) { s.kubernetesDefault = spec }
 }
 
 func brokenComponent(name domain.ComponentName) option { return func(s *setup) { s.broken = name } }
@@ -277,7 +284,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	if err != nil {
 		t.Fatalf("catalog: %v", err)
 	}
-	sources, err := sourcecatalogfake.New(sourcecatalogfake.ControlPlaneSources()...)
+	sources, err := sourcecatalogfake.New(withDefault(sourcecatalogfake.ControlPlaneSources(), sourcecatalogfake.SourceKubernetes, s.kubernetesDefault)...)
 	if err != nil {
 		t.Fatalf("source catalog: %v", err)
 	}
@@ -316,6 +323,17 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		t.Fatalf("NewCluster: %v", err)
 	}
 	return h
+}
+
+// withDefault は、defs のうち name の定義のデフォルトを spec にした写しを返す。
+func withDefault(defs []domain.SourceDefinition, name domain.SourceName, spec domain.SourceSpec) []domain.SourceDefinition {
+	out := slices.Clone(defs)
+	for i := range out {
+		if out[i].Name == name {
+			out[i].Default = spec
+		}
+	}
+	return out
 }
 
 // start は、kubernetes のソースの参照先に spec を指定して Start を呼び、kubernetes のソースを返す。

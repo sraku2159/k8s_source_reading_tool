@@ -1,0 +1,45 @@
+import { create } from "@bufbuild/protobuf";
+import { describe, expect, it } from "vitest";
+import { ComponentSourceSchema } from "../../gen/ui/v1/ui_pb";
+import { lastStartedVersion, lineProbeNotice, startRequest } from "./kubernetesVersion";
+
+const source = (name: string, ref: string, workingTree = false) =>
+  create(ComponentSourceSchema, {
+    component: `${name}-component`,
+    source: { name, build: { resolved: { spec: { location: "https://example.com/repo", ref, workingTree } } } },
+  });
+
+describe("startRequest", () => {
+  it("pins only the kubernetes tag, without a location", () => {
+    expect(startRequest(" v1.37.0 ")).toEqual({ pins: { kubernetes: { ref: "v1.37.0" } } });
+  });
+
+  it("pins nothing when the version is blank, so the default is used", () => {
+    expect(startRequest("  ")).toEqual({});
+  });
+});
+
+describe("lastStartedVersion", () => {
+  it("reads the kubernetes reference of the last start", () => {
+    expect(lastStartedVersion([source("etcd", "v3.6.8"), source("kubernetes", "v1.36.0")])).toBe("v1.36.0");
+  });
+
+  it("is empty before the first start and for a working tree", () => {
+    expect(lastStartedVersion([])).toBe("");
+    expect(lastStartedVersion([source("kubernetes", "", true)])).toBe("");
+  });
+});
+
+describe("lineProbeNotice", () => {
+  it("says nothing for the default and for versions with line probes", () => {
+    expect(lineProbeNotice("")).toBeUndefined();
+    expect(lineProbeNotice("v1.36.0")).toBeUndefined();
+    expect(lineProbeNotice(" v1.37.0")).toBeUndefined();
+  });
+
+  it("explains what is lost for other versions", () => {
+    expect(lineProbeNotice("v1.35.0")).toMatch(
+      /^v1\.36\.0 と v1\.37\.0 以外のバージョンでは、行を観測する定義が使えません。/,
+    );
+  });
+});

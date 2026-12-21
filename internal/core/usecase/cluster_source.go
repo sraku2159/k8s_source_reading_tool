@@ -49,6 +49,10 @@ func (c *Cluster) prepareSource(ctx context.Context, def domain.SourceDefinition
 	rule := domain.SourcePinned
 	switch {
 	case pinned:
+		spec = withDefaultLocation(spec, def.Default)
+		if spec.Location == "" {
+			return domain.PreparedSource{}, fmt.Errorf("source %q has no location: specify one: %w", def.Name, domain.ErrInvalidArgument)
+		}
 	case def.Follow != nil:
 		rule = domain.SourceFollowed
 	case def.Default.Location != "":
@@ -83,6 +87,16 @@ func (c *Cluster) prepareSource(ctx context.Context, def domain.SourceDefinition
 		ps.Dependency = c.compareWithDependency(ctx, *f, prepared[f.From], src)
 	}
 	return ps, nil
+}
+
+// withDefaultLocation は、場所のない指定 spec に、定義のデフォルト def の場所を補う。作業ツリーの指定は、
+// 手元のパスを必ず書くものなので補わない。場所のある指定はそのまま返す。
+func withDefaultLocation(spec, def domain.SourceSpec) domain.SourceSpec {
+	if spec.Location != "" || spec.WorkingTree {
+		return spec
+	}
+	spec.Location = def.Location
+	return spec
 }
 
 // compareWithDependency は、指定した参照先でビルドするソース src を、依存の規則 f に従ったときの参照先と比べる。
