@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,25 +41,11 @@ func goplsFactory(cache string, readFile func(string) ([]byte, error), goRoot fu
 	}
 }
 
-// rootGoVersion は、作業ツリーの .go-version と go.mod から参照先の Go の版を決める（domain.ParseGoVersion）。
-// ないファイルは空として扱う。
+// rootGoVersion は、作業ツリーのファイルから参照先の Go の版を決める（domain.ReadGoVersion）。
 func rootGoVersion(readFile func(string) ([]byte, error), root string) (string, error) {
-	read := func(name string) ([]byte, error) {
-		b, err := readFile(filepath.Join(root, name))
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
-		}
-		return b, err
-	}
-	goVersionFile, err := read(".go-version")
-	if err != nil {
-		return "", err
-	}
-	goMod, err := read("go.mod")
-	if err != nil {
-		return "", err
-	}
-	return domain.ParseGoVersion(goVersionFile, goMod)
+	return domain.ReadGoVersion(func(name string) ([]byte, error) {
+		return readFile(filepath.Join(root, filepath.FromSlash(name)))
+	})
 }
 
 // goplsEnv は、gopls のプロセスに足す環境変数を返す。参照先の Go を PATH の先頭に置いて GOROOT もそろえ、

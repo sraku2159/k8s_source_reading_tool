@@ -127,7 +127,7 @@ Go は2つの用途で使う。1つは、Delve など go バックエンドの�
     - `Provisioner` が、ほかのツールと同じく `mise use --global <名前>@<版>` で入れる。全体の設定に書くので、そのあとの go バックエンドのツールの導入で、この Go が使われる。
     - 順番は `ProvisionDefinition.Validate` が確かめ、合わない定義ではマシンを作る前に断る。
   - ビルドに使う Go:
-    - `Cluster` が、ソースごとに、取り出したディレクトリ（または作業ツリー）の `.go-version` を読む。なければ `go.mod` の `go` と `toolchain` の行のうち新しい版を使う（`domain.ParseGoVersion`。版の比べ方と `toolchain default` の扱いは Go の仕様に合わせる）。
+    - `Cluster` が、ソースごとに、取り出したディレクトリ（または作業ツリー）の `.go-version` を読む。なければ `go.mod` の `go` と `toolchain` の行のうち新しい版を使う（`domain.ReadGoVersion`。読むファイルの表は `goVersionFiles`。版の比べ方と `toolchain default` の扱いは Go の仕様に合わせる）。
     - 読んだ版を `BuildSource.GoVersion` に入れる。版が読めなければ、`go-version` の手順の失敗として UI に知らせ、ビルドしない。
     - ビルドの方法（`port.Builder`。下の「ビルドの方法」を参照）が、その版の Go を使うコマンドを組み立てる（例: `mise exec go@<版> -- make WHAT=cmd/<名前> DBG=1`。`mise exec` は足りない版を先に入れる）。ComponentSupervisor はそのコマンドを実行する。全体の設定は変えないので、ツールの導入に使う Go とぶつからない。
 - 要件を満たすか:

@@ -62,25 +62,12 @@ func (p buildPlanner) Plan(ctx context.Context, component domain.ComponentName, 
 		}
 		dir = filepath.Join(p.workDir, "source", string(def.Source), src.Commit)
 	}
-	read := func(name string) ([]byte, error) {
-		b, err := os.ReadFile(filepath.Join(dir, name))
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
-		}
-		return b, err
-	}
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 		return domain.BuildPlan{}, fmt.Errorf("source of %s is not fetched yet (%s): %w", component, dir, domain.ErrNotReady)
 	}
-	goVersionFile, err := read(".go-version")
-	if err != nil {
-		return domain.BuildPlan{}, err
-	}
-	goMod, err := read("go.mod")
-	if err != nil {
-		return domain.BuildPlan{}, err
-	}
-	goVersion, err := domain.ParseGoVersion(goVersionFile, goMod)
+	goVersion, err := domain.ReadGoVersion(func(name string) ([]byte, error) {
+		return os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+	})
 	if err != nil {
 		return domain.BuildPlan{}, err
 	}

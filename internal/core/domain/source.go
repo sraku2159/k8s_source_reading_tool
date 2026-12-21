@@ -1,7 +1,9 @@
 package domain
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"path"
 	"strings"
 	"time"
@@ -34,22 +36,70 @@ type ResolvedSource struct {
 	Dirty bool
 }
 
-// ParseGoVersion は、参照先のビルドに使う Go の版を返す。Kubernetes は版をリポジトリの直下の .go-version に書き、
-// ビルドはその版を使う（https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L527）。
-// goVersionFile（.go-version の中身）が空なら、goMod（go.mod の中身）の go と toolchain の行を読み、Go の仕様
-// （https://go.dev/doc/toolchain 、https://go.dev/ref/mod#go-mod-file-toolchain）に合わせて次のように決める。
+// goVersionFile は、参照先のビルドに使う Go の版を書いたファイルと、その読み方。
+type goVersionFile struct {
+	// path は、参照先の直下からの相対パス（/ 区切り）。
+	path string
+	// parse は、中身から版を返す。版が書かれていなければ "" と nil を返す。
+	parse func([]byte) (string, error)
+}
+
+// goVersionFiles は、Go の版を読むファイルを、読む順に並べた表。最初に版が取れたファイルの版を使う。
+// 参照先の書き方が増えたら（例: Kubernetes の v1.26 以前は .go-version がなく、ビルドの Go を
+// build/build-image/cross/VERSION に書く）、ここに1行足す（docs/decisions/0035-version-differences.md）。
+var goVersionFiles = []goVersionFile{
+	// Kubernetes は版をリポジトリの直下の .go-version に書き、ビルドはその版を使う
+	// （https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L527）。
+	{path: ".go-version", parse: parseGoVersionFile},
+	{path: "go.mod", parse: parseGoModVersion},
+}
+
+// ReadGoVersion は、参照先のビルドに使う Go の版を返す。read で goVersionFiles のファイルを順に読み、最初に版が
+// 取れたファイルの版にする。read は、参照先の直下からの相対パス（/ 区切り）の中身を返す。ないファイルは
+// fs.ErrNotExist を包んだ誤りを返せば、飛ばして次のファイルを読む。そのほかの誤りはそのまま返す。
+//
+// どのファイルからも版が取れないとき、版の形でないときは error を返す。返す版は、mise や GOTOOLCHAIN にそのまま
+// 渡せる形になる。
+func ReadGoVersion(read func(path string) ([]byte, error)) (string, error) {
+	names := make([]string, 0, len(goVersionFiles))
+	for _, f := range goVersionFiles {
+		names = append(names, f.path)
+		b, err := read(f.path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("read %s: %w", f.path, err)
+		}
+		v, err := f.parse(b)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", f.path, err)
+		}
+		if v != "" {
+			return v, nil
+		}
+	}
+	return "", fmt.Errorf("no Go version in %s", strings.Join(names, " or "))
+}
+
+// parseGoVersionFile は、.go-version の中身（版だけを書いた1行）を読む。空なら "" を返す。
+func parseGoVersionFile(b []byte) (string, error) {
+	v := strings.TrimSpace(string(b))
+	if v == "" {
+		return "", nil
+	}
+	if _, err := parseGoVersion(v); err != nil {
+		return "", err
+	}
+	return v, nil
+}
+
+// parseGoModVersion は、go.mod の go と toolchain の行を読み、Go の仕様（https://go.dev/doc/toolchain 、
+// https://go.dev/ref/mod#go-mod-file-toolchain）に合わせて次のように版を決める。どちらの行もなければ "" を返す。
 //   - 行の末尾の // コメントは無視する。
 //   - toolchain の名前 go<V> と go<V>-<suffix> からは、V の部分を取る。toolchain default は、ないものとして go の行に戻す。
 //   - go と toolchain の両方があれば、Go の版の順序（CompareGoVersions）で新しいほうを使う。
-//
-// どこからも版が取れないとき、版の形でないときは error を返す。返す版は、mise や GOTOOLCHAIN にそのまま渡せる形になる。
-func ParseGoVersion(goVersionFile, goMod []byte) (string, error) {
-	if v := strings.TrimSpace(string(goVersionFile)); v != "" {
-		if _, err := parseGoVersion(v); err != nil {
-			return "", fmt.Errorf(".go-version: %w", err)
-		}
-		return v, nil
-	}
+func parseGoModVersion(goMod []byte) (string, error) {
 	var goLine, toolchain string
 	for line := range strings.SplitSeq(string(goMod), "\n") {
 		if i := strings.Index(line, "//"); i >= 0 {
@@ -69,7 +119,7 @@ func ParseGoVersion(goVersionFile, goMod []byte) (string, error) {
 			}
 			name, ok := strings.CutPrefix(fields[1], "go")
 			if !ok {
-				return "", fmt.Errorf("go.mod: invalid toolchain name %q", fields[1])
+				return "", fmt.Errorf("invalid toolchain name %q", fields[1])
 			}
 			toolchain, _, _ = strings.Cut(name, "-")
 		}
@@ -80,14 +130,11 @@ func ParseGoVersion(goVersionFile, goMod []byte) (string, error) {
 			continue
 		}
 		if _, err := parseGoVersion(v); err != nil {
-			return "", fmt.Errorf("go.mod: %w", err)
+			return "", err
 		}
 		if newest == "" || CompareGoVersions(v, newest) > 0 {
 			newest = v
 		}
-	}
-	if newest == "" {
-		return "", fmt.Errorf("no Go version in .go-version or go.mod")
 	}
 	return newest, nil
 }
