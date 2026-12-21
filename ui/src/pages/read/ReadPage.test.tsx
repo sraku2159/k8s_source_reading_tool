@@ -371,7 +371,7 @@ describe("ReadPage", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "ブレークポイント" }));
     await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=breakpoints"));
-    expect(screen.getByRole("form", { name: "ブレークポイントを置く" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "ブレークポイントを置く" })).toBeTruthy();
     const placed = await screen.findByRole("list", { name: "置いたブレークポイント" });
     expect(within(placed).getByLabelText("ブレークポイント b1").textContent).toContain("kube-scheduler");
     // 真ん中のソースはそのまま。

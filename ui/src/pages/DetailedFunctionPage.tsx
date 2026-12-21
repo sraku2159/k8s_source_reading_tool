@@ -2,6 +2,9 @@ import { Alert, Box, Button, Code, Group, NativeSelect, Paper, Stack, Text, Text
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import type { DetailedFunction } from "../gen/ui/v1/ui_pb";
+import { ActionError } from "../ui/ActionError";
+import { AppModal } from "../ui/AppModal";
+import { closeWhenDone } from "../ui/closeWhenDone";
 import { EmptyState } from "../ui/EmptyState";
 import { Glyph } from "../ui/Glyph";
 import { actionIcons } from "../ui/icons";
@@ -22,12 +25,17 @@ import { ComponentListError, ComponentSelect, useComponentChoice } from "./overv
 import { shortFunction } from "./trace/stepFlow";
 
 /**
- * 詳しく記録する関数のページ。コンポーネントと関数の名前と、スナップショットを取る回数を選んで指定し、指定した関数の
- * 回数を変えたり外したりする。指定した関数を通ったステップでは、スタックのすべてのフレームの引数とローカル変数を記録する。
- * ステップのページのフレームから開くと、そのコンポーネントと関数（?component=&function=）が入った状態で開く。
+ * 詳しく記録する関数のページ。「関数を指定する」を押すとモーダルが開き、コンポーネントと関数の名前と、スナップショットを
+ * 取る回数を選んで指定する。指定できたらモーダルを閉じる（指定は読む前の準備の補足的な操作なので、
+ * docs/decisions/0023-goal-driven-reading.md の 7 のとおりモーダルにする）。指定した関数の回数を変えたり外したりは
+ * ページの一覧でする。指定した関数を通ったステップでは、スタックのすべてのフレームの引数とローカル変数を記録する。
+ * ステップのページのフレームから開くと（?component=&function=）、そのコンポーネントと関数が入ったモーダルが開いた状態になる。
  */
 export function DetailedFunctionPage() {
   const { list, actionError, set, remove } = useDetailedFunctions();
+  const [params, setParams] = useSearchParams();
+  const prefill = prefillOf(params);
+  const [adding, setAdding] = useState(prefill !== undefined);
   const [done, setDone] = useState<string>();
   const limits = list.state === "loaded" ? list.limits : undefined;
   const run = (result: Promise<boolean>, message: string) =>
@@ -35,6 +43,13 @@ export function DetailedFunctionPage() {
       setDone(ok ? message : undefined);
       return ok;
     });
+  // 閉じたら、ステップのページから渡された関数を URL から消し、次に開いたときに同じ関数が入らないようにする。
+  const close = () => {
+    setAdding(false);
+    if (prefill) {
+      setParams({}, { replace: true });
+    }
+  };
   return (
     <Stack component="section" gap="md">
       <Title order={1} size="h2">
@@ -45,31 +60,48 @@ export function DetailedFunctionPage() {
           指定した関数を通ったステップでは、スタックのすべてのフレームの引数とローカル変数を記録します。interface
           の値は、入っている値の型も記録します。
         </Text>
+        <Text size="sm" c="dimmed">
+          {whenEffectiveNote}
+        </Text>
         {limits ? (
           <Text size="sm" c="dimmed">
             {limitExplanation(limits)}
           </Text>
         ) : null}
-        <Text size="sm" c="dimmed">
-          {whenEffectiveNote}
-        </Text>
       </Stack>
+      <Group>
+        <Button
+          leftSection={<Glyph icon={actionIcons.recordInDetail} />}
+          aria-haspopup="dialog"
+          disabled={!limits}
+          onClick={() => setAdding(true)}
+        >
+          関数を指定する
+        </Button>
+      </Group>
       {limits ? (
-        <SetForm
-          limits={limits}
-          onSet={(component, fn, limit) =>
-            run(
-              set(component, fn, limit),
-              `${shortFunction(fn)} を指定しました。スナップショットを取る回数は ${limit} です。`,
-            )
-          }
-        />
+        <AppModal opened={adding} title="詳しく記録する関数を指定する" onClose={close}>
+          <Text size="sm" c="dimmed">
+            {limitExplanation(limits)}
+          </Text>
+          <SetForm
+            limits={limits}
+            prefill={prefill}
+            onSet={(component, fn, limit) =>
+              closeWhenDone(
+                run(
+                  set(component, fn, limit),
+                  `${shortFunction(fn)} を指定しました。スナップショットを取る回数は ${limit} です。`,
+                ),
+                close,
+              )
+            }
+          />
+          <ActionError message={actionError} />
+        </AppModal>
       ) : null}
-      {actionError ? (
-        <Alert color="danger" aria-label="操作の失敗">
-          {actionError}
-        </Alert>
-      ) : null}
+      {/* モーダルを開いているあいだは、失敗をモーダルの中に出す。 */}
+      {adding && limits ? null : <ActionError message={actionError} />}
       {done ? (
         <Alert color="success" role="status">
           {done}
@@ -92,15 +124,22 @@ export function DetailedFunctionPage() {
   );
 }
 
+/** ステップのページから渡されたコンポーネントと関数（?component=&function=）。関数がなければ undefined。 */
+function prefillOf(params: URLSearchParams): { component: string; function: string } | undefined {
+  const fn = params.get("function");
+  return fn ? { component: params.get("component") ?? "", function: fn } : undefined;
+}
+
 function SetForm({
   limits,
+  prefill,
   onSet,
 }: {
   limits: CaptureLimits;
+  prefill: { component: string; function: string } | undefined;
   onSet: (component: string, fn: string, limit: number) => Promise<boolean>;
 }) {
-  const [params] = useSearchParams();
-  const choice = useComponentChoice(params.get("component") ?? "");
+  const choice = useComponentChoice(prefill?.component ?? "");
   const [limit, setLimit] = useState(limits.defaultLimit);
   const { selected } = choice;
   const { text, setText, inputError, busy, submit } = useParsedForm(
@@ -109,49 +148,44 @@ function SetForm({
       return parsed.ok ? { ok: true, value: parsed.function } : parsed;
     },
     (fn) => onSet(selected, fn, limit),
-    params.get("function") ?? "",
+    prefill?.function ?? "",
   );
 
   return (
-    <Paper withBorder p="sm" radius="sm">
-      <form aria-label="詳しく記録する関数を指定する" onSubmit={submit}>
-        <Stack gap="xs">
-          <Group gap="sm" align="flex-start">
-            <ComponentSelect choice={choice} />
-            <LimitSelect name="スナップショットを取る回数" limits={limits} value={limit} onChange={setLimit} labeled />
-          </Group>
-          <TextInput
-            label="関数"
-            size="xs"
-            value={text}
-            placeholder="関数の完全な名前（例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）"
-            onChange={(e) => setText(e.currentTarget.value)}
-            styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
-            error={
-              inputError ? (
-                <span role="alert" aria-label="関数の指定の誤り">
-                  {inputError}
-                </span>
-              ) : undefined
-            }
-            // ボタンを入力の右に並べ、誤りの文は入力の下に出す。
-            inputContainer={(input) => (
-              <Group gap="xs" wrap="nowrap">
-                <Box style={{ flex: 1 }}>{input}</Box>
-                <Button
-                  leftSection={<Glyph icon={actionIcons.recordInDetail} />}
-                  type="submit"
-                  disabled={busy || selected === ""}
-                >
-                  指定する
-                </Button>
-              </Group>
-            )}
-          />
-          <ComponentListError choice={choice} />
-        </Stack>
-      </form>
-    </Paper>
+    <form aria-label="詳しく記録する関数を指定する" onSubmit={submit}>
+      <Stack gap="xs">
+        <Group gap="sm" align="flex-start" grow>
+          <ComponentSelect choice={choice} />
+          <LimitSelect name="スナップショットを取る回数" limits={limits} value={limit} onChange={setLimit} labeled />
+        </Group>
+        <TextInput
+          label="関数"
+          size="xs"
+          data-autofocus
+          value={text}
+          placeholder="関数の完全な名前（例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）"
+          onChange={(e) => setText(e.currentTarget.value)}
+          styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
+          error={
+            inputError ? (
+              <span role="alert" aria-label="関数の指定の誤り">
+                {inputError}
+              </span>
+            ) : undefined
+          }
+        />
+        <Group justify="flex-end">
+          <Button
+            leftSection={<Glyph icon={actionIcons.recordInDetail} />}
+            type="submit"
+            disabled={busy || selected === ""}
+          >
+            指定する
+          </Button>
+        </Group>
+        <ComponentListError choice={choice} />
+      </Stack>
+    </form>
   );
 }
 

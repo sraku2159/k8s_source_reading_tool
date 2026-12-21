@@ -82,6 +82,12 @@ function open(breakpoints: FakeServices["breakpoints"], feed = createEventFeed()
   return feed;
 }
 
+/** 「ブレークポイントを置く」を押してモーダルを開き、その中のフォームを返す。 */
+async function openForm(): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole("button", { name: "ブレークポイントを置く" }));
+  return screen.findByRole("form", { name: "ブレークポイントを置く" });
+}
+
 describe("BreakpointPage", () => {
   it("is not in the navigation, because the side panels of the goal and the read page are where it is used", async () => {
     renderAt(routes, "/", createFakeTransport({ cluster }));
@@ -94,7 +100,7 @@ describe("BreakpointPage", () => {
     const fake = fakeBreakpoints();
     open(fake.service);
     expect(await screen.findByText("ブレークポイントはまだありません")).toBeTruthy();
-    const form = screen.getByRole("form", { name: "ブレークポイントを置く" });
+    const form = await openForm();
     await within(form).findByRole("option", { name: "kube-scheduler" });
     fireEvent.change(within(form).getByRole("combobox"), { target: { value: "kube-scheduler" } });
     fireEvent.change(within(form).getByRole("textbox"), { target: { value: "pkg/scheduler/schedule_one.go:66" } });
@@ -104,7 +110,8 @@ describe("BreakpointPage", () => {
     expect(item.textContent).toContain("kube-scheduler: pkg/scheduler/schedule_one.go:66");
     expect(fake.sets[0]?.component).toBe("kube-scheduler");
     expect(fake.sets[0]?.location?.line).toBe(66n);
-    expect((within(form).getByRole("textbox") as HTMLInputElement).value).toBe("");
+    // 置けたらモーダルを閉じる。
+    await waitFor(() => expect(screen.queryByRole("form", { name: "ブレークポイントを置く" })).toBeNull());
 
     fireEvent.click(within(item).getByRole("button", { name: "ブレークポイント b1 を外す" }));
     expect(await screen.findByText("ブレークポイントはまだありません")).toBeTruthy();
@@ -119,7 +126,7 @@ describe("BreakpointPage", () => {
       },
     });
     open(fake.service);
-    const form = screen.getByRole("form", { name: "ブレークポイントを置く" });
+    const form = await openForm();
     await within(form).findByRole("option", { name: "etcd" });
     fireEvent.change(within(form).getByRole("textbox"), { target: { value: "pkg/controller/deployment/sync.go:233" } });
     fireEvent.click(within(form).getByRole("button", { name: "置く" }));
@@ -132,7 +139,7 @@ describe("BreakpointPage", () => {
   it("shows no notice for a breakpoint that does not overlap", async () => {
     const fake = fakeBreakpoints();
     open(fake.service);
-    const form = screen.getByRole("form", { name: "ブレークポイントを置く" });
+    const form = await openForm();
     await within(form).findByRole("option", { name: "etcd" });
     fireEvent.change(within(form).getByRole("textbox"), { target: { value: "pkg/controller/deployment/sync.go:234" } });
     fireEvent.click(within(form).getByRole("button", { name: "置く" }));
@@ -143,7 +150,7 @@ describe("BreakpointPage", () => {
   it("uses the first component when none is chosen, and places by function name", async () => {
     const fake = fakeBreakpoints();
     open(fake.service);
-    const form = screen.getByRole("form", { name: "ブレークポイントを置く" });
+    const form = await openForm();
     await within(form).findByRole("option", { name: "etcd" });
     fireEvent.change(within(form).getByRole("textbox"), { target: { value: "main.main" } });
     fireEvent.click(within(form).getByRole("button", { name: "置く" }));
@@ -155,7 +162,7 @@ describe("BreakpointPage", () => {
   it("checks the location before sending", async () => {
     const fake = fakeBreakpoints();
     open(fake.service);
-    const form = screen.getByRole("form", { name: "ブレークポイントを置く" });
+    const form = await openForm();
     await within(form).findByRole("option", { name: "etcd" });
     fireEvent.change(within(form).getByRole("textbox"), { target: { value: "main.go:0" } });
     fireEvent.click(within(form).getByRole("button", { name: "置く" }));
@@ -171,7 +178,7 @@ describe("BreakpointPage", () => {
         },
       }).service,
     );
-    const form = screen.getByRole("form", { name: "ブレークポイントを置く" });
+    const form = await openForm();
     await within(form).findByRole("option", { name: "etcd" });
     fireEvent.change(within(form).getByRole("textbox"), { target: { value: "main.main" } });
     fireEvent.click(within(form).getByRole("button", { name: "置く" }));

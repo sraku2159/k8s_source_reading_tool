@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DetailedFunction, SetDetailedFunctionRequest } from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
@@ -45,6 +45,14 @@ function open(url: string, detailed: FakeServices["detailed"]) {
   return renderAt(routes, url, createFakeTransport({ cluster, detailed }));
 }
 
+/** 「関数を指定する」を押してモーダルを開き、その中のフォームを返す。 */
+async function openForm(): Promise<HTMLElement> {
+  const button = await screen.findByRole("button", { name: "関数を指定する" });
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(button);
+  return screen.findByRole("form", { name: "詳しく記録する関数を指定する" });
+}
+
 describe("DetailedFunctionPage", () => {
   it("is reached from the navigation", async () => {
     renderAt(routes, "/", createFakeTransport({ cluster }));
@@ -58,12 +66,12 @@ describe("DetailedFunctionPage", () => {
     expect(await screen.findByText("まだ指定していません。")).toBeTruthy();
     expect(screen.getByText(/次に記録を始めるとき（次の送信）から効きます/)).toBeTruthy();
 
-    const form = screen.getByRole("form", { name: "詳しく記録する関数を指定する" });
+    const form = await openForm();
     await within(form).findByRole("option", { name: "kube-controller-manager" });
     fireEvent.change(within(form).getByRole("combobox", { name: "コンポーネント" }), {
       target: { value: "kube-controller-manager" },
     });
-    expect(screen.getByText(/N は 1〜20 で選べて、デフォルトは 3 です。/)).toBeTruthy();
+    expect(within(screen.getByRole("dialog")).getByText(/N は 1〜20 で選べて、デフォルトは 3 です。/)).toBeTruthy();
     const formLimit = within(form).getByRole("combobox", { name: "スナップショットを取る回数" }) as HTMLSelectElement;
     expect(formLimit.value).toBe("3");
     expect(within(formLimit).getAllByRole("option")).toHaveLength(20);
@@ -82,7 +90,8 @@ describe("DetailedFunctionPage", () => {
     expect(screen.getByRole("status").textContent).toBe(
       "deployment.(*DeploymentController).syncDeployment を指定しました。スナップショットを取る回数は 3 です。",
     );
-    expect((within(form).getByRole("textbox") as HTMLInputElement).value).toBe("");
+    // 指定できたらモーダルを閉じる。
+    await waitFor(() => expect(screen.queryByRole("form", { name: "詳しく記録する関数を指定する" })).toBeNull());
 
     const limit = within(item).getByRole("combobox", {
       name: "deployment.(*DeploymentController).syncDeployment のスナップショットを取る回数",
@@ -116,6 +125,10 @@ describe("DetailedFunctionPage", () => {
       name: "kube-controller-manager の deployment.(*DeploymentController).syncDeployment",
     });
     expect(fake.sets[0]?.function?.component).toBe("kube-controller-manager");
+    // 閉じたあとに開き直すと、フレームから渡された関数は入っていない。
+    await waitFor(() => expect(screen.queryByRole("form", { name: "詳しく記録する関数を指定する" })).toBeNull());
+    const again = await openForm();
+    expect((within(again).getByRole("textbox") as HTMLInputElement).value).toBe("");
   });
 
   it("checks the name before sending and shows a failed operation", async () => {
@@ -126,7 +139,7 @@ describe("DetailedFunctionPage", () => {
         throw new ConnectError("detailed functions are not configured", Code.FailedPrecondition);
       },
     });
-    const form = await screen.findByRole("form", { name: "詳しく記録する関数を指定する" });
+    const form = await openForm();
     await within(form).findByRole("option", { name: "etcd" });
     fireEvent.change(within(form).getByRole("textbox"), { target: { value: "pkg/a.go:12" } });
     fireEvent.click(within(form).getByRole("button", { name: "指定する" }));
