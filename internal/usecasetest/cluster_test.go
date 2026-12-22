@@ -230,6 +230,17 @@ func TestStartKeepsRunningClusterWhenBuildFails(t *testing.T) {
 		t.Errorf("processes changed state after a failed build: %v", got)
 	}
 	h.expectAll(ctx, domain.StateRunning)
+	// 使う参照先（Sources）は前のままで、選んだ参照先（SelectedSources）はビルドできなかったものになる。
+	for _, tc := range []struct {
+		name string
+		list []usecase.ComponentSource
+		want string
+	}{{"Sources", h.cluster.Sources(), "v1.36.0"}, {"SelectedSources", h.cluster.SelectedSources(), "v1.37.0"}} {
+		i := slices.IndexFunc(tc.list, func(s usecase.ComponentSource) bool { return s.Component == "kube-scheduler" })
+		if i < 0 || tc.list[i].Source.Build.Resolved.Spec.Ref != tc.want {
+			t.Errorf("%s = %+v, want kube-scheduler at %s", tc.name, tc.list, tc.want)
+		}
+	}
 	status := h.expectStatus(ctx, map[domain.ComponentName]domain.ComponentState{"kube-scheduler": domain.StateFailed})
 	for _, s := range status {
 		if s.Component == "kube-scheduler" && (s.Process != string(domain.StateRunning) || s.Build != string(domain.BuildFailed) || s.BuildError == "") {

@@ -3,7 +3,6 @@ package domain
 import (
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -177,9 +176,47 @@ func (r ConditionResult) Reason() string {
 		return fmt.Sprintf("needs %s, but %s could not be checked: %s", r.Condition, r.Condition.Fact, r.Actual)
 	case FactAbsent:
 		return fmt.Sprintf("needs %s, but %s is absent", r.Condition, r.Condition.Fact)
-	default:
-		return fmt.Sprintf("needs %s, but %s is %q", r.Condition, r.Condition.Fact, r.Actual)
 	}
+	if actual := r.ShownActual(); actual == r.Actual {
+		return fmt.Sprintf("needs %s, but %s is %q", r.Condition, r.Condition.Fact, actual)
+	}
+	return fmt.Sprintf("needs %s, but it does not hold for %s", r.Condition, r.Condition.Fact)
+}
+
+// ShownActual は、理由の文と画面に出す Actual を返す。FactFile の値はファイルの中身で、出しても読めないので空にする。
+func (r ConditionResult) ShownActual() string {
+	if kind, _ := r.Condition.Fact.Split(); kind == FactFile && r.State == FactPresent {
+		return ""
+	}
+	return r.Actual
+}
+
+// Conclusive は、成り立たなかったことが確かであることを返す。調べていない・分からない事実では、成り立つかもしれない。
+// 起動オプションが --help にないことも、使えないことの証拠にはならない（非推奨のものは、渡せても --help に出ない。FactFlag）。
+func (r ConditionResult) Conclusive() bool {
+	switch r.State {
+	case FactPresent:
+		return true
+	case FactAbsent:
+		kind, _ := r.Condition.Fact.Split()
+		return kind != FactFlag && kind != FactFlagDefault
+	default:
+		return false
+	}
+}
+
+// checked は、条件の事実を調べられたことを返す。
+func (r ConditionResult) checked() bool { return r.State == FactPresent || r.State == FactAbsent }
+
+// unmetConditions は、when のうち、事実 f で成り立たない条件を、書いた順に返す。
+func unmetConditions(when []Condition, f Facts) []ConditionResult {
+	var unmet []ConditionResult
+	for _, c := range when {
+		if r := c.Check(f); !r.Holds {
+			unmet = append(unmet, r)
+		}
+	}
+	return unmet
 }
 
 // Check は、条件 c を事実 f で確かめる。c は Validate を通っている前提で、通らなければ成り立たないとする。
@@ -204,7 +241,9 @@ func (c Condition) Check(f Facts) ConditionResult {
 		re, err := regexp.Compile(c.Value)
 		r.Holds = err == nil && re.MatchString(actual)
 	case OpGoAtLeast, OpGoBelow:
-		have, want := strings.TrimPrefix(actual, "go"), strings.TrimPrefix(c.Value, "go")
+		// GOEXPERIMENT を付けてビルドしたバイナリのバージョンは「go1.26.2 X:nodwarf5」の形になる。
+		have, _, _ := strings.Cut(strings.TrimPrefix(actual, "go"), " ")
+		want := strings.TrimPrefix(c.Value, "go")
 		if _, err := parseGoVersion(have); err != nil {
 			return r
 		}
@@ -272,18 +311,13 @@ func SelectCandidate[T any](cands []Candidate[T], f Facts) Selection[T] {
 	best := -1
 	for i := range cands {
 		c := &cands[i]
-		var missing []ConditionResult
-		for _, w := range c.When {
-			if r := w.Check(f); !r.Holds {
-				missing = append(missing, r)
-			}
-		}
+		missing := unmetConditions(c.When, f)
 		if len(missing) == 0 {
 			return Selection[T]{Chosen: c}
 		}
 		if best < 0 || len(missing) < best {
 			best = len(missing)
-			s.Nearest, s.Missing = c, slices.Clone(missing)
+			s.Nearest, s.Missing = c, missing
 		}
 	}
 	return s

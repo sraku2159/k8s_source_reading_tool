@@ -146,3 +146,13 @@ func TestValidateCandidates(t *testing.T) {
 		})
 	}
 }
+
+// ファイルの中身は、理由の文に出さない。
+func TestReasonOmitsFileContents(t *testing.T) {
+	var f domain.Facts
+	f.Set("file:hack/lib/golang.sh", "#!/usr/bin/env bash\n")
+	got := domain.Condition{Fact: "file:hack/lib/golang.sh", Op: domain.OpContains, Value: "DBG"}.Check(f).Reason()
+	if want := `needs file:hack/lib/golang.sh contains "DBG", but it does not hold for file:hack/lib/golang.sh`; got != want {
+		t.Errorf("Reason = %q, want %q", got, want)
+	}
+}

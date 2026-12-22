@@ -18,4 +18,5 @@ func init() {
 		}
 		return withDelve(kubebuilder.Builder{Definition: current}, env)
 	})
+	registerBuildCandidates(kubebuilder.Name, kubernetesBuildDefinition, kubebuilder.Definition.BuildCandidates)
 }
