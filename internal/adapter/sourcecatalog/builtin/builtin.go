@@ -8,9 +8,7 @@ import (
 	"fmt"
 	"slices"
 
-	"google.golang.org/protobuf/encoding/protojson"
-	"sigs.k8s.io/yaml"
-
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/catalogpb"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	catalogv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/catalog/v1"
@@ -44,12 +42,8 @@ func Sources() []domain.SourceDefinition {
 // Load は、SourceCatalog を YAML か JSON（protojson）で書いたファイルの中身を、定義に直す。知らない項目と、default と
 // follow の両方を書いたソースは誤りにする。定義の集まりの確かめ（名前、依存の順）は New がする。
 func Load(b []byte) ([]domain.SourceDefinition, error) {
-	j, err := yaml.YAMLToJSON(b)
-	if err != nil {
-		return nil, fmt.Errorf("sources: parse yaml: %w", err)
-	}
 	var c catalogv1.SourceCatalog
-	if err := protojson.Unmarshal(j, &c); err != nil {
+	if err := catalogpb.Unmarshal(b, &c); err != nil {
 		return nil, fmt.Errorf("sources: %w", err)
 	}
 	out := make([]domain.SourceDefinition, 0, len(c.GetSources()))
@@ -80,7 +74,8 @@ func Load(b []byte) ([]domain.SourceDefinition, error) {
 
 // Catalog は port.SourceCatalog の実装。
 type Catalog struct {
-	sources []domain.SourceDefinition
+	// current は、いまの定義を返す。返した値は書き換えない。
+	current func() []domain.SourceDefinition
 }
 
 var _ port.SourceCatalog = (*Catalog)(nil)
@@ -92,10 +87,17 @@ func New(sources ...domain.SourceDefinition) (*Catalog, error) {
 	if _, err := domain.SourceOrder(sources); err != nil {
 		return nil, err
 	}
-	return &Catalog{sources: slices.Clone(sources)}, nil
+	fixed := slices.Clone(sources)
+	return NewFrom(func() []domain.SourceDefinition { return fixed }), nil
+}
+
+// NewFrom は、呼ばれるたびに current の返す定義で答える Catalog を作る。外の定義を重ねた、いまの定義
+// （definitions.Kind.Current）を渡すのに使う。current の返す定義は、domain.SourceOrder を通っていること。
+func NewFrom(current func() []domain.SourceDefinition) *Catalog {
+	return &Catalog{current: current}
 }
 
 // Sources は port.SourceCatalog を満たす。
 func (c *Catalog) Sources(context.Context) ([]domain.SourceDefinition, error) {
-	return slices.Clone(c.sources), nil
+	return slices.Clone(c.current()), nil
 }

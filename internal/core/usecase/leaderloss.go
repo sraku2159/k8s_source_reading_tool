@@ -21,6 +21,11 @@ const (
 	DefaultRestartWindow = time.Minute
 )
 
+// leaderLostExitCodes は、リーダーを失ったコンポーネントが自分で終わるときの終了コード。いまのバージョンは1。
+// v1.23 以前の kube-controller-manager のように klog.Fatalf で終わるものは255（klog の Fatal は os.Exit(255) を
+// 呼ぶ、#802）。
+var leaderLostExitCodes = []int{1, 255}
+
 // ErrRestartLimit は、起動し直す回数の上限に達したので、リーダーを失ったコンポーネントを起動し直さなかったこと。
 var ErrRestartLimit = errors.New("too many restarts after losing leadership")
 
@@ -60,7 +65,7 @@ type LeaderLossConfig struct {
 // Delve で止めているあいだにリーダーを失って自分で終わったのを見つけ、起動し直して、記録の途中のトレースに
 // マークを残すユースケース（docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」の案C、#124）。
 //
-// リーダーを失って終わったとみなすのは、終了コード1で終わり（domain.StateChange.Exit）、そのプロセスを起動して
+// リーダーを失って終わったとみなすのは、leaderLostExitCodes のどれかで終わり（domain.StateChange.Exit）、そのプロセスを起動して
 // から（initializing の変化の時刻より後に）、動いているあいだのログに LeaderElection.LostLog を含む行が出たとき。
 // 状態の変化とログは別々に届き、エージェントとの流れを求め直すあいだはログが何秒も遅れることがあるので、
 // ログの行が終わった知らせより遅れて届いても、次に起動するか止めるまでは待つ（期限を設けない）。起動し直すと、
@@ -134,7 +139,7 @@ type leaderRun struct {
 	started time.Time
 	// lost は、最後に LostLog を含むログの行が出た時刻。
 	lost time.Time
-	// exited は、終了コード1で終わり、まだリーダーを失ったと見分けていないか。次に起動するか止めるまで覚えておく。
+	// exited は、leaderLostExitCodes のどれかで終わり、まだリーダーを失ったと見分けていないか。次に起動するか止めるまで覚えておく。
 	exited bool
 	// restarting は、起動し直している途中か。途中に終わったら、起動し直し終えてから見分ける。
 	restarting bool
@@ -142,7 +147,7 @@ type leaderRun struct {
 	restarts []time.Time
 }
 
-// lostLeadership は、終了コード1で終わったのが、そのプロセスがリーダーを失ったからかを返す。
+// lostLeadership は、終わったのが、そのプロセスがリーダーを失ったからかを返す。
 func (r leaderRun) lostLeadership() bool {
 	return r.exited && !r.lost.IsZero() && !r.lost.Before(r.started)
 }
@@ -152,7 +157,7 @@ func (r leaderRun) withState(c domain.StateChange) leaderRun {
 	switch {
 	case c.State == domain.StateInitializing:
 		r.started, r.exited = c.Time, false
-	case c.State == domain.StateFailed && c.Exit != nil && c.Exit.Code == 1:
+	case c.State == domain.StateFailed && c.Exit != nil && slices.Contains(leaderLostExitCodes, c.Exit.Code):
 		r.exited = true
 	case c.State == domain.StateRunning, c.State == domain.StateStopped:
 		r.exited = false
