@@ -1,4 +1,5 @@
 import { Alert, Group, Loader, Paper, Stack, Text, Title } from "@mantine/core";
+import { useMemo } from "react";
 import { useSearchParams } from "react-router";
 import { useComponentStates } from "../cluster/useComponentStates";
 import { ClusterControls } from "./overview/ClusterControls";
@@ -6,6 +7,8 @@ import { ComponentDiagram } from "./overview/ComponentDiagram";
 import { ComponentSummaryPanel } from "./overview/ComponentSummaryPanel";
 import type { PositionState } from "./overview/currentPosition";
 import type { PaceSummary } from "./overview/pacing";
+import { startedPins, type ComponentPins } from "./overview/componentPins";
+import { useClusterSources } from "./overview/useClusterSources";
 import { useCurrentPosition } from "./overview/useCurrentPosition";
 import { useComponentList, type ComponentList } from "./overview/useComponentList";
 import { summarize, summaryParam } from "./overview/summary";
@@ -20,15 +23,17 @@ export function OverviewPage() {
   const list = useComponentList();
   const { states, error } = useComponentStates();
   const { position, pace } = useCurrentPosition();
+  const sources = useClusterSources();
+  const pins = useMemo(() => startedPins(sources), [sources]);
   return (
     <Stack component="section" gap="md">
       {/* ページの見出しは h1 のまま、見た目の大きさだけを h2 にそろえる。 */}
       <Title order={1} size="h2">
         全体図
       </Title>
-      <ClusterControls />
+      <ClusterControls components={list.state === "loaded" ? list.components : []} sources={sources} />
       {error ? <Alert color="danger">状態を読めませんでした: {error}</Alert> : null}
-      <Diagram list={list} states={states} position={position} pace={pace} />
+      <Diagram list={list} states={states} position={position} pace={pace} pins={pins} />
       <SummaryPanel list={list} states={states} position={position} />
     </Stack>
   );
@@ -66,11 +71,13 @@ function Diagram({
   states,
   position,
   pace,
+  pins,
 }: {
   list: ComponentList;
   states: ComponentState[];
   position: PositionState;
   pace: PaceSummary;
+  pins: ComponentPins;
 }) {
   switch (list.state) {
     case "loading":
@@ -84,7 +91,7 @@ function Diagram({
       return <Alert color="danger">コンポーネントを読めませんでした: {list.message}</Alert>;
     case "loaded":
       return list.components.length > 0 ? (
-        <ComponentDiagram components={list.components} states={states} position={position} pace={pace} />
+        <ComponentDiagram components={list.components} states={states} position={position} pace={pace} pins={pins} />
       ) : (
         <Paper withBorder p="sm" radius="sm">
           <Text size="sm">コンポーネントがありません。</Text>

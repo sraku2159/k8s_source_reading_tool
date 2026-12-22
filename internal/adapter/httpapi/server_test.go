@@ -291,7 +291,8 @@ func TestStartPassesPinsAndIsNotReentrant(t *testing.T) {
 	ctx := t.Context()
 	client := f.clusterClient()
 	_, err := client.StartCluster(ctx, connect.NewRequest(&uiv1.StartClusterRequest{
-		Pins: map[string]*commonv1.SourceSpec{"kubernetes": {Location: "/src/k8s", WorkingTree: true}},
+		Pins:          map[string]*commonv1.SourceSpec{"kubernetes": {Location: "/src/k8s", WorkingTree: true}},
+		ComponentPins: map[string]*commonv1.SourceSpec{"kube-scheduler": {Ref: "v1.35.0"}},
 	}))
 	if err != nil {
 		t.Fatalf("start: %v", err)
@@ -299,8 +300,11 @@ func TestStartPassesPinsAndIsNotReentrant(t *testing.T) {
 	select {
 	case pins := <-f.cluster.started:
 		want := domain.SourceSpec{Location: "/src/k8s", WorkingTree: true}
-		if len(pins.Sources) != 1 || pins.Sources["kubernetes"] != want || len(pins.Components) != 0 {
+		if len(pins.Sources) != 1 || pins.Sources["kubernetes"] != want {
 			t.Errorf("pins = %+v, want kubernetes: %+v", pins, want)
+		}
+		if len(pins.Components) != 1 || pins.Components["kube-scheduler"] != (domain.SourceSpec{Ref: "v1.35.0"}) {
+			t.Errorf("component pins = %+v, want kube-scheduler at v1.35.0", pins.Components)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Start was not called")
