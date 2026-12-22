@@ -309,6 +309,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	parts.attach.set(recording, breakpoints, log)
 	var breakpointsAPI httpapi.Breakpoints
 	if breakpoints != nil {
 		closers = append(closers, followBreakpoints(ctx, breakpoints, cluster))
@@ -461,6 +462,8 @@ type clusterParts struct {
 	events  *eventrpc.Publisher
 	// edits は書き換えた版の置き場。cluster と、ソースコードの閲覧（newSourceView）に同じものを渡す。
 	edits port.SourceEdits
+	// attach は、コンポーネントを動かす前に取り付けるもの。newApp が、記録とブレークポイントを組み立てたあとに入れる。
+	attach *startAttachments
 }
 
 // newCluster は、登録された実装からソースの取得、コンポーネントとソースの定義、実行環境、ビルドの方法、依存の情報の
@@ -518,6 +521,7 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 		return clusterParts{}, err
 	}
 	events := eventrpc.New(eventrpc.Config{})
+	attach := &startAttachments{}
 	cluster, err := usecase.NewCluster(usecase.ClusterConfig{
 		Fetcher:           fetcher,
 		Catalog:           catalog,
@@ -533,11 +537,12 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 		Builders:          builderSet,
 		DependencyReaders: readerSet,
 		WorkDir:           env.WorkDir,
+		BeforeRun:         attach.beforeRun,
 	})
 	if err != nil {
 		return clusterParts{}, err
 	}
-	return clusterParts{cluster: cluster, catalog: catalog, runtime: runtime, nodes: nodes, events: events, edits: edits}, nil
+	return clusterParts{cluster: cluster, catalog: catalog, runtime: runtime, nodes: nodes, events: events, edits: edits, attach: attach}, nil
 }
 
 // validateDefinitions は、選んだコンポーネントの定義とソースの定義の組み合わせを、起動のボタンを押す前に確かめる。

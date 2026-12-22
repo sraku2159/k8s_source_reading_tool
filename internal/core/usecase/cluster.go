@@ -48,6 +48,12 @@ type ClusterConfig struct {
 	// Edits は、読む画面でソースを書き換えた版の置き場（docs/decisions/0029-source-edit-versions.md）。nil なら
 	// 書き換えた版でビルドし直せない（RebuildEdited は domain.ErrNotReady を返す）。
 	Edits port.SourceEdits
+	// BeforeRun は、コンポーネントのプロセスを作ったあと、最初の命令を動かす前に呼ぶ（docs/decisions/0037-hold-at-start.md）。
+	// 起動してすぐ終わるコンポーネントにも間に合うよう、ここで追跡とデバッガを取り付ける。戻るまで動かさない。呼ぶときには
+	// Targets がもう l.Target を返すが、WatchTargets への知らせは戻ったあとに送る（取り付ける順序を、呼ばれた側だけで
+	// 決められるように）。取り付けの失敗は、呼ばれた側が知らせる（起動は続ける）。起動の操作の途中で呼ぶので、Cluster の
+	// 操作を呼ばない。nil なら、待たせずに起動する。
+	BeforeRun func(ctx context.Context, l Launch)
 	// WriteFile は、書き換えた版をビルドに重ねる go build -overlay の JSON を書く。書く先のディレクトリがなければ
 	// 作る。nil なら、os.MkdirAll（0755）のあとに os.WriteFile（0644）。
 	WriteFile func(name string, data []byte) error
@@ -80,6 +86,7 @@ type Cluster struct {
 	readers       map[string]port.DependencyReader
 	nodes         port.NodeSimulator
 	leases        port.LeaseRemover
+	beforeRun     func(ctx context.Context, l Launch)
 	workDir       string
 
 	// running は操作を1つずつ行うためのロック（容量1のチャネル）。持っているあいだだけ、下のフィールドを読み書きする。
@@ -169,6 +176,7 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		readers:       maps.Clone(cfg.DependencyReaders),
 		nodes:         cfg.Nodes,
 		leases:        cfg.Leases,
+		beforeRun:     cfg.BeforeRun,
 		workDir:       filepath.Clean(cfg.WorkDir),
 		running:       make(chan struct{}, 1),
 		plans:         map[domain.ComponentName]domain.BuildPlan{},
@@ -257,10 +265,7 @@ func (c *Cluster) Start(ctx context.Context, pins domain.SourcePins) ([]domain.P
 			if err := c.recordDataWriter(ctx, defs[name]); err != nil {
 				return err
 			}
-			p, err := c.processes.Start(ctx, name)
-			if err == nil {
-				c.setStarted(name, p)
-			}
+			_, err := c.launch(ctx, name, false)
 			return err
 		}); err != nil {
 			return nil, err
@@ -304,8 +309,8 @@ func (c *Cluster) Sources() []ComponentSource {
 }
 
 // Targets は、Cluster が最後に起動して、そのあと止めていないプロセスを、そのソースの参照先と組にして、起動の順に返す
-// （記録の対象。TargetSource を満たす）。Start と Rebuild で起動に成功したプロセスを加え、止める手順を始めたものと、
-// 再起動に失敗したものを外す。プロセスが自分で終わったかどうかは見ない（追跡の取り付けが失敗して分かる）。
+// （記録の対象。TargetSource を満たす）。Start と Rebuild で起動したプロセスを加え、止める手順を始めたものと、
+// 起動に失敗したものを外す。BeforeRun があるときは、最初の命令を動かす前のプロセスも返す。プロセスが自分で終わったかどうかは見ない（追跡の取り付けが失敗して分かる）。
 // 操作の途中でも待たずに答える。
 func (c *Cluster) Targets() []Target {
 	c.viewMu.Lock()
@@ -353,11 +358,11 @@ func (c *Cluster) notifyTargets() {
 	}
 }
 
+// setStarted は、name のプロセス p を追跡の対象に入れる。知らせ（notifyTargets）は呼び出し側が送る。
 func (c *Cluster) setStarted(name domain.ComponentName, p domain.Process) {
 	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
 	c.started[name] = p
-	c.viewMu.Unlock()
-	c.notifyTargets()
 }
 
 func (c *Cluster) clearStarted(name domain.ComponentName) {
@@ -562,7 +567,7 @@ func (c *Cluster) rebuild(ctx context.Context, name domain.ComponentName, settin
 	c.viewMu.Lock()
 	c.settings[name] = cloneSettings(settings)
 	c.viewMu.Unlock()
-	return c.restart(ctx, def)
+	return c.restart(ctx, def, false)
 }
 
 // withEdit は、ps に版 id を重ねたソースを返す。版のファイルを書き出し、go build -overlay の JSON を置く。
@@ -628,24 +633,28 @@ func (c *Cluster) RestartFailed(ctx context.Context, name domain.ComponentName) 
 	if state != domain.StateFailed {
 		return domain.Process{}, false, nil
 	}
-	p, err = c.restart(ctx, def)
+	p, err = c.restart(ctx, def, true)
 	return p, err == nil, err
 }
 
-// restart は、def のコンポーネントを止めて、最後に成功したビルドで起動し直し、追跡の対象を新しいプロセスにする。
-// Lease を消すコンポーネント（removesLease）は、Restart の代わりに Stop と Start を呼び、そのあいだで Lease を
-// 消す（動いている前のプロセスは Lease を更新し続けるので、止める前に消しても作り直される）。
-func (c *Cluster) restart(ctx context.Context, def domain.ComponentDefinition) (domain.Process, error) {
+// restart は、def のコンポーネントを止めて、最後に成功したビルドで起動し直し（launch）、追跡の対象を新しいプロセスにする。
+// Lease を消すコンポーネント（removesLease）では、止めてから起動するまでのあいだに消す（動いている前のプロセスは Lease を
+// 更新し続けるので、止める前に消しても作り直される）。again は Launch.Again。
+func (c *Cluster) restart(ctx context.Context, def domain.ComponentDefinition, again bool) (domain.Process, error) {
 	return stepValue(ctx, c, StepStart, string(def.Name), func() (domain.Process, error) {
-		p, err := c.restartProcess(ctx, def)
-		if err != nil {
-			// 再起動に失敗したら、前のプロセスが止まったかどうか分からない。追跡の対象からは外す。前のプロセスが
-			// 動いていても、Sources はもう新しいビルドのソースを返すので、組にすると違うソースで追跡してしまう。
-			c.clearStarted(def.Name)
+		// 再起動に失敗したら、前のプロセスが止まったかどうか分からない。追跡の対象からは外しておき、launch が足し直す。前の
+		// プロセスが動いていても、Sources はもう新しいビルドのソースを返すので、組にすると違うソースで追跡してしまう。
+		c.clearStarted(def.Name)
+		if err := c.recordDataWriter(ctx, def); err != nil {
 			return domain.Process{}, err
 		}
-		c.setStarted(def.Name, p)
-		return p, nil
+		if err := c.processes.Stop(ctx, def.Name); err != nil {
+			return domain.Process{}, err
+		}
+		if err := c.removeLease(ctx, def); err != nil {
+			return domain.Process{}, err
+		}
+		return c.launch(ctx, def.Name, again)
 	})
 }
 
@@ -667,20 +676,64 @@ func (c *Cluster) recordDataWriter(ctx context.Context, def domain.ComponentDefi
 	return nil
 }
 
-func (c *Cluster) restartProcess(ctx context.Context, def domain.ComponentDefinition) (domain.Process, error) {
-	if err := c.recordDataWriter(ctx, def); err != nil {
+// Launch は、動かす直前のコンポーネント（ClusterConfig.BeforeRun）。
+type Launch struct {
+	Target Target
+	// Again は、自分で終わったコンポーネントを、同じビルドと設定値で起動し直すこと（RestartFailed）。Start と Rebuild では
+	// ビルドか設定値が変わりうるので false。
+	Again bool
+}
+
+// abandonTimeout は、起動の途中で操作が取り消されたときに、待たせたままのプロセスを止めるのを待つ上限。
+const abandonTimeout = 10 * time.Second
+
+// launch は、止まっている name を起動して準備ができるまで待ち、追跡の対象にする。beforeRun があれば、最初の命令の前で
+// 待たせて起動し、追跡の対象にして beforeRun を呼んでから動かす。準備ができる前に終わったら、対象から外して誤りを返す。
+// again は Launch.Again。
+func (c *Cluster) launch(ctx context.Context, name domain.ComponentName, again bool) (domain.Process, error) {
+	if c.beforeRun == nil {
+		p, err := c.processes.Start(ctx, name)
+		if err != nil {
+			return domain.Process{}, err
+		}
+		c.setStarted(name, p)
+		c.notifyTargets()
+		return p, nil
+	}
+	p, err := c.processes.StartHeld(ctx, name)
+	if err != nil {
+		c.abandon(ctx, name)
 		return domain.Process{}, err
 	}
-	if !c.removesLease(def) {
-		return c.processes.Restart(ctx, def.Name)
+	c.setStarted(name, p)
+	for _, t := range c.Targets() {
+		if t.Process == p {
+			c.beforeRun(ctx, Launch{Target: t, Again: again})
+		}
 	}
-	if err := c.processes.Stop(ctx, def.Name); err != nil {
+	c.notifyTargets()
+	if err := c.processes.Release(ctx, name); err != nil {
+		c.abandon(ctx, name)
+		c.clearStarted(name)
 		return domain.Process{}, err
 	}
-	if err := c.removeLease(ctx, def); err != nil {
-		return domain.Process{}, err
+	return p, nil
+}
+
+// abandon は、取り消された操作 ctx が name を待たせたまま残していれば止める。エージェント越しの起動では、取り消した
+// Release がエージェントに届かず、待つ上限（componentruntime/process の HoldLimit）が過ぎるまで残るため。取り消されて
+// いないか、もう待っていない（自分で終わった）なら、終了の様子を残すために触らない。
+func (c *Cluster) abandon(ctx context.Context, name domain.ComponentName) {
+	if ctx.Err() == nil {
+		return
 	}
-	return c.processes.Start(ctx, def.Name)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), abandonTimeout)
+	defer cancel()
+	if st, err := c.processes.State(ctx, name); err != nil || st != domain.StateInitializing {
+		return
+	}
+	// 操作の誤りは呼び出し元が返す。ここで止められなくても、待つ上限で動き出すので、誤りは重ねない。
+	_ = c.processes.Stop(ctx, name)
 }
 
 // removesLease は、def のコンポーネントを起動する前に Lease を消すかを返す。

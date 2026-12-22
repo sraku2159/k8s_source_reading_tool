@@ -35,6 +35,8 @@ const (
 	StepRemoveLease Step = "remove-lease"
 	// StepPrepareNodes は、すべて起動したあとに、kubelet の代わりに模擬する Node をそろえること。
 	StepPrepareNodes Step = "prepare-nodes"
+	// StepRecord は、起動の記録（Tracing.RecordStart）。記録できなかったとき（StatusFailed）だけ出す。起動は続ける。
+	StepRecord Step = "record"
 )
 
 // Status は手順の進み具合。

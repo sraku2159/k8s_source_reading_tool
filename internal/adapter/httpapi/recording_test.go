@@ -25,6 +25,19 @@ type stubRecording struct {
 	next     int
 	starts   []domain.SubmittedObject
 	startErr error
+	// recordedStarts は RecordStart で run を呼んだ回数。
+	recordedStarts int
+}
+
+// RecordStart は、run のあいだだけ記録の途中にする。
+func (r *stubRecording) RecordStart(ctx context.Context, run func(context.Context) error) error {
+	r.mu.Lock()
+	r.next++
+	r.current = domain.TraceID("t" + strconv.Itoa(r.next))
+	r.recordedStarts++
+	r.mu.Unlock()
+	defer func() { _, _ = r.Stop(ctx) }()
+	return run(ctx)
 }
 
 func (r *stubRecording) Start(_ context.Context, object domain.SubmittedObject) (domain.TraceID, error) {
@@ -309,5 +322,50 @@ func TestGetTraceHidesUnrelatedByDefault(t *testing.T) {
 	}
 	if stored.Result.Captures[1].Step != "s2" || stored.Result.CaptureSkips[0].Step != "s3" {
 		t.Errorf("stored capture marks changed: %+v %+v", stored.Result.Captures, stored.Result.CaptureSkips)
+	}
+}
+
+// 起動を最初から記録する要求は、記録の操作の中で起動する。記録しない要求では、記録の操作を呼ばない。
+func TestStartClusterRecordsTheStart(t *testing.T) {
+	for _, record := range []bool{false, true} {
+		rec := &stubRecording{}
+		f := newFixtureWith(t, nil, withRecording(rec))
+		if _, err := f.clusterClient().StartCluster(t.Context(), connect.NewRequest(&uiv1.StartClusterRequest{Record: record})); err != nil {
+			t.Fatalf("StartCluster(record=%v): %v", record, err)
+		}
+		select {
+		case <-f.cluster.started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("Start was not called")
+		}
+		if _, ok := rec.Current(); ok != record {
+			t.Errorf("recording while starting = %v, want %v", ok, record)
+		}
+	}
+}
+
+// 記録できない要求は、起動せずに断る。
+func TestStartClusterRefusesToRecord(t *testing.T) {
+	cases := []struct {
+		name string
+		opts []func(*httpapi.Config)
+		want connect.Code
+	}{
+		{name: "no recording", want: connect.CodeFailedPrecondition},
+		{name: "another trace is being recorded", opts: []func(*httpapi.Config){withRecording(&stubRecording{current: "t9"})}, want: connect.CodeAlreadyExists},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixtureWith(t, nil, c.opts...)
+			_, err := f.clusterClient().StartCluster(t.Context(), connect.NewRequest(&uiv1.StartClusterRequest{Record: true}))
+			if connect.CodeOf(err) != c.want {
+				t.Errorf("StartCluster = %v, want %v", err, c.want)
+			}
+			select {
+			case <-f.cluster.started:
+				t.Error("the cluster was started")
+			case <-time.After(50 * time.Millisecond):
+			}
+		})
 	}
 }
