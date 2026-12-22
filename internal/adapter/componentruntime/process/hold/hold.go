@@ -1,6 +1,6 @@
 // Package hold は、プログラムを、最初の命令を実行する前で待たせて起動する。待たせているあいだに、eBPF の uprobe と
 // Delve を、動いているプロセスと同じ方法（PID を指定した取り付け）で付けられるので、起動してすぐ終わるプログラムも
-// main の始めから観測できる（docs/experiments/0029-hold-at-start.md）。
+// main の始めから観測できる（docs/experiments/0030-hold-at-start.md）。
 //
 // # しくみ
 //

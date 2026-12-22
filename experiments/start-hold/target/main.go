@@ -1,4 +1,4 @@
-// Command target は、起動してすぐ終了コード 3 で終わる、実験 0029 の試験用のプログラム。
+// Command target は、起動してすぐ終了コード 3 で終わる、実験 0030 の試験用のプログラム。
 package main
 
 import (

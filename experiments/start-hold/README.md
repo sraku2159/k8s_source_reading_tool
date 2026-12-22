@@ -1,6 +1,6 @@
 # start-hold: 起動してすぐ終わるプログラムに、最初の命令の前から取り付ける
 
-[実験の記録 0029](../../docs/experiments/0029-hold-at-start.md)（Issue #820）の道具とデータです。
+[実験の記録 0030](../../docs/experiments/0030-hold-at-start.md)（Issue #820）の道具とデータです。
 
 ## 中身
 

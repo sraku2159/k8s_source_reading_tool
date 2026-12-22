@@ -1,6 +1,6 @@
 //go:build linux && (amd64 || arm64)
 
-// Command start-hold は、実験 0029 の道具。すぐ終わるプログラムに、eBPF の uprobe と Delve のブレークポイントを
+// Command start-hold は、実験 0030 の道具。すぐ終わるプログラムに、eBPF の uprobe と Delve のブレークポイントを
 // 起動の最初から付ける方法を比べる。使い方は README.md。
 package main
 
