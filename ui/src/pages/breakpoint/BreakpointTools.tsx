@@ -1,6 +1,9 @@
-import { Alert, Badge, Box, Button, Code, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Alert, Anchor, Badge, Box, Button, Code, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { useState } from "react";
+import { Link } from "react-router";
+import { findState } from "../../cluster/componentState";
+import { useComponentStates } from "../../cluster/useComponentStates";
 import type { Breakpoint, BreakpointStopped } from "../../gen/ui/v1/ui_pb";
 import { ActionError } from "../../ui/ActionError";
 import { AppModal } from "../../ui/AppModal";
@@ -12,6 +15,7 @@ import {
   breakpointStateView,
   describeLocation,
   describeStopLocation,
+  notRunningNotice,
   overlapNotice,
   parseLocation,
   sortedStops,
@@ -21,6 +25,7 @@ import { useBreakpointStack, useLoadBreakpointValue } from "./useBreakpointStack
 import { useBreakpoints } from "./useBreakpoints";
 import { useParsedForm } from "./useParsedForm";
 import { Loading } from "../component/Loading";
+import { goalsUrl } from "../goal/goals";
 import { ComponentListError, ComponentSelect, useComponentChoice } from "../overview/ComponentSelect";
 import { formatClock } from "../trace/traceView";
 import { StackFrames } from "../values/StackFrames";
@@ -65,6 +70,8 @@ export function BreakpointTools() {
 function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] }) {
   const choice = useComponentChoice();
   const { selected } = choice;
+  const { states } = useComponentStates();
+  const notRunning = notRunningNotice(selected, findState(states, selected)?.state);
   const { text, setText, inputError, busy, submit } = useParsedForm(
     (t) => {
       const parsed = parseLocation(t);
@@ -77,6 +84,14 @@ function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] })
     <form aria-label="ブレークポイントを置く" onSubmit={submit}>
       <Stack gap="xs">
         <ComponentSelect choice={choice} />
+        {notRunning ? (
+          <Alert color="info" role="note" aria-label="動いていないコンポーネントの案内">
+            {notRunning}{" "}
+            <Anchor component={Link} to={goalsUrl()} viewTransition inherit>
+              ゴールの一覧
+            </Anchor>
+          </Alert>
+        ) : null}
         <TextInput
           label="位置"
           size="xs"

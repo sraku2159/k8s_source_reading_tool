@@ -1,6 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { domainErrorHeader } from "../../api/failure";
 import type {
   Breakpoint,
   BreakpointStopped,
@@ -77,8 +78,16 @@ const cluster: FakeServices["cluster"] = {
   listComponents: () => ({ components: [{ name: "etcd" }, { name: "kube-scheduler" }] }),
 };
 
-function open(breakpoints: FakeServices["breakpoints"], feed = createEventFeed()) {
-  renderAt(routes, "/breakpoints", createFakeTransport({ cluster, breakpoints, watchEvents: feed.watchEvents }));
+function open(
+  breakpoints: FakeServices["breakpoints"],
+  feed = createEventFeed(),
+  overrides: FakeServices["cluster"] = {},
+) {
+  renderAt(
+    routes,
+    "/breakpoints",
+    createFakeTransport({ cluster: { ...cluster, ...overrides }, breakpoints, watchEvents: feed.watchEvents }),
+  );
   return feed;
 }
 
@@ -186,6 +195,43 @@ describe("BreakpointPage", () => {
     expect(alert.textContent).toContain("ブレークポイントを置くことに失敗しました。");
     expect(alert.textContent).toContain('component "etcd" is not running');
     expect((within(form).getByRole("textbox") as HTMLInputElement).value).toBe("main.main");
+  });
+
+  it("tells how to place a breakpoint in a component that is not running", async () => {
+    open(
+      fakeBreakpoints({
+        setBreakpoint: () => {
+          throw new ConnectError("etcd: component is not running", Code.FailedPrecondition, {
+            [domainErrorHeader]: "component-not-running",
+          });
+        },
+      }).service,
+      undefined,
+      {
+        getStatus: () => ({
+          components: [
+            { component: "etcd", state: "stopped" },
+            { component: "kube-scheduler", state: "running" },
+          ],
+        }),
+      },
+    );
+    const form = await openForm();
+    // 置く前: 動いていないコンポーネントを選んだときだけ、どうなるかを出す。
+    const note = await within(form).findByRole("note", { name: "動いていないコンポーネントの案内" });
+    expect(note.textContent).toContain("etcd は動いていません。ゴールを開いていれば、「準備中」として");
+    expect(within(note).getByRole("link", { name: "ゴールの一覧" }).getAttribute("href")).toBe("/goals");
+    fireEvent.change(within(form).getByRole("combobox"), { target: { value: "kube-scheduler" } });
+    expect(within(form).queryByRole("note")).toBeNull();
+    fireEvent.change(within(form).getByRole("combobox"), { target: { value: "etcd" } });
+
+    // 置けなかったとき: ゴールを開けば覚えておけることを出す。
+    fireEvent.change(within(form).getByRole("textbox"), { target: { value: "main.main" } });
+    fireEvent.click(within(form).getByRole("button", { name: "置く" }));
+    const alert = await screen.findByRole("alert", { name: "操作の失敗" });
+    expect(alert.textContent).toBe(
+      "ブレークポイントを置くことに失敗しました。コンポーネントが動いていません。ゴールを開いてから置くと、「準備中」として場所を覚えておき、起動したときに置きます",
+    );
   });
 
   it("shows a stop from the event, opens its values and continues", async () => {

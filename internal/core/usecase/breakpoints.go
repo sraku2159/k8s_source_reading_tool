@@ -220,7 +220,7 @@ func NewBreakpoints(cfg BreakpointsConfig) (*Breakpoints, error) {
 }
 
 // Set は component の loc にブレークポイントを置く。loc は関数の名前か、ファイルと行を指定する（どちらもなければ
-// domain.ErrInvalidArgument）。component が動いていなければ domain.ErrNotReady を返す。
+// domain.ErrInvalidArgument）。component が動いていなければ domain.ErrComponentNotRunning を返す。
 func (b *Breakpoints) Set(ctx context.Context, component domain.ComponentName, loc domain.Location) (BreakpointInfo, error) {
 	return b.set(ctx, component, loc, false)
 }
@@ -591,7 +591,7 @@ func (b *Breakpoints) stopped(component domain.ComponentName) (port.DebugSession
 
 // attach は、component の今のプロセスに取り付けた状態にして返す（mu を持って呼ぶ）。取り付けたときと
 // プロセスが違えば外して取り付け直し、そのコンポーネントのブレークポイントを置き直す。動いていなければ、
-// 取り付けを外して nil と domain.ErrNotReady を返す。取り付けられたのに置き直せないブレークポイントがあれば、
+// 取り付けを外して nil と domain.ErrComponentNotRunning を返す。取り付けられたのに置き直せないブレークポイントがあれば、
 // 取り付けとともに、その誤りを返す。
 func (b *Breakpoints) attach(ctx context.Context, component domain.ComponentName) (*attachment, error) {
 	process, ok := b.process(component)
@@ -604,7 +604,7 @@ func (b *Breakpoints) attach(ctx context.Context, component domain.ComponentName
 		_ = b.detach(ctx, component, a)
 	}
 	if !ok {
-		return nil, fmt.Errorf("component %s is not running: %w", component, domain.ErrNotReady)
+		return nil, fmt.Errorf("%s: %w", component, domain.ErrComponentNotRunning)
 	}
 	session, err := b.debugger.Attach(ctx, process)
 	if err != nil {

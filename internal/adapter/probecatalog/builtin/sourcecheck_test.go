@@ -45,6 +45,9 @@ var missingUntil = map[domain.ProbeID]int{
 	"kube-proxy-iptables-endpoint-rules": 23, "kube-proxy-nftables-endpoint-dnats": 36,
 }
 
+// lineMissing は、missingUntil のうち、関数は別の名前であるが、その中に観測する行がない定義。
+var lineMissing = map[domain.ProbeID]bool{"kcm-workqueue-merged": true, "kcm-workqueue-touch": true}
+
 func TestProbesArePlacedInSource(t *testing.T) {
 	roots := map[string]string{"kubernetes": os.Getenv("KAIDOKU_K8S_SRC"), "etcd": os.Getenv("KAIDOKU_ETCD_SRC")}
 	for repo, root := range roots {
@@ -76,7 +79,11 @@ func TestProbesArePlacedInSource(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, u := range unplaced {
-			if minor >= missingUntil[u.Probe.ID] || u.Reason != domain.UnplacedFunctionMissing {
+			want := domain.UnplacedFunctionMissing
+			if lineMissing[u.Probe.ID] {
+				want = domain.UnplacedLineNotFound
+			}
+			if minor >= missingUntil[u.Probe.ID] || u.Reason != want {
 				t.Errorf("%s: %s is not placed: %s (lines %v, variables %v)", c, u.Probe.ID, u.Reason, u.Lines, u.Variables)
 			}
 		}

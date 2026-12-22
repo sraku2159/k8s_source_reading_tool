@@ -15,6 +15,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
 	rulefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/fake"
 	publisherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/fake"
+	factfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/fake"
 	identifierbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectidentifier/builtin"
 	probefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
 	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
@@ -827,4 +828,74 @@ func TestRecordKeepsUnplacedProbesInHeader(t *testing.T) {
 	if header.Unplaced != nil {
 		t.Errorf("Start changed the header it was given: %+v", header.Unplaced)
 	}
+}
+
+// ビルドに使った Go が古く、runtime.g に項目がないときは、その値だけを取り出さずに記録を始め、理由をトレースの見出しに残す。
+// 条件がその項目を読む定義は、観測しない定義として残す。バイナリに項目があれば、定義のまま記録する。
+func TestRecordWithoutTheGoroutineFieldOfTheBinary(t *testing.T) {
+	const parentGoid = domain.FactKey("dwarf-field:runtime.g#parentGoid")
+	key := domain.Extraction{Name: builtin.FieldKey, Expr: "key"}
+	parent := domain.Extraction{Name: "parentGoroutine", Expr: "runtime.curg.parentGoid"}
+	sync := domain.Probe{ID: "sync", Component: kcm, Function: fnSyncDeployment, Detail: domain.DetailStep, StepKind: "controller-sync", Extract: []domain.Extraction{key, parent}}
+	child := domain.Probe{ID: "child", Component: kcm, Function: fnWorkqueueAdd, Detail: domain.DetailStep, StepKind: "child", Condition: "runtime.curg.parentGoid == 1"}
+	for _, tc := range []struct {
+		name         string
+		prepare      func(*factfake.Source)
+		wantProbes   []domain.Probe
+		wantMissing  map[domain.ComponentName][]domain.MissingValue
+		wantUnplaced map[domain.ComponentName][]domain.UnplacedProbe
+	}{
+		{name: "the field exists", prepare: func(f *factfake.Source) { f.Set(kcm, parentGoid, "uint64") }, wantProbes: []domain.Probe{sync, child}},
+		{name: "not known", prepare: func(f *factfake.Source) { f.Fail(errors.New("no DWARF")) }, wantProbes: []domain.Probe{sync, child}},
+		{
+			name: "no such field", prepare: func(*factfake.Source) {},
+			wantProbes:   []domain.Probe{{ID: "sync", Component: kcm, Function: fnSyncDeployment, Detail: domain.DetailStep, StepKind: "controller-sync", Extract: []domain.Extraction{key}}},
+			wantMissing:  map[domain.ComponentName][]domain.MissingValue{kcm: {{Probe: "sync", Name: parent.Name, Expr: parent.Expr, Fact: parentGoid}}},
+			wantUnplaced: map[domain.ComponentName][]domain.UnplacedProbe{kcm: {{Probe: child, Point: domain.ProbeEntry, Reason: domain.UnplacedVariableMissing, Variables: []string{parent.Expr}}}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := testContext(t)
+			facts := factfake.New(domain.FactDWARFField)
+			tc.prepare(facts)
+			collector, err := usecase.NewFactCollector(facts)
+			mustDo(t, err)
+			tracer := &probesTracer{Tracer: tracerfake.New(kcmProcess)}
+			rec := newRecorder(t, usecase.RecorderConfig{Tracer: tracer, Probes: probefake.New(sync, child), Store: storefake.New(), Facts: collector})
+			recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess, Source: deploymentHeader.Source}})
+			mustDo(t, err)
+			tr, err := recording.Stop(ctx)
+			mustDo(t, err)
+			if !reflect.DeepEqual(tracer.set, tc.wantProbes) {
+				t.Errorf("SetProbes got %+v, want %+v", tracer.set, tc.wantProbes)
+			}
+			if !reflect.DeepEqual(tr.Header.MissingValues, tc.wantMissing) {
+				t.Errorf("missing values = %+v, want %+v", tr.Header.MissingValues, tc.wantMissing)
+			}
+			if !reflect.DeepEqual(tr.Header.Unplaced, tc.wantUnplaced) {
+				t.Errorf("unplaced = %+v, want %+v", tr.Header.Unplaced, tc.wantUnplaced)
+			}
+		})
+	}
+}
+
+// probesTracer は、最後に SetProbes に渡された定義を覚える Tracer。
+type probesTracer struct {
+	port.Tracer
+	set []domain.Probe
+}
+
+func (p *probesTracer) Attach(ctx context.Context, proc domain.Process) (port.TraceSession, error) {
+	s, err := p.Tracer.Attach(ctx, proc)
+	return probesSession{TraceSession: s, t: p}, err
+}
+
+type probesSession struct {
+	port.TraceSession
+	t *probesTracer
+}
+
+func (s probesSession) SetProbes(ctx context.Context, probes []domain.Probe) error {
+	s.t.set = probes
+	return s.TraceSession.SetProbes(ctx, probes)
 }

@@ -6,7 +6,7 @@ import {
   type BreakpointLocation,
   type BreakpointStopped,
 } from "../../gen/ui/v1/ui_pb";
-import { failureMessage, type FailureReasons } from "../../api/failure";
+import { domainErrorKind, failureMessage, type FailureReasons } from "../../api/failure";
 
 /** 位置の指定を読んだ結果。 */
 export type ParsedLocation = { ok: true; location: BreakpointLocation } | { ok: false; message: string };
@@ -160,5 +160,26 @@ const codeDescriptions: FailureReasons = {
 
 /** ブレークポイントの操作 action（例: ブレークポイントを置くこと）に失敗したときの文。 */
 export function describeBreakpointError(action: string, err: unknown): string {
+  if (domainErrorKind(err) === "component-not-running") {
+    return `${action}に失敗しました。${notRunningReason}`;
+  }
   return failureMessage(action, err, codeDescriptions);
+}
+
+/**
+ * 動いていないコンポーネントに置けなかった理由と、置く方法。場所を覚えておけるのはゴールを開いているときだけ
+ * （docs/decisions/0031-goal-store.md）で、この誤りが返るのは、ゴールを開いていないとき。
+ */
+const notRunningReason =
+  "コンポーネントが動いていません。ゴールを開いてから置くと、「準備中」として場所を覚えておき、起動したときに置きます";
+
+/** プロセスがないと分かる状態（domain.ComponentState の値）。 */
+const notRunningStates: readonly string[] = ["stopped", "building", "failed"];
+
+/** 状態が state のコンポーネント component に置こうとしているときの、置く前の案内。動いているか分からなければ出さない。 */
+export function notRunningNotice(component: string, state: string | undefined): string | undefined {
+  if (state === undefined || !notRunningStates.includes(state)) {
+    return undefined;
+  }
+  return `${component} は動いていません。ゴールを開いていれば、「準備中」として場所を覚えておき、起動したときに置きます。ゴールを開いていなければ置けません。`;
 }

@@ -18,6 +18,10 @@ import (
 type RecorderConfig struct {
 	Tracer port.Tracer
 	Probes port.ProbeCatalog
+	// Facts は、定義の式が読む runtime.curg の項目が、ビルドしたバイナリにあるかを調べる（domain.GoroutineFacts）。
+	// ビルドに使った Go が古くて項目がなければ、その値だけを取り出さず、トレースの見出しに理由を残す
+	// （domain.TraceHeader.MissingValues）。nil なら調べず、項目のない定義は Tracer が断る。
+	Facts *FactCollector
 	// EditedLines は、書き換えた版を重ねてビルドしたプロセス（Target.Edit）で、行の観測を版の中身の行に移す。
 	// 版で書き換えた行と消した行の観測は付けない。nil なら移さない（版で行がずれたファイルでは違う行に付く）。
 	EditedLines *EditedProbeLines
@@ -58,6 +62,7 @@ type RecorderConfig struct {
 type Recorder struct {
 	tracer  port.Tracer
 	probes  port.ProbeCatalog
+	facts   *FactCollector
 	lines   *EditedProbeLines
 	rules   []port.CorrelationRule
 	store   port.TraceStore
@@ -112,6 +117,7 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 	return &Recorder{
 		tracer:  cfg.Tracer,
 		probes:  cfg.Probes,
+		facts:   cfg.Facts,
 		lines:   cfg.EditedLines,
 		rules:   slices.Clone(cfg.Rules),
 		store:   cfg.Store,
@@ -127,29 +133,49 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 	}, nil
 }
 
-// probesFor は、t のプロセスに付ける観測する箇所の定義を返す。ビルドに書き換えた版を重ねていれば、行の観測を
-// 版の中身の行に移し、版で書き換えた行と消した行の観測は除く（EditedProbeLines）。
-func (r *Recorder) probesFor(ctx context.Context, t Target) ([]domain.Probe, error) {
-	probes, err := r.probes.ProbesFor(ctx, t.Process.Component, t.Source)
+// probesFor は、t のプロセスに付ける観測する箇所の定義を Probes に入れて返す。ビルドしたバイナリにない項目を読む値は
+// 除く（fit）。ビルドに書き換えた版を重ねていれば、行の観測を版の中身の行に移し、版で書き換えた行と消した行の観測は除く
+// （EditedProbeLines）。
+func (r *Recorder) probesFor(ctx context.Context, t Target) (domain.FittedProbes, error) {
+	fitted, err := r.fit(ctx, t)
 	if err != nil {
-		return nil, fmt.Errorf("probes for %s: %w", t.Process.Component, err)
+		return domain.FittedProbes{}, err
 	}
-	moved, _, err := r.lines.Move(ctx, t.Source, t.Edit, probes)
+	moved, _, err := r.lines.Move(ctx, t.Source, t.Edit, fitted.Probes)
 	if err != nil {
-		return nil, fmt.Errorf("probes for %s: %w", t.Process.Component, err)
+		return domain.FittedProbes{}, fmt.Errorf("probes for %s: %w", t.Process.Component, err)
 	}
 	var detailed []domain.DetailedFunction
 	if r.detailed != nil {
 		detailed = r.detailed.List()
 	}
-	return withDetailedFunctions(moved, t.Process.Component, detailed), nil
+	fitted.Probes = withDetailedFunctions(moved, t.Process.Component, detailed)
+	return fitted, nil
 }
 
-// unplacedFor は、targets のコンポーネントごとに、参照先のソースに置けなかったので観測しない定義を返す（トレースの頭に
-// 残す、#786）。置けなかった定義がなければ nil を返す。引けなかったコンポーネントは onError に知らせて除く（記録は
-// 止めない）。同じコンポーネントの2つめ以降の target は見ない（参照先は同じ）。
-func (r *Recorder) unplacedFor(ctx context.Context, targets []Target) map[domain.ComponentName][]domain.UnplacedProbe {
-	var out map[domain.ComponentName][]domain.UnplacedProbe
+// fit は、t の観測する箇所の定義を引き、ビルドしたバイナリにない runtime.curg の項目を読む値を除く
+// （domain.FitProbes）。そのような項目を読む定義がなければ、バイナリは読まない。
+func (r *Recorder) fit(ctx context.Context, t Target) (domain.FittedProbes, error) {
+	probes, err := r.probes.ProbesFor(ctx, t.Process.Component, t.Source)
+	if err != nil {
+		return domain.FittedProbes{}, fmt.Errorf("probes for %s: %w", t.Process.Component, err)
+	}
+	var facts domain.Facts
+	if keys := domain.GoroutineFacts(probes); r.facts != nil && len(keys) > 0 {
+		target := domain.FactTarget{Component: t.Process.Component, Source: t.Source}
+		if facts, err = r.facts.Collect(ctx, target, keys); err != nil {
+			return domain.FittedProbes{}, fmt.Errorf("probes for %s: %w", t.Process.Component, err)
+		}
+	}
+	return domain.FitProbes(probes, facts), nil
+}
+
+// withUnobserved は、header に、targets のコンポーネントごとの、観測しない定義（参照先のソースに置けなかったものと、条件が
+// 読む項目がバイナリにないもの、#786）と、取り出さない値を足して返す。fitted は、もう引いたコンポーネントの定義。引けなかった
+// コンポーネントは onError に知らせて除く（記録は止めない）。同じコンポーネントの2つめ以降の target は見ない（参照先は同じ）。
+func (r *Recorder) withUnobserved(ctx context.Context, header domain.TraceHeader, targets []Target, fitted map[domain.ComponentName]domain.FittedProbes) domain.TraceHeader {
+	unplaced := map[domain.ComponentName][]domain.UnplacedProbe{}
+	missing := map[domain.ComponentName][]domain.MissingValue{}
 	seen := map[domain.ComponentName]bool{}
 	for _, t := range targets {
 		c := t.Process.Component
@@ -157,20 +183,31 @@ func (r *Recorder) unplacedFor(ctx context.Context, targets []Target) map[domain
 			continue
 		}
 		seen[c] = true
-		unplaced, err := r.probes.UnplacedFor(ctx, c, t.Source)
+		us, err := r.probes.UnplacedFor(ctx, c, t.Source)
 		if err != nil {
 			r.onError(fmt.Errorf("unplaced probes for %s: %w", c, err))
-			continue
 		}
-		if len(unplaced) == 0 {
-			continue
+		f, ok := fitted[c]
+		if !ok {
+			if f, err = r.fit(ctx, t); err != nil {
+				r.onError(err)
+			}
 		}
-		if out == nil {
-			out = map[domain.ComponentName][]domain.UnplacedProbe{}
+		if us = slices.Concat(us, f.Unplaced); len(us) > 0 {
+			unplaced[c] = us
 		}
-		out[c] = unplaced
+		if len(f.Missing) > 0 {
+			missing[c] = f.Missing
+		}
 	}
-	return out
+	header.Unplaced, header.MissingValues = nil, nil
+	if len(unplaced) > 0 {
+		header.Unplaced = unplaced
+	}
+	if len(missing) > 0 {
+		header.MissingValues = missing
+	}
+	return header
 }
 
 // withDetailedFunctions は、probes のうち、component の詳しく記録する関数の中を観測する定義の Detail を
@@ -279,11 +316,14 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 		probes []domain.Probe
 	}
 	var plans []plan
+	fitted := map[domain.ComponentName]domain.FittedProbes{}
 	for _, t := range targets {
-		probes, err := r.probesFor(ctx, t)
+		f, err := r.probesFor(ctx, t)
 		if err != nil {
 			return nil, err
 		}
+		fitted[t.Process.Component] = f
+		probes := f.Probes
 		if len(probes) == 0 {
 			continue
 		}
@@ -331,7 +371,7 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 			nets = append(nets, s)
 		}
 	}
-	header.Unplaced = r.unplacedFor(ctx, all)
+	header = r.withUnobserved(ctx, header, all, fitted)
 	id, err := r.store.Create(ctx, header)
 	if err != nil {
 		return fail(fmt.Errorf("create trace: %w", err))
@@ -376,10 +416,11 @@ func (rec *Recording) attach(ctx context.Context, t Target) error {
 	if rec.live(t.Process) != nil {
 		return nil
 	}
-	probes, err := rec.r.probesFor(ctx, t)
+	fitted, err := rec.r.probesFor(ctx, t)
 	if err != nil {
 		return err
 	}
+	probes := fitted.Probes
 	if len(probes) == 0 {
 		return nil
 	}
@@ -445,10 +486,11 @@ func (rec *Recording) Reload(ctx context.Context, targets []Target) error {
 }
 
 func (rec *Recording) reload(ctx context.Context, t Target) error {
-	probes, err := rec.r.probesFor(ctx, t)
+	fitted, err := rec.r.probesFor(ctx, t)
 	if err != nil {
 		return err
 	}
+	probes := fitted.Probes
 	b := rec.live(t.Process)
 	if b == nil {
 		return rec.attach(ctx, t) // 定義がなければ何もしない

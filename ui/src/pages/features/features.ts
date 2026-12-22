@@ -112,6 +112,19 @@ export function factName(fact: string): string {
   return Object.hasOwn(factNames, kind) ? (factNames[kind]?.(subject) ?? fact) : fact;
 }
 
+/** 今の goroutine の項目の事実（dwarf-field:runtime.g#<項目>）なら、項目の名前。ほかの事実なら undefined。 */
+function goroutineField(fact: string): string | undefined {
+  return /^dwarf-field:runtime\.g#(.+)$/.exec(fact)?.[1];
+}
+
+/** 値を読む項目の事実 fact がバイナリになかったことの文（domain.MissingValue.Fact）。 */
+export function absentGoroutineField(fact: string): string {
+  const field = goroutineField(fact);
+  return field === undefined
+    ? `ビルドしたバイナリに、${factName(fact)} がありません。`
+    : `ビルドに使った Go の runtime.g（goroutine の情報を持つ型）に、${field} がありません。`;
+}
+
 /** 条件の値の Go のバージョン。1.12beta0 は Go 1.12 の最初のものを指す書き方なので、1.12 と出す。 */
 const goVersion = (value: string) => value.replace(/beta0$/, "");
 
@@ -145,6 +158,9 @@ function requirement({ fact, op, value }: MissingFactLike): string {
 function finding({ fact, state, actual }: MissingFactLike): string {
   switch (state) {
     case "absent":
+      if (goroutineField(fact) !== undefined) {
+        return `${absentGoroutineField(fact)}この値を取り出さずに記録します。`;
+      }
       return fact.startsWith("flag") ? "--help にありません（非推奨で出ないだけのこともあります）" : "ありません";
     case "present":
       return actual ? `いまは ${actual} です` : "合うものがありません";

@@ -436,9 +436,9 @@ describe("OverviewPage cluster controls", () => {
     open({ startCluster });
     const input = await screen.findByRole("textbox", { name: "Kubernetes のバージョン" });
     fireEvent.change(input, { target: { value: "v1.35.0" } });
-    expect(screen.getByRole("alert", { name: "行の観測についての案内" }).textContent).toContain(
-      "v1.36.0 と v1.37.0 以外",
-    );
+    // どのバージョンでも、観測できない箇所は決め打ちせず、使える機能のページで確かめてもらう。
+    const controls = screen.getByRole("region", { name: "クラスタの操作" });
+    expect(within(controls).getByRole("link", { name: "使える機能" }).getAttribute("href")).toBe("/features");
     await startFromConfirm();
     await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
     expect(startCluster.mock.calls[0]?.[0].pins.kubernetes?.ref).toBe("v1.35.0");
@@ -459,7 +459,6 @@ describe("OverviewPage cluster controls", () => {
       }),
     });
     const input = await screen.findByDisplayValue("v1.37.0");
-    expect(screen.queryByRole("alert", { name: "行の観測についての案内" })).toBeNull();
     fireEvent.change(input, { target: { value: "" } });
     await startFromConfirm();
     await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
