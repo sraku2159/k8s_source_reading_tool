@@ -125,10 +125,11 @@ describe("OverviewPage diagram", () => {
     for (const [component, fn, want] of passes) {
       act(() => feed.push("current-position", { traceId: "t1", component, frame: { function: fn } }));
       passDwell();
-      await vi.waitFor(() =>
-        expect(screen.getByLabelText("処理の現在地").textContent).toBe(`処理の現在地: ${component}${fn}`),
-      );
-      expect(marks()).toEqual(["etcd", "kube-apiserver", "kube-scheduler"].map((name, i) => [name, want[i]]));
+      // 図のノードは、上の文よりあとに描き直されることがあるので、両方がそろうまで待つ。
+      await vi.waitFor(() => {
+        expect(screen.getByLabelText("処理の現在地").textContent).toBe(`処理の現在地: ${component}${fn}`);
+        expect(marks()).toEqual(["etcd", "kube-apiserver", "kube-scheduler"].map((name, i) => [name, want[i]]));
+      });
     }
   });
 
