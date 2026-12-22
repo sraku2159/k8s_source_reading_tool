@@ -35,7 +35,7 @@ import (
 
 // Cluster は、API が使うクラスタの操作。usecase.Cluster が満たす。
 type Cluster interface {
-	Start(ctx context.Context, pins map[domain.SourceName]domain.SourceSpec) ([]domain.PreparedSource, error)
+	Start(ctx context.Context, pins domain.SourcePins) ([]domain.PreparedSource, error)
 	Stop(ctx context.Context) error
 	ResetData(ctx context.Context) error
 	Status(ctx context.Context) ([]usecase.ComponentStateEvent, error)
