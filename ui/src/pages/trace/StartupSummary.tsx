@@ -12,6 +12,7 @@ export function StartupSummary({ trace }: { trace: Trace }) {
   if (!isStartup(trace)) {
     return null;
   }
+  const recording = trace.result === undefined;
   const error = trace.result?.startError ?? "";
   return (
     <>
@@ -22,11 +23,11 @@ export function StartupSummary({ trace }: { trace: Trace }) {
               {error}
             </Code>
             <Text size="sm">
-              どこまで進んだかは、下の「コンポーネントごとの最後のステップ」で分かります。終了コードと最後のログは、
+              どこまで進んだかは、下の「コンポーネントごとの最後のステップ」で分かります。このあと起動し直していなければ、
               <Anchor component={Link} to="/" inherit>
                 全体図
               </Anchor>
-              でそのコンポーネントを押すと出ます。
+              でそのコンポーネントを押すと、最後のログと、プロセスが終わっていれば終了コードも見られます。
             </Text>
           </Stack>
         </Alert>
@@ -36,11 +37,12 @@ export function StartupSummary({ trace }: { trace: Trace }) {
           コンポーネントごとの最後のステップ
         </Title>
         <Text size="sm" c="dimmed">
-          プロセスが途中で終わったコンポーネントは、最後のステップを通ってから、次の観測する箇所に着くまでのあいだに終わっています。
-          観測する箇所を足すと、範囲を狭められます。
+          {recording
+            ? "記録の途中なので、ステップが加わると変わります。"
+            : "記録のあいだにプロセスが終わったコンポーネントは、最後のステップを通ってから、次の観測する箇所に着くまでのあいだに終わったとみられます。観測する箇所を足すと、範囲を狭められます。起動の途中で記録を終えたときは、そのあとに進んだ分は残っていません。"}
         </Text>
         <List size="sm" spacing={4}>
-          {startupProgress(trace).map(({ component, count, last }) => (
+          {startupProgress(trace).map(({ component, count, last, lost }) => (
             <List.Item key={component} style={{ overflowWrap: "anywhere" }}>
               {last ? (
                 <>
@@ -56,9 +58,12 @@ export function StartupSummary({ trace }: { trace: Trace }) {
                   ) : (
                     `（全 ${count} 件）`
                   )}
+                  {lost ? " 取りこぼしたイベントがあるので、記録したステップより先に進んでいたかもしれません。" : null}
                 </>
+              ) : recording ? (
+                `${component}: まだステップを記録していません。`
               ) : (
-                `${component}: ステップを記録していません。起動する前に操作が終わったか、観測する箇所を通っていません。`
+                `${component}: ステップを記録していません。起動する前に操作が終わったか、追跡を取り付けられなかったか、観測する箇所を通っていません。`
               )}
             </List.Item>
           ))}

@@ -329,7 +329,7 @@ describe("TracePage of a start", () => {
     ).toEqual([
       "etcd: ステップ 4 put（全 2 件）",
       "kube-controller-manager: ステップ 3 newClientBuilder（全 2 件）",
-      "kube-scheduler: ステップを記録していません。起動する前に操作が終わったか、観測する箇所を通っていません。",
+      "kube-scheduler: ステップを記録していません。起動する前に操作が終わったか、追跡を取り付けられなかったか、観測する箇所を通っていません。",
     ]);
     expect(within(last).getByRole("link", { name: "ステップ 3" }).getAttribute("href")).toBe("/traces/t1/steps/s3");
     // 起動の処理はほとんど関連付けられないので、分けずに時間の順に並べる。
@@ -340,6 +340,21 @@ describe("TracePage of a start", () => {
       "4. etcd put",
     ]);
     expect(screen.queryByRole("region", { name: "関連付けられなかった処理" })).toBeNull();
+  });
+
+  it("does not conclude where a component ended while recording, or when events were lost", async () => {
+    const lost = { ...failedStart, losses: [{ id: "s5", component: "kube-controller-manager", count: 3n }] };
+    const { router } = open("/traces/t1", {
+      getTrace: (req) => ({ trace: req.id === "t1" ? lost : { ...failedStart, id: "t2", result: undefined } }),
+    });
+    const section = () => screen.findByRole("region", { name: "コンポーネントごとの最後のステップ" });
+    expect(within(await section()).getAllByRole("listitem")[1]?.textContent).toContain(
+      "取りこぼしたイベントがあるので、記録したステップより先に進んでいたかもしれません。",
+    );
+    await act(() => router.navigate("/traces/t2"));
+    await screen.findByText(/まだステップを記録していません/);
+    expect((await section()).textContent).toContain("記録の途中なので");
+    expect((await section()).textContent).not.toContain("終わったとみられます");
   });
 
   it("does not say the start failed when it succeeded", async () => {

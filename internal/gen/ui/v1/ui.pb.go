@@ -2912,7 +2912,7 @@ type TraceSummary struct {
 	// 書き換えずにコミットのまま動いたコンポーネントは入れない。版の一覧で、版ごとのトレースを引くのに使う
 	// （docs/decisions/0029-source-edit-versions.md）。
 	Edits map[string]string `protobuf:"bytes,8,rep,name=edits,proto3" json:"edits,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// startup は、起動の記録で、起動したコンポーネントの名前（TraceHeader.startup の写し）。起動の記録でなければ空。
+	// startup は、起動の記録で、その操作で起動するコンポーネントの名前（TraceHeader.startup の写し）。起動の記録でなければ空。
 	Startup       []string `protobuf:"bytes,9,rep,name=startup,proto3" json:"startup,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

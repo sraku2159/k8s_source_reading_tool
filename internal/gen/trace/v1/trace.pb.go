@@ -207,7 +207,8 @@ type Header struct {
 	// sources は、コンポーネントの名前ごとの、記録を始めたときに動いていたビルドの参照先（domain.TraceHeader.Sources、
 	// #839）。バージョン 7 で足した。6 までのトレースにはない。
 	Sources map[string]*v1.ResolvedSource `protobuf:"bytes,7,rep,name=sources,proto3" json:"sources,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// startup は、コンポーネントの起動を最初から記録したトレースで、起動したコンポーネントの名前（domain.TraceHeader.Startup）。
+	// startup は、コンポーネントの起動を最初から記録したトレースで、その操作で起動するコンポーネントの名前
+	// （domain.TraceHeader.Startup。途中で失敗すると、起動しなかったものも入る）。
 	// 起動の記録でなければ空。足すだけの項目なのでバージョンは 7 のまま（読み手は知らない項目を無視する）。この項目を足す前の
 	// 起動の記録では空なので、object も startup も空のトレースは、起動の記録かどうか分からない。
 	Startup       []string `protobuf:"bytes,8,rep,name=startup,proto3" json:"startup,omitempty"`

@@ -1308,7 +1308,7 @@ export type TraceSummary = Message<"kaidoku.ui.v1.TraceSummary"> & {
   edits: { [key: string]: string };
 
   /**
-   * startup は、起動の記録で、起動したコンポーネントの名前（TraceHeader.startup の写し）。起動の記録でなければ空。
+   * startup は、起動の記録で、その操作で起動するコンポーネントの名前（TraceHeader.startup の写し）。起動の記録でなければ空。
    *
    * @generated from field: repeated string startup = 9;
    */

@@ -218,7 +218,7 @@ func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets,
 // ステップも残る。記録のあいだは、静かな時間と上限の時間では終えない（StartHeld と同じ）。すぐ終わったコンポーネントを run が
 // 待っているあいだに記録が終わると、失敗の理由を残せないので、どの取り付けのイベントも終わっても、run が終わるまで続ける。
 //
-// トレースの見出しには、起動したコンポーネント（domain.TraceHeader.Startup）を書く。送信したデータはないので、関係する処理に
+// トレースの見出しには、run が起動するコンポーネント（domain.TraceHeader.Startup）を書く。送信したデータはないので、関係する処理に
 // 絞らない。run が失敗したら、その理由を domain.TraceResult.StartError に残す。
 //
 // plan は、トレースの見出し（StartedAt が空なら記録を始めた時刻にする）と、run が起動するすべてのコンポーネントを返す

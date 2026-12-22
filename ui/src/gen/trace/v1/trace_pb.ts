@@ -95,7 +95,8 @@ export type Header = Message<"kaidoku.trace.v1.Header"> & {
   sources: { [key: string]: ResolvedSource };
 
   /**
-   * startup は、コンポーネントの起動を最初から記録したトレースで、起動したコンポーネントの名前（domain.TraceHeader.Startup）。
+   * startup は、コンポーネントの起動を最初から記録したトレースで、その操作で起動するコンポーネントの名前
+   * （domain.TraceHeader.Startup。途中で失敗すると、起動しなかったものも入る）。
    * 起動の記録でなければ空。足すだけの項目なのでバージョンは 7 のまま（読み手は知らない項目を無視する）。この項目を足す前の
    * 起動の記録では空なので、object も startup も空のトレースは、起動の記録かどうか分からない。
    *

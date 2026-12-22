@@ -19,6 +19,7 @@ import {
   type TraceComparison,
 } from "./trace/compare";
 import { compareIds } from "./trace/compareSelection";
+import { isStartup } from "./trace/startup";
 import { operationLabel, traceLabel, traceListUrl } from "./trace/traceList";
 import { describeStep, formatDateTime, type StepRow } from "./trace/traceView";
 import { useTrace } from "./trace/useTrace";
@@ -91,6 +92,7 @@ function CompareContent({ a, b, comparison }: { a: Trace; b: Trace; comparison: 
         {excluded.a + excluded.b > 0
           ? `関係しない処理と関連付けられなかった処理（A ${excluded.a} 件、B ${excluded.b} 件）は比べません。`
           : null}
+        {isStartup(a) || isStartup(b) ? "起動の記録では、すべてのステップを比べます。" : null}
       </Text>
       <CountTable comparison={comparison} differing={differing} />
       {differing.length > 0 ? (
