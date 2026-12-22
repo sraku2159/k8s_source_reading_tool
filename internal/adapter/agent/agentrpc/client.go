@@ -10,6 +10,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/snapshotproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1/agentv1connect"
@@ -339,7 +340,7 @@ func (c *Client) DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p do
 	if err != nil {
 		return domain.ComponentDump{}, err
 	}
-	return componentDumpFromProto(res.GetDump()), nil
+	return snapshotproto.DumpFromProto(res.GetDump()), nil
 }
 
 // ThawAfterSnapshot は agent.API を満たす。
@@ -350,7 +351,7 @@ func (c *Client) ThawAfterSnapshot(ctx context.Context) error {
 
 // RecordSnapshot は agent.API を満たす。
 func (c *Client) RecordSnapshot(ctx context.Context, snap domain.Snapshot) error {
-	_, err := call(ctx, c.rpc.RecordSnapshot, &agentv1.RecordSnapshotRequest{Record: snapshotRecordToProto(snap)})
+	_, err := call(ctx, c.rpc.RecordSnapshot, &agentv1.RecordSnapshotRequest{Record: snapshotproto.RecordToProto(snap)})
 	return err
 }
 

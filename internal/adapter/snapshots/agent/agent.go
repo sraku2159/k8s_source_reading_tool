@@ -1,4 +1,4 @@
-// Package agent は、コンポーネントの Box のエージェントにダンプを取らせ、目録を持つ port.Snapshots の実装（バックエンドの
+// Package agent は、コンポーネントの Box のエージェントにダンプを取らせ、ダンプを一覧する port.Snapshots の実装（バックエンドの
 // 側）。ダンプは Box のデータ置き場に置かれ、開くのも Box の中（docs/decisions/0011-snapshot-storage.md）。
 // domain.Process のコンポーネントで Box を選ぶ（docs/decisions/0006-runtime-topology.md の「決めたこと」の3と6）。
 //
@@ -33,8 +33,10 @@ type Snapshots struct {
 	takeMu sync.Mutex
 
 	mu sync.Mutex
-	// taking は、取っている途中のスナップショット。まだそろっていないので、一覧に出さない。取っていなければ空。
-	taking domain.SnapshotID
+	// started は、このプロセスで取り始めたスナップショット。始めた順。settled は、そのうち終わった（取れたか、消した）数。
+	// Take は1つずつなので、終わっていないのは多くても最後の1つ。
+	started []domain.SnapshotID
+	settled int
 }
 
 var _ port.Snapshots = (*Snapshots)(nil)
@@ -89,8 +91,8 @@ func (s *Snapshots) Take(ctx context.Context, processes []domain.Process) (domai
 	}
 	s.takeMu.Lock()
 	defer s.takeMu.Unlock()
-	s.setTaking(id)
-	defer s.setTaking("")
+	s.begin(id)
+	defer s.settle()
 	// 止めたら、ctx が終わっていても必ず動かす。
 	cleanupCtx := context.WithoutCancel(ctx)
 
@@ -127,16 +129,29 @@ func (s *Snapshots) Take(ctx context.Context, processes []domain.Process) (domai
 	return snap, nil
 }
 
-func (s *Snapshots) setTaking(id domain.SnapshotID) {
-	s.mu.Lock()
-	s.taking = id
-	s.mu.Unlock()
-}
-
-func (s *Snapshots) takingID() domain.SnapshotID {
+func (s *Snapshots) begin(id domain.SnapshotID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.taking
+	s.started = append(s.started, id)
+}
+
+func (s *Snapshots) settle() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.settled = len(s.started)
+}
+
+func (s *Snapshots) settledCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.settled
+}
+
+// startedFrom は、n 番目（0 から）より後に取り始めたスナップショットを返す。
+func (s *Snapshots) startedFrom(n int) []domain.SnapshotID {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.started[n:])
 }
 
 // dumpAll は、止めているすべてのプロセスのダンプを取り、processes と同じ Box の順に返す。
@@ -200,7 +215,7 @@ func (s *Snapshots) allBoxes() []*box {
 // List は port.SnapshotStore を満たす。1つでも聞けない Box があれば、欠けた一覧を返さずに誤りを返す。スナップショットを
 // 取れない Box（domain.ErrNotReady）には何も残っていないので飛ばす。
 func (s *Snapshots) List(ctx context.Context) ([]domain.Snapshot, error) {
-	before := s.takingID()
+	settled := s.settledCount()
 	boxes := s.allBoxes()
 	stored := make([][]boxagent.StoredSnapshot, len(boxes))
 	err := eachBox(boxes, func(i int, b *box) error {
@@ -214,14 +229,14 @@ func (s *Snapshots) List(ctx context.Context) ([]domain.Snapshot, error) {
 	if err != nil {
 		return nil, fmt.Errorf("agent snapshots: list: %w", err)
 	}
-	// 聞いているあいだに取り始めたものと、取り終えたものも、そろった目録を読めたとは限らないので出さない。
-	after := s.takingID()
-	return slices.DeleteFunc(assemble(slices.Concat(stored...)), func(x domain.Snapshot) bool { return x.ID == before || x.ID == after }), nil
+	// 聞き始めたときに取り終えていなかったものは、Box ごとに答えの時点が違うので、そろったものを読めたとは限らない。
+	unsettled := s.startedFrom(settled)
+	return slices.DeleteFunc(assemble(slices.Concat(stored...)), func(x domain.Snapshot) bool { return slices.Contains(unsettled, x.ID) }), nil
 }
 
 // assemble は、すべての Box から集めた stored を、スナップショットごとに1つにまとめ、TakenAt の新しいものから並べる
 // （純粋な関数）。同じ ID の目録はどの Box でも同じなので、1つでもあればそれを使い、ダンプのファイルが見つからない
-// コンポーネントを Missing にする。目録がなければ、ファイルから分かる分だけで作る（Recovered）。
+// コンポーネントを Missing にする。大きさは、いま残っているファイルのもの（なければ 0）。目録がなければ、ファイルから分かる分だけで作る（Recovered）。
 func assemble(stored []boxagent.StoredSnapshot) []domain.Snapshot {
 	byID := map[domain.SnapshotID][]boxagent.StoredSnapshot{}
 	for _, st := range stored {
@@ -260,7 +275,8 @@ func assembleOne(id domain.SnapshotID, parts []boxagent.StoredSnapshot) domain.S
 	snap.Dumps = slices.Clone(record.Dumps)
 	for i, d := range snap.Dumps {
 		f, ok := files[d.Component]
-		snap.Dumps[i].Missing = !ok || f.Missing
+		f.Component, f.PID, f.Missing = d.Component, d.PID, !ok || f.Missing
+		snap.Dumps[i] = f
 	}
 	return snap
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/snapshotproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
 )
@@ -110,7 +111,7 @@ func TestRoundTrip(t *testing.T) {
 			func(v any) (any, error) { return stopEventFromProto(stopEventToProto(v.(domain.StopEvent))), nil }},
 		{"ComponentDump", domain.ComponentDump{Component: "etcd", PID: 11, Size: 1 << 30, DiskUsage: 3 << 20},
 			func(v any) (any, error) {
-				return componentDumpFromProto(componentDumpToProto(v.(domain.ComponentDump))), nil
+				return snapshotproto.DumpFromProto(snapshotproto.DumpToProto(v.(domain.ComponentDump))), nil
 			}},
 		{"StoredSnapshot", agent.StoredSnapshot{
 			ID: "snap-1",
