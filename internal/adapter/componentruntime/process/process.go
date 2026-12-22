@@ -8,6 +8,7 @@
 //	<Dir>/<コンポーネント>/builds/build-<乱数>/<バイナリ>  成功したビルドの複製（0005 の「決めたこと」の1）
 //	<Dir>/<コンポーネント>/last-build.json                最後に成功したビルドの記録（複製のパス、設定値、時刻）
 //	<Dir>/<コンポーネント>/data/                          コンポーネントのデータ（ResetData で消す）
+//	<Dir>/<コンポーネント>/data-versions.json             データに書いたソースのバージョン（RecordDataWriter。ResetData で消す）
 //	<Dir>/<コンポーネント>/                               プロセスの作業ディレクトリ
 //	<Dir>/certs/                                          証明書（CertificateIssuer が書き出す）
 //
@@ -182,6 +183,9 @@ type component struct {
 	// ビルドは、終わるまで procMu も持つ。順番は buildMu、procMu、Runtime.mu。
 	buildMu sync.Mutex
 	procMu  sync.Mutex
+	// dataMu は、データに書いたバージョンの記録（dataversions.go）の読み書きを1つずつにする。順番は procMu のあと。
+	// 起動を待つあいだも記録を読めるよう、procMu とは分ける。
+	dataMu sync.Mutex
 
 	// ここから下は Runtime.mu で守る。
 	state domain.ComponentState
@@ -736,9 +740,13 @@ func (r *Runtime) ResetData(_ context.Context, name domain.ComponentName) error 
 	if running {
 		return fmt.Errorf("process runtime: %q is running: %w", name, domain.ErrNotReady)
 	}
+	c.dataMu.Lock()
+	defer c.dataMu.Unlock()
 	dir := r.dataDir(name)
-	if err := os.RemoveAll(dir); err != nil {
-		return fmt.Errorf("process runtime: remove data of %q: %w", name, err)
+	for _, path := range []string{dir, r.dataVersionsPath(name)} {
+		if err := os.RemoveAll(path); err != nil {
+			return fmt.Errorf("process runtime: remove data of %q: %w", name, err)
+		}
 	}
 	r.mu.Lock()
 	r.log(c, domain.LogRun, "data removed: "+dir)

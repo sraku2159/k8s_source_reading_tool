@@ -67,7 +67,7 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 		done:    make(chan struct{}),
 		probes:  map[int]placed{},
 	}
-	s.root = srv.sourceRoot()
+	s.tree = srv.sourceTree()
 	go s.run()
 	return s, nil
 }
@@ -87,7 +87,7 @@ type op struct {
 type session struct {
 	srv     *server
 	process domain.Process
-	root    string
+	tree    sourcepath.Tree
 	events  chan domain.TracerEvent
 	// out は、溢れた分を捨てて数え、Lost で知らせる送り手。run の goroutine だけが触る。
 	out *lossy.Sender[domain.TracerEvent]
@@ -301,7 +301,7 @@ func (s *session) placeLine(p domain.Probe, req api.Breakpoint) error {
 	// Delve は文のない行を次の文の行に寄せることがある。違う行や違う関数に置いたら、観測する箇所を誤らないよう外す。
 	if bp.File != file || bp.Line != p.Line || !sameFunction(bp.FunctionName, s.srv.functionName(p.Function)) {
 		return fmt.Errorf("delve: probe %q on %s:%d resolved to %s at %s:%d, not in %s: %w",
-			p.ID, p.File, p.Line, bp.FunctionName, sourcepath.Rel(s.root, bp.File), bp.Line, p.Function, domain.ErrInvalidArgument)
+			p.ID, p.File, p.Line, bp.FunctionName, s.tree.Rel(bp.File), bp.Line, p.Function, domain.ErrInvalidArgument)
 	}
 	return nil
 }
@@ -348,17 +348,18 @@ func (s *session) resolveFile(p domain.Probe) (string, error) {
 	if err != nil || file != p.File {
 		return "", fmt.Errorf("delve: probe %q: file %q must be a clean path relative to the repository: %w", p.ID, p.File, domain.ErrInvalidArgument)
 	}
-	sources, err := s.srv.client.ListSources(regexp.QuoteMeta(file) + "$")
+	built := s.tree.Built(file)
+	sources, err := s.srv.client.ListSources(regexp.QuoteMeta(built) + "$")
 	if err != nil {
 		return "", fmt.Errorf("delve: list the sources for probe %q: %w", p.ID, err)
 	}
-	want := sourcepath.Abs(s.root, file)
+	want := s.tree.Abs(file)
 	var matches []string
 	for _, src := range sources {
 		if src == want {
 			return src, nil
 		}
-		if src == file || strings.HasSuffix(src, "/"+file) {
+		if src == built || strings.HasSuffix(src, "/"+built) {
 			matches = append(matches, src)
 		}
 	}
@@ -415,7 +416,7 @@ func (s *session) event(th *api.Thread, pl placed, now time.Time) domain.Event {
 		Function:  p.Function,
 		Goroutine: domain.GoroutineID(th.GoroutineID),
 		Time:      now,
-		Stack:     convertFrames(s.root, info.Stacktrace),
+		Stack:     convertFrames(s.tree, info.Stacktrace),
 		Values:    []domain.FrameValues{{Args: convertValues(info.Arguments, nil), Locals: convertValues(info.Locals, nil)}},
 	}
 	if info.Goroutine != nil {

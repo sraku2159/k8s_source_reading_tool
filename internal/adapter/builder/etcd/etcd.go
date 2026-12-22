@@ -24,6 +24,9 @@ const Name = "etcd"
 // Target は、この実装がビルドできる対象。etcd のサーバ。
 const Target = "server"
 
+// outputDir は、バイナリとビルドのキャッシュを置く、src.Dir の下のディレクトリ。
+const outputDir = "_kaidoku"
+
 // shortSHALen は、GitSHA に使うコミットの先頭の文字数。etcd の scripts/build_lib.sh は
 // `git rev-parse --short HEAD`（既定で7文字。重なりがあれば長くなる）を使う。ここでは Resolved の
 // コミットだけで決まるように、常に先頭の7文字にする。
@@ -70,8 +73,13 @@ const scriptName = "kaidoku-etcd-build"
 //	mise exec go@<バージョン> -- sh -c <buildScript> kaidoku-etcd-build <Binary> <コミットの先頭7文字> [-overlay=<パス>]
 //
 // buildScript は、etcd のバージョンに合わせて `go build -gcflags=all=-N -l [-ldflags=-X=<GitSHA>=<コミット>] [-overlay=<パス>] -o <Binary> .`
-// を動かす。環境変数に CGO_ENABLED=0 を足す。-ldflags に -s、-w は付けない（記号表とデバッグ情報を残す）。
-// バイナリは <src.Dir>/_kaidoku/bin/etcd にする。
+// を動かす。環境変数に CGO_ENABLED=0 と GOCACHE を足す。-ldflags に -s、-w は付けない（記号表とデバッグ情報を残す）。
+// バイナリは <src.Dir>/_kaidoku/bin/etcd、ビルドのキャッシュ（GOCACHE）は <src.Dir>/_kaidoku/go-build にする。
+//
+// GOCACHE をソースの中に置くのは、Kubernetes のビルド（_output/local/go/cache）と同じに、バージョン（コミット）ごとに
+// 分けるため。ソースのディレクトリを消せばそのバージョンのキャッシュも消え、ビルドのコンテナを作り直しても残る
+// （docs/decisions/0036-dynamic-capabilities.md の「ディスク管理」）。GOMODCACHE は変えないので、取ってきた依存は
+// これまでどおりバージョンをまたいで共有する。
 //
 // 注意: port.Builder はバイナリを src.Dir の中に置く決まりなので、etcd のリポジトリの作業ツリーに
 // 未追跡のディレクトリ _kaidoku/ ができ、`git status` に出る（go は _ で始まるディレクトリを無視するので、
@@ -95,7 +103,8 @@ func (Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, er
 	if target != Target {
 		return domain.BuildPlan{}, fmt.Errorf("etcd builder: target %q (only %q can be built): %w", target, Target, domain.ErrInvalidArgument)
 	}
-	binary := filepath.Join(src.Dir, "_kaidoku", "bin", "etcd")
+	out := filepath.Join(src.Dir, outputDir)
+	binary := filepath.Join(out, "bin", "etcd")
 	c := src.Resolved.Commit
 	c = c[:min(len(c), shortSHALen)]
 	args := []string{
@@ -110,7 +119,7 @@ func (Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, er
 		Target: target,
 		Command: domain.Command{
 			Args: args,
-			Env:  []string{"CGO_ENABLED=0"},
+			Env:  []string{"CGO_ENABLED=0", "GOCACHE=" + filepath.Join(out, "go-build")},
 			Dir:  src.Dir,
 		},
 		Binary: binary,

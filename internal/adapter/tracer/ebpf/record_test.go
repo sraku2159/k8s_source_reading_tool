@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcepath"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -54,7 +55,7 @@ func TestResolveFrames(t *testing.T) {
 		0x2ff: {Function: "main.outer", File: "/elsewhere/b.go", Line: 30},
 	}
 	// 1段目は番地そのまま、2段目からは1つ前の番地で引く。bias を引き、root の下のパスは相対にする。
-	got := resolveFrames([]uint64{0x1100, 0x1200, 0x1300, 0x9000}, 0x1000, "/src", r)
+	got := resolveFrames([]uint64{0x1100, 0x1200, 0x1300, 0x9000}, 0x1000, sourcepath.NewTree("/src/main.go", nil), r)
 	want := []domain.Frame{
 		{Function: "main.leaf", File: "main.go", Line: 10},
 		{Function: "main.caller", File: "sub/a.go", Line: 20},
@@ -85,14 +86,14 @@ func TestWithProbeFrame(t *testing.T) {
 func TestWithInlinedCalls(t *testing.T) {
 	frames := []domain.Frame{{Function: "main.label"}, {Function: "main.main", File: "main.go", Line: 3}}
 	before := slices.Clone(frames)
-	if got := withInlinedCalls(frames, nil, "/src"); !slices.Equal(got, frames) {
+	if got := withInlinedCalls(frames, nil, sourcepath.NewTree("/src/main.go", nil)); !slices.Equal(got, frames) {
 		t.Errorf("not inlined = %+v", got)
 	}
 	in := &binfo.InlinedSite{Calls: []binfo.InlinedCall{
 		{Function: "main.label", File: "/src/main.go", Line: 40},
 		{Function: "main.handle", File: "/src/main.go", Line: 50},
 	}}
-	got := withInlinedCalls(frames, in, "/src")
+	got := withInlinedCalls(frames, in, sourcepath.NewTree("/src/main.go", nil))
 	want := []domain.Frame{
 		{Function: "main.label"},
 		{Function: "main.label", File: "main.go", Line: 40},

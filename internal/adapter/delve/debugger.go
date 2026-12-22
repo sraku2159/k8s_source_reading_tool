@@ -53,7 +53,7 @@ func (d *Debugger) Attach(ctx context.Context, p domain.Process) (port.DebugSess
 		srv:         srv,
 		process:     p,
 		shifts:      d.shifts,
-		root:        srv.sourceRoot(),
+		tree:        srv.sourceTree(),
 		stopped:     make(chan domain.StopEvent, stopBuffer),
 		ops:         make(chan *debugOp, 1),
 		resume:      make(chan struct{}),
@@ -92,7 +92,7 @@ type debugSession struct {
 	srv     *server
 	process domain.Process
 	shifts  shiftSource
-	root    string
+	tree    sourcepath.Tree
 	stopped chan domain.StopEvent
 
 	// mu はすべての操作を1つずつにする。paused が true から false になるのは mu を持つ Continue だけなので、
@@ -133,7 +133,7 @@ func (s *debugSession) SetBreakpoint(ctx context.Context, loc domain.Location) (
 			return domain.Breakpoint{}, err
 		}
 	case loc.File != "" && loc.Line > 0:
-		req.File, req.Line = sourcepath.Abs(s.root, loc.File), loc.Line
+		req.File, req.Line = s.tree.Abs(loc.File), loc.Line
 	default:
 		return domain.Breakpoint{}, fmt.Errorf("delve: breakpoint location %+v: %w", loc, domain.ErrInvalidArgument)
 	}
@@ -257,12 +257,12 @@ func (s *debugSession) Stack(_ context.Context, g domain.GoroutineID, depth int)
 	if err := s.ready(); err != nil {
 		return nil, nil, err
 	}
-	return readStack(s.srv.client, s.root, g, depth, s.refFunc(int64(g)))
+	return readStack(s.srv.client, s.tree, g, depth, s.refFunc(int64(g)))
 }
 
 // readStack は、goroutine g のスタックと値を読む（DebugSession.Stack と、ダンプの SnapshotView.Stack で共通）。
 // 知らない goroutine には domain.ErrNotFound を返す。
-func readStack(c *rpc2.RPCClient, root string, g domain.GoroutineID, depth int, ref refFunc) ([]domain.Frame, []domain.FrameValues, error) {
+func readStack(c *rpc2.RPCClient, tree sourcepath.Tree, g domain.GoroutineID, depth int, ref refFunc) ([]domain.Frame, []domain.FrameValues, error) {
 	// Go の goroutine の ID は 1 から。Delve は -1 を「いまの goroutine」と読むので、渡す前に断る。
 	if g <= 0 {
 		return nil, nil, fmt.Errorf("delve: goroutine %d: %w", g, domain.ErrNotFound)
@@ -284,7 +284,7 @@ func readStack(c *rpc2.RPCClient, root string, g domain.GoroutineID, depth int, 
 	for _, f := range frames {
 		values = append(values, domain.FrameValues{Args: convertValues(f.Arguments, ref), Locals: convertValues(f.Locals, ref)})
 	}
-	return convertFrames(root, frames), values, nil
+	return convertFrames(tree, frames), values, nil
 }
 
 // refFunc は、goroutine g のスコープで続きを読む参照を作る関数を返す。mu を持って使う。

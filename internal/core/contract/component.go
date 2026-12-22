@@ -72,7 +72,7 @@ func RunSourceCatalog(t *testing.T, newFixture func(t *testing.T) SourceCatalogF
 }
 
 // ComponentRuntimeFixture は、port.ComponentRuntime に埋め込んだ BuildRunner、ProcessSupervisor、LogSource、
-// DataResetter の契約テストの入力。4つは状態を共有するので、1つの ComponentRuntime で確かめる。
+// DataResetter、DataVersions の契約テストの入力。5つは状態を共有するので、1つの ComponentRuntime で確かめる。
 type ComponentRuntimeFixture struct {
 	Runtime port.ComponentRuntime
 	// Source は、Good、Other、Broken のビルドに使うソースコード。Dir と GoVersion は、本物の実装がそのまま

@@ -177,6 +177,21 @@ func (c *Client) ResetData(ctx context.Context, name domain.ComponentName) error
 	return err
 }
 
+// RecordDataWriter は port.DataVersions を満たす。
+func (c *Client) RecordDataWriter(ctx context.Context, name domain.ComponentName, w domain.DataWriter) error {
+	_, err := call(ctx, c.rpc.RecordDataWriter, &agentv1.RecordDataWriterRequest{Component: string(name), Writer: dataWriterToProto(w)})
+	return err
+}
+
+// DataHistory は port.DataVersions を満たす。
+func (c *Client) DataHistory(ctx context.Context, name domain.ComponentName) (domain.DataHistory, error) {
+	res, err := call(ctx, c.rpc.DataHistory, &agentv1.DataHistoryRequest{Component: string(name)})
+	if err != nil {
+		return domain.DataHistory{}, err
+	}
+	return dataHistoryFromProto(res.GetHistory()), nil
+}
+
 // AttachTrace は agent.API を満たす。
 func (c *Client) AttachTrace(ctx context.Context, p domain.Process) (agent.TraceID, error) {
 	res, err := call(ctx, c.rpc.AttachTrace, &agentv1.AttachTraceRequest{Process: processToProto(p)})

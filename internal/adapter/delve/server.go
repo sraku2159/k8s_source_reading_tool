@@ -220,14 +220,14 @@ func (s *server) kill() {
 	_ = os.RemoveAll(s.dir)
 }
 
-// sourceRoot は、デバッグ情報のパスを相対パスに直すときのルートを返す（convert.go の sourceRoot）。
-// main.main が見つからなければ空を返し、パスを直さない。
-func (s *server) sourceRoot() string {
+// sourceTree は、デバッグ情報のパスとリポジトリからの相対パスの対応を返す（sourcepath.NewTree）。
+// main.main が見つからなければ、パスを直さないゼロ値を返す。
+func (s *server) sourceTree() sourcepath.Tree {
 	locs, _, err := s.client.FindLocation(api.EvalScope{GoroutineID: -1}, "main.main", false, nil)
 	if err != nil || len(locs) == 0 {
-		return ""
+		return sourcepath.Tree{}
 	}
-	return sourcepath.Root(locs[0].File, s.info)
+	return sourcepath.NewTree(locs[0].File, s.info)
 }
 
 // functionName は、リポジトリでの関数の名前 name を、対象のデバッグ情報での名前に直す。Kubernetes の v1.24 以前などの GOPATH の

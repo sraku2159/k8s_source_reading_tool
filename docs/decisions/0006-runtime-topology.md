@@ -36,7 +36,7 @@
 ### いまの中心のパッケージ
 
 - 追跡の口（`port.Tracer`、`port.Debugger`）は方式によらない形で、`domain.Process`（Component、PID、BinaryPath）に取り付ける。Delve を知らない。
-- ビルドと起動の口（`port.ComponentRuntime` = BuildRunner、ProcessSupervisor、LogSource、DataResetter）はコンポーネントの名前で操作する。いまの実装（`componentruntime/process`）はバックエンドの子プロセスとして起動し、Delve は PID で取り付ける（dlv にプロセスを起動させてはいない）。
+- ビルドと起動の口（`port.ComponentRuntime` = BuildRunner、ProcessSupervisor、LogSource、DataResetter、#837 から DataVersions）はコンポーネントの名前で操作する。いまの実装（`componentruntime/process`）はバックエンドの子プロセスとして起動し、Delve は PID で取り付ける（dlv にプロセスを起動させてはいない）。
 - 実行環境の口（`port.Environment` = Create、Destroy、Status、Exec、Address）と `domain.ProvisionDefinition`（Machine、Tools、Backend）と `usecase.Provisioner` は、「1つのマシンを作り、mise でツールを入れ、バックエンドを1つ起動する」形になっている。
 
 ## 案
