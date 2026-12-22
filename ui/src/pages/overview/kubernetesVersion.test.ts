@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { ComponentSourceSchema, LaunchMode } from "../../gen/ui/v1/ui_pb";
-import { lastStartedVersion, startRequest } from "./kubernetesVersion";
+import { describePlannedVersion, lastStartedVersion, startRequest } from "./kubernetesVersion";
 
 const source = (name: string, ref: string, workingTree = false) =>
   create(ComponentSourceSchema, {
@@ -69,5 +69,21 @@ describe("lastStartedVersion", () => {
   it("is empty before the first start and for a working tree", () => {
     expect(lastStartedVersion([])).toBe("");
     expect(lastStartedVersion([source("kubernetes", "", true)])).toBe("");
+  });
+});
+
+describe("describePlannedVersion", () => {
+  const known = { defaultVersion: "v1.36.0", started: "v1.20.15" };
+  it.each([
+    [{ version: " " }, known, "入力が空なので、デフォルトの v1.36.0 で起動します。"],
+    [{ version: "" }, { ...known, defaultVersion: "" }, "入力が空なので、デフォルトのバージョンで起動します。"],
+    [{ version: "v1.35.0" }, known, "v1.35.0 で起動します。"],
+    [
+      { version: "", pins: { "kube-apiserver": "v1.20.15" } },
+      known,
+      "入力が空なので、下でバージョンを個別に指定したコンポーネントを除き、デフォルトの v1.36.0 で起動します。",
+    ],
+  ])("describes %j", (input, versions, text) => {
+    expect(describePlannedVersion(input, versions)).toBe(text);
   });
 });

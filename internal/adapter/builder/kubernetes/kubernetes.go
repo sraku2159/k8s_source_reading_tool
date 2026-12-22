@@ -90,11 +90,13 @@ func (b Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, 
 	if err != nil {
 		return domain.BuildPlan{}, fmt.Errorf("kubernetes builder: %w", err)
 	}
-	var env []string
+	env := versionEnv(src)
 	if overlay != "" {
-		if env, err = def.overlayEnv(files, overlay); err != nil {
+		overlayEnv, err := def.overlayEnv(files, overlay)
+		if err != nil {
 			return domain.BuildPlan{}, fmt.Errorf("kubernetes builder: %w", err)
 		}
+		env = append(env, overlayEnv...)
 	}
 	return domain.BuildPlan{
 		Source: src,
@@ -106,6 +108,31 @@ func (b Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, 
 		},
 		Binary: filepath.Join(src.Dir, OutputDir, "bin", name),
 	}, nil
+}
+
+// versionEnv は、make がバイナリに入れるバージョン（kubectl version やコンポーネントのログに出る）の環境変数を返す。
+//
+// make は、これらの変数がなければ git から決めるが、取り出したソースには .git がないので、何も渡さないと仮の値
+// （v0.0.0-master+$Format:%H$）のままになる。変数があれば、make はその値を使う（v1.15 から v1.36 まで同じ。
+// https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/version.sh?plain=1#L57-L81）。
+//
+//   - 作業ツリーには .git があるので、何も渡さずに make に任せる。
+//   - 書き換えたソースのビルドは dirty にする。make がバージョンの後ろに -dirty を付ける。
+//   - KUBE_GIT_VERSION は、参照先の指定がリリースのタグのときだけ渡す。ブランチとコミットの指定では、タグからの距離が分からない
+//     ので、コミットだけを渡す。
+func versionEnv(src domain.BuildSource) []string {
+	if src.Resolved.WorkTree != "" || src.Resolved.Commit == "" {
+		return nil
+	}
+	state := "clean"
+	if src.Edit != "" {
+		state = "dirty"
+	}
+	env := []string{"KUBE_GIT_COMMIT=" + src.Resolved.Commit, "KUBE_GIT_TREE_STATE=" + state}
+	if _, ok := domain.KubeVersionOfTag(src.Resolved.Spec.Ref); ok {
+		env = append(env, "KUBE_GIT_VERSION="+src.Resolved.Spec.Ref)
+	}
+	return env
 }
 
 // debugVars は、files のソースに合うデバッグ用のビルドの変数を返す。どの候補にも合わなければ誤りにする。

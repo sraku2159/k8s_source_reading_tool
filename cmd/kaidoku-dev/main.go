@@ -393,13 +393,15 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	api, err := httpapi.New(httpapi.Config{
 		Cluster:    rereadingCluster{Cluster: cluster, store: env.Definitions, log: log},
 		Components: catalog,
-		Settings:   settings,
-		Logs:       runtime,
-		Objects:    objectTypes,
-		Submitter:  submitter,
-		Traces:     traces,
-		Recording:  recording,
-		Snapshots:  snapshots,
+		// 起動の画面に、指定しなければ使うバージョンを出す。
+		SourceCatalog: parts.sourceCatalog,
+		Settings:      settings,
+		Logs:          runtime,
+		Objects:       objectTypes,
+		Submitter:     submitter,
+		Traces:        traces,
+		Recording:     recording,
+		Snapshots:     snapshots,
 		// ダンプの中を見る口。opts.snapshots が nil なら nil（中を見る要求は failed_precondition）。
 		SnapshotReader: opts.snapshots,
 		// 詳しく記録する関数の入口で取ったスナップショットの一覧と、開く・消す操作（#372、#400）。opts.captures が nil なら nil。
@@ -498,6 +500,8 @@ func newGoalCaptures(goals *usecase.Goals, traces port.TraceStore, captures port
 type clusterParts struct {
 	cluster *usecase.Cluster
 	catalog port.ComponentCatalog
+	// sourceCatalog は、cluster に渡したソースの定義。
+	sourceCatalog port.SourceCatalog
 	// runtime は、ビルド、プロセス、データ、ログ、起動時に読み込んだ値に使う実装。io.Closer を満たせば呼び出し側が閉じる。
 	runtime port.ComponentRuntime
 	nodes   port.NodeSimulator
@@ -595,7 +599,7 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 	if err != nil {
 		return clusterParts{}, err
 	}
-	return clusterParts{cluster: cluster, catalog: catalog, runtime: runtime, nodes: nodes, events: events, edits: edits, attach: attach}, nil
+	return clusterParts{cluster: cluster, catalog: catalog, sourceCatalog: sources, runtime: runtime, nodes: nodes, events: events, edits: edits, attach: attach}, nil
 }
 
 // validateDefinitions は、選んだコンポーネントの定義とソースの定義の組み合わせを、起動のボタンを押す前に確かめる。

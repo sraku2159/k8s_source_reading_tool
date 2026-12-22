@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -20,6 +21,8 @@ const (
 	GoVersionCrossImageTag GoVersionFormat = "cross-image-tag"
 	// GoVersionGoMod は、go.mod の go と toolchain の行。
 	GoVersionGoMod GoVersionFormat = "gomod"
+	// GoVersionMakefile は、Makefile の変数 GO_VERSION のデフォルト（etcd）。
+	GoVersionMakefile GoVersionFormat = "makefile"
 )
 
 // goVersionParsers は、読み方の名前から、ファイルの中身からバージョンを返す関数へ。関数は、バージョンが書かれていなければ
@@ -28,6 +31,7 @@ var goVersionParsers = map[GoVersionFormat]func([]byte) (string, error){
 	GoVersionPlain:         parseGoVersionFile,
 	GoVersionCrossImageTag: parseCrossVersion,
 	GoVersionGoMod:         parseGoModVersion,
+	GoVersionMakefile:      parseMakefileVersion,
 }
 
 // GoVersionFile は、参照先のビルドに使う Go のバージョンを書いたファイルと、その読み方。
@@ -183,4 +187,21 @@ func parseGoModVersion(goMod []byte) (string, error) {
 		}
 	}
 	return newest, nil
+}
+
+// makefileGoVersion は、Makefile の変数 GO_VERSION に値を入れる行。行の頭が # のもの（コメント）には合わない。
+var makefileGoVersion = regexp.MustCompile(`(?m)^GO_VERSION[ \t]*[?:]?=[ \t]*([^\s#]*)`)
+
+// parseMakefileVersion は、Makefile の変数 GO_VERSION の値を読む（例: `GO_VERSION ?= 1.12.9`）。変数がないとき、値が空のときと、値が
+// ほかの変数やコマンドの結果（$ で始まる）のときは "" を返す。
+func parseMakefileVersion(b []byte) (string, error) {
+	m := makefileGoVersion.FindSubmatch(b)
+	if m == nil || len(m[1]) == 0 || m[1][0] == '$' {
+		return "", nil
+	}
+	v := string(m[1])
+	if _, err := parseGoVersion(v); err != nil {
+		return "", err
+	}
+	return v, nil
 }

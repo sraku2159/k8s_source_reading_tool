@@ -9,7 +9,7 @@
 //	K8S_SRC_V1_36_0=<dir136> K8S_SRC_V1_37_0=<dir137> go test -tags k8sbuild -v -timeout 90m \
 //	    ./internal/adapter/builder/kubernetes/
 //
-// v1.24.0、v1.23.0、v1.15.0 も同じ形の環境変数（K8S_SRC_V1_24_0 など）で足せる。v1.34 以前の make は rsync も要る。
+// v1.15.0、v1.20.15、v1.23.0、v1.24.0、v1.36.8 も同じ形の環境変数（K8S_SRC_V1_24_0 など）で足せる。v1.34 以前の make は rsync も要る。
 // 環境変数のないバージョンは skip する。K8S_BUILD_TARGET でビルドの対象を変えられる（既定は cmd/kube-apiserver）。
 // TestRebuildWhileRunning は、対象が kube-apiserver のときだけ動く。
 // mise がない環境では、計画のコマンドの `mise exec go@<版> --` を外し、GOTOOLCHAIN=go<版> で取った Go を PATH の先頭に置いて実行する。
@@ -41,7 +41,11 @@ import (
 )
 
 // tags は、デバッグ用のビルドの変数（debugVariants）の種類ごとに1つ以上のバージョン。
-var tags = []string{"v1.15.0", "v1.23.0", "v1.24.0", "v1.36.0", "v1.37.0"}
+var tags = []string{"v1.15.0", "v1.20.15", "v1.23.0", "v1.24.0", "v1.36.0", "v1.36.8", "v1.37.0"}
+
+// sourceCommit は、計画に渡すコミット。ディレクトリに .git があっても、バイナリに入るのは計画の値であることを確かめるために、実在しない
+// ものにする。
+const sourceCommit = "0123456789abcdef0123456789abcdef01234567"
 
 func buildTarget() string {
 	if t := os.Getenv("K8S_BUILD_TARGET"); t != "" {
@@ -67,7 +71,10 @@ func planFor(t *testing.T, tag string) domain.BuildPlan {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := kubernetes.Builder{}.Plan(domain.BuildSource{Dir: dir, GoVersion: goVersion}, buildTarget())
+	plan, err := kubernetes.Builder{}.Plan(domain.BuildSource{
+		Resolved: domain.ResolvedSource{Spec: domain.SourceSpec{Ref: tag}, Commit: sourceCommit},
+		Dir:      dir, GoVersion: goVersion,
+	}, buildTarget())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,6 +169,7 @@ func TestBinaryLocation(t *testing.T) {
 
 			checkBuildInfo(t, plan)
 			checkDebugInfo(t, plan)
+			checkVersion(t, plan)
 			t.Logf("%s: size=%d mtime=%s", plan.Binary, fi.Size(), fi.ModTime().Format(time.RFC3339))
 		})
 	}
@@ -178,6 +186,20 @@ func checkBuildInfo(t *testing.T, plan domain.BuildPlan) {
 	}
 	if want := "k8s.io/kubernetes/" + plan.Target; bi.Path != want {
 		t.Errorf("buildinfo.Path = %q, want %q", bi.Path, want)
+	}
+}
+
+// checkVersion は、バイナリに、計画の参照先のバージョンとコミットが入っていることを確かめる。
+func checkVersion(t *testing.T, plan domain.BuildPlan) {
+	t.Helper()
+	out, err := exec.Command(plan.Binary, "--version=raw").CombinedOutput()
+	if err != nil {
+		t.Fatalf("%s --version=raw: %v\n%s", plan.Binary, err, out)
+	}
+	for _, want := range []string{`GitVersion:"` + plan.Source.Resolved.Spec.Ref + `"`, `GitCommit:"` + sourceCommit + `"`, `GitTreeState:"clean"`} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("--version=raw = %s, want it to contain %s", out, want)
+		}
 	}
 }
 

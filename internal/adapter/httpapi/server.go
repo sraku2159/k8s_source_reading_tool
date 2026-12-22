@@ -29,6 +29,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+	commonv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/common/v1"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
@@ -64,6 +65,8 @@ type Config struct {
 	Cluster Cluster
 	// Components は、全体図に描くコンポーネントの定義。
 	Components port.ComponentCatalog
+	// SourceCatalog は、ソースの定義。起動の画面に、指定しなければ使うバージョンを出す。nil なら出さない。
+	SourceCatalog port.SourceCatalog
 	// Settings は、詳細ページに並べる設定値と feature gate。
 	Settings SettingsView
 	// Logs は、詳細ページのログ（ビルドのログと実行のログ）。
@@ -267,8 +270,27 @@ func (s *Server) ListComponents(ctx context.Context, _ *connect.Request[uiv1.Lis
 }
 
 // ListSources は uiv1connect.ClusterServiceHandler を満たす。
-func (s *Server) ListSources(context.Context, *connect.Request[uiv1.ListSourcesRequest]) (*connect.Response[uiv1.ListSourcesResponse], error) {
-	return connect.NewResponse(&uiv1.ListSourcesResponse{Sources: componentSourcesToProto(s.cfg.Cluster.Sources())}), nil
+func (s *Server) ListSources(ctx context.Context, _ *connect.Request[uiv1.ListSourcesRequest]) (*connect.Response[uiv1.ListSourcesResponse], error) {
+	resp := &uiv1.ListSourcesResponse{Sources: componentSourcesToProto(s.cfg.Cluster.Sources())}
+	if s.cfg.SourceCatalog != nil {
+		defs, err := s.cfg.SourceCatalog.Sources(ctx)
+		if err != nil {
+			return nil, toConnectError(err)
+		}
+		resp.Defaults = defaultSourcesToProto(defs)
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// defaultSourcesToProto は、ソースの定義 defs のうち、デフォルトの参照先があるものを、ソースの名前ごとに返す。
+func defaultSourcesToProto(defs []domain.SourceDefinition) map[string]*commonv1.SourceSpec {
+	out := map[string]*commonv1.SourceSpec{}
+	for _, d := range defs {
+		if d.Default != (domain.SourceSpec{}) {
+			out[string(d.Name)] = commonproto.SourceSpecToProto(d.Default)
+		}
+	}
+	return out
 }
 
 // GetComponentSettings は uiv1connect.ClusterServiceHandler を満たす。

@@ -56,3 +56,20 @@ export function lastStartedVersion(sources: readonly ComponentSource[]): string 
   const spec = whole.source?.build?.resolved?.spec;
   return spec && !spec.workingTree ? spec.ref : "";
 }
+
+/**
+ * 入力の version と pins で起動すると、どのバージョンになるかの説明。defaultVersion は、指定しなければ使うバージョン（分からなければ
+ * 空）、started は、最後に起動したバージョン（まだなければ空）。
+ */
+export function describePlannedVersion(
+  { version, pins = {} }: Pick<StartInput, "version" | "pins">,
+  { defaultVersion, started }: { defaultVersion: string; started: string },
+): string {
+  const ref = version.trim();
+  const others =
+    Object.keys(writtenPins(pins)).length > 0 ? "下でバージョンを個別に指定したコンポーネントを除き、" : "";
+  if (!ref) {
+    return `入力が空なので、${others}${defaultVersion ? `デフォルトの ${defaultVersion} ` : "デフォルトのバージョン"}で起動します。`;
+  }
+  return `${others}${ref}${ref === started ? "（最後に起動したバージョン）" : " "}で起動します。`;
+}

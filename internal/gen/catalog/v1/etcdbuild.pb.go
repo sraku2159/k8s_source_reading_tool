@@ -84,8 +84,14 @@ type EtcdLayout struct {
 	Dir string `protobuf:"bytes,3,opt,name=dir,proto3" json:"dir,omitempty"`
 	// git_sha_variable は、version の表示に使うコミットの変数（<パッケージの import パス>.<名前>）。-ldflags の -X で設定する。
 	GitShaVariable string `protobuf:"bytes,4,opt,name=git_sha_variable,json=gitShaVariable,proto3" json:"git_sha_variable,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// modules は、依存のモジュールの読み方の名前。読み方の実装は builder/etcd にあり、次のどれかを選ぶ。
+	//   （空）           go のコマンドのデフォルト。
+	//   unlisted-vendor  vendor/ があるのに vendor/modules.txt がないソースの読み方。Go 1.14 以降では、go.mod と go.sum のコピーを使って
+	//                    依存を取り、それより前の Go では vendor/ をそのまま使う。
+	//   listed-vendor    vendor/ と vendor/modules.txt があるソースの読み方。Go 1.13 以前でも vendor/ を使う。
+	Modules       string `protobuf:"bytes,5,opt,name=modules,proto3" json:"modules,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *EtcdLayout) Reset() {
@@ -146,13 +152,20 @@ func (x *EtcdLayout) GetGitShaVariable() string {
 	return ""
 }
 
+func (x *EtcdLayout) GetModules() string {
+	if x != nil {
+		return x.Modules
+	}
+	return ""
+}
+
 var File_catalog_v1_etcdbuild_proto protoreflect.FileDescriptor
 
 const file_catalog_v1_etcdbuild_proto_rawDesc = "" +
 	"\n" +
 	"\x1acatalog/v1/etcdbuild.proto\x12\x12kaidoku.catalog.v1\x1a\x1acatalog/v1/candidate.proto\"O\n" +
 	"\x13EtcdBuildDefinition\x128\n" +
-	"\alayouts\x18\x01 \x03(\v2\x1e.kaidoku.catalog.v1.EtcdLayoutR\alayouts\"\x97\x01\n" +
+	"\alayouts\x18\x01 \x03(\v2\x1e.kaidoku.catalog.v1.EtcdLayoutR\alayouts\"\xb1\x01\n" +
 	"\n" +
 	"EtcdLayout\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12=\n" +
@@ -160,7 +173,8 @@ const file_catalog_v1_etcdbuild_proto_rawDesc = "" +
 	"conditions\x18\x02 \x03(\v2\x1d.kaidoku.catalog.v1.ConditionR\n" +
 	"conditions\x12\x10\n" +
 	"\x03dir\x18\x03 \x01(\tR\x03dir\x12(\n" +
-	"\x10git_sha_variable\x18\x04 \x01(\tR\x0egitShaVariableB\xe2\x01\n" +
+	"\x10git_sha_variable\x18\x04 \x01(\tR\x0egitShaVariable\x12\x18\n" +
+	"\amodules\x18\x05 \x01(\tR\amodulesB\xe2\x01\n" +
 	"\x16com.kaidoku.catalog.v1B\x0eEtcdbuildProtoP\x01ZNgithub.com/sraku2159/k8s_source_reading_tool/internal/gen/catalog/v1;catalogv1\xa2\x02\x03KCX\xaa\x02\x12Kaidoku.Catalog.V1\xca\x02\x12Kaidoku\\Catalog\\V1\xe2\x02\x1eKaidoku\\Catalog\\V1\\GPBMetadata\xea\x02\x14Kaidoku::Catalog::V1b\x06proto3"
 
 var (

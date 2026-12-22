@@ -20,13 +20,14 @@ import { useApi, useEvents } from "../../api/ApiProvider";
 import type { ClusterClient } from "../../api/client";
 import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
 import { isUnrecorded, useUnrecorded } from "../../cluster/useUnrecorded";
-import type { ClusterProgress, Component, ComponentSource } from "../../gen/ui/v1/ui_pb";
+import type { ClusterProgress, Component } from "../../gen/ui/v1/ui_pb";
 import { startedPins, type ComponentPins } from "./componentPins";
 import { ComponentVersionInputs } from "./ComponentVersionInputs";
-import { lastStartedVersion, startRequest, type StartInput } from "./kubernetesVersion";
+import { describePlannedVersion, lastStartedVersion, startRequest, type StartInput } from "./kubernetesVersion";
 import type { LaunchChoice } from "./launchMode";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
 import { StartConfirmModal } from "./StartConfirmModal";
+import type { ClusterSources } from "./useClusterSources";
 
 /**
  * クラスタの操作。label はボタンの文字、name は失敗の文に入れる操作の名前、call は呼ぶ RPC（input は起動だけが使う）、
@@ -77,18 +78,19 @@ export function describeProgress(p: ClusterProgress): string {
 
 /**
  * クラスタの起動、停止、データの初期化のボタンと、起動のし方（全体とコンポーネントごとのバージョン、最初から記録するか）の
- * 入力と、起動の前の確認、手順の進み具合。components はバージョンを選べるコンポーネント、sources は最後の起動の参照先、
- * startedLaunch は最後の起動で選んだ渡し方。
+ * 入力と、起動の前の確認、手順の進み具合。components はバージョンを選べるコンポーネント、clusterSources は最後の起動の
+ * 参照先とデフォルトのバージョン、startedLaunch は最後の起動で選んだ渡し方。
  * 操作はすぐに返り、進み具合は cluster-progress のイベントで届くので、届いた最新の手順を出す。
- * バージョンの入力は、書き換えるまでは最後に起動したバージョンを出す。
+ * バージョンの入力は、書き換えるまでは最後に起動したバージョンを出す。それを読めるまでは、入力も起動もできないようにする（空の入力を
+ * 見てデフォルトで起動するつもりでも、読めたときに最後のバージョンに変わるため）。
  */
 export function ClusterControls({
   components,
-  sources,
+  clusterSources,
   startedLaunch,
 }: {
   components: readonly Component[];
-  sources: readonly ComponentSource[];
+  clusterSources: ClusterSources;
   startedLaunch?: LaunchChoice;
 }) {
   const { cluster } = useApi();
@@ -106,7 +108,11 @@ export function ClusterControls({
       setProgress(p);
     }
   });
-  const version = typed ?? lastStartedVersion(sources);
+  const loading = clusterSources.state === "loading";
+  const { sources, defaultVersion } =
+    clusterSources.state === "loaded" ? clusterSources : { sources: [], defaultVersion: "" };
+  const started = lastStartedVersion(sources);
+  const version = typed ?? started;
   const pins = typedPins ?? startedPins(sources);
   const launch = chosenLaunch ?? startedLaunch;
 
@@ -133,13 +139,27 @@ export function ClusterControls({
         </Title>
         <TextInput
           label="Kubernetes のバージョン"
-          description="起動するソースのタグ、ブランチ、コミットのどれかを書きます（例: v1.37.0）。空ならデフォルトのバージョンで起動します。etcd は、このバージョンの build/dependencies.yaml に書かれたバージョンになります。"
-          placeholder="空ならデフォルトのバージョン"
+          description="起動するソースのタグ、ブランチ、コミットのどれかを書きます（例: v1.37.0）。空なら、最後に起動したバージョンではなく、デフォルトのバージョンで起動します。etcd は、このバージョンの build/dependencies.yaml に書かれたバージョンになります。"
+          placeholder={
+            loading
+              ? "最後に起動したバージョンを読み込み中"
+              : `空ならデフォルトのバージョン${defaultVersion ? `（${defaultVersion}）` : ""}`
+          }
           value={version}
-          disabled={pending}
+          disabled={pending || loading}
           onChange={(e) => setTyped(e.currentTarget.value)}
           maw={480}
         />
+        <Text size="sm" aria-label="起動するバージョン">
+          {loading
+            ? "最後に起動したバージョンを読み込んでいます。読み込みが終わるまで、クラスタを起動できません。"
+            : describePlannedVersion({ version, pins }, { defaultVersion, started })}
+        </Text>
+        {clusterSources.state === "failed" ? (
+          <Alert color="neutral" aria-label="最後に起動したバージョン">
+            最後に起動したバージョンを読めませんでした: {clusterSources.message}
+          </Alert>
+        ) : null}
         <Text size="sm" c="dimmed">
           観測できる処理は、バージョンによって違います。起動したあと、
           <Anchor component={Link} to="/features" viewTransition inherit>
@@ -151,7 +171,7 @@ export function ClusterControls({
           components={components}
           sources={sources}
           pins={pins}
-          disabled={pending}
+          disabled={pending || loading}
           onChange={setTypedPins}
         />
         <PlannedVersionSkew version={version} pins={pins} />
@@ -168,7 +188,7 @@ export function ClusterControls({
             <Button
               key={op.label}
               {...op.look}
-              disabled={pending}
+              disabled={pending || (loading && op.confirm === true)}
               onClick={() => (op.confirm ? setConfirming(op) : run(op))}
             >
               {op.label}

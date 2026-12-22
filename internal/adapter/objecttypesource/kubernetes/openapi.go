@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/rest"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -18,15 +19,19 @@ import (
 const (
 	// openAPIRoot は、group と version ごとの OpenAPI v3 の文書の場所を返すパス。
 	openAPIRoot = "/openapi/v3"
-	// schemaRefPrefix は、文書の中の型を指す $ref の前置き。
-	schemaRefPrefix = "#/components/schemas/"
+	// openAPIV2Path は、すべての group と version を1つにまとめた OpenAPI v2 の文書を返すパス。/openapi/v3 がない古い
+	// kube-apiserver（v1.22 以前と、OpenAPIV3 がアルファの v1.23）で使う。
+	openAPIV2Path = "/openapi/v2"
+	// schemaRefPrefix と schemaRefPrefixV2 は、文書の中の型を指す $ref の前置き（OpenAPI v3 と v2）。
+	schemaRefPrefix   = "#/components/schemas/"
+	schemaRefPrefixV2 = "#/definitions/"
 	// maxSchemaDepth は、フィールドの木の深さの上限。型の参照の循環とは別に、入れ子の定義が深すぎる CRD を止める。
 	maxSchemaDepth = 32
 	// maxCachedDocuments は、覚えておく OpenAPI の文書の数の上限。超えたら覚え直す。
 	maxCachedDocuments = 128
 )
 
-// openAPIDocument は、OpenAPI v3 の文書のうち、型の定義だけ。
+// openAPIDocument は、OpenAPI v3 の文書のうち、型の定義だけ。OpenAPI v2 の文書も、型の定義をこの形に移して使う。
 type openAPIDocument struct {
 	Components struct {
 		Schemas map[string]*openAPISchema `json:"schemas"`
@@ -60,9 +65,14 @@ type openAPIDocuments struct {
 	docs map[string]*openAPIDocument
 }
 
-// get は、group と version（apps/v1、core は v1）の文書を返す。なければ domain.ErrNotFound を返す。
+// get は、group と version（apps/v1、core は v1）の型がある文書を返す。なければ domain.ErrNotFound を返す。クラスタに /openapi/v3 が
+// なければ（404）、/openapi/v2 の文書を返す。
+// 目次に文書の URL を書かない v1.23（OpenAPIV3 を有効にしたとき）でも同じ。
 func (o *openAPIDocuments) get(ctx context.Context, rc rest.Interface, gv string) (*openAPIDocument, error) {
 	raw, err := rc.Get().AbsPath(openAPIRoot).Do(ctx).Raw()
+	if apierrors.IsNotFound(err) || err == nil && listsPathsOnly(raw) {
+		return fetchDocumentV2(ctx, rc)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("kubernetes: get %s: %w", openAPIRoot, err)
 	}
@@ -79,6 +89,15 @@ func (o *openAPIDocuments) get(ctx context.Context, rc rest.Interface, gv string
 	}
 	o.store(rel, doc)
 	return doc, nil
+}
+
+// listsPathsOnly は、OpenAPI v3 の目次 raw が、パスの名前だけを並べた v1.23 の形（{"Paths":["apis/apps/v1"]}）であることを返す。文書の
+// URL を持つ形は v1.24 から（https://github.com/kubernetes/kubernetes/blob/v1.23.17/vendor/k8s.io/kube-openapi/pkg/handler3/handler.go#L96-L105）。
+func listsPathsOnly(raw []byte) bool {
+	var root struct {
+		Paths []string `json:"paths"`
+	}
+	return json.Unmarshal(raw, &root) == nil && root.Paths != nil
 }
 
 // documentURL は、OpenAPI v3 の目次 raw（openAPIRoot の応答）から、group と version gv の文書の URL（サーバーからの
@@ -126,6 +145,29 @@ func fetchDocument(ctx context.Context, rc rest.Interface, gv, rel string) (*ope
 	return doc, nil
 }
 
+// fetchDocumentV2 は、OpenAPI v2 の文書を読む。すべての group と version の型が入っている。v3 と違って URL に中身のハッシュがなく、
+// CRD を変えたことが分からないので、覚えずに毎回読む。
+func fetchDocumentV2(ctx context.Context, rc rest.Interface) (*openAPIDocument, error) {
+	raw, err := rc.Get().AbsPath(openAPIV2Path).SetHeader("Accept", "application/json").Do(ctx).Raw()
+	if err != nil {
+		return nil, fmt.Errorf("kubernetes: get %s (the cluster has no %s): %w", openAPIV2Path, openAPIRoot, err)
+	}
+	var v2 struct {
+		Definitions map[string]*openAPISchema `json:"definitions"`
+	}
+	if err := json.Unmarshal(raw, &v2); err != nil {
+		return nil, fmt.Errorf("kubernetes: parse %s: %w", openAPIV2Path, err)
+	}
+	doc := &openAPIDocument{}
+	doc.Components.Schemas = v2.Definitions
+	return doc, nil
+}
+
+// refName は、$ref が指す型の名前を返す。
+func refName(ref string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(ref, schemaRefPrefix), schemaRefPrefixV2)
+}
+
 // cached は、URL rel の文書を覚えていれば返す。
 func (o *openAPIDocuments) cached(rel string) (*openAPIDocument, bool) {
 	o.mu.Lock()
@@ -158,7 +200,7 @@ func (d *openAPIDocument) kindSchema(gvk domain.GroupVersionKind) (string, error
 			}
 		}
 	}
-	return "", fmt.Errorf("kubernetes: OpenAPI v3 has no schema of %s %s: %w", gvk.APIVersion(), gvk.Kind, domain.ErrNotFound)
+	return "", fmt.Errorf("kubernetes: OpenAPI has no schema of %s %s: %w", gvk.APIVersion(), gvk.Kind, domain.ErrNotFound)
 }
 
 // fieldTree は、型の定義 name からフィールドの木を作る。根の型は object にする。
@@ -191,11 +233,11 @@ func (d *openAPIDocument) field(name string, s *openAPISchema, required bool, an
 		if ref == "" && len(target.AllOf) == 1 {
 			ref = target.AllOf[0].Ref
 		}
-		next, ok := d.Components.Schemas[strings.TrimPrefix(ref, schemaRefPrefix)]
+		next, ok := d.Components.Schemas[refName(ref)]
 		if ref == "" || !ok {
 			break
 		}
-		typeName := strings.TrimPrefix(ref, schemaRefPrefix)
+		typeName := refName(ref)
 		if slices.Contains(ancestors, typeName) {
 			// 自分を含む型。型と説明だけを残し、その下は作らない。
 			f.Type = schemaType(next)

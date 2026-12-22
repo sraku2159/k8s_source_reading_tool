@@ -26,7 +26,7 @@ var (
 	Widget     = domain.GroupVersionKind{Group: "example.com", Version: "v1alpha1", Kind: "Widget"}
 )
 
-// FakeAPIServer は、テストのための小さな kube-apiserver。discovery（legacy の形）、OpenAPI v3、
+// FakeAPIServer は、テストのための小さな kube-apiserver。discovery（legacy の形）、OpenAPI v3 と v2、
 // 3つのリソースの作成、置き換え、削除、patch、apply だけに答える（patch と apply は fakepatch.go）。
 //
 //   - v1 ConfigMap（configmaps、namespace あり）
@@ -42,6 +42,8 @@ type FakeAPIServer struct {
 	objects map[string]map[string]any
 	rv      int
 	audits  []string
+	// withoutOpenAPIV3 なら、/openapi/v3 に 404 を返す。
+	withoutOpenAPIV3 bool
 	// overrideAuditID が空でなければ、応答の Audit-ID をこの値にする。
 	overrideAuditID string
 }
@@ -69,6 +71,13 @@ func NewFakeAPIServer(t *testing.T) *FakeAPIServer {
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.Close)
 	return s
+}
+
+// DisableOpenAPIV3 は、/openapi/v3 のない古い kube-apiserver（Kubernetes v1.22 以前）のように答えるようにする。
+func (s *FakeAPIServer) DisableOpenAPIV3() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.withoutOpenAPIV3 = true
 }
 
 // Kubeconfig は、このサーバーを指す kubeconfig を書いてパスを返す。
@@ -128,6 +137,7 @@ func (s *FakeAPIServer) serve(w http.ResponseWriter, r *http.Request) {
 	if s.overrideAuditID != "" {
 		audit = s.overrideAuditID
 	}
+	withoutV3 := s.withoutOpenAPIV3
 	s.mu.Unlock()
 	w.Header().Set("Audit-Id", audit)
 
@@ -141,6 +151,12 @@ func (s *FakeAPIServer) serve(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusOK, map[string]any{"kind": "APIGroupList", "apiVersion": "v1", "groups": []any{
 			apiGroup("apps", "v1"), apiGroup("example.com", "v1alpha1"),
 		}})
+		return
+	case path == "/openapi/v2":
+		WriteJSON(w, http.StatusOK, map[string]any{"swagger": "2.0", "definitions": openAPIV2Definitions()})
+		return
+	case withoutV3 && strings.HasPrefix(path, "/openapi/v3"):
+		notFound(w, path)
 		return
 	case path == "/openapi/v3":
 		WriteJSON(w, http.StatusOK, map[string]any{"paths": map[string]any{

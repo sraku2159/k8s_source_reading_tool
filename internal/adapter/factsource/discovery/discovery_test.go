@@ -41,6 +41,8 @@ func TestContract(t *testing.T) {
 				"api:v1":                   "componentstatuses configmaps",
 				"api:apps/v1":              "deployments", // deployments/status は入れない
 				"api:example.com/v1alpha1": "widgets",
+				"openapi:v3":               "",
+				"openapi:v2":               "",
 			},
 			Absent: []domain.FactKey{"api:coordination.k8s.io/v1", "api:v2"},
 		}
@@ -102,9 +104,24 @@ func TestFactsWhenTheConnectionBreaks(t *testing.T) {
 	}
 }
 
+// /openapi/v3 のない古い kube-apiserver では、v3 が「ない」、v2 が「ある」になる。
+func TestFactsWithoutOpenAPIV3(t *testing.T) {
+	srv := kubeclienttest.NewFakeAPIServer(t)
+	srv.DisableOpenAPIV3()
+	facts, err := newSource(t, srv.Kubeconfig(t)).Facts(t.Context(), domain.FactTarget{}, []domain.FactKey{"openapi:v3", "openapi:v2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, want := range map[domain.FactKey]domain.FactState{"openapi:v3": domain.FactAbsent, "openapi:v2": domain.FactPresent} {
+		if state, detail := facts.State(k); state != want {
+			t.Errorf("%s = %s %q, want %s", k, state, detail, want)
+		}
+	}
+}
+
 func TestFactsBadKeys(t *testing.T) {
 	s, _ := serverSource(t, http.NotFound)
-	keys := []domain.FactKey{"api:/v1", "api:apps/", "api:apps/v1/deployments", "api:apps", "api:coordination.k8s.io"}
+	keys := []domain.FactKey{"api:/v1", "api:apps/", "api:apps/v1/deployments", "api:apps", "api:coordination.k8s.io", "openapi:v1", "openapi:"}
 	facts, err := s.Facts(t.Context(), domain.FactTarget{}, keys)
 	if err != nil {
 		t.Fatal(err)

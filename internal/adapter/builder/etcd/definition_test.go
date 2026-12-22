@@ -26,6 +26,7 @@ func TestLoadDefinitionRejectsInvalidFiles(t *testing.T) {
 		"absolute dir":            layoutOf(variable + ", dir: /server"),
 		"no variable":             layoutOf("dir: server"),
 		"variable without a name": layoutOf("gitShaVariable: version"),
+		"unknown modules":         layoutOf(variable + ", modules: readonly"),
 		"more linker flags":       layoutOf("gitShaVariable: 'a.B=1 -extld=x a.C'"),
 	} {
 		if _, err := etcd.LoadDefinition([]byte(body)); err == nil {

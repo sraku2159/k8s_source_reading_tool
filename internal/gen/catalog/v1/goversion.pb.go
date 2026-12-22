@@ -82,6 +82,7 @@ type GoVersionFile struct {
 	//   plain            バージョンだけを書いたファイル。
 	//   cross-image-tag  kube-cross のイメージのタグ（例: v1.23.0-go1.17.3-bullseye.0、v1.16.6-1）。
 	//   gomod            go.mod の go と toolchain の行のうち、新しいほう。
+	//   makefile         Makefile の変数 GO_VERSION のデフォルト（例: GO_VERSION ?= 1.12.9）。
 	Format        string `protobuf:"bytes,2,opt,name=format,proto3" json:"format,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
