@@ -1,4 +1,4 @@
-//go:build linux && (delve_v1_26 || delve_v1_27)
+//go:build linux && (delve_v1_26 || delve_v1_27 || delve_old)
 
 // CoreOpener を本物の Delve で確かめる。動かし方は contract_delve_test.go と同じ。加えて gcore（gdb に含まれる）が要る。
 package delve_test

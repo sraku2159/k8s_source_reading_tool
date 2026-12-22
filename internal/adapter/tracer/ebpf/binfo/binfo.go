@@ -269,6 +269,7 @@ func (b *Binary) siteStart(e *dwarf.Entry) (uint64, bool) {
 
 // Funcs は、関数のシンボルの名前に当たる本体を返す。name に型引数を書いた総称関数（例: pkg.(*T[...]).F や
 // pkg.(*T[string]).F）は、型引数を除いた名前が同じ本体をすべて返す（shape ごとに本体が分かれるため）。
+// vendor の下のパッケージの名前が頭の付いた形のバイナリでは、頭を除いた名前が同じ本体を返す（unvendored）。
 // 最適化したビルドで、ほかの箇所に埋め込まれた関数の埋め込まれていない本体も含める。本体がないとき（すべて
 // 埋め込まれたときを含む）は ErrNotFound を包んだ誤りを返す。埋め込まれた箇所は InlinedSites で引く。
 func (b *Binary) Funcs(name string) ([]*Func, error) {
@@ -278,7 +279,7 @@ func (b *Binary) Funcs(name string) ([]*Func, error) {
 	want := StripTypeArgs(name)
 	var out []*Func
 	for n, fs := range b.funcs {
-		if strings.Contains(n, "[") && StripTypeArgs(n) == want {
+		if short := unvendored(n); (short != n || strings.Contains(n, "[")) && StripTypeArgs(short) == want {
 			out = append(out, fs...)
 		}
 	}
@@ -290,7 +291,7 @@ func (b *Binary) Funcs(name string) ([]*Func, error) {
 }
 
 // InlinedSites は、関数が呼び出し側に埋め込まれた箇所を番地の順に返す。-N -l のビルドでは、ふつう空になる。
-// 型引数のある関数は Funcs と同じく型引数を除いた名前で引く。
+// 型引数のある関数と vendor の下の関数は、Funcs と同じく、型引数と頭を除いた名前で引く。
 func (b *Binary) InlinedSites(name string) []InlinedSite {
 	if ss := b.inlined[name]; len(ss) > 0 {
 		return append([]InlinedSite(nil), ss...)
@@ -298,12 +299,28 @@ func (b *Binary) InlinedSites(name string) []InlinedSite {
 	want := StripTypeArgs(name)
 	var out []InlinedSite
 	for n, ss := range b.inlined {
-		if StripTypeArgs(n) == want {
+		if StripTypeArgs(unvendored(n)) == want {
 			out = append(out, ss...)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].PC < out[j].PC })
 	return out
+}
+
+// unvendored は、関数のシンボルの名前から、vendor の下のパッケージのパスに付く頭（<vendor のある所>/vendor/）を除く。
+// Go は、GOPATH の形のビルドで、vendor の下のパッケージのパスをディレクトリのとおりに書く。Kubernetes の v1.24 以前
+// （k8s.io/kubernetes/vendor/k8s.io/client-go/...）と etcd の 3.3（github.com/coreos/etcd/cmd/vendor/...）がこの形。
+// 標準ライブラリの中の vendor（頭に / のない vendor/golang.org/x/...）は除かない。純粋な関数。
+func unvendored(name string) string {
+	pkg := name
+	if i := strings.IndexAny(name, "(["); i >= 0 {
+		pkg = name[:i]
+	}
+	const dir = "/vendor/"
+	if i := strings.LastIndex(pkg, dir); i >= 0 {
+		return name[i+len(dir):]
+	}
+	return name
 }
 
 // StripTypeArgs は、関数のシンボルの名前から角括弧で囲んだ型引数を除く（pkg.(*T[go.shape.string]).F → pkg.(*T).F）。

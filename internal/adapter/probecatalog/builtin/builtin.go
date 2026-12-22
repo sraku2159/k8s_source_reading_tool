@@ -9,13 +9,18 @@
 // 読んで確かめ、置けるものだけを返す（#783、#786）。バージョンによっては、関数や処理そのものがない（消えた、名前が
 // 変わった、書き直された）ので、近い行や別の関数に付けず、置けなかった定義と理由を UnplacedFor で返す。
 //   - 関数の入口と戻り: 関数の宣言がパッケージにあり、式が読む変数が見えること。コンパイラが作る関数（probes.yaml の
-//     generated）は確かめない。
+//     generated）は、requires の型だけを確かめる。
 //   - 関数の中の行: 行番号ではなく、関数の本体の中のコードの並び（probes.yaml の anchor）で持ち、ちょうど1つの行が
 //     見つかり、式が読む変数がその行で見えるときだけ、その行で返す。
 //
+// 同じ処理をする関数でも、名前、引数、型はバージョンで違うことがある。定義は、古いバージョンでの書き方（probes.yaml の
+// variants）も持ち、順に確かめて最初に置けた書き方で返す（#801）。どの書き方で置くかは、バージョンの番号ではなく、
+// 参照先のソースにあるもので決まる（docs/decisions/0035-version-differences.md）。
+//
 // コミットのない参照先（まだビルドしていない）、作業ツリーに書きかけの変更がある参照先（ビルドした中身とコミットの
-// 中身がずれうる）、ソースを読めない参照先では、関数の入口と戻りの定義は確かめずに返し、行の定義は返さない。
-// どのバージョンの組み込みの定義も置けることは sourcecheck_test.go（build tag sourcecheck）で確かめる。
+// 中身がずれうる）、ソースを読めない参照先では、関数の入口と戻りの定義は確かめずに新しいバージョンの書き方で返し、行の
+// 定義は返さない。
+// どのバージョンでどの定義が置けるかは sourcecheck_test.go（build tag sourcecheck）で確かめる。
 //
 // 取り出す値の名前（domain.Extraction.Name）は、関連付けのルール（correlationrule/builtin、#32）との約束。
 // 同じ意味の値には、コンポーネントをまたいで同じ名前を使う（uid、namespace、name、resourceVersion、key、revision など）。
@@ -93,9 +98,16 @@ type definition struct {
 	pkg, recv, fn string
 	// anchor は、行の定義の行を探す手がかり。
 	anchor lineAnchor
-	// generated は、関数がコンパイラの作るもので、ソースでは確かめないこと。
+	// generated は、関数がコンパイラの作るもので、ソースでは requires だけを確かめること。
 	generated bool
+	// requires は、この書き方で置くために、参照先のソースにあるべき型。
+	requires []requirement
+	// variants は、別のバージョンでの書き方。ID、コンポーネント、観測する位置の種類は同じで、variants は持たない。
+	variants []definition
 }
+
+// requirement は、参照先のソースにあるべき構造体 typ と、それが直接持つ項目 field。
+type requirement struct{ pkg, typ, field string }
 
 // exprs は、定義の条件と取り出す式。
 func (d definition) exprs() []string {
@@ -117,10 +129,11 @@ type placedKey struct {
 	id     domain.ProbeID
 }
 
-// placement は、定義を確かめた結果。err が nil なら probe を返す。lasting は、err がコミットの中身によるもので、
-// 確かめ直しても変わらないこと（読めなかっただけなら false）。
+// placement は、定義を確かめた結果。err が nil なら probe を返し、nil でなければ def を置けなかった。lasting は、err が
+// コミットの中身によるもので、確かめ直しても変わらないこと（読めなかっただけなら false）。
 type placement struct {
 	probe   domain.Probe
+	def     definition
 	err     error
 	lasting bool
 }
@@ -173,11 +186,10 @@ func (c *Catalog) ProbesFor(ctx context.Context, component domain.ComponentName,
 
 // UnplacedFor は port.ProbeCatalog を満たす。ProbesFor が返さない定義を、理由と一緒に probes.yaml の順に返す。
 func (c *Catalog) UnplacedFor(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]domain.UnplacedProbe, error) {
-	defs := c.defs[component]
 	var out []domain.UnplacedProbe
-	for i, pl := range c.placeAll(ctx, component, src) {
+	for _, pl := range c.placeAll(ctx, component, src) {
 		if pl.err != nil && !errors.Is(pl.err, errUnbuilt) {
-			out = append(out, unplacedOf(defs[i], pl.err))
+			out = append(out, unplacedOf(pl.def, pl.err))
 		}
 	}
 	return out, nil
@@ -201,9 +213,9 @@ func (c *Catalog) placeAll(ctx context.Context, component domain.ComponentName, 
 			if d.point == domain.ProbeLine {
 				// コミットのない参照先（まだビルドしていない）では、置けなかったと知らせない。
 				if reason != "" {
-					out[i] = placement{err: uncheckedError{reason: reason}}
+					out[i] = placement{def: d, err: uncheckedError{reason: reason}}
 				} else {
-					out[i] = placement{err: errUnbuilt}
+					out[i] = placement{def: d, err: errUnbuilt}
 				}
 				continue
 			}
@@ -246,23 +258,66 @@ func (c *Catalog) uncheckable(ctx context.Context, src domain.ResolvedSource) (d
 	return "", false
 }
 
-// place は、d を r のソースで確かめる。
+// place は、d を r のソースで確かめる。d の書き方で置けなければ variants を順に確かめ、最初に置けた書き方の結果を返す。
+// どの書き方でも置けなければ、いちばん先まで確かめられた書き方（同じなら前のもの）の結果を返す。読めなかったときは、
+// 前の書き方を飛ばしてあとの書き方で置くことがないよう、そこで止める。
 func place(ctx context.Context, r *sourceReader, d definition) placement {
+	best := placeOne(ctx, r, d)
+	for _, v := range d.variants {
+		if best.err == nil || !best.lasting {
+			return best
+		}
+		pl := placeOne(ctx, r, v)
+		if pl.err == nil || !pl.lasting || progress(pl.err) > progress(best.err) {
+			best = pl
+		}
+	}
+	return best
+}
+
+// progress は、置けなかった誤り err が、どこまで確かめたあとのものか。関数がない、関数はあるが行がない、それより先の順に
+// 大きい。純粋な関数。
+func progress(err error) int {
+	switch {
+	case errors.Is(err, errFuncNotFound), errors.Is(err, domain.ErrNotFound):
+		return 0
+	case errors.Is(err, errAnchorNotFound):
+		return 1
+	default:
+		return 2
+	}
+}
+
+// placeOne は、d の書き方だけを r のソースで確かめる。
+func placeOne(ctx context.Context, r *sourceReader, d definition) placement {
+	for _, q := range d.requires {
+		if err := r.checkField(ctx, q); err != nil {
+			return failed(d, err)
+		}
+	}
 	if d.generated {
 		return placement{probe: d.probe, lasting: true}
 	}
 	if d.point == domain.ProbeLine {
 		return placeLine(ctx, r, d)
 	}
-	_, fd, err := r.funcInPackage(ctx, d.pkg, d.recv, d.fn)
+	fd, err := r.funcInPackage(ctx, d.pkg, d.recv, d.fn)
 	if err != nil {
 		return failed(d, err)
 	}
 	return checkVariables(d, d.probe, visibleAtEntry(fd, d.point == domain.ProbeReturn))
 }
 
-// placeLine は、行の定義 d の行を、d のファイルの関数の本体から探す。
+// placeLine は、行の定義 d の行を、d のファイルの関数の本体から探す。ファイルが d の関数のパッケージのものでなければ、
+// 関数がないとする（etcd の 3.4 と 3.3 は、ファイルの場所が同じでパッケージのパスが違う）。
 func placeLine(ctx context.Context, r *sourceReader, d definition) placement {
+	dirs, err := r.packageDirs(ctx, d.pkg)
+	if err != nil {
+		return failed(d, err)
+	}
+	if !slices.Contains(dirs, path.Dir(d.probe.File)) {
+		return failed(d, fmt.Errorf("%s is not in package %s: %w", d.probe.File, d.pkg, errFuncNotFound))
+	}
 	f, err := r.parse(ctx, d.probe.File)
 	if err != nil {
 		return failed(d, err)
@@ -295,7 +350,7 @@ func checkVariables(d definition, p domain.Probe, visible []string) placement {
 // failed は、d を err で置けなかった結果にする。読めなかっただけ（unreadableError）なら lasting を false にする。
 func failed(d definition, err error) placement {
 	var u unreadableError
-	return placement{err: fmt.Errorf("probe %q: %w", d.probe.ID, err), lasting: !errors.As(err, &u)}
+	return placement{def: d, err: fmt.Errorf("probe %q: %w", d.probe.ID, err), lasting: !errors.As(err, &u)}
 }
 
 // unplacedOf は、定義を確かめたときの誤り err を、置けなかった理由に直す。純粋な関数。
@@ -351,6 +406,9 @@ type sourceReader struct {
 	src   domain.ResolvedSource
 	read  map[string]parsedOrErr
 	dirs  map[string][]string
+	// mod は、リポジトリの直下の go.mod のモジュールのパス（go.mod がなければ空）。modRead は、もう読んだこと。
+	mod     string
+	modRead bool
 }
 
 type parsedOrErr struct {
@@ -405,29 +463,82 @@ func (r *sourceReader) goFiles(ctx context.Context, dir string) ([]string, error
 	return files, nil
 }
 
-// funcInPackage は、パッケージ pkg のテストでない Go のファイルから、関数の宣言を探す。パッケージのディレクトリが
-// ないとき、どのファイルにも宣言がないときは errFuncNotFound を包んで返す。
-func (r *sourceReader) funcInPackage(ctx context.Context, pkg, recv, fn string) (parsedFile, *ast.FuncDecl, error) {
-	for _, dir := range packageDirs(pkg) {
+// packageDirs は、パッケージ pkg の、参照先の中のディレクトリの候補を返す。リポジトリの直下が1つのモジュールの etcd
+// （3.4 以前）のパッケージは、直下の go.mod が合うときだけ候補にする。
+func (r *sourceReader) packageDirs(ctx context.Context, pkg string) ([]string, error) {
+	m, dir, ok := rootModuleDir(pkg)
+	if !ok {
+		return packageDirs(pkg), nil
+	}
+	if !r.modRead {
+		b, err := r.files.ReadFile(ctx, r.src, "go.mod")
+		if err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return nil, readErr("read go.mod", err)
+		}
+		r.modRead, r.mod = true, modulePath(b)
+	}
+	if r.mod != m.goMod {
+		return nil, nil
+	}
+	return []string{dir}, nil
+}
+
+// eachFile は、パッケージ pkg のテストでない Go のファイルを順に解析し、visit が true を返したところで終わる。候補の
+// ディレクトリのうち、参照先にある最初のものを読む。終わりまで true が返らなければ（ディレクトリがないときも）false を返す。
+func (r *sourceReader) eachFile(ctx context.Context, pkg string, visit func(parsedFile) bool) (bool, error) {
+	dirs, err := r.packageDirs(ctx, pkg)
+	if err != nil {
+		return false, err
+	}
+	for _, dir := range dirs {
 		files, err := r.goFiles(ctx, dir)
 		if errors.Is(err, domain.ErrNotFound) {
 			continue
 		}
 		if err != nil {
-			return parsedFile{}, nil, err
+			return false, err
 		}
 		for _, file := range files {
 			f, err := r.parse(ctx, file)
 			if err != nil {
-				return parsedFile{}, nil, err
+				return false, err
 			}
-			if fd, ok := f.funcIn(recv, fn); ok {
-				return f, fd, nil
+			if visit(f) {
+				return true, nil
 			}
 		}
-		return parsedFile{}, nil, fmt.Errorf("%s in %s: %w", fn, dir, errFuncNotFound)
+		return false, nil
 	}
-	return parsedFile{}, nil, fmt.Errorf("package %s: %w", pkg, errFuncNotFound)
+	return false, nil
+}
+
+// funcInPackage は、パッケージ pkg から、関数の宣言を探す。なければ errFuncNotFound を包んで返す。
+func (r *sourceReader) funcInPackage(ctx context.Context, pkg, recv, fn string) (*ast.FuncDecl, error) {
+	var fd *ast.FuncDecl
+	ok, err := r.eachFile(ctx, pkg, func(f parsedFile) (found bool) {
+		fd, found = f.funcIn(recv, fn)
+		return found
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf("%s in package %s: %w", fn, pkg, errFuncNotFound)
+	}
+	return fd, nil
+}
+
+// checkField は、参照先に q の構造体があり、q の項目を直接持つことを確かめる。なければ、この書き方の関数は参照先にない
+// ので、errFuncNotFound を包んで返す。
+func (r *sourceReader) checkField(ctx context.Context, q requirement) error {
+	ok, err := r.eachFile(ctx, q.pkg, func(f parsedFile) bool { return f.hasField(q.typ, q.field) })
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("no struct %s with a field %s in package %s: %w", q.typ, q.field, q.pkg, errFuncNotFound)
+	}
+	return nil
 }
 
 // copyProbe は、呼び出し側が書き換えても定義が変わらないように、Extract まで写す。

@@ -9,13 +9,25 @@
 #
 # 定義は、参照先のコミットのソースで確かめ、置けるものだけを返す（builtin.go のパッケージの doc、#783、#786）。
 # 関数の入口と戻りは、関数の宣言がパッケージにあり、式が読む変数が見えるとき。generated の定義はコンパイラが作る関数で、
-# ソースに宣言がないので確かめない。関数の中の行（anchor のある定義）は、行番号を持たず、function の本体の中で、at を
-# 含み、前の行が before を含む行（before が空なら at だけ）がちょうど1つあり、式が読む変数がその行で見えるとき、その行で
-# 返す。置けない定義は、近い行や別の関数に付けず、理由と一緒に UnplacedFor で返す。
-# sourcecheck_test.go（build tag sourcecheck）で確かめたこと: Kubernetes v1.36.0・v1.37.0 と etcd v3.6.8・v3.7.0 では
-# すべての定義が置ける。Kubernetes v1.35.0 と etcd v3.6.6 では、行の定義はすべて置けるが、kcm-consistency-wrote-at、
-# scheduler-schedule-one、scheduler-run-binding-cycle、kube-proxy-nftables-endpoint-dnats（関数がない）と
-# scheduler-assume（引数の名前が違う）は置けない。
+# ソースに宣言がないので、requires の型だけを確かめる。関数の中の行（anchor のある定義）は、行番号を持たず、function の
+# 本体の中で、at を含み、前の行が before を含む行（before が空なら at だけ）がちょうど1つあり、式が読む変数がその行で
+# 見えるとき、その行で返す。置けない定義は、近い行や別の関数に付けず、理由と一緒に UnplacedFor で返す。
+#
+# variants は、同じ処理をする関数の名前、引数、型が違う、古いバージョンでの書き方（#801）。上から順に確かめ、最初に置けた
+# 書き方で返す。名前が似ていても、することが違う関数は書かない。たとえば次のものは、古いバージョンでは置かない。
+#   - scheduler-schedule-one、scheduler-run-binding-cycle、scheduler-scheduling-cycle、scheduler-binding-cycle:
+#     この処理は関数に分かれておらず、ScheduleOne（scheduleOne）の本体と、その中の関数リテラルに書いてある。
+#   - kube-proxy-nftables-endpoint-dnats: v1.35 以前の writeServiceToEndpointRules は、DNAT でなく、endpoint ごとの chain
+#     への goto を書く（v1.36 の writeServiceToEndpointJumps と同じ）。
+#   - apiserver-etcd-write、apiserver-etcd-delete: v1.31 以前は、etcd のクライアントに OptimisticPut と OptimisticDelete が
+#     なく、store の Create、GuaranteedUpdate、conditionalDelete がそれぞれ Txn を組み立てる。
+#   - kcm-replicaset-add-event: v1.16 以前は、追加の handler が、ほかの処理も呼ぶ enqueueReplicaSet。
+#   - kube-proxy-iptables-endpoint-rules: v1.22 以前は、syncProxyRules の本体に書いてある。
+# requires は、引数の名前が同じで型だけが違うバージョンを見分けるために書く。
+# sourcecheck_test.go（build tag sourcecheck）で、v1.15.0 から v1.37.0 までのマイナーバージョンと etcd 3.3〜3.6 のソースで、
+# どの定義が置けるかを確かめた（置けないものは missingUntil）。古い書き方の式は、v1.30.0・v1.25.0・v1.20.0・v1.15.0 と
+# etcd v3.5.21・v3.4.13・v3.3.10 をビルドしたバイナリの DWARF で、読む手順に翻訳できることを確かめた。v1.26.0 と v1.23.0 の
+# kube-scheduler と kube-proxy、v1.17.0 の kube-scheduler でも確かめた。
 #
 # 取り出す値の名前（extract の name）は、関連付けのルール（correlationrule/builtin の rules.yaml）との約束。同じ意味の値には、
 # コンポーネントをまたいで同じ名前を使う（uid、namespace、name、resourceVersion、key、revision など）。
@@ -23,7 +35,7 @@
 # description は、そのステップで何が起きるかの説明（2〜3文）。トレースからサブゴールを下書きするとき、そのステップから
 # 始まるサブゴールの説明に使う（docs/decisions/0023-goal-driven-reading.md の 1）。
 #
-# 詳しく記録する関数は利用者が UI で選ぶ（要件の「詳しく記録する関数を UI で指定できます」）ので、どの定義も既定はステップだけ。
+# 詳しく記録する関数は利用者が UI で選ぶ（要件の「詳しく記録する関数を UI で指定できます」）ので、どの定義もデフォルトはステップだけ。
 #
 # 定義の順は ProbesFor が返す順なので、変えない。
 
@@ -48,6 +60,14 @@ probes:
     description: "controller が、処理するオブジェクトのキー（namespace/name）を workqueue に積む。informer のイベントの handler などから呼ばれる。積んだキーは、空いている worker が取り出して sync する。"
     extract:
       - {name: key, expr: item}
+    requires: [{type: k8s.io/client-go/util/workqueue.delayingType, field: TypedInterface}]
+    variants:
+      # v1.30 以前は型引数がなく、キーは interface{}。文字列でないキーの workqueue は、Typed[string] と同じく観測しない。
+      - function: "k8s.io/client-go/util/workqueue.(*delayingType).Add"
+        requires: [{type: k8s.io/client-go/util/workqueue.delayingType, field: Interface}]
+        condition: "len(item.(string)) > 0"
+        extract:
+          - {name: key, expr: item.(string)}
   - id: kcm-deployment-sync
     component: kube-controller-manager
     function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment"
@@ -67,11 +87,16 @@ probes:
     component: kube-controller-manager
     function: k8s.io/kubernetes/pkg/controller.RealPodControl.createPods
     stepKind: pod-create
-    description: "controller が Pod のテンプレートから Pod を作り、kube-apiserver に作成を送る。ownerReferences には、持ち主（ReplicaSet など）がすでに入っている。"
+    description: "controller が Pod のテンプレートから Pod を作り、kube-apiserver に作成を送る。作る Pod の ownerReferences には、持ち主（ReplicaSet など）が入る。"
     extract:
       - {name: namespace, expr: namespace}
       - {name: generateName, expr: pod.ObjectMeta.GenerateName}
       - {name: ownerUID, expr: "pod.ObjectMeta.OwnerReferences[0].UID"}
+    variants:
+      # v1.21 以前は、Pod のテンプレートを受け取り、この関数の中で Pod を作る。入口には Pod がないので、generateName は読めない。
+      - extract:
+          - {name: namespace, expr: namespace}
+          - {name: ownerUID, expr: controllerRef.UID}
   # controller が書き込んだ resourceVersion を覚える関数。書き込みの応答の resourceVersion が分かる。
   - id: kcm-consistency-wrote-at
     component: kube-controller-manager
@@ -90,13 +115,21 @@ probes:
     component: kube-scheduler
     function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).addPodToSchedulingQueue"
     stepKind: scheduler-queue-add
-    description: "kube-scheduler が、informer で知ったノードの決まっていない Pod を scheduling queue に積む。積んだ Pod は、scheduleOnePod が1つずつ取り出す。"
+    description: "kube-scheduler が、informer で知ったノードの決まっていない Pod を scheduling queue に積む。積んだ Pod は、1つずつ取り出してノードを割り当てる。"
     extract:
       - {name: uid, expr: pod.ObjectMeta.UID}
       - {name: namespace, expr: pod.ObjectMeta.Namespace}
       - {name: name, expr: pod.ObjectMeta.Name}
       - {name: resourceVersion, expr: pod.ObjectMeta.ResourceVersion}
       - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+    variants:
+      # v1.34 以前は、informer の handler として Pod を interface{} で受け取る。
+      - extract:
+          - {name: uid, expr: obj.(*v1.Pod).ObjectMeta.UID}
+          - {name: namespace, expr: obj.(*v1.Pod).ObjectMeta.Namespace}
+          - {name: name, expr: obj.(*v1.Pod).ObjectMeta.Name}
+          - {name: resourceVersion, expr: obj.(*v1.Pod).ObjectMeta.ResourceVersion}
+          - {name: parentGoroutine, expr: runtime.curg.parentGoid}
   - id: scheduler-schedule-one
     component: kube-scheduler
     function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).scheduleOnePod"
@@ -128,6 +161,13 @@ probes:
       - {name: name, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.Name}
       - {name: node, expr: host}
       - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+    variants:
+      # v1.35 以前は Pod を受け取る。
+      - extract:
+          - {name: uid, expr: assumed.ObjectMeta.UID}
+          - {name: name, expr: assumed.ObjectMeta.Name}
+          - {name: node, expr: host}
+          - {name: parentGoroutine, expr: runtime.curg.parentGoid}
   - id: scheduler-scheduling-failure
     component: kube-scheduler
     function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).handleSchedulingFailure"
@@ -140,6 +180,34 @@ probes:
       - {name: attempts, expr: podInfo.Attempts}
       - {name: code, expr: status.code}
       - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+    variants:
+      # v1.24〜v1.26。失敗の理由を status でなく error で受け取るので、code は読めない。
+      - extract: &failureOfQueuedPod
+          - {name: uid, expr: podInfo.PodInfo.Pod.ObjectMeta.UID}
+          - {name: name, expr: podInfo.PodInfo.Pod.ObjectMeta.Name}
+          - {name: resourceVersion, expr: podInfo.PodInfo.Pod.ObjectMeta.ResourceVersion}
+          - {name: attempts, expr: podInfo.Attempts}
+          - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+      # v1.23 以前の名前は recordSchedulingFailure。呼ばれる所（scheduleOne が失敗したところ）も、することも同じ
+      # （v1.23.0 pkg/scheduler/scheduler.go:302、v1.24.0 pkg/scheduler/schedule_one.go:812）。
+      - function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).recordSchedulingFailure"
+        requires: [{type: k8s.io/kubernetes/pkg/scheduler/framework.QueuedPodInfo, field: PodInfo}]
+        extract: *failureOfQueuedPod
+      # v1.17〜v1.20。podInfo が Pod を直接持つ。
+      - function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).recordSchedulingFailure"
+        extract:
+          - {name: uid, expr: podInfo.Pod.ObjectMeta.UID}
+          - {name: name, expr: podInfo.Pod.ObjectMeta.Name}
+          - {name: resourceVersion, expr: podInfo.Pod.ObjectMeta.ResourceVersion}
+          - {name: attempts, expr: podInfo.Attempts}
+          - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+      # v1.16 以前。Pod を受け取るので、attempts は読めない。
+      - function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).recordSchedulingFailure"
+        extract:
+          - {name: uid, expr: pod.ObjectMeta.UID}
+          - {name: name, expr: pod.ObjectMeta.Name}
+          - {name: resourceVersion, expr: pod.ObjectMeta.ResourceVersion}
+          - {name: parentGoroutine, expr: runtime.curg.parentGoid}
   - id: scheduler-run-binding-cycle
     component: kube-scheduler
     function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).runBindingCycle"
@@ -169,11 +237,18 @@ probes:
       - {name: name, expr: assumed.ObjectMeta.Name}
       - {name: node, expr: targetNode}
       - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+    variants:
+      # v1.15 は、割り当てる Node を Binding で受け取る。
+      - extract:
+          - {name: uid, expr: assumed.ObjectMeta.UID}
+          - {name: name, expr: assumed.ObjectMeta.Name}
+          - {name: node, expr: b.Target.Name}
+          - {name: parentGoroutine, expr: runtime.curg.parentGoid}
   - id: scheduler-binder-bind
     component: kube-scheduler
     function: k8s.io/kubernetes/pkg/scheduler/framework/plugins/defaultbinder.DefaultBinder.Bind
     stepKind: scheduler-binder-bind
-    description: "DefaultBinder が、Pod の binding サブリソースを kube-apiserver に作る。kube-apiserver はこれを受けて Pod の spec.nodeName を書く。"
+    description: "kube-scheduler のデフォルトの bind の処理が、Pod の binding サブリソースを kube-apiserver に作る。kube-apiserver はこれを受けて Pod の spec.nodeName を書く。"
     extract:
       - {name: uid, expr: p.ObjectMeta.UID}
       - {name: namespace, expr: p.ObjectMeta.Namespace}
@@ -181,6 +256,18 @@ probes:
       - {name: resourceVersion, expr: p.ObjectMeta.ResourceVersion}
       - {name: node, expr: nodeName}
       - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+    variants:
+      # v1.17 以前は DefaultBinder のプラグインがなく、kube-scheduler の binder が同じ binding を作る（v1.17.0
+      # pkg/scheduler/factory.go:518）。受け取る Binding には Pod の resourceVersion がない。
+      - function: "k8s.io/kubernetes/pkg/scheduler.(*binder).Bind"
+        extract: &bindingToCreate
+          - {name: uid, expr: binding.ObjectMeta.UID}
+          - {name: namespace, expr: binding.ObjectMeta.Namespace}
+          - {name: name, expr: binding.ObjectMeta.Name}
+          - {name: node, expr: binding.Target.Name}
+          - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+      - function: "k8s.io/kubernetes/pkg/scheduler/factory.(*binder).Bind" # v1.16 以前
+        extract: *bindingToCreate
   # kube-apiserver と etcd: 0009 の案A と C3（docs/experiments/0009-apiserver-etcd-correlation.md）。
   # 書き込み。kube-apiserver の書き込みはどれもこの関数を通る（0009）。戻り値に名前があるので、戻りで resp を読める。
   # 戻りは関数の単位なので、バージョンによらない。
@@ -215,6 +302,9 @@ probes:
     description: "etcd が、kube-apiserver から Txn（キーの ModRevision を比べて書く）を受け取る。Raft で合意してから、MVCC の store に保存する。"
     extract:
       - {name: key, expr: "string(r.Compare[0].Key)"}
+    variants: # etcd 3.4、3.3
+      - function: "go.etcd.io/etcd/etcdserver.(*EtcdServer).Txn"
+      - function: "github.com/coreos/etcd/etcdserver.(*EtcdServer).Txn"
   # 保存。入口ではまだ書いていないが、書き込む revision は beginRev+1 に決まっている（0009）。
   - id: etcd-mvcc-put
     component: etcd
@@ -224,6 +314,10 @@ probes:
     extract:
       - {name: key, expr: "string(key)"}
       - {name: revision, expr: "tw.beginRev+1"}
+    variants: # etcd 3.5、3.4、3.3
+      - function: "go.etcd.io/etcd/server/v3/mvcc.(*storeTxnWrite).put"
+      - function: "go.etcd.io/etcd/mvcc.(*storeTxnWrite).put"
+      - function: "github.com/coreos/etcd/mvcc.(*storeTxnWrite).put"
   # kube-proxy: Service へのアクセスを、転送のルールを書いた処理につなぐ（docs/decisions/0030-service-access-events.md、
   # docs/experiments/0025-service-access.md の「ルールを書いた kube-proxy の処理へつなぐ」）。kube-proxy のモード
   # （--proxy-mode）は設定の画面で選べるので、両方のモードの関数に置く。動くのは選んだモードの関数だけ。
@@ -257,6 +351,51 @@ probes:
       - {name: clusterIP15, expr: "svcInfo.(*iptables.servicePortInfo).BaseServicePortInfo.clusterIP[15]"}
       - {name: port, expr: "svcInfo.(*iptables.servicePortInfo).BaseServicePortInfo.port"}
       - {name: protocol, expr: "svcInfo.(*iptables.servicePortInfo).BaseServicePortInfo.protocol"}
+    variants:
+      # v1.27 以前は natRules を受け取らず、Proxier の natRules にいつも書く（v1.27.0 pkg/proxy/iptables/proxier.go:1643）。
+      # 同期のたびに書き直すので、行数は見ない。endpoint のない Service でも呼ぶバージョン（v1.24.0 の 1350 行）があり、
+      # そのときは何も書かないので、endpoint があるときだけ観測する。
+      - condition: len(endpoints) > 0
+        requires: [{type: k8s.io/kubernetes/pkg/proxy/iptables.servicePortInfo, field: BaseServicePortInfo}]
+      - condition: len(endpoints) > 0 # v1.25
+        requires: [{type: k8s.io/kubernetes/pkg/proxy/iptables.servicePortInfo, field: BaseServiceInfo}]
+        extract:
+          - {name: servicePort, expr: svcPortNameString}
+          - {name: chain, expr: svcChain}
+          - {name: clusterIPLen, expr: "len(svcInfo.(*iptables.servicePortInfo).BaseServiceInfo.clusterIP)"}
+          - {name: clusterIP0, expr: "svcInfo.(*iptables.servicePortInfo).BaseServiceInfo.clusterIP[0]"}
+          - {name: clusterIP1, expr: "svcInfo.(*iptables.servicePortInfo).BaseServiceInfo.clusterIP[1]"}
+          - {name: clusterIP2, expr: "svcInfo.(*iptables.servicePortInfo).BaseServiceInfo.clusterIP[2]"}
+          - {name: clusterIP3, expr: "svcInfo.(*iptables.servicePortInfo).BaseServiceInfo.clusterIP[3]"}
+          - {name: clusterIP10, expr: "svcInfo.(*iptables.servicePortInfo).BaseServiceInfo.clusterIP[10]"}
+          - {name: clusterIP11, expr: "svcInfo.(*iptables.servicePortInfo).BaseServiceInfo.clusterIP[11]"}
+          - {name: clusterIP12, expr: "svcInfo.(*iptables.servicePortInfo).BaseServiceInfo.clusterIP[12]"}
+          - {name: clusterIP13, expr: "svcInfo.(*iptables.servicePortInfo).BaseServiceInfo.clusterIP[13]"}
+          - {name: clusterIP14, expr: "svcInfo.(*iptables.servicePortInfo).BaseServiceInfo.clusterIP[14]"}
+          - {name: clusterIP15, expr: "svcInfo.(*iptables.servicePortInfo).BaseServiceInfo.clusterIP[15]"}
+          - {name: port, expr: "svcInfo.(*iptables.servicePortInfo).BaseServiceInfo.port"}
+          - {name: protocol, expr: "svcInfo.(*iptables.servicePortInfo).BaseServiceInfo.protocol"}
+      - condition: len(endpoints) > 0 # v1.24
+        requires: [{type: k8s.io/kubernetes/pkg/proxy/iptables.serviceInfo, field: BaseServiceInfo}]
+        extract: &serviceInfo
+          - {name: servicePort, expr: svcNameString}
+          - {name: chain, expr: svcChain}
+          - {name: clusterIPLen, expr: "len(svcInfo.(*iptables.serviceInfo).BaseServiceInfo.clusterIP)"}
+          - {name: clusterIP0, expr: "svcInfo.(*iptables.serviceInfo).BaseServiceInfo.clusterIP[0]"}
+          - {name: clusterIP1, expr: "svcInfo.(*iptables.serviceInfo).BaseServiceInfo.clusterIP[1]"}
+          - {name: clusterIP2, expr: "svcInfo.(*iptables.serviceInfo).BaseServiceInfo.clusterIP[2]"}
+          - {name: clusterIP3, expr: "svcInfo.(*iptables.serviceInfo).BaseServiceInfo.clusterIP[3]"}
+          - {name: clusterIP10, expr: "svcInfo.(*iptables.serviceInfo).BaseServiceInfo.clusterIP[10]"}
+          - {name: clusterIP11, expr: "svcInfo.(*iptables.serviceInfo).BaseServiceInfo.clusterIP[11]"}
+          - {name: clusterIP12, expr: "svcInfo.(*iptables.serviceInfo).BaseServiceInfo.clusterIP[12]"}
+          - {name: clusterIP13, expr: "svcInfo.(*iptables.serviceInfo).BaseServiceInfo.clusterIP[13]"}
+          - {name: clusterIP14, expr: "svcInfo.(*iptables.serviceInfo).BaseServiceInfo.clusterIP[14]"}
+          - {name: clusterIP15, expr: "svcInfo.(*iptables.serviceInfo).BaseServiceInfo.clusterIP[15]"}
+          - {name: port, expr: "svcInfo.(*iptables.serviceInfo).BaseServiceInfo.port"}
+          - {name: protocol, expr: "svcInfo.(*iptables.serviceInfo).BaseServiceInfo.protocol"}
+      - condition: len(endpointChains) > 0 # v1.23
+        requires: [{type: k8s.io/kubernetes/pkg/proxy/iptables.serviceInfo, field: BaseServiceInfo}]
+        extract: *serviceInfo
   # nftables: 書き直した Service についてだけ呼ばれる（0025）ので、条件は要らない。svcInfo は具体的な型。
   - id: kube-proxy-nftables-endpoint-dnats
     component: kube-proxy
@@ -297,6 +436,16 @@ probes:
       - {name: name, expr: "old.(*core.Pod).ObjectMeta.Name"}
       - {name: uid, expr: "old.(*core.Pod).ObjectMeta.UID"}
       - {name: ownerUID, expr: "old.(*core.Pod).ObjectMeta.OwnerReferences[0].UID"}
+    requires: [{type: k8s.io/kubernetes/pkg/apis/core.PodStatus, field: PodIPs}]
+    variants:
+      # v1.15 以前は、Pod の IP を1つだけ持つ。
+      - condition: "len(obj.(*core.Pod).Status.PodIP) > 0"
+        extract:
+          - {name: podIP, expr: "obj.(*core.Pod).Status.PodIP"}
+          - {name: namespace, expr: "old.(*core.Pod).ObjectMeta.Namespace"}
+          - {name: name, expr: "old.(*core.Pod).ObjectMeta.Name"}
+          - {name: uid, expr: "old.(*core.Pod).ObjectMeta.UID"}
+          - {name: ownerUID, expr: "old.(*core.Pod).ObjectMeta.OwnerReferences[0].UID"}
   # kube-apiserver の削除。どれもこの関数を通る（apiserver-etcd-write と同じ etcd のクライアント）。Pod の IP は使い
   # 回されうるので、pod-endpoint のルールは、削除したあとの Pod にアクセスをつながない。戻りで成功したかを読む。
   - id: apiserver-etcd-delete
@@ -318,7 +467,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).addDeployment"
     file: pkg/controller/deployment/deployment_controller.go
-    anchor: {at: 'logger.V(4).Info("Adding deployment"'}
+    anchor: {at: '("Adding deployment'}
     stepKind: informer-add
     description: "Deployment controller の informer が、Deployment の追加のイベントを受け取る。その Deployment のキーを workqueue に積む。"
     extract:
@@ -330,7 +479,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).updateDeployment"
     file: pkg/controller/deployment/deployment_controller.go
-    anchor: {at: 'logger.V(4).Info("Updating deployment"'}
+    anchor: {at: '("Updating deployment'}
     stepKind: informer-update
     description: "Deployment controller の informer が、Deployment の更新のイベントを受け取る。その Deployment のキーを workqueue に積む。"
     extract:
@@ -362,6 +511,10 @@ probes:
     description: "workqueue に積もうとしたキーが、すでに処理を待っていた同じキーにまとまった。同じオブジェクトの sync は1回で済む。"
     extract:
       - {name: key, expr: item}
+    variants:
+      # v1.31〜v1.33。v1.30 以前には置かない。Touch がなく、まとめたキーが処理中かを見分けられないので、待っているだけの
+      # キーも、関連付けのルール（workqueue-branch）があとの積み直しに結んでしまう。
+      - anchor: {at: 'if !q.processing.has(item) {'}
   - id: kcm-workqueue-touch
     component: kube-controller-manager
     function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Add"
@@ -380,6 +533,13 @@ probes:
     description: "workqueue に、新しいキーを処理待ちとして入れた。処理中の同じキーがあれば、その処理が終わるまで列には積まない。"
     extract:
       - {name: key, expr: item}
+    variants:
+      - anchor: {at: 'q.dirty.insert(item)'} # v1.31〜v1.33
+      - function: "k8s.io/client-go/util/workqueue.(*Type).Add" # v1.30 以前（kcm-workqueue-add を参照）
+        anchor: {at: 'q.dirty.insert(item)'}
+        condition: "len(item.(string)) > 0"
+        extract:
+          - {name: key, expr: item.(string)}
   - id: kcm-workqueue-push
     component: kube-controller-manager
     function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Add"
@@ -389,6 +549,12 @@ probes:
     description: "workqueue の列にキーを積んだ。空いている worker が、このキーを取り出して sync する。"
     extract:
       - {name: key, expr: item}
+    variants:
+      - function: "k8s.io/client-go/util/workqueue.(*Type).Add" # v1.30 以前（kcm-workqueue-add を参照）
+        anchor: {at: 'q.queue = append(q.queue, item)'}
+        condition: "len(item.(string)) > 0"
+        extract:
+          - {name: key, expr: item.(string)}
   - id: kcm-workqueue-requeue
     component: kube-controller-manager
     function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Done"
@@ -398,6 +564,12 @@ probes:
     description: "処理中に同じキーが追加されていたので、処理が終わったところで、そのキーを列に積み直した。もう一度 sync する。"
     extract:
       - {name: key, expr: item}
+    variants:
+      - function: "k8s.io/client-go/util/workqueue.(*Type).Done" # v1.30 以前（kcm-workqueue-add を参照）
+        anchor: {at: 'q.queue = append(q.queue, item)'}
+        condition: "len(item.(string)) > 0"
+        extract:
+          - {name: key, expr: item.(string)}
   # sync の中。キャッシュから読んだオブジェクト（sync が見た resourceVersion）と、ReplicaSet の作成。
   - id: kcm-deployment-sync-got
     component: kube-controller-manager
@@ -430,7 +602,7 @@ probes:
     component: kube-controller-manager
     function: "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).addRS"
     file: pkg/controller/replicaset/replica_set.go
-    anchor: {at: 'logger.V(4).Info("Adding", "replicaSet"'}
+    anchor: {at: '("Adding'}
     stepKind: informer-add
     description: "ReplicaSet controller の informer が、ReplicaSet の追加のイベントを受け取る。その ReplicaSet のキーを workqueue に積む。"
     extract:
@@ -479,6 +651,9 @@ probes:
       - {name: key, expr: "string(r.Compare[0].Key)"}
       - {name: revision, expr: "resp.(*etcdserverpb.TxnResponse).Header.Revision"}
       - {name: succeeded, expr: "resp.(*etcdserverpb.TxnResponse).Succeeded"}
+    variants: # etcd 3.4、3.3
+      - {function: "go.etcd.io/etcd/etcdserver.(*EtcdServer).Txn", file: etcdserver/v3_server.go}
+      - {function: "github.com/coreos/etcd/etcdserver.(*EtcdServer).Txn", file: etcdserver/v3_server.go}
   # watch の通知（C3）。gRPC のストリームごとの sendLoop の、応答に入れるイベントごとの行。イベントのない応答では
   # 止まらず、1つの応答の複数のイベントをそれぞれ観測する。
   - id: etcd-watch-notify
@@ -493,3 +668,6 @@ probes:
       - {name: revision, expr: "evs[i].Kv.ModRevision"}
       - {name: watchID, expr: wresp.WatchID}
       - {name: index, expr: i}
+    variants: # etcd 3.4、3.3
+      - {function: "go.etcd.io/etcd/etcdserver/api/v3rpc.(*serverWatchStream).sendLoop", file: etcdserver/api/v3rpc/watch.go}
+      - {function: "github.com/coreos/etcd/etcdserver/api/v3rpc.(*serverWatchStream).sendLoop", file: etcdserver/api/v3rpc/watch.go}

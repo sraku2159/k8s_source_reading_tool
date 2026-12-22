@@ -51,14 +51,14 @@ func TestReadGoVersion(t *testing.T) {
 	errRead := errors.New("disk on fire")
 	files := func(m map[string]string, fail map[string]bool) func(string) ([]byte, error) {
 		return func(name string) ([]byte, error) {
-			base := filepath.Base(name)
-			if filepath.Dir(name) != dir {
+			rel, err := filepath.Rel(dir, name)
+			if err != nil || !filepath.IsLocal(rel) {
 				t.Errorf("read %q, want a file in %q", name, dir)
 			}
-			if fail[base] {
+			if fail[rel] {
 				return nil, errRead
 			}
-			if v, ok := m[base]; ok {
+			if v, ok := m[rel]; ok {
 				return []byte(v), nil
 			}
 			return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}

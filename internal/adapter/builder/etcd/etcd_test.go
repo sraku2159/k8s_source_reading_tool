@@ -40,15 +40,12 @@ func TestPlanCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	binary := filepath.Join(dir, "_kaidoku", "bin", "etcd")
-	want := []string{
-		"mise", "exec", "go@1.24.13", "--",
-		"go", "build", "-C", "server",
-		"-gcflags=all=-N -l",
-		"-ldflags=-X=go.etcd.io/etcd/api/v3/version.GitSHA=" + commit[:7],
-		"-o", binary, ".",
+	want := []string{"mise", "exec", "go@1.24.13", "--", "sh", "-c"}
+	if len(p.Command.Args) != len(want)+4 || !slices.Equal(p.Command.Args[:len(want)], want) {
+		t.Fatalf("args = %q, want %q followed by the script, its name, the binary and the commit", p.Command.Args, want)
 	}
-	if !slices.Equal(p.Command.Args, want) {
-		t.Errorf("args = %q, want %q", p.Command.Args, want)
+	if rest := p.Command.Args[len(want)+2:]; !slices.Equal(rest, []string{binary, commit[:7]}) {
+		t.Errorf("script arguments = %q, want %q", rest, []string{binary, commit[:7]})
 	}
 	if !slices.Equal(p.Command.Env, []string{"CGO_ENABLED=0"}) {
 		t.Errorf("env = %q, want CGO_ENABLED=0", p.Command.Env)

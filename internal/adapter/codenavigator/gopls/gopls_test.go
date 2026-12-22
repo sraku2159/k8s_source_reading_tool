@@ -18,7 +18,7 @@ import (
 // newFake は、偽の gopls（このテストのバイナリ）を動かす Navigator を返す。
 func newFake(t *testing.T, root, encoding, mode string, extraEnv ...string) *gopls.Navigator {
 	t.Helper()
-	n, err := gopls.New(gopls.Config{Root: root, Gopls: os.Args[0], Env: append(fakeEnvFor(encoding, mode), extraEnv...)})
+	n, err := gopls.New(gopls.Config{Root: root, Gopls: os.Args[0], GOPATHDir: t.TempDir(), Env: append(fakeEnvFor(encoding, mode), extraEnv...)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,6 +33,36 @@ func TestContractWithFakeGopls(t *testing.T) {
 				return contract.CodeNavigatorFixture{Navigator: newFake(t, writeModule(t), enc, ""), Cases: navCases()}
 			})
 		})
+	}
+}
+
+// GOPATH モードで読む作業ツリーでも、同じ問い合わせに同じ位置を返す（位置は作業ツリーからの相対パス）。
+func TestContractInGOPATHModeWithFakeGopls(t *testing.T) {
+	contract.RunCodeNavigator(t, func(t *testing.T) contract.CodeNavigatorFixture {
+		return contract.CodeNavigatorFixture{Navigator: newFake(t, writeOldModule(t), "utf-16", ""), Cases: navCases()}
+	})
+}
+
+// GOPATHDir がなければ、GOPATH モードで読む作業ツリーの Navigator は作れない。
+func TestNewWithoutGOPATHDir(t *testing.T) {
+	if _, err := gopls.New(gopls.Config{Root: writeOldModule(t)}); err == nil || !strings.Contains(err.Error(), "GOPATHDir") {
+		t.Errorf("New of an old source without GOPATHDir: err = %v, want an error about GOPATHDir", err)
+	}
+}
+
+// vendor/ のリンクが指すファイルは、gopls が読む2つのパス（vendor/ と staging/）の両方に中身を渡す。
+func TestSetContentOfALinkedFile(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "requests.log")
+	n := newFake(t, writeOldModule(t), "utf-8", "", fakeEnv+"_LOG="+log)
+	if err := n.SetContent(ctx(t), stagingFile, []byte("package api\n")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.Definition(ctx(t), helloCall); err != nil {
+		t.Fatal(err)
+	}
+	// nav/nav.go の1回と、staging のファイルの2回。
+	if got := strings.Count(strings.Join(readLog(t, log), "\n")+"\n", "textDocument/didOpen\n"); got != 3 {
+		t.Errorf("didOpen was sent %d times, want 3", got)
 	}
 }
 

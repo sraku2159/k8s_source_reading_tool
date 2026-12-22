@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -130,25 +131,22 @@ func (s *session) lookupError(p domain.Probe, err error) error {
 }
 
 // resolveFile は、行の観測の File（リポジトリからの相対パス）を、デバッグ情報にあるソースの絶対パスに直す。
-// ルートの下の絶対パスがあればそれを、なければ末尾が File と一致するパスが1つだけのときにそれを使う（Delve の
-// 実装と同じ決め方）。
+// ルートの下の絶対パスがあればそれを、なければ末尾が File のデバッグ情報でのパス（sourcepath.Tree.Built）と一致するパスが
+// 1つだけのときにそれを使う（Delve の実装と同じ決め方）。
 func (s *session) resolveFile(p domain.Probe) (string, error) {
 	file, err := domain.CleanRepoPath(p.File)
 	if err != nil || file != p.File {
 		return "", fmt.Errorf("ebpf: probe %q: file %q must be a clean path relative to the repository: %w", p.ID, p.File, domain.ErrInvalidArgument)
 	}
-	want := s.tree.Abs(file)
 	matches := s.bin.SourceFiles(s.tree.Built(file))
-	for _, m := range matches {
-		if m == want {
-			return m, nil
-		}
+	if want := s.tree.Abs(file); slices.Contains(matches, want) {
+		return want, nil
 	}
 	switch len(matches) {
-	case 1:
-		return matches[0], nil
 	case 0:
 		return "", fmt.Errorf("ebpf: probe %q: %s is not in the debug information of process %d: %w", p.ID, file, s.process.PID, domain.ErrInvalidArgument)
+	case 1:
+		return matches[0], nil
 	default:
 		return "", fmt.Errorf("ebpf: probe %q: %s matches %d sources %v: %w", p.ID, file, len(matches), matches, domain.ErrInvalidArgument)
 	}

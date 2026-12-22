@@ -64,6 +64,51 @@ probes:
 	}
 }
 
+// variants の書き方は、書いた項目だけを定義と入れ替え、requires は引き継がない。
+func TestLoadVariants(t *testing.T) {
+	in := `
+probes:
+  - id: p
+    component: comp
+    function: "a/pkg.(*T).M"
+    file: a/pkg/f.go
+    anchor: {at: new}
+    condition: "len(x) > 0"
+    stepKind: kind
+    description: "説明。"
+    extract: [{name: key, expr: x}]
+    requires: [{type: a/pkg.T, field: F}]
+    variants:
+      - anchor: {at: old}
+      - function: "b/pkg.(*T).M"
+        file: b/pkg/f.go
+        condition: ""
+        extract: [{name: key, expr: z}]
+        requires: [{type: b/pkg.T, field: G}]
+`
+	got, err := load([]byte(in))
+	if err != nil {
+		t.Fatalf("load() = %v", err)
+	}
+	base := domain.Probe{ID: "p", Component: "comp", Function: "a/pkg.(*T).M", File: "a/pkg/f.go", Detail: domain.DetailStep,
+		Condition: "len(x) > 0", StepKind: "kind", Description: "説明。", Extract: []domain.Extraction{{Name: "key", Expr: "x"}}}
+	moved := base
+	moved.Function, moved.File, moved.Condition = "b/pkg.(*T).M", "b/pkg/f.go", ""
+	moved.Extract = []domain.Extraction{{Name: "key", Expr: "z"}}
+	want := []definition{{
+		probe: base, point: domain.ProbeLine, pkg: "a/pkg", recv: "T", fn: "M", anchor: lineAnchor{At: "new"},
+		requires: []requirement{{pkg: "a/pkg", typ: "T", field: "F"}},
+		variants: []definition{
+			{probe: base, point: domain.ProbeLine, pkg: "a/pkg", recv: "T", fn: "M", anchor: lineAnchor{At: "old"}},
+			{probe: moved, point: domain.ProbeLine, pkg: "b/pkg", recv: "T", fn: "M", anchor: lineAnchor{At: "new"},
+				requires: []requirement{{pkg: "b/pkg", typ: "T", field: "G"}}},
+		},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("load() = %+v, want %+v", got, want)
+	}
+}
+
 func TestLoadRejects(t *testing.T) {
 	cases := map[string]string{
 		"unknown field":     "probes:\n  - id: p\n    detail: full\n",
@@ -77,6 +122,12 @@ func TestLoadRejects(t *testing.T) {
 		"file no anchor":    "probes:\n  - {id: p, function: pkg.F, file: f.go}\n",
 		"entry no name":     "probes:\n  - {id: p, function: pkg}\n",
 		"not yaml":          "probes: [\n",
+		"variant no name":   "probes:\n  - {id: p, function: pkg.F, variants: [{function: pkg}]}\n",
+		"variant of a line": "probes:\n  - {id: p, function: pkg.F, variants: [{file: f.go, anchor: {at: x}}]}\n",
+		"variant file only": "probes:\n  - {id: p, function: pkg.F, variants: [{file: f.go}]}\n",
+		"always placed":     "probes:\n  - {id: p, function: pkg.F, generated: true, variants: [{function: pkg.G}]}\n",
+		"require no field":  "probes:\n  - {id: p, function: pkg.F, requires: [{type: pkg.T}]}\n",
+		"require no type":   "probes:\n  - {id: p, function: pkg.F, requires: [{type: pkg, field: x}]}\n",
 	}
 	for name, in := range cases {
 		if _, err := load([]byte(in)); err == nil {
@@ -97,5 +148,29 @@ func TestBuiltinDefinitionsLoad(t *testing.T) {
 	}
 	if points[domain.ProbeEntry] == 0 || points[domain.ProbeLine] == 0 || points[domain.ProbeReturn] == 0 {
 		t.Errorf("probes.yaml: %v definitions by point, want some of each", points)
+	}
+}
+
+// variants の書き方も、式と観測する位置が正しく、定義が取り出す値のほかの名前を使わない。
+func TestBuiltinVariantsAreValid(t *testing.T) {
+	for _, d := range builtinDefinitions() {
+		names := map[string]bool{}
+		for _, x := range d.probe.Extract {
+			names[x.Name] = true
+		}
+		for i, v := range d.variants {
+			p := v.probe
+			if v.point == domain.ProbeLine {
+				p.Line = 1
+			}
+			if err := p.Validate(); err != nil {
+				t.Errorf("%s, variant %d: %v", d.probe.ID, i+1, err)
+			}
+			for _, x := range p.Extract {
+				if !names[x.Name] {
+					t.Errorf("%s, variant %d: extracts %q, which the definition does not", d.probe.ID, i+1, x.Name)
+				}
+			}
+		}
 	}
 }

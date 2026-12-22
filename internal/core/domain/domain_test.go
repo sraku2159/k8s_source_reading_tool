@@ -442,6 +442,45 @@ func TestReadGoVersion(t *testing.T) {
 	}
 }
 
+// .go-version がない Kubernetes（v1.26.0 など）は、ビルドに使うイメージのタグ（build/build-image/cross/VERSION）から読む。タグは、書いたバージョンの
+// https://github.com/kubernetes/kubernetes/blob/<バージョン>/build/build-image/cross/VERSION のもの。
+func TestReadGoVersionFromCrossImage(t *testing.T) {
+	const cross = "build/build-image/cross/VERSION"
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  string // 空なら誤り。
+	}{
+		{"v1.23.0", map[string]string{cross: "v1.23.0-go1.17.3-bullseye.0\n", "go.mod": "go 1.16\n"}, "1.17.3"},
+		{"v1.24.0-beta.0", map[string]string{cross: "v1.24.0-go1.18rc1-bullseye.0\n", "go.mod": "go 1.16\n"}, "1.18rc1"},
+		{"v1.25.0", map[string]string{cross: "v1.25.0-go1.19-bullseye.0\n", "go.mod": "go 1.19\n"}, "1.19"},
+		{"v1.22.0", map[string]string{cross: "v1.16.6-1\n", "go.mod": "go 1.16\n"}, "1.16.6"},
+		{"first release has no .0", map[string]string{cross: "v1.15.0-1\n", "go.mod": "go 1.15\n"}, "1.15"},
+		{"release candidate", map[string]string{cross: "v1.15.0-rc.1-1\n", "go.mod": "go 1.13\n"}, "1.15rc1"},
+		{"v1.18 patch", map[string]string{cross: "v1.13.15-1\n", "go.mod": "go 1.13\n"}, "1.13.15"},
+		{"legacy image", map[string]string{cross: "v1.15.15-legacy-1\n", "go.mod": "go 1.15\n"}, "1.15.15"},
+		{"no go.mod", map[string]string{cross: "v1.12.1-2\n"}, "1.12.1"},
+		{".go-version wins", map[string]string{".go-version": "1.26.6\n", cross: "v1.37.0-go1.26.5-bullseye.0\n"}, "1.26.6"},
+		{"empty tag falls back to go.mod", map[string]string{cross: "\n", "go.mod": "go 1.16\n"}, "1.16"},
+		{"no version in the tag", map[string]string{cross: "latest\n", "go.mod": "go 1.16\n"}, ""},
+		{"option injection", map[string]string{cross: "v1.23.0-go--help\n"}, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := domain.ReadGoVersion(readFiles(c.files, nil))
+			if c.want == "" {
+				if err == nil {
+					t.Errorf("ReadGoVersion = %q, want an error", got)
+				}
+				return
+			}
+			if err != nil || got != c.want {
+				t.Errorf("ReadGoVersion = %q, %v, want %q", got, err, c.want)
+			}
+		})
+	}
+}
+
 // readFiles は、files の中身を返し、ないパスには fs.ErrNotExist を、errs にあるパスにはその誤りを返す read を作る。
 func readFiles(files map[string]string, errs map[string]error) func(string) ([]byte, error) {
 	return func(name string) ([]byte, error) {
@@ -467,8 +506,8 @@ func TestReadGoVersionReadError(t *testing.T) {
 
 func TestReadGoVersionNoFiles(t *testing.T) {
 	_, err := domain.ReadGoVersion(readFiles(nil, nil))
-	if err == nil || !strings.Contains(err.Error(), ".go-version or go.mod") {
-		t.Errorf("got %v, want an error naming .go-version and go.mod", err)
+	if err == nil || !strings.Contains(err.Error(), ".go-version or build/build-image/cross/VERSION or go.mod") {
+		t.Errorf("got %v, want an error naming every file", err)
 	}
 }
 

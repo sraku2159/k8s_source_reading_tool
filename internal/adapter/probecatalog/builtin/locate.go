@@ -269,24 +269,52 @@ func rootIdents(expr string) ([]string, error) {
 	return out, nil
 }
 
+// hasField は、f に構造体 typ の宣言があり、項目 field（埋め込んだ項目は型の名前）を直接持つかを返す。
+func (f parsedFile) hasField(typ, field string) bool {
+	for _, d := range f.file.Decls {
+		g, ok := d.(*ast.GenDecl)
+		if !ok {
+			continue
+		}
+		for _, sp := range g.Specs {
+			ts, ok := sp.(*ast.TypeSpec)
+			if !ok || ts.Name.Name != typ {
+				continue
+			}
+			st, ok := ts.Type.(*ast.StructType)
+			return ok && slices.ContainsFunc(st.Fields.List, func(x *ast.Field) bool {
+				if len(x.Names) == 0 {
+					return typeName(x.Type) == field
+				}
+				return slices.ContainsFunc(x.Names, func(n *ast.Ident) bool { return n.Name == field })
+			})
+		}
+	}
+	return false
+}
+
 // receiverTypeName は、メソッドのレシーバの型の名前を返す。ポインタと型引数は外す（*Typed[T] は Typed）。
 // 関数ならば空を返す。
 func receiverTypeName(fd *ast.FuncDecl) string {
 	if fd.Recv == nil || len(fd.Recv.List) == 0 {
 		return ""
 	}
-	typ := fd.Recv.List[0].Type
-	if s, ok := typ.(*ast.StarExpr); ok {
-		typ = s.X
-	}
+	return typeName(fd.Recv.List[0].Type)
+}
+
+// typeName は、型の式から、ポインタ、型引数、パッケージの名前を外した型の名前を返す。名前のない型なら空を返す。
+func typeName(typ ast.Expr) string {
 	switch v := typ.(type) {
+	case *ast.Ident:
+		return v.Name
+	case *ast.StarExpr:
+		return typeName(v.X)
 	case *ast.IndexExpr:
-		typ = v.X
+		return typeName(v.X)
 	case *ast.IndexListExpr:
-		typ = v.X
-	}
-	if id, ok := typ.(*ast.Ident); ok {
-		return id.Name
+		return typeName(v.X)
+	case *ast.SelectorExpr:
+		return v.Sel.Name
 	}
 	return ""
 }
@@ -334,4 +362,37 @@ func packageDirs(pkg string) []string {
 		}
 	}
 	return nil
+}
+
+// rootModule は、リポジトリの直下が1つのモジュールだった etcd の、パッケージのパスの頭 path と、直下の go.mod に書いて
+// あるモジュールのパス goMod（空なら go.mod がない）。
+type rootModule struct{ path, goMod string }
+
+var rootModules = []rootModule{
+	{path: "go.etcd.io/etcd", goMod: "go.etcd.io/etcd"}, // 3.4
+	{path: "github.com/coreos/etcd"},                    // 3.3 以前
+}
+
+// rootModuleDir は、pkg が rootModules のパッケージなら、そのモジュールとリポジトリの中のディレクトリを返す。
+// モジュールごとのディレクトリのパッケージ（packageDirs が候補を返すもの）には false を返す。純粋な関数。
+func rootModuleDir(pkg string) (rootModule, string, bool) {
+	if len(packageDirs(pkg)) > 0 {
+		return rootModule{}, "", false
+	}
+	for _, m := range rootModules {
+		if dir, ok := strings.CutPrefix(pkg, m.path+"/"); ok {
+			return m, dir, true
+		}
+	}
+	return rootModule{}, "", false
+}
+
+// modulePath は、go.mod の中身 b の module の行のパスを返す。なければ空を返す。純粋な関数。
+func modulePath(b []byte) string {
+	for line := range strings.Lines(string(b)) {
+		if f := strings.Fields(line); len(f) >= 2 && f[0] == "module" {
+			return strings.Trim(f[1], `"`)
+		}
+	}
+	return ""
 }
