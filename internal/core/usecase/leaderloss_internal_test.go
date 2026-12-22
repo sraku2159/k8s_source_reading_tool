@@ -34,6 +34,7 @@ func TestLeaderRun(t *testing.T) {
 		{"log before the exit", []event{st(initializing), ln(lost(4)), st(exit(1))}, true},
 		{"log after the exit", []event{st(initializing), st(exit(1)), ln(lost(6))}, true},
 		{"log of an earlier run", []event{ln(lost(0)), st(initializing), st(exit(1))}, false},
+		{"exit code of klog.Fatalf", []event{st(initializing), ln(lost(4)), st(exit(255))}, true},
 		{"another exit code", []event{st(initializing), ln(lost(4)), st(exit(2))}, false},
 		{"another log line", []event{st(initializing), ln(other), st(exit(1))}, false},
 		{"started again after the exit", []event{st(initializing), ln(lost(4)), st(exit(1)), st(domain.StateChange{State: domain.StateInitializing, Time: at(6)})}, false},
