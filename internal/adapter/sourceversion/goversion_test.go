@@ -141,9 +141,32 @@ func TestGoVersionWhenBuildIsAFile(t *testing.T) {
 	}
 }
 
+// go.mod に go の行がない etcd v3.4.8 以前と、go.mod のない v3.3 以前は、Makefile から読む。
+func TestGoVersionFromMakefile(t *testing.T) {
+	const noGoLine = "module go.etcd.io/etcd\n\nrequire github.com/bgentry/speakeasy v0.1.0\n"
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string // 空なら誤り
+	}{
+		"etcd v3.4.0":              {map[string]string{"go.mod": noGoLine, "Makefile": "TEST_OPTS ?= PASSES='unit'\n\nGO_VERSION ?= 1.12.9\nETCD_VERSION ?= $(shell git rev-parse --short HEAD)\n"}, "1.12.9"},
+		"etcd v3.2.24":             {map[string]string{"Makefile": "# GO_VERSION ?= 1.10.3\nGO_VERSION ?= 1.8.7\n"}, "1.8.7"},
+		"go.mod is read first":     {map[string]string{"go.mod": "module m\n\ngo 1.17\n", "Makefile": "GO_VERSION ?= 1.12.17\n"}, "1.17"},
+		"value of another command": {map[string]string{"Makefile": "GO_VERSION ?= $(shell cat .go-version)\n"}, ""},
+		"no variable":              {map[string]string{"Makefile": "#   GO_VERSION=1.8.7 make build-docker-test\nMY_GO_VERSION = 1.9\n"}, ""},
+		"not a version":            {map[string]string{"Makefile": "GO_VERSION = latest\n"}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := sourceversion.GoVersionFiles().Read(readFiles(c.files, nil))
+			if got != c.want || (err != nil) != (c.want == "") {
+				t.Errorf("Read = %q, %v, want %q", got, err, c.want)
+			}
+		})
+	}
+}
+
 func TestGoVersionNoFiles(t *testing.T) {
 	_, err := sourceversion.GoVersionFiles().Read(readFiles(nil, nil))
-	if err == nil || !strings.Contains(err.Error(), ".go-version or build/build-image/cross/VERSION or go.mod") {
+	if err == nil || !strings.Contains(err.Error(), ".go-version or build/build-image/cross/VERSION or go.mod or Makefile") {
 		t.Errorf("got %v, want an error naming every file", err)
 	}
 }

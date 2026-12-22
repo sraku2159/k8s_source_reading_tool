@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"fmt"
 	"regexp"
+	"slices"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/catalogpb"
@@ -29,7 +30,27 @@ type Layout struct {
 	Dir string
 	// GitSHAVariable は、version の表示に使うコミットの変数。
 	GitSHAVariable string
+	// Modules は、依存の読み方の実装の名前。
+	Modules ModuleMode
 }
+
+// ModuleMode は、依存のモジュールの読み方の実装の名前。
+type ModuleMode string
+
+const (
+	// ModulesDefault は、go のコマンドのデフォルトの読み方。
+	ModulesDefault ModuleMode = ""
+	// ModulesUnlistedVendor は、vendor/ があるのに、その一覧の vendor/modules.txt がないソースの読み方。Go 1.14 からの go build は、
+	// go.mod の go の行が 1.14 以降なら vendor/ を使おうとし、一覧がないので止まる。どう避けるかは、ビルドに使う Go で決める
+	// （Layout.moduleArgs）。
+	ModulesUnlistedVendor ModuleMode = "unlisted-vendor"
+	// ModulesListedVendor は、vendor/ と vendor/modules.txt があるソースの読み方。Go 1.14 からの go build は自分で vendor/ を使うが、それより
+	// 前の Go は、頼まないと vendor/ を使わず、ソースの go.mod に依存を書き足すことがある。
+	ModulesListedVendor ModuleMode = "listed-vendor"
+)
+
+// moduleModes は、定義に書ける ModuleMode。
+var moduleModes = []ModuleMode{ModulesDefault, ModulesUnlistedVendor, ModulesListedVendor}
 
 // Builtin は、組み込みの定義（etcd.yaml）を返す。呼ぶたびに新しい値を返す。組み込みの定義が読めないのはプログラムの誤りなので
 // （テストで確かめる）、そのときは panic する。
@@ -61,7 +82,7 @@ func LoadDefinition(b []byte) (Definition, error) {
 			return Definition{}, fmt.Errorf("etcd build definition: layouts[%d] %q: %w", i, l.GetId(), err)
 		}
 		d.Layouts = append(d.Layouts, domain.Candidate[Layout]{
-			ID: l.GetId(), When: when, Value: Layout{Dir: l.GetDir(), GitSHAVariable: l.GetGitShaVariable()},
+			ID: l.GetId(), When: when, Value: Layout{Dir: l.GetDir(), GitSHAVariable: l.GetGitShaVariable(), Modules: ModuleMode(l.GetModules())},
 		})
 	}
 	if err := d.validate(); err != nil {
@@ -84,6 +105,9 @@ func (d Definition) validate() error {
 	for _, c := range d.Layouts {
 		if l := c.Value; l.Dir != "" && !sourcefacts.ValidPath(l.Dir) {
 			return fmt.Errorf("layout %q: dir %q is not a path inside the source: %w", c.ID, l.Dir, domain.ErrInvalidArgument)
+		}
+		if m := c.Value.Modules; !slices.Contains(moduleModes, m) {
+			return fmt.Errorf("layout %q: unknown modules %q (known: %q): %w", c.ID, m, moduleModes, domain.ErrInvalidArgument)
 		}
 		if !variablePattern.MatchString(c.Value.GitSHAVariable) {
 			return fmt.Errorf("layout %q: gitShaVariable %q is not in the form <import path>.<name>: %w", c.ID, c.Value.GitSHAVariable, domain.ErrInvalidArgument)
