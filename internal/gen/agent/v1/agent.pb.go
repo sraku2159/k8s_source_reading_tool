@@ -4379,9 +4379,15 @@ func (x *SetProbesResponse) GetRejected() []*RejectedProbe {
 
 // RejectedProbe は、外した定義の ID と理由（domain.RejectedProbe）。
 type RejectedProbe struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// reason は、元の誤りの文。
+	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	// cause は、外した原因の種類（domain.RejectCause の値: function-missing、file-missing、line-missing、variable-missing、
+	// bad-expression、too-many-probes）。分からなければ空。
+	Cause string `protobuf:"bytes,3,opt,name=cause,proto3" json:"cause,omitempty"`
+	// variables は、cause が variable-missing のときの、見えない変数の名前。
+	Variables     []string `protobuf:"bytes,4,rep,name=variables,proto3" json:"variables,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4428,6 +4434,20 @@ func (x *RejectedProbe) GetReason() string {
 		return x.Reason
 	}
 	return ""
+}
+
+func (x *RejectedProbe) GetCause() string {
+	if x != nil {
+		return x.Cause
+	}
+	return ""
+}
+
+func (x *RejectedProbe) GetVariables() []string {
+	if x != nil {
+		return x.Variables
+	}
+	return nil
 }
 
 type TraceEventsRequest struct {
@@ -7540,10 +7560,12 @@ const file_agent_v1_agent_proto_rawDesc = "" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12/\n" +
 	"\x06probes\x18\x02 \x03(\v2\x17.kaidoku.agent.v1.ProbeR\x06probes\"P\n" +
 	"\x11SetProbesResponse\x12;\n" +
-	"\brejected\x18\x01 \x03(\v2\x1f.kaidoku.agent.v1.RejectedProbeR\brejected\"7\n" +
+	"\brejected\x18\x01 \x03(\v2\x1f.kaidoku.agent.v1.RejectedProbeR\brejected\"k\n" +
 	"\rRejectedProbe\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"/\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x14\n" +
+	"\x05cause\x18\x03 \x01(\tR\x05cause\x12\x1c\n" +
+	"\tvariables\x18\x04 \x03(\tR\tvariables\"/\n" +
 	"\x12TraceEventsRequest\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\"\x94\x01\n" +
 	"\x13TraceEventsResponse\x125\n" +

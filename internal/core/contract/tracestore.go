@@ -507,7 +507,8 @@ func sampleResult(steps []domain.Step) domain.TraceResult {
 		Unplaced: map[domain.ComponentName][]domain.UnplacedProbe{"kube-scheduler": {{
 			Probe: domain.Probe{ID: "scheduler-bind", Component: "kube-scheduler", Function: "scheduler.(*Scheduler).bind", StepKind: "bind"},
 			Point: domain.ProbeEntry, Reason: domain.UnplacedRejected, Detail: "no variable pdo",
-		}}, "etcd": nil}, // 途中で直したコンポーネントは空で残す
+			Cause: domain.RejectVariableMissing, Variables: []string{"pdo"}, Since: sampleTime(1), Until: sampleTime(2), Removed: true,
+		}}, "etcd": nil}, // 前に記録したトレースは、途中で直したコンポーネントを空で残している
 		FinishedAt: sampleTime(0).Add(time.Second),
 	}
 }

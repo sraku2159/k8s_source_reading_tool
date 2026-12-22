@@ -3,6 +3,7 @@ package agentrpc
 import (
 	"context"
 	"net/http"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -203,7 +204,7 @@ func (s *server) SetProbes(ctx context.Context, req *connect.Request[agentv1.Set
 	}
 	rejected, err := s.api.SetProbes(ctx, agent.TraceID(req.Msg.GetTraceId()), probes)
 	return reply(&agentv1.SetProbesResponse{Rejected: commonproto.Map(rejected, func(r domain.RejectedProbe) *agentv1.RejectedProbe {
-		return &agentv1.RejectedProbe{Id: string(r.ID), Reason: r.Reason}
+		return &agentv1.RejectedProbe{Id: string(r.ID), Reason: r.Reason, Cause: string(r.Cause), Variables: slices.Clone(r.Variables)}
 	})}, err)
 }
 

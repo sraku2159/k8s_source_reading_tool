@@ -75,17 +75,13 @@ func (s goalService) OpenGoal(ctx context.Context, req *connect.Request[uiv1.Ope
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	var notApplied string
-	if opened.ProbesNotApplied != nil {
-		notApplied = opened.ProbesNotApplied.Error()
-	}
 	return connect.NewResponse(&uiv1.OpenGoalResponse{
 		Goal:        s.goalToProto(opened.Goal),
 		Breakpoints: commonproto.Map(opened.Breakpoints, breakpointToProto),
 		Failures: commonproto.Map(opened.Failed, func(f usecase.BreakpointPlaceError) *uiv1.GoalBreakpointFailure {
 			return &uiv1.GoalBreakpointFailure{Breakpoint: goalBreakpointToProto(f.Place), Message: f.Err.Error()}
 		}),
-		ProbesNotApplied: notApplied,
+		ProbeChange: probeChangeToProto(opened.ProbesNotApplied),
 	}), nil
 }
 

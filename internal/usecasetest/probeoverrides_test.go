@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -46,6 +47,98 @@ func TestProbeOverridesContract(t *testing.T) {
 		mustDo(t, o.Remove(ctx, kcm, "kcm-lease-renew", domain.ResolvedSource{}))
 		return contract.ProbeCatalogFixture{Catalog: o, Component: kcm, Source: deploymentHeader.Source}
 	})
+}
+
+// まだビルドしていない（参照先のコミットがない）コンポーネントでも、組み込みにも足した定義にもない ID は外せず、一覧に行を
+// 増やさない。置けるか分からない組み込みの ID、足した定義、前に付けた外したマークは外せる。
+func TestProbeOverridesRemoveBeforeBuild(t *testing.T) {
+	ctx := testContext(t)
+	src, unbuilt := deploymentHeader.Source, domain.ResolvedSource{}
+	lineOnly := domain.UnplacedProbe{
+		Probe: domain.Probe{ID: "needs-source", Component: kcm, Function: fnSyncDeployment, Detail: domain.DetailStep, StepKind: "s"},
+		Point: domain.ProbeLine, Reason: domain.UnplacedLineNotFound,
+	}
+	o := usecase.NewProbeOverrides(probefake.New(kcmProbes...).WithUnplaced(lineOnly))
+	mustDo(t, o.Replace(domain.GoalProbes{Removed: []domain.ProbeRef{{Component: kcm, ID: "gone"}}}))
+	mustDo(t, o.Set(ctx, addedProcessNext, src))
+	before, err := o.List(ctx, kcm, src)
+	mustDo(t, err)
+
+	if err := o.Remove(ctx, kcm, "typo", unbuilt); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Remove(typo) before a build = %v, want ErrNotFound", err)
+	}
+	after, err := o.List(ctx, kcm, src)
+	mustDo(t, err)
+	if len(after) != len(before) {
+		t.Errorf("%d rows after removing an unknown ID, want %d", len(after), len(before))
+	}
+	for _, id := range []domain.ProbeID{"gone", "needs-source", kcmProbes[0].ID, addedProcessNext.ID} {
+		if err := o.Remove(ctx, kcm, id, unbuilt); err != nil {
+			t.Errorf("Remove(%s) before a build = %v, want nil", id, err)
+		}
+	}
+	// 足した定義は消えるだけで、組み込みにない外した ID としては残らない。
+	var got []domain.ProbeID
+	for _, r := range o.Overlay().Removed {
+		got = append(got, r.ID)
+	}
+	slices.Sort(got)
+	want := []domain.ProbeID{"gone", kcmProbes[0].ID, "needs-source"}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("removed = %v, want %v", got, want)
+	}
+}
+
+// 足した定義をソースに置けないと分かれば、記録する前の一覧に理由を付ける。記録には使うまま。今のビルドで使わない定義と、
+// 書き換えた版を重ねたビルドでは確かめない。
+func TestProbeEditorTellsWhyAnAddedProbeIsNotPlaced(t *testing.T) {
+	ctx := testContext(t)
+	src := deploymentHeader.Source
+	const missing = "k8s.io/kubernetes/pkg/controller/deployment.noSuchFunction"
+	gone := domain.UnplacedProbe{
+		Probe: domain.Probe{ID: "gone", Component: kcm, Function: missing, Detail: domain.DetailStep, StepKind: "s"},
+		Point: domain.ProbeEntry, Reason: domain.UnplacedFunctionMissing,
+	}
+	o := usecase.NewProbeOverrides(probefake.New(kcmProbes...).WithUnplaced(gone))
+	editor, err := usecase.NewProbeEditor(o, noReload{})
+	mustDo(t, err)
+	wrong, wrongLine := addedProcessNext, addedSyncLine
+	wrong.Function, wrongLine.Function = missing, missing
+	mustDo(t, o.Set(ctx, wrong, src))
+	mustDo(t, o.Set(ctx, wrongLine, src))
+
+	reasons := func(build domain.BuildSource) map[domain.ProbeID]domain.UnplacedReason {
+		listed, err := editor.List(ctx, kcm, build)
+		mustDo(t, err)
+		out := map[domain.ProbeID]domain.UnplacedReason{}
+		for _, l := range listed {
+			if l.Origin == usecase.ProbeAdded {
+				out[l.Probe.ID] = l.Unplaced
+			}
+		}
+		return out
+	}
+	other := src
+	other.Commit = "b137b137b137b137b137b137b137b137b137b137"
+	for name, tc := range map[string]struct {
+		build domain.BuildSource
+		want  map[domain.ProbeID]domain.UnplacedReason
+	}{
+		"same commit": {domain.BuildSource{Resolved: src}, map[domain.ProbeID]domain.UnplacedReason{
+			wrong.ID: domain.UnplacedFunctionMissing, wrongLine.ID: domain.UnplacedFunctionMissing}},
+		"another commit": {domain.BuildSource{Resolved: other}, map[domain.ProbeID]domain.UnplacedReason{
+			wrong.ID: domain.UnplacedFunctionMissing, wrongLine.ID: ""}},
+		"with an edit": {domain.BuildSource{Resolved: src, Edit: "edit-1"}, map[domain.ProbeID]domain.UnplacedReason{
+			wrong.ID: "", wrongLine.ID: ""}},
+	} {
+		if got := reasons(tc.build); !maps.Equal(got, tc.want) {
+			t.Errorf("%s: reasons = %v, want %v", name, got, tc.want)
+		}
+	}
+	if ids := probeIDs(t, o, src); !slices.Contains(ids, wrong.ID) {
+		t.Errorf("ProbesFor = %v, want it to keep %s for the tracer to check", ids, wrong.ID)
+	}
 }
 
 // TestProbeOverridesUnplaced は、置けなかった組み込みの定義のうち、外したものと、同じ ID の足した定義で置き換えた

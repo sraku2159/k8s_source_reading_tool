@@ -3,6 +3,7 @@ package agent_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -137,7 +138,7 @@ func TestReprobeSkipsRejectedProbes(t *testing.T) {
 	broken.ID = "broken"
 	rejected, err := a.SetProbes(ctx, tid, []domain.Probe{broken, reprobeProbe})
 	must(t, err)
-	if want := []domain.RejectedProbe{{ID: "broken", Reason: "no such variable"}}; !slices.Equal(rejected, want) {
+	if want := []domain.RejectedProbe{{ID: "broken", Reason: "no such variable"}}; !reflect.DeepEqual(rejected, want) {
 		t.Errorf("rejected = %+v, want %+v", rejected, want)
 	}
 	did, err := a.AttachDebug(ctx, p)

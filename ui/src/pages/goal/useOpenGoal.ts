@@ -4,20 +4,21 @@ import { useApi } from "../../api/ApiProvider";
 import type { GoalClient } from "../../api/client";
 import { useFetched, type Loadable } from "../../api/loadable";
 import { UnsavedProbesSchema, type Goal, type GoalBreakpointFailure, type UnsavedProbes } from "../../gen/ui/v1/ui_pb";
+import { changeNote, type ChangeNote } from "../probes/changeNote";
 import { describeGoalError, withEdits, type GoalEdits } from "./goals";
 
 /**
  * 開いたゴール。opened は今のゴールにできたか（ブレークポイントを使えない起動のしかたと、外れる観測する箇所の変更が
  * あるときは、今のゴールにせずに読む）。failures は、開いたときに今置けなかったブレークポイントの場所。
  * unsaved は、開くと外れる観測する箇所の変更（どのゴールにも残していない分）で、そのために開かなかったときだけ持つ。
- * probesNotApplied は、観測する箇所をこのゴールのものに替えたが、記録の途中のトレースに反映できなかった理由。
+ * probeNote は、観測する箇所をこのゴールのものに替えたが、記録の途中のトレースに反映できなかったものの説明。すべて反映したら undefined。
  */
 export interface OpenedGoal {
   goal: Goal;
   opened: boolean;
   failures: GoalBreakpointFailure[];
   unsaved?: UnsavedProbes;
-  probesNotApplied: string;
+  probeNote: ChangeNote | undefined;
 }
 
 /**
@@ -44,7 +45,7 @@ async function openGoal(goals: GoalClient, id: string, discard: boolean, signal:
       goal: requireGoal(res.goal),
       opened: true,
       failures: res.failures,
-      probesNotApplied: res.probesNotApplied,
+      probeNote: changeNote(res.probeChange),
     };
   } catch (err) {
     const e = ConnectError.from(err);
@@ -54,7 +55,7 @@ async function openGoal(goals: GoalClient, id: string, discard: boolean, signal:
     unsaved = e.findDetails(UnsavedProbesSchema)[0];
   }
   const res = await goals.getGoal({ id }, { signal });
-  return { goal: requireGoal(res.goal), opened: false, failures: [], unsaved, probesNotApplied: "" };
+  return { goal: requireGoal(res.goal), opened: false, failures: [], unsaved, probeNote: undefined };
 }
 
 function requireGoal(goal: Goal | undefined): Goal {

@@ -161,9 +161,12 @@ describe("ProbesPage", () => {
     fireEvent.click(within(form).getByRole("radio", { name: "関数の戻り" }));
     fireEvent.click(within(form).getByRole("button", { name: "足す" }));
 
-    expect((await screen.findByRole("alert", { name: "反映できなかった変更" })).textContent).toBe(
-      "変更は受け付けましたが、記録の途中のトレースに反映できなかったものがあります。定義の誤りなら、直すまで観測しません。それ以外なら、次の記録から効きます（agent unreachable）",
+    const note = await screen.findByRole("alert", { name: "反映できなかった変更" });
+    expect(note.textContent).toContain(
+      "変更は受け付けましたが、記録の途中のトレースに反映できなかったものがあります。",
     );
+    expect(note.textContent).toContain("変更は、次の記録から効きます。");
+    expect(within(note).getByText("元の誤りを見る").closest("details")?.textContent).toContain("agent unreachable");
     expect(fake.set[0]).toMatchObject({ id: "kcm-deployment-sync", return: true });
   });
 
@@ -228,6 +231,23 @@ describe("ProbesPage", () => {
     const form = screen.getByRole("form", { name: "観測する箇所を足す" });
     expect(field(form, "ID")).toHaveProperty("value", "kcm-workqueue-push");
     expect(field(form, "行")).toHaveProperty("value", "");
+  });
+
+  it("says before recording that this build's source does not have the function of an added probe", async () => {
+    const fake = fakeProbes("", [
+      create(ListedProbeSchema, {
+        definition: { id: "mine", component: kcm, function: "pkg.noSuchFunction", stepKind: "s" },
+        added: true,
+        unplaced: UnplacedReason.FUNCTION_MISSING,
+      }),
+    ]);
+    open(`/components/${kcm}/probes`, fake.service);
+    const item = await screen.findByRole("listitem", { name: "mine" });
+    expect(item.textContent).toContain("（足したもの、今のビルドのソースに見つからない）");
+    expect(within(item).getByRole("alert", { name: "mine を置けない理由" }).textContent).toContain(
+      "今のビルドのソースに、この関数がありません。",
+    );
+    expect(within(item).getByRole("button", { name: "mine を直す" })).toHaveProperty("disabled", false);
   });
 
   it("shows a removed ID that the builtin probes no longer have, with only a restore button", async () => {

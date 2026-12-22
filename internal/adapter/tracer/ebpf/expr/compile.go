@@ -433,7 +433,9 @@ func (c *compiler) variable(name string) (val, error) {
 			}
 			return c.deref(p)
 		}
-		return val{}, invalid("no variable %s is visible here", name)
+		return val{}, &domain.RejectError{
+			Cause: domain.RejectVariableMissing, Variables: []string{name}, Err: invalid("no variable %s is visible here", name),
+		}
 	}
 	return c.load(v)
 }

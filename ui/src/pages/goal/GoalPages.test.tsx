@@ -424,7 +424,10 @@ describe("GoalPage", () => {
   });
 
   it("tells when the goal's probes could not be applied to the recording", async () => {
-    open({ openGoal: () => ({ goal, probesNotApplied: "agent is unreachable" }) }, "/goals/g1");
+    open(
+      { openGoal: () => ({ goal, probeChange: { notApplied: "agent is unreachable", otherFailure: true } }) },
+      "/goals/g1",
+    );
     const alert = await screen.findByRole("alert", { name: "記録中のトレースに反映できなかった観測する箇所" });
     expect(alert.textContent).toContain("agent is unreachable");
   });
