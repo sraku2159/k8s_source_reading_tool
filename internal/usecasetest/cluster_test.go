@@ -703,3 +703,39 @@ func targetOf(targets []usecase.Target, name domain.ComponentName) domain.Proces
 	}
 	return domain.Process{}
 }
+
+// TestStatusTellsWhyTheProcessFailed は、プロセスが自分で終わったとき、理由と終了コードが、配信するイベントと、
+// 画面を開き直したときの Status の両方に載り、起動し直すと消えることを確かめる。
+func TestStatusTellsWhyTheProcessFailed(t *testing.T) {
+	h := newHarness(t)
+	ctx := testContext(t)
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	stopRelay := h.relay(ctx)
+	if err := h.runtime.Exit(kcm, 2, "panic: boom"); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	h.waitDisplayed(map[domain.ComponentName]domain.ComponentState{kcm: domain.StateFailed})
+	status := h.expectStatus(ctx, map[domain.ComponentName]domain.ComponentState{kcm: domain.StateFailed})
+	for name, e := range map[string]usecase.ComponentStateEvent{
+		"event":  lastComponentState(h, kcm),
+		"status": status[slices.IndexFunc(status, func(s usecase.ComponentStateEvent) bool { return s.Component == string(kcm) })],
+	} {
+		if f := e.Failure; f == nil || f.ExitCode == nil || *f.ExitCode != 2 || f.Reason == "" {
+			t.Errorf("%s: got failure %+v, want exit code 2 and a reason", name, f)
+		}
+	}
+
+	if _, err := h.runtime.Restart(ctx, kcm); err != nil {
+		t.Fatalf("Restart: %v", err)
+	}
+	for _, s := range h.expectStatus(ctx, nil) {
+		if s.Failure != nil {
+			t.Errorf("%s: got failure %+v after the restart, want none", s.Component, s.Failure)
+		}
+	}
+	if err := stopRelay(); err != nil {
+		t.Fatalf("relay: %v", err)
+	}
+}

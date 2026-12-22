@@ -272,6 +272,44 @@ describe("OverviewPage diagram", () => {
     );
   });
 
+  it("shows the exit code, the reason and the last log lines of a failed process", async () => {
+    const asked: string[] = [];
+    const { feed } = open({
+      getStatus: () => ({ components: [{ component: "etcd", state: "running", process: "running" }] }),
+      watchLogs: async function* (req, ctx) {
+        asked.push(`${req.component}/${req.kind}`);
+        yield { lines: Array.from({ length: 10 }, (_, i) => ({ text: `line ${i + 1}` })) };
+        await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve));
+      },
+    });
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    fireEvent.click(await screen.findByRole("link", { name: /^etcd/ }));
+    const panel = await screen.findByRole("dialog", { name: "etcd" });
+    expect(within(panel).queryByRole("alert")).toBeNull();
+    const reason = "start: exited before it became ready";
+    act(() =>
+      feed.push("component-state", {
+        component: "etcd",
+        state: "failed",
+        process: "failed",
+        failure: { reason, exitCode: 2 },
+      }),
+    );
+    const failure = await within(panel).findByRole("alert", { name: "プロセスが終了コード 2 で終わりました" });
+    expect(failure.textContent).toContain(reason);
+    const log = within(failure).getByRole("region", { name: "最後のログ" });
+    await vi.waitFor(() => expect(log.textContent).toContain("line 10"));
+    expect(log.textContent).toContain("line 3");
+    expect(log.textContent).not.toContain("line 2\n");
+    expect(asked).toEqual(["etcd/run"]);
+    expect(within(failure).getByRole("link", { name: "実行のログを見る" }).getAttribute("href")).toBe(
+      "/components/etcd/logs",
+    );
+
+    act(() => feed.push("component-state", { component: "etcd", state: "running", process: "running" }));
+    await vi.waitFor(() => expect(within(panel).queryByRole("alert")).toBeNull());
+  });
+
   it("shows when the components cannot be read", async () => {
     open({
       listComponents: () => {
