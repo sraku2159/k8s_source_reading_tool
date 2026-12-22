@@ -305,6 +305,7 @@ describe("ReadSource", () => {
     fireEvent.change(edit.getByRole("textbox", { name: "版に付けるメモ（なくてもよい）" }), {
       target: { value: "状態だけ更新する" },
     });
+    fireEvent.click(edit.getByRole("checkbox", { name: "起動を最初から記録する" }));
     fireEvent.click(edit.getByRole("button", { name: "版を残してビルドし直す" }));
 
     await vi.waitFor(() => expect(rebuilds).toHaveLength(1));
@@ -317,7 +318,7 @@ describe("ReadSource", () => {
       author: SourceEditAuthor.HUMAN,
       note: "状態だけ更新する",
     });
-    expect(rebuilds[0]).toMatchObject({ component: "kube-controller-manager", edit: "e2" });
+    expect(rebuilds[0]).toMatchObject({ component: "kube-controller-manager", edit: "e2", record: true });
     expect(rebuilds[0].settings?.flags).toEqual({ v: "4" });
     // 残したので、まだ残していない書き換えはない。エディタの中身は書き換えたまま。
     expect(screen.queryByRole("group", { name: "書き換え" })).toBeNull();

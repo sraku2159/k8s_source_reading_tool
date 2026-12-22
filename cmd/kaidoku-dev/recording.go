@@ -101,18 +101,24 @@ func (r recordingControl) Stop(ctx context.Context) (domain.TraceID, error) {
 	return tr.ID, err
 }
 
-func (r recordingControl) RecordStart(ctx context.Context, run func(context.Context) error) error {
+func (r recordingControl) RecordStart(ctx context.Context, component domain.ComponentName, run func(context.Context) error) error {
 	return r.tracing.RecordStart(ctx, func() (domain.TraceHeader, []usecase.Target) {
-		targets := startTargets(r.cluster.Sources())
+		targets := startTargets(r.cluster.Sources(), component)
 		return traceHeader(domain.SubmittedObject{}, targets, r.cluster.ComponentSettings), targets
 	}, run)
 }
 
-// startTargets は、これから起動するコンポーネントのソース sources から、起動の記録の対象を作る。プロセスはまだない。
-func startTargets(sources []usecase.ComponentSource) []usecase.Target {
-	targets := make([]usecase.Target, len(sources))
-	for i, s := range sources {
-		targets[i] = usecase.Target{Process: domain.Process{Component: s.Component}, Source: s.Source.Build.Resolved, Edit: s.Source.Build.Edit}
+// startTargets は、クラスタのコンポーネントのソース sources から、起動の記録の対象を作る。component が空ならすべて、
+// 空でなければ、起動するそのコンポーネントだけを対象にする。動いているほかのコンポーネントを入れないのは、起動の
+// あいだに呼んだ関数だけを読めるようにし、見出しの参照先と設定値をステップのあるコンポーネントに合わせるため。
+// プロセスはまだない。
+func startTargets(sources []usecase.ComponentSource, component domain.ComponentName) []usecase.Target {
+	var targets []usecase.Target
+	for _, s := range sources {
+		if component != "" && s.Component != component {
+			continue
+		}
+		targets = append(targets, usecase.Target{Process: domain.Process{Component: s.Component}, Source: s.Source.Build.Resolved, Edit: s.Source.Build.Edit})
 	}
 	return targets
 }

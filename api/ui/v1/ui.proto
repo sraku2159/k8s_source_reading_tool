@@ -522,6 +522,11 @@ message RebuildComponentRequest {
   // 版を残すための書き換えの置き場がなければ failed_precondition を返す。知らない版と、別の参照先かコミットの版は、
   // ビルドし直しの失敗としてイベントで知らせる。
   string edit = 3;
+  // record は、ビルドし直したコンポーネントを動かす前から、起動が終わる（成功か失敗）まで記録する。記録するのは、この
+  // コンポーネントだけ。ほかは StartClusterRequest.record と同じ。記録を組み立てていなければ failed_precondition、記録の
+  // 途中なら already_exists を返し、ビルドし直さない。受け付けたが記録できなかったことは、cluster-progress のイベントの、
+  // step が record、status が failed のもので知らせる。
+  bool record = 4;
 }
 message RebuildComponentResponse {}
 

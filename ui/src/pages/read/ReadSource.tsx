@@ -3,7 +3,9 @@ import { useMemo, useState, type CSSProperties } from "react";
 import type { OpenSourceResponse, SourceLink } from "../../gen/ui/v1/ui_pb";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
+import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
 import { Loading } from "../component/Loading";
+import { RecordRebuild } from "../component/RecordRebuild";
 import { LineDetails } from "../source/LineDetails";
 import { outsideRepositoryNote } from "../source/source";
 import { SourceHeading } from "../source/SourceHeading";
@@ -217,6 +219,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
               書き換えを取り消す
             </Button>
           </Group>
+          <RecordRebuild choice={save.recording} disabled={save.busy} />
         </Stack>
       ) : null}
       <EditProgress
@@ -225,6 +228,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
         notice={save.rebuild.notice}
         error={save.rebuild.error}
       />
+      <UnrecordedAlert unrecorded={save.recording.unrecorded} />
       <Box style={editorStyle}>
         <SourceView
           key={discards}

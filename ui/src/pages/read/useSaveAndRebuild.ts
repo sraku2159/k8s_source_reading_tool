@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import { SourceEditAuthor } from "../../gen/ui/v1/ui_pb";
 import { mergeSettings, noEdits, settingsErrorMessage } from "../component/settings";
-import { useRebuild, type RebuildStatus } from "../component/useRebuild";
+import { useRebuild, type RebuildStatus, type RecordChoice } from "../component/useRebuild";
 import { saveEditErrorMessage } from "./sourceEdit";
 
 /** 版を残す中身。 */
@@ -23,6 +23,8 @@ export interface SaveAndRebuild {
   saveError?: string;
   /** ビルドし直しの進み具合。 */
   rebuild: RebuildStatus;
+  /** 起動を最初から記録するかの選択と、記録できなかった知らせ。 */
+  recording: RecordChoice;
   /** 進めている途中か（押せないようにする）。 */
   busy: boolean;
   /** edit を版に残し、残せたら onSaved に版の ID を渡してから、その版を重ねてビルドし直す。 */
@@ -35,7 +37,7 @@ export interface SaveAndRebuild {
  */
 export function useSaveAndRebuild(component: string, path: string): SaveAndRebuild {
   const { cluster, sourceEdits } = useApi();
-  const { rebuild, ...rebuildStatus } = useRebuild(component);
+  const { rebuild, record, setRecord, unrecorded, ...rebuildStatus } = useRebuild(component);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string>();
 
@@ -63,6 +65,7 @@ export function useSaveAndRebuild(component: string, path: string): SaveAndRebui
     saving,
     saveError,
     rebuild: rebuildStatus,
+    recording: { record, setRecord, unrecorded },
     busy: saving || rebuildStatus.sending || rebuildStatus.waiting,
     saveAndRebuild: (edit, onSaved) => void saveAndRebuild(edit, onSaved),
   };
