@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,10 @@ import (
 
 func TestDelveVersionFor(t *testing.T) {
 	for goVersion, want := range map[string]string{
+		"go1.19":    "v1.22.1", // Kubernetes v1.25.0
+		"go1.20.14": "v1.22.1",
+		"go1.21.13": "v1.25.0",
+		"go1.23.7":  "v1.25.0", // etcd v3.5.21（Kubernetes v1.33.0）
 		"go1.24.13": "v1.26.3", // etcd v3.6.8
 		"go1.25.0":  "v1.27.2",
 		"go1.26.2":  "v1.27.2", // Kubernetes v1.36.0
@@ -31,9 +36,31 @@ func TestDelveVersionFor(t *testing.T) {
 			t.Errorf("DelveVersionFor(%q) = %q, %v; want %q", goVersion, got, err, want)
 		}
 	}
-	for _, bad := range []string{"go1.23.4", "go1.28.0", "devel", "go2.0", "go1.x"} {
+	for _, bad := range []string{"go1.18.10", "go1.28.0", "devel", "go2.0", "go1.x"} {
 		if _, err := DelveVersionFor(bad); !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("DelveVersionFor(%q) error = %v, want ErrInvalidArgument", bad, err)
+		}
+	}
+}
+
+// 表に足した Delve のバージョンは、どれも契約テストのどこか（build tag のファイルか contract-old.sh）で動かす。
+func TestEveryDelveVersionHasAContractRun(t *testing.T) {
+	files, err := filepath.Glob("delve_v1_*_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var runs strings.Builder
+	for _, f := range append(files, "contract-old.sh") {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		runs.Write(b)
+	}
+	for _, v := range delveVersions {
+		// ファイルでは "v1.27.2"、contract-old.sh では "v1.25.0 go1.23.7" と書く。
+		if s := runs.String(); !strings.Contains(s, `"`+v.Version+`"`) && !strings.Contains(s, `"`+v.Version+` go`) {
+			t.Errorf("no contract test runs Delve %s", v.Version)
 		}
 	}
 }

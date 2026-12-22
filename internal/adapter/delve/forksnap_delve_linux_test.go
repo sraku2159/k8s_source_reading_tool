@@ -1,4 +1,4 @@
-//go:build linux && (delve_v1_26 || delve_v1_27)
+//go:build linux && (delve_v1_26 || delve_v1_27 || delve_old)
 
 // fork で写した写し（forksnap）を gcore でコアにし、CoreOpener で開いて、当たった goroutine のスタックと、
 // そこから1段ずつ開いた値を読む（判断の記録 0019 の案G の「後で読む」、Issue #400 の (3)）。動かし方は
