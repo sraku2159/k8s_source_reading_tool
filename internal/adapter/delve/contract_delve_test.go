@@ -314,6 +314,11 @@ func TestDelveSession(t *testing.T) {
 	}
 }
 
+// returnValuesUnreadable は、戻る命令で止まったときに、この Delve が引数と戻り値を読めないかを表す。v1.7.3 と、
+// Go 1.14 の対象での v1.5.0 は、戻る命令の番地の行が分からず、変数がまだ宣言されていないとみなす。Tracer の戻りの観測だけに関わり、ブレークポイントとコアダンプには
+// 関わらない（止めずに記録するのは eBPF）。
+var returnValuesUnreadable = testDelveVersion == "v1.7.3" || strings.HasPrefix(testGoToolchain, "go1.14.")
+
 // 行と戻りの観測の中身（行で見えるローカル変数、名前のある戻り値）と、置けない位置を誤りにすること。
 // 誤りのあとも、観測する箇所を置き直せば観測を続けられる。
 func TestDelveLineAndReturn(t *testing.T) {
@@ -338,11 +343,16 @@ func TestDelveLineAndReturn(t *testing.T) {
 		t.Errorf("line event = %s at line %d with %v, want %s at line %d with doubled 6", le.Probe, le.Stack[0].Line, le.Extracted, line.ID, line.Line)
 	}
 	re := receiveEvent(t, s.Events())
-	if re.Probe != ret.ID || re.Extracted["total"] != "6" || re.Stack[0].Function != probeFunction {
-		t.Errorf("return event = %s in %s with %v, want %s in %s with total 6", re.Probe, re.Stack[0].Function, re.Extracted, ret.ID, probeFunction)
+	if re.Probe != ret.ID || re.Stack[0].Function != probeFunction {
+		t.Errorf("return event = %s in %s, want %s in %s", re.Probe, re.Stack[0].Function, ret.ID, probeFunction)
 	}
-	if v := findValue(re.Values[0].Args, "total"); v == nil || v.Text != "6" {
-		t.Errorf("return event must carry the named result total = 6 in the arguments, got %+v", re.Values[0].Args)
+	if !returnValuesUnreadable {
+		if re.Extracted["total"] != "6" {
+			t.Errorf("return event has %v, want total 6", re.Extracted)
+		}
+		if v := findValue(re.Values[0].Args, "total"); v == nil || v.Text != "6" {
+			t.Errorf("return event must carry the named result total = 6 in the arguments, got %+v", re.Values[0].Args)
+		}
 	}
 
 	// リポジトリのルートの外のパスに置いたとき（ほかのモジュールのファイル）を、末尾で決まるパスで代わりに確かめる。

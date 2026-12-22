@@ -20,6 +20,11 @@ import (
 
 func TestDelveVersionFor(t *testing.T) {
 	for goVersion, want := range map[string]string{
+		"go1.12.5":  "v1.5.0", // Kubernetes v1.15.0
+		"go1.14.15": "v1.5.0",
+		"go1.15.5":  "v1.7.3",  // Kubernetes v1.20.0
+		"go1.17.3":  "v1.7.3",  // Kubernetes v1.23.0
+		"go1.18.1":  "v1.21.0", // Kubernetes v1.24.0
 		"go1.19":    "v1.22.1", // Kubernetes v1.25.0
 		"go1.20.14": "v1.22.1",
 		"go1.21.13": "v1.25.0",
@@ -36,7 +41,7 @@ func TestDelveVersionFor(t *testing.T) {
 			t.Errorf("DelveVersionFor(%q) = %q, %v; want %q", goVersion, got, err, want)
 		}
 	}
-	for _, bad := range []string{"go1.18.10", "go1.28.0", "devel", "go2.0", "go1.x"} {
+	for _, bad := range []string{"go1.11.13", "go1.28.0", "devel", "go2.0", "go1.x"} {
 		if _, err := DelveVersionFor(bad); !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("DelveVersionFor(%q) error = %v, want ErrInvalidArgument", bad, err)
 		}

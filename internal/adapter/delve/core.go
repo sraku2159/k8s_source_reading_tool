@@ -3,7 +3,6 @@ package delve
 import (
 	"cmp"
 	"context"
-	"debug/buildinfo"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -39,7 +38,7 @@ func (o *CoreOpener) OpenDump(ctx context.Context, core, binary string) (port.Sn
 			return nil, fmt.Errorf("delve: dump file %s: %w", f, domain.ErrNotFound)
 		}
 	}
-	info, err := buildinfo.ReadFile(binary)
+	info, err := readBinaryInfo(binary)
 	if err != nil {
 		return nil, fmt.Errorf("delve: read the Go version of %s: %w", binary, err)
 	}
