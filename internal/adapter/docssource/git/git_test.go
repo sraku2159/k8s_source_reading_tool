@@ -1,6 +1,7 @@
 package git_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -43,7 +44,7 @@ func website(t *testing.T, branches ...string) (*gitrepotest.Repo, string) {
 
 func newSource(t *testing.T, cacheDir, location string) *git.Source {
 	t.Helper()
-	s, err := git.New(cacheDir, location, docsformat.Builtin())
+	s, err := git.New(cacheDir, location, docsformat.Builtin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,6 +147,25 @@ func TestDocsTakesNewCommitsInANewProcess(t *testing.T) {
 	}
 }
 
+// 読み方のブランチが変わったら、同じプロセスでも、新しいブランチから取り直す。
+func TestDocsFollowsTheCurrentBranches(t *testing.T) {
+	_, loc := website(t, "release-1.36", "other-1.36")
+	format := docsformat.Builtin()
+	s, err := git.New(t.TempDir(), loc, func() domain.DocsFormat { return format })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ branch, want string }{{"release-{version}", "release-1.36"}, {"other-{version}", "other-1.36"}} {
+		format.Branches = []string{tc.branch}
+		if d, err := s.Docs(t.Context(), v136); err != nil || d.Branch != tc.want {
+			t.Errorf("Docs with the branch %s = %q, %v; want %q", tc.branch, d.Branch, err, tc.want)
+		}
+	}
+	if _, err := git.New(t.TempDir(), loc, nil); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("New without a format: %v, want ErrInvalidArgument", err)
+	}
+}
+
 func TestDocsLeavesNoHalfClone(t *testing.T) {
 	_, loc := website(t)
 	cache := t.TempDir()
@@ -159,10 +179,10 @@ func TestDocsLeavesNoHalfClone(t *testing.T) {
 }
 
 func TestNewRejectsBadArguments(t *testing.T) {
-	if _, err := git.New("relative", git.DefaultLocation, docsformat.Builtin()); err == nil {
+	if _, err := git.New("relative", git.DefaultLocation, docsformat.Builtin); err == nil {
 		t.Error("New with a relative cache directory succeeded")
 	}
-	if _, err := git.New(t.TempDir(), "--upload-pack=touch /tmp/x", docsformat.Builtin()); err == nil {
+	if _, err := git.New(t.TempDir(), "--upload-pack=touch /tmp/x", docsformat.Builtin); err == nil {
 		t.Error("New with an option as the location succeeded")
 	}
 }

@@ -35,6 +35,8 @@ type Config struct {
 	Method uprobe.Method
 	// DecodeWorkers は、1つの取り付けで記録をイベントに直す goroutine の数。0 なら defaultDecodeWorkers。
 	DecodeWorkers int
+	// Binaries は、対象のバイナリの読み方。nil なら組み込みの読み方。
+	Binaries binfo.Opener
 }
 
 // defaultDecodeWorkers は Config.DecodeWorkers の既定。CPU の半分（少なくとも1つ）にし、残りを対象のコンポーネントに
@@ -63,7 +65,7 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 	t.clean.Do(func() { _ = uprobe.CleanTracefs() })
 
 	path := binaryPath(p)
-	bin, err := binfo.Open(path)
+	bin, err := t.cfg.Binaries.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("ebpf: read the debug information of process %d: %w", p.PID, err)
 	}

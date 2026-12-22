@@ -122,3 +122,37 @@ func TestListReturnsReadErrors(t *testing.T) {
 		t.Errorf("List = %v, want %v", err, broken)
 	}
 }
+
+// 置き場所が変わったら、前に読んだ参照先も、新しい置き場所で読み直す。
+func TestNewFromFollowsTheCurrentLayouts(t *testing.T) {
+	layouts := source.Layouts()
+	s, err := source.NewFrom(repo, func() []source.Layout { return layouts })
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := func() int {
+		t.Helper()
+		gates, err := s.List(t.Context(), "kube-apiserver", domain.ResolvedSource{Commit: kubeCommit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(gates)
+	}
+	all := count()
+	layouts = source.Layouts()
+	layouts[0].Files = []string{"staging/src/k8s.io/apiserver/pkg/features/kube_features.go"}
+	if got := count(); got != 2 || got == all {
+		t.Errorf("got %d feature gates with the new layout, want 2 (the built-in layout gave %d)", got, all)
+	}
+	layouts = source.Layouts()
+	if got := count(); got != all {
+		t.Errorf("got %d feature gates after going back, want %d", got, all)
+	}
+	layouts = nil
+	if _, err := s.List(t.Context(), "kube-apiserver", domain.ResolvedSource{Commit: kubeCommit}); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("List without layouts: %v, want ErrNotFound", err)
+	}
+	if _, err := source.NewFrom(repo, nil); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("NewFrom without layouts: %v, want ErrInvalidArgument", err)
+	}
+}

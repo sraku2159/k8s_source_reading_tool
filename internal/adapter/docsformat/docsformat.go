@@ -7,10 +7,15 @@ import (
 	_ "embed"
 	"fmt"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/catalogpb"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	catalogv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/catalog/v1"
 )
+
+// Kind は、公式ドキュメントの読み方を外から置き換えるときの決まり（docs/decisions/0036-dynamic-capabilities.md の
+// 「外部注入」）。1つのファイルで、読み方をまるごと置き換える。
+func Kind() definitions.Kind[domain.DocsFormat] { return definitions.Whole("docs", Builtin, Load) }
 
 // docsYAML は、組み込みの読み方の定義（api/catalog/v1/docs.proto の DocsCatalog を YAML で書いたもの）。
 //

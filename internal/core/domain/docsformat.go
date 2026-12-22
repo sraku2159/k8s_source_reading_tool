@@ -72,6 +72,11 @@ type DocsFormat struct {
 	Headings []DocHeading
 }
 
+// Equal は、f と o が同じ読み方かを返す。
+func (f DocsFormat) Equal(o DocsFormat) bool {
+	return slices.Equal(f.Branches, o.Branches) && slices.Equal(f.Shortcodes, o.Shortcodes) && slices.Equal(f.Headings, o.Headings)
+}
+
 // docsVersionPlaceholder は、DocsFormat.Branches の中で "1.36" の形のバージョンに置き換わる文字。
 const docsVersionPlaceholder = "{version}"
 
