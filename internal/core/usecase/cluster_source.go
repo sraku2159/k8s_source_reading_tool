@@ -3,7 +3,9 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -12,88 +14,201 @@ import (
 // このファイルは、Cluster がコンポーネントをビルドする前にソースを用意する手順（参照先の決定、依存の情報との比較、
 // 解決、取り出し、Go の版）をまとめる。
 
-// prepareSources は、ソースを依存元が先になる順に用意する（参照先の決定、解決、取り出し、Go の版）。
-// 名前で引けるものと、その順に並べたものを返す。
-func (c *Cluster) prepareSources(ctx context.Context, sources []domain.SourceDefinition, pins map[domain.SourceName]domain.SourceSpec) (map[domain.SourceName]domain.PreparedSource, []domain.PreparedSource, error) {
+// preparedSources は、Start で用意したソース。作ったあとは書き換えない（変えるときは with で新しい値を作る）。
+type preparedSources struct {
+	// sources は、クラスタ全体の参照先で用意したソース。
+	sources map[domain.SourceName]domain.PreparedSource
+	// components は、コンポーネントごとの指定（domain.SourcePins.Components）で用意したソース。指定のないコンポーネントは
+	// 入れない。
+	components map[domain.ComponentName]domain.PreparedSource
+}
+
+// of は、コンポーネント def のビルドに使うソースを返す。用意していなければ false。
+func (p preparedSources) of(def domain.ComponentDefinition) (domain.PreparedSource, bool) {
+	if ps, ok := p.components[def.Name]; ok {
+		return ps, true
+	}
+	ps, ok := p.sources[def.Source]
+	return ps, ok
+}
+
+// with は、コンポーネント def のビルドに使うソースを ps に替えたものを返す。コンポーネントごとに指定していなければ、
+// 同じソースを使うほかのコンポーネントのものも替わる。
+func (p preparedSources) with(def domain.ComponentDefinition, ps domain.PreparedSource) preparedSources {
+	if _, ok := p.components[def.Name]; ok {
+		p.components = maps.Clone(p.components)
+		p.components[def.Name] = ps
+		return p
+	}
+	p.sources = maps.Clone(p.sources)
+	p.sources[def.Source] = ps
+	return p
+}
+
+// prepareSources は、ソースを依存元が先になる順に用意し（参照先の決定、解決、取り出し、Go の版）、そのあとで、
+// コンポーネントごとに指定したソースを order の順に用意する。用意したものと、クラスタ全体の参照先で用意したソースを
+// 用意した順に並べたものを返す。同じソースの同じ指定は1回だけ解決して取り出す。
+func (c *Cluster) prepareSources(ctx context.Context, order []domain.ComponentName, defs map[domain.ComponentName]domain.ComponentDefinition, sources []domain.SourceDefinition, pins domain.SourcePins) (preparedSources, []domain.PreparedSource, error) {
+	fail := func(err error) (preparedSources, []domain.PreparedSource, error) { return preparedSources{}, nil, err }
 	names, err := domain.SourceOrder(sources)
 	if err != nil {
-		return nil, nil, fmt.Errorf("component catalog: %w", err)
+		return fail(fmt.Errorf("component catalog: %w", err))
 	}
 	byName := make(map[domain.SourceName]domain.SourceDefinition, len(sources))
 	for _, s := range sources {
 		byName[s.Name] = s
 	}
-	for name := range pins {
+	for name := range pins.Sources {
 		if _, ok := byName[name]; !ok {
-			return nil, nil, fmt.Errorf("reference for source %q: %w", name, domain.ErrNotFound)
+			return fail(fmt.Errorf("reference for source %q: %w", name, domain.ErrNotFound))
 		}
 	}
-	out := make(map[domain.SourceName]domain.PreparedSource, len(names))
+	for name := range pins.Components {
+		if _, ok := defs[name]; !ok {
+			return fail(fmt.Errorf("reference for component %q: %w", name, domain.ErrNotFound))
+		}
+	}
+	prepare := c.prepareOnce()
+	out := preparedSources{
+		sources:    make(map[domain.SourceName]domain.PreparedSource, len(names)),
+		components: make(map[domain.ComponentName]domain.PreparedSource, len(pins.Components)),
+	}
 	list := make([]domain.PreparedSource, 0, len(names))
 	for _, name := range names {
-		ps, err := c.prepareSource(ctx, byName[name], pins, out)
-		if err != nil {
-			return nil, nil, err
+		if overridden(byName[name], sources, defs, pins.Components) {
+			continue
 		}
-		out[name] = ps
+		ps, err := c.prepareSource(ctx, prepare, byName[name], pins.Sources, out.sources)
+		if err != nil {
+			return fail(err)
+		}
+		out.sources[name] = ps
 		list = append(list, ps)
+	}
+	for _, name := range order {
+		spec, ok := pins.Components[name]
+		if !ok {
+			continue
+		}
+		ps, err := c.preparePinned(ctx, prepare, byName[defs[name].Source], spec, domain.SourceComponentPinned, out.sources)
+		if err != nil {
+			return fail(fmt.Errorf("reference for component %q: %w", name, err))
+		}
+		out.components[name] = ps
 	}
 	return out, list, nil
 }
 
-// prepareSource は、ソースを1つ用意する。依存元は prepared にすでにある。
-func (c *Cluster) prepareSource(ctx context.Context, def domain.SourceDefinition, pins map[domain.SourceName]domain.SourceSpec, prepared map[domain.SourceName]domain.PreparedSource) (domain.PreparedSource, error) {
-	spec, pinned := pins[def.Name]
-	rule := domain.SourcePinned
-	switch {
-	case pinned:
-		spec = withDefaultLocation(spec, def.Default)
-		if spec.Location == "" {
-			return domain.PreparedSource{}, fmt.Errorf("source %q has no location: specify one: %w", def.Name, domain.ErrInvalidArgument)
+// overridden は、ソース def を使うコンポーネントがあって、そのすべてが pins でコンポーネントごとに指定され、sources の
+// ほかのソースの依存元でもないことを返す。そのソースは、クラスタ全体の参照先では何にも使わないので用意しない。
+func overridden(def domain.SourceDefinition, sources []domain.SourceDefinition, defs map[domain.ComponentName]domain.ComponentDefinition, pins map[domain.ComponentName]domain.SourceSpec) bool {
+	if slices.ContainsFunc(sources, func(s domain.SourceDefinition) bool { return s.Follow != nil && s.Follow.From == def.Name }) {
+		return false
+	}
+	used := false
+	for name, d := range defs {
+		if d.Source != def.Name {
+			continue
 		}
-	case def.Follow != nil:
-		rule = domain.SourceFollowed
-	case def.Default.Location != "":
-		spec = def.Default
-	default:
+		if _, ok := pins[name]; !ok {
+			return false
+		}
+		used = true
+	}
+	return used
+}
+
+// prepareFunc は、ソースの参照先を解決し、ビルドに使えるようにする（Cluster.prepare）。
+type prepareFunc func(context.Context, domain.SourceName, domain.SourceSpec) (domain.BuildSource, error)
+
+// prepareOnce は、Cluster.prepare と同じ結果を返し、同じソースの同じ指定には前の結果を返す関数を作る。複数の
+// コンポーネントに同じブランチを指定したとき、解決し直してコミットがずれることも防ぐ。
+func (c *Cluster) prepareOnce() prepareFunc {
+	type key struct {
+		name domain.SourceName
+		spec domain.SourceSpec
+	}
+	done := map[key]domain.BuildSource{}
+	return func(ctx context.Context, name domain.SourceName, spec domain.SourceSpec) (domain.BuildSource, error) {
+		k := key{name, spec}
+		if src, ok := done[k]; ok {
+			return src, nil
+		}
+		src, err := c.prepare(ctx, name, spec)
+		if err != nil {
+			return domain.BuildSource{}, err
+		}
+		done[k] = src
+		return src, nil
+	}
+}
+
+// prepareSource は、ソースを1つ、クラスタ全体の参照先（pins の指定か、定義のデフォルト）で用意する。依存元は prepared に
+// すでにある。
+func (c *Cluster) prepareSource(ctx context.Context, prepare prepareFunc, def domain.SourceDefinition, pins map[domain.SourceName]domain.SourceSpec, prepared map[domain.SourceName]domain.PreparedSource) (domain.PreparedSource, error) {
+	if spec, ok := pins[def.Name]; ok {
+		return c.preparePinned(ctx, prepare, def, spec, domain.SourcePinned, prepared)
+	}
+	if def.Follow != nil {
+		return c.prepareFollowed(ctx, prepare, def.Name, *def.Follow, prepared[def.Follow.From])
+	}
+	if def.Default.Location == "" {
 		return domain.PreparedSource{}, fmt.Errorf("source %q has no reference: specify one: %w", def.Name, domain.ErrInvalidArgument)
 	}
+	return c.preparePinned(ctx, prepare, def, def.Default, domain.SourcePinned, prepared)
+}
 
-	var followed *domain.DependencyEvidence
-	if f := def.Follow; f != nil && rule == domain.SourceFollowed {
-		from := prepared[f.From]
-		followed = &domain.DependencyEvidence{From: f.From, FromCommit: from.Build.Resolved.Commit}
-		target := fmt.Sprintf("%s: %s of %s", def.Name, f.Name, f.From)
-		v, err := stepValue(ctx, c, StepReadDependency, target, func() (domain.DependencyVersion, error) {
-			return c.readDependency(ctx, *f, from.Build.Dir)
-		})
-		if err != nil {
-			return domain.PreparedSource{}, err
-		}
-		followed.Version, followed.Expected = v, f.Spec(v.Version)
-		spec = followed.Expected
+// preparePinned は、ソース def を、指定した参照先 spec で用意する。rule は指定のしかた。def に依存の規則があれば、
+// 依存に従ったときの参照先と比べた結果を持たせる。
+func (c *Cluster) preparePinned(ctx context.Context, prepare prepareFunc, def domain.SourceDefinition, spec domain.SourceSpec, rule domain.SourceRule, prepared map[domain.SourceName]domain.PreparedSource) (domain.PreparedSource, error) {
+	spec = withDefaultLocation(spec, def)
+	if spec.Location == "" {
+		return domain.PreparedSource{}, fmt.Errorf("source %q has no location: specify one: %w", def.Name, domain.ErrInvalidArgument)
 	}
-
-	src, err := c.prepare(ctx, def.Name, spec)
+	src, err := prepare(ctx, def.Name, spec)
 	if err != nil {
 		return domain.PreparedSource{}, err
 	}
-	ps := domain.PreparedSource{Name: def.Name, Rule: rule, Build: src, Dependency: followed}
-	if followed != nil {
-		followed.ExpectedCommit = src.Resolved.Commit
-	} else if f := def.Follow; f != nil {
+	ps := domain.PreparedSource{Name: def.Name, Rule: rule, Build: src}
+	if f := def.Follow; f != nil {
 		ps.Dependency = c.compareWithDependency(ctx, *f, prepared[f.From], src)
 	}
 	return ps, nil
 }
 
-// withDefaultLocation は、場所のない指定 spec に、定義のデフォルト def の場所を補う。作業ツリーの指定は、
-// 手元のパスを必ず書くものなので補わない。場所のある指定はそのまま返す。
-func withDefaultLocation(spec, def domain.SourceSpec) domain.SourceSpec {
+// prepareFollowed は、ソース name を、依存元 from の依存の情報を規則 f で読んだ参照先で用意する。
+func (c *Cluster) prepareFollowed(ctx context.Context, prepare prepareFunc, name domain.SourceName, f domain.DependencyRule, from domain.PreparedSource) (domain.PreparedSource, error) {
+	target := fmt.Sprintf("%s: %s of %s", name, f.Name, f.From)
+	v, err := stepValue(ctx, c, StepReadDependency, target, func() (domain.DependencyVersion, error) {
+		return c.readDependency(ctx, f, from.Build.Dir)
+	})
+	if err != nil {
+		return domain.PreparedSource{}, err
+	}
+	expected := f.Spec(v.Version)
+	src, err := prepare(ctx, name, expected)
+	if err != nil {
+		return domain.PreparedSource{}, err
+	}
+	return domain.PreparedSource{Name: name, Rule: domain.SourceFollowed, Build: src, Dependency: &domain.DependencyEvidence{
+		From:           f.From,
+		FromCommit:     from.Build.Resolved.Commit,
+		Version:        v,
+		Expected:       expected,
+		ExpectedCommit: src.Resolved.Commit,
+	}}, nil
+}
+
+// withDefaultLocation は、場所のない指定 spec に、定義 def のデフォルトの場所か、依存の規則の場所を補う（ValidateSources
+// により、両方を持つ定義はない）。作業ツリーの指定は、手元のパスを必ず書くものなので補わない。場所のある指定はそのまま返す。
+func withDefaultLocation(spec domain.SourceSpec, def domain.SourceDefinition) domain.SourceSpec {
 	if spec.Location != "" || spec.WorkingTree {
 		return spec
 	}
-	spec.Location = def.Location
+	spec.Location = def.Default.Location
+	if spec.Location == "" && def.Follow != nil {
+		spec.Location = def.Follow.Location
+	}
 	return spec
 }
 

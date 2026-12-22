@@ -9,6 +9,16 @@ import (
 // 同じソースを指すコンポーネントは、同じ参照先のソースコードからビルドする。
 type SourceName string
 
+// SourcePins は、起動するときの参照先の指定。ゼロ値は指定なし（どのソースも定義のデフォルトに従う）。
+type SourcePins struct {
+	// Sources は、ソースの名前ごとの参照先。そのソースを使うすべてのコンポーネントと、そのソースに従うソースに効く。
+	Sources map[SourceName]SourceSpec
+	// Components は、コンポーネントの名前ごとの参照先。そのコンポーネントだけを、定義の Source（取得元とビルドの方法は同じ）の
+	// 別の参照先からビルドする（docs/decisions/0036-dynamic-capabilities.md の「バージョンを混ぜる・失敗を見る」）。
+	// 指定のないコンポーネントと、依存に従うソース（DependencyRule）の参照先は変えない。
+	Components map[ComponentName]SourceSpec
+}
+
 // SourceDefinition は、ソースコードの取得元と、参照先の決め方のデフォルト（要件の「クラスタの起動と設定」）。
 // 参照先は、起動するときに指定（SourceSpec）があればそれを使い、なければ次の順に決める。
 //   - Follow があれば、依存に従う（DependencyRule）。
@@ -59,6 +69,8 @@ type SourceRule string
 const (
 	// SourcePinned は、起動するときの指定か、定義の Default を使ったこと。
 	SourcePinned SourceRule = "pinned"
+	// SourceComponentPinned は、起動するときにそのコンポーネントだけに指定した参照先を使ったこと（SourcePins.Components）。
+	SourceComponentPinned SourceRule = "component-pinned"
 	// SourceFollowed は、依存に従ったこと。
 	SourceFollowed SourceRule = "followed"
 )

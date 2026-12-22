@@ -85,7 +85,7 @@ type Cluster struct {
 	// running は操作を1つずつ行うためのロック（容量1のチャネル）。持っているあいだだけ、下のフィールドを読み書きする。
 	running chan struct{}
 	// built は、すべてのコンポーネントのビルドに最後に成功した Start で用意したソース。まだなければ nil。
-	built map[domain.SourceName]domain.PreparedSource
+	built *preparedSources
 	// plans は、コンポーネントごとに最後に成功したビルドの計画。同じ計画のビルドを省くのに使う。
 	plans map[domain.ComponentName]domain.BuildPlan
 	// settings は、コンポーネントごとに最後にビルドに使った設定値。ないものはデフォルトの設定にする。
@@ -187,9 +187,16 @@ func (c *Cluster) lock(ctx context.Context) (func(), error) {
 // Start は、ソースごとに参照先を決めて SourceFetcher でコミットまで解決し、すべてのコンポーネントを
 // ビルドしてから依存の順に起動する。用意したソースを、定義の依存の順（domain.SourceOrder）に返す。
 //
-// pins は、ソースの名前ごとの参照先の指定（決め方が「指定」）。指定のないソースは定義のデフォルトに従う。
-// 指定の場所（SourceSpec.Location）が空なら、定義のデフォルトの場所を補う（参照先のタグだけを変える指定。
+// pins.Sources は、ソースの名前ごとの参照先の指定（決め方が「指定」）。指定のないソースは定義のデフォルトに従う。
+// 指定の場所（SourceSpec.Location）が空なら、定義のデフォルトか依存の規則の場所を補う（参照先のタグだけを変える指定。
 // 画面はリポジトリの場所を知らずにタグだけを渡せる）。補う場所もなければ domain.ErrInvalidArgument を返す。
+//
+// pins.Components は、コンポーネントの名前ごとの参照先の指定。そのコンポーネントだけを、定義のソースの別の参照先から
+// ビルドする（kube-controller-manager だけを古いバージョンにするなど）。場所の補い方は pins.Sources と同じ。依存に
+// 従うソースは、コンポーネントごとの指定ではなく、クラスタ全体の参照先の依存の情報に従う。定義にないコンポーネントの
+// 指定には domain.ErrNotFound を返す。使うコンポーネントがすべてコンポーネントごとに指定され、ほかのソースの
+// 依存元でもないソースは用意せず、返すものにも入れない。コンポーネントごとに用意したソースは Sources で返す。
+//
 // デフォルトが依存に従う規則（domain.DependencyRule）なら、依存元のソースコードから依存の情報を読み、その版を参照先にする。
 // 指定したソースでも、定義に依存の規則があれば依存の情報を読み、依存に従ったときのコミットと比べた結果を
 // domain.DependencyEvidence に残す（読めなくても Start は続ける）。定義にないソースの指定には domain.ErrNotFound を、
@@ -207,7 +214,7 @@ func (c *Cluster) lock(ctx context.Context) (func(), error) {
 // 参照先の解決、取り出し、依存の情報の読み取り、ビルドのどれかに失敗したら、動いているコンポーネントは止めずに
 // エラーを返す（動いているコンポーネントのビルドは、そのプロセスを止めない: port.BuildRunner.Build）。
 // 存在しない参照先には domain.ErrNotFound を返す（SourceFetcher.Resolve のエラーを包む）。
-func (c *Cluster) Start(ctx context.Context, pins map[domain.SourceName]domain.SourceSpec) ([]domain.PreparedSource, error) {
+func (c *Cluster) Start(ctx context.Context, pins domain.SourcePins) ([]domain.PreparedSource, error) {
 	unlock, err := c.lock(ctx)
 	if err != nil {
 		return nil, err
@@ -218,21 +225,22 @@ func (c *Cluster) Start(ctx context.Context, pins map[domain.SourceName]domain.S
 	if err != nil {
 		return nil, err
 	}
-	prepared, list, err := c.prepareSources(ctx, sources, pins)
+	prepared, list, err := c.prepareSources(ctx, order, defs, sources, pins)
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range order {
-		def := defs[name]
-		if err := c.buildOrReuse(ctx, def, prepared[def.Source].Build, c.settings[name]); err != nil {
-			return nil, err
-		}
-	}
-	c.built = prepared
 	view := make([]ComponentSource, 0, len(order))
 	for _, name := range order {
-		view = append(view, ComponentSource{Component: name, Source: prepared[defs[name].Source]})
+		ps, ok := prepared.of(defs[name])
+		if !ok {
+			return nil, fmt.Errorf("source %q of %s was not prepared", defs[name].Source, name)
+		}
+		if err := c.buildOrReuse(ctx, defs[name], ps.Build, c.settings[name]); err != nil {
+			return nil, err
+		}
+		view = append(view, ComponentSource{Component: name, Source: ps})
 	}
+	c.built = &prepared
 	c.setView(view)
 	if err := c.stopAll(ctx, order); err != nil {
 		return nil, err
@@ -472,7 +480,8 @@ func (c *Cluster) build(ctx context.Context, name domain.ComponentName, plan dom
 }
 
 // Rebuild は、1つのコンポーネントだけを settings でビルドし直して再起動する。ほかのコンポーネントには触らない。
-// ソースコードは、最後に Start で用意した、そのコンポーネントのソースのもの。作業ツリーなら、解決し直して
+// ソースコードは、最後に Start で用意した、そのコンポーネントのソースのもの（コンポーネントごとに指定していれば、その
+// 参照先のもの）。作業ツリーなら、解決し直して
 // 今の作業ツリーの中身でビルドする（手元の変更を取り込む）。そのとき、定義に依存の規則があれば、依存の情報との
 // 比較もやり直す。それ以外は、Start で取り出したコミットのまま。書き換えた版は重ねない（前に RebuildEdited で
 // 重ねていても、元のソースに戻る）。
@@ -519,7 +528,7 @@ func (c *Cluster) rebuild(ctx context.Context, name domain.ComponentName, settin
 	if err != nil {
 		return domain.Process{}, fmt.Errorf("rebuild %s: %w", name, err)
 	}
-	ps, ok := c.built[def.Source]
+	ps, ok := c.built.of(def)
 	if !ok {
 		return domain.Process{}, fmt.Errorf("rebuild %s: source %q was not prepared by the last start: %w", name, def.Source, domain.ErrNotReady)
 	}
@@ -543,7 +552,8 @@ func (c *Cluster) rebuild(ctx context.Context, name domain.ComponentName, settin
 	if err := c.build(ctx, name, plan, settings); err != nil {
 		return domain.Process{}, err
 	}
-	c.built[def.Source] = ps
+	built := c.built.with(def, ps)
+	c.built = &built
 	c.setComponentView(name, used)
 	c.viewMu.Lock()
 	c.settings[name] = cloneSettings(settings)
@@ -708,7 +718,7 @@ func (c *Cluster) reprepare(ctx context.Context, ps domain.PreparedSource) (doma
 	}
 	for _, def := range sources {
 		if def.Name == ps.Name && def.Follow != nil {
-			out.Dependency = c.compareWithDependency(ctx, *def.Follow, c.built[def.Follow.From], src)
+			out.Dependency = c.compareWithDependency(ctx, *def.Follow, c.built.sources[def.Follow.From], src)
 		}
 	}
 	return out, nil

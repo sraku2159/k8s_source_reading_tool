@@ -342,7 +342,7 @@ func withDefault(defs []domain.SourceDefinition, name domain.SourceName, spec do
 // start は、kubernetes のソースの参照先に spec を指定して Start を呼び、kubernetes のソースを返す。
 // etcd のソースは定義の既定（依存に従う）にする。
 func (h *harness) start(ctx context.Context, spec domain.SourceSpec) (domain.BuildSource, error) {
-	sources, err := h.cluster.Start(ctx, map[domain.SourceName]domain.SourceSpec{sourcecatalogfake.SourceKubernetes: spec})
+	sources, err := h.cluster.Start(ctx, pins(spec, domain.SourceSpec{}))
 	if err != nil {
 		return domain.BuildSource{}, err
 	}
