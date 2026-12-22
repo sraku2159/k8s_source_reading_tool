@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"path"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -59,7 +60,8 @@ var goVersionFiles = []goVersionFile{
 
 // ReadGoVersion は、参照先のビルドに使う Go のバージョンを返す。read で goVersionFiles のファイルを順に読み、最初にバージョンが
 // 取れたファイルのバージョンにする。read は、参照先の直下からの相対パス（/ 区切り）の中身を返す。ないファイルは
-// fs.ErrNotExist を包んだ誤りを返せば、飛ばして次のファイルを読む。そのほかの誤りはそのまま返す。
+// fs.ErrNotExist か syscall.ENOTDIR を包んだ誤り（os.ReadFile の誤りなど）を返せば、飛ばして次のファイルを読む。そのほかの
+// 誤りはそのまま返す。
 //
 // どのファイルからもバージョンが取れないとき、バージョンの形でないときは error を返す。返すバージョンは、mise や GOTOOLCHAIN にそのまま
 // 渡せる形になる。
@@ -68,7 +70,9 @@ func ReadGoVersion(read func(path string) ([]byte, error)) (string, error) {
 	for _, f := range goVersionFiles {
 		names = append(names, f.path)
 		b, err := read(f.path)
-		if errors.Is(err, fs.ErrNotExist) {
+		// ENOTDIR は、途中のディレクトリの名前のファイルがあること。etcd 3.5 以前は build がファイルなので、
+		// build/build-image/cross/VERSION を読むとこの誤りになる（https://github.com/etcd-io/etcd/blob/v3.5.4/build）。
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 			continue
 		}
 		if err != nil {

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -501,6 +503,23 @@ func TestReadGoVersionReadError(t *testing.T) {
 	_, err := domain.ReadGoVersion(readFiles(map[string]string{"go.mod": "go 1.26.0\n"}, map[string]error{".go-version": broken}))
 	if !errors.Is(err, broken) {
 		t.Errorf("got %v, want an error wrapping %v", err, broken)
+	}
+}
+
+// etcd 3.5 以前は build がファイル（ビルドのスクリプト）なので、build/build-image/cross/VERSION を読むと ENOTDIR になる。
+// ないファイルと同じに飛ばして、go.mod を読む（https://github.com/etcd-io/etcd/blob/v3.5.4/build）。
+func TestReadGoVersionWhenBuildIsAFile(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{"build": "#!/usr/bin/env bash\n", "go.mod": "module go.etcd.io/etcd/v3\n\ngo 1.16\n"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := domain.ReadGoVersion(func(name string) ([]byte, error) {
+		return os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+	})
+	if err != nil || got != "1.16" {
+		t.Errorf("ReadGoVersion = %q, %v, want 1.16", got, err)
 	}
 }
 
