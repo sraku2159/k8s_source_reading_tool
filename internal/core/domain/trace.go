@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 )
 
@@ -75,7 +76,11 @@ type TraceHeader struct {
 	// 人に、そのバージョンで観測しなかった処理と、弱くなった関連付けを知らせるのに使う。記録の途中に取り付けたプロセス
 	// （起動し直し）の分は入れない。
 	Unplaced map[ComponentName][]UnplacedProbe
-	// StartedAt は送信した時刻。
+	// Startup は、コンポーネントの起動を最初から記録したトレース（docs/decisions/0037-hold-at-start.md）で、起動したコンポーネントの
+	// 名前。起動の記録でなければ空。起動の記録には送信したオブジェクトがなく（Object は空）、送信したデータに関係する処理に
+	// 絞らない。この項目を足す前の起動の記録では空なので、Object も Startup も空なら、起動の記録かどうかは分からない。
+	Startup []ComponentName
+	// StartedAt は送信した時刻。起動の記録では、最初のコンポーネントを動かす直前の時刻。
 	StartedAt time.Time
 }
 
@@ -128,7 +133,10 @@ type TraceResult struct {
 	// CaptureSkips は、入口に当たったがスナップショットを取らなかったマーク。At の古いものから並べる。
 	CaptureSkips []CaptureSkipMark
 	Overhead     *Overhead
-	FinishedAt   time.Time
+	// StartError は、起動の記録（TraceHeader.Startup）で、起動の操作が失敗したときの理由。成功したとき、起動が終わる前に
+	// 記録を終えたとき、起動の記録でないときは空。
+	StartError string
+	FinishedAt time.Time
 }
 
 // SnapshotMark は、トレースを記録している途中に取ったスナップショットのマーク（docs/decisions/0011-snapshot-storage.md の案「印1」）。
@@ -210,6 +218,8 @@ type TraceSummary struct {
 	// Edits は TraceHeader.Edits の写し（docs/decisions/0029-source-edit-versions.md）。どの版で動いたトレースかを、
 	// ステップを読まずに一覧から引くのに使う。
 	Edits map[ComponentName]EditVersionID
+	// Startup は TraceHeader.Startup の写し。送信したオブジェクトのないトレースを、一覧で見分けるのに使う。
+	Startup []ComponentName
 }
 
 // TraceFilter はトレースの一覧の絞り込み。ゼロ値の項目は絞り込みに使わない。
@@ -269,6 +279,7 @@ func (t Trace) Summarize() TraceSummary {
 		StartedAt: t.Header.StartedAt,
 		StepCount: len(t.Steps),
 		Edits:     maps.Clone(t.Header.Edits),
+		Startup:   slices.Clone(t.Header.Startup),
 	}
 	if t.Result != nil {
 		s.Finished = true

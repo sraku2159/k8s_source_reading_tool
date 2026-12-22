@@ -2,7 +2,7 @@ import { Anchor, Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import type { SourceEdit, TraceSummary } from "../../gen/ui/v1/ui_pb";
-import { objectLabel, traceUrl } from "../trace/traceList";
+import { traceLabel, traceUrl } from "../trace/traceList";
 import { formatDateTime } from "../trace/traceView";
 import { authorLabel, shortVersionId, tracesShownFirst } from "./editVersions";
 
@@ -55,10 +55,10 @@ export function VersionTraces({ traces }: { traces: readonly TraceSummary[] }) {
         {shown.map((t) => (
           <Text component="li" key={t.id} size="sm">
             <Anchor component={Link} to={traceUrl(t.id)} inherit>
-              {objectLabel(t.object)}
+              {traceLabel(t)}
             </Anchor>{" "}
             <Text component="span" size="sm" c="dimmed">
-              {formatDateTime(t.startedAt)} に送信
+              {formatDateTime(t.startedAt)}
             </Text>
           </Text>
         ))}

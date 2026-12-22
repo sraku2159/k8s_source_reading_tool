@@ -272,10 +272,10 @@ describe("GoalPage", () => {
     const list = await screen.findByRole("list", { name: "このゴールのトレース" });
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(3);
-    // オブジェクトの分からないトレース（kubectl のために始めた記録）は ID で出す。
+    // オブジェクトの分からないトレース（kubectl のために始めた記録）も、押せる題名を出す。
     expect(
       within(items[0] as HTMLElement)
-        .getByRole("link", { name: "t2" })
+        .getByRole("link", { name: "送信したオブジェクトを記録していないトレース" })
         .getAttribute("href"),
     ).toBe("/traces/t2");
     expect(items[0]?.textContent).toContain("記録の途中");

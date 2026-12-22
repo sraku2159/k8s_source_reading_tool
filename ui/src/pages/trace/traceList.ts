@@ -42,15 +42,31 @@ export function sortNewestFirst(traces: readonly TraceSummary[]): TraceSummary[]
   });
 }
 
-/** 送信したオブジェクトの表示（例: apps/v1 Deployment default/web）。core グループは版だけを出す。 */
-export function objectLabel(object: SubmittedObject | undefined): string {
-  if (!object) {
-    return "（送信したオブジェクトが分かりません）";
-  }
+/** 送信したオブジェクトの表示（例: apps/v1 Deployment default/web）。core グループはバージョンだけを出す。空なら空文字列を返す。 */
+function objectLabel(object: SubmittedObject): string {
   const gvk = object.gvk;
   const apiVersion = gvk ? (gvk.group === "" ? gvk.version : `${gvk.group}/${gvk.version}`) : "";
   const name = object.namespace ? `${object.namespace}/${object.name}` : object.name;
   return [apiVersion, gvk?.kind ?? "", name].filter((s) => s !== "").join(" ");
+}
+
+/**
+ * トレースの題名。送信したオブジェクトがあればその表示、起動の記録なら、起動したコンポーネントが分かる題名にする。
+ * どちらもないのは、kubectl で送る前に始めた記録と、startup を残す前の起動の記録。題名はトレースを開くリンクの文字にも
+ * 使うので、空にしない。
+ */
+export function traceLabel(trace: { object?: SubmittedObject; startup: readonly string[] } | undefined): string {
+  const object = trace?.object ? objectLabel(trace.object) : "";
+  if (object !== "") {
+    return object;
+  }
+  const startup = trace?.startup ?? [];
+  if (startup.length === 0) {
+    return "送信したオブジェクトを記録していないトレース";
+  }
+  return startup.length === 1
+    ? `${startup[0]} の起動の記録`
+    : `クラスタの起動の記録（コンポーネント ${startup.length} 個）`;
 }
 
 const operationLabels: Record<Operation, string> = {

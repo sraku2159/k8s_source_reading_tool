@@ -18,7 +18,7 @@ import {
   type TraceComparison,
 } from "./trace/compare";
 import { compareIds } from "./trace/compareSelection";
-import { objectLabel, operationLabel, traceListUrl } from "./trace/traceList";
+import { operationLabel, traceLabel, traceListUrl } from "./trace/traceList";
 import { describeStep, formatDateTime, type StepRow } from "./trace/traceView";
 import { useTrace } from "./trace/useTrace";
 
@@ -149,7 +149,7 @@ function Headers({ a, b }: { a: Trace; b: Trace }) {
                   </Anchor>
                 </Table.Td>
                 <Table.Td style={{ overflowWrap: "anywhere" }}>
-                  {objectLabel(trace.header?.object)}
+                  {traceLabel(trace.header)}
                   {op ? ` の${op}` : null}
                 </Table.Td>
                 <Table.Td>

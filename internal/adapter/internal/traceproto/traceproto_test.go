@@ -50,7 +50,7 @@ func TestHeaderAndObjectRoundTrip(t *testing.T) {
 		Edits:     map[domain.ComponentName]domain.EditVersionID{"kube-apiserver": "e1"},
 		StartedAt: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC),
 	}
-	for _, want := range []domain.TraceHeader{h, {}} {
+	for _, want := range []domain.TraceHeader{h, {Startup: []domain.ComponentName{"etcd", "kube-apiserver"}}, {}} {
 		p, err := HeaderToProto(want)
 		if err != nil {
 			t.Fatal(err)

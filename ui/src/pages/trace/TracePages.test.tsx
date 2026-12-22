@@ -297,6 +297,73 @@ describe("TracePage", () => {
   });
 });
 
+describe("TracePage of a start", () => {
+  const failedStart: MessageInitShape<typeof TraceSchema> = {
+    id: "t1",
+    header: { object: { gvk: {} }, startup: ["etcd", "kube-controller-manager", "kube-scheduler"] },
+    steps: [
+      { id: "s1", component: "etcd", function: "main.main" },
+      { id: "s2", component: "kube-controller-manager", function: "main.main" },
+      { id: "s3", component: "kube-controller-manager", function: "newClientBuilder" },
+      { id: "s4", component: "etcd", function: "put" },
+    ],
+    result: {
+      uncorrelated: ["s1", "s2", "s3"],
+      startError: 'process runtime: start "kube-controller-manager": exited with code 1',
+      finishedAt: { seconds: 160n },
+    },
+  };
+
+  it("shows why the start failed, the last step of each component, and every step in one list", async () => {
+    open("/traces/t1", { getTrace: () => ({ trace: failedStart }) });
+    const steps = await screen.findByRole("list", { name: "ステップ" });
+    expect(screen.getByText("クラスタの起動の記録（コンポーネント 3 個）", { exact: false })).toBeTruthy();
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("起動に失敗しました");
+    expect(alert.textContent).toContain('start "kube-controller-manager": exited with code 1');
+    const last = screen.getByRole("region", { name: "コンポーネントごとの最後のステップ" });
+    expect(
+      within(last)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      "etcd: ステップ 4 put（全 2 件）",
+      "kube-controller-manager: ステップ 3 newClientBuilder（全 2 件）",
+      "kube-scheduler: ステップを記録していません。起動する前に操作が終わったか、観測する箇所を通っていません。",
+    ]);
+    expect(within(last).getByRole("link", { name: "ステップ 3" }).getAttribute("href")).toBe("/traces/t1/steps/s3");
+    // 起動の処理はほとんど関連付けられないので、分けずに時間の順に並べる。
+    expect(stepTexts(steps)).toEqual([
+      "1. etcd main.main",
+      "2. kube-controller-manager main.main",
+      "3. kube-controller-manager newClientBuilder",
+      "4. etcd put",
+    ]);
+    expect(screen.queryByRole("region", { name: "関連付けられなかった処理" })).toBeNull();
+  });
+
+  it("does not say the start failed when it succeeded", async () => {
+    const trace = { ...failedStart, result: { finishedAt: { seconds: 160n } } };
+    open("/traces/t1", { getTrace: () => ({ trace }) });
+    await screen.findByRole("region", { name: "コンポーネントごとの最後のステップ" });
+    expect(screen.queryByText("起動に失敗しました")).toBeNull();
+  });
+
+  it("explains what the hidden steps are when the submitted object was not recorded", async () => {
+    // startup を残す前の起動の記録と、kubectl で送る前に始めた記録。
+    const trace: MessageInitShape<typeof TraceSchema> = {
+      ...finishedTrace,
+      header: { object: { gvk: {} } },
+      result: { ...finishedTrace.result, unrelated: ["s1"] },
+    };
+    open("/traces/t1", { getTrace: () => ({ trace }) });
+    await screen.findByRole("list", { name: "ステップ" });
+    const note = screen.getByLabelText("関係しない処理").textContent;
+    expect(note).toContain("最初に作られたオブジェクトに関係しない処理 1 件を隠しています。");
+    expect(note).toContain("コンポーネントの起動の処理は、関係しない処理に入ります。");
+  });
+});
+
 describe("TracePage restarts", () => {
   it("shows restart marks between the steps at their times, with the reason when known", async () => {
     open("/traces/t1", {

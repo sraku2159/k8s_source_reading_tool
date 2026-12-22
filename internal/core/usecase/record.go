@@ -204,6 +204,8 @@ type Recording struct {
 	r      *Recorder
 	id     domain.TraceID
 	object domain.SubmittedObject
+	// startup は、起動の記録（domain.TraceHeader.Startup）か。送信したデータに関係する処理に絞らない。
+	startup bool
 	// in は、すべてのセッションが流したもの（追跡のイベント、接続の観測のアクセス、捨てた数の知らせ）を書き手に
 	// 渡す。Stop を始め、読み手がいなくなったら閉じる。
 	in chan recorded
@@ -232,6 +234,8 @@ type Recording struct {
 	closed, inClosed bool
 	// overhead は、完了するときにトレースに入れる追跡の負荷の計測値（SetOverhead）。
 	overhead *domain.Overhead
+	// startError は、完了するときにトレースに入れる、起動の操作の失敗（setStartError）。
+	startError string
 	// captures は、Start で取り付けたスナップショットの取り付けと、届いたマーク。
 	captures *captureRun
 
@@ -341,7 +345,7 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 	}
 
 	rec := &Recording{
-		r: r, id: id, object: header.Object, in: make(chan recorded), kinds: kinds,
+		r: r, id: id, object: header.Object, startup: len(header.Startup) > 0, in: make(chan recorded), kinds: kinds,
 		captures: r.startCaptures(ctx, targets),
 		idle:     make(chan struct{}), attached: make(chan struct{}, 1),
 		done: make(chan struct{}), stepped: make(chan struct{}, 1),
@@ -810,9 +814,20 @@ func (rec *Recording) SetOverhead(o domain.Overhead) error {
 	return nil
 }
 
+// setStartError は、完了するときにトレースに入れる、起動の操作の失敗を決める（Tracing.RecordStart）。Stop を始めたあとは
+// 何もしない（起動の途中で記録を終えたトレースには、起動がどう終わったかを残さない）。
+func (rec *Recording) setStartError(err error) {
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if !rec.closed {
+		rec.startError = err.Error()
+	}
+}
+
 // Stop は、すべての取り付けを外して残りのイベントを読み終え、ステップどうしの関連付けとまとまりを計算して
 // トレースを完了し、完了したトレースを返す。2回目以降は1回目と同じ結果を返す。RecorderConfig.Objects があれば、
-// 送信したデータに関係しないステップを TraceResult.Unrelated に記す（ステップは消さない）。
+// 送信したデータに関係しないステップを TraceResult.Unrelated に記す（ステップは消さない）。起動の記録
+// （TraceHeader.Startup）では、送信したデータがないので記さない。
 //
 // 接続の観測（RecorderConfig.Net）も外し、届いたアクセスを読み終えてから関連付ける。
 //
@@ -831,7 +846,7 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	rec.closeInIfDrainedLocked()
 	sessions := slices.Clone(rec.sessions)
 	nets := slices.Clone(rec.nets)
-	overhead := rec.overhead
+	overhead, startError := rec.overhead, rec.startError
 	rec.mu.Unlock()
 	var detachErr error
 	for _, b := range sessions {
@@ -857,11 +872,12 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	}
 	result := correlate(rec.r.rules, rec.observed, rec.ids)
 	events, eventIDs := recordedEvents(rec.observed, rec.ids)
-	if rec.r.objects != nil {
+	if rec.r.objects != nil && !rec.startup {
 		result = narrow(startObject(rec.object, events, rec.r.objects.Created), accessMask(rec.observed), rec.ids, observedObjects(rec.r.objects, rec.observed), result)
 	}
 	result.Captures, result.CaptureSkips = linkCaptureMarks(rec.captures.marks, rec.captures.skips, linkSteps(events, eventIDs))
 	result.Overhead = overhead
+	result.StartError = startError
 	result.FinishedAt = rec.r.now()
 	if err := rec.r.store.Finish(ctx, rec.id, result); err != nil {
 		return domain.Trace{}, errors.Join(detachErr, fmt.Errorf("finish trace %s: %w", rec.id, err))

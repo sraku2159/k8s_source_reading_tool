@@ -3,6 +3,7 @@ import { Code } from "@connectrpc/connect";
 import { failureMessage } from "../../api/failure";
 import type { Access, CorrelationKey, Loss, Step } from "../../gen/trace/v1/trace_pb";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
+import { isStartup } from "./startup";
 
 /** workqueue などで1回の処理にまとまったステップの組の中の1つであること。group は組の番号（1から）。 */
 export interface MergeMark {
@@ -48,7 +49,7 @@ export interface TraceView {
   rows: StepRow[];
   merges: MergeSummary[];
   repetitions: RepetitionSummary[];
-  /** 関連付けられなかった処理。記録した順。トレースの最後に出す。 */
+  /** 関連付けられなかった処理。記録した順。トレースの最後に出す。起動の記録では分けず、rows に入れる。 */
   unmatched: StepRow[];
   /** 送信したデータに関係しないとみなしたステップの数（出すかどうかによらない）。 */
   unrelatedCount: number;
@@ -121,7 +122,8 @@ export function buildTraceView(trace: Trace, { showUnrelated = false }: TraceVie
     .filter((row) => shown(row.step.id));
   const byId = new Map(all.map((row) => [row.step.id, row]));
   const rowsOf = (stepIds: readonly string[]) => stepIds.flatMap((id) => byId.get(id) ?? []);
-  const uncorrelated = new Set(result?.uncorrelated ?? []);
+  // 起動の処理は、送信したデータがなく、ほとんどが関連付けられない。分けると時間の順に追えないので、起動の記録では分けない。
+  const uncorrelated = new Set(isStartup(trace) ? [] : (result?.uncorrelated ?? []));
 
   return {
     recording: result === undefined,

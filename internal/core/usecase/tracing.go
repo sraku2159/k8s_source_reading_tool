@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -113,13 +114,20 @@ type startupRecording struct {
 	rec *activeRecording
 }
 
+// stopRule は、記録を自動で終えない条件。ゼロ値なら、静かな時間、上限の時間、どの取り付けのイベントも終わったときに終える。
+type stopRule struct {
+	// held なら、静かな時間と上限の時間では終えない（StartHeld）。
+	held bool
+	// startup なら、起動の操作の記録（RecordStart）。どの取り付けのイベントも終わっても、操作が終わるまで終えない。
+	startup bool
+}
+
 // activeRecording は記録の途中のもの。終えるのは watch だけ。
 type activeRecording struct {
 	rec *Recording
 	// stop は Stop の求め。容量1で、最初の求めだけが入る。
 	stop chan struct{}
-	// held なら、静かな時間と上限の時間では終えない（StartHeld）。
-	held bool
+	stopRule
 	// finished は watch が記録を終えたら閉じる。閉じたあとは result を誰でも読める。
 	finished chan struct{}
 	result   StopResult
@@ -181,15 +189,16 @@ func (t *Tracing) start(ctx context.Context, header domain.TraceHeader, held boo
 	if len(targets) == 0 {
 		return "", fmt.Errorf("start recording: no running components: %w", domain.ErrNotReady)
 	}
-	a, err := t.begin(ctx, header, targets, targets, held)
+	a, err := t.begin(ctx, header, targets, targets, stopRule{held: held})
 	if err != nil {
 		return "", err
 	}
 	return a.rec.ID(), nil
 }
 
-// begin は、targets に追跡を取り付けて記録を始める（all は Recorder.start の all）。t.mu を持って、記録していないときに呼ぶ。
-func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets, all []Target, held bool) (*activeRecording, error) {
+// begin は、targets に追跡を取り付けて記録を始める（all は Recorder.start の all）。t.mu を持って、
+// 記録していないときに呼ぶ。
+func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets, all []Target, rule stopRule) (*activeRecording, error) {
 	if header.StartedAt.IsZero() {
 		header.StartedAt = t.now()
 	}
@@ -197,7 +206,7 @@ func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets,
 	if err != nil {
 		return nil, err
 	}
-	a := &activeRecording{rec: rec, stop: make(chan struct{}, 1), held: held, finished: make(chan struct{})}
+	a := &activeRecording{rec: rec, stop: make(chan struct{}, 1), stopRule: rule, finished: make(chan struct{})}
 	t.cur = a
 	go t.watch(context.WithoutCancel(ctx), a)
 	return a, nil
@@ -206,7 +215,11 @@ func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets,
 // RecordStart は、コンポーネントを起動する操作 run（Cluster.Start など）を最初から記録する
 // （docs/decisions/0037-hold-at-start.md）。run が最初のコンポーネントを動かす前（Starting）に記録を始め、続くコンポーネントにも
 // 動かす前に取り付けて、run が終わったら、成功でも失敗でも記録を終える。起動してすぐ終わるコンポーネントの、終わるまでの
-// ステップも残る。記録のあいだは、静かな時間と上限の時間では終えない（StartHeld と同じ）。
+// ステップも残る。記録のあいだは、静かな時間と上限の時間では終えない（StartHeld と同じ）。すぐ終わったコンポーネントを run が
+// 待っているあいだに記録が終わると、失敗の理由を残せないので、どの取り付けのイベントも終わっても、run が終わるまで続ける。
+//
+// トレースの見出しには、起動したコンポーネント（domain.TraceHeader.Startup）を書く。送信したデータはないので、関係する処理に
+// 絞らない。run が失敗したら、その理由を domain.TraceResult.StartError に残す。
 //
 // plan は、トレースの見出し（StartedAt が空なら記録を始めた時刻にする）と、run が起動するすべてのコンポーネントを返す
 // （プロセスはまだないので Process.Component だけでよい）。接続の観測を最初からすべてに取り付け、置けなかった定義を見出しに
@@ -236,6 +249,9 @@ func (t *Tracing) RecordStart(ctx context.Context, plan func() (domain.TraceHead
 		t.recordFailed(ctx, "", errors.New("no component has probes"))
 	}
 	if a != nil {
+		if err != nil {
+			a.rec.setStartError(err)
+		}
 		select {
 		case a.stop <- struct{}{}:
 		default:
@@ -330,7 +346,8 @@ func (t *Tracing) recordingFor(ctx context.Context, l Launch) (a *activeRecordin
 	s.begun = true
 	if err == nil {
 		header, all := s.plan()
-		s.rec, err = t.begin(ctx, header, []Target{l.Target}, all, true)
+		header.Startup = componentsOf(append(slices.Clone(all), l.Target))
+		s.rec, err = t.begin(ctx, header, []Target{l.Target}, all, stopRule{held: true, startup: true})
 	}
 	if err != nil {
 		return nil, true, fmt.Errorf("record the start: %w", err)
@@ -421,7 +438,7 @@ func (t *Tracing) watch(ctx context.Context, a *activeRecording) {
 
 // waitStop は、記録を終える理由が来るまで待つ。どの取り付けのイベントも終わったら（Recording.Idle）、静かな時間を
 // 測るのをやめて grace だけ待ち、そのあいだに取り付け直されたら（Recording.attached）静かな時間を測り直す。
-// period が 0 なら静かな時間を測らない（StartHeld）。
+// period が 0 なら静かな時間を測らない（StartHeld）。起動の記録（RecordStart）は、どの取り付けのイベントも終わっても終えない。
 func waitStop(a *activeRecording, quiet, limit *time.Timer, period, grace time.Duration) StopReason {
 	var (
 		stepped bool // 最初のステップが届いたか。静かな時間はそこから測る。
@@ -436,7 +453,7 @@ func waitStop(a *activeRecording, quiet, limit *time.Timer, period, grace time.D
 	}()
 	for {
 		idle = nil
-		if waiting == nil {
+		if waiting == nil && !a.startup {
 			idle = a.rec.Idle()
 		}
 		select {

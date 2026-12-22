@@ -6,7 +6,7 @@ import { useFetched } from "../../api/loadable";
 import type { TraceSummary } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
 import { Loading } from "../component/Loading";
-import { objectLabel, operationLabel, traceUrl } from "../trace/traceList";
+import { operationLabel, traceLabel, traceUrl } from "../trace/traceList";
 import { formatDateTime } from "../trace/traceView";
 import { describeGoalError, goalTraceRows } from "./goals";
 
@@ -71,7 +71,7 @@ function TraceRow({ id, summary }: { id: string; summary: TraceSummary | undefin
   return (
     <Group component="li" gap="sm" wrap="wrap">
       <Anchor component={Link} to={traceUrl(id)} size="sm" style={{ overflowWrap: "anywhere" }}>
-        {summary.object?.name ? objectLabel(summary.object) : id}
+        {traceLabel(summary)}
       </Anchor>
       {op ? <Text size="sm">{op}</Text> : null}
       <Text size="sm" c="dimmed">

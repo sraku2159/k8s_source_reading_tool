@@ -193,6 +193,7 @@ func TestTraceFilterAndSummary(t *testing.T) {
 			Source:    domain.ResolvedSource{Commit: "abc"},
 			Sources:   map[domain.ComponentName]domain.ResolvedSource{"kube-apiserver": {Commit: "abc"}, "kube-scheduler": {Commit: "older"}},
 			Edits:     map[domain.ComponentName]domain.EditVersionID{"kube-scheduler": "v1"},
+			Startup:   []domain.ComponentName{"kube-scheduler"},
 			StartedAt: start,
 		},
 		Steps:  []domain.Step{{ID: "a"}},
@@ -201,7 +202,8 @@ func TestTraceFilterAndSummary(t *testing.T) {
 	s := tr.Summarize()
 	want := domain.TraceSummary{ID: "t1", Object: tr.Header.Object, Commit: "abc", StartedAt: start, FinishedAt: start.Add(time.Second), StepCount: 1, Finished: true,
 		Commits: map[domain.ComponentName]string{"kube-apiserver": "abc", "kube-scheduler": "older"},
-		Edits:   map[domain.ComponentName]domain.EditVersionID{"kube-scheduler": "v1"}}
+		Edits:   map[domain.ComponentName]domain.EditVersionID{"kube-scheduler": "v1"},
+		Startup: []domain.ComponentName{"kube-scheduler"}}
 	if !reflect.DeepEqual(s, want) {
 		t.Errorf("Summarize = %+v, want %+v", s, want)
 	}

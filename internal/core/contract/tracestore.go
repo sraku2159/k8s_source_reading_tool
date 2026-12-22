@@ -131,6 +131,32 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 		expectErrorIs(t, f.Store.AppendSnapshot(ctx, id, marks[0]), domain.ErrTraceFinished, "AppendSnapshot after Finish")
 	})
 
+	t.Run("Startup", func(t *testing.T) {
+		// 起動の記録（domain.TraceHeader.Startup）。送信したオブジェクトがなく、起動したコンポーネントと失敗の理由を持つ。
+		f := newFixture(t)
+		ctx := testContext(t)
+		header := sampleHeader("", "c0ffee", 0)
+		header.Object = domain.SubmittedObject{}
+		header.Startup = []domain.ComponentName{"etcd", "kube-controller-manager"}
+		id, err := f.Store.Create(ctx, header)
+		must(t, err, "Create")
+		result := domain.TraceResult{StartError: "start kube-controller-manager: exited with code 1", FinishedAt: sampleTime(1)}
+		must(t, f.Store.Finish(ctx, id, result), "Finish")
+		want := domain.Trace{ID: id, Header: header, Result: &result}
+		for name, s := range map[string]port.TraceStore{"same instance": f.Store, "reopened": f.Reopen(t)} {
+			got, err := s.Get(ctx, id)
+			must(t, err, name+": Get")
+			if !reflect.DeepEqual(got.Header, want.Header) || !reflect.DeepEqual(got.Result, want.Result) {
+				t.Errorf("%s: Get = %+v, want %+v", name, got, want)
+			}
+			list, err := s.List(ctx, domain.TraceFilter{})
+			must(t, err, name+": List")
+			if want := []domain.TraceSummary{want.Summarize()}; !reflect.DeepEqual(list, want) {
+				t.Errorf("%s: List = %+v, want %+v", name, list, want)
+			}
+		}
+	})
+
 	t.Run("RestartMarks", func(t *testing.T) {
 		f := newFixture(t)
 		if f.SkipRestartMarks != "" {

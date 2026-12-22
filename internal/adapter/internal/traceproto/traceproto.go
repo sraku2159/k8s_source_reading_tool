@@ -74,7 +74,17 @@ func HeaderToProto(h domain.TraceHeader) (*tracev1.Header, error) {
 		StartedAt: commonproto.TimeToProto(h.StartedAt),
 		Edits:     EditsToProto(h.Edits),
 		Unplaced:  unplacedToProto(h.Unplaced),
+		Startup:   ComponentsToProto(h.Startup),
 	}, nil
+}
+
+// ComponentsToProto は、コンポーネントの名前の並びを変換する。空なら nil を返す。
+func ComponentsToProto(names []domain.ComponentName) []string {
+	return commonproto.Map(names, func(n domain.ComponentName) string { return string(n) })
+}
+
+func componentsFromProto(names []string) []domain.ComponentName {
+	return commonproto.Map(names, func(n string) domain.ComponentName { return domain.ComponentName(n) })
 }
 
 // unplacedToProto は、コンポーネントの名前ごとの置けなかった定義を変換する。空なら nil を返す。
@@ -190,6 +200,7 @@ func HeaderFromProto(p *tracev1.Header) (domain.TraceHeader, error) {
 		Settings:  settings,
 		Edits:     editsFromProto(p.GetEdits()),
 		Unplaced:  unplacedFromProto(p.GetUnplaced()),
+		Startup:   componentsFromProto(p.GetStartup()),
 		StartedAt: commonproto.TimeFromProto(p.GetStartedAt()),
 	}, nil
 }
@@ -447,6 +458,7 @@ func ResultToProto(r domain.TraceResult) *tracev1.Result {
 		Captures:     commonproto.Map(r.Captures, CaptureMarkToProto),
 		CaptureSkips: commonproto.Map(r.CaptureSkips, CaptureSkipMarkToProto),
 		Overhead:     overhead,
+		StartError:   r.StartError,
 		FinishedAt:   commonproto.TimeToProto(r.FinishedAt),
 	}
 }
@@ -475,6 +487,7 @@ func ResultFromProto(p *tracev1.Result) domain.TraceResult {
 		Captures:     commonproto.Map(p.GetCaptures(), CaptureMarkFromProto),
 		CaptureSkips: commonproto.Map(p.GetCaptureSkips(), CaptureSkipMarkFromProto),
 		Overhead:     overhead,
+		StartError:   p.GetStartError(),
 		FinishedAt:   commonproto.TimeFromProto(p.GetFinishedAt()),
 	}
 }
