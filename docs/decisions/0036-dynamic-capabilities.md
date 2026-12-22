@@ -196,7 +196,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 ### 外部注入の実装の分け方
 
 1. core: 定義の種類ごとに「組み込み」と「外」を重ねる関数と、外の定義の誤りの型（ファイル、項目のパス、理由）。読み直しのユースケース。本人の確認が要る。
-2. 定義の形（.proto）: `toolchains`（Go を読むファイル、デバッグ用のビルド、etcd のビルド、Delve、gopls）、`sources`（デフォルトの参照先、依存の決め方）、`images` を足す。`components`・`probes`・`rules` はいまのまま。
+2. 定義の形（.proto）: 候補の条件（`api/catalog/v1/candidate.proto` の `Condition`）と、ソース（`source.proto`。デフォルトの参照先と依存の決め方、同梱の定義は `sourcecatalog/builtin/sources.yaml`）を足す（#827）。toolchains の表（Go を読むファイル、デバッグ用のビルド、etcd のビルド、Delve、gopls など）は、3 で表ごとに自分の .proto と YAML を足す。1つの .proto にまとめると、並列に進める表の PR が同じファイルと生成したコードでぶつかるため。`images` は 4 で足す。`components`・`probes`・`rules` はいまのまま。
 3. いまの Go の表を、組み込みの定義のファイルに移す（表ごとに1つの PR。1のあと、並列にできる）。
 4. `kaidoku-dev up --definitions` とマウント、`images.yaml` の読み込み（Mac の側）。
 5. 画面: 読み込んだ定義の一覧、誤り、読み直すボタン（#806 の一覧と同じ画面）。

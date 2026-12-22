@@ -1,5 +1,17 @@
 import { Code } from "@connectrpc/connect";
-import { Alert, Button, Group, Loader, Paper, Stack, Text, TextInput, Title, type ButtonProps } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Group,
+  Loader,
+  Paper,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+  type ButtonProps,
+} from "@mantine/core";
 import { errorText, failureMessage } from "../../api/failure";
 import { useCallback, useState } from "react";
 import { useApi, useEvents } from "../../api/ApiProvider";
@@ -10,13 +22,13 @@ import { lastStartedVersion, lineProbeNotice, startRequest } from "./kubernetesV
 
 /**
  * クラスタの操作。label はボタンの文字、name は失敗の文に入れる操作の名前、call は呼ぶ RPC（version は入力した
- * Kubernetes のバージョン。起動だけが使う）、look はボタンの見た目。
+ * Kubernetes のバージョン、record は起動を最初から記録するか。どちらも起動だけが使う）、look はボタンの見た目。
  * データを消す初期化は、取り消せない操作なので赤くする。
  */
 type Operation = {
   label: string;
   name: string;
-  call: (cluster: ClusterClient, version: string) => Promise<unknown>;
+  call: (cluster: ClusterClient, version: string, record: boolean) => Promise<unknown>;
   look: Pick<ButtonProps, "color" | "variant">;
 };
 
@@ -24,7 +36,7 @@ const operations: readonly Operation[] = [
   {
     label: "クラスタを起動",
     name: "クラスタの起動",
-    call: (c, version) => c.startCluster(startRequest(version)),
+    call: (c, version, record) => c.startCluster(startRequest(version, record)),
     look: {},
   },
   { label: "クラスタを停止", name: "クラスタの停止", call: (c) => c.stopCluster({}), look: { variant: "default" } },
@@ -43,7 +55,16 @@ const progressLabels: Record<string, string> = { started: "実行中", succeeded
 export function describeFailure(name: string, err: unknown): string {
   return failureMessage(`${name}の開始`, err, {
     [Code.Aborted]: "別の操作が進行中です。終わってからもう一度試してください",
+    [Code.AlreadyExists]: "別のトレースを記録しています。その記録を終えてからもう一度試してください",
   });
+}
+
+/** 起動の記録の失敗を知らせる手順の名前（usecase.StepRecord）。起動の手順の表示を上書きしないよう、別に出す。 */
+const recordStep = "record";
+
+/** 起動を記録できなかったコンポーネントと理由を1行で表す。target が空なら、どのコンポーネントも記録していない。 */
+export function describeUnrecorded(p: ClusterProgress): string {
+  return `${p.target || "すべてのコンポーネント"}: ${p.error}`;
 }
 
 /** 手順の進み具合を1行で表す（例: build（etcd）: 実行中）。 */
@@ -53,7 +74,8 @@ export function describeProgress(p: ClusterProgress): string {
 }
 
 /**
- * クラスタの起動、停止、データの初期化のボタンと、起動する Kubernetes のバージョンの入力と、手順の進み具合。
+ * クラスタの起動、停止、データの初期化のボタンと、起動のし方（Kubernetes のバージョン、最初から記録するか）の入力と、
+ * 手順の進み具合。
  * 操作はすぐに返り、進み具合は cluster-progress のイベントで届くので、届いた最新の手順を出す。
  * バージョンの入力は、書き換えるまでは最後に起動したバージョンを出す（起動の手順が終わるたびに読み直す）。
  */
@@ -62,7 +84,9 @@ export function ClusterControls() {
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [progress, setProgress] = useState<ClusterProgress>();
+  const [unrecorded, setUnrecorded] = useState<ClusterProgress[]>([]);
   const [typed, setTyped] = useState<string>();
+  const [record, setRecord] = useState(false);
   const fetchSources = useCallback(
     (signal: AbortSignal) =>
       cluster.listSources({}, { signal }).then((res) => ({ version: lastStartedVersion(res.sources) })),
@@ -70,6 +94,10 @@ export function ClusterControls() {
   );
   const { value: started, reload } = useReloadable(fetchSources, errorText);
   useEvents("cluster-progress", (p) => {
+    if (p.step === recordStep) {
+      setUnrecorded((before) => [...before, p]);
+      return;
+    }
     setProgress(p);
     if (p.status === "succeeded" || p.status === "failed") {
       reload();
@@ -81,7 +109,8 @@ export function ClusterControls() {
   const run = (op: Operation) => {
     setPending(true);
     setFailure(undefined);
-    op.call(cluster, version).then(
+    setUnrecorded([]);
+    op.call(cluster, version, record).then(
       () => setPending(false),
       (err: unknown) => {
         setPending(false);
@@ -110,6 +139,14 @@ export function ClusterControls() {
             {notice}
           </Alert>
         ) : null}
+        <Checkbox
+          label="起動を最初から記録する"
+          description="各コンポーネントのプロセスを最初の命令の前で待たせ、観測を付けてから動かします。起動してすぐ終わったコンポーネントも、終わるまでに呼んだ関数を読めます。起動が終わるか失敗すると記録も終わり、「トレース」の一覧に入ります。ブレークポイントは、この設定によらず、動かす前に置きます。"
+          checked={record}
+          disabled={pending}
+          onChange={(e) => setRecord(e.currentTarget.checked)}
+          maw={640}
+        />
         <Group gap="xs">
           {operations.map((op) => (
             <Button key={op.label} {...op.look} disabled={pending} onClick={() => run(op)}>
@@ -119,6 +156,16 @@ export function ClusterControls() {
         </Group>
         {failure ? <Alert color="danger">{failure}</Alert> : null}
         {progress ? <Progress progress={progress} /> : null}
+        {unrecorded.length > 0 ? (
+          <Alert color="warning" title="起動を記録できませんでした">
+            {unrecorded.map((p, i) => (
+              <Text key={i} size="sm">
+                {describeUnrecorded(p)}
+              </Text>
+            ))}
+            <Text size="sm">起動は、記録に関係なく続けます。</Text>
+          </Alert>
+        ) : null}
       </Stack>
     </Paper>
   );

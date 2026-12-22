@@ -1,0 +1,16 @@
+# 組み込みのソースの定義（api/catalog/v1/source.proto の SourceCatalog）。
+# kubernetes のデフォルトの参照先は、受入条件を通すバージョン（docs/decisions/0001-tech-stack.md）。
+# etcd はデフォルトで、kubernetes の依存の情報（dependencyreader/kubernetes。build/dependencies.yaml か hack/lib/etcd.sh）の
+# etcd のバージョンに v を付けたタグに従う（例: 3.6.8 なら v3.6.8）。
+sources:
+  - name: kubernetes
+    default:
+      location: https://github.com/kubernetes/kubernetes
+      ref: v1.36.0
+  - name: etcd
+    follow:
+      from: kubernetes
+      reader: kubernetes
+      name: etcd
+      location: https://github.com/etcd-io/etcd
+      refPrefix: v

@@ -1,0 +1,24 @@
+# KAIDOKU_DLV=<dlv v1.27.2> go test -tags experiment -run TestRecordStartOfComponentThatExitsAtOnce -count=20 -v ./cmd/kaidoku-dev/
+# go version go1.27.5 linux/amd64, Linux 6.18.44-fc-v4990 x86_64
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (0.99s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (0.89s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (1.16s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (0.84s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (1.13s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (0.93s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (1.13s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (1.06s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (0.89s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (1.15s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (0.92s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (1.16s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (1.12s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (0.90s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (0.89s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (1.12s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (0.95s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (0.99s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (1.09s)
+--- PASS: TestRecordStartOfComponentThatExitsAtOnce (0.91s)
+PASS
+ok  	github.com/sraku2159/k8s_source_reading_tool/cmd/kaidoku-dev	20.217s
