@@ -1,16 +1,18 @@
 import { Alert, Anchor, Code, Stack, Text } from "@mantine/core";
 import { Link } from "react-router";
-import type { LaunchArgs, ProcessFailure } from "../../gen/ui/v1/ui_pb";
+import type { LaunchArgs, LogLine, ProcessFailure } from "../../gen/ui/v1/ui_pb";
 import { componentPagePath } from "../component/componentPageLinks";
-import { describeLogError } from "../component/logLines";
+import { describeLogError, formatLogTime, type LogsState } from "../component/logLines";
 import { useLogs } from "../component/useLogs";
+import { causeLines } from "./causeLines";
 import { describeFailure, describeKind, failureKind } from "./processFailure";
 
-/** 失敗と一緒に出す、最後のログの行の数。 */
+/** 失敗と一緒に出す、最後のログの行の数と、原因と見られる行の数。 */
 const lastLines = 8;
+const maxCauses = 3;
 
 /**
- * コンポーネント name のプロセスの失敗。終了コード、失敗の種類、理由、最後のログの数行と、実行のログのページへのリンクを出す。
+ * コンポーネント name のプロセスの失敗。終了コード、失敗の種類、理由、原因と見られる行、最後のログの数行と、実行のログのページへのリンクを出す。
  * launchArgs は、最後の起動での起動オプションの渡し方（失敗の種類を分けるのに使う）。
  */
 export function ProcessFailureAlert({
@@ -37,7 +39,7 @@ export function ProcessFailureAlert({
             理由: <Code style={{ overflowWrap: "anywhere" }}>{failure.reason}</Code>
           </Text>
         )}
-        <LastLog key={name} name={name} />
+        <FailureLog key={name} name={name} />
         <Anchor component={Link} to={componentPagePath(name, "logs")} size="sm">
           実行のログを見る
         </Anchor>
@@ -46,10 +48,35 @@ export function ProcessFailureAlert({
   );
 }
 
-/** name の実行のログの、最後の lastLines 行。出しているあいだに届いた行で更新する。 */
-function LastLog({ name }: { name: string }) {
+/**
+ * name の実行のログの、原因と見られる行と、最後の lastLines 行。出しているあいだに届いた行で更新する。エラーのあとに起動オプションの
+ * 一覧（数百行）を出して終わるコンポーネントでは、最後の行に原因が残らないので、分けて出す。
+ */
+function FailureLog({ name }: { name: string }) {
   const logs = useLogs(name, "run");
   const shown = logs.lines.slice(-lastLines);
+  const causes = causeLines(logs.lines, { tail: lastLines, max: maxCauses });
+  return (
+    <>
+      {causes.length > 0 ? (
+        <Stack component="section" gap={4} aria-label="原因と見られる行">
+          <Text size="sm" fw={600}>
+            原因と見られる行
+          </Text>
+          <Text size="sm">
+            最後のログより前に、エラーメッセージと見られる行がありました。書式だけで選んでいるので、本当の原因とは限りません。
+          </Text>
+          <Code block style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            {causes.map(({ time, text }) => `${formatLogTime(time)} ${text}`).join("\n")}
+          </Code>
+        </Stack>
+      ) : null}
+      <LastLog name={name} logs={logs} shown={shown} />
+    </>
+  );
+}
+
+function LastLog({ name, logs, shown }: { name: string; logs: LogsState; shown: readonly LogLine[] }) {
   return (
     <Stack component="section" gap={4} aria-label="最後のログ">
       <Text size="sm" fw={600}>
