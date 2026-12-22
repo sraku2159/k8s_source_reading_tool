@@ -152,6 +152,7 @@ func TestInvalidExternalDefinitionsFallBackPerKind(t *testing.T) {
 		"Go version from outside":   {"go-version/x.yaml", "files: [{path: ../secret, format: plain}]\n", "not a file inside"},
 		"unknown version reader":    {"kubernetes-version/x.yaml", "rules: [{name: a, reader: shell, path: a, pattern: '(.)'}]\n", `unknown reader "shell"`},
 		"dependency from outside":   {"dependencies/x.yaml", "files: [{path: /etc/passwd, format: dependencies-yaml}]\n", "not a file inside"},
+		"skew with itself":          {"version-skew/x.yaml", "rules: [{component: a, reference: a, limits: [{}]}]\n", "are the same"},
 		"unknown gopls mode":        {"gopls/x.yaml", strings.Replace(goplsYAML, "module", "shell", 1), `unknown mode "shell"`},
 	} {
 		t.Run(name, func(t *testing.T) {

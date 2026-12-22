@@ -53,13 +53,13 @@ func newFeatureView(env Env, sources usecase.SelectedSourceLister, catalog port.
 	return usecase.NewFeatureView(usecase.FeatureViewConfig{Sources: sources, Catalog: catalog, Facts: collector, Candidates: candidates})
 }
 
-// newFactCollector は、登録されたすべての事実の出どころを FactCollector にまとめる。
+// newFactCollector は、登録されたすべての出どころから事実を集める FactCollector を組み立てる。
 func newFactCollector(env Env) (*usecase.FactCollector, error) {
-	sources, err := factSources.All(env)
+	facts, err := factSources.All(env)
 	if err != nil {
 		return nil, err
 	}
-	return usecase.NewFactCollector(slices.Collect(maps.Values(sources))...)
+	return usecase.NewFactCollector(slices.Collect(maps.Values(facts))...)
 }
 
 // newFeatureCandidates は、コンポーネントの定義から、機能ごとの使い方の候補を返す関数を作る。返す関数は、呼ぶたびに

@@ -12,6 +12,7 @@ export type NodePosition = "current" | "previous";
  * 全体図のコンポーネントのノードに渡すもの。state は、まだ状態が届いていなければ undefined。position は、処理が今
  * 通っているか直前に通ったノードなら、その役割。pinned は、このコンポーネントだけに指定したバージョン（componentPins.ts）。
  * adjusted は、最後の起動でこのツールが変えた起動オプションの数（変えていなければ0）。
+ * outside は、バージョンの組み合わせが公式の範囲から外れるときの理由（versionSkew.ts）。
  */
 export type ComponentNodeData = {
   name: string;
@@ -19,6 +20,7 @@ export type ComponentNodeData = {
   position?: NodePosition;
   pinned?: string;
   adjusted: number;
+  outside?: string;
 };
 
 /** 全体図のコンポーネントのノード。 */
@@ -63,11 +65,15 @@ const nodeHandles: NodeHandle[] = [
   },
 ];
 
-/** コンポーネントを、依存の順の配置と今の状態、そのコンポーネントだけのバージョン、変えた起動オプションの数、つなぎ口の位置を持つノードにする。 */
+/**
+ * コンポーネントを、依存の順の配置と今の状態、そのコンポーネントだけのバージョン、変えた起動オプションの数、バージョンの
+ * 組み合わせが公式の範囲から外れる理由、つなぎ口の位置を持つノードにする。
+ */
 export function toNodes(
   components: readonly Component[],
   states: readonly ComponentState[],
   pins: ComponentPins = {},
+  outside: Readonly<Record<string, string>> = {},
 ): ComponentNode[] {
   return layoutComponents(components).map((cell) => {
     const state = findState(states, cell.name);
@@ -83,6 +89,7 @@ export function toNodes(
         state: state?.state,
         pinned: pins[cell.name],
         adjusted: state?.launchArgs?.adjustments.length ?? 0,
+        outside: outside[cell.name],
       },
     };
   });

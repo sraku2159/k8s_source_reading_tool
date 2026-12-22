@@ -1,0 +1,29 @@
+# コンポーネントのバージョンの組み合わせの、公式の範囲（api/catalog/v1/versionskew.proto の VersionSkewCatalog）。
+# https://kubernetes.io/releases/version-skew-policy/ の「Supported version skew」を写した。公式の docs の release-1.13（このページが
+# できたとき）から release-1.37 までを読み比べ、範囲が変わったのは kube-proxy だけだった。
+#
+# このツールが動かさない kubelet、kubectl、cloud-controller-manager と、1つしか動かさない kube-apiserver どうしの範囲は書いていない。
+# etcd の範囲は、このページにない（Kubernetes ごとに決まった etcd との違いは、参照先の依存の情報で見る）。
+rules:
+  # 「must not be newer than the kube-apiserver」「may be up to one minor version older」。
+  - component: kube-controller-manager
+    reference: kube-apiserver
+    limits:
+      - maxNewer: 0
+        maxOlder: 1
+  - component: kube-scheduler
+    reference: kube-apiserver
+    limits:
+      - maxNewer: 0
+        maxOlder: 1
+  # 「must not be newer than kube-apiserver」「may be up to three minor versions older than kube-apiserver (kube-proxy < 1.25 may only
+  # be up to two minor versions older)」。1.27 までのページは、どのバージョンも2つ古いまで。kube-proxy 1.25 が3つ古くなるのは
+  # kube-apiserver 1.28 からなので、いまのページの範囲だけで足りる。
+  - component: kube-proxy
+    reference: kube-apiserver
+    limits:
+      - below: "1.25"
+        maxNewer: 0
+        maxOlder: 2
+      - maxNewer: 0
+        maxOlder: 3

@@ -24,6 +24,7 @@ import { ComponentVersionInputs } from "./ComponentVersionInputs";
 import { lastStartedVersion, lineProbeNotice, startRequest, type StartInput } from "./kubernetesVersion";
 import type { LaunchChoice } from "./launchMode";
 import { LaunchModePicker } from "./LaunchModePicker";
+import { PlannedVersionSkew } from "./PlannedVersionSkew";
 
 /**
  * クラスタの操作。label はボタンの文字、name は失敗の文に入れる操作の名前、call は呼ぶ RPC（input は起動だけが使う）、
@@ -145,6 +146,7 @@ export function ClusterControls({
           disabled={pending}
           onChange={setTypedPins}
         />
+        <PlannedVersionSkew version={version} pins={pins} />
         <LaunchModePicker pins={pins} chosen={launch} disabled={pending} onChange={setChosenLaunch} />
         <Checkbox
           label="起動を最初から記録する"

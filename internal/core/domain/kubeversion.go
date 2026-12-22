@@ -145,3 +145,17 @@ func readKubeVersionNames(r KubeVersionRule, src kubeVersionSource) (KubeVersion
 func (v KubeVersion) before(w KubeVersion) bool {
 	return v.Major < w.Major || v.Major == w.Major && v.Minor < w.Minor
 }
+
+// releaseTag は、Kubernetes のリリースのタグの形（v1.36.0、v1.36.0-rc.1）。
+var releaseTag = regexp.MustCompile(`^v([0-9]+\.[0-9]+)\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$`)
+
+// KubeVersionOfTag は、参照先の指定 ref がリリースのタグの形なら、そのバージョンを返す。ソースを取り出す前にバージョンを知る
+// ために使う。
+func KubeVersionOfTag(ref string) (KubeVersion, bool) {
+	m := releaseTag.FindStringSubmatch(ref)
+	if m == nil {
+		return KubeVersion{}, false
+	}
+	v, err := ParseKubeVersion(m[1])
+	return v, err == nil
+}

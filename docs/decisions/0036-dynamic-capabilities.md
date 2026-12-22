@@ -228,7 +228,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 - `up` は、置き場をどのコンテナにも `/etc/kaidoku/definitions` に読み取り専用で見せる。バックエンドは、クラスタの起動、コンポーネントのビルドし直し、リーダーを失ったコンポーネントの起動し直しの前に読み直し、報告をログに出す。コンポーネントのコンテナのエージェントは、コンポーネントを起動するたびに読み直す。どちらも同じディレクトリを別々に読むので、起動の途中でファイルを変えると、バックエンドのログに出たものと違う中身で起動することがある。
 - 起動のときのコンポーネントの集まりと、リーダーを失ったかを見張るコンポーネントは、始めたときの定義で決まる。`leaderElection` のない同梱のコンポーネントに `leaderElection` を足しても、バックエンドを起動し直すまで見張らない。
 - `images` は `up` だけが使う。役割（`component`・`build`・`backend`）ごとに、Dockerfile のステージから作るか（Dockerfile はリポジトリの中の相対パス、`ARG` は先頭のバージョンの5つだけ）、作り済みのイメージの名前を書く。Dockerfile は任意のコマンドを書けるので、リポジトリの外のものは使えない（リポジトリの中の Dockerfile は、ツールのコードと同じに信頼する）。作り済みのイメージは、手元になければ `docker pull` で取り、取れなければ動いているコンテナに触らずに止まる。同梱の定義は `internal/adapter/environment/container/images/images.yaml`。
-- ビルド（`kubernetes-build`・`etcd-build`）、`delve`、`gopls`、バージョンの読み方（`go-version`・`kubernetes-version`・`dependencies`）は、1つのファイルに表の全部を書く種類にする（`definitions.Whole`、#829〜#832）。候補は順番に意味があるので、候補ごとには重ねず、外のファイル1つで同梱の定義をまるごと置き換える。2つ置くと誤りにする。
+- ビルド（`kubernetes-build`・`etcd-build`）、`delve`、`gopls`、バージョンの読み方（`go-version`・`kubernetes-version`・`dependencies`）、バージョンの組み合わせの範囲（`version-skew`、#841）は、1つのファイルに表の全部を書く種類にする（`definitions.Whole`、#829〜#832）。候補は順番に意味があるので、候補ごとには重ねず、外のファイル1つで同梱の定義をまるごと置き換える。2つ置くと誤りにする。
 - `delve` は、ビルドのコンテナ（Delve を入れる側）と、コンポーネントのコンテナ（取り付ける側）が、同じ定義を使う必要がある。ビルドのコンテナは Delve を入れる前に、コンポーネントのコンテナは起動のたびに読み直す。前のビルドを使い回すと新しい Delve が入らないので、選んだ Delve のバージョンをビルドの計画に書き（環境変数 `KAIDOKU_DELVE_VERSION`）、変わったらビルドし直す。ファイルを直したあと、画面からクラスタを起動し直さないうちに、リーダーを失ったコンポーネントが自動で起動し直すと、まだ入っていない Delve を選び、取り付けに失敗することがある。
 - `gopls` の定義は、参照先の作業ツリーを gopls で開くときに読む。もう開いている作業ツリーには、開き直すまで効かない。
 - 置き換えは定義まるごとで、項目ごとには重ねない。変えたい定義を、同梱のファイルから写して直す。
@@ -260,6 +260,9 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 
 1. **バージョンの選び方**: デフォルトはクラスタ全体を1つのバージョンにする（etcd は選んだ Kubernetes の依存の情報に従う。いまと同じ）。加えて、コンポーネントごとに別のバージョンを選べるようにする。中身は「コンポーネントごとにソースを選ぶ」こと（例: kube-apiserver は `kubernetes`、kube-controller-manager は `kubernetes@v1.30.0`）で、外部注入の `sources/*.yaml` とコンポーネントの定義の `source` の置き換えでも書ける。画面では、全体の入力のほかに、コンポーネントごとの入力を開ける形にする。
 2. **skew の知らせ**: 公式の version skew policy（https://kubernetes.io/releases/version-skew-policy/ ）から外れる組み合わせは、止めずに起動し、全体図と起動の手順に「方針から外れる組み合わせ」と、どの組み合わせかを出す。方針の範囲（kube-apiserver どうしは1つ違いまで、kube-controller-manager・kube-scheduler は kube-apiserver より新しくなく1つ古いまで、kube-proxy は3つ古いまで、など）は外部注入の定義に置く。
+   - 実装（#841）: 範囲は `internal/adapter/versionskew` の `versionskew.yaml`（`version-skew`、`versionskew.proto`）、比べるのは `domain.SkewPolicy`、バージョンを集めるのは `usecase.SkewView`。リリースのタグ（`v1.36.0` の形）はタグから、ブランチとコミットは取り出したソースから、バージョンを決める。ソースを取り出す前のブランチとコミットは「比べられない」と、その理由を出す。同じ参照先なら、バージョンが読めなくても同じとみなす。
+   - 出す所: 起動の操作（コンポーネントごとのバージョンを書くと、起動の前に出る）、全体図のノードの「範囲外」、右のパネル。
+   - 公式のページは、できたとき（docs の release-1.13）から release-1.37 まで、kube-proxy のほかは範囲が変わっていない。1.27 までの kube-proxy（2つ古いまで）も、いまのページの範囲（1.25 より古い kube-proxy は2つ、ほかは3つ）で同じ答えになる。kubelet は動かさず、etcd の範囲は公式のページにないので、どちらも比べない。
 3. **事実をコンポーネントごとに集める**: いまの下書きの「事実」は、ソースではなくコンポーネント（ビルドしたバイナリ）ごとに集める。相手のコンポーネントで決まるものは、どちらの事実を使うかを定義に書く。
    - 保存の方式（`--storage-backend`）: kube-apiserver のバイナリと etcd のバイナリの両方。
    - Lease、leader election: そのコンポーネントのバイナリ（使う側）と、kube-apiserver の discovery（API があるか）の両方。

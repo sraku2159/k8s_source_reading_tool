@@ -116,7 +116,10 @@ func dependencyEvidenceToProto(d *domain.DependencyEvidence) *uiv1.DependencyEvi
 }
 
 // pinsFromProto は、起動の指定を domain.SourcePins にする。指定のない名前は持たない。
-func pinsFromProto(r *uiv1.StartClusterRequest) domain.SourcePins {
+func pinsFromProto(r interface {
+	GetPins() map[string]*commonv1.SourceSpec
+	GetComponentPins() map[string]*commonv1.SourceSpec
+}) domain.SourcePins {
 	return domain.SourcePins{
 		Sources:    specsFromProto[domain.SourceName](r.GetPins()),
 		Components: specsFromProto[domain.ComponentName](r.GetComponentPins()),
