@@ -308,6 +308,9 @@ service FeatureService {
   rpc GetDefinitions(GetDefinitionsRequest) returns (GetDefinitionsResponse);
   // ReloadDefinitions は、外の定義の置き場を読み直して、その結果を返す。動いているコンポーネントには、次の起動から効く。
   rpc ReloadDefinitions(ReloadDefinitionsRequest) returns (ReloadDefinitionsResponse);
+  // CheckVersionSkew は、コンポーネントのバージョンの組み合わせが、公式の version skew policy の範囲に入るかを返す
+  // （usecase.SkewView、#841）。範囲から外れていても、起動はできる。
+  rpc CheckVersionSkew(CheckVersionSkewRequest) returns (CheckVersionSkewResponse);
 }
 
 // GoalService は、ゴール（docs/decisions/0023-goal-driven-reading.md、置き場は 0031-goal-store.md）。読み手が確かめたいことと、
@@ -1877,6 +1880,44 @@ message MissingFact {
   string state = 4;
   // actual は、あったときの値か、調べられなかった理由。ファイルの中身は入れない。
   string actual = 5;
+}
+
+message CheckVersionSkewRequest {
+  // plan は、これから起動するときの参照先の指定。なければ、最後の起動で選んだ参照先を調べる。
+  StartPlan plan = 1;
+}
+message CheckVersionSkewResponse {
+  // results は、比べたコンポーネントの組ごとの結果。範囲に入っているものも含む。まだ起動していなければ空。
+  repeated VersionSkew results = 1;
+}
+
+// StartPlan は、起動するときの参照先の指定（domain.SourcePins）。どちらも StartClusterRequest の同じ名前の項目と同じ形。
+message StartPlan {
+  map<string, kaidoku.common.v1.SourceSpec> pins = 1;
+  map<string, kaidoku.common.v1.SourceSpec> component_pins = 2;
+}
+
+// VersionSkew は、コンポーネントの組1つを比べた結果（domain.SkewResult）。
+message VersionSkew {
+  // component は範囲を決めるコンポーネント、reference は比べる相手の名前。
+  string component = 1;
+  string reference = 2;
+  ComponentVersion component_version = 3;
+  ComponentVersion reference_version = 4;
+  // state は、within、too-new、too-old、unknown のどれか（domain.SkewState の値）。
+  string state = 5;
+  // max_newer と max_older は、component が reference よりいくつまで新しくて、または古くてよいか（マイナーバージョンの差）。
+  // state が too-new か too-old のときだけ意味を持つ。
+  int32 max_newer = 6;
+  int32 max_older = 7;
+}
+
+// ComponentVersion は、比べたコンポーネントの Kubernetes のバージョン（domain.ComponentVersion）。
+message ComponentVersion {
+  // version は 1.36 の形。分からなければ空。
+  string version = 1;
+  // unknown_reason は、バージョンが分からない理由。分かっていれば空。
+  string unknown_reason = 2;
 }
 
 message GetDefinitionsRequest {}

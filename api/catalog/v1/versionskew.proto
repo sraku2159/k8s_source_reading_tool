@@ -1,0 +1,35 @@
+// コンポーネントのバージョンの組み合わせの、公式の範囲の定義（docs/decisions/0036-dynamic-capabilities.md の「skew の知らせ」、#841）。
+//
+// versionskew は、組み込みの定義を YAML のファイル（versionskew.yaml）で持つ。YAML は読むときに JSON に直し、protobuf の JSON の
+// 形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。意味は
+// internal/core/domain/versionskew.go の SkewPolicy と同じ。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+// VersionSkewCatalog は、バージョンの組み合わせの範囲のファイルの中身。
+message VersionSkewCatalog {
+  // rules は、コンポーネントの組ごとの範囲。component と reference の組が ID。
+  repeated VersionSkewRule rules = 1;
+}
+
+// VersionSkewRule は、コンポーネントの組1つの範囲。クラスタにないコンポーネントの組は使わない。
+message VersionSkewRule {
+  // component は、範囲を決めるコンポーネントの名前（例: kube-proxy）。
+  string component = 1;
+  // reference は、比べる相手のコンポーネントの名前（例: kube-apiserver）。
+  string reference = 2;
+  // limits は、範囲。書いた順に見て、component のバージョンに当たる最初のものを使う。below は、小さい順に書く。
+  repeated VersionSkewLimit limits = 3;
+}
+
+// VersionSkewLimit は、マイナーバージョンの差の範囲。
+message VersionSkewLimit {
+  // below は、component のバージョンがこれ（1.25 の形）より古いときだけ、この範囲を使うこと。最後の範囲にだけ書かず、残りの
+  // すべてのバージョンに使う。
+  string below = 1;
+  // max_newer は、component が reference よりいくつまで新しくてよいか。0 なら新しくできない。
+  uint32 max_newer = 2;
+  // max_older は、component が reference よりいくつまで古くてよいか。
+  uint32 max_older = 3;
+}

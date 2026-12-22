@@ -11,8 +11,15 @@ export type NodePosition = "current" | "previous";
 /**
  * 全体図のコンポーネントのノードに渡すもの。state は、まだ状態が届いていなければ undefined。position は、処理が今
  * 通っているか直前に通ったノードなら、その役割。pinned は、このコンポーネントだけに指定したバージョン（componentPins.ts）。
+ * outside は、バージョンの組み合わせが公式の範囲から外れるときの理由（versionSkew.ts）。
  */
-export type ComponentNodeData = { name: string; state?: string; position?: NodePosition; pinned?: string };
+export type ComponentNodeData = {
+  name: string;
+  state?: string;
+  position?: NodePosition;
+  pinned?: string;
+  outside?: string;
+};
 
 /** 全体図のコンポーネントのノード。 */
 export type ComponentNode = Node<ComponentNodeData, "component">;
@@ -56,11 +63,15 @@ const nodeHandles: NodeHandle[] = [
   },
 ];
 
-/** コンポーネントを、依存の順の配置と今の状態、そのコンポーネントだけのバージョン、つなぎ口の位置を持つノードにする。 */
+/**
+ * コンポーネントを、依存の順の配置と今の状態、そのコンポーネントだけのバージョン、バージョンの組み合わせが公式の範囲から外れる
+ * 理由、つなぎ口の位置を持つノードにする。
+ */
 export function toNodes(
   components: readonly Component[],
   states: readonly ComponentState[],
   pins: ComponentPins = {},
+  outside: Readonly<Record<string, string>> = {},
 ): ComponentNode[] {
   return layoutComponents(components).map((cell) => ({
     id: cell.name,
@@ -69,7 +80,12 @@ export function toNodes(
     width: nodeWidth,
     height: nodeHeight,
     handles: nodeHandles,
-    data: { name: cell.name, state: findState(states, cell.name)?.state, pinned: pins[cell.name] },
+    data: {
+      name: cell.name,
+      state: findState(states, cell.name)?.state,
+      pinned: pins[cell.name],
+      outside: outside[cell.name],
+    },
   }));
 }
 
