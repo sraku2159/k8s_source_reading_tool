@@ -4,41 +4,78 @@ package builtin
 
 import (
 	"context"
+	_ "embed"
+	"fmt"
 	"slices"
 
-	kubereader "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/dependencyreader/kubernetes"
+	"google.golang.org/protobuf/encoding/protojson"
+	"sigs.k8s.io/yaml"
+
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+	catalogv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/catalog/v1"
 )
+
+// sourcesYAML は、組み込みのソースの定義（api/catalog/v1/source.proto の SourceCatalog を YAML で書いたもの）。
+//
+//go:embed sources.yaml
+var sourcesYAML []byte
 
 // Name は、この実装の登録の名前。
 const Name = "builtin"
 
+// SourceKubernetes と SourceEtcd は、sources.yaml のソースの名前（domain.ComponentDefinition.Source に書く）。
 const (
-	// SourceKubernetes と SourceEtcd は、ソースの名前（domain.ComponentDefinition.Source に書く）。
 	SourceKubernetes domain.SourceName = "kubernetes"
 	SourceEtcd       domain.SourceName = "etcd"
-	// KubernetesLocation と KubernetesRef は、kubernetes の既定の参照先（決め方が「指定」のとき）。
-	// 受入条件は v1.36.0 と v1.37.0 で通す（docs/decisions/0001-tech-stack.md）。
-	KubernetesLocation = "https://github.com/kubernetes/kubernetes"
-	KubernetesRef      = "v1.36.0"
-	// EtcdLocation は、etcd のソースコードを取り出すリポジトリ。
-	EtcdLocation = "https://github.com/etcd-io/etcd"
 )
 
-// Sources は、フェーズ1のソースの定義を返す。etcd は既定で、kubernetes の build/dependencies.yaml
-// （dependencyreader/kubernetes）の etcd の版に v を付けたタグに従う（例: 3.6.8 なら v3.6.8）。
+// Sources は、フェーズ1のソースの定義（sources.yaml）を返す。etcd はデフォルトで、kubernetes の依存の情報
+// （dependencyreader/kubernetes）の etcd のバージョンに v を付けたタグに従う（例: 3.6.8 なら v3.6.8）。呼ぶたびに新しい値を
+// 返す。組み込みの定義が読めないのはプログラムの誤りなので（テストで確かめる）、そのときは panic する。
 func Sources() []domain.SourceDefinition {
-	return []domain.SourceDefinition{
-		{Name: SourceKubernetes, Default: domain.SourceSpec{Location: KubernetesLocation, Ref: KubernetesRef}},
-		{Name: SourceEtcd, Follow: &domain.DependencyRule{
-			From:      SourceKubernetes,
-			Reader:    kubereader.Name,
-			Name:      "etcd",
-			Location:  EtcdLocation,
-			RefPrefix: "v",
-		}},
+	defs, err := Load(sourcesYAML)
+	if err != nil {
+		panic(fmt.Sprintf("built-in sources (sources.yaml): %v", err))
 	}
+	return defs
+}
+
+// Load は、SourceCatalog を YAML か JSON（protojson）で書いたファイルの中身を、定義に直す。知らない項目と、default と
+// follow の両方を書いたソースは誤りにする。定義の集まりの確かめ（名前、依存の順）は New がする。
+func Load(b []byte) ([]domain.SourceDefinition, error) {
+	j, err := yaml.YAMLToJSON(b)
+	if err != nil {
+		return nil, fmt.Errorf("sources: parse yaml: %w", err)
+	}
+	var c catalogv1.SourceCatalog
+	if err := protojson.Unmarshal(j, &c); err != nil {
+		return nil, fmt.Errorf("sources: %w", err)
+	}
+	out := make([]domain.SourceDefinition, 0, len(c.GetSources()))
+	for i, p := range c.GetSources() {
+		if p.GetName() == "" {
+			return nil, fmt.Errorf("sources[%d]: no name: %w", i, domain.ErrInvalidArgument)
+		}
+		if p.Default != nil && p.Follow != nil {
+			return nil, fmt.Errorf("sources[%d] %q: write either default or follow, not both: %w", i, p.GetName(), domain.ErrInvalidArgument)
+		}
+		d := domain.SourceDefinition{
+			Name:    domain.SourceName(p.GetName()),
+			Default: domain.SourceSpec{Location: p.GetDefault().GetLocation(), Ref: p.GetDefault().GetRef()},
+		}
+		if f := p.GetFollow(); f != nil {
+			d.Follow = &domain.DependencyRule{
+				From:      domain.SourceName(f.GetFrom()),
+				Reader:    f.GetReader(),
+				Name:      f.GetName(),
+				Location:  f.GetLocation(),
+				RefPrefix: f.GetRefPrefix(),
+			}
+		}
+		out = append(out, d)
+	}
+	return out, nil
 }
 
 // Catalog は port.SourceCatalog の実装。

@@ -192,7 +192,7 @@ Go は2つの用途で使う。1つは、Delve など go バックエンドの�
     - どちらもない: 起動するときに参照先を指定する必要がある。
   - `ComponentDefinition` は、使うソースの名前（`Source`）とビルドの方法（`Builder`）を持つ。kube-apiserver などは kubernetes を、etcd は etcd を指す。
   - ソースの定義は `ComponentCatalog.Sources` が返す。`domain.ValidateSources` が、名前の重なり、コンポーネントが指すソースと依存元が定義済みであること、依存の循環がないことを確かめる。
-  - `Cluster.Start` は、ソースの名前ごとの参照先の指定（`map[SourceName]SourceSpec`）を受け取る。指定のあるソースは「指定」、ないソースは定義の既定に従う。
+  - `Cluster.Start` は、ソースの名前ごとの参照先の指定（`domain.SourcePins` の `Sources`）を受け取る。指定のあるソースは「指定」、ないソースは定義の既定に従う。`SourcePins.Components` に指定のあるコンポーネントは、そのコンポーネントだけを、同じソースの別の参照先からビルドする（[0036](0036-dynamic-capabilities.md)、#839）。
   - `Cluster` は、依存元が先になる順（`domain.SourceOrder`）にソースを解決する。依存に従うソースは、依存元を取り出したディレクトリから、依存の情報の読み方（`port.DependencyReader`）で版を読み、`RefPrefix` を付けた参照先を `SourceRepository` で解決する。
   - 解決の結果は `domain.PreparedSource` にまとめる。`Cluster.Sources` は、コンポーネントごとに、最後に成功したビルドのソースを返す。`Rebuild` は、ビルドに成功したときに、そのコンポーネントの行だけを置き換える（同じソースを使うほかのコンポーネントは、前のビルドで動き続けるため）。依存に従ったときは、読んだ版と、依存の情報の場所（ファイルと行）を根拠として持つ。指定したソースでも、定義に依存の規則があれば依存の情報を読み、依存に従ったときのコミットと違えば `Differs` を立てる。比べるのはコミットなので、タグとコミットのハッシュのように書き方が違っても、同じコミットなら違いにしない。作業ツリーを指定したソースを `Rebuild` で解決し直したときは、比較もやり直す。
   - 取り出すディレクトリは `<WorkDir>/source/<ソースの名前>/<コミット>` にする。

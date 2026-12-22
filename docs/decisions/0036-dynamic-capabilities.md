@@ -89,6 +89,22 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 | 定義を読む（gopls） | 参照先の Go と go.mod の有無で、gopls の動かし方（モジュールか GOPATH か）を選ぶ（#805） | v0.2・v1.0 は `GO111MODULE=off` と GOPATH で定義へ移動できた（調査の §1） | gopls の表（Go のバージョンと gopls のバージョン）はデータとして持つ |
 | 使い方のタブ | website のブランチ `release-<N>` があるかで決め、なければ参照先の `docs/` を読む（#804） | release-1.4 から。1.9 以前は docs/ の下（調査の §4） | ページの場所が違う古いブランチの読み方は表に足す |
 
+### 事実の集め方（#835）
+
+- 出どころごとに実装を1つ作り、`port.FactSource` を満たす。`usecase.FactCollector` が、候補の条件に書いた事実の名前（`domain.CandidateFactKeys`）を種類で分けて、要る出どころだけに聞く。先に名前を決めてから調べるので、「調べたが、なかった」と「調べていない」を分けられる。
+- 出どころが失敗したら（まだビルドしていない、クラスタにつながらない）、その出どころの事実だけを理由つきの「分からない」にし、ほかの事実は使う。「分からない」は「ない」とはみなさない。
+- 対象はコンポーネントとその参照先の組にし、バージョンの違うコンポーネントを混ぜても、それぞれの事実を集められるようにする。
+- 事実の名前と値（`domain.FactKind`）:
+
+| 名前 | 値 |
+|---|---|
+| `flag:--storage-backend` | `--help` の説明文。非推奨で `--help` に出ない起動オプションは「ない」になる（v1.15.0 の kube-apiserver の `--kubelet-port` など）。起動の引数を外す処理（#840）は、これだけを根拠に外さない |
+| `flag-default:--leader-elect-resource-lock` | `--help` のデフォルトの値（引用符を外す）。出ていなければ空 |
+| `go:version` | バイナリをビルドした Go（例: `go1.26.2`） |
+| `dwarf-type:k8s.io/api/core/v1.Pod` | 空 |
+| `dwarf-field:runtime.g#parentGoid` | 項目の型の名前 |
+| `api:coordination.k8s.io/v1` | 使えるリソースの名前を空白でつないだもの |
+
 ### 関数の探し方（同じ名前の別の関数に付けない）
 
 1. 定義に、受け手の型（例: `*Scheduler`）、関数の名前、パッケージの名前の末尾（例: `scheduler`）を書く。決め打ちの import のパスは書かない（書いてあれば、最初の候補として使う）。
@@ -180,7 +196,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 ### 外部注入の実装の分け方
 
 1. core: 定義の種類ごとに「組み込み」と「外」を重ねる関数と、外の定義の誤りの型（ファイル、項目のパス、理由）。読み直しのユースケース。本人の確認が要る。
-2. 定義の形（.proto）: `toolchains`（Go を読むファイル、デバッグ用のビルド、etcd のビルド、Delve、gopls）、`sources`（デフォルトの参照先、依存の決め方）、`images` を足す。`components`・`probes`・`rules` はいまのまま。
+2. 定義の形（.proto）: 候補の条件（`api/catalog/v1/candidate.proto` の `Condition`）と、ソース（`source.proto`。デフォルトの参照先と依存の決め方、同梱の定義は `sourcecatalog/builtin/sources.yaml`）を足す（#827）。toolchains の表（Go を読むファイル、デバッグ用のビルド、etcd のビルド、Delve、gopls など）は、3 で表ごとに自分の .proto と YAML を足す。1つの .proto にまとめると、並列に進める表の PR が同じファイルと生成したコードでぶつかるため。`images` は 4 で足す。`components`・`probes`・`rules` はいまのまま。
 3. いまの Go の表を、組み込みの定義のファイルに移す（表ごとに1つの PR。1のあと、並列にできる）。
 4. `kaidoku-dev up --definitions` とマウント、`images.yaml` の読み込み（Mac の側）。
 5. 画面: 読み込んだ定義の一覧、誤り、読み直すボタン（#806 の一覧と同じ画面）。
