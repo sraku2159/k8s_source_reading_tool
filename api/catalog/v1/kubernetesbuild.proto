@@ -1,0 +1,47 @@
+// Kubernetes のビルドのうち、参照先のバージョンで変わる所の定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#830）。
+//
+// builder/kubernetes は、組み込みの定義を YAML のファイル（kubernetes.yaml）で持つ。YAML は読むときに JSON に直し、
+// protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。
+//
+// 候補は書いた順に見て、条件がすべて成り立つ最初の候補を使う。条件に使える事実は file:<参照先の中のパス> だけで、値は
+// ファイルの中身。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+import "catalog/v1/candidate.proto";
+
+// KubernetesBuildDefinition は、Kubernetes のビルドの定義のファイルの中身。
+message KubernetesBuildDefinition {
+  // debug_variants は、デバッグ情報を残し、最適化とインライン化を無効にするための、make の変数の候補。
+  repeated KubernetesDebugVariant debug_variants = 1;
+  // overlays は、書き換えたソースを make に渡す方法の候補。
+  repeated KubernetesOverlay overlays = 2;
+}
+
+// KubernetesDebugVariant は、デバッグ用のビルドで make に渡す変数の候補1つ。
+message KubernetesDebugVariant {
+  // id は候補の名前。debug_variants の中で重ならない。
+  string id = 1;
+  // conditions は、この候補を使う条件。
+  repeated Condition conditions = 2;
+  // vars は、make の引数に書く変数（KEY=VALUE）。定義から任意のコマンドを動かせないように、KEY と、VALUE に空白で
+  // 区切って書ける引数を決めておく。
+  //   DBG        1
+  //   GOLDFLAGS  空だけ
+  //   GOGCFLAGS  all=-N、-N、-l、-D、-trimpath=
+  repeated string vars = 3;
+}
+
+// KubernetesOverlay は、書き換えたソースを make に渡す方法の候補1つ。
+message KubernetesOverlay {
+  // id は候補の名前。overlays の中で重ならない。
+  string id = 1;
+  // conditions は、この候補を使う条件。
+  repeated Condition conditions = 2;
+  // mode は、渡し方の実装の名前。
+  //   goflags      環境変数 GOFLAGS で -overlay=<パス> を go のコマンドに渡す。
+  //   unsupported  make が参照先の直下でなく _output/local/go/src に移ってビルドするので、書き換えたソースをビルドできない。計画を
+  //                誤りにする。
+  string mode = 3;
+}

@@ -1,0 +1,17 @@
+# 組み込みの etcd のビルドの定義（api/catalog/v1/etcdbuild.proto の EtcdBuildDefinition）。サーバのパッケージの場所と、version の
+# 表示に使う変数（scripts/build_lib.sh が -X で設定するもの）は、etcd のバージョンで違う。バージョンの番号ではなく、ファイルがあるか
+# で分ける（docs/decisions/0035-version-differences.md）。
+#
+# どちらもない etcd 3.3 以前（GOPATH の形）は、まだビルドできない。
+layouts:
+  # etcd 3.5 から: server/ のモジュール。
+  - id: server-module
+    conditions:
+      - {fact: "file:server/go.mod", op: present}
+    dir: server
+    gitShaVariable: go.etcd.io/etcd/api/v3/version.GitSHA
+  # etcd 3.4: リポジトリの直下の main。
+  - id: root-module
+    conditions:
+      - {fact: "file:go.mod", op: present}
+    gitShaVariable: go.etcd.io/etcd/version.GitSHA
