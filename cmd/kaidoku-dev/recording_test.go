@@ -159,18 +159,22 @@ func TestTraceHeader(t *testing.T) {
 	}
 }
 
-// 起動の記録の対象は、まだ動いていないものも含めて、起動するすべてのコンポーネントにする。
+// 起動の記録の対象は、クラスタの起動なら、まだ動いていないものも含めてすべてのコンポーネント、1つだけビルドし直すなら、
+// そのコンポーネントだけにする。
 func TestStartTargets(t *testing.T) {
 	kube := domain.ResolvedSource{Spec: domain.SourceSpec{Location: "kubernetes", Ref: "v1.36.0"}, Commit: "k"}
 	source := func(c domain.ComponentName, edit domain.EditVersionID) usecase.ComponentSource {
 		return usecase.ComponentSource{Component: c, Source: domain.PreparedSource{Build: domain.BuildSource{Resolved: kube, Edit: edit}}}
 	}
-	got := startTargets([]usecase.ComponentSource{source("kube-apiserver", ""), source("kube-scheduler", "e1")})
-	want := []usecase.Target{
-		{Process: domain.Process{Component: "kube-apiserver"}, Source: kube},
-		{Process: domain.Process{Component: "kube-scheduler"}, Source: kube, Edit: "e1"},
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("targets = %+v, want %+v", got, want)
+	sources := []usecase.ComponentSource{source("kube-apiserver", ""), source("kube-scheduler", "e1")}
+	apiserver := usecase.Target{Process: domain.Process{Component: "kube-apiserver"}, Source: kube}
+	scheduler := usecase.Target{Process: domain.Process{Component: "kube-scheduler"}, Source: kube, Edit: "e1"}
+	for component, want := range map[domain.ComponentName][]usecase.Target{
+		"":               {apiserver, scheduler},
+		"kube-scheduler": {scheduler},
+	} {
+		if got := startTargets(sources, component); !slices.Equal(got, want) {
+			t.Errorf("startTargets(%q) = %+v, want %+v", component, got, want)
+		}
 	}
 }

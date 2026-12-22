@@ -144,14 +144,37 @@ export function settingsErrorMessage(err: unknown, component: string): string {
   });
 }
 
-/** RebuildComponent の誤りを、画面に出す文に直す。withEdit は、書き換えの版を重ねてビルドし直したか。 */
-export function rebuildErrorMessage(err: unknown, withEdit = false): string {
+/** ビルドし直しの頼み方。withEdit は書き換えの版を重ねたか、record は起動を最初から記録するか。 */
+export interface RebuildRequestKind {
+  withEdit?: boolean;
+  record?: boolean;
+}
+
+/** RebuildComponent の誤りを、画面に出す文に直す。 */
+export function rebuildErrorMessage(
+  err: unknown,
+  { withEdit = false, record = false }: RebuildRequestKind = {},
+): string {
   return failureMessage("ビルドし直し", err, {
     [Code.Aborted]: "別の操作が進行中です。終わってから、もう一度ビルドしてください",
-    [Code.FailedPrecondition]: withEdit
-      ? "まだビルドしていないか、書き換えの版を置く場所がありません"
-      : "まだビルドしていません。クラスタを起動してから、ビルドし直してください",
+    [Code.AlreadyExists]:
+      "別のトレースを記録しています。その記録を終えるか、「起動を最初から記録する」を外してから、もう一度ビルドしてください",
+    [Code.FailedPrecondition]: notReadyReason(withEdit, record),
   });
+}
+
+/** ビルドし直す準備がないときの文。サーバーは理由の種類を分けないので、頼み方から考えられるものを並べる。 */
+function notReadyReason(withEdit: boolean, record: boolean): string {
+  if (withEdit && record) {
+    return "まだビルドしていないか、書き換えの版を置く場所がないか、トレースを記録する準備がありません";
+  }
+  if (withEdit) {
+    return "まだビルドしていないか、書き換えの版を置く場所がありません";
+  }
+  if (record) {
+    return "まだビルドしていないか、トレースを記録する準備がありません";
+  }
+  return "まだビルドしていません。クラスタを起動してから、ビルドし直してください";
 }
 
 /** ビルドし直しの終わり。成功したか、失敗した理由。 */

@@ -20,14 +20,28 @@ type Recording interface {
 	Start(ctx context.Context, object domain.SubmittedObject) (domain.TraceID, error)
 	// Stop は記録を終えて、完了したトレースの ID を返す。記録していなければ domain.ErrNotFound を返す。
 	Stop(ctx context.Context) (domain.TraceID, error)
-	// RecordStart は、クラスタを起動する操作 run を、最初のコンポーネントを動かす前から、run が終わるまで記録する。run の
+	// RecordStart は、コンポーネントを起動する操作 run を、最初のコンポーネントを動かす前から、run が終わるまで記録する。
+	// component は run が起動するただ1つのコンポーネントで、空なら、クラスタのすべてのコンポーネントを起動する。run の
 	// 誤りをそのまま返す。記録の途中なら、run を呼ばずに domain.ErrAlreadyExists を返す。
-	RecordStart(ctx context.Context, run func(context.Context) error) error
+	RecordStart(ctx context.Context, component domain.ComponentName, run func(context.Context) error) error
 	// Current は記録の途中のトレースの ID を返す。
 	Current() (domain.TraceID, bool)
 }
 
 var errNoRecording = fmt.Errorf("recording is not configured: %w", domain.ErrNotReady)
+
+// recordedStart は、コンポーネントを起動する操作 run を、最初から記録する操作にして返す（component は
+// Recording.RecordStart と同じ）。r が nil なら errNoRecording、記録の途中なら domain.ErrAlreadyExists を返す
+// （裏で始めてから失敗を配信するより、すぐに知らせるため）。
+func recordedStart(r Recording, component domain.ComponentName, run func(context.Context) error) (func(context.Context) error, error) {
+	if r == nil {
+		return nil, errNoRecording
+	}
+	if id, ok := r.Current(); ok {
+		return nil, fmt.Errorf("trace %s is being recorded: %w", id, domain.ErrAlreadyExists)
+	}
+	return func(ctx context.Context) error { return r.RecordStart(ctx, component, run) }, nil
+}
 
 // StartRecording は uiv1connect.TraceServiceHandler を満たす。
 // goal_id を添えると、記録を始める前にゴールがあるかを確かめ、始めたトレースをそのゴールに足す。evict_captures を添えると、

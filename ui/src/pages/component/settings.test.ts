@@ -181,8 +181,17 @@ describe("error messages", () => {
   });
 
   it("explains failed_precondition differently when an edit is layered on the build", () => {
-    expect(rebuildErrorMessage(new ConnectError("no store", Code.FailedPrecondition), true)).toBe(
+    expect(rebuildErrorMessage(new ConnectError("no store", Code.FailedPrecondition), { withEdit: true })).toBe(
       "ビルドし直しに失敗しました。まだビルドしていないか、書き換えの版を置く場所がありません（failed_precondition）: no store",
+    );
+  });
+
+  it("explains why the start cannot be recorded", () => {
+    expect(rebuildErrorMessage(new ConnectError("no tracer", Code.FailedPrecondition), { record: true })).toBe(
+      "ビルドし直しに失敗しました。まだビルドしていないか、トレースを記録する準備がありません（failed_precondition）: no tracer",
+    );
+    expect(rebuildErrorMessage(new ConnectError("t1", Code.AlreadyExists), { record: true })).toBe(
+      "ビルドし直しに失敗しました。別のトレースを記録しています。その記録を終えるか、「起動を最初から記録する」を外してから、もう一度ビルドしてください（already_exists）: t1",
     );
   });
 });

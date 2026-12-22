@@ -16,6 +16,8 @@ import { failureMessage } from "../../api/failure";
 import { useState } from "react";
 import { useApi, useEvents } from "../../api/ApiProvider";
 import type { ClusterClient } from "../../api/client";
+import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
+import { isUnrecorded, useUnrecorded } from "../../cluster/useUnrecorded";
 import type { ClusterProgress, Component, ComponentSource } from "../../gen/ui/v1/ui_pb";
 import { startedPins, type ComponentPins } from "./componentPins";
 import { ComponentVersionInputs } from "./ComponentVersionInputs";
@@ -63,14 +65,6 @@ export function describeFailure(name: string, err: unknown): string {
   });
 }
 
-/** 起動の記録の失敗を知らせる手順の名前（usecase.StepRecord）。起動の手順の表示を上書きしないよう、別に出す。 */
-const recordStep = "record";
-
-/** 起動を記録できなかったコンポーネントと理由を1行で表す。target が空なら、どのコンポーネントも記録していない。 */
-export function describeUnrecorded(p: ClusterProgress): string {
-  return `${p.target || "すべてのコンポーネント"}: ${p.error}`;
-}
-
 /** 手順の進み具合を1行で表す（例: build（etcd）: 実行中）。 */
 export function describeProgress(p: ClusterProgress): string {
   const target = p.target ? `（${p.target}）` : "";
@@ -94,16 +88,14 @@ export function ClusterControls({
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [progress, setProgress] = useState<ClusterProgress>();
-  const [unrecorded, setUnrecorded] = useState<ClusterProgress[]>([]);
+  const { unrecorded, clear: clearUnrecorded } = useUnrecorded();
   const [typed, setTyped] = useState<string>();
   const [typedPins, setTypedPins] = useState<ComponentPins>();
   const [record, setRecord] = useState(false);
   useEvents("cluster-progress", (p) => {
-    if (p.step === recordStep) {
-      setUnrecorded((before) => [...before, p]);
-      return;
+    if (!isUnrecorded(p)) {
+      setProgress(p);
     }
-    setProgress(p);
   });
   const version = typed ?? lastStartedVersion(sources);
   const pins = typedPins ?? startedPins(sources);
@@ -112,7 +104,7 @@ export function ClusterControls({
   const run = (op: Operation) => {
     setPending(true);
     setFailure(undefined);
-    setUnrecorded([]);
+    clearUnrecorded();
     op.call(cluster, { version, pins, record }).then(
       () => setPending(false),
       (err: unknown) => {
@@ -166,16 +158,7 @@ export function ClusterControls({
         </Group>
         {failure ? <Alert color="danger">{failure}</Alert> : null}
         {progress ? <Progress progress={progress} /> : null}
-        {unrecorded.length > 0 ? (
-          <Alert color="warning" title="起動を記録できませんでした">
-            {unrecorded.map((p, i) => (
-              <Text key={i} size="sm">
-                {describeUnrecorded(p)}
-              </Text>
-            ))}
-            <Text size="sm">起動は、記録に関係なく続けます。</Text>
-          </Alert>
-        ) : null}
+        <UnrecordedAlert unrecorded={unrecorded} />
       </Stack>
     </Paper>
   );
