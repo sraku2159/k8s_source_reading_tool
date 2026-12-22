@@ -25,7 +25,8 @@
 //
 // 起動の引数は、定義の Args（domain.ComponentDefinition.Args）のひな形のプレースホルダーを置き換え、その後ろに
 // ビルドのときの設定値（domain.Settings）を足したものにする。プレースホルダーは {{名前}} の形で、引数の中の
-// どこに書いてもよい（例: --data-dir={{data}}、--cert-file={{certs}}/etcd.crt）。名前は次のとおり。
+// どこに書いてもよい（例: --data-dir={{data}}、--cert-file={{certs}}/etcd.crt）。SetArgChanges で決めた変更は、ひな形を
+// 埋める前に加える。名前は次のとおり。
 //
 //	{{name}}   コンポーネントの名前
 //	{{data}}   コンポーネントのデータのディレクトリ（絶対パス。起動の前に作り、ResetData で消す）
@@ -204,8 +205,10 @@ type component struct {
 	// binary と settings は、最後に成功したビルドの複製と設定値。binary が空なら、成功したビルドがない。
 	binary   string
 	settings domain.Settings
-	proc     *proc
-	logs     map[domain.LogKind][]domain.LogLine
+	// argChanges は、次の起動から定義の引数に加える変更（SetArgChanges）。
+	argChanges domain.ArgChanges
+	proc       *proc
+	logs       map[domain.LogKind][]domain.LogLine
 }
 
 // proc は起動したプロセス。stopping は Runtime.mu で守る。
@@ -453,7 +456,7 @@ func (r *Runtime) create(ctx context.Context, c *component, held bool) (domain.P
 		r.mu.Unlock()
 		return processOf(name, p), nil
 	}
-	binary, settings := c.binary, cloneSettings(c.settings)
+	binary, settings, changes := c.binary, cloneSettings(c.settings), c.argChanges
 	r.mu.Unlock()
 	if binary == "" {
 		return domain.Process{}, fmt.Errorf("process runtime: %q has no successful build: %w", name, domain.ErrNotReady)
@@ -465,7 +468,7 @@ func (r *Runtime) create(ctx context.Context, c *component, held bool) (domain.P
 	if err := r.checkDependencies(def); err != nil {
 		return domain.Process{}, err
 	}
-	args, reqs, err := launchArgs(def, settings, r.placeholders(name))
+	args, reqs, err := launchArgs(def, changes, settings, r.placeholders(name))
 	if err != nil {
 		return domain.Process{}, fmt.Errorf("process runtime: %q: %w", name, err)
 	}
@@ -533,10 +536,26 @@ func (r *Runtime) logRun(c *component, text string) {
 	r.log(c, domain.LogRun, text)
 }
 
-// launchArgs は、起動の引数のひな形と証明書の求めを lookup で埋め、ビルドのときの設定値を引数の後ろに足す。
+// SetArgChanges は port.LaunchArgs を満たす。
+func (r *Runtime) SetArgChanges(_ context.Context, name domain.ComponentName, changes domain.ArgChanges) error {
+	c, err := r.component(name)
+	if err != nil {
+		return err
+	}
+	if err := changes.Validate(); err != nil {
+		return fmt.Errorf("process runtime: %q: %w", name, err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c.argChanges = changes.Clone()
+	return nil
+}
+
+// launchArgs は、起動の引数のひな形に変更 changes を加え、証明書の求めと一緒に lookup で埋め、ビルドのときの設定値を
+// 引数の後ろに足す。
 // I/O を持たない。
-func launchArgs(def domain.ComponentDefinition, settings domain.Settings, lookup func(string) (string, bool)) ([]string, []domain.CertificateRequest, error) {
-	args, err := expandArgs(def.Args, lookup)
+func launchArgs(def domain.ComponentDefinition, changes domain.ArgChanges, settings domain.Settings, lookup func(string) (string, bool)) ([]string, []domain.CertificateRequest, error) {
+	args, err := expandArgs(changes.Apply(def.Args), lookup)
 	if err != nil {
 		return nil, nil, err
 	}

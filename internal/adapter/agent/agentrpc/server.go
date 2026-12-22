@@ -174,6 +174,12 @@ func (s *server) ResetData(ctx context.Context, req *connect.Request[agentv1.Res
 	return reply(&agentv1.ResetDataResponse{}, s.api.ResetData(ctx, domain.ComponentName(req.Msg.GetComponent())))
 }
 
+func (s *server) SetArgChanges(ctx context.Context, req *connect.Request[agentv1.SetArgChangesRequest]) (*connect.Response[agentv1.SetArgChangesResponse], error) {
+	m := req.Msg
+	changes := domain.ArgChanges{Remove: m.GetRemove(), Add: m.GetAdd()}
+	return reply(&agentv1.SetArgChangesResponse{}, s.api.SetArgChanges(ctx, domain.ComponentName(m.GetComponent()), changes))
+}
+
 func (s *server) RecordDataWriter(ctx context.Context, req *connect.Request[agentv1.RecordDataWriterRequest]) (*connect.Response[agentv1.RecordDataWriterResponse], error) {
 	m := req.Msg
 	return reply(&agentv1.RecordDataWriterResponse{}, s.api.RecordDataWriter(ctx, domain.ComponentName(m.GetComponent()), dataWriterFromProto(m.GetWriter())))
