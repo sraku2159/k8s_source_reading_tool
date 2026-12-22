@@ -89,7 +89,7 @@ type ComponentDefinition struct {
 	DependsOn []string `protobuf:"bytes,6,rep,name=depends_on,json=dependsOn,proto3" json:"depends_on,omitempty"`
 	// ready_url は、準備ができたかを確かめる URL。
 	ReadyUrl string `protobuf:"bytes,7,opt,name=ready_url,json=readyUrl,proto3" json:"ready_url,omitempty"`
-	// ready_fallback_urls は、ready_url が 404 を返したときに、書いた順に試す URL。古いバージョンのコンポーネントに
+	// ready_fallback_urls は、ready_url が 404 か 403 を返したときに、書いた順に試す URL。古いバージョンのコンポーネントに
 	// ready_url の口がないとき（例: kube-proxy の /livez は v1.28 から）に使う（docs/decisions/0035-version-differences.md）。
 	// ready_url がなければ書かない。
 	ReadyFallbackUrls []string `protobuf:"bytes,12,rep,name=ready_fallback_urls,json=readyFallbackUrls,proto3" json:"ready_fallback_urls,omitempty"`
