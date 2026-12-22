@@ -64,9 +64,9 @@ type UnplacedProbe struct {
 	Cause RejectCause
 	// Since は、記録の途中に観測しなくなった時刻。記録を始めたときから観測していなければゼロ値。
 	Since time.Time
-	// Until は、記録の途中に観測しない状態が終わった時刻。記録の終わりまで観測しなかったならゼロ値。
+	// Until は、記録の途中に観測を始めたか、定義を外した時刻。どちらもなければゼロ値。
 	Until time.Time
-	// Removed は、Until に終わったのが、観測できるようになったからではなく、定義を使わなくなった（外した）からであること。
+	// Removed は、Until が、観測を始めた時刻ではなく、定義を使わなくなった（外した）時刻であること。そのあとも観測していない。
 	Removed bool
 }
 
@@ -74,12 +74,14 @@ type UnplacedProbe struct {
 // 置き直す前の移り変わり（はじめは TraceHeader.Unplaced）、now は置き直した結果の観測しない定義、observed は観測する定義。
 //
 // 観測しないままの定義は、いつからか（Since）を保って理由を now のものにする。now になくなった定義は、消さずに Until を入れる。
-// 観測したり観測しなくなったりをくり返した定義は、観測しなかった期間ごとに1つ残す。prev と now は書き換えない。純粋な関数。
+// 外した定義（Removed）と同じ ID を足し直したら、外しているあいだも観測していないので、同じ期間の続きとみなし、観測を始めた時刻を
+// Until にする（足し直しても断られたら、期間は終わっていない）。観測を始めたあとでまた観測しなくなった定義は、観測しなかった
+// 期間ごとに1つ残す。prev と now は書き換えない。純粋な関数。
 func FollowUnplaced(prev, now []UnplacedProbe, observed []Probe, at time.Time) []UnplacedProbe {
 	out := make([]UnplacedProbe, 0, len(prev)+len(now))
 	followed := map[ProbeID]bool{}
 	for _, u := range prev {
-		if !u.Until.IsZero() {
+		if !u.Until.IsZero() && !u.Removed {
 			out = append(out, u)
 			continue
 		}
@@ -90,8 +92,10 @@ func FollowUnplaced(prev, now []UnplacedProbe, observed []Probe, at time.Time) [
 			out, followed[id] = append(out, next), true
 			continue
 		}
-		u.Until = at
-		u.Removed = !slices.ContainsFunc(observed, func(p Probe) bool { return p.ID == id })
+		isObserved := slices.ContainsFunc(observed, func(p Probe) bool { return p.ID == id })
+		if isObserved || !u.Removed {
+			u.Until, u.Removed = at, !isObserved
+		}
 		out = append(out, u)
 	}
 	for _, n := range now {

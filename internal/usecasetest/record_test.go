@@ -1050,6 +1050,13 @@ func TestRecordTellsWhenAFixedProbeStartsToBeObserved(t *testing.T) {
 	if err := recording.Reload(ctx, targets); !errors.As(err, &notObserved) || notObserved.Unplaced[0].Cause != domain.RejectVariableMissing || !slices.Equal(notObserved.Unplaced[0].Variables, []string{"kye"}) {
 		t.Errorf("Reload with a wrong condition = %#v, want a NotObservedError with the cause %s of kye", err, domain.RejectVariableMissing)
 	}
+	// 誤りを残したまま別の項目だけを直したときも、まだ観測していないことを知らせる。同じ定義の置き直しでは、知らせ直さない。
+	wrong.Description = "まだ直っていない"
+	mustDo(t, overrides.Set(ctx, wrong, deploymentHeader.Source))
+	if err := recording.Reload(ctx, targets); !errors.As(err, &notObserved) {
+		t.Errorf("Reload with the same mistake in an edited probe = %v, want a NotObservedError", err)
+	}
+	mustDo(t, recording.Reload(ctx, targets))
 	mustDo(t, overrides.Set(ctx, mine, deploymentHeader.Source))
 	mustDo(t, recording.Reload(ctx, targets))
 	fake.Run(kcmProcess, workqueueAdd("default/web"))

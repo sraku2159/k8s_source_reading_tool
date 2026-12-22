@@ -97,8 +97,8 @@ func TestGoalServiceOpenGoalWithUnsavedProbes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenGoal with discard_unsaved_probes = %v", err)
 	}
-	if opened.Msg.GetProbesNotApplied() != "" {
-		t.Errorf("probes_not_applied = %q, want empty", opened.Msg.GetProbesNotApplied())
+	if got := opened.Msg.GetProbeChange().GetNotApplied(); got != "" {
+		t.Errorf("not_applied = %q, want empty", got)
 	}
 	listed, err := goalProbes.List(ctx, kcm.Component, domain.BuildSource{})
 	if err != nil {

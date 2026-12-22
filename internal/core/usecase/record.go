@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -627,7 +628,7 @@ func (rec *Recording) newUnreadLocked(component domain.ComponentName, f domain.F
 	known, now := rec.unread[component], unreadParts(component, f)
 	rec.unread[component] = now
 	return slices.DeleteFunc(slices.Clone(now), func(p unreadPart) bool {
-		return slices.ContainsFunc(known, func(k unreadPart) bool { return k.text == p.text })
+		return slices.ContainsFunc(known, p.same)
 	})
 }
 
@@ -673,13 +674,18 @@ func changedUnplaced(declared, unplaced map[domain.ComponentName][]domain.Unplac
 	return out
 }
 
-// unreadPart は、読む項目がバイナリにないか、追跡の方式が断ったので外した、1つの定義（unplaced）か値（missing）。text は、その
-// 説明の文で、前に知らせたものと同じかを見分けるのにも使う。
+// unreadPart は、読む項目がバイナリにないか、追跡の方式が断ったので外した、1つの定義（unplaced）か値（missing）と、その説明の文。
 type unreadPart struct {
 	component domain.ComponentName
 	text      string
 	unplaced  *domain.UnplacedProbe
 	missing   *domain.MissingValue
+}
+
+// same は、p が、前に知らせた k と同じものか。同じ誤りのままでも、定義を直して置き直したら、まだ観測できないことを知らせる
+// ために、違うものとみなす。
+func (p unreadPart) same(k unreadPart) bool {
+	return p.text == k.text && (p.unplaced == nil || k.unplaced == nil || reflect.DeepEqual(p.unplaced.Probe, k.unplaced.Probe))
 }
 
 // unreadParts は、component の定義を直した結果 f で外した値と定義を返す。純粋な関数。

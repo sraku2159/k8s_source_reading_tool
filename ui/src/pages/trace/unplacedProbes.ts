@@ -78,8 +78,8 @@ function periodNote(p: UnplacedProbe): string {
     return before;
   }
   return p.removed
-    ? `${before}${until}に定義を外したか、使わない状態になったので、そのあとも観測していません。`
-    : `${before}${until}から観測しています。`;
+    ? `${before}${until}に定義を外したか、使わない状態になりました。そのあとも観測していません。`
+    : `${before}${until}に観測を始めました。`;
 }
 
 /** 記録を始めたときは外していて、途中で直すか定義をなくしたことの文（until を足す前のトレース）。 */

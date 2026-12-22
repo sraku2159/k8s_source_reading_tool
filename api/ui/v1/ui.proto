@@ -1915,9 +1915,10 @@ message OpenGoalResponse {
   repeated Breakpoint breakpoints = 2;
   // failures は、今置けなかった goal.breakpoints の場所。
   repeated GoalBreakpointFailure failures = 3;
-  // probes_not_applied は、観測する箇所をこのゴールのものに替えたが、記録の途中のトレースに反映できなかった理由。空なら
-  // 反映した（または記録していない）。替えたものは次の記録から効く（追跡の方式が断った定義は、直すまで観測しない）。
-  string probes_not_applied = 4;
+  reserved 4;
+  reserved "probes_not_applied";
+  // probe_change は、観測する箇所をこのゴールのものに替えた結果。
+  ProbeChange probe_change = 5;
 }
 
 // UnsavedProbes は、ゴールを開くと外れる観測する箇所の変更（今のゴールがないときに足した・外した分）。OpenGoal の

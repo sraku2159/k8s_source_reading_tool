@@ -283,14 +283,14 @@ export type UnplacedProbe = Message<"kaidoku.trace.v1.UnplacedProbe"> & {
   since?: Timestamp | undefined;
 
   /**
-   * until は、記録の途中に観測しない状態が終わった時刻。記録の終わりまで観測しなかったなら、持たない。
+   * until は、記録の途中に観測を始めたか、定義を外した時刻。どちらもなければ、持たない。
    *
    * @generated from field: google.protobuf.Timestamp until = 12;
    */
   until?: Timestamp | undefined;
 
   /**
-   * removed は、until に終わったのが、観測を始めたからではなく、定義を使わなくなった（外した）からであること。
+   * removed は、until が、観測を始めた時刻ではなく、定義を使わなくなった（外した）時刻であること。そのあとも観測していない。
    *
    * @generated from field: bool removed = 13;
    */

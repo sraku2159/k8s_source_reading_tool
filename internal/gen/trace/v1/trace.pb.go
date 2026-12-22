@@ -503,9 +503,9 @@ type UnplacedProbe struct {
 	Cause string `protobuf:"bytes,10,opt,name=cause,proto3" json:"cause,omitempty"`
 	// since は、記録の途中に観測しなくなった時刻。記録を始めたときから観測していなければ、持たない。
 	Since *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=since,proto3" json:"since,omitempty"`
-	// until は、記録の途中に観測しない状態が終わった時刻。記録の終わりまで観測しなかったなら、持たない。
+	// until は、記録の途中に観測を始めたか、定義を外した時刻。どちらもなければ、持たない。
 	Until *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=until,proto3" json:"until,omitempty"`
-	// removed は、until に終わったのが、観測を始めたからではなく、定義を使わなくなった（外した）からであること。
+	// removed は、until が、観測を始めた時刻ではなく、定義を使わなくなった（外した）時刻であること。そのあとも観測していない。
 	Removed       bool `protobuf:"varint,13,opt,name=removed,proto3" json:"removed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

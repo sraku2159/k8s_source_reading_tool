@@ -30,6 +30,10 @@ func TestFollowUnplaced(t *testing.T) {
 		"removed":            {prev: []UnplacedProbe{un("a", "x")}, observed: []Probe{{ID: "b"}}, want: []UnplacedProbe{until(un("a", "x"), 9, true)}},
 		"another reason":     {prev: []UnplacedProbe{since(un("a", "x"), 1)}, now: []UnplacedProbe{un("a", "y")}, want: []UnplacedProbe{since(un("a", "y"), 1)}},
 		"unobserved again":   {prev: []UnplacedProbe{until(un("a", "x"), 1, false)}, now: []UnplacedProbe{un("a", "y")}, want: []UnplacedProbe{until(un("a", "x"), 1, false), since(un("a", "y"), 9)}},
+		"stays removed":      {prev: []UnplacedProbe{until(un("a", "x"), 1, true)}, want: []UnplacedProbe{until(un("a", "x"), 1, true)}},
+		"added again":        {prev: []UnplacedProbe{until(since(un("a", "x"), 1), 2, true)}, observed: []Probe{{ID: "a"}}, want: []UnplacedProbe{until(since(un("a", "x"), 1), 9, false)}},
+		"rejected again":     {prev: []UnplacedProbe{until(since(un("a", "x"), 1), 2, true)}, now: []UnplacedProbe{un("a", "y")}, want: []UnplacedProbe{since(un("a", "y"), 1)}},
+		"removed once fixed": {prev: []UnplacedProbe{until(un("a", "x"), 1, false)}, want: []UnplacedProbe{until(un("a", "x"), 1, false)}},
 		"an ended one stays": {prev: []UnplacedProbe{until(un("a", "x"), 1, false)}, observed: []Probe{{ID: "a"}}, want: []UnplacedProbe{until(un("a", "x"), 1, false)}},
 	} {
 		if got := FollowUnplaced(tc.prev, tc.now, tc.observed, at(9)); !reflect.DeepEqual(got, tc.want) {

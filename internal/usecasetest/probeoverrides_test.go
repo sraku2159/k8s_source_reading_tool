@@ -129,6 +129,8 @@ func TestProbeEditorTellsWhyAnAddedProbeIsNotPlaced(t *testing.T) {
 			wrong.ID: domain.UnplacedFunctionMissing, wrongLine.ID: domain.UnplacedFunctionMissing}},
 		"another commit": {domain.BuildSource{Resolved: other}, map[domain.ProbeID]domain.UnplacedReason{
 			wrong.ID: domain.UnplacedFunctionMissing, wrongLine.ID: ""}},
+		"with an edit": {domain.BuildSource{Resolved: src, Edit: "edit-1"}, map[domain.ProbeID]domain.UnplacedReason{
+			wrong.ID: "", wrongLine.ID: ""}},
 	} {
 		if got := reasons(tc.build); !maps.Equal(got, tc.want) {
 			t.Errorf("%s: reasons = %v, want %v", name, got, tc.want)

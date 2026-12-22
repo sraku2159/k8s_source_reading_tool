@@ -67,7 +67,7 @@ describe("UnplacedProbesNote", () => {
     expect(screen.queryByRole("alert", { name: "観測しなかった定義" })).toBeNull();
     const note = screen.getByRole("alert", { name: "記録の途中から観測した定義" });
     expect(note.textContent).toContain("my-bind（pkg.bind の入口）");
-    expect(note.textContent).toContain("から観測しています。");
+    expect(note.textContent).toContain("に観測を始めました。");
   });
 
   it("トレーサーが外した定義は、理由と、直すページへのリンクを出す", () => {

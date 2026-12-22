@@ -63,6 +63,10 @@ func check(ctx context.Context, r *sourceReader, d definition) error {
 			return err
 		}
 	}
+	if d.point == domain.ProbeReturn {
+		// 戻りで読めるローカル変数は、戻る場所ごとに違い、ソースでは決まらない。宣言があれば、見えるものとして扱う。
+		visible = append(visible, declaredLocals(fd)...)
+	}
 	missing, err := missingVariables(d.exprs(), visible)
 	if err != nil || len(missing) == 0 {
 		return nil // rootIdents が読めない式は、ここでは確かめない
@@ -108,6 +112,36 @@ func (r *sourceReader) visibleAtProbeLine(ctx context.Context, p domain.Probe, r
 	return append([]string{}, f.visibleAtLine(fd, p.Line)...), nil
 }
 
+// declaredLocals は、関数の本体のどこかで宣言しているローカル変数の名前を返す。純粋な関数。
+func declaredLocals(fd *ast.FuncDecl) []string {
+	var out []string
+	add := func(exprs ...ast.Expr) {
+		for _, e := range exprs {
+			if id, ok := e.(*ast.Ident); ok {
+				out = append(out, id.Name)
+			}
+		}
+	}
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		switch v := n.(type) {
+		case *ast.AssignStmt:
+			if v.Tok == token.DEFINE {
+				add(v.Lhs...)
+			}
+		case *ast.RangeStmt:
+			if v.Tok == token.DEFINE {
+				add(v.Key, v.Value)
+			}
+		case *ast.ValueSpec:
+			for _, id := range v.Names {
+				add(id)
+			}
+		}
+		return true
+	})
+	return out
+}
+
 // checkDir は、パッケージ pkg の、参照先にあるディレクトリを返す。ディレクトリの場所が分かるのに参照先になければ、空と true を
 // 返す。場所が分からなければ false を返す。
 func (r *sourceReader) checkDir(ctx context.Context, pkg string) (dir string, known bool, err error) {
@@ -146,11 +180,14 @@ func stagingModule(pkg string) (string, bool) {
 var compilerNamed = regexp.MustCompile(`^(func|gowrap|deferwrap)\d+$`)
 
 // splitDeclared は、足した定義の関数の名前を、パッケージのパス、レシーバの型の名前（なければ空）、関数の名前に分ける。型引数は
-// 除く。ソースに同じ名前の宣言がある形（pkg.F、pkg.T.F、pkg.(*T).F）でなければ ok が false。純粋な関数。
+// 除き、vendor の下のパッケージの名前の頭（古いバージョンのバイナリの k8s.io/kubernetes/vendor/ など）も除く。ソースに同じ名前の宣言がある形（pkg.F、pkg.T.F、pkg.(*T).F）でなければ ok が false。純粋な関数。
 func splitDeclared(symbol string) (pkg, recv, fn string, ok bool) {
 	pkg, recv, fn, ok = splitSymbol(stripTypeArgs(symbol))
 	if !ok || !token.IsIdentifier(fn) || compilerNamed.MatchString(fn) || (recv != "" && !token.IsIdentifier(recv)) {
 		return "", "", "", false
+	}
+	if i := strings.LastIndex(pkg, "/vendor/"); i >= 0 {
+		pkg = pkg[i+len("/vendor/"):]
 	}
 	return pkg, recv, fn, true
 }

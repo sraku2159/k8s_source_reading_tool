@@ -33,7 +33,7 @@ export function UnplacedProbesNote({ header, result }: { header: Header | undefi
         <Alert color="info" title="記録の途中から観測した定義">
           <Stack gap="xs">
             <Text size="sm">
-              次の定義は、はじめは観測できず、記録の途中で観測できるようになりました。外していたあいだの処理はトレースに出ません。
+              次の定義は、観測できないあいだ外していて、記録の途中で観測を始めました。外していたあいだの処理はトレースに出ません。
             </Text>
             <Groups groups={observedLater} />
           </Stack>

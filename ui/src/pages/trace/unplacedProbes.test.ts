@@ -154,11 +154,11 @@ describe("unplacedGroups", () => {
       g[0]?.items.map((i) => [i.id, i.reason.split("ない関数です。")[1]]);
     const since = `${formatClock(first)} に外しました。その前の処理はトレースに出ていることがあります。`;
     expect(reasons(groups.observedLater)).toEqual([
-      ["start", `${formatClock(second)} から観測しています。`],
-      ["mid", `${since}${formatClock(second)} から観測しています。`],
+      ["start", `${formatClock(second)} に観測を始めました。`],
+      ["mid", `${since}${formatClock(second)} に観測を始めました。`],
     ]);
     expect(reasons(groups.unobserved)).toEqual([
-      ["removed", `${formatClock(second)} に定義を外したか、使わない状態になったので、そのあとも観測していません。`],
+      ["removed", `${formatClock(second)} に定義を外したか、使わない状態になりました。そのあとも観測していません。`],
       ["later", since],
     ]);
     expect(groups.unobserved[0]?.fixable).toBe(true);

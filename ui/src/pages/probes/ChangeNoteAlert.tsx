@@ -3,12 +3,12 @@ import { ErrorDetail } from "../../ui/ErrorDetail";
 import { UnplacedItemList } from "../trace/UnplacedItemList";
 import type { ChangeNote } from "./changeNote";
 
-/** 変更は受け付けたが、記録の途中のトレースに反映できなかったものと、その理由、いつから効くか。 */
-export function ChangeNoteAlert({ note }: { note: ChangeNote }) {
+/** 変更は受け付けたが、記録の途中のトレースに反映できなかったものと、その理由、いつから効くか。lead は、何を変えたかの文。 */
+export function ChangeNoteAlert({ note, label, lead }: { note: ChangeNote; label: string; lead: string }) {
   return (
-    <Alert color="warning" aria-label="反映できなかった変更">
+    <Alert color="warning" aria-label={label}>
       <Stack gap="xs">
-        <Text size="sm">変更は受け付けましたが、記録の途中のトレースに反映できなかったものがあります。</Text>
+        <Text size="sm">{lead}</Text>
         {note.unplaced.length > 0 ? (
           <>
             <Text size="sm">

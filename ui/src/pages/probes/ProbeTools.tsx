@@ -83,7 +83,13 @@ export function ProbeTools({ component, initial = emptyProbeForm() }: { componen
           {done}
         </Text>
       ) : null}
-      {note ? <ChangeNoteAlert note={note} /> : null}
+      {note ? (
+        <ChangeNoteAlert
+          note={note}
+          label="反映できなかった変更"
+          lead="変更は受け付けましたが、記録の途中のトレースに反映できなかったものがあります。"
+        />
+      ) : null}
       <ProbeListView
         list={list}
         onRemove={(p) => void run(remove(p.id), `${p.id} を外しました。`)}
