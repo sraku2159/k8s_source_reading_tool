@@ -6,15 +6,29 @@ import { actionIcons } from "../../ui/icons";
 /**
  * 消すボタン。押し間違えで消さないよう、1度押すと confirm の文と確かめるボタンに変わり、もう1度押すと消す。
  * 確かめるあいだは、並んでいる行の幅いっぱいに出す（折り返す Group の中に置くと、次の行に回る）。
+ * disabled は、消すものがないこと。loading は、消している途中か。
  */
-export function RemoveButton({ confirm, onRemove }: { confirm: string; onRemove: () => void }) {
+export function RemoveButton({
+  confirm,
+  disabled = false,
+  loading = false,
+  onRemove,
+}: {
+  confirm: string;
+  disabled?: boolean;
+  loading?: boolean;
+  onRemove: () => void;
+}) {
   const [confirming, setConfirming] = useState(false);
-  if (!confirming) {
+  if (!confirming || disabled) {
     return (
       <Button
         leftSection={<Glyph icon={actionIcons.remove} />}
         color="danger"
         variant="light"
+        disabled={disabled}
+        loading={loading}
+        style={{ alignSelf: "flex-start" }}
         onClick={() => setConfirming(true)}
       >
         消す

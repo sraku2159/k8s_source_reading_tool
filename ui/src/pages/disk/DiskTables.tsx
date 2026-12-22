@@ -1,4 +1,4 @@
-import { Anchor, Badge, Code, Group, Stack, Table, Text, Title } from "@mantine/core";
+import { Anchor, Badge, Checkbox, Code, Group, Stack, Table, Text, Title } from "@mantine/core";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { DiskEntry, DiskVersion } from "../../gen/ui/v1/ui_pb";
@@ -7,6 +7,7 @@ import { goalUrl } from "../goal/goals";
 import { formatBytes } from "../snapshot/snapshots";
 import { shortCommit } from "../source/source";
 import { formatDateTime } from "../trace/traceView";
+import { versionKey, whyKept } from "./removal";
 import { diskKindInfo, diskVersionName, groupByKind, inUse } from "./disk";
 
 function Section({ title, note, children }: { title: string; note: string; children: ReactNode }) {
@@ -25,14 +26,20 @@ function Section({ title, note, children }: { title: string; note: string; child
 
 /**
  * バージョンごとの、取り出したソースとビルドのキャッシュの大きさと、使っているもの。componentsKnown が false なら、どの
- * コンポーネントが使っているかは分からない。
+ * コンポーネントが使っているかは分からない。selected は、消すために選んだもの（versionKey）。children は表の下に置く。
  */
 export function DiskVersionsTable({
   versions,
   componentsKnown,
+  selected,
+  onSelect,
+  children,
 }: {
   versions: readonly DiskVersion[];
   componentsKnown: boolean;
+  selected: ReadonlySet<string>;
+  onSelect: (version: DiskVersion, selected: boolean) => void;
+  children?: ReactNode;
 }) {
   return (
     <Section
@@ -46,6 +53,7 @@ export function DiskVersionsTable({
           <Table aria-label="バージョンごとの使用量">
             <Table.Thead>
               <Table.Tr>
+                <Table.Th>消す</Table.Th>
                 <Table.Th>バージョン</Table.Th>
                 <Table.Th ta="right">ソース</Table.Th>
                 <Table.Th ta="right">ビルドのキャッシュ</Table.Th>
@@ -56,19 +64,45 @@ export function DiskVersionsTable({
             </Table.Thead>
             <Table.Tbody>
               {versions.map((v) => (
-                <VersionRow key={`${v.source}/${v.commit}`} version={v} componentsKnown={componentsKnown} />
+                <VersionRow
+                  key={versionKey(v)}
+                  version={v}
+                  componentsKnown={componentsKnown}
+                  selected={selected.has(versionKey(v))}
+                  onSelect={(s) => onSelect(v, s)}
+                />
               ))}
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>
       )}
+      {versions.length === 0 ? null : children}
     </Section>
   );
 }
 
-function VersionRow({ version: v, componentsKnown }: { version: DiskVersion; componentsKnown: boolean }) {
+function VersionRow({
+  version: v,
+  componentsKnown,
+  selected,
+  onSelect,
+}: {
+  version: DiskVersion;
+  componentsKnown: boolean;
+  selected: boolean;
+  onSelect: (selected: boolean) => void;
+}) {
+  const kept = whyKept(v.keep);
   return (
     <Table.Tr>
+      <Table.Td>
+        <Checkbox
+          aria-label={`${v.source} ${diskVersionName(v)} を消す`}
+          checked={selected && kept === undefined}
+          disabled={kept !== undefined}
+          onChange={(e) => onSelect(e.currentTarget.checked)}
+        />
+      </Table.Td>
       <Table.Th scope="row">
         <Text size="sm" fw={600}>
           {v.source} {diskVersionName(v)}
@@ -85,6 +119,11 @@ function VersionRow({ version: v, componentsKnown }: { version: DiskVersion; com
       </Table.Td>
       <Table.Td>
         <Users version={v} componentsKnown={componentsKnown} />
+        {kept ? (
+          <Text size="xs" c="dimmed">
+            {kept}
+          </Text>
+        ) : null}
       </Table.Td>
     </Table.Tr>
   );
@@ -95,9 +134,7 @@ function Users({ version: v, componentsKnown }: { version: DiskVersion; componen
   if (!inUse(v)) {
     return (
       <Text size="sm" c="dimmed">
-        {componentsKnown
-          ? "使っていません"
-          : "分かりません。バックエンドを起動してから、まだクラスタを起動していません"}
+        {componentsKnown ? "使っていません" : "分かりません"}
       </Text>
     );
   }

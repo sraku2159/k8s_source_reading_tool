@@ -11,6 +11,15 @@ export function describeDiskError(action: string, err: unknown): string {
   });
 }
 
+/** 消せなかったときの文。 */
+export function describeRemoveError(action: string, err: unknown): string {
+  return failureMessage(action, err, {
+    [Code.FailedPrecondition]:
+      "選んだものの中に、いま使っているか、残すものがあります。何も消していません。一覧を取り直したので、選び直してください",
+    [Code.Aborted]: "クラスタの操作の途中です。何も消していません。終わってからもう一度試してください",
+  });
+}
+
 /** 種類の表示名と、何か、いつまた要るかの説明（domain.DiskKind の値ごと）。 */
 interface KindInfo {
   label: string;

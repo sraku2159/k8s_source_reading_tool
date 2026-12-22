@@ -15,7 +15,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
 
-// ソース、ビルドのキャッシュ、バイナリ、ツールが、それぞれの置き場から一覧に出る。コンポーネントのデータは数えない。
+// ソース、ビルドのキャッシュ、バイナリ、ツールが、それぞれの置き場から一覧に出て、使っていないバージョンは消せる。コンポーネントの
+// データは数えない。
 func TestAppServesDiskUsage(t *testing.T) {
 	work, shared := t.TempDir(), t.TempDir()
 	put := func(root, path string) {
@@ -58,6 +59,22 @@ func TestAppServesDiskUsage(t *testing.T) {
 	}
 	if _, ok := sizes["binary/etcd"]; ok {
 		t.Errorf("the data of etcd is counted as its binaries: %v", sizes)
+	}
+
+	// ビルドのキャッシュだけを消すと、ソースは残る。ソースを消すと、一覧からなくなる。
+	for _, kind := range []domain.DiskKind{domain.DiskBuildCache, domain.DiskSource} {
+		req := &uiv1.RemoveDiskVersionsRequest{Removals: []*uiv1.DiskRemoval{{Kind: string(kind), Source: "kubernetes", Commit: commit}}}
+		if _, err := client.RemoveDiskVersions(t.Context(), connect.NewRequest(req)); err != nil {
+			t.Fatal(err)
+		}
+		res, err := client.GetDiskUsage(t.Context(), connect.NewRequest(&uiv1.GetDiskUsageRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		vs := res.Msg.GetVersions()
+		if kind == domain.DiskBuildCache && (len(vs) != 1 || vs[0].GetCacheBytes() != 0 || vs[0].GetSourceBytes() == 0) || kind == domain.DiskSource && len(vs) != 0 {
+			t.Errorf("versions after removing the %s = %v", kind, vs)
+		}
 	}
 
 	build, err := client.GetBuildSpace(t.Context(), connect.NewRequest(&uiv1.GetBuildSpaceRequest{}))

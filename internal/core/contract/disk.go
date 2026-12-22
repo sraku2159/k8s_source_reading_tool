@@ -3,6 +3,7 @@ package contract
 import (
 	"context"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -12,7 +13,7 @@ import (
 // DiskInventoryFixture は DiskInventory の契約テストの入力。
 type DiskInventoryFixture struct {
 	Inventory port.DiskInventory
-	// Versions は、置き場に取り出してあるソースのバージョン。1つ以上。
+	// Versions は、置き場に取り出してあるソースのバージョン。Built のものを含む2つ以上。
 	Versions []DiskVersion
 }
 
@@ -34,9 +35,10 @@ func RunDiskInventory(t *testing.T, newFixture func(t *testing.T) DiskInventoryF
 		}
 	})
 
-	t.Run("Entries", func(t *testing.T) {
-		f := newFixture(t)
-		entries, err := f.Inventory.Entries(testContext(t))
+	// versionsOf は、いま一覧にある、取り出したソースのバージョン。
+	versionsOf := func(t *testing.T, i port.DiskInventory) []DiskVersion {
+		t.Helper()
+		entries, err := i.Entries(testContext(t))
 		must(t, err, "Entries")
 		var got []DiskVersion
 		for i, e := range entries {
@@ -54,7 +56,67 @@ func RunDiskInventory(t *testing.T, newFixture func(t *testing.T) DiskInventoryF
 			}
 			got = append(got, DiskVersion{Source: e.Source, Commit: e.Commit, Built: entries[i+1].Bytes > 0})
 		}
-		if !reflect.DeepEqual(got, f.Versions) {
+		return got
+	}
+
+	t.Run("Entries", func(t *testing.T) {
+		f := newFixture(t)
+		if got := versionsOf(t, f.Inventory); !reflect.DeepEqual(got, f.Versions) {
+			t.Errorf("versions = %+v, want %+v", got, f.Versions)
+		}
+	})
+
+	t.Run("RemoveBuildCache", func(t *testing.T) {
+		f := newFixture(t)
+		want := slices.Clone(f.Versions)
+		built := slices.IndexFunc(want, func(v DiskVersion) bool { return v.Built })
+		if built < 0 || len(want) < 2 {
+			t.Fatal("the fixture needs a built version and another one")
+		}
+		want[built].Built = false
+		// 2回目は消すものがないが、成功する。
+		for range 2 {
+			must(t, f.Inventory.Remove(testContext(t), domain.DiskBuildCache, want[built].Source, want[built].Commit), "Remove the build cache")
+			if got := versionsOf(t, f.Inventory); !reflect.DeepEqual(got, want) {
+				t.Errorf("versions = %+v, want %+v", got, want)
+			}
+		}
+	})
+
+	t.Run("RemoveSource", func(t *testing.T) {
+		f := newFixture(t)
+		built := slices.IndexFunc(f.Versions, func(v DiskVersion) bool { return v.Built })
+		v := f.Versions[built]
+		must(t, f.Inventory.Remove(testContext(t), domain.DiskSource, v.Source, v.Commit), "Remove the source")
+		want := slices.Delete(slices.Clone(f.Versions), built, built+1)
+		if got := versionsOf(t, f.Inventory); !reflect.DeepEqual(got, want) {
+			t.Errorf("versions = %+v, want %+v", got, want)
+		}
+		expectErrorIs(t, f.Inventory.Remove(testContext(t), domain.DiskSource, v.Source, v.Commit), domain.ErrNotFound, "Remove a version twice")
+	})
+
+	t.Run("RemoveNothingElse", func(t *testing.T) {
+		f := newFixture(t)
+		v := f.Versions[0]
+		for _, c := range []struct {
+			kind   domain.DiskKind
+			source domain.SourceName
+			commit string
+			want   error
+		}{
+			{domain.DiskTraces, v.Source, v.Commit, domain.ErrInvalidArgument},
+			{domain.DiskRepository, v.Source, v.Commit, domain.ErrInvalidArgument},
+			{domain.DiskSource, "", v.Commit, domain.ErrInvalidArgument},
+			{domain.DiskSource, v.Source, "", domain.ErrInvalidArgument},
+			{domain.DiskSource, v.Source, ".", domain.ErrInvalidArgument},
+			{domain.DiskSource, "..", v.Commit, domain.ErrInvalidArgument},
+			{domain.DiskBuildCache, v.Source, "../" + v.Commit, domain.ErrInvalidArgument},
+			{domain.DiskSource, v.Source, "unknown", domain.ErrNotFound},
+			{domain.DiskBuildCache, v.Source, "unknown", domain.ErrNotFound},
+		} {
+			expectErrorIs(t, f.Inventory.Remove(testContext(t), c.kind, c.source, c.commit), c.want, "Remove "+string(c.kind)+" of "+string(c.source)+"@"+c.commit)
+		}
+		if got := versionsOf(t, f.Inventory); !reflect.DeepEqual(got, f.Versions) {
 			t.Errorf("versions = %+v, want %+v", got, f.Versions)
 		}
 	})
@@ -65,5 +127,10 @@ func RunDiskInventory(t *testing.T, newFixture func(t *testing.T) DiskInventoryF
 		cancel()
 		_, err := f.Inventory.Entries(ctx)
 		expectErrorIs(t, err, context.Canceled, "Entries after the context ended")
+		v := f.Versions[0]
+		expectErrorIs(t, f.Inventory.Remove(ctx, domain.DiskSource, v.Source, v.Commit), context.Canceled, "Remove after the context ended")
+		if got := versionsOf(t, f.Inventory); !reflect.DeepEqual(got, f.Versions) {
+			t.Errorf("versions = %+v, want %+v", got, f.Versions)
+		}
 	})
 }

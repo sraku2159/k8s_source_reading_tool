@@ -14,7 +14,7 @@ import (
 )
 
 // ディスクの使用量の一覧と、ビルドの前の見込み（docs/decisions/0036-dynamic-capabilities.md の「ディスク管理」）。
-// 何も消さない。
+// 消すのは diskremoval.go。
 
 // DiskGoal は、バージョンを使っているゴール。
 type DiskGoal struct {
@@ -38,6 +38,8 @@ type DiskVersion struct {
 	Components []domain.ComponentName
 	// Goals は、このバージョンで記録したトレースを結んだゴール（閉じたゴールを含む）。作った順。
 	Goals []DiskGoal
+	// Keep は、消さずに残すものと、その理由。
+	Keep DiskKeep
 }
 
 // Bytes は、このバージョンが使っている大きさ。
@@ -50,8 +52,8 @@ type DiskReport struct {
 	Versions []DiskVersion
 	// Others は、バージョンのほかのもの。port.DiskInventory の順で、最後にスナップショットを置く。
 	Others []domain.DiskEntry
-	// ComponentsKnown は、どのコンポーネントがどのバージョンを使っているかが分かること。バックエンドを起動し直してから
-	// クラスタを起動するまでは、動いているコンポーネントがあっても分からない（false）。
+	// ComponentsKnown は、動いているコンポーネントがどのバージョンを使っているかが、すべて分かること。バックエンドを起動し
+	// 直す前から動いているものがあるときや、コンテナに聞けないときは false。
 	ComponentsKnown bool
 	// SnapshotsErr は、スナップショットの大きさを数えられなかった理由。そのとき、Others にスナップショットはない。
 	SnapshotsErr error
@@ -75,10 +77,12 @@ func (r DiskReport) Used() int64 {
 type diskReportInput struct {
 	space   domain.DiskSpace
 	entries []domain.DiskEntry
-	// selected は、コンポーネントがいま使っているソース。同じコンポーネントが2つ（選んだものと、ビルドしたもの）あってよい。
+	// selected は、コンポーネントがいま使っているソース。同じコンポーネントがいくつ（動いているもの、選んだもの、ビルドしたもの）あってもよい。
 	selected []ComponentSource
-	goals    []domain.Goal
-	traces   []domain.TraceSummary
+	// known は、selected に、動いているコンポーネントがすべて入っていること。
+	known  bool
+	goals  []domain.Goal
+	traces []domain.TraceSummary
 	// snapshots は、スナップショットの大きさの合計。
 	snapshots    int64
 	snapshotsErr error
@@ -87,7 +91,7 @@ type diskReportInput struct {
 
 // newDiskReport は、調べたものから一覧を作る（純粋な関数）。
 func newDiskReport(in diskReportInput) DiskReport {
-	r := DiskReport{Space: in.space, ComponentsKnown: len(in.selected) > 0, SnapshotsErr: in.snapshotsErr, MeasuredAt: in.at}
+	r := DiskReport{Space: in.space, ComponentsKnown: in.known, SnapshotsErr: in.snapshotsErr, MeasuredAt: in.at}
 	for _, e := range in.entries {
 		switch e.Kind {
 		case domain.DiskSource:
@@ -109,6 +113,7 @@ func newDiskReport(in diskReportInput) DiskReport {
 	for i, v := range r.Versions {
 		v.Components = componentsUsing(v, in.selected)
 		v.Goals = goals[v.Commit]
+		v.Keep = keepOf(v, r.ComponentsKnown)
 		if at := used[v.Commit]; at.After(v.UsedAt) {
 			v.UsedAt = at
 		}
@@ -221,7 +226,7 @@ func estimateBuild(versions []DiskVersion, references map[domain.SourceName]int6
 type DiskReportsConfig struct {
 	// Inventory、Cluster、Traces、Goals は要る。
 	Inventory port.DiskInventory
-	Cluster   SelectedSourceLister
+	Cluster   DiskCluster
 	Traces    port.TraceStore
 	Goals     *Goals
 	// Snapshots と Captures は、スナップショットの目録。nil なら数えない。
@@ -279,18 +284,16 @@ func (d *DiskReports) Report(ctx context.Context) (DiskReport, error) {
 }
 
 func (d *DiskReports) input(ctx context.Context) (diskReportInput, error) {
-	var in diskReportInput
-	var err error
-	if in.entries, err = d.cfg.Inventory.Entries(ctx); err != nil {
+	entries, err := d.cfg.Inventory.Entries(ctx)
+	if err != nil {
 		return diskReportInput{}, err
 	}
+	in, err := d.usage(ctx)
+	if err != nil {
+		return diskReportInput{}, err
+	}
+	in.entries = entries
 	if in.space, err = d.cfg.Inventory.Space(ctx); err != nil {
-		return diskReportInput{}, err
-	}
-	if in.traces, err = d.cfg.Traces.List(ctx, domain.TraceFilter{}); err != nil {
-		return diskReportInput{}, err
-	}
-	if in.goals, err = d.cfg.Goals.List(ctx); err != nil {
 		return diskReportInput{}, err
 	}
 	// スナップショットの目録は、コンポーネントのコンテナに聞く。止まっているコンテナがあっても、ほかの大きさは出す。
@@ -298,9 +301,25 @@ func (d *DiskReports) input(ctx context.Context) (diskReportInput, error) {
 	if err := ctx.Err(); err != nil {
 		return diskReportInput{}, err
 	}
-	in.selected = slices.Concat(d.cfg.Cluster.Sources(), d.cfg.Cluster.SelectedSources())
 	in.at = d.cfg.Now()
 	return in, nil
+}
+
+// usage は、バージョンを何に使っているかだけを調べる。大きさは数えないので、すぐに答える。
+func (d *DiskReports) usage(ctx context.Context) (diskReportInput, error) {
+	var in diskReportInput
+	var err error
+	if in.traces, err = d.cfg.Traces.List(ctx, domain.TraceFilter{}); err != nil {
+		return diskReportInput{}, err
+	}
+	if in.goals, err = d.cfg.Goals.List(ctx); err != nil {
+		return diskReportInput{}, err
+	}
+	// 止まっているコンポーネントでも、次に起動するソースは使っているものに入れる。コンテナに聞けないときは、分からないことにする。
+	running, known, err := d.cfg.Cluster.RunningSources(ctx)
+	in.selected = slices.Concat(running, d.cfg.Cluster.Sources(), d.cfg.Cluster.SelectedSources())
+	in.known = known && err == nil
+	return in, ctx.Err()
 }
 
 func (d *DiskReports) snapshotBytes(ctx context.Context) (int64, error) {
