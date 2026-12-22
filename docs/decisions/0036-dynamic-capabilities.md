@@ -105,6 +105,14 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 | `dwarf-field:runtime.g#parentGoid` | 項目の型の名前 |
 | `api:coordination.k8s.io/v1` | 使えるリソースの名前を空白でつないだもの |
 
+- gopls の読ませ方（`codenavigator/gopls/gopls.yaml`、#832）は、コンポーネントではなく取り出したソースごとに決まるので、`port.FactSource` を通さず、gopls の実装が取り出したソースから直接読む。使える事実は次の3つ:
+
+| 名前 | 値 |
+|---|---|
+| `file:vendor/modules.txt` | ファイルの中身。ディレクトリなら空 |
+| `links:vendor/*/*` | 合うシンボリックリンクのうち、相対パスでソースの直下より下を指すものの名前を空白でつないだもの |
+| `import-path:root` | ソースの直下の import パス |
+
 ### 関数の探し方（同じ名前の別の関数に付けない）
 
 1. 定義に、受け手の型（例: `*Scheduler`）、関数の名前、パッケージの名前の末尾（例: `scheduler`）を書く。決め打ちの import のパスは書かない（書いてあれば、最初の候補として使う）。
@@ -166,7 +174,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 |---|---|---|---|
 | #807 | Kubernetes のバージョンの読み方（`DefaultKubeBinaryVersion` → `CHANGELOG/CHANGELOG-1.<minor>.md` → `CHANGELOG-1.<minor>.md`） | `internal/core/domain/kubeversion.go` の `kubeVersionRules` | 出せる（ファイルの形と読み方の名前） |
 | #808 | etcd のビルドのディレクトリと GitSHA の変数 | `builder/etcd` の `buildScript`（定数のシェル） | 出せる（あるべきファイル、ディレクトリ、変数の組）。シェルはコードに残す |
-| #810 | gopls の GOPATH モード、gopls が読める一番古い Go（`OldestGo = "1.21"`） | `codenavigator/gopls/layout.go`、`Dockerfile` | `OldestGo` とモードの選び方の条件は出せる。GOPATH の作り方はコード |
+| #810 | gopls の GOPATH モード、gopls が読める一番古い Go（`OldestGo = "1.21"`） | `codenavigator/gopls/layout.go`、`Dockerfile` | `OldestGo` とモードの選び方の条件は、`codenavigator/gopls/gopls.yaml`（`gopls.proto`）に出した（#832）。GOPATH の作り方はコードに残し、`mode` の名前で選ぶ |
 | #811 | `vendor/` の付いた関数の名前、`staging/src/` と `vendor/` のパス | `tracer/ebpf/binfo/binfo.go`、`session.go` | 出せる（パスの書き換えの規則の表）。名前の比べ方はコード |
 | #812 | Delve の行（v1.25.0、v1.22.1） | `delve/version.go`、`contract-old.sh` | 出せる |
 | #813 | kube-apiserver の予備の URL、403 も「口がない」 | `components.yaml`、`process/start.go` | URL はもうデータ。どの状態のコードで次へ進むかも出せる |

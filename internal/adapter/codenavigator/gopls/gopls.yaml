@@ -1,0 +1,57 @@
+# 組み込みの gopls の定義（api/catalog/v1/gopls.proto の GoplsDefinition）。参照先のソースは、書かれた時期によって gopls に
+# 読ませる形が違う（docs/decisions/0035-version-differences.md、#805）。バージョンの番号ではなく、参照先にあるもので分ける。
+
+# gopls v0.24.0 が警告なしで受け付けるいちばん古い go コマンド
+# （https://github.com/golang/tools/blob/gopls/v0.24.0/gopls/internal/util/goversion/goversion.go の Supported）。gopls は、
+# これより古い Go で書かれたソースも、新しい go コマンドで読める
+# （https://github.com/golang/tools/blob/gopls/v0.24.0/gopls/doc/index.md の「Supported Go versions」）。
+# gopls のバージョン（Dockerfile）を上げるときに合わせる。
+oldestGo: "1.21"
+
+# go.mod のない Kubernetes（v1.14 以前）は、ビルドのスクリプトの KUBE_GO_PACKAGE を使う
+# （https://github.com/kubernetes/kubernetes/blob/v1.14.0/hack/lib/golang.sh#L18）。
+importPaths:
+  - file: go.mod
+    prefix: "module "
+  - file: hack/lib/golang.sh
+    prefix: readonly KUBE_GO_PACKAGE=
+
+readings:
+  # etcd 3.3 以前は依存を cmd/vendor に置く。cmd/vendor の中に参照先へのリンクがあり、etcd のビルドは cmd/vendor を GOPATH の
+  # src にする（https://github.com/etcd-io/etcd/blob/v3.3.10/build#L47-L57）。
+  - id: etcd-cmd-vendor
+    conditions:
+      - {fact: "file:cmd/vendor/github.com/coreos/etcd", op: present}
+    mode: gopath-vendor
+    importPath: github.com/coreos/etcd
+    vendorDir: cmd/vendor
+  # etcd 3.5 から。
+  - id: no-vendor
+    conditions:
+      - {fact: "file:vendor", op: absent}
+    mode: module
+  # Kubernetes v1.30 から。
+  - id: workspace
+    conditions:
+      - {fact: "file:go.work", op: present}
+    mode: module
+  # Kubernetes v1.29 以前。vendor/k8s.io から staging へのリンクで指すモジュールを別々に開くと、参照の一覧が1つのモジュールの
+  # 中に限られるので、ビルドと同じ GOPATH の形で読む
+  # （https://github.com/kubernetes/kubernetes/blob/v1.25.0/hack/lib/init.sh#L25-L29）。
+  - id: staging-links
+    conditions:
+      - {fact: "links:vendor/*/*", op: present}
+      - {fact: "import-path:root", op: present}
+    mode: gopath
+  # vendor/modules.txt の「## explicit」は Go 1.14 から。これがあれば、新しい go コマンドが vendor/ を go.mod と合うとみなす。
+  - id: explicit-vendor
+    conditions:
+      - {fact: "file:vendor/modules.txt", op: contains, value: "\n## explicit"}
+    mode: module
+  # etcd 3.4。新しい go コマンドは、古い go.mod と vendor/modules.txt を矛盾とみなして読まない。
+  - id: old-vendor
+    conditions:
+      - {fact: "import-path:root", op: present}
+    mode: gopath
+  - id: other
+    mode: module
