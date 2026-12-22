@@ -83,12 +83,20 @@ func dependencyEvidenceToProto(d *domain.DependencyEvidence) *uiv1.DependencyEvi
 }
 
 // pinsFromProto は、起動の指定を domain.SourcePins にする。指定のない名前は持たない。
-func pinsFromProto(pins map[string]*commonv1.SourceSpec) domain.SourcePins {
-	out := make(map[domain.SourceName]domain.SourceSpec, len(pins))
-	for name, p := range pins {
-		out[domain.SourceName(name)] = commonproto.SourceSpecFromProto(p)
+func pinsFromProto(r *uiv1.StartClusterRequest) domain.SourcePins {
+	return domain.SourcePins{
+		Sources:    specsFromProto[domain.SourceName](r.GetPins()),
+		Components: specsFromProto[domain.ComponentName](r.GetComponentPins()),
 	}
-	return domain.SourcePins{Sources: out}
+}
+
+// specsFromProto は、名前ごとの参照先の指定を変換する。
+func specsFromProto[K ~string](specs map[string]*commonv1.SourceSpec) map[K]domain.SourceSpec {
+	out := make(map[K]domain.SourceSpec, len(specs))
+	for name, p := range specs {
+		out[K(name)] = commonproto.SourceSpecFromProto(p)
+	}
+	return out
 }
 
 func componentToProto(d domain.ComponentDefinition) *uiv1.Component {

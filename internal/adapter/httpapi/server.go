@@ -312,7 +312,7 @@ func (s *Server) checkBuilt(ctx context.Context, name domain.ComponentName) erro
 
 // StartCluster は uiv1connect.ClusterServiceHandler を満たす。
 func (s *Server) StartCluster(_ context.Context, req *connect.Request[uiv1.StartClusterRequest]) (*connect.Response[uiv1.StartClusterResponse], error) {
-	pins := pinsFromProto(req.Msg.GetPins())
+	pins := pinsFromProto(req.Msg)
 	start := func(ctx context.Context) error {
 		_, err := s.cfg.Cluster.Start(ctx, pins)
 		return err

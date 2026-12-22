@@ -12,23 +12,27 @@ import {
   Title,
   type ButtonProps,
 } from "@mantine/core";
-import { errorText, failureMessage } from "../../api/failure";
-import { useCallback, useState } from "react";
+import { failureMessage } from "../../api/failure";
+import { useState } from "react";
 import { useApi, useEvents } from "../../api/ApiProvider";
 import type { ClusterClient } from "../../api/client";
-import { useReloadable } from "../../api/loadable";
-import type { ClusterProgress } from "../../gen/ui/v1/ui_pb";
+import type { ClusterProgress, Component, ComponentSource } from "../../gen/ui/v1/ui_pb";
+import { startedPins, type ComponentPins } from "./componentPins";
+import { ComponentVersionInputs } from "./ComponentVersionInputs";
 import { lastStartedVersion, lineProbeNotice, startRequest } from "./kubernetesVersion";
 
+/** 起動のし方の入力。version は全体の Kubernetes のバージョン、pins はコンポーネントごとのバージョン、record は最初から記録するか。 */
+type StartInput = { version: string; pins: ComponentPins; record: boolean };
+
 /**
- * クラスタの操作。label はボタンの文字、name は失敗の文に入れる操作の名前、call は呼ぶ RPC（version は入力した
- * Kubernetes のバージョン、record は起動を最初から記録するか。どちらも起動だけが使う）、look はボタンの見た目。
+ * クラスタの操作。label はボタンの文字、name は失敗の文に入れる操作の名前、call は呼ぶ RPC（input は起動だけが使う）、
+ * look はボタンの見た目。
  * データを消す初期化は、取り消せない操作なので赤くする。
  */
 type Operation = {
   label: string;
   name: string;
-  call: (cluster: ClusterClient, version: string, record: boolean) => Promise<unknown>;
+  call: (cluster: ClusterClient, input: StartInput) => Promise<unknown>;
   look: Pick<ButtonProps, "color" | "variant">;
 };
 
@@ -36,7 +40,7 @@ const operations: readonly Operation[] = [
   {
     label: "クラスタを起動",
     name: "クラスタの起動",
-    call: (c, version, record) => c.startCluster(startRequest(version, record)),
+    call: (c, { version, record, pins }) => c.startCluster(startRequest(version, record, pins)),
     look: {},
   },
   { label: "クラスタを停止", name: "クラスタの停止", call: (c) => c.stopCluster({}), look: { variant: "default" } },
@@ -74,43 +78,42 @@ export function describeProgress(p: ClusterProgress): string {
 }
 
 /**
- * クラスタの起動、停止、データの初期化のボタンと、起動のし方（Kubernetes のバージョン、最初から記録するか）の入力と、
- * 手順の進み具合。
+ * クラスタの起動、停止、データの初期化のボタンと、起動のし方（全体とコンポーネントごとのバージョン、最初から記録するか）の
+ * 入力と、手順の進み具合。components はバージョンを選べるコンポーネント、sources は最後の起動の参照先。
  * 操作はすぐに返り、進み具合は cluster-progress のイベントで届くので、届いた最新の手順を出す。
- * バージョンの入力は、書き換えるまでは最後に起動したバージョンを出す（起動の手順が終わるたびに読み直す）。
+ * バージョンの入力は、書き換えるまでは最後に起動したバージョンを出す。
  */
-export function ClusterControls() {
+export function ClusterControls({
+  components,
+  sources,
+}: {
+  components: readonly Component[];
+  sources: readonly ComponentSource[];
+}) {
   const { cluster } = useApi();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [progress, setProgress] = useState<ClusterProgress>();
   const [unrecorded, setUnrecorded] = useState<ClusterProgress[]>([]);
   const [typed, setTyped] = useState<string>();
+  const [typedPins, setTypedPins] = useState<ComponentPins>();
   const [record, setRecord] = useState(false);
-  const fetchSources = useCallback(
-    (signal: AbortSignal) =>
-      cluster.listSources({}, { signal }).then((res) => ({ version: lastStartedVersion(res.sources) })),
-    [cluster],
-  );
-  const { value: started, reload } = useReloadable(fetchSources, errorText);
   useEvents("cluster-progress", (p) => {
     if (p.step === recordStep) {
       setUnrecorded((before) => [...before, p]);
       return;
     }
     setProgress(p);
-    if (p.status === "succeeded" || p.status === "failed") {
-      reload();
-    }
   });
-  const version = typed ?? (started.state === "loaded" ? started.version : "");
+  const version = typed ?? lastStartedVersion(sources);
+  const pins = typedPins ?? startedPins(sources);
   const notice = lineProbeNotice(version);
 
   const run = (op: Operation) => {
     setPending(true);
     setFailure(undefined);
     setUnrecorded([]);
-    op.call(cluster, version, record).then(
+    op.call(cluster, { version, pins, record }).then(
       () => setPending(false),
       (err: unknown) => {
         setPending(false);
@@ -139,6 +142,13 @@ export function ClusterControls() {
             {notice}
           </Alert>
         ) : null}
+        <ComponentVersionInputs
+          components={components}
+          sources={sources}
+          pins={pins}
+          disabled={pending}
+          onChange={setTypedPins}
+        />
         <Checkbox
           label="起動を最初から記録する"
           description="各コンポーネントのプロセスを最初の命令の前で待たせ、観測を付けてから動かします。起動してすぐ終わったコンポーネントも、終わるまでに呼んだ関数を読めます。起動が終わるか失敗すると記録も終わり、「トレース」の一覧に入ります。ブレークポイントは、この設定によらず、動かす前に置きます。"
