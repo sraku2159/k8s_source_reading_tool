@@ -136,8 +136,12 @@ func TestContract(t *testing.T) {
 				if want, ok := unplacedInOldVersions[src]; ok {
 					unplaced = slices.ContainsFunc(want, func(id domain.ProbeID) bool { return componentOf(t, id) == c })
 				}
+				var unplaceable *domain.Probe
+				if src == kubernetesV1_36_0 && c == componentbuiltin.KubeControllerManager {
+					unplaceable = &domain.Probe{ID: "mine", Component: c, Function: "k8s.io/kubernetes/pkg/controller/deployment.noSuchFunction"}
+				}
 				contract.RunProbeCatalog(t, func(t *testing.T) contract.ProbeCatalogFixture {
-					return contract.ProbeCatalogFixture{Catalog: newCatalog(t), Component: c, Source: src, Unplaced: unplaced}
+					return contract.ProbeCatalogFixture{Catalog: newCatalog(t), Component: c, Source: src, Unplaced: unplaced, Unplaceable: unplaceable}
 				})
 			})
 		}

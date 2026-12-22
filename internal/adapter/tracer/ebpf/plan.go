@@ -19,7 +19,7 @@ func (s *session) plan(p domain.Probe) ([]planned, error) {
 		return nil, fmt.Errorf("ebpf: probe %q: %w", p.ID, err)
 	}
 	if err := p.ValidateExprs(); err != nil {
-		return nil, fmt.Errorf("ebpf: probe %q: %w", p.ID, err)
+		return nil, domain.WithRejectCause(fmt.Errorf("ebpf: probe %q: %w", p.ID, err), domain.RejectBadExpression)
 	}
 	ts, err := s.targets(p)
 	if err != nil {
@@ -38,6 +38,9 @@ func (s *session) plan(p domain.Probe) ([]planned, error) {
 			err = fmt.Errorf("ebpf: probe %q: %w", p.ID, err)
 			if t.inlined != nil {
 				err = fmt.Errorf("%w (inlined in %s at %#x)", err, t.inlined.Caller.Name, t.inlined.PC)
+			}
+			if errors.Is(err, domain.ErrInvalidArgument) {
+				err = domain.WithRejectCause(err, domain.RejectBadExpression)
 			}
 			return nil, err
 		}
@@ -59,7 +62,7 @@ func (s *session) planAll(probes []domain.Probe) (plan []planned, rejected []dom
 			err = reserve(perAddr, p.ID, ps)
 		}
 		if err != nil {
-			rejected = append(rejected, domain.RejectedProbe{ID: p.ID, Reason: err.Error()})
+			rejected = append(rejected, domain.NewRejectedProbe(p.ID, err))
 			continue
 		}
 		plan = append(plan, ps...)
@@ -72,7 +75,8 @@ func reserve(perAddr map[uint64]int, id domain.ProbeID, ps []planned) error {
 	added := map[uint64]int{}
 	for _, x := range ps {
 		if added[x.addr]++; perAddr[x.addr]+added[x.addr] > uprobe.MaxPerAddress {
-			return fmt.Errorf("ebpf: probe %q: more than %d probes at %#x: %w", id, uprobe.MaxPerAddress, x.addr, domain.ErrInvalidArgument)
+			err := fmt.Errorf("ebpf: probe %q: more than %d probes at %#x: %w", id, uprobe.MaxPerAddress, x.addr, domain.ErrInvalidArgument)
+			return domain.WithRejectCause(err, domain.RejectTooManyProbes)
 		}
 	}
 	for addr, n := range added {
@@ -139,7 +143,8 @@ func (s *session) lineTargets(p domain.Probe, fs []*binfo.Func) ([]target, error
 		out = append(out, t)
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("ebpf: probe %q: %s:%d has no code in %s: %w", p.ID, p.File, p.Line, p.Function, domain.ErrInvalidArgument)
+		err := fmt.Errorf("ebpf: probe %q: %s:%d has no code in %s: %w", p.ID, p.File, p.Line, p.Function, domain.ErrInvalidArgument)
+		return nil, domain.WithRejectCause(err, domain.RejectLineMissing)
 	}
 	return out, nil
 }

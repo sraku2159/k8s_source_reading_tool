@@ -45,7 +45,7 @@ type Tracer struct {
 	processes map[int]domain.Process
 	sessions  []*session
 	now       func() time.Time
-	rejects   map[domain.ProbeID]string
+	rejects   map[domain.ProbeID]error
 }
 
 var _ port.Tracer = (*Tracer)(nil)
@@ -65,9 +65,9 @@ func (t *Tracer) Reject(id domain.ProbeID, reason string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.rejects == nil {
-		t.rejects = map[domain.ProbeID]string{}
+		t.rejects = map[domain.ProbeID]error{}
 	}
-	t.rejects[id] = reason
+	t.rejects[id] = errors.New(reason)
 }
 
 // Attach は port.Tracer を満たす。
@@ -98,7 +98,7 @@ func (t *Tracer) Run(p domain.Process, call Call) {
 
 type session struct {
 	process domain.Process
-	rejects map[domain.ProbeID]string
+	rejects map[domain.ProbeID]error
 	mu      sync.Mutex
 	probes  []domain.Probe
 	events  chan domain.TracerEvent
@@ -115,21 +115,23 @@ func (s *session) SetProbes(_ context.Context, probes []domain.Probe) ([]domain.
 	}
 	var rejected []domain.RejectedProbe
 	for _, p := range probes {
-		if reason, ok := s.reject(p); ok {
-			rejected = append(rejected, domain.RejectedProbe{ID: p.ID, Reason: reason})
+		if err := s.reject(p); err != nil {
+			rejected = append(rejected, domain.NewRejectedProbe(p.ID, err))
 		}
 	}
 	s.probes, _ = domain.SplitRejected(probes, rejected)
 	return rejected, nil
 }
 
-// reject は、定義 p を外す理由を返す。外さなければ false。
-func (s *session) reject(p domain.Probe) (string, bool) {
-	if err := errors.Join(p.ValidatePoint(), p.ValidateExprs()); err != nil {
-		return fmt.Sprintf("fake tracer: %v", err), true
+// reject は、定義 p を外す理由を返す。外さなければ nil。
+func (s *session) reject(p domain.Probe) error {
+	if err := p.ValidatePoint(); err != nil {
+		return fmt.Errorf("fake tracer: %w", err)
 	}
-	reason, ok := s.rejects[p.ID]
-	return reason, ok
+	if err := p.ValidateExprs(); err != nil {
+		return domain.WithRejectCause(fmt.Errorf("fake tracer: %w", err), domain.RejectBadExpression)
+	}
+	return s.rejects[p.ID]
 }
 
 func (s *session) Events() <-chan domain.TracerEvent { return s.events }

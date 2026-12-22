@@ -195,6 +195,15 @@ func (c *Catalog) UnplacedFor(ctx context.Context, component domain.ComponentNam
 	return out, nil
 }
 
+// IDs は port.ProbeCatalog を満たす。ソースは読まず、component の定義の ID を probes.yaml の順に返す。
+func (c *Catalog) IDs(_ context.Context, component domain.ComponentName) ([]domain.ProbeID, error) {
+	var out []domain.ProbeID
+	for _, d := range c.defs[component] {
+		out = append(out, d.probe.ID)
+	}
+	return out, nil
+}
+
 // uncheckedError は、参照先のソースを確かめられなかったので、行の定義を返さないこと。理由は unchecked の値。
 type uncheckedError struct{ reason domain.UnplacedReason }
 
@@ -490,24 +499,39 @@ func (r *sourceReader) eachFile(ctx context.Context, pkg string, visit func(pars
 	if err != nil {
 		return false, err
 	}
+	dir, ok, err := r.firstDir(ctx, dirs)
+	if err != nil || !ok {
+		return false, err
+	}
+	return r.eachFileIn(ctx, dir, visit)
+}
+
+// firstDir は、dirs のうち、参照先にある最初のものを返す。どれもなければ false を返す。
+func (r *sourceReader) firstDir(ctx context.Context, dirs []string) (string, bool, error) {
 	for _, dir := range dirs {
-		files, err := r.goFiles(ctx, dir)
+		_, err := r.goFiles(ctx, dir)
 		if errors.Is(err, domain.ErrNotFound) {
 			continue
 		}
+		return dir, err == nil, err
+	}
+	return "", false, nil
+}
+
+// eachFileIn は、ディレクトリ dir のテストでない Go のファイルを順に解析し、visit が true を返したところで終わって true を返す。
+func (r *sourceReader) eachFileIn(ctx context.Context, dir string, visit func(parsedFile) bool) (bool, error) {
+	files, err := r.goFiles(ctx, dir)
+	if err != nil {
+		return false, err
+	}
+	for _, file := range files {
+		f, err := r.parse(ctx, file)
 		if err != nil {
 			return false, err
 		}
-		for _, file := range files {
-			f, err := r.parse(ctx, file)
-			if err != nil {
-				return false, err
-			}
-			if visit(f) {
-				return true, nil
-			}
+		if visit(f) {
+			return true, nil
 		}
-		return false, nil
 	}
 	return false, nil
 }

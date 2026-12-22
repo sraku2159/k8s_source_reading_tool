@@ -20,6 +20,8 @@ import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { Loading } from "../component/Loading";
 import { shortFunction } from "../trace/stepFlow";
+import type { ChangeNote } from "./changeNote";
+import { ChangeNoteAlert } from "./ChangeNoteAlert";
 import {
   describePoint,
   editBlockedReason,
@@ -48,7 +50,7 @@ export function ProbeTools({ component, initial = emptyProbeForm() }: { componen
   // フォームを作り直すための番号。一覧の「コピーして足す」で中身を入れ替えたら増やす。
   const [formKey, setFormKey] = useState(0);
   const [done, setDone] = useState<string>();
-  const [note, setNote] = useState<string>();
+  const [note, setNote] = useState<ChangeNote>();
 
   const run = (result: Promise<ProbeActionResult>, message: string) =>
     result.then((r) => {
@@ -82,9 +84,11 @@ export function ProbeTools({ component, initial = emptyProbeForm() }: { componen
         </Text>
       ) : null}
       {note ? (
-        <Alert color="warning" aria-label="反映できなかった変更">
-          {note}
-        </Alert>
+        <ChangeNoteAlert
+          note={note}
+          label="反映できなかった変更"
+          lead="変更は受け付けましたが、記録の途中のトレースに反映できなかったものがあります。"
+        />
       ) : null}
       <ProbeListView
         list={list}

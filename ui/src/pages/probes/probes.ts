@@ -163,18 +163,21 @@ export function describePoint(d: ProbeDefinition, unplaced = false): string {
   }
 }
 
-/** 組み込みの定義を、今のビルドのソースに置けなかったか。 */
+/** 定義を、今のビルドのソースに置けなかったか。 */
 export function isUnplaced(p: ListedProbe): boolean {
   return p.unplaced !== UnplacedReason.UNSPECIFIED;
 }
 
 /**
- * 置けなかった組み込みの定義の、理由と、どうなるか、どう直せるかの説明（#786）。置けた定義と足した定義には undefined を
- * 返す。
+ * 置けなかった定義の、理由と、どうなるか、どう直せるかの説明（#786）。置けた定義には undefined を返す。足した定義は、ソースでは
+ * 分からないことがあるので記録には使い、記録を始めるときにトレーサーがバイナリで確かめる。
  */
 export function unplacedNote(p: ListedProbe): string | undefined {
   if (!isUnplaced(p)) {
     return undefined;
+  }
+  if (p.added) {
+    return `${unplacedReasonText(p)}名前や位置の書き間違いなら、「直す」で直せます。このまま記録を始めると、ビルドしたバイナリでもう一度確かめ、観測できなければこの定義だけを外して記録します。`;
   }
   const effect =
     "この定義は記録に使わないので、この観測を使う関連付けは弱くなります。「直す」からこのバージョンに合う定義を同じ ID で足すと、組み込みの定義の代わりにその定義を使います。";
@@ -248,7 +251,7 @@ export function probeLabels(p: ListedProbe): string[] {
     labels.push("今のビルドに重ねた版でこの行を書き換えたか消したので使わない");
   }
   if (isUnplaced(p)) {
-    labels.push("今のビルドのソースに置けないので使わない");
+    labels.push(p.added ? "今のビルドのソースに見つからない" : "今のビルドのソースに置けないので使わない");
   }
   return labels;
 }
@@ -278,16 +281,6 @@ export const whenEffectiveNote =
 /** 行の定義とビルドのコミットの説明。 */
 export const linePinNote =
   "行を観測する定義は、今のビルドのコミットと結びつけて持ちます。ビルドのコミットが変わると、その定義は使いません。";
-
-/**
- * 変更は持ったが、記録の途中のトレースに反映できなかったものがあるときの文。reason が空なら undefined。定義の誤りで外れたときは、
- * 次の記録でも外れるので、直す必要があることも出す。
- */
-export function notAppliedNote(reason: string): string | undefined {
-  return reason === ""
-    ? undefined
-    : `変更は受け付けましたが、記録の途中のトレースに反映できなかったものがあります。定義の誤りなら、直すまで観測しません。それ以外なら、次の記録から効きます（${reason}）`;
-}
 
 /** 操作の誤りの種類ごとの説明。 */
 const codeDescriptions: FailureReasons = {

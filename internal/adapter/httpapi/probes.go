@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/traceproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
@@ -82,7 +83,7 @@ func (s probeService) RemoveProbe(ctx context.Context, req *connect.Request[uiv1
 		return nil, toConnectError(errNoProbes)
 	}
 	component := domain.ComponentName(req.Msg.GetComponent())
-	// まだビルドしていないコンポーネントでも外せるよう、ソースがなければゼロ値で外す（いつも外したマークを付ける）。
+	// まだビルドしていないコンポーネントでも外せるよう、ソースがなければゼロ値で外す（組み込みの ID かだけを確かめる）。
 	src, err := s.source(component)
 	if err != nil && !errors.Is(err, domain.ErrNotReady) {
 		return nil, toConnectError(err)
@@ -124,16 +125,28 @@ func (s probeService) source(component domain.ComponentName) (domain.BuildSource
 }
 
 // probeChange は、変更の結果 err を応答に直す。変更は持ったが記録の途中のトレースに反映できなかった
-// （usecase.ErrProbesNotApplied）なら、誤りにせず not_applied に理由を入れる。ほかの誤りは connect の誤りで返す。
+// （usecase.ErrProbesNotApplied）なら、誤りにせず probeChangeToProto で返す。ほかの誤りは connect の誤りで返す。
 func probeChange(err error) (*uiv1.ProbeChange, error) {
-	switch {
-	case err == nil:
-		return &uiv1.ProbeChange{}, nil
-	case errors.Is(err, usecase.ErrProbesNotApplied):
-		return &uiv1.ProbeChange{NotApplied: err.Error()}, nil
-	default:
+	if err != nil && !errors.Is(err, usecase.ErrProbesNotApplied) {
 		return nil, toConnectError(err)
 	}
+	return probeChangeToProto(err), nil
+}
+
+// probeChangeToProto は、記録の途中のトレースに反映できなかった誤り err（なければ nil）を変換する。元の誤りの文と、新しく観測
+// しなくなった定義と値（usecase.NotObservedError）を分けて入れる。
+func probeChangeToProto(err error) *uiv1.ProbeChange {
+	if err == nil {
+		return &uiv1.ProbeChange{}
+	}
+	change := &uiv1.ProbeChange{NotApplied: err.Error(), OtherFailure: true}
+	var notObserved *usecase.NotObservedError
+	if errors.As(err, &notObserved) {
+		change.Unplaced = commonproto.Map(notObserved.Unplaced, traceproto.UnplacedProbeToProto)
+		change.MissingValues = commonproto.Map(notObserved.Missing, traceproto.MissingValueToProto)
+		change.OtherFailure = notObserved.Other != nil
+	}
+	return change
 }
 
 func listedProbeToProto(l usecase.ListedProbe) *uiv1.ListedProbe {

@@ -13,6 +13,7 @@ import (
 	probecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+	tracev1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
@@ -121,12 +122,55 @@ func TestProbeServiceNotApplied(t *testing.T) {
 	if got := res.Msg.GetChange().GetNotApplied(); !strings.Contains(got, "agent unreachable") {
 		t.Errorf("not_applied = %q, want the reload error", got)
 	}
+	if !res.Msg.GetChange().GetOtherFailure() {
+		t.Error("other_failure = false, want true for a failure that is not about a probe")
+	}
 	list, err := client.ListProbes(ctx, connect.NewRequest(&uiv1.ListProbesRequest{Component: kcm}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := list.Msg.GetProbes(); len(got) != 1 || !got[0].GetRemoved() {
 		t.Errorf("list = %v, want the builtin probe removed", got)
+	}
+}
+
+// 新しく観測しなくなった定義と取り出さなくなった値は、元の誤りの文とは別に、画面で文にできる形で返す。
+func TestProbeServiceTellsUnobservedProbes(t *testing.T) {
+	notObserved := &usecase.NotObservedError{
+		Unplaced: []domain.UnplacedProbe{{
+			Probe: domain.Probe{ID: "mine", Component: kcm, Function: syncDeployment}, Point: domain.ProbeEntry,
+			Reason: domain.UnplacedRejected, Detail: "no variable kye", Cause: domain.RejectVariableMissing, Variables: []string{"kye"},
+		}},
+		Missing: []domain.MissingValue{{Probe: "mine", Name: "parent", Expr: "runtime.curg.parentGoid", Fact: "dwarf-field:runtime.g#parentGoid"}},
+	}
+	reloader := &stubReloader{err: notObserved}
+	client := probeFixture(t, reloader)
+	set := func() *uiv1.ProbeChange {
+		t.Helper()
+		res, err := client.SetProbe(t.Context(), connect.NewRequest(&uiv1.SetProbeRequest{
+			Definition: &uiv1.ProbeDefinition{Id: "mine", Component: kcm, Function: syncDeployment, StepKind: "s"},
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Msg.GetChange()
+	}
+	change := set()
+	want := &tracev1.UnplacedProbe{
+		Id: "mine", Function: syncDeployment, Point: "entry", Reason: "rejected", Detail: "no variable kye", Cause: "variable-missing", Variables: []string{"kye"},
+	}
+	if got := change.GetUnplaced(); len(got) != 1 || !proto.Equal(got[0], want) {
+		t.Errorf("unplaced = %v, want [%v]", got, want)
+	}
+	if got := change.GetMissingValues(); len(got) != 1 || got[0].GetProbeId() != "mine" || got[0].GetName() != "parent" {
+		t.Errorf("missing_values = %v, want the parent of mine", got)
+	}
+	if change.GetNotApplied() == "" || change.GetOtherFailure() {
+		t.Errorf("change = %v, want the original error and no other failure", change)
+	}
+	reloader.err = &usecase.NotObservedError{Unplaced: notObserved.Unplaced, Other: errors.New("agent unreachable")}
+	if change := set(); !change.GetOtherFailure() || !strings.Contains(change.GetNotApplied(), "agent unreachable") {
+		t.Errorf("change = %v, want the other failure told as well", change)
 	}
 }
 

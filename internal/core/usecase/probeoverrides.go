@@ -40,9 +40,10 @@ type ListedProbe struct {
 	// 外した ID で起きる。docs/decisions/0031-goal-store.md の案2）。記録には効かない。Probe は ID と Component だけを持ち、
 	// Removed も付ける。Restore で外したマークを消せる。
 	Missing bool
-	// Unplaced は、組み込みの定義を、今の参照先のソースに置けなかった理由（関数がない、行が見つからないなど。#786）。
-	// 空なら置けた（足した定義はいつも空）。置けなかった定義は記録に使わない。行の定義は Probe.Line が 0。
-	// UnplacedLines と UnplacedVariables は、domain.UnplacedProbe の Lines と Variables。
+	// Unplaced は、定義を、今の参照先のソースに置けなかった理由（関数がない、行が見つからないなど。#786）。空なら置けたか、
+	// ソースからは分からない。組み込みの定義は記録に使わず、行の定義は Probe.Line が 0。足した定義は ProbeEditor.List だけが
+	// 付け、記録にはそのまま使う（ソースでは分からないことがあるので、追跡の方式がバイナリでもう一度確かめ、観測できなければ
+	// 外す）。UnplacedLines と UnplacedVariables は、domain.UnplacedProbe の Lines と Variables。
 	Unplaced          domain.UnplacedReason
 	UnplacedLines     []int
 	UnplacedVariables []string
@@ -90,6 +91,26 @@ func (o *ProbeOverrides) UnplacedFor(ctx context.Context, component domain.Compo
 	return o.snapshot().unplaced(component, src, base), nil
 }
 
+// IDs は、base の ID に、足した定義の ID を加えて返す（port.ProbeCatalog）。外した ID も含む。
+func (o *ProbeOverrides) IDs(ctx context.Context, component domain.ComponentName) ([]domain.ProbeID, error) {
+	base, err := o.base.IDs(ctx, component)
+	if err != nil {
+		return nil, err
+	}
+	out := slices.Clone(base)
+	for _, a := range o.snapshot().addedFor(component) {
+		if !slices.Contains(out, a.probe.ID) {
+			out = append(out, a.probe.ID)
+		}
+	}
+	return out, nil
+}
+
+// Check は base に確かめてもらう（port.ProbeCatalog）。
+func (o *ProbeOverrides) Check(ctx context.Context, p domain.Probe, src domain.ResolvedSource) (domain.UnplacedProbe, bool, error) {
+	return o.base.Check(ctx, p, src)
+}
+
 // List は、src でのコンポーネントの観測する箇所を、組み込み（base の順。外したものも Removed で出す）、src に置けなかった
 // 組み込み（base の UnplacedFor の順。Unplaced で出す）、足した定義（ID の順。今の版で使わない行の定義も Inactive で
 // 出す）、組み込みにない外した ID（ID の順。Missing で出す）の順に返す。同じ ID の足した定義で置き換えた組み込みは、
@@ -129,19 +150,18 @@ func (o *ProbeOverrides) Set(_ context.Context, p domain.Probe, src domain.Resol
 // Remove は、コンポーネントの ID の観測する箇所を外す（どちらも次に定義を引くときから効く）。足した定義なら消す。足した定義が
 // 組み込みの同じ ID の代わりだったときと、組み込みの定義を外すときは、外したマークを付ける（足した定義を消したあとに組み込みの
 // 同じ ID が出てこないように）。src は、コンポーネントを最後にビルドした参照先で、足した定義が組み込みの代わりかを src の
-// 組み込みの定義で見分ける。組み込みにも（src に置けなかったものを含む）、足した定義にも、外したマークにもない ID なら、何も
-// 変えずに domain.ErrNotFound を包んで返す。src.Commit が空（まだビルドしていない）なら見分けられないので、いつもマークを
-// 付ける。コンポーネントか ID が空なら domain.ErrInvalidArgument を包んで返す。
+// 組み込みの定義で見分ける。src.Commit が空（まだビルドしていない）なら、どの定義を置けるか分からないので、組み込みにある ID
+// （port.ProbeCatalog.IDs）はどれも組み込みの定義とみなす。組み込みにも（src に置けなかったものを含む）、足した定義にも、外した
+// マークにもない ID なら、何も変えずに domain.ErrNotFound を包んで返す。コンポーネントか ID が空なら domain.ErrInvalidArgument
+// を包んで返す。
 func (o *ProbeOverrides) Remove(ctx context.Context, component domain.ComponentName, id domain.ProbeID, src domain.ResolvedSource) error {
 	ref, err := newProbeRef(component, id)
 	if err != nil {
 		return err
 	}
-	builtin, unplaced := true, false
-	if src.Commit != "" {
-		if builtin, unplaced, err = o.isBuiltin(ctx, ref, src); err != nil {
-			return err
-		}
+	builtin, unplaced, err := o.isBuiltin(ctx, ref, src)
+	if err != nil {
+		return err
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -152,8 +172,13 @@ func (o *ProbeOverrides) Remove(ctx context.Context, component domain.ComponentN
 	return nil
 }
 
-// isBuiltin は、ref が src の組み込みの定義か（placed）と、src に置けなかった組み込みの定義か（unplaced）を返す。
+// isBuiltin は、ref が src の組み込みの定義か（placed）と、src に置けなかった組み込みの定義か（unplaced）を返す。まだビルドして
+// いない src では、組み込みにある ID をどれも placed にする。
 func (o *ProbeOverrides) isBuiltin(ctx context.Context, ref probeRef, src domain.ResolvedSource) (placed, unplaced bool, err error) {
+	if src.Commit == "" {
+		ids, err := o.base.IDs(ctx, ref.component)
+		return slices.Contains(ids, ref.probe), false, err
+	}
 	base, err := o.base.ProbesFor(ctx, ref.component, src)
 	if err != nil {
 		return false, false, err
@@ -307,7 +332,6 @@ func compareProbeRef(x, y probeRef) int {
 	return cmp.Or(cmp.Compare(x.component, y.component), cmp.Compare(x.probe, y.probe))
 }
 
-// addedFor は、コンポーネントの足した定義を ID の順に返す。
 // unplaced は、base（置けなかった組み込みの定義）から、外したものと、src で使う足した定義で置き換えたものを除く。
 // base は変えない。
 func (ov overlay) unplaced(component domain.ComponentName, src domain.ResolvedSource, base []domain.UnplacedProbe) []domain.UnplacedProbe {
@@ -326,6 +350,7 @@ func (ov overlay) unplaced(component domain.ComponentName, src domain.ResolvedSo
 	return out
 }
 
+// addedFor は、コンポーネントの足した定義を ID の順に返す。
 func (ov overlay) addedFor(component domain.ComponentName) []addedProbe {
 	var out []addedProbe
 	for _, a := range ov.added {

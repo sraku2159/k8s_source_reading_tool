@@ -18,6 +18,8 @@ type ProbeCatalogFixture struct {
 	Source    domain.ResolvedSource
 	// Unplaced が true なら、Source で置けなかった定義（UnplacedFor）が1つ以上ある。
 	Unplaced bool
+	// Unplaceable は、集まりにない定義で、Source に置けないと Catalog が分かるもの。なければ nil。
+	Unplaceable *domain.Probe
 }
 
 // RunProbeCatalog は ProbeCatalog の契約テスト。
@@ -85,6 +87,66 @@ func RunProbeCatalog(t *testing.T, newFixture func(t *testing.T) ProbeCatalogFix
 		must(t, err, "UnplacedFor")
 		if len(unplaced) != 0 {
 			t.Errorf("UnplacedFor an unknown component returned %d probes", len(unplaced))
+		}
+		ids, err := f.Catalog.IDs(testContext(t), "kaidoku-contract-unknown")
+		must(t, err, "IDs")
+		if len(ids) != 0 {
+			t.Errorf("IDs of an unknown component = %v, want none", ids)
+		}
+	})
+
+	// IDs は、置けた定義と置けなかった定義の ID をどちらも含み、重ならない。
+	t.Run("IDsCoverEveryProbe", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		ids, err := f.Catalog.IDs(ctx, f.Component)
+		must(t, err, "IDs")
+		known := map[domain.ProbeID]bool{}
+		for _, id := range ids {
+			if id == "" || known[id] {
+				t.Errorf("IDs returned %q, which is empty or duplicated", id)
+			}
+			known[id] = true
+		}
+		probes, err := f.Catalog.ProbesFor(ctx, f.Component, f.Source)
+		must(t, err, "ProbesFor")
+		unplaced, err := f.Catalog.UnplacedFor(ctx, f.Component, f.Source)
+		must(t, err, "UnplacedFor")
+		for _, u := range unplaced {
+			probes = append(probes, u.Probe)
+		}
+		for _, p := range probes {
+			if !known[p.ID] {
+				t.Errorf("IDs = %v, want it to have %q", ids, p.ID)
+			}
+		}
+	})
+
+	// 置ける定義を、置けないとは言わない。
+	t.Run("CheckAcceptsPlacedProbes", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		probes, err := f.Catalog.ProbesFor(ctx, f.Component, f.Source)
+		must(t, err, "ProbesFor")
+		for _, p := range probes {
+			u, bad, err := f.Catalog.Check(ctx, p, f.Source)
+			must(t, err, "Check")
+			if bad {
+				t.Errorf("Check(%q) = %s %v, want no reason for a placed probe", p.ID, u.Reason, u.Variables)
+			}
+		}
+	})
+
+	// 置けないと分かった定義には、決めた理由を付けて、渡した定義のまま返す。
+	t.Run("CheckTellsWhyAProbeIsNotPlaced", func(t *testing.T) {
+		f := newFixture(t)
+		if f.Unplaceable == nil {
+			t.Skip("the fixture has no unplaceable probe")
+		}
+		u, bad, err := f.Catalog.Check(testContext(t), *f.Unplaceable, f.Source)
+		must(t, err, "Check")
+		if !bad || u.Probe.ID != f.Unplaceable.ID || u.Point != f.Unplaceable.Point() || !u.Reason.Known() {
+			t.Errorf("Check(%q) = %+v, %v, want a known reason", f.Unplaceable.ID, u, bad)
 		}
 	})
 

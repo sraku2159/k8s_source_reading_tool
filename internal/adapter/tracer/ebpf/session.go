@@ -109,7 +109,7 @@ func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) ([]domai
 // lookupError は、関数が見つからない誤りを定義の誤りとして domain.ErrInvalidArgument も包む。
 func (s *session) lookupError(p domain.Probe, err error) error {
 	if errors.Is(err, binfo.ErrNotFound) {
-		return fmt.Errorf("ebpf: probe %q: %w (%w)", p.ID, err, domain.ErrInvalidArgument)
+		return domain.WithRejectCause(fmt.Errorf("ebpf: probe %q: %w (%w)", p.ID, err, domain.ErrInvalidArgument), domain.RejectFunctionMissing)
 	}
 	return fmt.Errorf("ebpf: probe %q: %w", p.ID, err)
 }
@@ -128,7 +128,8 @@ func (s *session) resolveFile(p domain.Probe) (string, error) {
 	}
 	switch len(matches) {
 	case 0:
-		return "", fmt.Errorf("ebpf: probe %q: %s is not in the debug information of process %d: %w", p.ID, file, s.process.PID, domain.ErrInvalidArgument)
+		err := fmt.Errorf("ebpf: probe %q: %s is not in the debug information of process %d: %w", p.ID, file, s.process.PID, domain.ErrInvalidArgument)
+		return "", domain.WithRejectCause(err, domain.RejectFileMissing)
 	case 1:
 		return matches[0], nil
 	default:

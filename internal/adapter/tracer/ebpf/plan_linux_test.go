@@ -76,6 +76,27 @@ func TestEntryTargetsReadOnlyArguments(t *testing.T) {
 			if !errors.Is(err, domain.ErrInvalidArgument) {
 				t.Errorf("plan(entry extracting the local doubled) = %v, want ErrInvalidArgument", err)
 			}
+
+			// 断るときは、画面で文にできるように、原因の種類を付ける。
+			for _, tc := range []struct {
+				probe domain.Probe
+				want  domain.RejectCause
+				vars  []string
+			}{
+				{domain.Probe{Function: "main.handle", Extract: []domain.Extraction{{Name: "d", Expr: "doubled"}}}, domain.RejectVariableMissing, []string{"doubled"}},
+				{domain.Probe{Function: "main.handle", Condition: "r.NoSuchField == 1"}, domain.RejectBadExpression, nil},
+				{domain.Probe{Function: "main.noSuchFunction"}, domain.RejectFunctionMissing, nil},
+			} {
+				tc.probe.ID = "rejected"
+				_, err := s.plan(tc.probe)
+				if err == nil {
+					t.Errorf("plan(%+v) = nil, want an error", tc.probe)
+					continue
+				}
+				if r := domain.NewRejectedProbe(tc.probe.ID, err); r.Cause != tc.want || !slices.Equal(r.Variables, tc.vars) {
+					t.Errorf("plan(%+v) is rejected because of %q %v, want %q %v", tc.probe, r.Cause, r.Variables, tc.want, tc.vars)
+				}
+			}
 		})
 	}
 }

@@ -45,6 +45,7 @@ import { GoalEditVersions } from "./goal/GoalEditVersions";
 import { GoalTraces } from "./goal/GoalTraces";
 import { SubgoalDraftTools } from "./goal/SubgoalDraftTools";
 import { useOpenGoal, type OpenedGoal, type SaveState } from "./goal/useOpenGoal";
+import { ChangeNoteAlert } from "./probes/ChangeNoteAlert";
 import { readUrl } from "./read/readView";
 import { SnapshotTools } from "./snapshot/SnapshotTools";
 
@@ -163,15 +164,12 @@ function OpenNotice({ opened, onDiscardAndOpen }: { opened: OpenedGoal; onDiscar
           </List>
         </Alert>
       ) : null}
-      {opened.probesNotApplied !== "" ? (
-        <Alert color="warning" aria-label="記録中のトレースに反映できなかった観測する箇所">
-          <Text size="sm">
-            観測する箇所をこのゴールのものに替えましたが、記録中のトレースに反映できなかったものがあります。定義の誤りなら、直すまで観測しません。それ以外なら、次に記録を始めるときから使います。
-          </Text>
-          <Text size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-            {opened.probesNotApplied}
-          </Text>
-        </Alert>
+      {opened.probeNote ? (
+        <ChangeNoteAlert
+          note={opened.probeNote}
+          label="記録中のトレースに反映できなかった観測する箇所"
+          lead="観測する箇所をこのゴールのものに替えましたが、記録の途中のトレースに反映できなかったものがあります。"
+        />
       ) : null}
     </>
   );

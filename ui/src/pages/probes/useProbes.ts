@@ -3,13 +3,14 @@ import { useCallback } from "react";
 import { useApi } from "../../api/ApiProvider";
 import { useAction, useReloadable, type Loadable } from "../../api/loadable";
 import type { ListedProbe, ProbeChange, ProbeDefinitionSchema } from "../../gen/ui/v1/ui_pb";
-import { describeProbeError, notAppliedNote } from "./probes";
+import { changeNote, type ChangeNote } from "./changeNote";
+import { describeProbeError } from "./probes";
 
 /** 観測する箇所の一覧の状態。 */
 export type ProbeList = Loadable<{ probes: ListedProbe[] }>;
 
-/** 操作の結果。ok なら note に「反映できなかった」の文が入ることがある。 */
-export type ProbeActionResult = { ok: true; note?: string } | { ok: false };
+/** 操作の結果。ok なら note に、記録の途中に反映できなかったものの説明が入ることがある。 */
+export type ProbeActionResult = { ok: true; note?: ChangeNote } | { ok: false };
 
 const listFailure = (err: unknown) => describeProbeError("観測する箇所の一覧の取得", err);
 
@@ -25,9 +26,9 @@ export function useProbes(component: string) {
   );
   const { value: list, reload } = useReloadable(fetch, listFailure);
   const { error: actionError, act } = useAction(describeProbeError, reload);
-  /** 操作を行い、変更を記録の途中に反映できなかったときは、その文を note にして返す。 */
+  /** 操作を行い、変更を記録の途中に反映できなかったときは、その説明を note にして返す。 */
   const change = (action: string, call: () => Promise<{ change?: ProbeChange }>): Promise<ProbeActionResult> =>
-    act(action, call).then((r) => (r.ok ? { ok: true, note: notAppliedNote(r.value.change?.notApplied ?? "") } : r));
+    act(action, call).then((r) => (r.ok ? { ok: true, note: changeNote(r.value.change) } : r));
 
   return {
     list,

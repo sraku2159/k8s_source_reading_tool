@@ -619,7 +619,13 @@ message SetProbesResponse {
 // RejectedProbe は、外した定義の ID と理由（domain.RejectedProbe）。
 message RejectedProbe {
   string id = 1;
+  // reason は、元の誤りの文。
   string reason = 2;
+  // cause は、外した原因の種類（domain.RejectCause の値: function-missing、file-missing、line-missing、variable-missing、
+  // bad-expression、too-many-probes）。分からなければ空。
+  string cause = 3;
+  // variables は、cause が variable-missing のときの、見えない変数の名前。
+  repeated string variables = 4;
 }
 
 message TraceEventsRequest {

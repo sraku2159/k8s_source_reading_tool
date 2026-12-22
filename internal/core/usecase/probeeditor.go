@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -56,7 +57,8 @@ func NewProbeEditor(overrides *ProbeOverrides, reloader ProbeReloader, opts ...P
 
 // List は、build でビルドしたコンポーネントの ProbeOverrides.List。build に書き換えた版を重ねていれば、版が書き換えた
 // ファイルの行の観測を版の中身の行に移して返す。版で書き換えた行と消した行の観測は、版の中身に対応する行がないので
-// Line を 0 にし、NotInEdit を付けて返す（この版の記録には付けない。Recorder の EditedLines）。
+// Line を 0 にし、NotInEdit を付けて返す（この版の記録には付けない。Recorder の EditedLines）。足した定義を参照先のソースに
+// 置けないと分かれば、記録する前に分かるように Unplaced を付ける。
 func (e *ProbeEditor) List(ctx context.Context, component domain.ComponentName, build domain.BuildSource) ([]ListedProbe, error) {
 	listed, err := e.overrides.List(ctx, component, build.Resolved)
 	if err != nil {
@@ -84,7 +86,30 @@ func (e *ProbeEditor) List(ctx context.Context, component domain.ComponentName, 
 		listed[i].Probe = p
 		listed[i].NotInEdit = !ok
 	}
-	return listed, nil
+	return e.checkAdded(ctx, listed, build)
+}
+
+// checkAdded は、listed の足した定義のうち、build のソースに置けないと分かったものに理由を付けて返す。今のビルドで使わない定義
+// （Inactive）は確かめない。書き換えた版を重ねたビルドでは、版で足した関数や変数をコミットのソースでは確かめられないので、どれも
+// 確かめない。
+func (e *ProbeEditor) checkAdded(ctx context.Context, listed []ListedProbe, build domain.BuildSource) ([]ListedProbe, error) {
+	if build.Edit != "" {
+		return listed, nil
+	}
+	out := slices.Clone(listed)
+	for i, l := range out {
+		if l.Origin != ProbeAdded || l.Inactive {
+			continue
+		}
+		u, bad, err := e.overrides.Check(ctx, l.Probe, build.Resolved)
+		if err != nil {
+			return nil, fmt.Errorf("check probe %s %s: %w", l.Probe.Component, l.Probe.ID, err)
+		}
+		if bad {
+			out[i].Unplaced, out[i].UnplacedLines, out[i].UnplacedVariables = u.Reason, slices.Clone(u.Lines), slices.Clone(u.Variables)
+		}
+	}
+	return out, nil
 }
 
 // Set は定義を足して（ProbeOverrides.Set）、記録の途中なら反映する。定義の誤りは ProbeOverrides.Set のもの。
