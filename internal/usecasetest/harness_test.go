@@ -230,6 +230,8 @@ type setup struct {
 	edits port.SourceEdits
 	// kubernetesDefault は、kubernetes のソースの定義のデフォルト。空なら定義にデフォルトを持たせない。
 	kubernetesDefault domain.SourceSpec
+	// beforeRun は、コンポーネントを動かす前に呼ぶもの。nil なら待たせずに起動する。
+	beforeRun func(context.Context, usecase.Launch)
 }
 
 type option func(*setup)
@@ -241,6 +243,11 @@ func withEdits(e port.SourceEdits) option {
 // withKubernetesDefault は、kubernetes のソースの定義に、デフォルトの参照先 spec を持たせる。
 func withKubernetesDefault(spec domain.SourceSpec) option {
 	return func(s *setup) { s.kubernetesDefault = spec }
+}
+
+// withBeforeRun は、コンポーネントを動かす前に f を呼ばせる（ClusterConfig.BeforeRun）。
+func withBeforeRun(f func(context.Context, usecase.Launch)) option {
+	return func(s *setup) { s.beforeRun = f }
 }
 
 func brokenComponent(name domain.ComponentName) option { return func(s *setup) { s.broken = name } }
@@ -320,6 +327,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Builders:          map[string]port.Builder{catalogfake.Builder: builderfake.Builder{}},
 		DependencyReaders: map[string]port.DependencyReader{sourcecatalogfake.DependencyReader: dependencyfake.Reader{}},
 		WorkDir:           h.workDir,
+		BeforeRun:         s.beforeRun,
 		Now:               func() time.Time { return statusTime },
 	})
 	if err != nil {

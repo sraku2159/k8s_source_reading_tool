@@ -212,6 +212,23 @@ func (t *Tracing) Restarted(ctx context.Context, target Target, mark domain.Rest
 	)
 }
 
+// Starting は、起動するコンポーネントが動き出す前に、記録の途中なら追跡を取り付ける（ClusterConfig.BeforeRun から
+// 呼ぶ）。取り付けるのは、同じビルドと設定値で起動し直すとき（Launch.Again）だけ。ビルドし直したプロセスを足すと、
+// トレースの見出しの参照先、設定値、書き換えが、ステップと合わなくなる。記録していなければ何もしない。取り付けている途中に
+// 記録が終わったら nil を返す。あとで Restarted が同じプロセスを伝えても、二重には取り付けない（Recording.Attach）。
+func (t *Tracing) Starting(ctx context.Context, l Launch) error {
+	t.mu.Lock()
+	a := t.cur
+	t.mu.Unlock()
+	if a == nil || !l.Again {
+		return nil
+	}
+	if err := a.rec.Attach(ctx, l.Target); err != nil && !errors.Is(err, domain.ErrTraceFinished) {
+		return err
+	}
+	return nil
+}
+
 // ReloadProbes は、観測する箇所の定義が変わったことを記録の途中のトレースに伝え、今の記録の対象
 // （TargetSource.Targets）に定義を反映する（Recording.Reload、#399）。記録していなければ何もしない（次に Start する
 // ときに Recorder が定義を引く）。反映している途中に記録が終わったら nil を返す。

@@ -1,6 +1,7 @@
 package process
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -12,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -173,15 +175,15 @@ func firstAnswering(probes []func(context.Context) readyAnswer) func(context.Con
 }
 
 // waitReady は、ready が true を返すまで待つ。プロセスが先に終わるか、ReadyTimeout を過ぎるか、ctx が
-// 終わったらエラーを返す。ready が nil なら待たない。
+// 終わったらエラーを返す。ready が nil なら待たない。デバッガがプロセスを止めているあいだは、ReadyTimeout に数えない
+// （起動の途中のブレークポイントで止まっているあいだに、時間切れで終わらせないため）。
 func (r *Runtime) waitReady(ctx context.Context, p *proc, ready func(context.Context) bool) error {
 	if ready == nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, r.cfg.ReadyTimeout)
-	defer cancel()
 	tick := time.NewTicker(readyInterval)
 	defer tick.Stop()
+	left, last := r.cfg.ReadyTimeout, time.Now()
 	for {
 		if ready(ctx) {
 			return nil
@@ -190,8 +192,31 @@ func (r *Runtime) waitReady(ctx context.Context, p *proc, ready func(context.Con
 		case <-p.done:
 			return errors.New("exited before it became ready")
 		case <-ctx.Done():
-			return fmt.Errorf("not ready within %s: %w", r.cfg.ReadyTimeout, ctx.Err())
-		case <-tick.C:
+			return fmt.Errorf("not ready: %w", ctx.Err())
+		case now := <-tick.C:
+			if !tracingStopped(p.pid) {
+				left -= now.Sub(last)
+			}
+			last = now
+			if left <= 0 {
+				return fmt.Errorf("not ready within %s: %w", r.cfg.ReadyTimeout, context.DeadlineExceeded)
+			}
 		}
 	}
+}
+
+// tracingStopped は、プロセス pid をデバッガが止めているかを返す。読めなければ（Linux 以外、もう終わった）false。
+func tracingStopped(pid int) bool {
+	stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	return err == nil && procState(stat) == 't'
+}
+
+// procState は、/proc/<pid>/stat の中身から状態の文字を返す（proc_pid_stat(5) の3つ目の項目）。形が違えば 0。
+// 2つ目の項目の名前は括弧も空白も含みうるので、最後の閉じ括弧から数える。
+func procState(stat []byte) byte {
+	i := bytes.LastIndexByte(stat, ')')
+	if i < 0 || i+2 >= len(stat) {
+		return 0
+	}
+	return stat[i+2]
 }
