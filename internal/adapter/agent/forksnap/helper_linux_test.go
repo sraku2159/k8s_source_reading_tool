@@ -15,7 +15,6 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forkcapture"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forksnap"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"golang.org/x/sys/unix"
 )
@@ -35,7 +34,7 @@ func runTestHelper(mode string) int {
 	var err error
 	switch mode {
 	case helperReal:
-		err = forksnap.RunHelper(context.Background(), os.Args[1:], func(string) (binfo.Opener, error) { return nil, nil }, os.Stdin, os.Stdout)
+		err = forksnap.RunHelper(context.Background(), os.Args[1:], os.Stdin, os.Stdout)
 	case helperFakeEnd:
 		err = fakeExit()
 	default:

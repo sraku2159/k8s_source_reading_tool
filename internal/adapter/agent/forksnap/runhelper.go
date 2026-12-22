@@ -10,34 +10,26 @@ import (
 	"io"
 	"sync"
 	"sync/atomic"
-
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 )
 
-// RunHelper はヘルパーの本体（`kaidoku-dev forksnap [-definitions DIR] -pid N -binary PATH`）。args はサブコマンドの名前を
-// 除いた引数。binaries は、外の定義の置き場 DIR（-definitions がなければ空）から、バイナリの読み方を返す関数を作る。
-// プロセス pid に取り付け、stdin から要求を読み、stdout に知らせを書く（形は wire.go）。エージェントが
+// RunHelper はヘルパーの本体（`kaidoku-dev forksnap -pid N -binary PATH`）。args はサブコマンドの名前を除いた
+// 引数。プロセス pid に取り付け、stdin から要求を読み、stdout に知らせを書く（形は wire.go）。エージェントが
 // close を送るか stdin を閉じると、int3 を戻して nil を返す。対象が終わったときも、当たりを書き終えて nil を返す。
 //
 // int3 を書く前に patches を送り、エージェントの ack を待つ。ヘルパーが思いがけず終わっても、エージェントは
 // 受け取った patches で Restore して元に戻せる。
-func RunHelper(ctx context.Context, args []string, binaries func(dir string) (binfo.Opener, error), stdin io.Reader, stdout io.Writer) error {
+func RunHelper(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	fs := flag.NewFlagSet("forksnap", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	pid := fs.Int("pid", 0, "the process to attach to")
 	binary := fs.String("binary", "", "the executable of the process")
-	definitions := fs.String("definitions", "", "the directory of the external definitions")
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("forksnap: %w", err)
 	}
 	if *pid <= 0 || *binary == "" {
 		return fmt.Errorf("forksnap: -pid and -binary are required")
 	}
-	opener, err := binaries(*definitions)
-	if err != nil {
-		return fmt.Errorf("forksnap: %w", err)
-	}
-	h := &helperLoop{binaries: opener, out: &eventWriter{w: stdout}, acks: make(chan int64, 1), sets: make(chan setRequest),
+	h := &helperLoop{out: &eventWriter{w: stdout}, acks: make(chan int64, 1), sets: make(chan setRequest),
 		closing: make(chan struct{}), done: make(chan struct{})}
 	go h.read(stdin)
 	defer close(h.done)
@@ -46,17 +38,16 @@ func RunHelper(ctx context.Context, args []string, binaries func(dir string) (bi
 
 // helperLoop はヘルパーの状態。read が stdin を読み、run が要求を1つずつ処理する。
 type helperLoop struct {
-	binaries binfo.Opener
-	out      *eventWriter
-	acks     chan int64
-	sets     chan setRequest
-	closing  chan struct{} // close を受け取るか stdin が閉じたら閉じる
-	done     chan struct{} // run が返ったら閉じる
-	current  atomic.Int64  // 処理中の set の id（BeforePatch が patches に添える）
+	out     *eventWriter
+	acks    chan int64
+	sets    chan setRequest
+	closing chan struct{} // close を受け取るか stdin が閉じたら閉じる
+	done    chan struct{} // run が返ったら閉じる
+	current atomic.Int64  // 処理中の set の id（BeforePatch が patches に添える）
 }
 
 func (h *helperLoop) run(ctx context.Context, pid int, binary string) error {
-	s, err := Start(ctx, pid, binary, Options{BeforePatch: h.beforePatch, Binaries: h.binaries})
+	s, err := Start(ctx, pid, binary, Options{BeforePatch: h.beforePatch})
 	if err != nil {
 		h.out.write(helperEvent{Fatal: toWireError(err)})
 		return err

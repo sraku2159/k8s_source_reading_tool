@@ -18,10 +18,10 @@ import (
 // デバッガを付けているあいだ止めるので（agent.AttachDebug）、番地が同じでもぶつからない。arm64 の次の命令は、まだ
 // スタックポインタを動かす前で、引数は入口と同じレジスタにある。
 
-// entryShifts は、binaries で開いたバイナリ path の関数 fn の本体ごとに、eBPF の入口の uprobe を置く番地から、その次の命令の番地への
+// entryShifts は、バイナリ path の関数 fn の本体ごとに、eBPF の入口の uprobe を置く番地から、その次の命令の番地への
 // 表を返す。番地はリンクしたときのもの。
-func entryShifts(binaries binfo.Opener, path, fn string) (map[uint64]uint64, error) {
-	bin, err := binaries.Open(path)
+func entryShifts(path, fn string) (map[uint64]uint64, error) {
+	bin, err := binfo.Open(path)
 	if err != nil {
 		return nil, err
 	}
@@ -69,18 +69,14 @@ type shiftSource func(p domain.Process, fn string) (shiftFunc, error)
 // keepAddrs は番地を変えない shiftFunc。
 func keepAddrs(addrs []uint64) ([]uint64, bool) { return addrs, false }
 
-// probeShifts は、binaries でバイナリを読む shiftSource を返す。その shiftSource は、プロセス p で関数 fn に置くブレークポイントの番地を、eBPF の入口の uprobe と
+// probeShifts は shiftSource を満たす。プロセス p で関数 fn に置くブレークポイントの番地を、eBPF の入口の uprobe と
 // 重ならない番地に直す関数を返す。p.BinaryPath がないとき（バイナリを読めないので eBPF の追跡も付けられない）と、関数の本体がないとき
 // （すべて埋め込まれた。eBPF も本体の入口には付けない）は、番地を変えない関数を返す。
-func probeShifts(binaries binfo.Opener) shiftSource {
-	return func(p domain.Process, fn string) (shiftFunc, error) { return probeShift(binaries, p, fn) }
-}
-
-func probeShift(binaries binfo.Opener, p domain.Process, fn string) (shiftFunc, error) {
+func probeShifts(p domain.Process, fn string) (shiftFunc, error) {
 	if p.BinaryPath == "" {
 		return keepAddrs, nil
 	}
-	shifts, err := entryShifts(binaries, p.BinaryPath, fn)
+	shifts, err := entryShifts(p.BinaryPath, fn)
 	if errors.Is(err, binfo.ErrNotFound) {
 		return keepAddrs, nil
 	}

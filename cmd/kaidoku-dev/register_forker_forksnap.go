@@ -14,14 +14,12 @@ import (
 // するので、箱に CAP_SYS_PTRACE が要る。作るだけではヘルパーを起動しない。ヘルパーの標準エラーはエージェントの
 // 標準エラー（箱のログ）に出す。
 func init() {
-	forkers.Register("forksnap", func(env Env) (forkcapture.Forker, error) {
+	forkers.Register("forksnap", func(Env) (forkcapture.Forker, error) {
 		h, err := forksnap.NewHelper()
 		if err != nil {
 			return nil, err
 		}
 		h.Stderr = os.Stderr
-		// ヘルパーは別のプロセスなので、外の定義の置き場を渡し、起動のたびに読ませる。
-		h.Args = append(h.Args, forksnapDefinitionArgs(env.Definitions)...)
 		return forkcapture.FromHelper(h), nil
 	})
 }

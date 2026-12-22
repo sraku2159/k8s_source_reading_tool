@@ -1,12 +1,8 @@
 package main
 
 import (
-	"context"
-	"io"
-	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
@@ -60,36 +56,15 @@ func TestTablesCanBeReplaced(t *testing.T) {
 	if f := docs(); !slices.Equal(f.Branches, []string{"main"}) || len(f.Shortcodes) != 0 {
 		t.Errorf("docs format = %+v, want the external one", f)
 	}
-}
-
-// バイナリの読み方は、Delve とスナップショットのヘルパーにも、外の定義で置き換えたものが届く。
-func TestBinaryDefinitionsReachTheirUsers(t *testing.T) {
-	dir := writeDefinitions(t, map[string]string{"binary/x.yaml": binaryYAML})
 	external, err := binfo.Load([]byte(binaryYAML))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct {
-		name  string
-		store *definitions.Store
-		want  binfo.Definitions
-	}{{"external", definitions.Open(dir), external}, {"built-in", nil, binfo.Builtin()}} {
-		cfg, err := delveConfig(Env{Definitions: tc.store})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := cfg.Binaries(); !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("%s: Delve reads binaries with %+v, want %+v", tc.name, got, tc.want)
-		}
+	binary, err := binaryDefinitions.CurrentWhole(store)
+	if err != nil {
+		t.Fatal(err)
 	}
-	args := forksnapDefinitionArgs(definitions.Open(dir))
-	if !slices.Equal(args, []string{"-definitions", dir}) || forksnapDefinitionArgs(nil) != nil {
-		t.Errorf("helper args = %q, want -definitions %s only with external definitions", args, dir)
-	}
-	// ヘルパーは -definitions を受け取り、次の誤り（読めないバイナリ）まで進む。
-	missing := filepath.Join(dir, "missing")
-	args = append(append([]string{forksnapCommand}, args...), "-pid", "1", "-binary", missing)
-	if err := run(context.Background(), args, io.Discard); err == nil || !strings.Contains(err.Error(), missing) {
-		t.Errorf("run forksnap = %v, want an error about %s", err, missing)
+	if got := binary(); !reflect.DeepEqual(got, external) {
+		t.Errorf("binary definitions = %+v, want the external ones", got)
 	}
 }

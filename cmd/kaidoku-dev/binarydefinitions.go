@@ -1,13 +1,8 @@
 package main
 
-import (
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
-)
+import "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 
-// binaryDefinitions は、外から置き換えることのできる、Go のバイナリの読み方。eBPF の追跡、Delve のブレークポイント、詳しく
-// 記録する関数のスナップショットが同じ読み方を使う（関数の入口の番地をそろえるため）。
+// binaryDefinitions は、外から置き換えることのできる、ビルドしたバイナリの読み方。eBPF の追跡だけが使う（Delve とスナップ
+// ショットのヘルパーが同じバイナリから引く関数の番地は、この表によらない）。eBPF の登録（register_tracer_ebpf.go）は Linux で
+// だけビルドするが、up は Mac でも置き場を確かめるので、種類の登録はここに分ける。
 var binaryDefinitions = registerDefinitions(binfo.Kind())
-
-// binaries は、置き場 s の外の定義を重ねた、いまの読み方でバイナリを開くもの。
-func binaries(s *definitions.Store) (binfo.Opener, error) { return binaryDefinitions.CurrentWhole(s) }

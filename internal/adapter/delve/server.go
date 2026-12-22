@@ -23,7 +23,6 @@ import (
 	"github.com/go-delve/delve/service/rpc2"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcepath"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -48,8 +47,6 @@ type Config struct {
 	// EventBuffer は、Tracer の1つの取り付けで溜めるイベントの数。既定は 4096。
 	// 溢れた分は捨て、その数を domain.TracerEvent の Lost で知らせる。
 	EventBuffer int
-	// Binaries は、Debugger が対象のバイナリから番地を引くときの読み方。nil なら組み込みの読み方。
-	Binaries binfo.Opener
 }
 
 func (c Config) withDefaults() Config {

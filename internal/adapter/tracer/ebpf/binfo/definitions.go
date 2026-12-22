@@ -65,7 +65,7 @@ func Kind() definitions.Kind[Definitions] { return definitions.Whole("binary", B
 func Builtin() Definitions {
 	d, err := Load(binaryYAML)
 	if err != nil {
-		panic(fmt.Sprintf("built-in binary Definitions (binary.yaml): %v", err))
+		panic(fmt.Sprintf("built-in binary definitions (binary.yaml): %v", err))
 	}
 	return d
 }

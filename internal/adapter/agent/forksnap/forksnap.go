@@ -21,7 +21,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -86,6 +85,4 @@ type Options struct {
 	// 追跡するプロセス（ヘルパー）が思いがけず終わって int3 が残ったとき、受け取った側が Restore で元に戻すために
 	// 使う。int3 を外すときは知らせない（元の機械語を書き直しても害はない）。
 	BeforePatch func([]Patch) error
-	// Binaries は、対象のバイナリの読み方。nil なら組み込みの読み方。
-	Binaries binfo.Opener
 }

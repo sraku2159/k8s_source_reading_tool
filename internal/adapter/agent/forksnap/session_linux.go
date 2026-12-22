@@ -44,7 +44,7 @@ type request struct {
 // Start は、プロセス pid のすべてのスレッドに ptrace を付ける。binary はそのプロセスのバイナリ（番地を引く）。
 // スナップショットを取る関数は SetFunctions で置く。使い終わったら Close する（int3 を残したまま終わると、対象は SIGTRAP で落ちる）。
 func Start(ctx context.Context, pid int, binary string, opts Options) (*Session, error) {
-	syms, err := openSymbols(opts.Binaries, binary)
+	syms, err := openSymbols(binary)
 	if err != nil {
 		return nil, err
 	}

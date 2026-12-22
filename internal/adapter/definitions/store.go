@@ -19,14 +19,6 @@ func Open(dir string) *Store {
 	return s
 }
 
-// Dir は、置き場のディレクトリを返す。外の定義を渡していなければ空。
-func (s *Store) Dir() string {
-	if s == nil {
-		return ""
-	}
-	return s.dir
-}
-
 // Reload は、置き場を読み直し、読んだ中身を返す。このあとの Set と Current は、新しい中身で答える。
 func (s *Store) Reload() Set {
 	if s == nil {

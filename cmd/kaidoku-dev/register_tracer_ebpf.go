@@ -11,10 +11,10 @@ import (
 // カーネルに何も読み込まない。Delve と2つ登録されるので、使うときは -use tracer=ebpf で選ぶ。
 func init() {
 	tracers.Register("ebpf", func(env Env) (port.Tracer, error) {
-		open, err := binaries(env.Definitions)
+		current, err := binaryDefinitions.CurrentWhole(env.Definitions)
 		if err != nil {
 			return nil, err
 		}
-		return ebpf.NewTracer(ebpf.Config{Binaries: open}), nil
+		return ebpf.NewTracer(ebpf.Config{Binaries: current}), nil
 	})
 }

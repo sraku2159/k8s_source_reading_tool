@@ -40,7 +40,7 @@ type Debugger struct {
 var _ port.Debugger = (*Debugger)(nil)
 
 // NewDebugger は Debugger を返す。cfg.EventBuffer は使わない。
-func NewDebugger(cfg Config) *Debugger { return &Debugger{cfg: cfg, shifts: probeShifts(cfg.Binaries)} }
+func NewDebugger(cfg Config) *Debugger { return &Debugger{cfg: cfg, shifts: probeShifts} }
 
 // Attach は port.Debugger を満たす。対象の Go の版に合う版の dlv を取り付ける。
 // ptrace で取り付けるので、同じプロセスに Tracer と同時には取り付けられない。
