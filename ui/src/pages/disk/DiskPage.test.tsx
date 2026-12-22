@@ -81,7 +81,7 @@ describe("DiskPage", () => {
   });
 });
 
-describe("BuildSpaceNotice in the cluster controls", () => {
+describe("BuildSpaceNotice in the confirmation of the start", () => {
   const build = (free: bigint) => ({
     space: { totalBytes: 100n * gib, freeBytes: free },
     estimates: [{ source: "kubernetes", bytes: 4n * gib }],
@@ -97,6 +97,7 @@ describe("BuildSpaceNotice in the cluster controls", () => {
       "/",
       createFakeTransport({ disk: { getBuildSpace: () => build(free) }, watchEvents: feed.watchEvents }),
     );
+    fireEvent.click(await screen.findByRole("button", { name: "クラスタを起動" }));
     expect((await screen.findByLabelText("ディスクの空き")).textContent).toContain("空きは 60.0 GiB");
     expect(screen.queryByText("ディスクの空きが足りないかもしれません")).toBeNull();
     await vi.waitFor(() => expect(feed.opened).toBe(1));
@@ -106,7 +107,7 @@ describe("BuildSpaceNotice in the cluster controls", () => {
     expect(notice.textContent).toContain("約 3.0 GiB 足りません");
     expect(within(notice).getByRole("link", { name: "ディスクの使用量を見る" }).getAttribute("href")).toBe("/disk");
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "クラスタを起動" }).hasAttribute("disabled")).toBe(false),
+      expect(screen.getByRole("button", { name: "この内容で起動" }).hasAttribute("disabled")).toBe(false),
     );
   });
 });

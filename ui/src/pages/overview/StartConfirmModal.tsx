@@ -2,6 +2,7 @@ import { Alert, Button, Group, Loader, Stack, Table, Text } from "@mantine/core"
 import type { ReactNode } from "react";
 import type { ComponentPreview, DataPreview } from "../../gen/ui/v1/ui_pb";
 import { AppModal } from "../../ui/AppModal";
+import { BuildSpaceNotice } from "../disk/BuildSpaceNotice";
 import type { StartInput } from "./kubernetesVersion";
 import type { LaunchChoice } from "./launchMode";
 import { LaunchModePicker } from "./LaunchModePicker";
@@ -11,7 +12,7 @@ import { useStartPreview } from "./useStartPreview";
 
 /**
  * 起動の前の確認（docs/decisions/0036-dynamic-capabilities.md の「画面の流れ」の2、#842）。何をビルドし、何を起動し直し、
- * 残っているデータがどうなるかを出し、起動オプションの渡し方を選ばせる。見込みを読めなくても、起動はできる。
+ * 残っているデータがどうなるか、ディスクの空きが足りるかを出し、起動オプションの渡し方を選ばせる。見込みを読めなくても、起動はできる。
  * input は起動のし方の入力、onLaunchChange は渡し方を選んだとき、onStart は起動を選んだとき。
  */
 export function StartConfirmModal({
@@ -31,6 +32,7 @@ export function StartConfirmModal({
   return (
     <AppModal opened={opened} title="起動の前の確認" onClose={onClose}>
       <Preview input={input} />
+      <BuildSpaceNotice />
       <PlannedVersionSkew version={version} pins={pins} />
       <LaunchModePicker pins={pins} chosen={launch} disabled={false} onChange={onLaunchChange} />
       {record ? <Text size="sm">起動を最初から記録します。記録は「トレース」の一覧に入ります。</Text> : null}
