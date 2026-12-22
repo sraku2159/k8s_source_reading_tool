@@ -1,0 +1,9 @@
+# コンテナのイメージの定義（api/catalog/v1/image.proto の ImageCatalog）。役割の名前は layout.yaml の image と合わせる
+# （docs/decisions/0015-delve-in-shared-volume.md の「決めたこと」の1。イメージは3つ）。作る順に書く。
+images:
+  - role: build
+    build: {target: build}
+  - role: backend
+    build: {target: backend}
+  - role: component
+    build: {target: component}

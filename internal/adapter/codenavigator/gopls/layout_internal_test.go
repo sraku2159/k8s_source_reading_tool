@@ -15,7 +15,7 @@ func link(target string) *fstest.MapFile {
 	return &fstest.MapFile{Data: []byte(target), Mode: fs.ModeSymlink | 0o777}
 }
 
-// 作業ツリーにあるものから、GOPATH モードで読むかと、その形を決める。
+// 組み込みの定義（gopls.yaml）は、作業ツリーにあるものから、GOPATH モードで読むかと、その形を決める。
 func TestPlanGOPATH(t *testing.T) {
 	kube := gopathPlan{importPath: "k8s.io/kubernetes", link: "src/k8s.io/kubernetes"}
 	for _, tc := range []struct {
@@ -49,22 +49,29 @@ func TestPlanGOPATH(t *testing.T) {
 		{"a consistent vendor", fstest.MapFS{
 			"go.mod": file("module example.com/x\n\ngo 1.24\n"), "vendor/modules.txt": file("# a v1\n## explicit; go 1.20\na\n"),
 		}, nil},
+		{"vendor/modules.txt with ## explicit in the middle of a line", fstest.MapFS{
+			"go.mod": file("module \"example.com/x\" // quoted\n"), "vendor/modules.txt": file("# a v1 ## explicit\na\n"),
+		}, &gopathPlan{importPath: "example.com/x", link: "src/example.com/x"}},
 		{"an unknown source without go.mod", fstest.MapFS{"vendor/github.com/x/x.go": file("package x\n")}, nil},
+		{"links from vendor to staging, without an import path", fstest.MapFS{
+			"staging/src/k8s.io/api/types.go": file("package api\n"),
+			"vendor/k8s.io/api":               link("../../staging/src/k8s.io/api"),
+		}, nil},
 	} {
-		got, ok, err := planGOPATH(tc.tree)
+		got, ok, err := Builtin().planGOPATH(tc.tree)
 		if err != nil || ok != (tc.want != nil) || ok && got != *tc.want {
 			t.Errorf("%s: planGOPATH = %+v, %v, %v; want %+v", tc.name, got, ok, err, tc.want)
 		}
 	}
 	bad := fstest.MapFS{"go.mod": file("module ../../x\n"), "vendor/a/a.go": file("package a\n")}
-	if _, _, err := planGOPATH(bad); err == nil {
+	if _, _, err := Builtin().planGOPATH(bad); err == nil {
 		t.Error("planGOPATH with an import path outside GOPATH succeeded")
 	}
 }
 
 // 作業ツリーの外と直下を指すリンク、ふつうのディレクトリは使わない。
-func TestVendorLinks(t *testing.T) {
-	got, err := vendorLinks(fstest.MapFS{
+func TestInnerLinks(t *testing.T) {
+	got, err := innerLinks(fstest.MapFS{
 		"staging/src/k8s.io/api/a.go": file("package api\n"),
 		"vendor/k8s.io/client-go":     link("../../staging/src/k8s.io/client-go"),
 		"vendor/k8s.io/api":           link("../../staging/src/k8s.io/api"),
@@ -72,10 +79,10 @@ func TestVendorLinks(t *testing.T) {
 		"vendor/k8s.io/outside":       link("../../../outside"),
 		"vendor/k8s.io/absolute":      link("/etc"),
 		"vendor/k8s.io/root":          link("../.."),
-	})
+	}, vendorLinks)
 	want := []mount{{"vendor/k8s.io/api", "staging/src/k8s.io/api"}, {"vendor/k8s.io/client-go", "staging/src/k8s.io/client-go"}}
 	if err != nil || !slices.Equal(got, want) {
-		t.Errorf("vendorLinks = %+v, %v; want %+v", got, err, want)
+		t.Errorf("innerLinks = %+v, %v; want %+v", got, err, want)
 	}
 }
 
@@ -127,14 +134,14 @@ func TestNewLayoutMakesGOPATH(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	first, err := newLayout(root, gopaths)
+	first, err := newLayout(Builtin(), root, gopaths)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.Readlink(first.dir); err != nil || got != root {
 		t.Errorf("%s links to %q (%v), want %q", first.dir, got, err, root)
 	}
-	if again, err := newLayout(root, gopaths); err != nil || again.dir != first.dir {
+	if again, err := newLayout(Builtin(), root, gopaths); err != nil || again.dir != first.dir {
 		t.Errorf("newLayout again = %q, %v; want %q", again.dir, err, first.dir)
 	}
 	if entries, err := os.ReadDir(root); err != nil || len(entries) != 2 {

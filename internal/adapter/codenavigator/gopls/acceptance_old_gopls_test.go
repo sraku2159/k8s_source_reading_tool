@@ -14,7 +14,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 古い参照先（#805）を、PATH の新しい Go で読めることを、本物のリポジトリで確かめる。PATH の go は gopls.OldestGo 以降に
+// 古い参照先（#805）を、PATH の新しい Go で読めることを、本物のリポジトリで確かめる。PATH の go は gopls.yaml の oldestGo 以降に
 // する。作業ツリーを環境変数で渡したものだけ動く。
 //
 //	git clone --depth 1 --branch v1.20.0 https://github.com/kubernetes/kubernetes ~/src/kubernetes-v1.20.0

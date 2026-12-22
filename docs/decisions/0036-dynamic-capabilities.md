@@ -105,6 +105,14 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 | `dwarf-field:runtime.g#parentGoid` | 項目の型の名前 |
 | `api:coordination.k8s.io/v1` | 使えるリソースの名前を空白でつないだもの |
 
+- gopls の読ませ方（`codenavigator/gopls/gopls.yaml`、#832）は、コンポーネントではなく取り出したソースごとに決まるので、`port.FactSource` を通さず、gopls の実装が取り出したソースから直接読む。使える事実は次の3つ:
+
+| 名前 | 値 |
+|---|---|
+| `file:vendor/modules.txt` | ファイルの中身。ディレクトリなら空 |
+| `links:vendor/*/*` | 合うシンボリックリンクのうち、相対パスでソースの直下より下を指すものの名前を空白でつないだもの |
+| `import-path:root` | ソースの直下の import パス |
+
 ### 関数の探し方（同じ名前の別の関数に付けない）
 
 1. 定義に、受け手の型（例: `*Scheduler`）、関数の名前、パッケージの名前の末尾（例: `scheduler`）を書く。決め打ちの import のパスは書かない（書いてあれば、最初の候補として使う）。
@@ -166,7 +174,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 |---|---|---|---|
 | #807 | Kubernetes のバージョンの読み方（`DefaultKubeBinaryVersion` → `CHANGELOG/CHANGELOG-1.<minor>.md` → `CHANGELOG-1.<minor>.md`） | `internal/core/domain/kubeversion.go` の `kubeVersionRules` | 出せる（ファイルの形と読み方の名前） |
 | #808 | etcd のビルドのディレクトリと GitSHA の変数 | `builder/etcd` の `buildScript`（定数のシェル） | 出せる（あるべきファイル、ディレクトリ、変数の組）。シェルはコードに残す |
-| #810 | gopls の GOPATH モード、gopls が読める一番古い Go（`OldestGo = "1.21"`） | `codenavigator/gopls/layout.go`、`Dockerfile` | `OldestGo` とモードの選び方の条件は出せる。GOPATH の作り方はコード |
+| #810 | gopls の GOPATH モード、gopls が読める一番古い Go（`OldestGo = "1.21"`） | `codenavigator/gopls/layout.go`、`Dockerfile` | `OldestGo` とモードの選び方の条件は、`codenavigator/gopls/gopls.yaml`（`gopls.proto`）に出した（#832）。GOPATH の作り方はコードに残し、`mode` の名前で選ぶ |
 | #811 | `vendor/` の付いた関数の名前、`staging/src/` と `vendor/` のパス | `tracer/ebpf/binfo/binfo.go`、`session.go` | 出せる（パスの書き換えの規則の表）。名前の比べ方はコード |
 | #812 | Delve の行（v1.25.0、v1.22.1） | `delve/version.go`、`contract-old.sh` | 出せる |
 | #813 | kube-apiserver の予備の URL、403 も「口がない」 | `components.yaml`、`process/start.go` | URL はもうデータ。どの状態のコードで次へ進むかも出せる |
@@ -184,13 +192,13 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 
 ### 注入の形
 
-- **置き場所**: Mac の側のディレクトリ（`kaidoku-dev up --definitions <dir>`）を、バックエンドのコンテナとエージェントのコンテナに読み取り専用でマウントする（コンテナの作り方は Mac の側の起動コマンドが決める、ADR 0006・0013）。ファイルは種類ごと（`components/*.yaml`、`probes/*.yaml`、`rules/*.yaml`、`sources/*.yaml`、`toolchains/*.yaml`、`images.yaml`）。
+- **置き場所**: Mac の側のディレクトリ（`kaidoku-dev up --definitions <dir>`）を、バックエンドのコンテナとエージェントのコンテナに読み取り専用でマウントする（コンテナの作り方は Mac の側の起動コマンドが決める、ADR 0006・0013）。ファイルは種類ごと（`components/*.yaml`、`probes/*.yaml`、`rules/*.yaml`、`sources/*.yaml`、`images/*.yaml` など。#828 で決めた形は下の「外の定義を読む仕組み」）。
 - **いつ読むか**: バックエンドの起動のときと、クラスタを起動する前に毎回。画面の「定義を読み直す」ボタンでも読む（ボタンには、どのディレクトリの何を読むかを出す）。動いているクラスタには、次の起動から効く。
 - **重ね方**: 組み込みの定義を先に読み、外の定義を ID（コンポーネントの名前、観測する箇所の ID など）で重ねる。同じ ID なら置き換え、新しい ID なら足す。外して元に戻すときは、外のファイルを消して読み直す。
 - **確かめ方**: いまと同じ protojson（知らない項目は誤り）と `domain.Validate*` に、外の定義の検査を足す。パスは参照先の中の相対パスだけ（`..` と絶対パスは誤り）、make や go に渡す変数は `KEY=VALUE` で、キーは表にあるものだけ、正規表現は RE2 で長さの上限つき、URL は localhost だけ（いまの準備の確認と同じ）。
 - **誤りのとき**: その種類の外の定義を使わず、組み込みの定義のままにする（半分だけ効く形にしない）。画面の一覧に「外の定義の誤り」として、ファイルの名前、項目の場所（protojson の項目のパス）、理由を出す。クラスタの起動は止めない。
 - **安全**: 定義の項目には、任意のコマンドやシェルや式の言語を書かせない。それでも、起動の引数で渡すファイル（kubeconfig の `users[].user.exec` など）や、`sources` で選んだリポジトリの Makefile はコマンドを動かせるし、make や go の変数（`GOFLAGS` など）はビルドするものを変えられる。外の定義は「ツールのコードと同じように信頼するもの」として扱い、画面に読み込んだファイルの一覧とハッシュを出す。
-- **コンテナイメージ**: イメージは Mac の側の起動コマンドが Dockerfile の段から作る（ADR 0006・0013）。バックエンドはイメージを作れないので、イメージの注入は `images.yaml`（役割ごとに、使う Dockerfile と段、または作り済みのイメージの名前と `ARG` の値）を起動コマンドが読む形にする。ビルドのコンテナの Go は mise で共有の置き場に入るので、古い Go の多くはイメージを変えずに `toolchains/*.yaml` で足せる。arm64 の配布物がない古い Go（1.8.5 より前）を作るイメージや、古い gdb が要るときにだけ、イメージの注入を使う。
+- **コンテナイメージ**: イメージは Mac の側の起動コマンドが Dockerfile のステージから作る（ADR 0006・0013）。バックエンドはイメージを作れないので、イメージの注入は `images/*.yaml`（役割ごとに、使う Dockerfile とステージ、または作り済みのイメージの名前と `ARG` の値）を起動コマンドが読む形にする。ビルドのコンテナの Go は mise で共有の置き場に入るので、古い Go の多くはイメージを変えずに `toolchains/*.yaml` で足せる。arm64 の配布物がない古い Go（1.8.5 より前）を作るイメージや、古い gdb が要るときにだけ、イメージの注入を使う。
 - **Delve**: Delve は、ビルドのコンテナが共有の置き場に入れ、コンポーネントのコンテナで動く（ADR 0015）。バックエンドの中にはないので、Delve のバージョンの定義も外から渡せる。定義の項目は、Delve のバージョン、追える Go の範囲、待ち受け方（`unix` か `tcp-localhost`）。TCP を使ってよいかは #800 で決め、決まるまでは `unix` だけを受け付ける。
 
 ### 外の定義を読む仕組み（#828 で決めた形）
@@ -203,6 +211,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 - `components` は、同梱のコンポーネントの置き換えだけを受け付ける。足すには、コンテナの構成（`layout.yaml`）にもコンテナを足す仕組みが要る。`buildTarget` は、make の `$(shell ...)` で任意のコマンドが動かないように、パスの形だけにする。kube-apiserver の `--secure-port` は 6443 のままにする（ほかのコンテナの接続先と、Mac に出すポートが前提にしている）。
 - `up` は、置き場をどのコンテナにも `/etc/kaidoku/definitions` に読み取り専用で見せる。バックエンドは、クラスタの起動、コンポーネントのビルドし直し、リーダーを失ったコンポーネントの起動し直しの前に読み直し、報告をログに出す。コンポーネントのコンテナのエージェントは、コンポーネントを起動するたびに読み直す。どちらも同じディレクトリを別々に読むので、起動の途中でファイルを変えると、バックエンドのログに出たものと違う中身で起動することがある。
 - 起動のときのコンポーネントの集まりと、リーダーを失ったかを見張るコンポーネントは、始めたときの定義で決まる。`leaderElection` のない同梱のコンポーネントに `leaderElection` を足しても、バックエンドを起動し直すまで見張らない。
+- `images` は `up` だけが使う。役割（`component`・`build`・`backend`）ごとに、Dockerfile のステージから作るか（Dockerfile はリポジトリの中の相対パス、`ARG` は先頭のバージョンの5つだけ）、作り済みのイメージの名前を書く。Dockerfile は任意のコマンドを書けるので、リポジトリの外のものは使えない（リポジトリの中の Dockerfile は、ツールのコードと同じに信頼する）。作り済みのイメージは、手元になければ `docker pull` で取り、取れなければ動いているコンテナに触らずに止まる。同梱の定義は `internal/adapter/environment/container/images/images.yaml`。
 - 置き換えは定義まるごとで、項目ごとには重ねない。変えたい定義を、同梱のファイルから写して直す。
 
 ### 外部注入の実装の分け方
@@ -210,7 +219,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 1. core: 定義の種類ごとに「組み込み」と「外」を重ねる関数と、外の定義の誤りの型（ファイル、項目のパス、理由）。読み直しのユースケース。本人の確認が要る。
 2. 定義の形（.proto）: 候補の条件（`api/catalog/v1/candidate.proto` の `Condition`）と、ソース（`source.proto`。デフォルトの参照先と依存の決め方、同梱の定義は `sourcecatalog/builtin/sources.yaml`）を足す（#827）。toolchains の表（Go を読むファイル、デバッグ用のビルド、etcd のビルド、Delve、gopls など）は、3 で表ごとに自分の .proto と YAML を足す。1つの .proto にまとめると、並列に進める表の PR が同じファイルと生成したコードでぶつかるため。`images` は 4 で足す。`components`・`probes`・`rules` はいまのまま。
 3. いまの Go の表を、組み込みの定義のファイルに移す（表ごとに1つの PR。1のあと、並列にできる）。
-4. `kaidoku-dev up --definitions` とマウント、`images.yaml` の読み込み（Mac の側）。
+4. `kaidoku-dev up --definitions` とマウント、`images/*.yaml` の読み込み（Mac の側）。
 5. 画面: 読み込んだ定義の一覧、誤り、読み直すボタン（#806 の一覧と同じ画面）。
 
 ## バージョンを混ぜる・失敗を見る（2026-12-22 13:51 の本人の考えを受けて足した）

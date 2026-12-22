@@ -23,16 +23,17 @@ import (
 func init() {
 	codeNavigators.Register(gopls.Name, func(env Env) (codeNavigatorFactory, error) {
 		dirs := goplsDirs{cache: filepath.Join(env.WorkDir, "gopls-cache"), gopath: filepath.Join(env.WorkDir, "gopls-gopath")}
-		return goplsFactory(dirs, os.ReadFile, goplsGoRoot(miseGoRoot, pathGo), os.Getenv("PATH")), nil
+		def := gopls.Builtin()
+		return goplsFactory(def, dirs, os.ReadFile, goplsGoRoot(def, miseGoRoot, pathGo), os.Getenv("PATH")), nil
 	})
 }
 
 // goplsDirs は、gopls のために使うディレクトリ。cache は gopls のキャッシュ、gopath は GOPATH モードで読む参照先の GOPATH。
 type goplsDirs struct{ cache, gopath string }
 
-// goplsFactory は、作業ツリー（root）ごとに、その参照先の Go を渡した gopls の Navigator を作る。
+// goplsFactory は、作業ツリー（root）ごとに、その参照先の Go を渡した gopls の Navigator を作る。def は gopls の定義。
 // readFile は作業ツリーのファイルを読み、goRoot は Go の版からその GOROOT を返す。path は今の PATH。
-func goplsFactory(dirs goplsDirs, readFile func(string) ([]byte, error), goRoot func(version string) (string, error), path string) codeNavigatorFactory {
+func goplsFactory(def gopls.Definition, dirs goplsDirs, readFile func(string) ([]byte, error), goRoot func(version string) (string, error), path string) codeNavigatorFactory {
 	return func(root string) (port.CodeNavigator, error) {
 		version, err := rootGoVersion(readFile, root)
 		if err != nil {
@@ -42,7 +43,7 @@ func goplsFactory(dirs goplsDirs, readFile func(string) ([]byte, error), goRoot 
 		if err != nil {
 			return nil, fmt.Errorf("gopls: Go %s for %s: %w", version, root, err)
 		}
-		return gopls.New(gopls.Config{Root: root, GOPATHDir: dirs.gopath, Env: goplsEnv(dirs.cache, goroot, path)})
+		return gopls.New(gopls.Config{Root: root, Definition: def, GOPATHDir: dirs.gopath, Env: goplsEnv(dirs.cache, goroot, path)})
 	}
 }
 
@@ -54,18 +55,18 @@ func rootGoVersion(readFile func(string) ([]byte, error), root string) (string, 
 }
 
 // goplsGoRoot は、参照先の Go のバージョンから、gopls に渡す Go の GOROOT を返す関数を作る。gopls が受け付けるバージョン
-// （gopls.OldestGo から）なら参照先の Go（ofSource）、それより古ければ PATH の Go（fallback）にする。
-func goplsGoRoot(ofSource func(version string) (string, error), fallback func() (goTool, error)) func(string) (string, error) {
+// （定義 def の OldestGo から）なら参照先の Go（ofSource）、それより古ければ PATH の Go（fallback）にする。
+func goplsGoRoot(def gopls.Definition, ofSource func(version string) (string, error), fallback func() (goTool, error)) func(string) (string, error) {
 	return func(version string) (string, error) {
-		if domain.CompareGoVersions(version, gopls.OldestGo) >= 0 {
+		if def.AcceptsGo(version) {
 			return ofSource(version)
 		}
 		g, err := fallback()
 		if err != nil {
-			return "", fmt.Errorf("gopls needs Go %s or later to read this source: %w", gopls.OldestGo, err)
+			return "", fmt.Errorf("gopls needs Go %s or later to read this source: %w", def.OldestGo, err)
 		}
-		if domain.CompareGoVersions(g.version, gopls.OldestGo) < 0 {
-			return "", fmt.Errorf("gopls needs Go %s or later to read this source, but go in PATH is %s", gopls.OldestGo, g.version)
+		if !def.AcceptsGo(g.version) {
+			return "", fmt.Errorf("gopls needs Go %s or later to read this source, but go in PATH is %s", def.OldestGo, g.version)
 		}
 		return g.root, nil
 	}
