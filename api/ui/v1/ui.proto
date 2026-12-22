@@ -37,6 +37,10 @@ service ClusterService {
   // 最初に lines が空の応答を送り、そのあとも、つないだままにするため一定の間隔で空の応答を送る。
   // 知らないコンポーネントは not_found、kind が build でも run でもなければ invalid_argument を返す。
   rpc WatchLogs(WatchLogsRequest) returns (stream WatchLogsResponse);
+  // PreviewStart は、起動すると何が起きるかの見込み（ビルドするもの、起動し直すもの、残っているデータの扱い）を、起動しないで
+  // 返す（usecase.StartPreviewer）。ソースの取り出しもネットワークの読み取りもしないので、すぐに答える。定義にない名前の
+  // 指定には not_found を返す。
+  rpc PreviewStart(PreviewStartRequest) returns (PreviewStartResponse);
   // StartCluster は、クラスタの起動を裏で始めて、すぐに返す。進み具合は EventService の cluster-progress と
   // component-state のイベントで届く。別の操作が進行中なら aborted を返す。
   rpc StartCluster(StartClusterRequest) returns (StartClusterResponse);
@@ -873,6 +877,52 @@ message StartClusterRequest {
   LaunchMode launch_mode = 4;
 }
 message StartClusterResponse {}
+
+message PreviewStartRequest {
+  StartPlan plan = 1;
+}
+message PreviewStartResponse {
+  // components は、コンポーネントごとの見込み。起動の定義の順。
+  repeated ComponentPreview components = 1;
+  // data は、データの残っているコンポーネントごとの扱い。データがなければ空。
+  repeated DataPreview data = 2;
+}
+
+// ComponentPreview は、コンポーネント1つの見込み（usecase.ComponentPreview）。
+message ComponentPreview {
+  string component = 1;
+  // planned は、起動に使う参照先の指定。起動してほかのソースの依存の情報を読むまで決まらなければ載せない。
+  kaidoku.common.v1.SourceSpec planned = 2;
+  // previous は、最後に成功したビルドの参照先の指定。まだなければ載せない。
+  kaidoku.common.v1.SourceSpec previous = 3;
+  // build は、build、reuse、undecided のどれか（domain.BuildOutlook）。
+  string build = 4;
+  // reason は、build の理由（domain.BuildReason）。
+  string reason = 5;
+  // running は、いまプロセスがあり、止めてから起動し直すこと。
+  bool running = 6;
+}
+
+// DataPreview は、コンポーネント1つに残っているデータの扱い（usecase.DataPreview）。起動してもデータは消えない。
+message DataPreview {
+  string component = 1;
+  // incomplete は、バージョンを残さずに書かれたデータがあること。
+  bool incomplete = 2;
+  repeated DataSourcePreview sources = 3;
+}
+
+// DataSourcePreview は、データに書いたソース1つの、書いたバージョンと開くバージョンの前後（usecase.DataSourcePreview）。
+message DataSourcePreview {
+  // source は、ソースの名前（kubernetes、etcd）。
+  string source = 1;
+  // newest_ref と newest_commit は、書いたもののうちいちばん新しいものの参照先。作業ツリーなら newest_ref は空。
+  string newest_ref = 2;
+  string newest_commit = 3;
+  // planned は、これからそのデータを開く参照先の指定。まだ決まらなければ載せない。
+  kaidoku.common.v1.SourceSpec planned = 4;
+  // order は、older（書いたバージョンより古いバージョンで開く）、not-older、unknown のどれか（domain.DataOrder）。
+  string order = 5;
+}
 
 // LaunchMode は、起動の引数の渡し方（domain.LaunchMode）。
 enum LaunchMode {

@@ -116,6 +116,8 @@ type Config struct {
 	Features Features
 	// Definitions は、外の定義の報告と読み直し。nil なら failed_precondition を返す。
 	Definitions Definitions
+	// StartPreviews は、起動すると何が起きるかの見込みを返す。nil なら failed_precondition を返す。
+	StartPreviews StartPreviews
 	// VersionSkews は、バージョンの組み合わせが公式の範囲に入るかを調べる。nil なら failed_precondition を返す。
 	VersionSkews VersionSkews
 	// Disk は、ディスクの使用量の一覧と、ビルドの前の空きの見込み。nil なら failed_precondition を返す。

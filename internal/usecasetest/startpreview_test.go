@@ -1,0 +1,137 @@
+package usecasetest_test
+
+import (
+	"errors"
+	"slices"
+	"testing"
+
+	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+)
+
+// newPreviewer は、h のクラスタの StartPreviewer を作る。
+func newPreviewer(t *testing.T, h *harness) *usecase.StartPreviewer {
+	t.Helper()
+	sources, err := sourcecatalogfake.New(sourcecatalogfake.ControlPlaneSources()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := usecase.NewStartPreviewer(usecase.StartPreviewConfig{Cluster: h.cluster, Catalog: h.catalog, Sources: sources, Data: h.runtime})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// outlook は、コンポーネント1つの見込みのうち、比べるもの。
+type outlook struct {
+	build   domain.BuildOutlook
+	reason  domain.BuildReason
+	planned string
+	running bool
+}
+
+// checkPreview は、コンポーネントごとの見込みを want と比べる。want にないコンポーネントは rest と比べる。
+func checkPreview(t *testing.T, got usecase.StartPreview, want map[domain.ComponentName]outlook, rest outlook) {
+	t.Helper()
+	if len(got.Components) != len(names()) {
+		t.Fatalf("components = %+v, want every component", got.Components)
+	}
+	for _, c := range got.Components {
+		w, ok := want[c.Component]
+		if !ok {
+			w = rest
+		}
+		if g := (outlook{c.Build, c.Reason, c.Planned.Spec.Ref, c.Running}); g != w || c.Planned.Known != (w.planned != "") {
+			t.Errorf("%s = %+v (known %v), want %+v", c.Component, g, c.Planned.Known, w)
+		}
+	}
+}
+
+func kubernetesAt(ref string) domain.SourcePins {
+	return pins(domain.SourceSpec{Location: upstream, Ref: ref}, domain.SourceSpec{})
+}
+
+// まだ起動していなければ、すべてビルドし、データはない。
+func TestPreviewBeforeTheFirstStart(t *testing.T) {
+	h := newHarness(t)
+	got, err := newPreviewer(t, h).Preview(testContext(t), kubernetesAt("v1.36.0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := outlook{build: domain.BuildNeeded, reason: domain.BuildReasonFirst}
+	rest := first
+	rest.planned = "v1.36.0"
+	checkPreview(t, got, map[domain.ComponentName]outlook{etcd: first}, rest)
+	if len(got.Data) != 0 {
+		t.Errorf("data = %+v, want none", got.Data)
+	}
+}
+
+// 起動したあとは、同じバージョンなら前のビルドを使い、変えたものだけをビルドする。見込みは、起動して起きることと合う。
+func TestPreviewAfterAStart(t *testing.T) {
+	h := newHarness(t)
+	ctx := testContext(t)
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.37.0"}); err != nil {
+		t.Fatal(err)
+	}
+	previewer := newPreviewer(t, h)
+	preview := func(p domain.SourcePins) usecase.StartPreview {
+		t.Helper()
+		got, err := previewer.Preview(ctx, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	same := outlook{domain.BuildReused, domain.BuildReasonSame, "v1.37.0", true}
+	sameEtcd := outlook{domain.BuildReused, domain.BuildReasonSame, "v3.6.9", true}
+	checkPreview(t, preview(kubernetesAt("v1.37.0")), map[domain.ComponentName]outlook{etcd: sameEtcd}, same)
+
+	mixed := kubernetesAt("v1.37.0")
+	mixed.Components = map[domain.ComponentName]domain.SourceSpec{kcm: tag("v1.36.0")}
+	checkPreview(t, preview(mixed), map[domain.ComponentName]outlook{
+		etcd: sameEtcd, kcm: {domain.BuildNeeded, domain.BuildReasonChanged, "v1.36.0", true},
+	}, same)
+
+	older := preview(kubernetesAt("v1.36.0"))
+	checkPreview(t, older, map[domain.ComponentName]outlook{
+		etcd: {domain.BuildUndecided, domain.BuildReasonFollows, "", true},
+	}, outlook{domain.BuildNeeded, domain.BuildReasonChanged, "v1.36.0", true})
+	// 偽の実行環境は、どのコンポーネントにもデータを持たせるので、etcd のものだけを見る。
+	i := slices.IndexFunc(older.Data, func(d usecase.DataPreview) bool { return d.Component == etcd })
+	if i < 0 || older.Data[i].Incomplete || len(older.Data[i].Sources) != 2 {
+		t.Fatalf("data = %+v, want the data of etcd written by two sources", older.Data)
+	}
+	for _, s := range older.Data[i].Sources {
+		want := map[domain.SourceName]struct {
+			ref   string
+			order domain.DataOrder
+		}{"etcd": {"v3.6.9", domain.DataOrderUnknown}, "kubernetes": {"v1.37.0", domain.DataOlder}}[s.Source]
+		if s.Newest.Ref != want.ref || s.Order != want.order {
+			t.Errorf("data written by %s = %+v, want %+v", s.Source, s, want)
+		}
+	}
+
+	if err := h.cluster.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range preview(kubernetesAt("v1.37.0")).Components {
+		if c.Running {
+			t.Errorf("%s is running after Stop", c.Component)
+		}
+	}
+}
+
+func TestPreviewRejectsUnknownNames(t *testing.T) {
+	previewer := newPreviewer(t, newHarness(t))
+	for name, p := range map[string]domain.SourcePins{
+		"source":    {Sources: map[domain.SourceName]domain.SourceSpec{"containerd": tag("v2.0.0")}},
+		"component": {Components: map[domain.ComponentName]domain.SourceSpec{"kubelet": tag("v1.36.0")}},
+	} {
+		if _, err := previewer.Preview(testContext(t), p); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("unknown %s: err = %v, want ErrNotFound", name, err)
+		}
+	}
+}
