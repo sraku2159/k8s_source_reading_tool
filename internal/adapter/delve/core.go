@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-delve/delve/service/api"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/gobinary"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcepath"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -38,7 +39,7 @@ func (o *CoreOpener) OpenDump(ctx context.Context, core, binary string) (port.Sn
 			return nil, fmt.Errorf("delve: dump file %s: %w", f, domain.ErrNotFound)
 		}
 	}
-	info, err := readBinaryInfo(binary)
+	info, err := gobinary.ReadInfo(binary)
 	if err != nil {
 		return nil, fmt.Errorf("delve: read the Go version of %s: %w", binary, err)
 	}

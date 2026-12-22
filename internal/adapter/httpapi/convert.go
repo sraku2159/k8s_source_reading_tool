@@ -82,13 +82,13 @@ func dependencyEvidenceToProto(d *domain.DependencyEvidence) *uiv1.DependencyEvi
 	}
 }
 
-// pinsFromProto は、起動の指定をソースの名前ごとの domain.SourceSpec にする。指定のない名前は持たない。
-func pinsFromProto(pins map[string]*commonv1.SourceSpec) map[domain.SourceName]domain.SourceSpec {
+// pinsFromProto は、起動の指定を domain.SourcePins にする。指定のない名前は持たない。
+func pinsFromProto(pins map[string]*commonv1.SourceSpec) domain.SourcePins {
 	out := make(map[domain.SourceName]domain.SourceSpec, len(pins))
 	for name, p := range pins {
 		out[domain.SourceName(name)] = commonproto.SourceSpecFromProto(p)
 	}
-	return out
+	return domain.SourcePins{Sources: out}
 }
 
 func componentToProto(d domain.ComponentDefinition) *uiv1.Component {

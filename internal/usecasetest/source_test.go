@@ -15,12 +15,12 @@ import (
 )
 
 // pins は、kubernetes と etcd の参照先の指定を作る。etcd が空なら指定しない（依存に従う）。
-func pins(kubernetes, etcdSpec domain.SourceSpec) map[domain.SourceName]domain.SourceSpec {
+func pins(kubernetes, etcdSpec domain.SourceSpec) domain.SourcePins {
 	p := map[domain.SourceName]domain.SourceSpec{sourcecatalogfake.SourceKubernetes: kubernetes}
 	if etcdSpec != (domain.SourceSpec{}) {
 		p[sourcecatalogfake.SourceEtcd] = etcdSpec
 	}
-	return p
+	return domain.SourcePins{Sources: p}
 }
 
 // TestStartBuildsEtcdFromKubernetesDependency は、要件の「etcd の参照先の決め方をデフォルトのままにしてクラスタを起動する」
@@ -352,11 +352,11 @@ func TestStartRejectsUnknownOrMissingReferences(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)
 	unknown := pins(domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}, domain.SourceSpec{})
-	unknown["containerd"] = domain.SourceSpec{Location: "https://github.com/containerd/containerd", Ref: "v2.1.0"}
+	unknown.Sources["containerd"] = domain.SourceSpec{Location: "https://github.com/containerd/containerd", Ref: "v2.1.0"}
 	if _, err := h.cluster.Start(ctx, unknown); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("Start with an unknown source: got %v, want ErrNotFound", err)
 	}
-	if _, err := h.cluster.Start(ctx, nil); !errors.Is(err, domain.ErrInvalidArgument) {
+	if _, err := h.cluster.Start(ctx, domain.SourcePins{}); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("Start without the kubernetes reference: got %v, want ErrInvalidArgument", err)
 	}
 	for _, n := range names() {

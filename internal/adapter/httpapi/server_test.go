@@ -33,7 +33,7 @@ import (
 // stubCluster は httpapi.Cluster の、呼ばれたことを覚えるだけの実装。
 type stubCluster struct {
 	mu      sync.Mutex
-	started chan map[domain.SourceName]domain.SourceSpec
+	started chan domain.SourcePins
 	release chan struct{}
 	stops   int
 	stopErr error
@@ -52,13 +52,13 @@ type rebuildCall struct {
 
 func newStub() *stubCluster {
 	return &stubCluster{
-		started: make(chan map[domain.SourceName]domain.SourceSpec, 4),
+		started: make(chan domain.SourcePins, 4),
 		release: make(chan struct{}),
 		rebuilt: make(chan rebuildCall, 4),
 	}
 }
 
-func (c *stubCluster) Start(ctx context.Context, pins map[domain.SourceName]domain.SourceSpec) ([]domain.PreparedSource, error) {
+func (c *stubCluster) Start(ctx context.Context, pins domain.SourcePins) ([]domain.PreparedSource, error) {
 	c.started <- pins
 	select {
 	case <-c.release:
@@ -299,7 +299,7 @@ func TestStartPassesPinsAndIsNotReentrant(t *testing.T) {
 	select {
 	case pins := <-f.cluster.started:
 		want := domain.SourceSpec{Location: "/src/k8s", WorkingTree: true}
-		if len(pins) != 1 || pins["kubernetes"] != want {
+		if len(pins.Sources) != 1 || pins.Sources["kubernetes"] != want || len(pins.Components) != 0 {
 			t.Errorf("pins = %+v, want kubernetes: %+v", pins, want)
 		}
 	case <-time.After(5 * time.Second):
@@ -324,7 +324,7 @@ func TestStartWithoutPinsUsesDefaults(t *testing.T) {
 	}
 	select {
 	case pins := <-f.cluster.started:
-		if len(pins) != 0 {
+		if len(pins.Sources) != 0 || len(pins.Components) != 0 {
 			t.Errorf("pins = %+v, want none", pins)
 		}
 	case <-time.After(5 * time.Second):
