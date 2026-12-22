@@ -13,8 +13,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// testdata/<タグ>/build/dependencies.yaml は、kubernetes/kubernetes のそのタグの build/dependencies.yaml を
-// そのまま取ったもの（https://raw.githubusercontent.com/kubernetes/kubernetes/<タグ>/build/dependencies.yaml）。
+// testdata/<タグ>/ のファイルは、kubernetes/kubernetes のそのタグの同じパスのファイルをそのまま取ったもの
+// （https://raw.githubusercontent.com/kubernetes/kubernetes/<タグ>/<パス>）。
 
 func testdataDir(t *testing.T, tag string) string {
 	t.Helper()
@@ -39,11 +39,14 @@ func TestContract(t *testing.T) {
 
 func TestReadEtcd(t *testing.T) {
 	tests := []struct {
-		tag, version string
-		line         int
+		tag, version, file string
+		line               int
+		text               string // 返した行の中身。
 	}{
-		{"v1.36.0", "3.6.8", 67},
-		{"v1.37.0", "3.7.0", 67},
+		// v1.15.0 には build/dependencies.yaml がない。
+		{"v1.15.0", "3.3.10", "hack/lib/etcd.sh", 19, "ETCD_VERSION=${ETCD_VERSION:-3.3.10}"},
+		{"v1.36.0", "3.6.8", "build/dependencies.yaml", 67, "version: 3.6.8"},
+		{"v1.37.0", "3.7.0", "build/dependencies.yaml", 67, "version: 3.7.0"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.tag, func(t *testing.T) {
@@ -52,16 +55,16 @@ func TestReadEtcd(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := domain.DependencyVersion{Name: "etcd", Version: tt.version, File: "build/dependencies.yaml", Line: tt.line}
+			want := domain.DependencyVersion{Name: "etcd", Version: tt.version, File: tt.file, Line: tt.line}
 			if got != want {
 				t.Fatalf("got %+v, want %+v", got, want)
 			}
-			b, err := os.ReadFile(filepath.Join(dir, "build", "dependencies.yaml"))
+			b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(tt.file)))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if l := strings.Split(string(b), "\n")[got.Line-1]; strings.TrimSpace(l) != "version: "+tt.version {
-				t.Errorf("line %d is %q, want the version line", got.Line, l)
+			if l := strings.Split(string(b), "\n")[got.Line-1]; strings.TrimSpace(l) != tt.text {
+				t.Errorf("line %d is %q, want %q", got.Line, l, tt.text)
 			}
 		})
 	}
@@ -107,5 +110,33 @@ func TestReadVariants(t *testing.T) {
 	}
 	if _, err := (kubernetes.Reader{}).Read(context.Background(), dir, "nover"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("item without version: err = %v, want ErrNotFound", err)
+	}
+}
+
+// hack/lib/etcd.sh から読めるのは etcd だけ。ほかの依存は、見つからないとする。
+func TestReadFromEtcdScriptOnlyEtcd(t *testing.T) {
+	if _, err := (kubernetes.Reader{}).Read(context.Background(), testdataDir(t, "v1.15.0"), "coredns-host"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("err = %v, want ErrNotFound", err)
+	}
+}
+
+// build/dependencies.yaml に etcd の項目がなくても、hack/lib/etcd.sh にあれば読む。
+func TestReadFallsBackWhenTheItemIsMissing(t *testing.T) {
+	dir := t.TempDir()
+	for file, content := range map[string]string{
+		"build/dependencies.yaml": "dependencies:\n  - name: other\n    version: 1.0.0\n",
+		"hack/lib/etcd.sh":        "ETCD_VERSION=${ETCD_VERSION:-3.3.15}\n",
+	} {
+		path := filepath.Join(dir, filepath.FromSlash(file))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := domain.DependencyVersion{Name: "etcd", Version: "3.3.15", File: "hack/lib/etcd.sh", Line: 1}
+	if got, err := (kubernetes.Reader{}).Read(context.Background(), dir, "etcd"); err != nil || got != want {
+		t.Errorf("got %+v, %v, want %+v", got, err, want)
 	}
 }
