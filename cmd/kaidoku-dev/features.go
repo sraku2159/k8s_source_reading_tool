@@ -1,0 +1,111 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/codenavigator/gopls"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docsformat"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+)
+
+// 使える機能の一覧（docs/decisions/0036-dynamic-capabilities.md の「画面に出す一覧」、#844）の組み立て。
+
+// currentCandidates は、いまの定義から作った、1つの機能の使い方の候補を返す。
+type currentCandidates func() []domain.Candidate[domain.FeatureUse]
+
+// candidatesOf は、種類 k のいまの定義から、candidates で候補を作る関数を返す。
+func candidatesOf[T any](env Env, k definitions.Kind[T], candidates func(T) []domain.Candidate[domain.FeatureUse]) (currentCandidates, error) {
+	current, err := definitions.CurrentWhole(k, env.Definitions)
+	if err != nil {
+		return nil, err
+	}
+	return func() []domain.Candidate[domain.FeatureUse] { return candidates(current()) }, nil
+}
+
+// buildCandidates は、ビルドの方法の名前（domain.ComponentDefinition.Builder）から、そのビルドの候補の作り方へ。
+var buildCandidates = map[string]func(Env) (currentCandidates, error){}
+
+// registerBuildCandidates は、ビルドの方法 name の候補を、定義 k から candidates で作るように登録する。ビルドの方法の登録の
+// ファイル（register_builder_<名前>.go）で呼ぶ。名前が重なったら、組み込みの間違いなので panic する。
+func registerBuildCandidates[T any](name string, k definitions.Kind[T], candidates func(T) []domain.Candidate[domain.FeatureUse]) {
+	if _, dup := buildCandidates[name]; dup {
+		panic(fmt.Sprintf("build candidates of %q are registered twice", name))
+	}
+	buildCandidates[name] = func(env Env) (currentCandidates, error) { return candidatesOf(env, k, candidates) }
+}
+
+// newFeatureView は、登録されたすべての事実の出どころと、機能ごとの表から、使える機能の一覧を組み立てる。
+func newFeatureView(env Env, sources usecase.SelectedSourceLister, catalog port.ComponentCatalog) (*usecase.FeatureView, error) {
+	facts, err := factSources.All(env)
+	if err != nil {
+		return nil, err
+	}
+	collector, err := usecase.NewFactCollector(slices.Collect(maps.Values(facts))...)
+	if err != nil {
+		return nil, err
+	}
+	candidates, err := newFeatureCandidates(env)
+	if err != nil {
+		return nil, err
+	}
+	return usecase.NewFeatureView(usecase.FeatureViewConfig{Sources: sources, Catalog: catalog, Facts: collector, Candidates: candidates})
+}
+
+// newFeatureCandidates は、コンポーネントの定義から、機能ごとの使い方の候補を返す関数を作る。返す関数は、呼ぶたびに
+// いまの定義（env の外の定義を重ねたもの）で答える。
+func newFeatureCandidates(env Env) (func(domain.ComponentDefinition) []domain.FeatureCandidates, error) {
+	builds := make(map[string]currentCandidates, len(buildCandidates))
+	for name, of := range buildCandidates {
+		c, err := of(env)
+		if err != nil {
+			return nil, err
+		}
+		builds[name] = c
+	}
+	delves, err := candidatesOf(env, delveDefinition, delve.Definition.FeatureCandidates)
+	if err != nil {
+		return nil, err
+	}
+	readings, err := candidatesOf(env, goplsDefinition, gopls.Definition.FeatureCandidates)
+	if err != nil {
+		return nil, err
+	}
+	return func(def domain.ComponentDefinition) []domain.FeatureCandidates {
+		build := domain.FeatureCandidates{Feature: domain.FeatureBuild}
+		if candidates, ok := builds[def.Builder]; ok {
+			build.Candidates = candidates()
+		}
+		return []domain.FeatureCandidates{
+			build,
+			usecase.StartCandidates(def),
+			usecase.ReadyCandidates(def),
+			usecase.ProbeCandidates(),
+			{Feature: domain.FeatureDelve, Candidates: delves()},
+			{Feature: domain.FeatureDefinitions, Candidates: readings()},
+			usecase.UsageCandidates(docsformat.Builtin().Branches),
+			usecase.SubmitCandidates(def.Name),
+		}
+	}, nil
+}
+
+// locateSource は、target のソースを取り出したディレクトリを返す（source.Locate）。
+func locateSource(p buildPlanner) func(context.Context, domain.FactTarget) (string, error) {
+	return func(ctx context.Context, target domain.FactTarget) (string, error) {
+		def, err := p.catalog.Get(ctx, target.Component)
+		if err != nil {
+			return "", err
+		}
+		dir, err := p.sourceDir(def.Source, target.Source)
+		if err != nil {
+			return "", fmt.Errorf("source of %s: %w", target.Component, err)
+		}
+		return dir, nil
+	}
+}

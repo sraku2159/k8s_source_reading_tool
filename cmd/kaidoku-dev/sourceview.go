@@ -2,7 +2,6 @@ package main
 
 import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docsformat"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
@@ -54,12 +53,17 @@ func newSourceView(env Env, opts options, cluster usecase.SourceLister, browser 
 		_ = view.Close()
 		return sourceParts{}, err
 	}
+	format, err := definitions.CurrentWhole(docsDefinitions, env.Definitions)
+	if err != nil {
+		_ = view.Close()
+		return sourceParts{}, err
+	}
 	kubeVersions, err := definitions.CurrentWhole(kubernetesVersionDefinition, env.Definitions)
 	if err != nil {
 		_ = view.Close()
 		return sourceParts{}, err
 	}
-	usage, err := usecase.NewUsageDocs(cluster, browser, docs, docsformat.Builtin(), kubeVersions)
+	usage, err := usecase.NewUsageDocs(cluster, browser, docs, format, kubeVersions)
 	if err != nil {
 		_ = view.Close()
 		return sourceParts{}, err

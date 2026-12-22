@@ -9,32 +9,32 @@ import (
 	"strings"
 )
 
-// sectionAliases は、DWARF の節の名前（.debug_ で始まる名前）と、同じ節をバイナリが書きうるほかの名前と、その中身の
-// 読み方の組。名前で探す節（.debug_frame など）は、この表の順に探し、最初に見つかった名前の中身を読み方で直して使う。
-// 新しい書き方の節を読むときは、この表に1行足す（docs/decisions/0035-version-differences.md）。
-//
-//   - .debug_<名前>: Go 1.19 から（ELF）。圧縮するときは SHF_COMPRESSED にし、名前は変えない。debug/elf の Data が展開する。
-//   - .zdebug_<名前>: Go 1.18 まで。圧縮した節の名前を .zdebug_ で始め、中身は "ZLIB"、展開した大きさ（8バイトの
-//     ビッグエンディアン）、zlib の順にする（https://github.com/golang/go/blob/go1.18/src/cmd/link/internal/ld/dwarf.go
-//     の compressedSegName と、https://github.com/golang/go/blob/go1.18/src/cmd/link/internal/ld/data.go の compressSyms）。
-var sectionAliases = []struct {
-	prefix string
-	decode func([]byte) ([]byte, error)
-}{
-	{prefix: ".debug_", decode: func(b []byte) ([]byte, error) { return b, nil }},
-	{prefix: ".zdebug_", decode: decodeZdebug},
+// sectionDecode は、DWARF のセクションの中身の読み方の名前。
+type sectionDecode string
+
+const (
+	// decodePlain は、中身をそのまま使う。SHF_COMPRESSED のセクションは debug/elf の Data が展開する。
+	decodePlain sectionDecode = "plain"
+	// decodeZlibHeader は、"ZLIB"、展開した大きさ（8バイトのビッグエンディアン）、zlib の順に書かれた中身を展開する。
+	decodeZlibHeader sectionDecode = "zlib-header"
+)
+
+// sectionDecoders は、読み方の名前から実装を引く表。
+var sectionDecoders = map[sectionDecode]func([]byte) ([]byte, error){
+	decodePlain:      func(b []byte) ([]byte, error) { return b, nil },
+	decodeZlibHeader: decodeZdebug,
 }
 
-// findSection は、DWARF の節 name（.debug_ で始まる名前）の中身を、sectionAliases の順に read で探して返す。
+// findSection は、DWARF の節 name（.debug_ で始まる名前）の中身を、namings の名前の付け方の順に read で探して返す。
 // read は、名前の節の中身と、その名前の節があるかを返す。どの名前の節もなければ nil と nil を返す。見つかった節が
 // 読めない、直せないときは誤りを返す（ほかの名前は探さない）。.debug_ で始まらない名前は、そのまま1回だけ探す。
-func findSection(name string, read func(string) ([]byte, bool, error)) ([]byte, error) {
+func findSection(namings []sectionNaming, name string, read func(string) ([]byte, bool, error)) ([]byte, error) {
 	rest, ok := strings.CutPrefix(name, ".debug_")
 	if !ok {
 		data, _, err := read(name)
 		return data, err
 	}
-	for _, a := range sectionAliases {
+	for _, a := range namings {
 		n := a.prefix + rest
 		data, found, err := read(n)
 		if !found {
@@ -43,7 +43,7 @@ func findSection(name string, read func(string) ([]byte, bool, error)) ([]byte, 
 		if err != nil {
 			return nil, fmt.Errorf("read section %s: %w", n, err)
 		}
-		out, err := a.decode(data)
+		out, err := sectionDecoders[a.decode](data)
 		if err != nil {
 			return nil, fmt.Errorf("decode section %s: %w", n, err)
 		}

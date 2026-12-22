@@ -1,0 +1,61 @@
+// Go のバイナリのデバッグ情報の読み方の定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#833）。
+//
+// tracer/ebpf/binfo は、組み込みの読み方を YAML のファイル（binary.yaml）で持つ。YAML は読むときに JSON に直し、protobuf の
+// JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+import "catalog/v1/candidate.proto";
+
+// BinaryCatalog は、Go のバイナリの読み方のファイルの中身。どれも、Go のバージョンで変わる名前と場所を並べたもの。
+message BinaryCatalog {
+  // debug_sections は、DWARF のセクションの名前の付け方。書いた順に探し、最初に見つかったものを使う。
+  repeated DebugSectionNaming debug_sections = 1;
+  // goroutine_registers は、今の goroutine（runtime.g）を指すレジスタ。書いた順に見て、arch と conditions が成り立つ最初の
+  // ものを使う。amd64 と arm64 のそれぞれに、1つ以上書く。
+  repeated GoroutineRegister goroutine_registers = 2;
+  // runtime_fields は、Go の runtime の型の項目。
+  repeated RuntimeField runtime_fields = 3;
+}
+
+// DebugSectionNaming は、DWARF のセクションの名前の付け方と、中身の読み方。
+message DebugSectionNaming {
+  // prefix は、.debug_frame などの .debug_ の代わりに付く、名前の頭（例: .zdebug_）。prefix が ID。
+  string prefix = 1;
+  // decode は、中身の読み方の名前。読み方の実装は tracer/ebpf/binfo/sections.go にあり、次のどちらかを選ぶ。
+  //   plain（そのまま読む。SHF_COMPRESSED のセクションは展開する）、
+  //   zlib-header（"ZLIB"、展開した大きさ、zlib の順に書かれた中身を展開する）
+  string decode = 2;
+}
+
+// GoroutineRegister は、今の goroutine（runtime.g）を指すレジスタ。
+message GoroutineRegister {
+  // name が ID。
+  string name = 1;
+  // arch は、バイナリのアーキテクチャ（amd64 か arm64）。
+  string arch = 2;
+  // conditions は、このレジスタを使う条件。使える事実は、バイナリをビルドした Go のバージョン（go:version）だけ。書かなければ、
+  // arch だけで選ぶ。
+  repeated Condition conditions = 3;
+  // register は、レジスタの DWARF の番号（0 から 31）。必ず書く。
+  optional int32 register = 4;
+}
+
+// RuntimeField は、Go の runtime の型の項目1つと、Go のバージョンごとの名前。
+message RuntimeField {
+  // name が ID。使う側のコードが引く名前で、次の3つを必ず書く。
+  //   itab-type（itab の中の、中身の型の記述子へのポインタ）、type-size（型の記述子の中の、値の大きさ）、
+  //   pointer-elem（ポインタの型の記述子の中の、指す先の型の記述子へのポインタ）
+  string name = 1;
+  // names は、型と項目の名前の候補。書いた順に探し、バイナリの DWARF に最初に見つかったものを使う。
+  repeated RuntimeFieldName names = 2;
+}
+
+// RuntimeFieldName は、型と項目の名前の組。
+message RuntimeFieldName {
+  // type は、型の名前（例: internal/abi.Type）。
+  string type = 1;
+  // field は、項目の名前（例: Size_）。
+  string field = 2;
+}

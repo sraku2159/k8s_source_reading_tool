@@ -48,7 +48,7 @@ func newUsageDocs(t *testing.T) (*usecase.UsageDocs, *sourceList, *docsfake.Sour
 		},
 	})
 	sources := &sourceList{}
-	u, err := usecase.NewUsageDocs(sources, sourcebrowserfake.New(repo), docs, docsformat.Builtin(), sourceversion.KubeVersionRules)
+	u, err := usecase.NewUsageDocs(sources, sourcebrowserfake.New(repo), docs, docsformat.Builtin, sourceversion.KubeVersionRules)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,5 +155,36 @@ func TestUsageDocsPage(t *testing.T) {
 	}
 	if _, err := u.Page(testContext(t), domain.KubeVersion{Major: 1, Minor: 99}, "content/en/docs/concepts/workloads/pods/_index.md"); err == nil {
 		t.Error("Page of a version without docs succeeded")
+	}
+}
+
+// 読み方が変わったら、同じバージョンとコミットの docs でも、新しい読み方で直す。
+func TestUsageDocsFollowsTheCurrentFormat(t *testing.T) {
+	docs := docsfake.New()
+	docs.Add(domain.Docs{
+		Version: domain.KubeVersion{Major: 1, Minor: 36}, Branch: "release-1.36", Commit: usageDocsCommit,
+		Pages: []domain.DocFile{{Path: "content/en/docs/a.md", Content: []byte("---\ntitle: A\n---\n## {{% heading \"whatsnext\" %}}\n")}},
+	})
+	format := domain.DocsFormat{
+		Branches:   []string{"main"},
+		Shortcodes: []domain.DocShortcode{{Name: "heading", Render: domain.RenderHeading}},
+		Headings:   []domain.DocHeading{{Name: "whatsnext", Text: "What's next"}},
+	}
+	u, err := usecase.NewUsageDocs(&sourceList{}, sourcebrowserfake.New(sourcefetcherfake.New(viewRemote, viewRemote)), docs, func() domain.DocsFormat { return format }, sourceversion.KubeVersionRules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"What's next", "Next steps"} {
+		format.Headings = []domain.DocHeading{{Name: "whatsnext", Text: text}}
+		p, err := u.Page(testContext(t), domain.KubeVersion{Major: 1, Minor: 36}, "content/en/docs/a.md")
+		if err != nil || !strings.Contains(p.Markdown, text) {
+			t.Errorf("Page = %q, %v; want the heading %q", p.Markdown, err, text)
+		}
+	}
+	if _, err := usecase.NewUsageDocs(&sourceList{}, sourcebrowserfake.New(sourcefetcherfake.New(viewRemote, viewRemote)), docs, nil, sourceversion.KubeVersionRules); err == nil {
+		t.Error("NewUsageDocs without a format succeeded")
+	}
+	if _, err := usecase.NewUsageDocs(&sourceList{}, sourcebrowserfake.New(sourcefetcherfake.New(viewRemote, viewRemote)), docs, func() domain.DocsFormat { return format }, nil); err == nil {
+		t.Error("NewUsageDocs without versions succeeded")
 	}
 }

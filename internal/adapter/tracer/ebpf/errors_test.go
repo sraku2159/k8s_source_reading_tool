@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"golang.org/x/sys/unix"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -45,5 +47,15 @@ func TestWithReason(t *testing.T) {
 	}
 	if got := withReason(nil); got != nil {
 		t.Errorf("withReason(nil) = %v, want nil", got)
+	}
+}
+
+// Attach は、Config の読み方で対象のバイナリを開く。
+func TestAttachReadsBinariesWithTheConfig(t *testing.T) {
+	calls := 0
+	tr := NewTracer(Config{Binaries: func() binfo.Definitions { calls++; return binfo.Builtin() }})
+	p := domain.Process{PID: os.Getpid(), BinaryPath: filepath.Join(t.TempDir(), "missing")}
+	if _, err := tr.Attach(t.Context(), p); err == nil || calls != 1 {
+		t.Errorf("Attach to a missing binary = %v after %d reads of the definitions, want an error after 1", err, calls)
 	}
 }

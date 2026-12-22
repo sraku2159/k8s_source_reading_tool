@@ -12,8 +12,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// File は、ソースのファイルかディレクトリ（例: file:hack/lib/golang.sh）。値はファイルの中身で、ディレクトリでは空。
-const File domain.FactKind = "file"
+// File は、ソースのファイルかディレクトリ（例: file:hack/lib/golang.sh）。
+const File = domain.FactFile
 
 // Lookup は、事実 key の値を返す。調べて、なかったときは ok を false にする。
 type Lookup func(key domain.FactKey) (value string, ok bool, err error)

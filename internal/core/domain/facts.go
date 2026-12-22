@@ -32,6 +32,22 @@ const (
 	// FactAPI は、動いているクラスタの API のグループとバージョン（例: api:coordination.k8s.io/v1、api:v1）。値は、
 	// 使えるリソースの名前を並べて空白でつないだもの。
 	FactAPI FactKind = "api"
+	// FactFile は、参照先のソースのファイルかディレクトリ（例: file:server/go.mod）。値はファイルの中身で、ディレクトリでは空。
+	FactFile FactKind = "file"
+	// FactKube は、参照先のソースから読んだ Kubernetes のバージョン。名前は FactKubeVersion だけ。
+	FactKube FactKind = "kube"
+	// FactProbes は、観測する箇所の定義を参照先のソースに置けたか。名前は FactProbesPlaced と FactProbesUnplaced だけ。
+	FactProbes FactKind = "probes"
+)
+
+// FactKubeVersion は、参照先の Kubernetes のバージョン（値の例: 1.36）。Kubernetes でない参照先（etcd）では「なかった」。
+const FactKubeVersion FactKey = "kube:version"
+
+const (
+	// FactProbesPlaced は、参照先に置けた観測する箇所があること。値は、その ID を空白でつないだもの。
+	FactProbesPlaced FactKey = "probes:placed"
+	// FactProbesUnplaced は、参照先に置けなかった観測する箇所があること。値は、その ID を空白でつないだもの。
+	FactProbesUnplaced FactKey = "probes:unplaced"
 )
 
 // FactGoVersion は、バイナリをビルドした Go のバージョン（値の例: go1.26.2）。

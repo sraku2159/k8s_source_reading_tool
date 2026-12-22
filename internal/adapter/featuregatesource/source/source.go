@@ -25,6 +25,7 @@ import (
 	"go/parser"
 	"go/token"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,15 +45,34 @@ const cacheSize = 8
 
 // Source は port.FeatureGateSource の、参照先のソースコードを読む実装。
 type Source struct {
-	files   FileReader
-	layouts []domain.Candidate[Layout]
+	files FileReader
+	// current は、いまの置き場所を返す。返した値は書き換えない。
+	current func() []Layout
+
+	mu     sync.Mutex
+	reader *reader
+}
+
+var _ port.FeatureGateSource = (*Source)(nil)
+
+// reader は、1つの置き場所の集まりでの読み方と、読んだ結果。置き場所が変わったら作り直す。
+type reader struct {
+	files      FileReader
+	layouts    []Layout
+	candidates []domain.Candidate[Layout]
 
 	mu    sync.Mutex
 	cache map[string]*gateSet // コミットのハッシュごと。同じハッシュのファイルの中身は同じ
 	order []string
 }
 
-var _ port.FeatureGateSource = (*Source)(nil)
+func newReader(files FileReader, layouts []Layout) (*reader, error) {
+	cands, err := candidates(layouts)
+	if err != nil {
+		return nil, fmt.Errorf("feature gate source: %w", err)
+	}
+	return &reader{files: files, layouts: layouts, candidates: cands, cache: map[string]*gateSet{}}, nil
+}
 
 type gateSet struct {
 	list   []domain.FeatureGate
@@ -61,17 +81,40 @@ type gateSet struct {
 
 // New は、files で参照先のファイルを読む Source を返す。layouts を省くと組み込みの置き場所（Layouts）を使う。
 func New(files FileReader, layouts ...Layout) (*Source, error) {
-	if files == nil {
-		return nil, fmt.Errorf("feature gate source: no file reader: %w", domain.ErrInvalidArgument)
-	}
 	if len(layouts) == 0 {
 		layouts = Layouts()
 	}
-	cands, err := candidates(layouts)
-	if err != nil {
-		return nil, fmt.Errorf("feature gate source: %w", err)
+	fixed := slices.Clone(layouts)
+	return NewFrom(files, func() []Layout { return fixed })
+}
+
+// NewFrom は、呼ばれるたびに current の返す置き場所で読む Source を返す。外の定義を重ねた、いまの置き場所
+// （definitions.Kind.Current）を渡すのに使う。
+func NewFrom(files FileReader, current func() []Layout) (*Source, error) {
+	if files == nil || current == nil {
+		return nil, fmt.Errorf("feature gate source: no file reader or layouts: %w", domain.ErrInvalidArgument)
 	}
-	return &Source{files: files, layouts: cands, cache: map[string]*gateSet{}}, nil
+	r, err := newReader(files, current())
+	if err != nil {
+		return nil, err
+	}
+	return &Source{files: files, current: current, reader: r}, nil
+}
+
+// now は、いまの置き場所で読む reader を返す。
+func (s *Source) now() (*reader, error) {
+	layouts := s.current()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if slices.EqualFunc(layouts, s.reader.layouts, Layout.equal) {
+		return s.reader, nil
+	}
+	r, err := newReader(s.files, layouts)
+	if err != nil {
+		return nil, err
+	}
+	s.reader = r
+	return r, nil
 }
 
 // List は port.FeatureGateSource を満たす。並びはファイルの順、ファイルの中では定義の順。
@@ -115,37 +158,45 @@ func (s *Source) load(ctx context.Context, src domain.ResolvedSource) (*gateSet,
 	if src.Commit == "" {
 		return nil, fmt.Errorf("feature gate source: source has no commit: %w", domain.ErrInvalidArgument)
 	}
-	s.mu.Lock()
-	set, ok := s.cache[src.Commit]
-	s.mu.Unlock()
-	if ok {
-		return set, nil
-	}
-	set, err := s.read(ctx, src)
+	r, err := s.now()
 	if err != nil {
 		return nil, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.cache[src.Commit]; !ok {
-		if len(s.order) >= cacheSize {
-			delete(s.cache, s.order[0])
-			s.order = s.order[1:]
+	return r.load(ctx, src)
+}
+
+func (r *reader) load(ctx context.Context, src domain.ResolvedSource) (*gateSet, error) {
+	r.mu.Lock()
+	set, ok := r.cache[src.Commit]
+	r.mu.Unlock()
+	if ok {
+		return set, nil
+	}
+	set, err := r.read(ctx, src)
+	if err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.cache[src.Commit]; !ok {
+		if len(r.order) >= cacheSize {
+			delete(r.cache, r.order[0])
+			r.order = r.order[1:]
 		}
-		s.cache[src.Commit] = set
-		s.order = append(s.order, src.Commit)
+		r.cache[src.Commit] = set
+		r.order = append(r.order, src.Commit)
 	}
 	return set, nil
 }
 
-func (s *Source) read(ctx context.Context, src domain.ResolvedSource) (*gateSet, error) {
-	layout, err := s.layout(ctx, src)
+func (r *reader) read(ctx context.Context, src domain.ResolvedSource) (*gateSet, error) {
+	layout, err := r.layout(ctx, src)
 	if err != nil {
 		return nil, err
 	}
 	var files []File
 	for _, path := range layout.Files {
-		body, err := s.files.ReadFile(ctx, src, path)
+		body, err := r.files.ReadFile(ctx, src, path)
 		if errors.Is(err, domain.ErrNotFound) {
 			continue
 		}
@@ -166,13 +217,13 @@ func (s *Source) read(ctx context.Context, src domain.ResolvedSource) (*gateSet,
 }
 
 // layout は、参照先に合う最初の置き場所を返す。書いた順に1つずつ調べ、合うものが見つかれば、うしろの置き場所の条件は調べない。
-func (s *Source) layout(ctx context.Context, src domain.ResolvedSource) (Layout, error) {
-	for i := range s.layouts {
-		facts, err := s.facts(ctx, src, s.layouts[i].When)
+func (r *reader) layout(ctx context.Context, src domain.ResolvedSource) (Layout, error) {
+	for i := range r.candidates {
+		facts, err := r.facts(ctx, src, r.candidates[i].When)
 		if err != nil {
 			return Layout{}, err
 		}
-		if c := domain.SelectCandidate(s.layouts[i:i+1], facts).Chosen; c != nil {
+		if c := domain.SelectCandidate(r.candidates[i:i+1], facts).Chosen; c != nil {
 			return c.Value, nil
 		}
 	}
@@ -180,11 +231,11 @@ func (s *Source) layout(ctx context.Context, src domain.ResolvedSource) (Layout,
 }
 
 // facts は、conds のファイルが参照先にあるかを調べる。
-func (s *Source) facts(ctx context.Context, src domain.ResolvedSource, conds []domain.Condition) (domain.Facts, error) {
+func (r *reader) facts(ctx context.Context, src domain.ResolvedSource, conds []domain.Condition) (domain.Facts, error) {
 	var facts domain.Facts
 	for _, c := range conds {
 		_, path := c.Fact.Split()
-		_, err := s.files.ReadFile(ctx, src, path)
+		_, err := r.files.ReadFile(ctx, src, path)
 		switch {
 		case err == nil:
 			facts.Set(c.Fact, "")

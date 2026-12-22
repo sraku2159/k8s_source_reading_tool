@@ -33,24 +33,36 @@ var sparsePatterns = []string{"/" + domain.DocsPagesDir + "/**/*.md", "/" + doma
 type Source struct {
 	location string
 	dir      string
-	format   domain.DocsFormat
+	// format は、いまの読み方を返す。
+	format func() domain.DocsFormat
 
 	mu sync.Mutex
-	// docs は、このプロセスで取り出したバージョンの docs。バージョンごとに、プロセスが動いているあいだ1回だけ取り直す。
-	docs map[domain.KubeVersion]domain.Docs
+	// docs は、このプロセスで取り出したバージョンの docs。バージョンごとに、プロセスが動いているあいだ1回だけ取り直す
+	// （探すブランチが変わったら、もう1回取り直す）。
+	docs map[domain.KubeVersion]taken
+}
+
+// taken は、branches の順に探して取り出した docs。
+type taken struct {
+	branches []string
+	docs     domain.Docs
 }
 
 var _ port.DocsSource = (*Source)(nil)
 
 // New は、location のリポジトリのクローンを cacheDir（絶対パス）の下に置き、format のブランチの順に docs を探す Source を返す。
-func New(cacheDir, location string, format domain.DocsFormat) (*Source, error) {
+// format は docs を探すたびに呼ぶので、読み方が変わったら、次から新しいブランチを探す。
+func New(cacheDir, location string, format func() domain.DocsFormat) (*Source, error) {
 	if !filepath.IsAbs(cacheDir) {
 		return nil, fmt.Errorf("git docs source: cache directory %q is not an absolute path: %w", cacheDir, domain.ErrInvalidPath)
 	}
 	if err := gitrepo.CheckArg("location", location); err != nil {
 		return nil, fmt.Errorf("git docs source: %w", err)
 	}
-	if err := format.Validate(); err != nil {
+	if format == nil {
+		return nil, fmt.Errorf("git docs source: no docs format: %w", domain.ErrInvalidArgument)
+	}
+	if err := format().Validate(); err != nil {
 		return nil, fmt.Errorf("git docs source: %w", err)
 	}
 	sum := sha256.Sum256([]byte(location))
@@ -58,7 +70,7 @@ func New(cacheDir, location string, format domain.DocsFormat) (*Source, error) {
 		location: location,
 		format:   format,
 		dir:      filepath.Join(filepath.Clean(cacheDir), "docs", hex.EncodeToString(sum[:8])),
-		docs:     map[domain.KubeVersion]domain.Docs{},
+		docs:     map[domain.KubeVersion]taken{},
 	}, nil
 }
 
@@ -71,10 +83,10 @@ func (s *Source) Docs(ctx context.Context, version domain.KubeVersion) (domain.D
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if d, ok := s.docs[version]; ok {
-		return d, nil
+	branches := s.format().BranchesFor(version)
+	if t, ok := s.docs[version]; ok && slices.Equal(t.branches, branches) {
+		return t.docs, nil
 	}
-	branches := s.format.BranchesFor(version)
 	var errs []error
 	for _, branch := range branches {
 		dir := filepath.Join(s.dir, branch)
@@ -91,7 +103,7 @@ func (s *Source) Docs(ctx context.Context, version domain.KubeVersion) (domain.D
 			return domain.Docs{}, err
 		}
 		d.Version, d.Branch, d.RemoteURL = version, branch, gitrepo.WebURL(s.location)
-		s.docs[version] = d
+		s.docs[version] = taken{branches: branches, docs: d}
 		return d, nil
 	}
 	if len(errs) == 0 {

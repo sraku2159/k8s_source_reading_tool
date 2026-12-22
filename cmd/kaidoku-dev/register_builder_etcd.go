@@ -18,4 +18,5 @@ func init() {
 		}
 		return withDelve(etcdbuilder.Builder{Definition: current}, env)
 	})
+	registerBuildCandidates(etcdbuilder.Name, etcdBuildDefinition, etcdbuilder.Definition.BuildCandidates)
 }

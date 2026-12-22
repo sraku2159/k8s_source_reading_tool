@@ -469,7 +469,11 @@ func (c *compiler) curg() (val, error) {
 	if err != nil {
 		return val{}, invalid("runtime.curg: %v", err)
 	}
-	d, err := c.emit(Op{Code: OpReg, A: uint8(c.b.Arch.GReg())})
+	r, err := c.b.GoroutineRegister()
+	if err != nil {
+		return val{}, invalid("runtime.curg: %v", err)
+	}
+	d, err := c.emit(Op{Code: OpReg, A: r})
 	t := &dwarf.PtrType{CommonType: dwarf.CommonType{ByteSize: 8, Name: "*runtime.g"}, Type: g}
 	return val{t: t, parts: []part{{slot: d, size: 8}}}, err
 }
@@ -593,16 +597,13 @@ func (c *compiler) assert(v val, name string) (val, error) {
 	return out, err
 }
 
-// itabTypeOffset は、itab の中の、中身の型の記述子へのポインタの位置（Go 1.22 から internal/abi.ITab の Type）。
+// itabTypeOffset は、itab の中の、中身の型の記述子へのポインタの位置。
 func (c *compiler) itabTypeOffset() (int64, error) {
-	for _, name := range [][2]string{{"internal/abi.ITab", "Type"}, {"runtime.itab", "_type"}} {
-		if t, err := c.b.Type(name[0]); err == nil {
-			if f, err := binfo.FieldOf(t, name[1]); err == nil {
-				return f.Offset, nil
-			}
-		}
+	f, err := c.b.RuntimeField(binfo.ItabType)
+	if err != nil {
+		return 0, invalid("this binary has no itab type")
 	}
-	return 0, invalid("this binary has no itab type")
+	return f.Offset, nil
 }
 
 func typeString(e ast.Expr) string {

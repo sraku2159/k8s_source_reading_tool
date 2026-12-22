@@ -18,18 +18,20 @@ type UsageDocs struct {
 	sources SourceLister
 	browser port.SourceBrowser
 	docs    port.DocsSource
-	format  domain.DocsFormat
+	// format は、いまの読み方を返す。
+	format func() domain.DocsFormat
 	// versions は、参照先の Kubernetes のバージョンの、いまの読み方を返す。
 	versions func() domain.KubeVersionRules
 
 	mu sync.Mutex
-	// site は、最後に読んだバージョンの docs を読んだもの。バージョンかコミットが変わったら読み直す。
+	// site は、最後に読んだバージョンの docs を読んだもの。バージョン、コミット、読み方のどれかが変わったら読み直す。
 	site *usageSite
 }
 
 // usageSite は、1つのバージョンの docs を読んだもの。
 type usageSite struct {
 	source UsageSource
+	format domain.DocsFormat
 	pages  []domain.DocPage
 	byPath map[string]domain.DocPage
 	site   domain.DocSite
@@ -64,13 +66,13 @@ type UsagePage struct {
 	Link string
 }
 
-// NewUsageDocs は、参照先のバージョンを versions の返す読み方で決め、docs のページを format の読み方で直す UsageDocs を返す。
-// 入力に欠けか誤りがあれば error を返す。
-func NewUsageDocs(sources SourceLister, browser port.SourceBrowser, docs port.DocsSource, format domain.DocsFormat, versions func() domain.KubeVersionRules) (*UsageDocs, error) {
-	if sources == nil || browser == nil || docs == nil || versions == nil {
-		return nil, errors.New("usage docs: sources, browser, docs and versions are required")
+// NewUsageDocs は、参照先のバージョンを versions の返す読み方で決め、docs のページを format の返す読み方で直す UsageDocs を
+// 返す。どちらも docs を読むたびに呼ぶので、読み方が変わったら、次から新しい読み方を使う。入力に欠けか誤りがあれば error を返す。
+func NewUsageDocs(sources SourceLister, browser port.SourceBrowser, docs port.DocsSource, format func() domain.DocsFormat, versions func() domain.KubeVersionRules) (*UsageDocs, error) {
+	if sources == nil || browser == nil || docs == nil || format == nil || versions == nil {
+		return nil, errors.New("usage docs: sources, browser, docs, format and versions are required")
 	}
-	if err := format.Validate(); err != nil {
+	if err := format().Validate(); err != nil {
 		return nil, fmt.Errorf("usage docs: %w", err)
 	}
 	if err := versions().Validate(); err != nil {
@@ -136,7 +138,7 @@ func (u *UsageDocs) search(ctx context.Context, component domain.ComponentName, 
 	if err != nil {
 		return UsagePages{}, err
 	}
-	return UsagePages{Source: s.source, Name: q.Name(), Pages: q.Search(s.pages, u.format)}, nil
+	return UsagePages{Source: s.source, Name: q.Name(), Pages: q.Search(s.pages, s.format)}, nil
 }
 
 // version は、component を最後にビルドした参照先のバージョンを返す。
@@ -155,22 +157,24 @@ func (u *UsageDocs) version(ctx context.Context, component domain.ComponentName)
 	return v, nil
 }
 
-// load は、バージョン version の docs を読む。前に読んだものとバージョンとコミットが同じなら使い回す。
+// load は、バージョン version の docs を読む。前に読んだものと、バージョンもコミットも読み方も同じなら使い回す。
 func (u *UsageDocs) load(ctx context.Context, version domain.KubeVersion) (*usageSite, error) {
 	docs, err := u.docs.Docs(ctx, version)
 	if err != nil {
 		return nil, fmt.Errorf("usage docs: docs of %s: %w", version, err)
 	}
+	format := u.format()
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if s := u.site; s != nil && s.source.Version == docs.Version && s.source.Commit == docs.Commit {
+	if s := u.site; s != nil && s.source.Version == docs.Version && s.source.Commit == docs.Commit && s.format.Equal(format) {
 		return s, nil
 	}
 	s := &usageSite{
 		source: UsageSource{Version: docs.Version, Branch: docs.Branch, Commit: docs.Commit, RemoteURL: docs.RemoteURL},
+		format: format,
 		pages:  make([]domain.DocPage, len(docs.Pages)),
 		byPath: make(map[string]domain.DocPage, len(docs.Pages)),
-		site:   domain.NewDocSite(docs, u.format),
+		site:   domain.NewDocSite(docs, format),
 	}
 	for i, f := range docs.Pages {
 		s.pages[i] = domain.ParseDocPage(f)

@@ -104,8 +104,11 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 | `dwarf-type:k8s.io/api/core/v1.Pod` | 空 |
 | `dwarf-field:runtime.g#parentGoid` | 項目の型の名前 |
 | `api:coordination.k8s.io/v1` | 使えるリソースの名前を空白でつないだもの |
+| `file:hack/lib/golang.sh` | 参照先のソースのファイルの中身（ディレクトリは空） |
+| `kube:version` | 参照先の Kubernetes のバージョン（例: `1.36`）。etcd では「ない」 |
+| `probes:placed`・`probes:unplaced` | 参照先に置けた・置けなかった観測する箇所の ID を空白でつないだもの |
 
-- gopls の読ませ方（`codenavigator/gopls/gopls.yaml`、#832）は、コンポーネントではなく取り出したソースごとに決まるので、`port.FactSource` を通さず、gopls の実装が取り出したソースから直接読む。使える事実は次の3つ:
+- gopls の読ませ方（`codenavigator/gopls/gopls.yaml`、#832）は、コンポーネントではなく取り出したソースごとに決まるので、`port.FactSource` を通さず、gopls の実装が取り出したソースから直接読む（使える機能の一覧では、同じ読み方を `factsource/source` から使う）。使える事実は次の3つ:
 
 | 名前 | 値 |
 |---|---|
@@ -125,6 +128,15 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 - クラスタの画面に、コンポーネントごとの機能の一覧（ビルド、起動、準備の確認、観測する箇所、Delve、定義を読む、使い方、送信）を出す。行ごとに「使える」「デフォルトでない設定で使える」「使えない」と、選んだ候補、足りない事実を出す。
 - それぞれの画面のボタンは隠さず、使えないときはその行の理由を出す。
 - 一覧は、事実を集めて候補を選ぶ純粋な関数の結果にする。事実を集める所（ソース、`--help`、DWARF、discovery）だけが I/O を持つ。
+
+決めた形（#844）:
+
+- 候補を選ぶのは `domain.FeatureCandidates.Decide`、事実を集めて並べるのは `usecase.FeatureView`。候補は、機能ごとの表（ビルド、Delve、gopls、docs）を持つパッケージが、ふだんの処理と同じ表から作って返す（`cmd/kaidoku-dev/features.go`）。外の定義で表を置き換えたら、候補も置き換わる。
+- 状態は、上の3つに「まだ分からない」と「対象外」を足す。
+  - まだ分からない: 事実を調べられなかった（ビルドしていない、クラスタが動いていないなど）ので、使えるとも使えないとも言えない。起動オプションが `--help` にないときも、非推奨で出ないだけのことがあるので、これにする。
+  - 対象外: そのコンポーネントには関係がない（送信を受けるのは kube-apiserver だけ）。
+- 一覧を決める参照先は、最後の起動で選んだもの（`Cluster.SelectedSources`）。ビルドに成功したもの（`Cluster.Sources`）ではないので、ビルドできないバージョンを選んだときに、その理由が出る。ソースだけで決まるもの（使い方、定義を読む）は、ビルドできれば使えるので「使える」にする。
+- 一部だけ足りないもの（置けなかった観測する箇所）は、「使える」のまま、足りない事実に出す（`domain.FeatureUse.Wants`）。
 
 ### 動的に決めても、別に作る必要が残るもの
 
@@ -150,9 +162,9 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 | 違い | 場所 | 形 | 外の定義に出せるか |
 |---|---|---|---|
 | ビルドの Go を読むファイル | `internal/adapter/sourceversion` の `goversion.yaml` | 同梱の定義（`api/catalog/v1/goversion.proto`、#829） | 移した。パスと、読み方の名前（`plain`・`gomod`・`cross-image-tag`） |
-| DWARF の節の名前 | `internal/adapter/tracer/ebpf/binfo/sections.go` の `sectionAliases` | Go の表（接頭辞と展開の関数） | 接頭辞は出せる。展開（zlib の .zdebug_）はコードの実装を名前で選ぶ |
-| runtime の型の名前（`internal/abi.Type` と `runtime._type` など） | `internal/adapter/tracer/ebpf/expr/compile.go`、`values.go` の `runtimeField` | Go のコードの中の候補 | 出せる（型と項目の名前の候補の表） |
-| goroutine を指すレジスタ | `internal/adapter/tracer/ebpf/binfo/binfo.go` の `GReg` | Go のコード | 出せる（アーキテクチャと Go のバージョンの条件ごとのレジスタ）。TLS から読む方法はコードの実装 |
+| DWARF の節の名前 | `internal/adapter/tracer/ebpf/binfo/sections.go` の `sectionAliases` | Go の表（接頭辞と展開の関数） | `binary.yaml` に出した（#833）。展開（zlib の .zdebug_）はコードの実装を名前で選ぶ |
+| runtime の型の名前（`internal/abi.Type` と `runtime._type` など） | `internal/adapter/tracer/ebpf/expr/compile.go`、`values.go` の `runtimeField` | Go のコードの中の候補 | `binary.yaml` に出した（#833。型と項目の名前の候補の表） |
+| goroutine を指すレジスタ | `internal/adapter/tracer/ebpf/binfo/binfo.go` の `GReg` | Go のコード | `binary.yaml` に出した（#833。アーキテクチャと Go のバージョンの条件ごとのレジスタ）。TLS から読む方法はコードの実装 |
 | Delve のバージョンと追える Go | `internal/adapter/delve/version.go` の `delveVersions` | Go の表 | 出せる。待ち受け方（下）も同じ項目に持つ |
 | Delve の待ち受け | `internal/adapter/delve/server.go`（`--listen=unix:`） | Go のコード | 出せる（`unix` か `tcp-localhost`。どちらで動かすかの処理はコード） |
 | Kubernetes のデバッグ用のビルド | `internal/adapter/builder/kubernetes/kubernetes.go`（`DBG=1`、`_output/bin`） | Go のコード | 出せる（`hack/lib/golang.sh` の手がかりの文字列と、make に渡す変数の組） |
@@ -216,6 +228,9 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 - `delve` は、ビルドのコンテナ（Delve を入れる側）と、コンポーネントのコンテナ（取り付ける側）が、同じ定義を使う必要がある。ビルドのコンテナは Delve を入れる前に、コンポーネントのコンテナは起動のたびに読み直す。前のビルドを使い回すと新しい Delve が入らないので、選んだ Delve のバージョンをビルドの計画に書き（環境変数 `KAIDOKU_DELVE_VERSION`）、変わったらビルドし直す。ファイルを直したあと、画面からクラスタを起動し直さないうちに、リーダーを失ったコンポーネントが自動で起動し直すと、まだ入っていない Delve を選び、取り付けに失敗することがある。
 - `gopls` の定義は、参照先の作業ツリーを gopls で開くときに読む。もう開いている作業ツリーには、開き直すまで効かない。
 - 置き換えは定義まるごとで、項目ごとには重ねない。変えたい定義を、同梱のファイルから写して直す。
+- `featuregates`（feature gate の置き場所、#834）は、名前ごとに置き換え、足したものは同梱のものの後に試す。読んだ結果はコミットごとに覚えているので、置き場所が変わったら読み直す。
+- `docs`（公式ドキュメントの読み方、#834）と `binary`（ビルドしたバイナリの読み方、#833）は、名前で分けられる項目がないので、1つのファイルで表をまるごと置き換える（`definitions.Whole`）。ファイルを2つ置くと誤りにする。`docs` のリポジトリの場所は変えられない。
+- `binary` は、eBPF の追跡だけが使う。Delve のブレークポイントと、詳しく記録する関数のスナップショットは、関数の番地だけを引き、番地はこの表によらない。スナップショットが今の goroutine を読むレジスタ（`internal/adapter/agent/forksnap/arch_linux_*.go`）は、まだコードに書いてあり、`goroutineRegisters` を置き換えても変わらない。
 
 ### 外部注入の実装の分け方
 
