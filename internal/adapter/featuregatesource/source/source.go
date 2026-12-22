@@ -139,16 +139,12 @@ func (s *Source) load(ctx context.Context, src domain.ResolvedSource) (*gateSet,
 }
 
 func (s *Source) read(ctx context.Context, src domain.ResolvedSource) (*gateSet, error) {
-	facts, err := s.facts(ctx, src)
+	layout, err := s.layout(ctx, src)
 	if err != nil {
 		return nil, err
 	}
-	chosen := domain.SelectCandidate(s.layouts, facts).Chosen
-	if chosen == nil {
-		return nil, fmt.Errorf("feature gate source: no feature gate definitions found at %s: %w", src.Commit, domain.ErrNotFound)
-	}
 	var files []File
-	for _, path := range chosen.Value.Files {
+	for _, path := range layout.Files {
 		body, err := s.files.ReadFile(ctx, src, path)
 		if errors.Is(err, domain.ErrNotFound) {
 			continue
@@ -169,20 +165,32 @@ func (s *Source) read(ctx context.Context, src domain.ResolvedSource) (*gateSet,
 	return set, nil
 }
 
-// facts は、置き場所の条件にあるファイルが参照先にあるかを調べる。
-func (s *Source) facts(ctx context.Context, src domain.ResolvedSource) (domain.Facts, error) {
+// layout は、参照先に合う最初の置き場所を返す。書いた順に1つずつ調べ、合うものが見つかれば、うしろの置き場所の条件は調べない。
+func (s *Source) layout(ctx context.Context, src domain.ResolvedSource) (Layout, error) {
+	for i := range s.layouts {
+		facts, err := s.facts(ctx, src, s.layouts[i].When)
+		if err != nil {
+			return Layout{}, err
+		}
+		if c := domain.SelectCandidate(s.layouts[i:i+1], facts).Chosen; c != nil {
+			return c.Value, nil
+		}
+	}
+	return Layout{}, fmt.Errorf("feature gate source: no feature gate definitions found at %s: %w", src.Commit, domain.ErrNotFound)
+}
+
+// facts は、conds のファイルが参照先にあるかを調べる。
+func (s *Source) facts(ctx context.Context, src domain.ResolvedSource, conds []domain.Condition) (domain.Facts, error) {
 	var facts domain.Facts
-	for _, l := range s.layouts {
-		for _, c := range l.When {
-			_, err := s.files.ReadFile(ctx, src, strings.TrimPrefix(string(c.Fact), filePrefix))
-			switch {
-			case err == nil:
-				facts.Set(c.Fact, "")
-			case errors.Is(err, domain.ErrNotFound):
-				facts.SetAbsent(c.Fact)
-			default:
-				return domain.Facts{}, err
-			}
+	for _, c := range conds {
+		_, err := s.files.ReadFile(ctx, src, strings.TrimPrefix(string(c.Fact), filePrefix))
+		switch {
+		case err == nil:
+			facts.Set(c.Fact, "")
+		case errors.Is(err, domain.ErrNotFound):
+			facts.SetAbsent(c.Fact)
+		default:
+			return domain.Facts{}, err
 		}
 	}
 	return facts, nil

@@ -3,6 +3,7 @@ package source_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -10,25 +11,34 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 組み込みの置き場所は、kubernetes、etcd の順で、目印のファイルがあることを条件にし、そのファイルを最初に読む。
+// 組み込みの置き場所（layouts.yaml）。参照先にないファイルは黙って飛ばすので、パスの誤字に気づけるよう、すべて比べる。
 func TestLayouts(t *testing.T) {
-	want := []struct {
-		name, first string
-		files       int
-	}{
-		{"kubernetes", "pkg/features/kube_features.go", 8},
-		{"etcd", "server/features/etcd_features.go", 1},
+	present := func(path string) []domain.Condition {
+		return []domain.Condition{{Fact: domain.FactKey("file:" + path), Op: domain.OpPresent}}
 	}
-	got := source.Layouts()
-	if len(got) != len(want) {
-		t.Fatalf("Layouts = %d layouts, want %d", len(got), len(want))
+	want := []source.Layout{
+		{
+			Name:       "kubernetes",
+			Conditions: present("pkg/features/kube_features.go"),
+			Files: []string{
+				"pkg/features/kube_features.go",
+				"staging/src/k8s.io/apiserver/pkg/features/kube_features.go",
+				"staging/src/k8s.io/apiextensions-apiserver/pkg/features/kube_features.go",
+				"staging/src/k8s.io/client-go/features/known_features.go",
+				"staging/src/k8s.io/component-base/logs/api/v1/kube_features.go",
+				"staging/src/k8s.io/component-base/metrics/features/kube_features.go",
+				"staging/src/k8s.io/component-base/zpages/features/kube_features.go",
+				"staging/src/k8s.io/controller-manager/pkg/features/kube_features.go",
+			},
+		},
+		{
+			Name:       "etcd",
+			Conditions: present("server/features/etcd_features.go"),
+			Files:      []string{"server/features/etcd_features.go"},
+		},
 	}
-	for i, w := range want {
-		l := got[i]
-		cond := []domain.Condition{{Fact: domain.FactKey("file:" + w.first), Op: domain.OpPresent}}
-		if l.Name != w.name || !slices.Equal(l.Conditions, cond) || len(l.Files) != w.files || l.Files[0] != w.first {
-			t.Errorf("Layouts[%d] = %+v, want %+v", i, l, w)
-		}
+	if got := source.Layouts(); !reflect.DeepEqual(got, want) {
+		t.Errorf("Layouts =\n%+v\nwant\n%+v", got, want)
 	}
 }
 
