@@ -1,0 +1,88 @@
+//go:build linux
+
+package ebpf_test
+
+import (
+	"context"
+	"io"
+	"maps"
+	"os/exec"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	tracer "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/testtarget"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+// 古い Go でビルドしたプログラムでも、引数、ローカル変数、戻り値を記録できる。
+//
+//	sudo -E env "PATH=$PATH" KAIDOKU_BINFO_GO_VERSIONS=go1.16.15,go1.17.13,go1.18.10 go test -count=1 -run TestOldGoValues ./internal/adapter/tracer/ebpf/
+func TestOldGoValues(t *testing.T) {
+	requireEBPF(t)
+	for _, tc := range testtarget.Toolchains() {
+		t.Run("go="+tc, func(t *testing.T) { oldGoValues(t, testtarget.OldGo(t, tc, runtime.GOARCH)) })
+	}
+}
+
+func oldGoValues(t *testing.T, bin string) {
+	cmd := exec.Command(bin)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	s, err := tracer.NewTracer(tracer.Config{}).Attach(ctx, domain.Process{Component: "oldgo", PID: cmd.Process.Pid, BinaryPath: bin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Detach(context.Background()) })
+	probe := domain.Probe{ID: "entry", Component: "oldgo", Function: "main.sync", Detail: domain.DetailStep}
+	line, ret := probe, probe
+	line.ID, line.File, line.Line = "line", strings.Replace(targetFile, "/target/", "/oldgo/", 1), testtarget.OldGoLine(t)
+	ret.ID, ret.Return = "return", true
+	if err := s.SetProbes(ctx, []domain.Probe{probe, line, ret}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(stdin, "default/web\n"); err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]string{
+		"key": `"default/web"`,
+		"p":   "*main.pod {Name: (string len 3, not read), Replicas: 3}",
+		"obj": "interface {}(*main.pod) *main.pod {Name: (string len 3, not read), Replicas: 5}",
+	}
+	body := map[string]string{"doubled": "6", "total": "17", "err": "nil"}
+	for _, want := range []map[string]string{args, merge(args, body), merge(args, body)} {
+		select {
+		case te := <-s.Events():
+			e := eventOf(t, te)
+			for name, text := range want {
+				if v, ok := value(e, name); !ok || v.Text != text {
+					t.Errorf("event %q: %s = %q (found %v, unreadable %q), want %q", e.Probe, name, v.Text, ok, v.Unreadable, text)
+				}
+			}
+		case <-time.After(contract.WaitTimeout):
+			t.Fatal("no event")
+		}
+	}
+}
+
+func merge(ms ...map[string]string) map[string]string {
+	out := map[string]string{}
+	for _, m := range ms {
+		maps.Copy(out, m)
+	}
+	return out
+}

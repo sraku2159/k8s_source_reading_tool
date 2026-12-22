@@ -96,9 +96,8 @@ type DebugSectionNaming struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// prefix は、.debug_frame などの .debug_ の代わりに付く、名前の頭（例: .zdebug_）。prefix が ID。
 	Prefix string `protobuf:"bytes,1,opt,name=prefix,proto3" json:"prefix,omitempty"`
-	// decode は、中身の読み方の名前。読み方の実装は tracer/ebpf/binfo/sections.go にあり、次のどちらかを選ぶ。
-	//   plain（そのまま読む。SHF_COMPRESSED のセクションは展開する）、
-	//   zlib-header（"ZLIB"、展開した大きさ、zlib の順に書かれた中身を展開する）
+	// decode は、中身の読み方の名前。選べるのは plain だけ。圧縮したセクション（SHF_COMPRESSED のものと、"ZLIB" で始まる .zdebug_ の
+	// もの）は展開する。
 	Decode        string `protobuf:"bytes,2,opt,name=decode,proto3" json:"decode,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

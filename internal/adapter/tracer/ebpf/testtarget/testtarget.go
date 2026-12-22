@@ -82,6 +82,31 @@ func Binary(t testing.TB, b Build) string {
 	return out
 }
 
+// OldGo は、testdata/oldgo を、Go のバージョン toolchain（空ならテストを動かしている Go）と CPU の種類 arch の -N -l でビルドした
+// バイナリのパスを返す。古い Go でもビルドできる書き方だけのプログラムで、標準入力の1行ごとに main.sync を1回呼ぶ。
+func OldGo(t testing.TB, toolchain, arch string) string {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "oldgo")
+	cmd := exec.Command("go", "build", "-gcflags=all=-N -l", "-o", out, ".")
+	cmd.Dir = oldGoSource()
+	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+arch)
+	if toolchain != "" {
+		cmd.Env = append(cmd.Env, "GOTOOLCHAIN="+toolchain)
+	}
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build oldgo with %q for %s: %v\n%s", toolchain, arch, err, o)
+	}
+	return out
+}
+
+func oldGoSource() string { return filepath.Join(filepath.Dir(Source()), "oldgo") }
+
+// OldGoLine は testdata/oldgo/main.go の「probe:oldgo」の行（引数、戻り値、ローカル変数に値が入ったあとの行）。
+func OldGoLine(t testing.TB) int {
+	t.Helper()
+	return lineOf(t, oldGoSource(), "// probe:oldgo")
+}
+
 // Toolchains は、テストを動かしている Go（空の文字列）と、KAIDOKU_BINFO_GO_VERSIONS に挙げた版。
 func Toolchains() []string {
 	out := []string{""}
@@ -111,7 +136,13 @@ func FirstLine(t testing.TB) int { return Line(t, "// probe:first") }
 // Line は testdata/target/main.go で marker を含む最初の行の番号。
 func Line(t testing.TB, marker string) int {
 	t.Helper()
-	f, err := os.Open(filepath.Join(Source(), "main.go"))
+	return lineOf(t, Source(), marker)
+}
+
+// lineOf は、ディレクトリ dir の main.go で marker を含む最初の行の番号。
+func lineOf(t testing.TB, dir, marker string) int {
+	t.Helper()
+	f, err := os.Open(filepath.Join(dir, "main.go"))
 	if err != nil {
 		t.Fatal(err)
 	}

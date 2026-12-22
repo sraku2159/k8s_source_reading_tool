@@ -162,7 +162,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 | 違い | 場所 | 形 | 外の定義に出せるか |
 |---|---|---|---|
 | ビルドの Go を読むファイル | `internal/core/domain/source.go` の `goVersionFiles` | Go の表（パスと読み方の関数） | 出せる。パスと、読み方の名前（`plain`・`gomod`・`cross-image-tag`）にする |
-| DWARF の節の名前 | `internal/adapter/tracer/ebpf/binfo/sections.go` の `sectionAliases` | Go の表（接頭辞と展開の関数） | `binary.yaml` に出した（#833）。展開（zlib の .zdebug_）はコードの実装を名前で選ぶ |
+| DWARF の節の名前 | `internal/adapter/tracer/ebpf/binfo/sections.go` の `sectionAliases` | Go の表（接頭辞と展開の関数） | `binary.yaml` に出した（#833）。圧縮したセクションの展開は、標準ライブラリの `debug/elf` がする（#877） |
 | runtime の型の名前（`internal/abi.Type` と `runtime._type` など） | `internal/adapter/tracer/ebpf/expr/compile.go`、`values.go` の `runtimeField` | Go のコードの中の候補 | `binary.yaml` に出した（#833。型と項目の名前の候補の表） |
 | goroutine を指すレジスタ | `internal/adapter/tracer/ebpf/binfo/binfo.go` の `GReg` | Go のコード | `binary.yaml` に出した（#833。アーキテクチャと Go のバージョンの条件ごとのレジスタ）。TLS から読む方法はコードの実装 |
 | Delve のバージョンと追える Go | `internal/adapter/delve/version.go` の `delveVersions` | Go の表 | 出せる。待ち受け方（下）も同じ項目に持つ |
@@ -197,7 +197,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 
 ### データで書けず、コードの実装を名前で選ぶもの
 
-- 中身の読み方: `.zdebug_` の展開、`go.mod` の go と toolchain の比べ方、イメージのタグからの Go のバージョン、feature gate の複合リテラル、CHANGELOG の見出し。
+- 中身の読み方: `go.mod` の go と toolchain の比べ方、イメージのタグからの Go のバージョン、feature gate の複合リテラル、CHANGELOG の見出し。
 - 動かし方: GOPATH の形のビルド（etcd 3.3 以前、Kubernetes v1.0 など）、gopls の GOPATH モード、Delve の TCP と Unix ソケット、goroutine の番号を TLS から読む方法。
 - 送信: discovery のない API（v1.0）、v1beta1 の形（v0.2）での送信と表示。
 - 保存: etcd v2 の API で保存するクラスタ（v1.2 以前）の観測の関連付け（どの値で etcd v2 の書き込みと kube-apiserver の処理を結ぶか）。観測の定義そのものはデータ。
