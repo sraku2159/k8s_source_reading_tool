@@ -63,20 +63,31 @@ func TestStartRecordsTheVersionsThatWriteToTheData(t *testing.T) {
 	}
 }
 
-// バージョンを残せないときは、起動し直さずに誤りを返す。前のプロセスは動いたまま、記録の対象に残る。
-func TestRebuildKeepsTheProcessWhenTheVersionCannotBeRecorded(t *testing.T) {
+// バージョンを残せないときは、起動し直さずに誤りを返す（バージョンを残すのは、起動の前）。前のプロセスは動いた
+// ままだが、Sources は新しいビルドのソースを返すので、追跡の対象からは外す。
+func TestRebuildDoesNotRestartWhenTheVersionCannotBeRecorded(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)
 	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	before := h.cluster.Targets()
+	// 偽の実行環境の Start は、動いていれば、動いているプロセスを返す。
+	const apiserver = domain.ComponentName("kube-apiserver")
+	before, err := h.runtime.Start(ctx, apiserver)
+	if err != nil {
+		t.Fatalf("running process: %v", err)
+	}
 	h.versions.err = errors.New("disk full")
-	if _, err := h.cluster.Rebuild(ctx, "kube-apiserver", domain.Settings{}); !errors.Is(err, h.versions.err) {
+	if _, err := h.cluster.Rebuild(ctx, apiserver, domain.Settings{}); !errors.Is(err, h.versions.err) {
 		t.Errorf("Rebuild: got %v, want %v", err, h.versions.err)
 	}
-	if after := h.cluster.Targets(); !slices.Equal(after, before) {
-		t.Errorf("Targets: got %+v, want %+v", after, before)
-	}
 	h.expectAll(ctx, domain.StateRunning)
+	if after, err := h.runtime.Start(ctx, apiserver); err != nil || after.PID != before.PID {
+		t.Errorf("process after the failed record: got %+v, %v, want PID %d", after, err, before.PID)
+	}
+	for _, target := range h.cluster.Targets() {
+		if target.Process.Component == apiserver {
+			t.Errorf("Targets still has %+v, want it removed", target)
+		}
+	}
 }

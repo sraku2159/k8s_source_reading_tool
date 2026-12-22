@@ -623,13 +623,10 @@ func (c *Cluster) RestartFailed(ctx context.Context, name domain.ComponentName) 
 // 消す（動いている前のプロセスは Lease を更新し続けるので、止める前に消しても作り直される）。
 func (c *Cluster) restart(ctx context.Context, def domain.ComponentDefinition) (domain.Process, error) {
 	return stepValue(ctx, c, StepStart, string(def.Name), func() (domain.Process, error) {
-		// ここで失敗したら前のプロセスは動いたままなので、追跡の対象から外さない。
-		if err := c.recordDataWriter(ctx, def); err != nil {
-			return domain.Process{}, err
-		}
 		p, err := c.restartProcess(ctx, def)
 		if err != nil {
-			// 再起動に失敗したら、前のプロセスが止まったかどうか分からない。追跡の対象からは外す。
+			// 再起動に失敗したら、前のプロセスが止まったかどうか分からない。追跡の対象からは外す。前のプロセスが
+			// 動いていても、Sources はもう新しいビルドのソースを返すので、組にすると違うソースで追跡してしまう。
 			c.clearStarted(def.Name)
 			return domain.Process{}, err
 		}
@@ -657,6 +654,9 @@ func (c *Cluster) recordDataWriter(ctx context.Context, def domain.ComponentDefi
 }
 
 func (c *Cluster) restartProcess(ctx context.Context, def domain.ComponentDefinition) (domain.Process, error) {
+	if err := c.recordDataWriter(ctx, def); err != nil {
+		return domain.Process{}, err
+	}
 	if !c.removesLease(def) {
 		return c.processes.Restart(ctx, def.Name)
 	}
