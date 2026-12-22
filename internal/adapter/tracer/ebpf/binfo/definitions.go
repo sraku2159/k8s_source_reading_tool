@@ -67,7 +67,7 @@ func builtinDefinitions() definitions {
 // loadDefinitions は、BinaryCatalog を YAML か JSON（protojson）で書いたファイルの中身を、確かめて definitions に直す。
 func loadDefinitions(b []byte) (definitions, error) {
 	var c catalogv1.BinaryCatalog
-	if err := catalogpb.UnmarshalYAML(b, &c); err != nil {
+	if err := catalogpb.Unmarshal(b, &c); err != nil {
 		return definitions{}, err
 	}
 	sections, err := sectionNamings(c.GetDebugSections())
