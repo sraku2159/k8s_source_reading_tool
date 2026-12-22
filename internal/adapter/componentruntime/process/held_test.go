@@ -3,9 +3,18 @@
 package process_test
 
 import (
+	"bufio"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -109,5 +118,88 @@ func TestHeldProcessRunsAfterTheLimit(t *testing.T) {
 	waitLog("started before the attachments were ready")
 	if st, err := r.State(ctx, good); err != nil || st != domain.StateRunning {
 		t.Errorf("state = %q, %v, want %q", st, err, domain.StateRunning)
+	}
+}
+
+// waitingSource は、gate のファイルができるまで準備をしない componentSource を返す。Yama の ptrace_scope が 1 のマシン（GitHub の
+// ランナーなど）でも、祖先でないデバッガの役が取り付けられるようにしてから待つ（PR_SET_PTRACER_ANY）。本番のコンテナでは
+// CAP_SYS_PTRACE で取り付けるので要らない。Yama がなければ EINVAL になるが、そのときは何もしなくてよい。
+func waitingSource(gate string) string {
+	src := strings.Replace(componentSource, `"syscall"`, "\"syscall\"\n\t\"time\"", 1)
+	return strings.Replace(src, "func main() {\n", fmt.Sprintf(`func main() {
+	syscall.RawSyscall(syscall.SYS_PRCTL, 0x59616d61, ^uintptr(0), 0)
+	fmt.Println("waiting for the gate")
+	for {
+		if _, err := os.Stat(%q); err == nil {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+`, gate), 1)
+}
+
+// デバッガが止めているあいだは、準備の確認の上限（ReadyTimeout）に数えない。
+func TestReadyTimeoutExcludesTimeStoppedByADebugger(t *testing.T) {
+	const timeout = 2 * time.Second
+	gate := filepath.Join(t.TempDir(), "gate")
+	r := runtimeOf(t, waitingSource(gate), process.Config{ReadyTimeout: timeout})
+	ctx := testContext(t)
+	logs, err := r.Logs(ctx, good, domain.LogRun)
+	must(t, err, "Logs")
+	p, err := r.StartHeld(ctx, good)
+	must(t, err, "StartHeld")
+	released := make(chan error, 1)
+	go func() { released <- r.Release(ctx, good) }()
+	for l := range logs {
+		if l.Text == "waiting for the gate" {
+			break
+		}
+	}
+
+	// 親が自分で ptrace を付けると、止まったことを Runtime の Wait が終わりと取り違えるので、Delve と同じく別のプロセスで付ける。
+	debugger := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestDebuggerProcess$")
+	debugger.Env = append(os.Environ(), "KAIDOKU_DEBUG_PID="+strconv.Itoa(p.PID), "KAIDOKU_DEBUG_FOR="+(timeout+500*time.Millisecond).String())
+	out, err := debugger.StdoutPipe()
+	must(t, err, "StdoutPipe")
+	must(t, debugger.Start(), "start the debugger")
+	if line, err := bufio.NewReader(out).ReadString('\n'); err != nil || line != "stopped\n" {
+		t.Fatalf("the debugger said %q, %v", line, err)
+	}
+	must(t, os.WriteFile(gate, nil, 0o600), "open the gate")
+	must(t, <-released, "Release while a debugger stops the process")
+	must(t, debugger.Wait(), "debugger")
+}
+
+// TestDebuggerProcess は、テストではなく、上のテストが別のプロセスとして動かすデバッガの役。
+func TestDebuggerProcess(t *testing.T) {
+	pid, err := strconv.Atoi(os.Getenv("KAIDOKU_DEBUG_PID"))
+	if err != nil {
+		t.Skip("runs only as the debugger of another test")
+	}
+	d, err := time.ParseDuration(os.Getenv("KAIDOKU_DEBUG_FOR"))
+	must(t, err, "KAIDOKU_DEBUG_FOR")
+	runtime.LockOSThread() // ptrace の要求は、取り付けたスレッドからしか出せない
+	defer runtime.UnlockOSThread()
+	threads := map[int]bool{}
+	for added := true; added; { // 止めるあいだに増えたスレッドも止める
+		added = false
+		tasks, err := os.ReadDir(fmt.Sprintf("/proc/%d/task", pid))
+		must(t, err, "list the threads")
+		for _, task := range tasks {
+			tid, err := strconv.Atoi(task.Name())
+			must(t, err, "thread ID")
+			if threads[tid] {
+				continue
+			}
+			must(t, unix.PtraceAttach(tid), "attach")
+			_, err = unix.Wait4(tid, nil, unix.WALL, nil)
+			must(t, err, "wait")
+			threads[tid], added = true, true
+		}
+	}
+	fmt.Println("stopped")
+	time.Sleep(d)
+	for tid := range threads {
+		must(t, unix.PtraceDetach(tid), "detach")
 	}
 }

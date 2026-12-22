@@ -2,7 +2,9 @@ package usecasetest_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -369,4 +371,259 @@ func TestTracingErrors(t *testing.T) {
 	if _, ok := tracing.Current(); ok {
 		t.Error("Current reports a recording after a failed Start")
 	}
+}
+
+// TestTracingStarting は、記録の途中なら、動き出す前のプロセスに追跡を取り付け、あとで Restarted が同じプロセスを伝えても
+// 二重に取り付けないことと、記録していなければ何もしないことを確かめる（#822）。
+func TestTracingStarting(t *testing.T) {
+	ctx := testContext(t)
+	restarted := domain.Process{Component: kcm, PID: 101, BinaryPath: kcmProcess.BinaryPath}
+	fake := tracerfake.New(kcmProcess, restarted)
+	s := newTracing(t, fake, fake, time.Hour, time.Hour)
+	mark := domain.RestartMark{Component: kcm, At: deploymentHeader.StartedAt.Add(time.Second), Reason: domain.RestartLeaderLost}
+	target := usecase.Target{Process: restarted, Source: deploymentHeader.Source}
+	again := usecase.Launch{Target: target, Again: true}
+	if err := s.tracing.Starting(ctx, again); err != nil {
+		t.Fatalf("Starting while not recording = %v", err)
+	}
+	id, err := s.tracing.Start(ctx, deploymentHeader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// ビルドし直したプロセスは、見出しの参照先や設定値と合わないので取り付けない。
+	if err := s.tracing.Starting(ctx, usecase.Launch{Target: target}); err != nil {
+		t.Fatalf("Starting a rebuilt process = %v", err)
+	}
+	fake.Run(restarted, workqueueAdd("default/rebuilt"))
+	if err := s.tracing.Starting(ctx, again); err != nil {
+		t.Fatalf("Starting = %v", err)
+	}
+	fake.Run(restarted, workqueueAdd("default/web"))
+	waitSteps(t, s.store, id, 1)
+	if err := s.tracing.Restarted(ctx, target, mark); err != nil {
+		t.Fatalf("Restarted = %v", err)
+	}
+	fake.Run(restarted, workqueueAdd("default/web"))
+	tr, err := s.tracing.Stop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tr.Steps) != 2 || len(tr.Restarts) != 1 {
+		t.Errorf("trace = %d steps, restarts %+v, want each of the 2 calls once and the mark", len(tr.Steps), tr.Restarts)
+	}
+	if err := s.tracing.Starting(ctx, again); err != nil {
+		t.Errorf("Starting after Stop = %v", err)
+	}
+}
+
+// TestRecordStart は、起動の操作を最初から記録し、最初のコンポーネントを動かす前に始め、続くコンポーネントにも動かす前に
+// 取り付けて、操作が終わったら（失敗でも）記録を終えて、操作の誤りをそのまま返すことを確かめる（#823）。
+func TestRecordStart(t *testing.T) {
+	ctx := testContext(t)
+	second := domain.Process{Component: kcm, PID: 101, BinaryPath: kcmProcess.BinaryPath}
+	unobserved := domain.Process{Component: "no-probes", PID: 102, BinaryPath: kcmProcess.BinaryPath}
+	fake := tracerfake.New(kcmProcess, second, unobserved)
+	s := newTracing(t, fake, fake, time.Millisecond, time.Millisecond)
+	target := func(p domain.Process) usecase.Launch {
+		return usecase.Launch{Target: usecase.Target{Process: p, Source: deploymentHeader.Source}}
+	}
+	plan := func() (domain.TraceHeader, []usecase.Target) {
+		return domain.TraceHeader{Source: deploymentHeader.Source}, []usecase.Target{target(kcmProcess).Target}
+	}
+	failed := errors.New("a component exited at once")
+	err := s.tracing.RecordStart(ctx, plan, func(ctx context.Context) error {
+		// ソースの取得とビルドのあいだに、ほかの記録を始めさせない。
+		if _, err := s.tracing.Start(ctx, deploymentHeader); !errors.Is(err, domain.ErrAlreadyExists) {
+			t.Errorf("Start before the first component starts = %v, want ErrAlreadyExists", err)
+		}
+		if err := s.tracing.Starting(ctx, target(unobserved)); err != nil {
+			t.Errorf("Starting(%v) = %v", unobserved, err)
+		}
+		if id, ok := s.tracing.Current(); ok {
+			t.Errorf("recording %s before a component with probes started", id)
+		}
+		for _, p := range []domain.Process{kcmProcess, second} {
+			if err := s.tracing.Starting(ctx, target(p)); err != nil {
+				t.Errorf("Starting(%v) = %v", p, err)
+			}
+			fake.Run(p, workqueueAdd("default/web"))
+		}
+		id, ok := s.tracing.Current()
+		if !ok {
+			t.Fatal("not recording after a component started")
+		}
+		waitSteps(t, s.store, id, 2)
+		if err := s.tracing.RecordStart(ctx, plan, func(context.Context) error {
+			t.Error("the second start ran")
+			return nil
+		}); !errors.Is(err, domain.ErrAlreadyExists) {
+			t.Errorf("RecordStart while recording = %v, want ErrAlreadyExists", err)
+		}
+		return failed
+	})
+	if !errors.Is(err, failed) {
+		t.Errorf("RecordStart = %v, want the error of run", err)
+	}
+	r := s.waitStopped(t)
+	if r.Reason != usecase.StopRequested || r.Err != nil || len(r.Trace.Steps) != 2 {
+		t.Errorf("OnStop = %+v, want requested with 2 steps", r)
+	}
+	if id, ok := s.tracing.Current(); ok {
+		t.Errorf("still recording %s after the start ended", id)
+	}
+	if err := s.tracing.Starting(ctx, target(second)); err != nil {
+		t.Errorf("Starting after the start = %v", err)
+	}
+	if id, ok := s.tracing.Current(); ok {
+		t.Errorf("recording %s though no start is being recorded", id)
+	}
+}
+
+// TestRecordStartStoppedByHand は、起動の途中で記録を終えたら、続くコンポーネントで記録を始め直さず、起動は続くことを
+// 確かめる。記録の途中のとき（別の記録）は、起動せずに断る。
+func TestRecordStartStoppedByHand(t *testing.T) {
+	ctx := testContext(t)
+	fake := tracerfake.New(kcmProcess)
+	s := newTracing(t, fake, fake, time.Hour, time.Hour)
+	target := usecase.Launch{Target: usecase.Target{Process: kcmProcess, Source: deploymentHeader.Source}}
+	plan := func() (domain.TraceHeader, []usecase.Target) { return domain.TraceHeader{}, nil }
+	if err := s.tracing.RecordStart(ctx, plan, func(ctx context.Context) error {
+		if err := s.tracing.Starting(ctx, target); err != nil {
+			return err
+		}
+		if _, err := s.tracing.Stop(ctx); err != nil {
+			return err
+		}
+		if err := s.tracing.Starting(ctx, target); err != nil {
+			return err
+		}
+		if id, ok := s.tracing.Current(); ok {
+			t.Errorf("recording %s again after Stop", id)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("RecordStart = %v", err)
+	}
+
+	if _, err := s.tracing.Start(ctx, deploymentHeader); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.tracing.RecordStart(ctx, plan, func(context.Context) error {
+		t.Error("the start ran while another trace is being recorded")
+		return nil
+	}); !errors.Is(err, domain.ErrAlreadyExists) {
+		t.Errorf("RecordStart while recording = %v, want ErrAlreadyExists", err)
+	}
+	if _, err := s.tracing.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// brokenTracer は、broken のプロセスへの取り付けに失敗する Tracer。
+type brokenTracer struct {
+	port.Tracer
+	broken domain.Process
+}
+
+func (b brokenTracer) Attach(ctx context.Context, p domain.Process) (port.TraceSession, error) {
+	if p == b.broken {
+		return nil, errors.New("attach is broken")
+	}
+	return b.Tracer.Attach(ctx, p)
+}
+
+// TestRecordStartTellsWhatIsMissing は、起動の記録が、すべてのコンポーネントの置けなかった定義を見出しに書くことと、
+// 記録できなかったときに、起動は失敗にせず、手順の失敗として知らせることを確かめる。最初のコンポーネントで始められなければ、
+// 途中のコンポーネントから始めない。
+func TestRecordStartTellsWhatIsMissing(t *testing.T) {
+	ctx := testContext(t)
+	second := domain.Process{Component: "second", PID: 101, BinaryPath: kcmProcess.BinaryPath}
+	launch := func(p domain.Process) usecase.Launch {
+		return usecase.Launch{Target: usecase.Target{Process: p, Source: deploymentHeader.Source}}
+	}
+	secondProbe := domain.Probe{ID: "second-main", Component: second.Component, Function: fnLeaseRenew, Detail: domain.DetailStep, StepKind: "main"}
+	unplaced := domain.UnplacedProbe{Probe: domain.Probe{ID: "second-line", Component: second.Component, Function: fnLeaseRenew, Detail: domain.DetailStep, StepKind: "line"}, Point: domain.ProbeEntry, Reason: domain.UnplacedFunctionMissing}
+	cases := []struct {
+		name   string
+		broken domain.Process
+		probes []domain.Probe
+		// wantFailed は、手順 record の失敗の対象。wantTrace は、トレースが残るか。
+		wantFailed []string
+		wantTrace  bool
+	}{
+		{name: "all recorded", probes: append([]domain.Probe{secondProbe}, kcmProbes...), wantTrace: true},
+		{name: "first cannot be attached", broken: kcmProcess, probes: append([]domain.Probe{secondProbe}, kcmProbes...), wantFailed: []string{string(kcm)}},
+		{name: "second cannot be attached", broken: second, probes: append([]domain.Probe{secondProbe}, kcmProbes...), wantFailed: []string{"second"}, wantTrace: true},
+		{name: "no probes", wantFailed: []string{""}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			events := &recordedEvents{}
+			stopped := make(chan usecase.StopResult, 1)
+			tracing, err := usecase.NewTracing(usecase.TracingConfig{
+				Recorder: newRecorder(t, usecase.RecorderConfig{
+					Tracer: brokenTracer{Tracer: tracerfake.New(kcmProcess, second), broken: c.broken},
+					Probes: probefake.New(c.probes...).WithUnplaced(unplaced),
+					Rules:  builtinRules(t), Store: storefake.New(), Events: events,
+				}),
+				Targets: fixedTargets{}, OnStop: func(r usecase.StopResult) { stopped <- r },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan := func() (domain.TraceHeader, []usecase.Target) {
+				return domain.TraceHeader{Source: deploymentHeader.Source}, []usecase.Target{launch(kcmProcess).Target, launch(second).Target}
+			}
+			if err := tracing.RecordStart(ctx, plan, func(ctx context.Context) error {
+				for _, p := range []domain.Process{kcmProcess, second} {
+					if err := tracing.Starting(ctx, launch(p)); (err != nil) != (p == c.broken) {
+						t.Errorf("Starting(%s) = %v", p.Component, err)
+					}
+				}
+				return nil
+			}); err != nil {
+				t.Errorf("RecordStart = %v, want no error because the start itself succeeded", err)
+			}
+			if got := events.failedRecords(); !slices.Equal(got, c.wantFailed) {
+				t.Errorf("failed records = %q, want %q", got, c.wantFailed)
+			}
+			select {
+			case r := <-stopped:
+				if !c.wantTrace || len(r.Trace.Header.Unplaced[second.Component]) != 1 {
+					t.Errorf("trace with unplaced %v, want a trace: %v, with the unplaced probe of the second component", r.Trace.Header.Unplaced, c.wantTrace)
+				}
+			case <-time.After(100 * time.Millisecond):
+				if c.wantTrace {
+					t.Error("no trace was recorded")
+				}
+			}
+		})
+	}
+}
+
+// recordedEvents は、配信されたイベントを覚える port.EventPublisher。
+type recordedEvents struct {
+	mu     sync.Mutex
+	events []domain.UIEvent
+}
+
+func (r *recordedEvents) Publish(_ context.Context, kind domain.UIEventKind, data []byte) (domain.UIEventID, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	id := domain.UIEventID(len(r.events) + 1)
+	r.events = append(r.events, domain.UIEvent{ID: id, Kind: kind, Data: data})
+	return id, nil
+}
+
+func (r *recordedEvents) failedRecords() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for _, e := range r.events {
+		var p usecase.ProgressEvent
+		if e.Kind == domain.UIEventClusterProgress && json.Unmarshal(e.Data, &p) == nil && p.Step == usecase.StepRecord && p.Status == usecase.StatusFailed {
+			out = append(out, p.Target)
+		}
+	}
+	return out
 }

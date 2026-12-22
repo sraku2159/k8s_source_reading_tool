@@ -20,6 +20,9 @@ type Recording interface {
 	Start(ctx context.Context, object domain.SubmittedObject) (domain.TraceID, error)
 	// Stop は記録を終えて、完了したトレースの ID を返す。記録していなければ domain.ErrNotFound を返す。
 	Stop(ctx context.Context) (domain.TraceID, error)
+	// RecordStart は、クラスタを起動する操作 run を、最初のコンポーネントを動かす前から、run が終わるまで記録する。run の
+	// 誤りをそのまま返す。記録の途中なら、run を呼ばずに domain.ErrAlreadyExists を返す。
+	RecordStart(ctx context.Context, run func(context.Context) error) error
 	// Current は記録の途中のトレースの ID を返す。
 	Current() (domain.TraceID, bool)
 }
