@@ -1,6 +1,6 @@
 {
   "format": "kaidoku-dev/trace",
-  "version": 6,
+  "version": 7,
   "id": "20261206T100000.000Z-000000000000",
   "createdAt": "2026-12-06T10:00:00Z",
   "header": {
@@ -59,6 +59,24 @@
             ]
           }
         ]
+      }
+    },
+    "sources": {
+      "kube-apiserver": {
+        "spec": {
+          "location": "https://github.com/kubernetes/kubernetes",
+          "ref": "v1.36.0"
+        },
+        "commit": "c0ffee",
+        "remoteUrl": "https://github.com/kubernetes/kubernetes"
+      },
+      "kube-controller-manager": {
+        "spec": {
+          "location": "https://github.com/kubernetes/kubernetes",
+          "ref": "v1.35.0"
+        },
+        "commit": "decade",
+        "remoteUrl": "https://github.com/kubernetes/kubernetes"
       }
     }
   }

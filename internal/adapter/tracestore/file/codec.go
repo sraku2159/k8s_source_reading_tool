@@ -108,6 +108,9 @@ var codecs = map[int]codec{
 	5: withLosses(protoCodec),
 	// 版 6 は、Header に置けなかった定義（unplaced、#786）を足した。読み方は版 5 と同じ（版 5 のトレースは unplaced を持たない）。
 	6: withLosses(protoCodec),
+	// バージョン 7 は、Header にコンポーネントごとの参照先（sources、#839）を足した。読み方は 6 と同じ（6 までのトレースは
+	// sources を持たない）。
+	7: withLosses(protoCodec),
 }
 
 // withLosses は、c に losses.jsonl の読み方を足した写しを返す。

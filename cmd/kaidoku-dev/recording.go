@@ -147,7 +147,7 @@ func (r overheadRecording) Stop(ctx context.Context) (domain.Trace, error) {
 	return r.tracing.Stop(ctx)
 }
 
-// traceHeader は、トレースの見出しを作る。参照先は、追跡するプロセスのうち最も多くが使う参照先（同じ数なら起動の
+// traceHeader は、トレースの見出しを作る。Sources には、コンポーネントごとの参照先をすべて入れる。代表の参照先は、追跡するプロセスのうち最も多くが使う参照先（同じ数なら起動の
 // 順で先のもの）。etcd と Kubernetes のように参照先が分かれても、トレースの一覧で絞るのは Kubernetes のコミットなので。
 // 設定値は、デフォルトから変えたコンポーネントの分だけ入れる。書き換えの版は、版を重ねてビルドしたコンポーネントの
 // 分だけ入れる。送信した時刻は Tracing が埋める。
@@ -156,6 +156,10 @@ func traceHeader(object domain.SubmittedObject, targets []usecase.Target, settin
 	counts := map[domain.ResolvedSource]int{}
 	for _, t := range targets {
 		counts[t.Source]++
+		if h.Sources == nil {
+			h.Sources = make(map[domain.ComponentName]domain.ResolvedSource, len(targets))
+		}
+		h.Sources[t.Process.Component] = t.Source
 	}
 	most := 0
 	for _, t := range targets {
