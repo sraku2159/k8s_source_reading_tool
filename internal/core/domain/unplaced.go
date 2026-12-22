@@ -1,6 +1,6 @@
 package domain
 
-// UnplacedReason は、観測する箇所の定義を参照先のソースに置けなかった理由（#786）。バージョンによっては、関数や
+// UnplacedReason は、観測する箇所の定義を参照先のソースに置けなかったか、追跡の方式が断った理由（#786）。バージョンによっては、関数や
 // 処理そのものがない（消えた、名前が変わった、書き直された）。そのときは近い行や別の関数に付けず、理由と一緒に
 // 置けなかったことを知らせる。
 type UnplacedReason string
@@ -39,7 +39,8 @@ func (r UnplacedReason) Known() bool {
 }
 
 // UnplacedProbe は、参照先のソースに置けなかった観測する箇所の定義と、その理由。条件が読む runtime.curg の項目が、ビルドした
-// バイナリにないので使わない定義（FitProbes）も、UnplacedVariableMissing として表す。
+// バイナリにないので使わない定義（FitProbes）も UnplacedVariableMissing として、追跡の方式が断った定義も UnplacedRejected
+// として表す。
 type UnplacedProbe struct {
 	// Probe は置けなかった定義。行の定義は、行が決まらないので Line が 0。
 	Probe Probe

@@ -184,17 +184,18 @@ func (r *Recorder) withUnobserved(ctx context.Context, header domain.TraceHeader
 			continue
 		}
 		seen[c] = true
-		us, err := r.probes.UnplacedFor(ctx, c, t.Source)
-		if err != nil {
-			r.onError(fmt.Errorf("unplaced probes for %s: %w", c, err))
-		}
 		f, ok := fitted[c]
 		if !ok {
+			var err error
 			if f, err = r.fit(ctx, t); err != nil {
 				r.onError(err)
 			}
 		}
-		if us = slices.Concat(us, f.Unplaced); len(us) > 0 {
+		us, err := r.unobserved(ctx, t, f)
+		if err != nil {
+			r.onError(err)
+		}
+		if len(us) > 0 {
 			unplaced[c] = us
 		}
 		if len(f.Missing) > 0 {
@@ -209,6 +210,16 @@ func (r *Recorder) withUnobserved(ctx context.Context, header domain.TraceHeader
 		header.MissingValues = missing
 	}
 	return header
+}
+
+// unobserved は、t のコンポーネントの観測しない定義を、参照先のソースに置けなかったもの、f で外したものの順に返す。前のものを
+// 引けなくても、後のものは誤りと一緒に返す。
+func (r *Recorder) unobserved(ctx context.Context, t Target, f domain.FittedProbes) ([]domain.UnplacedProbe, error) {
+	us, err := r.probes.UnplacedFor(ctx, t.Process.Component, t.Source)
+	if err != nil {
+		return f.Unplaced, fmt.Errorf("unplaced probes for %s: %w", t.Process.Component, err)
+	}
+	return slices.Concat(us, f.Unplaced), nil
 }
 
 // withDetailedFunctions は、probes のうち、component の詳しく記録する関数の中を観測する定義の Detail を
@@ -260,8 +271,8 @@ type Recording struct {
 	// unread は、コンポーネントごとの、最後に観測する箇所を置いたときに外した値と定義（unreadParts の文）。Reload は、これに
 	// ないものだけを誤りで知らせる。
 	unread map[domain.ComponentName][]string
-	// declared は、トレースの見出しに書いた、観測しない定義。unplaced は、記録を始めたあとの Attach か Reload で最後に外した定義で、
-	// declared にないものを、完了するときにトレースに入れる（TraceResult.Unplaced）。
+	// declared は、トレースの見出しに書いた、観測しない定義。unplaced は、記録を始めたあとの Attach か Reload で最後に置いたときの、
+	// 観測しない定義で、declared から変わったコンポーネントの分を、完了するときにトレースに入れる（TraceResult.Unplaced）。
 	declared, unplaced map[domain.ComponentName][]domain.UnplacedProbe
 	// readers は、イベントを読み終えていない追跡のセッションの数。
 	readers int
@@ -452,7 +463,7 @@ func (rec *Recording) attach(ctx context.Context, t Target) (unread []string, er
 	}
 	probes := fitted.Probes
 	if len(probes) == 0 {
-		return nil, nil
+		return rec.settle(ctx, t, fitted), nil
 	}
 	if rec.isClosed() {
 		return nil, rec.finished()
@@ -470,14 +481,13 @@ func (rec *Recording) attach(ctx context.Context, t Target) (unread []string, er
 	if fitted, err = setProbes(ctx, s, fitted); err != nil {
 		return nil, detach(fmt.Errorf("set probes for %s: %w", t.Process.Component, err))
 	}
+	unread = rec.settle(ctx, t, fitted)
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
 	if rec.closed {
 		return nil, detach(rec.finished())
 	}
 	rec.setKindsLocked(t.Process.Component, probes)
-	unread = rec.newUnreadLocked(t.Process.Component, fitted)
-	rec.unplaced[t.Process.Component] = fitted.Unplaced
 	rec.addLocked(s, t)
 	select {
 	case rec.attached <- struct{}{}:
@@ -536,10 +546,7 @@ func (rec *Recording) reload(ctx context.Context, t Target) error {
 	if fitted, err = setProbes(ctx, b.s, fitted); err != nil {
 		return fmt.Errorf("set probes for %s (pid %d): %w", t.Process.Component, t.Process.PID, err)
 	}
-	rec.mu.Lock()
-	defer rec.mu.Unlock()
-	rec.unplaced[t.Process.Component] = fitted.Unplaced
-	return unreadError(t.Process.Component, rec.newUnreadLocked(t.Process.Component, fitted))
+	return unreadError(t.Process.Component, rec.settle(ctx, t, fitted))
 }
 
 // unreadError は、component で新しく外した値と定義 unread の誤りを返す。なければ nil。
@@ -548,6 +555,21 @@ func unreadError(component domain.ComponentName, unread []string) error {
 		return nil
 	}
 	return fmt.Errorf("%s: %s: %w", component, strings.Join(unread, "; "), domain.ErrInvalidArgument)
+}
+
+// settle は、記録を始めたあとに t の定義を置いた結果 f の、観測しない定義を覚える（unplaced）。外した値と定義のうち、同じ
+// コンポーネントで前に覚えたものにない分の説明を返す。
+func (rec *Recording) settle(ctx context.Context, t Target, f domain.FittedProbes) []string {
+	us, err := rec.r.unobserved(ctx, t, f)
+	if err != nil {
+		rec.r.onError(err)
+	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if err == nil {
+		rec.unplaced[t.Process.Component] = us
+	}
+	return rec.newUnreadLocked(t.Process.Component, f)
 }
 
 // newUnreadLocked は、component の定義を直した結果 f で外した値と定義を覚え、前に覚えたものにない分を返す。rec.mu を
@@ -580,22 +602,21 @@ func unreadOf(fitted map[domain.ComponentName]domain.FittedProbes) string {
 	return strings.Join(parts, "; ")
 }
 
-// laterUnplaced は、unplaced のうち、同じ理由で declared にあるものを除いて返す。残らなければ nil。純粋な関数。
-func laterUnplaced(declared, unplaced map[domain.ComponentName][]domain.UnplacedProbe) map[domain.ComponentName][]domain.UnplacedProbe {
+// changedUnplaced は、unplaced のうち、declared と違うコンポーネントの分を返す。外した定義がなくなったコンポーネントは空で入れる
+// （途中で直したことが分かるように）。違うものがなければ nil。純粋な関数。
+func changedUnplaced(declared, unplaced map[domain.ComponentName][]domain.UnplacedProbe) map[domain.ComponentName][]domain.UnplacedProbe {
+	same := func(a, b domain.UnplacedProbe) bool {
+		return a.Probe.ID == b.Probe.ID && a.Reason == b.Reason && a.Detail == b.Detail && slices.Equal(a.Lines, b.Lines) && slices.Equal(a.Variables, b.Variables)
+	}
 	var out map[domain.ComponentName][]domain.UnplacedProbe
 	for c, us := range unplaced {
-		later := slices.DeleteFunc(slices.Clone(us), func(u domain.UnplacedProbe) bool {
-			return slices.ContainsFunc(declared[c], func(d domain.UnplacedProbe) bool {
-				return d.Probe.ID == u.Probe.ID && d.Reason == u.Reason && d.Detail == u.Detail && slices.Equal(d.Variables, u.Variables)
-			})
-		})
-		if len(later) == 0 {
+		if slices.EqualFunc(declared[c], us, same) {
 			continue
 		}
 		if out == nil {
 			out = map[domain.ComponentName][]domain.UnplacedProbe{}
 		}
-		out[c] = later
+		out[c] = us
 	}
 	return out
 }
@@ -997,7 +1018,7 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	sessions := slices.Clone(rec.sessions)
 	nets := slices.Clone(rec.nets)
 	overhead, startError := rec.overhead, rec.startError
-	unplaced := laterUnplaced(rec.declared, rec.unplaced)
+	unplaced := changedUnplaced(rec.declared, rec.unplaced)
 	rec.mu.Unlock()
 	var detachErr error
 	for _, b := range sessions {

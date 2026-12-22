@@ -13,8 +13,8 @@ type ProbeReloader interface {
 	ReloadProbes(ctx context.Context) error
 }
 
-// ErrProbesNotApplied は、定義の変更は持ったが、記録の途中のトレースへの反映に失敗したこと。変更は次に記録を
-// 始めるときから効く。ProbeEditor の Set、Remove、Restore が、反映の誤りと一緒に包んで返す。
+// ErrProbesNotApplied は、定義の変更は持ったが、記録の途中のトレースに反映できなかったものがあること。変更は次に記録を
+// 始めるときから効く。追跡の方式が断った定義（式の誤りなど）は、直すまで観測しない。ProbeEditor の Set、Remove、Restore が、反映の誤りと一緒に包んで返す。
 var ErrProbesNotApplied = errors.New("probe change kept but not applied to the recording")
 
 // ProbeEditor は、観測する箇所を足す・外す・戻す操作を受け、ProbeOverrides を変えてから、記録の途中なら

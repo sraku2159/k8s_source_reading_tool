@@ -201,8 +201,8 @@ type Header struct {
 	// edits は、コンポーネントの名前ごとの、ビルドに重ねた書き換えの版の ID（domain.EditVersionID）。版を重ねずに
 	// ビルドしたコンポーネントは入れない（docs/decisions/0029-source-edit-versions.md）。
 	Edits map[string]string `protobuf:"bytes,5,rep,name=edits,proto3" json:"edits,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// unplaced は、コンポーネントの名前ごとの、記録を始めたときに参照先のソースに置けなかったので観測しなかった組み込みの
-	// 定義（domain.TraceHeader.Unplaced、#786）。置けなかった定義がないコンポーネントは入れない。版 6 で足した。
+	// unplaced は、コンポーネントの名前ごとの、記録を始めたときに参照先のソースに置けなかったか、追跡の方式が断ったので
+	// 観測しなかった定義（domain.TraceHeader.Unplaced、#786）。観測しなかった定義がないコンポーネントは入れない。版 6 で足した。
 	Unplaced map[string]*UnplacedProbes `protobuf:"bytes,6,rep,name=unplaced,proto3" json:"unplaced,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// sources は、コンポーネントの名前ごとの、記録を始めたときに動いていたビルドの参照先（domain.TraceHeader.Sources、
 	// #839）。バージョン 7 で足した。6 までのトレースにはない。
@@ -1656,8 +1656,8 @@ type Result struct {
 	// start_error は、起動の記録（Header.startup）で、起動の操作が失敗したときの理由（domain.TraceResult.StartError）。足すだけの
 	// 項目なのでバージョンは 7 のまま。
 	StartError string `protobuf:"bytes,9,opt,name=start_error,json=startError,proto3" json:"start_error,omitempty"`
-	// unplaced は、コンポーネントの名前ごとの、記録を始めたあとに取り付けたか定義を替えたときに観測しなかった定義
-	// （domain.TraceResult.Unplaced）。足すだけの項目なのでバージョンは 7 のまま。
+	// unplaced は、記録を始めたあとに観測しない定義が Header.unplaced から変わったコンポーネントの、最後に置いたときの観測しない
+	// 定義のすべて（domain.TraceResult.Unplaced）。なくなったコンポーネントも空で入れる。足すだけの項目なのでバージョンは 7 のまま。
 	Unplaced      map[string]*UnplacedProbes `protobuf:"bytes,10,rep,name=unplaced,proto3" json:"unplaced,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

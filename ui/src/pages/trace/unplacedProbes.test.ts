@@ -72,18 +72,38 @@ describe("unplacedGroups", () => {
     ]);
   });
 
-  it("記録を始めたあとに外したものを足し、同じ定義はあとの理由だけを出す", () => {
+  it("途中で直した定義と、途中から外した定義には、そのことを書く", () => {
     const entry = (id: string, detail: string) => ({ id, function: "f", point: "entry", reason: "rejected", detail });
-    const header = create(HeaderSchema, { unplaced: { etcd: { probes: [entry("a", "first"), entry("b", "first")] } } });
-    const result = create(ResultSchema, {
-      unplaced: { etcd: { probes: [entry("b", "second")] }, "kube-scheduler": { probes: [entry("c", "third")] } },
+    const header = create(HeaderSchema, {
+      unplaced: {
+        etcd: { probes: [entry("fixed", "first")] },
+        "kube-apiserver": { probes: [entry("kept", "first"), entry("removed", "first")] },
+        "kube-proxy-0": { probes: [entry("same", "first")] },
+      },
     });
+    const result = create(ResultSchema, {
+      unplaced: {
+        etcd: { probes: [] },
+        "kube-apiserver": { probes: [entry("kept", "second"), entry("new", "third")] },
+      },
+    });
+    const rejected = (detail: string) => `トレーサーがこの定義を観測できないので外しました（${detail}）。`;
+    const ended = "記録の途中で定義を変えたので、そのあとは外していません。";
+    const started = "記録を始めたあとに外したので、その前の処理はトレースに出ていることがあります。";
     const groups = unplacedGroups(header, result);
-    expect(groups.map((g) => [g.component, g.fixable, g.items.map((i) => i.id)])).toEqual([
-      ["etcd", true, ["a", "b"]],
-      ["kube-scheduler", true, ["c"]],
+    expect(groups.map((g) => [g.component, g.fixable, g.items.map((i) => [i.id, i.reason])])).toEqual([
+      ["etcd", false, [["fixed", rejected("first") + ended]]],
+      [
+        "kube-apiserver",
+        true,
+        [
+          ["removed", rejected("first") + ended],
+          ["kept", rejected("second")],
+          ["new", rejected("third") + started],
+        ],
+      ],
+      ["kube-proxy-0", true, [["same", rejected("first")]]],
     ]);
-    expect(groups[0]?.items[1]?.reason).toBe("トレーサーがこの定義を観測できないので外しました。理由: second");
   });
 
   it("知らない理由は、ソースを読めなかったこととして出す", () => {

@@ -141,9 +141,9 @@ type TraceResult struct {
 	// StartError は、起動の記録（TraceHeader.Startup）で、起動の操作が失敗したときの理由。成功したとき、起動が終わる前に
 	// 記録を終えたとき、起動の記録でないときは空。
 	StartError string
-	// Unplaced は、コンポーネントの名前ごとの、記録を始めたあとに取り付けた（起動の記録の続くコンポーネント、起動し直し）か
-	// 定義を替えたときに観測しなかった定義と理由。最後に置いたときの分だけで、TraceHeader.Unplaced に同じ理由で残したものは
-	// 入れない。なければ nil。
+	// Unplaced は、記録を始めたあとに取り付けた（起動の記録の続くコンポーネント、起動し直し）か定義を替えたことで、観測しない
+	// 定義が TraceHeader.Unplaced から変わったコンポーネントの、最後に置いたときの観測しない定義と理由のすべて。外した定義が
+	// なくなった（途中で直した）コンポーネントも、空で入れる。変わったコンポーネントがなければ nil。
 	Unplaced   map[ComponentName][]UnplacedProbe
 	FinishedAt time.Time
 }

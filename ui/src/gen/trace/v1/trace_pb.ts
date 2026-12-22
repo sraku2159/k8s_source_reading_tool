@@ -79,8 +79,8 @@ export type Header = Message<"kaidoku.trace.v1.Header"> & {
   edits: { [key: string]: string };
 
   /**
-   * unplaced は、コンポーネントの名前ごとの、記録を始めたときに参照先のソースに置けなかったので観測しなかった組み込みの
-   * 定義（domain.TraceHeader.Unplaced、#786）。置けなかった定義がないコンポーネントは入れない。版 6 で足した。
+   * unplaced は、コンポーネントの名前ごとの、記録を始めたときに参照先のソースに置けなかったか、追跡の方式が断ったので
+   * 観測しなかった定義（domain.TraceHeader.Unplaced、#786）。観測しなかった定義がないコンポーネントは入れない。版 6 で足した。
    *
    * @generated from field: map<string, kaidoku.trace.v1.UnplacedProbes> unplaced = 6;
    */
@@ -832,8 +832,8 @@ export type Result = Message<"kaidoku.trace.v1.Result"> & {
   startError: string;
 
   /**
-   * unplaced は、コンポーネントの名前ごとの、記録を始めたあとに取り付けたか定義を替えたときに観測しなかった定義
-   * （domain.TraceResult.Unplaced）。足すだけの項目なのでバージョンは 7 のまま。
+   * unplaced は、記録を始めたあとに観測しない定義が Header.unplaced から変わったコンポーネントの、最後に置いたときの観測しない
+   * 定義のすべて（domain.TraceResult.Unplaced）。なくなったコンポーネントも空で入れる。足すだけの項目なのでバージョンは 7 のまま。
    *
    * @generated from field: map<string, kaidoku.trace.v1.UnplacedProbes> unplaced = 10;
    */

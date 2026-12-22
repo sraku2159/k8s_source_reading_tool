@@ -1017,6 +1017,31 @@ func TestRecordKeepsProbesRejectedAfterTheStart(t *testing.T) {
 	}
 }
 
+// 記録を始めたときに断られた定義を途中で直すか外したら、完了したトレースで分かるように、空になったことを残す。
+func TestRecordTellsProbesFixedDuringTheRecording(t *testing.T) {
+	ctx := testContext(t)
+	first := domain.Probe{ID: "first", Component: kcm, Function: fnSyncDeployment, Detail: domain.DetailStep, StepKind: "first"}
+	broken := domain.Probe{ID: "broken", Component: kcm, Function: fnWorkqueueAdd, Detail: domain.DetailStep, StepKind: "broken"}
+	tracer := tracerfake.New(kcmProcess)
+	tracer.Reject(broken.ID, "no variable a")
+	overrides := usecase.NewProbeOverrides(probefake.New(first))
+	mustDo(t, overrides.Set(ctx, broken, deploymentHeader.Source))
+	rec := newRecorder(t, usecase.RecorderConfig{Tracer: tracer, Probes: overrides, Store: storefake.New()})
+	targets := []usecase.Target{{Process: kcmProcess, Source: deploymentHeader.Source}}
+	recording, err := rec.Start(ctx, deploymentHeader, targets)
+	mustDo(t, err)
+	mustDo(t, overrides.Remove(ctx, kcm, broken.ID, deploymentHeader.Source))
+	mustDo(t, recording.Reload(ctx, targets))
+	tr, err := recording.Stop(ctx)
+	mustDo(t, err)
+	if us := tr.Header.Unplaced[kcm]; len(us) != 1 || us[0].Probe.ID != broken.ID {
+		t.Errorf("header unplaced = %+v, want %q", tr.Header.Unplaced, broken.ID)
+	}
+	if us, ok := tr.Result.Unplaced[kcm]; !ok || len(us) != 0 {
+		t.Errorf("result unplaced = %+v, want an empty entry of %s", tr.Result.Unplaced, kcm)
+	}
+}
+
 // probesTracer は、最後に SetProbes に渡された定義と、外したセッションの数を覚える Tracer。
 type probesTracer struct {
 	port.Tracer

@@ -60,9 +60,9 @@ describe("UnplacedProbesNote", () => {
       </UiProvider>,
     );
     const note = screen.getByRole("alert", { name: "観測しなかった定義" });
-    expect(note.textContent).toContain("残りの定義で記録しました。");
+    expect(note.textContent).toContain("外して記録しました。");
     expect(note.textContent).toContain(
-      "my-bind（pkg.bind の入口）: トレーサーがこの定義を観測できないので外しました。理由: no variable pdo",
+      "my-bind（pkg.bind の入口）: トレーサーがこの定義を観測できないので外しました（no variable pdo）。",
     );
     const link = screen.getByRole("link", { name: "kube-scheduler の観測する箇所" });
     expect(link.getAttribute("href")).toBe("/components/kube-scheduler/probes");

@@ -3985,7 +3985,7 @@ export const ListProbesResponseSchema: GenMessage<ListProbesResponse> = /*@__PUR
 export type ProbeChange = Message<"kaidoku.ui.v1.ProbeChange"> & {
   /**
    * not_applied は、変更は持ったが、記録の途中のトレースへの反映に失敗した理由。空なら反映した（または記録して
-   * いない）。反映できなかった変更は次の記録から効く。
+   * いない）。反映できなかった変更は次の記録から効く。追跡の方式が定義を断ったときは、直すまで次の記録でも観測しない。
    *
    * @generated from field: string not_applied = 1;
    */
@@ -5715,7 +5715,7 @@ export type OpenGoalResponse = Message<"kaidoku.ui.v1.OpenGoalResponse"> & {
 
   /**
    * probes_not_applied は、観測する箇所をこのゴールのものに替えたが、記録の途中のトレースに反映できなかった理由。空なら
-   * 反映した（または記録していない）。替えたものは次の記録から効く。
+   * 反映した（または記録していない）。替えたものは次の記録から効く（追跡の方式が断った定義は、直すまで観測しない）。
    *
    * @generated from field: string probes_not_applied = 4;
    */

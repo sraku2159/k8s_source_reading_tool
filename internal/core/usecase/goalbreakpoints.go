@@ -76,7 +76,7 @@ type OpenedGoal struct {
 	// Failed は、今置けなかったゴールの場所と、その誤り。
 	Failed []BreakpointPlaceError
 	// ProbesNotApplied は、観測する箇所をゴールのものに入れ替えたが、記録の途中のトレースに反映できなかった誤り
-	// （ErrProbesNotApplied を包む）。入れ替えたものは次に記録を始めるときから効く。反映できたか、記録の途中でなければ nil。
+	// （ErrProbesNotApplied を包む）。入れ替えたものは次に記録を始めるときから効く（追跡の方式が断った定義は、直すまで観測しない）。反映できたか、記録の途中でなければ nil。
 	ProbesNotApplied error
 }
 

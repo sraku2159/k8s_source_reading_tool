@@ -17,7 +17,7 @@ export function UnplacedProbesNote({ header, result }: { header: Header | undefi
     <Alert color="warning" title="観測しなかった定義">
       <Stack gap="xs">
         <Text size="sm">
-          次の定義だけを外し、残りの定義で記録しました。外した定義の処理はトレースに出ません。この観測を使う関連付けは弱くなります。
+          次の定義は観測できないので、外して記録しました。外しているあいだ、その処理はトレースに出ません。この観測を使う関連付けは弱くなります。
         </Text>
         {groups.map((g) => (
           <Stack key={g.component} gap={4}>
@@ -37,7 +37,7 @@ export function UnplacedProbesNote({ header, result }: { header: Header | undefi
                 <Anchor component={Link} to={componentProbesLink(g.component)} size="sm">
                   {g.component} の観測する箇所
                 </Anchor>
-                で直すと、次の記録から観測します。
+                で直せます。記録の途中ならすぐに、記録が終わっていれば次の記録から観測します。
               </Text>
             ) : null}
           </Stack>
