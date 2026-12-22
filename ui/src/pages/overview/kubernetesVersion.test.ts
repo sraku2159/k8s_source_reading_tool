@@ -27,6 +27,11 @@ describe("startRequest", () => {
     expect(startRequest({ version: "", pins: { etcd: " " } })).toEqual({});
   });
 
+  it("asks to delete the data only when chosen", () => {
+    expect(startRequest({ version: "", resetData: true })).toEqual({ resetData: true });
+    expect(startRequest({ version: "", resetData: false })).toEqual({});
+  });
+
   it("asks to record the start only when chosen", () => {
     expect(startRequest({ version: "", record: true })).toEqual({ record: true });
     expect(startRequest({ version: "v1.37.0", record: true })).toEqual({

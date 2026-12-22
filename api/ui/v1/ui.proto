@@ -879,6 +879,9 @@ message StartClusterRequest {
   bool record = 2;
   // launch_mode は、起動の引数の渡し方。以降の RebuildComponent も同じ渡し方になる。
   LaunchMode launch_mode = 4;
+  // reset_data は、すべてのビルドが成功したあと、起動する前に、保存したデータ（etcd のデータなど）をすべて消す。戻せない。
+  // ビルドに失敗したら消さない。
+  bool reset_data = 5;
 }
 message StartClusterResponse {}
 

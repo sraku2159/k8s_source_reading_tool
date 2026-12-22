@@ -110,12 +110,12 @@ export function ClusterControls({
   const notice = lineProbeNotice(version);
 
   const input: StartInput = { version, pins, launch, record };
-  const run = (op: Operation) => {
+  const run = (op: Operation, resetData = false) => {
     setConfirming(undefined);
     setPending(true);
     setFailure(undefined);
     clearUnrecorded();
-    op.call(cluster, input).then(
+    op.call(cluster, { ...input, resetData }).then(
       () => setPending(false),
       (err: unknown) => {
         setPending(false);
@@ -176,7 +176,7 @@ export function ClusterControls({
           opened={confirming !== undefined}
           input={input}
           onLaunchChange={setChosenLaunch}
-          onStart={() => (confirming ? run(confirming) : undefined)}
+          onStart={(resetData) => (confirming ? run(confirming, resetData) : undefined)}
           onClose={() => setConfirming(undefined)}
         />
         {failure ? <Alert color="danger">{failure}</Alert> : null}

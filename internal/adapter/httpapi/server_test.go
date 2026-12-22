@@ -298,6 +298,7 @@ func TestStartPassesPinsAndIsNotReentrant(t *testing.T) {
 		Pins:          map[string]*commonv1.SourceSpec{"kubernetes": {Location: "/src/k8s", WorkingTree: true}},
 		ComponentPins: map[string]*commonv1.SourceSpec{"kube-scheduler": {Ref: "v1.35.0"}},
 		LaunchMode:    uiv1.LaunchMode_LAUNCH_MODE_FITTED,
+		ResetData:     true,
 	}))
 	if err != nil {
 		t.Fatalf("start: %v", err)
@@ -307,6 +308,9 @@ func TestStartPassesPinsAndIsNotReentrant(t *testing.T) {
 		pins := spec.Pins
 		if spec.Launch != domain.LaunchFitted {
 			t.Errorf("launch = %q, want %q", spec.Launch, domain.LaunchFitted)
+		}
+		if !spec.ResetData {
+			t.Error("ResetData = false, want true")
 		}
 		want := domain.SourceSpec{Location: "/src/k8s", WorkingTree: true}
 		if len(pins.Sources) != 1 || pins.Sources["kubernetes"] != want {

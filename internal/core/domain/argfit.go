@@ -21,6 +21,8 @@ type StartSpec struct {
 	// Launch は、起動の引数の渡し方。空なら、コンポーネントごとに参照先を指定していれば LaunchAsDefined（合わないときの
 	// 失敗を見られるように）、していなければ LaunchFitted にする。
 	Launch LaunchMode
+	// ResetData は、起動する前に、保存したデータ（etcd のデータなど）を消すこと。ゼロ値は残す。
+	ResetData bool
 }
 
 // LaunchMode は、指定がないときのデフォルトを補った、起動の引数の渡し方を返す。
