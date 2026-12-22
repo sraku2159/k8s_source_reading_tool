@@ -45,12 +45,15 @@ type goVersionFile struct {
 }
 
 // goVersionFiles は、Go のバージョンを読むファイルを、読む順に並べた表。最初にバージョンが取れたファイルのバージョンを使う。
-// 参照先の書き方が増えたら（例: Kubernetes の v1.26 以前は .go-version がなく、ビルドの Go を
-// build/build-image/cross/VERSION に書く）、ここに1行足す（docs/decisions/0035-version-differences.md）。
+// 参照先の書き方が増えたら、ここに1行足す（docs/decisions/0035-version-differences.md）。
 var goVersionFiles = []goVersionFile{
 	// Kubernetes はバージョンをリポジトリの直下の .go-version に書き、ビルドはそのバージョンを使う
 	// （https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L527）。
 	{path: ".go-version", parse: parseGoVersionFile},
+	// 古い Kubernetes（v1.26.0 など）は .go-version がなく、ビルドに使うイメージのタグにバージョンを書く。go.mod の go の行は、ビルドの最低の
+	// Go より古いことがあるので、こちらを先に読む（v1.23.0 は go.mod が 1.16、イメージが 1.17.3、最低が go1.17.0。
+	// https://github.com/kubernetes/kubernetes/blob/v1.23.0/hack/lib/golang.sh?plain=1#L483）。
+	{path: "build/build-image/cross/VERSION", parse: parseCrossVersion},
 	{path: "go.mod", parse: parseGoModVersion},
 }
 
@@ -92,6 +95,38 @@ func parseGoVersionFile(b []byte) (string, error) {
 		return "", err
 	}
 	return v, nil
+}
+
+// parseCrossVersion は、Kubernetes の build/build-image/cross/VERSION（ビルドに使う kube-cross のイメージのタグ）から
+// Go のバージョンを読む。空なら "" を返す。タグの形は2つある。
+//   - 新しい形（v1.23.0 など）: "v1.23.0-go1.17.3-bullseye.0"。go の後ろが Go のバージョン。
+//   - 古い形（v1.22.0 など）: "v1.16.6-1"、"v1.15.0-rc.1-1"。v の後ろが Go のバージョン。Go 1.20 までの最初のリリースは 1.15.0 でなく 1.15、
+//     リリース候補は 1.15rc1 と書くので（https://go.dev/doc/toolchain）、その形に直す。
+func parseCrossVersion(b []byte) (string, error) {
+	tag := strings.TrimSpace(string(b))
+	if tag == "" {
+		return "", nil
+	}
+	v := crossGoVersion(tag)
+	if _, err := parseGoVersion(v); err != nil {
+		return "", fmt.Errorf("image tag %q: %w", tag, err)
+	}
+	return v, nil
+}
+
+// crossGoVersion は、kube-cross のイメージのタグから Go のバージョンの部分を取り出す。バージョンの形かどうかは確かめない。
+func crossGoVersion(tag string) string {
+	if _, rest, ok := strings.Cut(tag, "-go"); ok {
+		v, _, _ := strings.Cut(rest, "-")
+		return v
+	}
+	v, rest, _ := strings.Cut(strings.TrimPrefix(tag, "v"), "-")
+	v = strings.TrimSuffix(v, ".0")
+	if rc, ok := strings.CutPrefix(rest, "rc."); ok {
+		n, _, _ := strings.Cut(rc, "-")
+		v += "rc" + n
+	}
+	return v
 }
 
 // parseGoModVersion は、go.mod の go と toolchain の行を読み、Go の仕様（https://go.dev/doc/toolchain 、
