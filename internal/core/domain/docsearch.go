@@ -227,8 +227,9 @@ func splitAPIVersion(apiVersion string) (group, version string) {
 //  2. 題名に名前が出てくるページ（Pod のようによく出る名前で、関係の薄いページが上に来ないように）
 //  3. そのほか。出てくる回数の多い順
 //
-// 同じ順のものはパスの順にする。
-func (q DocQuery) Search(pages []DocPage) []DocMatch {
+// 同じ順のものはパスの順にする。format は、文章の切り出しで、用語のショートコードを文字に直すのに使う。
+func (q DocQuery) Search(pages []DocPage, format DocsFormat) []DocMatch {
+	shortcodes := format.shortcodeTable()
 	type ranked struct {
 		m           DocMatch
 		tier, order int
@@ -253,9 +254,9 @@ func (q DocQuery) Search(pages []DocPage) []DocMatch {
 		}
 		m := DocMatch{Path: p.Path, Title: p.Title, Count: len(locs), Primary: primary}
 		if len(locs) > 0 {
-			m.Snippet = q.snippet(p.Body, q.snippetAt(p.Body, locs[0]))
+			m.Snippet = q.snippet(p.Body, q.snippetAt(p.Body, locs[0]), shortcodes)
 		} else {
-			m.Snippet = truncateRunes(docPlainText(p.Body), 0, DocSnippetLength)
+			m.Snippet = truncateRunes(docPlainText(p.Body, shortcodes), 0, DocSnippetLength)
 		}
 		found = append(found, ranked{m: m, tier: tier, order: order})
 	}
@@ -311,10 +312,10 @@ func (q DocQuery) snippetAt(body string, first int) int {
 
 // snippet は、本文の at の位置を含む文のまとまり（空行で区切った範囲）の文章を返す。ショートコードの中にしか名前が
 // ないなど、外したあとに文章がほとんど残らなければ、次のまとまりを足す。長ければ名前のまわりを切り出す。
-func (q DocQuery) snippet(body string, at int) string {
+func (q DocQuery) snippet(body string, at int, shortcodes map[string]DocShortcode) string {
 	lines := strings.Split(body, "\n")
 	first, last := paragraph(lines, strings.Count(body[:at], "\n"))
-	text := docPlainText(strings.Join(lines[first:last+1], "\n"))
+	text := docPlainText(strings.Join(lines[first:last+1], "\n"), shortcodes)
 	for extra := 0; len([]rune(text)) < snippetMinimum && extra < 2; extra++ {
 		next := last + 1
 		for next < len(lines) && strings.TrimSpace(lines[next]) == "" {
@@ -324,7 +325,7 @@ func (q DocQuery) snippet(body string, at int) string {
 			break
 		}
 		_, last = paragraph(lines, next)
-		text = docPlainText(strings.Join(lines[first:last+1], "\n"))
+		text = docPlainText(strings.Join(lines[first:last+1], "\n"), shortcodes)
 	}
 	center := 0
 	if loc := q.pattern.FindStringIndex(text); loc != nil {
@@ -372,13 +373,13 @@ func truncateRunes(s string, center, n int) string {
 	return out
 }
 
-// docPlainText は、Markdown とショートコードと HTML を外した、一続きの文章を返す。
-func docPlainText(s string) string {
+// docPlainText は、Markdown とショートコードと HTML を外した、一続きの文章を返す。用語（RenderGlossary）は文字を残す。
+func docPlainText(s string, shortcodes map[string]DocShortcode) string {
 	s = htmlComment.ReplaceAllString(s, " ")
 	s = shortcode.ReplaceAllStringFunc(s, func(m string) string {
 		sc := parseShortcode(m)
-		if sc.name == "glossary_tooltip" && !sc.closing {
-			return cmp.Or(sc.args["text"], sc.args["term_id"])
+		if shortcodes[sc.name].Render == RenderGlossary && !sc.closing {
+			return sc.glossaryText()
 		}
 		return " "
 	})
@@ -407,6 +408,11 @@ type shortcodeTag struct {
 	closing    bool
 	args       map[string]string
 	positional []string
+}
+
+// glossaryText は、RenderGlossary のショートコードの、文の中に出す文字を返す。
+func (sc shortcodeTag) glossaryText() string {
+	return cmp.Or(sc.args["text"], sc.args["term_id"])
 }
 
 func parseShortcode(tag string) shortcodeTag {

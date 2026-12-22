@@ -1,0 +1,43 @@
+// 公式ドキュメント（kubernetes/website）の読み方の定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#834）。
+//
+// docsformat は、組み込みの読み方を YAML のファイル（docs.yaml）で持つ。YAML は読むときに JSON に直し、protobuf の JSON の
+// 形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。意味は
+// internal/core/domain/docsformat.go の DocsFormat と同じ。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+// DocsCatalog は、公式ドキュメントの読み方のファイルの中身。
+message DocsCatalog {
+  // branches は、docs を探すブランチ。使う順に書く。{version} は、Kubernetes のバージョン（例: 1.36）に置き換わる。
+  // 置き換えたあとの名前に使えるのは、英数字と . _ - だけ（先頭は英数字）。
+  repeated string branches = 1;
+  // shortcodes は、ページの Hugo のショートコードの直し方。name が ID。ここにないショートコードは、本文から外す。
+  repeated DocsShortcode shortcodes = 2;
+  // headings は、見出しのショートコード（render が heading）の引数から、英語の見出しへの表。name が ID。
+  repeated DocsHeading headings = 3;
+}
+
+// DocsShortcode は、1つのショートコードの直し方。
+message DocsShortcode {
+  // name は、ショートコードの名前（例: code_sample）。
+  string name = 1;
+  // render は、直し方の名前。直し方の実装は internal/core/domain/docmarkdown.go にあり、次のどれかを選ぶ。
+  //   callout（引用）、code-block（中身をコードブロックにする）、code-sample（例のファイルを入れたコードブロック）、
+  //   glossary（用語の文字）、heading（headings の見出し）、link（リンク先）、feature-state（feature の段階）、
+  //   version-skew（前後のバージョンの文字）、site-param（サイトの変数。version だけ）、tab（タブの名前の強調）、
+  //   figure（図の説明）、api-link（API リファレンスへのリンク）
+  string render = 2;
+  // label は、callout の頭に付ける言葉（例: Note）。callout では必ず書き、ほかでは書かない。
+  string label = 3;
+  // language は、code-block で、ショートコードの引数に言語がないときの言語（例: mermaid）。ほかでは書かない。
+  string language = 4;
+}
+
+// DocsHeading は、見出しの名前と、ページに出す英語の見出し。
+message DocsHeading {
+  // name は、ショートコードの引数に書く名前（例: prerequisites）。
+  string name = 1;
+  // text は見出しの文字（例: Before you begin）。
+  string text = 2;
+}

@@ -13,7 +13,7 @@ import (
 // DocsPagesDir は、kubernetes/website の英語の docs のページを置くディレクトリ（リポジトリからの相対パス）。
 const DocsPagesDir = "content/en/docs"
 
-// DocsExamplesDir は、docs のページがショートコード code_sample で中に入れる例のファイルを置くディレクトリ。
+// DocsExamplesDir は、docs のページがショートコード（RenderCodeSample）で中に入れる例のファイルを置くディレクトリ。
 const DocsExamplesDir = "content/en/examples"
 
 // KubeVersion は、Kubernetes のバージョンの major と minor（例: 1.36）。docs のブランチ（release-1.36）を決めるのに使う。
@@ -43,17 +43,11 @@ func ParseKubeVersion(s string) (KubeVersion, error) {
 
 var kubeVersionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$`)
 
-// DocsBranches は、バージョン v の docs を探すブランチを、使う順に返す。リリースのブランチ（release-1.36）、リリース前の
-// ブランチ（dev-1.37）、最新（main）の順。
-func DocsBranches(v KubeVersion) []string {
-	return []string{"release-" + v.String(), "dev-" + v.String(), "main"}
-}
-
 // Docs は、あるバージョンの docs のページと例のファイル。
 type Docs struct {
 	// Version は、求めたバージョン。
 	Version KubeVersion
-	// Branch は、実際に取り出したブランチ（DocsBranches のどれか）。
+	// Branch は、実際に取り出したブランチ（DocsFormat.BranchesFor のどれか）。
 	Branch string
 	// Commit は、取り出したコミットのハッシュ（完全な形）。
 	Commit string

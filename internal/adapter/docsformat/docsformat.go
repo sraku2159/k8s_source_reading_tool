@@ -1,0 +1,53 @@
+// Package docsformat は、公式ドキュメント（kubernetes/website）の読み方（domain.DocsFormat）の組み込みの定義を、同梱の
+// ファイル（docs.yaml）で持つ（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#834）。docs の取り出し元
+// （docssource/git）と「使い方」のタブのユースケース（usecase.UsageDocs）に、同じ読み方を渡す。
+package docsformat
+
+import (
+	_ "embed"
+	"fmt"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/catalogpb"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	catalogv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/catalog/v1"
+)
+
+// docsYAML は、組み込みの読み方の定義（api/catalog/v1/docs.proto の DocsCatalog を YAML で書いたもの）。
+//
+//go:embed docs.yaml
+var docsYAML []byte
+
+// Builtin は、組み込みの読み方（docs.yaml）を返す。呼ぶたびに新しい値を返す。組み込みの定義が読めないのはプログラムの
+// 誤りなので（テストで確かめる）、そのときは panic する。
+func Builtin() domain.DocsFormat {
+	f, err := Load(docsYAML)
+	if err != nil {
+		panic(fmt.Sprintf("built-in docs format (docs.yaml): %v", err))
+	}
+	return f
+}
+
+// Load は、DocsCatalog を YAML か JSON（protojson）で書いたファイルの中身を、読み方に直す。知らない項目と、
+// domain.DocsFormat の Validate を通らないものは誤りにする。
+func Load(b []byte) (domain.DocsFormat, error) {
+	var c catalogv1.DocsCatalog
+	if err := catalogpb.Unmarshal(b, &c); err != nil {
+		return domain.DocsFormat{}, fmt.Errorf("docs format: %w", err)
+	}
+	f := domain.DocsFormat{Branches: c.GetBranches()}
+	for _, p := range c.GetShortcodes() {
+		f.Shortcodes = append(f.Shortcodes, domain.DocShortcode{
+			Name:     p.GetName(),
+			Render:   domain.DocRender(p.GetRender()),
+			Label:    p.GetLabel(),
+			Language: p.GetLanguage(),
+		})
+	}
+	for _, p := range c.GetHeadings() {
+		f.Headings = append(f.Headings, domain.DocHeading{Name: p.GetName(), Text: p.GetText()})
+	}
+	if err := f.Validate(); err != nil {
+		return domain.DocsFormat{}, fmt.Errorf("docs format: %w", err)
+	}
+	return f, nil
+}
