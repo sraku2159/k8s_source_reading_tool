@@ -423,7 +423,8 @@ message ComponentSource {
 // PreparedSource は、ビルドに使うソースと、その参照先を選んだ根拠（domain.PreparedSource）。
 message PreparedSource {
   string name = 1;
-  // rule は、参照先を選んだ規則（pinned か followed）。
+  // rule は、参照先を選んだ規則（pinned、followed、そのコンポーネントだけに指定した component-pinned。
+  // domain.SourceRule）。
   string rule = 2;
   BuildSource build = 3;
   // dependency は、定義に依存の規則があるときの根拠と比較。規則がなければ持たない。
@@ -797,6 +798,10 @@ message GetStepValuesResponse {
 message StartClusterRequest {
   // pins は、ソースの名前ごとの参照先の指定。なければ定義のデフォルトに従う。
   map<string, kaidoku.common.v1.SourceSpec> pins = 1;
+  // component_pins は、コンポーネントの名前ごとの参照先の指定。そのコンポーネントだけを、同じソースの別の参照先からビルドする
+  // （docs/decisions/0036-dynamic-capabilities.md の「バージョンを混ぜる・失敗を見る」）。場所（location）が空なら、
+  // 定義の場所を補う。指定のないコンポーネントは pins に従う。
+  map<string, kaidoku.common.v1.SourceSpec> component_pins = 3;
   // record は、最初のコンポーネントを動かす前から、起動が終わる（成功か失敗）まで記録する。起動してすぐ終わる
   // コンポーネントの、終わるまでのステップも残る。記録を組み立てていなければ failed_precondition、記録の途中なら
   // already_exists を返し、起動しない。起動は受け付けたが記録できなかったコンポーネントは、cluster-progress のイベントの、

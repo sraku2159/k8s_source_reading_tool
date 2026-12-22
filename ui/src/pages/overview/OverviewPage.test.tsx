@@ -374,6 +374,56 @@ describe("OverviewPage cluster controls", () => {
     expect(startCluster.mock.calls[0]?.[0].pins).toEqual({});
   });
 
+  it("starts one component from its own version, and lines all of them up again", async () => {
+    const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
+    open({ startCluster });
+    expect((await screen.findByLabelText("別のバージョンにするコンポーネント")).textContent).toBe(
+      "すべて全体のバージョンで起動します。",
+    );
+    const toggle = screen.getByRole("button", { name: "コンポーネントごとに変える" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    fireEvent.change(await screen.findByLabelText("kube-scheduler のバージョン"), { target: { value: "v1.35.0" } });
+    expect(screen.getByLabelText("別のバージョンにするコンポーネント").textContent).toBe(
+      "kube-scheduler は v1.35.0 で起動します。",
+    );
+    const start = screen.getByRole("button", { name: "クラスタを起動" });
+    fireEvent.click(start);
+    await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
+    const sent = startCluster.mock.calls[0]?.[0];
+    expect(Object.keys(sent?.componentPins ?? {})).toEqual(["kube-scheduler"]);
+    expect(sent?.componentPins["kube-scheduler"]?.ref).toBe("v1.35.0");
+
+    await vi.waitFor(() => expect((start as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "全部そろえる" }));
+    expect(startCluster).toHaveBeenCalledTimes(1);
+    fireEvent.click(start);
+    await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(2));
+    expect(startCluster.mock.calls[1]?.[0].componentPins).toEqual({});
+  });
+
+  it("shows the component that was started from its own version, and keeps the version of the others", async () => {
+    const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
+    const from = (rule: string, ref: string) => ({ name: "kubernetes", rule, build: { resolved: { spec: { ref } } } });
+    open({
+      startCluster,
+      listSources: () => ({
+        sources: [
+          { component: "kube-apiserver", source: from("component-pinned", "v1.35.0") },
+          { component: "kube-scheduler", source: from("pinned", "v1.36.0") },
+        ],
+      }),
+    });
+    await screen.findByDisplayValue("v1.36.0");
+    expect((await screen.findByLabelText("kube-apiserver だけのバージョン")).textContent).toBe("v1.35.0");
+    expect(screen.queryByLabelText("kube-scheduler だけのバージョン")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "クラスタを起動" }));
+    await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
+    const sent = startCluster.mock.calls[0]?.[0];
+    expect(sent?.pins.kubernetes?.ref).toBe("v1.36.0");
+    expect(sent?.componentPins["kube-apiserver"]?.ref).toBe("v1.35.0");
+  });
+
   it("records the start when it is chosen, and says so when another trace is being recorded", async () => {
     const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
     open({ startCluster });

@@ -1,6 +1,7 @@
 import { MarkerType, Position, type Edge, type Node, type NodeHandle } from "@xyflow/react";
 import { findState } from "../../cluster/componentState";
 import type { Component, ComponentState } from "../../gen/ui/v1/ui_pb";
+import type { ComponentPins } from "./componentPins";
 import type { PositionState } from "./currentPosition";
 import { layoutComponents } from "./layout";
 
@@ -9,9 +10,9 @@ export type NodePosition = "current" | "previous";
 
 /**
  * 全体図のコンポーネントのノードに渡すもの。state は、まだ状態が届いていなければ undefined。position は、処理が今
- * 通っているか直前に通ったノードなら、その役割。
+ * 通っているか直前に通ったノードなら、その役割。pinned は、このコンポーネントだけに指定したバージョン（componentPins.ts）。
  */
-export type ComponentNodeData = { name: string; state?: string; position?: NodePosition };
+export type ComponentNodeData = { name: string; state?: string; position?: NodePosition; pinned?: string };
 
 /** 全体図のコンポーネントのノード。 */
 export type ComponentNode = Node<ComponentNodeData, "component">;
@@ -55,8 +56,12 @@ const nodeHandles: NodeHandle[] = [
   },
 ];
 
-/** コンポーネントを、依存の順の配置と今の状態、つなぎ口の位置を持つノードにする。 */
-export function toNodes(components: readonly Component[], states: readonly ComponentState[]): ComponentNode[] {
+/** コンポーネントを、依存の順の配置と今の状態、そのコンポーネントだけのバージョン、つなぎ口の位置を持つノードにする。 */
+export function toNodes(
+  components: readonly Component[],
+  states: readonly ComponentState[],
+  pins: ComponentPins = {},
+): ComponentNode[] {
   return layoutComponents(components).map((cell) => ({
     id: cell.name,
     type: "component",
@@ -64,7 +69,7 @@ export function toNodes(components: readonly Component[], states: readonly Compo
     width: nodeWidth,
     height: nodeHeight,
     handles: nodeHandles,
-    data: { name: cell.name, state: findState(states, cell.name)?.state },
+    data: { name: cell.name, state: findState(states, cell.name)?.state, pinned: pins[cell.name] },
   }));
 }
 
