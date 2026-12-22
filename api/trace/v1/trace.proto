@@ -58,11 +58,31 @@ message Header {
   // sources は、コンポーネントの名前ごとの、記録を始めたときに動いていたビルドの参照先（domain.TraceHeader.Sources、
   // #839）。バージョン 7 で足した。6 までのトレースにはない。
   map<string, kaidoku.common.v1.ResolvedSource> sources = 7;
+  // missing_values は、コンポーネントの名前ごとの、観測はしたが、読む項目がビルドしたバイナリにないので取り出さなかった値
+  // （domain.TraceHeader.MissingValues）。なければ入れない。バージョン 7 のうちにあとから足した項目なので、ないトレースは、
+  // 取り出さなかった値を残していないものとして読む。
+  map<string, MissingValues> missing_values = 8;
   // startup は、コンポーネントの起動を最初から記録したトレースで、その操作で起動するコンポーネントの名前
   // （domain.TraceHeader.Startup。途中で失敗すると、起動しなかったものも入る）。
   // 起動の記録でなければ空。足すだけの項目なのでバージョンは 7 のまま（読み手は知らない項目を無視する）。この項目を足す前の
   // 起動の記録では空なので、object も startup も空のトレースは、起動の記録かどうか分からない。
-  repeated string startup = 8;
+  repeated string startup = 9;
+}
+
+// MissingValues は、1つのコンポーネントの取り出さなかった値。
+message MissingValues {
+  repeated MissingValue values = 1;
+}
+
+// MissingValue は、取り出さなかった値と理由（domain.MissingValue）。
+message MissingValue {
+  // probe_id は、値を取り出すはずだった観測する箇所の ID。
+  string probe_id = 1;
+  // name と expr は、値の名前と、値を取り出す式。
+  string name = 2;
+  string expr = 3;
+  // fact は、バイナリになかった事実の名前（例: dwarf-field:runtime.g#parentGoid）。
+  string fact = 4;
 }
 
 // UnplacedProbes は、1つのコンポーネントの置けなかった定義。
@@ -86,7 +106,8 @@ message UnplacedProbe {
   string reason = 6;
   // lines は、reason が line-ambiguous のときの候補の行（1から数える）。
   repeated int64 lines = 7;
-  // variables は、reason が variable-missing のときの、見えない変数の名前。
+  // variables は、reason が variable-missing のときの、見えない変数の名前。条件が読む今の goroutine の項目がビルドした
+  // バイナリにないときは、その項目（例: runtime.curg.parentGoid）。
   repeated string variables = 8;
 }
 

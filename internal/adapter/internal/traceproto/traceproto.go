@@ -75,6 +75,8 @@ func HeaderToProto(h domain.TraceHeader) (*tracev1.Header, error) {
 		Edits:     EditsToProto(h.Edits),
 		Unplaced:  unplacedToProto(h.Unplaced),
 		Startup:   ComponentsToProto(h.Startup),
+
+		MissingValues: missingToProto(h.MissingValues),
 	}, nil
 }
 
@@ -125,6 +127,24 @@ func unplacedFromProto(m map[string]*tracev1.UnplacedProbes) map[domain.Componen
 			})
 		}
 		return domain.ComponentName(name), out
+	})
+}
+
+// missingToProto は、コンポーネントの名前ごとの取り出さなかった値を変換する。空なら nil を返す。
+func missingToProto(m map[domain.ComponentName][]domain.MissingValue) map[string]*tracev1.MissingValues {
+	return mapEntries(m, func(name domain.ComponentName, vs []domain.MissingValue) (string, *tracev1.MissingValues) {
+		return string(name), &tracev1.MissingValues{Values: commonproto.Map(vs, func(v domain.MissingValue) *tracev1.MissingValue {
+			return &tracev1.MissingValue{ProbeId: string(v.Probe), Name: v.Name, Expr: v.Expr, Fact: string(v.Fact)}
+		})}
+	})
+}
+
+// missingFromProto は missingToProto の逆。
+func missingFromProto(m map[string]*tracev1.MissingValues) map[domain.ComponentName][]domain.MissingValue {
+	return mapEntries(m, func(name string, vs *tracev1.MissingValues) (domain.ComponentName, []domain.MissingValue) {
+		return domain.ComponentName(name), commonproto.Map(vs.GetValues(), func(v *tracev1.MissingValue) domain.MissingValue {
+			return domain.MissingValue{Probe: domain.ProbeID(v.GetProbeId()), Name: v.GetName(), Expr: v.GetExpr(), Fact: domain.FactKey(v.GetFact())}
+		})
 	})
 }
 
@@ -194,14 +214,16 @@ func HeaderFromProto(p *tracev1.Header) (domain.TraceHeader, error) {
 		return domain.ComponentName(name), commonproto.SettingsFromProto(st)
 	})
 	return domain.TraceHeader{
-		Object:    obj,
-		Source:    commonproto.ResolvedSourceFromProto(p.GetSource()),
-		Sources:   sourcesFromProto(p.GetSources()),
-		Settings:  settings,
-		Edits:     editsFromProto(p.GetEdits()),
-		Unplaced:  unplacedFromProto(p.GetUnplaced()),
-		Startup:   componentsFromProto(p.GetStartup()),
-		StartedAt: commonproto.TimeFromProto(p.GetStartedAt()),
+		Object:   obj,
+		Source:   commonproto.ResolvedSourceFromProto(p.GetSource()),
+		Sources:  sourcesFromProto(p.GetSources()),
+		Settings: settings,
+		Edits:    editsFromProto(p.GetEdits()),
+		Unplaced: unplacedFromProto(p.GetUnplaced()),
+
+		Startup:       componentsFromProto(p.GetStartup()),
+		MissingValues: missingFromProto(p.GetMissingValues()),
+		StartedAt:     commonproto.TimeFromProto(p.GetStartedAt()),
 	}, nil
 }
 

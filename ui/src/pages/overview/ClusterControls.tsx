@@ -1,6 +1,7 @@
 import { Code } from "@connectrpc/connect";
 import {
   Alert,
+  Anchor,
   Button,
   Checkbox,
   Group,
@@ -14,6 +15,7 @@ import {
 } from "@mantine/core";
 import { failureMessage } from "../../api/failure";
 import { useState } from "react";
+import { Link } from "react-router";
 import { useApi, useEvents } from "../../api/ApiProvider";
 import type { ClusterClient } from "../../api/client";
 import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
@@ -21,7 +23,7 @@ import { isUnrecorded, useUnrecorded } from "../../cluster/useUnrecorded";
 import type { ClusterProgress, Component, ComponentSource } from "../../gen/ui/v1/ui_pb";
 import { startedPins, type ComponentPins } from "./componentPins";
 import { ComponentVersionInputs } from "./ComponentVersionInputs";
-import { lastStartedVersion, lineProbeNotice, startRequest, type StartInput } from "./kubernetesVersion";
+import { lastStartedVersion, startRequest, type StartInput } from "./kubernetesVersion";
 import type { LaunchChoice } from "./launchMode";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
 import { StartConfirmModal } from "./StartConfirmModal";
@@ -107,7 +109,6 @@ export function ClusterControls({
   const version = typed ?? lastStartedVersion(sources);
   const pins = typedPins ?? startedPins(sources);
   const launch = chosenLaunch ?? startedLaunch;
-  const notice = lineProbeNotice(version);
 
   const input: StartInput = { version, pins, launch, record };
   const run = (op: Operation, resetData = false) => {
@@ -139,11 +140,13 @@ export function ClusterControls({
           onChange={(e) => setTyped(e.currentTarget.value)}
           maw={480}
         />
-        {notice ? (
-          <Alert color="warning" aria-label="行の観測についての案内">
-            {notice}
-          </Alert>
-        ) : null}
+        <Text size="sm" c="dimmed">
+          観測できる処理は、バージョンによって違います。起動したあと、
+          <Anchor component={Link} to="/features" viewTransition inherit>
+            使える機能
+          </Anchor>
+          のページで、観測できない箇所とその理由を確かめられます。
+        </Text>
         <ComponentVersionInputs
           components={components}
           sources={sources}

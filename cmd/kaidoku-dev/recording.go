@@ -46,10 +46,15 @@ func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.Tr
 			return nil, nil, err
 		}
 	}
+	facts, err := newFactCollector(env)
+	if err != nil {
+		return nil, nil, err
+	}
 	recorder, err := usecase.NewRecorder(usecase.RecorderConfig{
 		Tracer:      tracer,
 		Net:         net,
 		Probes:      probes,
+		Facts:       facts,
 		EditedLines: lines,
 		Rules:       rules,
 		Store:       store,

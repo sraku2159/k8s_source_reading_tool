@@ -338,8 +338,8 @@ func (t *Tracing) recordingFor(ctx context.Context, l Launch) (a *activeRecordin
 		return nil, false, nil
 	}
 	s.launched = true
-	probes, err := t.recorder.probesFor(ctx, l.Target)
-	if err == nil && len(probes) == 0 {
+	fitted, err := t.recorder.probesFor(ctx, l.Target)
+	if err == nil && len(fitted.Probes) == 0 {
 		return nil, true, nil // 観測する箇所の定義がない。次のコンポーネントで始める。
 	}
 	// 始められなくても、途中のコンポーネントからは始めない（最初から記録したトレースに見えるため）。

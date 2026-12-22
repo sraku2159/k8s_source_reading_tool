@@ -320,8 +320,8 @@ func TestGoalBreakpointsSetRollsBack(t *testing.T) {
 func TestGoalBreakpointsSetPendingWithCurrentGoal(t *testing.T) {
 	s := newGoalBreakpointsSetup(t)
 	ctx := t.Context()
-	if _, err := s.gb.Set(ctx, scheduler, gbSchedule); !errors.Is(err, domain.ErrNotReady) {
-		t.Fatalf("Set on a stopped component with no current goal error = %v, want ErrNotReady", err)
+	if _, err := s.gb.Set(ctx, scheduler, gbSchedule); !errors.Is(err, domain.ErrComponentNotRunning) || !errors.Is(err, domain.ErrNotReady) {
+		t.Fatalf("Set on a stopped component with no current goal error = %v, want ErrComponentNotRunning, which is also ErrNotReady", err)
 	}
 	id := s.createGoal(t, "起動前に準備するゴール")
 	if _, err := s.gb.Open(ctx, id, usecase.GoalOpenOptions{}); err != nil {
