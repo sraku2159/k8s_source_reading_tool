@@ -43,7 +43,7 @@ message Meta {
 // Header は、トレースを作るときに決まる情報（domain.TraceHeader）。
 message Header {
   SubmittedObject object = 1;
-  // source は、トレースを代表する参照先（最も多くのコンポーネントが使うもの）。
+  // source は、トレースを代表する参照先（最も多くのコンポーネントが使うリポジトリの、最も多くが使うコミット）。
   kaidoku.common.v1.ResolvedSource source = 2;
   // settings は、コンポーネントの名前ごとの設定。
   map<string, kaidoku.common.v1.Settings> settings = 3;

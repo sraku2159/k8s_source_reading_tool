@@ -16,7 +16,7 @@ import (
 	tracev1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1"
 )
 
-// codec は、1つの版のファイルの中身の読み方。書くのはいつも formatVersion（版 5）で、書き方は encode の関数に置く。
+// codec は、1つの版のファイルの中身の読み方。書くのはいつも formatVersionで、書き方は encode の関数に置く。
 type codec struct {
 	meta func([]byte) (meta, error)
 	// step は steps.jsonl の1行を読む。版 4 までは、捨てた数の知らせも捨てた数のステップとして書いた。

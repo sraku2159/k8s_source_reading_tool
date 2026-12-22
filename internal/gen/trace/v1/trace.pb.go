@@ -192,7 +192,7 @@ func (x *Meta) GetHeader() *Header {
 type Header struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Object *SubmittedObject       `protobuf:"bytes,1,opt,name=object,proto3" json:"object,omitempty"`
-	// source は、トレースを代表する参照先（最も多くのコンポーネントが使うもの）。
+	// source は、トレースを代表する参照先（最も多くのコンポーネントが使うリポジトリの、最も多くが使うコミット）。
 	Source *v1.ResolvedSource `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
 	// settings は、コンポーネントの名前ごとの設定。
 	Settings map[string]*v1.Settings `protobuf:"bytes,3,rep,name=settings,proto3" json:"settings,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`

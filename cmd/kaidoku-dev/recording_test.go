@@ -72,12 +72,13 @@ func TestObjectIdentifierRegistry(t *testing.T) {
 	}
 }
 
-// トレースの見出しは、コンポーネントごとの参照先をすべて持つ。代表の参照先は、追跡するプロセスのうち最も多くが使う参照先（同じ数なら起動の順で先のもの）。設定値は
+// トレースの見出しは、コンポーネントごとの参照先をすべて持つ。代表の参照先は、最も多くのプロセスが使うリポジトリの、最も多くが使うコミットの参照先（同じ数なら起動の順で先のもの）。設定値は
 // デフォルトから変えたコンポーネントの分だけ入る。
 func TestTraceHeader(t *testing.T) {
 	etcd := domain.ResolvedSource{Spec: domain.SourceSpec{Location: "etcd", Ref: "v3.5.0"}, Commit: "e"}
 	kube := domain.ResolvedSource{Spec: domain.SourceSpec{Location: "kubernetes", Ref: "v1.27.2"}, Commit: "k"}
 	older := domain.ResolvedSource{Spec: domain.SourceSpec{Location: "kubernetes", Ref: "v1.26.0"}, Commit: "o"}
+	branch := domain.ResolvedSource{Spec: domain.SourceSpec{Location: "kubernetes", Ref: "release-1.27"}, Commit: "k"}
 	target := func(c domain.ComponentName, s domain.ResolvedSource) usecase.Target {
 		return usecase.Target{Process: domain.Process{Component: c}, Source: s}
 	}
@@ -113,6 +114,24 @@ func TestTraceHeader(t *testing.T) {
 			},
 			want: domain.TraceHeader{Object: web, Source: kube, Sources: map[domain.ComponentName]domain.ResolvedSource{
 				"etcd": etcd, "kube-controller-manager": older, "kube-scheduler": kube, "kube-proxy": kube,
+			}},
+		},
+		{
+			name: "every version of kubernetes differs",
+			targets: []usecase.Target{
+				target("etcd", etcd), target("kube-apiserver", kube), target("kube-scheduler", older),
+			},
+			want: domain.TraceHeader{Object: web, Source: kube,
+				Sources:  map[domain.ComponentName]domain.ResolvedSource{"etcd": etcd, "kube-apiserver": kube, "kube-scheduler": older},
+				Settings: map[domain.ComponentName]domain.Settings{"kube-apiserver": verbose}},
+		},
+		{
+			name: "the same commit by another reference",
+			targets: []usecase.Target{
+				target("kube-controller-manager", older), target("kube-scheduler", kube), target("kube-proxy", branch),
+			},
+			want: domain.TraceHeader{Object: web, Source: kube, Sources: map[domain.ComponentName]domain.ResolvedSource{
+				"kube-controller-manager": older, "kube-scheduler": kube, "kube-proxy": branch,
 			}},
 		},
 		{

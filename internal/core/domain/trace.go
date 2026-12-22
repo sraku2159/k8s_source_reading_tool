@@ -58,7 +58,8 @@ type SubmittedObject struct {
 // TraceHeader はトレースを作るときに決まる情報。
 type TraceHeader struct {
 	Object SubmittedObject
-	// Source は、トレースを代表する参照先。コンポーネントごとに参照先が違うときは、最も多くのコンポーネントが使うもの。
+	// Source は、トレースを代表する参照先。コンポーネントごとに参照先が違うときは、最も多くの
+	// コンポーネントが使うリポジトリの、最も多くが使うコミットのもの。
 	Source ResolvedSource
 	// Sources は、コンポーネントの名前ごとの、記録を始めたときに動いていたビルドの参照先。コンポーネントごとに別のバージョンを
 	// 選べるので（docs/decisions/0036-dynamic-capabilities.md）、どのバージョンの組み合わせのトレースかを見分けるのに使う。

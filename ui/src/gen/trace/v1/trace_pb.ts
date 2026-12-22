@@ -50,7 +50,7 @@ export type Header = Message<"kaidoku.trace.v1.Header"> & {
   object?: SubmittedObject | undefined;
 
   /**
-   * source は、トレースを代表する参照先（最も多くのコンポーネントが使うもの）。
+   * source は、トレースを代表する参照先（最も多くのコンポーネントが使うリポジトリの、最も多くが使うコミット）。
    *
    * @generated from field: kaidoku.common.v1.ResolvedSource source = 2;
    */
