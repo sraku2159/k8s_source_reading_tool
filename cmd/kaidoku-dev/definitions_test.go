@@ -218,6 +218,10 @@ func TestStartingRereadsTheDefinitions(t *testing.T) {
 			return err
 		},
 		func() error {
+			_, _, err := rereadingRestarter{ComponentRestarter: startedCluster{}, store: store, log: slog.New(slog.DiscardHandler)}.RestartFailed(t.Context(), "etcd")
+			return err
+		},
+		func() error {
 			_, err := rereadingCatalog{ComponentCatalog: catalog, store: store, onProblem: func(err error) { t.Error(err) }}.Get(t.Context(), "etcd")
 			return err
 		},
@@ -247,6 +251,10 @@ type startedCluster struct{ httpapi.Cluster }
 
 func (startedCluster) Start(context.Context, domain.SourcePins) ([]domain.PreparedSource, error) {
 	return nil, nil
+}
+
+func (startedCluster) RestartFailed(context.Context, domain.ComponentName) (domain.Process, bool, error) {
+	return domain.Process{}, true, nil
 }
 
 func (startedCluster) Rebuild(context.Context, domain.ComponentName, domain.Settings) (domain.Process, error) {

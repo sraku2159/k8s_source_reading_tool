@@ -305,7 +305,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if probeEditor != nil {
 		probesAPI = probeEditor
 	}
-	watchingLeader, err := watchLeaderLoss(ctx, cluster, catalog, runtime, recording, log)
+	watchingLeader, err := watchLeaderLoss(ctx, cluster, catalog, env.Definitions, runtime, recording, log)
 	if err != nil {
 		return nil, err
 	}

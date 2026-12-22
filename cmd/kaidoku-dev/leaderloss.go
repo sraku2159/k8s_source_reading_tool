@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -12,13 +13,13 @@ import (
 // watchLeaderLoss は、リーダーを失って自分で終わったコンポーネントを起動し直す見張り（usecase.LeaderLoss）を始め、
 // 見張りが終わると閉じるチャネルを返す。ctx が終わると見張りも終わる（docs/experiments/0005-breakpoint-lease.md の案C）。
 // 記録を組み立てていれば（recording が recordingControl なら）、起動し直したことを記録の途中のトレースに伝える。
-func watchLeaderLoss(ctx context.Context, cluster *usecase.Cluster, catalog port.ComponentCatalog,
+func watchLeaderLoss(ctx context.Context, cluster *usecase.Cluster, catalog port.ComponentCatalog, store *definitions.Store,
 	runtime port.ComponentRuntime, recording httpapi.Recording, log *slog.Logger) (<-chan struct{}, error) {
 	loss, err := usecase.NewLeaderLoss(usecase.LeaderLossConfig{
 		Catalog:   catalog,
 		Processes: runtime,
 		Logs:      runtime,
-		Restarter: cluster,
+		Restarter: rereadingRestarter{ComponentRestarter: cluster, store: store, log: log},
 		Targets:   cluster,
 		Tracing:   restartListener(recording),
 		OnError: func(err error) {

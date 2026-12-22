@@ -15,6 +15,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
 // 外から足す・置き換えることのできる定義の種類の登録（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#828）。
@@ -175,4 +176,19 @@ func (c rereadingCluster) RebuildEdited(ctx context.Context, name domain.Compone
 		return domain.Process{}, err
 	}
 	return c.Cluster.RebuildEdited(ctx, name, settings, edit)
+}
+
+// rereadingRestarter は、自分で終わったコンポーネントを起動し直す前に、外の定義の置き場を読み直し、報告をログに出す
+// （エージェントも起動のときに読み直すので、バックエンドの定義をそろえる）。
+type rereadingRestarter struct {
+	usecase.ComponentRestarter
+	store *definitions.Store
+	log   *slog.Logger
+}
+
+func (r rereadingRestarter) RestartFailed(ctx context.Context, name domain.ComponentName) (domain.Process, bool, error) {
+	if err := logDefinitions(r.log, r.store.Reload()); err != nil {
+		return domain.Process{}, false, err
+	}
+	return r.ComponentRestarter.RestartFailed(ctx, name)
 }
