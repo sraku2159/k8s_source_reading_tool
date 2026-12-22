@@ -39,7 +39,8 @@ func newAgentWithRuntime(t *testing.T, components ...fake.Component) (*boxagent.
 func newFixtureWith(t *testing.T, wrap func(*testing.T, boxagent.API) boxagent.API, buildBox bool) contract.ComponentRuntimeFixture {
 	const brokenCommit = "badbadbadbadbadbadbadbadbadbadbadbadbad0"
 	failOnBrokenCommit := func(src domain.BuildSource) bool { return src.Resolved.Commit == brokenCommit }
-	controller := fake.Component{Name: "kube-controller-manager", FailWhen: failOnBrokenCommit}
+	const definedArg = "--defined=1"
+	controller := fake.Component{Name: "kube-controller-manager", Args: []string{definedArg}, FailWhen: failOnBrokenCommit}
 	broken := fake.Component{Name: "broken", BuildFails: true}
 	scheduler := fake.Component{Name: "kube-scheduler"}
 	// controllerBox は、Good（kube-controller-manager）を動かす箱の中の偽の実装。Exit で落とすのに使う。
@@ -63,7 +64,7 @@ func newFixtureWith(t *testing.T, wrap func(*testing.T, boxagent.API) boxagent.A
 	if buildBox {
 		// ビルドが失敗するかはビルドの箱だけが決め、コンポーネントの箱は取り込むだけにする。
 		build := wrap(t, newAgent(t, controller, broken, scheduler))
-		r, err = agent.NewWithBuildBox(build, boxes(fake.Component{Name: controller.Name}, fake.Component{Name: broken.Name}, scheduler)...)
+		r, err = agent.NewWithBuildBox(build, boxes(fake.Component{Name: controller.Name, Args: controller.Args}, fake.Component{Name: broken.Name}, scheduler)...)
 	} else {
 		r, err = agent.New(boxes(controller, broken, scheduler)...)
 	}
@@ -101,7 +102,11 @@ func newFixtureWith(t *testing.T, wrap func(*testing.T, boxagent.API) boxagent.A
 				Binary:  filepath.Join(src.Dir, "_output", "bin", string(name)),
 			}
 		},
-		Good: "kube-controller-manager",
+		Good:       "kube-controller-manager",
+		DefinedArg: definedArg,
+		RunningArgs: func(_ *testing.T, p domain.Process) []string {
+			return controllerBox.LaunchedArgs(p.Component)
+		},
 		Settings: domain.Settings{
 			Flags:        map[string]string{"concurrent-deployment-syncs": "10"},
 			FeatureGates: map[string]bool{"SampleGate": true},
@@ -139,6 +144,7 @@ func TestContract(t *testing.T) {
 				}
 				t.Run("BuildRunner", func(t *testing.T) { contract.RunBuildRunner(t, fixture) })
 				t.Run("ProcessSupervisor", func(t *testing.T) { contract.RunProcessSupervisor(t, fixture) })
+				t.Run("LaunchArgs", func(t *testing.T) { contract.RunLaunchArgs(t, fixture) })
 				t.Run("LogSource", func(t *testing.T) { contract.RunLogSource(t, fixture) })
 				t.Run("DataResetter", func(t *testing.T) { contract.RunDataResetter(t, fixture) })
 				t.Run("DataVersions", func(t *testing.T) { contract.RunDataVersions(t, fixture) })

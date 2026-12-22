@@ -227,12 +227,25 @@ func hashFile(t *testing.T, path string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// definedArg は、契約テストで外す、Good の定義の引数。
+const definedArg = "--defined=1"
+
+// runningArgs は、動いているプロセス p に渡した引数を返す。
+func runningArgs(t *testing.T, p domain.Process) []string {
+	t.Helper()
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", p.PID))
+	if err != nil {
+		t.Fatalf("read the arguments of %d: %v", p.PID, err)
+	}
+	return strings.Split(strings.TrimSuffix(string(b), "\x00"), "\x00")[1:]
+}
+
 func newFixture(t *testing.T) contract.ComponentRuntimeFixture {
 	dir := t.TempDir()
 	writeSource(t, dir, componentSource)
 	brokenDir := t.TempDir()
 	writeSource(t, brokenDir, "package main\n\nfunc main() { undefined() }\n")
-	r := newRuntime(t, process.Config{}, definition(t, good), definition(t, other), definition(t, broken))
+	r := newRuntime(t, process.Config{}, definition(t, good, definedArg), definition(t, other), definition(t, broken))
 	return contract.ComponentRuntimeFixture{
 		Runtime:       r,
 		Source:        source(t, dir, "1111111111111111111111111111111111111111"),
@@ -241,6 +254,8 @@ func newFixture(t *testing.T) contract.ComponentRuntimeFixture {
 		RunningBinary: runningBinary,
 		Plan:          plan,
 		Good:          good,
+		DefinedArg:    definedArg,
+		RunningArgs:   runningArgs,
 		Settings: domain.Settings{
 			Flags:        map[string]string{"sample-flag": "10"},
 			FeatureGates: map[string]bool{"SampleGate": true},
@@ -260,6 +275,7 @@ func TestBuildRunnerContract(t *testing.T)       { contract.RunBuildRunner(t, ne
 func TestProcessSupervisorContract(t *testing.T) { contract.RunProcessSupervisor(t, newFixture) }
 func TestLogSourceContract(t *testing.T)         { contract.RunLogSource(t, newFixture) }
 func TestDataResetterContract(t *testing.T)      { contract.RunDataResetter(t, newFixture) }
+func TestLaunchArgsContract(t *testing.T)        { contract.RunLaunchArgs(t, newFixture) }
 func TestDataVersionsContract(t *testing.T)      { contract.RunDataVersions(t, newFixture) }
 
 func testContext(t *testing.T) context.Context {

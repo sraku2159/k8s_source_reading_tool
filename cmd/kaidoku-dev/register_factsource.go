@@ -9,6 +9,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/binary"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/discovery"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/flagdoc"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/flagprobe"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/probes"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/source"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -25,15 +26,23 @@ func init() {
 		}
 		return flagdoc.New(flags)
 	})
-	factSources.Register(binary.Name, func(env Env) (port.FactSource, error) {
-		planner, err := newBuildPlanner(env)
+	factSources.Register(flagprobe.Name, func(env Env) (port.FactSource, error) {
+		flags, err := flagDocSources.Select(env, env.Use)
 		if err != nil {
 			return nil, err
 		}
-		return binary.New(func(ctx context.Context, target domain.FactTarget) (string, error) {
-			plan, err := planner.Plan(ctx, target.Component, target.Source)
-			return plan.Binary, err
-		})
+		locate, err := locateBinary(env)
+		if err != nil {
+			return nil, err
+		}
+		return flagprobe.New(flags, locate)
+	})
+	factSources.Register(binary.Name, func(env Env) (port.FactSource, error) {
+		locate, err := locateBinary(env)
+		if err != nil {
+			return nil, err
+		}
+		return binary.New(locate)
 	})
 	factSources.Register(source.Name, func(env Env) (port.FactSource, error) {
 		planner, err := newBuildPlanner(env)
@@ -65,4 +74,16 @@ func init() {
 	factSources.Register(discovery.Name, func(env Env) (port.FactSource, error) {
 		return discovery.New(kubernetesConfig(env))
 	})
+}
+
+// locateBinary は、事実を集める対象をビルドしたバイナリの場所を返す関数を作る。
+func locateBinary(env Env) (func(context.Context, domain.FactTarget) (string, error), error) {
+	planner, err := newBuildPlanner(env)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, target domain.FactTarget) (string, error) {
+		plan, err := planner.Plan(ctx, target.Component, target.Source)
+		return plan.Binary, err
+	}, nil
 }

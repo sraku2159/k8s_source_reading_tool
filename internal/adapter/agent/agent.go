@@ -359,6 +359,14 @@ func (a *Agent) ResetData(ctx context.Context, name domain.ComponentName) error 
 	return a.cfg.Runtime.ResetData(ctx, name)
 }
 
+// SetArgChanges は port.LaunchArgs を満たす。
+func (a *Agent) SetArgChanges(ctx context.Context, name domain.ComponentName, changes domain.ArgChanges) error {
+	if err := a.check(name); err != nil {
+		return err
+	}
+	return a.cfg.Runtime.SetArgChanges(ctx, name, changes)
+}
+
 // RecordDataWriter は port.DataVersions を満たす。
 func (a *Agent) RecordDataWriter(ctx context.Context, name domain.ComponentName, w domain.DataWriter) error {
 	if err := a.check(name); err != nil {

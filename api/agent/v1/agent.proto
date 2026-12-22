@@ -51,6 +51,9 @@ service AgentService {
   rpc Logs(LogsRequest) returns (stream LogsResponse);
   // ResetData は、コンポーネントのデータを初期化する。
   rpc ResetData(ResetDataRequest) returns (ResetDataResponse);
+  // SetArgChanges は、コンポーネントの次の起動から、定義の引数を変えて渡すようにする。動いているプロセスは変えない。
+  // エージェントを起動し直すと消えるので、起動する前に毎回呼ぶ。
+  rpc SetArgChanges(SetArgChangesRequest) returns (SetArgChangesResponse);
   // RecordDataWriter は、これからコンポーネントのデータに書くソースのバージョンを残す。書くプロセスを起動する前に呼ぶ。
   // データを持たないコンポーネントでは何もしない。
   rpc RecordDataWriter(RecordDataWriterRequest) returns (RecordDataWriterResponse);
@@ -549,6 +552,15 @@ message DataHistory {
   // writers は、最後に起動した時刻の古い順。
   repeated DataWriter writers = 3;
 }
+
+message SetArgChangesRequest {
+  string component = 1;
+  // remove は、定義の引数から外す起動オプションの名前（先頭の -- は付けない）。
+  repeated string remove = 2;
+  // add は、定義の引数の後ろに足す引数。ひな形で書ける。
+  repeated string add = 3;
+}
+message SetArgChangesResponse {}
 
 message RecordDataWriterRequest {
   string component = 1;

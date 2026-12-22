@@ -16,6 +16,7 @@ func TestLaunchArgs(t *testing.T) {
 	tests := []struct {
 		name     string
 		def      domain.ComponentDefinition
+		changes  domain.ArgChanges
 		settings domain.Settings
 		args     []string
 		reqs     []domain.CertificateRequest
@@ -29,6 +30,13 @@ func TestLaunchArgs(t *testing.T) {
 				FeatureGates: map[string]bool{"B": false, "A": true},
 			},
 			args: []string{"--etcd=https://10.0.0.2:2379", "--bind=0.0.0.0", "--audit=x", "--v=2", "--feature-gates=A=true,B=false"},
+		},
+		{
+			name:     "変更を加えてからひな形を埋め、設定値はその後ろに足す",
+			def:      domain.ComponentDefinition{Args: []string{"--etcd=https://{{host:etcd}}:2379", "--gone={{nope}}"}},
+			changes:  domain.ArgChanges{Remove: []string{"gone"}, Add: []string{"--bind={{bind}}"}},
+			settings: domain.Settings{Flags: map[string]string{"bind": "1.2.3.4"}},
+			args:     []string{"--etcd=https://10.0.0.2:2379", "--bind=0.0.0.0", "--bind=1.2.3.4"},
 		},
 		{
 			name: "証明書の要求の IP と名前を分ける",
@@ -51,7 +59,7 @@ func TestLaunchArgs(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			args, reqs, err := launchArgs(tt.def, tt.settings, lookup)
+			args, reqs, err := launchArgs(tt.def, tt.changes, tt.settings, lookup)
 			if !errors.Is(err, tt.err) {
 				t.Fatalf("err = %v, want %v", err, tt.err)
 			}
@@ -80,7 +88,7 @@ func TestLaunchArgsDoesNotChangeTheDefinition(t *testing.T) {
 		Certificates: []domain.CertificateRequest{{Name: "c", DNSNames: []string{"{{bind}}"}}},
 	}
 	lookup := func(string) (string, bool) { return "0.0.0.0", true }
-	if _, _, err := launchArgs(def, domain.Settings{Flags: map[string]string{"v": "1"}}, lookup); err != nil {
+	if _, _, err := launchArgs(def, domain.ArgChanges{}, domain.Settings{Flags: map[string]string{"v": "1"}}, lookup); err != nil {
 		t.Fatal(err)
 	}
 	if def.Args[0] != "{{bind}}" || def.Certificates[0].DNSNames[0] != "{{bind}}" || def.Certificates[0].IPAddresses != nil {

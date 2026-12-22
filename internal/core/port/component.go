@@ -44,7 +44,7 @@ type Builder interface {
 // BuildRunner は、コンポーネントのビルドを実行し、最後のビルドの状態を返す。
 // 1つのコンポーネントをビルドし直すあいだ、ほかのコンポーネントは動かし続ける。
 //
-// BuildRunner の実装は、ProcessSupervisor、LogSource、DataResetter、DataVersions とあわせて ComponentRuntime を満たす。
+// BuildRunner の実装は、ProcessSupervisor、LaunchArgs、LogSource、DataResetter、DataVersions とあわせて ComponentRuntime を満たす。
 type BuildRunner interface {
 	// Build は、計画（port.Builder.Plan が作ったもの）の Command を実行してコンポーネントをビルドし、終わるまで待つ。
 	// Command の出力はビルドのログ（LogSource の domain.LogBuild）にする。知らない名前には domain.ErrNotFound を返す。
@@ -129,8 +129,8 @@ type DataResetter interface {
 }
 
 // ComponentRuntime は、コンポーネント単位のビルドと起動の実装（拡張点: プロセスの管理の方法の差し替え）。
-// ビルドの実行、プロセスの管理、ログ、データの初期化、データを書いたバージョンの記録を、それぞれの interface に分けて埋め込む。
-// 5つは、コンポーネントごとのビルドの結果、プロセス、ログ、データを共有する（ビルドの結果で起動し、ビルドと
+// ビルドの実行、プロセスの管理、起動の引数の変更、ログ、データの初期化、データを書いたバージョンの記録を、それぞれの
+// interface に分けて埋め込む。6つは、コンポーネントごとのビルドの結果、プロセス、ログ、データを共有する（ビルドの結果で起動し、ビルドと
 // プロセスの両方がログを書き、動いているあいだはデータを消せない）ので、1つの実装がまとめて満たす。
 // 利用する側は、使う責務の interface だけを受け取り、組み立てる側が同じ ComponentRuntime を渡す。
 // 契約テストは、埋め込んだ interface ごとの Run<名前> を、同じ ComponentRuntime で動かす。
@@ -143,6 +143,7 @@ type DataResetter interface {
 type ComponentRuntime interface {
 	BuildRunner
 	ProcessSupervisor
+	LaunchArgs
 	LogSource
 	DataResetter
 	DataVersions

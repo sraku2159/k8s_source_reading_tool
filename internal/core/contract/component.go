@@ -71,8 +71,8 @@ func RunSourceCatalog(t *testing.T, newFixture func(t *testing.T) SourceCatalogF
 	})
 }
 
-// ComponentRuntimeFixture は、port.ComponentRuntime に埋め込んだ BuildRunner、ProcessSupervisor、LogSource、
-// DataResetter、DataVersions の契約テストの入力。5つは状態を共有するので、1つの ComponentRuntime で確かめる。
+// ComponentRuntimeFixture は、port.ComponentRuntime に埋め込んだ BuildRunner、ProcessSupervisor、LaunchArgs、LogSource、
+// DataResetter、DataVersions の契約テストの入力。6つは状態を共有するので、1つの ComponentRuntime で確かめる。
 type ComponentRuntimeFixture struct {
 	Runtime port.ComponentRuntime
 	// Source は、Good、Other、Broken のビルドに使うソースコード。Dir と GoVersion は、本物の実装がそのまま
@@ -91,6 +91,10 @@ type ComponentRuntimeFixture struct {
 	Plan func(name domain.ComponentName, src domain.BuildSource) domain.BuildPlan
 	// Good はビルドと起動ができるコンポーネント。
 	Good domain.ComponentName
+	// DefinedArg は、Good の定義の引数の1つ（--名前=値）。
+	DefinedArg string
+	// RunningArgs は、動いているプロセス p に渡った引数を返す（本物の実装では /proc/<PID>/cmdline）。
+	RunningArgs func(t *testing.T, p domain.Process) []string
 	// Settings は Good に渡す設定値。デフォルトと違う値にする。起動時に読み込んだ値として返ってくることを確かめる。
 	Settings domain.Settings
 	// Other は Good と並べて動かすコンポーネント。Good をビルドし直して再起動するあいだも、動き続けることを確かめる。
