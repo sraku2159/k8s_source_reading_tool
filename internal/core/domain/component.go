@@ -30,7 +30,7 @@ type ComponentDefinition struct {
 	DependsOn []ComponentName
 	// ReadyURL は、準備ができたかを確かめる URL。
 	ReadyURL string
-	// ReadyFallbackURLs は、ReadyURL が 404 を返したとき（その口がないとき）に、順に試す URL。古いバージョンの
+	// ReadyFallbackURLs は、ReadyURL が 404 か 403 を返したとき（その口がない、または認可が許していないとき）に、順に試す URL。古いバージョンの
 	// コンポーネントに ReadyURL の口がないときに使う（docs/decisions/0035-version-differences.md）。ReadyURL が
 	// 空なら空にする。
 	ReadyFallbackURLs []string
