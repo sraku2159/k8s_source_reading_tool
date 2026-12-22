@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/container/images"
 	environmentfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/fake"
 )
 
@@ -23,8 +25,8 @@ func TestUpAndDown(t *testing.T) {
 	opts := upTestOptions(t)
 	env := environmentfake.New()
 	var built []string
-	build := func(_ context.Context, target, tag string) error {
-		built = append(built, target+"="+tag)
+	build := func(_ context.Context, d images.Definition, tag string) error {
+		built = append(built, d.Target+"="+tag)
 		return nil
 	}
 	var out strings.Builder
@@ -74,7 +76,7 @@ func TestUpAndDown(t *testing.T) {
 func TestUpAgainKeepsTheAgentCredentials(t *testing.T) {
 	opts := upTestOptions(t)
 	env := environmentfake.New()
-	build := func(context.Context, string, string) error { return nil }
+	build := func(context.Context, images.Definition, string) error { return nil }
 	if err := up(t.Context(), opts, build, env, io.Discard); err != nil {
 		t.Fatalf("up: %v", err)
 	}
@@ -100,8 +102,8 @@ func TestUpAgainKeepsTheAgentCredentials(t *testing.T) {
 // イメージを作れなければ、箱を作らずに失敗する。
 func TestUpStopsWhenAnImageFails(t *testing.T) {
 	env := environmentfake.New()
-	build := func(_ context.Context, target, _ string) error {
-		if target == stageComponent {
+	build := func(_ context.Context, d images.Definition, _ string) error {
+		if d.Role == images.Component {
 			return errors.New("no network")
 		}
 		return nil
@@ -152,7 +154,7 @@ func TestUpReportsTheExternalDefinitions(t *testing.T) {
 	})
 	env := environmentfake.New()
 	var out strings.Builder
-	if err := up(t.Context(), opts, func(context.Context, string, string) error { return nil }, env, &out); err != nil {
+	if err := up(t.Context(), opts, func(context.Context, images.Definition, string) error { return nil }, env, &out); err != nil {
 		t.Fatalf("up: %v", err)
 	}
 	for _, want := range []string{"外の定義 sources: sources/kubernetes.yaml", "定義の誤り（components は同梱の定義を使います）", "UI: http://"} {
@@ -215,5 +217,57 @@ func TestBoxCommandsTakeTheDefinitions(t *testing.T) {
 		if got != definitionsDir {
 			t.Errorf("box %s reads the definitions from %q, want %q", b.Name, got, definitionsDir)
 		}
+	}
+}
+
+// 外の定義で、作り済みのイメージを使う役割は作らずにその名前でコンテナを作り、ほかの役割は決めた ARG で作る。
+func TestUpUsesTheExternalImages(t *testing.T) {
+	external := definitions.Read(writeDefinitions(t, map[string]string{
+		"images/x.yaml": "images:\n  - role: component\n    image: localhost:5000/component:old-gdb\n  - role: build\n    build: {target: build, args: {MISE_VERSION: 2026.11.14, DEBIAN: bookworm}}\n",
+	}))
+	var built [][]string
+	names, err := buildPhase1Images(t.Context(), func(_ context.Context, d images.Definition, tag string) error {
+		if d.Image != "" {
+			built = append(built, []string{"ready", tag})
+			return nil
+		}
+		built = append(built, dockerBuildArgs("/repo", d, tag))
+		return nil
+	}, external)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (phase1Images{Component: "localhost:5000/component:old-gdb", Build: "kaidoku-dev-build:local", Backend: "kaidoku-dev-backend:local"}); names != want {
+		t.Errorf("images = %+v, want %+v", names, want)
+	}
+	want := [][]string{
+		{"build", "--file", "/repo/Dockerfile", "--target", "build", "--tag", "kaidoku-dev-build:local", "--build-arg", "DEBIAN=bookworm", "--build-arg", "MISE_VERSION=2026.11.14", "--", "/repo"},
+		{"build", "--file", "/repo/Dockerfile", "--target", "backend", "--tag", "kaidoku-dev-backend:local", "--", "/repo"},
+		{"ready", "localhost:5000/component:old-gdb"},
+	}
+	if !slices.EqualFunc(built, want, slices.Equal) {
+		t.Errorf("docker arguments\n%q, want\n%q", built, want)
+	}
+}
+
+// 作り済みのイメージが手元になければ取り、取れなければ誤りにする。
+func TestDockerBuilderPullsThePrebuiltImage(t *testing.T) {
+	docker := filepath.Join(t.TempDir(), "docker")
+	script := "#!/bin/sh\necho \"$@\" >> \"$0.log\"\ncase \"$1 $4\" in \"image local\") exit 0;; esac\ncase \"$1 $3\" in \"pull remote\") exit 0;; esac\nexit 1\n"
+	if err := os.WriteFile(docker, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	build := dockerBuilder(docker, "/repo", io.Discard, io.Discard)
+	for name, fails := range map[string]bool{"local": false, "remote": false, "missing": true} {
+		if err := build(t.Context(), images.Definition{Role: images.Component, Image: name}, name); (err != nil) != fails {
+			t.Errorf("%s: got %v, want failure %v", name, err, fails)
+		}
+	}
+	b, err := os.ReadFile(docker + ".log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if log := string(b); strings.Contains(log, "pull -- local") || !strings.Contains(log, "pull -- remote") {
+		t.Errorf("docker calls:\n%s", log)
 	}
 }
