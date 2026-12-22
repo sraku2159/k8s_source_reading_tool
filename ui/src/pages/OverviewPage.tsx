@@ -8,6 +8,7 @@ import { ComponentSummaryPanel } from "./overview/ComponentSummaryPanel";
 import type { PositionState } from "./overview/currentPosition";
 import type { PaceSummary } from "./overview/pacing";
 import { startedPins, type ComponentPins } from "./overview/componentPins";
+import { startedLaunchChoice } from "./overview/launchMode";
 import { useClusterSources } from "./overview/useClusterSources";
 import { useCurrentPosition } from "./overview/useCurrentPosition";
 import { useComponentList, type ComponentList } from "./overview/useComponentList";
@@ -31,7 +32,11 @@ export function OverviewPage() {
       <Title order={1} size="h2">
         全体図
       </Title>
-      <ClusterControls components={list.state === "loaded" ? list.components : []} sources={sources} />
+      <ClusterControls
+        components={list.state === "loaded" ? list.components : []}
+        sources={sources}
+        startedLaunch={startedLaunchChoice(states, pins)}
+      />
       {error ? <Alert color="danger">状態を読めませんでした: {error}</Alert> : null}
       <Diagram list={list} states={states} position={position} pace={pace} pins={pins} />
       <SummaryPanel list={list} states={states} position={position} />

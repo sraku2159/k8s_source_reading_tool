@@ -21,10 +21,9 @@ import { isUnrecorded, useUnrecorded } from "../../cluster/useUnrecorded";
 import type { ClusterProgress, Component, ComponentSource } from "../../gen/ui/v1/ui_pb";
 import { startedPins, type ComponentPins } from "./componentPins";
 import { ComponentVersionInputs } from "./ComponentVersionInputs";
-import { lastStartedVersion, lineProbeNotice, startRequest } from "./kubernetesVersion";
-
-/** 起動のし方の入力。version は全体の Kubernetes のバージョン、pins はコンポーネントごとのバージョン、record は最初から記録するか。 */
-type StartInput = { version: string; pins: ComponentPins; record: boolean };
+import { lastStartedVersion, lineProbeNotice, startRequest, type StartInput } from "./kubernetesVersion";
+import type { LaunchChoice } from "./launchMode";
+import { LaunchModePicker } from "./LaunchModePicker";
 
 /**
  * クラスタの操作。label はボタンの文字、name は失敗の文に入れる操作の名前、call は呼ぶ RPC（input は起動だけが使う）、
@@ -42,7 +41,7 @@ const operations: readonly Operation[] = [
   {
     label: "クラスタを起動",
     name: "クラスタの起動",
-    call: (c, { version, record, pins }) => c.startCluster(startRequest(version, record, pins)),
+    call: (c, input) => c.startCluster(startRequest(input)),
     look: {},
   },
   { label: "クラスタを停止", name: "クラスタの停止", call: (c) => c.stopCluster({}), look: { variant: "default" } },
@@ -72,17 +71,20 @@ export function describeProgress(p: ClusterProgress): string {
 }
 
 /**
- * クラスタの起動、停止、データの初期化のボタンと、起動のし方（全体とコンポーネントごとのバージョン、最初から記録するか）の
- * 入力と、手順の進み具合。components はバージョンを選べるコンポーネント、sources は最後の起動の参照先。
+ * クラスタの起動、停止、データの初期化のボタンと、起動のし方（全体とコンポーネントごとのバージョン、起動オプションの渡し方、
+ * 最初から記録するか）の入力と、手順の進み具合。components はバージョンを選べるコンポーネント、sources は最後の起動の参照先、
+ * startedLaunch は最後の起動で選んだ渡し方。
  * 操作はすぐに返り、進み具合は cluster-progress のイベントで届くので、届いた最新の手順を出す。
  * バージョンの入力は、書き換えるまでは最後に起動したバージョンを出す。
  */
 export function ClusterControls({
   components,
   sources,
+  startedLaunch,
 }: {
   components: readonly Component[];
   sources: readonly ComponentSource[];
+  startedLaunch?: LaunchChoice;
 }) {
   const { cluster } = useApi();
   const [pending, setPending] = useState(false);
@@ -91,6 +93,7 @@ export function ClusterControls({
   const { unrecorded, clear: clearUnrecorded } = useUnrecorded();
   const [typed, setTyped] = useState<string>();
   const [typedPins, setTypedPins] = useState<ComponentPins>();
+  const [chosenLaunch, setChosenLaunch] = useState<LaunchChoice>();
   const [record, setRecord] = useState(false);
   useEvents("cluster-progress", (p) => {
     if (!isUnrecorded(p)) {
@@ -99,13 +102,14 @@ export function ClusterControls({
   });
   const version = typed ?? lastStartedVersion(sources);
   const pins = typedPins ?? startedPins(sources);
+  const launch = chosenLaunch ?? startedLaunch;
   const notice = lineProbeNotice(version);
 
   const run = (op: Operation) => {
     setPending(true);
     setFailure(undefined);
     clearUnrecorded();
-    op.call(cluster, { version, pins, record }).then(
+    op.call(cluster, { version, pins, launch, record }).then(
       () => setPending(false),
       (err: unknown) => {
         setPending(false);
@@ -141,6 +145,7 @@ export function ClusterControls({
           disabled={pending}
           onChange={setTypedPins}
         />
+        <LaunchModePicker pins={pins} chosen={launch} disabled={pending} onChange={setChosenLaunch} />
         <Checkbox
           label="起動を最初から記録する"
           description="各コンポーネントのプロセスを最初の命令の前で待たせ、観測を付けてから動かします。起動してすぐ終わったコンポーネントも、終わるまでに呼んだ関数を読めます。起動が終わるか失敗すると記録も終わり、「トレース」の一覧に入ります。ブレークポイントは、この設定によらず、動かす前に置きます。"

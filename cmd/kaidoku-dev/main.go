@@ -541,11 +541,7 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 	}
 	events := eventrpc.New(eventrpc.Config{})
 	attach := &startAttachments{}
-	factSet, err := factSources.All(env)
-	if err != nil {
-		return clusterParts{}, err
-	}
-	facts, err := usecase.NewFactCollector(slices.Collect(maps.Values(factSet))...)
+	facts, err := newFactCollector(env)
 	if err != nil {
 		return clusterParts{}, err
 	}
