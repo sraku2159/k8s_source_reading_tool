@@ -1,7 +1,7 @@
 # 0035 参照先のバージョンで分かれる所
 
 - 状態: 決定（2026-12-22。本人の「サクッと直せるように拡張性をもたせるようには修正してほしい」を受けて決めた。古いバージョンへの対応そのものはあとで行う）
-- 関係する Issue: #789、#790、#791
+- 関係する Issue: #789、#790、#791、#804
 
 ## 決めること
 
@@ -35,6 +35,7 @@
 | 分かれる所 | どこで分けるか（足す場所） | いまの表 | 古いバージョンで足すもの | 根拠 |
 |---|---|---|---|---|
 | ビルドに使う Go | `domain.GoVersionFiles`（#790） | `.go-version`、`go.mod` | `build/build-image/cross/VERSION`（v1.26 以前は `.go-version` がなく、`go.mod` の go の行はビルドの最低の Go より古い。v1.23 は go 1.16 だが最低は go1.17.0） | [v1.23.0 の go.mod](https://github.com/kubernetes/kubernetes/blob/v1.23.0/go.mod)、[v1.23.0 の hack/lib/golang.sh](https://github.com/kubernetes/kubernetes/blob/v1.23.0/hack/lib/golang.sh) |
+| docs のバージョン（「使い方」タブ） | `internal/core/domain` の `kubeVersionRules`（#804） | `DefaultKubeBinaryVersion`（v1.31 から）、`CHANGELOG/CHANGELOG-1.<N>.md`、直下の `CHANGELOG-1.<N>.md`（v1.17.0 などの古いタグ） | なし（v1.9.0 まで確かめた） | [v1.30.0 の CHANGELOG/](https://github.com/kubernetes/kubernetes/tree/v1.30.0/CHANGELOG)、[v1.17.0 の CHANGELOG-1.17.md](https://github.com/kubernetes/kubernetes/blob/v1.17.0/CHANGELOG-1.17.md) |
 | DWARF の節の名前 | `internal/adapter/tracer/ebpf/binfo` の `sectionAliases`（#789） | `.debug_<名前>`、`.zdebug_<名前>` | なし（Go 1.18 以前の `.zdebug_` はこの表で読める） | [go1.18 の dwarf.go](https://github.com/golang/go/blob/go1.18/src/cmd/link/internal/ld/dwarf.go) |
 | 準備の確認 | `domain.ComponentDefinition.ReadyFallbackURLs`（#791、#803） | `ReadyURL` が 404 か 403 なら予備を試す。kube-proxy の `/livez` がなければ `/healthz`、kube-apiserver の `/readyz` がなければ `/healthz`（v1.15 以前は認可で 403） | なし。ほかのコンポーネントも、口がないときは `readyFallbackUrls` に足す | [v1.27.0 の proxier_health.go:133](https://github.com/kubernetes/kubernetes/blob/v1.27.0/pkg/proxy/healthcheck/proxier_health.go#L133)（`/healthz` だけ）、[v1.28.0 の proxier_health.go:164](https://github.com/kubernetes/kubernetes/blob/v1.28.0/pkg/proxy/healthcheck/proxier_health.go#L164)（`/livez`）、[v1.15.0 の policy.go:220-222](https://github.com/kubernetes/kubernetes/blob/v1.15.0/plugin/pkg/auth/authorizer/rbac/bootstrappolicy/policy.go#L220-L222)（匿名に `/healthz` と `/version` だけ） |
 | Delve のバージョン | `internal/adapter/delve` の `delveVersions` | v1.27.2（Go 1.25〜1.27）、v1.26.3（Go 1.24〜1.26） | v1.25.0（Go 1.21〜1.24）、v1.21.0（Go 1.18〜1.21）など。古い dlv との RPC の互換と arm64 のコアダンプを確かめる | [v1.25.0 の compat.go](https://github.com/go-delve/delve/blob/v1.25.0/pkg/goversion/compat.go) |
