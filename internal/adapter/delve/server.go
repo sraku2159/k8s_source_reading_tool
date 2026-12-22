@@ -203,9 +203,10 @@ func (s *server) close(ctx context.Context) error {
 	return s.closeErr
 }
 
-// disconnected は、err が、答えが返る前に接続が切れたことを表すかを返す。dlv は、取り外したあと Detach の答えを返すより先に
-// 終わることがある（https://github.com/go-delve/delve/blob/v1.5.0/service/rpc2/server.go#L57-L64 が、答えを返す前に
-// DisconnectChan を閉じて dlv を終わらせる）。取り外しに失敗したときは、答えで誤りが返る。
+// disconnected は、err が、答えが返る前に接続が切れたことを表すかを返す。Delve v1.5.0 は、Detach の答えを返す前に
+// DisconnectChan を閉じて終わり始めるので、取り外せていても答えが届かないことがある
+// （https://github.com/go-delve/delve/blob/v1.5.0/service/rpc2/server.go#L57-L64）。取り外しに失敗した答えも同じように
+// 失われうるが、v1.5.0 は終了コードでも区別しないので、分けられない。v1.7.3 以降は答えを送ってから終わる。
 func disconnected(err error) bool {
 	return errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) || errors.Is(err, rpc.ErrShutdown) ||
 		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
