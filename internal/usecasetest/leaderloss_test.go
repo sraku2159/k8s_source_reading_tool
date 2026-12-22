@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -166,6 +167,43 @@ func TestLeaderLossRestartsAndMarks(t *testing.T) {
 	if errs := h.errs.all(); len(errs) != 0 {
 		t.Errorf("errors = %v, want none", errs)
 	}
+}
+
+// redefinedCatalog は、kcm の LostLog だけを、テストの途中で替えられるカタログ。
+type redefinedCatalog struct {
+	port.ComponentCatalog
+	lostLog atomic.Value
+}
+
+func (c *redefinedCatalog) Get(ctx context.Context, name domain.ComponentName) (domain.ComponentDefinition, error) {
+	def, err := c.ComponentCatalog.Get(ctx, name)
+	if s, ok := c.lostLog.Load().(string); ok && name == kcm && err == nil {
+		le := *def.LeaderElection
+		le.LostLog = s
+		def.LeaderElection = &le
+	}
+	return def, err
+}
+
+// TestLeaderLossReadsTheDefinitionAtEveryStart は、定義の LostLog が変わったら、次の起動から新しい文で見分けることを
+// 確かめる（外の定義の読み直し、#828）。
+func TestLeaderLossReadsTheDefinitionAtEveryStart(t *testing.T) {
+	ctx := testContext(t)
+	var catalog *redefinedCatalog
+	h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{}, func(_ *harness, cfg *usecase.LeaderLossConfig) {
+		catalog = &redefinedCatalog{ComponentCatalog: cfg.Catalog}
+		cfg.Catalog = catalog
+	})
+	catalog.lostLog.Store("gave up the lock")
+	old := processOf(h.cluster.Targets(), kcm)
+	if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	second := h.waitNewProcess(kcm, old)
+	if err := h.runtime.Exit(kcm, 1, "E1222 kube-controller-manager gave up the lock"); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	h.waitNewProcess(kcm, second)
 }
 
 // TestLeaderLossIgnoresOtherExits は、リーダーを失ったと見分けられない終わり方では起動し直さないことを確かめる。

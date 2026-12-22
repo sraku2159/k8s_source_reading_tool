@@ -22,6 +22,8 @@ const (
 	// delveDir は Delve の置き場（docs/decisions/0015-delve-in-shared-volume.md）。共有の置き場の中に置き、
 	// ビルドの箱が入れ、コンポーネントの箱が読む。
 	delveDir = sharedDir + "/tools/delve"
+	// definitionsDir は、up -definitions の置き場を見せるパス。
+	definitionsDir = "/etc/kaidoku/definitions"
 	// kaidokuBinary は、イメージの中の kaidoku-dev のパス。
 	kaidokuBinary = "/usr/local/bin/kaidoku-dev"
 

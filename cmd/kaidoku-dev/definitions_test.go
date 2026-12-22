@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +12,7 @@ import (
 
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -186,5 +190,94 @@ func TestDefinitionLines(t *testing.T) {
 	}
 	if len(problems) != 1 || !strings.Contains(problems[0], "使わない定義: source") {
 		t.Errorf("problems = %q", problems)
+	}
+}
+
+// クラスタの起動とビルドし直しの前と、エージェントが定義を読むたびに、置き場を読み直す。
+func TestStartingRereadsTheDefinitions(t *testing.T) {
+	dir := writeDefinitions(t, nil)
+	store := definitions.Open(dir)
+	current, err := sourceDefinitions.Current(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := componentCatalogs.Select(Env{WorkDir: t.TempDir(), Definitions: store}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log strings.Builder
+	cluster := rereadingCluster{Cluster: startedCluster{}, store: store, log: slog.New(slog.NewTextHandler(&log, nil))}
+	for i, start := range []func() error{
+		func() error { _, err := cluster.Start(t.Context(), domain.SourcePins{}); return err },
+		func() error {
+			_, err := cluster.Rebuild(t.Context(), "etcd", domain.Settings{})
+			return err
+		},
+		func() error {
+			_, err := cluster.RebuildEdited(t.Context(), "etcd", domain.Settings{}, "")
+			return err
+		},
+		func() error {
+			_, _, err := rereadingRestarter{ComponentRestarter: startedCluster{}, store: store, log: slog.New(slog.DiscardHandler)}.RestartFailed(t.Context(), "etcd")
+			return err
+		},
+		func() error {
+			_, err := rereadingCatalog{ComponentCatalog: catalog, store: store, onProblem: func(err error) { t.Error(err) }}.Get(t.Context(), "etcd")
+			return err
+		},
+	} {
+		ref := fmt.Sprintf("v1.30.%d", i)
+		body := strings.Replace(oldKubernetesYAML, "v1.30.0", ref, 1)
+		if err := os.MkdirAll(filepath.Join(dir, "sources"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "sources", "kubernetes.yaml"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := start(); err != nil {
+			t.Fatal(err)
+		}
+		if got := current()[0].Default.Ref; got != ref {
+			t.Errorf("operation %d: ref = %q, want %q", i, got, ref)
+		}
+	}
+	if !strings.Contains(log.String(), "sources/kubernetes.yaml") {
+		t.Errorf("log %q does not name the file", log.String())
+	}
+}
+
+// startedCluster は、起動の操作に成功するだけの httpapi.Cluster。
+type startedCluster struct{ httpapi.Cluster }
+
+func (startedCluster) Start(context.Context, domain.SourcePins) ([]domain.PreparedSource, error) {
+	return nil, nil
+}
+
+func (startedCluster) RestartFailed(context.Context, domain.ComponentName) (domain.Process, bool, error) {
+	return domain.Process{}, true, nil
+}
+
+func (startedCluster) Rebuild(context.Context, domain.ComponentName, domain.Settings) (domain.Process, error) {
+	return domain.Process{}, nil
+}
+
+func (startedCluster) RebuildEdited(context.Context, domain.ComponentName, domain.Settings, domain.EditVersionID) (domain.Process, error) {
+	return domain.Process{}, nil
+}
+
+// エージェントが起動のときに読んだ外の定義に誤りがあれば、同梱の定義で起動し、誤りを知らせる。
+func TestRereadingCatalogReportsProblems(t *testing.T) {
+	store := definitions.Open(writeDefinitions(t, map[string]string{"components/x.yaml": "components: [{nme: x}]"}))
+	catalog, err := componentCatalogs.Select(Env{WorkDir: t.TempDir(), Definitions: store}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var problems []error
+	c := rereadingCatalog{ComponentCatalog: catalog, store: store, onProblem: func(err error) { problems = append(problems, err) }}
+	if def, err := c.Get(t.Context(), "etcd"); err != nil || def.Source != "etcd" {
+		t.Errorf("Get = %+v, %v, want the built-in etcd", def, err)
+	}
+	if len(problems) != 1 || !strings.Contains(problems[0].Error(), "components/x.yaml") {
+		t.Errorf("problems = %v, want the error in components/x.yaml", problems)
 	}
 }

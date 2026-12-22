@@ -142,3 +142,78 @@ func TestParseUpOptions(t *testing.T) {
 		t.Error("down accepted -context")
 	}
 }
+
+// up は、外の定義の報告を出してから箱を用意する。誤りがあっても止めない。
+func TestUpReportsTheExternalDefinitions(t *testing.T) {
+	opts := upTestOptions(t)
+	opts.definitions = writeDefinitions(t, map[string]string{
+		"sources/kubernetes.yaml": oldKubernetesYAML,
+		"components/x.yaml":       "components: [{nme: x}]",
+	})
+	env := environmentfake.New()
+	var out strings.Builder
+	if err := up(t.Context(), opts, func(context.Context, string, string) error { return nil }, env, &out); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	for _, want := range []string{"外の定義 sources: sources/kubernetes.yaml", "定義の誤り（components は同梱の定義を使います）", "UI: http://"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("up output %q lacks %q", out.String(), want)
+		}
+	}
+	if len(env.Boxes()) == 0 {
+		t.Error("up made no boxes")
+	}
+}
+
+// -definitions は、コンテナに見せられる絶対パスに直し、ディレクトリでなければ断る。
+func TestUpDefinitionsOption(t *testing.T) {
+	repo, dir := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(repo, "Dockerfile"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(repo, "defs")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	want, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts, err := parseUpOptions(upCommand, []string{"-context", repo, "-definitions", link}, io.Discard)
+	if err != nil || opts.definitions != want {
+		t.Errorf("definitions = %q, %v, want %q", opts.definitions, err, want)
+	}
+	for _, bad := range []string{filepath.Join(repo, "missing"), filepath.Join(repo, "Dockerfile")} {
+		if _, err := parseUpOptions(upCommand, []string{"-context", repo, "-definitions", bad}, io.Discard); err == nil {
+			t.Errorf("parseUpOptions accepted -definitions %s", bad)
+		}
+	}
+	if _, err := parseUpOptions(downCommand, []string{"-definitions", dir}, io.Discard); err == nil {
+		t.Error("down accepted -definitions")
+	}
+}
+
+// 外の定義を渡すと、どの箱のコマンドも、見せたディレクトリを置き場として受け取る。
+func TestBoxCommandsTakeTheDefinitions(t *testing.T) {
+	_, set := phase1Set(t)
+	for _, b := range set.Boxes {
+		cmd := boxCommandWithDefinitions(set, b)
+		var got string
+		if cmd[1] == backendBoxCommand {
+			opts, err := parseBackendBoxOptions(cmd[2:], io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = opts.definitions
+		} else {
+			opts, err := parseAgentOptions(cmd[2:], io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = opts.definitions
+		}
+		if got != definitionsDir {
+			t.Errorf("box %s reads the definitions from %q, want %q", b.Name, got, definitionsDir)
+		}
+	}
+}

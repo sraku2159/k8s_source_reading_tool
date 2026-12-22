@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/container"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -75,7 +76,7 @@ func TestRunLayout(t *testing.T) {
 	if err := runLayout(nil, &out, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	want, _, err := phase1(phase1ImageNames())
+	want, _, err := phase1(phase1ImageNames(), definitions.Set{})
 	if err != nil {
 		t.Fatal(err)
 	}
