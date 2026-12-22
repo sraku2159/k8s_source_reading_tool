@@ -1,0 +1,43 @@
+import { Alert, List, Stack, Text } from "@mantine/core";
+import { ErrorDetail } from "../../ui/ErrorDetail";
+import { UnplacedItemList } from "../trace/UnplacedItemList";
+import type { ChangeNote } from "./changeNote";
+
+/** 変更は受け付けたが、記録の途中のトレースに反映できなかったものと、その理由、いつから効くか。 */
+export function ChangeNoteAlert({ note }: { note: ChangeNote }) {
+  return (
+    <Alert color="warning" aria-label="反映できなかった変更">
+      <Stack gap="xs">
+        <Text size="sm">変更は受け付けましたが、記録の途中のトレースに反映できなかったものがあります。</Text>
+        {note.unplaced.length > 0 ? (
+          <>
+            <Text size="sm">
+              次の定義は観測していません。ほかの定義の記録は続いています。直すと、すぐに観測を始めます。直さなければ、次の記録でも外します。
+            </Text>
+            <List size="sm" spacing={4}>
+              <UnplacedItemList items={note.unplaced} />
+            </List>
+          </>
+        ) : null}
+        {note.missing.length > 0 ? (
+          <>
+            <Text size="sm">次の値は取り出していません。同じ定義のほかの値は記録しています。</Text>
+            <List size="sm" spacing={4}>
+              {note.missing.map((m) => (
+                <List.Item key={m.reason}>
+                  {m.reason}（{m.values.join("、")}）
+                </List.Item>
+              ))}
+            </List>
+          </>
+        ) : null}
+        {note.otherFailure ? (
+          <Text size="sm">
+            記録しているプロセスに、変更を伝えられませんでした。変更は、次の記録から効きます。原因は、元の誤りで見られます。
+          </Text>
+        ) : null}
+        <ErrorDetail text={note.detail} />
+      </Stack>
+    </Alert>
+  );
+}

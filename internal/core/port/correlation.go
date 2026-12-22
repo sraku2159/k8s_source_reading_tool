@@ -18,6 +18,13 @@ type ProbeCatalog interface {
 	// 理由と一緒に返す（#786）。返す定義の ID は、同じ参照先の ProbesFor の ID と重ならない。理由は
 	// domain.UnplacedReason.Known を満たす。置けなかった定義がなければ空を返す。参照先のソースを確かめない実装は空を返す。
 	UnplacedFor(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]domain.UnplacedProbe, error)
+	// IDs は、コンポーネントの定義の ID を、参照先によらずすべて返す。どの参照先でも、ProbesFor と UnplacedFor が返す定義の ID を
+	// 含み、同じ ID を2つ返さない。まだビルドしていないコンポーネントでも、ID があるかを確かめられるようにする。
+	IDs(ctx context.Context, component domain.ComponentName) ([]domain.ProbeID, error)
+	// Check は、使う人が足した定義など、この集まりにない定義 p を、参照先のソースに置けるか確かめる。置けないと分かったときだけ、
+	// 理由（domain.UnplacedReason.Known を満たす）と true を返す。置けるか、ソースからは分からない（ソースを確かめない実装も
+	// 含む）なら false を返す。ProbesFor が返す定義には、同じ参照先で false を返す。
+	Check(ctx context.Context, p domain.Probe, src domain.ResolvedSource) (domain.UnplacedProbe, bool, error)
 }
 
 // CorrelationRule は関連付けのルール。同じ入力には同じ結果を返す（状態を持たない）。

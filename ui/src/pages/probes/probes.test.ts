@@ -10,7 +10,6 @@ import {
   emptyProbeForm,
   formFromDefinition,
   isUnplaced,
-  notAppliedNote,
   parseProbeForm,
   pointOf,
   probeKey,
@@ -187,6 +186,18 @@ describe("definitions in the list", () => {
     expect(formFromDefinition(listed(UnplacedReason.LINE_NOT_FOUND).definition!).line).toBe("");
   });
 
+  it("tells an added probe that the source does not have apart from an unused builtin", () => {
+    const p = create(ListedProbeSchema, {
+      definition: { id: "mine" },
+      added: true,
+      unplaced: UnplacedReason.FUNCTION_MISSING,
+    });
+    expect(probeLabels(p)).toEqual(["足したもの", "今のビルドのソースに見つからない"]);
+    expect(unplacedNote(p)).toBe(
+      "今のビルドのソースに、この関数がありません。消えたか、名前が変わったか、書き直されています。名前や位置の書き間違いなら、「直す」で直せます。このまま記録を始めると、ビルドしたバイナリでもう一度確かめ、観測できなければこの定義だけを外して記録します。",
+    );
+  });
+
   it("keys a removed builtin apart from the added probe with the same ID", () => {
     const def = { id: "x" };
     expect(probeKey(create(ListedProbeSchema, { definition: def }))).not.toBe(
@@ -196,13 +207,6 @@ describe("definitions in the list", () => {
 });
 
 describe("messages and links", () => {
-  it("explains a change that was kept but not applied", () => {
-    expect(notAppliedNote("")).toBeUndefined();
-    expect(notAppliedNote("agent unreachable")).toBe(
-      "変更は受け付けましたが、記録の途中のトレースに反映できなかったものがあります。定義の誤りなら、直すまで観測しません。それ以外なら、次の記録から効きます（agent unreachable）",
-    );
-  });
-
   it("describes a failed action", () => {
     expect(describeProbeError("観測する箇所の追加", new ConnectError("bad symbol", Code.InvalidArgument))).toBe(
       "観測する箇所の追加に失敗しました。定義が正しくありません（invalid_argument）: bad symbol",

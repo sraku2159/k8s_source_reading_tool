@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -997,8 +998,11 @@ func TestRecordKeepsProbesRejectedAfterTheStart(t *testing.T) {
 	recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{target})
 	mustDo(t, err)
 	mustDo(t, overrides.Set(ctx, fixed, deploymentHeader.Source))
+	var notObserved *usecase.NotObservedError
 	if err := recording.Reload(ctx, []usecase.Target{target}); !errors.Is(err, domain.ErrInvalidArgument) || !strings.Contains(err.Error(), "no variable a") {
 		t.Errorf("Reload after adding a rejected probe = %v, want ErrInvalidArgument with the reason", err)
+	} else if !errors.As(err, &notObserved) || len(notObserved.Unplaced) != 1 || notObserved.Unplaced[0].Probe.ID != fixed.ID || notObserved.Other != nil {
+		t.Errorf("Reload after adding a rejected probe = %#v, want a NotObservedError with only %q", err, fixed.ID)
 	}
 	mustDo(t, overrides.Remove(ctx, kcm, fixed.ID, deploymentHeader.Source))
 	mustDo(t, overrides.Set(ctx, broken, deploymentHeader.Source))
@@ -1012,12 +1016,55 @@ func TestRecordKeepsProbesRejectedAfterTheStart(t *testing.T) {
 	if tr.Header.Unplaced != nil {
 		t.Errorf("header unplaced = %+v, want nil", tr.Header.Unplaced)
 	}
-	if us := tr.Result.Unplaced[kcm]; len(tr.Result.Unplaced) != 1 || len(us) != 1 || us[0].Probe.ID != broken.ID || us[0].Reason != domain.UnplacedRejected || us[0].Detail != "no variable b" {
-		t.Errorf("result unplaced = %+v, want only %q", tr.Result.Unplaced, broken.ID)
+	us := tr.Result.Unplaced[kcm]
+	if len(tr.Result.Unplaced) != 1 || len(us) != 2 {
+		t.Fatalf("result unplaced = %+v, want %q and %q", tr.Result.Unplaced, fixed.ID, broken.ID)
+	}
+	if u := us[0]; u.Probe.ID != fixed.ID || u.Since.IsZero() || u.Until.IsZero() || !u.Removed {
+		t.Errorf("unplaced[0] = %+v, want %q removed during the recording", u, fixed.ID)
+	}
+	if u := us[1]; u.Probe.ID != broken.ID || u.Reason != domain.UnplacedRejected || u.Detail != "no variable b" || u.Since.IsZero() || !u.Until.IsZero() {
+		t.Errorf("unplaced[1] = %+v, want %q rejected until the end", u, broken.ID)
 	}
 }
 
-// 記録を始めたときに断られた定義を途中で直すか外したら、完了したトレースで分かるように、空になったことを残す。
+// 記録の途中に間違えて足した定義を直すと、その後の処理を記録し、いつから観測したかを完了したトレースに残す。
+func TestRecordTellsWhenAFixedProbeStartsToBeObserved(t *testing.T) {
+	ctx := testContext(t)
+	first := domain.Probe{ID: "first", Component: kcm, Function: fnSyncDeployment, Detail: domain.DetailStep, StepKind: "first"}
+	mine := domain.Probe{ID: "mine", Component: kcm, Function: fnWorkqueueAdd, Detail: domain.DetailStep, StepKind: "mine"}
+	wrong := mine
+	wrong.Condition = `kye == "default/web"`
+	overrides := usecase.NewProbeOverrides(probefake.New(first))
+	fake := tracerfake.New(kcmProcess)
+	tracer := unknownVariableTracer{Tracer: fake, condition: wrong.Condition, name: "kye"}
+	start := deploymentHeader.StartedAt
+	var ticks atomic.Int64
+	now := func() time.Time { return start.Add(time.Duration(ticks.Add(1)) * time.Second) }
+	rec := newRecorder(t, usecase.RecorderConfig{Tracer: tracer, Probes: overrides, Store: storefake.New(), Now: now})
+	targets := []usecase.Target{{Process: kcmProcess, Source: deploymentHeader.Source}}
+	recording, err := rec.Start(ctx, deploymentHeader, targets)
+	mustDo(t, err)
+	mustDo(t, overrides.Set(ctx, wrong, deploymentHeader.Source))
+	var notObserved *usecase.NotObservedError
+	if err := recording.Reload(ctx, targets); !errors.As(err, &notObserved) || notObserved.Unplaced[0].Cause != domain.RejectVariableMissing || !slices.Equal(notObserved.Unplaced[0].Variables, []string{"kye"}) {
+		t.Errorf("Reload with a wrong condition = %#v, want a NotObservedError with the cause %s of kye", err, domain.RejectVariableMissing)
+	}
+	mustDo(t, overrides.Set(ctx, mine, deploymentHeader.Source))
+	mustDo(t, recording.Reload(ctx, targets))
+	fake.Run(kcmProcess, workqueueAdd("default/web"))
+	tr, err := recording.Stop(ctx)
+	mustDo(t, err)
+	if len(tr.Steps) != 1 || tr.Steps[0].Probe != mine.ID {
+		t.Errorf("steps = %+v, want one step of the fixed %q", tr.Steps, mine.ID)
+	}
+	us := tr.Result.Unplaced[kcm]
+	if len(us) != 1 || us[0].Probe.ID != mine.ID || us[0].Removed || us[0].Since.IsZero() || !us[0].Until.After(us[0].Since) {
+		t.Errorf("result unplaced = %+v, want %q observed from a time after it was rejected", us, mine.ID)
+	}
+}
+
+// 記録を始めたときに断られた定義を途中で外したら、完了したトレースで分かるように、外した時刻を残す。
 func TestRecordTellsProbesFixedDuringTheRecording(t *testing.T) {
 	ctx := testContext(t)
 	first := domain.Probe{ID: "first", Component: kcm, Function: fnSyncDeployment, Detail: domain.DetailStep, StepKind: "first"}
@@ -1037,9 +1084,41 @@ func TestRecordTellsProbesFixedDuringTheRecording(t *testing.T) {
 	if us := tr.Header.Unplaced[kcm]; len(us) != 1 || us[0].Probe.ID != broken.ID {
 		t.Errorf("header unplaced = %+v, want %q", tr.Header.Unplaced, broken.ID)
 	}
-	if us, ok := tr.Result.Unplaced[kcm]; !ok || len(us) != 0 {
-		t.Errorf("result unplaced = %+v, want an empty entry of %s", tr.Result.Unplaced, kcm)
+	if us := tr.Result.Unplaced[kcm]; len(us) != 1 || us[0].Probe.ID != broken.ID || !us[0].Since.IsZero() || us[0].Until.IsZero() || !us[0].Removed {
+		t.Errorf("result unplaced = %+v, want %q removed during the recording", us, broken.ID)
 	}
+}
+
+// unknownVariableTracer は、条件が condition の定義を、変数 name が見えないという原因で断る Tracer。
+type unknownVariableTracer struct {
+	port.Tracer
+	condition, name string
+}
+
+func (u unknownVariableTracer) Attach(ctx context.Context, proc domain.Process) (port.TraceSession, error) {
+	s, err := u.Tracer.Attach(ctx, proc)
+	return unknownVariableSession{TraceSession: s, t: u}, err
+}
+
+type unknownVariableSession struct {
+	port.TraceSession
+	t unknownVariableTracer
+}
+
+func (s unknownVariableSession) SetProbes(ctx context.Context, probes []domain.Probe) ([]domain.RejectedProbe, error) {
+	var kept []domain.Probe
+	var rejected []domain.RejectedProbe
+	for _, p := range probes {
+		if p.Condition == s.t.condition {
+			rejected = append(rejected, domain.NewRejectedProbe(p.ID, &domain.RejectError{
+				Cause: domain.RejectVariableMissing, Variables: []string{s.t.name}, Err: domain.ErrInvalidArgument,
+			}))
+			continue
+		}
+		kept = append(kept, p)
+	}
+	more, err := s.TraceSession.SetProbes(ctx, kept)
+	return append(rejected, more...), err
 }
 
 // probesTracer は、最後に SetProbes に渡された定義と、外したセッションの数を覚える Tracer。

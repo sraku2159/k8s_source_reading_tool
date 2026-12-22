@@ -37,7 +37,8 @@ func TestGoalServiceOpenGoalWithUnsavedProbes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	editor, err := usecase.NewProbeEditor(usecase.NewProbeOverrides(probefake.New()), reloadNothing{})
+	builtin := domain.Probe{ID: "kcm-sync", Component: kcm.Component, Function: "f", Detail: domain.DetailStep, StepKind: "s"}
+	editor, err := usecase.NewProbeEditor(usecase.NewProbeOverrides(probefake.New(builtin)), reloadNothing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +104,7 @@ func TestGoalServiceOpenGoalWithUnsavedProbes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(listed) != 0 {
-		t.Errorf("probes after discarding = %+v, want none", listed)
+	if len(listed) != 1 || listed[0].Probe.ID != builtin.ID || listed[0].Removed {
+		t.Errorf("probes after discarding = %+v, want only the builtin %s, not removed", listed, builtin.ID)
 	}
 }

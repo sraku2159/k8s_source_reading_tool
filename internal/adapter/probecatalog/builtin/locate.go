@@ -293,6 +293,25 @@ func (f parsedFile) hasField(typ, field string) bool {
 	return false
 }
 
+// embeds は、f に型 typ の宣言があるか（declared）と、それがほかの型を埋め込むか（embedding）を返す。
+func (f parsedFile) embeds(typ string) (declared, embedding bool) {
+	for _, d := range f.file.Decls {
+		g, ok := d.(*ast.GenDecl)
+		if !ok {
+			continue
+		}
+		for _, sp := range g.Specs {
+			ts, ok := sp.(*ast.TypeSpec)
+			if !ok || ts.Name.Name != typ {
+				continue
+			}
+			st, ok := ts.Type.(*ast.StructType)
+			return true, ok && slices.ContainsFunc(st.Fields.List, func(x *ast.Field) bool { return len(x.Names) == 0 })
+		}
+	}
+	return false, false
+}
+
 // receiverTypeName は、メソッドのレシーバの型の名前を返す。ポインタと型引数は外す（*Typed[T] は Typed）。
 // 関数ならば空を返す。
 func receiverTypeName(fd *ast.FuncDecl) string {

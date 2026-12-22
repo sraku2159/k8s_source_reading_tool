@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/traceproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
@@ -124,13 +125,21 @@ func (s probeService) source(component domain.ComponentName) (domain.BuildSource
 }
 
 // probeChange は、変更の結果 err を応答に直す。変更は持ったが記録の途中のトレースに反映できなかった
-// （usecase.ErrProbesNotApplied）なら、誤りにせず not_applied に理由を入れる。ほかの誤りは connect の誤りで返す。
+// （usecase.ErrProbesNotApplied）なら、誤りにせず not_applied に元の誤りの文を、新しく観測しなくなった定義と値があれば
+// （usecase.NotObservedError）それも入れる。ほかの誤りは connect の誤りで返す。
 func probeChange(err error) (*uiv1.ProbeChange, error) {
 	switch {
 	case err == nil:
 		return &uiv1.ProbeChange{}, nil
 	case errors.Is(err, usecase.ErrProbesNotApplied):
-		return &uiv1.ProbeChange{NotApplied: err.Error()}, nil
+		change := &uiv1.ProbeChange{NotApplied: err.Error(), OtherFailure: true}
+		var notObserved *usecase.NotObservedError
+		if errors.As(err, &notObserved) {
+			change.Unplaced = commonproto.Map(notObserved.Unplaced, traceproto.UnplacedProbeToProto)
+			change.MissingValues = commonproto.Map(notObserved.Missing, traceproto.MissingValueToProto)
+			change.OtherFailure = notObserved.Other != nil
+		}
+		return change, nil
 	default:
 		return nil, toConnectError(err)
 	}

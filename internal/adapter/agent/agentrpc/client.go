@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -234,7 +235,10 @@ func (c *Client) SetProbes(ctx context.Context, id agent.TraceID, probes []domai
 		return nil, err
 	}
 	return commonproto.Map(res.GetRejected(), func(r *agentv1.RejectedProbe) domain.RejectedProbe {
-		return domain.RejectedProbe{ID: domain.ProbeID(r.GetId()), Reason: r.GetReason()}
+		return domain.RejectedProbe{
+			ID: domain.ProbeID(r.GetId()), Reason: r.GetReason(),
+			Cause: domain.RejectCause(r.GetCause()), Variables: slices.Clone(r.GetVariables()),
+		}
 	}), nil
 }
 

@@ -1,5 +1,11 @@
 package domain
 
+import (
+	"errors"
+	"slices"
+	"time"
+)
+
 // UnplacedReason は、観測する箇所の定義を参照先のソースに置けなかったか、追跡の方式が断った理由（#786）。バージョンによっては、関数や
 // 処理そのものがない（消えた、名前が変わった、書き直された）。そのときは近い行や別の関数に付けず、理由と一緒に
 // 置けなかったことを知らせる。
@@ -49,29 +55,126 @@ type UnplacedProbe struct {
 	Reason UnplacedReason
 	// Lines は、Reason が UnplacedLineAmbiguous のときの、手がかりを満たした行（1から数える、昇順）。
 	Lines []int
-	// Variables は、Reason が UnplacedVariableMissing のときの、見えない変数の名前（式に出てくる順）。
+	// Variables は、Reason が UnplacedVariableMissing か、Cause が RejectVariableMissing のときの、見えない変数の名前
+	// （式に出てくる順）。
 	Variables []string
 	// Detail は、Reason が UnplacedRejected のときの、追跡の方式の理由（RejectedProbe.Reason）。
 	Detail string
+	// Cause は、Reason が UnplacedRejected のときの、断られた原因の種類（RejectedProbe.Cause）。分からなければ空。
+	Cause RejectCause
+	// Since は、記録の途中に観測しなくなった時刻。記録を始めたときから観測していなければゼロ値。
+	Since time.Time
+	// Until は、記録の途中に観測しない状態が終わった時刻。記録の終わりまで観測しなかったならゼロ値。
+	Until time.Time
+	// Removed は、Until に終わったのが、観測できるようになったからではなく、定義を使わなくなった（外した）からであること。
+	Removed bool
+}
+
+// FollowUnplaced は、記録の途中に1つのコンポーネントの定義を at に置き直したあとの、観測しない定義の移り変わりを返す。prev は
+// 置き直す前の移り変わり（はじめは TraceHeader.Unplaced）、now は置き直した結果の観測しない定義、observed は観測する定義。
+//
+// 観測しないままの定義は、いつからか（Since）を保って理由を now のものにする。now になくなった定義は、消さずに Until を入れる。
+// 観測したり観測しなくなったりをくり返した定義は、観測しなかった期間ごとに1つ残す。prev と now は書き換えない。純粋な関数。
+func FollowUnplaced(prev, now []UnplacedProbe, observed []Probe, at time.Time) []UnplacedProbe {
+	out := make([]UnplacedProbe, 0, len(prev)+len(now))
+	followed := map[ProbeID]bool{}
+	for _, u := range prev {
+		if !u.Until.IsZero() {
+			out = append(out, u)
+			continue
+		}
+		id := u.Probe.ID
+		if i := slices.IndexFunc(now, func(n UnplacedProbe) bool { return n.Probe.ID == id }); i >= 0 {
+			next := now[i]
+			next.Since = u.Since
+			out, followed[id] = append(out, next), true
+			continue
+		}
+		u.Until = at
+		u.Removed = !slices.ContainsFunc(observed, func(p Probe) bool { return p.ID == id })
+		out = append(out, u)
+	}
+	for _, n := range now {
+		if !followed[n.Probe.ID] {
+			n.Since = at
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// RejectCause は、追跡の方式が定義を断った原因の種類。読む人に、どこを直せばよいかを知らせるのに使う。どれにも当たらない
+// 原因は空にし、RejectedProbe.Reason だけで表す。
+type RejectCause string
+
+const (
+	// RejectFunctionMissing は、ビルドしたバイナリに関数がないこと。
+	RejectFunctionMissing RejectCause = "function-missing"
+	// RejectFileMissing は、ビルドしたバイナリのデバッグ情報に、行の定義のファイルがないこと。
+	RejectFileMissing RejectCause = "file-missing"
+	// RejectLineMissing は、関数の中に、行の定義の行で実行する命令がないこと（コメントや空行、関数の外の行など）。
+	RejectLineMissing RejectCause = "line-missing"
+	// RejectVariableMissing は、条件か取り出す式が読む変数が、その位置で見えないこと。Variables に名前を持つ。
+	RejectVariableMissing RejectCause = "variable-missing"
+	// RejectBadExpression は、条件か取り出す式の書き方、フィールドの名前、型が合わないか、式の上限を超えたこと。
+	RejectBadExpression RejectCause = "bad-expression"
+	// RejectTooManyProbes は、同じ番地に付ける定義が多すぎること。
+	RejectTooManyProbes RejectCause = "too-many-probes"
+)
+
+// RejectError は、定義を観測できない誤り Err に、原因の種類を付けたもの。追跡の方式が、原因が分かったところで包む。
+type RejectError struct {
+	Cause     RejectCause
+	Variables []string
+	Err       error
+}
+
+func (e *RejectError) Error() string { return e.Err.Error() }
+func (e *RejectError) Unwrap() error { return e.Err }
+
+// WithRejectCause は、err に原因の種類 cause を付ける。もう原因が付いていれば、より詳しいところで付けたものなので、そのまま返す。
+// nil には nil を返す。
+func WithRejectCause(err error, cause RejectCause) error {
+	var known *RejectError
+	if err == nil || errors.As(err, &known) {
+		return err
+	}
+	return &RejectError{Cause: cause, Err: err}
 }
 
 // RejectedProbe は、追跡の方式（port.TraceSession.SetProbes）が観測できないので外した定義と、その理由。
 type RejectedProbe struct {
 	ID ProbeID
-	// Reason は、外した理由の説明。空にしない。
+	// Reason は、外した理由の説明（元の誤りの文）。空にしない。
 	Reason string
+	// Cause は、外した原因の種類。分からなければ空。
+	Cause RejectCause
+	// Variables は、Cause が RejectVariableMissing のときの、見えない変数の名前。
+	Variables []string
+}
+
+// NewRejectedProbe は、定義 id を観測できない誤り err から、外した定義を作る。err に原因が付いていれば（RejectError）写す。
+func NewRejectedProbe(id ProbeID, err error) RejectedProbe {
+	r := RejectedProbe{ID: id, Reason: err.Error()}
+	var known *RejectError
+	if errors.As(err, &known) {
+		r.Cause, r.Variables = known.Cause, slices.Clone(known.Variables)
+	}
+	return r
 }
 
 // SplitRejected は、SetProbes に渡した probes を、rejected で外されなかった定義と、外された定義に分ける。どちらも probes の
 // 順。probes は書き換えない。
 func SplitRejected(probes []Probe, rejected []RejectedProbe) (accepted []Probe, unplaced []UnplacedProbe) {
-	reasons := make(map[ProbeID]string, len(rejected))
+	byID := make(map[ProbeID]RejectedProbe, len(rejected))
 	for _, r := range rejected {
-		reasons[r.ID] = r.Reason
+		byID[r.ID] = r
 	}
 	for _, p := range probes {
-		if reason, ok := reasons[p.ID]; ok {
-			unplaced = append(unplaced, UnplacedProbe{Probe: p, Point: p.Point(), Reason: UnplacedRejected, Detail: reason})
+		if r, ok := byID[p.ID]; ok {
+			unplaced = append(unplaced, UnplacedProbe{
+				Probe: p, Point: p.Point(), Reason: UnplacedRejected, Detail: r.Reason, Cause: r.Cause, Variables: slices.Clone(r.Variables),
+			})
 			continue
 		}
 		accepted = append(accepted, p)

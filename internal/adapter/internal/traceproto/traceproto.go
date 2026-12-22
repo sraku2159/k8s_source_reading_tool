@@ -92,22 +92,27 @@ func componentsFromProto(names []string) []domain.ComponentName {
 // unplacedToProto は、コンポーネントの名前ごとの置けなかった定義を変換する。空なら nil を返す。
 func unplacedToProto(m map[domain.ComponentName][]domain.UnplacedProbe) map[string]*tracev1.UnplacedProbes {
 	return mapEntries(m, func(name domain.ComponentName, us []domain.UnplacedProbe) (string, *tracev1.UnplacedProbes) {
-		out := &tracev1.UnplacedProbes{}
-		for _, u := range us {
-			out.Probes = append(out.Probes, &tracev1.UnplacedProbe{
-				Id:        string(u.Probe.ID),
-				Function:  u.Probe.Function,
-				File:      u.Probe.File,
-				StepKind:  u.Probe.StepKind,
-				Point:     string(u.Point),
-				Reason:    string(u.Reason),
-				Lines:     commonproto.Map(u.Lines, func(n int) int64 { return int64(n) }),
-				Variables: slices.Clone(u.Variables),
-				Detail:    u.Detail,
-			})
-		}
-		return string(name), out
+		return string(name), &tracev1.UnplacedProbes{Probes: commonproto.Map(us, UnplacedProbeToProto)}
 	})
+}
+
+// UnplacedProbeToProto は、1つの観測しなかった定義を変換する。
+func UnplacedProbeToProto(u domain.UnplacedProbe) *tracev1.UnplacedProbe {
+	return &tracev1.UnplacedProbe{
+		Id:        string(u.Probe.ID),
+		Function:  u.Probe.Function,
+		File:      u.Probe.File,
+		StepKind:  u.Probe.StepKind,
+		Point:     string(u.Point),
+		Reason:    string(u.Reason),
+		Lines:     commonproto.Map(u.Lines, func(n int) int64 { return int64(n) }),
+		Variables: slices.Clone(u.Variables),
+		Detail:    u.Detail,
+		Cause:     string(u.Cause),
+		Since:     commonproto.TimeToProto(u.Since),
+		Until:     commonproto.TimeToProto(u.Until),
+		Removed:   u.Removed,
+	}
 }
 
 // unplacedFromProto は unplacedToProto の逆。定義は、保存した項目（ID、コンポーネント、関数、ファイル、ステップの種類）
@@ -126,6 +131,10 @@ func unplacedFromProto(m map[string]*tracev1.UnplacedProbes) map[domain.Componen
 				Lines:     commonproto.Map(p.GetLines(), func(n int64) int { return int(n) }),
 				Variables: slices.Clone(p.GetVariables()),
 				Detail:    p.GetDetail(),
+				Cause:     domain.RejectCause(p.GetCause()),
+				Since:     commonproto.TimeFromProto(p.GetSince()),
+				Until:     commonproto.TimeFromProto(p.GetUntil()),
+				Removed:   p.GetRemoved(),
 			})
 		}
 		return domain.ComponentName(name), out
@@ -135,10 +144,13 @@ func unplacedFromProto(m map[string]*tracev1.UnplacedProbes) map[domain.Componen
 // missingToProto は、コンポーネントの名前ごとの取り出さなかった値を変換する。空なら nil を返す。
 func missingToProto(m map[domain.ComponentName][]domain.MissingValue) map[string]*tracev1.MissingValues {
 	return mapEntries(m, func(name domain.ComponentName, vs []domain.MissingValue) (string, *tracev1.MissingValues) {
-		return string(name), &tracev1.MissingValues{Values: commonproto.Map(vs, func(v domain.MissingValue) *tracev1.MissingValue {
-			return &tracev1.MissingValue{ProbeId: string(v.Probe), Name: v.Name, Expr: v.Expr, Fact: string(v.Fact)}
-		})}
+		return string(name), &tracev1.MissingValues{Values: commonproto.Map(vs, MissingValueToProto)}
 	})
+}
+
+// MissingValueToProto は、1つの取り出さなかった値を変換する。
+func MissingValueToProto(v domain.MissingValue) *tracev1.MissingValue {
+	return &tracev1.MissingValue{ProbeId: string(v.Probe), Name: v.Name, Expr: v.Expr, Fact: string(v.Fact)}
 }
 
 // missingFromProto は missingToProto の逆。

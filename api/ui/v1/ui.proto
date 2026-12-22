@@ -1407,8 +1407,9 @@ message ListedProbe {
   // missing は、外した組み込みの定義の ID が、今の組み込みの定義にないこと（ツールを新しくしてなくなった ID）。記録には
   // 効かない。definition は id と component だけを持つ。戻すと一覧から消える。
   bool missing = 7;
-  // unplaced は、組み込みの定義を、今のビルドの参照先のソースに置けなかった理由（#786）。UNSPECIFIED なら置けた（足した
-  // 定義はいつも UNSPECIFIED）。置けなかった定義は記録に使わない。行の定義は definition の line が 0。
+  // unplaced は、定義を今のビルドの参照先のソースに置けなかった理由（#786）。UNSPECIFIED なら置けたか、確かめられない。
+  // 組み込みの定義（added が false）は記録に使わない。行の定義は definition の line が 0。足した定義は、記録を始めるときに
+  // ビルドしたバイナリでもう一度確かめ、観測できなければ外す。
   UnplacedReason unplaced = 8;
   // unplaced_lines は、unplaced が LINE_AMBIGUOUS のときの、行を探す手がかりを満たした行（1から数える）。
   repeated int64 unplaced_lines = 9;
@@ -1416,7 +1417,7 @@ message ListedProbe {
   repeated string unplaced_variables = 10;
 }
 
-// UnplacedReason は、組み込みの観測する箇所の定義を、参照先のソースに置けなかった理由（domain.UnplacedReason）。
+// UnplacedReason は、観測する箇所の定義を、参照先のソースに置けなかった理由（domain.UnplacedReason）。
 enum UnplacedReason {
   UNPLACED_REASON_UNSPECIFIED = 0;
   // 定義のファイルが参照先にない。
@@ -1444,9 +1445,16 @@ message ListProbesResponse {
 
 // ProbeChange は、足す・外す・戻すの結果。
 message ProbeChange {
-  // not_applied は、変更は持ったが、記録の途中のトレースへの反映に失敗した理由。空なら反映した（または記録して
-  // いない）。反映できなかった変更は次の記録から効く。追跡の方式が定義を断ったときは、直すまで次の記録でも観測しない。
+  // not_applied は、変更は持ったが、記録の途中のトレースに反映できなかったものがあるときの、元の誤りの文。空なら反映した
+  // （または記録していない）。画面では詳細として出し、原因は下の項目から文にする。
   string not_applied = 1;
+  // unplaced は、記録の途中のトレースで、新しく観測しなくなった定義と理由。直すまで次の記録でも観測しない。
+  repeated kaidoku.trace.v1.UnplacedProbe unplaced = 2;
+  // missing_values は、観測はするが、読む項目がビルドしたバイナリにないので、新しく取り出さなくなった値。
+  repeated kaidoku.trace.v1.MissingValue missing_values = 3;
+  // other_failure は、unplaced と missing_values のほかに、反映できなかったものがあること（取り付けの失敗など）。その変更は次の
+  // 記録から効く。
+  bool other_failure = 4;
 }
 
 message SetProbeRequest {

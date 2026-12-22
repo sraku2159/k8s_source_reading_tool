@@ -234,7 +234,7 @@ func (s *session) apply(probes []domain.Probe) ([]domain.RejectedProbe, error) {
 		}
 		err := s.place(p)
 		if errors.Is(err, domain.ErrInvalidArgument) {
-			rejected = append(rejected, domain.RejectedProbe{ID: p.ID, Reason: err.Error()})
+			rejected = append(rejected, domain.NewRejectedProbe(p.ID, err))
 			// 戻りの一部だけなど、途中まで置いた分を残さない。
 			err = s.clear(func(pl placed) bool { return pl.probe.ID == p.ID })
 		}
@@ -270,7 +270,7 @@ func (s *session) place(p domain.Probe) error {
 	}
 	// 式は Delve にそのまま渡すので、文法の外の式（関数の呼び出しなど）を Delve に評価させない。
 	if err := p.ValidateExprs(); err != nil {
-		return fmt.Errorf("delve: %w", err)
+		return domain.WithRejectCause(fmt.Errorf("delve: %w", err), domain.RejectBadExpression)
 	}
 	req := breakpointRequest(p)
 	switch p.Point() {
@@ -316,8 +316,8 @@ func (s *session) placeLine(p domain.Probe, req api.Breakpoint) error {
 	s.probes[bp.ID] = placed{probe: p, file: file}
 	// Delve は文のない行を次の文の行に寄せることがある。違う行や違う関数に置いたら、観測する箇所を誤らないよう外す。
 	if bp.File != file || bp.Line != p.Line || !sameFunction(bp.FunctionName, s.srv.functionName(p.Function)) {
-		return fmt.Errorf("delve: probe %q on %s:%d resolved to %s at %s:%d, not in %s: %w",
-			p.ID, p.File, p.Line, bp.FunctionName, s.tree.Rel(bp.File), bp.Line, p.Function, domain.ErrInvalidArgument)
+		return domain.WithRejectCause(fmt.Errorf("delve: probe %q on %s:%d resolved to %s at %s:%d, not in %s: %w",
+			p.ID, p.File, p.Line, bp.FunctionName, s.tree.Rel(bp.File), bp.Line, p.Function, domain.ErrInvalidArgument), domain.RejectLineMissing)
 	}
 	return nil
 }
@@ -383,7 +383,8 @@ func (s *session) resolveFile(p domain.Probe) (string, error) {
 	case 1:
 		return matches[0], nil
 	case 0:
-		return "", fmt.Errorf("delve: probe %q: %s is not in the debug information of process %d: %w", p.ID, file, s.process.PID, domain.ErrInvalidArgument)
+		err := fmt.Errorf("delve: probe %q: %s is not in the debug information of process %d: %w", p.ID, file, s.process.PID, domain.ErrInvalidArgument)
+		return "", domain.WithRejectCause(err, domain.RejectFileMissing)
 	default:
 		return "", fmt.Errorf("delve: probe %q: %s matches %d sources %v: %w", p.ID, file, len(matches), matches, domain.ErrInvalidArgument)
 	}

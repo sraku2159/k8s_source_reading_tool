@@ -1,12 +1,15 @@
 import { create } from "@bufbuild/protobuf";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
-import { HeaderSchema, ResultSchema } from "../../gen/trace/v1/trace_pb";
-import { unplacedGroups } from "./unplacedProbes";
+import { HeaderSchema, ResultSchema, UnplacedProbeSchema } from "../../gen/trace/v1/trace_pb";
+import { formatClock } from "./traceView";
+import { unplacedGroups, unplacedItem } from "./unplacedProbes";
 
 describe("unplacedGroups", () => {
   it("置けなかった定義がなければ空にする", () => {
-    expect(unplacedGroups(undefined)).toEqual([]);
-    expect(unplacedGroups(create(HeaderSchema, { unplaced: { "kube-scheduler": { probes: [] } } }))).toEqual([]);
+    const none = { unobserved: [], observedLater: [] };
+    expect(unplacedGroups(undefined)).toEqual(none);
+    expect(unplacedGroups(create(HeaderSchema, { unplaced: { "kube-scheduler": { probes: [] } } }))).toEqual(none);
   });
 
   it("コンポーネントの名前の順に、位置と理由の文をつける", () => {
@@ -39,7 +42,7 @@ describe("unplacedGroups", () => {
         },
       },
     });
-    expect(unplacedGroups(header)).toEqual([
+    expect(unplacedGroups(header).unobserved).toEqual([
       {
         component: "kube-controller-manager",
         fixable: false,
@@ -49,11 +52,13 @@ describe("unplacedGroups", () => {
             where:
               "k8s.io/client-go/util/workqueue.(*Typed[...]).Add の staging/src/k8s.io/client-go/util/workqueue/queue.go の行",
             reason: "観測する行のコードが関数の中に複数あり（249 行目、260 行目）、どれか決められません。",
+            detail: "",
           },
           {
             id: "kcm-sync",
             where: "pkg.sync の入口",
             reason: "今のビルドのソースに、この関数がありません。消えたか、名前が変わったか、書き直されています。",
+            detail: "",
           },
         ],
       },
@@ -66,13 +71,14 @@ describe("unplacedGroups", () => {
             where: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).assume の pkg/scheduler/schedule_one.go の行",
             reason:
               "条件か取り出す値の式が読む assumedPodInfo が、この位置にありません。引数やローカル変数の名前が変わったか、なくなっています。",
+            detail: "",
           },
         ],
       },
     ]);
   });
 
-  it("途中で直した定義と、途中から外した定義には、そのことを書く", () => {
+  it("時刻を残す前のトレースでも、途中で直した定義と、途中から外した定義には、そのことを書く", () => {
     const entry = (id: string, detail: string) => ({ id, function: "f", point: "entry", reason: "rejected", detail });
     const header = create(HeaderSchema, {
       unplaced: {
@@ -87,22 +93,22 @@ describe("unplacedGroups", () => {
         "kube-apiserver": { probes: [entry("kept", "second"), entry("new", "third")] },
       },
     });
-    const rejected = (detail: string) => `トレーサーがこの定義を観測できないので外しました（${detail}）。`;
+    const rejected = "トレーサーがこの定義を観測できないので外しました。";
     const ended = "記録の途中で定義を変えたので、そのあとは外していません。";
     const started = "記録を始めたあとに外したので、その前の処理はトレースに出ていることがあります。";
-    const groups = unplacedGroups(header, result);
+    const groups = unplacedGroups(header, result).unobserved;
     expect(groups.map((g) => [g.component, g.fixable, g.items.map((i) => [i.id, i.reason])])).toEqual([
-      ["etcd", false, [["fixed", rejected("first") + ended]]],
+      ["etcd", false, [["fixed", rejected + ended]]],
       [
         "kube-apiserver",
         true,
         [
-          ["removed", rejected("first") + ended],
-          ["kept", rejected("second")],
-          ["new", rejected("third") + started],
+          ["removed", rejected + ended],
+          ["kept", rejected],
+          ["new", rejected + started],
         ],
       ],
-      ["kube-proxy-0", true, [["same", rejected("first")]]],
+      ["kube-proxy-0", true, [["same", rejected]]],
     ]);
   });
 
@@ -110,10 +116,63 @@ describe("unplacedGroups", () => {
     const header = create(HeaderSchema, {
       unplaced: { etcd: { probes: [{ id: "x", function: "f", point: "return", reason: "something-new" }] } },
     });
-    expect(unplacedGroups(header)[0]?.items[0]).toEqual({
+    expect(unplacedGroups(header).unobserved[0]?.items[0]).toEqual({
       id: "x",
       where: "f の戻り",
       reason: "ソースを読めなかったので、確かめられませんでした。",
+      detail: "",
     });
+  });
+
+  it("途中から観測した定義を、観測を始めた時刻と一緒に分けて出す", () => {
+    const at = (iso: string) => timestampFromDate(new Date(iso));
+    const [first, second] = [at("2026-12-23T01:00:10Z"), at("2026-12-23T01:00:20Z")];
+    const entry = (id: string, extra: object = {}) => ({
+      id,
+      function: "f",
+      point: "entry",
+      reason: "rejected",
+      detail: "raw",
+      cause: "function-missing",
+      ...extra,
+    });
+    const header = create(HeaderSchema, { unplaced: { etcd: { probes: [entry("start"), entry("removed")] } } });
+    const result = create(ResultSchema, {
+      unplaced: {
+        etcd: {
+          probes: [
+            entry("start", { until: second }),
+            entry("removed", { until: second, removed: true }),
+            entry("later", { since: first }),
+            entry("mid", { since: first, until: second }),
+          ],
+        },
+      },
+    });
+    const groups = unplacedGroups(header, result);
+    const reasons = (g: typeof groups.unobserved) =>
+      g[0]?.items.map((i) => [i.id, i.reason.split("ない関数です。")[1]]);
+    const since = `${formatClock(first)} に外しました。その前の処理はトレースに出ていることがあります。`;
+    expect(reasons(groups.observedLater)).toEqual([
+      ["start", `${formatClock(second)} から観測しています。`],
+      ["mid", `${since}${formatClock(second)} から観測しています。`],
+    ]);
+    expect(reasons(groups.unobserved)).toEqual([
+      ["removed", `${formatClock(second)} に定義を外したか、使わない状態になったので、そのあとも観測していません。`],
+      ["later", since],
+    ]);
+    expect(groups.unobserved[0]?.fixable).toBe(true);
+    expect(groups.observedLater[0]?.items[0]?.detail).toBe("raw");
+  });
+
+  it("トレーサーが外した原因を文にする", () => {
+    const sentence = (extra: object) =>
+      unplacedItem(create(UnplacedProbeSchema, { id: "x", function: "f", reason: "rejected", ...extra })).reason;
+    expect(sentence({ cause: "file-missing", file: "pkg/a.go" })).toContain("pkg/a.go のコードがありません");
+    expect(sentence({ cause: "line-missing" })).toContain("この行で実行するコードがありません");
+    expect(sentence({ cause: "variable-missing", variables: ["kye"] })).toContain("kye が、この位置で見えません");
+    expect(sentence({ cause: "bad-expression" })).toContain("式を、この位置で評価できません");
+    expect(sentence({ cause: "too-many-probes" })).toContain("多すぎます");
+    expect(sentence({ cause: "something-new" })).toBe("トレーサーがこの定義を観測できないので外しました。");
   });
 });

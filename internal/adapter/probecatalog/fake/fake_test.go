@@ -62,6 +62,10 @@ func TestContract(t *testing.T) {
 			Component: "kube-controller-manager",
 			Source:    domain.ResolvedSource{Commit: "c0ffee"},
 			Unplaced:  true,
+			Unplaceable: &domain.Probe{
+				ID: "mine", Component: "kube-controller-manager",
+				Function: "k8s.io/kubernetes/pkg/controller/util/consistency.(*ConsistencyStore).WroteAt",
+			},
 		}
 	})
 }

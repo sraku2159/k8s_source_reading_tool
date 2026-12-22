@@ -33,6 +33,33 @@ func (c *Catalog) ProbesFor(_ context.Context, component domain.ComponentName, _
 	return out, nil
 }
 
+// IDs は port.ProbeCatalog を満たす。
+func (c *Catalog) IDs(_ context.Context, component domain.ComponentName) ([]domain.ProbeID, error) {
+	var out []domain.ProbeID
+	for _, p := range c.probes {
+		if p.Component == component {
+			out = append(out, p.ID)
+		}
+	}
+	for _, u := range c.unplaced {
+		if u.Probe.Component == component {
+			out = append(out, u.Probe.ID)
+		}
+	}
+	return out, nil
+}
+
+// Check は port.ProbeCatalog を満たす。ソースは読まず、WithUnplaced で渡した「関数がない」定義と同じ関数を観測する定義だけを、
+// 置けないとみなす。
+func (c *Catalog) Check(_ context.Context, p domain.Probe, _ domain.ResolvedSource) (domain.UnplacedProbe, bool, error) {
+	for _, u := range c.unplaced {
+		if u.Reason == domain.UnplacedFunctionMissing && u.Probe.Component == p.Component && u.Probe.Function == p.Function {
+			return domain.UnplacedProbe{Probe: p, Point: p.Point(), Reason: u.Reason}, true, nil
+		}
+	}
+	return domain.UnplacedProbe{}, false, nil
+}
+
 // WithUnplaced は、UnplacedFor が置けなかった定義として unplaced も返す Catalog を返す。c は変えない。unplaced の ID は、
 // New に渡した定義の ID と重ねない（port.ProbeCatalog の決まり）。
 func (c *Catalog) WithUnplaced(unplaced ...domain.UnplacedProbe) *Catalog {

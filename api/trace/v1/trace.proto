@@ -111,6 +111,16 @@ message UnplacedProbe {
   repeated string variables = 8;
   // detail は、reason が rejected（追跡の方式が定義を断った）のときの、追跡の方式の理由（domain.UnplacedProbe.Detail）。
   string detail = 9;
+  // cause は、reason が rejected のときの、断られた原因の種類（domain.RejectCause の値: function-missing、file-missing、
+  // line-missing、variable-missing、bad-expression、too-many-probes）。variable-missing なら variables に名前を持つ。分からない
+  // ときと、この項目を足す前のトレースでは空。読む側は、知らない値を空と同じに扱う。
+  string cause = 10;
+  // since は、記録の途中に観測しなくなった時刻。記録を始めたときから観測していなければ、持たない。
+  google.protobuf.Timestamp since = 11;
+  // until は、記録の途中に観測しない状態が終わった時刻。記録の終わりまで観測しなかったなら、持たない。
+  google.protobuf.Timestamp until = 12;
+  // removed は、until に終わったのが、観測を始めたからではなく、定義を使わなくなった（外した）からであること。
+  bool removed = 13;
 }
 
 // GroupVersionKind は、オブジェクトの種類（domain.GroupVersionKind）。
@@ -277,8 +287,9 @@ message Result {
   // start_error は、起動の記録（Header.startup）で、起動の操作が失敗したときの理由（domain.TraceResult.StartError）。足すだけの
   // 項目なのでバージョンは 7 のまま。
   string start_error = 9;
-  // unplaced は、記録を始めたあとに観測しない定義が Header.unplaced から変わったコンポーネントの、最後に置いたときの観測しない
-  // 定義のすべて（domain.TraceResult.Unplaced）。なくなったコンポーネントも空で入れる。足すだけの項目なのでバージョンは 7 のまま。
+  // unplaced は、記録を始めたあとに観測しない定義が Header.unplaced から変わったコンポーネントの、観測しなかった定義のすべて
+  // （domain.TraceResult.Unplaced）。途中で観測を始めた定義と外した定義も until と一緒に入れる。until を足す前のトレースは、最後に
+  // 置いたときの観測しない定義だけを持ち、なくなったコンポーネントを空で入れている。足すだけの項目なのでバージョンは 7 のまま。
   map<string, UnplacedProbes> unplaced = 10;
 }
 
