@@ -1,0 +1,188 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+// writeDefinitions は、files（置き場からの相対パスから中身へ）を置いた、外の定義の置き場を作る。
+func writeDefinitions(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, body := range files {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+const (
+	oldKubernetesYAML = `sources:
+  - name: kubernetes
+    default: {location: https://github.com/kubernetes/kubernetes, ref: v1.30.0}
+`
+	secondSourceYAML = `sources:
+  - name: kubernetes-old
+    default: {location: https://github.com/kubernetes/kubernetes, ref: v1.29.0}
+`
+	schedulerYAML = `components:
+  - name: kube-scheduler
+    source: kubernetes-old
+    builder: kubernetes
+    buildTarget: cmd/kube-scheduler
+    args: ["--kubeconfig={{certs}}/kube-scheduler.kubeconfig", "--v=4"]
+    dependsOn: [kube-apiserver]
+    readyUrl: https://127.0.0.1:10259/healthz
+`
+)
+
+// selected は、置き場 dir を渡したときに、登録された実装が返すソースとコンポーネントの定義。
+func selected(t *testing.T, dir string) (map[domain.SourceName]domain.SourceDefinition, map[domain.ComponentName]domain.ComponentDefinition) {
+	t.Helper()
+	env := Env{WorkDir: t.TempDir(), Definitions: definitions.Open(dir)}
+	sc, err := sourceCatalogs.Select(env, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cc, err := componentCatalogs.Select(env, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srcs, err := sc.Sources(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	comps, err := cc.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := map[domain.SourceName]domain.SourceDefinition{}
+	for _, s := range srcs {
+		sources[s.Name] = s
+	}
+	components := map[domain.ComponentName]domain.ComponentDefinition{}
+	for _, c := range comps {
+		components[c.Name] = c
+	}
+	return sources, components
+}
+
+// 外の定義で、ソースを置き換え、足し、足したソースを使うようにコンポーネントを置き換えられる。
+func TestExternalDefinitionsReachTheCatalogs(t *testing.T) {
+	sources, components := selected(t, writeDefinitions(t, map[string]string{
+		"sources/kubernetes.yaml": oldKubernetesYAML,
+		"sources/old.yaml":        secondSourceYAML,
+		"components/x.yaml":       schedulerYAML,
+	}))
+	if got := sources["kubernetes"].Default.Ref; got != "v1.30.0" {
+		t.Errorf("kubernetes ref = %q, want v1.30.0", got)
+	}
+	if got := sources["kubernetes-old"].Default.Ref; got != "v1.29.0" {
+		t.Errorf("kubernetes-old ref = %q, want v1.29.0", got)
+	}
+	if sources["etcd"].Follow == nil {
+		t.Error("the built-in etcd source is gone")
+	}
+	if got := components["kube-scheduler"]; got.Source != "kubernetes-old" || !slices.Contains(got.Args, "--v=4") {
+		t.Errorf("kube-scheduler = %+v", got)
+	}
+	if len(components) != len(componentbuiltin.ControlPlane()) {
+		t.Errorf("got %d components, want the built-in ones", len(components))
+	}
+}
+
+// 誤りのある種類だけが同梱の定義に戻り、ほかの種類の外の定義はそのまま使う。
+func TestInvalidExternalDefinitionsFallBackPerKind(t *testing.T) {
+	const github = "https://github.com/kubernetes/kubernetes"
+	source := func(location, ref string) string {
+		return "sources:\n  - name: kubernetes\n    default: {location: \"" + location + "\", ref: \"" + ref + "\"}\n"
+	}
+	for name, tc := range map[string]struct{ file, body, reason string }{
+		"file location":           {"sources/x.yaml", source("/etc", "main"), "https URL"},
+		"command transport":       {"sources/x.yaml", source("ext::sh -c id", "main"), "https URL"},
+		"plain http":              {"sources/x.yaml", source("http://github.com/kubernetes/kubernetes", "main"), "https URL"},
+		"other host":              {"sources/x.yaml", source("https://github.com.example.com/k", "main"), "https URL"},
+		"password in the URL":     {"sources/x.yaml", source("https://u:p@github.com/k/k", "main"), "https URL"},
+		"option as a ref":         {"sources/x.yaml", source(github, "--upload-pack=id"), "default.ref"},
+		"unknown reader":          {"sources/x.yaml", "sources:\n  - name: etcd\n    follow: {from: kubernetes, reader: shell, name: etcd, location: https://github.com/etcd-io/etcd}\n", `"shell" is not registered`},
+		"new component":           {"components/x.yaml", strings.Replace(schedulerYAML, "name: kube-scheduler", "name: other", 1), "not supported yet"},
+		"undefined source":        {"components/x.yaml", schedulerYAML, `undefined source "kubernetes-old"`},
+		"unknown builder":         {"components/x.yaml", strings.NewReplacer("kubernetes-old", "kubernetes", "builder: kubernetes", "builder: shell").Replace(schedulerYAML), `"shell" is not registered`},
+		"make function as target": {"components/x.yaml", strings.Replace(schedulerYAML, "cmd/kube-scheduler", "$(shell id)", 1), "buildTarget"},
+		"target out of the tree":  {"components/x.yaml", strings.Replace(schedulerYAML, "cmd/kube-scheduler", "../x", 1), "buildTarget"},
+		"ready URL elsewhere":     {"components/x.yaml", strings.Replace(schedulerYAML, "127.0.0.1", "example.com", 1), "localhost"},
+		"other API server port":   {"components/x.yaml", "components:\n  - name: kube-apiserver\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-apiserver\n    args: [\"--secure-port=8443\"]\n", "--secure-port=6443"},
+		"other shared key":        {"components/x.yaml", "components:\n  - name: kube-scheduler\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-scheduler\n    certificates: [{name: service-account, commonName: x, usage: server}]\n", "service-account"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := writeDefinitions(t, map[string]string{tc.file: tc.body})
+			sources, components := selected(t, dir)
+			if got := sources["kubernetes"].Default.Ref; got != "v1.36.0" {
+				t.Errorf("kubernetes ref = %q, want the built-in v1.36.0", got)
+			}
+			if got := components["kube-scheduler"].Source; got != "kubernetes" {
+				t.Errorf("kube-scheduler source = %q, want the built-in kubernetes", got)
+			}
+			reports, unused, err := definitionReport(definitions.Read(dir))
+			if err != nil {
+				t.Fatal(err)
+			}
+			used, problems := definitionLines(reports, unused)
+			kind := filepath.Dir(tc.file)
+			if len(used) != 0 || len(problems) != 1 || !strings.Contains(problems[0], tc.reason) || !strings.Contains(problems[0], kind) {
+				t.Errorf("used %q, problems %q, want one problem of %s with %q", used, problems, kind, tc.reason)
+			}
+		})
+	}
+	t.Run("the other kind still applies", func(t *testing.T) {
+		sources, components := selected(t, writeDefinitions(t, map[string]string{
+			"sources/kubernetes.yaml": oldKubernetesYAML,
+			"components/x.yaml":       "components: [{nme: x}]",
+		}))
+		if sources["kubernetes"].Default.Ref != "v1.30.0" || components["kube-scheduler"].Source != "kubernetes" {
+			t.Errorf("sources = %v, components = %v", sources, components)
+		}
+	})
+}
+
+// 登録した種類はすべて、外の定義がないときに同梱の定義で通る（必須の項目と同梱の定義の確かめ）。
+func TestRegisteredDefinitionKinds(t *testing.T) {
+	reports, unused, err := definitionReport(definitions.Set{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if used, problems := definitionLines(reports, unused); len(used)+len(problems) != 0 {
+		t.Errorf("got %q and %q, want nothing to report", used, problems)
+	}
+}
+
+// 読んだファイル、置き換え、追加と、使わなかったものを報告する。
+func TestDefinitionLines(t *testing.T) {
+	reports, unused, err := definitionReport(definitions.Read(writeDefinitions(t, map[string]string{
+		"sources/a.yaml": oldKubernetesYAML,
+		"sources/b.yaml": secondSourceYAML,
+		"source/c.yaml":  secondSourceYAML,
+	})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	used, problems := definitionLines(reports, unused)
+	if len(used) != 1 || !strings.Contains(used[0], "sources/a.yaml (sha256:") || !strings.Contains(used[0], "置き換え: kubernetes、追加: kubernetes-old") {
+		t.Errorf("used = %q", used)
+	}
+	if len(problems) != 1 || !strings.Contains(problems[0], "使わない定義: source") {
+		t.Errorf("problems = %q", problems)
+	}
+}

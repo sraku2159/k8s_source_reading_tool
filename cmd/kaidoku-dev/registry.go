@@ -9,6 +9,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forkcapture"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -70,6 +71,9 @@ type Env struct {
 	// 認証局で作ったもの（backendkubeconfig.go）。空なら <WorkDir>/components/certs/admin.kubeconfig
 	// （1つのプロセスで、componentruntime/process が書くもの）。
 	Kubeconfig string
+	// Definitions は、外の定義の置き場（-definitions）。定義の表を使う実装は、definitions.Kind.Current に渡して、
+	// 同梱の定義に外の定義を重ねたいまの定義を得る（definitions.go）。nil なら同梱の定義だけを使う。
+	Definitions *definitions.Store
 }
 
 // registry は、1つの拡張点の実装の登録。
