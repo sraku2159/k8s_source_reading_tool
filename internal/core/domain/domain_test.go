@@ -194,6 +194,7 @@ func TestTraceFilterAndSummary(t *testing.T) {
 		Header: domain.TraceHeader{
 			Object:    domain.SubmittedObject{GVK: domain.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Deployment"}},
 			Source:    domain.ResolvedSource{Commit: "abc"},
+			Sources:   map[domain.ComponentName]domain.ResolvedSource{"kube-apiserver": {Commit: "abc"}, "kube-scheduler": {Commit: "older"}},
 			Edits:     map[domain.ComponentName]domain.EditVersionID{"kube-scheduler": "v1"},
 			StartedAt: start,
 		},
@@ -202,7 +203,8 @@ func TestTraceFilterAndSummary(t *testing.T) {
 	}
 	s := tr.Summarize()
 	want := domain.TraceSummary{ID: "t1", Object: tr.Header.Object, Commit: "abc", StartedAt: start, FinishedAt: start.Add(time.Second), StepCount: 1, Finished: true,
-		Edits: map[domain.ComponentName]domain.EditVersionID{"kube-scheduler": "v1"}}
+		Commits: map[domain.ComponentName]string{"kube-apiserver": "abc", "kube-scheduler": "older"},
+		Edits:   map[domain.ComponentName]domain.EditVersionID{"kube-scheduler": "v1"}}
 	if !reflect.DeepEqual(s, want) {
 		t.Errorf("Summarize = %+v, want %+v", s, want)
 	}
@@ -219,6 +221,7 @@ func TestTraceFilterAndSummary(t *testing.T) {
 		{domain.TraceFilter{Kind: "Deployment"}, true},
 		{domain.TraceFilter{Kind: "Pod"}, false},
 		{domain.TraceFilter{Commit: "abc"}, true},
+		{domain.TraceFilter{Commit: "older"}, true},
 		{domain.TraceFilter{Commit: "def"}, false},
 		{domain.TraceFilter{Since: start}, true},
 		{domain.TraceFilter{Since: start.Add(time.Nanosecond)}, false},

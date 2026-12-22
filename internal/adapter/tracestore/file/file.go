@@ -68,7 +68,7 @@ import (
 
 const (
 	formatName    = "kaidoku-dev/trace"
-	formatVersion = 6
+	formatVersion = 7
 
 	metaFile     = "meta.json"
 	stepsFile    = "steps.jsonl"

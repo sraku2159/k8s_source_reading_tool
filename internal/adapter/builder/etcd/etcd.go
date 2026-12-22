@@ -76,8 +76,15 @@ const scriptName = "kaidoku-etcd-build"
 // 未追跡のディレクトリ _kaidoku/ ができ、`git status` に出る（go は _ で始まるディレクトリを無視するので、
 // ビルドの結果には影響しない）。.git/info/exclude に足す処理はこの実装では持たない。
 type Builder struct {
-	// Definition は、参照先のバージョンで変わる所の定義。Layouts が空なら Builtin()。
-	Definition Definition
+	// Definition は、参照先のバージョンで変わる所の定義を返す。計画を立てるたびに呼ぶ。nil なら Builtin。
+	Definition func() Definition
+}
+
+func (b Builder) definition() Definition {
+	if b.Definition == nil {
+		return Builtin()
+	}
+	return b.Definition()
 }
 
 var _ port.Builder = Builder{}
@@ -99,10 +106,7 @@ func (b Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, 
 	}
 	out := filepath.Join(src.Dir, outputDir)
 	binary := filepath.Join(out, "bin", "etcd")
-	def := b.Definition
-	if len(def.Layouts) == 0 {
-		def = Builtin()
-	}
+	def := b.definition()
 	sel, err := sourcefacts.Select(def.Layouts, sourcefacts.Files(os.DirFS(src.Dir)))
 	if err != nil {
 		return domain.BuildPlan{}, fmt.Errorf("etcd builder: %w", err)

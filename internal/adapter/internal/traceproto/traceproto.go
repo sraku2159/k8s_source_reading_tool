@@ -69,6 +69,7 @@ func HeaderToProto(h domain.TraceHeader) (*tracev1.Header, error) {
 	return &tracev1.Header{
 		Object:    obj,
 		Source:    commonproto.ResolvedSourceToProto(h.Source),
+		Sources:   sourcesToProto(h.Sources),
 		Settings:  settings,
 		StartedAt: commonproto.TimeToProto(h.StartedAt),
 		Edits:     EditsToProto(h.Edits),
@@ -114,6 +115,20 @@ func unplacedFromProto(m map[string]*tracev1.UnplacedProbes) map[domain.Componen
 			})
 		}
 		return domain.ComponentName(name), out
+	})
+}
+
+// sourcesToProto は、コンポーネントの名前ごとの参照先を変換する。空なら nil を返す。
+func sourcesToProto(m map[domain.ComponentName]domain.ResolvedSource) map[string]*commonv1.ResolvedSource {
+	return mapEntries(m, func(name domain.ComponentName, s domain.ResolvedSource) (string, *commonv1.ResolvedSource) {
+		return string(name), commonproto.ResolvedSourceToProto(s)
+	})
+}
+
+// sourcesFromProto は sourcesToProto の逆。
+func sourcesFromProto(m map[string]*commonv1.ResolvedSource) map[domain.ComponentName]domain.ResolvedSource {
+	return mapEntries(m, func(name string, s *commonv1.ResolvedSource) (domain.ComponentName, domain.ResolvedSource) {
+		return domain.ComponentName(name), commonproto.ResolvedSourceFromProto(s)
 	})
 }
 
@@ -171,6 +186,7 @@ func HeaderFromProto(p *tracev1.Header) (domain.TraceHeader, error) {
 	return domain.TraceHeader{
 		Object:    obj,
 		Source:    commonproto.ResolvedSourceFromProto(p.GetSource()),
+		Sources:   sourcesFromProto(p.GetSources()),
 		Settings:  settings,
 		Edits:     editsFromProto(p.GetEdits()),
 		Unplaced:  unplacedFromProto(p.GetUnplaced()),

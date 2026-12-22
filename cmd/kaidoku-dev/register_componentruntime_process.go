@@ -11,6 +11,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -34,7 +35,7 @@ func processConfig(env Env) (process.Config, error) {
 	if err != nil {
 		return process.Config{}, err
 	}
-	afterBuild, err := installDelve(env.DelveDir)
+	afterBuild, err := installDelve(env)
 	if err != nil {
 		return process.Config{}, err
 	}
@@ -63,13 +64,23 @@ func apiServerURL(hosts map[domain.ComponentName]string) string {
 	return (&url.URL{Scheme: "https", Host: net.JoinHostPort(host, strconv.Itoa(builtin.KubeAPIServerSecurePort))}).String()
 }
 
-// installDelve は、ビルドが成功したあとに、ソースの Go の版に合う Delve を dir に入れる手順を返す
-// （docs/decisions/0015-delve-in-shared-volume.md の「決めたこと」の2）。dir が空なら nil（何もしない）。
-func installDelve(dir string) (func(context.Context, domain.BuildPlan, io.Writer) error, error) {
-	if dir == "" {
+// installDelve は、ビルドが成功したあとに、ソースの Go の版に合う Delve を置き場に入れる手順を返す
+// （docs/decisions/0015-delve-in-shared-volume.md の「決めたこと」の2）。env の DelveDir が空なら nil（何もしない）。
+//
+// ビルドのコンテナのエージェントは、ビルドのときにコンポーネントの定義を読まない（rereadingCatalog が読み直さない）ので、入れるたびに
+// 外の定義の置き場を読み直す。そうしないと、起動のたびに読み直すコンポーネントのコンテナと違う Delve を入れてしまう。
+func installDelve(env Env) (func(context.Context, domain.BuildPlan, io.Writer) error, error) {
+	if env.DelveDir == "" {
 		return nil, nil
 	}
-	installer, err := delve.NewInstaller(delve.InstallerConfig{Dir: dir})
+	current, err := definitions.CurrentWhole(delveDefinition, env.Definitions)
+	if err != nil {
+		return nil, err
+	}
+	installer, err := delve.NewInstaller(delve.InstallerConfig{Dir: env.DelveDir, Definition: func() delve.Definition {
+		env.Definitions.Reload()
+		return current()
+	}})
 	if err != nil {
 		return nil, err
 	}

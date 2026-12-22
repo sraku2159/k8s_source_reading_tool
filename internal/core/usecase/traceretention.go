@@ -13,8 +13,8 @@ import (
 
 // 古い版のトレースを消す決まり（docs/decisions/0029-source-edit-versions.md の案2）。
 //
-// トレースの「版」は、記録したときのコミットと、コンポーネントごとの書き換えの版の組み合わせ（TraceSummary の Commit と
-// Edits）。ある組み合わせが使われなくなった時刻は、その組み合わせで最後に記録したトレースの次に、別の組み合わせで記録を
+// トレースの「版」は、記録したときのコンポーネントごとのコミットと、コンポーネントごとの書き換えの版の組み合わせ
+// （TraceSummary の Commit、Commits、Edits）。ある組み合わせが使われなくなった時刻は、その組み合わせで最後に記録したトレースの次に、別の組み合わせで記録を
 // 始めた時刻とする。トレースの一覧だけから決まるので、どれがいつ消えるかを読み手が一覧から確かめられ、バックエンドを
 // 起動し直しても変わらない。一番新しいトレースの組み合わせと、今動いているクラスタの組み合わせ（前の版に戻して
 // ビルドし直したとき）は、使っている版とみなし、消さない。
@@ -49,17 +49,35 @@ type RetentionPlan struct {
 // TraceVersion は、トレースを記録したときの版（コミットと、コンポーネントごとの書き換えの版）。Edits は書き換えた
 // コンポーネントだけを持つ（domain.TraceHeader.Edits と同じ）。
 type TraceVersion struct {
+	// Commit は、トレースを代表する参照先のコミット。
 	Commit string
-	Edits  map[domain.ComponentName]domain.EditVersionID
+	// Commits は、コンポーネントごとのコミット。保存形式のバージョン 6 までのトレースでは nil。
+	Commits map[domain.ComponentName]string
+	Edits   map[domain.ComponentName]domain.EditVersionID
 }
 
 // Equal は、2つの版が同じかを返す。
 func (v TraceVersion) Equal(o TraceVersion) bool {
-	return v.Commit == o.Commit && maps.Equal(v.Edits, o.Edits)
+	return v.sameCommits(o) && maps.Equal(v.Edits, o.Edits)
+}
+
+// sameCommits は、どちらにもあるコンポーネントのコミットがすべて同じかを返す。片方にしかないコンポーネント（起動に失敗して
+// 記録しなかったものなど）は比べない。どちらにもあるコンポーネントがなければ（コンポーネントごとのコミットが残っていない
+// トレース）、代表のコミットで比べる。違うと言い切れないトレースを同じ版とみなし、使っている版のトレースを消さない。
+func (v TraceVersion) sameCommits(o TraceVersion) bool {
+	shared := false
+	for name, commit := range v.Commits {
+		other, ok := o.Commits[name]
+		if ok && other != commit {
+			return false
+		}
+		shared = shared || ok
+	}
+	return shared || v.Commit == o.Commit
 }
 
 func versionOf(s domain.TraceSummary) TraceVersion {
-	return TraceVersion{Commit: s.Commit, Edits: s.Edits}
+	return TraceVersion{Commit: s.Commit, Commits: s.Commits, Edits: s.Edits}
 }
 
 // PlanTraceRetention は、トレースの一覧 traces（port.TraceStore.List の順）、ゴールに結んだトレース linked、今動いている

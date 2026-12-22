@@ -1,0 +1,28 @@
+// 使う Delve のバージョンの定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#831）。
+//
+// internal/adapter/delve は、組み込みの定義を YAML のファイル（delve.yaml）で持つ。YAML は読むときに JSON に直し、protobuf の
+// JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+import "catalog/v1/candidate.proto";
+
+// DelveDefinition は、Delve の定義のファイルの中身。
+message DelveDefinition {
+  // versions は、使う Delve のバージョンの候補。書いた順に見て、条件がすべて成り立つ最初の候補を使うので、新しい順に書く。
+  repeated DelveVersion versions = 1;
+}
+
+// DelveVersion は、使う Delve のバージョンの候補1つ。
+message DelveVersion {
+  // version は Delve のバージョン（例: v1.27.2）。ファイルの中で重ならない。
+  string version = 1;
+  // conditions は、このバージョンで追えるバイナリの条件。1つ以上書く。使える事実は go:version（バイナリをビルドした Go）だけで、値は
+  // マイナーバージョンまでにする（go1.26.2 なら 1.26）。op は go-at-least と go-below だけで、value も 1.26 の形で書く。
+  repeated Condition conditions = 2;
+  // listen は、dlv の待ち受け方。
+  //   unix           権限 700 のディレクトリの下の Unix ドメインソケット。
+  //   tcp-localhost  127.0.0.1 の空いているポート。Unix ドメインソケットで待ち受けられない dlv だけに使う。
+  string listen = 3;
+}

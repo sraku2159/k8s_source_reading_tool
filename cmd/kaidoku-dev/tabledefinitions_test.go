@@ -49,7 +49,7 @@ func TestTablesCanBeReplaced(t *testing.T) {
 	if ls := layouts(); len(ls) != 2 || ls[0].Name != "kubernetes" || !slices.Equal(ls[1].Files, []string{"features.go"}) {
 		t.Errorf("layouts = %+v, want the built-in kubernetes and the external etcd", ls)
 	}
-	docs, err := docsDefinitions.CurrentWhole(store)
+	docs, err := definitions.CurrentWhole(docsDefinitions, store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestTablesCanBeReplaced(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	binary, err := binaryDefinitions.CurrentWhole(store)
+	binary, err := definitions.CurrentWhole(binaryDefinitions, store)
 	if err != nil {
 		t.Fatal(err)
 	}

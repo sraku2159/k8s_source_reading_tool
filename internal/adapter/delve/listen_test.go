@@ -41,13 +41,13 @@ func TestListenAddress(t *testing.T) {
 // どの Delve にも待ち受け方を書く。Unix ドメインソケットで待ち受けられるのは v1.22.1 からで、それより新しいものは TCP を使わない。
 func TestEveryDelveVersionHasAListenKind(t *testing.T) {
 	tcp := []string{"v1.21.0", "v1.7.3", "v1.5.0"}
-	for _, v := range delveVersions {
+	for _, v := range Builtin().versions {
 		want := listenUnix
-		if slices.Contains(tcp, v.Version) {
+		if slices.Contains(tcp, v.ID) {
 			want = listenTCPLocalhost
 		}
-		if v.Listen != want {
-			t.Errorf("Delve %s listens on %q, want %q", v.Version, v.Listen, want)
+		if v.Value != want {
+			t.Errorf("Delve %s listens on %q, want %q", v.ID, v.Value, want)
 		}
 	}
 }

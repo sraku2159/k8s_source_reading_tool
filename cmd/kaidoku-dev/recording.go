@@ -163,21 +163,16 @@ func (r overheadRecording) Stop(ctx context.Context) (domain.Trace, error) {
 	return r.tracing.Stop(ctx)
 }
 
-// traceHeader は、トレースの見出しを作る。参照先は、追跡するプロセスのうち最も多くが使う参照先（同じ数なら起動の
-// 順で先のもの）。etcd と Kubernetes のように参照先が分かれても、トレースの一覧で絞るのは Kubernetes のコミットなので。
-// 設定値は、デフォルトから変えたコンポーネントの分だけ入れる。書き換えの版は、版を重ねてビルドしたコンポーネントの
-// 分だけ入れる。送信した時刻は Tracing が埋める。
+// traceHeader は、トレースの見出しを作る。Sources には、コンポーネントごとの参照先をすべて入れる。代表の参照先は
+// representativeSource で選ぶ。設定値は、デフォルトから変えたコンポーネントの分だけ入れる。書き換えの版は、版を重ねて
+// ビルドしたコンポーネントの分だけ入れる。送信した時刻は Tracing が埋める。
 func traceHeader(object domain.SubmittedObject, targets []usecase.Target, settingsOf func(domain.ComponentName) domain.Settings) domain.TraceHeader {
-	h := domain.TraceHeader{Object: object}
-	counts := map[domain.ResolvedSource]int{}
+	h := domain.TraceHeader{Object: object, Source: representativeSource(targets)}
 	for _, t := range targets {
-		counts[t.Source]++
-	}
-	most := 0
-	for _, t := range targets {
-		if counts[t.Source] > most {
-			h.Source, most = t.Source, counts[t.Source]
+		if h.Sources == nil {
+			h.Sources = make(map[domain.ComponentName]domain.ResolvedSource, len(targets))
 		}
+		h.Sources[t.Process.Component] = t.Source
 		s := settingsOf(t.Process.Component)
 		if len(s.Flags) == 0 && len(s.FeatureGates) == 0 {
 			continue
@@ -197,4 +192,32 @@ func traceHeader(object domain.SubmittedObject, targets []usecase.Target, settin
 		h.Edits[t.Process.Component] = t.Edit
 	}
 	return h
+}
+
+// representativeSource は、トレースを代表する参照先を返す。最も多くのプロセスが使うリポジトリの中で、最も多くが使う
+// コミットの参照先にする（同じ数なら起動の順で先のもの）。リポジトリを先に数えるのは、Kubernetes のコンポーネントの
+// バージョンをすべてずらしても、1つだけの etcd ではなく Kubernetes のコミットを選ぶため。targets が空ならゼロ値。
+func representativeSource(targets []usecase.Target) domain.ResolvedSource {
+	repositories, commits := map[string]int{}, map[string]int{}
+	for _, t := range targets {
+		repositories[repositoryOf(t.Source)]++
+		commits[t.Source.Commit]++
+	}
+	var out domain.ResolvedSource
+	mostRepository, mostCommit := 0, 0
+	for _, t := range targets {
+		r, c := repositories[repositoryOf(t.Source)], commits[t.Source.Commit]
+		if r > mostRepository || r == mostRepository && c > mostCommit {
+			out, mostRepository, mostCommit = t.Source, r, c
+		}
+	}
+	return out
+}
+
+// repositoryOf は、参照先のリポジトリを見分ける文字を返す。リモートの URL がなければ、指定の場所を使う。
+func repositoryOf(s domain.ResolvedSource) string {
+	if s.RemoteURL != "" {
+		return s.RemoteURL
+	}
+	return s.Spec.Location
 }

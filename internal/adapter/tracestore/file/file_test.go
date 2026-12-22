@@ -109,6 +109,16 @@ func sampleTrace() (domain.TraceHeader, []domain.Step, []domain.StepValues, doma
 			Spec:   domain.SourceSpec{Location: "https://github.com/kubernetes/kubernetes", Ref: "v1.36.0"},
 			Commit: "c0ffee", RemoteURL: "https://github.com/kubernetes/kubernetes",
 		},
+		Sources: map[domain.ComponentName]domain.ResolvedSource{
+			"kube-apiserver": {
+				Spec:   domain.SourceSpec{Location: "https://github.com/kubernetes/kubernetes", Ref: "v1.36.0"},
+				Commit: "c0ffee", RemoteURL: "https://github.com/kubernetes/kubernetes",
+			},
+			"kube-controller-manager": {
+				Spec:   domain.SourceSpec{Location: "https://github.com/kubernetes/kubernetes", Ref: "v1.35.0"},
+				Commit: "decade", RemoteURL: "https://github.com/kubernetes/kubernetes",
+			},
+		},
 		Settings: map[domain.ComponentName]domain.Settings{
 			"kube-controller-manager": {Flags: map[string]string{"concurrent-deployment-syncs": "5"}},
 		},
@@ -294,12 +304,36 @@ func TestGoldenFormat(t *testing.T) {
 	}
 }
 
+// TestReadsVersion6 は、バージョン 6 のトレースを読めることを確かめる。testdata/v6 はバージョン 6 のときの testdata/golden の写しで、
+// Header にコンポーネントごとの参照先（sources）がない。
+func TestReadsVersion6(t *testing.T) {
+	const id = "20261206T100000.000Z-000000000000"
+	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "v6"))
+	header, steps, values, result := sampleTrace()
+	header.Sources = nil // バージョン 6 にはコンポーネントごとの参照先がない
+	got, err := r.Get(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := domain.Trace{ID: id, Header: header, Steps: steps, Snapshots: sampleMarks(), Restarts: sampleRestarts(), Accesses: sampleAccesses(), Losses: sampleLosses(), CaptureDeletions: sampleCaptureDeletions(), Result: &result}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Get(v6) = %+v, want %+v", got, want)
+	}
+	for i, st := range steps {
+		v, err := r.LoadValues(context.Background(), id, st.ID)
+		if err != nil || !reflect.DeepEqual(v, values[i]) {
+			t.Errorf("LoadValues(v6, %s) = %+v, %v, want %+v", st.ID, v, err, values[i])
+		}
+	}
+}
+
 // TestReadsVersion5 は、版 5 のトレースを読めることを確かめる。testdata/v5 は版 5 のときの testdata/golden の写しで、
 // Header に置けなかった定義（unplaced）がない。
 func TestReadsVersion5(t *testing.T) {
 	const id = "20261206T100000.000Z-000000000000"
 	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "v5"))
 	header, steps, values, result := sampleTrace()
+	header.Sources = nil  // バージョン 5 にはコンポーネントごとの参照先がない
 	header.Unplaced = nil // 版 5 には置けなかった定義がない
 	got, err := r.Get(context.Background(), id)
 	if err != nil {
@@ -324,6 +358,7 @@ func TestReadsVersion4(t *testing.T) {
 	const id = "20261206T100000.000Z-000000000000"
 	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "v4"))
 	header, steps, values, result := sampleTrace()
+	header.Sources = nil  // バージョン 4 にはコンポーネントごとの参照先がない
 	header.Unplaced = nil // 版 4 には置けなかった定義がない
 	got, err := r.Get(context.Background(), id)
 	if err != nil {
@@ -352,6 +387,7 @@ func TestReadsVersion3(t *testing.T) {
 	header, steps, values, result := sampleTrace()
 	header.Edits = nil // 版 3 には書き換えの版がない
 	header.Unplaced = nil
+	header.Sources = nil
 	got, err := r.Get(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
@@ -419,6 +455,7 @@ func TestReadsVersion2(t *testing.T) {
 	header, steps, values, result := sampleTrace()
 	header.Edits = nil // 版 2 には書き換えの版がない
 	header.Unplaced = nil
+	header.Sources = nil
 	got, err := r.Get(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
