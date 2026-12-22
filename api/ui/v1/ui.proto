@@ -797,6 +797,11 @@ message GetStepValuesResponse {
 message StartClusterRequest {
   // pins は、ソースの名前ごとの参照先の指定。なければ定義のデフォルトに従う。
   map<string, kaidoku.common.v1.SourceSpec> pins = 1;
+  // record は、最初のコンポーネントを動かす前から、起動が終わる（成功か失敗）まで記録する。起動してすぐ終わる
+  // コンポーネントの、終わるまでのステップも残る。記録を組み立てていなければ failed_precondition、記録の途中なら
+  // already_exists を返し、起動しない。起動は受け付けたが記録できなかったコンポーネントは、cluster-progress のイベントの、
+  // step が record、status が failed のもので知らせる（target はコンポーネントの名前。空ならどれも記録していない）。
+  bool record = 2;
 }
 message StartClusterResponse {}
 

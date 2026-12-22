@@ -99,6 +99,18 @@ type Tracing struct {
 	// mu は cur を守る。Start は取り付けのあいだも持つ（記録を2つ始めないため）。
 	mu  sync.Mutex
 	cur *activeRecording
+	// startup は、RecordStart で、起動の操作を最初から記録しているときの様子。していなければ nil。mu で守る。
+	startup *startupRecording
+}
+
+// startupRecording は、RecordStart の1回分。
+type startupRecording struct {
+	// plan は RecordStart の plan。
+	plan func() (domain.TraceHeader, []Target)
+	// launched は、コンポーネントを1つでも動かそうとしたか。begun は、記録を始めようとしたか（失敗したときも true）。
+	launched, begun bool
+	// rec は、最初のコンポーネントを動かす前に始めた記録。まだ始めていないか、始められなければ nil。
+	rec *activeRecording
 }
 
 // activeRecording は記録の途中のもの。終えるのは watch だけ。
@@ -162,21 +174,75 @@ func (t *Tracing) start(ctx context.Context, header domain.TraceHeader, held boo
 	if t.cur != nil {
 		return "", fmt.Errorf("start recording: trace %s is being recorded: %w", t.cur.rec.ID(), domain.ErrAlreadyExists)
 	}
+	if t.startup != nil && !t.startup.begun {
+		return "", fmt.Errorf("start recording: the start of the cluster is about to be recorded: %w", domain.ErrAlreadyExists)
+	}
 	targets := t.targets.Targets()
 	if len(targets) == 0 {
 		return "", fmt.Errorf("start recording: no running components: %w", domain.ErrNotReady)
 	}
+	a, err := t.begin(ctx, header, targets, targets, held)
+	if err != nil {
+		return "", err
+	}
+	return a.rec.ID(), nil
+}
+
+// begin は、targets に追跡を取り付けて記録を始める（all は Recorder.start の all）。t.mu を持って、記録していないときに呼ぶ。
+func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets, all []Target, held bool) (*activeRecording, error) {
 	if header.StartedAt.IsZero() {
 		header.StartedAt = t.now()
 	}
-	rec, err := t.recorder.Start(ctx, header, targets)
+	rec, err := t.recorder.start(ctx, header, targets, all)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	a := &activeRecording{rec: rec, stop: make(chan struct{}, 1), held: held, finished: make(chan struct{})}
 	t.cur = a
 	go t.watch(context.WithoutCancel(ctx), a)
-	return rec.ID(), nil
+	return a, nil
+}
+
+// RecordStart は、コンポーネントを起動する操作 run（Cluster.Start など）を最初から記録する
+// （docs/decisions/0037-hold-at-start.md）。run が最初のコンポーネントを動かす前（Starting）に記録を始め、続くコンポーネントにも
+// 動かす前に取り付けて、run が終わったら、成功でも失敗でも記録を終える。起動してすぐ終わるコンポーネントの、終わるまでの
+// ステップも残る。記録のあいだは、静かな時間と上限の時間では終えない（StartHeld と同じ）。
+//
+// plan は、トレースの見出し（StartedAt が空なら記録を始めた時刻にする）と、run が起動するすべてのコンポーネントを返す
+// （プロセスはまだないので Process.Component だけでよい）。接続の観測を最初からすべてに取り付け、置けなかった定義を見出しに
+// 書くのに使う。見出しの参照先は run がソースを用意したあとで決まるので、記録を始めるときに呼ぶ。
+//
+// run の誤りをそのまま返す。記録できなかったことは起動の失敗ではないので、手順（StepRecord）の失敗として UI に知らせる。
+// すでに記録の途中なら、run を呼ばずに domain.ErrAlreadyExists を返す。run がまだ何も動かしていないあいだ（ソースの取得と
+// ビルド）は、ほかの記録を始めさせない。詳しく記録する関数のスナップショットは、最初に動かすコンポーネントだけで取る
+// （Recorder.Start と同じく、始めたときのプロセスだけ）。
+func (t *Tracing) RecordStart(ctx context.Context, plan func() (domain.TraceHeader, []Target), run func(context.Context) error) error {
+	s := &startupRecording{plan: plan}
+	t.mu.Lock()
+	if t.cur != nil || t.startup != nil {
+		t.mu.Unlock()
+		return fmt.Errorf("record the start: another recording is in progress: %w", domain.ErrAlreadyExists)
+	}
+	t.startup = s
+	t.mu.Unlock()
+
+	err := run(ctx)
+
+	t.mu.Lock()
+	t.startup = nil
+	a, nothing := s.rec, s.launched && !s.begun
+	t.mu.Unlock()
+	if nothing {
+		t.recordFailed(ctx, "", errors.New("no component has probes"))
+	}
+	if a != nil {
+		select {
+		case a.stop <- struct{}{}:
+		default:
+		}
+		<-a.finished // 結果は OnStop に渡る
+	}
+	return err
 }
 
 // Current は、記録の途中のトレースの ID を返す。記録していなければ false を返す。
@@ -213,20 +279,63 @@ func (t *Tracing) Restarted(ctx context.Context, target Target, mark domain.Rest
 }
 
 // Starting は、起動するコンポーネントが動き出す前に、記録の途中なら追跡を取り付ける（ClusterConfig.BeforeRun から
-// 呼ぶ）。取り付けるのは、同じビルドと設定値で起動し直すとき（Launch.Again）だけ。ビルドし直したプロセスを足すと、
-// トレースの見出しの参照先、設定値、書き換えが、ステップと合わなくなる。記録していなければ何もしない。取り付けている途中に
-// 記録が終わったら nil を返す。あとで Restarted が同じプロセスを伝えても、二重には取り付けない（Recording.Attach）。
+// 呼ぶ）。起動の操作を記録するとき（RecordStart）は、最初のコンポーネントで記録を始め、続くコンポーネントにも取り付ける。
+// 取り付けられなければ、手順（StepRecord）の失敗として UI にも知らせる。ほかの記録の途中なら、取り付けるのは、同じビルドと
+// 設定値で起動し直すとき（Launch.Again）だけ。ビルドし直したプロセスを足すと、トレースの見出しの参照先、設定値、書き換えが、
+// ステップと合わなくなる。記録していなければ何もしない。取り付けている途中に記録が終わったら nil を返す。あとで Restarted が
+// 同じプロセスを伝えても、二重には取り付けない（Recording.Attach）。
 func (t *Tracing) Starting(ctx context.Context, l Launch) error {
+	a, recordingStart, err := t.recordingFor(ctx, l)
+	if err == nil && a != nil {
+		if err = a.rec.Attach(ctx, l.Target); errors.Is(err, domain.ErrTraceFinished) {
+			err = nil
+		}
+	}
+	if err != nil && recordingStart {
+		t.recordFailed(ctx, l.Target.Process.Component, err)
+	}
+	return err
+}
+
+// recordFailed は、起動の記録に component（空なら全体）を記録できなかったことを、手順の失敗として UI に配信する。
+func (t *Tracing) recordFailed(ctx context.Context, component domain.ComponentName, err error) {
+	if t.recorder.events == nil {
+		return
+	}
+	// 配信できなくても起動は続ける。誤りは Starting の呼び出し側もログに残す。
+	_ = publish(ctx, t.recorder.events, domain.UIEventClusterProgress,
+		ProgressEvent{Step: StepRecord, Target: string(component), Status: StatusFailed, Error: err.Error()})
+}
+
+// recordingFor は、l のプロセスを取り付ける記録を返す。取り付ける記録がなければ nil を返す。recordingStart は、起動の操作の
+// 記録（RecordStart）のためか。その記録をまだ始めていなければ、l のプロセスに取り付けて始める。
+func (t *Tracing) recordingFor(ctx context.Context, l Launch) (a *activeRecording, recordingStart bool, err error) {
 	t.mu.Lock()
-	a := t.cur
-	t.mu.Unlock()
-	if a == nil || !l.Again {
-		return nil
+	defer t.mu.Unlock()
+	s := t.startup
+	if s == nil || s.begun {
+		// 起動の記録を途中で終えたら（Stop）、続くコンポーネントで始め直さない。
+		recordingStart = s != nil && s.rec != nil && s.rec == t.cur
+		if recordingStart || l.Again {
+			return t.cur, recordingStart, nil
+		}
+		return nil, false, nil
 	}
-	if err := a.rec.Attach(ctx, l.Target); err != nil && !errors.Is(err, domain.ErrTraceFinished) {
-		return err
+	s.launched = true
+	probes, err := t.recorder.probesFor(ctx, l.Target)
+	if err == nil && len(probes) == 0 {
+		return nil, true, nil // 観測する箇所の定義がない。次のコンポーネントで始める。
 	}
-	return nil
+	// 始められなくても、途中のコンポーネントからは始めない（最初から記録したトレースに見えるため）。
+	s.begun = true
+	if err == nil {
+		header, all := s.plan()
+		s.rec, err = t.begin(ctx, header, []Target{l.Target}, all, true)
+	}
+	if err != nil {
+		return nil, true, fmt.Errorf("record the start: %w", err)
+	}
+	return s.rec, true, nil
 }
 
 // ReloadProbes は、観測する箇所の定義が変わったことを記録の途中のトレースに伝え、今の記録の対象
