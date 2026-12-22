@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -32,8 +31,13 @@ var components = []domain.ComponentName{
 
 // テストのソース（testdata）を持つタグが指すコミット（git ls-remote で確かめた）。
 var (
+	kubernetesV1_15_0 = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v1.15.0"}, Commit: "e8462b5b5dc2584fdcd18e6bcfe9f1e4d970a529"}
+	kubernetesV1_25_0 = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v1.25.0"}, Commit: "a866cbe2e5bbaa01cfd5e969aa3e033f3282a8a2"}
 	kubernetesV1_35_0 = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v1.35.0"}, Commit: "66452049f3d692768c39c797b21b793dce80314e"}
 	kubernetesV1_36_0 = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v1.36.0"}, Commit: "ecf6decece6a6de25a57aad9ba90b6ce580f6f78"}
+	etcdV3_3_10       = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v3.3.10"}, Commit: "27fc7e2296f506182f58ce846e48f36b34fe6842"}
+	etcdV3_4_13       = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v3.4.13"}, Commit: "ae9734ed278b7a1a7dfc82e800471ebbf9fce56f"}
+	etcdV3_5_4        = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v3.5.4"}, Commit: "08407ff7600eb16c4445d5f21c4fafaf19412e24"}
 	etcdV3_6_8        = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v3.6.8"}, Commit: "4e814e204934c3c682d9e185db1dfb646d2510b3"}
 	unknownCommit     = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "main"}, Commit: "0123456789abcdef0123456789abcdef01234567"}
 )
@@ -55,8 +59,13 @@ type testdataBrowser struct {
 }
 
 var testdataDirs = map[string]string{
+	kubernetesV1_15_0.Commit: "kubernetes-v1.15.0",
+	kubernetesV1_25_0.Commit: "kubernetes-v1.25.0",
 	kubernetesV1_35_0.Commit: "kubernetes-v1.35.0",
 	kubernetesV1_36_0.Commit: "kubernetes-v1.36.0",
+	etcdV3_3_10.Commit:       "etcd-v3.3.10",
+	etcdV3_4_13.Commit:       "etcd-v3.4.13",
+	etcdV3_5_4.Commit:        "etcd-v3.5.4",
 	etcdV3_6_8.Commit:        "etcd-v3.6.8",
 }
 
@@ -111,24 +120,58 @@ func TestNewNeedsBrowser(t *testing.T) {
 
 func TestContract(t *testing.T) {
 	for _, c := range components {
-		// すべて置けるソース、一部の関数がないソース（v1.35.0）、知らないコミット（関数の入口と戻りだけ）。
-		srcs := []domain.ResolvedSource{sourceOf(c), unknownCommit}
-		if c != componentbuiltin.Etcd {
-			srcs = append(srcs, kubernetesV1_35_0)
+		// すべて置けるソース、古いバージョンのソース、知らないコミット（関数の入口と戻りだけ）。
+		srcs := []domain.ResolvedSource{sourceOf(c), unknownCommit, kubernetesV1_35_0, kubernetesV1_25_0, kubernetesV1_15_0}
+		if c == componentbuiltin.Etcd {
+			srcs = []domain.ResolvedSource{sourceOf(c), unknownCommit, etcdV3_5_4, etcdV3_4_13, etcdV3_3_10}
 		}
 		for _, src := range srcs {
+			if c == componentbuiltin.KubeProxy && src == kubernetesV1_15_0 {
+				continue // 置ける定義がない。契約は、定義のあるコンポーネントで確かめる。
+			}
 			t.Run(string(c)+"@"+src.Spec.Ref, func(t *testing.T) {
 				// 知らないコミットではソースが読めないので、行の定義のあるコンポーネントには置けなかった定義がある。
-				// v1.35.0 では、kube-controller-manager、kube-scheduler、kube-proxy の関数の一部がない。
 				withLines := c == componentbuiltin.KubeControllerManager || c == componentbuiltin.Etcd
-				unplaced := (src == unknownCommit && withLines) ||
-					(src == kubernetesV1_35_0 && c != componentbuiltin.KubeAPIServer)
+				unplaced := src == unknownCommit && withLines
+				if want, ok := unplacedInOldVersions[src]; ok {
+					unplaced = slices.ContainsFunc(want, func(id domain.ProbeID) bool { return componentOf(t, id) == c })
+				}
 				contract.RunProbeCatalog(t, func(t *testing.T) contract.ProbeCatalogFixture {
 					return contract.ProbeCatalogFixture{Catalog: newCatalog(t), Component: c, Source: src, Unplaced: unplaced}
 				})
 			})
 		}
 	}
+}
+
+// unplacedInOldVersions は、古いバージョンのソースで置けない定義。どれも、同じ処理をする関数がない。
+var unplacedInOldVersions = map[domain.ResolvedSource][]domain.ProbeID{
+	kubernetesV1_35_0: {
+		"kcm-consistency-wrote-at", "scheduler-schedule-one", "scheduler-run-binding-cycle", "kube-proxy-nftables-endpoint-dnats",
+	},
+	kubernetesV1_25_0: {
+		"apiserver-etcd-write", "apiserver-etcd-delete", "kcm-consistency-wrote-at", "kcm-workqueue-merged", "kcm-workqueue-touch",
+		"scheduler-schedule-one", "scheduler-scheduling-cycle", "scheduler-run-binding-cycle", "scheduler-binding-cycle",
+		"kube-proxy-nftables-endpoint-dnats",
+	},
+	kubernetesV1_15_0: {
+		"apiserver-etcd-write", "apiserver-etcd-delete", "kcm-consistency-wrote-at", "kcm-workqueue-merged", "kcm-workqueue-touch",
+		"kcm-replicaset-add-event", "scheduler-schedule-one", "scheduler-scheduling-cycle", "scheduler-run-binding-cycle",
+		"scheduler-binding-cycle", "kube-proxy-iptables-endpoint-rules", "kube-proxy-nftables-endpoint-dnats",
+	},
+	etcdV3_5_4: nil, etcdV3_4_13: nil, etcdV3_3_10: nil,
+}
+
+// componentOf は、すべての定義が置けるソースから、定義 id のコンポーネントを引く。
+func componentOf(t *testing.T, id domain.ProbeID) domain.ComponentName {
+	t.Helper()
+	for _, c := range components {
+		if slices.ContainsFunc(probesFor(t, c, sourceOf(c)), func(p domain.Probe) bool { return p.ID == id }) {
+			return c
+		}
+	}
+	t.Fatalf("no component has the probe %s", id)
+	return ""
 }
 
 func probesFor(t *testing.T, c domain.ComponentName, src domain.ResolvedSource) []domain.Probe {
@@ -228,53 +271,77 @@ func TestUnplacedFor(t *testing.T) {
 	}
 }
 
-// v1.35.0 には、関数の入口の定義のうち5個の関数がないか、引数の名前が違う。ほかの定義はすべて置ける（行の定義も
-// v1.36.0 と違う行で見つかる）。
-func TestUnplacedForKubernetesV1_35_0(t *testing.T) {
+// 古いバージョンのソースでは、同じ処理をする関数がない定義だけが、関数がないという理由で置けない。ほかはすべて置ける。
+func TestUnplacedForOldVersions(t *testing.T) {
 	c := newCatalog(t)
 	ctx := context.Background()
-	want := map[domain.ProbeID]struct {
-		reason domain.UnplacedReason
-		vars   []string
-	}{
-		"kcm-consistency-wrote-at":           {domain.UnplacedFunctionMissing, nil},
-		"scheduler-schedule-one":             {domain.UnplacedFunctionMissing, nil},
-		"scheduler-run-binding-cycle":        {domain.UnplacedFunctionMissing, nil},
-		"scheduler-assume":                   {domain.UnplacedVariableMissing, []string{"assumedPodInfo"}},
-		"kube-proxy-nftables-endpoint-dnats": {domain.UnplacedFunctionMissing, nil},
+	for src, want := range unplacedInOldVersions {
+		var got []domain.ProbeID
+		for _, comp := range components {
+			if (comp == componentbuiltin.Etcd) != strings.HasPrefix(src.Spec.Ref, "v3.") {
+				continue
+			}
+			unplaced, err := c.UnplacedFor(ctx, comp, src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, u := range unplaced {
+				got = append(got, u.Probe.ID)
+				if u.Reason != domain.UnplacedFunctionMissing {
+					t.Errorf("%s: %s is not placed because of %s, want %s", src.Spec.Ref, u.Probe.ID, u.Reason, domain.UnplacedFunctionMissing)
+				}
+			}
+			if n, all := len(probesFor(t, comp, src))+len(unplaced), len(probesFor(t, comp, sourceOf(comp))); n != all {
+				t.Errorf("%s: %s has %d placed and unplaced probes, want %d", src.Spec.Ref, comp, n, all)
+			}
+		}
+		slices.Sort(got)
+		if want := slices.Sorted(slices.Values(want)); !slices.Equal(got, want) {
+			t.Errorf("%s: unplaced = %v, want %v", src.Spec.Ref, got, want)
+		}
 	}
-	got := map[domain.ProbeID]domain.UnplacedProbe{}
-	for _, comp := range components {
-		if comp == componentbuiltin.Etcd {
+}
+
+// 名前、引数、型が違うバージョンでは、そのバージョンの書き方で返す。
+func TestProbesForOldVersions(t *testing.T) {
+	for _, tc := range []struct {
+		src       domain.ResolvedSource
+		id        domain.ProbeID
+		function  string
+		line      int // 0 なら入口
+		condition string
+		first     string // 最初に取り出す式
+	}{
+		{kubernetesV1_35_0, "scheduler-assume", "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).assume", 0, "", "assumed.ObjectMeta.UID"},
+		{kubernetesV1_35_0, "kcm-workqueue-add", "k8s.io/client-go/util/workqueue.(*delayingType[string]).Add", 0, "", "item"},
+		{kubernetesV1_25_0, "kcm-workqueue-add", "k8s.io/client-go/util/workqueue.(*delayingType).Add", 0, "len(item.(string)) > 0", "item.(string)"},
+		{kubernetesV1_25_0, "kcm-workqueue-insert", "k8s.io/client-go/util/workqueue.(*Type).Add", 132, "len(item.(string)) > 0", "item.(string)"},
+		{kubernetesV1_25_0, "kcm-workqueue-requeue", "k8s.io/client-go/util/workqueue.(*Type).Done", 188, "len(item.(string)) > 0", "item.(string)"},
+		{kubernetesV1_25_0, "scheduler-queue-add", "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).addPodToSchedulingQueue", 0, "", "obj.(*v1.Pod).ObjectMeta.UID"},
+		{kubernetesV1_25_0, "scheduler-scheduling-failure", "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).handleSchedulingFailure", 0, "", "podInfo.PodInfo.Pod.ObjectMeta.UID"},
+		{kubernetesV1_25_0, "kube-proxy-iptables-endpoint-rules", "k8s.io/kubernetes/pkg/proxy/iptables.(*Proxier).writeServiceToEndpointRules", 0, "len(endpoints) > 0", "svcPortNameString"},
+		{kubernetesV1_25_0, "apiserver-pod-status", "k8s.io/kubernetes/pkg/registry/core/pod.podStatusStrategy.PrepareForUpdate", 0, "len(obj.(*core.Pod).Status.PodIPs) > 0", "obj.(*core.Pod).Status.PodIPs[0].IP"},
+		{kubernetesV1_15_0, "scheduler-scheduling-failure", "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).recordSchedulingFailure", 0, "", "pod.ObjectMeta.UID"},
+		{kubernetesV1_15_0, "scheduler-binder-bind", "k8s.io/kubernetes/pkg/scheduler/factory.(*binder).Bind", 0, "", "binding.ObjectMeta.UID"},
+		{kubernetesV1_15_0, "kcm-create-pods", "k8s.io/kubernetes/pkg/controller.RealPodControl.createPods", 0, "", "namespace"},
+		{kubernetesV1_15_0, "apiserver-pod-status", "k8s.io/kubernetes/pkg/registry/core/pod.podStatusStrategy.PrepareForUpdate", 0, "len(obj.(*core.Pod).Status.PodIP) > 0", "obj.(*core.Pod).Status.PodIP"},
+		{etcdV3_5_4, "etcd-mvcc-put", "go.etcd.io/etcd/server/v3/mvcc.(*storeTxnWrite).put", 0, "", "string(key)"},
+		{etcdV3_4_13, "etcd-mvcc-put", "go.etcd.io/etcd/mvcc.(*storeTxnWrite).put", 0, "", "string(key)"},
+		{etcdV3_4_13, "etcd-txn-done", "go.etcd.io/etcd/etcdserver.(*EtcdServer).Txn", 175, "len(r.Compare) > 0", "string(r.Compare[0].Key)"},
+		{etcdV3_3_10, "etcd-txn-done", "github.com/coreos/etcd/etcdserver.(*EtcdServer).Txn", 156, "len(r.Compare) > 0", "string(r.Compare[0].Key)"},
+	} {
+		name := tc.src.Spec.Ref + " " + string(tc.id)
+		probes := probesFor(t, componentOf(t, tc.id), tc.src)
+		i := slices.IndexFunc(probes, func(p domain.Probe) bool { return p.ID == tc.id })
+		if i < 0 {
+			t.Errorf("%s is not placed", name)
 			continue
 		}
-		unplaced, err := c.UnplacedFor(ctx, comp, kubernetesV1_35_0)
-		if err != nil {
-			t.Fatal(err)
+		p := probes[i]
+		if p.Function != tc.function || p.Line != tc.line || p.Condition != tc.condition || p.Extract[0].Expr != tc.first {
+			t.Errorf("%s = %s line %d if %q reading %q, want %s line %d if %q reading %q",
+				name, p.Function, p.Line, p.Condition, p.Extract[0].Expr, tc.function, tc.line, tc.condition, tc.first)
 		}
-		for _, u := range unplaced {
-			got[u.Probe.ID] = u
-		}
-		probes, err := c.ProbesFor(ctx, comp, kubernetesV1_35_0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if n := len(probes) + len(unplaced); n != len(probesFor(t, comp, domain.ResolvedSource{}))+countPoint(probesFor(t, comp, kubernetesV1_36_0), domain.ProbeLine) {
-			t.Errorf("%s: %d placed and %d unplaced, want every definition in one of them", comp, len(probes), len(unplaced))
-		}
-	}
-	if len(got) != len(want) {
-		t.Errorf("unplaced = %v, want %d probes", slices.Collect(maps.Keys(got)), len(want))
-	}
-	for id, w := range want {
-		u, ok := got[id]
-		if !ok || u.Reason != w.reason || !slices.Equal(u.Variables, w.vars) {
-			t.Errorf("%s: unplaced %v %+v, want %s %v", id, ok, u, w.reason, w.vars)
-		}
-	}
-	// 行の定義は、v1.36.0 と違う行で見つかる。
-	if n := countPoint(probesFor(t, componentbuiltin.KubeControllerManager, kubernetesV1_35_0), domain.ProbeLine); n != 13 {
-		t.Errorf("%d line probes at v1.35.0, want 13", n)
 	}
 }
 
@@ -292,10 +359,10 @@ func TestPlacementsAreRemembered(t *testing.T) {
 		}
 	}
 	first := b.reads
-	// v1.36.0 の6つのファイル（deployment_controller.go、sync.go、replica_set.go、queue.go、controller_utils.go、
-	// consistency.go）を1回ずつ。
-	if first != 6 {
-		t.Errorf("read %d files, want 6", first)
+	// v1.36.0 の7つのファイル（deployment_controller.go、sync.go、replica_set.go、queue.go、delaying_queue.go、
+	// controller_utils.go、consistency.go）を1回ずつ。
+	if first != 7 {
+		t.Errorf("read %d files, want 7", first)
 	}
 	for _, src := range []domain.ResolvedSource{kubernetesV1_36_0, unknownCommit} {
 		if _, err := c.ProbesFor(ctx, componentbuiltin.KubeControllerManager, src); err != nil {

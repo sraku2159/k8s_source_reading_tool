@@ -2,10 +2,10 @@
 
 package builtin
 
-// 組み込みの定義が、本物の参照先のソースにすべて置けること（UnplacedFor が空で、関数が実在し、anchor が関数の本体の
-// 中のちょうど1つの行を指し、式が読む変数がその位置で見えること。確かめ方は Catalog と同じ）を確かめる。同じ関数の
-// 入口も観測する行の定義は、行が関数の最初の文でないことも確かめる（名前のある戻り値のない関数では、入口と最初の文が
-// 同じ番地になりえて、Delve は同じ番地に2つを置けない。#88、PR #108）。
+// 組み込みの定義が、本物の参照先のソースに置けること（UnplacedFor が、同じ処理をする関数がないと分かっている定義
+// （missingUntil）だけを返すこと。確かめ方は Catalog と同じ）を確かめる。同じ関数の入口も観測する行の定義は、行が関数の
+// 最初の文でないことも確かめる（名前のある戻り値のない関数では、入口と最初の文が同じ番地になりえて、Delve は同じ番地に
+// 2つを置けない。#88、PR #108）。
 //
 // 参照先のソースが要るので build tag で分ける。バージョンごとに、タグを取り出した git のリポジトリを渡して動かす。
 // 定義はそのリポジトリの HEAD のコミットで ProbesFor から得る。
@@ -14,16 +14,18 @@ package builtin
 //	  go test -count=1 -tags sourcecheck ./internal/adapter/probecatalog/builtin/
 //
 // etcd のバージョンは、Kubernetes の build/dependencies.yaml の etcd のバージョン（v1.35.0 は 3.6.6、v1.36.0 は 3.6.8、
-// v1.37.0 は 3.7.0）。Kubernetes の側で読むファイルは pkg/controller、pkg/scheduler、pkg/proxy、pkg/registry/core/pod、
-// staging/src/k8s.io/client-go/util/workqueue、staging/src/k8s.io/apiserver/pkg/storage/etcd3、
+// v1.37.0 は 3.7.0）。Kubernetes の側で読むファイルは pkg/apis/core、pkg/controller、pkg/scheduler、pkg/proxy、
+// pkg/registry/core/pod、staging/src/k8s.io/client-go/util/workqueue、staging/src/k8s.io/apiserver/pkg/storage/etcd3、
 // vendor/go.etcd.io/etcd/client/v3/kubernetes の下だけなので、sparse checkout でよい。式の型（フィールドが実在するか）は
 // 確かめない。式の評価は本物の Delve で確かめる。
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,6 +33,17 @@ import (
 	gitbrowser "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcebrowser/git"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
+
+// missingUntil は、古いバージョンには同じ処理をする関数がない定義と、その関数があるいちばん古い Kubernetes のマイナー
+// バージョン。書いていない定義は、v1.15 から置ける。
+var missingUntil = map[domain.ProbeID]int{
+	"apiserver-etcd-write": 32, "apiserver-etcd-delete": 32,
+	"kcm-consistency-wrote-at": 36, "kcm-replicaset-add-event": 17,
+	"kcm-workqueue-merged": 31, "kcm-workqueue-touch": 31, // merged は probes.yaml を参照
+	"scheduler-schedule-one": 36, "scheduler-run-binding-cycle": 36,
+	"scheduler-scheduling-cycle": 26, "scheduler-binding-cycle": 26,
+	"kube-proxy-iptables-endpoint-rules": 23, "kube-proxy-nftables-endpoint-dnats": 36,
+}
 
 func TestProbesArePlacedInSource(t *testing.T) {
 	roots := map[string]string{"kubernetes": os.Getenv("KAIDOKU_K8S_SRC"), "etcd": os.Getenv("KAIDOKU_ETCD_SRC")}
@@ -48,6 +61,7 @@ func TestProbesArePlacedInSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
+	minor := kubernetesMinor(t, roots["kubernetes"])
 	for _, c := range []domain.ComponentName{
 		componentbuiltin.Etcd, componentbuiltin.KubeAPIServer, componentbuiltin.KubeControllerManager, componentbuiltin.KubeScheduler,
 		componentbuiltin.KubeProxy,
@@ -62,11 +76,18 @@ func TestProbesArePlacedInSource(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, u := range unplaced {
-			t.Errorf("%s: %s is not placed: %s (lines %v, variables %v)", c, u.Probe.ID, u.Reason, u.Lines, u.Variables)
+			if minor >= missingUntil[u.Probe.ID] || u.Reason != domain.UnplacedFunctionMissing {
+				t.Errorf("%s: %s is not placed: %s (lines %v, variables %v)", c, u.Probe.ID, u.Reason, u.Lines, u.Variables)
+			}
 		}
 		probes, err := catalog.ProbesFor(ctx, c, src)
 		if err != nil {
 			t.Fatal(err)
+		}
+		for id, since := range missingUntil {
+			if minor < since && slices.ContainsFunc(probes, func(p domain.Probe) bool { return p.ID == id }) {
+				t.Errorf("%s: %s is placed, but the function was not expected before v1.%d", c, id, since)
+			}
 		}
 		entries := map[string]bool{}
 		for _, p := range probes {
@@ -80,6 +101,20 @@ func TestProbesArePlacedInSource(t *testing.T) {
 			}
 		}
 	}
+}
+
+// kubernetesMinor は、dir の HEAD のタグ（例: v1.36.0）からマイナーバージョンを返す。
+func kubernetesMinor(t *testing.T, dir string) int {
+	t.Helper()
+	out, err := exec.Command("git", "-C", dir, "describe", "--tags", "--exact-match", "HEAD").Output()
+	if err != nil {
+		t.Fatalf("read the tag of %s: %v", dir, err)
+	}
+	var minor int
+	if _, err := fmt.Sscanf(string(out), "v1.%d.", &minor); err != nil {
+		t.Fatalf("read the version from the tag %q: %v", out, err)
+	}
+	return minor
 }
 
 func headCommit(t *testing.T, dir string) string {
