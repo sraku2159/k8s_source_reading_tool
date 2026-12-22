@@ -126,6 +126,12 @@ const (
 	// AgentServiceThawAfterSnapshotProcedure is the fully-qualified name of the AgentService's
 	// ThawAfterSnapshot RPC.
 	AgentServiceThawAfterSnapshotProcedure = "/kaidoku.agent.v1.AgentService/ThawAfterSnapshot"
+	// AgentServiceRecordSnapshotProcedure is the fully-qualified name of the AgentService's
+	// RecordSnapshot RPC.
+	AgentServiceRecordSnapshotProcedure = "/kaidoku.agent.v1.AgentService/RecordSnapshot"
+	// AgentServiceListSnapshotsProcedure is the fully-qualified name of the AgentService's
+	// ListSnapshots RPC.
+	AgentServiceListSnapshotsProcedure = "/kaidoku.agent.v1.AgentService/ListSnapshots"
 	// AgentServiceDeleteSnapshotProcedure is the fully-qualified name of the AgentService's
 	// DeleteSnapshot RPC.
 	AgentServiceDeleteSnapshotProcedure = "/kaidoku.agent.v1.AgentService/DeleteSnapshot"
@@ -248,6 +254,10 @@ type AgentServiceClient interface {
 	DumpForSnapshot(context.Context, *connect.Request[v1.DumpForSnapshotRequest]) (*connect.Response[v1.DumpForSnapshotResponse], error)
 	// ThawAfterSnapshot は、止めているプロセスを動かす。止めていなければ何もしない。
 	ThawAfterSnapshot(context.Context, *connect.Request[v1.ThawAfterSnapshotRequest]) (*connect.Response[v1.ThawAfterSnapshotResponse], error)
+	// RecordSnapshot は、取り終えたスナップショットの目録を、この箱のダンプの隣に残す。ダンプがなければ not_found。
+	RecordSnapshot(context.Context, *connect.Request[v1.RecordSnapshotRequest]) (*connect.Response[v1.RecordSnapshotResponse], error)
+	// ListSnapshots は、この箱に残っているスナップショットを、ID の順に返す。目録のないものも返す。
+	ListSnapshots(context.Context, *connect.Request[v1.ListSnapshotsRequest]) (*connect.Response[v1.ListSnapshotsResponse], error)
 	// DeleteSnapshot は、スナップショットのこの箱のダンプを消す。なければ not_found。
 	DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error)
 	// OpenSnapshot は、スナップショットのコンポーネントのダンプを開き、その ID を返す。なければ not_found。
@@ -496,6 +506,18 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("ThawAfterSnapshot")),
 			connect.WithClientOptions(opts...),
 		),
+		recordSnapshot: connect.NewClient[v1.RecordSnapshotRequest, v1.RecordSnapshotResponse](
+			httpClient,
+			baseURL+AgentServiceRecordSnapshotProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("RecordSnapshot")),
+			connect.WithClientOptions(opts...),
+		),
+		listSnapshots: connect.NewClient[v1.ListSnapshotsRequest, v1.ListSnapshotsResponse](
+			httpClient,
+			baseURL+AgentServiceListSnapshotsProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("ListSnapshots")),
+			connect.WithClientOptions(opts...),
+		),
 		deleteSnapshot: connect.NewClient[v1.DeleteSnapshotRequest, v1.DeleteSnapshotResponse](
 			httpClient,
 			baseURL+AgentServiceDeleteSnapshotProcedure,
@@ -630,6 +652,8 @@ type agentServiceClient struct {
 	freezeForSnapshot  *connect.Client[v1.FreezeForSnapshotRequest, v1.FreezeForSnapshotResponse]
 	dumpForSnapshot    *connect.Client[v1.DumpForSnapshotRequest, v1.DumpForSnapshotResponse]
 	thawAfterSnapshot  *connect.Client[v1.ThawAfterSnapshotRequest, v1.ThawAfterSnapshotResponse]
+	recordSnapshot     *connect.Client[v1.RecordSnapshotRequest, v1.RecordSnapshotResponse]
+	listSnapshots      *connect.Client[v1.ListSnapshotsRequest, v1.ListSnapshotsResponse]
 	deleteSnapshot     *connect.Client[v1.DeleteSnapshotRequest, v1.DeleteSnapshotResponse]
 	openSnapshot       *connect.Client[v1.OpenSnapshotRequest, v1.OpenSnapshotResponse]
 	snapshotGoroutines *connect.Client[v1.SnapshotGoroutinesRequest, v1.SnapshotGoroutinesResponse]
@@ -813,6 +837,16 @@ func (c *agentServiceClient) ThawAfterSnapshot(ctx context.Context, req *connect
 	return c.thawAfterSnapshot.CallUnary(ctx, req)
 }
 
+// RecordSnapshot calls kaidoku.agent.v1.AgentService.RecordSnapshot.
+func (c *agentServiceClient) RecordSnapshot(ctx context.Context, req *connect.Request[v1.RecordSnapshotRequest]) (*connect.Response[v1.RecordSnapshotResponse], error) {
+	return c.recordSnapshot.CallUnary(ctx, req)
+}
+
+// ListSnapshots calls kaidoku.agent.v1.AgentService.ListSnapshots.
+func (c *agentServiceClient) ListSnapshots(ctx context.Context, req *connect.Request[v1.ListSnapshotsRequest]) (*connect.Response[v1.ListSnapshotsResponse], error) {
+	return c.listSnapshots.CallUnary(ctx, req)
+}
+
 // DeleteSnapshot calls kaidoku.agent.v1.AgentService.DeleteSnapshot.
 func (c *agentServiceClient) DeleteSnapshot(ctx context.Context, req *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error) {
 	return c.deleteSnapshot.CallUnary(ctx, req)
@@ -968,6 +1002,10 @@ type AgentServiceHandler interface {
 	DumpForSnapshot(context.Context, *connect.Request[v1.DumpForSnapshotRequest]) (*connect.Response[v1.DumpForSnapshotResponse], error)
 	// ThawAfterSnapshot は、止めているプロセスを動かす。止めていなければ何もしない。
 	ThawAfterSnapshot(context.Context, *connect.Request[v1.ThawAfterSnapshotRequest]) (*connect.Response[v1.ThawAfterSnapshotResponse], error)
+	// RecordSnapshot は、取り終えたスナップショットの目録を、この箱のダンプの隣に残す。ダンプがなければ not_found。
+	RecordSnapshot(context.Context, *connect.Request[v1.RecordSnapshotRequest]) (*connect.Response[v1.RecordSnapshotResponse], error)
+	// ListSnapshots は、この箱に残っているスナップショットを、ID の順に返す。目録のないものも返す。
+	ListSnapshots(context.Context, *connect.Request[v1.ListSnapshotsRequest]) (*connect.Response[v1.ListSnapshotsResponse], error)
 	// DeleteSnapshot は、スナップショットのこの箱のダンプを消す。なければ not_found。
 	DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error)
 	// OpenSnapshot は、スナップショットのコンポーネントのダンプを開き、その ID を返す。なければ not_found。
@@ -1212,6 +1250,18 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("ThawAfterSnapshot")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceRecordSnapshotHandler := connect.NewUnaryHandler(
+		AgentServiceRecordSnapshotProcedure,
+		svc.RecordSnapshot,
+		connect.WithSchema(agentServiceMethods.ByName("RecordSnapshot")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceListSnapshotsHandler := connect.NewUnaryHandler(
+		AgentServiceListSnapshotsProcedure,
+		svc.ListSnapshots,
+		connect.WithSchema(agentServiceMethods.ByName("ListSnapshots")),
+		connect.WithHandlerOptions(opts...),
+	)
 	agentServiceDeleteSnapshotHandler := connect.NewUnaryHandler(
 		AgentServiceDeleteSnapshotProcedure,
 		svc.DeleteSnapshot,
@@ -1376,6 +1426,10 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceDumpForSnapshotHandler.ServeHTTP(w, r)
 		case AgentServiceThawAfterSnapshotProcedure:
 			agentServiceThawAfterSnapshotHandler.ServeHTTP(w, r)
+		case AgentServiceRecordSnapshotProcedure:
+			agentServiceRecordSnapshotHandler.ServeHTTP(w, r)
+		case AgentServiceListSnapshotsProcedure:
+			agentServiceListSnapshotsHandler.ServeHTTP(w, r)
 		case AgentServiceDeleteSnapshotProcedure:
 			agentServiceDeleteSnapshotHandler.ServeHTTP(w, r)
 		case AgentServiceOpenSnapshotProcedure:
@@ -1547,6 +1601,14 @@ func (UnimplementedAgentServiceHandler) DumpForSnapshot(context.Context, *connec
 
 func (UnimplementedAgentServiceHandler) ThawAfterSnapshot(context.Context, *connect.Request[v1.ThawAfterSnapshotRequest]) (*connect.Response[v1.ThawAfterSnapshotResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.ThawAfterSnapshot is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) RecordSnapshot(context.Context, *connect.Request[v1.RecordSnapshotRequest]) (*connect.Response[v1.RecordSnapshotResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.RecordSnapshot is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) ListSnapshots(context.Context, *connect.Request[v1.ListSnapshotsRequest]) (*connect.Response[v1.ListSnapshotsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.ListSnapshots is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) DeleteSnapshot(context.Context, *connect.Request[v1.DeleteSnapshotRequest]) (*connect.Response[v1.DeleteSnapshotResponse], error) {

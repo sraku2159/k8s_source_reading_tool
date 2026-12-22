@@ -10,7 +10,9 @@ package agentrpc
 import (
 	"fmt"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/snapshotproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
 )
@@ -331,12 +333,29 @@ func stopEventFromProto(s *agentv1.StopEvent) domain.StopEvent {
 	return domain.StopEvent{Breakpoint: domain.BreakpointID(s.GetBreakpoint()), Goroutine: domain.GoroutineID(s.GetGoroutine()), Time: commonproto.TimeFromProto(s.GetTime())}
 }
 
-func componentDumpToProto(d domain.ComponentDump) *agentv1.ComponentDump {
-	return &agentv1.ComponentDump{Component: string(d.Component), Pid: int64(d.PID), Size: d.Size, DiskUsage: d.DiskUsage}
+func storedSnapshotToProto(s agent.StoredSnapshot) *agentv1.StoredSnapshot {
+	out := &agentv1.StoredSnapshot{
+		Id:         string(s.ID),
+		Dumps:      commonproto.Map(s.Dumps, snapshotproto.DumpToProto),
+		ModifiedAt: commonproto.TimeToProto(s.ModifiedAt),
+	}
+	if s.Record != nil {
+		out.Record = snapshotproto.RecordToProto(*s.Record)
+	}
+	return out
 }
 
-func componentDumpFromProto(d *agentv1.ComponentDump) domain.ComponentDump {
-	return domain.ComponentDump{Component: domain.ComponentName(d.GetComponent()), PID: int(d.GetPid()), Size: d.GetSize(), DiskUsage: d.GetDiskUsage()}
+func storedSnapshotFromProto(p *agentv1.StoredSnapshot) agent.StoredSnapshot {
+	out := agent.StoredSnapshot{
+		ID:         domain.SnapshotID(p.GetId()),
+		Dumps:      commonproto.Map(p.GetDumps(), snapshotproto.DumpFromProto),
+		ModifiedAt: commonproto.TimeFromProto(p.GetModifiedAt()),
+	}
+	if p.GetRecord() != nil {
+		r := snapshotproto.RecordFromProto(p.GetRecord())
+		out.Record = &r
+	}
+	return out
 }
 
 func processesToProto(ps []domain.Process) []*agentv1.Process {

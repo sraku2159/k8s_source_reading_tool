@@ -43,6 +43,16 @@ export function totalSize(s: Snapshot): { size: bigint; diskUsage: bigint } {
   });
 }
 
+/** 目録が残っていないスナップショット（Snapshot.recovered）に添える説明。ダンプがなければ、消してよいことを書く。 */
+export function recoveredNote(s: Pick<Snapshot, "dumps">): string {
+  return s.dumps.length > 0
+    ? "取ったときの目録が残っていないので、コンテナに残っているダンプのファイルから一覧に戻しました。時刻はファイルのもので、止めた時間と PID は分かりません。残っているダンプは開けます。ほかのコンポーネントのダンプが欠けていても、ここでは分かりません。"
+    : "ダンプのファイルがありません。取っている途中で終わったものとみられます。開けるものはないので、消しても困りません。";
+}
+
+/** 開けないダンプ（SnapshotDump.missing）の説明。 */
+export const missingDumpNote = "ダンプのファイルか、そのときのバイナリがコンテナに見つからないので、開けません";
+
 /** スナップショットの操作の誤りの種類ごとの説明。 */
 const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:

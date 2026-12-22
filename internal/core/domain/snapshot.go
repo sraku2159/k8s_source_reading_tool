@@ -18,6 +18,10 @@ type Snapshot struct {
 	Paused time.Duration
 	// Dumps は、コンポーネントごとのダンプ。1つのコンポーネントに1つ。
 	Dumps []ComponentDump
+	// Recovered は、取り終えたときの目録が残っていないので、残っているダンプのファイルから組み立てたこと。TakenAt は
+	// ファイルの時刻、Paused と Dumps の PID は 0（分からない）になる。どのコンポーネントを取ったかの記録もないので、
+	// 消えたダンプがあっても分からない。Dumps が空のこともある（取る途中で終わったもの）。
+	Recovered bool
 }
 
 // ComponentDump は、1つのコンポーネントのダンプ。
@@ -31,6 +35,8 @@ type ComponentDump struct {
 	// DiskUsage は、ダンプのファイルがディスクで実際に使っている大きさ（バイト、st_blocks × 512）。Box のディスクを
 	// どれだけ使うかや、消すかどうかを見せるときはこちらを使う。分からなければ 0。
 	DiskUsage int64
+	// Missing は、ダンプのファイルか、一緒に置いたバイナリの複製が見つからず、開けないこと。
+	Missing bool
 }
 
 // Dump は、component のダンプを返す。なければ false。

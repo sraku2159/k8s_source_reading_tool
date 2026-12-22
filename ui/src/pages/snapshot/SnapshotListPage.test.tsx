@@ -64,6 +64,31 @@ describe("SnapshotListPage", () => {
     ).toBe("/snapshots/s2/kube-apiserver");
   });
 
+  it("explains what is unknown in a snapshot recovered from its files", async () => {
+    const recovered: SnapshotInit = {
+      id: "old",
+      takenAt: { seconds: 100n },
+      recovered: true,
+      dumps: [
+        { component: "etcd", size: 10n, diskUsage: 5n },
+        { component: "kube-apiserver", missing: true },
+      ],
+    };
+    open(fakeCatalog([recovered, { id: "empty", takenAt: { seconds: 50n }, recovered: true }]).service);
+    const item = await screen.findByRole("listitem", { name: "スナップショット old" });
+    expect(item.textContent).toContain("ダンプのファイルから一覧に戻しました");
+    expect(item.textContent).toContain("止めた時間 不明");
+    const rows = within(within(item).getByRole("table", { name: "ダンプ" }))
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => Array.from(row.children, (c) => c.textContent));
+    expect(rows[0]).toEqual(["etcd", "不明", "5 バイト", "10 バイト", "goroutine を見る"]);
+    expect(rows[1]?.[4]).toContain("開けません");
+    const empty = screen.getByRole("listitem", { name: "スナップショット empty" });
+    expect(empty.textContent).toContain("ダンプのファイルがありません");
+    expect(within(empty).getByRole("button", { name: /消す/ })).toBeTruthy();
+  });
+
   it("says that nothing is listed when the cluster was not started in boxes", async () => {
     open({});
     expect(await screen.findByText(/^スナップショットはまだありません/)).toBeTruthy();

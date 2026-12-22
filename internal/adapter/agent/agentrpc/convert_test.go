@@ -11,7 +11,9 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/connecterr"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/snapshotproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
 )
@@ -109,8 +111,20 @@ func TestRoundTrip(t *testing.T) {
 			func(v any) (any, error) { return stopEventFromProto(stopEventToProto(v.(domain.StopEvent))), nil }},
 		{"ComponentDump", domain.ComponentDump{Component: "etcd", PID: 11, Size: 1 << 30, DiskUsage: 3 << 20},
 			func(v any) (any, error) {
-				return componentDumpFromProto(componentDumpToProto(v.(domain.ComponentDump))), nil
+				return snapshotproto.DumpFromProto(snapshotproto.DumpToProto(v.(domain.ComponentDump))), nil
 			}},
+		{"StoredSnapshot", agent.StoredSnapshot{
+			ID: "snap-1",
+			Record: &domain.Snapshot{ID: "snap-1", TakenAt: at, Paused: 700 * time.Millisecond,
+				Dumps: []domain.ComponentDump{{Component: "etcd", PID: 11, Size: 5, DiskUsage: 3}}},
+			Dumps:      []domain.ComponentDump{{Component: "etcd", Size: 5, DiskUsage: 3, Missing: true}},
+			ModifiedAt: at,
+		}, func(v any) (any, error) {
+			return storedSnapshotFromProto(storedSnapshotToProto(v.(agent.StoredSnapshot))), nil
+		}},
+		{"StoredSnapshot without a record", agent.StoredSnapshot{ID: "snap-1", ModifiedAt: at}, func(v any) (any, error) {
+			return storedSnapshotFromProto(storedSnapshotToProto(v.(agent.StoredSnapshot))), nil
+		}},
 		{"StopEvent zero", domain.StopEvent{},
 			func(v any) (any, error) { return stopEventFromProto(stopEventToProto(v.(domain.StopEvent))), nil }},
 	}

@@ -42,7 +42,7 @@ type DumpOpener interface {
 type SnapshotConfig struct {
 	// Dir は、ダンプを置くディレクトリ（Box を作り直しても残るデータ置き場の中、絶対パス）。0700 で作る。
 	// <Dir>/<スナップショットの ID>/<コンポーネント>.core と、ダンプを取ったときのバイナリの複製
-	// <コンポーネント>.bin を置く。Dumper があれば必須。
+	// <コンポーネント>.bin と、目録 snapshot.json（snapshotlist.go）を置く。Dumper があれば必須。
 	Dir string
 	// Dumper は、止めてダンプを取る実装。nil なら、スナップショットの操作に domain.ErrNotReady を返す。
 	Dumper Dumper
@@ -72,6 +72,11 @@ type SnapshotAPI interface {
 	DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p domain.Process) (domain.ComponentDump, error)
 	// ThawAfterSnapshot は、止めているプロセスを動かす。止めていなければ何もしない。
 	ThawAfterSnapshot(ctx context.Context) error
+	// RecordSnapshot は、取り終えたスナップショット snap の目録を、この Box のダンプの隣に残す。バックエンドを起動し直しても
+	// 一覧に出せるようにするため。この Box にダンプがなければ domain.ErrNotFound を返す。
+	RecordSnapshot(ctx context.Context, snap domain.Snapshot) error
+	// ListSnapshots は、この Box に残っているスナップショットを、ID の順に返す。目録のないものも返す。
+	ListSnapshots(ctx context.Context) ([]StoredSnapshot, error)
 	// DeleteSnapshot は、スナップショット id のこの Box のダンプを消す。なければ domain.ErrNotFound を返す。
 	DeleteSnapshot(ctx context.Context, id domain.SnapshotID) error
 
@@ -317,7 +322,7 @@ func (a *Agent) DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p dom
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return domain.ComponentDump{}, fmt.Errorf("agent: snapshot directory: %w", err)
 	}
-	core := filepath.Join(dir, string(p.Component)+".core")
+	core := filepath.Join(dir, string(p.Component)+coreSuffix)
 	if _, err := os.Lstat(core); err == nil {
 		return domain.ComponentDump{}, fmt.Errorf("agent: snapshot %s already has %s: %w", id, p.Component, domain.ErrAlreadyExists)
 	}
@@ -326,7 +331,7 @@ func (a *Agent) DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p dom
 		return domain.ComponentDump{}, fmt.Errorf("agent: dump %s: %w", p.Component, err)
 	}
 	// 呼び出し側の BinaryPath ではなく、起動したときの値を使う（attachable と同じ理由）。
-	if err := keepBinary(os.Link, frozen.BinaryPath, filepath.Join(dir, string(p.Component)+".bin")); err != nil {
+	if err := keepBinary(os.Link, frozen.BinaryPath, filepath.Join(dir, string(p.Component)+binSuffix)); err != nil {
 		_ = os.Remove(core)
 		return domain.ComponentDump{}, fmt.Errorf("agent: copy the binary of %s: %w", p.Component, err)
 	}
@@ -403,8 +408,8 @@ func (a *Agent) OpenSnapshot(ctx context.Context, id domain.SnapshotID, componen
 	if err := pathElement("component", string(component)); err != nil {
 		return "", err
 	}
-	core := filepath.Join(dir, string(component)+".core")
-	binary := filepath.Join(dir, string(component)+".bin")
+	core := filepath.Join(dir, string(component)+coreSuffix)
+	binary := filepath.Join(dir, string(component)+binSuffix)
 	for _, f := range []string{core, binary} {
 		if _, err := os.Stat(f); errors.Is(err, fs.ErrNotExist) {
 			return "", fmt.Errorf("agent: snapshot %s has no dump of %s: %w", id, component, domain.ErrNotFound)
