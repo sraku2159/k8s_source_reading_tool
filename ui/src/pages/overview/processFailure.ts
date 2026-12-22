@@ -32,6 +32,6 @@ export function describeFailure({ exitCode, reason }: Pick<ProcessFailure, "exit
   return {
     heading: "プロセスが失敗しています",
     detail:
-      "理由と終了コードは残っていません。このツールのバックエンドを起動し直すと、それより前の失敗の理由は残りません。",
+      "理由と終了コードは残っていません。このツールのバックエンドを起動し直したあとや、エージェントとの接続が切れていたあいだの失敗では、失敗したときの知らせを受け取れません。",
   };
 }

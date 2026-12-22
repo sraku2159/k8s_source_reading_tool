@@ -372,7 +372,8 @@ message ComponentState {
   // 空なら版を重ねないので、今の版のままビルドし直すときはこれを渡す。StartCluster の途中でビルドに失敗したときは、
   // 版を重ねずにビルドし直したコンポーネントにも前の版が残ることがある。
   string edit = 8;
-  // failure は、プロセスの起動か実行に失敗したままのときの、その失敗。ビルドの失敗（build_error）では載せない。
+  // failure は、プロセスの起動か実行に失敗したままのときの、その失敗。ビルドだけの失敗
+  // （build_error）では載せない。
   ProcessFailure failure = 9;
 }
 

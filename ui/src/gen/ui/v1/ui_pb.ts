@@ -123,7 +123,8 @@ export type ComponentState = Message<"kaidoku.ui.v1.ComponentState"> & {
   edit: string;
 
   /**
-   * failure は、プロセスの起動か実行に失敗したままのときの、その失敗。ビルドの失敗（build_error）では載せない。
+   * failure は、プロセスの起動か実行に失敗したままのときの、その失敗。ビルドだけの失敗
+   * （build_error）では載せない。
    *
    * @generated from field: kaidoku.ui.v1.ProcessFailure failure = 9;
    */

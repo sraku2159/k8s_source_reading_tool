@@ -76,7 +76,7 @@ type ComponentStateEvent struct {
 	// あり、そのあとの起動し直しの変化から新しい版が載る。Start の途中でビルドに失敗したときは Sources の行が
 	// 置き換わらないので、版を重ねずにビルドし直したコンポーネントにも前の版が残ることがある（Sources と同じ）。
 	Edit string `json:"edit,omitempty"`
-	// Failure は、プロセスの起動か実行に失敗したままのときの、その失敗。ビルドの失敗（BuildError）では nil。
+	// Failure は、プロセスの起動か実行に失敗したままのときの、その失敗。ビルドだけの失敗（BuildError）では nil。
 	Failure *ProcessFailure `json:"failure,omitempty"`
 }
 

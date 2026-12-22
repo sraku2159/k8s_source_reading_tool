@@ -528,7 +528,8 @@ type ComponentState struct {
 	// 空なら版を重ねないので、今の版のままビルドし直すときはこれを渡す。StartCluster の途中でビルドに失敗したときは、
 	// 版を重ねずにビルドし直したコンポーネントにも前の版が残ることがある。
 	Edit string `protobuf:"bytes,8,opt,name=edit,proto3" json:"edit,omitempty"`
-	// failure は、プロセスの起動か実行に失敗したままのときの、その失敗。ビルドの失敗（build_error）では載せない。
+	// failure は、プロセスの起動か実行に失敗したままのときの、その失敗。ビルドだけの失敗
+	// （build_error）では載せない。
 	Failure       *ProcessFailure `protobuf:"bytes,9,opt,name=failure,proto3" json:"failure,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

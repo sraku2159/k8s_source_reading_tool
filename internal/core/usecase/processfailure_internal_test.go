@@ -11,6 +11,7 @@ func TestNextFailure(t *testing.T) {
 	succeeded := domain.BuildStatus{Phase: domain.BuildSucceeded, StartedAfter: true}
 	exited := domain.StateChange{State: domain.StateFailed, Build: succeeded, Reason: "exited: exit status 1", Exit: &domain.ProcessExit{Code: 1}}
 	notReady := domain.StateChange{State: domain.StateFailed, Build: succeeded, Reason: "start: exited before it became ready"}
+	buildFailed := domain.BuildStatus{Phase: domain.BuildFailed}
 	cases := []struct {
 		name    string
 		changes []domain.StateChange
@@ -21,10 +22,17 @@ func TestNextFailure(t *testing.T) {
 		{"stopped waiting", []domain.StateChange{{State: domain.StateInitializing, Build: succeeded}, notReady}, &ProcessFailure{Reason: notReady.Reason}},
 		{"starting again forgets the exit code", []domain.StateChange{exited, {State: domain.StateInitializing, Build: succeeded}, notReady}, &ProcessFailure{Reason: notReady.Reason}},
 		{"running again", []domain.StateChange{exited, {State: domain.StateRunning, Build: succeeded}}, nil},
-		{"failed build of a stopped component", []domain.StateChange{{State: domain.StateFailed, Build: domain.BuildStatus{Phase: domain.BuildFailed}, Reason: "build"}}, nil},
+		{"failed build of a stopped component", []domain.StateChange{{State: domain.StateFailed, Build: buildFailed, Reason: "build"}}, nil},
 		{"failure of the previous build started after a failed build",
 			[]domain.StateChange{{State: domain.StateFailed, Build: domain.BuildStatus{Phase: domain.BuildFailed, StartedAfter: true}, Exit: &domain.ProcessExit{Code: -1}}},
 			&ProcessFailure{ExitCode: code(-1)}},
+		{"exit of the previous build after a failed build",
+			[]domain.StateChange{{State: domain.StateRunning, Build: buildFailed}, {State: domain.StateFailed, Build: buildFailed, Reason: exited.Reason, Exit: exited.Exit}},
+			&ProcessFailure{Reason: exited.Reason, ExitCode: code(1)}},
+		{"exit during a build that fails", []domain.StateChange{exited, {State: domain.StateFailed, Build: buildFailed, Reason: "build"}},
+			&ProcessFailure{Reason: exited.Reason, ExitCode: code(1)}},
+		{"exit during a build that succeeds", []domain.StateChange{exited, {State: domain.StateFailed, Build: domain.BuildStatus{Phase: domain.BuildSucceeded}}},
+			&ProcessFailure{Reason: exited.Reason, ExitCode: code(1)}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
