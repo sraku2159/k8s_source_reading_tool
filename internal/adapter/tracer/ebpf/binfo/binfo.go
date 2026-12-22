@@ -34,21 +34,13 @@ const (
 	ARM64 Arch = "arm64"
 )
 
-// GReg は、今の goroutine（runtime.g）を指すレジスタの DWARF の番号。Go の ABIInternal では、amd64 は R14、
-// arm64 は R28。
-func (a Arch) GReg() int {
-	if a == ARM64 {
-		return 28
-	}
-	return 14
-}
-
 // Binary は1つのバイナリのデバッグ情報。並行に読んでよい（Open のあとは書き換えない）。
 type Binary struct {
 	Arch Arch
 	// GoVersion は、バイナリをビルドした Go の版（例: go1.26.2）。分からなければ空。
 	GoVersion string
 
+	defs      definitions // 作ったあとは書き換えない
 	f         *elf.File
 	dw        *dwarf.Data
 	frames    frame.FrameDescriptionEntries
@@ -107,12 +99,15 @@ type unit struct {
 }
 
 // Open はバイナリを開いてデバッグ情報を読む。DWARF のないバイナリ（-ldflags=-w など）は誤りにする。
-func Open(path string) (*Binary, error) {
+func Open(path string) (*Binary, error) { return open(path, builtinDefinitions()) }
+
+// open は、読み方 defs で Open と同じことをする。
+func open(path string, defs definitions) (*Binary, error) {
 	f, err := elf.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("binfo: open %s: %w", path, err)
 	}
-	b := &Binary{f: f}
+	b := &Binary{defs: defs, f: f}
 	if err := b.load(path); err != nil {
 		f.Close()
 		return nil, fmt.Errorf("binfo: %s: %w", path, err)
@@ -199,7 +194,7 @@ func symbolValue(syms []elf.Symbol, name string) uint64 {
 
 // section は ELF の節の中身を返す（圧縮された DWARF の節は展開する）。ない節、読めない節は nil。
 func (b *Binary) section(name string) []byte {
-	data, err := findSection(name, func(n string) ([]byte, bool, error) {
+	data, err := findSection(b.defs.sections, name, func(n string) ([]byte, bool, error) {
 		s := b.f.Section(n)
 		if s == nil {
 			return nil, false, nil

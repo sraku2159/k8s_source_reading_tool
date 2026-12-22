@@ -164,9 +164,13 @@ func (c *compiler) planStack() leafRef {
 	if err != nil {
 		return none
 	}
+	r, err := c.b.GoroutineRegister()
+	if err != nil {
+		return none
+	}
 	c.reads = 0
 	m := c.mark()
-	a, err1 := c.emit(Op{Code: OpAddr, A: uint8(c.b.Arch.GReg()), Imm: f.Offset})
+	a, err1 := c.emit(Op{Code: OpAddr, A: r, Imm: f.Offset})
 	n, err2 := c.emit(Op{Code: OpConst, Imm: stackRangeBytes})
 	s, err3 := c.emit(Op{Code: OpBytes, A: a, B: n})
 	c.reads = 0
@@ -298,11 +302,11 @@ func (c *compiler) planIface(vp *varPlan, x val) error {
 		return err
 	}
 	vp.typ = typ
-	sizeOff, ok := c.runtimeField([2]string{"internal/abi.Type", "Size_"}, [2]string{"runtime._type", "size"})
-	if !ok {
-		return nil
+	typeSize, err := c.b.RuntimeField(binfo.TypeSize)
+	if err != nil {
+		return nil // 大きさの場所が分からないバイナリでは、中身を写さず、型だけを記録する
 	}
-	size, err := c.emit(Op{Code: OpLoad, A: typ.slot, Size: 8, Imm: sizeOff})
+	size, err := c.emit(Op{Code: OpLoad, A: typ.slot, Size: 8, Imm: typeSize.Offset})
 	if err != nil {
 		return err
 	}
@@ -311,35 +315,23 @@ func (c *compiler) planIface(vp *varPlan, x val) error {
 		return err
 	}
 	vp.follow, vp.target, vp.tsize = true, leafRef{slot: s}, leafRef{slot: size}
-	elemOff, ok := c.runtimeField([2]string{"internal/abi.PtrType", "Elem"}, [2]string{"runtime.ptrtype", "elem"})
-	if !ok {
-		return nil
+	pointerElem, err := c.b.RuntimeField(binfo.PointerElem)
+	if err != nil {
+		return nil // ポインタの先の型が分からないバイナリでは、ポインタの先を写さない
 	}
 	c.reads = 0
 	// 中身がポインタでない型でも読むが、そのときの結果は使わない（読めなければ読めない値になるだけ）。
-	elem, err := c.emit(Op{Code: OpLoad, A: typ.slot, Size: 8, Imm: elemOff})
+	elem, err := c.emit(Op{Code: OpLoad, A: typ.slot, Size: 8, Imm: pointerElem.Offset})
 	if err != nil {
 		return err
 	}
-	esize, err := c.emit(Op{Code: OpLoad, A: elem, Size: 8, Imm: sizeOff})
+	esize, err := c.emit(Op{Code: OpLoad, A: elem, Size: 8, Imm: typeSize.Offset})
 	if err != nil {
 		return err
 	}
 	e, err := c.emit(Op{Code: OpBytes, A: data.slot, B: esize, Size: BytesTruncate})
 	vp.elem = leafRef{slot: e}
 	return err
-}
-
-// runtimeField は、Go の版で名前が変わった runtime の型のフィールドの位置を、新しい名前から順に探す。
-func (c *compiler) runtimeField(names ...[2]string) (int64, bool) {
-	for _, n := range names {
-		if t, err := c.b.Type(n[0]); err == nil {
-			if f, err := binfo.FieldOf(t, n[1]); err == nil {
-				return f.Offset, true
-			}
-		}
-	}
-	return 0, false
 }
 
 // Values は、読む手順の結果 f から、観測した関数のフレームの値を作る。CompileWithValues で作っていなければ nil。

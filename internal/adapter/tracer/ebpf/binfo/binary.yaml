@@ -1,0 +1,29 @@
+# 組み込みの、Go のバイナリの読み方（api/catalog/v1/binary.proto の BinaryCatalog）。
+
+debugSections:
+  # Go 1.19 から（ELF）。圧縮するときは SHF_COMPRESSED にし、名前は変えない。
+  - {prefix: .debug_, decode: plain}
+  # Go 1.18 まで。圧縮したセクションの名前を .zdebug_ で始める
+  # （https://github.com/golang/go/blob/go1.18/src/cmd/link/internal/ld/dwarf.go の compressedSegName と、
+  # https://github.com/golang/go/blob/go1.18/src/cmd/link/internal/ld/data.go の compressSyms）。
+  - {prefix: .zdebug_, decode: zlib-header}
+
+# Go の ABIInternal では、amd64 は R14、arm64 は R28。
+goroutineRegisters:
+  - {name: amd64-r14, arch: amd64, register: 14}
+  - {name: arm64-r28, arch: arm64, register: 28}
+
+runtimeFields:
+  - name: itab-type
+    names:
+      # Go 1.22 から。
+      - {type: internal/abi.ITab, field: Type}
+      - {type: runtime.itab, field: _type}
+  - name: type-size
+    names:
+      - {type: internal/abi.Type, field: Size_}
+      - {type: runtime._type, field: size}
+  - name: pointer-elem
+    names:
+      - {type: internal/abi.PtrType, field: Elem}
+      - {type: runtime.ptrtype, field: elem}

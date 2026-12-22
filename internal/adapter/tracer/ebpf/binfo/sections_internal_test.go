@@ -48,7 +48,7 @@ func TestFindSection(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := findSection(tt.look, func(n string) ([]byte, bool, error) {
+			got, err := findSection(builtinDefinitions().sections, tt.look, func(n string) ([]byte, bool, error) {
 				data, ok := tt.sections[n]
 				return data, ok, tt.readErr[n]
 			})
