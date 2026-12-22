@@ -370,6 +370,7 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 			{domain.TraceFilter{}, []domain.TraceID{ids[2], ids[1], ids[0]}},
 			{domain.TraceFilter{Kind: "Deployment"}, []domain.TraceID{ids[2], ids[0]}},
 			{domain.TraceFilter{Commit: "aaa"}, []domain.TraceID{ids[1], ids[0]}},
+			{domain.TraceFilter{Commit: "etcd-bbb"}, []domain.TraceID{ids[2]}},
 			{domain.TraceFilter{Since: sampleTime(1)}, []domain.TraceID{ids[2], ids[1]}},
 		}
 		for _, c := range cases {
@@ -405,6 +406,10 @@ func sampleHeader(kind, commit string, minute int) domain.TraceHeader {
 			Spec:      domain.SourceSpec{Location: "https://github.com/kubernetes/kubernetes", Ref: "v1.36.0"},
 			Commit:    commit,
 			RemoteURL: "https://github.com/kubernetes/kubernetes",
+		},
+		Sources: map[domain.ComponentName]domain.ResolvedSource{
+			"etcd":                    {Spec: domain.SourceSpec{Location: "https://github.com/etcd-io/etcd", Ref: "v3.6.8"}, Commit: "etcd-" + commit},
+			"kube-controller-manager": {Spec: domain.SourceSpec{Location: "https://github.com/kubernetes/kubernetes", Ref: "v1.36.0"}, Commit: commit},
 		},
 		Settings: map[domain.ComponentName]domain.Settings{
 			"kube-controller-manager": {

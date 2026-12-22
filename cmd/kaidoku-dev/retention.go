@@ -28,7 +28,7 @@ func runningVersion(targets []usecase.Target) (usecase.TraceVersion, bool) {
 		return usecase.TraceVersion{}, false
 	}
 	h := traceHeader(domain.SubmittedObject{}, targets, func(domain.ComponentName) domain.Settings { return domain.Settings{} })
-	return usecase.TraceVersion{Commit: h.Source.Commit, Edits: h.Edits}, true
+	return usecase.TraceVersion{Commit: h.Source.Commit, Commits: h.Commits(), Edits: h.Edits}, true
 }
 
 // prunePeriodically は、起動したときと、kick を呼ぶたびに、古い版のトレースを消す。消す処理は1つずつ順に動かし、
