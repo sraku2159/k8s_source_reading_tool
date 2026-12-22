@@ -11,8 +11,8 @@ import (
 // バージョンの番号で分けず、ソース・バイナリ・クラスタにあるもの（事実）で分ける。どの機能も同じ選び方にするので、
 // 機能ごとの定義は、候補と条件を並べるだけにする。
 
-// FactKey は事実の名前。出どころと対象を「:」でつなぐ（例: file:server/go.mod、flag:--storage-backend、
-// flag-default:--leader-elect-resource-lock、go:version、api:coordination.k8s.io/v1）。
+// FactKey は事実の名前。出どころの種類（FactKind）と対象を「:」でつなぐ（例: file:server/go.mod、
+// flag:--storage-backend、flag-default:--leader-elect-resource-lock、go:version、api:coordination.k8s.io/v1）。
 type FactKey string
 
 // Facts は、1つのコンポーネント（ビルドしたバイナリ）について集めた事実。値のある事実と、調べたがなかった事実と、
@@ -76,7 +76,8 @@ const (
 	FactUnknown
 )
 
-func (f Facts) state(key FactKey) (FactState, string) {
+// State は、事実 key がどう分かっているかを返す。detail は、あったときの値か、分からなかったときの理由。
+func (f Facts) State(key FactKey) (state FactState, detail string) {
 	if v, ok := f.values[key]; ok {
 		return FactPresent, v
 	}
@@ -183,7 +184,7 @@ func (r ConditionResult) Reason() string {
 
 // Check は、条件 c を事実 f で確かめる。c は Validate を通っている前提で、通らなければ成り立たないとする。
 func (c Condition) Check(f Facts) ConditionResult {
-	st, actual := f.state(c.Fact)
+	st, actual := f.State(c.Fact)
 	r := ConditionResult{Condition: c, State: st, Actual: actual}
 	if c.Op == OpAbsent {
 		r.Holds = st == FactAbsent
