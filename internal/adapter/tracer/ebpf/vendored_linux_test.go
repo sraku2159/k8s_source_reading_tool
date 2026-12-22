@@ -32,7 +32,7 @@ func (q *Queue) Add(item string) int {
 `
 
 // buildVendored は、Kubernetes の v1.24 以前と同じ形（GOPATH の形のビルドで、vendor の下が staging へのシンボリック
-// リンク）の小さなプログラムを dir にビルドし、リポジトリのルートとバイナリを返す。
+// リンク）の小さなプログラムを dir にビルドし、バイナリのパスと中身を返す。
 func buildVendored(t *testing.T) (string, *binfo.Binary) {
 	t.Helper()
 	gopath := t.TempDir()
@@ -65,12 +65,12 @@ func buildVendored(t *testing.T) (string, *binfo.Binary) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { bin.Close() })
-	return root, bin
+	return out, bin
 }
 
 // vendor の下の関数と、staging の下のファイルの行を、リポジトリでの名前とパスのまま観測できる。
 func TestPlanInVendoredPackage(t *testing.T) {
-	root, bin := buildVendored(t)
+	path, bin := buildVendored(t)
 	const fn = "example.com/lib.(*Queue).Add"
 	fs, err := bin.Funcs(fn)
 	if err != nil {
@@ -79,7 +79,10 @@ func TestPlanInVendoredPackage(t *testing.T) {
 	if want := "example.com/app/vendor/" + fn; len(fs) != 1 || fs[0].Name != want {
 		t.Fatalf("Funcs(%q) = %v, want only %s", fn, fs, want)
 	}
-	s := &session{bin: bin, root: root}
+	s := &session{bin: bin, tree: sourceTree(bin, path)}
+	if fr := resolveFrames([]uint64{fs[0].Entry}, 0, s.tree, bin); fr[0].File != "staging/src/example.com/lib/lib.go" {
+		t.Errorf("frame file = %q, want the path in the repository", fr[0].File)
+	}
 	extract := []domain.Extraction{{Name: "key", Expr: "item"}}
 	for name, p := range map[string]domain.Probe{
 		"entry": {ID: "p", Component: "c", Function: fn, Detail: domain.DetailStep, StepKind: "k", Extract: extract},

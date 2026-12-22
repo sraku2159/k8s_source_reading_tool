@@ -3,7 +3,6 @@ package delve
 import (
 	"cmp"
 	"context"
-	"debug/buildinfo"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -39,7 +38,7 @@ func (o *CoreOpener) OpenDump(ctx context.Context, core, binary string) (port.Sn
 			return nil, fmt.Errorf("delve: dump file %s: %w", f, domain.ErrNotFound)
 		}
 	}
-	info, err := buildinfo.ReadFile(binary)
+	info, err := readBinaryInfo(binary)
 	if err != nil {
 		return nil, fmt.Errorf("delve: read the Go version of %s: %w", binary, err)
 	}
@@ -47,13 +46,13 @@ func (o *CoreOpener) OpenDump(ctx context.Context, core, binary string) (port.Sn
 	if err != nil {
 		return nil, fmt.Errorf("delve: open dump %s: %w", core, err)
 	}
-	return &coreView{srv: srv, root: srv.sourceRoot(), refs: map[domain.ValueRef]valueRef{}}, nil
+	return &coreView{srv: srv, tree: srv.sourceTree(), refs: map[domain.ValueRef]valueRef{}}, nil
 }
 
 // coreView は port.SnapshotView を満たす。ダンプは動かないので、参照は閉じるまで使える。
 type coreView struct {
 	srv  *server
-	root string
+	tree sourcepath.Tree
 
 	// mu はすべての操作を1つずつにする（1本の接続で dlv に送るため）。refs と nextRef と closed も守る。
 	mu      sync.Mutex
@@ -76,7 +75,7 @@ func (v *coreView) Goroutines(context.Context) ([]domain.Goroutine, error) {
 			return nil, fmt.Errorf("delve: list goroutines: %w", err)
 		}
 		for _, g := range gs {
-			out = append(out, convertGoroutine(v.root, g))
+			out = append(out, convertGoroutine(v.tree, g))
 		}
 		if next <= 0 {
 			break
@@ -89,16 +88,16 @@ func (v *coreView) Goroutines(context.Context) ([]domain.Goroutine, error) {
 
 // convertGoroutine は Delve の goroutine を domain.Goroutine にする。Current は、ランタイムの中にいるときに
 // そこを呼んだ自分たちのコードの位置（UserCurrentLoc）にする。
-func convertGoroutine(root string, g *api.Goroutine) domain.Goroutine {
-	out := domain.Goroutine{ID: domain.GoroutineID(g.ID), Current: convertLocation(root, g.UserCurrentLoc)}
+func convertGoroutine(tree sourcepath.Tree, g *api.Goroutine) domain.Goroutine {
+	out := domain.Goroutine{ID: domain.GoroutineID(g.ID), Current: convertLocation(tree, g.UserCurrentLoc)}
 	if g.StartLoc.Function != nil {
 		out.Start = g.StartLoc.Function.Name()
 	}
 	return out
 }
 
-func convertLocation(root string, l api.Location) domain.Frame {
-	fr := domain.Frame{File: sourcepath.Rel(root, l.File), Line: l.Line}
+func convertLocation(tree sourcepath.Tree, l api.Location) domain.Frame {
+	fr := domain.Frame{File: tree.Rel(l.File), Line: l.Line}
 	if l.Function != nil {
 		fr.Function = l.Function.Name()
 	}
@@ -112,7 +111,7 @@ func (v *coreView) Stack(_ context.Context, g domain.GoroutineID, depth int) ([]
 	if err := v.ready(); err != nil {
 		return nil, nil, err
 	}
-	return readStack(v.srv.client, v.root, g, depth, v.refFunc(int64(g)))
+	return readStack(v.srv.client, v.tree, g, depth, v.refFunc(int64(g)))
 }
 
 // LoadValue は port.SnapshotView を満たす。

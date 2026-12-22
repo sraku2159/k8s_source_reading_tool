@@ -96,7 +96,7 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 		bin:     bin,
 		objs:    objs,
 		how:     t.cfg.Method,
-		root:    sourceRoot(bin, path),
+		tree:    sourceTree(bin, path),
 		bias:    bias,
 		spaces:  spaces,
 		mem:     mem,
@@ -122,19 +122,19 @@ func binaryPath(p domain.Process) string {
 	return fmt.Sprintf("/proc/%d/exe", p.PID)
 }
 
-// sourceRoot は、デバッグ情報のパスを相対パスに直すときのルートを、main.main のファイルから推し量る
-// （sourcepath.Root。Delve の実装と同じ決め方）。
-func sourceRoot(bin *binfo.Binary, path string) string {
+// sourceTree は、デバッグ情報のパスとリポジトリからの相対パスの対応を、main.main のファイルから作る
+// （sourcepath.NewTree。Delve の実装と同じ決め方）。
+func sourceTree(bin *binfo.Binary, path string) sourcepath.Tree {
 	fs, err := bin.Funcs("main.main")
 	if err != nil {
-		return ""
+		return sourcepath.Tree{}
 	}
 	fr, ok := bin.PCToFrame(fs[0].Entry)
 	if !ok {
-		return ""
+		return sourcepath.Tree{}
 	}
 	info, _ := buildinfo.ReadFile(path)
-	return sourcepath.Root(fr.File, info)
+	return sourcepath.NewTree(fr.File, info)
 }
 
 // monotonicToWall は、CLOCK_MONOTONIC のナノ秒（bpf_ktime_get_ns）に足すと壁時計のナノ秒になる差を返す。

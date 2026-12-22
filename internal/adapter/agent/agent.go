@@ -346,6 +346,22 @@ func (a *Agent) ResetData(ctx context.Context, name domain.ComponentName) error 
 	return a.cfg.Runtime.ResetData(ctx, name)
 }
 
+// RecordDataWriter は port.DataVersions を満たす。
+func (a *Agent) RecordDataWriter(ctx context.Context, name domain.ComponentName, w domain.DataWriter) error {
+	if err := a.check(name); err != nil {
+		return err
+	}
+	return a.cfg.Runtime.RecordDataWriter(ctx, name, w)
+}
+
+// DataHistory は port.DataVersions を満たす。
+func (a *Agent) DataHistory(ctx context.Context, name domain.ComponentName) (domain.DataHistory, error) {
+	if err := a.check(name); err != nil {
+		return domain.DataHistory{}, err
+	}
+	return a.cfg.Runtime.DataHistory(ctx, name)
+}
+
 // attachable は、取り付けてよいプロセスを、エージェントが起動したときの値で返す。呼び出し側が渡した BinaryPath は使わない。
 // 取り付けの相手（eBPF の uprobe を張るファイル、Delve に渡すファイル）を、通信の向こうから指せないようにするため。
 // 起動したプロセスが自分で終わっていたら（状態が動いているものでなければ）忘れて断る。終わったプロセスの PID が

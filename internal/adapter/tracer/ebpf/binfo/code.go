@@ -146,11 +146,12 @@ func (b *Binary) PushesFramePointer(f *Func, addr uint64) bool {
 }
 
 // syscallFuncs は、syscall 命令を持つ runtime の関数。Go の版で置き場所が変わる（Go 1.24 は
-// internal/runtime/syscall、Go 1.26 からは internal/runtime/syscall/linux）。
+// internal/runtime/syscall、Go 1.26 からは internal/runtime/syscall/linux）。Go 1.17 以前は syscall パッケージだけにある。
 var syscallFuncs = []string{
 	"internal/runtime/syscall/linux.Syscall6",
 	"internal/runtime/syscall.Syscall6",
 	"runtime/internal/syscall.Syscall6",
+	"syscall.Syscall6",
 }
 
 // arm64Svc0 は arm64 の `SVC #0` の命令の語。

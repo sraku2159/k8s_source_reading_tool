@@ -27,9 +27,17 @@ func InstalledPath(dir, version string) string {
 	return filepath.Join(dir, version, "dlv")
 }
 
-// GoInstall は、goVersion（mise に渡す形、例: 1.26.2）の Go で Delve の版 version を go install するコマンドを返す。
-// 入れる先は環境変数 GOBIN で渡す。
+// minGoInstallVersion は、go install <パッケージ>@<バージョン> を使える最初の Go のマイナーバージョン
+// （https://go.dev/doc/go1.16#go-command）。
+const minGoInstallVersion = 16
+
+// GoInstall は、goVersion（mise に渡す形、例: 1.26.2）の Go で Delve のバージョン version を入れるコマンドを返す。
+// 入れる先は環境変数 GOBIN で渡す。Go 1.15 以前では、go.mod のないディレクトリで動かすとバージョンを選んで入れる
+// go get を使う。
 func GoInstall(goVersion, version string) []string {
+	if minor, err := goMinor("go" + goVersion); err == nil && minor < minGoInstallVersion {
+		return []string{"mise", "exec", "go@" + goVersion, "--", "env", "GO111MODULE=on", "go", "get", Package + "@" + version}
+	}
 	return []string{"mise", "exec", "go@" + goVersion, "--", "go", "install", Package + "@" + version}
 }
 
@@ -84,6 +92,7 @@ func (i *Installer) Install(ctx context.Context, goVersion string, out io.Writer
 	args := i.command(goVersion, version)
 	fmt.Fprintf(out, "$ GOBIN=%s %v\n", tmp, args)
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Dir = tmp // go.mod のないディレクトリ（GoInstall の go get が、よそのモジュールを書き換えないように）
 	cmd.Env = append(os.Environ(), "GOBIN="+tmp)
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

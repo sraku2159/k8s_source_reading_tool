@@ -525,6 +525,7 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 		Builds:            runtime,
 		Processes:         runtime,
 		Data:              runtime,
+		DataVersions:      runtime,
 		Events:            events,
 		Nodes:             nodes,
 		Leases:            leases,

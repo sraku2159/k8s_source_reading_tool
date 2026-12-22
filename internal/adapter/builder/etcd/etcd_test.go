@@ -47,8 +47,9 @@ func TestPlanCommand(t *testing.T) {
 	if rest := p.Command.Args[len(want)+2:]; !slices.Equal(rest, []string{binary, commit[:7]}) {
 		t.Errorf("script arguments = %q, want %q", rest, []string{binary, commit[:7]})
 	}
-	if !slices.Equal(p.Command.Env, []string{"CGO_ENABLED=0"}) {
-		t.Errorf("env = %q, want CGO_ENABLED=0", p.Command.Env)
+	wantEnv := []string{"CGO_ENABLED=0", "GOCACHE=" + filepath.Join(dir, "_kaidoku", "go-build")}
+	if !slices.Equal(p.Command.Env, wantEnv) {
+		t.Errorf("env = %q, want %q", p.Command.Env, wantEnv)
 	}
 	if p.Binary != binary {
 		t.Errorf("binary = %q, want %q", p.Binary, binary)

@@ -222,6 +222,24 @@ func (r *Runtime) ResetData(ctx context.Context, name domain.ComponentName) erro
 	return a.ResetData(ctx, name)
 }
 
+// RecordDataWriter は port.DataVersions を満たす。
+func (r *Runtime) RecordDataWriter(ctx context.Context, name domain.ComponentName, w domain.DataWriter) error {
+	a, err := r.agent(name)
+	if err != nil {
+		return err
+	}
+	return a.RecordDataWriter(ctx, name, w)
+}
+
+// DataHistory は port.DataVersions を満たす。
+func (r *Runtime) DataHistory(ctx context.Context, name domain.ComponentName) (domain.DataHistory, error) {
+	a, err := r.agent(name)
+	if err != nil {
+		return domain.DataHistory{}, err
+	}
+	return a.DataHistory(ctx, name)
+}
+
 // 流れを求め直す間隔。求め直しに失敗するたびに2倍にし、resubscribeMaxWait で止める。テストが短くする。
 var (
 	resubscribeWait    = time.Second

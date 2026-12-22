@@ -1,3 +1,3 @@
 module example.com/kaidokutarget
 
-go 1.19
+go 1.12

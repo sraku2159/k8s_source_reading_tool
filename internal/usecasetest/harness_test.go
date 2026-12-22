@@ -200,6 +200,7 @@ type harness struct {
 	catalog  port.ComponentCatalog
 	runtime  *runtimefake.Runtime
 	observed *observedBuilds
+	versions *dataVersions
 	events   *publisherfake.Publisher
 	workDir  string
 	workTree string
@@ -301,6 +302,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		workTree:     t.TempDir(),
 		etcdWorkTree: t.TempDir(),
 	}
+	h.versions = &dataVersions{DataVersions: h.runtime}
 	h.observed = &observedBuilds{BuildRunner: h.runtime, seen: map[domain.ComponentName][]string{}, plans: map[domain.ComponentName][]domain.BuildPlan{}}
 	h.repos = newRepositories(t, h.workTree, h.etcdWorkTree)
 	h.cluster, err = usecase.NewCluster(usecase.ClusterConfig{
@@ -310,6 +312,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Builds:            h.observed,
 		Processes:         h.runtime,
 		Data:              h.runtime,
+		DataVersions:      h.versions,
 		Events:            h.events,
 		Nodes:             s.nodes,
 		Leases:            s.leases,

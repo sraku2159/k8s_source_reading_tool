@@ -141,6 +141,7 @@ func TestContract(t *testing.T) {
 				t.Run("ProcessSupervisor", func(t *testing.T) { contract.RunProcessSupervisor(t, fixture) })
 				t.Run("LogSource", func(t *testing.T) { contract.RunLogSource(t, fixture) })
 				t.Run("DataResetter", func(t *testing.T) { contract.RunDataResetter(t, fixture) })
+				t.Run("DataVersions", func(t *testing.T) { contract.RunDataVersions(t, fixture) })
 			})
 		}
 	}

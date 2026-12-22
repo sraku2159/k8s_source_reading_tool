@@ -81,8 +81,8 @@ func TestInstallRejectsAnUnsupportedGo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := i.Install(t.Context(), "1.18.10", io.Discard); err == nil {
-		t.Error("Install accepted Go 1.18")
+	if _, err := i.Install(t.Context(), "1.11.13", io.Discard); err == nil {
+		t.Error("Install accepted Go 1.11")
 	}
 }
 
@@ -97,5 +97,11 @@ func TestGoInstallUsesTheSourceGo(t *testing.T) {
 	want := []string{"mise", "exec", "go@1.26.2", "--", "go", "install", "github.com/go-delve/delve/cmd/dlv@v1.27.2"}
 	if !slices.Equal(got, want) {
 		t.Errorf("GoInstall = %v, want %v", got, want)
+	}
+	// go install <パッケージ>@<バージョン> は Go 1.16 から。
+	got = delve.GoInstall("1.15.15", "v1.7.3")
+	want = []string{"mise", "exec", "go@1.15.15", "--", "env", "GO111MODULE=on", "go", "get", "github.com/go-delve/delve/cmd/dlv@v1.7.3"}
+	if !slices.Equal(got, want) {
+		t.Errorf("GoInstall with Go 1.15 = %v, want %v", got, want)
 	}
 }
