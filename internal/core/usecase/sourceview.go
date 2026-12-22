@@ -38,11 +38,19 @@ type CodeNavigatorFactory func(root string) (port.CodeNavigator, error)
 // 作業ツリー（Rebuild で参照先を変えたとき）の CodeNavigator は、使っている問い合わせが終わったあとに閉じる。
 // 使い終わったら Close を呼ぶ。
 type SourceView struct {
-	sources    SourceLister
-	browser    port.SourceBrowser
-	navigators CodeNavigatorFactory
+	sources SourceLister
+	browser port.SourceBrowser
 	// edits は書き換えた版の置き場。nil なら版を重ねない（WithEdits）。
 	edits port.SourceEdits
+	// pool は、At で作った SourceView と共有する。
+	pool *navigatorPool
+}
+
+// navigatorPool は、作業ツリーごとの CodeNavigator。
+type navigatorPool struct {
+	navigators CodeNavigatorFactory
+	// builds は、最後に成功したビルドのソース。どれも指さなくなった作業ツリーの CodeNavigator を閉じるのに使う。
+	builds SourceLister
 
 	mu     sync.Mutex
 	open   map[string]*navigatorEntry
@@ -54,7 +62,7 @@ type SourceView struct {
 // navigatorEntry は、作業ツリー1つの CodeNavigator と、それを使っている問い合わせの数。
 type navigatorEntry struct {
 	nav port.CodeNavigator
-	// uses は使っている問い合わせの数、stale は map から外したこと（uses が 0 になったら閉じる）。SourceView.mu で守る。
+	// uses は使っている問い合わせの数、stale は map から外したこと（uses が 0 になったら閉じる）。navigatorPool.mu で守る。
 	uses  int
 	stale bool
 
@@ -127,11 +135,20 @@ func NewSourceView(sources SourceLister, browser port.SourceBrowser, navigators 
 	if sources == nil || browser == nil || navigators == nil {
 		return nil, errors.New("source view: sources, browser and navigators are required")
 	}
-	v := &SourceView{sources: sources, browser: browser, navigators: navigators, open: map[string]*navigatorEntry{}}
+	pool := &navigatorPool{navigators: navigators, builds: sources, open: map[string]*navigatorEntry{}}
+	v := &SourceView{sources: sources, browser: browser, pool: pool}
 	for _, o := range opts {
 		o(v)
 	}
 	return v, nil
+}
+
+// At は、sources のソースで開く SourceView を返す（トレースを取ったときのソースなど）。CodeNavigator は v と共有し、最後の
+// ビルドが指さない作業ツリーのものは、ほかの作業ツリーに問い合わせたときに閉じる。Close は v だけで呼ぶ。
+func (v *SourceView) At(sources SourceLister) *SourceView {
+	at := *v
+	at.sources = sources
+	return &at
 }
 
 // Open は、req のファイルを、コンポーネントをビルドした参照先から開く。コンポーネントのビルドに書き換えた版を
@@ -242,7 +259,7 @@ func (v *SourceView) Tokens(ctx context.Context, component domain.ComponentName,
 	if err != nil {
 		return nil, fmt.Errorf("source view: %s: %w", component, err)
 	}
-	e, release, err := v.acquire(build.Dir)
+	e, release, err := v.pool.acquire(build.Dir)
 	if err != nil {
 		return nil, err
 	}
@@ -300,20 +317,22 @@ func (v *SourceView) References(ctx context.Context, component domain.ComponentN
 }
 
 // Close は、作ったすべての CodeNavigator を閉じる。Close のあとの問い合わせは error を返す。
-func (v *SourceView) Close() error {
-	v.mu.Lock()
-	v.closed = true
+func (v *SourceView) Close() error { return v.pool.close() }
+
+func (p *navigatorPool) close() error {
+	p.mu.Lock()
+	p.closed = true
 	var idle []port.CodeNavigator
-	for root, e := range v.open {
-		delete(v.open, root)
+	for root, e := range p.open {
+		delete(p.open, root)
 		e.stale = true
 		if e.uses == 0 {
 			idle = append(idle, e.nav)
 		}
 	}
-	errs := v.closeErrs
-	v.closeErrs = nil
-	v.mu.Unlock()
+	errs := p.closeErrs
+	p.closeErrs = nil
+	p.mu.Unlock()
 	return errors.Join(append(errs, closeNavigators(idle))...)
 }
 
@@ -386,7 +405,7 @@ func (v *SourceView) navigate(ctx context.Context, component domain.ComponentNam
 		return nil, fmt.Errorf("source view: %s: %w", component, err)
 	}
 	lines := editedLineMaps{browser: v.browser, src: build.Resolved, ver: ver}
-	e, release, err := v.acquire(build.Dir)
+	e, release, err := v.pool.acquire(build.Dir)
 	if err != nil {
 		return nil, err
 	}
@@ -529,64 +548,64 @@ func overridePlan(applied, next []string) (clear, pending []string) {
 // 終わったら1回呼ぶ。
 // ついでに、どのコンポーネントのソースも指さなくなった作業ツリーの CodeNavigator を map から外し、
 // 使っている問い合わせがなければ閉じる。
-func (v *SourceView) acquire(root string) (*navigatorEntry, func(), error) {
+func (p *navigatorPool) acquire(root string) (*navigatorEntry, func(), error) {
 	if root == "" {
 		return nil, nil, fmt.Errorf("source view: the build has no source directory: %w", domain.ErrNotFound)
 	}
 	live := map[string]bool{}
-	for _, s := range v.sources.Sources() {
+	for _, s := range p.builds.Sources() {
 		live[s.Source.Build.Dir] = true
 	}
-	v.mu.Lock()
-	if v.closed {
-		v.mu.Unlock()
+	p.mu.Lock()
+	if p.closed {
+		p.mu.Unlock()
 		return nil, nil, errors.New("source view: closed")
 	}
 	var idle []port.CodeNavigator
-	for r, e := range v.open {
+	for r, e := range p.open {
 		if !live[r] && r != root {
-			delete(v.open, r)
+			delete(p.open, r)
 			e.stale = true
 			if e.uses == 0 {
 				idle = append(idle, e.nav)
 			}
 		}
 	}
-	e, ok := v.open[root]
+	e, ok := p.open[root]
 	if !ok {
-		nav, err := v.navigators(root)
+		nav, err := p.navigators(root)
 		if err != nil {
-			v.mu.Unlock()
-			v.closeQuietly(idle)
+			p.mu.Unlock()
+			p.closeQuietly(idle)
 			return nil, nil, fmt.Errorf("source view: code navigator for %s: %w", root, err)
 		}
 		e = &navigatorEntry{nav: nav, known: true}
 		e.overrider, _ = nav.(port.BufferOverrider)
-		v.open[root] = e
+		p.open[root] = e
 	}
 	e.uses++
-	v.mu.Unlock()
-	v.closeQuietly(idle)
-	return e, sync.OnceFunc(func() { v.release(e) }), nil
+	p.mu.Unlock()
+	p.closeQuietly(idle)
+	return e, sync.OnceFunc(func() { p.release(e) }), nil
 }
 
 // release は e を使い終わったことを記録し、map から外してあって誰も使っていなければ閉じる。
-func (v *SourceView) release(e *navigatorEntry) {
-	v.mu.Lock()
+func (p *navigatorPool) release(e *navigatorEntry) {
+	p.mu.Lock()
 	e.uses--
 	done := e.stale && e.uses == 0
-	v.mu.Unlock()
+	p.mu.Unlock()
 	if done {
-		v.closeQuietly([]port.CodeNavigator{e.nav})
+		p.closeQuietly([]port.CodeNavigator{e.nav})
 	}
 }
 
 // closeQuietly は navs を閉じ、error は問い合わせに返さずに closeErrs に残す（Close で返す）。
-func (v *SourceView) closeQuietly(navs []port.CodeNavigator) {
+func (p *navigatorPool) closeQuietly(navs []port.CodeNavigator) {
 	if err := closeNavigators(navs); err != nil {
-		v.mu.Lock()
-		v.closeErrs = append(v.closeErrs, err)
-		v.mu.Unlock()
+		p.mu.Lock()
+		p.closeErrs = append(p.closeErrs, err)
+		p.mu.Unlock()
 	}
 }
 

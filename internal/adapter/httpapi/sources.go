@@ -26,9 +26,18 @@ type Sources interface {
 
 var _ Sources = (*usecase.SourceView)(nil)
 
+// TraceReadings は、トレースを記録したときのソースで答える Sources と LineDetails を返す（usecase.TraceReadings が満たす）。
+type TraceReadings interface {
+	At(ctx context.Context, id domain.TraceID, component domain.ComponentName) (usecase.TraceReading, error)
+}
+
+var _ TraceReadings = (*usecase.TraceReadings)(nil)
+
 // sourceService は SourceService の実装。
 type sourceService struct {
 	sources Sources
+	// traces は、trace_id を添えた要求に答えるもの。nil なら failed_precondition。
+	traces TraceReadings
 	// lines は、選んだ行の周辺情報（行を変更した PR と、行で判定している feature gate）。nil なら failed_precondition。
 	lines LineDetails
 	// names は、名前から引く定義の位置（説明パネルの定義）。nil なら failed_precondition。
@@ -41,7 +50,49 @@ type sourceService struct {
 
 var _ uiv1connect.SourceServiceHandler = sourceService{}
 
-var errNoSources = fmt.Errorf("source browsing is not configured: %w", domain.ErrNotReady)
+var (
+	errNoSources       = fmt.Errorf("source browsing is not configured: %w", domain.ErrNotReady)
+	errNoTraceReadings = fmt.Errorf("reading the source of a trace is not configured: %w", domain.ErrNotReady)
+	errSourceRemoved   = fmt.Errorf("the files of the source of the trace were removed; start the cluster at that version to restore them: %w", domain.ErrNotReady)
+)
+
+// reader は、要求に答える Sources と LineDetails を返す。traceID が空なら最後のビルドのソースで答えるもの（origin は nil）、
+// 空でなければトレースを記録したときのソースで答えるもの。
+func (s sourceService) reader(ctx context.Context, traceID, component string) (Sources, LineDetails, *usecase.TraceOrigin, error) {
+	if traceID == "" {
+		return s.sources, s.lines, nil, nil
+	}
+	if s.traces == nil {
+		return nil, nil, nil, toConnectError(errNoTraceReadings)
+	}
+	r, err := s.traces.At(ctx, domain.TraceID(traceID), domain.ComponentName(component))
+	if err != nil {
+		return nil, nil, nil, toConnectError(err)
+	}
+	return r.Sources, r.Lines, &r.Origin, nil
+}
+
+// navigator は、reader のうち、CodeNavigator への問い合わせに答える Sources を返す。取り出したソースが消されていて
+// 答えられなければ failed_precondition を返す。
+func (s sourceService) navigator(ctx context.Context, traceID, component string) (Sources, error) {
+	sources, _, origin, err := s.reader(ctx, traceID, component)
+	if err == nil && origin != nil && origin.Removed {
+		return nil, toConnectError(errSourceRemoved)
+	}
+	return sources, err
+}
+
+// traceSourceToProto は、どのソースで開いたかを変換する。nil なら nil を返す。
+func traceSourceToProto(o *usecase.TraceOrigin) *uiv1.TraceSource {
+	if o == nil {
+		return nil
+	}
+	out := &uiv1.TraceSource{Match: string(o.Match), Ref: o.Source.Resolved.Spec.Ref, Edit: string(o.Source.Edit), Removed: o.Removed}
+	if o.Current != nil {
+		out.CurrentRef, out.CurrentCommit, out.CurrentEdit = o.Current.Resolved.Spec.Ref, o.Current.Resolved.Commit, string(o.Current.Edit)
+	}
+	return out
+}
 
 // ready は、ソースコードの閲覧がなければ failed_precondition を返す。
 func (s sourceService) ready() error {
@@ -62,14 +113,18 @@ func (s sourceService) OpenSource(ctx context.Context, req *connect.Request[uiv1
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	page, err := s.sources.Open(ctx, usecase.SourceRequest{
+	sources, _, origin, err := s.reader(ctx, req.Msg.GetTraceId(), req.Msg.GetComponent())
+	if err != nil {
+		return nil, err
+	}
+	page, err := sources.Open(ctx, usecase.SourceRequest{
 		Component: domain.ComponentName(req.Msg.GetComponent()),
 		File:      req.Msg.GetFile(),
 		Line:      int(req.Msg.GetLine()),
 	})
 	if errors.Is(err, usecase.ErrOutsideRepository) {
 		return connect.NewResponse(&uiv1.OpenSourceResponse{
-			Component: req.Msg.GetComponent(), Line: req.Msg.GetLine(), OutsideRepository: true,
+			Component: req.Msg.GetComponent(), Line: req.Msg.GetLine(), OutsideRepository: true, TraceSource: traceSourceToProto(origin),
 		}), nil
 	}
 	if err != nil {
@@ -86,6 +141,7 @@ func (s sourceService) OpenSource(ctx context.Context, req *connect.Request[uiv1
 		Edit:            string(page.Edit),
 		Edited:          page.Edited,
 		OriginalContent: string(page.Original),
+		TraceSource:     traceSourceToProto(origin),
 	}), nil
 }
 
@@ -106,7 +162,7 @@ func (s sourceService) ListSourceDir(ctx context.Context, req *connect.Request[u
 
 // FindDefinition は uiv1connect.SourceServiceHandler を満たす。
 func (s sourceService) FindDefinition(ctx context.Context, req *connect.Request[uiv1.FindDefinitionRequest]) (*connect.Response[uiv1.FindDefinitionResponse], error) {
-	links, err := s.navigate(ctx, req.Msg.GetComponent(), req.Msg.GetPosition(), Sources.Definition)
+	links, err := s.navigate(ctx, req.Msg.GetTraceId(), req.Msg.GetComponent(), req.Msg.GetPosition(), Sources.Definition)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +171,7 @@ func (s sourceService) FindDefinition(ctx context.Context, req *connect.Request[
 
 // FindImplementations は uiv1connect.SourceServiceHandler を満たす。
 func (s sourceService) FindImplementations(ctx context.Context, req *connect.Request[uiv1.FindImplementationsRequest]) (*connect.Response[uiv1.FindImplementationsResponse], error) {
-	links, err := s.navigate(ctx, req.Msg.GetComponent(), req.Msg.GetPosition(), Sources.Implementations)
+	links, err := s.navigate(ctx, req.Msg.GetTraceId(), req.Msg.GetComponent(), req.Msg.GetPosition(), Sources.Implementations)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +180,7 @@ func (s sourceService) FindImplementations(ctx context.Context, req *connect.Req
 
 // FindCallers は uiv1connect.SourceServiceHandler を満たす。
 func (s sourceService) FindCallers(ctx context.Context, req *connect.Request[uiv1.FindCallersRequest]) (*connect.Response[uiv1.FindCallersResponse], error) {
-	links, err := s.navigate(ctx, req.Msg.GetComponent(), req.Msg.GetPosition(), Sources.Callers)
+	links, err := s.navigate(ctx, req.Msg.GetTraceId(), req.Msg.GetComponent(), req.Msg.GetPosition(), Sources.Callers)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +198,11 @@ func (s sourceService) GetSourceTokens(ctx context.Context, req *connect.Request
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	tokens, err := s.sources.Tokens(ctx, domain.ComponentName(req.Msg.GetComponent()), req.Msg.GetPath())
+	sources, err := s.navigator(ctx, req.Msg.GetTraceId(), req.Msg.GetComponent())
+	if err != nil {
+		return nil, err
+	}
+	tokens, err := sources.Tokens(ctx, domain.ComponentName(req.Msg.GetComponent()), req.Msg.GetPath())
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -182,9 +242,9 @@ func sourceTokensData(tokens []domain.SourceToken) []uint32 {
 	return data
 }
 
-// navigate は、component の pos から find（定義か実装か呼び出し元）で位置を引き、proto の形にして返す。
+// navigate は、component（traceID が空でなければ、そのトレースを記録したときのソース）の pos から find（定義か実装か呼び出し元）で位置を引き、proto の形にして返す。
 func (s sourceService) navigate(
-	ctx context.Context, component string, pos *uiv1.SourcePosition,
+	ctx context.Context, traceID, component string, pos *uiv1.SourcePosition,
 	find func(Sources, context.Context, domain.ComponentName, domain.Position) ([]usecase.SourceLink, error),
 ) ([]*uiv1.SourceLink, error) {
 	if err := requireComponent(component); err != nil {
@@ -196,7 +256,11 @@ func (s sourceService) navigate(
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	links, err := find(s.sources, ctx, domain.ComponentName(component), domain.Position{
+	sources, err := s.navigator(ctx, traceID, component)
+	if err != nil {
+		return nil, err
+	}
+	links, err := find(sources, ctx, domain.ComponentName(component), domain.Position{
 		File: pos.GetPath(), Line: int(pos.GetLine()), Column: int(pos.GetColumn()),
 	})
 	if err != nil {

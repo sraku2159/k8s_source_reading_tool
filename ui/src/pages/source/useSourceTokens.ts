@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import { describeSourceError } from "./source";
+import { removedSourceNote, useSourceTrace } from "./sourceTrace";
 import { decodeSourceTokens, type SourceTokenSpan } from "./sourceTokens";
 
 /**
@@ -12,16 +13,21 @@ export type SourceTokensState =
 
 /**
  * component の path（リポジトリからの相対パス、OpenSourceResponse.path）の語の種類を引く。edit は開いた版
- * （OpenSourceResponse.edit）で、版が替わったら引き直す。
+ * （OpenSourceResponse.edit）で、版が替わったら引き直す。removed は、取り出したソースが消されていること
+ * （TraceSource.removed）で、そのときは gopls に聞けないので引かない。
  */
-export function useSourceTokens(component: string, path: string, edit: string): SourceTokensState {
+export function useSourceTokens(component: string, path: string, edit: string, removed = false): SourceTokensState {
   const { sources } = useApi();
+  const traceId = useSourceTrace();
   // 答えは、どの指定への答えかと組にして持つ。指定が替わったら、新しい答えが来るまで loading を返す。
-  const key = `${component}\n${path}\n${edit}`;
+  const key = `${traceId}\n${component}\n${path}\n${edit}`;
   const [result, setResult] = useState<{ key: string; state: SourceTokensState }>();
   useEffect(() => {
+    if (removed) {
+      return;
+    }
     const controller = new AbortController();
-    sources.getSourceTokens({ component, path }, { signal: controller.signal }).then(
+    sources.getSourceTokens({ component, path, traceId }, { signal: controller.signal }).then(
       (res) => {
         if (!controller.signal.aborted) {
           setResult({ key, state: { state: "loaded", spans: decodeSourceTokens(res.data) } });
@@ -37,7 +43,10 @@ export function useSourceTokens(component: string, path: string, edit: string): 
       },
     );
     return () => controller.abort();
-  }, [sources, component, path, key]);
+  }, [sources, component, path, traceId, key, removed]);
+  if (removed) {
+    return { state: "failed", message: removedSourceNote };
+  }
   return result?.key === key ? result.state : { state: "loading" };
 }
 

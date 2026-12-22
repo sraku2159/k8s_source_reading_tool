@@ -1,7 +1,7 @@
 import { Alert, Anchor, Code, Paper, Stack, Text, Title } from "@mantine/core";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import type { FeatureGate, GetLineInfoResponse, KEP } from "../../gen/ui/v1/ui_pb";
+import type { FeatureGate, GetLineInfoResponse, KEP, TraceSource } from "../../gen/ui/v1/ui_pb";
 import { Loading } from "../component/Loading";
 import { probeLineLink } from "../probes/probes";
 import { describeGate, kepName, mergedDay, pullRequestName } from "./lineDetailLabels";
@@ -10,9 +10,20 @@ import { useLineDetails, type Part } from "./useLineDetails";
 /**
  * ソースコードで選んだ行の周辺情報。その行で判定している feature gate（参照先でのデフォルト値、ステージ、KEP）と、
  * その行を変更した PR の履歴（PR に書かれた KEP つき）を出す。その行を観測する箇所に足すページへのリンクも出す。
- * 行ごとに key で作り直す。
+ * traceSource（OpenSourceResponse.trace_source）が最後のビルドと違うソースなら、観測する箇所に足すときに行番号が合わないことを
+ * 書く。行ごとに key で作り直す。
  */
-export function LineDetails({ component, path, line }: { component: string; path: string; line: number }) {
+export function LineDetails({
+  component,
+  path,
+  line,
+  traceSource,
+}: {
+  component: string;
+  path: string;
+  line: number;
+  traceSource?: TraceSource;
+}) {
   const { info, gates } = useLineDetails(component, path, line);
   return (
     <Paper component="section" aria-label={`${line} 行目について`} withBorder p="sm" radius="sm">
@@ -22,6 +33,9 @@ export function LineDetails({ component, path, line }: { component: string; path
           <Anchor component={Link} to={probeLineLink(component, path, line)} inherit>
             この行を観測する箇所に足す
           </Anchor>
+          {traceSource?.match === "different"
+            ? "（行番号はトレースを記録したときのソースのものです。観測する箇所は最後のビルドのソースに置くので、同じ行か確かめてください）"
+            : null}
         </Text>
         <GatesPart part={gates} />
         <InfoPart part={info} />

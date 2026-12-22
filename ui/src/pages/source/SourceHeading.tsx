@@ -4,10 +4,12 @@ import type { OpenSourceResponse } from "../../gen/ui/v1/ui_pb";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { dirtyNote, shortCommit } from "./source";
+import { sourceNotices } from "./sourceTrace";
 
 /**
  * 開いたソースコードの見出し。パスと行、コンポーネントとコミット、その行の permalink を出し、作業ツリーに
- * コミットしていない変更があったときは、その知らせも出す。
+ * コミットしていない変更があったときは、その知らせも出す。トレースから開いたときは、どのソースで開いたかを、最後のビルドと
+ * 違うときと、分からないときに知らせる。
  */
 export function SourceHeading({ component, page }: { component: string; page: OpenSourceResponse }) {
   return (
@@ -23,6 +25,11 @@ export function SourceHeading({ component, page }: { component: string; page: Op
         </Stack>
         <PermalinkLine permalink={page.permalink} />
       </Group>
+      {sourceNotices(component, page).map(({ text, warn }) => (
+        <Alert key={text} color={warn ? "warning" : "neutral"} role="note">
+          {text}
+        </Alert>
+      ))}
       {page.dirty ? (
         <Alert color="warning" role="note">
           {dirtyNote}

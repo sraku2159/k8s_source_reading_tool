@@ -3,6 +3,7 @@ import { useApi } from "../../api/ApiProvider";
 import { type Loadable, useFetched } from "../../api/loadable";
 import type { FeatureGate, GetLineInfoResponse } from "../../gen/ui/v1/ui_pb";
 import { describeSourceError } from "./source";
+import { useSourceTrace } from "./sourceTrace";
 
 /** 周辺情報の1つの部分（行を変更した PR か、行の feature gate）の状態。 */
 export type Part<T> = Loadable<{ value: T }>;
@@ -21,18 +22,19 @@ const gatesFailure = (err: unknown) => describeSourceError("この行の feature
  */
 export function useLineDetails(component: string, path: string, line: number): LineDetailsState {
   const { sources } = useApi();
-  const key = `${component}\n${path}\n${line}`;
+  const traceId = useSourceTrace();
+  const key = `${traceId}\n${component}\n${path}\n${line}`;
   const fetchInfo = useCallback(
     (signal: AbortSignal) =>
-      sources.getLineInfo({ component, path, line: BigInt(line) }, { signal }).then((value) => ({ value })),
-    [sources, component, path, line],
+      sources.getLineInfo({ component, path, line: BigInt(line), traceId }, { signal }).then((value) => ({ value })),
+    [sources, component, path, line, traceId],
   );
   const fetchGates = useCallback(
     (signal: AbortSignal) =>
       sources
-        .getLineFeatureGates({ component, path, line: BigInt(line) }, { signal })
+        .getLineFeatureGates({ component, path, line: BigInt(line), traceId }, { signal })
         .then((r) => ({ value: r.gates })),
-    [sources, component, path, line],
+    [sources, component, path, line, traceId],
   );
   return { info: useFetched(key, fetchInfo, infoFailure), gates: useFetched(key, fetchGates, gatesFailure) };
 }

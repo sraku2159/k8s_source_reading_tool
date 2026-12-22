@@ -6,6 +6,7 @@ import { DisclosureGlyph } from "../ui/Glyph";
 import { detailedFunctionLink } from "./detailed/detailed";
 import { readUrl } from "./read/readView";
 import { FrameSource } from "./source/FrameSource";
+import { SourceTraceContext } from "./source/sourceTrace";
 import { callFlow, describeFolded, shortFunction, toggleOpened, type FlowFrame } from "./trace/stepFlow";
 import { BasisList, StepLinks, StepSection, ValuesNote } from "./trace/StepParts";
 import { frameValuesAt, stackIndex } from "./trace/stepValues";
@@ -31,7 +32,9 @@ export function StepPage() {
           ID {stepId} のステップ
         </Title>
         {/* 別のステップに移ったら、折りたたみの状態を新しくする。 */}
-        <StepBody key={stepId} traceId={traceId} stepId={stepId} trace={outlet?.trace} />
+        <SourceTraceContext value={traceId}>
+          <StepBody key={stepId} traceId={traceId} stepId={stepId} trace={outlet?.trace} />
+        </SourceTraceContext>
       </Stack>
     </Paper>
   );

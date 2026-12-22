@@ -21,7 +21,7 @@ interface SourceLocation {
 }
 
 /**
- * スタックのフレームから開くソースコード。component を最後にビルドした参照先の file を、line を中心に出す。
+ * スタックのフレームから開くソースコード。component を最後にビルドした参照先（トレースの中では、記録したときのもの）の file を、line を中心に出す。
  * 識別子を選ぶと、定義へジャンプでき、実装と呼び出し元の一覧を出せる。定義や実装を開いたら「戻る」で前の位置に
  * 戻れる。その行の permalink を開いたりコピーしたりできる。選んだ行（はじめは開いた行）の周辺情報も出す。
  */
@@ -89,8 +89,8 @@ function SourceBody({
   const target = Number(page.line);
   const [range, setRange] = useState<LineRange>(() => rangeAround(target, lines.length));
   const [selection, setSelection] = useState<SourceSelection>();
-  const { nav, find, reset } = useSourceNavigation(component, page.path, onOpen);
-  const tokens = useSourceTokens(component, page.path, page.edit);
+  const { nav, find, reset } = useSourceNavigation(component, page.path, onOpen, page.traceSource?.removed);
+  const tokens = useSourceTokens(component, page.path, page.edit, page.traceSource?.removed);
   const tokensNote = sourceTokensNote(tokens);
   const byLine = useMemo(() => spansByLine(tokens.state === "loaded" ? tokens.spans : []), [tokens]);
 
@@ -172,7 +172,13 @@ function SourceBody({
         </Text>
       )}
       <NavigationResult nav={nav} onOpen={onOpen} />
-      <LineDetails key={detailLine} component={component} path={page.path} line={detailLine} />
+      <LineDetails
+        key={detailLine}
+        component={component}
+        path={page.path}
+        line={detailLine}
+        traceSource={page.traceSource}
+      />
     </>
   );
 }

@@ -46,6 +46,13 @@ func NewLineDetails(sources SourceLister, browser port.SourceBrowser, info port.
 	return d, nil
 }
 
+// At は、sources のソースで答える LineDetails を返す（トレースを取ったときのソースなど）。
+func (d *LineDetails) At(sources SourceLister) *LineDetails {
+	at := *d
+	at.sources = sources
+	return &at
+}
+
 // Info は、component の参照先で path（リポジトリからの相対パス、SourcePage.Path）の line 行目を変更した PR と、
 // その PR に書かれた KEP を返す。まだビルドしていないコンポーネントには domain.ErrNotFound を返す。
 // 版で書き換えたファイルでは、行を書き換えの前の行に戻して問い合わせる。版で書き換えた行と足した行は、どの PR も

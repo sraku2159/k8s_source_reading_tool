@@ -1471,6 +1471,9 @@ message OpenSourceRequest {
   string component = 1;
   string file = 2;
   int64 line = 3;
+  // trace_id は、トレースのステップから開くときに、そのトレースの ID。トレースを記録したときに動いていたビルドのソースで
+  // 開く（usecase.TraceReadings）。空なら、最後に成功したビルドのソースで開く。
+  string trace_id = 4;
 }
 message OpenSourceResponse {
   string component = 1;
@@ -1498,6 +1501,27 @@ message OpenSourceResponse {
   // ときに content に入るものと同じ）。版で足したファイルなら空。content と並べて、書き換えた行を示すのに使う。
   // edited が false なら空（content がそのまま版を重ねない中身）。
   string original_content = 11;
+  // trace_source は、trace_id を渡したときの、どのソースで開いたか。渡さなければ持たない。
+  TraceSource trace_source = 12;
+}
+
+// TraceSource は、トレースのステップをどのソースで開いたか（usecase.TraceOrigin）。
+message TraceSource {
+  // match は、開いたソースと、コンポーネントの最後に成功したビルドのソースの比較（usecase.SourceMatch の値）。
+  // same は同じ、different は違う（まだ何もビルドしていないときも）、unknown は、トレースにこのコンポーネントのソースが残って
+  // いないので、最後のビルドのソースで開いたこと。
+  string match = 1;
+  // ref は開いたソースの参照先の指定（v1.36.0 など）、current_ref と current_commit は、最後に成功したビルドの参照先の指定と
+  // コミット（ビルドしていなければ空）。
+  string ref = 2;
+  string current_ref = 3;
+  string current_commit = 4;
+  // removed は、取り出したソースのファイルが消されていること。true でも中身は git の履歴から開けるが、定義、実装、呼び出し元、
+  // 語の種類は failed_precondition になる。
+  bool removed = 5;
+  // edit は開いたソースに重ねた書き換えのバージョンの ID、current_edit は最後に成功したビルドに重ねたもの。重ねていなければ空。
+  string edit = 6;
+  string current_edit = 7;
 }
 
 // SourcePosition は、参照先のリポジトリの中の位置。行は 1 から、列は行の頭からのバイトの位置で 1 から数える。
@@ -1516,6 +1540,8 @@ message SourceLink {
 message FindDefinitionRequest {
   string component = 1;
   SourcePosition position = 2;
+  // trace_id は、トレースを読んでいるときに、そのトレースの ID（OpenSourceRequest.trace_id と同じ）。
+  string trace_id = 3;
 }
 message FindDefinitionResponse {
   repeated SourceLink links = 1;
@@ -1524,6 +1550,8 @@ message FindDefinitionResponse {
 message GetSourceTokensRequest {
   string component = 1;
   string path = 2;
+  // trace_id は、トレースを読んでいるときに、そのトレースの ID（OpenSourceRequest.trace_id と同じ）。
+  string trace_id = 3;
 }
 
 // GetSourceTokensResponse は、ファイルの語の並び。data は、語ごとに4つの数を位置の順に並べたもの: 行（1 から）、
@@ -1667,6 +1695,8 @@ message NameReference {
 message FindImplementationsRequest {
   string component = 1;
   SourcePosition position = 2;
+  // trace_id は、トレースを読んでいるときに、そのトレースの ID（OpenSourceRequest.trace_id と同じ）。
+  string trace_id = 3;
 }
 message FindImplementationsResponse {
   repeated SourceLink links = 1;
@@ -1692,6 +1722,8 @@ message SourceDirEntry {
 message FindCallersRequest {
   string component = 1;
   SourcePosition position = 2;
+  // trace_id は、トレースを読んでいるときに、そのトレースの ID（OpenSourceRequest.trace_id と同じ）。
+  string trace_id = 3;
 }
 message FindCallersResponse {
   repeated SourceLink links = 1;
@@ -1907,6 +1939,8 @@ message GetLineInfoRequest {
   string path = 2;
   // line は 1 から数える。
   int64 line = 3;
+  // trace_id は、トレースを読んでいるときに、そのトレースの ID（OpenSourceRequest.trace_id と同じ）。
+  string trace_id = 4;
 }
 message GetLineInfoResponse {
   // pull_requests は、その行を変更した PR（domain.LineInfo.PullRequests）。取得元が返した順。
@@ -1936,6 +1970,8 @@ message GetLineFeatureGatesRequest {
   string component = 1;
   string path = 2;
   int64 line = 3;
+  // trace_id は、トレースを読んでいるときに、そのトレースの ID（OpenSourceRequest.trace_id と同じ）。
+  string trace_id = 4;
 }
 message GetLineFeatureGatesResponse {
   // gates は、行で判定している feature gate。行に出てくる順。
