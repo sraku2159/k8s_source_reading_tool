@@ -26,7 +26,7 @@ func TestContract(t *testing.T) {
 	contract.RunBuilder(t, func(t *testing.T) contract.BuilderFixture {
 		return contract.BuilderFixture{
 			Builder:        etcd.Builder{},
-			Source:         source(t.TempDir()),
+			Source:         source(layout(t, "go.mod", "server/go.mod")),
 			Target:         etcd.Target,
 			OtherGoVersion: "1.26.5",
 		}
@@ -34,18 +34,19 @@ func TestContract(t *testing.T) {
 }
 
 func TestPlanCommand(t *testing.T) {
-	dir := t.TempDir()
+	dir := layout(t, "go.mod", "server/go.mod")
 	p, err := etcd.Builder{}.Plan(source(dir), etcd.Target)
 	if err != nil {
 		t.Fatal(err)
 	}
 	binary := filepath.Join(dir, "_kaidoku", "bin", "etcd")
 	want := []string{"mise", "exec", "go@1.24.13", "--", "sh", "-c"}
-	if len(p.Command.Args) != len(want)+4 || !slices.Equal(p.Command.Args[:len(want)], want) {
-		t.Fatalf("args = %q, want %q followed by the script, its name, the binary and the commit", p.Command.Args, want)
+	if len(p.Command.Args) != len(want)+5 || !slices.Equal(p.Command.Args[:len(want)], want) {
+		t.Fatalf("args = %q, want %q followed by the script, its name, the binary, the directory and -ldflags", p.Command.Args, want)
 	}
-	if rest := p.Command.Args[len(want)+2:]; !slices.Equal(rest, []string{binary, commit[:7]}) {
-		t.Errorf("script arguments = %q, want %q", rest, []string{binary, commit[:7]})
+	wantRest := []string{binary, "./server", "-ldflags=-X=go.etcd.io/etcd/api/v3/version.GitSHA=" + commit[:7]}
+	if rest := p.Command.Args[len(want)+2:]; !slices.Equal(rest, wantRest) {
+		t.Errorf("script arguments = %q, want %q", rest, wantRest)
 	}
 	wantEnv := []string{"CGO_ENABLED=0", "GOCACHE=" + filepath.Join(dir, "_kaidoku", "go-build")}
 	if !slices.Equal(p.Command.Env, wantEnv) {
@@ -62,7 +63,7 @@ func TestPlanCommand(t *testing.T) {
 }
 
 func TestPlanWithoutCommitOmitsLdflags(t *testing.T) {
-	src := source(t.TempDir())
+	src := source(layout(t, "go.mod", "server/go.mod"))
 	src.Resolved.Commit = ""
 	p, err := etcd.Builder{}.Plan(src, etcd.Target)
 	if err != nil {

@@ -7,5 +7,5 @@ import (
 
 // ビルドの方法: etcd。定義の Builder の名前で選ぶ。
 func init() {
-	builders.Register(etcdbuilder.Name, func(Env) (port.Builder, error) { return etcdbuilder.Builder{}, nil })
+	builders.Register(etcdbuilder.Name, func(Env) (port.Builder, error) { return etcdbuilder.Builder{Definition: etcdbuilder.Builtin()}, nil })
 }
