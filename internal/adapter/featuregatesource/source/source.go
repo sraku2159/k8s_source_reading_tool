@@ -183,7 +183,8 @@ func (s *Source) layout(ctx context.Context, src domain.ResolvedSource) (Layout,
 func (s *Source) facts(ctx context.Context, src domain.ResolvedSource, conds []domain.Condition) (domain.Facts, error) {
 	var facts domain.Facts
 	for _, c := range conds {
-		_, err := s.files.ReadFile(ctx, src, strings.TrimPrefix(string(c.Fact), filePrefix))
+		_, path := c.Fact.Split()
+		_, err := s.files.ReadFile(ctx, src, path)
 		switch {
 		case err == nil:
 			facts.Set(c.Fact, "")

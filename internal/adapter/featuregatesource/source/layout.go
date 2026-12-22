@@ -4,7 +4,6 @@ import (
 	_ "embed"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/catalogpb"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -20,14 +19,14 @@ var layoutsYAML []byte
 type Layout struct {
 	// Name は置き場所の名前。
 	Name string
-	// Conditions は、参照先がこの置き場所かを決める条件。事実は filePrefix のもの、比べ方は present か absent だけ。
+	// Conditions は、参照先がこの置き場所かを決める条件。事実は factFile のもの、比べ方は present か absent だけ。
 	Conditions []domain.Condition
 	// Files は、feature gate の定義を読むファイル。前にあるファイルの定義を優先する。参照先にないファイルは飛ばす。
 	Files []string
 }
 
-// filePrefix は、参照先にファイルがあるかを表す事実の名前の頭。うしろに参照先の直下からの相対パスを付ける。
-const filePrefix = "file:"
+// factFile は、参照先にファイルがあるかを表す事実の種類。対象は、参照先の直下からの相対パス。
+const factFile domain.FactKind = "file"
 
 // Layouts は、組み込みの置き場所（layouts.yaml）を返す。呼ぶたびに新しい値を返す。組み込みの定義が読めないのは
 // プログラムの誤りなので（テストで確かめる）、そのときは panic する。
@@ -78,9 +77,9 @@ func (l Layout) validate() error {
 		return fmt.Errorf("conditions and files are required: %w", domain.ErrInvalidArgument)
 	}
 	for _, c := range l.Conditions {
-		path, ok := strings.CutPrefix(string(c.Fact), filePrefix)
-		if !ok || (c.Op != domain.OpPresent && c.Op != domain.OpAbsent) {
-			return fmt.Errorf("condition %s: only present and absent of %s<path> can be used: %w", c, filePrefix, domain.ErrInvalidArgument)
+		kind, path := c.Fact.Split()
+		if kind != factFile || (c.Op != domain.OpPresent && c.Op != domain.OpAbsent) {
+			return fmt.Errorf("condition %s: only present and absent of %s:<path> can be used: %w", c, factFile, domain.ErrInvalidArgument)
 		}
 		if err := checkPath(path); err != nil {
 			return err
