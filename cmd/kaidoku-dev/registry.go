@@ -199,6 +199,9 @@ var (
 	// featureGateSources と flagDocSources は、詳細ページの設定値と feature gate の一覧（usecase.ComponentSettingsView）に渡す。
 	featureGateSources = newRegistry[port.FeatureGateSource]("featuregatesource")
 	flagDocSources     = newRegistry[port.FlagDocSource]("flagdocsource")
+	// factSources は、参照先で使える機能を決める事実の出どころ（docs/decisions/0036-dynamic-capabilities.md）。まだどの
+	// 組み立ても使わない。使うところ（#802、#840、#844）で、すべて（All）を usecase.FactCollector に渡す。
+	factSources = newRegistry[port.FactSource]("factsource")
 	// kindDefinitionSources と flagDefinitionSources は、説明パネルの定義のタブ（usecase.NameDefinitions）に渡す。
 	kindDefinitionSources = newRegistry[port.KindDefinitionSource]("kinddefinitionsource")
 	flagDefinitionSources = newRegistry[port.FlagDefinitionSource]("flagdefinitionsource")

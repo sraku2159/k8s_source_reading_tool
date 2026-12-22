@@ -18,15 +18,11 @@ import (
 // ビルドの方法から作るビルドの計画（domain.BuildPlan.Binary）で決める。
 func init() {
 	flagDocSources.Register("help", func(env Env) (port.FlagDocSource, error) {
-		catalog, err := componentCatalogs.Select(env, env.Use)
+		planner, err := newBuildPlanner(env)
 		if err != nil {
 			return nil, err
 		}
-		builderSet, err := builders.All(env)
-		if err != nil {
-			return nil, err
-		}
-		return help.New(buildPlanner{catalog: catalog, builders: builderSet, workDir: env.WorkDir})
+		return help.New(planner)
 	})
 }
 
@@ -39,6 +35,20 @@ type buildPlanner struct {
 	workDir  string
 }
 
+// newBuildPlanner は、env で選んだコンポーネントの定義とビルドの方法から計画を作る buildPlanner を返す。
+func newBuildPlanner(env Env) (buildPlanner, error) {
+	catalog, err := componentCatalogs.Select(env, env.Use)
+	if err != nil {
+		return buildPlanner{}, err
+	}
+	builderSet, err := builders.All(env)
+	if err != nil {
+		return buildPlanner{}, err
+	}
+	return buildPlanner{catalog: catalog, builders: builderSet, workDir: env.WorkDir}, nil
+}
+
+// Plan は help.Planner を満たす。
 func (p buildPlanner) Plan(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) (domain.BuildPlan, error) {
 	def, err := p.catalog.Get(ctx, component)
 	if err != nil {
