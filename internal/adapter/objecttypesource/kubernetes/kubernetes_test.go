@@ -39,6 +39,49 @@ func TestContractObjectTypeSource(t *testing.T) {
 	})
 }
 
+// /openapi/v3 のない古い kube-apiserver でも、/openapi/v2 から同じ契約を満たす。
+func TestContractObjectTypeSourceWithoutOpenAPIV3(t *testing.T) {
+	contract.RunObjectTypeSource(t, func(t *testing.T) contract.ObjectTypeSourceFixture {
+		return contract.ObjectTypeSourceFixture{
+			Source:      newTypeSource(t, withoutOpenAPIV3(t)),
+			MustInclude: []domain.GroupVersionKind{configMap, deployment, widget},
+		}
+	})
+}
+
+// withoutOpenAPIV3 は、/openapi/v3 のない偽の kube-apiserver を起動し、その kubeconfig のパスを返す。
+func withoutOpenAPIV3(t *testing.T) string {
+	t.Helper()
+	srv := kubeclienttest.NewFakeAPIServer(t)
+	srv.DisableOpenAPIV3()
+	return srv.Kubeconfig(t)
+}
+
+// /openapi/v2 から作ったフィールドの木も、説明、必須、型を持つ。
+func TestSchemaFromOpenAPIV2(t *testing.T) {
+	source := newTypeSource(t, withoutOpenAPIV3(t))
+	s, err := source.Schema(context.Background(), deployment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := child(t, s, "spec")
+	if want := "Specification of the desired behavior of the Deployment."; spec.Description != want {
+		t.Errorf("spec description = %q, want the referring field's %q", spec.Description, want)
+	}
+	if sel := child(t, spec, "selector"); !sel.Required || sel.Type != "object" {
+		t.Errorf("selector = %+v, want a required object", sel)
+	}
+	if containers := child(t, spec, "template", "spec", "containers"); containers.Items == nil || !child(t, *containers.Items, "name").Required {
+		t.Errorf("containers = %+v, want an array of items with a required name", containers)
+	}
+	if m := child(t, spec, "strategy", "rollingUpdate", "maxSurge"); m.Type != "int-or-string" {
+		t.Errorf("maxSurge type = %q, want int-or-string", m.Type)
+	}
+	if _, err := source.Schema(context.Background(), widget); err != nil {
+		t.Errorf("schema of a type that contains itself: %v", err)
+	}
+}
+
 // 種類の一覧は、サブリソースと create できないリソースを除き、並べ替えて返す。
 func TestListKindsSkipsSubresourcesAndReadOnly(t *testing.T) {
 	kinds, err := newTypeSource(t, kubeclienttest.NewFakeAPIServer(t).Kubeconfig(t)).ListKinds(context.Background())

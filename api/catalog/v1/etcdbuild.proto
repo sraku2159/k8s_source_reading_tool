@@ -25,4 +25,10 @@ message EtcdLayout {
   string dir = 3;
   // git_sha_variable は、version の表示に使うコミットの変数（<パッケージの import パス>.<名前>）。-ldflags の -X で設定する。
   string git_sha_variable = 4;
+  // modules は、依存のモジュールの読み方の名前。読み方の実装は builder/etcd にあり、次のどれかを選ぶ。
+  //   （空）           go のコマンドのデフォルト。
+  //   unlisted-vendor  vendor/ があるのに vendor/modules.txt がないソースの読み方。Go 1.14 以降では、go.mod と go.sum のコピーを使って
+  //                    依存を取り、それより前の Go では vendor/ をそのまま使う。
+  //   listed-vendor    vendor/ と vendor/modules.txt があるソースの読み方。Go 1.13 以前でも vendor/ を使う。
+  string modules = 5;
 }

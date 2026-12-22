@@ -8,10 +8,10 @@
 //	  go test -tags integration -count=1 -v ./internal/adapter/builder/etcd/
 //
 // 各ディレクトリは、そのバージョンのタグをチェックアウトした etcd のリポジトリ。Go のバージョンは sourceversion.GoVersionFiles で
-// 読む（.go-version、なければ go.mod）。etcd 3.5 以降（server/ のモジュール）と 3.4（直下の main）のどちらも確かめる。
+// 読む（.go-version、go.mod、Makefile など）。etcd 3.5 以降（server/ のモジュール）と 3.4（直下の main）のどちらも確かめる。
 // mise がない環境では、KAIDOKU_ETCD_USE_GOTOOLCHAIN=1 を付けると、`mise exec go@<バージョン> --` を
-// `env GOTOOLCHAIN=go<バージョン>` に置き換えて実行する（同じバージョンの Go になる。GOTOOLCHAIN が取ってこられるのは
-// Go 1.21 から）。KAIDOKU_ETCD_USE_GOTOOLCHAIN=local なら、手元の go でビルドし、Go のバージョンは確かめない
+// `env GOTOOLCHAIN=go<バージョン>` に置き換えて実行する（同じバージョンの Go になる。Go 1.12.9 と 1.14 も取れた）。
+// KAIDOKU_ETCD_USE_GOTOOLCHAIN=local なら、手元の go でビルドし、Go のバージョンは確かめない
 // （Go 1.20 より前を求める etcd の形を確かめるとき）。
 package etcd_test
 
@@ -80,7 +80,8 @@ func TestBuildMatchesPlan(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer f.Close()
-			if f.Section(".debug_info") == nil {
+			// 古い Go（1.14 など）は、圧縮した節に .zdebug_ の名前を付ける。
+			if f.Section(".debug_info") == nil && f.Section(".zdebug_info") == nil {
 				t.Error("the binary has no DWARF debug info")
 			}
 			syms, err := f.Symbols()
@@ -99,6 +100,9 @@ func TestBuildMatchesPlan(t *testing.T) {
 			// -N -l なら独立した記号として残る。
 			if !names[server+"raftRequest"] {
 				t.Errorf("the binary has no symbol %sraftRequest; was it built with inlining enabled?", server)
+			}
+			if domain.CompareGoVersions(goVersion, "1.18") < 0 {
+				return // ビルドの引数がバイナリに残るのは Go 1.18 から（https://go.dev/doc/go1.18#go-version）。
 			}
 			out := run(t, dir, []string{goEnv}, "go", "version", "-m", plan.Binary)
 			if toolchain != "local" && !strings.Contains(out, "go"+goVersion) {

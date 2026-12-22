@@ -35,6 +35,8 @@ const (
 	// FactAPI は、動いているクラスタの API のグループとバージョン（例: api:coordination.k8s.io/v1、api:v1）。値は、
 	// 使えるリソースの名前を並べて空白でつないだもの。
 	FactAPI FactKind = "api"
+	// FactOpenAPI は、動いているクラスタの kube-apiserver が返す OpenAPI の文書の形（openapi:v3、openapi:v2）。値は空。
+	FactOpenAPI FactKind = "openapi"
 	// FactFile は、参照先のソースのファイルかディレクトリ（例: file:server/go.mod）。値はファイルの中身で、ディレクトリでは空。
 	FactFile FactKind = "file"
 	// FactKube は、参照先のソースから読んだ Kubernetes のバージョン。名前は FactKubeVersion だけ。

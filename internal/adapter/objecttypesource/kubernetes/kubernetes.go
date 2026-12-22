@@ -2,8 +2,9 @@
 //
 //   - 種類の一覧は discovery で取る。サブリソースを除き、create できるリソースの種類を、提供されているすべての
 //     版について並べる。CRD で足した種類も同じように並ぶ。
-//   - フィールドの木は OpenAPI v3（/openapi/v3）の、その group と version の文書から作る。$ref と allOf をたどり、
-//     自分を含む型（CRD の JSONSchemaProps など）は、同じ型が祖先にあればそこで止める（openapi.go）。
+//   - フィールドの木は OpenAPI v3（/openapi/v3）の、その group と version の文書から作る。
+//     /openapi/v3 がないクラスタ（v1.23 以前）では /openapi/v2 から作る。$ref と allOf をたどり、自分を含む型（CRD の
+//     JSONSchemaProps など）は、同じ型が祖先にあればそこで止める（openapi.go）。
 //   - テンプレートは、フィールドの木の必須のフィールドから作る。Deployment のようにそれでは送れない種類には、
 //     組み込みの例を使う（template.go）。
 //

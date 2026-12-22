@@ -96,7 +96,7 @@ func (v *FeatureView) component(ctx context.Context, def domain.ComponentDefinit
 	if selected {
 		var ofCluster, rest []domain.FactKey
 		for _, k := range keys {
-			if kind, _ := k.Split(); kind == domain.FactAPI && !v.built(def.Name, src) {
+			if ofRunningCluster(k) && !v.built(def.Name, src) {
 				ofCluster = append(ofCluster, k)
 				continue
 			}
@@ -109,6 +109,12 @@ func (v *FeatureView) component(ctx context.Context, def domain.ComponentDefinit
 		facts = collected.Merge(unknownFacts(ofCluster, otherCluster))
 	}
 	return ComponentFeatures{Component: def.Name, Source: src, Features: decideFeatures(candidates, facts)}, nil
+}
+
+// ofRunningCluster は、事実 k を、選んだ参照先のソースやバイナリでなく、動いているクラスタに聞くことを返す。
+func ofRunningCluster(k domain.FactKey) bool {
+	kind, _ := k.Split()
+	return kind == domain.FactAPI || kind == domain.FactOpenAPI
 }
 
 // built は、name を最後にビルドした参照先が、選んだ参照先 src と同じことを返す。
@@ -210,12 +216,18 @@ func UsageCandidates(branches []string) domain.FeatureCandidates {
 	}, isPresent(domain.FactKubeVersion))
 }
 
-// SubmitCandidates は、コンポーネント name にオブジェクトを送る候補を返す。送る先は KindComponent だけ。
+// SubmitCandidates は、コンポーネント name にオブジェクトを送る候補を返す。送る先は KindComponent だけ。送信のページのテンプレートと
+// 項目の説明は OpenAPI の文書から作るので（objecttypesource/kubernetes）、読める文書の形ごとに候補を分ける。
 func SubmitCandidates(name domain.ComponentName) domain.FeatureCandidates {
 	if name != KindComponent {
 		return domain.FeatureCandidates{Feature: domain.FeatureSubmit, NotApplicable: true}
 	}
-	return onlyCandidate(domain.FeatureSubmit, "discovery", domain.FeatureUse{
-		Description: "動いているクラスタの discovery で、送れるオブジェクトの種類を調べます。",
-	}, isPresent(domain.NewFactKey(domain.FactAPI, "v1")))
+	discovery := isPresent(domain.NewFactKey(domain.FactAPI, "v1"))
+	const kinds = "動いているクラスタの discovery で、送れるオブジェクトの種類を調べます。"
+	return domain.FeatureCandidates{Feature: domain.FeatureSubmit, Candidates: []domain.Candidate[domain.FeatureUse]{
+		{ID: "openapi-v3", When: []domain.Condition{discovery, isPresent(domain.NewFactKey(domain.FactOpenAPI, "v3"))},
+			Value: domain.FeatureUse{Description: kinds + "テンプレートと項目の説明は /openapi/v3 から作り、なければ /openapi/v2 から作ります。"}},
+		{ID: "openapi-v2", When: []domain.Condition{discovery, isPresent(domain.NewFactKey(domain.FactOpenAPI, "v2"))},
+			Value: domain.FeatureUse{Description: kinds + "このクラスタには /openapi/v3 がないので、テンプレートと項目の説明は /openapi/v2 から作ります。"}},
+	}}
 }

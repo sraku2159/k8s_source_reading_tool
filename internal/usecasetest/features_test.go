@@ -39,7 +39,7 @@ func TestFeatureView(t *testing.T) {
 	facts.Set(apiserver.Name, domain.FactProbesPlaced, "a b")
 	facts.Set(apiserver.Name, domain.FactProbesUnplaced, "c")
 	facts.Set(proxy.Name, domain.FactGoVersion, "go1.26.2")
-	api := factfake.New(domain.FactAPI)
+	api := factfake.New(domain.FactAPI, domain.FactOpenAPI)
 	api.Fail(errors.New("connection refused"))
 	collector, err := usecase.NewFactCollector(facts, api)
 	if err != nil {
@@ -93,8 +93,8 @@ func TestFeatureView(t *testing.T) {
 	if len(probes.Missing) != 2 || probes.Missing[0].Actual != "c" || probes.Missing[1].Condition.Fact != parentGoid || probes.Missing[1].State != domain.FactAbsent {
 		t.Errorf("probes miss %v, want the unplaced probe c and %s, which the binary does not have", probes.Missing, parentGoid)
 	}
-	if submit := got[0].Features[7]; len(submit.Missing) != 1 || submit.Missing[0].Reason() == "" || submit.Missing[0].State != domain.FactUnknown {
-		t.Errorf("submit misses %v, want the unknown api:v1 with the reason", submit.Missing)
+	if submit := got[0].Features[7]; len(submit.Missing) != 2 || submit.Missing[0].Reason() == "" || submit.Missing[0].State != domain.FactUnknown {
+		t.Errorf("submit misses %v, want the unknown api:v1 and openapi:v3 with the reason", submit.Missing)
 	}
 	if got[0].Source.Build.Resolved.Commit != "c1" || got[2].Source.Name != "" {
 		t.Errorf("sources = %+v and %+v, want the selected one and none", got[0].Source, got[2].Source)
@@ -110,6 +110,35 @@ func TestFeatureView(t *testing.T) {
 	}
 }
 
+// 送信は、discovery と、テンプレートと項目の説明を作る OpenAPI の文書があるときだけ「使える」にする。文書は v3 を先に使う。
+func TestSubmitCandidates(t *testing.T) {
+	c := usecase.SubmitCandidates(usecase.KindComponent)
+	for name, tc := range map[string]struct {
+		present, absent []domain.FactKey
+		candidate       string
+		state           domain.FeatureState
+	}{
+		"v1.36":            {[]domain.FactKey{"api:v1", "openapi:v3", "openapi:v2"}, nil, "openapi-v3", domain.FeatureUsable},
+		"v1.20":            {[]domain.FactKey{"api:v1", "openapi:v2"}, []domain.FactKey{"openapi:v3"}, "openapi-v2", domain.FeatureUsable},
+		"no document":      {[]domain.FactKey{"api:v1"}, []domain.FactKey{"openapi:v3", "openapi:v2"}, "openapi-v3", domain.FeatureUnusable},
+		"no discovery":     {[]domain.FactKey{"openapi:v2"}, []domain.FactKey{"api:v1", "openapi:v3"}, "openapi-v2", domain.FeatureUnusable},
+		"nothing was read": {nil, nil, "openapi-v3", domain.FeatureUndetermined},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var facts domain.Facts
+			for _, k := range tc.present {
+				facts.Set(k, "")
+			}
+			for _, k := range tc.absent {
+				facts.SetAbsent(k)
+			}
+			if got := c.Decide(facts); got.State != tc.state || got.Candidate != tc.candidate {
+				t.Errorf("Decide = %s with %q (missing %v), want %s with %q", got.State, got.Candidate, got.Missing, tc.state, tc.candidate)
+			}
+		})
+	}
+}
+
 // 選んだ参照先をビルドできず、前のクラスタが動いているとき、前のクラスタの API の答えを、選んだ参照先のものにしない。
 func TestFeatureViewIgnoresTheClusterOfAnotherSource(t *testing.T) {
 	apiserver := domain.ComponentDefinition{Name: usecase.KindComponent, Source: "kubernetes"}
@@ -117,8 +146,9 @@ func TestFeatureViewIgnoresTheClusterOfAnotherSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := factfake.New(domain.FactAPI)
+	api := factfake.New(domain.FactAPI, domain.FactOpenAPI)
 	api.Set(apiserver.Name, "api:v1", "pods")
+	api.Set(apiserver.Name, "openapi:v3", "")
 	collector, err := usecase.NewFactCollector(api)
 	if err != nil {
 		t.Fatal(err)
