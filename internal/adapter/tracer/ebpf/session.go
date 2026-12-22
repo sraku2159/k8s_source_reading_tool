@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -131,27 +132,36 @@ func (s *session) lookupError(p domain.Probe, err error) error {
 
 // resolveFile は、行の観測の File（リポジトリからの相対パス）を、デバッグ情報にあるソースの絶対パスに直す。
 // ルートの下の絶対パスがあればそれを、なければ末尾が File と一致するパスが1つだけのときにそれを使う（Delve の
-// 実装と同じ決め方）。
+// 実装と同じ決め方）。File のパスがデバッグ情報になければ、同じファイルの別のパス（debugPaths）で探す。
 func (s *session) resolveFile(p domain.Probe) (string, error) {
 	file, err := domain.CleanRepoPath(p.File)
 	if err != nil || file != p.File {
 		return "", fmt.Errorf("ebpf: probe %q: file %q must be a clean path relative to the repository: %w", p.ID, p.File, domain.ErrInvalidArgument)
 	}
-	want := sourcepath.Abs(s.root, file)
-	matches := s.bin.SourceFiles(file)
-	for _, m := range matches {
-		if m == want {
-			return m, nil
+	for _, name := range debugPaths(file) {
+		matches := s.bin.SourceFiles(name)
+		if want := sourcepath.Abs(s.root, name); slices.Contains(matches, want) {
+			return want, nil
+		}
+		switch len(matches) {
+		case 0:
+		case 1:
+			return matches[0], nil
+		default:
+			return "", fmt.Errorf("ebpf: probe %q: %s matches %d sources %v: %w", p.ID, name, len(matches), matches, domain.ErrInvalidArgument)
 		}
 	}
-	switch len(matches) {
-	case 1:
-		return matches[0], nil
-	case 0:
-		return "", fmt.Errorf("ebpf: probe %q: %s is not in the debug information of process %d: %w", p.ID, file, s.process.PID, domain.ErrInvalidArgument)
-	default:
-		return "", fmt.Errorf("ebpf: probe %q: %s matches %d sources %v: %w", p.ID, file, len(matches), matches, domain.ErrInvalidArgument)
+	return "", fmt.Errorf("ebpf: probe %q: %s is not in the debug information of process %d: %w", p.ID, file, s.process.PID, domain.ErrInvalidArgument)
+}
+
+// debugPaths は、リポジトリのファイル file が、デバッグ情報に書かれうるパスを、試す順に返す。Kubernetes の
+// vendor/k8s.io/client-go などは staging/src の下へのシンボリックリンクで、go.work のない v1.29 以前のビルドは、
+// staging のファイルのパスをリンクの側（vendor の下）で書く。純粋な関数。
+func debugPaths(file string) []string {
+	if rest, ok := strings.CutPrefix(file, "staging/src/"); ok {
+		return []string{file, "vendor/" + rest}
 	}
+	return []string{file}
 }
 
 // apply は、置いた観測をすべて外してから plan を置く。番地ごとに読む手順を先に置き、それから uprobe を付ける
