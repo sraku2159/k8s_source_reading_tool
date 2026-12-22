@@ -10,10 +10,10 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-func convertFrames(root string, frames []api.Stackframe) []domain.Frame {
+func convertFrames(tree sourcepath.Tree, frames []api.Stackframe) []domain.Frame {
 	out := make([]domain.Frame, 0, len(frames))
 	for _, f := range frames {
-		fr := domain.Frame{File: sourcepath.Rel(root, f.File), Line: f.Line}
+		fr := domain.Frame{File: tree.Rel(f.File), Line: f.Line}
 		if f.Function != nil {
 			fr.Function = f.Function.Name()
 		}
