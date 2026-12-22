@@ -1,0 +1,18 @@
+// 定義の候補を選ぶ条件（docs/decisions/0036-dynamic-capabilities.md の案B、#827）。
+//
+// バージョンで分かれる所の定義（toolchains、sources など）は、候補を書いた順に並べ、候補ごとに conditions を書く。
+// 使う側は、集めた事実（ファイルがあるか、起動オプションとデフォルトの値、DWARF の型、discovery など）で条件を確かめ、
+// すべて成り立つ最初の候補を使う。意味は internal/core/domain/candidate.go の Condition と同じ。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+// Condition は、候補を使うための条件1つ。
+message Condition {
+  // fact は事実の名前。出どころと対象を「:」でつなぐ（例: file:server/go.mod、flag:--storage-backend、go:version）。
+  string fact = 1;
+  // op は比べ方。present、absent、equals、contains、matches（RE2、512 バイトまで）、go-at-least、go-below のどれか。
+  string op = 2;
+  // value は比べる値。present と absent では書かない。
+  string value = 3;
+}

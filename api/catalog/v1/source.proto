@@ -1,0 +1,47 @@
+// ソースの定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#827）。
+//
+// sourcecatalog/builtin は、組み込みのソースを YAML のファイル（sources.yaml）で持つ。YAML は読むときに JSON に直し、
+// protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。
+// 意味は internal/core/domain/sourcedef.go の SourceDefinition と同じ。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+// SourceCatalog は、ソースの定義のファイルの中身。
+message SourceCatalog {
+  // sources は、ファイルに書いた順のソース。名前が ID で、外の定義は同じ名前のソースを置き換える。
+  repeated SourceDefinition sources = 1;
+}
+
+// SourceDefinition は、ソースコードの取得元と、参照先の決め方のデフォルト。default と follow は、どちらか一方だけを書く。
+message SourceDefinition {
+  // name は、ソースの名前（コンポーネントの定義の source に書く名前）。
+  string name = 1;
+  // default は、決め方が「指定」のときのデフォルトの参照先。
+  SourceReference default = 2;
+  // follow は、依存に従うときの規則。
+  SourceFollow follow = 3;
+}
+
+// SourceReference は参照先（domain.SourceSpec）。
+message SourceReference {
+  // location はリポジトリ（git の URL）。
+  string location = 1;
+  // ref はブランチ、タグ、コミットのどれか。
+  string ref = 2;
+}
+
+// SourceFollow は、依存元のソースコードにある依存の情報からバージョンを読み、そのバージョンを参照先にする規則
+// （domain.DependencyRule）。
+message SourceFollow {
+  // from は依存元のソースの名前。
+  string from = 1;
+  // reader は、依存の情報の読み方の登録の名前（例: kubernetes）。
+  string reader = 2;
+  // name は、依存の情報の中での名前（例: etcd）。
+  string name = 3;
+  // location は、読んだバージョンのソースコードを取り出すリポジトリ。
+  string location = 4;
+  // ref_prefix は、読んだバージョンの前に付けて参照先にする文字（例: v）。
+  string ref_prefix = 5;
+}
