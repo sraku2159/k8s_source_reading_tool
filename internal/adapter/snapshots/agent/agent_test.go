@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -369,6 +370,12 @@ func TestUnusableSnapshotsStayInTheList(t *testing.T) {
 			for _, d := range got.Dumps {
 				missing = append(missing, d.Missing)
 			}
+			for _, d := range got.Dumps {
+				// なくなったファイルの大きさを、残っている大きさに数えない。
+				if gone := !exists(f, id, d.Component); gone != (d.DiskUsage == 0) {
+					t.Errorf("dump = %+v, file gone: %v", d, gone)
+				}
+			}
 			if got.ID != id || got.Recovered != tc.recovered || !slices.Equal(missing, tc.missing) {
 				t.Errorf("got %+v, want recovered %v and missing %v", got, tc.recovered, tc.missing)
 			}
@@ -377,6 +384,60 @@ func TestUnusableSnapshotsStayInTheList(t *testing.T) {
 			}
 		})
 	}
+}
+
+// exists は、ダンプのファイルが残っているかを返す。
+func exists(f fixture, id domain.SnapshotID, component domain.ComponentName) bool {
+	return slices.ContainsFunc(f.boxes, func(b testBox) bool {
+		_, err := os.Stat(b.file(id, string(component)+".core"))
+		return b.p.Component == component && err == nil
+	})
+}
+
+// slowList は、一覧を頼まれたら before を呼んでから答える Box。
+type slowList struct {
+	boxagent.API
+	before func()
+}
+
+func (s slowList) ListSnapshots(ctx context.Context) ([]boxagent.StoredSnapshot, error) {
+	s.before()
+	return s.API.ListSnapshots(ctx)
+}
+
+// 一覧を聞いているあいだに取り始めて取り終えたスナップショットは、Box ごとに答えの時点が違うので、欠けたものとして
+// 出さない。次の一覧には、そろったものが出る。
+func TestListDuringATakeDoesNotShowAPartialSnapshot(t *testing.T) {
+	f := newFixture(t, transports[0].wrap)
+	processes := []domain.Process{f.boxes[0].p, f.boxes[1].p}
+	first, second := f.boxes[0].p.Component, f.boxes[1].p.Component
+	var s *agent.Snapshots
+	answered := make(chan struct{})
+	f.agents[first] = answeredList{f.agents[first], sync.OnceFunc(func() { close(answered) })}
+	f.agents[second] = slowList{f.agents[second], sync.OnceFunc(func() {
+		<-answered
+		if _, err := s.Take(t.Context(), processes); err != nil {
+			t.Errorf("Take: %v", err)
+		}
+	})}
+	s = f.restarted()
+	if list, err := s.List(t.Context()); err != nil || len(list) != 0 {
+		t.Errorf("List during a take = %+v, %v, want none", list, err)
+	}
+	if got := onlySnapshot(t, s); len(got.Dumps) != 2 || got.Dumps[0].Missing || got.Dumps[1].Missing {
+		t.Errorf("List after the take = %+v, want both dumps", got)
+	}
+}
+
+// answeredList は、一覧に答えたら after を呼ぶ Box。
+type answeredList struct {
+	boxagent.API
+	after func()
+}
+
+func (a answeredList) ListSnapshots(ctx context.Context) ([]boxagent.StoredSnapshot, error) {
+	defer a.after()
+	return a.API.ListSnapshots(ctx)
 }
 
 // unreachable は、一覧に答えない Box。

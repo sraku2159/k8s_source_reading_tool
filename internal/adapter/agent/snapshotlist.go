@@ -3,7 +3,6 @@ package agent
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,7 +13,12 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/atomicfile"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/snapshotproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
 )
 
 // ダンプの隣に置く目録（docs/decisions/0011-snapshot-storage.md の 2026-12-22 の追記）。バックエンドを起動し直しても、
@@ -39,38 +43,7 @@ type StoredSnapshot struct {
 	ModifiedAt time.Time
 }
 
-// snapshotRecord は、目録のファイルの中身。
-type snapshotRecord struct {
-	ID          string       `json:"id"`
-	TakenAt     time.Time    `json:"takenAt"`
-	PausedNanos int64        `json:"pausedNanos"`
-	Dumps       []dumpRecord `json:"dumps"`
-}
-
-type dumpRecord struct {
-	Component string `json:"component"`
-	PID       int    `json:"pid"`
-	Size      int64  `json:"size"`
-	DiskUsage int64  `json:"diskUsage"`
-}
-
-func newSnapshotRecord(s domain.Snapshot) snapshotRecord {
-	r := snapshotRecord{ID: string(s.ID), TakenAt: s.TakenAt, PausedNanos: int64(s.Paused)}
-	for _, d := range s.Dumps {
-		r.Dumps = append(r.Dumps, dumpRecord{Component: string(d.Component), PID: d.PID, Size: d.Size, DiskUsage: d.DiskUsage})
-	}
-	return r
-}
-
-func (r snapshotRecord) snapshot() domain.Snapshot {
-	s := domain.Snapshot{ID: domain.SnapshotID(r.ID), TakenAt: r.TakenAt, Paused: time.Duration(r.PausedNanos)}
-	for _, d := range r.Dumps {
-		s.Dumps = append(s.Dumps, domain.ComponentDump{Component: domain.ComponentName(d.Component), PID: d.PID, Size: d.Size, DiskUsage: d.DiskUsage})
-	}
-	return s
-}
-
-// RecordSnapshot は SnapshotAPI を満たす。一時ファイルに書いてから名前を変える（読み手が書きかけを見ないように）。
+// RecordSnapshot は SnapshotAPI を満たす。中身は api/agent/v1 の SnapshotRecord を protojson で書いたもの。
 func (a *Agent) RecordSnapshot(_ context.Context, snap domain.Snapshot) error {
 	s := a.snap
 	if err := s.ready(); err != nil {
@@ -86,17 +59,11 @@ func (a *Agent) RecordSnapshot(_ context.Context, snap domain.Snapshot) error {
 	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("agent: snapshot %s: %w", snap.ID, domain.ErrNotFound)
 	}
-	b, err := json.Marshal(newSnapshotRecord(snap))
+	b, err := protojson.Marshal(snapshotproto.RecordToProto(snap))
 	if err != nil {
 		return fmt.Errorf("agent: record snapshot %s: %w", snap.ID, err)
 	}
-	path := filepath.Join(dir, recordFile)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return fmt.Errorf("agent: record snapshot %s: %w", snap.ID, err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
+	if err := atomicfile.Write(filepath.Join(dir, recordFile), b); err != nil {
 		return fmt.Errorf("agent: record snapshot %s: %w", snap.ID, err)
 	}
 	return nil
@@ -199,10 +166,10 @@ func readSnapshotRecord(path string, id domain.SnapshotID) (domain.Snapshot, boo
 	if err != nil {
 		return domain.Snapshot{}, false
 	}
-	var r snapshotRecord
-	if err := json.Unmarshal(b, &r); err != nil {
+	var r agentv1.SnapshotRecord
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(b, &r); err != nil {
 		return domain.Snapshot{}, false
 	}
-	s := r.snapshot()
+	s := snapshotproto.RecordFromProto(&r)
 	return s, s.ID == id && s.Validate() == nil
 }

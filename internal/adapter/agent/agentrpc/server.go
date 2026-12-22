@@ -9,6 +9,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/snapshotproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1/agentv1connect"
@@ -278,7 +279,7 @@ func (s *server) FreezeForSnapshot(ctx context.Context, req *connect.Request[age
 
 func (s *server) DumpForSnapshot(ctx context.Context, req *connect.Request[agentv1.DumpForSnapshotRequest]) (*connect.Response[agentv1.DumpForSnapshotResponse], error) {
 	d, err := s.api.DumpForSnapshot(ctx, domain.SnapshotID(req.Msg.GetSnapshotId()), processFromProto(req.Msg.GetProcess()))
-	return reply(&agentv1.DumpForSnapshotResponse{Dump: componentDumpToProto(d)}, err)
+	return reply(&agentv1.DumpForSnapshotResponse{Dump: snapshotproto.DumpToProto(d)}, err)
 }
 
 func (s *server) ThawAfterSnapshot(ctx context.Context, _ *connect.Request[agentv1.ThawAfterSnapshotRequest]) (*connect.Response[agentv1.ThawAfterSnapshotResponse], error) {
@@ -286,7 +287,7 @@ func (s *server) ThawAfterSnapshot(ctx context.Context, _ *connect.Request[agent
 }
 
 func (s *server) RecordSnapshot(ctx context.Context, req *connect.Request[agentv1.RecordSnapshotRequest]) (*connect.Response[agentv1.RecordSnapshotResponse], error) {
-	return reply(&agentv1.RecordSnapshotResponse{}, s.api.RecordSnapshot(ctx, snapshotRecordFromProto(req.Msg.GetRecord())))
+	return reply(&agentv1.RecordSnapshotResponse{}, s.api.RecordSnapshot(ctx, snapshotproto.RecordFromProto(req.Msg.GetRecord())))
 }
 
 func (s *server) ListSnapshots(ctx context.Context, _ *connect.Request[agentv1.ListSnapshotsRequest]) (*connect.Response[agentv1.ListSnapshotsResponse], error) {
