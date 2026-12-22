@@ -47,6 +47,11 @@ service AgentService {
   rpc Logs(LogsRequest) returns (stream LogsResponse);
   // ResetData は、コンポーネントのデータを初期化する。
   rpc ResetData(ResetDataRequest) returns (ResetDataResponse);
+  // RecordDataWriter は、これからコンポーネントのデータに書くソースのバージョンを残す。書くプロセスを起動する前に呼ぶ。
+  // データを持たないコンポーネントでは何もしない。
+  rpc RecordDataWriter(RecordDataWriterRequest) returns (RecordDataWriterResponse);
+  // DataHistory は、コンポーネントのデータと、それに書いたバージョンを返す。
+  rpc DataHistory(DataHistoryRequest) returns (DataHistoryResponse);
 
   // AttachTrace は、プロセスに追跡を取り付け、その ID を返す。
   rpc AttachTrace(AttachTraceRequest) returns (AttachTraceResponse);
@@ -506,6 +511,41 @@ message ResetDataRequest {
   string component = 1;
 }
 message ResetDataResponse {}
+
+// DataWriter は、コンポーネントが保存したデータに書いたソースのバージョン。
+message DataWriter {
+  // source は、ソースの名前（kubernetes、etcd など）。
+  string source = 1;
+  // ref は、参照先の指定（タグやブランチ）。作業ツリーでは空。
+  string ref = 2;
+  // commit は、解決したコミット。
+  string commit = 3;
+  // time は、このバージョンで最後に起動を始めた時刻。
+  google.protobuf.Timestamp time = 4;
+}
+
+// DataHistory は、コンポーネントが保存したデータと、それに書いたバージョン。
+message DataHistory {
+  // present は、データがあること。false なら、ほかは空。
+  bool present = 1;
+  // incomplete は、バージョンを残さずに書かれたデータがあり、writers がすべてではないこと。
+  bool incomplete = 2;
+  // writers は、最後に起動した時刻の古い順。
+  repeated DataWriter writers = 3;
+}
+
+message RecordDataWriterRequest {
+  string component = 1;
+  DataWriter writer = 2;
+}
+message RecordDataWriterResponse {}
+
+message DataHistoryRequest {
+  string component = 1;
+}
+message DataHistoryResponse {
+  DataHistory history = 1;
+}
 
 message AttachTraceRequest {
   Process process = 1;

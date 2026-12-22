@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,6 +49,8 @@ type component struct {
 	loaded domain.Settings
 	pid    int
 	logs   []domain.LogLine
+	// data は、保存したデータと、それに書いたバージョン。偽のコンポーネントは、起動するとデータを書いたことにする。
+	data domain.DataHistory
 	// dataResets は ResetData でデータを消した回数。
 	dataResets int
 }
@@ -255,6 +258,8 @@ func (s *Runtime) start(name domain.ComponentName) (domain.Process, error) {
 	s.nextPID++
 	c.pid = s.nextPID
 	c.loaded = cloneSettings(c.settings)
+	c.data.Present = true
+	c.data.Incomplete = c.data.Incomplete || len(c.data.Writers) == 0
 	s.log(c, domain.LogRun, "started with "+formatFlags(c.loaded.Flags))
 	s.setState(c, domain.StateRunning, "")
 	return s.process(c), nil
@@ -331,7 +336,7 @@ func (s *Runtime) Restart(_ context.Context, name domain.ComponentName) (domain.
 	return s.start(name)
 }
 
-// ResetData は port.DataResetter を満たす。偽のコンポーネントはデータを持たないので、消した回数だけを数える。
+// ResetData は port.DataResetter を満たす。データの中身は持たないので、あることと書いたバージョンを忘れ、消した回数を数える。
 func (s *Runtime) ResetData(_ context.Context, name domain.ComponentName) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -342,9 +347,35 @@ func (s *Runtime) ResetData(_ context.Context, name domain.ComponentName) error 
 	if c.state == domain.StateRunning {
 		return fmt.Errorf("fake runtime: %q is running: %w", name, domain.ErrNotReady)
 	}
+	c.data = domain.DataHistory{}
 	c.dataResets++
 	s.log(c, domain.LogRun, "data removed")
 	return nil
+}
+
+// RecordDataWriter は port.DataVersions を満たす。
+func (s *Runtime) RecordDataWriter(_ context.Context, name domain.ComponentName, w domain.DataWriter) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.get(name)
+	if err != nil {
+		return err
+	}
+	c.data = c.data.WithWriter(w)
+	return nil
+}
+
+// DataHistory は port.DataVersions を満たす。
+func (s *Runtime) DataHistory(_ context.Context, name domain.ComponentName) (domain.DataHistory, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.get(name)
+	if err != nil || !c.data.Present {
+		return domain.DataHistory{}, err
+	}
+	h := c.data
+	h.Writers = slices.Clone(h.Writers)
+	return h, nil
 }
 
 // BuiltFrom は、最後に成功したビルドのソースコードを返す。ビルドしていなければ false を返す。

@@ -1,0 +1,82 @@
+package usecasetest_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+// dataVersions は、Cluster に渡す port.DataVersions。err があれば、記録に失敗する。
+type dataVersions struct {
+	port.DataVersions
+	err error
+}
+
+func (d *dataVersions) RecordDataWriter(ctx context.Context, name domain.ComponentName, w domain.DataWriter) error {
+	if d.err != nil {
+		return d.err
+	}
+	return d.DataVersions.RecordDataWriter(ctx, name, w)
+}
+
+// expectWriters は、etcd のデータに書いたバージョンを、want（ソースの名前と参照先とコミット）と比べる。
+func (h *harness) expectWriters(ctx context.Context, want ...[3]string) {
+	h.t.Helper()
+	got, err := h.runtime.DataHistory(ctx, etcd)
+	if err != nil {
+		h.t.Fatalf("DataHistory: %v", err)
+	}
+	var writers [][3]string
+	for _, w := range got.Writers {
+		if !w.Time.Equal(statusTime) {
+			h.t.Errorf("writer %+v: got time %v, want %v", w, w.Time, statusTime)
+		}
+		writers = append(writers, [3]string{string(w.Source), w.Ref, w.Commit})
+	}
+	if !got.Present || got.Incomplete || !slices.Equal(writers, want) {
+		h.t.Errorf("data of etcd: got %+v, want complete data written by %q", got, want)
+	}
+}
+
+// etcd のデータには、etcd と、etcd に書く kube-apiserver のソースのバージョンが残る。前に書いたバージョンも残る。
+func TestStartRecordsTheVersionsThatWriteToTheData(t *testing.T) {
+	h := newHarness(t)
+	ctx := testContext(t)
+	etcd368, etcd369 := [3]string{"etcd", "v3.6.8", commitEtcd368}, [3]string{"etcd", "v3.6.9", commitEtcd369}
+	kube136, kube137 := [3]string{"kubernetes", "v1.36.0", commit136}, [3]string{"kubernetes", "v1.37.0", commit137}
+	for _, tt := range []struct {
+		ref  string
+		want [][3]string
+	}{
+		{"v1.36.0", [][3]string{etcd368, kube136}},
+		{"v1.37.0", [][3]string{etcd368, kube136, etcd369, kube137}},
+		{"v1.36.0", [][3]string{etcd369, kube137, etcd368, kube136}},
+	} {
+		if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: tt.ref}); err != nil {
+			t.Fatalf("Start %s: %v", tt.ref, err)
+		}
+		h.expectWriters(ctx, tt.want...)
+	}
+}
+
+// バージョンを残せないときは、起動し直さずに誤りを返す。前のプロセスは動いたまま、記録の対象に残る。
+func TestRebuildKeepsTheProcessWhenTheVersionCannotBeRecorded(t *testing.T) {
+	h := newHarness(t)
+	ctx := testContext(t)
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	before := h.cluster.Targets()
+	h.versions.err = errors.New("disk full")
+	if _, err := h.cluster.Rebuild(ctx, "kube-apiserver", domain.Settings{}); !errors.Is(err, h.versions.err) {
+		t.Errorf("Rebuild: got %v, want %v", err, h.versions.err)
+	}
+	if after := h.cluster.Targets(); !slices.Equal(after, before) {
+		t.Errorf("Targets: got %+v, want %+v", after, before)
+	}
+	h.expectAll(ctx, domain.StateRunning)
+}

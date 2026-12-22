@@ -73,6 +73,12 @@ const (
 	AgentServiceLogsProcedure = "/kaidoku.agent.v1.AgentService/Logs"
 	// AgentServiceResetDataProcedure is the fully-qualified name of the AgentService's ResetData RPC.
 	AgentServiceResetDataProcedure = "/kaidoku.agent.v1.AgentService/ResetData"
+	// AgentServiceRecordDataWriterProcedure is the fully-qualified name of the AgentService's
+	// RecordDataWriter RPC.
+	AgentServiceRecordDataWriterProcedure = "/kaidoku.agent.v1.AgentService/RecordDataWriter"
+	// AgentServiceDataHistoryProcedure is the fully-qualified name of the AgentService's DataHistory
+	// RPC.
+	AgentServiceDataHistoryProcedure = "/kaidoku.agent.v1.AgentService/DataHistory"
 	// AgentServiceAttachTraceProcedure is the fully-qualified name of the AgentService's AttachTrace
 	// RPC.
 	AgentServiceAttachTraceProcedure = "/kaidoku.agent.v1.AgentService/AttachTrace"
@@ -191,6 +197,11 @@ type AgentServiceClient interface {
 	Logs(context.Context, *connect.Request[v1.LogsRequest]) (*connect.ServerStreamForClient[v1.LogsResponse], error)
 	// ResetData は、コンポーネントのデータを初期化する。
 	ResetData(context.Context, *connect.Request[v1.ResetDataRequest]) (*connect.Response[v1.ResetDataResponse], error)
+	// RecordDataWriter は、これからコンポーネントのデータに書くソースのバージョンを残す。書くプロセスを起動する前に呼ぶ。
+	// データを持たないコンポーネントでは何もしない。
+	RecordDataWriter(context.Context, *connect.Request[v1.RecordDataWriterRequest]) (*connect.Response[v1.RecordDataWriterResponse], error)
+	// DataHistory は、コンポーネントのデータと、それに書いたバージョンを返す。
+	DataHistory(context.Context, *connect.Request[v1.DataHistoryRequest]) (*connect.Response[v1.DataHistoryResponse], error)
 	// AttachTrace は、プロセスに追跡を取り付け、その ID を返す。
 	AttachTrace(context.Context, *connect.Request[v1.AttachTraceRequest]) (*connect.Response[v1.AttachTraceResponse], error)
 	// SetProbes は、取り付けた追跡の観測する箇所を置き換える。
@@ -349,6 +360,18 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+AgentServiceResetDataProcedure,
 			connect.WithSchema(agentServiceMethods.ByName("ResetData")),
+			connect.WithClientOptions(opts...),
+		),
+		recordDataWriter: connect.NewClient[v1.RecordDataWriterRequest, v1.RecordDataWriterResponse](
+			httpClient,
+			baseURL+AgentServiceRecordDataWriterProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("RecordDataWriter")),
+			connect.WithClientOptions(opts...),
+		),
+		dataHistory: connect.NewClient[v1.DataHistoryRequest, v1.DataHistoryResponse](
+			httpClient,
+			baseURL+AgentServiceDataHistoryProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("DataHistory")),
 			connect.WithClientOptions(opts...),
 		),
 		attachTrace: connect.NewClient[v1.AttachTraceRequest, v1.AttachTraceResponse](
@@ -555,6 +578,8 @@ type agentServiceClient struct {
 	loadedSettings     *connect.Client[v1.LoadedSettingsRequest, v1.LoadedSettingsResponse]
 	logs               *connect.Client[v1.LogsRequest, v1.LogsResponse]
 	resetData          *connect.Client[v1.ResetDataRequest, v1.ResetDataResponse]
+	recordDataWriter   *connect.Client[v1.RecordDataWriterRequest, v1.RecordDataWriterResponse]
+	dataHistory        *connect.Client[v1.DataHistoryRequest, v1.DataHistoryResponse]
 	attachTrace        *connect.Client[v1.AttachTraceRequest, v1.AttachTraceResponse]
 	setProbes          *connect.Client[v1.SetProbesRequest, v1.SetProbesResponse]
 	traceEvents        *connect.Client[v1.TraceEventsRequest, v1.TraceEventsResponse]
@@ -651,6 +676,16 @@ func (c *agentServiceClient) Logs(ctx context.Context, req *connect.Request[v1.L
 // ResetData calls kaidoku.agent.v1.AgentService.ResetData.
 func (c *agentServiceClient) ResetData(ctx context.Context, req *connect.Request[v1.ResetDataRequest]) (*connect.Response[v1.ResetDataResponse], error) {
 	return c.resetData.CallUnary(ctx, req)
+}
+
+// RecordDataWriter calls kaidoku.agent.v1.AgentService.RecordDataWriter.
+func (c *agentServiceClient) RecordDataWriter(ctx context.Context, req *connect.Request[v1.RecordDataWriterRequest]) (*connect.Response[v1.RecordDataWriterResponse], error) {
+	return c.recordDataWriter.CallUnary(ctx, req)
+}
+
+// DataHistory calls kaidoku.agent.v1.AgentService.DataHistory.
+func (c *agentServiceClient) DataHistory(ctx context.Context, req *connect.Request[v1.DataHistoryRequest]) (*connect.Response[v1.DataHistoryResponse], error) {
+	return c.dataHistory.CallUnary(ctx, req)
 }
 
 // AttachTrace calls kaidoku.agent.v1.AgentService.AttachTrace.
@@ -839,6 +874,11 @@ type AgentServiceHandler interface {
 	Logs(context.Context, *connect.Request[v1.LogsRequest], *connect.ServerStream[v1.LogsResponse]) error
 	// ResetData は、コンポーネントのデータを初期化する。
 	ResetData(context.Context, *connect.Request[v1.ResetDataRequest]) (*connect.Response[v1.ResetDataResponse], error)
+	// RecordDataWriter は、これからコンポーネントのデータに書くソースのバージョンを残す。書くプロセスを起動する前に呼ぶ。
+	// データを持たないコンポーネントでは何もしない。
+	RecordDataWriter(context.Context, *connect.Request[v1.RecordDataWriterRequest]) (*connect.Response[v1.RecordDataWriterResponse], error)
+	// DataHistory は、コンポーネントのデータと、それに書いたバージョンを返す。
+	DataHistory(context.Context, *connect.Request[v1.DataHistoryRequest]) (*connect.Response[v1.DataHistoryResponse], error)
 	// AttachTrace は、プロセスに追跡を取り付け、その ID を返す。
 	AttachTrace(context.Context, *connect.Request[v1.AttachTraceRequest]) (*connect.Response[v1.AttachTraceResponse], error)
 	// SetProbes は、取り付けた追跡の観測する箇所を置き換える。
@@ -993,6 +1033,18 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		AgentServiceResetDataProcedure,
 		svc.ResetData,
 		connect.WithSchema(agentServiceMethods.ByName("ResetData")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceRecordDataWriterHandler := connect.NewUnaryHandler(
+		AgentServiceRecordDataWriterProcedure,
+		svc.RecordDataWriter,
+		connect.WithSchema(agentServiceMethods.ByName("RecordDataWriter")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceDataHistoryHandler := connect.NewUnaryHandler(
+		AgentServiceDataHistoryProcedure,
+		svc.DataHistory,
+		connect.WithSchema(agentServiceMethods.ByName("DataHistory")),
 		connect.WithHandlerOptions(opts...),
 	)
 	agentServiceAttachTraceHandler := connect.NewUnaryHandler(
@@ -1209,6 +1261,10 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceLogsHandler.ServeHTTP(w, r)
 		case AgentServiceResetDataProcedure:
 			agentServiceResetDataHandler.ServeHTTP(w, r)
+		case AgentServiceRecordDataWriterProcedure:
+			agentServiceRecordDataWriterHandler.ServeHTTP(w, r)
+		case AgentServiceDataHistoryProcedure:
+			agentServiceDataHistoryHandler.ServeHTTP(w, r)
 		case AgentServiceAttachTraceProcedure:
 			agentServiceAttachTraceHandler.ServeHTTP(w, r)
 		case AgentServiceSetProbesProcedure:
@@ -1330,6 +1386,14 @@ func (UnimplementedAgentServiceHandler) Logs(context.Context, *connect.Request[v
 
 func (UnimplementedAgentServiceHandler) ResetData(context.Context, *connect.Request[v1.ResetDataRequest]) (*connect.Response[v1.ResetDataResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.ResetData is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) RecordDataWriter(context.Context, *connect.Request[v1.RecordDataWriterRequest]) (*connect.Response[v1.RecordDataWriterResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.RecordDataWriter is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) DataHistory(context.Context, *connect.Request[v1.DataHistoryRequest]) (*connect.Response[v1.DataHistoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.DataHistory is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) AttachTrace(context.Context, *connect.Request[v1.AttachTraceRequest]) (*connect.Response[v1.AttachTraceResponse], error) {

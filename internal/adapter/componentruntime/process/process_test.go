@@ -260,6 +260,7 @@ func TestBuildRunnerContract(t *testing.T)       { contract.RunBuildRunner(t, ne
 func TestProcessSupervisorContract(t *testing.T) { contract.RunProcessSupervisor(t, newFixture) }
 func TestLogSourceContract(t *testing.T)         { contract.RunLogSource(t, newFixture) }
 func TestDataResetterContract(t *testing.T)      { contract.RunDataResetter(t, newFixture) }
+func TestDataVersionsContract(t *testing.T)      { contract.RunDataVersions(t, newFixture) }
 
 func testContext(t *testing.T) context.Context {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
