@@ -55,6 +55,10 @@
 // 404 でも 403 でもない最初の答えで決める（古いバージョンのコンポーネントに ReadyURL の口がないとき。
 // docs/decisions/0035-version-differences.md）。待つ上限は Config.ReadyTimeout。
 //
+// StartHeld は、プロセスを最初の命令の前で待たせて返し（hold パッケージ、docs/decisions/0037-hold-at-start.md）、Release が
+// 動かして準備の確認を待つ。Release を呼ばれなくても、Config.HoldLimit で動き出す。待たせられなければ、理由を実行の
+// ログに残して、待たせずに起動する。
+//
 // 子プロセスは自分のプロセスグループで動かす。Stop は、プロセスグループに SIGTERM を送り、Config.StopTimeout の
 // あいだに終わらなければ SIGKILL を送る。プロセスが自分で終わったときは、状態を domain.StateFailed にし、その変化に
 // 終了コード（domain.StateChange.Exit）を載せる。
@@ -118,6 +122,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process/hold"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/atomicfile"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -131,8 +136,11 @@ const (
 	DefaultReadyTimeout = 2 * time.Minute
 	// DefaultStopTimeout は、Config.StopTimeout の既定。
 	DefaultStopTimeout = 10 * time.Second
-	readyInterval      = 200 * time.Millisecond
-	readyRequestLimit  = 2 * time.Second
+	// DefaultHoldLimit は、Config.HoldLimit のデフォルト。Delve を初めて入れる時間（delve.Config.StartTimeout の 2 分）と、
+	// 大きいバイナリのデバッグ情報を読む時間より長くする。
+	DefaultHoldLimit  = 5 * time.Minute
+	readyInterval     = 200 * time.Millisecond
+	readyRequestLimit = 2 * time.Second
 	// waitDelay は、プロセスが終わったあと、出力のパイプを閉じるまで待つ長さ（exec.Cmd.WaitDelay）。
 	waitDelay = 2 * time.Second
 )
@@ -161,6 +169,8 @@ type Config struct {
 	// 0 なら既定の値を使う。
 	ReadyTimeout time.Duration
 	StopTimeout  time.Duration
+	// HoldLimit は、StartHeld で待たせたプロセスが、Release を呼ばれなくても動き出すまでの長さ。0 なら DefaultHoldLimit。
+	HoldLimit time.Duration
 	// Hosts は、ひな形の {{host:<コンポーネント>}} の値。ない名前は 127.0.0.1。
 	Hosts map[domain.ComponentName]string
 	// BindAddress は {{bind}} の値、AdvertiseAddress は {{advertise}} の値。空なら 127.0.0.1。
@@ -199,6 +209,10 @@ type component struct {
 
 // proc は起動したプロセス。stopping は Runtime.mu で守る。
 type proc struct {
+	// hold は、StartHeld で待たせたときの、動かす合図。待たせていなければ nil。
+	hold *hold.Hold
+	// ready は、準備ができたかを確かめる関数（readiness）。
+	ready    func(context.Context) bool
 	cmd      *exec.Cmd
 	pid      int
 	binary   string
@@ -234,6 +248,9 @@ func New(cfg Config) (*Runtime, error) {
 	}
 	if cfg.StopTimeout <= 0 {
 		cfg.StopTimeout = DefaultStopTimeout
+	}
+	if cfg.HoldLimit <= 0 {
+		cfg.HoldLimit = DefaultHoldLimit
 	}
 	if err := placeCertificates(filepath.Join(cfg.Dir, "certs"), cfg.PlacedCertificates); err != nil {
 		return nil, fmt.Errorf("process runtime: %w", err)
@@ -391,8 +408,44 @@ func (r *Runtime) Start(ctx context.Context, name domain.ComponentName) (domain.
 	return r.start(ctx, c)
 }
 
-// start は c.procMu を持った状態で呼ぶ。
+// StartHeld は port.ProcessSupervisor を満たす。待たせ方は hold パッケージ（docs/decisions/0037-hold-at-start.md）。
+func (r *Runtime) StartHeld(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	c, err := r.component(name)
+	if err != nil {
+		return domain.Process{}, err
+	}
+	c.procMu.Lock()
+	defer c.procMu.Unlock()
+	return r.create(ctx, c, true)
+}
+
+// Release は port.ProcessSupervisor を満たす。
+func (r *Runtime) Release(ctx context.Context, name domain.ComponentName) error {
+	c, err := r.component(name)
+	if err != nil {
+		return err
+	}
+	c.procMu.Lock()
+	defer c.procMu.Unlock()
+	return r.release(ctx, c)
+}
+
+// start は、待たせずに起動して、準備ができるまで待つ。c.procMu を持った状態で呼ぶ。
 func (r *Runtime) start(ctx context.Context, c *component) (domain.Process, error) {
+	p, err := r.create(ctx, c, false)
+	if err != nil {
+		return domain.Process{}, err
+	}
+	if err := r.release(ctx, c); err != nil {
+		return domain.Process{}, err
+	}
+	return p, nil
+}
+
+// create は、最後に成功したビルドのプロセスを起動して返し、状態を initializing にする。held なら最初の命令の前で
+// 待たせる。準備ができるまで待って状態を決めるのは release。もう起動していれば、そのプロセスを返す。
+// c.procMu を持った状態で呼ぶ。
+func (r *Runtime) create(ctx context.Context, c *component, held bool) (domain.Process, error) {
 	name := c.def.Name
 	r.mu.Lock()
 	if p := c.proc; p != nil {
@@ -425,8 +478,54 @@ func (r *Runtime) start(ctx context.Context, c *component) (domain.Process, erro
 	r.setState(c, domain.StateInitializing, "")
 	r.mu.Unlock()
 
-	p, err := r.launch(ctx, c, binary, args, settings, ready)
-	return r.settleStart(c, p, err)
+	p, err := r.spawn(c, binary, args, settings, ready, held)
+	if err != nil {
+		return domain.Process{}, r.settleStart(c, nil, err)
+	}
+	return processOf(name, p), nil
+}
+
+// release は、create で起動したプロセスを（待たせていれば）動かし、準備ができるまで待って、状態を running か failed に
+// する。待つあいだに失敗したら、プロセスを止める。もう準備ができていれば何もしない。c.procMu を持った状態で呼ぶ。
+func (r *Runtime) release(ctx context.Context, c *component) error {
+	name := c.def.Name
+	r.mu.Lock()
+	p, st := c.proc, c.state
+	r.mu.Unlock()
+	switch {
+	case p == nil:
+		return fmt.Errorf("process runtime: %q is not started (state %s): %w", name, st, domain.ErrNotReady)
+	case st == domain.StateRunning:
+		return nil
+	}
+	if p.hold != nil {
+		if err := p.hold.Release(); err != nil {
+			r.logRun(c, "started before the attachments were ready: "+err.Error())
+			if !errors.Is(err, hold.ErrNotHeld) {
+				// 合図を書けなかった。上限まで待たせず、起動の失敗にする。
+				return r.settleStart(c, p, r.abort(p, err))
+			}
+		}
+	}
+	if err := r.waitReady(ctx, p, p.ready); err != nil {
+		return r.settleStart(c, p, r.abort(p, err))
+	}
+	return r.settleStart(c, p, nil)
+}
+
+// abort は、起動の途中のプロセス p を止めて、理由 err をそのまま返す。
+func (r *Runtime) abort(p *proc, err error) error {
+	r.mu.Lock()
+	p.stopping = true
+	r.mu.Unlock()
+	r.terminate(context.Background(), p)
+	return err
+}
+
+func (r *Runtime) logRun(c *component, text string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.log(c, domain.LogRun, text)
 }
 
 // launchArgs は、起動の引数のひな形と証明書の求めを lookup で埋め、ビルドのときの設定値を引数の後ろに足す。
@@ -485,26 +584,9 @@ func (r *Runtime) readiness(def domain.ComponentDefinition) (func(context.Contex
 	return firstAnswering(probes), nil
 }
 
-// launch は、binary を起動して ready が通るまで待つ。待つあいだに失敗したら、起動したプロセスを止める。
-// 起動できなかったときの p は nil。
-func (r *Runtime) launch(ctx context.Context, c *component, binary string, args []string, settings domain.Settings, ready func(context.Context) bool) (*proc, error) {
-	p, err := r.spawn(c, binary, args, settings)
-	if err != nil {
-		return nil, err
-	}
-	if err := r.waitReady(ctx, p, ready); err != nil {
-		r.mu.Lock()
-		p.stopping = true
-		r.mu.Unlock()
-		r.terminate(context.Background(), p)
-		return p, err
-	}
-	return p, nil
-}
-
-// settleStart は、launch の結果から c の状態を running か failed にする。待つあいだにプロセスが終わっていたら
-// （c.proc が p でなくなっていたら）、失敗にする。
-func (r *Runtime) settleStart(c *component, p *proc, err error) (domain.Process, error) {
+// settleStart は、起動の結果 err から c の状態を running か failed にし、failed なら誤りを返す。待つあいだにプロセスが
+// 終わっていたら（c.proc が p でなくなっていたら）、失敗にする。起動できなかったときの p は nil。
+func (r *Runtime) settleStart(c *component, p *proc, err error) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err == nil && c.proc != p {
@@ -515,10 +597,10 @@ func (r *Runtime) settleStart(c *component, p *proc, err error) (domain.Process,
 			c.proc = nil
 		}
 		r.setState(c, domain.StateFailed, "start: "+err.Error())
-		return domain.Process{}, fmt.Errorf("process runtime: start %q: %w", c.def.Name, err)
+		return fmt.Errorf("process runtime: start %q: %w", c.def.Name, err)
 	}
 	r.setState(c, domain.StateRunning, "")
-	return processOf(c.def.Name, p), nil
+	return nil
 }
 
 // readyRoots は、https の ReadyURL を確かめる CA を返す。Config.Certificates が RootCAProvider を満たし、
@@ -553,34 +635,44 @@ func (r *Runtime) checkDependencies(c *component) error {
 	return nil
 }
 
-// spawn は、binary を自分のプロセスグループで起動し、終わるのを見張る goroutine を動かす。
-func (r *Runtime) spawn(c *component, binary string, args []string, settings domain.Settings) (*proc, error) {
+// spawn は、binary を自分のプロセスグループで起動し、終わるのを見張る goroutine を動かす。held なら最初の命令の前で
+// 待たせる。待たせられなければ、理由をログに残して、待たせずに起動する。
+func (r *Runtime) spawn(c *component, binary string, args []string, settings domain.Settings, ready func(context.Context) bool, held bool) (*proc, error) {
 	name := c.def.Name
 	if err := os.MkdirAll(r.dataDir(name), 0o700); err != nil {
 		return nil, err
 	}
 	stdout, stderr := r.newLineWriter(c, domain.LogRun), r.newLineWriter(c, domain.LogRun)
-	r.mu.Lock()
-	r.log(c, domain.LogRun, "$ "+strings.Join(append([]string{binary}, args...), " "))
-	r.mu.Unlock()
-	var cmd *exec.Cmd
-	var err error
-	// 書き終えた複製でも、別の goroutine の fork がまだ書き込みの fd を持っていると ETXTBSY になるので、少し待って試し直す。
-	for range 5 {
-		cmd = exec.Command(binary, args...)
+	r.logRun(c, "$ "+strings.Join(append([]string{binary}, args...), " "))
+	command := func() *exec.Cmd {
+		cmd := exec.Command(binary, args...)
 		cmd.Dir = r.componentDir(name)
 		cmd.Stdout, cmd.Stderr = stdout, stderr
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		cmd.WaitDelay = waitDelay
-		if err = cmd.Start(); !errors.Is(err, syscall.ETXTBSY) {
-			break
+		return cmd
+	}
+	p := &proc{binary: binary, loaded: settings, ready: ready, done: make(chan struct{})}
+	if held {
+		err := retryBusy(func() (err error) {
+			p.cmd = command()
+			p.hold, err = hold.Start(p.cmd, r.cfg.HoldLimit)
+			return err
+		})
+		if err != nil {
+			r.logRun(c, "start without waiting for the attachments: "+err.Error())
 		}
-		time.Sleep(50 * time.Millisecond)
 	}
-	if err != nil {
-		return nil, err
+	if p.hold == nil {
+		err := retryBusy(func() error {
+			p.cmd = command()
+			return p.cmd.Start()
+		})
+		if err != nil {
+			return nil, err
+		}
 	}
-	p := &proc{cmd: cmd, pid: cmd.Process.Pid, binary: binary, loaded: settings, done: make(chan struct{})}
+	p.pid = p.cmd.Process.Pid
 	r.mu.Lock()
 	c.proc = p
 	r.mu.Unlock()
@@ -588,9 +680,25 @@ func (r *Runtime) spawn(c *component, binary string, args []string, settings dom
 	return p, nil
 }
 
+// retryBusy は、start が ETXTBSY を返すあいだ、少し待って試し直す。書き終えた複製でも、別の goroutine の fork がまだ
+// 書き込みの fd を持っていると ETXTBSY になる。
+func retryBusy(start func() error) error {
+	var err error
+	for range 5 {
+		if err = start(); !errors.Is(err, syscall.ETXTBSY) {
+			return err
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return err
+}
+
 // wait は、プロセスが終わるまで待ち、残ったプロセスグループを止める。Stop を経ずに終わったら failed にする。
 func (r *Runtime) wait(c *component, p *proc, outputs ...*lineWriter) {
 	err := p.cmd.Wait()
+	if p.hold != nil {
+		_ = p.hold.Release() // もう終わっている。待たせるために開いたファイルを閉じるだけ
+	}
 	// グループの先頭が終わっても、子が残っていることがある。
 	_ = syscall.Kill(-p.pid, syscall.SIGKILL)
 	for _, w := range outputs {

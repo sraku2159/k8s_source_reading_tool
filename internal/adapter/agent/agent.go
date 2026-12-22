@@ -243,12 +243,25 @@ func (a *Agent) Start(ctx context.Context, name domain.ComponentName) (domain.Pr
 	return a.launch(ctx, name, port.ComponentRuntime.Start)
 }
 
+// StartHeld は port.ProcessSupervisor を満たす。返したプロセスには、Release の前から取り付けられる。
+func (a *Agent) StartHeld(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	return a.launch(ctx, name, port.ComponentRuntime.StartHeld)
+}
+
+// Release は port.ProcessSupervisor を満たす。
+func (a *Agent) Release(ctx context.Context, name domain.ComponentName) error {
+	if err := a.check(name); err != nil {
+		return err
+	}
+	return a.cfg.Runtime.Release(ctx, name)
+}
+
 // Restart は port.ProcessSupervisor を満たす。
 func (a *Agent) Restart(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
 	return a.launch(ctx, name, port.ComponentRuntime.Restart)
 }
 
-// launch は、Box に置いたコンポーネント name を f（port.ComponentRuntime の Start か Restart）で動かし、覚える。
+// launch は、Box に置いたコンポーネント name を f（port.ComponentRuntime の Start、StartHeld、Restart のどれか）で動かし、覚える。
 func (a *Agent) launch(ctx context.Context, name domain.ComponentName, f func(port.ComponentRuntime, context.Context, domain.ComponentName) (domain.Process, error)) (domain.Process, error) {
 	if err := a.check(name); err != nil {
 		return domain.Process{}, err

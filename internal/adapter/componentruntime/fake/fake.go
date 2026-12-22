@@ -48,7 +48,9 @@ type component struct {
 	// loaded は、動いているプロセスが起動時に読み込んだ設定値。
 	loaded domain.Settings
 	pid    int
-	logs   []domain.LogLine
+	// exitOnRelease なら、次に動かしたとき、準備の前に終わる（ExitOnNextRelease）。
+	exitOnRelease bool
+	logs          []domain.LogLine
 	// data は、保存したデータと、それに書いたバージョン。偽のコンポーネントは、起動するとデータを書いたことにする。
 	data domain.DataHistory
 	// dataResets は ResetData でデータを消した回数。
@@ -242,6 +244,21 @@ func (s *Runtime) Start(_ context.Context, name domain.ComponentName) (domain.Pr
 }
 
 func (s *Runtime) start(name domain.ComponentName) (domain.Process, error) {
+	p, err := s.startHeld(name)
+	if err != nil {
+		return domain.Process{}, err
+	}
+	return p, s.release(name)
+}
+
+// StartHeld は port.ProcessSupervisor を満たす。
+func (s *Runtime) StartHeld(_ context.Context, name domain.ComponentName) (domain.Process, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.startHeld(name)
+}
+
+func (s *Runtime) startHeld(name domain.ComponentName) (domain.Process, error) {
 	c, err := s.get(name)
 	if err != nil {
 		return domain.Process{}, err
@@ -249,7 +266,7 @@ func (s *Runtime) start(name domain.ComponentName) (domain.Process, error) {
 	if !c.built {
 		return domain.Process{}, fmt.Errorf("fake runtime: %q has no successful build: %w", name, domain.ErrNotReady)
 	}
-	if c.state == domain.StateRunning {
+	if c.pid != 0 {
 		return s.process(c), nil
 	}
 	// initializing を流す前に立てる（port.BuildRunner の LastBuild の doc）。
@@ -258,11 +275,54 @@ func (s *Runtime) start(name domain.ComponentName) (domain.Process, error) {
 	s.nextPID++
 	c.pid = s.nextPID
 	c.loaded = cloneSettings(c.settings)
+	return s.process(c), nil
+}
+
+// Release は port.ProcessSupervisor を満たす。ExitOnNextRelease を呼んであれば、プロセスが準備の前に終わったことにする。
+// 取り消された ctx では、エージェント越しの呼び出しと同じく、待たせたまま誤りを返す。
+func (s *Runtime) Release(ctx context.Context, name domain.ComponentName) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("fake runtime: release %q: %w", name, err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.release(name)
+}
+
+func (s *Runtime) release(name domain.ComponentName) error {
+	c, err := s.get(name)
+	if err != nil {
+		return err
+	}
+	switch {
+	case c.pid == 0:
+		return fmt.Errorf("fake runtime: %q is not started: %w", name, domain.ErrNotReady)
+	case c.state == domain.StateRunning:
+		return nil
+	}
 	c.data.Present = true
 	c.data.Incomplete = c.data.Incomplete || len(c.data.Writers) == 0
 	s.log(c, domain.LogRun, "started with "+formatFlags(c.loaded.Flags))
+	if c.exitOnRelease {
+		c.exitOnRelease = false
+		s.exit(c, 1)
+		return fmt.Errorf("fake runtime: start %q: exited before it became ready", name)
+	}
 	s.setState(c, domain.StateRunning, "")
-	return s.process(c), nil
+	return nil
+}
+
+// ExitOnNextRelease は、次の Release（Start と Restart の中のものも）で、name のプロセスが準備の前に終了コード1で
+// 終わるようにする。起動してすぐ終わるコンポーネントにあたる。知らない名前には domain.ErrNotFound を返す。
+func (s *Runtime) ExitOnNextRelease(name domain.ComponentName) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.get(name)
+	if err != nil {
+		return err
+	}
+	c.exitOnRelease = true
+	return nil
 }
 
 // LastBuild は port.BuildRunner を満たす。
@@ -292,7 +352,7 @@ func (s *Runtime) stop(name domain.ComponentName) error {
 	if err != nil {
 		return err
 	}
-	if c.state != domain.StateRunning {
+	if c.pid == 0 {
 		return nil
 	}
 	s.setState(c, domain.StateShuttingDown, "")
@@ -318,12 +378,17 @@ func (s *Runtime) Exit(name domain.ComponentName, code int, lines ...string) err
 	for _, line := range lines {
 		s.log(c, domain.LogRun, line)
 	}
+	s.exit(c, code)
+	return nil
+}
+
+// exit は、c のプロセスが終了コード code で自分で終わったことにする。s.mu を持った状態で呼ぶ。
+func (s *Runtime) exit(c *component, code int) {
 	reason := fmt.Sprintf("exited: exit status %d", code)
 	s.log(c, domain.LogRun, reason)
 	c.pid = 0
 	c.state = domain.StateFailed
 	s.publish(domain.StateChange{Component: c.spec.Name, State: c.state, Build: c.build, Time: time.Now(), Reason: reason, Exit: &domain.ProcessExit{Code: code}})
-	return nil
 }
 
 // Restart は port.ProcessSupervisor を満たす。
@@ -344,7 +409,7 @@ func (s *Runtime) ResetData(_ context.Context, name domain.ComponentName) error 
 	if err != nil {
 		return err
 	}
-	if c.state == domain.StateRunning {
+	if c.pid != 0 {
 		return fmt.Errorf("fake runtime: %q is running: %w", name, domain.ErrNotReady)
 	}
 	c.data = domain.DataHistory{}
