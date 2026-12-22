@@ -8,4 +8,5 @@ import (
 // ビルドの方法: Kubernetes の make（DBG=1）。定義の Builder の名前で選ぶ。
 func init() {
 	builders.Register(kubebuilder.Name, func(Env) (port.Builder, error) { return kubebuilder.Builder{}, nil })
+	registerBuildCandidates(kubebuilder.Name, kubebuilder.BuildCandidates)
 }

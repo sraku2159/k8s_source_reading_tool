@@ -167,7 +167,7 @@ func (d Definition) reading(tree fs.FS) (Reading, error) {
 	)
 	for i, c := range d.Readings {
 		for _, w := range c.When {
-			v, ok, err := d.fact(tree, w.Fact)
+			v, ok, err := d.Fact(tree, w.Fact)
 			switch {
 			case err != nil:
 				return Reading{}, fmt.Errorf("%s: %w", w.Fact, err)
@@ -187,8 +187,8 @@ func (d Definition) reading(tree fs.FS) (Reading, error) {
 	return Reading{}, fmt.Errorf("how to read the source: %s", sel.Reason())
 }
 
-// fact は、事実 key の値を tree から読む。なければ ok を false にする。
-func (d Definition) fact(tree fs.FS, key domain.FactKey) (value string, ok bool, err error) {
+// Fact は、読ませ方の候補の条件に書ける事実 key の値を、作業ツリー tree から読む。なければ ok を false にする。
+func (d Definition) Fact(tree fs.FS, key domain.FactKey) (value string, ok bool, err error) {
 	switch kind, subject := key.Split(); kind {
 	case factFile:
 		return readFile(tree, subject)
