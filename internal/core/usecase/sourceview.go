@@ -144,7 +144,7 @@ func NewSourceView(sources SourceLister, browser port.SourceBrowser, navigators 
 }
 
 // At は、sources のソースで開く SourceView を返す（トレースを取ったときのソースなど）。CodeNavigator は v と共有し、最後の
-// ビルドが指さない作業ツリーのものは、ほかの作業ツリーに問い合わせたときに閉じる。Close は v だけで呼ぶ。
+// ビルドも sources も指さない作業ツリーのものは、次の問い合わせで閉じる。Close は v だけで呼ぶ。
 func (v *SourceView) At(sources SourceLister) *SourceView {
 	at := *v
 	at.sources = sources
@@ -259,7 +259,7 @@ func (v *SourceView) Tokens(ctx context.Context, component domain.ComponentName,
 	if err != nil {
 		return nil, fmt.Errorf("source view: %s: %w", component, err)
 	}
-	e, release, err := v.pool.acquire(build.Dir)
+	e, release, err := v.pool.acquire(build.Dir, v.sources)
 	if err != nil {
 		return nil, err
 	}
@@ -405,7 +405,7 @@ func (v *SourceView) navigate(ctx context.Context, component domain.ComponentNam
 		return nil, fmt.Errorf("source view: %s: %w", component, err)
 	}
 	lines := editedLineMaps{browser: v.browser, src: build.Resolved, ver: ver}
-	e, release, err := v.pool.acquire(build.Dir)
+	e, release, err := v.pool.acquire(build.Dir, v.sources)
 	if err != nil {
 		return nil, err
 	}
@@ -546,14 +546,14 @@ func overridePlan(applied, next []string) (clear, pending []string) {
 
 // acquire は root の CodeNavigator の navigatorEntry を返す（なければ作る）。返した release を、問い合わせが
 // 終わったら1回呼ぶ。
-// ついでに、どのコンポーネントのソースも指さなくなった作業ツリーの CodeNavigator を map から外し、
+// ついでに、最後のビルドのソースも、いま読んでいる reading のソースも指さない作業ツリーの CodeNavigator を map から外し、
 // 使っている問い合わせがなければ閉じる。
-func (p *navigatorPool) acquire(root string) (*navigatorEntry, func(), error) {
+func (p *navigatorPool) acquire(root string, reading SourceLister) (*navigatorEntry, func(), error) {
 	if root == "" {
 		return nil, nil, fmt.Errorf("source view: the build has no source directory: %w", domain.ErrNotFound)
 	}
 	live := map[string]bool{}
-	for _, s := range p.builds.Sources() {
+	for _, s := range slices.Concat(p.builds.Sources(), reading.Sources()) {
 		live[s.Source.Build.Dir] = true
 	}
 	p.mu.Lock()

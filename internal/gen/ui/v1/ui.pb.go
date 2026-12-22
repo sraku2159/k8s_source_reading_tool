@@ -9059,9 +9059,10 @@ type TraceSource struct {
 	Ref           string `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
 	CurrentRef    string `protobuf:"bytes,3,opt,name=current_ref,json=currentRef,proto3" json:"current_ref,omitempty"`
 	CurrentCommit string `protobuf:"bytes,4,opt,name=current_commit,json=currentCommit,proto3" json:"current_commit,omitempty"`
-	// removed は、取り出したソースのファイルが消されていること。true でも中身は git の履歴から開けるが、定義、実装、呼び出し元、
-	// 語の種類は failed_precondition になる。
-	Removed bool `protobuf:"varint,5,opt,name=removed,proto3" json:"removed,omitempty"`
+	// navigation は、定義、実装、呼び出し元、語の種類に答えられない理由（usecase.NavigationBlock の値）。答えられるなら空。
+	// removed は取り出したソースのファイルが消されていること、work-tree は作業ツリーの中身が記録したときから変わっている
+	// かもしれないこと。空でなくても、中身は git の履歴から開ける。答えられない要求は failed_precondition になる。
+	Navigation string `protobuf:"bytes,5,opt,name=navigation,proto3" json:"navigation,omitempty"`
 	// edit は開いたソースに重ねた書き換えのバージョンの ID、current_edit は最後に成功したビルドに重ねたもの。重ねていなければ空。
 	Edit          string `protobuf:"bytes,6,opt,name=edit,proto3" json:"edit,omitempty"`
 	CurrentEdit   string `protobuf:"bytes,7,opt,name=current_edit,json=currentEdit,proto3" json:"current_edit,omitempty"`
@@ -9127,11 +9128,11 @@ func (x *TraceSource) GetCurrentCommit() string {
 	return ""
 }
 
-func (x *TraceSource) GetRemoved() bool {
+func (x *TraceSource) GetNavigation() string {
 	if x != nil {
-		return x.Removed
+		return x.Navigation
 	}
-	return false
+	return ""
 }
 
 func (x *TraceSource) GetEdit() string {
@@ -15267,14 +15268,16 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x06edited\x18\n" +
 	" \x01(\bR\x06edited\x12)\n" +
 	"\x10original_content\x18\v \x01(\tR\x0foriginalContent\x12=\n" +
-	"\ftrace_source\x18\f \x01(\v2\x1a.kaidoku.ui.v1.TraceSourceR\vtraceSource\"\xce\x01\n" +
+	"\ftrace_source\x18\f \x01(\v2\x1a.kaidoku.ui.v1.TraceSourceR\vtraceSource\"\xd4\x01\n" +
 	"\vTraceSource\x12\x14\n" +
 	"\x05match\x18\x01 \x01(\tR\x05match\x12\x10\n" +
 	"\x03ref\x18\x02 \x01(\tR\x03ref\x12\x1f\n" +
 	"\vcurrent_ref\x18\x03 \x01(\tR\n" +
 	"currentRef\x12%\n" +
-	"\x0ecurrent_commit\x18\x04 \x01(\tR\rcurrentCommit\x12\x18\n" +
-	"\aremoved\x18\x05 \x01(\bR\aremoved\x12\x12\n" +
+	"\x0ecurrent_commit\x18\x04 \x01(\tR\rcurrentCommit\x12\x1e\n" +
+	"\n" +
+	"navigation\x18\x05 \x01(\tR\n" +
+	"navigation\x12\x12\n" +
 	"\x04edit\x18\x06 \x01(\tR\x04edit\x12!\n" +
 	"\fcurrent_edit\x18\a \x01(\tR\vcurrentEdit\"P\n" +
 	"\x0eSourcePosition\x12\x12\n" +

@@ -53,8 +53,12 @@ var _ uiv1connect.SourceServiceHandler = sourceService{}
 var (
 	errNoSources       = fmt.Errorf("source browsing is not configured: %w", domain.ErrNotReady)
 	errNoTraceReadings = fmt.Errorf("reading the source of a trace is not configured: %w", domain.ErrNotReady)
-	errSourceRemoved   = fmt.Errorf("the files of the source of the trace were removed; start the cluster at that version to restore them: %w", domain.ErrNotReady)
 )
+
+// errNoNavigation は、CodeNavigator に聞けない理由 b の誤り。
+func errNoNavigation(b usecase.NavigationBlock) error {
+	return fmt.Errorf("definitions, references and colors are not available in the source of the trace (%s): %w", b, domain.ErrNotReady)
+}
 
 // reader は、要求に答える Sources と LineDetails を返す。traceID が空なら最後のビルドのソースで答えるもの（origin は nil）、
 // 空でなければトレースを記録したときのソースで答えるもの。
@@ -72,12 +76,12 @@ func (s sourceService) reader(ctx context.Context, traceID, component string) (S
 	return r.Sources, r.Lines, &r.Origin, nil
 }
 
-// navigator は、reader のうち、CodeNavigator への問い合わせに答える Sources を返す。取り出したソースが消されていて
+// navigator は、reader のうち、CodeNavigator への問い合わせに答える Sources を返す。トレースのソースで
 // 答えられなければ failed_precondition を返す。
 func (s sourceService) navigator(ctx context.Context, traceID, component string) (Sources, error) {
 	sources, _, origin, err := s.reader(ctx, traceID, component)
-	if err == nil && origin != nil && origin.Removed {
-		return nil, toConnectError(errSourceRemoved)
+	if err == nil && origin != nil && origin.Navigation != usecase.NavigationAvailable {
+		return nil, toConnectError(errNoNavigation(origin.Navigation))
 	}
 	return sources, err
 }
@@ -87,7 +91,7 @@ func traceSourceToProto(o *usecase.TraceOrigin) *uiv1.TraceSource {
 	if o == nil {
 		return nil
 	}
-	out := &uiv1.TraceSource{Match: string(o.Match), Ref: o.Source.Resolved.Spec.Ref, Edit: string(o.Source.Edit), Removed: o.Removed}
+	out := &uiv1.TraceSource{Match: string(o.Match), Ref: o.Source.Resolved.Spec.Ref, Edit: string(o.Source.Edit), Navigation: string(o.Navigation)}
 	if o.Current != nil {
 		out.CurrentRef, out.CurrentCommit, out.CurrentEdit = o.Current.Resolved.Spec.Ref, o.Current.Resolved.Commit, string(o.Current.Edit)
 	}

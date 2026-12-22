@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import type { SourceLink } from "../../gen/ui/v1/ui_pb";
 import { describeSourceError } from "./source";
-import { removedSourceNote, useSourceTrace } from "./sourceTrace";
+import { useSourceTrace } from "./sourceTrace";
 
 /** 選んだ識別子。line は行番号、column は識別子の頭の、行の頭からのバイトの位置（どちらも 1 から）。 */
 export interface SourceSelection {
@@ -29,22 +29,22 @@ export type Navigation =
 
 /**
  * component の path の中で選んだ識別子から、定義、実装、呼び出し元を探す。定義が1つだけなら、一覧を出さずに
- * onOpen でそのまま開く。reset で結果を消す。removed は、取り出したソースが消されていること（TraceSource.removed）で、
- * そのときは探さずに理由を出す。
+ * onOpen でそのまま開く。reset で結果を消す。blocked は、開いたソースで検索を使えない理由
+ * （whyNoNavigation）で、あれば探さずに理由を出す。
  */
 export function useSourceNavigation(
   component: string,
   path: string,
   onOpen: (link: SourceLink) => void,
-  removed = false,
+  blocked?: string,
 ) {
   const { sources } = useApi();
   const traceId = useSourceTrace();
   const [nav, setNav] = useState<Navigation>({ state: "idle" });
 
   const find = (kind: NavigationKind, sel: SourceSelection) => {
-    if (removed) {
-      setNav({ state: "failed", message: removedSourceNote });
+    if (blocked !== undefined) {
+      setNav({ state: "failed", message: blocked });
       return;
     }
     const position = { path, line: BigInt(sel.line), column: BigInt(sel.column) };

@@ -15,12 +15,26 @@ import (
 type SourceMatch string
 
 const (
-	// SourceSame は、コミットも書き換えも同じこと。
+	// SourceSame は、コミットも、書き換えも、作業ツリーのコミットしていない変更の有無も同じこと。
 	SourceSame SourceMatch = "same"
 	// SourceDifferent は、違うこと。最後のビルドがないときも含む。
 	SourceDifferent SourceMatch = "different"
 	// SourceUnknown は、トレースにこのコンポーネントのソースが残っていないので、最後のビルドのソースで開くこと。行がずれうる。
 	SourceUnknown SourceMatch = "unknown"
+)
+
+// NavigationBlock は、トレースのソースで、CodeNavigator への問い合わせ（定義、実装、呼び出し元、語の種類）に答えられない理由。
+// 答えられなくても、ファイルの中身は git の履歴から開ける。
+type NavigationBlock string
+
+const (
+	// NavigationAvailable は、答えられること。
+	NavigationAvailable NavigationBlock = ""
+	// NavigationRemoved は、取り出したソースのディレクトリがないこと（使っていないバージョンを消したときなど）。
+	NavigationRemoved NavigationBlock = "removed"
+	// NavigationWorkTree は、作業ツリーで記録したトレースで、最後のビルドがそのときと違うこと。CodeNavigator は作業ツリーの
+	// いまの中身を読むので、記録したコミットの中身と行が合わない。
+	NavigationWorkTree NavigationBlock = "work-tree"
 )
 
 // TraceOrigin は、トレースのステップをどのソースで開くか。
@@ -30,9 +44,8 @@ type TraceOrigin struct {
 	Source domain.BuildSource
 	// Current は、コンポーネントの最後に成功したビルドのソース。なければ nil。
 	Current *domain.BuildSource
-	// Removed は、Source のファイルを取り出したディレクトリがないこと（使っていないバージョンを消したときなど）。中身は git の履歴
-	// から開けるが、CodeNavigator への問い合わせ（定義、実装、呼び出し元、語の種類）には答えられない。
-	Removed bool
+	// Navigation は、CodeNavigator への問い合わせに答えられない理由。
+	Navigation NavigationBlock
 }
 
 // TraceReading は、トレースを記録したときのソースで答える SourceView と LineDetails。Close は呼ばない。
@@ -96,7 +109,7 @@ func (r *TraceReadings) At(ctx context.Context, id domain.TraceID, component dom
 	if err != nil {
 		return TraceReading{}, fmt.Errorf("trace readings: trace %s: %w", id, err)
 	}
-	at := oneSource{Component: component, Source: domain.PreparedSource{Build: origin.Source}}
+	at := r.sources(ctx, h, component, origin.Source)
 	return TraceReading{Origin: origin, Sources: r.cfg.Sources.At(at), Lines: r.cfg.Lines.At(at)}, nil
 }
 
@@ -131,20 +144,25 @@ func (r *TraceReadings) origin(ctx context.Context, h domain.TraceHeader, compon
 	case !ok && current == nil:
 		return TraceOrigin{}, fmt.Errorf("the source of %s was not recorded: %w", component, err)
 	case !ok:
-		return r.withRemoved(TraceOrigin{Match: SourceUnknown, Source: last, Current: current}), nil
+		return r.withNavigation(TraceOrigin{Match: SourceUnknown, Source: last, Current: current}), nil
 	case current != nil && sameBuild(last, src, h.Edits[component]):
-		return r.withRemoved(TraceOrigin{Match: SourceSame, Source: last, Current: current}), nil
+		return r.withNavigation(TraceOrigin{Match: SourceSame, Source: last, Current: current}), nil
 	}
 	prepared, err := r.cfg.Locator.PreparedAt(ctx, component, src)
 	if err != nil {
 		return TraceOrigin{}, err
 	}
 	prepared.Build.Edit = h.Edits[component]
-	return r.withRemoved(TraceOrigin{Match: SourceDifferent, Source: prepared.Build, Current: current}), nil
+	return r.withNavigation(TraceOrigin{Match: SourceDifferent, Source: prepared.Build, Current: current}), nil
 }
 
-func (r *TraceReadings) withRemoved(o TraceOrigin) TraceOrigin {
-	o.Removed = !r.cfg.DirExists(o.Source.Dir)
+func (r *TraceReadings) withNavigation(o TraceOrigin) TraceOrigin {
+	switch {
+	case o.Match == SourceDifferent && o.Source.Resolved.WorkTree != "":
+		o.Navigation = NavigationWorkTree
+	case !r.cfg.DirExists(o.Source.Dir):
+		o.Navigation = NavigationRemoved
+	}
 	return o
 }
 
@@ -163,10 +181,26 @@ func recordedSource(h domain.TraceHeader, component domain.ComponentName, curren
 // sameBuild は、build が、参照先 src に書き換え edit を重ねたビルドと同じソースかを返す。
 func sameBuild(build domain.BuildSource, src domain.ResolvedSource, edit domain.EditVersionID) bool {
 	return build.Resolved.Commit == src.Commit && build.Resolved.WorkTree == src.WorkTree &&
-		build.Resolved.Spec.Location == src.Spec.Location && build.Edit == edit
+		build.Resolved.Dirty == src.Dirty && build.Resolved.Spec.Location == src.Spec.Location && build.Edit == edit
 }
 
-// oneSource は、コンポーネント1つのソースだけを返す SourceLister。
-type oneSource ComponentSource
+// traceSources は、トレースを記録したときの、コンポーネントごとのソース。
+type traceSources []ComponentSource
 
-func (s oneSource) Sources() []ComponentSource { return []ComponentSource{ComponentSource(s)} }
+func (s traceSources) Sources() []ComponentSource { return s }
+
+// sources は、source で開く component と、見出し h に参照先が残っているほかのコンポーネントのソースを返す。ほかのコンポーネントを
+// 入れるのは、コンポーネントをまたいでステップを行き来するあいだ、CodeNavigator を閉じずに使い続けるため
+// （navigatorPool.acquire）。
+func (r *TraceReadings) sources(ctx context.Context, h domain.TraceHeader, component domain.ComponentName, source domain.BuildSource) traceSources {
+	out := traceSources{{Component: component, Source: domain.PreparedSource{Build: source}}}
+	for name := range h.Sources {
+		if name == component {
+			continue
+		}
+		if o, err := r.origin(ctx, h, name); err == nil {
+			out = append(out, ComponentSource{Component: name, Source: domain.PreparedSource{Build: o.Source}})
+		}
+	}
+	return out
+}

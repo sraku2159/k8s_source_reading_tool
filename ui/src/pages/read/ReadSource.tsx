@@ -11,7 +11,7 @@ import { outsideRepositoryNote } from "../source/source";
 import { SourceHeading } from "../source/SourceHeading";
 import { NavigationResult, SelectedIdentifier } from "../source/SourceNavigation";
 import { useSourcePage } from "../source/useSourcePage";
-import { whyNotEditable } from "../source/sourceTrace";
+import { whyNoNavigation, whyNotEditable } from "../source/sourceTrace";
 import { sourceTokensNote, useSourceTokens } from "../source/useSourceTokens";
 import { useSourceNavigation, type SourceSelection } from "../source/useSourceNavigation";
 import {
@@ -119,7 +119,8 @@ interface SourceBodyProps extends Omit<SourceAtProps, "location"> {
 function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBodyProps) {
   const target = Number(page.line);
   const [selection, setSelection] = useState<SourceSelection>();
-  const { nav, find, reset } = useSourceNavigation(component, page.path, onOpen, page.traceSource?.removed);
+  const blocked = whyNoNavigation(page);
+  const { nav, find, reset } = useSourceNavigation(component, page.path, onOpen, blocked);
   // 書き換えは真ん中だけでできる。取り消すときは、エディタを作り直して最後に残した中身に戻す。
   const canEdit = place === "center";
   const notEditable = canEdit ? whyNotEditable(component, page) : undefined;
@@ -134,7 +135,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
   const now = currentContent(session);
   const changes = useMemo(() => lineChanges(committed, now), [committed, now]);
   const summary = lineChangesSummary(changes);
-  const tokens = useSourceTokens(component, page.path, page.edit, page.traceSource?.removed);
+  const tokens = useSourceTokens(component, page.path, page.edit, blocked);
   const tokensNote = sourceTokensNote(tokens);
   // gopls は開いたときの中身で語を返すので、書き換えた中身や、版に残したあとの中身には渡さない。
   const shownTokens = tokens.state === "loaded" && session.shown === page.content ? tokens.spans : undefined;

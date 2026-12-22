@@ -1516,9 +1516,10 @@ message TraceSource {
   string ref = 2;
   string current_ref = 3;
   string current_commit = 4;
-  // removed は、取り出したソースのファイルが消されていること。true でも中身は git の履歴から開けるが、定義、実装、呼び出し元、
-  // 語の種類は failed_precondition になる。
-  bool removed = 5;
+  // navigation は、定義、実装、呼び出し元、語の種類に答えられない理由（usecase.NavigationBlock の値）。答えられるなら空。
+  // removed は取り出したソースのファイルが消されていること、work-tree は作業ツリーの中身が記録したときから変わっている
+  // かもしれないこと。空でなくても、中身は git の履歴から開ける。答えられない要求は failed_precondition になる。
+  string navigation = 5;
   // edit は開いたソースに重ねた書き換えのバージョンの ID、current_edit は最後に成功したビルドに重ねたもの。重ねていなければ空。
   string edit = 6;
   string current_edit = 7;

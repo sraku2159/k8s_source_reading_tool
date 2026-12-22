@@ -9,6 +9,7 @@ import { coloredTokens, spansByLine } from "./sourceTokens";
 import { Loading } from "../component/Loading";
 import { LineDetails } from "./LineDetails";
 import { SourceHeading } from "./SourceHeading";
+import { whyNoNavigation } from "./sourceTrace";
 import { NavigationResult, SelectedIdentifier } from "./SourceNavigation";
 import { useSourcePage } from "./useSourcePage";
 import { useSourceNavigation, type SourceSelection } from "./useSourceNavigation";
@@ -89,8 +90,9 @@ function SourceBody({
   const target = Number(page.line);
   const [range, setRange] = useState<LineRange>(() => rangeAround(target, lines.length));
   const [selection, setSelection] = useState<SourceSelection>();
-  const { nav, find, reset } = useSourceNavigation(component, page.path, onOpen, page.traceSource?.removed);
-  const tokens = useSourceTokens(component, page.path, page.edit, page.traceSource?.removed);
+  const blocked = whyNoNavigation(page);
+  const { nav, find, reset } = useSourceNavigation(component, page.path, onOpen, blocked);
+  const tokens = useSourceTokens(component, page.path, page.edit, blocked);
   const tokensNote = sourceTokensNote(tokens);
   const byLine = useMemo(() => spansByLine(tokens.state === "loaded" ? tokens.spans : []), [tokens]);
 

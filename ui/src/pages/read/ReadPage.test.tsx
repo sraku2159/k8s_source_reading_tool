@@ -138,13 +138,15 @@ describe("ReadPage", () => {
           line: 1n,
           content: "package deployment\n",
           commit: "0123456789abcdef",
-          traceSource: { match: "different", ref: "v1.36.0", removed: true },
+          traceSource: { match: "different", ref: "v1.36.0", navigation: "removed" },
         }),
         getSourceTokens,
       },
     });
     const center = await screen.findByRole("region", { name: "今のステップのソース" });
-    expect(await within(center).findByText(/v1\.36\.0 で起動し直すと、ソースを取り出し直して/)).toBeTruthy();
+    expect(
+      await within(center).findByText(/^定義、実装、呼び出し元の検索と、.*で起動し直すと、ソースを取り出し直して/),
+    ).toBeTruthy();
     expect(within(center).getByText(/変数や関数の色分けを出せません/)).toBeTruthy();
     expect(getSourceTokens).not.toHaveBeenCalled();
   });

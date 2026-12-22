@@ -14,11 +14,19 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
+const (
+	etcdCommit = "e7cde7cde7cde7cde7cde7cde7cde7cde7cde7cd"
+	etcdDir    = "/work/source/etcd/" + etcdCommit
+)
+
 // viewLocator は、参照先のコミットごとに決まったディレクトリを返す SourceLocator。
 type viewLocator struct{ *sourceList }
 
 func (viewLocator) PreparedAt(_ context.Context, _ domain.ComponentName, src domain.ResolvedSource) (domain.PreparedSource, error) {
-	dirs := map[string]string{viewCommitA: viewDirA, viewCommitB: viewDirB}
+	dirs := map[string]string{viewCommitA: viewDirA, viewCommitB: viewDirB, etcdCommit: etcdDir}
+	if src.WorkTree != "" {
+		dirs[src.Commit] = src.WorkTree
+	}
 	return domain.PreparedSource{Name: "kubernetes", Build: domain.BuildSource{Resolved: src, Dir: dirs[src.Commit]}}, nil
 }
 
@@ -107,7 +115,7 @@ func TestTraceReadingsOpenTheRecordedSource(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if r.Origin.Match != c.want || r.Origin.Source.Resolved.Commit != c.wantCommit || r.Origin.Removed != (c.removed != "") || (r.Origin.Current == nil) != (c.built == nil) {
+			if r.Origin.Match != c.want || r.Origin.Source.Resolved.Commit != c.wantCommit || (r.Origin.Navigation == usecase.NavigationRemoved) != (c.removed != "") || (r.Origin.Current == nil) != (c.built == nil) {
 				t.Errorf("origin = %+v, want %s at %s", r.Origin, c.want, c.wantCommit)
 			}
 			page, err := r.Sources.Open(t.Context(), usecase.SourceRequest{Component: apiserver, File: viewMainFile, Line: 4})
@@ -121,14 +129,76 @@ func TestTraceReadingsOpenTheRecordedSource(t *testing.T) {
 	}
 }
 
-// TestTraceReadingsNavigateInTheRecordedSource は、定義をトレースのコミットの作業ツリーで探し、続けて問い合わせても
+// TestTraceReadingsWithEditsAndWorkTrees は、コミットが同じでも、書き換えたバージョンや作業ツリーの変更が違えば違うソースとみなし、
+// トレースのもので開くことを確かめる。作業ツリーはいまの中身が記録したときと違うので、CodeNavigator に聞けない。
+func TestTraceReadingsWithEditsAndWorkTrees(t *testing.T) {
+	const apiserver = domain.ComponentName("kube-apiserver")
+	const tree = "/src/k8s"
+	workTree := func(commit string, dirty bool) domain.ResolvedSource {
+		r := resolvedAt(commit, "")
+		r.WorkTree, r.Dirty = tree, dirty
+		return r
+	}
+	built := func(src domain.ResolvedSource, dir string, edit domain.EditVersionID) usecase.ComponentSource {
+		return usecase.ComponentSource{Component: apiserver, Source: domain.PreparedSource{Build: domain.BuildSource{Resolved: src, Dir: dir, Edit: edit}}}
+	}
+	a := resolvedAt(viewCommitA, "v1.0.0")
+	cases := []struct {
+		name       string
+		recorded   domain.ResolvedSource
+		edit       domain.EditVersionID
+		built      usecase.ComponentSource
+		match      usecase.SourceMatch
+		navigation usecase.NavigationBlock
+	}{
+		{"same edits", a, "e1", built(a, viewDirA, "e1"), usecase.SourceSame, ""},
+		{"edited after the trace", a, "", built(a, viewDirA, "e1"), usecase.SourceDifferent, ""},
+		{"the trace has edits", a, "e1", built(a, viewDirA, ""), usecase.SourceDifferent, ""},
+		{"same working tree", workTree(viewCommitA, false), "", built(workTree(viewCommitA, false), tree, ""), usecase.SourceSame, ""},
+		{"working tree at another commit", workTree(viewCommitA, false), "", built(workTree(viewCommitB, false), tree, ""), usecase.SourceDifferent, usecase.NavigationWorkTree},
+		{"changes were committed or dropped", workTree(viewCommitA, true), "", built(workTree(viewCommitA, false), tree, ""), usecase.SourceDifferent, usecase.NavigationWorkTree},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newTraceReadingsHarness(t)
+			h.sources.set(c.built)
+			header := domain.TraceHeader{Sources: map[domain.ComponentName]domain.ResolvedSource{apiserver: c.recorded}}
+			if c.edit != "" {
+				header.Edits = map[domain.ComponentName]domain.EditVersionID{apiserver: c.edit}
+			}
+			r, err := h.readings.At(t.Context(), h.trace(t, header), apiserver)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if o := r.Origin; o.Match != c.match || o.Navigation != c.navigation || o.Source.Edit != c.edit {
+				t.Errorf("origin = %+v, want %s with edit %q and navigation %q", o, c.match, c.edit, c.navigation)
+			}
+			page, err := r.Sources.Open(t.Context(), usecase.SourceRequest{Component: apiserver, File: viewMainFile, Line: 1})
+			if err != nil || page.Commit != c.recorded.Commit || page.Dirty != c.recorded.Dirty || page.Edit != c.edit {
+				t.Errorf("Open = %+v, %v, want the source of the trace", page, err)
+			}
+		})
+	}
+}
+
+// TestTraceReadingsNavigateInTheRecordedSource は、定義をトレースのコミットの作業ツリーで探し、コンポーネントを行き来しても
 // CodeNavigator を作り直さず、トレースを読み直さないことを確かめる。
 func TestTraceReadingsNavigateInTheRecordedSource(t *testing.T) {
 	const apiserver = domain.ComponentName("kube-apiserver")
 	h := newTraceReadingsHarness(t)
 	h.sources.set(builtFrom(apiserver, viewCommitB, viewDirB, false))
-	id := h.trace(t, domain.TraceHeader{Sources: map[domain.ComponentName]domain.ResolvedSource{apiserver: resolvedAt(viewCommitA, "v1.0.0")}})
+	id := h.trace(t, domain.TraceHeader{Sources: map[domain.ComponentName]domain.ResolvedSource{
+		apiserver: resolvedAt(viewCommitA, "v1.0.0"),
+		"etcd":    resolvedAt(etcdCommit, "v3.6.8"),
+	}})
 	for range 3 {
+		etcd, err := h.readings.At(t.Context(), id, "etcd")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := etcd.Sources.Definition(t.Context(), "etcd", h.callSite); err != nil {
+			t.Fatal(err)
+		}
 		r, err := h.readings.At(t.Context(), id, apiserver)
 		if err != nil {
 			t.Fatal(err)
@@ -139,8 +209,15 @@ func TestTraceReadingsNavigateInTheRecordedSource(t *testing.T) {
 		}
 	}
 	made := h.factory.navigators()
-	if len(made) != 1 || made[0].root != viewDirA || made[0].closes != 0 {
-		t.Errorf("navigators = %+v, want one open at %s", made, viewDirA)
+	if len(made) != 2 || made[0].root != etcdDir || made[1].root != viewDirA || made[0].closes+made[1].closes != 0 {
+		t.Errorf("navigators = %+v, want one open at %s and one at %s", made, etcdDir, viewDirA)
+	}
+	// 最後のビルドのソースを読むと、トレースのものは閉じる。
+	if _, err := h.view.Definition(t.Context(), apiserver, h.callSite); err != nil {
+		t.Fatal(err)
+	}
+	if made[0].closes != 1 || made[1].closes != 1 {
+		t.Errorf("closed %d and %d times, want once each", made[0].closes, made[1].closes)
 	}
 	if h.traces.gets != 1 {
 		t.Errorf("read the trace %d times, want once", h.traces.gets)

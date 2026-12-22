@@ -52,12 +52,12 @@ func TestSourceOfTrace(t *testing.T) {
 		t.Fatal(err)
 	}
 	current := domain.BuildSource{Resolved: domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v1.34.0"}, Commit: "c34"}, Edit: "e2"}
-	for _, removed := range []bool{false, true} {
+	for _, block := range []usecase.NavigationBlock{usecase.NavigationAvailable, usecase.NavigationRemoved} {
 		stub, stubLines := &stubSources{}, &stubLineDetails{}
 		client := newFixtureWith(t, nil, func(c *httpapi.Config) {
 			c.Sources, c.LineDetails = stub, stubLines
 			c.TraceReadings = stubReadings{usecase.TraceReading{
-				Origin:  usecase.TraceOrigin{Match: usecase.SourceDifferent, Source: build, Current: &current, Removed: removed},
+				Origin:  usecase.TraceOrigin{Match: usecase.SourceDifferent, Source: build, Current: &current, Navigation: block},
 				Sources: view, Lines: lines,
 			}}
 		}).sourceClient()
@@ -67,21 +67,21 @@ func TestSourceOfTrace(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := &uiv1.TraceSource{Match: "different", Ref: "v1.36.0", CurrentRef: "v1.34.0", CurrentCommit: "c34", CurrentEdit: "e2", Removed: removed}
+		want := &uiv1.TraceSource{Match: "different", Ref: "v1.36.0", CurrentRef: "v1.34.0", CurrentCommit: "c34", CurrentEdit: "e2", Navigation: string(block)}
 		if res.Msg.GetContent() != "package main\n" || res.Msg.GetCommit() != commit || !proto.Equal(res.Msg.GetTraceSource(), want) {
 			t.Errorf("OpenSource = %v, want the file at %s with %v", res.Msg, commit, want)
 		}
 		wantCode := connect.Code(0)
-		if removed {
+		if block != usecase.NavigationAvailable {
 			wantCode = connect.CodeFailedPrecondition
 		}
 		_, err = client.FindDefinition(ctx, connect.NewRequest(&uiv1.FindDefinitionRequest{Component: component, Position: &uiv1.SourcePosition{Path: "main.go", Line: 1, Column: 1}, TraceId: "t1"}))
 		if got := codeOf(err); got != wantCode {
-			t.Errorf("FindDefinition with removed=%v: %v, want code %v", removed, err, wantCode)
+			t.Errorf("FindDefinition with block %q: %v, want code %v", block, err, wantCode)
 		}
 		_, err = client.GetSourceTokens(ctx, connect.NewRequest(&uiv1.GetSourceTokensRequest{Component: component, Path: "main.go", TraceId: "t1"}))
 		if got := codeOf(err); got != wantCode {
-			t.Errorf("GetSourceTokens with removed=%v: %v, want code %v", removed, err, wantCode)
+			t.Errorf("GetSourceTokens with block %q: %v, want code %v", block, err, wantCode)
 		}
 		if _, err := client.GetLineFeatureGates(ctx, connect.NewRequest(&uiv1.GetLineFeatureGatesRequest{Component: component, Path: "main.go", Line: 1, TraceId: "t1"})); err != nil {
 			t.Errorf("GetLineFeatureGates: %v", err)

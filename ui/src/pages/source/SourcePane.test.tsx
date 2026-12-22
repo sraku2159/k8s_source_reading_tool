@@ -126,12 +126,12 @@ describe("SourcePane", () => {
         path: req.file,
         line: req.line,
         content: syncGo,
-        traceSource: { match: "different", ref: "v1.36.0", removed: true },
+        traceSource: { match: "different", ref: "v1.36.0", navigation: "removed" },
       }),
     });
     show(removed.service, file, 5, "t1");
     await goToDefinition();
-    expect(await screen.findByText(/^このバージョンの取り出したソースが消されているので、使えません/)).toBeTruthy();
+    expect(await screen.findByText(/^取り出したソースが消されているので、使えません/)).toBeTruthy();
     expect(removed.definitions).toEqual([]);
   });
 
@@ -146,7 +146,7 @@ describe("SourcePane", () => {
       5,
       "t1",
     );
-    expect((await screen.findByRole("alert")).textContent).toContain("トレースを記録したときのソースを探しました。");
+    expect((await screen.findByRole("alert")).textContent).toContain("記録したときのソースの中を探しました");
   });
 
   it("copies the permalink, and says so when the clipboard cannot be used", async () => {
