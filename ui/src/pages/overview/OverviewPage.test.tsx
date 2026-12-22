@@ -374,6 +374,23 @@ describe("OverviewPage cluster controls", () => {
     expect(startCluster.mock.calls[0]?.[0].pins).toEqual({});
   });
 
+  it("records the start when it is chosen, and says so when another trace is being recorded", async () => {
+    const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
+    open({ startCluster });
+    const button = await screen.findByRole("button", { name: "クラスタを起動" });
+    const enabled = () => vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
+    await enabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "起動を最初から記録する" }));
+    startCluster.mockImplementation(() => {
+      throw new ConnectError("trace t1 is being recorded", Code.AlreadyExists);
+    });
+    fireEvent.click(button);
+    expect((await screen.findByRole("alert")).textContent).toContain("別のトレースを記録しています");
+    expect(startCluster.mock.calls.map(([req]) => req.record)).toEqual([false, true]);
+  });
+
   it("says another operation is running when the API aborts", async () => {
     open({
       stopCluster: () => {
@@ -418,5 +435,19 @@ describe("OverviewPage cluster controls", () => {
     act(() => feed.push("cluster-progress", { step: "start", status: "succeeded" }));
     await vi.waitFor(() => expect(screen.getByLabelText("手順").textContent).toBe("start: 完了"));
     expect(screen.queryByLabelText("手順の失敗")).toBeNull();
+  });
+
+  it("keeps the components that were not recorded next to the step, until the next operation", async () => {
+    const { feed } = open();
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    act(() => feed.push("cluster-progress", { step: "start", target: "etcd", status: "started" }));
+    act(() => feed.push("cluster-progress", { step: "record", target: "etcd", status: "failed", error: "no tracefs" }));
+    const alert = await screen.findByRole("alert", { name: "起動を記録できませんでした" });
+    expect(alert.textContent).toContain("etcd: no tracefs");
+    expect(screen.getByLabelText("手順").textContent).toBe("start（etcd）: 実行中");
+    act(() => feed.push("cluster-progress", { step: "record", status: "failed", error: "no probes" }));
+    await vi.waitFor(() => expect(alert.textContent).toContain("すべてのコンポーネント: no probes"));
+    fireEvent.click(screen.getByRole("button", { name: "クラスタを停止" }));
+    await vi.waitFor(() => expect(screen.queryByRole("alert", { name: "起動を記録できませんでした" })).toBeNull());
   });
 });

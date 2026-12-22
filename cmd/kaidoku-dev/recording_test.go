@@ -158,3 +158,19 @@ func TestTraceHeader(t *testing.T) {
 		})
 	}
 }
+
+// 起動の記録の対象は、まだ動いていないものも含めて、起動するすべてのコンポーネントにする。
+func TestStartTargets(t *testing.T) {
+	kube := domain.ResolvedSource{Spec: domain.SourceSpec{Location: "kubernetes", Ref: "v1.36.0"}, Commit: "k"}
+	source := func(c domain.ComponentName, edit domain.EditVersionID) usecase.ComponentSource {
+		return usecase.ComponentSource{Component: c, Source: domain.PreparedSource{Build: domain.BuildSource{Resolved: kube, Edit: edit}}}
+	}
+	got := startTargets([]usecase.ComponentSource{source("kube-apiserver", ""), source("kube-scheduler", "e1")})
+	want := []usecase.Target{
+		{Process: domain.Process{Component: "kube-apiserver"}, Source: kube},
+		{Process: domain.Process{Component: "kube-scheduler"}, Source: kube, Edit: "e1"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("targets = %+v, want %+v", got, want)
+	}
+}

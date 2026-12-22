@@ -21,7 +21,10 @@ func (fixedRecording) Start(context.Context, domain.SubmittedObject) (domain.Tra
 	return "", nil
 }
 func (fixedRecording) Stop(context.Context) (domain.TraceID, error) { return "", nil }
-func (r fixedRecording) Current() (domain.TraceID, bool)            { return domain.TraceID(r), true }
+func (fixedRecording) RecordStart(ctx context.Context, run func(context.Context) error) error {
+	return run(ctx)
+}
+func (r fixedRecording) Current() (domain.TraceID, bool) { return domain.TraceID(r), true }
 
 // スナップショットを取る実装がなければ組み立てず、あれば取ったものが目録に並ぶ。記録があるときだけトレースに印を足す。
 func TestNewSnapshots(t *testing.T) {

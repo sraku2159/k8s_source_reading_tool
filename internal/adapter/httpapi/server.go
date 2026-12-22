@@ -313,11 +313,21 @@ func (s *Server) checkBuilt(ctx context.Context, name domain.ComponentName) erro
 // StartCluster は uiv1connect.ClusterServiceHandler を満たす。
 func (s *Server) StartCluster(_ context.Context, req *connect.Request[uiv1.StartClusterRequest]) (*connect.Response[uiv1.StartClusterResponse], error) {
 	pins := pinsFromProto(req.Msg.GetPins())
-	err := s.accept("start", func(ctx context.Context) error {
+	start := func(ctx context.Context) error {
 		_, err := s.cfg.Cluster.Start(ctx, pins)
 		return err
-	})
-	if err != nil {
+	}
+	if req.Msg.GetRecord() {
+		if s.cfg.Recording == nil {
+			return nil, toConnectError(errNoRecording)
+		}
+		if id, ok := s.cfg.Recording.Current(); ok {
+			return nil, toConnectError(fmt.Errorf("trace %s is being recorded: %w", id, domain.ErrAlreadyExists))
+		}
+		run := start
+		start = func(ctx context.Context) error { return s.cfg.Recording.RecordStart(ctx, run) }
+	}
+	if err := s.accept("start", start); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&uiv1.StartClusterResponse{}), nil

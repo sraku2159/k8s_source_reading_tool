@@ -266,6 +266,13 @@ func (rec *Recording) ID() domain.TraceID { return rec.id }
 // スナップショットは Start のときのプロセスにだけ取り付ける（記録の途中の Attach では取り付けない）。
 // ctx は準備のあいだだけ使う。記録は Stop を呼ぶまで続ける（ステップの保存には ctx の値だけを引き継ぐ）。
 func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets []Target) (*Recording, error) {
+	return r.start(ctx, header, targets, targets)
+}
+
+// start は Start の中身。all は、記録のあいだに取り付けるすべてのコンポーネント（targets を含む。Tracing.RecordStart）。
+// 接続の観測をすべてに取り付け、置けなかった定義をすべての分だけ見出しに書く。接続の観測はプロセスではなくコンテナの
+// ネットワークを見るので、まだ起動していないコンポーネントを含めてよい。
+func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets, all []Target) (*Recording, error) {
 	kinds := map[probeRef]string{}
 	type plan struct {
 		target Target
@@ -314,7 +321,7 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 			return fail(fmt.Errorf("set probes for %s: %w", p.target.Process.Component, err))
 		}
 	}
-	components := componentsOf(targets)
+	components := componentsOf(all)
 	for _, c := range components {
 		s, err := r.attachNet(ctx, c)
 		if err != nil {
@@ -324,7 +331,7 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 			nets = append(nets, s)
 		}
 	}
-	header.Unplaced = r.unplacedFor(ctx, targets)
+	header.Unplaced = r.unplacedFor(ctx, all)
 	id, err := r.store.Create(ctx, header)
 	if err != nil {
 		return fail(fmt.Errorf("create trace: %w", err))

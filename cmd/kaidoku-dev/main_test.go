@@ -63,12 +63,18 @@ func useFakes() map[string]string {
 
 func startApp(t *testing.T, use map[string]string) string {
 	t.Helper()
+	return startAppWith(t, options{workDir: t.TempDir(), use: use})
+}
+
+// startAppWith は、opts で組み立てて動かし、UI と API の URL を返す。
+func startAppWith(t *testing.T, opts options) string {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	ln, err := listenLoopback("127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newApp(ctx, options{workDir: t.TempDir(), use: use}, ln, slog.New(slog.NewTextHandler(testWriter{t}, nil)))
+	a, err := newApp(ctx, opts, ln, slog.New(slog.NewTextHandler(testWriter{t}, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -36,6 +36,7 @@ x86_64、20 回ずつ。
 - 位置独立の実行ファイル（`-buildmode=pie`）と、動的リンクの実行ファイルでも待たせられた。`hold` パッケージの `TestHoldsOtherKindsOfExecutables` で確かめている（`results/tests-amd64.txt`）。確かめたのは x86_64 だけ（arm64 の仮想マシンには `go` コマンドがなく、飛ばした）。
 - 合図を送らなくても、眠った回数が上限に達すると動き出し、最後まで正しく動いた（`TestRunsAfterTheLimit`、`TestReleaseAfterTheLimitWhileRunning`。`results/tests-amd64.txt`、`results/arm64-qemu.txt`）。
 - Delve が対象を止めているあいだは、待つ命令も進まない。取り付けの途中で、取り付けた側だけを強制終了すると、dlv が残り、対象は上限を過ぎても止まったままだった（レビューで再現。results/ に記録なし）。
+- 道具につなげて、クラスタの起動を最初から記録しても、20 回中 20 回間に合った（`results/record-start-amd64.txt`、x86_64）。main の始めのブレークポイントで止まり、続きを実行して終了コード3で終わるまでの関数がトレースに残った。`cmd/kaidoku-dev` の `TestRecordStartOfComponentThatExitsAtOnce` で、本物の子プロセス、eBPF、Delve を画面と同じ API から動かして確かめた。Kubernetes のコンポーネントではなく、小さなプログラムで確かめている。
 
 ## 試していないほかの方法
 
