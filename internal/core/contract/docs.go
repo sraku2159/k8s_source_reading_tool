@@ -12,6 +12,8 @@ import (
 // DocsSourceFixture は DocsSource の契約テストの入力。
 type DocsSourceFixture struct {
 	Source port.DocsSource
+	// Format は、Source がブランチを探すのに使う読み方。
+	Format domain.DocsFormat
 	// Version は、docs を取れるバージョン。
 	Version domain.KubeVersion
 }
@@ -22,7 +24,7 @@ func RunDocsSource(t *testing.T, newFixture func(t *testing.T) DocsSourceFixture
 		f := newFixture(t)
 		docs, err := f.Source.Docs(testContext(t), f.Version)
 		must(t, err, "Docs")
-		if err := checkDocs(docs, f.Version); err != nil {
+		if err := checkDocs(docs, f.Version, f.Format.BranchesFor(f.Version)); err != nil {
 			t.Error(err)
 		}
 	})
@@ -46,12 +48,12 @@ func RunDocsSource(t *testing.T, newFixture func(t *testing.T) DocsSourceFixture
 	})
 }
 
-func checkDocs(docs domain.Docs, want domain.KubeVersion) error {
+func checkDocs(docs domain.Docs, want domain.KubeVersion, branches []string) error {
 	if docs.Version != want {
 		return fmt.Errorf("Docs(%s).Version = %s", want, docs.Version)
 	}
-	if !slices.Contains(domain.DocsBranches(want), docs.Branch) {
-		return fmt.Errorf("Docs(%s).Branch = %q, want one of %q", want, docs.Branch, domain.DocsBranches(want))
+	if !slices.Contains(branches, docs.Branch) {
+		return fmt.Errorf("Docs(%s).Branch = %q, want one of %q", want, docs.Branch, branches)
 	}
 	if docs.Commit == "" {
 		return fmt.Errorf("Docs(%s).Commit is empty", want)

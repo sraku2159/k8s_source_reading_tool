@@ -1,8 +1,9 @@
-package domain_test
+package docsformat_test
 
 import (
 	"testing"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docsformat"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -15,9 +16,10 @@ func testSite() domain.DocSite {
 			{Path: "content/en/docs/concepts/overview/working-with-objects/names.md"},
 		},
 		Examples: []domain.DocFile{{Path: "content/en/examples/pods/simple-pod.yaml", Content: []byte("kind: Pod\n")}},
-	})
+	}, docsformat.Builtin())
 }
 
+// 組み込みの読み方（docs.yaml）で、ページの本文を直した結果を確かめる。
 func TestDocMarkdown(t *testing.T) {
 	const pods = "content/en/docs/concepts/workloads/pods/_index.md"
 	for _, tc := range []struct {

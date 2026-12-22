@@ -11,8 +11,8 @@
 //   - 定義の位置（Definition）は、キーの識別子を定義した const の識別子の位置。const が見つからなければ、表の項目の
 //     キーの位置。
 //
-// どのファイルを読むかは、参照先のレイアウト（Layout）で決める。参照先がどのレイアウトかは、Marker のファイルが
-// あるかで判定する。1つの参照先からビルドするコンポーネントは同じ feature gate の定義を共有するので
+// どのファイルを読むかは、置き場所の定義（Layout、組み込みは layouts.yaml）で決める。参照先がどの置き場所かは、定義の条件
+// （参照先にファイルがあるか）で選ぶ（docs/decisions/0036-dynamic-capabilities.md）。1つの参照先からビルドするコンポーネントは同じ feature gate の定義を共有するので
 // （Kubernetes の各コンポーネントは pkg/features を読み込む）、List はコンポーネントによらず、参照先で定義された
 // feature gate をすべて返す。
 package source
@@ -39,43 +39,13 @@ type FileReader interface {
 	ReadFile(ctx context.Context, src domain.ResolvedSource, path string) ([]byte, error)
 }
 
-// Layout は、1種類の参照先（リポジトリ）で feature gate を定義したファイルの置き場所。
-type Layout struct {
-	// Marker は、参照先がこのレイアウトかを判定するファイル。Files にも含める。
-	Marker string
-	// Files は、feature gate の定義を読むファイル。前にあるファイルの定義を優先する。ない版のあるファイルは飛ばす。
-	Files []string
-}
-
-// Kubernetes は kubernetes/kubernetes のレイアウト。kube-apiserver の --feature-gates に並ぶ定義を持つファイル。
-var Kubernetes = Layout{
-	Marker: "pkg/features/kube_features.go",
-	Files: []string{
-		"pkg/features/kube_features.go",
-		"staging/src/k8s.io/apiserver/pkg/features/kube_features.go",
-		"staging/src/k8s.io/apiextensions-apiserver/pkg/features/kube_features.go",
-		"staging/src/k8s.io/client-go/features/known_features.go",
-		"staging/src/k8s.io/component-base/logs/api/v1/kube_features.go",
-		"staging/src/k8s.io/component-base/metrics/features/kube_features.go",
-		"staging/src/k8s.io/component-base/zpages/features/kube_features.go",
-		"staging/src/k8s.io/controller-manager/pkg/features/kube_features.go",
-	},
-}
-
-// Etcd は etcd-io/etcd のレイアウト
-// （https://github.com/etcd-io/etcd/blob/v3.6.0/server/features/etcd_features.go?plain=1#L81）。
-var Etcd = Layout{
-	Marker: "server/features/etcd_features.go",
-	Files:  []string{"server/features/etcd_features.go"},
-}
-
 // cacheSize は、読んだ結果を覚えておくコミットの数。
 const cacheSize = 8
 
 // Source は port.FeatureGateSource の、参照先のソースコードを読む実装。
 type Source struct {
 	files   FileReader
-	layouts []Layout
+	layouts []domain.Candidate[Layout]
 
 	mu    sync.Mutex
 	cache map[string]*gateSet // コミットのハッシュごと。同じハッシュのファイルの中身は同じ
@@ -89,15 +59,19 @@ type gateSet struct {
 	byName map[string]domain.FeatureGate
 }
 
-// New は、files で参照先のファイルを読む Source を返す。layouts を省くと Kubernetes と Etcd を使う。
+// New は、files で参照先のファイルを読む Source を返す。layouts を省くと組み込みの置き場所（Layouts）を使う。
 func New(files FileReader, layouts ...Layout) (*Source, error) {
 	if files == nil {
 		return nil, fmt.Errorf("feature gate source: no file reader: %w", domain.ErrInvalidArgument)
 	}
 	if len(layouts) == 0 {
-		layouts = []Layout{Kubernetes, Etcd}
+		layouts = Layouts()
 	}
-	return &Source{files: files, layouts: layouts, cache: map[string]*gateSet{}}, nil
+	cands, err := candidates(layouts)
+	if err != nil {
+		return nil, fmt.Errorf("feature gate source: %w", err)
+	}
+	return &Source{files: files, layouts: cands, cache: map[string]*gateSet{}}, nil
 }
 
 // List は port.FeatureGateSource を満たす。並びはファイルの順、ファイルの中では定義の順。
@@ -165,35 +139,53 @@ func (s *Source) load(ctx context.Context, src domain.ResolvedSource) (*gateSet,
 }
 
 func (s *Source) read(ctx context.Context, src domain.ResolvedSource) (*gateSet, error) {
-	for _, l := range s.layouts {
-		if _, err := s.files.ReadFile(ctx, src, l.Marker); err != nil {
-			if errors.Is(err, domain.ErrNotFound) {
-				continue
-			}
+	facts, err := s.facts(ctx, src)
+	if err != nil {
+		return nil, err
+	}
+	chosen := domain.SelectCandidate(s.layouts, facts).Chosen
+	if chosen == nil {
+		return nil, fmt.Errorf("feature gate source: no feature gate definitions found at %s: %w", src.Commit, domain.ErrNotFound)
+	}
+	var files []File
+	for _, path := range chosen.Value.Files {
+		body, err := s.files.ReadFile(ctx, src, path)
+		if errors.Is(err, domain.ErrNotFound) {
+			continue
+		}
+		if err != nil {
 			return nil, err
 		}
-		var files []File
-		for _, path := range l.Files {
-			body, err := s.files.ReadFile(ctx, src, path)
-			if errors.Is(err, domain.ErrNotFound) {
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-			files = append(files, File{Path: path, Body: body})
-		}
-		gates, err := Parse(files...)
-		if err != nil {
-			return nil, fmt.Errorf("feature gate source: %w", err)
-		}
-		set := &gateSet{list: gates, byName: map[string]domain.FeatureGate{}}
-		for _, g := range gates {
-			set.byName[g.Name] = g
-		}
-		return set, nil
+		files = append(files, File{Path: path, Body: body})
 	}
-	return nil, fmt.Errorf("feature gate source: no feature gate definitions found at %s: %w", src.Commit, domain.ErrNotFound)
+	gates, err := Parse(files...)
+	if err != nil {
+		return nil, fmt.Errorf("feature gate source: %w", err)
+	}
+	set := &gateSet{list: gates, byName: map[string]domain.FeatureGate{}}
+	for _, g := range gates {
+		set.byName[g.Name] = g
+	}
+	return set, nil
+}
+
+// facts は、置き場所の条件にあるファイルが参照先にあるかを調べる。
+func (s *Source) facts(ctx context.Context, src domain.ResolvedSource) (domain.Facts, error) {
+	var facts domain.Facts
+	for _, l := range s.layouts {
+		for _, c := range l.When {
+			_, err := s.files.ReadFile(ctx, src, strings.TrimPrefix(string(c.Fact), filePrefix))
+			switch {
+			case err == nil:
+				facts.Set(c.Fact, "")
+			case errors.Is(err, domain.ErrNotFound):
+				facts.SetAbsent(c.Fact)
+			default:
+				return domain.Facts{}, err
+			}
+		}
+	}
+	return facts, nil
 }
 
 // File は、読む Go のソースのファイル。

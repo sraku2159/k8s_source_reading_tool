@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docsformat"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
@@ -52,7 +53,7 @@ func newSourceView(env Env, opts options, cluster usecase.SourceLister, browser 
 		_ = view.Close()
 		return sourceParts{}, err
 	}
-	usage, err := usecase.NewUsageDocs(cluster, browser, docs)
+	usage, err := usecase.NewUsageDocs(cluster, browser, docs, docsformat.Builtin())
 	if err != nil {
 		_ = view.Close()
 		return sourceParts{}, err

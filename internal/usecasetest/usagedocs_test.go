@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docsformat"
 	docsfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docssource/fake"
 	sourcebrowserfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcebrowser/fake"
 	sourcefetcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/fake"
@@ -46,7 +47,7 @@ func newUsageDocs(t *testing.T) (*usecase.UsageDocs, *sourceList, *docsfake.Sour
 		},
 	})
 	sources := &sourceList{}
-	u, err := usecase.NewUsageDocs(sources, sourcebrowserfake.New(repo), docs)
+	u, err := usecase.NewUsageDocs(sources, sourcebrowserfake.New(repo), docs, docsformat.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}

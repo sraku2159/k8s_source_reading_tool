@@ -9,6 +9,9 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
+// glossaryFormat は、文章の切り出しで用語の文字を残す読み方。
+var glossaryFormat = domain.DocsFormat{Shortcodes: []domain.DocShortcode{{Name: "glossary_tooltip", Render: domain.RenderGlossary}}}
+
 func TestParseDocPage(t *testing.T) {
 	for _, tc := range []struct {
 		name, path, content string
@@ -79,7 +82,7 @@ func TestKindDocQuery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := q.Search(pages)
+	got := q.Search(pages, glossaryFormat)
 	if want := "ref/pod-v1.md a/concept.md a/title.md a/many.md"; searchPaths(got) != want {
 		t.Errorf("Search = %q, want %q", searchPaths(got), want)
 	}
@@ -92,12 +95,12 @@ func TestKindDocQuery(t *testing.T) {
 		page("ref/hpa-v1.md", "HorizontalPodAutoscaler", "api_reference", "", domain.DocAPIMetadata{APIVersion: "autoscaling/v1", Kind: "HorizontalPodAutoscaler"}),
 		page("ref/hpa-v2.md", "HorizontalPodAutoscaler", "api_reference", "", domain.DocAPIMetadata{APIVersion: "autoscaling/v2", Kind: "HorizontalPodAutoscaler"}),
 	}
-	if got := searchPaths(v2.Search(hpa)); got != "ref/hpa-v2.md ref/hpa-v1.md" {
+	if got := searchPaths(v2.Search(hpa, glossaryFormat)); got != "ref/hpa-v2.md ref/hpa-v1.md" {
 		t.Errorf("Search(HPA v2) = %q", got)
 	}
 	// y で終わる種類は ies の複数形も数える。
 	np, _ := domain.KindDocQuery(domain.GroupVersionKind{Group: "networking.k8s.io", Version: "v1", Kind: "NetworkPolicy"})
-	if got := np.Search([]domain.DocPage{page("a.md", "A", "", "NetworkPolicies and a NetworkPolicy.")}); len(got) != 1 || got[0].Count != 2 {
+	if got := np.Search([]domain.DocPage{page("a.md", "A", "", "NetworkPolicies and a NetworkPolicy.")}, glossaryFormat); len(got) != 1 || got[0].Count != 2 {
 		t.Errorf("Search(NetworkPolicy) = %+v", got)
 	}
 	if _, err := domain.KindDocQuery(domain.GroupVersionKind{Version: "v1", Kind: "Pod)"}); !errors.Is(err, domain.ErrInvalidArgument) {
@@ -114,7 +117,7 @@ func TestFeatureGateAndFlagDocQuery(t *testing.T) {
 		page("a.md", "A", "", "Enable SidecarContainers. SidecarContainersX is another."),
 		page("reference/command-line-tools-reference/feature-gates/SidecarContainers.md", "SidecarContainers", "feature_gate", "Allow sidecars."),
 	}
-	got := gate.Search(pages)
+	got := gate.Search(pages, glossaryFormat)
 	if searchPaths(got) != "reference/command-line-tools-reference/feature-gates/SidecarContainers.md a.md" || got[1].Count != 1 {
 		t.Errorf("Search(gate) = %+v", got)
 	}
@@ -128,7 +131,7 @@ func TestFeatureGateAndFlagDocQuery(t *testing.T) {
 			"<tr>\n<td colspan=\"2\">--max-mutating-requests-inflight int</td>\n</tr>\n<tr>\n<td></td><td><p>This and --max-requests-inflight are summed.</p></td>\n</tr>\n\n"+
 				"<tr>\n<td colspan=\"2\">--max-requests-inflight int&nbsp;&nbsp;Default: 400</td>\n</tr>\n<tr>\n<td></td><td><p>Limits requests.</p></td>\n</tr>\n"),
 	}
-	got = flag.Search(pages)
+	got = flag.Search(pages, glossaryFormat)
 	if searchPaths(got) != "reference/command-line-tools-reference/kube-apiserver.md a.md" || got[1].Count != 1 || got[0].Count != 2 {
 		t.Errorf("Search(flag) = %+v", got)
 	}
@@ -158,14 +161,14 @@ func TestDocQuerySnippet(t *testing.T) {
 			"A Deployment manages ReplicaSets and their Pods across rolling updates."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := q.Search([]domain.DocPage{page("a.md", "A", "", tc.body)})
+			got := q.Search([]domain.DocPage{page("a.md", "A", "", tc.body)}, glossaryFormat)
 			if len(got) != 1 || got[0].Snippet != tc.want {
 				t.Errorf("Snippet = %+v, want %q", got, tc.want)
 			}
 		})
 	}
 	long := strings.Repeat("word ", 200) + "Deployment " + strings.Repeat("tail ", 200)
-	got := q.Search([]domain.DocPage{page("a.md", "A", "", long)})
+	got := q.Search([]domain.DocPage{page("a.md", "A", "", long)}, glossaryFormat)
 	s := got[0].Snippet
 	if n := len([]rune(s)); n > domain.DocSnippetLength+2 || !strings.Contains(s, "Deployment") || !strings.HasPrefix(s, "…") || !strings.HasSuffix(s, "…") {
 		t.Errorf("long Snippet = %q (%d)", s, len([]rune(s)))

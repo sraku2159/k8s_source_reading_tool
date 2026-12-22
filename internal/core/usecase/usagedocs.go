@@ -18,6 +18,7 @@ type UsageDocs struct {
 	sources SourceLister
 	browser port.SourceBrowser
 	docs    port.DocsSource
+	format  domain.DocsFormat
 
 	mu sync.Mutex
 	// site は、最後に読んだバージョンの docs を読んだもの。バージョンかコミットが変わったら読み直す。
@@ -61,12 +62,15 @@ type UsagePage struct {
 	Link string
 }
 
-// NewUsageDocs は UsageDocs を返す。入力に欠けがあれば error を返す。
-func NewUsageDocs(sources SourceLister, browser port.SourceBrowser, docs port.DocsSource) (*UsageDocs, error) {
+// NewUsageDocs は、docs のページを format の読み方で直す UsageDocs を返す。入力に欠けか誤りがあれば error を返す。
+func NewUsageDocs(sources SourceLister, browser port.SourceBrowser, docs port.DocsSource, format domain.DocsFormat) (*UsageDocs, error) {
 	if sources == nil || browser == nil || docs == nil {
 		return nil, errors.New("usage docs: sources, browser and docs are required")
 	}
-	return &UsageDocs{sources: sources, browser: browser, docs: docs}, nil
+	if err := format.Validate(); err != nil {
+		return nil, fmt.Errorf("usage docs: %w", err)
+	}
+	return &UsageDocs{sources: sources, browser: browser, docs: docs, format: format}, nil
 }
 
 // Kind は、種類 gvk が出てくるページを、KindComponent の参照先のバージョンの docs から探す。KindComponent をまだ
@@ -126,7 +130,7 @@ func (u *UsageDocs) search(ctx context.Context, component domain.ComponentName, 
 	if err != nil {
 		return UsagePages{}, err
 	}
-	return UsagePages{Source: s.source, Name: q.Name(), Pages: q.Search(s.pages)}, nil
+	return UsagePages{Source: s.source, Name: q.Name(), Pages: q.Search(s.pages, u.format)}, nil
 }
 
 // version は、component を最後にビルドした参照先のバージョンを返す。
@@ -160,7 +164,7 @@ func (u *UsageDocs) load(ctx context.Context, version domain.KubeVersion) (*usag
 		source: UsageSource{Version: docs.Version, Branch: docs.Branch, Commit: docs.Commit, RemoteURL: docs.RemoteURL},
 		pages:  make([]domain.DocPage, len(docs.Pages)),
 		byPath: make(map[string]domain.DocPage, len(docs.Pages)),
-		site:   domain.NewDocSite(docs),
+		site:   domain.NewDocSite(docs, u.format),
 	}
 	for i, f := range docs.Pages {
 		s.pages[i] = domain.ParseDocPage(f)

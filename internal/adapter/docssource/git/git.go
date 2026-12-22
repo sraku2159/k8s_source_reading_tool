@@ -33,6 +33,7 @@ var sparsePatterns = []string{"/" + domain.DocsPagesDir + "/**/*.md", "/" + doma
 type Source struct {
 	location string
 	dir      string
+	format   domain.DocsFormat
 
 	mu sync.Mutex
 	// docs は、このプロセスで取り出したバージョンの docs。バージョンごとに、プロセスが動いているあいだ1回だけ取り直す。
@@ -41,23 +42,27 @@ type Source struct {
 
 var _ port.DocsSource = (*Source)(nil)
 
-// New は、location のリポジトリのクローンを cacheDir（絶対パス）の下に置く Source を返す。
-func New(cacheDir, location string) (*Source, error) {
+// New は、location のリポジトリのクローンを cacheDir（絶対パス）の下に置き、format のブランチの順に docs を探す Source を返す。
+func New(cacheDir, location string, format domain.DocsFormat) (*Source, error) {
 	if !filepath.IsAbs(cacheDir) {
 		return nil, fmt.Errorf("git docs source: cache directory %q is not an absolute path: %w", cacheDir, domain.ErrInvalidPath)
 	}
 	if err := gitrepo.CheckArg("location", location); err != nil {
 		return nil, fmt.Errorf("git docs source: %w", err)
 	}
+	if err := format.Validate(); err != nil {
+		return nil, fmt.Errorf("git docs source: %w", err)
+	}
 	sum := sha256.Sum256([]byte(location))
 	return &Source{
 		location: location,
+		format:   format,
 		dir:      filepath.Join(filepath.Clean(cacheDir), "docs", hex.EncodeToString(sum[:8])),
 		docs:     map[domain.KubeVersion]domain.Docs{},
 	}, nil
 }
 
-// Docs は port.DocsSource を満たす。domain.DocsBranches の順にブランチを探す。前に取ったブランチのクローンが
+// Docs は port.DocsSource を満たす。domain.DocsFormat の BranchesFor の順にブランチを探す。前に取ったブランチのクローンが
 // あれば取り直しを試み、取り直せなくてもそのクローンを使う。クローンがなく、ブランチがリモートにないときは次の
 // ブランチに移る。
 func (s *Source) Docs(ctx context.Context, version domain.KubeVersion) (domain.Docs, error) {
@@ -69,8 +74,9 @@ func (s *Source) Docs(ctx context.Context, version domain.KubeVersion) (domain.D
 	if d, ok := s.docs[version]; ok {
 		return d, nil
 	}
+	branches := s.format.BranchesFor(version)
 	var errs []error
-	for _, branch := range domain.DocsBranches(version) {
+	for _, branch := range branches {
 		dir := filepath.Join(s.dir, branch)
 		ok, err := s.prepare(ctx, dir, branch)
 		if err != nil {
@@ -90,7 +96,7 @@ func (s *Source) Docs(ctx context.Context, version domain.KubeVersion) (domain.D
 	}
 	if len(errs) == 0 {
 		return domain.Docs{}, fmt.Errorf("git docs source: none of the branches %q is in %s: %w",
-			domain.DocsBranches(version), gitrepo.MaskURLs(s.location), domain.ErrNotFound)
+			branches, gitrepo.MaskURLs(s.location), domain.ErrNotFound)
 	}
 	return domain.Docs{}, fmt.Errorf("git docs source: version %s: %w", version, errors.Join(errs...))
 }

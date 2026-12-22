@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docsformat"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docssource/git"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/gitrepotest"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
@@ -42,7 +43,7 @@ func website(t *testing.T, branches ...string) (*gitrepotest.Repo, string) {
 
 func newSource(t *testing.T, cacheDir, location string) *git.Source {
 	t.Helper()
-	s, err := git.New(cacheDir, location)
+	s, err := git.New(cacheDir, location, docsformat.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +53,7 @@ func newSource(t *testing.T, cacheDir, location string) *git.Source {
 func TestContract(t *testing.T) {
 	contract.RunDocsSource(t, func(t *testing.T) contract.DocsSourceFixture {
 		_, loc := website(t, "release-1.36")
-		return contract.DocsSourceFixture{Source: newSource(t, t.TempDir(), loc), Version: v136}
+		return contract.DocsSourceFixture{Source: newSource(t, t.TempDir(), loc), Format: docsformat.Builtin(), Version: v136}
 	})
 }
 
@@ -158,10 +159,10 @@ func TestDocsLeavesNoHalfClone(t *testing.T) {
 }
 
 func TestNewRejectsBadArguments(t *testing.T) {
-	if _, err := git.New("relative", git.DefaultLocation); err == nil {
+	if _, err := git.New("relative", git.DefaultLocation, docsformat.Builtin()); err == nil {
 		t.Error("New with a relative cache directory succeeded")
 	}
-	if _, err := git.New(t.TempDir(), "--upload-pack=touch /tmp/x"); err == nil {
+	if _, err := git.New(t.TempDir(), "--upload-pack=touch /tmp/x", docsformat.Builtin()); err == nil {
 		t.Error("New with an option as the location succeeded")
 	}
 }

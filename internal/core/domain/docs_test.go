@@ -2,7 +2,6 @@ package domain_test
 
 import (
 	"errors"
-	"slices"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -32,13 +31,6 @@ func TestParseKubeVersion(t *testing.T) {
 		if tc.ok && got.String() != tc.in {
 			t.Errorf("ParseKubeVersion(%q).String() = %q", tc.in, got.String())
 		}
-	}
-}
-
-func TestDocsBranches(t *testing.T) {
-	got := domain.DocsBranches(domain.KubeVersion{Major: 1, Minor: 37})
-	if want := []string{"release-1.37", "dev-1.37", "main"}; !slices.Equal(got, want) {
-		t.Errorf("DocsBranches = %q, want %q", got, want)
 	}
 }
 

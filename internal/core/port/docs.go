@@ -11,7 +11,7 @@ import (
 // （docs/decisions/0023-goal-driven-reading.md の「A. 公式ドキュメントの取り方」）。
 type DocsSource interface {
 	// Docs は、バージョン version の docs のページ（domain.DocsPagesDir の下の .md）と例のファイル
-	// （domain.DocsExamplesDir の下）を返す。ブランチは domain.DocsBranches の順に探し、最初にあったものを使う。
+	// （domain.DocsExamplesDir の下）を返す。ブランチは domain.DocsFormat の BranchesFor の順に探し、最初にあったものを使う。
 	// 前に取ったものがあれば使い回してよく、取り直せない（ネットにつながらない）ときも前に取ったものを返す。
 	// 一度も取れていなければ error を返す。返す Pages と Examples はパスの順で、どのパスも
 	// domain.IsDocsPagePath と domain.IsDocsExamplePath を満たす。version の Major が 0 なら
