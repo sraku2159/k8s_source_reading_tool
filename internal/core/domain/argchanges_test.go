@@ -36,7 +36,8 @@ func TestArgChangesApply(t *testing.T) {
 }
 
 func TestArgChangesValidate(t *testing.T) {
-	good := domain.ArgChanges{Remove: []string{"service-account-issuer"}, Add: []string{"--storage-backend=etcd3", "--profiling"}}
+	good := domain.ArgChanges{Remove: []string{"service-account-issuer"}, Add: []string{"--storage-backend=etcd3", "--profiling"},
+		Env: []string{"ETCD_UNSUPPORTED_ARCH=arm64", "EMPTY=", "_A1=b=c {{name}}"}}
 	if err := good.Validate(); err != nil {
 		t.Errorf("Validate(%+v) = %v", good, err)
 	}
@@ -46,6 +47,12 @@ func TestArgChangesValidate(t *testing.T) {
 		{Remove: []string{"v=2"}},
 		{Add: []string{"storage-backend=etcd3"}},
 		{Add: []string{"--=x"}},
+		{Env: []string{"NAME"}},
+		{Env: []string{"=x"}},
+		{Env: []string{"1A=x"}},
+		{Env: []string{"A-B=x"}},
+		{Env: []string{"A=x\x00B=y"}},
+		{Env: []string{"LD_PRELOAD=/tmp/x.so"}},
 	} {
 		if err := bad.Validate(); !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("Validate(%+v) = %v, want ErrInvalidArgument", bad, err)

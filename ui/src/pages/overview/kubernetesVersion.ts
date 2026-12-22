@@ -44,7 +44,7 @@ export function startRequest({
 }
 
 /**
- * 最後に起動したときの、全体の Kubernetes のバージョン（ListSources の参照先）。まだ起動していないか、作業ツリーなら空。
+ * 最後に起動したときの、全体の Kubernetes のバージョン（sources は ListSources の last_started）。まだ起動していないか、作業ツリーなら空。
  * コンポーネントごとに指定したものは除く。Kubernetes のコンポーネントをすべて指定していたら、依存の情報（etcd のバージョン）を
  * 読んだコミットを返す。
  */

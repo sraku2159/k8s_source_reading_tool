@@ -1,6 +1,5 @@
-import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { ComponentStateSchema } from "../../gen/ui/v1/ui_pb";
+import { LaunchMode } from "../../gen/ui/v1/ui_pb";
 import { launchChoice, startedLaunchChoice } from "./launchMode";
 
 const mixed = { "kube-scheduler": "v1.35.0" };
@@ -17,13 +16,9 @@ describe("launchChoice", () => {
 });
 
 describe("startedLaunchChoice", () => {
-  const states = [
-    create(ComponentStateSchema, { component: "etcd" }),
-    create(ComponentStateSchema, { component: "kube-scheduler", launchArgs: { mode: "fitted" } }),
-  ];
   it("keeps the choice of a start with mixed versions only", () => {
-    expect(startedLaunchChoice(states, mixed)).toBe("fitted");
-    expect(startedLaunchChoice(states, {})).toBeUndefined();
-    expect(startedLaunchChoice([], mixed)).toBeUndefined();
+    expect(startedLaunchChoice(LaunchMode.FITTED, mixed)).toBe("fitted");
+    expect(startedLaunchChoice(LaunchMode.FITTED, {})).toBeUndefined();
+    expect(startedLaunchChoice(LaunchMode.UNSPECIFIED, mixed)).toBeUndefined();
   });
 });

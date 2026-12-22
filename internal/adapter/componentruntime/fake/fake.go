@@ -50,9 +50,10 @@ type component struct {
 	// loaded は、動いているプロセスが起動時に読み込んだ設定値。
 	loaded domain.Settings
 	pid    int
-	// changes は、次の起動から定義の引数に加える変更。launched は、動いているプロセスに渡した引数。
-	changes  domain.ArgChanges
-	launched []string
+	// changes は、次の起動から定義の引数に加える変更。launched と launchedEnv は、動いているプロセスに渡した引数と環境変数。
+	changes     domain.ArgChanges
+	launched    []string
+	launchedEnv []string
 	// exitOnRelease なら、次に動かしたとき、準備の前に終わる（ExitOnNextRelease）。
 	exitOnRelease bool
 	logs          []domain.LogLine
@@ -280,6 +281,7 @@ func (s *Runtime) startHeld(name domain.ComponentName) (domain.Process, error) {
 	s.nextPID++
 	c.pid = s.nextPID
 	c.launched = c.changes.Apply(c.spec.Args)
+	c.launchedEnv = slices.Clone(c.changes.Env)
 	c.loaded = cloneSettings(c.settings)
 	return s.process(c), nil
 }
@@ -448,6 +450,17 @@ func (s *Runtime) LaunchedArgs(name domain.ComponentName) []string {
 		return nil
 	}
 	return slices.Clone(c.launched)
+}
+
+// LaunchedEnv は、name を最後に起動したときに渡した環境変数（NAME=value）を返す。
+func (s *Runtime) LaunchedEnv(name domain.ComponentName) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.components[name]
+	if !ok {
+		return nil
+	}
+	return slices.Clone(c.launchedEnv)
 }
 
 // RecordDataWriter は port.DataVersions を満たす。

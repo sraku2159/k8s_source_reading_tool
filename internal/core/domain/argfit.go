@@ -45,38 +45,60 @@ type ExtraArgs struct {
 	Reason string
 }
 
-// ArgAction は、引数の変え方。
+// ArgAction は、起動の引数か環境変数に、ツールがしたこと。
 type ArgAction string
 
+// ツールが変えたもの（ArgAdjustment）。
 const (
 	ArgRemoved ArgAction = "removed"
 	ArgAdded   ArgAction = "added"
+	// EnvSet は、定義の環境変数を渡したこと。
+	EnvSet ArgAction = "env-set"
 )
 
-// ArgAdjustment は、ツールが変えた引数1つ。
+// 変えるかを決められず、変えなかったもの（UndecidedArgs）。
+const (
+	// ArgKept は、バイナリが受け取るかが分からず、外さずに渡したこと。
+	ArgKept ArgAction = "kept"
+	// ArgNotAdded は、足す条件が成り立つかが分からず、足さなかったこと。
+	ArgNotAdded ArgAction = "not-added"
+	// EnvNotSet は、渡す条件が成り立つかが分からず、環境変数を渡さなかったこと。
+	EnvNotSet ArgAction = "env-not-set"
+)
+
+// ArgAdjustment は、ツールが変えた引数か環境変数1つ。
 type ArgAdjustment struct {
+	// Action は、ArgRemoved、ArgAdded、EnvSet のどれか。
 	Action ArgAction
-	// Arg は、外したか足した引数（ひな形のまま）。
+	// Arg は、外したか足した引数（ひな形のまま）か、渡した環境変数（NAME=value）。
 	Arg string
-	// Reason は、足した理由（ExtraArgs.Reason）。外したときは空で、理由はいつも、バイナリがその起動オプションを受け取らないこと。
+	// Reason は、足した理由（ExtraArgs.Reason、LaunchEnv.Reason）。外したときは空で、理由はいつも、バイナリがその起動オプションを受け取らないこと。
 	Reason string
 }
 
-// UndecidedArgs は、変えるかを決められず、変えなかった引数と、その理由。
+// UndecidedArgs は、変えるかを決められず、変えなかった引数か環境変数と、その理由。
 type UndecidedArgs struct {
-	// Action は、決められなかった変え方。ArgRemoved なら外さずに渡し、ArgAdded なら足さなかった。
+	// Action は、実際にしたこと。ArgKept、ArgNotAdded、EnvNotSet のどれか。
 	Action ArgAction
 	Args   []string
 	Reason string
 }
 
-// ArgFit は、起動の引数をバイナリに合わせた結果。ゼロ値は、何も変えないこと。
+// ArgFit は、起動の引数と環境変数をバイナリに合わせた結果。ゼロ値は、何も変えないこと。
 type ArgFit struct {
 	Adjustments []ArgAdjustment
 	Undecided   []UndecidedArgs
 }
 
-// Changes は、定義の引数に加える変更を返す。
+// Join は、f のあとに g を並べた結果を返す。f と g は書き換えない。
+func (f ArgFit) Join(g ArgFit) ArgFit {
+	return ArgFit{
+		Adjustments: slices.Concat(f.Adjustments, g.Adjustments),
+		Undecided:   slices.Concat(f.Undecided, g.Undecided),
+	}
+}
+
+// Changes は、定義の引数と環境変数に加える変更を返す。
 func (f ArgFit) Changes() ArgChanges {
 	var c ArgChanges
 	for _, a := range f.Adjustments {
@@ -87,6 +109,8 @@ func (f ArgFit) Changes() ArgChanges {
 			}
 		case ArgAdded:
 			c.Add = append(c.Add, a.Arg)
+		case EnvSet:
+			c.Env = append(c.Env, a.Arg)
 		}
 	}
 	return c
@@ -120,20 +144,26 @@ func FitArgs(def ComponentDefinition, facts Facts) ArgFit {
 		case FactAbsent:
 			fit.Adjustments = append(fit.Adjustments, ArgAdjustment{Action: ArgRemoved, Arg: arg})
 		case FactUnknown:
-			fit.undecided(ArgRemoved, reason, arg)
+			fit.undecided(ArgKept, reason, arg)
 		}
 	}
 	for _, extra := range def.ExtraArgs {
-		switch holds, unknown := checkAll(extra.When, facts); {
-		case holds:
-			for _, arg := range extra.Value.Args {
-				fit.Adjustments = append(fit.Adjustments, ArgAdjustment{Action: ArgAdded, Arg: arg, Reason: extra.Value.Reason})
-			}
-		case unknown != "":
-			fit.undecided(ArgAdded, unknown, extra.Value.Args...)
-		}
+		fit.addIfHolds(extra.When, facts, ArgAdded, ArgNotAdded, extra.Value.Args, extra.Value.Reason)
 	}
 	return fit
+}
+
+// addIfHolds は、条件 when がすべて成り立てば、args を理由 reason で足したこと（added）にする。成り立つかが分からなければ、
+// 足さなかったこと（skipped）と、分からなかった理由を残す。
+func (f *ArgFit) addIfHolds(when []Condition, facts Facts, added, skipped ArgAction, args []string, reason string) {
+	switch holds, unknown := checkAll(when, facts); {
+	case holds:
+		for _, arg := range args {
+			f.Adjustments = append(f.Adjustments, ArgAdjustment{Action: added, Arg: arg, Reason: reason})
+		}
+	case unknown != "":
+		f.undecided(skipped, unknown, args...)
+	}
 }
 
 // checkAll は、条件 when がすべて成り立つかを返す。成り立たないのが、事実の分からない条件だけのときは、その最初の理由を返す。
@@ -155,7 +185,7 @@ func checkAll(when []Condition, facts Facts) (holds bool, unknown string) {
 	return holds, unknown
 }
 
-// undecided は、変え方 action を理由 reason で決められなかった引数を足す。変え方と理由が同じものは1つにまとめる
+// undecided は、理由 reason で変えるかを決められず、action にした引数を足す。action と理由が同じものは1つにまとめる
 // （--help が動かないときなど）。
 func (f *ArgFit) undecided(action ArgAction, reason string, args ...string) {
 	i := slices.IndexFunc(f.Undecided, func(u UndecidedArgs) bool { return u.Action == action && u.Reason == reason })

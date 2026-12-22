@@ -61,8 +61,8 @@ func TestFitArgs(t *testing.T) {
 				}
 			}),
 			want: domain.ArgFit{Undecided: []domain.UndecidedArgs{
-				{Action: domain.ArgRemoved, Args: []string{"--secure-port=6443", "--issuer=https://x"}, Reason: "the binary does not run"},
-				{Action: domain.ArgAdded, Args: []string{"--storage-backend=etcd3"}, Reason: "the binary does not run"},
+				{Action: domain.ArgKept, Args: []string{"--secure-port=6443", "--issuer=https://x"}, Reason: "the binary does not run"},
+				{Action: domain.ArgNotAdded, Args: []string{"--storage-backend=etcd3"}, Reason: "the binary does not run"},
 			}},
 			args: def.Args,
 		},

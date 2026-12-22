@@ -23,7 +23,11 @@ func init() {
 		if err != nil {
 			return nil, err
 		}
-		return help.New(planner)
+		environ, err := newLaunchEnviron(env)
+		if err != nil {
+			return nil, err
+		}
+		return help.New(planner, environ)
 	})
 }
 

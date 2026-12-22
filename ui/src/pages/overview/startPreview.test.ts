@@ -15,7 +15,7 @@ describe("describeVersions", () => {
     [{ planned: { ref: "v1.36.0" }, previous: { ref: "v1.36.0" } }, "v1.36.0"],
     [{ planned: { ref: "v1.36.0" } }, "v1.36.0"],
     [{ previous: { ref: "v3.6.8" } }, "v3.6.8 → 起動してから決まる"],
-    [{}, "起動してから決まる"],
+    [{}, "起動してから決まる（Kubernetes のソースを取り出して読む）"],
     [{ planned: { location: "/src/k8s", workingTree: true } }, "作業ツリー（/src/k8s）"],
   ])("describes %o", (init, want) => {
     expect(describeVersions(component(init))).toBe(want);

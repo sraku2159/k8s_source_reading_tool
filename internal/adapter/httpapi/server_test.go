@@ -40,6 +40,8 @@ type stubCluster struct {
 	stops   int
 	stopErr error
 	sources []usecase.ComponentSource
+	// lastStarted は LastStarted が返すもの。
+	lastStarted usecase.LastStart
 	// rebuilt は Rebuild に渡された名前と設定値。rebuildErr があればすぐに返し、なければ release まで待つ。
 	rebuilt    chan rebuildCall
 	rebuildErr error
@@ -80,9 +82,11 @@ func (c *stubCluster) Status(context.Context) ([]usecase.ComponentStateEvent, er
 	return []usecase.ComponentStateEvent{{Component: "etcd", State: "running", Time: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC), Edit: "e1",
 		LaunchArgs: &usecase.LaunchArgsEvent{Mode: "fitted",
 			Adjustments: []usecase.ArgAdjustmentEvent{{Action: "added", Arg: "--a=1", Reason: "why"}},
-			Undecided:   []usecase.UndecidedArgsEvent{{Action: "removed", Args: []string{"--b"}, Reason: "no help"}}}}}, nil
+			Undecided:   []usecase.UndecidedArgsEvent{{Action: "kept", Args: []string{"--b"}, Reason: "no help"}}}}}, nil
 }
 func (c *stubCluster) Sources() []usecase.ComponentSource { return c.sources }
+
+func (c *stubCluster) LastStarted() usecase.LastStart { return c.lastStarted }
 func (c *stubCluster) Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error) {
 	return c.rebuild(ctx, rebuildCall{name: name, settings: settings})
 }
@@ -393,7 +397,7 @@ func TestStatus(t *testing.T) {
 	}
 	want := &uiv1.LaunchArgs{Mode: "fitted",
 		Adjustments: []*uiv1.ArgAdjustment{{Action: "added", Arg: "--a=1", Reason: "why"}},
-		Undecided:   []*uiv1.UndecidedArgs{{Action: "removed", Args: []string{"--b"}, Reason: "no help"}}}
+		Undecided:   []*uiv1.UndecidedArgs{{Action: "kept", Args: []string{"--b"}, Reason: "no help"}}}
 	if args := got[0].GetLaunchArgs(); !proto.Equal(args, want) {
 		t.Errorf("launch arguments = %v, want %v", args, want)
 	}
@@ -536,9 +540,19 @@ func TestListSources(t *testing.T) {
 			},
 		},
 	}}
+	f.cluster.lastStarted = usecase.LastStart{Launch: domain.LaunchFitted, Sources: []usecase.ComponentSource{{
+		Component: "etcd",
+		Source:    domain.PreparedSource{Name: "etcd", Build: domain.BuildSource{Resolved: domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v3.4.13"}}}},
+	}}}
 	resp, err := f.clusterClient().ListSources(t.Context(), connect.NewRequest(&uiv1.ListSourcesRequest{}))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if last := resp.Msg.GetLastStarted(); len(last) != 1 || last[0].GetComponent() != "etcd" || last[0].GetSource().GetBuild().GetResolved().GetSpec().GetRef() != "v3.4.13" {
+		t.Errorf("last started = %v, want etcd v3.4.13", last)
+	}
+	if got := resp.Msg.GetLastLaunchMode(); got != uiv1.LaunchMode_LAUNCH_MODE_FITTED {
+		t.Errorf("last launch mode = %v, want fitted", got)
 	}
 	got := resp.Msg.GetSources()
 	if len(got) != 1 {

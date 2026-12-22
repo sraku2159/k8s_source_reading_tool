@@ -87,6 +87,8 @@ type ComponentDefinition struct {
 	Args []string `protobuf:"bytes,5,rep,name=args,proto3" json:"args,omitempty"`
 	// extra_args は、ビルドしたバイナリに合わせて起動するときに、条件が成り立てば args の後ろに足す引数。
 	ExtraArgs []*ExtraArgs `protobuf:"bytes,13,rep,name=extra_args,json=extraArgs,proto3" json:"extra_args,omitempty"`
+	// env は、条件が成り立てば渡す環境変数。起動オプションを調べるためにバイナリを実行するときにも渡す。
+	Env []*LaunchEnv `protobuf:"bytes,14,rep,name=env,proto3" json:"env,omitempty"`
 	// depends_on は、先に起動しておく必要があるコンポーネント。
 	DependsOn []string `protobuf:"bytes,6,rep,name=depends_on,json=dependsOn,proto3" json:"depends_on,omitempty"`
 	// ready_url は、準備ができたかを確かめる URL。
@@ -175,6 +177,13 @@ func (x *ComponentDefinition) GetArgs() []string {
 func (x *ComponentDefinition) GetExtraArgs() []*ExtraArgs {
 	if x != nil {
 		return x.ExtraArgs
+	}
+	return nil
+}
+
+func (x *ComponentDefinition) GetEnv() []*LaunchEnv {
+	if x != nil {
+		return x.Env
 	}
 	return nil
 }
@@ -301,6 +310,80 @@ func (x *ExtraArgs) GetReason() string {
 	return ""
 }
 
+// LaunchEnv は、条件がすべて成り立つときに渡す環境変数（docs/decisions/0036-dynamic-capabilities.md の「環境変数」）。
+type LaunchEnv struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// id は、コンポーネントの中で重ならない名前。
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// conditions は、渡す条件。help:output（環境変数を渡さずに実行した --help の答え）、file:<パス>、kube:version、go:version、
+	// dwarf-type:<型>、dwarf-field:<型>#<項目> の事実を使える。起動オプションとクラスタの事実は使えない。
+	Conditions []*Condition `protobuf:"bytes,2,rep,name=conditions,proto3" json:"conditions,omitempty"`
+	// vars は、環境変数の名前から値へ。値はそのまま渡す（ひな形は使えない）。LD_ で始まる名前は使えない。
+	Vars map[string]string `protobuf:"bytes,3,rep,name=vars,proto3" json:"vars,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// reason は、渡す理由（画面に出す文）。
+	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LaunchEnv) Reset() {
+	*x = LaunchEnv{}
+	mi := &file_catalog_v1_component_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LaunchEnv) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LaunchEnv) ProtoMessage() {}
+
+func (x *LaunchEnv) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_component_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LaunchEnv.ProtoReflect.Descriptor instead.
+func (*LaunchEnv) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_component_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *LaunchEnv) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *LaunchEnv) GetConditions() []*Condition {
+	if x != nil {
+		return x.Conditions
+	}
+	return nil
+}
+
+func (x *LaunchEnv) GetVars() map[string]string {
+	if x != nil {
+		return x.Vars
+	}
+	return nil
+}
+
+func (x *LaunchEnv) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 // LeaderElection は、leader election に加わるコンポーネントを道具が扱うための情報
 // （docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」）。道具は、起動する前に lease を消し、
 // Delve で止めているあいだにリーダーを失って終わったら（lost_log を含むログと終了コード1）起動し直す。
@@ -320,7 +403,7 @@ type LeaderElection struct {
 
 func (x *LeaderElection) Reset() {
 	*x = LeaderElection{}
-	mi := &file_catalog_v1_component_proto_msgTypes[3]
+	mi := &file_catalog_v1_component_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -332,7 +415,7 @@ func (x *LeaderElection) String() string {
 func (*LeaderElection) ProtoMessage() {}
 
 func (x *LeaderElection) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_component_proto_msgTypes[3]
+	mi := &file_catalog_v1_component_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -345,7 +428,7 @@ func (x *LeaderElection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeaderElection.ProtoReflect.Descriptor instead.
 func (*LeaderElection) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_component_proto_rawDescGZIP(), []int{3}
+	return file_catalog_v1_component_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *LeaderElection) GetLease() *LeaseRef {
@@ -380,7 +463,7 @@ type LeaseRef struct {
 
 func (x *LeaseRef) Reset() {
 	*x = LeaseRef{}
-	mi := &file_catalog_v1_component_proto_msgTypes[4]
+	mi := &file_catalog_v1_component_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -392,7 +475,7 @@ func (x *LeaseRef) String() string {
 func (*LeaseRef) ProtoMessage() {}
 
 func (x *LeaseRef) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_component_proto_msgTypes[4]
+	mi := &file_catalog_v1_component_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -405,7 +488,7 @@ func (x *LeaseRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeaseRef.ProtoReflect.Descriptor instead.
 func (*LeaseRef) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_component_proto_rawDescGZIP(), []int{4}
+	return file_catalog_v1_component_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *LeaseRef) GetNamespace() string {
@@ -438,7 +521,7 @@ type CertificateRequest struct {
 
 func (x *CertificateRequest) Reset() {
 	*x = CertificateRequest{}
-	mi := &file_catalog_v1_component_proto_msgTypes[5]
+	mi := &file_catalog_v1_component_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -450,7 +533,7 @@ func (x *CertificateRequest) String() string {
 func (*CertificateRequest) ProtoMessage() {}
 
 func (x *CertificateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_component_proto_msgTypes[5]
+	mi := &file_catalog_v1_component_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -463,7 +546,7 @@ func (x *CertificateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CertificateRequest.ProtoReflect.Descriptor instead.
 func (*CertificateRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_component_proto_rawDescGZIP(), []int{5}
+	return file_catalog_v1_component_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CertificateRequest) GetName() string {
@@ -519,7 +602,7 @@ type ComponentConnection struct {
 
 func (x *ComponentConnection) Reset() {
 	*x = ComponentConnection{}
-	mi := &file_catalog_v1_component_proto_msgTypes[6]
+	mi := &file_catalog_v1_component_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -531,7 +614,7 @@ func (x *ComponentConnection) String() string {
 func (*ComponentConnection) ProtoMessage() {}
 
 func (x *ComponentConnection) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_component_proto_msgTypes[6]
+	mi := &file_catalog_v1_component_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -544,7 +627,7 @@ func (x *ComponentConnection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ComponentConnection.ProtoReflect.Descriptor instead.
 func (*ComponentConnection) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_component_proto_rawDescGZIP(), []int{6}
+	return file_catalog_v1_component_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ComponentConnection) GetTo() string {
@@ -569,7 +652,7 @@ const file_catalog_v1_component_proto_rawDesc = "" +
 	"\x10ComponentCatalog\x12G\n" +
 	"\n" +
 	"components\x18\x01 \x03(\v2'.kaidoku.catalog.v1.ComponentDefinitionR\n" +
-	"components\"\xbd\x04\n" +
+	"components\"\xee\x04\n" +
 	"\x13ComponentDefinition\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x18\n" +
@@ -577,7 +660,8 @@ const file_catalog_v1_component_proto_rawDesc = "" +
 	"\fbuild_target\x18\x04 \x01(\tR\vbuildTarget\x12\x12\n" +
 	"\x04args\x18\x05 \x03(\tR\x04args\x12<\n" +
 	"\n" +
-	"extra_args\x18\r \x03(\v2\x1d.kaidoku.catalog.v1.ExtraArgsR\textraArgs\x12\x1d\n" +
+	"extra_args\x18\r \x03(\v2\x1d.kaidoku.catalog.v1.ExtraArgsR\textraArgs\x12/\n" +
+	"\x03env\x18\x0e \x03(\v2\x1d.kaidoku.catalog.v1.LaunchEnvR\x03env\x12\x1d\n" +
 	"\n" +
 	"depends_on\x18\x06 \x03(\tR\tdependsOn\x12\x1b\n" +
 	"\tready_url\x18\a \x01(\tR\breadyUrl\x12.\n" +
@@ -593,7 +677,17 @@ const file_catalog_v1_component_proto_rawDesc = "" +
 	"conditions\x18\x02 \x03(\v2\x1d.kaidoku.catalog.v1.ConditionR\n" +
 	"conditions\x12\x12\n" +
 	"\x04args\x18\x03 \x03(\tR\x04args\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason\"\x84\x02\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xe8\x01\n" +
+	"\tLaunchEnv\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12=\n" +
+	"\n" +
+	"conditions\x18\x02 \x03(\v2\x1d.kaidoku.catalog.v1.ConditionR\n" +
+	"conditions\x12;\n" +
+	"\x04vars\x18\x03 \x03(\v2'.kaidoku.catalog.v1.LaunchEnv.VarsEntryR\x04vars\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x1a7\n" +
+	"\tVarsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x84\x02\n" +
 	"\x0eLeaderElection\x122\n" +
 	"\x05lease\x18\x01 \x01(\v2\x1c.kaidoku.catalog.v1.LeaseRefR\x05lease\x12\x19\n" +
 	"\blost_log\x18\x02 \x01(\tR\alostLog\x12`\n" +
@@ -629,32 +723,37 @@ func file_catalog_v1_component_proto_rawDescGZIP() []byte {
 	return file_catalog_v1_component_proto_rawDescData
 }
 
-var file_catalog_v1_component_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_catalog_v1_component_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_catalog_v1_component_proto_goTypes = []any{
 	(*ComponentCatalog)(nil),    // 0: kaidoku.catalog.v1.ComponentCatalog
 	(*ComponentDefinition)(nil), // 1: kaidoku.catalog.v1.ComponentDefinition
 	(*ExtraArgs)(nil),           // 2: kaidoku.catalog.v1.ExtraArgs
-	(*LeaderElection)(nil),      // 3: kaidoku.catalog.v1.LeaderElection
-	(*LeaseRef)(nil),            // 4: kaidoku.catalog.v1.LeaseRef
-	(*CertificateRequest)(nil),  // 5: kaidoku.catalog.v1.CertificateRequest
-	(*ComponentConnection)(nil), // 6: kaidoku.catalog.v1.ComponentConnection
-	nil,                         // 7: kaidoku.catalog.v1.LeaderElection.LongPauseFlagsEntry
-	(*Condition)(nil),           // 8: kaidoku.catalog.v1.Condition
+	(*LaunchEnv)(nil),           // 3: kaidoku.catalog.v1.LaunchEnv
+	(*LeaderElection)(nil),      // 4: kaidoku.catalog.v1.LeaderElection
+	(*LeaseRef)(nil),            // 5: kaidoku.catalog.v1.LeaseRef
+	(*CertificateRequest)(nil),  // 6: kaidoku.catalog.v1.CertificateRequest
+	(*ComponentConnection)(nil), // 7: kaidoku.catalog.v1.ComponentConnection
+	nil,                         // 8: kaidoku.catalog.v1.LaunchEnv.VarsEntry
+	nil,                         // 9: kaidoku.catalog.v1.LeaderElection.LongPauseFlagsEntry
+	(*Condition)(nil),           // 10: kaidoku.catalog.v1.Condition
 }
 var file_catalog_v1_component_proto_depIdxs = []int32{
-	1, // 0: kaidoku.catalog.v1.ComponentCatalog.components:type_name -> kaidoku.catalog.v1.ComponentDefinition
-	2, // 1: kaidoku.catalog.v1.ComponentDefinition.extra_args:type_name -> kaidoku.catalog.v1.ExtraArgs
-	5, // 2: kaidoku.catalog.v1.ComponentDefinition.certificates:type_name -> kaidoku.catalog.v1.CertificateRequest
-	6, // 3: kaidoku.catalog.v1.ComponentDefinition.connections:type_name -> kaidoku.catalog.v1.ComponentConnection
-	3, // 4: kaidoku.catalog.v1.ComponentDefinition.leader_election:type_name -> kaidoku.catalog.v1.LeaderElection
-	8, // 5: kaidoku.catalog.v1.ExtraArgs.conditions:type_name -> kaidoku.catalog.v1.Condition
-	4, // 6: kaidoku.catalog.v1.LeaderElection.lease:type_name -> kaidoku.catalog.v1.LeaseRef
-	7, // 7: kaidoku.catalog.v1.LeaderElection.long_pause_flags:type_name -> kaidoku.catalog.v1.LeaderElection.LongPauseFlagsEntry
-	8, // [8:8] is the sub-list for method output_type
-	8, // [8:8] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	1,  // 0: kaidoku.catalog.v1.ComponentCatalog.components:type_name -> kaidoku.catalog.v1.ComponentDefinition
+	2,  // 1: kaidoku.catalog.v1.ComponentDefinition.extra_args:type_name -> kaidoku.catalog.v1.ExtraArgs
+	3,  // 2: kaidoku.catalog.v1.ComponentDefinition.env:type_name -> kaidoku.catalog.v1.LaunchEnv
+	6,  // 3: kaidoku.catalog.v1.ComponentDefinition.certificates:type_name -> kaidoku.catalog.v1.CertificateRequest
+	7,  // 4: kaidoku.catalog.v1.ComponentDefinition.connections:type_name -> kaidoku.catalog.v1.ComponentConnection
+	4,  // 5: kaidoku.catalog.v1.ComponentDefinition.leader_election:type_name -> kaidoku.catalog.v1.LeaderElection
+	10, // 6: kaidoku.catalog.v1.ExtraArgs.conditions:type_name -> kaidoku.catalog.v1.Condition
+	10, // 7: kaidoku.catalog.v1.LaunchEnv.conditions:type_name -> kaidoku.catalog.v1.Condition
+	8,  // 8: kaidoku.catalog.v1.LaunchEnv.vars:type_name -> kaidoku.catalog.v1.LaunchEnv.VarsEntry
+	5,  // 9: kaidoku.catalog.v1.LeaderElection.lease:type_name -> kaidoku.catalog.v1.LeaseRef
+	9,  // 10: kaidoku.catalog.v1.LeaderElection.long_pause_flags:type_name -> kaidoku.catalog.v1.LeaderElection.LongPauseFlagsEntry
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_catalog_v1_component_proto_init() }
@@ -669,7 +768,7 @@ func file_catalog_v1_component_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_catalog_v1_component_proto_rawDesc), len(file_catalog_v1_component_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

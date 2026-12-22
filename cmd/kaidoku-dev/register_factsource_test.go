@@ -20,7 +20,7 @@ func TestFactSourceRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys := []domain.FactKey{"flag:--secure-port", "flag-default:--secure-port", "flag-accepted:--secure-port", domain.FactGoVersion, "dwarf-type:runtime.g", "dwarf-field:runtime.g#goid", "api:v1"}
+	keys := []domain.FactKey{"flag:--secure-port", "flag-default:--secure-port", "flag-accepted:--secure-port", domain.FactHelpOutput, domain.FactGoVersion, "dwarf-type:runtime.g", "dwarf-field:runtime.g#goid", "api:v1"}
 	target := domain.FactTarget{Component: "kube-apiserver", Source: domain.ResolvedSource{Commit: "0123456789012345678901234567890123456789"}}
 	facts, err := c.Collect(t.Context(), target, keys)
 	if err != nil {

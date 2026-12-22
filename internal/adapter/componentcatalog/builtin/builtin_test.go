@@ -130,6 +130,8 @@ func TestLoad(t *testing.T) {
     args: ["--a"]
     extraArgs:
       - {id: e, conditions: [{fact: "flag:--b", op: present}], args: ["--b=1"], reason: r}
+    env:
+      - {id: v, conditions: [{fact: "help:output", op: contains, value: needs}], vars: {A: "1"}, reason: r}
     dependsOn: [dep]
     readyUrl: http://127.0.0.1/ready
     readyFallbackUrls: [http://127.0.0.1/healthz]
@@ -140,13 +142,16 @@ func TestLoad(t *testing.T) {
     probeSet: p
 `
 	jsonDoc := `{"components":[{"name":"x","source":"s","builder":"b","buildTarget":"t","args":["--a"],
-"extraArgs":[{"id":"e","conditions":[{"fact":"flag:--b","op":"present"}],"args":["--b=1"],"reason":"r"}],"dependsOn":["dep"],
+"extraArgs":[{"id":"e","conditions":[{"fact":"flag:--b","op":"present"}],"args":["--b=1"],"reason":"r"}],
+"env":[{"id":"v","conditions":[{"fact":"help:output","op":"contains","value":"needs"}],"vars":{"A":"1"},"reason":"r"}],"dependsOn":["dep"],
 "readyUrl":"http://127.0.0.1/ready","readyFallbackUrls":["http://127.0.0.1/healthz"],"certificates":[{"name":"c","commonName":"cn","organizations":["o"],"dnsNames":["d"],
 "ipAddresses":["127.0.0.1"],"usage":"client"}],"connections":[{"to":"dep","label":"l"}],"probeSet":"p"}]}`
 	want := []domain.ComponentDefinition{{
 		Name: "x", Source: "s", Builder: "b", BuildTarget: "t", Args: []string{"--a"}, DependsOn: []domain.ComponentName{"dep"},
 		ExtraArgs: []domain.Candidate[domain.ExtraArgs]{{ID: "e", When: []domain.Condition{{Fact: "flag:--b", Op: domain.OpPresent}},
 			Value: domain.ExtraArgs{Args: []string{"--b=1"}, Reason: "r"}}},
+		Env: []domain.Candidate[domain.LaunchEnv]{{ID: "v", When: []domain.Condition{{Fact: domain.FactHelpOutput, Op: domain.OpContains, Value: "needs"}},
+			Value: domain.LaunchEnv{Vars: map[string]string{"A": "1"}, Reason: "r"}}},
 		ReadyURL: "http://127.0.0.1/ready", ReadyFallbackURLs: []string{"http://127.0.0.1/healthz"},
 		Certificates: []domain.CertificateRequest{{Name: "c", CommonName: "cn", Organizations: []string{"o"}, DNSNames: []string{"d"},
 			IPAddresses: []string{"127.0.0.1"}, Usage: domain.CertificateClient}},
@@ -166,11 +171,12 @@ func TestLoad(t *testing.T) {
 
 func TestLoadRejects(t *testing.T) {
 	for name, doc := range map[string]string{
-		"unknown field": "components:\n  - name: x\n    image: y\n",
-		"unknown usage": "components:\n  - name: x\n    certificates:\n      - {name: c, usage: peer}\n",
-		"wrong type":    "components:\n  - name: x\n    args: 3\n",
-		"broken yaml":   "components: [\n",
-		"unknown op":    "components:\n  - name: x\n    extraArgs:\n      - {id: e, conditions: [{fact: \"flag:--b\", op: guess}], args: [--b], reason: r}\n",
+		"unknown field":  "components:\n  - name: x\n    image: y\n",
+		"unknown usage":  "components:\n  - name: x\n    certificates:\n      - {name: c, usage: peer}\n",
+		"wrong type":     "components:\n  - name: x\n    args: 3\n",
+		"broken yaml":    "components: [\n",
+		"unknown op":     "components:\n  - name: x\n    extraArgs:\n      - {id: e, conditions: [{fact: \"flag:--b\", op: guess}], args: [--b], reason: r}\n",
+		"unknown env op": "components:\n  - name: x\n    env:\n      - {id: v, conditions: [{fact: \"help:output\", op: guess}], vars: {A: b}, reason: r}\n",
 	} {
 		if _, err := builtin.Load([]byte(doc)); err == nil {
 			t.Errorf("%s: Load accepted %q", name, doc)
@@ -207,6 +213,24 @@ func TestStorageBackend(t *testing.T) {
 		}
 		if got := domain.FitArgs(def, facts).Changes(); !slices.Equal(got.Add, c.want) || len(got.Remove) != 0 {
 			t.Errorf("%s: changes = %+v, want to add %q", c.version, got, c.want)
+		}
+	}
+}
+
+// TestUnsupportedArch は、環境変数がないと起動しない arm64 の etcd にだけ、ETCD_UNSUPPORTED_ARCH を渡すことを確かめる。答えの
+// 文は、etcdmain/etcd.go の checkSupportArch が標準出力に出すもの（v3.2.32、v3.3.27、v3.4.39 は同じ文。v3.5.0 は arm64 では
+// 出さない）。
+func TestUnsupportedArch(t *testing.T) {
+	defs := builtin.ControlPlane()
+	def := defs[slices.IndexFunc(defs, func(d domain.ComponentDefinition) bool { return d.Name == builtin.Etcd })]
+	for output, want := range map[string][]string{
+		"etcd on unsupported platform without ETCD_UNSUPPORTED_ARCH=arm64 set\n": {"ETCD_UNSUPPORTED_ARCH=arm64"},
+		"Usage:\n\n  etcd [flags]\n": nil,
+	} {
+		var facts domain.Facts
+		facts.Set(domain.FactHelpOutput, output)
+		if got := domain.FitEnv(def, facts).Changes(); !slices.Equal(got.Env, want) {
+			t.Errorf("%q: environment = %q, want %q", output, got.Env, want)
 		}
 	}
 }

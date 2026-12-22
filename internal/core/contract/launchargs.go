@@ -10,13 +10,17 @@ import (
 
 // RunLaunchArgs は LaunchArgs の契約テスト。
 func RunLaunchArgs(t *testing.T, newFixture func(t *testing.T) ComponentRuntimeFixture) {
-	const added = "--kaidoku-contract-added=1"
+	const (
+		added = "--kaidoku-contract-added=1"
+		env   = "KAIDOKU_CONTRACT_ENV={{name}} = 1"
+	)
 
 	t.Run("Refuses", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
 		expectErrorIs(t, f.Runtime.SetArgChanges(ctx, f.Missing, domain.ArgChanges{}), domain.ErrNotFound, "SetArgChanges of an unknown component")
 		expectErrorIs(t, f.Runtime.SetArgChanges(ctx, f.Good, domain.ArgChanges{Remove: []string{"--v=1"}}), domain.ErrInvalidArgument, "SetArgChanges with a malformed name")
+		expectErrorIs(t, f.Runtime.SetArgChanges(ctx, f.Good, domain.ArgChanges{Env: []string{"NAME"}}), domain.ErrInvalidArgument, "SetArgChanges with an environment variable without a value")
 	})
 
 	t.Run("UsedFromTheNextStart", func(t *testing.T) {
@@ -36,6 +40,9 @@ func RunLaunchArgs(t *testing.T, newFixture func(t *testing.T) ComponentRuntimeF
 			if got := slices.Contains(args, added); got != wantAdded {
 				t.Errorf("%s: %q in %q = %v, want %v", when, added, args, got, wantAdded)
 			}
+			if got := slices.Contains(f.RunningEnv(t, p), env); got != wantAdded {
+				t.Errorf("%s: environment has %q = %v, want %v", when, env, got, wantAdded)
+			}
 		}
 		must(t, f.Runtime.Build(ctx, f.Good, f.Plan(f.Good, f.Source), domain.Settings{}), "Build")
 		t.Cleanup(func() { _ = f.Runtime.Stop(context.Background(), f.Good) })
@@ -43,7 +50,7 @@ func RunLaunchArgs(t *testing.T, newFixture func(t *testing.T) ComponentRuntimeF
 		must(t, err, "Start")
 		expect(p, "without changes", true, false)
 
-		must(t, f.Runtime.SetArgChanges(ctx, f.Good, domain.ArgChanges{Remove: []string{name}, Add: []string{added}}), "SetArgChanges")
+		must(t, f.Runtime.SetArgChanges(ctx, f.Good, domain.ArgChanges{Remove: []string{name}, Add: []string{added}, Env: []string{env}}), "SetArgChanges")
 		expect(p, "while running", true, false)
 		p, err = f.Runtime.Restart(ctx, f.Good)
 		must(t, err, "Restart")

@@ -107,6 +107,9 @@ func newFixtureWith(t *testing.T, wrap func(*testing.T, boxagent.API) boxagent.A
 		RunningArgs: func(_ *testing.T, p domain.Process) []string {
 			return controllerBox.LaunchedArgs(p.Component)
 		},
+		RunningEnv: func(_ *testing.T, p domain.Process) []string {
+			return controllerBox.LaunchedEnv(p.Component)
+		},
 		Settings: domain.Settings{
 			Flags:        map[string]string{"concurrent-deployment-syncs": "10"},
 			FeatureGates: map[string]bool{"SampleGate": true},

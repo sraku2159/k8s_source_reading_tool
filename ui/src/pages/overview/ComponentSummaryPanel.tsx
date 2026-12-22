@@ -91,7 +91,7 @@ function SummaryBody({
         ) : null}
         <VersionSkewAlert skew={skew} />
       </Stack>
-      <Part title="起動オプション">
+      <Part title="起動オプションと環境変数">
         <LaunchArgsDetail args={state?.launchArgs} />
       </Part>
       <Part title="つながる先">

@@ -42,20 +42,26 @@ const (
 // Locate は、target をビルドしたバイナリの絶対パスを返す。まだビルドしていなくても、できる場所を返してよい。
 type Locate func(ctx context.Context, target domain.FactTarget) (string, error)
 
+// Environ は、target のバイナリを実行するときに足す環境変数（NAME=value）を返す。コンポーネントの定義の環境変数
+// （domain.FitEnv）を渡すのに使う。
+type Environ func(ctx context.Context, target domain.FactTarget) ([]string, error)
+
 // Source は port.FactSource の実装。
 type Source struct {
-	flags  port.FlagDocSource
-	locate Locate
+	flags   port.FlagDocSource
+	locate  Locate
+	environ Environ
 }
 
 var _ port.FactSource = Source{}
 
-// New は、flags の一覧にない起動オプションを、locate の返すバイナリを実行して調べる Source を返す。
-func New(flags port.FlagDocSource, locate Locate) (Source, error) {
+// New は、flags の一覧にない起動オプションを、locate の返すバイナリを、environ の環境変数を足して実行して調べる Source を
+// 返す。environ が nil なら何も足さない。
+func New(flags port.FlagDocSource, locate Locate, environ Environ) (Source, error) {
 	if flags == nil || locate == nil {
 		return Source{}, fmt.Errorf("flag probe: missing the flag source or locate: %w", domain.ErrInvalidArgument)
 	}
-	return Source{flags: flags, locate: locate}, nil
+	return Source{flags: flags, locate: locate, environ: environ}, nil
 }
 
 // Kinds は port.FactSource を満たす。
@@ -94,7 +100,16 @@ func (s Source) Facts(ctx context.Context, target domain.FactTarget, keys []doma
 			hidden = append(hidden, probe{key: k, name: name})
 		}
 	}
-	return ask(ctx, path, hidden, out)
+	if len(hidden) == 0 {
+		return out, nil
+	}
+	var env []string
+	if s.environ != nil {
+		if env, err = s.environ(ctx, target); err != nil {
+			return domain.Facts{}, fmt.Errorf("flag probe: environment of %s: %w", target.Component, err)
+		}
+	}
+	return ask(ctx, path, env, hidden, out)
 }
 
 // listed は、--help に出る起動オプションの名前を返す。--help を読めなければ空を返し、1つずつ実行して調べる。
@@ -116,8 +131,8 @@ type probe struct {
 	name string
 }
 
-// ask は、probes を path を実行して調べ、答えを out に足して返す。
-func ask(ctx context.Context, path string, probes []probe, out domain.Facts) (domain.Facts, error) {
+// ask は、probes を、env を足して path を実行して調べ、答えを out に足して返す。
+func ask(ctx context.Context, path string, env []string, probes []probe, out domain.Facts) (domain.Facts, error) {
 	answers := make([]answer, len(probes))
 	slots := make(chan struct{}, parallel)
 	var wg sync.WaitGroup
@@ -125,7 +140,7 @@ func ask(ctx context.Context, path string, probes []probe, out domain.Facts) (do
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			answers[i] = run(ctx, path, p.name)
+			answers[i] = run(ctx, path, env, p.name)
 		})
 	}
 	wg.Wait()
@@ -151,13 +166,14 @@ type answer struct {
 	unknown  string
 }
 
-// run は path --name= --help を実行し、出力から答えを読む。作業ディレクトリは一時ディレクトリにする。
-func run(ctx context.Context, path, name string) answer {
+// run は、env を足して path --name= --help を実行し、出力から答えを読む。作業ディレクトリは一時ディレクトリにする。
+func run(ctx context.Context, path string, env []string, name string) answer {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	out := &headBuffer{max: maxOutput}
 	cmd := exec.CommandContext(ctx, path, "--"+name+"=", "--help")
 	cmd.Dir = os.TempDir()
+	cmd.Env = append(os.Environ(), env...)
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()

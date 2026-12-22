@@ -86,6 +86,12 @@ func OutlookBuild(planned PlannedReference, last LastBuild) (BuildOutlook, Build
 // commitHash は、省略していないコミットのハッシュの形（SHA-1 か SHA-256）。
 var commitHash = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
+// Fixed は、s の指すコミットが、時間がたっても変わらないか（リリースのタグか、省略していないコミットのハッシュ）を返す。
+func (s SourceSpec) Fixed() bool {
+	_, tag := KubeVersionOfTag(s.Ref)
+	return !s.WorkingTree && (tag || commitHash.MatchString(s.Ref))
+}
+
 // PointsAt は、参照先の指定 s が、前に解決した r と同じコミットを指すかを、解決し直さずに決める。known が false なら、
 // 解決するまで分からない（ブランチは進んでいることがあり、違う書き方が同じコミットを指すこともある）。リリースのタグは
 // 動かず、違うタグは違うコミットを指すとみなす。作業ツリーは、中身が変わりうるので同じとはみなさない。

@@ -102,6 +102,32 @@ func TestResolveReachesTheSameCommitByTagBranchAndHash(t *testing.T) {
 	}
 }
 
+// Local は、いまのクローンにあるものだけで答える。取り込んだあとにリモートが進んでも、問い合わせない。
+func TestLocalUsesOnlyTheClone(t *testing.T) {
+	r := newSmallRepo(t)
+	f := newFetcher(t)
+	spec := func(ref string) domain.SourceSpec { return domain.SourceSpec{Location: r.Dir, Ref: ref} }
+	if _, err := f.Local(t.Context(), spec("v1.36.0")); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Local before the clone = %v, want ErrNotFound", err)
+	}
+	if _, err := f.Resolve(t.Context(), spec("v1.36.0")); err != nil {
+		t.Fatal(err)
+	}
+	r.Commit("a later change", map[string]string{"cmd/main.go": v1Main})
+	r.Git("tag", "v1.38.0")
+	for ref, want := range map[string]string{"v1.36.0": r.c2, "v1.37.0": r.c3, "main": r.c3, r.c1: r.c1} {
+		if got, err := f.Local(t.Context(), spec(ref)); err != nil || got != (domain.ResolvedSource{Spec: spec(ref), Commit: want}) {
+			t.Errorf("Local(%q) = %+v, %v, want %s", ref, got, err, want)
+		}
+	}
+	if _, err := f.Local(t.Context(), spec("v1.38.0")); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Local of a tag that is only on the remote = %v, want ErrNotFound", err)
+	}
+	if _, err := f.Local(t.Context(), domain.SourceSpec{Location: r.Dir, WorkingTree: true}); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("Local of a working tree = %v, want ErrInvalidArgument", err)
+	}
+}
+
 // 取得のためのクローンは、執筆者の git の全体設定に左右されない（docs/decisions/0005 の「決めたこと」の5）。
 // ここでは、参照先を存在しない場所に書き換える設定（url.<base>.insteadOf）を global に置いても、取得できることを
 // 確かめる。

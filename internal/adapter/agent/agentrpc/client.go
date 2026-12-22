@@ -195,7 +195,7 @@ func (c *Client) ResetData(ctx context.Context, name domain.ComponentName) error
 
 // SetArgChanges は port.LaunchArgs を満たす。
 func (c *Client) SetArgChanges(ctx context.Context, name domain.ComponentName, changes domain.ArgChanges) error {
-	_, err := call(ctx, c.rpc.SetArgChanges, &agentv1.SetArgChangesRequest{Component: string(name), Remove: changes.Remove, Add: changes.Add})
+	_, err := call(ctx, c.rpc.SetArgChanges, &agentv1.SetArgChangesRequest{Component: string(name), Remove: changes.Remove, Add: changes.Add, Env: changes.Env})
 	return err
 }
 

@@ -233,11 +233,22 @@ const definedArg = "--defined=1"
 // runningArgs は、動いているプロセス p に渡した引数を返す。
 func runningArgs(t *testing.T, p domain.Process) []string {
 	t.Helper()
-	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", p.PID))
+	return procStrings(t, p, "cmdline")[1:]
+}
+
+func runningEnv(t *testing.T, p domain.Process) []string {
+	t.Helper()
+	return procStrings(t, p, "environ")
+}
+
+// procStrings は、/proc/<PID>/<name> の、NUL で区切った文字列を返す。
+func procStrings(t *testing.T, p domain.Process, name string) []string {
+	t.Helper()
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/%s", p.PID, name))
 	if err != nil {
-		t.Fatalf("read the arguments of %d: %v", p.PID, err)
+		t.Fatal(err)
 	}
-	return strings.Split(strings.TrimSuffix(string(b), "\x00"), "\x00")[1:]
+	return strings.Split(strings.TrimSuffix(string(b), "\x00"), "\x00")
 }
 
 func newFixture(t *testing.T) contract.ComponentRuntimeFixture {
@@ -256,6 +267,7 @@ func newFixture(t *testing.T) contract.ComponentRuntimeFixture {
 		Good:          good,
 		DefinedArg:    definedArg,
 		RunningArgs:   runningArgs,
+		RunningEnv:    runningEnv,
 		Settings: domain.Settings{
 			Flags:        map[string]string{"sample-flag": "10"},
 			FeatureGates: map[string]bool{"SampleGate": true},

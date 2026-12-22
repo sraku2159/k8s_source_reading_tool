@@ -3,6 +3,7 @@ package kubernetes_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -138,5 +139,25 @@ func TestReadFallsBackWhenTheItemIsMissing(t *testing.T) {
 	want := domain.DependencyVersion{Name: "etcd", Version: "3.3.15", File: "hack/lib/etcd.sh", Line: 1}
 	if got, err := kubernetes.New(kubernetes.Files).Read(context.Background(), dir, "etcd"); err != nil || got != want {
 		t.Errorf("got %+v, %v, want %+v", got, err, want)
+	}
+}
+
+// ReadFiles は、ディレクトリに取り出していないソースコードから、Read と同じく読む。ファイルがなければ次のファイルを読み、
+// 読めなければ誤りにする。
+func TestReadFiles(t *testing.T) {
+	files := map[string]string{"hack/lib/etcd.sh": "ETCD_VERSION=${ETCD_VERSION:-3.4.13}\n"}
+	read := func(path string) ([]byte, error) {
+		if s, ok := files[path]; ok {
+			return []byte(s), nil
+		}
+		return nil, fmt.Errorf("%s: %w", path, domain.ErrNotFound)
+	}
+	want := domain.DependencyVersion{Name: "etcd", Version: "3.4.13", File: "hack/lib/etcd.sh", Line: 1}
+	if got, err := kubernetes.New(kubernetes.Files).ReadFiles(read, "etcd"); err != nil || got != want {
+		t.Errorf("ReadFiles = %+v, %v, want %+v", got, err, want)
+	}
+	broken := errors.New("the clone is broken")
+	if _, err := kubernetes.New(kubernetes.Files).ReadFiles(func(string) ([]byte, error) { return nil, broken }, "etcd"); !errors.Is(err, broken) {
+		t.Errorf("ReadFiles = %v, want %v", err, broken)
 	}
 }

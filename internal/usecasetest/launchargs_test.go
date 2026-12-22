@@ -2,6 +2,7 @@ package usecasetest_test
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -143,7 +144,7 @@ func TestStartWithoutFacts(t *testing.T) {
 		t.Errorf("kube-apiserver got %q, want %q kept", got, goneArg)
 	}
 	got := h.state(apiserverName)
-	if got == nil || len(got.Undecided) != 1 || got.Undecided[0].Action != "removed" || !slices.Contains(got.Undecided[0].Args, goneArg) || !strings.Contains(got.Undecided[0].Reason, "the binary does not run") {
+	if got == nil || len(got.Undecided) != 1 || got.Undecided[0].Action != "kept" || !slices.Contains(got.Undecided[0].Args, goneArg) || !strings.Contains(got.Undecided[0].Reason, "the binary does not run") {
 		t.Errorf("launch arguments = %+v, want %q undecided with the reason", got, goneArg)
 	}
 }
@@ -165,5 +166,56 @@ func TestRestartFailedFitsAgain(t *testing.T) {
 	}
 	if got, want := h.runtime.LaunchedArgs(apiserverName), append(slices.Clone(definedArgs), etcd3Arg); !slices.Equal(got, want) {
 		t.Errorf("kube-apiserver got %q, want %q", got, want)
+	}
+}
+
+// TestStartPassesTheEnvironment は、定義の環境変数を、起動の引数の渡し方によらず、条件が成り立てば渡し、状態で知らせることを
+// 確かめる。分からなければ渡さず、理由を知らせる。
+func TestStartPassesTheEnvironment(t *testing.T) {
+	const entry, reason = "SAMPLE_ARCH=arm64", "このマシンでは要る"
+	for name, c := range map[string]struct {
+		launch domain.LaunchMode
+		answer string
+		fail   error
+		want   []string
+		state  usecase.LaunchArgsEvent
+	}{
+		"fitted": {launch: domain.LaunchFitted, answer: "needs SAMPLE_ARCH", want: []string{entry},
+			state: usecase.LaunchArgsEvent{Mode: "fitted", Adjustments: []usecase.ArgAdjustmentEvent{{Action: "env-set", Arg: entry, Reason: reason}}}},
+		"as defined": {launch: domain.LaunchAsDefined, answer: "needs SAMPLE_ARCH", want: []string{entry},
+			state: usecase.LaunchArgsEvent{Mode: "as-defined", Adjustments: []usecase.ArgAdjustmentEvent{{Action: "env-set", Arg: entry, Reason: reason}}}},
+		"not needed": {launch: domain.LaunchAsDefined, answer: "Usage:", state: usecase.LaunchArgsEvent{Mode: "as-defined"}},
+		"unknown": {launch: domain.LaunchAsDefined, fail: errors.New("the binary does not run"),
+			state: usecase.LaunchArgsEvent{Mode: "as-defined", Undecided: []usecase.UndecidedArgsEvent{{Action: "env-not-set", Args: []string{entry}, Reason: "fake facts: the binary does not run"}}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			help := factfake.New(domain.FactHelp)
+			help.Set(etcd, domain.FactHelpOutput, c.answer)
+			help.Fail(c.fail)
+			facts, err := usecase.NewFactCollector(help)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h := launchArgsHarness{harness: newHarness(t, upstreamDefault(), withFacts(facts), withDefinitions(func(def *domain.ComponentDefinition) {
+				if def.Name == etcd {
+					def.Args = nil
+					def.Env = []domain.Candidate[domain.LaunchEnv]{{
+						ID:    "arch",
+						When:  []domain.Condition{{Fact: domain.FactHelpOutput, Op: domain.OpContains, Value: "needs SAMPLE_ARCH"}},
+						Value: domain.LaunchEnv{Vars: map[string]string{"SAMPLE_ARCH": "arm64"}, Reason: reason},
+					}}
+				}
+			}))}
+			if _, err := h.cluster.Start(testContext(t), domain.StartSpec{Launch: c.launch}); err != nil {
+				t.Fatal(err)
+			}
+			if got := h.runtime.LaunchedEnv(etcd); !slices.Equal(got, c.want) {
+				t.Errorf("etcd got the environment %q, want %q", got, c.want)
+			}
+			got := h.state(etcd)
+			if got == nil || got.Mode != c.state.Mode || !slices.Equal(got.Adjustments, c.state.Adjustments) || !reflect.DeepEqual(got.Undecided, c.state.Undecided) {
+				t.Errorf("launch arguments = %+v, want %+v", got, c.state)
+			}
+		})
 	}
 }

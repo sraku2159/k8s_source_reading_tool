@@ -28,6 +28,8 @@ message ComponentDefinition {
   repeated string args = 5;
   // extra_args は、ビルドしたバイナリに合わせて起動するときに、条件が成り立てば args の後ろに足す引数。
   repeated ExtraArgs extra_args = 13;
+  // env は、条件が成り立てば渡す環境変数。起動オプションを調べるためにバイナリを実行するときにも渡す。
+  repeated LaunchEnv env = 14;
   // depends_on は、先に起動しておく必要があるコンポーネント。
   repeated string depends_on = 6;
   // ready_url は、準備ができたかを確かめる URL。
@@ -55,6 +57,19 @@ message ExtraArgs {
   // args は、足す引数。ひな形で書ける。
   repeated string args = 3;
   // reason は、足す理由（画面に出す文）。
+  string reason = 4;
+}
+
+// LaunchEnv は、条件がすべて成り立つときに渡す環境変数（docs/decisions/0036-dynamic-capabilities.md の「環境変数」）。
+message LaunchEnv {
+  // id は、コンポーネントの中で重ならない名前。
+  string id = 1;
+  // conditions は、渡す条件。help:output（環境変数を渡さずに実行した --help の答え）、file:<パス>、kube:version、go:version、
+  // dwarf-type:<型>、dwarf-field:<型>#<項目> の事実を使える。起動オプションとクラスタの事実は使えない。
+  repeated Condition conditions = 2;
+  // vars は、環境変数の名前から値へ。値はそのまま渡す（ひな形は使えない）。LD_ で始まる名前は使えない。
+  map<string, string> vars = 3;
+  // reason は、渡す理由（画面に出す文）。
   string reason = 4;
 }
 

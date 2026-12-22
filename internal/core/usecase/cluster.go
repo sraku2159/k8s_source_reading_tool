@@ -24,7 +24,8 @@ type ClusterConfig struct {
 	Processes     port.ProcessSupervisor
 	// LaunchArgs は、起動の引数をバイナリに合わせて変える先。
 	LaunchArgs port.LaunchArgs
-	// Facts は、起動の引数を合わせるための事実を集めるもの。nil なら、合わせて起動する指定でも定義のまま渡す。
+	// Facts は、起動の引数と環境変数を合わせるための事実を集めるもの。nil なら、合わせて起動する指定でも引数を定義のまま渡し、
+	// 環境変数は渡さない。
 	Facts *FactCollector
 	Data  port.DataResetter
 	// DataVersions は、保存したデータに書いたソースのバージョンを、起動の前に残す先。
@@ -60,6 +61,11 @@ type ClusterConfig struct {
 	// 決められるように）。取り付けの失敗は、呼ばれた側が知らせる（起動は続ける）。起動の操作の途中で呼ぶので、Cluster の
 	// 操作を呼ばない。nil なら、待たせずに起動する。
 	BeforeRun func(ctx context.Context, l Launch)
+	// LastStarted は、前のバックエンドが SaveLastStarted で残した、最後の起動の内容（LastStarted の始めの値）。なければゼロ値。
+	LastStarted LastStart
+	// SaveLastStarted は、最後の起動の内容を、バックエンドを作り直したあとも読めるように残す。nil なら残さない。残せなくても
+	// 起動は続け、StepRememberStart の失敗を配信する。
+	SaveLastStarted func(LastStart) error
 	// WriteFile は、書き換えた版をビルドに重ねる go build -overlay の JSON を書く。書く先のディレクトリがなければ
 	// 作る。nil なら、os.MkdirAll（0755）のあとに os.WriteFile（0644）。
 	WriteFile func(name string, data []byte) error
@@ -96,6 +102,7 @@ type Cluster struct {
 	nodes         port.NodeSimulator
 	leases        port.LeaseRemover
 	beforeRun     func(ctx context.Context, l Launch)
+	saveStarted   func(LastStart) error
 	workDir       string
 
 	// running は操作を1つずつ行うためのロック（容量1のチャネル）。持っているあいだだけ、下のフィールドを読み書きする。
@@ -117,6 +124,8 @@ type Cluster struct {
 	view   []ComponentSource
 	// selected は SelectedSources が返すもの。view と同じく viewMu で守る。
 	selected []ComponentSource
+	// lastStarted は LastStarted が返すもの。view と同じく viewMu で守る。
+	lastStarted LastStart
 	// started は、コンポーネントごとに、Cluster が最後に起動して、そのあと止めていないプロセス。Targets が返す。
 	// view と同じく viewMu で守る。
 	started map[domain.ComponentName]domain.Process
@@ -205,6 +214,8 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		nodes:         cfg.Nodes,
 		leases:        cfg.Leases,
 		beforeRun:     cfg.BeforeRun,
+		saveStarted:   cfg.SaveLastStarted,
+		lastStarted:   cfg.LastStarted.clone(),
 		workDir:       filepath.Clean(cfg.WorkDir),
 		running:       make(chan struct{}, 1),
 		plans:         map[domain.ComponentName]domain.BuildPlan{},
@@ -251,8 +262,8 @@ func (c *Cluster) lock(ctx context.Context) (func(), error) {
 // Rebuild で渡したもの（なければデフォルト）。
 //
 // 起動の引数は、spec.LaunchMode が domain.LaunchFitted なら、起動する前にビルドしたバイナリに合わせる（domain.FitArgs）。
-// domain.LaunchAsDefined なら定義のまま渡し、バイナリが受け取らなければ、そのコンポーネントの失敗になる。変えた引数は
-// Status と RelayStates で知らせる。以降の Rebuild も同じ渡し方にする。
+// domain.LaunchAsDefined なら定義のまま渡し、バイナリが受け取らなければ、そのコンポーネントの失敗になる。定義の環境変数は、
+// どちらでも、条件が成り立てば渡す（domain.FitEnv）。変えた引数と渡した環境変数は Status と RelayStates で知らせる。以降の Rebuild も同じ渡し方にする。
 //
 // ビルドがすべて済んでから、依存する側から順に Stop を呼んで前のプロセスを止め、依存の順に起動し直す。
 // spec.ResetData なら、すべて止めたあとで保存したデータを消してから起動する。ビルドに失敗したときは消さない。消せなければ、
@@ -294,6 +305,9 @@ func (c *Cluster) Start(ctx context.Context, spec domain.StartSpec) ([]domain.Pr
 	c.built = &prepared
 	c.launchMode = spec.LaunchMode()
 	c.setView(view)
+	if err := c.rememberStart(ctx, LastStart{Sources: view, Launch: c.launchMode}); err != nil {
+		return nil, err
+	}
 	if err := c.stopAll(ctx, order); err != nil {
 		return nil, err
 	}
@@ -360,6 +374,43 @@ func (c *Cluster) SelectedSources() []ComponentSource {
 	c.viewMu.Lock()
 	defer c.viewMu.Unlock()
 	return cloneSources(c.selected)
+}
+
+// LastStart は、最後の起動の内容。ゼロ値は、まだ一度も起動していないこと。
+type LastStart struct {
+	// Sources は、ビルドに成功したソース。起動の順。
+	Sources []ComponentSource
+	// Launch は、起動の引数の渡し方。
+	Launch domain.LaunchMode
+}
+
+func (l LastStart) clone() LastStart {
+	return LastStart{Sources: cloneSources(l.Sources), Launch: l.Launch}
+}
+
+// LastStarted は、最後の Start のうち、ビルドに成功したものの内容を返す。Sources と違い、このバックエンドがまだ起動して
+// いなくても、前のバックエンドが残したもの（ClusterConfig.LastStarted）を返す。起動の入力に、最後に起動したバージョンと渡し方を出すのに
+// 使う。いま使えるビルドがあるかは表さないので、ほかの判断には使わない。操作の途中でも待たずに答える。
+func (c *Cluster) LastStarted() LastStart {
+	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
+	return c.lastStarted.clone()
+}
+
+// rememberStart は、last を LastStarted が返すものにし、あれば SaveLastStarted で残す。残せなければ、失敗を配信して続ける。
+func (c *Cluster) rememberStart(ctx context.Context, last LastStart) error {
+	c.viewMu.Lock()
+	c.lastStarted = last.clone()
+	c.viewMu.Unlock()
+	if c.saveStarted == nil {
+		return nil
+	}
+	if err := c.saveStarted(last.clone()); err != nil {
+		return c.publish(ctx, domain.UIEventClusterProgress, ProgressEvent{
+			Step: StepRememberStart, Status: StatusFailed, Error: fmt.Sprintf("%s: %v", StepRememberStart, err),
+		})
+	}
+	return nil
 }
 
 func (c *Cluster) setSelected(selected []ComponentSource) {
@@ -766,22 +817,13 @@ func (c *Cluster) recordDataWriter(ctx context.Context, def domain.ComponentDefi
 	return nil
 }
 
-// fitArgs は、def のコンポーネントを起動する前に、起動の引数の渡し方を決める。合わせて起動するなら、ビルドした
-// バイナリの事実から合わせ、結果を覚える（Status と RelayStates が返す）。事実が分からない引数は定義のままにして、起動は
-// 続ける。
+// fitArgs は、def のコンポーネントを起動する前に、環境変数と起動の引数の渡し方を、ビルドしたバイナリの事実から決め、結果を
+// 覚える（Status と RelayStates が返す）。引数を変えるのは、合わせて起動するときだけ。事実が分からないものは変えずに、
+// 起動は続ける。
 func (c *Cluster) fitArgs(ctx context.Context, def domain.ComponentDefinition) error {
-	var fit domain.ArgFit
-	if c.facts != nil && c.launchMode == domain.LaunchFitted {
-		src, ok := c.viewSource(def.Name)
-		if !ok {
-			return fmt.Errorf("fit the arguments of %s: the cluster has not been built yet: %w", def.Name, domain.ErrNotReady)
-		}
-		target := domain.FactTarget{Component: def.Name, Source: src.Build.Resolved}
-		facts, err := c.facts.Collect(ctx, target, domain.ArgFitKeys(def))
-		if err != nil {
-			return fmt.Errorf("fit the arguments of %s: %w", def.Name, err)
-		}
-		fit = domain.FitArgs(def, facts)
+	fit, err := c.fit(ctx, def)
+	if err != nil {
+		return fmt.Errorf("fit the arguments of %s: %w", def.Name, err)
 	}
 	if err := c.launchArgs.SetArgChanges(ctx, def.Name, fit.Changes()); err != nil {
 		return fmt.Errorf("fit the arguments of %s: %w", def.Name, err)
@@ -790,6 +832,30 @@ func (c *Cluster) fitArgs(ctx context.Context, def domain.ComponentDefinition) e
 	defer c.viewMu.Unlock()
 	c.fits[def.Name] = launchFit{mode: c.launchMode, fit: fit}
 	return nil
+}
+
+// fit は、def の環境変数と、合わせて起動するなら引数を、事実から決める。
+func (c *Cluster) fit(ctx context.Context, def domain.ComponentDefinition) (domain.ArgFit, error) {
+	if c.facts == nil {
+		return domain.ArgFit{}, nil
+	}
+	src, ok := c.viewSource(def.Name)
+	if !ok {
+		return domain.ArgFit{}, fmt.Errorf("the cluster has not been built yet: %w", domain.ErrNotReady)
+	}
+	keys := domain.EnvFitKeys(def)
+	if c.launchMode == domain.LaunchFitted {
+		keys = append(keys, domain.ArgFitKeys(def)...)
+	}
+	facts, err := c.facts.Collect(ctx, domain.FactTarget{Component: def.Name, Source: src.Build.Resolved}, keys)
+	if err != nil {
+		return domain.ArgFit{}, err
+	}
+	fit := domain.FitEnv(def, facts)
+	if c.launchMode == domain.LaunchFitted {
+		fit = fit.Join(domain.FitArgs(def, facts))
+	}
+	return fit, nil
 }
 
 // launchFit は、1つのコンポーネントの最後の起動での、引数の渡し方と、合わせた結果。

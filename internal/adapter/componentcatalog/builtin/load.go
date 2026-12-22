@@ -57,6 +57,10 @@ func fromProto(p *catalogv1.ComponentDefinition) (domain.ComponentDefinition, er
 	if err != nil {
 		return domain.ComponentDefinition{}, err
 	}
+	env, err := launchEnv(p.GetEnv())
+	if err != nil {
+		return domain.ComponentDefinition{}, err
+	}
 	return domain.ComponentDefinition{
 		Name:              domain.ComponentName(p.GetName()),
 		Source:            domain.SourceName(p.GetSource()),
@@ -64,6 +68,7 @@ func fromProto(p *catalogv1.ComponentDefinition) (domain.ComponentDefinition, er
 		BuildTarget:       p.GetBuildTarget(),
 		Args:              nilIfEmpty(p.GetArgs()),
 		ExtraArgs:         extra,
+		Env:               env,
 		DependsOn:         names(p.GetDependsOn()),
 		ReadyURL:          p.GetReadyUrl(),
 		ReadyFallbackURLs: nilIfEmpty(p.GetReadyFallbackUrls()),
@@ -85,6 +90,22 @@ func extraArgs(in []*catalogv1.ExtraArgs) ([]domain.Candidate[domain.ExtraArgs],
 			ID:    p.GetId(),
 			When:  when,
 			Value: domain.ExtraArgs{Args: nilIfEmpty(p.GetArgs()), Reason: p.GetReason()},
+		})
+	}
+	return out, nil
+}
+
+func launchEnv(in []*catalogv1.LaunchEnv) ([]domain.Candidate[domain.LaunchEnv], error) {
+	var out []domain.Candidate[domain.LaunchEnv]
+	for _, p := range in {
+		when, err := catalogpb.Conditions(p.GetConditions())
+		if err != nil {
+			return nil, fmt.Errorf("env %q: %w", p.GetId(), err)
+		}
+		out = append(out, domain.Candidate[domain.LaunchEnv]{
+			ID:    p.GetId(),
+			When:  when,
+			Value: domain.LaunchEnv{Vars: nilIfEmptyMap(p.GetVars()), Reason: p.GetReason()},
 		})
 	}
 	return out, nil
