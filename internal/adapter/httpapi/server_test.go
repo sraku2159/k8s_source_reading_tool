@@ -22,6 +22,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
 	objectsubmitterfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/fake"
 	objecttypesourcefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/fake"
+	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	tracestorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	coreport "github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -161,20 +162,28 @@ func newFixtureWith(t *testing.T, submitter coreport.ObjectSubmitter, opts ...fu
 	}
 	// テストは f.traces に書き、サーバーはそれを開き直したものから読む（保存してから開き直しても同じに読める。
 	// 拡張性の受入条件のうち API の部分）。
+	sources, err := sourcecatalogfake.New(
+		domain.SourceDefinition{Name: "kubernetes", Default: domain.SourceSpec{Location: "https://example.com/k8s", Ref: "v1.36.0"}},
+		domain.SourceDefinition{Name: "etcd", Follow: &domain.DependencyRule{From: "kubernetes", Reader: "kubernetes", Name: "etcd", Location: "https://example.com/etcd", RefPrefix: "v"}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
 	cfg := httpapi.Config{
-		Cluster:      f.cluster,
-		Components:   catalog,
-		Settings:     f.settings,
-		Logs:         f.logs,
-		Objects:      f.objects,
-		Submitter:    submitter,
-		Traces:       f.traces.Reopen(),
-		LogHeartbeat: 20 * time.Millisecond,
-		Events:       f.events,
-		Publisher:    f.events,
-		UI:           fstest.MapFS{"index.html": {Data: []byte("<html>index</html>")}, "assets/app.js": {Data: []byte("js")}},
-		Port:         port,
-		Context:      ctx,
+		Cluster:       f.cluster,
+		Components:    catalog,
+		SourceCatalog: sources,
+		Settings:      f.settings,
+		Logs:          f.logs,
+		Objects:       f.objects,
+		Submitter:     submitter,
+		Traces:        f.traces.Reopen(),
+		LogHeartbeat:  20 * time.Millisecond,
+		Events:        f.events,
+		Publisher:     f.events,
+		UI:            fstest.MapFS{"index.html": {Data: []byte("<html>index</html>")}, "assets/app.js": {Data: []byte("js")}},
+		Port:          port,
+		Context:       ctx,
 	}
 	for _, o := range opts {
 		o(&cfg)
@@ -541,6 +550,19 @@ func TestListSources(t *testing.T) {
 		s.GetSource().GetDependency().GetVersion().GetLine() != 12 || !s.GetSource().GetDependency().GetDiffers() ||
 		s.GetSource().GetDependency().GetExpected().GetRef() != "v1.36.0" {
 		t.Errorf("source = %v", s)
+	}
+}
+
+// 指定しなければ使う参照先は、デフォルトを持つソースだけを返す。依存に従うソースは、起動するまで決まらない。
+func TestListSourcesDefaults(t *testing.T) {
+	f := newFixture(t)
+	resp, err := f.clusterClient().ListSources(t.Context(), connect.NewRequest(&uiv1.ListSourcesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := resp.Msg.GetDefaults()
+	if len(got) != 1 || got["kubernetes"].GetRef() != "v1.36.0" {
+		t.Errorf("defaults = %v, want only kubernetes at v1.36.0", got)
 	}
 }
 

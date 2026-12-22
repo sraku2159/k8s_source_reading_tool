@@ -12,3 +12,8 @@ files:
     format: cross-image-tag
   - path: go.mod
     format: gomod
+  # etcd v3.4.8 以前の go.mod には go の行がなく、v3.3 以前には go.mod がない。テストに使う Go のバージョンを Makefile に書く
+  # （https://github.com/etcd-io/etcd/blob/v3.4.0/Makefile#L54）。新しい etcd の Makefile は更新されていないことがあるので（v3.4.24 は
+  # go.mod が 1.17、Makefile が 1.12.17）、最後に読む。
+  - path: Makefile
+    format: makefile

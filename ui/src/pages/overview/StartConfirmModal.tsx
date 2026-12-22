@@ -147,7 +147,8 @@ function Data({ data, resetData, onResetDataChange }: { data: readonly DataPrevi
         ...(d.incomplete
           ? [
               <Text key={`${d.component} incomplete`} size="sm">
-                {d.component} には、どのバージョンが書いたかを記録していないデータもあります。
+                {d.component}{" "}
+                には、どのバージョンが書いたかを記録していないデータもあります。起動するバージョンより新しいバージョンが書いていると、読めずに起動や処理に失敗することがあります。
               </Text>,
             ]
           : []),

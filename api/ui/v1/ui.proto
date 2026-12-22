@@ -479,6 +479,9 @@ message ListSourcesRequest {}
 message ListSourcesResponse {
   // sources は起動の順。まだ起動に成功していなければ空。
   repeated ComponentSource sources = 1;
+  // defaults は、ソースの名前ごとの、起動するときに指定しなければ使う参照先（ソースの定義のデフォルト）。ほかのソースの依存の
+  // 情報に従うソース（etcd）は入れない。
+  map<string, kaidoku.common.v1.SourceSpec> defaults = 2;
 }
 
 // ComponentSource は、コンポーネントと、そのビルドに使ったソース（usecase.ComponentSource）。

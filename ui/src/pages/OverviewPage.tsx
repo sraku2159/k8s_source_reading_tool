@@ -16,7 +16,9 @@ import { summarize, summaryParam } from "./overview/summary";
 import { useVersionSkew } from "./overview/useVersionSkew";
 import { outsideReasons, skewsOf } from "./overview/versionSkew";
 import type { Loadable } from "../api/loadable";
-import type { ComponentState, VersionSkew } from "../gen/ui/v1/ui_pb";
+import type { ComponentSource, ComponentState, VersionSkew } from "../gen/ui/v1/ui_pb";
+
+const noSources: readonly ComponentSource[] = [];
 
 /**
  * 全体図。クラスタの操作と手順の進み具合、コンポーネントとそのつながりの図を出す。図の各コンポーネントには
@@ -27,7 +29,8 @@ export function OverviewPage() {
   const list = useComponentList();
   const { states, error } = useComponentStates();
   const { position, pace } = useCurrentPosition();
-  const sources = useClusterSources();
+  const clusterSources = useClusterSources();
+  const sources = clusterSources.state === "loaded" ? clusterSources.sources : noSources;
   const pins = useMemo(() => startedPins(sources), [sources]);
   const skew = useVersionSkew();
   const outside = useMemo(() => (skew.state === "loaded" ? outsideReasons(skew.results) : undefined), [skew]);
@@ -39,7 +42,7 @@ export function OverviewPage() {
       </Title>
       <ClusterControls
         components={list.state === "loaded" ? list.components : []}
-        sources={sources}
+        clusterSources={clusterSources}
         startedLaunch={startedLaunchChoice(states, pins)}
       />
       {error ? <Alert color="danger">状態を読めませんでした: {error}</Alert> : null}
