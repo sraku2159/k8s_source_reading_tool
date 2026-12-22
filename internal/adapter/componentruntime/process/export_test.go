@@ -13,5 +13,5 @@ func SetIssuerClock(i *X509Issuer, now func() time.Time) { i.now = now }
 // 証明書の要求を返す。起動と同じ launchArgs を使う。
 func ExpandDefinition(cfg Config, def domain.ComponentDefinition) ([]string, []domain.CertificateRequest, error) {
 	r := &Runtime{cfg: cfg}
-	return launchArgs(def, domain.Settings{}, r.placeholders(def.Name))
+	return launchArgs(def, domain.ArgChanges{}, domain.Settings{}, r.placeholders(def.Name))
 }

@@ -112,6 +112,7 @@ const emptyFeatures: ServiceImpl<typeof FeatureService> = {
   listFeatures: () => ({}),
   getDefinitions: () => ({}),
   reloadDefinitions: () => ({}),
+  checkVersionSkew: () => ({}),
 };
 
 const emptyDisk: ServiceImpl<typeof DiskService> = {

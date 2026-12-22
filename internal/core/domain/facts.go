@@ -16,11 +16,14 @@ type FactKind string
 const (
 	// FactFlag は、--help に出る起動オプション（例: flag:--storage-backend）。値は --help の説明文。非推奨などで --help に
 	// 出ない起動オプションは、渡せるものでも「なかった」になる（pflag は MarkDeprecated したものを出さない。例: v1.15.0 の
-	// kube-apiserver の --kubelet-port）。「なかった」だけを根拠に、引数を外さない。
+	// kube-apiserver の --kubelet-port）。引数を外してよいかは FactFlagAccepted で決める。
 	FactFlag FactKind = "flag"
 	// FactFlagDefault は、起動オプションのデフォルトの値（例: flag-default:--leader-elect-resource-lock）。値は、
 	// 文字列を囲む引用符を外したもの。--help にデフォルトが出ない起動オプション（ゼロ値がデフォルト）では空。
 	FactFlagDefault FactKind = "flag-default"
+	// FactFlagAccepted は、バイナリが受け取る起動オプション（例: flag-accepted:--service-account-issuer）。値は空。--help に
+	// 出ない非推奨の起動オプションも「あった」になるので、引数を外してよいかはこれで決める。
+	FactFlagAccepted FactKind = "flag-accepted"
 	// FactGo は、バイナリをビルドした Go。名前は FactGoVersion だけ。
 	FactGo FactKind = "go"
 	// FactDWARFType は、バイナリの DWARF にある構造体の型（例: dwarf-type:k8s.io/api/core/v1.Pod）。値は空。vendor の下の

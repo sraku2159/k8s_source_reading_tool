@@ -7,6 +7,8 @@ syntax = "proto3";
 
 package kaidoku.catalog.v1;
 
+import "catalog/v1/candidate.proto";
+
 // ComponentCatalog は、コンポーネントの定義のファイルの中身。
 message ComponentCatalog {
   // components は、ファイルに書いた順のコンポーネント。
@@ -24,6 +26,8 @@ message ComponentDefinition {
   string build_target = 4;
   // args は起動の引数のひな形（{{data}}、{{certs}}、{{bind}}、{{advertise}}、{{host:<コンポーネント>}}）。
   repeated string args = 5;
+  // extra_args は、ビルドしたバイナリに合わせて起動するときに、条件が成り立てば args の後ろに足す引数。
+  repeated ExtraArgs extra_args = 13;
   // depends_on は、先に起動しておく必要があるコンポーネント。
   repeated string depends_on = 6;
   // ready_url は、準備ができたかを確かめる URL。
@@ -40,6 +44,18 @@ message ComponentDefinition {
   string probe_set = 10;
   // leader_election は、leader election に加わるコンポーネントの情報。加わらないコンポーネントでは書かない。
   LeaderElection leader_election = 11;
+}
+
+// ExtraArgs は、条件がすべて成り立つときに足す引数（docs/decisions/0036-dynamic-capabilities.md の「機能ごとの決め方」）。
+message ExtraArgs {
+  // id は、コンポーネントの中で重ならない名前。
+  string id = 1;
+  // conditions は、足す条件。起動オプションの事実（flag:--名前 など）を使う。
+  repeated Condition conditions = 2;
+  // args は、足す引数。ひな形で書ける。
+  repeated string args = 3;
+  // reason は、足す理由（画面に出す文）。
+  string reason = 4;
 }
 
 // LeaderElection は、leader election に加わるコンポーネントを道具が扱うための情報

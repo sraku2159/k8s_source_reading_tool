@@ -28,16 +28,28 @@ type Definitions interface {
 	Reload() (domain.DefinitionReport, error)
 }
 
+// VersionSkews は、バージョンの組み合わせが公式の範囲に入るかを調べる（usecase.SkewView が満たす、#841）。
+type VersionSkews interface {
+	// Started は、最後の起動で選んだ参照先を調べる。
+	Started(ctx context.Context) ([]domain.SkewResult, error)
+	// Planned は、pins を指定して起動したときの参照先を調べる。
+	Planned(ctx context.Context, pins domain.SourcePins) ([]domain.SkewResult, error)
+}
+
+var _ VersionSkews = (*usecase.SkewView)(nil)
+
 // featureService は FeatureService の実装。
 type featureService struct {
 	features    Features
 	definitions Definitions
+	skews       VersionSkews
 }
 
 var _ uiv1connect.FeatureServiceHandler = featureService{}
 
 var (
 	errNoFeatures    = fmt.Errorf("the feature list is not configured: %w", domain.ErrNotReady)
+	errNoSkews       = fmt.Errorf("the version skew check is not configured: %w", domain.ErrNotReady)
 	errNoDefinitions = fmt.Errorf("definitions are not configured: %w", domain.ErrNotReady)
 )
 
@@ -130,4 +142,43 @@ func definitionKindReportToProto(r domain.DefinitionKindReport) *uiv1.Definition
 
 func definitionErrorToProto(e domain.DefinitionError) *uiv1.DefinitionError {
 	return &uiv1.DefinitionError{Kind: string(e.Kind), File: e.File, Field: e.Field, Reason: e.Reason}
+}
+
+// CheckVersionSkew は uiv1connect.FeatureServiceHandler を満たす。
+func (s featureService) CheckVersionSkew(ctx context.Context, req *connect.Request[uiv1.CheckVersionSkewRequest]) (*connect.Response[uiv1.CheckVersionSkewResponse], error) {
+	if s.skews == nil {
+		return nil, toConnectError(errNoSkews)
+	}
+	results, err := s.checkVersionSkew(ctx, req.Msg.GetPlan())
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&uiv1.CheckVersionSkewResponse{Results: commonproto.Map(results, skewResultToProto)}), nil
+}
+
+func (s featureService) checkVersionSkew(ctx context.Context, plan *uiv1.StartPlan) ([]domain.SkewResult, error) {
+	if plan == nil {
+		return s.skews.Started(ctx)
+	}
+	return s.skews.Planned(ctx, pinsFromProto(plan))
+}
+
+func skewResultToProto(r domain.SkewResult) *uiv1.VersionSkew {
+	return &uiv1.VersionSkew{
+		Component:        string(r.Component),
+		Reference:        string(r.Reference),
+		ComponentVersion: componentVersionToProto(r.ComponentVersion),
+		ReferenceVersion: componentVersionToProto(r.ReferenceVersion),
+		State:            string(r.State),
+		MaxNewer:         int32(r.Limit.MaxNewer),
+		MaxOlder:         int32(r.Limit.MaxOlder),
+	}
+}
+
+func componentVersionToProto(v domain.ComponentVersion) *uiv1.ComponentVersion {
+	out := &uiv1.ComponentVersion{UnknownReason: v.Unknown}
+	if v.Unknown == "" {
+		out.Version = v.Version.String()
+	}
+	return out
 }

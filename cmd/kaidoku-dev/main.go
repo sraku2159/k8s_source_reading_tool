@@ -366,6 +366,10 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	skews, err := newSkewView(env, cluster, catalog)
+	if err != nil {
+		return nil, err
+	}
 	disk, err := newDiskReports(ctx, env, opts, cluster, catalog, traces, goals)
 	if err != nil {
 		return nil, err
@@ -425,6 +429,8 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		// 選んだ参照先で使える機能の一覧と、外の定義の報告と読み直し（docs/decisions/0036-dynamic-capabilities.md、#844）。
 		Features:    features,
 		Definitions: definitionControl{store: env.Definitions, log: log},
+		// バージョンの組み合わせが公式の範囲に入るか（docs/decisions/0036-dynamic-capabilities.md の「skew の知らせ」、#841）。
+		VersionSkews: skews,
 		// ディスクの使用量の一覧と、ビルドの前の空きの見込み（docs/decisions/0036-dynamic-capabilities.md の「ディスク管理」、#843）。
 		Disk: disk,
 		// 追跡の重さの測定（#396）。記録を組み立てないときは nil。
@@ -550,12 +556,18 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 	}
 	events := eventrpc.New(eventrpc.Config{})
 	attach := &startAttachments{}
+	facts, err := newFactCollector(env)
+	if err != nil {
+		return clusterParts{}, err
+	}
 	cluster, err := usecase.NewCluster(usecase.ClusterConfig{
 		Fetcher:           fetcher,
 		Catalog:           catalog,
 		SourceCatalog:     sources,
 		Builds:            runtime,
 		Processes:         runtime,
+		LaunchArgs:        runtime,
+		Facts:             facts,
 		Data:              runtime,
 		DataVersions:      runtime,
 		Events:            events,

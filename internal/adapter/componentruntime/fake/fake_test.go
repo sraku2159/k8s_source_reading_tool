@@ -9,11 +9,14 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
+// definedArg は、契約テストで外す、Good の定義の引数。
+const definedArg = "--defined=1"
+
 func newFixture(t *testing.T) contract.ComponentRuntimeFixture {
 	const brokenCommit = "badbadbadbadbadbadbadbadbadbadbadbadbad0"
 	failOnBrokenCommit := func(src domain.BuildSource) bool { return src.Resolved.Commit == brokenCommit }
 	r := fake.New(
-		fake.Component{Name: "kube-controller-manager", FailWhen: failOnBrokenCommit},
+		fake.Component{Name: "kube-controller-manager", Args: []string{definedArg}, FailWhen: failOnBrokenCommit},
 		fake.Component{Name: "kube-scheduler"},
 		fake.Component{Name: "broken", BuildFails: true},
 	)
@@ -29,9 +32,11 @@ func newFixture(t *testing.T) contract.ComponentRuntimeFixture {
 	newSource := source
 	newSource.Resolved.Commit = "89abcdef0123456789abcdef0123456789abcdef"
 	return contract.ComponentRuntimeFixture{
-		Runtime:   r,
-		Source:    source,
-		NewSource: newSource,
+		Runtime:     r,
+		Source:      source,
+		NewSource:   newSource,
+		DefinedArg:  definedArg,
+		RunningArgs: func(_ *testing.T, p domain.Process) []string { return r.LaunchedArgs(p.Component) },
 		// 偽の実装は、ビルドごとに違う複製のパスで起動する。
 		RunningBinary: func(_ *testing.T, p domain.Process) string { return p.BinaryPath },
 		BrokenSource: domain.BuildSource{
@@ -71,4 +76,5 @@ func TestBuildRunnerContract(t *testing.T)       { contract.RunBuildRunner(t, ne
 func TestProcessSupervisorContract(t *testing.T) { contract.RunProcessSupervisor(t, newFixture) }
 func TestLogSourceContract(t *testing.T)         { contract.RunLogSource(t, newFixture) }
 func TestDataResetterContract(t *testing.T)      { contract.RunDataResetter(t, newFixture) }
+func TestLaunchArgsContract(t *testing.T)        { contract.RunLaunchArgs(t, newFixture) }
 func TestDataVersionsContract(t *testing.T)      { contract.RunDataVersions(t, newFixture) }

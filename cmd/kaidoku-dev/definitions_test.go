@@ -152,6 +152,7 @@ func TestInvalidExternalDefinitionsFallBackPerKind(t *testing.T) {
 		"Go version from outside":   {"go-version/x.yaml", "files: [{path: ../secret, format: plain}]\n", "not a file inside"},
 		"unknown version reader":    {"kubernetes-version/x.yaml", "rules: [{name: a, reader: shell, path: a, pattern: '(.)'}]\n", `unknown reader "shell"`},
 		"dependency from outside":   {"dependencies/x.yaml", "files: [{path: /etc/passwd, format: dependencies-yaml}]\n", "not a file inside"},
+		"skew with itself":          {"version-skew/x.yaml", "rules: [{component: a, reference: a, limits: [{}]}]\n", "are the same"},
 		"unknown gopls mode":        {"gopls/x.yaml", strings.Replace(goplsYAML, "module", "shell", 1), `unknown mode "shell"`},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -352,7 +353,7 @@ func TestStartingRereadsTheDefinitions(t *testing.T) {
 	var log strings.Builder
 	cluster := rereadingCluster{Cluster: startedCluster{}, store: store, log: slog.New(slog.NewTextHandler(&log, nil))}
 	for i, start := range []func() error{
-		func() error { _, err := cluster.Start(t.Context(), domain.SourcePins{}); return err },
+		func() error { _, err := cluster.Start(t.Context(), domain.StartSpec{}); return err },
 		func() error {
 			_, err := cluster.Rebuild(t.Context(), "etcd", domain.Settings{})
 			return err
@@ -393,7 +394,7 @@ func TestStartingRereadsTheDefinitions(t *testing.T) {
 // startedCluster は、起動の操作に成功するだけの httpapi.Cluster。
 type startedCluster struct{ httpapi.Cluster }
 
-func (startedCluster) Start(context.Context, domain.SourcePins) ([]domain.PreparedSource, error) {
+func (startedCluster) Start(context.Context, domain.StartSpec) ([]domain.PreparedSource, error) {
 	return nil, nil
 }
 

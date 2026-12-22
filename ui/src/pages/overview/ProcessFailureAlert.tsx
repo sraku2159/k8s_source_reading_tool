@@ -1,21 +1,37 @@
 import { Alert, Anchor, Code, Stack, Text } from "@mantine/core";
 import { Link } from "react-router";
-import type { ProcessFailure } from "../../gen/ui/v1/ui_pb";
+import type { LaunchArgs, ProcessFailure } from "../../gen/ui/v1/ui_pb";
 import { componentPagePath } from "../component/componentPageLinks";
 import { describeLogError } from "../component/logLines";
 import { useLogs } from "../component/useLogs";
-import { describeFailure } from "./processFailure";
+import { describeFailure, describeKind, failureKind } from "./processFailure";
 
 /** 失敗と一緒に出す、最後のログの行の数。 */
 const lastLines = 8;
 
-/** コンポーネント name のプロセスの失敗。終了コード、理由、最後のログの数行と、実行のログのページへのリンクを出す。 */
-export function ProcessFailureAlert({ name, failure }: { name: string; failure: ProcessFailure }) {
+/**
+ * コンポーネント name のプロセスの失敗。終了コード、失敗の種類、理由、最後のログの数行と、実行のログのページへのリンクを出す。
+ * launchArgs は、最後の起動での起動オプションの渡し方（失敗の種類を分けるのに使う）。
+ */
+export function ProcessFailureAlert({
+  name,
+  failure,
+  launchArgs,
+}: {
+  name: string;
+  failure: ProcessFailure;
+  launchArgs?: LaunchArgs;
+}) {
   const { heading, detail } = describeFailure(failure);
+  const kind = describeKind(name, failureKind(failure, launchArgs));
   return (
     <Alert color="danger" title={heading}>
       <Stack gap="xs">
         <Text size="sm">{detail}</Text>
+        <Text size="sm" aria-label="失敗の種類">
+          <strong>{kind.label}。</strong>
+          {kind.note}
+        </Text>
         {failure.reason === "" ? null : (
           <Text size="sm">
             理由: <Code style={{ overflowWrap: "anywhere" }}>{failure.reason}</Code>

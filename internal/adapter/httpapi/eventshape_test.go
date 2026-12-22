@@ -29,10 +29,16 @@ func TestEventDataMatchesProtoMessages(t *testing.T) {
 		{
 			name: "component-state",
 			v: usecase.ComponentStateEvent{Component: "etcd", State: "build-failed", Process: "stopped", Build: "failed",
-				BuildError: "exit 1", Time: at, Reason: "build", Edit: "e1", Failure: &usecase.ProcessFailure{Reason: "exited", ExitCode: new(int)}},
+				BuildError: "exit 1", Time: at, Reason: "build", Edit: "e1", Failure: &usecase.ProcessFailure{Reason: "exited", ExitCode: new(int)},
+				LaunchArgs: &usecase.LaunchArgsEvent{Mode: "fitted",
+					Adjustments: []usecase.ArgAdjustmentEvent{{Action: "removed", Arg: "--a=1"}, {Action: "added", Arg: "--b=2", Reason: "why"}},
+					Undecided:   []usecase.UndecidedArgsEvent{{Action: "removed", Args: []string{"--c"}, Reason: "no help"}}}},
 			into: &uiv1.ComponentState{},
 			want: &uiv1.ComponentState{Component: "etcd", State: "build-failed", Process: "stopped", Build: "failed",
-				BuildError: "exit 1", Time: timestamppb.New(at), Reason: "build", Edit: "e1", Failure: &uiv1.ProcessFailure{Reason: "exited", ExitCode: proto.Int32(0)}},
+				BuildError: "exit 1", Time: timestamppb.New(at), Reason: "build", Edit: "e1", Failure: &uiv1.ProcessFailure{Reason: "exited", ExitCode: proto.Int32(0)},
+				LaunchArgs: &uiv1.LaunchArgs{Mode: "fitted",
+					Adjustments: []*uiv1.ArgAdjustment{{Action: "removed", Arg: "--a=1"}, {Action: "added", Arg: "--b=2", Reason: "why"}},
+					Undecided:   []*uiv1.UndecidedArgs{{Action: "removed", Args: []string{"--c"}, Reason: "no help"}}}},
 		},
 		{
 			name: "cluster-progress",

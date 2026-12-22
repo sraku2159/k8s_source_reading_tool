@@ -34,12 +34,13 @@ sources:
   - `components/`: コンポーネントの起動の引数など（[同梱の定義](internal/adapter/componentcatalog/builtin/components.yaml)）
   - `images/`: コンテナイメージ（[同梱の定義](internal/adapter/environment/container/images/images.yaml)）
   - `featuregates/`: feature gate の定義を読むファイル（[同梱の定義](internal/adapter/featuregatesource/source/layouts.yaml)）
-- 次の9つは、1つのファイルに全部を書きます。外のファイルは1つだけ置けて、同梱の定義をまるごと置き換えます。
+- 次の10個は、1つのファイルに全部を書きます。外のファイルは1つだけ置けて、同梱の定義をまるごと置き換えます。
   - `kubernetes-build/`: Kubernetes をデバッグ情報付きでビルドするときの make の変数（[同梱の定義](internal/adapter/builder/kubernetes/kubernetes.yaml)）
   - `etcd-build/`: etcd のビルドで使うディレクトリ（[同梱の定義](internal/adapter/builder/etcd/etcd.yaml)）
   - `go-version/`: ソースから、ビルドに使う Go のバージョンを読むファイル（[同梱の定義](internal/adapter/sourceversion/goversion.yaml)）
   - `kubernetes-version/`: ソースから、Kubernetes のバージョンを読む場所。「使い方」タブに出すドキュメントのバージョンなどを決める（[同梱の定義](internal/adapter/sourceversion/kubeversion.yaml)）
   - `dependencies/`: Kubernetes のソースから、合わせて使う etcd のバージョンを読む場所（[同梱の定義](internal/adapter/dependencyreader/kubernetes/dependencies.yaml)）
+  - `version-skew/`: コンポーネントのバージョンの組み合わせの公式の範囲。外れる組み合わせを、起動の操作と全体図で知らせる（[同梱の定義](internal/adapter/versionskew/versionskew.yaml)）
   - `delve/`: Go のバージョンごとに使う Delve のバージョン（[同梱の定義](internal/adapter/delve/delve.yaml)）
   - `gopls/`: ソースを読む gopls の使い方（[同梱の定義](internal/adapter/codenavigator/gopls/gopls.yaml)）
   - `docs/`: 公式ドキュメントのブランチの探し方と、ページの書き方の読み方（[同梱の定義](internal/adapter/docsformat/docs.yaml)）

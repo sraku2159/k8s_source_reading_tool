@@ -254,6 +254,9 @@ const (
 	// FeatureServiceReloadDefinitionsProcedure is the fully-qualified name of the FeatureService's
 	// ReloadDefinitions RPC.
 	FeatureServiceReloadDefinitionsProcedure = "/kaidoku.ui.v1.FeatureService/ReloadDefinitions"
+	// FeatureServiceCheckVersionSkewProcedure is the fully-qualified name of the FeatureService's
+	// CheckVersionSkew RPC.
+	FeatureServiceCheckVersionSkewProcedure = "/kaidoku.ui.v1.FeatureService/CheckVersionSkew"
 	// DiskServiceGetDiskUsageProcedure is the fully-qualified name of the DiskService's GetDiskUsage
 	// RPC.
 	DiskServiceGetDiskUsageProcedure = "/kaidoku.ui.v1.DiskService/GetDiskUsage"
@@ -2639,6 +2642,9 @@ type FeatureServiceClient interface {
 	GetDefinitions(context.Context, *connect.Request[v1.GetDefinitionsRequest]) (*connect.Response[v1.GetDefinitionsResponse], error)
 	// ReloadDefinitions は、外の定義の置き場を読み直して、その結果を返す。動いているコンポーネントには、次の起動から効く。
 	ReloadDefinitions(context.Context, *connect.Request[v1.ReloadDefinitionsRequest]) (*connect.Response[v1.ReloadDefinitionsResponse], error)
+	// CheckVersionSkew は、コンポーネントのバージョンの組み合わせが、公式の version skew policy の範囲に入るかを返す
+	// （usecase.SkewView、#841）。範囲から外れていても、起動はできる。
+	CheckVersionSkew(context.Context, *connect.Request[v1.CheckVersionSkewRequest]) (*connect.Response[v1.CheckVersionSkewResponse], error)
 }
 
 // NewFeatureServiceClient constructs a client for the kaidoku.ui.v1.FeatureService service. By
@@ -2670,6 +2676,12 @@ func NewFeatureServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(featureServiceMethods.ByName("ReloadDefinitions")),
 			connect.WithClientOptions(opts...),
 		),
+		checkVersionSkew: connect.NewClient[v1.CheckVersionSkewRequest, v1.CheckVersionSkewResponse](
+			httpClient,
+			baseURL+FeatureServiceCheckVersionSkewProcedure,
+			connect.WithSchema(featureServiceMethods.ByName("CheckVersionSkew")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -2678,6 +2690,7 @@ type featureServiceClient struct {
 	listFeatures      *connect.Client[v1.ListFeaturesRequest, v1.ListFeaturesResponse]
 	getDefinitions    *connect.Client[v1.GetDefinitionsRequest, v1.GetDefinitionsResponse]
 	reloadDefinitions *connect.Client[v1.ReloadDefinitionsRequest, v1.ReloadDefinitionsResponse]
+	checkVersionSkew  *connect.Client[v1.CheckVersionSkewRequest, v1.CheckVersionSkewResponse]
 }
 
 // ListFeatures calls kaidoku.ui.v1.FeatureService.ListFeatures.
@@ -2695,6 +2708,11 @@ func (c *featureServiceClient) ReloadDefinitions(ctx context.Context, req *conne
 	return c.reloadDefinitions.CallUnary(ctx, req)
 }
 
+// CheckVersionSkew calls kaidoku.ui.v1.FeatureService.CheckVersionSkew.
+func (c *featureServiceClient) CheckVersionSkew(ctx context.Context, req *connect.Request[v1.CheckVersionSkewRequest]) (*connect.Response[v1.CheckVersionSkewResponse], error) {
+	return c.checkVersionSkew.CallUnary(ctx, req)
+}
+
 // FeatureServiceHandler is an implementation of the kaidoku.ui.v1.FeatureService service.
 type FeatureServiceHandler interface {
 	// ListFeatures は、コンポーネントごとに、使える機能と、選んだ候補、足りない事実を返す（usecase.FeatureView）。参照先は、
@@ -2705,6 +2723,9 @@ type FeatureServiceHandler interface {
 	GetDefinitions(context.Context, *connect.Request[v1.GetDefinitionsRequest]) (*connect.Response[v1.GetDefinitionsResponse], error)
 	// ReloadDefinitions は、外の定義の置き場を読み直して、その結果を返す。動いているコンポーネントには、次の起動から効く。
 	ReloadDefinitions(context.Context, *connect.Request[v1.ReloadDefinitionsRequest]) (*connect.Response[v1.ReloadDefinitionsResponse], error)
+	// CheckVersionSkew は、コンポーネントのバージョンの組み合わせが、公式の version skew policy の範囲に入るかを返す
+	// （usecase.SkewView、#841）。範囲から外れていても、起動はできる。
+	CheckVersionSkew(context.Context, *connect.Request[v1.CheckVersionSkewRequest]) (*connect.Response[v1.CheckVersionSkewResponse], error)
 }
 
 // NewFeatureServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -2732,6 +2753,12 @@ func NewFeatureServiceHandler(svc FeatureServiceHandler, opts ...connect.Handler
 		connect.WithSchema(featureServiceMethods.ByName("ReloadDefinitions")),
 		connect.WithHandlerOptions(opts...),
 	)
+	featureServiceCheckVersionSkewHandler := connect.NewUnaryHandler(
+		FeatureServiceCheckVersionSkewProcedure,
+		svc.CheckVersionSkew,
+		connect.WithSchema(featureServiceMethods.ByName("CheckVersionSkew")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/kaidoku.ui.v1.FeatureService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case FeatureServiceListFeaturesProcedure:
@@ -2740,6 +2767,8 @@ func NewFeatureServiceHandler(svc FeatureServiceHandler, opts ...connect.Handler
 			featureServiceGetDefinitionsHandler.ServeHTTP(w, r)
 		case FeatureServiceReloadDefinitionsProcedure:
 			featureServiceReloadDefinitionsHandler.ServeHTTP(w, r)
+		case FeatureServiceCheckVersionSkewProcedure:
+			featureServiceCheckVersionSkewHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -2759,6 +2788,10 @@ func (UnimplementedFeatureServiceHandler) GetDefinitions(context.Context, *conne
 
 func (UnimplementedFeatureServiceHandler) ReloadDefinitions(context.Context, *connect.Request[v1.ReloadDefinitionsRequest]) (*connect.Response[v1.ReloadDefinitionsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.FeatureService.ReloadDefinitions is not implemented"))
+}
+
+func (UnimplementedFeatureServiceHandler) CheckVersionSkew(context.Context, *connect.Request[v1.CheckVersionSkewRequest]) (*connect.Response[v1.CheckVersionSkewResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.FeatureService.CheckVersionSkew is not implemented"))
 }
 
 // DiskServiceClient is a client for the kaidoku.ui.v1.DiskService service.

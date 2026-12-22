@@ -23,6 +23,8 @@ const bufferSize = 1024
 // Component は偽のコンポーネントの振る舞い。
 type Component struct {
 	Name domain.ComponentName
+	// Args は、定義の引数（domain.ComponentDefinition.Args）にあたるもの。LaunchedArgs が返す。
+	Args []string
 	// BuildFails が true なら、どのソースコードでもビルドが失敗する。
 	BuildFails bool
 	// FailWhen が true を返すソースコードでは、ビルドが失敗する。テストが、特定のコミットや、特定の中身の
@@ -48,6 +50,9 @@ type component struct {
 	// loaded は、動いているプロセスが起動時に読み込んだ設定値。
 	loaded domain.Settings
 	pid    int
+	// changes は、次の起動から定義の引数に加える変更。launched は、動いているプロセスに渡した引数。
+	changes  domain.ArgChanges
+	launched []string
 	// exitOnRelease なら、次に動かしたとき、準備の前に終わる（ExitOnNextRelease）。
 	exitOnRelease bool
 	logs          []domain.LogLine
@@ -274,6 +279,7 @@ func (s *Runtime) startHeld(name domain.ComponentName) (domain.Process, error) {
 	s.setState(c, domain.StateInitializing, "")
 	s.nextPID++
 	c.pid = s.nextPID
+	c.launched = c.changes.Apply(c.spec.Args)
 	c.loaded = cloneSettings(c.settings)
 	return s.process(c), nil
 }
@@ -416,6 +422,32 @@ func (s *Runtime) ResetData(_ context.Context, name domain.ComponentName) error 
 	c.dataResets++
 	s.log(c, domain.LogRun, "data removed")
 	return nil
+}
+
+// SetArgChanges は port.LaunchArgs を満たす。
+func (s *Runtime) SetArgChanges(_ context.Context, name domain.ComponentName, changes domain.ArgChanges) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.get(name)
+	if err != nil {
+		return err
+	}
+	if err := changes.Validate(); err != nil {
+		return fmt.Errorf("fake runtime: %q: %w", name, err)
+	}
+	c.changes = changes.Clone()
+	return nil
+}
+
+// LaunchedArgs は、name を最後に起動したときに渡した引数（Component.Args に変更を加えたもの）を返す。
+func (s *Runtime) LaunchedArgs(name domain.ComponentName) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.components[name]
+	if !ok {
+		return nil
+	}
+	return slices.Clone(c.launched)
 }
 
 // RecordDataWriter は port.DataVersions を満たす。
