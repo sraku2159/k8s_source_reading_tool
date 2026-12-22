@@ -50,8 +50,8 @@
 // Start は、定義の ReadyURL に 2xx が返るまで待ってから返る。ReadyURL は http か https で、localhost の
 // アドレスに限る。https の証明書は、Config.Certificates が RootCAProvider を満たし（X509Issuer は満たす）、
 // その CA がすでにあればその CA で、そうでなければシステムの CA で確かめる。ReadyURL が空なら、プロセスを
-// 起動できた時点で準備ができたとみなす。ReadyURL が 404 を返したときは、ReadyFallbackURLs を書いた順に試し、
-// 404 でない最初の答えで決める（古いバージョンのコンポーネントに ReadyURL の口がないとき。
+// 起動できた時点で準備ができたとみなす。ReadyURL が 404 か 403 を返したときは、ReadyFallbackURLs を書いた順に試し、
+// 404 でも 403 でもない最初の答えで決める（古いバージョンのコンポーネントに ReadyURL の口がないとき。
 // docs/decisions/0035-version-differences.md）。待つ上限は Config.ReadyTimeout。
 //
 // 子プロセスは自分のプロセスグループで動かす。Stop は、プロセスグループに SIGTERM を送り、Config.StopTimeout の

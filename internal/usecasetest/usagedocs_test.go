@@ -12,16 +12,28 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
-const usageDocsCommit = "4808519c4b6f2a1e0d6d2a5e3f1b9c7d8e0a1b2c"
+const (
+	usageDocsCommit = "4808519c4b6f2a1e0d6d2a5e3f1b9c7d8e0a1b2c"
+	// usageCommitOld は、DefaultKubeBinaryVersion がない参照先（v1.30 以前）のコミット。
+	usageCommitOld = "7c48c2bd72b9bf5c44d21d7338cc7bea77d0ad2a"
+)
 
 func newUsageDocs(t *testing.T) (*usecase.UsageDocs, *sourceList, *docsfake.Source) {
 	t.Helper()
 	repo := sourcefetcherfake.New(viewRemote, viewRemote)
 	repo.Commit(domain.Commit{Hash: viewCommitA, Subject: "a"}, map[string]string{
-		domain.KubeBinaryVersionFile: "package version\n\nvar (\n\tDefaultKubeBinaryVersion = \"1.36\"\n)\n",
+		"staging/src/k8s.io/component-base/version/base.go": "package version\n\nvar (\n\tDefaultKubeBinaryVersion = \"1.36\"\n)\n",
 	})
 	repo.Commit(domain.Commit{Hash: viewCommitB, Subject: "b"}, map[string]string{"README.md": "no version\n"})
+	repo.Commit(domain.Commit{Hash: usageCommitOld, Subject: "c"}, map[string]string{
+		"staging/src/k8s.io/component-base/version/base.go": "package version\n",
+		"CHANGELOG/CHANGELOG-1.29.md":                       "", "CHANGELOG/CHANGELOG-1.30.md": "",
+	})
 	docs := docsfake.New()
+	docs.Add(domain.Docs{
+		Version: domain.KubeVersion{Major: 1, Minor: 30}, Branch: "release-1.30", Commit: usageDocsCommit,
+		Pages: []domain.DocFile{{Path: "content/en/docs/a.md", Content: []byte("---\ntitle: A\n---\nA Pod.\n")}},
+	})
 	docs.Add(domain.Docs{
 		Version: domain.KubeVersion{Major: 1, Minor: 36}, Branch: "release-1.36", Commit: usageDocsCommit,
 		RemoteURL: "https://github.com/kubernetes/website",
@@ -50,7 +62,7 @@ func paths(ms []domain.DocMatch) []string {
 }
 
 // 種類は、api_metadata にあるページ、題名にあるページ、出てくる回数の多いページの順に並ぶ。バージョンは kube-apiserver の
-// 参照先の DefaultKubeBinaryVersion。
+// 参照先のもの。
 func TestUsageDocsKind(t *testing.T) {
 	u, sources, _ := newUsageDocs(t)
 	pod := domain.GroupVersionKind{Version: "v1", Kind: "Pod"}
@@ -74,12 +86,25 @@ func TestUsageDocsKind(t *testing.T) {
 	}
 }
 
+// DefaultKubeBinaryVersion がない参照先（v1.30 以前）でも、CHANGELOG のファイルの名前で決めたバージョンの docs から探す。
+func TestUsageDocsVersionFromChangelog(t *testing.T) {
+	u, sources, _ := newUsageDocs(t)
+	sources.set(builtFrom("kube-apiserver", usageCommitOld, viewDirB, false))
+	got, err := u.Kind(testContext(t), domain.GroupVersionKind{Version: "v1", Kind: "Pod"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Source.Branch != "release-1.30" || len(got.Pages) != 1 {
+		t.Errorf("Kind(Pod) = source %+v pages %q, want release-1.30 and 1 page", got.Source, paths(got.Pages))
+	}
+}
+
 // 参照先にバージョンがなければ ErrNotFound。
 func TestUsageDocsWithoutVersion(t *testing.T) {
 	u, sources, _ := newUsageDocs(t)
 	sources.set(builtFrom("kube-apiserver", viewCommitB, viewDirB, false))
 	if _, err := u.FeatureGate(testContext(t), "SidecarContainers"); !errors.Is(err, domain.ErrNotFound) {
-		t.Errorf("FeatureGate without DefaultKubeBinaryVersion: %v, want ErrNotFound", err)
+		t.Errorf("FeatureGate without a version in the source: %v, want ErrNotFound", err)
 	}
 }
 
