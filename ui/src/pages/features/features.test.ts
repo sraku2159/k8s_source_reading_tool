@@ -57,6 +57,7 @@ describe("missingReasons", () => {
         missing({ fact: "file:hack/lib/golang.sh", op: "contains", value: "${DBG:-}", state: "present" }),
         missing({ fact: "probes:unplaced", op: "absent", state: "present", actual: "a b" }),
         missing({ fact: "api:v1", state: "not checked" }),
+        missing({ fact: "dwarf-field:runtime.g#parentGoid" }),
       ]),
     ).toEqual([
       { needs: ["ビルドに使った Go のバージョンが 1.12 以上であること"], now: "いまは go1.11.5 です" },
@@ -67,6 +68,10 @@ describe("missingReasons", () => {
       { needs: ["ソースの hack/lib/golang.sh に「${DBG:-}」があること"], now: "合うものがありません" },
       { needs: ["ソースに置けない観測する箇所がないこと"], now: "置けない箇所: a、b" },
       { needs: ["クラスタの API v1 があること"], now: "調べていません" },
+      {
+        needs: ["デバッグ情報の項目 runtime.g#parentGoid があること"],
+        now: "ビルドに使った Go の runtime.g（goroutine の情報を持つ型）に、parentGoid がありません。この値を取り出さずに記録します。",
+      },
     ]);
   });
 

@@ -71,10 +71,14 @@ type TraceHeader struct {
 	// 同じゴールを書き換えの前と後で動かしたトレースを見分けて比べるのに使う。
 	Edits map[ComponentName]EditVersionID
 	// Unplaced は、コンポーネントの名前ごとの、記録を始めたときに参照先のソースに置けなかったので観測しなかった組み込みの
-	// 定義と理由（port.ProbeCatalog.UnplacedFor、#786）。置けなかった定義がないコンポーネントは入れない。トレースを見る
+	// 定義と、条件が読む項目がビルドしたバイナリにないので観測しなかった定義（FitProbes）、その理由（#786）。置けなかった定義がないコンポーネントは入れない。トレースを見る
 	// 人に、そのバージョンで観測しなかった処理と、弱くなった関連付けを知らせるのに使う。記録の途中に取り付けたプロセス
 	// （起動し直し）の分は入れない。
 	Unplaced map[ComponentName][]UnplacedProbe
+	// MissingValues は、コンポーネントの名前ごとの、観測はするが、読む項目がビルドしたバイナリにないので取り出さなかった値と
+	// 理由。取り出さなかった値がないコンポーネントは入れない。Unplaced と同じく、記録の途中に取り付けたプロセスの分は
+	// 入れない。
+	MissingValues map[ComponentName][]MissingValue
 	// StartedAt は送信した時刻。
 	StartedAt time.Time
 }
