@@ -90,7 +90,7 @@ func TestPreviewAfterAStart(t *testing.T) {
 	checkPreview(t, preview(kubernetesAt("v1.37.0")), map[domain.ComponentName]outlook{etcd: sameEtcd}, same)
 
 	mixed := kubernetesAt("v1.37.0")
-	mixed.Components = map[domain.ComponentName]domain.SourceSpec{kcm: tag("v1.36.0")}
+	mixed.Components = map[domain.ComponentName]domain.SourceSpec{kcm: {Location: upstream, Ref: "v1.36.0"}}
 	checkPreview(t, preview(mixed), map[domain.ComponentName]outlook{
 		etcd: sameEtcd, kcm: {domain.BuildNeeded, domain.BuildReasonChanged, "v1.36.0", true},
 	}, same)
@@ -120,6 +120,39 @@ func TestPreviewAfterAStart(t *testing.T) {
 	for _, c := range preview(kubernetesAt("v1.37.0")).Components {
 		if c.Running {
 			t.Errorf("%s is running after Stop", c.Component)
+		}
+	}
+}
+
+// 一部のコンポーネントだけビルドに成功した起動のあとは、成功したものは新しいビルドを、残りは前のビルドを見込みに使う。
+func TestPreviewAfterAPartlyFailedStart(t *testing.T) {
+	h := newHarness(t, failBuildOf(kcm, commit136))
+	ctx := testContext(t)
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.37.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}); err == nil {
+		t.Fatal("Start succeeded, want the build of kube-controller-manager to fail")
+	}
+	previewer := newPreviewer(t, h)
+	for _, ref := range []string{"v1.36.0", "v1.37.0"} {
+		preview, err := previewer.Preview(ctx, kubernetesAt(ref))
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := map[domain.ComponentName]int{}
+		for _, n := range names() {
+			before[n] = h.observed.buildCount(n)
+		}
+		_, startErr := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: ref})
+		for _, c := range preview.Components {
+			if startErr != nil && c.Component != etcd && c.Component != apiserverName && c.Component != kcm {
+				continue // kube-controller-manager のビルドに失敗したので、そのあとのコンポーネントまで進まない。
+			}
+			built := h.observed.buildCount(c.Component) > before[c.Component]
+			if c.Build != domain.BuildUndecided && built != (c.Build == domain.BuildNeeded) {
+				t.Errorf("%s: %s was built = %v, want the preview %q", ref, c.Component, built, c.Build)
+			}
 		}
 	}
 }

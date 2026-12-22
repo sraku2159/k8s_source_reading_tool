@@ -24,7 +24,7 @@ const buildTexts: Record<string, string> = {
   "build failed": "ビルドします。最後のビルドが成功していません。",
   "build working-tree": "ビルドします。作業ツリーは、いつもビルドし直します。",
   "reuse same": "前のビルドを使います。",
-  "undecided moving": "起動してから決まります。ブランチが新しいコミットに進んでいれば、ビルドします。",
+  "undecided moving": "起動してから決まります。指定の指すコミットを起動のときに調べ、前のビルドと違えばビルドします。",
   "undecided follows":
     "起動してから決まります。Kubernetes のソースを取り出し、build/dependencies.yaml などに書かれたバージョンを使います。",
 };

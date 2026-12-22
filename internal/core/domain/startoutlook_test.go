@@ -12,7 +12,7 @@ func TestOutlookBuild(t *testing.T) {
 		return domain.PlannedReference{Spec: domain.SourceSpec{Location: "k8s", Ref: r}, Known: true}
 	}
 	built := func(r string, edit domain.EditVersionID, phase domain.BuildPhase) domain.LastBuild {
-		return domain.LastBuild{Phase: phase, Source: &domain.BuildSource{Resolved: domain.ResolvedSource{Spec: ref(r).Spec, Commit: "c"}, Edit: edit}}
+		return domain.LastBuild{Phase: phase, Source: &domain.BuildSource{Resolved: domain.ResolvedSource{Spec: ref(r).Spec, Commit: strings.Repeat("c", 40)}, Edit: edit}}
 	}
 	hash := strings.Repeat("a1", 20)
 	tree := domain.PlannedReference{Spec: domain.SourceSpec{Location: "/src", WorkingTree: true}, Known: true}
@@ -30,9 +30,14 @@ func TestOutlookBuild(t *testing.T) {
 		{"another version", ref("v1.35.0"), built("v1.36.0", "", domain.BuildSucceeded), domain.BuildNeeded, domain.BuildReasonChanged},
 		{"edited", ref("v1.36.0"), built("v1.36.0", "e1", domain.BuildSucceeded), domain.BuildNeeded, domain.BuildReasonEdited},
 		{"failed", ref("v1.36.0"), built("v1.36.0", "", domain.BuildFailed), domain.BuildNeeded, domain.BuildReasonFailed},
+		{"the commit of the tag", ref("cccccccccccccccccccccccccccccccccccccccc"), built("v1.36.0", "", domain.BuildSucceeded), domain.BuildReused, domain.BuildReasonSame},
+		{"the edited commit", ref("cccccccccccccccccccccccccccccccccccccccc"), built("v1.36.0", "e1", domain.BuildSucceeded), domain.BuildNeeded, domain.BuildReasonEdited},
+		{"another commit", ref(hash), built("v1.36.0", "", domain.BuildSucceeded), domain.BuildNeeded, domain.BuildReasonChanged},
+		{"from a tag to a branch", ref("release-1.36"), built("v1.36.0", "", domain.BuildSucceeded), domain.BuildUndecided, domain.BuildReasonMoving},
+		{"after a working tree", ref("v1.36.0"), domain.LastBuild{Phase: domain.BuildSucceeded, Source: &domain.BuildSource{
+			Resolved: domain.ResolvedSource{Spec: tree.Spec, Commit: "c", WorkTree: "/src"}}}, domain.BuildNeeded, domain.BuildReasonChanged},
 		{"branch", ref("master"), built("master", "", domain.BuildSucceeded), domain.BuildUndecided, domain.BuildReasonMoving},
 		{"same tag", ref("v1.36.0"), built("v1.36.0", "", domain.BuildSucceeded), domain.BuildReused, domain.BuildReasonSame},
-		{"same commit", ref(hash), built(hash, "", domain.BuildSucceeded), domain.BuildReused, domain.BuildReasonSame},
 	} {
 		if got, reason := domain.OutlookBuild(c.planned, c.last); got != c.want || reason != c.reason {
 			t.Errorf("%s: OutlookBuild = %q (%q), want %q (%q)", c.name, got, reason, c.want, c.reason)
@@ -60,6 +65,7 @@ func TestCompareData(t *testing.T) {
 		{"older than one of the writers", []string{"v1.36.0", "v1.35.0"}, planned("v1.35.0"), "v1.36.0", domain.DataOlder},
 		{"older even if another writer is a branch", []string{"v1.36.0", "master"}, planned("v1.35.0"), "v1.36.0", domain.DataOlder},
 		{"written by a branch", []string{"v1.35.0", "master"}, planned("v1.36.0"), "master", domain.DataOrderUnknown},
+		{"written by a branch before", []string{"master", "v1.36.0"}, planned("v1.36.0"), "master", domain.DataOrderUnknown},
 		{"open with a branch", []string{"v1.36.0"}, planned("master"), "v1.36.0", domain.DataOrderUnknown},
 		{"not decided yet", []string{"v1.36.0"}, domain.PlannedReference{}, "v1.36.0", domain.DataOrderUnknown},
 	} {

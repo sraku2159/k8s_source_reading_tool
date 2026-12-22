@@ -36,7 +36,7 @@ const (
 	BuildReasonWorkingTree BuildReason = "working-tree"
 	// BuildReasonSame は、前のビルドと同じ参照先であること（BuildReused）。
 	BuildReasonSame BuildReason = "same"
-	// BuildReasonMoving は、同じ指定でも、ブランチのように指すコミットが変わりうること（BuildUndecided）。
+	// BuildReasonMoving は、指定の指すコミットを、起動のときに調べるまで分からないこと（BuildUndecided）。
 	BuildReasonMoving BuildReason = "moving"
 	// BuildReasonFollows は、参照先が、これから取り出すほかのソースの依存の情報で決まること（BuildUndecided）。
 	BuildReasonFollows BuildReason = "follows"
@@ -67,13 +67,16 @@ func OutlookBuild(planned PlannedReference, last LastBuild) (BuildOutlook, Build
 		return BuildUndecided, BuildReasonFollows
 	case planned.Spec.WorkingTree:
 		return BuildNeeded, BuildReasonWorkingTree
-	case last.Source.Resolved.Spec != planned.Spec:
+	}
+	same, known := planned.Spec.PointsAt(last.Source.Resolved)
+	switch {
+	case known && !same:
 		return BuildNeeded, BuildReasonChanged
 	case last.Source.Edit != "":
 		return BuildNeeded, BuildReasonEdited
 	case last.Phase != BuildSucceeded:
 		return BuildNeeded, BuildReasonFailed
-	case !planned.Spec.Fixed():
+	case !known:
 		return BuildUndecided, BuildReasonMoving
 	default:
 		return BuildReused, BuildReasonSame
@@ -83,13 +86,22 @@ func OutlookBuild(planned PlannedReference, last LastBuild) (BuildOutlook, Build
 // commitHash は、省略していないコミットのハッシュの形（SHA-1 か SHA-256）。
 var commitHash = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
-// Fixed は、参照先の指定が、いつも同じコミットを指すとみなせるか（リリースのタグか、コミットのハッシュ）を返す。
-func (s SourceSpec) Fixed() bool {
-	if s.WorkingTree {
-		return false
-	}
+// PointsAt は、参照先の指定 s が、前に解決した r と同じコミットを指すかを、解決し直さずに決める。known が false なら、
+// 解決するまで分からない（ブランチは進んでいることがあり、違う書き方が同じコミットを指すこともある）。リリースのタグは
+// 動かず、違うタグは違うコミットを指すとみなす。作業ツリーは、中身が変わりうるので同じとはみなさない。
+func (s SourceSpec) PointsAt(r ResolvedSource) (same, known bool) {
 	_, tag := KubeVersionOfTag(s.Ref)
-	return tag || commitHash.MatchString(s.Ref)
+	_, wasTag := KubeVersionOfTag(r.Spec.Ref)
+	switch {
+	case s.WorkingTree || r.WorkTree != "":
+		return false, true
+	case commitHash.MatchString(s.Ref):
+		return s.Ref == r.Commit, true
+	case tag && wasTag && s.Location == r.Spec.Location:
+		return s.Ref == r.Spec.Ref, true
+	default:
+		return false, false
+	}
 }
 
 // DataOrder は、保存したデータに書いたバージョンと、これから開くバージョンの前後。
@@ -105,15 +117,16 @@ const (
 )
 
 // CompareData は、writers が書いたデータを planned で開くときの前後を、リリースのタグのマイナーバージョンで決める。newest は、
-// writers のうちいちばん新しいもの（タグでないものが混ざれば、最後に起動したもの）。writers は空でないこと。
+// writers のうちいちばん新しいもの。タグでないものが混ざって決まらなければ、比べられない原因の、タグでないもののうち最後に
+// 起動したものにする。writers は空でないこと。
 func CompareData(writers []DataWriter, planned PlannedReference) (newest DataWriter, order DataOrder) {
 	var top KubeVersion
-	comparable := true
+	var untagged *DataWriter
 	for _, w := range writers {
 		v, ok := KubeVersionOfTag(w.Ref)
 		switch {
 		case !ok:
-			comparable = false
+			untagged = &w
 		case newest.Commit == "" || !v.before(top):
 			newest, top = w, v
 		}
@@ -122,8 +135,8 @@ func CompareData(writers []DataWriter, planned PlannedReference) (newest DataWri
 	switch {
 	case planned.Known && tagged && newest.Commit != "" && version.before(top):
 		return newest, DataOlder
-	case !comparable:
-		return writers[len(writers)-1], DataOrderUnknown
+	case untagged != nil:
+		return *untagged, DataOrderUnknown
 	case !planned.Known || !tagged:
 		return newest, DataOrderUnknown
 	default:

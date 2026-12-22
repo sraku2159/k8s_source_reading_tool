@@ -19,8 +19,9 @@ type StartPreviewer struct {
 
 // StartPreviewConfig は StartPreviewer の入力。すべて必須。
 type StartPreviewConfig struct {
-	// Cluster は、最後に成功したビルドのソースと、いまの状態。*Cluster が満たす。
+	// Cluster は、最後の起動とビルドのソースと、いまの状態。*Cluster が満たす。
 	Cluster interface {
+		LastBuilt(name domain.ComponentName) (domain.BuildSource, bool)
 		Sources() []ComponentSource
 		Status(ctx context.Context) ([]ComponentStateEvent, error)
 	}
@@ -99,7 +100,7 @@ func (p *StartPreviewer) Preview(ctx context.Context, pins domain.SourcePins) (S
 	planned := plannedReferences(defs, sources, last, pins)
 	var out StartPreview
 	for _, def := range defs {
-		out.Components = append(out.Components, previewComponent(def.Name, planned[def.Name], last, states))
+		out.Components = append(out.Components, p.component(def.Name, planned[def.Name], states))
 		history, err := p.cfg.Data.DataHistory(ctx, def.Name)
 		if err != nil {
 			return fail(fmt.Errorf("data of %s: %w", def.Name, err))
@@ -149,12 +150,13 @@ func plannedReferences(defs []domain.ComponentDefinition, sources []domain.Sourc
 func followedReference(name domain.ComponentName, f domain.DependencyRule, sources map[domain.SourceName]domain.SourceDefinition, last []ComponentSource, pins domain.SourcePins) domain.PlannedReference {
 	from := plannedSpec(domain.ComponentDefinition{Source: f.From}, sources[f.From], pins)
 	was, ok := lastSource(name, last)
-	if !ok || was.Dependency == nil || was.Dependency.CheckError != "" || !from.Fixed() {
+	if !ok || was.Dependency == nil || was.Dependency.CheckError != "" {
 		return domain.PlannedReference{}
 	}
 	same := slices.ContainsFunc(last, func(s ComponentSource) bool {
 		r := s.Source.Build.Resolved
-		return s.Source.Name == f.From && r.Spec == from && r.Commit == was.Dependency.FromCommit
+		same, known := from.PointsAt(r)
+		return s.Source.Name == f.From && same && known && r.Commit == was.Dependency.FromCommit
 	})
 	if !same {
 		return domain.PlannedReference{}
@@ -171,17 +173,19 @@ func lastSource(name domain.ComponentName, last []ComponentSource) (domain.Prepa
 	return last[i].Source, true
 }
 
-func previewComponent(name domain.ComponentName, planned domain.PlannedReference, last []ComponentSource, states []ComponentStateEvent) ComponentPreview {
+func (p *StartPreviewer) component(name domain.ComponentName, planned domain.PlannedReference, states []ComponentStateEvent) ComponentPreview {
 	out := ComponentPreview{Component: name, Planned: planned}
 	build := domain.LastBuild{}
 	if i := slices.IndexFunc(states, func(e ComponentStateEvent) bool { return e.Component == string(name) }); i >= 0 {
 		build.Phase = domain.BuildPhase(states[i].Build)
-		state := domain.ComponentState(states[i].Process)
-		out.Running = state != domain.StateStopped && state != domain.StateFailed
+		switch domain.ComponentState(states[i].Process) {
+		case domain.StateInitializing, domain.StateRunning, domain.StateShuttingDown:
+			out.Running = true
+		}
 	}
-	if src, ok := lastSource(name, last); ok {
-		build.Source = &src.Build
-		out.Previous = &src.Build.Resolved.Spec
+	if src, ok := p.cfg.Cluster.LastBuilt(name); ok {
+		build.Source = &src
+		out.Previous = &src.Resolved.Spec
 	}
 	out.Build, out.Reason = domain.OutlookBuild(planned, build)
 	return out
