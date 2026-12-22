@@ -205,6 +205,9 @@ export function unplacedReasonSentence(
     case UnplacedReason.LINE_AMBIGUOUS:
       return `観測する行のコードが関数の中に複数あり（${lines.map((n) => `${n.toString()} 行目`).join("、")}）、どれか決められません。`;
     case UnplacedReason.VARIABLE_MISSING:
+      if (variables.length > 0 && variables.every((v) => v.startsWith("runtime.curg."))) {
+        return `条件の式が読む ${variables.join("、")} が、ビルドに使った Go にありません。`;
+      }
       return `条件か取り出す値の式が読む ${variables.join("、")} が、この位置にありません。引数やローカル変数の名前が変わったか、なくなっています。`;
     case UnplacedReason.UNCOMMITTED_CHANGES:
       return "作業ツリーにコミットしていない変更があり、ビルドした行とずれるかもしれないので、行を探していません。";
@@ -288,7 +291,7 @@ const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:
     "このコンポーネントはまだビルドしていないか、この起動のしかたでは観測する箇所を変えられません",
   [Code.InvalidArgument]: "定義が正しくありません",
-  [Code.NotFound]: "見つかりません。すでに戻したのかもしれません",
+  [Code.NotFound]: "見つかりません。一覧にない ID か、すでに外したか戻したものです",
 };
 
 /** 操作 action（例: 観測する箇所の追加）に失敗したときの文。 */

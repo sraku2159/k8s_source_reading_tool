@@ -480,7 +480,8 @@ type UnplacedProbe struct {
 	Reason string `protobuf:"bytes,6,opt,name=reason,proto3" json:"reason,omitempty"`
 	// lines は、reason が line-ambiguous のときの候補の行（1から数える）。
 	Lines []int64 `protobuf:"varint,7,rep,packed,name=lines,proto3" json:"lines,omitempty"`
-	// variables は、reason が variable-missing のときの、見えない変数の名前。
+	// variables は、reason が variable-missing のときの、見えない変数の名前。条件が読む今の goroutine の項目がビルドした
+	// バイナリにないときは、その項目（例: runtime.curg.parentGoid）。
 	Variables     []string `protobuf:"bytes,8,rep,name=variables,proto3" json:"variables,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

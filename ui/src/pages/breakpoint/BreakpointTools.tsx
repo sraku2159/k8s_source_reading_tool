@@ -71,7 +71,7 @@ function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] })
   const choice = useComponentChoice();
   const { selected } = choice;
   const { states } = useComponentStates();
-  const notRunning = notRunningNotice(selected, findState(states, selected)?.state);
+  const notRunning = notRunningNotice(selected, findState(states, selected)?.process);
   const { text, setText, inputError, busy, submit } = useParsedForm(
     (t) => {
       const parsed = parseLocation(t);

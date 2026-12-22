@@ -173,12 +173,15 @@ export function describeBreakpointError(action: string, err: unknown): string {
 const notRunningReason =
   "コンポーネントが動いていません。ゴールを開いてから置くと、「準備中」として場所を覚えておき、起動したときに置きます";
 
-/** プロセスがないと分かる状態（domain.ComponentState の値）。 */
-const notRunningStates: readonly string[] = ["stopped", "building", "failed"];
+/** プロセスが動いていないときの、プロセスの状態（ComponentState.process の値）。 */
+const notRunningProcesses: readonly string[] = ["stopped", "failed"];
 
-/** 状態が state のコンポーネント component に置こうとしているときの、置く前の案内。動いているか分からなければ出さない。 */
-export function notRunningNotice(component: string, state: string | undefined): string | undefined {
-  if (state === undefined || !notRunningStates.includes(state)) {
+/**
+ * コンポーネント component に置こうとしているときの、置く前の案内。process はプロセスの状態で、動いていないと分かるときだけ
+ * 出す。全体図の状態（ComponentState.state）は、前のプロセスが動いたままのビルド中や、ビルドの失敗も表すので使わない。
+ */
+export function notRunningNotice(component: string, process: string | undefined): string | undefined {
+  if (process === undefined || !notRunningProcesses.includes(process)) {
     return undefined;
   }
   return `${component} は動いていません。ゴールを開いていれば、「準備中」として場所を覚えておき、起動したときに置きます。ゴールを開いていなければ置けません。`;

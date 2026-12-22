@@ -254,6 +254,9 @@ type Recording struct {
 	sessions []*boundSession
 	// kinds は、観測する箇所ごとのステップの種類（domain.Probe.StepKind）。
 	kinds map[probeRef]string
+	// unread は、プロセスに取り付けたときに、読む項目がバイナリにないので外した値と定義（unreadParts の文）。Reload は、
+	// これにないものだけを誤りで知らせる。
+	unread map[string]bool
 	// readers は、イベントを読み終えていない追跡のセッションの数。
 	readers int
 	// nets は、Start で取り付けた接続の観測。netReaders は、そのうち読み終えていないものの数。接続の観測は記録を
@@ -382,6 +385,7 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 
 	rec := &Recording{
 		r: r, id: id, object: header.Object, in: make(chan recorded), kinds: kinds,
+		unread:   map[string]bool{},
 		captures: r.startCaptures(ctx, targets),
 		idle:     make(chan struct{}), attached: make(chan struct{}, 1),
 		done: make(chan struct{}), stepped: make(chan struct{}, 1),
@@ -389,6 +393,9 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 	rec.mu.Lock()
 	for i, s := range sessions {
 		rec.addLocked(s, plans[i].target)
+	}
+	for c, f := range fitted {
+		rec.newUnreadLocked(c, f)
 	}
 	for _, s := range nets {
 		rec.addNetLocked(s)
@@ -446,6 +453,7 @@ func (rec *Recording) attach(ctx context.Context, t Target) error {
 		return detach(rec.finished())
 	}
 	rec.setKindsLocked(t.Process.Component, probes)
+	rec.newUnreadLocked(t.Process.Component, fitted)
 	rec.addLocked(s, t)
 	select {
 	case rec.attached <- struct{}{}:
@@ -469,7 +477,9 @@ func (rec *Recording) Idle() <-chan struct{} {
 //
 // Stop を始めたあとは何もせず domain.ErrTraceFinished を返す。プロセスごとの失敗は、残りのプロセスを試してから
 // まとめて返す（記録は続ける）。SetProbes に失敗したプロセスに残る観測する箇所は決まらない
-// （port.TraceSession.SetProbes の決まり）ので、定義を直してもう一度 Reload する。
+// （port.TraceSession.SetProbes の決まり）ので、定義を直してもう一度 Reload する。読む項目がバイナリにないので新しく外した
+// 値か定義（domain.FitProbes）があれば、残りを反映したうえで、それを domain.ErrInvalidArgument を包んだ誤りで返す
+// （見出しはもう書いたので、ここで知らせないと、足した人に伝わらない）。
 func (rec *Recording) Reload(ctx context.Context, targets []Target) error {
 	rec.reloadMu.Lock()
 	defer rec.reloadMu.Unlock()
@@ -501,7 +511,37 @@ func (rec *Recording) reload(ctx context.Context, t Target) error {
 	if err := b.s.SetProbes(ctx, probes); err != nil {
 		return fmt.Errorf("set probes for %s (pid %d): %w", t.Process.Component, t.Process.PID, err)
 	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if unread := rec.newUnreadLocked(t.Process.Component, fitted); len(unread) > 0 {
+		return fmt.Errorf("%s: %s: %w", t.Process.Component, strings.Join(unread, "; "), domain.ErrInvalidArgument)
+	}
 	return nil
+}
+
+// newUnreadLocked は、component の定義を直した結果 f で外した値と定義のうち、まだ覚えていないものを覚えて返す。rec.mu を
+// 持って呼ぶ。
+func (rec *Recording) newUnreadLocked(component domain.ComponentName, f domain.FittedProbes) []string {
+	var out []string
+	for _, part := range unreadParts(f) {
+		if key := string(component) + ": " + part; !rec.unread[key] {
+			rec.unread[key] = true
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+// unreadParts は、読む項目がバイナリにないので f で外した値と定義の説明を返す。純粋な関数。
+func unreadParts(f domain.FittedProbes) []string {
+	var out []string
+	for _, m := range f.Missing {
+		out = append(out, fmt.Sprintf("probe %q does not read %q: the binary has no %s", m.Probe, m.Name, m.Expr))
+	}
+	for _, u := range f.Unplaced {
+		out = append(out, fmt.Sprintf("probe %q is not placed: the binary has no %s", u.Probe.ID, strings.Join(u.Variables, ", ")))
+	}
+	return out
 }
 
 // live は、p に取り付けていて、イベントがまだ終わっていないセッションを返す。なければ nil。

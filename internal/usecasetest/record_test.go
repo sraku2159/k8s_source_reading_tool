@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -877,6 +878,38 @@ func TestRecordWithoutTheGoroutineFieldOfTheBinary(t *testing.T) {
 			}
 		})
 	}
+}
+
+// 記録の途中に足した定義の値が、読む項目がバイナリにないので外れるときは、残りを反映したうえで1回だけ知らせる。記録を
+// 始めたときに見出しに残したものは、知らせ直さない。
+func TestReloadTellsNewlyMissingValues(t *testing.T) {
+	ctx := testContext(t)
+	parent := []domain.Extraction{{Name: "parent", Expr: "runtime.curg.parentGoid"}}
+	first := domain.Probe{ID: "first", Component: kcm, Function: fnSyncDeployment, Detail: domain.DetailStep, StepKind: "a", Extract: parent}
+	added := domain.Probe{ID: "added", Component: kcm, Function: fnWorkqueueAdd, Detail: domain.DetailStep, StepKind: "b", Extract: parent}
+	facts, err := usecase.NewFactCollector(factfake.New(domain.FactDWARFField))
+	mustDo(t, err)
+	overrides := usecase.NewProbeOverrides(probefake.New(first))
+	tracer := &probesTracer{Tracer: tracerfake.New(kcmProcess)}
+	rec := newRecorder(t, usecase.RecorderConfig{Tracer: tracer, Probes: overrides, Store: storefake.New(), Facts: facts})
+	targets := []usecase.Target{{Process: kcmProcess, Source: deploymentHeader.Source}}
+	recording, err := rec.Start(ctx, deploymentHeader, targets)
+	mustDo(t, err)
+	if err := recording.Reload(ctx, targets); err != nil {
+		t.Errorf("Reload without changes = %v, want nil", err)
+	}
+	mustDo(t, overrides.Set(ctx, added, deploymentHeader.Source))
+	if err := recording.Reload(ctx, targets); !errors.Is(err, domain.ErrInvalidArgument) || !strings.Contains(err.Error(), `"added"`) || strings.Contains(err.Error(), `"first"`) {
+		t.Errorf("Reload after adding a probe = %v, want ErrInvalidArgument that names only the added probe", err)
+	}
+	if len(tracer.set) != 2 || tracer.set[1].ID != added.ID || len(tracer.set[1].Extract) != 0 {
+		t.Errorf("SetProbes got %+v, want both probes without the missing value", tracer.set)
+	}
+	if err := recording.Reload(ctx, targets); err != nil {
+		t.Errorf("second Reload = %v, want nil", err)
+	}
+	_, err = recording.Stop(ctx)
+	mustDo(t, err)
 }
 
 // probesTracer は、最後に SetProbes に渡された定義を覚える Tracer。

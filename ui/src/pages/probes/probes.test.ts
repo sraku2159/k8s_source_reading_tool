@@ -168,6 +168,10 @@ describe("definitions in the list", () => {
         listed(UnplacedReason.VARIABLE_MISSING, { unplacedVariables: ["assumedPodInfo"] }),
         "読む assumedPodInfo が、この位置にありません。",
       ],
+      [
+        listed(UnplacedReason.VARIABLE_MISSING, { unplacedVariables: ["runtime.curg.parentGoid"] }),
+        "条件の式が読む runtime.curg.parentGoid が、ビルドに使った Go にありません。",
+      ],
       [listed(UnplacedReason.UNCOMMITTED_CHANGES), "コミットしていない変更があり"],
       [listed(UnplacedReason.SOURCE_UNREADABLE), "ソースを読めなかった"],
     ];

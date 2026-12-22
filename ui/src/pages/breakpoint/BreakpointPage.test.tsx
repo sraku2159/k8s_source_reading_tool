@@ -210,8 +210,9 @@ describe("BreakpointPage", () => {
       {
         getStatus: () => ({
           components: [
-            { component: "etcd", state: "stopped" },
-            { component: "kube-scheduler", state: "running" },
+            { component: "etcd", state: "building", process: "stopped" },
+            // ビルドし直しているあいだは、前のプロセスが動いているので置ける。
+            { component: "kube-scheduler", state: "building", process: "running" },
           ],
         }),
       },

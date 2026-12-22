@@ -242,7 +242,8 @@ export type UnplacedProbe = Message<"kaidoku.trace.v1.UnplacedProbe"> & {
   lines: bigint[];
 
   /**
-   * variables は、reason が variable-missing のときの、見えない変数の名前。
+   * variables は、reason が variable-missing のときの、見えない変数の名前。条件が読む今の goroutine の項目がビルドした
+   * バイナリにないときは、その項目（例: runtime.curg.parentGoid）。
    *
    * @generated from field: repeated string variables = 8;
    */
