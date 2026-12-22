@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -19,6 +20,14 @@ import (
 type stubDisk struct {
 	report usecase.DiskReport
 	space  usecase.BuildSpace
+	// removed は、消すように頼まれたもの。removeErr は、そのときに返す誤り。
+	removed   *[]usecase.DiskRemoval
+	removeErr error
+}
+
+func (s stubDisk) Remove(_ context.Context, removals []usecase.DiskRemoval) error {
+	*s.removed = append(*s.removed, removals...)
+	return s.removeErr
 }
 
 func (s stubDisk) Report(context.Context) (usecase.DiskReport, error)     { return s.report, nil }
@@ -35,7 +44,7 @@ func TestDiskService(t *testing.T) {
 			Space: domain.DiskSpace{Total: 100, Free: 9},
 			Versions: []usecase.DiskVersion{{
 				Source: "etcd", Commit: "abc", Tags: []string{"v3.6.8"}, SourceBytes: 1, CacheBytes: 2, UsedAt: at,
-				Components: []domain.ComponentName{"etcd"}, Goals: []usecase.DiskGoal{{ID: "goal-1", Title: "書き込み"}},
+				Components: []domain.ComponentName{"etcd"}, Goals: []usecase.DiskGoal{{ID: "goal-1", Title: "書き込み"}}, Keep: usecase.KeepInUse,
 			}},
 			Others:     []domain.DiskEntry{{Kind: domain.DiskGo, Name: "1.24.6", Bytes: 4}},
 			MeasuredAt: at, ComponentsKnown: true, SnapshotsErr: domain.ErrAgentUnreachable,
@@ -56,7 +65,7 @@ func TestDiskService(t *testing.T) {
 		Space: space,
 		Versions: []*uiv1.DiskVersion{{
 			Source: "etcd", Commit: "abc", Tags: []string{"v3.6.8"}, SourceBytes: 1, CacheBytes: 2, UsedAt: timestamppb.New(at),
-			Components: []string{"etcd"}, Goals: []*uiv1.DiskGoal{{Id: "goal-1", Title: "書き込み"}},
+			Components: []string{"etcd"}, Goals: []*uiv1.DiskGoal{{Id: "goal-1", Title: "書き込み"}}, Keep: "in-use",
 		}},
 		Others:     []*uiv1.DiskEntry{{Kind: "go", Name: "1.24.6", Bytes: 4}},
 		UsedBytes:  7,
@@ -85,9 +94,34 @@ func TestDiskServiceNotConfigured(t *testing.T) {
 	client := newFixtureWith(t, nil).diskClient()
 	_, usage := client.GetDiskUsage(t.Context(), connect.NewRequest(&uiv1.GetDiskUsageRequest{}))
 	_, build := client.GetBuildSpace(t.Context(), connect.NewRequest(&uiv1.GetBuildSpaceRequest{}))
-	for _, err := range []error{usage, build} {
+	_, remove := client.RemoveDiskVersions(t.Context(), connect.NewRequest(&uiv1.RemoveDiskVersionsRequest{}))
+	for _, err := range []error{usage, build, remove} {
 		if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Errorf("error = %v, want failed_precondition", err)
+		}
+	}
+}
+
+func TestRemoveDiskVersions(t *testing.T) {
+	req := &uiv1.RemoveDiskVersionsRequest{Removals: []*uiv1.DiskRemoval{
+		{Kind: "build-cache", Source: "etcd", Commit: "abc"},
+		{Kind: "source", Source: "kubernetes", Commit: "def"},
+	}}
+	want := []usecase.DiskRemoval{
+		{Kind: domain.DiskBuildCache, Source: "etcd", Commit: "abc"},
+		{Kind: domain.DiskSource, Source: "kubernetes", Commit: "def"},
+	}
+	for _, c := range []struct {
+		err  error
+		code connect.Code
+	}{{nil, 0}, {domain.ErrNotReady, connect.CodeFailedPrecondition}, {domain.ErrConflict, connect.CodeAborted}} {
+		disk := stubDisk{removed: new([]usecase.DiskRemoval), removeErr: c.err}
+		_, err := newFixtureWith(t, nil, func(cfg *httpapi.Config) { cfg.Disk = disk }).diskClient().RemoveDiskVersions(t.Context(), connect.NewRequest(req))
+		if (err != nil) != (c.err != nil) || (err != nil && connect.CodeOf(err) != c.code) {
+			t.Errorf("RemoveDiskVersions() = %v, want %v", err, c.code)
+		}
+		if !slices.Equal(*disk.removed, want) {
+			t.Errorf("removed %v, want %v", *disk.removed, want)
 		}
 	}
 }

@@ -1,5 +1,5 @@
 // Package local は port.DiskInventory の実装。バックエンドから見えるディレクトリを読み、中のファイルが使っている大きさを
-// 数える（docs/decisions/0036-dynamic-capabilities.md の「ディスク管理」）。何も書き換えない。
+// 数え、取り出したソースのバージョンを消す（docs/decisions/0036-dynamic-capabilities.md の「ディスク管理」）。
 //
 // 取り出したソースは <Sources>/<ソースの名前>/<コミット>（usecase.Cluster の取り出し先）にあり、ビルドの出力とキャッシュは
 // その直下の決まった名前のディレクトリ（Config.BuildOutputs）にある。ソースの最後に使った時刻は、ディレクトリの更新時刻に
@@ -53,6 +53,8 @@ type Config struct {
 // Inventory は port.DiskInventory の実装。
 type Inventory struct {
 	cfg Config
+	// removing は、消すのを1つずつにする。
+	removing sync.Mutex
 }
 
 var _ port.DiskInventory = (*Inventory)(nil)
@@ -170,6 +172,7 @@ func (i *Inventory) versions(ctx context.Context) ([]target, error) {
 	if err != nil {
 		return nil, err
 	}
+	sources = slices.DeleteFunc(sources, func(s subdir) bool { return s.name == removingDir })
 	var out []target
 	for _, s := range sources {
 		commits, err := subdirs(filepath.Join(i.cfg.Sources, s.name))

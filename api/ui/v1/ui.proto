@@ -318,13 +318,17 @@ service FeatureService {
 }
 
 // DiskService は、ツールの置き場のディスクの使用量の一覧と、ビルドの前の空きの見込み（docs/decisions/0036-dynamic-capabilities.md
-// の「ディスク管理」、#843）。何も消さない。
+// の「ディスク管理」、#843）。消すのは RemoveDiskVersions だけ。
 service DiskService {
   // GetDiskUsage は、大きさを数え直して一覧を返す（usecase.DiskReport）。ファイルを1つずつ見るので、数十秒かかることがある。
   rpc GetDiskUsage(GetDiskUsageRequest) returns (GetDiskUsageResponse);
   // GetBuildSpace は、まだビルドしていないバージョンを1つビルドするときの、空きと見込みを返す（usecase.BuildSpace）。
   // 大きさは数え直さず、最後の GetDiskUsage の結果から見込みを出すので、すぐに答える。
   rpc GetBuildSpace(GetBuildSpaceRequest) returns (GetBuildSpaceResponse);
+  // RemoveDiskVersions は、取り出したソースのバージョンの、ビルドのキャッシュか、ソースごとを消す（usecase.DiskReports.Remove）。
+  // ビルドのキャッシュを先に消す。消してよいかを消す直前に確かめ直し、残すもの（DiskVersion.keep）が1つでも入っていれば
+  // 何も消さずに failed_precondition を、クラスタの操作の途中なら aborted を返す。途中で失敗したら、そこで止めて誤りを返す。
+  rpc RemoveDiskVersions(RemoveDiskVersionsRequest) returns (RemoveDiskVersionsResponse);
 }
 
 // GoalService は、ゴール（docs/decisions/0023-goal-driven-reading.md、置き場は 0031-goal-store.md）。読み手が確かめたいことと、
@@ -2077,8 +2081,8 @@ message GetDiskUsageResponse {
   int64 used_bytes = 4;
   // measured_at は、数え終えた時刻。
   google.protobuf.Timestamp measured_at = 5;
-  // components_known は、DiskVersion.components が分かっていること。バックエンドを起動し直してからクラスタを起動する
-  // までは false で、動いているコンポーネントがあっても components は空になる。
+  // components_known は、動いているコンポーネントがどのバージョンを使っているかが、すべて分かること。バックエンドを起動し
+  // 直す前から動いているものがあるときや、コンテナに聞けないときは false で、DiskVersion.components に入らないものがある。
   bool components_known = 6;
   // snapshots_error は、スナップショットの大きさを数えられなかった理由。数えられたら空。
   string snapshots_error = 7;
@@ -2106,6 +2110,24 @@ message DiskVersion {
   repeated string components = 7;
   // goals は、このバージョンで記録したトレースを結んだゴール（閉じたゴールを含む）。
   repeated DiskGoal goals = 8;
+  // keep は、消さずに残すものと、その理由（usecase.DiskKeep の値）。空なら、ビルドのキャッシュもソースも消せる。in-use は、
+  // コンポーネントが使っているので何も消さない。unknown は、動いているコンポーネントがどのバージョンを使っているか
+  // 分からないので何も消さない。goal-source は、ゴールに結んだトレースのソースなので、ビルドのキャッシュだけ消せる。
+  string keep = 9;
+}
+
+message RemoveDiskVersionsRequest {
+  // removals は、消すもの。1つ以上。
+  repeated DiskRemoval removals = 1;
+}
+message RemoveDiskVersionsResponse {}
+
+// DiskRemoval は、消すもの1つ（usecase.DiskRemoval）。
+message DiskRemoval {
+  // kind は、build-cache（ビルドの出力とキャッシュだけ）か source（取り出したソースを、中のビルドのキャッシュごと）。
+  string kind = 1;
+  string source = 2;
+  string commit = 3;
 }
 
 // DiskGoal は、バージョンを使っているゴール。

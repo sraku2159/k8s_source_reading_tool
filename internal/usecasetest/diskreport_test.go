@@ -78,7 +78,7 @@ func newDiskGoals(t *testing.T, goals ...domain.Goal) (*usecase.Goals, []domain.
 func newDiskReports(t *testing.T, cfg usecase.DiskReportsConfig) *usecase.DiskReports {
 	t.Helper()
 	if cfg.Cluster == nil {
-		cfg.Cluster = selectedSources{}
+		cfg.Cluster = &diskCluster{}
 	}
 	if cfg.Traces == nil {
 		cfg.Traces = tracestorefake.New()
@@ -113,7 +113,7 @@ func TestDiskReport(t *testing.T) {
 			diskSource("kubernetes", "k-tree", 7, day(3)),
 			repository,
 		),
-		Cluster: selectedSources{
+		Cluster: &diskCluster{selectedSources: selectedSources{
 			built: []usecase.ComponentSource{
 				usingSource("kube-scheduler", "kubernetes", domain.ResolvedSource{Commit: "k-new"}),
 				usingSource("kube-apiserver", "kubernetes", domain.ResolvedSource{Commit: "k-new"}),
@@ -125,7 +125,7 @@ func TestDiskReport(t *testing.T) {
 				usingSource("kube-scheduler", "kubernetes", domain.ResolvedSource{Commit: "k-new"}),
 				usingSource("etcd", "etcd", domain.ResolvedSource{Commit: "e-old"}),
 			},
-		},
+		}},
 		Traces:    traces,
 		Goals:     goals,
 		Snapshots: diskSnapshots{list: []domain.Snapshot{{Dumps: []domain.ComponentDump{{DiskUsage: 3, Size: 900}, {DiskUsage: 4}}}}},
@@ -141,9 +141,9 @@ func TestDiskReport(t *testing.T) {
 		Space: domain.DiskSpace{Total: 9000, Free: 4000},
 		Versions: []usecase.DiskVersion{
 			{Source: "kubernetes", Commit: "k-new", Tags: []string{"v1.36.0"}, SourceBytes: 40, CacheBytes: 60, UsedAt: day(12),
-				Components: []domain.ComponentName{"kube-apiserver", "kube-scheduler"}},
-			{Source: "etcd", Commit: "e-old", SourceBytes: 5, UsedAt: day(9), Components: []domain.ComponentName{"etcd"}, Goals: goal},
-			{Source: "kubernetes", Commit: "k-old", Tags: []string{"v1.20.0"}, SourceBytes: 30, CacheBytes: 50, UsedAt: day(9), Goals: goal},
+				Components: []domain.ComponentName{"kube-apiserver", "kube-scheduler"}, Keep: usecase.KeepInUse},
+			{Source: "etcd", Commit: "e-old", SourceBytes: 5, UsedAt: day(9), Components: []domain.ComponentName{"etcd"}, Goals: goal, Keep: usecase.KeepInUse},
+			{Source: "kubernetes", Commit: "k-old", Tags: []string{"v1.20.0"}, SourceBytes: 30, CacheBytes: 50, UsedAt: day(9), Goals: goal, Keep: usecase.KeepGoalSource},
 			{Source: "kubernetes", Commit: "k-tree", SourceBytes: 7, UsedAt: day(3)},
 		},
 		Others:          []domain.DiskEntry{repository, {Kind: domain.DiskSnapshots, Bytes: 12}},
@@ -190,12 +190,13 @@ func TestDiskBuildSpace(t *testing.T) {
 	check(false, measured...)
 }
 
-// スナップショットの目録を読めなくても（コンテナが止まっているときなど）、ほかの大きさは出し、理由を残す。クラスタをまだ
-// 起動していなければ、使っているコンポーネントは分からない。
+// コンポーネントのコンテナに聞けなくても、ほかの大きさは出し、スナップショットを数えられなかった理由を残す。使っている
+// コンポーネントは、分からないことにする。
 func TestDiskReportWithoutSnapshots(t *testing.T) {
 	uc := newDiskReports(t, usecase.DiskReportsConfig{
 		Inventory: diskfake.New(domain.DiskSpace{}, diskSource("etcd", "e1", 5, time.Time{})),
 		Captures:  diskCaptures{err: domain.ErrAgentUnreachable},
+		Cluster:   &diskCluster{runningErr: domain.ErrAgentUnreachable},
 	})
 	r, err := uc.Report(t.Context())
 	if err != nil {
@@ -205,7 +206,7 @@ func TestDiskReportWithoutSnapshots(t *testing.T) {
 		t.Errorf("Report() = %+v, want the version, no snapshots and the reason", r)
 	}
 	if r.ComponentsKnown {
-		t.Error("the components are known before the cluster started")
+		t.Error("the components are known without an answer from the containers")
 	}
 }
 

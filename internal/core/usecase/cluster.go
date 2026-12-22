@@ -120,6 +120,9 @@ type Cluster struct {
 	// started は、コンポーネントごとに、Cluster が最後に起動して、そのあと止めていないプロセス。Targets が返す。
 	// view と同じく viewMu で守る。
 	started map[domain.ComponentName]domain.Process
+	// launched は、コンポーネントごとに、Cluster が最後に起動したプロセスのソース。started と違い、止めても残す（止められ
+	// なかったプロセスのソースも分かるように）。view と同じく viewMu で守る。
+	launched map[domain.ComponentName]domain.PreparedSource
 	// failures は、コンポーネントごとの、起動し直していないプロセスの失敗。RelayStates が受け取った変化から覚え、
 	// Status が返す。view と同じく viewMu で守る。
 	failures map[domain.ComponentName]ProcessFailure
@@ -207,6 +210,7 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		plans:         map[domain.ComponentName]domain.BuildPlan{},
 		settings:      map[domain.ComponentName]domain.Settings{},
 		started:       map[domain.ComponentName]domain.Process{},
+		launched:      map[domain.ComponentName]domain.PreparedSource{},
 		failures:      map[domain.ComponentName]ProcessFailure{},
 		fits:          map[domain.ComponentName]launchFit{},
 	}, nil
@@ -415,11 +419,16 @@ func (c *Cluster) notifyTargets() {
 	}
 }
 
-// setStarted は、name のプロセス p を追跡の対象に入れる。知らせ（notifyTargets）は呼び出し側が送る。
+// setStarted は、name のプロセス p を追跡の対象に入れ、そのソースを覚える。知らせ（notifyTargets）は呼び出し側が送る。
 func (c *Cluster) setStarted(name domain.ComponentName, p domain.Process) {
 	c.viewMu.Lock()
 	defer c.viewMu.Unlock()
 	c.started[name] = p
+	for _, v := range c.view {
+		if v.Component == name {
+			c.launched[name] = v.Source
+		}
+	}
 }
 
 func (c *Cluster) clearStarted(name domain.ComponentName) {
@@ -942,17 +951,15 @@ func (c *Cluster) ResetData(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var running []string
-	for _, name := range order {
-		st, err := c.processes.State(ctx, name)
-		if err != nil {
-			return fmt.Errorf("state of %s: %w", name, err)
-		}
-		if st != domain.StateStopped && st != domain.StateFailed {
-			running = append(running, fmt.Sprintf("%s is %s", name, st))
-		}
+	states, err := c.notStopped(ctx, order)
+	if err != nil {
+		return err
 	}
-	if len(running) > 0 {
+	if len(states) > 0 {
+		running := make([]string, 0, len(states))
+		for _, name := range slices.Sorted(maps.Keys(states)) {
+			running = append(running, fmt.Sprintf("%s is %s", name, states[name]))
+		}
 		return fmt.Errorf("reset data: stop the cluster first (%s): %w", strings.Join(running, ", "), domain.ErrNotReady)
 	}
 	for _, name := range order {
@@ -963,6 +970,62 @@ func (c *Cluster) ResetData(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// notStopped は、止まっていない（停止中か失敗以外の）コンポーネントとその状態を返す。
+func (c *Cluster) notStopped(ctx context.Context, names []domain.ComponentName) (map[domain.ComponentName]domain.ComponentState, error) {
+	out := map[domain.ComponentName]domain.ComponentState{}
+	for _, name := range names {
+		st, err := c.processes.State(ctx, name)
+		if err != nil {
+			return nil, fmt.Errorf("state of %s: %w", name, err)
+		}
+		if st != domain.StateStopped && st != domain.StateFailed {
+			out[name] = st
+		}
+	}
+	return out, nil
+}
+
+// RunningSources は、止まっていないコンポーネントが、どのソースから起動したものかを、起動の順に返す。Sources は、起動に
+// 失敗したあとや、止められなかったあとに、動いているプロセスと違うソースを返すことがある。known が false なら、どのソースから
+// 起動したか分からないコンポーネントがある（バックエンドを起動し直す前から動いているもの）。止まっているかは、動かしている側に
+// 聞く。
+func (c *Cluster) RunningSources(ctx context.Context) (sources []ComponentSource, known bool, err error) {
+	order, err := c.startOrder(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	running, err := c.notStopped(ctx, order)
+	if err != nil {
+		return nil, false, err
+	}
+	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
+	known = true
+	for _, name := range order {
+		if _, ok := running[name]; !ok {
+			continue
+		}
+		if ps, ok := c.launched[name]; ok {
+			sources = append(sources, ComponentSource{Component: name, Source: ps})
+		} else {
+			known = false
+		}
+	}
+	return cloneSources(sources), known, nil
+}
+
+// WhileIdle は、クラスタの操作（Start、Rebuild、Stop、ResetData など）が動いていないあいだに fn を動かす。fn が終わるまで、
+// 次の操作は始まらない。操作の途中なら、待たず、fn を呼ばずに domain.ErrConflict を返す。
+func (c *Cluster) WhileIdle(fn func() error) error {
+	select {
+	case c.running <- struct{}{}:
+	default:
+		return fmt.Errorf("another cluster operation is in progress: %w", domain.ErrConflict)
+	}
+	defer func() { <-c.running }()
+	return fn()
 }
 
 func (c *Cluster) startOrder(ctx context.Context) ([]domain.ComponentName, error) {

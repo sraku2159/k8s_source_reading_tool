@@ -196,8 +196,10 @@ func (s *observedBuilds) builds(name domain.ComponentName) []string {
 }
 
 type harness struct {
-	t        *testing.T
-	cluster  *usecase.Cluster
+	t       *testing.T
+	cluster *usecase.Cluster
+	// config は、cluster を作った設定。
+	config   usecase.ClusterConfig
 	catalog  port.ComponentCatalog
 	runtime  *runtimefake.Runtime
 	observed *observedBuilds
@@ -335,7 +337,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	h.versions = &dataVersions{DataVersions: h.runtime}
 	h.observed = &observedBuilds{BuildRunner: h.runtime, seen: map[domain.ComponentName][]string{}, plans: map[domain.ComponentName][]domain.BuildPlan{}}
 	h.repos = newRepositories(t, h.workTree, h.etcdWorkTree)
-	h.cluster, err = usecase.NewCluster(usecase.ClusterConfig{
+	h.config = usecase.ClusterConfig{
 		Fetcher:           h.repos,
 		Catalog:           catalog,
 		SourceCatalog:     sources,
@@ -355,11 +357,19 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		WorkDir:           h.workDir,
 		BeforeRun:         s.beforeRun,
 		Now:               func() time.Time { return statusTime },
-	})
-	if err != nil {
-		t.Fatalf("NewCluster: %v", err)
 	}
+	h.restartBackend()
 	return h
+}
+
+// restartBackend は、同じ設定で cluster を作り直す。バックエンドを起動し直したときと同じく、動いているプロセスはそのままで、
+// cluster が覚えていたことはなくなる。
+func (h *harness) restartBackend() {
+	h.t.Helper()
+	var err error
+	if h.cluster, err = usecase.NewCluster(h.config); err != nil {
+		h.t.Fatalf("NewCluster: %v", err)
+	}
 }
 
 // withDefault は、defs のうち name の定義のデフォルトを spec にした写しを返す。

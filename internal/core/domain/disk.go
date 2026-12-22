@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"fmt"
+	"strings"
+	"time"
+)
 
 // DiskKind は、ディスクを使っているものの種類（docs/decisions/0036-dynamic-capabilities.md の「ディスク管理」）。
 type DiskKind string
@@ -52,4 +56,19 @@ type DiskSpace struct {
 	Total int64
 	// Free は、ツールが使える空き。
 	Free int64
+}
+
+// CheckDiskRemoval は、kind、source、commit で、取り出したソースのバージョンの1つを指しているかを確かめる。kind が DiskSource と
+// DiskBuildCache のほかのときと、source か commit が1つのディレクトリの名前にならないとき（空、区切りを含む、. で始まる）は、
+// ErrInvalidArgument を返す。
+func CheckDiskRemoval(kind DiskKind, source SourceName, commit string) error {
+	if kind != DiskSource && kind != DiskBuildCache {
+		return fmt.Errorf("%q cannot be removed: %w", kind, ErrInvalidArgument)
+	}
+	for _, part := range []string{string(source), commit} {
+		if part == "" || strings.HasPrefix(part, ".") || strings.ContainsAny(part, "/\\\x00") {
+			return fmt.Errorf("source %q at commit %q is not a version: %w", source, commit, ErrInvalidArgument)
+		}
+	}
+	return nil
 }
