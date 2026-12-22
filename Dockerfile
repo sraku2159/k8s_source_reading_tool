@@ -58,11 +58,14 @@ ENTRYPOINT ["/usr/bin/tini", "--"]
 
 # git は、ソースの取得（sourcefetcher=git）と行の履歴（lineinfosource=git）がバックエンドの箱で呼ぶ。
 # gopls は定義と実装と呼び出し元（codenavigator=gopls）で動かし、参照先の Go は共有の置き場の mise から引く（#389）。
+# 参照先の Go が gopls の受け付けないほど古いとき（Go 1.20 以前）は、gopls をビルドした Go で読む（#805）。
 FROM base AS backend
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=gopls /out/gopls /usr/local/bin/gopls
+COPY --from=gopls /usr/local/go /usr/local/go
+ENV PATH=/usr/local/go/bin:$PATH
 COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
 ENV MISE_DATA_DIR=/srv/kaidoku/mise MISE_CACHE_DIR=/srv/kaidoku/mise/cache
 
