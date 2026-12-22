@@ -35,6 +35,8 @@ rules:
   # 1回の処理にまとめる。Add の中の分岐の行（workqueue-branch）を観測しているときは、分岐を通して結ぶので、
   # 追加から sync へは直接結ばない（0002 の案C の AddBranch）。kcm-workqueue-merged と kcm-workqueue-insert は Add の中の
   # 分岐の行で、どちらかは Add のたびに必ず通る（キューを止めているときを除く）ので、記録に1つもなければ分岐の行を観測していない。
+  # Kubernetes v1.30 以前では merged を観測しない（probes.yaml のその定義のコメント）ので、待っていたキーにまとまった Add は
+  # sync に直接は結ばれない。
   - name: workqueue-key
     kind: workqueue-key
     sameComponent: true
