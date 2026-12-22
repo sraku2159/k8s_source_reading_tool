@@ -13,6 +13,7 @@ describe("activeNavItem", () => {
     expect(activeNavItem("/traces")).toBe("/traces");
     expect(activeNavItem("/traces/t1/steps/s1")).toBe("/traces");
     expect(activeNavItem("/detailed-functions")).toBe("/detailed-functions");
+    expect(activeNavItem("/features")).toBe("/features");
   });
 
   it("picks the overview for pages that no other item covers", () => {
@@ -44,6 +45,7 @@ describe("navAreaOf", () => {
     expect(navAreaOf("/breakpoints")).toBe("goal");
     expect(navAreaOf("/snapshots/s1/etcd")).toBe("goal");
     expect(navAreaOf("/")).toBe("cluster");
+    expect(navAreaOf("/features")).toBe("cluster");
     expect(navAreaOf("/components/etcd/probes")).toBe("cluster");
     expect(navAreaOf("/dev/components")).toBeUndefined();
   });

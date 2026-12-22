@@ -7,6 +7,7 @@ import {
   createClusterClient,
   createDetailedFunctionClient,
   createEventClient,
+  createFeatureClient,
   createGoalClient,
   createObjectClient,
   createProbeClient,
@@ -18,6 +19,7 @@ import {
   type CaptureClient,
   type ClusterClient,
   type DetailedFunctionClient,
+  type FeatureClient,
   type GoalClient,
   type ObjectClient,
   type ProbeClient,
@@ -39,6 +41,7 @@ export interface Api {
   breakpoints: BreakpointClient;
   detailed: DetailedFunctionClient;
   probes: ProbeClient;
+  features: FeatureClient;
   sources: SourceClient;
   sourceEdits: SourceEditClient;
   goals: GoalClient;
@@ -66,6 +69,7 @@ export function ApiProvider({ transport, hubOptions, children }: ApiProviderProp
       breakpoints: createBreakpointClient(transport),
       detailed: createDetailedFunctionClient(transport),
       probes: createProbeClient(transport),
+      features: createFeatureClient(transport),
       sources: createSourceClient(transport),
       sourceEdits: createSourceEditClient(transport),
       goals: createGoalClient(transport),

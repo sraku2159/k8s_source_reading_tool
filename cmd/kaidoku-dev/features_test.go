@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	kubebuilder "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/kubernetes"
@@ -48,27 +49,35 @@ func TestFeatureCandidatesOfBuiltinComponents(t *testing.T) {
 	}
 }
 
-// 外の定義を渡すと、ビルド、Delve、定義を読む機能の候補は、その定義のものになる。
+// 外の定義を渡すと、ビルド、Delve、定義を読む、使い方の候補は、その定義のものになる。
 func TestFeatureCandidatesFollowOuterDefinitions(t *testing.T) {
 	dir := writeDefinitions(t, map[string]string{
 		string(kubernetesBuildDefinition.Name) + "/a.yaml": kubernetesBuildYAML,
 		string(delveDefinition.Name) + "/a.yaml":           delveYAML,
 		string(goplsDefinition.Name) + "/a.yaml":           goplsYAML,
+		string(docsDefinitions.Name) + "/a.yaml":           docsYAML,
 	})
 	candidates, err := newFeatureCandidates(Env{WorkDir: t.TempDir(), Definitions: definitions.Open(dir)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := map[domain.Feature][]string{}
+	var usage string
 	for _, c := range candidates(domain.ComponentDefinition{Name: "kube-proxy", Builder: kubebuilder.Name}) {
 		for _, cand := range c.Candidates {
 			got[c.Feature] = append(got[c.Feature], cand.ID)
+			if c.Feature == domain.FeatureUsage {
+				usage = cand.Value.Description
+			}
 		}
 	}
 	for f, want := range map[domain.Feature]string{domain.FeatureBuild: "a", domain.FeatureDelve: "v1.26.3", domain.FeatureDefinitions: "a"} {
 		if !slices.Equal(got[f], []string{want}) {
 			t.Errorf("%s candidates = %v, want only %s", f, got[f], want)
 		}
+	}
+	if !strings.Contains(usage, " main ") {
+		t.Errorf("usage = %q, want the branch of the external definition", usage)
 	}
 }
 

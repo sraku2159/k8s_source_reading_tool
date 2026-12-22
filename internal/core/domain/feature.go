@@ -131,7 +131,30 @@ func (c FeatureCandidates) Decide(f Facts) FeatureStatus {
 		return out
 	}
 	out.State = FeatureUnusable
-	return out.with(*sel.Nearest, sel.Missing)
+	nearest, missing := *sel.Nearest, sel.Missing
+	for _, cand := range c.Candidates {
+		if m := unmetConditions(cand.When, f); len(m) == len(missing) && goDistance(m) < goDistance(missing) {
+			nearest, missing = cand, m
+		}
+	}
+	return out.with(nearest, missing)
+}
+
+// goDistance は、Go のバージョンの条件が、いまのバージョンからどれだけ離れているかを、マイナーバージョンの差の合計で返す。
+// 足りない条件の数が同じ候補（Delve の表など）から、いちばん近いものを選ぶのに使う。
+func goDistance(missing []ConditionResult) int {
+	sum := 0
+	for _, m := range missing {
+		if m.Condition.Op != OpGoAtLeast && m.Condition.Op != OpGoBelow {
+			continue
+		}
+		have, errHave := parseGoVersion(goVersionOf(m.Actual))
+		want, errWant := parseGoVersion(goVersionOf(m.Condition.Value))
+		if errHave == nil && errWant == nil {
+			sum += abs(have.minor - want.minor)
+		}
+	}
+	return sum
 }
 
 func (s FeatureStatus) with(c Candidate[FeatureUse], missing []ConditionResult) FeatureStatus {

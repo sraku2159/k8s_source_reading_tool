@@ -39,6 +39,35 @@ func (e DefinitionError) Error() string {
 	return b.String()
 }
 
+// DefinitionFile は、外の置き場から読んだファイル。
+type DefinitionFile struct {
+	// Path は、置き場からの相対パス（例: sources/kubernetes.yaml）。
+	Path string
+	// SHA256 は、中身のハッシュ（16進）。
+	SHA256 string
+}
+
+// DefinitionKindReport は、1つの種類の外の定義を重ねた結果のうち、画面に出すもの。
+type DefinitionKindReport struct {
+	Kind DefinitionKind
+	// Files は、読んだファイル。空なら、この種類は同梱の定義だけを使う。
+	Files []DefinitionFile
+	// Replaced と Added は、外の定義で置き換えた・足した定義の ID。
+	Replaced, Added []string
+	// Errors は、外の定義の誤り。空でなければ、この種類は同梱の定義だけを使う。
+	Errors []DefinitionError
+}
+
+// DefinitionReport は、外の置き場を読んだ結果。
+type DefinitionReport struct {
+	// Dir は、読んだ置き場。外の定義を渡していなければ空。
+	Dir string
+	// Kinds は、種類ごとの結果。外の定義のない種類も、名前の順に並べる。
+	Kinds []DefinitionKindReport
+	// Unused は、どの種類にも当たらないもの。
+	Unused []DefinitionError
+}
+
 // DefinitionLayer は、外の置き場から読んだ1つの種類の定義と、読むときに見つかった誤り。
 type DefinitionLayer[T any] struct {
 	// Files は読んだファイル（外の定義の置き場からの相対パス）。読み込んだものを画面に出すのに使う。
