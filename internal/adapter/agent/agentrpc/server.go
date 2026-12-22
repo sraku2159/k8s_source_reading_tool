@@ -164,6 +164,16 @@ func (s *server) ResetData(ctx context.Context, req *connect.Request[agentv1.Res
 	return reply(&agentv1.ResetDataResponse{}, s.api.ResetData(ctx, domain.ComponentName(req.Msg.GetComponent())))
 }
 
+func (s *server) RecordDataWriter(ctx context.Context, req *connect.Request[agentv1.RecordDataWriterRequest]) (*connect.Response[agentv1.RecordDataWriterResponse], error) {
+	m := req.Msg
+	return reply(&agentv1.RecordDataWriterResponse{}, s.api.RecordDataWriter(ctx, domain.ComponentName(m.GetComponent()), dataWriterFromProto(m.GetWriter())))
+}
+
+func (s *server) DataHistory(ctx context.Context, req *connect.Request[agentv1.DataHistoryRequest]) (*connect.Response[agentv1.DataHistoryResponse], error) {
+	h, err := s.api.DataHistory(ctx, domain.ComponentName(req.Msg.GetComponent()))
+	return reply(&agentv1.DataHistoryResponse{History: dataHistoryToProto(h)}, err)
+}
+
 func (s *server) AttachTrace(ctx context.Context, req *connect.Request[agentv1.AttachTraceRequest]) (*connect.Response[agentv1.AttachTraceResponse], error) {
 	id, err := s.api.AttachTrace(ctx, processFromProto(req.Msg.GetProcess()))
 	return reply(&agentv1.AttachTraceResponse{TraceId: string(id)}, err)

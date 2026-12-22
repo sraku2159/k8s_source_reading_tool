@@ -18,7 +18,7 @@ func TestNewClusterRejectsIncompleteConfig(t *testing.T) {
 	if err == nil {
 		t.Fatal("NewCluster accepted a config without ports")
 	}
-	for _, name := range []string{"Fetcher", "Catalog", "SourceCatalog", "Builds", "Processes", "Data", "Events", "Builders"} {
+	for _, name := range []string{"Fetcher", "Catalog", "SourceCatalog", "Builds", "Processes", "Data", "DataVersions", "Events", "Builders"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error %q does not name the missing %s", err, name)
 		}

@@ -23,6 +23,8 @@ type ClusterConfig struct {
 	Builds        port.BuildRunner
 	Processes     port.ProcessSupervisor
 	Data          port.DataResetter
+	// DataVersions は、保存したデータに書いたソースのバージョンを、起動の前に残す先。
+	DataVersions port.DataVersions
 	// Events は、手順の進み具合とコンポーネントの状態の変化を UI に配信する先。
 	Events port.EventPublisher
 	// Builders は、ビルドの方法を名前（domain.ComponentDefinition.Builder）で引くもの。
@@ -72,6 +74,7 @@ type Cluster struct {
 	builds        port.BuildRunner
 	processes     port.ProcessSupervisor
 	data          port.DataResetter
+	dataVersions  port.DataVersions
 	events        port.EventPublisher
 	builders      map[string]port.Builder
 	readers       map[string]port.DependencyReader
@@ -115,6 +118,7 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		{"Builds", cfg.Builds != nil},
 		{"Processes", cfg.Processes != nil},
 		{"Data", cfg.Data != nil},
+		{"DataVersions", cfg.DataVersions != nil},
 		{"Events", cfg.Events != nil},
 		{"Builders", len(cfg.Builders) > 0},
 	} {
@@ -156,6 +160,7 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		builds:        cfg.Builds,
 		processes:     cfg.Processes,
 		data:          cfg.Data,
+		dataVersions:  cfg.DataVersions,
 		events:        cfg.Events,
 		builders:      maps.Clone(cfg.Builders),
 		readers:       maps.Clone(cfg.DependencyReaders),
@@ -237,6 +242,9 @@ func (c *Cluster) Start(ctx context.Context, pins map[domain.SourceName]domain.S
 			return nil, err
 		}
 		if err := c.step(ctx, StepStart, string(name), func() error {
+			if err := c.recordDataWriter(ctx, defs[name]); err != nil {
+				return err
+			}
 			p, err := c.processes.Start(ctx, name)
 			if err == nil {
 				c.setStarted(name, p)
@@ -365,16 +373,22 @@ func (c *Cluster) setComponentView(name domain.ComponentName, ps domain.Prepared
 	}
 }
 
-// viewEdit は、Sources が返す name の行のビルドに重ねた書き換えの版を返す。行がないか、重ねていなければ空。
-func (c *Cluster) viewEdit(name domain.ComponentName) domain.EditVersionID {
+// viewSource は、Sources が返す name の行のソースを返す。行がなければ false。
+func (c *Cluster) viewSource(name domain.ComponentName) (domain.PreparedSource, bool) {
 	c.viewMu.Lock()
 	defer c.viewMu.Unlock()
 	for _, v := range c.view {
 		if v.Component == name {
-			return v.Source.Build.Edit
+			return v.Source, true
 		}
 	}
-	return ""
+	return domain.PreparedSource{}, false
+}
+
+// viewEdit は、Sources が返す name の行のビルドに重ねた書き換えのバージョンを返す。行がないか、重ねていなければ空。
+func (c *Cluster) viewEdit(name domain.ComponentName) domain.EditVersionID {
+	ps, _ := c.viewSource(name)
+	return ps.Build.Edit
 }
 
 // clonePrepared は、list を、指す先の DependencyEvidence まで複製して返す。返したものを呼び出し側が書き換えても、
@@ -611,7 +625,8 @@ func (c *Cluster) restart(ctx context.Context, def domain.ComponentDefinition) (
 	return stepValue(ctx, c, StepStart, string(def.Name), func() (domain.Process, error) {
 		p, err := c.restartProcess(ctx, def)
 		if err != nil {
-			// 再起動に失敗したら、前のプロセスが止まったかどうか分からない。追跡の対象からは外す。
+			// 再起動に失敗したら、前のプロセスが止まったかどうか分からない。追跡の対象からは外す。前のプロセスが
+			// 動いていても、Sources はもう新しいビルドのソースを返すので、組にすると違うソースで追跡してしまう。
 			c.clearStarted(def.Name)
 			return domain.Process{}, err
 		}
@@ -620,7 +635,28 @@ func (c *Cluster) restart(ctx context.Context, def domain.ComponentDefinition) (
 	})
 }
 
+// recordDataWriter は、def のコンポーネントを起動する前に、そのソースのバージョンを、def と、def が直接依存する
+// コンポーネントのデータに書くものとして残す（kube-apiserver は、依存する etcd のデータに書く）。データを持たない
+// コンポーネントには何も残らない（port.DataVersions）。残せなければ起動しない。残さずに起動すると、あとで古い
+// バージョンで開くときに知らせられないため（docs/decisions/0036-dynamic-capabilities.md の「データの互換」）。
+func (c *Cluster) recordDataWriter(ctx context.Context, def domain.ComponentDefinition) error {
+	src, ok := c.viewSource(def.Name)
+	if !ok {
+		return fmt.Errorf("record the data version of %s: the cluster has not been built yet: %w", def.Name, domain.ErrNotReady)
+	}
+	w := domain.NewDataWriter(src.Name, src.Build.Resolved, c.now())
+	for _, name := range append([]domain.ComponentName{def.Name}, def.DependsOn...) {
+		if err := c.dataVersions.RecordDataWriter(ctx, name, w); err != nil {
+			return fmt.Errorf("record that %s writes to the data of %s: %w", def.Name, name, err)
+		}
+	}
+	return nil
+}
+
 func (c *Cluster) restartProcess(ctx context.Context, def domain.ComponentDefinition) (domain.Process, error) {
+	if err := c.recordDataWriter(ctx, def); err != nil {
+		return domain.Process{}, err
+	}
 	if !c.removesLease(def) {
 		return c.processes.Restart(ctx, def.Name)
 	}

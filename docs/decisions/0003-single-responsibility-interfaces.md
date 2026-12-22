@@ -85,4 +85,5 @@
     - #25 で、別の型にして `internal/adapter/sourcebrowser/git/` に置くと決めた。閲覧は取得の結果（`ResolvedSource`）を引数で受け取るだけで、契約の上では取得と状態を共有しない（[0004](0004-single-responsibility.md)）。同じクローンを読むのは実装の都合なので、クローンの置き場所と git の呼び出しは `internal/adapter/internal/gitrepo` にまとめて両方から使う。別にしておくと、閲覧だけを別の実装（GitHub の API など）に差し替えられる。
   - #27（コンポーネントの定義）: `internal/adapter/componentcatalog/builtin/` と `internal/adapter/sourcecatalog/builtin/`。
   - #28（プロセスの管理）: `internal/adapter/componentruntime/process/`。`port.ComponentRuntime` を満たし、`RunBuildRunner`、`RunProcessSupervisor`、`RunLogSource`、`RunDataResetter` を通す。
+- #837 で、保存したデータに書いたソースのバージョンを残して返す `DataVersions`（`RecordDataWriter`、`DataHistory`）を `ComponentRuntime` に足し、5つにした。記録はデータと一緒に消える（`ResetData`）ので状態を共有する。使う側は `usecase.Cluster`。
 - ほかの interface で責務が混ざっている候補（`Environment`、`TraceStore`）は、#56 で相談した。1つの責務の定義を [0004](0004-single-responsibility.md) で決め、2つとも分けないことにした。
