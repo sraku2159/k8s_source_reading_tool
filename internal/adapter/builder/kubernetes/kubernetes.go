@@ -51,8 +51,15 @@ const Name = "kubernetes"
 //     （port.BuildRunner）は、この制約を含めて ComponentSupervisor の実装（#28）と決める。Plan は、
 //     同じ入力に同じ計画を返す契約があり、ここでは対処を入れない。
 type Builder struct {
-	// Definition は、参照先のバージョンで変わる所の定義。DebugVariants が空なら Builtin()。
-	Definition Definition
+	// Definition は、参照先のバージョンで変わる所の定義を返す。計画を立てるたびに呼ぶ。nil なら Builtin。
+	Definition func() Definition
+}
+
+func (b Builder) definition() Definition {
+	if b.Definition == nil {
+		return Builtin()
+	}
+	return b.Definition()
 }
 
 var _ port.Builder = Builder{}
@@ -74,10 +81,7 @@ func (b Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, 
 	if err != nil {
 		return domain.BuildPlan{}, fmt.Errorf("kubernetes builder: %w", err)
 	}
-	def := b.Definition
-	if len(def.DebugVariants) == 0 {
-		def = Builtin()
-	}
+	def := b.definition()
 	files := sourcefacts.Files(os.DirFS(src.Dir))
 	vars, err := def.debugVars(files)
 	if err != nil {

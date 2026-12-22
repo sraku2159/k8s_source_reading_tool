@@ -8,7 +8,7 @@ package ebpf_test
 //	mountpoint -q /sys/kernel/tracing || mount -t tracefs nodev /sys/kernel/tracing
 //	KAIDOKU_DLV=$(command -v dlv) go test -tags experiment -run TestCoexistWithDelve -count=1 -v ./internal/adapter/tracer/ebpf/
 //
-// dlv の版は、対象をビルドする Go（テストを動かしている Go）に合うもの（delve.DelveVersionFor）にする。
+// dlv の版は、対象をビルドする Go（テストを動かしている Go）に合うもの（delve.yaml）にする。
 
 import (
 	"context"

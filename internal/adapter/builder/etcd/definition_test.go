@@ -41,7 +41,7 @@ func TestPlanUsesTheDefinition(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := layout(t, "main.go", "cmd/etcd/main.go")
-	p, err := etcd.Builder{Definition: d}.Plan(source(dir), etcd.Target)
+	p, err := etcd.Builder{Definition: func() etcd.Definition { return d }}.Plan(source(dir), etcd.Target)
 	if err != nil {
 		t.Fatal(err)
 	}
