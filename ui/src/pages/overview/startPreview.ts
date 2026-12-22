@@ -1,0 +1,87 @@
+import type { SourceSpec } from "../../gen/common/v1/common_pb";
+import type { ComponentPreview, DataPreview, DataSourcePreview } from "../../gen/ui/v1/ui_pb";
+
+/** 参照先の指定を短く表す。作業ツリーなら場所を添える。 */
+function refText(spec: SourceSpec): string {
+  return spec.workingTree ? `作業ツリー（${spec.location}）` : spec.ref;
+}
+
+/** 前のビルドと、これから使うバージョン（例: v1.36.0 → v1.35.0）。変わらなければ1つだけ書く。 */
+export function describeVersions({ planned, previous }: Pick<ComponentPreview, "planned" | "previous">): string {
+  const before = previous === undefined ? undefined : refText(previous);
+  if (planned === undefined) {
+    return before === undefined ? "起動してから決まる" : `${before} → 起動してから決まる`;
+  }
+  const after = refText(planned);
+  return before === undefined || before === after ? after : `${before} → ${after}`;
+}
+
+/** ビルドするかと、その理由（domain.BuildOutlook と domain.BuildReason の値ごと）。 */
+const buildTexts: Record<string, string> = {
+  "build first": "ビルドします。このツールを起動してから、まだビルドしていません。",
+  "build changed": "ビルドします。前のビルドと違うバージョンです。",
+  "build edited": "ビルドします。重ねていた書き換えを外し、元のソースに戻します。",
+  "build failed": "ビルドします。最後のビルドが成功していません。",
+  "build working-tree": "ビルドします。作業ツリーは、いつもビルドし直します。",
+  "reuse same": "前のビルドを使います。",
+  "undecided moving": "起動してから決まります。ブランチが新しいコミットに進んでいれば、ビルドします。",
+  "undecided follows":
+    "起動してから決まります。Kubernetes のソースを取り出し、build/dependencies.yaml などに書かれたバージョンを使います。",
+};
+
+/** コンポーネント1つをビルドするかの説明。知らない値はそのまま出す。 */
+export function describeBuild({ build, reason }: Pick<ComponentPreview, "build" | "reason">): string {
+  const key = `${build} ${reason}`;
+  return buildTexts[key] ?? key;
+}
+
+/** 全体のまとめ（例: 2 個をビルドし、3 個は前のビルドを使います。）と、プロセスの扱い。 */
+export function summarizeStart(components: readonly ComponentPreview[]): { build: string; process: string } {
+  const count = (build: string) => components.filter((c) => c.build === build).length;
+  const parts = [
+    { n: count("build"), text: "個をビルドします" },
+    { n: count("reuse"), text: "個は前のビルドを使います" },
+    { n: count("undecided"), text: "個は、ビルドするかが起動してから決まります" },
+  ].filter(({ n }) => n > 0);
+  const running = components.filter((c) => c.running).length;
+  return {
+    build: parts.map(({ n, text }) => `${n} ${text}。`).join(""),
+    process:
+      running > 0
+        ? `ビルドがすべて成功したら、動いている ${running} 個のプロセスを止めて、${components.length} 個すべてを起動し直します。ビルドに失敗したら、いまのクラスタは動いたままです。`
+        : `いま動いているプロセスはありません。ビルドがすべて成功したら、${components.length} 個を起動します。`,
+  };
+}
+
+/** 書いたバージョンの表し方。作業ツリーで参照先の名前がなければ、コミットの先頭を書く。 */
+function writtenBy({ newestRef, newestCommit }: DataSourcePreview): string {
+  return newestRef || `コミット ${newestCommit.slice(0, 12)}`;
+}
+
+/** データに書いたソース1つの、書いたバージョンと開くバージョンの説明。warn は、古いバージョンで開くこと。 */
+export function describeDataSource(s: DataSourcePreview): { text: string; warn: boolean } {
+  const written = `${s.source} ${writtenBy(s)} が書いたデータを`;
+  if (s.planned === undefined) {
+    return { text: `${written}、起動してから決まるバージョンの ${s.source} で開きます。`, warn: false };
+  }
+  const planned = refText(s.planned);
+  switch (s.order) {
+    case "older":
+      return {
+        text: `${written}、それより古い ${planned} で開きます。新しいバージョンが書いた形式を読めず、起動や処理に失敗することがあります。`,
+        warn: true,
+      };
+    case "not-older":
+      return { text: `${written} ${planned} で開きます。`, warn: false };
+    default:
+      return {
+        text: `${written} ${planned} で開きます。リリースのタグ（v1.36.0 の形）でないので、どちらが新しいかは比べられません。`,
+        warn: false,
+      };
+  }
+}
+
+/** 残っているデータのうち、古いバージョンで開くものがあるか。 */
+export function opensOlder(data: readonly DataPreview[]): boolean {
+  return data.some((d) => d.sources.some((s) => s.order === "older"));
+}

@@ -24,12 +24,12 @@ import { startedPins, type ComponentPins } from "./componentPins";
 import { ComponentVersionInputs } from "./ComponentVersionInputs";
 import { lastStartedVersion, lineProbeNotice, startRequest, type StartInput } from "./kubernetesVersion";
 import type { LaunchChoice } from "./launchMode";
-import { LaunchModePicker } from "./LaunchModePicker";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
+import { StartConfirmModal } from "./StartConfirmModal";
 
 /**
  * クラスタの操作。label はボタンの文字、name は失敗の文に入れる操作の名前、call は呼ぶ RPC（input は起動だけが使う）、
- * look はボタンの見た目。
+ * look はボタンの見た目。confirm は、ボタンを押したら、呼ぶ前に確認のモーダル（StartConfirmModal）を出すこと。
  * データを消す初期化は、取り消せない操作なので赤くする。
  */
 type Operation = {
@@ -37,6 +37,7 @@ type Operation = {
   name: string;
   call: (cluster: ClusterClient, input: StartInput) => Promise<unknown>;
   look: Pick<ButtonProps, "color" | "variant">;
+  confirm?: boolean;
 };
 
 const operations: readonly Operation[] = [
@@ -45,6 +46,7 @@ const operations: readonly Operation[] = [
     name: "クラスタの起動",
     call: (c, input) => c.startCluster(startRequest(input)),
     look: {},
+    confirm: true,
   },
   { label: "クラスタを停止", name: "クラスタの停止", call: (c) => c.stopCluster({}), look: { variant: "default" } },
   {
@@ -73,8 +75,8 @@ export function describeProgress(p: ClusterProgress): string {
 }
 
 /**
- * クラスタの起動、停止、データの初期化のボタンと、起動のし方（全体とコンポーネントごとのバージョン、起動オプションの渡し方、
- * 最初から記録するか）の入力と、手順の進み具合。components はバージョンを選べるコンポーネント、sources は最後の起動の参照先、
+ * クラスタの起動、停止、データの初期化のボタンと、起動のし方（全体とコンポーネントごとのバージョン、最初から記録するか）の
+ * 入力と、起動の前の確認、手順の進み具合。components はバージョンを選べるコンポーネント、sources は最後の起動の参照先、
  * startedLaunch は最後の起動で選んだ渡し方。
  * 操作はすぐに返り、進み具合は cluster-progress のイベントで届くので、届いた最新の手順を出す。
  * バージョンの入力は、書き換えるまでは最後に起動したバージョンを出す。
@@ -97,6 +99,7 @@ export function ClusterControls({
   const [typedPins, setTypedPins] = useState<ComponentPins>();
   const [chosenLaunch, setChosenLaunch] = useState<LaunchChoice>();
   const [record, setRecord] = useState(false);
+  const [confirming, setConfirming] = useState<Operation>();
   useEvents("cluster-progress", (p) => {
     if (!isUnrecorded(p)) {
       setProgress(p);
@@ -107,11 +110,13 @@ export function ClusterControls({
   const launch = chosenLaunch ?? startedLaunch;
   const notice = lineProbeNotice(version);
 
+  const input: StartInput = { version, pins, launch, record };
   const run = (op: Operation) => {
+    setConfirming(undefined);
     setPending(true);
     setFailure(undefined);
     clearUnrecorded();
-    op.call(cluster, { version, pins, launch, record }).then(
+    op.call(cluster, input).then(
       () => setPending(false),
       (err: unknown) => {
         setPending(false);
@@ -148,7 +153,6 @@ export function ClusterControls({
           onChange={setTypedPins}
         />
         <PlannedVersionSkew version={version} pins={pins} />
-        <LaunchModePicker pins={pins} chosen={launch} disabled={pending} onChange={setChosenLaunch} />
         <Checkbox
           label="起動を最初から記録する"
           description="各コンポーネントのプロセスを最初の命令の前で待たせ、観測を付けてから動かします。起動してすぐ終わったコンポーネントも、終わるまでに呼んだ関数を読めます。起動が終わるか失敗すると記録も終わり、「トレース」の一覧に入ります。ブレークポイントは、この設定によらず、動かす前に置きます。"
@@ -160,11 +164,23 @@ export function ClusterControls({
         <BuildSpaceNotice />
         <Group gap="xs">
           {operations.map((op) => (
-            <Button key={op.label} {...op.look} disabled={pending} onClick={() => run(op)}>
+            <Button
+              key={op.label}
+              {...op.look}
+              disabled={pending}
+              onClick={() => (op.confirm ? setConfirming(op) : run(op))}
+            >
               {op.label}
             </Button>
           ))}
         </Group>
+        <StartConfirmModal
+          opened={confirming !== undefined}
+          input={input}
+          onLaunchChange={setChosenLaunch}
+          onStart={() => (confirming ? run(confirming) : undefined)}
+          onClose={() => setConfirming(undefined)}
+        />
         {failure ? <Alert color="danger">{failure}</Alert> : null}
         {progress ? <Progress progress={progress} /> : null}
         <UnrecordedAlert unrecorded={unrecorded} />
