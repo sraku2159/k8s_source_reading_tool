@@ -297,6 +297,19 @@ service SourceEditService {
   rpc GetSourceEdit(GetSourceEditRequest) returns (GetSourceEditResponse);
 }
 
+// FeatureService は、選んだ参照先で使える機能の一覧と、外から渡した定義（docs/decisions/0036-dynamic-capabilities.md の
+// 「画面に出す一覧」と「外部注入」、#844）。
+service FeatureService {
+  // ListFeatures は、コンポーネントごとに、使える機能と、選んだ候補、足りない事実を返す（usecase.FeatureView）。参照先は、
+  // 最後の起動で選んだもの。ビルドできなかった参照先でも返す。事実を集めるのに、ソースとバイナリを読み、--help を実行し、
+  // 動いているクラスタに聞くので、数秒かかることがある。調べられなかった事実は、誤りにせず missing に理由と一緒に入れる。
+  rpc ListFeatures(ListFeaturesRequest) returns (ListFeaturesResponse);
+  // GetDefinitions は、最後に読んだ外の定義の、種類ごとのファイル、置き換えた定義、誤りを返す。
+  rpc GetDefinitions(GetDefinitionsRequest) returns (GetDefinitionsResponse);
+  // ReloadDefinitions は、外の定義の置き場を読み直して、その結果を返す。動いているコンポーネントには、次の起動から効く。
+  rpc ReloadDefinitions(ReloadDefinitionsRequest) returns (ReloadDefinitionsResponse);
+}
+
 // GoalService は、ゴール（docs/decisions/0023-goal-driven-reading.md、置き場は 0031-goal-store.md）。読み手が確かめたいことと、
 // そのサブゴール、メモ、結論、結んだトレース、ブレークポイント、スナップショットをゴールごとに残す。置き場がない起動の
 // しかたでは failed_precondition を返す。
@@ -1821,4 +1834,90 @@ message FeatureGate {
   KEP kep = 5;
   // definition は、参照先で feature gate の名前を定義した位置（domain.FeatureGate.Definition）。分からなければ持たない。
   SourcePosition definition = 6;
+}
+
+message ListFeaturesRequest {}
+message ListFeaturesResponse {
+  // components は、コンポーネントごとの一覧。定義の順。
+  repeated ComponentFeatures components = 1;
+}
+
+// ComponentFeatures は、1つのコンポーネントで使える機能の一覧（usecase.ComponentFeatures）。
+message ComponentFeatures {
+  string component = 1;
+  // source は、一覧を決めた参照先。まだ起動していなければ持たない。
+  PreparedSource source = 2;
+  // features は、機能ごとの結果。すべての機能を決まった順に持つ。
+  repeated FeatureStatus features = 3;
+}
+
+// FeatureStatus は、1つの機能を使えるか（domain.FeatureStatus）。
+message FeatureStatus {
+  // feature は機能の名前（domain.Feature の値。build、start、ready、probes、delve、definitions、usage、submit）。
+  string feature = 1;
+  // state は、usable、usable-non-default、unusable、undetermined、not-applicable のどれか（domain.FeatureState の値）。
+  string state = 2;
+  // candidate は、選んだ候補の ID。使えないときと分からないときは、いちばん近い候補の ID。候補がなければ空。
+  string candidate = 3;
+  // description は、candidate を使うと何をするか。
+  string description = 4;
+  // non_default は、candidate が足す、デフォルトでない設定。
+  repeated string non_default = 5;
+  // missing は、足りない事実。state が usable でも、一部が足りなければ持つ（置けなかった観測する箇所など）。
+  repeated MissingFact missing = 6;
+}
+
+// MissingFact は、成り立たなかった条件と、その事実（domain.ConditionResult）。
+message MissingFact {
+  // fact は事実の名前（例: go:version）、op は比べ方（domain.ConditionOp の値）、value は比べる値。
+  string fact = 1;
+  string op = 2;
+  string value = 3;
+  // state は、事実がどう分かっていたか（present、absent、unknown、not checked）。
+  string state = 4;
+  // actual は、あったときの値か、調べられなかった理由。ファイルの中身は入れない。
+  string actual = 5;
+}
+
+message GetDefinitionsRequest {}
+message GetDefinitionsResponse {
+  DefinitionReport report = 1;
+}
+message ReloadDefinitionsRequest {}
+message ReloadDefinitionsResponse {
+  DefinitionReport report = 1;
+}
+
+// DefinitionReport は、外の定義の置き場を読んだ結果（domain.DefinitionReport）。
+message DefinitionReport {
+  // dir は、バックエンドから見た置き場のパス。外の定義を渡していなければ空。
+  string dir = 1;
+  // kinds は、種類ごとの結果。外の定義のない種類も、名前の順に並べる。
+  repeated DefinitionKindReport kinds = 2;
+  // unused は、どの種類にも当たらないもの。
+  repeated DefinitionError unused = 3;
+}
+
+// DefinitionKindReport は、1つの種類の結果（domain.DefinitionKindReport）。errors があれば、その種類は同梱の定義だけを使う。
+message DefinitionKindReport {
+  string kind = 1;
+  repeated DefinitionFile files = 2;
+  // replaced と added は、外の定義で置き換えた・足した定義の ID。
+  repeated string replaced = 3;
+  repeated string added = 4;
+  repeated DefinitionError errors = 5;
+}
+
+// DefinitionFile は、読んだファイル。path は置き場からの相対パス、sha256 は中身のハッシュ（16進）。
+message DefinitionFile {
+  string path = 1;
+  string sha256 = 2;
+}
+
+// DefinitionError は、外の定義の誤り（domain.DefinitionError）。file と field は、分からなければ空。
+message DefinitionError {
+  string kind = 1;
+  string file = 2;
+  string field = 3;
+  string reason = 4;
 }

@@ -241,9 +241,7 @@ func (c Condition) Check(f Facts) ConditionResult {
 		re, err := regexp.Compile(c.Value)
 		r.Holds = err == nil && re.MatchString(actual)
 	case OpGoAtLeast, OpGoBelow:
-		// GOEXPERIMENT を付けてビルドしたバイナリのバージョンは「go1.26.2 X:nodwarf5」の形になる。
-		have, _, _ := strings.Cut(strings.TrimPrefix(actual, "go"), " ")
-		want := strings.TrimPrefix(c.Value, "go")
+		have, want := goVersionOf(actual), goVersionOf(c.Value)
 		if _, err := parseGoVersion(have); err != nil {
 			return r
 		}
@@ -251,6 +249,13 @@ func (c Condition) Check(f Facts) ConditionResult {
 		r.Holds = (c.Op == OpGoAtLeast && d >= 0) || (c.Op == OpGoBelow && d < 0)
 	}
 	return r
+}
+
+// goVersionOf は、バイナリの Go のバージョンや条件の値から、先頭の go と、GOEXPERIMENT を付けたビルドの後ろの部分
+// （go1.26.2 X:nodwarf5）を外す。
+func goVersionOf(s string) string {
+	v, _, _ := strings.Cut(strings.TrimPrefix(s, "go"), " ")
+	return v
 }
 
 // Candidate は、定義の候補1つ。When の条件がすべて成り立つときに Value を使う。When が空なら、いつでも使える。

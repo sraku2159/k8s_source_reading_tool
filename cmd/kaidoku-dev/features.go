@@ -9,7 +9,6 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/codenavigator/gopls"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docsformat"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -77,6 +76,10 @@ func newFeatureCandidates(env Env) (func(domain.ComponentDefinition) []domain.Fe
 	if err != nil {
 		return nil, err
 	}
+	docs, err := definitions.CurrentWhole(docsDefinitions, env.Definitions)
+	if err != nil {
+		return nil, err
+	}
 	return func(def domain.ComponentDefinition) []domain.FeatureCandidates {
 		build := domain.FeatureCandidates{Feature: domain.FeatureBuild}
 		if candidates, ok := builds[def.Builder]; ok {
@@ -89,7 +92,7 @@ func newFeatureCandidates(env Env) (func(domain.ComponentDefinition) []domain.Fe
 			usecase.ProbeCandidates(),
 			{Feature: domain.FeatureDelve, Candidates: delves()},
 			{Feature: domain.FeatureDefinitions, Candidates: readings()},
-			usecase.UsageCandidates(docsformat.Builtin().Branches),
+			usecase.UsageCandidates(docs().Branches),
 			usecase.SubmitCandidates(def.Name),
 		}
 	}, nil

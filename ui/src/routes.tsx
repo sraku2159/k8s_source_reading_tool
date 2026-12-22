@@ -3,6 +3,7 @@ import { BreakpointPage } from "./pages/BreakpointPage";
 import { CaptureDumpPage } from "./pages/CaptureDumpPage";
 import { DetailedFunctionPage } from "./pages/DetailedFunctionPage";
 import { DevComponentsRoute } from "./pages/dev/DevComponentsRoute";
+import { FeaturesPage } from "./pages/features/FeaturesPage";
 import { GoalListPage } from "./pages/GoalListPage";
 import { GoalPage } from "./pages/GoalPage";
 import { ComponentPage } from "./pages/ComponentPage";
@@ -73,6 +74,7 @@ export const routes: PageRoute[] = [
           { id: "goal", path: ":goalId", Component: GoalPage, goal: (p) => `ゴール ${p.goalId ?? ""} を進める` },
         ],
       },
+      { id: "features", path: "features", Component: FeaturesPage, goal: () => "使える機能を確かめる" },
       { id: "submit", path: "submit", Component: SubmitPage, goal: () => "データを送る" },
       { id: "breakpoints", path: "breakpoints", Component: BreakpointPage, goal: () => "ブレークポイントを置く" },
       {

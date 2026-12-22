@@ -52,11 +52,11 @@ func NewFeatureView(cfg FeatureViewConfig) (*FeatureView, error) {
 }
 
 // notStarted は、参照先をまだ選んでいないときの、事実が分からない理由。
-const notStarted = "the cluster has not been started yet, so no source is selected"
+const notStarted = "クラスタをまだ起動していないので、参照先が決まっていません"
 
 // otherCluster は、選んだ参照先をまだビルドしていないときの、クラスタの API の事実が分からない理由。前のクラスタが動いて
 // いることがあり、その答えは選んだ参照先のものではない。
-const otherCluster = "the selected source has not been built, so the running cluster, if any, is from another source"
+const otherCluster = "選んだ参照先をまだビルドしていません（動いているクラスタがあれば、前の参照先のものです）"
 
 // List は、すべてのコンポーネントの一覧を、定義の順に返す。調べられなかった事実は、その機能の「足りない事実」に理由と一緒に
 // 出し、error にはしない。error を返すのは、定義を読めないときと ctx が終わったとき。

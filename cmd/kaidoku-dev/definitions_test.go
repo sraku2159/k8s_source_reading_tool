@@ -163,11 +163,11 @@ func TestInvalidExternalDefinitionsFallBackPerKind(t *testing.T) {
 			if got := components["kube-scheduler"].Source; got != "kubernetes" {
 				t.Errorf("kube-scheduler source = %q, want the built-in kubernetes", got)
 			}
-			reports, unused, err := definitionReport(definitions.Read(dir))
+			report, err := definitionReport(definitions.Read(dir))
 			if err != nil {
 				t.Fatal(err)
 			}
-			used, problems := definitionLines(reports, unused)
+			used, problems := definitionLines(report)
 			kind := filepath.Dir(tc.file)
 			if len(used) != 0 || len(problems) != 1 || !strings.Contains(problems[0], tc.reason) || !strings.Contains(problems[0], kind) {
 				t.Errorf("used %q, problems %q, want one problem of %s with %q", used, problems, kind, tc.reason)
@@ -241,11 +241,11 @@ func TestExternalToolDefinitionsReachTheAdapters(t *testing.T) {
 	if d := gopls(); d.OldestGo != "1.25" || len(d.Readings) != 1 {
 		t.Errorf("gopls definition = %+v", d)
 	}
-	reports, unused, err := definitionReport(env.Definitions.Set())
+	report, err := definitionReport(env.Definitions.Set())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if used, problems := definitionLines(reports, unused); len(used) != 4 || len(problems) != 0 {
+	if used, problems := definitionLines(report); len(used) != 4 || len(problems) != 0 {
 		t.Errorf("used %q, problems %q, want 4 kinds in use", used, problems)
 	}
 }
@@ -309,18 +309,18 @@ func TestExternalVersionDefinitionsReachTheReaders(t *testing.T) {
 
 // 登録した種類はすべて、外の定義がないときに同梱の定義で通る（必須の項目と同梱の定義の確かめ）。
 func TestRegisteredDefinitionKinds(t *testing.T) {
-	reports, unused, err := definitionReport(definitions.Set{})
+	report, err := definitionReport(definitions.Set{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if used, problems := definitionLines(reports, unused); len(used)+len(problems) != 0 {
+	if used, problems := definitionLines(report); len(used)+len(problems) != 0 {
 		t.Errorf("got %q and %q, want nothing to report", used, problems)
 	}
 }
 
 // 読んだファイル、置き換え、追加と、使わなかったものを報告する。
 func TestDefinitionLines(t *testing.T) {
-	reports, unused, err := definitionReport(definitions.Read(writeDefinitions(t, map[string]string{
+	report, err := definitionReport(definitions.Read(writeDefinitions(t, map[string]string{
 		"sources/a.yaml": oldKubernetesYAML,
 		"sources/b.yaml": secondSourceYAML,
 		"source/c.yaml":  secondSourceYAML,
@@ -328,7 +328,7 @@ func TestDefinitionLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	used, problems := definitionLines(reports, unused)
+	used, problems := definitionLines(report)
 	if len(used) != 1 || !strings.Contains(used[0], "sources/a.yaml (sha256:") || !strings.Contains(used[0], "置き換え: kubernetes、追加: kubernetes-old") {
 		t.Errorf("used = %q", used)
 	}
@@ -423,5 +423,37 @@ func TestRereadingCatalogReportsProblems(t *testing.T) {
 	}
 	if len(problems) != 1 || !strings.Contains(problems[0].Error(), "components/x.yaml") {
 		t.Errorf("problems = %v, want the error in components/x.yaml", problems)
+	}
+}
+
+// 画面の「読み直す」は、置き場を読み直し、そのあとの Report も新しい中身で答える。
+func TestDefinitionControl(t *testing.T) {
+	dir := writeDefinitions(t, map[string]string{"sources/a.yaml": oldKubernetesYAML})
+	c := definitionControl{store: definitions.Open(dir), log: slog.New(slog.DiscardHandler)}
+	sources := func(r domain.DefinitionReport, err error) domain.DefinitionKindReport {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Dir != dir || len(r.Kinds) != len(definitionKinds) {
+			t.Errorf("report of %q with %d kinds, want %q with %d", r.Dir, len(r.Kinds), dir, len(definitionKinds))
+		}
+		i := slices.IndexFunc(r.Kinds, func(k domain.DefinitionKindReport) bool { return k.Kind == "sources" })
+		return r.Kinds[i]
+	}
+	if got := sources(c.Report()); !slices.Equal(got.Replaced, []string{"kubernetes"}) || len(got.Files) != 1 || got.Files[0].Path != "sources/a.yaml" || got.Files[0].SHA256 == "" {
+		t.Errorf("sources = %+v, want kubernetes replaced by sources/a.yaml", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "sources", "a.yaml"), []byte("sources: [{nme: x}]"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := sources(c.Report()); len(got.Errors) != 0 {
+		t.Errorf("Report read the directory again: %v", got.Errors)
+	}
+	if got := sources(c.Reload()); len(got.Errors) != 1 {
+		t.Errorf("Reload = %+v, want the error of the changed file", got)
+	}
+	if got := sources(c.Report()); len(got.Errors) != 1 {
+		t.Errorf("Report after Reload = %+v, want the error", got)
 	}
 }

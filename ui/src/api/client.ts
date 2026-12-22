@@ -6,6 +6,7 @@ import {
   DetailedFunctionService,
   ClusterService,
   EventService,
+  FeatureService,
   GoalService,
   ObjectService,
   ProbeService,
@@ -87,6 +88,13 @@ export type ProbeClient = Client<typeof ProbeService>;
 
 export function createProbeClient(transport: Transport): ProbeClient {
   return createClient(ProbeService, transport);
+}
+
+/** 使える機能の一覧と、外の定義（api/ui/v1 の FeatureService）。一覧、外の定義の報告、読み直し。 */
+export type FeatureClient = Client<typeof FeatureService>;
+
+export function createFeatureClient(transport: Transport): FeatureClient {
+  return createClient(FeatureService, transport);
 }
 
 export function createSourceClient(transport: Transport): SourceClient {

@@ -35,11 +35,8 @@ const (
 
 // File は、読んだ定義のファイル。
 type File struct {
-	// Path は、置き場からの相対パス（例: sources/kubernetes.yaml）。
-	Path string
-	// SHA256 は、中身のハッシュ（16進）。
-	SHA256 string
-	data   []byte
+	domain.DefinitionFile
+	data []byte
 }
 
 // Set は、置き場をある時点で読んだ中身。作ったあとは変わらない。ゼロ値は、外の定義を渡していないこと。
