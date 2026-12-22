@@ -22,6 +22,7 @@ import (
 	agentcaptures "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/captures/agent"
 	agentruntime "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/agent"
 	agentdebugger "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	agentnetobserver "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/netobserver/agent"
 	kubenodes "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/nodesimulator/kubernetes"
 	kubepods "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/podsimulator/kubernetes"
@@ -55,6 +56,8 @@ type backendBoxOptions struct {
 	// Pod のサンドボックスを作らせて、Node に割り当てられた Pod を動かす（docs/decisions/0024-pod-sandbox-and-node-runtime.md）。
 	nodeBox string
 	use     map[string]string
+	// definitions は、外の定義の置き場（options.definitions）。
+	definitions string
 }
 
 func parseBackendBoxOptions(args []string, stderr io.Writer) (backendBoxOptions, error) {
@@ -77,6 +80,7 @@ func parseBackendBoxOptions(args []string, stderr io.Writer) (backendBoxOptions,
 	})
 	fs.StringVar(&opts.buildBox, "build-box", "", "ビルドの箱の名前（必須）")
 	fs.StringVar(&opts.nodeBox, "node-box", "", "模擬する Node の箱の名前。指定すると、その箱で Node に割り当てられた Pod を動かす")
+	definitionsFlag(fs, &opts.definitions)
 	useFlag(fs, opts.use)
 	if err := fs.Parse(args); err != nil {
 		return backendBoxOptions{}, err
@@ -261,7 +265,7 @@ func waitForAgents(ctx context.Context, runtime *agentruntime.Runtime, component
 // backendKubeconfig は、opts で選ぶコンポーネントの定義から、バックエンドがクラスタに接続する admin の kubeconfig を
 // placed の認証局で opts.kubeDir に作り、そのパスを返す。作るものがなければ空（デフォルトの場所）を返す。
 func backendKubeconfig(ctx context.Context, opts backendBoxOptions, placed map[string][]byte) (string, error) {
-	catalog, err := componentCatalogs.Select(Env{WorkDir: opts.workDir, Use: opts.use}, opts.use)
+	catalog, err := componentCatalogs.Select(Env{WorkDir: opts.workDir, Use: opts.use, Definitions: definitions.Open(opts.definitions)}, opts.use)
 	if err != nil {
 		return "", err
 	}
@@ -305,7 +309,7 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	}()
 	// 追跡は、コンポーネントを置いた箱のエージェントが、箱の中で eBPF で行う（docs/decisions/0006-runtime-topology.md、
 	// 0007）。
-	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, runtime: runtime, tracer: agenttracer.New(agents), net: agentnetobserver.New(nodeAgents(agents, opts.componentBoxes, opts.nodeBox)), snapshots: agentsnapshots.New(agents), captures: agentcaptures.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig, pods: pods, node: node}, ui, log)
+	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, definitions: opts.definitions, runtime: runtime, tracer: agenttracer.New(agents), net: agentnetobserver.New(nodeAgents(agents, opts.componentBoxes, opts.nodeBox)), snapshots: agentsnapshots.New(agents), captures: agentcaptures.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig, pods: pods, node: node}, ui, log)
 	if err != nil {
 		return err
 	}

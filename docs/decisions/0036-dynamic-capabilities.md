@@ -81,7 +81,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 | 起動の引数 | `--help` にある起動オプションだけを渡す。`components.yaml` の引数に、代わりの引数（候補）と条件を書けるようにする。ない引数は外し、外したことを出す | pflag の `--help` は起動オプションとデフォルトを出す。`--service-account-issuer` は v1.10 から、`--authentication-kubeconfig` は v1.12 前後（調査の §4） | 名前が変わった引数（例: v0.2 の `--address`・`--port`）の対応は候補として書く |
 | 保存の方式 | kube-apiserver の `--help` の `--storage-backend` で決める。ない → etcd v2 だけ。あって `'etcd3' (default)` → そのまま。あって `'etcd2' (default)` → `--storage-backend=etcd3` を足し、デフォルトでない設定として出す | v1.2.0 にこの起動オプションはない。v1.3.0・v1.5.0 は「Options: 'etcd2' (default), 'etcd3'」、v1.6.0 は「'etcd3' (default), 'etcd2'」、v1.13.0 から「'etcd3' (default)」（server_run_options.go#L317、etcd.go#L84-L85、#L143-L144） | etcd v2 だけのバージョン（v1.2 以前）は、etcd を v2 の API で動かす（etcd 3.5 までの `--enable-v2`。3.6.8 には `enable-v2` がない）。観測の定義（etcd v2 の書き込みの関数）は別に作る |
 | 準備の確認 | 候補の URL を順に試し、404・403 なら次へ（#795・#813）。ポートは、`--help` の `--secure-port` のデフォルトがあれば https、なければ `--port` の http を候補の条件にする（`--help` のデフォルトで決めてよいかは確かめが要る） | kube-controller-manager の 10257 は v1.12 から、それより前は 10252（ports.go）。kube-scheduler の 10259 は v1.13 から、前は 10251 | v1.11 の kube-controller-manager は SecureServing の項目があるが、10257 で待ち受けるかは確かめていない |
-| Leader election の Lease | `--help` の `--leader-elect-resource-lock` のデフォルト（`leases`・`endpointsleases`・`endpoints`）で決める。Lease がないときは、Lease を消す処理と長く止める設定を使えないとして理由を出す（#802） | v1.20 から leases、v1.17〜1.19 は endpointsleases、v1.16 以前は endpoints（defaults.go）。`--help` に出るデフォルトがこの値と同じかは確かめが要る | endpoints のロックを消して起動し直す処理を作るかは #802 で決める |
+| Leader election のロック | `--help` では決めない。クラスタにあるロックのオブジェクト（Lease と、leader election の annotation が付いた Endpoints・ConfigMap）を見て、あるものを消す（#802）。設定で `--leader-elect-resource-lock` を変えても、別のバージョンのロックがデータに残っていても、同じ処理で消せる。長く止める設定はロックの種類によらず効くので、いつも使える | デフォルトは v1.20 から leases、v1.17〜1.19 は endpointsleases（Endpoints と Lease の両方）、v1.16 以前は endpoints（defaults.go と、公式のバイナリの `--help`） | v1.15 以前の kube-scheduler がリーダーを失ったときのログ（`lost master`）は、まだ見分けない |
 | DWARF の読み方 | 節の名前の表（#793）。埋め込みの項目は、短い名前（`ObjectMeta`）で見つからなければ、型の名前の末尾が合う埋め込みの項目を探す。`runtime.curg.parentGoid` は `runtime.g` にその項目があるときだけ使う。amd64 の goroutine の番号は、buildinfo の Go のバージョンで R14（1.17 から）か TLS かを選ぶ（buildinfo がない Go 1.12 以前は TLS） | Go 1.8 以前は埋め込みの項目の名前が型のパス全体（調査の §3）。parentGoid は Go 1.21 から | なし（読み方の表に足す） |
 | 観測の定義 | ソースとバイナリにある関数だけを使う（#819 の `variants` と `requires`）。関数の場所は決め打ちのパスでなく、受け手の型と関数の名前でバイナリの記号から探す（下の「関数の探し方」） | scheduleOne は v1.9 の plugin/pkg/scheduler から v1.10 の pkg/scheduler へ、受け手と名前はそのまま。workqueue は v1.4 の pkg/util/workqueue から v1.6 の staging の client-go へ | 名前が変わった関数（v1.36 の `ScheduleOne`）、なくなった処理（Deployment は v1.2 から）は候補として書く。etcd v2 の保存の関数の定義は別に作る |
 | 送信と watch | discovery で使える API のグループとバージョンを読み、送るオブジェクトの種類を選ぶ。discovery がない（404）なら、送信は使えないとして理由を出す | v1.0.0 は discovery が 404、list と作成と strategic merge patch は動く（調査の §1） | v0.2（v1beta1 の別の形）は client-go で送れない。送る仕組みを別に作るか、使えないままにする |
@@ -189,9 +189,19 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 - **重ね方**: 組み込みの定義を先に読み、外の定義を ID（コンポーネントの名前、観測する箇所の ID など）で重ねる。同じ ID なら置き換え、新しい ID なら足す。外して元に戻すときは、外のファイルを消して読み直す。
 - **確かめ方**: いまと同じ protojson（知らない項目は誤り）と `domain.Validate*` に、外の定義の検査を足す。パスは参照先の中の相対パスだけ（`..` と絶対パスは誤り）、make や go に渡す変数は `KEY=VALUE` で、キーは表にあるものだけ、正規表現は RE2 で長さの上限つき、URL は localhost だけ（いまの準備の確認と同じ）。
 - **誤りのとき**: その種類の外の定義を使わず、組み込みの定義のままにする（半分だけ効く形にしない）。画面の一覧に「外の定義の誤り」として、ファイルの名前、項目の場所（protojson の項目のパス）、理由を出す。クラスタの起動は止めない。
-- **安全**: 定義に任意のコマンドやシェルや式の言語を書かせないので、外のファイルから任意のプログラムは動かない。それでも make や go の変数（`GOFLAGS` など）は、ビルドするものを変えられる。外の定義は「ツールのコードと同じように信頼するもの」として扱い、画面に読み込んだファイルの一覧とハッシュを出す。
+- **安全**: 定義の項目には、任意のコマンドやシェルや式の言語を書かせない。それでも、起動の引数で渡すファイル（kubeconfig の `users[].user.exec` など）や、`sources` で選んだリポジトリの Makefile はコマンドを動かせるし、make や go の変数（`GOFLAGS` など）はビルドするものを変えられる。外の定義は「ツールのコードと同じように信頼するもの」として扱い、画面に読み込んだファイルの一覧とハッシュを出す。
 - **コンテナイメージ**: イメージは Mac の側の起動コマンドが Dockerfile の段から作る（ADR 0006・0013）。バックエンドはイメージを作れないので、イメージの注入は `images.yaml`（役割ごとに、使う Dockerfile と段、または作り済みのイメージの名前と `ARG` の値）を起動コマンドが読む形にする。ビルドのコンテナの Go は mise で共有の置き場に入るので、古い Go の多くはイメージを変えずに `toolchains/*.yaml` で足せる。arm64 の配布物がない古い Go（1.8.5 より前）を作るイメージや、古い gdb が要るときにだけ、イメージの注入を使う。
 - **Delve**: Delve は、ビルドのコンテナが共有の置き場に入れ、コンポーネントのコンテナで動く（ADR 0015）。バックエンドの中にはないので、Delve のバージョンの定義も外から渡せる。定義の項目は、Delve のバージョン、追える Go の範囲、待ち受け方（`unix` か `tcp-localhost`）。TCP を使ってよいかは #800 で決め、決まるまでは `unix` だけを受け付ける。
+
+### 外の定義を読む仕組み（#828 で決めた形）
+
+- `internal/adapter/definitions` が置き場を読む。ファイルを読むのは `Read` だけで、重ねる処理（`Kind.Overlay`）は読んだ中身だけで結果が決まる。使う定義と画面に出す報告（読んだファイルとハッシュ、置き換えた ID、誤り）が、同じ中身から決まる。
+- 置き場のディレクトリの名前は、種類の名前（`sources`、`components` など）にする。`toolchains` にまとめず、表ごとに1つの種類にする（#827 で .proto を表ごとに分けたのと同じ理由）。種類に当たらないディレクトリやファイルは、「使わない定義」として報告に出す。
+- 新しい種類は、表を持つパッケージに `definitions.Kind` を返す関数を置き、`cmd/kaidoku-dev` の登録のファイルに `registerDefinitions` を1行足す。使う側は、定義の値ではなく、いまの定義を返す関数（`Kind.Current`）を受け取る。
+- 置き場の外は読まない（`os.Root` で開き、シンボリックリンクは誤りにする）。1つのファイルは 1MB まで、種類ごとに 100 個まで。YAML の2つ目以降の文書と、同じ項目の重なりも誤りにする。
+- `sources` の取得元は、`https://github.com/` のリポジトリだけにする。git は、ローカルのパスや `ext::`（コマンドを動かす取得元）も受け付けるため。画面で指定する参照先は、これまでどおり制限しない。
+- `components` は、同梱のコンポーネントの置き換えだけを受け付ける。足すには、コンテナの構成（`layout.yaml`）にもコンテナを足す仕組みが要る。`buildTarget` は、make の `$(shell ...)` で任意のコマンドが動かないように、パスの形だけにする。kube-apiserver の `--secure-port` は 6443 のままにする（ほかのコンテナの接続先と、Mac に出すポートが前提にしている）。
+- 置き換えは定義まるごとで、項目ごとには重ねない。変えたい定義を、同梱のファイルから写して直す。
 
 ### 外部注入の実装の分け方
 
