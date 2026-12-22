@@ -29,7 +29,7 @@ func (e *FieldError) Unwrap() error { return e.Err }
 func Unmarshal(b []byte, m proto.Message) error {
 	proto.Reset(m)
 	if hasSecondDocument(b) {
-		return errors.New("parse yaml: a definition file holds one document, but another one starts with ---")
+		return errors.New("parse yaml: a definition file holds one document, but this one has more")
 	}
 	j, err := yaml.YAMLToJSONStrict(b)
 	if err != nil {
@@ -45,20 +45,31 @@ func Unmarshal(b []byte, m proto.Message) error {
 	return nil
 }
 
-// documentStart は、YAML の文書の始まりの行。ブロックの文字列の中の --- は字下げされるので、行の先頭には来ない。
-var documentStart = regexp.MustCompile(`^---(\s|$)`)
+// documentStart と documentEnd は、YAML の文書の始まりと終わりの行。行の先頭に書いたものだけが当たるので、字下げされる
+// ブロックの文字列の中には出てこない。
+var (
+	documentStart = regexp.MustCompile(`^---(\s|$)`)
+	documentEnd   = regexp.MustCompile(`^\.\.\.(\s|$)`)
+)
 
-// hasSecondDocument は、中身のある行のあとに、別の文書の始まりがあるかを返す。純粋な関数。
+// hasSecondDocument は、最初の文書（空でもよい）のあとに、別の文書があるかを返す。YAML を読む関数は最初の文書だけを
+// 読み、残りを黙って捨てるため。純粋な関数。
 func hasSecondDocument(b []byte) bool {
-	content := false
-	for line := range bytes.Lines(b) {
+	started, ended := false, false
+	for line := range bytes.Lines(bytes.TrimPrefix(b, []byte("\ufeff"))) {
 		switch t := bytes.TrimSpace(line); {
 		case documentStart.Match(line):
-			if content {
+			if started {
 				return true
 			}
-		case len(t) > 0 && t[0] != '#':
-			content = true
+			started = true
+		case documentEnd.Match(line):
+			started, ended = true, true
+		case len(t) == 0 || t[0] == '#' || (!started && line[0] == '%'):
+		case ended:
+			return true
+		default:
+			started = true
 		}
 	}
 	return false

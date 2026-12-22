@@ -16,6 +16,7 @@ func TestUnmarshal(t *testing.T) {
 	}{
 		"yaml":                   {"# comment\n---\nsources:\n  - name: a\n  - name: b\n", 2},
 		"json":                   {`{"sources": [{"name": "a", "follow": {"refPrefix": "v"}}]}`, 1},
+		"directive and end mark": {"%YAML 1.1\n---\nsources:\n  - name: a\n...\n# end\n", 1},
 		"empty file":             {"", 0},
 		"only comments":          {"# sources:\n#   - name: a\n", 0},
 		"dashes inside a string": {"sources:\n  - name: |\n      a\n      ---\n      b\n", 1},
@@ -42,7 +43,9 @@ func TestUnmarshalLocatesTheError(t *testing.T) {
 		"unknown top-level field":  {"source:\n  - name: a\n", "source", `"source"`},
 		"not a list":               {"sources: a\n", "sources", "a"},
 		"duplicate key":            {"sources:\n  - name: a\n    name: b\n", "", `"name"`},
-		"second document":          {"sources:\n  - name: a\n---\nsources: []\n", "", "---"},
+		"second document":          {"sources:\n  - name: a\n---\nsources: []\n", "", "one document"},
+		"after an empty document":  {"---\r\n# note\r\n---\r\nsources:\r\n  - name: a\r\n", "", "one document"},
+		"after an end mark":        {"sources: []\n...\nsources:\n  - name: b\n", "", "one document"},
 		"not a mapping":            {"- name: a\n", "", ""},
 		"broken yaml":              {"sources: [", "", "yaml"},
 	} {

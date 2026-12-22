@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/loopback"
@@ -54,8 +55,23 @@ func checkExternal(d domain.ComponentDefinition) error {
 			return err
 		}
 	}
-	if want := "--secure-port=" + strconv.Itoa(KubeAPIServerSecurePort); d.Name == KubeAPIServer && !slices.Contains(d.Args, want) {
-		return fmt.Errorf("args must contain %s, which the other components and the Mac connect to: %w", want, domain.ErrInvalidArgument)
+	if d.Name == KubeAPIServer {
+		return checkSecurePort(d.Args)
+	}
+	return nil
+}
+
+// checkSecurePort は、args の --secure-port がちょうど1つで、KubeAPIServerSecurePort であることを確かめる（2つ書くと、
+// あとの値が使われる）。
+func checkSecurePort(args []string) error {
+	var ports []string
+	for _, a := range args {
+		if strings.HasPrefix(strings.TrimLeft(a, "-"), "secure-port") {
+			ports = append(ports, a)
+		}
+	}
+	if want := "--secure-port=" + strconv.Itoa(KubeAPIServerSecurePort); !slices.Equal(ports, []string{want}) {
+		return fmt.Errorf("args must set the port once, as %s, which the other components and the Mac connect to (got %q): %w", want, ports, domain.ErrInvalidArgument)
 	}
 	return nil
 }
@@ -72,14 +88,19 @@ func checkReadyURL(s string) error {
 	return nil
 }
 
-// checkSharedCertificates は、複数のコンポーネントが同じ名前で頼む証明書の中身が同じであることを確かめる。違うと、
-// 証明書を書き直したときに、先に起動したコンポーネントの鍵と合わなくなる。
+// checkSharedCertificates は、複数のコンポーネントが同じ名前で頼む証明書の中身が同じで、コンテナごとに変わるひな形
+// （{{...}}）を含まないことを確かめる。違うと、証明書を書き直したときに、先に起動したコンポーネントの鍵と合わなくなる。
+// ひな形のあるものは、up がどのコンテナにも同じ証明書を配れない（kubernetescredentialsource/x509）。
 func checkSharedCertificates(defs []domain.ComponentDefinition) error {
 	seen := map[string]domain.CertificateRequest{}
 	for _, d := range defs {
 		for _, c := range d.Certificates {
-			if prev, ok := seen[c.Name]; ok && !reflect.DeepEqual(prev, c) {
+			prev, shared := seen[c.Name]
+			switch {
+			case shared && !reflect.DeepEqual(prev, c):
 				return fmt.Errorf("component %q: certificate %q differs from the one another component asks for: %w", d.Name, c.Name, domain.ErrInvalidArgument)
+			case shared && strings.Contains(strings.Join(slices.Concat([]string{c.CommonName}, c.Organizations, c.DNSNames, c.IPAddresses), " "), "{{"):
+				return fmt.Errorf("component %q: certificate %q is shared with another component and must not contain {{...}}: %w", d.Name, c.Name, domain.ErrInvalidArgument)
 			}
 			seen[c.Name] = c
 		}

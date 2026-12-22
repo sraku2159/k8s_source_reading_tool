@@ -110,21 +110,23 @@ func TestInvalidExternalDefinitionsFallBackPerKind(t *testing.T) {
 		return "sources:\n  - name: kubernetes\n    default: {location: \"" + location + "\", ref: \"" + ref + "\"}\n"
 	}
 	for name, tc := range map[string]struct{ file, body, reason string }{
-		"file location":           {"sources/x.yaml", source("/etc", "main"), "https URL"},
-		"command transport":       {"sources/x.yaml", source("ext::sh -c id", "main"), "https URL"},
-		"plain http":              {"sources/x.yaml", source("http://github.com/kubernetes/kubernetes", "main"), "https URL"},
-		"other host":              {"sources/x.yaml", source("https://github.com.example.com/k", "main"), "https URL"},
-		"password in the URL":     {"sources/x.yaml", source("https://u:p@github.com/k/k", "main"), "https URL"},
-		"option as a ref":         {"sources/x.yaml", source(github, "--upload-pack=id"), "default.ref"},
-		"unknown reader":          {"sources/x.yaml", "sources:\n  - name: etcd\n    follow: {from: kubernetes, reader: shell, name: etcd, location: https://github.com/etcd-io/etcd}\n", `"shell" is not registered`},
-		"new component":           {"components/x.yaml", strings.Replace(schedulerYAML, "name: kube-scheduler", "name: other", 1), "not supported yet"},
-		"undefined source":        {"components/x.yaml", schedulerYAML, `undefined source "kubernetes-old"`},
-		"unknown builder":         {"components/x.yaml", strings.NewReplacer("kubernetes-old", "kubernetes", "builder: kubernetes", "builder: shell").Replace(schedulerYAML), `"shell" is not registered`},
-		"make function as target": {"components/x.yaml", strings.Replace(schedulerYAML, "cmd/kube-scheduler", "$(shell id)", 1), "buildTarget"},
-		"target out of the tree":  {"components/x.yaml", strings.Replace(schedulerYAML, "cmd/kube-scheduler", "../x", 1), "buildTarget"},
-		"ready URL elsewhere":     {"components/x.yaml", strings.Replace(schedulerYAML, "127.0.0.1", "example.com", 1), "localhost"},
-		"other API server port":   {"components/x.yaml", "components:\n  - name: kube-apiserver\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-apiserver\n    args: [\"--secure-port=8443\"]\n", "--secure-port=6443"},
-		"other shared key":        {"components/x.yaml", "components:\n  - name: kube-scheduler\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-scheduler\n    certificates: [{name: service-account, commonName: x, usage: server}]\n", "service-account"},
+		"file location":            {"sources/x.yaml", source("/etc", "main"), "https URL"},
+		"command transport":        {"sources/x.yaml", source("ext::sh -c id", "main"), "https URL"},
+		"plain http":               {"sources/x.yaml", source("http://github.com/kubernetes/kubernetes", "main"), "https URL"},
+		"other host":               {"sources/x.yaml", source("https://github.com.example.com/k", "main"), "https URL"},
+		"password in the URL":      {"sources/x.yaml", source("https://u:p@github.com/k/k", "main"), "https URL"},
+		"option as a ref":          {"sources/x.yaml", source(github, "--upload-pack=id"), "default.ref"},
+		"unknown reader":           {"sources/x.yaml", "sources:\n  - name: etcd\n    follow: {from: kubernetes, reader: shell, name: etcd, location: https://github.com/etcd-io/etcd}\n", `"shell" is not registered`},
+		"new component":            {"components/x.yaml", strings.Replace(schedulerYAML, "name: kube-scheduler", "name: other", 1), "not supported yet"},
+		"undefined source":         {"components/x.yaml", schedulerYAML, `undefined source "kubernetes-old"`},
+		"unknown builder":          {"components/x.yaml", strings.NewReplacer("kubernetes-old", "kubernetes", "builder: kubernetes", "builder: shell").Replace(schedulerYAML), `"shell" is not registered`},
+		"make function as target":  {"components/x.yaml", strings.Replace(schedulerYAML, "cmd/kube-scheduler", "$(shell id)", 1), "buildTarget"},
+		"target out of the tree":   {"components/x.yaml", strings.Replace(schedulerYAML, "cmd/kube-scheduler", "../x", 1), "buildTarget"},
+		"ready URL elsewhere":      {"components/x.yaml", strings.Replace(schedulerYAML, "127.0.0.1", "example.com", 1), "localhost"},
+		"other API server port":    {"components/x.yaml", "components:\n  - name: kube-apiserver\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-apiserver\n    args: [\"--secure-port=8443\"]\n", "--secure-port=6443"},
+		"API server port twice":    {"components/x.yaml", "components:\n  - name: kube-apiserver\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-apiserver\n    args: [\"--secure-port=6443\", \"--secure-port=8443\"]\n", "--secure-port=6443"},
+		"template in a shared key": {"components/x.yaml", "components:\n  - name: kube-scheduler\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-scheduler\n    certificates: [{name: shared, commonName: \"{{host:etcd}}\", usage: server}]\n  - name: kube-proxy\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-proxy\n    certificates: [{name: shared, commonName: \"{{host:etcd}}\", usage: server}]\n", "must not contain"},
+		"other shared key":         {"components/x.yaml", "components:\n  - name: kube-scheduler\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-scheduler\n    certificates: [{name: service-account, commonName: x, usage: server}]\n", "service-account"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := writeDefinitions(t, map[string]string{tc.file: tc.body})
