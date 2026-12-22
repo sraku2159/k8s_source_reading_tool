@@ -1910,6 +1910,8 @@ type ProbeServiceClient interface {
 	// なければ invalid_argument、まだビルドしていなければ failed_precondition を返す。
 	SetProbe(context.Context, *connect.Request[v1.SetProbeRequest]) (*connect.Response[v1.SetProbeResponse], error)
 	// RemoveProbe は、観測する箇所を外す。足した定義は消し、組み込みの定義は外したマークを付ける（RestoreProbe で戻せる）。
+	// component の一覧（ListProbes）にない ID は not_found を返す。まだビルドしていないコンポーネントは一覧がないので
+	// 確かめられず、マークだけを付ける。
 	RemoveProbe(context.Context, *connect.Request[v1.RemoveProbeRequest]) (*connect.Response[v1.RemoveProbeResponse], error)
 	// RestoreProbe は、外した組み込みの定義を戻す。外していなければ not_found を返す。
 	RestoreProbe(context.Context, *connect.Request[v1.RestoreProbeRequest]) (*connect.Response[v1.RestoreProbeResponse], error)
@@ -1991,6 +1993,8 @@ type ProbeServiceHandler interface {
 	// なければ invalid_argument、まだビルドしていなければ failed_precondition を返す。
 	SetProbe(context.Context, *connect.Request[v1.SetProbeRequest]) (*connect.Response[v1.SetProbeResponse], error)
 	// RemoveProbe は、観測する箇所を外す。足した定義は消し、組み込みの定義は外したマークを付ける（RestoreProbe で戻せる）。
+	// component の一覧（ListProbes）にない ID は not_found を返す。まだビルドしていないコンポーネントは一覧がないので
+	// 確かめられず、マークだけを付ける。
 	RemoveProbe(context.Context, *connect.Request[v1.RemoveProbeRequest]) (*connect.Response[v1.RemoveProbeResponse], error)
 	// RestoreProbe は、外した組み込みの定義を戻す。外していなければ not_found を返す。
 	RestoreProbe(context.Context, *connect.Request[v1.RestoreProbeRequest]) (*connect.Response[v1.RestoreProbeResponse], error)

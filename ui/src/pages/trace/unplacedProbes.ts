@@ -1,4 +1,5 @@
-import type { Header, UnplacedProbe } from "../../gen/trace/v1/trace_pb";
+import type { Header, MissingValue, UnplacedProbe } from "../../gen/trace/v1/trace_pb";
+import { absentGoroutineField } from "../features/features";
 import { unplacedReasonFromName, unplacedReasonSentence } from "../probes/probes";
 
 /** トレースのページに出す、1つのコンポーネントの置けなかった定義。 */
@@ -42,4 +43,30 @@ function where(p: UnplacedProbe): string {
     default:
       return p.file ? `${p.function} の ${p.file} の行` : `${p.function} の行`;
   }
+}
+
+/** トレースのページに出す、1つのコンポーネントの取り出さなかった値。 */
+export interface MissingValueGroup {
+  component: string;
+  /** 理由の文と、その理由で取り出さなかった値（例: scheduler-bind の parentGoroutine）。 */
+  items: { reason: string; values: string[] }[];
+}
+
+/**
+ * トレースの見出しの取り出さなかった値を、コンポーネントの名前の順に並べ、同じ理由の値をまとめる。なければ空を返す。
+ */
+export function missingValueGroups(header: Header | undefined): MissingValueGroup[] {
+  return Object.entries(header?.missingValues ?? {})
+    .filter(([, group]) => group.values.length > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([component, group]) => ({ component, items: byReason(group.values) }));
+}
+
+function byReason(values: readonly MissingValue[]): MissingValueGroup["items"] {
+  const groups = new Map<string, string[]>();
+  for (const v of values) {
+    const reason = absentGoroutineField(v.fact);
+    groups.set(reason, [...(groups.get(reason) ?? []), `${v.probeId} の ${v.name}`]);
+  }
+  return [...groups].map(([reason, names]) => ({ reason, values: names }));
 }

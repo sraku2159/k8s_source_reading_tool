@@ -23,6 +23,8 @@ func TestClassify(t *testing.T) {
 		{domain.ErrInvalidPath, connect.CodeInvalidArgument, "invalid-path"},
 		{domain.ErrTracingPermission, connect.CodePermissionDenied, "tracing-permission"},
 		{domain.ErrConflict, connect.CodeAborted, "conflict"},
+		{fmt.Errorf("etcd: %w", domain.ErrComponentNotRunning), connect.CodeFailedPrecondition, "component-not-running"},
+		{domain.ErrNotReady, connect.CodeFailedPrecondition, "not-ready"},
 		// 追跡を取り付けられなかった理由は、ほかの誤りと一緒に包まれていても理由のほうを返す。
 		{errors.Join(domain.ErrNotFound, domain.ErrTracefsMissing), connect.CodeFailedPrecondition, "tracefs-missing"},
 	} {

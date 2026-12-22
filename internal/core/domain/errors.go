@@ -1,6 +1,9 @@
 package domain
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // 拡張点の実装が返す共通のエラー。実装は errors.Is で判定できる形（%w で包むなど）で返す。
 var (
@@ -16,6 +19,9 @@ var (
 	ErrInvalidArgument = errors.New("invalid argument")
 	// ErrNotReady は、前提の操作（環境の作成、ビルド、取り付けなど）が済んでいないことを表す。
 	ErrNotReady = errors.New("not ready")
+	// ErrComponentNotRunning は、コンポーネントのプロセスが動いていないことを表す。ErrNotReady の1つで、errors.Is で
+	// ErrNotReady とも一致する。
+	ErrComponentNotRunning = fmt.Errorf("component is not running: %w", ErrNotReady)
 	// ErrConflict は、読んだあとでほかの書き換えが先に入ったため、書き換えなかったことを表す（楽観ロック）。
 	ErrConflict = errors.New("conflict")
 )

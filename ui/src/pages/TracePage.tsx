@@ -12,6 +12,7 @@ import { snapshotsUrl } from "./snapshot/snapshots";
 import { TakeSnapshot } from "./snapshot/TakeSnapshot";
 import { CaptureMarkList } from "./trace/CaptureMarkList";
 import { RecordingBadge } from "./trace/RecordingBadge";
+import { MissingValuesNote } from "./trace/MissingValuesNote";
 import { UnplacedProbesNote } from "./trace/UnplacedProbesNote";
 import { objectLabel, operationLabel } from "./trace/traceList";
 import {
@@ -156,6 +157,7 @@ function TraceContent({ trace, view, reload, selected }: TraceContentProps) {
       {view.recording ? <TakeSnapshot onDone={reload} linkToList /> : null}
       <OverheadSummaryView trace={trace} />
       <UnplacedProbesNote header={trace.header} />
+      <MissingValuesNote header={trace.header} />
       <UnrelatedToggle view={view} />
       {view.rows.length === 0 ? <EmptyState>まだステップがありません。</EmptyState> : null}
       {view.rows.length > 0 ||

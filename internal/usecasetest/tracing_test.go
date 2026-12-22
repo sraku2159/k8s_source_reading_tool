@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	factfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/fake"
 	probefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
 	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
 	storefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
@@ -541,7 +542,11 @@ func TestRecordStartTellsWhatIsMissing(t *testing.T) {
 	launch := func(p domain.Process) usecase.Launch {
 		return usecase.Launch{Target: usecase.Target{Process: p, Source: deploymentHeader.Source}}
 	}
-	secondProbe := domain.Probe{ID: "second-main", Component: second.Component, Function: fnLeaseRenew, Detail: domain.DetailStep, StepKind: "main"}
+	// 2つめのコンポーネントの値は、読む項目がバイナリにない。まだ動かしていないときに書く見出しにも、その理由を残す。
+	secondProbe := domain.Probe{ID: "second-main", Component: second.Component, Function: fnLeaseRenew, Detail: domain.DetailStep, StepKind: "main",
+		Extract: []domain.Extraction{{Name: "parent", Expr: "runtime.curg.parentGoid"}}}
+	facts, err := usecase.NewFactCollector(factfake.New(domain.FactDWARFField))
+	mustDo(t, err)
 	unplaced := domain.UnplacedProbe{Probe: domain.Probe{ID: "second-line", Component: second.Component, Function: fnLeaseRenew, Detail: domain.DetailStep, StepKind: "line"}, Point: domain.ProbeEntry, Reason: domain.UnplacedFunctionMissing}
 	cases := []struct {
 		name   string
@@ -564,7 +569,7 @@ func TestRecordStartTellsWhatIsMissing(t *testing.T) {
 				Recorder: newRecorder(t, usecase.RecorderConfig{
 					Tracer: brokenTracer{Tracer: tracerfake.New(kcmProcess, second), broken: c.broken},
 					Probes: probefake.New(c.probes...).WithUnplaced(unplaced),
-					Rules:  builtinRules(t), Store: storefake.New(), Events: events,
+					Rules:  builtinRules(t), Store: storefake.New(), Events: events, Facts: facts,
 				}),
 				Targets: fixedTargets{}, OnStop: func(r usecase.StopResult) { stopped <- r },
 			})
@@ -591,6 +596,9 @@ func TestRecordStartTellsWhatIsMissing(t *testing.T) {
 			case r := <-stopped:
 				if !c.wantTrace || len(r.Trace.Header.Unplaced[second.Component]) != 1 {
 					t.Errorf("trace with unplaced %v, want a trace: %v, with the unplaced probe of the second component", r.Trace.Header.Unplaced, c.wantTrace)
+				}
+				if len(r.Trace.Header.MissingValues[second.Component]) != 1 {
+					t.Errorf("missing values = %+v, want the value of the second component", r.Trace.Header.MissingValues)
 				}
 			case <-time.After(100 * time.Millisecond):
 				if c.wantTrace {

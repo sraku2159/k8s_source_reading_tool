@@ -7750,6 +7750,8 @@ export const ProbeService: GenService<{
   },
   /**
    * RemoveProbe は、観測する箇所を外す。足した定義は消し、組み込みの定義は外したマークを付ける（RestoreProbe で戻せる）。
+   * component の一覧（ListProbes）にない ID は not_found を返す。まだビルドしていないコンポーネントは一覧がないので
+   * 確かめられず、マークだけを付ける。
    *
    * @generated from rpc kaidoku.ui.v1.ProbeService.RemoveProbe
    */

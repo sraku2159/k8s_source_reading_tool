@@ -64,7 +64,8 @@ func TestProbeOverridesUnplaced(t *testing.T) {
 		unplaced(addedSyncLine.ID, domain.ProbeLine), unplaced("gone-kept", domain.ProbeEntry),
 	)
 	o := usecase.NewProbeOverrides(base)
-	mustDo(t, o.Remove(ctx, kcm, "gone-removed", domain.ResolvedSource{}))
+	mustDo(t, o.Remove(ctx, kcm, "gone-removed", src))
+	mustDo(t, o.Remove(ctx, kcm, "gone-removed", src)) // もう外してある ID を外しても誤りにしない
 	replacement := addedProcessNext
 	replacement.ID = "gone-replaced"
 	mustDo(t, o.Set(ctx, replacement, src))
@@ -209,6 +210,15 @@ func TestProbeOverridesErrors(t *testing.T) {
 	}
 	if err := o.Remove(ctx, "", "x", domain.ResolvedSource{}); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("Remove without a component = %v, want ErrInvalidArgument", err)
+	}
+	// 一覧にない ID は外せず、一覧にも残らない（空白でつないだ ID を渡したスクリプトの誤りなどに気づけるように）。
+	if err := o.Remove(ctx, kcm, "kcm-lease-renew kcm-deployment-sync", deploymentHeader.Source); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Remove of an unknown probe = %v, want ErrNotFound", err)
+	}
+	listed, err := o.List(ctx, kcm, deploymentHeader.Source)
+	mustDo(t, err)
+	if len(listed) != len(kcmProbes) {
+		t.Errorf("List after removing an unknown probe = %+v, want only the builtin probes", listed)
 	}
 	if err := o.Restore(ctx, kcm, "kcm-lease-renew"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("Restore of a probe that is not removed = %v, want ErrNotFound", err)

@@ -512,9 +512,16 @@ probes:
     extract:
       - {name: key, expr: item}
     variants:
-      # v1.31〜v1.33。v1.30 以前には置かない。Touch がなく、まとめたキーが処理中かを見分けられないので、待っているだけの
-      # キーも、関連付けのルール（workqueue-branch）があとの積み直しに結んでしまう。
-      - anchor: {at: 'if !q.processing.has(item) {'}
+      - anchor: {at: 'if !q.processing.has(item) {'} # v1.31〜v1.33
+      # v1.30 以前の Add には、処理中かを見分けるこの行がなく、置けない（待っているだけのキーも、関連付けのルール
+      # （workqueue-branch）があとの積み直しに結んでしまうので、ほかの行には置かない）。関数は別の名前で残っているので、
+      # 置けなかった理由を「関数がない」ではなく「関数の中に行がない」にするために書く。
+      - &oldWorkqueueAdd
+        function: "k8s.io/client-go/util/workqueue.(*Type).Add"
+        anchor: {at: 'if !q.processing.has(item) {'}
+        condition: "len(item.(string)) > 0"
+        extract:
+          - {name: key, expr: item.(string)}
   - id: kcm-workqueue-touch
     component: kube-controller-manager
     function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Add"
@@ -524,6 +531,10 @@ probes:
     description: "workqueue に積もうとしたキーが、すでに待っていたので、待ちの中の位置を更新した（Touch）。新しく積んではいない。"
     extract:
       - {name: key, expr: item}
+    variants:
+      # v1.30 以前の Add には Touch がなく、置けない。書く理由は kcm-workqueue-merged と同じ。
+      - <<: *oldWorkqueueAdd
+        anchor: {at: 'q.queue.Touch(item)'}
   - id: kcm-workqueue-insert
     component: kube-controller-manager
     function: "k8s.io/client-go/util/workqueue.(*Typed[string]).Add"

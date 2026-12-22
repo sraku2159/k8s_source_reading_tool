@@ -272,6 +272,7 @@ func TestUnplacedFor(t *testing.T) {
 }
 
 // 古いバージョンのソースでは、同じ処理をする関数がない定義だけが、関数がないという理由で置けない。ほかはすべて置ける。
+// workqueue の Add の中の行の2つは、関数は別の名前であるので、行がないという理由になる。
 func TestUnplacedForOldVersions(t *testing.T) {
 	c := newCatalog(t)
 	ctx := context.Background()
@@ -287,8 +288,15 @@ func TestUnplacedForOldVersions(t *testing.T) {
 			}
 			for _, u := range unplaced {
 				got = append(got, u.Probe.ID)
-				if u.Reason != domain.UnplacedFunctionMissing {
-					t.Errorf("%s: %s is not placed because of %s, want %s", src.Spec.Ref, u.Probe.ID, u.Reason, domain.UnplacedFunctionMissing)
+				reason := domain.UnplacedFunctionMissing
+				if u.Probe.ID == "kcm-workqueue-merged" || u.Probe.ID == "kcm-workqueue-touch" {
+					reason = domain.UnplacedLineNotFound
+					if want := "k8s.io/client-go/util/workqueue.(*Type).Add"; u.Probe.Function != want {
+						t.Errorf("%s: %s is looked for in %s, want %s", src.Spec.Ref, u.Probe.ID, u.Probe.Function, want)
+					}
+				}
+				if u.Reason != reason {
+					t.Errorf("%s: %s is not placed because of %s, want %s", src.Spec.Ref, u.Probe.ID, u.Reason, reason)
 				}
 			}
 			if n, all := len(probesFor(t, comp, src))+len(unplaced), len(probesFor(t, comp, sourceOf(comp))); n != all {
