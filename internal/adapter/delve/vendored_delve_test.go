@@ -15,9 +15,9 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// targetGo は、testGoToolchain の go コマンドのパスを返す。GO111MODULE=off では GOTOOLCHAIN による切り替えが効かないので、
-// go コマンドそのものを使う。
-func targetGo(t *testing.T) string {
+// targetGoRoot は、testGoToolchain の GOROOT を返す。GO111MODULE=off では GOTOOLCHAIN による切り替えが効かないので、
+// この GOROOT の go コマンドそのものを使う。
+func targetGoRoot(t *testing.T) string {
 	t.Helper()
 	cmd := exec.Command("go", "env", "GOROOT")
 	cmd.Env = append(os.Environ(), "GOTOOLCHAIN="+testGoToolchain)
@@ -25,7 +25,7 @@ func targetGo(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("find %s: %v", testGoToolchain, err)
 	}
-	return filepath.Join(strings.TrimSpace(string(out)), "bin", "go")
+	return strings.TrimSpace(string(out))
 }
 
 // GOPATH の形でビルドしたバイナリでは、vendor の下のパッケージの関数の名前に example.com/app/vendor/ が付く
@@ -69,9 +69,11 @@ func (q *Type) Add(item string) int {
 		}
 	}
 	bin := filepath.Join(gopath, "app")
-	build := exec.Command(targetGo(t), "build", "-gcflags=all=-N -l", "-o", bin, ".")
+	goroot := targetGoRoot(t)
+	build := exec.Command(filepath.Join(goroot, "bin", "go"), "build", "-gcflags=all=-N -l", "-o", bin, ".")
 	build.Dir = app
-	build.Env = append(os.Environ(), "GO111MODULE=off", "GOWORK=off", "GOFLAGS=", "GOPATH="+gopath)
+	// mise は GOROOT を環境変数に入れるので、使う go コマンドに合わせる。
+	build.Env = append(os.Environ(), "GOROOT="+goroot, "GO111MODULE=off", "GOWORK=off", "GOFLAGS=", "GOPATH="+gopath)
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
