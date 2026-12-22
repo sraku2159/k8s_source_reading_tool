@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/catalogpb"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	catalogv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/catalog/v1"
@@ -31,6 +32,12 @@ func Builtin() Definition {
 	return d
 }
 
+// Kind は、この定義を外のファイル（置き場の delve/*.yaml）で置き換えるときの決まり（docs/decisions/0036-dynamic-capabilities.md の
+// 「外部注入」）。
+func Kind() definitions.Kind[Definition] {
+	return definitions.Whole("delve", Builtin, LoadDefinition)
+}
+
 // LoadDefinition は、DelveDefinition を YAML か JSON（protojson）で書いたファイルの中身を、定義に直す。
 func LoadDefinition(b []byte) (Definition, error) {
 	var p catalogv1.DelveDefinition
@@ -49,14 +56,6 @@ func LoadDefinition(b []byte) (Definition, error) {
 		return Definition{}, fmt.Errorf("delve definition: %w", err)
 	}
 	return d, nil
-}
-
-// orBuiltin は、d がゼロ値なら Builtin() を返す。
-func (d Definition) orBuiltin() Definition {
-	if len(d.versions) == 0 {
-		return Builtin()
-	}
-	return d
 }
 
 var (

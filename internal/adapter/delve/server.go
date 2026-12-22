@@ -47,8 +47,8 @@ type Config struct {
 	// EventBuffer は、Tracer の1つの取り付けで溜めるイベントの数。既定は 4096。
 	// 溢れた分は捨て、その数を domain.TracerEvent の Lost で知らせる。
 	EventBuffer int
-	// Definition は、使う Delve のバージョンの定義。ゼロ値なら Builtin()。
-	Definition Definition
+	// Definition は、使う Delve のバージョンの定義を返す。取り付けるたびに呼ぶ。nil なら Builtin。
+	Definition func() Definition
 }
 
 func (c Config) withDefaults() Config {
@@ -64,7 +64,9 @@ func (c Config) withDefaults() Config {
 	if c.EventBuffer <= 0 {
 		c.EventBuffer = defaultEventBuffer
 	}
-	c.Definition = c.Definition.orBuiltin()
+	if c.Definition == nil {
+		c.Definition = Builtin
+	}
 	return c
 }
 
@@ -111,7 +113,7 @@ func startServer(ctx context.Context, cfg Config, p domain.Process) (*server, er
 // 接続する。誤りには「delve:」を付けない（呼び出し元が対象を添えて付ける）。
 func launch(ctx context.Context, cfg Config, info *buildinfo.BuildInfo, args ...string) (*server, error) {
 	cfg = cfg.withDefaults()
-	delve, err := cfg.Definition.delveFor(info.GoVersion)
+	delve, err := cfg.Definition().delveFor(info.GoVersion)
 	if err != nil {
 		return nil, err
 	}

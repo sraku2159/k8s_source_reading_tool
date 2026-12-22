@@ -10,9 +10,13 @@ import (
 	"strings"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/codenavigator/gopls"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
+
+// goplsDefinition は、外から置き換えることのできる gopls の定義。
+var goplsDefinition = registerDefinitions(gopls.Kind())
 
 // 定義へのジャンプ、実装と呼び出し元: gopls を外部のプロセスとして動かす（docs/experiments/0006）。
 // gopls は PATH から探す。キャッシュ（GOPLSCACHE）は作業用のディレクトリに置き、参照先のあいだで共有する。
@@ -23,8 +27,15 @@ import (
 func init() {
 	codeNavigators.Register(gopls.Name, func(env Env) (codeNavigatorFactory, error) {
 		dirs := goplsDirs{cache: filepath.Join(env.WorkDir, "gopls-cache"), gopath: filepath.Join(env.WorkDir, "gopls-gopath")}
-		def := gopls.Builtin()
-		return goplsFactory(def, dirs, os.ReadFile, goplsGoRoot(def, miseGoRoot, pathGo), os.Getenv("PATH")), nil
+		current, err := definitions.CurrentWhole(goplsDefinition, env.Definitions)
+		if err != nil {
+			return nil, err
+		}
+		return func(root string) (port.CodeNavigator, error) {
+			// 定義は、作業ツリーを開くときに1回だけ読む（Go の選び方と読ませ方を、同じ定義で決める）。
+			def := current()
+			return goplsFactory(def, dirs, os.ReadFile, goplsGoRoot(def, miseGoRoot, pathGo), os.Getenv("PATH"))(root)
+		}, nil
 	})
 }
 

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcefacts"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -147,7 +148,7 @@ func (d Definition) planGOPATH(tree fs.FS) (p gopathPlan, ok bool, err error) {
 				return gopathPlan{}, false, err
 			}
 		}
-		if !validSubpath(importPath) {
+		if !sourcefacts.ValidPath(importPath) {
 			return gopathPlan{}, false, fmt.Errorf("invalid import path %q of the source", importPath)
 		}
 		return gopathPlan{importPath: importPath, link: "src/" + importPath}, true, nil
@@ -158,51 +159,35 @@ func (d Definition) planGOPATH(tree fs.FS) (p gopathPlan, ok bool, err error) {
 	}
 }
 
-// reading は、作業ツリー tree の読ませ方を、d.Readings の条件で選ぶ。事実は候補と条件の順に集め、条件が
-// 1つ外れたら次の候補に移る。先に決まれば、残りの条件のファイルは読まない。読めないファイルは「ない」とみなさず、誤りにする。
+// reading は、作業ツリー tree の読ませ方を、d.Readings の条件で選ぶ。読めないファイルは「ない」とみなさず、誤りにする。
 func (d Definition) reading(tree fs.FS) (Reading, error) {
-	var (
-		facts domain.Facts
-		sel   domain.Selection[Reading]
-	)
-	for i, c := range d.Readings {
-		for _, w := range c.When {
-			v, ok, err := d.fact(tree, w.Fact)
-			switch {
-			case err != nil:
-				return Reading{}, fmt.Errorf("%s: %w", w.Fact, err)
-			case ok:
-				facts.Set(w.Fact, v)
-			default:
-				facts.SetAbsent(w.Fact)
-			}
-			if !w.Check(facts).Holds {
-				break
-			}
-		}
-		if sel = domain.SelectCandidate(d.Readings[:i+1], facts); sel.Chosen != nil {
-			return sel.Chosen.Value, nil
-		}
+	sel, err := sourcefacts.Select(d.Readings, d.facts(tree))
+	switch {
+	case err != nil:
+		return Reading{}, err
+	case sel.Chosen == nil:
+		return Reading{}, fmt.Errorf("how to read the source: %s", sourcefacts.Reason(sel))
 	}
-	return Reading{}, fmt.Errorf("how to read the source: %s", sel.Reason())
+	return sel.Chosen.Value, nil
 }
 
-// fact は、事実 key の値を tree から読む。なければ ok を false にする。
-func (d Definition) fact(tree fs.FS, key domain.FactKey) (value string, ok bool, err error) {
-	switch kind, subject := key.Split(); kind {
-	case factFile:
-		return readFile(tree, subject)
-	case factLinks:
-		links, err := innerLinks(tree, subject)
-		names := make([]string, len(links))
-		for i, l := range links {
-			names[i] = l.at
+// facts は、読ませ方の候補の条件に書ける事実を、作業ツリー tree から読む。
+func (d Definition) facts(tree fs.FS) sourcefacts.Lookup {
+	files := sourcefacts.Files(tree)
+	return func(key domain.FactKey) (value string, ok bool, err error) {
+		switch kind, subject := key.Split(); kind {
+		case factLinks:
+			links, err := innerLinks(tree, subject)
+			names := make([]string, len(links))
+			for i, l := range links {
+				names[i] = l.at
+			}
+			return strings.Join(names, " "), len(links) > 0, err
+		case factImportPath:
+			return rootImportPath(tree, d.ImportPaths)
+		default:
+			return files(key)
 		}
-		return strings.Join(names, " "), len(links) > 0, err
-	case factImportPath:
-		return rootImportPath(tree, d.ImportPaths)
-	default:
-		return "", false, errors.New("unknown fact")
 	}
 }
 
@@ -210,7 +195,7 @@ func (d Definition) fact(tree fs.FS, key domain.FactKey) (value string, ok bool,
 // する。import パスの形は確かめない。
 func rootImportPath(tree fs.FS, lines []ImportPathLine) (importPath string, ok bool, err error) {
 	for _, l := range lines {
-		text, _, err := readFile(tree, l.File)
+		text, _, err := sourcefacts.ReadFile(tree, l.File)
 		if err != nil {
 			return "", false, err
 		}
@@ -255,22 +240,6 @@ func innerLinks(tree fs.FS, glob string) ([]mount, error) {
 	}
 	slices.SortFunc(out, func(a, b mount) int { return strings.Compare(a.at, b.at) })
 	return out, nil
-}
-
-// readFile は、tree の name の中身を返す。ディレクトリの中身は空にする。name がなければ ok を false にする。
-func readFile(tree fs.FS, name string) (text string, ok bool, err error) {
-	info, err := fs.Stat(tree, name)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, err
-	}
-	if info.IsDir() {
-		return "", true, nil
-	}
-	b, err := fs.ReadFile(tree, name)
-	return string(b), err == nil, err
 }
 
 // ensureSymlink は、link を target へのシンボリックリンクにする。すでに同じリンクがあれば何もしない。

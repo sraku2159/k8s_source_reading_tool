@@ -25,7 +25,7 @@ func Files(tree fs.FS) Lookup {
 			return "", false, err
 		}
 		_, name := key.Split()
-		return readFile(tree, name)
+		return ReadFile(tree, name)
 	}
 }
 
@@ -104,9 +104,9 @@ func Reason[T any](sel domain.Selection[T]) string {
 	return fmt.Sprintf("the nearest candidate is %q: %s", sel.Nearest.ID, strings.Join(reasons, "; "))
 }
 
-// readFile は、tree の name の中身を返す。ディレクトリの中身は空にする。name がなければ ok を false にする。途中のパスがディレクトリで
+// ReadFile は、tree の name の中身を返す。ディレクトリの中身は空にする。name がなければ ok を false にする。途中のパスがディレクトリで
 // なくファイルのとき（etcd 3.5 以前の build など）も、name はないとする。
-func readFile(tree fs.FS, name string) (text string, ok bool, err error) {
+func ReadFile(tree fs.FS, name string) (text string, ok bool, err error) {
 	info, err := fs.Stat(tree, name)
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		return "", false, nil

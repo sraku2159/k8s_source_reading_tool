@@ -65,7 +65,7 @@ func TestDefinitionIsUsed(t *testing.T) {
 	}
 	dir := t.TempDir()
 	var asked string
-	i, err := NewInstaller(InstallerConfig{Dir: dir, Definition: d, Command: func(_, version string) []string {
+	i, err := NewInstaller(InstallerConfig{Dir: dir, Definition: func() Definition { return d }, Command: func(_, version string) []string {
 		asked = version
 		return []string{"sh", "-c", `touch "$GOBIN/dlv"`}
 	}})
@@ -77,7 +77,7 @@ func TestDefinitionIsUsed(t *testing.T) {
 	}
 	// テストのプロセス自身に取り付けようとする。dlv の代わりに false を動かすので、取り付けは失敗する。
 	var launched string
-	tr := NewTracer(Config{Definition: d, SocketParent: t.TempDir(), Launcher: func(version string) []string {
+	tr := NewTracer(Config{Definition: func() Definition { return d }, SocketParent: t.TempDir(), Launcher: func(version string) []string {
 		launched = version
 		return []string{"false"}
 	}})
