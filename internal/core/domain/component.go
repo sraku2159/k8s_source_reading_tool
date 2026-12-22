@@ -212,7 +212,7 @@ type BuildSource struct {
 	// Dir は、ビルドを行うディレクトリ（ビルドを行うマシンの中の絶対パス）。Resolved のファイルを
 	// SourceFetcher.Fetch で取り出したディレクトリか、作業ツリーを使うときは Resolved.WorkTree。
 	Dir string
-	// GoVersion は、ビルドに使う Go のバージョン（ReadGoVersion で Dir から読んだもの）。参照先ごとに違う。
+	// GoVersion は、ビルドに使う Go のバージョン（GoVersionFiles で Dir から読んだもの）。参照先ごとに違う。
 	GoVersion string
 	// Edit は、ソースに重ねる書き換えの版。書き換えがなければ空。Overlay は、その版を書き出したファイルを元のファイルに
 	// 重ねる go build -overlay の JSON（GoOverlayJSON）の、ビルドを行うマシンの中の絶対パス。Edit が空なら空

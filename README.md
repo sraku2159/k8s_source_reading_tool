@@ -29,10 +29,13 @@ sources:
       ref: v1.30.0
 ```
 
-- 置けるのは `sources/`（[同梱の定義](internal/adapter/sourcecatalog/builtin/sources.yaml)）、`components/`（[同梱の定義](internal/adapter/componentcatalog/builtin/components.yaml)）、`images/`（[同梱の定義](internal/adapter/environment/container/images/images.yaml)）と、下の4つです。同じ名前の定義をまるごと置き換えるので、変えたい定義を同梱のファイルから写して直します。
-- 次の4つは、1つのファイルに全部を書きます。外のファイルは1つだけ置けて、同梱の定義をまるごと置き換えます。
+- 置けるのは `sources/`（[同梱の定義](internal/adapter/sourcecatalog/builtin/sources.yaml)）、`components/`（[同梱の定義](internal/adapter/componentcatalog/builtin/components.yaml)）、`images/`（[同梱の定義](internal/adapter/environment/container/images/images.yaml)）と、下の7つです。同じ名前の定義をまるごと置き換えるので、変えたい定義を同梱のファイルから写して直します。
+- 次の7つは、1つのファイルに全部を書きます。外のファイルは1つだけ置けて、同梱の定義をまるごと置き換えます。
   - `kubernetes-build/`: Kubernetes をデバッグ情報付きでビルドするときの make の変数（[同梱の定義](internal/adapter/builder/kubernetes/kubernetes.yaml)）
   - `etcd-build/`: etcd のビルドで使うディレクトリ（[同梱の定義](internal/adapter/builder/etcd/etcd.yaml)）
+  - `go-version/`: ソースから、ビルドに使う Go のバージョンを読むファイル（[同梱の定義](internal/adapter/sourceversion/goversion.yaml)）
+  - `kubernetes-version/`: ソースから、Kubernetes のバージョンを読む場所。「使い方」タブに出すドキュメントのバージョンを決める（[同梱の定義](internal/adapter/sourceversion/kubeversion.yaml)）
+  - `dependencies/`: Kubernetes のソースから、合わせて使う etcd のバージョンを読む場所（[同梱の定義](internal/adapter/dependencyreader/kubernetes/dependencies.yaml)）
   - `delve/`: Go のバージョンごとに使う Delve のバージョン（[同梱の定義](internal/adapter/delve/delve.yaml)）
   - `gopls/`: ソースを読む gopls の使い方（[同梱の定義](internal/adapter/codenavigator/gopls/gopls.yaml)）
 - ファイルを直したら、画面からクラスタを起動し直すと効きます。`up` をやり直すのは、`images/` を変えたときだけです。`components/` の変更は、コンポーネントを1つだけビルドし直したときにも効きます（`sources/` の変更は、クラスタの起動し直しからです）。`gopls/` の変更は、読む画面でもう開いているソースには、バックエンドを起動し直すまで効きません。

@@ -20,6 +20,7 @@ import (
 	publisherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/fake"
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	fetcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourceversion"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -326,6 +327,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Edits:             s.edits,
 		Builders:          map[string]port.Builder{catalogfake.Builder: builderfake.Builder{}},
 		DependencyReaders: map[string]port.DependencyReader{sourcecatalogfake.DependencyReader: dependencyfake.Reader{}},
+		GoVersions:        sourceversion.GoVersionFiles,
 		WorkDir:           h.workDir,
 		BeforeRun:         s.beforeRun,
 		Now:               func() time.Time { return statusTime },

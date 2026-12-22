@@ -34,6 +34,8 @@ type ClusterConfig struct {
 	// DependencyReaders は、依存の情報の読み方を名前（domain.DependencyRule.Reader）で引くもの。
 	// 依存に従うソースがなければ空でよい。
 	DependencyReaders map[string]port.DependencyReader
+	// GoVersions は、参照先のビルドに使う Go のバージョンの、いまの読み方を返す。参照先を用意するたびに呼ぶ。
+	GoVersions func() domain.GoVersionFiles
 	// Leases は、leader election に加わるコンポーネント（domain.ComponentDefinition.LeaderElection）を起動する前に、
 	// 前のプロセスのロック（Lease など）を消すもの。nil なら消さない（起動し直したプロセスは、古い Lease の期限が切れるまで待つ）。
 	Leases port.LeaseRemover
@@ -42,7 +44,7 @@ type ClusterConfig struct {
 	WorkDir string
 	// Now は、Status が返す状態の時刻を返す。nil なら time.Now。
 	Now func() time.Time
-	// ReadFile は、取り出したソースのファイル（.go-version と go.mod）を読む。os.ReadFile と同じく、ないファイルには
+	// ReadFile は、取り出したソースのファイル（GoVersions のファイル）を読む。os.ReadFile と同じく、ないファイルには
 	// fs.ErrNotExist を包んだ誤りを返す。nil なら os.ReadFile。
 	ReadFile func(name string) ([]byte, error)
 	// Edits は、読む画面でソースを書き換えた版の置き場（docs/decisions/0029-source-edit-versions.md）。nil なら
@@ -84,6 +86,7 @@ type Cluster struct {
 	events        port.EventPublisher
 	builders      map[string]port.Builder
 	readers       map[string]port.DependencyReader
+	goVersions    func() domain.GoVersionFiles
 	nodes         port.NodeSimulator
 	leases        port.LeaseRemover
 	beforeRun     func(ctx context.Context, l Launch)
@@ -131,6 +134,7 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		{"DataVersions", cfg.DataVersions != nil},
 		{"Events", cfg.Events != nil},
 		{"Builders", len(cfg.Builders) > 0},
+		{"GoVersions", cfg.GoVersions != nil},
 	} {
 		if !p.set {
 			missing = append(missing, p.name)
@@ -141,6 +145,9 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 	}
 	if !filepath.IsAbs(cfg.WorkDir) {
 		return nil, fmt.Errorf("cluster: WorkDir %q is not an absolute path", cfg.WorkDir)
+	}
+	if err := cfg.GoVersions().Validate(); err != nil {
+		return nil, fmt.Errorf("cluster: GoVersions: %w", err)
 	}
 	now := cfg.Now
 	if now == nil {
@@ -174,6 +181,7 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		events:        cfg.Events,
 		builders:      maps.Clone(cfg.Builders),
 		readers:       maps.Clone(cfg.DependencyReaders),
+		goVersions:    cfg.GoVersions,
 		nodes:         cfg.Nodes,
 		leases:        cfg.Leases,
 		beforeRun:     cfg.BeforeRun,

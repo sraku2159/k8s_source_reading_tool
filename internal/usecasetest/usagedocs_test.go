@@ -9,6 +9,7 @@ import (
 	docsfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docssource/fake"
 	sourcebrowserfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcebrowser/fake"
 	sourcefetcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourceversion"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
@@ -47,7 +48,7 @@ func newUsageDocs(t *testing.T) (*usecase.UsageDocs, *sourceList, *docsfake.Sour
 		},
 	})
 	sources := &sourceList{}
-	u, err := usecase.NewUsageDocs(sources, sourcebrowserfake.New(repo), docs, docsformat.Builtin())
+	u, err := usecase.NewUsageDocs(sources, sourcebrowserfake.New(repo), docs, docsformat.Builtin(), sourceversion.KubeVersionRules)
 	if err != nil {
 		t.Fatal(err)
 	}

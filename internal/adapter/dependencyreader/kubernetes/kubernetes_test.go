@@ -28,7 +28,7 @@ func testdataDir(t *testing.T, tag string) string {
 func TestContract(t *testing.T) {
 	contract.RunDependencyReader(t, func(t *testing.T) contract.DependencyReaderFixture {
 		return contract.DependencyReaderFixture{
-			Reader:      kubernetes.Reader{},
+			Reader:      kubernetes.New(kubernetes.Files),
 			Dir:         testdataDir(t, "v1.36.0"),
 			Name:        "etcd",
 			Version:     "3.6.8",
@@ -51,7 +51,7 @@ func TestReadEtcd(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.tag, func(t *testing.T) {
 			dir := testdataDir(t, tt.tag)
-			got, err := kubernetes.Reader{}.Read(context.Background(), dir, "etcd")
+			got, err := kubernetes.New(kubernetes.Files).Read(context.Background(), dir, "etcd")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -100,7 +100,7 @@ func TestReadVariants(t *testing.T) {
 		{"registry.k8s.io/pause: dependents", "3.10.2", 5},
 	}
 	for _, tt := range tests {
-		got, err := kubernetes.Reader{}.Read(context.Background(), dir, tt.name)
+		got, err := kubernetes.New(kubernetes.Files).Read(context.Background(), dir, tt.name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -108,14 +108,14 @@ func TestReadVariants(t *testing.T) {
 			t.Errorf("%s: got %+v, want version %s line %d", tt.name, got, tt.version, tt.line)
 		}
 	}
-	if _, err := (kubernetes.Reader{}).Read(context.Background(), dir, "nover"); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := kubernetes.New(kubernetes.Files).Read(context.Background(), dir, "nover"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("item without version: err = %v, want ErrNotFound", err)
 	}
 }
 
 // hack/lib/etcd.sh から読めるのは etcd だけ。ほかの依存は、見つからないとする。
 func TestReadFromEtcdScriptOnlyEtcd(t *testing.T) {
-	if _, err := (kubernetes.Reader{}).Read(context.Background(), testdataDir(t, "v1.15.0"), "coredns-host"); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := kubernetes.New(kubernetes.Files).Read(context.Background(), testdataDir(t, "v1.15.0"), "coredns-host"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }
@@ -136,7 +136,7 @@ func TestReadFallsBackWhenTheItemIsMissing(t *testing.T) {
 		}
 	}
 	want := domain.DependencyVersion{Name: "etcd", Version: "3.3.15", File: "hack/lib/etcd.sh", Line: 1}
-	if got, err := (kubernetes.Reader{}).Read(context.Background(), dir, "etcd"); err != nil || got != want {
+	if got, err := kubernetes.New(kubernetes.Files).Read(context.Background(), dir, "etcd"); err != nil || got != want {
 		t.Errorf("got %+v, %v, want %+v", got, err, want)
 	}
 }

@@ -528,6 +528,10 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 	if err != nil {
 		return clusterParts{}, err
 	}
+	goVersions, err := definitions.CurrentWhole(goVersionDefinition, env.Definitions)
+	if err != nil {
+		return clusterParts{}, err
+	}
 	events := eventrpc.New(eventrpc.Config{})
 	attach := &startAttachments{}
 	cluster, err := usecase.NewCluster(usecase.ClusterConfig{
@@ -544,6 +548,7 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 		Edits:             edits,
 		Builders:          builderSet,
 		DependencyReaders: readerSet,
+		GoVersions:        goVersions,
 		WorkDir:           env.WorkDir,
 		BeforeRun:         attach.beforeRun,
 	})

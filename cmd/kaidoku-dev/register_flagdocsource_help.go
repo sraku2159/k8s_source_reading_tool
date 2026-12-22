@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/flagdocsource/help"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -32,7 +33,9 @@ func init() {
 type buildPlanner struct {
 	catalog  port.ComponentCatalog
 	builders map[string]port.Builder
-	workDir  string
+	// goVersions は、参照先のビルドに使う Go のバージョンの読み方。
+	goVersions func() domain.GoVersionFiles
+	workDir    string
 }
 
 // newBuildPlanner は、env で選んだコンポーネントの定義とビルドの方法から計画を作る buildPlanner を返す。
@@ -45,7 +48,11 @@ func newBuildPlanner(env Env) (buildPlanner, error) {
 	if err != nil {
 		return buildPlanner{}, err
 	}
-	return buildPlanner{catalog: catalog, builders: builderSet, workDir: env.WorkDir}, nil
+	goVersions, err := definitions.CurrentWhole(goVersionDefinition, env.Definitions)
+	if err != nil {
+		return buildPlanner{}, err
+	}
+	return buildPlanner{catalog: catalog, builders: builderSet, goVersions: goVersions, workDir: env.WorkDir}, nil
 }
 
 // Plan は help.Planner を満たす。
@@ -62,7 +69,7 @@ func (p buildPlanner) Plan(ctx context.Context, component domain.ComponentName, 
 	if err != nil {
 		return domain.BuildPlan{}, fmt.Errorf("source of %s: %w", component, err)
 	}
-	goVersion, err := domain.ReadGoVersion(func(name string) ([]byte, error) {
+	goVersion, err := p.goVersions().Read(func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
 	})
 	if err != nil {

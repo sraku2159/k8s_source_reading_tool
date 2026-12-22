@@ -1,0 +1,29 @@
+// 依存元のソースコードにある、依存のバージョンの読み方の定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#829）。
+//
+// dependencyreader/kubernetes は、組み込みの定義を YAML のファイル（dependencies.yaml）で持つ。YAML は読むときに JSON に直し、
+// protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。意味は
+// internal/adapter/dependencyreader/kubernetes/definition.go の File と同じ。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+// DependencyCatalog は、依存のバージョンの読み方のファイルの中身。
+message DependencyCatalog {
+  // files は、依存の情報のファイル。書いた順に読み、最初に求める依存のバージョンが見つかったファイルを使う。
+  repeated DependencyFile files = 1;
+}
+
+// DependencyFile は、依存の情報のファイル1つ。
+message DependencyFile {
+  // path は、依存元のソースコードの直下からの相対パス（/ 区切り、例: build/dependencies.yaml）。
+  string path = 1;
+  // format は、読み方の名前。
+  //   dependencies-yaml  Kubernetes の build/dependencies.yaml の形。書いてあるすべての依存を読める。
+  //   line               name の依存だけを、pattern に当たる最初の行から読む。
+  string format = 2;
+  // name は、line で読む依存の名前（例: etcd）。ほかでは書かない。
+  string name = 3;
+  // pattern は、line で、バージョンを書いた行の正規表現（RE2、512 バイトまで）。バージョンを、ただ1つのかっこで囲む。ほかでは
+  // 書かない。
+  string pattern = 4;
+}

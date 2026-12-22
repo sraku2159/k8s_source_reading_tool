@@ -1,0 +1,14 @@
+# 参照先のビルドに使う Go のバージョンの読み方（api/catalog/v1/goversion.proto の GoVersionCatalog）。
+# 参照先の書き方が増えたら、ここに足す（docs/decisions/0035-version-differences.md）。
+files:
+  # Kubernetes はバージョンをリポジトリの直下の .go-version に書き、ビルドはそのバージョンを使う
+  # （https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L527）。
+  - path: .go-version
+    format: plain
+  # 古い Kubernetes（v1.26.0 など）は .go-version がなく、ビルドに使うイメージのタグにバージョンを書く。go.mod の go の行は、
+  # ビルドの最低の Go より古いことがあるので、こちらを先に読む（v1.23.0 は go.mod が 1.16、イメージが 1.17.3、最低が go1.17.0。
+  # https://github.com/kubernetes/kubernetes/blob/v1.23.0/hack/lib/golang.sh?plain=1#L483）。
+  - path: build/build-image/cross/VERSION
+    format: cross-image-tag
+  - path: go.mod
+    format: gomod

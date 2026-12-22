@@ -1,5 +1,6 @@
 // Package kubernetes は port.DependencyReader の実装。Kubernetes のソースコードの build/dependencies.yaml から
-// 依存のバージョンを読む。このファイルがない v1.15 以前では、etcd のバージョンを hack/lib/etcd.sh から読む（files）。
+// 依存のバージョンを読む。このファイルがない v1.15 以前では、etcd のバージョンを hack/lib/etcd.sh から読む。どのファイルを
+// どう読むかは、同梱の定義（dependencies.yaml）に書く（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#829）。
 //
 // build/dependencies.yaml は、同じ名前の依存に、版を書いた行（version）と、その版を参照する場所（refPaths）が
 // 並ぶ。返す行は version を書いた行。YAML 全体は解釈せず、「- name:」で始まる項目と、その項目の直下の
@@ -23,38 +24,27 @@ import (
 // Name は登録の名前。ソースの定義の domain.DependencyRule.Reader に書く。
 const Name = "kubernetes"
 
-// dependencyFile は、依存の情報のファイルと、その読み方。
-type dependencyFile struct {
-	// path は、依存元のソースコードのディレクトリからの相対パス（/ 区切り）。
-	path string
-	// find は、中身 content から name のバージョンと、それを書いた行（1から数える）を返す。
-	find func(content, name string) (version string, line int, ok bool)
+// Reader は port.DependencyReader の実装。New で作る。
+type Reader struct {
+	files func() []File
 }
-
-// files は、依存の情報のファイルを、読む順に並べた表。最初に name のバージョンが見つかったファイルを使う。
-// 参照先の書き方が増えたら、ここに1行足す（docs/decisions/0035-version-differences.md）。
-var files = []dependencyFile{
-	// v1.16 以降。
-	{path: "build/dependencies.yaml", find: findItem},
-	// v1.15 以前。etcd だけを書く
-	// （https://github.com/kubernetes/kubernetes/blob/v1.15.0/hack/lib/etcd.sh?plain=1#L19）。
-	{path: "hack/lib/etcd.sh", find: findEtcdDefault},
-}
-
-// Reader は port.DependencyReader の実装。files のファイルを順に読む。
-type Reader struct{}
 
 var _ port.DependencyReader = Reader{}
 
+// New は、読むたびに files の返すファイルを順に読む Reader を返す。組み込みの読み方なら Files を、外の定義で置き換えられる
+// ようにするなら、いまの定義を返す関数（definitions.CurrentWhole）を渡す。
+func New(files func() []File) Reader { return Reader{files: files} }
+
 // Read は port.DependencyReader を満たす。
-func (Reader) Read(_ context.Context, dir, name string) (domain.DependencyVersion, error) {
+func (r Reader) Read(_ context.Context, dir, name string) (domain.DependencyVersion, error) {
 	if !filepath.IsAbs(dir) {
 		return domain.DependencyVersion{}, fmt.Errorf("kubernetes dependency reader: directory %q: %w", dir, domain.ErrInvalidPath)
 	}
+	files := r.files()
 	paths := make([]string, 0, len(files))
 	for _, f := range files {
-		paths = append(paths, f.path)
-		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f.path)))
+		paths = append(paths, f.Path)
+		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f.Path)))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -62,23 +52,16 @@ func (Reader) Read(_ context.Context, dir, name string) (domain.DependencyVersio
 			return domain.DependencyVersion{}, fmt.Errorf("kubernetes dependency reader: %w", err)
 		}
 		if version, line, ok := f.find(string(b), name); ok {
-			return domain.DependencyVersion{Name: name, Version: version, File: f.path, Line: line}, nil
+			return domain.DependencyVersion{Name: name, Version: version, File: f.Path, Line: line}, nil
 		}
 	}
 	return domain.DependencyVersion{}, fmt.Errorf("kubernetes dependency reader: %q in %s: %w", name, strings.Join(paths, " or "), domain.ErrNotFound)
 }
 
-// etcdDefault は、hack/lib/etcd.sh の「ETCD_VERSION=${ETCD_VERSION:-3.3.10}」の行。デフォルトのバージョンを取り出す。
-var etcdDefault = regexp.MustCompile(`^ETCD_VERSION=\$\{ETCD_VERSION:-([0-9][0-9A-Za-z.-]*)\}`)
-
-// findEtcdDefault は、hack/lib/etcd.sh の中身 content から、etcd のデフォルトのバージョンと行を返す。name が etcd でなければ
-// 見つからないとする。
-func findEtcdDefault(content, name string) (version string, line int, ok bool) {
-	if name != "etcd" {
-		return "", 0, false
-	}
+// findLine は、中身 content の行のうち pattern に最初に当たる行の、かっこの中のバージョンと行（1から数える）を返す。
+func findLine(content string, pattern *regexp.Regexp) (version string, line int, ok bool) {
 	for i, l := range strings.Split(content, "\n") {
-		if m := etcdDefault.FindStringSubmatch(l); m != nil {
+		if m := pattern.FindStringSubmatch(l); m != nil {
 			return m[1], i + 1, true
 		}
 	}

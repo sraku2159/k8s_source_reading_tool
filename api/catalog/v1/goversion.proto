@@ -1,0 +1,25 @@
+// 参照先のビルドに使う Go のバージョンの読み方の定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#829）。
+//
+// sourceversion は、組み込みの定義を YAML のファイル（goversion.yaml）で持つ。YAML は読むときに JSON に直し、protobuf の JSON の
+// 形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。意味は
+// internal/core/domain/goversionfiles.go の GoVersionFiles と同じ。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+// GoVersionCatalog は、Go のバージョンの読み方のファイルの中身。
+message GoVersionCatalog {
+  // files は、Go のバージョンを読むファイル。書いた順に読み、最初にバージョンが取れたファイルのバージョンを使う。
+  repeated GoVersionFile files = 1;
+}
+
+// GoVersionFile は、Go のバージョンを書いたファイル1つ。
+message GoVersionFile {
+  // path は、参照先の直下からの相対パス（/ 区切り、例: .go-version）。path が ID。
+  string path = 1;
+  // format は、読み方の名前。読み方の実装は internal/core/domain/goversionfiles.go にあり、次のどれかを選ぶ。
+  //   plain            バージョンだけを書いたファイル。
+  //   cross-image-tag  kube-cross のイメージのタグ（例: v1.23.0-go1.17.3-bullseye.0、v1.16.6-1）。
+  //   gomod            go.mod の go と toolchain の行のうち、新しいほう。
+  string format = 2;
+}
