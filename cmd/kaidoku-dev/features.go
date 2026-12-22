@@ -42,11 +42,7 @@ func registerBuildCandidates[T any](name string, k definitions.Kind[T], candidat
 
 // newFeatureView は、登録されたすべての事実の出どころと、機能ごとの表から、使える機能の一覧を組み立てる。
 func newFeatureView(env Env, sources usecase.SelectedSourceLister, catalog port.ComponentCatalog) (*usecase.FeatureView, error) {
-	facts, err := factSources.All(env)
-	if err != nil {
-		return nil, err
-	}
-	collector, err := usecase.NewFactCollector(slices.Collect(maps.Values(facts))...)
+	collector, err := newFactCollector(env)
 	if err != nil {
 		return nil, err
 	}
@@ -55,6 +51,15 @@ func newFeatureView(env Env, sources usecase.SelectedSourceLister, catalog port.
 		return nil, err
 	}
 	return usecase.NewFeatureView(usecase.FeatureViewConfig{Sources: sources, Catalog: catalog, Facts: collector, Candidates: candidates})
+}
+
+// newFactCollector は、登録されたすべての出どころから事実を集める FactCollector を組み立てる。
+func newFactCollector(env Env) (*usecase.FactCollector, error) {
+	facts, err := factSources.All(env)
+	if err != nil {
+		return nil, err
+	}
+	return usecase.NewFactCollector(slices.Collect(maps.Values(facts))...)
 }
 
 // newFeatureCandidates は、コンポーネントの定義から、機能ごとの使い方の候補を返す関数を作る。返す関数は、呼ぶたびに

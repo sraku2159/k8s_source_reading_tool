@@ -22,6 +22,7 @@ import type { ClusterProgress, Component, ComponentSource } from "../../gen/ui/v
 import { startedPins, type ComponentPins } from "./componentPins";
 import { ComponentVersionInputs } from "./ComponentVersionInputs";
 import { lastStartedVersion, lineProbeNotice, startRequest } from "./kubernetesVersion";
+import { PlannedVersionSkew } from "./PlannedVersionSkew";
 
 /** 起動のし方の入力。version は全体の Kubernetes のバージョン、pins はコンポーネントごとのバージョン、record は最初から記録するか。 */
 type StartInput = { version: string; pins: ComponentPins; record: boolean };
@@ -141,6 +142,7 @@ export function ClusterControls({
           disabled={pending}
           onChange={setTypedPins}
         />
+        <PlannedVersionSkew version={version} pins={pins} />
         <Checkbox
           label="起動を最初から記録する"
           description="各コンポーネントのプロセスを最初の命令の前で待たせ、観測を付けてから動かします。起動してすぐ終わったコンポーネントも、終わるまでに呼んだ関数を読めます。起動が終わるか失敗すると記録も終わり、「トレース」の一覧に入ります。ブレークポイントは、この設定によらず、動かす前に置きます。"

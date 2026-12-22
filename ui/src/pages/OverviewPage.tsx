@@ -12,7 +12,10 @@ import { useClusterSources } from "./overview/useClusterSources";
 import { useCurrentPosition } from "./overview/useCurrentPosition";
 import { useComponentList, type ComponentList } from "./overview/useComponentList";
 import { summarize, summaryParam } from "./overview/summary";
-import type { ComponentState } from "../gen/ui/v1/ui_pb";
+import { useVersionSkew } from "./overview/useVersionSkew";
+import { outsideReasons, skewsOf } from "./overview/versionSkew";
+import type { Loadable } from "../api/loadable";
+import type { ComponentState, VersionSkew } from "../gen/ui/v1/ui_pb";
 
 /**
  * 全体図。クラスタの操作と手順の進み具合、コンポーネントとそのつながりの図を出す。図の各コンポーネントには
@@ -25,6 +28,8 @@ export function OverviewPage() {
   const { position, pace } = useCurrentPosition();
   const sources = useClusterSources();
   const pins = useMemo(() => startedPins(sources), [sources]);
+  const skew = useVersionSkew();
+  const outside = useMemo(() => (skew.state === "loaded" ? outsideReasons(skew.results) : undefined), [skew]);
   return (
     <Stack component="section" gap="md">
       {/* ページの見出しは h1 のまま、見た目の大きさだけを h2 にそろえる。 */}
@@ -33,8 +38,8 @@ export function OverviewPage() {
       </Title>
       <ClusterControls components={list.state === "loaded" ? list.components : []} sources={sources} />
       {error ? <Alert color="danger">状態を読めませんでした: {error}</Alert> : null}
-      <Diagram list={list} states={states} position={position} pace={pace} pins={pins} />
-      <SummaryPanel list={list} states={states} position={position} />
+      <Diagram list={list} states={states} position={position} pace={pace} pins={pins} outside={outside} />
+      <SummaryPanel list={list} states={states} position={position} skew={skew} />
     </Stack>
   );
 }
@@ -47,10 +52,12 @@ function SummaryPanel({
   list,
   states,
   position,
+  skew,
 }: {
   list: ComponentList;
   states: ComponentState[];
   position: PositionState;
+  skew: Loadable<{ results: readonly VersionSkew[] }>;
 }) {
   const [params, setParams] = useSearchParams();
   const selected = params.get(summaryParam) ?? undefined;
@@ -63,7 +70,8 @@ function SummaryPanel({
       next.delete(summaryParam);
       return next;
     });
-  return <ComponentSummaryPanel name={name} summary={summary} onClose={close} />;
+  const own = skew.state === "loaded" && name !== undefined ? { ...skew, results: skewsOf(skew.results, name) } : skew;
+  return <ComponentSummaryPanel name={name} summary={summary} skew={own} onClose={close} />;
 }
 
 function Diagram({
@@ -72,12 +80,14 @@ function Diagram({
   position,
   pace,
   pins,
+  outside,
 }: {
   list: ComponentList;
   states: ComponentState[];
   position: PositionState;
   pace: PaceSummary;
   pins: ComponentPins;
+  outside: Readonly<Record<string, string>> | undefined;
 }) {
   switch (list.state) {
     case "loading":
@@ -91,7 +101,14 @@ function Diagram({
       return <Alert color="danger">コンポーネントを読めませんでした: {list.message}</Alert>;
     case "loaded":
       return list.components.length > 0 ? (
-        <ComponentDiagram components={list.components} states={states} position={position} pace={pace} pins={pins} />
+        <ComponentDiagram
+          components={list.components}
+          states={states}
+          position={position}
+          pace={pace}
+          pins={pins}
+          outside={outside}
+        />
       ) : (
         <Paper withBorder p="sm" radius="sm">
           <Text size="sm">コンポーネントがありません。</Text>

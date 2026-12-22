@@ -2,7 +2,7 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { ComponentSchema, StartClusterRequest } from "../../gen/ui/v1/ui_pb";
+import type { CheckVersionSkewRequest, ComponentSchema, StartClusterRequest } from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
 import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { renderAt } from "../../testing/routeContract";
@@ -60,10 +60,11 @@ const components: MessageInitShape<typeof ComponentSchema>[] = [
   { name: "kube-scheduler", dependsOn: ["kube-apiserver"], connections: [{ to: "kube-apiserver", label: "watch" }] },
 ];
 
-function open(cluster: FakeServices["cluster"] = {}) {
+function open(cluster: FakeServices["cluster"] = {}, features: FakeServices["features"] = {}) {
   const feed = createEventFeed();
   const transport = createFakeTransport({
     cluster: { listComponents: () => ({ components }), ...cluster },
+    features,
     watchEvents: feed.watchEvents,
   });
   const { router } = renderAt(routes, "/", transport);
@@ -430,6 +431,39 @@ describe("OverviewPage cluster controls", () => {
     const sent = startCluster.mock.calls[0]?.[0];
     expect(sent?.pins.kubernetes?.ref).toBe("v1.36.0");
     expect(sent?.componentPins["kube-apiserver"]?.ref).toBe("v1.35.0");
+  });
+
+  it("tells which versions are outside the official range without stopping the start", async () => {
+    const outside = {
+      component: "kube-scheduler",
+      reference: "kube-apiserver",
+      state: "too-new",
+      componentVersion: { version: "1.37" },
+      referenceVersion: { version: "1.36" },
+      maxOlder: 1,
+    };
+    let started = false;
+    const checkVersionSkew = vi.fn(({ plan }: CheckVersionSkewRequest) => ({
+      results: plan?.componentPins["kube-scheduler"]?.ref === "v1.37.0" || (!plan && started) ? [outside] : [],
+    }));
+    const { feed } = open({}, { checkVersionSkew });
+    await vi.waitFor(() => expect(feed.opened).toBeGreaterThan(0));
+    fireEvent.change(screen.getByLabelText("Kubernetes のバージョン"), { target: { value: "v1.36.0" } });
+    fireEvent.click(screen.getByRole("button", { name: "コンポーネントごとに変える" }));
+    fireEvent.change(await screen.findByLabelText("kube-scheduler のバージョン"), { target: { value: "v1.37.0" } });
+    const notice = await screen.findByRole("alert", { name: "公式の範囲から外れるバージョンの組み合わせ" });
+    expect(notice.textContent).toContain("kube-scheduler 1.37 は、kube-apiserver 1.36 より");
+    expect(checkVersionSkew.mock.lastCall?.[0].plan?.pins["kubernetes"]?.ref).toBe("v1.36.0");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "クラスタを起動" }).disabled).toBe(false);
+
+    // 起動したあとは、図のノードと右のパネルにも出す。
+    expect(screen.queryByLabelText("kube-scheduler のバージョンの組み合わせ")).toBeNull();
+    started = true;
+    act(() => feed.push("cluster-progress", { step: "resolve-source", status: "succeeded" }));
+    expect((await screen.findByLabelText("kube-scheduler のバージョンの組み合わせ")).textContent).toBe("範囲外");
+    fireEvent.click(screen.getByRole("link", { name: /^kube-scheduler/ }));
+    const panel = await screen.findByRole("dialog", { name: "kube-scheduler" });
+    expect(await within(panel).findByText(/kube-scheduler 1.37 は、kube-apiserver 1.36 より/)).toBeTruthy();
   });
 
   it("records the start when it is chosen, and says so when another trace is being recorded", async () => {
