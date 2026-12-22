@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -90,6 +91,12 @@ func TestForkSnapshotOpensWithDelve(t *testing.T) {
 	tg := startTarget(t)
 	tg.send(t, "warm") // ランタイムが落ち着いてから写す
 	hit := forkOnce(t, tg, "snap-1")
+	if minor, err := delve.GoMinor(testGoToolchain); err != nil {
+		t.Fatal(err)
+	} else if runtime.GOARCH == "amd64" && minor < 17 && hit.Goroutine == 0 {
+		// g のレジスタ（R14）は Go 1.17 から（https://go.dev/doc/go1.17#compiler）。arm64 は前から R28 にある。
+		t.Skip("amd64 binaries built with Go 1.16 and older do not tell the goroutine at the entry")
+	}
 
 	ctx := context.Background()
 	core := filepath.Join(t.TempDir(), "child.core")

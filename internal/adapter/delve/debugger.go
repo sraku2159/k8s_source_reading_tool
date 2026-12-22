@@ -141,6 +141,9 @@ func (s *debugSession) SetBreakpoint(ctx context.Context, loc domain.Location) (
 	defer s.mu.Unlock()
 	var id int
 	err := s.call(ctx, func() error {
+		if loc.Function != "" {
+			req.FunctionName = s.srv.functionName(loc.Function)
+		}
 		bp, err := s.create(req, shift)
 		if err != nil {
 			return fmt.Errorf("delve: set breakpoint at %+v: %w", loc, err)

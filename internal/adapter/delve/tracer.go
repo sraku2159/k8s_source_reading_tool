@@ -299,7 +299,7 @@ func (s *session) placeLine(p domain.Probe, req api.Breakpoint) error {
 	}
 	s.probes[bp.ID] = placed{probe: p, file: file}
 	// Delve は文のない行を次の文の行に寄せることがある。違う行や違う関数に置いたら、観測する箇所を誤らないよう外す。
-	if bp.File != file || bp.Line != p.Line || !sameFunction(bp.FunctionName, p.Function) {
+	if bp.File != file || bp.Line != p.Line || !sameFunction(bp.FunctionName, s.srv.functionName(p.Function)) {
 		return fmt.Errorf("delve: probe %q on %s:%d resolved to %s at %s:%d, not in %s: %w",
 			p.ID, p.File, p.Line, bp.FunctionName, s.tree.Rel(bp.File), bp.Line, p.Function, domain.ErrInvalidArgument)
 	}
@@ -308,7 +308,7 @@ func (s *session) placeLine(p domain.Probe, req api.Breakpoint) error {
 
 // placeReturns は戻りの観測を、関数のすべての戻る番地に置く。
 func (s *session) placeReturns(p domain.Probe, req api.Breakpoint) error {
-	addrs, err := s.srv.client.FunctionReturnLocations(p.Function)
+	addrs, err := s.srv.client.FunctionReturnLocations(s.srv.functionName(p.Function))
 	if err != nil {
 		return fmt.Errorf("delve: find the returns of %s for probe %q: %w", p.Function, p.ID, locationError(err))
 	}
@@ -330,7 +330,7 @@ func (s *session) placeReturns(p domain.Probe, req api.Breakpoint) error {
 
 // placeFunction は関数の入口の観測を置く。
 func (s *session) placeFunction(p domain.Probe, req api.Breakpoint) error {
-	req.FunctionName = p.Function
+	req.FunctionName = s.srv.functionName(p.Function)
 	bp, err := s.srv.client.CreateBreakpoint(&req)
 	if err != nil {
 		return fmt.Errorf("delve: set probe %q on %s: %w", p.ID, p.Function, locationError(err))

@@ -5,10 +5,14 @@ import (
 	"debug/buildinfo"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"net/rpc"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -64,8 +68,8 @@ func (c Config) withDefaults() Config {
 // server は、1つのプロセスに取り付けた dlv のヘッドレスサーバーと、そこへの1本の接続。
 // Tracer と Debugger が共有する。
 //
-// dlv は、権限 700 のディレクトリの下の Unix ドメインソケットで待ち受け（docs/decisions/0005 の「決めたこと」の6）、
-// --accept-multiclient を付けない。こうすると dlv は最初の1本の接続だけを受け付け、その接続が切れたら
+// dlv は、権限 700 のディレクトリの下の Unix ドメインソケットで待ち受け（docs/decisions/0005 の「決めたこと」の6。
+// それができない古い dlv は 127.0.0.1 の TCP。listen.go）、--accept-multiclient を付けない。こうすると dlv は最初の1本の接続だけを受け付け、その接続が切れたら
 // 対象を止めずに取り外して終わる（attach で取り付けた対象は kill しない）。このプロセスが落ちても対象は動き続ける。
 type server struct {
 	client *rpc2.RPCClient
@@ -104,7 +108,7 @@ func startServer(ctx context.Context, cfg Config, p domain.Process) (*server, er
 // 接続する。誤りには「delve:」を付けない（呼び出し元が対象を添えて付ける）。
 func launch(ctx context.Context, cfg Config, info *buildinfo.BuildInfo, args ...string) (*server, error) {
 	cfg = cfg.withDefaults()
-	version, err := DelveVersionFor(info.GoVersion)
+	delve, err := delveFor(info.GoVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +122,7 @@ func launch(ctx context.Context, cfg Config, info *buildinfo.BuildInfo, args ...
 		return nil, err
 	}
 	sock := filepath.Join(dir, "dlv.sock")
-	argv := append(append(cfg.Launcher(version), args...), "--headless", "--api-version=2", "--listen=unix:"+sock)
+	argv := slices.Concat(cfg.Launcher(delve.Version), args, []string{"--headless", "--api-version=2"}, delve.Listen.args(sock))
 	s := &server{dir: dir, info: info, exited: make(chan struct{}), output: &tail{max: 4096}}
 	s.cmd = exec.Command(argv[0], argv[1:]...)
 	s.cmd.Stdout, s.cmd.Stderr = s.output, s.output
@@ -132,10 +136,10 @@ func launch(ctx context.Context, cfg Config, info *buildinfo.BuildInfo, args ...
 		_ = s.cmd.Wait()
 		close(s.exited)
 	}()
-	conn, err := s.dial(ctx, sock, cfg.StartTimeout)
+	conn, err := s.dial(ctx, delve.Listen, sock, cfg.StartTimeout)
 	if err != nil {
 		s.kill()
-		return nil, fmt.Errorf("%s with Delve %s: %w (dlv output: %s)", args[0], version, err, s.output)
+		return nil, fmt.Errorf("%s with Delve %s: %w (dlv output: %s)", args[0], delve.Version, err, s.output)
 	}
 	s.conn = conn
 	s.client = rpc2.NewClientFromConn(conn)
@@ -144,14 +148,16 @@ func launch(ctx context.Context, cfg Config, info *buildinfo.BuildInfo, args ...
 
 // dial は、dlv が待ち受けを始めるまで接続を試す。最初に成功した接続をそのまま使う
 // （--accept-multiclient なしの dlv は、最初の接続が切れると終わるため）。
-func (s *server) dial(ctx context.Context, sock string, timeout time.Duration) (net.Conn, error) {
+func (s *server) dial(ctx context.Context, listen listenKind, sock string, timeout time.Duration) (net.Conn, error) {
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
 	tick := time.NewTicker(50 * time.Millisecond)
 	defer tick.Stop()
 	for {
-		if conn, err := net.Dial("unix", sock); err == nil {
-			return conn, nil
+		if network, addr, ok := listen.address(sock, s.output.text()); ok {
+			if conn, err := net.Dial(network, addr); err == nil {
+				return conn, nil
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -181,6 +187,9 @@ func (s *server) close(ctx context.Context) error {
 		_ = s.conn.Close()
 		select {
 		case <-s.exited:
+			if disconnected(s.closeErr) && s.cmd.ProcessState.Success() {
+				s.closeErr = nil
+			}
 		case <-time.After(10 * time.Second):
 			s.kill()
 		}
@@ -192,6 +201,15 @@ func (s *server) close(ctx context.Context) error {
 		}
 	})
 	return s.closeErr
+}
+
+// disconnected は、err が、答えが返る前に接続が切れたことを表すかを返す。Delve v1.5.0 は、Detach の答えを返す前に
+// DisconnectChan を閉じて終わり始めるので、取り外せていても答えが届かないことがある
+// （https://github.com/go-delve/delve/blob/v1.5.0/service/rpc2/server.go#L57-L64）。取り外しに失敗した答えも同じように
+// 失われうるが、v1.5.0 は終了コードでも区別しないので、分けられない。v1.7.3 以降は答えを送ってから終わる。
+func disconnected(err error) bool {
+	return errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) || errors.Is(err, rpc.ErrShutdown) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
 }
 
 // kill は dlv を止めて、ソケットのディレクトリを消す。取り付けが済んでいない、または取り外しが進まないときだけ使う。
@@ -210,6 +228,18 @@ func (s *server) sourceTree() sourcepath.Tree {
 		return sourcepath.Tree{}
 	}
 	return sourcepath.NewTree(locs[0].File, s.info)
+}
+
+// functionName は、リポジトリでの関数の名前 name を、対象のデバッグ情報での名前に直す。Kubernetes の v1.24 以前などの GOPATH の
+// 形のビルドでは、vendor の下のパッケージの関数の名前に <vendor のある所>/vendor/ が付く（docs/decisions/0035 の「依存の
+// パッケージの、バイナリの中の名前とパス」）。1つに決まらなければ name のまま返し、置くときの dlv の誤りに任せる。
+// 対象が止まっているあいだに呼ぶ。
+func (s *server) functionName(name string) string {
+	fns, err := s.client.ListFunctions("(^|/vendor/)"+regexp.QuoteMeta(name)+"$", 0)
+	if err != nil || len(fns) != 1 {
+		return name
+	}
+	return fns[0]
 }
 
 // resume は対象を動かし、止まるか終わるまで待って、そのときの状態を返す。
@@ -261,8 +291,12 @@ func (t *tail) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (t *tail) String() string {
+// text は、持っている出力をそのまま返す。
+func (t *tail) text() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return strings.TrimSpace(string(t.buf))
+	return string(t.buf)
 }
+
+// String は、エラーの説明に使う形（前後の空白を除いたもの）を返す。
+func (t *tail) String() string { return strings.TrimSpace(t.text()) }
