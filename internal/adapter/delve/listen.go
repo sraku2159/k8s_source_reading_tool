@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// listenKind は、dlv のヘッドレスサーバーの待ち受け方。Delve のバージョンごとに delveVersions に書く。
+// listenKind は、dlv のヘッドレスサーバーの待ち受け方。Delve のバージョンごとに定義（delve.yaml）に書く。
 type listenKind string
 
 const (

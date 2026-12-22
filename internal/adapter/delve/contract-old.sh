@@ -4,11 +4,11 @@
 #
 #   internal/adapter/delve/contract-old.sh [go test の引数...]
 #
-# dlv と対象は、version.go の表がその Delve を選ぶ Go でビルドする（Go は GOTOOLCHAIN で取るので、初回はネットワークが要る）。
+# dlv と対象は、delve.yaml がその Delve を選ぶ Go でビルドする（Go は GOTOOLCHAIN で取るので、初回はネットワークが要る）。
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# <Delve のバージョン> <Go のツールチェーン>。version.go の delveVersions と合わせる。
+# <Delve のバージョン> <Go のツールチェーン>。delve.yaml と合わせる。
 versions=(
   "v1.25.0 go1.23.7"
   "v1.22.1 go1.19.13"

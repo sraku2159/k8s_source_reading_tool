@@ -47,13 +47,16 @@ type InstallerConfig struct {
 	Dir string
 	// Command は、go install のコマンドを返す。nil なら GoInstall。
 	Command func(goVersion, version string) []string
+	// Definition は、使う Delve のバージョンの定義。ゼロ値なら Builtin()。取り付ける側（Config.Definition）と同じものを渡す。
+	Definition Definition
 }
 
 // Installer は、ソースの Go の版に合う Delve を、その Go でビルドして置き場に入れる
 // （docs/decisions/0015-delve-in-shared-volume.md の「決めたこと」の2）。ビルドの箱で使う。
 type Installer struct {
-	dir     string
-	command func(goVersion, version string) []string
+	dir        string
+	command    func(goVersion, version string) []string
+	definition Definition
 }
 
 // NewInstaller は Installer を返す。Dir が絶対パスでなければ error を返す。
@@ -64,14 +67,14 @@ func NewInstaller(cfg InstallerConfig) (*Installer, error) {
 	if cfg.Command == nil {
 		cfg.Command = GoInstall
 	}
-	return &Installer{dir: cfg.Dir, command: cfg.Command}, nil
+	return &Installer{dir: cfg.Dir, command: cfg.Command, definition: cfg.Definition.orBuiltin()}, nil
 }
 
 // Install は、goVersion（mise に渡す形）でビルドしたバイナリを追える Delve の版を、その Go で go install し、
 // 置き場に入れて、入れた dlv のパスを返す。すでにあれば何もしない。go install の出力は out に書く。
 // 一時ディレクトリに入れてから名前を変えるので、途中で失敗しても置き場に半端なものは残らない。
 func (i *Installer) Install(ctx context.Context, goVersion string, out io.Writer) (string, error) {
-	version, err := DelveVersionFor("go" + goVersion)
+	version, err := i.definition.VersionFor("go" + goVersion)
 	if err != nil {
 		return "", err
 	}
