@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
+	diskinventory "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/diskinventory/local"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/eventrpc"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi/web"
@@ -73,6 +74,8 @@ type options struct {
 	pods port.PodSimulator
 	// node は、模擬する Node に書く IP と Pod の IP の範囲（Env.NodeIP、Env.PodCIDR）。空なら書かない。
 	node simulatedNode
+	// tools は、ビルドのコンテナがこの置き場に入れたツールとバイナリ（ディスクの使用量の一覧に出す）。空なら出さない。
+	tools []diskinventory.Dir
 }
 
 // simulatedNode は、模擬する Node の Box の IP と、その Node が Pod に配る IP の範囲。
@@ -367,6 +370,10 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	disk, err := newDiskReports(ctx, env, opts, cluster, catalog, traces, goals)
+	if err != nil {
+		return nil, err
+	}
 	relay, err := cluster.RelayStates(ctx)
 	if err != nil {
 		return nil, err
@@ -424,6 +431,8 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		Definitions: definitionControl{store: env.Definitions, log: log},
 		// バージョンの組み合わせが公式の範囲に入るか（docs/decisions/0036-dynamic-capabilities.md の「skew の知らせ」、#841）。
 		VersionSkews: skews,
+		// ディスクの使用量の一覧と、ビルドの前の空きの見込み（docs/decisions/0036-dynamic-capabilities.md の「ディスク管理」、#843）。
+		Disk: disk,
 		// 追跡の重さの測定（#396）。記録を組み立てないときは nil。
 		Overhead: overhead,
 	})

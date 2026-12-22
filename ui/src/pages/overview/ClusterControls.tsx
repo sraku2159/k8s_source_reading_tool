@@ -19,6 +19,7 @@ import type { ClusterClient } from "../../api/client";
 import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
 import { isUnrecorded, useUnrecorded } from "../../cluster/useUnrecorded";
 import type { ClusterProgress, Component, ComponentSource } from "../../gen/ui/v1/ui_pb";
+import { BuildSpaceNotice } from "../disk/BuildSpaceNotice";
 import { startedPins, type ComponentPins } from "./componentPins";
 import { ComponentVersionInputs } from "./ComponentVersionInputs";
 import { lastStartedVersion, lineProbeNotice, startRequest, type StartInput } from "./kubernetesVersion";
@@ -156,6 +157,7 @@ export function ClusterControls({
           onChange={(e) => setRecord(e.currentTarget.checked)}
           maw={640}
         />
+        <BuildSpaceNotice />
         <Group gap="xs">
           {operations.map((op) => (
             <Button key={op.label} {...op.look} disabled={pending} onClick={() => run(op)}>

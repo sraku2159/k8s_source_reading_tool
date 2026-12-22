@@ -52,6 +52,8 @@ const (
 	SourceEditServiceName = "kaidoku.ui.v1.SourceEditService"
 	// FeatureServiceName is the fully-qualified name of the FeatureService service.
 	FeatureServiceName = "kaidoku.ui.v1.FeatureService"
+	// DiskServiceName is the fully-qualified name of the DiskService service.
+	DiskServiceName = "kaidoku.ui.v1.DiskService"
 	// GoalServiceName is the fully-qualified name of the GoalService service.
 	GoalServiceName = "kaidoku.ui.v1.GoalService"
 	// EventServiceName is the fully-qualified name of the EventService service.
@@ -255,6 +257,12 @@ const (
 	// FeatureServiceCheckVersionSkewProcedure is the fully-qualified name of the FeatureService's
 	// CheckVersionSkew RPC.
 	FeatureServiceCheckVersionSkewProcedure = "/kaidoku.ui.v1.FeatureService/CheckVersionSkew"
+	// DiskServiceGetDiskUsageProcedure is the fully-qualified name of the DiskService's GetDiskUsage
+	// RPC.
+	DiskServiceGetDiskUsageProcedure = "/kaidoku.ui.v1.DiskService/GetDiskUsage"
+	// DiskServiceGetBuildSpaceProcedure is the fully-qualified name of the DiskService's GetBuildSpace
+	// RPC.
+	DiskServiceGetBuildSpaceProcedure = "/kaidoku.ui.v1.DiskService/GetBuildSpace"
 	// GoalServiceCreateGoalProcedure is the fully-qualified name of the GoalService's CreateGoal RPC.
 	GoalServiceCreateGoalProcedure = "/kaidoku.ui.v1.GoalService/CreateGoal"
 	// GoalServiceGetGoalProcedure is the fully-qualified name of the GoalService's GetGoal RPC.
@@ -2784,6 +2792,108 @@ func (UnimplementedFeatureServiceHandler) ReloadDefinitions(context.Context, *co
 
 func (UnimplementedFeatureServiceHandler) CheckVersionSkew(context.Context, *connect.Request[v1.CheckVersionSkewRequest]) (*connect.Response[v1.CheckVersionSkewResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.FeatureService.CheckVersionSkew is not implemented"))
+}
+
+// DiskServiceClient is a client for the kaidoku.ui.v1.DiskService service.
+type DiskServiceClient interface {
+	// GetDiskUsage は、大きさを数え直して一覧を返す（usecase.DiskReport）。ファイルを1つずつ見るので、数十秒かかることがある。
+	GetDiskUsage(context.Context, *connect.Request[v1.GetDiskUsageRequest]) (*connect.Response[v1.GetDiskUsageResponse], error)
+	// GetBuildSpace は、まだビルドしていないバージョンを1つビルドするときの、空きと見込みを返す（usecase.BuildSpace）。
+	// 大きさは数え直さず、最後の GetDiskUsage の結果から見込みを出すので、すぐに答える。
+	GetBuildSpace(context.Context, *connect.Request[v1.GetBuildSpaceRequest]) (*connect.Response[v1.GetBuildSpaceResponse], error)
+}
+
+// NewDiskServiceClient constructs a client for the kaidoku.ui.v1.DiskService service. By default,
+// it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and
+// sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC()
+// or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewDiskServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) DiskServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	diskServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("DiskService").Methods()
+	return &diskServiceClient{
+		getDiskUsage: connect.NewClient[v1.GetDiskUsageRequest, v1.GetDiskUsageResponse](
+			httpClient,
+			baseURL+DiskServiceGetDiskUsageProcedure,
+			connect.WithSchema(diskServiceMethods.ByName("GetDiskUsage")),
+			connect.WithClientOptions(opts...),
+		),
+		getBuildSpace: connect.NewClient[v1.GetBuildSpaceRequest, v1.GetBuildSpaceResponse](
+			httpClient,
+			baseURL+DiskServiceGetBuildSpaceProcedure,
+			connect.WithSchema(diskServiceMethods.ByName("GetBuildSpace")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// diskServiceClient implements DiskServiceClient.
+type diskServiceClient struct {
+	getDiskUsage  *connect.Client[v1.GetDiskUsageRequest, v1.GetDiskUsageResponse]
+	getBuildSpace *connect.Client[v1.GetBuildSpaceRequest, v1.GetBuildSpaceResponse]
+}
+
+// GetDiskUsage calls kaidoku.ui.v1.DiskService.GetDiskUsage.
+func (c *diskServiceClient) GetDiskUsage(ctx context.Context, req *connect.Request[v1.GetDiskUsageRequest]) (*connect.Response[v1.GetDiskUsageResponse], error) {
+	return c.getDiskUsage.CallUnary(ctx, req)
+}
+
+// GetBuildSpace calls kaidoku.ui.v1.DiskService.GetBuildSpace.
+func (c *diskServiceClient) GetBuildSpace(ctx context.Context, req *connect.Request[v1.GetBuildSpaceRequest]) (*connect.Response[v1.GetBuildSpaceResponse], error) {
+	return c.getBuildSpace.CallUnary(ctx, req)
+}
+
+// DiskServiceHandler is an implementation of the kaidoku.ui.v1.DiskService service.
+type DiskServiceHandler interface {
+	// GetDiskUsage は、大きさを数え直して一覧を返す（usecase.DiskReport）。ファイルを1つずつ見るので、数十秒かかることがある。
+	GetDiskUsage(context.Context, *connect.Request[v1.GetDiskUsageRequest]) (*connect.Response[v1.GetDiskUsageResponse], error)
+	// GetBuildSpace は、まだビルドしていないバージョンを1つビルドするときの、空きと見込みを返す（usecase.BuildSpace）。
+	// 大きさは数え直さず、最後の GetDiskUsage の結果から見込みを出すので、すぐに答える。
+	GetBuildSpace(context.Context, *connect.Request[v1.GetBuildSpaceRequest]) (*connect.Response[v1.GetBuildSpaceResponse], error)
+}
+
+// NewDiskServiceHandler builds an HTTP handler from the service implementation. It returns the path
+// on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewDiskServiceHandler(svc DiskServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	diskServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("DiskService").Methods()
+	diskServiceGetDiskUsageHandler := connect.NewUnaryHandler(
+		DiskServiceGetDiskUsageProcedure,
+		svc.GetDiskUsage,
+		connect.WithSchema(diskServiceMethods.ByName("GetDiskUsage")),
+		connect.WithHandlerOptions(opts...),
+	)
+	diskServiceGetBuildSpaceHandler := connect.NewUnaryHandler(
+		DiskServiceGetBuildSpaceProcedure,
+		svc.GetBuildSpace,
+		connect.WithSchema(diskServiceMethods.ByName("GetBuildSpace")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/kaidoku.ui.v1.DiskService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case DiskServiceGetDiskUsageProcedure:
+			diskServiceGetDiskUsageHandler.ServeHTTP(w, r)
+		case DiskServiceGetBuildSpaceProcedure:
+			diskServiceGetBuildSpaceHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedDiskServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedDiskServiceHandler struct{}
+
+func (UnimplementedDiskServiceHandler) GetDiskUsage(context.Context, *connect.Request[v1.GetDiskUsageRequest]) (*connect.Response[v1.GetDiskUsageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.DiskService.GetDiskUsage is not implemented"))
+}
+
+func (UnimplementedDiskServiceHandler) GetBuildSpace(context.Context, *connect.Request[v1.GetBuildSpaceRequest]) (*connect.Response[v1.GetBuildSpaceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.DiskService.GetBuildSpace is not implemented"))
 }
 
 // GoalServiceClient is a client for the kaidoku.ui.v1.GoalService service.

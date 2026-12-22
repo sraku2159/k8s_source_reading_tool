@@ -26,8 +26,8 @@ const Name = "etcd"
 // Target は、この実装がビルドできる対象。etcd のサーバ。
 const Target = "server"
 
-// outputDir は、バイナリとビルドのキャッシュを置く、src.Dir の下のディレクトリ。
-const outputDir = "_kaidoku"
+// OutputDir は、バイナリとビルドのキャッシュを置く、src.Dir の下のディレクトリ。
+const OutputDir = "_kaidoku"
 
 // shortSHALen は、GitSHA に使うコミットの先頭の文字数。etcd の scripts/build_lib.sh は
 // `git rev-parse --short HEAD`（既定で7文字。重なりがあれば長くなる）を使う。ここでは Resolved の
@@ -104,7 +104,7 @@ func (b Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, 
 	if target != Target {
 		return domain.BuildPlan{}, fmt.Errorf("etcd builder: target %q (only %q can be built): %w", target, Target, domain.ErrInvalidArgument)
 	}
-	out := filepath.Join(src.Dir, outputDir)
+	out := filepath.Join(src.Dir, OutputDir)
 	binary := filepath.Join(out, "bin", "etcd")
 	def := b.definition()
 	sel, err := sourcefacts.Select(def.Layouts, sourcefacts.Files(os.DirFS(src.Dir)))

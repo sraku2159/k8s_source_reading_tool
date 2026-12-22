@@ -7,6 +7,7 @@ import {
   CaptureService,
   ClusterService,
   DetailedFunctionService,
+  DiskService,
   EventService,
   FeatureService,
   GoalService,
@@ -35,6 +36,7 @@ export interface FakeServices {
   sourceEdits?: Partial<ServiceImpl<typeof SourceEditService>>;
   probes?: Partial<ServiceImpl<typeof ProbeService>>;
   features?: Partial<ServiceImpl<typeof FeatureService>>;
+  disk?: Partial<ServiceImpl<typeof DiskService>>;
   goals?: Partial<ServiceImpl<typeof GoalService>>;
   watchEvents?: ServiceImpl<typeof EventService>["watchEvents"];
 }
@@ -111,6 +113,11 @@ const emptyFeatures: ServiceImpl<typeof FeatureService> = {
   getDefinitions: () => ({}),
   reloadDefinitions: () => ({}),
   checkVersionSkew: () => ({}),
+};
+
+const emptyDisk: ServiceImpl<typeof DiskService> = {
+  getDiskUsage: () => ({}),
+  getBuildSpace: () => ({}),
 };
 
 const emptySources: ServiceImpl<typeof SourceService> = {
@@ -190,6 +197,7 @@ export function createFakeTransport(services: FakeServices = {}): Transport {
     service(SourceEditService, { ...emptySourceEdits, ...services.sourceEdits });
     service(ProbeService, { ...emptyProbes, ...services.probes });
     service(FeatureService, { ...emptyFeatures, ...services.features });
+    service(DiskService, { ...emptyDisk, ...services.disk });
     service(GoalService, { ...emptyGoals, ...services.goals });
     service(EventService, { watchEvents: services.watchEvents ?? idleWatch });
   });

@@ -18,6 +18,9 @@ import (
 // Name は登録の名前。domain.ComponentDefinition.Builder にこの名前を書くと、この実装を使う。
 const Name = "kubernetes"
 
+// OutputDir は、Kubernetes の make がバイナリとビルドのキャッシュを置く、ソースの直下のディレクトリ。
+const OutputDir = "_output"
+
 // Builder は port.Builder の実装。target を `cmd/<名前>`（例: cmd/kube-apiserver）として、
 // `mise exec go@<バージョン> -- make WHAT=<target> DBG=1` でビルドする計画を返す。v1.24 以前は DBG=1 の代わりか追加の変数を渡す
 // （kubernetes.yaml の debugVariants）。
@@ -101,7 +104,7 @@ func (b Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, 
 			Env:  env,
 			Dir:  src.Dir,
 		},
-		Binary: filepath.Join(src.Dir, "_output", "bin", name),
+		Binary: filepath.Join(src.Dir, OutputDir, "bin", name),
 	}, nil
 }
 

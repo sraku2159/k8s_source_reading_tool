@@ -1,0 +1,83 @@
+package main
+
+import (
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"connectrpc.com/connect"
+
+	diskinventory "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/diskinventory/local"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
+)
+
+// ソース、ビルドのキャッシュ、バイナリ、ツールが、それぞれの置き場から一覧に出る。コンポーネントのデータは数えない。
+func TestAppServesDiskUsage(t *testing.T) {
+	work, shared := t.TempDir(), t.TempDir()
+	put := func(root, path string) {
+		t.Helper()
+		p := filepath.Join(root, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, make([]byte, 1<<16), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const commit = "0123456789abcdef0123456789abcdef01234567"
+	put(work, "source/kubernetes/"+commit+"/go.mod")
+	put(work, "source/kubernetes/"+commit+"/_output/bin/kube-apiserver")
+	put(work, "components/etcd/data/member")
+	put(work, "gopls-cache/x")
+	put(shared, "build/components/kube-apiserver/builds/build-1/kube-apiserver")
+	put(shared, "mise/installs/go/1.24.6/bin/go")
+	put(shared, "mise/cache/x")
+	put(shared, "tools/delve/v1.27.2/dlv")
+
+	base := startAppWith(t, options{workDir: work, tools: sharedTools(shared, buildBox, []domain.ComponentName{"kube-apiserver"})})
+	client := uiv1connect.NewDiskServiceClient(http.DefaultClient, base+"/api")
+	res, err := client.GetDiskUsage(t.Context(), connect.NewRequest(&uiv1.GetDiskUsageRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if vs := res.Msg.GetVersions(); len(vs) != 1 || vs[0].GetCommit() != commit || vs[0].GetSourceBytes() == 0 || vs[0].GetCacheBytes() == 0 {
+		t.Errorf("versions = %v, want %s with its source and its build cache", vs, commit)
+	}
+	sizes := map[string]int64{}
+	for _, e := range res.Msg.GetOthers() {
+		sizes[e.GetKind()+"/"+e.GetName()] = e.GetBytes()
+	}
+	for _, name := range []string{"binary/kube-apiserver", "go/1.24.6", "delve/v1.27.2", "tool-cache/cache", "navigator/gopls-cache"} {
+		if sizes[name] == 0 {
+			t.Errorf("no size of %s in %v", name, sizes)
+		}
+	}
+	if _, ok := sizes["binary/etcd"]; ok {
+		t.Errorf("the data of etcd is counted as its binaries: %v", sizes)
+	}
+
+	build, err := client.GetBuildSpace(t.Context(), connect.NewRequest(&uiv1.GetBuildSpaceRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := build.Msg; got.GetSpace().GetTotalBytes() == 0 || len(got.GetEstimates()) != len(diskReferences) {
+		t.Errorf("GetBuildSpace = %v, want the space and an estimate of each source", got)
+	}
+}
+
+// ツールは、共有の置き場の中だけを数え（使う人の mise などは数えない）、Delve はビルドのコンテナが入れる場所を数える。
+func TestSharedToolsAreInTheSharedDirectory(t *testing.T) {
+	tools := sharedTools(sharedDir, buildBox, []domain.ComponentName{"etcd"})
+	for _, d := range tools {
+		if !within(d.Path, sharedDir) {
+			t.Errorf("%s is outside of %s", d.Path, sharedDir)
+		}
+	}
+	if !slices.ContainsFunc(tools, func(d diskinventory.Dir) bool { return d.Kind == domain.DiskDelve && d.Path == delveDir }) {
+		t.Errorf("%s is not in %v", delveDir, tools)
+	}
+}
