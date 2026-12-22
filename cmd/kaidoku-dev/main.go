@@ -374,6 +374,10 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	startPreviews, err := newStartPreviewer(env, parts)
+	if err != nil {
+		return nil, err
+	}
 	relay, err := cluster.RelayStates(ctx)
 	if err != nil {
 		return nil, err
@@ -433,6 +437,8 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		VersionSkews: skews,
 		// ディスクの使用量の一覧と、ビルドの前の空きの見込み（docs/decisions/0036-dynamic-capabilities.md の「ディスク管理」、#843）。
 		Disk: disk,
+		// 起動すると何が起きるかの見込み（docs/decisions/0036-dynamic-capabilities.md の「画面の流れ」、#842）。
+		StartPreviews: startPreviews,
 		// 追跡の重さの測定（#396）。記録を組み立てないときは nil。
 		Overhead: overhead,
 	})

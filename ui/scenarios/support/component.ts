@@ -234,6 +234,12 @@ export async function clickClusterButton(page: Page, label: string): Promise<voi
   const busy = controls.getByRole("alert").filter({ hasText: "別の操作が進行中" });
   await expect(async () => {
     await button.click();
+    if (label === "クラスタを起動") {
+      await page
+        .getByRole("dialog", { name: "起動の前の確認" })
+        .getByRole("button", { name: "この内容で起動" })
+        .click();
+    }
     await expect(button).toBeEnabled();
     await expect(busy).toHaveCount(0);
   }).toPass({ timeout: idleTimeoutMs, intervals: [2_000, 5_000] });

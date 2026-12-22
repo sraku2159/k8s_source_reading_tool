@@ -47,6 +47,7 @@ const emptyCluster: ServiceImpl<typeof ClusterService> = {
   listSources: () => ({}),
   getComponentSettings: () => ({}),
   rebuildComponent: () => ({}),
+  previewStart: () => ({}),
   startCluster: () => ({}),
   stopCluster: () => ({}),
   resetData: () => ({}),

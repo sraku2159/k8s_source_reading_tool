@@ -102,7 +102,8 @@ type Cluster struct {
 	running chan struct{}
 	// built は、すべてのコンポーネントのビルドに最後に成功した Start で用意したソース。まだなければ nil。
 	built *preparedSources
-	// plans は、コンポーネントごとに最後に成功したビルドの計画。同じ計画のビルドを省くのに使う。
+	// plans は、コンポーネントごとに最後に成功したビルドの計画。同じ計画のビルドを省くのに使う。書き換えは running と viewMu の
+	// 両方を持って行い、LastBuilt は viewMu だけで読む。
 	plans map[domain.ComponentName]domain.BuildPlan
 	// launchMode は、最後の Start の、起動の引数の渡し方。Rebuild も同じ渡し方にする。
 	launchMode domain.LaunchMode
@@ -551,8 +552,19 @@ func (c *Cluster) build(ctx context.Context, name domain.ComponentName, plan dom
 	}); err != nil {
 		return err
 	}
+	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
 	c.plans[name] = plan
 	return nil
+}
+
+// LastBuilt は、name の最後に成功したビルドのソースを返す。Start の途中でほかのコンポーネントのビルドに失敗しても、成功した
+// ものは新しいソースになる（Sources は、すべて成功するまで前のまま）。まだなければ false。操作の途中でも待たずに答える。
+func (c *Cluster) LastBuilt(name domain.ComponentName) (domain.BuildSource, bool) {
+	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
+	p, ok := c.plans[name]
+	return p.Source, ok
 }
 
 // Rebuild は、1つのコンポーネントだけを settings でビルドし直して再起動する。ほかのコンポーネントには触らない。

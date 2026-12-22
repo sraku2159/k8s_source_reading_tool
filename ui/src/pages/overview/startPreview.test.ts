@@ -1,0 +1,59 @@
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
+import { describe, expect, it } from "vitest";
+import { ComponentPreviewSchema, DataSourcePreviewSchema } from "../../gen/ui/v1/ui_pb";
+import { describeBuild, describeDataSource, describeVersions, summarizeStart } from "./startPreview";
+
+const component = (init: MessageInitShape<typeof ComponentPreviewSchema>) => create(ComponentPreviewSchema, init);
+const written = (init: MessageInitShape<typeof DataSourcePreviewSchema>) =>
+  describeDataSource(
+    create(DataSourcePreviewSchema, { source: "kubernetes", newestRef: "v1.36.0", newestCommit: "abc", ...init }),
+  );
+
+describe("describeVersions", () => {
+  it.each([
+    [{ planned: { ref: "v1.35.0" }, previous: { ref: "v1.36.0" } }, "v1.36.0 → v1.35.0"],
+    [{ planned: { ref: "v1.36.0" }, previous: { ref: "v1.36.0" } }, "v1.36.0"],
+    [{ planned: { ref: "v1.36.0" } }, "v1.36.0"],
+    [{ previous: { ref: "v3.6.8" } }, "v3.6.8 → 起動してから決まる"],
+    [{}, "起動してから決まる"],
+    [{ planned: { location: "/src/k8s", workingTree: true } }, "作業ツリー（/src/k8s）"],
+  ])("describes %o", (init, want) => {
+    expect(describeVersions(component(init))).toBe(want);
+  });
+});
+
+describe("describeBuild", () => {
+  it("explains the reason, and shows unknown values as they are", () => {
+    expect(describeBuild({ build: "build", reason: "edited" })).toContain("重ねていた書き換えを外し");
+    expect(describeBuild({ build: "undecided", reason: "new" })).toBe("undecided new");
+  });
+});
+
+describe("summarizeStart", () => {
+  it("counts the builds and the processes to restart", () => {
+    const got = summarizeStart([
+      component({ build: "build", running: true }),
+      component({ build: "reuse", running: true }),
+      component({ build: "undecided" }),
+    ]);
+    expect(got.build).toBe(
+      "1 個をビルドします。1 個は前のビルドを使います。1 個は、ビルドするかが起動してから決まります。",
+    );
+    expect(got.process).toContain("動いている 2 個のプロセスを止めて、3 個すべてを起動し直します");
+    expect(summarizeStart([component({ build: "build" })]).process).toContain("いま動いているプロセスはありません");
+  });
+});
+
+describe("describeDataSource", () => {
+  it("warns only when an older version opens the data", () => {
+    expect(written({ planned: { ref: "v1.35.0" }, order: "older" })).toMatchObject({ warn: true });
+    expect(written({ planned: { ref: "v1.36.0" }, order: "not-older" })).toEqual({
+      text: "kubernetes v1.36.0 が書いたデータを v1.36.0 で開きます。",
+      warn: false,
+    });
+    expect(written({ planned: { ref: "master" }, order: "unknown" }).text).toContain("比べられません");
+    expect(written({ order: "unknown", newestRef: "", newestCommit: "0123456789abcdef" }).text).toBe(
+      "kubernetes コミット 0123456789ab が書いたデータを、起動してから決まるバージョンの kubernetes で開きます。",
+    );
+  });
+});

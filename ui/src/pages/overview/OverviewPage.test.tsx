@@ -6,6 +6,8 @@ import {
   LaunchMode,
   type CheckVersionSkewRequest,
   type ComponentSchema,
+  type PreviewStartRequest,
+  type PreviewStartResponseSchema,
   type StartClusterRequest,
 } from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
@@ -74,6 +76,13 @@ function open(cluster: FakeServices["cluster"] = {}, features: FakeServices["fea
   });
   const { router } = renderAt(routes, "/", transport);
   return { feed, router };
+}
+
+/** 「クラスタを起動」を押し、開いた「起動の前の確認」で、そのまま起動を選ぶ。 */
+async function startFromConfirm() {
+  fireEvent.click(await screen.findByRole("button", { name: "クラスタを起動" }));
+  const dialog = await screen.findByRole("dialog", { name: "起動の前の確認" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "この内容で起動" }));
 }
 
 describe("OverviewPage diagram", () => {
@@ -412,7 +421,11 @@ describe("OverviewPage cluster controls", () => {
     ] as const) {
       const button = await screen.findByRole("button", { name: label });
       await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
-      fireEvent.click(button);
+      if (label === "クラスタを起動") {
+        await startFromConfirm();
+      } else {
+        fireEvent.click(button);
+      }
       await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
     }
     expect(screen.queryByRole("alert")).toBeNull();
@@ -426,7 +439,7 @@ describe("OverviewPage cluster controls", () => {
     expect(screen.getByRole("alert", { name: "行の観測についての案内" }).textContent).toContain(
       "v1.36.0 と v1.37.0 以外",
     );
-    fireEvent.click(screen.getByRole("button", { name: "クラスタを起動" }));
+    await startFromConfirm();
     await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
     expect(startCluster.mock.calls[0]?.[0].pins.kubernetes?.ref).toBe("v1.35.0");
     expect(startCluster.mock.calls[0]?.[0].pins.kubernetes?.location).toBe("");
@@ -448,7 +461,7 @@ describe("OverviewPage cluster controls", () => {
     const input = await screen.findByDisplayValue("v1.37.0");
     expect(screen.queryByRole("alert", { name: "行の観測についての案内" })).toBeNull();
     fireEvent.change(input, { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "クラスタを起動" }));
+    await startFromConfirm();
     await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
     expect(startCluster.mock.calls[0]?.[0].pins).toEqual({});
   });
@@ -467,7 +480,7 @@ describe("OverviewPage cluster controls", () => {
       "kube-scheduler は v1.35.0 で起動します。",
     );
     const start = screen.getByRole("button", { name: "クラスタを起動" });
-    fireEvent.click(start);
+    await startFromConfirm();
     await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
     const sent = startCluster.mock.calls[0]?.[0];
     expect(Object.keys(sent?.componentPins ?? {})).toEqual(["kube-scheduler"]);
@@ -476,27 +489,99 @@ describe("OverviewPage cluster controls", () => {
     await vi.waitFor(() => expect((start as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "全部そろえる" }));
     expect(startCluster).toHaveBeenCalledTimes(1);
-    fireEvent.click(start);
+    await startFromConfirm();
     await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(2));
     expect(startCluster.mock.calls[1]?.[0].componentPins).toEqual({});
   });
 
-  it("offers how to pass the flags only when the versions differ, and says why", async () => {
+  it("offers how to pass the flags in the confirmation only when the versions differ, and says why", async () => {
     const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
     open({ startCluster });
-    const picker = await screen.findByRole("radiogroup", { name: "起動オプションの渡し方" });
-    const radio = (name: string) => within(picker).getByRole<HTMLInputElement>("radio", { name });
-    expect(radio("合わせて起動").checked).toBe(true);
-    expect(radio("そのまま起動").disabled).toBe(true);
-    expect(screen.getByText(/いつも「合わせて起動」になります/)).toBeTruthy();
+    const confirm = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "クラスタを起動" }));
+      return within(await screen.findByRole("dialog", { name: "起動の前の確認" }));
+    };
+    const same = await confirm();
+    expect(same.getByRole<HTMLInputElement>("radio", { name: "合わせて起動" }).checked).toBe(true);
+    expect(same.getByRole<HTMLInputElement>("radio", { name: "そのまま起動" }).disabled).toBe(true);
+    expect(same.getByText(/いつも「合わせて起動」になります/)).toBeTruthy();
+    fireEvent.click(same.getByRole("button", { name: "起動しない" }));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(startCluster).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "コンポーネントごとに変える" }));
     fireEvent.change(await screen.findByLabelText("kube-scheduler のバージョン"), { target: { value: "v1.35.0" } });
-    expect(radio("そのまま起動").checked).toBe(true);
-    fireEvent.click(radio("合わせて起動"));
-    fireEvent.click(screen.getByRole("button", { name: "クラスタを起動" }));
+    const mixed = await confirm();
+    expect(mixed.getByRole<HTMLInputElement>("radio", { name: "そのまま起動" }).checked).toBe(true);
+    fireEvent.click(mixed.getByRole("radio", { name: "合わせて起動" }));
+    fireEvent.click(mixed.getByRole("button", { name: "この内容で起動" }));
     await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
     expect(startCluster.mock.calls[0]?.[0].launchMode).toBe(LaunchMode.FITTED);
+  });
+
+  it("shows what the start builds, restarts and does to the data before starting", async () => {
+    const startCluster = vi.fn(() => ({}));
+    const previewStart = vi.fn<(req: PreviewStartRequest) => MessageInitShape<typeof PreviewStartResponseSchema>>(
+      () => ({
+        components: [
+          { component: "etcd", previous: { ref: "v3.6.8" }, build: "undecided", reason: "follows", running: true },
+          {
+            component: "kube-apiserver",
+            previous: { ref: "v1.36.0" },
+            planned: { ref: "v1.35.0" },
+            build: "build",
+            reason: "changed",
+            running: true,
+          },
+        ],
+        data: [
+          {
+            component: "etcd",
+            incomplete: true,
+            sources: [
+              { source: "kubernetes", newestRef: "v1.36.0", planned: { ref: "v1.35.0" }, order: "older" },
+              { source: "etcd", newestRef: "v3.6.8", order: "unknown" },
+            ],
+          },
+        ],
+      }),
+    );
+    open({ startCluster, previewStart });
+    fireEvent.change(await screen.findByRole("textbox", { name: "Kubernetes のバージョン" }), {
+      target: { value: "v1.35.0" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "クラスタを起動" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "起動の前の確認" }));
+    const builds = await dialog.findByRole("region", { name: "ビルドと起動" });
+    expect(builds.textContent).toContain("1 個をビルドします。1 個は、ビルドするかが起動してから決まります。");
+    expect(
+      within(builds)
+        .getAllByRole("row")
+        .slice(1)
+        .map((r) => within(r).getAllByRole("cell")[1]?.textContent),
+    ).toEqual(["v3.6.8 → 起動してから決まる", "v1.36.0 → v1.35.0"]);
+    const data = dialog.getByRole("region", { name: "残っているデータ" });
+    expect(data.textContent).toContain("etcd のデータは消さずに、そのまま使います。");
+    expect(within(data).getByRole("alert").textContent).toContain("それより古い v1.35.0 で開きます");
+    expect(data.textContent).toContain("記録していないデータもあります");
+    expect(previewStart).toHaveBeenCalledTimes(1);
+    expect(previewStart.mock.calls[0]?.[0].plan?.pins.kubernetes?.ref).toBe("v1.35.0");
+    expect(startCluster).not.toHaveBeenCalled();
+  });
+
+  it("can start even when it cannot tell what happens", async () => {
+    const startCluster = vi.fn(() => ({}));
+    open({
+      startCluster,
+      previewStart: () => {
+        throw new ConnectError("no status", Code.Internal);
+      },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "クラスタを起動" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "起動の前の確認" }));
+    expect((await dialog.findByRole("alert")).textContent).toContain("no status");
+    fireEvent.click(dialog.getByRole("button", { name: "この内容で起動" }));
+    await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
   });
 
   it("shows the component that was started from its own version, and keeps the version of the others", async () => {
@@ -514,7 +599,7 @@ describe("OverviewPage cluster controls", () => {
     await screen.findByDisplayValue("v1.36.0");
     expect((await screen.findByLabelText("kube-apiserver だけのバージョン")).textContent).toBe("v1.35.0");
     expect(screen.queryByLabelText("kube-scheduler だけのバージョン")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "クラスタを起動" }));
+    await startFromConfirm();
     await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
     const sent = startCluster.mock.calls[0]?.[0];
     expect(sent?.pins.kubernetes?.ref).toBe("v1.36.0");
@@ -559,14 +644,14 @@ describe("OverviewPage cluster controls", () => {
     open({ startCluster });
     const button = await screen.findByRole("button", { name: "クラスタを起動" });
     const enabled = () => vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(button);
+    await startFromConfirm();
     await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
     await enabled();
     fireEvent.click(screen.getByRole("checkbox", { name: "起動を最初から記録する" }));
     startCluster.mockImplementation(() => {
       throw new ConnectError("trace t1 is being recorded", Code.AlreadyExists);
     });
-    fireEvent.click(button);
+    await startFromConfirm();
     expect((await screen.findByRole("alert")).textContent).toContain("別のトレースを記録しています");
     expect(startCluster.mock.calls.map(([req]) => req.record)).toEqual([false, true]);
   });
