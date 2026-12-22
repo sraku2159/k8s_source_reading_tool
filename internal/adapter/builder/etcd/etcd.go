@@ -38,12 +38,21 @@ const shortSHALen = 7
 // 定義（etcd.yaml）から選んで引数で渡す。`go build -C`（Go 1.20 から）ではなく cd で移るので、Go 1.16 を求める etcd 3.5.4 でも
 // ビルドできる。
 //
-// 引数は、$1 がバイナリの絶対パス、$2 がサーバの main パッケージのディレクトリ、そのあとが go build に足す引数
-// （-ldflags=-X=<変数>=<コミット> と -overlay=<パス>）。
+// 引数は、$1 がバイナリの絶対パス、$2 がサーバの main パッケージのディレクトリ、$3 が go.mod のコピーの絶対パス（コピーしないなら空）、
+// そのあとが go build に足す引数（-mod=vendor、-ldflags=-X=<変数>=<コミット>、-overlay=<パス>）。$3 があれば、go.mod と go.sum を
+// コピーし、go がソースの go.sum でなくコピーに書き足すようにする（-modfile。go.sum のコピーは拡張子を .sum に変えた名前になる）。
 const buildScript = `set -eu
 out=$1
-cd "$2"
-shift 2
+dir=$2
+modfile=$3
+shift 3
+cd "$dir"
+if [ -n "$modfile" ]; then
+  mkdir -p "$(dirname "$modfile")"
+  cp go.mod "$modfile"
+  cp go.sum "${modfile%.mod}.sum"
+  set -- -mod=mod "-modfile=$modfile" "$@"
+fi
 exec go build "-gcflags=all=-N -l" "$@" -o "$out" .
 `
 
@@ -60,9 +69,10 @@ const scriptName = "kaidoku-etcd-build"
 //
 // 計画のコマンドは次の形で、src.Dir で実行する。
 //
-//	mise exec go@<バージョン> -- sh -c <buildScript> kaidoku-etcd-build <Binary> <ディレクトリ> [-ldflags=-X=<GitSHA>=<コミットの先頭7文字>] [-overlay=<パス>]
+//	mise exec go@<バージョン> -- sh -c <buildScript> kaidoku-etcd-build <Binary> <ディレクトリ> <go.mod のコピーか空> [-mod=vendor] [-ldflags=-X=<GitSHA>=<コミットの先頭7文字>] [-overlay=<パス>]
 //
-// buildScript は、そのディレクトリで `go build -gcflags=all=-N -l [-ldflags=...] [-overlay=<パス>] -o <Binary> .` を動かす。
+// buildScript は、そのディレクトリで `go build -gcflags=all=-N -l [-mod=...] [-modfile=...] [-ldflags=...] [-overlay=<パス>] -o <Binary> .`
+// を動かす。依存の読み方（-mod と -modfile）は、定義の Layout.Modules とビルドに使う Go で決める（Layout.moduleArgs）。
 // どの形にも合わない etcd（3.3 以前）では、buildScript の代わりに、理由を出して終了コード 2 で終える unsupportedScript を動かす。
 // 環境変数に CGO_ENABLED=0 と GOCACHE を足す。-ldflags に -s、-w は付けない（記号表とデバッグ情報を残す）。
 // バイナリは <src.Dir>/_kaidoku/bin/etcd、ビルドのキャッシュ（GOCACHE）は <src.Dir>/_kaidoku/go-build にする。
@@ -101,6 +111,9 @@ func (b Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, 
 	if err != nil {
 		return domain.BuildPlan{}, fmt.Errorf("etcd builder: %w", err)
 	}
+	if overlay != "" && domain.CompareGoVersions(src.GoVersion, overlayGo) < 0 {
+		return domain.BuildPlan{}, fmt.Errorf("etcd builder: edited sources cannot be built with Go %s (go build takes -overlay from Go %s); build without the edit: %w", src.GoVersion, overlayGo, domain.ErrInvalidArgument)
+	}
 	if target != Target {
 		return domain.BuildPlan{}, fmt.Errorf("etcd builder: target %q (only %q can be built): %w", target, Target, domain.ErrInvalidArgument)
 	}
@@ -116,8 +129,11 @@ func (b Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, 
 		args = append(args, unsupportedScript, scriptName,
 			fmt.Sprintf("etcd builder: %s in %s: etcd 3.3 and older (GOPATH layout) cannot be built yet", sourcefacts.Reason(sel), src.Dir))
 	} else {
-		args = append(args, buildScript, scriptName, binary)
-		args = append(args, sel.Chosen.Value.buildArgs(src.Resolved.Commit, overlay)...)
+		layout := sel.Chosen.Value
+		modfile, flags := layout.moduleArgs(src.GoVersion, filepath.Join(out, "build.mod"))
+		args = append(args, buildScript, scriptName, binary, "./"+layout.Dir, modfile)
+		args = append(args, flags...)
+		args = append(args, layout.buildFlags(src.Resolved.Commit, overlay)...)
 	}
 	return domain.BuildPlan{
 		Source: src,
@@ -131,9 +147,32 @@ func (b Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, 
 	}, nil
 }
 
-// buildArgs は、buildScript の2つ目からの引数を返す。commit と overlay（-overlay=<パス>）は、空なら渡さない。
-func (l Layout) buildArgs(commit, overlay string) []string {
-	args := []string{"./" + l.Dir}
+// overlayGo は、go build が -overlay を受け取るようになった Go のバージョン（https://go.dev/doc/go1.16#overlay-flag）。
+const overlayGo = "1.16"
+
+// modfileGo は、go build が -modfile を受け取り、vendor/ を go.mod と突き合わせるようになった Go のバージョン
+// （https://go.dev/doc/go1.14#go-flags 、https://go.dev/doc/go1.14#vendor）。
+const modfileGo = "1.14"
+
+// moduleArgs は、依存の読み方を、go.mod のコピーの場所（コピーしないなら空）と、go build に足す引数で返す。copied はコピーを置くパス。
+func (l Layout) moduleArgs(goVersion, copied string) (modfile string, flags []string) {
+	switch {
+	case l.Modules == ModulesDefault:
+		return "", nil
+	case domain.CompareGoVersions(goVersion, modfileGo) < 0:
+		// Go 1.13 までは vendor/ を go.mod と突き合わせないので、上流が入れた依存をそのまま使える。
+		return "", []string{"-mod=vendor"}
+	case l.Modules == ModulesUnlistedVendor:
+		return copied, nil
+	default:
+		return "", nil
+	}
+}
+
+// buildFlags は、go build に足す、version の表示に使うコミットと、書き換えの引数を返す。commit と overlay（-overlay=<パス>）は、
+// 空なら渡さない。
+func (l Layout) buildFlags(commit, overlay string) []string {
+	var args []string
 	if sha := commit[:min(len(commit), shortSHALen)]; sha != "" {
 		args = append(args, "-ldflags=-X="+l.GitSHAVariable+"="+sha)
 	}

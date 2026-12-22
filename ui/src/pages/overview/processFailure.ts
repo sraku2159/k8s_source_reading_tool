@@ -18,8 +18,7 @@ export function describeFailure({ exitCode, reason }: Pick<ProcessFailure, "exit
     return {
       heading:
         exitCode === signaled ? "プロセスがシグナルで終わりました" : `プロセスが終了コード ${exitCode} で終わりました`,
-      detail:
-        "このツールが止めたのではなく、コンポーネントのプロセスが終わりました。原因は最後のログで確かめられます。",
+      detail: "このツールが止めたのではなく、コンポーネントのプロセスが終わりました。原因は下のログで確かめられます。",
     };
   }
   if (reason !== "") {
@@ -85,7 +84,7 @@ export function describeKind(name: string, kind: FailureKind): { label: string; 
     case "undetermined":
       return {
         label: "失敗の種類を1つに決められません",
-        note: `このツールが、このバージョンの準備ができたかの確かめ方に対応していないことも、${name} が準備を終えられなかったこともあります。最後のログで確かめられます。`,
+        note: `このツールが、このバージョンの準備ができたかの確かめ方に対応していないことも、${name} が準備を終えられなかったこともあります。下のログで確かめられます。`,
       };
     case "unknown":
       return { label: "失敗の種類は分かりません", note: "判断に使う終了コードと理由が残っていません。" };

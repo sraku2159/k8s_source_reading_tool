@@ -1,11 +1,12 @@
-// Package discovery は、port.FactSource の、動いているクラスタの kube-apiserver に、使える API のグループとバージョンを
-// discovery で聞く実装。どのコンポーネントについて聞いても、同じクラスタの答えになる。
+// Package discovery は、port.FactSource の、動いているクラスタの kube-apiserver に、使える API のグループとバージョン（discovery）と、
+// 返せる OpenAPI の文書の形を聞く実装。どのコンポーネントについて聞いても、同じクラスタの答えになる。
 package discovery
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -42,9 +43,11 @@ func New(cfg Config) (Source, error) {
 }
 
 // Kinds は port.FactSource を満たす。
-func (s Source) Kinds() []domain.FactKind { return []domain.FactKind{domain.FactAPI} }
+func (s Source) Kinds() []domain.FactKind {
+	return []domain.FactKind{domain.FactAPI, domain.FactOpenAPI}
+}
 
-// Facts は port.FactSource を満たす。グループとバージョンごとに1回ずつ聞く。404 は「なかった」、ほかの誤りの答え
+// Facts は port.FactSource を満たす。事実ごとに1回ずつ聞く。404 は「なかった」、ほかのエラーの答え
 // （応答しない拡張 API サーバーの 503 など）は、その事実だけを「分からなかった」にする。途中でつながらなくなったら、
 // 残りは聞かずに「分からなかった」にする。
 func (s Source) Facts(ctx context.Context, _ domain.FactTarget, keys []domain.FactKey) (domain.Facts, error) {
@@ -61,32 +64,53 @@ func (s Source) Facts(ctx context.Context, _ domain.FactTarget, keys []domain.Fa
 	var out domain.Facts
 	answered := false // kube-apiserver が1回でも答えたか
 	for i, k := range keys {
-		_, groupVersion := k.Split()
-		path, err := discoveryPath(groupVersion)
+		ask, err := question(k)
 		if err != nil {
 			out.SetUnknown(k, err.Error())
 			continue
 		}
-		resources, err := resourcesAt(ctx, cl.Discovery.RESTClient(), path)
+		value, err := ask(ctx, cl.Discovery.RESTClient())
 		var status apierrors.APIStatus
 		switch {
 		case err == nil:
-			out.Set(k, strings.Join(resources, " "))
+			out.Set(k, value)
 		case apierrors.IsNotFound(err):
 			out.SetAbsent(k)
 		case errors.As(err, &status):
-			out.SetUnknown(k, fmt.Sprintf("discover %s: %v", groupVersion, err))
+			out.SetUnknown(k, fmt.Sprintf("ask for %s: %v", k, err))
 		case !answered:
-			return domain.Facts{}, fmt.Errorf("api facts: discover %s: %w", groupVersion, err)
+			return domain.Facts{}, fmt.Errorf("api facts: ask for %s: %w", k, err)
 		default:
 			for _, rest := range keys[i:] {
-				out.SetUnknown(rest, fmt.Sprintf("discover %s: %v", groupVersion, err))
+				out.SetUnknown(rest, fmt.Sprintf("ask for %s: %v", k, err))
 			}
 			return out, ctx.Err()
 		}
 		answered = true
 	}
 	return out, nil
+}
+
+// question は、事実 k の値を kube-apiserver に聞く関数を返す。k の名前の形が違えば error を返す。
+func question(k domain.FactKey) (func(context.Context, rest.Interface) (string, error), error) {
+	kind, subject := k.Split()
+	if kind == domain.FactOpenAPI {
+		if subject != "v2" && subject != "v3" {
+			return nil, fmt.Errorf("%q is not an OpenAPI version (v2 or v3)", subject)
+		}
+		return func(ctx context.Context, client rest.Interface) (string, error) {
+			// v2 の文書は数 MB あるので、中身を読まずに、あるかだけを聞く。
+			return "", client.Verb(http.MethodHead).MaxRetries(0).AbsPath("/openapi/" + subject).Do(ctx).Error()
+		}, nil
+	}
+	path, err := discoveryPath(subject)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, client rest.Interface) (string, error) {
+		resources, err := resourcesAt(ctx, client, path)
+		return strings.Join(resources, " "), err
+	}, nil
 }
 
 // versionName は、API のバージョンの名前（例: v1、v1beta1）。

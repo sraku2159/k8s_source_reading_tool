@@ -41,10 +41,10 @@ func TestPlanCommand(t *testing.T) {
 	}
 	binary := filepath.Join(dir, "_kaidoku", "bin", "etcd")
 	want := []string{"mise", "exec", "go@1.24.13", "--", "sh", "-c"}
-	if len(p.Command.Args) != len(want)+5 || !slices.Equal(p.Command.Args[:len(want)], want) {
-		t.Fatalf("args = %q, want %q followed by the script, its name, the binary, the directory and -ldflags", p.Command.Args, want)
+	if len(p.Command.Args) != len(want)+6 || !slices.Equal(p.Command.Args[:len(want)], want) {
+		t.Fatalf("args = %q, want %q followed by the script, its name, the binary, the directory, the go.mod copy and -ldflags", p.Command.Args, want)
 	}
-	wantRest := []string{binary, "./server", "-ldflags=-X=go.etcd.io/etcd/api/v3/version.GitSHA=" + commit[:7]}
+	wantRest := []string{binary, "./server", "", "-ldflags=-X=go.etcd.io/etcd/api/v3/version.GitSHA=" + commit[:7]}
 	if rest := p.Command.Args[len(want)+2:]; !slices.Equal(rest, wantRest) {
 		t.Errorf("script arguments = %q, want %q", rest, wantRest)
 	}

@@ -10,7 +10,23 @@ layouts:
       - {fact: "file:server/go.mod", op: present}
     dir: server
     gitShaVariable: go.etcd.io/etcd/api/v3/version.GitSHA
-  # etcd 3.4: リポジトリの直下の main。
+  # etcd 3.4.16 まで: リポジトリの直下の main。vendor/ があるのに、その一覧の vendor/modules.txt がない
+  # （https://github.com/etcd-io/etcd/tree/v3.4.13/vendor）。
+  - id: root-module-unlisted-vendor
+    conditions:
+      - {fact: "file:go.mod", op: present}
+      - {fact: "file:vendor", op: present}
+      - {fact: "file:vendor/modules.txt", op: absent}
+    gitShaVariable: go.etcd.io/etcd/version.GitSHA
+    modules: unlisted-vendor
+  # etcd 3.4.17 と 3.4.18: vendor/ と vendor/modules.txt がある（https://github.com/etcd-io/etcd/blob/v3.4.18/vendor/modules.txt）。
+  - id: root-module-listed-vendor
+    conditions:
+      - {fact: "file:go.mod", op: present}
+      - {fact: "file:vendor", op: present}
+    gitShaVariable: go.etcd.io/etcd/version.GitSHA
+    modules: listed-vendor
+  # etcd 3.4.19 から: リポジトリの直下の main。
   - id: root-module
     conditions:
       - {fact: "file:go.mod", op: present}

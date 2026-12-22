@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/kubernetes"
@@ -122,6 +123,42 @@ func TestPlanDebugVariables(t *testing.T) {
 			want := append([]string{"mise", "exec", "go@1.26.2", "--", "make", "WHAT=cmd/kube-apiserver"}, tt.want...)
 			if !reflect.DeepEqual(p.Command.Args, want) {
 				t.Errorf("args = %q, want %q", p.Command.Args, want)
+			}
+		})
+	}
+}
+
+// 取り出したソースには .git がないので、バイナリに入れるバージョンは環境変数で渡す。作業ツリーでは make が git から決める。
+func TestPlanVersionVariables(t *testing.T) {
+	const commit = "8f1e5bf0b9729a899b8df86249b56e2c74aebc55"
+	tests := []struct {
+		name     string
+		resolved domain.ResolvedSource
+		edited   bool
+		want     []string
+	}{
+		{"release tag", domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v1.36.8"}, Commit: commit}, false,
+			[]string{"KUBE_GIT_COMMIT=" + commit, "KUBE_GIT_TREE_STATE=clean", "KUBE_GIT_VERSION=v1.36.8"}},
+		{"release candidate", domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v1.37.0-rc.1"}, Commit: commit}, false,
+			[]string{"KUBE_GIT_COMMIT=" + commit, "KUBE_GIT_TREE_STATE=clean", "KUBE_GIT_VERSION=v1.37.0-rc.1"}},
+		{"branch", domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "release-1.36"}, Commit: commit}, false,
+			[]string{"KUBE_GIT_COMMIT=" + commit, "KUBE_GIT_TREE_STATE=clean"}},
+		{"edited source", domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v1.36.8"}, Commit: commit}, true,
+			[]string{"KUBE_GIT_COMMIT=" + commit, "KUBE_GIT_TREE_STATE=dirty", "KUBE_GIT_VERSION=v1.36.8", "GOFLAGS=-overlay=/edits/a.json"}},
+		{"working tree", domain.ResolvedSource{Commit: commit, WorkTree: "/src/kubernetes"}, false, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			src := domain.BuildSource{Resolved: tt.resolved, Dir: sourceDir(t, "v1.36.0"), GoVersion: "1.26.2"}
+			if tt.edited {
+				src.Edit, src.Overlay = "a", "/edits/a.json"
+			}
+			p, err := kubernetes.Builder{}.Plan(src, "cmd/kube-apiserver")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(p.Command.Env, tt.want) {
+				t.Errorf("env = %q, want %q", p.Command.Env, tt.want)
 			}
 		})
 	}

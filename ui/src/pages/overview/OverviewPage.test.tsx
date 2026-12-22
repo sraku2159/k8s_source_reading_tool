@@ -334,6 +334,22 @@ describe("OverviewPage diagram", () => {
     await vi.waitFor(() => expect(within(panel).queryByRole("alert")).toBeNull());
   });
 
+  it("shows the line that looks like the cause when a long usage hides it from the last lines", async () => {
+    open({
+      getStatus: () => ({ components: [{ component: "etcd", state: "failed", failure: { exitCode: 1 } }] }),
+      watchLogs: async function* (_, ctx) {
+        const usage = Array.from({ length: 300 }, (_, i) => ({ text: `      --flag-${i} string` }));
+        yield { lines: [{ text: "$ /bin/x --nope" }, { text: "Error: unknown flag: --nope" }, ...usage] };
+        await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve));
+      },
+    });
+    fireEvent.click(await screen.findByRole("link", { name: /^etcd/ }));
+    const panel = await screen.findByRole("dialog", { name: "etcd" });
+    const cause = await within(panel).findByRole("region", { name: "原因と見られる行" });
+    expect(cause.textContent).toContain("Error: unknown flag: --nope");
+    expect(within(panel).getByRole("region", { name: "最後のログ" }).textContent).not.toContain("unknown flag");
+  });
+
   it("marks the component whose flags the tool changed, and shows what it changed with the kind of the failure", async () => {
     open({
       getStatus: () => ({
@@ -463,6 +479,55 @@ describe("OverviewPage cluster controls", () => {
     await startFromConfirm();
     await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
     expect(startCluster.mock.calls[0]?.[0].pins).toEqual({});
+  });
+
+  it("waits for the last started version, so that an empty input does not turn into it", async () => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    open({
+      listSources: async () => {
+        await answered;
+        return {
+          defaults: { kubernetes: { ref: "v1.36.0" } },
+          sources: [
+            {
+              component: "kube-apiserver",
+              source: { name: "kubernetes", build: { resolved: { spec: { ref: "v1.20.15" } } } },
+            },
+          ],
+        };
+      },
+    });
+    const input = await screen.findByRole<HTMLInputElement>("textbox", { name: "Kubernetes のバージョン" });
+    const planned = screen.getByLabelText("起動するバージョン");
+    const start = screen.getByRole<HTMLButtonElement>("button", { name: "クラスタを起動" });
+    const scheduler = await screen.findByLabelText<HTMLInputElement>("kube-scheduler のバージョン");
+    expect([input.disabled, start.disabled, scheduler.disabled]).toEqual([true, true, true]);
+    expect(planned.textContent).toContain("読み込んでいます");
+    await act(async () => {
+      answer();
+      await answered;
+    });
+    await screen.findByDisplayValue("v1.20.15");
+    expect([input.disabled, start.disabled, scheduler.disabled]).toEqual([false, false, false]);
+    expect(planned.textContent).toBe("v1.20.15（最後に起動したバージョン）で起動します。");
+    fireEvent.change(input, { target: { value: "" } });
+    expect(planned.textContent).toBe("入力が空なので、デフォルトの v1.36.0 で起動します。");
+  });
+
+  it("can still start when the last started version cannot be read", async () => {
+    const startCluster = vi.fn(() => ({}));
+    open({
+      startCluster,
+      listSources: () => {
+        throw new ConnectError("no sources", Code.Internal);
+      },
+    });
+    expect((await screen.findByRole("alert", { name: "最後に起動したバージョン" })).textContent).toContain(
+      "no sources",
+    );
+    await startFromConfirm();
+    await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
   });
 
   it("starts one component from its own version, and lines all of them up again", async () => {
