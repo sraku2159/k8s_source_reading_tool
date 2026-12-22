@@ -1,7 +1,8 @@
 import { create } from "@bufbuild/protobuf";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { HeaderSchema } from "../../gen/trace/v1/trace_pb";
+import { HeaderSchema, ResultSchema } from "../../gen/trace/v1/trace_pb";
+import { MemoryRouter } from "react-router";
 import { UiProvider } from "../../ui/UiProvider";
 import { UnplacedProbesNote } from "./UnplacedProbesNote";
 
@@ -38,5 +39,32 @@ describe("UnplacedProbesNote", () => {
     expect(note.textContent).toContain(
       "scheduler-schedule-one（pkg.scheduleOne の入口）: 今のビルドのソースに、この関数がありません。",
     );
+    expect(screen.queryByRole("link")).toBeNull(); // ソースにない関数は、定義を直しても観測できるとは限らない
+  });
+
+  it("トレーサーが外した定義は、理由と、直すページへのリンクを出す", () => {
+    const result = create(ResultSchema, {
+      unplaced: {
+        "kube-scheduler": {
+          probes: [
+            { id: "my-bind", function: "pkg.bind", point: "entry", reason: "rejected", detail: "no variable pdo" },
+          ],
+        },
+      },
+    });
+    render(
+      <UiProvider>
+        <MemoryRouter>
+          <UnplacedProbesNote header={create(HeaderSchema)} result={result} />
+        </MemoryRouter>
+      </UiProvider>,
+    );
+    const note = screen.getByRole("alert", { name: "観測しなかった定義" });
+    expect(note.textContent).toContain("残りの定義で記録しました。");
+    expect(note.textContent).toContain(
+      "my-bind（pkg.bind の入口）: トレーサーがこの定義を観測できないので外しました。理由: no variable pdo",
+    );
+    const link = screen.getByRole("link", { name: "kube-scheduler の観測する箇所" });
+    expect(link.getAttribute("href")).toBe("/components/kube-scheduler/probes");
   });
 });

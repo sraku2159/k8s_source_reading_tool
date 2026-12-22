@@ -21,6 +21,7 @@ import (
 	tracer "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/testtarget"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -67,7 +68,7 @@ func coexist(t *testing.T, b testtarget.Build, how uprobe.Method, place, order s
 		if err != nil {
 			t.Fatalf("attach eBPF: %v", err)
 		}
-		if err := s.SetProbes(ctx, []domain.Probe{probe(), line, returnProbe()}); err != nil {
+		if err := contract.SetProbes(ctx, s, []domain.Probe{probe(), line, returnProbe()}); err != nil {
 			t.Fatalf("set probes: %v", err)
 		}
 		ts = s
@@ -154,10 +155,10 @@ func coexist(t *testing.T, b testtarget.Build, how uprobe.Method, place, order s
 			t.Fatalf("unexpected event after the lost line probe: %+v", e)
 		case <-time.After(time.Second):
 		}
-		if err := ts.SetProbes(ctx, nil); err != nil {
+		if err := contract.SetProbes(ctx, ts, nil); err != nil {
 			t.Fatal(err)
 		}
-		if err := ts.SetProbes(ctx, []domain.Probe{probe(), line, returnProbe()}); err != nil {
+		if err := contract.SetProbes(ctx, ts, []domain.Probe{probe(), line, returnProbe()}); err != nil {
 			t.Fatal(err)
 		}
 	}

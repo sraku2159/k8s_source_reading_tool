@@ -1,4 +1,4 @@
-import type { Header, MissingValue, UnplacedProbe } from "../../gen/trace/v1/trace_pb";
+import type { Header, MissingValue, Result, UnplacedProbe } from "../../gen/trace/v1/trace_pb";
 import { absentGoroutineField } from "../features/features";
 import { unplacedReasonFromName, unplacedReasonSentence } from "../probes/probes";
 
@@ -6,6 +6,8 @@ import { unplacedReasonFromName, unplacedReasonSentence } from "../probes/probes
 export interface UnplacedGroup {
   component: string;
   items: UnplacedItem[];
+  /** トレーサーが外した定義があるか。式や位置の誤りなので、定義を直せば次の記録から観測できる。 */
+  fixable: boolean;
 }
 
 /** 置けなかった1つの定義の、ID・観測するはずだった位置・理由の文。 */
@@ -15,21 +17,35 @@ export interface UnplacedItem {
   reason: string;
 }
 
+/** トレーサーが定義を外したことを表す理由（domain.UnplacedRejected）。 */
+const rejectedReason = "rejected";
+
 /**
- * トレースの見出しの置けなかった定義（#786）を、コンポーネントの名前の順に並べる。置けなかった定義がなければ空を返す。
+ * 観測しなかった定義（#786）を、コンポーネントの名前の順に並べる。記録を始めたときのもの（見出し）に、そのあとに取り付けたか
+ * 定義を替えたときのもの（結果）を足す。同じ ID の定義が両方にあれば、あとのものだけを出す。なければ空を返す。
  */
-export function unplacedGroups(header: Header | undefined): UnplacedGroup[] {
-  return Object.entries(header?.unplaced ?? {})
-    .filter(([, group]) => group.probes.length > 0)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([component, group]) => ({ component, items: group.probes.map(unplacedItem) }));
+export function unplacedGroups(header: Header | undefined, result?: Result): UnplacedGroup[] {
+  const atStart = header?.unplaced ?? {};
+  const later = result?.unplaced ?? {};
+  return [...new Set([...Object.keys(atStart), ...Object.keys(later)])]
+    .sort((a, b) => a.localeCompare(b))
+    .map((component) => {
+      const after = later[component]?.probes ?? [];
+      const before = (atStart[component]?.probes ?? []).filter((p) => !after.some((q) => q.id === p.id));
+      const probes = [...before, ...after];
+      return { component, items: probes.map(unplacedItem), fixable: probes.some((p) => p.reason === rejectedReason) };
+    })
+    .filter((group) => group.items.length > 0);
 }
 
 function unplacedItem(p: UnplacedProbe): UnplacedItem {
   return {
     id: p.id,
     where: where(p),
-    reason: unplacedReasonSentence(unplacedReasonFromName(p.reason), p.file, p.lines, p.variables),
+    reason:
+      p.reason === rejectedReason
+        ? `トレーサーがこの定義を観測できないので外しました。理由: ${p.detail}`
+        : unplacedReasonSentence(unplacedReasonFromName(p.reason), p.file, p.lines, p.variables),
   };
 }
 

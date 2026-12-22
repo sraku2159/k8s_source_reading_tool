@@ -4,11 +4,13 @@ package ebpf
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/testtarget"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -100,5 +102,40 @@ func TestInlinedEntryTargetsReadOnlyArguments(t *testing.T) {
 	}
 	if inlined == 0 {
 		t.Fatal("main.label must be inlined somewhere in the optimized build")
+	}
+}
+
+// 決められない定義と、同じ番地に付けられる数を超えた定義だけを外し、残りを置く。
+func TestPlanAllSkipsOnlyTheRejected(t *testing.T) {
+	bin := openTarget(t, testtarget.Build{})
+	s := &session{process: domain.Process{Component: "target"}, bin: bin}
+	var probes []domain.Probe
+	add := func(id domain.ProbeID, change func(*domain.Probe)) {
+		p := domain.Probe{ID: id, Component: "target", Function: "main.handle"}
+		if change != nil {
+			change(&p)
+		}
+		probes = append(probes, p)
+	}
+	add("bad-expr", func(p *domain.Probe) { p.Extract = []domain.Extraction{{Name: "v", Expr: "noSuchVariable"}} })
+	add("no-function", func(p *domain.Probe) { p.Function = "main.noSuchFunction" })
+	add("other-component", func(p *domain.Probe) { p.Component = "other"; p.Function = "main.noSuchFunction" })
+	for i := range uprobe.MaxPerAddress + 1 {
+		add(domain.ProbeID(fmt.Sprintf("same-%d", i)), nil)
+	}
+	plan, rejected := s.planAll(probes)
+	var got []domain.ProbeID
+	for _, r := range rejected {
+		if r.Reason == "" {
+			t.Errorf("%q was rejected without a reason", r.ID)
+		}
+		got = append(got, r.ID)
+	}
+	want := []domain.ProbeID{"bad-expr", "no-function", domain.ProbeID(fmt.Sprintf("same-%d", uprobe.MaxPerAddress))}
+	if !slices.Equal(got, want) {
+		t.Errorf("rejected %v, want %v", got, want)
+	}
+	if len(plan) != uprobe.MaxPerAddress {
+		t.Errorf("planned %d sites, want %d", len(plan), uprobe.MaxPerAddress)
 	}
 }

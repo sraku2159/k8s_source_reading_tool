@@ -75,8 +75,10 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 // op は、止めてから行う観測する箇所の置き換え。run が apply して err を書いてから done を閉じる。
 type op struct {
 	probes []domain.Probe
-	err    error
-	done   chan struct{}
+	// rejected は、apply が外した定義。done が閉じたあとに読む。
+	rejected []domain.RejectedProbe
+	err      error
+	done     chan struct{}
 }
 
 // session は port.TraceSession を満たす。
@@ -115,29 +117,20 @@ type placed struct {
 }
 
 // SetProbes は port.TraceSession を満たす。ほかのコンポーネントの観測する箇所は無視する。
-// 途中で失敗したときは、観測する箇所を空にしてエラーを返す。ctx が先に終わったとき、run が受け取る前なら
+// 定義のせいではない失敗のときは、観測する箇所を空にしてエラーを返す。ctx が先に終わったとき、run が受け取る前なら
 // 置き換えを取り下げ、受け取ったあとなら置き換えはそのまま行われる。
-func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) error {
+func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) ([]domain.RejectedProbe, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.detached {
-		return fmt.Errorf("delve: session is detached: %w", domain.ErrNotReady)
-	}
-	for _, p := range probes {
-		if err := p.ValidatePoint(); err != nil {
-			return fmt.Errorf("delve: %w", err)
-		}
-		// 式は Delve にそのまま渡すので、文法の外の式（関数の呼び出しなど）を Delve に評価させない。
-		if err := p.ValidateExprs(); err != nil {
-			return fmt.Errorf("delve: %w", err)
-		}
+		return nil, fmt.Errorf("delve: session is detached: %w", domain.ErrNotReady)
 	}
 	o := &op{probes: slices.Clone(probes), done: make(chan struct{})}
 	s.ops <- o // mu で1つずつにしていて、残った op は下で取り下げるので、空いている
 	err := s.srv.haltUntil(ctx, nil, o.done, s.done)
 	select {
 	case <-o.done:
-		return o.err
+		return o.rejected, o.err
 	default:
 	}
 	select {
@@ -145,9 +138,9 @@ func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) error {
 	default:
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return s.ended()
+	return nil, s.ended()
 }
 
 // ended は、run が終わったあとの操作に返すエラー。done が閉じたあとに呼ぶ。
@@ -196,7 +189,7 @@ func (s *session) run() {
 			case <-s.stop:
 				return
 			case o := <-s.ops:
-				o.err = s.apply(o.probes)
+				o.rejected, o.err = s.apply(o.probes)
 				close(o.done)
 			default:
 				drained = true
@@ -228,34 +221,57 @@ func (s *session) run() {
 	}
 }
 
-// apply は、tracepoint をすべて外してから probes の tracepoint を置く。
-func (s *session) apply(probes []domain.Probe) error {
+// apply は、tracepoint をすべて外してから probes の tracepoint を置く。定義のせいで置けない（domain.ErrInvalidArgument）ものは
+// 外して返す。
+func (s *session) apply(probes []domain.Probe) ([]domain.RejectedProbe, error) {
+	if err := s.clear(func(placed) bool { return true }); err != nil {
+		return nil, err
+	}
+	var rejected []domain.RejectedProbe
+	for _, p := range probes {
+		if p.Component != s.process.Component {
+			continue
+		}
+		err := s.place(p)
+		if errors.Is(err, domain.ErrInvalidArgument) {
+			rejected = append(rejected, domain.RejectedProbe{ID: p.ID, Reason: err.Error()})
+			// 戻りの一部だけなど、途中まで置いた分を残さない。
+			err = s.clear(func(pl placed) bool { return pl.probe.ID == p.ID })
+		}
+		if err != nil {
+			_ = s.clear(func(placed) bool { return true })
+			return nil, err
+		}
+	}
+	return rejected, nil
+}
+
+// clear は、置いた tracepoint のうち match が真を返すものを外す。失敗しても最後まで外し、最初の誤りを返す。
+func (s *session) clear(match func(placed) bool) error {
 	var firstErr error
-	for id := range s.probes {
+	for id, pl := range s.probes {
+		if !match(pl) {
+			continue
+		}
 		if _, err := s.srv.client.ClearBreakpoint(id); err != nil && firstErr == nil {
 			firstErr = fmt.Errorf("delve: clear tracepoint %d: %w", id, err)
 		}
 		delete(s.probes, id)
 	}
-	if firstErr != nil {
-		return firstErr
-	}
-	for _, p := range probes {
-		if p.Component != s.process.Component {
-			continue
-		}
-		if err := s.place(p); err != nil {
-			_ = s.apply(nil)
-			return err
-		}
-	}
-	return nil
+	return firstErr
 }
 
 // place は p の tracepoint を置く。入口は関数の名前で、行はファイルと行で置く。戻りは関数の戻りの番地ごとに
 // TraceReturn のブレークポイントを置く（dlv の trace コマンドと同じ置き方）。観測できない位置は
 // domain.ErrInvalidArgument を包んだ誤りにする（port.TraceSession.SetProbes）。
 func (s *session) place(p domain.Probe) error {
+	if err := p.ValidatePoint(); err != nil {
+		return fmt.Errorf("delve: %w", err)
+	}
+	// 式は Delve にそのまま渡すので、文法の外の式（関数の呼び出しなど）を Delve に評価させない。
+	if err := p.ValidateExprs(); err != nil {
+		return fmt.Errorf("delve: %w", err)
+	}
 	req := breakpointRequest(p)
 	switch p.Point() {
 	case domain.ProbeLine:

@@ -166,7 +166,7 @@ function OpenNotice({ opened, onDiscardAndOpen }: { opened: OpenedGoal; onDiscar
       {opened.probesNotApplied !== "" ? (
         <Alert color="warning" aria-label="記録中のトレースに反映できなかった観測する箇所">
           <Text size="sm">
-            観測する箇所をこのゴールのものに替えましたが、記録中のトレースには反映できませんでした。次に記録を始めるときから使います。
+            観測する箇所をこのゴールのものに替えましたが、記録中のトレースに反映できなかったものがあります。定義の誤りなら、直すまで観測しません。それ以外なら、次に記録を始めるときから使います。
           </Text>
           <Text size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>
             {opened.probesNotApplied}

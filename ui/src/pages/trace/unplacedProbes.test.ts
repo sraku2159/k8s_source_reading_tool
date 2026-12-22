@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { HeaderSchema } from "../../gen/trace/v1/trace_pb";
+import { HeaderSchema, ResultSchema } from "../../gen/trace/v1/trace_pb";
 import { unplacedGroups } from "./unplacedProbes";
 
 describe("unplacedGroups", () => {
@@ -42,6 +42,7 @@ describe("unplacedGroups", () => {
     expect(unplacedGroups(header)).toEqual([
       {
         component: "kube-controller-manager",
+        fixable: false,
         items: [
           {
             id: "kcm-workqueue-push",
@@ -58,6 +59,7 @@ describe("unplacedGroups", () => {
       },
       {
         component: "kube-scheduler",
+        fixable: false,
         items: [
           {
             id: "scheduler-assume",
@@ -68,6 +70,20 @@ describe("unplacedGroups", () => {
         ],
       },
     ]);
+  });
+
+  it("記録を始めたあとに外したものを足し、同じ定義はあとの理由だけを出す", () => {
+    const entry = (id: string, detail: string) => ({ id, function: "f", point: "entry", reason: "rejected", detail });
+    const header = create(HeaderSchema, { unplaced: { etcd: { probes: [entry("a", "first"), entry("b", "first")] } } });
+    const result = create(ResultSchema, {
+      unplaced: { etcd: { probes: [entry("b", "second")] }, "kube-scheduler": { probes: [entry("c", "third")] } },
+    });
+    const groups = unplacedGroups(header, result);
+    expect(groups.map((g) => [g.component, g.fixable, g.items.map((i) => i.id)])).toEqual([
+      ["etcd", true, ["a", "b"]],
+      ["kube-scheduler", true, ["c"]],
+    ]);
+    expect(groups[0]?.items[1]?.reason).toBe("トレーサーがこの定義を観測できないので外しました。理由: second");
   });
 
   it("知らない理由は、ソースを読めなかったこととして出す", () => {

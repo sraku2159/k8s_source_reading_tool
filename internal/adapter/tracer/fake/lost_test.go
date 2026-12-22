@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -17,7 +18,7 @@ func TestDetachKeepsEarlierLost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetProbes(ctx, []domain.Probe{{ID: "p", Component: "c", Function: "f"}}); err != nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{{ID: "p", Component: "c", Function: "f"}}); err != nil {
 		t.Fatal(err)
 	}
 	const buffer = 4096

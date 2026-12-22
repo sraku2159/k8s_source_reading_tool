@@ -103,6 +103,7 @@ func unplacedToProto(m map[domain.ComponentName][]domain.UnplacedProbe) map[stri
 				Reason:    string(u.Reason),
 				Lines:     commonproto.Map(u.Lines, func(n int) int64 { return int64(n) }),
 				Variables: slices.Clone(u.Variables),
+				Detail:    u.Detail,
 			})
 		}
 		return string(name), out
@@ -124,6 +125,7 @@ func unplacedFromProto(m map[string]*tracev1.UnplacedProbes) map[domain.Componen
 				Reason:    domain.UnplacedReason(p.GetReason()),
 				Lines:     commonproto.Map(p.GetLines(), func(n int64) int { return int(n) }),
 				Variables: slices.Clone(p.GetVariables()),
+				Detail:    p.GetDetail(),
 			})
 		}
 		return domain.ComponentName(name), out
@@ -481,6 +483,7 @@ func ResultToProto(r domain.TraceResult) *tracev1.Result {
 		CaptureSkips: commonproto.Map(r.CaptureSkips, CaptureSkipMarkToProto),
 		Overhead:     overhead,
 		StartError:   r.StartError,
+		Unplaced:     unplacedToProto(r.Unplaced),
 		FinishedAt:   commonproto.TimeToProto(r.FinishedAt),
 	}
 }
@@ -510,6 +513,7 @@ func ResultFromProto(p *tracev1.Result) domain.TraceResult {
 		CaptureSkips: commonproto.Map(p.GetCaptureSkips(), CaptureSkipMarkFromProto),
 		Overhead:     overhead,
 		StartError:   p.GetStartError(),
+		Unplaced:     unplacedFromProto(p.GetUnplaced()),
 		FinishedAt:   commonproto.TimeFromProto(p.GetFinishedAt()),
 	}
 }

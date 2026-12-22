@@ -224,13 +224,18 @@ func (c *Client) AttachTrace(ctx context.Context, p domain.Process) (agent.Trace
 }
 
 // SetProbes は agent.API を満たす。
-func (c *Client) SetProbes(ctx context.Context, id agent.TraceID, probes []domain.Probe) error {
+func (c *Client) SetProbes(ctx context.Context, id agent.TraceID, probes []domain.Probe) ([]domain.RejectedProbe, error) {
 	ps, err := probesToProto(probes)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	_, err = call(ctx, c.rpc.SetProbes, &agentv1.SetProbesRequest{TraceId: string(id), Probes: ps})
-	return err
+	res, err := call(ctx, c.rpc.SetProbes, &agentv1.SetProbesRequest{TraceId: string(id), Probes: ps})
+	if err != nil {
+		return nil, err
+	}
+	return commonproto.Map(res.GetRejected(), func(r *agentv1.RejectedProbe) domain.RejectedProbe {
+		return domain.RejectedProbe{ID: domain.ProbeID(r.GetId()), Reason: r.GetReason()}
+	}), nil
 }
 
 // TraceEvents は agent.API を満たす。

@@ -28,6 +28,7 @@ import (
 	"time"
 
 	tracer "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -83,7 +84,7 @@ func TestEventLoss(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetProbes(ctx, []domain.Probe{{ID: "handle", Component: "target", Function: "main.handle", Detail: detail}}); err != nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{{ID: "handle", Component: "target", Function: "main.handle", Detail: detail}}); err != nil {
 		t.Fatal(err)
 	}
 	if p := os.Getenv("KAIDOKU_LOSS_CPUPROFILE"); p != "" {

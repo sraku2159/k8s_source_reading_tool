@@ -55,7 +55,7 @@ type API interface {
 	// AttachTrace は p に追跡を取り付け、その ID を返す。
 	AttachTrace(ctx context.Context, p domain.Process) (TraceID, error)
 	// SetProbes は port.TraceSession.SetProbes。
-	SetProbes(ctx context.Context, id TraceID, probes []domain.Probe) error
+	SetProbes(ctx context.Context, id TraceID, probes []domain.Probe) ([]domain.RejectedProbe, error)
 	// TraceEvents は port.TraceSession.Events のチャネルを返す。チャネルは DetachTrace で閉じる。
 	// 通信の実装は、ctx が終わるか接続が切れたら自分の側のチャネルを閉じてよく、読み手はもう一度呼んで続きを読む。
 	// 読まなかったイベントは取り付けの中に残り、溜めきれない分は Tracer が Lost で知らせる。
@@ -442,10 +442,10 @@ func (a *Agent) AttachTrace(ctx context.Context, p domain.Process) (TraceID, err
 
 // SetProbes は API を満たす。置いた観測する箇所は、デバッガが命令を元に戻したあとに置き直すために覚えておく
 // （reprobe）。
-func (a *Agent) SetProbes(ctx context.Context, id TraceID, probes []domain.Probe) error {
+func (a *Agent) SetProbes(ctx context.Context, id TraceID, probes []domain.Probe) ([]domain.RejectedProbe, error) {
 	e, err := a.traces.get(id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	return e.setProbes(ctx, probes)
 }
@@ -615,14 +615,16 @@ type traceEntry struct {
 	probes []domain.Probe
 }
 
-func (e *traceEntry) setProbes(ctx context.Context, probes []domain.Probe) error {
+// setProbes は観測する箇所を置く。追跡の方式が断った定義は、置き直しても断られるので覚えない。
+func (e *traceEntry) setProbes(ctx context.Context, probes []domain.Probe) ([]domain.RejectedProbe, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if err := e.session.SetProbes(ctx, probes); err != nil {
-		return err
+	rejected, err := e.session.SetProbes(ctx, probes)
+	if err != nil {
+		return nil, err
 	}
-	e.probes = slices.Clone(probes)
-	return nil
+	e.probes, _ = domain.SplitRejected(probes, rejected)
+	return rejected, nil
 }
 
 // reprobe は、置いた観測する箇所をいったん外して置き直す。同じ箇所を置き直しても書き込み直さない実装があるので、
@@ -633,10 +635,19 @@ func (e *traceEntry) reprobe(ctx context.Context) error {
 	if len(e.probes) == 0 {
 		return nil
 	}
-	if err := e.session.SetProbes(ctx, nil); err != nil {
+	if _, err := e.session.SetProbes(ctx, nil); err != nil {
 		return err
 	}
-	return e.session.SetProbes(ctx, e.probes)
+	rejected, err := e.session.SetProbes(ctx, e.probes)
+	if err != nil {
+		return err
+	}
+	// 前は置けた定義なので、断られたら黙って欠けさせずに知らせる。
+	var errs []error
+	for _, r := range rejected {
+		errs = append(errs, fmt.Errorf("probe %q: %s", r.ID, r.Reason))
+	}
+	return errors.Join(errs...)
 }
 
 // debugEntry は、取り付けたデバッガ。

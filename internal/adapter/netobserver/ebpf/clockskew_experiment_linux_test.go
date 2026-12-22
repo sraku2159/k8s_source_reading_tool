@@ -30,6 +30,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/netobserver/ebpf"
 	tracer "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -71,7 +72,7 @@ func TestClockSkew(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = ts.Detach(ctx) }()
-	if err := ts.SetProbes(ctx, []domain.Probe{{ID: "mark", Component: "clockskew", Function: "main.mark", Detail: domain.DetailStep}}); err != nil {
+	if err := contract.SetProbes(ctx, ts, []domain.Probe{{ID: "mark", Component: "clockskew", Function: "main.mark", Detail: domain.DetailStep}}); err != nil {
 		t.Fatal(err)
 	}
 

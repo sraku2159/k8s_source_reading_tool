@@ -201,7 +201,10 @@ func (s *server) SetProbes(ctx context.Context, req *connect.Request[agentv1.Set
 	if err != nil {
 		return reply[agentv1.SetProbesResponse](nil, err)
 	}
-	return reply(&agentv1.SetProbesResponse{}, s.api.SetProbes(ctx, agent.TraceID(req.Msg.GetTraceId()), probes))
+	rejected, err := s.api.SetProbes(ctx, agent.TraceID(req.Msg.GetTraceId()), probes)
+	return reply(&agentv1.SetProbesResponse{Rejected: commonproto.Map(rejected, func(r domain.RejectedProbe) *agentv1.RejectedProbe {
+		return &agentv1.RejectedProbe{Id: string(r.ID), Reason: r.Reason}
+	})}, err)
 }
 
 func (s *server) TraceEvents(ctx context.Context, req *connect.Request[agentv1.TraceEventsRequest], stream *connect.ServerStream[agentv1.TraceEventsResponse]) error {

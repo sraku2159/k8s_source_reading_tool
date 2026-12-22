@@ -46,6 +46,41 @@ func (s *session) plan(p domain.Probe) ([]planned, error) {
 	return out, nil
 }
 
+// planAll は、probes のうち対象のコンポーネントの定義を付ける番地と読む手順を決める。決められない定義と、同じ番地に付けられる数を
+// 超える定義は、理由と一緒に外す。
+func (s *session) planAll(probes []domain.Probe) (plan []planned, rejected []domain.RejectedProbe) {
+	perAddr := map[uint64]int{}
+	for _, p := range probes {
+		if p.Component != s.process.Component {
+			continue
+		}
+		ps, err := s.plan(p)
+		if err == nil {
+			err = reserve(perAddr, p.ID, ps)
+		}
+		if err != nil {
+			rejected = append(rejected, domain.RejectedProbe{ID: p.ID, Reason: err.Error()})
+			continue
+		}
+		plan = append(plan, ps...)
+	}
+	return plan, rejected
+}
+
+// reserve は、番地ごとの観測の数 perAddr に ps の分を足す。uprobe.MaxPerAddress を超える番地があれば、何も足さずに誤りを返す。
+func reserve(perAddr map[uint64]int, id domain.ProbeID, ps []planned) error {
+	added := map[uint64]int{}
+	for _, x := range ps {
+		if added[x.addr]++; perAddr[x.addr]+added[x.addr] > uprobe.MaxPerAddress {
+			return fmt.Errorf("ebpf: probe %q: more than %d probes at %#x: %w", id, uprobe.MaxPerAddress, x.addr, domain.ErrInvalidArgument)
+		}
+	}
+	for addr, n := range added {
+		perAddr[addr] += n
+	}
+	return nil
+}
+
 // target は、1つの観測を付ける1つの番地と、そこで読める変数。
 type target struct {
 	addr    uint64
