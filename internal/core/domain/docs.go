@@ -43,26 +43,6 @@ func ParseKubeVersion(s string) (KubeVersion, error) {
 
 var kubeVersionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$`)
 
-// KubeBinaryVersionFile は、Kubernetes のソースで、ビルドしたバージョンの major と minor を書いたファイル。
-const KubeBinaryVersionFile = "staging/src/k8s.io/component-base/version/base.go"
-
-// ParseKubeBinaryVersion は、KubeBinaryVersionFile の中身から DefaultKubeBinaryVersion（例: "1.36"）を読む。
-// Kubernetes は 1.31 からこの定数を持つ（https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/component-base/version/base.go#L60-L63）。
-// 定数がないとき、値が "1.36" の形でないときは ErrNotFound を包んで返す。
-func ParseKubeBinaryVersion(baseGo []byte) (KubeVersion, error) {
-	m := kubeBinaryVersionPattern.FindSubmatch(baseGo)
-	if m == nil {
-		return KubeVersion{}, fmt.Errorf("%s has no DefaultKubeBinaryVersion: %w", KubeBinaryVersionFile, ErrNotFound)
-	}
-	v, err := ParseKubeVersion(string(m[1]))
-	if err != nil {
-		return KubeVersion{}, fmt.Errorf("%s: DefaultKubeBinaryVersion %q: %w", KubeBinaryVersionFile, m[1], ErrNotFound)
-	}
-	return v, nil
-}
-
-var kubeBinaryVersionPattern = regexp.MustCompile(`(?m)^\s*DefaultKubeBinaryVersion\s*=\s*"([^"]*)"`)
-
 // DocsBranches は、バージョン v の docs を探すブランチを、使う順に返す。リリースのブランチ（release-1.36）、リリース前の
 // ブランチ（dev-1.37）、最新（main）の順。
 func DocsBranches(v KubeVersion) []string {

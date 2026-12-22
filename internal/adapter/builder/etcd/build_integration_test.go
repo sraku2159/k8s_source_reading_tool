@@ -7,9 +7,12 @@
 //	KAIDOKU_ETCD_SOURCES='3.6.8=/path/to/etcd-v3.6.8,3.7.0=/path/to/etcd-v3.7.0' \
 //	  go test -tags integration -count=1 -v ./internal/adapter/builder/etcd/
 //
-// 各ディレクトリは、その版のタグをチェックアウトした etcd のリポジトリ。Go の版はその中の .go-version を読む。
-// mise がない環境では、KAIDOKU_ETCD_USE_GOTOOLCHAIN=1 を付けると、`mise exec go@<版> --` を
-// `env GOTOOLCHAIN=go<版>` に置き換えて実行する（同じ版の Go になる）。
+// 各ディレクトリは、そのバージョンのタグをチェックアウトした etcd のリポジトリ。Go のバージョンは domain.ReadGoVersion で
+// 読む（.go-version、なければ go.mod）。etcd 3.5 以降（server/ のモジュール）と 3.4（直下の main）のどちらも確かめる。
+// mise がない環境では、KAIDOKU_ETCD_USE_GOTOOLCHAIN=1 を付けると、`mise exec go@<バージョン> --` を
+// `env GOTOOLCHAIN=go<バージョン>` に置き換えて実行する（同じバージョンの Go になる。GOTOOLCHAIN が取ってこられるのは
+// Go 1.21 から）。KAIDOKU_ETCD_USE_GOTOOLCHAIN=local なら、手元の go でビルドし、Go のバージョンは確かめない
+// （Go 1.20 より前を求める etcd の形を確かめるとき）。
 package etcd_test
 
 import (
@@ -35,7 +38,22 @@ func TestBuildMatchesPlan(t *testing.T) {
 			t.Fatalf("bad KAIDOKU_ETCD_SOURCES item %q", item)
 		}
 		t.Run("v"+version, func(t *testing.T) {
-			goVersion := readGoVersion(t, dir)
+			goVersion, err := domain.ReadGoVersion(func(name string) ([]byte, error) {
+				return os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			toolchain := os.Getenv("KAIDOKU_ETCD_USE_GOTOOLCHAIN")
+			goEnv := "GOTOOLCHAIN=go" + goVersion
+			if toolchain == "local" {
+				goEnv = "GOTOOLCHAIN=local"
+			}
+			// etcd 3.5 からはサーバが server/ のモジュール（go.etcd.io/etcd/server/v3）、3.4 は直下の go.etcd.io/etcd。
+			server, gitSHA := "go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).", "go.etcd.io/etcd/api/v3/version.GitSHA"
+			if _, err := os.Stat(filepath.Join(dir, "server", "go.mod")); err != nil {
+				server, gitSHA = "go.etcd.io/etcd/etcdserver.(*EtcdServer).", "go.etcd.io/etcd/version.GitSHA"
+			}
 			commit := strings.TrimSpace(run(t, dir, nil, "git", "rev-parse", "HEAD"))
 			src := domain.BuildSource{Resolved: domain.ResolvedSource{Commit: commit}, Dir: dir, GoVersion: goVersion}
 			plan, err := etcd.Builder{}.Plan(src, etcd.Target)
@@ -43,9 +61,9 @@ func TestBuildMatchesPlan(t *testing.T) {
 				t.Fatal(err)
 			}
 			args := plan.Command.Args
-			if os.Getenv("KAIDOKU_ETCD_USE_GOTOOLCHAIN") != "" {
+			if toolchain != "" {
 				// ["mise" "exec" "go@V" "--" ...] を ["env" "GOTOOLCHAIN=goV" ...] にする。
-				args = append([]string{"env", "GOTOOLCHAIN=go" + goVersion}, args[4:]...)
+				args = append([]string{"env", goEnv}, args[4:]...)
 			}
 			_ = os.RemoveAll(filepath.Dir(plan.Binary))
 			run(t, plan.Command.Dir, plan.Command.Env, args...)
@@ -72,8 +90,7 @@ func TestBuildMatchesPlan(t *testing.T) {
 			for _, s := range syms {
 				names[s.Name] = true
 			}
-			const server = "go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer)."
-			// Txn は etcd のサーバのモジュールの関数。ルートの dummy.go のバイナリにはない。
+			// Txn は etcd のサーバの関数。etcd 3.5 以降のルートの dummy.go のバイナリにはない。
 			if !names[server+"Txn"] {
 				t.Errorf("the binary has no symbol %sTxn; is it the server module?", server)
 			}
@@ -82,14 +99,14 @@ func TestBuildMatchesPlan(t *testing.T) {
 			if !names[server+"raftRequest"] {
 				t.Errorf("the binary has no symbol %sraftRequest; was it built with inlining enabled?", server)
 			}
-			out := run(t, dir, []string{"GOTOOLCHAIN=go" + goVersion}, "go", "version", "-m", plan.Binary)
-			if !strings.Contains(out, "go"+goVersion) {
+			out := run(t, dir, []string{goEnv}, "go", "version", "-m", plan.Binary)
+			if toolchain != "local" && !strings.Contains(out, "go"+goVersion) {
 				t.Errorf("binary was not built with Go %s:\n%s", goVersion, out)
 			}
 			if !strings.Contains(out, `-gcflags="all=-N -l"`) {
 				t.Errorf("binary build info has no -N -l:\n%s", out)
 			}
-			if want := "-ldflags=-X=go.etcd.io/etcd/api/v3/version.GitSHA=" + commit[:7]; !strings.Contains(out, want+"\n") {
+			if want := "-ldflags=-X=" + gitSHA + "=" + commit[:7]; !strings.Contains(out, want+"\n") {
 				t.Errorf("build info has no %q:\n%s", want, out)
 			}
 			if strings.Contains(out, "-trimpath=true") {
@@ -97,15 +114,6 @@ func TestBuildMatchesPlan(t *testing.T) {
 			}
 		})
 	}
-}
-
-func readGoVersion(t *testing.T, dir string) string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(dir, ".go-version"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return strings.TrimSpace(string(b))
 }
 
 func run(t *testing.T, dir string, env []string, args ...string) string {

@@ -77,6 +77,10 @@ components:
       - "--proxy-client-key-file={{certs}}/auth-proxy.key"
     dependsOn: [etcd]
     readyUrl: https://127.0.0.1:6443/readyz
+    # /readyz は v1.16 から（https://github.com/kubernetes/kubernetes/blob/v1.16.0/staging/src/k8s.io/apiserver/pkg/server/healthz.go#L104）。
+    # v1.15 以前は /readyz がなく、匿名の問い合わせは認可で 403 になるので、/healthz を試す
+    # （https://github.com/kubernetes/kubernetes/blob/v1.15.0/plugin/pkg/auth/authorizer/rbac/bootstrappolicy/policy.go#L220-L222）。
+    readyFallbackUrls: [https://127.0.0.1:6443/healthz]
     certificates:
       - name: kube-apiserver
         commonName: kube-apiserver

@@ -18,7 +18,7 @@ func TestAnswerOf(t *testing.T) {
 		{http.StatusNoContent, readyYes},
 		{http.StatusNotFound, readyMissing},
 		{http.StatusServiceUnavailable, readyNo},
-		{http.StatusForbidden, readyNo},
+		{http.StatusForbidden, readyMissing},
 		{http.StatusInternalServerError, readyNo},
 	} {
 		if got := answerOf(tc.status); got != tc.want {
@@ -81,6 +81,31 @@ func TestReadinessFallsBackOn404(t *testing.T) {
 	}
 	if only(context.Background()) {
 		t.Error("got ready without a fallback URL, want not ready")
+	}
+}
+
+// 古い kube-apiserver のように、/readyz に匿名で問い合わせると 403、/healthz に 200 を返すサーバで、予備の URL の答えで
+// 準備ができたとみなす。/healthz も 403 なら（新しい kube-apiserver の起動の途中）、準備はできていない。
+func TestReadinessFallsBackOn403(t *testing.T) {
+	healthz := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" {
+			w.WriteHeader(healthz)
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+	ready, err := (&Runtime{}).readiness(definitionWithReady(srv.URL+"/readyz", srv.URL+"/healthz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ready(context.Background()) {
+		t.Error("got not ready, want ready through the fallback URL")
+	}
+	healthz = http.StatusForbidden
+	if ready(context.Background()) {
+		t.Error("got ready while every URL answers 403, want not ready")
 	}
 }
 

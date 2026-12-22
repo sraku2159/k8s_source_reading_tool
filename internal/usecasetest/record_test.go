@@ -793,3 +793,38 @@ func (s refusingSession) Detach(ctx context.Context) error {
 	s.t.mu.Unlock()
 	return s.TraceSession.Detach(ctx)
 }
+
+// 記録を始めたときに参照先のソースに置けなかった定義は、トレースの頭にコンポーネントごとに残す（#786）。置けなかった
+// 定義のないコンポーネントは入れず、渡した頭は変えない。
+func TestRecordKeepsUnplacedProbesInHeader(t *testing.T) {
+	ctx := context.Background()
+	tracer := tracerfake.New(kcmProcess)
+	store := storefake.New()
+	gone := domain.UnplacedProbe{
+		Probe: domain.Probe{ID: "kcm-consistency-wrote-at", Component: kcm, Function: "k8s.io/kubernetes/pkg/controller/util/consistency.(*RealConsistencyStore).WroteAt", StepKind: "wrote-at"},
+		Point: domain.ProbeEntry, Reason: domain.UnplacedFunctionMissing,
+	}
+	other := domain.UnplacedProbe{
+		Probe: domain.Probe{ID: "scheduler-assume", Component: "kube-scheduler", Function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).assume", StepKind: "assume"},
+		Point: domain.ProbeEntry, Reason: domain.UnplacedVariableMissing, Variables: []string{"assumedPodInfo"},
+	}
+	rec := newRecorder(t, usecase.RecorderConfig{
+		Tracer: tracer, Probes: probefake.New(kcmProbes...).WithUnplaced(gone, other), Rules: builtinRules(t), Store: store,
+	})
+	header := deploymentHeader
+	recording, err := rec.Start(ctx, header, []usecase.Target{{Process: kcmProcess, Source: header.Source}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := recording.Stop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[domain.ComponentName][]domain.UnplacedProbe{kcm: {gone}}
+	if !reflect.DeepEqual(tr.Header.Unplaced, want) {
+		t.Errorf("header unplaced = %+v, want %+v", tr.Header.Unplaced, want)
+	}
+	if header.Unplaced != nil {
+		t.Errorf("Start changed the header it was given: %+v", header.Unplaced)
+	}
+}
