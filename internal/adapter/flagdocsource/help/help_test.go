@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/flagdocsource/help"
@@ -28,13 +29,25 @@ const etcdHelp = "testdata/etcd.txt"
 // 非推奨で隠れるもの）を写した。
 const kubeProxyHelp = "testdata/kube-proxy.txt"
 
+// 古いバージョンの --help。Kubernetes のものは、dl.k8s.io の公式のバイナリ（linux/amd64）を実行した実機の出力
+// （v1.5.0 は標準エラーの出力で、1行目のバイナリのパスだけを書き換えた）。etcd v3.3.10 のものは、etcdmain/help.go の
+// flagsline を、embed パッケージの定数（DefaultMaxSnapshots など）を埋めて組み立てたもの。
 const (
-	envHelpFile = "KAIDOKU_TEST_HELP_FILE"
-	envHelpExit = "KAIDOKU_TEST_HELP_EXIT"
+	kubeAPIServer15  = "testdata/kube-apiserver-1.15.txt"
+	kubeController15 = "testdata/kube-controller-manager-1.15.txt"
+	kubeAPIServer5   = "testdata/kube-apiserver-1.5.txt"
+	etcd33Help       = "testdata/etcd-3.3.txt"
+)
+
+const (
+	envHelpFile   = "KAIDOKU_TEST_HELP_FILE"
+	envHelpExit   = "KAIDOKU_TEST_HELP_EXIT"
+	envHelpStderr = "KAIDOKU_TEST_HELP_STDERR"
 )
 
 // TestMain は、envHelpFile があれば、このテストのバイナリを「--help に envHelpFile を出すコンポーネント」として
-// 動かす。テストでは、計画のバイナリをこのテストのバイナリにする。
+// 動かす。テストでは、計画のバイナリをこのテストのバイナリにする。envHelpStderr があれば、標準出力には envHelpStderr を、
+// 標準エラーに envHelpFile を出す。
 func TestMain(m *testing.M) {
 	if path := os.Getenv(envHelpFile); path != "" {
 		b, err := os.ReadFile(path)
@@ -42,7 +55,12 @@ func TestMain(m *testing.M) {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(2)
 		}
-		os.Stdout.Write(b)
+		if first := os.Getenv(envHelpStderr); first != "" {
+			fmt.Println(first)
+			os.Stderr.Write(b)
+		} else {
+			os.Stdout.Write(b)
+		}
 		code, _ := strconv.Atoi(os.Getenv(envHelpExit))
 		os.Exit(code)
 	}
@@ -85,8 +103,12 @@ func TestContract(t *testing.T) {
 		{"kube-scheduler", kubeHelp + "kube-scheduler.txt"},
 		{"kube-proxy", kubeProxyHelp},
 		{"etcd", etcdHelp},
+		{"kube-apiserver", kubeAPIServer15},
+		{"kube-controller-manager", kubeController15},
+		{"kube-apiserver", kubeAPIServer5},
+		{"etcd", etcd33Help},
 	} {
-		t.Run(string(c.component), func(t *testing.T) {
+		t.Run(filepath.Base(c.file), func(t *testing.T) {
 			contract.RunFlagDocSource(t, func(t *testing.T) contract.FlagDocSourceFixture {
 				return contract.FlagDocSourceFixture{
 					Source:    newSource(t, selfPlanner(t, c.file, 0)),
@@ -212,6 +234,101 @@ func TestParseEtcd(t *testing.T) {
 	const tail = "\nTxnModeWriteWithSharedBuffer=true|false (BETA - default=true)"
 	if len(gates.Description) < len(tail) || gates.Description[len(gates.Description)-len(tail):] != tail {
 		t.Errorf("--feature-gates description does not end with the gate list: %q", gates.Description)
+	}
+}
+
+// 数は、出力の「--名前」で始まる行の数（grep -cE '^ {2,6}(-[a-z], )?--'、etcd 3.3 は字下げがタブ）と同じ。
+func TestParseOldVersions(t *testing.T) {
+	for _, c := range []struct {
+		file  string
+		count int
+		want  []domain.FlagDoc
+	}{
+		{kubeAPIServer15, 147, []domain.FlagDoc{
+			{Name: "storage-backend", Type: "string", Section: "Etcd",
+				Description: "The storage backend for persistence. Options: 'etcd3' (default)."},
+		}},
+		{kubeController15, 113, []domain.FlagDoc{
+			{Name: "leader-elect-resource-lock", Type: "endpoints", Default: `"endpoints"`, Section: "Generic",
+				Description: "The type of resource object that is used for locking during leader election. Supported options are endpoints (default) and `configmaps`."},
+		}},
+		{kubeAPIServer5, 103, []domain.FlagDoc{
+			{Name: "storage-backend", Type: "string", Section: "Flags",
+				Description: "The storage backend for persistence. Options: 'etcd2' (default), 'etcd3'."},
+			{Name: "insecure-port", Type: "int", Default: "8080", Section: "Flags",
+				Description: "The port on which to serve unsecured, unauthenticated access. Default 8080. It is assumed that firewall rules are set up such that this port is not reachable from outside of the cluster and that port 443 on the cluster's public address is proxied to this port. This is performed by nginx in the default setup."},
+		}},
+		{etcd33Help, 64, []domain.FlagDoc{
+			{Name: "name", Default: "default", Section: "member flags", Description: "human-readable name for this member."},
+			{Name: "enable-v2", Default: "true", Section: "clustering flags", Description: "Accept etcd V2 client requests."},
+			{Name: "peer-ca-file", Section: "security flags",
+				Description: "[DEPRECATED]\npath to the peer server TLS CA file. '-peer-ca-file ca.crt' could be replaced by '-peer-trusted-ca-file ca.crt -peer-client-cert-auth' and etcd will perform the same."},
+		}},
+	} {
+		t.Run(filepath.Base(c.file), func(t *testing.T) {
+			flags := parseFile(t, c.file)
+			if len(flags) != c.count {
+				t.Errorf("%d flags, want %d", len(flags), c.count)
+			}
+			for _, want := range c.want {
+				if got := flags[want.Name]; !reflect.DeepEqual(got, want) {
+					t.Errorf("--%s =\n%+v\nwant\n%+v", want.Name, got, want)
+				}
+			}
+		})
+	}
+	// v1.5.0 の pflag は、説明文の中の改行のあとを字下げしない。
+	gates := parseFile(t, kubeAPIServer5)["feature-gates"].Description
+	if !strings.Contains(gates, "\nAllAlpha=true|false (ALPHA - default=false)\n") {
+		t.Errorf("--feature-gates of v1.5.0 = %q, want one gate on each line", gates)
+	}
+}
+
+// Kubernetes v1.2 以前の pflag の形（vendor の pflag の FlagUsages の書式。実機の出力ではない）。
+func TestParseOldPflag(t *testing.T) {
+	const out = "Usage of /usr/local/bin/kube-apiserver:\n" +
+		"      --admission-control=\"AlwaysAdmit\": Ordered list of plug-ins. Comma-delimited list of: AlwaysAdmit, AlwaysDeny\n" +
+		"      --allow-privileged[=false]: If true, allow privileged containers.\n" +
+		"      --bind-address=0.0.0.0: The IP address on which to serve the --read-only-port and --secure-port ports.\n" +
+		"      --runtime-config=: A set of key=value pairs: api/all\nsecond line\n" +
+		"  -v, --v=0: log level for V logs\n"
+	flags, err := help.Parse([]byte(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []domain.FlagDoc{
+		{Name: "admission-control", Default: `"AlwaysAdmit"`, Section: "Flags", Description: "Ordered list of plug-ins. Comma-delimited list of: AlwaysAdmit, AlwaysDeny"},
+		{Name: "allow-privileged", Default: "false", Section: "Flags", Description: "If true, allow privileged containers."},
+		{Name: "bind-address", Default: "0.0.0.0", Section: "Flags", Description: "The IP address on which to serve the --read-only-port and --secure-port ports."},
+		{Name: "runtime-config", Section: "Flags", Description: "A set of key=value pairs: api/all\nsecond line"},
+		{Name: "v", Default: "0", Section: "Flags", Description: "log level for V logs"},
+	}
+	if !reflect.DeepEqual(flags, want) {
+		t.Errorf("Parse =\n%+v\nwant\n%+v", flags, want)
+	}
+}
+
+// etcd 2.x の --help は、--cors の行だけ「-」が1つ。
+func TestParseEtcd2(t *testing.T) {
+	flags, err := help.Parse([]byte("\nmember flags:\n\n\t--max-wals '5'\n\t\tmaximum number of wal files.\n\t-cors ''\n\t\tcomma-separated whitelist of origins.\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []domain.FlagDoc{
+		{Name: "max-wals", Default: "5", Section: "member flags", Description: "maximum number of wal files."},
+		{Name: "cors", Section: "member flags", Description: "comma-separated whitelist of origins."},
+	}
+	if !reflect.DeepEqual(flags, want) {
+		t.Errorf("Parse =\n%+v\nwant\n%+v", flags, want)
+	}
+}
+
+// 古いコンポーネントは、--help を標準エラーに出して終了コード 2 で終わる。
+func TestFlagsFromStderr(t *testing.T) {
+	t.Setenv(envHelpStderr, "pflag: help requested")
+	flags, err := newSource(t, selfPlanner(t, kubeAPIServer5, 2)).Flags(t.Context(), "kube-apiserver", domain.ResolvedSource{})
+	if err != nil || len(flags) != 103 {
+		t.Errorf("Flags = %d flags, %v, want 103", len(flags), err)
 	}
 }
 
