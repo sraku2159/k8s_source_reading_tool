@@ -1,0 +1,38 @@
+# 組み込みの Kubernetes のビルドの定義（api/catalog/v1/kubernetesbuild.proto の KubernetesBuildDefinition）。Kubernetes の
+# バージョンの番号ではなく、make が go build のフラグを組み立てるスクリプト（hack/lib/golang.sh）の中身で選ぶ
+# （docs/decisions/0035-version-differences.md）。
+
+# どの変数でも、最適化とインライン化を無効にし、記号表とデバッグ情報を残し、デバッグ情報のソースのパスを絶対パスにする（追跡の
+# 実装が、絶対パスを前提にリポジトリのパスへ直す。internal/adapter/internal/sourcepath）。
+debugVariants:
+  # v1.24: DBG=1 でも -trimpath=<ソースコードのディレクトリ> が付く。その後ろに入る GOGCFLAGS で打ち消す
+  # （https://github.com/kubernetes/kubernetes/blob/v1.24.0/hack/lib/golang.sh?plain=1#L805-L808）。
+  - id: dbg-with-trimpath
+    conditions:
+      - {fact: "file:hack/lib/golang.sh", op: contains, value: 'gogcflags="${gogcflags} -N -l"'}
+    vars: ["DBG=1", "GOGCFLAGS=-trimpath="]
+  # v1.25 以降。GOGCFLAGS も渡すと、後ろに足される「all=-N -l」がコンパイラの引数になって失敗する
+  # （https://github.com/kubernetes/kubernetes/blob/v1.25.0/hack/lib/golang.sh?plain=1#L840-L843）。
+  - id: dbg
+    conditions:
+      - {fact: "file:hack/lib/golang.sh", op: contains, value: "${DBG:-}"}
+    vars: ["DBG=1"]
+  # v1.15 から v1.23: DBG がなく、GOLDFLAGS を渡さないと -s -w が付く。GOGCFLAGS の後ろには
+  # -trimpath=<ソースコードのディレクトリ> が必ず付くので、末尾の -D の値として読ませて無効にする。-D は相対パスの import
+  # （"./x"）を解決するときの基準で、Kubernetes は相対パスの import を使わないので、ビルドの結果は変わらない
+  # （https://github.com/kubernetes/kubernetes/blob/v1.23.0/hack/lib/golang.sh?plain=1#L805-L807）。
+  - id: no-dbg
+    conditions:
+      - {fact: "file:hack/lib/golang.sh", op: contains, value: "${GOLDFLAGS=-s -w"}
+    vars: ["GOLDFLAGS=", "GOGCFLAGS=all=-N -l -D"]
+
+overlays:
+  # v1.29 以前の make は _output/local/go/src/k8s.io/kubernetes（参照先の直下へのシンボリックリンク）に移ってビルドするので、
+  # 参照先の直下のパスで書いた overlay が効かない
+  # （https://github.com/kubernetes/kubernetes/blob/v1.29.0/hack/lib/golang.sh?plain=1#L451）。
+  - id: gopath-output
+    conditions:
+      - {fact: "file:hack/lib/golang.sh", op: contains, value: 'local go_pkg_dir="${KUBE_GOPATH}/src/'}
+    mode: unsupported
+  - id: in-place
+    mode: goflags

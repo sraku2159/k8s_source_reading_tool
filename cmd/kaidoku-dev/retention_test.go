@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"reflect"
 	"testing"
 	"time"
 
@@ -21,9 +22,14 @@ func TestRunningVersion(t *testing.T) {
 	got, ok := runningVersion([]usecase.Target{
 		{Process: domain.Process{Component: "kube-scheduler"}, Source: src, Edit: "v1"},
 		{Process: domain.Process{Component: "kube-apiserver"}, Source: src},
+		{Process: domain.Process{Component: "kube-proxy"}, Source: domain.ResolvedSource{Commit: "bbb"}},
 	})
-	want := usecase.TraceVersion{Commit: "aaa", Edits: map[domain.ComponentName]domain.EditVersionID{"kube-scheduler": "v1"}}
-	if !ok || !got.Equal(want) {
+	want := usecase.TraceVersion{
+		Commit:  "aaa",
+		Commits: map[domain.ComponentName]string{"kube-scheduler": "aaa", "kube-apiserver": "aaa", "kube-proxy": "bbb"},
+		Edits:   map[domain.ComponentName]domain.EditVersionID{"kube-scheduler": "v1"},
+	}
+	if !ok || !reflect.DeepEqual(got, want) {
 		t.Errorf("runningVersion = %+v, %v, want %+v", got, ok, want)
 	}
 }
