@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/eventrpc"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi/web"
@@ -44,6 +46,8 @@ type options struct {
 	// traceRetention は、版が使われなくなってから古い版のトレースを消すまでの時間（docs/decisions/0029-source-edit-versions.md）。
 	traceRetention time.Duration
 	use            map[string]string
+	// definitions は、外の定義の置き場（-definitions）。空なら同梱の定義だけを使う。
+	definitions string
 	// runtime は、登録された componentruntime の代わりに使う実装（バックエンドの箱の、箱のエージェント越しの実装）。
 	// nil なら use で選ぶ。
 	runtime port.ComponentRuntime
@@ -84,6 +88,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	fs.StringVar(&opts.listen, "listen", "127.0.0.1:8080", "UI と API を待ち受けるアドレス（localhost のみ）")
 	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（デフォルトはユーザーのキャッシュのディレクトリの下）")
 	fs.DurationVar(&opts.traceRetention, "trace-retention", usecase.DefaultTraceRetention, "版が使われなくなってから、ゴールに結んでいないトレースを消すまでの時間")
+	definitionsFlag(fs, &opts.definitions)
 	useFlag(fs, opts.use)
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
@@ -213,7 +218,10 @@ func closeAll(closers []io.Closer) error {
 // newApp は、登録された実装から選んで組み立てる。ctx は、起動、停止などの操作と配信の寿命。
 // 選んだ実装が io.Closer を満たせば、app の Close で閉じる。
 func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger) (_ *app, err error) {
-	env := Env{WorkDir: opts.workDir, Use: opts.use, Kubeconfig: opts.kubeconfig, NodeIP: opts.node.ip, PodCIDR: opts.node.podCIDR}
+	env := Env{WorkDir: opts.workDir, Use: opts.use, Kubeconfig: opts.kubeconfig, NodeIP: opts.node.ip, PodCIDR: opts.node.podCIDR, Definitions: definitions.Open(opts.definitions)}
+	if err := logDefinitions(log, env.Definitions.Set()); err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(env.WorkDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create work directory: %w", err)
 	}
@@ -560,20 +568,10 @@ func validateDefinitions(ctx context.Context, catalog port.ComponentCatalog, sou
 	if err := domain.ValidateSources(srcs, defs); err != nil {
 		return err
 	}
-	for _, d := range defs {
-		if _, ok := builderSet[d.Builder]; !ok {
-			return fmt.Errorf("component %q: builder %q is not registered", d.Name, d.Builder)
-		}
+	if err := checkBuilders(defs, slices.Collect(maps.Keys(builderSet))); err != nil {
+		return err
 	}
-	for _, s := range srcs {
-		if s.Follow == nil {
-			continue
-		}
-		if _, ok := readerSet[s.Follow.Reader]; !ok {
-			return fmt.Errorf("source %q: dependency reader %q is not registered", s.Name, s.Follow.Reader)
-		}
-	}
-	return nil
+	return checkReaders(srcs, slices.Collect(maps.Keys(readerSet)))
 }
 
 // run は、ctx が終わるまで UI と API を配信する。最初の引数が agent なら、代わりに箱のエージェントを動かす（runAgent）。
