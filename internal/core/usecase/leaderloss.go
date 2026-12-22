@@ -167,7 +167,7 @@ func (r leaderRun) withState(c domain.StateChange) leaderRun {
 
 // withLog は、動いているあいだのログの行 line を受けたあとの r を返す。
 func (r leaderRun) withLog(line domain.LogLine) leaderRun {
-	if strings.Contains(strings.ToLower(line.Text), strings.ToLower(r.lostLog)) && line.Time.After(r.lost) {
+	if r.lostLog != "" && strings.Contains(strings.ToLower(line.Text), strings.ToLower(r.lostLog)) && line.Time.After(r.lost) {
 		r.lost = line.Time
 	}
 	return r
@@ -214,7 +214,7 @@ func (r leaderRun) withRestartDone(d restartDone) leaderRun {
 // ログを購読してから戻るので、戻ったあとに終わったコンポーネントは取りこぼさない。見張りを始められなければ
 // （定義、状態、ログを読めなければ）誤りを返す。ctx が終わるまで見張りを続け、終わったら返すチャネルを閉じる
 // （起動し直している途中のものは ctx に従って止まる）。起動し直しの失敗と上限（ErrRestartLimit）は OnError に
-// 渡して見張りを続ける。leader election に加わるコンポーネントがなければ、何も購読せずに ctx が終わるのを待つ。
+// 渡して見張りを続ける。見張るコンポーネントは始めたときの定義で決め、LostLog は起動のたびに読む。leader election に加わるコンポーネントがなければ、何も購読せずに ctx が終わるのを待つ。
 func (l *LeaderLoss) Watch(ctx context.Context) (<-chan struct{}, error) {
 	defs, err := l.catalog.List(ctx)
 	if err != nil {
@@ -266,6 +266,9 @@ func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]le
 				return
 			}
 			if r, watched := runs[c.Component]; watched {
+				if c.State == domain.StateInitializing {
+					r.lostLog = l.lostLog(ctx, c.Component, r.lostLog)
+				}
 				runs[c.Component] = r.withState(c)
 			}
 		case cl := <-logs:
@@ -300,6 +303,20 @@ func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]le
 			}()
 		}
 	}
+}
+
+// lostLog は、name のいまの定義の LostLog を返す。leader election に加わらない定義になっていれば空を、定義を読めなければ
+// old を返す。定義は起動のたびに変わりうるので、起動を始めたときに読む。
+func (l *LeaderLoss) lostLog(ctx context.Context, name domain.ComponentName, old string) string {
+	def, err := l.catalog.Get(ctx, name)
+	switch {
+	case err != nil:
+		l.onError(fmt.Errorf("leader loss: definition of %s: %w", name, err))
+		return old
+	case def.LeaderElection == nil:
+		return ""
+	}
+	return def.LeaderElection.LostLog
 }
 
 // restart は name を起動し直し、記録の途中のトレースにマークを残して新しいプロセスに追跡を取り付け直す。

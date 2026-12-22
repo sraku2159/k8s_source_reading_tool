@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -62,7 +63,7 @@ func TestWriteMacKubeconfig(t *testing.T) {
 
 // kube-apiserver のポートを Mac に出していない定義では、kubeconfig を作らない。
 func TestPlanMacKubeconfigNeedsThePublishedPort(t *testing.T) {
-	def, catalog, err := phase1(phase1ImageNames())
+	def, catalog, err := phase1(phase1ImageNames(), definitions.Set{})
 	if err != nil {
 		t.Fatal(err)
 	}

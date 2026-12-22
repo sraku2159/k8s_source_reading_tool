@@ -126,6 +126,9 @@ type agentServer struct {
 // 黙って選ばない）。選ばなければ、その操作に domain.ErrNotReady を返す。
 // エージェントが呼び出し側に返さない誤り（観測する箇所の置き直しの失敗など）は onError に渡す（nil なら捨てる）。
 func newAgentServer(ctx context.Context, opts agentOptions, onError func(error)) (_ *agentServer, err error) {
+	if onError == nil {
+		onError = func(error) {}
+	}
 	creds, err := agentrpc.ReadCredentials(opts.credentials)
 	if err != nil {
 		return nil, err
@@ -151,7 +154,7 @@ func newAgentServer(ctx context.Context, opts agentOptions, onError func(error))
 	if err := checkComponents(ctx, catalog, opts.components); err != nil {
 		return nil, err
 	}
-	env.Catalog = catalog
+	env.Catalog = rereadingCatalog{ComponentCatalog: catalog, store: env.Definitions, onProblem: onError}
 	runtime, err := componentRuntimes.Select(env, opts.use)
 	if err != nil {
 		return nil, err
