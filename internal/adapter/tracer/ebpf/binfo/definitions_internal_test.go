@@ -15,7 +15,7 @@ import (
 // すべて比べる。
 func TestBuiltinDefinitions(t *testing.T) {
 	want := Definitions{
-		sections: []sectionNaming{{prefix: ".debug_", decode: decodePlain}, {prefix: ".zdebug_", decode: decodeZlibHeader}},
+		sections: []sectionNaming{{prefix: ".debug_", decode: decodePlain}, {prefix: ".zdebug_", decode: decodePlain}},
 		registers: []domain.Candidate[goroutineRegister]{
 			{ID: "amd64-r14", Value: goroutineRegister{arch: AMD64, number: 14}},
 			{ID: "arm64-r28", Value: goroutineRegister{arch: ARM64, number: 28}},

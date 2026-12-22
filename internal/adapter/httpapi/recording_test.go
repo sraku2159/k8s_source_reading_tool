@@ -25,16 +25,16 @@ type stubRecording struct {
 	next     int
 	starts   []domain.SubmittedObject
 	startErr error
-	// recordedStarts は RecordStart で run を呼んだ回数。
-	recordedStarts int
+	// recordedStarts は RecordStart に渡ったコンポーネント。渡った順。
+	recordedStarts []domain.ComponentName
 }
 
 // RecordStart は、run のあいだだけ記録の途中にする。
-func (r *stubRecording) RecordStart(ctx context.Context, run func(context.Context) error) error {
+func (r *stubRecording) RecordStart(ctx context.Context, component domain.ComponentName, run func(context.Context) error) error {
 	r.mu.Lock()
 	r.next++
 	r.current = domain.TraceID("t" + strconv.Itoa(r.next))
-	r.recordedStarts++
+	r.recordedStarts = append(r.recordedStarts, component)
 	r.mu.Unlock()
 	defer func() { _, _ = r.Stop(ctx) }()
 	return run(ctx)
@@ -76,6 +76,13 @@ func (r *stubRecording) started() []domain.SubmittedObject {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return slices.Clone(r.starts)
+}
+
+// startsRecorded は、RecordStart に渡ったコンポーネントを返す。
+func (r *stubRecording) startsRecorded() []domain.ComponentName {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.recordedStarts)
 }
 
 func withRecording(r httpapi.Recording) func(*httpapi.Config) {
@@ -325,27 +332,75 @@ func TestGetTraceHidesUnrelatedByDefault(t *testing.T) {
 	}
 }
 
+// recordableOps は、起動を最初から記録できる操作。call は record を添えて要求を送り、began は、裏で操作が
+// timeout のうちに始まったかを返す。
+// component は、記録の操作に渡るはずのコンポーネント（空ならクラスタのすべて）。
+var recordableOps = []struct {
+	name      string
+	component domain.ComponentName
+	call      func(ctx context.Context, f *fixture, record bool) error
+	began     func(f *fixture, timeout time.Duration) bool
+}{
+	{
+		name: "start the cluster",
+		call: func(ctx context.Context, f *fixture, record bool) error {
+			_, err := f.clusterClient().StartCluster(ctx, connect.NewRequest(&uiv1.StartClusterRequest{Record: record}))
+			return err
+		},
+		began: func(f *fixture, timeout time.Duration) bool { return received(f.cluster.started, timeout) },
+	},
+	{
+		name:      "rebuild a component",
+		component: "kube-scheduler",
+		call: func(ctx context.Context, f *fixture, record bool) error {
+			_, err := f.clusterClient().RebuildComponent(ctx, connect.NewRequest(&uiv1.RebuildComponentRequest{Component: "kube-scheduler", Record: record}))
+			return err
+		},
+		began: func(f *fixture, timeout time.Duration) bool { return received(f.cluster.rebuilt, timeout) },
+	},
+}
+
+// received は、timeout のうちに ch に値が届いたかを返す。
+func received[T any](ch <-chan T, timeout time.Duration) bool {
+	select {
+	case <-ch:
+		return true
+	case <-time.After(timeout):
+		return false
+	}
+}
+
 // 起動を最初から記録する要求は、記録の操作の中で起動する。記録しない要求では、記録の操作を呼ばない。
-func TestStartClusterRecordsTheStart(t *testing.T) {
-	for _, record := range []bool{false, true} {
-		rec := &stubRecording{}
-		f := newFixtureWith(t, nil, withRecording(rec))
-		if _, err := f.clusterClient().StartCluster(t.Context(), connect.NewRequest(&uiv1.StartClusterRequest{Record: record})); err != nil {
-			t.Fatalf("StartCluster(record=%v): %v", record, err)
-		}
-		select {
-		case <-f.cluster.started:
-		case <-time.After(5 * time.Second):
-			t.Fatal("Start was not called")
-		}
-		if _, ok := rec.Current(); ok != record {
-			t.Errorf("recording while starting = %v, want %v", ok, record)
+func TestRecordsTheStart(t *testing.T) {
+	for _, op := range recordableOps {
+		for _, record := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, record=%v", op.name, record), func(t *testing.T) {
+				rec := &stubRecording{}
+				f := newFixtureWith(t, nil, withRecording(rec))
+				f.built("kube-scheduler")
+				if err := op.call(t.Context(), f, record); err != nil {
+					t.Fatal(err)
+				}
+				if !op.began(f, 5*time.Second) {
+					t.Fatal("the operation did not begin")
+				}
+				if _, ok := rec.Current(); ok != record {
+					t.Errorf("recording during the operation = %v, want %v", ok, record)
+				}
+				var want []domain.ComponentName
+				if record {
+					want = []domain.ComponentName{op.component}
+				}
+				if got := rec.startsRecorded(); !slices.Equal(got, want) {
+					t.Errorf("recorded starts = %q, want %q", got, want)
+				}
+			})
 		}
 	}
 }
 
 // 記録できない要求は、起動せずに断る。
-func TestStartClusterRefusesToRecord(t *testing.T) {
+func TestRefusesToRecordTheStart(t *testing.T) {
 	cases := []struct {
 		name string
 		opts []func(*httpapi.Config)
@@ -354,18 +409,18 @@ func TestStartClusterRefusesToRecord(t *testing.T) {
 		{name: "no recording", want: connect.CodeFailedPrecondition},
 		{name: "another trace is being recorded", opts: []func(*httpapi.Config){withRecording(&stubRecording{current: "t9"})}, want: connect.CodeAlreadyExists},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			f := newFixtureWith(t, nil, c.opts...)
-			_, err := f.clusterClient().StartCluster(t.Context(), connect.NewRequest(&uiv1.StartClusterRequest{Record: true}))
-			if connect.CodeOf(err) != c.want {
-				t.Errorf("StartCluster = %v, want %v", err, c.want)
-			}
-			select {
-			case <-f.cluster.started:
-				t.Error("the cluster was started")
-			case <-time.After(50 * time.Millisecond):
-			}
-		})
+	for _, op := range recordableOps {
+		for _, c := range cases {
+			t.Run(op.name+", "+c.name, func(t *testing.T) {
+				f := newFixtureWith(t, nil, c.opts...)
+				f.built("kube-scheduler")
+				if err := op.call(t.Context(), f, true); connect.CodeOf(err) != c.want {
+					t.Errorf("err = %v, want %v", err, c.want)
+				}
+				if op.began(f, 50*time.Millisecond) {
+					t.Error("the operation began")
+				}
+			})
+		}
 	}
 }

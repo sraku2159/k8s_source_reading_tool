@@ -211,7 +211,7 @@ func (b *Binary) section(name string) []byte {
 		if s == nil {
 			return nil, false, nil
 		}
-		data, err := s.Data() // SHF_COMPRESSED の節は debug/elf が展開する。
+		data, err := s.Data() // 圧縮した節は debug/elf が展開する（decodePlain）。
 		return data, true, err
 	})
 	if err != nil {

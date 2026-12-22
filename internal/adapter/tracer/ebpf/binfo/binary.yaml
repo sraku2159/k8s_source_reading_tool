@@ -6,7 +6,7 @@ debugSections:
   # Go 1.18 まで。圧縮したセクションの名前を .zdebug_ で始める
   # （https://github.com/golang/go/blob/go1.18/src/cmd/link/internal/ld/dwarf.go の compressedSegName と、
   # https://github.com/golang/go/blob/go1.18/src/cmd/link/internal/ld/data.go の compressSyms）。
-  - {prefix: .zdebug_, decode: zlib-header}
+  - {prefix: .zdebug_, decode: plain}
 
 # Go の ABIInternal では、amd64 は R14、arm64 は R28。
 goroutineRegisters:

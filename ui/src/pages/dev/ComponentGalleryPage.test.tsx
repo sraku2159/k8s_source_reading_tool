@@ -19,9 +19,9 @@ const pageCss = () =>
 describe("ComponentGalleryPage", () => {
   it("shows the same gallery in a light and a dark column at /dev/components", async () => {
     renderAt(routes, "/dev/components");
-    // ページは開いたときに読むので、列が出るのを待つ。
+    // ページは開いたときに読む。ほかのテストと同時に流すと、最初の読み込みに1秒より長くかかることがあるので、長めに待つ。
     for (const name of columns) {
-      const column = await screen.findByRole("region", { name });
+      const column = await screen.findByRole("region", { name }, { timeout: 4000 });
       for (const section of gallerySections) {
         expect(within(column).getByRole("region", { name: section.title }), `${name} ${section.title}`).toBeTruthy();
       }

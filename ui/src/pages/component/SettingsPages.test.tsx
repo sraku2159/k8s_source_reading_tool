@@ -436,6 +436,34 @@ describe("FeatureGatesPage", () => {
     expect(server.requests[0].edit).toBe("e7");
   });
 
+  it("records the start only when it is chosen, and says why it was not recorded until the next rebuild", async () => {
+    const server = fakeServer(settings());
+    renderAt(routes, "/components/kube-apiserver/feature-gates", server.transport);
+    const button = await screen.findByRole("button", { name: "ビルドし直す" });
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(server.requests).toHaveLength(1));
+    await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("checkbox", { name: "起動を最初から記録する" }));
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(server.requests.map((r) => r.record)).toEqual([false, true]));
+
+    await vi.waitFor(() => expect(server.feed.opened).toBeGreaterThan(0));
+    act(() =>
+      server.feed.push("cluster-progress", {
+        step: "record",
+        target: "kube-apiserver",
+        status: "failed",
+        error: "no tracefs",
+      }),
+    );
+    const alert = await screen.findByRole("alert", { name: "起動を記録できませんでした" });
+    expect(alert.textContent).toContain("kube-apiserver: no tracefs");
+    act(() => server.feed.push("cluster-progress", { step: "record", status: "failed", error: "no probes" }));
+    await vi.waitFor(() => expect(alert.textContent).toContain("kube-apiserver: no probes"));
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(screen.queryByRole("alert", { name: "起動を記録できませんでした" })).toBeNull());
+  });
+
   it("is reachable from the component page's navigation", async () => {
     const { router } = renderAt(routes, "/components/kube-apiserver", fakeServer(settings()).transport);
     const nav = await screen.findByRole("navigation", { name: "コンポーネントのページ" });

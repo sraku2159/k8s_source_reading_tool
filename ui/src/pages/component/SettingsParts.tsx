@@ -3,11 +3,13 @@ import type { ReactNode } from "react";
 import type { GetComponentSettingsResponse } from "../../gen/ui/v1/ui_pb";
 import { AppModal } from "../../ui/AppModal";
 import { EmptyState } from "../../ui/EmptyState";
+import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import type { ComponentSettings } from "./useComponentSettings";
 import { Loading } from "./Loading";
 import type { EmptyReason, Filtered, SettingsFilter } from "./settingsFilter";
+import { RecordRebuild } from "./RecordRebuild";
 import type { Rebuild } from "./useRebuild";
 
 /**
@@ -42,7 +44,7 @@ export function NotRunningNote({ running }: { running: boolean }) {
   );
 }
 
-/** ビルドし直すボタンと、変えた値の数、ビルドし直しの結果。 */
+/** ビルドし直すボタンと、変えた値の数、起動を最初から記録するかの入力、ビルドし直しの結果。 */
 export function RebuildControls({
   rebuild,
   count,
@@ -70,6 +72,7 @@ export function RebuildControls({
             ビルドし直す
           </Button>
         </Group>
+        <RecordRebuild choice={rebuild} disabled={rebuild.sending} />
         {rebuild.notice ? (
           <Text size="sm" role="status">
             {rebuild.notice}
@@ -80,6 +83,7 @@ export function RebuildControls({
             {rebuild.error}
           </Alert>
         ) : null}
+        <UnrecordedAlert unrecorded={rebuild.unrecorded} />
       </Stack>
     </Paper>
   );
