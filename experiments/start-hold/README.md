@@ -11,6 +11,7 @@
 | `results/amd64.txt` | x86_64 での結果（20 回ずつ） |
 | `arm64-qemu.sh`、`arm64-init/` | arm64 のカーネルを QEMU で動かし、その中で `hold` パッケージのテストと `start-hold` を動かす |
 | `results/arm64-qemu.txt` | `arm64-qemu.sh` の結果（`start-hold` は 3 回ずつ） |
+| `results/tests-amd64.txt` | `hold` パッケージのテストの結果（x86_64。位置独立と動的リンクの実行ファイルを含む） |
 | `results/unprivileged-amd64.txt` | `hold` パッケージのテストを、capability のないユーザーで動かした結果（x86_64） |
 
 ## 作り直す手順
@@ -22,6 +23,7 @@ mountpoint -q /sys/kernel/tracing || mount -t tracefs nodev /sys/kernel/tracing
 go build -gcflags='all=-N -l' -o /tmp/hold-target ./experiments/start-hold/target
 go build -o /tmp/start-hold ./experiments/start-hold
 /tmp/start-hold -target /tmp/hold-target -dlv "$(command -v dlv)" -n 20
+go test -count=1 -v ./internal/adapter/componentruntime/process/hold
 ```
 
 `-methods`（`plain`、`sigstop`、`waitcode`）と `-what`（`ebpf`、`ebpf-tracefs`、`delve`、`both`）で条件を絞れる。

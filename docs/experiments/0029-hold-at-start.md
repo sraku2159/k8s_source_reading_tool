@@ -33,8 +33,8 @@ x86_64、20 回ずつ。
 - SIGSTOP で Delve が間に合わないのは、`DebugSession` が取り付けた直後に続きを実行するため。Delve は `PTRACE_ATTACH` で付き、そのあとの `PTRACE_CONT` で、SIGSTOP の停止は解ける。
 - 待つ命令は、Delve が動かしても止めても待ち続ける。Delve の `Halt` や SIGSTOP と SIGCONT で眠りが途中で終わっても、合図を見直してまた眠る。
 - 待つ命令は、権限のないユーザー（capability なし、`no_new_privs`、別の PID 名前空間、x86_64）でも動いた（`results/unprivileged-amd64.txt`）。自分の子を ptrace するだけだから。
-- 位置独立の実行ファイル（`-buildmode=pie`）と、動的リンクの実行ファイルでも待たせられた。`hold` パッケージの `TestHoldsOtherKindsOfExecutables` で確かめている。確かめたのは x86_64 だけ（arm64 の仮想マシンには `go` コマンドがなく、飛ばした）。
-- 合図を送らなくても、眠った回数が上限に達すると動き出し、最後まで正しく動いた（`TestRunsAfterTheLimit`、`TestReleaseAfterTheLimitWhileRunning`）。
+- 位置独立の実行ファイル（`-buildmode=pie`）と、動的リンクの実行ファイルでも待たせられた。`hold` パッケージの `TestHoldsOtherKindsOfExecutables` で確かめている（`results/tests-amd64.txt`）。確かめたのは x86_64 だけ（arm64 の仮想マシンには `go` コマンドがなく、飛ばした）。
+- 合図を送らなくても、眠った回数が上限に達すると動き出し、最後まで正しく動いた（`TestRunsAfterTheLimit`、`TestReleaseAfterTheLimitWhileRunning`。`results/tests-amd64.txt`、`results/arm64-qemu.txt`）。
 - Delve が対象を止めているあいだは、待つ命令も進まない。取り付けの途中で、取り付けた側だけを強制終了すると、dlv が残り、対象は上限を過ぎても止まったままだった（レビューで再現。results/ に記録なし）。
 
 ## 試していないほかの方法
