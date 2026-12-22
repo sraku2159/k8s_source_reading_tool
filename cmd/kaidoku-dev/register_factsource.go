@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"io/fs"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/codenavigator/gopls"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/binary"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/discovery"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/flagdoc"
@@ -38,10 +40,14 @@ func init() {
 		if err != nil {
 			return nil, err
 		}
-		def := gopls.Builtin()
+		current, err := definitions.CurrentWhole(goplsDefinition, env.Definitions)
+		if err != nil {
+			return nil, err
+		}
+		read := func(tree fs.FS, key domain.FactKey) (string, bool, error) { return current().Fact(tree, key) }
 		var readers []source.Reader
 		for _, kind := range gopls.FactKinds() {
-			readers = append(readers, source.Reader{Kind: kind, Read: def.Fact})
+			readers = append(readers, source.Reader{Kind: kind, Read: read})
 		}
 		return source.New(locateSource(planner), readers...)
 	})

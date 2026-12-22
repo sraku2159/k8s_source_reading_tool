@@ -3,14 +3,12 @@ package gopls
 import (
 	_ "embed"
 	"fmt"
-	"io/fs"
 	"path"
 	"strings"
 
-	"google.golang.org/protobuf/encoding/protojson"
-	"sigs.k8s.io/yaml"
-
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/catalogpb"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcefacts"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	catalogv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/catalog/v1"
 )
@@ -55,9 +53,8 @@ const (
 	ModeGOPATHVendor Mode = "gopath-vendor"
 )
 
-// 読ませ方の候補の条件に書ける事実の種類。
+// 読ませ方の候補の条件に書ける事実の種類。ほかに、参照先のファイルかディレクトリ（sourcefacts.File）も書ける。
 const (
-	factFile       domain.FactKind = "file"        // 参照先のファイルかディレクトリ
 	factLinks      domain.FactKind = "links"       // glob に合う、参照先の中を指すシンボリックリンク
 	factImportPath domain.FactKind = "import-path" // 参照先の直下の import パス。対象は root だけ
 )
@@ -72,15 +69,17 @@ func Builtin() Definition {
 	return d
 }
 
+// Kind は、この定義を外のファイル（置き場の gopls/*.yaml）で置き換えるときの決まり（docs/decisions/0036-dynamic-capabilities.md の
+// 「外部注入」）。
+func Kind() definitions.Kind[Definition] {
+	return definitions.Whole("gopls", Builtin, LoadDefinition)
+}
+
 // LoadDefinition は、GoplsDefinition を YAML か JSON（protojson）で書いたファイルの中身を、定義に直す。知らない項目、知らない
 // 事実、参照先の外を指すパスは誤りにする。
 func LoadDefinition(b []byte) (Definition, error) {
-	j, err := yaml.YAMLToJSON(b)
-	if err != nil {
-		return Definition{}, fmt.Errorf("gopls definition: parse yaml: %w", err)
-	}
 	var p catalogv1.GoplsDefinition
-	if err := protojson.Unmarshal(j, &p); err != nil {
+	if err := catalogpb.Unmarshal(b, &p); err != nil {
 		return Definition{}, fmt.Errorf("gopls definition: %w", err)
 	}
 	d := Definition{OldestGo: p.GetOldestGo()}
@@ -116,7 +115,7 @@ func (d Definition) validate() error {
 		return fmt.Errorf("oldestGo: %q is not a Go version: %w", d.OldestGo, domain.ErrInvalidArgument)
 	}
 	for i, l := range d.ImportPaths {
-		if !validSubpath(l.File) || l.Prefix == "" {
+		if !sourcefacts.ValidPath(l.File) || l.Prefix == "" {
 			return fmt.Errorf("importPaths[%d]: needs a file inside the source and a prefix: %w", i, domain.ErrInvalidArgument)
 		}
 	}
@@ -152,9 +151,9 @@ func (r Reading) validate() error {
 	case ModeModule:
 		ok = r.ImportPath == "" && r.VendorDir == ""
 	case ModeGOPATH:
-		ok = (r.ImportPath == "" || validSubpath(r.ImportPath)) && r.VendorDir == ""
+		ok = (r.ImportPath == "" || sourcefacts.ValidPath(r.ImportPath)) && r.VendorDir == ""
 	case ModeGOPATHVendor:
-		ok = validSubpath(r.ImportPath) && validSubpath(r.VendorDir)
+		ok = sourcefacts.ValidPath(r.ImportPath) && sourcefacts.ValidPath(r.VendorDir)
 	default:
 		return fmt.Errorf("unknown mode %q: %w", r.Mode, domain.ErrInvalidArgument)
 	}
@@ -169,11 +168,11 @@ func validateFact(key domain.FactKey) error {
 	kind, subject := key.Split()
 	ok := false
 	switch kind {
-	case factFile:
-		ok = validSubpath(subject)
+	case sourcefacts.File:
+		return sourcefacts.ValidateFile(key)
 	case factLinks:
 		_, err := path.Match(subject, "")
-		ok = validSubpath(subject) && err == nil
+		ok = sourcefacts.ValidPath(subject) && err == nil
 	case factImportPath:
 		ok = subject == "root"
 	}
@@ -182,6 +181,3 @@ func validateFact(key domain.FactKey) error {
 	}
 	return nil
 }
-
-// validSubpath は、p が直下より下を指す、/ 区切りの相対パス（.. を含まない）であることを返す。
-func validSubpath(p string) bool { return fs.ValidPath(p) && p != "." }

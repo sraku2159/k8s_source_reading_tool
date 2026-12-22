@@ -131,7 +131,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 
 決めた形（#844）:
 
-- 候補を選ぶのは `domain.FeatureCandidates.Decide`、事実を集めて並べるのは `usecase.FeatureView`。候補は、機能ごとの表（ビルド、Delve、gopls、docs）を持つパッケージが、ふだんの処理と同じ表から作って返す（`cmd/kaidoku-dev/features.go`）。
+- 候補を選ぶのは `domain.FeatureCandidates.Decide`、事実を集めて並べるのは `usecase.FeatureView`。候補は、機能ごとの表（ビルド、Delve、gopls、docs）を持つパッケージが、ふだんの処理と同じ表から作って返す（`cmd/kaidoku-dev/features.go`）。外の定義で表を置き換えたら、候補も置き換わる。
 - 状態は、上の3つに「まだ分からない」と「対象外」を足す。
   - まだ分からない: 事実を調べられなかった（ビルドしていない、クラスタが動いていないなど）ので、使えるとも使えないとも言えない。起動オプションが `--help` にないときも、非推奨で出ないだけのことがあるので、これにする。
   - 対象外: そのコンポーネントには関係がない（送信を受けるのは kube-apiserver だけ）。
@@ -188,7 +188,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 | #808 | etcd のビルドのディレクトリと GitSHA の変数 | `builder/etcd` の `buildScript`（定数のシェル） | 出せる（あるべきファイル、ディレクトリ、変数の組）。シェルはコードに残す |
 | #810 | gopls の GOPATH モード、gopls が読める一番古い Go（`OldestGo = "1.21"`） | `codenavigator/gopls/layout.go`、`Dockerfile` | `OldestGo` とモードの選び方の条件は、`codenavigator/gopls/gopls.yaml`（`gopls.proto`）に出した（#832）。GOPATH の作り方はコードに残し、`mode` の名前で選ぶ |
 | #811 | `vendor/` の付いた関数の名前、`staging/src/` と `vendor/` のパス | `tracer/ebpf/binfo/binfo.go`、`session.go` | 出せる（パスの書き換えの規則の表）。名前の比べ方はコード |
-| #812 | Delve の行（v1.25.0、v1.22.1） | `delve/version.go`、`contract-old.sh` | 出せる |
+| #812 | Delve の行（v1.25.0、v1.22.1） | `delve/version.go`、`contract-old.sh` | `delve/delve.yaml`（`delve.proto`）に出した（#831）。どのバージョンにも契約テストがあることは、テストで確かめる |
 | #813 | kube-apiserver の予備の URL、403 も「口がない」 | `components.yaml`、`process/start.go` | URL はもうデータ。どの状態のコードで次へ進むかも出せる |
 | #815 | デバッグ用のビルドの手がかりと変数（`debugVariants`）、GOPATH の形の目印 | `builder/kubernetes/kubernetes.go` | `builder/kubernetes/kubernetes.yaml`（`kubernetesbuild.proto`）に出した（#830）。書ける変数は `DBG`・`GOLDFLAGS`・`GOGCFLAGS` で、値も決めた引数だけ（`GOLDFLAGS` に `-extld` を書けると、任意のコマンドを動かせるため）。#808 の etcd のビルドも `builder/etcd/etcd.yaml`（`etcdbuild.proto`）に出し、シェルはコードに残した |
 | #816 | `build/build-image/cross/VERSION` の読み方 | `domain/source.go` | パスは出せる。タグの読み方はコードの実装（名前で選ぶ） |
@@ -224,6 +224,9 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 - `up` は、置き場をどのコンテナにも `/etc/kaidoku/definitions` に読み取り専用で見せる。バックエンドは、クラスタの起動、コンポーネントのビルドし直し、リーダーを失ったコンポーネントの起動し直しの前に読み直し、報告をログに出す。コンポーネントのコンテナのエージェントは、コンポーネントを起動するたびに読み直す。どちらも同じディレクトリを別々に読むので、起動の途中でファイルを変えると、バックエンドのログに出たものと違う中身で起動することがある。
 - 起動のときのコンポーネントの集まりと、リーダーを失ったかを見張るコンポーネントは、始めたときの定義で決まる。`leaderElection` のない同梱のコンポーネントに `leaderElection` を足しても、バックエンドを起動し直すまで見張らない。
 - `images` は `up` だけが使う。役割（`component`・`build`・`backend`）ごとに、Dockerfile のステージから作るか（Dockerfile はリポジトリの中の相対パス、`ARG` は先頭のバージョンの5つだけ）、作り済みのイメージの名前を書く。Dockerfile は任意のコマンドを書けるので、リポジトリの外のものは使えない（リポジトリの中の Dockerfile は、ツールのコードと同じに信頼する）。作り済みのイメージは、手元になければ `docker pull` で取り、取れなければ動いているコンテナに触らずに止まる。同梱の定義は `internal/adapter/environment/container/images/images.yaml`。
+- ビルド（`kubernetes-build`・`etcd-build`）、`delve`、`gopls` は、1つのファイルに表の全部を書く種類にする（`definitions.Whole`、#830・#831・#832）。候補は順番に意味があるので、候補ごとには重ねず、外のファイル1つで同梱の定義をまるごと置き換える。2つ置くと誤りにする。
+- `delve` は、ビルドのコンテナ（Delve を入れる側）と、コンポーネントのコンテナ（取り付ける側）が、同じ定義を使う必要がある。ビルドのコンテナは Delve を入れる前に、コンポーネントのコンテナは起動のたびに読み直す。前のビルドを使い回すと新しい Delve が入らないので、選んだ Delve のバージョンをビルドの計画に書き（環境変数 `KAIDOKU_DELVE_VERSION`）、変わったらビルドし直す。ファイルを直したあと、画面からクラスタを起動し直さないうちに、リーダーを失ったコンポーネントが自動で起動し直すと、まだ入っていない Delve を選び、取り付けに失敗することがある。
+- `gopls` の定義は、参照先の作業ツリーを gopls で開くときに読む。もう開いている作業ツリーには、開き直すまで効かない。
 - 置き換えは定義まるごとで、項目ごとには重ねない。変えたい定義を、同梱のファイルから写して直す。
 
 ### 外部注入の実装の分け方

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/catalogpb"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcefacts"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -38,6 +39,12 @@ func Builtin() Definition {
 		panic(fmt.Sprintf("built-in etcd build definition (etcd.yaml): %v", err))
 	}
 	return d
+}
+
+// Kind は、この定義を外のファイル（置き場の etcd-build/*.yaml）で置き換えるときの決まり（docs/decisions/0036-dynamic-capabilities.md の
+// 「外部注入」）。
+func Kind() definitions.Kind[Definition] {
+	return definitions.Whole("etcd-build", Builtin, LoadDefinition)
 }
 
 // LoadDefinition は、EtcdBuildDefinition を YAML か JSON（protojson）で書いたファイルの中身を、定義に直す。知らない項目、知らない

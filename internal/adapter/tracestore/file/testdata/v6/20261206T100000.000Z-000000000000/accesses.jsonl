@@ -1,0 +1,1 @@
+{"id":"a1","component":"kube-proxy-0","time":"2026-12-06T10:00:00.800Z","flow":{"protocol":"tcp","hook":"prerouting","original":{"srcIp":"10.244.0.5","srcPort":40000,"dstIp":"10.96.0.100","dstPort":80},"reply":{"srcIp":"10.244.0.7","srcPort":8080,"dstIp":"10.244.0.5","dstPort":40000}}}

@@ -57,8 +57,14 @@ type SubmittedObject struct {
 
 // TraceHeader はトレースを作るときに決まる情報。
 type TraceHeader struct {
-	Object   SubmittedObject
-	Source   ResolvedSource
+	Object SubmittedObject
+	// Source は、トレースを代表する参照先。コンポーネントごとに参照先が違うときは、最も多くの
+	// コンポーネントが使うリポジトリの、最も多くが使うコミットのもの。
+	Source ResolvedSource
+	// Sources は、コンポーネントの名前ごとの、記録を始めたときに動いていたビルドの参照先。コンポーネントごとに別のバージョンを
+	// 選べるので（docs/decisions/0036-dynamic-capabilities.md）、どのバージョンの組み合わせのトレースかを見分けるのに使う。
+	// 保存形式のバージョン 6 までのトレースには残っていないので、nil になる。
+	Sources  map[ComponentName]ResolvedSource
 	Settings map[ComponentName]Settings
 	// Edits は、コンポーネントの名前ごとの、ビルドに重ねた書き換えの版（BuildSource.Edit、
 	// docs/decisions/0029-source-edit-versions.md）。版を重ねずにビルドしたコンポーネントは入れない。
@@ -190,9 +196,12 @@ type Trace struct {
 
 // TraceSummary はトレースの一覧に出す要約。
 type TraceSummary struct {
-	ID        TraceID
-	Object    SubmittedObject
-	Commit    string
+	ID     TraceID
+	Object SubmittedObject
+	// Commit は、トレースを代表する参照先（TraceHeader.Source）のコミット。
+	Commit string
+	// Commits は、コンポーネントの名前ごとのコミット（TraceHeader.Sources）。残っていないトレースでは nil。
+	Commits   map[ComponentName]string
 	StartedAt time.Time
 	// FinishedAt は完了した時刻。記録の途中なら時刻のゼロ値。
 	FinishedAt time.Time
@@ -205,7 +214,8 @@ type TraceSummary struct {
 
 // TraceFilter はトレースの一覧の絞り込み。ゼロ値の項目は絞り込みに使わない。
 type TraceFilter struct {
-	Kind   string
+	Kind string
+	// Commit は、代表の参照先か、どれかのコンポーネントの参照先がこのコミットのトレースに絞る。
 	Commit string
 	Since  time.Time
 }
@@ -215,7 +225,7 @@ func (f TraceFilter) Matches(s TraceSummary) bool {
 	if f.Kind != "" && s.Object.GVK.Kind != f.Kind {
 		return false
 	}
-	if f.Commit != "" && s.Commit != f.Commit {
+	if f.Commit != "" && !s.usesCommit(f.Commit) {
 		return false
 	}
 	if !f.Since.IsZero() && s.StartedAt.Before(f.Since) {
@@ -224,12 +234,38 @@ func (f TraceFilter) Matches(s TraceSummary) bool {
 	return true
 }
 
+// usesCommit は、代表の参照先か、どれかのコンポーネントの参照先が commit かを返す。
+func (s TraceSummary) usesCommit(commit string) bool {
+	if s.Commit == commit {
+		return true
+	}
+	for _, c := range s.Commits {
+		if c == commit {
+			return true
+		}
+	}
+	return false
+}
+
+// Commits は、コンポーネントの名前ごとのコミット（Sources の Commit）を返す。Sources が空なら nil。
+func (h TraceHeader) Commits() map[ComponentName]string {
+	if len(h.Sources) == 0 {
+		return nil
+	}
+	out := make(map[ComponentName]string, len(h.Sources))
+	for name, s := range h.Sources {
+		out[name] = s.Commit
+	}
+	return out
+}
+
 // Summarize はトレースの要約を作る。
 func (t Trace) Summarize() TraceSummary {
 	s := TraceSummary{
 		ID:        t.ID,
 		Object:    t.Header.Object,
 		Commit:    t.Header.Source.Commit,
+		Commits:   t.Header.Commits(),
 		StartedAt: t.Header.StartedAt,
 		StepCount: len(t.Steps),
 		Edits:     maps.Clone(t.Header.Edits),

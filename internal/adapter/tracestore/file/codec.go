@@ -16,7 +16,7 @@ import (
 	tracev1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1"
 )
 
-// codec は、1つの版のファイルの中身の読み方。書くのはいつも formatVersion（版 5）で、書き方は encode の関数に置く。
+// codec は、1つの版のファイルの中身の読み方。書くのはいつも formatVersionで、書き方は encode の関数に置く。
 type codec struct {
 	meta func([]byte) (meta, error)
 	// step は steps.jsonl の1行を読む。版 4 までは、捨てた数の知らせも捨てた数のステップとして書いた。
@@ -108,6 +108,9 @@ var codecs = map[int]codec{
 	5: withLosses(protoCodec),
 	// 版 6 は、Header に置けなかった定義（unplaced、#786）を足した。読み方は版 5 と同じ（版 5 のトレースは unplaced を持たない）。
 	6: withLosses(protoCodec),
+	// バージョン 7 は、Header にコンポーネントごとの参照先（sources、#839）を足した。読み方は 6 と同じ（6 までのトレースは
+	// sources を持たない）。
+	7: withLosses(protoCodec),
 }
 
 // withLosses は、c に losses.jsonl の読み方を足した写しを返す。

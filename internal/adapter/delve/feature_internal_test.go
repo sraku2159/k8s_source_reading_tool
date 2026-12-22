@@ -9,7 +9,8 @@ import (
 
 // 一覧に出す候補は、バイナリを追うときと同じ Delve を選ぶ。
 func TestFeatureCandidatesMatchDelveFor(t *testing.T) {
-	cands := FeatureCandidates()
+	def := Builtin()
+	cands := def.FeatureCandidates()
 	if err := domain.ValidateCandidates(cands); err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +23,7 @@ func TestFeatureCandidatesMatchDelveFor(t *testing.T) {
 			if sel := domain.SelectCandidate(cands, f); sel.Chosen != nil {
 				got = sel.Chosen.ID
 			}
-			if want, _ := DelveVersionFor(goVersion); got != want {
+			if want, _ := def.VersionFor(goVersion); got != want {
 				t.Errorf("%s: candidate %q, want %q", goVersion, got, want)
 			}
 		}

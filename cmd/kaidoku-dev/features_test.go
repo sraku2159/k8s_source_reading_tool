@@ -3,8 +3,11 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
+	kubebuilder "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/kubernetes"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
@@ -25,9 +28,13 @@ func TestFeatureCandidatesOfBuiltinComponents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	candidates, err := newFeatureCandidates(env)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, def := range defs {
 		byFeature := map[domain.Feature]domain.FeatureCandidates{}
-		for _, c := range featureCandidates(def) {
+		for _, c := range candidates(def) {
 			byFeature[c.Feature] = c
 			if err := domain.ValidateCandidates(c.Candidates); err != nil {
 				t.Errorf("%s %s: %v", def.Name, c.Feature, err)
@@ -37,6 +44,30 @@ func TestFeatureCandidatesOfBuiltinComponents(t *testing.T) {
 			if c := byFeature[f]; !c.NotApplicable && len(c.Candidates) == 0 {
 				t.Errorf("%s has no candidates for %s", def.Name, f)
 			}
+		}
+	}
+}
+
+// 外の定義を渡すと、ビルド、Delve、定義を読む機能の候補は、その定義のものになる。
+func TestFeatureCandidatesFollowOuterDefinitions(t *testing.T) {
+	dir := writeDefinitions(t, map[string]string{
+		string(kubernetesBuildDefinition.Name) + "/a.yaml": kubernetesBuildYAML,
+		string(delveDefinition.Name) + "/a.yaml":           delveYAML,
+		string(goplsDefinition.Name) + "/a.yaml":           goplsYAML,
+	})
+	candidates, err := newFeatureCandidates(Env{WorkDir: t.TempDir(), Definitions: definitions.Open(dir)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[domain.Feature][]string{}
+	for _, c := range candidates(domain.ComponentDefinition{Name: "kube-proxy", Builder: kubebuilder.Name}) {
+		for _, cand := range c.Candidates {
+			got[c.Feature] = append(got[c.Feature], cand.ID)
+		}
+	}
+	for f, want := range map[domain.Feature]string{domain.FeatureBuild: "a", domain.FeatureDelve: "v1.26.3", domain.FeatureDefinitions: "a"} {
+		if !slices.Equal(got[f], []string{want}) {
+			t.Errorf("%s candidates = %v, want only %s", f, got[f], want)
 		}
 	}
 }

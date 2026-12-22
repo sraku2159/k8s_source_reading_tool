@@ -8,5 +8,11 @@ import (
 // 追跡の方式: Delve の tracepoint。dlv は Attach のときに、対象の Go の版に合う版を mise exec で動かす
 // （docs/decisions/0005）。-delve-dir があれば、その置き場の dlv を動かす（0015）。作るだけでは dlv を動かさない。
 func init() {
-	tracers.Register("delve", func(env Env) (port.Tracer, error) { return delve.NewTracer(delveConfig(env)), nil })
+	tracers.Register("delve", func(env Env) (port.Tracer, error) {
+		cfg, err := delveConfig(env)
+		if err != nil {
+			return nil, err
+		}
+		return delve.NewTracer(cfg), nil
+	})
 }

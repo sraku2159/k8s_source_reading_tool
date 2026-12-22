@@ -19,7 +19,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-func TestDelveVersionFor(t *testing.T) {
+func TestVersionFor(t *testing.T) {
 	for goVersion, want := range map[string]string{
 		"go1.12.5":  "v1.5.0", // Kubernetes v1.15.0
 		"go1.14.15": "v1.5.0",
@@ -37,14 +37,14 @@ func TestDelveVersionFor(t *testing.T) {
 		"go1.27rc1": "v1.27.2",
 		"go1.27":    "v1.27.2",
 	} {
-		got, err := DelveVersionFor(goVersion)
+		got, err := Builtin().VersionFor(goVersion)
 		if err != nil || got != want {
-			t.Errorf("DelveVersionFor(%q) = %q, %v; want %q", goVersion, got, err, want)
+			t.Errorf("Builtin().VersionFor(%q) = %q, %v; want %q", goVersion, got, err, want)
 		}
 	}
 	for _, bad := range []string{"go1.11.13", "go1.28.0", "devel", "go2.0", "go1.x"} {
-		if _, err := DelveVersionFor(bad); !errors.Is(err, domain.ErrInvalidArgument) {
-			t.Errorf("DelveVersionFor(%q) error = %v, want ErrInvalidArgument", bad, err)
+		if _, err := Builtin().VersionFor(bad); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("Builtin().VersionFor(%q) error = %v, want ErrInvalidArgument", bad, err)
 		}
 	}
 }
@@ -63,10 +63,10 @@ func TestEveryDelveVersionHasAContractRun(t *testing.T) {
 		}
 		runs.Write(b)
 	}
-	for _, v := range delveVersions {
+	for _, v := range Builtin().versions {
 		// ファイルでは "v1.27.2"、contract-old.sh では "v1.25.0 go1.23.7" と書く。
-		if s := runs.String(); !strings.Contains(s, `"`+v.Version+`"`) && !strings.Contains(s, `"`+v.Version+` go`) {
-			t.Errorf("no contract test runs Delve %s", v.Version)
+		if s := runs.String(); !strings.Contains(s, `"`+v.ID+`"`) && !strings.Contains(s, `"`+v.ID+` go`) {
+			t.Errorf("no contract test runs Delve %s", v.ID)
 		}
 	}
 }
@@ -117,7 +117,7 @@ func TestAttachCleansUpWhenDelveDoesNotListen(t *testing.T) {
 			if time.Since(start) > 10*time.Second {
 				t.Errorf("Attach took %v", time.Since(start))
 			}
-			if want, _ := DelveVersionFor(selfGoVersion(t)); version != want {
+			if want, _ := Builtin().VersionFor(selfGoVersion(t)); version != want {
 				t.Errorf("launched Delve %q, want %q", version, want)
 			}
 			if rest, _ := filepath.Glob(filepath.Join(parent, "*")); len(rest) != 0 {

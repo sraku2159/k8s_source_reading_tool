@@ -2,32 +2,45 @@ package delve
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// FeatureCandidates は、使える機能の一覧に出す、Delve の候補を返す。delveFor と同じ表（delveVersions）から、バイナリを
+// FeatureCandidates は、使える機能の一覧に出す、Delve の候補を返す。delveFor と同じ表（versions）から、バイナリを
 // ビルドした Go のバージョンで選ぶ。
-func FeatureCandidates() []domain.Candidate[domain.FeatureUse] {
-	out := make([]domain.Candidate[domain.FeatureUse], len(delveVersions))
-	for i, v := range delveVersions {
-		out[i] = domain.Candidate[domain.FeatureUse]{
-			ID: v.Version,
-			When: []domain.Condition{
-				{Fact: domain.FactGoVersion, Op: domain.OpGoAtLeast, Value: goMinorFloor(v.MinGo)},
-				{Fact: domain.FactGoVersion, Op: domain.OpGoBelow, Value: goMinorFloor(v.MaxGo + 1)},
-			},
-			Value: domain.FeatureUse{Description: fmt.Sprintf("Delve %s を使います（Go 1.%d から 1.%d まで）。", v.Version, v.MinGo, v.MaxGo)},
+func (d Definition) FeatureCandidates() []domain.Candidate[domain.FeatureUse] {
+	out := make([]domain.Candidate[domain.FeatureUse], len(d.versions))
+	for i, v := range d.versions {
+		when := make([]domain.Condition, len(v.When))
+		ranges := make([]string, len(v.When))
+		for j, w := range v.When {
+			when[j] = domain.Condition{Fact: w.Fact, Op: w.Op, Value: goMinorFloor(w.Value)}
+			ranges[j] = goRange(w)
 		}
+		out[i] = domain.Candidate[domain.FeatureUse]{ID: v.ID, When: when, Value: domain.FeatureUse{
+			Description: fmt.Sprintf("Delve %s を使います（追える Go は %s）。", v.ID, strings.Join(ranges, "、")),
+		}}
 	}
 	return out
 }
 
-// goMinorFloor は、domain.CompareGoVersions の順序で Go 1.<minor> の最初のものを返す。Go 1.20 以前の 1.N は最初の
-// リリースを指し、リリース候補（1.NrcR）より新しいので、ベータ版の前の値にする。
-func goMinorFloor(minor int) string {
-	if minor < 21 {
-		return fmt.Sprintf("1.%dbeta0", minor)
+// goRange は、Go のバージョンの条件 w を文にする。
+func goRange(w domain.Condition) string {
+	if w.Op == domain.OpGoAtLeast {
+		return w.Value + " 以上"
 	}
-	return fmt.Sprintf("1.%d", minor)
+	return w.Value + " より前"
+}
+
+// goMinorFloor は、domain.CompareGoVersions の順序で、Go のマイナーバージョン version（例: 1.20）の最初のものを返す。
+// delveFor はマイナーバージョンだけを見るが、Go 1.20 以前の 1.N は最初のリリースを指し、リリース候補（1.NrcR）より新しいので、
+// ベータ版の前の値にする。
+func goMinorFloor(version string) string {
+	const firstWithZeroPatch = 21 // Go 1.21 からは、1.N がリリース候補より前を指す
+	if minor, err := strconv.Atoi(strings.TrimPrefix(version, "1.")); err == nil && minor < firstWithZeroPatch {
+		return version + "beta0"
+	}
+	return version
 }

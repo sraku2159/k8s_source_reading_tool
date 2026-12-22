@@ -112,7 +112,7 @@ type Meta struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// format は形式の名前で、いつも "kaidoku-dev/trace"。
 	Format string `protobuf:"bytes,1,opt,name=format,proto3" json:"format,omitempty"`
-	// version は形式の版で、この定義では 6。読む側は、知らない版を読まずに誤りにする。
+	// version は形式の版で、この定義では 7。読む側は、知らない版を読まずに誤りにする。
 	Version int32 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
 	// id はトレースの ID。ディレクトリの名前と同じ。
 	Id string `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
@@ -192,7 +192,8 @@ func (x *Meta) GetHeader() *Header {
 type Header struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Object *SubmittedObject       `protobuf:"bytes,1,opt,name=object,proto3" json:"object,omitempty"`
-	Source *v1.ResolvedSource     `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
+	// source は、トレースを代表する参照先（最も多くのコンポーネントが使うリポジトリの、最も多くが使うコミット）。
+	Source *v1.ResolvedSource `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
 	// settings は、コンポーネントの名前ごとの設定。
 	Settings map[string]*v1.Settings `protobuf:"bytes,3,rep,name=settings,proto3" json:"settings,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// started_at は送信した時刻。
@@ -202,7 +203,10 @@ type Header struct {
 	Edits map[string]string `protobuf:"bytes,5,rep,name=edits,proto3" json:"edits,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// unplaced は、コンポーネントの名前ごとの、記録を始めたときに参照先のソースに置けなかったので観測しなかった組み込みの
 	// 定義（domain.TraceHeader.Unplaced、#786）。置けなかった定義がないコンポーネントは入れない。版 6 で足した。
-	Unplaced      map[string]*UnplacedProbes `protobuf:"bytes,6,rep,name=unplaced,proto3" json:"unplaced,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Unplaced map[string]*UnplacedProbes `protobuf:"bytes,6,rep,name=unplaced,proto3" json:"unplaced,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// sources は、コンポーネントの名前ごとの、記録を始めたときに動いていたビルドの参照先（domain.TraceHeader.Sources、
+	// #839）。バージョン 7 で足した。6 までのトレースにはない。
+	Sources       map[string]*v1.ResolvedSource `protobuf:"bytes,7,rep,name=sources,proto3" json:"sources,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -275,6 +279,13 @@ func (x *Header) GetEdits() map[string]string {
 func (x *Header) GetUnplaced() map[string]*UnplacedProbes {
 	if x != nil {
 		return x.Unplaced
+	}
+	return nil
+}
+
+func (x *Header) GetSources() map[string]*v1.ResolvedSource {
+	if x != nil {
+		return x.Sources
 	}
 	return nil
 }
@@ -1842,7 +1853,7 @@ const file_trace_v1_trace_proto_rawDesc = "" +
 	"\x02id\x18\x03 \x01(\tR\x02id\x129\n" +
 	"\n" +
 	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x120\n" +
-	"\x06header\x18\x05 \x01(\v2\x18.kaidoku.trace.v1.HeaderR\x06header\"\xef\x04\n" +
+	"\x06header\x18\x05 \x01(\v2\x18.kaidoku.trace.v1.HeaderR\x06header\"\x8f\x06\n" +
 	"\x06Header\x129\n" +
 	"\x06object\x18\x01 \x01(\v2!.kaidoku.trace.v1.SubmittedObjectR\x06object\x129\n" +
 	"\x06source\x18\x02 \x01(\v2!.kaidoku.common.v1.ResolvedSourceR\x06source\x12B\n" +
@@ -1850,7 +1861,8 @@ const file_trace_v1_trace_proto_rawDesc = "" +
 	"\n" +
 	"started_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x129\n" +
 	"\x05edits\x18\x05 \x03(\v2#.kaidoku.trace.v1.Header.EditsEntryR\x05edits\x12B\n" +
-	"\bunplaced\x18\x06 \x03(\v2&.kaidoku.trace.v1.Header.UnplacedEntryR\bunplaced\x1aX\n" +
+	"\bunplaced\x18\x06 \x03(\v2&.kaidoku.trace.v1.Header.UnplacedEntryR\bunplaced\x12?\n" +
+	"\asources\x18\a \x03(\v2%.kaidoku.trace.v1.Header.SourcesEntryR\asources\x1aX\n" +
 	"\rSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
 	"\x05value\x18\x02 \x01(\v2\x1b.kaidoku.common.v1.SettingsR\x05value:\x028\x01\x1a8\n" +
@@ -1860,7 +1872,10 @@ const file_trace_v1_trace_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a]\n" +
 	"\rUnplacedEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x126\n" +
-	"\x05value\x18\x02 \x01(\v2 .kaidoku.trace.v1.UnplacedProbesR\x05value:\x028\x01\"I\n" +
+	"\x05value\x18\x02 \x01(\v2 .kaidoku.trace.v1.UnplacedProbesR\x05value:\x028\x01\x1a]\n" +
+	"\fSourcesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x127\n" +
+	"\x05value\x18\x02 \x01(\v2!.kaidoku.common.v1.ResolvedSourceR\x05value:\x028\x01\"I\n" +
 	"\x0eUnplacedProbes\x127\n" +
 	"\x06probes\x18\x01 \x03(\v2\x1f.kaidoku.trace.v1.UnplacedProbeR\x06probes\"\xce\x01\n" +
 	"\rUnplacedProbe\x12\x0e\n" +
@@ -1998,7 +2013,7 @@ func file_trace_v1_trace_proto_rawDescGZIP() []byte {
 }
 
 var file_trace_v1_trace_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_trace_v1_trace_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_trace_v1_trace_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_trace_v1_trace_proto_goTypes = []any{
 	(Operation)(0),                // 0: kaidoku.trace.v1.Operation
 	(*Meta)(nil),                  // 1: kaidoku.trace.v1.Meta
@@ -2028,61 +2043,64 @@ var file_trace_v1_trace_proto_goTypes = []any{
 	nil,                           // 25: kaidoku.trace.v1.Header.SettingsEntry
 	nil,                           // 26: kaidoku.trace.v1.Header.EditsEntry
 	nil,                           // 27: kaidoku.trace.v1.Header.UnplacedEntry
-	(*timestamppb.Timestamp)(nil), // 28: google.protobuf.Timestamp
-	(*v1.ResolvedSource)(nil),     // 29: kaidoku.common.v1.ResolvedSource
-	(*v1.Frame)(nil),              // 30: kaidoku.common.v1.Frame
-	(*v1.FrameValues)(nil),        // 31: kaidoku.common.v1.FrameValues
-	(*durationpb.Duration)(nil),   // 32: google.protobuf.Duration
-	(*v1.Settings)(nil),           // 33: kaidoku.common.v1.Settings
+	nil,                           // 28: kaidoku.trace.v1.Header.SourcesEntry
+	(*timestamppb.Timestamp)(nil), // 29: google.protobuf.Timestamp
+	(*v1.ResolvedSource)(nil),     // 30: kaidoku.common.v1.ResolvedSource
+	(*v1.Frame)(nil),              // 31: kaidoku.common.v1.Frame
+	(*v1.FrameValues)(nil),        // 32: kaidoku.common.v1.FrameValues
+	(*durationpb.Duration)(nil),   // 33: google.protobuf.Duration
+	(*v1.Settings)(nil),           // 34: kaidoku.common.v1.Settings
 }
 var file_trace_v1_trace_proto_depIdxs = []int32{
-	28, // 0: kaidoku.trace.v1.Meta.created_at:type_name -> google.protobuf.Timestamp
+	29, // 0: kaidoku.trace.v1.Meta.created_at:type_name -> google.protobuf.Timestamp
 	2,  // 1: kaidoku.trace.v1.Meta.header:type_name -> kaidoku.trace.v1.Header
 	6,  // 2: kaidoku.trace.v1.Header.object:type_name -> kaidoku.trace.v1.SubmittedObject
-	29, // 3: kaidoku.trace.v1.Header.source:type_name -> kaidoku.common.v1.ResolvedSource
+	30, // 3: kaidoku.trace.v1.Header.source:type_name -> kaidoku.common.v1.ResolvedSource
 	25, // 4: kaidoku.trace.v1.Header.settings:type_name -> kaidoku.trace.v1.Header.SettingsEntry
-	28, // 5: kaidoku.trace.v1.Header.started_at:type_name -> google.protobuf.Timestamp
+	29, // 5: kaidoku.trace.v1.Header.started_at:type_name -> google.protobuf.Timestamp
 	26, // 6: kaidoku.trace.v1.Header.edits:type_name -> kaidoku.trace.v1.Header.EditsEntry
 	27, // 7: kaidoku.trace.v1.Header.unplaced:type_name -> kaidoku.trace.v1.Header.UnplacedEntry
-	4,  // 8: kaidoku.trace.v1.UnplacedProbes.probes:type_name -> kaidoku.trace.v1.UnplacedProbe
-	5,  // 9: kaidoku.trace.v1.SubmittedObject.gvk:type_name -> kaidoku.trace.v1.GroupVersionKind
-	0,  // 10: kaidoku.trace.v1.SubmittedObject.operation:type_name -> kaidoku.trace.v1.Operation
-	28, // 11: kaidoku.trace.v1.Step.time:type_name -> google.protobuf.Timestamp
-	30, // 12: kaidoku.trace.v1.Step.stack:type_name -> kaidoku.common.v1.Frame
-	7,  // 13: kaidoku.trace.v1.Step.keys:type_name -> kaidoku.trace.v1.CorrelationKey
-	31, // 14: kaidoku.trace.v1.StepValues.frames:type_name -> kaidoku.common.v1.FrameValues
-	9,  // 15: kaidoku.trace.v1.ValuesLine.values:type_name -> kaidoku.trace.v1.StepValues
-	28, // 16: kaidoku.trace.v1.SnapshotMark.taken_at:type_name -> google.protobuf.Timestamp
-	28, // 17: kaidoku.trace.v1.RestartMark.at:type_name -> google.protobuf.Timestamp
-	13, // 18: kaidoku.trace.v1.FlowFacts.original:type_name -> kaidoku.trace.v1.FlowTuple
-	13, // 19: kaidoku.trace.v1.FlowFacts.reply:type_name -> kaidoku.trace.v1.FlowTuple
-	28, // 20: kaidoku.trace.v1.Access.time:type_name -> google.protobuf.Timestamp
-	14, // 21: kaidoku.trace.v1.Access.flow:type_name -> kaidoku.trace.v1.FlowFacts
-	28, // 22: kaidoku.trace.v1.Loss.time:type_name -> google.protobuf.Timestamp
-	7,  // 23: kaidoku.trace.v1.Link.basis:type_name -> kaidoku.trace.v1.CorrelationKey
-	7,  // 24: kaidoku.trace.v1.MergeGroup.key:type_name -> kaidoku.trace.v1.CorrelationKey
-	32, // 25: kaidoku.trace.v1.Overhead.with_tracing:type_name -> google.protobuf.Duration
-	32, // 26: kaidoku.trace.v1.Overhead.without_tracing:type_name -> google.protobuf.Duration
-	20, // 27: kaidoku.trace.v1.Overhead.runs:type_name -> kaidoku.trace.v1.OverheadRun
-	32, // 28: kaidoku.trace.v1.OverheadRun.with_tracing:type_name -> google.protobuf.Duration
-	32, // 29: kaidoku.trace.v1.OverheadRun.without_tracing:type_name -> google.protobuf.Duration
-	17, // 30: kaidoku.trace.v1.Result.links:type_name -> kaidoku.trace.v1.Link
-	18, // 31: kaidoku.trace.v1.Result.merges:type_name -> kaidoku.trace.v1.MergeGroup
-	19, // 32: kaidoku.trace.v1.Result.overhead:type_name -> kaidoku.trace.v1.Overhead
-	28, // 33: kaidoku.trace.v1.Result.finished_at:type_name -> google.protobuf.Timestamp
-	22, // 34: kaidoku.trace.v1.Result.captures:type_name -> kaidoku.trace.v1.CaptureMark
-	24, // 35: kaidoku.trace.v1.Result.capture_skips:type_name -> kaidoku.trace.v1.CaptureSkipMark
-	28, // 36: kaidoku.trace.v1.CaptureMark.at:type_name -> google.protobuf.Timestamp
-	32, // 37: kaidoku.trace.v1.CaptureMark.paused:type_name -> google.protobuf.Duration
-	28, // 38: kaidoku.trace.v1.CaptureDeletion.at:type_name -> google.protobuf.Timestamp
-	28, // 39: kaidoku.trace.v1.CaptureSkipMark.at:type_name -> google.protobuf.Timestamp
-	33, // 40: kaidoku.trace.v1.Header.SettingsEntry.value:type_name -> kaidoku.common.v1.Settings
-	3,  // 41: kaidoku.trace.v1.Header.UnplacedEntry.value:type_name -> kaidoku.trace.v1.UnplacedProbes
-	42, // [42:42] is the sub-list for method output_type
-	42, // [42:42] is the sub-list for method input_type
-	42, // [42:42] is the sub-list for extension type_name
-	42, // [42:42] is the sub-list for extension extendee
-	0,  // [0:42] is the sub-list for field type_name
+	28, // 8: kaidoku.trace.v1.Header.sources:type_name -> kaidoku.trace.v1.Header.SourcesEntry
+	4,  // 9: kaidoku.trace.v1.UnplacedProbes.probes:type_name -> kaidoku.trace.v1.UnplacedProbe
+	5,  // 10: kaidoku.trace.v1.SubmittedObject.gvk:type_name -> kaidoku.trace.v1.GroupVersionKind
+	0,  // 11: kaidoku.trace.v1.SubmittedObject.operation:type_name -> kaidoku.trace.v1.Operation
+	29, // 12: kaidoku.trace.v1.Step.time:type_name -> google.protobuf.Timestamp
+	31, // 13: kaidoku.trace.v1.Step.stack:type_name -> kaidoku.common.v1.Frame
+	7,  // 14: kaidoku.trace.v1.Step.keys:type_name -> kaidoku.trace.v1.CorrelationKey
+	32, // 15: kaidoku.trace.v1.StepValues.frames:type_name -> kaidoku.common.v1.FrameValues
+	9,  // 16: kaidoku.trace.v1.ValuesLine.values:type_name -> kaidoku.trace.v1.StepValues
+	29, // 17: kaidoku.trace.v1.SnapshotMark.taken_at:type_name -> google.protobuf.Timestamp
+	29, // 18: kaidoku.trace.v1.RestartMark.at:type_name -> google.protobuf.Timestamp
+	13, // 19: kaidoku.trace.v1.FlowFacts.original:type_name -> kaidoku.trace.v1.FlowTuple
+	13, // 20: kaidoku.trace.v1.FlowFacts.reply:type_name -> kaidoku.trace.v1.FlowTuple
+	29, // 21: kaidoku.trace.v1.Access.time:type_name -> google.protobuf.Timestamp
+	14, // 22: kaidoku.trace.v1.Access.flow:type_name -> kaidoku.trace.v1.FlowFacts
+	29, // 23: kaidoku.trace.v1.Loss.time:type_name -> google.protobuf.Timestamp
+	7,  // 24: kaidoku.trace.v1.Link.basis:type_name -> kaidoku.trace.v1.CorrelationKey
+	7,  // 25: kaidoku.trace.v1.MergeGroup.key:type_name -> kaidoku.trace.v1.CorrelationKey
+	33, // 26: kaidoku.trace.v1.Overhead.with_tracing:type_name -> google.protobuf.Duration
+	33, // 27: kaidoku.trace.v1.Overhead.without_tracing:type_name -> google.protobuf.Duration
+	20, // 28: kaidoku.trace.v1.Overhead.runs:type_name -> kaidoku.trace.v1.OverheadRun
+	33, // 29: kaidoku.trace.v1.OverheadRun.with_tracing:type_name -> google.protobuf.Duration
+	33, // 30: kaidoku.trace.v1.OverheadRun.without_tracing:type_name -> google.protobuf.Duration
+	17, // 31: kaidoku.trace.v1.Result.links:type_name -> kaidoku.trace.v1.Link
+	18, // 32: kaidoku.trace.v1.Result.merges:type_name -> kaidoku.trace.v1.MergeGroup
+	19, // 33: kaidoku.trace.v1.Result.overhead:type_name -> kaidoku.trace.v1.Overhead
+	29, // 34: kaidoku.trace.v1.Result.finished_at:type_name -> google.protobuf.Timestamp
+	22, // 35: kaidoku.trace.v1.Result.captures:type_name -> kaidoku.trace.v1.CaptureMark
+	24, // 36: kaidoku.trace.v1.Result.capture_skips:type_name -> kaidoku.trace.v1.CaptureSkipMark
+	29, // 37: kaidoku.trace.v1.CaptureMark.at:type_name -> google.protobuf.Timestamp
+	33, // 38: kaidoku.trace.v1.CaptureMark.paused:type_name -> google.protobuf.Duration
+	29, // 39: kaidoku.trace.v1.CaptureDeletion.at:type_name -> google.protobuf.Timestamp
+	29, // 40: kaidoku.trace.v1.CaptureSkipMark.at:type_name -> google.protobuf.Timestamp
+	34, // 41: kaidoku.trace.v1.Header.SettingsEntry.value:type_name -> kaidoku.common.v1.Settings
+	3,  // 42: kaidoku.trace.v1.Header.UnplacedEntry.value:type_name -> kaidoku.trace.v1.UnplacedProbes
+	30, // 43: kaidoku.trace.v1.Header.SourcesEntry.value:type_name -> kaidoku.common.v1.ResolvedSource
+	44, // [44:44] is the sub-list for method output_type
+	44, // [44:44] is the sub-list for method input_type
+	44, // [44:44] is the sub-list for extension type_name
+	44, // [44:44] is the sub-list for extension extendee
+	0,  // [0:44] is the sub-list for field type_name
 }
 
 func init() { file_trace_v1_trace_proto_init() }
@@ -2096,7 +2114,7 @@ func file_trace_v1_trace_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_trace_v1_trace_proto_rawDesc), len(file_trace_v1_trace_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   27,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

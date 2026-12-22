@@ -56,7 +56,7 @@ overlays:
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := kubernetes.Builder{Definition: d}
+	b := kubernetes.Builder{Definition: func() kubernetes.Definition { return d }}
 	src := domain.BuildSource{Dir: sourceDir(t, "v1.36.0"), GoVersion: "1.26.2"}
 	p, err := b.Plan(src, "cmd/kube-proxy")
 	if err != nil {

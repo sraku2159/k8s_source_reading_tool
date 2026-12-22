@@ -1,0 +1,53 @@
+# 組み込みの Delve の定義（api/catalog/v1/delve.proto の DelveDefinition）。新しい順に並べる。範囲が重なる Go のバージョンには、
+# 新しいほうの Delve を使う。
+#
+# 追える Go の範囲は、各バージョンの pkg/goversion/compat.go の MinSupportedVersionOfGoMinor と MaxSupportedVersionOfGoMinor から
+# 写した（docs/decisions/0005-rebuild-tool-versions-delve.md の「決めたこと」の2）。
+#
+# Unix ドメインソケットで待ち受けられるのは v1.22.1 から
+# （https://github.com/go-delve/delve/blob/v1.22.1/CHANGELOG.md の #3655）なので、それより前は tcp-localhost にする。
+#
+# バージョンを足すときは、契約テスト（contract_delve_test.go）にもそのバージョンを足す。
+versions:
+  # https://github.com/go-delve/delve/blob/v1.27.2/pkg/goversion/compat.go（Go 1.25〜1.27）
+  - version: v1.27.2
+    conditions:
+      - {fact: "go:version", op: go-at-least, value: "1.25"}
+      - {fact: "go:version", op: go-below, value: "1.28"}
+    listen: unix
+  # https://github.com/go-delve/delve/blob/v1.26.3/pkg/goversion/compat.go（Go 1.24〜1.26）
+  - version: v1.26.3
+    conditions:
+      - {fact: "go:version", op: go-at-least, value: "1.24"}
+      - {fact: "go:version", op: go-below, value: "1.27"}
+    listen: unix
+  # https://github.com/go-delve/delve/blob/v1.25.0/pkg/goversion/compat.go（Go 1.21〜1.24）
+  - version: v1.25.0
+    conditions:
+      - {fact: "go:version", op: go-at-least, value: "1.21"}
+      - {fact: "go:version", op: go-below, value: "1.25"}
+    listen: unix
+  # https://github.com/go-delve/delve/blob/v1.22.1/pkg/goversion/compat.go（Go 1.19〜1.22）
+  - version: v1.22.1
+    conditions:
+      - {fact: "go:version", op: go-at-least, value: "1.19"}
+      - {fact: "go:version", op: go-below, value: "1.23"}
+    listen: unix
+  # https://github.com/go-delve/delve/blob/v1.21.0/pkg/goversion/compat.go（Go 1.18〜1.21）
+  - version: v1.21.0
+    conditions:
+      - {fact: "go:version", op: go-at-least, value: "1.18"}
+      - {fact: "go:version", op: go-below, value: "1.22"}
+    listen: tcp-localhost
+  # https://github.com/go-delve/delve/blob/v1.7.3/pkg/goversion/compat.go（Go 1.15〜1.17）
+  - version: v1.7.3
+    conditions:
+      - {fact: "go:version", op: go-at-least, value: "1.15"}
+      - {fact: "go:version", op: go-below, value: "1.18"}
+    listen: tcp-localhost
+  # https://github.com/go-delve/delve/blob/v1.5.0/pkg/goversion/compat.go（Go 1.12〜1.15）
+  - version: v1.5.0
+    conditions:
+      - {fact: "go:version", op: go-at-least, value: "1.12"}
+      - {fact: "go:version", op: go-below, value: "1.16"}
+    listen: tcp-localhost

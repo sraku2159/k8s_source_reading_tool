@@ -93,6 +93,25 @@ func TestPlanTraceRetention(t *testing.T) {
 			now:  retentionDay(30),
 			want: RetentionPlan{},
 		},
+		{
+			name: "another combination of commits is another version",
+			traces: []domain.TraceSummary{
+				withCommits(summary("m2", 1, "aaa", ""), map[domain.ComponentName]string{"etcd": "eee", "kube-apiserver": "aaa", "kube-scheduler": "old"}),
+				withCommits(summary("m1", 0, "aaa", ""), map[domain.ComponentName]string{"etcd": "eee", "kube-apiserver": "aaa", "kube-scheduler": "aaa"}),
+			},
+			now:  retentionDay(30),
+			want: RetentionPlan{Expired: []TraceExpiry{ret("m1", 1)}},
+		},
+		{
+			name: "traces without the commits of components compare the representative commit",
+			traces: []domain.TraceSummary{
+				withCommits(summary("m2", 2, "aaa", ""), map[domain.ComponentName]string{"kube-apiserver": "aaa", "kube-scheduler": "old"}),
+				summary("m1", 1, "aaa", ""),
+				summary("m0", 0, "bbb", ""),
+			},
+			now:  retentionDay(30),
+			want: RetentionPlan{Expired: []TraceExpiry{ret("m0", 1)}},
+		},
 		{name: "no traces", traces: []domain.TraceSummary{}, now: retentionDay(30), want: RetentionPlan{}},
 	}
 	for _, c := range cases {
@@ -108,6 +127,35 @@ func TestPlanTraceRetention(t *testing.T) {
 			}
 			if !reflect.DeepEqual(in, before) {
 				t.Errorf("PlanTraceRetention changed its input")
+			}
+		})
+	}
+}
+
+func withCommits(s domain.TraceSummary, commits map[domain.ComponentName]string) domain.TraceSummary {
+	s.Commits = commits
+	return s
+}
+
+// 記録しなかったコンポーネントがあって代表のコミットが変わっても、どちらにもあるコンポーネントのコミットが同じなら同じ版。
+func TestTraceVersionIgnoresComponentsOnOneSide(t *testing.T) {
+	all := TraceVersion{Commit: "aaa", Commits: map[domain.ComponentName]string{"kube-apiserver": "aaa", "kube-proxy": "aaa", "kube-scheduler": "old"}}
+	for _, c := range []struct {
+		name  string
+		other TraceVersion
+		want  bool
+	}{
+		{"a component is missing", TraceVersion{Commit: "old", Commits: map[domain.ComponentName]string{"kube-scheduler": "old"}}, true},
+		{"a shared component differs", TraceVersion{Commit: "aaa", Commits: map[domain.ComponentName]string{"kube-scheduler": "aaa"}}, false},
+		{"no shared component, same commit", TraceVersion{Commit: "aaa", Commits: map[domain.ComponentName]string{"etcd": "eee"}}, true},
+		{"no shared component, another commit", TraceVersion{Commit: "bbb"}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := all.Equal(c.other); got != c.want {
+				t.Errorf("Equal = %v, want %v", got, c.want)
+			}
+			if got := c.other.Equal(all); got != c.want {
+				t.Errorf("Equal in reverse = %v, want %v", got, c.want)
 			}
 		})
 	}

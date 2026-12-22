@@ -29,9 +29,9 @@ func ListenAddress(version, output string) string {
 }
 
 func listenOf(version string) listenKind {
-	for _, v := range delveVersions {
-		if v.Version == version {
-			return v.Listen
+	for _, v := range Builtin().versions {
+		if v.ID == version {
+			return v.Value
 		}
 	}
 	return ""
