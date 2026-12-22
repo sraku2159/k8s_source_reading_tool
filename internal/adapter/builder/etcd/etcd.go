@@ -21,24 +21,56 @@ import (
 // Name は、この実装の登録の名前（domain.ComponentDefinition.Builder）。
 const Name = "etcd"
 
-// Target は、この実装がビルドできる対象。etcd のリポジトリの中の、etcd のサーバのモジュールのディレクトリ。
+// Target は、この実装がビルドできる対象。etcd のサーバ。
 const Target = "server"
-
-// gitSHAVariable は、etcd が version の表示に使う変数（scripts/build_lib.sh が -X で設定するもの）。
-const gitSHAVariable = "go.etcd.io/etcd/api/v3/version.GitSHA"
 
 // shortSHALen は、GitSHA に使うコミットの先頭の文字数。etcd の scripts/build_lib.sh は
 // `git rev-parse --short HEAD`（既定で7文字。重なりがあれば長くなる）を使う。ここでは Resolved の
 // コミットだけで決まるように、常に先頭の7文字にする。
 const shortSHALen = 7
 
+// buildScript は、etcd のリポジトリの直下で動かすビルドのスクリプト。サーバのパッケージの場所と、version の表示に
+// 使う変数（scripts/build_lib.sh が -X で設定するもの）は etcd のバージョンで違うので、ファイルがあるかで分ける
+// （docs/decisions/0035-version-differences.md。計画はファイルを読まずに作るので、分けるのは実行するとき）。
+// 新しい形を足すときは、ここに分岐を1つ足す。
+//
+//   - server/go.mod がある（etcd 3.5 から）: server/ のモジュール。変数は go.etcd.io/etcd/api/v3/version.GitSHA。
+//     `go build -C`（Go 1.20 から）ではなく cd で移るので、Go 1.16 を求める etcd 3.5.4 でもビルドできる。
+//   - go.mod だけがある（etcd 3.4）: リポジトリの直下の main。変数は go.etcd.io/etcd/version.GitSHA。
+//   - どちらもない（etcd 3.3 以前。GOPATH の形）: まだビルドできない。理由を出して終了コード 2 で終える。
+//
+// 引数は、$1 がバイナリの絶対パス、$2 がコミットの先頭（空なら -ldflags を付けない）、そのあとが go build に足す
+// 引数（-overlay=<パス>）。
+const buildScript = `set -eu
+out=$1
+sha=$2
+shift 2
+if [ -f server/go.mod ]; then
+	cd server
+	ver=go.etcd.io/etcd/api/v3/version
+elif [ -f go.mod ]; then
+	ver=go.etcd.io/etcd/version
+else
+	echo "etcd builder: no server/go.mod or go.mod in $(pwd): etcd 3.3 and older (GOPATH layout) cannot be built yet" >&2
+	exit 2
+fi
+if [ -n "$sha" ]; then
+	set -- "-ldflags=-X=$ver.GitSHA=$sha" "$@"
+fi
+exec go build "-gcflags=all=-N -l" "$@" -o "$out" .
+`
+
+// scriptName は、sh -c に渡す $0（誤りの表示に出る名前）。
+const scriptName = "kaidoku-etcd-build"
+
 // Builder は port.Builder の実装。
 //
 // 計画のコマンドは次の形で、src.Dir で実行する。
 //
-//	mise exec go@<版> -- go build -C server -gcflags=all=-N -l -ldflags=-X=<GitSHA>=<コミットの先頭7文字> -o <Binary> .
+//	mise exec go@<バージョン> -- sh -c <buildScript> kaidoku-etcd-build <Binary> <コミットの先頭7文字> [-overlay=<パス>]
 //
-// 環境変数に CGO_ENABLED=0 を足す。-ldflags に -s、-w は付けない（記号表とデバッグ情報を残す）。
+// buildScript は、etcd のバージョンに合わせて `go build -gcflags=all=-N -l [-ldflags=-X=<GitSHA>=<コミット>] [-overlay=<パス>] -o <Binary> .`
+// を動かす。環境変数に CGO_ENABLED=0 を足す。-ldflags に -s、-w は付けない（記号表とデバッグ情報を残す）。
 // バイナリは <src.Dir>/_kaidoku/bin/etcd にする。
 //
 // 注意: port.Builder はバイナリを src.Dir の中に置く決まりなので、etcd のリポジトリの作業ツリーに
@@ -64,19 +96,15 @@ func (Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, er
 		return domain.BuildPlan{}, fmt.Errorf("etcd builder: target %q (only %q can be built): %w", target, Target, domain.ErrInvalidArgument)
 	}
 	binary := filepath.Join(src.Dir, "_kaidoku", "bin", "etcd")
+	c := src.Resolved.Commit
+	c = c[:min(len(c), shortSHALen)]
 	args := []string{
 		"mise", "exec", "go@" + src.GoVersion, "--",
-		"go", "build", "-C", Target,
-		"-gcflags=all=-N -l",
-	}
-	if c := src.Resolved.Commit; c != "" {
-		c = c[:min(len(c), shortSHALen)]
-		args = append(args, "-ldflags=-X="+gitSHAVariable+"="+c)
+		"sh", "-c", buildScript, scriptName, binary, c,
 	}
 	if overlay != "" {
 		args = append(args, overlay)
 	}
-	args = append(args, "-o", binary, ".")
 	return domain.BuildPlan{
 		Source: src,
 		Target: target,

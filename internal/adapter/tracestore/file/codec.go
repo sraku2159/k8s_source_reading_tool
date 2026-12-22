@@ -106,6 +106,8 @@ var codecs = map[int]codec{
 	3: legacyCodec,
 	4: protoCodec,
 	5: withLosses(protoCodec),
+	// 版 6 は、Header に置けなかった定義（unplaced、#786）を足した。読み方は版 5 と同じ（版 5 のトレースは unplaced を持たない）。
+	6: withLosses(protoCodec),
 }
 
 // withLosses は、c に losses.jsonl の読み方を足した写しを返す。

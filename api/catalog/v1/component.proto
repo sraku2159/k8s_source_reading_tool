@@ -28,7 +28,7 @@ message ComponentDefinition {
   repeated string depends_on = 6;
   // ready_url は、準備ができたかを確かめる URL。
   string ready_url = 7;
-  // ready_fallback_urls は、ready_url が 404 を返したときに、書いた順に試す URL。古いバージョンのコンポーネントに
+  // ready_fallback_urls は、ready_url が 404 か 403 を返したときに、書いた順に試す URL。古いバージョンのコンポーネントに
   // ready_url の口がないとき（例: kube-proxy の /livez は v1.28 から）に使う（docs/decisions/0035-version-differences.md）。
   // ready_url がなければ書かない。
   repeated string ready_fallback_urls = 12;

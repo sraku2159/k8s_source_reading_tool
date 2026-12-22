@@ -13,7 +13,7 @@ import (
 // UsageDocs は、説明パネルの「使い方」のタブのために、kind、feature gate、起動オプションの名前が出てくる公式
 // ドキュメントのページを探して並べ、ページの本文を返す（docs/decisions/0023-goal-driven-reading.md の「3. 説明
 // パネル」と「A. 公式ドキュメントの取り方」、#773）。docs のバージョンは、そのコンポーネントを最後にビルドした参照先の
-// DefaultKubeBinaryVersion（domain.KubeBinaryVersionFile）で決める。
+// ファイルから決める（domain.ReadKubeVersion）。
 type UsageDocs struct {
 	sources SourceLister
 	browser port.SourceBrowser
@@ -135,11 +135,10 @@ func (u *UsageDocs) version(ctx context.Context, component domain.ComponentName)
 	if err != nil {
 		return domain.KubeVersion{}, fmt.Errorf("usage docs: %w", err)
 	}
-	b, err := u.browser.ReadFile(ctx, build.Resolved, domain.KubeBinaryVersionFile)
-	if err != nil {
-		return domain.KubeVersion{}, fmt.Errorf("usage docs: version of %s: %w", component, err)
-	}
-	v, err := domain.ParseKubeBinaryVersion(b)
+	v, err := domain.ReadKubeVersion(
+		func(path string) ([]byte, error) { return u.browser.ReadFile(ctx, build.Resolved, path) },
+		func(dir string) ([]domain.DirEntry, error) { return u.browser.ListDir(ctx, build.Resolved, dir) },
+	)
 	if err != nil {
 		return domain.KubeVersion{}, fmt.Errorf("usage docs: version of %s: %w", component, err)
 	}

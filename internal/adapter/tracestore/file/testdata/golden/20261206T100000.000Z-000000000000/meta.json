@@ -1,6 +1,6 @@
 {
   "format": "kaidoku-dev/trace",
-  "version": 5,
+  "version": 6,
   "id": "20261206T100000.000Z-000000000000",
   "createdAt": "2026-12-06T10:00:00Z",
   "header": {
@@ -32,6 +32,34 @@
     "startedAt": "2026-12-06T10:00:00Z",
     "edits": {
       "kube-controller-manager": "e1"
+    },
+    "unplaced": {
+      "kube-scheduler": {
+        "probes": [
+          {
+            "id": "scheduler-assume",
+            "function": "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).assume",
+            "stepKind": "scheduler-assume",
+            "point": "entry",
+            "reason": "variable-missing",
+            "variables": [
+              "assumedPodInfo"
+            ]
+          },
+          {
+            "id": "kcm-workqueue-push",
+            "function": "k8s.io/client-go/util/workqueue.(*Typed[string]).Add",
+            "file": "staging/src/k8s.io/client-go/util/workqueue/queue.go",
+            "stepKind": "workqueue-push",
+            "point": "line",
+            "reason": "line-ambiguous",
+            "lines": [
+              "249",
+              "260"
+            ]
+          }
+        ]
+      }
     }
   }
 }
