@@ -294,6 +294,36 @@ func TestCreateTranslatesTheBox(t *testing.T) {
 	}
 }
 
+// HostDirs は、どの箱にも読み取り専用で見せ、変えると箱を作り直す。
+func TestCreateShowsHostDirsReadOnly(t *testing.T) {
+	d := newFakeDocker()
+	create := func(dirs ...container.HostDir) {
+		t.Helper()
+		env, err := container.New(container.Config{Run: d.run, Command: agentCommand, WriteCredentials: writeCredentials, HostDirs: dirs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := env.Create(t.Context(), testSet()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	create()
+	create(container.HostDir{Source: `/Users/me/my "defs", old`, Path: "/etc/kaidoku/definitions"})
+	for _, name := range []string{"kaidoku-test-backend", "kaidoku-test-etcd-0"} {
+		c, ok := d.container(name)
+		if !ok {
+			t.Fatalf("no container %s", name)
+		}
+		i := slices.Index(c.args, "--mount")
+		if want := `type=bind,"source=/Users/me/my ""defs"", old",target=/etc/kaidoku/definitions,readonly`; i < 0 || c.args[i+1] != want {
+			t.Errorf("%s: args %q lack --mount %s", name, c.args, want)
+		}
+	}
+	if _, err := container.New(container.Config{Command: agentCommand, WriteCredentials: writeCredentials, HostDirs: []container.HostDir{{Source: "defs", Path: "/x"}}}); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("New with a relative source = %v, want ErrInvalidArgument", err)
+	}
+}
+
 // 同じ定義と同じ証明書と鍵で2回目の Create をしても、動いているコンテナには何もしない（起動し直さず、証明書と鍵も
 // 置き直さない）。2回目の `up` でクラスタを止めないため（Issue #443）。
 func TestCreateAgainLeavesUnchangedBoxesRunning(t *testing.T) {

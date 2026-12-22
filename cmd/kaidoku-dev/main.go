@@ -368,7 +368,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		return nil, err
 	}
 	api, err := httpapi.New(httpapi.Config{
-		Cluster:    cluster,
+		Cluster:    rereadingCluster{Cluster: cluster, store: env.Definitions, log: log},
 		Components: catalog,
 		Settings:   settings,
 		Logs:       runtime,

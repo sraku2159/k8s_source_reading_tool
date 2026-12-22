@@ -67,13 +67,33 @@ type Config struct {
 	// Command は、箱のコンテナで動かすコマンド（イメージの後ろに付ける引数、PID 1 になるエージェントの起動）を返す。
 	// 必須。同じ定義の組には同じ値を返すこと（定義が変わったかの比べに含める）。
 	Command func(set domain.BoxSet, box domain.Box) []string
+	// HostDirs は、どの箱にも読み取り専用で見せる、docker を動かす側のディレクトリ。
+	HostDirs []HostDir
 	// WriteCredentials は、dir に、エージェントが読む形で証明書と鍵を書く。必須。
 	WriteCredentials func(dir string, creds domain.AgentCredentials) error
+}
+
+// HostDir は、docker を動かす側のディレクトリ Source を、コンテナの中の Path に読み取り専用で見せること。どちらも絶対パス。
+type HostDir struct {
+	Source, Path string
+}
+
+// mountOption は、d を見せる docker の --mount の値。--volume と違い、Source がなければ docker は誤りにする（空の
+// ディレクトリを作らない）。値は CSV で、パスに「,」や「"」があってもよいように、項目を引用符で囲む。
+func (d HostDir) mountOption() string {
+	quote := func(s string) string {
+		if !strings.ContainsAny(s, ",\"\r\n") {
+			return s
+		}
+		return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
+	}
+	return strings.Join([]string{"type=bind", quote("source=" + d.Source), quote("target=" + d.Path), "readonly"}, ",")
 }
 
 // Environment は port.Environment のコンテナの実装。
 type Environment struct {
 	run              Runner
+	hostDirs         []HostDir
 	command          func(domain.BoxSet, domain.Box) []string
 	writeCredentials func(string, domain.AgentCredentials) error
 }
@@ -89,7 +109,12 @@ func New(cfg Config) (*Environment, error) {
 	if run == nil {
 		run = execRunner(cmp.Or(cfg.Docker, "docker"))
 	}
-	return &Environment{run: run, command: cfg.Command, writeCredentials: cfg.WriteCredentials}, nil
+	for _, d := range cfg.HostDirs {
+		if !filepath.IsAbs(d.Source) || !filepath.IsAbs(d.Path) {
+			return nil, fmt.Errorf("container: host directory %q at %q: both must be absolute paths: %w", d.Source, d.Path, domain.ErrInvalidArgument)
+		}
+	}
+	return &Environment{run: run, hostDirs: slices.Clone(cfg.HostDirs), command: cfg.Command, writeCredentials: cfg.WriteCredentials}, nil
 }
 
 func execRunner(docker string) Runner {
@@ -205,12 +230,21 @@ func (e *Environment) up(ctx context.Context, set domain.BoxSet, b domain.Box, s
 
 // createOptions は、箱のコンテナを作るときの docker の引数（イメージの前まで）を返す。
 func (e *Environment) createOptions(set domain.BoxSet, b domain.Box) []string {
-	return append(boxOptions(set, b),
+	return append(e.options(set, b),
 		"--label", labelDefinition+"="+e.definition(set, b),
 		"--label", labelCredentials+"="+credentialsHash(set.Credentials[b.Name]))
 }
 
-// boxOptions は、定義のラベルを除いた、箱のコンテナを作るときの docker の引数を返す。箱の定義だけで決まる。
+// options は、定義のラベルを除いた、箱のコンテナを作るときの docker の引数を返す。
+func (e *Environment) options(set domain.BoxSet, b domain.Box) []string {
+	args := boxOptions(set, b)
+	for _, d := range e.hostDirs {
+		args = append(args, "--mount", d.mountOption())
+	}
+	return args
+}
+
+// boxOptions は、options のうち、箱の定義だけで決まるもの。
 func boxOptions(set domain.BoxSet, b domain.Box) []string {
 	args := []string{
 		"--name", containerName(set, b),
@@ -400,7 +434,7 @@ func notFound(err error) bool {
 
 // definition は、箱のコンテナの定義（作るときの引数、イメージ、コマンド）のハッシュ。証明書と鍵は含めない。
 func (e *Environment) definition(set domain.BoxSet, b domain.Box) string {
-	data, err := json.Marshal([][]string{boxOptions(set, b), {b.Image}, e.command(set, b)})
+	data, err := json.Marshal([][]string{e.options(set, b), {b.Image}, e.command(set, b)})
 	if err != nil {
 		panic(err) // 文字列のスライスの JSON は失敗しない。
 	}

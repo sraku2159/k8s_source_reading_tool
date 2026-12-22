@@ -157,7 +157,8 @@ var ErrNoCertificateIssuer = errors.New("no certificate issuer is configured")
 type Config struct {
 	// Dir は置き場の絶対パス。
 	Dir string
-	// Catalog は、管理するコンポーネントの定義。New のときに List で読む。
+	// Catalog は、管理するコンポーネントの定義。管理するコンポーネントは New のときに List で決め、起動の引数、証明書、
+	// 準備の確認は、起動するたびに Get で読む（定義を読み直したら、次の起動から効く）。
 	Catalog port.ComponentCatalog
 	// Components は、この Runtime が受け持つ（このマシンや箱で起動する）コンポーネント。空なら Catalog のすべて。
 	// Start が DependsOn を確かめるのは、この中のコンポーネントへの依存だけ（パッケージの doc の「準備の確認と停止」）。
@@ -457,17 +458,21 @@ func (r *Runtime) create(ctx context.Context, c *component, held bool) (domain.P
 	if binary == "" {
 		return domain.Process{}, fmt.Errorf("process runtime: %q has no successful build: %w", name, domain.ErrNotReady)
 	}
-	if err := r.checkDependencies(c); err != nil {
+	def, err := r.cfg.Catalog.Get(ctx, name)
+	if err != nil {
+		return domain.Process{}, fmt.Errorf("process runtime: definition of %q: %w", name, err)
+	}
+	if err := r.checkDependencies(def); err != nil {
 		return domain.Process{}, err
 	}
-	args, reqs, err := launchArgs(c.def, settings, r.placeholders(name))
+	args, reqs, err := launchArgs(def, settings, r.placeholders(name))
 	if err != nil {
 		return domain.Process{}, fmt.Errorf("process runtime: %q: %w", name, err)
 	}
-	if err := r.issueCertificates(ctx, c.def, reqs); err != nil {
+	if err := r.issueCertificates(ctx, def, reqs); err != nil {
 		return domain.Process{}, err
 	}
-	ready, err := r.readiness(c.def)
+	ready, err := r.readiness(def)
 	if err != nil {
 		return domain.Process{}, fmt.Errorf("process runtime: %q: %w", name, err)
 	}
@@ -624,12 +629,12 @@ func processOf(name domain.ComponentName, p *proc) domain.Process {
 	return domain.Process{Component: name, PID: p.pid, BinaryPath: p.binary}
 }
 
-func (r *Runtime) checkDependencies(c *component) error {
+func (r *Runtime) checkDependencies(def domain.ComponentDefinition) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, dep := range localDependencies(c.def.DependsOn, r.local) {
+	for _, dep := range localDependencies(def.DependsOn, r.local) {
 		if d, ok := r.components[dep]; !ok || d.state != domain.StateRunning {
-			return fmt.Errorf("process runtime: %q depends on %q, which is not running: %w", c.def.Name, dep, domain.ErrNotReady)
+			return fmt.Errorf("process runtime: %q depends on %q, which is not running: %w", def.Name, dep, domain.ErrNotReady)
 		}
 	}
 	return nil

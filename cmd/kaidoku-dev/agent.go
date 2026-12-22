@@ -151,7 +151,7 @@ func newAgentServer(ctx context.Context, opts agentOptions, onError func(error))
 	if err := checkComponents(ctx, catalog, opts.components); err != nil {
 		return nil, err
 	}
-	env.Catalog = catalog
+	env.Catalog = rereadingCatalog{ComponentCatalog: catalog, store: env.Definitions}
 	runtime, err := componentRuntimes.Select(env, opts.use)
 	if err != nil {
 		return nil, err

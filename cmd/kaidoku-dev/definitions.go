@@ -1,15 +1,19 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"maps"
 	"slices"
 	"strings"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
 // 外から足す・置き換えることのできる定義の種類の登録（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#828）。
@@ -79,6 +83,19 @@ func orNone(ids []string) string {
 	return strings.Join(ids, ", ")
 }
 
+// printDefinitions は、s の報告を out に1行ずつ書く。
+func printDefinitions(out io.Writer, s definitions.Set) error {
+	reports, unused, err := definitionReport(s)
+	if err != nil {
+		return err
+	}
+	used, problems := definitionLines(reports, unused)
+	for _, l := range slices.Concat(used, problems) {
+		fmt.Fprintln(out, l)
+	}
+	return nil
+}
+
 // logDefinitions は、s の報告をログに出す。
 func logDefinitions(log *slog.Logger, s definitions.Set) error {
 	reports, unused, err := definitionReport(s)
@@ -106,4 +123,46 @@ func definitionKindNames() []string {
 		out = append(out, string(k))
 	}
 	return out
+}
+
+// rereadingCatalog は、コンポーネントの定義を1つ読むたびに、外の定義の置き場を読み直すカタログ。コンテナのエージェントで、
+// コンポーネントを起動するたびに新しい定義を使うために使う（起動の操作を受けるのは、別のコンテナのバックエンド）。
+type rereadingCatalog struct {
+	port.ComponentCatalog
+	store *definitions.Store
+}
+
+func (c rereadingCatalog) Get(ctx context.Context, name domain.ComponentName) (domain.ComponentDefinition, error) {
+	c.store.Reload()
+	return c.ComponentCatalog.Get(ctx, name)
+}
+
+// rereadingCluster は、クラスタかコンポーネントを起動する操作の前に、外の定義の置き場を読み直し、報告をログに出す。
+type rereadingCluster struct {
+	httpapi.Cluster
+	store *definitions.Store
+	log   *slog.Logger
+}
+
+func (c rereadingCluster) reread() error { return logDefinitions(c.log, c.store.Reload()) }
+
+func (c rereadingCluster) Start(ctx context.Context, pins domain.SourcePins) ([]domain.PreparedSource, error) {
+	if err := c.reread(); err != nil {
+		return nil, err
+	}
+	return c.Cluster.Start(ctx, pins)
+}
+
+func (c rereadingCluster) Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error) {
+	if err := c.reread(); err != nil {
+		return domain.Process{}, err
+	}
+	return c.Cluster.Rebuild(ctx, name, settings)
+}
+
+func (c rereadingCluster) RebuildEdited(ctx context.Context, name domain.ComponentName, settings domain.Settings, edit domain.EditVersionID) (domain.Process, error) {
+	if err := c.reread(); err != nil {
+		return domain.Process{}, err
+	}
+	return c.Cluster.RebuildEdited(ctx, name, settings, edit)
 }
