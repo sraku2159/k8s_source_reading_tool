@@ -83,3 +83,42 @@ func TestInstallDelveRereadsTheDefinition(t *testing.T) {
 		t.Errorf("VersionFor = %q, %v, want v1.26.3", got, err)
 	}
 }
+
+// 選ぶ Delve が変わったら、前のビルドを使い回さない（使い回すと、新しい Delve が入らない）。定義が同じなら使い回す。
+func TestChangingDelveChangesTheBuildPlan(t *testing.T) {
+	dir := writeDefinitions(t, nil)
+	env := Env{Definitions: definitions.Open(dir)}
+	b, err := withDelve(plainBuilder{}, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := func(goVersion string) domain.BuildPlan {
+		t.Helper()
+		p, err := b.Plan(domain.BuildSource{GoVersion: goVersion, Resolved: domain.ResolvedSource{Commit: "abc"}}, "x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	before := plan("1.26.2")
+	if !before.SameBuild(plan("1.26.2")) {
+		t.Error("the same definition makes a different plan")
+	}
+	if err := os.CopyFS(dir, os.DirFS(writeDefinitions(t, map[string]string{"delve/x.yaml": delveYAML}))); err != nil {
+		t.Fatal(err)
+	}
+	env.Definitions.Reload()
+	if after := plan("1.26.2"); before.SameBuild(after) || !slices.Contains(after.Command.Env, "A=b") {
+		t.Errorf("plans before %q and after %q changing Delve, want different ones that keep A=b", before.Command.Env, after.Command.Env)
+	}
+	// 追える Delve がなくても、計画は立てる。
+	if got := plan("1.2.0").Command.Env; !slices.Equal(got, []string{"A=b"}) {
+		t.Errorf("env = %q, want only A=b", got)
+	}
+}
+
+type plainBuilder struct{}
+
+func (plainBuilder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, error) {
+	return domain.BuildPlan{Source: src, Target: target, Command: domain.Command{Args: []string{"true"}, Env: []string{"A=b"}}}, nil
+}

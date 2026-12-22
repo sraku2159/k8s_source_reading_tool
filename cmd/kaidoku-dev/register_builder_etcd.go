@@ -13,6 +13,9 @@ var etcdBuildDefinition = registerDefinitions(etcdbuilder.Kind())
 func init() {
 	builders.Register(etcdbuilder.Name, func(env Env) (port.Builder, error) {
 		current, err := definitions.CurrentWhole(etcdBuildDefinition, env.Definitions)
-		return etcdbuilder.Builder{Definition: current}, err
+		if err != nil {
+			return nil, err
+		}
+		return withDelve(etcdbuilder.Builder{Definition: current}, env)
 	})
 }

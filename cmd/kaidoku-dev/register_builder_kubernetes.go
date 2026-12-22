@@ -13,6 +13,9 @@ var kubernetesBuildDefinition = registerDefinitions(kubebuilder.Kind())
 func init() {
 	builders.Register(kubebuilder.Name, func(env Env) (port.Builder, error) {
 		current, err := definitions.CurrentWhole(kubernetesBuildDefinition, env.Definitions)
-		return kubebuilder.Builder{Definition: current}, err
+		if err != nil {
+			return nil, err
+		}
+		return withDelve(kubebuilder.Builder{Definition: current}, env)
 	})
 }
