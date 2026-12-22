@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"google.golang.org/protobuf/proto"
+
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -20,7 +22,19 @@ func componentStateToProto(e usecase.ComponentStateEvent) *uiv1.ComponentState {
 		Time:       commonproto.TimeToProto(e.Time),
 		Reason:     e.Reason,
 		Edit:       e.Edit,
+		Failure:    processFailureToProto(e.Failure),
 	}
+}
+
+func processFailureToProto(f *usecase.ProcessFailure) *uiv1.ProcessFailure {
+	if f == nil {
+		return nil
+	}
+	out := &uiv1.ProcessFailure{Reason: f.Reason}
+	if f.ExitCode != nil {
+		out.ExitCode = proto.Int32(int32(*f.ExitCode))
+	}
+	return out
 }
 
 func componentStatesToProto(es []usecase.ComponentStateEvent) []*uiv1.ComponentState {

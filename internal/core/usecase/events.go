@@ -76,9 +76,11 @@ type ComponentStateEvent struct {
 	// あり、そのあとの起動し直しの変化から新しい版が載る。Start の途中でビルドに失敗したときは Sources の行が
 	// 置き換わらないので、版を重ねずにビルドし直したコンポーネントにも前の版が残ることがある（Sources と同じ）。
 	Edit string `json:"edit,omitempty"`
+	// Failure は、プロセスの起動か実行に失敗したままのときの、その失敗。ビルドだけの失敗（BuildError）では nil。
+	Failure *ProcessFailure `json:"failure,omitempty"`
 }
 
-func componentStateEvent(name domain.ComponentName, state domain.ComponentState, build domain.BuildStatus, edit domain.EditVersionID, at time.Time, reason string) ComponentStateEvent {
+func componentStateEvent(name domain.ComponentName, state domain.ComponentState, build domain.BuildStatus, edit domain.EditVersionID, at time.Time, reason string, failure *ProcessFailure) ComponentStateEvent {
 	return ComponentStateEvent{
 		Edit:       string(edit),
 		Component:  string(name),
@@ -88,6 +90,7 @@ func componentStateEvent(name domain.ComponentName, state domain.ComponentState,
 		BuildError: build.Reason,
 		Time:       at,
 		Reason:     reason,
+		Failure:    failure,
 	}
 }
 
@@ -149,6 +152,7 @@ func stepValue[T any](ctx context.Context, c *Cluster, s Step, target string, fn
 
 // Status は、すべてのコンポーネントの今の状態を、起動の順に返す。全体図のページを開いたとき（開き直したとき）に、
 // RelayStates の配信を待たずに今の表示を出すために使う。操作の途中でも待たずに答える。
+// 失敗したプロセスの理由と終了コード（ProcessFailure）は、RelayStates が受け取った変化から答える。
 func (c *Cluster) Status(ctx context.Context) ([]ComponentStateEvent, error) {
 	order, err := c.startOrder(ctx)
 	if err != nil {
@@ -165,7 +169,7 @@ func (c *Cluster) Status(ctx context.Context) ([]ComponentStateEvent, error) {
 		if err != nil {
 			return nil, fmt.Errorf("last build of %s: %w", name, err)
 		}
-		out = append(out, componentStateEvent(name, state, build, c.viewEdit(name), now, ""))
+		out = append(out, componentStateEvent(name, state, build, c.viewEdit(name), now, "", c.currentFailure(name, state, build)))
 	}
 	return out, nil
 }
@@ -187,8 +191,9 @@ func (c *Cluster) RelayStates(ctx context.Context) (<-chan error, error) {
 		defer close(done)
 		var first error
 		for change := range changes {
+			failure := c.recordFailure(change)
 			err := c.publish(ctx, domain.UIEventComponentState,
-				componentStateEvent(change.Component, change.State, change.Build, c.viewEdit(change.Component), change.Time, change.Reason))
+				componentStateEvent(change.Component, change.State, change.Build, c.viewEdit(change.Component), change.Time, change.Reason, failure))
 			if err != nil && first == nil && ctx.Err() == nil {
 				first = err
 			}

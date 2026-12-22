@@ -98,6 +98,21 @@ func (c *Client) Start(ctx context.Context, name domain.ComponentName) (domain.P
 	return processFromProto(res.GetProcess()), nil
 }
 
+// StartHeld は port.ProcessSupervisor を満たす。
+func (c *Client) StartHeld(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	res, err := call(ctx, c.rpc.StartHeld, &agentv1.StartHeldRequest{Component: string(name)})
+	if err != nil {
+		return domain.Process{}, err
+	}
+	return processFromProto(res.GetProcess()), nil
+}
+
+// Release は port.ProcessSupervisor を満たす。
+func (c *Client) Release(ctx context.Context, name domain.ComponentName) error {
+	_, err := call(ctx, c.rpc.Release, &agentv1.ReleaseRequest{Component: string(name)})
+	return err
+}
+
 // Stop は port.ProcessSupervisor を満たす。
 func (c *Client) Stop(ctx context.Context, name domain.ComponentName) error {
 	_, err := call(ctx, c.rpc.Stop, &agentv1.StopRequest{Component: string(name)})

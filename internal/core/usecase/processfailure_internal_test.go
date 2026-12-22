@@ -1,0 +1,57 @@
+package usecase
+
+import (
+	"testing"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
+
+func TestNextFailure(t *testing.T) {
+	code := func(n int) *int { return &n }
+	succeeded := domain.BuildStatus{Phase: domain.BuildSucceeded, StartedAfter: true}
+	exited := domain.StateChange{State: domain.StateFailed, Build: succeeded, Reason: "exited: exit status 1", Exit: &domain.ProcessExit{Code: 1}}
+	notReady := domain.StateChange{State: domain.StateFailed, Build: succeeded, Reason: "start: exited before it became ready"}
+	buildFailed := domain.BuildStatus{Phase: domain.BuildFailed}
+	cases := []struct {
+		name    string
+		changes []domain.StateChange
+		want    *ProcessFailure
+	}{
+		{"exit", []domain.StateChange{exited}, &ProcessFailure{Reason: exited.Reason, ExitCode: code(1)}},
+		{"exit before ready keeps the exit code", []domain.StateChange{exited, notReady}, &ProcessFailure{Reason: notReady.Reason, ExitCode: code(1)}},
+		{"stopped waiting", []domain.StateChange{{State: domain.StateInitializing, Build: succeeded}, notReady}, &ProcessFailure{Reason: notReady.Reason}},
+		{"starting again forgets the exit code", []domain.StateChange{exited, {State: domain.StateInitializing, Build: succeeded}, notReady}, &ProcessFailure{Reason: notReady.Reason}},
+		{"running again", []domain.StateChange{exited, {State: domain.StateRunning, Build: succeeded}}, nil},
+		{"failed build of a stopped component", []domain.StateChange{{State: domain.StateFailed, Build: buildFailed, Reason: "build"}}, nil},
+		{"failure of the previous build started after a failed build",
+			[]domain.StateChange{{State: domain.StateFailed, Build: domain.BuildStatus{Phase: domain.BuildFailed, StartedAfter: true}, Exit: &domain.ProcessExit{Code: -1}}},
+			&ProcessFailure{ExitCode: code(-1)}},
+		{"exit of the previous build after a failed build",
+			[]domain.StateChange{{State: domain.StateRunning, Build: buildFailed}, {State: domain.StateFailed, Build: buildFailed, Reason: exited.Reason, Exit: exited.Exit}},
+			&ProcessFailure{Reason: exited.Reason, ExitCode: code(1)}},
+		{"exit during a build that fails", []domain.StateChange{exited, {State: domain.StateFailed, Build: buildFailed, Reason: "build"}},
+			&ProcessFailure{Reason: exited.Reason, ExitCode: code(1)}},
+		{"exit during a build that succeeds", []domain.StateChange{exited, {State: domain.StateFailed, Build: domain.BuildStatus{Phase: domain.BuildSucceeded}}},
+			&ProcessFailure{Reason: exited.Reason, ExitCode: code(1)}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got *ProcessFailure
+			for _, c := range tc.changes {
+				got = nextFailure(got, c)
+			}
+			if (got == nil) != (tc.want == nil) {
+				t.Fatalf("got %+v, want %+v", got, tc.want)
+			}
+			if got == nil {
+				return
+			}
+			if got.Reason != tc.want.Reason {
+				t.Errorf("got reason %q, want %q", got.Reason, tc.want.Reason)
+			}
+			if (got.ExitCode == nil) != (tc.want.ExitCode == nil) || (got.ExitCode != nil && *got.ExitCode != *tc.want.ExitCode) {
+				t.Errorf("got exit code %v, want %v", got.ExitCode, tc.want.ExitCode)
+			}
+		})
+	}
+}

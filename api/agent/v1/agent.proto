@@ -33,6 +33,10 @@ service AgentService {
   rpc MarkBuildFailed(MarkBuildFailedRequest) returns (MarkBuildFailedResponse);
   // Start は、コンポーネントを起動する。
   rpc Start(StartRequest) returns (StartResponse);
+  // StartHeld は、コンポーネントを、最初の命令の前で待たせて起動する。
+  rpc StartHeld(StartHeldRequest) returns (StartHeldResponse);
+  // Release は、StartHeld で待たせたコンポーネントを動かし、準備ができるまで待つ。
+  rpc Release(ReleaseRequest) returns (ReleaseResponse);
   // Stop は、コンポーネントを止める。
   rpc Stop(StopRequest) returns (StopResponse);
   // Restart は、コンポーネントを起動し直す。
@@ -461,6 +465,18 @@ message StartRequest {
 message StartResponse {
   Process process = 1;
 }
+
+message StartHeldRequest {
+  string component = 1;
+}
+message StartHeldResponse {
+  Process process = 1;
+}
+
+message ReleaseRequest {
+  string component = 1;
+}
+message ReleaseResponse {}
 
 message StopRequest {
   string component = 1;

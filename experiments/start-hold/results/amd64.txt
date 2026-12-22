@@ -1,0 +1,26 @@
+# amd64: Linux 6.18.44、Go 1.27.5、Delve v1.27.2、20 回ずつ（PID と一時ディレクトリの番号は N に置き換えた）
+plain ebpf (n=20, 付ける時間の中央値 48ms)
+  20× probes=[] stop="" exit=3 err="ebpf: attach probe \"load\" at 0x4b6546 of process N: creating perf_uprobe PMU: token /tmp/hold-target:0xb6546: opening perf event: no such process"
+plain ebpf-tracefs (n=20, 付ける時間の中央値 41ms)
+  20× probes=[] stop="" exit=3 err="ebpf: attach probe \"load\" at 0x4b6546 of process N: uprobe: perf_event_open: no such process"
+plain delve (n=20, 付ける時間の中央値 7ms)
+  16× probes=[] stop="" exit=3 err="delve: process N: attach with Delve v1.27.2: dlv exited (dlv output: API server listening at: /tmp/kaidoku-dlv-N/dlv.sock / could not attach to pid"
+  4× probes=[] stop="" exit=3 err="delve: process N: attach with Delve v1.27.2: dlv exited (dlv output: API server listening at: /tmp/kaidoku-dlv-N/dlv.sock / could not attach to pid "
+plain both (n=20, 付ける時間の中央値 46ms)
+  20× probes=[] stop="" exit=3 err="ebpf: attach probe \"load\" at 0x4b6546 of process N: creating perf_uprobe PMU: token /tmp/hold-target:0xb6546: opening perf event: no such process / delve: p"
+sigstop ebpf (n=20, 付ける時間の中央値 51ms)
+  20× probes=[load setup main step step] stop="" exit=3 err=""
+sigstop ebpf-tracefs (n=20, 付ける時間の中央値 54ms)
+  20× probes=[load setup main step step] stop="" exit=3 err=""
+sigstop delve (n=20, 付ける時間の中央値 86ms)
+  20× probes=[] stop="" exit=3 err="delve: debugging of process N ended: delve: process N exited with status 3 / release: no such process"
+sigstop both (n=20, 付ける時間の中央値 457ms)
+  20× probes=[load setup main step step] stop="" exit=3 err="delve: debugging of process N ended: delve: process N exited with status 3 / release: no such process"
+waitcode ebpf (n=20, 付ける時間の中央値 451ms)
+  20× probes=[load setup main step step] stop="" exit=3 err=""
+waitcode ebpf-tracefs (n=20, 付ける時間の中央値 170ms)
+  20× probes=[load setup main step step] stop="" exit=3 err=""
+waitcode delve (n=20, 付ける時間の中央値 102ms)
+  20× probes=[] stop="main.load" exit=3 err=""
+waitcode both (n=20, 付ける時間の中央値 488ms)
+  20× probes=[load setup main step step] stop="main.load" exit=3 err=""

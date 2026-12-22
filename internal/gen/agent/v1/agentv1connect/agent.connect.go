@@ -58,6 +58,10 @@ const (
 	AgentServiceMarkBuildFailedProcedure = "/kaidoku.agent.v1.AgentService/MarkBuildFailed"
 	// AgentServiceStartProcedure is the fully-qualified name of the AgentService's Start RPC.
 	AgentServiceStartProcedure = "/kaidoku.agent.v1.AgentService/Start"
+	// AgentServiceStartHeldProcedure is the fully-qualified name of the AgentService's StartHeld RPC.
+	AgentServiceStartHeldProcedure = "/kaidoku.agent.v1.AgentService/StartHeld"
+	// AgentServiceReleaseProcedure is the fully-qualified name of the AgentService's Release RPC.
+	AgentServiceReleaseProcedure = "/kaidoku.agent.v1.AgentService/Release"
 	// AgentServiceStopProcedure is the fully-qualified name of the AgentService's Stop RPC.
 	AgentServiceStopProcedure = "/kaidoku.agent.v1.AgentService/Stop"
 	// AgentServiceRestartProcedure is the fully-qualified name of the AgentService's Restart RPC.
@@ -183,6 +187,10 @@ type AgentServiceClient interface {
 	MarkBuildFailed(context.Context, *connect.Request[v1.MarkBuildFailedRequest]) (*connect.Response[v1.MarkBuildFailedResponse], error)
 	// Start は、コンポーネントを起動する。
 	Start(context.Context, *connect.Request[v1.StartRequest]) (*connect.Response[v1.StartResponse], error)
+	// StartHeld は、コンポーネントを、最初の命令の前で待たせて起動する。
+	StartHeld(context.Context, *connect.Request[v1.StartHeldRequest]) (*connect.Response[v1.StartHeldResponse], error)
+	// Release は、StartHeld で待たせたコンポーネントを動かし、準備ができるまで待つ。
+	Release(context.Context, *connect.Request[v1.ReleaseRequest]) (*connect.Response[v1.ReleaseResponse], error)
 	// Stop は、コンポーネントを止める。
 	Stop(context.Context, *connect.Request[v1.StopRequest]) (*connect.Response[v1.StopResponse], error)
 	// Restart は、コンポーネントを起動し直す。
@@ -318,6 +326,18 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+AgentServiceStartProcedure,
 			connect.WithSchema(agentServiceMethods.ByName("Start")),
+			connect.WithClientOptions(opts...),
+		),
+		startHeld: connect.NewClient[v1.StartHeldRequest, v1.StartHeldResponse](
+			httpClient,
+			baseURL+AgentServiceStartHeldProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("StartHeld")),
+			connect.WithClientOptions(opts...),
+		),
+		release: connect.NewClient[v1.ReleaseRequest, v1.ReleaseResponse](
+			httpClient,
+			baseURL+AgentServiceReleaseProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("Release")),
 			connect.WithClientOptions(opts...),
 		),
 		stop: connect.NewClient[v1.StopRequest, v1.StopResponse](
@@ -571,6 +591,8 @@ type agentServiceClient struct {
 	markBuildRunning   *connect.Client[v1.MarkBuildRunningRequest, v1.MarkBuildRunningResponse]
 	markBuildFailed    *connect.Client[v1.MarkBuildFailedRequest, v1.MarkBuildFailedResponse]
 	start              *connect.Client[v1.StartRequest, v1.StartResponse]
+	startHeld          *connect.Client[v1.StartHeldRequest, v1.StartHeldResponse]
+	release            *connect.Client[v1.ReleaseRequest, v1.ReleaseResponse]
 	stop               *connect.Client[v1.StopRequest, v1.StopResponse]
 	restart            *connect.Client[v1.RestartRequest, v1.RestartResponse]
 	state              *connect.Client[v1.StateRequest, v1.StateResponse]
@@ -641,6 +663,16 @@ func (c *agentServiceClient) MarkBuildFailed(ctx context.Context, req *connect.R
 // Start calls kaidoku.agent.v1.AgentService.Start.
 func (c *agentServiceClient) Start(ctx context.Context, req *connect.Request[v1.StartRequest]) (*connect.Response[v1.StartResponse], error) {
 	return c.start.CallUnary(ctx, req)
+}
+
+// StartHeld calls kaidoku.agent.v1.AgentService.StartHeld.
+func (c *agentServiceClient) StartHeld(ctx context.Context, req *connect.Request[v1.StartHeldRequest]) (*connect.Response[v1.StartHeldResponse], error) {
+	return c.startHeld.CallUnary(ctx, req)
+}
+
+// Release calls kaidoku.agent.v1.AgentService.Release.
+func (c *agentServiceClient) Release(ctx context.Context, req *connect.Request[v1.ReleaseRequest]) (*connect.Response[v1.ReleaseResponse], error) {
+	return c.release.CallUnary(ctx, req)
 }
 
 // Stop calls kaidoku.agent.v1.AgentService.Stop.
@@ -860,6 +892,10 @@ type AgentServiceHandler interface {
 	MarkBuildFailed(context.Context, *connect.Request[v1.MarkBuildFailedRequest]) (*connect.Response[v1.MarkBuildFailedResponse], error)
 	// Start は、コンポーネントを起動する。
 	Start(context.Context, *connect.Request[v1.StartRequest]) (*connect.Response[v1.StartResponse], error)
+	// StartHeld は、コンポーネントを、最初の命令の前で待たせて起動する。
+	StartHeld(context.Context, *connect.Request[v1.StartHeldRequest]) (*connect.Response[v1.StartHeldResponse], error)
+	// Release は、StartHeld で待たせたコンポーネントを動かし、準備ができるまで待つ。
+	Release(context.Context, *connect.Request[v1.ReleaseRequest]) (*connect.Response[v1.ReleaseResponse], error)
 	// Stop は、コンポーネントを止める。
 	Stop(context.Context, *connect.Request[v1.StopRequest]) (*connect.Response[v1.StopResponse], error)
 	// Restart は、コンポーネントを起動し直す。
@@ -991,6 +1027,18 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		AgentServiceStartProcedure,
 		svc.Start,
 		connect.WithSchema(agentServiceMethods.ByName("Start")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceStartHeldHandler := connect.NewUnaryHandler(
+		AgentServiceStartHeldProcedure,
+		svc.StartHeld,
+		connect.WithSchema(agentServiceMethods.ByName("StartHeld")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceReleaseHandler := connect.NewUnaryHandler(
+		AgentServiceReleaseProcedure,
+		svc.Release,
+		connect.WithSchema(agentServiceMethods.ByName("Release")),
 		connect.WithHandlerOptions(opts...),
 	)
 	agentServiceStopHandler := connect.NewUnaryHandler(
@@ -1247,6 +1295,10 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceMarkBuildFailedHandler.ServeHTTP(w, r)
 		case AgentServiceStartProcedure:
 			agentServiceStartHandler.ServeHTTP(w, r)
+		case AgentServiceStartHeldProcedure:
+			agentServiceStartHeldHandler.ServeHTTP(w, r)
+		case AgentServiceReleaseProcedure:
+			agentServiceReleaseHandler.ServeHTTP(w, r)
 		case AgentServiceStopProcedure:
 			agentServiceStopHandler.ServeHTTP(w, r)
 		case AgentServiceRestartProcedure:
@@ -1358,6 +1410,14 @@ func (UnimplementedAgentServiceHandler) MarkBuildFailed(context.Context, *connec
 
 func (UnimplementedAgentServiceHandler) Start(context.Context, *connect.Request[v1.StartRequest]) (*connect.Response[v1.StartResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.Start is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) StartHeld(context.Context, *connect.Request[v1.StartHeldRequest]) (*connect.Response[v1.StartHeldResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.StartHeld is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) Release(context.Context, *connect.Request[v1.ReleaseRequest]) (*connect.Response[v1.ReleaseResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.Release is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) Stop(context.Context, *connect.Request[v1.StopRequest]) (*connect.Response[v1.StopResponse], error) {

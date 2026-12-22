@@ -285,6 +285,64 @@ func RunProcessSupervisor(t *testing.T, newFixture func(t *testing.T) ComponentR
 		expectErrorIs(t, err, domain.ErrNotReady, "Start before Build")
 		_, err = f.Runtime.Restart(ctx, f.Good)
 		expectErrorIs(t, err, domain.ErrNotReady, "Restart before Build")
+		_, err = f.Runtime.StartHeld(ctx, f.Good)
+		expectErrorIs(t, err, domain.ErrNotReady, "StartHeld before Build")
+		expectErrorIs(t, f.Runtime.Release(ctx, f.Good), domain.ErrNotReady, "Release before StartHeld")
+	})
+
+	t.Run("HeldStart", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		must(t, f.Runtime.Build(ctx, f.Good, f.Plan(f.Good, f.Source), f.Settings), "Build")
+		states, err := f.Runtime.States(ctx)
+		must(t, err, "States")
+		p, err := f.Runtime.StartHeld(ctx, f.Good)
+		must(t, err, "StartHeld")
+		t.Cleanup(func() { _ = f.Runtime.Stop(context.Background(), f.Good) })
+		if p.Component != f.Good || p.PID <= 0 || !filepath.IsAbs(p.BinaryPath) {
+			t.Errorf("StartHeld returned %+v", p)
+		}
+		// 動かすまでは initializing のままで、もう一度呼んでも同じプロセスを返す。
+		expectState(t, f.Runtime, f.Good, domain.StateInitializing)
+		again, err := f.Runtime.StartHeld(ctx, f.Good)
+		must(t, err, "second StartHeld")
+		if again != p {
+			t.Errorf("second StartHeld returned %+v, want the held process %+v", again, p)
+		}
+		_, err = f.Runtime.LoadedSettings(ctx, f.Good)
+		expectErrorIs(t, err, domain.ErrNotReady, "LoadedSettings of a held process")
+
+		// 動かすと、Start と同じ状態になる。もう一度呼んでも何も起きない。
+		must(t, f.Runtime.Release(ctx, f.Good), "Release")
+		expectState(t, f.Runtime, f.Good, domain.StateRunning)
+		expectStates(t, states, f.Good, domain.StateInitializing, domain.StateRunning)
+		expectLoaded(t, f.Runtime, f.Good, f.Settings)
+		must(t, f.Runtime.Release(ctx, f.Good), "second Release")
+		started, err := f.Runtime.Start(ctx, f.Good)
+		must(t, err, "Start after Release")
+		if started != p {
+			t.Errorf("Start after Release returned %+v, want the same process %+v", started, p)
+		}
+
+		// 待たせているプロセスも止められる。止めたあとの Release は動かすものがない。
+		must(t, f.Runtime.Stop(ctx, f.Good), "Stop")
+		expectStates(t, states, f.Good, domain.StateShuttingDown, domain.StateStopped)
+		_, err = f.Runtime.StartHeld(ctx, f.Good)
+		must(t, err, "StartHeld after Stop")
+		must(t, f.Runtime.Stop(ctx, f.Good), "Stop a held process")
+		expectState(t, f.Runtime, f.Good, domain.StateStopped)
+		expectStates(t, states, f.Good, domain.StateInitializing, domain.StateShuttingDown, domain.StateStopped)
+		expectErrorIs(t, f.Runtime.Release(ctx, f.Good), domain.ErrNotReady, "Release after Stop")
+
+		// 待たせているあいだの Start は、そのプロセスを動かす。
+		held, err := f.Runtime.StartHeld(ctx, f.Good)
+		must(t, err, "StartHeld before Start")
+		started, err = f.Runtime.Start(ctx, f.Good)
+		must(t, err, "Start of a held process")
+		if started != held {
+			t.Errorf("Start of a held process returned %+v, want %+v", started, held)
+		}
+		expectState(t, f.Runtime, f.Good, domain.StateRunning)
 	})
 
 	t.Run("Lifecycle", func(t *testing.T) {
