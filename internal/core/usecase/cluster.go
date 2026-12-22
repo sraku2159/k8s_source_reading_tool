@@ -96,6 +96,9 @@ type Cluster struct {
 	// started は、コンポーネントごとに、Cluster が最後に起動して、そのあと止めていないプロセス。Targets が返す。
 	// view と同じく viewMu で守る。
 	started map[domain.ComponentName]domain.Process
+	// failures は、コンポーネントごとの、起動し直していないプロセスの失敗。RelayStates が受け取った変化から覚え、
+	// Status が返す。view と同じく viewMu で守る。
+	failures map[domain.ComponentName]ProcessFailure
 
 	// watchMu は watchers を守る。
 	watchMu  sync.Mutex
@@ -166,6 +169,7 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		plans:         map[domain.ComponentName]domain.BuildPlan{},
 		settings:      map[domain.ComponentName]domain.Settings{},
 		started:       map[domain.ComponentName]domain.Process{},
+		failures:      map[domain.ComponentName]ProcessFailure{},
 	}, nil
 }
 
